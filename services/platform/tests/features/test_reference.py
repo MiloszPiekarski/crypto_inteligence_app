@@ -2,7 +2,7 @@
 
 Każda cecha porównana z dwiema niezależnymi implementacjami: TA-Lib (C) i czystym Pythonem
 (`reference.py`), na danych syntetycznych i na prawdziwej cenie referencyjnej z kaset E4
-(OKX + Bybit, 5 par x 2000 h). Kryterium: |nasza - wzorcowa| <= 1e-9 · max(1, |wzorcowa|)
+(OKX + Bybit, 5 par x 2000 h). Kryterium: |nasza - wzorcowa| < 1e-9 (bezwzględnie, dla każdej cechy)
 po okresie rozgrzewki, a wartość jest (status `ok`) dokładnie tam, gdzie wzorzec ją ma.
 Do tego przykłady policzone ręcznie (wynik w komentarzu).
 """

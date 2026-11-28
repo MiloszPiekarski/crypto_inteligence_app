@@ -44,7 +44,8 @@ test: ## Testy jednostkowe z pokryciem
 	pnpm test
 
 db-migration-test: ## Migracje w obie strony na czystym Postgresie z Timescale (Docker; bramka G2)
-	uv run pytest -m migration services/platform/tests/migrations
+	mkdir -p reports/gates
+	uv run pytest -m migration --junitxml=reports/gates/migration-junit.xml services/platform/tests/migrations
 
 iac-lint: ## Terraform (fmt, validate, tflint), trivy config, ansible-lint; autotest na wzorcach (G3)
 	./scripts/iac-lint.sh
