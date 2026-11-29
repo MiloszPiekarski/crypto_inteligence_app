@@ -1,0 +1,9 @@
+{
+  "gate": "G6p",
+  "type": "ci",
+  "run_id": 46269778815,
+  "commit": "1471c67b4ad7457c6c0bbe2aaaac19672baa958a",
+  "job": "8 bramka G6p (ubuntu-latest)",
+  "url": "https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/46269778815",
+  "recorded_at": "2026-11-29T14:03:27Z"
+}

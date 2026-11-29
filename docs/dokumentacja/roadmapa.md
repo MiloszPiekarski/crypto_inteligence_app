@@ -20,7 +20,7 @@ i co przechodzi do produktu („Dokończenie w ścieżce produktu”). Kryteria 
 | --------- | ---- | ----------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------ | --------------------------------- |
 | 1         | E4   | G3                                        | 2 giełdy, 20 par, świece 1 h od 2023-01-01, detektor luk, DQ, cena referencyjna                   | G4p          | ✅ zakres pracy (G4p, 27.11.2026) |
 | 2         | E5   | G4p                                       | `MarketView(as_of)`, ok. 15–20 cech `fs-1p`, test point-in-time, wartości referencyjne            | G5p          | ✅ zakres pracy (G5p, 27.11.2026) |
-| 3         | E6   | G2, G3 (może biec równolegle z E4–E5)     | API tylko do odczytu, bez kont użytkowników                                                       | G6p          | ⬜                                |
+| 3         | E6   | G2, G3 (może biec równolegle z E4–E5)     | API tylko do odczytu, bez kont użytkowników                                                       | G6p          | ✅ zakres pracy (G6p, 29.11.2026) |
 | 4         | E12a | G2 (może biec równolegle; zalecane po E5) | persony, 4 zadania kluczowe, makiety w Figma Free, mini design system                             | część G12p   | ⬜                                |
 | 5         | E7   | G5p                                       | agenci Trend, Ryzyko i zmienność, Reżim, Historyczny (kNN); 2 punkty odniesienia; Ledger          | G7p          | ⬜                                |
 | 6         | E8   | G5p, G7p                                  | LightGBM: kierunek + kwantyle 24 h, walk-forward, uczciwy raport, bez MLOps                       | G8p          | ⬜                                |
@@ -447,7 +447,7 @@ Pełna bramka G5.
 
 ## E6. Backend API, użytkownicy, konta i uprawnienia
 
-**Status:** ⬜ nie rozpoczęto · ścieżka pracy: zakres okrojony, bramka G6p (pełny zakres: ⏸ produkt)
+**Status:** ✅ zakres pracy (G6p zaliczona 29.11.2026, dowód `docs/gates/G6p.passed.json`, raport `docs/gates/G6p.md`) · ⏸ reszta w produkcie (pełna bramka G6)
 
 Etap kończy się, gdy użytkownik może założyć konto, włączyć 2FA i pobrać dane rynkowe przez API z kontrolą uprawnień i limitów, a testy kontraktowe potwierdzają zgodność z OpenAPI.
 
@@ -474,6 +474,25 @@ Etap kończy się, gdy użytkownik może założyć konto, włączyć 2FA i pobr
 4. Specyfikacja OpenAPI i klient TypeScript w `packages/contracts` zgodne z kodem.
 
 W ścieżce pracy nie ma kont, logowania ani danych użytkowników.
+
+**Decyzje właściciela 28.11.2026 (doprecyzowanie zakresu w ścieżce pracy, zapis jawny;
+szczegóły i dowody: `docs/gates/G6p.md`):**
+
+1. **D1, ścieżka świec:** `GET /v1/assets/{asset_id}/candles` (kontrakt OpenAPI z E2)
+   zamiast `/v1/candles` z punktu 2 (świece zawsze dotyczą jednego aktywa).
+2. **D2, identyfikator aktywa:** publiczny UUID `assets.public_id` (migracja 0005, kolumna
+   generowana z symbolu); wewnętrzny `asset_id` nie wychodzi na zewnątrz.
+3. **D3, interwały:** `1h` z `candles_ref`, `4h` i `1d` z pełnych okresów UTC świec 1h
+   (okres z brakującą świecą nie jest zwracany); `1m`, `5m`, `15m` usunięte z kontraktu
+   do ścieżki produktu (dane minutowe nie są zbierane).
+4. **D4, `/v1/market/overview`:** ostatnie zamknięcie, zmiana i wolumen 24 h, najgorszy
+   status DQ giełd pary.
+5. **D5, kwotowanie:** jedno kwotowanie z uniwersum (USDT), bez parametru w API.
+6. **Konto bazy procesu api:** osobne konto logowania `goatcash_api` z SELECT tylko na
+   tabelach rynkowych (nie konto `postgres` z `SET ROLE`); hasło tworzone na serwerze przez
+   `deploy.sh`, bez SOPS. Zmiana sekretów przeszła niezależną recenzję (PR #137).
+7. **Cache:** unieważnianie przez `XREAD` w każdej instancji api; niedostępny Valkey
+   oznacza odpowiedzi prosto z bazy, nigdy nieaktualne dane z cache.
 
 **Dokończenie w ścieżce produktu:** Better Auth (e-mail i hasło, Google OAuth, TOTP, passkeys), JWT/JWKS, role
 i `require_owner`, limity sliding window z nagłówkami `RateLimit-*`, profil, zgody i RODO,
