@@ -89,7 +89,7 @@ Bramka to zestaw automatycznych sprawdzeń zapisany w pliku `gates/G<nr>.yaml` (
 | G2     | `docs/gates/G2.md`  | `docs/gates/G2.passed.json`  | CI na `main`, przebieg 45144539739                                                                                                                                                     |
 | G3     | `docs/gates/G3.md`  | `docs/gates/G3.passed.json`  | mixed (ADR-0007): CI na `main` 45489734328, deploy 45489734491, external-scan 45492236610, alert-drill 45494553367, restore-test 45502801764, raport `G3/rebuild-20261125T105824Z.log` |
 | G4p    | `docs/gates/G4p.md` | `docs/gates/G4p.passed.json` | mixed (bramka pracy, ADR-0008): CI na `main` 45973429769, data-report 45981882350 (staging: 40/40 instrumentów, kompletność 100%, 0 luk bez opisu)                                     |
-| G5p    | `docs/gates/G5p.md` | `docs/gates/G5p.passed.json` | CI na `main`, przebieg 46053939823 (bramka pracy, ADR-0008; `database` na Timescale i Valkey w CI)                                                                                     |
+| G5p    | `docs/gates/G5p.md` | `docs/gates/G5p.passed.json` | CI na `main`, przebieg 46187736257 (po audycie E5; pierwszy dowód 46053939823) (bramka pracy, ADR-0008; `database` na Timescale i Valkey w CI)                                         |
 
 ### Jak bramki są egzekwowane
 

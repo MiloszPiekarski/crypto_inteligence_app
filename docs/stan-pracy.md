@@ -29,7 +29,7 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 ## Gdzie jesteśmy
 
 - **E5 (ścieżka pracy):** zakres pracy zakończony, G5p zaliczona 27.11.2026
-  (`docs/gates/G5p.passed.json`, dowód ci: przebieg 46053939823; raport `docs/gates/G5p.md`).
+  (`docs/gates/G5p.passed.json`, dowód ci: przebieg 46187736257, odnowiony po audycie, pierwszy 46053939823; raport `docs/gates/G5p.md`).
   PR-y: #133 (`MarketView(as_of, known_at)`, 19 cech `fs-1p` w Polars, testy G5p), #134
   (migracja 0004, zapis cech w Postgresie, zadanie po `candle.closed`, `features.ready` v2,
   konsument strumienia, przekaźnik z filtrem typów), PR zamykający (G5p w `ci-ok`, raport,

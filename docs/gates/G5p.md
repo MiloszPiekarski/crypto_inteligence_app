@@ -16,16 +16,19 @@
 
 ## Dowód (G5p.passed.json)
 
-| Część | Przebieg                              | Commit    | Wynik                                                                                   |
-| ----- | ------------------------------------- | --------- | --------------------------------------------------------------------------------------- |
-| CI    | `ci.yml` 46053939823 (push na `main`) | `aab1d77` | job „8 bramka G5p (ubuntu-latest)” zielony: 6 PASS, 0 FAIL (macOS: 5 PASS, 1 SKIP bazy) |
+| Część | Przebieg                              | Commit    | Wynik                                                                                                                            |
+| ----- | ------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| CI    | `ci.yml` 46187736257 (push na `main`) | `351e315` | job „8 bramka G5p (ubuntu-latest)” zielony: 6 PASS, 0 FAIL (macOS: 5 PASS, 1 SKIP bazy); testy z poprawkami audytu (próg < 1e-9) |
 
-Dowód i dokumenty są w jednym PR (jak przy G4p): część CI pochodzi z przebiegu na `main`
-sprzed tego PR, w którym job G5p (wtedy `gate-next`) był już zielony.
+Dowód odnowiony po audycie E5 (28.11.2026): `scripts/gate_pass.py 5p --run 46187736257`, z tym
+samym podstawionym `gh` dla `repo view` co przy G4p (GraphQL zablokowany w sesji;
+`docs/gates/G4p.md`, lekcja E4). Skrypt i reguły bez zmian; dowód sprawdza niezależnie
+`gate-guard`. Przebieg 46187736257 to CI na `main` po scaleniu PR audytu (#136), z G5p
+w macierzy `gate` (w `ci-ok`).
 
-Plik dowodu utworzył `scripts/gate_pass.py 5p --run 46053939823` (27.11.2026), z tym samym
-podstawionym `gh` dla `repo view` co przy G4p (GraphQL zablokowany w sesji; `docs/gates/G4p.md`,
-lekcja E4). Skrypt i reguły bez zmian; dowód sprawdza niezależnie `gate-guard`.
+Pierwszy dowód (27.11.2026): przebieg 46053939823 na `aab1d77` (po #134), job G5p jeszcze
+w `gate-next`, testy ze słabszym progiem wartości referencyjnych dla RSI i ADX
+(1e-9 · max(1, |wzorzec|)); dowód i dokumenty w jednym PR zamykającym (#135), jak przy G4p.
 
 Wcześniejsze przebiegi G5p: w PR #133 (46035586059 i 46045475728: 5 PASS, 1 FAIL, celowo czerwone
 `database` przed PR 2), w PR #134 i na `main` po jego scaleniu: 6/6.
@@ -84,12 +87,16 @@ Zapis w karcie E5 (`roadmapa.md`, „Ścieżka pracy inżynierskiej”):
 - **Dane:** losowe serie (3 ziarna × 3 pary × 700 h) i prawdziwa cena referencyjna z kaset E4
   (mediana OKX i Bybit, 5 par × 2000 h od 2024-07-01), do tego przykłady policzone ręcznie.
 
-## Wyniki (przebieg 46053939823, job „8 bramka G5p (ubuntu-latest)”)
+## Wyniki (pierwszy dowód: przebieg 46053939823, job „8 bramka G5p (ubuntu-latest)”)
+
+Tabela opisuje przebieg pierwszego dowodu. Po audycie (przebieg 46187736257) wszystkie
+sprawdzenia też przechodzą: próg wartości referencyjnych < 1e-9 bezwzględnie, połowa chwil
+point-in-time na pełnej godzinie, test MACD vs `talib.MACD`.
 
 | Sprawdzenie     | Wynik                                                                                                                                                                                                                                                                                                                      |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `point-in-time` | PASS (67 s): 1000 losowych chwil (także w środku godziny), 3 pary z lukami, późnym zapisem i notowaniem od 80 h: wszystkie 19 cech bit w bit równe pełnemu przeliczeniu, każda cecha z wartością `ok` w ≥ 100 chwilach; replay `known_at` (300 chwil); zmiana danych z przyszłości (200 chwil); 5 mutacji wykrytych (F-07) |
-| `reference`     | PASS (5 s): TA-Lib i czysty Python, 3 ziarna × 3 pary × 700 h i prawdziwa cena referencyjna OKX + Bybit (5 par × 2000 h): \|różnica\| ≤ 1e-9 · max(1, \|wzorzec\|), wartość dokładnie tam, gdzie wzorzec; przykłady ręczne (RSI 66,67; ADX 100; %B 0,75; korelacja ±1 i inne)                                              |
+| `reference`     | PASS (5 s): TA-Lib i czysty Python, 3 ziarna × 3 pary × 700 h i prawdziwa cena referencyjna OKX + Bybit (5 par × 2000 h): \|różnica\| ≤ 1e-9 · max(1, \|wzorzec\|) (próg sprzed audytu; od 28.11.2026: < 1e-9), wartość dokładnie tam, gdzie wzorzec; przykłady ręczne (RSI 66,67; ADX 100; %B 0,75; korelacja ±1 i inne)  |
 | `gaps`          | PASS (2 s): luka i zła DQ obu giełd (`PairDq` E4) → `missing_data` i NaN; po luce wartości bit w bit jak z danych tylko po luce; mutacja „wypełnij poprzednią świecą” wykryta; okno deklarowane = pierwsza wartość                                                                                                         |
 | `determinism`   | PASS (7 s): dwa pełne przeliczenia (syntetyczne i prawdziwe dane) z tym samym SHA-256 bitów; osobny proces z `POLARS_MAX_THREADS=1` ten sam; wersja `fs-1p` = `66ce07b92a443614`, każda zmiana definicji zmienia wersję (F-08)                                                                                             |
 | `database`      | PASS (55 s): Postgres 17 z Timescale i Valkey 9; przeliczenie 5 par × 2000 h zapisane rolą `goatcash_app` i odczytane = przeliczenie w pamięci (SHA-256), drugie przeliczenie: 0 zmian; `features.ready` v2 zgodne z kontraktem, `correlation_id` = `candle.closed`; konsument: XACK po skutku, dead-letter po 5 próbach   |
@@ -102,8 +109,8 @@ na runnerach macOS). Wartości z TA-Lib i test point-in-time przechodzą na obu 
 - **Doprecyzowanie `MarketView`** (decyzja 2): `ts + 1 h ≤ as_of` zawsze, `ingested_at ≤ known_at`
   tylko w replay okresu na żywo; opis w `docs/praca/metody.md`, sekcja 2.
 - **Tolerancja wartości referencyjnych:** od audytu 28.11.2026 dokładnie jak w kryterium
-  (różnica bezwzględna < 1e-9). Dowód G5p (46053939823) powstał jeszcze ze słabszym progiem
-  dla RSI i ADX; przebieg z poprawionym progiem: PR audytu.
+  (różnica bezwzględna < 1e-9). Pierwszy dowód (46053939823) powstał jeszcze ze słabszym
+  progiem dla RSI i ADX; dowód odnowiony z przebiegu 46187736257 (próg < 1e-9).
 - **Replay z `known_at` przy poprawionych świecach (ograniczenie z E4):** upsert ceny
   referencyjnej w E4 nadpisuje `ingested_at` (`marketdata/_impl/pgstore.py`), więc replay
   sprzed aktualizacji widzi lukę zamiast wcześniejszej wersji świecy. Bez zaglądania
@@ -139,8 +146,12 @@ Znalezione luki i poprawki (PR audytu):
 | Dowód z przebiegu sprzed PR zamykającego, bez zapisu odstępstwa                                                                                 | zapis wyżej                                                                           |
 | ADR-0003 bez `correlation_id` w outbox i filtra typów w przekaźniku; brak lekcji o usuniętej gałęzi; `metody.md` bez źródeł cech i ID przebiegu | dopisane                                                                              |
 
-**NIESPRAWDZONE w audycie:** to, że w CI uruchomił się konkretnie `test_migration_0004.py`
-(log bramki G2 pokazuje tylko wynik zbiorczy, artefakty niedostępne z sesji).
+**Ponowny audyt (28.11.2026, po #136):** 17 z 17 mutacji wykrytych na `351e315` (także próg
+RSI + 5e-9, brzeg `as_of` w teście 1000 chwil, okno o 1 krótsze, wypełnianie wyniku ostatnią
+wartością); dowód odnowiony z 46187736257. Wykonanie `test_migration_0004.py` w CI było
+NIESPRAWDZONE (log bramki G2 pokazuje tylko wynik zbiorczy): od PR `claude/E5-audyt-dowod`
+krok „wykonane testy migracji” w jobie bramki G2 wypisuje każdy test migracji z wynikiem
+(JUnit z `make db-migration-test`).
 
 ## Przechodzi do ścieżki produktu (pełna G5)
 

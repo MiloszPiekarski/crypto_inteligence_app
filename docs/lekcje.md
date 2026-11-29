@@ -203,3 +203,7 @@ jak tego unikamy.
 - Audyt E5: znany problem poprzedniego etapu (`ingested_at` nadpisywane przy upsercie
   w E4) nie trafił do opisu ograniczeń E5, choć dotyczył replay → przy zamknięciu etapu
   przeglądamy otwarte problemy poprzednich etapów, które dotykają jego zakresu.
+- Po poprawce testów bramki (audyt E5: próg < 1e-9) dowód `G5p.passed.json` dalej wskazywał
+  przebieg ze starymi testami, a log bramki nie pokazywał, które testy migracji się wykonały
+  → po zmianie testów bramki odnawiamy dowód z przebiegu na `main` z nowymi testami;
+  wykonanie pojedynczych testów pokazujemy w logu joba (JUnit), a nie tylko wynik zbiorczy.

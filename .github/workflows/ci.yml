@@ -303,6 +303,25 @@ jobs:
           fi
           echo "bash: $(bash -c 'echo $BASH_VERSION'), make: $(make --version | head -1), sort: $(command -v sort)"
           make gate G="$GATE"
+      - name: wykonane testy migracji (JUnit z make db-migration-test, bramka G2)
+        # Audyt E5 (28.11.2026): log bramki pokazuje tylko wynik zbiorczy sprawdzenia, więc tu
+        # lista wykonanych testów migracji (np. test_migration_0004.py) w logu joba.
+        if: always() && matrix.gate == '2'
+        shell: bash
+        run: |
+          f=reports/gates/migration-junit.xml
+          if [ ! -f "$f" ]; then echo "brak $f (testy migracji nie uruchomione na $RUNNER_OS)"; exit 0; fi
+          python3 - "$f" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse(sys.argv[1]).getroot()
+          for case in root.iter("testcase"):
+              wynik = "FAIL" if case.find("failure") is not None or case.find("error") is not None else (
+                  "SKIP" if case.find("skipped") is not None else "PASS"
+              )
+              print(f"{wynik} {case.get('classname')}::{case.get('name')}")
+          PY
       - name: raport bramki w zakładce Summary
         if: always()
         shell: bash

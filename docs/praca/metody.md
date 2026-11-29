@@ -153,7 +153,7 @@ i prawdziwej cenie z kaset E4 (5 par × 2000 h): różnica bezwzględna < 1e-9 d
 tam, gdzie wzorzec (największa zaobserwowana różnica ok. 2e-12, %B
 przez sumy kwadratów w TA-Lib); do tego przykłady policzone ręcznie. Dwa pełne przeliczenia
 historii (także w osobnym procesie z jednym wątkiem Polars i po zapisie do Postgresa) dają
-ten sam skrót SHA-256 bitów wartości. Dowód: przebieg CI na `main` 46053939823 (job
+ten sam skrót SHA-256 bitów wartości. Dowód: przebieg CI na `main` 46187736257 (po audycie E5; pierwszy dowód 46053939823; job
 „8 bramka G5p (ubuntu-latest)” 6/6; `docs/gates/G5p.passed.json`); połowa z 1000 chwil
 leży dokładnie na pełnej godzinie (przypadek na żywo), połowa dowolnie (od audytu E5).
 Niezależność wzorców: TA-Lib jest niezależną implementacją arytmetyki wskaźników; dla
