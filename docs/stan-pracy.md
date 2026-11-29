@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-11-27
+**Ostatnia aktualizacja:** 2026-11-29
 
 ## Aktualna ścieżka: praca inżynierska (od 26.11.2026, ADR-0008)
 
@@ -19,14 +19,23 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   w etapach ścieżki pracy podsekcje „Dokończenie w ścieżce produktu”.
 - **Sposób pracy:** `CLAUDE.md`, sekcja „Tryb ścieżki pracy” (sesja w chmurze, 1–3 PR-y
   na etap, właściciel scala Squash and merge). Start etapu: `docs/start-nowej-rozmowy.md`.
-- **Następny krok:** E6 w ścieżce pracy (backend API tylko do odczytu, bez kont
-  użytkowników, bramka G6p; wymaga G2 i G3, zaliczonych), nowa rozmowa w chmurze (prompt:
-  `docs/start-nowej-rozmowy.md`, sekcja „Ścieżka pracy”); pierwszy PR E6: `gates/G6p.yaml`
-  i job `gate-next` dla G6p. E7 (wymaga G5p, zaliczonej 27.11.2026) uruchamia też worker
+- **Następny krok:** E12a w ścieżce pracy (persony, 4 zadania kluczowe, makiety w Figma Free,
+  mini design system; część G12p; wymaga G2), nowa rozmowa w chmurze (prompt:
+  `docs/start-nowej-rozmowy.md`, sekcja „Ścieżka pracy”); potem E7 (wymaga G5p). E7 (wymaga G5p, zaliczonej 27.11.2026) uruchamia też worker
   cech na staging (decyzja właściciela 27.11.2026). Podpis: właściciel podpisuje każdy PR
   asystenta przed scaleniem (`CLAUDE.md`, tryb pkt 3).
 
 ## Gdzie jesteśmy
+
+- **E6 (ścieżka pracy):** zakres pracy zakończony, G6p zaliczona 29.11.2026
+  (`docs/gates/G6p.passed.json`, dowód ci: przebieg 46269778815; raport `docs/gates/G6p.md`).
+  PR-y: #137 (endpointy rynkowe tylko do odczytu, RFC 9457, kursor, nagłówki, CORS,
+  migracja 0005 `assets.public_id`, Schemathesis, konto bazy `goatcash_api`), #138 (cache
+  w Valkey z unieważnianiem po `candle.closed` przez XREAD), PR zamykający (G6p w `ci-ok`,
+  raport, dokumentacja). Decyzje właściciela 28–29.11.2026: D1–D5 (karta E6 w roadmapie),
+  konto `goatcash_api` z SELECT tylko na tabelach rynkowych i hasłem tworzonym na serwerze
+  przez `deploy.sh` (bez SOPS; niezależna recenzja zmiany sekretów w PR #137). Na staging
+  api czyta bazę tym kontem (wdrożenie 46263928480) i ma cache w Valkey.
 
 - **E5 (ścieżka pracy):** zakres pracy zakończony, G5p zaliczona 27.11.2026
   (`docs/gates/G5p.passed.json`, dowód ci: przebieg 46187736257, odnowiony po audycie, pierwszy 46053939823; raport `docs/gates/G5p.md`).
@@ -192,6 +201,14 @@ Decyzje właściciela do planu (22.11.2026):
 
 ## Otwarte sprawy
 
+- E6: zgłoszenia `tech-debt` z recenzji zmiany sekretów: #139 (kolektor OTel jako root widzi
+  sekrety kontenerów), #140 (konto api: tabele tymczasowe i large objects), #141 (`ingest`
+  łączy się kontem `postgres` z `SET ROLE`). Gałęzie `claude/E6-api-odczyt`,
+  `claude/E6-cache-valkey`, `claude/E6-g6p` do usunięcia po scaleniu (jeśli GitHub nie usunie
+  ich sam).
+- Podpis PR asystenta: commit podpisany przez GitHuba z sesji w chmurze nie jest możliwy
+  (REST `git/commits` zablokowany przez proxy, narzędzia MCP wymagają pełnej treści plików);
+  podpis zostaje po stronie właściciela (`CLAUDE.md`, tryb pkt 3, bez zmian).
 - **Przed workerem cech na staging (E7), decyzja właściciela:** upsert ceny referencyjnej
   w E4 nadpisuje `ingested_at` (`marketdata/_impl/pgstore.py`), więc replay z `known_at`
   widzi poprawioną świecę jako lukę przed jej aktualizacją (bez przecieku, ale niewiernie).

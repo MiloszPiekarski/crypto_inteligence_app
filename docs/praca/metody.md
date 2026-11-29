@@ -69,6 +69,26 @@ wskazuje źródła błędu jednoznacznie, stąd porównanie z własną historią
 przez REST (bez danych bieżących z websocketów); świece zamknięte z opóźnieniem do ok. 2 min
 po pełnej godzinie; pełny zakres (150 par, 4 giełdy, 72 h ciągłej pracy) w ścieżce produktu.
 
+### 1a. Udostępnianie danych przez API: świece 4 h i 1 d (E6, G6p) ✅
+
+API tylko do odczytu (`GET /v1/assets/{id}/candles`) zwraca cenę referencyjną w trzech
+interwałach (decyzja D3, 28.11.2026). Świece `1h` to wiersze `candles_ref` bez zmian.
+Świece `4h` i `1d` liczone są z **pełnych** okresów UTC wyrównanych do północy
+(`date_bin` z początkiem 2000-01-01 00:00 UTC; okres zaczyna się w
+`t − t mod (n · 1 h)`):
+
+- `open` = otwarcie pierwszej świecy 1 h okresu, `close` = zamknięcie ostatniej;
+- `high` = maksimum, `low` = minimum, `volume` = suma (arytmetyka dziesiętna, bez zaokrągleń);
+- okres, w którym brakuje którejkolwiek z n = 4 albo n = 24 świec 1 h, **nie jest
+  zwracany** (brak danych widać jako brak świecy, a nie jako świecę z niepełnych danych).
+
+Przegląd rynku (`/v1/market/overview`) podaje zmianę 24 h jako `close_t / close_{t−24 h} − 1`
+(null, gdy świecy sprzed 24 h brak) i wolumen 24 h jako sumę 24 ostatnich świec (null, gdy
+którejś brak). **Weryfikacja:** wartości z API porównane z niezależnym przeliczeniem (osobna
+pętla po godzinach każdego okresu) na danych z celowymi lukami; ta sama odpowiedź z bazy
+(SQL) i z pamięci (Python); paginacja sprawdzona testem właściwości (Hypothesis);
+Schemathesis: 0 odpowiedzi niezgodnych ze specyfikacją i 0 błędów 5xx (`docs/gates/G6p.md`).
+
 ## 2. Wskaźniki techniczne i zmienność (E5, G5p) ✅
 
 `MarketView(as_of)` i zasada point-in-time; cechy `fs-1p`: zwroty logarytmiczne, zmienność
