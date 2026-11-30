@@ -85,6 +85,26 @@ BEGIN
       OR has_schema_privilege('goatcash_api', 'public', 'CREATE') THEN
         RAISE EXCEPTION 'goatcash_api: nadmiarowe uprawnienia (tabela, kolumna, sekwencja albo schemat)';
     END IF;
+    -- pg_shdepend (cały klaster): poza SELECT na 4 tabelach rynkowych żadnej własności obiektu
+    -- ani uprawnienia do funkcji, bazy, parametrów, uprawnień domyślnych (recenzja #141, W2)
+    IF EXISTS (
+        SELECT FROM pg_shdepend d
+        WHERE d.refclassid = 'pg_authid'::regclass AND d.refobjid = 'goatcash_api'::regrole
+          AND NOT (d.deptype = 'a' AND d.classid = 'pg_class'::regclass
+                   AND d.dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+                   AND (d.objid IN ('public.assets'::regclass, 'public.instruments'::regclass,
+                                    'public.candles_ref'::regclass, 'public.dq_status'::regclass)
+                        -- chunki hypertable: Timescale przenosi GRANT z candles_ref na chunki
+                        -- w _timescaledb_internal (hypertable to wyłącznie dane rynkowe)
+                        OR EXISTS (SELECT FROM pg_class c JOIN pg_namespace n
+                                       ON n.oid = c.relnamespace
+                                   WHERE c.oid = d.objid
+                                     AND n.nspname LIKE '\_timescaledb%')))
+    ) OR EXISTS (
+        SELECT FROM pg_auth_members WHERE member = 'goatcash_api'::regrole
+    ) THEN
+        RAISE EXCEPTION 'goatcash_api: nadmiarowe uprawnienia (własność, funkcja, baza albo parametr)';
+    END IF;
 END $$;
 SQL
 } | GOATCASH_IMAGE_TAG="$TAG" docker compose exec -T postgres \
