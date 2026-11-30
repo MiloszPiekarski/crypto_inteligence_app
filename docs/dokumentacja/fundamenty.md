@@ -54,8 +54,8 @@ Tabela do pisania pracy: gdzie w repo jest dowód realizacji każdego wymogu. Ma
 | Rozliczanie jakości ocen (uczciwość wyników)                             | E7 (G7p)              | moduł `ledger`: Forecast Ledger, Brier, log-loss, pinball, pokrycie, ECE                             | G7p: Ledger = ręczne przeliczenie 200 prognoz (1e-12)           |
 | Brak decyzji inwestycyjnych, forma informacyjna, komunikaty ostrzegawcze | E9 (G9p), E12b (G12p) | szablony bez trybu rozkazującego; informacja „to nie jest porada inwestycyjna” na każdym widoku      | G9p: test słownika; G12p: test informacji na każdym widoku      |
 | Moduł testowania strategii z metrykami (opcjonalny)                      | E11 (G11p)            | moduł `backtest`: 3 strategie referencyjne, zwrot, CAGR, Sharpe, Sortino, maks. obsunięcie, trafność | G11p: zgodność z ręcznym przeliczeniem, strategia-pułapka       |
-| Model danych                                                             | E2 (G2)               | roadmapa E2 „Model danych”, ADR-0002, migracje Alembic                                               | G2: migracja w obie strony                                      |
-| Architektura aplikacji                                                   | E2 (G2), E3 (G3)      | sekcja 2 tego dokumentu, `docs/architektura/c4.md`, `stride.md`, ADR-0001…0008                       | G2, G3                                                          |
+| Model danych                                                             | E2 (G2), E6 (G6p)     | roadmapa E2 „Model danych”, ADR-0002, migracje Alembic (0005: `assets.public_id`, E6)                | G2: migracja w obie strony; G6p: 0005 w dół i w górę z danymi   |
+| Architektura aplikacji                                                   | E2, E3, E6 (G6p)      | sekcja 2, `c4.md`, `stride.md`, ADR-0001…0008; API v1: `docs/praca/api.md`                           | G2, G3, G6p                                                     |
 | Wymagania funkcjonalne i niefunkcjonalne                                 | E2 (G2)               | `docs/wymagania.yaml` (pole `track`: praca albo produkt)                                             | G2: `make requirements-check`                                   |
 | Opis zastosowanych metod analizy danych                                  | E5, E7, E8, E9, E11   | `docs/praca/metody.md` (uzupełniany przy domknięciu każdego z tych etapów)                           | raporty bramek pracy                                            |
 | Projekt graficznego interfejsu użytkownika                               | E12a (część G12p)     | persony, 4 zadania kluczowe, makiety w Figma Free (eksport w `docs/praca/gui/`), mini design system  | pliki w repo                                                    |
@@ -228,6 +228,7 @@ Ruch użytkownika wchodzi tylko przez Cloudflare; baza i Valkey nie są widoczne
 - `alerts` – reguły, kanały dostarczania
 - `users` – profile, preferencje, uprawnienia, limity
 - `bot_core` – polityki, intencje zleceń, silnik ryzyka przed transakcją (współdzielony przez worker i executor)
+- `http_api` – proces `api`: aplikacja FastAPI, routery per moduł (system, rynek, analiza), błędy RFC 9457, nagłówki bezpieczeństwa i CORS, cache odpowiedzi w Valkey (od E6; opis: `docs/praca/api.md`)
 - `common` – konfiguracja, logowanie, telemetria, błędy
 
 Moduły komunikują się tylko przez publiczne interfejsy (`goatcash.<moduł>.api`); implementacja leży w `goatcash.<moduł>._impl`. Reguła jest sprawdzana w CI narzędziem import-linter. _Decyzja z E1 (22.11.2026, ADR-0001): pakiet nazywa się `goatcash`, a nie `platform`, bo `platform` przesłania moduł standardowy Pythona o tej nazwie._

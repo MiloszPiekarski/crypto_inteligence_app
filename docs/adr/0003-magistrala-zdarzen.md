@@ -73,3 +73,13 @@ muszą pozostać spójne. Valkey jest już w stosie (ADR-0001) i nie jest widocz
     `packages/contracts/events/`. Konsument cech obsługuje `candle.closed` v1, grupa
     `features`, `XAUTOCLAIM` po 60 s, `ev:dead-letter` po 5 dostarczeniach
     (`goatcash.features`, punkt 4 tej decyzji).
+- **28.11.2026 (E6, PR #138; zapis po audycie E6 30.11.2026), odstępstwo od punktu 4:**
+  cache odpowiedzi procesu `api` (`goatcash.http_api.cache`) czyta `ev:candle.closed`
+  przez `XREAD` **bez grupy konsumentów** (decyzja właściciela 28.11.2026). To nie jest
+  przetwarzanie zdarzenia, tylko unieważnienie cache: każda instancja api musi dostać
+  każde zdarzenie (grupa rozdzieliłaby je między instancje), a pominięte zdarzenie nie
+  jest ponawiane. Zamiast „co najmniej raz” obowiązuje reguła bezpieczna: cache jest
+  używany tylko przy zdrowym słuchaczu (udane `XREAD` w ostatnich 15 s), a po każdym
+  (ponownym) połączeniu cały cache jest unieważniany (wersja globalna), bo w przerwie mogły
+  przepaść zdarzenia. Konsumenci, którzy przetwarzają zdarzenia (cechy, agenci), nadal
+  używają grup, `XACK` i `ev:dead-letter` zgodnie z punktem 4.
