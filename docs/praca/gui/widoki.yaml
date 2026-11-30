@@ -1,0 +1,69 @@
+# Manifest projektu GUI (E12a, bramka G12p, F-38). Czyta go scripts/check_gui.py:
+# - każde zadanie kluczowe wskazuje widoki, które na nie odpowiadają;
+# - każdy widok ma specyfikację w ekrany.md (sekcja z identyfikatorem i stanami), makietę
+#   niskiej wierności (SVG z scripts/gui_wireframes.py, import do Figmy) i eksporty z Figmy;
+# - każdy komponent ma specyfikację w komponenty.md.
+# Nazwy plików eksportu z Figmy: eksport/lofi/<widok>.png, eksport/hifi/<widok>-<stan>.png,
+# eksport/design-system.pdf (README.md, sekcja „Eksport z Figmy”).
+
+persony:
+  - id: P1
+    nazwa: Początkujący
+  - id: P2
+    nazwa: Średniozaawansowany
+
+zadania:
+  - id: Z1
+    pytanie: Jak wygląda dziś rynek?
+    widoki: [przeglad]
+  - id: Z2
+    pytanie: Co mówią agenci o tym aktywie i dlaczego?
+    widoki: [aktywo]
+  - id: Z3
+    pytanie: Jakie jest ryzyko i jakie są scenariusze?
+    widoki: [aktywo, przeglad]
+  - id: Z4
+    pytanie: Jak wypadłaby moja strategia na historii?
+    widoki: [laboratorium]
+
+# Stany obowiązkowe każdego widoku (F-38: projekt stanów braku danych): dane, ladowanie,
+# brak-danych. Laboratorium ma też stan pusty (przed pierwszym uruchomieniem testu).
+# Stan błędu API (RFC 9457) jest wspólnym komponentem `stan-bledu` (design-system.pdf).
+widoki:
+  - id: przeglad
+    nazwa: Przegląd rynku
+    adres: /
+    stany: [dane, ladowanie, brak-danych]
+  - id: aktywo
+    nazwa: Strona aktywa
+    adres: /aktywa/{id}
+    stany: [dane, ladowanie, brak-danych]
+  - id: laboratorium
+    nazwa: Laboratorium
+    adres: /laboratorium
+    stany: [pusty, dane, ladowanie, brak-danych]
+  - id: metody
+    nazwa: Metody i wiarygodność
+    adres: /metody
+    stany: [dane, ladowanie, brak-danych]
+
+komponenty:
+  - baner-porady
+  - naglowek
+  - zmiana-procentowa
+  - tabela-przegladu
+  - wykres-ceny
+  - karta-oceny
+  - karta-agenta
+  - pasek-ryzyka
+  - stozek-scenariuszy
+  - komunikat-ostrzegawczy
+  - formularz-strategii
+  - kafel-metryki
+  - krzywa-kapitalu
+  - wykres-kalibracji
+  - wykres-briera
+  - stan-pusty
+  - stan-ladowania
+  - stan-brak-danych
+  - stan-bledu
