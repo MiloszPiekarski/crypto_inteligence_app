@@ -20,6 +20,7 @@ pracy z makietą i projektem stanów braku danych.
 | `lofi/<widok>.svg`                                       | makiety niskiej wierności, generowane przez `scripts/gui_wireframes.py`, import do Figmy                   |
 | `eksport/`                                               | eksport z Figma Free (lo-fi i hi-fi PNG, design system PDF), od PR makiet                                  |
 | `narzedzia/referencje_kolorow.py`                        | generator wartości referencyjnych kolorów (colour-science, colorspacious) dla testów                       |
+| `narzedzia/figma-wtyczka/`                               | wtyczka deweloperska Figmy, która zbudowała plik „GoatCash GUI” i eksport (opis niżej)                     |
 | `../../../apps/web/design/tokens.json`                   | tokeny design systemu (jedno źródło dla Figmy i `apps/web`)                                                |
 
 ## Jak powstaje projekt
@@ -27,9 +28,49 @@ pracy z makietą i projektem stanów braku danych.
 1. Treści w repo (ten katalog, PR `claude/E12a-projekt-gui`): persony, zadania, architektura
    informacji, specyfikacja ekranów i komponentów, tokeny z testem kontrastu i daltonizmu,
    makiety niskiej wierności jako SVG.
-2. Figma Free (właściciel, według instrukcji krok po kroku): import SVG, zmienne z tokenów,
-   komponenty, makiety wysokiej wierności ze stanami, eksport.
-3. Eksport wgrany do repo (PR `claude/E12a-makiety`), sprawdzenie `make gui-mockups-check`.
+2. Figma Free (według [figma.md](figma.md), wykonanie opisane niżej): import SVG, zmienne
+   z tokenów, komponenty, makiety wysokiej wierności ze stanami, eksport.
+3. Eksport w repo (PR `claude/E12a-makiety`), sprawdzenie `make gui-mockups-check`.
+
+## Wykonanie makiet w Figmie (01.12.2026) i odstępstwa od figma.md
+
+Makiety wykonał asystent w aplikacji Figma (desktop) przez computer use, na prośbę
+właściciela (zamiast kroków ręcznych właściciela z [figma.md](figma.md)). Wynik jest
+taki, jak opisuje instrukcja: plik „GoatCash GUI” w zespole Starter, strony `Design
+system`, `Lo-fi`, `Hi-fi`; kolekcja zmiennych „GoatCash” (jeden tryb, 22 zmienne zgodne
+z tabelą w `figma.md`); 7 stylów tekstu Inter 150%; ramka `design-system` z paletą,
+typografią, siatką i 19 komponentami z wariantami (nazwy z `komponenty.md`); 4 ramki
+`lofi/…` i 13 ramek `hifi/…` po 1440 px z siatką 12 kolumn. Odstępstwa (jawne):
+
+1. **Budowa przez wtyczkę deweloperską zamiast klikania.** Zmienne, style, import SVG,
+   komponenty i ramki hi-fi tworzy wtyczka [`narzedzia/figma-wtyczka/`](narzedzia/figma-wtyczka/)
+   (API wtyczek Figmy, polecenia odpowiadające krokom 1–6). Powód: setki elementów
+   z dokładnymi wartościami (kolory wyłącznie przez zmienne, teksty wyłącznie stylami)
+   są pewniejsze w kodzie niż w klikaniu; kod jest w repo, więc plik da się odtworzyć.
+   Wtyczkę zaimportował właściciel (Plugins → Development → Import plugin from manifest),
+   bo systemowe okno wyboru pliku nie jest widoczne dla computer use.
+2. **Import lo-fi przez `figma.createNodeFromSvg` zamiast przeciągania z Findera.** Wynik:
+   ramka 1440 px z treścią SVG; teksty SVG zostają edytowalnym tekstem (punkt 4 kroku 3,
+   wcześniej NIESPRAWDZONE: sprawdzone, 41–78 tekstów na makietę).
+3. **Cyfry o stałej szerokości** (krok 2.4) włączone ręcznie w panelu Type details stylów
+   `Tabela`, `Etykieta`, `Nagłówek` i `Podtytuł` (tabele i kafle, `design-system.md`); API
+   wtyczek nie pozwala ich ustawić. Sprawdzone wtyczką (`openTypeFeatures.TNUM`).
+4. **Eksport przez `exportAsync` zamiast okna `Shift ⌘ E`.** Ten sam eksporter Figmy (PNG
+   skala 1x, PDF), pliki zapisał lokalny serwer `server.py` (tylko `127.0.0.1`), bo okno
+   wyboru katalogu nie jest widoczne dla computer use. Ustawienia eksportu ramek (krok 6.1)
+   są w pliku.
+5. **PDF design systemu skompresowany bezstratnie** (pikepdf: kompresja strumieni
+   i strumienie obiektów), 4,8 → 3,6 MB. Figma zapisuje tekst w PDF jako krzywe (ramka
+   1440 × 11 939 px), więc mniej się nie da. Wyjątek w `check-added-large-files`
+   (`.pre-commit-config.yaml`) tylko dla tego pliku: decyzja właściciela 01.12.2026.
+6. **Krok 8 (wgranie przez GitHub w przeglądarce)** zastąpiony commitem asystenta na gałęzi
+   `claude/E12a-makiety`.
+
+Sprawdzenie w pliku (polecenie „Sprawdź” wtyczki, 01.12.2026): 3 strony; 22/22 zmienne
+zgodne z tokenami; 19 komponentów; 18 ramek po 1440 px z ustawieniem eksportu; 0 kolorów
+bez zmiennej i 0 tekstów bez stylu na stronach `Design system` i `Hi-fi`; baner porady na
+17/17 ramkach lo-fi i hi-fi; 0 słów decyzyjnych („kup i trzymaj” to nazwa strategii
+z `ekrany.md`). Eksport: 18 plików, `sips`: `17 pixelWidth: 1440`.
 
 ## Eksport z Figmy: dokładne ścieżki
 
@@ -62,4 +103,4 @@ każdy plik (prawdziwy PNG o szerokości ≥ 1440 px, PDF) i link do pliku w Fig
 
 ## Plik w Figmie
 
-Link (tylko do podglądu) dopisujemy w PR makiet.
+Link (tylko do podglądu): <https://www.figma.com/design/lorLyyNtvnq9MW2aEi3Hcd/GoatCash-GUI>

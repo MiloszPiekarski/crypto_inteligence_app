@@ -15,6 +15,10 @@ import yaml
 def gui(tmp_path: Path) -> Path:
     dst = tmp_path / "gui"
     shutil.copytree(cg.GUI, dst, ignore=shutil.ignore_patterns("eksport"))
+    # Kopia bez eksportu i bez linku do Figmy: testy nie zależą od tego, czy prawdziwy link
+    # jest już w repo (dopisany w PR makiet).
+    readme = dst / "README.md"
+    readme.write_text(cg.FIGMA_LINK.sub("", readme.read_text("utf-8")), "utf-8")
     return dst
 
 

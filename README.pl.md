@@ -21,8 +21,9 @@ bot handlowy w trybach o rosnącej autonomii.
 > 4 h i 1 d, przegląd rynku, błędy RFC 9457, nagłówki bezpieczeństwa i CORS, cache w Valkey
 > unieważniany po `candle.closed`, zgodne z OpenAPI w Schemathesis). Etapy od E4 są realizowane w **ścieżce pracy inżynierskiej**
 > (zakres okrojony, bramki pracy `G<nr>p`), a pełny produkt (roadmapa E0–E18) po obronie
-> pracy (ADR-0008). Następny: **E12a** (projekt interfejsu), potem **E7** (agenci
-> analityczni). Każdy etap kończy się
+> pracy (ADR-0008). Projekt interfejsu (E12a): persony, 4 zadania kluczowe, mini design
+> system z tokenami dostępnymi przy daltonizmie, makiety z Figma Free każdego widoku
+> i stanu w `docs/praca/gui/`. Następny: **E7** (agenci analityczni). Każdy etap kończy się
 > bramką jakości sprawdzaną automatycznie. Bieżący stan: `docs/stan-pracy.md`.
 
 ## Struktura

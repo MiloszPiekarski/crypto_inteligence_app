@@ -21,7 +21,9 @@ trading bot with gradually increasing autonomy.
 > market overview, RFC 9457 errors, security headers and CORS, Valkey cache invalidated on
 > `candle.closed`, conforming to OpenAPI under Schemathesis). From E4 on, stages are delivered in the **engineering-thesis track**
 > (reduced scope, thesis gates `G<nr>p`), and the full product (E0–E18 roadmap) follows after
-> the thesis defense (ADR-0008). Next: **E12a** (GUI design), then **E7** (analytical agents).
+> the thesis defense (ADR-0008). GUI design (E12a): personas, 4 key tasks, mini design
+> system with colorblind-safe tokens, Figma Free mockups of every view and state in
+> `docs/praca/gui/`. Next: **E7** (analytical agents).
 > Every stage ends with
 > a quality gate that is checked automatically. Current state: `docs/stan-pracy.md`.
 
