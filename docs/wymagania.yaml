@@ -367,6 +367,18 @@ functional:
     source: doprecyzowanie
     accepted: 2026-11-26
     note: roadmapa E12a opisuje projekt bez progu liczbowego; próg i Figma Free zamiast Lovable z decyzji ADR-0008
+  - id: F-39
+    stage: E12
+    title: Kolory wzrostów i spadków dostępne dla osób z daltonizmem, kontrast tokenów design systemu
+    measure: scripts/design_tokens.py na apps/web/design/tokens.json (symulacja Machado 2009, CIEDE2000, kontrast WCAG 2.x)
+    target: ΔE2000 wzrost/spadek ≥ 20 w symulacji protanopii, deuteranopii i tritanopii; kierunek zawsze także znakiem (▲/▼, +/−); kontrast tekstu ≥ 4,5:1, grafiki ≥ 3:1 na każdym tle
+    gate: G12
+    track: praca
+    work_gate: G12p
+    work_target: ΔE2000 wzrost/spadek ≥ 20 w 3 symulacjach daltonizmu; znak inny niż kolor; kontrast tekstu ≥ 4,5:1, grafiki ≥ 3:1 (100% par z listy w design_tokens.py)
+    source: doprecyzowanie
+    accepted: 2026-11-30
+    note: roadmapa E12a wymaga „kolorów dostępnych dla osób z daltonizmem” bez progu; próg ΔE2000 ≥ 20 i para #1565C0/#BF360C (ΔE 52,4 / 57,3 / 64,9) zaakceptowane przez właściciela 30.11.2026; kontrast z WCAG 2.2 AA (jak NF-06)
 
 # Przepisane z tabeli „Wymagania niefunkcjonalne (wyciąg)” roadmapy E2.
 non_functional:

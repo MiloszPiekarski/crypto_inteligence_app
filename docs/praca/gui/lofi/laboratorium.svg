@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="932" viewBox="0 0 1440 932" font-family="Inter, system-ui, sans-serif">
+<title>Laboratorium (lo-fi)</title>
+<rect x="0" y="0" width="1440" height="932" fill="#FFFFFF"/>
+<rect x="0.0" y="0.0" width="1440.0" height="64.0" rx="4" fill="#DDDDDD" stroke="#999999"/>
+<text x="32.0" y="40.0" font-size="20" font-weight="600" fill="#333333">GoatCash</text>
+<text x="220.0" y="40.0" font-size="14" font-weight="400" fill="#333333">Przegląd rynku</text>
+<text x="374.8" y="40.0" font-size="14" font-weight="600" fill="#333333">Laboratorium</text>
+<polyline points="374.8,50.0 473.2,50.0" fill="none" stroke="#333333" stroke-width="2"/>
+<text x="513.2" y="40.0" font-size="14" font-weight="400" fill="#333333">Metody i wiarygodność</text>
+<rect x="980.0" y="16.0" width="260.0" height="32.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="992.0" y="37.0" font-size="12" font-weight="400" fill="#777777">Szukaj aktywa (symbol, nazwa)</text>
+<text x="1260.0" y="37.0" font-size="12" font-weight="400" fill="#777777">Dane: 14:00 UTC</text>
+<rect x="0.0" y="64.0" width="1440.0" height="40.0" rx="4" fill="#E8E8E8" stroke="#999999"/>
+<text x="32.0" y="89.0" font-size="13" font-weight="600" fill="#333333">ⓘ To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie.</text>
+<text x="1250.0" y="89.0" font-size="13" font-weight="400" fill="#333333">Jak liczymy oceny →</text>
+<text x="32.0" y="156.0" font-size="32" font-weight="600" fill="#333333">Laboratorium: test strategii na historii</text>
+<text x="32.0" y="188.0" font-size="16" font-weight="400" fill="#333333">Sprawdź, jak prosta strategia zachowywałaby się w przeszłości. Wynik historyczny nie przesądza o przyszłych wynikach.</text>
+<rect x="32.0" y="216.0" width="442.7" height="560.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="48.0" y="252.0" font-size="13" font-weight="400" fill="#333333">Aktywo: [BTC ▾]</text>
+<text x="48.0" y="308.0" font-size="13" font-weight="400" fill="#333333">Okres: [01.12.2024] – [30.11.2026]</text>
+<text x="48.0" y="364.0" font-size="13" font-weight="400" fill="#333333">Strategia: (•) przecięcie EMA  ( ) kup i trzymaj</text>
+<text x="48.0" y="420.0" font-size="13" font-weight="400" fill="#333333">               ( ) sygnał oceny łącznej</text>
+<text x="48.0" y="476.0" font-size="13" font-weight="400" fill="#333333">EMA szybka: [20]   EMA wolna: [50]</text>
+<text x="48.0" y="532.0" font-size="13" font-weight="400" fill="#333333">Stop-loss %: [   ]   Take-profit %: [   ]</text>
+<text x="48.0" y="588.0" font-size="13" font-weight="400" fill="#333333">Prowizja taker: [0,10%]   Poślizg: [0,05%]</text>
+<rect x="48.0" y="696.0" width="410.7" height="44.0" rx="4" fill="#BBBBBB" stroke="#999999"/>
+<text x="64.0" y="724.0" font-size="14" font-weight="600" fill="#333333">Uruchom test na historii</text>
+<rect x="498.7" y="216.0" width="209.3" height="76.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="508.7" y="244.0" font-size="13" font-weight="600" fill="#333333">Zwrot całkowity +38,2%</text>
+<text x="508.7" y="270.0" font-size="12" font-weight="400" fill="#777777">kup i trzymaj: …</text>
+<rect x="732.0" y="216.0" width="209.3" height="76.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="742.0" y="244.0" font-size="13" font-weight="600" fill="#333333">CAGR +17,6%</text>
+<text x="742.0" y="270.0" font-size="12" font-weight="400" fill="#777777">kup i trzymaj: …</text>
+<rect x="965.3" y="216.0" width="209.3" height="76.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="975.3" y="244.0" font-size="13" font-weight="600" fill="#333333">Sharpe 0,94</text>
+<text x="975.3" y="270.0" font-size="12" font-weight="400" fill="#777777">kup i trzymaj: …</text>
+<rect x="1198.7" y="216.0" width="209.3" height="76.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="1208.7" y="244.0" font-size="13" font-weight="600" fill="#333333">Sortino 1,31</text>
+<text x="1208.7" y="270.0" font-size="12" font-weight="400" fill="#777777">kup i trzymaj: …</text>
+<rect x="498.7" y="304.0" width="209.3" height="76.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="508.7" y="332.0" font-size="13" font-weight="600" fill="#333333">Maks. obsunięcie −24,8%</text>
+<text x="508.7" y="358.0" font-size="12" font-weight="400" fill="#777777">kup i trzymaj: …</text>
+<rect x="732.0" y="304.0" width="209.3" height="76.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="742.0" y="332.0" font-size="13" font-weight="600" fill="#333333">Trafność 41%</text>
+<text x="742.0" y="358.0" font-size="12" font-weight="400" fill="#777777">kup i trzymaj: …</text>
+<rect x="965.3" y="304.0" width="209.3" height="76.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="975.3" y="332.0" font-size="13" font-weight="600" fill="#333333">Profit factor 1,42</text>
+<text x="975.3" y="358.0" font-size="12" font-weight="400" fill="#777777">kup i trzymaj: …</text>
+<rect x="1198.7" y="304.0" width="209.3" height="76.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="1208.7" y="332.0" font-size="13" font-weight="600" fill="#333333">Transakcje 23</text>
+<text x="1208.7" y="358.0" font-size="12" font-weight="400" fill="#777777">kup i trzymaj: …</text>
+<rect x="498.7" y="400.0" width="909.3" height="220.0" rx="4" fill="#FFFFFF" stroke="#999999"/>
+<text x="510.7" y="424.0" font-size="13" font-weight="600" fill="#333333">Krzywa kapitału: strategia (ciągła) i kup i trzymaj (przerywana); obsunięcia pod spodem</text>
+<polyline points="518.7,570.0 562.1,549.0 605.6,552.0 649.1,555.0 692.5,534.0 736.0,537.0 779.5,540.0 822.9,519.0 866.4,522.0 909.9,525.0 953.3,504.0 996.8,507.0 1040.3,510.0 1083.7,489.0 1127.2,492.0 1170.7,495.0 1214.1,474.0 1257.6,477.0 1301.1,480.0 1344.5,459.0 1388.0,462.0" fill="none" stroke="#333333" stroke-width="2"/>
+<polyline points="518.7,575.0 562.1,596.0 605.6,581.0 649.1,566.0 692.5,551.0 736.0,572.0 779.5,557.0 822.9,542.0 866.4,527.0 909.9,548.0 953.3,533.0 996.8,518.0 1040.3,503.0 1083.7,524.0 1127.2,509.0 1170.7,494.0 1214.1,479.0 1257.6,500.0 1301.1,485.0 1344.5,470.0 1388.0,455.0" fill="none" stroke="#333333" stroke-width="2" stroke-dasharray="6 4"/>
+<rect x="498.7" y="636.0" width="909.3" height="140.0" rx="4" fill="#FFFFFF" stroke="#999999"/>
+<text x="510.7" y="660.0" font-size="13" font-weight="600" fill="#333333">Transakcje: wejście · wyjście · wynik · powód wyjścia (sygnał / SL / TP)</text>
+<text x="510.7" y="688.0" font-size="12" font-weight="400" fill="#333333">03.02.2025 14:00 · 10.03.2025 09:00 · +3,2% · sygnał</text>
+<text x="510.7" y="714.0" font-size="12" font-weight="400" fill="#333333">04.02.2025 14:00 · 11.03.2025 09:00 · +4,2% · sygnał</text>
+<text x="510.7" y="740.0" font-size="12" font-weight="400" fill="#333333">05.02.2025 14:00 · 12.03.2025 09:00 · +5,2% · sygnał</text>
+<rect x="498.7" y="792.0" width="909.3" height="52.0" rx="4" fill="#E8E8E8" stroke="#999999"/>
+<text x="510.7" y="823.0" font-size="12" font-weight="400" fill="#333333">⚠ Uwzględniono prowizję i stały poślizg; bez finansowania (funding) i poślizgu zależnego od wolumenu.</text>
+<rect x="0.0" y="876.0" width="1440.0" height="56.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="32.0" y="909.0" font-size="12" font-weight="400" fill="#777777">Źródła: OKX, Bybit (cena referencyjna, świece 1 h od 01.01.2023) · Metody i wiarygodność · To nie jest porada inwestycyjna.</text>
+</svg>

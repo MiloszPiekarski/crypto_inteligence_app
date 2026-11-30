@@ -3,7 +3,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 G ?=
 
-.PHONY: ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test evidence-test openapi-lint openapi requirements-check build secrets-scan doctor gate
+.PHONY: ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate
 
 help: ## Lista komend
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -115,6 +115,41 @@ event-schemas-test: ## JSON Schema zdarzeń: poprawne przykłady przechodzą, b�
 
 evidence-test: ## Kontrakt Evidence v1: poprawne przykłady przechodzą, błędne odrzucone (G2)
 	uv run pytest packages/contracts/tests/test_evidence_schema.py
+
+gui-tokens-check: ## Tokeny design systemu: kontrast WCAG AA, wzrost/spadek rozróżnialne przy daltonizmie, znak inny niż kolor (G12p, E12a)
+	uv run pytest --no-cov scripts/tests/test_design_tokens.py
+	uv run python scripts/design_tokens.py
+
+gui-spec-check: ## Projekt GUI w repo: persony, 4 zadania, widoki ze stanami, baner porady, komponenty, makiety lo-fi (G12p, E12a, F-38)
+	uv run pytest --no-cov scripts/tests/test_check_gui.py
+	uv run python scripts/check_gui.py --spec
+
+gui-mockups-check: ## Eksport makiet z Figma Free: lo-fi i hi-fi PNG każdego widoku i stanu, design system PDF, link do Figmy (G12p, E12a)
+	uv run python scripts/check_gui.py --eksport
+
+gui-wireframes: ## Regeneruje makiety niskiej wierności SVG w docs/praca/gui/lofi/
+	uv run python scripts/gui_wireframes.py
+
+# Sprawdzenia G12p z zakresu E12b: czerwone, dopóki E12b ich nie zrealizuje (decyzja
+# właściciela 30.11.2026: G12p od E12a z pełnymi kryteriami, żeby nie dało się jej zaliczyć
+# samym projektem). PR E12b zastępuje każdy cel prawdziwym testem.
+web-component-test: ## [E12b] Vitest komponentów z danymi brzegowymi (G12p)
+	@echo "FAIL NIE ZROBIONE (E12b): Vitest komponentów z danymi brzegowymi"; exit 1
+
+web-e2e-test: ## [E12b] Playwright (Chromium): 4 zadania kluczowe i backtest (G12p, F-25)
+	@echo "FAIL NIE ZROBIONE (E12b): Playwright dla 4 zadań kluczowych i backtestu"; exit 1
+
+web-a11y-test: ## [E12b] axe: 0 naruszeń critical i serious na każdym widoku (G12p, NF-06)
+	@echo "FAIL NIE ZROBIONE (E12b): axe na każdym widoku"; exit 1
+
+web-disclaimer-test: ## [E12b] informacja „to nie jest porada inwestycyjna” na 100% widoków (G12p, F-37)
+	@echo "FAIL NIE ZROBIONE (E12b): test informacji o braku porady na każdym widoku"; exit 1
+
+web-api-types-test: ## [E12b] apps/web używa typów klienta z OpenAPI, tsc bez błędów (G12p)
+	@echo "FAIL NIE ZROBIONE (E12b): typy klienta z OpenAPI w apps/web (tsc)"; exit 1
+
+user-test-report-check: ## [E12b] raport testu z 3 osobami (4 zadania + SUS) w docs/praca/test-uzytkownikow.md (G12p)
+	@echo "FAIL NIE ZROBIONE (E12b): raport docs/praca/test-uzytkownikow.md"; exit 1
 
 openapi-lint: ## OpenAPI zgodne z aplikacją, Spectral bez błędów i ostrzeżeń, klient TS aktualny (G2)
 	uv run python scripts/export_openapi.py --check

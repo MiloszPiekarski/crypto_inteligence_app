@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1396" viewBox="0 0 1440 1396" font-family="Inter, system-ui, sans-serif">
+<title>Strona aktywa (lo-fi)</title>
+<rect x="0" y="0" width="1440" height="1396" fill="#FFFFFF"/>
+<rect x="0.0" y="0.0" width="1440.0" height="64.0" rx="4" fill="#DDDDDD" stroke="#999999"/>
+<text x="32.0" y="40.0" font-size="20" font-weight="600" fill="#333333">GoatCash</text>
+<text x="220.0" y="40.0" font-size="14" font-weight="400" fill="#333333">Przegląd rynku</text>
+<text x="374.8" y="40.0" font-size="14" font-weight="400" fill="#333333">Laboratorium</text>
+<text x="513.2" y="40.0" font-size="14" font-weight="400" fill="#333333">Metody i wiarygodność</text>
+<rect x="980.0" y="16.0" width="260.0" height="32.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="992.0" y="37.0" font-size="12" font-weight="400" fill="#777777">Szukaj aktywa (symbol, nazwa)</text>
+<text x="1260.0" y="37.0" font-size="12" font-weight="400" fill="#777777">Dane: 14:00 UTC</text>
+<rect x="0.0" y="64.0" width="1440.0" height="40.0" rx="4" fill="#E8E8E8" stroke="#999999"/>
+<text x="32.0" y="89.0" font-size="13" font-weight="600" fill="#333333">ⓘ To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie.</text>
+<text x="1250.0" y="89.0" font-size="13" font-weight="400" fill="#333333">Jak liczymy oceny →</text>
+<text x="32.0" y="144.0" font-size="13" font-weight="400" fill="#777777">Przegląd rynku / ETH</text>
+<text x="32.0" y="180.0" font-size="28" font-weight="600" fill="#333333">ETH · Ethereum   3 280,15 USDT   ▼ −0,82% (24 h)</text>
+<text x="32.0" y="206.0" font-size="13" font-weight="400" fill="#777777">Dane aktualne · ostatnia świeca 30.11.2026, 14:00 UTC</text>
+<rect x="32.0" y="228.0" width="909.3" height="420.0" rx="4" fill="#FFFFFF" stroke="#999999"/>
+<text x="44.0" y="252.0" font-size="13" font-weight="600" fill="#333333">Wykres ceny   [1h] [4h] [1d]    wskaźniki: [EMA 20] [EMA 50] [Bollinger] [RSI]</text>
+<polyline points="52.0,368.0 81.0,426.0 110.0,484.0 138.9,392.0 167.9,450.0 196.9,358.0 225.9,416.0 254.8,474.0 283.8,382.0 312.8,440.0 341.8,348.0 370.8,406.0 399.7,464.0 428.7,372.0 457.7,430.0 486.7,338.0 515.6,396.0 544.6,454.0 573.6,362.0 602.6,420.0 631.6,328.0 660.5,386.0 689.5,444.0 718.5,352.0 747.5,410.0 776.4,318.0 805.4,376.0 834.4,434.0 863.4,342.0 892.4,400.0 921.3,308.0" fill="none" stroke="#333333" stroke-width="2"/>
+<rect x="44.0" y="548.0" width="885.3" height="88.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="56.0" y="572.0" font-size="12" font-weight="600" fill="#333333">RSI (14)</text>
+<rect x="965.3" y="228.0" width="442.7" height="120.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="977.3" y="252.0" font-size="13" font-weight="600" fill="#333333">Ocena łączna (E9)</text>
+<text x="977.3" y="284.0" font-size="18" font-weight="600" fill="#333333">Szansa wzrostu w 24 h: 47%</text>
+<text x="977.3" y="308.0" font-size="12" font-weight="400" fill="#777777">blisko rzutu monetą · 4 z 5 agentów</text>
+<text x="977.3" y="328.0" font-size="12" font-weight="400" fill="#777777">reżim: konsolidacja · ocena 14:00 UTC</text>
+<rect x="965.3" y="364.0" width="442.7" height="150.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="977.3" y="388.0" font-size="16" font-weight="600" fill="#333333">Ryzyko: podwyższone</text>
+<rect x="977.3" y="400.0" width="139.6" height="16.0" rx="4" fill="#E8E8E8" stroke="#999999"/>
+<rect x="1116.9" y="400.0" width="139.6" height="16.0" rx="4" fill="#BBBBBB" stroke="#999999"/>
+<rect x="1256.4" y="400.0" width="139.6" height="16.0" rx="4" fill="#E8E8E8" stroke="#999999"/>
+<text x="977.3" y="432.0" font-size="12" font-weight="400" fill="#777777">niskie · [podwyższone] · wysokie</text>
+<text x="977.3" y="456.0" font-size="12" font-weight="400" fill="#333333">• VaR 95% powyżej 6%</text>
+<text x="977.3" y="476.0" font-size="12" font-weight="400" fill="#333333">• niezgoda agentów wysoka</text>
+<rect x="965.3" y="530.0" width="442.7" height="118.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="977.3" y="554.0" font-size="13" font-weight="600" fill="#333333">⚠ Komunikaty</text>
+<text x="977.3" y="578.0" font-size="12" font-weight="400" fill="#333333">Zmienność wyższa niż w 90% dni od 2023 r.</text>
+<text x="977.3" y="600.0" font-size="12" font-weight="400" fill="#333333">ⓘ Agenci różnią się w ocenie kierunku.</text>
+<rect x="32.0" y="672.0" width="1376.0" height="240.0" rx="4" fill="#FFFFFF" stroke="#999999"/>
+<text x="44.0" y="696.0" font-size="13" font-weight="600" fill="#333333">Scenariusze na 24 h (stożek q05–q95, q25–q75, mediana)</text>
+<polyline points="52.0,790.0 146.3,808.0 240.6,802.0 335.0,796.0 429.3,790.0 523.6,808.0 617.9,802.0 712.2,796.0 806.6,790.0 900.9,808.0 995.2,802.0" fill="none" stroke="#333333" stroke-width="2"/>
+<polygon points="995.2,802.0 1268.0,722.0 1268.0,882.0" fill="#DDDDDD" stroke="#999999" stroke-dasharray="6 4"/>
+<polygon points="995.2,802.0 1268.0,760.0 1268.0,832.0" fill="#BBBBBB" stroke="#999999"/>
+<polyline points="995.2,802.0 1268.0,792.0" fill="none" stroke="#333333" stroke-width="2"/>
+<text x="1278.0" y="726.0" font-size="12" font-weight="400" fill="#333333">q95: 3 412</text>
+<text x="1278.0" y="764.0" font-size="12" font-weight="400" fill="#333333">q75: 3 330</text>
+<text x="1278.0" y="796.0" font-size="12" font-weight="400" fill="#333333">mediana: 3 280</text>
+<text x="1278.0" y="836.0" font-size="12" font-weight="400" fill="#333333">q25: 3 226</text>
+<text x="1278.0" y="886.0" font-size="12" font-weight="400" fill="#333333">q05: 3 104</text>
+<text x="44.0" y="904.0" font-size="12" font-weight="400" fill="#777777">Za 24 h cena w 9 na 10 przypadków między 3 104 a 3 412 USDT (model, nie pewność).</text>
+<text x="32.0" y="956.0" font-size="20" font-weight="600" fill="#333333">Co mówią agenci</text>
+<rect x="32.0" y="972.0" width="326.0" height="170.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="44.0" y="996.0" font-size="14" font-weight="600" fill="#333333">Trend (EMA, ADX)</text>
+<text x="44.0" y="1022.0" font-size="14" font-weight="400" fill="#333333">szansa wzrostu 44%</text>
+<text x="44.0" y="1046.0" font-size="12" font-weight="400" fill="#777777">Brier 0,231 (odniesienie 0,250)</text>
+<text x="44.0" y="1122.0" font-size="12" font-weight="600" fill="#333333">[Dlaczego?]</text>
+<rect x="382.0" y="972.0" width="326.0" height="170.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="394.0" y="996.0" font-size="14" font-weight="600" fill="#333333">Ryzyko i zmienność</text>
+<text x="394.0" y="1022.0" font-size="14" font-weight="400" fill="#333333">q05–q95: −5,4% … +4,0%</text>
+<text x="394.0" y="1046.0" font-size="12" font-weight="400" fill="#777777">Brier 0,231 (odniesienie 0,250)</text>
+<text x="394.0" y="1122.0" font-size="12" font-weight="600" fill="#333333">[Dlaczego?]</text>
+<rect x="732.0" y="972.0" width="326.0" height="170.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="744.0" y="996.0" font-size="14" font-weight="600" fill="#333333">Reżim (HMM)</text>
+<text x="744.0" y="1022.0" font-size="14" font-weight="400" fill="#333333">konsolidacja</text>
+<text x="744.0" y="1046.0" font-size="12" font-weight="400" fill="#777777">Brier 0,231 (odniesienie 0,250)</text>
+<text x="744.0" y="1122.0" font-size="12" font-weight="600" fill="#333333">[Dlaczego?]</text>
+<rect x="1082.0" y="972.0" width="326.0" height="170.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="1094.0" y="996.0" font-size="14" font-weight="600" fill="#333333">Historyczny (kNN)</text>
+<text x="1094.0" y="1022.0" font-size="14" font-weight="400" fill="#333333">52% z 40 analogii</text>
+<text x="1094.0" y="1046.0" font-size="12" font-weight="400" fill="#777777">Brier 0,231 (odniesienie 0,250)</text>
+<text x="1094.0" y="1122.0" font-size="12" font-weight="600" fill="#333333">[Dlaczego?]</text>
+<rect x="32.0" y="1158.0" width="1376.0" height="150.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="44.0" y="1182.0" font-size="14" font-weight="600" fill="#333333">Model ML (LightGBM, E8) · rozwinięte „Dlaczego?”</text>
+<text x="44.0" y="1208.0" font-size="12" font-weight="400" fill="#333333">Fakty: zwrot 24 h −0,8% · zmienność 30 d 3,1% · RSI 14 = 44 · ADX 14 = 17</text>
+<text x="44.0" y="1232.0" font-size="12" font-weight="400" fill="#333333">Warunek unieważnienia: zamknięcie 1 h powyżej 3 420 USDT</text>
+<text x="44.0" y="1256.0" font-size="12" font-weight="400" fill="#777777">as_of 30.11.2026 14:00 UTC · data_cutoff 14:00 UTC · wersja ml_forecaster 1.0.0</text>
+<rect x="0.0" y="1340.0" width="1440.0" height="56.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
+<text x="32.0" y="1373.0" font-size="12" font-weight="400" fill="#777777">Źródła: OKX, Bybit (cena referencyjna, świece 1 h od 01.01.2023) · Metody i wiarygodność · To nie jest porada inwestycyjna.</text>
+</svg>

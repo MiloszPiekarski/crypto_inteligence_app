@@ -1,0 +1,49 @@
+# Bramka pracy G12p (E12a i E12b, ścieżka pracy inżynierskiej, ADR-0008): projekt GUI
+# i panel wyników. Kryteria: docs/dokumentacja/testy.md, sekcja 3a (wiersz G12p).
+# Uruchomienie: make gate G=12p.
+#
+# Jedna bramka dla dwóch części etapu (decyzja właściciela 30.11.2026, E12a):
+# - od E12a plik ma WSZYSTKIE kryteria G12p; sprawdzenia E12a (tokeny, specyfikacja, makiety)
+#   przechodzą po E12a, sprawdzenia E12b są czerwone („NIE ZROBIONE”), dopóki E12b ich nie
+#   zrealizuje, więc G12p nie da się zaliczyć samym projektem;
+# - job „8 bramka G12p” jest w macierzy `gate-next` (poza ci-ok) od E12a do zamknięcia E12b;
+#   dowód E12a to linie PASS sprawdzeń E12a w logu tego joba na main (raport G12p.md),
+#   a G12p.passed.json powstaje dopiero po E12b (dowód typu ci).
+gate: G12p
+stage: E12
+criteria: >-
+  Makiety i mini design system w repo (E12a); Vitest komponentów z danymi brzegowymi (brak
+  danych, wartości skrajne); Playwright (Chromium) dla 4 zadań kluczowych i backtestu; axe:
+  0 naruszeń krytycznych i poważnych na każdym widoku; informacja „to nie jest porada
+  inwestycyjna” na 100% widoków; typy klienta z OpenAPI (tsc); test z 3 osobami (4 zadania
+  + SUS) z raportem
+checks:
+  - id: gui-tokens
+    name: "[E12a] tokeny: kontrast WCAG AA (tekst 4,5:1, grafika 3:1), wzrost/spadek ΔE2000 ≥ 20 w 3 symulacjach daltonizmu, znak inny niż kolor (F-39, NF-06)"
+    run: make -s gui-tokens-check
+  - id: gui-spec
+    name: "[E12a] projekt w repo: 2 persony, 4 zadania kluczowe z widokami, 100% widoków ze stanami dane/ładowanie/brak danych i banerem porady, komponenty, makiety lo-fi (F-38)"
+    run: make -s gui-spec-check
+  - id: gui-mockups
+    name: "[E12a] makiety z Figma Free w repo: lo-fi i hi-fi PNG każdego widoku i stanu, design system PDF, link do pliku w Figmie (F-38)"
+    run: make -s gui-mockups-check
+  - id: web-components
+    name: "[E12b] Vitest komponentów z danymi brzegowymi (brak danych, wartości skrajne)"
+    run: make -s web-component-test
+  - id: web-e2e
+    name: "[E12b] Playwright (Chromium): 4 zadania kluczowe i backtest (F-25)"
+    run: make -s web-e2e-test
+  - id: web-a11y
+    name: "[E12b] axe: 0 naruszeń critical i serious na każdym widoku (NF-06)"
+    run: make -s web-a11y-test
+  - id: web-disclaimer
+    name: "[E12b] informacja „to nie jest porada inwestycyjna” na 100% widoków (F-37)"
+    run: make -s web-disclaimer-test
+  - id: web-api-types
+    name: "[E12b] typy klienta z OpenAPI w apps/web (tsc)"
+    run: make -s web-api-types-test
+  - id: user-test
+    name: "[E12b] test z 3 osobami: 4 zadania + SUS, raport docs/praca/test-uzytkownikow.md (F-25)"
+    run: make -s user-test-report-check
+reports:
+  - docs/gates/G12p.md
