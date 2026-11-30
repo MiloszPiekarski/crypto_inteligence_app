@@ -120,7 +120,8 @@ def api_url(db_url: str) -> str:
         if admin.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (API_ROLE,)).fetchone():
             admin.execute(f"DROP OWNED BY {API_ROLE}")
         admin.execute(f"DROP ROLE IF EXISTS {API_ROLE}")
-        # Jak goatcash_api w infra/compose/staging/ensure-api-role.sh (ten sam zestaw atrybutów).
+        # Konto do testu czytnika (te same uprawnienia co goatcash_api); prawdziwy skrypt
+        # ensure-api-role.sh sprawdza test_api_role_script.py (recenzja E6, D7).
         admin.execute(
             f"CREATE ROLE {API_ROLE} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION "
             f"NOBYPASSRLS INHERIT PASSWORD '{API_PASSWORD}'"
