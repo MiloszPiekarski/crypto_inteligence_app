@@ -74,8 +74,8 @@ marketdata-resilience-test: ## 429, błąd sieci, przerwanie i wznowienie uzupe�
 marketdata-logic-test: ## Luki, kompletność, cena referencyjna, candle.closed, raport danych (G4p)
 	uv run pytest --no-cov services/platform/tests/marketdata/test_gaps_refprice_events.py services/platform/tests/marketdata/test_ingest.py
 
-marketdata-db-test: ## marketdata na Postgresie z Timescale i Valkey w kontenerach (Docker; G4p)
-	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_pgstore.py
+marketdata-db-test: ## marketdata na Postgresie z Timescale i Valkey w kontenerach, konto goatcash_ingest (Docker; G4p)
+	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_pgstore.py services/platform/tests/marketdata/test_ingest_role_script.py
 
 features-reference-test: ## Cechy fs-1p vs TA-Lib, czysty Python i przykłady ręczne, dane syntetyczne i prawdziwe (G5p)
 	uv run pytest --no-cov services/platform/tests/features/test_reference.py

@@ -201,6 +201,18 @@ Decyzje właściciela do planu (22.11.2026):
 
 ## Otwarte sprawy
 
+- #141 (30.11.2026, decyzja właściciela „zróbmy co się da”): `ingest` łączy się kontem
+  `goatcash_ingest` (członek tylko `goatcash_app` i `goatcash_readonly`), migracje osobną
+  usługą `migrate`; recenzja zmiany sekretów jak w E6. #139 (kolektor OTel jako root widzi
+  sekrety kontenerów) wymaga przebudowy sekretów na pliki zamiast zmiennych środowiska
+  (Postgres, pgBackRest, eksporter, api, ingest): do decyzji właściciela; #140 na produkt.
+  Recenzja #154: luki asercji (opcja ADMIN członkostwa, własność obiektów, uprawnienia do
+  funkcji, bazy, parametrów, uprawnienia domyślne) poprawione w obu skryptach kont (`pg_shdepend`);
+  #155: `goatcash_app` ma więcej, niż ingest potrzebuje (dane użytkowników, tabele bota),
+  osobna rola `goatcash_marketdata` do decyzji (najlepiej przy E7).
+- Dependabot: przypomnienia w sesji E6 na 1.12 (#148 ccxt), 6.12 (#149 ta-lib, #150
+  Schemathesis), 8.12 (#145, #146 uv); #151 i #147 można scalić od razu (wersje > 2 tygodni);
+  #144 (akcja Tailscale): data wydania niesprawdzona.
 - E6, audyt 30.11.2026 (zaakceptowany przez właściciela): poprawki dokumentacji (STRIDE,
   ADR-0002 i ADR-0003 „Zmiany”, C4, runbook rotacji, karta E6, F-09, `fundamenty.md` 0.3,
   `docs/praca/api.md`), test G6p z prawdziwym `ensure-api-role.sh` (PR #152), ponowna

@@ -97,3 +97,11 @@ bota odizolowany od reszty (ADR-0006).
     `audit_log`, `event_outbox`), więc nie spełnia opisu „bez danych osobowych” z tabeli ról
     (do poprawy w ścieżce produktu, zgłoszenie przy kontach użytkowników). W ścieżce produktu
     (konta, zapis) api dostanie uprawnienia zapisu zgodnie z tabelą ról.
+- **30.11.2026 (zgłoszenie #141, decyzja właściciela 30.11.2026):** proces `ingest` łączy się
+  osobnym kontem logowania `goatcash_ingest` (członek wyłącznie `goatcash_app` i
+  `goatcash_readonly`, bez własnych uprawnień i atrybutów uprzywilejowanych), a nie kontem
+  `postgres` z `SET ROLE`: `RESET ROLE` wraca do `goatcash_ingest`, nie do superużytkownika.
+  Konto zakłada `infra/compose/staging/ensure-ingest-role.sh` (z asercją), hasło tworzy
+  `deploy.sh` na serwerze. Konto `postgres` (`api.env`) ma już tylko jednorazowa usługa
+  `migrate` (migracje Alembic) i operacje administracyjne w `deploy.sh`. Ten sam wzorzec
+  dostaną kolejne procesy (worker cech w E7).

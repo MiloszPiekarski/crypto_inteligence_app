@@ -81,7 +81,7 @@ services:
     # odczytu `goatcash_api` (SELECT tylko na 4 tabelach rynkowych, ensure-api-role.sh), nie kontem
     # postgres (decyzja właściciela 28.11.2026). Hasło: PGPASSWORD z api-read.env (tworzy je
     # deploy.sh na serwerze);
-    # api.env z adresem konta postgres zostaje tylko dla ingest i migracji.
+    # api.env z adresem konta postgres zostaje tylko dla jednorazowej usługi migrate (#141).
     env_file: [./env/api-read.env]
     environment:
       GOATCASH_DATABASE_URL: postgresql://goatcash_api@postgres:5432/postgres
@@ -110,15 +110,29 @@ services:
       retries: 6
     logging: *logging
 
+  migrate:
+    # Jednorazowe migracje (alembic upgrade head) z konta postgres (api.env); uruchamia je tylko
+    # deploy.sh (`compose run --rm migrate`), profil tools wyłącza je z `compose up` (#141: ingest
+    # nie ma już konta postgres).
+    image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
+    profiles: [tools]
+    command: ["alembic", "upgrade", "head"]
+    env_file: [./env/api.env]
+    networks: [backend]
+    logging: *logging
+
   ingest:
     # E4 (ścieżka pracy): świece 1 h z OKX i Bybit, DQ, luki, cena referencyjna, candle.closed.
-    # Adres bazy z api.env (bez nowego sekretu); proces przełącza się na rolę goatcash_app
-    # (SET ROLE, uprawnienia aplikacji). Sieć egress: publiczne API giełd; backend: baza, Valkey.
+    # Konto bazy goatcash_ingest (#141): członek tylko goatcash_app i goatcash_readonly, bez
+    # uprawnień superużytkownika (ensure-ingest-role.sh); proces przełącza się na goatcash_app
+    # (SET ROLE), raport danych na goatcash_readonly. Hasło: PGPASSWORD z ingest-db.env
+    # (tworzy je deploy.sh na serwerze). Sieć egress: publiczne API giełd; backend: baza, Valkey.
     image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
     restart: unless-stopped
     command: ["python", "-m", "goatcash.marketdata", "ingest"]
-    env_file: [./env/api.env]
+    env_file: [./env/ingest-db.env]
     environment:
+      GOATCASH_DATABASE_URL: postgresql://goatcash_ingest@postgres:5432/postgres
       GOATCASH_VALKEY_URL: redis://valkey:6379/0
       # 1 = proces żyje, ale nie pyta giełd (test Compose w CI, awaryjne wstrzymanie).
       GOATCASH_INGEST_PAUSED: ${GOATCASH_INGEST_PAUSED:-0}

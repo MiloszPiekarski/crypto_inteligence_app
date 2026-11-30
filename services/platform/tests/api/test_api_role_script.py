@@ -383,3 +383,75 @@ def test_password_not_in_server_log_even_with_statement_logging(
     assert "goatcash_api" in log  # log naprawdę czytany (polecenia sesji testu są w nim)
     assert password not in log
     assert PASSWORD not in log
+
+
+@pytest.mark.parametrize(
+    ("grant", "undo"),
+    [
+        (
+            "CREATE TABLE e6_wlasna_api (x int); ALTER TABLE e6_wlasna_api OWNER TO goatcash_api",
+            "DROP TABLE e6_wlasna_api",
+        ),
+        (
+            "GRANT CREATE ON DATABASE {db} TO goatcash_api",
+            "REVOKE CREATE ON DATABASE {db} FROM goatcash_api",
+        ),
+        (
+            "GRANT EXECUTE ON FUNCTION audit_log_append_only() TO goatcash_api",
+            "REVOKE EXECUTE ON FUNCTION audit_log_append_only() FROM goatcash_api",
+        ),
+        (
+            "ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO goatcash_api",
+            "ALTER DEFAULT PRIVILEGES REVOKE SELECT ON TABLES FROM goatcash_api",
+        ),
+    ],
+)
+def test_ownership_and_other_grants_abort(
+    applied: str, deploy_dir: Path, grant: str, undo: str
+) -> None:
+    """Recenzja #141 (W2, ta sama luka w koncie api): własność obiektu, uprawnienie do bazy,
+    funkcji i uprawnienia domyślne przerywają wdrożenie (pg_shdepend)."""
+    db = '"' + database(applied) + '"'
+    for sql in grant.format(db=db).split("; "):
+        admin(applied, sql)
+    try:
+        result = run_script(applied, deploy_dir)
+        assert result.returncode != 0
+        assert "nadmiarowe uprawnienia" in result.stderr
+    finally:
+        for sql in undo.format(db=db).split("; "):
+            admin(applied, sql)
+    assert run_script(applied, deploy_dir).returncode == 0
+
+
+def test_hypertable_chunks_do_not_abort(applied: str, deploy_dir: Path) -> None:
+    """Na Timescale GRANT na candles_ref przechodzi na chunki w _timescaledb_internal; z danymi
+    (jak na staging) skrypt nie może uznać tych wpisów za nadmiarowe. Bez Timescale (lokalnie)
+    chunków nie ma i test sprawdza tylko przebieg z danymi."""
+    with psycopg.connect(applied, autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO assets (symbol, name) VALUES ('E6A', 'a'), ('E6Q', 'q') "
+            "ON CONFLICT (symbol) DO NOTHING"
+        )
+        conn.execute(
+            "INSERT INTO candles_ref (asset_id, quote_asset_id, timeframe, ts, open, high, low, "
+            "close, volume, sources) SELECT a.asset_id, q.asset_id, '1h', "
+            "TIMESTAMPTZ '2026-01-01 00:00+00' + g * INTERVAL '30 days', 1, 1, 1, 1, 1, "
+            "ARRAY['okx'] FROM assets a, assets q, generate_series(0, 3) g "
+            "WHERE a.symbol = 'E6A' AND q.symbol = 'E6Q' ON CONFLICT DO NOTHING"
+        )
+    try:
+        result = run_script(applied, deploy_dir)
+        assert result.returncode == 0, result.stderr
+        with psycopg.connect(api_url(applied), autocommit=True) as conn:
+            assert conn.execute(
+                "SELECT count(*) FROM candles_ref r JOIN assets a ON a.asset_id = r.asset_id "
+                "WHERE a.symbol = 'E6A'"
+            ).fetchone() == (4,)
+    finally:
+        with psycopg.connect(applied, autocommit=True) as conn:
+            conn.execute(
+                "DELETE FROM candles_ref WHERE asset_id IN "
+                "(SELECT asset_id FROM assets WHERE symbol IN ('E6A', 'E6Q'))"
+            )
+            conn.execute("DELETE FROM assets WHERE symbol IN ('E6A', 'E6Q')")
