@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-11-29
+**Ostatnia aktualizacja:** 2026-11-30
 
 ## Aktualna ścieżka: praca inżynierska (od 26.11.2026, ADR-0008)
 
@@ -201,6 +201,30 @@ Decyzje właściciela do planu (22.11.2026):
 
 ## Otwarte sprawy
 
+- #141 (30.11.2026, decyzja właściciela „zróbmy co się da”): `ingest` łączy się kontem
+  `goatcash_ingest` (członek tylko `goatcash_app` i `goatcash_readonly`), migracje osobną
+  usługą `migrate`; recenzja zmiany sekretów jak w E6. #139 (kolektor OTel jako root widzi
+  sekrety kontenerów) wymaga przebudowy sekretów na pliki zamiast zmiennych środowiska
+  (Postgres, pgBackRest, eksporter, api, ingest): do decyzji właściciela; #140 na produkt.
+  Recenzja #154: luki asercji (opcja ADMIN członkostwa, własność obiektów, uprawnienia do
+  funkcji, bazy, parametrów, uprawnienia domyślne) poprawione w obu skryptach kont (`pg_shdepend`);
+  #155: `goatcash_app` ma więcej, niż ingest potrzebuje (dane użytkowników, tabele bota),
+  osobna rola `goatcash_marketdata` do decyzji (najlepiej przy E7).
+- Dependabot: przypomnienia w sesji E6 na 1.12 (#148 ccxt), 6.12 (#149 ta-lib, #150
+  Schemathesis), 8.12 (#145, #146 uv); #151 i #147 można scalić od razu (wersje > 2 tygodni);
+  #144 (akcja Tailscale): data wydania niesprawdzona.
+- E6, audyt 30.11.2026 (zaakceptowany przez właściciela): poprawki dokumentacji (STRIDE,
+  ADR-0002 i ADR-0003 „Zmiany”, C4, runbook rotacji, karta E6, F-09, `fundamenty.md` 0.3,
+  `docs/praca/api.md`), test G6p z prawdziwym `ensure-api-role.sh` (PR #152), ponowna
+  recenzja poprawek sekretów. Doprecyzowanie kryterium migracji G6p zaakceptowane 30.11.2026.
+- **E12b, do decyzji:** CORS API wpuszcza tylko `https://app.goatcash.app`; rozwój `apps/web`
+  na `localhost` wymaga albo zapytań do API po stronie serwera (Next.js), albo dodatkowego
+  origin w trybie deweloperskim (decyzja przy E12b, nie wcześniej).
+- Dependabot: #150 (Schemathesis 4.34.0) nie scalamy przed 6.12.2026 (reguła 2 tygodni;
+  Schemathesis przypięte dokładnie, wynik G6p zależy od generatora); #149 (ta-lib) czerwony
+  przez chwilowy błąd pamięci podręcznej `ansible-galaxy` w G3 (log joba 141491280288:
+  „Missing expected 'results' in ansible-galaxy cache”; inne PR-y z tej samej chwili
+  zielone): ponowić przebieg.
 - E6: zgłoszenia `tech-debt` z recenzji zmiany sekretów: #139 (kolektor OTel jako root widzi
   sekrety kontenerów), #140 (konto api: tabele tymczasowe i large objects), #141 (`ingest`
   łączy się kontem `postgres` z `SET ROLE`). Gałęzie `claude/E6-api-odczyt`,

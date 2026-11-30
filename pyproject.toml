@@ -31,7 +31,7 @@ dev = [
   # E3: lint ról i playbooków Ansible (make iac-lint, bramka G3); wersja z 13.10.2026.
   "ansible-lint>=26.10.1,<26.11",
   # E3: polityka sieci Terraform (trivy nie ma reguł dla OCI): scripts/iac_policy.py.
-  "python-hcl2>=8.1.4,<8.2",
+  "python-hcl2>=8.2.0,<8.3",
   "rfc3339-validator>=0.1.4",
   "httpx>=0.28",
   # E5: niezależna implementacja wskaźników (TA-Lib, C) do wartości referencyjnych cech

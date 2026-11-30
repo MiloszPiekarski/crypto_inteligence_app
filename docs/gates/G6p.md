@@ -37,7 +37,7 @@ i wolumen 24 h, `dq_status` `ok`, a `public_id` BTC `2aa59170-4043-1bce-2e3f-7de
 = wzór z migracji 0005. Cache (#138) wdrożony: `deploy-staging.yml` 46269778895 (hasło konta
 api zachowane, bez ponownego tworzenia; testy dymne OK).
 
-## Doprecyzowanie kryterium migracji (decyzja właściciela 28.11.2026)
+## Doprecyzowanie kryterium migracji (prośba właściciela 28.11.2026, treść zaakceptowana 30.11.2026)
 
 Jawne doprecyzowanie kryterium „migracje w górę i w dół z danymi bez utraty danych”, bo
 nie każda migracja da się cofnąć z danymi:

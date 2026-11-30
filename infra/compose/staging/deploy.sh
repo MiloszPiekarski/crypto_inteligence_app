@@ -4,9 +4,9 @@
 #   1. zapamiętuje bieżący tag obrazu (do rollbacku);
 #   2. pobiera nowe obrazy; pusty wolumen bazy + kopia w repozytorium = odtworzenie z kopii;
 #      uruchamia bazę i Valkey, zakłada stanzę pgBackRest (idempotentnie);
-#   0. tworzy hasło konta api tylko do odczytu, jeśli go nie ma (env/api-read.env, E6);
-#   3. uruchamia migracje z nowego obrazu (alembic upgrade head, kontener ingest z api.env)
-#      i zakłada konto api tylko do odczytu (ensure-api-role.sh, po migracjach);
+#   0. tworzy hasła kont api i ingest, jeśli ich nie ma (env/api-read.env, env/ingest-db.env);
+#   3. uruchamia migracje z nowego obrazu (alembic upgrade head, usługa migrate z api.env)
+#      i zakłada konta api i ingest (ensure-api-role.sh, ensure-ingest-role.sh, po migracjach);
 #   4. podnosi całość i czeka na healthchecki;
 #   5. test dymny: /v1/health przez Caddy (TLS, nagłówek Host jak z Cloudflare);
 #   6. przy błędzie w krokach 4-5: powrót do poprzedniego tagu i kod błędu 1.
@@ -18,27 +18,31 @@ case "$TAG" in sha-[0-9a-f]*) ;; *) echo "Niepoprawny tag obrazu: $TAG"; exit 2 
 PREV="$(cat .image-tag 2>/dev/null || true)"
 PORT="${GOATCASH_HTTPS_PORT:-443}"
 
-# Hasło konta goatcash_api (E6): powstaje na serwerze przy pierwszym wdrożeniu (tryb 600,
-# poza repo, poza SOPS i poza rozmową) i zostaje między wdrożeniami (rsync pomija env/).
-# ensure-api-role.sh ustawia je kontu przy każdym wdrożeniu, więc nowy serwer (nowy plik)
-# albo usunięcie pliku = nowe hasło bez ręcznych kroków. Gdy plik SOPS ma sekcję
-# `api-read` z hasłem [0-9a-f], goatcash-render-env zapisuje ten plik z SOPS i to hasło ma
+# Hasła kont goatcash_api (E6, env/api-read.env) i goatcash_ingest (#141, env/ingest-db.env):
+# powstają na serwerze przy pierwszym wdrożeniu (tryb 600, poza repo, poza SOPS i poza
+# rozmową) i zostają między wdrożeniami (rsync pomija env/). ensure-api-role.sh
+# i ensure-ingest-role.sh ustawiają je kontom przy każdym wdrożeniu, więc nowy serwer (nowy
+# plik) albo usunięcie pliku = nowe hasło bez ręcznych kroków. Gdy plik SOPS ma sekcję o tej
+# nazwie z hasłem [0-9a-f], goatcash-render-env zapisuje ten plik z SOPS i to hasło ma
 # pierwszeństwo (hasło spoza [0-9a-f] jest zastępowane losowym).
-api_secret() {
-  local f=env/api-read.env pass="" new
+db_secret() {
+  local f="$1" who="$2" pass="" new
   # Odczyt bez wykonywania pliku (sed, nie `.`).
   [ ! -f "$f" ] || pass="$(sed -n 's/^PGPASSWORD=//p' "$f" | head -n 1)"
   case "$pass" in
     "" | *[!0-9a-f]*)
       new="$(openssl rand -hex 24)"
-      [ "${#new}" -eq 48 ] || { echo "hasło konta api: openssl nie wygenerował hasła"; return 1; }
+      [ "${#new}" -eq 48 ] || { echo "hasło konta $who: openssl nie wygenerował hasła"; return 1; }
       mkdir -p env
+      # rm przed zapisem: istniejący plik tymczasowy zachowałby swój tryb mimo umask (recenzja E6).
+      rm -f "$f.tmp"
       (umask 077 && printf 'PGPASSWORD=%s\n' "$new" > "$f.tmp" && mv "$f.tmp" "$f")
-      echo "hasło konta api: utworzone ($f)"
+      echo "hasło konta $who: utworzone ($f)"
       ;;
   esac
 }
-api_secret
+db_secret env/api-read.env api
+db_secret env/ingest-db.env ingest
 
 compose() { GOATCASH_IMAGE_TAG="$1" docker compose "${@:2}"; }
 
@@ -110,9 +114,11 @@ wait_primary "$TAG"
 compose "$TAG" exec -T postgres pgbackrest --stanza=goatcash stanza-create
 compose "$TAG" exec -T postgres pgbackrest --stanza=goatcash check
 ./ensure-roles.sh "$TAG"
-# Migracje kontenerem ingest (api.env, konto postgres); api ma tylko konto do odczytu (E6).
-compose "$TAG" run --rm --no-deps -T ingest alembic upgrade head
+# Migracje jednorazową usługą migrate (api.env, konto postgres, profil tools); api i ingest
+# mają własne konta bez uprawnień superużytkownika (E6, #141).
+compose "$TAG" run --rm --no-deps -T migrate
 ./ensure-api-role.sh "$TAG"
+./ensure-ingest-role.sh "$TAG"
 
 if compose "$TAG" up -d --wait --remove-orphans && smoke; then
   echo "$TAG" > .image-tag
