@@ -74,8 +74,8 @@ marketdata-resilience-test: ## 429, błąd sieci, przerwanie i wznowienie uzupe�
 marketdata-logic-test: ## Luki, kompletność, cena referencyjna, candle.closed, raport danych (G4p)
 	uv run pytest --no-cov services/platform/tests/marketdata/test_gaps_refprice_events.py services/platform/tests/marketdata/test_ingest.py
 
-marketdata-db-test: ## marketdata na Postgresie z Timescale i Valkey w kontenerach (Docker; G4p)
-	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_pgstore.py
+marketdata-db-test: ## marketdata na Postgresie z Timescale i Valkey w kontenerach, konto goatcash_ingest (Docker; G4p)
+	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_pgstore.py services/platform/tests/marketdata/test_ingest_role_script.py
 
 features-reference-test: ## Cechy fs-1p vs TA-Lib, czysty Python i przykłady ręczne, dane syntetyczne i prawdziwe (G5p)
 	uv run pytest --no-cov services/platform/tests/features/test_reference.py
@@ -101,8 +101,8 @@ api-security-test: ## Nagłówki bezpieczeństwa na każdej odpowiedzi i CORS ty
 api-data-test: ## Endpointy rynkowe: świece = candles_ref, 4h/1d vs niezależne przeliczenie, paginacja, błędy (G6p)
 	uv run pytest --no-cov services/platform/tests/api/test_api_market.py services/platform/tests/test_http_api.py
 
-api-db-test: ## API na Postgresie z Timescale i Valkey: baza = pamięć, konto tylko do odczytu, Schemathesis, cache XREAD (Docker; G6p)
-	uv run pytest --no-cov -m db services/platform/tests/api/test_api_db.py services/platform/tests/api/test_api_cache_valkey.py
+api-db-test: ## API na Postgresie z Timescale i Valkey: baza = pamięć, prawdziwy ensure-api-role.sh, Schemathesis, cache XREAD (Docker; G6p)
+	uv run pytest --no-cov -m db services/platform/tests/api/test_api_db.py services/platform/tests/api/test_api_role_script.py services/platform/tests/api/test_api_cache_valkey.py
 
 api-cache-test: ## Cache Valkey (atrapa): trafienie, unieważnianie po candle.closed, wyścig, brak Valkey, TTL (G6p)
 	uv run pytest --no-cov services/platform/tests/api/test_api_cache.py

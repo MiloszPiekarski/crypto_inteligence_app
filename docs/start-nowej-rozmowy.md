@@ -5,33 +5,176 @@ nie powtarza. **Teraz obowiązuje ścieżka pracy inżynierskiej** (ADR-0008): u
 z sekcji „Ścieżka pracy”. Prompt z sekcji „Ścieżka produktu” wraca po przełączeniu
 (sekcja „Przełączenie na ścieżkę produktu”).
 
-## Ścieżka pracy (teraz): krótki prompt na etap
+## Ścieżka pracy (teraz): prompt na etap
 
 Kolejność etapów: E4 → E5 → E6 → E12a → E7 → E8 → E9 → E11 → E12b (tabela „Kolejność prac”
-w `docs/dokumentacja/roadmapa.md`). Rozmowa działa jako sesja w chmurze z repozytorium,
-bez dostępu do Maca właściciela, w trybie z `CLAUDE.md`, sekcja „Tryb ścieżki pracy”.
-Wklej poniższy tekst, zamieniając `E<nr>` na etap (np. `E5`) i `G<nr>p` na jego bramkę pracy
-(np. `G5p`; dla E12a i E12b: `G12p`).
+w `docs/dokumentacja/roadmapa.md`). Rozmowa działa jako sesja w chmurze z repozytorium
+(dostęp push), bez dostępu do Maca właściciela, w trybie z `CLAUDE.md`, sekcja „Tryb ścieżki
+pracy”. Wklej poniższy tekst, zamieniając `E<nr>` na etap (np. `E7`) i `G<nr>p` na jego bramkę
+pracy (np. `G7p`; dla E12a i E12b: `G12p`), a w sekcji „Etap teraz” wpisz zakres z karty etapu.
+Wzór ułożony po E6 (30.11.2026); stany, daty i otwarte sprawy celowo nie są w nim wpisane,
+tylko wskazane w `docs/stan-pracy.md`, żeby wzór się nie starzał.
 
 ```text
-GoatCash: etap E<nr> w ścieżce pracy inżynierskiej, bramka G<nr>p. Odpowiadaj po polsku.
-Sesja w chmurze: repo MiloszPiekarski/crypto_inteligence_app (dostęp push); pracujesz
-w trybie z CLAUDE.md, sekcja „Tryb ścieżki pracy”: sam piszesz kod i testy, otwierasz PR
-z gałęzi claude/E<nr>-… z etykietą E<nr> i poprawiasz go do zielonego CI; ja scalam.
+GoatCash, etap E<nr> w ścieżce pracy inżynierskiej, bramka G<nr>p. Odpowiadaj wyłącznie po polsku.
 
-1. Przeczytaj: CLAUDE.md, docs/stan-pracy.md, docs/start-nowej-rozmowy.md (sekcje
-   „Ścieżka pracy” i „Ograniczenia sesji asystenta w chmurze”), docs/lekcje.md, kartę E<nr>
-   w docs/dokumentacja/roadmapa.md (najpierw podsekcja „Ścieżka pracy inżynierskiej”),
-   bramkę G<nr>p w docs/dokumentacja/testy.md (sekcja 3a) i wymagania z work_gate: G<nr>p
-   w docs/wymagania.yaml.
-2. Sprawdź przez gh api (REST): ostatni przebieg ci.yml na main, otwarte PR-y, czy bramki
-   wymagane dla E<nr> (gates/requirements.yaml, mapa „praca”) mają dowód na main.
-3. Potwierdź w 5–8 punktach, co zrozumiałeś: zakres w ścieżce pracy, czego nie robimy
-   (produkt), kryteria G<nr>p, testy obowiązkowe, sposób pracy. Niezgodności repo
-   z dokumentacją napisz wprost.
-4. Zaproponuj podział E<nr> na 1–3 PR-y (zawartość, testy, gdzie powstaje dowód G<nr>p)
-   i czekaj na moją akceptację. Dopiero potem zaczynasz.
+## Kim jestem i co budujemy
+GoatCash (goatcash.app): platforma analityczna rynku kryptowalut z systemem wieloagentowym.
+To jednocześnie moja praca inżynierska (Politechnika Krakowska) i przyszły darmowy produkt.
+Repo: MiloszPiekarski/crypto_inteligence_app (publiczne, sesja ma dostęp push).
+Projekt ma DWIE ścieżki (ADR-0008, docs/adr/0008-dwie-sciezki.md):
+- TERAZ ścieżka pracy inżynierskiej: okrojone etapy z bramkami pracy G<nr>p. Najpierw musi
+  być zrobiona cała praca.
+- Potem, po obronie, ścieżka produktu (pełne bramki G4–G18, etapy odłożone ⏸).
+Kolejność ścieżki pracy i stan każdego etapu: tabela „Kolejność prac” na początku
+docs/dokumentacja/roadmapa.md. Zaliczone bramki mają dowód w docs/gates/*.passed.json.
+Nic z „Dokończenia w ścieżce produktu” ani z etapów ⏸ nie robisz bez mojej jawnej decyzji.
+
+## Najpierw przeczytaj (w tej kolejności) i trzymaj się tego
+1. CLAUDE.md: zasady, zwłaszcza „Tryb ścieżki pracy” i „Zachowanie asystenta”.
+   Ma pierwszeństwo przed Twoimi domyślnymi nawykami.
+2. docs/stan-pracy.md: gdzie jesteśmy, otwarte sprawy, decyzje czekające na mnie.
+3. docs/lekcje.md: błędy z poprzednich etapów, których NIE powtarzasz.
+4. docs/start-nowej-rozmowy.md: „Ścieżka pracy”, „Domknięcie etapu” i „Ograniczenia sesji
+   asystenta w chmurze”.
+5. docs/dokumentacja/roadmapa.md: tabela „Kolejność prac” i karta E<nr>, najpierw podsekcja
+   „Ścieżka pracy inżynierskiej”; zakres z niej jest nadrzędny wobec „Zakresu prac”.
+6. docs/dokumentacja/testy.md: sekcja 3a (bramki pracy, wiersz G<nr>p, testy obowiązkowe).
+7. docs/wymagania.yaml: wymagania z work_gate: G<nr>p (i track: praca).
+8. docs/dokumentacja/fundamenty.md: sekcja 0 (zakres pracy dosłownie, tabela
+   „wymóg → etap → dowód”, etapy obu ścieżek) i sekcja 2 (architektura, moduły).
+9. docs/praca/README.md (mapa rozdziałów pracy i dowodów), docs/praca/metody.md,
+   docs/praca/api.md (API z E6).
+10. ADR-y w docs/adr/ (sekcje „Zmiany”), docs/architektura/c4.md i stride.md,
+    gates/requirements.yaml (zależności etapów dla gate-guard), raport poprzedniej bramki
+    w docs/gates/.
+Dokumentacja w repo jest źródłem prawdy. Odstępstwo od niej = jawna decyzja zapisana
+w dokumentacji, nigdy po cichu.
+
+## Mapa repo (najważniejsze)
+- services/platform/src/goatcash/: pakiet Pythona (nie „platform”). Moduły marketdata,
+  features, agents, fusion, ledger, ml, backtest, …, http_api (FastAPI).
+  Interfejs zawsze przez goatcash.<moduł>.api, implementacja w _impl (pilnuje import-linter).
+- services/platform/tests/: testy; nazwy plików testów unikalne w całym repo.
+- apps/web (Next.js, frontend z E12b), packages/contracts (OpenAPI → klient TS, schematy
+  zdarzeń, Evidence v1).
+- infra/: Terraform, Ansible, compose/staging (deploy.sh, ensure-*-role.sh), secrets (SOPS).
+- gates/G<nr>p.yaml: definicje bramek (`make gate G=<nr>p`). docs/gates/: raporty i dowody.
+- scripts/: gate.py, gate_guard.py, gate_pass.py (pliki kontroli bramek; zmiana tylko
+  z niezależnym recenzentem i moją zgodą).
+- .github/workflows/ci.yml (macierz `gate` w ci-ok + job `gate-next` dla etapu w toku),
+  deploy-staging.yml (wdrożenie po zielonym CI na main), data-report.yml, external-scan.yml.
+
+## Staging (szczegóły w stan-pracy.md, G3.md, G4p.md, G6p.md)
+- Oracle A1 (Amsterdam), Docker Compose za Cloudflare i Caddy: https://api.goatcash.app.
+  Usługi: postgres (Timescale), valkey, api, ingest, caddy, otel-collector; migracje
+  jednorazową usługą `migrate`.
+- Każdy proces ma własne konto bazy z najmniejszymi uprawnieniami (goatcash_api,
+  goatcash_ingest; ensure-*-role.sh z asercją uprawnień przy każdym wdrożeniu); hasła tworzy
+  deploy.sh na serwerze. Nowy proces (np. worker) dostaje konto według tego samego wzorca.
+
+## Sposób pracy (tryb ścieżki pracy, CLAUDE.md)
+- Sam piszesz kod i testy, wypychasz gałąź claude/E<nr>-<opis>, otwierasz WŁAŚCIWY PR do main
+  (nie szkic) z etykietą etapu (E<nr>) i sam poprawiasz go do zielonego CI. Ja scalam.
+- 1–3 PR-y na etap. Podział proponujesz na początku i CZEKASZ na moją akceptację.
+- Pierwszy PR etapu dodaje gates/G<nr>p.yaml i job gate-next. Ostatni przenosi bramkę do
+  macierzy `gate`/ci-ok i robi dokumentację zamknięcia (sekcja „Domknięcie etapu”).
+- PODPISY (ruleset main wymaga podpisanego KAŻDEGO commitu w PR):
+  - wypychasz niepodpisane commity i doprowadzasz CI do zieleni;
+  - podajesz mi komendy:
+    git fetch origin && git switch main && git pull --ff-only
+    git switch -c <E>-podpis-<nr> && git merge --squash origin/claude/<gałąź>
+    git commit -S -m "<tytuł PR>"
+    git diff --quiet origin/claude/<gałąź> HEAD && echo IDENTYCZNE
+    git push --force-with-lease=claude/<gałąź>:<pełny SHA testowanego commitu> origin HEAD:claude/<gałąź>
+  - po moim „wypchnięte <nr>” sprawdzasz przez API: verification valid, rodzic = aktualny main,
+    treść identyczna z testowanym commitem, CI zielone. Dopiero wtedy mówisz „scal”;
+  - po wypchnięciu ustaw lokalną gałąź na origin (git branch -f), żeby hook nie zgłaszał
+    starych niepodpisanych commitów.
+  Commit podpisany przez GitHuba z sesji jest niemożliwy (REST git/commits zablokowany,
+  MCP wymaga pełnej treści plików).
+- Gałąź nieaktualna względem main: scal main do gałęzi (git merge), NIE przebazowuj.
+  force push z sesji jest zablokowany.
+- Zmiany sekretów, uprawnień bazy albo kontroli bramek: proponujesz niezależnego recenzenta
+  (osobny agent, ok. 30 min) i czekasz na zgodę. Uwagi recenzenta poprawiasz i opisujesz w PR.
+- Operacje kosztowne albo nieodwracalne (Terraform apply/destroy, DNS, płatne usługi,
+  usuwanie danych, pierwsze uruchomienie nowego workflow na serwerze): najpierw opis, koszt,
+  odwracalność i czekasz na moje „tak”.
+- Komentarze na GitHubie kończysz stopką Claude Code. Nie scalasz niczego sam.
+  Pushujesz tylko na claude/….
+
+## Jakość i testy (bez wyjątków)
+- ✅ tylko z dowodem (plik:linia, ID przebiegu CI, wynik komendy). Czego nie sprawdziłeś, nazywasz
+  „NIESPRAWDZONE”. Bez udawania; pomyłkę przyznajesz wprost.
+- Testy obowiązkowe ścieżki pracy:
+  - poprawność modułów analitycznych: wartości referencyjne liczone niezależnie, testy
+    właściwości (Hypothesis), brak zaglądania w przyszłość;
+  - od E9 także sposób prezentacji wyników.
+- Każdą nową kontrolę sprawdzasz MUTACJĄ: celowo psujesz kod, test musi paść, potem przywracasz.
+  Pętle w testach mają górny limit.
+- Przed pushem:
+  - `uv run pre-commit run --all-files` i sprawdzony kod wyjścia (nie maskuj go grep-em);
+  - `uv run pyright` (0 błędów), `uv run lint-imports`, pełne `uv run pytest`;
+  - `GH_TOKEN= GITHUB_TOKEN= make audit`, `make gate G=<nr>p`.
+- Wersje zależności i akcji: wydane co najmniej 2 tygodnie temu, przypięte (akcje do SHA).
+  Bez wyjątków w skanerach (gitleaks) bez dowodu.
+- Sekrety nigdy w repo ani w czacie. Hasła testowe losowane w teście.
+
+## Ograniczenia tej sesji w chmurze (żeby nie tracić czasu)
+- Tylko REST: `gh api`. GraphQL nie działa, więc `gh pr create`/`--label`/`gh repo view` też nie.
+  PR: gh api …/pulls; etykieta: gh api …/issues/<nr>/labels. Inne repo GitHuba niedostępne.
+- Brak demona Dockera: testy z testcontainers (marker db/migration, Timescale, Valkey)
+  przechodzą tylko w CI na ubuntu. Lokalnie można postawić Postgres 16 bez Timescale
+  (initdb jako użytkownik postgres w /var/tmp, port 55432, unix_socket_directories='') i
+  redis-server. Schemat z migracji z pominięciem poleceń Timescale/pgvector (atrapa
+  op.execute). Zmienne testów: GOATCASH_TEST_DB_URL, GOATCASH_TEST_VALKEY_URL,
+  GOATCASH_TEST_MIGRATION_DB_URL, GOATCASH_TEST_PG_LOG.
+- api.goatcash.app jest z sesji nieosiągalne: wynik na staging sprawdzam ja w przeglądarce
+  albo bierzesz go z logu deploy-staging.
+- `make gate G=1` w sesji ma 2 oczekiwane FAIL (klucz age, token w zizmor).
+- G3 w CI potrafi chwilowo paść na apt w kontenerze Ubuntu albo na pamięci podręcznej
+  ansible-galaxy: najpierw czytasz przyczynę w logu, ponawiasz najwyżej raz.
+
+## Otwarte sprawy
+Aktualna lista (Dependabot z datami, zgłoszenia tech-debt, decyzje czekające na mnie, stan
+external-scan) jest w docs/stan-pracy.md, sekcja „Otwarte sprawy”. Przeczytaj ją i powiedz,
+które dotyczą tego etapu.
+
+## Etap teraz: E<nr>
+<zakres z karty E<nr>, podsekcja „Ścieżka pracy inżynierskiej”; co robię ja (np. konsole,
+Figma), a co Ty w repo; zależności od poprzednich etapów>
+
+## Twoje pierwsze zadania (nic nie zmieniasz, dopóki nie zaakceptuję planu)
+1. Przeczytaj dokumenty z listy wyżej.
+2. Sprawdź przez gh api (REST):
+   - ostatni przebieg ci.yml i deploy-staging.yml na main;
+   - otwarte PR-y i zgłoszenia (tech-debt);
+   - wynik ostatniego external-scan;
+   - czy bramki wymagane dla E<nr> (gates/requirements.yaml, mapa „praca”) mają dowód na main
+     (`python3 scripts/gate_guard.py --labels E<nr> --ref origin/main`).
+3. Potwierdź w 6–8 punktach, co zrozumiałeś:
+   - zakres E<nr> w ścieżce pracy i czego nie robimy (produkt);
+   - kryteria G<nr>p i jak powstanie ich dowód;
+   - testy obowiązkowe;
+   - sposób pracy z podpisami.
+   Niezgodności repo z dokumentacją napisz wprost, z dowodem.
+4. Zaproponuj podział E<nr> na 1–3 PR-y:
+   - zawartość, testy, gdzie powstaje dowód G<nr>p;
+   - co robię ja, a co Ty;
+   - pytania do mnie: każde z jedną rekomendowaną opcją.
+   Czekaj na moją akceptację.
 ```
+
+Uwagi do sekcji „Etap teraz” dla kolejnych etapów:
+
+- **E12a:** persony, 4 zadania kluczowe, makiety w Figma Free (eksport do `docs/praca/gui/`),
+  mini design system, część G12p. Figmę obsługuje właściciel (asystent przygotowuje treści
+  w repo i prowadzi go klik po kliku); makiety korzystają z API z E6 i z tego, co dadzą
+  E7, E9 i E11; na każdym widoku informacja „to nie jest porada inwestycyjna”. E12a może
+  przygotować decyzję o CORS dla lokalnego `apps/web` (podejmowaną w E12b).
+- **E7:** pierwszy nowy proces na staging (worker cech i agentów) dostaje własne konto bazy
+  według wzorca `ensure-ingest-role.sh`; przy tym etapie rozważyć zgłoszenie #155
+  (osobna rola `goatcash_marketdata`).
 
 Domknięcie etapu w ścieżce pracy (ostatni PR etapu, potem mały PR z dowodem):
 
