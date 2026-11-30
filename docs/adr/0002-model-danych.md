@@ -73,3 +73,27 @@ bota odizolowany od reszty (ADR-0006).
 - Każdy kolejny etap zmienia schemat wyłącznie migracją z testem w obie strony.
 - Sprawdzimy decyzję w G4/G5: kompletność danych ≥ 99,9%, test point-in-time 100%, rozmiar bazy
   po 30 dniach ingestu w budżecie wolumenu (raport w E5).
+
+## Zmiany
+
+- **28–30.11.2026 (E6, ścieżka pracy; decyzje właściciela D2 i „konto bazy procesu api”,
+  `docs/gates/G6p.md`; zapis po audycie E6 30.11.2026):**
+  - **Identyfikator aktywa na zewnątrz (punkt 2 decyzji, odstępstwo):** `assets.public_id`
+    (migracja 0005) nie jest UUIDv7, tylko UUID wyliczany z symbolu
+    (`md5('goatcash:asset:' || symbol)::uuid`, kolumna generowana). Powód: aktywa to dane
+    publiczne (lista par jest jawna), więc zgadywanie identyfikatora niczego nie daje, a
+    wyliczenie z symbolu sprawia, że migracja w dół i ponownie w górę odtwarza te same
+    identyfikatory (kryterium G6p „bez utraty danych”) i nie wymaga zmian w procesie
+    `ingest`. Wewnętrzny `asset_id` (`bigint`) nadal nie wychodzi na zewnątrz. Dla zasobów
+    użytkowników (konta, strategie, alerty w ścieżce produktu) obowiązuje UUIDv7, bo tam
+    zgadywanie identyfikatora jest zagrożeniem (IDOR).
+  - **Konto procesu `api` (punkt 9 decyzji, odstępstwo w ścieżce pracy):** api wystawione do
+    internetu łączy się osobnym kontem logowania `goatcash_api` (bez członkostw w innych
+    rolach, `SELECT` tylko na `assets`, `instruments`, `candles_ref`, `dq_status`, sesja
+    tylko do odczytu), a nie rolą `goatcash_app`. Konto zakłada przy każdym wdrożeniu
+    `infra/compose/staging/ensure-api-role.sh` (z asercją uprawnień), hasło tworzy
+    `deploy.sh` na serwerze. Powód: w ścieżce pracy api tylko czyta, a recenzja E6 pokazała,
+    że `goatcash_readonly` czyta też tabele z `user_id` (`alert_rules`, `strategies`,
+    `audit_log`, `event_outbox`), więc nie spełnia opisu „bez danych osobowych” z tabeli ról
+    (do poprawy w ścieżce produktu, zgłoszenie przy kontach użytkowników). W ścieżce produktu
+    (konta, zapis) api dostanie uprawnienia zapisu zgodnie z tabelą ról.

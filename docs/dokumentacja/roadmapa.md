@@ -466,7 +466,8 @@ Etap kończy się, gdy użytkownik może założyć konto, włączyć 2FA i pobr
 
 1. FastAPI jak w punkcie 1: routery per moduł, błędy RFC 9457, paginacja kursorowa, `/v1`,
    nagłówki bezpieczeństwa, CORS tylko dla `app.goatcash.app`.
-2. Endpointy tylko do odczytu: `GET /v1/assets`, `/v1/assets/{id}`, `/v1/candles`,
+2. Endpointy tylko do odczytu: `GET /v1/assets`, `/v1/assets/{id}`,
+   `/v1/assets/{id}/candles` (decyzja D1 niżej; w „Zakresie prac” `/v1/candles`),
    `/v1/market/overview` (bez WebSocket). Kolejne etapy dokładają swoje endpointy odczytu
    (E7 dowody i agenci, E9 oceny, E11 backtest).
 3. Cache odpowiedzi w Valkey z TTL dopasowanym do interwału i unieważnianiem po
