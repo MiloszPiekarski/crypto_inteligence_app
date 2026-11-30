@@ -22,7 +22,7 @@ checks:
     name: "świece = candles_ref, 4h i 1d = niezależne przeliczenie, okres z luką pominięty, paginacja bez dubli i braków, RFC 9457"
     run: make -s api-data-test
   - id: database
-    name: "API na Postgresie z Timescale i Valkey: odpowiedzi = czytnik w pamięci, konto tylko do odczytu, Schemathesis, XREAD na każdej instancji"
+    name: "API na Postgresie z Timescale i Valkey: odpowiedzi = czytnik w pamięci, prawdziwy ensure-api-role.sh (SELECT na 4 tabelach, bez eskalacji, hasło nie w argumentach), Schemathesis, XREAD"
     run: make -s api-db-test
     skip_on_ci_os: [macOS]
     reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)

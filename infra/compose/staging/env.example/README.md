@@ -25,8 +25,9 @@ SOPS szyfruje przy zapisie kluczem age `staging` z `infra/secrets/.sops.yaml`).
 | Plik                    | Zmienne                                                                                                                                          |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `postgres.env`          | `POSTGRES_PASSWORD`, `PGBACKREST_REPO1_S3_ENDPOINT`, `PGBACKREST_REPO1_S3_KEY`, `PGBACKREST_REPO1_S3_KEY_SECRET`, `PGBACKREST_REPO1_CIPHER_PASS` |
-| `api.env`               | `GOATCASH_DATABASE_URL`                                                                                                                          |
+| `api.env`               | `GOATCASH_DATABASE_URL` (konto `postgres`; od #141 używa go tylko jednorazowa usługa `migrate`)                                                  |
 | `api-read.env`          | `PGPASSWORD` konta `goatcash_api`: **nie z SOPS**, tworzy go `deploy.sh` na serwerze (tryb 600); konto ustawia `ensure-api-role.sh`              |
+| `ingest-db.env`         | `PGPASSWORD` konta `goatcash_ingest` (#141): **nie z SOPS**, tworzy go `deploy.sh` na serwerze (tryb 600); konto ustawia `ensure-ingest-role.sh` |
 | `otel.env`              | `GRAFANA_OTLP_ENDPOINT`, `GRAFANA_OTLP_INSTANCE_ID`, `GRAFANA_OTLP_TOKEN`                                                                        |
 | `postgres-exporter.env` | `DATA_SOURCE_URI` (`postgres:5432/postgres?sslmode=disable`), `DATA_SOURCE_USER` (`goatcash_monitor`), `DATA_SOURCE_PASS`                        |
 
