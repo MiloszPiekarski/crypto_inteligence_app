@@ -33,6 +33,8 @@ api_secret() {
       new="$(openssl rand -hex 24)"
       [ "${#new}" -eq 48 ] || { echo "hasło konta api: openssl nie wygenerował hasła"; return 1; }
       mkdir -p env
+      # rm przed zapisem: istniejący plik tymczasowy zachowałby swój tryb mimo umask (recenzja E6).
+      rm -f "$f.tmp"
       (umask 077 && printf 'PGPASSWORD=%s\n' "$new" > "$f.tmp" && mv "$f.tmp" "$f")
       echo "hasło konta api: utworzone ($f)"
       ;;

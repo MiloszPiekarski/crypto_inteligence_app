@@ -1,0 +1,385 @@
+"""Prawdziwy `infra/compose/staging/ensure-api-role.sh` na Postgresie z Timescale (E6, G6p).
+
+Skrypt jest uruchamiany bez zmian, z katalogu z plikiem `env/api-read.env`; w miejsce
+`docker compose exec -T postgres psql …` atrapa `docker` w PATH przekazuje wejście do `psql`
+na bazie testowej (po `alembic upgrade head`) i zapisuje swoje argumenty. Sprawdzamy:
+
+- konto `goatcash_api`: LOGIN, bez członkostw, SELECT tylko na `assets`, `instruments`,
+  `candles_ref`, `dq_status`, sesja tylko do odczytu, `statement_timeout`, limit połączeń;
+- brak zapisu i eskalacji także po `RESET ROLE` i wyłączeniu trybu tylko do odczytu;
+- drugie uruchomienie nic nie psuje; członkostwo nadane przez innego nadającego i ręczne
+  uprawnienie do innej tabeli są odbierane; uprawnienie przez PUBLIC przerywa skrypt;
+- hasło nie trafia do argumentów procesu (idzie przez stdin), zły format hasła = odmowa.
+Marker `db` (`make api-db-test`, Docker; `psql` z runnera). Lokalnie bez Dockera:
+`GOATCASH_TEST_DB_URL` (baza po migracjach, konto z prawem tworzenia ról).
+"""
+
+from __future__ import annotations
+
+import os
+import secrets
+import shutil
+import stat
+import subprocess
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import psycopg
+import pytest
+from alembic import command
+from alembic.config import Config
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
+from testcontainers.community.postgres import PostgresContainer
+
+pytestmark = pytest.mark.db
+
+ROOT = Path(__file__).resolve().parents[4]
+PLATFORM = ROOT / "services/platform"
+SCRIPT = ROOT / "infra/compose/staging/ensure-api-role.sh"
+PG_IMAGE = (
+    "timescale/timescaledb-ha:pg17"
+    "@sha256:c72b4cb8aaa0a52c0870c2b0a48173c595ee9bef0f3d8f92c3f546c69fef3567"
+)
+# Hasło testowe losowane przy każdym uruchomieniu (format jak z deploy.sh: 48 znaków [0-9a-f]).
+PASSWORD = secrets.token_hex(24)
+BASH = shutil.which("bash") or "/bin/bash"
+MARKET = {"assets", "instruments", "candles_ref", "dq_status"}
+# Atrapa `docker compose exec -T postgres psql <opcje> -U postgres -d postgres`: argumenty do
+# pliku; `psql` dostaje opcje skryptu (także -1, ON_ERROR_STOP), ale łączy się z bazą testową.
+FAKE_DOCKER = """#!/bin/bash
+printf '%s\\n' "$*" >> "$GOATCASH_FAKE_DOCKER_LOG"
+[ "$1 $2 $3 $4 $5" = "compose exec -T postgres psql" ] || { echo "nieoczekiwane: $*" >&2; exit 97; }
+shift 5
+args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -U | -d) shift 2 ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+exec psql "$GOATCASH_FAKE_DOCKER_DB" "${args[@]}"
+"""
+
+
+SERVER_LOG: list[Callable[[], str]] = []  # odczyt logu serwera bazy testowej
+
+
+@pytest.fixture(scope="module")
+def db_url() -> Iterator[str]:
+    if url := os.environ.get("GOATCASH_TEST_DB_URL"):
+        # Lokalnie log serwera z pliku (GOATCASH_TEST_PG_LOG); bez niego test logu nie przejdzie.
+        log = Path(os.environ.get("GOATCASH_TEST_PG_LOG", "/nie/ma/logu"))
+        SERVER_LOG[:] = [lambda: log.read_text("utf-8", errors="replace")]
+        yield url
+        return
+    with PostgresContainer(PG_IMAGE, driver=None) as pg:
+        url = pg.get_connection_url()
+        os.environ["GOATCASH_DATABASE_URL"] = url.replace("postgresql://", "postgresql+psycopg://")
+        command.upgrade(Config(str(PLATFORM / "alembic.ini")), "head")
+
+        def container_log() -> str:
+            out, err = pg.get_logs()
+            return (out + err).decode("utf-8", errors="replace")
+
+        SERVER_LOG[:] = [container_log]
+        yield url
+
+
+@pytest.fixture(scope="module")
+def deploy_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    if shutil.which("psql") is None:
+        pytest.fail("brak psql (klient PostgreSQL) w PATH")
+    work = tmp_path_factory.mktemp("compose")
+    shutil.copy2(SCRIPT, work / "ensure-api-role.sh")
+    (work / "env").mkdir()
+    (work / "bin").mkdir()
+    fake = work / "bin/docker"
+    fake.write_text(FAKE_DOCKER, "utf-8")
+    fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
+    return work
+
+
+def run_script(
+    db_url: str, work: Path, password: str = PASSWORD
+) -> subprocess.CompletedProcess[str]:
+    (work / "env/api-read.env").write_text(f"PGPASSWORD={password}\n", "utf-8")
+    env = {
+        **os.environ,
+        "PATH": f"{work / 'bin'}:{os.environ['PATH']}",
+        "GOATCASH_FAKE_DOCKER_DB": db_url,
+        "GOATCASH_FAKE_DOCKER_LOG": str(work / "docker-args.log"),
+    }
+    return subprocess.run(  # noqa: S603 - stała ścieżka skryptu z repo
+        [BASH, str(work / "ensure-api-role.sh"), "sha-test"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+
+def api_url(db_url: str) -> str:
+    params = conninfo_to_dict(db_url)
+    params.update(user="goatcash_api", password=PASSWORD)
+    return make_conninfo(**params)  # pyright: ignore[reportArgumentType]
+
+
+def admin(db_url: str, sql: str) -> None:
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute(sql)  # type: ignore[arg-type]
+
+
+@pytest.fixture(scope="module")
+def applied(db_url: str, deploy_dir: Path) -> str:
+    first = run_script(db_url, deploy_dir)
+    assert first.returncode == 0, first.stderr
+    second = run_script(db_url, deploy_dir)
+    assert second.returncode == 0, second.stderr
+    assert "konto goatcash_api: gotowe" in second.stdout
+    return db_url
+
+
+def test_account_attributes_and_session(applied: str) -> None:
+    with psycopg.connect(api_url(applied), autocommit=True) as conn:
+        row = conn.execute(
+            "SELECT rolsuper, rolcreaterole, rolcreatedb, rolreplication, rolbypassrls, "
+            "rolconnlimit FROM pg_roles WHERE rolname = current_user"
+        ).fetchone()
+        assert row == (False, False, False, False, False, 20)
+        groups = conn.execute(
+            "SELECT count(*) FROM pg_auth_members m JOIN pg_roles u ON u.oid = m.member "
+            "WHERE u.rolname = current_user"
+        ).fetchone()
+        assert groups == (0,)
+        assert conn.execute("SHOW default_transaction_read_only").fetchone() == ("on",)
+        assert conn.execute("SHOW statement_timeout").fetchone() == ("5s",)
+
+
+def test_select_only_market_tables(applied: str) -> None:
+    with psycopg.connect(applied, autocommit=True) as conn:
+        tables = [
+            str(r[0])
+            for r in conn.execute(
+                "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                "WHERE n.nspname IN ('public', 'bot') AND c.relkind IN ('r', 'p') "
+                "AND has_table_privilege('goatcash_api', c.oid, 'SELECT')"
+            )
+        ]
+    assert set(tables) == MARKET
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "INSERT INTO assets (symbol, name) VALUES ('ZZ', 'z')",
+        "UPDATE candles_ref SET close = 0",
+        "SELECT * FROM alert_rules",
+        "SELECT * FROM audit_log",
+        "SELECT * FROM event_outbox",
+        "SELECT * FROM feature_values",
+        'SELECT * FROM "user"',
+        "SELECT * FROM bot.orders",
+        "SET ROLE postgres",
+        "SET ROLE goatcash_readonly",
+        "SET ROLE goatcash_app",
+    ],
+)
+def test_no_write_or_escalation_even_after_reset(applied: str, sql: str) -> None:
+    with psycopg.connect(api_url(applied), autocommit=True) as conn:
+        conn.execute("RESET ROLE")
+        conn.execute("SET default_transaction_read_only = off")
+        with pytest.raises(psycopg.errors.Error):
+            conn.execute(sql)  # type: ignore[arg-type]
+
+
+def test_rerun_revokes_manual_grants(applied: str, deploy_dir: Path) -> None:
+    admin(applied, "DROP ROLE IF EXISTS e6_granter")
+    admin(applied, "CREATE ROLE e6_granter CREATEROLE")
+    admin(applied, "GRANT goatcash_app TO e6_granter WITH ADMIN OPTION")
+    with psycopg.connect(applied, autocommit=True) as conn:
+        conn.execute("SET ROLE e6_granter")
+        conn.execute("GRANT goatcash_app TO goatcash_api")  # inny nadający niż postgres
+    admin(applied, "GRANT SELECT ON alert_rules TO goatcash_api")
+    result = run_script(applied, deploy_dir)
+    assert result.returncode == 0, result.stderr
+    with psycopg.connect(applied, autocommit=True) as conn:
+        assert conn.execute(
+            "SELECT pg_has_role('goatcash_api', 'goatcash_app', 'MEMBER'), "
+            "has_table_privilege('goatcash_api', 'alert_rules', 'SELECT')"
+        ).fetchone() == (False, False)
+    admin(applied, "DROP ROLE e6_granter")
+
+
+def test_public_grant_aborts_deploy(applied: str, deploy_dir: Path) -> None:
+    admin(applied, "GRANT SELECT ON alert_rules TO PUBLIC")
+    try:
+        result = run_script(applied, deploy_dir)
+        assert result.returncode != 0
+        assert "nadmiarowe uprawnienia" in result.stderr
+    finally:
+        admin(applied, "REVOKE SELECT ON alert_rules FROM PUBLIC")
+    assert run_script(applied, deploy_dir).returncode == 0
+
+
+def test_password_not_in_process_arguments(applied: str, deploy_dir: Path) -> None:
+    log = deploy_dir / "docker-args.log"
+    text = log.read_text("utf-8")
+    assert "compose exec -T postgres psql" in text  # atrapa naprawdę wywołana
+    assert PASSWORD not in text
+
+
+@pytest.mark.parametrize("bad", ["", "ZLE-HASLO", "abc; DROP ROLE goatcash_api"])
+def test_bad_password_format_refused(applied: str, deploy_dir: Path, bad: str) -> None:
+    result = run_script(applied, deploy_dir, password=bad)
+    assert result.returncode != 0
+    assert "PGPASSWORD musi być niepusty" in result.stdout
+    # konto nadal działa ze starym hasłem
+    with psycopg.connect(api_url(applied), autocommit=True) as conn:
+        assert conn.execute("SELECT 1").fetchone() == (1,)
+
+
+def database(db_url: str) -> str:
+    return str(conninfo_to_dict(db_url)["dbname"])
+
+
+@pytest.mark.parametrize(
+    ("grant", "check"),
+    [
+        (
+            "GRANT SELECT (user_id, api_key_enc) ON bot.exchange_connections TO goatcash_api",
+            "SELECT has_any_column_privilege('goatcash_api', 'bot.exchange_connections', 'SELECT')",
+        ),
+        (
+            "GRANT TRUNCATE ON bot.orders TO goatcash_api",
+            "SELECT has_table_privilege('goatcash_api', 'bot.orders', 'TRUNCATE')",
+        ),
+        (
+            "GRANT USAGE ON SCHEMA bot TO goatcash_api",
+            "SELECT has_schema_privilege('goatcash_api', 'bot', 'USAGE')",
+        ),
+        (
+            "GRANT UPDATE (close) ON candles_ref TO goatcash_api",
+            "SELECT has_any_column_privilege('goatcash_api', 'candles_ref', 'UPDATE')",
+        ),
+        (
+            "GRANT TRUNCATE ON candles_ref TO goatcash_api",
+            "SELECT has_table_privilege('goatcash_api', 'candles_ref', 'TRUNCATE')",
+        ),
+    ],
+)
+def test_rerun_revokes_bot_column_and_truncate_grants(
+    applied: str, deploy_dir: Path, grant: str, check: str
+) -> None:
+    """Recenzja E6 (I2): uprawnienia w schemacie bot, do kolumn i TRUNCATE są odbierane."""
+    admin(applied, grant)
+    assert run_script(applied, deploy_dir).returncode == 0
+    with psycopg.connect(applied, autocommit=True) as conn:
+        assert conn.execute(check).fetchone() == (False,)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("grant", "revoke"),
+    [
+        (
+            "GRANT SELECT (user_id) ON alert_rules TO PUBLIC",
+            "REVOKE SELECT (user_id) ON alert_rules FROM PUBLIC",
+        ),
+        ("GRANT TRUNCATE ON bot.orders TO PUBLIC", "REVOKE TRUNCATE ON bot.orders FROM PUBLIC"),
+        ("GRANT USAGE ON SCHEMA bot TO PUBLIC", "REVOKE USAGE ON SCHEMA bot FROM PUBLIC"),
+        ("GRANT INSERT ON candles_ref TO PUBLIC", "REVOKE INSERT ON candles_ref FROM PUBLIC"),
+    ],
+)
+def test_assertion_catches_grants_through_public(
+    applied: str, deploy_dir: Path, grant: str, revoke: str
+) -> None:
+    """Uprawnienie przez PUBLIC nie da się odebrać kontu, więc asercja przerywa wdrożenie."""
+    admin(applied, grant)
+    try:
+        result = run_script(applied, deploy_dir)
+        assert result.returncode != 0
+        assert "nadmiarowe uprawnienia" in result.stderr
+    finally:
+        admin(applied, revoke)
+    assert run_script(applied, deploy_dir).returncode == 0
+
+
+def assertion_block() -> str:
+    text = SCRIPT.read_text("utf-8")
+    start = text.index("DO $$")
+    return text[start : text.index("END $$;", start) + len("END $$;")]
+
+
+@pytest.mark.parametrize(
+    ("setup", "undo"),
+    [
+        ("GRANT goatcash_app TO goatcash_api", "REVOKE goatcash_app FROM goatcash_api"),
+        ("ALTER ROLE goatcash_api CREATEDB", "ALTER ROLE goatcash_api NOCREATEDB"),
+        ("GRANT pg_read_all_data TO goatcash_api", "REVOKE pg_read_all_data FROM goatcash_api"),
+    ],
+)
+def test_assertion_block_catches_membership_and_attributes(
+    applied: str, setup: str, undo: str
+) -> None:
+    """Gałąź asercji, której skrypt w normalnym biegu nie osiąga (odbiera członkostwa przed
+    nią): blok asercji ze skryptu wykonany osobno musi odrzucić członkostwo i atrybut."""
+    admin(applied, setup)
+    try:
+        with (
+            psycopg.connect(applied, autocommit=True) as conn,
+            pytest.raises(psycopg.errors.RaiseException, match="członkostwo albo atrybut"),
+        ):
+            conn.execute(assertion_block())  # type: ignore[arg-type]
+    finally:
+        admin(applied, undo)
+
+
+def test_failed_assertion_rolls_back_password_change(applied: str, deploy_dir: Path) -> None:
+    """Jedna transakcja (psql -1): przerwane wdrożenie nie zmienia hasła ani uprawnień."""
+    admin(applied, "GRANT SELECT ON alert_rules TO PUBLIC")
+    try:
+        result = run_script(applied, deploy_dir, password="ab" * 24)
+        assert result.returncode != 0
+    finally:
+        admin(applied, "REVOKE SELECT ON alert_rules FROM PUBLIC")
+        (deploy_dir / "env/api-read.env").write_text(f"PGPASSWORD={PASSWORD}\n", "utf-8")
+    with psycopg.connect(api_url(applied), autocommit=True) as conn:  # stare hasło działa
+        assert conn.execute("SELECT count(*) FROM assets").fetchone() is not None
+    assert "-1" in (deploy_dir / "docker-args.log").read_text("utf-8").split()
+
+
+def test_database_level_settings_reset(applied: str, deploy_dir: Path) -> None:
+    """Recenzja E6 (R2): ustawienie konta dla bazy ma pierwszeństwo przed ustawieniem roli."""
+    db = database(applied)
+    admin(
+        applied,
+        f'ALTER ROLE goatcash_api IN DATABASE "{db}" SET default_transaction_read_only = off',
+    )
+    assert run_script(applied, deploy_dir).returncode == 0
+    with psycopg.connect(api_url(applied), autocommit=True) as conn:
+        assert conn.execute("SHOW default_transaction_read_only").fetchone() == ("on",)
+
+
+def test_password_not_in_server_log_even_with_statement_logging(
+    applied: str, deploy_dir: Path
+) -> None:
+    """Recenzje E6 (W1, I1): ani przy logowaniu wszystkich poleceń i czasu trwania na
+    poziomie bazy, ani przy błędzie hasło nie trafia do logu serwera."""
+    db = database(applied)
+    admin(applied, f"ALTER DATABASE \"{db}\" SET log_statement = 'all'")
+    admin(applied, f'ALTER DATABASE "{db}" SET log_min_duration_statement = 0')
+    password = secrets.token_hex(24)
+    try:
+        assert run_script(applied, deploy_dir, password=password).returncode == 0
+        admin(applied, "GRANT SELECT ON alert_rules TO PUBLIC")  # i przebieg zakończony błędem
+        assert run_script(applied, deploy_dir, password=password).returncode != 0
+    finally:
+        admin(applied, "REVOKE SELECT ON alert_rules FROM PUBLIC")
+        admin(applied, f'ALTER DATABASE "{db}" RESET log_statement')
+        admin(applied, f'ALTER DATABASE "{db}" RESET log_min_duration_statement')
+        (deploy_dir / "env/api-read.env").write_text(f"PGPASSWORD={PASSWORD}\n", "utf-8")
+    assert run_script(applied, deploy_dir).returncode == 0
+    log = SERVER_LOG[0]()
+    assert "goatcash_api" in log  # log naprawdę czytany (polecenia sesji testu są w nim)
+    assert password not in log
+    assert PASSWORD not in log
