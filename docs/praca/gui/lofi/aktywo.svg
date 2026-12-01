@@ -23,7 +23,7 @@
 <rect x="965.3" y="228.0" width="442.7" height="120.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
 <text x="977.3" y="252.0" font-size="13" font-weight="600" fill="#333333" xml:space="preserve">Ocena łączna (E9)</text>
 <text x="977.3" y="284.0" font-size="18" font-weight="600" fill="#333333" xml:space="preserve">Szansa wzrostu w 24 h: 47%</text>
-<text x="977.3" y="308.0" font-size="12" font-weight="400" fill="#777777" xml:space="preserve">blisko rzutu monetą · 4 z 5 agentów</text>
+<text x="977.3" y="308.0" font-size="12" font-weight="400" fill="#777777" xml:space="preserve">blisko rzutu monetą · 5 z 5 agentów</text>
 <text x="977.3" y="328.0" font-size="12" font-weight="400" fill="#777777" xml:space="preserve">reżim: konsolidacja · ocena 14:00 UTC</text>
 <rect x="965.3" y="364.0" width="442.7" height="150.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
 <text x="977.3" y="388.0" font-size="16" font-weight="600" fill="#333333" xml:space="preserve">Ryzyko: podwyższone</text>
@@ -58,17 +58,17 @@
 <rect x="382.0" y="972.0" width="326.0" height="170.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
 <text x="394.0" y="996.0" font-size="14" font-weight="600" fill="#333333" xml:space="preserve">Ryzyko i zmienność</text>
 <text x="394.0" y="1022.0" font-size="14" font-weight="400" fill="#333333" xml:space="preserve">q05–q95: −5,4% … +4,0%</text>
-<text x="394.0" y="1046.0" font-size="12" font-weight="400" fill="#777777" xml:space="preserve">Brier 0,231 (odniesienie 0,250)</text>
+<text x="394.0" y="1046.0" font-size="12" font-weight="400" fill="#777777" xml:space="preserve">pokrycie q05–q95: 88% (cel 90%)</text>
 <text x="394.0" y="1122.0" font-size="12" font-weight="600" fill="#333333" xml:space="preserve">[Dlaczego?]</text>
 <rect x="732.0" y="972.0" width="326.0" height="170.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
 <text x="744.0" y="996.0" font-size="14" font-weight="600" fill="#333333" xml:space="preserve">Reżim (HMM)</text>
 <text x="744.0" y="1022.0" font-size="14" font-weight="400" fill="#333333" xml:space="preserve">konsolidacja</text>
-<text x="744.0" y="1046.0" font-size="12" font-weight="400" fill="#777777" xml:space="preserve">Brier 0,231 (odniesienie 0,250)</text>
+<text x="744.0" y="1046.0" font-size="12" font-weight="400" fill="#777777" xml:space="preserve">Brier 0,248 (odniesienie 0,250)</text>
 <text x="744.0" y="1122.0" font-size="12" font-weight="600" fill="#333333" xml:space="preserve">[Dlaczego?]</text>
 <rect x="1082.0" y="972.0" width="326.0" height="170.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
 <text x="1094.0" y="996.0" font-size="14" font-weight="600" fill="#333333" xml:space="preserve">Historyczny (kNN)</text>
 <text x="1094.0" y="1022.0" font-size="14" font-weight="400" fill="#333333" xml:space="preserve">52% z 40 analogii</text>
-<text x="1094.0" y="1046.0" font-size="12" font-weight="400" fill="#777777" xml:space="preserve">Brier 0,231 (odniesienie 0,250)</text>
+<text x="1094.0" y="1046.0" font-size="12" font-weight="400" fill="#777777" xml:space="preserve">Brier 0,252 (odniesienie 0,250) · eksperym.</text>
 <text x="1094.0" y="1122.0" font-size="12" font-weight="600" fill="#333333" xml:space="preserve">[Dlaczego?]</text>
 <rect x="32.0" y="1158.0" width="1376.0" height="150.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
 <text x="44.0" y="1182.0" font-size="14" font-weight="600" fill="#333333" xml:space="preserve">Model ML (LightGBM, E8) · rozwinięte „Dlaczego?”</text>

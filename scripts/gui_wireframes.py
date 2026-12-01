@@ -281,7 +281,7 @@ def aktywo() -> str:  # noqa: PLR0915 (cały układ widoku w jednym miejscu)
     s.rect(rx, y, rw, 120)
     s.text(rx + 12, y + 24, "Ocena łączna (E9)", 13, 600)
     s.text(rx + 12, y + 56, "Szansa wzrostu w 24 h: 47%", 18, 600)
-    s.text(rx + 12, y + 80, "blisko rzutu monetą · 4 z 5 agentów", 12, 400, MUTED)
+    s.text(rx + 12, y + 80, "blisko rzutu monetą · 5 z 5 agentów", 12, 400, MUTED)
     s.text(rx + 12, y + 100, "reżim: konsolidacja · ocena 14:00 UTC", 12, 400, MUTED)
     s.rect(rx, y + 136, rw, 150)
     s.text(rx + 12, y + 160, "Ryzyko: podwyższone", 16, 600)
@@ -340,12 +340,19 @@ def aktywo() -> str:  # noqa: PLR0915 (cały układ widoku w jednym miejscu)
         ("Reżim (HMM)", "konsolidacja"),
         ("Historyczny (kNN)", "52% z 40 analogii"),
     ]
+    # Trafność każdego agenta jak w tabeli widoku Metody (audyt E12a: wcześniej wszędzie 0,231).
+    skill = [
+        "Brier 0,231 (odniesienie 0,250)",
+        "pokrycie q05–q95: 88% (cel 90%)",
+        "Brier 0,248 (odniesienie 0,250)",
+        "Brier 0,252 (odniesienie 0,250) · eksperym.",
+    ]
     for i, (name, val) in enumerate(agents):
         bx, bw = col(1 + 3 * i, 3)
         s.rect(bx, y, bw, 170)
         s.text(bx + 12, y + 24, name, 14, 600)
         s.text(bx + 12, y + 50, val, 14)
-        s.text(bx + 12, y + 74, "Brier 0,231 (odniesienie 0,250)", 12, 400, MUTED)
+        s.text(bx + 12, y + 74, skill[i], 12, 400, MUTED)
         s.text(bx + 12, y + 150, "[Dlaczego?]", 12, 600)
     y += 186
     x, w = col(1, 12)

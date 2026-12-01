@@ -289,6 +289,15 @@ async function vAktywo(pg, x, state) {
     const k1 = put(f, inst("komunikat-ostrzegawczy", "wariant=ostrzezenie"), rx, ry);
     ry += k1.height + 12;
     const k2 = put(f, inst("komunikat-ostrzegawczy", "wariant=podpowiedz"), rx, ry);
+    if (state === "brak-danych") {
+      // Dane przykładowe zgodne z kartami agentów (audyt E12a): bez agenta Historycznego.
+      setText(k2, "tytul", "ⓘ Ocena bez jednego agenta");
+      setText(
+        k2,
+        "tresc",
+        "Trend i Model ML wskazują spadek; agent Historyczny nie ma aktualnego dowodu, więc ocena łączna jest niepełna.",
+      );
+    }
     ry += k2.height;
     chartH = Math.max(chartH, ry - y);
   }
@@ -670,7 +679,8 @@ async function metTable(f, y, state) {
         MET_X[2],
         yy + 9,
       );
-      await T(t, "eksperymentalny", "Etykieta", "ostrzezenie-tekst", MET_X[8], yy + 9);
+      // Bez metryk nie wiadomo, czy ECE > 0,05, więc status „za mało danych” (audyt E12a).
+      await T(t, "za mało danych", "Etykieta", "tekst-drugorzedny", MET_X[8], yy + 9);
       continue;
     }
     for (let j = 0; j < 9; j++) {

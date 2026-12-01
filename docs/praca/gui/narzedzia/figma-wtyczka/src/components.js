@@ -680,7 +680,7 @@ async function bKomunikat(parent) {
       "powierzchnia",
       "ⓘ Agenci różnią się w ocenie",
       "tekst",
-      "Dwóch agentów wskazuje wzrost, dwóch spadek; ocena łączna jest blisko 50%.",
+      "Trend i Model ML wskazują spadek, Historyczny wzrost; ocena łączna jest blisko 50%.",
     ],
   ];
   const comps = [];
