@@ -25,6 +25,16 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 
 ## Gdzie jesteśmy
 
+- **E7 (ścieżka pracy, w toku od 1.12.2026):** plan 3 PR-ów zaakceptowany przez właściciela
+  1.12.2026 (decyzje 1–10 w karcie E7 roadmapy). PR 1 `claude/E7-agenci-ledger`: moduły
+  `agents` (klasa `Agent`, rejestr YAML, Trend, Ryzyko i zmienność, Reżim, Historyczny,
+  `baseline_50`, `baseline_freq`, kalibracja walk-forward i raport) i `ledger` (zapis przed
+  faktem, rozliczenie, metryki), `evidence.published` v2, `gates/G7p.yaml` i „7p” w `gate-next`;
+  tylko kod i CI. PR 2: migracja 0006, zapis w Postgresie, endpointy, worker na staging
+  z kontem `goatcash_worker` (+ #155 dla ingest, niezależna recenzja), `agents-report.yml`
+  (dowód mixed), parametry z kalibracji na danych staging. PR 3: zamknięcie (G7p w `ci-ok`,
+  raport, dokumentacja). Przed pierwszym uruchomieniem workera: szacunek rozmiaru
+  `feature_values` po kompresji i przyrostu kopii pgBackRest na R2, potem „tak” właściciela.
 - **E12a (ścieżka pracy):** zakres pracy zakończony 01.12.2026; sprawdzenia E12a PASS na
   `main` (przebieg 46546482913, `docs/gates/G12p.md`). PR-y: #157 (persony, zadania, architektura informacji,
   specyfikacja ekranów i 19 komponentów, tokeny z testem kontrastu i daltonizmu, makiety
@@ -250,11 +260,11 @@ Decyzje właściciela do planu (22.11.2026):
 - Podpis PR asystenta: commit podpisany przez GitHuba z sesji w chmurze nie jest możliwy
   (REST `git/commits` zablokowany przez proxy, narzędzia MCP wymagają pełnej treści plików);
   podpis zostaje po stronie właściciela (`CLAUDE.md`, tryb pkt 3, bez zmian).
-- **Przed workerem cech na staging (E7), decyzja właściciela:** upsert ceny referencyjnej
-  w E4 nadpisuje `ingested_at` (`marketdata/_impl/pgstore.py`), więc replay z `known_at`
-  widzi poprawioną świecę jako lukę przed jej aktualizacją (bez przecieku, ale niewiernie).
-  Opcje: kolumna `first_ingested_at` w `candles_ref` (rekomendacja) albo wersje świec
-  (audyt E5 28.11.2026, `docs/gates/G5p.md`).
+- **`ingested_at` nadpisywane przez upsert E4 (zamknięte decyzją 1.12.2026):** bez zmiany
+  w E7, wersje świec w ścieżce produktu (z testem live vs replay). `first_ingested_at`
+  (rekomendacja audytu E5) odrzucone: replay pokazałby poprawioną cenę przed jej poprawką
+  (zaglądanie w przyszłość wartości); obecna luka do chwili aktualizacji jest zachowawcza.
+  E7 nie używa replay z `known_at`. Zapis: `docs/gates/G5p.md`, karta E7 w roadmapie.
 - E3 (zakończony): infrastruktura utworzona przez właściciela (plan → zgoda → uruchomienie):
   `oci-trwale`, `oci`, `cloudflare`, `observability`; tokeny R2 (zapis: pgBackRest, odczyt:
   test kopii), `staging.enc.yaml`, sekrety środowisk `staging` i `staging-readonly`, dwa

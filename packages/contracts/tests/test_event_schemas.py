@@ -6,7 +6,8 @@ zła wersja), żeby schemat nie mógł po cichu przepuszczać niekompletnych zda
 
 Wersje (ADR-0003, punkt 2): zmiana niezgodna wstecz = nowy plik `<typ>.v<N>.schema.json`,
 przykłady wersji N > 1 w `examples/<typ>/v<N>/`; poprzednia wersja zostaje (konsument
-obsługuje bieżącą i poprzednią). features.ready v2: decyzja właściciela 27.11.2026 (E5).
+obsługuje bieżącą i poprzednią). features.ready v2: decyzja właściciela 27.11.2026 (E5);
+evidence.published v2 (p_up może być null, kwantyle w ładunku): decyzja 1.12.2026 (E7).
 """
 
 import copy
@@ -32,7 +33,7 @@ TYPES = (
     "order.updated",
 )
 # (typ, wersja) każdego schematu; wersje > 1 dopisujemy jawnie.
-SCHEMAS = (*((t, 1) for t in TYPES), ("features.ready", 2))
+SCHEMAS = (*((t, 1) for t in TYPES), ("features.ready", 2), ("evidence.published", 2))
 ENVELOPE_FIELDS = (
     "event_id",
     "type",

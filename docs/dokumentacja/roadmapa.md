@@ -568,6 +568,37 @@ Etap kończy się, gdy siedmiu agentów regułowo-statystycznych publikuje dowod
 6. Kalibracja wstępna agentów walk-forward na historii od 2023 (parametry zapisane w repo
    albo w artefakcie z hashem danych; bez MLflow).
 
+**Decyzje właściciela 1.12.2026 (plan E7, zapis jawny):**
+
+1. **Dowód G7p mixed:** CI + workflow `agents-report.yml` na danych staging (raport Brier
+   i ECE na historii od 2023 r.); workflow z kontem bazy i sekretem w PR 2, nie w PR 1
+   (PR 1 = kod i CI); konto raportu bez `goatcash_readonly` (widzi tabele użytkowników).
+   Chwile oceny o 00:00 UTC.
+2. **`evidence.published` v2:** `p_up` może być null, kwantyle w ładunku (agent Ryzyko ma
+   tylko kwantyle); agent Reżim publikuje `p_up` jako skalibrowaną częstość wzrostów w stanie
+   (z testem), Evidence v1 bez zmian.
+3. **Trend wzrostowy → `p_up` > 0,5:** sprawdzane na agencie skalibrowanym na syntetycznej
+   historii (dosłownie kryterium G7p); parametry z prawdziwych danych raportowane uczciwie.
+4. **`ingested_at` (E4):** bez zmiany w E7, wersje świec w ścieżce produktu;
+   `first_ingested_at` odrzucone (`docs/gates/G5p.md`).
+5. **Konto bazy workera:** `goatcash_worker` z jawnymi GRANT (wzorzec `goatcash_api`)
+   i #155 (ingest bez `goatcash_app`) w PR 2, jedna niezależna recenzja.
+6. **GARCH i HMM własne** (numpy, scipy); `arch` i `statsmodels` tylko jako wzorce w testach.
+7. **Evaluator w procesie `worker` co godzinę**, bez procesu `scheduler` (jawne odstępstwo od
+   `fundamenty.md`, sekcja 2, przepływ 3).
+8. **`/v1/agents/{name}/metrics`:** Ledger na żywo i wyniki walk-forward, z oznaczeniem
+   źródła. Prognozy nakładające się (dowód co godzinę, horyzont 24 h): metryki główne na
+   podzbiorze bez nakładania (`as_of` o 00:00 UTC), metryki ze wszystkich prognoz z adnotacją
+   (efektywna liczba prognoz ok. 24 razy mniejsza).
+9. **Pełne przeliczenie cech na staging:** tak, po szacunku rozmiaru (po kompresji Timescale)
+   i przyrostu kopii pgBackRest na R2 (darmowe 10 GB), przed „tak” właściciela.
+10. **HMM z 5 stanami**, deterministyczne mapowanie na `regime_view` (dwie największe
+    wariancje zwrotu: niższa średnia `crisis`, druga `high_volatility`; pozostałe po średniej:
+    `trend_up`, `range`, `trend_down`), z testem stabilności etykiet po ponownym dopasowaniu.
+
+Kwantyle: E7 trzyma się kontraktu v1 (q05, q25, q50, q75, q95); niezgodność z q10/q50/q90
+z karty E8 rozstrzyga E8 (`docs/praca/gui/architektura-informacji.md`, „Uwagi”).
+
 **Dokończenie w ścieżce produktu:** agenci Mean Reversion (z procesem Ornsteina-Uhlenbecka), Levels, Derivatives i Data
 Quality jako agent; filtr Kalmana, Donchian i momentum w agencie Trend; ryzyko płynności
 z order booku; punkty odniesienia `baseline_persistence` i `baseline_vol`; MLflow; pełna
