@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-11-30
+**Ostatnia aktualizacja:** 2026-12-01
 
 ## Aktualna ścieżka: praca inżynierska (od 26.11.2026, ADR-0008)
 
@@ -19,13 +19,26 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   w etapach ścieżki pracy podsekcje „Dokończenie w ścieżce produktu”.
 - **Sposób pracy:** `CLAUDE.md`, sekcja „Tryb ścieżki pracy” (sesja w chmurze, 1–3 PR-y
   na etap, właściciel scala Squash and merge). Start etapu: `docs/start-nowej-rozmowy.md`.
-- **Następny krok:** E12a w ścieżce pracy (persony, 4 zadania kluczowe, makiety w Figma Free,
-  mini design system; część G12p; wymaga G2), nowa rozmowa w chmurze (prompt:
-  `docs/start-nowej-rozmowy.md`, sekcja „Ścieżka pracy”); potem E7 (wymaga G5p). E7 (wymaga G5p, zaliczonej 27.11.2026) uruchamia też worker
-  cech na staging (decyzja właściciela 27.11.2026). Podpis: właściciel podpisuje każdy PR
+- **Następny krok:** po scaleniu PR makiet E12a mały PR z dowodem (ID przebiegu na `main`
+  z PASS `gui-mockups`, ✅ E12a w roadmapie); potem E7 (wymaga G5p, zaliczonej 27.11.2026),
+  nowa rozmowa (prompt: `docs/start-nowej-rozmowy.md`, sekcja „Ścieżka pracy”). E7 uruchamia
+  też worker cech na staging (decyzja właściciela 27.11.2026). Podpis: właściciel podpisuje każdy PR
   asystenta przed scaleniem (`CLAUDE.md`, tryb pkt 3).
 
 ## Gdzie jesteśmy
+
+- **E12a (ścieżka pracy):** zakres pracy zrobiony, dowód `gui-mockups` na `main` po scaleniu
+  PR makiet (`docs/gates/G12p.md`). PR-y: #157 (persony, zadania, architektura informacji,
+  specyfikacja ekranów i 19 komponentów, tokeny z testem kontrastu i daltonizmu, makiety
+  lo-fi, `G12p.yaml` ze wszystkimi kryteriami G12p), PR makiet (`claude/E12a-makiety`):
+  plik w Figma Free <https://www.figma.com/design/lorLyyNtvnq9MW2aEi3Hcd/GoatCash-GUI>,
+  eksport 18 plików w `docs/praca/gui/eksport/`, wtyczka Figmy w
+  `docs/praca/gui/narzedzia/figma-wtyczka/`, dokumentacja zamknięcia. Makiety wykonał
+  asystent przez computer use (01.12.2026, odstępstwa od `figma.md` w
+  `docs/praca/gui/README.md`). Decyzje właściciela: G12p od E12a ze wszystkimi kryteriami
+  (30.11.2026), para kolorów `#1565C0`/`#BF360C` (30.11.2026), wyjątek
+  `check-added-large-files` dla `design-system.pdf` (01.12.2026). G12p zaliczana dopiero
+  po E12b.
 
 - **E6 (ścieżka pracy):** zakres pracy zakończony, G6p zaliczona 29.11.2026
   (`docs/gates/G6p.passed.json`, dowód ci: przebieg 46269778815; raport `docs/gates/G6p.md`).

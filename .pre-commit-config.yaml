@@ -7,6 +7,9 @@ repos:
         args: ["--branch", "main"]
       - id: check-added-large-files
         args: ["--maxkb=500"]
+        # Wyjątek (decyzja właściciela 01.12.2026, E12a): PDF design systemu z Figmy ma tekst
+        # zamieniony na krzywe (ramka 1440×11939 px), po bezstratnej kompresji 3,6 MB.
+        exclude: ^docs/praca/gui/eksport/design-system\.pdf$
       - id: check-yaml
         args: ["--allow-multiple-documents"]
       - id: check-json

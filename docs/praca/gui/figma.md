@@ -1,6 +1,11 @@
 # Makiety w Figma Free: instrukcja krok po kroku (E12a, PR 2)
 
-Instrukcja dla właściciela. Asystent nie obsługuje Figmy; przygotował treści (`ekrany.md`,
+> **Wykonanie 01.12.2026:** makiety wykonał asystent w aplikacji Figma przez computer use,
+> wtyczką deweloperską z `narzedzia/figma-wtyczka/`; odstępstwa od kroków poniżej opisuje
+> [README.md](README.md), sekcja „Wykonanie makiet w Figmie”. Instrukcja zostaje jako opis
+> ręcznej drogi (np. przy zmianach w produkcie).
+
+Instrukcja dla właściciela. Asystent przygotował treści (`ekrany.md`,
 `komponenty.md`, `design-system.md`), tokeny (`apps/web/design/tokens.json`) i makiety
 niskiej wierności (`lofi/*.svg`). Wynik: jeden plik w Figmie, 18 plików eksportu
 w `docs/praca/gui/eksport/` (lista w [README.md](README.md)), link do pliku. Sprawdza to

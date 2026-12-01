@@ -232,3 +232,24 @@ jak tego unikamy.
   PR z dużym plikiem blokady planujemy z tym ograniczeniem.
 - Commit poszedł mimo błędu `pre-commit`, bo łańcuch `&&` zaczynał się po komendzie
   z `| grep` → commit tylko po jawnie sprawdzonym kodzie wyjścia pre-commit.
+
+## E12a
+
+- Test `test_exports_missing` zakładał, że w README nie ma linku do Figmy; przeszedł w PR 1
+  i padłby dopiero w PR makiet, po dopisaniu prawdziwego linku → fixture testu nie dziedziczy
+  stanu repo, który zmieni się w kolejnym PR (kopia czyszczona do stanu wyjściowego).
+- Instrukcja „krok po kroku” dla Figmy zakładała ręczne klikanie setek elementów; przy
+  computer use systemowe okna wyboru pliku i katalogu są niewidoczne (filtr zrzutów),
+  a wpisywanie na ślepo trafiło w płótno → przy narzędziach z API (wtyczki Figmy) budujemy
+  kodem w repo, a krok z oknem systemowym zostawiamy właścicielowi albo omijamy (lokalny
+  serwer zamiast okna zapisu).
+- Wtyczka deweloperska Figmy czyta `code.js` z katalogu importu; po zmianie kodu
+  w scratchpadzie nie skopiowałem go tam i przebudowa szła na starym kodzie → skrypt budowy
+  od razu zapisuje do katalogu, z którego narzędzie czyta, i sprawdzamy efekt zmiany
+  (tu: inna wysokość ramki) przed oceną wyniku.
+- Nadpisanie wypełnienia w instancji tą samą zmienną, co w komponencie głównym, dało czarny
+  znacznik ryzyka → nadpisujemy tylko wartość różną od domyślnej i oglądamy wynik
+  w eksporcie, nie tylko w kodzie.
+- PDF z Figmy ma tekst jako krzywe (4,8 MB, bezstratnie 3,6 MB), więc przekroczył limit
+  `check-added-large-files`; wykryte dopiero przy commicie → rozmiar plików binarnych
+  sprawdzamy przed planem eksportu; wyjątek w skanerze tylko z dowodem i decyzją właściciela.

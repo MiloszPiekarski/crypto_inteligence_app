@@ -1,0 +1,46 @@
+{
+  "name": "GoatCash GUI (E12a)",
+  "id": "goatcash-gui-e12a-local",
+  "api": "1.0.0",
+  "main": "code.js",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": {
+    "allowedDomains": ["none"],
+    "devAllowedDomains": ["http://localhost:8765"]
+  },
+  "menu": [
+    {
+      "name": "1. Strony",
+      "command": "strony"
+    },
+    {
+      "name": "2. Zmienne i style tekstu",
+      "command": "zmienne"
+    },
+    {
+      "name": "3. Lo-fi",
+      "command": "lofi"
+    },
+    {
+      "name": "4. Komponenty (design-system)",
+      "command": "komponenty"
+    },
+    {
+      "name": "5a. Hi-fi: przeglad-dane",
+      "command": "hifi1"
+    },
+    {
+      "name": "5b. Hi-fi: reszta",
+      "command": "hifi"
+    },
+    {
+      "name": "6. Ustawienia eksportu",
+      "command": "eksport"
+    },
+    {
+      "name": "Sprawdź",
+      "command": "sprawdz"
+    }
+  ]
+}
