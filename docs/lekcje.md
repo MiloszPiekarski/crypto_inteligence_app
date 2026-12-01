@@ -159,7 +159,8 @@ jak tego unikamy.
 - `scripts/gate_pass.py` odczytuje nazwę repozytorium przez `gh repo view` (GraphQL),
   zablokowany w sesji w chmurze → na czas komendy podstawione `gh` zwracające nazwę
   repozytorium (bez zmiany skryptu, która wymagałaby recenzenta); opis w `docs/gates/G4p.md`.
-  Przy następnej zmianie `gate_pass` (z recenzentem): nazwa z `GITHUB_REPOSITORY` albo REST.
+  Naprawione przy #162 (E12a, z recenzentem): nazwa z `GITHUB_REPOSITORY` albo z adresu
+  `origin` na github.com, bez podstawianego `gh`.
 - Pierwszy raport danych uruchomiony „na czas” przed końcem pobierania historii wyszedł
   czerwony → czas pobierania bierzemy z pierwszego przebiegu (tu ok. 60 min dla 20 par × 2
   giełdy), a raport puszczamy po nim; czerwony przebieg zostaje w historii jako próba.

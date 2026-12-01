@@ -807,3 +807,186 @@ def test_gate_pass_mixed_rejects_bad_pairs() -> None:
     with pytest.raises(SystemExit):
         gate_pass._pairs(["a=1", "a=2"], "--workflow")  # pyright: ignore[reportPrivateUsage]
     assert gate_pass._pairs(["a=1", "b=2"], "--w") == {"a": "1", "b": "2"}  # pyright: ignore[reportPrivateUsage]
+
+
+# ---------------- gate_pass: dowód ci tymi samymi regułami co gate-guard (#162) ----------------
+
+RUN_URL = "https://github.com/o/r/actions/runs/1"
+
+
+def _gate_pass_github(
+    monkeypatch: pytest.MonkeyPatch, run: dict[str, object], job_ok: bool
+) -> None:
+    get = fake_github({"html_url": RUN_URL, **run}, job_ok)
+
+    def repo() -> str:
+        return "o/r"
+
+    monkeypatch.setattr(gate_pass, "gh_get", get)
+    monkeypatch.setattr(gate_pass, "repo_name", repo)
+
+
+def test_gate_pass_ci_rejects_red_gate_job(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Przebieg zielony (continue-on-error w gate-next), job bramki czerwony: brak dowodu."""
+    _gate_pass_github(monkeypatch, GOOD_RUN, job_ok=False)
+    with pytest.raises(SystemExit, match="brak zielonego joba"):
+        gate_pass.ci_proof("G1", 1, JOB)
+
+
+def test_gate_pass_ci_accepts_green_gate_job(monkeypatch: pytest.MonkeyPatch) -> None:
+    _gate_pass_github(monkeypatch, GOOD_RUN, job_ok=True)
+    proof = gate_pass.ci_proof("G1", 1, JOB)
+    assert (proof["commit"], proof["job"], proof["type"], proof["url"]) == (
+        COMMIT,
+        JOB,
+        "ci",
+        RUN_URL,
+    )
+    assert gate_guard.verify_ci("G1", proof, "o/r", "x", fake_github(GOOD_RUN)) == []
+
+
+def test_gate_pass_ci_uses_given_job_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    _gate_pass_github(monkeypatch, GOOD_RUN, job_ok=True)
+    with pytest.raises(SystemExit, match="job dowodu musi być"):
+        gate_pass.ci_proof("G1", 1, "1 lint")
+
+
+def test_gate_pass_ci_checks_commit_in_head_history(monkeypatch: pytest.MonkeyPatch) -> None:
+    _gate_pass_github(monkeypatch, GOOD_RUN, job_ok=True)
+    calls: list[tuple[str, ...]] = []
+
+    class Ok:
+        returncode = 0
+
+    def spy(*args: str) -> Ok:
+        calls.append(args)
+        return Ok()
+
+    monkeypatch.setattr(gate_guard, "git", spy)
+    gate_pass.ci_proof("G1", 1, JOB)
+    assert ("merge-base", "--is-ancestor", COMMIT, "HEAD") in calls
+
+
+def test_gate_pass_ci_rejects_red_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    _gate_pass_github(monkeypatch, {**GOOD_RUN, "conclusion": "failure"}, job_ok=True)
+    with pytest.raises(SystemExit, match="nie jest zielonym pushem"):
+        gate_pass.ci_proof("G1", 1, JOB)
+
+
+def test_gate_pass_ci_rejects_run_from_fork(monkeypatch: pytest.MonkeyPatch) -> None:
+    fork: dict[str, object] = {**GOOD_RUN, "repository": {"full_name": "atak/fork"}}
+    _gate_pass_github(monkeypatch, fork, job_ok=True)
+    with pytest.raises(SystemExit, match="repository"):
+        gate_pass.ci_proof("G1", 1, JOB)
+
+
+@pytest.mark.parametrize("url", [None, "https://github.com/atak/fork/actions/runs/1"])
+def test_gate_pass_ci_rejects_bad_html_url(
+    monkeypatch: pytest.MonkeyPatch, url: str | None
+) -> None:
+    _gate_pass_github(monkeypatch, {**GOOD_RUN, "html_url": url}, job_ok=True)
+    with pytest.raises(SystemExit, match="html_url"):
+        gate_pass.ci_proof("G1", 1, JOB)
+
+
+def test_gate_pass_main_writes_no_file_for_red_gate_job(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _gate_pass_github(monkeypatch, GOOD_RUN, job_ok=False)
+    monkeypatch.setattr(gate_pass, "ROOT", tmp_path)
+    (tmp_path / "docs" / "gates").mkdir(parents=True)
+    with pytest.raises(SystemExit):
+        gate_pass.main(["p", "1", "--run", "1"])
+    assert not (tmp_path / "docs" / "gates" / "G1.passed.json").exists()
+
+
+def _mixed_spy(monkeypatch: pytest.MonkeyPatch, problems: list[str]) -> list[tuple[str, str, str]]:
+    seen: list[tuple[str, str, str]] = []
+
+    def repo() -> str:
+        return "o/r"
+
+    def verify(
+        gate: str, _proof: object, repo_arg: str, ref: str, _get: object = None
+    ) -> list[str]:
+        seen.append((gate, repo_arg, ref))
+        return problems
+
+    monkeypatch.setattr(gate_pass, "repo_name", repo)
+    monkeypatch.setattr(gate_guard, "verify_mixed", verify)
+    return seen
+
+
+CI_PART: dict[str, object] = {
+    "run_id": 1,
+    "commit": COMMIT,
+    "job": "8 bramka G3 (ubuntu-latest)",
+    "url": RUN_URL,
+}
+
+
+def test_gate_pass_mixed_uses_repo_name_and_head(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = _mixed_spy(monkeypatch, [])
+    proof = gate_pass.mixed_proof("G3", CI_PART, ["deploy=2"], [])
+    assert seen == [("G3", "o/r", "HEAD")]
+    assert proof["workflows"] == {"deploy": {"run_id": 2}}
+
+
+def test_gate_pass_mixed_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    _mixed_spy(monkeypatch, ["G3: deploy: przebieg 2 czerwony"])
+    with pytest.raises(SystemExit, match="Dowód mixed odrzucony"):
+        gate_pass.mixed_proof("G3", CI_PART, ["deploy=2"], [])
+
+
+def _remote(monkeypatch: pytest.MonkeyPatch, env: str | None, remote: str) -> None:
+    if env is None:
+        monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
+    else:
+        monkeypatch.setenv("GITHUB_REPOSITORY", env)
+
+    def fake_run(*_args: str) -> str:
+        return remote
+
+    monkeypatch.setattr(gate_pass, "run", fake_run)
+
+
+@pytest.mark.parametrize(
+    ("env", "remote", "expected"),
+    [
+        ("o/r", "", "o/r"),
+        (
+            None,
+            "https://github.com/MiloszPiekarski/crypto_inteligence_app",
+            "MiloszPiekarski/crypto_inteligence_app",
+        ),
+        (None, "https://github.com/o/r.git", "o/r"),
+        (None, "git@github.com:o/r.git", "o/r"),
+        (None, "ssh://git@github.com/o/r.js.git", "o/r.js"),
+        ("zle", "git@github.com:o/r.git", "o/r"),
+        ("../..", "git@github.com:o/r.git", "o/r"),
+        ("o/..", "git@github.com:o/r.git", "o/r"),
+        ("o/r/../x", "git@github.com:o/r.git", "o/r"),
+        ("-o/r", "git@github.com:o/r.git", "o/r"),
+    ],
+)
+def test_gate_pass_repo_name(
+    monkeypatch: pytest.MonkeyPatch, env: str | None, remote: str, expected: str
+) -> None:
+    _remote(monkeypatch, env, remote)
+    assert gate_pass.repo_name() == expected
+
+
+@pytest.mark.parametrize(
+    "remote",
+    [
+        "https://gitlab.com/o/r.git",
+        "https://evil.example/github.com/o/r",
+        "https://notgithub.com/o/r",
+        "https://github.com/o/..",
+        "http://local_proxy@127.0.0.1:1234/git/o/r",
+    ],
+)
+def test_gate_pass_repo_name_unknown(monkeypatch: pytest.MonkeyPatch, remote: str) -> None:
+    _remote(monkeypatch, None, remote)
+    with pytest.raises(SystemExit, match="GITHUB_REPOSITORY"):
+        gate_pass.repo_name()

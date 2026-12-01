@@ -11,9 +11,15 @@ i raporty lokalne wymagane w gates/G<nr>.yaml (raporty już w docs/gates/G<nr>/)
         --local-report rebuild=docs/gates/G3/rebuild-20261201T100000Z.log
 
 Skrypt niczego nie przyjmuje na słowo: dla typu ci pobiera przebieg z GitHuba (`gh api`)
-i odmawia, jeśli nie jest to zielony `push` na `main`; dla typu local odmawia, jeśli raport
-ma FAIL albo SKIP; dla typu mixed sprawdza każdy przebieg i raport tymi samymi funkcjami co
-gate-guard. Wynik i tak sprawdza ponownie gate-guard w każdym PR etapu.
+i sprawdza go tą samą funkcją co gate-guard (`gate_guard.verify_ci`): zielony `push` ci.yml
+na `main` ORAZ zielony job bramki „8 bramka G<nr> (ubuntu-latest)”. Bramka w toku działa
+w jobie `gate-next` z `continue-on-error`, więc przebieg bywa zielony przy czerwonej bramce;
+bez sprawdzenia joba skrypt zapisywał dowód, który gate-guard odrzucał (#162, audyt E12a).
+Dla typu local odmawia, jeśli raport ma FAIL albo SKIP; dla typu mixed sprawdza każdy
+przebieg i raport tymi samymi funkcjami co gate-guard. Wynik i tak sprawdza ponownie
+gate-guard w każdym PR etapu. Nazwa repozytorium: `GITHUB_REPOSITORY` albo adres `origin`
+na github.com (bez `gh repo view`, które używa GraphQL, zablokowanego w sesji asystenta;
+lekcja E4). `GH_REPO` i `gh repo set-default` nie są czytane.
 """
 
 from __future__ import annotations
@@ -21,6 +27,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -35,17 +42,33 @@ HEADER_RE = re.compile(
     r"Bramka (G\d+[a-c]?p?) \(E\d+[a-c]?\) \| commit ([0-9a-f]{7,40}) \| (\S+) \| local"
 )
 SUMMARY_RE = re.compile(r"== (G\d+[a-c]?p?) \(local\): (\d+) PASS, 0 FAIL, 0 SKIP ==")
+# Właściciel na GitHubie: litery, cyfry, „-”; nazwa repo bez segmentów „.” i „..” (recenzja #162).
+REPO_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/(?!\.\.?$)[A-Za-z0-9_.-]+")
+REMOTE_RE = re.compile(
+    r"^(?:https://|ssh://git@|git@)github\.com[:/]"
+    r"([A-Za-z0-9][A-Za-z0-9-]*)/(?!\.\.?(?:\.git)?/?$)([A-Za-z0-9_.-]+?)(?:\.git)?/?$"
+)
 
 
 def run(*cmd: str) -> str:
     return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()  # noqa: S603
 
 
+def repo_name() -> str:
+    """owner/nazwa repozytorium: z `GITHUB_REPOSITORY` (CI) albo z adresu zdalnego `origin`."""
+    env = os.environ.get("GITHUB_REPOSITORY", "")
+    if REPO_RE.fullmatch(env):
+        return env
+    url = run("git", "remote", "get-url", "origin")
+    found = REMOTE_RE.search(url)
+    if found is None:
+        raise SystemExit("Nie znam repozytorium: ustaw GITHUB_REPOSITORY=owner/nazwa")
+    return f"{found[1]}/{found[2]}"
+
+
 def ci_proof(gate: str, run_id: int, job: str) -> dict[str, object]:
-    data = cast(
-        dict[str, object],
-        json.loads(run("gh", "api", f"repos/{{owner}}/{{repo}}/actions/runs/{run_id}")),
-    )
+    repo = repo_name()
+    data = gh_get(f"repos/{repo}/actions/runs/{run_id}")
     wanted = {
         "event": "push",
         "head_branch": "main",
@@ -55,15 +78,24 @@ def ci_proof(gate: str, run_id: int, job: str) -> dict[str, object]:
     bad = {k: data.get(k) for k, v in wanted.items() if data.get(k) != v}
     if bad:
         raise SystemExit(f"Przebieg {run_id} nie jest zielonym pushem ci.yml na main: {bad}")
-    return {
+    url = data.get("html_url")
+    if not isinstance(url, str) or not url.startswith(f"https://github.com/{repo}/actions/runs/"):
+        raise SystemExit(f"Przebieg {run_id}: html_url {url!r} nie jest przebiegiem repo {repo}")
+    proof: dict[str, object] = {
         "gate": gate,
         "type": "ci",
         "run_id": run_id,
         "commit": data["head_sha"],
         "job": job,
-        "url": data["html_url"],
+        "url": url,
         "recorded_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
+    # Te same reguły co gate-guard (w tym zielony job bramki), żeby skrypt nie zapisał
+    # dowodu, który strażnik odrzuci (#162).
+    problems = gate_guard.verify_ci(gate, proof, repo, "HEAD", gh_get)
+    if problems:
+        raise SystemExit("Dowód ci odrzucony (reguły gate-guard):\n" + "\n".join(problems))
+    return proof
 
 
 def gh_get(path: str) -> dict[str, object]:
@@ -84,7 +116,7 @@ def mixed_proof(
     gate: str, ci: dict[str, object], workflows: list[str], reports: list[str]
 ) -> dict[str, object]:
     """Dowód mixed; odmawia, jeśli cokolwiek nie przejdzie sprawdzeń gate-guard."""
-    repo = run("gh", "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner")
+    repo = repo_name()
     proof: dict[str, object] = {
         "gate": gate,
         "type": "mixed",
