@@ -1,0 +1,64 @@
+# agents-report (roadmapa E7, ścieżka pracy; dowód G7p `agents-report`): kalibracja i ocena
+# walk-forward agentów na historii z bazy staging.
+#   1. Tailscale (OIDC, tag goatcash-ci: tylko tcp:22) i klucz wdrożeń, jak data-report.yml;
+#   2. w jednorazowym kontenerze usługi `worker` (`compose run --rm --no-deps`, ten sam obraz,
+#      konto goatcash_worker, sesja tylko do odczytu; działający worker nie jest zatrzymywany):
+#      `python -m goatcash.agents report` z granicą danych dziś 00:00 UTC; rozgrzewka 365 dni,
+#      ponowne dopasowanie co 91 dni, prognozy dzienne o 00:00 UTC, każdy dowód sprawdzony
+#      schematem Evidence v1, metryki Ledgera dla wszystkich agentów i punktów odniesienia;
+#   3. raport w zakładce Summary; parametry (params.json) i raport (walkforward.json) w logu
+#      między znacznikami (trafiają do repo w PR zamykającym E7); kod ≠ 0, gdy dowód łamie
+#      kontrakt, brakuje agenta w raporcie albo dopasowanie się nie powiodło.
+# Tylko ręcznie, bez wejść; środowisko `staging` (tylko main). Pierwsze uruchomienie za zgodą
+# właściciela (CLAUDE.md). Bez goatcash_readonly (widzi tabele użytkowników, lekcja E6).
+# Statyczne wymagania: scripts/tests/test_workflows.py.
+name: agents-report
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: agents-report
+  cancel-in-progress: false
+
+jobs:
+  agents-report:
+    name: agents-report
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment: staging
+    permissions:
+      id-token: write # Tailscale OIDC
+    steps:
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:goatcash-ci
+          use-cache: "false"
+          ping: goatcash-staging
+      - name: klucz SSH wdrożeń
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf 'Host goatcash-*\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ServerAliveInterval 60\n' > ~/.ssh/config
+      - name: kalibracja i raport walk-forward z bazy staging (G7p)
+        run: |
+          # Polecenie zdalne jest stałe (bez rozwijania zmiennych runnera); pipefail: kod raportu.
+          set -o pipefail
+          ssh goatcash-staging \
+            'cd /srv/goatcash/compose && GOATCASH_IMAGE_TAG="$(cat .image-tag)" docker compose run --rm --no-deps -T worker python -m goatcash.agents report' \
+            | tee "$RUNNER_TEMP/raport.txt"
+      - name: raport w zakładce Summary
+        if: always()
+        run: |
+          {
+            echo "## Raport walk-forward agentów (G7p)"
+            sed '/^=== params.json ===$/,$d' "$RUNNER_TEMP/raport.txt" 2>/dev/null || echo "brak raportu"
+            grep '^BŁĄD:' "$RUNNER_TEMP/raport.txt" 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"

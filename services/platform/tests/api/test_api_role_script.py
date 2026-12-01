@@ -5,7 +5,8 @@ Skrypt jest uruchamiany bez zmian, z katalogu z plikiem `env/api-read.env`; w mi
 na bazie testowej (po `alembic upgrade head`) i zapisuje swoje argumenty. Sprawdzamy:
 
 - konto `goatcash_api`: LOGIN, bez członkostw, SELECT tylko na `assets`, `instruments`,
-  `candles_ref`, `dq_status`, sesja tylko do odczytu, `statement_timeout`, limit połączeń;
+  `candles_ref`, `dq_status` (E6) i `agents`, `evidence`, `forecast_outcomes` (E7), sesja tylko
+  do odczytu, `statement_timeout`, limit połączeń;
 - brak zapisu i eskalacji także po `RESET ROLE` i wyłączeniu trybu tylko do odczytu;
 - drugie uruchomienie nic nie psuje; członkostwo nadane przez innego nadającego i ręczne
   uprawnienie do innej tabeli są odbierane; uprawnienie przez PUBLIC przerywa skrypt;
@@ -43,7 +44,15 @@ PG_IMAGE = (
 # Hasło testowe losowane przy każdym uruchomieniu (format jak z deploy.sh: 48 znaków [0-9a-f]).
 PASSWORD = secrets.token_hex(24)
 BASH = shutil.which("bash") or "/bin/bash"
-MARKET = {"assets", "instruments", "candles_ref", "dq_status"}
+MARKET = {
+    "assets",
+    "instruments",
+    "candles_ref",
+    "dq_status",
+    "agents",
+    "evidence",
+    "forecast_outcomes",
+}
 # Atrapa `docker compose exec -T postgres psql <opcje> -U postgres -d postgres`: argumenty do
 # pliku; `psql` dostaje opcje skryptu (także -1, ON_ERROR_STOP), ale łączy się z bazą testową.
 FAKE_DOCKER = """#!/bin/bash
@@ -174,6 +183,9 @@ def test_select_only_market_tables(applied: str) -> None:
     [
         "INSERT INTO assets (symbol, name) VALUES ('ZZ', 'z')",
         "UPDATE candles_ref SET close = 0",
+        "UPDATE evidence SET status = 'expired'",
+        "DELETE FROM forecast_outcomes",
+        "INSERT INTO agents (name, kind) VALUES ('x', 'x')",
         "SELECT * FROM alert_rules",
         "SELECT * FROM audit_log",
         "SELECT * FROM event_outbox",
@@ -404,6 +416,36 @@ def test_password_not_in_server_log_even_with_statement_logging(
             "ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO goatcash_api",
             "ALTER DEFAULT PRIVILEGES REVOKE SELECT ON TABLES FROM goatcash_api",
         ),
+        (
+            # przedrostek Timescale, ale nie _timescaledb_internal (katalog, zadania w tle)
+            "CREATE SCHEMA _timescaledb_e6; CREATE TABLE _timescaledb_e6.t (x int); "
+            "GRANT UPDATE ON _timescaledb_e6.t TO goatcash_api",
+            "DROP SCHEMA _timescaledb_e6 CASCADE",
+        ),
+        (
+            # kopia danych w _timescaledb_internal (recenzja #165, I1)
+            "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; "
+            "CREATE TABLE _timescaledb_internal.e6_kopia (x int); CREATE ROLE e6_o; "
+            "GRANT USAGE ON SCHEMA _timescaledb_internal TO e6_o; "
+            "GRANT SELECT ON _timescaledb_internal.e6_kopia TO e6_o WITH GRANT OPTION; "
+            "SET ROLE e6_o; GRANT SELECT ON _timescaledb_internal.e6_kopia TO goatcash_api; "
+            "RESET ROLE",
+            "DROP TABLE _timescaledb_internal.e6_kopia; "
+            "REVOKE USAGE ON SCHEMA _timescaledb_internal FROM e6_o; DROP ROLE e6_o",
+        ),
+        (
+            # opcja GRANT od innego nadającego (recenzja #165, M1)
+            "CREATE ROLE e6_g; GRANT SELECT ON public.assets TO e6_g WITH GRANT OPTION; "
+            "SET ROLE e6_g; GRANT SELECT ON public.assets TO goatcash_api WITH GRANT OPTION; "
+            "RESET ROLE",
+            "REVOKE SELECT ON public.assets FROM e6_g CASCADE; DROP ROLE e6_g",
+        ),
+        (
+            # funkcja SECURITY DEFINER z EXECUTE dla PUBLIC (recenzja #165, M3)
+            "CREATE FUNCTION public.e6_sd() RETURNS int LANGUAGE sql SECURITY DEFINER "
+            "AS 'SELECT 1'",
+            "DROP FUNCTION public.e6_sd()",
+        ),
     ],
 )
 def test_ownership_and_other_grants_abort(
@@ -412,8 +454,9 @@ def test_ownership_and_other_grants_abort(
     """Recenzja #141 (W2, ta sama luka w koncie api): własność obiektu, uprawnienie do bazy,
     funkcji i uprawnienia domyślne przerywają wdrożenie (pg_shdepend)."""
     db = '"' + database(applied) + '"'
-    for sql in grant.format(db=db).split("; "):
-        admin(applied, sql)
+    with psycopg.connect(applied, autocommit=True) as conn:  # SET ROLE w jednej sesji
+        for sql in grant.format(db=db).split("; "):
+            conn.execute(sql)  # type: ignore[arg-type]
     try:
         result = run_script(applied, deploy_dir)
         assert result.returncode != 0
@@ -425,9 +468,10 @@ def test_ownership_and_other_grants_abort(
 
 
 def test_hypertable_chunks_do_not_abort(applied: str, deploy_dir: Path) -> None:
-    """Na Timescale GRANT na candles_ref przechodzi na chunki w _timescaledb_internal; z danymi
-    (jak na staging) skrypt nie może uznać tych wpisów za nadmiarowe. Bez Timescale (lokalnie)
-    chunków nie ma i test sprawdza tylko przebieg z danymi."""
+    """Na Timescale GRANT na candles_ref przechodzi na chunki i dane kompresji
+    w _timescaledb_internal; z danymi i po kompresji (jak na staging) skrypt nie może uznać tych
+    wpisów za nadmiarowe. Bez Timescale (lokalnie) chunków nie ma i test sprawdza tylko przebieg
+    z danymi."""
     with psycopg.connect(applied, autocommit=True) as conn:
         conn.execute(
             "INSERT INTO assets (symbol, name) VALUES ('E6A', 'a'), ('E6Q', 'q') "
@@ -440,6 +484,16 @@ def test_hypertable_chunks_do_not_abort(applied: str, deploy_dir: Path) -> None:
             "ARRAY['okx'] FROM assets a, assets q, generate_series(0, 3) g "
             "WHERE a.symbol = 'E6A' AND q.symbol = 'E6Q' ON CONFLICT DO NOTHING"
         )
+        # staging: chunki starsze niż 90 dni są skompresowane (dane kompresji w osobnych
+        # tabelach _timescaledb_internal, z GRANT przeniesionym z hypertable)
+        timescale = conn.execute(
+            "SELECT 1 FROM pg_extension WHERE extname = 'timescaledb'"
+        ).fetchone()
+        if timescale:
+            conn.execute(
+                "SELECT compress_chunk(c, if_not_compressed => true) "
+                "FROM show_chunks('public.candles_ref'::regclass) c"
+            )
     try:
         result = run_script(applied, deploy_dir)
         assert result.returncode == 0, result.stderr
@@ -450,6 +504,11 @@ def test_hypertable_chunks_do_not_abort(applied: str, deploy_dir: Path) -> None:
             ).fetchone() == (4,)
     finally:
         with psycopg.connect(applied, autocommit=True) as conn:
+            if timescale:
+                conn.execute(
+                    "SELECT decompress_chunk(c, if_compressed => true) "
+                    "FROM show_chunks('public.candles_ref'::regclass) c"
+                )
             conn.execute(
                 "DELETE FROM candles_ref WHERE asset_id IN "
                 "(SELECT asset_id FROM assets WHERE symbol IN ('E6A', 'E6Q'))"

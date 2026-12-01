@@ -204,7 +204,19 @@ def test_registry_rejects_hyperparameter_change_without_new_hash() -> None:
 
 # Moduły, przez które agent mógłby sięgnąć do danych z pominięciem MarketView.
 FORBIDDEN = ("psycopg", "sqlalchemy", "redis", "httpx", "requests", "ccxt", "socket", "urllib")
-FORBIDDEN_GOATCASH = ("goatcash.marketdata._impl", "goatcash.features._impl", "goatcash.http_api")
+FORBIDDEN_GOATCASH = (
+    "goatcash.marketdata._impl",
+    "goatcash.features._impl",
+    "goatcash.http_api",
+    "goatcash.ledger._impl.pgstore",
+    "goatcash.agents._impl.pgstore",
+    "goatcash.agents._impl.reader",
+    "goatcash.agents._impl.worker",
+)
+# Infrastruktura (E7, PR 2): zapis dowodów i Ledgera w Postgresie, odczyt dla API, worker
+# z konsumentami strumieni. Te pliki mają dostęp do bazy; agent i obliczenia (wszystko inne
+# w pakiecie) nie, i nie importują infrastruktury (sprawdza FORBIDDEN_GOATCASH).
+INFRASTRUCTURE = {"pgstore.py", "reader.py", "worker.py", "__main__.py", "api.py"}
 
 
 def _imports(path: Path) -> set[str]:
@@ -219,8 +231,10 @@ def _imports(path: Path) -> set[str]:
 
 
 def test_agents_have_no_data_access_beside_marketview() -> None:
-    files = sorted(AGENTS_SRC.rglob("*.py"))
-    assert files
+    files = sorted(p for p in AGENTS_SRC.rglob("*.py") if p.name not in INFRASTRUCTURE)
+    assert {p.name for p in files} >= {"agents.py", "garch.py", "hmm.py", "knn.py", "panel.py"}
+    present = {p.name for p in AGENTS_SRC.rglob("*.py")}
+    assert present >= INFRASTRUCTURE, "wyjątek dla pliku, którego nie ma"
     for path in files:
         for name in _imports(path):
             top = name.split(".")[0]
@@ -239,3 +253,17 @@ def test_check_evidence_helper_uses_contract_schema() -> None:
     doc = good.to_contract()
     doc["regime_view"] = "bull"
     assert schema_errors(doc)
+
+
+def test_packaged_schema_is_contract_copy() -> None:
+    """Worker waliduje dowody kopią schematu z pakietu (obraz nie ma `packages/`); kopia ma
+    być bajt w bajt plikiem kontraktu, a walidator ma odrzucać przykłady nieprawidłowe."""
+    from goatcash.agents.api import EvidenceContractError, schema_text, validate_evidence  # noqa: PLC0415
+
+    source = (CONTRACTS / "evidence" / "evidence.v1.schema.json").read_text("utf-8")
+    assert schema_text() == source
+    for path in sorted((EXAMPLES / "valid").glob("*.json")):
+        validate_evidence(_load(path))
+    for path in sorted((EXAMPLES / "invalid").glob("*.json")):
+        with pytest.raises(EvidenceContractError):
+            validate_evidence(_load(path))

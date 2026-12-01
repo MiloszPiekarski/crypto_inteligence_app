@@ -41,6 +41,7 @@ from hypothesis import HealthCheck, settings
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from testcontainers.community.postgres import PostgresContainer
 
+from goatcash.agents.api import PostgresAnalysisReader
 from goatcash.http_api.app import create_app
 from goatcash.marketdata.api import PostgresReader, asset_public_id
 
@@ -126,7 +127,10 @@ def api_url(db_url: str) -> str:
             f"CREATE ROLE {API_ROLE} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION "
             f"NOBYPASSRLS INHERIT PASSWORD '{API_PASSWORD}'"
         )
-        admin.execute(f"GRANT SELECT ON assets, instruments, candles_ref, dq_status TO {API_ROLE}")
+        admin.execute(
+            "GRANT SELECT ON assets, instruments, candles_ref, dq_status, agents, evidence, "
+            f"forecast_outcomes TO {API_ROLE}"
+        )
         admin.execute(f"ALTER ROLE {API_ROLE} SET default_transaction_read_only = on")
     params = conninfo_to_dict(db_url.replace("postgresql+psycopg://", "postgresql://"))
     params.update(user=API_ROLE, password=API_PASSWORD)
@@ -229,7 +233,12 @@ def test_api_account_attributes(api_url: str) -> None:
 
 @pytest.fixture(scope="module")
 def pg_schema(api_url: str) -> Any:
-    return conformance_schema(create_app(PostgresReader.from_url(api_url, QUOTE)))
+    return conformance_schema(
+        create_app(
+            PostgresReader.from_url(api_url, QUOTE),
+            analysis_reader=PostgresAnalysisReader.from_url(api_url),
+        )
+    )
 
 
 # Schemat leniwy nie przejmuje filtrów schematu z fixture: wykluczenie E7 i E9 jeszcze raz.

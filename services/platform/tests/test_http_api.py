@@ -40,14 +40,7 @@ def test_health() -> None:
     assert response.json()["status"] == "ok"
 
 
-@pytest.mark.parametrize(
-    "url",
-    [
-        f"/v1/assets/{ASSET}/evidence",
-        f"/v1/assets/{ASSET}/assessment?horizon=1d",
-        "/v1/agents",
-    ],
-)
+@pytest.mark.parametrize("url", [f"/v1/assets/{ASSET}/assessment?horizon=1d"])
 def test_later_stage_endpoints_return_problem_501(url: str) -> None:
     response = get(url)
     assert response.status_code == 501
@@ -66,6 +59,7 @@ def test_every_declared_get_is_covered_by_tests() -> None:
         "/v1/assets/{asset_id}/evidence",
         "/v1/assets/{asset_id}/assessment",
         "/v1/agents",
+        "/v1/agents/{name}/metrics",
     }
 
 

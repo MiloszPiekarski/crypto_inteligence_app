@@ -13,9 +13,29 @@ export interface paths {
         };
         /**
          * Rejestr agentów
-         * @description Agenci analityczni z wersjami i horyzontami (E7).
+         * @description Agenci analityczni z wersjami, horyzontami, statusem i wersją parametrów (E7).
          */
         get: operations["listAgents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agents/{name}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metryki agenta (Forecast Ledger)
+         * @description Brier, log-loss, ECE, pinball i pokrycie: na żywo (Ledger) i z walk-forward (E7).
+         */
+        get: operations["getAgentMetrics"];
         put?: never;
         post?: never;
         delete?: never;
@@ -115,7 +135,7 @@ export interface paths {
         };
         /**
          * Dowody agentów dla aktywa
-         * @description Dowody agentów dla aktywa w formacie kontraktu Evidence v1 (E7).
+         * @description Ostatni dowód każdego agenta dla aktywa (kontrakt Evidence v1), alfabetycznie po agencie.
          */
         get: operations["listEvidence"];
         put?: never;
@@ -172,14 +192,63 @@ export interface components {
     schemas: {
         /** Agent */
         Agent: {
+            /**
+             * Calibrated
+             * @description agent z parametrami dopasowanymi na historii
+             */
+            calibrated: boolean;
             /** Description */
             description: string;
             /** Horizons */
             horizons: ("1h" | "4h" | "1d" | "7d")[];
+            /**
+             * Kind
+             * @description rodzaj agenta (metoda), np. trend, risk, baseline_50
+             */
+            kind: string;
+            /**
+             * Model Version
+             * @description wersja parametrów (skrót sekcji i danych); null: agent bez kalibracji
+             */
+            model_version: string | null;
             /** Name */
             name: string;
+            /**
+             * Status
+             * @description experimental: ECE > 0,05 w raporcie walk-forward (G7p); disabled: brak parametrów kalibracji
+             * @enum {string}
+             */
+            status: "active" | "experimental" | "disabled";
             /** Version */
             version: string;
+        };
+        /** AgentMetrics */
+        AgentMetrics: {
+            /** Agent */
+            agent: string;
+            /**
+             * Horizon
+             * @enum {string}
+             */
+            horizon: "1h" | "4h" | "1d" | "7d";
+            /** @description Ledger na żywo, prognozy z as_of o 00:00 UTC (bez nakładania okien 24 h) */
+            live: components["schemas"]["MetricsBlock"];
+            /** @description Ledger na żywo, wszystkie prognozy godzinowe: okna 24 h się nakładają, efektywna liczba niezależnych prognoz jest ok. 24 razy mniejsza niż n */
+            live_all_hours: components["schemas"]["MetricsBlock"];
+            /**
+             * Live Unsettleable
+             * @description prognozy nierozliczalne (brak ceny)
+             */
+            live_unsettleable: number;
+            /** Min Settled */
+            min_settled: number;
+            /** @description raport walk-forward z kalibracji na historii; null przed kalibracją */
+            walk_forward: components["schemas"]["MetricsBlock"] | null;
+            /**
+             * Walk Forward Period
+             * @description zakres chwil oceny walk-forward (UTC)
+             */
+            walk_forward_period: string | null;
         };
         /** AgentRef */
         AgentRef: {
@@ -232,6 +301,20 @@ export interface components {
              * @example BTC
              */
             symbol: string;
+        };
+        /** CalibrationBin */
+        CalibrationBin: {
+            /**
+             * Bin
+             * @description koszyk p: [b/10, (b+1)/10), ostatni domknięty
+             */
+            bin: number;
+            /** Freq Up */
+            freq_up: number;
+            /** Mean P */
+            mean_p: number;
+            /** N */
+            n: number;
         };
         /** Candle */
         Candle: {
@@ -338,6 +421,59 @@ export interface components {
             items: components["schemas"]["OverviewItem"][];
         };
         /**
+         * MetricsBlock
+         * @description Metryki Ledgera dla zbioru rozliczonych prognoz (wzory: `docs/praca/metody.md`).
+         */
+        MetricsBlock: {
+            /** Brier */
+            brier: number | null;
+            /**
+             * Brier Baseline 50
+             * @description Brier baseline_50 na tych samych chwilach
+             */
+            brier_baseline_50: number | null;
+            /**
+             * Brier Baseline Freq
+             * @description Brier baseline_freq na tych samych chwilach
+             */
+            brier_baseline_freq: number | null;
+            /** By Regime */
+            by_regime: components["schemas"]["RegimeMetrics"][];
+            /** Calibration */
+            calibration: components["schemas"]["CalibrationBin"][];
+            /**
+             * Coverage 50
+             * @description odsetek wyników w q25–q75 (nominalnie 0,5)
+             */
+            coverage_50: number | null;
+            /**
+             * Coverage 90
+             * @description odsetek wyników w q05–q95 (nominalnie 0,9)
+             */
+            coverage_90: number | null;
+            /** Ece */
+            ece: number | null;
+            /**
+             * Enough
+             * @description n ≥ min_settled: metryki można pokazać
+             */
+            enough: boolean;
+            /**
+             * Experimental
+             * @description ECE > 0,05; null dla agenta bez p_up
+             */
+            experimental: boolean | null;
+            /** Log Loss */
+            log_loss: number | null;
+            /**
+             * N
+             * @description rozliczone prognozy
+             */
+            n: number;
+            /** Pinball */
+            pinball: number | null;
+        };
+        /**
          * OverviewItem
          * @description Stan aktywa w przeglądzie rynku (ostatnia świeca 1h ceny referencyjnej).
          */
@@ -422,6 +558,22 @@ export interface components {
             /** Q95 */
             q95: number;
         };
+        /** RegimeMetrics */
+        RegimeMetrics: {
+            /** Brier */
+            brier: number | null;
+            /** Coverage 90 */
+            coverage_90: number | null;
+            /** Ece */
+            ece: number | null;
+            /** N */
+            n: number;
+            /**
+             * Regime
+             * @enum {string}
+             */
+            regime: "trend_up" | "trend_down" | "range" | "high_volatility" | "crisis" | "unknown";
+        };
     };
     responses: never;
     parameters: never;
@@ -449,8 +601,49 @@ export interface operations {
                     "application/json": components["schemas"]["Agent"][];
                 };
             };
-            /** @description Jeszcze nie zaimplementowane */
-            501: {
+        };
+    };
+    getAgentMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description nazwa agenta z rejestru */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentMetrics"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -700,6 +893,24 @@ export interface operations {
                     "application/json": components["schemas"]["Page_Evidence_"];
                 };
             };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Niepoprawne parametry zapytania */
             422: {
                 headers: {
@@ -709,8 +920,8 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Jeszcze nie zaimplementowane */
-            501: {
+            /** @description Usługa chwilowo niedostępna */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

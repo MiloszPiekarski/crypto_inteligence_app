@@ -21,6 +21,8 @@ from fastapi import FastAPI
 from hypothesis import strategies as st
 from schemathesis.specs.openapi import checks as openapi_checks
 
+from goatcash.agents.api import AgentRef, Evidence, InMemoryAnalysisReader, Quantiles
+from goatcash.ledger.api import Forecast, ForecastKey, Settlement, settle
 from goatcash.marketdata.api import HOUR_MS, InMemoryReader, RefCandle, asset_public_id
 
 QUOTE = "USDT"
@@ -93,25 +95,92 @@ class Failing:
         raise self.exc
 
 
-# Endpointy E7 i E9 celowo zwracają 501 do swoich etapów (test_http_api.py), więc
-# Schemathesis ich nie sprawdza (każdy 5xx byłby błędem).
+# Endpoint E9 (ocena) celowo zwraca 501 do swojego etapu (test_http_api.py), więc
+# Schemathesis go nie sprawdza (każdy 5xx byłby błędem). Endpointy E7 od PR 2 E7 działają.
 POSITIVE_DATA_ACCEPTANCE = cast(Any, openapi_checks.positive_data_acceptance)  # pyright: ignore[reportUnknownMemberType]
-LATER_STAGES = {"listEvidence", "getAssessment", "listAgents"}
+LATER_STAGES = {"getAssessment"}
 KNOWN_ASSETS = [str(asset_public_id(s)) for s in sorted(NAMES) if s != QUOTE]
+AGENT_NAMES = ["trend", "risk", "regime", "historical", "baseline_50", "baseline_freq", "nieznany"]
+DAY_MS = 24 * HOUR_MS
+EVIDENCE_DAYS = 40
+
+
+def _dt(ms: int) -> datetime:
+    return datetime.fromtimestamp(ms / 1000, tz=UTC)
+
+
+def _evidence(agent: str, asset: str, as_of_ms: int, rng: random.Random) -> Evidence:
+    p_up = None if agent == "risk" else round(rng.uniform(0.3, 0.7), 6)
+    s = rng.uniform(0.02, 0.05)
+    quantiles = (
+        Quantiles(q05=-1.645 * s, q25=-0.674 * s, q50=0.0, q75=0.674 * s, q95=1.645 * s)
+        if agent in {"risk", "historical"}
+        else None
+    )
+    return Evidence(
+        evidence_id=UUID(int=rng.getrandbits(128) | (0x7 << 76)),
+        agent=AgentRef(name=agent, version="1.0.0"),
+        model_version=None,
+        asset=asset,
+        horizon="1d",
+        as_of=_dt(as_of_ms),
+        data_cutoff=_dt(as_of_ms),
+        p_up=0.5 if agent == "baseline_50" else p_up,
+        quantiles=quantiles,
+        regime_view="range" if agent == "regime" else None,
+        facts={"probe": round(rng.uniform(0, 1), 6), "method": agent},
+        invalidation="Dowód traci ważność po 24 h.",
+        status="active",
+    )
+
+
+def analysis() -> InMemoryAnalysisReader:
+    """Dowody (dwie chwile na aktywo, ostatnia wygrywa) i rozliczenia 40 dni o 00:00 UTC
+    oraz dodatkowych godzin (prognozy nakładające się) dla agentów i punktów odniesienia."""
+    rng = random.Random(20261201)
+    evidence: list[Evidence] = []
+    for asset in ("BTC", "ETH", "SOL"):
+        for as_of in (START_MS + 8 * DAY_MS, START_MS + 9 * DAY_MS):
+            evidence.extend(_evidence(a, asset, as_of, rng) for a in AGENT_NAMES[:-1])
+    settled: list[Settlement] = []
+    regimes = ["trend_up", "trend_down", "range", "high_volatility", "crisis", "unknown"]
+    for day in range(EVIDENCE_DAYS):
+        for hour in (0, 6, 13):
+            as_of = START_MS - EVIDENCE_DAYS * DAY_MS + day * DAY_MS + hour * HOUR_MS
+            for asset in ("BTC", "ETH"):
+                r = rng.gauss(0.001, 0.03)
+                regime = regimes[(day + hour) % len(regimes)]
+                for agent in AGENT_NAMES[:-1]:
+                    ev = _evidence(agent, asset, as_of, rng)
+                    q = ev.quantiles
+                    forecast = Forecast(
+                        ForecastKey(agent, "1.0.0", asset, "1d", as_of),
+                        ev.content_hash(),
+                        as_of,
+                        ev.p_up,
+                        None if q is None else q.as_tuple(),
+                        regime,
+                        "live",
+                    )
+                    settled.append(settle(forecast, r))
+    return InMemoryAnalysisReader(evidence, settled, {"trend": 2})
 
 
 def conformance_schema(app: FastAPI) -> Any:
-    """Specyfikacja aplikacji dla Schemathesis, bez endpointów E7 i E9.
+    """Specyfikacja aplikacji dla Schemathesis, bez endpointu E9 (ocena).
 
     Losowy UUID prawie zawsze daje 404, więc bez haka kod za sprawdzeniem aktywa (świece
     z interwałem, limitem i kursorem) byłby prawie nietestowany: połowa przypadków dostaje
-    identyfikator istniejącego aktywa (także DOGE bez świec), reszta zostaje losowa.
+    identyfikator istniejącego aktywa (także DOGE bez świec), reszta zostaje losowa; dla
+    metryk agenta połowa przypadków dostaje nazwę agenta z rejestru (i jedną nieznaną).
     """
     loaded: Any = schemathesis.openapi.from_asgi("/openapi.json", app)
     schema: Any = loaded.exclude(operation_id=sorted(LATER_STAGES))
 
     @schema.hook
-    def before_generate_path_parameters(_: Any, strategy: st.SearchStrategy[Any]) -> Any:  # pyright: ignore[reportUnusedFunction]
+    def before_generate_path_parameters(context: Any, strategy: st.SearchStrategy[Any]) -> Any:  # pyright: ignore[reportUnusedFunction]
+        if "{name}" in str(context.operation.path):
+            return st.one_of(strategy, st.sampled_from(AGENT_NAMES).map(lambda n: {"name": n}))
         return st.one_of(strategy, st.sampled_from(KNOWN_ASSETS).map(lambda i: {"asset_id": i}))
 
     return schema

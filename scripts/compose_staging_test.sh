@@ -78,47 +78,58 @@ IR="$WORK/compose/env/ingest-db.env"
 grep -Eq '^PGPASSWORD=[0-9a-f]{48}$' "$IR" || fail "env/ingest-db.env: niepoprawny format"
 grep -q "hasło konta ingest: utworzone" "$WORK/deploy1.log" || fail "brak komunikatu o utworzeniu hasła ingest"
 IR_SUM="$(sha256sum "$IR")"
+# E7: hasło konta worker tak samo (env/worker-db.env).
+WR="$WORK/compose/env/worker-db.env"
+[ -f "$WR" ] && [ "$(stat -c %a "$WR")" = 600 ] || fail "deploy.sh nie utworzył env/worker-db.env (600)"
+grep -Eq '^PGPASSWORD=[0-9a-f]{48}$' "$WR" || fail "env/worker-db.env: niepoprawny format"
+grep -q "hasło konta worker: utworzone" "$WORK/deploy1.log" || fail "brak komunikatu o utworzeniu hasła worker"
+WR_SUM="$(sha256sum "$WR")"
 
-for s in postgres valkey api ingest caddy otel-collector; do
+for s in postgres valkey api ingest worker caddy otel-collector; do
   state="$(docker inspect -f '{{.State.Health.Status}}' "$(dc ps -q "$s")")"
   [ "$state" = healthy ] || fail "usługa $s: $state"
 done
-ok "healthchecki: postgres, valkey, api, ingest, caddy, otel-collector"
+ok "healthchecki: postgres, valkey, api, ingest, worker, caddy, otel-collector"
 # ingest w teście wstrzymany (bez zapytań do giełd z CI), ale połączony z bazą kontem
-# goatcash_ingest i przełączony na goatcash_app (#141).
+# goatcash_ingest (#141, #155).
 dc logs ingest 2>&1 | grep -q "ingest: wstrzymany" || fail "ingest: brak trybu wstrzymania w logu"
 ok "ingest: działa wstrzymany (GOATCASH_INGEST_PAUSED=1), bez zapytań do giełd"
-# #141: ingest nie ma konta postgres; konto goatcash_ingest po RESET ROLE nie jest
-# superużytkownikiem i nie przełącza się na postgres.
-INGEST_ENV="$(dc exec -T ingest env)"
-if grep -qF "$PW" <<<"$INGEST_ENV"; then fail "ingest ma w środowisku hasło konta postgres"; fi
-ingest_db_check() {
+# #141, #155: ingest i worker nie mają konta postgres ani ról grupowych; konta goatcash_ingest
+# i goatcash_worker czytają swoje tabele, ale nie dane użytkowników, nie tabele bota i nie
+# przełączają się na inne role.
+dc logs worker 2>&1 | grep -q "worker: start" || fail "worker: brak startu w logu"
+for s in ingest worker; do
+  if grep -qF "$PW" <<<"$(dc exec -T "$s" env)"; then fail "$s ma w środowisku hasło konta postgres"; fi
+done
+writer_db_check() {
   local OUT
-  OUT="$(dc exec -T ingest python - <<'PY' 2>&1 || true
+  OUT="$(dc exec -T -e GOATCASH_CHECK_TABLE="$2" "$1" python - <<'PY' 2>&1 || true
 import os
 import psycopg
 conn = psycopg.connect(os.environ["GOATCASH_DATABASE_URL"], autocommit=True)
-conn.execute("SET ROLE goatcash_app")
-conn.execute("SELECT count(*) FROM candles_ref")
-conn.execute("RESET ROLE")
-user, sup = conn.execute(
-    "SELECT current_user, rolsuper FROM pg_roles WHERE rolname = current_user"
+conn.execute(f"SELECT count(*) FROM {os.environ['GOATCASH_CHECK_TABLE']}")
+user, sup, groups = conn.execute(
+    "SELECT current_user, rolsuper, (SELECT count(*) FROM pg_auth_members WHERE member = r.oid) "
+    "FROM pg_roles r WHERE rolname = current_user"
 ).fetchone()
-assert (user, sup) == ("goatcash_ingest", False), (user, sup)
-for sql in ("SET ROLE postgres", "SET SESSION AUTHORIZATION postgres", "CREATE ROLE zz",
+assert user.startswith("goatcash_") and not sup and groups == 0, (user, sup, groups)
+for sql in ("SET ROLE postgres", "SET ROLE goatcash_app", "SET ROLE goatcash_readonly",
+            "SET SESSION AUTHORIZATION postgres", "CREATE ROLE zz",
+            'SELECT email FROM public."user"', "UPDATE bot.kill_switches SET engaged = false",
             "SELECT api_key_enc FROM bot.exchange_connections"):
     try:
         conn.execute(sql)
-    except psycopg.errors.Error:
+    except psycopg.errors.InsufficientPrivilege:
         continue
-    raise SystemExit(f"konto ingest wykonało: {sql}")
-print("ingest-db: OK")
+    raise SystemExit(f"konto {user} wykonało albo nie odmówiło uprawnień: {sql}")
+print("writer-db: OK")
 PY
 )"
-  grep -q "^ingest-db: OK$" <<<"$OUT" || { echo "$OUT" >&2; fail "konto bazy procesu ingest"; }
+  grep -q "^writer-db: OK$" <<<"$OUT" || { echo "$OUT" >&2; fail "konto bazy procesu $1"; }
 }
-ingest_db_check
-ok "ingest: konto goatcash_ingest (goatcash_app przez SET ROLE, bez superużytkownika po RESET ROLE)"
+writer_db_check ingest candles_ref
+writer_db_check worker evidence
+ok "ingest i worker: konta goatcash_ingest i goatcash_worker (jawne uprawnienia, bez ról grupowych i superużytkownika)"
 
 # E6: api łączy się kontem goatcash_api (tylko odczyt), nie kontem postgres; nawet po
 # RESET ROLE i wyłączeniu trybu tylko do odczytu nie zapisuje i nie przełącza się na postgres.
@@ -215,20 +226,23 @@ grep -q '"status":"ok"' <<<"$HEALTH" || fail "/v1/health po rollbacku: $HEALTH"
 ok "zepsuty obraz: deploy.sh kod błędu, automatyczny powrót do $GOOD, /v1/health ok"
 [ "$(sha256sum "$AR")" = "$AR_SUM" ] || fail "kolejne wdrożenie zmieniło hasło konta api"
 [ "$(sha256sum "$IR")" = "$IR_SUM" ] || fail "kolejne wdrożenie zmieniło hasło konta ingest"
+[ "$(sha256sum "$WR")" = "$WR_SUM" ] || fail "kolejne wdrożenie zmieniło hasło konta worker"
 
 echo "== nowy serwer: pusty wolumen bazy, odtworzenie z kopii w deploy.sh"
 dc down >/dev/null 2>&1
 docker volume rm "${PROJECT}_pgdata" >/dev/null || fail "usunięcie wolumenu bazy"
 # Nowy serwer to też brak env/api-read.env: rola z kopii ma stare hasło, deploy.sh tworzy nowe
 # i ensure-api-role.sh ustawia je kontu (recenzja E6, D7).
-rm -f "$AR" "$IR"
+rm -f "$AR" "$IR" "$WR"
 "$WORK/compose/deploy.sh" "$GOOD" > "$WORK/deploy3.log" 2>&1 || { tail -40 "$WORK/deploy3.log" >&2; fail "deploy.sh na pustym wolumenie"; }
 grep -q "odtworzenie z kopii: OK" "$WORK/deploy3.log" || { tail -30 "$WORK/deploy3.log" >&2; fail "deploy.sh nie odtworzył bazy z kopii"; }
 [ "$(sha256sum "$AR")" != "$AR_SUM" ] || fail "nowy serwer: hasło konta api się nie zmieniło"
 [ "$(sha256sum "$IR")" != "$IR_SUM" ] || fail "nowy serwer: hasło konta ingest się nie zmieniło"
+[ "$(sha256sum "$WR")" != "$WR_SUM" ] || fail "nowy serwer: hasło konta worker się nie zmieniło"
 api_db_check
-ingest_db_check
-ok "nowy serwer: nowe hasła kont api i ingest, konta z kopii działają z nowymi hasłami bez dodatkowych uprawnień"
+writer_db_check ingest candles_ref
+writer_db_check worker evidence
+ok "nowy serwer: nowe hasła kont api, ingest i worker, konta z kopii działają z nowymi hasłami bez dodatkowych uprawnień"
 marker="$(dc exec -T postgres psql -U postgres -tAc "SELECT v FROM g3_marker")"
 [ "$marker" = przed-kopia ] || fail "po odtworzeniu brak danych sprzed kopii ('$marker')"
 ok "pusty wolumen: deploy.sh odtworzył bazę z kopii, dane na miejscu, test dymny OK"

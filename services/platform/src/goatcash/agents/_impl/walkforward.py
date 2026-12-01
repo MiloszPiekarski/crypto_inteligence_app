@@ -27,7 +27,13 @@ from typing import Any, cast
 from goatcash.agents._impl.agents import Agent, AgentSpec, RiskAgent, RiskForecast, risk_forecast
 from goatcash.agents._impl.calibrate import fit_regime, fit_trend, risk_params
 from goatcash.agents._impl.evidence import Evidence, iso, ms_to_dt
-from goatcash.agents._impl.panel import DAY_MS, HORIZON_MS, InsufficientDataError, Panel
+from goatcash.agents._impl.panel import (
+    DAY_MS,
+    HORIZON_MS,
+    InsufficientDataError,
+    Panel,
+    require_unique_bases,
+)
 from goatcash.agents._impl.params import AgentParams, RegimeParams, RiskParams, TrendParams
 from goatcash.agents._impl.registry import build_agents
 from goatcash.features.api import MarketView, Pair, RefCandleSource
@@ -235,6 +241,7 @@ def run_walk_forward(  # noqa: PLR0913 (cały przebieg w jednym miejscu, jawnie)
     validate: Validator | None = None,
 ) -> WalkForwardResult:
     cfg = config or WalkForwardConfig()
+    require_unique_bases(pairs)
     if until_ms % DAY_MS:
         raise ValueError("granica danych musi być o 00:00 UTC")
     view = MarketView(source, until_ms)

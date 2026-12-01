@@ -184,7 +184,7 @@ def test_marketdata_probe_is_manual_fixed_and_leaves_nothing() -> None:
 
 
 def test_data_report_is_manual_readonly_and_fails_on_criteria() -> None:
-    """Dowód G4p: tylko ręcznie, bez wejść, raport w kontenerze ingest (rola tylko do
+    """Dowód G4p: tylko ręcznie, bez wejść, raport w kontenerze ingest (sesja tylko do
     odczytu w kodzie), kod raportu przechodzi przez pipefail, bez zmian na serwerze."""
     text = (WF / "data-report.yml").read_text(encoding="utf-8")
     wf = load_wf("data-report.yml")
@@ -198,4 +198,33 @@ def test_data_report_is_manual_readonly_and_fails_on_criteria() -> None:
     assert "docker compose exec -T ingest python -m goatcash.marketdata report" in report
     assert "${{" not in report
     for forbidden in ("SOPS_AGE_KEY", "psql", "deploy.sh", "rsync", "docker compose up", "restart"):
+        assert forbidden not in text
+
+
+def test_agents_report_is_manual_readonly_one_off_and_fails_on_criteria() -> None:
+    """Dowód G7p: tylko ręcznie, bez wejść, środowisko staging, raport w jednorazowym
+    kontenerze usługi worker (konto goatcash_worker, sesja tylko do odczytu w kodzie; nie
+    goatcash_readonly), kod raportu przez pipefail, bez zmian na serwerze."""
+    text = (WF / "agents-report.yml").read_text(encoding="utf-8")
+    wf = load_wf("agents-report.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "agents-report")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    report = next(str(s["run"]) for s in steps if "goatcash.agents report" in str(s.get("run", "")))
+    assert "set -o pipefail" in report
+    assert "docker compose run --rm --no-deps -T worker python -m goatcash.agents report" in report
+    assert "${{" not in report
+    assert "readonly" not in report
+    for forbidden in (
+        "SOPS_AGE_KEY",
+        "psql",
+        "deploy.sh",
+        "rsync",
+        "docker compose up",
+        "restart",
+        "exec -T",
+    ):
         assert forbidden not in text

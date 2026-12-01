@@ -123,10 +123,11 @@ services:
 
   ingest:
     # E4 (ścieżka pracy): świece 1 h z OKX i Bybit, DQ, luki, cena referencyjna, candle.closed.
-    # Konto bazy goatcash_ingest (#141): członek tylko goatcash_app i goatcash_readonly, bez
-    # uprawnień superużytkownika (ensure-ingest-role.sh); proces przełącza się na goatcash_app
-    # (SET ROLE), raport danych na goatcash_readonly. Hasło: PGPASSWORD z ingest-db.env
-    # (tworzy je deploy.sh na serwerze). Sieć egress: publiczne API giełd; backend: baza, Valkey.
+    # Konto bazy goatcash_ingest (#141, #155): jawne uprawnienia do tabel rynkowych, DQ, punktów
+    # kontrolnych i outbox, bez ról grupowych i bez uprawnień superużytkownika
+    # (ensure-writer-role.sh); raport danych tym samym kontem w sesji tylko do odczytu. Hasło:
+    # PGPASSWORD z ingest-db.env (tworzy je deploy.sh na serwerze). Sieć egress: publiczne API
+    # giełd; backend: baza, Valkey.
     image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
     restart: unless-stopped
     command: ["python", "-m", "goatcash.marketdata", "ingest"]
@@ -150,6 +151,43 @@ services:
           "python",
           "-c",
           "import os,sys,time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/goatcash-ingest.heartbeat') < 900 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    logging: *logging
+
+  worker:
+    # E7 (ścieżka pracy): cechy po candle.closed (E5), dowody agentów po features.ready,
+    # Evaluator co godzinę, przekaźnik outbox (features.ready, evidence.published). Przy
+    # pierwszym starcie pełna historia cech dla par bez wartości (para po parze, z heartbeatem).
+    # Konto bazy goatcash_worker (#155): jawne uprawnienia (odczyt cen referencyjnych, zapis
+    # cech, agentów, dowodów i rozliczeń, outbox), bez ról grupowych (ensure-writer-role.sh).
+    # Hasło: PGPASSWORD z worker-db.env (tworzy je deploy.sh). Tylko sieć backend: worker nie
+    # potrzebuje internetu.
+    image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
+    restart: unless-stopped
+    command: ["python", "-m", "goatcash.agents", "worker"]
+    env_file: [./env/worker-db.env]
+    environment:
+      GOATCASH_DATABASE_URL: postgresql://goatcash_worker@postgres:5432/postgres
+      GOATCASH_VALKEY_URL: redis://valkey:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    networks: [backend]
+    healthcheck:
+      # Heartbeat w każdym obiegu pętli (co kilka sekund) i po każdej parze przeliczenia cech;
+      # zawieszony proces > 15 min = unhealthy.
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os,sys,time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/goatcash-worker.heartbeat') < 900 else 1)",
         ]
       interval: 30s
       timeout: 5s

@@ -193,10 +193,22 @@ def test_report_counts_missing_rows_as_failure() -> None:
     assert print_report(rows, ing.universe, lambda _: None) == 1
 
 
-def test_connect_rejects_unknown_role() -> None:
-    # Rola sprawdzana przed połączeniem: właściciel bazy (`postgres`) jest odrzucony.
-    with pytest.raises(ValueError, match="niedozwolona rola"):
-        runtime.connect("postgresql://127.0.0.1:1/x", "postgres")
+def test_connect_uses_account_from_url_and_readonly_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#155: bez `SET ROLE` (uprawnienia daje konto z adresu); raport w sesji tylko do odczytu."""
+    calls: list[tuple[str, dict[str, object]]] = []
+
+    def fake(url: str, **kwargs: object) -> object:
+        calls.append((url, kwargs))
+        return object()
+
+    monkeypatch.setattr("psycopg.connect", fake)
+    runtime.connect("postgresql+psycopg://goatcash_ingest@db/x")
+    runtime.connect("postgresql+psycopg://goatcash_ingest@db/x", read_only=True)
+    assert [c[0] for c in calls] == ["postgresql://goatcash_ingest@db/x"] * 2
+    assert calls[0][1] == {"autocommit": True, "options": ""}
+    assert calls[1][1] == {"autocommit": True, "options": "-c default_transaction_read_only=on"}
 
 
 def test_setup_failure_skips_cycle_without_crash() -> None:

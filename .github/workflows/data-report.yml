@@ -1,11 +1,11 @@
 # data-report (roadmapa E4, punkt 9 ścieżki pracy; dowód G4p `data-report`, F-04, F-06):
 # raport danych rynkowych z bazy staging.
 #   1. Tailscale (OIDC, tag goatcash-ci: tylko tcp:22) i klucz wdrożeń, jak deploy-staging.yml;
-#   2. w działającym kontenerze `ingest`: `python -m goatcash.marketdata report` (rola
-#      goatcash_readonly, tylko odczyt): 20 par x 2 giełdy od 2023-01-01, każda brakująca
-#      świeca opisana (luka po stronie giełdy albo odrzucona przez DQ), kompletność ≥ 99,9%
-#      względem świec udostępnianych przez giełdę, dane aktualne, cena referencyjna dla 100%
-#      chwil z poprawną świecą;
+#   2. w działającym kontenerze `ingest`: `python -m goatcash.marketdata report` (konto
+#      goatcash_ingest w sesji tylko do odczytu, #155): 20 par x 2 giełdy od 2023-01-01,
+#      każda brakująca świeca opisana (luka po stronie giełdy albo odrzucona przez DQ),
+#      kompletność ≥ 99,9% względem świec udostępnianych przez giełdę, dane aktualne, cena
+#      referencyjna dla 100% chwil z poprawną świecą;
 #   3. tabela w zakładce Summary; kod ≠ 0, gdy któreś kryterium nie jest spełnione, więc
 #      zielony przebieg = kryterium spełnione (gates/G4p.yaml, blok evidence).
 # Tylko ręcznie, bez wejść; środowisko `staging` (tylko main). Pierwsze uruchomienie za zgodą

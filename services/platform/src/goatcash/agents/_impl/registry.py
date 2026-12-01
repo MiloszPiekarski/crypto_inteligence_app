@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -71,6 +72,23 @@ def parse_registry(text: str) -> tuple[AgentSpec, ...]:
     if len(set(names)) != len(names):
         raise ValueError("powtórzona nazwa agenta w rejestrze")
     return tuple(specs)
+
+
+def _config_text(name: str) -> str | None:
+    path = files("goatcash.agents").joinpath(f"config/{name}")
+    return path.read_text("utf-8") if path.is_file() else None
+
+
+def load_params() -> AgentParams | None:
+    """Parametry z kalibracji walk-forward (`config/params.json`); None przed kalibracją."""
+    text = _config_text("params.json")
+    return None if text is None else AgentParams.loads(text)
+
+
+def load_walkforward_report() -> dict[str, Any] | None:
+    """Raport walk-forward z kalibracji (`config/walkforward.json`); None przed kalibracją."""
+    text = _config_text("walkforward.json")
+    return None if text is None else cast(dict[str, Any], json.loads(text))
 
 
 def load_registry() -> tuple[AgentSpec, ...]:

@@ -10,6 +10,11 @@ dependencies = [
     # bo ccxt wydaje kilka wersji w tygodniu, a adaptery zależą od jego API niejawnego.
     "ccxt==4.5.92",
     "fastapi>=0.120",
+    # E7: walidacja każdego dowodu schematem Evidence v1 przed zapisem (tabela testów E7:
+    # blokada publikacji dowodu) i w raporcie walk-forward; wersja z 7.01.2026. rfc3339-validator
+    # sprawdza format date-time (bez niego jsonschema po cichu pomija `format`).
+    "jsonschema>=4.26.0,<4.27",
+    "rfc3339-validator>=0.1.4",
     # E3: ślady procesu api do kolektora OTel (roadmapa E3, zakres 6); wersje z 29.10.2026,
     # instrumentacja FastAPI w wersji zgodnej z SDK 1.45 (beta, przypięta dokładnie).
     "opentelemetry-exporter-otlp-proto-http>=1.45.2,<1.46",

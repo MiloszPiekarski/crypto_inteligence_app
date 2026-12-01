@@ -15,7 +15,7 @@ walk-forward liczy panel raz i obcina go dla kolejnych chwil zamiast czytać dan
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -174,3 +174,12 @@ class Panel:
         if i < 0 or not math.isfinite(float(hist.close[i])):
             raise InsufficientDataError(f"{pair}: brak świecy zamkniętej w as_of")
         return hist, i
+
+
+def require_unique_bases(pairs: Sequence[Pair]) -> None:
+    """Jedna para na aktyw bazowy: kontrakt Evidence v1 i klucz Ledgera mają aktyw bez
+    kwotowania, więc dwie pary z tym samym aktywem (np. BTC/USDT i BTC/USDC) by się nadpisały
+    (uwaga recenzji automatycznej do PR E7; w ścieżce pracy jedno kwotowanie, decyzja D5)."""
+    bases = [p.base for p in pairs]
+    if len(set(bases)) != len(bases):
+        raise ValueError(f"pary z tym samym aktywem bazowym: {sorted(pairs)}")

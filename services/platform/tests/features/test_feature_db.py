@@ -27,6 +27,7 @@ import redis
 from alembic import command
 from alembic.config import Config
 from fs_helpers import BTC, ETH, H, real_series_refs
+from staging_db_account import writer_account
 from test_job import ASSETS, candle_event, contract
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
@@ -71,6 +72,17 @@ def db_url() -> Iterator[str]:
         yield url
 
 
+# Konto procesu ze staging (prawdziwy ensure-writer-role.sh, #155): testy zapisu łączą się nim,
+# więc lista jawnych uprawnień w skrypcie musi wystarczyć prawdziwemu kodowi cech.
+ACCOUNT: dict[str, str] = {}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def worker_account(db_url: str, tmp_path_factory: pytest.TempPathFactory) -> str:
+    ACCOUNT[db_url] = writer_account(db_url, tmp_path_factory.mktemp("compose"), "worker")
+    return ACCOUNT[db_url]
+
+
 @pytest.fixture(scope="module")
 def valkey() -> Iterator[redis.Redis]:
     if url := os.environ.get("GOATCASH_TEST_VALKEY_URL"):
@@ -86,9 +98,8 @@ def refs() -> list[RefCandle]:
 
 
 def _app(db_url: str) -> psycopg.Connection[Any]:
-    conn = psycopg.connect(db_url, autocommit=True)
-    conn.execute("SET ROLE goatcash_app")  # uprawnienia procesu worker, nie superużytkownika
-    return conn
+    """Konto goatcash_worker (cechy liczy na staging proces worker, E7), nie superużytkownik."""
+    return psycopg.connect(ACCOUNT[db_url], autocommit=True)
 
 
 def _ingested(r: RefCandle) -> int:

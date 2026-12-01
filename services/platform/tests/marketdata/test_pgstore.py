@@ -23,6 +23,7 @@ import redis
 from alembic import command
 from alembic.config import Config
 from md_helpers import FakeSource, gbm_series, mirror
+from staging_db_account import writer_account
 from test_gaps_refprice_events import validator
 from test_ingest import NOW, START, scenario
 from test_resilience import START as RESILIENCE_START
@@ -59,6 +60,9 @@ VALKEY_IMAGE = (
 
 @pytest.fixture(scope="module")
 def db_url() -> Iterator[str]:
+    if url := os.environ.get("GOATCASH_TEST_DB_URL"):
+        yield url
+        return
     with PostgresContainer(PG_IMAGE, driver=None) as pg:
         url = pg.get_connection_url()
         cfg = Config(str(PLATFORM / "alembic.ini"))
@@ -67,8 +71,22 @@ def db_url() -> Iterator[str]:
         yield url
 
 
+# Konto procesu ze staging (prawdziwy ensure-writer-role.sh, #155): testy zapisu łączą się nim,
+# więc lista jawnych uprawnień w skrypcie musi wystarczyć prawdziwemu kodowi ingestu.
+ACCOUNT: dict[str, str] = {}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def ingest_account(db_url: str, tmp_path_factory: pytest.TempPathFactory) -> str:
+    ACCOUNT[db_url] = writer_account(db_url, tmp_path_factory.mktemp("compose"), "ingest")
+    return ACCOUNT[db_url]
+
+
 @pytest.fixture(scope="module")
 def valkey() -> Iterator[redis.Redis]:
+    if url := os.environ.get("GOATCASH_TEST_VALKEY_URL"):
+        yield redis.Redis.from_url(url, decode_responses=True)  # pyright: ignore[reportUnknownMemberType]
+        return
     with RedisContainer(VALKEY_IMAGE) as container:
         client = container.get_client(decode_responses=True)
         yield client
@@ -81,8 +99,7 @@ def store(db_url: str) -> Iterator[PostgresStore]:
             "TRUNCATE candles, candles_ref, dq_events, event_outbox, ingest_checkpoints, "
             "instruments, assets RESTART IDENTITY CASCADE"
         )
-    conn = psycopg.connect(db_url, autocommit=True)
-    conn.execute("SET ROLE goatcash_app")  # uprawnienia procesu ingest, nie superużytkownika
+    conn = connect(ACCOUNT[db_url])  # konto goatcash_ingest, nie superużytkownik
     yield PostgresStore(conn)
     conn.close()
 
@@ -212,16 +229,14 @@ def test_relay_to_valkey_and_events_match_contract(
         v.validate(json.loads(fields["event"]))  # pyright: ignore[reportUnknownMemberType]
 
 
-def test_report_with_readonly_role_matches_memory(store: PostgresStore, db_url: str) -> None:
+def test_report_with_readonly_session_matches_memory(store: PostgresStore, db_url: str) -> None:
     mem = InMemoryStore()
     run_scenario(mem, lambda ts: None)
     run_scenario(store, lambda ts: None)
     universe = scenario()[0].universe
-    readonly = PostgresStore(
-        connect(db_url.replace("postgresql://", "postgresql+psycopg://"), "goatcash_readonly")
-    )
+    readonly = PostgresStore(connect(ACCOUNT[db_url], read_only=True))
     pg_rows = report_rows(readonly, universe, NOW)
     assert pg_rows == report_rows(mem, universe, NOW)
     assert all(r.unexplained == 0 for r in pg_rows)
-    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+    with pytest.raises(psycopg.errors.ReadOnlySqlTransaction):
         readonly.commit(CommitBatch(checkpoint=Checkpoint("x", "BTC-USDT", START)))

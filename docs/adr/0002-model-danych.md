@@ -105,3 +105,27 @@ bota odizolowany od reszty (ADR-0006).
   `deploy.sh` na serwerze. Konto `postgres` (`api.env`) ma już tylko jednorazowa usługa
   `migrate` (migracje Alembic) i operacje administracyjne w `deploy.sh`. Ten sam wzorzec
   dostaną kolejne procesy (worker cech w E7).
+- **1.12.2026 (zgłoszenie #155, decyzja właściciela 1.12.2026, E7):** konta procesów
+  zapisujących nie są członkami ról grupowych, tylko mają jawne uprawnienia do konkretnych
+  tabel i kolumn, bo `goatcash_app` i `goatcash_readonly` widzą dane użytkowników
+  (`public."user"`, `profiles`, `notification_channels`) i tabele bota (`INSERT` do
+  `bot.order_intents`, `UPDATE` na `bot.kill_switches`). `SELECT` na całych tabelach, `INSERT`
+  i `UPDATE` tylko na kolumnach, które kod zapisuje (niezależna recenzja PR #165): przejęty
+  proces nie przepisze zapisanego dowodu razem ze skrótem treści (`evidence`: `UPDATE` tylko
+  `status`, `INSERT` bez `created_at`), nie zmieni rozliczeń (`forecast_outcomes` bez `UPDATE`)
+  ani treści zdarzeń w outbox (`UPDATE` tylko `published_at`). `goatcash_ingest`: `assets`,
+  `instruments`, `candles`, `candles_ref`, `dq_events`, `dq_status`, `ingest_checkpoints`,
+  `event_outbox` (raport danych tym samym kontem w sesji tylko do odczytu). `goatcash_worker`
+  (nowy proces E7: cechy, agenci, Evaluator): odczyt `assets`, `candles_ref`; zapis
+  `feature_sets`, `feature_values`, `agents`, `evidence`, `forecast_outcomes`, `event_outbox`.
+  Bez `DELETE`, `TRUNCATE` i uprawnień do sekwencji (klucze z `IDENTITY`). Oba konta zakłada
+  `infra/compose/staging/ensure-writer-role.sh` (zastępuje `ensure-ingest-role.sh`; dokładna
+  lista w skrypcie) z asercją „nic poza listą i wszystko z listy”: tabele i kolumny, opcja
+  GRANT, `MAINTAIN`, wpisy konta w `_timescaledb_internal` tylko na chunkach tabel z listy,
+  sekwencje, schematy, funkcje `SECURITY DEFINER` spoza rozszerzeń, członkostwa, `pg_shdepend`.
+  Testy bazy ingestu, cech i workera łączą się tymi kontami. `goatcash_api` dostaje `SELECT` na
+  `agents`, `evidence`, `forecast_outcomes` (endpointy E7) i te same dodatkowe kontrole. Role
+  grupowe zostają w schemacie (migracja 0001) dla ścieżki produktu; wspólne `UPDATE
+  (published_at)` na `event_outbox` (ingest i worker oznaczają wysłanie swoich zdarzeń) jest
+  świadomym kompromisem do czasu osobnego przekaźnika outbox. Wdrożenie wprowadzające tę
+  zmianę nie ma działającego rollbacku do starszego obrazu (naprawa do przodu, `deploy.sh`).

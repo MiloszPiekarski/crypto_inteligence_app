@@ -1,0 +1,175 @@
+"""Proces worker agentów (roadmapa E7; przepływ: `features.ready` → agenci → dowody → Ledger).
+
+- **Dowody:** po zdarzeniu `features.ready` (para, `as_of`) każdy agent z rejestru liczy
+  dowód z `MarketView(as_of)` (bez `known_at`: dane na żywo), dowód przechodzi walidację
+  schematem Evidence v1 i trafia do bazy z `evidence.published` v2 w jednej transakcji.
+  Dowód jest zapisywany tylko przed końcem swojego horyzontu (zapis prognozy przed faktem);
+  zaległe zdarzenie po końcu horyzontu jest pomijane z wpisem w logu.
+- **Evaluator** (w tym procesie co godzinę, bez procesu `scheduler`: decyzja właściciela
+  1.12.2026, jawne odstępstwo od `fundamenty.md`, sekcja 2): dowody po końcu horyzontu
+  i dwugodzinnym zapasie na spóźnione świece są rozliczane; skrót treści jest liczony ponownie
+  i porównywany z zapisanym; brak ceny po 48 h = prognoza nierozliczalna z powodem.
+- Panel wszystkich par dla chwili `as_of` jest liczony raz (agent Historyczny potrzebuje
+  wszystkich par), a para ze zdarzenia jest czytana ponownie (jej świeca mogła dojść później).
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from goatcash.agents._impl.contract import validate_evidence
+from goatcash.agents._impl.evidence import ms_to_dt
+from goatcash.agents._impl.panel import (
+    HORIZON_MS,
+    InsufficientDataError,
+    Panel,
+    pair_history,
+    require_unique_bases,
+)
+from goatcash.agents._impl.pgstore import PostgresEvidenceStore, StoredEvidence
+from goatcash.agents._impl.registry import AgentSet
+from goatcash.features.api import MarketView, Pair, RefCandleSource
+from goatcash.ledger.api import HORIZON_MS as LEDGER_HORIZON_MS
+from goatcash.ledger.api import Forecast, ForecastKey, Outcome, PostgresLedgerStore, settle
+
+log = logging.getLogger("goatcash.agents.worker")
+SETTLE_GRACE = timedelta(hours=2)
+UNSETTLEABLE_AFTER = timedelta(hours=48)
+
+
+FUTURE_TOLERANCE_MS = (
+    5 * 60_000
+)  # rozjazd zegarów procesów; features.ready dotyczy zamkniętej godziny
+
+
+@dataclass
+class WorkerStats:
+    saved: int = 0
+    duplicates: int = 0
+    skipped: dict[str, int] = field(default_factory=dict[str, int])
+    stale: int = 0
+    future: int = 0
+    settled: int = 0
+    unsettleable: int = 0
+
+
+class AgentWorker:
+    def __init__(  # noqa: PLR0913 (zależności procesu)
+        self,
+        *,
+        source: RefCandleSource,
+        evidence: PostgresEvidenceStore,
+        ledger: PostgresLedgerStore,
+        agents: AgentSet,
+        universe: Sequence[Pair],
+        now_ms: Callable[[], int],
+    ) -> None:
+        require_unique_bases(universe)
+        self.source = source
+        self.evidence = evidence
+        self.ledger = ledger
+        self.agents = agents
+        self.universe = tuple(sorted(universe))
+        self.now_ms = now_ms
+        self.stats = WorkerStats()
+        self._panels: dict[int, Panel] = {}
+
+    def _panel(self, as_of_ms: int, pair: Pair) -> Panel:
+        view = MarketView(self.source, as_of_ms)
+        cached = self._panels.get(as_of_ms)
+        if cached is None:
+            cached = Panel.from_view(view, self.universe)
+            self._panels = {as_of_ms: cached}  # tylko bieżąca chwila
+        histories = dict(cached.histories)
+        histories[pair] = pair_history(view, pair)
+        return Panel(as_of_ms, histories)
+
+    def on_features_ready(self, event: dict[str, Any]) -> int:
+        payload = event["payload"]
+        pair = Pair(str(payload["base"]), str(payload["quote"]))
+        as_of = datetime.fromisoformat(str(payload["as_of"]).replace("Z", "+00:00"))
+        as_of_ms = round(as_of.timestamp() * 1000)
+        now = self.now_ms()
+        if as_of_ms + HORIZON_MS <= now:
+            self.stats.stale += 1
+            log.warning("pomijam zaległe features.ready %s %s (po końcu horyzontu)", pair, as_of)
+            return 0
+        if as_of_ms > now + FUTURE_TOLERANCE_MS:
+            # Valkey bez ACL: zdarzenie mógł wstawić inny proces; dowód z as_of w przyszłości
+            # nie może trafić do Ledgera (recenzja #165, M5)
+            self.stats.future += 1
+            log.warning("odrzucam features.ready %s %s: as_of w przyszłości", pair, as_of)
+            return 0
+        if pair not in self.universe:
+            log.warning("para spoza uniwersum: %s", pair)
+            return 0
+        panel = self._panel(as_of_ms, pair)
+        saved = 0
+        for agent in self.agents.agents:
+            try:
+                ev = agent.evaluate(panel, pair)
+            except InsufficientDataError as exc:
+                self.stats.skipped[agent.name] = self.stats.skipped.get(agent.name, 0) + 1
+                log.info("%s %s %s: brak dowodu (%s)", agent.name, pair, as_of, exc)
+                continue
+            validate_evidence(ev.to_contract())
+            if self.evidence.save(ev, pair, correlation_id=event.get("event_id"), now_ms=now):
+                saved += 1
+            else:
+                self.stats.duplicates += 1
+        self.stats.saved += saved
+        return saved
+
+    def _outcome(self, s: StoredEvidence, now: datetime) -> Outcome | None:
+        regime = s.regime or "unknown"
+        due = s.evidence.as_of + timedelta(milliseconds=LEDGER_HORIZON_MS[s.evidence.horizon])
+        if s.evidence.content_hash() != s.stored_hash:
+            log.error("treść dowodu %s zmieniona po zapisie prognozy", s.evidence.evidence_id)
+            return Outcome(s.row_id, s.stored_hash, regime, None, "treść zmieniona po zapisie")
+        r = self.ledger.realized_return(s.asset_ids, s.evidence.as_of, due)
+        if r is None or not math.isfinite(r):
+            if now < due + UNSETTLEABLE_AFTER:
+                return None  # cena może jeszcze dojść (ingest uzupełnia luki)
+            reason = "brak ceny w as_of albo w as_of + horyzont"
+            return Outcome(s.row_id, s.stored_hash, regime, None, reason)
+        q = s.evidence.quantiles
+        forecast = Forecast(
+            key=ForecastKey(
+                s.evidence.agent.name,
+                s.evidence.agent.version,
+                s.evidence.asset,
+                s.evidence.horizon,
+                round(s.evidence.as_of.timestamp() * 1000),
+            ),
+            content_hash=s.stored_hash,
+            recorded_at_ms=round(s.recorded_at.timestamp() * 1000),
+            p_up=s.evidence.p_up,
+            quantiles=None if q is None else q.as_tuple(),
+            regime=regime,
+            source="live",
+        )
+        return Outcome(s.row_id, s.stored_hash, regime, settle(forecast, r))
+
+    def settle_due(self) -> tuple[int, int]:
+        """Rozlicza dowody po horyzoncie (z zapasem); zwraca (rozliczone, nierozliczalne)."""
+        now = ms_to_dt(self.now_ms())
+        outcomes = [
+            o for s in self.evidence.due(now - SETTLE_GRACE) if (o := self._outcome(s, now))
+        ]
+        if not outcomes:
+            return 0, 0
+        self.ledger.save(outcomes, settled_at=now)
+        settled = sum(1 for o in outcomes if o.settlement is not None)
+        unsettleable = len(outcomes) - settled
+        self.stats.settled += settled
+        self.stats.unsettleable += unsettleable
+        return settled, unsettleable
+
+
+def utc_now_ms() -> int:
+    return round(datetime.now(tz=UTC).timestamp() * 1000)
