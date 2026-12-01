@@ -203,3 +203,35 @@ def test_mutation_fit_on_full_history_detected(monkeypatch: pytest.MonkeyPatch) 
     )
     fold = result.folds[0]
     assert json.dumps(fold.params.section_json("trend")) != _truncated_fit(fold.start_ms)[0]
+
+
+def test_committed_calibration_is_consistent() -> None:
+    """Parametry i raport z kalibracji na staging (`agents/config/params.json`
+    i `walkforward.json`, przebieg `agents-report.yml`) pochodzą z jednego przebiegu: ten sam
+    skrót danych i granica danych, skrót parametrów w raporcie = skrót parametrów z pliku,
+    skrót raportu = przeliczony z treści, flagi eksperymentalne = ECE > 0,05 z raportu,
+    każdy dowód zwalidowany, komplet agentów, bez nieudanych dopasowań."""
+    import hashlib  # noqa: PLC0415
+    import json  # noqa: PLC0415
+
+    from goatcash.agents.api import load_params, load_walkforward_report  # noqa: PLC0415
+
+    params = load_params()
+    doc = load_walkforward_report()
+    assert params is not None
+    assert doc is not None
+    assert params.data_hash == doc["data_hash"]
+    assert params.cutoff == doc["until"]
+    assert hashlib.sha256(params.dumps().encode()).hexdigest() == doc["params_hash"]
+    body = {k: v for k, v in doc.items() if k != "report_hash"}
+    raw = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+    assert hashlib.sha256(raw).hexdigest() == doc["report_hash"]
+    rows = {r["agent"]: r for r in doc["agents"]}
+    assert set(rows) == {"trend", "risk", "regime", "historical", "baseline_50", "baseline_freq"}
+    assert doc["validated"] == doc["evidence"] > 0
+    assert doc["fit_failures"] == []
+    for name, flag in params.experimental.items():
+        ece = rows[name]["metrics"]["ece"]
+        assert flag == (ece is not None and ece > 0.05), name
+    for name in ("trend", "risk", "regime"):
+        assert params.section_json(name) is not None, name

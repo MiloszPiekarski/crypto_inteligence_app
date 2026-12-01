@@ -142,7 +142,7 @@ functional:
     work_target: 0 różnic na 200 ręcznie przeliczonych prognozach (tolerancja 1e-12)
     source: doprecyzowanie
     accepted: 2026-11-23
-    note: roadmapa (G7) wymaga zgodności Ledgera z ręcznym przeliczeniem bez wielkości próby; 100 prognoz to doprecyzowanie
+    note: roadmapa (G7) wymaga zgodności Ledgera z ręcznym przeliczeniem bez wielkości próby; 100 prognoz (produkt) to doprecyzowanie; w ścieżce pracy 200 prognoz z kryterium G7p (testy.md, sekcja 3a)
   - id: F-14
     stage: E8
     title: Modele ML (kierunek i kwantyle) z rejestrem i monitoringiem dryfu

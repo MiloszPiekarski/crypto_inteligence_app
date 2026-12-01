@@ -22,7 +22,7 @@ from httpx import Response
 from jsonschema import Draft202012Validator, FormatChecker
 
 from goatcash.agents import api as agents_api
-from goatcash.agents.api import AgentParams
+from goatcash.agents.api import AgentParams, load_params, load_walkforward_report
 from goatcash.http_api import analysis as analysis_router
 from goatcash.http_api.app import create_app
 from goatcash.ledger.api import Settlement
@@ -84,6 +84,7 @@ def test_evidence_pagination_walks_all_items_once() -> None:
 
 
 def test_agents_registry_and_status(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(analysis_router, "load_params", lambda: None)  # przed kalibracją
     status, body = get("/v1/agents")
     assert status == 200
     by_name = {a["name"]: a for a in body}
@@ -105,6 +106,22 @@ def test_agents_registry_and_status(monkeypatch: pytest.MonkeyPatch) -> None:
     assert by_name["trend"]["status"] == "disabled"
 
 
+def test_agents_status_from_committed_calibration() -> None:
+    """Parametry z kalibracji na staging (`agents/config/params.json`): agenci skalibrowani
+    aktywni z wersją modelu z parametrów, Historyczny eksperymentalny (ECE > 0,05 w raporcie)."""
+    params = load_params()
+    assert params is not None
+    by_name = {a["name"]: a for a in get("/v1/agents")[1]}
+    for name in ("trend", "risk", "regime"):
+        assert by_name[name]["model_version"] == params.section_version(name)
+        expected = "experimental" if params.experimental.get(name) else "active"
+        assert by_name[name]["status"] == expected
+    assert by_name["historical"]["status"] == (
+        "experimental" if params.experimental["historical"] else "active"
+    )
+    assert by_name["baseline_50"]["status"] == "active"
+
+
 def _mean(values: list[float]) -> float:
     return math.fsum(values) / len(values)
 
@@ -124,7 +141,8 @@ def _hand_ece(rows: list[Settlement]) -> float:
     return total
 
 
-def test_metrics_equal_independent_computation() -> None:
+def test_metrics_equal_independent_computation(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(analysis_router, "load_walkforward_report", lambda: None)
     status, body = get("/v1/agents/trend/metrics")
     assert status == 200
     all_rows = DATA.settlements(["trend", "baseline_50", "baseline_freq"])
@@ -190,6 +208,23 @@ def test_metrics_walk_forward_block_from_report(monkeypatch: pytest.MonkeyPatch)
     assert wf["by_regime"][0]["regime"] == "range"
     assert body["walk_forward_period"] == "2024-01-01T00:00:00Z … 2026-11-30T00:00:00Z"
     assert get("/v1/agents/risk/metrics")[1]["walk_forward"] is None  # brak wiersza w raporcie
+
+
+def test_metrics_walk_forward_from_committed_report() -> None:
+    """Blok walk-forward = wiersz agenta w `agents/config/walkforward.json` (źródło oznaczone
+    okresem raportu)."""
+    doc = load_walkforward_report()
+    assert doc is not None
+    for name in ("trend", "regime", "historical", "risk"):
+        row = next(r for r in doc["agents"] if r["agent"] == name)
+        body = get(f"/v1/agents/{name}/metrics")[1]
+        wf = body["walk_forward"]
+        assert wf["n"] == row["metrics"]["n"]
+        assert wf["brier"] == row["metrics"]["brier"]
+        assert wf["ece"] == row["metrics"]["ece"]
+        assert wf["coverage_90"] == row["metrics"]["coverage_90"]
+        assert wf["experimental"] == row["experimental"]
+        assert body["walk_forward_period"] == f"{doc['first_day']} … {doc['last_day']}"
 
 
 def test_analysis_not_configured_is_503() -> None:

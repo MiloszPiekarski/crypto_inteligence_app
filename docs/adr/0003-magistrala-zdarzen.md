@@ -83,3 +83,12 @@ muszą pozostać spójne. Valkey jest już w stosie (ADR-0001) i nie jest widocz
   (ponownym) połączeniu cały cache jest unieważniany (wersja globalna), bo w przerwie mogły
   przepaść zdarzenia. Konsumenci, którzy przetwarzają zdarzenia (cechy, agenci), nadal
   używają grup, `XACK` i `ev:dead-letter` zgodnie z punktem 4.
+- **1.12.2026 (E7, PR #161 i #165; zapis przy domknięciu E7):** nowa wersja schematu przy
+  zmianie niezgodnej wstecz: `evidence.published` v2 (`p_up` może być `null`, kwantyle
+  w ładunku, para aktywów zamiast `instrument_id`; decyzja właściciela 1.12.2026, karta E7,
+  decyzja 2); v1 zostaje w `packages/contracts/events/`, kontrakt `Evidence` v1 bez zmian.
+  Producent: proces `worker` (`goatcash.agents`), zdarzenie w outbox w tej samej transakcji
+  co dowód; przekaźnik workera publikuje tylko swoje typy (`features.ready`,
+  `evidence.published`). Konsument `features.ready`: grupa `agents` (punkt 4 tej decyzji);
+  zdarzenie po końcu horyzontu i z `as_of` w przyszłości (ponad 5 min) jest odrzucane
+  (zapis prognozy tylko przed faktem; recenzja PR #165).

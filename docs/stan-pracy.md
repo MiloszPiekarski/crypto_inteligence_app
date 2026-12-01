@@ -25,16 +25,22 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 
 ## Gdzie jesteśmy
 
-- **E7 (ścieżka pracy, w toku od 1.12.2026):** plan 3 PR-ów zaakceptowany przez właściciela
-  1.12.2026 (decyzje 1–10 w karcie E7 roadmapy). PR 1 `claude/E7-agenci-ledger`: moduły
-  `agents` (klasa `Agent`, rejestr YAML, Trend, Ryzyko i zmienność, Reżim, Historyczny,
-  `baseline_50`, `baseline_freq`, kalibracja walk-forward i raport) i `ledger` (zapis przed
-  faktem, rozliczenie, metryki), `evidence.published` v2, `gates/G7p.yaml` i „7p” w `gate-next`;
-  tylko kod i CI. PR 2: migracja 0006, zapis w Postgresie, endpointy, worker na staging
-  z kontem `goatcash_worker` (+ #155 dla ingest, niezależna recenzja), `agents-report.yml`
-  (dowód mixed), parametry z kalibracji na danych staging. PR 3: zamknięcie (G7p w `ci-ok`,
-  raport, dokumentacja). Przed pierwszym uruchomieniem workera: szacunek rozmiaru
-  `feature_values` po kompresji i przyrostu kopii pgBackRest na R2, potem „tak” właściciela.
+- **E7 (ścieżka pracy, w toku od 1.12.2026, domknięcie):** plan 3 PR-ów zaakceptowany przez
+  właściciela 1.12.2026 (decyzje 1–10 w karcie E7 roadmapy). PR #161 (moduły `agents`
+  i `ledger`, 4 agentów i 2 punkty odniesienia, kalibracja walk-forward, G7p w `gate-next`),
+  PR #165 (migracja 0006, zapis w Postgresie, worker na staging, endpointy, konta bazy
+  `goatcash_ingest` i `goatcash_worker` z jawnymi uprawnieniami do tabel i kolumn (#155,
+  niezależna recenzja), `agents-report.yml`; wdrożenie 46636347744). Kalibracja na staging
+  (`agents-report.yml` 46665816860, 1.12.2026): parametry i raport w `agents/config/`,
+  żaden agent nie bije punktów odniesienia w kierunku 24 h, Historyczny eksperymentalny
+  (`docs/gates/G7p.md`). PR domknięcia `claude/E7-domkniecie`: parametry, test analogii na
+  pełnym panelu (mutacja, która przeżyła weryfikację), G7p w `ci-ok`, raport, dokumentacja.
+  Dalej: po scaleniu CI na `main`, drugi przebieg `agents-report.yml` (dowód mixed, ten sam
+  dzień UTC co kalibracja), `gate_pass.py 7p` i mały PR z `G7p.passed.json` (README: status).
+  Na staging worker po pierwszym starcie przetwarza zaległe `candle.closed` (do 20 000
+  zdarzeń, każde liczy cechy z pełnej historii pary); dowody na żywo i Ledger na żywo:
+  NIESPRAWDZONE (sesja bez dostępu do serwera; logi w Grafanie: `{deployment_environment="staging"} |= "worker:"`).
+
 - **E12a (ścieżka pracy):** zakres pracy zakończony 01.12.2026; sprawdzenia E12a PASS na
   `main` (przebiegi 46546482913 i 46558149186 po poprawkach audytu, `docs/gates/G12p.md`;
   niezależny audyt 01.12.2026 i PR domknięcia: kontrola makiet, sprostowanie o `gate_pass`). PR-y: #157 (persony, zadania, architektura informacji,

@@ -51,6 +51,7 @@ from goatcash.agents.api import (
     RegimeParams,
     RiskAgent,
     TrendAgent,
+    find_analogs,
     fit_regime,
     fit_trend,
 )
@@ -298,6 +299,31 @@ def test_historical_analogs_only_before_as_of() -> None:
         assert analog_violations(ev) == [], t
     assert counts["full"] >= 30
     assert counts["any"] >= 25
+
+
+def test_find_analogs_on_untruncated_panel_uses_only_known_outcomes() -> None:
+    """Druga warstwa ochrony (audyt E7, mutacja „analogia kończąca się po as_of” przeżyła):
+    agent dostaje panel obcięty do as_of, więc zwrot analogii z przyszłości jest NaN; tu panel
+    jest pełny (do końca danych), a chwila oceny i leży w środku. Wynik analogii musi być znany
+    w chwili oceny: as_of analogii + 24 h ≤ as_of oceny, mimo że panel zna już przyszłe ceny."""
+    src = real_series_source()
+    pairs = sorted(src.pairs())
+    first = _real_first()
+    full = Panel.from_view(MarketView(src, first + 82 * DAY), pairs)
+    agent_spec = spec("historical")
+    rng = random.Random(11)
+    checked = 0
+    for _ in range(40):
+        pair = rng.choice(pairs)
+        hist = full.history(pair)
+        i = rng.randint(50 * 24, 80 * 24)
+        if not math.isfinite(float(hist.close[i])):
+            continue
+        t = hist.as_of_ms(i)
+        found = find_analogs(full, pair, i, agent_spec)
+        assert max(found.as_of_ms) + DAY <= t, (pair, t)
+        checked += 1
+    assert checked >= 30
 
 
 # ---------------------------------------------------------------- stabilność etykiet reżimów

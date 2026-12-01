@@ -186,27 +186,101 @@ Replay z `known_at` jest zachowawczy, ale nie w pełni wierny: E4 przy aktualiza
 referencyjnej (np. gdy druga giełda dośle świecę) nadpisuje `ingested_at` w `candles_ref`
 (`marketdata/_impl/pgstore.py`, upsert), więc wcześniejsza wersja świecy znika i replay
 sprzed aktualizacji widzi lukę zamiast ceny z jednej giełdy. Przyszłości nie widać, ale
-widok nie jest dokładnie „tak, jak wiedzieliśmy wtedy”; rozwiązanie (np. `first_ingested_at`
-albo wersje `candles_ref`) do decyzji właściciela przed uruchomieniem workera w E7.
+widok nie jest dokładnie „tak, jak wiedzieliśmy wtedy”. Decyzja właściciela 1.12.2026 (karta
+E7, decyzja 4): bez zmiany w E7, wersje świec w ścieżce produktu (`first_ingested_at`
+odrzucone, `docs/gates/G5p.md`).
 Cechy rekurencyjne zależą od początku odcinka (po luce startują od nowa), a pełne
 przeliczenie czyta całą historię pary (20 par × ok. 34 tys. godzin; dla 150 par potrzebny
 stan przyrostowy: produkt). Cechy z danych pełnego E4 (funding, OI, order book, dominacja
 BTC, Fear & Greed, TVL), eksport Parquet, test live vs replay przez 7 dni i wydajność
 150 par: ścieżka produktu. Liczenie na staging (worker) od E7 (decyzja 27.11.2026).
 
-## 3. Agenci analityczni (E7, G7p) ⬜
+## 3. Agenci analityczni (E7, G7p) ⏳
 
-- Trend: EMA i ADX, kalibrowana regresja logistyczna → `p_up`.
-- Ryzyko i zmienność: GARCH(1,1), EWMA, kwantyle zwrotu, VaR 95%, CVaR.
-- Reżim rynku: ukryty model Markowa (HMM) z 4–5 stanami, filtr online.
-- Historyczny: k najbliższych sąsiadów (analogie w przestrzeni cech, tylko sytuacje
-  zakończone przed `as_of`).
-- Punkty odniesienia: `baseline_50`, `baseline_freq`.
+**Wspólne zasady.** Agent widzi dane wyłącznie przez `MarketView(as_of)` (test kontraktu
+sprawdza importy modułów agentów) i wydaje dowód zgodny z kontraktem `Evidence` v1 dla
+horyzontu 24 h: `p_up` (szansa wzrostu ceny w 24 h) i/lub kwantyle zwrotu logarytmicznego
+q05, q25, q50, q75, q95, fakty liczbowe i warunek unieważnienia. Dowód powstaje tylko wtedy,
+gdy w `as_of` jest zamknięta świeca (brak świecy = brak dowodu, nie dowód sprzed luki).
+Rejestr agentów: `services/platform/src/goatcash/agents/config/agents.yaml` (wersja, opis,
+wymagane cechy, hiperparametry ze skrótem: zmiana hiperparametru bez nowego skrótu = błąd).
+Parametry dopasowane na danych (Trend, Ryzyko, Reżim) są w `agents/config/params.json`
+z `data_hash` danych i granicą danych; bez nich agent jest wyłączony (`disabled`).
 
-## 4. Rozliczanie prognoz: Forecast Ledger (E7, G7p) ⬜
+**Trend.** Zmienne (σ24 = zmienność zrealizowana 24 h): x1 = `ema_20_dist` / σ24,
+x2 = `ema_50_slope_24h` / σ24, x3 = (ADX14 / 100) · znak(x2). Regresja logistyczna z karą L2
+(C = 1, scikit-learn) wzrostu w 24 h, y = 1[r24 > 0], na wszystkich godzinach i parach
+historii znanej w chwili dopasowania; `p_up` = σ(b0 + b·x). Normalizacja zmiennością
+porównuje pary o różnej zmienności; x3 nadaje sile trendu ADX kierunek nachylenia.
 
-Zapis prognozy przed faktem (hash), Evaluator, metryki: Brier, log-loss, pinball, pokrycie
-przedziałów, ECE (kalibracja), wyniki per agent × reżim × horyzont.
+**Ryzyko i zmienność.** Zwroty godzinowe r_t z ostatnich 1000 h (zwrot przez lukę w danych
+jest jedną obserwacją). GARCH(1,1) ze średnią zero: σ²_t = ω + α r²_(t−1) + β σ²_(t−1),
+estymacja QMLE (rozkład normalny) z gradientem analitycznym, start rekurencji jak w `arch`
+(średnia ważona r² z wagami 0,94^i, 75 pierwszych obserwacji). Wariancja sumy zwrotów
+w 24 h: Σ_(h=1..24) [σ̄² + (α + β)^(h−1) (σ²_(n+1) − σ̄²)], σ̄² = ω / (1 − α − β). Gdy GARCH
+nie zbiegł albo α + β ≥ 1: EWMA, σ²_t = λ σ²_(t−1) + (1 − λ) r²_(t−1), λ = 0,94,
+σ²_24 = 24 σ²_(n+1). Kwantyle: q_p = σ_24 · c_p, gdzie c_p to empiryczne kwantyle
+z = r24 / σ_24 prognoz rozliczonych przed chwilą dopasowania (przy < 200 prognozach
+kwantyle rozkładu normalnego); VaR 95% = −q05, CVaR 95% = −σ_24 · c_es, c_es = średnia z
+poniżej c_05. Brak dowodu, gdy w ostatnich 24 h była luka w cenach.
+
+**Reżim rynku.** Obserwacje co 24 h (ostatnie 120 kroków): (zwrot 24 h, ln zmienności
+24 h), standaryzowane. Gaussowski ukryty model Markowa z 5 stanami, dopasowanie algorytmem
+Baum-Welcha (EM) na wszystkich parach, start od prototypów i kilku ziaren, wybór
+największej wiarygodności. Filtr online od rozkładu stacjonarnego: α_t ∝ b(o_t) ⊙ (α_(t−1) P),
+z pominięciem brakujących obserwacji. Etykiety (decyzja 10): dwa stany o największej
+wariancji zwrotu: niższa średnia `crisis`, druga `high_volatility`; pozostałe po średniej
+`trend_down`, `range`, `trend_up`. `p_up` = (α_T P) · f, gdzie f_j = (Σ w_j y + 1) / (Σ w_j + 2)
+to częstość wzrostów w stanie j ważona przewidywanym rozkładem stanu (decyzja 2).
+
+**Historyczny (k najbliższych sąsiadów).** Biblioteka: wiersze wszystkich par o tej samej
+godzinie doby co `as_of` (co 24 h) z kompletem 18 cech `fs-1p` i ze znanym wynikiem:
+as_of_j + 24 h ≤ as_of (dwie warstwy: panel obcięty do `as_of` i jawny warunek czasu,
+każda z testem). Cechy standaryzowane średnią i odchyleniem biblioteki, odległość
+euklidesowa, k = 50 (remisy według czasu i pary, deterministycznie), minimum 200 wierszy.
+`p_up` = (n_up + 1) / (k + 2) (poprawka Laplace'a), kwantyle = kwantyle empiryczne zwrotów
+analogii (interpolacja liniowa); daty analogii w faktach dowodu.
+
+**Punkty odniesienia.** `baseline_50`: `p_up` = 0,5. `baseline_freq`: (n_up + 1) / (n + 2)
+ze wszystkich zakończonych okien 24 h pary przed `as_of` (minimum 720).
+
+**Kalibracja walk-forward (zakres 6).** Rozgrzewka 365 dni, ponowne dopasowanie co 91 dni
+(okno rozszerzające), ocena dzienna o 00:00 UTC; parametry foldu wyłącznie z wyników znanych
+na jego początku (test i mutacja „dopasowanie na pełnej historii”). Parametry produkcyjne
+z całej historii do granicy danych, z `data_hash` (SHA-256 świec) i wersją modelu
+`p-<skrót parametrów>-d-<skrót danych>`. Agent z ECE > 0,05 w raporcie jest oznaczany jako
+eksperymentalny.
+
+**Wyniki na danych staging** (kalibracja 1.12.2026, przebieg `agents-report.yml` 46665816860,
+dane do 1.12.2026, 1064 dni oceny 2024–2026, 20 par): Brier Trendu 0,2504, Reżimu 0,2500,
+Historycznego 0,2570 przy 0,2500 obu punktów odniesienia, ECE odpowiednio 0,021, 0,017
+i 0,065 (Historyczny eksperymentalny), pokrycie przedziałów Ryzyka 89,1% (90%) i 48,2%
+(50%). Kierunek ceny w 24 h nie jest przewidywalny lepiej od rzutu monetą tymi metodami;
+tabela i ocena: `docs/gates/G7p.md`.
+
+## 4. Rozliczanie prognoz: Forecast Ledger (E7, G7p) ⏳
+
+**Zapis przed faktem.** Prognoza trafia do Ledgera z hashem treści (SHA-256 kanonicznego
+JSON dowodu bez identyfikatora i statusu) przed końcem horyzontu; zapis po końcu horyzontu
+jest odrzucany, ten sam klucz z inną treścią to błąd (idempotencja tylko dla identycznej
+treści). Na staging konto procesu `worker` nie ma uprawnienia do zmiany treści zapisanego
+dowodu ani rozliczenia (ADR-0002, #155). Evaluator działa w procesie `worker` co godzinę
+(decyzja 7), z zapasem 2 h; zmieniona treść albo brak ceny po 48 h = rozliczenie
+`unsettleable` z powodem, nie pominięcie.
+
+**Metryki** (r = ln(close_(t+24h) / close_t), y = 1[r > 0]):
+Brier = (p − y)²; log-loss = −ln max(p, ε) dla y = 1 i −ln max(1 − p, ε) dla y = 0,
+ε = 10⁻¹⁵; pinball = średnia z pięciu kwantyli max(τ (r − q_τ), (τ − 1)(r − q_τ));
+pokrycie 90% (q05 ≤ r ≤ q95) i 50% (q25 ≤ r ≤ q75), przedziały domknięte; ECE = Σ_b (n_b / n)
+|ȳ_b − p̄_b| w 10 koszykach o szerokości 0,1 (koszyk = liczba progów ≤ p). Grupowanie: agent ×
+reżim (`regime_view` agenta Reżim w tej chwili) × horyzont. Metryki główne liczone na
+prognozach o 00:00 UTC (bez nakładania horyzontów), metryki ze wszystkich prognoz
+godzinowych z adnotacją, że efektywna liczba prognoz jest ok. 24 razy mniejsza (decyzja 8);
+minimum 30 rozliczonych prognoz do raportowania.
+
+**Weryfikacja.** 200 prognoz referencyjnych z przypadkami brzegowymi (p = 0 i 1, r = 0,
+r na granicy przedziału, p na progu koszyka) przeliczonych ręcznie: zgodność do 10⁻¹², sumy
+także ze scikit-learn; ta sama droga przez Postgres (worker, Evaluator) = Ledger w pamięci.
 
 ## 5. Model uczenia maszynowego (E8, G8p) ⬜
 
