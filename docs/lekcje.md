@@ -281,3 +281,36 @@ jak tego unikamy.
   raz przez scalenie innego PR (#161, E7) w trakcie podpisu → przed podpisem czekamy, aż
   przegląd automatyczny skończy i jego wątki są rozwiązane, a przy dwóch etapach naraz
   właściciel scala według uzgodnionej kolejności (najpierw PR, który jest już podpisywany).
+
+## E7
+
+- Mutacja „analogia kończąca się po `as_of`” przeżyła (weryfikacja przed domknięciem E7):
+  warunek czasu w `find_analogs` był drugą warstwą ochrony, a testy sprawdzały tylko całość
+  (panel obcięty do `as_of` i tak dawał `NaN`) → każda warstwa ochrony przed zaglądaniem
+  w przyszłość ma test z wyłączoną drugą warstwą (tu: `find_analogs` na pełnym panelu).
+- Skrypt kont bazy sprawdzony na Postgresie 16 bez Timescale padł w CI dwa razy: PUBLIC ma
+  SELECT na sekwencjach katalogu Timescale, a nowszy Timescale zapisuje skompresowany chunk
+  jako `_hyper_N_M_chunk_compressed` bez dziedziczenia → kontrolę uprawnień testujemy na
+  silniku docelowym z danymi i po kompresji (test w CI), a lokalny wynik opisujemy jako
+  częściowy.
+- Asercja SQL z `LEFT JOIN` przepuszczała tabelę bez rodzica, bo `NOT (NULL OR …)` daje
+  NULL, a `WHERE NULL` odrzuca wiersz → każde wyrażenie „dozwolone” w asercji owijamy
+  w `coalesce(…, false)` i dodajemy przypadek negatywny bez dopasowania.
+- Planista wywołał `has_sequence_privilege` dla obiektu, który nie jest sekwencją, mimo
+  warunku `relkind` w tym samym `WHERE` → funkcje uprawnień w asercjach tylko pod `CASE`.
+- Bieżąca sesja ma CREATE w swoim `pg_temp_N` (prawo TEMP dla PUBLIC), co wyglądało na
+  nadmiarowe uprawnienie konta → asercje schematów pomijają `pg_%`.
+- Test eskalacji `SET ROLE postgres` przechodził lokalnie, a w CI dawał błąd „rola nie
+  istnieje” (superużytkownik kontenera ma inną nazwę), czyli sprawdzał nie to, co miał →
+  w testach odmowy oczekujemy konkretnego wyjątku (`InsufficientPrivilege`), a nazwy ról
+  bierzemy z połączenia.
+- Wyjątek dla chunków Timescale obejmował cały przedrostek `_timescaledb%` (także
+  konfigurację zadań w tle); wykrył to niezależny recenzent, nie testy → lista dozwolonych
+  obiektów ma test pozytywny i negatywny dla obiektu o tym samym przedrostku.
+- W raporcie weryfikacji napisałem, że bez parametrów wyłączonych jest 4 agentów, a
+  `historical` ma `calibrated: false` i działa (API pokazało `active`) → twierdzenia
+  o zachowaniu systemu bierzemy z konfiguracji i kodu, nie z pamięci planu.
+- Pierwsze przeliczenie historii przy starcie workera nie odświeżało heartbeatu, więc
+  `deploy.sh` uznałby workera za zawieszonego i zrobił rollback; wykryte przed wdrożeniem
+  → przy nowej usłudze z długim zadaniem startowym sprawdzamy healthcheck w trakcie tego
+  zadania, nie tylko w pracy ciągłej.

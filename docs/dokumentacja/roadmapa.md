@@ -16,17 +16,17 @@ pracy inżynierskiej. Karty etapów niżej nadal opisują pełny produkt; w karc
 i co przechodzi do produktu („Dokończenie w ścieżce produktu”). Kryteria bramek pracy
 `G<nr>p`: `testy.md`, sekcja 3a. Zależności egzekwuje `gate-guard` (`gates/requirements.yaml`).
 
-| Kolejność | Etap | Zależności (ścieżka pracy)                | Minimum w ścieżce pracy                                                                           | Bramka pracy | Status                             |
-| --------- | ---- | ----------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------ | ---------------------------------- |
-| 1         | E4   | G3                                        | 2 giełdy, 20 par, świece 1 h od 2023-01-01, detektor luk, DQ, cena referencyjna                   | G4p          | ✅ zakres pracy (G4p, 27.11.2026)  |
-| 2         | E5   | G4p                                       | `MarketView(as_of)`, ok. 15–20 cech `fs-1p`, test point-in-time, wartości referencyjne            | G5p          | ✅ zakres pracy (G5p, 27.11.2026)  |
-| 3         | E6   | G2, G3 (może biec równolegle z E4–E5)     | API tylko do odczytu, bez kont użytkowników                                                       | G6p          | ✅ zakres pracy (G6p, 29.11.2026)  |
-| 4         | E12a | G2 (może biec równolegle; zalecane po E5) | persony, 4 zadania kluczowe, makiety w Figma Free, mini design system                             | część G12p   | ✅ zakres pracy (E12a, 01.12.2026) |
-| 5         | E7   | G5p                                       | agenci Trend, Ryzyko i zmienność, Reżim, Historyczny (kNN); 2 punkty odniesienia; Ledger          | G7p          | ⬜                                 |
-| 6         | E8   | G5p, G7p                                  | LightGBM: kierunek + kwantyle 24 h, walk-forward, uczciwy raport, bez MLOps                       | G8p          | ⬜                                 |
-| 7         | E9   | G7p, G8p                                  | fuzja, ocena ryzyka, komunikaty ostrzegawcze, podpowiedzi z szablonów bez LLM                     | G9p          | ⬜                                 |
-| 8         | E11  | G5p, G9p                                  | silnik backtestu, 3 strategie, metryki (zwrot, Sharpe, maks. obsunięcie, trafność)                | G11p         | ⬜                                 |
-| 9         | E12b | G6p, G9p, G11p                            | panel wyników (wykresy, wskaźniki, agenci, ryzyko, scenariusze ML, ostrzeżenia), test z 3 osobami | G12p         | ⬜                                 |
+| Kolejność | Etap | Zależności (ścieżka pracy)                | Minimum w ścieżce pracy                                                                           | Bramka pracy | Status                                                       |
+| --------- | ---- | ----------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------ | ------------------------------------------------------------ |
+| 1         | E4   | G3                                        | 2 giełdy, 20 par, świece 1 h od 2023-01-01, detektor luk, DQ, cena referencyjna                   | G4p          | ✅ zakres pracy (G4p, 27.11.2026)                            |
+| 2         | E5   | G4p                                       | `MarketView(as_of)`, ok. 15–20 cech `fs-1p`, test point-in-time, wartości referencyjne            | G5p          | ✅ zakres pracy (G5p, 27.11.2026)                            |
+| 3         | E6   | G2, G3 (może biec równolegle z E4–E5)     | API tylko do odczytu, bez kont użytkowników                                                       | G6p          | ✅ zakres pracy (G6p, 29.11.2026)                            |
+| 4         | E12a | G2 (może biec równolegle; zalecane po E5) | persony, 4 zadania kluczowe, makiety w Figma Free, mini design system                             | część G12p   | ✅ zakres pracy (E12a, 01.12.2026)                           |
+| 5         | E7   | G5p                                       | agenci Trend, Ryzyko i zmienność, Reżim, Historyczny (kNN); 2 punkty odniesienia; Ledger          | G7p          | ⏳ kryteria spełnione (G7p.md), dowód po scaleniu domknięcia |
+| 6         | E8   | G5p, G7p                                  | LightGBM: kierunek + kwantyle 24 h, walk-forward, uczciwy raport, bez MLOps                       | G8p          | ⬜                                                           |
+| 7         | E9   | G7p, G8p                                  | fuzja, ocena ryzyka, komunikaty ostrzegawcze, podpowiedzi z szablonów bez LLM                     | G9p          | ⬜                                                           |
+| 8         | E11  | G5p, G9p                                  | silnik backtestu, 3 strategie, metryki (zwrot, Sharpe, maks. obsunięcie, trafność)                | G11p         | ⬜                                                           |
+| 9         | E12b | G6p, G9p, G11p                            | panel wyników (wykresy, wskaźniki, agenci, ryzyko, scenariusze ML, ostrzeżenia), test z 3 osobami | G12p         | ⬜                                                           |
 
 **Odłożone do ścieżki produktu (⏸, karty bez zmian):** E10, E10a, E11a, E13, E14 (a–c),
 E15, E16, E17, E18, z E0 konto Resend (klucz API i sprawdzenie w E13), a w etapach ścieżki
@@ -531,7 +531,7 @@ Przeglądarka → Cloudflare → Next.js (sesja Better Auth, ciasteczko HttpOnly
 
 ## E7. Agenci analityczni rdzenia, tablica dowodów i Forecast Ledger
 
-**Status:** ⬜ nie rozpoczęto · ścieżka pracy: zakres okrojony, bramka G7p (pełny zakres: ⏸ produkt)
+**Status:** ⏳ zakres pracy: kryteria G7p spełnione w CI i na staging (kalibracja `agents-report.yml` 46665816860, raport `docs/gates/G7p.md`), PR-y #161, #165 i PR domknięcia; dowód `G7p.passed.json` po scaleniu domknięcia · ⏸ reszta w produkcie (pełna bramka G7)
 
 Etap kończy się, gdy siedmiu agentów regułowo-statystycznych publikuje dowody dla 150 par po każdej świecy, a Ledger automatycznie rozlicza ich prognozy i liczy metryki względem punktów odniesienia.
 
@@ -595,6 +595,14 @@ Etap kończy się, gdy siedmiu agentów regułowo-statystycznych publikuje dowod
 10. **HMM z 5 stanami**, deterministyczne mapowanie na `regime_view` (dwie największe
     wariancje zwrotu: niższa średnia `crisis`, druga `high_volatility`; pozostałe po średniej:
     `trend_up`, `range`, `trend_down`), z testem stabilności etykiet po ponownym dopasowaniu.
+
+**Interpretacje kryterium G7p zatwierdzone przez właściciela (PR #161, 1.12.2026):**
+(1) właściwości przypisane agentom, kierunek trendu u Historycznego statystycznie (≥ 80%
+z 40 scenariuszy); (2) „trend wzrostowy” = idealny trend (ruch dryfu w 24 h ≥ 1,6 odchylenia
+szumu); (3) mnożniki kwantyli Ryzyka z historii. Szczegóły i wyniki: `docs/gates/G7p.md`.
+Kalibracja na staging (1.12.2026, dane do 1.12.2026): żaden agent nie bije punktów odniesienia
+w kierunku 24 h (Brier Trendu 0,2504, Reżimu 0,2500, Historycznego 0,2570 przy 0,2500),
+Historyczny eksperymentalny (ECE 0,065), pokrycie 90% Ryzyka 89,1%.
 
 Kwantyle: E7 trzyma się kontraktu v1 (q05, q25, q50, q75, q95); niezgodność z q10/q50/q90
 z karty E8 rozstrzyga E8 (`docs/praca/gui/architektura-informacji.md`, „Uwagi”).
