@@ -1,4 +1,4 @@
-// biome-ignore-all lint/correctness/noUnusedVariables: pliki src/*.js są łączone w jeden code.js (build.sh); funkcje są używane w innych plikach.
+// biome-ignore-all lint/correctness/noUnusedVariables: pliki src/*.js są łączone w jeden code.js (build.py); funkcje są używane w innych plikach.
 // --- makiety hi-fi (ekrany.md) -----------------------------------------------------
 
 // 20 par (kolejność: wolumen 24 h malejąco); zmiana: [kierunek, tekst]
@@ -72,7 +72,7 @@ async function tableRow(row, p, o = {}) {
   const op = row.findOne((n) => n.name === "szansa-opis");
   op.visible = pup >= 45 && pup <= 55;
   setText(row, "ryzyko", RYZ[rz][0]);
-  if (rz !== "p") setFill(row, "ryzyko-kolor", RYZ[rz][1]);
+  setFill(row, "ryzyko-kolor", RYZ[rz][1]);
   setText(row, "rezim", reg);
   if (!o.noChange) {
     const z = row.findOne((n) => n.name === "zmiana");
@@ -110,7 +110,7 @@ async function vPrzeglad(pg, x, state) {
     await T(
       f,
       state === "brak-danych"
-        ? "W ostatnich 24 h rośnie 11 z 19 par z danymi; 3 pary mają podwyższone ryzyko. Dla 2 par dane są niepełne."
+        ? "W ostatnich 24 h rośnie 12 z 19 par ze zmianą 24 h; 3 pary mają podwyższone ryzyko. Dla 2 par dane są niepełne."
         : "W ostatnich 24 h rośnie 12 z 20 par; 3 pary mają podwyższone ryzyko.",
       "Tekst",
       "tekst",
@@ -142,8 +142,8 @@ async function vPrzeglad(pg, x, state) {
       colX(6),
       y,
       "Rosnące i spadające (24 h)",
-      bd ? "▲ 11   ▼ 7   ■ 1" : "▲ 12   ▼ 7   ■ 1",
-      bd ? "1 para bez zmiany 24 h (brak danych)" : "rośnie 12 z 20 par",
+      bd ? "▲ 12   ▼ 6   ■ 1" : "▲ 12   ▼ 7   ■ 1",
+      bd ? "19 z 20 par; DOGE: brak zmiany 24 h (brak danych)" : "rośnie 12 z 20 par",
     );
     await card(
       f,
@@ -692,7 +692,9 @@ async function vMetody(pg, x, state) {
   else
     await T(
       f,
-      "3 z 5 agentów ma lepszy wynik Briera niż prosty punkt odniesienia (90 dni, horyzont 24 h).",
+      state === "brak-danych"
+        ? "3 z 5 agentów ma lepszy wynik Briera niż prosty punkt odniesienia (90 dni, horyzont 24 h); agent Historyczny ma za mało rozliczonych prognoz (12/30)."
+        : "3 z 5 agentów ma lepszy wynik Briera niż prosty punkt odniesienia (90 dni, horyzont 24 h).",
       "Tekst",
       "tekst",
       32,

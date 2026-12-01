@@ -1,4 +1,4 @@
-// biome-ignore-all lint/correctness/noUnusedVariables: pliki src/*.js są łączone w jeden code.js (build.sh); funkcje są używane w innych plikach.
+// biome-ignore-all lint/correctness/noUnusedVariables: pliki src/*.js są łączone w jeden code.js (build.py); funkcje są używane w innych plikach.
 // GoatCash GUI (E12a): wtyczka deweloperska budująca plik według docs/praca/gui/figma.md.
 // Kolory wyłącznie przez zmienne z kolekcji „GoatCash”, teksty wyłącznie stylami tekstu.
 
@@ -365,14 +365,22 @@ function setText(node, name, value, color) {
   const t = node.findOne((n) => n.type === "TEXT" && n.name === name);
   if (!t) throw new Error(`Brak tekstu ${name} w ${node.name}`);
   t.characters = value;
-  if (color) t.fills = [P(color)];
+  if (color && !sameVar(t, color)) t.fills = [P(color)];
   return t;
+}
+
+// Nadpisanie wypełnienia w instancji tą samą zmienną co w komponencie głównym daje czarny
+// kolor (audyt E12a, 01.12.2026), więc nadpisujemy tylko inną zmienną.
+function sameVar(node, color) {
+  const f = node.fills;
+  const b = Array.isArray(f) && f.length === 1 ? f[0].boundVariables : null;
+  return !!(b && b.color && b.color.id === V[color].id);
 }
 
 function setFill(node, name, color) {
   const n = node.findOne((x) => x.name === name);
   if (!n) throw new Error(`Brak warstwy ${name} w ${node.name}`);
-  n.fills = [P(color)];
+  if (!sameVar(n, color)) n.fills = [P(color)];
   return n;
 }
 

@@ -1,5 +1,6 @@
 """Testy kompletności projektu GUI (E12a, bramka G12p, F-38) i makiet niskiej wierności."""
 
+import re
 import shutil
 import struct
 import zlib
@@ -263,3 +264,22 @@ def test_mutation_figma_color_missing_and_extra(gui: Path) -> None:
 def test_mutation_figma_missing(gui: Path) -> None:
     (gui / "figma.md").unlink()
     assert "brak instrukcji figma.md" in cg.check_spec(gui)
+
+
+# ---------------- lo-fi: spacje po imporcie do Figmy (audyt E12a) ----------------
+
+
+def test_lofi_keep_spaces() -> None:
+    nb = "\N{NO-BREAK SPACE}"
+    assert gw.keep_spaces("[   ]   x") == f"[{nb * 3}]{nb * 3}x"
+    assert gw.keep_spaces("   ( ) y") == f"{nb * 3}( ) y"
+    assert gw.keep_spaces("a b c") == "a b c"
+
+
+def test_lofi_svg_bez_zwijanych_spacji() -> None:
+    nb = "\N{NO-BREAK SPACE}"
+    svg = (cg.GUI / "lofi" / "laboratorium.svg").read_text("utf-8")
+    assert f"Take-profit %: [{nb * 3}]" in svg
+    for view in ("przeglad", "aktywo", "laboratorium", "metody"):
+        text = (cg.GUI / "lofi" / f"{view}.svg").read_text("utf-8")
+        assert re.search(r">[^<]*  [^<]*</text>", text) is None, view

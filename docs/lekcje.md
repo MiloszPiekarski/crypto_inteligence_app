@@ -253,3 +253,14 @@ jak tego unikamy.
 - PDF z Figmy ma tekst jako krzywe (4,8 MB, bezstratnie 3,6 MB), więc przekroczył limit
   `check-added-large-files`; wykryte dopiero przy commicie → rozmiar plików binarnych
   sprawdzamy przed planem eksportu; wyjątek w skanerze tylko z dowodem i decyzją właściciela.
+- Przy tworzeniu PR makiet `pre-commit run --all-files` dał kod 0, a commit padł na ruff
+  w nowym `server.py`: `--all-files` sprawdza tylko pliki śledzone przez git, a nowe pliki
+  nie były jeszcze w indeksie → przed `pre-commit run --all-files` robimy `git add -A`
+  (albo sprawdzamy nowe pliki jawnie przez `--files`).
+- Błąd „nadpisanie tą samą zmienną daje czarny kolor” poprawiłem w tabeli przeglądu
+  (jedno miejsce), a ten sam wzorzec został w kaflach Laboratorium; wykrył to dopiero audyt
+  → poprawkę błędu robimy w miejscu, które go powoduje (tu: `setText`/`setFill`), a nie
+  w miejscu, gdzie go zauważono, i szukamy wszystkich wystąpień wzorca.
+- Audyt zamknięcia E12a robiła ta sama sesja, która zbudowała makiety (zastrzeżone
+  w raporcie); znalazła 3 usterki, których wcześniej nie widziała → przy następnym etapie
+  zamykający audyt robi osobna sesja (nowa rozmowa bez kontekstu budowy).

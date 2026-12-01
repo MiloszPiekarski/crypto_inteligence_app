@@ -40,7 +40,8 @@ taki, jak opisuje instrukcja: plik „GoatCash GUI” w zespole Starter, strony 
 system`, `Lo-fi`, `Hi-fi`; kolekcja zmiennych „GoatCash” (jeden tryb, 22 zmienne zgodne
 z tabelą w `figma.md`); 7 stylów tekstu Inter 150%; ramka `design-system` z paletą,
 typografią, siatką i 19 komponentami z wariantami (nazwy z `komponenty.md`); 4 ramki
-`lofi/…` i 13 ramek `hifi/…` po 1440 px z siatką 12 kolumn. Odstępstwa (jawne):
+`lofi/…` i 13 ramek `hifi/…` po 1440 px z siatką 12 kolumn. Odstępstwa 1, 2, 4 i 5
+(w audycie a–d) zatwierdził właściciel 01.12.2026 jako decyzje:
 
 1. **Budowa przez wtyczkę deweloperską zamiast klikania.** Zmienne, style, import SVG,
    komponenty i ramki hi-fi tworzy wtyczka [`narzedzia/figma-wtyczka/`](narzedzia/figma-wtyczka/)
@@ -56,15 +57,24 @@ typografią, siatką i 19 komponentami z wariantami (nazwy z `komponenty.md`); 4
    `Tabela`, `Etykieta`, `Nagłówek` i `Podtytuł` (tabele i kafle, `design-system.md`); API
    wtyczek nie pozwala ich ustawić. Sprawdzone wtyczką (`openTypeFeatures.TNUM`).
 4. **Eksport przez `exportAsync` zamiast okna `Shift ⌘ E`.** Ten sam eksporter Figmy (PNG
-   skala 1x, PDF), pliki zapisał lokalny serwer `server.py` (tylko `127.0.0.1`), bo okno
-   wyboru katalogu nie jest widoczne dla computer use. Ustawienia eksportu ramek (krok 6.1)
-   są w pliku.
+   skala 1x, PDF), pliki zapisał lokalny serwer `server.py`, bo okno wyboru katalogu nie
+   jest widoczne dla computer use. Serwer (po audycie): tylko `127.0.0.1`, tylko 18 ścieżek
+   z `widoki.yaml`, tylko `Origin: null` (iframe wtyczki), limit 20 MB; testy
+   `scripts/tests/test_figma_eksport_server.py`. Ustawienia eksportu ramek (krok 6.1) są
+   w pliku.
 5. **PDF design systemu skompresowany bezstratnie** (pikepdf: kompresja strumieni
    i strumienie obiektów), 4,8 → 3,6 MB. Figma zapisuje tekst w PDF jako krzywe (ramka
    1440 × 11 939 px), więc mniej się nie da. Wyjątek w `check-added-large-files`
    (`.pre-commit-config.yaml`) tylko dla tego pliku: decyzja właściciela 01.12.2026.
 6. **Krok 8 (wgranie przez GitHub w przeglądarce)** zastąpiony commitem asystenta na gałęzi
    `claude/E12a-makiety`.
+
+**Decyzje właściciela (01.12.2026, po audycie E12a):** (a) budowa wtyczką przez computer
+use zamiast klikania, (b) eksport przez `exportAsync` i lokalny serwer zamiast okna
+`Shift ⌘ E`, (c) bezstratna kompresja PDF (pikepdf), (d) wyjątek w
+`check-added-large-files` tylko dla `design-system.pdf`. Poprawki z audytu (lo-fi
+z twardymi spacjami, kolory w kaflach, liczniki w przeglądzie, etykieta luki, serwer):
+`docs/gates/G12p.md`, sekcja „Audyt zamknięcia E12a”.
 
 Sprawdzenie w pliku (polecenie „Sprawdź” wtyczki, 01.12.2026): 3 strony; 22/22 zmienne
 zgodne z tokenami; 19 komponentów; 18 ramek po 1440 px z ustawieniem eksportu; 0 kolorów
