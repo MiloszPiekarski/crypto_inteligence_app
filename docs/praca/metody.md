@@ -256,7 +256,11 @@ dane do 1.12.2026, 1064 dni oceny 2024–2026, 20 par): Brier Trendu 0,2504, Re�
 Historycznego 0,2570 przy 0,2500 obu punktów odniesienia, ECE odpowiednio 0,021, 0,017
 i 0,065 (Historyczny eksperymentalny), pokrycie przedziałów Ryzyka 89,1% (90%) i 48,2%
 (50%). Kierunek ceny w 24 h nie jest przewidywalny lepiej od rzutu monetą tymi metodami;
-tabela i ocena: `docs/gates/G7p.md`.
+tabela i ocena: `docs/gates/G7p.md`. Regresja Trendu dopasowana na tych danych ma ujemne
+współczynniki przy odległości od EMA i nachyleniu (−0,063 i −0,039), czyli agent działa
+przeciwnie do trendu (powrót do średniej w 24 h): w idealnym trendzie wzrostowym daje `p_up`
+0,35–0,44, w spadkowym 0,55–0,63 (audyt E7). Właściwość „trend wzrostowy → `p_up` > 0,5” ma
+agent skalibrowany na historii syntetycznej (kryterium G7p, decyzja 3), nie produkcyjny.
 
 ## 4. Rozliczanie prognoz: Forecast Ledger (E7, G7p) ⏳
 

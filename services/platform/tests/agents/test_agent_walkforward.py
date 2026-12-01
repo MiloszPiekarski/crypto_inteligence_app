@@ -14,12 +14,14 @@ pełny przebieg na danych staging w PR 2, `agents-report.yml`):
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import replace
 from functools import cache
 
 import pytest
 from ag_helpers import BTC, ETH, SOL, H, real_series_source, source, spec, validate_contract
 
+from goatcash.agents import api as agents_api
 from goatcash.agents._impl import walkforward as wf
 from goatcash.agents.api import (
     DAY_MS,
@@ -235,3 +237,82 @@ def test_committed_calibration_is_consistent() -> None:
         assert flag == (ece is not None and ece > 0.05), name
     for name in ("trend", "risk", "regime"):
         assert params.section_json(name) is not None, name
+
+
+def test_risk_multipliers_use_only_known_24h_outcomes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Audyt E7 (P1): mnożniki kwantyli Ryzyka z = r24 / σ24. Prognozy σ i zwroty liczy
+    `_risk_prepass` na pełnym panelu, więc dwie kontrole: (1) z = ln(C(d + 24 h) / C(d)) / σ
+    przeliczone ręcznie ze świec (zwrot dokładnie 24 h, nie 23 h); (2) dopasowanie w chwili T
+    dostaje wyłącznie z o wyniku znanym w T (d + 24 h ≤ T), także gdy historia z ma późniejsze."""
+    risk_spec = next(s for s in load_registry() if s.kind == "risk")
+    until = _until()
+    panel = Panel.from_view(MarketView(source(_bars()), until), PAIRS)
+    first = min(b.ts_ms for bars in _bars().values() for b in bars)
+    start = first - first % DAY_MS + 45 * DAY_MS
+    days = list(range(start, until, DAY_MS))
+    sigma, z = wf._risk_prepass(panel, PAIRS, risk_spec, days)  # pyright: ignore[reportPrivateUsage]
+    # (1) wzorzec ze świec: zamknięcie świecy kończącej się w chwili d ma ts = d − 1 h
+    close = {p: {b.ts_ms + H: b.close for b in bars} for p, bars in _bars().items()}
+    expected: list[tuple[int, float]] = []
+    for (pair, day), fc in sigma.items():
+        a, b = close[pair].get(day), close[pair].get(day + DAY_MS)
+        if a is not None and b is not None:
+            expected.append((day, math.log(b / a) / fc.sigma_24h))
+    assert len(expected) >= 100
+    got = sorted(z)
+    want = sorted(expected)
+    assert [d for d, _ in got] == [d for d, _ in want]
+    assert [v for _, v in got] == pytest.approx([v for _, v in want], rel=1e-12, abs=1e-12)
+    # (2) dopasowanie w T: tylko z o wyniku znanym w T
+    seen: list[list[float]] = []
+
+    def capture(values: list[float]) -> object:
+        seen.append(list(values))
+        return agents_api.NORMAL_RISK
+
+    monkeypatch.setattr(wf, "risk_params", capture)
+    t = days[len(days) // 2]
+    assert any(t - DAY_MS < d <= t for d, _ in z)  # są z, których wynik jeszcze nieznany w T
+    cal = wf._Calibrator(panel, [risk_spec], CONFIG, z, wf.Counters())  # pyright: ignore[reportPrivateUsage]
+    cal.fit(t, data_hash_value="d" * 64, code_version="test")
+    assert seen == [[v for d, v in z if d + DAY_MS <= t]]
+
+
+def test_regime_up_frequency_per_state_equals_hand_loop() -> None:
+    """Audyt E7 (D2, decyzja 2): f_j = (Σ w_j y + 1) / (Σ w_j + 2), w = przewidywany rozkład
+    stanu na następne 24 h (filtr z okna `steps` jak w agencie, potem krok macierzy przejść),
+    y = 1[zwrot 24 h > 0]. Wzorzec: pętla po dniach i parach filtrem pojedynczej sekwencji
+    (inna droga niż filtr wsadowy w `fit_regime`)."""
+    import numpy as np  # noqa: PLC0415
+
+    from goatcash.agents.api import daily_rows, regime_observations  # noqa: PLC0415
+
+    regime_spec = next(s for s in load_registry() if s.kind == "regime")
+    panel = Panel.from_view(MarketView(source(_bars()), _until()), PAIRS)
+    params = fit_regime(panel, regime_spec, seeds=(0,), max_iter=50)
+    days, feats, fwd = daily_rows(panel)
+    steps = int(regime_spec.hp("steps"))
+    min_observed = int(regime_spec.hp("min_observed"))
+    model = params.hmm
+    n = len(params.p_up_state)
+    weights = [0.0] * n
+    ups = [0.0] * n
+    used = 0
+    for p in range(feats.shape[1]):
+        obs, mask = regime_observations(feats[:, p, :], params.obs_mean, params.obs_scale)
+        for k in range(len(days)):
+            lo = max(0, k - steps + 1)
+            if not mask[k] or int(np.sum(mask[lo : k + 1])) < min_observed:
+                continue
+            if not math.isfinite(float(fwd[k, p])):
+                continue
+            current = model.filter(obs[lo : k + 1], mask[lo : k + 1], start=model.stationary())[-1]
+            predicted = current @ model.transmat
+            y = 1.0 if fwd[k, p] > 0 else 0.0
+            for j in range(n):
+                weights[j] += float(predicted[j])
+                ups[j] += float(predicted[j]) * y
+            used += 1
+    assert used >= 100
+    hand = [(u + 1.0) / (w + 2.0) for u, w in zip(ups, weights, strict=True)]
+    assert list(params.p_up_state) == pytest.approx(hand, abs=1e-9)

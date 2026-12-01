@@ -446,6 +446,66 @@ def test_password_not_in_server_log_even_with_statement_logging(
             "AS 'SELECT 1'",
             "DROP FUNCTION public.e6_sd()",
         ),
+        (
+            # audyt E7 (P3): „dane kompresji” bez chunka źródłowego (tabela X_compressed bez X)
+            "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; "
+            "CREATE TABLE _timescaledb_internal.e6_sierota_compressed (x int); CREATE ROLE e6_s; "
+            "GRANT USAGE ON SCHEMA _timescaledb_internal TO e6_s; "
+            "GRANT SELECT ON _timescaledb_internal.e6_sierota_compressed TO e6_s "
+            "WITH GRANT OPTION; SET ROLE e6_s; "
+            "GRANT SELECT ON _timescaledb_internal.e6_sierota_compressed TO goatcash_api; "
+            "RESET ROLE",
+            "DROP TABLE _timescaledb_internal.e6_sierota_compressed; "
+            "REVOKE USAGE ON SCHEMA _timescaledb_internal FROM e6_s; DROP ROLE e6_s",
+        ),
+        (
+            # audyt E7 (P3): dane kompresji chunka tabeli spoza listy konta api (profiles; rodzic
+            # nie może być hypertable, bo Timescale nie pozwala na dziedziczenie po niej)
+            "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; "
+            "CREATE TABLE _timescaledb_internal.e6_n () INHERITS (public.profiles); "
+            "CREATE TABLE _timescaledb_internal.e6_n_compressed (x int); CREATE ROLE e6_c; "
+            "GRANT USAGE ON SCHEMA _timescaledb_internal TO e6_c; "
+            "GRANT SELECT ON _timescaledb_internal.e6_n_compressed TO e6_c WITH GRANT OPTION; "
+            "SET ROLE e6_c; "
+            "GRANT SELECT ON _timescaledb_internal.e6_n_compressed TO goatcash_api; RESET ROLE",
+            "DROP TABLE _timescaledb_internal.e6_n_compressed, _timescaledb_internal.e6_n; "
+            "REVOKE USAGE ON SCHEMA _timescaledb_internal FROM e6_c; DROP ROLE e6_c",
+        ),
+        # recenzja P3 (W2, D2a, D2b): stara nazwa kompresji, rodzic o nazwie z listy spoza
+        # public, chunk X w innym schemacie niż X_compressed
+        (
+            "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; CREATE TABLE "
+            "_timescaledb_internal._compressed_hypertable_999 (x text); "
+            "CREATE ROLE e6_h; GRANT USAGE ON SCHEMA _timescaledb_internal TO e6_h; "
+            "GRANT SELECT ON _timescaledb_internal._compressed_hypertable_999 TO e6_h WITH GRANT "
+            "OPTION; SET ROLE e6_h; "
+            "GRANT SELECT ON _timescaledb_internal._compressed_hypertable_999 TO goatcash_api; "
+            "RESET ROLE",
+            "DROP TABLE _timescaledb_internal._compressed_hypertable_999; REVOKE USAGE ON SCHEMA "
+            "_timescaledb_internal FROM e6_h; DROP ROLE e6_h",
+        ),
+        (
+            "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; CREATE SCHEMA e6_obcy; CREATE "
+            "TABLE e6_obcy.assets (x int); CREATE TABLE _timescaledb_internal.e6_q () INHERITS "
+            "(e6_obcy.assets); CREATE TABLE _timescaledb_internal.e6_q_compressed (x int); "
+            "CREATE ROLE e6_q; GRANT USAGE ON SCHEMA _timescaledb_internal TO e6_q; "
+            "GRANT SELECT ON _timescaledb_internal.e6_q_compressed TO e6_q WITH GRANT OPTION; SET "
+            "ROLE e6_q; "
+            "GRANT SELECT ON _timescaledb_internal.e6_q_compressed TO goatcash_api; RESET ROLE",
+            "DROP TABLE _timescaledb_internal.e6_q_compressed; DROP SCHEMA e6_obcy CASCADE; "
+            "REVOKE USAGE ON SCHEMA _timescaledb_internal FROM e6_q; DROP ROLE e6_q",
+        ),
+        (
+            "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; CREATE SCHEMA e6_inna; CREATE "
+            "TABLE e6_inna.e6_w () INHERITS (public.assets); CREATE TABLE "
+            "_timescaledb_internal.e6_w_compressed (x int); "
+            "CREATE ROLE e6_w; GRANT USAGE ON SCHEMA _timescaledb_internal TO e6_w; "
+            "GRANT SELECT ON _timescaledb_internal.e6_w_compressed TO e6_w WITH GRANT OPTION; SET "
+            "ROLE e6_w; "
+            "GRANT SELECT ON _timescaledb_internal.e6_w_compressed TO goatcash_api; RESET ROLE",
+            "DROP TABLE _timescaledb_internal.e6_w_compressed; DROP SCHEMA e6_inna CASCADE; "
+            "REVOKE USAGE ON SCHEMA _timescaledb_internal FROM e6_w; DROP ROLE e6_w",
+        ),
     ],
 )
 def test_ownership_and_other_grants_abort(
@@ -514,3 +574,30 @@ def test_hypertable_chunks_do_not_abort(applied: str, deploy_dir: Path) -> None:
                 "(SELECT asset_id FROM assets WHERE symbol IN ('E6A', 'E6Q'))"
             )
             conn.execute("DELETE FROM assets WHERE symbol IN ('E6A', 'E6Q')")
+
+
+def test_compressed_data_of_listed_table_does_not_abort(applied: str, deploy_dir: Path) -> None:
+    """Audyt E7 (P3), druga strona: dane kompresji (X_compressed) chunka tabeli z listy konta
+    api z SELECT (także od innego nadającego, którego skrypt nie odbierze) nie przerywają."""
+    sql = (
+        "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; "
+        "CREATE TABLE _timescaledb_internal.e6_ok () INHERITS (public.assets); "
+        "CREATE TABLE _timescaledb_internal.e6_ok_compressed (x int); CREATE ROLE e6_k; "
+        "GRANT USAGE ON SCHEMA _timescaledb_internal TO e6_k; "
+        "GRANT SELECT ON _timescaledb_internal.e6_ok_compressed TO e6_k WITH GRANT OPTION; "
+        "SET ROLE e6_k; "
+        "GRANT SELECT ON _timescaledb_internal.e6_ok_compressed TO goatcash_api; RESET ROLE"
+    )
+    with psycopg.connect(applied, autocommit=True) as conn:
+        for part in sql.split("; "):
+            conn.execute(part)  # type: ignore[arg-type]
+    try:
+        result = run_script(applied, deploy_dir)
+        assert result.returncode == 0, result.stderr
+    finally:
+        for part in (
+            "DROP TABLE _timescaledb_internal.e6_ok_compressed, _timescaledb_internal.e6_ok",
+            "REVOKE USAGE ON SCHEMA _timescaledb_internal FROM e6_k",
+            "DROP ROLE e6_k",
+        ):
+            admin(applied, part)

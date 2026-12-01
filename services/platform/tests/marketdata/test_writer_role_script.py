@@ -477,6 +477,52 @@ def _assertion_setup() -> tuple[str, str, str]:
             "e7_c_compressed DELETE",
         ),
         (
+            # recenzja P3 (W1): dane kompresji chunka tabeli z listy, ale UPDATE na całej tabeli,
+            # a lista daje UPDATE tylko na kolumnie (event_outbox: published_at)
+            "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; "
+            "CREATE TABLE _timescaledb_internal.e7_o () INHERITS (public.event_outbox); "
+            "CREATE TABLE _timescaledb_internal.e7_o_compressed (payload jsonb); "
+            "GRANT SELECT, UPDATE ON _timescaledb_internal.e7_o_compressed TO {acc}",
+            "DROP TABLE _timescaledb_internal.e7_o_compressed, _timescaledb_internal.e7_o",
+            "e7_o_compressed UPDATE",
+        ),
+        (
+            # recenzja P3 (W2): stara nazwa kompresji Timescale bez powiązania z listą
+            "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; "
+            "CREATE TABLE _timescaledb_internal._compressed_hypertable_999 (x text); "
+            "GRANT SELECT ON _timescaledb_internal._compressed_hypertable_999 TO {acc}",
+            "DROP TABLE _timescaledb_internal._compressed_hypertable_999",
+            "_compressed_hypertable_999 SELECT",
+        ),
+        (
+            # recenzja P3 (D2a): chunk X dziedziczy po tabeli o nazwie z listy, ale spoza public
+            "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; CREATE SCHEMA e7_obcy; "
+            "CREATE TABLE e7_obcy.assets (x int); "
+            "CREATE TABLE _timescaledb_internal.e7_q () INHERITS (e7_obcy.assets); "
+            "CREATE TABLE _timescaledb_internal.e7_q_compressed (x int); "
+            "GRANT SELECT ON _timescaledb_internal.e7_q_compressed TO {acc}",
+            "DROP TABLE _timescaledb_internal.e7_q_compressed; DROP SCHEMA e7_obcy CASCADE",
+            "e7_q_compressed SELECT",
+        ),
+        (
+            # recenzja P3 (D2b): chunk X w innym schemacie niż dane kompresji X_compressed
+            "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; CREATE SCHEMA e7_inna; "
+            "CREATE TABLE e7_inna.e7_w () INHERITS (public.assets); "
+            "CREATE TABLE _timescaledb_internal.e7_w_compressed (x int); "
+            "GRANT SELECT ON _timescaledb_internal.e7_w_compressed TO {acc}",
+            "DROP TABLE _timescaledb_internal.e7_w_compressed; DROP SCHEMA e7_inna CASCADE",
+            "e7_w_compressed SELECT",
+        ),
+        (
+            # recenzja P3 (D2d): dane kompresji chunka tabeli spoza listy (dane użytkowników)
+            "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; "
+            "CREATE TABLE _timescaledb_internal.e7_u () INHERITS (public.profiles); "
+            "CREATE TABLE _timescaledb_internal.e7_u_compressed (x int); "
+            "GRANT SELECT ON _timescaledb_internal.e7_u_compressed TO {acc}",
+            "DROP TABLE _timescaledb_internal.e7_u_compressed, _timescaledb_internal.e7_u",
+            "e7_u_compressed SELECT",
+        ),
+        (
             # „chunk” z dozwolonym prawem, ale z opcją GRANT
             "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; "
             "CREATE TABLE _timescaledb_internal.e7_chunk () INHERITS (public.assets); "
