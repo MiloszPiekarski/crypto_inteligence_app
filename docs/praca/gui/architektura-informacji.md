@@ -39,6 +39,13 @@ Na każdym widoku, w tej samej kolejności:
 - **Liczby:** format polski (przecinek dziesiętny, spacja tysięcy), cyfry o stałej szerokości,
   czas w UTC z oznaczeniem strefy.
 
+- **Źródła danych i atrybucja:** widoki ścieżki pracy pokazują wyłącznie dane z OKX i Bybit
+  (cena referencyjna z E4) i wyniki analiz policzone na nich; stopka każdego widoku podaje
+  źródła („OKX, Bybit”). Dane CoinGecko nie są używane w żadnym widoku, więc atrybucji
+  „Data by CoinGecko” (wymóg planu CoinGecko Demo, roadmapa E12b punkt 3) w makietach nie ma.
+  Jeśli E12b albo produkt pokaże dane CoinGecko, atrybucja z linkiem wchodzi do stopki widoku,
+  który z nich korzysta (test w E12b).
+
 ## Dane w widokach: element → źródło → etap
 
 Kolumna „Etap” mówi, kiedy dane będą dostępne w API. Makiety pokazują wszystkie elementy

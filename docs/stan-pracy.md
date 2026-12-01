@@ -36,7 +36,8 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   raport, dokumentacja). Przed pierwszym uruchomieniem workera: szacunek rozmiaru
   `feature_values` po kompresji i przyrostu kopii pgBackRest na R2, potem „tak” właściciela.
 - **E12a (ścieżka pracy):** zakres pracy zakończony 01.12.2026; sprawdzenia E12a PASS na
-  `main` (przebieg 46546482913, `docs/gates/G12p.md`). PR-y: #157 (persony, zadania, architektura informacji,
+  `main` (przebiegi 46546482913 i 46558149186 po poprawkach audytu, `docs/gates/G12p.md`;
+  niezależny audyt 01.12.2026 i PR domknięcia: kontrola makiet, sprostowanie o `gate_pass`). PR-y: #157 (persony, zadania, architektura informacji,
   specyfikacja ekranów i 19 komponentów, tokeny z testem kontrastu i daltonizmu, makiety
   lo-fi, `G12p.yaml` ze wszystkimi kryteriami G12p), #158 (makiety):
   plik w Figma Free <https://www.figma.com/design/lorLyyNtvnq9MW2aEi3Hcd/GoatCash-GUI>,

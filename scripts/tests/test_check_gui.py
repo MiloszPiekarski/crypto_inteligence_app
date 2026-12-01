@@ -1,5 +1,6 @@
 """Testy kompletności projektu GUI (E12a, bramka G12p, F-38) i makiet niskiej wierności."""
 
+import random
 import re
 import shutil
 import struct
@@ -29,21 +30,37 @@ def _edit(path: Path, old: str, new: str) -> None:
     path.write_text(text.replace(old, new, 1), "utf-8")
 
 
-def _png(width: int, height: int = 900) -> bytes:
-    def chunk(kind: bytes, data: bytes) -> bytes:
-        return (
-            struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-        )
+def _chunk(kind: bytes, data: bytes) -> bytes:
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
+
+def _png(width: int, height: int = 900, seed: str = "x", density: float = 0.02) -> bytes:
+    """PNG z blokiem IDAT o zadanej gęstości (B/px); seed daje różną treść plików.
+
+    Kontrola nie dekoduje obrazu, więc wystarczą pseudolosowe bajty o właściwej długości.
+    """
     ihdr = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
-    return cg.PNG_SIGNATURE + chunk(b"IHDR", ihdr) + chunk(b"IEND", b"")
+    idat = random.Random(seed).randbytes(int(width * height * density) + 1)
+    return cg.PNG_SIGNATURE + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
+
+
+def _blank_png(width: int = 1440, height: int = 900) -> bytes:
+    """Prawdziwy, jednolicie biały PNG (RGBA), jak pusta ramka z Figmy."""
+    raw = b"".join(b"\x00" + b"\xff" * width * 4 for _ in range(height))
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    return (
+        cg.PNG_SIGNATURE
+        + _chunk(b"IHDR", ihdr)
+        + _chunk(b"IDAT", zlib.compress(raw, 9))
+        + _chunk(b"IEND", b"")
+    )
 
 
 def _exports(gui: Path, width: int = 1440) -> None:
     for rel in cg.expected_exports(cg.load_manifest(gui)):
         p = gui / rel
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(b"%PDF-1.7\n" if rel.endswith(".pdf") else _png(width))
+        p.write_bytes(b"%PDF-1.7\n" if rel.endswith(".pdf") else _png(width, seed=rel))
     _edit(
         gui / "README.md",
         "Link (tylko do podglądu)",
@@ -160,7 +177,11 @@ def test_mutation_lofi_invalid_xml(gui: Path) -> None:
 
 
 def test_mutation_readme_link(gui: Path) -> None:
-    _edit(gui / "README.md", "](komponenty.md)", "](komponent.md)")
+    # Wszystkie wystąpienia: README odsyła do komponenty.md także z tabeli decyzji.
+    readme = gui / "README.md"
+    text = readme.read_text("utf-8")
+    assert "](komponenty.md)" in text
+    readme.write_text(text.replace("](komponenty.md)", "](komponent.md)"), "utf-8")
     assert any("README.md: brak odnośnika do komponenty.md" in e for e in cg.check_spec(gui))
 
 
@@ -213,6 +234,42 @@ def test_mutation_export_narrow(gui: Path) -> None:
     _exports(gui)
     (gui / "eksport" / "hifi" / "aktywo-dane.png").write_bytes(_png(1280))
     assert any("aktywo-dane.png: szerokość 1280" in e for e in cg.check_exports(gui))
+
+
+def test_mutation_export_duplicate(gui: Path) -> None:
+    _exports(gui)
+    src = gui / "eksport" / "hifi" / "przeglad-ladowanie.png"
+    shutil.copyfile(src, gui / "eksport" / "hifi" / "metody-dane.png")
+    errors = cg.check_exports(gui)
+    assert any("metody-dane.png: ta sama treść co" in e for e in errors)
+
+
+def test_mutation_export_blank(gui: Path) -> None:
+    _exports(gui)
+    (gui / "eksport" / "hifi" / "metody-dane.png").write_bytes(_blank_png())
+    assert any("metody-dane.png: obraz prawie pusty" in e for e in cg.check_exports(gui))
+
+
+def test_mutation_export_too_short(gui: Path) -> None:
+    _exports(gui)
+    (gui / "eksport" / "lofi" / "aktywo.png").write_bytes(_png(1440, 10, seed="krótki"))
+    assert any("aktywo.png: wysokość 10 px" in e for e in cg.check_exports(gui))
+
+
+def test_blank_png_below_density_and_real_exports_above() -> None:
+    """Próg gęstości rozdziela pusty obraz i najrzadszą prawdziwą makietę (szkielety)."""
+    blank = _blank_png(1440, 720)
+    idat = cg.png_idat_bytes(blank)
+    assert idat is not None
+    assert idat / (1440 * 720) < cg.MIN_IDAT_BYTES_PER_PX
+    real = sorted((cg.GUI / "eksport").glob("*/*.png"))
+    assert len(real) == 17
+    for path in real:
+        size = cg.png_size(path)
+        assert size is not None
+        idat = cg.png_idat_bytes(path.read_bytes())
+        assert idat is not None
+        assert idat / (size[0] * size[1]) >= 2 * cg.MIN_IDAT_BYTES_PER_PX
 
 
 def test_mutation_export_not_png_or_pdf(gui: Path) -> None:
@@ -283,3 +340,39 @@ def test_lofi_svg_bez_zwijanych_spacji() -> None:
     for view in ("przeglad", "aktywo", "laboratorium", "metody"):
         text = (cg.GUI / "lofi" / f"{view}.svg").read_text("utf-8")
         assert re.search(r">[^<]*  [^<]*</text>", text) is None, view
+
+
+def test_mutation_export_padded_blank(gui: Path) -> None:
+    """Pusty obraz „napompowany” blokiem pomocniczym nie przechodzi: liczy się tylko IDAT."""
+    _exports(gui)
+    blank = _blank_png()
+    pad = _chunk(b"tEXt", b"Comment\x00" + random.Random(1).randbytes(200_000))
+    padded = blank[:-12] + pad + blank[-12:]
+    (gui / "eksport" / "hifi" / "metody-dane.png").write_bytes(padded)
+    assert any("metody-dane.png: obraz prawie pusty" in e for e in cg.check_exports(gui))
+
+
+def test_mutation_export_truncated(gui: Path) -> None:
+    """Obcięty eksport: blok IDAT deklaruje 500 000 B, a w pliku jest 10 (przegląd PR #163)."""
+    _exports(gui)
+    ihdr = struct.pack(">IIBBBBB", 1440, 900, 8, 6, 0, 0, 0)
+    head = cg.PNG_SIGNATURE + _chunk(b"IHDR", ihdr)
+    truncated = head + struct.pack(">I", 500_000) + b"IDAT" + bytes(10)
+    (gui / "eksport" / "hifi" / "aktywo-dane.png").write_bytes(truncated)
+    assert any("aktywo-dane.png: uszkodzony PNG" in e for e in cg.check_exports(gui))
+
+
+def test_mutation_export_bad_crc(gui: Path) -> None:
+    _exports(gui)
+    path = gui / "eksport" / "hifi" / "aktywo-dane.png"
+    data = bytearray(path.read_bytes())
+    data[-20] ^= 0xFF  # bajt danych IDAT (przed CRC IDAT i blokiem IEND): CRC się nie zgadza
+    path.write_bytes(bytes(data))
+    assert any("aktywo-dane.png: uszkodzony PNG" in e for e in cg.check_exports(gui))
+
+
+def test_mutation_export_missing_iend(gui: Path) -> None:
+    _exports(gui)
+    path = gui / "eksport" / "hifi" / "aktywo-dane.png"
+    path.write_bytes(path.read_bytes()[:-12])
+    assert any("aktywo-dane.png: uszkodzony PNG" in e for e in cg.check_exports(gui))

@@ -264,3 +264,15 @@ jak tego unikamy.
 - Audyt zamknięcia E12a robiła ta sama sesja, która zbudowała makiety (zastrzeżone
   w raporcie); znalazła 3 usterki, których wcześniej nie widziała → przy następnym etapie
   zamykający audyt robi osobna sesja (nowa rozmowa bez kontekstu budowy).
+- Raport G12p twierdził, że „`gate_pass.py` wymaga zielonego joba”; niezależny audyt uruchomił
+  skrypt na przebiegu z czerwoną bramką i plik dowodu powstał (blokuje dopiero `gate-guard`)
+  → twierdzenie o zachowaniu kontroli zapisujemy dopiero po uruchomieniu tej kontroli na
+  przypadku, który ma odrzucić.
+- `gui-mockups` sprawdzał nazwę, szerokość i nagłówek PNG, więc przepuszczał pusty biały obraz
+  i ekran skopiowany z innego widoku; obrazy oglądał tylko człowiek → kontrola pliku-dowodu
+  sprawdza też, że treść jest różna i niepusta (tu: SHA-256, wysokość, gęstość IDAT), a w
+  mutacjach podstawiamy plik poprawny formalnie, ale bez treści.
+- Po scaleniu #160 `main` został czerwony (chwilowy błąd G3) i nikt tego nie zauważył, a
+  dokumenty cytowały dowód sprzed poprawek → po każdym scaleniu sprawdzamy przebieg na `main`
+  (i wdrożenie) i ponawiamy raz przy błędzie chwilowym; dowód cytujemy z przebiegu na
+  ostatnim commicie, którego dotyczy.
