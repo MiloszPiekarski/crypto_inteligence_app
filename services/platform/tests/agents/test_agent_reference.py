@@ -41,6 +41,7 @@ from goatcash.agents.api import (
     GaussianHMM,
     Panel,
     backcast,
+    ewma_next_variance,
     ewma_variance,
     find_analogs,
     fit_garch,
@@ -113,6 +114,21 @@ def test_ewma_equals_arch_and_hand_loop(seed: int) -> None:
     for x in r[:-1]:
         hand.append(0.94 * hand[-1] + 0.06 * x * x)
     assert np.max(np.abs(ours - np.asarray(hand)) / ours) < ARCH_TOL
+
+
+@pytest.mark.parametrize("seed", [4, 5])
+def test_ewma_next_variance_equals_arch_forecast_and_hand_loop(seed: int) -> None:
+    """Audyt E7 (D1): prognoza wariancji na następną godzinę, z której agent Ryzyko liczy
+    σ24 EWMA = √(24 σ²_(n+1)): wzorzec `arch` (forecast, horyzont 1) i pętla ręczna."""
+    r = _garch_series(800, seed)
+    ours = ewma_next_variance(r, 0.94)
+    fit = ZeroMean(r, volatility=EWMAVariance(0.94), distribution=Normal(), rescale=False).fix([])
+    ref = float(np.asarray(fit.forecast(horizon=1, reindex=False).variance)[-1, 0])
+    assert abs(ours - ref) / ref < ARCH_TOL
+    hand = backcast(r)
+    for x in r:
+        hand = 0.94 * hand + 0.06 * x * x
+    assert abs(ours - hand) / hand < ARCH_TOL
 
 
 @pytest.mark.parametrize("seed", [6, 7, 8, 9])
@@ -400,3 +416,33 @@ def test_find_analogs_equals_brute_force_over_panel() -> None:
     assert got.bases == [s[2] for s in scored]
     assert got.returns.tolist() == [s[3] for s in scored]
     assert all(w + 24 * H <= t for w in got.as_of_ms)
+
+
+def test_trend_design_equals_hand_formula() -> None:
+    """Audyt E7 (D3): zmienne regresji Trendu liczone ręcznie z cech fs-1p:
+    x1 = ema_20_dist / σ24, x2 = ema_50_slope_24h / σ24, x3 = ADX14 / 100 · znak(x2);
+    σ24 ≤ 0 albo NaN → wiersz NaN."""
+    import random  # noqa: PLC0415
+
+    from goatcash.agents.api import FEATURE_INDEX, trend_design  # noqa: PLC0415
+    from goatcash.features.api import FEATURE_NAMES  # noqa: PLC0415
+
+    rng = random.Random(3)
+    rows: list[list[float]] = []
+    for k in range(200):
+        row = [rng.uniform(-1.0, 1.0) for _ in FEATURE_NAMES]
+        row[FEATURE_INDEX["adx_14"]] = rng.uniform(5.0, 60.0)
+        row[FEATURE_INDEX["vol_realized_24h"]] = rng.uniform(0.001, 0.1) if k % 10 else 0.0
+        rows.append(row)
+    got = trend_design(np.asarray(rows))
+    for row, x in zip(rows, got, strict=True):
+        vol = row[FEATURE_INDEX["vol_realized_24h"]]
+        if vol <= 0:
+            assert all(math.isnan(float(v)) for v in x)
+            continue
+        dist = row[FEATURE_INDEX["ema_20_dist"]]
+        slope = row[FEATURE_INDEX["ema_50_slope_24h"]]
+        adx = row[FEATURE_INDEX["adx_14"]]
+        sign = 1.0 if slope > 0 else (-1.0 if slope < 0 else 0.0)
+        hand = [dist / vol, slope / vol, adx / 100.0 * sign]
+        assert [float(v) for v in x] == pytest.approx(hand, rel=1e-15, abs=1e-15)

@@ -25,7 +25,8 @@
 #   - uprawnienie do tabeli albo kolumny spoza listy (także DELETE, TRUNCATE, REFERENCES,
 #     TRIGGER, MAINTAIN od PG17) i jakakolwiek opcja GRANT (recenzja #165, M1, M2);
 #   - w _timescaledb_internal wpis ACL konta, który nie jest uprawnieniem z listy na chunku
-#     tabeli z listy (albo SELECT/INSERT/UPDATE na danych kompresji Timescale) (recenzja, I1);
+#     tabeli z listy albo na danych kompresji takiego chunka (X_compressed), z ograniczeniem
+#     do kolumn (recenzja #165: I1; recenzja P3 po audycie E7);
 #   - sekwencja, schemat bot, CREATE w schemacie, funkcja SECURITY DEFINER spoza rozszerzeń
 #     z EXECUTE dla konta (recenzja, M3);
 #   - własność obiektu albo uprawnienie do funkcji, bazy, parametru (pg_shdepend, cały klaster);
@@ -178,9 +179,11 @@ BEGIN
         RAISE EXCEPTION '%: nadmiarowe uprawnienie (%)', acc, bad;
     END IF;
     -- _timescaledb_internal (chunki hypertable i dane kompresji; Timescale przenosi tam GRANT
-    -- z hypertable): każdy wpis ACL konta na tabeli albo kolumnie musi być prawem z listy na
-    -- chunku tabeli z listy (rodzic w pg_inherits), albo SELECT/INSERT/UPDATE na danych
-    -- kompresji; bez opcji GRANT. Kopia danych użytkowników w tym schemacie nie przejdzie.
+    -- z hypertable): każdy wpis ACL konta na tabeli albo kolumnie musi być prawem z listy (z
+    -- ograniczeniem do kolumn) na chunku tabeli z listy (rodzic w pg_inherits) albo na danych
+    -- kompresji takiego chunka (tabela X_compressed obok chunka X); bez opcji GRANT. Wiązanie
+    -- po nazwie łapie przypadkowe nadanie; tabelę w tym schemacie tworzy tylko właściciel
+    -- rozszerzenia albo superużytkownik (recenzja P3, audyt E7).
     SELECT format('_timescaledb_internal.%I%s %s', c.relname,
                   coalesce('.' || quote_ident(x.col), ''), x.privilege_type) INTO bad
     FROM pg_class c
@@ -206,20 +209,16 @@ BEGIN
       AND (x.is_grantable OR NOT coalesce(
           (par.parent_schema = 'public'
            AND pg_temp.writer_allowed(par.parent, x.privilege_type, x.col))
-          OR (x.privilege_type IN ('SELECT', 'INSERT', 'UPDATE')
-              AND (c.relname LIKE '\_compressed\_hypertable\_%'
-                   OR (par.parent_schema = '_timescaledb_internal'
-                       AND par.parent LIKE '\_compressed\_hypertable\_%')))
-          -- nowsze Timescale: dane kompresji chunka X to tabela X_compressed bez dziedziczenia;
-          -- X musi być chunkiem tabeli z listy, a prawo prawem z listy dla tej tabeli
+          -- dane kompresji chunka X to tabela X_compressed bez dziedziczenia; X musi być
+          -- chunkiem tabeli z listy, a prawo (i kolumna) prawem z listy dla tej tabeli
           OR (c.relname LIKE '%\_compressed' AND EXISTS (
               SELECT FROM pg_class src
               JOIN pg_inherits i ON i.inhrelid = src.oid
               JOIN pg_class pc ON pc.oid = i.inhparent
               JOIN pg_namespace pn ON pn.oid = pc.relnamespace AND pn.nspname = 'public'
-              JOIN writer_grants g ON g.rel = pc.relname AND g.priv = x.privilege_type
               WHERE src.relnamespace = c.relnamespace
-                AND src.relname = left(c.relname, -length('_compressed')))), false))
+                AND src.relname = left(c.relname, -length('_compressed'))
+                AND pg_temp.writer_allowed(pc.relname, x.privilege_type, x.col))), false))
     LIMIT 1;
     IF bad IS NOT NULL THEN
         RAISE EXCEPTION '%: nadmiarowe uprawnienie (%)', acc, bad;

@@ -229,15 +229,13 @@ Decyzje właściciela do planu (22.11.2026):
 
 ## Otwarte sprawy
 
-- #141 (30.11.2026, decyzja właściciela „zróbmy co się da”): `ingest` łączy się kontem
-  `goatcash_ingest` (członek tylko `goatcash_app` i `goatcash_readonly`), migracje osobną
-  usługą `migrate`; recenzja zmiany sekretów jak w E6. #139 (kolektor OTel jako root widzi
+- #141 i #155 zamknięte: `ingest` łączy się kontem `goatcash_ingest` z jawnymi uprawnieniami
+  do tabel i kolumn, bez ról grupowych (#165, E7; ADR-0002), migracje osobną usługą `migrate`.
+  #139 (kolektor OTel jako root widzi
   sekrety kontenerów) wymaga przebudowy sekretów na pliki zamiast zmiennych środowiska
   (Postgres, pgBackRest, eksporter, api, ingest): do decyzji właściciela; #140 na produkt.
   Recenzja #154: luki asercji (opcja ADMIN członkostwa, własność obiektów, uprawnienia do
-  funkcji, bazy, parametrów, uprawnienia domyślne) poprawione w obu skryptach kont (`pg_shdepend`);
-  #155: `goatcash_app` ma więcej, niż ingest potrzebuje (dane użytkowników, tabele bota),
-  osobna rola `goatcash_marketdata` do decyzji (najlepiej przy E7).
+  funkcji, bazy, parametrów, uprawnienia domyślne) poprawione w obu skryptach kont (`pg_shdepend`).
 - Dependabot: przypomnienia w sesji E6 na 1.12 (#148 ccxt), 6.12 (#149 ta-lib, #150
   Schemathesis), 8.12 (#145, #146 uv); #151 i #147 można scalić od razu (wersje > 2 tygodni);
   #144 (akcja Tailscale): data wydania niesprawdzona.
@@ -260,8 +258,8 @@ Decyzje właściciela do planu (22.11.2026):
   „Missing expected 'results' in ansible-galaxy cache”; inne PR-y z tej samej chwili
   zielone): ponowić przebieg.
 - E6: zgłoszenia `tech-debt` z recenzji zmiany sekretów: #139 (kolektor OTel jako root widzi
-  sekrety kontenerów), #140 (konto api: tabele tymczasowe i large objects), #141 (`ingest`
-  łączy się kontem `postgres` z `SET ROLE`). Gałęzie `claude/E6-api-odczyt`,
+  sekrety kontenerów), #140 (konto api: tabele tymczasowe i large objects); #141 zamknięte
+  (E7, #165). Gałęzie `claude/E6-api-odczyt`,
   `claude/E6-cache-valkey`, `claude/E6-g6p` do usunięcia po scaleniu (jeśli GitHub nie usunie
   ich sam).
 - Podpis PR asystenta: commit podpisany przez GitHuba z sesji w chmurze nie jest możliwy

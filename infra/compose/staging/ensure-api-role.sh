@@ -108,8 +108,9 @@ BEGIN
         RAISE EXCEPTION 'goatcash_api: nadmiarowe uprawnienia (opcja GRANT albo MAINTAIN)';
     END IF;
     -- _timescaledb_internal (recenzja #165, I1): wpis ACL konta tylko SELECT bez opcji GRANT
-    -- na chunku tabeli z listy (rodzic w pg_inherits) albo na danych kompresji Timescale;
-    -- kopia danych użytkowników w tym schemacie nie przejdzie
+    -- na chunku tabeli z listy (rodzic w pg_inherits) albo na danych kompresji takiego chunka
+    -- (X_compressed obok chunka X); wiązanie po nazwie łapie przypadkowe nadanie, tabelę w tym
+    -- schemacie tworzy tylko właściciel rozszerzenia albo superużytkownik (recenzja P3)
     IF EXISTS (
         SELECT FROM pg_class c
         JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = '_timescaledb_internal'
@@ -131,11 +132,8 @@ BEGIN
         WHERE x.grantee = 'goatcash_api'::regrole
           AND (x.is_grantable OR x.privilege_type <> 'SELECT' OR NOT coalesce(
               (par.parent_schema = 'public' AND par.parent = ANY (market))
-              OR c.relname LIKE '\_compressed\_hypertable\_%'
-              OR (par.parent_schema = '_timescaledb_internal'
-                  AND par.parent LIKE '\_compressed\_hypertable\_%')
-              -- nowsze Timescale: dane kompresji chunka X to tabela X_compressed bez
-              -- dziedziczenia; X musi być chunkiem tabeli z listy
+              -- dane kompresji chunka X to tabela X_compressed bez dziedziczenia; X musi być
+              -- chunkiem tabeli z listy
               OR (c.relname LIKE '%\_compressed' AND EXISTS (
                   SELECT FROM pg_class src
                   JOIN pg_inherits i ON i.inhrelid = src.oid

@@ -14,7 +14,7 @@
   odniesienia (agent z ECE > 0,05 oznaczony jako eksperymentalny). Wymagania F-12, F-13
   (`work_target` w `docs/wymagania.yaml`).
 - **Definicja automatu:** [`gates/G7p.yaml`](../../gates/G7p.yaml) (7 sprawdzeń, raport, blok
-  `evidence` z `agents-report.yml`), uruchomienie `make gate G=7p`. Od tego PR job „8 bramka
+  `evidence` z `agents-report.yml`), uruchomienie `make gate G=7p`. Od PR #168 job „8 bramka
   G7p” jest w macierzy joba `gate` i w `ci-ok` (ochrona przed regresją), jak G1–G6p.
 
 ## Dowód (G7p.passed.json)
@@ -44,7 +44,26 @@ sprawdzone przed scaleniem:
 (kontrakt dowodu, zapis przed faktem, wzory metryk, agenci, GARCH, HMM, kNN, panel, kalibracja,
 worker) — 33 wykryte na kodzie z `main`; mutacja „analogia kończąca się po `as_of`” przeżyła,
 bo warunek czasu był drugą warstwą ochrony (panel obcięty do `as_of` i tak dawał `NaN`).
-Dodany test `find_analogs` na pełnym panelu: 34/34. Mutacje skryptów kont bazy: PR #165.
+Dodany test `find_analogs` na pełnym panelu: 34/34 w tym zestawie, co nie znaczy pełnego
+pokrycia. Niezależny audyt E7 (osobny agent bez kontekstu budowy, 1.12.2026) zrobił własne
+41 mutacji: 35 wykrytych, 6 przeżyło (mnożniki Ryzyka: z o wyniku nieznanym w T i zwrot
+z 23 h; prognoza EWMA; częstość wzrostów w stanie HMM; zmienne Trendu; reguła `_compressed`
+w skrypcie konta api). PR poprawek audytu (`claude/E7-poprawki-audytu`) dodał testy, które je
+wykrywają (6/6, sprawdzone mutacją). Mutacje skryptów kont bazy: PR #165 i PR poprawek audytu.
+
+Krótka niezależna recenzja reguły `_compressed` (osobny agent, 1.12.2026, zgoda właściciela):
+W1 w skrypcie konta workera/ingest reguła danych kompresji pomijała ograniczenie do kolumn
+(UPDATE na całej `X_compressed` przechodził, choć lista daje UPDATE tylko na kolumnie);
+W2 stara reguła `_compressed_hypertable_%` dopuszczała SELECT/INSERT/UPDATE bez wiązania
+z tabelą z listy i nie miała testu; D1 komentarz przeceniał ochronę; D2 brak przypadków
+testowych (rodzic o nazwie z listy spoza `public`, chunk w innym schemacie niż
+`X_compressed`, ograniczenie kolumn, chunk tabeli spoza listy, stara nazwa) i dwie mutacje
+przeżywały. Poprawione w tym samym PR: reguła sprawdza prawo i kolumnę funkcją listy
+(`writer_allowed`), stara reguła usunięta z obu skryptów (obraz CI nazywa dane kompresji
+`X_compressed`; test `test_hypertable_chunks_and_compression_do_not_abort` na Timescale),
+komentarze złagodzone, przypadki (a)–(e) dodane w testach obu kont. Mutacje recenzji
+(bez `public`, bez wiązania schematu, stary JOIN bez kolumn, przywrócona stara reguła, lista
+pominięta) w obu skryptach: 8/8 wykrytych.
 
 ## Raport kalibracji walk-forward na danych staging (przebieg 46665816860)
 
@@ -75,8 +94,21 @@ punktu odniesienia decyduje fuzja (E9, wiersz „Porównanie z punktami odniesie
 E7). Agent Ryzyko ma skalibrowane przedziały: pokrycie 89,1% (cel 90%) i 48,2% (cel 50%),
 w reżimach 87,3–90,5% (interpretacja 3: mnożniki z historii zamiast rozkładu normalnego).
 Per reżim (raport): Brier Trendu 0,2490–0,2514, Historycznego 0,2562–0,2579; najsłabiej
-`trend_down` (ECE Trendu 0,045). Trend ma wartość opisową (fakty: odległość od EMA, nachylenie,
-ADX), nie przewagę w kierunku; to wynik, który praca opisuje jako ograniczenie, nie błąd.
+`trend_down` (ECE Trendu 0,045).
+
+**Trend na prawdziwych danych działa przeciwnie do trendu** (ustalenie audytu E7, sprawdzone
+osobnym pomiarem). Regresja dopasowana na danych staging ma ujemne współczynniki przy odległości
+od EMA 20 i nachyleniu EMA 50 (−0,063 i −0,039 na zmiennych standaryzowanych, ADX z kierunkiem
++0,003; `params.json`, sekcja `trend`): po wzrostach 24 h częściej przychodził spadek (powrót
+do średniej), więc model obniża `p_up` w trendzie wzrostowym. Pomiar na 60 idealnych trendach
+syntetycznych (generator testu właściwości): wzrostowe `p_up` 0,351–0,442 (0 z 30 powyżej 0,5),
+spadkowe 0,552–0,634 (30 z 30). Kryterium G7p (decyzja 3) jest spełnione dosłownie, bo
+właściwość jest sprawdzana na agencie skalibrowanym na historii syntetycznej; agent
+produkcyjny tej właściwości nie ma. Status zostaje `active` (decyzja właściciela po audycie
+1.12.2026: reguła „eksperymentalny” to ECE > 0,05, a Trend ma 0,021); nazwa „Trend” opisuje
+wejścia, nie kierunek prognozy. Wniosek dla E9 i E12b: fuzja i interfejs nie mogą traktować
+`p_up` Trendu jako „potwierdzenia trendu”; o wadze decyduje Brier względem punktów odniesienia
+(0,2504 przy 0,2500, czyli bez przewagi).
 
 ## Decyzje i interpretacje właściciela
 
@@ -93,6 +125,25 @@ przez właściciela przy PR #161 („Zatwierdzam 1–3”, 1.12.2026):
 3. **Mnożniki kwantyli agenta Ryzyko z historii** (kwantyle z = r24 / σ24, przy < 200
    prognozach rozkład normalny); wynik pokrycia w raporcie wyżej.
 
+## Zgody właściciela i szacunki (zapis w repo, audyt E7: P4)
+
+- **Pełne przeliczenie cech na staging (decyzja 9):** szacunek przed „tak” (opis PR #165,
+  1.12.2026, NIESPRAWDZONE na Timescale): 20 par × ok. 34 tys. godzin × 19 cech ≈ 12,9 mln
+  wierszy, ok. 2,7 GB przed kompresją (pomiar lokalny 211 B na wiersz z indeksami, Postgres 16
+  bez Timescale), ok. 0,3–0,5 GB po kompresji Timescale (chunki starsze niż 90 dni); przyrost
+  kopii pgBackRest w R2 typowo +2–3 GB, najgorzej +4–5,5 GB przy retencji 30 dni (darmowe
+  10 GB); czas ok. 20–30 min. Stan R2 przed zgodą (zrzut panelu Cloudflare od właściciela,
+  1.12.2026): 467,55 MB. Zgoda właściciela: „tak” 1.12.2026 przed scaleniem #165. Pomiar po
+  fakcie (rozmiar `feature_values` i R2): NIESPRAWDZONE w chwili zamknięcia (sekcja niżej).
+- **Domknięcie E7 (po weryfikacji 1.12.2026):** zgody a) pierwsze uruchomienie
+  `agents-report.yml` na serwerze (przebieg 46665816860), b) włączenie Trendu, Ryzyka i Reżimu
+  na staging przez `params.json` (#168, wdrożenie 46722721936), c) drugi przebieg
+  `agents-report.yml` jako dowód (46726507020). Koszt: bez opłat w chmurze (Actions w repo
+  publicznym, jednorazowy kontener na serwerze).
+- **Poprawki po audycie E7 (1.12.2026):** właściciel zaakceptował wszystkie ustalenia
+  i rekomendacje („akceptuję co trzeba”): Trend `active` z uczciwym opisem, krótka niezależna
+  recenzja reguły `_compressed`, konto raportu bez zmian (niżej).
+
 ## Odstępstwa (jawne)
 
 - Evaluator w procesie `worker` co godzinę, bez procesu `scheduler` (decyzja 7; odstępstwo od
@@ -105,6 +156,16 @@ przez właściciela przy PR #161 („Zatwierdzam 1–3”, 1.12.2026):
 - Konta bazy `goatcash_ingest` i `goatcash_worker` z jawnymi uprawnieniami do tabel i kolumn
   (#155, decyzja 5, ADR-0002); wdrożenie #165 bez działającego rollbacku do starszego obrazu
   (opis w `deploy.sh`).
+- Konto raportu `agents-report.yml` to `goatcash_worker` (ma INSERT i UPDATE na tabelach
+  workera) w sesji `default_transaction_read_only`, a nie osobne konto tylko z SELECT; sesja
+  tylko do odczytu to ustawienie, nie uprawnienie (audyt E7: D4). Decyzja właściciela po
+  audycie 1.12.2026: bez zmiany (osobne konto = kolejna zmiana uprawnień z recenzją);
+  warunek decyzji 1 („bez `goatcash_readonly`”) spełniony.
+- „Zapis przed faktem” w Ledgerze znaczy „przed końcem horyzontu”: worker odrzuca zdarzenie,
+  gdy `as_of + 24 h ≤ teraz`, ale dowód policzony z opóźnieniem (np. po zaległościach
+  w strumieniu) może trafić do Ledgera i metryk na żywo do ok. 24 h po `as_of` (audyt E7: D5).
+  Treść dowodu jest point-in-time (`MarketView(as_of)`), więc to nie jest zaglądanie
+  w przyszłość, ale czas zapisu nie jest gwarantowany bliski `as_of`.
 
 ## Czego nie sprawdzono (ścieżka produktu albo dalsza praca)
 
@@ -122,4 +183,4 @@ przez właściciela przy PR #161 („Zatwierdzam 1–3”, 1.12.2026):
 | --- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
 | 1   | `claude/E7-agenci-ledger` | moduły `agents` i `ledger`: klasa `Agent`, rejestr YAML, 4 agentów i 2 punkty odniesienia, Ledger i metryki, kalibracja walk-forward, `evidence.published` v2, `gates/G7p.yaml`, `gate-next` | ✅ #161 |
 | 2   | `claude/E7-worker-api`    | migracja 0006, zapis w Postgresie, worker na staging, endpointy, konta bazy z jawnymi uprawnieniami (#155, niezależna recenzja), `agents-report.yml`, check `database`                       | ✅ #165 |
-| 3   | `claude/E7-domkniecie`    | parametry i raport z kalibracji na staging, test analogii na pełnym panelu, G7p w `ci-ok`, ten raport, dokumentacja etapu                                                                    | ten PR  |
+| 3   | `claude/E7-domkniecie`    | parametry i raport z kalibracji na staging, test analogii na pełnym panelu, G7p w `ci-ok`, ten raport, dokumentacja etapu                                                                    | ✅ #168 |
