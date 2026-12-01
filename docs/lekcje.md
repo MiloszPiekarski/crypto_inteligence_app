@@ -277,3 +277,7 @@ jak tego unikamy.
   dokumenty cytowały dowód sprzed poprawek → po każdym scaleniu sprawdzamy przebieg na `main`
   (i wdrożenie) i ponawiamy raz przy błędzie chwilowym; dowód cytujemy z przebiegu na
   ostatnim commicie, którego dotyczy.
+- PR domknięcia E12a był podpisywany trzy razy: raz przez poprawkę z przeglądu (nowy commit),
+  raz przez scalenie innego PR (#161, E7) w trakcie podpisu → przed podpisem czekamy, aż
+  przegląd automatyczny skończy i jego wątki są rozwiązane, a przy dwóch etapach naraz
+  właściciel scala według uzgodnionej kolejności (najpierw PR, który jest już podpisywany).
