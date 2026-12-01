@@ -1,0 +1,108 @@
+# Rejestr agentów analitycznych (roadmapa E7, zakres 1; ścieżka pracy: ADR-0008, bramka G7p).
+#
+# Każdy agent: nazwa (jak w kontrakcie Evidence v1: agent.name), wersja (semver: zmiana
+# metody albo hiperparametru = nowa wersja; test pilnuje, że skrót hiperparametrów jest
+# zapisany przy wersji), opis dla GUI i /v1/agents, horyzonty (24 h = "1d" w kontrakcie),
+# cechy fs-1p, których agent używa, i hiperparametry. Parametry dopasowane na danych
+# (kalibracja walk-forward) nie są tutaj: są w artefakcie parametrów ze skrótem danych.
+# Wzory i uzasadnienia: docs/praca/metody.md (sekcja 3, przy domknięciu E7).
+version: 1
+agents:
+  - name: trend
+    version: 1.0.0
+    kind: trend
+    calibrated: true
+    description: >-
+      Trend: odległość ceny od EMA 20, nachylenie EMA 50 z 24 h i siła trendu ADX 14
+      (znormalizowane zmiennością 24 h) → szansa wzrostu w 24 h z regresji logistycznej
+      dopasowanej na historii.
+    horizons: ["1d"]
+    required_features: [ema_20_dist, ema_50_slope_24h, adx_14, vol_realized_24h]
+    hyperparameters:
+      c: 1.0
+    hyperparameters_hash: eee601b857f578b0
+  - name: risk
+    version: 1.0.0
+    kind: risk
+    calibrated: true
+    description: >-
+      Ryzyko i zmienność: GARCH(1,1) i EWMA na zwrotach godzinowych z ostatnich 1000 h →
+      kwantyle zwrotu w 24 h, VaR 95% i CVaR 95%; mnożniki kwantyli dopasowane na historii.
+    horizons: ["1d"]
+    required_features: []
+    hyperparameters:
+      window_hours: 1000
+      min_returns: 500
+      ewma_lambda: 0.94
+    hyperparameters_hash: 8dbba51dd58b4570
+  - name: regime
+    version: 1.0.0
+    kind: regime
+    calibrated: true
+    description: >-
+      Reżim rynku: ukryty model Markowa z 5 stanami na zwrocie i zmienności z 24 h (kroki
+      co 24 h), etykiety stanów po średniej i wariancji zwrotu, filtr online; szansa wzrostu
+      = częstość wzrostów w stanie dopasowana na historii.
+    horizons: ["1d"]
+    required_features: [ret_log_24h, vol_realized_24h]
+    hyperparameters:
+      n_states: 5
+      steps: 120
+      min_observed: 30
+    hyperparameters_hash: f30d2144cf4cdc79
+  - name: historical
+    version: 1.0.0
+    kind: historical
+    calibrated: false
+    description: >-
+      Historyczny: k najbliższych sytuacji (wszystkie pary) w przestrzeni znormalizowanych
+      cech fs-1p, wyłącznie zakończonych przed chwilą oceny (odstęp 24 h); szansa wzrostu
+      i kwantyle zwrotu z wyników tych analogii.
+    horizons: ["1d"]
+    required_features:
+      [
+        ret_log_1h,
+        ret_log_4h,
+        ret_log_24h,
+        ret_log_168h,
+        vol_realized_24h,
+        vol_parkinson_24h,
+        atr_14_rel,
+        rsi_14,
+        macd_rel,
+        macd_hist_rel,
+        adx_14,
+        ema_20_dist,
+        ema_50_slope_24h,
+        bb_pctb_20,
+        bb_width_20,
+        zscore_close_168h,
+        donchian_pos_168h,
+        volume_rel_168h,
+      ]
+    hyperparameters:
+      k: 50
+      min_library: 200
+    hyperparameters_hash: c23f6095684bfb6a
+  - name: baseline_50
+    version: 1.0.0
+    kind: baseline_50
+    calibrated: false
+    description: >-
+      Punkt odniesienia: stała szansa wzrostu 50% (rzut monetą).
+    horizons: ["1d"]
+    required_features: []
+    hyperparameters: {}
+    hyperparameters_hash: 77d50c9b4b932f2b
+  - name: baseline_freq
+    version: 1.0.0
+    kind: baseline_freq
+    calibrated: false
+    description: >-
+      Punkt odniesienia: historyczna częstość wzrostów pary w 24 h (wszystkie zakończone
+      okna przed chwilą oceny, z poprawką Laplace'a).
+    horizons: ["1d"]
+    required_features: []
+    hyperparameters:
+      min_windows: 720
+    hyperparameters_hash: 22b9624e0cabbf64

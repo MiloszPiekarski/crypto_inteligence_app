@@ -116,6 +116,14 @@ na runnerach macOS). Wartości z TA-Lib i test point-in-time przechodzą na obu 
   sprzed aktualizacji widzi lukę zamiast wcześniejszej wersji świecy. Bez zaglądania
   w przyszłość, ale nie dokładnie „jak wiedzieliśmy wtedy”; rozwiązanie do decyzji przed
   workerem w E7 (`docs/stan-pracy.md`, otwarte sprawy).
+  **Decyzja właściciela 1.12.2026 (E7), korekta rekomendacji audytu E5:** bez zmiany w E7,
+  wersje świec (historia każdej wersji `candles_ref` z chwilą zapisu) w ścieżce produktu,
+  razem z testem live vs replay przez 7 dni. Rekomendacja audytu (`first_ingested_at`)
+  odrzucona: kolumna z chwilą pierwszego zapisu przy wartościach z ostatniej wersji pokazałaby
+  w replay poprawioną cenę już przed jej poprawką, czyli zaglądanie w przyszłość wartości;
+  obecne zachowanie (luka do chwili aktualizacji) jest zachowawcze i bez przecieku. E7 nie
+  używa replay z `known_at`: worker działa na żywo, a kalibracja walk-forward liczy historię
+  bez `known_at` (decyzja 2 karty E5).
 - **Dowód w PR zamykającym:** jak przy G4p, część CI dowodu pochodzi z przebiegu na `main`
   sprzed PR zamykającego (job „8 bramka G5p” był wtedy w `gate-next`), a plik dowodu jest
   w tym samym PR; procedura w `docs/start-nowej-rozmowy.md` mówi o pliku po scaleniu.

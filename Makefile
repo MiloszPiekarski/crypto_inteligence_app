@@ -3,7 +3,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 G ?=
 
-.PHONY: ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate
+.PHONY: ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate
 
 help: ## Lista komend
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -112,6 +112,24 @@ api-migration-test: ## Migracja 0005 w górę i w dół z danymi, bez utraty dan
 
 event-schemas-test: ## JSON Schema zdarzeń: poprawne przykłady przechodzą, błędne odrzucone (G2)
 	uv run pytest packages/contracts/tests/test_event_schemas.py
+
+agents-properties-test: ## Agenci: właściwości na danych syntetycznych (trend, skok zmienności, reżim, analogie) (G7p)
+	uv run pytest --no-cov services/platform/tests/agents/test_agent_properties.py
+
+agents-contract-test: ## Dowody agentów zgodne z Evidence v1, evidence.published v2, rejestr YAML, tylko MarketView (G7p, F-12)
+	uv run pytest --no-cov services/platform/tests/agents/test_agent_contract.py packages/contracts/tests/test_event_schemas.py
+
+agents-pit-test: ## Agenci: replay na danych obciętych do t = dowód z pełnych danych, mutacje (G7p)
+	uv run pytest --no-cov services/platform/tests/agents/test_agent_pit.py
+
+agents-reference-test: ## Agenci: GARCH/EWMA vs arch, HMM vs ręczny forward i statsmodels, regresja, kNN vs sklearn (G7p)
+	uv run pytest --no-cov services/platform/tests/agents/test_agent_reference.py services/platform/tests/agents/test_agent_outputs.py
+
+ledger-reference-test: ## Forecast Ledger = ręczne przeliczenie 200 prognoz do 1e-12 i sklearn (G7p, F-13)
+	uv run pytest --no-cov services/platform/tests/ledger/test_ledger_reference.py
+
+agents-walkforward-test: ## Kalibracja walk-forward i raport Brier/ECE vs punkty odniesienia (kasety E4) (G7p)
+	uv run pytest --no-cov services/platform/tests/agents/test_agent_walkforward.py
 
 evidence-test: ## Kontrakt Evidence v1: poprawne przykłady przechodzą, błędne odrzucone (G2)
 	uv run pytest packages/contracts/tests/test_evidence_schema.py

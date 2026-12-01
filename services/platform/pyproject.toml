@@ -21,8 +21,20 @@ dependencies = [
     "polars>=2.1.0,<2.2",
     "psycopg[binary]>=3.3.9",
     "pydantic>=2.11",
+    # E7: rejestr agentów w YAML (roadmapa E7, zakres 1). 6.0.3 z 25.09.2025; 6.0.4 (20.11.2026)
+    # jest młodsza niż 2 tygodnie w chwili dodania (1.12.2026).
+    "pyyaml>=6.0.3,<6.0.4",
     # E4: klient Valkey (protokół Redis) do publikacji candle.closed (ADR-0003); wersja z 30.07.2026.
     "redis>=8.1.0,<8.2",
+    # E7: agenci analityczni (roadmapa E7, ścieżka pracy). numpy jawnie (wcześniej tylko
+    # pośrednio, wersja z 15.11.2026); scipy (optymalizacja wiarygodności GARCH, rozkłady;
+    # wersja z 21.08.2026); scikit-learn (regresja logistyczna agenta Trend, w E8-E9 kalibracja
+    # izotoniczna i fuzja; wersja z 10.09.2026). GARCH, EWMA, HMM i kNN są własne (numpy,
+    # scipy); arch i statsmodels służą tylko jako niezależne wzorce w testach (decyzja
+    # właściciela 1.12.2026).
+    "numpy>=2.5.5,<2.6",
+    "scikit-learn>=1.9.1,<1.10",
+    "scipy>=1.18.1,<1.19",
     "sqlalchemy>=2.0",
     # E3: serwer HTTP procesu api (Compose staging, test dymny /v1/health); wersja z 14.09.2026.
     "uvicorn>=0.53.0,<0.54",
