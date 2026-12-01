@@ -4,13 +4,19 @@
 #   1. zapamiętuje bieżący tag obrazu (do rollbacku);
 #   2. pobiera nowe obrazy; pusty wolumen bazy + kopia w repozytorium = odtworzenie z kopii;
 #      uruchamia bazę i Valkey, zakłada stanzę pgBackRest (idempotentnie);
-#   0. tworzy hasła kont api i ingest, jeśli ich nie ma (env/api-read.env, env/ingest-db.env);
+#   0. tworzy hasła kont api, ingest i worker, jeśli ich nie ma (env/api-read.env,
+#      env/ingest-db.env, env/worker-db.env);
 #   3. uruchamia migracje z nowego obrazu (alembic upgrade head, usługa migrate z api.env)
-#      i zakłada konta api i ingest (ensure-api-role.sh, ensure-ingest-role.sh, po migracjach);
+#      i zakłada konta api, ingest i worker (ensure-api-role.sh, ensure-writer-role.sh, po
+#      migracjach);
 #   4. podnosi całość i czeka na healthchecki;
 #   5. test dymny: /v1/health przez Caddy (TLS, nagłówek Host jak z Cloudflare);
 #   6. przy błędzie w krokach 4-5: powrót do poprzedniego tagu i kod błędu 1.
 # Migracje muszą być wstecznie zgodne (expand/contract): rollback cofa obraz, nie schemat.
+# Wyjątek jawny (#155, E7, recenzja #165 I2): wdrożenie, które wprowadza ensure-writer-role.sh,
+# odbiera kontu goatcash_ingest role grupowe przed startem usług; stary obraz (ingest z SET ROLE
+# goatcash_app, brak workera) po rollbacku nie wstanie. Przy porażce tego wdrożenia naprawa do
+# przodu (poprawka i nowe wdrożenie), nie ponowne wdrożenie starszego commitu.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 TAG="${1:?Użycie: deploy.sh sha-<commit>}"
@@ -18,11 +24,12 @@ case "$TAG" in sha-[0-9a-f]*) ;; *) echo "Niepoprawny tag obrazu: $TAG"; exit 2 
 PREV="$(cat .image-tag 2>/dev/null || true)"
 PORT="${GOATCASH_HTTPS_PORT:-443}"
 
-# Hasła kont goatcash_api (E6, env/api-read.env) i goatcash_ingest (#141, env/ingest-db.env):
-# powstają na serwerze przy pierwszym wdrożeniu (tryb 600, poza repo, poza SOPS i poza
-# rozmową) i zostają między wdrożeniami (rsync pomija env/). ensure-api-role.sh
-# i ensure-ingest-role.sh ustawiają je kontom przy każdym wdrożeniu, więc nowy serwer (nowy
-# plik) albo usunięcie pliku = nowe hasło bez ręcznych kroków. Gdy plik SOPS ma sekcję o tej
+# Hasła kont goatcash_api (E6, env/api-read.env), goatcash_ingest (#141, env/ingest-db.env)
+# i goatcash_worker (E7, env/worker-db.env): powstają na serwerze przy pierwszym wdrożeniu
+# (tryb 600, poza repo, poza SOPS i poza rozmową) i zostają między wdrożeniami (rsync pomija
+# env/). ensure-api-role.sh i ensure-writer-role.sh ustawiają je kontom przy każdym
+# wdrożeniu, więc nowy serwer (nowy plik) albo usunięcie pliku = nowe hasło bez ręcznych
+# kroków. Gdy plik SOPS ma sekcję o tej
 # nazwie z hasłem [0-9a-f], goatcash-render-env zapisuje ten plik z SOPS i to hasło ma
 # pierwszeństwo (hasło spoza [0-9a-f] jest zastępowane losowym).
 db_secret() {
@@ -43,6 +50,7 @@ db_secret() {
 }
 db_secret env/api-read.env api
 db_secret env/ingest-db.env ingest
+db_secret env/worker-db.env worker
 
 compose() { GOATCASH_IMAGE_TAG="$1" docker compose "${@:2}"; }
 
@@ -114,11 +122,13 @@ wait_primary "$TAG"
 compose "$TAG" exec -T postgres pgbackrest --stanza=goatcash stanza-create
 compose "$TAG" exec -T postgres pgbackrest --stanza=goatcash check
 ./ensure-roles.sh "$TAG"
-# Migracje jednorazową usługą migrate (api.env, konto postgres, profil tools); api i ingest
-# mają własne konta bez uprawnień superużytkownika (E6, #141).
+# Migracje jednorazową usługą migrate (api.env, konto postgres, profil tools); api, ingest
+# i worker mają własne konta bez uprawnień superużytkownika i bez ról grupowych (E6, #141,
+# #155): api tylko odczyt, ingest i worker jawna lista tabel (ensure-writer-role.sh).
 compose "$TAG" run --rm --no-deps -T migrate
 ./ensure-api-role.sh "$TAG"
-./ensure-ingest-role.sh "$TAG"
+./ensure-writer-role.sh ingest "$TAG"
+./ensure-writer-role.sh worker "$TAG"
 
 if compose "$TAG" up -d --wait --remove-orphans && smoke; then
   echo "$TAG" > .image-tag

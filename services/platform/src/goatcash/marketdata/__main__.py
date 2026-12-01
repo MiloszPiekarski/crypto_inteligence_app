@@ -6,7 +6,7 @@
   (serwer staging: `marketdata-probe.yml`), opcjonalnie z nagraniem kaset jednej giełdy;
 - `ingest`: proces pobierania świec (usługa Compose staging), zmienne środowiska
   `GOATCASH_DATABASE_URL` i `GOATCASH_VALKEY_URL`;
-- `report`: raport danych G4p z bazy (rola tylko do odczytu), kod 1 przy niespełnionym
+- `report`: raport danych G4p z bazy (sesja tylko do odczytu), kod 1 przy niespełnionym
   kryterium (`data-report.yml`).
 """
 
@@ -29,7 +29,7 @@ def ingest_main() -> int:
     from goatcash.marketdata._impl.runtime import connect, env, outbox_publisher, serve  # noqa: PLC0415
 
     producer = f"ingest@{package_version()}"
-    store = PostgresStore(connect(env("GOATCASH_DATABASE_URL"), "goatcash_app"))
+    store = PostgresStore(connect(env("GOATCASH_DATABASE_URL")))
     universe = load_universe()
     sources = {name: cls() for name, cls in SOURCES.items() if name in universe.exchanges}
     ing = Ingest(store=store, sources=sources, universe=universe, producer=producer)
@@ -46,7 +46,7 @@ def report_main() -> int:
     from goatcash.marketdata._impl.runtime import connect, env, print_report, report_rows  # noqa: PLC0415
 
     universe = load_universe()
-    store = PostgresStore(connect(env("GOATCASH_DATABASE_URL"), "goatcash_readonly"))
+    store = PostgresStore(connect(env("GOATCASH_DATABASE_URL"), read_only=True))
     rows = report_rows(store, universe, int(time.time() * 1000))
     return print_report(rows, universe)
 

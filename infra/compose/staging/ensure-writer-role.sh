@@ -1,0 +1,289 @@
+#!/usr/bin/env bash
+# ensure-writer-role.sh KONTO TAG: konta logowania procesów, które zapisują w bazie
+# (KONTO: ingest albo worker). Jawne uprawnienia do konkretnych tabel, bez członkostwa w rolach
+# grupowych (zgłoszenie #155, decyzja właściciela 1.12.2026, E7): goatcash_app i goatcash_readonly
+# widzą dane użytkowników (public."user", profiles, notification_channels) i tabele bota
+# (INSERT do bot.order_intents, UPDATE bot.kill_switches), a ingest parsuje odpowiedzi giełd
+# z internetu. Wcześniej (#141) ingest był członkiem obu ról grupowych.
+#
+#   goatcash_ingest (proces ingest i raport danych data-report.yml): dane rynkowe, DQ, punkty
+#     kontrolne, outbox (zapis świec i publikacja candle.closed).
+#   goatcash_worker (proces worker, E7): odczyt cen referencyjnych, zapis cech, rejestr agentów,
+#     dowody, rozliczenia Ledgera, outbox (features.ready i evidence.published).
+#
+# Lista: `tabela=PRAWO[(kolumna|kolumna)],...`; INSERT i UPDATE tylko na kolumnach, które kod
+# zapisuje (recenzja #165, M4): przejęty proces nie przepisze zapisanego dowodu razem ze skrótem
+# treści (zapis przed faktem, F-13), nie cofnie `created_at` i nie zmieni treści zdarzeń
+# w outbox (tylko `published_at`). Kolumny z IDENTITY nie wymagają uprawnień do sekwencji.
+#
+# Po migracjach (tabele muszą istnieć; migracja tworząca tabelę od nowa zgubiłaby uprawnienie,
+# więc są nadawane przy każdym wdrożeniu). Idempotentne, w jednej transakcji (psql -1: błąd
+# asercji cofa też zmianę hasła i REVOKE). Najpierw odbiera wszystko (tabele i kolumny w public,
+# bot i _timescaledb_internal, sekwencje, schematy, członkostwa od dowolnego nadającego), potem
+# nadaje listę. Na końcu asercja, której naruszenie przerywa wdrożenie:
+#   - członkostwo albo atrybut uprzywilejowany;
+#   - uprawnienie do tabeli albo kolumny spoza listy (także DELETE, TRUNCATE, REFERENCES,
+#     TRIGGER, MAINTAIN od PG17) i jakakolwiek opcja GRANT (recenzja #165, M1, M2);
+#   - w _timescaledb_internal wpis ACL konta, który nie jest uprawnieniem z listy na chunku
+#     tabeli z listy (albo SELECT/INSERT/UPDATE na danych kompresji Timescale) (recenzja, I1);
+#   - sekwencja, schemat bot, CREATE w schemacie, funkcja SECURITY DEFINER spoza rozszerzeń
+#     z EXECUTE dla konta (recenzja, M3);
+#   - własność obiektu albo uprawnienie do funkcji, bazy, parametru (pg_shdepend, cały klaster);
+#   - brak któregokolwiek uprawnienia z listy.
+#
+# Hasło z ./env/<konto>-db.env (PGPASSWORD; tworzy je deploy.sh na serwerze), nie z repo.
+# Plik czytany bez wykonywania (sed, nie `.`), hasło idzie do psql przez stdin (`\set`), nie
+# w argumentach procesu (widocznych w `ps`), a sesja wyłącza zapis tekstu poleceń w logu
+# serwera i w pg_stat_statements (wzorzec ensure-api-role.sh, recenzje E6: W1 i I1).
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+KIND="${1:?Użycie: ensure-writer-role.sh ingest|worker sha-<commit>}"
+TAG="${2:?Użycie: ensure-writer-role.sh ingest|worker sha-<commit>}"
+OUTBOX="event_outbox=SELECT,INSERT(event_id|type|schema_version|payload|occurred_at|correlation_id),UPDATE(published_at)"
+case "$KIND" in
+  ingest)
+    GRANTS="assets=SELECT,INSERT(symbol|name|coingecko_id),UPDATE(name|coingecko_id)"
+    GRANTS+=";instruments=SELECT,INSERT(exchange|symbol|kind|base_asset_id|quote_asset_id|active|price_tick|amount_step),UPDATE(active|price_tick|amount_step)"
+    GRANTS+=";candles=SELECT,INSERT(instrument_id|timeframe|ts|open|high|low|close|volume|source)"
+    GRANTS+=";candles_ref=SELECT,INSERT(asset_id|quote_asset_id|timeframe|ts|open|high|low|close|volume|sources|source),UPDATE(open|high|low|close|volume|sources|source|ingested_at)"
+    GRANTS+=";dq_events=SELECT,INSERT(instrument_id|dataset|ts|kind|decision|details)"
+    GRANTS+=";dq_status=SELECT,INSERT(dataset|instrument_id|status|completeness|last_ts),UPDATE(status|completeness|last_ts|updated_at)"
+    GRANTS+=";ingest_checkpoints=SELECT,INSERT(job|pair|cursor_ts),UPDATE(cursor_ts|updated_at)"
+    GRANTS+=";$OUTBOX"
+    ;;
+  worker)
+    GRANTS="assets=SELECT;candles_ref=SELECT"
+    GRANTS+=";feature_sets=SELECT,INSERT(name|version|definition|code_version)"
+    GRANTS+=";feature_values=SELECT,INSERT(feature_set_id|asset_id|quote_asset_id|feature|as_of|data_cutoff|value|status),UPDATE(value|status|data_cutoff|ingested_at)"
+    GRANTS+=";agents=SELECT,INSERT(name|kind|description),UPDATE(kind|description|active)"
+    GRANTS+=";evidence=SELECT,INSERT(public_id|agent_id|asset_id|quote_asset_id|horizon|as_of|data_cutoff|p_up|quantiles|regime_view|facts|invalidation|status|schema_version|agent_version|model_version|content_hash),UPDATE(status)"
+    GRANTS+=";forecast_outcomes=SELECT,INSERT(evidence_id|settled_at|outcome_up|realized_return|brier|log_loss|pinball|covered_90|covered_50|status|reason|regime|content_hash)"
+    GRANTS+=";$OUTBOX"
+    ;;
+  *) echo "nieznane konto: $KIND (ingest albo worker)"; exit 1 ;;
+esac
+ENV_FILE="./env/$KIND-db.env"
+PASS="$(sed -n 's/^PGPASSWORD=//p' "$ENV_FILE" | head -n 1)"
+case "$PASS" in
+  "" | *[!0-9a-f]*) echo "$ENV_FILE: PGPASSWORD musi być niepusty i mieć tylko [0-9a-f]"; exit 1 ;;
+esac
+{
+  printf '\\set pass %s\n' "$PASS"
+  printf '\\set account goatcash_%s\n' "$KIND"
+  printf '\\set grants %s\n' "$GRANTS"
+  cat <<'SQL'
+SET client_min_messages = warning;
+SET log_min_messages = panic;
+SET log_min_error_statement = panic;
+SET log_statement = none;
+SET log_min_duration_statement = -1;
+SET log_min_duration_sample = -1;
+SET log_transaction_sample_rate = 0;
+SET pg_stat_statements.track_utility = off;
+SELECT set_config('goatcash.account', :'account', true) AS account_set \gset
+CREATE TEMP TABLE writer_grants ON COMMIT DROP AS
+SELECT split_part(e, '=', 1) AS rel, p AS spec, substring(p FROM '^[A-Z]+') AS priv,
+       string_to_array(substring(p FROM '\((.*)\)'), '|') AS cols
+FROM string_to_table(:'grants', ';') AS e, string_to_table(split_part(e, '=', 2), ',') AS p;
+-- dozwolone: prawo do tabeli z listy (kolumna NULL: na całej tabeli; inaczej na tej kolumnie)
+CREATE FUNCTION pg_temp.writer_allowed(r text, p text, col text) RETURNS boolean
+LANGUAGE sql STABLE AS $f$
+    SELECT EXISTS (
+        SELECT FROM writer_grants g
+        WHERE g.rel = r AND g.priv = p
+          AND (g.cols IS NULL OR (col IS NOT NULL AND col = ANY (g.cols))))
+$f$;
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT FROM writer_grants g
+        WHERE g.spec !~ '^(SELECT|INSERT|UPDATE)(\([a-z0-9_|]+\))?$' OR g.rel !~ '^[a-z_]+$'
+           OR to_regclass(format('public.%I', g.rel)) IS NULL
+           OR EXISTS (SELECT FROM unnest(g.cols) AS c (name)
+                      WHERE NOT EXISTS (SELECT FROM pg_attribute a
+                                        WHERE a.attrelid = format('public.%I', g.rel)::regclass
+                                          AND a.attname = c.name AND NOT a.attisdropped))
+    ) THEN
+        RAISE EXCEPTION 'lista uprawnień: tylko SELECT, INSERT, UPDATE na istniejących tabelach i kolumnach public';
+    END IF;
+END $$;
+SELECT format('CREATE ROLE %I LOGIN', :'account')
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'account') \gexec
+SELECT format('ALTER ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION '
+              'NOBYPASSRLS INHERIT CONNECTION LIMIT 10 PASSWORD %L', :'account', :'pass') \gexec
+SELECT format('ALTER ROLE %I IN DATABASE %I RESET ALL', :'account', current_database()) \gexec
+SELECT format('ALTER ROLE %I RESET ALL', :'account') \gexec
+SELECT format('REVOKE ALL ON ALL TABLES IN SCHEMA public, bot FROM %I', :'account') \gexec
+SELECT format('REVOKE ALL ON ALL TABLES IN SCHEMA _timescaledb_internal FROM %I', :'account')
+WHERE EXISTS (SELECT FROM pg_namespace WHERE nspname = '_timescaledb_internal') \gexec
+SELECT format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA public, bot FROM %I', :'account') \gexec
+SELECT format('REVOKE ALL ON SCHEMA public, bot FROM %I', :'account') \gexec
+SELECT format('REVOKE %I FROM %I GRANTED BY %I', r.rolname, u.rolname, g.rolname)
+FROM pg_auth_members m
+JOIN pg_roles r ON r.oid = m.roleid
+JOIN pg_roles u ON u.oid = m.member
+JOIN pg_roles g ON g.oid = m.grantor
+WHERE u.rolname = :'account' \gexec
+SELECT format('GRANT %s%s ON public.%I TO %I', priv,
+              CASE WHEN cols IS NULL THEN ''
+                   ELSE format(' (%s)', (SELECT string_agg(quote_ident(c), ', ')
+                                         FROM unnest(cols) AS c)) END,
+              rel, :'account')
+FROM writer_grants ORDER BY rel, priv \gexec
+DO $$
+DECLARE
+    acc CONSTANT text := current_setting('goatcash.account');
+    me CONSTANT oid := acc::regrole;
+    -- MAINTAIN istnieje od PG17 (staging); na starszym serwerze funkcja uprawnień by odmówiła
+    table_privs CONSTANT text[] := ARRAY['DELETE', 'TRUNCATE', 'TRIGGER']
+        || CASE WHEN current_setting('server_version_num')::int >= 170000
+                THEN ARRAY['MAINTAIN'] ELSE ARRAY[]::text[] END;
+    bad text;
+BEGIN
+    IF EXISTS (SELECT FROM pg_auth_members WHERE member = me) OR (
+        SELECT rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls
+        FROM pg_roles WHERE oid = me
+    ) THEN
+        RAISE EXCEPTION '%: nadmiarowe uprawnienia (członkostwo albo atrybut)', acc;
+    END IF;
+    -- tabele, widoki i kolumny poza katalogami systemowymi i Timescale (tam PUBLIC ma SELECT;
+    -- wpisy konta sprawdza osobna kontrola niżej i pg_shdepend): prawo = pozycja z listy,
+    -- bez opcji GRANT; CASE: planista nie wywoła funkcji uprawnień dla obiektu innego rodzaju
+    SELECT format('%I.%I.%I %s', n.nspname, c.relname, a.attname, p.priv) INTO bad
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+    CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) AS p (priv)
+    WHERE n.nspname NOT IN ('information_schema') AND n.nspname NOT LIKE 'pg\_%'
+      AND n.nspname NOT LIKE '\_timescaledb%' AND n.nspname NOT LIKE 'timescaledb\_%'
+      AND CASE WHEN c.relkind NOT IN ('r', 'p', 'v', 'm', 'f') THEN false
+               ELSE (has_column_privilege(me, c.oid, a.attnum, p.priv)
+                     AND NOT (n.nspname = 'public'
+                              AND pg_temp.writer_allowed(c.relname, p.priv, a.attname::text)))
+                    OR has_column_privilege(me, c.oid, a.attnum, p.priv || ' WITH GRANT OPTION')
+          END
+    LIMIT 1;
+    IF bad IS NULL THEN
+        SELECT format('%I.%I %s', n.nspname, c.relname, p.priv) INTO bad
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        CROSS JOIN unnest(table_privs) AS p (priv)
+        WHERE n.nspname NOT IN ('information_schema') AND n.nspname NOT LIKE 'pg\_%'
+          AND n.nspname NOT LIKE '\_timescaledb%' AND n.nspname NOT LIKE 'timescaledb\_%'
+          AND CASE WHEN c.relkind NOT IN ('r', 'p', 'v', 'm', 'f') THEN false
+                   ELSE has_table_privilege(me, c.oid, p.priv) END
+        LIMIT 1;
+    END IF;
+    IF bad IS NOT NULL THEN
+        RAISE EXCEPTION '%: nadmiarowe uprawnienie (%)', acc, bad;
+    END IF;
+    -- _timescaledb_internal (chunki hypertable i dane kompresji; Timescale przenosi tam GRANT
+    -- z hypertable): każdy wpis ACL konta na tabeli albo kolumnie musi być prawem z listy na
+    -- chunku tabeli z listy (rodzic w pg_inherits), albo SELECT/INSERT/UPDATE na danych
+    -- kompresji; bez opcji GRANT. Kopia danych użytkowników w tym schemacie nie przejdzie.
+    SELECT format('_timescaledb_internal.%I%s %s', c.relname,
+                  coalesce('.' || quote_ident(x.col), ''), x.privilege_type) INTO bad
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = '_timescaledb_internal'
+    CROSS JOIN LATERAL (
+        SELECT NULL::text AS col, e.privilege_type, e.is_grantable, e.grantee
+        FROM aclexplode(c.relacl) AS e
+        UNION ALL
+        SELECT a.attname::text, e.privilege_type, e.is_grantable, e.grantee
+        FROM pg_attribute a, aclexplode(a.attacl) AS e
+        WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+    ) AS x
+    LEFT JOIN LATERAL (
+        SELECT pc.relname AS parent, pn.nspname AS parent_schema
+        FROM pg_inherits i
+        JOIN pg_class pc ON pc.oid = i.inhparent
+        JOIN pg_namespace pn ON pn.oid = pc.relnamespace
+        WHERE i.inhrelid = c.oid
+        LIMIT 1
+    ) AS par ON true
+    WHERE x.grantee = me
+      -- coalesce: tabela bez rodzica (NULL z LEFT JOIN) nie jest dozwolona
+      AND (x.is_grantable OR NOT coalesce(
+          (par.parent_schema = 'public'
+           AND pg_temp.writer_allowed(par.parent, x.privilege_type, x.col))
+          OR (x.privilege_type IN ('SELECT', 'INSERT', 'UPDATE')
+              AND (c.relname LIKE '\_compressed\_hypertable\_%'
+                   OR (par.parent_schema = '_timescaledb_internal'
+                       AND par.parent LIKE '\_compressed\_hypertable\_%')))
+          -- nowsze Timescale: dane kompresji chunka X to tabela X_compressed bez dziedziczenia;
+          -- X musi być chunkiem tabeli z listy, a prawo prawem z listy dla tej tabeli
+          OR (c.relname LIKE '%\_compressed' AND EXISTS (
+              SELECT FROM pg_class src
+              JOIN pg_inherits i ON i.inhrelid = src.oid
+              JOIN pg_class pc ON pc.oid = i.inhparent
+              JOIN pg_namespace pn ON pn.oid = pc.relnamespace AND pn.nspname = 'public'
+              JOIN writer_grants g ON g.rel = pc.relname AND g.priv = x.privilege_type
+              WHERE src.relnamespace = c.relnamespace
+                AND src.relname = left(c.relname, -length('_compressed')))), false))
+    LIMIT 1;
+    IF bad IS NOT NULL THEN
+        RAISE EXCEPTION '%: nadmiarowe uprawnienie (%)', acc, bad;
+    END IF;
+    SELECT format('%I.%I', n.nspname, c.relname) INTO bad
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname NOT IN ('information_schema') AND n.nspname NOT LIKE 'pg\_%'
+      AND n.nspname NOT LIKE '\_timescaledb%' AND n.nspname NOT LIKE 'timescaledb\_%'
+      AND CASE WHEN c.relkind = 'S'
+               THEN has_sequence_privilege(me, c.oid, 'USAGE, SELECT, UPDATE') ELSE false END
+    LIMIT 1;
+    IF bad IS NOT NULL THEN
+        RAISE EXCEPTION '%: nadmiarowe uprawnienie (sekwencja %)', acc, bad;
+    END IF;
+    IF has_schema_privilege(me, 'bot', 'USAGE, CREATE') OR EXISTS (
+        -- pg_temp_N bieżącej sesji: CREATE ma każdy z prawem TEMP do bazy (PUBLIC)
+        SELECT FROM pg_namespace
+        WHERE nspname NOT LIKE 'pg\_%' AND has_schema_privilege(me, oid, 'CREATE')
+    ) THEN
+        RAISE EXCEPTION '%: nadmiarowe uprawnienia (schemat)', acc;
+    END IF;
+    -- funkcja SECURITY DEFINER (EXECUTE domyślnie dla PUBLIC) działa z prawami właściciela,
+    -- np. czyta dane użytkowników; funkcje rozszerzeń (Timescale) pomijamy
+    SELECT p.oid::regprocedure::text INTO bad
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+      AND NOT EXISTS (SELECT FROM pg_depend d
+                      WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid
+                        AND d.deptype = 'e')
+      AND has_function_privilege(me, p.oid, 'EXECUTE')
+    LIMIT 1;
+    IF bad IS NOT NULL THEN
+        RAISE EXCEPTION '%: nadmiarowe uprawnienie (funkcja SECURITY DEFINER %)', acc, bad;
+    END IF;
+    SELECT format('public.%I %s%s', g.rel, g.priv, coalesce(' ' || c.name, '')) INTO bad
+    FROM writer_grants g
+    LEFT JOIN LATERAL unnest(g.cols) AS c (name) ON true
+    WHERE CASE WHEN g.cols IS NULL
+               THEN NOT has_table_privilege(me, format('public.%I', g.rel)::regclass, g.priv)
+               ELSE NOT has_column_privilege(me, format('public.%I', g.rel)::regclass, c.name,
+                                             g.priv) END
+    LIMIT 1;
+    IF bad IS NOT NULL THEN
+        RAISE EXCEPTION '%: brak uprawnienia z listy (%)', acc, bad;
+    END IF;
+    -- pg_shdepend (cały klaster): wyłącznie wpisy ACL do tabel z listy w tej bazie i do tabel
+    -- w _timescaledb_internal (te sprawdza kontrola wyżej); żadnej własności, funkcji, bazy,
+    -- parametru, uprawnień domyślnych ani obiektów katalogu i konfiguracji Timescale
+    -- (_timescaledb_catalog, _timescaledb_config: zadania w tle).
+    IF EXISTS (
+        SELECT FROM pg_shdepend d
+        WHERE d.refclassid = 'pg_authid'::regclass AND d.refobjid = me
+          AND NOT (d.deptype = 'a' AND d.classid = 'pg_class'::regclass
+                   AND d.dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+                   AND (d.objid IN (SELECT format('public.%I', rel)::regclass FROM writer_grants)
+                        OR EXISTS (SELECT FROM pg_class c JOIN pg_namespace n
+                                       ON n.oid = c.relnamespace
+                                   WHERE c.oid = d.objid AND c.relkind = 'r'
+                                     AND n.nspname = '_timescaledb_internal')))
+    ) THEN
+        RAISE EXCEPTION '%: nadmiarowe uprawnienia (własność, funkcja, baza albo parametr)', acc;
+    END IF;
+END $$;
+SQL
+} | GOATCASH_IMAGE_TAG="$TAG" docker compose exec -T postgres \
+  psql -q -1 -v ON_ERROR_STOP=1 -U postgres -d postgres
+echo "konto goatcash_$KIND: gotowe (jawne uprawnienia do tabel i kolumn z listy, bez ról grupowych)"

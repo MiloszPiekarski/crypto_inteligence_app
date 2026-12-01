@@ -30,6 +30,7 @@ from goatcash.ledger._impl.metrics import (
     group_metrics,
     non_overlapping,
 )
+from goatcash.ledger._impl.pgstore import LedgerReader, Outcome, PostgresLedgerStore
 
 __all__ = [
     "DAY_MS",
@@ -44,7 +45,10 @@ __all__ = [
     "ForecastKey",
     "Ledger",
     "LedgerError",
+    "LedgerReader",
     "Metrics",
+    "Outcome",
+    "PostgresLedgerStore",
     "Settlement",
     "Source",
     "brier",

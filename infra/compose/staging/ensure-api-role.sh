@@ -2,14 +2,17 @@
 # ensure-api-role.sh TAG: konto logowania procesu api (E6, decyzja właściciela 28.11.2026).
 # api jest wystawione do internetu, więc nie łączy się kontem postgres z SET ROLE (RESET ROLE
 # przywróciłby superużytkownika), tylko kontem goatcash_api: LOGIN, bez członkostw w innych
-# rolach, SELECT wyłącznie na tabelach rynkowych, które czyta API (public.assets,
-# instruments, candles_ref, dq_status; recenzja E6: goatcash_readonly widzi też tabele
-# z user_id), bez atrybutów uprzywilejowanych, sesja tylko do odczytu, limit połączeń.
+# rolach, SELECT wyłącznie na tabelach, które czyta API: rynkowych (public.assets,
+# instruments, candles_ref, dq_status; E6) i analizy (agents, evidence, forecast_outcomes;
+# E7, dowody i metryki Ledgera); recenzja E6: goatcash_readonly widzi też tabele z user_id.
+# Bez atrybutów uprzywilejowanych, sesja tylko do odczytu, limit połączeń.
 # Po migracjach (tabele muszą istnieć; migracja tworząca tabelę od nowa zgubiłaby
 # uprawnienie, więc są nadawane przy każdym wdrożeniu). Idempotentne, w jednej transakcji
 # (psql -1: błąd asercji cofa też zmianę hasła i REVOKE). Na końcu asercja: członkostwo,
 # atrybut uprzywilejowany, jakiekolwiek uprawnienie (także do kolumn, TRUNCATE, sekwencji,
-# schematu bot) poza SELECT na tabelach rynkowych = błąd i wdrożenie się przerywa.
+# schematu bot) poza SELECT na tych 7 tabelach, opcja GRANT, MAINTAIN, wpis ACL konta
+# w _timescaledb_internal poza SELECT na chunkach tych tabel i funkcja SECURITY DEFINER spoza
+# rozszerzeń (recenzja #165) = błąd i wdrożenie się przerywa.
 #
 # Hasło z ./env/api-read.env (PGPASSWORD; tworzy je deploy.sh na serwerze), nie z repo.
 # Plik jest czytany bez wykonywania (sed, nie `.`). Hasło idzie do psql przez stdin
@@ -42,10 +45,12 @@ SELECT format('ALTER ROLE goatcash_api IN DATABASE %I RESET ALL', current_databa
 ALTER ROLE goatcash_api SET default_transaction_read_only = on;
 ALTER ROLE goatcash_api SET statement_timeout = '5s';
 REVOKE ALL ON ALL TABLES IN SCHEMA public, bot FROM goatcash_api;
+SELECT 'REVOKE ALL ON ALL TABLES IN SCHEMA _timescaledb_internal FROM goatcash_api'
+WHERE EXISTS (SELECT FROM pg_namespace WHERE nspname = '_timescaledb_internal') \gexec
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public, bot FROM goatcash_api;
 REVOKE ALL ON SCHEMA bot FROM goatcash_api;
-GRANT SELECT ON public.assets, public.instruments, public.candles_ref, public.dq_status
-    TO goatcash_api;
+GRANT SELECT ON public.assets, public.instruments, public.candles_ref, public.dq_status,
+    public.agents, public.evidence, public.forecast_outcomes TO goatcash_api;
 SELECT format('REVOKE %I FROM goatcash_api GRANTED BY %I', r.rolname, g.rolname)
 FROM pg_auth_members m
 JOIN pg_roles r ON r.oid = m.roleid
@@ -54,7 +59,8 @@ JOIN pg_roles g ON g.oid = m.grantor
 WHERE u.rolname = 'goatcash_api' \gexec
 DO $$
 DECLARE
-    market CONSTANT text[] := ARRAY['assets', 'instruments', 'candles_ref', 'dq_status'];
+    market CONSTANT text[] := ARRAY['assets', 'instruments', 'candles_ref', 'dq_status',
+                                    'agents', 'evidence', 'forecast_outcomes'];
 BEGIN
     IF EXISTS (
         SELECT FROM pg_roles r
@@ -85,7 +91,74 @@ BEGIN
       OR has_schema_privilege('goatcash_api', 'public', 'CREATE') THEN
         RAISE EXCEPTION 'goatcash_api: nadmiarowe uprawnienia (tabela, kolumna, sekwencja albo schemat)';
     END IF;
-    -- pg_shdepend (cały klaster): poza SELECT na 4 tabelach rynkowych żadnej własności obiektu
+    -- opcja GRANT (konto mogłoby nadać SELECT dalej, np. PUBLIC) i MAINTAIN od PG17 (LOCK,
+    -- CLUSTER, REINDEX) od dowolnego nadającego (recenzja #165, M1, M2); CASE: planista nie
+    -- wywoła funkcji uprawnień dla obiektu innego rodzaju ani MAINTAIN na starszym serwerze
+    IF EXISTS (
+        SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+          AND n.nspname NOT LIKE 'pg\_%' AND n.nspname NOT LIKE '\_timescaledb%'
+          AND n.nspname NOT LIKE 'timescaledb\_%'
+          AND CASE WHEN c.relkind NOT IN ('r', 'p', 'v', 'm', 'f') THEN false
+                   WHEN has_any_column_privilege('goatcash_api', c.oid,
+                                                 'SELECT WITH GRANT OPTION') THEN true
+                   WHEN current_setting('server_version_num')::int < 170000 THEN false
+                   ELSE has_table_privilege('goatcash_api', c.oid, 'MAINTAIN') END
+    ) THEN
+        RAISE EXCEPTION 'goatcash_api: nadmiarowe uprawnienia (opcja GRANT albo MAINTAIN)';
+    END IF;
+    -- _timescaledb_internal (recenzja #165, I1): wpis ACL konta tylko SELECT bez opcji GRANT
+    -- na chunku tabeli z listy (rodzic w pg_inherits) albo na danych kompresji Timescale;
+    -- kopia danych użytkowników w tym schemacie nie przejdzie
+    IF EXISTS (
+        SELECT FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = '_timescaledb_internal'
+        CROSS JOIN LATERAL (
+            SELECT e.privilege_type, e.is_grantable, e.grantee FROM aclexplode(c.relacl) AS e
+            UNION ALL
+            SELECT e.privilege_type, e.is_grantable, e.grantee
+            FROM pg_attribute a, aclexplode(a.attacl) AS e
+            WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+        ) AS x
+        LEFT JOIN LATERAL (
+            SELECT pc.relname AS parent, pn.nspname AS parent_schema
+            FROM pg_inherits i
+            JOIN pg_class pc ON pc.oid = i.inhparent
+            JOIN pg_namespace pn ON pn.oid = pc.relnamespace
+            WHERE i.inhrelid = c.oid
+            LIMIT 1
+        ) AS par ON true
+        WHERE x.grantee = 'goatcash_api'::regrole
+          AND (x.is_grantable OR x.privilege_type <> 'SELECT' OR NOT coalesce(
+              (par.parent_schema = 'public' AND par.parent = ANY (market))
+              OR c.relname LIKE '\_compressed\_hypertable\_%'
+              OR (par.parent_schema = '_timescaledb_internal'
+                  AND par.parent LIKE '\_compressed\_hypertable\_%')
+              -- nowsze Timescale: dane kompresji chunka X to tabela X_compressed bez
+              -- dziedziczenia; X musi być chunkiem tabeli z listy
+              OR (c.relname LIKE '%\_compressed' AND EXISTS (
+                  SELECT FROM pg_class src
+                  JOIN pg_inherits i ON i.inhrelid = src.oid
+                  JOIN pg_class pc ON pc.oid = i.inhparent
+                  JOIN pg_namespace pn ON pn.oid = pc.relnamespace AND pn.nspname = 'public'
+                  WHERE src.relnamespace = c.relnamespace AND pc.relname = ANY (market)
+                    AND src.relname = left(c.relname, -length('_compressed')))), false))
+    ) THEN
+        RAISE EXCEPTION 'goatcash_api: nadmiarowe uprawnienia (_timescaledb_internal)';
+    END IF;
+    -- funkcja SECURITY DEFINER spoza rozszerzeń z EXECUTE dla konta (domyślnie PUBLIC) działa
+    -- z prawami właściciela, np. czyta dane użytkowników (recenzja #165, M3)
+    IF EXISTS (
+        SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+          AND NOT EXISTS (SELECT FROM pg_depend d
+                          WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid
+                            AND d.deptype = 'e')
+          AND has_function_privilege('goatcash_api', p.oid, 'EXECUTE')
+    ) THEN
+        RAISE EXCEPTION 'goatcash_api: nadmiarowe uprawnienia (funkcja SECURITY DEFINER)';
+    END IF;
+    -- pg_shdepend (cały klaster): poza SELECT na 7 tabelach z listy żadnej własności obiektu
     -- ani uprawnienia do funkcji, bazy, parametrów, uprawnień domyślnych (recenzja #141, W2)
     IF EXISTS (
         SELECT FROM pg_shdepend d
@@ -93,13 +166,16 @@ BEGIN
           AND NOT (d.deptype = 'a' AND d.classid = 'pg_class'::regclass
                    AND d.dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
                    AND (d.objid IN ('public.assets'::regclass, 'public.instruments'::regclass,
-                                    'public.candles_ref'::regclass, 'public.dq_status'::regclass)
+                                    'public.candles_ref'::regclass, 'public.dq_status'::regclass,
+                                    'public.agents'::regclass, 'public.evidence'::regclass,
+                                    'public.forecast_outcomes'::regclass)
                         -- chunki hypertable: Timescale przenosi GRANT z candles_ref na chunki
-                        -- w _timescaledb_internal (hypertable to wyłącznie dane rynkowe)
+                        -- w _timescaledb_internal (sprawdza je kontrola wyżej); nie katalog ani
+                        -- konfiguracja Timescale (_timescaledb_config: zadania w tle)
                         OR EXISTS (SELECT FROM pg_class c JOIN pg_namespace n
                                        ON n.oid = c.relnamespace
-                                   WHERE c.oid = d.objid
-                                     AND n.nspname LIKE '\_timescaledb%')))
+                                   WHERE c.oid = d.objid AND c.relkind = 'r'
+                                     AND n.nspname = '_timescaledb_internal')))
     ) OR EXISTS (
         SELECT FROM pg_auth_members WHERE member = 'goatcash_api'::regrole
     ) THEN
@@ -109,4 +185,4 @@ END $$;
 SQL
 } | GOATCASH_IMAGE_TAG="$TAG" docker compose exec -T postgres \
   psql -q -1 -v ON_ERROR_STOP=1 -U postgres -d postgres
-echo "konto goatcash_api: gotowe (SELECT tylko na tabelach rynkowych, sesja tylko do odczytu)"
+echo "konto goatcash_api: gotowe (SELECT tylko na tabelach rynkowych i analizy, sesja tylko do odczytu)"

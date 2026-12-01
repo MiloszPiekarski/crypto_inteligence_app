@@ -1,0 +1,652 @@
+"""Prawdziwy `infra/compose/staging/ensure-writer-role.sh` na Postgresie z Timescale (#141, #155).
+
+Konta `goatcash_ingest` (G4p) i `goatcash_worker` (G7p): jawne uprawnienia do tabel z listy, bez
+ról grupowych (`goatcash_app` i `goatcash_readonly` widzą dane użytkowników i tabele bota).
+Skrypt uruchamiany bez zmian przez atrapę `docker` (`scripts/staging_db_account.py`). Sprawdzamy:
+
+- uprawnienia konta = dokładnie lista ze skryptu, LOGIN bez atrybutów i członkostw, limit 10;
+- brak dostępu do danych użytkowników i bota, brak DELETE i TRUNCATE, brak eskalacji;
+- drugie uruchomienie nic nie psuje; ręczne uprawnienia i członkostwa są odbierane;
+  uprawnienie, którego nie da się odebrać (inny nadający, własność, funkcja, baza, uprawnienia
+  domyślne), przerywa skrypt i cofa całą transakcję (hasło bez zmian);
+- hasło nie trafia do argumentów procesu, zły format hasła i nieznane konto = odmowa.
+To, że lista wystarcza prawdziwemu kodowi procesów, sprawdzają testy bazy ingestu, cech
+i workera (łączą się tymi kontami). Marker `db` (Docker; `psql` z runnera). Lokalnie bez
+Dockera: `GOATCASH_TEST_DB_URL` (baza po migracjach, konto z prawem tworzenia ról).
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import secrets
+from collections.abc import Iterator
+from pathlib import Path
+
+import psycopg
+import pytest
+from alembic import command
+from alembic.config import Config
+from psycopg.conninfo import conninfo_to_dict
+from staging_db_account import SCRIPT, account_url, deploy_dir, run_writer_role
+from testcontainers.community.postgres import PostgresContainer
+
+pytestmark = pytest.mark.db
+
+ROOT = Path(__file__).resolve().parents[4]
+PLATFORM = ROOT / "services/platform"
+PG_IMAGE = (
+    "timescale/timescaledb-ha:pg17"
+    "@sha256:c72b4cb8aaa0a52c0870c2b0a48173c595ee9bef0f3d8f92c3f546c69fef3567"
+)
+PASSWORD = secrets.token_hex(24)  # losowane przy każdym uruchomieniu (format jak z deploy.sh)
+KINDS = ["ingest", "worker"]
+# Tabele z prawem SELECT na całej tabeli; INSERT i UPDATE tylko na kolumnach (lista w skrypcie,
+# a niezależnie od niej kluczowe ograniczenia w test_grants_are_exactly_the_list).
+EXPECTED_TABLES = {
+    "ingest": {
+        "assets",
+        "candles",
+        "candles_ref",
+        "dq_events",
+        "dq_status",
+        "event_outbox",
+        "ingest_checkpoints",
+        "instruments",
+    },
+    "worker": {
+        "agents",
+        "assets",
+        "candles_ref",
+        "event_outbox",
+        "evidence",
+        "feature_sets",
+        "feature_values",
+        "forecast_outcomes",
+    },
+}
+
+
+@pytest.fixture(scope="module")
+def db_url() -> Iterator[str]:
+    if url := os.environ.get("GOATCASH_TEST_DB_URL"):
+        yield url
+        return
+    with PostgresContainer(PG_IMAGE, driver=None) as pg:
+        url = pg.get_connection_url()
+        os.environ["GOATCASH_DATABASE_URL"] = url.replace("postgresql://", "postgresql+psycopg://")
+        command.upgrade(Config(str(PLATFORM / "alembic.ini")), "head")
+        yield url
+
+
+@pytest.fixture(scope="module")
+def work(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return deploy_dir(tmp_path_factory.mktemp("compose"))
+
+
+def run(db_url: str, work: Path, kind: str, password: str = PASSWORD) -> str:
+    result = run_writer_role(db_url, work, kind, password)
+    assert result.returncode == 0, result.stdout + result.stderr
+    return result.stdout
+
+
+@pytest.fixture(scope="module", params=KINDS)
+def kind(request: pytest.FixtureRequest, db_url: str, work: Path) -> str:
+    name = str(request.param)
+    run(db_url, work, name)
+    assert f"konto goatcash_{name}: gotowe" in run(db_url, work, name)  # drugie: nic nie psuje
+    return name
+
+
+def admin(db_url: str, sql: str) -> None:
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute(sql)  # type: ignore[arg-type]
+
+
+def grants(db_url: str, kind: str) -> dict[str, str]:
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        rows = conn.execute(
+            "SELECT table_schema || '.' || table_name, "
+            "string_agg(privilege_type, ',' ORDER BY privilege_type) "
+            "FROM information_schema.role_table_grants WHERE grantee = %s GROUP BY 1",
+            (f"goatcash_{kind}",),
+        ).fetchall()
+    return {str(r[0]): str(r[1]) for r in rows}
+
+
+def script_grants(kind: str) -> str:
+    """Lista uprawnień konta tak, jak buduje ją skrypt (`GRANTS=` i `GRANTS+=`, `$OUTBOX`)."""
+    text = SCRIPT.read_text("utf-8")
+    outbox = re.search(r'^OUTBOX="([^"]+)"', text, re.MULTILINE)
+    section = re.search(rf"^  {kind}\)\n(.*?)^    ;;", text, re.MULTILINE | re.DOTALL)
+    assert outbox is not None
+    assert section is not None
+    parts = re.findall(r'^    GRANTS\+?="([^"]+)"', section.group(1), re.MULTILINE)
+    return "".join(parts).replace("$OUTBOX", outbox.group(1))
+
+
+def column_grants(db_url: str, kind: str) -> dict[tuple[str, str], set[str]]:
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        rows = conn.execute(
+            "SELECT table_name, privilege_type, column_name "
+            "FROM information_schema.column_privileges "
+            "WHERE grantee = %s AND privilege_type IN ('INSERT', 'UPDATE', 'REFERENCES')",
+            (f"goatcash_{kind}",),
+        ).fetchall()
+    out: dict[tuple[str, str], set[str]] = {}
+    for table, priv, col in rows:
+        out.setdefault((str(table), str(priv)), set()).add(str(col))
+    return out
+
+
+def declared_columns(kind: str) -> dict[tuple[str, str], set[str]]:
+    declared: dict[tuple[str, str], set[str]] = {}
+    for entry in script_grants(kind).split(";"):
+        rel, privs = entry.split("=")
+        for priv in privs.split(","):
+            name, _, cols = priv.partition("(")
+            if cols:
+                declared[(rel, name)] = set(cols.rstrip(")").split("|"))
+    return declared
+
+
+def test_grants_are_exactly_the_list(db_url: str, kind: str) -> None:
+    assert grants(db_url, kind) == {f"public.{t}": "SELECT" for t in EXPECTED_TABLES[kind]}
+    cols = column_grants(db_url, kind)
+    assert cols == declared_columns(kind)
+    # niezależnie od listy: treść zdarzeń i zapisanych dowodów nie do przepisania (M4, #165)
+    assert cols[("event_outbox", "UPDATE")] == {"published_at"}
+    assert {"payload", "type", "event_id"} <= cols[("event_outbox", "INSERT")]
+    if kind == "worker":
+        assert cols[("evidence", "UPDATE")] == {"status"}
+        assert "created_at" not in cols[("evidence", "INSERT")]
+        assert ("forecast_outcomes", "UPDATE") not in cols
+        assert ("candles_ref", "INSERT") not in cols
+    else:
+        assert ("candles", "UPDATE") not in cols
+        assert ("dq_events", "UPDATE") not in cols
+    with psycopg.connect(account_url(db_url, kind, PASSWORD), autocommit=True) as conn:
+        row = conn.execute(
+            "SELECT rolsuper, rolcreaterole, rolcreatedb, rolreplication, rolbypassrls, "
+            "rolconnlimit, (SELECT count(*) FROM pg_auth_members WHERE member = r.oid) "
+            "FROM pg_roles r WHERE rolname = current_user"
+        ).fetchone()
+    assert row == (False, False, False, False, False, 10, 0)
+
+
+REWRITES = {
+    "ingest": [
+        "UPDATE event_outbox SET payload = '{}'",
+        "UPDATE event_outbox SET type = 'x'",
+        "UPDATE candles SET close = 0",
+        "UPDATE dq_events SET decision = 'x'",
+        "UPDATE candles_ref SET asset_id = asset_id",
+        "INSERT INTO candles_ref (ingested_at) VALUES (now())",
+    ],
+    "worker": [
+        "UPDATE evidence SET content_hash = repeat('0', 64)",
+        "UPDATE evidence SET p_up = 0.9",
+        "UPDATE evidence SET created_at = now() - interval '1 day'",
+        "INSERT INTO evidence (created_at) VALUES (now())",
+        "UPDATE forecast_outcomes SET brier = 0",
+        "UPDATE event_outbox SET payload = '{}'",
+        "UPDATE agents SET name = 'x'",
+        "UPDATE feature_values SET as_of = as_of",
+    ],
+}
+
+
+def test_written_records_cannot_be_rewritten(db_url: str, kind: str) -> None:
+    """Recenzja #165 (M4): UPDATE i INSERT tylko na kolumnach, które kod zapisuje: dowodu nie da się
+    przepisać razem ze skrótem treści ani cofnąć jego czasu (zapis przed faktem, F-13), a treści
+    zdarzeń w outbox nie da się zmienić przed wysłaniem."""
+    with psycopg.connect(account_url(db_url, kind, PASSWORD), autocommit=True) as conn:
+        for sql in REWRITES[kind]:
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                conn.execute(sql)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        'SELECT email FROM public."user"',
+        "SELECT * FROM profiles",
+        "SELECT address FROM notification_channels",
+        "INSERT INTO bot.order_intents DEFAULT VALUES",
+        "UPDATE bot.kill_switches SET engaged = false",
+        "SELECT api_key_enc FROM bot.exchange_connections",
+        "DELETE FROM candles_ref",
+        "DELETE FROM event_outbox",
+        "TRUNCATE event_outbox",
+        "SET ROLE {admin}",
+        "SET ROLE goatcash_app",
+        "SET ROLE goatcash_readonly",
+        "SET SESSION AUTHORIZATION {admin}",
+        "CREATE ROLE e7_x",
+        "CREATE TABLE e7_x (x int)",
+        "SELECT pg_read_file('/etc/passwd')",
+        "COPY (SELECT 1) TO PROGRAM 'true'",
+        "SELECT * FROM pg_authid",
+    ],
+)
+def test_no_user_data_bot_or_escalation(db_url: str, kind: str, sql: str) -> None:
+    with (
+        psycopg.connect(account_url(db_url, kind, PASSWORD), autocommit=True) as conn,
+        pytest.raises(psycopg.errors.InsufficientPrivilege),
+    ):
+        # superużytkownik bazy testowej (w kontenerze CI nie nazywa się postgres)
+        conn.execute(sql.format(admin=conninfo_to_dict(db_url)["user"]))  # type: ignore[arg-type]
+
+
+def test_rerun_revokes_manual_grants(db_url: str, work: Path, kind: str) -> None:
+    acc = f"goatcash_{kind}"
+    admin(db_url, "DROP ROLE IF EXISTS e7_granter")
+    admin(db_url, "CREATE ROLE e7_granter CREATEROLE")
+    admin(db_url, "GRANT goatcash_executor TO e7_granter WITH ADMIN OPTION")
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute("SET ROLE e7_granter")
+        conn.execute(f"GRANT goatcash_executor TO {acc}")  # type: ignore[arg-type]
+    for sql in (
+        f"GRANT goatcash_app, goatcash_readonly TO {acc}",
+        f"GRANT SELECT ON bot.exchange_connections TO {acc}",
+        f'GRANT SELECT ON public."user" TO {acc}',
+        f"GRANT DELETE, TRUNCATE ON public.candles_ref TO {acc}",
+        f'GRANT SELECT (email) ON public."user" TO {acc}',
+        f"GRANT USAGE ON SCHEMA bot TO {acc}",
+        f"GRANT CREATE ON SCHEMA public TO {acc}",
+        f"GRANT pg_read_server_files TO {acc}",
+    ):
+        admin(db_url, sql)
+    try:
+        run(db_url, work, kind)
+        assert grants(db_url, kind) == {f"public.{t}": "SELECT" for t in EXPECTED_TABLES[kind]}
+        assert column_grants(db_url, kind) == declared_columns(kind)
+        with psycopg.connect(db_url, autocommit=True) as conn:
+            assert conn.execute(
+                "SELECT count(*) FROM pg_auth_members WHERE member = %s::regrole", (acc,)
+            ).fetchone() == (0,)
+            assert conn.execute(
+                "SELECT has_schema_privilege(%s, 'bot', 'USAGE'), "
+                "has_schema_privilege(%s, 'public', 'CREATE'), "
+                "has_column_privilege(%s, 'public.\"user\"', 'email', 'SELECT')",
+                (acc, acc, acc),
+            ).fetchone() == (False, False, False)
+    finally:
+        admin(db_url, "DROP OWNED BY e7_granter")
+        admin(db_url, "DROP ROLE e7_granter")
+
+
+@pytest.mark.parametrize(
+    ("grant", "undo"),
+    [
+        (
+            "CREATE ROLE e7_owner; GRANT SELECT ON public.profiles TO e7_owner WITH GRANT OPTION; "
+            "SET ROLE e7_owner; GRANT SELECT ON public.profiles TO {acc}; RESET ROLE",
+            "REVOKE SELECT ON public.profiles FROM e7_owner CASCADE; DROP ROLE e7_owner",
+        ),
+        (
+            "CREATE SCHEMA e7_inny; CREATE TABLE e7_inny.t (x int); "
+            "GRANT SELECT ON e7_inny.t TO {acc}",
+            "DROP SCHEMA e7_inny CASCADE",
+        ),
+        (
+            "CREATE TABLE e7_wlasna (x int); ALTER TABLE e7_wlasna OWNER TO {acc}",
+            "DROP TABLE e7_wlasna",
+        ),
+        (
+            # opcja GRANT od innego nadającego (recenzja #165, M1): konto mogłoby nadać PUBLIC
+            "CREATE ROLE e7_g; GRANT UPDATE ON public.event_outbox TO e7_g WITH GRANT OPTION; "
+            "SET ROLE e7_g; GRANT UPDATE ON public.event_outbox TO {acc} WITH GRANT OPTION; "
+            "RESET ROLE",
+            "REVOKE UPDATE ON public.event_outbox FROM e7_g CASCADE; DROP ROLE e7_g",
+        ),
+        (
+            # kopia danych w _timescaledb_internal, nadana przez innego (recenzja #165, I1)
+            "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; "
+            "CREATE TABLE _timescaledb_internal.e7_kopia (x int); CREATE ROLE e7_o; "
+            "GRANT USAGE ON SCHEMA _timescaledb_internal TO e7_o; "
+            "GRANT SELECT ON _timescaledb_internal.e7_kopia TO e7_o WITH GRANT OPTION; "
+            "SET ROLE e7_o; GRANT SELECT ON _timescaledb_internal.e7_kopia TO {acc}; RESET ROLE",
+            "DROP TABLE _timescaledb_internal.e7_kopia; "
+            "REVOKE USAGE ON SCHEMA _timescaledb_internal FROM e7_o; DROP ROLE e7_o",
+        ),
+        (
+            # funkcja SECURITY DEFINER z EXECUTE dla PUBLIC (recenzja #165, M3)
+            "CREATE FUNCTION public.e7_sd() RETURNS int LANGUAGE sql SECURITY DEFINER "
+            "AS 'SELECT 1'",
+            "DROP FUNCTION public.e7_sd()",
+        ),
+        (
+            "GRANT CREATE ON DATABASE {db} TO {acc}",
+            "REVOKE CREATE ON DATABASE {db} FROM {acc}",
+        ),
+        (
+            "GRANT EXECUTE ON FUNCTION audit_log_append_only() TO {acc}",
+            "REVOKE EXECUTE ON FUNCTION audit_log_append_only() FROM {acc}",
+        ),
+        (
+            "ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO {acc}",
+            "ALTER DEFAULT PRIVILEGES REVOKE SELECT ON TABLES FROM {acc}",
+        ),
+        (
+            "CREATE SCHEMA e7_s; CREATE SEQUENCE e7_s.q; GRANT USAGE ON SEQUENCE e7_s.q TO {acc}",
+            "DROP SCHEMA e7_s CASCADE",
+        ),
+        (
+            # schemat z przedrostkiem Timescale, ale nie _timescaledb_internal (jak katalog
+            # i konfiguracja Timescale: zadania w tle); poza kontrolą tabel, nie poza pg_shdepend
+            "CREATE SCHEMA _timescaledb_e7; CREATE TABLE _timescaledb_e7.t (x int); "
+            "GRANT UPDATE ON _timescaledb_e7.t TO {acc}",
+            "DROP SCHEMA _timescaledb_e7 CASCADE",
+        ),
+        (
+            "CREATE SCHEMA timescaledb_e7; CREATE SEQUENCE timescaledb_e7.q; "
+            "GRANT USAGE ON SEQUENCE timescaledb_e7.q TO {acc}",
+            "DROP SCHEMA timescaledb_e7 CASCADE",
+        ),
+    ],
+)
+def test_unrevocable_grant_aborts_and_rolls_back(
+    db_url: str, work: Path, kind: str, grant: str, undo: str
+) -> None:
+    """Uprawnienie od innego nadającego, spoza public i bot, własność, funkcja, baza, uprawnienia
+    domyślne: REVOKE skryptu go nie odbiera, więc asercja przerywa wdrożenie; jedna transakcja
+    (psql -1): nowe hasło nie zostaje ustawione."""
+    acc = f"goatcash_{kind}"
+    db = '"' + str(conninfo_to_dict(db_url)["dbname"]) + '"'
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        for sql in grant.format(db=db, acc=acc).split("; "):
+            conn.execute(sql)  # type: ignore[arg-type]
+    try:
+        result = run_writer_role(db_url, work, kind, "cd" * 24)
+        assert result.returncode != 0
+        assert re.search("nadmiarowe uprawnieni", result.stderr), result.stderr
+    finally:
+        for sql in undo.format(db=db, acc=acc).split("; "):
+            admin(db_url, sql)
+    with psycopg.connect(account_url(db_url, kind, PASSWORD), autocommit=True) as conn:
+        assert conn.execute("SELECT 1").fetchone() == (1,)  # stare hasło działa
+    assert "-1" in (work / "docker-args.log").read_text("utf-8").split()
+    run(db_url, work, kind)
+
+
+def test_rerun_resets_role_settings(db_url: str, work: Path, kind: str) -> None:
+    acc = f"goatcash_{kind}"
+    db = str(conninfo_to_dict(db_url)["dbname"])
+    admin(db_url, f"ALTER ROLE {acc} SET statement_timeout = 0")
+    admin(db_url, f"ALTER ROLE {acc} IN DATABASE \"{db}\" SET work_mem = '1GB'")
+    admin(db_url, f"ALTER ROLE {acc} CREATEROLE CONNECTION LIMIT 100")
+    run(db_url, work, kind)
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        left = conn.execute(
+            "SELECT count(*) FROM pg_db_role_setting WHERE setrole = %s::regrole", (acc,)
+        ).fetchone()
+        attrs = conn.execute(
+            "SELECT rolcreaterole, rolconnlimit FROM pg_roles WHERE rolname = %s", (acc,)
+        ).fetchone()
+    assert left == (0,)
+    assert attrs == (False, 10)
+
+
+def test_password_not_in_process_arguments(db_url: str, work: Path, kind: str) -> None:
+    text = (work / "docker-args.log").read_text("utf-8")
+    assert "compose exec -T postgres psql" in text
+    assert PASSWORD not in text
+
+
+@pytest.mark.parametrize("bad", ["", "ZLE-HASLO", "abc; DROP ROLE goatcash_ingest"])
+def test_bad_password_format_refused(db_url: str, work: Path, kind: str, bad: str) -> None:
+    result = run_writer_role(db_url, work, kind, bad)
+    assert result.returncode != 0
+    assert "PGPASSWORD musi być niepusty" in result.stdout
+
+
+def test_unknown_account_refused(db_url: str, work: Path) -> None:
+    result = run_writer_role(db_url, work, "api", PASSWORD)
+    assert result.returncode != 0
+    assert "nieznane konto" in result.stdout
+
+
+def _assertion_setup() -> tuple[str, str, str]:
+    """Tabela listy, funkcja `writer_allowed` i blok asercji ze skryptu (bez reszty skryptu)."""
+    text = SCRIPT.read_text("utf-8")
+    t0 = text.index("CREATE TEMP TABLE writer_grants")
+    table = text[t0 : text.index(";\n", t0)].replace(":'grants'", "%s")
+    f0 = text.index("CREATE FUNCTION pg_temp.writer_allowed")
+    function = text[f0 : text.index("$f$;", f0) + len("$f$;")]
+    start = text.index("DO $$\nDECLARE\n    acc CONSTANT")
+    block = text[start : text.index("END $$;", start) + len("END $$;")]
+    return table, function, block
+
+
+@pytest.mark.parametrize(
+    ("setup", "undo", "message"),
+    [
+        ("GRANT goatcash_app TO {acc}", "REVOKE goatcash_app FROM {acc}", "członkostwo"),
+        ("ALTER ROLE {acc} CREATEROLE", "ALTER ROLE {acc} NOCREATEROLE", "członkostwo"),
+        (
+            "GRANT DELETE ON public.event_outbox TO {acc}",
+            "REVOKE DELETE ON public.event_outbox FROM {acc}",
+            "event_outbox DELETE",
+        ),
+        (
+            "GRANT USAGE ON SCHEMA bot TO {acc}",
+            "REVOKE USAGE ON SCHEMA bot FROM {acc}",
+            "schemat",
+        ),
+        (
+            "GRANT SELECT ON public.assets TO {acc} WITH GRANT OPTION",
+            "REVOKE GRANT OPTION FOR SELECT ON public.assets FROM {acc}",
+            "public.assets",
+        ),
+        (
+            "GRANT UPDATE (content_hash) ON public.evidence TO {acc}",
+            "REVOKE UPDATE (content_hash) ON public.evidence FROM {acc}",
+            "evidence.content_hash UPDATE",
+        ),
+        (
+            "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; "
+            "CREATE TABLE _timescaledb_internal.e7_kopia (x int); "
+            "GRANT SELECT ON _timescaledb_internal.e7_kopia TO {acc}",
+            "DROP TABLE _timescaledb_internal.e7_kopia",
+            "e7_kopia SELECT",
+        ),
+        (
+            # „chunk” tabeli z listy (dziedziczy po assets) z prawem spoza listy
+            "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; "
+            "CREATE TABLE _timescaledb_internal.e7_chunk () INHERITS (public.assets); "
+            "GRANT SELECT, DELETE ON _timescaledb_internal.e7_chunk TO {acc}",
+            "DROP TABLE _timescaledb_internal.e7_chunk",
+            "e7_chunk DELETE",
+        ),
+        (
+            # dane kompresji (nowszy Timescale: X_compressed) bez chunka źródłowego X
+            "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; "
+            "CREATE TABLE _timescaledb_internal.e7_sierota_compressed (x int); "
+            "GRANT SELECT ON _timescaledb_internal.e7_sierota_compressed TO {acc}",
+            "DROP TABLE _timescaledb_internal.e7_sierota_compressed",
+            "e7_sierota_compressed SELECT",
+        ),
+        (
+            # dane kompresji chunka tabeli z listy, ale prawo spoza listy
+            "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; "
+            "CREATE TABLE _timescaledb_internal.e7_c () INHERITS (public.assets); "
+            "CREATE TABLE _timescaledb_internal.e7_c_compressed (x int); "
+            "GRANT DELETE ON _timescaledb_internal.e7_c_compressed TO {acc}",
+            "DROP TABLE _timescaledb_internal.e7_c_compressed, _timescaledb_internal.e7_c",
+            "e7_c_compressed DELETE",
+        ),
+        (
+            # „chunk” z dozwolonym prawem, ale z opcją GRANT
+            "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; "
+            "CREATE TABLE _timescaledb_internal.e7_chunk () INHERITS (public.assets); "
+            "GRANT SELECT ON _timescaledb_internal.e7_chunk TO {acc} WITH GRANT OPTION",
+            "DROP TABLE _timescaledb_internal.e7_chunk",
+            "e7_chunk SELECT",
+        ),
+        (
+            "CREATE FUNCTION public.e7_sd() RETURNS int LANGUAGE sql SECURITY DEFINER "
+            "AS 'SELECT 1'",
+            "DROP FUNCTION public.e7_sd()",
+            "SECURITY DEFINER",
+        ),
+        (
+            "REVOKE SELECT ON public.assets FROM {acc}",
+            "GRANT SELECT ON public.assets TO {acc}",
+            "brak uprawnienia z listy",
+        ),
+    ],
+)
+def test_assertion_block_alone(db_url: str, kind: str, setup: str, undo: str, message: str) -> None:
+    """Gałęzie asercji, których skrypt w normalnym biegu nie osiąga (REVOKE i GRANT są przed
+    nią): blok asercji wykonany osobno musi je odrzucić."""
+    acc = f"goatcash_{kind}"
+    table, function, block = _assertion_setup()
+
+    def check() -> None:
+        with psycopg.connect(db_url) as conn:
+            conn.execute("SELECT set_config('goatcash.account', %s, true)", (acc,))
+            conn.execute(table, (script_grants(kind),))  # type: ignore[arg-type]
+            conn.execute(function)  # type: ignore[arg-type]
+            conn.execute(block)  # type: ignore[arg-type]
+
+    check()  # bez zmiany blok przechodzi (sprawdzenie, że test w ogóle może przejść)
+    admin(db_url, setup.format(acc=acc))
+    try:
+        with pytest.raises(psycopg.errors.RaiseException, match=message):
+            check()
+    finally:
+        admin(db_url, undo.format(acc=acc))
+
+
+def test_assertion_accepts_chunks_and_compressed_data_of_listed_tables(
+    db_url: str, kind: str
+) -> None:
+    """Druga strona kontroli _timescaledb_internal: chunk tabeli z listy (dziedziczy po niej)
+    z prawem z listy i jego dane kompresji (X_compressed, nowszy Timescale) przechodzą."""
+    acc = f"goatcash_{kind}"
+    table, function, block = _assertion_setup()
+    admin(
+        db_url,
+        "CREATE SCHEMA IF NOT EXISTS _timescaledb_internal; "
+        "CREATE TABLE _timescaledb_internal.e7_ok () INHERITS (public.assets); "
+        "CREATE TABLE _timescaledb_internal.e7_ok_compressed (x int); "
+        f"GRANT SELECT ON _timescaledb_internal.e7_ok, _timescaledb_internal.e7_ok_compressed "
+        f"TO {acc}",
+    )
+    try:
+        with psycopg.connect(db_url) as conn:
+            conn.execute("SELECT set_config('goatcash.account', %s, true)", (acc,))
+            conn.execute(table, (script_grants(kind),))  # type: ignore[arg-type]
+            conn.execute(function)  # type: ignore[arg-type]
+            conn.execute(block)  # type: ignore[arg-type]
+    finally:
+        admin(
+            db_url,
+            "DROP TABLE _timescaledb_internal.e7_ok_compressed, _timescaledb_internal.e7_ok",
+        )
+
+
+UPSERT = {
+    # te same polecenia co kod procesów (marketdata/_impl/pgstore.py, features/_impl/pgstore.py)
+    "ingest": (
+        "INSERT INTO candles_ref (asset_id, quote_asset_id, timeframe, ts, open, high, low, close, "
+        "volume, sources, source) SELECT a.asset_id, q.asset_id, '1h', "
+        "TIMESTAMPTZ '2025-01-01 00:00+00', 2, 2, 2, 2, 2, ARRAY['okx'], 'okx' "
+        "FROM assets a, assets q WHERE a.symbol = 'E7A' AND q.symbol = 'E7Q' "
+        "ON CONFLICT (asset_id, quote_asset_id, timeframe, ts) DO UPDATE SET "
+        "open = EXCLUDED.open, high = EXCLUDED.high, low = EXCLUDED.low, "
+        "close = EXCLUDED.close, volume = EXCLUDED.volume, sources = EXCLUDED.sources, "
+        "source = EXCLUDED.source, ingested_at = now()",
+        "SELECT close::float8 FROM candles_ref r JOIN assets a ON a.asset_id = r.asset_id "
+        "WHERE a.symbol = 'E7A' AND r.ts = TIMESTAMPTZ '2025-01-01 00:00+00'",
+    ),
+    "worker": (
+        "INSERT INTO feature_values AS fv (feature_set_id, asset_id, quote_asset_id, feature, "
+        "as_of, data_cutoff, value, status) SELECT s.feature_set_id, a.asset_id, q.asset_id, "
+        "'ret_log_24h', TIMESTAMPTZ '2025-01-01 00:00+00', TIMESTAMPTZ '2025-01-01 00:00+00', "
+        "2, 'ok' FROM feature_sets s, assets a, assets q WHERE s.name = 'e7_test' "
+        "AND a.symbol = 'E7A' AND q.symbol = 'E7Q' "
+        "ON CONFLICT (feature_set_id, asset_id, quote_asset_id, feature, as_of) DO UPDATE "
+        "SET value = EXCLUDED.value, status = EXCLUDED.status, "
+        "data_cutoff = EXCLUDED.data_cutoff, ingested_at = now() "
+        "WHERE (fv.value, fv.status, fv.data_cutoff) "
+        "IS DISTINCT FROM (EXCLUDED.value, EXCLUDED.status, EXCLUDED.data_cutoff)",
+        "SELECT v.value FROM feature_values v JOIN assets a ON a.asset_id = v.asset_id "
+        "WHERE a.symbol = 'E7A' AND v.as_of = TIMESTAMPTZ '2025-01-01 00:00+00'",
+    ),
+}
+
+
+def test_hypertable_chunks_and_compression_do_not_abort(db_url: str, work: Path, kind: str) -> None:
+    """Na Timescale GRANT na hypertable przechodzi na chunki i chunki skompresowane
+    w _timescaledb_internal; z danymi i po kompresji (jak na staging po 90 dniach) skrypt nie
+    może uznać tych wpisów za nadmiarowe, a konto musi móc zrobić upsert w skompresowanym
+    zakresie bez DELETE (recenzja #165, I3: ingest w candles_ref, worker w feature_values).
+    Bez Timescale (lokalnie) chunków i kompresji nie ma."""
+    hypertables = ("candles_ref", "feature_values")
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        timescale = conn.execute(
+            "SELECT 1 FROM pg_extension WHERE extname = 'timescaledb'"
+        ).fetchone()
+        conn.execute(
+            "INSERT INTO assets (symbol, name) VALUES ('E7A', 'a'), ('E7Q', 'q') "
+            "ON CONFLICT (symbol) DO NOTHING"
+        )
+        conn.execute(
+            "INSERT INTO candles_ref (asset_id, quote_asset_id, timeframe, ts, open, high, low, "
+            "close, volume, sources) SELECT a.asset_id, q.asset_id, '1h', "
+            "TIMESTAMPTZ '2025-01-01 00:00+00' + g * INTERVAL '30 days', 1, 1, 1, 1, 1, "
+            "ARRAY['okx'] FROM assets a, assets q, generate_series(0, 3) g "
+            "WHERE a.symbol = 'E7A' AND q.symbol = 'E7Q' ON CONFLICT DO NOTHING"
+        )
+        conn.execute(
+            "INSERT INTO feature_sets (name, version, definition, code_version) "
+            "VALUES ('e7_test', '1', '{}', 't') ON CONFLICT DO NOTHING"
+        )
+        conn.execute(
+            "INSERT INTO feature_values (feature_set_id, asset_id, quote_asset_id, feature, "
+            "as_of, data_cutoff, value, status) SELECT s.feature_set_id, a.asset_id, q.asset_id, "
+            "'ret_log_24h', TIMESTAMPTZ '2025-01-01 00:00+00' + g * INTERVAL '30 days', "
+            "TIMESTAMPTZ '2025-01-01 00:00+00' + g * INTERVAL '30 days', 1, 'ok' "
+            "FROM feature_sets s, assets a, assets q, generate_series(0, 3) g "
+            "WHERE s.name = 'e7_test' AND a.symbol = 'E7A' AND q.symbol = 'E7Q' "
+            "ON CONFLICT DO NOTHING"
+        )
+        if timescale:
+            for table in hypertables:
+                conn.execute(
+                    "SELECT compress_chunk(c, if_not_compressed => true) "
+                    "FROM show_chunks(%s::regclass) c",
+                    (f"public.{table}",),
+                )
+    try:
+        run(db_url, work, kind)
+        upsert, check = UPSERT[kind]
+        with psycopg.connect(account_url(db_url, kind, PASSWORD), autocommit=True) as conn:
+            assert conn.execute(
+                "SELECT count(*) FROM candles_ref r JOIN assets a ON a.asset_id = r.asset_id "
+                "WHERE a.symbol = 'E7A'"
+            ).fetchone() == (4,)
+            conn.execute(upsert)  # type: ignore[arg-type]
+            assert conn.execute(check).fetchone() == (2.0,)  # type: ignore[arg-type]
+        run(db_url, work, kind)  # po zapisie w skompresowanym zakresie dalej bez nadmiaru
+    finally:
+        with psycopg.connect(db_url, autocommit=True) as conn:
+            if timescale:
+                for table in hypertables:
+                    conn.execute(
+                        "SELECT decompress_chunk(c, if_compressed => true) "
+                        "FROM show_chunks(%s::regclass) c",
+                        (f"public.{table}",),
+                    )
+            conn.execute(
+                "DELETE FROM feature_values WHERE asset_id IN "
+                "(SELECT asset_id FROM assets WHERE symbol IN ('E7A', 'E7Q'))"
+            )
+            conn.execute("DELETE FROM feature_sets WHERE name = 'e7_test'")
+            conn.execute(
+                "DELETE FROM candles_ref WHERE asset_id IN "
+                "(SELECT asset_id FROM assets WHERE symbol IN ('E7A', 'E7Q'))"
+            )
+            conn.execute("DELETE FROM assets WHERE symbol IN ('E7A', 'E7Q')")

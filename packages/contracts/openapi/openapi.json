@@ -4,6 +4,11 @@
       "Agent": {
         "additionalProperties": false,
         "properties": {
+          "calibrated": {
+            "description": "agent z parametrami dopasowanymi na historii",
+            "title": "Calibrated",
+            "type": "boolean"
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -21,8 +26,35 @@
             "title": "Horizons",
             "type": "array"
           },
+          "kind": {
+            "description": "rodzaj agenta (metoda), np. trend, risk, baseline_50",
+            "title": "Kind",
+            "type": "string"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wersja parametrów (skrót sekcji i danych); null: agent bez kalibracji",
+            "title": "Model Version"
+          },
           "name": {
             "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "description": "experimental: ECE > 0,05 w raporcie walk-forward (G7p); disabled: brak parametrów kalibracji",
+            "enum": [
+              "active",
+              "experimental",
+              "disabled"
+            ],
+            "title": "Status",
             "type": "string"
           },
           "version": {
@@ -34,9 +66,85 @@
           "name",
           "version",
           "description",
-          "horizons"
+          "horizons",
+          "kind",
+          "calibrated",
+          "status",
+          "model_version"
         ],
         "title": "Agent",
+        "type": "object"
+      },
+      "AgentMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "title": "Agent",
+            "type": "string"
+          },
+          "horizon": {
+            "enum": [
+              "1h",
+              "4h",
+              "1d",
+              "7d"
+            ],
+            "title": "Horizon",
+            "type": "string"
+          },
+          "live": {
+            "$ref": "#/components/schemas/MetricsBlock",
+            "description": "Ledger na żywo, prognozy z as_of o 00:00 UTC (bez nakładania okien 24 h)"
+          },
+          "live_all_hours": {
+            "$ref": "#/components/schemas/MetricsBlock",
+            "description": "Ledger na żywo, wszystkie prognozy godzinowe: okna 24 h się nakładają, efektywna liczba niezależnych prognoz jest ok. 24 razy mniejsza niż n"
+          },
+          "live_unsettleable": {
+            "description": "prognozy nierozliczalne (brak ceny)",
+            "minimum": 0.0,
+            "title": "Live Unsettleable",
+            "type": "integer"
+          },
+          "min_settled": {
+            "title": "Min Settled",
+            "type": "integer"
+          },
+          "walk_forward": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetricsBlock"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "raport walk-forward z kalibracji na historii; null przed kalibracją"
+          },
+          "walk_forward_period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "zakres chwil oceny walk-forward (UTC)",
+            "title": "Walk Forward Period"
+          }
+        },
+        "required": [
+          "agent",
+          "horizon",
+          "min_settled",
+          "live",
+          "live_all_hours",
+          "live_unsettleable",
+          "walk_forward",
+          "walk_forward_period"
+        ],
+        "title": "AgentMetrics",
         "type": "object"
       },
       "AgentRef": {
@@ -161,6 +269,43 @@
           "name"
         ],
         "title": "Asset",
+        "type": "object"
+      },
+      "CalibrationBin": {
+        "additionalProperties": false,
+        "properties": {
+          "bin": {
+            "description": "koszyk p: [b/10, (b+1)/10), ostatni domknięty",
+            "maximum": 9.0,
+            "minimum": 0.0,
+            "title": "Bin",
+            "type": "integer"
+          },
+          "freq_up": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Freq Up",
+            "type": "number"
+          },
+          "mean_p": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Mean P",
+            "type": "number"
+          },
+          "n": {
+            "minimum": 1.0,
+            "title": "N",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bin",
+          "n",
+          "mean_p",
+          "freq_up"
+        ],
+        "title": "CalibrationBin",
         "type": "object"
       },
       "Candle": {
@@ -403,6 +548,158 @@
         "title": "MarketOverview",
         "type": "object"
       },
+      "MetricsBlock": {
+        "additionalProperties": false,
+        "description": "Metryki Ledgera dla zbioru rozliczonych prognoz (wzory: `docs/praca/metody.md`).",
+        "properties": {
+          "brier": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brier"
+          },
+          "brier_baseline_50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Brier baseline_50 na tych samych chwilach",
+            "title": "Brier Baseline 50"
+          },
+          "brier_baseline_freq": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Brier baseline_freq na tych samych chwilach",
+            "title": "Brier Baseline Freq"
+          },
+          "by_regime": {
+            "items": {
+              "$ref": "#/components/schemas/RegimeMetrics"
+            },
+            "title": "By Regime",
+            "type": "array"
+          },
+          "calibration": {
+            "items": {
+              "$ref": "#/components/schemas/CalibrationBin"
+            },
+            "title": "Calibration",
+            "type": "array"
+          },
+          "coverage_50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "odsetek wyników w q25–q75 (nominalnie 0,5)",
+            "title": "Coverage 50"
+          },
+          "coverage_90": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "odsetek wyników w q05–q95 (nominalnie 0,9)",
+            "title": "Coverage 90"
+          },
+          "ece": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ece"
+          },
+          "enough": {
+            "description": "n ≥ min_settled: metryki można pokazać",
+            "title": "Enough",
+            "type": "boolean"
+          },
+          "experimental": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ECE > 0,05; null dla agenta bez p_up",
+            "title": "Experimental"
+          },
+          "log_loss": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Log Loss"
+          },
+          "n": {
+            "description": "rozliczone prognozy",
+            "minimum": 0.0,
+            "title": "N",
+            "type": "integer"
+          },
+          "pinball": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinball"
+          }
+        },
+        "required": [
+          "n",
+          "enough",
+          "brier",
+          "log_loss",
+          "ece",
+          "pinball",
+          "coverage_90",
+          "coverage_50",
+          "brier_baseline_50",
+          "brier_baseline_freq",
+          "experimental",
+          "calibration",
+          "by_regime"
+        ],
+        "title": "MetricsBlock",
+        "type": "object"
+      },
       "OverviewItem": {
         "additionalProperties": false,
         "description": "Stan aktywa w przeglądzie rynku (ostatnia świeca 1h ceny referencyjnej).",
@@ -640,6 +937,70 @@
         ],
         "title": "Quantiles",
         "type": "object"
+      },
+      "RegimeMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "brier": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brier"
+          },
+          "coverage_90": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage 90"
+          },
+          "ece": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ece"
+          },
+          "n": {
+            "minimum": 0.0,
+            "title": "N",
+            "type": "integer"
+          },
+          "regime": {
+            "enum": [
+              "trend_up",
+              "trend_down",
+              "range",
+              "high_volatility",
+              "crisis",
+              "unknown"
+            ],
+            "title": "Regime",
+            "type": "string"
+          }
+        },
+        "required": [
+          "regime",
+          "n",
+          "brier",
+          "ece",
+          "coverage_90"
+        ],
+        "title": "RegimeMetrics",
+        "type": "object"
       }
     }
   },
@@ -648,7 +1009,7 @@
       "name": "GoatCash",
       "url": "https://goatcash.app/"
     },
-    "description": "Publiczne API platformy GoatCash, tylko do odczytu (ścieżka pracy, E6). Endpointy oznaczone 501 powstają w etapach E7 i E9.",
+    "description": "Publiczne API platformy GoatCash, tylko do odczytu (ścieżka pracy: E6 dane rynkowe, E7 dowody agentów i metryki Forecast Ledgera). Endpoint oznaczony 501 powstaje w etapie E9.",
     "license": {
       "identifier": "AGPL-3.0-only",
       "name": "AGPL-3.0-only"
@@ -660,7 +1021,7 @@
   "paths": {
     "/v1/agents": {
       "get": {
-        "description": "Agenci analityczni z wersjami i horyzontami (E7).",
+        "description": "Agenci analityczni z wersjami, horyzontami, statusem i wersją parametrów (E7).",
         "operationId": "listAgents",
         "responses": {
           "200": {
@@ -676,8 +1037,47 @@
               }
             },
             "description": "Successful Response"
+          }
+        },
+        "summary": "Rejestr agentów",
+        "tags": [
+          "analysis"
+        ]
+      }
+    },
+    "/v1/agents/{name}/metrics": {
+      "get": {
+        "description": "Brier, log-loss, ECE, pinball i pokrycie: na żywo (Ledger) i z walk-forward (E7).",
+        "operationId": "getAgentMetrics",
+        "parameters": [
+          {
+            "description": "nazwa agenta z rejestru",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "nazwa agenta z rejestru",
+              "examples": [
+                "trend"
+              ],
+              "pattern": "^[a-z][a-z0-9_]{0,40}$",
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMetrics"
+                }
+              }
+            },
+            "description": "Successful Response"
           },
-          "501": {
+          "404": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -685,10 +1085,30 @@
                 }
               }
             },
-            "description": "Jeszcze nie zaimplementowane"
+            "description": "Nie znaleziono"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
           }
         },
-        "summary": "Rejestr agentów",
+        "summary": "Metryki agenta (Forecast Ledger)",
         "tags": [
           "analysis"
         ]
@@ -1056,7 +1476,7 @@
     },
     "/v1/assets/{asset_id}/evidence": {
       "get": {
-        "description": "Dowody agentów dla aktywa w formacie kontraktu Evidence v1 (E7).",
+        "description": "Ostatni dowód każdego agenta dla aktywa (kontrakt Evidence v1), alfabetycznie po agencie.",
         "operationId": "listEvidence",
         "parameters": [
           {
@@ -1143,6 +1563,26 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -1153,7 +1593,7 @@
             },
             "description": "Niepoprawne parametry zapytania"
           },
-          "501": {
+          "503": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1161,7 +1601,7 @@
                 }
               }
             },
-            "description": "Jeszcze nie zaimplementowane"
+            "description": "Usługa chwilowo niedostępna"
           }
         },
         "summary": "Dowody agentów dla aktywa",

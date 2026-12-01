@@ -7,9 +7,10 @@ uruchomienie: cała historia od 2023-01-01), wykrywanie i klasyfikacja luk obu g
 giełda chwilowo niedostępna) nie zatrzymuje pozostałych; para wraca w następnym cyklu.
 Plik heartbeat (healthcheck Compose) jest odświeżany co minutę i po każdej parze.
 
-Proces łączy się adresem z `api.env` i od razu przełącza na rolę `goatcash_app`
-(`SET ROLE`), więc działa z uprawnieniami aplikacji, nie właściciela bazy. Raport używa
-roli `goatcash_readonly`.
+Proces łączy się kontem `goatcash_ingest` z jawnymi uprawnieniami do tabel rynkowych, DQ,
+punktów kontrolnych i outbox (`ensure-writer-role.sh`, zgłoszenie #155), bez `SET ROLE`
+i bez ról grupowych (te widzą dane użytkowników i tabele bota). Raport używa tego samego
+konta w sesji tylko do odczytu.
 
 `report`: kryteria G4p dla każdej pary i giełdy (kod wyjścia 1, gdy któreś nie spełnione):
 pierwsza świeca = początek uniwersum (2023-01-01), 0 brakujących świec bez opisu,
@@ -40,15 +41,13 @@ CYCLE_OFFSET_MS = 2 * 60_000  # 2 min po pełnej godzinie: giełdy zamykają św
 HEARTBEAT = Path(os.environ.get("GOATCASH_HEARTBEAT", "/tmp/goatcash-ingest.heartbeat"))  # noqa: S108
 
 
-def connect(url: str, role: str) -> psycopg.Connection[Any]:
-    """Połączenie z adresu SQLAlchemy (`postgresql+psycopg://`) i przełączenie roli."""
-    if role not in {"goatcash_app", "goatcash_readonly"}:
-        raise ValueError(f"niedozwolona rola {role!r}")
-    conn = psycopg.connect(url.replace("postgresql+psycopg://", "postgresql://"), autocommit=True)
-    conn.execute(
-        "SET ROLE goatcash_app" if role == "goatcash_app" else "SET ROLE goatcash_readonly"
+def connect(url: str, *, read_only: bool = False) -> psycopg.Connection[Any]:
+    """Połączenie z adresu SQLAlchemy (`postgresql+psycopg://`) kontem z adresu; `read_only`:
+    sesja tylko do odczytu (raport; obrona w głąb, uprawnienia daje konto)."""
+    options = "-c default_transaction_read_only=on" if read_only else ""
+    return psycopg.connect(
+        url.replace("postgresql+psycopg://", "postgresql://"), autocommit=True, options=options
     )
-    return conn
 
 
 def beat(path: Path = HEARTBEAT) -> None:

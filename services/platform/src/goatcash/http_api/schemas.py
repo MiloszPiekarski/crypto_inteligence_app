@@ -139,6 +139,68 @@ class Agent(Model):
     version: str
     description: str
     horizons: list[Horizon]
+    kind: str = Field(description="rodzaj agenta (metoda), np. trend, risk, baseline_50")
+    calibrated: bool = Field(description="agent z parametrami dopasowanymi na historii")
+    status: Literal["active", "experimental", "disabled"] = Field(
+        description="experimental: ECE > 0,05 w raporcie walk-forward (G7p); disabled: brak "
+        "parametrów kalibracji"
+    )
+    model_version: str | None = Field(
+        description="wersja parametrów (skrót sekcji i danych); null: agent bez kalibracji"
+    )
+
+
+class CalibrationBin(Model):
+    bin: int = Field(ge=0, le=9, description="koszyk p: [b/10, (b+1)/10), ostatni domknięty")
+    n: int = Field(ge=1)
+    mean_p: Probability
+    freq_up: Probability
+
+
+class RegimeMetrics(Model):
+    regime: Literal["trend_up", "trend_down", "range", "high_volatility", "crisis", "unknown"]
+    n: int = Field(ge=0)
+    brier: float | None
+    ece: float | None
+    coverage_90: float | None
+
+
+class MetricsBlock(Model):
+    """Metryki Ledgera dla zbioru rozliczonych prognoz (wzory: `docs/praca/metody.md`)."""
+
+    n: int = Field(ge=0, description="rozliczone prognozy")
+    enough: bool = Field(description="n ≥ min_settled: metryki można pokazać")
+    brier: float | None
+    log_loss: float | None
+    ece: float | None
+    pinball: float | None
+    coverage_90: float | None = Field(description="odsetek wyników w q05–q95 (nominalnie 0,9)")
+    coverage_50: float | None = Field(description="odsetek wyników w q25–q75 (nominalnie 0,5)")
+    brier_baseline_50: float | None = Field(description="Brier baseline_50 na tych samych chwilach")
+    brier_baseline_freq: float | None = Field(
+        description="Brier baseline_freq na tych samych chwilach"
+    )
+    experimental: bool | None = Field(description="ECE > 0,05; null dla agenta bez p_up")
+    calibration: list[CalibrationBin]
+    by_regime: list[RegimeMetrics]
+
+
+class AgentMetrics(Model):
+    agent: str
+    horizon: Horizon
+    min_settled: int
+    live: MetricsBlock = Field(
+        description="Ledger na żywo, prognozy z as_of o 00:00 UTC (bez nakładania okien 24 h)"
+    )
+    live_all_hours: MetricsBlock = Field(
+        description="Ledger na żywo, wszystkie prognozy godzinowe: okna 24 h się nakładają, "
+        "efektywna liczba niezależnych prognoz jest ok. 24 razy mniejsza niż n"
+    )
+    live_unsettleable: int = Field(ge=0, description="prognozy nierozliczalne (brak ceny)")
+    walk_forward: MetricsBlock | None = Field(
+        description="raport walk-forward z kalibracji na historii; null przed kalibracją"
+    )
+    walk_forward_period: str | None = Field(description="zakres chwil oceny walk-forward (UTC)")
 
 
 class Assessment(Model):

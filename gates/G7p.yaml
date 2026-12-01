@@ -1,12 +1,11 @@
 # Bramka pracy G7p (E7, ścieżka pracy inżynierskiej, ADR-0008): agenci, dowody i Forecast Ledger.
 # Kryteria: docs/dokumentacja/testy.md, sekcja 3a (wiersz G7p). Uruchomienie: make gate G=7p.
 #
-# `checks` działają w CI (część `ci` dowodu: przebieg ci.yml na main). Raport Brier i ECE
-# względem punktów odniesienia na historii od 2023 r. powstaje na prawdziwej bazie staging
-# (workflow `agents-report.yml`, PR 2 E7): dowód G7p będzie typu mixed (decyzja właściciela
-# 1.12.2026), a blok `evidence` dochodzi w PR 2 razem z tym workflow (test_workflows.py
-# wymaga istnienia workflow z reguły dowodu). Do zamknięcia etapu bramka jest czerwona
-# (brak raportu docs/gates/G7p.md), więc dowodu nie da się utworzyć przedwcześnie.
+# Dowód typu mixed (decyzja właściciela 1.12.2026): `checks` działają w CI (część `ci`:
+# przebieg ci.yml na main), a raport Brier i ECE względem punktów odniesienia na historii od
+# 2023 r. powstaje na prawdziwej bazie staging (workflow `agents-report.yml`, blok `evidence`).
+# Do zamknięcia etapu bramka jest czerwona (brak raportu docs/gates/G7p.md), więc dowodu nie da
+# się utworzyć przedwcześnie.
 gate: G7p
 stage: E7
 criteria: >-
@@ -34,5 +33,21 @@ checks:
   - id: walk-forward
     name: "kalibracja walk-forward i raport Brier/ECE vs baseline_50 i baseline_freq na cenie z kaset E4; parametry tylko z danych sprzed foldu"
     run: make -s agents-walkforward-test
+  - id: database
+    name: "Postgres z Timescale, konto goatcash_worker (jawne uprawnienia, #155): dowody = pamięć bit w bit, outbox w tej samej transakcji, idempotencja, Evaluator = Ledger w pamięci, przeliczenie cech przy pierwszym starcie"
+    run: make -s agents-db-test
+    skip_on_ci_os: [macOS]
+    reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)
 reports:
   - docs/gates/G7p.md
+evidence:
+  # Przebieg workflow na main (ten plik, jedno z tych zdarzeń, sukces przebiegu i joba `job`,
+  # commit nie starszy niż commit części `ci` dowodu; pull_request niedozwolony). Job sam
+  # pada, gdy dowód łamie Evidence v1, brakuje agenta w raporcie albo dopasowanie się nie
+  # powiodło, więc zielony przebieg = raport kompletny dla wszystkich agentów.
+  workflows:
+    agents-report:
+      workflow: .github/workflows/agents-report.yml
+      job: agents-report
+      events: [workflow_dispatch]
+      what: "baza staging: kalibracja i walk-forward od 2023 r. (rozgrzewka 365 dni, ponowne dopasowanie co 91 dni, prognozy o 00:00 UTC), każdy dowód zgodny z Evidence v1, Brier i ECE wszystkich agentów względem baseline_50 i baseline_freq, ECE > 0,05 = eksperymentalny"

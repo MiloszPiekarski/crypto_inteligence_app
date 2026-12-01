@@ -3,7 +3,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 G ?=
 
-.PHONY: ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate
+.PHONY: ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate
 
 help: ## Lista komend
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -74,8 +74,9 @@ marketdata-resilience-test: ## 429, błąd sieci, przerwanie i wznowienie uzupe�
 marketdata-logic-test: ## Luki, kompletność, cena referencyjna, candle.closed, raport danych (G4p)
 	uv run pytest --no-cov services/platform/tests/marketdata/test_gaps_refprice_events.py services/platform/tests/marketdata/test_ingest.py
 
-marketdata-db-test: ## marketdata na Postgresie z Timescale i Valkey w kontenerach, konto goatcash_ingest (Docker; G4p)
-	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_pgstore.py services/platform/tests/marketdata/test_ingest_role_script.py
+marketdata-db-test: ## marketdata na Postgresie z Timescale i Valkey w kontenerach, konto goatcash_ingest z jawnymi uprawnieniami (Docker; G4p)
+	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_pgstore.py
+	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_writer_role_script.py -k "not worker"
 
 features-reference-test: ## Cechy fs-1p vs TA-Lib, czysty Python i przykłady ręczne, dane syntetyczne i prawdziwe (G5p)
 	uv run pytest --no-cov services/platform/tests/features/test_reference.py
@@ -130,6 +131,10 @@ ledger-reference-test: ## Forecast Ledger = ręczne przeliczenie 200 prognoz do 
 
 agents-walkforward-test: ## Kalibracja walk-forward i raport Brier/ECE vs punkty odniesienia (kasety E4) (G7p)
 	uv run pytest --no-cov services/platform/tests/agents/test_agent_walkforward.py
+
+agents-db-test: ## Dowody, worker i Evaluator na Postgresie z Timescale, konto goatcash_worker z jawnymi uprawnieniami (Docker; G7p)
+	uv run pytest --no-cov -m db services/platform/tests/agents/test_agent_db.py
+	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_writer_role_script.py -k "not ingest"
 
 evidence-test: ## Kontrakt Evidence v1: poprawne przykłady przechodzą, błędne odrzucone (G2)
 	uv run pytest packages/contracts/tests/test_evidence_schema.py

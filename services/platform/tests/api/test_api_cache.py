@@ -22,7 +22,7 @@ from typing import Any, cast
 from uuid import UUID
 
 import pytest
-from api_data import NAMES, QUOTE, conformance_schema, refs, validate
+from api_data import NAMES, QUOTE, analysis, conformance_schema, refs, validate
 from fastapi.testclient import TestClient
 from httpx import Response
 from hypothesis import HealthCheck, settings
@@ -166,7 +166,12 @@ class Env:
         self.valkey = FakeValkey(self.clock)
         self.inv = cache.Invalidator(cast(cache.Valkey, self.valkey), clock=self.mono)
         self.reader = CountingReader()
-        app = create_app(self.reader, valkey=cast(cache.Valkey, self.valkey), invalidator=self.inv)
+        app = create_app(
+            self.reader,
+            analysis_reader=analysis(),
+            valkey=cast(cache.Valkey, self.valkey),
+            invalidator=self.inv,
+        )
         # zegar TTL testu zamiast time.time
         for mw in app.user_middleware:
             if mw.cls is cache.ResponseCache:

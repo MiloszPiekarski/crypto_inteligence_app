@@ -173,8 +173,8 @@ Uwagi do sekcji „Etap teraz” dla kolejnych etapów:
   E7, E9 i E11; na każdym widoku informacja „to nie jest porada inwestycyjna”. E12a może
   przygotować decyzję o CORS dla lokalnego `apps/web` (podejmowaną w E12b).
 - **E7:** pierwszy nowy proces na staging (worker cech i agentów) dostaje własne konto bazy
-  według wzorca `ensure-ingest-role.sh`; przy tym etapie rozważyć zgłoszenie #155
-  (osobna rola `goatcash_marketdata`).
+  `goatcash_worker` z jawnymi uprawnieniami; zgłoszenie #155 rozwiązane tak samo dla ingestu
+  (`ensure-writer-role.sh`, ADR-0002, decyzja właściciela 1.12.2026).
 
 Domknięcie etapu w ścieżce pracy (ostatni PR etapu, potem mały PR z dowodem):
 

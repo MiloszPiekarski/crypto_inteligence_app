@@ -51,3 +51,13 @@ def decode_ts(scope: str, cursor: str) -> int:
     if not _TS.fullmatch(key):
         raise HTTPException(status_code=400, detail="Niepoprawny kursor paginacji.")
     return int(key)
+
+
+_AGENT_KEY = re.compile(r"[a-z][a-z0-9_]{0,40}:(1h|4h|1d|7d)")
+
+
+def decode_agent_key(scope: str, cursor: str) -> str:
+    key = _decode("evidence", scope, cursor)
+    if not _AGENT_KEY.fullmatch(key):
+        raise HTTPException(status_code=400, detail="Niepoprawny kursor paginacji.")
+    return key

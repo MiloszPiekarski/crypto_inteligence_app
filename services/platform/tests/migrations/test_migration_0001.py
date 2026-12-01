@@ -136,9 +136,12 @@ def test_evidence_matches_contract_v1(migrated: str) -> None:
         "WITH a AS (INSERT INTO agents (name, kind) VALUES ('rv_{0}', 'rule') RETURNING agent_id),"
         " s AS (INSERT INTO assets (symbol, name) VALUES ('RV{0}', 'x') RETURNING asset_id)"
         " INSERT INTO evidence (public_id, agent_id, asset_id, horizon, as_of, data_cutoff, facts,"
-        " status, schema_version, agent_version, regime_view) SELECT gen_random_uuid(),"
-        " a.agent_id, s.asset_id, '1d', now(), now(), '{{}}', 'active', 1, '1.0.0', '{1}' FROM a, s"
+        " status, schema_version, agent_version, regime_view, quote_asset_id, p_up, invalidation,"
+        " content_hash) SELECT gen_random_uuid(), a.agent_id, s.asset_id, '1d', now(), now(),"
+        " '{{}}', 'active', 1, '1.0.0', '{1}', s.asset_id, 0.5, 'i', repeat('a', 64) FROM a, s"
     )
+    # Od migracji 0006 (E7) dowód ma parę kwotowania, skrót treści, warunek unieważnienia
+    # i prognozę (p_up albo kwantyle); test sprawdza tu tylko ograniczenie regime_view z 0002.
     execute(migrated, insert.format("OK", "trend_up"))
     with pytest.raises(psycopg.errors.CheckViolation):
         execute(migrated, insert.format("BAD", "moon"))

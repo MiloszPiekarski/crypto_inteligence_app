@@ -29,7 +29,7 @@ checks:
     name: "luki, kompletność, cena referencyjna, candle.closed: wartości referencyjne, właściwości, brak zaglądania w przyszłość"
     run: make -s marketdata-logic-test
   - id: database
-    name: "Postgres z Timescale (rola goatcash_app) = magazyn w pamięci; candle.closed przez Valkey zgodne z kontraktem"
+    name: "Postgres z Timescale (konto goatcash_ingest z jawnymi uprawnieniami, #155) = magazyn w pamięci; candle.closed przez Valkey zgodne z kontraktem; skrypt konta bez eskalacji"
     run: make -s marketdata-db-test
     skip_on_ci_os: [macOS]
     reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)

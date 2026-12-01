@@ -7,22 +7,24 @@ w istniejące aktywo). Wszystkie sprawdzenia Schemathesis: m.in. brak błędów 
 odpowiedź zgodna ze schematem, typ treści i nagłówki zgodne ze specyfikacją, niepoprawne
 dane odrzucone (4xx), poprawne przyjęte.
 
-Wynik bramki: 0 odpowiedzi niezgodnych ze schematem i 0 błędów 500. Endpointy E7 i E9
-(dowody, ocena, agenci) są wyłączone, bo celowo zwracają 501 do swoich etapów
-(test `test_http_api.py`); każdy z endpointów E6 jest w teście (`test_covers_all_e6_operations`).
+Wynik bramki: 0 odpowiedzi niezgodnych ze schematem i 0 błędów 500. Od PR 2 E7 w teście są
+też endpointy E7 (dowody, agenci, metryki agenta) na dowodach i rozliczeniach z `api_data`;
+wyłączona jest tylko ocena E9, która celowo zwraca 501 do swojego etapu (`test_http_api.py`).
+Każdy endpoint E6 i E7 jest w teście (`test_covers_all_e6_and_e7_operations`).
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from api_data import LATER_STAGES, conformance_schema, reader, validate
+from api_data import LATER_STAGES, analysis, conformance_schema, reader, validate
 from hypothesis import HealthCheck, settings
 
 from goatcash.http_api.app import create_app
 
-APP = create_app(reader())
+APP = create_app(reader(), analysis_reader=analysis())
 E6_OPERATIONS = {"getHealth", "listAssets", "getAsset", "listCandles", "getMarketOverview"}
+E7_OPERATIONS = {"listEvidence", "listAgents", "getAgentMetrics"}
 schema = conformance_schema(APP)
 
 
@@ -36,9 +38,9 @@ def test_api_conforms_to_openapi(case: Any) -> None:
     validate(case)
 
 
-def test_covers_all_e6_operations() -> None:
+def test_covers_all_e6_and_e7_operations() -> None:
     spec: dict[str, Any] = APP.openapi()
     declared = {op["operationId"] for ops in spec["paths"].values() for op in ops.values()}
-    assert declared - LATER_STAGES == E6_OPERATIONS
+    assert declared - LATER_STAGES == E6_OPERATIONS | E7_OPERATIONS
     tested = {op.ok().definition.raw["operationId"] for op in schema.get_all_operations()}
-    assert tested == E6_OPERATIONS
+    assert tested == E6_OPERATIONS | E7_OPERATIONS

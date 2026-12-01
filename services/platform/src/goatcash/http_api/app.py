@@ -22,6 +22,7 @@ import redis
 from fastapi import APIRouter, FastAPI
 from fastapi.openapi.utils import get_openapi
 
+from goatcash.agents.api import AnalysisReader, PostgresAnalysisReader
 from goatcash.common.api import package_version
 from goatcash.http_api import analysis, cache, errors, market, security
 from goatcash.http_api.schemas import Health
@@ -57,9 +58,17 @@ def valkey_from_env(*, listener: bool = False) -> cache.Valkey | None:
     return cast(cache.Valkey, client)
 
 
+def analysis_from_env() -> AnalysisReader | None:
+    url = os.environ.get("GOATCASH_DATABASE_URL")
+    if not url:
+        return None
+    return PostgresAnalysisReader.from_url(url)
+
+
 def create_app(
     reader: MarketReader | None = None,
     *,
+    analysis_reader: AnalysisReader | None = None,
     valkey: cache.Valkey | None = None,
     invalidator: cache.Invalidator | None = None,
 ) -> FastAPI:
@@ -80,16 +89,18 @@ def create_app(
         yield
         for inv in started:
             inv.stop()
-        close = getattr(app.state.reader, "close", None)
-        if callable(close):
-            close()
+        for state in (app.state.reader, app.state.analysis):
+            close = getattr(state, "close", None)
+            if callable(close):
+                close()
 
     app = FastAPI(
         title="GoatCash API",
         version="0.2.0",
         description=(
-            "Publiczne API platformy GoatCash, tylko do odczytu (ścieżka pracy, E6). "
-            "Endpointy oznaczone 501 powstają w etapach E7 i E9."
+            "Publiczne API platformy GoatCash, tylko do odczytu (ścieżka pracy: E6 dane "
+            "rynkowe, E7 dowody agentów i metryki Forecast Ledgera). Endpoint oznaczony 501 "
+            "powstaje w etapie E9."
         ),
         license_info={"name": "AGPL-3.0-only", "identifier": "AGPL-3.0-only"},
         contact={"name": "GoatCash", "url": "https://goatcash.app"},
@@ -104,6 +115,12 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.reader = reader if reader is not None else reader_from_env()
+    # Dane analizy z bazy tylko wtedy, gdy także dane rynkowe są z bazy (proces api); test
+    # z czytnikiem w pamięci bez czytnika analizy dostaje 503, a nie połączenie z bazą.
+    if analysis_reader is not None:
+        app.state.analysis = analysis_reader
+    else:
+        app.state.analysis = analysis_from_env() if reader is None else None
     v1 = APIRouter(prefix="/v1")
     v1.include_router(system)
     v1.include_router(market.router)

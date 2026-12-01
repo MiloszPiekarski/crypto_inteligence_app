@@ -1,0 +1,227 @@
+"""`python -m goatcash.agents <polecenie>`: proces worker i raport walk-forward (roadmapa E7).
+
+- `worker`: jeden proces na staging (decyzja właściciela 27.11.2026: worker cech ruszy
+  w E7): cechy po `candle.closed` (grupa `features`, kod E5), dowody agentów po
+  `features.ready` (grupa `agents`), Evaluator co godzinę, przekaźnik outbox dla
+  `features.ready` i `evidence.published`. Przy pierwszym starcie, gdy w `feature_values`
+  nie ma żadnej wartości bieżącego zbioru `fs-1p` dla pary, liczy jej pełną historię cech
+  (E5), para po parze z heartbeatem.
+  Konto bazy: `goatcash_worker` (`GOATCASH_DATABASE_URL`, bez `SET ROLE`), Valkey:
+  `GOATCASH_VALKEY_URL`.
+- `report [--until YYYY-MM-DD]`: kalibracja i ocena walk-forward na historii z bazy (sesja
+  tylko do odczytu); na wyjściu raport (markdown), parametry (JSON) i raport (JSON) między
+  znacznikami. Kod ≠ 0, gdy dowód łamie Evidence v1, raport jest niekompletny albo
+  dopasowanie nie powiodło się (dowód G7p, workflow `agents-report.yml`).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import signal
+import socket
+import time
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import psycopg
+
+HEARTBEAT = Path("/tmp/goatcash-worker.heartbeat")  # noqa: S108 (plik zdrowia w kontenerze)
+SETTLE_EVERY_S = 3600
+REQUIRED_AGENTS = {"trend", "risk", "regime", "historical", "baseline_50", "baseline_freq"}
+
+
+def _env(name: str) -> str:
+    value = os.environ.get(name)
+    if not value:
+        raise SystemExit(f"brak zmiennej środowiska {name}")
+    return value
+
+
+def _connect(url: str, *, read_only: bool = False) -> psycopg.Connection[Any]:
+    options = "-c default_transaction_read_only=on" if read_only else ""
+    return psycopg.connect(
+        url.replace("postgresql+psycopg://", "postgresql://"), autocommit=True, options=options
+    )
+
+
+def _universe() -> list[Any]:
+    from goatcash.features.api import Pair  # noqa: PLC0415
+    from goatcash.marketdata.api import load_universe  # noqa: PLC0415
+
+    u = load_universe()
+    return [Pair(b.symbol, u.quote.symbol) for b in u.bases]
+
+
+def worker_main() -> int:
+    import redis  # noqa: PLC0415
+
+    from goatcash.agents._impl.pgstore import PostgresEvidenceStore  # noqa: PLC0415
+    from goatcash.agents._impl.registry import build_agents, load_params, load_registry  # noqa: PLC0415
+    from goatcash.agents._impl.worker import AgentWorker, utc_now_ms  # noqa: PLC0415
+    from goatcash.common.api import package_version  # noqa: PLC0415
+    from goatcash.features.api import (  # noqa: PLC0415
+        FEATURES_READY,
+        FeatureJob,
+        PostgresFeatureStore,
+        PostgresRefSource,
+        StreamConsumer,
+    )
+    from goatcash.ledger.api import PostgresLedgerStore  # noqa: PLC0415
+    from goatcash.marketdata.api import PostgresStore, relay_outbox  # noqa: PLC0415
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    version = package_version()
+    producer = f"worker@{version}"
+    url = _env("GOATCASH_DATABASE_URL")
+    feature_store = PostgresFeatureStore(_connect(url))
+    job = FeatureJob(feature_store, PostgresRefSource(_connect(url)), code_version=version)
+    HEARTBEAT.touch()
+    recompute_missing(job, _connect(url), utc_now_ms())
+    specs = load_registry()
+    params = load_params()
+    universe = _universe()
+    agent_set = build_agents(specs, params, universe)
+    for name, reason in sorted(agent_set.disabled.items()):
+        print(f"worker: agent {name} wyłączony: {reason}")
+    evidence = PostgresEvidenceStore(_connect(url))
+    evidence.ensure_agents([s for s in specs if s.name not in agent_set.disabled])
+    agent_worker = AgentWorker(
+        source=PostgresRefSource(_connect(url)),
+        evidence=evidence,
+        ledger=PostgresLedgerStore(_connect(url)),
+        agents=agent_set,
+        universe=universe,
+        now_ms=utc_now_ms,
+    )
+    outbox = PostgresStore(_connect(url))
+    client = redis.Redis.from_url(_env("GOATCASH_VALKEY_URL"), decode_responses=True)  # pyright: ignore[reportUnknownMemberType]
+    host = socket.gethostname()
+    features = StreamConsumer(client, beating(job.on_candle_closed), consumer=host)  # pyright: ignore[reportArgumentType]
+    agents = StreamConsumer(
+        client,  # pyright: ignore[reportArgumentType]
+        beating(agent_worker.on_features_ready),
+        consumer=host,
+        stream=f"ev:{FEATURES_READY}",
+        group="agents",
+    )
+    features.ensure_group()
+    agents.ensure_group()
+    stop = {"now": False}
+
+    def on_signal(*_: object) -> None:
+        stop["now"] = True
+
+    signal.signal(signal.SIGTERM, on_signal)
+    signal.signal(signal.SIGINT, on_signal)
+    print(f"worker: start {producer}, fs-1p {job.version}, agenci: {len(agent_set.agents)}")
+    last_settle = 0.0
+    while not stop["now"]:
+        features.step(block_ms=1000)
+        relay_outbox(outbox, client, producer=producer, types=(FEATURES_READY,))  # pyright: ignore[reportArgumentType]
+        agents.step(block_ms=1000)
+        relay_outbox(outbox, client, producer=producer, types=("evidence.published",))  # pyright: ignore[reportArgumentType]
+        if time.monotonic() - last_settle >= SETTLE_EVERY_S:
+            settled, unsettleable = agent_worker.settle_due()
+            print(f"worker: Evaluator: rozliczone {settled}, nierozliczalne {unsettleable}")
+            last_settle = time.monotonic()
+        HEARTBEAT.touch()
+    return 0
+
+
+def beating[R](handler: Callable[[dict[str, Any]], R]) -> Callable[[dict[str, Any]], R]:
+    """Heartbeat po każdym zdarzeniu: przy zaległościach w strumieniu (pierwszy start, do
+    MAXLEN zdarzeń) jeden obieg pętli może trwać dłużej niż próg healthchecku (recenzja #165,
+    M6), a każde zdarzenie to postęp."""
+
+    def handle(event: dict[str, Any]) -> R:
+        result = handler(event)
+        HEARTBEAT.touch()
+        return result
+
+    return handle
+
+
+def missing_pairs(conn: psycopg.Connection[Any], set_id: int, pairs: Sequence[Any]) -> list[Any]:
+    """Pary bez żadnej wartości bieżącego zbioru cech (każda para to jedna transakcja zapisu,
+    więc przerwane przeliczenie zostawia pary albo pełne, albo puste)."""
+    sql = (
+        "SELECT 1 FROM feature_values v JOIN assets b ON b.asset_id = v.asset_id "
+        "JOIN assets q ON q.asset_id = v.quote_asset_id "
+        "WHERE v.feature_set_id = %s AND b.symbol = %s AND q.symbol = %s LIMIT 1"
+    )
+    return [p for p in pairs if conn.execute(sql, (set_id, p.base, p.quote)).fetchone() is None]
+
+
+def recompute_missing(job: Any, conn: psycopg.Connection[Any], now_ms: int) -> int:
+    """Pełna historia cech dla par bez wartości (pierwszy start albo przerwane przeliczenie),
+    para po parze z odświeżaniem heartbeatu (healthcheck Compose nie uzna procesu za
+    zawieszonego, a `deploy.sh` nie zrobi rollbacku w trakcie długiego przeliczenia)."""
+    with conn:
+        todo = missing_pairs(conn, job.feature_set_id, job.source.pairs())
+    changed = 0
+    if todo:
+        print(f"worker: przeliczenie historii cech fs-1p {job.version}, par: {len(todo)}")
+    for pair in todo:
+        changed += job.recompute(now_ms, pairs=[pair])
+        HEARTBEAT.touch()
+        print(f"worker: cechy {pair.base}/{pair.quote}: przeliczone (zmian razem: {changed})")
+    return changed
+
+
+def report_main(until: str | None) -> int:
+    from goatcash.agents._impl.contract import validate_evidence  # noqa: PLC0415
+    from goatcash.agents._impl.registry import load_registry  # noqa: PLC0415
+    from goatcash.agents._impl.walkforward import report, run_walk_forward  # noqa: PLC0415
+    from goatcash.common.api import package_version  # noqa: PLC0415
+    from goatcash.features.api import PostgresRefSource  # noqa: PLC0415
+
+    day = datetime.now(tz=UTC).date() if until is None else datetime.fromisoformat(until).date()
+    until_ms = round(datetime(day.year, day.month, day.day, tzinfo=UTC).timestamp() * 1000)
+    source = PostgresRefSource(_connect(_env("GOATCASH_DATABASE_URL"), read_only=True))
+    result = run_walk_forward(
+        source,
+        _universe(),
+        until_ms=until_ms,
+        specs=load_registry(),
+        code_version=package_version(),
+        validate=validate_evidence,
+    )
+    md, doc = report(result)
+    print(md)
+    print("=== params.json ===")
+    print(result.params.dumps(), end="")
+    print("=== walkforward.json ===")
+    print(json.dumps(doc, indent=2, sort_keys=True, ensure_ascii=False))
+    print("=== koniec ===")
+    names = {row["agent"] for row in doc["agents"]}
+    problems: list[str] = []
+    if doc["validated"] != doc["evidence"] or doc["evidence"] == 0:
+        problems.append("nie każdy dowód zwalidowany schematem Evidence v1")
+    if not names >= REQUIRED_AGENTS:
+        problems.append(f"brak agentów w raporcie: {sorted(REQUIRED_AGENTS - names)}")
+    if doc["fit_failures"]:
+        problems.append(f"nieudane dopasowania: {doc['fit_failures']}")
+    for problem in problems:
+        print(f"BŁĄD: {problem}")
+    return 1 if problems else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m goatcash.agents")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("worker", help="cechy, agenci i Evaluator (Valkey + Postgres)")
+    rep = sub.add_parser("report", help="kalibracja i raport walk-forward (dowód G7p)")
+    rep.add_argument("--until", help="granica danych YYYY-MM-DD (00:00 UTC); domyślnie dziś")
+    args = parser.parse_args(argv)
+    if args.command == "worker":
+        return worker_main()
+    return report_main(args.until)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
