@@ -1011,7 +1011,7 @@ Backtest i paper → `trade_outcomes` → trening meta-modelu i aktualizacja ban
 
 ## E12. Frontend, UI/UX i design system
 
-**Status:** ✅ E12a: zakres pracy zakończony 01.12.2026 (PR #157, #158; sprawdzenia E12a PASS na `main`, przebieg 46546482913, `docs/gates/G12p.md`) · E12b ⬜ · ścieżka pracy: E12a i E12b w zakresie okrojonym, bramka G12p (pełny zakres: ⏸ produkt)
+**Status:** ✅ E12a: zakres pracy zakończony 01.12.2026 (PR #157, #158, poprawki audytu #160 i PR domknięcia; sprawdzenia E12a PASS na `main`, przebiegi 46546482913 i 46558149186, `docs/gates/G12p.md`) · E12b ⬜ · ścieżka pracy: E12a i E12b w zakresie okrojonym, bramka G12p (pełny zakres: ⏸ produkt)
 
 Etap ma dwie części: projekt (E12a) może zacząć się już po G2, a implementacja (E12b) po G6 i G10. Kończy się, gdy pięć osób bez doświadczenia w tradingu wykonuje kluczowe zadania bez pomocy, a testy E2E, dostępności i wydajności są zielone.
 

@@ -163,8 +163,9 @@ def _failed(tokens: dict[str, Any]) -> list[str]:
 def test_app_tokens_pass() -> None:
     results = dt.check_tokens(TOKENS)
     assert [r.text for r in results if not r.ok] == []
-    # 9 tekstów x 2 tła + 2 pary + 4 grafiki x 2 tła + 3 symulacje + znak.
-    assert len(results) == 18 + 2 + 8 + 3 + 1
+    # 10 tekstów x 2 tła + 2 pary + 5 grafik x 2 tła + 3 symulacje + znak (audyt E12a: neutralny,
+    # kalibracja-idealna).
+    assert len(results) == 20 + 2 + 10 + 3 + 1
 
 
 def _mutate(path: list[str], value: object) -> dict[str, Any]:
@@ -186,6 +187,14 @@ def test_mutation_green_red_pair_fails() -> None:
 def test_mutation_low_text_contrast_fails() -> None:
     failed = _failed(_mutate(["color", "tekst-drugorzedny", "$value"], "#8A93A3"))
     assert any("tekst-drugorzedny na powierzchnia" in f for f in failed)
+
+
+def test_mutation_new_pairs_guarded() -> None:
+    """Pary dopisane po audycie E12a: neutralny (tekst) i kalibracja-idealna (grafika)."""
+    failed = _failed(_mutate(["color", "neutralny", "$value"], "#9AA1AC"))
+    assert any("tekstu neutralny na tlo" in f for f in failed)
+    failed = _failed(_mutate(["color", "kalibracja-idealna", "$value"], "#C4C9D1"))
+    assert any("grafiki kalibracja-idealna na powierzchnia" in f for f in failed)
 
 
 def test_mutation_low_graphic_contrast_fails() -> None:

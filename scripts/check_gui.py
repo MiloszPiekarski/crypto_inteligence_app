@@ -9,17 +9,23 @@ Dwa sprawdzenia (osobne pozycje bramki G12p):
 - `--eksport`: eksport z Figma Free: `eksport/lofi/<widok>.png`,
   `eksport/hifi/<widok>-<stan>.png` dla każdego stanu, `eksport/design-system.pdf`
   (prawdziwe pliki PNG o szerokości ≥ 1440 px i PDF) oraz link do pliku w Figmie w README.
+  Treści obrazów automat nie rozumie; łapie tylko eksport pusty albo podmieniony: każdy PNG
+  ma inną treść (SHA-256), wysokość ≥ 700 px i gęstość skompresowanych danych obrazu
+  (IDAT) ≥ 0,01 B/px (pusty biały obraz 1440 x 720: ok. 0,0055; najrzadsza prawdziwa makieta,
+  szkielety ładowania: 0,025). Zgodność obrazów z ekrany.md sprawdza przegląd (G12p.md).
 
 Manifest: `docs/praca/gui/widoki.yaml`. Uruchomienie: `uv run python scripts/check_gui.py --spec`.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import struct
 import sys
 import xml.etree.ElementTree as ET
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
@@ -33,6 +39,8 @@ GUI = ROOT / "docs" / "praca" / "gui"
 REQUIRED_STATES = ("dane", "ladowanie", "brak-danych")
 DISCLAIMER = "to nie jest porada inwestycyjna"
 MIN_PNG_WIDTH = 1440
+MIN_PNG_HEIGHT = 700
+MIN_IDAT_BYTES_PER_PX = 0.01
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 FIGMA_LINK = re.compile(r"https://www\.figma\.com/(design|file|proto)/[A-Za-z0-9]+")
 FIGMA_COLOR_ROW = re.compile(r"^\| `([a-z0-9-]+)`\s*\| `(#[0-9A-Fa-f]{6})`\s*\|$", re.MULTILINE)
@@ -241,6 +249,57 @@ def png_size(path: Path) -> tuple[int, int] | None:
     return int(width), int(height)
 
 
+def png_idat_bytes(data: bytes) -> int | None:
+    """Suma długości bloków IDAT (skompresowane dane obrazu, bez bloków pomocniczych).
+
+    None, gdy plik jest uszkodzony: blok wychodzi poza koniec pliku (obcięty eksport), suma
+    CRC bloku się nie zgadza albo brak końcowego bloku IEND. Liczą się tylko bajty, które
+    są w pliku, a nie zadeklarowane długości (uwaga z przeglądu PR domknięcia E12a).
+    """
+    total, i = 0, len(PNG_SIGNATURE)
+    while i + 12 <= len(data):
+        (length,) = struct.unpack(">I", data[i : i + 4])
+        kind = data[i + 4 : i + 8]
+        end = i + 8 + int(length)
+        if end + 4 > len(data):
+            return None
+        (crc,) = struct.unpack(">I", data[end : end + 4])
+        if zlib.crc32(kind + data[i + 8 : end]) != crc:
+            return None
+        if kind == b"IDAT":
+            total += int(length)
+        if kind == b"IEND":
+            return total
+        i = end + 4
+    return None
+
+
+def _check_png(rel: str, path: Path, seen: dict[str, str]) -> list[str]:
+    size = png_size(path)
+    if size is None:
+        return [f"{rel}: to nie jest plik PNG"]
+    width, height = size
+    errors: list[str] = []
+    if width < MIN_PNG_WIDTH:
+        errors.append(f"{rel}: szerokość {width} px < {MIN_PNG_WIDTH} px (ramka 1440)")
+    if height < MIN_PNG_HEIGHT:
+        errors.append(f"{rel}: wysokość {height} px < {MIN_PNG_HEIGHT} px (to nie jest cały widok)")
+    data = path.read_bytes()
+    idat = png_idat_bytes(data)
+    if idat is None:
+        return [*errors, f"{rel}: uszkodzony PNG (obcięty, zła suma CRC albo brak IEND)"]
+    density = idat / max(1, width * height)
+    if density < MIN_IDAT_BYTES_PER_PX:
+        errors.append(
+            f"{rel}: obraz prawie pusty ({density:.4f} B/px < {MIN_IDAT_BYTES_PER_PX} B/px)"
+        )
+    digest = hashlib.sha256(data).hexdigest()
+    if digest in seen:
+        errors.append(f"{rel}: ta sama treść co {seen[digest]} (duplikat eksportu)")
+    seen.setdefault(digest, rel)
+    return errors
+
+
 def expected_exports(m: Manifest) -> list[str]:
     files = [f"eksport/lofi/{v.id}.png" for v in m.views]
     files += [f"eksport/hifi/{v.id}-{s}.png" for v in m.views for s in v.states]
@@ -249,17 +308,14 @@ def expected_exports(m: Manifest) -> list[str]:
 
 def check_exports(gui: Path) -> list[str]:
     errors: list[str] = []
+    seen: dict[str, str] = {}
     m = load_manifest(gui)
     for rel in expected_exports(m):
         path = gui / rel
         if not path.is_file():
             errors.append(f"brak eksportu z Figmy: docs/praca/gui/{rel}")
         elif rel.endswith(".png"):
-            size = png_size(path)
-            if size is None:
-                errors.append(f"{rel}: to nie jest plik PNG")
-            elif size[0] < MIN_PNG_WIDTH:
-                errors.append(f"{rel}: szerokość {size[0]} px < {MIN_PNG_WIDTH} px (ramka 1440)")
+            errors.extend(_check_png(rel, path, seen))
         elif not path.read_bytes().startswith(b"%PDF-"):
             errors.append(f"{rel}: to nie jest plik PDF")
     readme = gui / "README.md"

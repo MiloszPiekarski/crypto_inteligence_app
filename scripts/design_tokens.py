@@ -76,12 +76,19 @@ TEXT_TOKENS = (
     "akcent",
     "wzrost",
     "spadek",
+    "neutralny",
     "blad",
     "ryzyko-niskie",
     "ryzyko-podwyzszone",
     "ryzyko-wysokie",
 )
-GRAPHIC_TOKENS = ("obramowanie-kontrolki", "wykres-os", "fokus", "stozek-mediana")
+GRAPHIC_TOKENS = (
+    "obramowanie-kontrolki",
+    "wykres-os",
+    "fokus",
+    "stozek-mediana",
+    "kalibracja-idealna",
+)
 EXTRA_PAIRS_TEXT = (("ostrzezenie-tekst", "ostrzezenie-tlo"), ("tekst", "ostrzezenie-tlo"))
 DISTINGUISHABLE = (("wzrost", "spadek"),)
 
