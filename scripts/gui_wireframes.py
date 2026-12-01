@@ -10,6 +10,7 @@ Uruchomienie: `uv run python scripts/gui_wireframes.py [--check]`.
 
 from __future__ import annotations
 
+import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -28,6 +29,18 @@ DISCLAIMER = (
     "decyzje inwestycyjne należą do Ciebie."
 )
 INK = "#333333"
+NBSP = "\N{NO-BREAK SPACE}"
+
+
+def keep_spaces(s: str) -> str:
+    """Ciągi spacji (2+) i spacje wiodące jako twarde spacje.
+
+    Import SVG w Figmie zwija zwykłe spacje (E12a, audyt 01.12.2026: „[   ]” w formularzu
+    lo-fi stracił odstęp i nawias); twardych spacji nie zwija.
+    """
+    return re.sub(r"(?:^ +)| {2,}", lambda m: NBSP * len(m.group()), s)
+
+
 MUTED = "#777777"
 LINE = "#999999"
 FILL = "#F0F0F0"
@@ -59,8 +72,8 @@ class Svg:
     ) -> None:
         self.parts.append(
             f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" '
-            f'font-weight="{weight}" fill="{color}">'
-            f"{escape(s)}</text>"
+            f'font-weight="{weight}" fill="{color}" xml:space="preserve">'
+            f"{escape(keep_spaces(s))}</text>"
         )
 
     def line(self, pts: list[tuple[float, float]], color: str = LINE, dash: bool = False) -> None:

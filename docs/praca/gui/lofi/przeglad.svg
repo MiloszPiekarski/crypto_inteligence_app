@@ -2,90 +2,90 @@
 <title>Przegląd rynku (lo-fi)</title>
 <rect x="0" y="0" width="1440" height="720" fill="#FFFFFF"/>
 <rect x="0.0" y="0.0" width="1440.0" height="64.0" rx="4" fill="#DDDDDD" stroke="#999999"/>
-<text x="32.0" y="40.0" font-size="20" font-weight="600" fill="#333333">GoatCash</text>
-<text x="220.0" y="40.0" font-size="14" font-weight="600" fill="#333333">Przegląd rynku</text>
+<text x="32.0" y="40.0" font-size="20" font-weight="600" fill="#333333" xml:space="preserve">GoatCash</text>
+<text x="220.0" y="40.0" font-size="14" font-weight="600" fill="#333333" xml:space="preserve">Przegląd rynku</text>
 <polyline points="220.0,50.0 334.8,50.0" fill="none" stroke="#333333" stroke-width="2"/>
-<text x="374.8" y="40.0" font-size="14" font-weight="400" fill="#333333">Laboratorium</text>
-<text x="513.2" y="40.0" font-size="14" font-weight="400" fill="#333333">Metody i wiarygodność</text>
+<text x="374.8" y="40.0" font-size="14" font-weight="400" fill="#333333" xml:space="preserve">Laboratorium</text>
+<text x="513.2" y="40.0" font-size="14" font-weight="400" fill="#333333" xml:space="preserve">Metody i wiarygodność</text>
 <rect x="980.0" y="16.0" width="260.0" height="32.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
-<text x="992.0" y="37.0" font-size="12" font-weight="400" fill="#777777">Szukaj aktywa (symbol, nazwa)</text>
-<text x="1260.0" y="37.0" font-size="12" font-weight="400" fill="#777777">Dane: 14:00 UTC</text>
+<text x="992.0" y="37.0" font-size="12" font-weight="400" fill="#777777" xml:space="preserve">Szukaj aktywa (symbol, nazwa)</text>
+<text x="1260.0" y="37.0" font-size="12" font-weight="400" fill="#777777" xml:space="preserve">Dane: 14:00 UTC</text>
 <rect x="0.0" y="64.0" width="1440.0" height="40.0" rx="4" fill="#E8E8E8" stroke="#999999"/>
-<text x="32.0" y="89.0" font-size="13" font-weight="600" fill="#333333">ⓘ To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie.</text>
-<text x="1250.0" y="89.0" font-size="13" font-weight="400" fill="#333333">Jak liczymy oceny →</text>
-<text x="32.0" y="156.0" font-size="32" font-weight="600" fill="#333333">Przegląd rynku</text>
-<text x="32.0" y="188.0" font-size="18" font-weight="400" fill="#333333">W ostatnich 24 h rośnie 12 z 20 par; 3 pary mają podwyższone ryzyko.</text>
-<text x="32.0" y="212.0" font-size="13" font-weight="400" fill="#777777">Stan na 30.11.2026, 14:00 UTC (ostatnia zamknięta świeca 1 h)</text>
+<text x="32.0" y="89.0" font-size="13" font-weight="600" fill="#333333" xml:space="preserve">ⓘ To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie.</text>
+<text x="1250.0" y="89.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">Jak liczymy oceny →</text>
+<text x="32.0" y="156.0" font-size="32" font-weight="600" fill="#333333" xml:space="preserve">Przegląd rynku</text>
+<text x="32.0" y="188.0" font-size="18" font-weight="400" fill="#333333" xml:space="preserve">W ostatnich 24 h rośnie 12 z 20 par; 3 pary mają podwyższone ryzyko.</text>
+<text x="32.0" y="212.0" font-size="13" font-weight="400" fill="#777777" xml:space="preserve">Stan na 30.11.2026, 14:00 UTC (ostatnia zamknięta świeca 1 h)</text>
 <rect x="32.0" y="232.0" width="326.0" height="72.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
-<text x="44.0" y="254.0" font-size="14" font-weight="600" fill="#333333">Reżim rynku (BTC)</text>
-<text x="44.0" y="274.0" font-size="12" font-weight="400" fill="#777777">trend wzrostowy · E7</text>
+<text x="44.0" y="254.0" font-size="14" font-weight="600" fill="#333333" xml:space="preserve">Reżim rynku (BTC)</text>
+<text x="44.0" y="274.0" font-size="12" font-weight="400" fill="#777777" xml:space="preserve">trend wzrostowy · E7</text>
 <rect x="382.0" y="232.0" width="326.0" height="72.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
-<text x="394.0" y="254.0" font-size="14" font-weight="600" fill="#333333">Ryzyko</text>
-<text x="394.0" y="274.0" font-size="12" font-weight="400" fill="#777777">14 niskie · 3 podwyższone · 3 wysokie · E9</text>
+<text x="394.0" y="254.0" font-size="14" font-weight="600" fill="#333333" xml:space="preserve">Ryzyko</text>
+<text x="394.0" y="274.0" font-size="12" font-weight="400" fill="#777777" xml:space="preserve">14 niskie · 3 podwyższone · 3 wysokie · E9</text>
 <rect x="732.0" y="232.0" width="326.0" height="72.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
-<text x="744.0" y="254.0" font-size="14" font-weight="600" fill="#333333">Rosnące i spadające</text>
-<text x="744.0" y="274.0" font-size="12" font-weight="400" fill="#777777">▲ 12   ▼ 7   ■ 1</text>
+<text x="744.0" y="254.0" font-size="14" font-weight="600" fill="#333333" xml:space="preserve">Rosnące i spadające</text>
+<text x="744.0" y="274.0" font-size="12" font-weight="400" fill="#777777" xml:space="preserve">▲ 12   ▼ 7   ■ 1</text>
 <rect x="1082.0" y="232.0" width="326.0" height="72.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
-<text x="1094.0" y="254.0" font-size="14" font-weight="600" fill="#333333">Jakość danych</text>
-<text x="1094.0" y="274.0" font-size="12" font-weight="400" fill="#777777">20/20 par z aktualnymi danymi</text>
+<text x="1094.0" y="254.0" font-size="14" font-weight="600" fill="#333333" xml:space="preserve">Jakość danych</text>
+<text x="1094.0" y="274.0" font-size="12" font-weight="400" fill="#777777" xml:space="preserve">20/20 par z aktualnymi danymi</text>
 <rect x="32.0" y="328.0" width="300.0" height="32.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
-<text x="44.0" y="349.0" font-size="12" font-weight="400" fill="#777777">Filtruj pary…</text>
+<text x="44.0" y="349.0" font-size="12" font-weight="400" fill="#777777" xml:space="preserve">Filtruj pary…</text>
 <rect x="32.0" y="376.0" width="1376.0" height="256.0" rx="4" fill="#FFFFFF" stroke="#999999"/>
-<text x="44.0" y="402.0" font-size="13" font-weight="600" fill="#333333">Aktywo</text>
-<text x="216.0" y="402.0" font-size="13" font-weight="600" fill="#333333">Cena (USDT)</text>
-<text x="388.0" y="402.0" font-size="13" font-weight="600" fill="#333333">Zmiana 24 h</text>
-<text x="560.0" y="402.0" font-size="13" font-weight="600" fill="#333333">Wolumen 24 h</text>
-<text x="732.0" y="402.0" font-size="13" font-weight="600" fill="#333333">Szansa wzrostu 24 h</text>
-<text x="904.0" y="402.0" font-size="13" font-weight="600" fill="#333333">Ryzyko</text>
-<text x="1076.0" y="402.0" font-size="13" font-weight="600" fill="#333333">Reżim</text>
-<text x="1248.0" y="402.0" font-size="13" font-weight="600" fill="#333333">Dane</text>
+<text x="44.0" y="402.0" font-size="13" font-weight="600" fill="#333333" xml:space="preserve">Aktywo</text>
+<text x="216.0" y="402.0" font-size="13" font-weight="600" fill="#333333" xml:space="preserve">Cena (USDT)</text>
+<text x="388.0" y="402.0" font-size="13" font-weight="600" fill="#333333" xml:space="preserve">Zmiana 24 h</text>
+<text x="560.0" y="402.0" font-size="13" font-weight="600" fill="#333333" xml:space="preserve">Wolumen 24 h</text>
+<text x="732.0" y="402.0" font-size="13" font-weight="600" fill="#333333" xml:space="preserve">Szansa wzrostu 24 h</text>
+<text x="904.0" y="402.0" font-size="13" font-weight="600" fill="#333333" xml:space="preserve">Ryzyko</text>
+<text x="1076.0" y="402.0" font-size="13" font-weight="600" fill="#333333" xml:space="preserve">Reżim</text>
+<text x="1248.0" y="402.0" font-size="13" font-weight="600" fill="#333333" xml:space="preserve">Dane</text>
 <polyline points="32.0,416.0 1408.0,416.0" fill="none" stroke="#999999" stroke-width="2"/>
-<text x="44.0" y="440.0" font-size="13" font-weight="400" fill="#333333">BTC Bitcoin</text>
-<text x="216.0" y="440.0" font-size="13" font-weight="400" fill="#333333">96 412,10</text>
-<text x="388.0" y="440.0" font-size="13" font-weight="400" fill="#333333">▲ +2,14%</text>
-<text x="560.0" y="440.0" font-size="13" font-weight="400" fill="#333333">1,8 mld</text>
-<text x="732.0" y="440.0" font-size="13" font-weight="400" fill="#333333">58% (E9)</text>
-<text x="904.0" y="440.0" font-size="13" font-weight="400" fill="#333333">niskie</text>
-<text x="1076.0" y="440.0" font-size="13" font-weight="400" fill="#333333">trend wzrostowy</text>
-<text x="1248.0" y="440.0" font-size="13" font-weight="400" fill="#333333">aktualne</text>
+<text x="44.0" y="440.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">BTC Bitcoin</text>
+<text x="216.0" y="440.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">96 412,10</text>
+<text x="388.0" y="440.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">▲ +2,14%</text>
+<text x="560.0" y="440.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">1,8 mld</text>
+<text x="732.0" y="440.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">58% (E9)</text>
+<text x="904.0" y="440.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">niskie</text>
+<text x="1076.0" y="440.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">trend wzrostowy</text>
+<text x="1248.0" y="440.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">aktualne</text>
 <polyline points="32.0,452.0 1408.0,452.0" fill="none" stroke="#999999" stroke-width="2"/>
-<text x="44.0" y="476.0" font-size="13" font-weight="400" fill="#333333">ETH Ethereum</text>
-<text x="216.0" y="476.0" font-size="13" font-weight="400" fill="#333333">3 280,15</text>
-<text x="388.0" y="476.0" font-size="13" font-weight="400" fill="#333333">▼ −0,82%</text>
-<text x="560.0" y="476.0" font-size="13" font-weight="400" fill="#333333">920 mln</text>
-<text x="732.0" y="476.0" font-size="13" font-weight="400" fill="#333333">47% blisko rzutu monetą</text>
-<text x="904.0" y="476.0" font-size="13" font-weight="400" fill="#333333">podwyższone</text>
-<text x="1076.0" y="476.0" font-size="13" font-weight="400" fill="#333333">konsolidacja</text>
-<text x="1248.0" y="476.0" font-size="13" font-weight="400" fill="#333333">aktualne</text>
+<text x="44.0" y="476.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">ETH Ethereum</text>
+<text x="216.0" y="476.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">3 280,15</text>
+<text x="388.0" y="476.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">▼ −0,82%</text>
+<text x="560.0" y="476.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">920 mln</text>
+<text x="732.0" y="476.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">47% blisko rzutu monetą</text>
+<text x="904.0" y="476.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">podwyższone</text>
+<text x="1076.0" y="476.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">konsolidacja</text>
+<text x="1248.0" y="476.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">aktualne</text>
 <polyline points="32.0,488.0 1408.0,488.0" fill="none" stroke="#999999" stroke-width="2"/>
-<text x="44.0" y="512.0" font-size="13" font-weight="400" fill="#333333">SOL Solana</text>
-<text x="216.0" y="512.0" font-size="13" font-weight="400" fill="#333333">182,40</text>
-<text x="388.0" y="512.0" font-size="13" font-weight="400" fill="#333333">▲ +4,90%</text>
-<text x="560.0" y="512.0" font-size="13" font-weight="400" fill="#333333">410 mln</text>
-<text x="732.0" y="512.0" font-size="13" font-weight="400" fill="#333333">61%</text>
-<text x="904.0" y="512.0" font-size="13" font-weight="400" fill="#333333">wysokie</text>
-<text x="1076.0" y="512.0" font-size="13" font-weight="400" fill="#333333">wysoka zmienność</text>
-<text x="1248.0" y="512.0" font-size="13" font-weight="400" fill="#333333">aktualne</text>
+<text x="44.0" y="512.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">SOL Solana</text>
+<text x="216.0" y="512.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">182,40</text>
+<text x="388.0" y="512.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">▲ +4,90%</text>
+<text x="560.0" y="512.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">410 mln</text>
+<text x="732.0" y="512.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">61%</text>
+<text x="904.0" y="512.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">wysokie</text>
+<text x="1076.0" y="512.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">wysoka zmienność</text>
+<text x="1248.0" y="512.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">aktualne</text>
 <polyline points="32.0,524.0 1408.0,524.0" fill="none" stroke="#999999" stroke-width="2"/>
-<text x="44.0" y="548.0" font-size="13" font-weight="400" fill="#333333">XRP XRP</text>
-<text x="216.0" y="548.0" font-size="13" font-weight="400" fill="#333333">2,31</text>
-<text x="388.0" y="548.0" font-size="13" font-weight="400" fill="#333333">■ ±0,00%</text>
-<text x="560.0" y="548.0" font-size="13" font-weight="400" fill="#333333">300 mln</text>
-<text x="732.0" y="548.0" font-size="13" font-weight="400" fill="#333333">50% blisko rzutu monetą</text>
-<text x="904.0" y="548.0" font-size="13" font-weight="400" fill="#333333">niskie</text>
-<text x="1076.0" y="548.0" font-size="13" font-weight="400" fill="#333333">konsolidacja</text>
-<text x="1248.0" y="548.0" font-size="13" font-weight="400" fill="#333333">aktualne</text>
+<text x="44.0" y="548.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">XRP XRP</text>
+<text x="216.0" y="548.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">2,31</text>
+<text x="388.0" y="548.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">■ ±0,00%</text>
+<text x="560.0" y="548.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">300 mln</text>
+<text x="732.0" y="548.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">50% blisko rzutu monetą</text>
+<text x="904.0" y="548.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">niskie</text>
+<text x="1076.0" y="548.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">konsolidacja</text>
+<text x="1248.0" y="548.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">aktualne</text>
 <polyline points="32.0,560.0 1408.0,560.0" fill="none" stroke="#999999" stroke-width="2"/>
-<text x="44.0" y="584.0" font-size="13" font-weight="400" fill="#333333">DOGE Dogecoin</text>
-<text x="216.0" y="584.0" font-size="13" font-weight="400" fill="#333333">0,412</text>
-<text x="388.0" y="584.0" font-size="13" font-weight="400" fill="#333333">brak danych ⓘ</text>
-<text x="560.0" y="584.0" font-size="13" font-weight="400" fill="#333333">120 mln</text>
-<text x="732.0" y="584.0" font-size="13" font-weight="400" fill="#333333">55%</text>
-<text x="904.0" y="584.0" font-size="13" font-weight="400" fill="#333333">podwyższone</text>
-<text x="1076.0" y="584.0" font-size="13" font-weight="400" fill="#333333">trend spadkowy</text>
-<text x="1248.0" y="584.0" font-size="13" font-weight="400" fill="#333333">nieaktualne</text>
+<text x="44.0" y="584.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">DOGE Dogecoin</text>
+<text x="216.0" y="584.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">0,412</text>
+<text x="388.0" y="584.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">brak danych ⓘ</text>
+<text x="560.0" y="584.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">120 mln</text>
+<text x="732.0" y="584.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">55%</text>
+<text x="904.0" y="584.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">podwyższone</text>
+<text x="1076.0" y="584.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">trend spadkowy</text>
+<text x="1248.0" y="584.0" font-size="13" font-weight="400" fill="#333333" xml:space="preserve">nieaktualne</text>
 <polyline points="32.0,596.0 1408.0,596.0" fill="none" stroke="#999999" stroke-width="2"/>
-<text x="44.0" y="620.0" font-size="13" font-weight="400" fill="#777777">… 15 kolejnych par; sortowanie po każdej kolumnie, cały wiersz → strona aktywa</text>
+<text x="44.0" y="620.0" font-size="13" font-weight="400" fill="#777777" xml:space="preserve">… 15 kolejnych par; sortowanie po każdej kolumnie, cały wiersz → strona aktywa</text>
 <rect x="0.0" y="664.0" width="1440.0" height="56.0" rx="4" fill="#F0F0F0" stroke="#999999"/>
-<text x="32.0" y="697.0" font-size="12" font-weight="400" fill="#777777">Źródła: OKX, Bybit (cena referencyjna, świece 1 h od 01.01.2023) · Metody i wiarygodność · To nie jest porada inwestycyjna.</text>
+<text x="32.0" y="697.0" font-size="12" font-weight="400" fill="#777777" xml:space="preserve">Źródła: OKX, Bybit (cena referencyjna, świece 1 h od 01.01.2023) · Metody i wiarygodność · To nie jest porada inwestycyjna.</text>
 </svg>

@@ -1,4 +1,4 @@
-// biome-ignore-all lint/correctness/noUnusedVariables: pliki src/*.js są łączone w jeden code.js (build.sh); funkcje są używane w innych plikach.
+// biome-ignore-all lint/correctness/noUnusedVariables: pliki src/*.js są łączone w jeden code.js (build.py); funkcje są używane w innych plikach.
 // --- komponenty (komponenty.md) ---------------------------------------------------
 
 async function bBaner(parent) {
@@ -776,7 +776,7 @@ async function bTabela(parent) {
 async function drawPrice(c, gap) {
   const x0 = 24,
     x1 = 820,
-    top = 64,
+    top = 80,
     bot = 290;
   const r = rng(11);
   const n = 48;

@@ -228,6 +228,12 @@ Decyzje właściciela do planu (22.11.2026):
   ADR-0002 i ADR-0003 „Zmiany”, C4, runbook rotacji, karta E6, F-09, `fundamenty.md` 0.3,
   `docs/praca/api.md`), test G6p z prawdziwym `ensure-api-role.sh` (PR #152), ponowna
   recenzja poprawek sekretów. Doprecyzowanie kryterium migracji G6p zaakceptowane 30.11.2026.
+- **Z projektu GUI (E12a), do decyzji w kolejnych etapach** (`docs/praca/gui/architektura-informacji.md`):
+  kwantyle: kontrakt `Evidence` v1 i `Assessment` mają `q05/q25/q50/q75/q95` (stożek tak
+  zaprojektowany), a roadmapa E8 i G8p mówią o `q10/q50/q90`: decyzja w E8; API v1 nie ma
+  endpointu cech `fs-1p` (wskaźniki na wykresie aktywa): decyzja w E7 albo E12b.
+- Staging, ostatni `external-scan`: 46473134786 (30.11.2026), Lynis 0 warnings na obu
+  serwerach (PKGS-7392 nie występuje).
 - **E12b, do decyzji:** CORS API wpuszcza tylko `https://app.goatcash.app`; rozwój `apps/web`
   na `localhost` wymaga albo zapytań do API po stronie serwera (Next.js), albo dodatkowego
   origin w trybie deweloperskim (decyzja przy E12b, nie wcześniej).

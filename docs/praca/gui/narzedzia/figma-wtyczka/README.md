@@ -29,6 +29,11 @@ Development → Import plugin from manifest… → `manifest.json` z tego katalo
 
 Krok 2.4 (cyfry o stałej szerokości w stylach) robi się ręcznie w panelu Type details:
 API wtyczek nie pozwala go ustawić. Eksport: przed poleceniem 6 uruchom
-`python3 docs/praca/gui/narzedzia/figma-wtyczka/server.py` (zapis do
-`~/Downloads/goatcash-eksport`, tylko `127.0.0.1:8765`, ścieżki `lofi/`, `hifi/`
-i `design-system.pdf`).
+`uv run python docs/praca/gui/narzedzia/figma-wtyczka/server.py` (zapis do
+`~/Downloads/goatcash-eksport`; tylko `127.0.0.1:8765`, tylko 18 ścieżek z `widoki.yaml`,
+tylko `Origin: null`, czyli iframe wtyczki, limit 20 MB).
+
+Kontrola: `build.py` i `server.py` są w `include` pyright (strict, CI); serwer ma testy
+`scripts/tests/test_figma_eksport_server.py` (ścieżki spoza listy, inny origin, za duży
+plik, nasłuch tylko na pętli zwrotnej). Kod JS (`src/*.js`) sprawdza Biome; testów JS
+wtyczki nie ma: wynik sprawdza polecenie „Sprawdź” w Figmie i oglądanie eksportu.

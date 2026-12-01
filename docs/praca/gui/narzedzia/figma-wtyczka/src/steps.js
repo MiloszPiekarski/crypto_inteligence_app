@@ -1,4 +1,4 @@
-// biome-ignore-all lint/correctness/noUnusedVariables: pliki src/*.js są łączone w jeden code.js (build.sh); funkcje są używane w innych plikach.
+// biome-ignore-all lint/correctness/noUnusedVariables: pliki src/*.js są łączone w jeden code.js (build.py); funkcje są używane w innych plikach.
 // --- krok 1: strony -----------------------------------------------------------
 async function krokStrony() {
   await figma.loadAllPagesAsync();

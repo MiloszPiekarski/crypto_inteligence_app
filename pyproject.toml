@@ -63,7 +63,7 @@ allowed-confusables = ["−", "–"]
 # więc strict obejmuje wszystko, co jest w `include` (źródła, testy, skrypty).
 [tool.pyright]
 pythonVersion = "3.12"
-include = ["scripts", "services/platform/src", "services/executor/src", "services/platform/tests", "services/executor/tests", "packages/contracts/tests"]
+include = ["scripts", "docs/praca/gui/narzedzia/figma-wtyczka", "services/platform/src", "services/executor/src", "services/platform/tests", "services/executor/tests", "packages/contracts/tests"]
 typeCheckingMode = "strict"
 extraPaths = ["scripts"]
 venvPath = "."
