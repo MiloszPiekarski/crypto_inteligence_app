@@ -20,7 +20,7 @@ aktualizowana przy domknięciu etapu (✅ tylko z dowodem, ⏳ w toku, ⬜ nie r
 | 7. Pozyskiwanie i jakość danych                | roadmapa E4 (ścieżka pracy); moduł `marketdata`                                                                                                                | G4p (`docs/gates/G4p.md`): DQ, raport luk i kompletności           | ✅   |
 | 8. Metody analizy danych                       | [`metody.md`](metody.md) (wskaźniki, agenci, HMM, GARCH, kNN, LightGBM, fuzja, ocena ryzyka, metryki)                                                          | G5p, G7p, G8p, G9p                                                 | ⏳   |
 | 9. System wieloagentowy                        | roadmapa E7 i E9 (ścieżka pracy); moduły `agents`, `ledger`, `fusion`                                                                                          | G7p (agenci, Ledger), G9p (fuzja, ryzyko, podpowiedzi)             | ⏳   |
-| 10. Modele uczenia maszynowego i ich ocena     | roadmapa E8 (ścieżka pracy); moduł `ml`; raport walk-forward w `docs/praca/`                                                                                   | G8p (odtwarzalność, brak wycieku, raport)                          | ⬜   |
+| 10. Modele uczenia maszynowego i ich ocena     | roadmapa E8 (ścieżka pracy); moduł `ml`; raport walk-forward w `docs/praca/`                                                                                   | G8p (odtwarzalność, brak wycieku, raport)                          | ⏳   |
 | 11. Moduł testowania strategii                 | roadmapa E11 (ścieżka pracy); moduł `backtest`                                                                                                                 | G11p (zgodność z ręcznym przeliczeniem, pułapka)                   | ⬜   |
 | 12. Projekt graficznego interfejsu użytkownika | roadmapa E12a; makiety i design system w `docs/praca/gui/`                                                                                                     | G12p (makiety w repo)                                              | ✅   |
 | 13. Implementacja prototypu                    | `services/platform` (API v1: [`api.md`](api.md)), `apps/web`; `CONTRIBUTING.md`; CI `.github/workflows/ci.yml`                                                 | przebiegi CI na `main`, wdrożenie `app.goatcash.app`               | ⏳   |
@@ -40,4 +40,5 @@ aktualizowana przy domknięciu etapu (✅ tylko z dowodem, ⏳ w toku, ⬜ nie r
 - `test-uzytkownikow.md` (E12b): scenariusz, wyniki 3 osób, kwestionariusz SUS i wnioski.
 - Raporty walk-forward (E7, E8, E9): wyniki względem punktów odniesienia, opisane uczciwie,
   także gdy model nie ma przewagi. E7: `docs/gates/G7p.md` (raport kalibracji agentów na
-  danych staging) i `services/platform/src/goatcash/agents/config/walkforward.json`.
+  danych staging) i `services/platform/src/goatcash/agents/config/walkforward.json`. E8:
+  [`raport-ml-24h.md`](raport-ml-24h.md) (⏳ wyniki z `ml-report.yml` na `main` po scaleniu E8).

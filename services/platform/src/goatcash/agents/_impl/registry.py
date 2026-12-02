@@ -3,18 +3,27 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from importlib.resources import files
+from pathlib import Path
 from typing import Any, cast
 
 import yaml
 
-from goatcash.agents._impl.agents import AGENT_CLASSES, Agent, AgentSpec, HistoricalAgent
+from goatcash.agents._impl.agents import (
+    AGENT_CLASSES,
+    Agent,
+    AgentSpec,
+    HistoricalAgent,
+    MlForecasterAgent,
+)
 from goatcash.agents._impl.evidence import content_hash
 from goatcash.agents._impl.params import AgentParams
 from goatcash.features.api import FEATURE_NAMES, Pair
+from goatcash.ml import api as ml
 
 REGISTRY_VERSION = 1
 _NAME = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -91,6 +100,78 @@ def load_walkforward_report() -> dict[str, Any] | None:
     return None if text is None else cast(dict[str, Any], json.loads(text))
 
 
+# Model ML (E8): artefakt nie jest w obrazie (kilka MB plików modeli), tylko na wolumenie
+# serwera (`/srv/goatcash/models/ml_forecaster/<id>`, w kontenerze worker tylko do odczytu).
+# Który artefakt jest zaufany, mówi plik `config/ml_forecaster.json` w repo (przypięty
+# identyfikator i pełny SHA-256 manifestu po przebiegu `ml-report.yml`); wczytanie sprawdza
+# SHA-256 manifestu przed plikami modelu, potem SHA-256 plików (zmieniony albo podmieniony
+# artefakt = agent wyłączony z powodem).
+ML_ARTIFACT_DIR_ENV = "GOATCASH_ML_ARTIFACT_DIR"
+ML_ARTIFACT_DIR_DEFAULT = "/models/ml_forecaster"
+
+
+_ID = re.compile(r"[0-9a-f]{16}")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+@dataclass(frozen=True, slots=True)
+class MlConfig:
+    artifact_id: str | None  # None: brak przypiętego artefaktu (agent wyłączony)
+    experimental: bool | None  # z raportu G8p (ECE > 0,05); None przed raportem
+    # Pełny SHA-256 manifestu (64 znaki hex, zaczyna się od `artifact_id`): przy przypięciu
+    # w repo wymagany, bo 16 znaków to tylko 64 bity (podrobienie manifestu o tym samym
+    # skrócie = drugi przeciwobraz 2^64); None tylko przy ręcznej weryfikacji samym ID.
+    manifest_sha256: str | None = None
+
+
+def load_ml_config() -> MlConfig:
+    text = _config_text("ml_forecaster.json")
+    if text is None:
+        return MlConfig(None, None)
+    raw = cast(dict[str, Any], json.loads(text))
+    art = raw.get("artifact_id")
+    sha = raw.get("manifest_sha256")
+    exp = raw.get("experimental")
+    if art is None:
+        if sha is not None:
+            raise ValueError("ml_forecaster.json: manifest_sha256 bez artifact_id")
+        return MlConfig(None, None if exp is None else bool(exp))
+    if not _ID.fullmatch(str(art)):
+        raise ValueError(f"ml_forecaster.json: zły identyfikator artefaktu {art!r}")
+    if not _SHA256.fullmatch(str(sha)) or not str(sha).startswith(str(art)):
+        raise ValueError(
+            "ml_forecaster.json: manifest_sha256 musi mieć 64 znaki hex i zaczynać się od"
+            f" artifact_id (jest {sha!r})"
+        )
+    return MlConfig(str(art), None if exp is None else bool(exp), str(sha))
+
+
+def load_ml_artifact(
+    config: MlConfig | None = None, directory: Path | None = None
+) -> tuple[ml.Artifact | None, str]:
+    """Przypięty artefakt modelu ML z wolumenu albo (None, powód wyłączenia agenta).
+
+    Nigdy nie rzuca: każdy błąd artefaktu wyłącza tylko agenta ML (z powodem), a nie
+    cały worker z agentami E7, cechami i outboxem."""
+    cfg = config if config is not None else load_ml_config()
+    if cfg.artifact_id is None:
+        return None, "brak przypiętego artefaktu modelu ML (config/ml_forecaster.json)"
+    if not _ID.fullmatch(cfg.artifact_id):
+        return None, f"zły identyfikator artefaktu modelu ML: {cfg.artifact_id!r}"
+    if cfg.manifest_sha256 is not None and not (
+        _SHA256.fullmatch(cfg.manifest_sha256) and cfg.manifest_sha256.startswith(cfg.artifact_id)
+    ):
+        return None, f"zły SHA-256 manifestu modelu ML: {cfg.manifest_sha256!r}"
+    root = directory or Path(os.environ.get(ML_ARTIFACT_DIR_ENV, ML_ARTIFACT_DIR_DEFAULT))
+    path = root / cfg.artifact_id
+    if not (path / "manifest.json").is_file():
+        return None, f"brak artefaktu modelu ML {cfg.artifact_id} w {root}"
+    try:
+        return ml.load(path, expected_id=cfg.manifest_sha256 or cfg.artifact_id), ""
+    except Exception as exc:  # każdy błąd: agent wyłączony z powodem, worker działa dalej
+        return None, f"artefakt modelu ML {cfg.artifact_id} odrzucony: {exc!r}"[:500]
+
+
 def load_registry() -> tuple[AgentSpec, ...]:
     """Rejestr z pliku w pakiecie (działa także z obrazu)."""
     text = files("goatcash.agents").joinpath("config/agents.yaml").read_text("utf-8")
@@ -110,12 +191,24 @@ class AgentSet:
 
 
 def build_agents(
-    specs: Sequence[AgentSpec], params: AgentParams | None, universe: Sequence[Pair]
+    specs: Sequence[AgentSpec],
+    params: AgentParams | None,
+    universe: Sequence[Pair],
+    *,
+    ml_artifact: ml.Artifact | None = None,
+    ml_missing: str = "brak artefaktu modelu ML",
 ) -> AgentSet:
-    """Agenci z rejestru; skalibrowani bez parametrów są wyłączeni (z powodem), nie zgadywani."""
+    """Agenci z rejestru; skalibrowani bez parametrów i model ML bez artefaktu są wyłączeni
+    (z powodem), nie zgadywani."""
     agents: list[Agent] = []
     disabled: dict[str, str] = {}
     for spec in specs:
+        if spec.kind == MlForecasterAgent.kind:
+            if ml_artifact is None:
+                disabled[spec.name] = ml_missing
+            else:
+                agents.append(MlForecasterAgent(spec, params, ml_artifact))
+            continue
         if spec.calibrated and (params is None or params.section_json(spec.kind) is None):
             disabled[spec.name] = "brak parametrów kalibracji"
             continue

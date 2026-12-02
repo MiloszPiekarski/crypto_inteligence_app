@@ -1,0 +1,112 @@
+# ml-report (roadmapa E8, ścieżka pracy; dowód G8p `ml-report`, raport walk-forward 24 h):
+# model ML na prawdziwych danych staging.
+#   1. job `dane` (środowisko staging, sekrety): Tailscale (OIDC, tag goatcash-ci: tylko
+#      tcp:22) i klucz wdrożeń, jak agents-report.yml; w jednorazowym kontenerze usługi
+#      `worker` (`compose run --rm --no-deps`, ten sam obraz, konto goatcash_worker, sesja
+#      tylko do odczytu; bez goatcash_readonly, jak raport E7; działający worker nie jest
+#      zatrzymywany): `python -m goatcash.ml export-candles --until today`: migawka
+#      candles_ref do Parquet;
+#   2. job `ml-report` (bez sekretów, bez uprawnień): kod z main, `python -m goatcash.ml train
+#      --compare-e7` (cechy fs-1p modułem features, etykiety 24 h, strażnik wycieku,
+#      walk-forward z siatką, zbiór zamknięty = ostatnie 6 miesięcy, porównanie z agentami E7
+#      na tych samych świecach), raport w zakładce Summary i w logu, artefakt `ml_forecaster`
+#      z manifestem (hash świec i zbioru, seed, commit) jako artefakt przebiegu (instaluje go
+#      na serwerze osobny workflow ml-model.yml, gdy jego identyfikator jest przypięty w repo).
+#      Kod ≠ 0, gdy raport jest niekompletny, więc zielony przebieg = raport gotowy
+#      (gates/G8p.yaml, blok evidence).
+# Tylko ręcznie, bez wejść; środowisko `staging` (tylko main). Pierwsze uruchomienie za zgodą
+# właściciela (CLAUDE.md); przed nim niezależna recenzja części z sekretami (decyzja
+# właściciela 01.12.2026). Statyczne wymagania: scripts/tests/test_workflows.py.
+name: ml-report
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ml-report
+  cancel-in-progress: false
+
+jobs:
+  dane:
+    name: dane
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: staging
+    permissions:
+      id-token: write # Tailscale OIDC
+    steps:
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:goatcash-ci
+          use-cache: "false"
+          ping: goatcash-staging
+      - name: klucz SSH wdrożeń
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf 'Host goatcash-*\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ServerAliveInterval 60\n' > ~/.ssh/config
+      - name: migawka świec z bazy staging (tylko odczyt)
+        run: |
+          # Polecenie zdalne jest stałe (bez rozwijania zmiennych runnera); pipefail: kod eksportu.
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/dane"
+          ssh goatcash-staging \
+            'cd /srv/goatcash/compose && GOATCASH_IMAGE_TAG="$(cat .image-tag)" docker compose run --rm --no-deps -T worker python -m goatcash.ml export-candles --until today --out -' \
+            > "$RUNNER_TEMP/dane/candles.parquet"
+          sha256sum "$RUNNER_TEMP/dane/candles.parquet"
+      - name: usunięcie klucza SSH
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ml-candles
+          path: ${{ runner.temp }}/dane/candles.parquet
+          retention-days: 30
+          if-no-files-found: error
+
+  ml-report:
+    name: ml-report
+    needs: dane
+    runs-on: ubuntu-latest
+    # Rozpoznanie E8 (tylko strojenie): pełna siatka ok. 40 min na 4 rdzeniach (ok. 1,2 GB RAM)
+    # i walk-forward agentów E7 do porównania (--compare-e7) ok. 11 min (ok. 0,9 GB RAM).
+    timeout-minutes: 120
+    permissions: {}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ml-candles
+          path: ${{ runner.temp }}/dane
+      - run: uv sync --frozen --no-dev --package goatcash-platform
+      - name: trening walk-forward i raport (kryterium G8p)
+        env:
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -o pipefail
+          uv run --no-sync python -m goatcash.ml train \
+            --candles "$RUNNER_TEMP/dane/candles.parquet" --until auto \
+            --out "$RUNNER_TEMP/wynik" --run "ml-report $RUN_ID" --commit "$GITHUB_SHA" \
+            --compare-e7
+      - name: raport w zakładce Summary
+        if: always()
+        run: |
+          { echo "## Raport ML (G8p)"; cat "$RUNNER_TEMP/wynik/raport.md" 2>/dev/null || echo "brak raportu"; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ml-report
+          path: ${{ runner.temp }}/wynik/
+          retention-days: 90

@@ -20,6 +20,9 @@ from goatcash.agents.api import (
     AgentParams,
     AgentSpec,
     AnalysisReader,
+    MlConfig,
+    MlForecasterAgent,
+    load_ml_config,
     load_params,
     load_registry,
     load_walkforward_report,
@@ -118,7 +121,13 @@ def get_assessment(
     not_implemented("E9")
 
 
-def _status(spec: AgentSpec, params: AgentParams | None) -> str:
+def _status(spec: AgentSpec, params: AgentParams | None, ml: MlConfig) -> str:
+    if spec.kind == MlForecasterAgent.kind:
+        # Model ML (E8): status z przypiętego artefaktu (config/ml_forecaster.json); brak
+        # przypięcia = disabled, ECE > 0,05 w raporcie G8p = experimental.
+        if ml.artifact_id is None:
+            return "disabled"
+        return "experimental" if ml.experimental else "active"
     if spec.calibrated and (params is None or params.section_json(spec.kind) is None):
         return "disabled"
     if params is not None and params.experimental.get(spec.name):
@@ -130,11 +139,14 @@ def _status(spec: AgentSpec, params: AgentParams | None) -> str:
 def list_agents() -> list[Agent]:
     """Agenci analityczni z wersjami, horyzontami, statusem i wersją parametrów (E7)."""
     params = load_params()
+    ml = load_ml_config()
     out: list[Agent] = []
     for spec in load_registry():
         version = None
         if spec.calibrated and params is not None:
             version = params.section_version(spec.kind)
+        if spec.kind == MlForecasterAgent.kind:
+            version = ml.artifact_id
         out.append(
             Agent(
                 name=spec.name,
@@ -143,7 +155,7 @@ def list_agents() -> list[Agent]:
                 horizons=cast(list[Horizon], list(spec.horizons)),
                 kind=spec.kind,
                 calibrated=spec.calibrated,
-                status=cast(Any, _status(spec, params)),
+                status=cast(Any, _status(spec, params, ml)),
                 model_version=version,
             )
         )

@@ -37,6 +37,26 @@ Zasady poniżej obowiązują w całości po powrocie do ścieżki produktu.
 - **Przed pushem:** `make lint audit typecheck imports test`. Narzędzia do `make audit`
   w tych samych przypiętych wersjach co CI instaluje jednorazowo `make tools` (do `.tools/`). Hooki pre-commit (`make install`)
   sprawdzają format, YAML, duże pliki i sekrety przy każdym commicie.
+- **LightGBM na macOS (od E8):** koło LightGBM z PyPI nie zawiera biblioteki OpenMP i na
+  macOS ładuje `libomp` z Homebrew; bez niej `make test` pada na `import lightgbm`.
+  Jednorazowo (Mac właściciela; w CI robi to krok jobów macOS w `ci.yml`):
+
+  ```bash
+  brew install libomp
+  ```
+
+  Sprawdzenie niezależne od gałęzi (osobne środowisko tymczasowe, projekt bez zmian;
+  oczekiwany wynik: `4.7.0`):
+
+  ```bash
+  cd ~/Documents/Millosz/crypto_app && uv run --no-project --python 3.12 --with lightgbm==4.7.0 python -c "import lightgbm; print(lightgbm.__version__)"
+  ```
+
+  `uv run python -c "import lightgbm"` w projekcie działa dopiero na kodzie z E8 (LightGBM
+  jest w blokadzie `uv.lock` od E8; na starszej gałęzi kończy się `ModuleNotFoundError`).
+
+  Na Linuksie (obraz platformy, runnery CI) potrzebny jest `libgomp1`; w obrazie instaluje
+  go `services/platform/Dockerfile`.
 - **Granice modułów:** moduły pakietu `goatcash` komunikują się wyłącznie przez
   `goatcash.<moduł>.api`; implementacja leży w `goatcash.<moduł>._impl`. Pilnuje tego
   import-linter w CI.

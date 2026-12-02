@@ -88,8 +88,22 @@ def test_agents_registry_and_status(monkeypatch: pytest.MonkeyPatch) -> None:
     status, body = get("/v1/agents")
     assert status == 200
     by_name = {a["name"]: a for a in body}
-    assert set(by_name) == {"trend", "risk", "regime", "historical", "baseline_50", "baseline_freq"}
+    assert set(by_name) == {
+        "trend",
+        "risk",
+        "regime",
+        "historical",
+        "baseline_50",
+        "baseline_freq",
+        "ml_forecaster",  # E8
+    }
     assert by_name["trend"]["status"] == "disabled"  # przed kalibracją: brak parametrów
+    ml = agents_api.load_ml_config()
+    expected = (
+        "disabled" if ml.artifact_id is None else "experimental" if ml.experimental else "active"
+    )
+    assert by_name["ml_forecaster"]["status"] == expected
+    assert by_name["ml_forecaster"]["model_version"] == ml.artifact_id
     assert by_name["baseline_50"]["status"] == "active"
     params = AgentParams(
         data_hash="d" * 64,

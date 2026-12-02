@@ -1,0 +1,51 @@
+# Bramka pracy G8p (E8, ścieżka pracy inżynierskiej, ADR-0008): modele ML, horyzont 24 h.
+# Kryteria: docs/dokumentacja/testy.md, sekcja 3a (wiersz G8p). Uruchomienie: make gate G=8p.
+#
+# Część CI: sprawdzenia niżej (dane syntetyczne i kasety E4). Część staging: raport
+# walk-forward na prawdziwych danych z przebiegu `ml-report.yml` na main (blok `evidence`),
+# więc bramka przyjmuje WYŁĄCZNIE dowód mixed (jak G3 i G4p). Workflow da się uruchomić
+# dopiero z main (po scaleniu E8, a to po G7p), za zgodą właściciela; do tego czasu dowodu
+# nie da się utworzyć (gate_pass.py odmawia). Decyzje właściciela 01.12.2026: karta E8.
+gate: G8p
+stage: E8
+criteria: >-
+  Dwa treningi z tym samym hashem danych i seedem dają identyczne predykcje; cecha-pułapka
+  z przyszłym zwrotem wykryta i odrzucona; na danych z wbudowanym sygnałem AUC > 0,6, na
+  szumie AUC w [0,45; 0,55]; kompletny raport walk-forward 24 h względem punktów
+  odniesienia, z ECE i pokryciem q10–q90 (cel 75–85%, wynik raportowany uczciwie)
+checks:
+  - id: determinism
+    name: "dwa treningi (ten sam hash danych i seed) = identyczne predykcje bit w bit, także w osobnym procesie; inny seed zmienia model (F-14)"
+    run: make -s ml-determinism-test
+  - id: leakage
+    name: "cecha-pułapka z przyszłym zwrotem odrzucona (3 warstwy: kontrola dat, test obcięcia, strażnik statystyczny), etykieta po horyzoncie, purging i przerwa embarga, zbiór zamknięty poza wyborem (F-14)"
+    run: make -s ml-leakage-test
+  - id: signal-noise
+    name: "sygnał: AUC > 0,6; szum: AUC w [0,45; 0,55] (pełny potok od świec, walk-forward)"
+    run: make -s ml-signal-noise-test
+  - id: reference
+    name: "wartości referencyjne: etykiety, AUC, Brier, log-loss, ECE, pinball, pokrycie vs sklearn i rachunek ręczny; izotoniczna vs sklearn i PAV; CQR; właściwości (Hypothesis)"
+    run: make -s ml-reference-test
+  - id: forecaster
+    name: "ml_forecaster (agent w rejestrze E7): Evidence v1 (100% zgodnych z kontraktem), replay na danych obciętych do t = pełne dane, artefakt z hashem i przypięciem (zmiana pliku = odmowa, agent wyłączony z powodem), install-model.sh"
+    run: make -s ml-forecaster-test
+  - id: report
+    name: "raport walk-forward kompletny (dane, foldy, zbiór zamknięty vs punkty odniesienia i agenci E7, ECE, pokrycie q10–q90, wnioski), metryki = Ledger E7, CLI train i export"
+    run: make -s ml-report-test
+  - id: export-db
+    name: "export-candles na Postgresie z Timescale: konto z prawem zapisu, sesja tylko do odczytu (zapis odrzucony), Parquet = świece z bazy (hash), nic po --until"
+    run: make -s ml-export-db-test
+    skip_on_ci_os: [macOS]
+    reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)
+evidence:
+  # Przebieg workflow na main (ten plik, jedno z tych zdarzeń, sukces przebiegu i joba `job`,
+  # commit nie starszy niż commit części `ci` dowodu; pull_request niedozwolony). Job sam
+  # pada, gdy raport jest niekompletny, więc zielony przebieg = raport gotowy.
+  workflows:
+    ml-report:
+      workflow: .github/workflows/ml-report.yml
+      job: ml-report
+      events: [workflow_dispatch]
+      what: "raport walk-forward 24 h na danych staging (20 par od 2023-01-01): foldy, zbiór zamknięty (ostatnie 6 miesięcy) vs punkty odniesienia, ECE, pokrycie q10–q90"
+reports:
+  - docs/gates/G8p.md

@@ -85,7 +85,8 @@ def _params() -> AgentParams:
 
 def _agents() -> tuple[Agent, ...]:
     built = build_agents(load_registry(), _params(), PAIRS)
-    assert not built.disabled
+    # E8: model ML bez artefaktu jest wyłączony z powodem (testy agenta ML: tests/ml).
+    assert set(built.disabled) == {"ml_forecaster"}
     assert len(built.agents) == 6
     return built.agents
 

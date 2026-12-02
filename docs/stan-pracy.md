@@ -45,6 +45,29 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   `{deployment_environment="staging"} |= "worker:"`); repozytorium było 1.12.2026 przez kilka
   godzin prywatne, co zablokowało `gate-guard` (pobiera `main` bez poświadczeń); przywrócone
   na publiczne przez właściciela.
+- **E8 (ścieżka pracy, w toku od 01.12.2026, równolegle z E7):** decyzja właściciela: cały
+  etap w JEDNYM PR (`claude/E8-modele-ml`, etykieta E8), przygotowanym przed G7p; `gate-guard`
+  czerwony, dopóki G7p nie ma dowodu na `main` (oczekiwane). Decyzje 1–9 z 01.12.2026 w karcie
+  E8 roadmapy (kwantyle: 7 w modelu, 5 w `Evidence`, q10/q90 w `facts`; cechy liczone ze
+  świec zamiast `feature_values`; embargo jako przerwa; workflow `ml-report.yml`; libomp;
+  publikacja na staging po G7p; rozpoznanie OKX tylko do strojenia; F-14 bez zmian).
+  W PR: moduł `goatcash.ml` (etykiety, zbiór ze strażnikiem wycieku, walk-forward, LightGBM
+  z kalibracją izotoniczną i 7 kwantyli z CQR, siatka 8 kombinacji, artefakt bez pickle,
+  agent `ml_forecaster`, raport, CLI), testy G8p, `gates/G8p.yaml` i „8p” w `gate-next`,
+  `ml-report.yml`, `libgomp1` w obrazie, dokumentacja ze statusami ⏳. Po „kończymy E8”:
+  lista „Po G7p” w `docs/gates/G8p.md`. Niezależny recenzent części `ml-report.yml`
+  z sekretami: zgoda właściciela 01.12.2026, przy „kończymy E8”, przed podpisem.
+  `libomp` na Macu właściciela zainstalowany (23.1.6, 01.12.2026; `CONTRIBUTING.md`).
+  02.12.2026 (G7p zaliczona): zrobione punkty 1–7 listy „Po G7p” (`docs/gates/G8p.md`):
+  `MlForecasterAgent` w rejestrze E7 z przypiętym artefaktem (`agents/config/ml_forecaster.json`,
+  na razie `null`), eksport świec w jednorazowym kontenerze `worker` (`goatcash_worker`, tylko
+  odczyt), worker ładuje artefakt z `/srv/goatcash/models/ml_forecaster` (katalog z Ansible),
+  workflow `ml-model.yml` i `install-model.sh`, G8p w `ci-ok`. Niezależna recenzja części
+  z sekretami (02.12.2026): nic krytycznego, 1 ważne (klucz SSH w jobie z `uv sync`) i 6
+  drobnych ustaleń poprawionych z testami, przypięcie pełnym SHA-256 manifestu
+  (`docs/gates/G8p.md`). Po scaleniu, każde za zgodą:
+  `ansible-staging.yml` (katalog modeli), `ml-report.yml`, PR z dowodem i przypięciem,
+  `ml-model.yml`.
 
 - **E12a (ścieżka pracy):** zakres pracy zakończony 01.12.2026; sprawdzenia E12a PASS na
   `main` (przebiegi 46546482913 i 46558149186 po poprawkach audytu, `docs/gates/G12p.md`;
@@ -249,9 +272,13 @@ Decyzje właściciela do planu (22.11.2026):
   `docs/praca/api.md`), test G6p z prawdziwym `ensure-api-role.sh` (PR #152), ponowna
   recenzja poprawek sekretów. Doprecyzowanie kryterium migracji G6p zaakceptowane 30.11.2026.
 - **Z projektu GUI (E12a), do decyzji w kolejnych etapach** (`docs/praca/gui/architektura-informacji.md`):
-  kwantyle: kontrakt `Evidence` v1 i `Assessment` mają `q05/q25/q50/q75/q95` (stożek tak
-  zaprojektowany), a roadmapa E8 i G8p mówią o `q10/q50/q90`: decyzja w E8; API v1 nie ma
+  kwantyle: rozstrzygnięte w E8 (01.12.2026: model 7 kwantyli, `Evidence` 5 kwantyli
+  kontraktu, q10/q90 w `facts`; kontrakt i stożek bez zmian); API v1 nie ma
   endpointu cech `fs-1p` (wskaźniki na wykresie aktywa): decyzja w E7 albo E12b.
+- **deploy-staging 46558149172 (01.12.2026) czerwony:** sprawdził pierwszą próbę CI
+  46558149186 (G3 padł na chwilowym błędzie pamięci podręcznej ansible-galaxy); druga
+  próba CI zielona, wdrożenie nie powtórzone, więc staging ma 9c7e6e4. Commit 490656c (#160)
+  zmienia tylko dokumentację GUI i narzędzia, bez wpływu na staging.
 - Staging, ostatni `external-scan`: 46473134786 (30.11.2026), Lynis 0 warnings na obu
   serwerach (PKGS-7392 nie występuje).
 - **E12b, do decyzji:** CORS API wpuszcza tylko `https://app.goatcash.app`; rozwój `apps/web`

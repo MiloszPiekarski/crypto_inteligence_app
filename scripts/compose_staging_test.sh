@@ -21,13 +21,14 @@ fail() { echo "  FAIL $*" >&2; exit 1; }
 ok() { echo "  PASS $*"; }
 
 cp -R infra/compose/staging "$WORK/compose"
-mkdir -p "$WORK/tls" "$WORK/metrics" "$WORK/compose/env" "$WORK/repo" "$WORK/containers"
+mkdir -p "$WORK/tls" "$WORK/metrics" "$WORK/compose/env" "$WORK/repo" "$WORK/containers" \
+  "$WORK/models/ml_forecaster"
 chmod 0777 "$WORK/metrics" "$WORK/repo"
 # Repozytorium kopii poza wolumenem bazy (na serwerze: R2), żeby przeżyło usunięcie wolumenu.
 printf 'services:\n  postgres:\n    volumes:\n      - %s:/test-repo\n' "$WORK/repo" > "$WORK/compose/compose.override.yaml"
 export COMPOSE_PROJECT_NAME="$PROJECT" GOATCASH_HTTPS_PORT="$PORT" GOATCASH_TLS_DIR="$WORK/tls" \
   GOATCASH_METRICS_DIR="$WORK/metrics" GOATCASH_SKIP_PULL=1 GOATCASH_INGEST_PAUSED=1 \
-  GOATCASH_DOCKER_CONTAINERS_DIR="$WORK/containers"
+  GOATCASH_DOCKER_CONTAINERS_DIR="$WORK/containers" GOATCASH_MODELS_DIR="$WORK/models"
 dc() { (cd "$WORK/compose" && GOATCASH_IMAGE_TAG="${TAG:-$GOOD}" docker compose "$@"); }
 # Sprzątanie nie zmienia wyniku testu. Pliki repozytorium kopii należą do użytkownika
 # kontenera (uid 1000): na Linuksie runner ich nie usunie, więc usuwa je kontener.
@@ -98,6 +99,29 @@ ok "ingest: działa wstrzymany (GOATCASH_INGEST_PAUSED=1), bez zapytań do gieł
 # i goatcash_worker czytają swoje tabele, ale nie dane użytkowników, nie tabele bota i nie
 # przełączają się na inne role.
 dc logs worker 2>&1 | grep -q "worker: start" || fail "worker: brak startu w logu"
+# E8: bez artefaktu modelu ML na wolumenie agent ml_forecaster jest wyłączony z powodem.
+dc logs worker 2>&1 | grep -q "worker: agent ml_forecaster wyłączony: " \
+  || fail "worker: brak jawnego wyłączenia agenta ml_forecaster"
+ok "worker: agent ml_forecaster wyłączony z powodem (brak artefaktu)"
+# E8: install-model.sh w prawdziwym obrazie: artefakt trenowany na runnerze (dane syntetyczne),
+# weryfikacja w jednorazowym kontenerze worker (LightGBM z libgomp, SHA-256, identyfikator),
+# instalacja na wolumenie; zmieniony plik = odmowa i nic nie zostaje na wolumenie.
+ML_SHA="$(uv run --frozen python scripts/ml_test_artifact.py "$WORK/ml-art" | tail -1)"
+[[ "$ML_SHA" =~ ^[0-9a-f]{64}$ ]] || fail "artefakt testowy: zły SHA-256 manifestu '$ML_SHA'"
+ML_ID="${ML_SHA:0:16}"
+cp -R "$WORK/ml-art" "$WORK/ml-bad"
+printf ' ' >> "$WORK/ml-bad/q50.txt"
+if { echo "$ML_SHA"; tar -C "$WORK/ml-bad" -cf - .; } | (cd "$WORK/compose" && ./install-model.sh) > "$WORK/ml-bad.log" 2>&1; then
+  fail "install-model.sh przyjął zmieniony artefakt"
+fi
+[ ! -e "$WORK/models/ml_forecaster/$ML_ID" ] || fail "zmieniony artefakt został na wolumenie"
+{ echo "$ML_SHA"; tar -C "$WORK/ml-art" -cf - .; } | (cd "$WORK/compose" && ./install-model.sh) > "$WORK/ml.log" 2>&1 \
+  || { tail -20 "$WORK/ml.log" >&2; fail "install-model.sh"; }
+grep -q "ml-check: artefakt $ML_ID poprawny (manifest $ML_SHA)" "$WORK/ml.log" || fail "install-model.sh: brak weryfikacji w obrazie"
+[ -f "$WORK/models/ml_forecaster/$ML_ID/manifest.json" ] || fail "artefakt nie trafił na wolumen"
+# Obraz testowy nie przypina tego artefaktu: bez restartu workera, z powodem.
+grep -q "obraz przypina 'brak'" "$WORK/ml.log" || fail "install-model.sh: brak powodu braku restartu"
+ok "install-model.sh: zmieniony artefakt odrzucony, poprawny zweryfikowany w obrazie i zainstalowany"
 for s in ingest worker; do
   if grep -qF "$PW" <<<"$(dc exec -T "$s" env)"; then fail "$s ma w środowisku hasło konta postgres"; fi
 done

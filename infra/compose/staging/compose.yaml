@@ -173,6 +173,15 @@ services:
     environment:
       GOATCASH_DATABASE_URL: postgresql://goatcash_worker@postgres:5432/postgres
       GOATCASH_VALKEY_URL: redis://valkey:6379/0
+      GOATCASH_ML_ARTIFACT_DIR: /models/ml_forecaster
+    volumes:
+      # E8: artefakty modelu ML (/srv/goatcash/models/ml_forecaster/<id>, katalog z Ansible),
+      # tylko do odczytu. Kopiuje je install-model.sh (workflow ml-model.yml); który artefakt
+      # jest zaufany, mówi config/ml_forecaster.json w obrazie (identyfikator i pełny SHA-256
+      # manifestu; SHA-256 plików są w manifeście). Katalog tworzy rola Ansible goatcash
+      # (owner deploy); gdyby compose wystartował wcześniej, Docker utworzy go jako root,
+      # a kolejne ansible-staging poprawi właściciela.
+      - ${GOATCASH_MODELS_DIR:-../models}/ml_forecaster:/models/ml_forecaster:ro
     depends_on:
       postgres:
         condition: service_healthy

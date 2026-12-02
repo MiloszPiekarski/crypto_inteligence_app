@@ -201,6 +201,54 @@ def test_data_report_is_manual_readonly_and_fails_on_criteria() -> None:
         assert forbidden not in text
 
 
+def test_ml_report_exports_readonly_and_trains_without_secrets() -> None:
+    """Dowód G8p (E8): tylko ręcznie, bez wejść; job `dane` (staging, sekrety) tylko eksportuje
+    świece stałym poleceniem w jednorazowym kontenerze worker (konto goatcash_worker, sesja
+    tylko do odczytu w kodzie; nie goatcash_readonly, jak raport E7), a job `ml-report`
+    (trening, raport) działa bez sekretów, bez środowiska i bez uprawnień."""
+    text = (WF / "ml-report.yml").read_text(encoding="utf-8")
+    wf = load_wf("ml-report.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    dane = job_by_name(wf, "dane")
+    assert dane["environment"] == "staging"
+    assert dane["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], dane["steps"])
+    export = next(str(s["run"]) for s in steps if "export-candles" in str(s.get("run", "")))
+    assert "set -o pipefail" in export
+    assert (
+        "docker compose run --rm --no-deps -T worker python -m goatcash.ml export-candles"
+        " --until today --out -" in export
+    )
+    assert "${{" not in export
+    assert "readonly" not in export
+    train = job_by_name(wf, "ml-report")
+    assert train["needs"] == "dane"
+    assert "environment" not in train
+    assert train["permissions"] == {}
+    train_text = yaml.safe_dump(train)
+    assert "secrets." not in train_text
+    checkout = next(
+        s for s in cast(list[dict[str, object]], train["steps"]) if "checkout" in str(s.get("uses"))
+    )
+    assert cast(dict[str, object], checkout["with"])["persist-credentials"] is False
+    runs = "\n".join(str(s.get("run", "")) for s in cast(list[dict[str, object]], train["steps"]))
+    assert "python -m goatcash.ml train" in runs
+    assert "--compare-e7" in runs  # raport względem agentów E7 i punktów odniesienia (G8p)
+    assert "set -o pipefail" in runs
+    for forbidden in (
+        "SOPS_AGE_KEY",
+        "psql",
+        "deploy.sh",
+        "rsync",
+        "docker compose up",
+        "restart",
+        "exec -T",
+        "install-model",
+    ):
+        assert forbidden not in text
+
+
 def test_agents_report_is_manual_readonly_one_off_and_fails_on_criteria() -> None:
     """Dowód G7p: tylko ręcznie, bez wejść, środowisko staging, raport w jednorazowym
     kontenerze usługi worker (konto goatcash_worker, sesja tylko do odczytu w kodzie; nie
@@ -227,4 +275,50 @@ def test_agents_report_is_manual_readonly_one_off_and_fails_on_criteria() -> Non
         "restart",
         "exec -T",
     ):
+        assert forbidden not in text
+
+
+def test_ml_model_installs_only_pinned_verified_artifact() -> None:
+    """E8 (lista „Po G7p”, punkt 6; recenzja G8p): tylko ręcznie, bez wejść. Python,
+    zależności i artefakt przebiegu tylko w jobie bez sekretów; job ze środowiskiem staging
+    bez checkoutu, uv i Pythona, tylko tar sprawdzony skrótem z joba weryfikacji; stałe
+    polecenie zdalne (pełny SHA-256 manifestu na stdin), bez bazy, sops i innych zmian
+    na serwerze; grupa współbieżności wspólna z deploy-staging.yml."""
+    text = (WF / "ml-model.yml").read_text(encoding="utf-8")
+    wf = load_wf("ml-model.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    check = job_by_name(wf, "weryfikacja")
+    assert "environment" not in check
+    assert check["permissions"] == {"contents": "read", "actions": "read"}
+    assert "secrets." not in yaml.safe_dump(check)
+    runs = [str(s.get("run", "")) for s in cast(list[dict[str, object]], check["steps"])]
+    pick = next(r for r in runs if "load_ml_config" in r)
+    assert "manifest_sha256" in pick
+    assert "^[0-9a-f]{64}$" in pick
+    assert "ml-check --dir" in pick
+    assert '--id "$SHA"' in pick
+    assert "ml-report.yml/runs?branch=main&status=success&event=workflow_dispatch" in pick
+    assert "direction.txt manifest.json q05.txt" in pick  # tar tylko oczekiwanych plików
+
+    job = job_by_name(wf, "model")
+    assert job["environment"] == "staging"
+    assert job["needs"] == "weryfikacja"
+    assert job["permissions"] == {"id-token": "write"}
+    assert cast(dict[str, object], job["concurrency"])["group"] == "staging-server"
+    deploy = load_wf("deploy-staging.yml")
+    assert cast(dict[str, object], deploy["concurrency"])["group"] == "staging-server"
+    steps = cast(list[dict[str, object]], job["steps"])
+    uses = [str(s.get("uses", "")) for s in steps]
+    assert not any(u.startswith(("actions/checkout", "astral-sh/setup-uv")) for u in uses)
+    runs = [str(s.get("run", "")) for s in steps]
+    assert not any("uv " in r or "python" in r for r in runs)
+    verify = next(i for i, r in enumerate(runs) if "sha256sum -c" in r)
+    key = next(i for i, r in enumerate(runs) if "id_ed25519" in r and "printf" in r)
+    install = next(i for i, r in enumerate(runs) if "install-model.sh" in r)
+    assert verify < key < install
+    assert "^[0-9a-f]{64}$" in runs[verify]
+    assert "ssh goatcash-staging /srv/goatcash/compose/install-model.sh\n" in runs[install] + "\n"
+    assert "${{" not in runs[install]
+    for forbidden in ("SOPS_AGE_KEY", "psql", "deploy.sh", "rsync", "docker compose", "sudo"):
         assert forbidden not in text

@@ -208,14 +208,14 @@ export interface components {
             kind: string;
             /**
              * Model Version
-             * @description wersja parametrów (skrót sekcji i danych); null: agent bez kalibracji
+             * @description wersja parametrów (skrót sekcji i danych) albo identyfikator artefaktu modelu ML; null: agent bez kalibracji
              */
             model_version: string | null;
             /** Name */
             name: string;
             /**
              * Status
-             * @description experimental: ECE > 0,05 w raporcie walk-forward (G7p); disabled: brak parametrów kalibracji
+             * @description experimental: ECE > 0,05 w raporcie walk-forward (G7p, G8p); disabled: brak parametrów kalibracji albo przypiętego artefaktu modelu ML
              * @enum {string}
              */
             status: "active" | "experimental" | "disabled";

@@ -37,6 +37,12 @@ dependencies = [
     # izotoniczna i fuzja; wersja z 10.09.2026). GARCH, EWMA, HMM i kNN są własne (numpy,
     # scipy); arch i statsmodels służą tylko jako niezależne wzorce w testach (decyzja
     # właściciela 1.12.2026).
+    # E8: modele ML (roadmapa E8, ścieżka pracy): LightGBM kierunku i kwantyli (wersja
+    # z 18.07.2026), kalibracja izotoniczna ze scikit-learn (wersja z 10.09.2026), numpy
+    # i scipy jawnie (wersje z 15.11.2026 i 21.08.2026; te same zakresy co E7). LightGBM
+    # wymaga OpenMP z systemu: libgomp1 w obrazie (Dockerfile), libomp z Homebrew na macOS
+    # (CONTRIBUTING.md). Przypięty dokładnie: wynik treningu (bit w bit, G8p) zależy od wersji.
+    "lightgbm==4.7.0",
     "numpy>=2.5.5,<2.6",
     "scikit-learn>=1.9.1,<1.10",
     "scipy>=1.18.1,<1.19",

@@ -102,6 +102,8 @@ check "wolumen danych w /srv/goatcash (ext4, etykieta goatcash-data)" \
 check "Docker działa, dane na wolumenie" \
   "systemctl is-active docker && docker info --format '{{.DockerRootDir}}'" "/srv/goatcash/docker"
 check "klucz age: 0400 root" "stat -c '%a %U' /etc/goatcash/age.key" "^400 root$"
+check "katalog modeli ML: deploy, 0755 (E8)" \
+  "stat -c '%a %U' /srv/goatcash/models/ml_forecaster" "^755 deploy$"
 check "deploy: sudo tylko render-env i Lynis" "sudo -l -U deploy | grep -c NOPASSWD" "^2$"
 check "timery kopii (pełna i przyrostowa)" \
   "systemctl is-enabled goatcash-backup-full.timer goatcash-backup-incr.timer | tr '\n' ' '" "^enabled enabled"

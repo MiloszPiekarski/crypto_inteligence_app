@@ -142,11 +142,12 @@ class Agent(Model):
     kind: str = Field(description="rodzaj agenta (metoda), np. trend, risk, baseline_50")
     calibrated: bool = Field(description="agent z parametrami dopasowanymi na historii")
     status: Literal["active", "experimental", "disabled"] = Field(
-        description="experimental: ECE > 0,05 w raporcie walk-forward (G7p); disabled: brak "
-        "parametrów kalibracji"
+        description="experimental: ECE > 0,05 w raporcie walk-forward (G7p, G8p); disabled: "
+        "brak parametrów kalibracji albo przypiętego artefaktu modelu ML"
     )
     model_version: str | None = Field(
-        description="wersja parametrów (skrót sekcji i danych); null: agent bez kalibracji"
+        description="wersja parametrów (skrót sekcji i danych) albo identyfikator artefaktu "
+        "modelu ML; null: agent bez kalibracji"
     )
 
 

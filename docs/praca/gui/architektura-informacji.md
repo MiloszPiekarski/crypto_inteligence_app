@@ -78,6 +78,9 @@ sprawdzonych w G5p).
    (pokrycie q10–q90). Stożek scenariuszy jest zaprojektowany według kontraktu (pasmo
    zewnętrzne q05–q95, wewnętrzne q25–q75, mediana q50). Do decyzji w E8: model liczy pięć
    kwantyli kontraktu albo kontrakt i stożek przechodzą na q10/q50/q90 (zmiana kontraktu).
+   **Rozstrzygnięte 01.12.2026 (decyzja właściciela, karta E8 w roadmapie):** model liczy
+   7 kwantyli (q05, q10, q25, q50, q75, q90, q95); `Evidence` agenta `ml_forecaster` ma
+   5 kwantyli kontraktu, q10 i q90 są w `facts`. Kontrakt i stożek bez zmian.
 2. **Reżimy:** `regime_view` ma wartości `trend_up`, `trend_down`, `range`,
    `high_volatility`, `crisis`. Etykiety w interfejsie: „trend wzrostowy”, „trend
    spadkowy”, „konsolidacja”, „wysoka zmienność”, „panika”.

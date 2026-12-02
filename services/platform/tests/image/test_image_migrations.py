@@ -76,6 +76,21 @@ def test_image_runs_as_non_root(image: str) -> None:
     assert docker("run", "--rm", image, "id", "-u").stdout.strip() == "10001"
 
 
+def test_image_loads_lightgbm_with_openmp(image: str) -> None:
+    # E8: LightGBM potrzebuje libgomp.so.1 z systemu (koło z PyPI go nie zawiera); bez
+    # libgomp1 w obrazie agent ml_forecaster padłby dopiero na serwerze przy imporcie.
+    code = (
+        "import lightgbm, numpy as np; "
+        "x = np.arange(200.0).reshape(-1, 1); "
+        "b = lightgbm.train({'objective': 'regression', 'verbose': -1, 'num_threads': 2}, "
+        "lightgbm.Dataset(x, x[:, 0]), num_boost_round=3); "
+        "print(lightgbm.__version__, b.num_trees())"
+    )
+    found = docker("run", "--rm", image, "python", "-c", code)
+    assert found.returncode == 0, found.stderr[-3000:]
+    assert found.stdout.split() == ["4.7.0", "3"], found.stdout
+
+
 def test_image_contains_alembic_config(image: str) -> None:
     found = docker("run", "--rm", image, "cat", "/app/alembic.ini")
     assert found.returncode == 0, found.stderr
