@@ -286,10 +286,11 @@ minimum 30 rozliczonych prognoz do raportowania.
 r na granicy przedziału, p na progu koszyka) przeliczonych ręcznie: zgodność do 10⁻¹², sumy
 także ze scikit-learn; ta sama droga przez Postgres (worker, Evaluator) = Ledger w pamięci.
 
-## 5. Model uczenia maszynowego (E8, G8p) ⏳
+## 5. Model uczenia maszynowego (E8, G8p) ✅
 
-Stan: kod i testy w PR E8 (01.12.2026, przed G7p); wyniki na prawdziwych danych dopiero
-z przebiegu `ml-report.yml` na `main` (po scaleniu E8), w `docs/praca/raport-ml-24h.md`.
+Stan: G8p zaliczona 02.12.2026 (`docs/gates/G8p.md`); kod w PR #164; wyniki na danych
+staging z przebiegu `ml-report.yml` 46952483165 na `main` w `docs/praca/raport-ml-24h.md`
+(skrót niżej, „Wyniki”).
 Decyzje właściciela 01.12.2026: karta E8 w roadmapie. Kod: `goatcash.ml`.
 
 **Etykiety.** Dla wiersza pary w chwili t (zamknięta świeca ceny referencyjnej kończąca się
@@ -349,6 +350,16 @@ eksperymentalny; brak przewagi raportujemy wprost (w fuzji E9 waga 0).
 manifest JSON z hashami, seedem, commitem i wersjami bibliotek; bez pickle; SHA-256 każdego
 pliku sprawdzane przy wczytaniu). Dane tylko przez `MarketView`; brak świecy w ostatniej
 godzinie albo mniej niż połowa cech z wartością = brak dowodu (jawny stan).
+
+**Wyniki (02.12.2026, zbiór zamknięty 2026-06-03 – 2026-12-01, 20 par, prognozy z 00:00
+UTC, N = 3640).** Kierunek: Brier 0,2498 (stała 0,5: 0,2500; częstość wzrostów: 0,2498),
+AUC 0,527, ECE 0,0199, czyli brak przewagi nad punktem odniesienia; model jest prawie stały
+(99,8% prognoz p_up ≤ 0,5), czyli w praktyce odtwarza bazową częstość wzrostów. Agent nie jest
+eksperymentalny (ECE ≤ 0,05). Kwantyle: pinball 0,00796 wobec 0,00828 klimatologii (−3,9%),
+pokrycie q10–q90 82,8% (cel 75–85%), q05–q95 91,0%, q25–q75 54,2%. W foldach walk-forward
+wyniki są niestabilne (AUC 0,465–0,552, pokrycie q10–q90 76,7–87,7%). Wniosek zgodny z E7:
+na cechach `fs-1p` kierunek 24 h jest nieprzewidywalny lepiej niż częstość bazowa, a wartość
+dodana modelu ogranicza się do zakresu zmian (kwantyle).
 
 **Ograniczenia.** Etykiety godzinowe nakładają się (24 h); CQR zakłada wymienność, której
 szereg czasowy nie spełnia; jeden horyzont (24 h), bez retreningu w czasie zbioru zamkniętego,

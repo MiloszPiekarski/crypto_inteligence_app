@@ -1,9 +1,10 @@
 # Bramka pracy G8p (E8, ścieżka pracy inżynierskiej): raport
 
-- **Status:** W TOKU (od 01.12.2026). Kod, testy i część CI bramki w jednym PR #164
-  (`claude/E8-modele-ml`, etykieta E8; decyzja właściciela 01.12.2026, karta E8 w roadmapie,
-  decyzja 7). G7p zaliczona 01.12.2026; zaliczenie G8p po scaleniu PR i przebiegu
-  `ml-report.yml` na `main` (dowód mixed). Statusy ✅ dopiero z dowodem.
+- **Status:** ZALICZONA 02.12.2026. Kod, testy i CI w PR #164 (scalony jako `6946cf4`,
+  jeden PR na etap, decyzja właściciela 01.12.2026); dowód mixed
+  [`G8p.passed.json`](G8p.passed.json): job „8 bramka G8p (ubuntu-latest)” w przebiegu
+  `ci.yml` 46924572580 na `main` + zielony przebieg `ml-report.yml` 46952483165 na `main`
+  (raport `docs/praca/raport-ml-24h.md`).
 - **Kryteria (`testy.md`, sekcja 3a, wiersz G8p; ADR-0008):** dwa treningi z tym samym hashem
   danych i seedem dają identyczne predykcje; cecha-pułapka z przyszłym zwrotem wykryta
   i odrzucona; na danych z wbudowanym sygnałem AUC > 0,6, na szumie AUC w [0,45; 0,55];
@@ -11,18 +12,32 @@
   (cel 75–85%, wynik raportowany uczciwie). Wymaganie F-14 (`work_target` w
   `docs/wymagania.yaml`; decyzja właściciela 01.12.2026: bez nowego F-xx).
 - **Definicja automatu:** [`gates/G8p.yaml`](../../gates/G8p.yaml), uruchomienie
-  `make gate G=8p`; w CI job „8 bramka G8p” w `gate-next` (poza `ci-ok`), po zamknięciu etapu
-  w macierzy `gate`.
+  `make gate G=8p`; w CI job „8 bramka G8p” w macierzy `gate` (`ci-ok`) od PR #164.
 - **Dowód (mixed, jak G4p):** zielony job „8 bramka G8p (ubuntu-latest)” w przebiegu `ci.yml`
   na `main` + zielony job `ml-report` w przebiegu `ml-report.yml` na `main` (blok `evidence`
   w `G8p.yaml`; job pada, gdy raport jest niekompletny).
 
 ## Dowód (G8p.passed.json)
 
-| Część   | Przebieg | Commit | Wynik |
-| ------- | -------- | ------ | ----- |
-| CI      | ⏳       | ⏳     | ⏳    |
-| staging | ⏳       | ⏳     | ⏳    |
+| Część   | Przebieg                                                                                                          | Commit    | Wynik                                                                                  |
+| ------- | ----------------------------------------------------------------------------------------------------------------- | --------- | -------------------------------------------------------------------------------------- |
+| CI      | [`ci.yml` 46924572580](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/46924572580)        | `6946cf4` | „8 bramka G8p (ubuntu-latest)”: 7 sprawdzeń PASS i raport, `ci-ok` zielone             |
+| staging | [`ml-report.yml` 46952483165](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/46952483165) | `6946cf4` | job `ml-report` zielony: raport kompletny (6 sekcji + 3a), artefakt `200e2fe1ac3240eb` |
+
+### Wynik na danych staging (02.12.2026, skrót; pełny raport: `docs/praca/raport-ml-24h.md`)
+
+- Dane: 20 par od 2023-01-01 do granicy 2026-12-02 00:00 UTC, 686 398 wierszy z etykietą
+  (599 038 rozwojowych, 86 900 w zbiorze zamkniętym od 2026-06-03); hash świec
+  `57b53c63…104d`; strażnik wycieku nie odrzucił żadnej cechy; 10 foldów.
+- Kierunek (zbiór zamknięty, 00:00 UTC, N = 3640): Brier 0,2498 (stała 0,5: 0,2500;
+  częstość wzrostów: 0,2498), AUC 0,527, ECE 0,0199 → **brak przewagi**, agent nie jest
+  eksperymentalny (ECE ≤ 0,05); 99,8% prognoz `p_up` ≤ 0,5 (model prawie stały).
+- Kwantyle: pinball 0,00796 wobec 0,00828 klimatologii; **pokrycie q10–q90 82,8%** (cel
+  75–85%), q05–q95 91,0%, q25–q75 54,2%.
+- Agenci E7 na tych samych świecach i dniach: model lepszy od `historical` (Brier o 0,0086),
+  równy w granicach 1e-4 pozostałym; pinball (5 kwantyli kontraktu) 0,00853 wobec 0,00857
+  `risk` i 0,00881 `historical`.
+- Czas: walk-forward 2921 s, modele końcowe 104 s, cały job 64 min (limit 120 min).
 
 ## Decyzje właściciela 01.12.2026
 
@@ -271,8 +286,8 @@ origin/main`: „E8 wymaga G7p: zaliczona (dowód sprawdzony)”), na `main` #16
 2. ✅ `MlForecasterAgent` (rodzaj `ml`) w module `agents`: podklasa `Agent`, `Evidence`
    (Pydantic, walidacja jak u agentów E7), wpis w `agents.yaml` (wersja 0.1.0, skrót
    hiperparametrów zamrożony w teście E7), przypięty identyfikator artefaktu w
-   `agents/config/ml_forecaster.json` (identyfikator i pełny SHA-256 manifestu; na razie
-   `null` = agent wyłączony z powodem),
+   `agents/config/ml_forecaster.json` (identyfikator i pełny SHA-256 manifestu; `null` = agent
+   wyłączony z powodem; od PR z dowodem: `200e2fe1ac3240eb`),
    `build_agents(..., ml_artifact=...)`, `/v1/agents` ze statusem z przypięcia (opis pól
    w OpenAPI). Rdzeń inferencji w `goatcash.ml` (`predict_one`); test równości agenta E7
    i inferencji `ml` na cechach z `features_at`.
@@ -294,22 +309,23 @@ origin/main`: „E8 wymaga G7p: zaliczona (dowód sprawdzony)”), na `main` #16
    zainstalowany). Na staging: NIESPRAWDZONE do uruchomień po scaleniu (punkt 8).
 7. ✅ G8p w macierzy `gate` (`ci-ok`), `gate-next` = `["12p"]`; `gate-guard` zielony po G7p
    (sprawdzenie w CI tego PR); komendy podpisu z pełnym SHA po recenzji i zielonym CI.
-8. ⏸ po scaleniu (każde za zgodą właściciela): `ansible-staging.yml` (katalog modeli),
-   `ml-report.yml` (raport i artefakt), PR z dowodem: raport w `docs/praca/raport-ml-24h.md`,
-   wyniki w tym pliku, przypięcie identyfikatora i pełnego SHA-256 manifestu (i
-   `experimental` z ECE) w `ml_forecaster.json`, `gate_pass.py` → `G8p.passed.json` (mixed), statusy ✅, `metody.md`,
-   README, lekcje; po wdrożeniu przypięcia `ml-model.yml` (instalacja i restart workera).
+8. ✅ Po scaleniu (02.12.2026, za zgodą właściciela „tak na 1 i 2”): `deploy-staging.yml`
+   46924572817 (automatycznie po scaleniu; worker zdrowy, test dymny OK, `ml_forecaster`
+   wyłączony z powodem: brak przypięcia); `ansible-staging.yml` 46951671502 (`failed=0`;
+   katalogi `models` i `models/ml_forecaster` zmienione na właściciela `deploy`, czyli
+   wcześniej utworzone przez Dockera, jak przewidział recenzent, ustalenie 11);
+   `ml-report.yml` 46952483165 (raport, artefakt `200e2fe1ac3240eb`); PR z dowodem (ten:
+   raport, `G8p.passed.json`, statusy ✅, lekcje). Przypięcie artefaktu w
+   `ml_forecaster.json` w tym samym PR: `200e2fe1ac3240eb`, pełny SHA-256 manifestu
+   `200e2fe1ac3240eba800fb39c82376f9dfc76694eb71662906a6463172193654` (podał właściciel:
+   `unzip -p ml-report.zip artifact/manifest.json | shasum -a 256` z artefaktu przebiegu
+   46952483165; przedrostek zgodny z identyfikatorem w raporcie), `experimental: false`
+   (ECE 0,0199). `ml-model.yml` (instalacja na serwerze, restart workera): osobny krok za
+   zgodą właściciela, poza bramką (G8p nie wymaga publikacji na staging).
 
-## Do `docs/lekcje.md` przy zamknięciu E8
+## Lekcje
 
-- Komenda sprawdzająca dla właściciela (`uv run python -c "import lightgbm"`) była testowana
-  tylko na gałęzi E8; u właściciela, na gałęzi bez E8, `uv run` zsynchronizował środowisko
-  z blokadą tej gałęzi i dał `ModuleNotFoundError` (01.12.2026) → komendę dla właściciela
-  testujemy w stanie jego repozytorium (gałąź, blokada), a gdy zależy od niescalonego kodu,
-  podajemy wariant niezależny od gałęzi (`uv run --no-project --with …`) albo mówimy, że
-  zadziała dopiero po scaleniu.
-- Mutacje i rozpoznanie uruchomione równolegle z LightGBM spowolniły rozpoznanie
-  kilkukrotnie (nadsubskrypcja wątków OpenMP) → pomiar czasu tylko na wolnej maszynie.
+Przeniesione do `docs/lekcje.md`, sekcja E8 (02.12.2026).
 
 ## Uproszczenia ścieżki pracy i ograniczenia
 

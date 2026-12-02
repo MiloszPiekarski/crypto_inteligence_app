@@ -332,3 +332,35 @@ jak tego unikamy.
   (Postgres 16 bez Timescale), a w CI padły: hypertable nie pozwala na dziedziczenie →
   w testach na bazie rodzicem „chunka” jest zwykła tabela, a lokalny wynik bez Timescale
   traktujemy jako częściowy do czasu CI.
+
+## E8
+
+- Komenda sprawdzająca dla właściciela (`uv run python -c "import lightgbm"`) była testowana
+  tylko na gałęzi E8; u właściciela, na gałęzi bez E8, `uv run` zsynchronizował środowisko
+  z blokadą tej gałęzi i dał `ModuleNotFoundError` (01.12.2026) → komendę dla właściciela
+  testujemy w stanie jego repozytorium (gałąź, blokada), a gdy zależy od niescalonego kodu,
+  podajemy wariant niezależny od gałęzi (`uv run --no-project --with …`) albo mówimy, że
+  zadziała dopiero po scaleniu.
+- Mutacje i rozpoznanie uruchomione równolegle z LightGBM spowolniły rozpoznanie
+  kilkukrotnie (nadsubskrypcja wątków OpenMP) → pomiar czasu tylko na wolnej maszynie.
+- Skrypt serwerowy (`install-model.sh`) przeszedł lokalnie, a padł w jobie macOS: `find
+  -printf` i `stat -c` są tylko w GNU → skrypty powłoki testowane na macOS piszemy z
+  narzędzi wspólnych dla GNU i BSD (`wc -c`, `find -print0`), a gałąź BSD testujemy też na
+  Linuksie przez podmianę narzędzia (atrapa `mv`).
+- W przebiegu mutacji test oznaczony `db` był odznaczony, pytest kończył się kodem 5 („brak
+  testów”), a skrypt liczył to jako wykrycie → kod 5 to osobny wynik „BRAK TESTÓW”, mutacje
+  testów bazy uruchamiamy z `-m db`.
+- Gitleaks uznał identyfikator testowy `0123456789ABCDEF` za klucz API → w testach używamy
+  identyfikatorów o niskiej entropii (`AAAAAAAAAAAAAAAA`), zamiast dodawać wyjątek.
+- Zizmor w trybie online zawiesił się na API GitHuba aż do limitu joba (anulowany `lint`)
+  → anulowanie po limicie czasu sprawdzamy w logu (czy to zawieszenie, a nie błąd) i jeden
+  raz ponawiamy nieudane joby.
+- CLI treningu wypisuje tylko 16-znakowy identyfikator artefaktu, a przypięcie wymaga pełnego
+  SHA-256 manifestu; artefaktu przebiegu nie da się pobrać z sesji (proxy blokuje host
+  plików GitHuba), więc pełny skrót musi podać właściciel → raport i log treningu powinny
+  wypisywać `manifest_sha256` (do zrobienia w ścieżce produktu albo przy E9, gdy będzie
+  potrzebne ponowne przypięcie).
+- Model kierunku na zbiorze zamkniętym jest prawie stały (99,8% `p_up` ≤ 0,5): kalibracja
+  izotoniczna przy słabym sygnale sprowadza prognozy do bazowej częstości → „ECE ≤ 0,05”
+  nie znaczy „model coś wie”; w raporcie zawsze pokazujemy rozkład prognoz (koszyki), nie tylko
+  ECE i Brier.

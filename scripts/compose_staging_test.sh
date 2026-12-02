@@ -119,8 +119,10 @@ fi
   || { tail -20 "$WORK/ml.log" >&2; fail "install-model.sh"; }
 grep -q "ml-check: artefakt $ML_ID poprawny (manifest $ML_SHA)" "$WORK/ml.log" || fail "install-model.sh: brak weryfikacji w obrazie"
 [ -f "$WORK/models/ml_forecaster/$ML_ID/manifest.json" ] || fail "artefakt nie trafił na wolumen"
-# Obraz testowy nie przypina tego artefaktu: bez restartu workera, z powodem.
-grep -q "obraz przypina 'brak'" "$WORK/ml.log" || fail "install-model.sh: brak powodu braku restartu"
+# Obraz przypina inny artefakt (z repo) albo żaden: bez restartu workera, z powodem.
+ML_PIN="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["manifest_sha256"] or "brak")' \
+  services/platform/src/goatcash/agents/config/ml_forecaster.json)"
+grep -qF "obraz przypina '$ML_PIN', nie $ML_SHA" "$WORK/ml.log" || fail "install-model.sh: brak powodu braku restartu"
 ok "install-model.sh: zmieniony artefakt odrzucony, poprawny zweryfikowany w obrazie i zainstalowany"
 for s in ingest worker; do
   if grep -qF "$PW" <<<"$(dc exec -T "$s" env)"; then fail "$s ma w środowisku hasło konta postgres"; fi
