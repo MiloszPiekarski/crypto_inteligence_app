@@ -442,3 +442,84 @@ def test_worker_publishes_ml_forecaster_from_artifact(loaded: str, tmp_path: Pat
         assert json.dumps(ev.content(), sort_keys=True) == json.dumps(
             expected.content(), sort_keys=True
         )
+
+
+def _storage_row(md: str, table: str) -> list[str]:
+    line = next(x for x in md.splitlines() if x.startswith(f"| {table} |"))
+    return [c.strip() for c in line.strip("|").split("|")]
+
+
+def test_storage_report_read_only_worker_account_equals_catalog(loaded: str) -> None:
+    """Sekcja „Rozmiar danych” raportu (pomiar po przeliczeniu cech, E7): konto
+    goatcash_worker w sesji tylko do odczytu (jak `agents-report.yml`) czyta rozmiary bez
+    błędu uprawnień; „Razem” = rozmiar policzony niezależnie kontem administratora; na
+    Timescale po kompresji chunków `candles_ref` kolumny przed i po kompresji są wypełnione."""
+    from goatcash.agents.__main__ import STORAGE_TABLES, storage_markdown  # noqa: PLC0415
+
+    with psycopg.connect(loaded, autocommit=True) as admin:
+        timescale = (
+            admin.execute("SELECT 1 FROM pg_extension WHERE extname = 'timescaledb'").fetchone()
+            is not None
+        )
+        if timescale:
+            admin.execute(
+                "SELECT compress_chunk(c, if_not_compressed => true) "
+                "FROM show_chunks('public.candles_ref'::regclass) c"
+            )
+        expected: dict[str, int] = {}
+        for table in STORAGE_TABLES:
+            hyper = (
+                timescale
+                and admin.execute(
+                    "SELECT 1 FROM timescaledb_information.hypertables "
+                    "WHERE hypertable_schema = 'public' AND hypertable_name = %s",
+                    (table,),
+                ).fetchone()
+                is not None
+            )
+            if hyper:
+                # niezależnie: suma relacji chunków, ich danych kompresji i samej hypertable
+                row = admin.execute(
+                    "SELECT coalesce(sum(pg_total_relation_size(r)), 0) FROM ("
+                    "SELECT format('%%I.%%I', chunk_schema, chunk_name)::regclass AS r "
+                    "FROM timescaledb_information.chunks WHERE hypertable_schema = 'public' "
+                    "AND hypertable_name = %s "
+                    "UNION ALL SELECT c.oid::regclass FROM pg_class c "
+                    "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                    "JOIN timescaledb_information.chunks ch ON n.nspname = ch.chunk_schema "
+                    "AND c.relname = ch.chunk_name || '_compressed' "
+                    "WHERE ch.hypertable_schema = 'public' AND ch.hypertable_name = %s "
+                    "UNION ALL SELECT %s::regclass) x",
+                    (table, table, f"public.{table}"),
+                ).fetchone()
+            else:
+                row = admin.execute(
+                    "SELECT pg_total_relation_size(%s::regclass)", (f"public.{table}",)
+                ).fetchone()
+            assert row is not None
+            expected[table] = int(row[0])
+    try:
+        url = ACCOUNT[loaded]
+        with psycopg.connect(
+            url, autocommit=True, options="-c default_transaction_read_only=on"
+        ) as conn:
+            md = storage_markdown(conn)
+        for table in STORAGE_TABLES:
+            cells = _storage_row(md, table)
+            assert float(cells[2].replace(" ", "")) == pytest.approx(
+                expected[table] / 1_048_576, abs=0.05
+            ), table
+        assert "Cała baza:" in md
+        if timescale:
+            cells = _storage_row(md, "candles_ref")
+            assert cells[3] != "–"
+            assert cells[4] != "–"
+            done, total = cells[5].split(" z ")
+            assert int(done) == int(total) > 0
+    finally:
+        if timescale:
+            with psycopg.connect(loaded, autocommit=True) as admin:
+                admin.execute(
+                    "SELECT decompress_chunk(c, if_compressed => true) "
+                    "FROM show_chunks('public.candles_ref'::regclass) c"
+                )

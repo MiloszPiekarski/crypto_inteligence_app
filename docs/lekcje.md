@@ -364,3 +364,8 @@ jak tego unikamy.
   izotoniczna przy słabym sygnale sprowadza prognozy do bazowej częstości → „ECE ≤ 0,05”
   nie znaczy „model coś wie”; w raporcie zawsze pokazujemy rozkład prognoz (koszyki), nie tylko
   ECE i Brier.
+- `dc logs worker | grep -q …` z `pipefail` (dodane w E8) przechodziło na `main`, a w #172 padło
+  bez zmiany kodu: grep kończy po pierwszym dopasowaniu, `docker logs` dostaje SIGPIPE (kod 141),
+  a długi log workera (przeliczenie historii) zależy od czasu → lekcja z E3 obowiązuje w każdym
+  nowym sprawdzeniu w skryptach: wynik polecenia najpierw do zmiennej, potem `grep -q <<<`;
+  przy czerwonym kroku bez zmiany kodu szukamy przyczyny, zanim uznamy go za chwilowy.

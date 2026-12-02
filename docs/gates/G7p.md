@@ -137,7 +137,12 @@ przez właściciela przy PR #161 („Zatwierdzam 1–3”, 1.12.2026):
   kopii pgBackRest w R2 typowo +2–3 GB, najgorzej +4–5,5 GB przy retencji 30 dni (darmowe
   10 GB); czas ok. 20–30 min. Stan R2 przed zgodą (zrzut panelu Cloudflare od właściciela,
   1.12.2026): 467,55 MB. Zgoda właściciela: „tak” 1.12.2026 przed scaleniem #165. Pomiar po
-  fakcie (rozmiar `feature_values` i R2): NIESPRAWDZONE w chwili zamknięcia (sekcja niżej).
+  fakcie: NIESPRAWDZONE w chwili zamknięcia. **R2 sprawdzone 2.12.2026** (zrzut panelu
+  Cloudflare od właściciela, bucket `goatcash-staging-backups`, okres 30.11–2.12): 1,88 GB, czyli
+  +ok. 1,41 GB względem 467,55 MB (szacunek +2–3 GB; 19% darmowych 10 GB; przyrost obejmuje
+  też zwykłe WAL i kopie z tych dni, a panel może pokazywać stan z opóźnieniem). Rozmiar
+  `feature_values`: sekcja „Rozmiar danych” w raporcie `agents-report.yml` (od PR
+  `claude/E7-rozmiar-danych`), pomiar po jego przebiegu.
 - **Domknięcie E7 (po weryfikacji 1.12.2026):** zgody a) pierwsze uruchomienie
   `agents-report.yml` na serwerze (przebieg 46665816860), b) włączenie Trendu, Ryzyka i Reżimu
   na staging przez `params.json` (#168, wdrożenie 46722721936), c) drugi przebieg
@@ -175,9 +180,17 @@ przez właściciela przy PR #161 („Zatwierdzam 1–3”, 1.12.2026):
 
 - 14 dni dowodów na staging bez luk, wydajność 150 par ≤ 60 s, pozostali agenci (Mean
   Reversion, Levels, Derivatives, Data Quality), Kalman i Ornstein-Uhlenbeck, MLflow: ⏸ produkt.
-- Ledger na żywo na staging: pierwsze rozliczenia ok. 26 h po pierwszych dowodach; w chwili
-  tego raportu NIESPRAWDZONE (worker po starcie przetwarza zaległe `candle.closed`, sesja
-  asystenta nie ma dostępu do serwera ani do `api.goatcash.app`).
+- Ledger na żywo na staging: w chwili zamknięcia NIESPRAWDZONE; **sprawdzone po zamknięciu
+  (2.12.2026, wyniki publicznego API wklejone przez właściciela):** `/v1/agents` = Trend, Ryzyko
+  i Reżim `active` z `model_version` z danych `7c52bf09733f`, Historyczny `experimental`;
+  `/v1/assets/{BTC}/evidence` = 6 dowodów z bieżącej godziny (`baseline_50` 0,5, Ryzyko bez
+  `p_up` z kwantylami, Reżim `range`); `/v1/agents/baseline_50/metrics` = 180 rozliczonych
+  prognoz ze wszystkich godzin, 0 nierozliczalnych; Historyczny `p_up` = 24/52 (wygładzanie
+  Laplace'a przy k = 50). Blok `live` (prognozy o 00:00 UTC) rośnie od 3.12.2026.
+- Pełne teksty niezależnych recenzji (#165, audyt E7, P3): [`docs/recenzje/`](../recenzje/).
+- Reguła gałęzi środowiska `staging` (sekrety wdrożeń i `agents-report.yml`): sprawdzona
+  2.12.2026 przez API (wynik wklejony przez właściciela): `custom_branch_policies: true`,
+  jedna reguła `main` typu `branch`, więc tylko `main` może użyć środowiska.
 - Statystyczna istotność różnic Briera względem punktów odniesienia (test Diebolda-Mariano):
   nie liczona; różnice są małe, raport podaje wartości bez wniosku o przewadze.
 
