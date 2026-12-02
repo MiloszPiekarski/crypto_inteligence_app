@@ -10,7 +10,7 @@ An open crypto market intelligence platform: analytical agents, forecasts settle
 Forecast Ledger, calibration and self-learning within hard limits, and, in later stages, a
 trading bot with gradually increasing autonomy.
 
-> **Status:** stages **E0–E7** are complete (gates G0–G3 and thesis gates G4p, G5p, G6p and G7p passed:
+> **Status:** stages **E0–E8** are complete (gates G0–G3 and thesis gates G4p, G5p, G6p, G7p and G8p passed:
 > accounts and tools; repository, CI and secrets; architecture, data model and contracts;
 > staging infrastructure rebuildable from scratch, with backups and alerts; market data: 1 h
 > candles from OKX and Bybit for 20 pairs since 2023-01-01, data quality checks, gap detector
@@ -24,11 +24,14 @@ trading bot with gradually increasing autonomy.
 > HMM), Historical (k nearest neighbours) and two baselines, publishing `Evidence` v1 on
 > staging, with a Forecast Ledger that records forecasts before the fact and scores them
 > (Brier, log-loss, pinball, coverage, ECE), walk-forward calibrated on 2024–2026 staging data
-> and reported honestly: no agent beats the baselines on 24 h direction). From E4 on, stages are delivered in the **engineering-thesis track**
+> and reported honestly: no agent beats the baselines on 24 h direction; a LightGBM model (calibrated 24 h direction and
+> seven conformalised return quantiles) trained walk-forward with purging and an embargo gap,
+> a leakage guard and a no-pickle artifact pinned by SHA-256, evaluated on a 6-month holdout of
+> staging data: no edge in direction (Brier 0.2498 = baseline), q10–q90 coverage 82.8%). From E4 on, stages are delivered in the **engineering-thesis track**
 > (reduced scope, thesis gates `G<nr>p`), and the full product (E0–E18 roadmap) follows after
 > the thesis defense (ADR-0008). GUI design (E12a): personas, 4 key tasks, mini design
 > system with colorblind-safe tokens, Figma Free mockups of every view and state in
-> `docs/praca/gui/`. Next: **E8** (machine learning models).
+> `docs/praca/gui/`. Next: **E9** (fusion, risk assessment, warnings).
 > Every stage ends with
 > a quality gate that is checked automatically. Current state: `docs/stan-pracy.md`.
 

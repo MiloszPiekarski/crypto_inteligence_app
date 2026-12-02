@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-01
+**Ostatnia aktualizacja:** 2026-12-02
 
 ## Aktualna ścieżka: praca inżynierska (od 26.11.2026, ADR-0008)
 
@@ -19,10 +19,11 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   w etapach ścieżki pracy podsekcje „Dokończenie w ścieżce produktu”.
 - **Sposób pracy:** `CLAUDE.md`, sekcja „Tryb ścieżki pracy” (sesja w chmurze, 1–3 PR-y
   na etap, właściciel scala Squash and merge). Start etapu: `docs/start-nowej-rozmowy.md`.
-- **Następny krok:** E8 (modele ML; wymaga G5p, zaliczonej 27.11.2026), nowa rozmowa (prompt:
-  `docs/start-nowej-rozmowy.md`, sekcja „Ścieżka pracy”). Praca E8 w innej rozmowie jest już
-  w toku (PR #164, gałąź `claude/E8-modele-ml`). Podpis: właściciel podpisuje każdy PR
-  asystenta przed scaleniem (`CLAUDE.md`, tryb pkt 3).
+- **Następny krok:** E9 (fuzja, ocena ryzyka, komunikaty ostrzegawcze, podpowiedzi z
+  szablonów; wymaga G7p i G8p, obie zaliczone), nowa rozmowa (prompt:
+  `docs/start-nowej-rozmowy.md`, sekcja „Ścieżka pracy”). Przed E9, za zgodą właściciela:
+  `ml-model.yml` (instalacja przypiętego artefaktu `ml_forecaster` na staging). Podpis:
+  właściciel podpisuje każdy PR asystenta przed scaleniem (`CLAUDE.md`, tryb pkt 3).
 
 ## Gdzie jesteśmy
 
@@ -45,29 +46,29 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   `{deployment_environment="staging"} |= "worker:"`); repozytorium było 1.12.2026 przez kilka
   godzin prywatne, co zablokowało `gate-guard` (pobiera `main` bez poświadczeń); przywrócone
   na publiczne przez właściciela.
-- **E8 (ścieżka pracy, w toku od 01.12.2026, równolegle z E7):** decyzja właściciela: cały
-  etap w JEDNYM PR (`claude/E8-modele-ml`, etykieta E8), przygotowanym przed G7p; `gate-guard`
-  czerwony, dopóki G7p nie ma dowodu na `main` (oczekiwane). Decyzje 1–9 z 01.12.2026 w karcie
-  E8 roadmapy (kwantyle: 7 w modelu, 5 w `Evidence`, q10/q90 w `facts`; cechy liczone ze
-  świec zamiast `feature_values`; embargo jako przerwa; workflow `ml-report.yml`; libomp;
-  publikacja na staging po G7p; rozpoznanie OKX tylko do strojenia; F-14 bez zmian).
-  W PR: moduł `goatcash.ml` (etykiety, zbiór ze strażnikiem wycieku, walk-forward, LightGBM
-  z kalibracją izotoniczną i 7 kwantyli z CQR, siatka 8 kombinacji, artefakt bez pickle,
-  agent `ml_forecaster`, raport, CLI), testy G8p, `gates/G8p.yaml` i „8p” w `gate-next`,
-  `ml-report.yml`, `libgomp1` w obrazie, dokumentacja ze statusami ⏳. Po „kończymy E8”:
-  lista „Po G7p” w `docs/gates/G8p.md`. Niezależny recenzent części `ml-report.yml`
-  z sekretami: zgoda właściciela 01.12.2026, przy „kończymy E8”, przed podpisem.
-  `libomp` na Macu właściciela zainstalowany (23.1.6, 01.12.2026; `CONTRIBUTING.md`).
-  02.12.2026 (G7p zaliczona): zrobione punkty 1–7 listy „Po G7p” (`docs/gates/G8p.md`):
-  `MlForecasterAgent` w rejestrze E7 z przypiętym artefaktem (`agents/config/ml_forecaster.json`,
-  na razie `null`), eksport świec w jednorazowym kontenerze `worker` (`goatcash_worker`, tylko
-  odczyt), worker ładuje artefakt z `/srv/goatcash/models/ml_forecaster` (katalog z Ansible),
-  workflow `ml-model.yml` i `install-model.sh`, G8p w `ci-ok`. Niezależna recenzja części
-  z sekretami (02.12.2026): nic krytycznego, 1 ważne (klucz SSH w jobie z `uv sync`) i 6
-  drobnych ustaleń poprawionych z testami, przypięcie pełnym SHA-256 manifestu
-  (`docs/gates/G8p.md`). Po scaleniu, każde za zgodą:
-  `ansible-staging.yml` (katalog modeli), `ml-report.yml`, PR z dowodem i przypięciem,
-  `ml-model.yml`.
+- **E8 (ścieżka pracy):** zakres pracy zakończony, G8p zaliczona 02.12.2026
+  (`docs/gates/G8p.passed.json`, dowód mixed: CI 46924572580 + `ml-report.yml` 46952483165,
+  oba na `main` `6946cf4`; raport `docs/gates/G8p.md`, wyniki `docs/praca/raport-ml-24h.md`).
+  Cały etap w jednym PR #164 (decyzja właściciela 01.12.2026; decyzje 1–9 w karcie E8
+  roadmapy): moduł `goatcash.ml` (etykiety 24 h, zbiór z cech `fs-1p` liczonych ze świec,
+  strażnik wycieku w 3 warstwach, walk-forward z purgingiem i przerwą embargo, LightGBM
+  z kalibracją izotoniczną, 7 kwantyli z CQR, siatka 8 kombinacji, artefakt bez pickle
+  z manifestem), agent `ml_forecaster` w rejestrze E7 z przypięciem identyfikatorem i pełnym
+  SHA-256 manifestu, `ml-report.yml` (eksport kontem `goatcash_worker` w sesji tylko do
+  odczytu), `ml-model.yml` i `install-model.sh`, G8p w `ci-ok`. Niezależna recenzja części
+  z sekretami 02.12.2026: 1 ważne i 6 drobnych ustaleń poprawionych z testami; mutacje
+  02.12: 32, wykryte 31, 1 równoważna. Po scaleniu: `deploy-staging` 46924572817 (OK),
+  `ansible-staging` 46951671502 (`failed=0`), `ml-report` 46952483165 (64 min). Wynik: brak
+  przewagi w kierunku 24 h (Brier 0,2498 = częstość wzrostów, AUC 0,527, ECE 0,0199, model
+  prawie stały), kwantyle lepsze od klimatologii o 3,9% (pinball), pokrycie q10–q90 82,8%
+  (cel 75–85%); artefakt `200e2fe1ac3240eb`, nie eksperymentalny. PR z dowodem: raport,
+  `G8p.passed.json`, statusy, lekcje i przypięcie artefaktu w `ml_forecaster.json`
+  (pełny SHA-256 manifestu `200e2fe1…3654` sprawdzony przez właściciela z artefaktu przebiegu). Otwarte
+  (za zgodą właściciela): `ml-model.yml` (instalacja artefaktu na serwerze, restart workera);
+  dowody `ml_forecaster` na staging NIESPRAWDZONE do tego czasu. Między wdrożeniem
+  przypięcia a `ml-model.yml` `/v1/agents` pokazuje `ml_forecaster` jako `active` (status
+  liczony z przypięcia w obrazie), a worker ma agenta wyłączonego z powodem (brak plików
+  artefaktu na wolumenie), więc `ml-model.yml` warto uruchomić zaraz po wdrożeniu.
 
 - **E12a (ścieżka pracy):** zakres pracy zakończony 01.12.2026; sprawdzenia E12a PASS na
   `main` (przebiegi 46546482913 i 46558149186 po poprawkach audytu, `docs/gates/G12p.md`;

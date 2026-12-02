@@ -23,7 +23,7 @@ i co przechodzi do produktu („Dokończenie w ścieżce produktu”). Kryteria 
 | 3         | E6   | G2, G3 (może biec równolegle z E4–E5)     | API tylko do odczytu, bez kont użytkowników                                                       | G6p          | ✅ zakres pracy (G6p, 29.11.2026)  |
 | 4         | E12a | G2 (może biec równolegle; zalecane po E5) | persony, 4 zadania kluczowe, makiety w Figma Free, mini design system                             | część G12p   | ✅ zakres pracy (E12a, 01.12.2026) |
 | 5         | E7   | G5p                                       | agenci Trend, Ryzyko i zmienność, Reżim, Historyczny (kNN); 2 punkty odniesienia; Ledger          | G7p          | ✅ zakres pracy (G7p, 01.12.2026)  |
-| 6         | E8   | G5p, G7p                                  | LightGBM: kierunek + kwantyle 24 h, walk-forward, uczciwy raport, bez MLOps                       | G8p          | ⏳ w toku (od 01.12.2026)          |
+| 6         | E8   | G5p, G7p                                  | LightGBM: kierunek + kwantyle 24 h, walk-forward, uczciwy raport, bez MLOps                       | G8p          | ✅ zakres pracy (G8p, 02.12.2026)  |
 | 7         | E9   | G7p, G8p                                  | fuzja, ocena ryzyka, komunikaty ostrzegawcze, podpowiedzi z szablonów bez LLM                     | G9p          | ⬜                                 |
 | 8         | E11  | G5p, G9p                                  | silnik backtestu, 3 strategie, metryki (zwrot, Sharpe, maks. obsunięcie, trafność)                | G11p         | ⬜                                 |
 | 9         | E12b | G6p, G9p, G11p                            | panel wyników (wykresy, wskaźniki, agenci, ryzyko, scenariusze ML, ostrzeżenia), test z 3 osobami | G12p         | ⬜                                 |
@@ -654,7 +654,7 @@ lista agentów z punktu 3; testy: 14 dni dowodów na staging bez luk, wydajnoś�
 
 ## E8. Modele ML: trening, walidacja, rejestr i MLOps
 
-**Status:** ⏳ w toku od 01.12.2026 (jeden PR `claude/E8-modele-ml`, równolegle z E7; zamknięcie po G7p) · ścieżka pracy: zakres okrojony, bramka G8p (pełny zakres: ⏸ produkt)
+**Status:** ✅ zakres pracy (G8p zaliczona 02.12.2026, dowód `docs/gates/G8p.passed.json`: CI 46924572580 i `ml-report.yml` 46952483165, raport `docs/gates/G8p.md`, wyniki `docs/praca/raport-ml-24h.md`; PR #164) · ⏸ reszta w produkcie (pełna bramka G8)
 
 Etap kończy się, gdy ML Forecaster i Anomaly Agent są trenowane automatycznie co tydzień, promowane wyłącznie przez bramkę champion/challenger, a każdy wynik da się odtworzyć z MLflow.
 
