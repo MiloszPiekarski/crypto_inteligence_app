@@ -286,11 +286,73 @@ minimum 30 rozliczonych prognoz do raportowania.
 r na granicy przedziału, p na progu koszyka) przeliczonych ręcznie: zgodność do 10⁻¹², sumy
 także ze scikit-learn; ta sama droga przez Postgres (worker, Evaluator) = Ledger w pamięci.
 
-## 5. Model uczenia maszynowego (E8, G8p) ⬜
+## 5. Model uczenia maszynowego (E8, G8p) ⏳
 
-LightGBM: kierunek (z kalibracją izotoniczną) i kwantyle q10/q50/q90 (z korektą conformal),
-horyzont 24 h; walidacja walk-forward z purgingiem i embargo, zbiór zamknięty; test
-cechy-pułapki; raport względem punktów odniesienia.
+Stan: kod i testy w PR E8 (01.12.2026, przed G7p); wyniki na prawdziwych danych dopiero
+z przebiegu `ml-report.yml` na `main` (po scaleniu E8), w `docs/praca/raport-ml-24h.md`.
+Decyzje właściciela 01.12.2026: karta E8 w roadmapie. Kod: `goatcash.ml`.
+
+**Etykiety.** Dla wiersza pary w chwili t (zamknięta świeca ceny referencyjnej kończąca się
+w t, zamknięcie c(t)): r(t) = ln(c(t + 24 h) / c(t)), kierunek y(t) = 1 dla r(t) > 0 (jak
+w Ledgerze E7). Etykieta jest znana w chwili t + 24 h; do zbioru z granicą danych U trafiają
+tylko wiersze z t + 24 h ≤ U i obiema świecami (luka = brak etykiety, bez interpolacji).
+
+**Zbiór.** 19 cech `fs-1p` (sekcja 2) liczonych modułem `features` w `MarketView(U)` (ta
+sama funkcja co feature store i agenci E7) ze świec `candles_ref`; braki (status inny niż
+`ok`) zostają jako NaN, które LightGBM obsługuje sam. Panel wszystkich par, jeden model.
+Hash świec (SHA-256 czasu i bitów OHLCV, definicja jak `data_hash` E7) i hash zbioru (cechy,
+etykiety, definicja etykiety, wersja `fs-1p`, granica U) są w manifeście modelu i raporcie.
+
+**Strażnik wycieku (cecha-pułapka).** Każda cecha pochodzi od dostawcy, który liczy ją
+z `MarketView` i podaje chwilę dostępności wartości. Trzy warstwy: (1) kontrola dat:
+dostępność > t w którymkolwiek wierszu → odrzucenie; (2) test obcięcia: w losowych chwilach
+t dostawca liczony z danych do t musi zwrócić tylko wiersze ≤ t i wartość w t bit w bit
+równą wartości z pełnej historii; (3) strażnik statystyczny na danych rozwojowych (nigdy na
+zbiorze zamkniętym): AUC pojedynczej cechy poza [0,2; 0,8] → podejrzenie wycieku. Każda
+warstwa łapie inny wariant pułapki z przyszłym zwrotem (test G8p).
+
+**Walidacja walk-forward.** Zbiór zamknięty: wiersze od 00:00 UTC dnia U − 182 dni (ostatnie
+6 miesięcy); używany raz, do oceny w raporcie. Wiersze rozwojowe: t + 24 h ≤ początek zbioru
+zamkniętego. Foldy: walidacja w blokach 91 dni od 365 dni po początku danych, trening na
+wszystkich wcześniejszych wierszach (okno rozszerzające). Purging = horyzont: etykieta wiersza
+treningu kończy się przed walidacją; embargo 1% jako przerwa E = ⌈0,01 · liczba godzin
+historii⌉ między końcem etykiet treningu a walidacją (decyzja 01.12.2026: przy oknie
+rozszerzającym embargo „po zbiorze testowym” nic by nie usuwało). W każdym treningu ostatnie
+20% czasu to fragment kalibracji, oddzielony od części uczącej tą samą przerwą.
+
+**Model kierunku.** LightGBM (cel binarny, 300 drzew, `deterministic`, stała liczba wątków,
+ziarna z jednego `seed`) na części uczącej; kalibracja izotoniczna (regresja izotoniczna,
+algorytm PAV) surowych prognoz na fragmencie kalibracji; p_up obcięte do [0,01; 0,99].
+
+**Model kwantyli.** 7 modeli LightGBM ze stratą kwantylową L_τ(r, q) = max(τ (r − q),
+(τ − 1)(r − q)) dla τ ∈ {0,05; 0,10; 0,25; 0,50; 0,75; 0,90; 0,95}. Korekta conformal
+(CQR, Romano i in. 2019) dla przedziałów [q_lo, q_hi] o nominalnym pokryciu 1 − α (50%, 80%,
+90%): na fragmencie kalibracji E_i = max(q_lo(x_i) − r_i, r_i − q_hi(x_i)), Q = k-ta
+najmniejsza wartość E_i dla k = ⌈(1 − α)(n + 1)⌉, przedział [q_lo − Q, q_hi + Q] (gwarancja
+pokrycia ≥ 1 − α dla danych wymiennych). Potem porządkowanie (sortowanie w wierszu), żeby
+kwantyle były niemalejące. `Evidence`: q05, q25, q50, q75, q95; q10 i q90 w `facts`.
+
+**Hiperparametry.** Stała siatka 8 kombinacji: `num_leaves` ∈ {15, 63}, `learning_rate` ∈
+{0,03; 0,1}, `min_data_in_leaf` ∈ {200, 1000}; wybór po średnim log-loss (kierunek) i średnim
+pinball 7 kwantyli (kwantyle) na walidacji foldów; zbiór zamknięty nie bierze udziału.
+
+**Ocena i raport.** Na zbiorze zamkniętym: Brier, log-loss, AUC (Mann-Whitney z rangami
+średnimi), ECE (10 koszyków jak w E7), pinball, pokrycie przedziałów q10–q90 (cel 75–85%),
+q05–q95, q25–q75; metryki główne na prognozach z `as_of` o 00:00 UTC (okna rozłączne).
+Brier, log-loss i ECE liczą funkcje Forecast Ledger E7 (jedno źródło definicji). Porównanie:
+punkty odniesienia E8 (stała 0,5, częstość wzrostów w treningu, kwantyle bezwarunkowe) oraz
+`baseline_50`, `baseline_freq` i agenci E7 z ich walk-forward na tych samych świecach (ten sam
+hash) i wspólnych (aktyw, dzień) z 00:00 UTC; prognozy modelu rozliczane przez Ledger E7. Model z ECE > 0,05 jest
+eksperymentalny; brak przewagi raportujemy wprost (w fuzji E9 waga 0).
+
+**Agent `ml_forecaster`.** Dowód `Evidence` v1 z artefaktu (pliki tekstowe LightGBM i
+manifest JSON z hashami, seedem, commitem i wersjami bibliotek; bez pickle; SHA-256 każdego
+pliku sprawdzane przy wczytaniu). Dane tylko przez `MarketView`; brak świecy w ostatniej
+godzinie albo mniej niż połowa cech z wartością = brak dowodu (jawny stan).
+
+**Ograniczenia.** Etykiety godzinowe nakładają się (24 h); CQR zakłada wymienność, której
+szereg czasowy nie spełnia; jeden horyzont (24 h), bez retreningu w czasie zbioru zamkniętego,
+bez testu istotności różnic (Diebold-Mariano), bez SHAP i MLflow (ścieżka produktu).
 
 ## 6. Fuzja ocen, ocena ryzyka i podpowiedzi (E9, G9p) ⬜
 

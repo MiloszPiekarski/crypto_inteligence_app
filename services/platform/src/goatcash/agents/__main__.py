@@ -8,6 +8,9 @@
   (E5), para po parze z heartbeatem.
   Konto bazy: `goatcash_worker` (`GOATCASH_DATABASE_URL`, bez `SET ROLE`), Valkey:
   `GOATCASH_VALKEY_URL`.
+- `ml-check [--dir KATALOG] [--id ID]`: czy artefakt modelu ML (E8) wczytuje się z wolumenu
+  (SHA-256 plików i identyfikator; domyślnie przypięty w `config/ml_forecaster.json` i katalog
+  `GOATCASH_ML_ARTIFACT_DIR`); kod 1 z powodem, gdy nie (`install-model.sh`, `ml-model.yml`).
 - `report [--until YYYY-MM-DD]`: kalibracja i ocena walk-forward na historii z bazy (sesja
   tylko do odczytu); na wyjściu raport (markdown), parametry (JSON) i raport (JSON) między
   znacznikami. Kod ≠ 0, gdy dowód łamie Evidence v1, raport jest niekompletny albo
@@ -61,7 +64,12 @@ def worker_main() -> int:
     import redis  # noqa: PLC0415
 
     from goatcash.agents._impl.pgstore import PostgresEvidenceStore  # noqa: PLC0415
-    from goatcash.agents._impl.registry import build_agents, load_params, load_registry  # noqa: PLC0415
+    from goatcash.agents._impl.registry import (  # noqa: PLC0415
+        build_agents,
+        load_ml_artifact,
+        load_params,
+        load_registry,
+    )
     from goatcash.agents._impl.worker import AgentWorker, utc_now_ms  # noqa: PLC0415
     from goatcash.common.api import package_version  # noqa: PLC0415
     from goatcash.features.api import (  # noqa: PLC0415
@@ -85,7 +93,10 @@ def worker_main() -> int:
     specs = load_registry()
     params = load_params()
     universe = _universe()
-    agent_set = build_agents(specs, params, universe)
+    ml_artifact, ml_missing = load_ml_artifact()
+    agent_set = build_agents(
+        specs, params, universe, ml_artifact=ml_artifact, ml_missing=ml_missing
+    )
     for name, reason in sorted(agent_set.disabled.items()):
         print(f"worker: agent {name} wyłączony: {reason}")
     evidence = PostgresEvidenceStore(_connect(url))
@@ -211,15 +222,47 @@ def report_main(until: str | None) -> int:
     return 1 if problems else 0
 
 
+def ml_check_main(directory: str | None, artifact_id: str | None) -> int:
+    from goatcash.agents._impl.registry import (  # noqa: PLC0415
+        MlConfig,
+        load_ml_artifact,
+        load_ml_config,
+    )
+
+    # --id: 16 znaków (nazwa katalogu) albo pełny SHA-256 manifestu (64 znaki, jak przypięcie).
+    if artifact_id is None:
+        cfg = load_ml_config()
+    elif len(artifact_id) == 64:  # noqa: PLR2004
+        cfg = MlConfig(artifact_id[:16], None, artifact_id)
+    else:
+        cfg = MlConfig(artifact_id, None)
+    art, reason = load_ml_artifact(cfg, None if directory is None else Path(directory))
+    if art is None:
+        print(f"ml-check: BŁĄD: {reason}")
+        return 1
+    print(
+        f"ml-check: artefakt {art.artifact_id} poprawny (manifest {art.manifest_sha256}),"
+        f" cech: {len(art.feature_names)}"
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m goatcash.agents")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("worker", help="cechy, agenci i Evaluator (Valkey + Postgres)")
     rep = sub.add_parser("report", help="kalibracja i raport walk-forward (dowód G7p)")
     rep.add_argument("--until", help="granica danych YYYY-MM-DD (00:00 UTC); domyślnie dziś")
+    chk = sub.add_parser("ml-check", help="weryfikacja artefaktu modelu ML (E8)")
+    chk.add_argument("--dir", help="katalog z podkatalogami <id> (domyślnie z env)")
+    chk.add_argument(
+        "--id", help="identyfikator (16 hex) albo SHA-256 manifestu (64 hex); domyślnie z repo"
+    )
     args = parser.parse_args(argv)
     if args.command == "worker":
         return worker_main()
+    if args.command == "ml-check":
+        return ml_check_main(args.dir, args.id)
     return report_main(args.until)
 
 

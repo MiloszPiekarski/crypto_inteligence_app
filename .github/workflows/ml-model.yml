@@ -1,0 +1,139 @@
+# ml-model (roadmapa E8, ścieżka pracy; lista „Po G7p”, punkt 6): instalacja przypiętego
+# artefaktu modelu ML na staging, żeby worker publikował dowody agenta ml_forecaster.
+# Dwa joby (recenzja bezpieczeństwa G8p): kod Pythona i zależności tylko w jobie bez sekretów;
+# job z kluczem wdrożeń nie robi checkoutu, nie instaluje pakietów i nie uruchamia Pythona.
+#   1. job `weryfikacja` (bez środowiska i sekretów; contents i actions: read): przypięty pełny
+#      SHA-256 manifestu z repo (`agents/config/ml_forecaster.json` na main; brak przypięcia =
+#      błąd, nic się nie dzieje); artefakt z udanego przebiegu `ml-report.yml` na main
+#      (workflow_dispatch, od najnowszego) o dokładnie tym skrócie: `python -m goatcash.agents
+#      ml-check` sprawdza pełny SHA-256 manifestu i SHA-256 plików (podmieniony artefakt
+#      przebiegu = odrzucony); tar tylko 9 oczekiwanych plików, jego SHA-256 jako wyjście joba;
+#   2. job `model` (środowisko staging: tylko main): tar z tego samego przebiegu sprawdzony
+#      skrótem z joba 1; Tailscale (OIDC, tag goatcash-ci: tylko tcp:22) i klucz wdrożeń, jak
+#      deploy-staging.yml; `install-model.sh` na serwerze stałym poleceniem (na stdin SHA-256
+#      manifestu, 64 znaki hex, i tar): druga weryfikacja w jednorazowym kontenerze worker,
+#      atomowa instalacja w /srv/goatcash/models/ml_forecaster/<id>, restart workera, gdy obraz
+#      przypina ten artefakt. Grupa `staging-server` wspólna z deploy-staging.yml.
+# Tylko ręcznie, bez wejść. Zapis na serwerze i restart workera: każde uruchomienie za zgodą
+# właściciela (CLAUDE.md). Statyczne wymagania: scripts/tests/test_workflows.py.
+name: ml-model
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ml-model
+  cancel-in-progress: false
+
+jobs:
+  weryfikacja:
+    name: weryfikacja
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read # checkout (przypięty SHA-256 manifestu)
+      actions: read # artefakt przebiegu ml-report.yml
+    outputs:
+      sha: ${{ steps.artefakt.outputs.sha }}
+      tar: ${{ steps.artefakt.outputs.tar }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+      - run: uv sync --frozen --no-dev --package goatcash-platform
+      - name: przypięty artefakt z przebiegu ml-report (weryfikacja)
+        id: artefakt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          SHA="$(uv run --no-sync python -c 'from goatcash.agents.api import load_ml_config; print(load_ml_config().manifest_sha256 or "")')"
+          if ! [[ "$SHA" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "BŁĄD: brak przypiętego artefaktu w config/ml_forecaster.json" >&2
+            exit 1
+          fi
+          ID="${SHA:0:16}"
+          RUNS="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ml-report.yml/runs?branch=main&status=success&event=workflow_dispatch&per_page=20" --jq '.workflow_runs[].id')"
+          for RUN in $RUNS; do
+            rm -rf "$RUNNER_TEMP/pobrane" "$RUNNER_TEMP/models"
+            gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n ml-report -D "$RUNNER_TEMP/pobrane" || continue
+            [ -f "$RUNNER_TEMP/pobrane/artifact/manifest.json" ] || continue
+            mkdir -p "$RUNNER_TEMP/models"
+            mv "$RUNNER_TEMP/pobrane/artifact" "$RUNNER_TEMP/models/$ID"
+            if uv run --no-sync python -m goatcash.agents ml-check --dir "$RUNNER_TEMP/models" --id "$SHA"; then
+              mkdir -p "$RUNNER_TEMP/wysylka"
+              # Tylko oczekiwane pliki (nic więcej z artefaktu przebiegu nie jedzie na serwer).
+              tar -C "$RUNNER_TEMP/models/$ID" -cf "$RUNNER_TEMP/wysylka/model.tar" \
+                direction.txt manifest.json q05.txt q10.txt q25.txt q50.txt q75.txt q90.txt q95.txt
+              TAR="$(sha256sum "$RUNNER_TEMP/wysylka/model.tar" | cut -d ' ' -f 1)"
+              echo "artefakt $ID z przebiegu ml-report $RUN, tar $TAR"
+              { echo "sha=$SHA"; echo "tar=$TAR"; } >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "BŁĄD: żaden udany przebieg ml-report.yml na main nie ma artefaktu $SHA" >&2
+          exit 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ml-model-tar
+          path: ${{ runner.temp }}/wysylka/model.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  model:
+    name: model
+    needs: weryfikacja
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: staging
+    # Wspólna grupa z deploy-staging.yml: restart workera nie trafi w środek wdrożenia.
+    concurrency:
+      group: staging-server
+      cancel-in-progress: false
+    permissions:
+      id-token: write # Tailscale OIDC
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ml-model-tar
+          path: ${{ runner.temp }}/wysylka
+      - name: tar zgodny z jobem weryfikacji
+        env:
+          MODEL_SHA: ${{ needs.weryfikacja.outputs.sha }}
+          TAR_SHA: ${{ needs.weryfikacja.outputs.tar }}
+        run: |
+          set -euo pipefail
+          [[ "$MODEL_SHA" =~ ^[0-9a-f]{64}$ ]] || { echo "BŁĄD: zły SHA-256 manifestu" >&2; exit 1; }
+          [[ "$TAR_SHA" =~ ^[0-9a-f]{64}$ ]] || { echo "BŁĄD: zły SHA-256 archiwum" >&2; exit 1; }
+          echo "$TAR_SHA  $RUNNER_TEMP/wysylka/model.tar" | sha256sum -c -
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:goatcash-ci
+          use-cache: "false"
+          ping: goatcash-staging
+      - name: klucz SSH wdrożeń
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf 'Host goatcash-*\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ServerAliveInterval 60\n' > ~/.ssh/config
+      - name: instalacja na staging (install-model.sh)
+        env:
+          MODEL_SHA: ${{ needs.weryfikacja.outputs.sha }}
+        run: |
+          set -euo pipefail
+          # Polecenie zdalne jest stałe; pełny SHA-256 manifestu idzie pierwszą linią stdin.
+          { printf '%s\n' "$MODEL_SHA"; cat "$RUNNER_TEMP/wysylka/model.tar"; } \
+            | ssh goatcash-staging /srv/goatcash/compose/install-model.sh
+      - name: usunięcie klucza SSH
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519

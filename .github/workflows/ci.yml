@@ -107,7 +107,9 @@ jobs:
     name: 3 testy
     needs: types
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # E8 (1.12.2026): pełny pytest z testami E7 (agenci, Ledger) i E8 (trening LightGBM,
+    # walk-forward) trwa ponad 10 min (osobno ok. 6 min: main po #161 i 5–7 min: PR #164).
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -274,7 +276,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(needs.zmiany.outputs.systemy) }}
-        gate: ["1", "2", "3", "4p", "5p", "6p", "7p"]
+        gate: ["1", "2", "3", "4p", "5p", "6p", "7p", "8p"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -292,6 +294,9 @@ jobs:
         run: |
           make tools
           echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
+      - name: libomp dla LightGBM (macOS; E8, CONTRIBUTING.md)
+        if: runner.os == 'macOS'
+        run: brew list libomp >/dev/null 2>&1 || brew install libomp
       - run: uv sync --frozen
       - run: pnpm install --frozen-lockfile
       - name: make gate G=${{ matrix.gate }}
@@ -343,8 +348,9 @@ jobs:
     # scalania PR-ów etapu). Dowód bramki wymaga zielonego joba „8 bramka G<nr>p
     # (ubuntu-latest)”; API jobów podaje jego prawdziwy wynik niezależnie od continue-on-error.
     # Macierz, bo G12p obejmuje E12a i E12b, a między nimi biegną E7–E11 (decyzja właściciela
-    # 30.11.2026): od E7 (1.12.2026) ["7p", "12p"], po zamknięciu E7 ["12p"]. Zaliczona
-    # bramka przechodzi do macierzy joba `gate` (i do ci-ok). Systemy jak w `gate`.
+    # 30.11.2026): od E7 (1.12.2026) ["7p", "12p"], po zamknięciu E7 ["12p"]; E8 (jeden PR
+    # równolegle z E7) dokładał "8p" i po G7p przeszedł do `gate`. Zaliczona bramka przechodzi
+    # do macierzy joba `gate` (i do ci-ok). Systemy jak w `gate`.
     # Kopia kroków zamiast akcji złożonej: pinned actionlint nie zna składni `uses: $/…`,
     # a zizmor (self-repository) odrzuca `uses: ./…`; bez wyjątków w skanerach (jak w E2).
     name: 8 bramka G${{ matrix.gate }} (${{ matrix.os }})
@@ -376,6 +382,9 @@ jobs:
         run: |
           make tools
           echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
+      - name: libomp dla LightGBM (macOS; E8, CONTRIBUTING.md)
+        if: runner.os == 'macOS'
+        run: brew list libomp >/dev/null 2>&1 || brew install libomp
       - run: uv sync --frozen
       - run: pnpm install --frozen-lockfile
       - name: make gate G=${{ matrix.gate }}

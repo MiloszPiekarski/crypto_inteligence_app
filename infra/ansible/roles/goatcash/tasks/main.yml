@@ -13,6 +13,10 @@
     - { path: compose, owner: deploy, mode: "0750" }
     - { path: tls, owner: deploy, mode: "0750" }
     - { path: metrics, owner: deploy, mode: "0755" }
+    # E8: artefakty modelu ML (worker czyta je tylko do odczytu); zapisuje install-model.sh
+    # z workflow ml-model.yml (deploy), więc katalog należy do deploy.
+    - { path: models, owner: deploy, mode: "0755" }
+    - { path: models/ml_forecaster, owner: deploy, mode: "0755" }
 
 - name: Katalog konfiguracji GoatCash (klucz age, tylko root)
   ansible.builtin.file:

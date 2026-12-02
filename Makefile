@@ -3,7 +3,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 G ?=
 
-.PHONY: ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate
+.PHONY: ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate
 
 help: ## Lista komend
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -135,6 +135,27 @@ agents-walkforward-test: ## Kalibracja walk-forward i raport Brier/ECE vs punkty
 agents-db-test: ## Dowody, worker i Evaluator na Postgresie z Timescale, konto goatcash_worker z jawnymi uprawnieniami (Docker; G7p)
 	uv run pytest --no-cov -m db services/platform/tests/agents/test_agent_db.py
 	uv run pytest --no-cov -m db services/platform/tests/marketdata/test_writer_role_script.py -k "not ingest"
+
+ml-determinism-test: ## ML: dwa treningi z tym samym hashem danych i seedem = identyczne predykcje (G8p, F-14)
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_determinism.py
+
+ml-leakage-test: ## ML: cecha-pułapka odrzucona, etykieta po horyzoncie, purging, embargo, zbiór zamknięty (G8p)
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_leakage.py services/platform/tests/ml/test_ml_splits.py
+
+ml-signal-noise-test: ## ML: AUC > 0,6 na sygnale, AUC w [0,45; 0,55] na szumie (G8p)
+	uv run pytest --no-cov -s services/platform/tests/ml/test_ml_signal_noise.py
+
+ml-reference-test: ## ML: metryki, kalibracja izotoniczna, CQR vs sklearn i rachunek ręczny; właściwości (G8p)
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_reference.py
+
+ml-forecaster-test: ## ML: ml_forecaster w rejestrze E7, Evidence v1, replay, artefakt, install-model.sh (G8p)
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_forecaster.py services/platform/tests/ml/test_ml_registry.py services/platform/tests/ml/test_ml_install_model.py
+
+ml-report-test: ## ML: raport walk-forward kompletny, porównanie z Ledgerem i agentami E7, CLI (G8p)
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_report.py services/platform/tests/ml/test_ml_compare.py
+
+ml-export-db-test: ## ML: eksport świec z Postgresa z Timescale, sesja tylko do odczytu (Docker; G8p)
+	uv run pytest --no-cov -m db services/platform/tests/ml/test_ml_export_db.py
 
 evidence-test: ## Kontrakt Evidence v1: poprawne przykłady przechodzą, błędne odrzucone (G2)
 	uv run pytest packages/contracts/tests/test_evidence_schema.py

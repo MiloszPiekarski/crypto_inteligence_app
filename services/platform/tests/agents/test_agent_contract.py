@@ -54,6 +54,7 @@ FROZEN_HASHES = {
     ("historical", "1.0.0"): "c23f6095684bfb6a",
     ("baseline_50", "1.0.0"): "77d50c9b4b932f2b",
     ("baseline_freq", "1.0.0"): "22b9624e0cabbf64",
+    ("ml_forecaster", "0.1.0"): "82b8d5abc5da8c47",
 }
 
 

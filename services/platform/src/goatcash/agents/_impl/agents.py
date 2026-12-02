@@ -6,7 +6,8 @@ Dane: wyłącznie `MarketView` (`run`) albo panel z niego zbudowany i obcięty d
 = `InsufficientDataError` (brak dowodu), nigdy dowód ze starych danych.
 
 Agenci: Trend, Ryzyko i zmienność, Reżim, Historyczny; punkty odniesienia `baseline_50`
-i `baseline_freq`. Wzory: docstringi funkcji niżej i `docs/praca/metody.md` (sekcja 3).
+i `baseline_freq`; od E8 `ml_forecaster` (model ML z artefaktu, `goatcash.ml`). Wzory:
+docstringi funkcji niżej i `docs/praca/metody.md` (sekcje 3 i 5).
 """
 
 from __future__ import annotations
@@ -47,6 +48,7 @@ from goatcash.agents._impl.panel import (
 from goatcash.agents._impl.params import AgentParams, RegimeParams, RiskParams, TrendParams
 from goatcash.features.api import MarketView, Pair
 from goatcash.marketdata.api import HOUR_MS, uuid7
+from goatcash.ml import api as ml
 
 HORIZON = "1d"
 _STD_NORMAL = NormalDist()
@@ -508,6 +510,59 @@ class BaselineFreqAgent(Agent):
         return self._evidence(panel, hist, i, p_up=(n_up + 1) / (n + 2), facts=facts)
 
 
+# ---------------------------------------------------------------- Model ML (E8)
+
+
+class MlForecasterAgent(Agent):
+    """Model ML z artefaktu (roadmapa E8, zakres 6 ścieżki pracy): LightGBM kierunku
+    z kalibracją izotoniczną i 7 kwantyli z CQR (`goatcash.ml`); w dowodzie 5 kwantyli
+    kontraktu, q10 i q90 w `facts`. `model_version` = identyfikator artefaktu (skrót
+    manifestu z hashem danych, seedem i commitem). Bez artefaktu agent jest wyłączony
+    w `build_agents` (jawny stan), nigdy nie zgaduje."""
+
+    kind = "ml"
+    invalidation = (
+        "Prognoza modelu ML na 24 h traci ważność po upływie horyzontu albo przy nowej świecy"
+        " (nowy dowód co godzinę); model nie zna wiadomości ani zdarzeń spoza danych cenowych."
+    )
+
+    def __init__(
+        self,
+        spec: AgentSpec,
+        params: AgentParams | None = None,
+        artifact: ml.Artifact | None = None,
+    ) -> None:
+        super().__init__(spec, params)
+        if artifact is None:
+            raise ValueError(f"{spec.name}: agent ML wymaga artefaktu modelu")
+        unknown = set(artifact.feature_names) - set(FEATURE_INDEX)
+        if unknown:
+            raise ValueError(f"{spec.name}: cechy artefaktu spoza fs-1p: {sorted(unknown)}")
+        self.artifact = artifact
+
+    @property
+    def model_version(self) -> str | None:
+        return self.artifact.artifact_id
+
+    def evaluate(self, panel: Panel, pair: Pair) -> Evidence:
+        hist, i = panel.current(pair)
+        row = hist.features[i]
+        values = {name: float(row[FEATURE_INDEX[name]]) for name in self.artifact.feature_names}
+        try:
+            pred = ml.predict_one(self.artifact, values)
+        except ml.InsufficientDataError as exc:
+            raise InsufficientDataError(f"{pair}: {exc}") from exc
+        facts: dict[str, FactValue] = dict(ml.facts(self.artifact, pred))
+        return self._evidence(
+            panel,
+            hist,
+            i,
+            p_up=pred.p_up,
+            quantiles=Quantiles(**pred.contract_quantiles()),
+            facts=facts,
+        )
+
+
 AGENT_CLASSES: dict[str, type[Agent]] = {
     cls.kind: cls
     for cls in (
@@ -517,6 +572,7 @@ AGENT_CLASSES: dict[str, type[Agent]] = {
         HistoricalAgent,
         Baseline50Agent,
         BaselineFreqAgent,
+        MlForecasterAgent,
     )
 }
 # Rodzaje agentów z dopasowanymi parametrami (sekcja w `AgentParams`).

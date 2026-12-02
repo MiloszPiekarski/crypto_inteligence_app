@@ -40,7 +40,7 @@
                 "type": "null"
               }
             ],
-            "description": "wersja parametrów (skrót sekcji i danych); null: agent bez kalibracji",
+            "description": "wersja parametrów (skrót sekcji i danych) albo identyfikator artefaktu modelu ML; null: agent bez kalibracji",
             "title": "Model Version"
           },
           "name": {
@@ -48,7 +48,7 @@
             "type": "string"
           },
           "status": {
-            "description": "experimental: ECE > 0,05 w raporcie walk-forward (G7p); disabled: brak parametrów kalibracji",
+            "description": "experimental: ECE > 0,05 w raporcie walk-forward (G7p, G8p); disabled: brak parametrów kalibracji albo przypiętego artefaktu modelu ML",
             "enum": [
               "active",
               "experimental",

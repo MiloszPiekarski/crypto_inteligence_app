@@ -398,3 +398,47 @@ def test_first_start_recompute_per_missing_pair(
     # zwraca liczbę zmienionych chwil (wiersze / 19 cech): tylko ETH liczona od nowa
     assert worker_cli.recompute_missing(job, _conn(loaded), now_ms) * len(FEATURE_NAMES) == eth
     assert count() == total
+
+
+def test_worker_publishes_ml_forecaster_from_artifact(loaded: str, tmp_path: Path) -> None:
+    """E8 (lista „Po G7p”, punkt 6): worker z artefaktem modelu ML zapisuje dowód
+    `ml_forecaster` (Evidence v1, model_version = identyfikator artefaktu) w tej samej
+    transakcji co pozostałych agentów, równy dowodowi policzonemu w pamięci."""
+    from ml_test_artifact import main as train_test_artifact  # noqa: PLC0415 (scripts/)
+
+    from goatcash.agents.api import MlConfig, load_ml_artifact  # noqa: PLC0415
+    from goatcash.ml.api import load  # noqa: PLC0415
+
+    art_dir = tmp_path / "art"
+    assert train_test_artifact(["ml_test_artifact.py", str(art_dir)]) == 0
+    art_id = load(art_dir).artifact_id
+    (tmp_path / "models").mkdir()
+    art_dir.rename(tmp_path / "models" / art_id)
+    artifact, reason = load_ml_artifact(MlConfig(art_id, None), tmp_path / "models")
+    assert artifact is not None, reason
+    first, _ = _bounds()
+    t = first - first % DAY + 60 * DAY
+    agent_set = build_agents(load_registry(), _params(), PAIRS, ml_artifact=artifact)
+    store = PostgresEvidenceStore(_conn(loaded))
+    store.ensure_agents(load_registry())
+    worker = AgentWorker(
+        source=PostgresRefSource(_conn(loaded)),
+        evidence=store,
+        ledger=PostgresLedgerStore(_conn(loaded)),
+        agents=agent_set,
+        universe=PAIRS,
+        now_ms=Clock(t + H),
+    )
+    saved = sum(worker.on_features_ready(_ready(p, t)) for p in PAIRS)
+    assert saved == 7 * len(PAIRS)  # 6 agentów E7 + ml_forecaster
+    memory = Panel.from_view(MarketView(real_series_source(), t), PAIRS)
+    ml_agent = agent_set.by_name("ml_forecaster")
+    for pair in PAIRS:
+        stored = {ev.agent.name: ev for ev in _reader(loaded).latest(pair.base, "1d")}
+        ev = stored["ml_forecaster"]
+        validate_contract(ev.to_contract())
+        assert ev.model_version == art_id
+        expected = ml_agent.evaluate(memory, pair)
+        assert json.dumps(ev.content(), sort_keys=True) == json.dumps(
+            expected.content(), sort_keys=True
+        )

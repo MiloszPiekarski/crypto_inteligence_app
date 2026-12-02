@@ -16,8 +16,10 @@ on:
 
 permissions: {}
 
+# Wspólna grupa z ml-model.yml (E8): restart workera przy instalacji modelu nie może trafić
+# w środek wdrożenia (healthchecki, test dymny, rollback); recenzja G8p.
 concurrency:
-  group: deploy-staging
+  group: staging-server
   cancel-in-progress: false
 
 jobs:

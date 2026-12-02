@@ -23,7 +23,7 @@ i co przechodzi do produktu („Dokończenie w ścieżce produktu”). Kryteria 
 | 3         | E6   | G2, G3 (może biec równolegle z E4–E5)     | API tylko do odczytu, bez kont użytkowników                                                       | G6p          | ✅ zakres pracy (G6p, 29.11.2026)  |
 | 4         | E12a | G2 (może biec równolegle; zalecane po E5) | persony, 4 zadania kluczowe, makiety w Figma Free, mini design system                             | część G12p   | ✅ zakres pracy (E12a, 01.12.2026) |
 | 5         | E7   | G5p                                       | agenci Trend, Ryzyko i zmienność, Reżim, Historyczny (kNN); 2 punkty odniesienia; Ledger          | G7p          | ✅ zakres pracy (G7p, 01.12.2026)  |
-| 6         | E8   | G5p, G7p                                  | LightGBM: kierunek + kwantyle 24 h, walk-forward, uczciwy raport, bez MLOps                       | G8p          | ⬜                                 |
+| 6         | E8   | G5p, G7p                                  | LightGBM: kierunek + kwantyle 24 h, walk-forward, uczciwy raport, bez MLOps                       | G8p          | ⏳ w toku (od 01.12.2026)          |
 | 7         | E9   | G7p, G8p                                  | fuzja, ocena ryzyka, komunikaty ostrzegawcze, podpowiedzi z szablonów bez LLM                     | G9p          | ⬜                                 |
 | 8         | E11  | G5p, G9p                                  | silnik backtestu, 3 strategie, metryki (zwrot, Sharpe, maks. obsunięcie, trafność)                | G11p         | ⬜                                 |
 | 9         | E12b | G6p, G9p, G11p                            | panel wyników (wykresy, wskaźniki, agenci, ryzyko, scenariusze ML, ostrzeżenia), test z 3 osobami | G12p         | ⬜                                 |
@@ -654,7 +654,7 @@ lista agentów z punktu 3; testy: 14 dni dowodów na staging bez luk, wydajnoś�
 
 ## E8. Modele ML: trening, walidacja, rejestr i MLOps
 
-**Status:** ⬜ nie rozpoczęto · ścieżka pracy: zakres okrojony, bramka G8p (pełny zakres: ⏸ produkt)
+**Status:** ⏳ w toku od 01.12.2026 (jeden PR `claude/E8-modele-ml`, równolegle z E7; zamknięcie po G7p) · ścieżka pracy: zakres okrojony, bramka G8p (pełny zakres: ⏸ produkt)
 
 Etap kończy się, gdy ML Forecaster i Anomaly Agent są trenowane automatycznie co tydzień, promowane wyłącznie przez bramkę champion/challenger, a każdy wynik da się odtworzyć z MLflow.
 
@@ -688,6 +688,62 @@ Etap kończy się, gdy ML Forecaster i Anomaly Agent są trenowane automatycznie
 na R2, UI przez Tailscale); Optuna (100 prób); SHAP w `facts`; Anomaly Agent; tryb cienia
 14 dni i skrypt promocji; monitoring dryfu (PSI); cotygodniowy retrening; testy: promocja,
 dryf, wydajność inferencji. Pełna bramka G8.
+
+**Decyzje właściciela 01.12.2026 (plan E8, zapis jawny; odstępstwa oznaczone):**
+
+1. **Kwantyle:** model liczy 7 kwantyli zwrotu 24 h (q05, q10, q25, q50, q75, q90, q95),
+   korekta conformal (CQR) osobno dla przedziałów 50% (q25–q75), 80% (q10–q90) i 90%
+   (q05–q95), potem porządkowanie (wartości niemalejące). `Evidence` publikuje 5 kwantyli
+   kontraktu v1, q10 i q90 trafiają do `facts`; raport podaje pokrycie q10–q90 dosłownie jak
+   G8p (cel 75–85%) oraz q05–q95 i q25–q75 (jak Ledger E7). Kontrakt `Evidence` v1, kryterium
+   G8p, stożek z E12a i fuzja E9 bez zmian (rozstrzyga uwagę 1 w
+   `docs/praca/gui/architektura-informacji.md`).
+2. **Źródło danych (odstępstwo od punktu 2 wyżej):** zbiór nie z `feature_values` (na staging
+   pusta do E7), tylko cechy `fs-1p` liczone modułem `features` (ta sama funkcja co feature
+   store i agenci E7; G5p: przeliczenie = zapis w bazie bit w bit) ze świec `candles_ref`
+   ze staging; migawka świec jako Parquet z hashem (SHA-256 świec jak `data_hash` E7 i hash
+   zbioru z cechami, etykietami i definicjami). Trening na runnerze GitHub (minuty dla
+   repozytorium publicznego bez opłat), nie na A1.
+3. **Workflow `ml-report.yml`** (ręcznie, środowisko `staging`, tylko `main`): job `dane`
+   (Tailscale, SSH, eksport świec w jednorazowym kontenerze `worker` kontem `goatcash_worker`
+   w sesji tylko do odczytu, jak raport E7; bez `goatcash_readonly`) i job
+   `ml-report` bez sekretów i uprawnień (trening, raport, artefakt). Pierwsze uruchomienie
+   za zgodą właściciela. Niezależny recenzent części z sekretami (job `dane`, przekazanie
+   danych do joba bez sekretów): zgoda właściciela 01.12.2026, recenzja przy „kończymy E8”,
+   po dostosowaniu do konta raportu z E7, przed podpisem PR. **Odstępstwo:** raport z liczbami ze staging
+   powstaje dopiero po scaleniu E8 (workflow działa tylko z `main`), więc trafia do małego PR
+   z dowodem razem z `G8p.passed.json` (dowód mixed, jak G4p), a nie do PR przed podpisem.
+4. **OpenMP dla LightGBM:** `libgomp1` w obrazie (`Dockerfile`, wersja przypięta), `libomp`
+   z Homebrew w jobach macOS CI i u właściciela (`CONTRIBUTING.md`).
+5. **Publikacja `ml_forecaster` na staging** (po G7p, w E8): worker z E7 ładuje artefakt
+   z wolumenu (brak artefaktu = jawny stan, agent nie publikuje); artefakt kopiuje na serwer
+   osobny krok za osobną zgodą właściciela (zapis na serwerze). Realizacja (02.12.2026):
+   `MlForecasterAgent` (rodzaj `ml`) w rejestrze E7; zaufany artefakt przypięty
+   w `agents/config/ml_forecaster.json` identyfikatorem (16 znaków) i pełnym SHA-256
+   manifestu (manifest zawiera SHA-256 plików; oba sprawdzane przy wczytaniu); artefakt na
+   `/srv/goatcash/models/ml_forecaster/<id>` (katalog z roli Ansible `goatcash`, w kontenerze
+   worker tylko do odczytu), nie w obrazie (kilka MB plików modeli); instaluje go workflow
+   `ml-model.yml` (job bez sekretów wybiera i weryfikuje artefakt przebiegu `ml-report.yml`
+   o przypiętym skrócie; job z kluczem wdrożeń bez kodu Pythona wysyła sprawdzony tar;
+   `install-model.sh`: weryfikacja w jednorazowym kontenerze worker, atomowa instalacja,
+   restart workera, gdy obraz przypina ten artefakt). Niezależna recenzja części z sekretami
+   02.12.2026 (zgoda właściciela 01.12.2026): 1 ważne i 6 drobnych ustaleń poprawionych,
+   wynik w `docs/gates/G8p.md`. Kolejność po scaleniu: `ansible-staging.yml` (katalog),
+   `ml-report.yml`, PR z przypięciem, `ml-model.yml`; każde za zgodą właściciela.
+6. **Walidacja (doprecyzowanie punktu 3 wyżej):** przy oknie rozszerzającym trening zawsze
+   poprzedza walidację, więc embargo w sensie López de Prado (wiersze po zbiorze testowym) nic
+   by nie usuwało; **embargo 1% jest przerwą** ⌈1% długości szeregu⌉ godzin między końcem
+   etykiet treningu a początkiem walidacji (i fragmentu kalibracji), poza purgingiem 24 h.
+   Metryki główne na podzbiorze bez nakładania (prognozy z `as_of` o 00:00 UTC, jak decyzja 8
+   E7); agent z ECE > 0,05 oznaczony jako eksperymentalny (jak E7). Wszystkie chwile w raporcie
+   w UTC.
+7. **Jeden PR na cały etap (odstępstwo od trybu pracy, pkt 4: 1–3 PR-y):** E8 w całości
+   w jednym PR, przygotowanym przed G7p; `gate-guard` jest na nim czerwony, dopóki G7p nie ma
+   dowodu na `main` (oczekiwane, bez obchodzenia). Po G7p asystent robi tylko to, co wymaga E7
+   (lista „Po G7p” w `docs/gates/G8p.md`), i zamyka etap.
+8. **Rozpoznanie na świecach OKX z sesji** służy wyłącznie strojeniu (czas, pamięć, NaN,
+   proporcje klas); żadne liczby z niego nie trafiają do raportu ani dokumentacji jako wynik.
+9. **Wymagania:** zostaje F-14 (`work_gate: G8p`), bez nowego F-xx dla AUC i raportu.
 
 ### Zakres prac
 

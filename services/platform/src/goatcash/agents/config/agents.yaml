@@ -106,3 +106,43 @@ agents:
     hyperparameters:
       min_windows: 720
     hyperparameters_hash: 22b9624e0cabbf64
+  - name: ml_forecaster
+    version: 0.1.0
+    kind: ml
+    calibrated: false
+    description: >-
+      Model ML (E8): LightGBM na 19 cechach fs-1p, trenowany walk-forward na wszystkich
+      parach (purging 24 h, przerwa embarga, zbiór zamknięty 6 miesięcy); szansa wzrostu
+      po kalibracji izotonicznej, kwantyle zwrotu w 24 h z korektą conformal (CQR). Model
+      z artefaktu przypiętego w config/ml_forecaster.json; bez artefaktu agent wyłączony.
+    horizons: ["1d"]
+    required_features:
+      [
+        ret_log_1h,
+        ret_log_4h,
+        ret_log_24h,
+        ret_log_168h,
+        vol_realized_24h,
+        vol_parkinson_24h,
+        atr_14_rel,
+        rsi_14,
+        macd_rel,
+        macd_hist_rel,
+        adx_14,
+        ema_20_dist,
+        ema_50_slope_24h,
+        bb_pctb_20,
+        bb_width_20,
+        zscore_close_168h,
+        donchian_pos_168h,
+        volume_rel_168h,
+        corr_btc_168h,
+      ]
+    hyperparameters:
+      grid_size: 8
+      num_boost_round: 300
+      seed: 20261201
+      holdout_days: 182
+      min_train_days: 365
+      val_days: 91
+    hyperparameters_hash: 82b8d5abc5da8c47
