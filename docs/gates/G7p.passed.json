@@ -1,0 +1,17 @@
+{
+  "gate": "G7p",
+  "type": "mixed",
+  "ci": {
+    "run_id": 46767040977,
+    "commit": "dcf373b0302222c5c8ed21b66356408ca81ec5d2",
+    "job": "8 bramka G7p (ubuntu-latest)",
+    "url": "https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/46767040977"
+  },
+  "workflows": {
+    "agents-report": {
+      "run_id": 46767124918
+    }
+  },
+  "local": {},
+  "recorded_at": "2026-12-01T23:32:12Z"
+}

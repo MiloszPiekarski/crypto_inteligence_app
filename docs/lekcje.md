@@ -314,3 +314,21 @@ jak tego unikamy.
   `deploy.sh` uznałby workera za zawieszonego i zrobił rollback; wykryte przed wdrożeniem
   → przy nowej usłudze z długim zadaniem startowym sprawdzamy healthcheck w trakcie tego
   zadania, nie tylko w pracy ciągłej.
+- Po zmianie repozytorium na prywatne `gate-guard` (wymagane sprawdzenie) przestał działać:
+  pobiera `main` bez poświadczeń, co działało tylko dla repo publicznego; poprawka w PR nie
+  pomogłaby, bo `pull_request_target` bierze workflow z `main` → czerwony krok „git fetch”
+  najpierw porównujemy ze stanem repozytorium (widoczność przez API), zanim uznamy błąd za
+  chwilowy; zależności CI od widoczności repo (fetch bez tokena, minuty macOS, CodeQL) zgłaszamy
+  właścicielowi przed zmianą.
+- Niezależny audyt E7 (osobny agent bez kontekstu budowy) znalazł 6 przeżywających mutacji
+  poprawności (mnożniki Ryzyka, EWMA, częstość w stanie HMM, zmienne Trendu, reguła
+  `_compressed`), choć bramka była zielona, a moje mutacje 34/34 → wynik „N/N mutacji” mówi
+  tylko o wybranym zestawie; przed domknięciem etapu z modelami prosimy o niezależny zestaw
+  mutacji, a każdą wartość liczbową modelu porównujemy z obliczeniem niezależnym.
+- Trend na prawdziwych danych działa przeciwnie do trendu (współczynniki ujemne), a raport
+  pokazywał tylko Brier ≈ 0,25 → w raporcie modelu podajemy też znak i wielkość
+  współczynników oraz zachowanie na danych testowych, nie tylko metryki zbiorcze.
+- Nowe przypadki testowe z dziedziczeniem po `candles` i `candles_ref` przeszły lokalnie
+  (Postgres 16 bez Timescale), a w CI padły: hypertable nie pozwala na dziedziczenie →
+  w testach na bazie rodzicem „chunka” jest zwykła tabela, a lokalny wynik bez Timescale
+  traktujemy jako częściowy do czasu CI.
