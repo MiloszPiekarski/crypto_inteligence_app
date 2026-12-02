@@ -19,27 +19,32 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   w etapach ścieżki pracy podsekcje „Dokończenie w ścieżce produktu”.
 - **Sposób pracy:** `CLAUDE.md`, sekcja „Tryb ścieżki pracy” (sesja w chmurze, 1–3 PR-y
   na etap, właściciel scala Squash and merge). Start etapu: `docs/start-nowej-rozmowy.md`.
-- **Następny krok:** E7 (wymaga G5p, zaliczonej 27.11.2026), nowa rozmowa (prompt: `docs/start-nowej-rozmowy.md`, sekcja „Ścieżka pracy”). E7 uruchamia
-  też worker cech na staging (decyzja właściciela 27.11.2026). Podpis: właściciel podpisuje każdy PR
+- **Następny krok:** E8 (modele ML; wymaga G5p, zaliczonej 27.11.2026), nowa rozmowa (prompt:
+  `docs/start-nowej-rozmowy.md`, sekcja „Ścieżka pracy”). Praca E8 w innej rozmowie jest już
+  w toku (PR #164, gałąź `claude/E8-modele-ml`). Podpis: właściciel podpisuje każdy PR
   asystenta przed scaleniem (`CLAUDE.md`, tryb pkt 3).
 
 ## Gdzie jesteśmy
 
-- **E7 (ścieżka pracy, w toku od 1.12.2026, domknięcie):** plan 3 PR-ów zaakceptowany przez
-  właściciela 1.12.2026 (decyzje 1–10 w karcie E7 roadmapy). PR #161 (moduły `agents`
-  i `ledger`, 4 agentów i 2 punkty odniesienia, kalibracja walk-forward, G7p w `gate-next`),
-  PR #165 (migracja 0006, zapis w Postgresie, worker na staging, endpointy, konta bazy
-  `goatcash_ingest` i `goatcash_worker` z jawnymi uprawnieniami do tabel i kolumn (#155,
-  niezależna recenzja), `agents-report.yml`; wdrożenie 46636347744). Kalibracja na staging
-  (`agents-report.yml` 46665816860, 1.12.2026): parametry i raport w `agents/config/`,
-  żaden agent nie bije punktów odniesienia w kierunku 24 h, Historyczny eksperymentalny
-  (`docs/gates/G7p.md`). PR domknięcia `claude/E7-domkniecie`: parametry, test analogii na
-  pełnym panelu (mutacja, która przeżyła weryfikację), G7p w `ci-ok`, raport, dokumentacja.
-  Dalej: po scaleniu CI na `main`, drugi przebieg `agents-report.yml` (dowód mixed, ten sam
-  dzień UTC co kalibracja), `gate_pass.py 7p` i mały PR z `G7p.passed.json` (README: status).
-  Na staging worker po pierwszym starcie przetwarza zaległe `candle.closed` (do 20 000
-  zdarzeń, każde liczy cechy z pełnej historii pary); dowody na żywo i Ledger na żywo:
-  NIESPRAWDZONE (sesja bez dostępu do serwera; logi w Grafanie: `{deployment_environment="staging"} |= "worker:"`).
+- **E7 (ścieżka pracy):** zakres pracy zakończony, G7p zaliczona 1.12.2026
+  (`docs/gates/G7p.passed.json`, dowód mixed: CI 46767040977 + `agents-report.yml`
+  46767124918; raport `docs/gates/G7p.md`). PR-y: #161 (moduły `agents` i `ledger`, 4 agentów
+  i 2 punkty odniesienia, Forecast Ledger, kalibracja walk-forward, `evidence.published` v2),
+  #165 (migracja 0006, zapis w Postgresie, worker na staging, endpointy `/v1/assets/{id}/evidence`,
+  `/v1/agents`, `/v1/agents/{name}/metrics`, konta bazy `goatcash_ingest` i `goatcash_worker`
+  z jawnymi uprawnieniami do tabel i kolumn (#155, niezależna recenzja), `agents-report.yml`),
+  #168 (parametry i raport kalibracji na danych staging w `agents/config/`, test analogii na
+  pełnym panelu, G7p w `ci-ok`, dokumentacja), #170 (poprawki po niezależnym audycie E7: testy
+  poprawności mnożników Ryzyka, EWMA, HMM i Trendu, reguła danych kompresji z ograniczeniem
+  do kolumn po krótkiej niezależnej recenzji, zgody i odstępstwa zapisane w `G7p.md`). Decyzje właściciela 1.12.2026: 1–10 w karcie E7
+  i interpretacje 1–3 (G7p.md). Wynik kalibracji: żaden agent nie bije punktów odniesienia
+  w kierunku 24 h, Historyczny eksperymentalny (ECE 0,065), pokrycie 90% Ryzyka 89,1%.
+  Na staging od #168 działają Trend, Ryzyko, Reżim, Historyczny i oba punkty odniesienia
+  (wdrożenie 46722721936). Otwarte: dowody i Ledger na żywo na staging NIESPRAWDZONE w chwili
+  zamknięcia (worker po pierwszym starcie przetwarzał zaległe `candle.closed`; logi w Grafanie:
+  `{deployment_environment="staging"} |= "worker:"`); repozytorium było 1.12.2026 przez kilka
+  godzin prywatne, co zablokowało `gate-guard` (pobiera `main` bez poświadczeń); przywrócone
+  na publiczne przez właściciela.
 
 - **E12a (ścieżka pracy):** zakres pracy zakończony 01.12.2026; sprawdzenia E12a PASS na
   `main` (przebiegi 46546482913 i 46558149186 po poprawkach audytu, `docs/gates/G12p.md`;

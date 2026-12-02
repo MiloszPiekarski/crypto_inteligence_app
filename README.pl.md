@@ -10,7 +10,7 @@ Otwarta platforma analityczna rynku kryptowalut: agenci analityczni, prognozy ro
 w Forecast Ledger, kalibracja i samouczenie z twardymi granicami, a w dalszych etapach
 bot handlowy w trybach o rosnącej autonomii.
 
-> **Status:** etapy **E0–E6** zakończone (bramki G0–G3 i bramki pracy G4p, G5p i G6p zaliczone:
+> **Status:** etapy **E0–E7** zakończone (bramki G0–G3 i bramki pracy G4p, G5p, G6p i G7p zaliczone:
 > konta i narzędzia; repozytorium, CI i sekrety; architektura, model danych i kontrakty;
 > infrastruktura staging odtwarzalna od zera, z kopiami i alertami; dane rynkowe: świece 1 h
 > z OKX i Bybit dla 20 par od 2023-01-01, kontrola jakości, detektor luk i cena
@@ -19,11 +19,16 @@ bot handlowy w trybach o rosnącej autonomii.
 > implementacją, bez zaglądania w przyszłość na 1000 losowych chwil i z przeliczeniem
 > identycznym bit w bit; API v1 tylko do odczytu: aktywa, świece ceny referencyjnej 1 h,
 > 4 h i 1 d, przegląd rynku, błędy RFC 9457, nagłówki bezpieczeństwa i CORS, cache w Valkey
-> unieważniany po `candle.closed`, zgodne z OpenAPI w Schemathesis). Etapy od E4 są realizowane w **ścieżce pracy inżynierskiej**
+> unieważniany po `candle.closed`, zgodne z OpenAPI w Schemathesis; agenci analityczni:
+> Trend (regresja logistyczna), Ryzyko i zmienność (własne GARCH(1,1) i EWMA), Reżim (własny
+> HMM z 5 stanami), Historyczny (k najbliższych sąsiadów) i dwa punkty odniesienia, z dowodami
+> `Evidence` v1 na staging, Forecast Ledger z zapisem prognozy przed faktem i metrykami
+> (Brier, log-loss, pinball, pokrycie, ECE), kalibracja walk-forward na danych staging
+> 2024–2026 z uczciwym raportem: żaden agent nie bije punktów odniesienia w kierunku 24 h). Etapy od E4 są realizowane w **ścieżce pracy inżynierskiej**
 > (zakres okrojony, bramki pracy `G<nr>p`), a pełny produkt (roadmapa E0–E18) po obronie
 > pracy (ADR-0008). Projekt interfejsu (E12a): persony, 4 zadania kluczowe, mini design
 > system z tokenami dostępnymi przy daltonizmie, makiety z Figma Free każdego widoku
-> i stanu w `docs/praca/gui/`. Następny: **E7** (agenci analityczni). Każdy etap kończy się
+> i stanu w `docs/praca/gui/`. Następny: **E8** (modele uczenia maszynowego). Każdy etap kończy się
 > bramką jakości sprawdzaną automatycznie. Bieżący stan: `docs/stan-pracy.md`.
 
 ## Struktura

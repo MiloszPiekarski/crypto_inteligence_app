@@ -195,7 +195,7 @@ stan przyrostowy: produkt). Cechy z danych pełnego E4 (funding, OI, order book,
 BTC, Fear & Greed, TVL), eksport Parquet, test live vs replay przez 7 dni i wydajność
 150 par: ścieżka produktu. Liczenie na staging (worker) od E7 (decyzja 27.11.2026).
 
-## 3. Agenci analityczni (E7, G7p) ⏳
+## 3. Agenci analityczni (E7, G7p) ✅
 
 **Wspólne zasady.** Agent widzi dane wyłącznie przez `MarketView(as_of)` (test kontraktu
 sprawdza importy modułów agentów) i wydaje dowód zgodny z kontraktem `Evidence` v1 dla
@@ -262,7 +262,7 @@ przeciwnie do trendu (powrót do średniej w 24 h): w idealnym trendzie wzrostow
 0,35–0,44, w spadkowym 0,55–0,63 (audyt E7). Właściwość „trend wzrostowy → `p_up` > 0,5” ma
 agent skalibrowany na historii syntetycznej (kryterium G7p, decyzja 3), nie produkcyjny.
 
-## 4. Rozliczanie prognoz: Forecast Ledger (E7, G7p) ⏳
+## 4. Rozliczanie prognoz: Forecast Ledger (E7, G7p) ✅
 
 **Zapis przed faktem.** Prognoza trafia do Ledgera z hashem treści (SHA-256 kanonicznego
 JSON dowodu bez identyfikatora i statusu) przed końcem horyzontu; zapis po końcu horyzontu

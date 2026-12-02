@@ -1,11 +1,8 @@
 # Bramka pracy G7p (E7, ścieżka pracy inżynierskiej): raport
 
-- **Status:** kryteria spełnione: w CI (job „8 bramka G7p”, od tego PR w `ci-ok`) i na danych
-  staging (kalibracja walk-forward, przebieg `agents-report.yml` 46665816860). Zaliczenie =
-  dowód mixed [`G7p.passed.json`](G7p.passed.json) z `scripts/gate_pass.py`, sprawdzany
-  przez `gate-guard`, dodawany małym PR-em po scaleniu tego PR (część `ci`: przebieg `ci.yml`
-  na `main` po scaleniu; część `staging`: przebieg `agents-report.yml` na `main` na commicie
-  nie starszym niż część `ci`). Reszta E7 (pełna bramka G7): ⏸ ścieżka produktu.
+- **Status:** ZALICZONA 1.12.2026 (dowód `mixed`: [`G7p.passed.json`](G7p.passed.json),
+  sprawdzany przez `gate-guard`). Zamyka zakres pracy E7; reszta E7 (pełna bramka G7):
+  ⏸ ścieżka produktu.
 - **Kryteria (`testy.md`, sekcja 3a, wiersz G7p; ADR-0008):** każdy z 4 agentów ma testy
   właściwości na danych syntetycznych (trend wzrostowy → `p_up` > 0,5, skok zmienności →
   szersze kwantyle i zmiana reżimu, analogie tylko sprzed `as_of`); 100% dowodów zgodnych
@@ -19,14 +16,20 @@
 
 ## Dowód (G7p.passed.json)
 
-Typ `mixed` (decyzja właściciela 1.12.2026, decyzja 1 w karcie E7). Numery przebiegów dowodu
-dopisuje mały PR z `G7p.passed.json`; ten PR podaje przebiegi, na których kryteria zostały
-sprawdzone przed scaleniem:
+Typ `mixed` (decyzja właściciela 1.12.2026, decyzja 1 w karcie E7), zapisany
+`scripts/gate_pass.py 7p --run 46767040977 --workflow agents-report=46767124918` (dowód
+odświeżony po #170, bo zmieniły się testy bramki; pierwszy dowód: CI 46722721673
+i `agents-report.yml` 46726507020 na `274eb2e`, ten sam wynik):
 
-| Część   | Przebieg                                                        | Commit    | Wynik                                                                                                                 |
-| ------- | --------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------- |
-| CI      | `ci.yml` 46650212160 (push na `main`)                           | `7a639b1` | job „8 bramka G7p (ubuntu-latest)”: 7 PASS, 1 FAIL (jedyny FAIL: brak tego raportu, celowo do zamknięcia etapu)       |
-| staging | `agents-report.yml` 46665816860 (`workflow_dispatch` na `main`) | `7a639b1` | zielony: 127 668 dowodów, 127 668 zwalidowanych schematem Evidence v1, 6/6 agentów w raporcie, 0 nieudanych dopasowań |
+| Część   | Przebieg                                                        | Commit    | Wynik                                                                                                                                                                                             |
+| ------- | --------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CI      | `ci.yml` 46767040977 (push na `main`, po scaleniu #170)         | `dcf373b` | job „8 bramka G7p (ubuntu-latest)” zielony: 8 PASS, 0 FAIL (macOS: 7 PASS, 1 SKIP bazy); G7p w `ci-ok`                                                                                            |
+| staging | `agents-report.yml` 46767124918 (`workflow_dispatch` na `main`) | `dcf373b` | zielony: 127 668 dowodów, wszystkie zwalidowane schematem Evidence v1, 6/6 agentów, 0 nieudanych dopasowań; `params.json` i `walkforward.json` z przebiegu **identyczne** z plikami w repo (#168) |
+
+Kalibracja, z której pochodzą parametry w repo: `agents-report.yml` 46665816860 na `7a639b1`
+(1.12.2026, przed #168); przebieg dowodu na scalonym kodzie, z tą samą granicą danych
+(1.12.2026 00:00 UTC), dał tę samą treść parametrów i raportu (skrót raportu
+`0210f86158fcc195…`), czyli kalibracja jest odtwarzalna na danych staging.
 
 ## Wyniki sprawdzeń (CI)
 
@@ -48,8 +51,8 @@ Dodany test `find_analogs` na pełnym panelu: 34/34 w tym zestawie, co nie znacz
 pokrycia. Niezależny audyt E7 (osobny agent bez kontekstu budowy, 1.12.2026) zrobił własne
 41 mutacji: 35 wykrytych, 6 przeżyło (mnożniki Ryzyka: z o wyniku nieznanym w T i zwrot
 z 23 h; prognoza EWMA; częstość wzrostów w stanie HMM; zmienne Trendu; reguła `_compressed`
-w skrypcie konta api). PR poprawek audytu (`claude/E7-poprawki-audytu`) dodał testy, które je
-wykrywają (6/6, sprawdzone mutacją). Mutacje skryptów kont bazy: PR #165 i PR poprawek audytu.
+w skrypcie konta api). PR poprawek audytu #170 dodał testy, które je
+wykrywają (6/6, sprawdzone mutacją). Mutacje skryptów kont bazy: PR #165 i #170.
 
 Krótka niezależna recenzja reguły `_compressed` (osobny agent, 1.12.2026, zgoda właściciela):
 W1 w skrypcie konta workera/ingest reguła danych kompresji pomijała ograniczenie do kolumn
@@ -138,7 +141,8 @@ przez właściciela przy PR #161 („Zatwierdzam 1–3”, 1.12.2026):
 - **Domknięcie E7 (po weryfikacji 1.12.2026):** zgody a) pierwsze uruchomienie
   `agents-report.yml` na serwerze (przebieg 46665816860), b) włączenie Trendu, Ryzyka i Reżimu
   na staging przez `params.json` (#168, wdrożenie 46722721936), c) drugi przebieg
-  `agents-report.yml` jako dowód (46726507020). Koszt: bez opłat w chmurze (Actions w repo
+  `agents-report.yml` jako dowód (46726507020; po poprawkach audytu odświeżony przebiegiem
+  46767124918 w ramach tej samej zgody). Koszt: bez opłat w chmurze (Actions w repo
   publicznym, jednorazowy kontener na serwerze).
 - **Poprawki po audycie E7 (1.12.2026):** właściciel zaakceptował wszystkie ustalenia
   i rekomendacje („akceptuję co trzeba”): Trend `active` z uczciwym opisem, krótka niezależna

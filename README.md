@@ -10,7 +10,7 @@ An open crypto market intelligence platform: analytical agents, forecasts settle
 Forecast Ledger, calibration and self-learning within hard limits, and, in later stages, a
 trading bot with gradually increasing autonomy.
 
-> **Status:** stages **E0–E6** are complete (gates G0–G3 and thesis gates G4p, G5p and G6p passed:
+> **Status:** stages **E0–E7** are complete (gates G0–G3 and thesis gates G4p, G5p, G6p and G7p passed:
 > accounts and tools; repository, CI and secrets; architecture, data model and contracts;
 > staging infrastructure rebuildable from scratch, with backups and alerts; market data: 1 h
 > candles from OKX and Bybit for 20 pairs since 2023-01-01, data quality checks, gap detector
@@ -19,11 +19,16 @@ trading bot with gradually increasing autonomy.
 > implementation, with no look-ahead on 1000 random moments and bit-identical
 > recomputation; read-only API v1: assets, reference-price candles in 1 h, 4 h and 1 d,
 > market overview, RFC 9457 errors, security headers and CORS, Valkey cache invalidated on
-> `candle.closed`, conforming to OpenAPI under Schemathesis). From E4 on, stages are delivered in the **engineering-thesis track**
+> `candle.closed`, conforming to OpenAPI under Schemathesis; analytical agents: Trend
+> (logistic regression), Risk and volatility (own GARCH(1,1) and EWMA), Regime (own 5-state
+> HMM), Historical (k nearest neighbours) and two baselines, publishing `Evidence` v1 on
+> staging, with a Forecast Ledger that records forecasts before the fact and scores them
+> (Brier, log-loss, pinball, coverage, ECE), walk-forward calibrated on 2024–2026 staging data
+> and reported honestly: no agent beats the baselines on 24 h direction). From E4 on, stages are delivered in the **engineering-thesis track**
 > (reduced scope, thesis gates `G<nr>p`), and the full product (E0–E18 roadmap) follows after
 > the thesis defense (ADR-0008). GUI design (E12a): personas, 4 key tasks, mini design
 > system with colorblind-safe tokens, Figma Free mockups of every view and state in
-> `docs/praca/gui/`. Next: **E7** (analytical agents).
+> `docs/praca/gui/`. Next: **E8** (machine learning models).
 > Every stage ends with
 > a quality gate that is checked automatically. Current state: `docs/stan-pracy.md`.
 
