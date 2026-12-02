@@ -41,9 +41,13 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   i interpretacje 1–3 (G7p.md). Wynik kalibracji: żaden agent nie bije punktów odniesienia
   w kierunku 24 h, Historyczny eksperymentalny (ECE 0,065), pokrycie 90% Ryzyka 89,1%.
   Na staging od #168 działają Trend, Ryzyko, Reżim, Historyczny i oba punkty odniesienia
-  (wdrożenie 46722721936). Otwarte: dowody i Ledger na żywo na staging NIESPRAWDZONE w chwili
-  zamknięcia (worker po pierwszym starcie przetwarzał zaległe `candle.closed`; logi w Grafanie:
-  `{deployment_environment="staging"} |= "worker:"`); repozytorium było 1.12.2026 przez kilka
+  (wdrożenie 46722721936). Dowody i Ledger na żywo na staging: NIESPRAWDZONE w chwili
+  zamknięcia, sprawdzone 2.12.2026 (publiczne API: 6 dowodów z bieżącej godziny, 180
+  rozliczonych prognoz `baseline_50`, 0 nierozliczalnych; `G7p.md`). Pełne teksty recenzji
+  E7: `docs/recenzje/`. Środowisko `staging` tylko z `main` (API, 2.12.2026). R2 po przeliczeniu cech: 1,88 GB (+ok. 1,41 GB, szacunek +2–3 GB; panel
+  Cloudflare 2.12.2026). Rozmiar `feature_values`: sekcja
+  „Rozmiar danych” w `agents-report.yml` (PR `claude/E7-rozmiar-danych`), pomiar po jego
+  przebiegu; repozytorium było 1.12.2026 przez kilka
   godzin prywatne, co zablokowało `gate-guard` (pobiera `main` bez poświadczeń); przywrócone
   na publiczne przez właściciela.
 - **E8 (ścieżka pracy):** zakres pracy zakończony, G8p zaliczona 02.12.2026

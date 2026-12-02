@@ -14,7 +14,9 @@
 - `report [--until YYYY-MM-DD]`: kalibracja i ocena walk-forward na historii z bazy (sesja
   tylko do odczytu); na wyjściu raport (markdown), parametry (JSON) i raport (JSON) między
   znacznikami. Kod ≠ 0, gdy dowód łamie Evidence v1, raport jest niekompletny albo
-  dopasowanie nie powiodło się (dowód G7p, workflow `agents-report.yml`).
+  dopasowanie nie powiodło się (dowód G7p, workflow `agents-report.yml`). Po raporcie sekcja
+  „Rozmiar danych” (tabele analityczne i cała baza; pomiar po przeliczeniu cech z decyzji 9,
+  E7), tylko w markdownie, poza `walkforward.json` i jego skrótami.
 """
 
 from __future__ import annotations
@@ -204,6 +206,8 @@ def report_main(until: str | None) -> int:
     )
     md, doc = report(result)
     print(md)
+    with _connect(_env("GOATCASH_DATABASE_URL"), read_only=True) as conn:
+        print(storage_markdown(conn))
     print("=== params.json ===")
     print(result.params.dumps(), end="")
     print("=== walkforward.json ===")
@@ -220,6 +224,64 @@ def report_main(until: str | None) -> int:
     for problem in problems:
         print(f"BŁĄD: {problem}")
     return 1 if problems else 0
+
+
+STORAGE_TABLES = ("feature_values", "candles_ref", "evidence", "forecast_outcomes")
+
+
+def _mb(n: int | None) -> str:
+    return "–" if n is None else f"{n / 1_048_576:,.1f}".replace(",", " ")
+
+
+def storage_markdown(conn: psycopg.Connection[Any]) -> str:
+    """Rozmiar tabel analitycznych i bazy (markdown). Hypertable: rozmiar z Timescale razem
+    z chunkami i danymi kompresji, przed i po kompresji; zwykła tabela: `pg_total_relation_size`.
+    Liczba wierszy przybliżona (statystyki), bez pełnego skanu skompresowanych danych.
+    Same funkcje rozmiaru katalogu, bez odczytu danych tabel."""
+    rows = ["", "### Rozmiar danych", ""]
+    rows.append(
+        "| Tabela | Wiersze (ok.) | Razem MB | Przed kompresją MB | Po kompresji MB "
+        "| Chunki skompresowane |"
+    )
+    rows.append("| --- | --- | --- | --- | --- | --- |")
+    hyper: set[str] = set()
+    if conn.execute("SELECT 1 FROM pg_extension WHERE extname = 'timescaledb'").fetchone():
+        hyper = {
+            str(r[0])
+            for r in conn.execute(
+                "SELECT hypertable_name FROM timescaledb_information.hypertables "
+                "WHERE hypertable_schema = 'public'"
+            ).fetchall()
+        }
+    for table in STORAGE_TABLES:
+        rel = f"public.{table}"
+        before = after = None
+        chunks = "–"
+        if table in hyper:
+            total = conn.execute("SELECT hypertable_size(%s::regclass)", (rel,)).fetchone()
+            count = conn.execute("SELECT approximate_row_count(%s::regclass)", (rel,)).fetchone()
+            stats = conn.execute(
+                "SELECT before_compression_total_bytes, after_compression_total_bytes, "
+                "number_compressed_chunks, total_chunks "
+                "FROM hypertable_compression_stats(%s::regclass)",
+                (rel,),
+            ).fetchone()
+            if stats is not None:
+                before, after = stats[0], stats[1]
+                chunks = f"{stats[2] or 0} z {stats[3] or 0}"
+        else:
+            total = conn.execute("SELECT pg_total_relation_size(%s::regclass)", (rel,)).fetchone()
+            count = conn.execute(
+                "SELECT greatest(reltuples, 0)::bigint FROM pg_class WHERE oid = %s::regclass",
+                (rel,),
+            ).fetchone()
+        rows.append(
+            f"| {table} | {(count or (0,))[0]:,} | {_mb((total or (None,))[0])} | {_mb(before)} "
+            f"| {_mb(after)} | {chunks} |".replace(",", " ")
+        )
+    size = conn.execute("SELECT pg_database_size(current_database())").fetchone()
+    rows += ["", f"Cała baza: {_mb((size or (None,))[0])} MB.", ""]
+    return "\n".join(rows)
 
 
 def ml_check_main(directory: str | None, artifact_id: str | None) -> int:

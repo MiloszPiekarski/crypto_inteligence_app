@@ -1,0 +1,11 @@
+# Recenzje niezależne
+
+Pełne teksty raportów niezależnych recenzentów (osobny agent bez kontekstu budowy), żeby
+ustalenia i ich obsługa dało się sprawdzić po zamknięciu rozmowy. Każdy plik zaczyna się od
+nagłówka: kiedy, źródło i co z ustaleniami zrobiono.
+
+| Plik                                                           | Zakres                                           |
+| -------------------------------------------------------------- | ------------------------------------------------ |
+| [E7-recenzja-165-konta-bazy.md](E7-recenzja-165-konta-bazy.md) | PR #165: konta bazy, worker, `agents-report.yml` |
+| [E7-audyt.md](E7-audyt.md)                                     | audyt całego E7 przed scaleniem dowodu G7p       |
+| [E7-recenzja-P3-compressed.md](E7-recenzja-P3-compressed.md)   | reguła danych kompresji w skryptach kont (P3)    |

@@ -93,14 +93,18 @@ done
 ok "healthchecki: postgres, valkey, api, ingest, worker, caddy, otel-collector"
 # ingest w teście wstrzymany (bez zapytań do giełd z CI), ale połączony z bazą kontem
 # goatcash_ingest (#141, #155).
-dc logs ingest 2>&1 | grep -q "ingest: wstrzymany" || fail "ingest: brak trybu wstrzymania w logu"
+# Log najpierw do zmiennej: `dc logs | grep -q` z pipefail pada przez SIGPIPE, gdy grep skończy
+# przed końcem logu (lekcja z E3; G3 w #172 z długim logiem workera).
+INGEST_LOG="$(dc logs ingest 2>&1)"
+grep -q "ingest: wstrzymany" <<<"$INGEST_LOG" || fail "ingest: brak trybu wstrzymania w logu"
 ok "ingest: działa wstrzymany (GOATCASH_INGEST_PAUSED=1), bez zapytań do giełd"
 # #141, #155: ingest i worker nie mają konta postgres ani ról grupowych; konta goatcash_ingest
 # i goatcash_worker czytają swoje tabele, ale nie dane użytkowników, nie tabele bota i nie
 # przełączają się na inne role.
-dc logs worker 2>&1 | grep -q "worker: start" || fail "worker: brak startu w logu"
+WORKER_LOG="$(dc logs worker 2>&1)"
+grep -q "worker: start" <<<"$WORKER_LOG" || fail "worker: brak startu w logu"
 # E8: bez artefaktu modelu ML na wolumenie agent ml_forecaster jest wyłączony z powodem.
-dc logs worker 2>&1 | grep -q "worker: agent ml_forecaster wyłączony: " \
+grep -q "worker: agent ml_forecaster wyłączony: " <<<"$WORKER_LOG" \
   || fail "worker: brak jawnego wyłączenia agenta ml_forecaster"
 ok "worker: agent ml_forecaster wyłączony z powodem (brak artefaktu)"
 # E8: install-model.sh w prawdziwym obrazie: artefakt trenowany na runnerze (dane syntetyczne),
