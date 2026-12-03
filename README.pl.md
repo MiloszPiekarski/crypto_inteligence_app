@@ -27,7 +27,7 @@ bot handlowy w trybach o rosnącej autonomii.
 > 2024–2026 z uczciwym raportem: żaden agent nie bije punktów odniesienia w kierunku 24 h; model LightGBM (kalibrowany kierunek
 > 24 h i siedem kwantyli zwrotu z korektą conformal) trenowany walk-forward z purgingiem
 > i przerwą embargo, ze strażnikiem wycieku i artefaktem bez pickle przypinanym SHA-256,
-> oceniony na zamkniętych 6 miesiącach danych staging: brak przewagi w kierunku (Brier 0,2498 =
+> oceniony na zamkniętych 6 miesiącach danych staging: brak przewagi w kierunku (Brier 0,2497 =
 > punkt odniesienia), pokrycie q10–q90 82,8%). Etapy od E4 są realizowane w **ścieżce pracy inżynierskiej**
 > (zakres okrojony, bramki pracy `G<nr>p`), a pełny produkt (roadmapa E0–E18) po obronie
 > pracy (ADR-0008). Projekt interfejsu (E12a): persony, 4 zadania kluczowe, mini design

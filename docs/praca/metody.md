@@ -288,8 +288,9 @@ także ze scikit-learn; ta sama droga przez Postgres (worker, Evaluator) = Ledge
 
 ## 5. Model uczenia maszynowego (E8, G8p) ✅
 
-Stan: G8p zaliczona 02.12.2026 (`docs/gates/G8p.md`); kod w PR #164; wyniki na danych
-staging z przebiegu `ml-report.yml` 46952483165 na `main` w `docs/praca/raport-ml-24h.md`
+Stan: G8p zaliczona 02.12.2026, dowód odświeżony 03.12.2026 po audycie (`docs/gates/G8p.md`);
+kod w PR #164 i #174; wyniki na danych staging z przebiegu `ml-report.yml` 47093743896 na
+`main` w `docs/praca/raport-ml-24h.md`
 (skrót niżej, „Wyniki”).
 Decyzje właściciela 01.12.2026: karta E8 w roadmapie. Kod: `goatcash.ml`.
 
@@ -364,17 +365,21 @@ historii. Wyniki niżej dotyczą modelu rozwojowego (uczonego bez zbioru zamkni�
 kalibracja artefaktu nie ma oceny poza próbą, sprawdza ją dopiero Ledger na prognozach
 na żywo.
 
-**Wyniki (02.12.2026, zbiór zamknięty 2026-06-03 – 2026-12-01, 20 par, prognozy z 00:00
-UTC, N = 3640).** Kierunek: Brier 0,2498 (stała 0,5: 0,2500; częstość wzrostów: 0,2498),
-AUC 0,527, ECE 0,0199, czyli brak przewagi nad punktem odniesienia; model jest prawie stały
-(99,8% prognoz p_up ≤ 0,5), czyli w praktyce odtwarza bazową częstość wzrostów. ECE
-zbioru zamkniętego 0,0199, ale w 6 z 10 foldów walk-forward powyżej 0,05, więc agent jest
-oznaczony jako eksperymentalny (decyzja właściciela 03.12.2026; ECE połączonej próby dla
-tego artefaktu nie jest znane, liczy je kod od audytu E8). Kwantyle: pinball 0,00796 wobec 0,00828 klimatologii (−3,9%),
-pokrycie q10–q90 82,8% (cel 75–85%), q05–q95 91,0%, q25–q75 54,2%. W foldach walk-forward
-wyniki są niestabilne (AUC 0,465–0,552, ECE 0,017–0,087, pokrycie q10–q90 76,7–87,7%). Wniosek zgodny z E7:
-na cechach `fs-1p` kierunek 24 h jest nieprzewidywalny lepiej niż częstość bazowa, a wartość
-dodana modelu ogranicza się do zakresu zmian (kwantyle).
+**Wyniki (03.12.2026, przebieg `ml-report.yml` 47093743896, kod po audycie E8; zbiór
+zamknięty 2026-06-04 – 2026-12-02, 20 par, prognozy z 00:00 UTC, N = 3640).** Kierunek:
+Brier 0,2497 (stała 0,5: 0,2500; częstość wzrostów: 0,2498), AUC 0,514, czyli brak przewagi
+nad punktem odniesienia (różnica poniżej progu 0,001); model jest prawie stały (99,6% prognoz
+p_up ≤ 0,5), czyli w praktyce odtwarza bazową częstość wzrostów. Kalibracja: ECE
+połączonych prognoz poza próbą (foldy i zbiór zamknięty, N = 21 320) 0,0327, więc według
+reguły E7 agent nie jest eksperymentalny; w 6 z 10 foldów ECE przekracza jednak 0,05
+(0,0563–0,0866), a w połączonej próbie błędy z różnych okresów częściowo się znoszą, więc
+ta reguła jest łagodniejsza niż ocena foldów osobno. ECE zbioru zamkniętego 0,0169.
+Kwantyle: pinball 0,00794 wobec 0,00825 klimatologii (−3,8%), pokrycie q10–q90 82,8% (cel
+75–85%), q05–q95 91,0%, q25–q75 54,3%. W foldach walk-forward wyniki są niestabilne (AUC
+0,465–0,552, ECE 0,016–0,087, pokrycie q10–q90 76,7–87,8%). Poprzedni przebieg
+(02.12.2026, dane o dobę krótsze, kod przed audytem) dał prawie te same liczby. Wniosek
+zgodny z E7: na cechach `fs-1p` kierunek 24 h jest nieprzewidywalny lepiej niż częstość
+bazowa, a wartość dodana modelu ogranicza się do zakresu zmian (kwantyle).
 
 **Ograniczenia.** Etykiety godzinowe nakładają się (24 h); CQR zakłada wymienność, której
 szereg czasowy nie spełnia; jeden horyzont (24 h), bez retreningu w czasie zbioru zamkniętego,

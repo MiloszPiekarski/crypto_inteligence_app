@@ -2,16 +2,16 @@
   "gate": "G8p",
   "type": "mixed",
   "ci": {
-    "run_id": 46924572580,
-    "commit": "6946cf4641262f0e72158b776d958108eb234ed3",
+    "run_id": 47086157573,
+    "commit": "6a09523e66922688ae963461c6b4faf713bc7695",
     "job": "8 bramka G8p (ubuntu-latest)",
-    "url": "https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/46924572580"
+    "url": "https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47086157573"
   },
   "workflows": {
     "ml-report": {
-      "run_id": 46952483165
+      "run_id": 47093743896
     }
   },
   "local": {},
-  "recorded_at": "2026-12-02T20:35:04Z"
+  "recorded_at": "2026-12-03T11:52:21Z"
 }

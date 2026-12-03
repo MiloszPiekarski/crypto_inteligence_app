@@ -654,7 +654,7 @@ lista agentów z punktu 3; testy: 14 dni dowodów na staging bez luk, wydajnoś�
 
 ## E8. Modele ML: trening, walidacja, rejestr i MLOps
 
-**Status:** ✅ zakres pracy (G8p zaliczona 02.12.2026, dowód `docs/gates/G8p.passed.json`: CI 46924572580 i `ml-report.yml` 46952483165, raport `docs/gates/G8p.md`, wyniki `docs/praca/raport-ml-24h.md`; PR #164, #171; niezależny audyt 03.12.2026 `docs/recenzje/E8-audyt.md` i poprawki w PR #174) · ⏸ reszta w produkcie (pełna bramka G8)
+**Status:** ✅ zakres pracy (G8p zaliczona 02.12.2026, dowód `docs/gates/G8p.passed.json`: CI 47086157573 i `ml-report.yml` 47093743896 po audycie (wcześniej 46924572580 i 46952483165), raport `docs/gates/G8p.md`, wyniki `docs/praca/raport-ml-24h.md`; PR #164, #171; niezależny audyt 03.12.2026 `docs/recenzje/E8-audyt.md` i poprawki w PR #174) · ⏸ reszta w produkcie (pełna bramka G8)
 
 Etap kończy się, gdy ML Forecaster i Anomaly Agent są trenowane automatycznie co tydzień, promowane wyłącznie przez bramkę champion/challenger, a każdy wynik da się odtworzyć z MLflow.
 
@@ -751,6 +751,8 @@ ustaleń: `docs/gates/G8p.md`, sekcja „Audyt E8”):**
 
 1. Status `ml_forecaster` liczony jak w E7 (ECE połączonych prognoz poza próbą: foldy
    i zbiór zamknięty); przypięty artefakt `200e2fe1ac3240eb` oznaczony jako eksperymentalny
+   (od przebiegu 47093743896: artefakt `abd4ae06f92a38d3`, ECE połączonej próby 0,0327, nie
+   eksperymentalny według reguły; 6 z 10 foldów > 0,05 zapisane w raporcie)
    (ECE > 0,05 w 6 z 10 foldów), bez ponownego treningu.
 2. Wynik walk-forward modelu ML w `/v1/agents/{name}/metrics` w E9 (razem z prezentacją
    wyników); do tego czasu wynik słowami w opisie agenta.
