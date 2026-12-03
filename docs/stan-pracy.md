@@ -21,9 +21,11 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   na etap, właściciel scala Squash and merge). Start etapu: `docs/start-nowej-rozmowy.md`.
 - **Następny krok:** E9 (fuzja, ocena ryzyka, komunikaty ostrzegawcze, podpowiedzi z
   szablonów; wymaga G7p i G8p, obie zaliczone), nowa rozmowa (prompt:
-  `docs/start-nowej-rozmowy.md`, sekcja „Ścieżka pracy”), po scaleniu poprawek audytu E8
-  i odświeżeniu dowodu G8p. Podpis: właściciel podpisuje każdy PR asystenta przed scaleniem
-  (`CLAUDE.md`, tryb pkt 3).
+  `docs/start-nowej-rozmowy.md`, sekcja „Ścieżka pracy”). E8 zamknięte z poprawkami audytu
+  (#174, #175) i modelem `abd4ae06f92a38d3` na staging; w pierwszym PR E9 dopisać dwa otwarte
+  sprawdzenia E8 (ciągłość publikacji co godzinę, Ledger od 04.12.2026 ok. 14:10 UTC; sekcja
+  E8 niżej). Podpis: właściciel podpisuje każdy PR asystenta przed scaleniem (`CLAUDE.md`,
+  tryb pkt 3).
 
 ## Gdzie jesteśmy
 
@@ -87,11 +89,15 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   `ml-report.yml` 47093743896 na `6a09523` (zgoda właściciela 03.12.2026), raport nowym kodem:
   Brier 0,2497 (brak przewagi), ECE połączonej próby 0,0327 (nie eksperymentalny według
   reguły E7; 6 z 10 foldów > 0,05), pinball −3,8%, pokrycie q10–q90 82,8%; nowy artefakt
-  `abd4ae06f92a38d3` przypięty w PR z dowodem; instalacja `ml-model.yml` po wdrożeniu, za
-  zgodą właściciela (od wdrożenia przypięcia do tego czasu worker ma agenta wyłączonego z
-  powodem: brak plików nowego artefaktu, a `/v1/agents` pokazuje status z przypięcia).
-  Otwarte: publikacja co godzinę dla kilku par i rozliczenie w Ledgerze (od 03.12.2026
-  23:00 UTC) NIESPRAWDZONE do sprawdzenia przez właściciela (komendy w PR poprawek); wynik
+  `abd4ae06f92a38d3` przypięty w PR #175 (`7de9c68`); `ml-model.yml` 47119157823 (zgoda
+  właściciela) zainstalował go po wdrożeniu przypięcia i zrestartował workera. Właściciel
+  sprawdził przez API 03.12.2026 ok. 15:20 UTC: dowody `ml_forecaster` dla BTC, ETH, SOL
+  i XRP z `as_of` 15:00 UTC z artefaktu `abd4ae06f92a38d3`, kwantyle zgodne z `facts`.
+  Poprzedni artefakt `200e2fe1ac3240eb` zostaje na wolumenie (wycofanie = przypięcie).
+  Otwarte (do pierwszego PR E9): ciągłość publikacji godzina po godzinie (drugie
+  sprawdzenie po kolejnej pełnej godzinie) i rozliczenie prognoz modelu w Ledgerze
+  (najwcześniej 04.12.2026 ok. 14:10 UTC, 24 h po pierwszym dowodzie; `/v1/agents/ml_forecaster/metrics`,
+  `live_all_hours.n` > 0) NIESPRAWDZONE; wynik
   walk-forward modelu ML w `/v1/agents/{name}/metrics` w E9 (decyzja 03.12.2026).
 
 - **E12a (ścieżka pracy):** zakres pracy zakończony 01.12.2026; sprawdzenia E12a PASS na

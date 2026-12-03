@@ -57,8 +57,18 @@ Poprzedni dowód (02.12.2026, przed poprawkami audytu): CI 46924572580 i `ml-rep
 - Artefakt `abd4ae06f92a38d3` (SHA-256 manifestu
   `abd4ae06f92a38d3fec2ff9a57fb0d4bca2e640732c5a12b388474650c2049b5` z raportu przebiegu),
   przypięty w PR z tym dowodem z `experimental: false` (wynik reguły; decyzja 1 z 03.12.2026:
-  „następny przebieg liczy status sam”). Instalacja na staging: `ml-model.yml` po wdrożeniu
-  przypięcia, za osobną zgodą właściciela.
+  „następny przebieg liczy status sam”). Instalacja na staging (03.12.2026, zgoda właściciela: „scalone, daje zgode”): po
+  wdrożeniu przypięcia (`deploy-staging` 47114197297, `main` `7de9c68`) `ml-model.yml`
+  47119157823: `ml-check` z pełnym SHA-256 przed instalacją, na wolumenie i z przypięciem
+  obrazu, worker zrestartowany z artefaktem `abd4ae06f92a38d3`. Sprawdzenie właściciela przez
+  publiczne API 03.12.2026 ok. 15:20 UTC: dowody `ml_forecaster` dla BTC, ETH, SOL i XRP
+  z `as_of` 2026-12-03T15:00:00Z, `model_version` i `facts.artifact_id` = `abd4ae06f92a38d3`,
+  kwantyle zgodne z `facts` (q05 ≤ q10 ≤ q25, q75 ≤ q90 ≤ q95), `p_up` 0,493–0,505.
+  Poprzedni artefakt `200e2fe1ac3240eb` zostaje na wolumenie (skrypt niczego nie usuwa;
+  wycofanie = przypięcie poprzedniego artefaktu). NIESPRAWDZONE (do pierwszego PR E9):
+  ciągłość publikacji godzina po godzinie (API pokazuje tylko ostatni dowód; potrzebne
+  drugie sprawdzenie po kolejnej pełnej godzinie) i rozliczenie prognoz modelu w Ledgerze
+  (najwcześniej 24 h po pierwszym dowodzie, od 04.12.2026 ok. 14:10 UTC).
 
 ## Decyzje właściciela 01.12.2026
 
