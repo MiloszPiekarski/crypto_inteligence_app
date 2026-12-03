@@ -1,0 +1,270 @@
+"""Ocena aktywa z dowodów agentów (roadmapa E9, ścieżka pracy, punkty 1–5).
+
+Wejście: dowody agentów dla (aktyw, `as_of`, horyzont 24 h), status DQ, parametry fuzji
+(z walk-forward, `FusionParams`), reguły ryzyka i szablony. **Świeżość:** ocena w chwili
+`as_of` używa wyłącznie dowodów z tym samym `as_of`; dowód z wcześniejszej chwili jest
+pomijany, a agent trafia do adnotacji „Ocena bez agenta …” (G9p: nigdy z nieaktualnym
+dowodem). Bez żadnego aktualnego dowodu oceny nie ma.
+
+Ocena kierunku (`p_up`) zależy od decyzji z walk-forward (`method`):
+- `fusion`: rdzeń z wag i kalibracja izotoniczna (`core.FusionModel`); gdy wagi są niepuste,
+  a żaden ważony agent nie ma aktualnego dowodu: brak oceny kierunku (null);
+- `best_agent` (reguła awaryjna, decyzja P3): `p_up` najlepszego agenta (wybranego regułą P1,
+  a bez agenta z przewagą: `baseline_freq`); bez jego aktualnego dowodu: null.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass, field
+from typing import Any, Literal, cast
+
+from goatcash.fusion._impl.core import (
+    INTERVAL_KEYS,
+    Disagreement,
+    FusionModel,
+    Quantiles5,
+    apply_offsets,
+    disagreement,
+    median_quantiles,
+)
+from goatcash.fusion._impl.messages import Message, Templates, number, percent
+from goatcash.fusion._impl.risk import RiskAssessment, RiskInputs, RiskRules, assess_risk
+
+HORIZON = "1d"
+BASELINES: tuple[str, ...] = ("baseline_50", "baseline_freq")
+REFERENCE = "baseline_freq"
+RISK_AGENT = "risk"
+REGIME_AGENT = "regime"
+COIN_FLIP = (0.45, 0.55)
+Method = Literal["fusion", "best_agent"]
+
+
+@dataclass(frozen=True, slots=True)
+class FusionParams:
+    """Parametry fuzji z walk-forward (zapis w repo z hashem danych, jak `params.json` E7)."""
+
+    data_hash: str
+    cutoff: str  # granica danych, ISO 8601 UTC
+    code_version: str
+    run: str
+    method: Method
+    best_agent: str
+    weights: Mapping[str, float]
+    iso_x: tuple[float, ...]
+    iso_y: tuple[float, ...]
+    quantile_weights: Mapping[str, float]
+    climatology: Quantiles5
+    quantile_offsets: Mapping[str, float]
+    thresholds: Mapping[str, float]
+    threshold_period: str  # okres rozgrzewki, z którego są progi (UTC)
+    extra: Mapping[str, Any] = field(default_factory=dict[str, Any])
+
+    @property
+    def model(self) -> FusionModel:
+        return FusionModel(dict(self.weights), self.iso_x, self.iso_y)
+
+    def to_json(self) -> dict[str, Any]:
+        doc = asdict(self)
+        doc["weights"] = dict(sorted(self.weights.items()))
+        doc["quantile_weights"] = dict(sorted(self.quantile_weights.items()))
+        doc["version"] = self.version
+        return doc
+
+    def dumps(self) -> str:
+        return json.dumps(self.to_json(), sort_keys=True, indent=2, ensure_ascii=False) + "\n"
+
+    @property
+    def version(self) -> str:
+        """Wersja fuzji: skrót treści parametrów (bez opisu przebiegu)."""
+        body = asdict(self)
+        body.pop("run")
+        body.pop("extra")
+        text = json.dumps(body, sort_keys=True, separators=(",", ":"))
+        return "f-" + hashlib.sha256(text.encode()).hexdigest()[:16]
+
+    @classmethod
+    def loads(cls, text: str) -> FusionParams:
+        doc = cast(dict[str, Any], json.loads(text))
+        expected = doc.pop("version", None)
+        clim = [float(v) for v in doc["climatology"]]
+        params = cls(
+            data_hash=str(doc["data_hash"]),
+            cutoff=str(doc["cutoff"]),
+            code_version=str(doc["code_version"]),
+            run=str(doc["run"]),
+            method=cast(Method, doc["method"]),
+            best_agent=str(doc["best_agent"]),
+            weights={str(k): float(v) for k, v in doc["weights"].items()},
+            iso_x=tuple(float(v) for v in doc["iso_x"]),
+            iso_y=tuple(float(v) for v in doc["iso_y"]),
+            quantile_weights={str(k): float(v) for k, v in doc["quantile_weights"].items()},
+            climatology=(clim[0], clim[1], clim[2], clim[3], clim[4]),
+            quantile_offsets={k: float(doc["quantile_offsets"][k]) for k in INTERVAL_KEYS},
+            thresholds={str(k): float(v) for k, v in doc["thresholds"].items()},
+            threshold_period=str(doc["threshold_period"]),
+            extra=cast(dict[str, Any], doc.get("extra") or {}),
+        )
+        if params.method not in ("fusion", "best_agent"):
+            raise ValueError(f"nieznana metoda fuzji {params.method!r}")
+        if expected is not None and expected != params.version:
+            raise ValueError(f"wersja fuzji {expected} ≠ skrót treści {params.version}")
+        return params
+
+
+@dataclass(frozen=True, slots=True)
+class EvidenceIn:
+    """Dowód agenta potrzebny ocenie (bez treści `facts`)."""
+
+    agent: str
+    evidence_id: str
+    as_of_ms: int
+    horizon: str
+    p_up: float | None
+    quantiles: Quantiles5 | None
+    regime_view: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Assessment:
+    asset: str
+    horizon: str
+    as_of_ms: int
+    p_up: float | None
+    method: Method
+    source_agent: str | None  # agent reguły awaryjnej (method = best_agent)
+    quantiles: Quantiles5 | None
+    regime: str | None
+    disagreement: Disagreement | None
+    risk: RiskAssessment
+    messages: tuple[Message, ...]
+    missing_agents: tuple[str, ...]
+    evidence_ids: tuple[str, ...]
+    fusion_version: str
+    templates_version: int
+    disclaimer: str
+
+
+def fresh_evidence(evidence: Sequence[EvidenceIn], as_of_ms: int) -> dict[str, EvidenceIn]:
+    """Dowody z chwili oceny (horyzont 24 h), jeden na agenta; starsze są pomijane."""
+    out: dict[str, EvidenceIn] = {}
+    for e in evidence:
+        if e.horizon != HORIZON or e.as_of_ms != as_of_ms:
+            continue
+        if e.agent in out:
+            raise ValueError(f"dwa dowody agenta {e.agent} z tej samej chwili")
+        if e.p_up is not None and not (0.0 <= e.p_up <= 1.0 and math.isfinite(e.p_up)):
+            raise ValueError(f"{e.agent}: p_up poza [0, 1]")
+        out[e.agent] = e
+    return out
+
+
+def _direction(
+    params: FusionParams, p: Mapping[str, float]
+) -> tuple[float | None, str | None, list[str]]:
+    """(p_up, agent reguły awaryjnej, agenci potrzebni do kierunku, których brakuje)."""
+    if params.method == "fusion":
+        weighted = sorted(a for a, w in params.weights.items() if w > 0.0)
+        if weighted and not any(a in p for a in weighted):
+            return None, None, weighted
+        return params.model.predict(p), None, []
+    best = params.best_agent
+    if best not in p:
+        return None, best, [best]
+    return p[best], best, []
+
+
+def _quantiles(params: FusionParams, fresh: Mapping[str, EvidenceIn]) -> Quantiles5 | None:
+    weights = {a: w for a, w in params.quantile_weights.items() if w > 0.0}
+    if not weights:
+        base: Quantiles5 | None = params.climatology
+    else:
+        qs = {a: e.quantiles for a, e in fresh.items() if e.quantiles is not None and a in weights}
+        base = median_quantiles(qs, weights)
+    return None if base is None else apply_offsets(base, params.quantile_offsets)
+
+
+def _method_hint(params: FusionParams, templates: Templates, source: str | None) -> Message:
+    if params.method == "best_agent":
+        if source == REFERENCE:
+            return templates.render("metoda_czestosc")
+        return templates.render("metoda_agent", agent=str(source))
+    weighted = sorted(a for a, w in params.weights.items() if w > 0.0)
+    if not weighted:
+        return templates.render("metoda_czestosc")
+    return templates.render("metoda_fuzja", agents=", ".join(weighted))
+
+
+def _warning(templates: Templates, code: str, fill: Mapping[str, str]) -> Message:
+    t = templates.by_id[code]
+    names = [n for n in fill if "{" + n + "}" in t.text]
+    return templates.render(code, **{n: fill[n] for n in names})
+
+
+def build_assessment(  # noqa: PLR0913 (wejścia oceny jawnie)
+    asset: str,
+    as_of_ms: int,
+    evidence: Sequence[EvidenceIn],
+    dq_status: str | None,
+    *,
+    params: FusionParams,
+    rules: RiskRules,
+    templates: Templates,
+    expected_agents: Sequence[str],
+) -> Assessment | None:
+    fresh = fresh_evidence(evidence, as_of_ms)
+    if not fresh:
+        return None
+    p = {a: e.p_up for a, e in fresh.items() if e.p_up is not None}
+    p_up, source, lacking = _direction(params, p)
+    quantiles = _quantiles(params, fresh)
+    regime_ev = fresh.get(REGIME_AGENT)
+    regime = None if regime_ev is None else regime_ev.regime_view
+    risk_ev = fresh.get(RISK_AGENT)
+    var_95 = None if risk_ev is None or risk_ev.quantiles is None else -risk_ev.quantiles[0]
+    dis = disagreement([v for a, v in sorted(p.items()) if a not in BASELINES])
+    risk = assess_risk(
+        RiskInputs(dq_status, regime, var_95, None if dis is None else dis.js),
+        rules,
+        params.thresholds,
+    )
+    fill = {
+        "asset": asset,
+        "dq_status": str(dq_status),
+        "var_95": percent(var_95) if var_95 is not None else "–",
+        "var_threshold": percent(params.thresholds["var_95"]),
+        "spread": number(100.0 * dis.spread, 1) if dis is not None else "–",
+    }
+    messages = [_warning(templates, r.code, fill) for r in risk.reasons]
+    messages.append(_method_hint(params, templates, source))
+    if p_up is not None and COIN_FLIP[0] <= p_up <= COIN_FLIP[1]:
+        messages.append(templates.render("blisko_rzutu_moneta", p_up=percent(p_up, 0)))
+    if quantiles is not None:
+        messages.append(
+            templates.render("scenariusze", q05=percent(quantiles[0]), q95=percent(quantiles[4]))
+        )
+    missing = sorted(set(expected_agents) - set(fresh))
+    messages.extend(templates.render("brak_agenta", agent=a) for a in missing)
+    if p_up is None:
+        messages.append(templates.render("brak_oceny_kierunku", agent=", ".join(lacking)))
+    return Assessment(
+        asset=asset,
+        horizon=HORIZON,
+        as_of_ms=as_of_ms,
+        p_up=p_up,
+        method=params.method,
+        source_agent=source,
+        quantiles=quantiles,
+        regime=regime,
+        disagreement=dis,
+        risk=risk,
+        messages=tuple(messages),
+        missing_agents=tuple(missing),
+        evidence_ids=tuple(fresh[a].evidence_id for a in sorted(fresh)),
+        fusion_version=params.version,
+        templates_version=templates.version,
+        disclaimer=templates.disclaimer,
+    )

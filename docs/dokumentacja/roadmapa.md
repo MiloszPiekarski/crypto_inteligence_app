@@ -24,7 +24,7 @@ i co przechodzi do produktu („Dokończenie w ścieżce produktu”). Kryteria 
 | 4         | E12a | G2 (może biec równolegle; zalecane po E5) | persony, 4 zadania kluczowe, makiety w Figma Free, mini design system                             | część G12p   | ✅ zakres pracy (E12a, 01.12.2026) |
 | 5         | E7   | G5p                                       | agenci Trend, Ryzyko i zmienność, Reżim, Historyczny (kNN); 2 punkty odniesienia; Ledger          | G7p          | ✅ zakres pracy (G7p, 01.12.2026)  |
 | 6         | E8   | G5p, G7p                                  | LightGBM: kierunek + kwantyle 24 h, walk-forward, uczciwy raport, bez MLOps                       | G8p          | ✅ zakres pracy (G8p, 02.12.2026)  |
-| 7         | E9   | G7p, G8p                                  | fuzja, ocena ryzyka, komunikaty ostrzegawcze, podpowiedzi z szablonów bez LLM                     | G9p          | ⬜                                 |
+| 7         | E9   | G7p, G8p                                  | fuzja, ocena ryzyka, komunikaty ostrzegawcze, podpowiedzi z szablonów bez LLM                     | G9p          | ⏳ w toku (od 03.12.2026)          |
 | 8         | E11  | G5p, G9p                                  | silnik backtestu, 3 strategie, metryki (zwrot, Sharpe, maks. obsunięcie, trafność)                | G11p         | ⬜                                 |
 | 9         | E12b | G6p, G9p, G11p                            | panel wyników (wykresy, wskaźniki, agenci, ryzyko, scenariusze ML, ostrzeżenia), test z 3 osobami | G12p         | ⬜                                 |
 
@@ -796,7 +796,7 @@ R2 (Parquet) → trening → MLflow (model + metryki + hash danych + commit) →
 
 ## E9. Fuzja, Risk Governor i Indeks Gotowości
 
-**Status:** ⬜ nie rozpoczęto · ścieżka pracy: zakres okrojony, bramka G9p (pełny zakres: ⏸ produkt)
+**Status:** ⏳ w toku (od 03.12.2026, plan i decyzje niżej) · ścieżka pracy: zakres okrojony, bramka G9p (pełny zakres: ⏸ produkt)
 
 Etap kończy się, gdy dla każdego aktywa powstaje jedna skalibrowana ocena z miarą niezgody agentów, Risk Governor poprawnie stosuje weto, a fuzja w walk-forward nie jest gorsza od najlepszego pojedynczego agenta.
 
@@ -834,6 +834,87 @@ Etap kończy się, gdy dla każdego aktywa powstaje jedna skalibrowana ocena z m
 `/v1/market/readiness`), ablacje i udział Shapleya, weto dla bota (stan `weto`) i reguła
 zdarzeń z E10a, 1000 ocen wzorcowych (golden files); warunek „Brier fuzji ≤ najlepszy agent”
 jako blokujący. Pełna bramka G9.
+
+**Decyzje właściciela 03.12.2026 (plan E9, zapis jawny; rekomendacje asystenta zaakceptowane
+z dwiema zmianami: P3 ujednolicone z P1 i wszystkie chwile w UTC):**
+
+Kontekst: w E7 i E8 żaden agent ani model nie bije punktów odniesienia w kierunku 24 h
+(Brier Trendu 0,2504, Reżimu 0,2500, Historycznego 0,2570, ML 0,2497 przy 0,2500), więc reguła
+„agent bez przewagi ma wagę 0” (karty E7 i E8) może zostawić fuzję bez wejść. Decyzje mówią,
+co wtedy.
+
+1. **P1, wejście fuzji (reguła wagi 0):** agent z `p_up` (bez punktów odniesienia) wchodzi do
+   fuzji w foldzie od T, gdy na prognozach poza próbą z wynikiem znanym w T jego Brier jest
+   niższy od Briera `baseline_freq` na wspólnych (aktyw, dzień) o co najmniej 0,001 (próg
+   przewagi z E8), przy co najmniej 30 wierszach. Punkty odniesienia nie są wejściem. Gdy
+   nikt nie wchodzi, fuzja = sama kalibracja, czyli częstość wzrostów (z adnotacją „żaden
+   agent nie ma przewagi”). Na żywo ta sama reguła na całej historii poza próbą.
+2. **P2, model i interpretacja właściwości:** rdzeń = regresja logistyczna na logitach `p_up`
+   bez wyrazu wolnego, z wagami ≥ 0 (pula logarytmiczna, własna implementacja, wzorzec
+   scikit-learn); potem kalibracja izotoniczna na ostatnich 20% dni znanych w T, rozłącznych
+   z częścią uczącą (purging 24 h); wynik obcięty do [0,01; 0,99] jak `ml_forecaster`.
+   **Interpretacja kryterium G9p:** „zgodni agenci → wynik po tej samej stronie” i „agent
+   z wagą 0 bez wpływu” są sprawdzane na rdzeniu przed kalibracją (kalibracja może przesunąć
+   wynik przez 0,5, bo częstość wzrostów ≠ 0,5); wynik końcowy: w [0, 1] i niemalejący
+   względem rdzenia. Reżim, niepewności i status DQ trafiają do oceny ryzyka i do kwantyli,
+   nie jako zmienne regresji.
+3. **P3, „najlepszy agent” w regule awaryjnej (zmiana właściciela: ujednolicone z P1):**
+   wybierany tą samą regułą co wejście fuzji (Brier niższy od `baseline_freq` o co najmniej
+   0,001 na prognozach poza próbą), wśród wybranych najniższy Brier; gdy nikt nie przekracza
+   progu, najlepszy = `baseline_freq`. Fuzja jest „gorsza”, gdy jej Brier jest ściśle większy
+   niż Brier najlepszego agenta (wybieranego walk-forward tak samo) na wspólnych ocenianych
+   wierszach, bez progu (dosłownie jak w zakresie, punkt 2). Wtedy ocena łączna = `p_up`
+   najlepszego agenta z adnotacją; bez jego aktualnego dowodu brak oceny kierunku (null).
+4. **P4, prognozy poza próbą i dowód G9p:** nowy job `fusion-report` w `ml-report.yml` (bez
+   sekretów i uprawnień, ta sama migawka świec co `ml-report`): agenci E7 z walk-forward E7
+   (parametry foldu z danych znanych na jego początku), `ml_forecaster` z walidacji foldów E8
+   i zbioru zamkniętego modelu rozwojowego (nigdy z artefaktu produkcyjnego), łączenie na
+   (aktyw, dzień o 00:00 UTC); fuzja walk-forward: rozgrzewka 365 dni, ponowne dopasowanie
+   co 91 dni, okno rozszerzające. Dowód G9p mixed: CI + job `fusion-report` na `main` (jak
+   G7p i G8p). Zastrzeżenie do raportu: hiperparametry ML wybrano na tych samych foldach
+   (8 kombinacji), co lekko zawyża wyniki ML.
+5. **P5, ocena ryzyka:** reżim paniki = `regime_view = crisis` agenta Reżim (w interfejsie
+   „panika”); próg VaR 95% (agent Ryzyko) i próg niezgody = 90. percentyl z okresu rozgrzewki
+   fuzji (dni, na których raport nie ocenia); DQ = najgorszy `dq_status` instrumentów pary.
+   Poziom `wysokie`: DQ `stale` albo `down`, panika, albo co najmniej 2 inne powody;
+   `podwyższone`: jeden z (DQ `degraded`, DQ nieznany, VaR powyżej progu, niezgoda powyżej
+   progu, brak danych do reguły); `niskie`: żaden. Reguły: `goatcash/fusion/config/risk.yaml`
+   (wersja 1). Raport podaje częstość poziomów i zrealizowane |r24| per poziom.
+6. **P6, niezgoda i kwantyle:** rozrzut = odchylenie standardowe populacyjne `p_up`, entropia
+   = dywergencja Jensena-Shannona (H(średniej) − średnia H, bity), dla agentów z aktualnym
+   `p_up` bez punktów odniesienia, niezależnie od wag; próg na entropii. Kwantyle oceny:
+   mediana ważona każdego z 5 kwantyli kontraktu (Ryzyko, Historyczny, ML) z wagą 1/pinball
+   z części uczącej, waga 0, gdy agent nie jest lepszy od klimatologii (bez agenta z wagą:
+   klimatologia); korekta conformal q25–q75 i q05–q95 jak w E8; sortowanie.
+7. **P7, test słownikowy:** zamknięta lista słów decyzyjnych z odmianami, słów porady, form
+   rozkazujących i końcówek trybu rozkazującego z listą wyjątków; wykrzyknik zakazany; słownik
+   testu niezależny od listy w module; bez nowej zależności (analizator morfologiczny
+   odrzucony: wheel na arm64 NIESPRAWDZONY). Ograniczenie zapisane w module: forma spoza list
+   i końcówek przejdzie kontrolę.
+8. **P8, konta bazy (PR 2):** `goatcash_worker` + INSERT na kolumnach `assessments` i SELECT
+   na `dq_status`; `goatcash_api` + SELECT na `assessments`; niezależny recenzent zmiany
+   uprawnień przed podpisem PR 2.
+9. **P9, migracja i kontrakty (PR 2):** migracja 0007 rozszerza `assessments` (`p_up` może
+   być null, poziom i powody ryzyka, komunikaty, niezgoda, brakujący agenci, metoda,
+   unikalność (aktyw, horyzont, `as_of`, wersja fuzji)); `assessment.updated` v2 (v1 zostaje);
+   `Assessment` w OpenAPI rozszerzony (do E9 endpoint zwraca 501, więc żaden klient się nie
+   psuje); pole `disclaimer` w każdej odpowiedzi z oceną.
+10. **P10, blok `walk_forward` modelu ML** (decyzja 03.12.2026 z E8): z tego samego przebiegu
+    `fusion-report`, w `agents/config/ml_walkforward.json` z ID przebiegu i hashem danych;
+    przypięty artefakt `abd4ae06f92a38d3` zostaje (bez kolejnego `ml-model.yml`), liczby mogą
+    minimalnie różnić się od raportu G8p (dłuższe dane) i są tak opisane.
+11. **P11, audyt:** niezależny audyt całego E9 (osobny agent bez kontekstu budowy, z własnym
+    zestawem mutacji) po scaleniu PR 2 i sprawdzeniu staging, przed PR 3; poprawki w PR 3.
+12. **Wszystkie chwile w UTC** (zmiana właściciela): w kodzie, raportach i dokumentacji
+    „00:00 UTC”, nigdy czas lokalny ani „AM/PM”, jak w E7 i E8 (test raportu pilnuje UTC).
+
+**Podział E9 na PR-y (zaakceptowany 03.12.2026):** PR 1 `claude/E9-fuzja` (moduł `fusion`:
+fuzja, niezgoda, kwantyle, reguły ryzyka w YAML, szablony, walk-forward, raport i CLI; job
+`fusion-report`; `gates/G9p.yaml` i „9p” w `gate-next`); przebieg `ml-report.yml` za zgodą
+właściciela; PR 2 `claude/E9-ocena` (przypięcie parametrów i progów, migracja 0007,
+`assessment.updated` v2, worker, konta bazy z recenzentem, `/assessment`, przegląd rynku
+z oceną, blok `walk_forward` ML); audyt; PR 3 `claude/E9-domkniecie` (poprawki audytu, G9p
+w `ci-ok`, dokumentacja zamknięcia); drugi przebieg `ml-report.yml` i mały PR z dowodem.
 
 ### Zakres prac
 

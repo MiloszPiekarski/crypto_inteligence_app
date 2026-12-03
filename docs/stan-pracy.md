@@ -19,15 +19,35 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   w etapach ścieżki pracy podsekcje „Dokończenie w ścieżce produktu”.
 - **Sposób pracy:** `CLAUDE.md`, sekcja „Tryb ścieżki pracy” (sesja w chmurze, 1–3 PR-y
   na etap, właściciel scala Squash and merge). Start etapu: `docs/start-nowej-rozmowy.md`.
-- **Następny krok:** E9 (fuzja, ocena ryzyka, komunikaty ostrzegawcze, podpowiedzi z
-  szablonów; wymaga G7p i G8p, obie zaliczone), nowa rozmowa (prompt:
-  `docs/start-nowej-rozmowy.md`, sekcja „Ścieżka pracy”). E8 zamknięte z poprawkami audytu
-  (#174, #175) i modelem `abd4ae06f92a38d3` na staging; w pierwszym PR E9 dopisać dwa otwarte
-  sprawdzenia E8 (ciągłość publikacji co godzinę, Ledger od 04.12.2026 ok. 14:10 UTC; sekcja
-  E8 niżej). Podpis: właściciel podpisuje każdy PR asystenta przed scaleniem (`CLAUDE.md`,
-  tryb pkt 3).
+- **Teraz: E9 w toku** (od 03.12.2026; fuzja, ocena ryzyka, komunikaty ostrzegawcze,
+  podpowiedzi z szablonów; wymaga G7p i G8p, sprawdzone `gate_guard.py --labels E9`: obie
+  „zaliczona (dowód sprawdzony)”). Plan i decyzje właściciela 03.12.2026 (P1–P11, P3
+  ujednolicone z P1, wszystkie chwile w UTC): karta E9 w `roadmapa.md`. Sekcja E9 niżej.
+  Podpis: właściciel podpisuje każdy PR asystenta przed scaleniem (`CLAUDE.md`, tryb pkt 3).
 
 ## Gdzie jesteśmy
+
+- **E9 (ścieżka pracy, w toku od 03.12.2026):** podział na PR-y zaakceptowany 03.12.2026
+  (karta E9). **PR 1** `claude/E9-fuzja`: moduł `goatcash.fusion` (rdzeń: regresja
+  logistyczna na logitach `p_up` z wagami ≥ 0 bez wyrazu wolnego + kalibracja izotoniczna;
+  reguła wejścia P1 i najlepszego agenta P3 z progiem 0,001 względem `baseline_freq`; reguła
+  awaryjna; niezgoda: rozrzut i dywergencja Jensena-Shannona; kwantyle: mediana ważona +
+  korekta conformal; ocena ryzyka z `config/risk.yaml`; komunikaty i podpowiedzi
+  z `config/messages.yaml` z kontrolą języka; ocena aktywa tylko z aktualnych dowodów;
+  walk-forward fuzji i raport `python -m goatcash.fusion report`), job `fusion-report`
+  w `ml-report.yml` (bez sekretów), `gates/G9p.yaml`, „9p” w `gate-next`. Następnie: przebieg
+  `ml-report.yml` za zgodą właściciela (parametry fuzji, progi ryzyka i blok `walk_forward`
+  modelu ML z logu), PR 2 (przypięcie, migracja 0007, worker, konta bazy z recenzentem, API),
+  audyt, PR 3 (domknięcie), drugi przebieg i dowód G9p.
+- **Otwarte sprawdzenia z E8 (przeniesione do E9, NIESPRAWDZONE):**
+  1. Ciągłość publikacji `ml_forecaster` godzina po godzinie: drugie sprawdzenie komendą
+     dowodów (`curl` + `jq`, cztery pary, `as_of` ostatniej pełnej godziny, artefakt
+     `abd4ae06f92a38d3`, `kwantyle_ok`) po dwóch kolejnych pełnych godzinach; poprzednie
+     (15:00 UTC 03.12.2026) poprawne. Komendę podał asystent w rozmowie E9 (03.12.2026).
+  2. Rozliczenie prognoz `ml_forecaster` w Ledgerze: najwcześniej 04.12.2026 ok. 14:10 UTC
+     (24 h po pierwszym dowodzie artefaktu `abd4ae06`; dowody starego artefaktu od 03.12.2026
+     ok. 23:10 UTC); `/v1/agents/ml_forecaster/metrics`: `live_all_hours.n` > 0,
+     `live_unsettleable` = 0.
 
 - **E7 (ścieżka pracy):** zakres pracy zakończony, G7p zaliczona 1.12.2026
   (`docs/gates/G7p.passed.json`, dowód mixed: CI 46767040977 + `agents-report.yml`
@@ -315,6 +335,9 @@ Decyzje właściciela do planu (22.11.2026):
 - **E12b, do decyzji:** CORS API wpuszcza tylko `https://app.goatcash.app`; rozwój `apps/web`
   na `localhost` wymaga albo zapytań do API po stronie serwera (Next.js), albo dodatkowego
   origin w trybie deweloperskim (decyzja przy E12b, nie wcześniej).
+- Dependabot (stan 03.12.2026, API): otwarte #145 i #146 (uv 0.13.12), #148 (ccxt 4.5.94),
+  #149 (ta-lib), #150 (Schemathesis); #151, #147 i #144 nie są już otwarte. Żaden nie dotyczy
+  E9.
 - Dependabot: #150 (Schemathesis 4.34.0) nie scalamy przed 6.12.2026 (reguła 2 tygodni;
   Schemathesis przypięte dokładnie, wynik G6p zależy od generatora); #149 (ta-lib) czerwony
   przez chwilowy błąd pamięci podręcznej `ansible-galaxy` w G3 (log joba 141491280288:

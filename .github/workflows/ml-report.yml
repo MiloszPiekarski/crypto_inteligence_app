@@ -1,4 +1,4 @@
-# ml-report (roadmapa E8, ścieżka pracy; dowód G8p `ml-report`, raport walk-forward 24 h):
+# ml-report (roadmapa E8 i E9, ścieżka pracy; dowody G8p `ml-report` i G9p `fusion-report`):
 # model ML na prawdziwych danych staging.
 #   1. job `dane` (środowisko staging, sekrety): Tailscale (OIDC, tag goatcash-ci: tylko
 #      tcp:22) i klucz wdrożeń, jak agents-report.yml; w jednorazowym kontenerze usługi
@@ -14,6 +14,13 @@
 #      na serwerze osobny workflow ml-model.yml, gdy jego identyfikator jest przypięty w repo).
 #      Kod ≠ 0, gdy raport jest niekompletny, więc zielony przebieg = raport gotowy
 #      (gates/G8p.yaml, blok evidence).
+#   3. job `fusion-report` (E9, G9p; decyzja właściciela 03.12.2026, P4; bez sekretów, bez
+#      uprawnień, równolegle z `ml-report`): kod z main, `python -m goatcash.fusion report` na tej
+#      samej migawce świec: model ML (walk-forward E8, do fuzji tylko prognozy poza próbą),
+#      walk-forward agentów E7, walk-forward fuzji z regułą awaryjną, ocena ryzyka; raport
+#      w zakładce Summary i w logu, parametry produkcyjne fuzji i blok walk-forward modelu ML
+#      (JSON do przypięcia w repo PR-em po przeglądzie) jako artefakt przebiegu. Kod ≠ 0, gdy
+#      raport jest niekompletny (gates/G9p.yaml, blok evidence).
 # Tylko ręcznie, bez wejść; środowisko `staging` (tylko main). Pierwsze uruchomienie za zgodą
 # właściciela (CLAUDE.md); przed nim niezależna recenzja części z sekretami (decyzja
 # właściciela 01.12.2026). Statyczne wymagania: scripts/tests/test_workflows.py.
@@ -109,4 +116,43 @@ jobs:
         with:
           name: ml-report
           path: ${{ runner.temp }}/wynik/
+          retention-days: 90
+
+  fusion-report:
+    name: fusion-report
+    needs: dane
+    runs-on: ubuntu-latest
+    # Model ML jak w jobie `ml-report` (ok. 40 min) + walk-forward agentów E7 (ok. 11 min);
+    # sama fuzja to sekundy. Czas na danych staging: NIESPRAWDZONY przed pierwszym przebiegiem.
+    timeout-minutes: 120
+    permissions: {}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ml-candles
+          path: ${{ runner.temp }}/dane
+      - run: uv sync --frozen --no-dev --package goatcash-platform
+      - name: walk-forward fuzji i raport (kryterium G9p)
+        env:
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -o pipefail
+          uv run --no-sync python -m goatcash.fusion report \
+            --candles "$RUNNER_TEMP/dane/candles.parquet" --until auto \
+            --out "$RUNNER_TEMP/fuzja" --run "ml-report $RUN_ID" --commit "$GITHUB_SHA"
+      - name: raport w zakładce Summary
+        if: always()
+        run: |
+          { echo "## Raport fuzji (G9p)"; cat "$RUNNER_TEMP/fuzja/raport.md" 2>/dev/null || echo "brak raportu"; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: fusion-report
+          path: ${{ runner.temp }}/fuzja/
           retention-days: 90

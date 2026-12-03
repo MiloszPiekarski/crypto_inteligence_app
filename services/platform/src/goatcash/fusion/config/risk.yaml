@@ -1,0 +1,63 @@
+# Reguły oceny ryzyka (roadmapa E9, ścieżka pracy, punkt 4; odpowiednik Risk Governora bez
+# bota). Decyzja właściciela 03.12.2026 (P5): wynik = poziom `niskie`, `podwyższone` albo
+# `wysokie` + lista powodów. Zmiana reguł = nowa `version` (ocena zapisuje wersję reguł).
+#
+# Wejścia oceny (wszystkie z chwili oceny, nigdy z wcześniejszego dowodu):
+#   dq_status   najgorszy status jakości danych instrumentów pary (E4: ok, degraded, stale,
+#               down); null = nieznany
+#   regime      `regime_view` agenta Reżim (null = brak aktualnego dowodu); `crisis` to reżim
+#               paniki (etykieta w interfejsie: „panika”)
+#   var_95      VaR 95% na 24 h agenta Ryzyko (−q05 zwrotu logarytmicznego); null = brak dowodu
+#   disagreement_js  niezgoda agentów (dywergencja Jensena-Shannona, bity); null = mniej niż
+#               dwóch agentów z `p_up`
+# Progi `var_95` i `disagreement_js`: 90. percentyl z okresu rozgrzewki fuzji (dni, na których
+# raport nie ocenia), zapisane w parametrach fuzji z hashem danych; „powyżej progu” = ściśle
+# większe.
+#
+# Rodzaje warunków: `in` (wartość wejścia na liście; null = brak wartości), `above` (wartość
+# ściśle większa od progu o tej samej nazwie co wejście).
+# Poziom: co najmniej `critical_for_high` powodów krytycznych albo co najmniej
+# `regular_for_high` powodów zwykłych → `wysokie`; co najmniej `regular_for_elevated`
+# powodów zwykłych → `podwyższone`; inaczej `niskie`.
+version: 1
+levels: [niskie, podwyższone, wysokie]
+critical_for_high: 1
+regular_for_high: 2
+regular_for_elevated: 1
+rules:
+  - code: dq_niedostepne
+    input: dq_status
+    in: [stale, down]
+    severity: krytyczny
+  - code: dq_obnizona
+    input: dq_status
+    in: [degraded]
+    severity: zwykly
+  - code: dq_nieznana
+    input: dq_status
+    in: [null]
+    severity: zwykly
+  - code: panika
+    input: regime
+    in: [crisis]
+    severity: krytyczny
+  - code: rezim_brak
+    input: regime
+    in: [null]
+    severity: zwykly
+  - code: var_wysoki
+    input: var_95
+    above: true
+    severity: zwykly
+  - code: var_brak
+    input: var_95
+    in: [null]
+    severity: zwykly
+  - code: niezgoda_wysoka
+    input: disagreement_js
+    above: true
+    severity: zwykly
+  - code: niezgoda_brak
+    input: disagreement_js
+    in: [null]
+    severity: zwykly

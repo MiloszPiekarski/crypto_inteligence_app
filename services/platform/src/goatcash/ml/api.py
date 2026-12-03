@@ -9,6 +9,7 @@ from goatcash.ml._impl.artifact import (
     load,
     save,
 )
+from goatcash.ml._impl.compare import ml_settlements
 from goatcash.ml._impl.dataset import (
     FS1P,
     LEAK_AUC,
@@ -19,7 +20,7 @@ from goatcash.ml._impl.dataset import (
     candles_hash,
     screen_leaks,
 )
-from goatcash.ml._impl.export import candles_frame, parquet_source, write_parquet
+from goatcash.ml._impl.export import auto_until, candles_frame, parquet_source, write_parquet
 from goatcash.ml._impl.forecaster import (
     MIN_FEATURE_SHARE,
     InsufficientDataError,
@@ -152,6 +153,7 @@ __all__ = [
     "TrainSplit",
     "adjust",
     "auc",
+    "auto_until",
     "brier",
     "brier_advantage",
     "build_dataset",
@@ -176,6 +178,7 @@ __all__ = [
     "log_loss",
     "midnight",
     "missing_sections",
+    "ml_settlements",
     "out_of_sample_calibration",
     "parquet_source",
     "pinball",
