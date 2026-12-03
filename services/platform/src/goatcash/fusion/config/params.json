@@ -1,0 +1,35 @@
+{
+  "best_agent": "baseline_freq",
+  "climatology": [
+    -0.06588236895923862, -0.02376766074965095, -0.0010974033361729522, 0.020731001569531615,
+    0.06824866961781109
+  ],
+  "code_version": "8158a3e56c04d8832359b7a6a18b40c320423fa6",
+  "cutoff": "2026-12-03T00:00:00Z",
+  "data_hash": "a7f026698f42a6bf48a52e3a055bed4c1c68f5d38d9a46d79e8aff39a94b4b45",
+  "extra": {
+    "n_cal": 4280,
+    "n_fit": 17040,
+    "selected": []
+  },
+  "iso_x": [0.5],
+  "iso_y": [0.4672897196261682],
+  "method": "best_agent",
+  "quantile_offsets": {
+    "q05-q95": 0.0013295270630655706,
+    "q25-q75": -0.0004588833280344956
+  },
+  "quantile_weights": {
+    "historical": 0.0,
+    "ml_forecaster": 98.11092807193555,
+    "risk": 98.25656390336088
+  },
+  "run": "ml-report 47205605249",
+  "threshold_period": "2024-01-02T00:00:00Z – 2025-01-01T00:00:00Z",
+  "thresholds": {
+    "disagreement_js": 0.014401369213163163,
+    "var_95": 0.10298670535297992
+  },
+  "version": "f-a5ec2c6470f1e695",
+  "weights": {}
+}

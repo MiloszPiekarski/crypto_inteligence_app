@@ -1,0 +1,40 @@
+{
+  "event_id": "0193a4f2-7c1e-7a3b-9d2e-4f5a6b7c8d9e",
+  "type": "assessment.updated",
+  "schema_version": 2,
+  "occurred_at": "2026-12-03T10:05:05Z",
+  "producer": "worker@0.1.0",
+  "correlation_id": "0193a4f2-7c1e-7a3b-9d2e-000000000001",
+  "payload": {
+    "assessment_id": "0193a4f2-7c1e-7a3b-9d2e-000000000020",
+    "asset": "BTC",
+    "quote": "USDT",
+    "horizon": "1d",
+    "as_of": "2026-12-03T10:00:00Z",
+    "p_up": null,
+    "method": "best_agent",
+    "source_agent": "ml_forecaster",
+    "quantiles": null,
+    "regime": null,
+    "risk_level": "wysokie",
+    "risk_reasons": ["rezim_brak", "var_brak", "niezgoda_brak"],
+    "messages": [
+      {
+        "id": "rezim_brak",
+        "kind": "ostrzeżenie",
+        "text": "Brak aktualnej oceny reżimu rynku; ocena ryzyka jest niepełna."
+      },
+      {
+        "id": "brak_oceny_kierunku",
+        "kind": "podpowiedź",
+        "text": "Brak oceny kierunku: dowód agenta ml_forecaster potrzebny do oceny łącznej nie jest aktualny."
+      }
+    ],
+    "disagreement": null,
+    "missing_agents": ["ml_forecaster", "regime", "risk"],
+    "evidence_ids": ["0193a4f2-7c1e-7a3b-9d2e-000000000012"],
+    "fusion_version": "f-0123abcd4567ef89",
+    "rules_version": 1,
+    "templates_version": 1
+  }
+}

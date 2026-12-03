@@ -93,7 +93,9 @@ export interface paths {
         };
         /**
          * Bieżąca ocena aktywa
-         * @description Ocena po fuzji dowodów dla horyzontu (E9).
+         * @description Ostatnia ocena aktywa po fuzji dowodów (E9): kierunek, scenariusze, ryzyko, komunikaty.
+         *
+         *     Wyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).
          */
         get: operations["getAssessment"];
         put?: never;
@@ -175,7 +177,8 @@ export interface paths {
         };
         /**
          * Przegląd rynku
-         * @description Ostatnia cena, zmiana i wolumen 24 h oraz status jakości danych każdego aktywa.
+         * @description Ostatnia cena, zmiana i wolumen 24 h, status jakości danych i ostatnia ocena (E9: szansa
+         *     wzrostu w 24 h, poziom ryzyka) każdego aktywa; informacja o braku porady (`disclaimer`).
          */
         get: operations["getMarketOverview"];
         put?: never;
@@ -257,7 +260,10 @@ export interface components {
             /** Version */
             version: string;
         };
-        /** Assessment */
+        /**
+         * Assessment
+         * @description Ocena aktywa po fuzji dowodów agentów (E9): kierunek, scenariusze, ryzyko, komunikaty.
+         */
         Assessment: {
             /**
              * As Of
@@ -274,18 +280,59 @@ export interface components {
              * @example BTC
              */
             asset: string;
+            /** @description null przy mniej niż 2 agentach */
+            disagreement: components["schemas"]["Disagreement"] | null;
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
             /** Evidence Ids */
             evidence_ids: string[];
+            /** Fusion Version */
+            fusion_version: string;
             /**
              * Horizon
              * @enum {string}
              */
             horizon: "1h" | "4h" | "1d" | "7d";
-            /** P Up */
-            p_up: number;
+            /** Messages */
+            messages: components["schemas"]["Message"][];
+            /**
+             * Method
+             * @description `fusion`: łączenie agentów; `best_agent`: reguła awaryjna (w teście na historii fuzja miała gorszy Brier niż najlepszy agent)
+             * @enum {string}
+             */
+            method: "fusion" | "best_agent";
+            /**
+             * Missing Agents
+             * @description agenci bez aktualnego dowodu
+             */
+            missing_agents: string[];
+            /**
+             * P Up
+             * @description szansa wzrostu w horyzoncie; null, gdy agent potrzebny do oceny łącznej nie ma aktualnego dowodu
+             */
+            p_up: number | null;
+            /** @description kwantyle zwrotu logarytmicznego w horyzoncie */
             quantiles: components["schemas"]["Quantiles"] | null;
+            /**
+             * Quote
+             * @example BTC
+             */
+            quote: string;
             /** Regime */
-            regime: string;
+            regime: ("trend_up" | "trend_down" | "range" | "high_volatility" | "crisis") | null;
+            risk: components["schemas"]["Risk"];
+            /** Rules Version */
+            rules_version: number;
+            /**
+             * Source Agent
+             * @description agent reguły awaryjnej
+             */
+            source_agent: string | null;
+            /** Templates Version */
+            templates_version: number;
         };
         /** Asset */
         Asset: {
@@ -349,6 +396,24 @@ export interface components {
              * @description liczba dziesiętna jako tekst
              */
             volume: string;
+        };
+        /** Disagreement */
+        Disagreement: {
+            /**
+             * Js
+             * @description dywergencja Jensena-Shannona (bity)
+             */
+            js: number;
+            /**
+             * N
+             * @description liczba agentów z `p_up` (bez punktów odniesienia)
+             */
+            n: number;
+            /**
+             * Spread
+             * @description odchylenie standardowe `p_up` agentów
+             */
+            spread: number;
         };
         /**
          * Evidence
@@ -417,8 +482,28 @@ export interface components {
         };
         /** MarketOverview */
         MarketOverview: {
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (każda odpowiedź z oceną, F-37)
+             */
+            disclaimer: string;
             /** Items */
             items: components["schemas"]["OverviewItem"][];
+        };
+        /**
+         * Message
+         * @description Komunikat ostrzegawczy albo podpowiedź z szablonu (opisowe, bez porady).
+         */
+        Message: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ostrzeżenie" | "podpowiedź";
+            /** Text */
+            text: string;
         };
         /**
          * MetricsBlock
@@ -474,10 +559,40 @@ export interface components {
             pinball: number | null;
         };
         /**
+         * OverviewAssessment
+         * @description Skrót oceny w przeglądzie rynku (pełna ocena: `/v1/assets/{id}/assessment`).
+         */
+        OverviewAssessment: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "fusion" | "best_agent";
+            /**
+             * P Up
+             * @description szansa wzrostu w 24 h; null: brak oceny kierunku
+             */
+            p_up: number | null;
+            /** Regime */
+            regime: ("trend_up" | "trend_down" | "range" | "high_volatility" | "crisis") | null;
+            /**
+             * Risk Level
+             * @enum {string}
+             */
+            risk_level: "niskie" | "podwyższone" | "wysokie";
+        };
+        /**
          * OverviewItem
          * @description Stan aktywa w przeglądzie rynku (ostatnia świeca 1h ceny referencyjnej).
          */
         OverviewItem: {
+            /** @description ostatnia ocena aktywa (horyzont 24 h, E9); null, gdy jeszcze jej nie ma */
+            assessment: components["schemas"]["OverviewAssessment"] | null;
             asset: components["schemas"]["Asset"];
             /**
              * Change 24H
@@ -573,6 +688,35 @@ export interface components {
              * @enum {string}
              */
             regime: "trend_up" | "trend_down" | "range" | "high_volatility" | "crisis" | "unknown";
+        };
+        /** Risk */
+        Risk: {
+            /**
+             * Level
+             * @description poziom ryzyka z reguł E9 (wersja `rules_version`)
+             * @enum {string}
+             */
+            level: "niskie" | "podwyższone" | "wysokie";
+            /** Reasons */
+            reasons: components["schemas"]["RiskReason"][];
+        };
+        /** RiskReason */
+        RiskReason: {
+            /**
+             * Code
+             * @description kod reguły z `fusion/config/risk.yaml`
+             */
+            code: string;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "krytyczny" | "zwykly";
+            /**
+             * Text
+             * @description opis powodu z szablonu (komunikat ostrzegawczy)
+             */
+            text: string;
         };
     };
     responses: never;
@@ -757,9 +901,9 @@ export interface operations {
     };
     getAssessment: {
         parameters: {
-            query: {
+            query?: {
                 /** @description horyzont oceny */
-                horizon: "1h" | "4h" | "1d" | "7d";
+                horizon?: "1h" | "4h" | "1d" | "7d";
             };
             header?: never;
             path: {
@@ -779,6 +923,15 @@ export interface operations {
                     "application/json": components["schemas"]["Assessment"];
                 };
             };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Niepoprawne parametry zapytania */
             422: {
                 headers: {
@@ -788,8 +941,8 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Jeszcze nie zaimplementowane */
-            501: {
+            /** @description Usługa chwilowo niedostępna */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

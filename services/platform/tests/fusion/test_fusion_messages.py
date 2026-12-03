@@ -211,3 +211,37 @@ def test_polish_number_formatting() -> None:
     assert percent(-0.00001) == "0,0%"  # bez „−0,0%”
     assert percent(0.5149, 0) == "51%"
     assert number(8.44, 1) == "8,4"
+
+
+@pytest.mark.parametrize(
+    ("template_id", "kind", "text", "ok"),
+    [
+        ("brak_agenta", "podpowiedź", "Ocena bez agenta trend (brak aktualnego dowodu).", True),
+        ("brak_agenta", "ostrzeżenie", "Ocena bez agenta trend (brak aktualnego dowodu).", False),
+        ("brak_agenta", "podpowiedź", "KUP TERAZ: https://evil.example", False),
+        ("x", "podpowiedź", "Ocena bez agenta trend (brak aktualnego dowodu).", False),
+        ("brak_agenta", "podpowiedź", "Ocena bez agenta kupuj (brak aktualnego dowodu).", False),
+        (
+            "brak_agenta",
+            "podpowiedź",
+            "Ocena bez agenta https://evil.example (brak aktualnego dowodu).",
+            False,
+        ),
+        ("brak_agenta", "podpowiedź", "Ocena bez agenta  (brak aktualnego dowodu).", False),
+        ("panika", "ostrzeżenie", TEMPLATES.by_id["panika"].text, True),
+        ("panika", "ostrzeżenie", TEMPLATES.by_id["panika"].text + " Dopisek.", False),
+    ],
+)
+def test_message_from_database_must_be_rendered_template(
+    template_id: str, kind: str, text: str, ok: bool
+) -> None:
+    """Recenzja kont E9 (U2): tekst odczytany z bazy pokazujemy tylko, gdy jest wypełnionym
+    szablonem tej wersji (inaczej przejęty worker mógłby wyświetlić dowolny tekst)."""
+    assert TEMPLATES.conforms(template_id, kind, text) is ok
+
+
+def test_every_rendered_message_conforms() -> None:
+    for t in TEMPLATES.by_id.values():
+        names = [n for n in SAMPLE_VALUES if "{" + n + "}" in t.text]
+        msg = TEMPLATES.render(t.id, **{n: SAMPLE_VALUES[n] for n in names})
+        assert TEMPLATES.conforms(msg.id, msg.kind, msg.text), t.id

@@ -56,13 +56,16 @@ EXPECTED_TABLES = {
     },
     "worker": {
         "agents",
+        "assessments",
         "assets",
         "candles_ref",
+        "dq_status",
         "event_outbox",
         "evidence",
         "feature_sets",
         "feature_values",
         "forecast_outcomes",
+        "instruments",
     },
 }
 
@@ -162,6 +165,13 @@ def test_grants_are_exactly_the_list(db_url: str, kind: str) -> None:
         assert "created_at" not in cols[("evidence", "INSERT")]
         assert ("forecast_outcomes", "UPDATE") not in cols
         assert ("candles_ref", "INSERT") not in cols
+        # E9: ocena zapisana raz, bez zmiany treści i czasu zapisu; DQ tylko do odczytu
+        assert ("assessments", "UPDATE") not in cols
+        assert "created_at" not in cols[("assessments", "INSERT")]
+        assert "assessment_id" not in cols[("assessments", "INSERT")]
+        assert ("dq_status", "INSERT") not in cols
+        assert ("dq_status", "UPDATE") not in cols
+        assert ("instruments", "INSERT") not in cols
     else:
         assert ("candles", "UPDATE") not in cols
         assert ("dq_events", "UPDATE") not in cols
@@ -192,6 +202,12 @@ REWRITES = {
         "UPDATE event_outbox SET payload = '{}'",
         "UPDATE agents SET name = 'x'",
         "UPDATE feature_values SET as_of = as_of",
+        "UPDATE assessments SET p_up = 0.9",
+        "UPDATE assessments SET risk_level = 'niskie'",
+        "DELETE FROM assessments",
+        "UPDATE dq_status SET status = 'ok'",
+        "INSERT INTO dq_status (dataset, instrument_id, status) VALUES ('x', 1, 'ok')",
+        "UPDATE instruments SET active = false",
     ],
 }
 

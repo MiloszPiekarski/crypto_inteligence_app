@@ -2,10 +2,11 @@
 
 - `worker`: jeden proces na staging (decyzja właściciela 27.11.2026: worker cech ruszy
   w E7): cechy po `candle.closed` (grupa `features`, kod E5), dowody agentów po
-  `features.ready` (grupa `agents`), Evaluator co godzinę, przekaźnik outbox dla
-  `features.ready` i `evidence.published`. Przy pierwszym starcie, gdy w `feature_values`
-  nie ma żadnej wartości bieżącego zbioru `fs-1p` dla pary, liczy jej pełną historię cech
-  (E5), para po parze z heartbeatem.
+  `features.ready` (grupa `agents`) i po nich ocena aktywa (E9: fuzja, ocena ryzyka,
+  komunikaty; bez przypiętych parametrów fuzji ocena nie powstaje), Evaluator co godzinę,
+  przekaźnik outbox dla `features.ready`, `evidence.published` i `assessment.updated`.
+  Przy pierwszym starcie, gdy w `feature_values` nie ma żadnej wartości bieżącego zbioru
+  `fs-1p` dla pary, liczy jej pełną historię cech (E5), para po parze z heartbeatem.
   Konto bazy: `goatcash_worker` (`GOATCASH_DATABASE_URL`, bez `SET ROLE`), Valkey:
   `GOATCASH_VALKEY_URL`.
 - `ml-check [--dir KATALOG] [--id ID]`: czy artefakt modelu ML (E8) wczytuje się z wolumenu
@@ -38,6 +39,9 @@ import psycopg
 HEARTBEAT = Path("/tmp/goatcash-worker.heartbeat")  # noqa: S108 (plik zdrowia w kontenerze)
 SETTLE_EVERY_S = 3600
 REQUIRED_AGENTS = {"trend", "risk", "regime", "historical", "baseline_50", "baseline_freq"}
+# Zdarzenia z outbox publikowane po kroku agentów: dowody (E7) i oceny (E9, ADR-0003: każdy
+# proces publikuje tylko własne typy).
+AGENT_EVENTS = ("evidence.published", "assessment.updated")
 
 
 def _env(name: str) -> str:
@@ -110,6 +114,7 @@ def worker_main() -> int:
         agents=agent_set,
         universe=universe,
         now_ms=utc_now_ms,
+        assessments=assessment_job(url, evidence, [a.name for a in agent_set.agents]),
     )
     outbox = PostgresStore(_connect(url))
     client = redis.Redis.from_url(_env("GOATCASH_VALKEY_URL"), decode_responses=True)  # pyright: ignore[reportUnknownMemberType]
@@ -137,13 +142,52 @@ def worker_main() -> int:
         features.step(block_ms=1000)
         relay_outbox(outbox, client, producer=producer, types=(FEATURES_READY,))  # pyright: ignore[reportArgumentType]
         agents.step(block_ms=1000)
-        relay_outbox(outbox, client, producer=producer, types=("evidence.published",))  # pyright: ignore[reportArgumentType]
+        relay_outbox(  # pyright: ignore[reportArgumentType]
+            outbox,
+            client,  # pyright: ignore[reportArgumentType]
+            producer=producer,
+            types=AGENT_EVENTS,
+        )
         if time.monotonic() - last_settle >= SETTLE_EVERY_S:
             settled, unsettleable = agent_worker.settle_due()
             print(f"worker: Evaluator: rozliczone {settled}, nierozliczalne {unsettleable}")
             last_settle = time.monotonic()
         HEARTBEAT.touch()
     return 0
+
+
+def assessment_job(url: str, evidence: Any, agents: Sequence[str]) -> Any:
+    """Zadanie oceny E9 w workerze: przypięte parametry fuzji, reguły ryzyka, szablony, status
+    DQ pary i zapis ocen kontem procesu (`goatcash_worker`)."""
+    from goatcash.features.api import Pair  # noqa: PLC0415
+    from goatcash.fusion.api import (  # noqa: PLC0415
+        AssessmentJob,
+        PostgresAssessmentStore,
+        load_params,
+        load_rules,
+        load_templates,
+    )
+    from goatcash.marketdata.api import pair_dq_status  # noqa: PLC0415
+
+    rules = load_rules()
+    params = load_params()
+    if params is None:
+        print("worker: brak przypiętych parametrów fuzji (fusion/config/params.json): bez ocen E9")
+    else:
+        print(
+            f"worker: fuzja {params.version}, metoda {params.method}, najlepszy agent"
+            f" {params.best_agent}, dane do {params.cutoff}"
+        )
+    dq_conn = _connect(url)
+    return AssessmentJob(
+        store=PostgresAssessmentStore(_connect(url)),
+        params=params,
+        rules=rules,
+        templates=load_templates(r.code for r in rules.rules),
+        dq_status=lambda base, quote: pair_dq_status(dq_conn, base, quote),
+        asset_ids=lambda base, quote: evidence.asset_ids(Pair(base, quote)),
+        expected_agents=list(agents),
+    )
 
 
 def beating[R](handler: Callable[[dict[str, Any]], R]) -> Callable[[dict[str, Any]], R]:

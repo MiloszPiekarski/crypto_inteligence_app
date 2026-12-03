@@ -9,6 +9,11 @@
   1.12.2026, jawne odstępstwo od `fundamenty.md`, sekcja 2): dowody po końcu horyzontu
   i dwugodzinnym zapasie na spóźnione świece są rozliczane; skrót treści jest liczony ponownie
   i porównywany z zapisanym; brak ceny po 48 h = prognoza nierozliczalna z powodem.
+- **Ocena (E9):** po zapisaniu dowodów wszystkich agentów dla (para, `as_of`) worker
+  przekazuje je zadaniu oceny (`goatcash.fusion.api.AssessmentJob`): fuzja, ocena ryzyka,
+  komunikaty, zapis `assessments` z `assessment.updated` v2. Ocena widzi tylko dowody z tej
+  chwili (te właśnie policzone, przy duplikacie zdarzenia: już zapisane o tej samej treści),
+  nigdy starsze. Błąd oceny jest logowany i liczony, nie wstrzymuje dowodów i Ledgera.
 - Panel wszystkich par dla chwili `as_of` jest liczony raz (agent Historyczny potrzebuje
   wszystkich par), a para ze zdarzenia jest czytana ponownie (jej świeca mogła dojść później).
 """
@@ -34,6 +39,7 @@ from goatcash.agents._impl.panel import (
 from goatcash.agents._impl.pgstore import PostgresEvidenceStore, StoredEvidence
 from goatcash.agents._impl.registry import AgentSet
 from goatcash.features.api import MarketView, Pair, RefCandleSource
+from goatcash.fusion.api import AssessmentJob, EvidenceIn
 from goatcash.ledger.api import HORIZON_MS as LEDGER_HORIZON_MS
 from goatcash.ledger.api import Forecast, ForecastKey, Outcome, PostgresLedgerStore, settle
 
@@ -56,6 +62,8 @@ class WorkerStats:
     future: int = 0
     settled: int = 0
     unsettleable: int = 0
+    assessments: int = 0
+    assessment_errors: int = 0
 
 
 class AgentWorker:
@@ -68,6 +76,7 @@ class AgentWorker:
         agents: AgentSet,
         universe: Sequence[Pair],
         now_ms: Callable[[], int],
+        assessments: AssessmentJob | None = None,
     ) -> None:
         require_unique_bases(universe)
         self.source = source
@@ -76,6 +85,7 @@ class AgentWorker:
         self.agents = agents
         self.universe = tuple(sorted(universe))
         self.now_ms = now_ms
+        self.assessments = assessments
         self.stats = WorkerStats()
         self._panels: dict[int, Panel] = {}
 
@@ -110,6 +120,8 @@ class AgentWorker:
             return 0
         panel = self._panel(as_of_ms, pair)
         saved = 0
+        produced: list[EvidenceIn] = []
+        rows: dict[str, int] = {}
         for agent in self.agents.agents:
             try:
                 ev = agent.evaluate(panel, pair)
@@ -118,12 +130,57 @@ class AgentWorker:
                 log.info("%s %s %s: brak dowodu (%s)", agent.name, pair, as_of, exc)
                 continue
             validate_evidence(ev.to_contract())
-            if self.evidence.save(ev, pair, correlation_id=event.get("event_id"), now_ms=now):
+            inserted, row_id, public_id = self.evidence.save_with_id(
+                ev, pair, correlation_id=event.get("event_id"), now_ms=now
+            )
+            if inserted:
                 saved += 1
             else:
                 self.stats.duplicates += 1
+            q = ev.quantiles
+            produced.append(
+                EvidenceIn(
+                    agent=ev.agent.name,
+                    evidence_id=public_id,
+                    as_of_ms=round(ev.as_of.timestamp() * 1000),
+                    horizon=ev.horizon,
+                    p_up=ev.p_up,
+                    quantiles=None if q is None else q.as_tuple(),
+                    regime_view=ev.regime_view,
+                )
+            )
+            rows[public_id] = row_id
         self.stats.saved += saved
+        self._assess(pair, as_of_ms, produced, rows, event, now)
         return saved
+
+    def _assess(  # noqa: PLR0913, PLR0917 (stan zdarzenia jawnie)
+        self,
+        pair: Pair,
+        as_of_ms: int,
+        produced: Sequence[EvidenceIn],
+        rows: dict[str, int],
+        event: dict[str, Any],
+        now: int,
+    ) -> None:
+        if self.assessments is None:
+            return
+        try:
+            done = self.assessments.run(
+                pair.base,
+                pair.quote,
+                as_of_ms,
+                produced,
+                rows,
+                correlation_id=event.get("event_id"),
+                now_ms=now,
+            )
+        except Exception:
+            self.stats.assessment_errors += 1
+            log.exception("ocena %s %s: błąd (dowody zapisane, ocena pominięta)", pair, as_of_ms)
+            return
+        if done is not None:
+            self.stats.assessments += 1
 
     def _outcome(self, s: StoredEvidence, now: datetime) -> Outcome | None:
         regime = s.regime or "unknown"

@@ -22,7 +22,7 @@ from typing import Any, cast
 from uuid import UUID
 
 import pytest
-from api_data import NAMES, QUOTE, analysis, conformance_schema, refs, validate
+from api_data import NAMES, QUOTE, analysis, assessments, conformance_schema, refs, validate
 from fastapi.testclient import TestClient
 from httpx import Response
 from hypothesis import HealthCheck, settings
@@ -49,7 +49,11 @@ class FakeValkey:
     def __init__(self, now: Callable[[], float]) -> None:
         self.now = now
         self.data: dict[str, tuple[bytes, float | None]] = {}
-        self.stream: list[tuple[str, dict[str, str]]] = []
+        self.stream: list[tuple[str, dict[str, str]]] = []  # ev:candle.closed
+        self.streams: dict[str, list[tuple[str, dict[str, str]]]] = {
+            CANDLE_STREAM: self.stream,
+            cache.ASSESSMENT_STREAM: [],
+        }
         self.down = False
         self.ttls: dict[str, int] = {}
 
@@ -88,15 +92,24 @@ class FakeValkey:
         envelope = {"type": "candle.closed", "payload": {"symbol": symbol}}
         self.stream.append((f"{len(self.stream) + 1}-0", {"event": json.dumps(envelope)}))
 
+    def xadd_assessment(self, asset: str) -> None:
+        items = self.streams[cache.ASSESSMENT_STREAM]
+        envelope = {"type": "assessment.updated", "payload": {"asset": asset}}
+        items.append((f"{len(items) + 1}-0", {"event": json.dumps(envelope)}))
+
     def xread(self, streams: dict[str, str], count: int, block: int) -> Any:
         self._check()
-        last = int(streams[CANDLE_STREAM].split("-")[0])
-        new = [(i, f) for i, f in self.stream if int(i.split("-")[0]) > last][:count]
-        return [(CANDLE_STREAM, new)] if new else []
+        out: list[Any] = []
+        for name, last_id in streams.items():
+            last = int(last_id.split("-")[0])
+            new = [(i, f) for i, f in self.streams[name] if int(i.split("-")[0]) > last][:count]
+            if new:
+                out.append((name, new))
+        return out
 
     def xrevrange(self, name: str, max: str, min: str, count: int) -> Any:
         self._check()
-        return list(reversed(self.stream))[:count]
+        return list(reversed(self.streams[name]))[:count]
 
 
 class Clock:
@@ -169,6 +182,7 @@ class Env:
         app = create_app(
             self.reader,
             analysis_reader=analysis(),
+            assessment_reader=assessments(),
             valkey=cast(cache.Valkey, self.valkey),
             invalidator=self.inv,
         )
@@ -228,9 +242,34 @@ def test_overview_and_list_follow_global_events(env: Env) -> None:
     assert state(env.candles()) == "goatcash; fwd=miss"
 
 
+def test_assessment_updated_invalidates_overview_only(env: Env) -> None:
+    """E9: ocena powstaje kilka minut po świecy; przegląd (z oceną) nie może jej przegapić do
+    końca godziny, a świece aktywa (bez oceny) zostają w cache."""
+    env.get("/v1/market/overview")
+    env.candles(BTC)
+    assert state(env.get("/v1/market/overview")) == "goatcash; hit"
+    env.valkey.xadd_assessment("BTC")
+    assert env.inv.poll(block_ms=0) == 1
+    assert state(env.get("/v1/market/overview")) == "goatcash; fwd=miss"
+    assert state(env.candles(BTC)) == "goatcash; hit"
+
+
+def test_candle_closed_also_invalidates_overview(env: Env) -> None:
+    env.get("/v1/market/overview")
+    env.candles(ETH)
+    env.valkey.xadd("BTC-USDT")
+    env.inv.poll(block_ms=0)
+    assert state(env.get("/v1/market/overview")) == "goatcash; fwd=miss"
+    assert state(env.candles(ETH)) == "goatcash; hit"
+
+
+def test_assessment_endpoint_is_not_cached() -> None:
+    assert not cache.CACHED.match(f"/v1/assets/{BTC}/assessment")
+
+
 def test_overview_ttl_ends_with_current_hour(env: Env) -> None:
-    """Przegląd zależy od wszystkich aktywów: zdarzenie aktywa go nie unieważnia, ale TTL
-    kończy się z końcem bieżącej godziny (zapisany jawnie w module, tu sprawdzony)."""
+    """TTL przeglądu kończy się z końcem bieżącej godziny (status DQ zmienia się bez
+    zdarzenia), zapisany jawnie w module, tu sprawdzony."""
     env.get("/v1/market/overview")
     key = next(k for k in env.valkey.ttls if ":resp:" in k)
     assert env.valkey.ttls[key] == 3600 - 600

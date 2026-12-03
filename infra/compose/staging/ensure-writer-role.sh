@@ -9,7 +9,9 @@
 #   goatcash_ingest (proces ingest i raport danych data-report.yml): dane rynkowe, DQ, punkty
 #     kontrolne, outbox (zapis świec i publikacja candle.closed).
 #   goatcash_worker (proces worker, E7): odczyt cen referencyjnych, zapis cech, rejestr agentów,
-#     dowody, rozliczenia Ledgera, outbox (features.ready i evidence.published).
+#     dowody, rozliczenia Ledgera, outbox (features.ready, evidence.published i od E9
+#     assessment.updated); od E9 (decyzja właściciela 03.12.2026, P8) zapis ocen
+#     (`assessments`) i odczyt statusu DQ pary do oceny ryzyka (`dq_status` z `instruments`).
 #
 # Lista: `tabela=PRAWO[(kolumna|kolumna)],...`; INSERT i UPDATE tylko na kolumnach, które kod
 # zapisuje (recenzja #165, M4): przejęty proces nie przepisze zapisanego dowodu razem ze skrótem
@@ -53,12 +55,15 @@ case "$KIND" in
     GRANTS+=";$OUTBOX"
     ;;
   worker)
-    GRANTS="assets=SELECT;candles_ref=SELECT"
+    GRANTS="assets=SELECT;candles_ref=SELECT;instruments=SELECT;dq_status=SELECT"
     GRANTS+=";feature_sets=SELECT,INSERT(name|version|definition|code_version)"
     GRANTS+=";feature_values=SELECT,INSERT(feature_set_id|asset_id|quote_asset_id|feature|as_of|data_cutoff|value|status),UPDATE(value|status|data_cutoff|ingested_at)"
     GRANTS+=";agents=SELECT,INSERT(name|kind|description),UPDATE(kind|description|active)"
     GRANTS+=";evidence=SELECT,INSERT(public_id|agent_id|asset_id|quote_asset_id|horizon|as_of|data_cutoff|p_up|quantiles|regime_view|facts|invalidation|status|schema_version|agent_version|model_version|content_hash),UPDATE(status)"
     GRANTS+=";forecast_outcomes=SELECT,INSERT(evidence_id|settled_at|outcome_up|realized_return|brier|log_loss|pinball|covered_90|covered_50|status|reason|regime|content_hash)"
+    # SELECT na ocenach: INSERT … ON CONFLICT … RETURNING wymaga SELECT na kolumnach celu
+    # konfliktu i zwracanej (recenzja kont E9, U4); oceny i tak są publiczne przez API
+    GRANTS+=";assessments=SELECT,INSERT(public_id|asset_id|quote_asset_id|horizon|as_of|p_up|quantiles|regime|evidence_ids|fusion_version|method|source_agent|risk_level|risk_reasons|messages|disagreement|missing_agents|rules_version|templates_version)"
     GRANTS+=";$OUTBOX"
     ;;
   *) echo "nieznane konto: $KIND (ingest albo worker)"; exit 1 ;;

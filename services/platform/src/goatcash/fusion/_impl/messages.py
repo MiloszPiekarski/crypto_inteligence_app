@@ -30,6 +30,8 @@ HINTS = (
     "scenariusze",
 )
 _FIELD = re.compile(r"\{[a-z0-9_]+\}")
+FIELD_VALUE = r"(?:(?!://|www\.)[^{}\n]){1,120}"  # bez adresów w wartościach pól
+MAX_TEXT = 500
 
 
 class TemplateError(ValueError):
@@ -55,6 +57,20 @@ class Templates:
     version: int
     disclaimer: str
     by_id: Mapping[str, Template]
+
+    def conforms(self, template_id: str, kind: str, text: str) -> bool:
+        """Czy komunikat (np. odczytany z bazy) jest wypełnionym szablonem tej wersji: znany
+        szablon, ten sam rodzaj, tekst = szablon z polami (bez nawiasów klamrowych i nowych
+        linii, do 120 znaków na pole), tekst opisowy. Inaczej API go nie pokazuje (recenzja
+        E9, U2: tekst z bazy nie omija kontroli języka F-37)."""
+        t = self.by_id.get(template_id)
+        if t is None or t.kind != kind or len(text) > MAX_TEXT:
+            return False
+        pattern = "".join(
+            re.escape(literal) + ("" if field is None else FIELD_VALUE)
+            for literal, field, _, _ in string.Formatter().parse(t.text)
+        )
+        return re.fullmatch(pattern, text) is not None and not problems(text)
 
     def render(self, template_id: str, **values: str) -> Message:
         t = self.by_id.get(template_id)

@@ -11,3 +11,4 @@ nagłówka: kiedy, źródło i co z ustaleniami zrobiono.
 | [E7-recenzja-P3-compressed.md](E7-recenzja-P3-compressed.md)   | reguła danych kompresji w skryptach kont (P3)    |
 | [E8-audyt.md](E8-audyt.md)                                     | audyt całego E8 po scaleniu dowodu G8p           |
 | [E8-recenzja-install-model.md](E8-recenzja-install-model.md)   | odmowa `install-model.sh` bez przypięcia (audyt) |
+| [E9-recenzja-konta-ocen.md](E9-recenzja-konta-ocen.md)         | konta bazy E9: zapis i odczyt ocen (P8)          |

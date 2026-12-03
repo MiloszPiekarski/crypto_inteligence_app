@@ -100,6 +100,13 @@ def load_walkforward_report() -> dict[str, Any] | None:
     return None if text is None else cast(dict[str, Any], json.loads(text))
 
 
+def load_ml_walkforward() -> dict[str, Any] | None:
+    """Wynik walk-forward `ml_forecaster` (`config/ml_walkforward.json`, z przebiegu
+    `fusion-report`, decyzja właściciela 03.12.2026, P10); None przed przypięciem."""
+    text = _config_text("ml_walkforward.json")
+    return None if text is None else cast(dict[str, Any], json.loads(text))
+
+
 # Model ML (E8): artefakt nie jest w obrazie (kilka MB plików modeli), tylko na wolumenie
 # serwera (`/srv/goatcash/models/ml_forecaster/<id>`, w kontenerze worker tylko do odczytu).
 # Który artefakt jest zaufany, mówi plik `config/ml_forecaster.json` w repo (przypięty

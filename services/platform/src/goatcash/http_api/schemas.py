@@ -65,6 +65,22 @@ class Candle(Model):
     volume: Decimal
 
 
+RiskLevel = Literal["niskie", "podwyższone", "wysokie"]
+Method = Literal["fusion", "best_agent"]
+Code = Annotated[str, Field(pattern=r"^[a-z][a-z_]{1,40}$")]
+AgentName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")]
+
+
+class OverviewAssessment(Model):
+    """Skrót oceny w przeglądzie rynku (pełna ocena: `/v1/assets/{id}/assessment`)."""
+
+    as_of: Timestamp
+    p_up: Probability | None = Field(description="szansa wzrostu w 24 h; null: brak oceny kierunku")
+    method: Method
+    risk_level: RiskLevel
+    regime: Regime | None
+
+
 class OverviewItem(Model):
     """Stan aktywa w przeglądzie rynku (ostatnia świeca 1h ceny referencyjnej)."""
 
@@ -81,10 +97,16 @@ class OverviewItem(Model):
     dq_status: DqStatus | None = Field(
         description="najgorszy status jakości danych giełd pary; null, gdy brak oceny"
     )
+    assessment: OverviewAssessment | None = Field(
+        description="ostatnia ocena aktywa (horyzont 24 h, E9); null, gdy jeszcze jej nie ma"
+    )
 
 
 class MarketOverview(Model):
     items: list[OverviewItem]
+    disclaimer: str = Field(
+        description="informacja o braku porady inwestycyjnej (każda odpowiedź z oceną, F-37)"
+    )
 
 
 class AgentRef(Model):
@@ -204,12 +226,56 @@ class AgentMetrics(Model):
     walk_forward_period: str | None = Field(description="zakres chwil oceny walk-forward (UTC)")
 
 
+class RiskReason(Model):
+    code: Code = Field(description="kod reguły z `fusion/config/risk.yaml`")
+    severity: Literal["krytyczny", "zwykly"]
+    text: str = Field(description="opis powodu z szablonu (komunikat ostrzegawczy)")
+
+
+class Risk(Model):
+    level: RiskLevel = Field(description="poziom ryzyka z reguł E9 (wersja `rules_version`)")
+    reasons: list[RiskReason]
+
+
+class Message(Model):
+    """Komunikat ostrzegawczy albo podpowiedź z szablonu (opisowe, bez porady)."""
+
+    id: Code
+    kind: Literal["ostrzeżenie", "podpowiedź"]
+    text: str
+
+
+class Disagreement(Model):
+    n: int = Field(ge=2, description="liczba agentów z `p_up` (bez punktów odniesienia)")
+    spread: float = Field(ge=0, le=0.5, description="odchylenie standardowe `p_up` agentów")
+    js: float = Field(ge=0, le=1, description="dywergencja Jensena-Shannona (bity)")
+
+
 class Assessment(Model):
+    """Ocena aktywa po fuzji dowodów agentów (E9): kierunek, scenariusze, ryzyko, komunikaty."""
+
     assessment_id: UUID
     asset: Symbol
+    quote: Symbol
     horizon: Horizon
     as_of: Timestamp
-    p_up: Probability
-    quantiles: Quantiles | None
-    regime: str
+    p_up: Probability | None = Field(
+        description="szansa wzrostu w horyzoncie; null, gdy agent potrzebny do oceny łącznej "
+        "nie ma aktualnego dowodu"
+    )
+    method: Method = Field(
+        description="`fusion`: łączenie agentów; `best_agent`: reguła awaryjna (w teście na "
+        "historii fuzja miała gorszy Brier niż najlepszy agent)"
+    )
+    source_agent: AgentName | None = Field(description="agent reguły awaryjnej")
+    quantiles: Quantiles | None = Field(description="kwantyle zwrotu logarytmicznego w horyzoncie")
+    regime: Regime | None
+    risk: Risk
+    messages: list[Message] = Field(min_length=1)
+    disagreement: Disagreement | None = Field(description="null przy mniej niż 2 agentach")
+    missing_agents: list[AgentName] = Field(description="agenci bez aktualnego dowodu")
     evidence_ids: list[UUID] = Field(min_length=1)
+    fusion_version: Annotated[str, Field(pattern=r"^f-[0-9a-f]{16}$")]
+    rules_version: int = Field(ge=1)
+    templates_version: int = Field(ge=1)
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")

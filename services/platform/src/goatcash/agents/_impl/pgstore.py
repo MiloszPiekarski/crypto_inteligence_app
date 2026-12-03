@@ -160,6 +160,18 @@ class PostgresEvidenceStore:
         now_ms: int,
     ) -> bool:
         """Zapis dowodu i jego zdarzenia; False, gdy ten sam dowód już był zapisany."""
+        return self.save_with_id(evidence, pair, correlation_id=correlation_id, now_ms=now_ms)[0]
+
+    def save_with_id(
+        self,
+        evidence: Evidence,
+        pair: Pair,
+        *,
+        correlation_id: Any = None,
+        now_ms: int,
+    ) -> tuple[bool, int, str]:
+        """Jak `save`, plus wiersz i publiczny identyfikator dowodu w bazie (przy duplikacie:
+        już zapisanego dowodu o tej samej treści; ocena E9 wskazuje dowody z bazy)."""
         if evidence.asset != pair.base:
             raise ValueError(f"dowód dla {evidence.asset}, para {pair}")
         agent_id = self._agent_ids[evidence.agent.name]
@@ -196,7 +208,8 @@ class PostgresEvidenceStore:
             ).fetchone()
             if row is None:
                 existing = self._conn.execute(
-                    "SELECT content_hash FROM evidence WHERE agent_id = %s AND agent_version = %s "
+                    "SELECT content_hash, evidence_id, public_id FROM evidence "
+                    "WHERE agent_id = %s AND agent_version = %s "
                     "AND asset_id = %s AND quote_asset_id = %s AND horizon = %s AND as_of = %s",
                     (
                         agent_id,
@@ -211,10 +224,10 @@ class PostgresEvidenceStore:
                     raise EvidenceConflictError(
                         f"{evidence.agent.name} {pair} {evidence.as_of}: inna treść pod tym kluczem"
                     )
-                return False
+                return False, int(existing[1]), str(existing[2])
             event = evidence_published(evidence, correlation_id=correlation_id, now_ms=now_ms)
             self._add_outbox([event])
-        return True
+        return True, int(row[0]), str(evidence.evidence_id)
 
     def _add_outbox(self, events: Sequence[OutboxEvent]) -> None:
         with self._conn.cursor() as cur:

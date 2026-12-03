@@ -35,10 +35,20 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   korekta conformal; ocena ryzyka z `config/risk.yaml`; komunikaty i podpowiedzi
   z `config/messages.yaml` z kontrolą języka; ocena aktywa tylko z aktualnych dowodów;
   walk-forward fuzji i raport `python -m goatcash.fusion report`), job `fusion-report`
-  w `ml-report.yml` (bez sekretów), `gates/G9p.yaml`, „9p” w `gate-next`. Następnie: przebieg
-  `ml-report.yml` za zgodą właściciela (parametry fuzji, progi ryzyka i blok `walk_forward`
-  modelu ML z logu), PR 2 (przypięcie, migracja 0007, worker, konta bazy z recenzentem, API),
-  audyt, PR 3 (domknięcie), drugi przebieg i dowód G9p.
+  w `ml-report.yml` (bez sekretów), `gates/G9p.yaml`, „9p” w `gate-next`. PR 1 scalony
+  (#177, `8158a3e`; CI 47199899583 i `deploy-staging` 47199900201 zielone).
+  **Przebieg `ml-report.yml` 47205605249** (zgoda właściciela 03.12.2026, job `fusion-report`
+  65 min): żaden agent nie ma przewagi nad `baseline_freq` (próg 0,001) w żadnym z 8 foldów,
+  fuzja = kalibracja, Brier 0,2507 wobec 0,2498 `baseline_freq`, więc reguła awaryjna
+  (najlepszy agent `baseline_freq`); kwantyle: pokrycie q05–q95 89,9%, q25–q75 50,9%, pinball
+  o ok. 1,9% lepszy od klimatologii; ryzyko: progi z 2024 (VaR 95% 10,3%, JS 0,0144), poziom
+  `wysokie` w 26% ocen (panika 25% dni); ML w `walk_forward`: Brier 0,2514, ECE 0,0327.
+  Decyzje właściciela 03.12.2026 po raporcie: przypięcie bez zmian, reguła paniki bez zmian,
+  migracja 0007 w dół na pustej tabeli (karta E9). **PR 2** `claude/E9-ocena`: przypięcie,
+  migracja 0007, `assessment.updated` v2, worker, API (`/assessment`, przegląd z oceną, blok
+  ML), konta bazy z niezależną recenzją (`docs/recenzje/E9-recenzja-konta-ocen.md`:
+  zatwierdzam z uwagami, U1–U3 poprawione, U4 z komentarzem, U5 decyzją). Dalej: audyt, PR 3
+  (domknięcie), drugi przebieg `ml-report.yml` i dowód G9p.
 - **Otwarte sprawdzenia z E8 (przeniesione do E9, NIESPRAWDZONE):**
   1. Ciągłość publikacji `ml_forecaster` godzina po godzinie: drugie sprawdzenie komendą
      dowodów (`curl` + `jq`, cztery pary, `as_of` ostatniej pełnej godziny, artefakt
