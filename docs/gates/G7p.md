@@ -140,9 +140,13 @@ przez właściciela przy PR #161 („Zatwierdzam 1–3”, 1.12.2026):
   fakcie: NIESPRAWDZONE w chwili zamknięcia. **R2 sprawdzone 2.12.2026** (zrzut panelu
   Cloudflare od właściciela, bucket `goatcash-staging-backups`, okres 30.11–2.12): 1,88 GB, czyli
   +ok. 1,41 GB względem 467,55 MB (szacunek +2–3 GB; 19% darmowych 10 GB; przyrost obejmuje
-  też zwykłe WAL i kopie z tych dni, a panel może pokazywać stan z opóźnieniem). Rozmiar
-  `feature_values`: sekcja „Rozmiar danych” w raporcie `agents-report.yml` (od PR
-  `claude/E7-rozmiar-danych`), pomiar po jego przebiegu.
+  też zwykłe WAL i kopie z tych dni, a panel może pokazywać stan z opóźnieniem). **Rozmiar
+  `feature_values` sprawdzony 3.12.2026** (sekcja „Rozmiar danych” w raporcie
+  `agents-report.yml`, #172, przebieg 47002897528 na `main` `9f831df`, wynik wklejony przez
+  właściciela): ok. 13,06 mln wierszy, razem 400,9 MB; przed kompresją 2 789,7 MB, po kompresji
+  208,0 MB (192 z 206 chunków skompresowanych), czyli zgodnie z szacunkiem (ok. 2,7 GB przed,
+  0,3–0,5 GB po kompresji). `candles_ref`: 52,5 MB, `evidence`: 4,1 MB, `forecast_outcomes`:
+  0,2 MB; cała baza staging: 607,7 MB.
 - **Domknięcie E7 (po weryfikacji 1.12.2026):** zgody a) pierwsze uruchomienie
   `agents-report.yml` na serwerze (przebieg 46665816860), b) włączenie Trendu, Ryzyka i Reżimu
   na staging przez `params.json` (#168, wdrożenie 46722721936), c) drugi przebieg

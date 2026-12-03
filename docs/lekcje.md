@@ -369,3 +369,11 @@ jak tego unikamy.
   a długi log workera (przeliczenie historii) zależy od czasu → lekcja z E3 obowiązuje w każdym
   nowym sprawdzeniu w skryptach: wynik polecenia najpierw do zmiennej, potem `grep -q <<<`;
   przy czerwonym kroku bez zmiany kodu szukamy przyczyny, zanim uznamy go za chwilowy.
+- `gate-guard` w #172 kończył się `startup_failure` (zero jobów, ponowne uruchomienie
+  odrzucone) bez zmiany w repo: 2.12.2026 GitHub zaczął egzekwować domyślną politykę
+  blokującą `pull_request_target` w repozytoriach publicznych (komunikat widoczny tylko
+  w adnotacji na stronie przebiegu; proxy sesji jej nie pokazuje) → przy `startup_failure`
+  najpierw prosimy właściciela o tekst adnotacji przebiegu; na zmiany platformy pomaga
+  wąska polityka Actions (jeden workflow, jedno zdarzenie) zamiast zmiany wyzwalacza, który
+  otworzyłby lukę z #13; ponowne uruchomienie wymaganego checka bez nowego commitu: zdjęcie
+  i nałożenie etykiety etapu.

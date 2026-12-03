@@ -45,9 +45,12 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   zamknięcia, sprawdzone 2.12.2026 (publiczne API: 6 dowodów z bieżącej godziny, 180
   rozliczonych prognoz `baseline_50`, 0 nierozliczalnych; `G7p.md`). Pełne teksty recenzji
   E7: `docs/recenzje/`. Środowisko `staging` tylko z `main` (API, 2.12.2026). R2 po przeliczeniu cech: 1,88 GB (+ok. 1,41 GB, szacunek +2–3 GB; panel
-  Cloudflare 2.12.2026). Rozmiar `feature_values`: sekcja
-  „Rozmiar danych” w `agents-report.yml` (PR `claude/E7-rozmiar-danych`), pomiar po jego
-  przebiegu; repozytorium było 1.12.2026 przez kilka
+  Cloudflare 2.12.2026). Rozmiar `feature_values` (3.12.2026,
+  `agents-report.yml` przebieg 47002897528): 400,9 MB razem, 2 789,7 MB przed i 208,0 MB po
+  kompresji (192 z 206 chunków), cała baza 607,7 MB, zgodnie z szacunkiem. Od 2.12.2026 GitHub
+  domyślnie blokuje `pull_request_target` w repozytoriach publicznych; `gate-guard` działa
+  dzięki polityce Actions `gate-guard-pull-request-target` (Settings → Actions → Policies,
+  utworzona przez właściciela 2.12.2026). Repozytorium było 1.12.2026 przez kilka
   godzin prywatne, co zablokowało `gate-guard` (pobiera `main` bez poświadczeń); przywrócone
   na publiczne przez właściciela.
 - **E8 (ścieżka pracy):** zakres pracy zakończony, G8p zaliczona 02.12.2026
