@@ -123,14 +123,16 @@ w dokumentacji, nigdy po cichu.
 ## Ograniczenia tej sesji w chmurze (żeby nie tracić czasu)
 - Tylko REST: `gh api`. GraphQL nie działa, więc `gh pr create`/`--label`/`gh repo view` też nie.
   PR: gh api …/pulls; etykieta: gh api …/issues/<nr>/labels. Inne repo GitHuba niedostępne.
-- Brak demona Dockera: testy z testcontainers (marker db/migration, Timescale, Valkey)
-  przechodzą tylko w CI na ubuntu. Lokalnie można postawić Postgres 16 bez Timescale
-  (initdb jako użytkownik postgres w /var/tmp, port 55432, unix_socket_directories='') i
-  redis-server. Schemat z migracji z pominięciem poleceń Timescale/pgvector (atrapa
-  op.execute). Zmienne testów: GOATCASH_TEST_DB_URL, GOATCASH_TEST_VALKEY_URL,
-  GOATCASH_TEST_MIGRATION_DB_URL, GOATCASH_TEST_PG_LOG.
-- api.goatcash.app jest z sesji nieosiągalne: wynik na staging sprawdzam ja w przeglądarce
-  albo bierzesz go z logu deploy-staging.
+- Docker: demona nie ma domyślnie, ale da się go uruchomić (`dockerd` w tle jako root);
+  wtedy testy z testcontainers (marker db/migration: Postgres z Timescale i Valkey z Docker
+  Hub) działają lokalnie, np. `uv run --frozen pytest -m db …`. Obrazy z ghcr.io są
+  zablokowane, więc test Compose (G3) i budowa obrazu platformy działają tylko w CI.
+- api.goatcash.app jest z sesji nieosiągalne: stan staging sprawdzam ja komendami od Ciebie
+  (`curl` + `jq`, bo Cloudflare odrzuca `urllib` Pythona; każda komenda w osobnym bloku,
+  zaczyna się od `cd ~/Documents/Millosz/crypto_app`, z oczekiwanym wynikiem i punktem STOP;
+  macOS: bash 3.2, narzędzia BSD), albo bierzesz wynik z logu workflow.
+- `gate-guard` potrafi paść na chwilowym HTTP 502 API GitHuba: najpierw czytasz przyczynę
+  w logu joba, potem ponawiasz (`gh api -X POST …/actions/runs/<id>/rerun-failed-jobs`).
 - `make gate G=1` w sesji ma 2 oczekiwane FAIL (klucz age, token w zizmor).
 - G3 w CI potrafi chwilowo paść na apt w kontenerze Ubuntu albo na pamięci podręcznej
   ansible-galaxy: najpierw czytasz przyczynę w logu, ponawiasz najwyżej raz.
@@ -301,7 +303,7 @@ przez SSH. Pełna izolacja to osobny użytkownik macOS albo maszyna wirtualna.
 - Zmienne Terraform `observability`: mapowanie z nazw w `.env.local`
   (`docs/runbooks/wymiana-serwera.md`, sekcja „Terraform `observability`”).
 
-## Ograniczenia sesji asystenta w chmurze (stan po E2, 23.11.2026)
+## Ograniczenia sesji asystenta w chmurze (stan po E2, 23.11.2026; aktualizacja E9, 03.12.2026)
 
 Dotyczą sesji w chmurze; w trybie lokalnym większość z nich nie występuje. W ścieżce pracy
 (od 26.11.2026) sesja w chmurze otwiera **właściwy** PR (nie szkic) i nie przygotowuje łatek;
@@ -313,9 +315,20 @@ head branches”).
   artefaktów przebiegów są zablokowane przez proxy sesji (ustawienia sprawdza właściciel).
 - Usuwanie gałęzi `claude/…` przez asystenta kończy się 403: usuwa je właściciel
   (`git push origin --delete …`).
-- Docker Hub jest niedostępny z sesji: testy z obrazem bazy (TimescaleDB) przechodzą
-  dopiero w CI na ubuntu i u właściciela; lokalnie asystent sprawdza SQL na Postgresie 16
-  bez Timescale.
+- **Docker (aktualizacja z E8, zapis 03.12.2026):** demona nie ma domyślnie, ale da się go
+  uruchomić (`dockerd` w tle jako root); wtedy testy z testcontainers (Postgres z Timescale,
+  Valkey z Docker Hub) działają lokalnie (`uv run --frozen pytest -m db …`). Obrazy
+  z ghcr.io są zablokowane przez proxy sesji, więc test Compose (G3) i budowa obrazu
+  platformy działają tylko w CI. (Wcześniej, do E7: Docker Hub niedostępny, lokalnie tylko
+  Postgres 16 bez Timescale.)
+- **Komendy HTTP dla właściciela tylko z `curl` + `jq`** (lekcja E8): Cloudflare przed
+  `api.goatcash.app` odrzuca `urllib` Pythona (403), a `curl` przechodzi. Komendy testowane
+  przed podaniem (atrapa API, bash i sh; macOS: bash 3.2, narzędzia BSD).
+- **`gate-guard` i chwilowe HTTP 502 API GitHuba:** wymagane sprawdzenie potrafi paść na
+  odpowiedzi 502 z API (błąd chwilowy, bez zmiany w repo); najpierw przyczyna w logu joba
+  (`gh api …/actions/jobs/<id>/logs`), potem ponowienie nieudanych jobów
+  (`gh api -X POST …/actions/runs/<id>/rerun-failed-jobs`); przy `startup_failure` zob. lekcję
+  E8 o polityce `pull_request_target`.
 - GitHub (poza podłączonym repo) jest niedostępny z powłoki sesji: wersje akcji i narzędzi
   sprawdzać przez dokumentację i CI.
 - Szkic PR testowy musi mieć bazę na aktualnym `main` (gałąź oparta na niescalonym commicie

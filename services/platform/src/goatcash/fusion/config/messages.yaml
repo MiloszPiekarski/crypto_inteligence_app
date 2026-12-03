@@ -1,0 +1,57 @@
+# Komunikaty ostrzegawcze i podpowiedzi z szablonów, bez LLM (roadmapa E9, ścieżka pracy,
+# punkt 5; F-37). Wyłącznie opisowe: bez trybu rozkazującego i słów decyzyjnych (kontrola
+# `goatcash.fusion._impl.language`, test słownikowy G9p). Pola w nawiasach klamrowych
+# wypełnia ocena (liczby po polsku, z przecinkiem). Kody ostrzeżeń = kody reguł ryzyka
+# (`risk.yaml`). Informacja o braku porady (`disclaimer`) jest w każdej odpowiedzi z oceną;
+# tekst jak baner `baner-porady` z makiet E12a (`docs/praca/gui/ekrany.md`).
+version: 1
+disclaimer: "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
+messages:
+  - id: dq_niedostepne
+    kind: ostrzeżenie
+    text: "Dane rynkowe pary {asset} są nieaktualne albo niedostępne (status: {dq_status}), więc ocena opiera się na niepełnych danych."
+  - id: dq_obnizona
+    kind: ostrzeżenie
+    text: "Dane rynkowe pary {asset} mają obniżoną jakość (status: {dq_status}); wyniki analizy mogą być mniej wiarygodne."
+  - id: dq_nieznana
+    kind: ostrzeżenie
+    text: "Status jakości danych pary {asset} jest nieznany; wyniki analizy mogą być mniej wiarygodne."
+  - id: panika
+    kind: ostrzeżenie
+    text: "Model reżimu rynku rozpoznaje reżim paniki: silne spadki przy wysokiej zmienności."
+  - id: rezim_brak
+    kind: ostrzeżenie
+    text: "Brak aktualnej oceny reżimu rynku; ocena ryzyka jest niepełna."
+  - id: var_wysoki
+    kind: ostrzeżenie
+    text: "Ryzyko spadku jest podwyższone: VaR 95% na 24 h wynosi {var_95} i przekracza próg {var_threshold} (90% dni okresu odniesienia miało niższą wartość)."
+  - id: var_brak
+    kind: ostrzeżenie
+    text: "Brak aktualnej oceny zmienności (VaR); ocena ryzyka jest niepełna."
+  - id: niezgoda_wysoka
+    kind: ostrzeżenie
+    text: "Agenci wyraźnie różnią się w ocenie kierunku (rozrzut szansy wzrostu: {spread} pkt proc.)."
+  - id: niezgoda_brak
+    kind: ostrzeżenie
+    text: "Za mało agentów z oceną kierunku, by ocenić ich zgodność."
+  - id: metoda_fuzja
+    kind: podpowiedź
+    text: "Ocena łączna łączy agentów: {agents}."
+  - id: metoda_agent
+    kind: podpowiedź
+    text: "Ocena łączna pochodzi od agenta {agent}: w teście na historii łączenie agentów nie dało niższego błędu (Brier)."
+  - id: metoda_czestosc
+    kind: podpowiedź
+    text: "Żaden agent nie przewidywał kierunku w 24 h lepiej niż częstość wzrostów z historii, więc ocena łączna jest równa tej częstości."
+  - id: blisko_rzutu_moneta
+    kind: podpowiedź
+    text: "Szansa wzrostu w 24 h ({p_up}) jest blisko rzutu monetą."
+  - id: brak_agenta
+    kind: podpowiedź
+    text: "Ocena bez agenta {agent} (brak aktualnego dowodu)."
+  - id: brak_oceny_kierunku
+    kind: podpowiedź
+    text: "Brak oceny kierunku: dowód agenta {agent} potrzebny do oceny łącznej nie jest aktualny."
+  - id: scenariusze
+    kind: podpowiedź
+    text: "Według modelu zwrot w 24 h mieści się między {q05} a {q95} z prawdopodobieństwem ok. 90%."

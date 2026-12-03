@@ -1,0 +1,213 @@
+"""Komunikaty i podpowiedzi: 0 szablonów z trybem rozkazującym albo słowami decyzyjnymi
+(G9p, check `templates`; F-37), informacja o braku porady (sposób prezentacji wyników).
+
+Słownik testu jest niezależny od listy w module (`language.py`): słowa decyzyjne z karty E9
+(„kup”, „sprzedaj”, „wejdź”, „zamknij”) i ich odmiany, słowa porady i formy rozkazujące
+zapisane tutaj, sprawdzane w każdym szablonie i w komunikatach wypełnionych wartościami.
+Kontrola modułu ma też przykłady pozytywne (musi wykryć) i negatywne (nie może zgłosić).
+"""
+
+from __future__ import annotations
+
+import re
+from importlib.resources import files
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from fu_helpers import RULES, TEMPLATES
+
+from goatcash.fusion.api import (
+    HINTS,
+    TemplateError,
+    number,
+    parse_templates,
+    percent,
+    problems,
+)
+
+ROOT = Path(__file__).resolve().parents[4]
+FORBIDDEN_STEMS = (
+    "kup",
+    "kupi",
+    "kupuj",
+    "sprzeda",
+    "wejd",
+    "wejś",
+    "wchodź",
+    "zamkn",
+    "zamyk",
+    "otwórz",
+    "trzymaj",
+    "inwestuj",
+    "zainwest",
+)
+FORBIDDEN_WORDS = (
+    "warto",
+    "należy",
+    "powinieneś",
+    "powinnaś",
+    "powinien",
+    "radzimy",
+    "zalecamy",
+    "polecamy",
+    "sprawdź",
+    "rozważ",
+    "uważaj",
+    "poczekaj",
+    "zobacz",
+    "pamiętaj",
+)
+WORD = re.compile(r"[a-ząćęłńóśźż]+")
+
+
+def raw_templates() -> dict[str, Any]:
+    text = files("goatcash.fusion").joinpath("config/messages.yaml").read_text("utf-8")
+    return yaml.safe_load(text)
+
+
+def dictionary_violations(text: str) -> list[str]:
+    out = ["!"] if "!" in text else []
+    for w in WORD.findall(text.lower()):
+        if w.startswith(FORBIDDEN_STEMS) or w in FORBIDDEN_WORDS:
+            out.append(w)
+    return out
+
+
+def test_zero_templates_with_decision_words_or_imperative() -> None:
+    doc = raw_templates()
+    texts = [m["text"] for m in doc["messages"]]
+    assert len(texts) == len({m["id"] for m in doc["messages"]}) >= 16
+    bad = {m["id"]: dictionary_violations(m["text"]) for m in doc["messages"]}
+    assert {k: v for k, v in bad.items() if v} == {}
+    assert {m["id"]: problems(m["text"]) for m in doc["messages"] if problems(m["text"])} == {}
+
+
+SAMPLE_VALUES = {
+    "asset": "BTC",
+    "dq_status": "degraded",
+    "var_95": "6,2%",
+    "var_threshold": "5,1%",
+    "spread": "8,4",
+    "agents": "historical, ml_forecaster, trend",
+    "agent": "trend",
+    "p_up": "51%",
+    "q05": "−4,3%",
+    "q95": "4,8%",
+}
+
+
+def test_every_template_renders_descriptively() -> None:
+    for t in TEMPLATES.by_id.values():
+        names = [n for n in SAMPLE_VALUES if "{" + n + "}" in t.text]
+        msg = TEMPLATES.render(t.id, **{n: SAMPLE_VALUES[n] for n in names})
+        assert "{" not in msg.text
+        assert dictionary_violations(msg.text) == []
+
+
+def test_every_risk_rule_has_warning_and_all_hints_exist() -> None:
+    for rule in RULES.rules:
+        assert TEMPLATES.by_id[rule.code].kind == "ostrzeżenie"
+    for hint in HINTS:
+        assert TEMPLATES.by_id[hint].kind == "podpowiedź"
+
+
+def test_disclaimer_equals_gui_banner() -> None:
+    """Informacja o braku porady = baner `baner-porady` z makiet E12a (jeden tekst)."""
+    gui = (ROOT / "docs/praca/gui/komponenty.md").read_text("utf-8")
+    banner = re.search(r"„(To nie jest porada inwestycyjna\.[^”]+)”", gui)
+    assert banner is not None
+    assert TEMPLATES.disclaimer == " ".join(banner.group(1).split())
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Kup BTC teraz.",
+        "Sprzedaj część.",
+        "Wejdź w rynek.",
+        "Zamknij pozycję.",
+        "Warto poczekać na spadek.",
+        "Rozważ zmniejszenie zaangażowania.",
+        "Obserwujcie rynek uważnie.",
+        "Powinieneś ograniczyć ryzyko.",
+        "Zainwestuj w ETH.",
+        "Trzymaj do końca dnia.",
+        "Sygnał na long.",
+        "Rynek rośnie!",
+        "Sprawdźcie zmienność.",
+        "Działajmy ostrożnie.",
+        "Należy zachować ostrożność.",
+        "Analizuj dane.",
+        "Zaczekaj z decyzją.",
+    ],
+)
+def test_language_control_detects_decisions_and_imperatives(text: str) -> None:
+    assert problems(text), text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Szansa wzrostu w 24 h (51%) jest blisko rzutu monetą.",
+        "Dzisiaj zmienność jest wyższa niż w 90% dni okresu odniesienia.",
+        "Tego rodzaj sygnału model nie rozpoznaje.",
+        "Przy takim wzroście ryzyko spadku też rośnie.",
+        "Agenci wyraźnie różnią się w ocenie kierunku.",
+    ],
+)
+def test_language_control_accepts_descriptive_text(text: str) -> None:
+    assert problems(text) == []
+
+
+def _doc_with(text: str) -> dict[str, Any]:
+    doc = raw_templates()
+    doc["messages"][0]["text"] = text
+    return doc
+
+
+@pytest.mark.parametrize("bad", ["Kup {asset} teraz.", "Rozważ sprzedaż {asset}.", "Uwaga!"])
+def test_loading_rejects_non_descriptive_template(bad: str) -> None:
+    with pytest.raises(TemplateError, match="nie jest opisowy"):
+        parse_templates(_doc_with(bad), [r.code for r in RULES.rules])
+
+
+def test_rendering_rejects_values_with_decision_words() -> None:
+    with pytest.raises(TemplateError, match="nie jest opisowy"):
+        TEMPLATES.render("brak_agenta", agent="kupuj")
+
+
+def test_rendering_requires_exact_fields() -> None:
+    with pytest.raises(TemplateError, match="pola"):
+        TEMPLATES.render("brak_agenta")
+    with pytest.raises(TemplateError, match="brak szablonu"):
+        TEMPLATES.render("nie_ma")
+
+
+def test_loading_requires_warning_for_each_rule_and_hints_and_disclaimer() -> None:
+    codes = [r.code for r in RULES.rules]
+    doc = raw_templates()
+    doc["messages"] = [m for m in doc["messages"] if m["id"] != "panika"]
+    with pytest.raises(TemplateError, match="panika"):
+        parse_templates(doc, codes)
+    doc = raw_templates()
+    doc["messages"] = [m for m in doc["messages"] if m["id"] != "scenariusze"]
+    with pytest.raises(TemplateError, match="scenariusze"):
+        parse_templates(doc, codes)
+    doc = raw_templates()
+    doc["disclaimer"] = "Informacja."
+    with pytest.raises(TemplateError, match="porada inwestycyjna"):
+        parse_templates(doc, codes)
+    doc = raw_templates()
+    doc["messages"][0]["kind"] = "rozkaz"
+    with pytest.raises(TemplateError, match="zły rodzaj"):
+        parse_templates(doc, codes)
+
+
+def test_polish_number_formatting() -> None:
+    assert percent(0.0321) == "3,2%"
+    assert percent(-0.05) == "−5,0%"
+    assert percent(-0.00001) == "0,0%"  # bez „−0,0%”
+    assert percent(0.5149, 0) == "51%"
+    assert number(8.44, 1) == "8,4"

@@ -348,6 +348,27 @@ def test_ml_report_training_job_has_no_token() -> None:
         assert forbidden not in train
 
 
+def test_fusion_report_job_has_no_secrets_token_or_permissions() -> None:
+    """Dowód G9p (E9, decyzja P4): job `fusion-report` liczy fuzję na migawce świec z joba
+    `dane` bez sekretów, tokena, środowiska i uprawnień (jak job trenujący `ml-report`)."""
+    wf = load_wf("ml-report.yml")
+    job = job_by_name(wf, "fusion-report")
+    assert job["needs"] == "dane"
+    assert "environment" not in job
+    assert job["permissions"] == {}
+    text = yaml.safe_dump(job)
+    for forbidden in ("github.token", "GITHUB_TOKEN", "GH_TOKEN", "secrets.", "ssh", "id-token"):
+        assert forbidden not in text
+    steps = cast(list[dict[str, object]], job["steps"])
+    checkout = next(s for s in steps if "checkout" in str(s.get("uses")))
+    assert cast(dict[str, object], checkout["with"])["persist-credentials"] is False
+    runs = "\n".join(str(s.get("run", "")) for s in steps)
+    assert "python -m goatcash.fusion report" in runs
+    assert "--until auto" in runs
+    assert "set -o pipefail" in runs
+    assert "continue-on-error" not in text
+
+
 def test_worker_mounts_models_read_only() -> None:
     """Audyt E8 (D5, M38): worker czyta artefakty modelu ML tylko do odczytu; zapisuje je
     wyłącznie install-model.sh (po weryfikacji), nie proces workera."""
