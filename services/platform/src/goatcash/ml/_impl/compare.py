@@ -25,7 +25,7 @@ from goatcash.features.api import Pair
 from goatcash.ledger.api import Forecast, ForecastKey, Metrics, Settlement, compute_metrics, settle
 from goatcash.ml._impl.artifact import AGENT_NAME, AGENT_VERSION
 from goatcash.ml._impl.labels import DAY_MS
-from goatcash.ml._impl.metrics import auc
+from goatcash.ml._impl.metrics import BRIER_MARGIN, auc, brier_advantage
 from goatcash.ml._impl.models import CONTRACT_LEVELS, columns
 from goatcash.ml._impl.pipeline import Predictions
 
@@ -151,13 +151,23 @@ def render(rows: Sequence[Row], *, data_hash: str, window: str) -> str:
             f" {_p(a.coverage_90)} / {_p(m.coverage_90)} |"
             f" {_p(a.coverage_50)} / {_p(m.coverage_50)} |"
         )
-    out += ["", "Wnioski (Brier, niższy = lepszy; bez testu istotności w ścieżce pracy):", ""]
+    out += [
+        "",
+        "Wnioski (Brier, niższy = lepszy; przewaga od różnicy"
+        f" {_f(BRIER_MARGIN, 3)}, bez testu istotności w ścieżce pracy):",
+        "",
+    ]
     for r in rows:
         a, m = r.agent_metrics.brier, r.model_metrics.brier
         if a is None or m is None:
             out.append(f"- `{r.agent}`: brak `p_up` (tylko kwantyle), porównanie pinball.")
-        elif m < a:
+        elif brier_advantage(m, a):
             out.append(f"- `{r.agent}`: model lepszy o {_f(a - m)} (N = {r.n}).")
+        elif m < a:
+            out.append(
+                f"- `{r.agent}`: **brak przewagi modelu**: różnica {_f(a - m)} poniżej progu"
+                f" {_f(BRIER_MARGIN, 3)} ({_f(m)} vs {_f(a)}, N = {r.n})."
+            )
         else:
             out.append(f"- `{r.agent}`: **brak przewagi modelu** ({_f(m)} vs {_f(a)}, N = {r.n}).")
     if not rows:

@@ -98,7 +98,12 @@ def train_main(args: argparse.Namespace) -> int:
     from goatcash.ml._impl.dataset import build_dataset  # noqa: PLC0415
     from goatcash.ml._impl.export import auto_until, parquet_source  # noqa: PLC0415
     from goatcash.ml._impl.pipeline import GRID, TrainConfig, run  # noqa: PLC0415
-    from goatcash.ml._impl.report import SECTIONS, missing_sections, render  # noqa: PLC0415
+    from goatcash.ml._impl.report import (  # noqa: PLC0415
+        SECTIONS,
+        missing_sections,
+        out_of_sample_calibration,
+        render,
+    )
     from goatcash.ml._impl.splits import SplitConfig  # noqa: PLC0415
 
     out = Path(args.out)
@@ -122,7 +127,19 @@ def train_main(args: argparse.Namespace) -> int:
     artifact = save(result, out / "artifact", commit=args.commit)
     extra = compare_e7(source, result, args.commit) if args.compare_e7 else ""
     text = render(result, run=args.run, commit=args.commit, extra=extra)
-    text += f"\nArtefakt `ml_forecaster`: `{artifact.artifact_id}` (manifest w artefakcie).\n"
+    experimental = out_of_sample_calibration(result).experimental
+    # Pełny SHA-256 manifestu: przypięcie wymaga go w `agents/config/ml_forecaster.json`
+    # (lekcja E8: z sesji nie da się pobrać artefaktu przebiegu, więc musi być w raporcie).
+    text += (
+        f"\nArtefakt `ml_forecaster`: `{artifact.artifact_id}`, SHA-256 manifestu"
+        f" `{artifact.manifest_sha256}`.\n\n"
+        "Przypięcie (`agents/config/ml_forecaster.json`, tylko po przeglądzie raportu):\n\n"
+        "```json\n"
+        f'{{"artifact_id": "{artifact.artifact_id}",'
+        f' "manifest_sha256": "{artifact.manifest_sha256}",'
+        f' "experimental": {"true" if experimental else "false"}}}\n'
+        "```\n"
+    )
     (out / "raport.md").write_text(text, encoding="utf-8")
     print(text)
     missing = missing_sections(text, (*SECTIONS, *((COMPARE,) if args.compare_e7 else ())))

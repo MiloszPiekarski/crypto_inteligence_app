@@ -115,6 +115,10 @@ agents:
       parach (purging 24 h, przerwa embarga, zbiór zamknięty 6 miesięcy); szansa wzrostu
       po kalibracji izotonicznej, kwantyle zwrotu w 24 h z korektą conformal (CQR). Model
       z artefaktu przypiętego w config/ml_forecaster.json; bez artefaktu agent wyłączony.
+      Wynik na zbiorze zamkniętym (6 miesięcy, docs/praca/raport-ml-24h.md): brak przewagi
+      w kierunku nad częstością wzrostów (Brier 0,2498 jak punkt odniesienia, AUC 0,527;
+      prognozy prawie stałe), kwantyle lepsze od klimatologii (pinball o 3,9%, pokrycie
+      q10–q90 82,8%). Eksperymentalny: ECE powyżej 0,05 w 6 z 10 foldów walk-forward.
     horizons: ["1d"]
     required_features:
       [

@@ -269,3 +269,13 @@ def test_unparsable_model_with_consistent_manifest_disables_agent(
     found, reason = load_ml_artifact(MlConfig(full[:16], None, full), tmp_path)
     assert found is None
     assert "odrzucony" in reason
+
+
+def test_ml_description_states_result_honestly() -> None:
+    # Audyt E8, D3: `/v1/agents` pokazuje opis z rejestru; przy przypiętym artefakcie opis mówi
+    # wprost o braku przewagi w kierunku i statusie eksperymentalnym (jak raport G8p).
+    spec = next(s for s in load_registry() if s.kind == "ml")
+    cfg = load_ml_config()
+    if cfg.artifact_id is not None:
+        assert "brak przewagi" in spec.description
+        assert ("Eksperymentalny" in spec.description) == bool(cfg.experimental)

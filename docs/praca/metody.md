@@ -302,7 +302,8 @@ tylko wiersze z t + 24 h ≤ U i obiema świecami (luka = brak etykiety, bez int
 sama funkcja co feature store i agenci E7) ze świec `candles_ref`; braki (status inny niż
 `ok`) zostają jako NaN, które LightGBM obsługuje sam. Panel wszystkich par, jeden model.
 Hash świec (SHA-256 czasu i bitów OHLCV, definicja jak `data_hash` E7) i hash zbioru (cechy,
-etykiety, definicja etykiety, wersja `fs-1p`, granica U) są w manifeście modelu i raporcie.
+obie etykiety: zwrot i kierunek, definicja etykiety, wersja `fs-1p`, nazwy cech i par,
+granica U) są w manifeście modelu i raporcie (kierunek w hashu od audytu 03.12.2026).
 
 **Strażnik wycieku (cecha-pułapka).** Każda cecha pochodzi od dostawcy, który liczy ją
 z `MarketView` i podaje chwilę dostępności wartości. Trzy warstwy: (1) kontrola dat:
@@ -310,7 +311,10 @@ dostępność > t w którymkolwiek wierszu → odrzucenie; (2) test obcięcia: w
 t dostawca liczony z danych do t musi zwrócić tylko wiersze ≤ t i wartość w t bit w bit
 równą wartości z pełnej historii; (3) strażnik statystyczny na danych rozwojowych (nigdy na
 zbiorze zamkniętym): AUC pojedynczej cechy poza [0,2; 0,8] → podejrzenie wycieku. Każda
-warstwa łapie inny wariant pułapki z przyszłym zwrotem (test G8p).
+warstwa łapie inny wariant pułapki z przyszłym zwrotem (test G8p). Granica warstwy 3: łapie
+tylko wyciek silny; wyciek częściowy (np. zwrot następnej godziny, AUC ok. 0,6, albo przyszły
+zwrot z szumem, AUC ok. 0,7) przechodzi ją i łapią go wyłącznie warstwy 1 i 2, czyli
+dostawca cechy liczący z `MarketView` (audyt E8; test dokumentujący granicę).
 
 **Walidacja walk-forward.** Zbiór zamknięty: wiersze od 00:00 UTC dnia U − 182 dni (ostatnie
 6 miesięcy); używany raz, do oceny w raporcie. Wiersze rozwojowe: t + 24 h ≤ początek zbioru
@@ -343,21 +347,32 @@ q05–q95, q25–q75; metryki główne na prognozach z `as_of` o 00:00 UTC (okna
 Brier, log-loss i ECE liczą funkcje Forecast Ledger E7 (jedno źródło definicji). Porównanie:
 punkty odniesienia E8 (stała 0,5, częstość wzrostów w treningu, kwantyle bezwarunkowe) oraz
 `baseline_50`, `baseline_freq` i agenci E7 z ich walk-forward na tych samych świecach (ten sam
-hash) i wspólnych (aktyw, dzień) z 00:00 UTC; prognozy modelu rozliczane przez Ledger E7. Model z ECE > 0,05 jest
-eksperymentalny; brak przewagi raportujemy wprost (w fuzji E9 waga 0).
+hash) i wspólnych (aktyw, dzień) z 00:00 UTC; prognozy modelu rozliczane przez Ledger E7.
+Przewaga w Brierze dopiero od różnicy 0,001 (niżej: „bez różnicy”; to nie test istotności,
+tylko zabezpieczenie przed ogłaszaniem przewagi z różnicy na czwartym miejscu po przecinku).
+Status eksperymentalny jak w E7: ECE > 0,05 na połączonych prognozach poza próbą (walidacja
+wszystkich foldów i zbiór zamknięty, 00:00 UTC), nie na samym zbiorze zamkniętym (audyt E8).
+Brak przewagi raportujemy wprost (w fuzji E9 waga 0).
 
 **Agent `ml_forecaster`.** Dowód `Evidence` v1 z artefaktu (pliki tekstowe LightGBM i
 manifest JSON z hashami, seedem, commitem i wersjami bibliotek; bez pickle; SHA-256 każdego
 pliku sprawdzane przy wczytaniu). Dane tylko przez `MarketView`; brak świecy w ostatniej
-godzinie albo mniej niż połowa cech z wartością = brak dowodu (jawny stan).
+godzinie albo mniej niż połowa cech z wartością = brak dowodu (jawny stan). Artefakt to
+model produkcyjny: te same wybrane parametry, ale uczony ponownie na wszystkich wierszach
+z etykietą znaną w U (także z okresu zbioru zamkniętego), z fragmentem kalibracji na końcu
+historii. Wyniki niżej dotyczą modelu rozwojowego (uczonego bez zbioru zamkniętego);
+kalibracja artefaktu nie ma oceny poza próbą, sprawdza ją dopiero Ledger na prognozach
+na żywo.
 
 **Wyniki (02.12.2026, zbiór zamknięty 2026-06-03 – 2026-12-01, 20 par, prognozy z 00:00
 UTC, N = 3640).** Kierunek: Brier 0,2498 (stała 0,5: 0,2500; częstość wzrostów: 0,2498),
 AUC 0,527, ECE 0,0199, czyli brak przewagi nad punktem odniesienia; model jest prawie stały
-(99,8% prognoz p_up ≤ 0,5), czyli w praktyce odtwarza bazową częstość wzrostów. Agent nie jest
-eksperymentalny (ECE ≤ 0,05). Kwantyle: pinball 0,00796 wobec 0,00828 klimatologii (−3,9%),
+(99,8% prognoz p_up ≤ 0,5), czyli w praktyce odtwarza bazową częstość wzrostów. ECE
+zbioru zamkniętego 0,0199, ale w 6 z 10 foldów walk-forward powyżej 0,05, więc agent jest
+oznaczony jako eksperymentalny (decyzja właściciela 03.12.2026; ECE połączonej próby dla
+tego artefaktu nie jest znane, liczy je kod od audytu E8). Kwantyle: pinball 0,00796 wobec 0,00828 klimatologii (−3,9%),
 pokrycie q10–q90 82,8% (cel 75–85%), q05–q95 91,0%, q25–q75 54,2%. W foldach walk-forward
-wyniki są niestabilne (AUC 0,465–0,552, pokrycie q10–q90 76,7–87,7%). Wniosek zgodny z E7:
+wyniki są niestabilne (AUC 0,465–0,552, ECE 0,017–0,087, pokrycie q10–q90 76,7–87,7%). Wniosek zgodny z E7:
 na cechach `fs-1p` kierunek 24 h jest nieprzewidywalny lepiej niż częstość bazowa, a wartość
 dodana modelu ogranicza się do zakresu zmian (kwantyle).
 

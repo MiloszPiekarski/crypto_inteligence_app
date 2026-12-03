@@ -15,6 +15,7 @@ WORK="$(mktemp -d)"
 PROJECT="g3cs$$"
 GOOD="sha-0000000000000000000000000000000000000001"
 BAD="sha-0000000000000000000000000000000000000002"
+PINNED_IMG="sha-0000000000000000000000000000000000000003"
 REPO_IMAGE="ghcr.io/miloszpiekarski/goatcash-platform"
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
 fail() { echo "  FAIL $*" >&2; exit 1; }
@@ -35,7 +36,7 @@ dc() { (cd "$WORK/compose" && GOATCASH_IMAGE_TAG="${TAG:-$GOOD}" docker compose 
 cleanup() {
   dc run --rm --no-deps -T --entrypoint sh postgres -c 'rm -rf /test-repo/*' >/dev/null 2>&1 || true
   dc down -v --remove-orphans >/dev/null 2>&1 || true
-  docker image rm "$REPO_IMAGE:$GOOD" "$REPO_IMAGE:$BAD" >/dev/null 2>&1 || true
+  docker image rm "$REPO_IMAGE:$GOOD" "$REPO_IMAGE:$BAD" "$REPO_IMAGE:$PINNED_IMG" >/dev/null 2>&1 || true
   rm -rf "$WORK" || true
 }
 trap cleanup EXIT
@@ -107,27 +108,47 @@ grep -q "worker: start" <<<"$WORKER_LOG" || fail "worker: brak startu w logu"
 grep -q "worker: agent ml_forecaster wyłączony: " <<<"$WORKER_LOG" \
   || fail "worker: brak jawnego wyłączenia agenta ml_forecaster"
 ok "worker: agent ml_forecaster wyłączony z powodem (brak artefaktu)"
-# E8: install-model.sh w prawdziwym obrazie: artefakt trenowany na runnerze (dane syntetyczne),
-# weryfikacja w jednorazowym kontenerze worker (LightGBM z libgomp, SHA-256, identyfikator),
-# instalacja na wolumenie; zmieniony plik = odmowa i nic nie zostaje na wolumenie.
+# E8: install-model.sh w prawdziwym obrazie: artefakt trenowany na runnerze (dane syntetyczne).
+# Obraz z repo przypina inny artefakt: odmowa przed rozpakowaniem (audyt E8), nic na wolumenie.
+# Obraz pochodny przypinający testowy artefakt: zmieniony plik = odmowa ml-check (LightGBM
+# z libgomp, SHA-256) i nic na wolumenie; poprawny = weryfikacja, instalacja, restart workera.
 ML_SHA="$(uv run --frozen python scripts/ml_test_artifact.py "$WORK/ml-art" | tail -1)"
 [[ "$ML_SHA" =~ ^[0-9a-f]{64}$ ]] || fail "artefakt testowy: zły SHA-256 manifestu '$ML_SHA'"
 ML_ID="${ML_SHA:0:16}"
+ML_PIN="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["manifest_sha256"] or "brak")' \
+  services/platform/src/goatcash/agents/config/ml_forecaster.json)"
+install_model() { (cd "$WORK/compose" && ./install-model.sh); }
+if { echo "$ML_SHA"; tar -C "$WORK/ml-art" -cf - .; } | install_model > "$WORK/ml-other.log" 2>&1; then
+  fail "install-model.sh przyjął artefakt, którego obraz nie przypina"
+fi
+grep -qF "obraz przypina '$ML_PIN', nie $ML_SHA" "$WORK/ml-other.log" || fail "install-model.sh: brak powodu odmowy"
+[ -z "$(ls -A "$WORK/models/ml_forecaster")" ] || fail "odmowa zostawiła pliki na wolumenie"
+mkdir -p "$WORK/pin"
+printf '{"artifact_id": "%s", "manifest_sha256": "%s", "experimental": false}\n' "$ML_ID" "$ML_SHA" \
+  > "$WORK/pin/ml_forecaster.json"
+{
+  echo "FROM $REPO_IMAGE:$GOOD"
+  echo "USER root"
+  echo "COPY ml_forecaster.json /tmp/ml_forecaster.json"
+  echo "RUN python -c \"import shutil; from importlib.resources import files; shutil.copy('/tmp/ml_forecaster.json', str(files('goatcash.agents').joinpath('config/ml_forecaster.json')))\" && rm /tmp/ml_forecaster.json"
+  echo "USER goatcash"
+} > "$WORK/pin/Dockerfile"
+docker build -q -t "$REPO_IMAGE:$PINNED_IMG" "$WORK/pin" >/dev/null
+echo "$PINNED_IMG" > "$WORK/compose/.image-tag"
 cp -R "$WORK/ml-art" "$WORK/ml-bad"
 printf ' ' >> "$WORK/ml-bad/q50.txt"
-if { echo "$ML_SHA"; tar -C "$WORK/ml-bad" -cf - .; } | (cd "$WORK/compose" && ./install-model.sh) > "$WORK/ml-bad.log" 2>&1; then
+if { echo "$ML_SHA"; tar -C "$WORK/ml-bad" -cf - .; } | install_model > "$WORK/ml-bad.log" 2>&1; then
   fail "install-model.sh przyjął zmieniony artefakt"
 fi
 [ ! -e "$WORK/models/ml_forecaster/$ML_ID" ] || fail "zmieniony artefakt został na wolumenie"
-{ echo "$ML_SHA"; tar -C "$WORK/ml-art" -cf - .; } | (cd "$WORK/compose" && ./install-model.sh) > "$WORK/ml.log" 2>&1 \
+{ echo "$ML_SHA"; tar -C "$WORK/ml-art" -cf - .; } | install_model > "$WORK/ml.log" 2>&1 \
   || { tail -20 "$WORK/ml.log" >&2; fail "install-model.sh"; }
 grep -q "ml-check: artefakt $ML_ID poprawny (manifest $ML_SHA)" "$WORK/ml.log" || fail "install-model.sh: brak weryfikacji w obrazie"
 [ -f "$WORK/models/ml_forecaster/$ML_ID/manifest.json" ] || fail "artefakt nie trafił na wolumen"
-# Obraz przypina inny artefakt (z repo) albo żaden: bez restartu workera, z powodem.
-ML_PIN="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["manifest_sha256"] or "brak")' \
-  services/platform/src/goatcash/agents/config/ml_forecaster.json)"
-grep -qF "obraz przypina '$ML_PIN', nie $ML_SHA" "$WORK/ml.log" || fail "install-model.sh: brak powodu braku restartu"
-ok "install-model.sh: zmieniony artefakt odrzucony, poprawny zweryfikowany w obrazie i zainstalowany"
+grep -q "worker zrestartowany, agent ml_forecaster z artefaktem $ML_ID" "$WORK/ml.log" \
+  || fail "install-model.sh: brak restartu workera dla przypiętego artefaktu"
+echo "$GOOD" > "$WORK/compose/.image-tag"
+ok "install-model.sh: odmowa bez przypięcia, zmieniony artefakt odrzucony, przypięty zweryfikowany i zainstalowany, worker zrestartowany"
 for s in ingest worker; do
   if grep -qF "$PW" <<<"$(dc exec -T "$s" env)"; then fail "$s ma w środowisku hasło konta postgres"; fi
 done

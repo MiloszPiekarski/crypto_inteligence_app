@@ -42,11 +42,12 @@ def _off(*_: object) -> None:
     """Mutacja: wyłączona warstwa strażnika."""
 
 
-def _future(view: MarketView, pair: Pair) -> pl.DataFrame:
+def _future(view: MarketView, pair: Pair, hours: int = 24, sign: float = 1.0) -> pl.DataFrame:
     bars = view.bars(pair)
+    ret = pl.col("close").shift(-hours).log() - pl.col("close").log()
     return bars.select(
         (pl.col("ts") + H).alias("as_of"),
-        (pl.col("close").shift(-24).log() - pl.col("close").log()).fill_null(np.nan).alias(TRAP),
+        (sign * ret).fill_null(np.nan).alias(TRAP),
     )
 
 
@@ -78,9 +79,11 @@ class RawColumnTrap:
     name = "trap-column"
     columns = (TRAP,)
 
-    def __init__(self, source: InMemoryRefSource, end: int) -> None:
+    def __init__(
+        self, source: InMemoryRefSource, end: int, hours: int = 24, sign: float = 1.0
+    ) -> None:
         full = MarketView(source, end)
-        self._values = {p: _future(full, p) for p in source.pairs()}
+        self._values = {p: _future(full, p, hours, sign) for p in source.pairs()}
 
     def frame(self, view: MarketView, pair: Pair) -> pl.DataFrame:
         f = self._values[pair].filter(pl.col("as_of") <= view.as_of_ms)
@@ -168,6 +171,31 @@ def test_column_trap_rejected_by_statistical_guard(source: InMemoryRefSource) ->
     assert set(screened.feature_names) == set(data.feature_names) - {TRAP}
     # mutacja: strażnik z progiem 1,0 (wyłączony) przepuszcza pułapkę
     assert TRAP in screen_leaks(data, dev, threshold=1.0).feature_names
+
+
+def test_negative_trap_rejected_by_statistical_guard(source: InMemoryRefSource) -> None:
+    # Strażnik jest dwustronny: ujemny przyszły zwrot (AUC ≈ 0) też jest wyciekiem
+    # (audyt E8, M20).
+    data = built(source, RawColumnTrap(source, until(DAYS), sign=-1.0))
+    dev = dev_mask(data)
+    j = data.feature_names.index(TRAP)
+    fin = np.isfinite(data.X[dev, j])
+    assert auc(data.X[dev, j][fin], data.y[dev][fin]) < 0.01
+    screened = screen_leaks(data, dev)
+    assert screened.rejected[TRAP].startswith("warstwa 3 (strażnik statystyczny)")
+
+
+def test_weak_leak_passes_statistical_guard(source: InMemoryRefSource) -> None:
+    # Granica warstwy 3 (opisana w `G8p.md` i `metody.md`; audyt E8, D2): łapie tylko wyciek
+    # silny, AUC pojedynczej cechy poza [0,2; 0,8]. Zwrot następnej godziny (część przyszłego
+    # zwrotu 24 h) ma AUC ok. 0,6 i przechodzi; taki wyciek łapią tylko warstwy 1 i 2, czyli
+    # dostawca cechy liczący z `MarketView` i uczciwie podający dostępność.
+    data = built(source, RawColumnTrap(source, until(DAYS), hours=1))
+    dev = dev_mask(data)
+    j = data.feature_names.index(TRAP)
+    fin = np.isfinite(data.X[dev, j])
+    assert 0.55 < auc(data.X[dev, j][fin], data.y[dev][fin]) < 0.8
+    assert TRAP in screen_leaks(data, dev).feature_names
 
 
 def test_pipeline_trains_without_trap_and_reports_it(source: InMemoryRefSource) -> None:

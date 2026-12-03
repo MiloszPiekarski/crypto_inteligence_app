@@ -377,3 +377,25 @@ jak tego unikamy.
   wąska polityka Actions (jeden workflow, jedno zdarzenie) zamiast zmiany wyzwalacza, który
   otworzyłby lukę z #13; ponowne uruchomienie wymaganego checka bez nowego commitu: zdjęcie
   i nałożenie etykiety etapu.
+- Raport bramki G8p podawał „29 z 30” i „31 z 32” wykrytych mutacji, a niezależny audyt
+  (42 własne mutacje) znalazł 18 przeżywających, w tym wybór hiperparametrów na zbiorze
+  zamkniętym i CQR na danych uczących; to powtórka lekcji z audytu E7 → zestaw mutacji
+  budującego nie jest dowodem pokrycia; każda warstwa ochrony ma test z atrapą, która
+  zapisuje, na jakich wierszach uczono i oceniano (bez LightGBM), a liczbę mutacji podajemy
+  z opisem zestawu.
+- Test „zbiór zamknięty nie wpływa na wybór” działał na siatce 2 kombinacji, w której obie
+  wersje danych wybierały to samo, więc wybór po zbiorze zamkniętym przechodził → test
+  wyboru musi mieć dane, w których walidacja i zbiór zamknięty wskazują różne kombinacje.
+- Status „eksperymentalny” opisany jako „jak w E7” był liczony na innej próbie (tylko zbiór
+  zamknięty zamiast wszystkich prognoz walk-forward), a model publikowany nie był modelem
+  ocenianym → przy „jak w X” sprawdzamy kod X, a w raporcie piszemy, którego modelu dotyczą
+  liczby.
+- Komenda dla właściciela z `urllib` Pythona dostała 403 od Cloudflare przed API, a `curl`
+  przechodził → komendy HTTP dla właściciela piszemy z `curl` (testowanym wcześniej na tym
+  API), nie z innym klientem.
+- Heredoc z poleceniem zawierającym własny `<<EOF` zakończył się w środku i reszta wykonała
+  się jako polecenia powłoki (bez skutków, zmienne były puste) → dłuższe edycje plików przez
+  plik skryptu, nie przez zagnieżdżone heredoki.
+- `docker compose run` czyta stdin: w skrypcie, któremu dane przychodzą na stdin, każde
+  wywołanie kontenera przed odczytem danych dostaje `</dev/null` (atrapa `docker` w teście
+  czyta stdin, więc brak przekierowania wychodzi w teście).

@@ -4,7 +4,8 @@ Logika skryptu bez serwera: na wejściu tylko pełny SHA-256 manifestu (64 znaki
 z limitem rozmiaru i tylko z 9 oczekiwanymi plikami zwykłymi (bez dowiązań, katalogów,
 `../`, ścieżek absolutnych i nazw ze spacją), weryfikacja w kontenerze (atrapa: kod wyjścia)
 przed atomowym przeniesieniem, sprzątanie katalogu tymczasowego po błędzie, idempotencja (bez
-SIGPIPE u nadawcy), restart workera tylko dla artefaktu przypiętego w obrazie (ten sam SHA-256).
+SIGPIPE u nadawcy), odmowa przed rozpakowaniem, gdy obraz nie przypina tego SHA-256 (audyt E8),
+restart workera po sprawdzeniu przypiętego artefaktu na wolumenie.
 Prawdziwe wczytanie artefaktu w obrazie sprawdza test Compose (G3). Ustalenia recenzji
 bezpieczeństwa: docs/gates/G8p.md.
 """
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import io
 import os
+import shutil
 import subprocess
 import tarfile
 from pathlib import Path
@@ -31,6 +33,8 @@ FILES = [
 ]
 FAKE_DOCKER = """#!/usr/bin/env bash
 echo "$*" >> "$FAKE_LOG"
+# Jak prawdziwe `docker compose run`: kontener czyta stdin (bez </dev/null zjadłby archiwum).
+case "$*" in *"compose run"*) cat >/dev/null ;; esac
 case "$*" in
   *"--dir /incoming"*)
     # Kontener (uid 10001) musi móc czytać montowany katalog i artefakt.
@@ -40,7 +44,9 @@ case "$*" in
     for f in "$src"/*/*; do [ "$(mode "$f")" = 644 ] || exit 3; done
     exit "${FAKE_CHECK:-0}" ;;
   *"ml-check --id"*) exit "${FAKE_MOUNTED:-0}" ;;
-  *"load_ml_config"*) printf 'log kontenera\\r\\n%s\\r\\n' "${FAKE_PINNED_SHA:-}" ;;
+  *"load_ml_config"*)
+    [ -z "${FAKE_PIN_FAIL:-}" ] || exit 125
+    printf 'log kontenera\\r\\n%s\\r\\n' "${FAKE_PINNED_SHA:-}" ;;
   *"ml-check"*) exit "${FAKE_PINNED_CHECK:-0}" ;;
   *) exit 0 ;;
 esac
@@ -95,6 +101,15 @@ def prepare(tmp: Path) -> tuple[Path, dict[str, str]]:
     bindir.mkdir(exist_ok=True)
     (bindir / "docker").write_text(FAKE_DOCKER)
     (bindir / "docker").chmod(0o755)
+    # Rozpakowanie i katalog tymczasowy zapisują wywołanie (potem prawdziwe narzędzie), żeby
+    # test odmowy sprawdzał wprost, że nic z archiwum nie zostało ruszone (recenzja, M16).
+    for tool in ("tar", "mktemp"):
+        real = shutil.which(tool)
+        assert real is not None
+        (bindir / tool).write_text(
+            f'#!/usr/bin/env bash\necho "{tool} $*" >> "$FAKE_LOG"\nexec {real} "$@"\n'
+        )
+        (bindir / tool).chmod(0o755)
     log = tmp / "docker.log"
     log.unlink(missing_ok=True)
     env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "FAKE_LOG": str(log)}
@@ -127,6 +142,15 @@ def leftovers(tmp: Path) -> list[str]:
 
 def restarted(calls: list[str]) -> bool:
     return any(c.endswith("restart worker") for c in calls)
+
+
+def beyond_pin_check(calls: list[str]) -> list[str]:
+    """Wywołania Dockera poza odczytem przypięcia z obrazu (ten nie dotyka archiwum)."""
+    return [c for c in calls if "load_ml_config" not in c and not c.startswith(("tar ", "mktemp "))]
+
+
+def unpacked(calls: list[str]) -> bool:
+    return any(c.startswith(("tar ", "mktemp ")) for c in calls)
 
 
 @pytest.mark.parametrize(
@@ -166,14 +190,69 @@ def test_installs_after_check_and_restarts_when_pinned(tmp_path: Path, dot: bool
     assert restarted(calls[check:])
 
 
-def test_other_pin_no_restart(tmp_path: Path) -> None:
-    """Obraz przypina inny artefakt: zainstalowany, ale worker bez restartu (z powodem)."""
-    for pinned in (OTHER, ""):
+def test_other_pin_refused_before_unpacking(tmp_path: Path) -> None:
+    """Obraz przypina inny artefakt albo żaden (audyt E8): odmowa z kodem 3, zanim archiwum
+    zostanie rozpakowane i sprawdzone parserem LightGBM; nic nie zostaje na wolumenie."""
+    for pinned in (OTHER, "", SHA[:-1] + "0"):
         proc, calls = run(tmp_path, SHA, archive(FILES), FAKE_PINNED_SHA=pinned)
-        assert proc.returncode == 0, proc.stderr
-        assert not restarted(calls)
-        assert b"obraz przypina" in proc.stdout
-        assert (pinned or "brak").encode() in proc.stdout
+        assert proc.returncode == 3, proc.stderr
+        assert b"obraz przypina" in proc.stderr
+        assert (pinned or "brak").encode() in proc.stderr
+        assert beyond_pin_check(calls) == []
+        assert not unpacked(calls)  # odmowa przed katalogiem tymczasowym i rozpakowaniem
+        assert leftovers(tmp_path) == []
+
+
+def test_other_pin_refused_also_for_existing_artifact(tmp_path: Path) -> None:
+    """Artefakt już jest na wolumenie, obraz przypina inny: też odmowa (kod 3), bez restartu
+    i bez zmian na wolumenie (recenzja, M17)."""
+    run(tmp_path, SHA, archive(FILES), FAKE_PINNED_SHA=SHA)
+    target = tmp_path / "models" / "ml_forecaster" / ID / "q50.txt"
+    before = target.read_bytes()
+    proc, calls = run(tmp_path, SHA, archive(FILES), FAKE_PINNED_SHA=OTHER)
+    assert proc.returncode == 3, proc.stderr
+    assert beyond_pin_check(calls) == []
+    assert target.read_bytes() == before
+
+
+def test_pin_read_failure_drains_stdin(tmp_path: Path) -> None:
+    """Błąd odczytu przypięcia (np. obraz nie startuje): kod 1 z powodem, nadawca bez SIGPIPE,
+    nic nie rozpakowane (recenzja)."""
+    script, env = prepare(tmp_path)
+    proc = subprocess.run(
+        [
+            "/bin/bash",
+            "-c",
+            'set -uo pipefail; { printf "%s\\n" "$SHA"; head -c 16777216 /dev/zero; } | "$S";'
+            ' echo "${PIPESTATUS[0]} ${PIPESTATUS[1]}"',
+        ],
+        capture_output=True,
+        env={**env, "SHA": SHA, "S": str(script), "FAKE_PIN_FAIL": "1"},
+        timeout=60,
+        check=False,
+    )
+    assert proc.stdout.strip() == b"0 1", proc.stderr
+    assert "przypięcia".encode() in proc.stderr
+    assert not unpacked(calls_of(tmp_path))
+
+
+def test_refusal_drains_stdin_no_sigpipe(tmp_path: Path) -> None:
+    """Odmowa przy dużym strumieniu (jak w ml-model.yml): skrypt czyta strumień do końca, więc
+    nadawca kończy się normalnie (0), a nie przez SIGPIPE (141); kod skryptu 3."""
+    script, env = prepare(tmp_path)
+    proc = subprocess.run(
+        [
+            "/bin/bash",
+            "-c",
+            'set -uo pipefail; { printf "%s\\n" "$SHA"; head -c 16777216 /dev/zero; } | "$S";'
+            ' echo "${PIPESTATUS[0]} ${PIPESTATUS[1]}"',
+        ],
+        capture_output=True,
+        env={**env, "SHA": SHA, "S": str(script), "FAKE_PINNED_SHA": OTHER},
+        timeout=60,
+        check=False,
+    )
+    assert proc.stdout.strip() == b"0 3", proc.stderr
 
 
 def test_pinned_check_failure_is_an_error(tmp_path: Path) -> None:
@@ -231,29 +310,31 @@ def _raw_tar(entries: list[tuple[str, bytes]]) -> bytes:
     ],
 )
 def test_rejects_unexpected_archive(tmp_path: Path, data: bytes) -> None:
-    proc, calls = run(tmp_path, SHA, data)
+    proc, calls = run(tmp_path, SHA, data, FAKE_PINNED_SHA=SHA)
     assert proc.returncode != 0
     assert leftovers(tmp_path) == []
     assert not (tmp_path / "models" / "evil.txt").exists()
-    assert calls == []  # bez weryfikacji i bez restartu
+    assert beyond_pin_check(calls) == []  # bez weryfikacji i bez restartu
 
 
 def test_rejects_oversized_archive(tmp_path: Path) -> None:
     data = archive(FILES)
-    proc, calls = run(tmp_path, SHA, data, GOATCASH_MODEL_MAX_BYTES=str(len(data) - 1))
+    proc, calls = run(
+        tmp_path, SHA, data, GOATCASH_MODEL_MAX_BYTES=str(len(data) - 1), FAKE_PINNED_SHA=SHA
+    )
     assert proc.returncode != 0
     assert b"wi\xc4\x99ksze ni\xc5\xbc" in proc.stderr
     assert leftovers(tmp_path) == []
-    assert calls == []
-    proc, _ = run(tmp_path, SHA, data, GOATCASH_MODEL_MAX_BYTES=str(len(data)))
+    assert beyond_pin_check(calls) == []
+    proc, _ = run(tmp_path, SHA, data, GOATCASH_MODEL_MAX_BYTES=str(len(data)), FAKE_PINNED_SHA=SHA)
     assert proc.returncode == 0, proc.stderr
 
 
 def test_idempotent_existing_artifact(tmp_path: Path) -> None:
-    run(tmp_path, SHA, archive(FILES), FAKE_PINNED_SHA=OTHER)
+    run(tmp_path, SHA, archive(FILES), FAKE_PINNED_SHA=SHA)
     target = tmp_path / "models" / "ml_forecaster" / ID / "q50.txt"
     before = target.read_bytes()
-    proc, calls = run(tmp_path, SHA, archive(FILES), FAKE_PINNED_SHA=OTHER)
+    proc, calls = run(tmp_path, SHA, archive(FILES), FAKE_PINNED_SHA=SHA)
     assert proc.returncode == 0, proc.stderr
     assert b"ju\xc5\xbc jest" in proc.stdout
     assert target.read_bytes() == before
@@ -263,7 +344,7 @@ def test_idempotent_existing_artifact(tmp_path: Path) -> None:
 
 def test_existing_artifact_drains_stdin_no_sigpipe(tmp_path: Path) -> None:
     """Ponowna instalacja z dużym strumieniem jak w ml-model.yml (pipefail): kod 0 nadawcy."""
-    run(tmp_path, SHA, archive(FILES), FAKE_PINNED_SHA=OTHER)
+    run(tmp_path, SHA, archive(FILES), FAKE_PINNED_SHA=SHA)
     script, env = prepare(tmp_path)
     proc = subprocess.run(
         [
@@ -272,7 +353,7 @@ def test_existing_artifact_drains_stdin_no_sigpipe(tmp_path: Path) -> None:
             'set -euo pipefail; { printf "%s\\n" "$SHA"; head -c 16777216 /dev/zero; } | "$S"',
         ],
         capture_output=True,
-        env={**env, "SHA": SHA, "S": str(script), "FAKE_PINNED_SHA": OTHER},
+        env={**env, "SHA": SHA, "S": str(script), "FAKE_PINNED_SHA": SHA},
         timeout=60,
         check=False,
     )

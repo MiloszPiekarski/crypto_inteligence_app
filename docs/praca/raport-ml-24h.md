@@ -148,8 +148,10 @@ Artefakt `ml_forecaster`: `200e2fe1ac3240eb` (manifest w artefakcie).
   w kierunku 24 h na tych danych. W fuzji (E9) agent bez przewagi dostaje wagę 0.
 - **Model kierunku jest prawie stały.** 99,8% prognoz `p_up` ≤ 0,5; 3633 z 3640 w koszyku
   [0,4; 0,5) ze średnim p 0,457 przy częstości wzrostów 0,476 w tym koszyku (sekcja 4);
-  kalibracja izotoniczna spłaszczyła sygnał do okolic częstości z fragmentu kalibracji. ECE 0,0199 ≤ 0,05, więc agent nie jest
-  eksperymentalny, ale dobra kalibracja wynika tu z braku rozróżniania, a nie z trafności.
+  kalibracja izotoniczna spłaszczyła sygnał do okolic częstości z fragmentu kalibracji.
+  ECE zbioru zamkniętego 0,0199, ale dobra kalibracja wynika tu z braku rozróżniania, a nie
+  z trafności, a w 6 z 10 foldów ECE przekracza 0,05 (sekcja 2). Status agenta: patrz
+  „Uzupełnienie po audycie” niżej (eksperymentalny).
 - **Kwantyle: niewielka przewaga nad klimatologią.** Pinball 0,00796 wobec 0,00828 (−3,9%),
   przedział q10–q90 węższy (0,0868 wobec 0,0901) przy pokryciu 82,8% (w celu 75–85%,
   nominalnie 80%); q05–q95 91,0% (nominalnie 90%), q25–q75 54,2% (nominalnie 50%). Na tle
@@ -159,3 +161,22 @@ Artefakt `ml_forecaster`: `200e2fe1ac3240eb` (manifest w artefakcie).
   kombinacjami siatki (log-loss 0,6957–0,6968).
 - **Ograniczenia:** jak w sekcji 6 raportu; dodatkowo jeden przebieg (jeden seed, jedna
   granica danych) i 20 par.
+
+## Uzupełnienie po audycie E8 (03.12.2026)
+
+Raport wyżej (sekcje 1–6 i 3a) jest wynikiem przebiegu 46952483165 bez zmian. Niezależny
+audyt (`docs/recenzje/E8-audyt.md`) i decyzje właściciela 03.12.2026 (`docs/gates/G8p.md`,
+sekcja „Audyt E8”) zmieniają jego odczyt w trzech miejscach:
+
+- **Status agenta: eksperymentalny.** Wniosek „ECE 0,0199 ≤ 0,05” w sekcji 5 dotyczy samego
+  zbioru zamkniętego. E7 ocenia status na wszystkich prognozach walk-forward, a ECE modelu
+  przekracza 0,05 w 6 z 10 foldów (0,0563, 0,0765, 0,0658, 0,0866, 0,0815, 0,0759); ECE
+  połączonej próby dla tego przebiegu nie jest znane (kod raportu liczy je od audytu).
+  Przypięcie ma `experimental: true`.
+- **Przewaga w sekcji 3a:** „model lepszy o 0,0002” wobec `baseline_50` i `trend` to według
+  reguły dodanej po audycie (próg 0,001, bez testu istotności) „bez różnicy”; przewaga nad
+  `historical` (0,0086) zostaje.
+- **Publikowany model to nie model z tego raportu:** artefakt `200e2fe1ac3240eb` ma te same
+  parametry, ale jest uczony ponownie na wszystkich danych (także z okresu zbioru
+  zamkniętego). Liczby z sekcji 3 i 4 dotyczą modelu rozwojowego; kalibrację artefaktu
+  sprawdzi dopiero Ledger na prognozach na żywo.

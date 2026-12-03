@@ -15,6 +15,7 @@ dowód jako model `Evidence` (Pydantic, reguły spoza schematu) i dokument kontr
 from __future__ import annotations
 
 import json
+import math
 import random
 import uuid
 from datetime import datetime
@@ -45,6 +46,7 @@ from goatcash.ml.api import (
     run,
     save,
 )
+from goatcash.ml.api import InsufficientDataError as MlInsufficientDataError
 
 DAYS = 400
 ROOT = Path(__file__).resolve().parents[4]
@@ -305,6 +307,18 @@ def test_artifact_has_no_pickle(artifact_dir: Path) -> None:
     )
     for f in artifact_dir.iterdir():
         f.read_bytes().decode("utf-8")  # tylko tekst
+
+
+def test_at_least_half_of_features_required(artifact: Artifact) -> None:
+    # `metody.md`, sekcja 5: mniej niż połowa cech z wartością = brak dowodu (jawny stan;
+    # audyt E8, M26). Granica liczona z liczby cech artefaktu: ⌈n/2⌉ wystarcza, o jedną mniej nie.
+    names = artifact.feature_names
+    need = (len(names) + 1) // 2
+    enough = dict.fromkeys(names[:need], 0.0)
+    assert predict_one(artifact, enough).features_with_value == need
+    too_few = {n: (0.0 if i < need - 1 else math.nan) for i, n in enumerate(names)}
+    with pytest.raises(MlInsufficientDataError, match="za mało cech"):
+        predict_one(artifact, too_few)
 
 
 def test_agent_equals_ml_inference(source: InMemoryRefSource, artifact: Artifact) -> None:
