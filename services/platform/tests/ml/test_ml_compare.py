@@ -163,3 +163,27 @@ def test_cli_train_with_e7_comparison(tmp_path: Path) -> None:
     assert SECTION in report
     assert report.index(SECTION) < report.index("## 4. Kalibracja")
     assert "`trend`" in report
+
+
+def test_compare_advantage_requires_margin(result: TrainResult, agents: list[Settlement]) -> None:
+    # Audyt E8, D4: „model lepszy o 0,0002” to nie przewaga (próg 0,001, bez testu istotności).
+    rows = compare(
+        ml_settlements(result.holdout, result.data.pairs),
+        agents,
+        start_ms=result.plan.holdout_start_ms,
+        end_ms=until(DAYS),
+    )
+    row = next(r for r in rows if r.agent == "baseline_50")
+    a = row.agent_metrics.brier
+    assert a is not None
+    tiny = replace(row, model_metrics=replace(row.model_metrics, brier=a - 2e-4))
+    line = next(
+        ln
+        for ln in render([tiny], data_hash="x", window="t").splitlines()
+        if ln.startswith("- `baseline_50`")
+    )
+    assert "**brak przewagi modelu**" in line
+    assert "poniżej progu" in line
+    clear = replace(row, model_metrics=replace(row.model_metrics, brier=a - 0.002))
+    text = render([clear], data_hash="x", window="t")
+    assert "- `baseline_50`: model lepszy o 0,0020" in text

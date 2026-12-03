@@ -139,8 +139,8 @@ agents-db-test: ## Dowody, worker i Evaluator na Postgresie z Timescale, konto g
 ml-determinism-test: ## ML: dwa treningi z tym samym hashem danych i seedem = identyczne predykcje (G8p, F-14)
 	uv run pytest --no-cov services/platform/tests/ml/test_ml_determinism.py
 
-ml-leakage-test: ## ML: cecha-pułapka odrzucona, etykieta po horyzoncie, purging, embargo, zbiór zamknięty (G8p)
-	uv run pytest --no-cov services/platform/tests/ml/test_ml_leakage.py services/platform/tests/ml/test_ml_splits.py
+ml-leakage-test: ## ML: cecha-pułapka odrzucona, etykieta po horyzoncie, purging, embargo, zbiór zamknięty, przepływ danych w treningu (G8p)
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_leakage.py services/platform/tests/ml/test_ml_splits.py services/platform/tests/ml/test_ml_pipeline_flow.py
 
 ml-signal-noise-test: ## ML: AUC > 0,6 na sygnale, AUC w [0,45; 0,55] na szumie (G8p)
 	uv run pytest --no-cov -s services/platform/tests/ml/test_ml_signal_noise.py

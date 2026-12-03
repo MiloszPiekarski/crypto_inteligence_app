@@ -6,6 +6,10 @@ punktów odniesienia (Brier, log-loss, AUC, ECE, pinball, pokrycie q10–q90 z c
 q05–q95 i q25–q75), tabela kalibracji, wnioski (także „brak przewagi”) i ograniczenia.
 Metryki główne na podzbiorze bez nakładania (prognozy z `as_of` o 00:00 UTC, jak w E7);
 metryki ze wszystkich godzin z adnotacją. Wszystkie chwile w UTC.
+
+Status „eksperymentalny” (ECE > 0,05) liczony jak w E7: ECE połączonych prognoz poza próbą
+(walidacja wszystkich foldów walk-forward i zbiór zamknięty, 00:00 UTC), nie tylko zbioru
+zamkniętego (audyt E8, P2). Przewaga w Brierze dopiero od różnicy `BRIER_MARGIN` (D4).
 """
 
 from __future__ import annotations
@@ -19,7 +23,17 @@ import numpy as np
 import numpy.typing as npt
 
 from goatcash.ml._impl.labels import DAY_MS
-from goatcash.ml._impl.metrics import EXPERIMENTAL_ECE, auc, brier, coverage, ece, log_loss, pinball
+from goatcash.ml._impl.metrics import (
+    BRIER_MARGIN,
+    EXPERIMENTAL_ECE,
+    auc,
+    brier,
+    brier_advantage,
+    coverage,
+    ece,
+    log_loss,
+    pinball,
+)
 from goatcash.ml._impl.models import CONTRACT_LEVELS, QUANTILE_LEVELS, columns
 from goatcash.ml._impl.pipeline import Predictions, Reference, TrainResult, grid_means
 
@@ -104,6 +118,34 @@ def midnight(pred: Predictions) -> npt.NDArray[np.bool_]:
 
 
 @dataclass(frozen=True, slots=True)
+class Calibration:
+    """ECE połączonych prognoz poza próbą (foldy + zbiór zamknięty, 00:00 UTC), jak w E7."""
+
+    n: int
+    ece: float
+
+    @property
+    def experimental(self) -> bool:
+        return self.ece > EXPERIMENTAL_ECE
+
+
+def out_of_sample_calibration(result: TrainResult) -> Calibration:
+    ps: list[FloatArray] = []
+    ys: list[npt.NDArray[np.int8]] = []
+    for f in result.folds:
+        if f.chosen is None:
+            raise ValueError(f"fold {f.index}: brak prognoz wybranej kombinacji")
+        m = midnight(f.chosen)
+        ps.append(f.chosen.p_up[m])
+        ys.append(f.chosen.y[m])
+    m = midnight(result.holdout)
+    ps.append(result.holdout.p_up[m])
+    ys.append(result.holdout.y[m])
+    p, y = np.concatenate(ps), np.concatenate(ys)
+    return Calibration(int(p.shape[0]), ece(p, y)[0] if p.shape[0] else math.nan)
+
+
+@dataclass(frozen=True, slots=True)
 class Comparison:
     label: str
     mask_name: str
@@ -155,28 +197,40 @@ def _quant_rows(c: Comparison) -> list[str]:
     ]
 
 
-def conclusions(main: Comparison) -> list[str]:
+def conclusions(main: Comparison, calibration: Calibration) -> list[str]:
     m, best_ref = main.model, min(main.const.brier, main.freq.brier)
     lines: list[str] = []
-    if math.isfinite(m.brier) and m.brier < best_ref:
+    if brier_advantage(m.brier, best_ref):
         lines.append(
             f"- Kierunek: Brier modelu {fmt(m.brier)} jest niższy od najlepszego punktu"
             f" odniesienia E8 ({fmt(best_ref)}): przewaga {fmt(best_ref - m.brier)}"
-            " (bez testu istotności w ścieżce pracy)."
+            f" (co najmniej {fmt(BRIER_MARGIN, 3)}; bez testu istotności w ścieżce pracy)."
+        )
+    else:
+        why = (
+            f"różnica {fmt(best_ref - m.brier)} poniżej progu {fmt(BRIER_MARGIN, 3)}"
+            if math.isfinite(m.brier) and m.brier < best_ref
+            else "model nie jest lepszy"
+        )
+        lines.append(
+            f"- Kierunek: **brak przewagi** nad punktem odniesienia ({why}): Brier modelu"
+            f" {fmt(m.brier)}, najlepszy punkt odniesienia E8 {fmt(best_ref)}. Wynik raportowany"
+            " uczciwie; w fuzji (E9) agent bez przewagi nad punktem odniesienia dostaje wagę 0."
+        )
+    rule = (
+        f"ECE połączonych prognoz poza próbą (foldy walk-forward i zbiór zamknięty, 00:00 UTC,"
+        f" N = {calibration.n}) {fmt(calibration.ece)}"
+    )
+    if calibration.experimental:
+        lines.append(
+            f"- Kalibracja: {rule} > {fmt(EXPERIMENTAL_ECE, 2)}: agent **eksperymentalny**"
+            f" (reguła jak w E7); ECE na samym zbiorze zamkniętym {fmt(m.ece)}."
         )
     else:
         lines.append(
-            f"- Kierunek: **brak przewagi** nad punktem odniesienia: Brier modelu {fmt(m.brier)},"
-            f" najlepszy punkt odniesienia E8 {fmt(best_ref)}. Wynik raportowany uczciwie;"
-            " w fuzji (E9) agent gorszy od punktu odniesienia dostaje wagę 0."
+            f"- Kalibracja: {rule} ≤ {fmt(EXPERIMENTAL_ECE, 2)} (reguła jak w E7); ECE na samym"
+            f" zbiorze zamkniętym {fmt(m.ece)}."
         )
-    if math.isfinite(m.ece) and m.ece > EXPERIMENTAL_ECE:
-        lines.append(
-            f"- Kalibracja: ECE {fmt(m.ece)} > {fmt(EXPERIMENTAL_ECE, 2)}: agent"
-            " **eksperymentalny** (jak w E7)."
-        )
-    else:
-        lines.append(f"- Kalibracja: ECE {fmt(m.ece)} ≤ {fmt(EXPERIMENTAL_ECE, 2)}.")
     cov = main.model_q.cov_80
     lo, hi = COVERAGE_TARGET
     verdict = "w celu" if lo <= cov <= hi else "**poza celem**"
@@ -319,7 +373,15 @@ def render(result: TrainResult, *, run: str = "lokalnie", commit: str = "", extr
             f"| [{fmt(lo, 1)}; {fmt(lo + 0.1, 1)}{']' if b.index == LAST_BIN else ')'} | {b.n} |"
             f" {fmt(b.mean_p, 3)} | {fmt(b.freq_up, 3)} |"
         )
-    out += ["", SECTIONS[4], "", *conclusions(main), ""]
+    calibration = out_of_sample_calibration(result)
+    out += [
+        "",
+        f"ECE połączonych prognoz poza próbą (walidacja foldów i zbiór zamknięty, 00:00 UTC,"
+        f" N = {calibration.n}): {fmt(calibration.ece)}; status agenta:"
+        f" {'**eksperymentalny**' if calibration.experimental else 'nie eksperymentalny'}"
+        f" (ECE > {fmt(EXPERIMENTAL_ECE, 2)} = eksperymentalny, jak w E7).",
+    ]
+    out += ["", SECTIONS[4], "", *conclusions(main, calibration), ""]
     out += [
         SECTIONS[5],
         "",
@@ -329,8 +391,14 @@ def render(result: TrainResult, *, run: str = "lokalnie", commit: str = "", extr
         "- Etykiety godzinowe nakładają się (24 h): metryki główne na 00:00 UTC; korekta"
         " conformal zakłada wymienność danych, której szereg czasowy nie spełnia, więc"
         " pokrycie na zbiorze zamkniętym może odbiegać od nominalnego.",
-        "- Bez testu istotności różnic (Diebold-Mariano: ścieżka produktu) i bez retreningu w"
-        " czasie zbioru zamkniętego (model uczony raz, na danych rozwojowych).",
+        "- Bez testu istotności różnic (Diebold-Mariano: ścieżka produktu); model oceniany na"
+        " zbiorze zamkniętym jest uczony raz, na danych rozwojowych, bez retreningu w jego"
+        " trakcie.",
+        "- Artefakt agenta `ml_forecaster` to inny model: te same wybrane parametry, ale uczony"
+        " ponownie na wszystkich wierszach z etykietą znaną w `until` (także z okresu zbioru"
+        " zamkniętego), z własnym fragmentem kalibracji na końcu historii. Metryki z sekcji 3 i 4"
+        " dotyczą modelu rozwojowego; kalibracja artefaktu nie ma oceny poza próbą (sprawdzi ją"
+        " dopiero Ledger na prognozach na żywo).",
         "",
         "Czas obliczeń: "
         + ", ".join(f"{k} {fmt(v, 1)} s" for k, v in sorted(result.timings.items()))

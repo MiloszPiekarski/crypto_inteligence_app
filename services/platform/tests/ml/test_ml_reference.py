@@ -28,6 +28,7 @@ from goatcash.ml.api import (
     QUANTILE_LEVELS,
     DirectionModel,
     Isotonic,
+    QuantileModel,
     adjust,
     auc,
     brier,
@@ -271,6 +272,31 @@ def test_isotonic_fitted_on_calibration_fragment_only() -> None:
     assert np.array_equal(model.isotonic.y, ref.y)
     on_fit = Isotonic.fit(model.raw(x_fit), y_fit)
     assert not np.array_equal(model.isotonic.y, on_fit.y)
+
+
+def test_cqr_offsets_fitted_on_calibration_fragment_only() -> None:
+    # Korekta conformal na osobnym fragmencie (roadmapa E8, zakres 5; audyt E8, M13). Wzorzec
+    # liczony niezależnie (pętla po wierszach, statystyka pozycyjna k = ⌈(1 − α)(n + 1)⌉), bez
+    # `conformal_offset`. Zwroty kalibracji przesunięte o +0,05: poprawka z danych uczących
+    # byłaby bliska zera, z kalibracji ≈ 0,05, więc pomyłka fragmentu jest widoczna.
+    rng = np.random.default_rng(5)
+    x_fit, x_cal = rng.normal(size=(3000, 2)), rng.normal(size=(600, 2))
+    r_fit = 0.01 * x_fit[:, 0] + 0.01 * rng.normal(size=3000)
+    r_cal = 0.01 * x_cal[:, 0] + 0.01 * rng.normal(size=600) + 0.05
+    model = QuantileModel.fit(
+        x_fit, r_fit, x_cal, r_cal, {"num_leaves": 7, "learning_rate": 0.1, "min_data_in_leaf": 50},
+        seed=1, threads=1, rounds=30,
+    )  # fmt: skip
+    raw = model.raw(x_cal)
+    for lo_level, hi_level in INTERVALS:
+        lo, hi = raw[:, QUANTILE_LEVELS.index(lo_level)], raw[:, QUANTILE_LEVELS.index(hi_level)]
+        scores = sorted(max(float(lo[i] - r_cal[i]), float(r_cal[i] - hi[i])) for i in range(600))
+        coverage_nominal = Fraction(round((hi_level - lo_level) * 100), 100)
+        k = math.ceil(coverage_nominal * 601)
+        expected = scores[k - 1]
+        got = model.offsets[interval_key(lo_level, hi_level)]
+        assert got == pytest.approx(expected, abs=1e-12)
+        assert got > 0.03  # przesunięcie kalibracji widoczne w poprawce
 
 
 def test_p_up_clipped_to_avoid_certainty() -> None:

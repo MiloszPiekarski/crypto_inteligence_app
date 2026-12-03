@@ -37,12 +37,14 @@ from goatcash.ml._impl.labels import (
     label_known_at,
 )
 from goatcash.ml._impl.metrics import (
+    BRIER_MARGIN,
     ECE_EDGES,
     EXPERIMENTAL_ECE,
     LOG_LOSS_EPS,
     CalibrationBin,
     auc,
     brier,
+    brier_advantage,
     coverage,
     ece,
     ece_bins,
@@ -83,8 +85,10 @@ from goatcash.ml._impl.pipeline import (
 from goatcash.ml._impl.report import (
     COVERAGE_TARGET,
     SECTIONS,
+    Calibration,
     midnight,
     missing_sections,
+    out_of_sample_calibration,
     render,
 )
 from goatcash.ml._impl.splits import (
@@ -102,6 +106,7 @@ __all__ = [
     "AGENT_NAME",
     "AGENT_VERSION",
     "BASE_PARAMS",
+    "BRIER_MARGIN",
     "CONTRACT_LEVELS",
     "COVERAGE_TARGET",
     "DAY_MS",
@@ -125,6 +130,7 @@ __all__ = [
     "SECTIONS",
     "Artifact",
     "ArtifactIntegrityError",
+    "Calibration",
     "CalibrationBin",
     "Dataset",
     "DirectionModel",
@@ -147,6 +153,7 @@ __all__ = [
     "adjust",
     "auc",
     "brier",
+    "brier_advantage",
     "build_dataset",
     "build_manifest",
     "candles_frame",
@@ -169,6 +176,7 @@ __all__ = [
     "log_loss",
     "midnight",
     "missing_sections",
+    "out_of_sample_calibration",
     "parquet_source",
     "pinball",
     "plan",

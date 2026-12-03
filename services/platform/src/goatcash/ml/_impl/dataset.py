@@ -127,7 +127,7 @@ class Dataset:
         )
 
     def digest(self) -> str:
-        """SHA-256 zbioru: definicje (cechy, etykieta, wersja fs-1p) i bity każdej liczby."""
+        """SHA-256 zbioru: definicje (cechy, etykieta, wersja fs-1p), bity cech i obu etykiet."""
         h = hashlib.sha256()
         h.update(f"{LABEL_DEFINITION}|{self.fs_version}|{self.until_ms}|".encode())
         h.update(("|".join(self.feature_names) + "|").encode())
@@ -136,6 +136,7 @@ class Dataset:
         h.update(np.ascontiguousarray(self.as_of, dtype="<i8").tobytes())
         h.update(np.ascontiguousarray(self.X, dtype="<f8").tobytes())
         h.update(np.ascontiguousarray(self.ret, dtype="<f8").tobytes())
+        h.update(np.ascontiguousarray(self.y, dtype="i1").tobytes())
         return h.hexdigest()
 
 

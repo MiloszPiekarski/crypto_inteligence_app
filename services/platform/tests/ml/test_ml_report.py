@@ -8,6 +8,7 @@ gdy model nie jest lepszy od punktu odniesienia (dane bez sygnału). Wszystkie c
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -18,7 +19,7 @@ from ml_helpers import SMALL, synthetic_source, until
 from goatcash.features.api import MarketView
 from goatcash.ml.__main__ import main
 from goatcash.ml._impl.export import auto_until
-from goatcash.ml._impl.report import compare, conclusions, midnight
+from goatcash.ml._impl.report import compare, conclusions, midnight, out_of_sample_calibration
 from goatcash.ml.api import (
     SECTIONS,
     TrainResult,
@@ -86,8 +87,8 @@ def test_missing_section_detected(signal: TrainResult) -> None:
 
 def test_signal_report_shows_advantage(signal: TrainResult) -> None:
     main_cmp = compare(signal.holdout, signal.holdout_reference, midnight(signal.holdout), "", "")
-    lines = conclusions(main_cmp)
-    assert main_cmp.model.brier < min(main_cmp.const.brier, main_cmp.freq.brier)
+    lines = conclusions(main_cmp, out_of_sample_calibration(signal))
+    assert main_cmp.model.brier + 0.001 <= min(main_cmp.const.brier, main_cmp.freq.brier)
     assert "przewaga" in lines[0]
     assert "brak przewagi" not in lines[0]
 
@@ -97,9 +98,9 @@ def test_noise_report_says_no_advantage_honestly(noise: TrainResult) -> None:
     text = render(noise)
     if main_cmp.model.brier >= min(main_cmp.const.brier, main_cmp.freq.brier):
         assert "**brak przewagi**" in text
-    # wniosek o kalibracji zgodny z progiem E7 (ECE > 0,05 = eksperymentalny)
+    # wniosek o kalibracji zgodny z regułą E7 (ECE połączonych prognoz poza próbą > 0,05)
     flagged = "**eksperymentalny**" in text
-    assert flagged == (main_cmp.model.ece > 0.05)
+    assert flagged == (out_of_sample_calibration(noise).ece > 0.05)
 
 
 def test_conclusions_no_advantage_branch(signal: TrainResult) -> None:
@@ -107,7 +108,68 @@ def test_conclusions_no_advantage_branch(signal: TrainResult) -> None:
     h = signal.holdout
     flipped = replace(h, p_up=1.0 - h.p_up)
     cmp_ = compare(flipped, signal.holdout_reference, midnight(flipped), "", "")
-    assert "**brak przewagi**" in conclusions(cmp_)[0]
+    assert "**brak przewagi**" in conclusions(cmp_, out_of_sample_calibration(signal))[0]
+
+
+def test_advantage_requires_margin(signal: TrainResult) -> None:
+    # Różnica Briera poniżej 0,001 to „brak przewagi” (audyt E8, D4: „model lepszy o 0,0002”).
+    main_cmp = compare(signal.holdout, signal.holdout_reference, midnight(signal.holdout), "", "")
+    best = min(main_cmp.const.brier, main_cmp.freq.brier)
+    cal = out_of_sample_calibration(signal)
+    tiny = replace(main_cmp, model=replace(main_cmp.model, brier=best - 1e-5))
+    line = conclusions(tiny, cal)[0]
+    assert "**brak przewagi**" in line
+    assert "poniżej progu" in line
+    clear = replace(main_cmp, model=replace(main_cmp.model, brier=best - 0.002))
+    assert "przewaga 0,0020" in conclusions(clear, cal)[0]
+
+
+def _hand_ece(p: list[float], y: list[int]) -> float:
+    """ECE liczone ręcznie: 10 koszyków [k/10; (k+1)/10), ostatni domknięty."""
+    bins: dict[int, list[tuple[float, int]]] = {}
+    for pi, yi in zip(p, y, strict=True):
+        bins.setdefault(min(int(pi * 10), 9), []).append((pi, yi))
+    total = 0.0
+    for v in bins.values():
+        mean_y = math.fsum(b for _, b in v) / len(v)
+        mean_p = math.fsum(a for a, _ in v) / len(v)
+        total += len(v) / len(p) * abs(mean_y - mean_p)
+    return total
+
+
+def test_experimental_flag_uses_out_of_sample_ece_like_e7(signal: TrainResult) -> None:
+    # Reguła E7 (`walkforward.py`): ECE wszystkich prognoz walk-forward, nie tylko ostatniego
+    # okresu (audyt E8, P2). Wzorzec: prognozy 00:00 UTC walidacji foldów i zbioru zamkniętego.
+    p: list[float] = []
+    y: list[int] = []
+    for f in signal.folds:
+        assert f.chosen is not None
+        for k in range(f.chosen.as_of.shape[0]):
+            if int(f.chosen.as_of[k]) % 86_400_000 == 0:
+                p.append(float(f.chosen.p_up[k]))
+                y.append(int(f.chosen.y[k]))
+    h = signal.holdout
+    for k in range(h.as_of.shape[0]):
+        if int(h.as_of[k]) % 86_400_000 == 0:
+            p.append(float(h.p_up[k]))
+            y.append(int(h.y[k]))
+    cal = out_of_sample_calibration(signal)
+    assert cal.n == len(p)
+    assert cal.ece == pytest.approx(_hand_ece(p, y), abs=1e-12)
+    # foldy źle skalibrowane, zbiór zamknięty idealnie (stała = częstość wzrostów w nim):
+    # status musi wynikać z całej próby, nie z samego zbioru zamkniętego
+    m0 = midnight(h)
+    calibrated = replace(h, p_up=h.p_up * 0 + float(h.y[m0].mean()))
+    bad_folds = [
+        replace(f, chosen=replace(f.chosen, p_up=f.chosen.p_up * 0 + 0.99))
+        for f in signal.folds
+        if f.chosen is not None
+    ]
+    worse = replace(signal, folds=bad_folds, holdout=calibrated)
+    holdout_ece = compare(calibrated, signal.holdout_reference, m0, "", "").model.ece
+    assert holdout_ece < 1e-9
+    assert out_of_sample_calibration(worse).experimental
+    assert "agent **eksperymentalny**" in render(worse)
 
 
 def test_export_roundtrip_keeps_candles_hash(tmp_path: Path) -> None:
@@ -139,6 +201,19 @@ def test_cli_train_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     assert "Przebieg: test-cli" in report
     art = load(out / "artifact")
     assert f"`{art.artifact_id}`" in report
+    # pełny SHA-256 manifestu i gotowe przypięcie w raporcie (lekcja E8, audyt D7)
+    assert f"SHA-256 manifestu `{art.manifest_sha256}`" in report
+    flag = "true" if out_of_sample_calibration_from(report) else "false"
+    assert (
+        f'{{"artifact_id": "{art.artifact_id}", "manifest_sha256": "{art.manifest_sha256}",'
+        f' "experimental": {flag}}}'
+    ) in report
     assert art.manifest["commit"] == "deadbeef"
     assert art.manifest["until_ms"] == until(DAYS)
     assert "## 1. Dane" in capsys.readouterr().out
+
+
+def out_of_sample_calibration_from(report: str) -> bool:
+    """Status z linii raportu „status agenta: …” (sekcja 4)."""
+    line = next(ln for ln in report.splitlines() if "status agenta:" in ln)
+    return "**eksperymentalny**" in line

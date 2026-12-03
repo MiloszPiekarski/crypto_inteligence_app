@@ -25,12 +25,14 @@ from goatcash.ledger import api as ledger
 from goatcash.ledger.api import ECE_EDGES, EXPERIMENTAL_ECE, LOG_LOSS_EPS, CalibrationBin
 
 __all__ = [
+    "BRIER_MARGIN",
     "ECE_EDGES",
     "EXPERIMENTAL_ECE",
     "LOG_LOSS_EPS",
     "CalibrationBin",
     "auc",
     "brier",
+    "brier_advantage",
     "coverage",
     "ece",
     "ece_bins",
@@ -39,6 +41,11 @@ __all__ = [
 ]
 
 FloatArray = npt.NDArray[np.float64]
+# Różnica Briera mniejsza niż próg to „bez różnicy” (audyt E8, D4): w ścieżce pracy nie ma
+# testu istotności (Diebold-Mariano: ścieżka produktu), a różnice rzędu 1e-4 przy N ok. 3600
+# prognoz to szum. Próg nie jest testem istotności, tylko zabezpieczeniem przed ogłaszaniem
+# przewagi z różnicy na czwartym miejscu po przecinku.
+BRIER_MARGIN = 0.001
 
 
 def _as_float(x: Sequence[float] | FloatArray) -> FloatArray:
@@ -92,3 +99,8 @@ def coverage(lo: FloatArray, hi: FloatArray, r: FloatArray) -> float:
     """Odsetek wyników w przedziale domkniętym [lo, hi]."""
     inside = (r >= lo) & (r <= hi)
     return float(inside.sum()) / r.shape[0]
+
+
+def brier_advantage(model: float, reference: float, margin: float = BRIER_MARGIN) -> bool:
+    """Przewaga modelu tylko przy Brierze niższym od punktu odniesienia o co najmniej `margin`."""
+    return math.isfinite(model) and math.isfinite(reference) and reference - model >= margin

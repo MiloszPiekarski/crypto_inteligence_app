@@ -11,9 +11,11 @@
 #   2. job `model` (środowisko staging: tylko main): tar z tego samego przebiegu sprawdzony
 #      skrótem z joba 1; Tailscale (OIDC, tag goatcash-ci: tylko tcp:22) i klucz wdrożeń, jak
 #      deploy-staging.yml; `install-model.sh` na serwerze stałym poleceniem (na stdin SHA-256
-#      manifestu, 64 znaki hex, i tar): druga weryfikacja w jednorazowym kontenerze worker,
-#      atomowa instalacja w /srv/goatcash/models/ml_forecaster/<id>, restart workera, gdy obraz
-#      przypina ten artefakt. Grupa `staging-server` wspólna z deploy-staging.yml.
+#      manifestu, 64 znaki hex, i tar): odmowa, gdy wdrożony obraz nie przypina tego
+#      artefaktu (najpierw PR z przypięciem i deploy-staging), druga weryfikacja
+#      w jednorazowym kontenerze worker, atomowa instalacja w
+#      /srv/goatcash/models/ml_forecaster/<id>, restart workera. Grupa `staging-server`
+#      wspólna z deploy-staging.yml.
 # Tylko ręcznie, bez wejść. Zapis na serwerze i restart workera: każde uruchomienie za zgodą
 # właściciela (CLAUDE.md). Statyczne wymagania: scripts/tests/test_workflows.py.
 name: ml-model

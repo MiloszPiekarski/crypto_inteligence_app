@@ -322,3 +322,45 @@ def test_ml_model_installs_only_pinned_verified_artifact() -> None:
     assert "${{" not in runs[install]
     for forbidden in ("SOPS_AGE_KEY", "psql", "deploy.sh", "rsync", "docker compose", "sudo"):
         assert forbidden not in text
+    # Audyt E8 (D5, M40, M42): sprawdzenie skrótu tar bez wyjątków (`|| true` itd.) i klucz
+    # hosta przyjmowany tylko przy pierwszym połączeniu (accept-new; tożsamość serwera daje
+    # Tailscale, decyzja w docs/gates/G8p.md), nigdy wyłączona weryfikacja.
+    assert (
+        runs[verify]
+        .rstrip()
+        .endswith('echo "$TAR_SHA  $RUNNER_TEMP/wysylka/model.tar" | sha256sum -c -')
+    )
+    lines = runs[verify].strip().splitlines()
+    assert lines[0] == "set -euo pipefail"
+    assert [ln for ln in lines if "sha256sum" in ln] == [lines[-1]]
+    for ln in lines[1:-1]:  # pozostałe linie: tylko walidacja formatu z wyjściem 1
+        assert ln.endswith("exit 1; }")
+    assert "StrictHostKeyChecking accept-new" in runs[key]
+    for unsafe in ("StrictHostKeyChecking no", "UserKnownHostsFile /dev/null"):
+        assert unsafe not in text
+
+
+def test_ml_report_training_job_has_no_token() -> None:
+    """Audyt E8 (D5, M41): job trenujący (zależności z PyPI, dane ze staging) nie dostaje
+    tokena GitHuba ani sekretów w żadnej postaci; artefakt przebiegu wysyła akcja."""
+    train = yaml.safe_dump(job_by_name(load_wf("ml-report.yml"), "ml-report"))
+    for forbidden in ("github.token", "GITHUB_TOKEN", "GH_TOKEN", "secrets."):
+        assert forbidden not in train
+
+
+def test_worker_mounts_models_read_only() -> None:
+    """Audyt E8 (D5, M38): worker czyta artefakty modelu ML tylko do odczytu; zapisuje je
+    wyłącznie install-model.sh (po weryfikacji), nie proces workera."""
+    compose = yaml.safe_load(
+        (ROOT / "infra/compose/staging/compose.yaml").read_text(encoding="utf-8")
+    )
+    services = cast(dict[str, dict[str, object]], compose["services"])
+    mounts = [
+        str(v) for v in cast(list[object], services["worker"]["volumes"]) if "models" in str(v)
+    ]
+    assert mounts == ["${GOATCASH_MODELS_DIR:-../models}/ml_forecaster:/models/ml_forecaster:ro"]
+    for name, service in services.items():
+        if name != "worker":
+            assert not any(
+                "models" in str(v) for v in cast(list[object], service.get("volumes", []))
+            )

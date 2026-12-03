@@ -5,6 +5,11 @@
   [`G8p.passed.json`](G8p.passed.json): job „8 bramka G8p (ubuntu-latest)” w przebiegu
   `ci.yml` 46924572580 na `main` + zielony przebieg `ml-report.yml` 46952483165 na `main`
   (raport `docs/praca/raport-ml-24h.md`).
+- **Audyt 03.12.2026:** niezależny audyt całego E8 (`docs/recenzje/E8-audyt.md`), werdykt
+  DO POPRAWY: dowód ważny, liczby bez zmian, ale 6 warstw ochrony przed zaglądaniem
+  w przyszłość bez testu, status agenta liczony inaczej niż w E7 i nieaktualny stan staging
+  w dokumentacji. Poprawki i decyzje: sekcja „Audyt E8 (03.12.2026)” niżej; dowód
+  odświeżany po scaleniu poprawek (kod objęty G8p się zmienił).
 - **Kryteria (`testy.md`, sekcja 3a, wiersz G8p; ADR-0008):** dwa treningi z tym samym hashem
   danych i seedem dają identyczne predykcje; cecha-pułapka z przyszłym zwrotem wykryta
   i odrzucona; na danych z wbudowanym sygnałem AUC > 0,6, na szumie AUC w [0,45; 0,55];
@@ -117,6 +122,12 @@ lightgbm 4.7.0 (18.07.2026), numpy, scipy i scikit-learn w zakresach jak E7.
 
 ## Mutacje
 
+**Sprostowanie (audyt 03.12.2026):** liczby „29 z 30” i „31 z 32” niżej dotyczą zestawów
+mutacji wybranych przez budującego. Niezależny zestaw audytora (42 mutacje) przed poprawkami:
+22 wykryte, 18 przeżyło, 2 bez testów lokalnie. Po poprawkach wszystkie wykryte (tabela
+w sekcji „Audyt E8 (03.12.2026)”). Jak w audycie E7: „N/N mutacji” opisuje tylko wybrany
+zestaw.
+
 Skrypt w sesji asystenta (01.12.2026) wprowadza po kolei zmianę w kodzie `goatcash.ml`,
 uruchamia właściwe testy (muszą paść) i przywraca plik. **29 z 30 wykrytych, 1 równoważna**
 (opis niżej). Do tego mutacje wbudowane w testy (warstwy strażnika wyłączane przez
@@ -179,40 +190,40 @@ zła nazwa przy dobrej liczbie plików, `read` bez limitu). Dopisane testy i pow
 wykryte poza ostatnią. Trzeci przebieg (pełny, z nazwą pierwszego padającego testu) dał
 wynik z tabeli.
 
-| Mutacja                                                       | Test, który pada                                                            |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| konfiguracja: identyfikator bez walidacji                     | `test_config_rejects_malformed_id`                                          |
-| konfiguracja: `manifest_sha256` niewymagany                   | `test_config_requires_full_manifest_sha256[brak-sha]`                       |
-| konfiguracja: SHA-256 nie musi zaczynać się od identyfikatora | `test_config_requires_full_manifest_sha256[sha-innego-manifestu]`           |
-| `load_ml_artifact`: identyfikator bez walidacji               | `test_load_rejects_malformed_id`                                            |
-| `load_ml_artifact`: bez oczekiwanego skrótu                   | `test_tampered_artifact_disables_agent`                                     |
-| `load_ml_artifact`: 16 znaków mimo pełnego SHA-256            | `test_full_sha256_pin`                                                      |
-| `load_ml_artifact`: brak przypięcia nie wyłącza               | `test_disabled_without_pin`                                                 |
-| `load_ml_artifact`: wyjątek parsera przepuszczony             | `test_malformed_manifest_disables_agent_not_worker[glebokie-zagniezdzenie]` |
-| `build_agents`: agent ML bez artefaktu nie wyłączony          | `test_disabled_without_pin`                                                 |
-| agent: `model_version` stały                                  | `test_enabled_with_pinned_artifact`                                         |
-| agent: cechy spoza fs-1p dozwolone                            | `test_agent_rejects_features_outside_fs1p`                                  |
-| agent: cechy w złej kolejności                                | `test_agent_equals_ml_inference`                                            |
-| `ml-check`: zawsze kod 0                                      | `test_ml_check_exit_codes`                                                  |
-| `ml-check`: `--id` 64 znaki obcięte do 16                     | `test_ml_check_exit_codes`                                                  |
-| `load`: typ manifestu niesprawdzany                           | `test_manifest_not_an_object_refused`                                       |
-| `load`: `files` niesprawdzane                                 | `test_manifest_files_not_a_mapping_refused`                                 |
-| `load`: pełny SHA-256 porównany tylko na 16 znakach           | `test_full_sha256_pin`                                                      |
-| `install-model.sh`: SHA-256 bez walidacji                     | `test_rejects_bad_sha256`                                                   |
-| `install-model.sh`: dowiązania dozwolone                      | `test_rejects_unexpected_archive[dowiazanie-zamiast-pliku]`                 |
-| `install-model.sh`: bez kontroli nazw                         | `test_rejects_unexpected_archive[zla-nazwa]`                                |
-| `install-model.sh`: bez kontroli liczby plików                | `test_rejects_unexpected_archive[obcy-plik]`                                |
-| `install-model.sh`: bez limitu rozmiaru                       | `test_rejects_oversized_archive`                                            |
-| `install-model.sh`: bez weryfikacji przed `mv`                | `test_installs_after_check_and_restarts_when_pinned[nazwy]`                 |
-| `install-model.sh`: weryfikacja tylko 16 znaków               | `test_installs_after_check_and_restarts_when_pinned`                        |
-| `install-model.sh`: restart bez porównania przypięcia         | `test_other_pin_no_restart`                                                 |
-| `install-model.sh`: restart bez `ml-check` przypiętego        | `test_pinned_check_failure_is_an_error`                                     |
-| `install-model.sh`: bez sprzątania katalogu tymczasowego      | `test_installs_after_check_and_restarts_when_pinned[nazwy]`                 |
-| `install-model.sh`: bez kontroli zamontowanego artefaktu      | `test_installs_after_check_and_restarts_when_pinned`                        |
-| `install-model.sh`: bez opróżnienia stdin (SIGPIPE u nadawcy) | `test_existing_artifact_drains_stdin_no_sigpipe`                            |
-| eksport: sesja zapisywalna                                    | `test_export_session_is_read_only` (Postgres, `-m db`)                      |
-| `/v1/agents`: agent ML zawsze `active`                        | `test_agents_registry_and_status`                                           |
-| **równoważna w testach:** `read` pierwszej linii bez `-n 65`  | żaden: różnica tylko w pamięci przy linii dłuższej niż 32 MiB z testu       |
+| Mutacja                                                       | Test, który pada                                                                              |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| konfiguracja: identyfikator bez walidacji                     | `test_config_rejects_malformed_id`                                                            |
+| konfiguracja: `manifest_sha256` niewymagany                   | `test_config_requires_full_manifest_sha256[brak-sha]`                                         |
+| konfiguracja: SHA-256 nie musi zaczynać się od identyfikatora | `test_config_requires_full_manifest_sha256[sha-innego-manifestu]`                             |
+| `load_ml_artifact`: identyfikator bez walidacji               | `test_load_rejects_malformed_id`                                                              |
+| `load_ml_artifact`: bez oczekiwanego skrótu                   | `test_tampered_artifact_disables_agent`                                                       |
+| `load_ml_artifact`: 16 znaków mimo pełnego SHA-256            | `test_full_sha256_pin`                                                                        |
+| `load_ml_artifact`: brak przypięcia nie wyłącza               | `test_disabled_without_pin`                                                                   |
+| `load_ml_artifact`: wyjątek parsera przepuszczony             | `test_malformed_manifest_disables_agent_not_worker[glebokie-zagniezdzenie]`                   |
+| `build_agents`: agent ML bez artefaktu nie wyłączony          | `test_disabled_without_pin`                                                                   |
+| agent: `model_version` stały                                  | `test_enabled_with_pinned_artifact`                                                           |
+| agent: cechy spoza fs-1p dozwolone                            | `test_agent_rejects_features_outside_fs1p`                                                    |
+| agent: cechy w złej kolejności                                | `test_agent_equals_ml_inference`                                                              |
+| `ml-check`: zawsze kod 0                                      | `test_ml_check_exit_codes`                                                                    |
+| `ml-check`: `--id` 64 znaki obcięte do 16                     | `test_ml_check_exit_codes`                                                                    |
+| `load`: typ manifestu niesprawdzany                           | `test_manifest_not_an_object_refused`                                                         |
+| `load`: `files` niesprawdzane                                 | `test_manifest_files_not_a_mapping_refused`                                                   |
+| `load`: pełny SHA-256 porównany tylko na 16 znakach           | `test_full_sha256_pin`                                                                        |
+| `install-model.sh`: SHA-256 bez walidacji                     | `test_rejects_bad_sha256`                                                                     |
+| `install-model.sh`: dowiązania dozwolone                      | `test_rejects_unexpected_archive[dowiazanie-zamiast-pliku]`                                   |
+| `install-model.sh`: bez kontroli nazw                         | `test_rejects_unexpected_archive[zla-nazwa]`                                                  |
+| `install-model.sh`: bez kontroli liczby plików                | `test_rejects_unexpected_archive[obcy-plik]`                                                  |
+| `install-model.sh`: bez limitu rozmiaru                       | `test_rejects_oversized_archive`                                                              |
+| `install-model.sh`: bez weryfikacji przed `mv`                | `test_installs_after_check_and_restarts_when_pinned[nazwy]`                                   |
+| `install-model.sh`: weryfikacja tylko 16 znaków               | `test_installs_after_check_and_restarts_when_pinned`                                          |
+| `install-model.sh`: restart bez porównania przypięcia         | `test_other_pin_no_restart` (od audytu 03.12.2026: `test_other_pin_refused_before_unpacking`) |
+| `install-model.sh`: restart bez `ml-check` przypiętego        | `test_pinned_check_failure_is_an_error`                                                       |
+| `install-model.sh`: bez sprzątania katalogu tymczasowego      | `test_installs_after_check_and_restarts_when_pinned[nazwy]`                                   |
+| `install-model.sh`: bez kontroli zamontowanego artefaktu      | `test_installs_after_check_and_restarts_when_pinned`                                          |
+| `install-model.sh`: bez opróżnienia stdin (SIGPIPE u nadawcy) | `test_existing_artifact_drains_stdin_no_sigpipe`                                              |
+| eksport: sesja zapisywalna                                    | `test_export_session_is_read_only` (Postgres, `-m db`)                                        |
+| `/v1/agents`: agent ML zawsze `active`                        | `test_agents_registry_and_status`                                                             |
+| **równoważna w testach:** `read` pierwszej linii bez `-n 65`  | żaden: różnica tylko w pamięci przy linii dłuższej niż 32 MiB z testu                         |
 
 ## Bezpieczeństwo (`ml-report.yml`, `ml-model.yml`, `install-model.sh`, worker)
 
@@ -234,13 +245,14 @@ wynik z tabeli.
   stdin, sprawdzany wyrażeniem regularnym po obu stronach); grupa współbieżności
   `staging-server` wspólna z `deploy-staging.yml`.
 - **`install-model.sh`:** pierwsza linia czytana najwyżej do 65 znaków (tylko 64 znaki hex);
-  archiwum najwyżej 256 MiB (sprawdzane przed rozpakowaniem); dokładnie 9 oczekiwanych plików
+  od audytu 03.12.2026 odmowa (kod 3), gdy obraz nie przypina tego pełnego SHA-256, zanim
+  cokolwiek zostanie rozpakowane i sprawdzone parserem LightGBM (wywołania `docker compose
+  run` z `</dev/null`, żeby nie zjadły archiwum); archiwum najwyżej 256 MiB (sprawdzane przed rozpakowaniem); dokładnie 9 oczekiwanych plików
   zwykłych (każda nazwa osobno i liczba plików; bez katalogów, dowiązań, `../`, ścieżek
   absolutnych i nazw ze spacją); druga weryfikacja pełnym SHA-256 w jednorazowym kontenerze
   worker (ten sam obraz); atomowe `mv -T`; istniejący artefakt bez zmian (strumień
-  odczytany do końca, bez SIGPIPE u nadawcy); restart workera tylko, gdy obraz przypina ten
-  sam pełny SHA-256 i przypięty artefakt przechodzi `ml-check`, inaczej komunikat z powodem;
-  katalog tymczasowy usuwany przy błędzie.
+  odczytany do końca, bez SIGPIPE u nadawcy); restart workera, gdy przypięty artefakt
+  przechodzi `ml-check` na zamontowanym wolumenie; katalog tymczasowy usuwany przy błędzie.
 - **Worker:** artefakt tylko do odczytu (`/models/ml_forecaster`), bez pickle; przypięcie =
   identyfikator i pełny SHA-256 manifestu (wymagany, gdy jest identyfikator); manifest
   sprawdzany przed parserem LightGBM; podmieniony, brakujący albo zniekształcony artefakt
@@ -302,11 +314,13 @@ origin/main`: „E8 wymaga G7p: zaliczona (dowód sprawdzony)”), na `main` #16
 6. ✅ Publikacja przez workera: worker ładuje przypięty artefakt z wolumenu
    (`GOATCASH_ML_ARTIFACT_DIR`, `load_ml_artifact`, polecenie `python -m goatcash.agents
    ml-check`); katalog `models/ml_forecaster` w roli Ansible `goatcash` (test w `ansible-test`);
-   montowanie w Compose tylko do odczytu; workflow `ml-model.yml` i `install-model.sh`; test
+   montowanie w Compose tylko do odczytu (test `test_worker_mounts_models_read_only` od audytu
+   03.12.2026); workflow `ml-model.yml` i `install-model.sh`; test
    bazy E7 `test_worker_publishes_ml_forecaster_from_artifact` (worker zapisuje dowód ML
    równy dowodowi w pamięci); test Compose (G3): agent wyłączony z powodem bez artefaktu,
-   `install-model.sh` w prawdziwym obrazie (zmieniony artefakt odrzucony, poprawny
-   zainstalowany). Na staging: NIESPRAWDZONE do uruchomień po scaleniu (punkt 8).
+   `install-model.sh` w prawdziwym obrazie (od audytu 03.12.2026: odmowa, gdy obraz nie
+   przypina artefaktu; z obrazem przypinającym artefakt testowy zmieniony artefakt
+   odrzucony, poprawny zainstalowany i worker zrestartowany). Na staging: punkt 8.
 7. ✅ G8p w macierzy `gate` (`ci-ok`), `gate-next` = `["12p"]`; `gate-guard` zielony po G7p
    (sprawdzenie w CI tego PR); komendy podpisu z pełnym SHA po recenzji i zielonym CI.
 8. ✅ Po scaleniu (02.12.2026, za zgodą właściciela „tak na 1 i 2”): `deploy-staging.yml`
@@ -320,8 +334,117 @@ origin/main`: „E8 wymaga G7p: zaliczona (dowód sprawdzony)”), na `main` #16
    `200e2fe1ac3240eba800fb39c82376f9dfc76694eb71662906a6463172193654` (podał właściciel:
    `unzip -p ml-report.zip artifact/manifest.json | shasum -a 256` z artefaktu przebiegu
    46952483165; przedrostek zgodny z identyfikatorem w raporcie), `experimental: false`
-   (ECE 0,0199). `ml-model.yml` (instalacja na serwerze, restart workera): osobny krok za
-   zgodą właściciela, poza bramką (G8p nie wymaga publikacji na staging).
+   (ECE 0,0199; od audytu 03.12.2026 `true`, decyzja niżej). `ml-model.yml` 46977269556
+   (pierwsze uruchomienie, zgoda właściciela 02.12.2026: „scalone, tak na ml-model.yml”):
+   job `weryfikacja` wybrał artefakt przebiegu 46952483165 i sprawdził go pełnym SHA-256
+   przypięcia, job `model` zainstalował go na serwerze (`ml-check` z pełnym SHA-256 przed
+   i po instalacji oraz z przypięciem obrazu), worker zrestartowany z log-em „agent
+   ml_forecaster z artefaktem 200e2fe1ac3240eb”. Sprawdzenie właściciela przez publiczne
+   API (02.12.2026): `/v1/agents` → `ml_forecaster` `active`, `model_version`
+   `200e2fe1ac3240eb`; `/v1/assets/{BTC}/evidence` → dowody 7 agentów, w tym
+   `ml_forecaster`, z `as_of` 2026-12-02T23:00:00Z (pierwsza godzina po restarcie workera
+   o 22:06 UTC). Metryki Ledgera 03.12.2026 ok. 02:30 UTC: `n = 0` (oczekiwane: rozliczenie
+   po 24 h). Poza bramką (G8p nie wymaga publikacji na staging).
+
+## Audyt E8 (03.12.2026)
+
+Niezależny audyt (osobny agent bez kontekstu budowy, zgoda właściciela 03.12.2026) na `main`
+`4d5a9fd`; pełny raport: [`docs/recenzje/E8-audyt.md`](../recenzje/E8-audyt.md). Decyzja
+właściciela 03.12.2026: wszystkie ustalenia naprawić, z rekomendacjami jak niżej („naprawiamy
+wszystko … daje zgody”). Poprawki w PR #174.
+
+| Ustalenie                                                                            | Co zrobiono                                                                                                                                                                                                                                           | Test, który bez poprawki pada (mutacja audytora albo nowa)                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1a wybór hiperparametrów tylko na walidacji                                         | atrapy modeli w `test_ml_pipeline_flow.py`: na walidacji wygrywa kombinacja 0, na zbiorze zamkniętym 1                                                                                                                                                | `test_selection_uses_validation_only` (M10, wybór kwantyli M10q)                                                                                                                                                                                                                        |
+| P1b CQR na fragmencie kalibracji                                                     | wzorzec liczony pętlą (statystyka pozycyjna), zwroty kalibracji przesunięte o 0,05                                                                                                                                                                    | `test_cqr_offsets_fitted_on_calibration_fragment_only` (M13)                                                                                                                                                                                                                            |
+| P1c zbiór zamknięty oceniany modelem rozwojowym                                      | atrapy zapisują maski treningu; model oceniany = `final_dev`, nie produkcyjny                                                                                                                                                                         | `test_holdout_scored_by_model_trained_on_development_rows` (M43)                                                                                                                                                                                                                        |
+| P1d przerwa embarga przed zbiorem zamkniętym i przed kalibracją modelu produkcyjnego | warunki w teście właściwości podziałów                                                                                                                                                                                                                | `test_purging_embargo_and_holdout` (M07, M08)                                                                                                                                                                                                                                           |
+| P1e punkty odniesienia tylko z treningu                                              | częstość i klimatologia liczone w teście z masek treningu foldów i `final_dev`                                                                                                                                                                        | `test_references_from_training_rows_only` (M11, M10ref)                                                                                                                                                                                                                                 |
+| P1f warstwa 3 strażnika tylko na danych rozwojowych                                  | atrapa `screen_leaks` zapisuje maskę                                                                                                                                                                                                                  | `test_leak_screen_sees_development_rows_only` (M09)                                                                                                                                                                                                                                     |
+| P2 status agenta i model publikowany                                                 | raport liczy ECE połączonych prognoz poza próbą (walidacja foldów i zbiór zamknięty, 00:00 UTC), jak E7, i z niego status; zdanie o modelu produkcyjnym w „Ograniczeniach” raportu i w `metody.md`; przypięcie `experimental: true` (decyzja 1 niżej) | `test_experimental_flag_uses_out_of_sample_ece_like_e7` (wzorzec ECE liczony ręcznie; mutacje: flaga z samego zbioru zamkniętego, próba wszystkich godzin)                                                                                                                              |
+| P3 stan staging i zgoda                                                              | punkt 8 listy „Po G7p” wyżej, `stan-pracy.md`                                                                                                                                                                                                         | dokumentacja; kontrola: komendy dla właściciela                                                                                                                                                                                                                                         |
+| D1 ⌈1%⌉, wartości domyślne, zakres hasha                                             | testy sufitu (24 001 h → 241 h), `SplitConfig()` = decyzje, hash zmienia się po zmianie cechy, zwrotu, kierunku, definicji etykiety, wersji fs-1p, `until` i kolejności cech; kierunek `y` dopisany do hasha zbioru                                   | `test_embargo_is_one_percent_of_history` (M01), `test_default_split_matches_owner_decisions` (M02, M03), `test_dataset_hash_covers_features_labels_and_definitions` (M22, M23, bez `y`)                                                                                                 |
+| D2 granica warstwy 3                                                                 | opis w „Uproszczeniach” niżej i w `metody.md`; test pułapki ujemnej i test dokumentujący granicę (zwrot następnej godziny przechodzi warstwę 3)                                                                                                       | `test_negative_trap_rejected_by_statistical_guard` (M20), `test_weak_leak_passes_statistical_guard`                                                                                                                                                                                     |
+| D3 `/v1/agents` bez wyniku modelu                                                    | opis w `agents.yaml`: brak przewagi w kierunku, kwantyle, status eksperymentalny; blok `walk_forward` dla ML w `/v1/agents/{name}/metrics`: E9 (decyzja 2)                                                                                            | `test_ml_description_states_result_honestly`                                                                                                                                                                                                                                            |
+| D4 przewaga bez marginesu                                                            | `BRIER_MARGIN` = 0,001 w raporcie i porównaniu z E7 („bez różnicy” poniżej progu, bez testu istotności)                                                                                                                                               | `test_advantage_requires_margin`, `test_compare_advantage_requires_margin` (próg 0, porównanie bez progu)                                                                                                                                                                               |
+| D5 kontrole bez testu                                                                | testy statyczne: wolumen modeli `:ro` tylko w workerze, `sha256sum -c` tara bez wyjątków, `StrictHostKeyChecking accept-new`, brak tokena w jobie trenującym                                                                                          | `test_worker_mounts_models_read_only` (M38), `test_ml_model_installs_only_pinned_verified_artifact` (M40, M42), `test_ml_report_training_job_has_no_token` (M41)                                                                                                                        |
+| D6 minimum cech                                                                      | ⌈n/2⌉ cech wystarcza, o jedną mniej nie                                                                                                                                                                                                               | `test_at_least_half_of_features_required` (M26, próg 0,6)                                                                                                                                                                                                                               |
+| D7 `manifest_sha256`                                                                 | raport z `train` podaje pełny SHA-256 manifestu i gotowe przypięcie JSON (ze statusem z ECE poza próbą)                                                                                                                                               | `test_cli_train_end_to_end` (16 znaków zamiast pełnego SHA)                                                                                                                                                                                                                             |
+| uwaga: `install-model.sh` przyjmował skrót spoza przypięcia                          | odmowa (kod 3) przed rozpakowaniem, gdy obraz nie przypina tego SHA-256; `</dev/null` przy `docker compose run`; krótka niezależna recenzja (zgoda właściciela 03.12.2026): `docs/recenzje/E8-recenzja-install-model.md`                              | `test_other_pin_refused_before_unpacking` (atrapy `tar` i `mktemp`: nic nie rozpakowane), `test_other_pin_refused_also_for_existing_artifact`, `test_refusal_drains_stdin_no_sigpipe`, `test_pin_read_failure_drains_stdin`, test Compose (G3) z obrazem przypinającym artefakt testowy |
+| uwaga: `accept-new`                                                                  | decyzja 3                                                                                                                                                                                                                                             | test D5                                                                                                                                                                                                                                                                                 |
+| uwaga: szum na samym zbiorze zamkniętym do 0,577                                     | zapis w „Uproszczeniach”                                                                                                                                                                                                                              | –                                                                                                                                                                                                                                                                                       |
+
+**Decyzje właściciela 03.12.2026 (zapis jawny, rekomendacje zaakceptowane):**
+
+1. **Status `ml_forecaster`: eksperymentalny.** Reguła jak w E7 (ECE wszystkich prognoz
+   poza próbą) daje się policzyć dopiero kodem z tego PR; dla artefaktu `200e2fe1ac3240eb`
+   (przebieg 46952483165) ECE połączonej próby jest **NIEZNANE** (raport podaje ECE foldów
+   i zbioru zamkniętego, a połączone ECE nie wynika z nich wprost). Ponieważ ECE przekracza
+   0,05 w 6 z 10 foldów (0,0563, 0,0765, 0,0658, 0,0866, 0,0815, 0,0759), przypięcie ma
+   `experimental: true`; bez ponownego treningu i nowego artefaktu. Następny przebieg
+   `ml-report.yml` liczy status sam.
+2. **Wynik walk-forward modelu ML w `/v1/agents/{name}/metrics`** (blok `walk_forward`) w E9,
+   razem z prezentacją wyników (testy prezentacji obowiązkowe od E9); do tego czasu opis
+   agenta w `/v1/agents` podaje wynik słowami.
+3. **`StrictHostKeyChecking accept-new`** w `ml-model.yml` (i `deploy-staging.yml`): na
+   świeżym runnerze to przyjęcie klucza hosta przy pierwszym połączeniu; tożsamość serwera
+   zapewnia Tailscale (węzeł `goatcash-staging` w sieci tailnet, OIDC). Zostaje, test pilnuje,
+   żeby weryfikacja nie została wyłączona (`no`, `/dev/null`).
+4. **Kolejność wdrożenia modelu jest teraz wymuszona:** najpierw PR z przypięciem
+   i `deploy-staging`, potem `ml-model.yml` (inaczej odmowa `install-model.sh`).
+
+Skutki zmian dla dowodu i liczb: hash zbioru obejmuje od teraz także kierunek `y`, więc hash
+zbioru w manifeście artefaktu `200e2fe1ac3240eb` (`251c76d9…`, starsza definicja) nie
+będzie równy hashowi tego samego zbioru liczonemu nowym kodem; artefakt i jego SHA-256 bez
+zmian. W raporcie z 02.12.2026 (sekcja 3a) „model lepszy o 0,0002” wobec `baseline_50`
+i `trend` jest według nowej reguły „bez różnicy”; przewaga nad `historical` (0,0086)
+zostaje. Liczby raportu się nie zmieniają.
+
+### Mutacje po poprawkach (03.12.2026)
+
+Kopia pliku zmieniana skryptem w sesji asystenta (jedna zmiana, właściwe testy, przywrócenie
+i sprawdzenie bajt w bajt); mutacje audytora odtworzone w tych samych miejscach, do tego
+mutacje z recenzji `install-model.sh` (M16, M17, R1). **37 z 37 wykrytych.**
+
+| Mutacja                                                             | Wynik   | Test, który pada                                           |
+| ------------------------------------------------------------------- | ------- | ---------------------------------------------------------- |
+| M01 embargo `floor` zamiast `ceil`                                  | wykryta | `test_embargo_is_one_percent_of_history`                   |
+| M02 domyślne embargo 0                                              | wykryta | `test_default_split_matches_owner_decisions`               |
+| M03 zbiór zamknięty 90 dni                                          | wykryta | `test_default_split_matches_owner_decisions`               |
+| M07 model rozwojowy bez przerwy przed zbiorem zamkniętym            | wykryta | `test_purging_embargo_and_holdout`                         |
+| M08 model produkcyjny: kalibracja bez przerwy                       | wykryta | `test_purging_embargo_and_holdout`                         |
+| M09 warstwa 3 strażnika na wszystkich wierszach                     | wykryta | `test_leak_screen_sees_development_rows_only`              |
+| M10 wybór kierunku po log-loss na zbiorze zamkniętym                | wykryta | `test_selection_uses_validation_only`                      |
+| M10q wybór kwantyli po pinball na zbiorze zamkniętym                | wykryta | `test_selection_uses_validation_only`                      |
+| M10ref punkty odniesienia zbioru zamkniętego z modelu produkcyjnego | wykryta | `test_references_from_training_rows_only`                  |
+| M11 punkty odniesienia ze wszystkich wierszy                        | wykryta | `test_references_from_training_rows_only`                  |
+| M13 CQR na danych uczących                                          | wykryta | `test_cqr_offsets_fitted_on_calibration_fragment_only`     |
+| M20 strażnik jednostronny                                           | wykryta | `test_negative_trap_rejected_by_statistical_guard`         |
+| M22 hash bez zwrotu                                                 | wykryta | `test_dataset_hash_covers_features_labels_and_definitions` |
+| M22y hash bez kierunku                                              | wykryta | jak wyżej                                                  |
+| M23 hash bez definicji etykiety i wersji fs-1p                      | wykryta | jak wyżej                                                  |
+| M26 minimum cech 0                                                  | wykryta | `test_at_least_half_of_features_required`                  |
+| M26b minimum cech 0,6                                               | wykryta | jak wyżej                                                  |
+| M33 eksport bez sesji tylko do odczytu (Postgres, `-m db`)          | wykryta | `test_export_session_is_read_only`                         |
+| M34 eksport świec po `--until` (Postgres, `-m db`)                  | wykryta | `test_export_command_matches_memory`                       |
+| M38 wolumen modeli bez `:ro`                                        | wykryta | `test_worker_mounts_models_read_only`                      |
+| M40 `StrictHostKeyChecking no`                                      | wykryta | `test_ml_model_installs_only_pinned_verified_artifact`     |
+| M41 token w jobie trenującym                                        | wykryta | `test_ml_report_training_job_has_no_token`                 |
+| M42 `sha256sum -c - \|\| true`                                      | wykryta | `test_ml_model_installs_only_pinned_verified_artifact`     |
+| M43 zbiór zamknięty oceniany modelem produkcyjnym                   | wykryta | `test_holdout_scored_by_model_trained_on_development_rows` |
+| P2a status zawsze „nie eksperymentalny”                             | wykryta | `test_experimental_flag_uses_out_of_sample_ece_like_e7`    |
+| P2b status z samego zbioru zamkniętego                              | wykryta | jak wyżej                                                  |
+| P2c próba ze wszystkich godzin zamiast 00:00 UTC                    | wykryta | jak wyżej                                                  |
+| D4a próg przewagi 0                                                 | wykryta | `test_advantage_requires_margin`                           |
+| D4b porównanie z E7 bez progu                                       | wykryta | `test_compare_advantage_requires_margin`                   |
+| D7 raport z 16 znakami zamiast pełnego SHA-256                      | wykryta | `test_cli_train_end_to_end`                                |
+| I1 `install-model.sh` bez odmowy przy innym przypięciu              | wykryta | `test_other_pin_refused_before_unpacking`                  |
+| I2 odczyt przypięcia bez `</dev/null` (archiwum zjedzone)           | wykryta | `test_installs_after_check_and_restarts_when_pinned`       |
+| I3 odmowa bez opróżnienia stdin (SIGPIPE nadawcy)                   | wykryta | `test_refusal_drains_stdin_no_sigpipe`                     |
+| I4 kontrola przypięcia wyłączona                                    | wykryta | `test_other_pin_refused_before_unpacking`                  |
+| M16 (recenzja) kontrola przypięcia za rozpakowaniem                 | wykryta | `test_other_pin_refused_before_unpacking`                  |
+| M17 (recenzja) kontrola tylko przy nowej instalacji                 | wykryta | `test_other_pin_refused_also_for_existing_artifact`        |
+| R1 błąd odczytu przypięcia bez opróżnienia stdin                    | wykryta | `test_pin_read_failure_drains_stdin`                       |
 
 ## Lekcje
 
@@ -339,6 +462,15 @@ Przeniesione do `docs/lekcje.md`, sekcja E8 (02.12.2026).
   i jest kopiowany, a nie trenowany ponownie na serwerze).
 - Strażnik statystyczny (warstwa 3) to heurystyka z progiem AUC 0,8; prawdziwa cecha
   o takiej sile też zostałaby odrzucona (na danych rynkowych nierealne, opisane w raporcie).
+  Łapie tylko wyciek silny (AUC poza [0,2; 0,8]): w eksperymencie audytu 03.12.2026
+  przechodziły pułapki o AUC 0,58–0,74 (zwrot następnej godziny, zwrot 6 h, przesunięte
+  i zaszumione przyszłe zwroty). Wyciek częściowy łapią tylko warstwy 1 i 2, czyli dostawca
+  cechy liczący z `MarketView` i uczciwie podający dostępność (test
+  `test_weak_leak_passes_statistical_guard` dokumentuje tę granicę).
+- Kryterium szumu (AUC w [0,45; 0,55]) dotyczy połączonych prognoz poza próbą; na samym
+  zbiorze zamkniętym szum daje do 0,577 (ziarno 8, audyt), czego kryterium nie wymaga.
+- Artefakt agenta to model uczony ponownie na wszystkich danych (także z okresu zbioru
+  zamkniętego); jego kalibracja nie ma oceny poza próbą, sprawdzi ją Ledger na żywo.
 
 ## Przechodzi do ścieżki produktu (pełna G8)
 

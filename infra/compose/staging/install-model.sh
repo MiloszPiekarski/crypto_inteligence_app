@@ -6,6 +6,9 @@
 # tekstowe LightGBM + manifest.json).
 #   1. SHA-256: dokładnie 64 znaki [0-9a-f] (czytane najwyżej 65 bajtów); katalog artefaktu to
 #      jego pierwsze 16 znaków (identyfikator); nic innego nie trafia do ścieżki;
+#   1a. odmowa (kod 3, nic nie jest rozpakowane ani sprawdzane parserem LightGBM), gdy obraz
+#      nie przypina dokładnie tego SHA-256 (config/ml_forecaster.json; audyt E8): najpierw
+#      wdrożenie przypięcia, potem ml-model.yml;
 #   2. archiwum najwyżej MAX_BYTES (bez zapełnienia dysku z bazą), rozpakowane do katalogu
 #      tymczasowego obok docelowego (ten sam system plików); tylko 9 oczekiwanych plików
 #      zwykłych (manifest.json, direction.txt, q05…q95.txt), bez katalogów i dowiązań;
@@ -13,9 +16,7 @@
 #      `python -m goatcash.agents ml-check` sprawdza pełny SHA-256 manifestu i SHA-256 plików;
 #   4. atomowe przeniesienie do models/ml_forecaster/<id> (`mv -T`, GNU; istniejący artefakt zostaje
 #      bez zmian: ten sam skrót = ta sama treść; strumień jest wtedy tylko odczytany do końca);
-#   5. restart workera tylko wtedy, gdy obraz przypina dokładnie ten artefakt
-#      (config/ml_forecaster.json) i przypięty artefakt przechodzi ml-check; inaczej komunikat
-#      z powodem (agent czeka na przypięcie albo wdrożenie).
+#   5. restart workera, gdy przypięty artefakt przechodzi ml-check na zamontowanym wolumenie.
 # Nie usuwa innych artefaktów (wycofanie = przypięcie poprzedniego artefaktu w repo).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -36,6 +37,24 @@ ROOT="${GOATCASH_MODELS_DIR:-../models}/ml_forecaster"
 TAG="$(cat .image-tag)"
 dc() { GOATCASH_IMAGE_TAG="$TAG" docker compose "$@"; }
 EXPECTED=(direction.txt manifest.json q05.txt q10.txt q25.txt q50.txt q75.txt q90.txt q95.txt)
+
+# Przypięcie z obrazu, zanim cokolwiek z archiwum zostanie rozpakowane: parser LightGBM
+# (ml-check, w kontenerze z dostępem do bazy) dostaje tylko artefakt, który repo uznało za
+# zaufany. `</dev/null`: `docker compose run` czyta stdin, a tam czeka archiwum.
+if ! PINNED="$(dc run --rm --no-deps -T worker python -c \
+  'from goatcash.agents.api import load_ml_config; print(load_ml_config().manifest_sha256 or "")' \
+  </dev/null | tr -d '\r' | tail -n 1)"; then
+  cat >/dev/null
+  echo "BŁĄD: nie udało się odczytać przypięcia z obrazu $TAG" >&2
+  exit 1
+fi
+if [ "$PINNED" != "$SHA" ]; then
+  # Reszta strumienia do końca: bez tego nadawca dostaje SIGPIPE zamiast tego komunikatu.
+  cat >/dev/null
+  echo "BŁĄD: obraz przypina '${PINNED:-brak}', nie $SHA (config/ml_forecaster.json);" \
+    "najpierw wdrożenie przypięcia (deploy-staging), potem ml-model.yml" >&2
+  exit 3
+fi
 
 if [ -e "$ROOT/$ID" ]; then
   # Reszta strumienia do końca: bez tego nadawca dostaje SIGPIPE (pipefail = czerwony przebieg).
@@ -71,7 +90,7 @@ else
   chmod 0755 "$TMP" "$TMP/$ID"
   chmod 0644 "$TMP/$ID"/*
   dc run --rm --no-deps -T -v "$(cd "$TMP" && pwd -P):/incoming:ro" worker \
-    python -m goatcash.agents ml-check --dir /incoming --id "$SHA"
+    python -m goatcash.agents ml-check --dir /incoming --id "$SHA" </dev/null
   # GNU mv (serwer): -T, czyli nigdy do środka katalogu, który pojawiłby się w międzyczasie.
   # BSD mv (testy na macOS) nie ma -T; tam samo przeniesienie (grupa współbieżności w CI).
   if mv --version >/dev/null 2>&1; then
@@ -82,17 +101,9 @@ else
   echo "install-model: artefakt $ID zainstalowany w $ROOT"
 fi
 
-# Ten sam artefakt widziany przez worker na zamontowanym wolumenie.
-dc run --rm --no-deps -T worker python -m goatcash.agents ml-check --id "$SHA"
-# Restart tylko dla artefaktu przypiętego w obrazie (ten sam pełny SHA-256).
-PINNED="$(dc run --rm --no-deps -T worker python -c \
-  'from goatcash.agents.api import load_ml_config; print(load_ml_config().manifest_sha256 or "")' \
-  | tr -d '\r' | tail -n 1)"
-if [ "$PINNED" != "$SHA" ]; then
-  echo "install-model: obraz przypina '${PINNED:-brak}', nie $SHA (config/ml_forecaster.json);" \
-    "worker bez restartu, agent ml_forecaster czeka na wdrożenie przypięcia"
-  exit 0
-fi
-dc run --rm --no-deps -T worker python -m goatcash.agents ml-check
+# Ten sam artefakt widziany przez worker na zamontowanym wolumenie, potem tak, jak go wczyta
+# (przypięcie z obrazu, bez --id).
+dc run --rm --no-deps -T worker python -m goatcash.agents ml-check --id "$SHA" </dev/null
+dc run --rm --no-deps -T worker python -m goatcash.agents ml-check </dev/null
 dc restart worker
 echo "install-model: worker zrestartowany, agent ml_forecaster z artefaktem $ID"

@@ -58,8 +58,14 @@ def test_purging_embargo_and_holdout(days: int, config: SplitConfig) -> None:
         trained = split.fit | split.cal
         assert not np.any(trained & holdout)
         assert not np.any(trained & ~p.dev)
+    # uczenie kończy się przed kalibracją z przerwą embarga także w modelu produkcyjnym
+    for split in [*(f.train for f in p.folds), p.final_dev, p.production]:
         if split.fit.any() and split.cal.any():
             assert int(as_of[split.fit].max()) + HORIZON_MS + gap <= int(as_of[split.cal].min())
+    # model rozwojowy (oceniany na zbiorze zamkniętym): przerwa embarga przed zbiorem zamkniętym
+    final = p.final_dev.fit | p.final_dev.cal
+    if final.any():
+        assert int(as_of[final].max()) + HORIZON_MS + gap <= p.holdout_start_ms
     for fold in p.folds:
         trained = fold.train.fit | fold.train.cal
         assert fold.train.fit.any()
@@ -95,6 +101,23 @@ def test_fold_without_training_rows_is_skipped() -> None:
 def test_embargo_is_one_percent_of_history() -> None:
     first, end = T0, T0 + 1000 * DAY  # 24 000 h → 240 h
     assert embargo_ms(first, end, 0.01) == 240 * H
+    # ⌈1%⌉: zaokrąglenie w górę (24 001 h → 240,01 → 241 h; audyt E8, M01)
+    assert embargo_ms(first, end + H, 0.01) == 241 * H
+    assert embargo_ms(first, first + 150 * H, 0.01) == 2 * H
+
+
+def test_default_split_matches_owner_decisions() -> None:
+    # Karta E8: zbiór zamknięty = ostatnie 6 miesięcy (182 dni), embargo 1% (decyzja 6),
+    # pierwszy trening ≥ 365 dni, walidacja co 91 dni, kalibracja = ostatnie 20% treningu
+    # (`metody.md`, sekcja 5). Zmiana wartości domyślnej to zmiana decyzji (audyt E8, M02, M03).
+    c = SplitConfig()
+    assert (c.holdout_days, c.min_train_days, c.val_days, c.embargo_frac, c.cal_frac) == (
+        182,
+        365,
+        91,
+        0.01,
+        0.2,
+    )
 
 
 def test_dataset_has_only_labels_known_at_until() -> None:

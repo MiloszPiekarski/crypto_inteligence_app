@@ -9,3 +9,5 @@ nagłówka: kiedy, źródło i co z ustaleniami zrobiono.
 | [E7-recenzja-165-konta-bazy.md](E7-recenzja-165-konta-bazy.md) | PR #165: konta bazy, worker, `agents-report.yml` |
 | [E7-audyt.md](E7-audyt.md)                                     | audyt całego E7 przed scaleniem dowodu G7p       |
 | [E7-recenzja-P3-compressed.md](E7-recenzja-P3-compressed.md)   | reguła danych kompresji w skryptach kont (P3)    |
+| [E8-audyt.md](E8-audyt.md)                                     | audyt całego E8 po scaleniu dowodu G8p           |
+| [E8-recenzja-install-model.md](E8-recenzja-install-model.md)   | odmowa `install-model.sh` bez przypięcia (audyt) |

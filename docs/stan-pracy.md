@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-02
+**Ostatnia aktualizacja:** 2026-12-03
 
 ## Aktualna ścieżka: praca inżynierska (od 26.11.2026, ADR-0008)
 
@@ -21,9 +21,9 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   na etap, właściciel scala Squash and merge). Start etapu: `docs/start-nowej-rozmowy.md`.
 - **Następny krok:** E9 (fuzja, ocena ryzyka, komunikaty ostrzegawcze, podpowiedzi z
   szablonów; wymaga G7p i G8p, obie zaliczone), nowa rozmowa (prompt:
-  `docs/start-nowej-rozmowy.md`, sekcja „Ścieżka pracy”). Przed E9, za zgodą właściciela:
-  `ml-model.yml` (instalacja przypiętego artefaktu `ml_forecaster` na staging). Podpis:
-  właściciel podpisuje każdy PR asystenta przed scaleniem (`CLAUDE.md`, tryb pkt 3).
+  `docs/start-nowej-rozmowy.md`, sekcja „Ścieżka pracy”), po scaleniu poprawek audytu E8
+  i odświeżeniu dowodu G8p. Podpis: właściciel podpisuje każdy PR asystenta przed scaleniem
+  (`CLAUDE.md`, tryb pkt 3).
 
 ## Gdzie jesteśmy
 
@@ -68,14 +68,24 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   `ansible-staging` 46951671502 (`failed=0`), `ml-report` 46952483165 (64 min). Wynik: brak
   przewagi w kierunku 24 h (Brier 0,2498 = częstość wzrostów, AUC 0,527, ECE 0,0199, model
   prawie stały), kwantyle lepsze od klimatologii o 3,9% (pinball), pokrycie q10–q90 82,8%
-  (cel 75–85%); artefakt `200e2fe1ac3240eb`, nie eksperymentalny. PR z dowodem: raport,
-  `G8p.passed.json`, statusy, lekcje i przypięcie artefaktu w `ml_forecaster.json`
-  (pełny SHA-256 manifestu `200e2fe1…3654` sprawdzony przez właściciela z artefaktu przebiegu). Otwarte
-  (za zgodą właściciela): `ml-model.yml` (instalacja artefaktu na serwerze, restart workera);
-  dowody `ml_forecaster` na staging NIESPRAWDZONE do tego czasu. Między wdrożeniem
-  przypięcia a `ml-model.yml` `/v1/agents` pokazuje `ml_forecaster` jako `active` (status
-  liczony z przypięcia w obrazie), a worker ma agenta wyłączonego z powodem (brak plików
-  artefaktu na wolumenie), więc `ml-model.yml` warto uruchomić zaraz po wdrożeniu.
+  (cel 75–85%); artefakt `200e2fe1ac3240eb`. PR z dowodem #171: raport, `G8p.passed.json`,
+  statusy, lekcje i przypięcie artefaktu w `ml_forecaster.json` (pełny SHA-256 manifestu
+  `200e2fe1…3654` sprawdzony przez właściciela z artefaktu przebiegu). `ml-model.yml`
+  46977269556 (02.12.2026, zgoda właściciela): artefakt zainstalowany, worker zrestartowany;
+  właściciel sprawdził przez API: `ml_forecaster` `active` z wersją `200e2fe1ac3240eb`,
+  dowód BTC z 2026-12-02 23:00 UTC razem z 6 agentami E7.
+  **Audyt 03.12.2026** (niezależny agent, `docs/recenzje/E8-audyt.md`): DO POPRAWY, dowód
+  ważny i liczby bez zmian, ale 6 warstw „bez zaglądania w przyszłość” bez testu (18 z 42
+  mutacji audytora przeżyło), status agenta liczony inaczej niż w E7, nieaktualny stan
+  staging. Poprawki w PR #174 (wszystkie ustalenia, decyzje właściciela
+  03.12.2026 w karcie E8 i `docs/gates/G8p.md`, sekcja „Audyt E8”): testy warstw z atrapami
+  modeli, status jak w E7 (ECE połączonej próby; przypięty artefakt eksperymentalny), próg
+  przewagi 0,001, pełny SHA-256 manifestu w raporcie, `install-model.sh` odmawia artefaktu
+  nieprzypiętego w obrazie (krótka niezależna recenzja), testy workflow i wolumenu; po
+  poprawkach 37 z 37 mutacji wykrytych. Po scaleniu: odświeżenie dowodu G8p (mały PR).
+  Otwarte: publikacja co godzinę dla kilku par i rozliczenie w Ledgerze (od 03.12.2026
+  23:00 UTC) NIESPRAWDZONE do sprawdzenia przez właściciela (komendy w PR poprawek); wynik
+  walk-forward modelu ML w `/v1/agents/{name}/metrics` w E9 (decyzja 03.12.2026).
 
 - **E12a (ścieżka pracy):** zakres pracy zakończony 01.12.2026; sprawdzenia E12a PASS na
   `main` (przebiegi 46546482913 i 46558149186 po poprawkach audytu, `docs/gates/G12p.md`;

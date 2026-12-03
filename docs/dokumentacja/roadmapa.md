@@ -654,7 +654,7 @@ lista agentów z punktu 3; testy: 14 dni dowodów na staging bez luk, wydajnoś�
 
 ## E8. Modele ML: trening, walidacja, rejestr i MLOps
 
-**Status:** ✅ zakres pracy (G8p zaliczona 02.12.2026, dowód `docs/gates/G8p.passed.json`: CI 46924572580 i `ml-report.yml` 46952483165, raport `docs/gates/G8p.md`, wyniki `docs/praca/raport-ml-24h.md`; PR #164) · ⏸ reszta w produkcie (pełna bramka G8)
+**Status:** ✅ zakres pracy (G8p zaliczona 02.12.2026, dowód `docs/gates/G8p.passed.json`: CI 46924572580 i `ml-report.yml` 46952483165, raport `docs/gates/G8p.md`, wyniki `docs/praca/raport-ml-24h.md`; PR #164, #171; niezależny audyt 03.12.2026 `docs/recenzje/E8-audyt.md` i poprawki w PR #174) · ⏸ reszta w produkcie (pełna bramka G8)
 
 Etap kończy się, gdy ML Forecaster i Anomaly Agent są trenowane automatycznie co tydzień, promowane wyłącznie przez bramkę champion/challenger, a każdy wynik da się odtworzyć z MLflow.
 
@@ -725,8 +725,9 @@ dryf, wydajność inferencji. Pełna bramka G8.
    worker tylko do odczytu), nie w obrazie (kilka MB plików modeli); instaluje go workflow
    `ml-model.yml` (job bez sekretów wybiera i weryfikuje artefakt przebiegu `ml-report.yml`
    o przypiętym skrócie; job z kluczem wdrożeń bez kodu Pythona wysyła sprawdzony tar;
-   `install-model.sh`: weryfikacja w jednorazowym kontenerze worker, atomowa instalacja,
-   restart workera, gdy obraz przypina ten artefakt). Niezależna recenzja części z sekretami
+   `install-model.sh`: odmowa, gdy obraz nie przypina tego artefaktu (od audytu
+   03.12.2026), weryfikacja w jednorazowym kontenerze worker, atomowa instalacja, restart
+   workera). Niezależna recenzja części z sekretami
    02.12.2026 (zgoda właściciela 01.12.2026): 1 ważne i 6 drobnych ustaleń poprawionych,
    wynik w `docs/gates/G8p.md`. Kolejność po scaleniu: `ansible-staging.yml` (katalog),
    `ml-report.yml`, PR z przypięciem, `ml-model.yml`; każde za zgodą właściciela.
@@ -744,6 +745,20 @@ dryf, wydajność inferencji. Pełna bramka G8.
 8. **Rozpoznanie na świecach OKX z sesji** służy wyłącznie strojeniu (czas, pamięć, NaN,
    proporcje klas); żadne liczby z niego nie trafiają do raportu ani dokumentacji jako wynik.
 9. **Wymagania:** zostaje F-14 (`work_gate: G8p`), bez nowego F-xx dla AUC i raportu.
+
+**Decyzje właściciela 03.12.2026 (po niezależnym audycie E8; szczegóły i obsługa wszystkich
+ustaleń: `docs/gates/G8p.md`, sekcja „Audyt E8”):**
+
+1. Status `ml_forecaster` liczony jak w E7 (ECE połączonych prognoz poza próbą: foldy
+   i zbiór zamknięty); przypięty artefakt `200e2fe1ac3240eb` oznaczony jako eksperymentalny
+   (ECE > 0,05 w 6 z 10 foldów), bez ponownego treningu.
+2. Wynik walk-forward modelu ML w `/v1/agents/{name}/metrics` w E9 (razem z prezentacją
+   wyników); do tego czasu wynik słowami w opisie agenta.
+3. `StrictHostKeyChecking accept-new` zostaje (tożsamość serwera daje Tailscale); test
+   pilnuje, żeby weryfikacja klucza hosta nie została wyłączona.
+4. Kolejność wdrożenia modelu wymuszona w `install-model.sh`: najpierw przypięcie
+   i `deploy-staging`, potem `ml-model.yml`.
+5. Przewaga w Brierze w raporcie dopiero od różnicy 0,001 (bez testu istotności).
 
 ### Zakres prac
 
