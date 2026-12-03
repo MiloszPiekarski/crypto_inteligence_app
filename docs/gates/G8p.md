@@ -4,12 +4,15 @@
   jeden PR na etap, decyzja właściciela 01.12.2026); dowód mixed
   [`G8p.passed.json`](G8p.passed.json): job „8 bramka G8p (ubuntu-latest)” w przebiegu
   `ci.yml` 46924572580 na `main` + zielony przebieg `ml-report.yml` 46952483165 na `main`
-  (raport `docs/praca/raport-ml-24h.md`).
+  (raport `docs/praca/raport-ml-24h.md`). Dowód odświeżony 03.12.2026 po poprawkach audytu
+  (PR #174, `main` `6a09523`): CI 47086157573 + `ml-report.yml` 47093743896, oba na
+  `6a09523` (tabela „Dowód” niżej).
 - **Audyt 03.12.2026:** niezależny audyt całego E8 (`docs/recenzje/E8-audyt.md`), werdykt
   DO POPRAWY: dowód ważny, liczby bez zmian, ale 6 warstw ochrony przed zaglądaniem
   w przyszłość bez testu, status agenta liczony inaczej niż w E7 i nieaktualny stan staging
   w dokumentacji. Poprawki i decyzje: sekcja „Audyt E8 (03.12.2026)” niżej; dowód
-  odświeżany po scaleniu poprawek (kod objęty G8p się zmienił).
+  odświeżony po scaleniu poprawek (kod objęty G8p się zmienił), z nowym przebiegiem
+  `ml-report.yml` (zgoda właściciela 03.12.2026: „tak na ml-report”).
 - **Kryteria (`testy.md`, sekcja 3a, wiersz G8p; ADR-0008):** dwa treningi z tym samym hashem
   danych i seedem dają identyczne predykcje; cecha-pułapka z przyszłym zwrotem wykryta
   i odrzucona; na danych z wbudowanym sygnałem AUC > 0,6, na szumie AUC w [0,45; 0,55];
@@ -26,23 +29,36 @@
 
 | Część   | Przebieg                                                                                                          | Commit    | Wynik                                                                                  |
 | ------- | ----------------------------------------------------------------------------------------------------------------- | --------- | -------------------------------------------------------------------------------------- |
-| CI      | [`ci.yml` 46924572580](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/46924572580)        | `6946cf4` | „8 bramka G8p (ubuntu-latest)”: 7 sprawdzeń PASS i raport, `ci-ok` zielone             |
-| staging | [`ml-report.yml` 46952483165](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/46952483165) | `6946cf4` | job `ml-report` zielony: raport kompletny (6 sekcji + 3a), artefakt `200e2fe1ac3240eb` |
+| CI      | [`ci.yml` 47086157573](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47086157573)        | `6a09523` | „8 bramka G8p (ubuntu-latest)” zielony, `ci-ok` zielone                                |
+| staging | [`ml-report.yml` 47093743896](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47093743896) | `6a09523` | job `ml-report` zielony: raport kompletny (6 sekcji + 3a), artefakt `abd4ae06f92a38d3` |
 
-### Wynik na danych staging (02.12.2026, skrót; pełny raport: `docs/praca/raport-ml-24h.md`)
+`verify_mixed` z `scripts/gate_guard.py` na tym dowodzie i `origin/main`: `[]` (03.12.2026).
+Poprzedni dowód (02.12.2026, przed poprawkami audytu): CI 46924572580 i `ml-report.yml`
+46952483165 na `6946cf4`, artefakt `200e2fe1ac3240eb`.
 
-- Dane: 20 par od 2023-01-01 do granicy 2026-12-02 00:00 UTC, 686 398 wierszy z etykietą
-  (599 038 rozwojowych, 86 900 w zbiorze zamkniętym od 2026-06-03); hash świec
-  `57b53c63…104d`; strażnik wycieku nie odrzucił żadnej cechy; 10 foldów.
-- Kierunek (zbiór zamknięty, 00:00 UTC, N = 3640): Brier 0,2498 (stała 0,5: 0,2500;
-  częstość wzrostów: 0,2498), AUC 0,527, ECE 0,0199 → **brak przewagi**, agent nie jest
-  eksperymentalny (ECE ≤ 0,05); 99,8% prognoz `p_up` ≤ 0,5 (model prawie stały).
-- Kwantyle: pinball 0,00796 wobec 0,00828 klimatologii; **pokrycie q10–q90 82,8%** (cel
-  75–85%), q05–q95 91,0%, q25–q75 54,2%.
-- Agenci E7 na tych samych świecach i dniach: model lepszy od `historical` (Brier o 0,0086),
-  równy w granicach 1e-4 pozostałym; pinball (5 kwantyli kontraktu) 0,00853 wobec 0,00857
-  `risk` i 0,00881 `historical`.
-- Czas: walk-forward 2921 s, modele końcowe 104 s, cały job 64 min (limit 120 min).
+### Wynik na danych staging (03.12.2026, skrót; pełny raport: `docs/praca/raport-ml-24h.md`)
+
+- Dane: 20 par od 2023-01-01 do granicy 2026-12-03 00:00 UTC, 686 878 wierszy z etykietą
+  (599 518 rozwojowych, 86 900 w zbiorze zamkniętym od 2026-06-04); hash świec
+  `a7f02669…4b45`; strażnik wycieku nie odrzucił żadnej cechy; 10 foldów.
+- Kierunek (zbiór zamknięty, 00:00 UTC, N = 3640): Brier 0,2497 (stała 0,5: 0,2500;
+  częstość wzrostów: 0,2498), AUC 0,514 → **brak przewagi** (różnica poniżej progu 0,001);
+  99,6% prognoz `p_up` ≤ 0,5 (model prawie stały).
+- Kalibracja: ECE połączonych prognoz poza próbą (foldy i zbiór zamknięty, N = 21 320)
+  0,0327 ≤ 0,05 → **nie eksperymentalny według reguły E7**; zastrzeżenie: ECE > 0,05 w 6
+  z 10 foldów (0,0563–0,0866), w połączonej próbie błędy z różnych okresów częściowo się
+  znoszą. ECE samego zbioru zamkniętego 0,0169.
+- Kwantyle: pinball 0,00794 wobec 0,00825 klimatologii (−3,8%); **pokrycie q10–q90 82,8%**
+  (cel 75–85%), q05–q95 91,0%, q25–q75 54,3%.
+- Agenci E7 na tych samych świecach i dniach: model lepszy od `historical` (Brier o 0,0087),
+  bez różnicy (poniżej progu 0,001) wobec pozostałych; pinball (5 kwantyli kontraktu)
+  0,00850 wobec 0,00854 `risk` i 0,00879 `historical`.
+- Czas: walk-forward 1730 s, modele końcowe 62 s, job `ml-report` 37 min (limit 120 min).
+- Artefakt `abd4ae06f92a38d3` (SHA-256 manifestu
+  `abd4ae06f92a38d3fec2ff9a57fb0d4bca2e640732c5a12b388474650c2049b5` z raportu przebiegu),
+  przypięty w PR z tym dowodem z `experimental: false` (wynik reguły; decyzja 1 z 03.12.2026:
+  „następny przebieg liczy status sam”). Instalacja na staging: `ml-model.yml` po wdrożeniu
+  przypięcia, za osobną zgodą właściciela.
 
 ## Decyzje właściciela 01.12.2026
 
@@ -382,7 +398,10 @@ wszystko … daje zgody”). Poprawki w PR #174.
    i zbioru zamkniętego, a połączone ECE nie wynika z nich wprost). Ponieważ ECE przekracza
    0,05 w 6 z 10 foldów (0,0563, 0,0765, 0,0658, 0,0866, 0,0815, 0,0759), przypięcie ma
    `experimental: true`; bez ponownego treningu i nowego artefaktu. Następny przebieg
-   `ml-report.yml` liczy status sam.
+   `ml-report.yml` liczy status sam. Wykonane 03.12.2026: przebieg 47093743896 (kod po
+   poprawkach) dał ECE połączonej próby 0,0327, więc nowy artefakt `abd4ae06f92a38d3` jest
+   przypięty z `experimental: false`; zastrzeżenie (6 z 10 foldów > 0,05) jest w raporcie,
+   w opisie agenta w `/v1/agents` i w `metody.md`.
 2. **Wynik walk-forward modelu ML w `/v1/agents/{name}/metrics`** (blok `walk_forward`) w E9,
    razem z prezentacją wyników (testy prezentacji obowiązkowe od E9); do tego czasu opis
    agenta w `/v1/agents` podaje wynik słowami.

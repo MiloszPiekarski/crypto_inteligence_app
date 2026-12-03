@@ -41,5 +41,5 @@ aktualizowana przy domknięciu etapu (✅ tylko z dowodem, ⏳ w toku, ⬜ nie r
 - Raporty walk-forward (E7, E8, E9): wyniki względem punktów odniesienia, opisane uczciwie,
   także gdy model nie ma przewagi. E7: `docs/gates/G7p.md` (raport kalibracji agentów na
   danych staging) i `services/platform/src/goatcash/agents/config/walkforward.json`. E8:
-  [`raport-ml-24h.md`](raport-ml-24h.md) (wyniki z `ml-report.yml` 46952483165 na `main`,
-  02.12.2026: brak przewagi w kierunku, pokrycie q10–q90 82,8%).
+  [`raport-ml-24h.md`](raport-ml-24h.md) (wyniki z `ml-report.yml` 47093743896 na `main`,
+  03.12.2026, po audycie E8: brak przewagi w kierunku, pokrycie q10–q90 82,8%).

@@ -82,7 +82,14 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   modeli, status jak w E7 (ECE połączonej próby; przypięty artefakt eksperymentalny), próg
   przewagi 0,001, pełny SHA-256 manifestu w raporcie, `install-model.sh` odmawia artefaktu
   nieprzypiętego w obrazie (krótka niezależna recenzja), testy workflow i wolumenu; po
-  poprawkach 37 z 37 mutacji wykrytych. Po scaleniu: odświeżenie dowodu G8p (mały PR).
+  poprawkach 37 z 37 mutacji wykrytych. PR #174 scalony (`6a09523`, CI 47086157573,
+  `deploy-staging` 47086157386 zielone). Dowód G8p odświeżony: nowy przebieg
+  `ml-report.yml` 47093743896 na `6a09523` (zgoda właściciela 03.12.2026), raport nowym kodem:
+  Brier 0,2497 (brak przewagi), ECE połączonej próby 0,0327 (nie eksperymentalny według
+  reguły E7; 6 z 10 foldów > 0,05), pinball −3,8%, pokrycie q10–q90 82,8%; nowy artefakt
+  `abd4ae06f92a38d3` przypięty w PR z dowodem; instalacja `ml-model.yml` po wdrożeniu, za
+  zgodą właściciela (od wdrożenia przypięcia do tego czasu worker ma agenta wyłączonego z
+  powodem: brak plików nowego artefaktu, a `/v1/agents` pokazuje status z przypięcia).
   Otwarte: publikacja co godzinę dla kilku par i rozliczenie w Ledgerze (od 03.12.2026
   23:00 UTC) NIESPRAWDZONE do sprawdzenia przez właściciela (komendy w PR poprawek); wynik
   walk-forward modelu ML w `/v1/agents/{name}/metrics` w E9 (decyzja 03.12.2026).

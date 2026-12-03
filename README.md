@@ -27,7 +27,7 @@ trading bot with gradually increasing autonomy.
 > and reported honestly: no agent beats the baselines on 24 h direction; a LightGBM model (calibrated 24 h direction and
 > seven conformalised return quantiles) trained walk-forward with purging and an embargo gap,
 > a leakage guard and a no-pickle artifact pinned by SHA-256, evaluated on a 6-month holdout of
-> staging data: no edge in direction (Brier 0.2498 = baseline), q10–q90 coverage 82.8%). From E4 on, stages are delivered in the **engineering-thesis track**
+> staging data: no edge in direction (Brier 0.2497 = baseline), q10–q90 coverage 82.8%). From E4 on, stages are delivered in the **engineering-thesis track**
 > (reduced scope, thesis gates `G<nr>p`), and the full product (E0–E18 roadmap) follows after
 > the thesis defense (ADR-0008). GUI design (E12a): personas, 4 key tasks, mini design
 > system with colorblind-safe tokens, Figma Free mockups of every view and state in
