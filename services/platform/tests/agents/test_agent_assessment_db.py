@@ -471,7 +471,7 @@ def test_pinned_production_params_end_to_end(loaded: str, agent_params: AgentPar
         assert stored.body["method"] == "best_agent"
         assert stored.body["source_agent"] == "baseline_freq"
         assert stored.body["p_up"] == freq[p.base]
-        shown = checked_assessment(stored)
+        shown = checked_assessment(stored, _dt(t + H))
         assert shown is not None, p.base
         assert shown.disclaimer.startswith("To nie jest porada inwestycyjna.")
     reader.close()
@@ -516,3 +516,27 @@ def test_pair_dq_status_is_worst_of_exchanges(
             )
     with _conn(loaded) as conn:
         assert pair_dq_status(conn, "DQX", "USDT") == worst
+
+
+def test_reader_returns_newest_assessment_regardless_of_insert_order(
+    loaded: str, agent_params: AgentParams
+) -> None:
+    """Drugi audyt E9 (P1): „bieżąca” ocena = najnowsza `as_of`, także gdy starsza ocena
+    została zapisana później (np. zaległe zdarzenie po restarcie workera)."""
+    first, _ = _bounds()
+    t = first - first % DAY + 69 * DAY
+    _worker(loaded, t + H, agent_params, FUSION).on_features_ready(_ready(ETH, t))
+    _worker(loaded, t + H, agent_params, FUSION).on_features_ready(_ready(ETH, t - H))
+    order = _admin(
+        loaded,
+        "SELECT a.as_of FROM assessments a JOIN assets b USING (asset_id) "
+        "WHERE b.symbol = 'ETH' AND a.as_of >= %s ORDER BY a.assessment_id",
+        (_dt(t - H),),
+    )
+    assert [r[0] for r in order] == [_dt(t), _dt(t - H)]  # starsza zapisana później
+    reader = PostgresAssessmentReader.from_url(loaded)
+    stored = reader.latest("ETH", "1d")
+    assert stored is not None
+    assert str(stored.body["as_of"]).startswith(_dt(t).strftime("%Y-%m-%dT%H"))
+    assert reader.latest_all("1d")["ETH"].body["as_of"] == stored.body["as_of"]
+    reader.close()

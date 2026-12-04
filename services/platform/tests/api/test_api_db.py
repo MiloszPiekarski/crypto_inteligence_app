@@ -30,6 +30,7 @@ from api_data import (
     LATER_STAGES,
     NAMES,
     QUOTE,
+    clock,
     conformance_schema,
     reader,
     refs,
@@ -239,6 +240,7 @@ def pg_schema(api_url: str) -> Any:
             PostgresReader.from_url(api_url, QUOTE),
             analysis_reader=PostgresAnalysisReader.from_url(api_url),
             assessment_reader=PostgresAssessmentReader.from_url(api_url),
+            clock=clock,
         )
     )
 

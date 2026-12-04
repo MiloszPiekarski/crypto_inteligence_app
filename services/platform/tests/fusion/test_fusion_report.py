@@ -215,3 +215,23 @@ def test_cli_writes_report_params_and_ml_block(
     assert block["agent"] == "ml_forecaster"
     assert block["source"] == "test-cli"
     assert "## 3. Brier: fuzja i najlepszy agent" in capsys.readouterr().out
+
+
+def test_risk_level_table_values_by_hand(
+    synthetic: tuple[FusionResult, FusionParams, dict[str, Any], str],
+) -> None:
+    """Drugi audyt E9 (D4): wiersze tabeli poziomów ryzyka (N, udział, średnie |r24|,
+    najniższy r24) = wartości policzone w teście z ocen walk-forward."""
+    result, _, _, text = synthetic
+
+    def p(x: float, digits: int) -> str:
+        return f"{100 * x:.{digits}f}%".replace(".", ",")
+
+    total = len(result.scored)
+    for level in ("niskie", "podwyższone", "wysokie"):
+        rets = [s.row.ret for s in result.scored if s.risk_level == level]
+        if not rets:
+            continue
+        mean_abs = sum(abs(r) for r in rets) / len(rets)
+        row = f"| {level} | {len(rets)} | {p(len(rets) / total, 1)} | {p(mean_abs, 2)} |"
+        assert row + f" {p(min(rets), 2)} |" in text, row

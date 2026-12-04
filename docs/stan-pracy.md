@@ -57,7 +57,7 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   (`docs/gates/G9p.md`, `metody.md` sekcja 6, `api.md` sekcja 5a, `fundamenty.md` 0.3,
   lekcje). **Drugi przebieg `ml-report.yml` 47310207631** (04.12.2026, zgoda właściciela,
   job `fusion-report` 50 min): te same wnioski (reguła awaryjna, Brier 0,2507 wobec 0,2498,
-  pokrycie q05–q95 89,9%); przypięcie bez zmian (różnica o dzień danych). PR z dowodem:
+  pokrycie q05–q95 89,9%); przypięcie bez zmian (różnica o dzień danych; decyzja właściciela 04.12.2026 po drugim audycie). PR z dowodem:
   `G9p.passed.json`, README, statusy ✅.
   **Staging (sprawdzenie właściciela 04.12.2026 ok. 09:10 UTC):** przegląd rynku z oceną
   20 par (`as_of` 09:00 UTC, `disclaimer`), ocena BTC `best_agent`/`baseline_freq`,
@@ -65,6 +65,17 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   **Ledger rozlicza prognozy `ml_forecaster`** (160 godzinowych, 20 z 00:00 UTC,
   0 nierozliczalnych; jeszcze z artefaktu `200e2fe1`, prognozy `abd4ae06` od ok. 15:10 UTC).
   Ciągłość publikacji ML (z E8) sprawdzona: dowody z 21:00 i 23:00 UTC 03.12.2026.
+  **Drugi audyt 04.12.2026** (prośba właściciela, niezależny agent,
+  `docs/recenzje/E9-audyt-2.md`): DO POPRAWY, G9p zostaje zaliczona; 1 poważne (odczyt
+  „bieżącej” oceny bez testu i bez kontroli wieku) i 9 drobnych ustaleń, 54 mutacje (46
+  wykrytych). Decyzje właściciela 04.12.2026 (karta E9): wszystko według rekomendacji, API
+  pokazuje tylko ocenę nie starszą niż 2 h, przypięcie zostaje, nazwy agentów w interfejsie
+  w E12b. Poprawki w PR `claude/E9-poprawki-audytu-2` (14 z 14 mutacji po poprawkach
+  wykrytych); kod objęty G9p się zmienia, więc po scaleniu nowy przebieg `ml-report.yml`
+  (za zgodą właściciela) i PR z odświeżonym dowodem. Sprawdzenie staging przez właściciela
+  04.12.2026 ok. 13:10 UTC: oceny 20 par co godzinę (`as_of` 13:00 UTC), 15 `wysokie` =
+  panika (reżim `crisis`), dowody oceny = dowody z tej samej chwili, Ledger ML +80 prognoz
+  w 4 godziny, 0 nierozliczalnych (`G9p.md`, „Stan na staging”).
 
 - **E7 (ścieżka pracy):** zakres pracy zakończony, G7p zaliczona 1.12.2026
   (`docs/gates/G7p.passed.json`, dowód mixed: CI 46767040977 + `agents-report.yml`
@@ -330,9 +341,6 @@ Decyzje właściciela do planu (22.11.2026):
   (Postgres, pgBackRest, eksporter, api, ingest): do decyzji właściciela; #140 na produkt.
   Recenzja #154: luki asercji (opcja ADMIN członkostwa, własność obiektów, uprawnienia do
   funkcji, bazy, parametrów, uprawnienia domyślne) poprawione w obu skryptach kont (`pg_shdepend`).
-- Dependabot: przypomnienia w sesji E6 na 1.12 (#148 ccxt), 6.12 (#149 ta-lib, #150
-  Schemathesis), 8.12 (#145, #146 uv); #151 i #147 można scalić od razu (wersje > 2 tygodni);
-  #144 (akcja Tailscale): data wydania niesprawdzona.
 - E6, audyt 30.11.2026 (zaakceptowany przez właściciela): poprawki dokumentacji (STRIDE,
   ADR-0002 i ADR-0003 „Zmiany”, C4, runbook rotacji, karta E6, F-09, `fundamenty.md` 0.3,
   `docs/praca/api.md`), test G6p z prawdziwym `ensure-api-role.sh` (PR #152), ponowna
@@ -350,14 +358,14 @@ Decyzje właściciela do planu (22.11.2026):
 - **E12b, do decyzji:** CORS API wpuszcza tylko `https://app.goatcash.app`; rozwój `apps/web`
   na `localhost` wymaga albo zapytań do API po stronie serwera (Next.js), albo dodatkowego
   origin w trybie deweloperskim (decyzja przy E12b, nie wcześniej).
-- Dependabot (stan 03.12.2026, API): otwarte #145 i #146 (uv 0.13.12), #148 (ccxt 4.5.94),
-  #149 (ta-lib), #150 (Schemathesis); #151, #147 i #144 nie są już otwarte. Żaden nie dotyczy
-  E9.
-- Dependabot: #150 (Schemathesis 4.34.0) nie scalamy przed 6.12.2026 (reguła 2 tygodni;
-  Schemathesis przypięte dokładnie, wynik G6p zależy od generatora); #149 (ta-lib) czerwony
-  przez chwilowy błąd pamięci podręcznej `ansible-galaxy` w G3 (log joba 141491280288:
-  „Missing expected 'results' in ansible-galaxy cache”; inne PR-y z tej samej chwili
-  zielone): ponowić przebieg.
+- Dependabot (stan 04.12.2026, API; jedna lista zamiast trzech sprzecznych wpisów, drugi
+  audyt E9, D7): otwarte #145 i #146 (uv 0.13.12 w obrazach), #148 (ccxt 4.5.94), #149
+  (ta-lib 0.8.3.post1), #150 (Schemathesis 4.34.2); #144, #147 i #151 scalone wcześniej.
+  #150 nie przed 6.12.2026 (reguła 2 tygodni; Schemathesis przypięte dokładnie, wynik G6p
+  zależy od generatora); #149 do ponowienia (chwilowy błąd pamięci podręcznej
+  `ansible-galaxy` w G3, log joba 141491280288); #146 wymaga razem podbicia wersji uv
+  w `ml-report.yml` (test `test_report_jobs_pin_uv_version` porównuje ją z obrazem). Żaden
+  nie dotyczy E9.
 - E6: zgłoszenia `tech-debt` z recenzji zmiany sekretów: #139 (kolektor OTel jako root widzi
   sekrety kontenerów), #140 (konto api: tabele tymczasowe i large objects); #141 zamknięte
   (E7, #165). Gałęzie `claude/E6-api-odczyt`,

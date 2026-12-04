@@ -146,7 +146,9 @@ def list_candles(
     return Page[Candle](items=[candle_model(b) for b in bars[:limit]], next_cursor=nxt)
 
 
-def overview_item(row: Row, stored: StoredAssessment | None = None) -> OverviewItem:
+def overview_item(
+    row: Row, stored: StoredAssessment | None = None, now: datetime | None = None
+) -> OverviewItem:
     change = None
     if row.close_24h_ago is not None and row.close_24h_ago > 0:
         change = float(row.close / row.close_24h_ago - 1)
@@ -157,7 +159,7 @@ def overview_item(row: Row, stored: StoredAssessment | None = None) -> OverviewI
         change_24h=change,
         volume_24h=None if row.volume_24h is None else dec(row.volume_24h),
         dq_status=cast(DqStatus | None, row.dq_status),
-        assessment=overview_assessment(stored),
+        assessment=None if now is None else overview_assessment(stored, now),
     )
 
 
@@ -171,6 +173,7 @@ def market_overview(store: Reader, request: Request) -> MarketOverview:
     """Ostatnia cena, zmiana i wolumen 24 h, status jakości danych i ostatnia ocena (E9: szansa
     wzrostu w 24 h, poziom ryzyka) każdego aktywa; informacja o braku porady (`disclaimer`)."""
     found: AssessmentReader | None = getattr(request.app.state, "assessments", None)
+    now = request.app.state.clock()
     latest: dict[str, StoredAssessment] = {}
     if found is not None:
         try:
@@ -179,6 +182,6 @@ def market_overview(store: Reader, request: Request) -> MarketOverview:
             # ocena jest dodatkiem przeglądu: błąd odczytu ocen nie wywraca cen (recenzja E9, U3)
             log.error("przegląd rynku bez ocen: %s", type(exc).__name__)
     return MarketOverview(
-        items=[overview_item(r, latest.get(r.asset.symbol)) for r in store.overview()],
+        items=[overview_item(r, latest.get(r.asset.symbol), now) for r in store.overview()],
         disclaimer=DISCLAIMER,
     )

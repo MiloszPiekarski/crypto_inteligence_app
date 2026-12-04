@@ -10,6 +10,7 @@ Kontrola modułu ma też przykłady pozytywne (musi wykryć) i negatywne (nie mo
 from __future__ import annotations
 
 import re
+import unicodedata
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
@@ -88,10 +89,16 @@ def raw_templates() -> dict[str, Any]:
     return yaml.safe_load(text)
 
 
+PLAIN = str.maketrans("ąćęłńóśźż", "acelnoszz")  # drugi audyt E9 (D5): także bez znaków
+STEMS_PLAIN = tuple(w.translate(PLAIN) for w in FORBIDDEN_STEMS)
+WORDS_PLAIN = frozenset(w.translate(PLAIN) for w in FORBIDDEN_WORDS)
+
+
 def dictionary_violations(text: str) -> list[str]:
     out = ["!"] if "!" in text else []
-    for w in WORD.findall(text.lower()):
-        if w.startswith(FORBIDDEN_STEMS) or w in FORBIDDEN_WORDS:
+    for w in WORD.findall(unicodedata.normalize("NFC", text).lower()):
+        plain = w.translate(PLAIN)
+        if plain.startswith(STEMS_PLAIN) or plain in WORDS_PLAIN:
             out.append(w)
     return out
 
@@ -185,6 +192,14 @@ def test_disclaimer_equals_gui_banner() -> None:
         "Rynek: sprzedaż.",
         "Ku\u200bp BTC.",  # znak zerowej szerokości rozbija słowo
         "\u041aup BTC.",  # cyrylica udająca łacińskie K
+        # drugi audyt E9 (D5): bez polskich znaków, zapis NFD, sam przedrostek „zamkn”
+        "Sprawdz zmiennosc.",
+        "Badz ostrozny.",
+        "Zwroc uwage na ryzyko.",
+        "Sprawdz\u0301 dane.",  # NFD: „ź” jako „z” + U+0301
+        "Nalez\u0307y uważać.",  # NFD „ż”: bez normalizacji NFC wyraz rozpada się na „nalez”, „y”
+        "Zamknąć teraz.",
+        "Wejsc w rynek.",
     ],
 )
 def test_language_control_detects_decisions_and_imperatives(text: str) -> None:
@@ -324,6 +339,16 @@ def test_invisible_and_foreign_characters_flagged_and_stripped() -> None:
     assert "słowo decyzyjne: kup" in problems("Ku\u200bp BTC.")
     assert any(p.startswith("litery spoza alfabetu") for p in problems("\u0421padek ceny."))
     assert problems("Spadek ceny.") == []
+
+
+@pytest.mark.parametrize("plain", ["sprawdz wyniki", "badz ostrozny", "zwroc uwage"])
+def test_template_without_polish_characters_rejected(plain: str) -> None:
+    """Drugi audyt E9 (D5, A12): szablon z formą rozkazującą bez polskich znaków nie przejdzie
+    wczytania, a niezależny słownik testu też ją widzi."""
+    text = f"Dane rynkowe pary {{asset}} mają obniżoną jakość; {plain}."
+    assert dictionary_violations(text)
+    with pytest.raises(TemplateError, match="nie jest opisowy"):
+        parse_templates(_doc_with(text), [r.code for r in RULES.rules])
 
 
 def test_loading_rejects_field_without_strict_format() -> None:

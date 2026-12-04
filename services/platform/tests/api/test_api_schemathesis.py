@@ -8,21 +8,30 @@ odpowiedź zgodna ze schematem, typ treści i nagłówki zgodne ze specyfikacją
 dane odrzucone (4xx), poprawne przyjęte.
 
 Wynik bramki: 0 odpowiedzi niezgodnych ze schematem i 0 błędów 500. Od PR 2 E7 w teście są
-też endpointy E7 (dowody, agenci, metryki agenta) na dowodach i rozliczeniach z `api_data`;
-wyłączona jest tylko ocena E9, która celowo zwraca 501 do swojego etapu (`test_http_api.py`).
-Każdy endpoint E6 i E7 jest w teście (`test_covers_all_e6_and_e7_operations`).
+też endpointy E7 (dowody, agenci, metryki agenta) na dowodach i rozliczeniach z `api_data`,
+a od E9 (PR #178) ocena aktywa (`getAssessment`) na ocenach z `api_data` (zegar aplikacji
+godzinę po ostatniej ocenie, więc ocena jest aktualna). Każdy endpoint E6, E7 i E9 jest
+w teście (`test_covers_all_e6_e7_and_e9_operations`).
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from api_data import LATER_STAGES, analysis, assessments, conformance_schema, reader, validate
+from api_data import (
+    LATER_STAGES,
+    analysis,
+    assessments,
+    clock,
+    conformance_schema,
+    reader,
+    validate,
+)
 from hypothesis import HealthCheck, settings
 
 from goatcash.http_api.app import create_app
 
-APP = create_app(reader(), analysis_reader=analysis(), assessment_reader=assessments())
+APP = create_app(reader(), analysis_reader=analysis(), assessment_reader=assessments(), clock=clock)
 E6_OPERATIONS = {"getHealth", "listAssets", "getAsset", "listCandles", "getMarketOverview"}
 E7_OPERATIONS = {"listEvidence", "listAgents", "getAgentMetrics"}
 E9_OPERATIONS = {"getAssessment"}

@@ -930,6 +930,24 @@ rozszerzona kontrola języka z polami szablonów w ścisłym formacie, odtwarzan
 zadania oceny w workerze, zastrzeżenia P4 i P10 w raporcie, przypięta wersja uv w jobach
 dowodów; obsługa ustaleń i mutacje: `docs/gates/G9p.md`, sekcja „Audyt E9”.
 
+**Drugi audyt E9 (04.12.2026, prośba właściciela) i decyzje właściciela 04.12.2026
+(„akceptuję wszystko według rekomendacji, przypięcie zostaje”):** niezależny audyt na `main`
+`37a5f39` (`docs/recenzje/E9-audyt-2.md`), werdykt DO POPRAWY (1 poważne, 9 drobnych
+ustaleń; G9p zostaje zaliczona). Decyzje:
+
+1. **Wiek oceny (P1 audytu):** API pokazuje tylko ocenę, której `as_of` jest nie starsze niż
+   2 h (oceny powstają co godzinę); starsza = 404 „brak aktualnej oceny” i null w przeglądzie
+   rynku, bez zmiany kontraktu (zasada makiet E12a: wygasły wynik nigdy jako aktualny).
+2. **Przypięcie parametrów fuzji zostaje** z przebiegu 47205605249 (`f-a5ec2c6470f1e695`),
+   także po drugim przebiegu 47310207631 (różnica o dzień danych).
+3. **Nazwy agentów w podpowiedziach** (`historical` zamiast „Historyczny”): mapowanie na
+   etykiety interfejsu w E12b (karta E12); szablony E9 bez zmian. API sprawdza zgodność
+   adnotacji „Ocena bez agenta …” z `missing_agents`.
+4. Pozostałe ustalenia naprawione z testami (okno rozszerzające, Brier na wspólnych
+   wierszach, kierunek bez ważonego agenta, tabela poziomów ryzyka, kontrola języka bez
+   polskich znaków i w NFD, test wersji uv = obraz, opisy); obsługa: `docs/gates/G9p.md`,
+   sekcja „Drugi audyt E9”.
+
 **Podział E9 na PR-y (zaakceptowany 03.12.2026):** PR 1 `claude/E9-fuzja` (moduł `fusion`:
 fuzja, niezgoda, kwantyle, reguły ryzyka w YAML, szablony, walk-forward, raport i CLI; job
 `fusion-report`; `gates/G9p.yaml` i „9p” w `gate-next`); przebieg `ml-report.yml` za zgodą
@@ -1237,6 +1255,12 @@ Zależności w ścieżce pracy: E12a: G2; E12b: G6p, G9p, G11p (bez G10: narracj
 4. Wdrożenie procesu `web` na staging (`app.goatcash.app`).
 5. Test sposobu prezentacji wyników z 3 osobami: 4 zadania kluczowe + kwestionariusz SUS,
    raport `docs/praca/test-uzytkownikow.md`.
+
+**Przekazane z E9 (drugi audyt E9, decyzja właściciela 04.12.2026):** podpowiedzi i adnotacje
+z API zawierają techniczne nazwy agentów (`baseline_freq`, `historical`, `ml_forecaster`);
+interfejs mapuje je na etykiety z makiet E12a („Historyczny”, „Model ML”, „częstość wzrostów”)
+w kartach oceny i komunikatach; API pokazuje tylko ocenę nie starszą niż 2 h (inaczej stan
+„brak aktualnej oceny”), a interfejs pokazuje czas oceny (`as_of`) przy karcie oceny.
 
 **Dokończenie w ścieżce produktu:** persona quant; prototyp Lovable i 5 sesji na prototypie;
 widoki Pogoda rynkowa z Indeksem Gotowości, Radar okazji, narracje i adwokat diabła, newsy,

@@ -555,3 +555,74 @@ def test_row_disagreement_ignores_baselines_by_hand() -> None:
     assert d.js == pytest.approx(_js_by_hand([0.6, 0.4]), abs=1e-15)
     assert d.spread == pytest.approx(0.1, abs=1e-15)
     assert wf.row_var(row) == 0.07  # VaR 95% = −q05 agenta Ryzyko
+
+
+# ---------------------------------------------------------------- drugi audyt E9 (04.12.2026)
+# Dane, na których mutacja zmienia wynik (lekcja E8: siatka 2 kombinacji).
+
+
+def test_expanding_window_every_fold_learns_from_first_day(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """P4 „okno rozszerzające” (drugi audyt E9, D1): na 600 dniach (dłużej niż rok) każdy fold
+    dopasowuje się na wszystkich wierszach znanych w T, od pierwszego dnia danych; liczba
+    wierszy rośnie z foldem. Okno przesuwne (np. 365 dni) odcięłoby początek historii."""
+    long_rows = build_rows(synthetic_settlements(days=600, seed=7))
+    seen: list[tuple[int, int, int]] = []
+    real = wf.split_known
+
+    def spy(rows: Sequence[Row], cal_share: float) -> Any:
+        seen.append((min(r.day for r in rows), len(rows), max(r.day for r in rows)))
+        return real(rows, cal_share)
+
+    monkeypatch.setattr(wf, "split_known", spy)
+    res = run_on_rows(long_rows, until_ms=day(600), rules=RULES, config=CFG)
+    first = long_rows[0].day
+    assert len(seen) == len(res.folds) + 1  # foldy + parametry produkcyjne
+    assert all(lo == first for lo, _, _ in seen)
+    sizes = [n for _, n, _ in seen]
+    assert sizes == sorted(sizes)
+    for (_, n, _), fold in zip(seen, [*res.folds, res.production], strict=True):
+        assert n == sum(1 for r in long_rows if r.day + DAY_MS <= fold.t_ms)
+    assert res.folds[-1].t_ms - first > 365 * DAY_MS  # kontrola danych: historia > rok
+
+
+def test_rule_p1_brier_on_common_rows_only() -> None:
+    """P1 „Brier na wspólnych (aktyw, dzień)” (drugi audyt E9, D2): wiersze, w których jest
+    tylko `baseline_freq` (tu z bardzo złą prognozą), nie wchodzą do porównania. Wzorzec
+    liczony w teście; na wszystkich wierszach `baseline_freq` agent dostałby fałszywą
+    przewagę i zostałby wybrany."""
+    rows: list[Row] = []
+    for i in range(40):  # wspólne: baseline_freq 0,5, agent minimalnie lepszy (0,0005)
+        y = i % 2
+        d = 0.5 - math.sqrt(0.25 - 0.0005)
+        p = {"baseline_freq": 0.5, "a": 0.5 + d if y else 0.5 - d}
+        rows.append(Row("BTC", day(i), 0.01 if y else -0.01, y, p, {}, None))
+    for i in range(40, 60):  # tylko baseline_freq, bardzo źle (0,9 przy spadku)
+        rows.append(Row("BTC", day(i), -0.01, 0, {"baseline_freq": 0.9}, {}, None))
+    common = [r for r in rows if "a" in r.p]
+    ref = sum((r.p["baseline_freq"] - r.y) ** 2 for r in common) / len(common)
+    own = sum((r.p["a"] - r.y) ** 2 for r in common) / len(common)
+    stats = agent_stats(rows, ["a"])
+    assert stats["a"].n == len(common) == 40
+    assert stats["a"].brier_reference == pytest.approx(ref, abs=1e-15)
+    assert stats["a"].brier == pytest.approx(own, abs=1e-15)
+    assert select_agents(stats, CFG) == ()  # przewaga 0,0005 < 0,001
+
+
+def test_walk_forward_direction_none_without_weighted_agent() -> None:
+    """Drugi audyt E9 (D3): w walk-forward, gdy ważony agent nie ma prognozy w wierszu, fuzja
+    nie daje kierunku (None) i wiersz nie wchodzi do decyzji o regule awaryjnej (jak na żywo)."""
+    fitted = wf.Fitted(
+        t_ms=day(0), stats={}, selected=("trend",), best="trend", weights={"trend": 1.0},
+        iso_x=(0.0, 1.0), iso_y=(0.0, 1.0), quantile_weights={},
+        climatology=(-0.05, -0.01, 0.0, 0.01, 0.05),
+        offsets={"q25-q75": 0.0, "q05-q95": 0.0}, n_fit=0, n_cal=0, cal_start=day(0),
+    )  # fmt: skip
+    th = {"var_95": 0.1, "disagreement_js": 0.1}
+    without = Row("BTC", day(1), 0.01, 1, {"regime": 0.6, "baseline_freq": 0.5}, {}, None)
+    with_trend = replace(without, p={**without.p, "trend": 0.7})
+    assert wf.score(without, 0, fitted, RULES, th).fused is None
+    assert wf.score(with_trend, 0, fitted, RULES, th).fused == pytest.approx(0.7)
+    scored = [wf.score(without, 0, fitted, RULES, th), wf.score(with_trend, 0, fitted, RULES, th)]
+    assert wf.decide(scored)[1] == 1  # wiersz bez kierunku fuzji poza decyzją

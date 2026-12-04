@@ -3,15 +3,23 @@
 Ocena z bazy trafia do użytkownika tylko wtedy, gdy każdy komunikat jest wypełnionym
 szablonem tej wersji (`Templates.conforms`: znany szablon, ten sam rodzaj, pola w ścisłym
 formacie, tekst opisowy), powody ryzyka są regułami `risk.yaml` z ich wagą i z komunikatem
-ostrzegawczym o tym samym kodzie, poziom ryzyka wynika z powodów (`level_of`) i wiersz ma
+ostrzegawczym o tym samym kodzie, poziom ryzyka wynika z powodów (`level_of`), adnotacje
+o brakujących agentach odpowiadają `missing_agents` i wiersz ma
 pełną strukturę kontraktu; inaczej API traktuje ją jak brak oceny (404 w `/assessment`, null
 w przeglądzie) i zapisuje błąd w logu (recenzja kont E9: U2, U3; audyt E9: D2).
+Pokazujemy tylko ocenę **aktualną**: `as_of` nie starsze niż `MAX_AGE` (2 h) względem zegara
+aplikacji (drugi audyt E9, P1; decyzja właściciela 04.12.2026). Worker liczy oceny co godzinę,
+więc ocena starsza niż 2 h znaczy, że oceny przestały powstawać; wtedy API mówi „brak
+aktualnej oceny” (404, null w przeglądzie), zamiast pokazywać starą ocenę jako bieżącą
+(zasada makiet E12a: wygasły wynik nigdy jako aktualny). Uwaga: przegląd rynku jest w cache
+do końca godziny, więc ocena w nim może mieć do 3 h, zanim zniknie.
 Informacja o braku porady (`disclaimer`) pochodzi z tych samych szablonów co komunikaty.
 """
 
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime, timedelta
 
 from pydantic import ValidationError
 
@@ -30,6 +38,16 @@ log = logging.getLogger("goatcash.api.assessment")
 RULES = load_rules()
 TEMPLATES = load_templates(r.code for r in RULES.rules)
 SEVERITY = {r.code: r.severity for r in RULES.rules}
+MAX_AGE = timedelta(hours=2)
+
+
+def is_current(stored: StoredAssessment, now: datetime) -> bool:
+    """Czy ocena jest aktualna: `as_of` w oknie [now − MAX_AGE, now + 5 min] (ocena
+    z przyszłości odrzuca już odczyt z bazy, recenzja kont E9: U1)."""
+    as_of = datetime.fromisoformat(str(stored.body["as_of"]).replace("Z", "+00:00"))
+    return now - MAX_AGE <= as_of.astimezone(UTC)
+
+
 DISCLAIMER = TEMPLATES.disclaimer
 
 
@@ -90,24 +108,44 @@ def check_risk(stored: StoredAssessment) -> None:
         raise ValueError(f"poziom ryzyka {b['risk_level']!r} niezgodny z powodami {codes}")
 
 
-def checked_assessment(stored: StoredAssessment) -> Assessment | None:
-    """Ocena do pokazania albo None, gdy nie przeszła kontroli (log błędu)."""
+def check_missing_agents(stored: StoredAssessment) -> None:
+    """Adnotacje „Ocena bez agenta …” = dokładnie agenci z `missing_agents` (drugi audyt E9,
+    D9: przejęty worker nie może ukryć braku agenta, pomijając adnotację)."""
+    b = stored.body
+    shown = sorted(str(m["text"]) for m in b["messages"] if m["id"] == "brak_agenta")
+    expected = sorted(
+        TEMPLATES.render("brak_agenta", agent=str(a)).text for a in b["missing_agents"]
+    )
+    if shown != expected:
+        raise ValueError(f"adnotacje o brakujących agentach ≠ missing_agents {b['missing_agents']}")
+
+
+def checked_assessment(stored: StoredAssessment, now: datetime) -> Assessment | None:
+    """Ocena do pokazania albo None: nieaktualna (log informacyjny) albo niezgodna z kontrolą
+    (log błędu)."""
     try:
+        if not is_current(stored, now):
+            log.info("ocena %s nieaktualna (as_of %s)", stored.body.get("assessment_id"),
+                     stored.body.get("as_of"))  # fmt: skip
+            return None
         for m in stored.body["messages"]:
             if not TEMPLATES.conforms(str(m["id"]), str(m["kind"]), str(m["text"])):
                 raise ValueError(f"komunikat {m['id']!r} spoza szablonów")
         check_risk(stored)
+        check_missing_agents(stored)
         return assessment_model(stored)
     except (KeyError, TypeError, ValueError, ValidationError) as exc:
         log.error("ocena %s pominięta: %s", stored.body.get("assessment_id"), exc)
         return None
 
 
-def overview_assessment(stored: StoredAssessment | None) -> OverviewAssessment | None:
-    """Skrót oceny w przeglądzie rynku: tylko z oceny, która przeszła kontrolę."""
+def overview_assessment(
+    stored: StoredAssessment | None, now: datetime
+) -> OverviewAssessment | None:
+    """Skrót oceny w przeglądzie rynku: tylko z aktualnej oceny, która przeszła kontrolę."""
     if stored is None:
         return None
-    full = checked_assessment(stored)
+    full = checked_assessment(stored, now)
     if full is None:
         return None
     return OverviewAssessment(

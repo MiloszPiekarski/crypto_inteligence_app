@@ -15,11 +15,12 @@
 from __future__ import annotations
 
 import random
+from datetime import datetime, timedelta
 from typing import Any, cast
 
 import psycopg
 import pytest
-from api_data import QUOTE, START_MS, analysis, assessments, reader
+from api_data import QUOTE, START_MS, analysis, assessments, clock, reader
 from fastapi.testclient import TestClient
 from httpx import Response
 
@@ -38,7 +39,7 @@ from goatcash.marketdata.api import asset_public_id
 
 TEMPLATES = load_templates(r.code for r in load_rules().rules)
 client = TestClient(
-    create_app(reader(), analysis_reader=analysis(), assessment_reader=assessments())
+    create_app(reader(), analysis_reader=analysis(), assessment_reader=assessments(), clock=clock)
 )
 BTC, ETH, SOL, DOGE = (asset_public_id(s) for s in ("BTC", "ETH", "SOL", "DOGE"))
 DAY_MS = 24 * 3_600_000
@@ -202,7 +203,10 @@ def test_assessment_with_foreign_message_is_not_shown() -> None:
     ]
     bad = StoredAssessment(bad_body, good.risk_reasons)
     app = create_app(
-        reader(), analysis_reader=analysis(), assessment_reader=InMemoryAssessmentReader([bad])
+        reader(),
+        analysis_reader=analysis(),
+        assessment_reader=InMemoryAssessmentReader([bad]),
+        clock=clock,
     )
     c = TestClient(app)
     r = cast(Response, c.get(f"/v1/assets/{BTC}/assessment"))  # pyright: ignore[reportUnknownMemberType]
@@ -222,7 +226,7 @@ class BrokenAssessments:
 
 def test_overview_survives_assessment_read_error() -> None:
     """Recenzja kont E9 (U3): ocena jest dodatkiem przeglądu; błąd jej odczytu nie wywraca cen."""
-    app = create_app(reader(), assessment_reader=BrokenAssessments())
+    app = create_app(reader(), assessment_reader=BrokenAssessments(), clock=clock)
     r = cast(Response, TestClient(app).get("/v1/market/overview"))  # pyright: ignore[reportUnknownMemberType]
     assert r.status_code == 200
     assert all(i["assessment"] is None for i in r.json()["items"])
@@ -270,6 +274,12 @@ def _tampered(kind: str) -> StoredAssessment:
     elif kind == "powod_bez_ostrzezenia":
         reasons.append({"code": "panika", "severity": "krytyczny"})
         body["risk_level"] = "wysokie"
+    elif kind == "brak_adnotacji":  # agent w missing_agents bez adnotacji „Ocena bez agenta”
+        body["missing_agents"] = [*body["missing_agents"], "trend"]
+    elif kind == "adnotacja_bez_braku":  # adnotacja dla agenta, którego nie brakuje
+        extra = TEMPLATES.render("brak_agenta", agent="ml_forecaster")
+        body["messages"] = [*body["messages"], {"id": extra.id, "kind": extra.kind,
+                                                 "text": extra.text}]  # fmt: skip
     elif kind == "powtorzony_powod":
         reasons = [{"code": "panika", "severity": "krytyczny"}] * 2
         body["messages"] = [_panic_message(), _panic_message(), *hints]
@@ -286,6 +296,8 @@ def _tampered(kind: str) -> StoredAssessment:
         "ostrzezenie_bez_powodu",
         "powod_bez_ostrzezenia",
         "powtorzony_powod",
+        "brak_adnotacji",
+        "adnotacja_bez_braku",
     ],
 )
 def test_risk_from_database_must_follow_rules(kind: str) -> None:
@@ -296,6 +308,7 @@ def test_risk_from_database_must_follow_rules(kind: str) -> None:
         reader(),
         analysis_reader=analysis(),
         assessment_reader=InMemoryAssessmentReader([_tampered(kind)]),
+        clock=clock,
     )
     c = TestClient(app)
     r = cast(Response, c.get(f"/v1/assets/{BTC}/assessment"))  # pyright: ignore[reportUnknownMemberType]
@@ -309,9 +322,37 @@ def test_untampered_risk_is_shown() -> None:
     """Kontrola testu wyżej: ta sama ocena bez zmian przechodzi."""
     good = assessments().latest("BTC", "1d")
     assert good is not None
-    c = TestClient(create_app(reader(), assessment_reader=InMemoryAssessmentReader([good])))
+    c = TestClient(
+        create_app(reader(), assessment_reader=InMemoryAssessmentReader([good]), clock=clock)
+    )
     r = cast(Response, c.get(f"/v1/assets/{BTC}/assessment"))  # pyright: ignore[reportUnknownMemberType]
     assert r.status_code == 200
     reasons = r.json()["risk"]["reasons"]
     texts = {str(m["id"]): m["text"] for m in r.json()["messages"]}
     assert all(x["text"] == texts[x["code"]] for x in reasons)
+
+
+@pytest.mark.parametrize(
+    ("age_s", "shown"), [(0, True), (7200, True), (7201, False), (86400, False)]
+)
+def test_only_current_assessment_is_shown(age_s: int, shown: bool) -> None:
+    """Drugi audyt E9 (P1; decyzja właściciela 04.12.2026): ocena starsza niż 2 h nie jest
+    pokazywana jako bieżąca (404 „brak aktualnej oceny”, null w przeglądzie), bo znaczy, że
+    oceny przestały powstawać (zasada makiet E12a: wygasły wynik nigdy jako aktualny)."""
+    good = assessments().latest("BTC", "1d")
+    assert good is not None
+    as_of = datetime.fromisoformat(str(good.body["as_of"]).replace("Z", "+00:00"))
+    app = create_app(
+        reader(),
+        assessment_reader=InMemoryAssessmentReader([good]),
+        clock=lambda: as_of + timedelta(seconds=age_s),
+    )
+    c = TestClient(app)
+    r = cast(Response, c.get(f"/v1/assets/{BTC}/assessment"))  # pyright: ignore[reportUnknownMemberType]
+    assert r.status_code == (200 if shown else 404)
+    if not shown:
+        assert "aktualnej" in r.json()["detail"]
+    overview = cast(Response, c.get("/v1/market/overview")).json()  # pyright: ignore[reportUnknownMemberType]
+    btc = next(i for i in overview["items"] if i["asset"]["symbol"] == "BTC")
+    assert (btc["assessment"] is not None) is shown
+    assert overview["disclaimer"].startswith("To nie jest porada inwestycyjna.")
