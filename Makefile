@@ -103,7 +103,7 @@ api-data-test: ## Endpointy rynkowe: świece = candles_ref, 4h/1d vs niezależne
 	uv run pytest --no-cov services/platform/tests/api/test_api_market.py services/platform/tests/test_http_api.py
 
 api-db-test: ## API na Postgresie z Timescale i Valkey: baza = pamięć, prawdziwy ensure-api-role.sh, Schemathesis, cache XREAD (Docker; G6p)
-	uv run pytest --no-cov -m db services/platform/tests/api/test_api_db.py services/platform/tests/api/test_api_role_script.py services/platform/tests/api/test_api_cache_valkey.py
+	uv run pytest --no-cov -m db services/platform/tests/api/test_api_db.py services/platform/tests/api/test_api_overview_plan_db.py services/platform/tests/api/test_api_role_script.py services/platform/tests/api/test_api_cache_valkey.py
 
 api-cache-test: ## Cache Valkey (atrapa): trafienie, unieważnianie po candle.closed, wyścig, brak Valkey, TTL (G6p)
 	uv run pytest --no-cov services/platform/tests/api/test_api_cache.py

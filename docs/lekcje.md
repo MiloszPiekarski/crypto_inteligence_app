@@ -472,3 +472,14 @@ jak tego unikamy.
   właściciela z wcześniejszej daty → w dokumentacji odróżniamy „decyzja właściciela (data,
   cytat)” od „interpretacja asystenta (do akceptacji)”; ogólna zgoda nie zamienia się w
   decyzję z konkretną datą.
+- Przegląd rynku na staging przez ok. 8 minut po każdej pełnej godzinie kończył się 503,
+  a hipoteza „obciążenie cyklem godzinowym” nie była sprawdzona; plan zapytania pokazał, że
+  zależne podzapytanie `max(ts)` blokowało pomijanie fragmentów Timescale i każde wywołanie
+  czytało całą historię świec → zapytania na hypertable sprawdzamy `EXPLAIN ANALYZE` na
+  danych o rozmiarze produkcyjnym (wiele fragmentów), granice czasu podajemy jako stałe
+  albo przez `ORDER BY ts DESC LIMIT 1`, a test pilnuje liczby czytanych fragmentów.
+- Nowy czytnik (ocen, E9) nie dostał limitu `statement_timeout`, choć pozostałe czytniki go
+  miały, więc jedno wolne zapytanie trzymało wywołanie do limitu klienta → każdy czytnik
+  API ma limit czasu zapytania i test, że przekroczenie daje 503 bez ponawiania.
+- Opóźnienia widoczne tylko po pełnej godzinie (zimny cache, nowe dane) mierzymy pętlą od
+  kilku minut przed godziną, nie pojedynczym wywołaniem w środku godziny.

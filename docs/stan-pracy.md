@@ -79,16 +79,37 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   panika (reżim `crisis`), dowody oceny = dowody z tej samej chwili, Ledger ML +80 prognoz
   w 4 godziny, 0 nierozliczalnych (`G9p.md`, „Stan na staging”).
 
-- **Otwarte (obserwacja 04.12.2026, staging, do decyzji właściciela):** na początku pełnej
-  godziny API zwalnia: o 16:05 UTC dwa wywołania `/v1/market/overview` przerwane po 60 s,
-  ocena, świece i dowody ok. 4,4 s, `/v1/health` 0,12 s; od 16:10 do 16:20 UTC wszystko
-  ok. 0,1 s (jeden skok do 1,3 s); wcześniej dwa razy pierwsze wywołanie przeglądu po pełnej
-  godzinie przekroczyło 30 s (ok. 09:10 i 13:10 UTC). Hipoteza (NIESPRAWDZONA): obciążenie
-  bazy godzinowym cyklem (pobranie świec, cechy, 7 agentów × 20 par z LightGBM, Ledger,
-  oceny), a unieważnianie cache przeglądu po każdym `assessment.updated` (E9) wymusza ponowne
-  liczenie przeglądu właśnie wtedy. Pomiar początku i długości okna: pętla `curl` właściciela
-  o 16:59 UTC. G9p bez zmian (kryteria i oceny poprawne); znaczenie dla E12b (strona
-  startowa).
+- **Opóźnienia API o pełnej godzinie (04.12.2026): przyczyna znaleziona, poprawka w PR
+  `claude/E9-limit-czasu-ocen`.** Pomiar właściciela (pętla `curl` co 10 s od 16:59 UTC):
+  od ok. 17:00:07 do 17:08:30 UTC `/v1/market/overview` kończył się przekroczeniem czasu
+  albo 503, a `/v1/health` odpowiadał od razu. Grafana (pulpity serwera i Postgresa): CPU
+  niskie, iowait znikomy, do ok. 980 blokad `AccessShareLock`, bez `AccessExclusiveLock`,
+  jedna sesja `idle in transaction` przez 22 s. Przyczyna główna (sprawdzona lokalnie planem
+  zapytania na 3 latach świec, 157 tygodniowych fragmentów): zapytanie przeglądu
+  z zależnym podzapytaniem `max(ts)` uniemożliwiało Timescale pominięcie fragmentów, więc
+  dla każdej pary czytało wszystkie fragmenty od 2023 r. (0,22 s na parę przy ciepłym cache,
+  53 tys. odczytów bloków); po pełnej godzinie (nowe świece, unieważniony cache przeglądu,
+  zimne strony, równoległy cykl godzinowy) 20 par przekraczało limit 5 s. Poprawka: dwa
+  kroki, najpierw czas ostatniej świecy pary (`ORDER BY ts DESC LIMIT 1`, wykonany skan
+  tylko najnowszego fragmentu), potem okno 24 h ze stałymi granicami (1 fragment w planie);
+  przegląd 2 par 0,037 s. Druga luka: czytnik ocen (E9) nie miał `statement_timeout`, więc
+  zapytanie mogło wisieć do limitu `curl` (60 s) → limit 5 s i 503 jak w pozostałych
+  czytnikach, bez ponawiania po przekroczeniu czasu. Testy: plan zapytania (fragmenty),
+  wartości także dla pary z dawno nieaktualnymi świecami, statystyki Postgresa (całe
+  `overview()` nie dotyka starych fragmentów), limit czasu czytnika ocen i 503 w API;
+  mutacje 5 z 5 wykryte. Potwierdzenie na staging po wdrożeniu: pomiar właściciela o :59 UTC
+  (NIESPRAWDZONE do czasu pomiaru). Usterka pulpitu Grafany: panel „Transakcje / s” = No data
+  (do poprawy przy E12b albo w ścieżce produktu; nie wpływa na G9p).
+- **Ledger ML z artefaktem `abd4ae06`** (sprawdzenie właściciela 04.12.2026 ok. 17:28 UTC):
+  `live_all_hours.n` 320, `live.n` 20, 0 nierozliczalnych, więc Ledger rozlicza prognozy
+  nowego artefaktu ✅.
+- **Dependabot (plan 04.12.2026):** #148 i #149 są za `main` (ostatnie CI z 02.12.2026);
+  komendę `@dependabot rebase` wpisuje właściciel (komentarz asystenta jest celowo
+  rozbrajany przez filtr bezpieczeństwa, więc bot go nie wykonuje), potem po zielonym CI
+  właściciel scala; #150 do ponowienia od 06.12.2026;
+  #145 i #146 od 08.12.2026 (wymagany wiek wydania), razem z podbiciem wersji uv
+  w `ml-report.yml` (test `test_workflows.py` wymaga tej samej wersji co `Dockerfile`).
+- **Nazwy agentów w interfejsie:** E12b (decyzja właściciela 04.12.2026, karta E12).
 
 - **E7 (ścieżka pracy):** zakres pracy zakończony, G7p zaliczona 1.12.2026
   (`docs/gates/G7p.passed.json`, dowód mixed: CI 46767040977 + `agents-report.yml`

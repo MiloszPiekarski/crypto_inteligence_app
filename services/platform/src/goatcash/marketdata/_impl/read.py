@@ -226,17 +226,30 @@ ORDER BY bucket DESC
 LIMIT %(limit)s
 """
 
-_LAST_DAY: LiteralString = """
+# Przegląd rynku (E6) w dwóch krokach, żeby Timescale pomijał stare fragmenty (chunki)
+# `candles_ref` (pomiar właściciela 04.12.2026 i plan zapytania: poprzednie zapytanie z zależnym
+# podzapytaniem `max(ts)` przechodziło przez wszystkie tygodniowe fragmenty od 2023 roku dla
+# każdej pary i o pełnej godzinie przekraczało limit 5 s):
+# 1. czas ostatniej świecy 1 h pary: `ORDER BY ts DESC LIMIT 1` (indeks klucza głównego,
+#    uporządkowane przeglądanie fragmentów od najnowszego);
+# 2. świece z okna [ostatnia − 24 h, ostatnia] ze stałymi granicami (pomijanie fragmentów
+#    przy starcie zapytania).
+OVERVIEW_LATEST: LiteralString = """
+SELECT r.ts FROM candles_ref r
+WHERE r.asset_id = (SELECT asset_id FROM assets WHERE public_id = %(id)s)
+  AND r.quote_asset_id = (SELECT asset_id FROM assets WHERE symbol = %(quote)s)
+  AND r.timeframe = '1h'
+ORDER BY r.ts DESC
+LIMIT 1
+"""
+
+OVERVIEW_WINDOW: LiteralString = """
 SELECT r.ts, r.open, r.high, r.low, r.close, r.volume
 FROM candles_ref r
-JOIN assets q ON q.asset_id = r.quote_asset_id
 WHERE r.asset_id = (SELECT asset_id FROM assets WHERE public_id = %(id)s)
-  AND q.symbol = %(quote)s AND r.timeframe = '1h'
-  AND r.ts >= (
-      SELECT max(x.ts) FROM candles_ref x
-      WHERE x.asset_id = r.asset_id AND x.quote_asset_id = r.quote_asset_id
-        AND x.timeframe = '1h'
-  ) - interval '24 hours'
+  AND r.quote_asset_id = (SELECT asset_id FROM assets WHERE symbol = %(quote)s)
+  AND r.timeframe = '1h'
+  AND r.ts >= %(since)s AND r.ts <= %(until)s
 ORDER BY r.ts
 """
 
@@ -359,9 +372,15 @@ class PostgresReader:
         result: list[OverviewRow] = []
         for asset in self.list_assets(None, 10_000):
             params: dict[str, object] = {"id": asset.public_id, "quote": self._quote}
-            hourly = [
-                Bar(_ms(r[0]), r[1], r[2], r[3], r[4], r[5]) for r in self._rows(_LAST_DAY, params)
-            ]
+            latest = self._rows(OVERVIEW_LATEST, params)
+            hourly: list[Bar] = []
+            if latest:
+                until = cast(datetime, latest[0][0])
+                window = {**params, "since": until - timedelta(hours=24), "until": until}
+                hourly = [
+                    Bar(_ms(r[0]), r[1], r[2], r[3], r[4], r[5])
+                    for r in self._rows(OVERVIEW_WINDOW, window)
+                ]
             dq = [str(r[0]) for r in self._rows(_DQ, {**params, "dataset": DQ_DATASET})]
             row = overview_row(asset, hourly, dq)
             if row is not None:
