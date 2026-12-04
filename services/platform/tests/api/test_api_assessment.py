@@ -356,3 +356,27 @@ def test_only_current_assessment_is_shown(age_s: int, shown: bool) -> None:
     btc = next(i for i in overview["items"] if i["asset"]["symbol"] == "BTC")
     assert (btc["assessment"] is not None) is shown
     assert overview["disclaimer"].startswith("To nie jest porada inwestycyjna.")
+
+
+class TimedOutAssessments:
+    """Odczyt ocen przerwany limitem czasu zapytania (QueryCanceled, podklasa OperationalError)."""
+
+    def latest(self, asset: str, horizon: str) -> None:
+        raise psycopg.errors.QueryCanceled("canceling statement due to statement timeout")
+
+    def latest_all(self, horizon: str) -> dict[str, Any]:
+        raise psycopg.errors.QueryCanceled("canceling statement due to statement timeout")
+
+
+def test_assessment_timeout_gives_503_and_overview_without_assessments() -> None:
+    """Przekroczony limit czasu odczytu ocen: `/assessment` 503 (RFC 9457, Retry-After),
+    przegląd rynku 200 bez ocen, z informacją o braku porady."""
+    c = TestClient(create_app(reader(), assessment_reader=TimedOutAssessments(), clock=clock))
+    r = cast(Response, c.get(f"/v1/assets/{BTC}/assessment"))  # pyright: ignore[reportUnknownMemberType]
+    assert r.status_code == 503
+    assert r.headers["content-type"].startswith("application/problem+json")
+    assert r.headers["retry-after"] == "30"
+    o = cast(Response, c.get("/v1/market/overview"))  # pyright: ignore[reportUnknownMemberType]
+    assert o.status_code == 200
+    assert all(i["assessment"] is None for i in o.json()["items"])
+    assert o.json()["disclaimer"].startswith("To nie jest porada inwestycyjna.")

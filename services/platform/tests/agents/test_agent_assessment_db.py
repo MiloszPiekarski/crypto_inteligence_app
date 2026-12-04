@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -539,4 +540,23 @@ def test_reader_returns_newest_assessment_regardless_of_insert_order(
     assert stored is not None
     assert str(stored.body["as_of"]).startswith(_dt(t).strftime("%Y-%m-%dT%H"))
     assert reader.latest_all("1d")["ETH"].body["as_of"] == stored.body["as_of"]
+    reader.close()
+
+
+def test_assessment_reader_has_statement_timeout_without_retry(
+    loaded: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pomiar właściciela 04.12.2026 (opóźnienia o pełnej godzinie): czytnik ocen API ma limit
+    czasu zapytania 5 s jak czytniki E6 i E7 i nie ponawia zapytania po jego przekroczeniu
+    (bez limitu przegląd rynku wisiał do limitu klienta)."""
+    from goatcash.fusion._impl import store  # noqa: PLC0415
+
+    slow = "SELECT pg_sleep(8)::text, %(asset)s::text, %(horizon)s::text"
+    monkeypatch.setattr(store, "_SELECT", slow)
+    reader = PostgresAssessmentReader.from_url(loaded)
+    started = time.monotonic()
+    with pytest.raises(psycopg.errors.QueryCanceled):
+        reader.latest("BTC", "1d")
+    elapsed = time.monotonic() - started
+    assert 4.5 < elapsed < 7.5, elapsed  # jeden limit 5 s, bez drugiej próby
     reader.close()

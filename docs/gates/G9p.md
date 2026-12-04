@@ -294,14 +294,21 @@ E8, E9): to dalej zestaw budującego, nie dowód pełnego pokrycia.
   `live_all_hours.n` 240 (o 80 więcej niż ok. 09:10 UTC, czyli 20 par × 4 godziny bez luki),
   `live.n` 20, 0 nierozliczalnych; dowód ML BTC z 13:00 UTC z artefaktu `abd4ae06f92a38d3`.
   Obserwacja: pierwsze wywołanie `/v1/market/overview` w tej serii przekroczyło limit 30 s
-  (`curl` kod 28), kolejne odpowiadały od razu; przyczyna NIESPRAWDZONA (przypuszczalnie
-  zimny cache przeglądu po pełnej godzinie), bez wpływu na G9p.
+  (`curl` kod 28), kolejne odpowiadały od razu; przyczyna wyjaśniona niżej („Opóźnienia API
+  na początku godziny”), bez wpływu na G9p.
 - **Opóźnienia API na początku godziny** (pomiary właściciela 04.12.2026): o 16:05 UTC
   przegląd rynku przerwany po 60 s (dwa razy), ocena, świece i dowody ok. 4,4 s,
-  `/v1/health` 0,12 s; 16:10–16:20 UTC wszystko ok. 0,1 s. Przyczyna NIESPRAWDZONA
-  (hipoteza: obciążenie bazy cyklem godzinowym, a unieważnianie cache przeglądu po każdej
-  ocenie wymusza ponowne liczenie przeglądu w tym czasie); poza kryteriami G9p, otwarte
-  w `stan-pracy.md` z myślą o E12b.
+  `/v1/health` 0,12 s; pętla co 10 s od 16:59 UTC: od ok. 17:00:07 do 17:08:30 UTC przegląd
+  kończył się przekroczeniem czasu albo 503. **Przyczyna (sprawdzona planem zapytania):**
+  zapytanie przeglądu z zależnym podzapytaniem `max(ts)` czytało dla każdej pary wszystkie
+  tygodniowe fragmenty `candles_ref` od 2023 r. (lokalnie 157 fragmentów, 0,22 s na parę
+  przy ciepłym cache); po pełnej godzinie, z zimnym cache i cyklem godzinowym w tle,
+  przekraczało limit 5 s. Poprawka (PR `claude/E9-limit-czasu-ocen`): czas ostatniej świecy
+  z najnowszego fragmentu, potem okno 24 h ze stałymi granicami (1 fragment), przegląd 2 par
+  0,037 s; czytnik ocen dostał `statement_timeout` 5 s (wcześniej bez limitu). Testy planu
+  zapytania i statystyk Postgresa, mutacje 5 z 5 wykryte. Hipoteza o obciążeniu samym
+  cyklem godzinowym odrzucona (CPU i iowait niskie w Grafanie). Potwierdzenie na staging po
+  wdrożeniu: NIESPRAWDZONE do pomiaru właściciela. Poza kryteriami G9p.
 - **PR #179** (`6945762`): CI 47309957144 i `deploy-staging` 47309957157 zielone (poprawki
   workera i API na staging; bez migracji i zmian uprawnień).
 

@@ -320,9 +320,17 @@ def row_to_stored(r: Sequence[Any]) -> StoredAssessment:
     return StoredAssessment(body, reasons)
 
 
+STATEMENT_TIMEOUT_MS = 5000  # jak czytniki rynku (E6) i analizy (E7)
+
+
 class PostgresAssessmentReader:
     """Odczyt ocen dla API (konto `goatcash_api`, sesja tylko do odczytu); jedno połączenie
-    współdzielone przez wątki, odtwarzane po zerwaniu (jak czytnik rynku E6)."""
+    współdzielone przez wątki, odtwarzane po zerwaniu (jak czytnik rynku E6).
+
+    Limit czasu zapytania 5 s jak w czytnikach E6 i E7 (pomiar właściciela 04.12.2026: na
+    początku pełnej godziny baza na staging odpowiada wolno, a bez limitu odczyt ocen wisiał
+    i zatrzymywał przegląd rynku). Przekroczenie limitu (`QueryCanceled`) nie jest ponawiane:
+    przegląd wychodzi bez ocen, `/assessment` daje 503."""
 
     def __init__(self, connect: Callable[[], psycopg.Connection[Any]]) -> None:
         self._connect = connect
@@ -335,7 +343,10 @@ class PostgresAssessmentReader:
 
         def connect() -> psycopg.Connection[Any]:
             return psycopg.connect(
-                dsn, autocommit=True, options="-c default_transaction_read_only=on"
+                dsn,
+                autocommit=True,
+                options="-c default_transaction_read_only=on"
+                f" -c statement_timeout={STATEMENT_TIMEOUT_MS}",
             )
 
         return cls(connect)
@@ -347,6 +358,8 @@ class PostgresAssessmentReader:
                     if self._conn is None or self._conn.closed:
                         self._conn = self._connect()
                     return self._conn.execute(_SELECT, params).fetchall()
+                except psycopg.errors.QueryCanceled:
+                    raise  # limit czasu: bez ponowienia (drugie czekanie tylko wydłuża odpowiedź)
                 except psycopg.OperationalError:
                     self._conn = None
                     if attempt == 2:  # noqa: PLR2004
