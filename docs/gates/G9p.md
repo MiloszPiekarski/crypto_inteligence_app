@@ -1,14 +1,17 @@
 # Bramka pracy G9p (E9, ścieżka pracy inżynierskiej): raport
 
-- **Status:** ZALICZONA 04.12.2026. Dowód mixed [`G9p.passed.json`](G9p.passed.json): job
-  „8 bramka G9p (ubuntu-latest)” w przebiegu `ci.yml` 47309957144 na `main` `6945762`
-  (po scaleniu domknięcia #179) + zielony job `fusion-report` w przebiegu `ml-report.yml`
-  47310207631 na tym samym commicie (zgoda właściciela 04.12.2026: „daje zgody na
-  wszystko”); `verify_mixed` z `scripts/gate_guard.py` na tym dowodzie i `origin/main`: `[]`.
+- **Status:** ZALICZONA 04.12.2026; dowód odświeżony 04.12.2026 po poprawkach drugiego
+  audytu (#181 zmienił kod objęty G9p). Dowód mixed [`G9p.passed.json`](G9p.passed.json):
+  job „8 bramka G9p (ubuntu-latest)” w przebiegu `ci.yml` 47360795939 na `main` `fd9e0e8`
+  (po #181) + zielony job `fusion-report` w przebiegu `ml-report.yml` 47365733941 na tym samym
+  commicie (zgoda właściciela 04.12.2026: „scalone, tak na ml-report”); `verify_mixed`
+  i `verify_ci` z `scripts/gate_guard.py` na tym dowodzie i `origin/main`: `[]`. Poprzedni
+  dowód: CI 47309957144 i `ml-report.yml` 47310207631 na `6945762` (po #179).
 - **PR-y etapu** (podział zaakceptowany 03.12.2026): #177 (moduł `fusion`, raport, job
   `fusion-report`, bramka; `8158a3e`), #178 (przypięcie parametrów, migracja 0007,
   `assessment.updated` v2, worker, API, konta bazy; `b76e11f`), PR 3 `claude/E9-domkniecie`
-  (#179: poprawki audytu, G9p w `ci-ok`, dokumentacja zamknięcia; `6945762`).
+  (#179: poprawki audytu, G9p w `ci-ok`, dokumentacja zamknięcia; `6945762`), dowód #180
+  (`37a5f39`), poprawki drugiego audytu #181 (`fd9e0e8`).
 - **Kryteria (`testy.md`, sekcja 3a, wiersz G9p; ADR-0008):** matematyka fuzji zgodna
   z ręcznym przeliczeniem do 1e-9; właściwości (zgodni agenci → wynik po tej samej stronie,
   agent z wagą 0 bez wpływu, wynik w [0, 1]); tabela przypadków reguł oceny ryzyka 100%
@@ -25,8 +28,15 @@
 
 | Część   | Przebieg                                                                                                          | Commit    | Wynik                                                                                                     |
 | ------- | ----------------------------------------------------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------- |
-| CI      | [`ci.yml` 47309957144](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47309957144)        | `6945762` | „8 bramka G9p (ubuntu-latest)” zielony (także macOS), `ci-ok` zielone                                     |
-| staging | [`ml-report.yml` 47310207631](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47310207631) | `6945762` | job `fusion-report` zielony (50 min): raport kompletny (9 sekcji, zastrzeżenia P4 i P10), reguła awaryjna |
+| CI      | [`ci.yml` 47360795939](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47360795939)        | `fd9e0e8` | „8 bramka G9p (ubuntu-latest)” zielony (także macOS), `ci-ok` zielone                                     |
+| staging | [`ml-report.yml` 47365733941](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47365733941) | `fd9e0e8` | job `fusion-report` zielony (46 min): raport kompletny (9 sekcji, zastrzeżenia P4 i P10), reguła awaryjna |
+
+**Trzeci przebieg (47365733941, 04.12.2026, kod po drugim audycie)**: ta sama migawka danych
+co drugi (granica 2026-12-04 00:00 UTC, hash świec `fafb8520…5448`) i te same liczby
+(Brier fuzji 0,2507 wobec 0,2498, reguła awaryjna, ECE fuzji 0,0280, pokrycie q05–q95 89,9%,
+progi VaR 10,31% i JS 0,01440, `wysokie` 25,9%, ML N = 21 340, Brier 0,2514, ECE 0,0321);
+wersja parametrów `f-007051a68d4ec84b` różni się od `f-a629…` tylko wersją kodu
+(`code_version`), przypięcie bez zmian (decyzja właściciela 04.12.2026).
 
 **Drugi przebieg (04.12.2026, granica danych 2026-12-04 00:00 UTC, hash świec
 `fafb8520…5448`; kod po poprawkach audytu) potwierdza pierwszy:** 21 340 wierszy poza
@@ -286,6 +296,12 @@ E8, E9): to dalej zestaw budującego, nie dowód pełnego pokrycia.
   Obserwacja: pierwsze wywołanie `/v1/market/overview` w tej serii przekroczyło limit 30 s
   (`curl` kod 28), kolejne odpowiadały od razu; przyczyna NIESPRAWDZONA (przypuszczalnie
   zimny cache przeglądu po pełnej godzinie), bez wpływu na G9p.
+- **Opóźnienia API na początku godziny** (pomiary właściciela 04.12.2026): o 16:05 UTC
+  przegląd rynku przerwany po 60 s (dwa razy), ocena, świece i dowody ok. 4,4 s,
+  `/v1/health` 0,12 s; 16:10–16:20 UTC wszystko ok. 0,1 s. Przyczyna NIESPRAWDZONA
+  (hipoteza: obciążenie bazy cyklem godzinowym, a unieważnianie cache przeglądu po każdej
+  ocenie wymusza ponowne liczenie przeglądu w tym czasie); poza kryteriami G9p, otwarte
+  w `stan-pracy.md` z myślą o E12b.
 - **PR #179** (`6945762`): CI 47309957144 i `deploy-staging` 47309957157 zielone (poprawki
   workera i API na staging; bez migracji i zmian uprawnień).
 
