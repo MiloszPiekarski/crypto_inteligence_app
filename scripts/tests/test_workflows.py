@@ -7,6 +7,7 @@ from __future__ import annotations
 import importlib.machinery
 import importlib.util
 import json
+import re
 from pathlib import Path
 from types import ModuleType
 from typing import cast
@@ -367,6 +368,17 @@ def test_fusion_report_job_has_no_secrets_token_or_permissions() -> None:
     assert "--until auto" in runs
     assert "set -o pipefail" in runs
     assert "continue-on-error" not in text
+
+
+@pytest.mark.parametrize("job_name", ["ml-report", "fusion-report"])
+def test_report_jobs_pin_uv_version(job_name: str) -> None:
+    """Audyt E9 (D6): joby dowodów G8p i G9p używają przypiętej wersji uv (bez przypięcia
+    setup-uv bierze najnowsze wydanie, więc dowód zależałby od dnia uruchomienia)."""
+    job = job_by_name(load_wf("ml-report.yml"), job_name)
+    steps = cast(list[dict[str, object]], job["steps"])
+    uv = next(s for s in steps if "setup-uv" in str(s.get("uses")))
+    version = str(cast(dict[str, object], uv["with"])["version"])
+    assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), version
 
 
 def test_worker_mounts_models_read_only() -> None:

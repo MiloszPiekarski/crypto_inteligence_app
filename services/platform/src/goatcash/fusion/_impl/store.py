@@ -29,6 +29,7 @@ from goatcash.fusion._impl.assessment import Assessment, FusionParams
 from goatcash.marketdata.api import OutboxEvent, uuid7
 
 log = logging.getLogger("goatcash.fusion.store")
+ATTEMPTS = 2  # pierwsza próba + jedno ponowienie na nowym połączeniu
 ASSESSMENT_UPDATED = "assessment.updated"
 ASSESSMENT_UPDATED_VERSION = 2
 QUANTILE_KEYS = ("q05", "q25", "q50", "q75", "q95")
@@ -86,12 +87,55 @@ def assessment_updated(
     )
 
 
-class PostgresAssessmentStore:
-    """Zapis ocen (konto procesu worker: `goatcash_worker`)."""
+class Reconnecting:
+    """Połączenie odtwarzane po zerwaniu (audyt E9, D1): zadanie oceny ma własne połączenia
+    z bazą; bez odtwarzania ich zerwanie (restart Postgresa, przerwa w sieci) zostawiałoby
+    workera publikującego dowody, ale bez ocen (heartbeat zielony). Po błędzie połączenia
+    (`OperationalError`, `InterfaceError`) operacja jest ponawiana raz na nowym połączeniu;
+    zapis oceny jest idempotentny (klucz oceny), więc ponowienie po niepewnym commicie nie
+    dubluje oceny ani zdarzenia."""
 
-    def __init__(self, conn: psycopg.Connection[Any]) -> None:
-        conn.autocommit = True
-        self._conn = conn
+    def __init__(self, connect: Callable[[], psycopg.Connection[Any]]) -> None:
+        self._connect = connect
+        self._conn: psycopg.Connection[Any] | None = None
+        self.reconnects = 0
+
+    def run[R](self, op: Callable[[psycopg.Connection[Any]], R]) -> R:
+        for attempt in range(1, ATTEMPTS + 1):
+            if self._conn is None or self._conn.closed:
+                self._conn = self._connect()
+                self._conn.autocommit = True
+            try:
+                return op(self._conn)
+            except (psycopg.OperationalError, psycopg.InterfaceError):
+                if attempt == ATTEMPTS:
+                    raise
+                log.warning("połączenie z bazą zerwane: nowe połączenie i ponowienie")
+                self.reconnects += 1
+                try:
+                    self._conn.close()
+                finally:
+                    self._conn = None
+        raise AssertionError("nieosiągalne")
+
+
+class PostgresAssessmentStore:
+    """Zapis ocen (konto procesu worker: `goatcash_worker`); połączenie odtwarzane po
+    zerwaniu, gdy podano `connect` (proces worker)."""
+
+    def __init__(
+        self,
+        conn: psycopg.Connection[Any] | None = None,
+        *,
+        connect: Callable[[], psycopg.Connection[Any]] | None = None,
+    ) -> None:
+        if connect is not None:
+            self.db = Reconnecting(connect)
+        elif conn is not None:
+            given = conn
+            self.db = Reconnecting(lambda: given)
+        else:
+            raise ValueError("potrzebne połączenie albo funkcja łącząca")
 
     def save(  # noqa: PLR0913 (identyfikatory z workera jawnie)
         self,
@@ -109,8 +153,24 @@ class PostgresAssessmentStore:
             raise ValueError(f"brak wierszy dowodów oceny: {missing}")
         assessment_id = uuid7(now_ms)
         body = payload(a, assessment_id=assessment_id, quote=quote, evidence_ids=a.evidence_ids)
-        with self._conn.transaction():
-            row = self._conn.execute(
+
+        def write(conn: psycopg.Connection[Any]) -> bool:
+            return self._write(conn, a, body, asset_ids, evidence_rows, correlation_id, now_ms)
+
+        return self.db.run(write)
+
+    def _write(  # noqa: PLR0913, PLR0917 (stan zapisu jawnie)
+        self,
+        conn: psycopg.Connection[Any],
+        a: Assessment,
+        body: Mapping[str, Any],
+        asset_ids: tuple[int, int],
+        evidence_rows: Mapping[str, int],
+        correlation_id: UUID | None,
+        now_ms: int,
+    ) -> bool:
+        with conn.transaction():
+            row = conn.execute(
                 "INSERT INTO assessments (public_id, asset_id, quote_asset_id, horizon, as_of, "
                 "p_up, quantiles, regime, evidence_ids, fusion_version, method, source_agent, "
                 "risk_level, risk_reasons, messages, disagreement, missing_agents, rules_version, "
@@ -118,7 +178,7 @@ class PostgresAssessmentStore:
                 "%s, %s, %s, %s, %s, %s) ON CONFLICT (asset_id, quote_asset_id, horizon, as_of, "
                 "fusion_version) DO NOTHING RETURNING assessment_id",
                 (
-                    assessment_id,
+                    UUID(str(body["assessment_id"])),
                     asset_ids[0],
                     asset_ids[1],
                     a.horizon,
@@ -153,7 +213,7 @@ class PostgresAssessmentStore:
             if row is None:
                 return False
             event = assessment_updated(body, correlation_id=correlation_id, now_ms=now_ms)
-            self._conn.execute(
+            conn.execute(
                 "INSERT INTO event_outbox (event_id, type, schema_version, payload, occurred_at, "
                 "correlation_id) VALUES (%s, %s, %s, %s, %s, %s)",
                 (
@@ -282,7 +342,7 @@ class PostgresAssessmentReader:
 
     def _rows(self, params: dict[str, object]) -> list[tuple[Any, ...]]:
         with self._lock:
-            for attempt in (1, 2):
+            for attempt in range(1, ATTEMPTS + 1):
                 try:
                     if self._conn is None or self._conn.closed:
                         self._conn = self._connect()

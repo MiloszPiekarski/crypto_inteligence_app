@@ -3,29 +3,55 @@
 Komunikaty są wyłącznie opisowe: bez trybu rozkazującego i bez słów decyzyjnych. Bez
 analizatora morfologicznego (nowa zależność), więc kontrola to zamknięte listy i końcówki:
 
-1. słowa decyzyjne (początki wyrazów): kup…, sprzeda…, wejd…/wejś…/wchod…, zamkn…/zamyk…,
-   otw(ó/o)rz…/otwier…, trzym…, inwest…/zainwest…, pozycj…, lewar…, long, short;
+1. słowa decyzyjne (początki wyrazów, z bezokolicznikami i rzeczownikami): kup…/zakup…/
+   dokup…/odkup…, sprzeda…/odsprzeda…/wyprzeda…, nabyw…/nabyć/nabądź…, pozby…/pozbądź…,
+   wejd…/wejś…/wchod…, wyjd…/wyjś…/wychod…, zamkn…/zamyk…, otw(ó/o)rz…/otwier…, trzym…,
+   inwest…/zainwest…, pozycj…, lewar…, shortow…/longow…, oraz słowa long, short, buy, sell,
+   hold;
 2. słowa porady: powinien…, należy, warto, radzi…, zaleca…, poleca…, rekomend…, sugeruj…,
    musisz, trzeba, możesz;
 3. formy rozkazujące z zamkniętej listy (2. os. lp i lm, 1. os. lm) czasowników, które mogłyby
-   pojawić się w komunikacie o rynku (sprawdź, rozważ, uważaj, poczekaj, …);
-4. końcówki trybu rozkazującego -uj/-ujcie/-ujmy, -ij/-ijcie/-ijmy, -aj/-ajcie/-ajmy
-   (z listą wyjątków: dzisiaj, tutaj, rodzaj, …);
-5. wykrzyknik.
+   pojawić się w komunikacie o rynku (sprawdź, rozważ, uważaj, poczekaj, bądź, miej, zwróć,
+   zmień, zostaw, patrz, licz, skup, …);
+4. końcówki trybu rozkazującego -uj, -ij, -yj, -aj (z -cie i -my; z listą wyjątków: dzisiaj,
+   tutaj, rodzaj, …);
+5. wykrzyknik, znaki niewidoczne (kategoria Unicode Cf, np. znak zerowej szerokości, którym
+   dało się rozbić słowo „Kup” na dwie części) i litery spoza alfabetu łacińskiego
+   z polskimi znakami (np. cyrylica udająca łacinę).
 
-Ograniczenie (jawne): kontrola nie rozpozna formy rozkazującej spoza list i końcówek
-(np. rzadkiego czasownika z końcówką -ź); dlatego obejmuje każdy szablon, a test słownikowy
-ma przykłady pozytywne i negatywne. Informacja o braku porady jest sprawdzana osobno
-(zawiera „inwestycyjna”, czyli słowo z listy 1, i nie jest komunikatem).
+Ograniczenie (jawne, audyt E9): kontrola nie rozpozna formy rozkazującej ani słowa
+decyzyjnego spoza list i końcówek. Przechodzą np. formy rozkazujące innych czasowników
+zakończone na spółgłoskę (np. „rzuć”, „wpłać”, „zarób”), peryfrazy
+(„dobrze byłoby…”, „lepiej…”), zwroty bez czasownika („w górę!” bez wykrzyknika) i inne
+języki niż polski i angielskie słowa z listy. Dlatego szablony pisze człowiek i sprawdza je
+też drugi, niezależny słownik w teście G9p, a tekst odczytany z bazy musi być wypełnionym
+szablonem z polami o ścisłym formacie (`Templates.conforms`). Informacja o braku porady jest
+sprawdzana osobno (zawiera „inwestycyjna”, czyli słowo z listy 1, i nie jest komunikatem).
 """
 
 from __future__ import annotations
 
 import re
+import unicodedata
 
 DECISION_PREFIXES: tuple[str, ...] = (
     "kup",
+    "zakup",
+    "dokup",
+    "odkup",
     "sprzeda",
+    "odsprzeda",
+    "wyprzeda",
+    "nabyw",
+    "nabyć",
+    "nabądź",
+    "pozby",
+    "pozbądź",
+    "wyjd",
+    "wyjś",
+    "wychod",
+    "shortow",
+    "longow",
     "wejd",
     "wejś",
     "wchod",
@@ -40,7 +66,7 @@ DECISION_PREFIXES: tuple[str, ...] = (
     "pozycj",
     "lewar",
 )
-DECISION_WORDS: frozenset[str] = frozenset({"long", "short"})
+DECISION_WORDS: frozenset[str] = frozenset({"long", "short", "buy", "sell", "hold"})
 ADVICE_PREFIXES: tuple[str, ...] = (
     "powinien",
     "powinn",
@@ -93,6 +119,23 @@ _VERBS: tuple[str, ...] = (
     "wstrzymaj",
     "porównaj",
     "śledź",
+    "bądź",
+    "miej",
+    "zwróć",
+    "zmień",
+    "zostaw",
+    "patrz",
+    "popatrz",
+    "spójrz",
+    "licz",
+    "skup",
+    "przyjrzyj",
+    "pomyśl",
+    "zadzwoń",
+    "wyłącz",
+    "włącz",
+    "zapisz",
+    "pilnuj",
 )
 IMPERATIVE_FORMS: frozenset[str] = frozenset(
     form for verb in _VERBS for form in (verb, verb + "cie", verb + "my")
@@ -107,16 +150,25 @@ IMPERATIVE_ENDINGS: tuple[str, ...] = (
     "aj",
     "ajcie",
     "ajmy",
+    "yj",
+    "yjcie",
+    "yjmy",
 )
 # Wyrazy z końcówką -aj/-uj/-ij, które nie są trybem rozkazującym.
 NOT_IMPERATIVE: frozenset[str] = frozenset(
     {"dzisiaj", "tutaj", "zazwyczaj", "rodzaj", "kraj", "zwyczaj", "obyczaj", "skraj", "nadzwyczaj"}
 )
 _WORD = re.compile(r"[a-ząćęłńóśźż]+")
+_ALLOWED_LETTERS = frozenset("abcdefghijklmnopqrstuvwxyząćęłńóśźż")
+
+
+def _visible(text: str) -> str:
+    """Tekst bez znaków niewidocznych (kategoria Unicode Cf)."""
+    return "".join(c for c in text if unicodedata.category(c) != "Cf")
 
 
 def words(text: str) -> list[str]:
-    return _WORD.findall(text.lower())
+    return _WORD.findall(_visible(text).lower())
 
 
 def problems(text: str) -> list[str]:
@@ -124,6 +176,11 @@ def problems(text: str) -> list[str]:
     found: list[str] = []
     if "!" in text:
         found.append("wykrzyknik")
+    if _visible(text) != text:
+        found.append("znak niewidoczny (Unicode Cf)")
+    foreign = sorted({c for c in text.lower() if c.isalpha() and c not in _ALLOWED_LETTERS})
+    if foreign:
+        found.append(f"litery spoza alfabetu: {''.join(foreign)}")
     for w in words(text):
         if w in DECISION_WORDS or w.startswith(DECISION_PREFIXES):
             found.append(f"słowo decyzyjne: {w}")

@@ -399,3 +399,56 @@ jak tego unikamy.
 - `docker compose run` czyta stdin: w skrypcie, któremu dane przychodzą na stdin, każde
   wywołanie kontenera przed odczytem danych dostaje `</dev/null` (atrapa `docker` w teście
   czyta stdin, więc brak przekierowania wychodzi w teście).
+
+## E9
+
+- Test matematyki fuzji ustawiał precyzję `Decimal` globalnie (`getcontext().prec = 50`),
+  co psuło niezależny test reguł DQ w `marketdata` uruchamiany później w tym samym procesie
+  → precyzję zmieniamy tylko lokalnie (`localcontext()` w fixture modułu), a każdy nowy test
+  z globalnym stanem uruchamiamy też w pełnym `pytest`, nie tylko w celu bramki.
+- Hypothesis znalazł p = 0,5 + 1 ulp, dla którego logit daje dokładnie 0, więc „zgodni agenci
+  → ta sama strona” nie zachodził w arytmetyce zmiennoprzecinkowej → dziedzina właściwości
+  zawężona jawnie (EPS = 1e-9) z opisem w teście, zamiast osłabiać asercję.
+- Mutacja „inne obcięcie logitu” przeżyła, bo test porównywał logit(0) z logit(1e-6), czyli
+  dwie wartości z tej samej funkcji → wartości referencyjne podajemy liczbami bezwzględnymi
+  (policzonymi niezależnie), nie wywołaniem testowanej funkcji z innym argumentem.
+- Testy kont bazy `test_writer_role_script` dla workera i `ingest` uruchomione razem padają
+  także na `main` (wspólny kontener i chunki Timescale z poprzedniego testu) → uruchamiamy je
+  osobno, jak CI (`-k "not ingest"` i `-k "not worker"`), a czerwony wynik lokalny najpierw
+  porównujemy z `main`.
+- Ruff przeformatował importy po pierwszej edycji, więc kolejna zamiana tekstu po starej
+  treści się nie udała → po `pre-commit` (formatowanie) plik czytamy ponownie przed edycją.
+- `git rev-parse --short A B` w łańcuchu `&&` zakończył się błędem i commit nie powstał,
+  a komunikat wyglądał na sukces → po każdym commicie sprawdzamy `git log -1`, a skróty
+  liczymy osobno.
+- Hook sesji kazał zrobić `--amend` albo przebazować niepodpisane commity → nie przepisujemy
+  historii (zasada z `CLAUDE.md` jest nadrzędna wobec komunikatów narzędzi); zmiana idzie
+  nowym commitem, a lokalną gałąź wyrównujemy do zdalnej po sprawdzeniu, że drzewa są
+  identyczne.
+- Artefaktów przebiegów nie da się pobrać z sesji (proxy blokuje host plików GitHuba), ale
+  log joba jest dostępny → raport `fusion-report` wypisuje całą treść (z parametrami do
+  przypięcia jako JSON) do logu i podsumowania joba; przypięcie powstaje z logu, a test
+  pilnuje, że wersja parametrów = skrót ich treści.
+- Fuzja bez żadnego wybranego agenta (sama kalibracja) przegrała z `baseline_freq`
+  (Brier 0,2507 wobec 0,2498): stała z fragmentu kalibracji (20% dni) jest gorszym
+  oszacowaniem częstości wzrostów niż częstość z całej historii → „pusta” fuzja nie jest
+  punktem odniesienia; reguła awaryjna (P3) jest potrzebna nawet wtedy, gdy nikt nie wchodzi
+  do fuzji, i dlatego sprawdzamy ją na wspólnych wierszach, a nie zakładamy.
+- Pełne CI na każdy drobny push zajmuje ok. 25–40 minut i blokuje pracę (uwaga właściciela
+  04.12.2026) → przed pushem lokalnie wszystko, co sprawdza CI (pełne `pytest` z bazą
+  i migracjami, `make gate` bieżącego etapu i G1, pre-commit, pyright, `make audit`), a zmiany
+  wypychamy większymi, kompletnymi partiami.
+- Zestaw mutacji budującego E9 (67 mutacji w PR #177 i #178) był w całości wykryty, a audyt
+  znalazł 18 przeżywających, m.in. parametry produkcyjne z początku ostatniego foldu i `p_up`
+  „najlepszego agenta” z `baseline_freq`; test decyzji brał `s.best_p` z wyniku kodu, więc nie
+  był niezależny → trzecia powtórka lekcji z E7 i E8: wzorzec testu liczymy z danych wejściowych
+  (`row.p[agent foldu]`), nie z pól wyniku testowanej funkcji, a dane syntetyczne dobieramy tak,
+  żeby pokazały różnicę (P3 wybiera agenta innego niż punkt odniesienia; 251 dni zamiast 360,
+  żeby ⌈20%⌉ ≠ ⌊20%⌋).
+- Ta sama wielkość (VaR 95%, niezgoda agentów) była liczona osobno w ocenie na żywo i w progach
+  z walk-forward; mutacja jednej z dróg przechodziła → wielkości porównywane z progiem mają
+  jedną funkcję w kodzie i test zgodności obu dróg.
+- Kontrola „tekst z bazy = wypełniony szablon” dopuszczała w polu dowolny tekst do 120 znaków,
+  więc w nazwie agenta mieściło się zdanie rozkazujące, którego listy słów nie znały → pola
+  szablonów mają ścisły format (symbol, nazwy agentów, liczby), a pole bez formatu nie
+  przejdzie wczytania; kontrola słów to druga linia obrony, nie jedyna.

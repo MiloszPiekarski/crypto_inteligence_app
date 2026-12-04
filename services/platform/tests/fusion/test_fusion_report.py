@@ -84,6 +84,20 @@ def test_report_times_are_utc(
     assert all(s in ("Z", " UTC") for s in stamps)
 
 
+def test_report_states_p4_and_p10_caveats(
+    synthetic: tuple[FusionResult, FusionParams, dict[str, Any], str],
+) -> None:
+    """Audyt E9 (D4): zastrzeżenie P4 (hiperparametry ML wybrane na tych samych foldach)
+    w sekcji 1 i 9 raportu i zdanie P10 o różnicy względem raportu G8p w sekcji 9."""
+    text = synthetic[3]
+    data = text[text.index(SECTIONS[0]) : text.index(SECTIONS[1])]
+    ml = text[text.index(SECTIONS[8]) :]
+    for part in (data, ml):
+        assert "hiperparametry modelu ML wybrano na tych samych foldach" in part
+        assert "lekko zawyża" in part
+    assert "różnić się od raportu G8p" in ml
+
+
 def test_missing_section_detected() -> None:
     assert missing_sections("\n".join(SECTIONS[:-1])) == [SECTIONS[-1]]
 

@@ -40,6 +40,8 @@ from goatcash.fusion._impl.assessment import (
     RISK_AGENT,
     FusionParams,
     Method,
+    agents_disagreement,
+    risk_var,
 )
 from goatcash.fusion._impl.core import (
     INTERVAL_KEYS,
@@ -48,7 +50,6 @@ from goatcash.fusion._impl.core import (
     FusionModel,
     Quantiles5,
     apply_offsets,
-    disagreement,
     fit_calibration,
     fit_pool,
     logit,
@@ -335,12 +336,11 @@ def fit_at(
 
 
 def row_disagreement(row: Row) -> Disagreement | None:
-    return disagreement([v for a, v in sorted(row.p.items()) if a not in BASELINES])
+    return agents_disagreement(row.p)
 
 
 def row_var(row: Row) -> float | None:
-    q = row.q.get(RISK_AGENT)
-    return None if q is None else -q[0]
+    return risk_var(row.q.get(RISK_AGENT))
 
 
 def risk_thresholds(rows: Sequence[Row], quantile: float) -> dict[str, float]:

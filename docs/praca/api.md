@@ -15,14 +15,15 @@ Specyfikacja OpenAPI 3.1 powstaje z kodu (`packages/contracts/openapi/openapi.js
 TypeScript dla frontendu jest z niej generowany (`packages/contracts/src/api.ts`); zgodność
 pilnuje CI (`make openapi-lint`).
 
-| Endpoint                                                | Odpowiedź                                                                        |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `GET /v1/health`                                        | stan procesu i wersja                                                            |
-| `GET /v1/assets`                                        | lista aktywów (paginacja kursorowa, rosnąco po symbolu)                          |
-| `GET /v1/assets/{id}`                                   | jedno aktywo                                                                     |
-| `GET /v1/assets/{id}/candles`                           | świece ceny referencyjnej `1h`, `4h`, `1d`, od najnowszej (paginacja kursorowa)  |
-| `GET /v1/market/overview`                               | ostatnie zamknięcie, zmiana i wolumen 24 h, status jakości danych każdego aktywa |
-| `/v1/assets/{id}/evidence`, `/assessment`, `/v1/agents` | kontrakt z E2; do E7 i E9 odpowiedź 501 (RFC 9457)                               |
+| Endpoint                                 | Odpowiedź                                                                        |
+| ---------------------------------------- | -------------------------------------------------------------------------------- |
+| `GET /v1/health`                         | stan procesu i wersja                                                            |
+| `GET /v1/assets`                         | lista aktywów (paginacja kursorowa, rosnąco po symbolu)                          |
+| `GET /v1/assets/{id}`                    | jedno aktywo                                                                     |
+| `GET /v1/assets/{id}/candles`            | świece ceny referencyjnej `1h`, `4h`, `1d`, od najnowszej (paginacja kursorowa)  |
+| `GET /v1/market/overview`                | ostatnie zamknięcie, zmiana i wolumen 24 h, status jakości danych każdego aktywa |
+| `/v1/assets/{id}/evidence`, `/v1/agents` | dowody agentów i metryki Ledgera (od E7; wcześniej 501, RFC 9457)                |
+| `GET /v1/assets/{id}/assessment`         | ocena aktywa po fuzji (od E9, sekcja 5a; wcześniej 501)                          |
 
 **Budowa.** Routery per moduł (system, rynek, analiza) w `goatcash.http_api`; dane z modułu
 `marketdata` wyłącznie przez jego publiczny interfejs (`MarketReader`, pilnuje import-linter).
@@ -98,9 +99,41 @@ zmienia się bez zdarzenia, opóźnienie ogranicza TTL.
   `https://api.goatcash.app/v1/market/overview` zwraca 20 aktywów (sprawdzenie właściciela
   29.11.2026).
 
+## 5a. Oceny aktywów (E9, bramka G9p)
+
+**Endpoint.** `GET /v1/assets/{id}/assessment` zwraca ostatnią ocenę 24 h aktywa: szansę
+wzrostu `p_up` (null, gdy brak aktualnego dowodu agenta potrzebnego do oceny kierunku),
+metodę (`fusion` albo `best_agent` z nazwą agenta, reguła awaryjna), kwantyle q05–q95,
+reżim, poziom ryzyka z powodami (kod, waga, opis), komunikaty ostrzegawcze i podpowiedzi
+(tekst z szablonu, rodzaj), niezgodę agentów, brakujących agentów, wersje fuzji, reguł
+i szablonów oraz pole `disclaimer` („To nie jest porada inwestycyjna …”). Przegląd rynku
+(`/v1/market/overview`) ma przy każdym aktywie skrót oceny (`p_up`, poziom ryzyka, metoda,
+reżim, `as_of`) i `disclaimer`. Błędy w formacie RFC 9457: 404 bez aktywa albo bez oceny, 422 przy
+złym identyfikatorze, 503, gdy odczyt ocen nie jest skonfigurowany. Metody: [`metody.md`](metody.md),
+sekcja 6; wyniki: [`docs/gates/G9p.md`](../gates/G9p.md).
+
+**Skąd ocena.** Ocen nie liczy api: liczy je worker po dowodach agentów dla pary i pełnej
+godziny i zapisuje w `assessments` razem ze zdarzeniem `assessment.updated` v2 (outbox,
+jedna transakcja, klucz idempotencji). API tylko czyta (konto `goatcash_api`: SELECT na
+`assessments`), więc odpowiedź jest tą samą oceną, którą opisuje zdarzenie (test na
+Postgresie: odczyt API = ładunek zdarzenia).
+
+**Decyzje przy prezentacji (recenzja kont E9, U1–U3).** Tekst komunikatu z bazy API pokazuje
+tylko wtedy, gdy jest wypełnionym szablonem tej wersji (`Templates.conforms`): konto workera
+mogłoby zapisać dowolny tekst, a interfejs nie może pokazać polecenia kupna. Wiersz o złej
+strukturze jest pomijany (zamiast błędu 500), a błąd odczytu ocen nie psuje przeglądu rynku
+(przegląd wychodzi bez ocen). Ocena z przyszłym `as_of` (dalej niż 5 min) nie zasłania
+prawdziwych. Cache przeglądu jest unieważniany także po `assessment.updated`.
+
+**Testy.** Schemathesis obejmuje `/assessment` (wcześniej 501); `disclaimer` w 100%
+odpowiedzi z oceną (endpoint i przegląd); teksty odpowiedzi przechodzą kontrolę języka;
+odczyt z Postgresa = ładunek zdarzenia; unieważnianie cache po `assessment.updated`
+(`tests/api/test_api_assessment.py`, `test_api_cache.py`, `test_api_db.py`,
+`tests/agents/test_agent_assessment_db.py`).
+
 ## 6. Co przechodzi do produktu
 
-Konta użytkowników (Better Auth, JWT/JWKS, role, `require_owner`), limity zapytań
+Radar okazji (`/v1/radar`) i Indeks Gotowości (`/v1/market/readiness`) z E9; konta użytkowników (Better Auth, JWT/JWKS, role, `require_owner`), limity zapytań
 z nagłówkami `RateLimit-*`, audyt, panel administratora, WebSocket `/v1/stream`, testy
 autoryzacji, IDOR, k6, OWASP ZAP (pełna bramka G6); parametr kwotowania i krótsze interwały
 przy szerszym zbieraniu danych.

@@ -42,6 +42,16 @@ FORBIDDEN_STEMS = (
     "trzymaj",
     "inwestuj",
     "zainwest",
+    "zakup",
+    "dokup",
+    "odsprzeda",
+    "wyprzeda",
+    "pozbą",
+    "nabąd",
+    "wyjś",
+    "wyjd",
+    "short",
+    "long",
 )
 FORBIDDEN_WORDS = (
     "warto",
@@ -58,6 +68,17 @@ FORBIDDEN_WORDS = (
     "poczekaj",
     "zobacz",
     "pamiętaj",
+    "bądź",
+    "miej",
+    "zwróć",
+    "zmień",
+    "zostaw",
+    "patrz",
+    "skup",
+    "przyjrzyj",
+    "buy",
+    "sell",
+    "hold",
 )
 WORD = re.compile(r"[a-ząćęłńóśźż]+")
 
@@ -141,6 +162,29 @@ def test_disclaimer_equals_gui_banner() -> None:
         "Należy zachować ostrożność.",
         "Analizuj dane.",
         "Zaczekaj z decyzją.",
+        # audyt E9 (D3): formy i słowa, które wcześniej przechodziły
+        "Bądź ostrożny.",
+        "Miej na uwadze spadki.",
+        "Zwróć uwagę na zmienność.",
+        "Zmień plan.",
+        "Zostaw to.",
+        "Przyjrzyj się rynkowi.",
+        "Patrz na wykres.",
+        "Licz się ze spadkiem.",
+        "Skup się na ryzyku.",
+        "Pozbądź się BTC.",
+        "Zakup BTC teraz.",
+        "Dokupić ETH.",
+        "Odsprzedać część.",
+        "Wyjść z rynku.",
+        "Shortować BTC.",
+        "Buy BTC.",
+        "Sell now.",
+        "Hold.",
+        "Sprzedać teraz.",  # tylko przedrostek (bez końcówki trybu rozkazującego)
+        "Rynek: sprzedaż.",
+        "Ku\u200bp BTC.",  # znak zerowej szerokości rozbija słowo
+        "\u041aup BTC.",  # cyrylica udająca łacińskie K
     ],
 )
 def test_language_control_detects_decisions_and_imperatives(text: str) -> None:
@@ -228,6 +272,32 @@ def test_polish_number_formatting() -> None:
             False,
         ),
         ("brak_agenta", "podpowiedź", "Ocena bez agenta  (brak aktualnego dowodu).", False),
+        # audyt E9 (D3): pola w ścisłym formacie, bez zdań przemyconych w polu
+        (
+            "metoda_fuzja",
+            "podpowiedź",
+            "Ocena łączna łączy agentów: Bądź ostrożny, zwróć uwagę.",
+            False,
+        ),
+        ("metoda_fuzja", "podpowiedź", "Ocena łączna łączy agentów: ml_forecaster, trend.", True),
+        (
+            "blisko_rzutu_moneta",
+            "podpowiedź",
+            "Szansa wzrostu w 24 h (51%) jest blisko rzutu monetą.",
+            True,
+        ),
+        (
+            "blisko_rzutu_moneta",
+            "podpowiedź",
+            "Szansa wzrostu w 24 h (dużo) jest blisko rzutu monetą.",
+            False,
+        ),
+        (
+            "dq_obnizona",
+            "ostrzeżenie",
+            TEMPLATES.by_id["dq_obnizona"].text.format(asset="btc teraz", dq_status="degraded"),
+            False,
+        ),
         ("panika", "ostrzeżenie", TEMPLATES.by_id["panika"].text, True),
         ("panika", "ostrzeżenie", TEMPLATES.by_id["panika"].text + " Dopisek.", False),
     ],
@@ -245,3 +315,19 @@ def test_every_rendered_message_conforms() -> None:
         names = [n for n in SAMPLE_VALUES if "{" + n + "}" in t.text]
         msg = TEMPLATES.render(t.id, **{n: SAMPLE_VALUES[n] for n in names})
         assert TEMPLATES.conforms(msg.id, msg.kind, msg.text), t.id
+
+
+def test_invisible_and_foreign_characters_flagged_and_stripped() -> None:
+    """Audyt E9 (D3): znak niewidoczny jest zgłaszany sam w sobie, a słowo nim rozbite jest
+    sprawdzane po jego usunięciu; litery spoza alfabetu (cyrylica) są zgłaszane."""
+    assert problems("Spadek\u200b ceny.") == ["znak niewidoczny (Unicode Cf)"]
+    assert "słowo decyzyjne: kup" in problems("Ku\u200bp BTC.")
+    assert any(p.startswith("litery spoza alfabetu") for p in problems("\u0421padek ceny."))
+    assert problems("Spadek ceny.") == []
+
+
+def test_loading_rejects_field_without_strict_format() -> None:
+    """Audyt E9 (D3): każde pole szablonu ma ścisły format wartości (`FIELD_PATTERNS`), więc
+    nowe pole bez formatu nie przejdzie wczytania (a tekst z bazy nie przemyci zdania)."""
+    with pytest.raises(TemplateError, match="pola bez formatu"):
+        parse_templates(_doc_with("Ocena dla {opis}."), [r.code for r in RULES.rules])

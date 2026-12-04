@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-03
+**Ostatnia aktualizacja:** 2026-12-04
 
 ## Aktualna ścieżka: praca inżynierska (od 26.11.2026, ADR-0008)
 
@@ -19,45 +19,53 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   w etapach ścieżki pracy podsekcje „Dokończenie w ścieżce produktu”.
 - **Sposób pracy:** `CLAUDE.md`, sekcja „Tryb ścieżki pracy” (sesja w chmurze, 1–3 PR-y
   na etap, właściciel scala Squash and merge). Start etapu: `docs/start-nowej-rozmowy.md`.
-- **Teraz: E9 w toku** (od 03.12.2026; fuzja, ocena ryzyka, komunikaty ostrzegawcze,
-  podpowiedzi z szablonów; wymaga G7p i G8p, sprawdzone `gate_guard.py --labels E9`: obie
-  „zaliczona (dowód sprawdzony)”). Plan i decyzje właściciela 03.12.2026 (P1–P11, P3
-  ujednolicone z P1, wszystkie chwile w UTC): karta E9 w `roadmapa.md`. Sekcja E9 niżej.
-  Podpis: właściciel podpisuje każdy PR asystenta przed scaleniem (`CLAUDE.md`, tryb pkt 3).
+- **Teraz: E9 domykany** (od 03.12.2026; fuzja, ocena ryzyka, komunikaty ostrzegawcze,
+  podpowiedzi z szablonów; wymaga G7p i G8p). Kryteria G9p spełnione, audyt 04.12.2026
+  poprawiony w PR domknięcia; dowód `G9p.passed.json` po scaleniu domknięcia i drugim
+  przebiegu `ml-report.yml`. Plan i decyzje właściciela (P1–P12, decyzje po raporcie, audyt):
+  karta E9 w `roadmapa.md`. Sekcja E9 niżej. Podpis: właściciel podpisuje każdy PR asystenta
+  przed scaleniem (`CLAUDE.md`, tryb pkt 3). Następny etap: **E11** (backtest).
 
 ## Gdzie jesteśmy
 
-- **E9 (ścieżka pracy, w toku od 03.12.2026):** podział na PR-y zaakceptowany 03.12.2026
-  (karta E9). **PR 1** `claude/E9-fuzja`: moduł `goatcash.fusion` (rdzeń: regresja
-  logistyczna na logitach `p_up` z wagami ≥ 0 bez wyrazu wolnego + kalibracja izotoniczna;
-  reguła wejścia P1 i najlepszego agenta P3 z progiem 0,001 względem `baseline_freq`; reguła
-  awaryjna; niezgoda: rozrzut i dywergencja Jensena-Shannona; kwantyle: mediana ważona +
-  korekta conformal; ocena ryzyka z `config/risk.yaml`; komunikaty i podpowiedzi
-  z `config/messages.yaml` z kontrolą języka; ocena aktywa tylko z aktualnych dowodów;
-  walk-forward fuzji i raport `python -m goatcash.fusion report`), job `fusion-report`
-  w `ml-report.yml` (bez sekretów), `gates/G9p.yaml`, „9p” w `gate-next`. PR 1 scalony
-  (#177, `8158a3e`; CI 47199899583 i `deploy-staging` 47199900201 zielone).
+- **E9 (ścieżka pracy, w toku od 03.12.2026; kryteria G9p spełnione, dowód po scaleniu
+  domknięcia):** podział na PR-y zaakceptowany 03.12.2026 (karta E9).
+  **PR 1 #177** (`8158a3e`; CI 47199899583, `deploy-staging` 47199900201): moduł
+  `goatcash.fusion` (rdzeń: regresja logistyczna na logitach `p_up` z wagami ≥ 0 bez wyrazu
+  wolnego + kalibracja izotoniczna; reguły P1 i P3 z progiem 0,001 względem `baseline_freq`;
+  reguła awaryjna; niezgoda: rozrzut i JS; kwantyle: mediana ważona + korekta conformal;
+  ocena ryzyka z `config/risk.yaml`; komunikaty z `config/messages.yaml` z kontrolą języka;
+  ocena tylko z aktualnych dowodów; walk-forward fuzji i raport), job `fusion-report`
+  w `ml-report.yml`, `gates/G9p.yaml`, „9p” w `gate-next`.
   **Przebieg `ml-report.yml` 47205605249** (zgoda właściciela 03.12.2026, job `fusion-report`
-  65 min): żaden agent nie ma przewagi nad `baseline_freq` (próg 0,001) w żadnym z 8 foldów,
-  fuzja = kalibracja, Brier 0,2507 wobec 0,2498 `baseline_freq`, więc reguła awaryjna
-  (najlepszy agent `baseline_freq`); kwantyle: pokrycie q05–q95 89,9%, q25–q75 50,9%, pinball
-  o ok. 1,9% lepszy od klimatologii; ryzyko: progi z 2024 (VaR 95% 10,3%, JS 0,0144), poziom
+  65 min): żaden agent nie ma przewagi nad `baseline_freq` w żadnym z 8 foldów, fuzja =
+  kalibracja, Brier 0,2507 wobec 0,2498, więc reguła awaryjna (`baseline_freq`); kwantyle:
+  pokrycie q05–q95 89,9%, q25–q75 50,9%; ryzyko: progi z 2024 (VaR 10,3%, JS 0,0144),
   `wysokie` w 26% ocen (panika 25% dni); ML w `walk_forward`: Brier 0,2514, ECE 0,0327.
-  Decyzje właściciela 03.12.2026 po raporcie: przypięcie bez zmian, reguła paniki bez zmian,
-  migracja 0007 w dół na pustej tabeli (karta E9). **PR 2** `claude/E9-ocena`: przypięcie,
-  migracja 0007, `assessment.updated` v2, worker, API (`/assessment`, przegląd z oceną, blok
-  ML), konta bazy z niezależną recenzją (`docs/recenzje/E9-recenzja-konta-ocen.md`:
-  zatwierdzam z uwagami, U1–U3 poprawione, U4 z komentarzem, U5 decyzją). Dalej: audyt, PR 3
-  (domknięcie), drugi przebieg `ml-report.yml` i dowód G9p.
-- **Otwarte sprawdzenia z E8 (przeniesione do E9, NIESPRAWDZONE):**
-  1. Ciągłość publikacji `ml_forecaster` godzina po godzinie: drugie sprawdzenie komendą
-     dowodów (`curl` + `jq`, cztery pary, `as_of` ostatniej pełnej godziny, artefakt
-     `abd4ae06f92a38d3`, `kwantyle_ok`) po dwóch kolejnych pełnych godzinach; poprzednie
-     (15:00 UTC 03.12.2026) poprawne. Komendę podał asystent w rozmowie E9 (03.12.2026).
-  2. Rozliczenie prognoz `ml_forecaster` w Ledgerze: najwcześniej 04.12.2026 ok. 14:10 UTC
-     (24 h po pierwszym dowodzie artefaktu `abd4ae06`; dowody starego artefaktu od 03.12.2026
-     ok. 23:10 UTC); `/v1/agents/ml_forecaster/metrics`: `live_all_hours.n` > 0,
+  Decyzje po raporcie: przypięcie bez zmian, reguła paniki bez zmian, migracja 0007 w dół na
+  pustej tabeli.
+  **PR 2 #178** (`b76e11f`, scalony 04.12.2026 00:01 UTC; CI 47232633111, `deploy-staging`
+  47232633187 zielone, migracja 0007 i konta na staging): przypięcie, migracja 0007,
+  `assessment.updated` v2, worker, API (`/assessment`, przegląd z oceną, blok ML), konta bazy
+  z niezależną recenzją (`docs/recenzje/E9-recenzja-konta-ocen.md`).
+  **Audyt 04.12.2026** (niezależny agent, `docs/recenzje/E9-audyt.md`): DO POPRAWY, 2 poważne
+  i 6 drobnych ustaleń (warstwy walk-forward bez testów, definicje VaR i niezgody, kontrola
+  prezentacji), liczby raportu bez zmian; 68 mutacji audytora, 48 z 66 wykrytych.
+  **PR 3** `claude/E9-domkniecie`: wszystkie poprawki audytu (po nich 29 z 30 mutacji
+  wykrytych, 1 równoważna; wszystkie 18 przeżywających audytora wykrywane), G9p w `ci-ok`,
+  dokumentacja zamknięcia (`docs/gates/G9p.md`, `metody.md` sekcja 6, `api.md` sekcja 5a,
+  `fundamenty.md` 0.3, lekcje). **Dalej:** po scaleniu PR 3 drugi przebieg `ml-report.yml`
+  na `main` (zgoda właściciela 04.12.2026: „daje zgody na wszystko”; raport ma od PR 3
+  zastrzeżenia P4 i P10), potem PR z `G9p.passed.json`, README i statusami ✅.
+- **Otwarte sprawdzenia (staging, NIESPRAWDZONE do wyniku właściciela):**
+  1. Oceny przez publiczne API po wdrożeniu #178: przegląd z oceną 20 par, `/assessment` BTC
+     (`f-a5ec2c6470f1e695`, `best_agent`, `disclaimer`), blok `walk_forward` ML; komendy
+     `curl` + `jq` podał asystent 04.12.2026.
+  2. Rozliczenie prognoz `ml_forecaster` w Ledgerze (z E8): najwcześniej 04.12.2026 ok.
+     14:10 UTC; `/v1/agents/ml_forecaster/metrics`: `live_all_hours.n` > 0,
      `live_unsettleable` = 0.
+     Ciągłość publikacji `ml_forecaster` (z E8) sprawdzona przez właściciela: dowody z `as_of`
+     2026-12-03 21:00 i 23:00 UTC z artefaktu `abd4ae06f92a38d3`, kwantyle zgodne z `facts`.
 
 - **E7 (ścieżka pracy):** zakres pracy zakończony, G7p zaliczona 1.12.2026
   (`docs/gates/G7p.passed.json`, dowód mixed: CI 46767040977 + `agents-report.yml`
@@ -124,11 +132,9 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   sprawdził przez API 03.12.2026 ok. 15:20 UTC: dowody `ml_forecaster` dla BTC, ETH, SOL
   i XRP z `as_of` 15:00 UTC z artefaktu `abd4ae06f92a38d3`, kwantyle zgodne z `facts`.
   Poprzedni artefakt `200e2fe1ac3240eb` zostaje na wolumenie (wycofanie = przypięcie).
-  Otwarte (do pierwszego PR E9): ciągłość publikacji godzina po godzinie (drugie
-  sprawdzenie po kolejnej pełnej godzinie) i rozliczenie prognoz modelu w Ledgerze
-  (najwcześniej 04.12.2026 ok. 14:10 UTC, 24 h po pierwszym dowodzie; `/v1/agents/ml_forecaster/metrics`,
-  `live_all_hours.n` > 0) NIESPRAWDZONE; wynik
-  walk-forward modelu ML w `/v1/agents/{name}/metrics` w E9 (decyzja 03.12.2026).
+  Ciągłość publikacji sprawdzona w E9 (dowody z 21:00 i 23:00 UTC 03.12.2026); rozliczenie
+  prognoz modelu w Ledgerze otwarte (sekcja E9 wyżej); wynik walk-forward modelu ML
+  w `/v1/agents/{name}/metrics` zrobiony w E9 (PR #178, blok `walk_forward`).
 
 - **E12a (ścieżka pracy):** zakres pracy zakończony 01.12.2026; sprawdzenia E12a PASS na
   `main` (przebiegi 46546482913 i 46558149186 po poprawkach audytu, `docs/gates/G12p.md`;
