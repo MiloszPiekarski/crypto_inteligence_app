@@ -385,12 +385,14 @@ bazowa, a wartość dodana modelu ogranicza się do zakresu zmian (kwantyle).
 szereg czasowy nie spełnia; jeden horyzont (24 h), bez retreningu w czasie zbioru zamkniętego,
 bez testu istotności różnic (Diebold-Mariano), bez SHAP i MLflow (ścieżka produktu).
 
-## 6. Fuzja ocen, ocena ryzyka i podpowiedzi (E9, G9p) ⏳
+## 6. Fuzja ocen, ocena ryzyka i podpowiedzi (E9, G9p) ✅
 
-Stan: kod w PR #177 i #178 (domknięcie i poprawki audytu w PR 3 E9); wyniki na danych
-staging z przebiegu `ml-report.yml` 47205605249 (job `fusion-report`) w `docs/gates/G9p.md`;
-dowód G9p po drugim przebiegu na `main`. Decyzje właściciela 03.12.2026 (P1–P12 i decyzje po
-raporcie): karta E9 w roadmapie. Kod: `goatcash.fusion`.
+Stan: G9p zaliczona 04.12.2026 (`docs/gates/G9p.md`, dowód: CI 47309957144 i `ml-report.yml`
+47310207631 na `main` `6945762`); kod w PR #177, #178 i #179 (poprawki niezależnego audytu);
+wyniki na danych staging z przebiegu `ml-report.yml` 47205605249 (podstawa przypięcia),
+potwierdzone drugim przebiegiem 47310207631 (dane o dzień dłuższe, te same wnioski).
+Decyzje właściciela 03.12.2026 (P1–P12 i decyzje po raporcie): karta E9 w roadmapie. Kod:
+`goatcash.fusion`.
 
 **Wejście.** Dla pary i chwili `as_of` (pełna godzina UTC) dowody agentów E7 i E8 z horyzontem
 24 h: `p_up` (Trend, Reżim, Historyczny, `ml_forecaster`, punkty odniesienia), kwantyle

@@ -10,7 +10,7 @@ Otwarta platforma analityczna rynku kryptowalut: agenci analityczni, prognozy ro
 w Forecast Ledger, kalibracja i samouczenie z twardymi granicami, a w dalszych etapach
 bot handlowy w trybach o rosnącej autonomii.
 
-> **Status:** etapy **E0–E8** zakończone (bramki G0–G3 i bramki pracy G4p, G5p, G6p, G7p i G8p zaliczone:
+> **Status:** etapy **E0–E9** zakończone (bramki G0–G3 i bramki pracy G4p, G5p, G6p, G7p, G8p i G9p zaliczone:
 > konta i narzędzia; repozytorium, CI i sekrety; architektura, model danych i kontrakty;
 > infrastruktura staging odtwarzalna od zera, z kopiami i alertami; dane rynkowe: świece 1 h
 > z OKX i Bybit dla 20 par od 2023-01-01, kontrola jakości, detektor luk i cena
@@ -28,11 +28,18 @@ bot handlowy w trybach o rosnącej autonomii.
 > 24 h i siedem kwantyli zwrotu z korektą conformal) trenowany walk-forward z purgingiem
 > i przerwą embargo, ze strażnikiem wycieku i artefaktem bez pickle przypinanym SHA-256,
 > oceniony na zamkniętych 6 miesiącach danych staging: brak przewagi w kierunku (Brier 0,2497 =
-> punkt odniesienia), pokrycie q10–q90 82,8%). Etapy od E4 są realizowane w **ścieżce pracy inżynierskiej**
+> punkt odniesienia), pokrycie q10–q90 82,8%; moduł fuzji łączący agentów (regresja
+> logistyczna na ich prognozach z kalibracją izotoniczną, walk-forward, z regułą awaryjną:
+> żaden agent nie bije częstości wzrostów, więc ocena łączna jest równa tej częstości),
+> niezgoda agentów, kwantyle oceny z korektą conformal (pokrycie q05–q95 89,9%), ocena ryzyka
+> z reguł YAML (jakość danych, reżim paniki, progi VaR i niezgody) oraz komunikaty
+> ostrzegawcze i podpowiedzi z szablonów bez LLM, wyłącznie opisowe i zawsze z informacją, że
+> to nie jest porada inwestycyjna; oceny zapisywane co godzinę na staging ze zdarzeniem
+> `assessment.updated` i udostępniane przez `/v1/assets/{id}/assessment` i przegląd rynku). Etapy od E4 są realizowane w **ścieżce pracy inżynierskiej**
 > (zakres okrojony, bramki pracy `G<nr>p`), a pełny produkt (roadmapa E0–E18) po obronie
 > pracy (ADR-0008). Projekt interfejsu (E12a): persony, 4 zadania kluczowe, mini design
 > system z tokenami dostępnymi przy daltonizmie, makiety z Figma Free każdego widoku
-> i stanu w `docs/praca/gui/`. Następny: **E9** (fuzja, ocena ryzyka, ostrzeżenia). Każdy etap kończy się
+> i stanu w `docs/praca/gui/`. Następny: **E11** (silnik backtestu, 3 strategie, metryki). Każdy etap kończy się
 > bramką jakości sprawdzaną automatycznie. Bieżący stan: `docs/stan-pracy.md`.
 
 ## Struktura

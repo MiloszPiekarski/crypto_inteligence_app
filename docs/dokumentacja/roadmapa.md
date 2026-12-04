@@ -16,17 +16,17 @@ pracy inżynierskiej. Karty etapów niżej nadal opisują pełny produkt; w karc
 i co przechodzi do produktu („Dokończenie w ścieżce produktu”). Kryteria bramek pracy
 `G<nr>p`: `testy.md`, sekcja 3a. Zależności egzekwuje `gate-guard` (`gates/requirements.yaml`).
 
-| Kolejność | Etap | Zależności (ścieżka pracy)                | Minimum w ścieżce pracy                                                                           | Bramka pracy | Status                                                       |
-| --------- | ---- | ----------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------ | ------------------------------------------------------------ |
-| 1         | E4   | G3                                        | 2 giełdy, 20 par, świece 1 h od 2023-01-01, detektor luk, DQ, cena referencyjna                   | G4p          | ✅ zakres pracy (G4p, 27.11.2026)                            |
-| 2         | E5   | G4p                                       | `MarketView(as_of)`, ok. 15–20 cech `fs-1p`, test point-in-time, wartości referencyjne            | G5p          | ✅ zakres pracy (G5p, 27.11.2026)                            |
-| 3         | E6   | G2, G3 (może biec równolegle z E4–E5)     | API tylko do odczytu, bez kont użytkowników                                                       | G6p          | ✅ zakres pracy (G6p, 29.11.2026)                            |
-| 4         | E12a | G2 (może biec równolegle; zalecane po E5) | persony, 4 zadania kluczowe, makiety w Figma Free, mini design system                             | część G12p   | ✅ zakres pracy (E12a, 01.12.2026)                           |
-| 5         | E7   | G5p                                       | agenci Trend, Ryzyko i zmienność, Reżim, Historyczny (kNN); 2 punkty odniesienia; Ledger          | G7p          | ✅ zakres pracy (G7p, 01.12.2026)                            |
-| 6         | E8   | G5p, G7p                                  | LightGBM: kierunek + kwantyle 24 h, walk-forward, uczciwy raport, bez MLOps                       | G8p          | ✅ zakres pracy (G8p, 02.12.2026)                            |
-| 7         | E9   | G7p, G8p                                  | fuzja, ocena ryzyka, komunikaty ostrzegawcze, podpowiedzi z szablonów bez LLM                     | G9p          | ⏳ kryteria spełnione (G9p.md), dowód po scaleniu domknięcia |
-| 8         | E11  | G5p, G9p                                  | silnik backtestu, 3 strategie, metryki (zwrot, Sharpe, maks. obsunięcie, trafność)                | G11p         | ⬜                                                           |
-| 9         | E12b | G6p, G9p, G11p                            | panel wyników (wykresy, wskaźniki, agenci, ryzyko, scenariusze ML, ostrzeżenia), test z 3 osobami | G12p         | ⬜                                                           |
+| Kolejność | Etap | Zależności (ścieżka pracy)                | Minimum w ścieżce pracy                                                                           | Bramka pracy | Status                             |
+| --------- | ---- | ----------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------ | ---------------------------------- |
+| 1         | E4   | G3                                        | 2 giełdy, 20 par, świece 1 h od 2023-01-01, detektor luk, DQ, cena referencyjna                   | G4p          | ✅ zakres pracy (G4p, 27.11.2026)  |
+| 2         | E5   | G4p                                       | `MarketView(as_of)`, ok. 15–20 cech `fs-1p`, test point-in-time, wartości referencyjne            | G5p          | ✅ zakres pracy (G5p, 27.11.2026)  |
+| 3         | E6   | G2, G3 (może biec równolegle z E4–E5)     | API tylko do odczytu, bez kont użytkowników                                                       | G6p          | ✅ zakres pracy (G6p, 29.11.2026)  |
+| 4         | E12a | G2 (może biec równolegle; zalecane po E5) | persony, 4 zadania kluczowe, makiety w Figma Free, mini design system                             | część G12p   | ✅ zakres pracy (E12a, 01.12.2026) |
+| 5         | E7   | G5p                                       | agenci Trend, Ryzyko i zmienność, Reżim, Historyczny (kNN); 2 punkty odniesienia; Ledger          | G7p          | ✅ zakres pracy (G7p, 01.12.2026)  |
+| 6         | E8   | G5p, G7p                                  | LightGBM: kierunek + kwantyle 24 h, walk-forward, uczciwy raport, bez MLOps                       | G8p          | ✅ zakres pracy (G8p, 02.12.2026)  |
+| 7         | E9   | G7p, G8p                                  | fuzja, ocena ryzyka, komunikaty ostrzegawcze, podpowiedzi z szablonów bez LLM                     | G9p          | ✅ zakres pracy (G9p, 04.12.2026)  |
+| 8         | E11  | G5p, G9p                                  | silnik backtestu, 3 strategie, metryki (zwrot, Sharpe, maks. obsunięcie, trafność)                | G11p         | ⬜                                 |
+| 9         | E12b | G6p, G9p, G11p                            | panel wyników (wykresy, wskaźniki, agenci, ryzyko, scenariusze ML, ostrzeżenia), test z 3 osobami | G12p         | ⬜                                 |
 
 **Odłożone do ścieżki produktu (⏸, karty bez zmian):** E10, E10a, E11a, E13, E14 (a–c),
 E15, E16, E17, E18, z E0 konto Resend (klucz API i sprawdzenie w E13), a w etapach ścieżki
@@ -796,7 +796,7 @@ R2 (Parquet) → trening → MLflow (model + metryki + hash danych + commit) →
 
 ## E9. Fuzja, Risk Governor i Indeks Gotowości
 
-**Status:** ⏳ zakres pracy: kryteria G9p spełnione w CI i na danych staging (`ml-report.yml` 47205605249, job `fusion-report`; raport `docs/gates/G9p.md`), PR-y #177, #178 i PR domknięcia z poprawkami niezależnego audytu (`docs/recenzje/E9-audyt.md`); dowód `G9p.passed.json` po scaleniu domknięcia i drugim przebiegu `ml-report.yml` na `main` · ⏸ reszta w produkcie (pełna bramka G9)
+**Status:** ✅ zakres pracy (G9p zaliczona 04.12.2026, dowód `docs/gates/G9p.passed.json`: CI 47309957144 i `ml-report.yml` 47310207631 (job `fusion-report`) na `main` `6945762`, raport `docs/gates/G9p.md`; PR-y #177, #178, domknięcie z poprawkami niezależnego audytu #179, `docs/recenzje/E9-audyt.md`) · ⏸ reszta w produkcie (pełna bramka G9)
 
 Etap kończy się, gdy dla każdego aktywa powstaje jedna skalibrowana ocena z miarą niezgody agentów, Risk Governor poprawnie stosuje weto, a fuzja w walk-forward nie jest gorsza od najlepszego pojedynczego agenta.
 

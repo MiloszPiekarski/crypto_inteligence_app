@@ -1,13 +1,14 @@
 # Bramka pracy G9p (E9, ścieżka pracy inżynierskiej): raport
 
-- **Status:** kod, testy i raport gotowe; G9p w macierzy `gate` (`ci-ok`) od PR 3 E9.
-  Dowód mixed `G9p.passed.json` powstaje po scaleniu PR 3: job „8 bramka G9p (ubuntu-latest)”
-  w przebiegu `ci.yml` na `main` + zielony job `fusion-report` w przebiegu `ml-report.yml` na
-  tym samym albo nowszym commicie `main` (blok `evidence` w `gates/G9p.yaml`).
+- **Status:** ZALICZONA 04.12.2026. Dowód mixed [`G9p.passed.json`](G9p.passed.json): job
+  „8 bramka G9p (ubuntu-latest)” w przebiegu `ci.yml` 47309957144 na `main` `6945762`
+  (po scaleniu domknięcia #179) + zielony job `fusion-report` w przebiegu `ml-report.yml`
+  47310207631 na tym samym commicie (zgoda właściciela 04.12.2026: „daje zgody na
+  wszystko”); `verify_mixed` z `scripts/gate_guard.py` na tym dowodzie i `origin/main`: `[]`.
 - **PR-y etapu** (podział zaakceptowany 03.12.2026): #177 (moduł `fusion`, raport, job
   `fusion-report`, bramka; `8158a3e`), #178 (przypięcie parametrów, migracja 0007,
   `assessment.updated` v2, worker, API, konta bazy; `b76e11f`), PR 3 `claude/E9-domkniecie`
-  (poprawki audytu, G9p w `ci-ok`, dokumentacja zamknięcia).
+  (#179: poprawki audytu, G9p w `ci-ok`, dokumentacja zamknięcia; `6945762`).
 - **Kryteria (`testy.md`, sekcja 3a, wiersz G9p; ADR-0008):** matematyka fuzji zgodna
   z ręcznym przeliczeniem do 1e-9; właściwości (zgodni agenci → wynik po tej samej stronie,
   agent z wagą 0 bez wpływu, wynik w [0, 1]); tabela przypadków reguł oceny ryzyka 100%
@@ -22,8 +23,24 @@
 
 ## Dowód (G9p.passed.json)
 
-Uzupełniany w PR z dowodem po scaleniu PR 3 (CI na `main` + drugi przebieg `ml-report.yml`
-na `main`, zgoda właściciela 04.12.2026: „daje zgody na wszystko”).
+| Część   | Przebieg                                                                                                          | Commit    | Wynik                                                                                                     |
+| ------- | ----------------------------------------------------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------- |
+| CI      | [`ci.yml` 47309957144](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47309957144)        | `6945762` | „8 bramka G9p (ubuntu-latest)” zielony (także macOS), `ci-ok` zielone                                     |
+| staging | [`ml-report.yml` 47310207631](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47310207631) | `6945762` | job `fusion-report` zielony (50 min): raport kompletny (9 sekcji, zastrzeżenia P4 i P10), reguła awaryjna |
+
+**Drugi przebieg (04.12.2026, granica danych 2026-12-04 00:00 UTC, hash świec
+`fafb8520…5448`; kod po poprawkach audytu) potwierdza pierwszy:** 21 340 wierszy poza
+próbą, 14 040 ocenianych; w żadnym z 8 foldów żaden agent nie przekracza progu przewagi
+(przewagi te same co niżej, do czwartego miejsca), Brier fuzji 0,2507 wobec 0,2498
+`baseline_freq` → reguła awaryjna; ECE fuzji 0,0280; pinball kwantyli 0,00949 wobec 0,00967
+klimatologii, pokrycie q05–q95 89,9%, q25–q75 50,9%; progi ryzyka VaR 10,31%, JS 0,01440;
+poziomy `niskie` 66,0%, `podwyższone` 8,0%, `wysokie` 25,9%; ML w walk-forward N = 21 340,
+Brier 0,2514, ECE 0,0321. Parametry produkcyjne z tego przebiegu (wersja
+`f-a629f7c51d9f052d`) różnią się od przypiętych (`f-a5ec2c6470f1e695`, przebieg 47205605249)
+tylko o dzień danych (ta sama metoda i agent, progi 10,31% wobec 10,30%, wagi kwantyli 98,4
+i 98,2 wobec 98,3 i 98,1), więc **przypięcie zostaje bez zmian** (decyzja właściciela po
+raporcie z 03.12.2026; ponowne przypięcie bez zmiany wyniku tylko zmieniłoby wersję ocen na
+staging). Liczby w sekcji niżej pochodzą z pierwszego przebiegu (podstawa przypięcia).
 
 ## Wynik na danych staging (przebieg `ml-report.yml` 47205605249, job `fusion-report`)
 
@@ -204,12 +221,24 @@ kontroli D2 każdy powód ma komunikat o tym samym kodzie (gałąź nieosiągaln
   wersji Alembica), skrypty kont `goatcash_api`, `goatcash_ingest` i `goatcash_worker`
   „gotowe” (asercje uprawnień przeszły), worker, api i ingest `Healthy`, test dymny
   i test dymny z internetu OK.
-- **Oceny przez publiczne API** (`/v1/market/overview` z oceną 20 par, `/assessment` BTC
-  z wersją fuzji `f-a5ec2c6470f1e695`, metodą `best_agent` i `disclaimer`, blok
-  `walk_forward` ML): NIESPRAWDZONE w chwili pisania (z sesji asystenta API niedostępne;
-  komendy `curl` + `jq` podane właścicielowi 04.12.2026, wynik dopisany w PR z dowodem).
-- **Rozliczenie prognoz `ml_forecaster` w Ledgerze** (otwarte z E8): NIESPRAWDZONE, najwcześniej
-  04.12.2026 ok. 14:10 UTC (`live_all_hours.n` > 0, `live_unsettleable` = 0).
+- **Oceny przez publiczne API** (sprawdzenie właściciela 04.12.2026 ok. 09:10 UTC, komendy
+  `curl` + `jq` od asystenta): `/v1/market/overview` ma 20 par, wszystkie z oceną z tej samej
+  chwili (`as_of` 2026-12-04T09:00:00Z), `disclaimer` „To nie jest porada inwestycyjna. …”,
+  poziomy ryzyka: 5 `niskie`, 15 `wysokie`; `/v1/assets/{BTC}/assessment`: metoda
+  `best_agent`, `source_agent` `baseline_freq`, `p_up` 0,519, wersja fuzji
+  `f-a5ec2c6470f1e695`, 7 dowodów, brak brakujących agentów, kwantyle q05 −8,5% i q95 +8,7%,
+  poziom `niskie` bez powodów (VaR 8,5% poniżej progu 10,3%), trzy podpowiedzi opisowe
+  (metoda: częstość wzrostów; „blisko rzutu monetą” przy 52%; zakres scenariuszy),
+  `disclaimer`; `/v1/agents/ml_forecaster/metrics`: blok `walk_forward` = przypięty
+  (N 21 320, Brier 0,2514, ECE 0,0327).
+- **Rozliczenie prognoz `ml_forecaster` w Ledgerze** (otwarte z E8, ta sama komenda):
+  `live_all_hours.n` = 160, `live.n` (00:00 UTC) = 20, `live_unsettleable` = 0, czyli Ledger
+  rozlicza prognozy modelu na żywo. Rozliczone prognozy pochodzą jeszcze z artefaktu
+  `200e2fe1ac3240eb` (dowody od 02.12.2026 23:00 UTC); prognozy przypiętego teraz
+  `abd4ae06f92a38d3` rozliczają się od 04.12.2026 ok. 15:10 UTC (ta sama droga, bez osobnego
+  sprawdzenia).
+- **PR #179** (`6945762`): CI 47309957144 i `deploy-staging` 47309957157 zielone (poprawki
+  workera i API na staging; bez migracji i zmian uprawnień).
 
 ## Bezpieczeństwo
 

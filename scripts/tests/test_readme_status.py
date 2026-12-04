@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 DASH = "\N{EN DASH}"  # README pisze zakres etapów z półpauzą (E0, półpauza, E2)
@@ -33,4 +34,29 @@ def test_readme_status_matches_passed_gates(readme: str) -> None:
     stages = f"E0{DASH}E{last}"
     assert f"**{stages}**" in status, f"{readme}: status nie wymienia etapów {stages}"
     text = (ROOT / readme).read_text("utf-8")
-    assert f"**E{last + 1}**" in text, f"{readme}: brak następnego etapu E{last + 1}"
+    following = next_stage(last)
+    assert f"**{following}**" in text, f"{readme}: brak następnego etapu {following}"
+
+
+def track() -> str:
+    doc = yaml.safe_load((ROOT / "gates/requirements.yaml").read_text("utf-8"))
+    return str(doc["sciezka"])
+
+
+def next_stage(last: int) -> str:
+    """Następny etap po ostatniej zaliczonej bramce. Ścieżka pracy (ADR-0008): pierwszy etap
+    z tabeli „Kolejność prac” w roadmapie, który nie jest ✅ (etapy odłożone do produktu, np.
+    E10 po E9, nie są w tabeli); ścieżka produktu: kolejny numer."""
+    if track() != "praca":
+        return f"E{last + 1}"
+    roadmap = (ROOT / "docs/dokumentacja/roadmapa.md").read_text("utf-8")
+    table = roadmap[roadmap.index("## Kolejność prac") :]
+    rows = re.findall(r"^\| \d+ +\| (E\d+[a-z]?) +\|.*\| ([^|]*?) *\|$", table, re.M)
+    assert rows, "brak tabeli „Kolejność prac” w roadmapie"
+    return next(stage for stage, status in rows if not status.startswith("✅"))
+
+
+def test_next_stage_follows_work_order() -> None:
+    """Po E9 w ścieżce pracy następny jest E11 (E10 odłożony), nie E10."""
+    if track() == "praca" and last_passed_gate() == 9:
+        assert next_stage(9) == "E11"
