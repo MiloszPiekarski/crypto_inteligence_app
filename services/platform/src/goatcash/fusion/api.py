@@ -34,6 +34,7 @@ from goatcash.fusion._impl.core import (
     sigmoid,
     weighted_median,
 )
+from goatcash.fusion._impl.job import AssessmentJob, AssessmentSink, JobStats
 from goatcash.fusion._impl.language import problems
 from goatcash.fusion._impl.messages import (
     HINTS,
@@ -66,6 +67,19 @@ from goatcash.fusion._impl.risk import (
     load_rules,
     parse_rules,
 )
+from goatcash.fusion._impl.store import (
+    ASSESSMENT_UPDATED,
+    ASSESSMENT_UPDATED_VERSION,
+    AssessmentReader,
+    InMemoryAssessmentReader,
+    PostgresAssessmentReader,
+    PostgresAssessmentStore,
+    StoredAssessment,
+    assessment_updated,
+    load_params,
+    payload,
+    row_to_stored,
+)
 from goatcash.fusion._impl.walkforward import (
     BEST,
     FUSION,
@@ -95,6 +109,8 @@ from goatcash.fusion._impl.walkforward import (
 )
 
 __all__ = [
+    "ASSESSMENT_UPDATED",
+    "ASSESSMENT_UPDATED_VERSION",
     "BASELINES",
     "BEST",
     "COIN_FLIP",
@@ -112,6 +128,9 @@ __all__ = [
     "W_MAX",
     "AgentStat",
     "Assessment",
+    "AssessmentJob",
+    "AssessmentReader",
+    "AssessmentSink",
     "Comparison",
     "Disagreement",
     "EvidenceIn",
@@ -120,8 +139,12 @@ __all__ = [
     "FusionModel",
     "FusionParams",
     "FusionResult",
+    "InMemoryAssessmentReader",
+    "JobStats",
     "Message",
     "Method",
+    "PostgresAssessmentReader",
+    "PostgresAssessmentStore",
     "Quantiles5",
     "Reason",
     "RiskAssessment",
@@ -130,12 +153,14 @@ __all__ = [
     "Row",
     "Rule",
     "Scored",
+    "StoredAssessment",
     "Template",
     "TemplateError",
     "Templates",
     "agent_stats",
     "apply_offsets",
     "assess_risk",
+    "assessment_updated",
     "best_agent",
     "binary_entropy",
     "build_assessment",
@@ -151,6 +176,7 @@ __all__ = [
     "fresh_evidence",
     "known",
     "level_of",
+    "load_params",
     "load_rules",
     "load_templates",
     "logit",
@@ -162,6 +188,7 @@ __all__ = [
     "number",
     "parse_rules",
     "parse_templates",
+    "payload",
     "percent",
     "pool",
     "pool_logit",
@@ -170,6 +197,7 @@ __all__ = [
     "quantile_weights",
     "render",
     "risk_thresholds",
+    "row_to_stored",
     "run_fusion",
     "run_on_rows",
     "select_agents",

@@ -63,7 +63,7 @@ def test_expected_headers_match_module() -> None:
         ("POST", "/v1/assets", 405),
         ("DELETE", f"/v1/assets/{BTC}", 405),
         ("GET", f"/v1/assets/{BTC}/candles?timeframe=5m", 422),
-        ("GET", f"/v1/assets/{BTC}/assessment?horizon=1d", 501),
+        ("GET", f"/v1/assets/{BTC}/assessment?horizon=1d", 503),
         ("GET", "/v1/agents", 200),
         ("GET", "/v1/agents/trend/metrics", 503),
         ("GET", f"/v1/assets/{BTC}/evidence", 503),

@@ -1,4 +1,4 @@
-"""Router dowodów, agentów i ocen: E7 (dowody, agenci, metryki), E9 (ocena: do E9 501).
+"""Router dowodów, agentów i ocen: E7 (dowody, agenci, metryki), E9 (ocena aktywa).
 
 - `GET /v1/assets/{asset_id}/evidence`: ostatni dowód każdego agenta dla aktywa (kontrakt
   Evidence v1), paginacja kursorowa po (agent, horyzont).
@@ -6,13 +6,17 @@
   w raporcie walk-forward) i wersją parametrów.
 - `GET /v1/agents/{name}/metrics`: metryki Forecast Ledgera na żywo (prognozy o 00:00 UTC
   bez nakładania i wszystkie godzinowe, z adnotacją) i z raportu walk-forward, z oznaczeniem
-  źródła (decyzja właściciela 1.12.2026), porównanie z `baseline_50` i `baseline_freq`.
+  źródła (decyzja właściciela 1.12.2026), porównanie z `baseline_50` i `baseline_freq`;
+  dla `ml_forecaster` blok walk-forward z przebiegu `fusion-report` (decyzja 03.12.2026, P10).
+- `GET /v1/assets/{asset_id}/assessment` (E9): ostatnia ocena aktywa (fuzja albo reguła
+  awaryjna, kwantyle, ryzyko z powodami, komunikaty, niezgoda, brakujący agenci); każda
+  odpowiedź z oceną zawiera informację o braku porady (F-37).
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Annotated, Any, NoReturn, cast
+from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 
@@ -23,11 +27,14 @@ from goatcash.agents.api import (
     MlConfig,
     MlForecasterAgent,
     load_ml_config,
+    load_ml_walkforward,
     load_params,
     load_registry,
     load_walkforward_report,
 )
+from goatcash.fusion.api import AssessmentReader
 from goatcash.http_api import cursor as cursors
+from goatcash.http_api.assessment import checked_assessment
 from goatcash.http_api.errors import responses
 from goatcash.http_api.market import AssetId, Cursor, Reader
 from goatcash.http_api.schemas import (
@@ -59,10 +66,6 @@ AgentName = Annotated[
     ),
 ]
 BASELINES = ("baseline_50", "baseline_freq")
-
-
-def not_implemented(stage: str) -> NoReturn:
-    raise HTTPException(status_code=501, detail=f"Endpoint powstaje w {stage}.")
 
 
 def analysis(request: Request) -> AnalysisReader:
@@ -108,17 +111,40 @@ def list_evidence(  # noqa: PLR0913, PLR0917 (parametry zapytania i zależności
     )
 
 
+def assessments(request: Request) -> AssessmentReader:
+    found: AssessmentReader | None = getattr(request.app.state, "assessments", None)
+    if found is None:
+        raise HTTPException(status_code=503, detail="Oceny nie są skonfigurowane.")
+    return found
+
+
+Assessments = Annotated[AssessmentReader, Depends(assessments)]
+
+
 @router.get(
     "/assets/{asset_id}/assessment",
     summary="Bieżąca ocena aktywa",
     operation_id="getAssessment",
-    responses=responses(422, 501),
+    responses=responses(404, 422, 503),
 )
 def get_assessment(
-    asset_id: AssetId, horizon: Annotated[Horizon, Query(description="horyzont oceny")]
+    asset_id: AssetId,
+    store: Reader,
+    data: Assessments,
+    horizon: Annotated[Horizon, Query(description="horyzont oceny")] = "1d",
 ) -> Assessment:
-    """Ocena po fuzji dowodów dla horyzontu (E9)."""
-    not_implemented("E9")
+    """Ostatnia ocena aktywa po fuzji dowodów (E9): kierunek, scenariusze, ryzyko, komunikaty.
+
+    Wyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).
+    """
+    asset = store.get_asset(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Nie ma aktywa o tym identyfikatorze.")
+    stored = data.latest(asset.symbol, horizon)
+    found = None if stored is None else checked_assessment(stored)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Brak oceny tego aktywa dla horyzontu.")
+    return found
 
 
 def _status(spec: AgentSpec, params: AgentParams | None, ml: MlConfig) -> str:
@@ -273,6 +299,11 @@ def agent_metrics(name: AgentName, data: Analysis) -> AgentMetrics:
     period = None
     if report is not None and report.get("first_day") and report.get("last_day"):
         period = f"{report['first_day']} … {report['last_day']}"
+    if any(s.name == name and s.kind == MlForecasterAgent.kind for s in load_registry()):
+        # Model ML (E8) nie jest w walk-forward E7: blok z przebiegu `fusion-report` (P10).
+        block = load_ml_walkforward()
+        report = None if block is None else {"agents": [block], "by_regime": []}
+        period = None if block is None else str(block["period"])
     return AgentMetrics(
         agent=name,
         horizon="1d",

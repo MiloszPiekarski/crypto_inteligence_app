@@ -42,6 +42,7 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from testcontainers.community.postgres import PostgresContainer
 
 from goatcash.agents.api import PostgresAnalysisReader
+from goatcash.fusion.api import PostgresAssessmentReader
 from goatcash.http_api.app import create_app
 from goatcash.marketdata.api import PostgresReader, asset_public_id
 
@@ -129,7 +130,7 @@ def api_url(db_url: str) -> str:
         )
         admin.execute(
             "GRANT SELECT ON assets, instruments, candles_ref, dq_status, agents, evidence, "
-            f"forecast_outcomes TO {API_ROLE}"
+            f"forecast_outcomes, assessments TO {API_ROLE}"
         )
         admin.execute(f"ALTER ROLE {API_ROLE} SET default_transaction_read_only = on")
     params = conninfo_to_dict(db_url.replace("postgresql+psycopg://", "postgresql://"))
@@ -237,6 +238,7 @@ def pg_schema(api_url: str) -> Any:
         create_app(
             PostgresReader.from_url(api_url, QUOTE),
             analysis_reader=PostgresAnalysisReader.from_url(api_url),
+            assessment_reader=PostgresAssessmentReader.from_url(api_url),
         )
     )
 

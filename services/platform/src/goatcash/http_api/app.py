@@ -1,7 +1,7 @@
 """Aplikacja FastAPI: API v1 tylko do odczytu (roadmapa E6, ścieżka pracy, ADR-0008).
 
-Routery per moduł: system (`/v1/health`), rynek (marketdata, E6) i analiza (kontrakt E2,
-implementacje w E7 i E9; do tego czasu 501). Każdy błąd w formacie RFC 9457, nagłówki
+Routery per moduł: system (`/v1/health`), rynek (marketdata, E6) i analiza (dowody i metryki
+E7, oceny E9). Każdy błąd w formacie RFC 9457, nagłówki
 bezpieczeństwa na każdej odpowiedzi, CORS tylko dla `https://app.goatcash.app`.
 
 Dane rynkowe: `create_app(reader=...)` w testach; w procesie api `MarketReader`
@@ -24,6 +24,7 @@ from fastapi.openapi.utils import get_openapi
 
 from goatcash.agents.api import AnalysisReader, PostgresAnalysisReader
 from goatcash.common.api import package_version
+from goatcash.fusion.api import AssessmentReader, PostgresAssessmentReader
 from goatcash.http_api import analysis, cache, errors, market, security
 from goatcash.http_api.schemas import Health
 from goatcash.http_api.telemetry import setup_tracing
@@ -65,10 +66,18 @@ def analysis_from_env() -> AnalysisReader | None:
     return PostgresAnalysisReader.from_url(url)
 
 
+def assessments_from_env() -> AssessmentReader | None:
+    url = os.environ.get("GOATCASH_DATABASE_URL")
+    if not url:
+        return None
+    return PostgresAssessmentReader.from_url(url)
+
+
 def create_app(
     reader: MarketReader | None = None,
     *,
     analysis_reader: AnalysisReader | None = None,
+    assessment_reader: AssessmentReader | None = None,
     valkey: cache.Valkey | None = None,
     invalidator: cache.Invalidator | None = None,
 ) -> FastAPI:
@@ -89,7 +98,7 @@ def create_app(
         yield
         for inv in started:
             inv.stop()
-        for state in (app.state.reader, app.state.analysis):
+        for state in (app.state.reader, app.state.analysis, app.state.assessments):
             close = getattr(state, "close", None)
             if callable(close):
                 close()
@@ -99,8 +108,8 @@ def create_app(
         version="0.2.0",
         description=(
             "Publiczne API platformy GoatCash, tylko do odczytu (ścieżka pracy: E6 dane "
-            "rynkowe, E7 dowody agentów i metryki Forecast Ledgera). Endpoint oznaczony 501 "
-            "powstaje w etapie E9."
+            "rynkowe, E7 dowody agentów i metryki Forecast Ledgera, E9 oceny aktywów). Wyniki "
+            "analizy w formie informacyjnej; to nie jest porada inwestycyjna."
         ),
         license_info={"name": "AGPL-3.0-only", "identifier": "AGPL-3.0-only"},
         contact={"name": "GoatCash", "url": "https://goatcash.app"},
@@ -121,6 +130,10 @@ def create_app(
         app.state.analysis = analysis_reader
     else:
         app.state.analysis = analysis_from_env() if reader is None else None
+    if assessment_reader is not None:
+        app.state.assessments = assessment_reader
+    else:
+        app.state.assessments = assessments_from_env() if reader is None else None
     v1 = APIRouter(prefix="/v1")
     v1.include_router(system)
     v1.include_router(market.router)

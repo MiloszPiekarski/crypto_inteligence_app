@@ -29,7 +29,7 @@ checks:
     name: "brak dowodu agenta → ocena z adnotacją, nigdy z nieaktualnym dowodem (Hypothesis: ocena z pełnej listy = z samych aktualnych), informacja o braku porady w 100% ocen"
     run: make -s fusion-freshness-test
   - id: templates
-    name: "0 szablonów z trybem rozkazującym albo słowami decyzyjnymi (słownik testu niezależny od modułu), kontrola języka wykrywa przykłady złe i przepuszcza dobre, baner = makiety E12a (F-37)"
+    name: "0 szablonów z trybem rozkazującym albo słowami decyzyjnymi (słownik testu niezależny od modułu), kontrola języka wykrywa przykłady złe i przepuszcza dobre, baner = makiety E12a; w API informacja o braku porady w 100% odpowiedzi z oceną i opisowe teksty (F-37)"
     run: make -s fusion-templates-test
   - id: walk-forward
     name: "walk-forward fuzji bez zaglądania w przyszłość: osobny test każdej warstwy (wybór agentów, wagi, kalibracja, kwantyle, progi ryzyka, ocena dnia), reguły P1 i P3, reguła awaryjna"
@@ -37,6 +37,11 @@ checks:
   - id: report
     name: "raport Brier fuzji vs najlepszy agent z regułą awaryjną (sekcje, decyzja zgodna z liczbami, UTC), metryki = Ledger E7, blok ML, CLI od świec: ML tylko poza próbą (F-15)"
     run: make -s fusion-report-test
+  - id: assessment-db
+    name: "oceny na Postgresie z Timescale: worker kontem goatcash_worker z prawdziwego skryptu, assessment.updated v2 zgodne ze schematem, idempotencja, ocena wskazuje tylko dowody ze swojej chwili, status DQ z bazy, odczyt API = zdarzenie"
+    run: make -s fusion-db-test
+    skip_on_ci_os: [macOS]
+    reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)
 evidence:
   # Przebieg workflow na main (ten plik, jedno z tych zdarzeń, sukces przebiegu i joba `job`,
   # commit nie starszy niż commit części `ci` dowodu; pull_request niedozwolony). Job sam

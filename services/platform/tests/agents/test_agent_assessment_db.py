@@ -1,0 +1,379 @@
+"""Oceny E9 na prawdziwym Postgresie z Timescale (bramka G9p, marker `db`).
+
+Worker kontem `goatcash_worker` z prawdziwego `ensure-writer-role.sh` (lista uprawnień musi
+wystarczyć kodowi):
+- po `features.ready` dowody wszystkich agentów i ocena każdej pary z `assessment.updated` v2
+  w outbox (ta sama transakcja), zgodnym ze schematem kontraktu; drugie to samo zdarzenie nie
+  dubluje oceny ani zdarzenia;
+- ocena wskazuje dowody z tej chwili (wiersze `evidence` z tym samym `as_of`), także przy
+  duplikacie zdarzenia (wtedy już zapisane dowody o tej samej treści), nigdy dowód starszy;
+- status DQ pary z bazy trafia do oceny ryzyka (DQ `down` → poziom `wysokie`);
+- odczyt dla API (`PostgresAssessmentReader`) = ładunek zdarzenia (to samo źródło);
+- bez przypiętych parametrów fuzji ocena nie powstaje, a dowody tak.
+Uruchomienie: `make fusion-db-test` (Docker). Plik w `tests/agents`, bo korzysta z kaset E4
+i pomocników agentów (`ag_helpers`).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import psycopg
+import pytest
+from ag_helpers import BTC, ETH, ROOT, H, real_series_source, spec
+from alembic import command
+from alembic.config import Config
+from jsonschema import Draft202012Validator, FormatChecker
+from referencing import Registry, Resource
+from staging_db_account import writer_account
+from testcontainers.community.postgres import PostgresContainer
+
+from goatcash.agents.api import (
+    NORMAL_RISK,
+    AgentParams,
+    AgentWorker,
+    Panel,
+    PostgresEvidenceStore,
+    build_agents,
+    fit_regime,
+    fit_trend,
+    load_registry,
+)
+from goatcash.features.api import MarketView, Pair, PostgresRefSource
+from goatcash.fusion.api import (
+    AssessmentJob,
+    FusionParams,
+    PostgresAssessmentReader,
+    PostgresAssessmentStore,
+    load_rules,
+    load_templates,
+)
+from goatcash.ledger.api import PostgresLedgerStore
+from goatcash.marketdata.api import pair_dq_status
+
+pytestmark = pytest.mark.db
+
+PLATFORM = Path(__file__).resolve().parents[2]
+PG_IMAGE = (
+    "timescale/timescaledb-ha:pg17"
+    "@sha256:c72b4cb8aaa0a52c0870c2b0a48173c595ee9bef0f3d8f92c3f546c69fef3567"
+)
+PAIRS = (BTC, ETH, Pair("SOL", "USDT"))
+DAY = 24 * H
+EVENTS = ROOT / "packages" / "contracts" / "events"
+ACCOUNT: dict[str, str] = {}
+
+
+@pytest.fixture(scope="module")
+def db_url() -> Iterator[str]:
+    if url := os.environ.get("GOATCASH_TEST_DB_URL"):
+        yield url
+        return
+    with PostgresContainer(PG_IMAGE, driver=None) as pg:
+        url = pg.get_connection_url()
+        os.environ["GOATCASH_DATABASE_URL"] = url.replace("postgresql://", "postgresql+psycopg://")
+        command.upgrade(Config(str(PLATFORM / "alembic.ini")), "head")
+        yield url
+
+
+@pytest.fixture(scope="module", autouse=True)
+def worker_account(db_url: str, tmp_path_factory: pytest.TempPathFactory) -> str:
+    ACCOUNT[db_url] = writer_account(db_url, tmp_path_factory.mktemp("compose"), "worker")
+    return ACCOUNT[db_url]
+
+
+def _dt(ms: int) -> datetime:
+    return datetime.fromtimestamp(ms / 1000, tz=UTC)
+
+
+def _bounds() -> tuple[int, int]:
+    src = real_series_source()
+    ts = [b.ts_ms for p in PAIRS for b in src.ref_bars(p, close_until_ms=2**62, known_at_ms=None)]
+    return min(ts), max(ts) + H
+
+
+def _agent_params() -> AgentParams:
+    _, end = _bounds()
+    panel = Panel.from_view(MarketView(real_series_source(), end), PAIRS)
+    return AgentParams(
+        data_hash="db",
+        cutoff="db",
+        code_version="db",
+        trend=fit_trend(panel, spec("trend")),
+        risk=NORMAL_RISK,
+        regime=fit_regime(panel, spec("regime"), seeds=(0,)),
+    )
+
+
+@pytest.fixture(scope="module")
+def agent_params() -> AgentParams:
+    return _agent_params()
+
+
+@pytest.fixture
+def loaded(db_url: str) -> str:
+    src = real_series_source()
+    with psycopg.connect(db_url, autocommit=True) as admin, admin.transaction():
+        admin.execute(
+            "TRUNCATE assessments, forecast_outcomes, evidence, agents, candles_ref, "
+            "event_outbox, dq_status, instruments, assets RESTART IDENTITY CASCADE"
+        )
+        for symbol in ["USDT", *sorted(p.base for p in PAIRS)]:
+            admin.execute("INSERT INTO assets (symbol, name) VALUES (%s, %s)", (symbol, symbol))
+        # DQ: BTC na jednej giełdzie `down` (najgorszy status pary), ETH `ok`, SOL bez wpisów
+        for base, exchange, status in [("BTC", "okx", "ok"), ("BTC", "bybit", "down"),
+                                       ("ETH", "okx", "ok")]:  # fmt: skip
+            admin.execute(
+                "INSERT INTO instruments (exchange, symbol, kind, base_asset_id, quote_asset_id) "
+                "SELECT %s, %s, 'spot', b.asset_id, q.asset_id FROM assets b, assets q "
+                "WHERE b.symbol = %s AND q.symbol = 'USDT'",
+                (exchange, f"{base}/USDT", base),
+            )
+            admin.execute(
+                "INSERT INTO dq_status (dataset, instrument_id, status, completeness, last_ts) "
+                "SELECT 'candles_1h', i.instrument_id, %s, 1, now() FROM instruments i "
+                "WHERE i.exchange = %s AND i.symbol = %s",
+                (status, exchange, f"{base}/USDT"),
+            )
+        with admin.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO candles_ref (asset_id, quote_asset_id, timeframe, ts, open, high, "
+                "low, close, volume, sources, source, ingested_at) SELECT b.asset_id, q.asset_id, "
+                "'1h', %s, %s, %s, %s, %s, %s, %s, 'median', %s FROM assets b, assets q "
+                "WHERE b.symbol = %s AND q.symbol = 'USDT'",
+                [
+                    (
+                        _dt(b.ts_ms),
+                        b.open,
+                        b.high,
+                        b.low,
+                        b.close,
+                        b.volume,
+                        ["okx", "bybit"],
+                        _dt(b.ingested_at_ms),
+                        p.base,
+                    )
+                    for p in PAIRS
+                    for b in src.ref_bars(p, close_until_ms=2**62, known_at_ms=None)
+                ],
+            )
+    return db_url
+
+
+def _conn(db_url: str) -> psycopg.Connection[Any]:
+    return psycopg.connect(ACCOUNT[db_url], autocommit=True)
+
+
+def _worker(
+    db_url: str, now_ms: int, agent_params: AgentParams, fusion: FusionParams | None
+) -> AgentWorker:
+    agent_set = build_agents(load_registry(), agent_params, PAIRS)
+    store = PostgresEvidenceStore(_conn(db_url))
+    store.ensure_agents(load_registry())
+    dq = _conn(db_url)
+    job = AssessmentJob(
+        store=PostgresAssessmentStore(_conn(db_url)),
+        params=fusion,
+        rules=RULES,
+        templates=TEMPLATES,
+        dq_status=lambda base, quote: pair_dq_status(dq, base, quote),
+        asset_ids=lambda base, quote: store.asset_ids(Pair(base, quote)),
+        expected_agents=[a.name for a in agent_set.agents],
+    )
+    return AgentWorker(
+        source=PostgresRefSource(_conn(db_url)),
+        evidence=store,
+        ledger=PostgresLedgerStore(_conn(db_url)),
+        agents=agent_set,
+        universe=PAIRS,
+        now_ms=lambda: now_ms,
+        assessments=job,
+    )
+
+
+def _ready(pair: Pair, as_of_ms: int) -> dict[str, Any]:
+    return {
+        "event_id": "019ad8b0-1c2d-7e3f-8a4b-5c6d7e8f9a0b",
+        "type": "features.ready",
+        "payload": {"base": pair.base, "quote": pair.quote, "as_of": _dt(as_of_ms).isoformat()},
+    }
+
+
+def _validator() -> Draft202012Validator:
+    schemas = [json.loads(p.read_text("utf-8")) for p in EVENTS.glob("*.schema.json")]
+    registry = Registry[Any]().with_resources(
+        [(str(s["$id"]), Resource.from_contents(s)) for s in schemas]
+    )
+    schema = json.loads((EVENTS / "assessment.updated.v2.schema.json").read_text("utf-8"))
+    return Draft202012Validator(schema, registry=registry, format_checker=FormatChecker())
+
+
+RULES = load_rules()
+TEMPLATES = load_templates(r.code for r in RULES.rules)
+FUSION = FusionParams(
+    data_hash="0" * 64,
+    cutoff="2026-12-01T00:00:00Z",
+    code_version="test",
+    run="test",
+    method="fusion",
+    best_agent="trend",
+    weights={"trend": 1.0, "regime": 0.5},
+    iso_x=(0.0, 1.0),
+    iso_y=(0.0, 1.0),
+    quantile_weights={"risk": 1.0, "historical": 0.5},
+    climatology=(-0.05, -0.01, 0.0, 0.01, 0.05),
+    quantile_offsets={"q25-q75": 0.001, "q05-q95": 0.002},
+    thresholds={"var_95": 0.05, "disagreement_js": 0.02},
+    threshold_period="2023-01-01T00:00:00Z – 2024-01-01T00:00:00Z",
+)
+
+
+def _admin(db_url: str, sql: str, args: Any = None) -> list[tuple[Any, ...]]:
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        cur = conn.execute(sql, args)  # type: ignore[arg-type]
+        return cur.fetchall() if cur.description else []
+
+
+def test_worker_writes_assessment_with_event_idempotently(
+    loaded: str, agent_params: AgentParams
+) -> None:
+    first, _ = _bounds()
+    t = first - first % DAY + 60 * DAY
+    worker = _worker(loaded, t + H, agent_params, FUSION)
+    for p in PAIRS:
+        worker.on_features_ready(_ready(p, t))
+    assert worker.stats.assessments == len(PAIRS)
+    assert worker.stats.assessment_errors == 0
+    rows = _admin(loaded, "SELECT count(*) FROM assessments")
+    assert rows == [(len(PAIRS),)]
+    events = _admin(
+        loaded,
+        "SELECT schema_version, payload, correlation_id FROM event_outbox "
+        "WHERE type = 'assessment.updated' ORDER BY event_id",
+    )
+    assert len(events) == len(PAIRS)
+    validator = _validator()
+    for version, body, corr in events:
+        envelope = {
+            "event_id": "019ad8b0-1c2d-7e3f-8a4b-000000000001",
+            "type": "assessment.updated",
+            "schema_version": version,
+            "occurred_at": "2026-12-03T10:00:00Z",
+            "producer": "worker@0.1.0",
+            "correlation_id": str(corr),
+            "payload": body,
+        }
+        assert list(validator.iter_errors(envelope)) == []  # pyright: ignore[reportUnknownMemberType]
+        assert body["fusion_version"] == FUSION.version
+    # drugie to samo zdarzenie: ani nowej oceny, ani zdarzenia; ocena wskazuje te same dowody
+    again = _worker(loaded, t + H, agent_params, FUSION)
+    for p in PAIRS:
+        again.on_features_ready(_ready(p, t))
+    assert again.assessments is not None
+    assert again.assessments.stats.duplicates == len(PAIRS)
+    assert _admin(loaded, "SELECT count(*) FROM assessments") == [(len(PAIRS),)]
+    assert len(_admin(loaded, "SELECT 1 FROM event_outbox WHERE type = 'assessment.updated'")) == 3
+
+
+def test_assessment_points_only_to_evidence_of_its_moment(
+    loaded: str, agent_params: AgentParams
+) -> None:
+    first, _ = _bounds()
+    t = first - first % DAY + 61 * DAY
+    _worker(loaded, t, agent_params, FUSION).on_features_ready(_ready(ETH, t - H))
+    _worker(loaded, t + H, agent_params, FUSION).on_features_ready(_ready(ETH, t))
+    mismatched = _admin(
+        loaded,
+        "SELECT a.as_of, e.as_of FROM assessments a JOIN evidence e "
+        "ON e.evidence_id = ANY(a.evidence_ids) WHERE e.as_of <> a.as_of",
+    )
+    assert mismatched == []
+    assert _admin(loaded, "SELECT count(*) FROM assessments") == [(2,)]
+
+
+def test_dq_status_from_database_reaches_risk(loaded: str, agent_params: AgentParams) -> None:
+    first, _ = _bounds()
+    t = first - first % DAY + 62 * DAY
+    worker = _worker(loaded, t + H, agent_params, FUSION)
+    for p in PAIRS:
+        worker.on_features_ready(_ready(p, t))
+    levels = dict(
+        _admin(
+            loaded,
+            "SELECT b.symbol, a.risk_level FROM assessments a JOIN assets b USING (asset_id)",
+        )
+    )
+    reasons = {
+        str(sym): [r["code"] for r in rs]
+        for sym, rs in _admin(
+            loaded,
+            "SELECT b.symbol, a.risk_reasons FROM assessments a JOIN assets b USING (asset_id)",
+        )
+    }
+    assert levels["BTC"] == "wysokie"
+    assert "dq_niedostepne" in reasons["BTC"]
+    assert "dq_niedostepne" not in reasons["ETH"]
+    assert "dq_nieznana" in reasons["SOL"]  # brak wpisów DQ = status nieznany
+
+
+def test_reader_returns_event_payload(loaded: str, agent_params: AgentParams) -> None:
+    first, _ = _bounds()
+    t = first - first % DAY + 63 * DAY
+    worker = _worker(loaded, t + H, agent_params, FUSION)
+    for p in PAIRS:
+        worker.on_features_ready(_ready(p, t))
+    events = {
+        str(b["asset"]): b
+        for (b,) in _admin(
+            loaded, "SELECT payload FROM event_outbox WHERE type = 'assessment.updated'"
+        )
+    }
+    reader = PostgresAssessmentReader.from_url(loaded)
+    for p in PAIRS:
+        stored = reader.latest(p.base, "1d")
+        assert stored is not None
+        assert dict(stored.body) == events[p.base]
+    assert set(reader.latest_all("1d")) == {p.base for p in PAIRS}
+    assert reader.latest("BTC", "4h") is None
+    reader.close()
+
+
+def test_without_fusion_params_no_assessment_but_evidence(
+    loaded: str, agent_params: AgentParams
+) -> None:
+    first, _ = _bounds()
+    t = first - first % DAY + 64 * DAY
+    worker = _worker(loaded, t + H, agent_params, None)
+    saved = worker.on_features_ready(_ready(BTC, t))
+    assert saved > 0
+    assert _admin(loaded, "SELECT count(*) FROM assessments") == [(0,)]
+    assert worker.assessments is not None
+    assert worker.assessments.stats.no_params == 1
+
+
+def test_future_assessment_does_not_hide_real_ones(loaded: str, agent_params: AgentParams) -> None:
+    """Recenzja kont E9 (U1): ocena z przyszłym `as_of` (błąd albo przejęty worker, który nie
+    ma DELETE) nie zasłania prawdziwych ocen w odczycie API."""
+    first, _ = _bounds()
+    t = first - first % DAY + 65 * DAY
+    _worker(loaded, t + H, agent_params, FUSION).on_features_ready(_ready(BTC, t))
+    with psycopg.connect(ACCOUNT[loaded], autocommit=True) as conn:  # konto goatcash_worker
+        conn.execute(
+            "INSERT INTO assessments (public_id, asset_id, quote_asset_id, horizon, as_of, p_up, "
+            "regime, evidence_ids, fusion_version, method, risk_level, risk_reasons, messages, "
+            "missing_agents, rules_version, templates_version) SELECT gen_random_uuid(), "
+            "asset_id, quote_asset_id, horizon, '9999-12-31', 0.99, regime, evidence_ids, "
+            "fusion_version, method, risk_level, risk_reasons, messages, missing_agents, 1, 1 "
+            "FROM assessments ORDER BY assessment_id DESC LIMIT 1"
+        )
+    reader = PostgresAssessmentReader.from_url(loaded)
+    stored = reader.latest("BTC", "1d")
+    assert stored is not None
+    assert str(stored.body["as_of"]).startswith(_dt(t).strftime("%Y-%m-%dT%H"))
+    assert reader.latest_all("1d")["BTC"].body["as_of"] == stored.body["as_of"]
+    reader.close()

@@ -17,8 +17,13 @@
   i czyta tylko nowe zdarzenia. Błąd Valkey przy odczycie albo zapisie = odpowiedź prosto
   z bazy. Nagłówek `Cache-Status` (RFC 9211): `goatcash; hit`, `; fwd=miss` albo
   `; fwd=bypass`.
-- Status DQ w przeglądzie zmienia się bez zdarzenia `candle.closed`; jego opóźnienie
-  ogranicza TTL przeglądu (koniec bieżącej godziny).
+- **Przegląd rynku i oceny (E9):** przegląd zawiera ostatnią ocenę aktywa, która powstaje
+  kilka minut po świecy (worker: cechy, agenci, ocena). Słuchacz czyta też
+  `ev:assessment.updated`; to zdarzenie i `candle.closed` podbijają wersję przeglądu
+  (`ver:overview`), więc przegląd nie pokazuje starej oceny do końca godziny.
+  `/v1/assets/{id}/assessment` nie jest buforowany.
+- Status DQ w przeglądzie zmienia się bez zdarzenia; jego opóźnienie ogranicza TTL przeglądu
+  (koniec bieżącej godziny).
 """
 
 from __future__ import annotations
@@ -36,11 +41,16 @@ from uuid import UUID
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from goatcash.fusion.api import ASSESSMENT_UPDATED
 from goatcash.marketdata.api import CANDLE_STREAM, asset_public_id
 
 log = logging.getLogger("goatcash.api.cache")
 PREFIX = "api:v1"
 GLOBAL = f"{PREFIX}:ver:all"
+OVERVIEW = f"{PREFIX}:ver:overview"
+OVERVIEW_PATH = "/v1/market/overview"
+ASSESSMENT_STREAM = f"ev:{ASSESSMENT_UPDATED}"
+STREAMS = (CANDLE_STREAM, ASSESSMENT_STREAM)
 HOUR_S = 3600
 OK = 200
 PERIOD_S = {"1h": HOUR_S, "4h": 4 * HOUR_S, "1d": 24 * HOUR_S}
@@ -87,13 +97,14 @@ def asset_from_event(fields: dict[Any, Any]) -> UUID | None:
 
 
 class Invalidator:
-    """Słuchacz `ev:candle.closed` (XREAD) jednej instancji api; podbija wersje w Valkey."""
+    """Słuchacz `ev:candle.closed` i `ev:assessment.updated` (XREAD) jednej instancji api;
+    podbija wersje w Valkey."""
 
     def __init__(self, client: Valkey, *, clock: Callable[[], float] = time.monotonic) -> None:
         self._client = client
         self._clock = clock
         self._last_ok: float | None = None
-        self._last_id: str | None = None
+        self._last_ids: dict[str, str] | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -104,31 +115,38 @@ class Invalidator:
     def connect(self) -> None:
         """Start albo powrót po błędzie: mogły przepaść zdarzenia, więc wszystko nieważne."""
         self._last_ok = None
-        newest = self._client.xrevrange(CANDLE_STREAM, max="+", min="-", count=1)
-        self._last_id = _id(newest[0][0]) if newest else "0-0"
+        last: dict[str, str] = {}
+        for stream in STREAMS:
+            newest = self._client.xrevrange(stream, max="+", min="-", count=1)
+            last[stream] = _id(newest[0][0]) if newest else "0-0"
+        self._last_ids = last
         self._client.incr(GLOBAL)
         self._last_ok = self._clock()
 
     def poll(self, block_ms: int = BLOCK_MS) -> int:
         """Jedno XREAD; zwraca liczbę zdarzeń. Wyjątek Valkey = słuchacz niezdrowy."""
         try:
-            if self._last_id is None:
+            if self._last_ids is None:
                 self.connect()
+            last = cast(dict[str, str], self._last_ids)
             reply = cast(
                 list[tuple[Any, list[tuple[Any, dict[Any, Any]]]]] | None,
-                self._client.xread({CANDLE_STREAM: str(self._last_id)}, count=500, block=block_ms),
+                self._client.xread(dict(last), count=500, block=block_ms),
             )
             handled = 0
-            for _stream, entries in reply or []:
+            for stream, entries in reply or []:
+                name = _id(stream)
                 for entry_id, fields in entries:
-                    asset = asset_from_event(fields)
-                    self._client.incr(GLOBAL if asset is None else asset_version_key(asset))
-                    self._last_id = _id(entry_id)
+                    if name == CANDLE_STREAM:
+                        asset = asset_from_event(fields)
+                        self._client.incr(GLOBAL if asset is None else asset_version_key(asset))
+                    self._client.incr(OVERVIEW)
+                    last[name] = _id(entry_id)
                     handled += 1
         except Exception:
             # Stan nieznany (mogło przepaść zdarzenie): cache wyłączony do ponownego connect().
             self._last_ok = None
-            self._last_id = None
+            self._last_ids = None
             raise
         self._last_ok = self._clock()
         return handled
@@ -140,7 +158,7 @@ class Invalidator:
                 self.poll()
                 backoff = 1.0
             except Exception as exc:
-                log.warning("słuchacz candle.closed: %s; cache wyłączony", type(exc).__name__)
+                log.warning("słuchacz zdarzeń: %s; cache wyłączony", type(exc).__name__)
                 self._stop.wait(backoff)
                 backoff = min(backoff * 2, 30.0)
 
@@ -201,7 +219,10 @@ class ResponseCache:
     @staticmethod
     def _key(client: Valkey, path: str, query: list[tuple[str, str]]) -> str:
         match = ASSET_IN_PATH.match(path)
-        asset_key = asset_version_key(match.group(1)) if match else f"{PREFIX}:ver:none"
+        if match:
+            asset_key = asset_version_key(match.group(1))
+        else:
+            asset_key = OVERVIEW if path == OVERVIEW_PATH else f"{PREFIX}:ver:none"
         versions = [_id(v) if v is not None else "0" for v in client.mget([GLOBAL, asset_key])]
         # Wszystkie pary (także powtórzone parametry), posortowane: inne zapytanie = inny klucz.
         canonical = json.dumps([path, sorted(query)], separators=(",", ":"))

@@ -1,4 +1,5 @@
-"""API v1: specyfikacja OpenAPI 3.1, `/v1`, endpointy E7 i E9 jako 501 (RFC 9457), Evidence.
+"""API v1: specyfikacja OpenAPI 3.1, `/v1`, endpointy analizy bez danych jako 503 (RFC 9457),
+Evidence.
 
 Endpointy rynkowe E6 sprawdzają testy w `tests/api/`.
 """
@@ -41,11 +42,12 @@ def test_health() -> None:
 
 
 @pytest.mark.parametrize("url", [f"/v1/assets/{ASSET}/assessment?horizon=1d"])
-def test_later_stage_endpoints_return_problem_501(url: str) -> None:
+def test_analysis_without_data_returns_problem_503(url: str) -> None:
+    """Od E9 ocena działa (wcześniej 501); bez skonfigurowanych danych: 503 w RFC 9457."""
     response = get(url)
-    assert response.status_code == 501
+    assert response.status_code == 503
     assert response.headers["content-type"] == "application/problem+json"
-    assert response.json()["status"] == 501
+    assert response.json()["status"] == 503
 
 
 def test_every_declared_get_is_covered_by_tests() -> None:

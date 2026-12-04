@@ -17,14 +17,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from api_data import LATER_STAGES, analysis, conformance_schema, reader, validate
+from api_data import LATER_STAGES, analysis, assessments, conformance_schema, reader, validate
 from hypothesis import HealthCheck, settings
 
 from goatcash.http_api.app import create_app
 
-APP = create_app(reader(), analysis_reader=analysis())
+APP = create_app(reader(), analysis_reader=analysis(), assessment_reader=assessments())
 E6_OPERATIONS = {"getHealth", "listAssets", "getAsset", "listCandles", "getMarketOverview"}
 E7_OPERATIONS = {"listEvidence", "listAgents", "getAgentMetrics"}
+E9_OPERATIONS = {"getAssessment"}
 schema = conformance_schema(APP)
 
 
@@ -38,9 +39,10 @@ def test_api_conforms_to_openapi(case: Any) -> None:
     validate(case)
 
 
-def test_covers_all_e6_and_e7_operations() -> None:
+def test_covers_all_e6_e7_and_e9_operations() -> None:
     spec: dict[str, Any] = APP.openapi()
     declared = {op["operationId"] for ops in spec["paths"].values() for op in ops.values()}
-    assert declared - LATER_STAGES == E6_OPERATIONS | E7_OPERATIONS
+    assert not LATER_STAGES  # od E9 nic nie jest wyłączone
+    assert declared == E6_OPERATIONS | E7_OPERATIONS | E9_OPERATIONS
     tested = {op.ok().definition.raw["operationId"] for op in schema.get_all_operations()}
-    assert tested == E6_OPERATIONS | E7_OPERATIONS
+    assert tested == E6_OPERATIONS | E7_OPERATIONS | E9_OPERATIONS

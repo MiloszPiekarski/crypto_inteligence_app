@@ -249,6 +249,25 @@ WHERE a.public_id = %(id)s AND q.symbol = %(quote)s AND s.dataset = %(dataset)s
 """
 
 
+_PAIR_DQ: LiteralString = """
+SELECT s.status FROM dq_status s
+JOIN instruments i ON i.instrument_id = s.instrument_id
+JOIN assets a ON a.asset_id = i.base_asset_id
+JOIN assets q ON q.asset_id = i.quote_asset_id
+WHERE a.symbol = %(base)s AND q.symbol = %(quote)s AND s.dataset = %(dataset)s
+"""
+
+
+def pair_dq_status(conn: psycopg.Connection[Any], base: str, quote: str) -> str | None:
+    """Najgorszy status DQ świec 1 h giełd pary (jak przegląd rynku); brak wpisów = None.
+
+    Dla oceny ryzyka E9 (proces worker, konto `goatcash_worker` z SELECT na `dq_status`,
+    `instruments` i `assets`).
+    """
+    rows = conn.execute(_PAIR_DQ, {"base": base, "quote": quote, "dataset": DQ_DATASET}).fetchall()
+    return worst_dq(str(r[0]) for r in rows)
+
+
 def _ms(value: object) -> int:
     return datetime_to_ms(cast(datetime, value))
 

@@ -7,14 +7,18 @@ marketdata); router tylko tłumaczy je na modele kontraktu.
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, cast
 from uuid import UUID
 
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 
+from goatcash.fusion.api import AssessmentReader, StoredAssessment
 from goatcash.http_api import cursor as cursors
+from goatcash.http_api.assessment import DISCLAIMER, overview_assessment
 from goatcash.http_api.errors import responses
 from goatcash.http_api.schemas import (
     Asset,
@@ -28,6 +32,7 @@ from goatcash.http_api.schemas import (
 from goatcash.marketdata.api import AssetInfo, Bar, MarketReader, asset_public_id
 from goatcash.marketdata.api import OverviewRow as Row
 
+log = logging.getLogger("goatcash.api.market")
 EXAMPLE_ASSET = str(asset_public_id("BTC"))
 AssetId = Annotated[
     UUID, Path(description="publiczny identyfikator aktywa", examples=[EXAMPLE_ASSET])
@@ -141,7 +146,7 @@ def list_candles(
     return Page[Candle](items=[candle_model(b) for b in bars[:limit]], next_cursor=nxt)
 
 
-def overview_item(row: Row) -> OverviewItem:
+def overview_item(row: Row, stored: StoredAssessment | None = None) -> OverviewItem:
     change = None
     if row.close_24h_ago is not None and row.close_24h_ago > 0:
         change = float(row.close / row.close_24h_ago - 1)
@@ -152,6 +157,7 @@ def overview_item(row: Row) -> OverviewItem:
         change_24h=change,
         volume_24h=None if row.volume_24h is None else dec(row.volume_24h),
         dq_status=cast(DqStatus | None, row.dq_status),
+        assessment=overview_assessment(stored),
     )
 
 
@@ -161,6 +167,18 @@ def overview_item(row: Row) -> OverviewItem:
     operation_id="getMarketOverview",
     responses=responses(503),
 )
-def market_overview(store: Reader) -> MarketOverview:
-    """Ostatnia cena, zmiana i wolumen 24 h oraz status jakości danych każdego aktywa."""
-    return MarketOverview(items=[overview_item(r) for r in store.overview()])
+def market_overview(store: Reader, request: Request) -> MarketOverview:
+    """Ostatnia cena, zmiana i wolumen 24 h, status jakości danych i ostatnia ocena (E9: szansa
+    wzrostu w 24 h, poziom ryzyka) każdego aktywa; informacja o braku porady (`disclaimer`)."""
+    found: AssessmentReader | None = getattr(request.app.state, "assessments", None)
+    latest: dict[str, StoredAssessment] = {}
+    if found is not None:
+        try:
+            latest = found.latest_all("1d")
+        except psycopg.Error as exc:
+            # ocena jest dodatkiem przeglądu: błąd odczytu ocen nie wywraca cen (recenzja E9, U3)
+            log.error("przegląd rynku bez ocen: %s", type(exc).__name__)
+    return MarketOverview(
+        items=[overview_item(r, latest.get(r.asset.symbol)) for r in store.overview()],
+        disclaimer=DISCLAIMER,
+    )

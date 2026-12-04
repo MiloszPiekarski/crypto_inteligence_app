@@ -5,7 +5,8 @@ Skrypt jest uruchamiany bez zmian, z katalogu z plikiem `env/api-read.env`; w mi
 na bazie testowej (po `alembic upgrade head`) i zapisuje swoje argumenty. Sprawdzamy:
 
 - konto `goatcash_api`: LOGIN, bez członkostw, SELECT tylko na `assets`, `instruments`,
-  `candles_ref`, `dq_status` (E6) i `agents`, `evidence`, `forecast_outcomes` (E7), sesja tylko
+  `candles_ref`, `dq_status` (E6), `agents`, `evidence`, `forecast_outcomes` (E7) i `assessments`
+  (E9), sesja tylko
   do odczytu, `statement_timeout`, limit połączeń;
 - brak zapisu i eskalacji także po `RESET ROLE` i wyłączeniu trybu tylko do odczytu;
 - drugie uruchomienie nic nie psuje; członkostwo nadane przez innego nadającego i ręczne
@@ -52,6 +53,7 @@ MARKET = {
     "agents",
     "evidence",
     "forecast_outcomes",
+    "assessments",
 }
 # Atrapa `docker compose exec -T postgres psql <opcje> -U postgres -d postgres`: argumenty do
 # pliku; `psql` dostaje opcje skryptu (także -1, ON_ERROR_STOP), ale łączy się z bazą testową.
@@ -185,6 +187,8 @@ def test_select_only_market_tables(applied: str) -> None:
         "UPDATE candles_ref SET close = 0",
         "UPDATE evidence SET status = 'expired'",
         "DELETE FROM forecast_outcomes",
+        "INSERT INTO assessments (public_id) VALUES (gen_random_uuid())",
+        "UPDATE assessments SET p_up = 0.9",
         "INSERT INTO agents (name, kind) VALUES ('x', 'x')",
         "SELECT * FROM alert_rules",
         "SELECT * FROM audit_log",

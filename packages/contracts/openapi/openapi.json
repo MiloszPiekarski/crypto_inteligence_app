@@ -170,6 +170,7 @@
       },
       "Assessment": {
         "additionalProperties": false,
+        "description": "Ocena aktywa po fuzji dowodów agentów (E9): kierunek, scenariusze, ryzyko, komunikaty.",
         "properties": {
           "as_of": {
             "format": "date-time",
@@ -189,6 +190,22 @@
             "title": "Asset",
             "type": "string"
           },
+          "disagreement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Disagreement"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null przy mniej niż 2 agentach"
+          },
+          "disclaimer": {
+            "description": "informacja o braku porady inwestycyjnej (F-37)",
+            "title": "Disclaimer",
+            "type": "string"
+          },
           "evidence_ids": {
             "items": {
               "format": "uuid",
@@ -197,6 +214,11 @@
             "minItems": 1,
             "title": "Evidence Ids",
             "type": "array"
+          },
+          "fusion_version": {
+            "pattern": "^f-[0-9a-f]{16}$",
+            "title": "Fusion Version",
+            "type": "string"
           },
           "horizon": {
             "enum": [
@@ -208,11 +230,45 @@
             "title": "Horizon",
             "type": "string"
           },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            },
+            "minItems": 1,
+            "title": "Messages",
+            "type": "array"
+          },
+          "method": {
+            "description": "`fusion`: łączenie agentów; `best_agent`: reguła awaryjna (w teście na historii fuzja miała gorszy Brier niż najlepszy agent)",
+            "enum": [
+              "fusion",
+              "best_agent"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "missing_agents": {
+            "description": "agenci bez aktualnego dowodu",
+            "items": {
+              "pattern": "^[a-z][a-z0-9_]{0,40}$",
+              "type": "string"
+            },
+            "title": "Missing Agents",
+            "type": "array"
+          },
           "p_up": {
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "P Up",
-            "type": "number"
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "szansa wzrostu w horyzoncie; null, gdy agent potrzebny do oceny łącznej nie ma aktualnego dowodu",
+            "title": "P Up"
           },
           "quantiles": {
             "anyOf": [
@@ -222,22 +278,82 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "kwantyle zwrotu logarytmicznego w horyzoncie"
+          },
+          "quote": {
+            "examples": [
+              "BTC"
+            ],
+            "pattern": "^[A-Z0-9]{2,15}$",
+            "title": "Quote",
+            "type": "string"
           },
           "regime": {
-            "title": "Regime",
-            "type": "string"
+            "anyOf": [
+              {
+                "enum": [
+                  "trend_up",
+                  "trend_down",
+                  "range",
+                  "high_volatility",
+                  "crisis"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regime"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/Risk"
+          },
+          "rules_version": {
+            "minimum": 1.0,
+            "title": "Rules Version",
+            "type": "integer"
+          },
+          "source_agent": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{0,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "agent reguły awaryjnej",
+            "title": "Source Agent"
+          },
+          "templates_version": {
+            "minimum": 1.0,
+            "title": "Templates Version",
+            "type": "integer"
           }
         },
         "required": [
           "assessment_id",
           "asset",
+          "quote",
           "horizon",
           "as_of",
           "p_up",
+          "method",
+          "source_agent",
           "quantiles",
           "regime",
-          "evidence_ids"
+          "risk",
+          "messages",
+          "disagreement",
+          "missing_agents",
+          "evidence_ids",
+          "fusion_version",
+          "rules_version",
+          "templates_version",
+          "disclaimer"
         ],
         "title": "Assessment",
         "type": "object"
@@ -357,6 +473,38 @@
           "volume"
         ],
         "title": "Candle",
+        "type": "object"
+      },
+      "Disagreement": {
+        "additionalProperties": false,
+        "properties": {
+          "js": {
+            "description": "dywergencja Jensena-Shannona (bity)",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Js",
+            "type": "number"
+          },
+          "n": {
+            "description": "liczba agentów z `p_up` (bez punktów odniesienia)",
+            "minimum": 2.0,
+            "title": "N",
+            "type": "integer"
+          },
+          "spread": {
+            "description": "odchylenie standardowe `p_up` agentów",
+            "maximum": 0.5,
+            "minimum": 0.0,
+            "title": "Spread",
+            "type": "number"
+          }
+        },
+        "required": [
+          "n",
+          "spread",
+          "js"
+        ],
+        "title": "Disagreement",
         "type": "object"
       },
       "Evidence": {
@@ -534,6 +682,11 @@
       "MarketOverview": {
         "additionalProperties": false,
         "properties": {
+          "disclaimer": {
+            "description": "informacja o braku porady inwestycyjnej (każda odpowiedź z oceną, F-37)",
+            "title": "Disclaimer",
+            "type": "string"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/OverviewItem"
@@ -543,9 +696,40 @@
           }
         },
         "required": [
-          "items"
+          "items",
+          "disclaimer"
         ],
         "title": "MarketOverview",
+        "type": "object"
+      },
+      "Message": {
+        "additionalProperties": false,
+        "description": "Komunikat ostrzegawczy albo podpowiedź z szablonu (opisowe, bez porady).",
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z_]{1,40}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ostrzeżenie",
+              "podpowiedź"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "text"
+        ],
+        "title": "Message",
         "type": "object"
       },
       "MetricsBlock": {
@@ -700,10 +884,90 @@
         "title": "MetricsBlock",
         "type": "object"
       },
+      "OverviewAssessment": {
+        "additionalProperties": false,
+        "description": "Skrót oceny w przeglądzie rynku (pełna ocena: `/v1/assets/{id}/assessment`).",
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "fusion",
+              "best_agent"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "p_up": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "szansa wzrostu w 24 h; null: brak oceny kierunku",
+            "title": "P Up"
+          },
+          "regime": {
+            "anyOf": [
+              {
+                "enum": [
+                  "trend_up",
+                  "trend_down",
+                  "range",
+                  "high_volatility",
+                  "crisis"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regime"
+          },
+          "risk_level": {
+            "enum": [
+              "niskie",
+              "podwyższone",
+              "wysokie"
+            ],
+            "title": "Risk Level",
+            "type": "string"
+          }
+        },
+        "required": [
+          "as_of",
+          "p_up",
+          "method",
+          "risk_level",
+          "regime"
+        ],
+        "title": "OverviewAssessment",
+        "type": "object"
+      },
       "OverviewItem": {
         "additionalProperties": false,
         "description": "Stan aktywa w przeglądzie rynku (ostatnia świeca 1h ceny referencyjnej).",
         "properties": {
+          "assessment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverviewAssessment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ostatnia ocena aktywa (horyzont 24 h, E9); null, gdy jeszcze jej nie ma"
+          },
           "asset": {
             "$ref": "#/components/schemas/Asset"
           },
@@ -770,7 +1034,8 @@
           "close",
           "change_24h",
           "volume_24h",
-          "dq_status"
+          "dq_status",
+          "assessment"
         ],
         "title": "OverviewItem",
         "type": "object"
@@ -1001,6 +1266,65 @@
         ],
         "title": "RegimeMetrics",
         "type": "object"
+      },
+      "Risk": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "description": "poziom ryzyka z reguł E9 (wersja `rules_version`)",
+            "enum": [
+              "niskie",
+              "podwyższone",
+              "wysokie"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/RiskReason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "level",
+          "reasons"
+        ],
+        "title": "Risk",
+        "type": "object"
+      },
+      "RiskReason": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "kod reguły z `fusion/config/risk.yaml`",
+            "pattern": "^[a-z][a-z_]{1,40}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "krytyczny",
+              "zwykly"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "text": {
+            "description": "opis powodu z szablonu (komunikat ostrzegawczy)",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "text"
+        ],
+        "title": "RiskReason",
+        "type": "object"
       }
     }
   },
@@ -1009,7 +1333,7 @@
       "name": "GoatCash",
       "url": "https://goatcash.app/"
     },
-    "description": "Publiczne API platformy GoatCash, tylko do odczytu (ścieżka pracy: E6 dane rynkowe, E7 dowody agentów i metryki Forecast Ledgera). Endpoint oznaczony 501 powstaje w etapie E9.",
+    "description": "Publiczne API platformy GoatCash, tylko do odczytu (ścieżka pracy: E6 dane rynkowe, E7 dowody agentów i metryki Forecast Ledgera, E9 oceny aktywów). Wyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna.",
     "license": {
       "identifier": "AGPL-3.0-only",
       "name": "AGPL-3.0-only"
@@ -1272,7 +1596,7 @@
     },
     "/v1/assets/{asset_id}/assessment": {
       "get": {
-        "description": "Ocena po fuzji dowodów dla horyzontu (E9).",
+        "description": "Ostatnia ocena aktywa po fuzji dowodów (E9): kierunek, scenariusze, ryzyko, komunikaty.\n\nWyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).",
         "operationId": "getAssessment",
         "parameters": [
           {
@@ -1294,8 +1618,9 @@
             "description": "horyzont oceny",
             "in": "query",
             "name": "horizon",
-            "required": true,
+            "required": false,
             "schema": {
+              "default": "1d",
               "description": "horyzont oceny",
               "enum": [
                 "1h",
@@ -1319,6 +1644,16 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -1329,7 +1664,7 @@
             },
             "description": "Niepoprawne parametry zapytania"
           },
-          "501": {
+          "503": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1337,7 +1672,7 @@
                 }
               }
             },
-            "description": "Jeszcze nie zaimplementowane"
+            "description": "Usługa chwilowo niedostępna"
           }
         },
         "summary": "Bieżąca ocena aktywa",
@@ -1634,7 +1969,7 @@
     },
     "/v1/market/overview": {
       "get": {
-        "description": "Ostatnia cena, zmiana i wolumen 24 h oraz status jakości danych każdego aktywa.",
+        "description": "Ostatnia cena, zmiana i wolumen 24 h, status jakości danych i ostatnia ocena (E9: szansa\nwzrostu w 24 h, poziom ryzyka) każdego aktywa; informacja o braku porady (`disclaimer`).",
         "operationId": "getMarketOverview",
         "responses": {
           "200": {

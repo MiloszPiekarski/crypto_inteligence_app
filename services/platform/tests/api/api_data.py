@@ -11,6 +11,7 @@ Ceny to liczby dziesiętne z 8 miejscami po przecinku (jak z giełd), determinis
 from __future__ import annotations
 
 import random
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, cast
@@ -22,6 +23,16 @@ from hypothesis import strategies as st
 from schemathesis.specs.openapi import checks as openapi_checks
 
 from goatcash.agents.api import AgentRef, Evidence, InMemoryAnalysisReader, Quantiles
+from goatcash.fusion.api import (
+    EvidenceIn,
+    FusionParams,
+    InMemoryAssessmentReader,
+    StoredAssessment,
+    build_assessment,
+    load_rules,
+    load_templates,
+    payload,
+)
 from goatcash.ledger.api import Forecast, ForecastKey, Settlement, settle
 from goatcash.marketdata.api import HOUR_MS, InMemoryReader, RefCandle, asset_public_id
 
@@ -95,10 +106,9 @@ class Failing:
         raise self.exc
 
 
-# Endpoint E9 (ocena) celowo zwraca 501 do swojego etapu (test_http_api.py), więc
-# Schemathesis go nie sprawdza (każdy 5xx byłby błędem). Endpointy E7 od PR 2 E7 działają.
+# Endpointy E7 (od PR 2 E7) i E9 (ocena, od PR 2 E9) działają: Schemathesis sprawdza wszystkie.
 POSITIVE_DATA_ACCEPTANCE = cast(Any, openapi_checks.positive_data_acceptance)  # pyright: ignore[reportUnknownMemberType]
-LATER_STAGES = {"getAssessment"}
+LATER_STAGES: set[str] = set()
 KNOWN_ASSETS = [str(asset_public_id(s)) for s in sorted(NAMES) if s != QUOTE]
 AGENT_NAMES = ["trend", "risk", "regime", "historical", "baseline_50", "baseline_freq", "nieznany"]
 DAY_MS = 24 * HOUR_MS
@@ -164,6 +174,85 @@ def analysis() -> InMemoryAnalysisReader:
                     )
                     settled.append(settle(forecast, r))
     return InMemoryAnalysisReader(evidence, settled, {"trend": 2})
+
+
+RULES = load_rules()
+TEMPLATES = load_templates(r.code for r in RULES.rules)
+FUSION = FusionParams(
+    data_hash="0" * 64,
+    cutoff="2026-01-01T00:00:00Z",
+    code_version="test",
+    run="test",
+    method="fusion",
+    best_agent="trend",
+    weights={"trend": 1.0, "historical": 0.4},
+    iso_x=(0.0, 1.0),
+    iso_y=(0.0, 1.0),
+    quantile_weights={"risk": 1.0, "historical": 0.5},
+    climatology=(-0.05, -0.01, 0.0, 0.01, 0.05),
+    quantile_offsets={"q25-q75": 0.001, "q05-q95": 0.002},
+    thresholds={"var_95": 0.05, "disagreement_js": 0.01},
+    threshold_period="2025-01-01T00:00:00Z – 2026-01-01T00:00:00Z",
+)
+FALLBACK = replace(FUSION, method="best_agent", best_agent="regime")
+
+
+def stored_assessment(
+    asset: str, as_of_ms: int, rng: random.Random, *, params: FusionParams, dq: str | None
+) -> StoredAssessment:
+    """Ocena zbudowana prawdziwym kodem E9 (fuzja, ryzyko, szablony) z dowodów syntetycznych."""
+    ev = [_evidence(a, asset, as_of_ms, rng) for a in AGENT_NAMES[:-1]]
+    items = [
+        EvidenceIn(
+            agent=e.agent.name,
+            evidence_id=str(e.evidence_id),
+            as_of_ms=as_of_ms,
+            horizon="1d",
+            p_up=e.p_up,
+            quantiles=None if e.quantiles is None else e.quantiles.as_tuple(),
+            regime_view=e.regime_view,
+        )
+        for e in ev
+        if e.agent.name != "regime"  # brak aktualnego dowodu Reżimu: adnotacja i brak kierunku
+        or params is FUSION
+    ]
+    a = build_assessment(
+        asset,
+        as_of_ms,
+        items,
+        dq,
+        params=params,
+        rules=RULES,
+        templates=TEMPLATES,
+        expected_agents=AGENT_NAMES[:-1],
+    )
+    assert a is not None
+    body = payload(
+        a,
+        assessment_id=UUID(int=rng.getrandbits(128) | (0x7 << 76)),
+        quote=QUOTE,
+        evidence_ids=a.evidence_ids,
+    )
+    reasons = [
+        {"code": r.code, "severity": r.severity, "input": r.input, "value": r.value,
+         "threshold": r.threshold}
+        for r in a.risk.reasons
+    ]  # fmt: skip
+    return StoredAssessment(body, reasons)
+
+
+def assessments() -> InMemoryAssessmentReader:
+    """Oceny: BTC (fuzja, dwie chwile, ostatnia wygrywa), ETH (reguła awaryjna bez aktualnego
+    dowodu najlepszego agenta: brak oceny kierunku), SOL bez oceny."""
+    rng = random.Random(20261203)
+    last = START_MS + 9 * DAY_MS
+    return InMemoryAssessmentReader(
+        [
+            stored_assessment("BTC", last - DAY_MS, rng, params=FUSION, dq="ok"),
+            stored_assessment("BTC", last, rng, params=FUSION, dq="ok"),
+            stored_assessment("ETH", last, rng, params=FALLBACK, dq="degraded"),
+        ]
+    )
 
 
 def conformance_schema(app: FastAPI) -> Any:

@@ -103,7 +103,7 @@ functional:
     gate: G6
     track: praca
     work_gate: G6p
-    work_target: 0 odpowiedzi niezgodnych ze schematem, 0 błędów 500 (endpointy tylko do odczytu E6; endpointy E7 i E9, które do swoich etapów zwracają 501, są poza Schemathesis i sprawdza je test 501 w RFC 9457, docs/gates/G6p.md)
+    work_target: 0 odpowiedzi niezgodnych ze schematem, 0 błędów 500 (endpointy tylko do odczytu E6; endpointy E7 od E7 i ocena E9 od E9 też w Schemathesis; do swoich etapów zwracały 501 sprawdzane testem RFC 9457, docs/gates/G6p.md)
     source: roadmapa
   - id: F-10
     stage: E6

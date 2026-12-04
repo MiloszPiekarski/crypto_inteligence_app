@@ -908,6 +908,19 @@ co wtedy.
 12. **Wszystkie chwile w UTC** (zmiana właściciela): w kodzie, raportach i dokumentacji
     „00:00 UTC”, nigdy czas lokalny ani „AM/PM”, jak w E7 i E8 (test raportu pilnuje UTC).
 
+**Decyzje właściciela 03.12.2026 po raporcie fuzji (przebieg `ml-report.yml` 47205605249,
+job `fusion-report`; „wszystko według rekomendacji”):**
+
+1. **Przypięcie wyników bez zmian:** `fusion/config/params.json` (wersja `f-a5ec2c6470f1e695`,
+   metoda `best_agent`: w żadnym foldzie żaden agent nie przekroczył progu przewagi 0,001,
+   fuzja = sama kalibracja, Brier 0,2507 wobec 0,2498 `baseline_freq`, więc reguła awaryjna;
+   najlepszy agent = `baseline_freq`) i `agents/config/ml_walkforward.json` (blok P10).
+2. **Reguła paniki bez zmian:** Reżim = `crisis` w ok. 25% ocenianych dni, więc poziom
+   `wysokie` w ok. 26% ocen; zmiana definicji po obejrzeniu wyników okresu ocenianego byłaby
+   dopasowaniem reguły do danych, na których raportujemy. Opis w raporcie G9p.
+3. **Migracja 0007 w dół wymaga pustej tabeli `assessments`** (recenzja kont E9, U5), tak jak
+   droga w górę; bez cichej utraty kolumn E9.
+
 **Podział E9 na PR-y (zaakceptowany 03.12.2026):** PR 1 `claude/E9-fuzja` (moduł `fusion`:
 fuzja, niezgoda, kwantyle, reguły ryzyka w YAML, szablony, walk-forward, raport i CLI; job
 `fusion-report`; `gates/G9p.yaml` i „9p” w `gate-next`); przebieg `ml-report.yml` za zgodą

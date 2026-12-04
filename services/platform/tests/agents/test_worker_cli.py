@@ -42,3 +42,14 @@ def test_heartbeat_after_each_handled_event(
     with pytest.raises(RuntimeError):
         worker_cli.beating(broken)({})
     assert beat.stat().st_mtime == 0
+
+
+def test_worker_relays_assessment_events() -> None:
+    """E9: worker publikuje z outbox swoje dowody i oceny (`assessment.updated`), inaczej
+    oceny zapisane w bazie nie dotarłyby do słuchaczy (cache przeglądu rynku w api)."""
+    from goatcash.agents.api import EVIDENCE_PUBLISHED  # noqa: PLC0415
+    from goatcash.fusion.api import ASSESSMENT_UPDATED  # noqa: PLC0415
+
+    assert set(worker_cli.AGENT_EVENTS) == {EVIDENCE_PUBLISHED, ASSESSMENT_UPDATED}
+    source = Path(worker_cli.__file__).read_text("utf-8")
+    assert "types=AGENT_EVENTS" in source

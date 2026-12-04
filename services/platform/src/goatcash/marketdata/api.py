@@ -25,6 +25,7 @@ from goatcash.marketdata._impl.read import (
     PostgresReader,
     aggregate,
     asset_public_id,
+    pair_dq_status,
 )
 from goatcash.marketdata._impl.refprice import RefCandle, reference_candles
 from goatcash.marketdata._impl.sources import (
@@ -82,6 +83,7 @@ __all__ = [
     "instrument_report",
     "is_stale",
     "load_universe",
+    "pair_dq_status",
     "reference_candles",
     "relay_outbox",
     "uuid7",
