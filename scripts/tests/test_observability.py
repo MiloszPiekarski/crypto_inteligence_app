@@ -5,6 +5,7 @@ alert-drill.yml istnieją."""
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -59,8 +60,6 @@ def test_retention_alert_matches_pgbackrest_config() -> None:
 
 def _queries() -> list[str]:
     """Wszystkie wyrażenia PromQL: panele pulpitów i reguły alertów."""
-    import json
-
     out: list[str] = []
     for path in sorted((MAIN.parent / "dashboards").glob("*.json")):
         for panel in json.loads(path.read_text(encoding="utf-8"))["panels"]:
