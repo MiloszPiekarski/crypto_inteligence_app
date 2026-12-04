@@ -483,3 +483,8 @@ jak tego unikamy.
   API ma limit czasu zapytania i test, że przekroczenie daje 503 bez ponawiania.
 - Opóźnienia widoczne tylko po pełnej godzinie (zimny cache, nowe dane) mierzymy pętlą od
   kilku minut przed godziną, nie pojedynczym wywołaniem w środku godziny.
+- Panel Grafany „Transakcje / s” od E3 pokazywał „No data”, bo metryki idą do Grafana Cloud
+  przez OTLP, a Grafana dodaje `_total` do liczników; zapytanie z nazwą z eksportera nie
+  miało serii, a nikt tego nie sprawdził po wdrożeniu → nazwy metryk w pulpitach i alertach
+  sprawdzamy w Explore po wdrożeniu, a test `test_counter_functions_use_otlp_counter_names`
+  pilnuje, że `rate()`/`increase()` liczymy tylko na nazwach z `_total`.

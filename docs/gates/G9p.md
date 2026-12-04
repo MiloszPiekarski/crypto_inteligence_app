@@ -319,9 +319,13 @@ E8, E9): to dalej zestaw budującego, nie dowód pełnego pokrycia.
   cyklem godzinowym odrzucona (CPU i iowait niskie w Grafanie). Po wdrożeniu (`deploy-staging`
   47427158120, zielony 21:47 UTC) pomiar właściciela 22:08:18–22:22:43 UTC co 10 s: 84 z 84
   odpowiedzi przeglądu 200, najdłużej 1,70 s (pierwsze wywołanie), poza tym do 0,29 s
-  (jeden skok 1,45 s); `/v1/health` 84 z 84 w 0,09–0,21 s. Pomiar zaczął się jednak po
-  oknie, w którym wcześniej były błędy (ok. :00–:08), więc brak 503 w samym oknie po pełnej
-  godzinie jest jeszcze NIESPRAWDZONY (kolejny pomiar od :58). Poza kryteriami G9p.
+  (jeden skok 1,45 s); `/v1/health` 84 z 84 w 0,09–0,21 s; ten pomiar zaczął się jednak po
+  oknie, w którym wcześniej były błędy (ok. :00–:08). **Pomiar asystenta z sesji (host
+  `api.goatcash.app` dodany do środowiska 04.12.2026) 22:58:01–23:15:08 UTC co 10 s, przez
+  pełną godzinę 23:00:** 96 z 96 odpowiedzi przeglądu 200 i 96 z 96 `/v1/health` 200;
+  w oknie 23:00–23:08 50 wywołań, najdłużej 0,93 s; średnio 0,37 s. Brak 503 po pełnej
+  godzinie potwierdzony ✅ (przed poprawką w tym oknie ok. 8 min błędów). Poza kryteriami
+  G9p.
 - **PR #179** (`6945762`): CI 47309957144 i `deploy-staging` 47309957157 zielone (poprawki
   workera i API na staging; bez migracji i zmian uprawnień).
 

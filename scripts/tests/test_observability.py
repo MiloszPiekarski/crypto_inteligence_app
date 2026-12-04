@@ -55,3 +55,30 @@ def test_retention_alert_matches_pgbackrest_config() -> None:
     assert 'no_data_state  = "Alerting"' in rule
     backup = (ROOT / "infra/compose/staging/backup.sh").read_text(encoding="utf-8")
     assert "goatcash_backup_oldest_timestamp_seconds {oldest}" in backup
+
+
+def _queries() -> list[str]:
+    """Wszystkie wyrażenia PromQL: panele pulpitów i reguły alertów."""
+    import json
+
+    out: list[str] = []
+    for path in sorted((MAIN.parent / "dashboards").glob("*.json")):
+        for panel in json.loads(path.read_text(encoding="utf-8"))["panels"]:
+            out += [str(t["expr"]) for t in panel.get("targets", []) if "expr" in t]
+    out += re.findall(r'expr\s*=\s*"((?:[^"\\]|\\.)*)"', MAIN.read_text(encoding="utf-8"))
+    return out
+
+
+def test_counter_functions_use_otlp_counter_names() -> None:
+    """Metryki trafiają do Grafana Cloud przez OTLP, a Grafana dodaje `_total` do liczników
+    (monotonic sum; „OTLP format considerations”). `rate()` albo `increase()` na nazwie bez
+    `_total` nie ma danych: panel „Transakcje / s” pokazywał „No data” (04.12.2026)."""
+    queries = _queries()
+    assert len(queries) >= 12  # kontrola: pulpity i reguły zostały przeczytane
+    used = [
+        name
+        for q in queries
+        for name in re.findall(r"\b(?:rate|irate|increase)\(\s*([a-zA-Z_:][a-zA-Z0-9_:]*)", q)
+    ]
+    assert used  # kontrola: są zapytania na licznikach
+    assert [n for n in used if not n.endswith("_total")] == []
