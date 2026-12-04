@@ -101,18 +101,32 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   wartości także dla pary z dawno nieaktualnymi świecami, statystyki Postgresa (całe
   `overview()` nie dotyka starych fragmentów), limit czasu czytnika ocen i 503 w API;
   mutacje 5 z 5 wykryte. Po wdrożeniu pomiar właściciela 22:08–22:22 UTC: 84 z 84
-  odpowiedzi przeglądu 200, najdłużej 1,70 s; pomiar zaczął się po oknie :00–:08, więc brak
-  503 tuż po pełnej godzinie jest NIESPRAWDZONY (pomiar od :58 do zrobienia). Usterka pulpitu Grafany: panel „Transakcje / s” = No data
-  (do poprawy przy E12b albo w ścieżce produktu; nie wpływa na G9p).
+  odpowiedzi przeglądu 200, najdłużej 1,70 s (po oknie :00–:08). Pomiar asystenta
+  22:58–23:15 UTC przez pełną godzinę 23:00: 96 z 96 odpowiedzi 200, w oknie 23:00–23:08
+  najdłużej 0,93 s, średnio 0,37 s, więc brak 503 po pełnej godzinie potwierdzony ✅.
+  Usterka pulpitu Grafany: panel „Transakcje / s” = No data, bo Grafana Cloud dodaje `_total`
+  do liczników przysłanych przez OTLP (dokumentacja Grafana Cloud, „OTLP format
+  considerations”); zapytanie poprawione na `pg_stat_database_xact_commit_total`
+  w `infra/terraform/observability/dashboards/postgres.json`. Wdrożenie do Grafany:
+  `terraform plan` i `apply` modułu `observability` przez właściciela (klucze z `.env.local`;
+  komenda w `docs/runbooks/wymiana-serwera.md`), oczekiwane 0 do dodania, 1 do zmiany,
+  0 do usunięcia. Sprawdzenie właściciela w Grafana Explore 04.12.2026 ok. 23:20 UTC:
+  `sum(rate(pg_stat_database_xact_commit_total[5m]))` daje serię (ok. 1,75 transakcji/s,
+  szczyt ok. 5,6/s w 23:02–23:09 UTC, czyli cykl godzinowy), stara nazwa bez `_total`: „No
+  data”. Panel na pulpicie: NIESPRAWDZONY do `terraform apply`.
 - **Ledger ML z artefaktem `abd4ae06`** (sprawdzenie właściciela 04.12.2026 ok. 17:28 UTC):
   `live_all_hours.n` 320, `live.n` 20, 0 nierozliczalnych, więc Ledger rozlicza prognozy
   nowego artefaktu ✅.
-- **Dependabot (plan 04.12.2026):** #148 i #149 są za `main` (ostatnie CI z 02.12.2026);
-  komendę `@dependabot rebase` wpisuje właściciel (komentarz asystenta jest celowo
-  rozbrajany przez filtr bezpieczeństwa, więc bot go nie wykonuje), potem po zielonym CI
-  scala asystent; #150 do ponowienia od 06.12.2026;
-  #145 i #146 od 08.12.2026 (wymagany wiek wydania), razem z podbiciem wersji uv
-  w `ml-report.yml` (test `test_workflows.py` wymaga tej samej wersji co `Dockerfile`).
+- **Dependabot (terminy poprawione 04.12.2026):** zasada „wersja wydana co najmniej
+  2 tygodnie temu” (`docs/start-nowej-rozmowy.md`, ochrona przed przejętymi wydaniami;
+  Dependabot ma tylko 7 dni opóźnienia) wyznacza najwcześniejsze scalenie: #149 ta-lib
+  0.8.3.post1 (wydana 21.11.2026) od 05.12.2026; #148 ccxt 4.5.94 (23.11.2026) od
+  07.12.2026; #150 schemathesis 4.34.2 (24.11.2026) od 08.12.2026; #145 i #146 uv 0.13.12
+  od 08.12.2026, razem z podbiciem wersji uv w `ml-report.yml` (test `test_workflows.py`
+  wymaga tej samej wersji co `Dockerfile`). Wcześniejszy zapis „#148 do scalenia
+  04.12.2026” był błędny (ccxt miał wtedy 11 dni). Podbicia robi asystent na swojej gałęzi
+  `claude/…` (komentarzy `@dependabot` asystenta bot nie wykonuje), Dependabot zamyka
+  wtedy swoje PR-y sam. Żadne z nich nie jest łatką bezpieczeństwa.
 - **Nazwy agentów w interfejsie:** E12b (decyzja właściciela 04.12.2026, karta E12).
 
 - **E7 (ścieżka pracy):** zakres pracy zakończony, G7p zaliczona 1.12.2026
