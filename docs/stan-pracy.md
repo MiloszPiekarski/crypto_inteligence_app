@@ -107,12 +107,16 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 - **Ledger ML z artefaktem `abd4ae06`** (sprawdzenie właściciela 04.12.2026 ok. 17:28 UTC):
   `live_all_hours.n` 320, `live.n` 20, 0 nierozliczalnych, więc Ledger rozlicza prognozy
   nowego artefaktu ✅.
-- **Dependabot (plan 04.12.2026):** #148 i #149 są za `main` (ostatnie CI z 02.12.2026);
-  komendę `@dependabot rebase` wpisuje właściciel (komentarz asystenta jest celowo
-  rozbrajany przez filtr bezpieczeństwa, więc bot go nie wykonuje), potem po zielonym CI
-  scala asystent; #150 do ponowienia od 06.12.2026;
-  #145 i #146 od 08.12.2026 (wymagany wiek wydania), razem z podbiciem wersji uv
-  w `ml-report.yml` (test `test_workflows.py` wymaga tej samej wersji co `Dockerfile`).
+- **Dependabot (terminy poprawione 04.12.2026):** zasada „wersja wydana co najmniej
+  2 tygodnie temu” (`docs/start-nowej-rozmowy.md`, ochrona przed przejętymi wydaniami;
+  Dependabot ma tylko 7 dni opóźnienia) wyznacza najwcześniejsze scalenie: #149 ta-lib
+  0.8.3.post1 (wydana 21.11.2026) od 05.12.2026; #148 ccxt 4.5.94 (23.11.2026) od
+  07.12.2026; #150 schemathesis 4.34.2 (24.11.2026) od 08.12.2026; #145 i #146 uv 0.13.12
+  od 08.12.2026, razem z podbiciem wersji uv w `ml-report.yml` (test `test_workflows.py`
+  wymaga tej samej wersji co `Dockerfile`). Wcześniejszy zapis „#148 do scalenia
+  04.12.2026” był błędny (ccxt miał wtedy 11 dni). Podbicia robi asystent na swojej gałęzi
+  `claude/…` (komentarzy `@dependabot` asystenta bot nie wykonuje), Dependabot zamyka
+  wtedy swoje PR-y sam. Żadne z nich nie jest łatką bezpieczeństwa.
 - **Nazwy agentów w interfejsie:** E12b (decyzja właściciela 04.12.2026, karta E12).
 
 - **E7 (ścieżka pracy):** zakres pracy zakończony, G7p zaliczona 1.12.2026
