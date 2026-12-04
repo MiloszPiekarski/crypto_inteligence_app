@@ -27,8 +27,8 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 ## Gdzie jesteśmy
 
 - **E9 (ścieżka pracy):** zakres pracy zakończony, **G9p zaliczona 04.12.2026**
-  (`docs/gates/G9p.passed.json`, dowód mixed odświeżony po drugim audycie: CI 47360795939 +
-  `ml-report.yml` 47365733941 (job `fusion-report`), oba na `main` `fd9e0e8`; raport
+  (`docs/gates/G9p.passed.json`, dowód mixed odświeżony po #183: CI 47427158173 +
+  `ml-report.yml` 47427204566 (job `fusion-report`), oba na `main` `3c24c35`; raport
   `docs/gates/G9p.md`). Podział na
   PR-y zaakceptowany 03.12.2026 (karta E9).
   **PR 1 #177** (`8158a3e`; CI 47199899583, `deploy-staging` 47199900201): moduł
@@ -79,8 +79,8 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   panika (reżim `crisis`), dowody oceny = dowody z tej samej chwili, Ledger ML +80 prognoz
   w 4 godziny, 0 nierozliczalnych (`G9p.md`, „Stan na staging”).
 
-- **Opóźnienia API o pełnej godzinie (04.12.2026): przyczyna znaleziona, poprawka w PR
-  `claude/E9-limit-czasu-ocen`.** Pomiar właściciela (pętla `curl` co 10 s od 16:59 UTC):
+- **Opóźnienia API o pełnej godzinie (04.12.2026): przyczyna znaleziona, poprawka w #183
+  (`3c24c35`, CI 47427158173 i `deploy-staging` 47427158120 zielone).** Pomiar właściciela (pętla `curl` co 10 s od 16:59 UTC):
   od ok. 17:00:07 do 17:08:30 UTC `/v1/market/overview` kończył się przekroczeniem czasu
   albo 503, a `/v1/health` odpowiadał od razu. Grafana (pulpity serwera i Postgresa): CPU
   niskie, iowait znikomy, do ok. 980 blokad `AccessShareLock`, bez `AccessExclusiveLock`,
@@ -97,8 +97,9 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   czytnikach, bez ponawiania po przekroczeniu czasu. Testy: plan zapytania (fragmenty),
   wartości także dla pary z dawno nieaktualnymi świecami, statystyki Postgresa (całe
   `overview()` nie dotyka starych fragmentów), limit czasu czytnika ocen i 503 w API;
-  mutacje 5 z 5 wykryte. Potwierdzenie na staging po wdrożeniu: pomiar właściciela o :59 UTC
-  (NIESPRAWDZONE do czasu pomiaru). Usterka pulpitu Grafany: panel „Transakcje / s” = No data
+  mutacje 5 z 5 wykryte. Po wdrożeniu pomiar właściciela 22:08–22:22 UTC: 84 z 84
+  odpowiedzi przeglądu 200, najdłużej 1,70 s; pomiar zaczął się po oknie :00–:08, więc brak
+  503 tuż po pełnej godzinie jest NIESPRAWDZONY (pomiar od :58 do zrobienia). Usterka pulpitu Grafany: panel „Transakcje / s” = No data
   (do poprawy przy E12b albo w ścieżce produktu; nie wpływa na G9p).
 - **Ledger ML z artefaktem `abd4ae06`** (sprawdzenie właściciela 04.12.2026 ok. 17:28 UTC):
   `live_all_hours.n` 320, `live.n` 20, 0 nierozliczalnych, więc Ledger rozlicza prognozy
