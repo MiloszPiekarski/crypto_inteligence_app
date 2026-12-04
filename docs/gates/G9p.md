@@ -1,17 +1,20 @@
 # Bramka pracy G9p (E9, ścieżka pracy inżynierskiej): raport
 
-- **Status:** ZALICZONA 04.12.2026; dowód odświeżony 04.12.2026 po poprawkach drugiego
-  audytu (#181 zmienił kod objęty G9p). Dowód mixed [`G9p.passed.json`](G9p.passed.json):
-  job „8 bramka G9p (ubuntu-latest)” w przebiegu `ci.yml` 47360795939 na `main` `fd9e0e8`
-  (po #181) + zielony job `fusion-report` w przebiegu `ml-report.yml` 47365733941 na tym samym
-  commicie (zgoda właściciela 04.12.2026: „scalone, tak na ml-report”); `verify_mixed`
-  i `verify_ci` z `scripts/gate_guard.py` na tym dowodzie i `origin/main`: `[]`. Poprzedni
-  dowód: CI 47309957144 i `ml-report.yml` 47310207631 na `6945762` (po #179).
+- **Status:** ZALICZONA 04.12.2026; dowód odświeżony 04.12.2026 po #183 (poprawka przeglądu
+  rynku i limit czasu czytnika ocen; zmiana w `fusion/_impl/store.py`). Dowód mixed
+  [`G9p.passed.json`](G9p.passed.json): job „8 bramka G9p (ubuntu-latest)” w przebiegu
+  `ci.yml` 47427158173 na `main` `3c24c35` (po #183) + zielony job `fusion-report`
+  w przebiegu `ml-report.yml` 47427204566 na tym samym commicie (zgoda właściciela
+  04.12.2026: „daje zgody jeżeli nie kosztuje”; Actions w repozytorium publicznym, 0 zł);
+  `verify_mixed` z `scripts/gate_guard.py` na tym dowodzie i `origin/main`: `[]`. Poprzednie
+  dowody: CI 47360795939 i `ml-report.yml` 47365733941 na `fd9e0e8` (po #181); CI 47309957144
+  i `ml-report.yml` 47310207631 na `6945762` (po #179).
 - **PR-y etapu** (podział zaakceptowany 03.12.2026): #177 (moduł `fusion`, raport, job
   `fusion-report`, bramka; `8158a3e`), #178 (przypięcie parametrów, migracja 0007,
   `assessment.updated` v2, worker, API, konta bazy; `b76e11f`), PR 3 `claude/E9-domkniecie`
   (#179: poprawki audytu, G9p w `ci-ok`, dokumentacja zamknięcia; `6945762`), dowód #180
-  (`37a5f39`), poprawki drugiego audytu #181 (`fd9e0e8`).
+  (`37a5f39`), poprawki drugiego audytu #181 (`fd9e0e8`), dowód #182 (`9756756`), przegląd
+  rynku bez skanu całej historii i limit czasu czytnika ocen #183 (`3c24c35`).
 - **Kryteria (`testy.md`, sekcja 3a, wiersz G9p; ADR-0008):** matematyka fuzji zgodna
   z ręcznym przeliczeniem do 1e-9; właściwości (zgodni agenci → wynik po tej samej stronie,
   agent z wagą 0 bez wpływu, wynik w [0, 1]); tabela przypadków reguł oceny ryzyka 100%
@@ -28,8 +31,14 @@
 
 | Część   | Przebieg                                                                                                          | Commit    | Wynik                                                                                                     |
 | ------- | ----------------------------------------------------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------- |
-| CI      | [`ci.yml` 47360795939](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47360795939)        | `fd9e0e8` | „8 bramka G9p (ubuntu-latest)” zielony (także macOS), `ci-ok` zielone                                     |
-| staging | [`ml-report.yml` 47365733941](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47365733941) | `fd9e0e8` | job `fusion-report` zielony (46 min): raport kompletny (9 sekcji, zastrzeżenia P4 i P10), reguła awaryjna |
+| CI      | [`ci.yml` 47427158173](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47427158173)        | `3c24c35` | „8 bramka G9p (ubuntu-latest)” zielony (także macOS), `ci-ok` zielone                                     |
+| staging | [`ml-report.yml` 47427204566](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47427204566) | `3c24c35` | job `fusion-report` zielony (60 min): raport kompletny (9 sekcji, zastrzeżenia P4 i P10), reguła awaryjna |
+
+**Czwarty przebieg (47427204566, 04.12.2026, kod po #183)**: ta sama migawka danych (artefakt
+`ml-candles`, hash świec `fafb8520…5448`) i te same liczby co trzeci (Brier fuzji 0,2507
+wobec 0,2498, reguła awaryjna, ECE fuzji 0,0280, pokrycie q05–q95 89,9%, progi VaR 10,31%
+i JS 0,01440, ML N = 21 340, Brier 0,2514, ECE 0,0321); wersja parametrów
+`f-7998675db45f7e22` różni się tylko wersją kodu, przypięcie bez zmian.
 
 **Trzeci przebieg (47365733941, 04.12.2026, kod po drugim audycie)**: ta sama migawka danych
 co drugi (granica 2026-12-04 00:00 UTC, hash świec `fafb8520…5448`) i te same liczby
@@ -303,12 +312,16 @@ E8, E9): to dalej zestaw budującego, nie dowód pełnego pokrycia.
   zapytanie przeglądu z zależnym podzapytaniem `max(ts)` czytało dla każdej pary wszystkie
   tygodniowe fragmenty `candles_ref` od 2023 r. (lokalnie 157 fragmentów, 0,22 s na parę
   przy ciepłym cache); po pełnej godzinie, z zimnym cache i cyklem godzinowym w tle,
-  przekraczało limit 5 s. Poprawka (PR `claude/E9-limit-czasu-ocen`): czas ostatniej świecy
+  przekraczało limit 5 s. Poprawka (#183, `3c24c35`): czas ostatniej świecy
   z najnowszego fragmentu, potem okno 24 h ze stałymi granicami (1 fragment), przegląd 2 par
   0,037 s; czytnik ocen dostał `statement_timeout` 5 s (wcześniej bez limitu). Testy planu
   zapytania i statystyk Postgresa, mutacje 5 z 5 wykryte. Hipoteza o obciążeniu samym
-  cyklem godzinowym odrzucona (CPU i iowait niskie w Grafanie). Potwierdzenie na staging po
-  wdrożeniu: NIESPRAWDZONE do pomiaru właściciela. Poza kryteriami G9p.
+  cyklem godzinowym odrzucona (CPU i iowait niskie w Grafanie). Po wdrożeniu (`deploy-staging`
+  47427158120, zielony 21:47 UTC) pomiar właściciela 22:08:18–22:22:43 UTC co 10 s: 84 z 84
+  odpowiedzi przeglądu 200, najdłużej 1,70 s (pierwsze wywołanie), poza tym do 0,29 s
+  (jeden skok 1,45 s); `/v1/health` 84 z 84 w 0,09–0,21 s. Pomiar zaczął się jednak po
+  oknie, w którym wcześniej były błędy (ok. :00–:08), więc brak 503 w samym oknie po pełnej
+  godzinie jest jeszcze NIESPRAWDZONY (kolejny pomiar od :58). Poza kryteriami G9p.
 - **PR #179** (`6945762`): CI 47309957144 i `deploy-staging` 47309957157 zielone (poprawki
   workera i API na staging; bez migracji i zmian uprawnień).
 

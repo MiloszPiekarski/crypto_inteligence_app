@@ -40,7 +40,9 @@ gh label create bug --repo "$REPO" --color d73a4a --description "Błąd" --force
 gh label create dependencies --repo "$REPO" --color 0366d6 --description "Aktualizacje zależności" --force >/dev/null
 gh label create tech-debt --repo "$REPO" --color fbca04 --description "Drobna poprawka odłożona z przeglądu" --force >/dev/null
 
-say "Ochrona main (ruleset): PR, zielone ci-ok, podpisy, liniowa historia, zakaz force-push i usunięcia"
+# Bez reguły required_signatures od 04.12.2026 (ADR-0008, „Zmiany”: asystent scala sam,
+# sesja asystenta nie ma klucza właściciela). Po obronie podpisy wracają.
+say "Ochrona main (ruleset): PR, zielone ci-ok i gate-guard, liniowa historia, zakaz force-push i usunięcia"
 existing=$(gh api "repos/$REPO/rulesets" --jq '.[] | select(.name=="main-protection") | .id' || true)
 method=POST; path="repos/$REPO/rulesets"
 if [ -n "$existing" ]; then method=PUT; path="repos/$REPO/rulesets/$existing"; fi
@@ -55,7 +57,6 @@ gh api -X "$method" "$path" --silent --input - <<'JSON'
     {"type": "deletion"},
     {"type": "non_fast_forward"},
     {"type": "required_linear_history"},
-    {"type": "required_signatures"},
     {"type": "pull_request", "parameters": {
       "required_approving_review_count": 0,
       "dismiss_stale_reviews_on_push": true,

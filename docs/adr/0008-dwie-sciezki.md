@@ -70,6 +70,15 @@ przechodzi tylko Resend. Zaakceptowane bez zmian: makiety w Figma Free (zamiast 
 Lovable), test prezentacji z 3 osobami i kwestionariuszem SUS, agent Historyczny jako kNN
 (analogie z historii), historia od 01.2023, obrazy w PR przy zmianie zależności.
 
+Zmiana właściciela 04.12.2026 (autonomia asystenta i podpisy): w ścieżce pracy asystent
+pracuje bez przerw na odpowiedzi właściciela, sam scala swoje PR-y przez API po zielonym CI
+i sam podejmuje decyzje w obrębie projektu (zapisane jawnie). Wymóg podpisanych commitów
+(`required_signatures` w ruleset `main-protection`) jest wyłączony, bo sesja asystenta nie
+ma klucza właściciela, a podpis każdego PR blokował pracę. Właściciel zatwierdza tylko
+koszty, operacje nieodwracalne na prawdziwych zasobach i kroki wymagające jego kluczy lub
+konsol. Cytat: „daje zgody na wszystko … niech sam scala i wszystko w obrębie PROJEKTU
+niech robi sam”; wybór „Scala i bez podpisów” (z rekomendowanego „Scala po podpisie”).
+
 ## Rozważane alternatywy
 
 | Opcja                                                            | Za                                                    | Przeciw                                                                                      |
@@ -91,8 +100,14 @@ Lovable), test prezentacji z 3 osobami i kwestionariuszem SUS, agent Historyczny
   websockety w E4). Ograniczamy je, trzymając interfejsy z roadmapy (`MarketDataSource`,
   `MarketView`, `Evidence` v1, `Agent`), a okrajając tylko zakres.
 - Ryzyko: szybszy proces = mniej przeglądu. Kontrolę dają CI, bramki pracy, CodeQL
-  i przegląd właściciela przed scaleniem; obrazy i macOS i tak przechodzą na `main`,
-  a wdrożenie czeka na zielone CI na `main`.
+  i (do 04.12.2026) przegląd właściciela przed scaleniem; obrazy i macOS i tak przechodzą
+  na `main`, a wdrożenie czeka na zielone CI na `main`.
+- Ryzyko (od 04.12.2026): bez podpisów i bez przeglądu przed scaleniem `main` chronią tylko
+  wymagane checki (`ci-ok`, `gate-guard`), tylko PR, liniowa historia i zakaz force-push;
+  ktoś z dostępem push mógłby scalić niepodpisany kod przechodzący CI. Ograniczenie:
+  repozytorium ma jednego właściciela z dostępem zapisu, sekrety wdrożenia są w środowisku
+  `staging` dostępnym tylko z `main`, a każda zmiana kontroli bramek lub sekretów przechodzi
+  niezależną recenzję. Po obronie (ścieżka produktu) podpisy wracają.
 - Jak sprawdzimy, że decyzja była dobra: każdy wymóg zakresu pracy ma etap i dowód
   w tabeli `fundamenty.md`, sekcja 0.3, a mapa `docs/praca/README.md` wskazuje dowód dla
   każdego rozdziału pracy.

@@ -46,28 +46,26 @@ produktu (`docs/start-nowej-rozmowy.md`, sekcja „Przełączenie na ścieżkę 
    z repozytorium (bez dostępu do komputera właściciela i bez kluczy chmury). Asystent
    pisze kod, uruchamia testy, wypycha gałąź `claude/E<nr>-<opis>`, otwiera z niej
    **właściwy PR** do `main` (nie szkic) z etykietą etapu (`E<nr>`) i sam poprawia błędy,
-   aż całe CI jest zielone. Właściciel przegląda i scala przez **Squash and merge
-   w GitHubie**. Bez szkiców testowych `claude/…`, bez łatek do nakładania i bez
-   przenoszenia zmian na gałąź właściciela.
-3. **Podpisy (poprawione 27.11.2026):** ruleset `main` (reguła `required_signatures`, bez
-   wyjątków) sprawdza **każdy commit w PR**, nie tylko commit squash na `main`; PR #129
-   z niepodpisanym commitem asystenta był zablokowany („Commits must have verified
-   signatures”). Wcześniejszy wniosek „commity asystenta mogą być niepodpisane” opierał się
-   na commitach squash z PR-ów, których commity podpisał właściciel. Procedura: asystent
-   wypycha niepodpisany commit na `claude/…` i doprowadza CI do zieleni; właściciel
-   podpisuje dokładnie ten stan jednym commitem (`git merge --squash` na aktualnym `main`,
-   `git commit -S`, sprawdzenie `git diff --quiet origin/claude/<nazwa> HEAD` → `IDENTYCZNE`,
-   `git push --force-with-lease` na tę samą gałąź); asystent sprawdza przez API podpis
-   `valid` i zgodność z testowanym commitem, czeka na CI; właściciel scala Squash and merge.
-   Komendy podaje asystent w PR (wzór: PR #129 i #130).
+   aż całe CI jest zielone. **Od 04.12.2026 asystent sam scala** swój PR przez API
+   (`gh api -X PUT repos/…/pulls/<nr>/merge -f merge_method=squash`), gdy całe CI jest
+   zielone (`ci-ok`, `gate-guard`, CodeQL), PR nie ma konfliktów, a gałąź jest aktualna
+   względem `main`; potem sprawdza CI i `deploy-staging` na `main`. Bez szkiców testowych
+   `claude/…`, bez łatek do nakładania i bez przenoszenia zmian na gałąź właściciela.
+3. **Podpisy: wyłączone 04.12.2026** (decyzja właściciela, ADR-0008, „Zmiany”). Ruleset
+   `main-protection` nie ma już reguły `required_signatures`; ochronę `main` dają: tylko PR,
+   wymagane `ci-ok` i `gate-guard`, liniowa historia, zakaz force-push i usunięcia.
+   Commity asystenta są niepodpisane (`git -c commit.gpgsign=false`). Poprzednia procedura
+   (podpis właściciela jednym commitem squash, PR #129 i #130) jest opisana w historii
+   `CLAUDE.md` i w `docs/lekcje.md`.
 4. **1–3 PR-y na etap** zamiast „jedna rzecz na PR”; podział etapu na PR-y asystent
    proponuje na początku rozmowy i czeka na akceptację. Mały PR z dowodem bramki
    (`G<nr>p.passed.json`) po zielonym CI na `main` nie wlicza się do limitu.
 5. **Bez niezależnego recenzenta i bez triażu Graphify** (Graphify wyłączony do końca
    pracy). Kontrolę dają CI, bramki pracy i CodeQL. Wyjątek: zmiana kontroli bramek
    (`scripts/gate_guard.py`, `scripts/gate_pass.py`, `gate-guard.yml`,
-   `gates/requirements.yaml`) albo obsługi sekretów: asystent proponuje recenzenta i czeka
-   na zgodę. Uwagi automatycznych recenzentów (Copilot) asystent naprawia tylko przy
+   `gates/requirements.yaml`) albo obsługi sekretów: asystent sam uruchamia niezależnego
+   recenzenta (osobny agent; zgoda ogólna właściciela 04.12.2026), poprawia jego uwagi
+   i zapisuje recenzję w `docs/recenzje/`. Uwagi automatycznych recenzentów (Copilot) asystent naprawia tylko przy
    problemie bezpieczeństwa, poprawności albo bramki.
 6. **Testy obowiązkowe:** poprawność modułów analitycznych (wartości referencyjne liczone
    niezależnie, testy właściwości, brak zaglądania w przyszłość) i, od E9, sposób
@@ -79,10 +77,19 @@ produktu (`docs/start-nowej-rozmowy.md`, sekcja „Przełączenie na ścieżkę 
    `docs/praca/README.md` i `metody.md`, README (status), `docs/lekcje.md`.
 8. **CI szybsze:** obrazy w PR tylko przy zmianie zależności i `Dockerfile`, bramka na
    macOS tylko przy zmianach skryptów powłoki (`testy.md`, sekcja 4); na `main` wszystko.
-9. **Bez zmian:** zgoda właściciela przed operacjami kosztownymi albo nieodwracalnymi
-   (w tym pierwsze uruchomienie nowego workflow na serwerze), sekrety nigdy w czacie ani
-   w repo, bez udawania, ✅ tylko z dowodem, odstępstwa od dokumentacji tylko jawnie
-   zapisane, asystent nie scala.
+9. **Autonomia asystenta (decyzja właściciela 04.12.2026: „daje zgody na wszystko … niech
+   sam scala i wszystko w obrębie PROJEKTU niech robi sam”, wybór „Scala i bez podpisów”):**
+   asystent pracuje bez przerw na odpowiedzi właściciela: sam uruchamia komendy w swojej
+   sesji, sam podejmuje decyzje w obrębie projektu według swojej rekomendacji (zapisuje je
+   jako „decyzja asystenta, zgoda ogólna właściciela 04.12.2026”, z uzasadnieniem, żeby
+   właściciel mógł je zmienić), sam scala swoje PR-y (pkt 2) i sam uruchamia bezpłatne
+   workflow (np. `ml-report.yml`). Zatrzymuje się i czeka tylko, gdy: coś kosztuje (mocny
+   sygnał: kwota, cennik, odwracalność; jeśli się da, wybiera wariant bezpłatny o tej samej
+   jakości); operacja jest nieodwracalna na prawdziwych zasobach (usuwanie danych,
+   wolumenów, kopii, `terraform destroy`, DNS); potrzebne są klucze albo konsole właściciela
+   (Oracle, Cloudflare, Terraform, Grafana); albo właściciel poprosił o audyt z akceptacją
+   ustaleń. Bez zmian: sekrety nigdy w czacie ani w repo, bez udawania, ✅ tylko z dowodem,
+   odstępstwa od dokumentacji tylko jawnie zapisane.
 
 ## Zasady współpracy (pełne; w ścieżce pracy z wyjątkami z trybu powyżej)
 
@@ -151,8 +158,10 @@ Zachowanie asystenta:
 - Bez udawania: czego nie sprawdzono, to mówimy; pomyłkę przyznajemy wprost i naprawiamy.
   Na prośbę o brutalną szczerość: brutalna szczerość.
 - Decyzje właściciela (licencja, format, nazwy, zakres): pytanie z jedną rekomendowaną opcją.
-  Rzeczy oczywiste bez pytania.
-- Asystent nie scala i nie wypycha na gałęzie właściciela; jego są tylko gałęzie `claude/…`.
+  Rzeczy oczywiste bez pytania. W ścieżce pracy od 04.12.2026: asystent decyduje sam według
+  rekomendacji i zapisuje decyzję jawnie („Tryb ścieżki pracy”, pkt 9).
+- Asystent nie wypycha na gałęzie właściciela ani wprost na `main`; jego są tylko gałęzie
+  `claude/…`. W ścieżce pracy od 04.12.2026 sam scala swoje PR-y (tryb, pkt 2).
   Asystent nie czyta `.env.local`, `~/.oci`, kluczy age ani `~/.ssh`; w trybie lokalnym
   pilnują tego także blokady w ustawieniach Claude Code (`docs/start-nowej-rozmowy.md`),
   które jednak nie są pełną izolacją (ich luki są tam opisane).
