@@ -516,7 +516,7 @@ platform/
 
 ### Proces developmentu
 
-- Gałąź `main` chroniona: tylko przez PR, wymagane zielone CI i bramka etapu, zakaz force-push, podpisane commity.
+- Gałąź `main` chroniona: tylko przez PR, wymagane zielone CI i bramka etapu, zakaz force-push; podpisane commity wymagane do 04.12.2026, w ścieżce pracy wyłączone (ADR-0008, „Zmiany”), wracają w ścieżce produktu.
 - Gałęzie `feat/E<nr>-<opis>`; jeden PR = jedno zadanie z roadmapy.
 - Konwencja Conventional Commits; changelog i wersje generowane automatycznie (release-please).
 - Środowiska: `local` (Docker Compose), `staging` (ten sam serwer Oracle, osobna baza i porty, w fazie budowy), `production` (od E16).

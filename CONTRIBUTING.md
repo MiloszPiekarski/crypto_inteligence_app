@@ -30,10 +30,11 @@ Zasady poniżej obowiązują w całości po powrocie do ścieżki produktu.
   (np. E1.6). Etap kończy się bramką jakości; bez zielonej bramki nie zaczynamy etapu
   zależnego.
 - **Gałęzie:** `feat/E<nr>-<opis>`, `fix/E<nr>-<opis>`, `docs/E<nr>-<opis>`.
-  Gałąź `main` jest chroniona: tylko przez PR, wymagane zielone CI, podpisane commity,
-  liniowa historia, zakaz force-push.
+  Gałąź `main` jest chroniona: tylko przez PR, wymagane zielone CI, liniowa historia,
+  zakaz force-push (podpisane commity wyłączone w ścieżce pracy od 04.12.2026, ADR-0008).
 - **Commity:** [Conventional Commits](https://www.conventionalcommits.org/)
-  (`feat:`, `fix:`, `docs:`, `chore:`, `test:`, `ci:`), podpisane kluczem SSH.
+  (`feat:`, `fix:`, `docs:`, `chore:`, `test:`, `ci:`); podpis SSH wymagany do 04.12.2026,
+  w ścieżce pracy wyłączony (ADR-0008).
 - **Przed pushem:** `make lint audit typecheck imports test`. Narzędzia do `make audit`
   w tych samych przypiętych wersjach co CI instaluje jednorazowo `make tools` (do `.tools/`). Hooki pre-commit (`make install`)
   sprawdzają format, YAML, duże pliki i sekrety przy każdym commicie.

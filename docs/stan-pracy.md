@@ -18,11 +18,14 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 - **Odłożone (⏸ produkt):** E10, E10a, E11a, E13, E14 (a–c), E15, E16, E17, E18; z E0 Resend;
   w etapach ścieżki pracy podsekcje „Dokończenie w ścieżce produktu”.
 - **Sposób pracy:** `CLAUDE.md`, sekcja „Tryb ścieżki pracy” (sesja w chmurze, 1–3 PR-y
-  na etap, właściciel scala Squash and merge). Start etapu: `docs/start-nowej-rozmowy.md`.
+  na etap; od 04.12.2026 asystent sam scala Squash and merge przez API). Start etapu:
+  `docs/start-nowej-rozmowy.md`.
 - **Teraz: E11 do rozpoczęcia** (silnik backtestu, 3 strategie, metryki; wymaga G5p i G9p,
   obie zaliczone). E9 zakończony 04.12.2026 (G9p zaliczona, sekcja E9 niżej). Start etapu:
-  `docs/start-nowej-rozmowy.md` (nowa rozmowa na etap). Podpis: właściciel podpisuje każdy
-  PR asystenta przed scaleniem (`CLAUDE.md`, tryb pkt 3).
+  `docs/start-nowej-rozmowy.md` (nowa rozmowa na etap). Od 04.12.2026 asystent pracuje bez
+  przerw, sam scala swoje PR-y, a podpisy commitów są wyłączone (`CLAUDE.md`, tryb pkt 2, 3
+  i 9; ADR-0008, „Zmiany”); właściciel zatwierdza tylko koszty, operacje nieodwracalne na
+  prawdziwych zasobach i kroki z jego kluczami lub konsolami.
 
 ## Gdzie jesteśmy
 
@@ -107,7 +110,7 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 - **Dependabot (plan 04.12.2026):** #148 i #149 są za `main` (ostatnie CI z 02.12.2026);
   komendę `@dependabot rebase` wpisuje właściciel (komentarz asystenta jest celowo
   rozbrajany przez filtr bezpieczeństwa, więc bot go nie wykonuje), potem po zielonym CI
-  właściciel scala; #150 do ponowienia od 06.12.2026;
+  scala asystent; #150 do ponowienia od 06.12.2026;
   #145 i #146 od 08.12.2026 (wymagany wiek wydania), razem z podbiciem wersji uv
   w `ml-report.yml` (test `test_workflows.py` wymaga tej samej wersji co `Dockerfile`).
 - **Nazwy agentów w interfejsie:** E12b (decyzja właściciela 04.12.2026, karta E12).
