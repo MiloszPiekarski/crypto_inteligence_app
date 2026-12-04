@@ -110,7 +110,10 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   w `infra/terraform/observability/dashboards/postgres.json`. Wdrożenie do Grafany:
   `terraform plan` i `apply` modułu `observability` przez właściciela (klucze z `.env.local`;
   komenda w `docs/runbooks/wymiana-serwera.md`), oczekiwane 0 do dodania, 1 do zmiany,
-  0 do usunięcia; do tego czasu panel NIESPRAWDZONY.
+  0 do usunięcia. Sprawdzenie właściciela w Grafana Explore 04.12.2026 ok. 23:20 UTC:
+  `sum(rate(pg_stat_database_xact_commit_total[5m]))` daje serię (ok. 1,75 transakcji/s,
+  szczyt ok. 5,6/s w 23:02–23:09 UTC, czyli cykl godzinowy), stara nazwa bez `_total`: „No
+  data”. Panel na pulpicie: NIESPRAWDZONY do `terraform apply`.
 - **Ledger ML z artefaktem `abd4ae06`** (sprawdzenie właściciela 04.12.2026 ok. 17:28 UTC):
   `live_all_hours.n` 320, `live.n` 20, 0 nierozliczalnych, więc Ledger rozlicza prognozy
   nowego artefaktu ✅.
