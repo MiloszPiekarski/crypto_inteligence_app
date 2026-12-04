@@ -475,8 +475,11 @@ liczbami po polsku (przecinek, minus U+2212). Kontrola języka (`fusion/_impl/la
 odrzuca szablon i wypełniony tekst ze słowami decyzyjnymi (z odmianami: kup-, sprzeda-,
 wejd-, zamkn-, inwest-, pozycj-, lewar-, long, short), słowami porady („warto”, „należy”,
 „powinien…”), formami rozkazującymi (lista form i końcówek z wyjątkami) i wykrzyknikiem.
-Zgłaszane są też znaki niewidoczne (Unicode Cf, np. znak zerowej szerokości rozbijający
-słowo) i litery spoza alfabetu (np. cyrylica udająca łacinę). Ograniczenie zapisane
+Tekst jest normalizowany do NFC, a każdy wyraz porównywany z listami także po usunięciu
+polskich znaków („Sprawdz”, „Badz ostrozny” są wykrywane jak formy z diakrytykami; drugi
+audyt E9). Zgłaszane są też znaki niewidoczne (Unicode Cf, np. znak zerowej szerokości
+rozbijający słowo), znaki łączące (zapis NFD) i litery spoza alfabetu (np. cyrylica udająca
+łacinę). Ograniczenie zapisane
 w module: forma spoza list i końcówek przejdzie kontrolę (bez analizatora morfologicznego,
 P7); dlatego test G9p sprawdza szablony także drugim, niezależnym słownikiem, a pola
 szablonów mają ścisły format (symbol, nazwy agentów, liczby), więc w wartości pola nie da się
@@ -484,7 +487,10 @@ umieścić zdania. Każda odpowiedź z oceną (endpoint oceny i przegląd rynku)
 `disclaimer` z informacją, że to nie jest porada inwestycyjna (ten sam tekst co baner
 w makietach E12a). Tekst komunikatu zapisany w bazie API pokazuje tylko wtedy, gdy jest
 wypełnionym szablonem tej wersji, a powody ryzyka są regułami z ich wagą, z ostrzeżeniem
-o tym samym kodzie i z poziomem wynikającym z powodów (inaczej ocena jest pomijana).
+o tym samym kodzie i z poziomem wynikającym z powodów, a adnotacje „Ocena bez agenta …”
+odpowiadają brakującym agentom (inaczej ocena jest pomijana). API pokazuje tylko ocenę
+aktualną: nie starszą niż 2 h (oceny powstają co godzinę; starsza znaczy, że przestały
+powstawać, więc API mówi „brak aktualnej oceny”, zamiast pokazywać ją jako bieżącą).
 
 **Zapis i udostępnienie.** Worker po dowodach agentów dla (para, `as_of`) liczy ocenę
 i zapisuje ją w `assessments` (idempotentnie: klucz aktyw, kwotowanie, horyzont, `as_of`,
@@ -513,8 +519,9 @@ ryzyka i zakresu zmian, nie kierunek.
 
 **Weryfikacja.** Matematyka wobec wzorców niezależnych (ułamki dokładne, `Decimal`,
 scikit-learn, SciPy) do 1e-9; właściwości w Hypothesis; każda warstwa walk-forward z testem,
-który pada po jej osłabieniu; niezależny audyt (68 mutacji audytora, po poprawkach wszystkie
-18 przeżywających wykrywane): `docs/gates/G9p.md`, sekcja „Audyt E9”.
+który pada po jej osłabieniu; dwa niezależne audyty (68 i 54 mutacje audytorów, po
+poprawkach wszystkie nierównoważne przeżywające wykrywane): `docs/gates/G9p.md`, sekcje
+„Audyt E9” i „Drugi audyt E9”.
 
 **Ograniczenia.** Kryterium „Brier fuzji ≤ najlepszy agent” nie blokuje (ścieżka pracy);
 reguła awaryjna jest wyborem jednej metody dla całego okresu, nie per reżim (Hedge per reżim:

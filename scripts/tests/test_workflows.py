@@ -373,12 +373,18 @@ def test_fusion_report_job_has_no_secrets_token_or_permissions() -> None:
 @pytest.mark.parametrize("job_name", ["ml-report", "fusion-report"])
 def test_report_jobs_pin_uv_version(job_name: str) -> None:
     """Audyt E9 (D6): joby dowodów G8p i G9p używają przypiętej wersji uv (bez przypięcia
-    setup-uv bierze najnowsze wydanie, więc dowód zależałby od dnia uruchomienia)."""
+    setup-uv bierze najnowsze wydanie, więc dowód zależałby od dnia uruchomienia). Drugi audyt
+    E9 (D7): ta sama wersja co w obrazie (`services/platform/Dockerfile`); aktualizacja uv
+    w obrazie (np. Dependabot) bez zmiany workflow da czerwony test."""
     job = job_by_name(load_wf("ml-report.yml"), job_name)
     steps = cast(list[dict[str, object]], job["steps"])
     uv = next(s for s in steps if "setup-uv" in str(s.get("uses")))
     version = str(cast(dict[str, object], uv["with"])["version"])
     assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), version
+    dockerfile = (ROOT / "services/platform/Dockerfile").read_text(encoding="utf-8")
+    image = re.search(r"^FROM ghcr\.io/astral-sh/uv:([0-9.]+)@", dockerfile, re.M)
+    assert image is not None
+    assert version == image.group(1)
 
 
 def test_worker_mounts_models_read_only() -> None:

@@ -241,6 +241,12 @@ def stored_assessment(
     return StoredAssessment(body, reasons)
 
 
+def clock() -> datetime:
+    """Zegar aplikacji w testach ocen: godzina po ostatniej ocenie (ocena aktualna, wiek
+    poniżej 2 h; drugi audyt E9, P1)."""
+    return _dt(START_MS + 9 * DAY_MS + HOUR_MS)
+
+
 def assessments() -> InMemoryAssessmentReader:
     """Oceny: BTC (fuzja, dwie chwile, ostatnia wygrywa), ETH (reguła awaryjna bez aktualnego
     dowodu najlepszego agenta: brak oceny kierunku), SOL bez oceny."""

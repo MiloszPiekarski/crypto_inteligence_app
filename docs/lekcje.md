@@ -452,3 +452,23 @@ jak tego unikamy.
   więc w nazwie agenta mieściło się zdanie rozkazujące, którego listy słów nie znały → pola
   szablonów mają ścisły format (symbol, nazwy agentów, liczby), a pole bez formatu nie
   przejdzie wczytania; kontrola słów to druga linia obrony, nie jedyna.
+- Drugi niezależny audyt E9 (po zamknięciu etapu) znalazł 7 nierównoważnych przeżywających
+  mutacji, choć raport bramki po pierwszym audycie podawał „29 z 30”; najważniejsza: odczyt
+  „bieżącej” oceny brał dowolną ocenę, bo jedyny test miał jedną prawdziwą ocenę, a API
+  pokazywało ocenę sprzed doby jako aktualną → każdy odczyt „najnowszego” ma test z co
+  najmniej dwoma rekordami zapisanymi w odwrotnej kolejności, a każda wartość pokazywana jako
+  „bieżąca” ma regułę wieku (zasada „wygasły nigdy jako aktualny” dotyczy też wyników, nie
+  tylko dowodów).
+- Dane syntetyczne testów fuzji były krótsze niż okno (360 dni przy oknie 365) i pełne (każdy
+  agent w każdym wierszu), więc mutacje okna, „wspólnych wierszy” i braku agenta niczego nie
+  zmieniały → czwarta powtórka lekcji E8 o siatce 2 kombinacji: przy każdym teście warstwy
+  pytanie „czy na tych danych mutacja zmieni wynik?”, a dane dobieramy tak, żeby zmieniła
+  (dłuższa historia, braki, wiersze tylko z punktem odniesienia).
+- Kontrola języka porównywała tylko formy z polskimi znakami i bez normalizacji Unicode, więc
+  „Sprawdz” i „Sprawdź” w NFD przechodziły → tekst do kontroli normalizujemy (NFC) i
+  porównujemy także po usunięciu diakrytyków; przykład w teście dobieramy tak, żeby wymagał
+  każdego kroku (NFD „Należy” rozpada się bez NFC, NFD „Sprawdź” nie).
+- Decyzję podjętą przez asystenta w okresie „nie pytaj tylko rób” zapisano jako decyzję
+  właściciela z wcześniejszej daty → w dokumentacji odróżniamy „decyzja właściciela (data,
+  cytat)” od „interpretacja asystenta (do akceptacji)”; ogólna zgoda nie zamienia się w
+  decyzję z konkretną datą.

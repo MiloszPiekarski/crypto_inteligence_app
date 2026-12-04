@@ -109,7 +109,10 @@ reżim, poziom ryzyka z powodami (kod, waga, opis), komunikaty ostrzegawcze i po
 i szablonów oraz pole `disclaimer` („To nie jest porada inwestycyjna …”). Przegląd rynku
 (`/v1/market/overview`) ma przy każdym aktywie skrót oceny (`p_up`, poziom ryzyka, metoda,
 reżim, `as_of`) i `disclaimer`. Błędy w formacie RFC 9457: 404 bez aktywa albo bez oceny, 422 przy
-złym identyfikatorze, 503, gdy odczyt ocen nie jest skonfigurowany. Metody: [`metody.md`](metody.md),
+złym identyfikatorze, 503, gdy odczyt ocen nie jest skonfigurowany. **Wiek oceny** (drugi
+audyt E9, decyzja właściciela 04.12.2026): API pokazuje tylko ocenę z `as_of` nie starszym niż
+2 h względem zegara aplikacji (oceny powstają co godzinę); starsza daje 404 „Brak aktualnej
+oceny …” i null w przeglądzie, bo stara ocena nie może wyglądać na bieżącą. Metody: [`metody.md`](metody.md),
 sekcja 6; wyniki: [`docs/gates/G9p.md`](../gates/G9p.md).
 
 **Skąd ocena.** Ocen nie liczy api: liczy je worker po dowodach agentów dla pary i pełnej
@@ -123,7 +126,9 @@ tylko wtedy, gdy jest wypełnionym szablonem tej wersji (`Templates.conforms`): 
 mogłoby zapisać dowolny tekst, a interfejs nie może pokazać polecenia kupna. Wiersz o złej
 strukturze jest pomijany (zamiast błędu 500), a błąd odczytu ocen nie psuje przeglądu rynku
 (przegląd wychodzi bez ocen). Ocena z przyszłym `as_of` (dalej niż 5 min) nie zasłania
-prawdziwych. Cache przeglądu jest unieważniany także po `assessment.updated`.
+prawdziwych. Cache przeglądu jest unieważniany także po `assessment.updated`. Od audytów
+E9 API sprawdza też, że powody ryzyka są regułami `risk.yaml` z ich wagą i poziomem, pola
+szablonów mają ścisły format, a adnotacje „Ocena bez agenta …” odpowiadają `missing_agents`.
 
 **Testy.** Schemathesis obejmuje `/assessment` (wcześniej 501); `disclaimer` w 100%
 odpowiedzi z oceną (endpoint i przegląd); teksty odpowiedzi przechodzą kontrolę języka;

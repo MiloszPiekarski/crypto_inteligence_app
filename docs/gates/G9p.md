@@ -38,9 +38,10 @@ poziomy `niskie` 66,0%, `podwyższone` 8,0%, `wysokie` 25,9%; ML w walk-forward 
 Brier 0,2514, ECE 0,0321. Parametry produkcyjne z tego przebiegu (wersja
 `f-a629f7c51d9f052d`) różnią się od przypiętych (`f-a5ec2c6470f1e695`, przebieg 47205605249)
 tylko o dzień danych (ta sama metoda i agent, progi 10,31% wobec 10,30%, wagi kwantyli 98,4
-i 98,2 wobec 98,3 i 98,1), więc **przypięcie zostaje bez zmian** (decyzja właściciela po
-raporcie z 03.12.2026; ponowne przypięcie bez zmiany wyniku tylko zmieniłoby wersję ocen na
-staging). Liczby w sekcji niżej pochodzą z pierwszego przebiegu (podstawa przypięcia).
+i 98,2 wobec 98,3 i 98,1), więc **przypięcie zostaje bez zmian**. Najpierw była to
+interpretacja asystenta (zapisana błędnie jako decyzja właściciela z 03.12.2026, drugi audyt
+E9, D8); **decyzja właściciela 04.12.2026: „przypięcie zostaje”**. Ponowne przypięcie bez
+zmiany wyniku tylko zmieniłoby wersję ocen na staging. Liczby w sekcji niżej pochodzą z pierwszego przebiegu (podstawa przypięcia).
 
 ## Wynik na danych staging (przebieg `ml-report.yml` 47205605249, job `fusion-report`)
 
@@ -210,6 +211,40 @@ odtwarzanie połączenia wyłączone, zastrzeżenie P4 usunięte, uv bez wersji 
 Równoważna: tekst powodu z wartością zastępczą („Kup teraz”) zamiast komunikatu, bo po
 kontroli D2 każdy powód ma komunikat o tym samym kodzie (gałąź nieosiągalna).
 
+## Drugi audyt E9 (04.12.2026)
+
+Drugi niezależny audyt (prośba właściciela 04.12.2026, osobny agent bez kontekstu budowy i bez
+wniosków budującego) na `main` `37a5f39`; pełny raport:
+[`docs/recenzje/E9-audyt-2.md`](../recenzje/E9-audyt-2.md). Werdykt **DO POPRAWY**: G9p zostaje
+zaliczona (kryteria, matematyka do ok. 1e-10, przypięcie i dowód sprawdzone), ale 54 mutacje
+audytora: 46 wykrytych, 7 nierównoważnych przeżyło (raport bramki podawał „29 z 30” –
+trzecia powtórka lekcji o mutacjach budującego). Ustalenia przedstawione właścicielowi przed
+poprawkami; **decyzja właściciela 04.12.2026: „akceptuję wszystko według rekomendacji,
+przypięcie zostaje”**. Poprawki w PR `claude/E9-poprawki-audytu-2`.
+
+| Ustalenie                                                                | Co zrobiono                                                                                                                                                                                                                                                                                                                                                                                              | Test, który bez poprawki pada (mutacja)                                                                                                                                                                                     |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1 wybór najnowszej oceny bez testu, stara ocena pokazywana jako bieżąca | test na Postgresie: dwie oceny ETH zapisane w kolejności T, T − 1 h, odczyt zwraca T (także `latest_all`); API pokazuje tylko ocenę aktualną: `as_of` nie starsze niż 2 h względem zegara aplikacji (decyzja właściciela), inaczej 404 „Brak aktualnej oceny …” i null w przeglądzie; zegar w `create_app` (testy podają stały)                                                                          | `test_reader_returns_newest_assessment_regardless_of_insert_order` (A46), `test_only_current_assessment_is_shown` (0 s i 2 h pokazana, 2 h + 1 s i doba nie; mutacje: bez kontroli wieku, próg 24 h, przegląd bez kontroli) |
+| D1 okno rozszerzające (P4)                                               | test na 600 dniach: każdy fold i parametry produkcyjne dopasowane na wszystkich wierszach znanych w T od pierwszego dnia, liczba wierszy rośnie                                                                                                                                                                                                                                                          | `test_expanding_window_every_fold_learns_from_first_day` (A49: okno przesuwne 365 dni)                                                                                                                                      |
+| D2 Brier P1 na wspólnych wierszach                                       | dane z wierszami tylko `baseline_freq` (z bardzo złą prognozą); wzorzec liczony w teście; na wszystkich wierszach agent dostałby fałszywą przewagę                                                                                                                                                                                                                                                       | `test_rule_p1_brier_on_common_rows_only` (A37)                                                                                                                                                                              |
+| D3 kierunek fuzji bez ważonego agenta w walk-forward                     | `Fitted` z wagą `trend`, wiersz bez `trend`: kierunek None, wiersz poza decyzją                                                                                                                                                                                                                                                                                                                          | `test_walk_forward_direction_none_without_weighted_agent` (A44)                                                                                                                                                             |
+| D4 tabela poziomów ryzyka w raporcie                                     | N, udział, średnie \|r24\| i najniższy r24 liczone w teście z ocen walk-forward                                                                                                                                                                                                                                                                                                                          | `test_risk_level_table_values_by_hand` (A47: zwrot ze znakiem)                                                                                                                                                              |
+| D5 kontrola języka bez polskich znaków i NFD                             | normalizacja NFC, zgłaszanie znaków łączących (kategoria M), każdy wyraz porównywany z listami także po usunięciu polskich znaków (moduł i niezależny słownik testu); przykłady: „Sprawdz”, „Badz ostrozny”, „Zwroc uwage”, NFD „Sprawdź” i „Należy”, „Zamknąć teraz.”, „Wejsc”; szablon z „sprawdz wyniki” odrzucany przy wczytaniu; ograniczenie dopisane w module („rzuć”, „odpuść”, „K u p”, „stop”) | `test_language_control_detects_decisions_and_imperatives` (A14, mutacje: bez porównania bez znaków, bez NFC), `test_template_without_polish_characters_rejected` (A12)                                                      |
+| D6 stan staging                                                          | sprawdzenie właściciela 04.12.2026 ok. 13:10 UTC (sekcja „Stan na staging”): oceny co godzinę, 75% `wysokie` = panika                                                                                                                                                                                                                                                                                    | dokumentacja; dowód: wyniki komend                                                                                                                                                                                          |
+| D7 nieaktualne opisy, test uv                                            | docstring Schemathesis (ocena w teście, nie 501); test: wersja uv w jobach `ml-report` i `fusion-report` = wersja w `services/platform/Dockerfile`; jedna lista Dependabota w `stan-pracy.md` (#150 = 4.34.2; #144, #147, #151 scalone)                                                                                                                                                                  | `test_report_jobs_pin_uv_version` (mutacja: uv w obrazie 0.13.12)                                                                                                                                                           |
+| D8 przypięcie po drugim przebiegu                                        | **decyzja właściciela 04.12.2026**: przypięcie z przebiegu 47205605249 (`f-a5ec2c6470f1e695`) zostaje (wcześniej zapisane jako decyzja z 03.12, co było interpretacją asystenta)                                                                                                                                                                                                                         | –                                                                                                                                                                                                                           |
+| D9 nazwy agentów i adnotacje                                             | API sprawdza, że adnotacje „Ocena bez agenta …” = dokładnie `missing_agents`; nazwy agentów w podpowiedziach (`historical` zamiast „Historyczny”): **ścieżka E12b** (karta E12, mapowanie nazw na etykiety interfejsu; zmiana szablonów teraz podbiłaby ich wersję i ukryła zapisane oceny)                                                                                                              | `test_risk_from_database_must_follow_rules[brak_adnotacji]`, `[adnotacja_bez_braku]` (mutacja: bez kontroli adnotacji)                                                                                                      |
+
+### Mutacje po poprawkach drugiego audytu (04.12.2026)
+
+**14 mutacji, 14 wykrytych** (kod 5 nie wystąpił; przywrócenie sprawdzone SHA-256): 7
+przeżywających mutacji audytora (A12, A14, A37, A44, A46, A47, A49) i 7 nowych (kontrola
+wieku wyłączona, próg 24 h, przegląd bez kontroli wieku, bez kontroli adnotacji, bez
+porównania bez polskich znaków, bez normalizacji NFC – wykryta dopiero po dodaniu przykładu
+„Należy” w NFD, uv w obrazie inny niż w workflow). A30 (VaR jako abs(q05)) audytor uznał za
+praktycznie równoważną (q05 agenta Ryzyko jest ujemne), bez zmiany. Zastrzeżenie (lekcja E7,
+E8, E9): to dalej zestaw budującego, nie dowód pełnego pokrycia.
+
 ## Stan na staging
 
 - **PR #177** (`8158a3e`): CI 47199899583 i `deploy-staging` 47199900201 zielone (moduł
@@ -237,6 +272,20 @@ kontroli D2 każdy powód ma komunikat o tym samym kodzie (gałąź nieosiągaln
   `200e2fe1ac3240eb` (dowody od 02.12.2026 23:00 UTC); prognozy przypiętego teraz
   `abd4ae06f92a38d3` rozliczają się od 04.12.2026 ok. 15:10 UTC (ta sama droga, bez osobnego
   sprawdzenia).
+- **Drugie sprawdzenie właściciela** (04.12.2026 ok. 13:10 UTC, komendy z drugiego audytu E9):
+  przegląd rynku: 20 par z oceną, jedno `as_of` 2026-12-04T13:00:00Z = bieżąca pełna godzina
+  (w pierwszym sprawdzeniu 09:00 UTC, więc oceny przesuwają się co godzinę), `disclaimer`
+  „To nie jest porada inwestycyjna. …”, `best_agent` = 20, poziomy: 5 `niskie`, 15 `wysokie`,
+  reżimy: `crisis` 15, `high_volatility` 4, `range` 1. **Każda z 15 ocen `wysokie` ma jedyny
+  powód `panika`** (reżim `crisis` agenta Reżim), więc 75% wobec 26% w walk-forward to obecny
+  stan rynku według agenta Reżim, nie błąd reguł. Ocena każdej pary: `best_agent/baseline_freq`,
+  `f-a5ec2c6470f1e695`, 7 dowodów, brak brakujących agentów, adnotacje zgodne, `disclaimer`
+  w 20/20. BTC: dowody oceny = dowody 1d z tej samej chwili (7 agentów, 13:00 UTC). Ledger:
+  `live_all_hours.n` 240 (o 80 więcej niż ok. 09:10 UTC, czyli 20 par × 4 godziny bez luki),
+  `live.n` 20, 0 nierozliczalnych; dowód ML BTC z 13:00 UTC z artefaktu `abd4ae06f92a38d3`.
+  Obserwacja: pierwsze wywołanie `/v1/market/overview` w tej serii przekroczyło limit 30 s
+  (`curl` kod 28), kolejne odpowiadały od razu; przyczyna NIESPRAWDZONA (przypuszczalnie
+  zimny cache przeglądu po pełnej godzinie), bez wpływu na G9p.
 - **PR #179** (`6945762`): CI 47309957144 i `deploy-staging` 47309957157 zielone (poprawki
   workera i API na staging; bez migracji i zmian uprawnień).
 

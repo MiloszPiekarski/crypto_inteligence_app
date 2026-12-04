@@ -16,12 +16,17 @@ analizatora morfologicznego (nowa zależność), więc kontrola to zamknięte li
 4. końcówki trybu rozkazującego -uj, -ij, -yj, -aj (z -cie i -my; z listą wyjątków: dzisiaj,
    tutaj, rodzaj, …);
 5. wykrzyknik, znaki niewidoczne (kategoria Unicode Cf, np. znak zerowej szerokości, którym
-   dało się rozbić słowo „Kup” na dwie części) i litery spoza alfabetu łacińskiego
-   z polskimi znakami (np. cyrylica udająca łacinę).
+   dało się rozbić słowo „Kup” na dwie części), znaki łączące (kategoria M, zapis NFD
+   „Sprawdź” jako „Sprawdz” + U+0301; tekst jest najpierw normalizowany do NFC) i litery spoza
+   alfabetu łacińskiego z polskimi znakami (np. cyrylica udająca łacinę).
 
-Ograniczenie (jawne, audyt E9): kontrola nie rozpozna formy rozkazującej ani słowa
+Każdy wyraz jest porównywany z listami także po usunięciu polskich znaków („Sprawdz”,
+„Badz ostrozny”, „Zwroc uwage” są wykrywane jak formy z diakrytykami; drugi audyt E9, D5).
+
+Ograniczenie (jawne, audyty E9): kontrola nie rozpozna formy rozkazującej ani słowa
 decyzyjnego spoza list i końcówek. Przechodzą np. formy rozkazujące innych czasowników
-zakończone na spółgłoskę (np. „rzuć”, „wpłać”, „zarób”), peryfrazy
+zakończone na spółgłoskę (np. „rzuć”, „wpłać”, „zarób”, „odpuść”, „pozostań”, „bierz”),
+słowa rozbite spacjami („K u p”), angielskie słowa spoza listy („stop”), peryfrazy
 („dobrze byłoby…”, „lepiej…”), zwroty bez czasownika („w górę!” bez wykrzyknika) i inne
 języki niż polski i angielskie słowa z listy. Dlatego szablony pisze człowiek i sprawdza je
 też drugi, niezależny słownik w teście G9p, a tekst odczytany z bazy musi być wypełnionym
@@ -162,9 +167,24 @@ _WORD = re.compile(r"[a-ząćęłńóśźż]+")
 _ALLOWED_LETTERS = frozenset("abcdefghijklmnopqrstuvwxyząćęłńóśźż")
 
 
+_FOLD = str.maketrans("ąćęłńóśźż", "acelnoszz")
+
+
+def fold(word: str) -> str:
+    """Wyraz bez polskich znaków (ą → a, ł → l, …)."""
+    return word.translate(_FOLD)
+
+
+_DECISION_WORDS_F = frozenset(fold(w) for w in DECISION_WORDS)
+_DECISION_PREFIXES_F = tuple(fold(p) for p in DECISION_PREFIXES)
+_ADVICE_WORDS_F = frozenset(fold(w) for w in ADVICE_WORDS)
+_ADVICE_PREFIXES_F = tuple(fold(p) for p in ADVICE_PREFIXES)
+_IMPERATIVE_FORMS_F = frozenset(fold(w) for w in IMPERATIVE_FORMS)
+
+
 def _visible(text: str) -> str:
-    """Tekst bez znaków niewidocznych (kategoria Unicode Cf)."""
-    return "".join(c for c in text if unicodedata.category(c) != "Cf")
+    """Tekst w NFC bez znaków niewidocznych (kategoria Unicode Cf)."""
+    return "".join(c for c in unicodedata.normalize("NFC", text) if unicodedata.category(c) != "Cf")
 
 
 def words(text: str) -> list[str]:
@@ -176,17 +196,20 @@ def problems(text: str) -> list[str]:
     found: list[str] = []
     if "!" in text:
         found.append("wykrzyknik")
-    if _visible(text) != text:
+    if any(unicodedata.category(c) == "Cf" for c in text):
         found.append("znak niewidoczny (Unicode Cf)")
+    if any(unicodedata.category(c).startswith("M") for c in unicodedata.normalize("NFC", text)):
+        found.append("znak łączący (Unicode M, zapis NFD)")
     foreign = sorted({c for c in text.lower() if c.isalpha() and c not in _ALLOWED_LETTERS})
     if foreign:
         found.append(f"litery spoza alfabetu: {''.join(foreign)}")
     for w in words(text):
-        if w in DECISION_WORDS or w.startswith(DECISION_PREFIXES):
+        f = fold(w)
+        if f in _DECISION_WORDS_F or f.startswith(_DECISION_PREFIXES_F):
             found.append(f"słowo decyzyjne: {w}")
-        elif w in ADVICE_WORDS or w.startswith(ADVICE_PREFIXES):
+        elif f in _ADVICE_WORDS_F or f.startswith(_ADVICE_PREFIXES_F):
             found.append(f"słowo porady: {w}")
-        elif w in IMPERATIVE_FORMS:
+        elif f in _IMPERATIVE_FORMS_F:
             found.append(f"tryb rozkazujący: {w}")
         elif w not in NOT_IMPERATIVE and w.endswith(IMPERATIVE_ENDINGS):
             found.append(f"tryb rozkazujący (końcówka): {w}")

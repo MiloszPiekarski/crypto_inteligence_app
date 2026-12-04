@@ -14,8 +14,9 @@ z bazy.
 """
 
 import os
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Any, cast
 
 import redis
@@ -73,13 +74,14 @@ def assessments_from_env() -> AssessmentReader | None:
     return PostgresAssessmentReader.from_url(url)
 
 
-def create_app(
+def create_app(  # noqa: PLR0913 (zależności aplikacji jawnie; testy podają atrapy)
     reader: MarketReader | None = None,
     *,
     analysis_reader: AnalysisReader | None = None,
     assessment_reader: AssessmentReader | None = None,
     valkey: cache.Valkey | None = None,
     invalidator: cache.Invalidator | None = None,
+    clock: Callable[[], datetime] | None = None,
 ) -> FastAPI:
     """`valkey` i `invalidator` podają testy; bez nich konfiguracja z `GOATCASH_VALKEY_URL`
     (słuchacz w osobnym wątku startuje i kończy się razem z aplikacją)."""
@@ -123,6 +125,8 @@ def create_app(
         redoc_url=None,
         lifespan=lifespan,
     )
+    # Zegar aplikacji (wiek oceny E9, drugi audyt E9 P1); testy podają stały.
+    app.state.clock = clock if clock is not None else (lambda: datetime.now(UTC))
     app.state.reader = reader if reader is not None else reader_from_env()
     # Dane analizy z bazy tylko wtedy, gdy także dane rynkowe są z bazy (proces api); test
     # z czytnikiem w pamięci bez czytnika analizy dostaje 503, a nie połączenie z bazą.

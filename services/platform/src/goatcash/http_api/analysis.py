@@ -131,6 +131,7 @@ def get_assessment(
     asset_id: AssetId,
     store: Reader,
     data: Assessments,
+    request: Request,
     horizon: Annotated[Horizon, Query(description="horyzont oceny")] = "1d",
 ) -> Assessment:
     """Ostatnia ocena aktywa po fuzji dowodów (E9): kierunek, scenariusze, ryzyko, komunikaty.
@@ -141,9 +142,11 @@ def get_assessment(
     if asset is None:
         raise HTTPException(status_code=404, detail="Nie ma aktywa o tym identyfikatorze.")
     stored = data.latest(asset.symbol, horizon)
-    found = None if stored is None else checked_assessment(stored)
+    found = None if stored is None else checked_assessment(stored, request.app.state.clock())
     if found is None:
-        raise HTTPException(status_code=404, detail="Brak oceny tego aktywa dla horyzontu.")
+        raise HTTPException(
+            status_code=404, detail="Brak aktualnej oceny tego aktywa dla horyzontu."
+        )
     return found
 
 
