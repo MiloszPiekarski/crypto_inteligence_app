@@ -10,6 +10,7 @@ identyfikatory dowodów) nie pochodzi z niego.
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import replace
 
 import pytest
@@ -17,10 +18,12 @@ from fu_helpers import AGENTS, RULES, TEMPLATES, evidence, full_evidence, params
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from goatcash.fusion._impl import walkforward as wf
 from goatcash.fusion.api import (
     Assessment,
     EvidenceIn,
     FusionParams,
+    Row,
     build_assessment,
     fresh_evidence,
     load_templates,
@@ -247,3 +250,69 @@ def test_params_roundtrip_and_version_tamper() -> None:
 
 def test_templates_loaded_once_match_module() -> None:
     assert load_templates(r.code for r in RULES.rules) == TEMPLATES
+
+
+# ---------------------------------------------------------------- audyt E9 (04.12.2026): P2, D5
+
+
+def _js_by_hand(ps: list[float]) -> float:
+    def h(p: float) -> float:
+        return -sum(x * math.log2(x) for x in (p, 1.0 - p) if x > 0)
+
+    return h(sum(ps) / len(ps)) - sum(h(p) for p in ps) / len(ps)
+
+
+def test_live_var_is_minus_q05_of_risk_agent() -> None:
+    """P5: VaR 95% na żywo = −q05 agenta Ryzyko (ta sama definicja co progi z rozgrzewki):
+    q05 −7% przy progu 5% daje `var_wysoki` z wartością 0,07; q25 (−2%) nie gra roli."""
+    risky = (-0.07, -0.02, 0.0, 0.02, 0.07)
+    ev = [e for e in full_evidence(NOW) if e.agent != "risk"]
+    a = assess([*ev, evidence("risk", NOW, q=risky)], p=params(var=0.05))
+    var = [r for r in a.risk.reasons if r.code == "var_wysoki"]
+    assert len(var) == 1
+    assert var[0].value == 0.07
+    assert var[0].threshold == 0.05
+    # odwrotnie: q05 −4% (poniżej progu), a „q25” −6%: tylko q05 decyduje
+    other = (-0.04, -0.06, 0.0, 0.02, 0.07)
+    calm = assess([*ev, evidence("risk", NOW, q=other)], p=params(var=0.05))
+    assert "var_wysoki" not in [r.code for r in calm.risk.reasons]
+
+
+def test_live_disagreement_ignores_baselines_and_matches_walk_forward() -> None:
+    """P6: niezgoda na żywo bez punktów odniesienia, liczona tak samo jak w walk-forward
+    (progi z rozgrzewki mają sens tylko przy tej samej definicji)."""
+    ev = [
+        evidence("trend", NOW, p=0.6),
+        evidence("historical", NOW, p=0.4),
+        evidence("baseline_50", NOW, p=0.5),
+        evidence("baseline_freq", NOW, p=0.99),
+        evidence("risk", NOW, q=quantiles(0.0, 0.02)),
+    ]
+    a = assess(ev)
+    assert a.disagreement is not None
+    assert a.disagreement.n == 2
+    assert a.disagreement.js == pytest.approx(_js_by_hand([0.6, 0.4]), abs=1e-15)
+    assert a.disagreement.spread == pytest.approx(0.1, abs=1e-15)
+    row = Row("BTC", NOW, 0.0, 0, {e.agent: e.p_up for e in ev if e.p_up is not None},
+              {"risk": quantiles(0.0, 0.02)}, None)  # fmt: skip
+    assert wf.row_disagreement(row) == a.disagreement
+
+
+@pytest.mark.parametrize(
+    ("p", "near"), [(0.45, True), (0.55, True), (0.5, True), (0.4499, False), (0.5501, False)]
+)
+def test_coin_flip_hint_on_closed_interval(p: float, near: bool) -> None:
+    """Podpowiedź „blisko rzutu monetą” dla p_up w przedziale domkniętym [45%; 55%]."""
+    ev = [e for e in full_evidence(NOW) if e.agent != "baseline_freq"]
+    a = assess(
+        [*ev, evidence("baseline_freq", NOW, p=p)],
+        p=params(method="best_agent", best="baseline_freq"),
+    )
+    assert a.p_up == p
+    assert ("blisko_rzutu_moneta" in [m.id for m in a.messages]) is near
+
+
+@pytest.mark.parametrize("bad", [1.5, -0.1, float("nan"), float("inf")])
+def test_p_up_outside_unit_interval_rejected(bad: float) -> None:
+    with pytest.raises(ValueError, match=r"p_up poza \[0, 1\]"):
+        fresh_evidence([evidence("trend", NOW, p=bad)], NOW)

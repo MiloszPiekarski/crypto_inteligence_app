@@ -50,6 +50,7 @@ from goatcash.fusion.api import (
     FusionParams,
     PostgresAssessmentReader,
     PostgresAssessmentStore,
+    Reconnecting,
     load_rules,
     load_templates,
 )
@@ -377,3 +378,141 @@ def test_future_assessment_does_not_hide_real_ones(loaded: str, agent_params: Ag
     assert str(stored.body["as_of"]).startswith(_dt(t).strftime("%Y-%m-%dT%H"))
     assert reader.latest_all("1d")["BTC"].body["as_of"] == stored.body["as_of"]
     reader.close()
+
+
+# ---------------------------------------------------------------- audyt E9 (04.12.2026): D1, D5
+
+
+class FailingSink:
+    def save(self, *args: Any, **kwargs: Any) -> bool:
+        raise RuntimeError("awaria zapisu oceny")
+
+
+def test_assessment_error_does_not_block_worker(loaded: str, agent_params: AgentParams) -> None:
+    """Błąd oceny (tu: zapisu) jest liczony i logowany, a dowody wszystkich par są zapisane
+    i każde zdarzenie przetworzone (karta E9: ocena nie wstrzymuje dowodów ani Ledgera)."""
+    first, _ = _bounds()
+    t = first - first % DAY + 66 * DAY
+    worker = _worker(loaded, t + H, agent_params, FUSION)
+    assert worker.assessments is not None
+    worker.assessments.store = FailingSink()
+    saved = [worker.on_features_ready(_ready(p, t)) for p in PAIRS]
+    assert all(n > 0 for n in saved)
+    assert worker.stats.assessment_errors == len(PAIRS)
+    assert worker.stats.assessments == 0
+    n_ev = _admin(
+        loaded, "SELECT count(DISTINCT asset_id) FROM evidence WHERE as_of = %s", (_dt(t),)
+    )
+    assert n_ev == [(len(PAIRS),)]
+
+
+def _named(db_url: str, name: str) -> psycopg.Connection[Any]:
+    return psycopg.connect(ACCOUNT[db_url], autocommit=True, application_name=name)
+
+
+def test_assessment_connections_recover_after_disconnect(
+    loaded: str, agent_params: AgentParams
+) -> None:
+    """Audyt E9 (D1): po zerwaniu połączeń zadania oceny (restart bazy, sieć) worker dalej
+    zapisuje oceny (nowe połączenie i ponowienie), zamiast cicho przestać."""
+    first, _ = _bounds()
+    t = first - first % DAY + 67 * DAY
+    worker = _worker(loaded, t + H, agent_params, FUSION)
+    job = worker.assessments
+    assert job is not None
+    store = PostgresAssessmentStore(connect=lambda: _named(loaded, "ocena-zapis"))
+    dq_db = Reconnecting(lambda: _named(loaded, "ocena-dq"))
+    job.store = store
+    job.dq_status = lambda base, quote: dq_db.run(lambda c: pair_dq_status(c, base, quote))
+    worker.on_features_ready(_ready(BTC, t))
+    assert worker.stats.assessments == 1
+    killed = _admin(
+        loaded,
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+        "WHERE application_name IN ('ocena-zapis', 'ocena-dq')",
+    )
+    assert len(killed) == 2
+    worker.on_features_ready(_ready(ETH, t))
+    assert worker.stats.assessment_errors == 0
+    assert worker.stats.assessments == 2
+    assert store.db.reconnects == 1
+    assert dq_db.reconnects == 1
+
+
+def test_pinned_production_params_end_to_end(loaded: str, agent_params: AgentParams) -> None:
+    """Konfiguracja produkcyjna (przypięte `params.json`: reguła awaryjna, `baseline_freq`)
+    przez workera kontem `goatcash_worker` aż do kontroli w API (audyt E9, uwaga 2)."""
+    from goatcash.fusion.api import load_params  # noqa: PLC0415
+    from goatcash.http_api.assessment import checked_assessment  # noqa: PLC0415
+
+    pinned = load_params()
+    assert pinned is not None
+    assert pinned.method == "best_agent"
+    first, _ = _bounds()
+    t = first - first % DAY + 68 * DAY
+    worker = _worker(loaded, t + H, agent_params, pinned)
+    for p in PAIRS:
+        worker.on_features_ready(_ready(p, t))
+    assert worker.stats.assessments == len(PAIRS)
+    freq = dict(
+        _admin(
+            loaded,
+            "SELECT b.symbol, e.p_up FROM evidence e "
+            "JOIN agents g USING (agent_id) JOIN assets b USING (asset_id) "
+            "WHERE g.name = 'baseline_freq' AND e.as_of = %s",
+            (_dt(t),),
+        )
+    )
+    reader = PostgresAssessmentReader.from_url(loaded)
+    for p in PAIRS:
+        stored = reader.latest(p.base, "1d")
+        assert stored is not None
+        assert stored.body["fusion_version"] == pinned.version
+        assert stored.body["method"] == "best_agent"
+        assert stored.body["source_agent"] == "baseline_freq"
+        assert stored.body["p_up"] == freq[p.base]
+        shown = checked_assessment(stored)
+        assert shown is not None, p.base
+        assert shown.disclaimer.startswith("To nie jest porada inwestycyjna.")
+    reader.close()
+
+
+@pytest.mark.parametrize(
+    ("statuses", "worst"),
+    [
+        (("ok", "stale"), "stale"),
+        (("degraded", "stale"), "stale"),
+        (("ok", "degraded"), "degraded"),
+        (("stale", "down"), "down"),
+        (("ok", "ok"), "ok"),
+    ],
+)
+def test_pair_dq_status_is_worst_of_exchanges(
+    loaded: str, statuses: tuple[str, str], worst: str
+) -> None:
+    """Audyt E9 (D5): status DQ pary = najgorszy z giełd w porządku ok < degraded < stale <
+    down (nie alfabetycznie: dla ok + stale „min” dałby ok)."""
+    with psycopg.connect(loaded, autocommit=True) as admin, admin.transaction():
+        admin.execute(
+            "INSERT INTO assets (symbol, name) VALUES ('DQX', 'DQX') ON CONFLICT DO NOTHING"
+        )
+        admin.execute(
+            "DELETE FROM dq_status WHERE instrument_id IN (SELECT instrument_id FROM instruments "
+            "WHERE symbol = 'DQX/USDT')"
+        )
+        admin.execute("DELETE FROM instruments WHERE symbol = 'DQX/USDT'")
+        for exchange, status in zip(("okx", "bybit"), statuses, strict=True):
+            admin.execute(
+                "INSERT INTO instruments (exchange, symbol, kind, base_asset_id, quote_asset_id) "
+                "SELECT %s, 'DQX/USDT', 'spot', b.asset_id, q.asset_id FROM assets b, assets q "
+                "WHERE b.symbol = 'DQX' AND q.symbol = 'USDT'",
+                (exchange,),
+            )
+            admin.execute(
+                "INSERT INTO dq_status (dataset, instrument_id, status, completeness, last_ts) "
+                "SELECT 'candles_1h', instrument_id, %s, 1, now() FROM instruments "
+                "WHERE exchange = %s AND symbol = 'DQX/USDT'",
+                (status, exchange),
+            )
+    with _conn(loaded) as conn:
+        assert pair_dq_status(conn, "DQX", "USDT") == worst

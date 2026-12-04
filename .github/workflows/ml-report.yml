@@ -92,6 +92,9 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
+          # wersja uv przypięta (dowody G8p i G9p nie zależą od najnowszego wydania; audyt E9,
+          # D6); ta sama co w obrazie `services/platform/Dockerfile` w chwili przypięcia
+          version: "0.13.9"
           enable-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -123,7 +126,8 @@ jobs:
     needs: dane
     runs-on: ubuntu-latest
     # Model ML jak w jobie `ml-report` (ok. 40 min) + walk-forward agentów E7 (ok. 11 min);
-    # sama fuzja to sekundy. Czas na danych staging: NIESPRAWDZONY przed pierwszym przebiegiem.
+    # sama fuzja to sekundy. Pierwszy przebieg na danych staging (47205605249, 03.12.2026):
+    # 65 min (raport: 3856 s obliczeń), więc limit 120 min zostawia zapas.
     timeout-minutes: 120
     permissions: {}
     steps:
@@ -132,6 +136,9 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
+          # wersja uv przypięta (dowody G8p i G9p nie zależą od najnowszego wydania; audyt E9,
+          # D6); ta sama co w obrazie `services/platform/Dockerfile` w chwili przypięcia
+          version: "0.13.9"
           enable-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

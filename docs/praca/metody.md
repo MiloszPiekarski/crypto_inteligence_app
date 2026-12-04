@@ -385,11 +385,141 @@ bazowa, a wartość dodana modelu ogranicza się do zakresu zmian (kwantyle).
 szereg czasowy nie spełnia; jeden horyzont (24 h), bez retreningu w czasie zbioru zamkniętego,
 bez testu istotności różnic (Diebold-Mariano), bez SHAP i MLflow (ścieżka produktu).
 
-## 6. Fuzja ocen, ocena ryzyka i podpowiedzi (E9, G9p) ⬜
+## 6. Fuzja ocen, ocena ryzyka i podpowiedzi (E9, G9p) ⏳
 
-Regresja logistyczna na prognozach agentów (walk-forward) z regułą awaryjną; niezgoda
-agentów (entropia, rozrzut); reguły oceny ryzyka; szablony komunikatów i podpowiedzi
-(bez porady inwestycyjnej).
+Stan: kod w PR #177 i #178 (domknięcie i poprawki audytu w PR 3 E9); wyniki na danych
+staging z przebiegu `ml-report.yml` 47205605249 (job `fusion-report`) w `docs/gates/G9p.md`;
+dowód G9p po drugim przebiegu na `main`. Decyzje właściciela 03.12.2026 (P1–P12 i decyzje po
+raporcie): karta E9 w roadmapie. Kod: `goatcash.fusion`.
+
+**Wejście.** Dla pary i chwili `as_of` (pełna godzina UTC) dowody agentów E7 i E8 z horyzontem
+24 h: `p_up` (Trend, Reżim, Historyczny, `ml_forecaster`, punkty odniesienia), kwantyle
+q05–q95 (Ryzyko, Historyczny, ML), reżim (`regime_view` agenta Reżim), oraz najgorszy status
+jakości danych instrumentów pary (E4). **Świeżość:** ocena w chwili `as_of` używa wyłącznie
+dowodów z tym samym `as_of`; agent bez takiego dowodu trafia do adnotacji „Ocena bez agenta …”
+i nigdy nie jest zastępowany dowodem wcześniejszym. Bez żadnego aktualnego dowodu oceny nie
+ma.
+
+**Wybór agentów (P1) i najlepszy agent (P3).** Agent z `p_up` (bez punktów odniesienia)
+wchodzi do fuzji w foldzie od chwili T, gdy na jego prognozach poza próbą z wynikiem znanym
+w T Brier jest niższy od Briera `baseline_freq` (częstość wzrostów z historii) na wspólnych
+(aktyw, dzień) o co najmniej 0,001 (próg przewagi z E8), przy co najmniej 30 wierszach.
+Najlepszy agent = wybrany o najniższym Brierze; gdy nikt nie przekracza progu, najlepszy =
+`baseline_freq`. Próg nie jest testem istotności, tylko zabezpieczeniem przed ogłaszaniem
+przewagi z różnicy na czwartym miejscu po przecinku.
+
+**Rdzeń fuzji (P2).** Regresja logistyczna bez wyrazu wolnego na logitach `p_up` wybranych
+agentów z wagami nieujemnymi (pula logarytmiczna):
+z = Σ_a w_a · logit(p_a), rdzeń = σ(z), w_a ∈ [0; 10], logit(p) = ln(p / (1 − p)) z p obciętym
+do [10⁻⁶; 1 − 10⁻⁶]. Wagi minimalizują średni log-loss (L-BFGS-B z ograniczeniami, SciPy).
+Brak wyrazu wolnego i wagi ≥ 0 dają dwie właściwości wymagane przez G9p: gdy wszyscy agenci
+są po jednej stronie 0,5, rdzeń też; agent z wagą 0 nie zmienia wyniku. Agent bez aktualnego
+dowodu nie ma składnika (jak logit 0,5 = 0). Gdy nikt nie wchodzi, rdzeń = 0,5 i fuzja to sama
+kalibracja, czyli częstość wzrostów z fragmentu kalibracji.
+
+**Kalibracja (P2).** Regresja izotoniczna (algorytm PAV, ta sama implementacja co w E8)
+rdzenia na osobnym fragmencie: ostatnie 20% dni z wynikiem znanym w T, rozłączne z częścią
+uczącą wag (purging 24 h: wiersz uczący ma wynik znany przed początkiem fragmentu); wynik
+obcięty do [0,01; 0,99]. Kalibracja jest niemalejąca, ale może przesunąć wynik przez 0,5
+(częstość bazowa ≠ 0,5), dlatego właściwość „zgodni agenci → ta sama strona” sprawdzamy na
+rdzeniu, a dla wyniku końcowego: przedział [0, 1] i monotoniczność względem rdzenia
+(interpretacja kryterium zapisana w karcie E9).
+
+**Reguła awaryjna (P3).** Walk-forward porównuje Brier fuzji z Brierem najlepszego agenta
+(wybieranego w każdym foldzie tak samo) na wspólnych ocenianych wierszach. Gdy fuzja jest
+ściśle gorsza, ocena łączna = `p_up` najlepszego agenta (metoda `best_agent`), a podpowiedź
+mówi to wprost; bez aktualnego dowodu tego agenta nie ma oceny kierunku (null, z adnotacją).
+
+**Niezgoda (P6).** Dla agentów z aktualnym `p_up` (bez punktów odniesienia, niezależnie od
+wag): rozrzut = odchylenie standardowe populacyjne `p_up`, entropia = dywergencja
+Jensena-Shannona rozkładów Bernoulliego JS = H(p̄) − (1/n) Σ H(p_i) w bitach,
+H(p) = −p log₂ p − (1 − p) log₂(1 − p). JS = 0 przy pełnej zgodzie, rośnie z rozbieżnością;
+liczona dla co najmniej 2 agentów.
+
+**Kwantyle oceny (P6).** Każdy z 5 kwantyli kontraktu (q05, q25, q50, q75, q95) to dolna
+mediana ważona kwantyli agentów (Ryzyko, Historyczny, ML) z wagą 1/pinball z części uczącej;
+waga 0, gdy agent nie jest lepszy od klimatologii (kwantyli zwrotów części uczącej); bez
+agenta z wagą: klimatologia. Potem korekta conformal (CQR, jak w E8) przedziałów q25–q75
+(α = 0,5) i q05–q95 (α = 0,1) na fragmencie kalibracji i porządkowanie. Przy wagach
+z przebiegu na danych staging (Ryzyko 98,3, ML 98,1, Historyczny 0) dolna mediana ważona
+dwóch agentów wybiera agenta o większej wadze, więc kwantyle oceny na żywo to kwantyle
+agenta Ryzyko z korektą conformal (ML tylko bez aktualnego dowodu Ryzyka).
+
+**Walk-forward fuzji (P4).** Prognozy poza próbą: agenci E7 z ich walk-forward (parametry
+foldu z danych znanych na jego początku), `ml_forecaster` z walidacji foldów E8 i zbioru
+zamkniętego modelu rozwojowego (nigdy z artefaktu produkcyjnego); łączenie na (aktyw, dzień
+o 00:00 UTC), więc okna 24 h są rozłączne. Rozgrzewka 365 dni, ponowne dopasowanie co 91 dni,
+okno rozszerzające. Sześć warstw ochrony przed zaglądaniem w przyszłość, każda z osobnym
+testem: wybór agentów i najlepszego agenta tylko z wyników znanych w T; wagi tylko z części
+uczącej; kalibracja i korekta conformal tylko na fragmencie kalibracji; wagi kwantyli
+i klimatologia tylko z części uczącej; progi ryzyka tylko z rozgrzewki; ocena dnia d
+parametrami z T ≤ d. Parametry produkcyjne: ta sama procedura na wszystkich prognozach poza
+próbą znanych w granicy danych, zapisane w `fusion/config/params.json` z hashem świec,
+commitem i ID przebiegu; wersja fuzji = skrót SHA-256 treści parametrów.
+
+**Ocena ryzyka (P5, reguły w YAML).** Odpowiednik Risk Governora bez bota, reguły
+wersjonowane w `fusion/config/risk.yaml`. Wejścia z chwili oceny: status DQ pary, reżim
+(`crisis` = panika), VaR 95% na 24 h agenta Ryzyko (−q05), niezgoda JS. Progi VaR i JS:
+90. percentyl z okresu rozgrzewki fuzji (dni, których raport nie ocenia). Powody krytyczne:
+DQ `stale` albo `down`, panika; zwykłe: DQ `degraded`, DQ nieznany, VaR powyżej progu,
+niezgoda powyżej progu, brak danych do reguły (brak reżimu, VaR albo niezgody). Poziom
+`wysokie`: co najmniej 1 powód krytyczny albo 2 zwykłe; `podwyższone`: 1 zwykły; `niskie`:
+żaden. Ocena zapisuje poziom, listę powodów (kod, waga) i wersję reguł.
+
+**Komunikaty i podpowiedzi (F-37).** Szablony bez LLM w `fusion/config/messages.yaml`
+(16 szablonów: ostrzeżenie dla każdego powodu ryzyka, podpowiedzi o metodzie, o szansie
+wzrostu blisko 50%, o zakresie scenariuszy q05–q95 i o brakujących agentach), wypełniane
+liczbami po polsku (przecinek, minus U+2212). Kontrola języka (`fusion/_impl/language.py`)
+odrzuca szablon i wypełniony tekst ze słowami decyzyjnymi (z odmianami: kup-, sprzeda-,
+wejd-, zamkn-, inwest-, pozycj-, lewar-, long, short), słowami porady („warto”, „należy”,
+„powinien…”), formami rozkazującymi (lista form i końcówek z wyjątkami) i wykrzyknikiem.
+Zgłaszane są też znaki niewidoczne (Unicode Cf, np. znak zerowej szerokości rozbijający
+słowo) i litery spoza alfabetu (np. cyrylica udająca łacinę). Ograniczenie zapisane
+w module: forma spoza list i końcówek przejdzie kontrolę (bez analizatora morfologicznego,
+P7); dlatego test G9p sprawdza szablony także drugim, niezależnym słownikiem, a pola
+szablonów mają ścisły format (symbol, nazwy agentów, liczby), więc w wartości pola nie da się
+umieścić zdania. Każda odpowiedź z oceną (endpoint oceny i przegląd rynku) ma pole
+`disclaimer` z informacją, że to nie jest porada inwestycyjna (ten sam tekst co baner
+w makietach E12a). Tekst komunikatu zapisany w bazie API pokazuje tylko wtedy, gdy jest
+wypełnionym szablonem tej wersji, a powody ryzyka są regułami z ich wagą, z ostrzeżeniem
+o tym samym kodzie i z poziomem wynikającym z powodów (inaczej ocena jest pomijana).
+
+**Zapis i udostępnienie.** Worker po dowodach agentów dla (para, `as_of`) liczy ocenę
+i zapisuje ją w `assessments` (idempotentnie: klucz aktyw, kwotowanie, horyzont, `as_of`,
+wersja fuzji) razem ze zdarzeniem `assessment.updated` v2 w outboksie w jednej transakcji.
+API: `GET /v1/assets/{id}/assessment` (ostatnia ocena 24 h z powodami ryzyka, komunikatami,
+niezgodą, brakującymi agentami i wersjami) i skrót oceny w `/v1/market/overview`.
+
+**Wyniki (03.12.2026, przebieg `ml-report.yml` 47205605249, granica danych
+2026-12-03 00:00 UTC; 20 par, 21 320 wierszy (aktyw, dzień) z prognozami poza próbą
+2024-01-02 – 2026-12-02, oceniane 14 020 od 2025-01-01, 8 foldów).** W żadnym foldzie żaden
+agent nie przekroczył progu przewagi (najbliżej: Reżim i Trend, różnica od −0,0006 do +0,0001;
+ML od −0,0013 do −0,0022; Historyczny ok. −0,007), więc fuzja to sama kalibracja: Brier
+0,2507 wobec 0,2498 najlepszego agenta (`baseline_freq`) → **reguła awaryjna, ocena łączna
+= `baseline_freq`**. Fuzja przegrywa, bo stała kalibracji z ostatnich 20% dni (fragment
+kalibracji) jest gorszym oszacowaniem częstości wzrostów niż częstość z całej historii
+znanej w T. ECE oceny łącznej 0,0286; 74% ocen w przedziale 45–55%. Kwantyle oceny: pinball
+0,00949 wobec 0,00967 klimatologii (−1,9%), pokrycie q05–q95 89,9% (nominalnie 90%),
+q25–q75 50,9% (50%); Historyczny ma wagę 0 we wszystkich foldach. Ocena ryzyka (bez reguł DQ,
+bo historyczne statusy DQ nie są zapisane): `niskie` 66,0%, `podwyższone` 8,1%, `wysokie`
+25,9% ocen; średnie |r24| odpowiednio 2,53%, 3,50% i 3,52%, czyli wyższy poziom idzie
+w parze z większymi zmianami ceny. Panika (Reżim = `crisis`) w 25% ocen; definicja bez zmian
+po obejrzeniu wyników (zmiana byłaby dopasowaniem reguły do danych, na których raportujemy).
+Niezgoda powyżej progu w 8,8% ocen. Wniosek zgodny z E7 i E8: łączenie agentów, z których
+żaden nie ma przewagi w kierunku 24 h, nie tworzy przewagi; wartość dodana oceny to opis
+ryzyka i zakresu zmian, nie kierunek.
+
+**Weryfikacja.** Matematyka wobec wzorców niezależnych (ułamki dokładne, `Decimal`,
+scikit-learn, SciPy) do 1e-9; właściwości w Hypothesis; każda warstwa walk-forward z testem,
+który pada po jej osłabieniu; niezależny audyt (68 mutacji audytora, po poprawkach wszystkie
+18 przeżywających wykrywane): `docs/gates/G9p.md`, sekcja „Audyt E9”.
+
+**Ograniczenia.** Kryterium „Brier fuzji ≤ najlepszy agent” nie blokuje (ścieżka pracy);
+reguła awaryjna jest wyborem jednej metody dla całego okresu, nie per reżim (Hedge per reżim:
+produkt). Progi ryzyka z jednego roku rozgrzewki (2024); reguły DQ w walk-forward
+nieocenione. Kontrola języka oparta na listach (bez morfologii). Hiperparametry ML wybrano
+na tych samych foldach (lekkie zawyżenie wyników ML). Bez ablacji, udziału Shapleya, Indeksu
+Gotowości i Radaru (produkt).
 
 ## 7. Testowanie strategii (E11, G11p) ⬜
 

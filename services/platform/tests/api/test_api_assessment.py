@@ -241,3 +241,77 @@ def test_ml_metrics_use_pinned_block() -> None:
     assert body["walk_forward"]["brier"] == pinned["metrics"]["brier"]
     assert body["walk_forward"]["experimental"] is pinned["experimental"]
     assert body["walk_forward_period"] == pinned["period"]
+
+
+def _panic_message() -> dict[str, str]:
+    return {"id": "panika", "kind": "ostrzeżenie", "text": TEMPLATES.by_id["panika"].text}
+
+
+def _tampered(kind: str) -> StoredAssessment:
+    good = assessments().latest("BTC", "1d")
+    assert good is not None
+    body = dict(good.body)
+    reasons = [dict(r) for r in good.risk_reasons]
+    warnings = [m for m in body["messages"] if m["kind"] == "ostrzeżenie"]
+    hints = [m for m in body["messages"] if m["kind"] != "ostrzeżenie"]
+    if kind == "obcy_kod":  # powód spoza risk.yaml (np. przejęty worker)
+        reasons.append({"code": "kupuj_teraz", "severity": "krytyczny"})
+        body["risk_level"] = "wysokie"
+    elif kind == "zly_poziom":  # panika (krytyczny) przy poziomie `niskie`
+        reasons = [{"code": "panika", "severity": "krytyczny"}]
+        body["messages"] = [_panic_message(), *hints]
+        body["risk_level"] = "niskie"
+    elif kind == "zla_waga":
+        reasons = [{"code": "panika", "severity": "zwykly"}]
+        body["messages"] = [_panic_message(), *hints]
+        body["risk_level"] = "podwyższone"
+    elif kind == "ostrzezenie_bez_powodu":
+        body["messages"] = [*warnings, _panic_message(), *hints]
+    elif kind == "powod_bez_ostrzezenia":
+        reasons.append({"code": "panika", "severity": "krytyczny"})
+        body["risk_level"] = "wysokie"
+    elif kind == "powtorzony_powod":
+        reasons = [{"code": "panika", "severity": "krytyczny"}] * 2
+        body["messages"] = [_panic_message(), _panic_message(), *hints]
+        body["risk_level"] = "wysokie"
+    return StoredAssessment(body, reasons)
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "obcy_kod",
+        "zly_poziom",
+        "zla_waga",
+        "ostrzezenie_bez_powodu",
+        "powod_bez_ostrzezenia",
+        "powtorzony_powod",
+    ],
+)
+def test_risk_from_database_must_follow_rules(kind: str) -> None:
+    """Audyt E9 (D2): powody ryzyka z bazy = reguły `risk.yaml` z ich wagą, każdy
+    z ostrzeżeniem o tym samym kodzie, poziom = `level_of(powody)`; inaczej ocena nie trafia
+    do użytkownika (404 w `/assessment`, null w przeglądzie)."""
+    app = create_app(
+        reader(),
+        analysis_reader=analysis(),
+        assessment_reader=InMemoryAssessmentReader([_tampered(kind)]),
+    )
+    c = TestClient(app)
+    r = cast(Response, c.get(f"/v1/assets/{BTC}/assessment"))  # pyright: ignore[reportUnknownMemberType]
+    assert r.status_code == 404
+    overview = cast(Response, c.get("/v1/market/overview")).json()  # pyright: ignore[reportUnknownMemberType]
+    btc = next(i for i in overview["items"] if i["asset"]["symbol"] == "BTC")
+    assert btc["assessment"] is None
+
+
+def test_untampered_risk_is_shown() -> None:
+    """Kontrola testu wyżej: ta sama ocena bez zmian przechodzi."""
+    good = assessments().latest("BTC", "1d")
+    assert good is not None
+    c = TestClient(create_app(reader(), assessment_reader=InMemoryAssessmentReader([good])))
+    r = cast(Response, c.get(f"/v1/assets/{BTC}/assessment"))  # pyright: ignore[reportUnknownMemberType]
+    assert r.status_code == 200
+    reasons = r.json()["risk"]["reasons"]
+    texts = {str(m["id"]): m["text"] for m in r.json()["messages"]}
+    assert all(x["text"] == texts[x["code"]] for x in reasons)

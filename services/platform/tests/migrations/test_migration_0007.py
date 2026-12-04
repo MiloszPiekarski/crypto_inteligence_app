@@ -154,6 +154,23 @@ def test_0007_up_constraints_down_and_refusals(db_url: str) -> None:
     execute(db_url, "DELETE FROM assessments")
     alembic(db_url, "0006", down=True)
     assert not (NEW & columns(db_url, "assessments"))
+    # schemat 0006 przywrócony w całości (audyt E9, D5): p_up znów NOT NULL, bez ograniczeń
+    # i indeksu 0007
+    assert execute(
+        db_url,
+        "SELECT is_nullable FROM information_schema.columns "
+        "WHERE table_name = 'assessments' AND column_name = 'p_up'",
+    ) == [("NO",)]
+    assert (
+        execute(
+            db_url,
+            "SELECT conname FROM pg_constraint WHERE conrelid = 'assessments'::regclass "
+            "AND conname IN ('assessments_horizon', 'assessments_evidence', "
+            "'assessments_source', 'assessments_quantiles')",
+        )
+        == []
+    )
+    assert execute(db_url, "SELECT 1 FROM pg_indexes WHERE indexname = 'assessments_key'") == []
     # W dół i z powrotem w górę na pustej tabeli: bez błędów.
     alembic(db_url, "head")
     assert columns(db_url, "assessments") >= NEW

@@ -26,6 +26,16 @@ from goatcash.ledger.api import (
     pinball,
 )
 
+# Zastrzeżenia z decyzji P4 i P10 (karta E9; audyt E9, D4): każdy raport je zawiera.
+ML_CAVEAT = (
+    "Zastrzeżenie (P4): hiperparametry modelu ML wybrano na tych samych foldach walidacji"
+    " (siatka 8 kombinacji), z których pochodzą jego prognozy poza próbą, co lekko zawyża"
+    " wyniki ML."
+)
+ML_VS_G8P = (
+    "Liczby mogą nieco różnić się od raportu G8p (P10): tu połączona próba poza próbą (foldy"
+    " i zbiór zamknięty, od początku walidacji), w G8p sam zbiór zamknięty."
+)
 SECTIONS: tuple[str, ...] = (
     "## 1. Dane i prognozy poza próbą",
     "## 2. Foldy fuzji",
@@ -292,7 +302,8 @@ def render(  # noqa: PLR0913 (opis przebiegu jawnie)
         f"Agenci z `p_up`: {', '.join(f'`{a}`' for a in agents_p)}; z kwantylami:"
         f" {', '.join(f'`{a}`' for a in agents_q)}. Prognozy agentów E7 z ich walk-forward"
         " (parametry foldu z danych znanych na jego początku), `ml_forecaster` z walidacji foldów"
-        " E8 i zbioru zamkniętego modelu rozwojowego (nigdy z artefaktu produkcyjnego).",
+        " E8 i zbioru zamkniętego modelu rozwojowego (nigdy z artefaktu produkcyjnego). "
+        + ML_CAVEAT,
         f"Rozgrzewka fuzji {result.config.warmup_days} dni (do {utc(result.eval_start_ms)}),"
         f" ponowne dopasowanie co {result.config.refit_days} dni, fragment kalibracji"
         f" {pct(result.config.cal_share, 0)} dni znanych w T, próg przewagi"
@@ -340,7 +351,10 @@ def render(  # noqa: PLR0913 (opis przebiegu jawnie)
         f" {ml_block['metrics']['n']}, Brier {f(ml_block['metrics']['brier'])} (baseline_freq"
         f" {f(ml_block['brier_baseline_freq'])}), ECE {f(ml_block['metrics']['ece'])},"
         f" pinball {f(ml_block['metrics']['pinball'], 5)}. Blok `walk_forward` do"
-        " `/v1/agents/ml_forecaster/metrics` (plik `agents/config/ml_walkforward.json`):",
+        " `/v1/agents/ml_forecaster/metrics` (plik `agents/config/ml_walkforward.json`). "
+        + ML_CAVEAT
+        + " "
+        + ML_VS_G8P,
         "",
         "```json",
         json.dumps(ml_block, sort_keys=True, indent=2, ensure_ascii=False),

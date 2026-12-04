@@ -148,6 +148,20 @@ class Assessment:
     disclaimer: str
 
 
+def risk_var(quantiles: Quantiles5 | None) -> float | None:
+    """VaR 95% na 24 h z kwantyli agenta Ryzyko: −q05 zwrotu logarytmicznego (P5).
+
+    Jedna definicja dla oceny na żywo i dla progów z walk-forward (audyt E9, P2)."""
+    return None if quantiles is None else -quantiles[0]
+
+
+def agents_disagreement(p_up: Mapping[str, float]) -> Disagreement | None:
+    """Niezgoda agentów (P6): `p_up` agentów bez punktów odniesienia, w kolejności nazw.
+
+    Jedna definicja dla oceny na żywo i dla progów z walk-forward (audyt E9, P2)."""
+    return disagreement([v for a, v in sorted(p_up.items()) if a not in BASELINES])
+
+
 def fresh_evidence(evidence: Sequence[EvidenceIn], as_of_ms: int) -> dict[str, EvidenceIn]:
     """Dowody z chwili oceny (horyzont 24 h), jeden na agenta; starsze są pomijane."""
     out: dict[str, EvidenceIn] = {}
@@ -224,8 +238,8 @@ def build_assessment(  # noqa: PLR0913 (wejścia oceny jawnie)
     regime_ev = fresh.get(REGIME_AGENT)
     regime = None if regime_ev is None else regime_ev.regime_view
     risk_ev = fresh.get(RISK_AGENT)
-    var_95 = None if risk_ev is None or risk_ev.quantiles is None else -risk_ev.quantiles[0]
-    dis = disagreement([v for a, v in sorted(p.items()) if a not in BASELINES])
+    var_95 = risk_var(None if risk_ev is None else risk_ev.quantiles)
+    dis = agents_disagreement(p)
     risk = assess_risk(
         RiskInputs(dq_status, regime, var_95, None if dis is None else dis.js),
         rules,

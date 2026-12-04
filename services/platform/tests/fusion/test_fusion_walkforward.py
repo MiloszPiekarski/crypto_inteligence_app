@@ -392,3 +392,166 @@ def test_split_known_is_disjoint_in_time(rows: list[Row]) -> None:
     assert cal
     assert max(r.day for r in fit) + DAY_MS <= cal_start <= min(r.day for r in cal)
     assert len(fit) + len(cal) == len(seen)
+
+
+# ---------------------------------------------------------------- audyt E9 (04.12.2026): P1, D5
+# Warstwy i reguły, których osłabienie przeżyło zestaw bramki (mutacje audytora M09, M17, M21,
+# M22, M24, M64–M67). Wzorce liczone w teście, bez funkcji testowanego modułu.
+
+TAUS = (0.05, 0.25, 0.50, 0.75, 0.95)  # poziomy kwantyli kontraktu, zapisane w teście
+
+
+def _percentile(values: Sequence[float], p: float) -> float:
+    """Percentyl z interpolacją liniową (definicja numpy „linear”), pętla na kartce."""
+    xs = sorted(values)
+    pos = p * (len(xs) - 1)
+    lo = math.floor(pos)
+    return xs[lo] + (xs[min(lo + 1, len(xs) - 1)] - xs[lo]) * (pos - lo)
+
+
+def _pinball_by_hand(q: Sequence[float], r: float) -> float:
+    losses = [max(t * (r - v), (t - 1.0) * (r - v)) for t, v in zip(TAUS, q, strict=True)]
+    return sum(losses) / len(losses)
+
+
+def _js_by_hand(ps: Sequence[float]) -> float:
+    def h(p: float) -> float:
+        return -sum(x * math.log2(x) for x in (p, 1.0 - p) if x > 0)
+
+    return h(sum(ps) / len(ps)) - sum(h(p) for p in ps) / len(ps)
+
+
+def test_production_params_fitted_at_data_cutoff(rows: list[Row], result: FusionResult) -> None:
+    """P1 „na żywo ta sama reguła na całej historii”: parametry produkcyjne w chwili granicy
+    danych, ze wszystkich wierszy znanych w niej (nie z początku ostatniego foldu)."""
+    until = day(DAYS)
+    prod = result.production
+    assert prod.t_ms == until > result.folds[-1].t_ms
+    assert same_fit(prod, fit_at(rows, until, **kw(rows)))
+    seen = [r for r in rows if r.day + DAY_MS <= until]
+    cal_days = sorted({r.day for r in seen})[
+        -math.ceil(CFG.cal_share * len({r.day for r in seen})) :
+    ]
+    assert prod.n_fit == sum(1 for r in seen if r.day + DAY_MS <= cal_days[0])
+    assert prod.n_fit + prod.n_cal == len(seen)
+
+
+def test_best_p_is_forecast_of_fold_best_agent(result: FusionResult) -> None:
+    """P3: `best_p` = prognoza agenta wybranego w foldzie (nie `baseline_freq`), a Brier
+    decyzji o regule awaryjnej liczony w teście z `row.p[najlepszy agent foldu]`."""
+    best = [f.best for f in result.folds]
+    assert any(b != "baseline_freq" for b in best), best  # dane z agentem z przewagą
+    pairs: list[tuple[float, float, int]] = []
+    for s in result.scored:
+        agent = best[s.fold]
+        assert s.best == agent
+        assert s.best_p == s.row.p.get(agent)
+        if s.fused is not None and agent in s.row.p:
+            pairs.append((s.fused, s.row.p[agent], s.row.y))
+    b_b = sum((b - y) ** 2 for _, b, y in pairs) / len(pairs)
+    assert result.decision_n == len(pairs)
+    assert abs((result.decision_brier_best or 0.0) - b_b) < 1e-12
+
+
+def _q_rows(n: int) -> list[Row]:
+    rets = [(-1) ** i * 0.01 * (1 + i % 5) for i in range(n)]
+    return [
+        Row(
+            "BTC",
+            day(i),
+            r,
+            1 if r > 0 else 0,
+            {},
+            {
+                # dobry: przedziały wokół zwrotu dnia; zły: klimatologia przesunięta o 5 pkt proc.
+                "good": (r - 0.02, r - 0.005, r, r + 0.005, r + 0.02),
+                "bad": (0.03, 0.04, 0.05, 0.06, 0.08),
+            },
+            None,
+        )
+        for i, r in enumerate(rets)
+    ]
+
+
+def test_quantile_weight_zero_when_not_better_than_climatology() -> None:
+    """P6: waga kwantyli = 1/pinball tylko agenta lepszego od klimatologii, inaczej 0."""
+    rs = _q_rows(40)
+    clim = tuple(_percentile([r.ret for r in rs], t) for t in TAUS)
+    w = wf.quantile_weights(rs, ["good", "bad"], clim, 30)  # type: ignore[arg-type]
+    pin_good = sum(_pinball_by_hand(r.q["good"], r.ret) for r in rs) / len(rs)
+    pin_bad = sum(_pinball_by_hand(r.q["bad"], r.ret) for r in rs) / len(rs)
+    pin_clim = sum(_pinball_by_hand(clim, r.ret) for r in rs) / len(rs)
+    assert pin_good < pin_clim < pin_bad  # kontrola danych testu
+    assert w["good"] == pytest.approx(1.0 / pin_good, rel=1e-12)
+    assert w["bad"] == 0.0
+    assert wf.quantile_weights(rs[:29], ["good"], clim, 30) == {"good": 0.0}  # type: ignore[arg-type]
+
+
+def test_climatology_levels_are_contract_quantiles() -> None:
+    rs = _q_rows(21)
+    expected = [_percentile([r.ret for r in rs], t) for t in TAUS]
+    assert wf.climatology(rs) == pytest.approx(expected, abs=1e-15)
+
+
+def test_conformal_offsets_by_hand_on_assessment_quantiles() -> None:
+    """P6 „jak E8”: korekta CQR na kwantylach oceny (mediana ważona agentów, nie
+    klimatologia), α = 0,5 dla q25–q75 i α = 0,1 dla q05–q95; k-ta najmniejsza wartość
+    E_i = max(lo − r, r − hi), k = ⌈(1 − α)(n + 1)⌉."""
+    rets = [0.031, -0.012, 0.004, -0.027, 0.018, 0.0, -0.006, 0.022, -0.04]
+    rs = [
+        Row(
+            "BTC", day(i), r, 1 if r > 0 else 0, {}, {"risk": (-0.03, -0.01, 0.0, 0.01, 0.03)}, None
+        )
+        for i, r in enumerate(rets)
+    ]
+    clim = (-0.5, -0.2, 0.0, 0.2, 0.5)  # celowo inna niż kwantyle agenta
+    off = wf.conformal_offsets(rs, {"risk": 1.0}, clim)  # type: ignore[arg-type]
+
+    def kth(lo: float, hi: float, alpha: float) -> float:
+        scores = sorted(max(lo - r, r - hi) for r in rets)
+        k = math.ceil((1 - alpha) * (len(rets) + 1))
+        return scores[k - 1]
+
+    assert off["q25-q75"] == pytest.approx(kth(-0.01, 0.01, 0.5), abs=1e-15)
+    assert off["q05-q95"] == pytest.approx(kth(-0.03, 0.03, 0.1), abs=1e-15)
+    assert off["q25-q75"] != off["q05-q95"]
+
+
+def test_split_known_calibration_days_round_up() -> None:
+    """P2: fragment kalibracji = ⌈20% dni⌉ (251 dni → 51, nie 50)."""
+    rs = [Row("BTC", day(i), 0.01, 1, {}, {}, None) for i in range(251)]
+    fit, cal, cal_start = split_known(rs, 0.2)
+    assert len({r.day for r in cal}) == 51
+    assert cal_start == day(200)
+    # wynik dnia 199 jest znany dokładnie w cal_start (purging 24 h), dni 200–250 to kalibracja
+    assert len(fit) == 200
+    assert len(fit) + len(cal) == 251
+
+
+def test_rule_p1_advantage_exactly_at_margin_is_selected() -> None:
+    """P1 „co najmniej 0,001”: przewaga równa progowi wchodzi (porównanie ≥, nie >)."""
+    stats = {"a": wf.AgentStat("a", 30, 0.249, 0.25)}
+    at = FusionConfig(margin=stats["a"].advantage)
+    assert select_agents(stats, at) == ("a",)
+    above = FusionConfig(margin=math.nextafter(stats["a"].advantage, 1.0))
+    assert select_agents(stats, above) == ()
+
+
+def test_row_disagreement_ignores_baselines_by_hand() -> None:
+    """P6: niezgoda tylko agentów z `p_up` bez punktów odniesienia (także w progach z
+    rozgrzewki); punkt odniesienia daleko od agentów nie zmienia wyniku."""
+    row = Row(
+        "BTC",
+        day(0),
+        0.0,
+        0,
+        {"trend": 0.6, "historical": 0.4, "baseline_50": 0.5, "baseline_freq": 0.99},
+        {"risk": (-0.07, -0.02, 0.0, 0.02, 0.07)},
+        None,
+    )
+    d = wf.row_disagreement(row)
+    assert d is not None
+    assert d.n == 2
+    assert d.js == pytest.approx(_js_by_hand([0.6, 0.4]), abs=1e-15)
+    assert d.spread == pytest.approx(0.1, abs=1e-15)
+    assert wf.row_var(row) == 0.07  # VaR 95% = −q05 agenta Ryzyko

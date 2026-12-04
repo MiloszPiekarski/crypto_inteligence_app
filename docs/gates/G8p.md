@@ -65,10 +65,13 @@ Poprzedni dowód (02.12.2026, przed poprawkami audytu): CI 46924572580 i `ml-rep
   z `as_of` 2026-12-03T15:00:00Z, `model_version` i `facts.artifact_id` = `abd4ae06f92a38d3`,
   kwantyle zgodne z `facts` (q05 ≤ q10 ≤ q25, q75 ≤ q90 ≤ q95), `p_up` 0,493–0,505.
   Poprzedni artefakt `200e2fe1ac3240eb` zostaje na wolumenie (skrypt niczego nie usuwa;
-  wycofanie = przypięcie poprzedniego artefaktu). NIESPRAWDZONE (do pierwszego PR E9):
-  ciągłość publikacji godzina po godzinie (API pokazuje tylko ostatni dowód; potrzebne
-  drugie sprawdzenie po kolejnej pełnej godzinie) i rozliczenie prognoz modelu w Ledgerze
-  (najwcześniej 24 h po pierwszym dowodzie, od 04.12.2026 ok. 14:10 UTC).
+  wycofanie = przypięcie poprzedniego artefaktu). Ciągłość publikacji (sprawdzenia
+  właściciela w rozmowie E9, publiczne API, cztery pary): dowody `ml_forecaster` z `as_of`
+  2026-12-03T21:00:00Z (sprawdzenie 21:37 UTC) i 2026-12-03T23:00:00Z (23:21 UTC), artefakt
+  `abd4ae06f92a38d3`, kwantyle zgodne z `facts`; API pokazuje tylko ostatni dowód, więc
+  pojedyncze godziny między sprawdzeniami pokaże dopiero Ledger. Rozliczenie prognoz modelu
+  w Ledgerze: NIESPRAWDZONE (najwcześniej 24 h po pierwszym dowodzie, od 04.12.2026 ok.
+  14:10 UTC; wynik w `docs/gates/G9p.md`, sekcja „Stan na staging”).
 
 ## Decyzje właściciela 01.12.2026
 

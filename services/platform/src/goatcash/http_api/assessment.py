@@ -1,9 +1,11 @@
 """Ocena aktywa w kontrakcie API (E9): budowa z zapisanej oceny i kontrola spójności.
 
 Ocena z bazy trafia do użytkownika tylko wtedy, gdy każdy komunikat jest wypełnionym
-szablonem tej wersji (`Templates.conforms`: znany szablon, ten sam rodzaj, tekst opisowy, bez
-adresów) i wiersz ma pełną strukturę kontraktu; inaczej API traktuje ją jak brak oceny
-(404 w `/assessment`, null w przeglądzie) i zapisuje błąd w logu (recenzja kont E9: U2, U3).
+szablonem tej wersji (`Templates.conforms`: znany szablon, ten sam rodzaj, pola w ścisłym
+formacie, tekst opisowy), powody ryzyka są regułami `risk.yaml` z ich wagą i z komunikatem
+ostrzegawczym o tym samym kodzie, poziom ryzyka wynika z powodów (`level_of`) i wiersz ma
+pełną strukturę kontraktu; inaczej API traktuje ją jak brak oceny (404 w `/assessment`, null
+w przeglądzie) i zapisuje błąd w logu (recenzja kont E9: U2, U3; audyt E9: D2).
 Informacja o braku porady (`disclaimer`) pochodzi z tych samych szablonów co komunikaty.
 """
 
@@ -13,7 +15,7 @@ import logging
 
 from pydantic import ValidationError
 
-from goatcash.fusion.api import StoredAssessment, load_rules, load_templates
+from goatcash.fusion.api import Reason, StoredAssessment, level_of, load_rules, load_templates
 from goatcash.http_api.schemas import (
     Assessment,
     Disagreement,
@@ -25,7 +27,9 @@ from goatcash.http_api.schemas import (
 )
 
 log = logging.getLogger("goatcash.api.assessment")
-TEMPLATES = load_templates(r.code for r in load_rules().rules)
+RULES = load_rules()
+TEMPLATES = load_templates(r.code for r in RULES.rules)
+SEVERITY = {r.code: r.severity for r in RULES.rules}
 DISCLAIMER = TEMPLATES.disclaimer
 
 
@@ -37,7 +41,7 @@ def assessment_model(stored: StoredAssessment) -> Assessment:
         RiskReason(
             code=str(r["code"]),
             severity=r["severity"],
-            text=texts.get(str(r["code"]), str(r["code"])),
+            text=texts[str(r["code"])],
         )
         for r in stored.risk_reasons
     ]
@@ -66,12 +70,33 @@ def assessment_model(stored: StoredAssessment) -> Assessment:
     )
 
 
+def check_risk(stored: StoredAssessment) -> None:
+    """Powody ryzyka = reguły `risk.yaml` (kod i waga), każdy z komunikatem ostrzegawczym
+    o tym samym kodzie, ostrzeżenia tylko dla powodów, poziom = `level_of(powody)`."""
+    b = stored.body
+    reasons: list[Reason] = []
+    for r in stored.risk_reasons:
+        code, severity = str(r["code"]), r["severity"]
+        if SEVERITY.get(code) != severity:
+            raise ValueError(f"powód ryzyka {code!r} ({severity!r}) spoza reguł risk.yaml")
+        reasons.append(Reason(code, severity, "", None, None))
+    codes = [r.code for r in reasons]
+    if len(set(codes)) != len(codes):
+        raise ValueError("powtórzony powód ryzyka")
+    warnings = sorted(str(m["id"]) for m in b["messages"] if m["kind"] == "ostrzeżenie")
+    if warnings != sorted(codes):
+        raise ValueError(f"ostrzeżenia {warnings} ≠ powody ryzyka {sorted(codes)}")
+    if b["risk_level"] != level_of(reasons, RULES):
+        raise ValueError(f"poziom ryzyka {b['risk_level']!r} niezgodny z powodami {codes}")
+
+
 def checked_assessment(stored: StoredAssessment) -> Assessment | None:
     """Ocena do pokazania albo None, gdy nie przeszła kontroli (log błędu)."""
     try:
         for m in stored.body["messages"]:
             if not TEMPLATES.conforms(str(m["id"]), str(m["kind"]), str(m["text"])):
                 raise ValueError(f"komunikat {m['id']!r} spoza szablonów")
+        check_risk(stored)
         return assessment_model(stored)
     except (KeyError, TypeError, ValueError, ValidationError) as exc:
         log.error("ocena %s pominięta: %s", stored.body.get("assessment_id"), exc)

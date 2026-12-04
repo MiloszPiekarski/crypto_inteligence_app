@@ -1,0 +1,256 @@
+# Bramka pracy G9p (E9, ścieżka pracy inżynierskiej): raport
+
+- **Status:** kod, testy i raport gotowe; G9p w macierzy `gate` (`ci-ok`) od PR 3 E9.
+  Dowód mixed `G9p.passed.json` powstaje po scaleniu PR 3: job „8 bramka G9p (ubuntu-latest)”
+  w przebiegu `ci.yml` na `main` + zielony job `fusion-report` w przebiegu `ml-report.yml` na
+  tym samym albo nowszym commicie `main` (blok `evidence` w `gates/G9p.yaml`).
+- **PR-y etapu** (podział zaakceptowany 03.12.2026): #177 (moduł `fusion`, raport, job
+  `fusion-report`, bramka; `8158a3e`), #178 (przypięcie parametrów, migracja 0007,
+  `assessment.updated` v2, worker, API, konta bazy; `b76e11f`), PR 3 `claude/E9-domkniecie`
+  (poprawki audytu, G9p w `ci-ok`, dokumentacja zamknięcia).
+- **Kryteria (`testy.md`, sekcja 3a, wiersz G9p; ADR-0008):** matematyka fuzji zgodna
+  z ręcznym przeliczeniem do 1e-9; właściwości (zgodni agenci → wynik po tej samej stronie,
+  agent z wagą 0 bez wpływu, wynik w [0, 1]); tabela przypadków reguł oceny ryzyka 100%
+  zgodna; brak dowodu agenta → ocena z adnotacją, nigdy z nieaktualnym dowodem; raport Brier
+  fuzji vs najlepszy agent (reguła awaryjna, gdy fuzja gorsza); 0 szablonów z trybem
+  rozkazującym albo słowami decyzyjnymi. Wymagania F-09, F-15, F-16 i F-37
+  (`docs/wymagania.yaml`).
+- **Definicja automatu:** [`gates/G9p.yaml`](../../gates/G9p.yaml), uruchomienie
+  `make gate G=9p`; w CI job „8 bramka G9p” w `gate-next` od PR #177, w macierzy `gate`
+  (`ci-ok`) od PR 3.
+- **Wszystkie chwile w UTC** (decyzja właściciela P12).
+
+## Dowód (G9p.passed.json)
+
+Uzupełniany w PR z dowodem po scaleniu PR 3 (CI na `main` + drugi przebieg `ml-report.yml`
+na `main`, zgoda właściciela 04.12.2026: „daje zgody na wszystko”).
+
+## Wynik na danych staging (przebieg `ml-report.yml` 47205605249, job `fusion-report`)
+
+Przebieg na `main` `8158a3e` (03.12.2026, zgoda właściciela: „tak na ml-report”), job
+`fusion-report` 65 min (w tym walk-forward ML i agentów E7 na tej samej migawce świec), hash
+świec `a7f02669…4b45`, granica danych 2026-12-03 00:00 UTC. Pełny raport (9 sekcji) w logu
+i podsumowaniu joba; liczby niżej przepisane z raportu.
+
+- **Dane:** 21 320 wierszy (aktyw, dzień o 00:00 UTC) z prognozami poza próbą, 20 par,
+  2024-01-02 – 2026-12-02; agenci z `p_up`: `baseline_50`, `baseline_freq`, `historical`,
+  `ml_forecaster`, `regime`, `trend`; z kwantylami: `historical`, `ml_forecaster`, `risk`.
+  Rozgrzewka do 2025-01-01 00:00 UTC; ocenianych wierszy 14 020 w 8 foldach po 91 dni.
+- **Wybór agentów (P1):** w żadnym foldzie żaden agent nie przekroczył progu przewagi 0,001
+  nad `baseline_freq`. Przewaga (Brier `baseline_freq` − Brier agenta) w foldach: `regime`
+  od −0,0001 do +0,0001, `trend` od −0,0006 do −0,0003, `ml_forecaster` od −0,0022 do
+  −0,0013, `historical` od −0,0084 do −0,0068. Fuzja = sama kalibracja (częstość wzrostów
+  z fragmentu kalibracji), najlepszy agent (P3) = `baseline_freq` w każdym foldzie.
+- **Brier (sekcja 3 raportu, N = 14 020):** fuzja 0,2507, najlepszy agent (walk-forward)
+  0,2498 → **reguła awaryjna: TAK**, ocena łączna = `baseline_freq`. Pozostali: `baseline_50`
+  0,2500, `regime` 0,2499, `trend` 0,2503, `ml_forecaster` 0,2510, `historical` 0,2569.
+  Przyczyna: stała kalibracji z ostatnich 20% dni jest gorszym oszacowaniem częstości
+  wzrostów niż częstość z całej historii znanej w T.
+- **Kalibracja oceny łącznej (fuzja):** ECE 0,0286 (≤ 0,05), log-loss 0,6946; 74,0% ocen
+  w przedziale 45–55%. Liczby dotyczą fuzji; na żywo działa reguła awaryjna, więc ocena
+  kierunku = `baseline_freq` (częstość wzrostów aktywa z historii, Brier 0,2498).
+- **Kwantyle oceny:** pinball 0,00949 wobec 0,00967 klimatologii foldu (−1,9%); pokrycie
+  q05–q95 89,9% (nominalnie 90%), q25–q75 50,9% (50%). Wagi 1/pinball: `historical` 0 we
+  wszystkich foldach (nie lepszy od klimatologii), `ml_forecaster` i `risk` prawie równe
+  (ok. 91–104).
+- **Ocena ryzyka:** progi z rozgrzewki (2024-01-02 – 2025-01-01 00:00 UTC, 7300 wierszy,
+  90. percentyl): VaR 95% 10,30%, niezgoda JS 0,01440 bitu. Poziomy: `niskie` 66,0%
+  (średnie |r24| 2,53%), `podwyższone` 8,1% (3,50%), `wysokie` 25,9% (3,52%). Powody:
+  `panika` 3553, `niezgoda_wysoka` 1229, `var_wysoki` 685, braki danych po 1. Reguły DQ
+  w walk-forward nieocenione (historyczne statusy DQ nie są zapisane; sprawdza je tabela
+  przypadków).
+- **Niezgoda:** 14 019 ocen z co najmniej 2 agentami z `p_up`; średni rozrzut 3,63 pkt proc.,
+  średnia JS 0,00547 bitu, powyżej progu 8,8%.
+- **Parametry produkcyjne** (sekcja 8): wersja fuzji `f-a5ec2c6470f1e695`, metoda
+  `best_agent`, najlepszy agent `baseline_freq`, wagi `{}`, progi jak wyżej, wagi kwantyli
+  `ml_forecaster` 98,1 i `risk` 98,3; przypięte bez zmian w `fusion/config/params.json`
+  (PR #178, decyzja właściciela 03.12.2026).
+- **Zastrzeżenie P4:** hiperparametry modelu ML wybrano na tych samych foldach walidacji
+  (siatka 8 kombinacji), z których pochodzą jego prognozy poza próbą, co lekko zawyża wyniki
+  ML (zdanie w sekcjach 1 i 9 raportu od PR domknięcia; przebieg 47205605249 go jeszcze nie
+  miał, drugi przebieg ma).
+- **Model ML w walk-forward** (sekcja 9, blok `walk_forward` w
+  `/v1/agents/ml_forecaster/metrics`, plik `agents/config/ml_walkforward.json`): N = 21 320,
+  Brier 0,2514 (`baseline_freq` 0,2499), ECE 0,0327, pinball 0,00983, pokrycie q05–q95 90,2%,
+  q25–q75 50,3%. Liczby nieco inne niż w raporcie G8p (zbiór zamknięty, N = 3640, Brier
+  0,2497): tu połączona próba poza próbą od 2024 (P10).
+
+**Wniosek (uczciwie):** łączenie agentów, z których żaden nie ma przewagi w kierunku 24 h,
+nie tworzy przewagi; ocena łączna kierunku to częstość wzrostów z historii, a podpowiedź
+mówi to użytkownikowi wprost („Żaden agent nie przewidywał kierunku w 24 h lepiej niż
+częstość wzrostów z historii …”). Wartość dodana oceny E9 to opis ryzyka (poziom i powody),
+zakres scenariuszy (kwantyle z pokryciem bliskim nominalnemu) i jawna niezgoda agentów.
+Panika w 25% ocenianych dni (poziom `wysokie` w 26% ocen): definicja bez zmian (decyzja
+właściciela po raporcie: zmiana po obejrzeniu wyników byłaby dopasowaniem reguły do danych,
+na których raportujemy). Zastrzeżenie P4: hiperparametry ML wybrano na tych samych foldach
+(8 kombinacji), co lekko zawyża wyniki ML.
+
+## Decyzje właściciela 03.12.2026
+
+Pełny zapis: karta E9 w `docs/dokumentacja/roadmapa.md`. Skrót: (P1) wejście fuzji: Brier
+niższy od `baseline_freq` o ≥ 0,001 przy ≥ 30 wierszach, bez agenta = sama kalibracja;
+(P2) rdzeń: regresja logistyczna na logitach bez wyrazu wolnego, wagi ≥ 0, kalibracja
+izotoniczna na ostatnich 20% dni, właściwości na rdzeniu; (P3) najlepszy agent tą samą
+regułą, bez agenta z przewagą = `baseline_freq`, fuzja „gorsza” = ściśle większy Brier;
+(P4) job `fusion-report`, prognozy poza próbą, dowód mixed; (P5) reguły ryzyka i progi
+z rozgrzewki; (P6) niezgoda i kwantyle; (P7) test słownikowy bez analizatora
+morfologicznego; (P8) konta bazy z recenzentem; (P9) migracja 0007 i kontrakty v2;
+(P10) blok `walk_forward` ML; (P11) audyt; (P12) wszystkie chwile w UTC. Po raporcie:
+przypięcie bez zmian, reguła paniki bez zmian, migracja 0007 w dół na pustej tabeli.
+
+## Co powstało (moduł `goatcash.fusion`, interfejs `goatcash.fusion.api`)
+
+| Plik (`services/platform/src/goatcash/fusion/`) | Zawartość                                                                                                                                                                            |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `_impl/core.py`                                 | rdzeń (pula logarytmiczna, dopasowanie L-BFGS-B z wagami w [0; 10]), kalibracja izotoniczna, niezgoda (rozrzut, JS w bitach), dolna mediana ważona, korekta conformal                |
+| `_impl/walkforward.py`                          | wiersze (aktyw, dzień) z rozliczeń Ledgera, reguły P1 i P3, foldy (rozgrzewka 365 dni, co 91 dni), 6 warstw ochrony, progi ryzyka, decyzja o regule awaryjnej, parametry produkcyjne |
+| `_impl/risk.py`, `config/risk.yaml`             | reguły oceny ryzyka (wersja 1): 9 reguł, poziomy `niskie`, `podwyższone`, `wysokie` + powody                                                                                         |
+| `_impl/language.py`                             | kontrola języka: słowa decyzyjne i porady, formy i końcówki trybu rozkazującego z wyjątkami, wykrzyknik                                                                              |
+| `_impl/messages.py`, `config/messages.yaml`     | 16 szablonów (ostrzeżenia = kody reguł, podpowiedzi), informacja o braku porady, liczby po polsku, `conforms` (tekst z bazy = wypełniony szablon)                                    |
+| `_impl/assessment.py`                           | `FusionParams` (wersja = skrót SHA-256 treści), ocena aktywa tylko z aktualnych dowodów, kierunek (`fusion` albo `best_agent`), kwantyle, ryzyko, komunikaty                         |
+| `_impl/store.py`, `_impl/job.py`                | zapis oceny i `assessment.updated` v2 w jednej transakcji (outbox, idempotencja), odczyt dla API, zadanie oceny w workerze                                                           |
+| `_impl/report.py`, `__main__.py`                | raport Markdown (9 sekcji, UTC), `python -m goatcash.fusion report` od świec (kod 1 przy niepełnym raporcie)                                                                         |
+| `config/params.json`                            | przypięte parametry fuzji z przebiegu 47205605249                                                                                                                                    |
+
+Poza modułem: migracja 0007 (`assessments` z parą, metodą, ryzykiem, komunikatami, niezgodą,
+brakującymi agentami, wersjami i kluczem idempotencji), kontrakt `assessment.updated` v2
+z przykładami, worker (`agents`: ocena po dowodach pary i chwili, status DQ z bazy,
+przekaźnik outbox z `assessment.updated`), API (`/v1/assets/{id}/assessment`, skrót oceny
+i `disclaimer` w `/v1/market/overview`, unieważnianie cache po `assessment.updated`, blok
+`walk_forward` w `/v1/agents/ml_forecaster/metrics`), OpenAPI i klient TS, konta bazy
+(`goatcash_worker`: INSERT na 19 kolumnach `assessments` i SELECT na `assessments`,
+`dq_status`, `instruments`; `goatcash_api`: SELECT na `assessments`; niezależna recenzja
+`docs/recenzje/E9-recenzja-konta-ocen.md`), job `fusion-report` w `ml-report.yml`,
+`gates/G9p.yaml`, cele `make fusion-*-test`.
+
+## Sprawdzenia (gates/G9p.yaml)
+
+| Sprawdzenie         | Testy                                                         | Co dokładnie                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fusion-math`       | `tests/fusion/test_fusion_math.py`                            | rdzeń w ułamkach dokładnych (`Fraction`) i `Decimal` (50 cyfr) do 1e-9; wagi vs `LogisticRegression` (scikit-learn) i warunki KKT (w ≥ 0); kalibracja vs `IsotonicRegression`; niezgoda vs `statistics.pstdev` i `scipy.spatial.distance.jensenshannon`; mediana ważona vs definicja; korekta conformal                                                                                                                |
+| `fusion-properties` | `test_fusion_properties.py`                                   | Hypothesis: zgodni agenci → rdzeń po tej samej stronie 0,5; agent z wagą 0 bez wpływu (także w walk-forward); wynik w [0, 1] i niemalejący względem rdzenia                                                                                                                                                                                                                                                            |
+| `risk-rules`        | `test_fusion_risk.py`                                         | tabela przypadków pisana ręcznie; wszystkie 320 kombinacji wejść vs reguły zapisane niezależnie w teście; granice progów (równy = nie powyżej); walidacja `risk.yaml`                                                                                                                                                                                                                                                  |
+| `freshness`         | `test_fusion_assessment.py`, `test_fusion_store.py`           | brak dowodu agenta → ocena z adnotacją; dowód z innej chwili pomijany (Hypothesis: ocena z pełnej listy = ocena z samych aktualnych); informacja o braku porady w 100% ocen; ładunek zgodny ze schematem v2                                                                                                                                                                                                            |
+| `templates`         | `test_fusion_messages.py`, `tests/api/test_api_assessment.py` | 0 szablonów ze słowami decyzyjnymi albo trybem rozkazującym (słownik testu niezależny od modułu); kontrola języka: przykłady złe wykryte (także znaki niewidoczne i obce litery), opisowe przepuszczone; baner = makiety E12a; API: `disclaimer` w 100% odpowiedzi z oceną, tekst z bazy tylko jako szablon z polami w ścisłym formacie, powody ryzyka = reguły z wagą i poziomem                                      |
+| `walk-forward`      | `test_fusion_walkforward.py`                                  | osobny test każdej warstwy (wybór agentów, wagi, kalibracja, kwantyle, progi ryzyka, ocena dnia, parametry produkcyjne w granicy danych; atrapy zapisują wiersze uczące, „wyrocznia” zna wynik od dnia T); reguły P1 i P3 z granicami; reguła awaryjna (`decide`, `best_p` agenta foldu); CQR, klimatologia i wagi kwantyli liczone w teście                                                                           |
+| `report`            | `test_fusion_report.py`                                       | 9 sekcji, decyzja zgodna z liczbami, chwile w UTC, usunięcie sekcji wykryte; metryki = Ledger E7; blok ML; CLI od świec: ML tylko poza próbą                                                                                                                                                                                                                                                                           |
+| `assessment-db`     | `tests/agents/test_agent_assessment_db.py`                    | Postgres z Timescale (testcontainers): worker kontem `goatcash_worker` z prawdziwego skryptu, `assessment.updated` v2 zgodne ze schematem, idempotencja, ocena wskazuje tylko dowody ze swojej chwili, najgorszy status DQ z bazy, odczyt API = zdarzenie, przypięte parametry produkcyjne do kontroli API, błąd oceny nie blokuje dowodów, połączenia oceny odtwarzane po zerwaniu; na macOS pominięte (brak Dockera) |
+
+Testy poza bramką (w `ci-ok`): migracja 0007 (`tests/migrations/test_migration_0007.py`),
+kontrakt (`test_event_schemas.py`), Schemathesis z `/assessment`, cache, konta bazy
+(`test_api_role_script.py`, `test_writer_role_script.py`), worker (`test_worker_cli.py`).
+
+## Mutacje
+
+Zestaw budującego (nie niezależny): PR #177 **48 z 48 wykrytych** (po poprawce testu logitu:
+M02 przeżyła pierwszy przebieg), PR #178 **19 z 19** (filtr przyszłego `as_of`, kontrola
+szablonów, pomijanie złego wiersza, odporność przeglądu, `disclaimer` w ocenie i przeglądzie,
+cache, identyfikatory dowodów przy duplikacie, CHECK kwantyli i migracja w dół,
+`source_agent`, publikacja `assessment.updated`, najgorszy status DQ, blok ML, uprawnienia
+kont); recenzent kont: 16 własnych. Kod 5 pytest („brak testów”) nie był liczony jako
+wykrycie. Niezależny zestaw audytora (68 mutacji) i mutacje po poprawkach: sekcja „Audyt E9”.
+
+## Audyt E9 (04.12.2026)
+
+Niezależny audyt (osobny agent bez kontekstu budowy, decyzja P11) na `main` `b76e11f`; pełny
+raport: [`docs/recenzje/E9-audyt.md`](../recenzje/E9-audyt.md). Werdykt **DO POPRAWY**:
+kryteria G9p spełnione, liczby raportu i przypięte parametry poprawne (porównane z logiem
+przebiegu 47205605249), ale część warstw walk-forward i definicji wejść ryzyka bez testu,
+który pada po ich osłabieniu (68 mutacji audytora: 48 z 66 nierównoważnych wykrytych), oraz
+luki w kontroli prezentacji. Właściciel 04.12.2026: „nie pytaj tylko rób”; wszystko
+poprawione w PR domknięcia.
+
+| Ustalenie                                                          | Co zrobiono                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Test, który bez poprawki pada (mutacja audytora albo nowa)                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1a parametry produkcyjne w chwili granicy danych                  | test: `production` = `fit_at(wiersze, until)`, liczba wierszy części uczącej liczona w teście, chwila późniejsza niż ostatni fold                                                                                                                                                                                                                                                                                                                                   | `test_production_params_fitted_at_data_cutoff` (M21)                                                                                                                                                                                                                                                     |
+| P1b `best_p` z agenta P3 foldu                                     | dane, w których P3 wybiera agenta innego niż `baseline_freq`; Brier decyzji z `row.p[najlepszy agent foldu]` liczony w teście                                                                                                                                                                                                                                                                                                                                       | `test_best_p_is_forecast_of_fold_best_agent` (M22)                                                                                                                                                                                                                                                       |
+| P1c waga 0 kwantyli agenta nie lepszego od klimatologii            | agent „dobry” i „zły” (klimatologia przesunięta), pinball i klimatologia liczone w teście                                                                                                                                                                                                                                                                                                                                                                           | `test_quantile_weight_zero_when_not_better_than_climatology` (M17)                                                                                                                                                                                                                                       |
+| P1d, P1e korekta conformal na kwantylach oceny, α 0,5 i 0,1        | statystyka pozycyjna liczona pętlą na 9 wierszach, klimatologia celowo inna niż kwantyle agenta                                                                                                                                                                                                                                                                                                                                                                     | `test_conformal_offsets_by_hand_on_assessment_quantiles` (M64, M65)                                                                                                                                                                                                                                      |
+| P1f poziomy klimatologii; ⌈20%⌉ dni kalibracji                     | percentyl liczony pętlą na poziomach kontraktu; 251 dni → 51 dni kalibracji                                                                                                                                                                                                                                                                                                                                                                                         | `test_climatology_levels_are_contract_quantiles` (M24), `test_split_known_calibration_days_round_up` (M67)                                                                                                                                                                                               |
+| P2 definicje wejść ryzyka (VaR, niezgoda) na żywo i w walk-forward | jedna definicja w kodzie (`risk_var`: −q05 agenta Ryzyko; `agents_disagreement`: bez punktów odniesienia), używana przez ocenę na żywo i progi z rozgrzewki; testy z wartościami liczonymi w teście i test zgodności obu dróg                                                                                                                                                                                                                                       | `test_live_var_is_minus_q05_of_risk_agent` (M28), `test_live_disagreement_ignores_baselines_and_matches_walk_forward` (M29, M66), `test_row_disagreement_ignores_baselines_by_hand`                                                                                                                      |
+| D1 błąd oceny nie blokuje workera; zerwane połączenia oceny        | test na Postgresie z zapisem rzucającym wyjątek (dowody wszystkich par zapisane, błędy policzone); połączenia zadania oceny (zapis i status DQ) odtwarzane po `OperationalError`/`InterfaceError` z jednym ponowieniem (`Reconnecting`; zapis idempotentny, więc ponowienie nie dubluje)                                                                                                                                                                            | `test_assessment_error_does_not_block_worker` (M52), `test_assessment_connections_recover_after_disconnect` (`pg_terminate_backend`; mutacja: bez odtwarzania)                                                                                                                                           |
+| D2 powody ryzyka z bazy                                            | API pokazuje ocenę tylko, gdy każdy powód jest regułą `risk.yaml` z jej wagą, ma ostrzeżenie o tym samym kodzie (i odwrotnie), powody się nie powtarzają, a poziom = `level_of(powody)`; opis powodu tylko z komunikatu                                                                                                                                                                                                                                             | `test_risk_from_database_must_follow_rules` (6 przypadków: obcy kod, zły poziom, zła waga, ostrzeżenie bez powodu, powód bez ostrzeżenia, powtórzenie; M51 i 4 nowe mutacje)                                                                                                                             |
+| D3 kontrola języka                                                 | listy rozszerzone (zakup, dokup, odsprzeda, wyprzeda, nabyć, pozbyć, wyjść, shortować, buy, sell, hold; bądź, miej, zwróć, zmień, zostaw, patrz, licz, skup, przyjrzyj …; końcówki -yj), znaki niewidoczne (Unicode Cf) zgłaszane i usuwane przed analizą, litery spoza alfabetu zgłaszane; pola szablonów w ścisłym formacie (`FIELD_PATTERNS`: symbol, nazwy agentów, liczby), pole bez formatu odrzucane przy wczytaniu; ograniczenie opisane dokładnie w module | wszystkie przykłady audytu w `test_language_control_detects_decisions_and_imperatives` (M38 „Sprzedać teraz.”), `test_invisible_and_foreign_characters_flagged_and_stripped`, przypadki pól w `test_message_from_database_must_be_rendered_template`, `test_loading_rejects_field_without_strict_format` |
+| D4 zastrzeżenia P4 i P10                                           | zdanie P4 w sekcji 1 i 9 raportu, zdanie P10 w sekcji 9 (stałe w `report.py`) i w tym raporcie                                                                                                                                                                                                                                                                                                                                                                      | `test_report_states_p4_and_p10_caveats` (mutacja: zdanie usunięte z sekcji 1)                                                                                                                                                                                                                            |
+| D5 granice                                                         | testy: przewaga równa progowi wchodzi; 45% i 55% to „blisko rzutu monetą”; `p_up` 1,5, −0,1, NaN, ∞ odrzucone; migracja w dół przywraca `p_up NOT NULL` i usuwa ograniczenia i indeks 0007; status DQ pary dla ok + stale, degraded + stale, ok + degraded, stale + down                                                                                                                                                                                            | `test_rule_p1_advantage_exactly_at_margin_is_selected` (M09), `test_coin_flip_hint_on_closed_interval` (M32), `test_p_up_outside_unit_interval_rejected` (M68), test migracji 0007 (M56), `test_pair_dq_status_is_worst_of_exchanges` (M54)                                                              |
+| D6 dokumentacja i powtarzalność                                    | stan staging po PR #178 (sekcja niżej, `stan-pracy.md`), komentarz czasu joba (65 min), wersja uv przypięta w jobach `ml-report` i `fusion-report` (0.13.9, jak obraz) z testem                                                                                                                                                                                                                                                                                     | `test_report_jobs_pin_uv_version` (mutacja: bez `version`)                                                                                                                                                                                                                                               |
+| uwaga: kwantyle na żywo                                            | zapis niżej („Uproszczenia”): przy wagach 98,3 (`risk`) i 98,1 (`ml_forecaster`) dolna mediana ważona dwóch agentów wybiera agenta o większej wadze, więc kwantyle oceny = kwantyle agenta Ryzyko + korekta conformal (ML tylko bez dowodu Ryzyka)                                                                                                                                                                                                                  | –                                                                                                                                                                                                                                                                                                        |
+| uwaga: test bazy tylko metodą `fusion`                             | test workera kontem `goatcash_worker` z przypiętymi parametrami produkcyjnymi (`best_agent`, `baseline_freq`) aż do kontroli w API                                                                                                                                                                                                                                                                                                                                  | `test_pinned_production_params_end_to_end`                                                                                                                                                                                                                                                               |
+| uwaga: ECE sekcji 4 dotyczy fuzji                                  | opis w „Wyniku” wyżej: ECE 0,0286 to fuzja (nieużywana na żywo); na żywo ocena = `baseline_freq`, którego kalibracja to częstość wzrostów z historii                                                                                                                                                                                                                                                                                                                | –                                                                                                                                                                                                                                                                                                        |
+| uwaga: status DQ z chwili przetwarzania                            | zapis w „Uproszczeniach”: ocena zaległej godziny (po restarcie workera) dostaje status DQ z chwili przetwarzania                                                                                                                                                                                                                                                                                                                                                    | –                                                                                                                                                                                                                                                                                                        |
+
+### Mutacje po poprawkach (04.12.2026)
+
+Każda mutacja: jedna zmiana, zestaw testów modułu (szybki: `tests/fusion` i
+`tests/api/test_api_assessment.py`; bazy: `-m db test_agent_assessment_db.py`; migracji:
+`-m migration test_migration_0007.py`; workflow: `scripts/tests/test_workflows.py`),
+przywrócenie sprawdzone SHA-256; kod 5 („brak testów”) nie wystąpił. **30 mutacji: 29
+wykrytych, 1 równoważna.** Wszystkie 18 przeżywających mutacji audytora (M09, M17, M21, M22,
+M24, M28, M29, M32, M38, M51, M52, M54, M56, M64, M65, M66, M67, M68) są wykrywane; nowe
+mutacje poprawek: znak niewidoczny bez zgłoszenia i bez usunięcia, bez kontroli liter, pola
+szablonów bez formatu, kontrola poziomu, wagi, ostrzeżeń i powtórzeń w API wyłączona,
+odtwarzanie połączenia wyłączone, zastrzeżenie P4 usunięte, uv bez wersji (11 wykrytych).
+Równoważna: tekst powodu z wartością zastępczą („Kup teraz”) zamiast komunikatu, bo po
+kontroli D2 każdy powód ma komunikat o tym samym kodzie (gałąź nieosiągalna).
+
+## Stan na staging
+
+- **PR #177** (`8158a3e`): CI 47199899583 i `deploy-staging` 47199900201 zielone (moduł
+  `fusion` w obrazie, bez zmian w działaniu staging).
+- **PR #178** (`b76e11f`, scalony 04.12.2026 00:01 UTC): CI 47232633111 zielone (`ci-ok`;
+  G9p w `gate-next`: Ubuntu 8 PASS + brak raportu, macOS 7 PASS + 1 SKIP + brak raportu),
+  `deploy-staging` 47232633187 zielone (00:43 UTC): obraz `sha-b76e11f…`, migracje (0007:
+  wniosek z kroku kont, który nadał uprawnienia do kolumn dodanych w 0007; log nie wypisuje
+  wersji Alembica), skrypty kont `goatcash_api`, `goatcash_ingest` i `goatcash_worker`
+  „gotowe” (asercje uprawnień przeszły), worker, api i ingest `Healthy`, test dymny
+  i test dymny z internetu OK.
+- **Oceny przez publiczne API** (`/v1/market/overview` z oceną 20 par, `/assessment` BTC
+  z wersją fuzji `f-a5ec2c6470f1e695`, metodą `best_agent` i `disclaimer`, blok
+  `walk_forward` ML): NIESPRAWDZONE w chwili pisania (z sesji asystenta API niedostępne;
+  komendy `curl` + `jq` podane właścicielowi 04.12.2026, wynik dopisany w PR z dowodem).
+- **Rozliczenie prognoz `ml_forecaster` w Ledgerze** (otwarte z E8): NIESPRAWDZONE, najwcześniej
+  04.12.2026 ok. 14:10 UTC (`live_all_hours.n` > 0, `live_unsettleable` = 0).
+
+## Bezpieczeństwo
+
+- Job `fusion-report` bez sekretów, tokenu i uprawnień (`permissions: {}`), na migawce świec
+  z joba `dane` (eksport kontem tylko do odczytu); test statyczny
+  `test_fusion_report_job_has_no_secrets_token_or_permissions`.
+- Konta bazy z jawnymi uprawnieniami do kolumn (worker) i tabel (api), asercje w skryptach
+  przerywają wdrożenie przy nadmiarze; niezależna recenzja P8 (`ZATWIERDZAM Z UWAGAMI`,
+  0 ważnych, U1–U3 poprawione z testami, U4 komentarz, U5 decyzja właściciela).
+- API pokazuje tekst z bazy tylko jako wypełniony szablon tej wersji (przejęty worker nie
+  wyświetli dowolnego tekstu), zły wiersz albo błąd odczytu ocen nie psuje przeglądu rynku,
+  ocena z przyszłym `as_of` nie zasłania prawdziwych.
+
+## Lekcje
+
+Przeniesione do `docs/lekcje.md`, sekcja E9.
+
+## Uproszczenia ścieżki pracy i ograniczenia
+
+- Kryterium „Brier fuzji ≤ najlepszy agent” nie blokuje (ścieżka pracy); raport opisuje
+  regułę awaryjną. Reguła awaryjna wybiera jedną metodę dla całego okresu (bez wag per reżim).
+- Jeden horyzont (24 h), jedno kwotowanie (USDT), oceny co godzinę z dowodów pełnej godziny.
+- Progi ryzyka z jednego roku rozgrzewki (2024); reguły DQ w walk-forward nieocenione
+  (historyczne statusy DQ nie są zapisane), sprawdzone tabelą przypadków.
+- Kontrola języka oparta na listach słów, form i końcówek (bez analizatora morfologicznego,
+  P7): forma spoza list przejdzie kontrolę; drugi, niezależny słownik w teście zmniejsza to
+  ryzyko, ale go nie usuwa.
+- Hiperparametry ML wybrane na tych samych foldach (P4).
+- CQR zakłada wymienność, której szereg czasowy nie spełnia (pokrycie raportowane, nie
+  gwarantowane).
+- Kwantyle oceny na żywo przy przypiętych wagach (`risk` 98,3, `ml_forecaster` 98,1, `historical`
+  0): dolna mediana ważona dwóch agentów wybiera agenta o większej wadze, więc kwantyle oceny
+  = kwantyle agenta Ryzyko + korekta conformal; model ML wpływa na nie tylko, gdy brakuje
+  aktualnego dowodu Ryzyka (audyt E9, uwaga). To poprawna matematyka mediany, nie mieszanie.
+- Status DQ pary jest czytany w chwili przetwarzania zdarzenia: ocena zaległej godziny (np. po
+  restarcie workera) dostaje status bieżący, nie z tamtej godziny (historia statusów DQ nie
+  jest zapisywana).
+
+## Przechodzi do ścieżki produktu (pełna G9)
+
+Wagi Hedge per reżim, Indeks Gotowości 0–100, Radar okazji (`/v1/radar`,
+`/v1/market/readiness`), ablacje i udział Shapleya, weto dla bota (stan `weto`) i reguła
+zdarzeń z E10a, 1000 ocen wzorcowych (golden files), warunek „Brier fuzji ≤ najlepszy agent”
+jako blokujący, Narrator (E10) zamiast szablonów.

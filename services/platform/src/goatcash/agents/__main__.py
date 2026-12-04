@@ -163,6 +163,7 @@ def assessment_job(url: str, evidence: Any, agents: Sequence[str]) -> Any:
     from goatcash.fusion.api import (  # noqa: PLC0415
         AssessmentJob,
         PostgresAssessmentStore,
+        Reconnecting,
         load_params,
         load_rules,
         load_templates,
@@ -178,13 +179,14 @@ def assessment_job(url: str, evidence: Any, agents: Sequence[str]) -> Any:
             f"worker: fuzja {params.version}, metoda {params.method}, najlepszy agent"
             f" {params.best_agent}, dane do {params.cutoff}"
         )
-    dq_conn = _connect(url)
+    # Połączenia zadania oceny odtwarzane po zerwaniu (audyt E9, D1).
+    dq_db = Reconnecting(lambda: _connect(url))
     return AssessmentJob(
-        store=PostgresAssessmentStore(_connect(url)),
+        store=PostgresAssessmentStore(connect=lambda: _connect(url)),
         params=params,
         rules=rules,
         templates=load_templates(r.code for r in rules.rules),
-        dq_status=lambda base, quote: pair_dq_status(dq_conn, base, quote),
+        dq_status=lambda base, quote: dq_db.run(lambda c: pair_dq_status(c, base, quote)),
         asset_ids=lambda base, quote: evidence.asset_ids(Pair(base, quote)),
         expected_agents=list(agents),
     )

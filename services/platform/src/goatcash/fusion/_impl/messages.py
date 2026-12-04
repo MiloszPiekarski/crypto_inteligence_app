@@ -30,8 +30,24 @@ HINTS = (
     "scenariusze",
 )
 _FIELD = re.compile(r"\{[a-z0-9_]+\}")
-FIELD_VALUE = r"(?:(?!://|www\.)[^{}\n]){1,120}"  # bez adresów w wartościach pól
 MAX_TEXT = 500
+# Ścisły format wartości każdego pola szablonu (audyt E9, D3): tekst z bazy pokazujemy tylko,
+# gdy pola mają postać, jaką daje ocena (symbol, nazwy agentów, liczby po polsku), więc
+# w polu nie da się przemycić dowolnego zdania. Pole spoza listy = szablon nie przechodzi.
+_NUMBER = r"(?:−?[0-9]{1,4}(?:,[0-9]{1,4})?%?|–)"
+_AGENT = r"[a-z][a-z0-9_]{0,39}"
+FIELD_PATTERNS: Mapping[str, str] = {
+    "asset": r"[A-Z0-9]{1,15}",
+    "dq_status": r"(?:ok|degraded|stale|down|None)",
+    "var_95": _NUMBER,
+    "var_threshold": _NUMBER,
+    "spread": _NUMBER,
+    "p_up": _NUMBER,
+    "q05": _NUMBER,
+    "q95": _NUMBER,
+    "agent": rf"{_AGENT}(?:, {_AGENT}){{0,9}}",
+    "agents": rf"{_AGENT}(?:, {_AGENT}){{0,9}}",
+}
 
 
 class TemplateError(ValueError):
@@ -60,16 +76,20 @@ class Templates:
 
     def conforms(self, template_id: str, kind: str, text: str) -> bool:
         """Czy komunikat (np. odczytany z bazy) jest wypełnionym szablonem tej wersji: znany
-        szablon, ten sam rodzaj, tekst = szablon z polami (bez nawiasów klamrowych i nowych
-        linii, do 120 znaków na pole), tekst opisowy. Inaczej API go nie pokazuje (recenzja
-        E9, U2: tekst z bazy nie omija kontroli języka F-37)."""
+        szablon, ten sam rodzaj, tekst = szablon z polami w ścisłym formacie
+        (`FIELD_PATTERNS`), tekst opisowy. Inaczej API go nie pokazuje (recenzja E9, U2;
+        audyt E9, D3: tekst z bazy nie omija kontroli języka F-37)."""
         t = self.by_id.get(template_id)
         if t is None or t.kind != kind or len(text) > MAX_TEXT:
             return False
-        pattern = "".join(
-            re.escape(literal) + ("" if field is None else FIELD_VALUE)
-            for literal, field, _, _ in string.Formatter().parse(t.text)
-        )
+        parts: list[str] = []
+        for literal, field, _, _ in string.Formatter().parse(t.text):
+            parts.append(re.escape(literal))
+            if field is not None:
+                if field not in FIELD_PATTERNS:
+                    return False
+                parts.append(FIELD_PATTERNS[field])
+        pattern = "".join(parts)
         return re.fullmatch(pattern, text) is not None and not problems(text)
 
     def render(self, template_id: str, **values: str) -> Message:
@@ -94,6 +114,9 @@ def parse_templates(doc: Mapping[str, Any], risk_codes: Iterable[str]) -> Templa
             raise TemplateError(f"powtórzony szablon {t.id}")
         if t.kind not in KINDS:
             raise TemplateError(f"{t.id}: zły rodzaj {t.kind!r}")
+        unknown = {f for _, f, _, _ in string.Formatter().parse(t.text) if f} - set(FIELD_PATTERNS)
+        if unknown:
+            raise TemplateError(f"{t.id}: pola bez formatu w FIELD_PATTERNS: {sorted(unknown)}")
         found = problems(_FIELD.sub("x", t.text))
         if found:
             raise TemplateError(f"{t.id}: szablon nie jest opisowy: {found}")
