@@ -27,8 +27,9 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 ## Gdzie jesteśmy
 
 - **E9 (ścieżka pracy):** zakres pracy zakończony, **G9p zaliczona 04.12.2026**
-  (`docs/gates/G9p.passed.json`, dowód mixed: CI 47309957144 + `ml-report.yml` 47310207631
-  (job `fusion-report`), oba na `main` `6945762`; raport `docs/gates/G9p.md`). Podział na
+  (`docs/gates/G9p.passed.json`, dowód mixed odświeżony po drugim audycie: CI 47360795939 +
+  `ml-report.yml` 47365733941 (job `fusion-report`), oba na `main` `fd9e0e8`; raport
+  `docs/gates/G9p.md`). Podział na
   PR-y zaakceptowany 03.12.2026 (karta E9).
   **PR 1 #177** (`8158a3e`; CI 47199899583, `deploy-staging` 47199900201): moduł
   `goatcash.fusion` (rdzeń: regresja logistyczna na logitach `p_up` z wagami ≥ 0 bez wyrazu
@@ -70,12 +71,24 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   „bieżącej” oceny bez testu i bez kontroli wieku) i 9 drobnych ustaleń, 54 mutacje (46
   wykrytych). Decyzje właściciela 04.12.2026 (karta E9): wszystko według rekomendacji, API
   pokazuje tylko ocenę nie starszą niż 2 h, przypięcie zostaje, nazwy agentów w interfejsie
-  w E12b. Poprawki w PR `claude/E9-poprawki-audytu-2` (14 z 14 mutacji po poprawkach
-  wykrytych); kod objęty G9p się zmienia, więc po scaleniu nowy przebieg `ml-report.yml`
-  (za zgodą właściciela) i PR z odświeżonym dowodem. Sprawdzenie staging przez właściciela
+  w E12b. Poprawki w PR #181 (`fd9e0e8`; 14 z 14 mutacji po poprawkach
+  wykrytych; CI 47360795939 i `deploy-staging` 47360795904 zielone); dowód odświeżony
+  przebiegiem `ml-report.yml` 47365733941 (zgoda właściciela 04.12.2026: „tak na
+  ml-report”), te same liczby co poprzednio. Sprawdzenie staging przez właściciela
   04.12.2026 ok. 13:10 UTC: oceny 20 par co godzinę (`as_of` 13:00 UTC), 15 `wysokie` =
   panika (reżim `crisis`), dowody oceny = dowody z tej samej chwili, Ledger ML +80 prognoz
   w 4 godziny, 0 nierozliczalnych (`G9p.md`, „Stan na staging”).
+
+- **Otwarte (obserwacja 04.12.2026, staging, do decyzji właściciela):** na początku pełnej
+  godziny API zwalnia: o 16:05 UTC dwa wywołania `/v1/market/overview` przerwane po 60 s,
+  ocena, świece i dowody ok. 4,4 s, `/v1/health` 0,12 s; od 16:10 do 16:20 UTC wszystko
+  ok. 0,1 s (jeden skok do 1,3 s); wcześniej dwa razy pierwsze wywołanie przeglądu po pełnej
+  godzinie przekroczyło 30 s (ok. 09:10 i 13:10 UTC). Hipoteza (NIESPRAWDZONA): obciążenie
+  bazy godzinowym cyklem (pobranie świec, cechy, 7 agentów × 20 par z LightGBM, Ledger,
+  oceny), a unieważnianie cache przeglądu po każdym `assessment.updated` (E9) wymusza ponowne
+  liczenie przeglądu właśnie wtedy. Pomiar początku i długości okna: pętla `curl` właściciela
+  o 16:59 UTC. G9p bez zmian (kryteria i oceny poprawne); znaczenie dla E12b (strona
+  startowa).
 
 - **E7 (ścieżka pracy):** zakres pracy zakończony, G7p zaliczona 1.12.2026
   (`docs/gates/G7p.passed.json`, dowód mixed: CI 46767040977 + `agents-report.yml`

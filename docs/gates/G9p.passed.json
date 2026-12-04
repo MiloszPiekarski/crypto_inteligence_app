@@ -2,16 +2,16 @@
   "gate": "G9p",
   "type": "mixed",
   "ci": {
-    "run_id": 47309957144,
-    "commit": "694576232c7dcad0bc7368b62ed6ec7bfacf7d65",
+    "run_id": 47360795939,
+    "commit": "fd9e0e856a93a75413d963461d309f2f7aaa3ce5",
     "job": "8 bramka G9p (ubuntu-latest)",
-    "url": "https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47309957144"
+    "url": "https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47360795939"
   },
   "workflows": {
     "fusion-report": {
-      "run_id": 47310207631
+      "run_id": 47365733941
     }
   },
   "local": {},
-  "recorded_at": "2026-12-04T10:42:12Z"
+  "recorded_at": "2026-12-04T16:36:53Z"
 }
