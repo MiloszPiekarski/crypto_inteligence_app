@@ -1,0 +1,39 @@
+# Bramka pracy G11p (E11, ścieżka pracy inżynierskiej, ADR-0008): silnik backtestu,
+# 3 strategie referencyjne, metryki. Kryteria: docs/dokumentacja/testy.md, sekcja 3a (wiersz
+# G11p); wymagania F-22 i F-23 (docs/wymagania.yaml). Uruchomienie: make gate G=11p.
+#
+# Dowód typu ci (decyzja asystenta, zgoda ogólna właściciela 04.12.2026; karta E11, D9):
+# wszystkie kryteria G11p są sprawdzane w CI (dane syntetyczne o długości 3 lat i niezależne
+# przeliczenie), bez części ze staging. Do zamknięcia etapu bramka jest czerwona (brak raportu
+# docs/gates/G11p.md), więc dowodu nie da się utworzyć przedwcześnie. Wszystkie chwile w UTC.
+gate: G11p
+stage: E11
+criteria: >-
+  3 strategie referencyjne (kup i trzymaj, przecięcie EMA, przecięcie EMA ze stałym SL i TP)
+  zgodne z ręcznym przeliczeniem: identyczne transakcje, kapitał końcowy różnica < 0,01%;
+  metryki zgodne ze wzorami na znanych seriach do 1e-6; strategia-pułapka nie ma dostępu do
+  przyszłej ceny; świeca dotykająca SL i TP rozliczona jako SL; 1 aktywo, 1 h, 3 lata ≤ 10 s
+checks:
+  - id: reference
+    name: "3 strategie referencyjne = niezależne przeliczenie (EMA z TA-Lib, kwoty w ułamkach dokładnych, przykład ręczny): identyczne transakcje, kapitał końcowy < 0,01%, losowe parametry i koszty (Hypothesis); EMA strategii = EMA cech fs-1p (F-22)"
+    run: make -s backtest-reference-test
+  - id: metrics
+    name: "metryki = wzory na znanych seriach do 1e-6: rachunek ręczny, Fraction, statistics i numpy (zwrot, CAGR, zmienność, Sharpe, Sortino, maks. obsunięcie i czas, trafność, profit factor, ekspozycja, kup-i-trzymaj)"
+    run: make -s backtest-metrics-test
+  - id: lookahead
+    name: "strategia-pułapka bez dostępu do przyszłej ceny: 5 dróg (świeca, indeks, widok, ocena, źródło), błąd silnika w 100% losowych przypadków; bufor = MarketView(as_of=t); zmiana przyszłych świec nie zmienia przeszłości (F-23)"
+    run: make -s backtest-lookahead-test
+  - id: stops
+    name: "świeca dotykająca SL i TP rozliczona jako SL (ta sama świeca bez SL → TP); luka przez SL po otwarciu, TP po cenie TP"
+    run: make -s backtest-stops-test
+  - id: signal
+    name: "strategia oceny E9: tylko oceny znane w chwili decyzji (as_of i zapis ≤ t), najnowsza przy odwrotnej kolejności i remisie, wiek ≤ 2 h, histereza progów; walidacja konfiguracji JSON (bez kodu użytkownika)"
+    run: make -s backtest-signal-test
+  - id: performance
+    name: "1 aktywo, świece 1 h, 3 lata (26 304 świece) ≤ 10 s dla każdej strategii, z wczytaniem przez MarketView i porównaniem z kup-i-trzymaj"
+    run: make -s backtest-performance-test
+  - id: coverage
+    name: "pokrycie modułu backtest ≥ 95% (testy.md, definicja ukończenia: moduły obliczeniowe)"
+    run: make -s backtest-coverage-test
+reports:
+  - docs/gates/G11p.md
