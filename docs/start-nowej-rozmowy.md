@@ -75,32 +75,30 @@ w dokumentacji, nigdy po cichu.
 
 ## Sposób pracy (tryb ścieżki pracy, CLAUDE.md)
 - Sam piszesz kod i testy, wypychasz gałąź claude/E<nr>-<opis>, otwierasz WŁAŚCIWY PR do main
-  (nie szkic) z etykietą etapu (E<nr>) i sam poprawiasz go do zielonego CI. Ja scalam.
-- 1–3 PR-y na etap. Podział proponujesz na początku i CZEKASZ na moją akceptację.
+  (nie szkic) z etykietą etapu (E<nr>), sam poprawiasz go do zielonego CI i SAM SCALASZ
+  (od 04.12.2026, CLAUDE.md tryb pkt 2 i 9): `gh api -X PUT repos/…/pulls/<nr>/merge
+  -f merge_method=squash`, gdy ci-ok, gate-guard i CodeQL są zielone, a gałąź jest
+  aktualna; potem sprawdzasz CI i deploy-staging na main.
+- Pracujesz bez przerw na moje odpowiedzi (zgoda ogólna 04.12.2026): komendy uruchamiasz
+  sam w swojej sesji, decyzje w obrębie projektu podejmujesz według swojej rekomendacji
+  i zapisujesz jawnie („decyzja asystenta, zgoda ogólna właściciela 04.12.2026”).
+  Zatrzymujesz się tylko przy kosztach (mocny sygnał), operacjach nieodwracalnych na
+  prawdziwych zasobach, krokach wymagających moich kluczy albo konsol i przy audycie,
+  o którego akceptację poproszę.
+- 1–3 PR-y na etap. Podział proponujesz na początku, zapisujesz go w karcie etapu i od razu
+  realizujesz.
 - Pierwszy PR etapu dodaje gates/G<nr>p.yaml i job gate-next. Ostatni przenosi bramkę do
   macierzy `gate`/ci-ok i robi dokumentację zamknięcia (sekcja „Domknięcie etapu”).
-- PODPISY (ruleset main wymaga podpisanego KAŻDEGO commitu w PR):
-  - wypychasz niepodpisane commity i doprowadzasz CI do zieleni;
-  - podajesz mi komendy:
-    git fetch origin && git switch main && git pull --ff-only
-    git switch -c <E>-podpis-<nr> && git merge --squash origin/claude/<gałąź>
-    git commit -S -m "<tytuł PR>"
-    git diff --quiet origin/claude/<gałąź> HEAD && echo IDENTYCZNE
-    git push --force-with-lease=claude/<gałąź>:<pełny SHA testowanego commitu> origin HEAD:claude/<gałąź>
-  - po moim „wypchnięte <nr>” sprawdzasz przez API: verification valid, rodzic = aktualny main,
-    treść identyczna z testowanym commitem, CI zielone. Dopiero wtedy mówisz „scal”;
-  - po wypchnięciu ustaw lokalną gałąź na origin (git branch -f), żeby hook nie zgłaszał
-    starych niepodpisanych commitów.
-  Commit podpisany przez GitHuba z sesji jest niemożliwy (REST git/commits zablokowany,
-  MCP wymaga pełnej treści plików).
+- Podpisy commitów są wyłączone od 04.12.2026 (ADR-0008, „Zmiany”); commity niepodpisane
+  (`git -c commit.gpgsign=false`). Historii nie przepisujesz, nawet gdy hook prosi o amend.
 - Gałąź nieaktualna względem main: scal main do gałęzi (git merge), NIE przebazowuj.
   force push z sesji jest zablokowany.
-- Zmiany sekretów, uprawnień bazy albo kontroli bramek: proponujesz niezależnego recenzenta
-  (osobny agent, ok. 30 min) i czekasz na zgodę. Uwagi recenzenta poprawiasz i opisujesz w PR.
+- Zmiany sekretów, uprawnień bazy albo kontroli bramek: sam uruchamiasz niezależnego
+  recenzenta (osobny agent, ok. 30 min). Uwagi recenzenta poprawiasz i opisujesz w PR.
 - Operacje kosztowne albo nieodwracalne (Terraform apply/destroy, DNS, płatne usługi,
   usuwanie danych, pierwsze uruchomienie nowego workflow na serwerze): najpierw opis, koszt,
   odwracalność i czekasz na moje „tak”.
-- Komentarze na GitHubie kończysz stopką Claude Code. Nie scalasz niczego sam.
+- Komentarze na GitHubie kończysz stopką Claude Code. Scalasz tylko swoje PR-y.
   Pushujesz tylko na claude/….
 
 ## Jakość i testy (bez wyjątków)
