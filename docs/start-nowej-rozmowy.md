@@ -125,9 +125,10 @@ w dokumentacji, nigdy po cichu.
   wtedy testy z testcontainers (marker db/migration: Postgres z Timescale i Valkey z Docker
   Hub) działają lokalnie, np. `uv run --frozen pytest -m db …`. Obrazy z ghcr.io są
   zablokowane, więc test Compose (G3) i budowa obrazu platformy działają tylko w CI.
-- api.goatcash.app bywa z sesji osiągalne przez `curl` (05.12.2026, E11: `GET /v1/assets`
-  i `POST /v1/backtests` z sesji w chmurze, kod 200); jeśli nie jest, stan staging sprawdzam
-  ja komendami od Ciebie (`curl` + `jq`, bo Cloudflare odrzuca `urllib` Pythona; każda
+- api.goatcash.app i app.goatcash.app (od E12b, host dodany do środowiska sesji 05.12.2026)
+  bywają z sesji osiągalne (`curl`, Playwright w przeglądarce; `urllib` Pythona z nagłówkiem
+  `User-Agent`, bez niego Cloudflare odpowiada 403); jeśli nie są, stan staging sprawdzam
+  ja komendami od Ciebie (`curl` + `jq`; każda
   komenda w osobnym bloku, zaczyna się od `cd ~/Documents/Millosz/crypto_app`, z oczekiwanym
   wynikiem i punktem STOP; macOS: bash 3.2, narzędzia BSD), albo bierzesz wynik z logu
   workflow.
@@ -167,7 +168,8 @@ Figma), a co Ty w repo; zależności od poprzednich etapów>
    Czekaj na moją akceptację.
 ```
 
-Uwagi do sekcji „Etap teraz” dla kolejnych etapów:
+Uwagi do sekcji „Etap teraz” dla kolejnych etapów (od 05.12.2026 wszystkie etapy ścieżki pracy
+zakończone, E12b ostatni; dalej pisanie pracy albo przełączenie na produkt, sekcja niżej):
 
 - **E12a:** persony, 4 zadania kluczowe, makiety w Figma Free (eksport do `docs/praca/gui/`),
   mini design system, część G12p. Figmę obsługuje właściciel (asystent przygotowuje treści

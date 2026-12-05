@@ -10,7 +10,7 @@ Otwarta platforma analityczna rynku kryptowalut: agenci analityczni, prognozy ro
 w Forecast Ledger, kalibracja i samouczenie z twardymi granicami, a w dalszych etapach
 bot handlowy w trybach o rosnącej autonomii.
 
-> **Status:** etapy **E0–E11** zakończone (bramki G0–G3 i bramki pracy G4p, G5p, G6p, G7p, G8p, G9p i G11p zaliczone;
+> **Status:** etapy **E0–E12** zakończone (bramki G0–G3 i bramki pracy G4p, G5p, G6p, G7p, G8p, G9p, G11p i G12p zaliczone;
 > E10 odłożony do ścieżki produktu:
 > konta i narzędzia; repozytorium, CI i sekrety; architektura, model danych i kontrakty;
 > infrastruktura staging odtwarzalna od zera, z kopiami i alertami; dane rynkowe: świece 1 h
@@ -45,7 +45,14 @@ bot handlowy w trybach o rosnącej autonomii.
 > (zakres okrojony, bramki pracy `G<nr>p`), a pełny produkt (roadmapa E0–E18) po obronie
 > pracy (ADR-0008). Projekt interfejsu (E12a): persony, 4 zadania kluczowe, mini design
 > system z tokenami dostępnymi przy daltonizmie, makiety z Figma Free każdego widoku
-> i stanu w `docs/praca/gui/`. Następny: **E12b** (panel wyników: wykresy, wskaźniki, agenci, ryzyko, backtest). Każdy etap kończy się
+> i stanu w `docs/praca/gui/`. Panel wyników (E12b) pod `https://app.goatcash.app` (staging):
+> przegląd rynku, strona aktywa (wykres ceny ze wskaźnikami z API, karty agentów, ryzyko
+> z powodami, stożek scenariuszy 24 h), laboratorium (backtest) i strona metod (kalibracja,
+> Brier w czasie, porównanie z punktami odniesienia), po polsku, z informacją „to nie jest
+> porada inwestycyjna” na każdym widoku; sprawdzony testami Vitest, Playwright (4 zadania
+> kluczowe i backtest), axe oraz kontrolą banera i języka. Test z 3 osobami przeniesiony do
+> ścieżki produktu (decyzja właściciela 05.12.2026). Stan: **ścieżka pracy zakończona** (wszystkie
+> etapy z tabeli „Kolejność prac”, ADR-0008). Każdy etap kończy się
 > bramką jakości sprawdzaną automatycznie. Bieżący stan: `docs/stan-pracy.md`.
 
 ## Struktura
