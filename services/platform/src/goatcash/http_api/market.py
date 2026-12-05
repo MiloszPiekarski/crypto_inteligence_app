@@ -16,6 +16,7 @@ from uuid import UUID
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 
+from goatcash.features.api import indicator_series
 from goatcash.fusion.api import AssessmentReader, StoredAssessment
 from goatcash.http_api import cursor as cursors
 from goatcash.http_api.assessment import DISCLAIMER, overview_assessment
@@ -24,12 +25,14 @@ from goatcash.http_api.schemas import (
     Asset,
     Candle,
     DqStatus,
+    IndicatorPoint,
+    Indicators,
     MarketOverview,
     OverviewItem,
     Page,
     Timeframe,
 )
-from goatcash.marketdata.api import AssetInfo, Bar, MarketReader, asset_public_id
+from goatcash.marketdata.api import HOUR_MS, AssetInfo, Bar, MarketReader, asset_public_id
 from goatcash.marketdata.api import OverviewRow as Row
 
 log = logging.getLogger("goatcash.api.market")
@@ -144,6 +147,55 @@ def list_candles(
     last = bars[limit - 1] if len(bars) > limit else None
     nxt = None if last is None else cursors.encode("candles", scope, str(last.ts_ms))
     return Page[Candle](items=[candle_model(b) for b in bars[:limit]], next_cursor=nxt)
+
+
+# Rozgrzewka wskaźników: EMA 50 po 500 świecach różni się od wartości liczonej od początku
+# historii o (49/51)^500 ≈ 2e-9 odchylenia startowego, czyli mniej niż 1e-9 ceny
+# (test `test_warmup_window_matches_full_history`).
+INDICATOR_WARMUP = 500
+TIMEFRAME_HOURS = {"1h": 1, "4h": 4, "1d": 24}
+
+
+@router.get(
+    "/assets/{asset_id}/indicators",
+    summary="Wskaźniki na wykres ceny",
+    operation_id="listIndicators",
+    responses=responses(404, 422, 503),
+)
+def list_indicators(
+    asset_id: AssetId,
+    timeframe: Annotated[Timeframe, Query(description="interwał świec")],
+    store: Reader,
+    limit: Annotated[int, Query(ge=1, le=200, description="liczba ostatnich świec")] = 200,
+) -> Indicators:
+    """EMA 20 i 50, wstęgi Bollingera (20, 2) i RSI 14 dla ostatnich świec, od najnowszej.
+
+    Te same wzory co cechy `fs-1p` (E5), liczone na świecach wybranego interwału; po luce
+    w świecach wskaźniki startują od nowa, a wartość przed końcem okna to null.
+    """
+    if store.get_asset(asset_id) is None:
+        raise HTTPException(status_code=404, detail="Nie ma aktywa o tym identyfikatorze.")
+    bars = store.candles(asset_id, timeframe, None, limit + INDICATOR_WARMUP)
+    points = indicator_series(
+        [(b.ts_ms, float(b.close)) for b in reversed(bars)],
+        TIMEFRAME_HOURS[timeframe] * HOUR_MS,
+    )
+    return Indicators(
+        timeframe=timeframe,
+        warmup=max(0, len(bars) - limit),
+        items=[
+            IndicatorPoint(
+                ts=from_ms(p.ts_ms),
+                ema_20=p.ema_20,
+                ema_50=p.ema_50,
+                bb_middle=p.bb_middle,
+                bb_upper=p.bb_upper,
+                bb_lower=p.bb_lower,
+                rsi_14=p.rsi_14,
+            )
+            for p in reversed(points[-limit:])
+        ],
+    )
 
 
 def overview_item(

@@ -44,6 +44,7 @@ MIN_IDAT_BYTES_PER_PX = 0.01
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 FIGMA_LINK = re.compile(r"https://www\.figma\.com/(design|file|proto)/[A-Za-z0-9]+")
 FIGMA_COLOR_ROW = re.compile(r"^\| `([a-z0-9-]+)`\s*\| `(#[0-9A-Fa-f]{6})`\s*\|$", re.MULTILINE)
+SCENE_PREFIX = "scena-"
 COMPONENT_REF = re.compile(r"\(`([a-z][a-z0-9-]*)`\)")
 README_FILES = (
     "persony.md",
@@ -209,7 +210,17 @@ def _check_figma_colors(gui: Path) -> list[str]:
         for name, tok in cast(dict[str, object], data["color"]).items()
         if not name.startswith("$")
     }
-    errors = [
+    # Tokeny ciemnej sceny (E12b) powstały w kodzie po makietach E12a: nie ma ich w pliku
+    # Figma, więc figma.md ma to mówić wprost, a tabela zmiennych ich nie zawiera.
+    scene = sorted(n for n in colors if n.startswith(SCENE_PREFIX))
+    colors = {n: v for n, v in colors.items() if not n.startswith(SCENE_PREFIX)}
+    text = path.read_text("utf-8")
+    missing_note = [
+        f"figma.md: brak zapisu, że tokenu {n} nie ma w Figmie"
+        for n in scene
+        if f"`{n}`" not in text
+    ]
+    errors = missing_note + [
         f"figma.md: zmienna {name} = {rows.get(name, 'brak')}, w tokenach {value}"
         for name, value in colors.items()
         if rows.get(name, "").upper() != value

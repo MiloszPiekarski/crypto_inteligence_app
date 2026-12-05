@@ -191,6 +191,36 @@ class RegimeMetrics(Model):
     coverage_90: float | None
 
 
+class IndicatorPoint(Model):
+    """Wskaźniki jednej świecy; null = brak wartości (rozgrzewka albo świeca po luce)."""
+
+    ts: Timestamp = Field(description="początek okresu świecy (UTC)")
+    ema_20: float | None = Field(description="EMA 20 zamknięć (jak w cechach fs-1p)")
+    ema_50: float | None = Field(description="EMA 50 zamknięć")
+    bb_middle: float | None = Field(description="środek wstęg Bollingera: SMA 20")
+    bb_upper: float | None = Field(description="górna wstęga: SMA 20 + 2 odchylenia")
+    bb_lower: float | None = Field(description="dolna wstęga: SMA 20 − 2 odchylenia")
+    rsi_14: float | None = Field(description="RSI 14 (Wilder), 0..100")
+
+
+class Indicators(Model):
+    """Wskaźniki na wykres ceny, od najnowszej świecy (te same świece co `/candles`)."""
+
+    timeframe: Timeframe
+    warmup: int = Field(description="liczba świec przed pierwszą zwróconą, użytych do rozgrzewki")
+    items: list[IndicatorPoint]
+
+
+class BrierPoint(Model):
+    """Średni Brier prognoz z jednego dnia UTC (dzień chwili oceny `as_of`)."""
+
+    day: str = Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$", description="dzień UTC (RRRR-MM-DD)")
+    n: int = Field(ge=1, description="rozliczone prognozy agenta z p_up z tego dnia")
+    brier: float
+    brier_baseline_50: float | None = Field(description="baseline_50 na tych samych chwilach")
+    brier_baseline_freq: float | None = Field(description="baseline_freq na tych samych chwilach")
+
+
 class MetricsBlock(Model):
     """Metryki Ledgera dla zbioru rozliczonych prognoz (wzory: `docs/praca/metody.md`)."""
 
@@ -227,6 +257,10 @@ class AgentMetrics(Model):
         description="raport walk-forward z kalibracji na historii; null przed kalibracją"
     )
     walk_forward_period: str | None = Field(description="zakres chwil oceny walk-forward (UTC)")
+    brier_by_day: list[BrierPoint] = Field(
+        description="Brier w czasie: Ledger na żywo, wszystkie prognozy godzinowe pogrupowane "
+        "po dniu UTC chwili oceny, rosnąco; pusta lista dla agenta bez p_up"
+    )
 
 
 class RiskReason(Model):

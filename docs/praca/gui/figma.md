@@ -97,6 +97,11 @@ ls docs/praca/gui/lofi/
 | `stozek-mediana`          | `#1565C0` |
 | `kalibracja-idealna`      | `#6B7280` |
 
+Tokeny ciemnej sceny dodane w E12b (`scena-tlo`, `scena-tekst`, `scena-tekst-drugorzedny`,
+`scena-zloto`, `scena-wzrost`, `scena-spadek`, `scena-linia`) powstały w kodzie, po makietach:
+**nie ma ich w pliku Figma** i nie trzeba ich tam dodawać (decyzja asystenta, zgoda ogólna
+właściciela 04.12.2026; karta E12 w roadmapie). Ich kontrasty sprawdza `make gui-tokens-check`.
+
 Tabela jest sprawdzana testem (`scripts/check_gui.py`): każda zmienna ma tu tę samą nazwę
 i wartość co w `apps/web/design/tokens.json`.
 

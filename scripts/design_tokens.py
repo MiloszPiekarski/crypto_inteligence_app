@@ -89,8 +89,25 @@ GRAPHIC_TOKENS = (
     "stozek-mediana",
     "kalibracja-idealna",
 )
-EXTRA_PAIRS_TEXT = (("ostrzezenie-tekst", "ostrzezenie-tlo"), ("tekst", "ostrzezenie-tlo"))
+EXTRA_PAIRS_TEXT = (
+    ("ostrzezenie-tekst", "ostrzezenie-tlo"),
+    ("tekst", "ostrzezenie-tlo"),
+)
+# E12b: scena (grań rynku, koza, moneta); te same progi. Tylko w grupie `color`.
+SCENE_PAIRS_TEXT = (
+    ("scena-tekst", "scena-tlo"),
+    ("scena-tekst-drugorzedny", "scena-tlo"),
+    ("scena-zloto", "scena-tlo"),
+    ("scena-wzrost", "scena-tlo"),
+    ("scena-spadek", "scena-tlo"),
+)
+SCENE_PAIRS_GRAPHIC = (("scena-linia", "scena-tlo"),)
 DISTINGUISHABLE = (("wzrost", "spadek"),)
+SCENE_DISTINGUISHABLE = (("scena-wzrost", "scena-spadek"),)
+# E12b: motyw aplikacji (grupa `motyw`): te same nazwy i reguły co `color`; tło przycisku
+# głównego to `akcent`, a jego tekst to `tlo`.
+THEME_GROUP = "motyw"
+THEME_PAIRS_TEXT = (("tlo", "akcent"),)
 
 
 def parse_hex(value: str) -> Vec:
@@ -210,32 +227,35 @@ class Result:
     text: str
 
 
-def _colors(tokens: dict[str, object]) -> dict[str, str]:
-    group = tokens.get("color")
+def _colors(tokens: dict[str, object], group_name: str = "color") -> dict[str, str]:
+    group = tokens.get(group_name)
     if not isinstance(group, dict):
-        raise ValueError("brak grupy 'color' w tokenach")
+        raise ValueError(f"brak grupy '{group_name}' w tokenach")
     out: dict[str, str] = {}
     for name, tok in cast(dict[str, object], group).items():
         if name.startswith("$"):
             continue
         if not isinstance(tok, dict):
-            raise ValueError(f"token color.{name} nie jest obiektem")
+            raise ValueError(f"token {group_name}.{name} nie jest obiektem")
         tok_d = cast(dict[str, object], tok)
         if tok_d.get("$type") != "color" or not isinstance(tok_d.get("$value"), str):
-            raise ValueError(f"token color.{name}: wymagane $type 'color' i $value")
+            raise ValueError(f"token {group_name}.{name}: wymagane $type 'color' i $value")
         value = cast(str, tok_d["$value"])
         parse_hex(value)
         out[name] = value
     return out
 
 
-def check_tokens(tokens: dict[str, object]) -> list[Result]:
-    colors = _colors(tokens)
+def _check_group(tokens: dict[str, object], group: str) -> list[Result]:
+    """Reguły kontrastu i rozróżnialności dla jednej grupy kolorów (`color` albo `motyw`)."""
+    colors = _colors(tokens, group)
     results: list[Result] = []
+    scene = group == "color"
+    label = "" if scene else f"[{group}] "
 
     def need(name: str) -> str | None:
         if name not in colors:
-            results.append(Result(ok=False, text=f"brak wymaganego tokenu color.{name}"))
+            results.append(Result(ok=False, text=f"brak wymaganego tokenu {group}.{name}"))
             return None
         return colors[name]
 
@@ -247,20 +267,22 @@ def check_tokens(tokens: dict[str, object]) -> list[Result]:
         results.append(
             Result(
                 ok=ratio >= minimum,
-                text=f"kontrast {kind} {fg} na {bg}: {ratio:.2f}:1 (min. {minimum}:1)",
+                text=f"{label}kontrast {kind} {fg} na {bg}: {ratio:.2f}:1 (min. {minimum}:1)",
             )
         )
 
     for fg in TEXT_TOKENS:
         for bg in BACKGROUNDS:
             contrast(fg, bg, MIN_TEXT, "tekstu")
-    for fg, bg in EXTRA_PAIRS_TEXT:
+    for fg, bg in EXTRA_PAIRS_TEXT + (SCENE_PAIRS_TEXT if scene else THEME_PAIRS_TEXT):
         contrast(fg, bg, MIN_TEXT, "tekstu")
     for fg in GRAPHIC_TOKENS:
         for bg in BACKGROUNDS:
             contrast(fg, bg, MIN_GRAPHIC, "grafiki")
+    for fg, bg in SCENE_PAIRS_GRAPHIC if scene else ():
+        contrast(fg, bg, MIN_GRAPHIC, "grafiki")
 
-    for a_name, b_name in DISTINGUISHABLE:
+    for a_name, b_name in DISTINGUISHABLE + (SCENE_DISTINGUISHABLE if scene else ()):
         a, b = need(a_name), need(b_name)
         if a is None or b is None:
             continue
@@ -269,11 +291,18 @@ def check_tokens(tokens: dict[str, object]) -> list[Result]:
             results.append(
                 Result(
                     ok=d >= MIN_DELTA_E_CVD,
-                    text=f"rozróżnialność {a_name}/{b_name} ({kind}): "
+                    text=f"{label}rozróżnialność {a_name}/{b_name} ({kind}): "
                     f"ΔE2000 {d:.1f} (min. {MIN_DELTA_E_CVD:.0f})",
                 )
             )
 
+    return results
+
+
+def check_tokens(tokens: dict[str, object]) -> list[Result]:
+    results = _check_group(tokens, "color")
+    # Motyw aplikacji (E12b) jest obowiązkowy: bez grupy `motyw` kontrola pada.
+    results.extend(_check_group(tokens, THEME_GROUP))
     results.extend(_check_direction(tokens))
     return results
 

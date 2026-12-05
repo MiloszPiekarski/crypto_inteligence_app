@@ -1,0 +1,285 @@
+import { describe, expect, it } from "vitest";
+import { agent, jakoscDanych, rezim, zEtykietamiAgentow } from "@/lib/etykiety";
+import { opisaneFakty } from "@/lib/fakty";
+import { domyslne, liczbaZPola, sprawdz } from "@/lib/laboratorium";
+import { bezRozliczen, podsumowanieMetod, wierszeMetod } from "@/lib/metody";
+import { cenyScenariuszy, czyAktualna } from "@/lib/ocena";
+import { pasuje, podsumowanie, wiersze } from "@/lib/przeglad";
+import { brakujaceCzasy, KROK_MS, luki, seriaWskaznika, swieceRosnaco } from "@/lib/wykresy";
+import {
+  AGENCI,
+  dowod,
+  METRYKI_RYZYKO,
+  METRYKI_TREND,
+  PRZEGLAD,
+  pozycja,
+  SWIECE,
+  TERAZ,
+} from "@/test/dane";
+
+describe("etykiety zamiast nazw technicznych (przekazane z E9)", () => {
+  it("każdy agent z API ma etykietę po polsku", () => {
+    for (const a of AGENCI) expect(agent(a.name)).not.toContain(a.name);
+  });
+  it("nieznana nazwa jest pokazana jawnie, nie zgadywana", () => {
+    expect(agent("nowy_agent")).toBe("agent „nowy_agent”");
+    expect(rezim("dziwny")).toBe("nieznany („dziwny”)");
+    expect(rezim(null)).toBe("brak oceny");
+    expect(jakoscDanych(null)).toBe("brak informacji");
+  });
+  it("nazwy techniczne w tekście z API zamienia na etykiety, reszty nie rusza", () => {
+    expect(zEtykietamiAgentow("Ocena bez agenta: historical (brak dowodu).")).toBe(
+      "Ocena bez agenta: Historyczny (analogie) (brak dowodu).",
+    );
+    expect(zEtykietamiAgentow("Agenci trend, ml_forecaster i risk.")).toBe(
+      "Agenci Trend, Model ML i Ryzyko i zmienność.",
+    );
+    const bezNazw = "Szansa wzrostu w 24 h (52%) jest blisko rzutu monetą.";
+    expect(zEtykietamiAgentow(bezNazw)).toBe(bezNazw);
+    expect(zEtykietamiAgentow("trendy i riskant")).toBe("trendy i riskant");
+  });
+});
+
+describe("ocena: aktualność i scenariusze", () => {
+  it("ocena starsza niż 2 h nie jest aktualna; równo 2 h jeszcze jest", () => {
+    const asOf = "2026-12-05T11:00:00Z";
+    expect(czyAktualna(asOf, new Date("2026-12-05T13:00:00Z"))).toBe(true);
+    expect(czyAktualna(asOf, new Date("2026-12-05T13:00:00.001Z"))).toBe(false);
+    expect(czyAktualna("nie-data", TERAZ)).toBe(false);
+  });
+  it("kwantyle to zwroty logarytmiczne: cena = zamknięcie · exp(q)", () => {
+    const ceny = cenyScenariuszy(100, {
+      q05: Math.log(0.9),
+      q25: -0.01,
+      q50: 0,
+      q75: 0.01,
+      q95: Math.log(1.1),
+    });
+    expect(ceny.q05).toBeCloseTo(90, 9);
+    expect(ceny.q50).toBe(100);
+    expect(ceny.q95).toBeCloseTo(110, 9);
+  });
+});
+
+describe("przegląd rynku", () => {
+  it("prawdziwe dane: 20 par, podsumowanie zgodne z licznikami", () => {
+    const w = wiersze(PRZEGLAD.items, TERAZ);
+    const p = podsumowanie(w);
+    expect(w).toHaveLength(20);
+    expect(p.rosnace + p.spadajace + p.bezZmiany + p.bezDanychZmiany).toBe(20);
+    expect(p.ryzyko.niskie + p.ryzyko.podwyższone + p.ryzyko.wysokie + p.bezOceny).toBe(20);
+    expect(p.rezimBtc).toBe("high_volatility");
+  });
+  it("braki: zmiana null, ocena null, ocena starsza niż 2 h, dane nieaktualne", () => {
+    const w = wiersze(
+      [
+        pozycja("BTC", { change_24h: null, volume_24h: null }),
+        pozycja("ETH", { assessment: null }),
+        pozycja("SOL", { dq_status: "stale" }),
+        pozycja("ADA", { dq_status: "down", change_24h: 0.00001 }),
+        pozycja("XRP", { dq_status: null, change_24h: 0.05 }),
+      ],
+      new Date("2026-12-05T14:00:00Z"),
+    );
+    const p = podsumowanie(w);
+    expect(w.map((x) => x.ocena)).toEqual([null, null, null, null, null]);
+    expect(w[0]?.ocenaWygasla).toBe("2026-12-05T11:00:00Z");
+    expect(w[1]?.ocenaWygasla).toBeNull();
+    expect(w.map((x) => x.wyszarzony)).toEqual([false, false, true, true, false]);
+    expect(p).toMatchObject({
+      bezDanychZmiany: 1,
+      bezZmiany: 1,
+      rosnace: 1,
+      bezOceny: 5,
+      rezimBtcZnany: false,
+    });
+    expect(p.daneAktualne).toBe(2);
+  });
+  it("pusta lista nie wywraca podsumowania", () => {
+    expect(podsumowanie([])).toMatchObject({ pary: 0, ostatniaSwieca: null, rezimBtc: null });
+  });
+  it("filtr po symbolu i nazwie, bez rozróżniania wielkości liter", () => {
+    const [btc] = wiersze([pozycja("BTC")], TERAZ);
+    if (!btc) throw new Error("brak wiersza");
+    expect(pasuje(btc, " bit ")).toBe(true);
+    expect(pasuje(btc, "BTC")).toBe(true);
+    expect(pasuje(btc, "eth")).toBe(false);
+    expect(pasuje(btc, "")).toBe(true);
+  });
+});
+
+describe("dane wykresów", () => {
+  it("świece rosnąco w czasie, liczby z napisów", () => {
+    const s = swieceRosnaco(SWIECE);
+    expect(s).toHaveLength(SWIECE.length);
+    expect(s.every((x, i) => i === 0 || x.ts > (s[i - 1]?.ts ?? 0))).toBe(true);
+    expect(luki(s, KROK_MS["1h"])).toEqual([]);
+  });
+  it("luka jest jawna: zakres i liczba brakujących świec, bez dorabiania wartości", () => {
+    const s = swieceRosnaco(SWIECE).filter((_, i) => i < 10 || i > 12);
+    const l = luki(s, KROK_MS["1h"]);
+    expect(l).toHaveLength(1);
+    expect(l[0]?.brakuje).toBe(3);
+    expect(brakujaceCzasy(l, KROK_MS["1h"])).toHaveLength(3);
+    expect(l[0]?.do).toBe(s[10]?.ts);
+  });
+  it("wskaźnik bez wartości zostaje pusty (null), nie zero", () => {
+    const seria = seriaWskaznika(
+      [
+        {
+          ts: "2026-12-05T11:00:00Z",
+          ema_20: 2,
+          ema_50: null,
+          bb_lower: null,
+          bb_middle: null,
+          bb_upper: null,
+          rsi_14: 0,
+        },
+        {
+          ts: "2026-12-05T10:00:00Z",
+          ema_20: null,
+          ema_50: null,
+          bb_lower: null,
+          bb_middle: null,
+          bb_upper: null,
+          rsi_14: null,
+        },
+      ],
+      "ema_20",
+    );
+    expect(seria.map((p) => p.wartosc)).toEqual([null, 2]);
+  });
+  it("puste dane", () => {
+    expect(swieceRosnaco([])).toEqual([]);
+    expect(luki([], 1)).toEqual([]);
+  });
+});
+
+describe("fakty z dowodu", () => {
+  it("znane klucze mają opis i format, nieznane trafiają do szczegółów technicznych", () => {
+    const f = opisaneFakty({
+      adx_14: 51.4018,
+      ema_20_dist: -0.04536,
+      nowy_klucz: 1.23456789,
+      flaga: true,
+    });
+    expect(f.glowne).toEqual([
+      { klucz: "ema_20_dist", opis: "Cena względem średniej EMA 20", wartosc: "−4,54%" },
+      { klucz: "adx_14", opis: "Siła trendu ADX 14 (0–100)", wartosc: "51,4" },
+    ]);
+    expect(f.techniczne).toEqual([
+      { klucz: "flaga", opis: "flaga", wartosc: "tak" },
+      { klucz: "nowy_klucz", opis: "nowy_klucz", wartosc: "1,2346" },
+    ]);
+  });
+  it("prawdziwy dowód agenta Reżim: reżim słowem", () => {
+    const f = opisaneFakty(dowod("regime").facts);
+    expect(f.glowne.find((x) => x.klucz === "regime")?.wartosc).toBe("wysoka zmienność");
+  });
+});
+
+describe("formularz Laboratorium", () => {
+  const AKTYWO = "2aa59170-4043-1bce-2e3f-7dec46717990";
+  const teraz = new Date("2026-12-05T12:34:00Z");
+  it("wartości domyślne: ostatnie 2 lata, kup i trzymaj, poprawne żądanie", () => {
+    const p = domyslne(AKTYWO, teraz);
+    expect(p).toMatchObject({ od: "2024-12-05", do: "2026-12-05", strategia: "buy_and_hold" });
+    const s = sprawdz(p, teraz);
+    expect(s).toEqual({
+      ok: true,
+      zadanie: {
+        asset_id: AKTYWO,
+        start: "2024-12-05T00:00:00Z",
+        end: "2026-12-05T00:00:00Z",
+        initial_capital: 10000,
+        costs: { taker_fee: 0.001, slippage: 0.0005 },
+        strategy: { type: "buy_and_hold" },
+      },
+    });
+  });
+  it("domyślny początek nie wychodzi przed 01.01.2023", () => {
+    expect(domyslne(AKTYWO, new Date("2024-06-01T00:00:00Z")).od).toBe("2023-01-01");
+  });
+  it("okres: przed danymi, w przyszłości, odwrócony, dłuższy niż 3 lata", () => {
+    const p = domyslne(AKTYWO, teraz);
+    const bledy = (z: Partial<typeof p>) => {
+      const s = sprawdz({ ...p, ...z }, teraz);
+      return s.ok ? {} : s.bledy;
+    };
+    expect(bledy({ od: "2022-12-31" }).od).toContain("01.01.2023");
+    expect(bledy({ do: "2026-12-06" }).do).toContain("przyszłości");
+    expect(bledy({ od: "2026-12-05" }).do).toContain("późniejszy");
+    expect(bledy({ od: "2023-01-01" }).do).toContain("3 lata");
+    expect(bledy({ od: "2023-12-05" })).toEqual({});
+    expect(bledy({ od: "2023-02-30" }).od).toContain("RRRR-MM-DD");
+    expect(bledy({ aktywo: "BTC" }).aktywo).toBeDefined();
+  });
+  it("EMA: zakresy, szybka < wolna, SL i TP opcjonalne w procentach", () => {
+    const p = { ...domyslne(AKTYWO, teraz), strategia: "ema_cross" };
+    const ok = sprawdz({ ...p, sl: "5", tp: "12,5" }, teraz);
+    expect(ok.ok && ok.zadanie.strategy).toEqual({
+      type: "ema_cross",
+      fast: 20,
+      slow: 50,
+      stop_loss: 0.05,
+      take_profit: 0.125,
+    });
+    const zle = sprawdz({ ...p, emaSzybka: "50", emaWolna: "20", sl: "100", tp: "-1" }, teraz);
+    expect(zle.ok).toBe(false);
+    expect(!zle.ok && Object.keys(zle.bledy).sort()).toEqual(["emaWolna", "sl", "tp"]);
+    const ulamek = sprawdz({ ...p, emaSzybka: "2.5", emaWolna: "1e3" }, teraz);
+    expect(!ulamek.ok && Object.keys(ulamek.bledy).sort()).toEqual(["emaSzybka", "emaWolna"]);
+  });
+  it("próg oceny: procenty na ułamki, koniec nie wyżej niż początek", () => {
+    const p = { ...domyslne(AKTYWO, teraz), strategia: "assessment_threshold" };
+    const ok = sprawdz(p, teraz);
+    expect(ok.ok && ok.zadanie.strategy).toEqual({
+      type: "assessment_threshold",
+      enter_above: 0.55,
+      exit_below: 0.5,
+    });
+    const zle = sprawdz({ ...p, progStart: "40", progKoniec: "60" }, teraz);
+    expect(!zle.ok && zle.bledy.progKoniec).toBeDefined();
+    expect(sprawdz({ ...p, progStart: "100" }, teraz).ok).toBe(false);
+  });
+  it("liczby z pola: przecinek i kropka, nic poza cyframi", () => {
+    expect(liczbaZPola("0,05")).toBe(0.05);
+    expect(liczbaZPola(" 12.5 ")).toBe(12.5);
+    for (const zle of ["", "abc", "1e3", "-1", "1,2,3", "0x10", "Infinity"])
+      expect(liczbaZPola(zle)).toBeNull();
+    expect(
+      sprawdz({ ...domyslne(AKTYWO, teraz), prowizja: "2", strategia: "inna" }, teraz).ok,
+    ).toBe(false);
+  });
+});
+
+describe("metody i wiarygodność", () => {
+  const metryki = { trend: METRYKI_TREND, risk: METRYKI_RYZYKO };
+  it("przewaga nad punktem odniesienia tylko dla agentów z Brierem i wystarczającą liczbą prognoz", () => {
+    const w = wierszeMetod(AGENCI, metryki, "historia");
+    const trend = w.find((x) => x.nazwa === "trend");
+    const ryzyko = w.find((x) => x.nazwa === "risk");
+    expect(trend?.przewaga).toBeCloseTo(
+      (0.24995116049282118 - 0.2504136719467916) / 0.24995116049282118,
+      12,
+    );
+    expect(ryzyko?.blok).not.toBeNull();
+    expect(ryzyko?.przewaga).toBeNull();
+    expect(w.find((x) => x.nazwa === "regime")).toMatchObject({ blok: null, n: 0, minimum: 30 });
+    expect(podsumowanieMetod(w)).toEqual({ lepsi: 0, oceniani: 1 });
+    expect(bezRozliczen(w)).toBe(false);
+  });
+  it("za mało rozliczonych prognoz: brak metryk, liczba i minimum zostają", () => {
+    const malo = { ...METRYKI_TREND, live: { ...METRYKI_TREND.live, n: 12, enough: false } };
+    const w = wierszeMetod(AGENCI, { trend: malo }, "zywo");
+    expect(w.find((x) => x.nazwa === "trend")).toMatchObject({
+      blok: null,
+      n: 12,
+      minimum: 30,
+      przewaga: null,
+    });
+  });
+  it("Ledger bez rozliczeń", () => {
+    expect(bezRozliczen(wierszeMetod(AGENCI, {}, "zywo"))).toBe(true);
+  });
+});

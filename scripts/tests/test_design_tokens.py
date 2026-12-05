@@ -165,7 +165,12 @@ def test_app_tokens_pass() -> None:
     assert [r.text for r in results if not r.ok] == []
     # 10 tekstów x 2 tła + 2 pary + 5 grafik x 2 tła + 3 symulacje + znak (audyt E12a: neutralny,
     # kalibracja-idealna).
-    assert len(results) == 20 + 2 + 10 + 3 + 1
+    # E12b: scena (5 par tekstu, 1 grafiki, 3 symulacje dla pary wzrost/spadek na scenie).
+    scene = 5 + 1 + 3
+    # E12b: motyw aplikacji (grupa `motyw`): te same reguły co `color` bez sceny, plus tekst
+    # przycisku głównego (tlo na akcent).
+    base = 20 + 2 + 10 + 3
+    assert len(results) == base + scene + (base + 1) + 1
 
 
 def _mutate(path: list[str], value: object) -> dict[str, Any]:
@@ -195,6 +200,41 @@ def test_mutation_new_pairs_guarded() -> None:
     assert any("tekstu neutralny na tlo" in f for f in failed)
     failed = _failed(_mutate(["color", "kalibracja-idealna", "$value"], "#C4C9D1"))
     assert any("grafiki kalibracja-idealna na powierzchnia" in f for f in failed)
+
+
+def test_mutation_scene_pairs_guarded() -> None:
+    """E12b: tokeny ciemnej sceny mają te same progi (tekst, grafika, daltonizm)."""
+    failed = _failed(_mutate(["color", "scena-tekst-drugorzedny", "$value"], "#5A6272"))
+    assert any("tekstu scena-tekst-drugorzedny na scena-tlo" in f for f in failed)
+    failed = _failed(_mutate(["color", "scena-linia", "$value"], "#2A3347"))
+    assert any("grafiki scena-linia na scena-tlo" in f for f in failed)
+    t = _mutate(["color", "scena-wzrost", "$value"], "#4CAF7A")
+    t["color"]["scena-spadek"]["$value"] = "#E0604F"
+    assert any("scena-wzrost/scena-spadek" in f for f in _failed(t))
+    t = copy.deepcopy(TOKENS)
+    del t["color"]["scena-tlo"]
+    assert any("brak wymaganego tokenu color.scena-tlo" in f for f in _failed(t))
+
+
+def test_mutation_theme_guarded() -> None:
+    """E12b: motyw aplikacji jest obowiązkowy i ma te same progi co kolory makiet."""
+    t = copy.deepcopy(TOKENS)
+    del t["motyw"]
+    with pytest.raises(ValueError, match="brak grupy 'motyw'"):
+        dt.check_tokens(t)
+    failed = _failed(_mutate(["motyw", "tekst-drugorzedny", "$value"], "#5A6272"))
+    assert any("[motyw] kontrast tekstu tekst-drugorzedny na tlo" in f for f in failed)
+    failed = _failed(_mutate(["motyw", "akcent", "$value"], "#3A2E0F"))
+    assert any("[motyw] kontrast tekstu akcent na powierzchnia" in f for f in failed)
+    assert any("[motyw] kontrast tekstu tlo na akcent" in f for f in failed)
+    failed = _failed(_mutate(["motyw", "wykres-os", "$value"], "#26324A"))
+    assert any("[motyw] kontrast grafiki wykres-os" in f for f in failed)
+    t = _mutate(["motyw", "wzrost", "$value"], "#4CAF7A")
+    t["motyw"]["spadek"]["$value"] = "#E0604F"
+    assert any("[motyw] rozróżnialność wzrost/spadek" in f for f in _failed(t))
+    t = copy.deepcopy(TOKENS)
+    del t["motyw"]["blad"]
+    assert any("brak wymaganego tokenu motyw.blad" in f for f in _failed(t))
 
 
 def test_mutation_low_graphic_contrast_fails() -> None:

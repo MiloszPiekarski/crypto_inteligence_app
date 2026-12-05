@@ -1,0 +1,108 @@
+"use client";
+import { useMemo } from "react";
+import { useWykres } from "@/components/useWykres";
+import { cenaZLiczby, dataUTC, procent } from "@/lib/format";
+import { kolor, RODZINA } from "@/lib/tokeny";
+import type { BacktestRun } from "@/lib/typy";
+
+/** Krzywa kapitału strategii i punktu odniesienia („kup i trzymaj”), pod spodem obsunięcia. */
+export function KrzywaKapitalu({
+  wynik,
+  odniesienie,
+}: {
+  wynik: BacktestRun;
+  odniesienie: BacktestRun;
+}) {
+  const opcje = useMemo(() => {
+    const os = (indeks: number, pokazEtykiety: boolean) => ({
+      type: "time",
+      gridIndex: indeks,
+      axisLine: { lineStyle: { color: kolor("wykres-os") } },
+      axisLabel: {
+        show: pokazEtykiety,
+        color: kolor("tekst-drugorzedny"),
+        formatter: (v: number) => dataUTC(new Date(v).toISOString()),
+        hideOverlap: true,
+      },
+    });
+    const y = (indeks: number, format: (v: number) => string) => ({
+      type: "value",
+      gridIndex: indeks,
+      scale: true,
+      axisLabel: { color: kolor("tekst-drugorzedny"), formatter: format },
+      splitLine: { lineStyle: { color: kolor("obramowanie") } },
+    });
+    return {
+      aria: { enabled: false },
+      textStyle: { fontFamily: RODZINA },
+      grid: [
+        { left: 16, right: 24, top: 16, height: 220, containLabel: true },
+        { left: 16, right: 24, top: 270, height: 90, containLabel: true },
+      ],
+      axisPointer: { link: [{ xAxisIndex: "all" }] },
+      tooltip: { trigger: "axis" },
+      xAxis: [os(0, false), os(1, true)],
+      yAxis: [y(0, (v) => cenaZLiczby(v)), y(1, (v) => procent(v, 0))],
+      series: [
+        {
+          name: "strategia (USDT)",
+          type: "line",
+          symbol: "none",
+          data: wynik.equity.map((p) => [new Date(p.ts).getTime(), p.equity]),
+          lineStyle: { color: kolor("akcent"), width: 2 },
+          itemStyle: { color: kolor("akcent") },
+        },
+        {
+          name: "kup i trzymaj (USDT)",
+          type: "line",
+          symbol: "none",
+          data: odniesienie.equity.map((p) => [new Date(p.ts).getTime(), p.equity]),
+          lineStyle: { color: kolor("wykres-os"), width: 2, type: "dashed" },
+          itemStyle: { color: kolor("wykres-os") },
+        },
+        {
+          name: "obsunięcie strategii",
+          type: "line",
+          symbol: "none",
+          xAxisIndex: 1,
+          yAxisIndex: 1,
+          data: wynik.equity.map((p) => [new Date(p.ts).getTime(), p.drawdown]),
+          lineStyle: { color: kolor("spadek"), width: 1 },
+          itemStyle: { color: kolor("spadek") },
+          areaStyle: { color: kolor("spadek"), opacity: 0.35 },
+          tooltip: { valueFormatter: (v: unknown) => (typeof v === "number" ? procent(v, 1) : "") },
+        },
+      ],
+    };
+  }, [wynik, odniesienie]);
+  const ref = useWykres(opcje);
+  return (
+    <div className="stos-maly">
+      <div
+        ref={ref}
+        className="wykres"
+        style={{ height: 400 }}
+        role="img"
+        aria-label="Krzywa kapitału strategii i punktu odniesienia oraz obsunięcia strategii w czasie. Wartości końcowe są w kaflach metryk, transakcje w tabeli pod wykresem."
+        data-testid="krzywa-kapitalu"
+      />
+      <ul className="legenda" aria-label="Legenda krzywej kapitału">
+        <li>
+          <span className="legenda__probka" style={{ color: kolor("akcent") }} />
+          strategia
+        </li>
+        <li>
+          <span
+            className="legenda__probka legenda__probka--przerywana"
+            style={{ color: kolor("wykres-os") }}
+          />
+          kup i trzymaj (punkt odniesienia)
+        </li>
+        <li>
+          <span className="legenda__probka" style={{ color: kolor("spadek") }} />
+          dolny wykres: obsunięcie strategii (spadek od ostatniego szczytu kapitału)
+        </li>
+      </ul>
+    </div>
+  );
+}

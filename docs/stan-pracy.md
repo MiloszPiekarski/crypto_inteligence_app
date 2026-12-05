@@ -20,16 +20,32 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 - **Sposób pracy:** `CLAUDE.md`, sekcja „Tryb ścieżki pracy” (sesja w chmurze, 1–3 PR-y
   na etap; od 04.12.2026 asystent sam scala Squash and merge przez API). Start etapu:
   `docs/start-nowej-rozmowy.md`.
-- **Teraz: E12b do rozpoczęcia** (panel wyników: wykresy, wskaźniki, agenci, ryzyko,
-  backtest; wymaga G6p, G9p i G11p, wszystkie zaliczone). E11 zakończony 05.12.2026 (G11p
-  zaliczona, sekcja E11 niżej). Start etapu: `docs/start-nowej-rozmowy.md` (nowa rozmowa na
-  etap). Od 04.12.2026 asystent pracuje bez przerw, sam scala swoje PR-y, a podpisy commitów
+- **Teraz: E12b w toku** (panel wyników; plan, uwagi właściciela o wyglądzie i decyzje
+  D1–D12: karta E12 w `roadmapa.md`, „Realizacja E12b”). PR 1 (API dla panelu i panel
+  z testami): gałąź `claude/E12b-panel`. Po nim PR 2 (wdrożenie `web` na staging,
+  z niezależną recenzją) i PR 3 (domknięcie). E11 zakończony 05.12.2026 (sekcja E11 niżej).
+  Od 04.12.2026 asystent pracuje bez przerw, sam scala swoje PR-y, a podpisy commitów
   są wyłączone (`CLAUDE.md`, tryb pkt 2, 3 i 9; ADR-0008, „Zmiany”); właściciel zatwierdza
   tylko koszty, operacje nieodwracalne na prawdziwych zasobach i kroki z jego kluczami lub
   konsolami.
+- **Czeka na właściciela w E12b:** test z 3 osobami (4 zadania + SUS). Materiały:
+  `docs/praca/test-uzytkownikow/`; raport `docs/praca/test-uzytkownikow.md` wypełnia się
+  wyłącznie danymi z prawdziwych sesji. Do tego czasu `make user-test-report-check` jest
+  czerwony i G12p nie przechodzi.
 
 ## Gdzie jesteśmy
 
+- **E12b (ścieżka pracy), PR 1, stan 05.12.2026:** panel w `apps/web` (Next.js 16, po
+  polsku, ciemny motyw): Przegląd rynku, Strona aktywa, Laboratorium, Metody i wiarygodność;
+  baner porady w układzie strony; dane tylko z API (serwerowo), zero analityki
+  w przeglądarce. API: `GET /v1/assets/{id}/indicators`, `AgentMetrics.brier_by_day`.
+  Cele bramki G12p z E12b są prawdziwe: `web-component-test` (Vitest, 94 testy),
+  `web-e2e-test`, `web-a11y-test`, `web-disclaimer-test` (Playwright, 60 testów na atrapie
+  API zgodnej z OpenAPI), `web-api-types-test`, `user-test-report-check` (czerwony do testu
+  z 3 osobami). Lokalnie `make gate G=12p`: 8 PASS, 1 FAIL (raport testu z 3 osobami).
+  **NIESPRAWDZONE do czasu PR 2:** panel na prawdziwym API staging i pod `app.goatcash.app`.
+  Dane testowe atrapy: odpowiedzi staging z 05.12.2026; `indicators-*` i `brier_by_day`
+  doliczone lokalnie (nowe API nie było jeszcze wdrożone), do odświeżenia po wdrożeniu PR 1.
 - **E11 (ścieżka pracy):** zakres pracy zakończony, **G11p zaliczona 05.12.2026**
   (`docs/gates/G11p.passed.json`, typ `ci`: przebieg `ci.yml` 47471410939 na `main` `d38df19`;
   raport `docs/gates/G11p.md`). PR-y (podział i decyzje D1–D14: karta E11):

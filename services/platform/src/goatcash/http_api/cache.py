@@ -57,7 +57,7 @@ PERIOD_S = {"1h": HOUR_S, "4h": 4 * HOUR_S, "1d": 24 * HOUR_S}
 MAX_TTL_S = 24 * HOUR_S
 BLOCK_MS = 5000  # XREAD BLOCK; słuchacz zdrowy, gdy ostatnie XREAD skończyło się niedawno
 STALE_AFTER_S = 3 * BLOCK_MS / 1000
-CACHED = re.compile(r"^/v1/(assets(/[0-9a-fA-F-]{36}(/candles)?)?|market/overview)$")
+CACHED = re.compile(r"^/v1/(assets(/[0-9a-fA-F-]{36}(/(candles|indicators))?)?|market/overview)$")
 ASSET_IN_PATH = re.compile(r"^/v1/assets/([0-9a-fA-F-]{36})")
 
 
@@ -75,7 +75,9 @@ class Valkey(Protocol):
 def ttl_seconds(path: str, query: list[tuple[str, str]], now: float) -> int:
     """Sekundy do końca bieżącego okresu interwału (co najmniej 1, najwyżej doba)."""
     timeframe = dict(query).get("timeframe", "")
-    period = PERIOD_S.get(timeframe, HOUR_S) if path.endswith("/candles") else HOUR_S
+    period = (
+        PERIOD_S.get(timeframe, HOUR_S) if path.endswith(("/candles", "/indicators")) else HOUR_S
+    )
     left = period - int(now) % period
     return max(1, min(left, MAX_TTL_S))
 

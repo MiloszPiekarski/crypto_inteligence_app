@@ -82,6 +82,14 @@
             "title": "Agent",
             "type": "string"
           },
+          "brier_by_day": {
+            "description": "Brier w czasie: Ledger na żywo, wszystkie prognozy godzinowe pogrupowane po dniu UTC chwili oceny, rosnąco; pusta lista dla agenta bez p_up",
+            "items": {
+              "$ref": "#/components/schemas/BrierPoint"
+            },
+            "title": "Brier By Day",
+            "type": "array"
+          },
           "horizon": {
             "enum": [
               "1h",
@@ -142,7 +150,8 @@
           "live_all_hours",
           "live_unsettleable",
           "walk_forward",
-          "walk_forward_period"
+          "walk_forward_period",
+          "brier_by_day"
         ],
         "title": "AgentMetrics",
         "type": "object"
@@ -891,6 +900,61 @@
         "title": "BacktestTrade",
         "type": "object"
       },
+      "BrierPoint": {
+        "additionalProperties": false,
+        "description": "Średni Brier prognoz z jednego dnia UTC (dzień chwili oceny `as_of`).",
+        "properties": {
+          "brier": {
+            "title": "Brier",
+            "type": "number"
+          },
+          "brier_baseline_50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "baseline_50 na tych samych chwilach",
+            "title": "Brier Baseline 50"
+          },
+          "brier_baseline_freq": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "baseline_freq na tych samych chwilach",
+            "title": "Brier Baseline Freq"
+          },
+          "day": {
+            "description": "dzień UTC (RRRR-MM-DD)",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "Day",
+            "type": "string"
+          },
+          "n": {
+            "description": "rozliczone prognozy agenta z p_up z tego dnia",
+            "minimum": 1.0,
+            "title": "N",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "n",
+          "brier",
+          "brier_baseline_50",
+          "brier_baseline_freq"
+        ],
+        "title": "BrierPoint",
+        "type": "object"
+      },
       "BuyAndHold": {
         "additionalProperties": false,
         "description": "Kup i trzymaj: pozycja długa od pierwszej decyzji do końca testu.",
@@ -1311,6 +1375,135 @@
           "version"
         ],
         "title": "Health",
+        "type": "object"
+      },
+      "IndicatorPoint": {
+        "additionalProperties": false,
+        "description": "Wskaźniki jednej świecy; null = brak wartości (rozgrzewka albo świeca po luce).",
+        "properties": {
+          "bb_lower": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "dolna wstęga: SMA 20 − 2 odchylenia",
+            "title": "Bb Lower"
+          },
+          "bb_middle": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "środek wstęg Bollingera: SMA 20",
+            "title": "Bb Middle"
+          },
+          "bb_upper": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "górna wstęga: SMA 20 + 2 odchylenia",
+            "title": "Bb Upper"
+          },
+          "ema_20": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "EMA 20 zamknięć (jak w cechach fs-1p)",
+            "title": "Ema 20"
+          },
+          "ema_50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "EMA 50 zamknięć",
+            "title": "Ema 50"
+          },
+          "rsi_14": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "RSI 14 (Wilder), 0..100",
+            "title": "Rsi 14"
+          },
+          "ts": {
+            "description": "początek okresu świecy (UTC)",
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ts",
+          "ema_20",
+          "ema_50",
+          "bb_middle",
+          "bb_upper",
+          "bb_lower",
+          "rsi_14"
+        ],
+        "title": "IndicatorPoint",
+        "type": "object"
+      },
+      "Indicators": {
+        "additionalProperties": false,
+        "description": "Wskaźniki na wykres ceny, od najnowszej świecy (te same świece co `/candles`).",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/IndicatorPoint"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "timeframe": {
+            "enum": [
+              "1h",
+              "4h",
+              "1d"
+            ],
+            "title": "Timeframe",
+            "type": "string"
+          },
+          "warmup": {
+            "description": "liczba świec przed pierwszą zwróconą, użytych do rozgrzewki",
+            "title": "Warmup",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "timeframe",
+          "warmup",
+          "items"
+        ],
+        "title": "Indicators",
         "type": "object"
       },
       "MarketOverview": {
@@ -2576,6 +2769,105 @@
         "summary": "Dowody agentów dla aktywa",
         "tags": [
           "analysis"
+        ]
+      }
+    },
+    "/v1/assets/{asset_id}/indicators": {
+      "get": {
+        "description": "EMA 20 i 50, wstęgi Bollingera (20, 2) i RSI 14 dla ostatnich świec, od najnowszej.\n\nTe same wzory co cechy `fs-1p` (E5), liczone na świecach wybranego interwału; po luce\nw świecach wskaźniki startują od nowa, a wartość przed końcem okna to null.",
+        "operationId": "listIndicators",
+        "parameters": [
+          {
+            "description": "publiczny identyfikator aktywa",
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "description": "publiczny identyfikator aktywa",
+              "examples": [
+                "2aa59170-4043-1bce-2e3f-7dec46717990"
+              ],
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "interwał świec",
+            "in": "query",
+            "name": "timeframe",
+            "required": true,
+            "schema": {
+              "description": "interwał świec",
+              "enum": [
+                "1h",
+                "4h",
+                "1d"
+              ],
+              "title": "Timeframe",
+              "type": "string"
+            }
+          },
+          {
+            "description": "liczba ostatnich świec",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "description": "liczba ostatnich świec",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Indicators"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Wskaźniki na wykres ceny",
+        "tags": [
+          "market"
         ]
       }
     },

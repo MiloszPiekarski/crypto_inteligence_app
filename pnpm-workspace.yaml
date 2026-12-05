@@ -7,3 +7,14 @@ packages:
 # uruchamiamy; narzędzie działa bez niego.
 allowBuilds:
   "@scarf/scarf": false
+
+# Reguła projektu: zależności wydane co najmniej 2 tygodnie temu (CLAUDE.md). Pięć zależności
+# pośrednich narzędzi testowych panelu (jsdom, Testing Library; E12b, 05.12.2026) miało
+# wydania z ostatnich dni, więc są przypięte do ostatniej wersji starszej niż 2 tygodnie.
+# Do usunięcia przy najbliższej aktualizacji zależności po 16.12.2026.
+overrides:
+  "@babel/runtime": 7.29.15
+  lru-cache@11: 11.5.3
+  tldts: 7.5.5
+  tldts-core: 7.5.5
+  undici@8: 8.13.1

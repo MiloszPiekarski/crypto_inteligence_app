@@ -150,3 +150,13 @@ podpowiedzi ⓘ dostępne z klawiatury.
 
 - Ikona i tytuł w kolorze `blad`, `title` i `detail` z odpowiedzi RFC 9457 (bez treści
   technicznych), przycisk „Spróbuj ponownie”; sekcja, której dotyczy błąd, a nie cały widok.
+
+## Realizacja w E12b
+
+Komponenty są w `apps/web/components/`. Odstępstwa od tego dokumentu, zapisane jako decyzje
+w karcie E12 (`docs/dokumentacja/roadmapa.md`, „Realizacja E12b”): własny CSS ze zmiennymi
+z tokenów zamiast Tailwind i shadcn/ui (D3); ciemny motyw (D1); wykres kalibracji bez wyboru
+reżimu, z tabelą wyników agenta w reżimach (D9); nagłówki tabel bez słów decyzyjnych (D10).
+Doszły elementy spoza makiet: „Grań rynku”, scena reżimu, moneta przy szansie wzrostu, oś
+zgodności agentów i wyścig kóz; każdy pokazuje wartości z API, które są też w tabeli albo
+w tekście obok.
