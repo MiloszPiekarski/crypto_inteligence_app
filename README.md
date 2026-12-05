@@ -10,7 +10,8 @@ An open crypto market intelligence platform: analytical agents, forecasts settle
 Forecast Ledger, calibration and self-learning within hard limits, and, in later stages, a
 trading bot with gradually increasing autonomy.
 
-> **Status:** stages **E0–E9** are complete (gates G0–G3 and thesis gates G4p, G5p, G6p, G7p, G8p and G9p passed:
+> **Status:** stages **E0–E11** are complete (gates G0–G3 and thesis gates G4p, G5p, G6p, G7p, G8p, G9p and G11p passed;
+> E10 is deferred to the product track:
 > accounts and tools; repository, CI and secrets; architecture, data model and contracts;
 > staging infrastructure rebuildable from scratch, with backups and alerts; market data: 1 h
 > candles from OKX and Bybit for 20 pairs since 2023-01-01, data quality checks, gap detector
@@ -35,11 +36,16 @@ trading bot with gradually increasing autonomy.
 > quality, panic regime, VaR and disagreement thresholds) and template-based warnings and hints
 > without an LLM, descriptive only and always with a "this is not investment advice" notice;
 > assessments are written hourly on staging with an `assessment.updated` event and served by
-> `/v1/assets/{id}/assessment` and the market overview). From E4 on, stages are delivered in the **engineering-thesis track**
+> `/v1/assets/{id}/assessment` and the market overview; an event-driven backtesting engine on
+> `MarketView(as_of)` (decision at candle close, execution at the next open, stop-loss before
+> take-profit) with 3 strategies (buy and hold, EMA crossover with fixed SL/TP, combined
+> assessment threshold), costs (fee and slippage) and metrics (CAGR, Sharpe, Sortino, max
+> drawdown, win rate, profit factor, exposure), matching an independent recomputation, with no
+> access to future data, served by `POST /v1/backtests` with limits). From E4 on, stages are delivered in the **engineering-thesis track**
 > (reduced scope, thesis gates `G<nr>p`), and the full product (E0–E18 roadmap) follows after
 > the thesis defense (ADR-0008). GUI design (E12a): personas, 4 key tasks, mini design
 > system with colorblind-safe tokens, Figma Free mockups of every view and state in
-> `docs/praca/gui/`. Next: **E11** (backtesting engine, 3 strategies, metrics).
+> `docs/praca/gui/`. Next: **E12b** (results dashboard: charts, indicators, agents, risk, backtest).
 > Every stage ends with
 > a quality gate that is checked automatically. Current state: `docs/stan-pracy.md`.
 

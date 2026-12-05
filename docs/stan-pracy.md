@@ -20,16 +20,35 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 - **Sposób pracy:** `CLAUDE.md`, sekcja „Tryb ścieżki pracy” (sesja w chmurze, 1–3 PR-y
   na etap; od 04.12.2026 asystent sam scala Squash and merge przez API). Start etapu:
   `docs/start-nowej-rozmowy.md`.
-- **Teraz: E11 w toku, domknięcie** (silnik backtestu, 3 strategie, metryki,
-  `POST /v1/backtests`; bramka G11p). PR 1 #186 scalony 05.12.2026 (`35c1964`), PR 2 #188
-  scalony 05.12.2026 (`66ad0e9`), PR 3 `claude/E11-domkniecie` (poprawki niezależnego audytu, G11p
-  w `ci-ok`, dokumentacja zamknięcia), potem mały PR z `G11p.passed.json`. Raport bramki:
-  `docs/gates/G11p.md`, decyzje D1–D13 w karcie E11. Następny etap: E12b. Od 04.12.2026
-  asystent pracuje bez przerw, sam scala swoje PR-y, a podpisy commitów są wyłączone
-  (`CLAUDE.md`, tryb pkt 2, 3 i 9; ADR-0008, „Zmiany”); właściciel zatwierdza tylko koszty,
-  operacje nieodwracalne na prawdziwych zasobach i kroki z jego kluczami lub konsolami.
+- **Teraz: E12b do rozpoczęcia** (panel wyników: wykresy, wskaźniki, agenci, ryzyko,
+  backtest; wymaga G6p, G9p i G11p, wszystkie zaliczone). E11 zakończony 05.12.2026 (G11p
+  zaliczona, sekcja E11 niżej). Start etapu: `docs/start-nowej-rozmowy.md` (nowa rozmowa na
+  etap). Od 04.12.2026 asystent pracuje bez przerw, sam scala swoje PR-y, a podpisy commitów
+  są wyłączone (`CLAUDE.md`, tryb pkt 2, 3 i 9; ADR-0008, „Zmiany”); właściciel zatwierdza
+  tylko koszty, operacje nieodwracalne na prawdziwych zasobach i kroki z jego kluczami lub
+  konsolami.
 
 ## Gdzie jesteśmy
+
+- **E11 (ścieżka pracy):** zakres pracy zakończony, **G11p zaliczona 05.12.2026**
+  (`docs/gates/G11p.passed.json`, typ `ci`: przebieg `ci.yml` 47471410939 na `main` `d38df19`;
+  raport `docs/gates/G11p.md`). PR-y (podział i decyzje D1–D14: karta E11):
+  **#186** (`35c1964`): moduł `goatcash.backtest` (silnik zdarzeniowy na `MarketView(as_of)`,
+  3 strategie, koszty, metryki jak w empyrical), bramka G11p; mutacje 36/37 (1 równoważna).
+  **#188** (`66ad0e9`): `POST /v1/backtests` (synchroniczny, limity: zakres ≤ 1096 dni,
+  2 naraz, 10 s, ciało ≤ 4096 B; CORS dla POST tylko z `app.goatcash.app`), dane z bazy
+  (konto tylko do odczytu, limit 5 s, obie granice czasu na hypertable); mutacje 36/36.
+  **Audyt 05.12.2026** (niezależny agent, `docs/recenzje/E11-audyt.md`): DO POPRAWY,
+  2 średnie i 6 drobnych ustaleń, 27 z 28 mutacji audytora wykrytych.
+  **#189** (`a11709b`): wszystkie poprawki audytu (metryki z okresu z danymi, limit czasu
+  z czytaniem danych, uwagi, lista transakcji ≤ 2000), G11p w `ci-ok`, dokumentacja
+  zamknięcia; mutacje poprawek 15/16 (1 równoważna, kod uproszczony).
+  **#190**: limit czasu joba testów 30 min (po #189 job „3 testy” przekroczył 20 min przy
+  zielonych testach, `ci-ok` czerwone, wdrożenie wstrzymane).
+  `deploy-staging` zielone po #186, #188 i #190. **NIESPRAWDZONE:** `POST /v1/backtests`
+  na prawdziwych danych staging (wywołanie z poza sesji; D9: poza dowodem).
+  **Czeka na właściciela (opcjonalnie):** reguła limitu w Cloudflare dla
+  `POST /v1/backtests` (D13: na razie bez niej).
 
 - **E9 (ścieżka pracy):** zakres pracy zakończony, **G9p zaliczona 04.12.2026**
   (`docs/gates/G9p.passed.json`, dowód mixed odświeżony po #183: CI 47427158173 +

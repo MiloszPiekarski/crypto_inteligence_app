@@ -530,3 +530,8 @@ jak tego unikamy.
 - Granica „koniec ≤ ostatnia pełna godzina” była sprawdzona tylko po stronie włącznej
   (mutacja „+ 1 h” przeżyła) → każdą granicę testujemy z obu stron: wartość na granicy
   przechodzi, pierwsza za granicą jest odrzucana.
+- Job testów na `main` po #188 trwał 19 min 22 s przy limicie 20 min i nikt tego nie
+  zauważył; po #189 przekroczył limit (wszystkie testy zielone), `ci-ok` było czerwone,
+  a `deploy-staging` nie wdrożył zmian → po każdym scaleniu sprawdzamy czasy jobów wobec
+  `timeout-minutes` i podnosimy limit (z zapisem przyczyny), zanim zapas spadnie poniżej
+  ok. 25%.
