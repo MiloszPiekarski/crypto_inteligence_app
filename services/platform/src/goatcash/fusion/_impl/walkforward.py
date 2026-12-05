@@ -114,6 +114,9 @@ def build_rows(settlements: Sequence[Settlement]) -> list[Row]:
     rows: list[Row] = []
     for (asset, day), items in sorted(groups.items(), key=lambda kv: (kv[0][1], kv[0][0])):
         ret = items[0].realized_return
+        # etykieta z Ledgera (`outcome_up`: wzrost = zwrot > 0, także przy zwrocie 0), jedna
+        # definicja z rozliczeniem metryk agentów (trzeci audyt E9, W17)
+        y = int(items[0].outcome_up)
         if any(abs(s.realized_return - ret) > RET_TOLERANCE for s in items):
             raise ValueError(f"{asset} {day}: różne zwroty tej samej chwili u różnych agentów")
         p: dict[str, float] = {}
@@ -127,7 +130,7 @@ def build_rows(settlements: Sequence[Settlement]) -> list[Row]:
             if s.forecast.quantiles is not None:
                 q[name] = s.forecast.quantiles
         regime = next((s.forecast.regime for s in items if s.forecast.regime != "unknown"), None)
-        rows.append(Row(asset, day, ret, 1 if ret > 0 else 0, p, q, regime))
+        rows.append(Row(asset, day, ret, y, p, q, regime))
     return rows
 
 

@@ -235,3 +235,19 @@ def test_risk_level_table_values_by_hand(
         mean_abs = sum(abs(r) for r in rets) / len(rets)
         row = f"| {level} | {len(rets)} | {p(len(rets) / total, 1)} | {p(mean_abs, 2)} |"
         assert row + f" {p(min(rets), 2)} |" in text, row
+
+
+def test_walk_forward_risk_has_no_dq_reasons(
+    synthetic: tuple[FusionResult, FusionParams, dict[str, Any], str],
+) -> None:
+    """Mutacja B01: status DQ historycznych chwil nie jest zapisany, więc walk-forward ocenia
+    ryzyko z wejściem DQ „ok” (zapis w `walkforward.py` i w sekcji 6 raportu): żadna ocena
+    walk-forward nie ma powodu DQ (`dq_*`, w tym `dq_nieznana`), a lista powodów w raporcie
+    też nie. Kontrola: inne powody (VaR, niezgoda, reżim) są liczone."""
+    result, _, _, text = synthetic
+    codes = [c for s in result.scored for c in s.risk_codes]
+    assert codes  # kontrola: oceny z powodami istnieją
+    assert [c for c in codes if c.startswith("dq_")] == []
+    line = next(x for x in text.splitlines() if x.startswith("Powody (liczba ocen):"))
+    assert "dq_" not in line
+    assert "bez reguł DQ (wejście „ok”)" in text

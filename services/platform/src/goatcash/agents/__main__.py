@@ -32,9 +32,12 @@ import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import psycopg
+
+if TYPE_CHECKING:
+    from goatcash.agents._impl.registry import AgentSet
 
 HEARTBEAT = Path("/tmp/goatcash-worker.heartbeat")  # noqa: S108 (plik zdrowia w kontenerze)
 SETTLE_EVERY_S = 3600
@@ -114,7 +117,7 @@ def worker_main() -> int:
         agents=agent_set,
         universe=universe,
         now_ms=utc_now_ms,
-        assessments=assessment_job(url, evidence, [a.name for a in agent_set.agents]),
+        assessments=assessment_job(url, evidence, agent_set),
     )
     outbox = PostgresStore(_connect(url))
     client = redis.Redis.from_url(_env("GOATCASH_VALKEY_URL"), decode_responses=True)  # pyright: ignore[reportUnknownMemberType]
@@ -156,9 +159,13 @@ def worker_main() -> int:
     return 0
 
 
-def assessment_job(url: str, evidence: Any, agents: Sequence[str]) -> Any:
+def assessment_job(url: str, evidence: Any, agent_set: AgentSet) -> Any:
     """Zadanie oceny E9 w workerze: przypięte parametry fuzji, reguły ryzyka, szablony, status
-    DQ pary i zapis ocen kontem procesu (`goatcash_worker`)."""
+    DQ pary i zapis ocen kontem procesu (`goatcash_worker`).
+
+    Oczekiwani agenci oceny = wszyscy agenci z rejestru (`AgentSet.expected()`), także
+    wyłączeni przy starcie: ich brak jest w `missing_agents` i w adnotacji „Ocena bez agenta …”
+    (trzeci audyt E9, P1). Konstrukcja nie łączy się z bazą (połączenia przy pierwszym użyciu)."""
     from goatcash.features.api import Pair  # noqa: PLC0415
     from goatcash.fusion.api import (  # noqa: PLC0415
         AssessmentJob,
@@ -188,7 +195,7 @@ def assessment_job(url: str, evidence: Any, agents: Sequence[str]) -> Any:
         templates=load_templates(r.code for r in rules.rules),
         dq_status=lambda base, quote: dq_db.run(lambda c: pair_dq_status(c, base, quote)),
         asset_ids=lambda base, quote: evidence.asset_ids(Pair(base, quote)),
-        expected_agents=list(agents),
+        expected_agents=list(agent_set.expected()),
     )
 
 

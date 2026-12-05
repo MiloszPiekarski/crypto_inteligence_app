@@ -16,9 +16,18 @@ analizatora morfologicznego (nowa zależność), więc kontrola to zamknięte li
 4. końcówki trybu rozkazującego -uj, -ij, -yj, -aj (z -cie i -my; z listą wyjątków: dzisiaj,
    tutaj, rodzaj, …);
 5. wykrzyknik, znaki niewidoczne (kategoria Unicode Cf, np. znak zerowej szerokości, którym
-   dało się rozbić słowo „Kup” na dwie części), znaki łączące (kategoria M, zapis NFD
-   „Sprawdź” jako „Sprawdz” + U+0301; tekst jest najpierw normalizowany do NFC) i litery spoza
-   alfabetu łacińskiego z polskimi znakami (np. cyrylica udająca łacinę).
+   dało się rozbić słowo „Kup” na dwie części), znaki łączące, które po normalizacji zostają
+   osobnym znakiem (kategoria M), litery spoza alfabetu łacińskiego z polskimi znakami (np.
+   cyrylica udająca łacinę, litera pełnej szerokości U+FF2B) w tekście przed normalizacją i po niej.
+   Symbole (kategoria So), które w NFKC dają literę („Ⓚ”, „™”, „ⓘ”), nie są zgłaszane same
+   w sobie: po NFKC stają się literami i słowo „Ⓚup” jest wykrywane jako „kup”, a znak towarowy
+   przy nazwie biblioteki albo ikona informacji w interfejsie (E12b) przechodzą.
+
+Wyrazy i litery są liczone na tekście po normalizacji **NFKC** (bez znaków Cf): zapis NFD
+„Sprawdź” jako „Sprawdz” + U+0301 daje „Sprawdź” i jest wykrywany jak forma z listy, „Ⓚup”
+daje „Kup”, a znak łączący, który skleja się z ostatnią literą w literę spoza alfabetu
+(„Kup” + U+0301 = „Ku” + „ṕ”), jest zgłaszany jako litera spoza alfabetu (trzeci audyt E9,
+D5: wcześniej litery liczone przed normalizacją, więc oba przypadki przechodziły).
 
 Każdy wyraz jest porównywany z listami także po usunięciu polskich znaków („Sprawdz”,
 „Badz ostrozny”, „Zwroc uwage” są wykrywane jak formy z diakrytykami; drugi audyt E9, D5).
@@ -183,12 +192,19 @@ _IMPERATIVE_FORMS_F = frozenset(fold(w) for w in IMPERATIVE_FORMS)
 
 
 def _visible(text: str) -> str:
-    """Tekst w NFC bez znaków niewidocznych (kategoria Unicode Cf)."""
-    return "".join(c for c in unicodedata.normalize("NFC", text) if unicodedata.category(c) != "Cf")
+    """Tekst w NFKC bez znaków niewidocznych (kategoria Unicode Cf); znaki Cf są usuwane przed
+    normalizacją, żeby nie rozdzielały znaku łączącego od litery."""
+    return unicodedata.normalize(
+        "NFKC", "".join(c for c in text if unicodedata.category(c) != "Cf")
+    )
 
 
 def words(text: str) -> list[str]:
     return _WORD.findall(_visible(text).lower())
+
+
+def _foreign_letters(text: str) -> list[str]:
+    return sorted({c for c in text.lower() if c.isalpha() and c not in _ALLOWED_LETTERS})
 
 
 def problems(text: str) -> list[str]:
@@ -198,9 +214,10 @@ def problems(text: str) -> list[str]:
         found.append("wykrzyknik")
     if any(unicodedata.category(c) == "Cf" for c in text):
         found.append("znak niewidoczny (Unicode Cf)")
-    if any(unicodedata.category(c).startswith("M") for c in unicodedata.normalize("NFC", text)):
+    visible = _visible(text)
+    if any(unicodedata.category(c).startswith("M") for c in visible):
         found.append("znak łączący (Unicode M, zapis NFD)")
-    foreign = sorted({c for c in text.lower() if c.isalpha() and c not in _ALLOWED_LETTERS})
+    foreign = sorted(set(_foreign_letters(text)) | set(_foreign_letters(visible)))
     if foreign:
         found.append(f"litery spoza alfabetu: {''.join(foreign)}")
     for w in words(text):

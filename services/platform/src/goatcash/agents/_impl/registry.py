@@ -196,6 +196,14 @@ class AgentSet:
                 return agent
         raise KeyError(name)
 
+    def expected(self) -> tuple[str, ...]:
+        """Agenci, których dowodów oczekuje ocena E9 (`expected_agents`): aktywni w kolejności
+        rejestru i wyłączeni przy starcie (posortowani), np. `ml_forecaster` bez artefaktu albo
+        agent skalibrowany bez parametrów. Wyłączony agent nie ma dowodu, więc ocena ma
+        adnotację „Ocena bez agenta …” (trzeci audyt E9, P1: wcześniej worker przekazywał tylko
+        aktywnych i brak wyłączonego agenta był niewidoczny)."""
+        return tuple(a.name for a in self.agents) + tuple(sorted(self.disabled))
+
 
 def build_agents(
     specs: Sequence[AgentSpec],

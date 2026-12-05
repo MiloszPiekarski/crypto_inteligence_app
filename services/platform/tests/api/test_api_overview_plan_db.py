@@ -8,7 +8,10 @@ tygodniowe fragmenty od 2023 roku dla każdej pary. Teraz:
 - czas ostatniej świecy pary: wykonany skan najwyżej 2 fragmentów (najnowszych);
 - okno 24 h ze stałymi granicami: w planie najwyżej 2 fragmenty (pominięcie przy starcie);
 - wynik bez zmian, także dla pary z dawno nieaktualnymi świecami (ostatnie 24 h przed jej
-  ostatnią świecą, nie pusty wiersz).
+  ostatnią świecą, nie pusty wiersz);
+- wspólny termin całego `overview()` (trzeci audyt E9, D3): przy wolnym źródle przegląd kończy
+  się `QueryCanceled` najpóźniej po terminie (a nie po sumie limitów 5 s zapytań po kolei),
+  a API odpowiada 503.
 """
 
 from __future__ import annotations
@@ -19,14 +22,18 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
+from httpx import Response
 from testcontainers.community.postgres import PostgresContainer
 
+from goatcash.http_api.app import create_app
+from goatcash.marketdata._impl import read
 from goatcash.marketdata._impl.read import OVERVIEW_LATEST, OVERVIEW_WINDOW, PostgresReader
 
 pytestmark = pytest.mark.db
@@ -161,3 +168,74 @@ def test_overview_method_touches_only_recent_chunks(db_url: str) -> None:
     assert len(after) >= 15
     assert touched  # kontrola: odczyty są widoczne w statystykach
     assert old == [], old
+
+
+BUDGET_S = 2.0  # termin przeglądu w teście; 2 pary × 1,5 s = 3 s > termin
+
+
+# Szukanie ostatniej świecy pary (jak `OVERVIEW_LATEST`) poprzedzone pauzą 1,5 s; LATERAL:
+# pauza wykonana raz na zapytanie.
+SLOW_LATEST = """
+SELECT x.ts FROM (SELECT pg_sleep(1.5)) AS s
+CROSS JOIN LATERAL (
+    SELECT r.ts FROM candles_ref r
+    WHERE r.asset_id = (SELECT asset_id FROM assets WHERE public_id = %(id)s)
+      AND r.quote_asset_id = (SELECT asset_id FROM assets WHERE symbol = %(quote)s)
+      AND r.timeframe = '1h'
+    ORDER BY r.ts DESC
+    LIMIT 1
+) AS x
+"""
+
+
+def _slow_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Wolne źródło: szukanie ostatniej świecy pary trwa 1,5 s (każde poniżej limitu jednego
+    zapytania 5 s, ale dwie pary razem dłużej niż termin przeglądu)."""
+    monkeypatch.setattr(read, "OVERVIEW_LATEST", SLOW_LATEST)
+    monkeypatch.setattr(read, "OVERVIEW_BUDGET_S", BUDGET_S)
+
+
+def test_overview_has_common_deadline(db_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    _slow_source(monkeypatch)
+    reader = PostgresReader.from_url(db_url, "USDT")
+    try:
+        started = time.monotonic()
+        with pytest.raises(psycopg.errors.QueryCanceled):
+            reader.overview()
+        elapsed = time.monotonic() - started
+        assert elapsed < BUDGET_S + 0.8, elapsed  # termin całego wywołania, nie 2 × 1,5 s
+        # po przekroczeniu terminu czytnik działa dalej z limitem 5 s (bez skróconego limitu)
+        assert reader.list_assets(None, 10)
+        row = reader._rows("SHOW statement_timeout", {})  # pyright: ignore[reportPrivateUsage]
+        assert row == [("5s",)]
+    finally:
+        reader.close()
+
+
+def test_overview_deadline_gives_503(db_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    _slow_source(monkeypatch)
+    reader = PostgresReader.from_url(db_url, "USDT")
+    started = time.monotonic()
+    with TestClient(create_app(reader)) as client:
+        r = cast(Response, client.get("/v1/market/overview"))  # pyright: ignore[reportUnknownMemberType]
+    elapsed = time.monotonic() - started
+    assert r.status_code == 503
+    assert r.headers["content-type"].startswith("application/problem+json")
+    assert elapsed < BUDGET_S + 1.5, elapsed
+
+
+def test_overview_restores_query_limit_after_shortened_queries(
+    db_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Przegląd w terminie, w którym późniejsze zapytania dostały skrócony limit (pozostały
+    czas < 5 s): wynik pełny, a połączenie czytnika wraca do limitu 5 s (inne wywołania na tym
+    połączeniu nie dziedziczą skróconego limitu)."""
+    _slow_source(monkeypatch)
+    monkeypatch.setattr(read, "OVERVIEW_BUDGET_S", 6.0)  # druga para: pozostało ok. 4,5 s
+    reader = PostgresReader.from_url(db_url, "USDT")
+    try:
+        assert {r.asset.symbol for r in reader.overview()} == {"BTC", "SOL"}
+        row = reader._rows("SHOW statement_timeout", {})  # pyright: ignore[reportPrivateUsage]
+        assert row == [("5s",)]
+    finally:
+        reader.close()
