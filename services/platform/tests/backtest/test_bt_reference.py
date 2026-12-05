@@ -199,6 +199,26 @@ def test_candle_touching_sl_and_tp_settles_as_sl() -> None:
     assert t2.exit_price == pytest.approx(105.0, rel=1e-15)
 
 
+@pytest.mark.parametrize(
+    ("last", "reason", "price"),
+    [
+        ((100.0, 105.0, 95.0, 101.0), "stop_loss", 95.0),  # low = SL i high = TP: SL
+        ((100.0, 105.0, 96.0, 101.0), "take_profit", 105.0),  # tylko high = TP
+        ((100.0, 104.0, 95.0, 101.0), "stop_loss", 95.0),  # tylko low = SL
+    ],
+)
+def test_candle_touching_levels_exactly(
+    last: tuple[float, float, float, float], reason: str, price: float
+) -> None:
+    """Drugi audyt E11, U1: dotknięcie poziomu bez przebicia (low = SL, high = TP) też
+    zamyka pozycję; SL = 100 · (1 − 0,05) = 95,0 i TP = 105,0 dokładnie w float."""
+    assert 100.0 * (1 - 0.05) == 95.0
+    assert 100.0 * (1 + 0.05) == 105.0
+    (t,) = _ema_sl_tp_run(_cross_then(last), 0.05, 0.05)
+    assert t.entry_bar_ms == T0 + 6 * H
+    assert (t.exit_reason, t.exit_price) == (reason, price)
+
+
 def test_gap_through_stop_fills_at_open() -> None:
     """Luka przez SL: wypełnienie po otwarciu (gorszym niż SL); luka przez TP: po cenie TP.
 
@@ -232,6 +252,30 @@ def test_cross_from_equal_emas_by_hand() -> None:
     (t,) = res.run.trades
     assert (t.entry_bar_ms, t.entry_price) == (T0 + 9 * H, 104.0)
     assert t.exit_reason == "end_of_test"
+
+
+def test_equal_emas_in_position_do_not_exit_by_hand() -> None:
+    """Drugi audyt E11, U2: wyjście dopiero, gdy szybka EMA jest poniżej wolnej; równe EMA
+    w pozycji nie zamykają jej. Po wejściu (jak wyżej: EMA2 = 102, EMA3 = 101,5) zamknięcie
+    x = 3 · 101,5 − 2 · 102 = 100,5 daje EMA2 = 2/3 · 100,5 + 1/3 · 102 = 101 i EMA3 =
+    1/2 · 100,5 + 1/2 · 101,5 = 101 (dokładnie w float); potem 102: EMA2 > EMA3."""
+    closes = [100.0] * 8 + [103.0, 100.5, 102.0]
+    fast, slow = Ema(2), Ema(3)
+    emas = [(fast.update(c), slow.update(c)) for c in closes]
+    assert emas[8] == (102.0, 101.5)
+    assert emas[9] == (101.0, 101.0)
+    bars = [RefBar(T0 + i * H, c, c, c, c, 1.0, T0 + (i + 1) * H) for i, c in enumerate(closes)]
+    res = run_backtest(
+        source(bars),
+        PAIR,
+        start_ms=T0 + 4 * H,
+        end_ms=T0 + len(closes) * H,
+        strategy=EmaCross(fast=2, slow=3),
+        costs=Costs(taker_fee=0.0, slippage=0.0),
+    )
+    (t,) = res.run.trades
+    assert (t.entry_bar_ms, t.entry_price) == (T0 + 9 * H, 100.5)
+    assert (t.exit_reason, t.exit_price) == ("end_of_test", 102.0)
 
 
 def test_ema_strategy_uses_features_ema() -> None:

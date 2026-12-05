@@ -85,6 +85,16 @@ def test_assessment_written_after_decision_is_not_used() -> None:
     assert run.trades[0].entry_bar_ms == at(4)
 
 
+def test_backdated_assessment_used_from_as_of() -> None:
+    """Drugi audyt E11, U9: ocena zapisana przed swoim `as_of` (zapis w godz. 1, as_of
+    w godz. 3) jest ujawniana dopiero od as_of (warstwa silnika: max(zapis, as_of) ≤ t), bez
+    błędu drugiej warstwy (kontekst odrzuca ocenę z as_of po chwili decyzji)."""
+    pts = [AssessmentPoint(at(3), at(1), 0.9)]
+    run = _run(pts)
+    assert run.trades[0].entry_bar_ms == at(3)
+    assert run == _run([AssessmentPoint(at(3), at(3), 0.9)])
+
+
 def test_latest_by_as_of_with_reverse_order_and_tie() -> None:
     """Dwie oceny znane od tej samej chwili (godz. 3): starsza 0,9 i nowsza 0,4, podane
     odwrotnie: decyzja bierze nowszą (brak wejścia). Remis as_of: bierze później zapisaną."""

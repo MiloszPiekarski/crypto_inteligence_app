@@ -611,16 +611,19 @@ A = 365 × 24 = 8760, stopa wolna od ryzyka 0. Wzory jak w bibliotece empyrical
   strat| (brak, gdy nie ma strat); obie po kosztach;
 - ekspozycja = udział świec testu z otwartą pozycją po wypełnieniach na otwarciu.
   **Odstępstwo (D7):** tabela testów E11 wskazuje bibliotekę empyrical; nie jest zależnością
-  projektu (fork bez aktywnego rozwoju, zależność od pandas tylko do testów). Wzory są
-  przepisane, a test G11p porównuje metryki z rachunkiem ręcznym, ułamkami dokładnymi
-  (`Fraction`), `statistics` i numpy do 1e-6.
+  projektu (nowa zależność tylko do testów, z zależnością od pandas). Wzory są przepisane,
+  a test G11p porównuje metryki z rachunkiem ręcznym, ułamkami dokładnymi (`Fraction`),
+  `statistics` i numpy do 1e-6. Drugi audyt E11 porównał je z empyrical-reloaded 0.7.3 na
+  60 przebiegach (maks. różnica względna 2,2e-14).
 
 **Udostępnienie (D10, D11).** `POST /v1/backtests` liczy wynik synchronicznie i bez zapisu
 (opis kontraktu, limitów i decyzji: [`api.md`](api.md), sekcja 5b). Dane z bazy: świece od
 początku historii rozgrzewki do końca testu (obie granice czasu w zapytaniu na hypertable),
 oceny 24 h z `as_of` w [start − 2 h, end] zapisane najpóźniej w `end`. Limit czasu 10 s
 obejmuje czytanie danych; wynik ma uwagi, gdy okres z danymi jest krótszy niż zakres albo
-historii jest mniej niż rozgrzewka wskaźników (D14).
+historii jest mniej niż rozgrzewka wskaźników (D14); uwaga o brakujących świecach rozdziela
+godziny przed pierwszą świecą w bazie, luki w okresie z danymi i godziny po ostatniej
+świecy (D15).
 
 **Weryfikacja (G11p).** 3 strategie referencyjne zgodne z niezależnym przeliczeniem (EMA
 z TA-Lib, kwoty w `Fraction`, przykład ręczny kup-i-trzymaj): identyczne transakcje,
@@ -629,10 +632,14 @@ do 1e-6 na seriach o znanych wartościach; strategie-pułapki (5 dróg do przysz
 silnika w 100% przypadków, a bufor w chwili t = `MarketView(as_of = t)`; świeca dotykająca SL
 i TP = SL; 3 lata świec 1 h (26 304) w ok. 0,2–0,3 s na strategię (limit 10 s). Kontrole
 sprawdzone mutacjami (silnik i metryki 36/37 wykrytych, jedna równoważna; endpoint i dane
-36/36). Wyniki: `docs/gates/G11p.md`.
+36/36). Drugi audyt E11 znalazł 11 istotnych mutacji przeżywających na granicach (np.
+dokładne dotknięcie SL i TP); po poprawkach testów wszystkie są wykrywane (D15). Wyniki:
+`docs/gates/G11p.md`.
 
 **Ograniczenia.** Luka w środku zakresu (brak świec) daje jeden zwrot przez kilka godzin
-liczony jak zwrot 1 h (liczba luk jest w wyniku i w uwadze). Ochrona przed zaglądaniem
+liczony jak zwrot 1 h (liczba luk jest w wyniku i w uwadze), a EMA strategii jest liczona
+przez lukę, jak gdyby świece następowały po sobie (cechy `fs-1p` restartują EMA po luce;
+równość EMA strategii i cech dotyczy danych bez luk, D4). Ochrona przed zaglądaniem
 w przyszłość dotyczy dostępu przez kontekst decyzji; strategia w Pythonie z introspekcją
 interpretera mogłaby ją obejść, co dziś nie ma znaczenia (3 wbudowane strategie,
 konfiguracja JSON bez kodu użytkownika; D14, P6). Tylko pozycje długie, cały kapitał, jedna
