@@ -1,0 +1,200 @@
+"use client";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { Podpowiedz } from "@/components/Podpowiedz";
+import { ZmianaProcentowa } from "@/components/ZmianaProcentowa";
+import { jakoscDanych, rezim, TOKEN_RYZYKA } from "@/lib/etykiety";
+import { cena, czasUTC, szansa, wolumen } from "@/lib/format";
+import { pasuje, type Wiersz } from "@/lib/przeglad";
+
+type Kolumna = "aktywo" | "cena" | "zmiana" | "wolumen" | "szansa" | "ryzyko" | "rezim" | "dane";
+type Sort = { kolumna: Kolumna; rosnaco: boolean } | null;
+
+const RYZYKO_RANGA = { niskie: 0, podwyższone: 1, wysokie: 2 } as const;
+const DQ_RANGA = { ok: 0, degraded: 1, stale: 2, down: 3 } as const;
+
+/** Wartość do sortowania; `null` (brak danych) zawsze na końcu, w obu kierunkach. */
+function klucz(w: Wiersz, k: Kolumna): number | string | null {
+  switch (k) {
+    case "aktywo":
+      return w.symbol;
+    case "cena":
+      return Number(w.cena);
+    case "zmiana":
+      return w.zmiana;
+    case "wolumen":
+      return w.wolumen === null ? null : Number(w.wolumen);
+    case "szansa":
+      return w.ocena?.pUp ?? null;
+    case "ryzyko":
+      return w.ocena ? RYZYKO_RANGA[w.ocena.ryzyko] : null;
+    case "rezim":
+      return w.ocena?.rezim ? rezim(w.ocena.rezim) : null;
+    case "dane":
+      return w.dq ? DQ_RANGA[w.dq] : null;
+  }
+}
+
+export function posortowane(w: Wiersz[], sort: Sort): Wiersz[] {
+  if (!sort) return w;
+  const kopia = [...w];
+  kopia.sort((a, b) => {
+    const x = klucz(a, sort.kolumna);
+    const y = klucz(b, sort.kolumna);
+    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+    const wynik = typeof x === "string" ? x.localeCompare(String(y), "pl") : x - Number(y);
+    return sort.rosnaco ? wynik : -wynik;
+  });
+  return kopia;
+}
+
+const KOLUMNY: { id: Kolumna; nazwa: string; liczba: boolean; podpowiedz?: string }[] = [
+  { id: "aktywo", nazwa: "Aktywo", liczba: false },
+  { id: "cena", nazwa: "Cena (USDT)", liczba: true },
+  { id: "zmiana", nazwa: "Zmiana 24 h", liczba: true },
+  { id: "wolumen", nazwa: "Wolumen 24 h (USDT)", liczba: true },
+  {
+    id: "szansa",
+    nazwa: "Szansa wzrostu 24 h",
+    liczba: true,
+    podpowiedz:
+      "Szacowane prawdopodobieństwo, że cena za 24 h będzie wyższa niż teraz. 50% oznacza brak przewagi żadnego kierunku.",
+  },
+  { id: "ryzyko", nazwa: "Ryzyko", liczba: false },
+  { id: "rezim", nazwa: "Reżim", liczba: false },
+  { id: "dane", nazwa: "Dane", liczba: false },
+];
+
+function BrakOceny({ w }: { w: Wiersz }) {
+  return (
+    <span className="drugorzedny">
+      brak oceny{" "}
+      <Podpowiedz
+        nazwa="Dlaczego brak oceny"
+        tresc={
+          w.ocenaWygasla
+            ? `Brak aktualnej oceny: ostatnia jest z ${czasUTC(w.ocenaWygasla)}, starsza niż 2 h.`
+            : "Dla tej pary nie ma jeszcze oceny łącznej."
+        }
+      />
+    </span>
+  );
+}
+
+export function TabelaPrzegladu({ wiersze, szukaj = "" }: { wiersze: Wiersz[]; szukaj?: string }) {
+  const [fraza, setFraza] = useState(szukaj);
+  const [sort, setSort] = useState<Sort>(null);
+  const widoczne = useMemo(
+    () =>
+      posortowane(
+        wiersze.filter((w) => pasuje(w, fraza)),
+        sort,
+      ),
+    [wiersze, fraza, sort],
+  );
+
+  function sortuj(k: Kolumna) {
+    setSort((s) =>
+      s?.kolumna === k
+        ? { kolumna: k, rosnaco: !s.rosnaco }
+        : { kolumna: k, rosnaco: k === "aktywo" },
+    );
+  }
+
+  return (
+    <section className="stos" aria-labelledby="tabela-tytul">
+      <div className="rzad rzad--miedzy">
+        <h2 id="tabela-tytul">Wszystkie pary</h2>
+        <div className="rzad">
+          <label htmlFor="filtr-tabeli">Filtr tabeli</label>
+          <input
+            id="filtr-tabeli"
+            className="pole"
+            type="search"
+            value={fraza}
+            onChange={(e) => setFraza(e.target.value)}
+            placeholder="symbol albo nazwa"
+          />
+          <p className="drugorzedny" aria-live="polite">
+            Widoczne pary: {widoczne.length} z {wiersze.length}
+          </p>
+        </div>
+      </div>
+      <table data-testid="tabela-przegladu">
+        <thead>
+          <tr>
+            {KOLUMNY.map((k) => (
+              <th
+                key={k.id}
+                scope="col"
+                className={k.liczba ? "do-prawej" : undefined}
+                aria-sort={
+                  sort?.kolumna === k.id ? (sort.rosnaco ? "ascending" : "descending") : "none"
+                }
+              >
+                <button type="button" className="sortuj" onClick={() => sortuj(k.id)}>
+                  {k.nazwa}
+                  <span aria-hidden="true">
+                    {sort?.kolumna === k.id ? (sort.rosnaco ? " ↑" : " ↓") : " ↕"}
+                  </span>
+                </button>
+                {k.podpowiedz ? <Podpowiedz tresc={k.podpowiedz} /> : null}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {widoczne.map((w) => (
+            <tr key={w.id} className={w.wyszarzony ? "wiersz--wyszarzony" : undefined}>
+              <th scope="row">
+                <Link href={`/aktywa/${w.id}`} className="aktywo-link">
+                  <strong>{w.symbol}</strong> <span className="drugorzedny">{w.nazwa}</span>
+                </Link>
+              </th>
+              <td className="do-prawej liczby">{cena(w.cena)}</td>
+              <td className="do-prawej">
+                <ZmianaProcentowa wartosc={w.zmiana} />
+              </td>
+              <td className="do-prawej liczby">
+                {w.wolumen === null ? (
+                  <span className="drugorzedny">brak danych</span>
+                ) : (
+                  wolumen(w.wolumen)
+                )}
+              </td>
+              <td className="do-prawej liczby">
+                {w.ocena === null ? (
+                  <BrakOceny w={w} />
+                ) : w.ocena.pUp === null ? (
+                  <span className="drugorzedny">brak oceny kierunku</span>
+                ) : (
+                  szansa(w.ocena.pUp)
+                )}
+              </td>
+              <td>
+                {w.ocena ? (
+                  <span className={`plakietka plakietka--${TOKEN_RYZYKA[w.ocena.ryzyko]}`}>
+                    {w.ocena.ryzyko}
+                  </span>
+                ) : (
+                  <span className="drugorzedny">brak oceny</span>
+                )}
+              </td>
+              <td>
+                {w.ocena ? rezim(w.ocena.rezim) : <span className="drugorzedny">brak oceny</span>}
+              </td>
+              <td>
+                <span className={w.dq === "ok" ? undefined : "plakietka"}>
+                  {jakoscDanych(w.dq)}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {widoczne.length === 0 ? (
+        <p role="status">Żadna para nie pasuje do filtra „{fraza}”.</p>
+      ) : null}
+    </section>
+  );
+}

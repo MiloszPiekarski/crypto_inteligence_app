@@ -1364,6 +1364,58 @@ i `var_wysoki` oraz kwantyle oceny (`quantiles`) to zwroty **logarytmiczne** 24 
 log ≈ −9,8% prosty, +10,5% log ≈ +11,1% prosty); E12b przy stożku scenariuszy pokazuje je jako
 zwrot prosty exp(x) − 1 albo wprost opisuje jako logarytmiczne (decyzja przy E12b).
 
+#### Realizacja E12b (od 05.12.2026): plan, uwagi właściciela, decyzje asystenta
+
+**Podział na PR-y** (tryb ścieżki pracy, pkt 4): (1) API dla panelu i sam panel z testami
+i prawdziwymi celami bramki; (2) wdrożenie procesu `web` na staging z niezależną recenzją
+(nowy obraz, usługa, Caddy, CSP); (3) domknięcie etapu; osobno mały PR z dowodem
+`G12p.passed.json`.
+
+**Uwagi właściciela o wyglądzie (05.12.2026, cytaty z rozmowy etapu):**
+
+1. „chce zbudowac tą aplikacje webowa mega innowacyjna, zeby byla (…) interaktywna, zeby
+   byla ŻYWA - coś sie rusza, coś przekształca, cos sie przemienia, cos w 3D (…) nie chce
+   zeby to tez byl jakis nudny panel typowy dla jakis gield czy innych platform (…) MY MAMY
+   BYC TYM 1% !! jednoczesnie ZWARACAM UWAGE NA TO ABY STRONA BYLA PRZEJRZYSTA i CZYTELNA.
+   najgorsza rzecz to oczopląs na stronie, odrazu zniecheca. nie chce tez jakis na sile (…)
+   bajerow ktore nie maja pod spodem konkretnego przekazu”; propozycje: koza z logo, która
+   „chodzi po stronie w odpowiednich miejsach, albo skacze”, oraz „male dodatki na stronie
+   gdzies z boku”, np. „jakies kozy sie scigaja” po wykresach.
+2. „nie do konca inspiruj sie tym co jest w figma - w sensie wizualnym” (ocena wyglądu
+   makiet: negatywna).
+3. „nie dawaj kozy tam gdzie mogla by przeszkdozic i uciazac analizowanie przez czlowieka”.
+
+**Interpretacja asystenta** (do zmiany przez właściciela): każdy ruchomy element ma nieść
+informację z API, inaczej go nie ma. Zrealizowane: „Grań rynku” na Przeglądzie (20 słupków
+3D: wysokość = zmiana 24 h, obrys = poziom ryzyka, koza na liderze dnia albo na słupku
+wskazanym myszą lub klawiaturą; te same liczby są w tabeli niżej), mini-scena reżimu rynku
+w karcie reżimu, moneta przy szansie wzrostu (obraca się tylko wtedy, gdy API daje komunikat
+„blisko rzutu monetą”), oś zgodności agentów (pozycja = `p_up` agenta), wyścig kóz w Metodach
+(odległość = przewaga Briera nad punktem odniesienia; kozy stoją, nie biegają w kółko).
+Koza nie występuje na wykresie ceny, w tabelach, na osi zgodności agentów ani w Laboratorium
+(uwaga 3). Animacje wejścia są jednorazowe i trwają najwyżej 1,1 s. W pętli działają tylko
+trzy małe elementy: koza w karcie reżimu (ruch nóg w trendzie, drżenie przy wysokiej
+zmienności), moneta przy komunikacie „blisko rzutu monetą” (obrót co 3,2 s) i szkielet
+ładowania. Wszystko wyłącza przełącznik „Animacje” w nagłówku i ustawienie systemu
+„ogranicz ruch” (testy Playwright).
+
+**Decyzje asystenta (zgoda ogólna właściciela 04.12.2026):**
+
+| Nr  | Decyzja                                                                                                                                                                                                                                                                                         | Uzasadnienie                                                                                                                                                                                                                               |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| D1  | Jeden motyw: ciemny ze złotem z logo (grupa `motyw` w `apps/web/design/tokens.json`); wygląd nie naśladuje makiet Figmy, zostają z nich treść widoków, stany, komponenty i reguły dostępności. Odstępstwo od makiet hi-fi E12a.                                                                 | Uwaga 2 właściciela. Tokeny motywu przechodzą te same kontrole co tokeny makiet (kontrast WCAG AA, ΔE2000 wzrost/spadek w 3 symulacjach daltonizmu; `scripts/design_tokens.py`). Przełączany tryb jasny/ciemny zostaje w ścieżce produktu. |
+| D2  | Dane pobiera serwer Next.js (komponenty serwerowe, akcja serwerowa dla backtestu); przeglądarka łączy się tylko z `app.goatcash.app`.                                                                                                                                                           | Bez zmiany CORS w API i bez adresu API w kodzie klienta; CSP `connect-src 'self'`. TanStack Query i WebSocket z pełnej karty E12b nie są potrzebne (dane godzinowe).                                                                       |
+| D3  | Style: własny CSS ze zmiennymi generowanymi z tokenów (`scripts/web_tokens.py`), bez Tailwind i shadcn/ui. Odstępstwo od `docs/praca/gui/komponenty.md`.                                                                                                                                        | Cztery widoki i 20 komponentów; mniej zależności do audytu i do reguły 2 tygodni, pełna kontrola nad sceną 3D w CSS.                                                                                                                       |
+| D4  | Biblioteki: Next.js 16, React 19, Lightweight Charts 5 (cena), ECharts 6 z rendererem SVG (stożek, kalibracja, Brier, kapitał), Vitest, Playwright, axe; wersje przypięte w `pnpm-lock.yaml`.                                                                                                   | Lightweight Charts i ECharts są wskazane w karcie etapu; SVG daje tekst dostępny dla czytników i testów.                                                                                                                                   |
+| D5  | Zero analityki w przeglądarce: wskaźniki na wykres liczy API (`GET /v1/assets/{id}/indicators`, te same wzory co `fs-1p`), Brier w czasie daje `AgentMetrics.brier_by_day`. Rozszerzenie API v1 bez zmiany istniejących pól.                                                                    | Jedna definicja wskaźnika w projekcie (lekcja E9); wynik na ekranie = wynik testowany w G5p i G7p. Panel tylko formatuje liczby (zaokrąglanie zgodne z Pythonem, wektory w `apps/web/lib/format.wektory.json`).                            |
+| D6  | Animacje krótkie; w pętli tylko koza reżimu, moneta i szkielet ładowania; przełącznik „Animacje” i `prefers-reduced-motion`.                                                                                                                                                                    | Uwaga 1 właściciela („bez oczopląsu”), WCAG 2.2.2.                                                                                                                                                                                         |
+| D7  | CSP z nonce na każde żądanie (`script-src 'self' 'nonce-…' 'strict-dynamic'`, `style-src 'self' 'nonce-…'`), `style-src-attr 'unsafe-inline'` dla atrybutów stylu ustawianych przez biblioteki wykresów; znak TradingView na wykresie wyłączony, atrybucja Lightweight Charts tekstem w stopce. | Atrybuty `style` nie wykonują kodu; znak biblioteki wstrzykiwał arkusz bez nonce i był odnośnikiem wewnątrz obrazu (naruszenie axe). Licencja biblioteki wymaga atrybucji, nie znaku graficznego.                                          |
+| D8  | Atrybucji CoinGecko nie ma.                                                                                                                                                                                                                                                                     | Żaden widok nie pokazuje danych CoinGecko: świece i wolumen pochodzą z OKX i Bybit (stopka: „Źródła danych rynkowych: OKX i Bybit”).                                                                                                       |
+| D9  | Wybór reżimu dla wykresu kalibracji z `ekrany.md` zastąpiony tabelą wyników agenta w reżimach.                                                                                                                                                                                                  | API nie daje koszyków kalibracji per reżim; liczenie ich w przeglądarce łamałoby D5.                                                                                                                                                       |
+| D10 | Nazwy w interfejsie bez słów decyzyjnych: w tabeli transakcji „Początek”, „Koniec”, „Powód zakończenia”; w tabeli świec „Cena końcowa”. Dozwolone dwie nazwy własne: „kup i trzymaj” (strategia odniesienia) i „zbiór zamknięty” (opis modelu ML z API).                                        | Teksty widoków przechodzą kontrolę języka z E9 (`scripts/web_text_check.py`, `goatcash.fusion.api.problems`).                                                                                                                              |
+| D11 | Testy Playwright działają na atrapie API (`apps/web/e2e/atrapa.mjs`) z odpowiedziami zapisanymi ze staging 05.12.2026; `scripts/web_fixtures_check.py` sprawdza każdą odpowiedź atrapy schematem OpenAPI.                                                                                       | Testy muszą być powtarzalne i obejmować stany, których staging nie ma na żądanie (brak danych, awaria, ocena starsza niż 2 h).                                                                                                             |
+| D12 | Nieistniejące aktywo: strona „Nie ma takiej strony” z kodem 200 (zły adres spoza `/aktywa/…` daje 404).                                                                                                                                                                                         | Strona aktywa wysyła szkielet ładowania, zanim API odpowie, więc kod odpowiedzi jest już wysłany; Next.js dodaje `noindex`. Zmiana wymagałaby rezygnacji ze stanu ładowania.                                                               |
+
 **Dokończenie w ścieżce produktu:** persona quant; prototyp Lovable i 5 sesji na prototypie;
 widoki Pogoda rynkowa z Indeksem Gotowości, Radar okazji, narracje i adwokat diabła, newsy,
 Alerty, Zapytaj rynek, Konto, Bot; EN (`next-intl`), tryb jasny i ciemny, PWA; testy:

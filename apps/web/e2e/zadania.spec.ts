@@ -1,0 +1,236 @@
+import { expect, test } from "@playwright/test";
+import { BTC, ETH, scenariusz, zadaniaApi, zapiszTekst } from "./pomoc";
+
+test.beforeEach(async () => scenariusz("dane"));
+
+test("Z1: jak wygląda dziś rynek", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Przegląd rynku" })).toBeVisible();
+  // zdanie-odpowiedź zgadza się z tabelą
+  const wiersze = page.getByTestId("tabela-przegladu").locator("tbody tr");
+  await expect(wiersze).toHaveCount(20);
+  const rosnace = await wiersze.locator(".kierunek-wzrost").count();
+  const ryzykowne = await wiersze
+    .locator(".plakietka--ryzyko-podwyzszone, .plakietka--ryzyko-wysokie")
+    .count();
+  await expect(page.getByTestId("zdanie-odpowiedz")).toHaveText(
+    `Pary rosnące w ostatnich 24 h: ${rosnace} z 20. Pary z ryzykiem podwyższonym albo wysokim: ${ryzykowne}.`,
+  );
+  await expect(page.getByTestId("karta-rezim")).toContainText("wysoka zmienność");
+  await expect(page.getByTestId("karta-jakosc")).toContainText("20/20");
+  await expect(page.getByText(/^Stan na \d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC/)).toBeVisible();
+  await expect(page.getByTestId("czas-danych")).toHaveText(/^Dane: \d{2}:00 UTC$/);
+  // scena: 20 słupków, koza na liderze, najechanie pokazuje szczegóły pary
+  const gran = page.getByTestId("gran-rynku");
+  await expect(gran.locator("a.szczyt")).toHaveCount(20);
+  await expect(page.getByTestId("gran-szczegoly")).toContainText("XLM");
+  await gran.getByRole("link", { name: /^BTC, Bitcoin/ }).hover();
+  await expect(page.getByTestId("gran-szczegoly")).toContainText("44 119,60 USDT");
+  // sortowanie i filtr
+  const cena = page.getByRole("columnheader", { name: /Cena/ });
+  await cena.getByRole("button").click();
+  await expect(cena).toHaveAttribute("aria-sort", "descending");
+  await expect(wiersze.first()).toContainText("BTC");
+  await page.getByLabel("Filtr tabeli").fill("eth");
+  await expect(wiersze).toHaveCount(2);
+  await zapiszTekst(page, "z1-przeglad");
+  // wiersz prowadzi do strony aktywa
+  await wiersze.getByRole("link", { name: /^ETH Ethereum/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/aktywa/${ETH}$`));
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("ETH");
+});
+
+test("Z1: wyszukiwarka w nagłówku filtruje przegląd", async ({ page }) => {
+  await page.goto("/metody");
+  await page.getByLabel("Szukaj aktywa").fill("sol");
+  await page.getByRole("button", { name: "Szukaj" }).click();
+  await expect(page).toHaveURL(/\/\?szukaj=sol$/);
+  await expect(page.getByTestId("tabela-przegladu").locator("tbody tr")).toHaveCount(1);
+});
+
+test("Z2: co mówią agenci o tym aktywie i dlaczego", async ({ page }) => {
+  await page.goto(`/aktywa/${BTC}`);
+  await expect(page.getByTestId("cena-aktywa")).toHaveText("44 119,60 USDT");
+  const ocena = page.getByTestId("karta-oceny");
+  await expect(ocena).toContainText("Szansa wzrostu w 24 h: 52%");
+  await expect(ocena).toContainText(/Czas oceny\d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC/);
+  await expect(ocena).toContainText("5 z 5");
+  // pięciu agentów z etykietami, bez nazw technicznych
+  for (const [id, nazwa] of [
+    ["trend", "Trend"],
+    ["risk", "Ryzyko i zmienność"],
+    ["regime", "Reżim"],
+    ["historical", "Historyczny (analogie)"],
+    ["ml_forecaster", "Model ML"],
+  ] as const) {
+    await expect(page.getByTestId(`agent-${id}`).getByRole("heading", { level: 3 })).toContainText(
+      nazwa,
+    );
+  }
+  await expect(page.locator("main")).not.toContainText(
+    /ml_forecaster|baseline_freq|high_volatility/,
+  );
+  // „Dlaczego?” rozwija fakty, warunek unieważnienia i czasy
+  const trend = page.getByTestId("agent-trend");
+  await expect(trend).toContainText("Szansa wzrostu w 24 h według tego agenta: 53%.");
+  await expect(trend).toContainText("Trafność w historii (test historyczny): Brier 0,250");
+  await expect(trend.getByText("Siła trendu ADX 14 (0–100)")).toBeHidden();
+  await trend.getByText("Dlaczego?").click();
+  await expect(trend.getByText("Siła trendu ADX 14 (0–100)")).toBeVisible();
+  await expect(trend).toContainText("Kiedy dowód traci ważność: Dowód traci ważność po 24 h");
+  await expect(trend).toContainText(/Dane do\d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC/);
+  // zgodność agentów
+  await expect(page.getByTestId("lina-agentow")).toContainText("rozrzut: 8,2 pkt proc.");
+  await expect(page.getByTestId("lina-agentow")).toContainText("ocena łączna 52%");
+  // wykres ceny: narysowany, przełącznik interwału, wskaźniki, dane w tabeli
+  await expect(page.getByTestId("wykres-ceny").locator("canvas").first()).toBeVisible();
+  await page.getByRole("link", { name: "4h" }).click();
+  await expect(page).toHaveURL(/interwal=4h$/);
+  await expect(page.getByRole("link", { name: "4h" })).toHaveAttribute("aria-current", "true");
+  const bb = page.getByRole("button", { name: "Wstęgi Bollingera" });
+  await expect(bb).toHaveAttribute("aria-pressed", "false");
+  await bb.click();
+  await expect(bb).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("wstęgi Bollingera (20, 2)")).toBeVisible();
+  await page.getByText("Pokaż dane (ostatnie 24 świece)").click();
+  await expect(
+    page.getByRole("table", { name: /Ostatnie 24 świece BTC/ }).locator("tbody tr"),
+  ).toHaveCount(24);
+  const zadania = await zadaniaApi();
+  expect(zadania.some((z) => z.sciezka.includes(`/v1/assets/${BTC}/indicators?timeframe=4h`))).toBe(
+    true,
+  );
+  await zapiszTekst(page, "z2-aktywo");
+});
+
+test("Z3: jakie jest ryzyko i jakie są scenariusze", async ({ page }) => {
+  await page.goto(`/aktywa/${BTC}`);
+  const ryzyko = page.getByTestId("pasek-ryzyka");
+  await expect(ryzyko).toContainText("Ryzyko: podwyższone");
+  await expect(ryzyko.getByRole("listitem")).toHaveText([
+    "Agenci wyraźnie różnią się w ocenie kierunku (rozrzut szansy wzrostu: 8,2 pkt proc.).",
+  ]);
+  await expect(page.getByTestId("komunikaty")).toContainText(
+    "Ostrzeżenie: Agenci wyraźnie różnią się",
+  );
+  await expect(page.getByTestId("komunikaty")).toContainText(
+    "Podpowiedź: Szansa wzrostu w 24 h (52%) jest blisko rzutu monetą.",
+  );
+  await expect(page.getByTestId("moneta")).toHaveAttribute("data-stan", "rzut");
+  // stożek: wykres i te same liczby słowami (cena = zamknięcie · exp(kwantyl))
+  await expect(page.getByTestId("stozek").locator("svg")).toBeVisible();
+  await expect(page.getByTestId("stozek-opis")).toHaveText(
+    "Za 24 h cena w 9 na 10 przypadków mieściłaby się między 39 229,89 a 48 281,21 USDT, a w połowie przypadków między 41 944,03 a 44 906,25 USDT; mediana 43 407,58 USDT (model, nie pewność).",
+  );
+  await expect(page.getByTestId("stozek")).toContainText("q95: 48 281,21");
+  // ryzyko jest też w przeglądzie (Z3 częściowo na widoku przeglądu)
+  await page.goto("/");
+  await expect(page.getByTestId("karta-ryzyko")).toContainText("podwyższone8");
+});
+
+test("Z4 i backtest: jak wypadłaby moja strategia na historii", async ({ page }) => {
+  await page.goto("/laboratorium");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Laboratorium: test strategii na historii",
+  );
+  await expect(page.locator('[data-stan="pusty"]')).toContainText("Jeszcze nie ma wyniku");
+  await expect(page.getByLabel("Aktywo")).toHaveValue(BTC);
+  await expect(page.getByLabel("Kup i trzymaj")).toBeChecked();
+  await zapiszTekst(page, "z4-laboratorium-pusty");
+  // przecięcie EMA 20/50 z SL 5%
+  await page.getByLabel("Przecięcie EMA").check();
+  await expect(page.getByLabel("EMA szybka")).toHaveValue("20");
+  await page.getByLabel("Stały SL (%), opcjonalnie").fill("5");
+  await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  const wyniki = page.getByTestId("wyniki-testu");
+  await expect(wyniki).toBeVisible();
+  const kafle = wyniki.getByTestId("kafel-metryki");
+  await expect(kafle).toHaveCount(8);
+  await expect(kafle.nth(0)).toContainText("Zwrot całkowity");
+  await expect(kafle.nth(0)).toContainText("−56,8%");
+  await expect(kafle.nth(0)).toContainText("kup i trzymaj: −54,0%");
+  await expect(kafle.nth(7)).toContainText("168");
+  await expect(page.getByTestId("krzywa-kapitalu").locator("svg")).toBeVisible();
+  await expect(page.getByTestId("tabela-transakcji").locator("tbody tr")).toHaveCount(168);
+  await expect(wyniki).toContainText("Koszty w wyniku: prowizja 0,1% i poślizg 0,05%");
+  await expect(wyniki).toContainText("brak kosztu finansowania (funding)");
+  // do API poszło dokładnie to, co w formularzu
+  const zadanie = (await zadaniaApi()).find((z) => z.metoda === "POST");
+  expect(zadanie?.sciezka).toBe("/v1/backtests");
+  expect(zadanie?.cialo).toMatchObject({
+    asset_id: BTC,
+    initial_capital: 10000,
+    costs: { taker_fee: 0.001, slippage: 0.0005 },
+    strategy: { type: "ema_cross", fast: 20, slow: 50, stop_loss: 0.05, take_profit: null },
+  });
+  const cialo = zadanie?.cialo as { start: string; end: string };
+  expect(cialo.start).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00Z$/);
+  expect(Date.parse(cialo.end) - Date.parse(cialo.start)).toBe(730 * 86_400_000);
+  await zapiszTekst(page, "z4-laboratorium-wynik");
+});
+
+test("backtest: walidacja formularza zatrzymuje błędne dane przed API", async ({ page }) => {
+  await page.goto("/laboratorium");
+  await page.getByLabel("Okres od").fill("2022-06-01");
+  await page.getByLabel("Przecięcie EMA").check();
+  await page.getByLabel("EMA szybka").fill("60");
+  await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  await expect(page.getByText("Dane są dostępne od 01.01.2023.")).toBeVisible();
+  await expect(page.getByText("Okres wolnej EMA musi być większy niż szybkiej.")).toBeVisible();
+  await expect(page.getByLabel("Okres od")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByTestId("wyniki-testu")).toHaveCount(0);
+  expect((await zadaniaApi()).filter((z) => z.metoda === "POST")).toHaveLength(0);
+});
+
+test("backtest: błąd API (RFC 9457), strategia bez transakcji", async ({ page }) => {
+  await scenariusz("backtest-brak-danych");
+  await page.goto("/laboratorium");
+  await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  const blad = page.locator('[data-stan="blad"]');
+  await expect(blad).toContainText("Test na historii: Brak danych w wybranym okresie");
+  await expect(blad).toContainText("W wybranym okresie nie ma świec dla tego aktywa.");
+  await expect(blad).toContainText("Dane są dostępne od 01.01.2023.");
+  await zapiszTekst(page, "z4-laboratorium-blad");
+
+  await scenariusz("backtest-bez-transakcji");
+  await page.getByLabel("Sygnał oceny łącznej").check();
+  await page.getByLabel("Próg początku transakcji (%)").fill("99");
+  await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  const kafle = page.getByTestId("kafel-metryki");
+  await expect(kafle.nth(5)).toContainText("nie dotyczy (0 transakcji)");
+  await expect(kafle.nth(6)).toContainText("nie dotyczy (0 transakcji)");
+  await expect(page.getByTestId("brak-transakcji")).toBeVisible();
+  const zadanie = (await zadaniaApi()).find((z) => z.metoda === "POST");
+  expect(zadanie?.cialo).toMatchObject({
+    strategy: { type: "assessment_threshold", enter_above: 0.99, exit_below: 0.5 },
+  });
+  await zapiszTekst(page, "z4-laboratorium-bez-transakcji");
+});
+
+test("Metody i wiarygodność: porównanie z punktami odniesienia, kalibracja, Brier w czasie", async ({
+  page,
+}) => {
+  await page.goto("/metody");
+  await expect(page.getByTestId("zdanie-odpowiedz")).toContainText(
+    "Agenci z wynikiem Briera lepszym niż prosta częstość z historii: 0 z 4",
+  );
+  const tabela = page.getByTestId("tabela-metod");
+  await expect(tabela.locator("tbody tr")).toHaveCount(7);
+  await expect(tabela.getByRole("row", { name: /^Trend/ })).toContainText("0,2504");
+  await expect(tabela.getByRole("row", { name: /^Historyczny/ })).toContainText("eksperymentalny");
+  await expect(page.getByTestId("wyscig-koz").getByRole("listitem")).toHaveCount(5);
+  await expect(page.getByTestId("wykres-kalibracji").locator("svg")).toBeVisible();
+  await expect(page.getByTestId("wykres-briera").locator("svg")).toBeVisible();
+  await page.getByText("Pokaż dane (tabela koszyków)").click();
+  await expect(page.getByRole("columnheader", { name: "Odsetek wzrostów" })).toBeVisible();
+  await page
+    .getByTestId("wybor-agenta")
+    .getByRole("link", { name: "Model ML", exact: true })
+    .click();
+  await expect(page).toHaveURL(/agent=ml_forecaster/);
+  await expect(page.getByRole("heading", { name: "Brier w czasie: Model ML" })).toBeVisible();
+  await page.getByRole("link", { name: "prognozy rozliczone na żywo" }).click();
+  await expect(page.getByTestId("zdanie-odpowiedz")).toContainText("prognozy rozliczone na żywo");
+  await expect(page.getByRole("heading", { name: "Jak liczymy oceny" })).toBeVisible();
+  await zapiszTekst(page, "metody");
+});

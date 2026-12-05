@@ -12,7 +12,7 @@ też endpointy E7 (dowody, agenci, metryki agenta) na dowodach i rozliczeniach z
 a od E9 (PR #178) ocena aktywa (`getAssessment`) na ocenach z `api_data` (zegar aplikacji
 godzinę po ostatniej ocenie, więc ocena jest aktualna), a od E11 backtest (`runBacktest`;
 hak w `api_data` daje połowę ciał z istniejącym aktywem i zakresem w danych). Każdy
-endpoint E6, E7, E9 i E11 jest w teście (`test_covers_all_operations`).
+endpoint E6, E7, E9, E11 i E12b jest w teście (`test_covers_all_operations`).
 """
 
 from __future__ import annotations
@@ -44,7 +44,8 @@ E6_OPERATIONS = {"getHealth", "listAssets", "getAsset", "listCandles", "getMarke
 E7_OPERATIONS = {"listEvidence", "listAgents", "getAgentMetrics"}
 E9_OPERATIONS = {"getAssessment"}
 E11_OPERATIONS = {"runBacktest"}
-ALL = E6_OPERATIONS | E7_OPERATIONS | E9_OPERATIONS | E11_OPERATIONS
+E12_OPERATIONS = {"listIndicators"}
+ALL = E6_OPERATIONS | E7_OPERATIONS | E9_OPERATIONS | E11_OPERATIONS | E12_OPERATIONS
 schema = conformance_schema(APP)
 
 

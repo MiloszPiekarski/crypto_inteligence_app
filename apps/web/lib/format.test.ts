@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+import {
+  cena,
+  czasTrwania,
+  czasUTC,
+  dataUTC,
+  godzinaUTC,
+  liczba,
+  procent,
+  szansa,
+  wolumen,
+  zaokraglijZapis,
+  zmiana,
+} from "@/lib/format";
+import wektory from "@/lib/format.wektory.json";
+
+describe("zgodność z formatowaniem Pythona (komunikaty API)", () => {
+  it("liczba() daje te same napisy co number() w Pythonie", () => {
+    expect(wektory.liczba.length).toBeGreaterThan(1000);
+    for (const w of wektory.liczba)
+      expect(liczba(w.x, w.digits), `${w.x}/${w.digits}`).toBe(w.tekst);
+  });
+  it("procent() daje te same napisy co percent() w Pythonie", () => {
+    for (const w of wektory.procent)
+      expect(procent(w.x, w.digits), `${w.x}/${w.digits}`).toBe(w.tekst);
+  });
+});
+
+describe("zaokrąglanie zapisu dziesiętnego", () => {
+  it.each([
+    ["0.125", 2, "0.12"],
+    ["0.135", 2, "0.14"],
+    ["0.1250001", 2, "0.13"],
+    ["2.5", 0, "2"],
+    ["3.5", 0, "4"],
+    ["-0.004", 2, "0.00"],
+    ["-0.005", 2, "0.00"],
+    ["-0.015", 2, "-0.02"],
+    ["999.995", 2, "1000.00"],
+    ["0.9999", 2, "1.00"],
+    ["12", 2, "12.00"],
+    ["0", 0, "0"],
+  ])("%s do %i miejsc = %s", (zapis, digits, wynik) => {
+    expect(zaokraglijZapis(zapis, digits)).toBe(wynik);
+  });
+  it("odrzuca NaN i nieskończoność zamiast pokazać liczbę", () => {
+    expect(() => liczba(Number.NaN, 2)).toThrow(RangeError);
+    expect(() => liczba(Number.POSITIVE_INFINITY, 2)).toThrow(RangeError);
+  });
+});
+
+describe("ceny, wolumen, szansa", () => {
+  it("cena: grupy tysięcy, przecinek, więcej miejsc poniżej 1", () => {
+    expect(cena("96432.1")).toBe("96 432,10");
+    expect(cena("1399.584")).toBe("1 399,58");
+    expect(cena("0.12056")).toBe("0,1206");
+    expect(cena("0.00001234")).toBe("0,000012");
+    expect(cena("1234567.005")).toBe("1 234 567,00");
+    expect(cena("0")).toBe("0,000000");
+  });
+  it("wolumen w skrócie", () => {
+    expect(wolumen("1300000000")).toBe("1,3 mld");
+    expect(wolumen("103500000")).toBe("103,5 mln");
+    expect(wolumen("47600.4")).toBe("47,6 tys.");
+    expect(wolumen("999")).toBe("999");
+    expect(wolumen("0")).toBe("0");
+  });
+  it("szansa wzrostu bez miejsc po przecinku", () => {
+    expect(szansa(0.5186164801627671)).toBe("52%");
+    expect(szansa(0)).toBe("0%");
+    expect(szansa(1)).toBe("100%");
+    expect(szansa(0.005)).toBe("0%");
+  });
+});
+
+describe("zmiana procentowa", () => {
+  it("kierunek znakiem, prefiksem i słowem", () => {
+    expect(zmiana(0.0214)).toEqual({
+      kierunek: "wzrost",
+      tekst: "▲ +2,14%",
+      czytnik: "wzrost o 2,14 procent",
+    });
+    expect(zmiana(-0.1393)).toEqual({
+      kierunek: "spadek",
+      tekst: "▼ −13,93%",
+      czytnik: "spadek o 13,93 procent",
+    });
+  });
+  it("wartość, która zaokrągla się do zera, jest neutralna (nie „−0,00%”)", () => {
+    for (const x of [0, -0, 0.00004, -0.00004]) {
+      expect(zmiana(x)).toEqual({
+        kierunek: "neutralny",
+        tekst: "■ ±0,00%",
+        czytnik: "bez zmiany",
+      });
+    }
+  });
+  it("wartości skrajne", () => {
+    expect(zmiana(12.3456).tekst).toBe("▲ +1 234,56%");
+    expect(zmiana(-1).tekst).toBe("▼ −100,00%");
+    expect(zmiana(0.00004).tekst).toBe("■ ±0,00%");
+    expect(zmiana(0.000051).tekst).toBe("▲ +0,01%");
+  });
+});
+
+describe("czas zawsze w UTC", () => {
+  it("nie zależy od strefy przeglądarki", () => {
+    expect(czasUTC("2026-12-05T11:00:00Z")).toBe("05.12.2026, 11:00 UTC");
+    expect(czasUTC("2026-12-31T23:30:00+02:00")).toBe("31.12.2026, 21:30 UTC");
+    expect(czasUTC("2026-01-01T00:00:00Z")).toBe("01.01.2026, 00:00 UTC");
+    expect(dataUTC("2026-12-05T23:59:59Z")).toBe("05.12.2026");
+    expect(godzinaUTC("2026-12-05T09:05:00Z")).toBe("09:05 UTC");
+  });
+  it("niepoprawny czas jest nazwany, nie zgadywany", () => {
+    expect(czasUTC("wczoraj")).toBe("czas nieznany");
+    expect(dataUTC("")).toBe("data nieznana");
+  });
+  it("czas trwania", () => {
+    expect(czasTrwania(0)).toBe("0 h");
+    expect(czasTrwania(23)).toBe("23 h");
+    expect(czasTrwania(24)).toBe("1 d");
+    expect(czasTrwania(16419)).toBe("684 d 3 h");
+  });
+});

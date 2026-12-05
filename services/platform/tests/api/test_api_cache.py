@@ -312,7 +312,29 @@ def test_ttl_until_end_of_current_period(env: Env, timeframe: str, ttl: int) -> 
     assert state(env.candles(timeframe=timeframe)) == "goatcash; fwd=miss"
 
 
+def test_indicators_cached_per_asset_and_timeframe(env: Env) -> None:
+    """Wskaźniki (E12b) są w cache jak świece: trafienie, TTL interwału, unieważnienie aktywa."""
+
+    def indicators(asset: UUID = BTC, timeframe: str = "1d") -> Response:
+        return env.get(f"/v1/assets/{asset}/indicators", params={"timeframe": timeframe})
+
+    assert state(indicators()) == "goatcash; fwd=miss"
+    assert state(indicators()) == "goatcash; hit"
+    (key,) = [k for k in env.valkey.ttls if ":resp:" in k]
+    assert env.valkey.ttls[key] == 86400 - 600  # do końca doby, nie godziny
+    assert state(indicators(timeframe="1h")) == "goatcash; fwd=miss"  # inny interwał, inny wpis
+    assert state(indicators(ETH)) == "goatcash; fwd=miss"
+    before = indicators().json()
+    env.reader.add_candle("BTC")
+    env.valkey.xadd("BTC-USDT")
+    assert env.inv.poll(block_ms=0) == 1
+    assert state(indicators()) == "goatcash; fwd=miss"  # candle.closed BTC unieważnia BTC
+    assert state(indicators(ETH)) == "goatcash; hit"
+    assert before["timeframe"] == "1d"
+
+
 def test_ttl_function_bounds() -> None:
+    assert cache.ttl_seconds("/v1/assets/x/indicators", [("timeframe", "1d")], 0.0) == 86400
     assert cache.ttl_seconds("/v1/assets/x/candles", [("timeframe", "1h")], 3599.0) == 1
     assert cache.ttl_seconds("/v1/assets/x/candles", [("timeframe", "1h")], 3600.0) == 3600
     assert cache.ttl_seconds("/v1/assets/x/candles", [("timeframe", "1d")], 0.0) == 86400

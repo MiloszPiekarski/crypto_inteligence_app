@@ -1,0 +1,88 @@
+/** Model widoku „Przegląd rynku”: wiersze tabeli i podsumowanie z odpowiedzi API. */
+import { zmiana } from "@/lib/format";
+import { czyAktualna } from "@/lib/ocena";
+import type { DqStatus, OverviewItem, Regime, RiskLevel } from "@/lib/typy";
+
+export type Wiersz = {
+  id: string;
+  symbol: string;
+  nazwa: string;
+  cena: string;
+  ts: string;
+  zmiana: number | null;
+  wolumen: string | null;
+  dq: DqStatus | null;
+  /** dane rynkowe nieaktualne albo niedostępne: liczby wyszarzone */
+  wyszarzony: boolean;
+  /** ocena E9 tylko wtedy, gdy jest i nie jest starsza niż 2 h */
+  ocena: { pUp: number | null; ryzyko: RiskLevel; rezim: Regime | null; asOf: string } | null;
+  /** czas ostatniej oceny, gdy jest nieaktualna (do opisu „brak aktualnej oceny”) */
+  ocenaWygasla: string | null;
+};
+
+export function wiersze(items: OverviewItem[], teraz: Date): Wiersz[] {
+  return items.map((i) => {
+    const a = i.assessment;
+    const aktualna = a !== null && czyAktualna(a.as_of, teraz);
+    return {
+      id: i.asset.id,
+      symbol: i.asset.symbol,
+      nazwa: i.asset.name,
+      cena: i.close,
+      ts: i.ts,
+      zmiana: i.change_24h,
+      wolumen: i.volume_24h,
+      dq: i.dq_status,
+      wyszarzony: i.dq_status === "stale" || i.dq_status === "down",
+      ocena:
+        a !== null && aktualna
+          ? { pUp: a.p_up, ryzyko: a.risk_level, rezim: a.regime, asOf: a.as_of }
+          : null,
+      ocenaWygasla: a !== null && !aktualna ? a.as_of : null,
+    };
+  });
+}
+
+export type Podsumowanie = {
+  pary: number;
+  rosnace: number;
+  spadajace: number;
+  bezZmiany: number;
+  bezDanychZmiany: number;
+  ryzyko: Record<RiskLevel, number>;
+  bezOceny: number;
+  daneAktualne: number;
+  ostatniaSwieca: string | null;
+  rezimBtc: Regime | null;
+  rezimBtcZnany: boolean;
+};
+
+export function podsumowanie(w: Wiersz[]): Podsumowanie {
+  const ryzyko: Record<RiskLevel, number> = { niskie: 0, podwyższone: 0, wysokie: 0 };
+  for (const x of w) if (x.ocena) ryzyko[x.ocena.ryzyko] += 1;
+  const btc = w.find((x) => x.symbol === "BTC");
+  // kierunek po zaokrągleniu do 0,01%, czyli ten sam co w kolumnie „Zmiana 24 h”
+  const kierunki = w.flatMap((x) => (x.zmiana === null ? [] : [zmiana(x.zmiana).kierunek]));
+  return {
+    pary: w.length,
+    rosnace: kierunki.filter((k) => k === "wzrost").length,
+    spadajace: kierunki.filter((k) => k === "spadek").length,
+    bezZmiany: kierunki.filter((k) => k === "neutralny").length,
+    bezDanychZmiany: w.length - kierunki.length,
+    ryzyko,
+    bezOceny: w.filter((x) => x.ocena === null).length,
+    daneAktualne: w.filter((x) => x.dq === "ok").length,
+    ostatniaSwieca:
+      w
+        .map((x) => x.ts)
+        .sort()
+        .at(-1) ?? null,
+    rezimBtc: btc?.ocena?.rezim ?? null,
+    rezimBtcZnany: btc?.ocena != null,
+  };
+}
+
+export function pasuje(w: Wiersz, fraza: string): boolean {
+  const f = fraza.trim().toLowerCase();
+  return f === "" || w.symbol.toLowerCase().includes(f) || w.nazwa.toLowerCase().includes(f);
+}

@@ -225,26 +225,38 @@ gui-mockups-check: ## Eksport makiet z Figma Free: lo-fi i hi-fi PNG każdego wi
 gui-wireframes: ## Regeneruje makiety niskiej wierności SVG w docs/praca/gui/lofi/
 	uv run python scripts/gui_wireframes.py
 
-# Sprawdzenia G12p z zakresu E12b: czerwone, dopóki E12b ich nie zrealizuje (decyzja
-# właściciela 30.11.2026: G12p od E12a z pełnymi kryteriami, żeby nie dało się jej zaliczyć
-# samym projektem). PR E12b zastępuje każdy cel prawdziwym testem.
-web-component-test: ## [E12b] Vitest komponentów z danymi brzegowymi (G12p)
-	@echo "FAIL NIE ZROBIONE (E12b): Vitest komponentów z danymi brzegowymi"; exit 1
+# Sprawdzenia G12p z zakresu E12b (panel wyników, apps/web). Testy Playwright działają na
+# wersji produkcyjnej panelu (next build) i atrapie API z odpowiedziami zgodnymi z OpenAPI
+# (apps/web/e2e/atrapa.mjs); Chromium: `pnpm --filter @goatcash/web exec playwright install chromium`.
+PLAYWRIGHT = pnpm --filter @goatcash/web exec playwright test --trace off
 
-web-e2e-test: ## [E12b] Playwright (Chromium): 4 zadania kluczowe i backtest (G12p, F-25)
-	@echo "FAIL NIE ZROBIONE (E12b): Playwright dla 4 zadań kluczowych i backtestu"; exit 1
+web-component-test: ## Vitest komponentów z danymi brzegowymi; tokeny i wektory formatowania zgodne ze źródłem (G12p)
+	uv run python scripts/web_tokens.py --check
+	uv run python scripts/web_format_vectors.py --check
+	pnpm --filter @goatcash/web test
 
-web-a11y-test: ## [E12b] axe: 0 naruszeń critical i serious na każdym widoku (G12p, NF-06)
-	@echo "FAIL NIE ZROBIONE (E12b): axe na każdym widoku"; exit 1
+web-e2e-test: ## Playwright (Chromium): 4 zadania kluczowe, backtest i stany widoków; atrapa zgodna z OpenAPI; język tekstów (G12p, F-25)
+	uv run pytest --no-cov scripts/tests/test_web_checks.py
+	uv run python scripts/web_fixtures_check.py
+	rm -rf apps/web/e2e/.out/teksty
+	$(PLAYWRIGHT) e2e/zadania.spec.ts e2e/stany.spec.ts
+	uv run python scripts/web_text_check.py
 
-web-disclaimer-test: ## [E12b] informacja „to nie jest porada inwestycyjna” na 100% widoków (G12p, F-37)
-	@echo "FAIL NIE ZROBIONE (E12b): test informacji o braku porady na każdym widoku"; exit 1
+web-a11y-test: ## axe: 0 naruszeń critical i serious na każdym widoku i stanie (G12p, NF-06)
+	$(PLAYWRIGHT) e2e/dostepnosc.spec.ts
 
-web-api-types-test: ## [E12b] apps/web używa typów klienta z OpenAPI, tsc bez błędów (G12p)
-	@echo "FAIL NIE ZROBIONE (E12b): typy klienta z OpenAPI w apps/web (tsc)"; exit 1
+web-disclaimer-test: ## informacja „to nie jest porada inwestycyjna” na 100% widoków; nagłówki bezpieczeństwa i CSP (G12p, F-37)
+	$(PLAYWRIGHT) e2e/porada.spec.ts
 
-user-test-report-check: ## [E12b] raport testu z 3 osobami (4 zadania + SUS) w docs/praca/test-uzytkownikow.md (G12p)
-	@echo "FAIL NIE ZROBIONE (E12b): raport docs/praca/test-uzytkownikow.md"; exit 1
+web-api-types-test: ## apps/web używa typów klienta z OpenAPI, tsc bez błędów (G12p)
+	uv run pytest --no-cov scripts/tests/test_web_checks.py
+	pnpm --filter @goatcash/contracts exec openapi-typescript openapi/openapi.json --output src/api.ts --check
+	uv run python scripts/web_types_check.py
+	pnpm --filter @goatcash/web typecheck
+
+user-test-report-check: ## raport testu z 3 osobami (4 zadania + SUS) w docs/praca/test-uzytkownikow.md (G12p)
+	uv run pytest --no-cov scripts/tests/test_web_checks.py
+	uv run python scripts/user_test_report.py
 
 openapi-lint: ## OpenAPI zgodne z aplikacją, Spectral bez błędów i ostrzeżeń, klient TS aktualny (G2)
 	uv run python scripts/export_openapi.py --check

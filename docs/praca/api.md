@@ -177,6 +177,26 @@ CORS (zapytanie wstępne, obce i podobne origin, `null`, inne nagłówki i metod
 zapytania obcej strony), Schemathesis (także na Postgresie), dane z Postgresa = dane
 w pamięci i plan zapytania bez fragmentów spoza zakresu.
 
+## 5c. Dane dla panelu wyników (E12b, bramka G12p)
+
+Panel (E12b) niczego nie liczy w przeglądarce, więc API v1 dostało dwa rozszerzenia bez
+zmiany istniejących pól:
+
+- **`GET /v1/assets/{id}/indicators?timeframe=1h|4h|1d&limit=1..200`** (`listIndicators`):
+  EMA 20 i 50, wstęgi Bollingera (20, 2) i RSI 14 dla ostatnich świec, od najnowszej. Te
+  same wyrażenia co cechy `fs-1p` z E5 (`features/_impl/indicators.py` korzysta z `_ema`,
+  `_bands`, `_rsi`), liczone na świecach wybranego interwału. Po luce w świecach wskaźnik
+  startuje od nowa, a wartość przed końcem okna to `null`. API dolicza historię rozgrzewki
+  (pole `warmup`), żeby pierwsze zwrócone punkty nie zależały od `limit`.
+- **`AgentMetrics.brier_by_day`** w `GET /v1/agents/{name}/metrics`: średni Brier prognoz
+  na żywo z każdego dnia UTC chwili oceny, z punktami odniesienia `baseline_50`
+  i `baseline_freq` na tych samych chwilach (wykres „Brier w czasie”).
+
+Testy: `tests/features/test_indicators.py` (TA-Lib i przykłady liczone ręcznie, kryterium
+1e-9; zgodność z cechami `fs-1p`; luka; interwały 4 h i 1 d), `tests/api/test_api_indicators.py`
+(odpowiedź równa serii liczonej niezależnie, rozgrzewka, 404, 422), schemathesis
+(`listIndicators`), cache (`tests/api/test_api_cache.py`).
+
 ## 6. Co przechodzi do produktu
 
 Radar okazji (`/v1/radar`) i Indeks Gotowości (`/v1/market/readiness`) z E9; konta użytkowników (Better Auth, JWT/JWKS, role, `require_owner`), limity zapytań

@@ -1,0 +1,162 @@
+import { expect, test } from "@playwright/test";
+import { BTC, scenariusz, zapiszTekst } from "./pomoc";
+
+test.afterAll(async () => scenariusz("dane"));
+
+test("braki części danych: przegląd", async ({ page }) => {
+  await scenariusz("braki");
+  await page.goto("/");
+  const wiersze = page.getByTestId("tabela-przegladu").locator("tbody tr");
+  await expect(wiersze.filter({ hasText: "brak danych" })).toHaveCount(1);
+  await expect(wiersze.filter({ hasText: "nieaktualne" })).toHaveClass(/wiersz--wyszarzony/);
+  await expect(
+    wiersze.filter({ hasText: "Dla tej pary nie ma jeszcze oceny łącznej." }),
+  ).toHaveCount(1);
+  await expect(page.getByTestId("karta-jakosc")).toContainText("18/20");
+  await expect(page.getByTestId("gran-rynku")).toContainText(
+    "Pary bez danych o zmianie 24 h (poza wykresem): 1.",
+  );
+  await zapiszTekst(page, "stan-braki-przeglad");
+});
+
+test("braki części danych: strona aktywa", async ({ page }) => {
+  await scenariusz("braki");
+  await page.goto(`/aktywa/${BTC}`);
+  await expect(page.getByTestId("agent-historical")).toContainText("Brak aktualnego dowodu");
+  await expect(page.getByTestId("agent-historical")).toContainText(
+    /Ostatni dowód: \d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC, wygasł\./,
+  );
+  await expect(page.getByTestId("agent-historical")).not.toContainText("71%");
+  await expect(page.getByTestId("adnotacja-brak-agenta")).toHaveText(
+    "Ocena bez agenta: Historyczny (analogie) (brak dowodu)",
+  );
+  await expect(page.getByTestId("karta-oceny")).toContainText("4 z 5");
+  await expect(page.getByTestId("komunikaty")).toContainText(
+    "Ocena bez agenta: Historyczny (analogie) (brak dowodu).",
+  );
+  await expect(page.getByText("Brak scenariuszy dla tego aktywa")).toBeVisible();
+  await expect(page.getByTestId("stozek")).toHaveCount(0);
+  await expect(page.getByTestId("luki").getByRole("listitem")).toHaveText(
+    /brak danych .+ UTC – .+ UTC \(szary pas na wykresie, brakujące świece: 3\)/,
+  );
+  await expect(page.getByTestId("lina-agentow")).not.toContainText("Historyczny");
+  await zapiszTekst(page, "stan-braki-aktywo");
+});
+
+test("brak wszystkich danych", async ({ page }) => {
+  await scenariusz("pusto");
+  await page.goto("/");
+  await expect(page.locator('[data-stan="brak-danych"]')).toContainText("Brak danych rynkowych");
+  await expect(page.getByTestId("tabela-przegladu")).toHaveCount(0);
+  await expect(page.getByTestId("czas-danych")).toHaveText("Dane: brak");
+  await zapiszTekst(page, "stan-pusto-przeglad");
+
+  await page.goto(`/aktywa/${BTC}`);
+  await expect(page.getByTestId("karta-oceny")).toContainText("Brak oceny");
+  await expect(page.getByTestId("pasek-ryzyka")).toContainText("Brak oceny ryzyka");
+  await expect(
+    page.getByText("Dla tego aktywa nie ma jeszcze świec w wybranym interwale."),
+  ).toBeVisible();
+  await expect(page.getByTestId("agent-trend")).toContainText("Brak dowodu");
+  await expect(page.getByText("Cena chwilowo niedostępna")).toBeVisible();
+  await zapiszTekst(page, "stan-pusto-aktywo");
+
+  await page.goto("/metody?zrodlo=zywo");
+  await expect(page.locator('[data-stan="brak-danych"]')).toContainText(
+    "Pierwsze prognozy zostaną rozliczone po 24 h od uruchomienia.",
+  );
+  await expect(page.getByTestId("tabela-metod")).toHaveCount(0);
+  await zapiszTekst(page, "stan-pusto-metody");
+});
+
+test("agent z za małą liczbą rozliczonych prognoz", async ({ page }) => {
+  await scenariusz("braki");
+  await page.goto("/metody?zrodlo=zywo");
+  await expect(page.getByTestId("tabela-metod").getByRole("row", { name: /^Trend/ })).toContainText(
+    "za mało rozliczonych prognoz (12/30)",
+  );
+  await expect(page.getByTestId("wyscig-koz")).toContainText("za mało prognoz (12/30)");
+  await zapiszTekst(page, "stan-braki-metody");
+});
+
+test("ocena starsza niż 2 h nie jest pokazana jako aktualna", async ({ page }) => {
+  await scenariusz("ocena-stara");
+  await page.goto(`/aktywa/${BTC}`);
+  const ocena = page.getByTestId("karta-oceny");
+  await expect(ocena).toContainText("Brak aktualnej oceny");
+  await expect(ocena).toContainText(/Ostatnie dane: \d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC/);
+  await expect(ocena).not.toContainText("52%");
+  await expect(page.getByTestId("pasek-ryzyka")).toContainText("Brak oceny ryzyka");
+  await expect(page.getByTestId("komunikaty")).toHaveCount(0);
+  await expect(page.getByTestId("stozek")).toHaveCount(0);
+  await page.goto("/");
+  await expect(page.getByTestId("karta-ryzyko")).toContainText("brak aktualnych ocen");
+  await expect(page.getByTestId("tabela-przegladu").getByText("52%")).toHaveCount(0);
+  await zapiszTekst(page, "stan-ocena-stara");
+});
+
+test("błąd API: komunikat z RFC 9457 w miejscu sekcji i ponowienie", async ({ page }) => {
+  await scenariusz("blad");
+  for (const adres of ["/", `/aktywa/${BTC}`, "/laboratorium", "/metody"]) {
+    await page.goto(adres);
+    const blad = page.locator('[data-stan="blad"]').first();
+    await expect(blad).toContainText("Usługa chwilowo niedostępna");
+    await expect(blad).toContainText("Baza danych nie odpowiada.");
+  }
+  await zapiszTekst(page, "stan-blad");
+  await page.goto("/");
+  await scenariusz("dane");
+  await page.getByRole("button", { name: "Spróbuj ponownie" }).click();
+  await expect(page.getByTestId("tabela-przegladu")).toBeVisible();
+});
+
+test("ładowanie: szkielet z aria-busy, zanim przyjdą dane", async ({ page }) => {
+  await scenariusz("dane");
+  await page.goto("/metody");
+  await scenariusz("wolno");
+  await page.getByRole("link", { name: "Przegląd rynku", exact: true }).click();
+  await expect(page.locator('[data-stan="ladowanie"]').first()).toBeVisible();
+  await expect(page.locator('[aria-busy="true"]').first()).toBeAttached();
+  await expect(page.getByTestId("baner-porady")).toBeVisible();
+  await expect(page.getByTestId("tabela-przegladu")).toBeVisible({ timeout: 15_000 });
+});
+
+test("nieistniejące aktywo i zły adres: strona 404 z banerem", async ({ page }) => {
+  await scenariusz("dane");
+  for (const adres of ["/aktywa/00000000-0000-0000-0000-000000000000", "/aktywa/abc", "/nic"]) {
+    const odp = await page.goto(adres);
+    // strona aktywa wysyła szkielet ładowania, zanim API odpowie, więc kod 200 jest już
+    // w drodze; Next dodaje wtedy <meta name="robots" content="noindex">
+    if (adres === "/nic") expect(odp?.status(), adres).toBe(404);
+    else
+      await expect(page.locator('meta[name="robots"][content="noindex"]').first()).toBeAttached();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nie ma takiej strony");
+    await expect(page.getByTestId("baner-porady")).toBeVisible();
+  }
+  await zapiszTekst(page, "stan-404");
+});
+
+test("animacje: przełącznik wyłącza ruch i pamięta wybór", async ({ page }) => {
+  await scenariusz("dane");
+  await page.goto(`/aktywa/${BTC}`);
+  const przycisk = page.getByRole("button", { name: /^Animacje:/ });
+  await expect(przycisk).toHaveText("Animacje: włączone");
+  const krazek = page.locator(".moneta__krazek");
+  expect(await krazek.evaluate((el) => getComputedStyle(el).animationName)).toBe("rzut");
+  await przycisk.click();
+  await expect(przycisk).toHaveText("Animacje: wyłączone");
+  expect(await krazek.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+  await page.reload();
+  await expect(page.getByRole("button", { name: /^Animacje:/ })).toHaveText("Animacje: wyłączone");
+});
+
+test("ustawienie systemu „ogranicz ruch” wyłącza animacje domyślnie", async ({ browser }) => {
+  const kontekst = await browser.newContext({ reducedMotion: "reduce" });
+  const page = await kontekst.newPage();
+  await page.goto(`/aktywa/${BTC}`);
+  await expect(page.getByRole("button", { name: /^Animacje:/ })).toHaveText("Animacje: wyłączone");
+  expect(
+    await page.locator(".moneta__krazek").evaluate((el) => getComputedStyle(el).animationName),
+  ).toBe("none");
+  await kontekst.close();
+});

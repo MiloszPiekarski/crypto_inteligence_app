@@ -148,6 +148,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assets/{asset_id}/indicators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Wskaźniki na wykres ceny
+         * @description EMA 20 i 50, wstęgi Bollingera (20, 2) i RSI 14 dla ostatnich świec, od najnowszej.
+         *
+         *     Te same wzory co cechy `fs-1p` (E5), liczone na świecach wybranego interwału; po luce
+         *     w świecach wskaźniki startują od nowa, a wartość przed końcem okna to null.
+         */
+        get: operations["listIndicators"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/backtests": {
         parameters: {
             query?: never;
@@ -253,6 +276,11 @@ export interface components {
         AgentMetrics: {
             /** Agent */
             agent: string;
+            /**
+             * Brier By Day
+             * @description Brier w czasie: Ledger na żywo, wszystkie prognozy godzinowe pogrupowane po dniu UTC chwili oceny, rosnąco; pusta lista dla agenta bez p_up
+             */
+            brier_by_day: components["schemas"]["BrierPoint"][];
             /**
              * Horizon
              * @enum {string}
@@ -624,6 +652,34 @@ export interface components {
             trade_return: number;
         };
         /**
+         * BrierPoint
+         * @description Średni Brier prognoz z jednego dnia UTC (dzień chwili oceny `as_of`).
+         */
+        BrierPoint: {
+            /** Brier */
+            brier: number;
+            /**
+             * Brier Baseline 50
+             * @description baseline_50 na tych samych chwilach
+             */
+            brier_baseline_50: number | null;
+            /**
+             * Brier Baseline Freq
+             * @description baseline_freq na tych samych chwilach
+             */
+            brier_baseline_freq: number | null;
+            /**
+             * Day
+             * @description dzień UTC (RRRR-MM-DD)
+             */
+            day: string;
+            /**
+             * N
+             * @description rozliczone prognozy agenta z p_up z tego dnia
+             */
+            n: number;
+        };
+        /**
          * BuyAndHold
          * @description Kup i trzymaj: pozycja długa od pierwszej decyzji do końca testu.
          */
@@ -832,6 +888,66 @@ export interface components {
             status: "ok";
             /** Version */
             version: string;
+        };
+        /**
+         * IndicatorPoint
+         * @description Wskaźniki jednej świecy; null = brak wartości (rozgrzewka albo świeca po luce).
+         */
+        IndicatorPoint: {
+            /**
+             * Bb Lower
+             * @description dolna wstęga: SMA 20 − 2 odchylenia
+             */
+            bb_lower: number | null;
+            /**
+             * Bb Middle
+             * @description środek wstęg Bollingera: SMA 20
+             */
+            bb_middle: number | null;
+            /**
+             * Bb Upper
+             * @description górna wstęga: SMA 20 + 2 odchylenia
+             */
+            bb_upper: number | null;
+            /**
+             * Ema 20
+             * @description EMA 20 zamknięć (jak w cechach fs-1p)
+             */
+            ema_20: number | null;
+            /**
+             * Ema 50
+             * @description EMA 50 zamknięć
+             */
+            ema_50: number | null;
+            /**
+             * Rsi 14
+             * @description RSI 14 (Wilder), 0..100
+             */
+            rsi_14: number | null;
+            /**
+             * Ts
+             * Format: date-time
+             * @description początek okresu świecy (UTC)
+             */
+            ts: string;
+        };
+        /**
+         * Indicators
+         * @description Wskaźniki na wykres ceny, od najnowszej świecy (te same świece co `/candles`).
+         */
+        Indicators: {
+            /** Items */
+            items: components["schemas"]["IndicatorPoint"][];
+            /**
+             * Timeframe
+             * @enum {string}
+             */
+            timeframe: "1h" | "4h" | "1d";
+            /**
+             * Warmup
+             * @description liczba świec przed pierwszą zwróconą, użytych do rozgrzewki
+             */
+            warmup: number;
         };
         /** MarketOverview */
         MarketOverview: {
@@ -1406,6 +1522,61 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listIndicators: {
+        parameters: {
+            query: {
+                /** @description interwał świec */
+                timeframe: "1h" | "4h" | "1d";
+                /** @description liczba ostatnich świec */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description publiczny identyfikator aktywa */
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Indicators"];
                 };
             };
             /** @description Nie znaleziono */

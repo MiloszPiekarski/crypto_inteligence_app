@@ -1,0 +1,295 @@
+@import "./tokens.css";
+@import "@fontsource-variable/inter/wght.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-family: "Inter Variable", var(--rodzina);
+  font-size: var(--rozmiar-md);
+  line-height: var(--interlinia);
+  color: var(--kolor-tekst);
+  background: var(--kolor-tlo);
+}
+
+body {
+  margin: 0;
+  min-width: var(--siatka-min-szerokosc);
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+
+h1 {
+  font-size: var(--rozmiar-2xl);
+  font-weight: var(--waga-pogrubiona);
+  line-height: 1.25;
+}
+
+h2 {
+  font-size: var(--rozmiar-xl);
+  font-weight: var(--waga-pogrubiona);
+  line-height: 1.3;
+}
+
+h3 {
+  font-size: var(--rozmiar-lg);
+  font-weight: var(--waga-pogrubiona);
+  line-height: 1.3;
+}
+
+a {
+  color: var(--kolor-akcent);
+  text-underline-offset: 2px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--kolor-fokus);
+  outline-offset: 2px;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+.tylko-czytnik {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pomin {
+  position: absolute;
+  left: var(--odstep-4);
+  top: -100px;
+  z-index: 10;
+  padding: var(--odstep-2) var(--odstep-4);
+  background: var(--kolor-tlo);
+  border: 2px solid var(--kolor-fokus);
+  border-radius: var(--promien-sm);
+}
+
+.pomin:focus {
+  top: var(--odstep-2);
+}
+
+.ramka {
+  max-width: var(--siatka-szerokosc-ramki);
+  margin: 0 auto;
+  padding: 0 var(--siatka-margines);
+}
+
+.widok {
+  display: grid;
+  gap: var(--odstep-6);
+  padding-block: var(--odstep-6) var(--odstep-12);
+}
+
+.siatka {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--siatka-odstep-kolumn);
+  align-items: start;
+}
+
+.kol-3 {
+  grid-column: span 3;
+}
+.kol-4 {
+  grid-column: span 4;
+}
+.kol-6 {
+  grid-column: span 6;
+}
+.kol-8 {
+  grid-column: span 8;
+}
+.kol-12 {
+  grid-column: span 12;
+}
+
+.stos {
+  display: grid;
+  gap: var(--odstep-4);
+}
+
+.stos-maly {
+  display: grid;
+  gap: var(--odstep-2);
+}
+
+.rzad {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--odstep-3);
+}
+
+.liczby {
+  font-variant-numeric: tabular-nums;
+}
+
+.drugorzedny {
+  color: var(--kolor-tekst-drugorzedny);
+  font-size: var(--rozmiar-sm);
+}
+
+.mono {
+  font-family: var(--rodzina-mono);
+  font-size: var(--rozmiar-sm);
+}
+
+.karta {
+  background: var(--kolor-powierzchnia);
+  border: 1px solid var(--kolor-obramowanie);
+  border-radius: var(--promien-md);
+  padding: var(--odstep-4);
+}
+
+.karta--biala {
+  background: var(--kolor-tlo);
+}
+
+.etykieta-karty {
+  font-size: var(--rozmiar-sm);
+  font-weight: var(--waga-srednia);
+  color: var(--kolor-tekst-drugorzedny);
+}
+
+.wartosc-glowna {
+  font-size: var(--rozmiar-xl);
+  font-weight: var(--waga-pogrubiona);
+  font-variant-numeric: tabular-nums;
+}
+
+.przycisk {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--odstep-2);
+  min-height: 40px;
+  padding: var(--odstep-2) var(--odstep-4);
+  border: 1px solid var(--kolor-obramowanie-kontrolki);
+  border-radius: var(--promien-sm);
+  background: var(--kolor-tlo);
+  color: var(--kolor-tekst);
+  font-weight: var(--waga-srednia);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.przycisk--glowny {
+  background: var(--kolor-akcent);
+  border-color: var(--kolor-akcent);
+  color: var(--kolor-tlo);
+}
+
+.przycisk[aria-pressed="true"],
+.przycisk[aria-current="true"] {
+  border-color: var(--kolor-akcent);
+  box-shadow: inset 0 -3px 0 var(--kolor-akcent);
+  color: var(--kolor-akcent);
+}
+
+.przycisk:disabled {
+  cursor: progress;
+  background: var(--kolor-powierzchnia);
+  border-color: var(--kolor-obramowanie-kontrolki);
+  color: var(--kolor-tekst-drugorzedny);
+}
+
+.przycisk--maly {
+  min-height: 32px;
+  padding: var(--odstep-1) var(--odstep-3);
+  font-size: var(--rozmiar-sm);
+}
+
+.plakietka {
+  display: inline-block;
+  padding: 0 var(--odstep-2);
+  border: 1px solid currentcolor;
+  border-radius: var(--promien-sm);
+  font-size: var(--rozmiar-xs);
+  font-weight: var(--waga-srednia);
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.kierunek-wzrost {
+  color: var(--kolor-wzrost);
+}
+.kierunek-spadek {
+  color: var(--kolor-spadek);
+}
+.kierunek-neutralny {
+  color: var(--kolor-neutralny);
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: var(--rozmiar-sm);
+}
+
+th,
+td {
+  padding: var(--odstep-2) var(--odstep-3);
+  text-align: left;
+  border-bottom: 1px solid var(--kolor-obramowanie);
+  vertical-align: middle;
+}
+
+th {
+  font-weight: var(--waga-srednia);
+  color: var(--kolor-tekst-drugorzedny);
+  white-space: nowrap;
+}
+
+.do-prawej {
+  text-align: right;
+}
+
+.przewijanie {
+  overflow: auto;
+  max-height: 360px;
+}
+
+/* Animacje: krótkie, wyłączane przełącznikiem w nagłówku i ustawieniem systemu. Wyłączenie
+   musi wygrać z każdą regułą komponentu, stąd !important. */
+html[data-animacje="wyl"] *,
+html[data-animacje="wyl"] *::before,
+html[data-animacje="wyl"] *::after {
+  /* biome-ignore lint/complexity/noImportantStyles: wyłącznik ruchu ma wygrać z każdą regułą */
+  animation: none !important;
+  /* biome-ignore lint/complexity/noImportantStyles: wyłącznik ruchu ma wygrać z każdą regułą */
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-animacje="wl"]) *,
+  html:not([data-animacje="wl"]) *::before,
+  html:not([data-animacje="wl"]) *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: wyłącznik ruchu ma wygrać z każdą regułą */
+    animation: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: wyłącznik ruchu ma wygrać z każdą regułą */
+    transition: none !important;
+  }
+}
