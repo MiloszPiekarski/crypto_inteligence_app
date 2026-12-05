@@ -31,7 +31,7 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 ## Gdzie jesteśmy
 
 - **E11 (ścieżka pracy):** zakres pracy zakończony, **G11p zaliczona 05.12.2026**
-  (`docs/gates/G11p.passed.json`, typ `ci`: przebieg `ci.yml` RUNID na `main` `a11709b`;
+  (`docs/gates/G11p.passed.json`, typ `ci`: przebieg `ci.yml` RUNID na `main` `d38df19`;
   raport `docs/gates/G11p.md`). PR-y (podział i decyzje D1–D14: karta E11):
   **#186** (`35c1964`): moduł `goatcash.backtest` (silnik zdarzeniowy na `MarketView(as_of)`,
   3 strategie, koszty, metryki jak w empyrical), bramka G11p; mutacje 36/37 (1 równoważna).

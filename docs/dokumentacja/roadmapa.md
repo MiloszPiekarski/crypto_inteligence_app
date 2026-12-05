@@ -1108,7 +1108,7 @@ Newsy, komunikaty, on-chain → detektor (klastry) → weryfikator → ekstrakto
 
 ## E11. Backtesting i ocena strategii
 
-**Status:** ✅ zakres pracy (G11p zaliczona 05.12.2026, dowód `docs/gates/G11p.passed.json`, raport `docs/gates/G11p.md`; PR-y #186 `35c1964`, #188 `66ad0e9`, #189 `a11709b`) · ⏸ reszta w produkcie (pełna bramka G11)
+**Status:** ✅ zakres pracy (G11p zaliczona 05.12.2026, dowód `docs/gates/G11p.passed.json`, raport `docs/gates/G11p.md`; PR-y #186 `35c1964`, #188 `66ad0e9`, #189 `a11709b`, #190 `d38df19`) · ⏸ reszta w produkcie (pełna bramka G11)
 
 Etap kończy się, gdy silnik backtestów daje wyniki zgodne z ręcznie przeliczonymi strategiami referencyjnymi, uruchamia ten sam kod agentów co produkcja i ostrzega użytkownika przed przeuczeniem.
 
