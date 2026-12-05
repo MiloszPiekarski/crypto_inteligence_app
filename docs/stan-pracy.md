@@ -52,8 +52,8 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   Niezależny audyt (DO POPRAWY: zwroty logarytmiczne, podstawa stożka, jednostka wolumenu,
   luki kontroli) obsłużony w PR 3.
 - **E11 (ścieżka pracy):** zakres pracy zakończony, **G11p zaliczona 05.12.2026**
-  (`docs/gates/G11p.passed.json`, typ `ci`: przebieg `ci.yml` 47471410939 na `main` `d38df19`;
-  raport `docs/gates/G11p.md`). PR-y (podział i decyzje D1–D14: karta E11):
+  (`docs/gates/G11p.passed.json`, typ `ci`: przebieg `ci.yml` 47556780827 na `main` `f6fc7ad`, po drugim audycie; pierwszy dowód 47471410939 na `d38df19`;
+  raport `docs/gates/G11p.md`). PR-y (podział i decyzje D1–D15: karta E11):
   **#186** (`35c1964`): moduł `goatcash.backtest` (silnik zdarzeniowy na `MarketView(as_of)`,
   3 strategie, koszty, metryki jak w empyrical), bramka G11p; mutacje 36/37 (1 równoważna).
   **#188** (`66ad0e9`): `POST /v1/backtests` (synchroniczny, limity: zakres ≤ 1096 dni,
@@ -73,10 +73,12 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   **Drugi audyt 05.12.2026** (prośba właściciela, niezależny agent,
   `docs/recenzje/E11-audyt-2.md`): DO POPRAWY, G11p zostaje zaliczona; bez ustaleń
   poważnych, 10 drobnych i 6 uwag; 11 istotnych mutacji przeżyło na granicach. Poprawki
-  zaakceptowane przez właściciela: PR `claude/E11-audyt-2-poprawki` (testy granic,
-  pełna godzina UTC w dowolnej strefie, połączenie bez przygotowanych zapytań, podział
-  braków w uwadze, dokumentacja; karta E11, D15), zgłoszenia `tech-debt` #196–#198; po
-  scaleniu odświeżony dowód G11p.
+  zaakceptowane przez właściciela: **#200** (`f6fc7ad`; testy granic, pełna godzina UTC
+  w dowolnej strefie, połączenie bez przygotowanych zapytań, podział braków w uwadze,
+  dokumentacja; karta E11, D15; mutacje 15/15 wykrytych), zgłoszenia `tech-debt`
+  #196–#198; `ci.yml` 47556780827 i `deploy-staging` 47556780888 zielone; na staging
+  sprawdzone U7 (`05:30+05:30` = 00:00 UTC, 200) i U13 (APT od 2022-12-01: „744 przed
+  pierwszą świecą w bazie”); dowód G11p odświeżony.
   **Czeka na właściciela (opcjonalnie):** reguła limitu w Cloudflare dla
   `POST /v1/backtests` (D13: na razie bez niej).
 
