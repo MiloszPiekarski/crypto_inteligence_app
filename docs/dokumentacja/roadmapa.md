@@ -796,7 +796,7 @@ R2 (Parquet) → trening → MLflow (model + metryki + hash danych + commit) →
 
 ## E9. Fuzja, Risk Governor i Indeks Gotowości
 
-**Status:** ✅ zakres pracy (G9p zaliczona 04.12.2026, dowód `docs/gates/G9p.passed.json` odświeżony po #183: CI 47427158173 i `ml-report.yml` 47427204566 (job `fusion-report`) na `main` `3c24c35`, raport `docs/gates/G9p.md`; PR-y #177, #178, domknięcie z poprawkami niezależnego audytu #179, dowód #180, poprawki drugiego audytu #181, dowód #182, przegląd rynku bez skanu całej historii i limit czasu czytnika ocen #183; `docs/recenzje/E9-audyt.md`, `docs/recenzje/E9-audyt-2.md`) · ⏸ reszta w produkcie (pełna bramka G9)
+**Status:** ✅ zakres pracy (G9p zaliczona 04.12.2026, dowód `docs/gates/G9p.passed.json` odświeżony po #194: CI 47540268415 i `ml-report.yml` 47540276714 (job `fusion-report`) na `main` `e7046fe`, raport `docs/gates/G9p.md`; PR-y #177, #178, domknięcie z poprawkami niezależnego audytu #179, dowód #180, poprawki drugiego audytu #181, dowód #182, przegląd rynku bez skanu całej historii i limit czasu czytnika ocen #183, poprawki trzeciego audytu #194 (`docs/recenzje/E9-audyt-3.md`); `docs/recenzje/E9-audyt.md`, `docs/recenzje/E9-audyt-2.md`) · ⏸ reszta w produkcie (pełna bramka G9)
 
 Etap kończy się, gdy dla każdego aktywa powstaje jedna skalibrowana ocena z miarą niezgody agentów, Risk Governor poprawnie stosuje weto, a fuzja w walk-forward nie jest gorsza od najlepszego pojedynczego agenta.
 

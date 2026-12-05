@@ -83,8 +83,8 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   `POST /v1/backtests` (D13: na razie bez niej).
 
 - **E9 (ścieżka pracy):** zakres pracy zakończony, **G9p zaliczona 04.12.2026**
-  (`docs/gates/G9p.passed.json`, dowód mixed odświeżony po #183: CI 47427158173 +
-  `ml-report.yml` 47427204566 (job `fusion-report`), oba na `main` `3c24c35`; raport
+  (`docs/gates/G9p.passed.json`, dowód mixed odświeżony po #194 (trzeci audyt): CI 47540268415 +
+  `ml-report.yml` 47540276714 (job `fusion-report`), oba na `main` `e7046fe`; raport
   `docs/gates/G9p.md`). Podział na
   PR-y zaakceptowany 03.12.2026 (karta E9).
   **PR 1 #177** (`8158a3e`; CI 47199899583, `deploy-staging` 47199900201): moduł
