@@ -1,13 +1,13 @@
 # Bramka pracy G9p (E9, ścieżka pracy inżynierskiej): raport
 
-- **Status:** ZALICZONA 04.12.2026; dowód odświeżony 04.12.2026 po #183 (poprawka przeglądu
-  rynku i limit czasu czytnika ocen; zmiana w `fusion/_impl/store.py`). Dowód mixed
-  [`G9p.passed.json`](G9p.passed.json): job „8 bramka G9p (ubuntu-latest)” w przebiegu
-  `ci.yml` 47427158173 na `main` `3c24c35` (po #183) + zielony job `fusion-report`
-  w przebiegu `ml-report.yml` 47427204566 na tym samym commicie (zgoda właściciela
-  04.12.2026: „daje zgody jeżeli nie kosztuje”; Actions w repozytorium publicznym, 0 zł);
-  `verify_mixed` z `scripts/gate_guard.py` na tym dowodzie i `origin/main`: `[]`. Poprzednie
-  dowody: CI 47360795939 i `ml-report.yml` 47365733941 na `fd9e0e8` (po #181); CI 47309957144
+- **Status:** ZALICZONA 04.12.2026; dowód odświeżony 05.12.2026 po #194 (poprawki trzeciego
+  audytu E9; zmiany w `goatcash.fusion`). Dowód mixed [`G9p.passed.json`](G9p.passed.json):
+  job „8 bramka G9p (ubuntu-latest)” w przebiegu `ci.yml` 47540268415 na `main` `e7046fe`
+  (po #194) + zielony job `fusion-report` w przebiegu `ml-report.yml` 47540276714 na tym samym
+  commicie (zgoda właściciela 05.12.2026: „daje zgody”; Actions w repozytorium publicznym,
+  0 zł); `verify_mixed` z `scripts/gate_guard.py` na tym dowodzie i `origin/main`: `[]`.
+  Poprzednie dowody: CI 47427158173 i `ml-report.yml` 47427204566 na `3c24c35` (po #183);
+  CI 47360795939 i `ml-report.yml` 47365733941 na `fd9e0e8` (po #181); CI 47309957144
   i `ml-report.yml` 47310207631 na `6945762` (po #179).
 - **PR-y etapu** (podział zaakceptowany 03.12.2026): #177 (moduł `fusion`, raport, job
   `fusion-report`, bramka; `8158a3e`), #178 (przypięcie parametrów, migracja 0007,
@@ -31,8 +31,21 @@
 
 | Część   | Przebieg                                                                                                          | Commit    | Wynik                                                                                                     |
 | ------- | ----------------------------------------------------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------- |
-| CI      | [`ci.yml` 47427158173](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47427158173)        | `3c24c35` | „8 bramka G9p (ubuntu-latest)” zielony (także macOS), `ci-ok` zielone                                     |
-| staging | [`ml-report.yml` 47427204566](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47427204566) | `3c24c35` | job `fusion-report` zielony (60 min): raport kompletny (9 sekcji, zastrzeżenia P4 i P10), reguła awaryjna |
+| CI      | [`ci.yml` 47540268415](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47540268415)        | `e7046fe` | „8 bramka G9p (ubuntu-latest)” zielony (także macOS), `ci-ok` zielone                                     |
+| staging | [`ml-report.yml` 47540276714](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47540276714) | `e7046fe` | job `fusion-report` zielony (63 min): raport kompletny (9 sekcji, zastrzeżenia P4 i P10), reguła awaryjna |
+
+**Piąty przebieg (47540276714, 05.12.2026, kod po #194)**: nowsza migawka danych (granica
+2026-12-05 00:00 UTC, o dzień dłuższa; 14 060 ocenianych wierszy zamiast 14 040), te same
+wnioski: Brier fuzji 0,2507 wobec 0,2498 `baseline_freq`, reguła awaryjna; ECE fuzji 0,0272
+(poprzednio 0,0280), pokrycie q05–q95 89,8% (89,9%), próg VaR 10,30% (10,31%), ML ECE
+0,0322 (0,0321). Różnice wynikają z jednego dnia danych więcej, nie ze zmian kodu (#194 nie
+zmienia liczb walk-forward na tych samych danych: etykieta z `outcome_up` = dawne
+`ret > 0`); wersja parametrów `f-e1d63d6047e43472` różni się od przypiętej danymi i wersją
+kodu, przypięcie `f-a5ec2c6470f1e695` bez zmian (decyzja właściciela 04.12.2026).
+Sprawdzenie staging po wdrożeniu #194 (`deploy-staging` 47540268392 zielony; asystent z sesji
+05.12.2026 ok. 17:12 UTC): `/v1/market/overview` 200 w 0,24–0,58 s (5 wywołań), 20 par
+z oceną `as_of` 17:00 UTC i `disclaimer`; `/v1/assets/{id}/assessment` 200 w 0,24–0,79 s,
+`missing_agents` puste. Punkt NIESPRAWDZONE z trzeciego audytu (czasy na staging) ✅.
 
 **Czwarty przebieg (47427204566, 04.12.2026, kod po #183)**: ta sama migawka danych (artefakt
 `ml-candles`, hash świec `fafb8520…5448`) i te same liczby co trzeci (Brier fuzji 0,2507

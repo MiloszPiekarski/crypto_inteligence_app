@@ -387,10 +387,10 @@ bez testu istotności różnic (Diebold-Mariano), bez SHAP i MLflow (ścieżka p
 
 ## 6. Fuzja ocen, ocena ryzyka i podpowiedzi (E9, G9p) ✅
 
-Stan: G9p zaliczona 04.12.2026 (`docs/gates/G9p.md`, dowód odświeżony po #183: CI
-47427158173 i `ml-report.yml` 47427204566 na `main` `3c24c35`); kod w PR #177, #178, #179,
-#181 (poprawki dwóch niezależnych audytów) i #183 (przegląd rynku bez skanu całej historii,
-limit czasu czytnika ocen);
+Stan: G9p zaliczona 04.12.2026 (`docs/gates/G9p.md`, dowód odświeżony po #194: CI
+47540268415 i `ml-report.yml` 47540276714 na `main` `e7046fe`); kod w PR #177, #178, #179,
+#181 (poprawki dwóch niezależnych audytów), #183 (przegląd rynku bez skanu całej historii,
+limit czasu czytnika ocen) i #194 (poprawki trzeciego audytu);
 wyniki na danych staging z przebiegu `ml-report.yml` 47205605249 (podstawa przypięcia),
 potwierdzone drugim przebiegiem 47310207631 (dane o dzień dłuższe, te same wnioski).
 Decyzje właściciela 03.12.2026 (P1–P12 i decyzje po raporcie): karta E9 w roadmapie. Kod:
