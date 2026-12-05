@@ -1,5 +1,5 @@
 "use client";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { type StanTestu, uruchomTest } from "@/app/laboratorium/actions";
 import { StanLadowania, StanPusty } from "@/components/Stany";
 import { WynikiTestu } from "@/components/WynikiTestu";
@@ -55,6 +55,11 @@ function Pole({
 export function FormularzStrategii({ aktywa, poczatkowe }: { aktywa: Asset[]; poczatkowe: Pola }) {
   const [stan, akcja, trwa] = useActionState<StanTestu, FormData>(uruchomTest, { rodzaj: "pusty" });
   const [pola, setPola] = useState<Pola>(poczatkowe);
+  // Formularz po hydratacji: wysłanie wcześniej (bez JS) przeładowuje stronę z wartościami
+  // domyślnymi i gubi wynik walidacji, więc przycisk czeka na hydratację, a testy na znacznik
+  // (niestabilny test w CI #203, lekcja E12b).
+  const [gotowy, setGotowy] = useState(false);
+  useEffect(() => setGotowy(true), []);
   const bledy = stan.rodzaj === "bledy" ? stan.bledy : {};
   const ustaw =
     (nazwa: keyof Pola) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -76,7 +81,13 @@ export function FormularzStrategii({ aktywa, poczatkowe }: { aktywa: Asset[]; po
 
   return (
     <div className="siatka">
-      <form action={akcja} className="formularz kol-4" noValidate data-testid="formularz-strategii">
+      <form
+        action={akcja}
+        className="formularz kol-4"
+        noValidate
+        data-testid="formularz-strategii"
+        data-gotowy={gotowy ? "tak" : "nie"}
+      >
         <div className="pole-formularza">
           <label htmlFor="pole-aktywo">Aktywo</label>
           <select
@@ -143,7 +154,8 @@ export function FormularzStrategii({ aktywa, poczatkowe }: { aktywa: Asset[]; po
             {pole("poslizg", "Poślizg (%)", { inputMode: "decimal" })}
           </div>
         </fieldset>
-        <button type="submit" className="przycisk przycisk--glowny" disabled={trwa}>
+        {/* przed hydratacją klik wysłałby formularz bez JS i wynik walidacji by przepadł */}
+        <button type="submit" className="przycisk przycisk--glowny" disabled={trwa || !gotowy}>
           {trwa ? "Liczę…" : "Uruchom test na historii"}
         </button>
         {stan.rodzaj === "bledy" ? (
