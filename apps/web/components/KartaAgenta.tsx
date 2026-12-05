@@ -2,6 +2,7 @@ import { StanBrakDanych } from "@/components/Stany";
 import { AGENCI, agent as etykietaAgenta, rezim } from "@/lib/etykiety";
 import { opisaneFakty } from "@/lib/fakty";
 import { czasUTC, liczba, procent, szansa } from "@/lib/format";
+import { zwrotProsty } from "@/lib/ocena";
 import type { Agent, AgentMetrics, Evidence, MetricsBlock } from "@/lib/typy";
 
 /** Blok metryk do „trafności w historii”: test historyczny (walk-forward), a gdy go nie ma
@@ -15,12 +16,13 @@ export function blokTrafnosci(
   return null;
 }
 
-/** Brier względem punktu odniesienia (częstość z historii): „lepiej o 2,1%”. */
+/** Brier względem punktu odniesienia (częstość z historii), różnica względna: „Brier niższy
+ * o 2,1%” (niżej = lepiej). Tabela Metod podaje różnicę bezwzględną tymi samymi słowami. */
 export function porownanieBriera(brier: number, odniesienie: number): string {
   const roznica = (odniesienie - brier) / odniesienie;
   const tekst = procent(Math.abs(roznica), 1);
   if (tekst === "0,0%") return "tak samo jak punkt odniesienia";
-  return roznica > 0 ? `lepiej o ${tekst}` : `gorzej o ${tekst}`;
+  return roznica > 0 ? `Brier niższy o ${tekst}` : `Brier wyższy o ${tekst}`;
 }
 
 function Trafnosc({ metryki }: { metryki: AgentMetrics | null }) {
@@ -67,9 +69,10 @@ function Wniosek({ d }: { d: Evidence }) {
       ) : null}
       {d.quantiles ? (
         <p>
-          Zwrot w 24 h między <span className="liczby">{procent(d.quantiles.q05, 1)}</span> a{" "}
-          <span className="liczby">{procent(d.quantiles.q95, 1)}</span> z prawdopodobieństwem ok.
-          90% (model).
+          Zwrot w 24 h między{" "}
+          <span className="liczby">{procent(zwrotProsty(d.quantiles.q05), 1)}</span> a{" "}
+          <span className="liczby">{procent(zwrotProsty(d.quantiles.q95), 1)}</span> z
+          prawdopodobieństwem ok. 90% (model).
         </p>
       ) : null}
       {d.regime_view ? <p>Rozpoznany reżim: {rezim(d.regime_view)}.</p> : null}

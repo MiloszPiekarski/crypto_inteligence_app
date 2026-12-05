@@ -2,10 +2,13 @@
  * „szczegółów technicznych” z nazwą z API, żeby nic nie znikało po cichu. */
 import { rezim } from "@/lib/etykiety";
 import { czasUTC, liczba, procent } from "@/lib/format";
+import { strataProsta, zwrotProsty } from "@/lib/ocena";
 
 type Wartosc = number | string | boolean;
 type Rodzaj =
   | "procent2"
+  | "zwrot"
+  | "strata"
   | "procent1"
   | "liczba1"
   | "liczba2"
@@ -21,8 +24,8 @@ const OPISY: Record<string, [string, Rodzaj]> = {
   adx_14: ["Siła trendu ADX 14 (0–100)", "liczba1"],
   vol_realized_24h: ["Zmienność z ostatnich 24 h", "procent2"],
   sigma_24h: ["Prognozowana zmienność na 24 h", "procent2"],
-  var_95: ["VaR 95% na 24 h", "procent2"],
-  cvar_95: ["CVaR 95% na 24 h", "procent2"],
+  var_95: ["VaR 95% na 24 h (strata)", "strata"],
+  cvar_95: ["CVaR 95% na 24 h (strata)", "strata"],
   garch_persistence: ["Trwałość zmienności (GARCH)", "liczba3"],
   model: ["Model zmienności", "tekst"],
   regime: ["Rozpoznany reżim", "rezim"],
@@ -35,8 +38,8 @@ const OPISY: Record<string, [string, Rodzaj]> = {
   n_up: ["W tym zakończonych wzrostem po 24 h", "calkowita"],
   first_analog: ["Najstarsza podobna sytuacja", "czas"],
   last_analog: ["Najnowsza podobna sytuacja", "czas"],
-  q10_ret_24h: ["Dolna granica prognozy zwrotu (kwantyl 10%)", "procent2"],
-  q90_ret_24h: ["Górna granica prognozy zwrotu (kwantyl 90%)", "procent2"],
+  q10_ret_24h: ["Dolna granica prognozy zwrotu (kwantyl 10%)", "zwrot"],
+  q90_ret_24h: ["Górna granica prognozy zwrotu (kwantyl 90%)", "zwrot"],
   features_with_value: ["Cechy z wartością w tej godzinie", "calkowita"],
   features_total: ["Cechy używane przez model", "calkowita"],
   n_windows: ["Liczba okien 24 h w historii", "calkowita"],
@@ -50,6 +53,11 @@ function sformatuj(w: Wartosc, rodzaj: Rodzaj): string {
     return w;
   }
   switch (rodzaj) {
+    // agenci zapisują zwroty i straty logarytmicznie; ludziom pokazujemy zwrot prosty (D13)
+    case "zwrot":
+      return procent(zwrotProsty(w), 2);
+    case "strata":
+      return procent(strataProsta(w), 2);
     case "procent2":
       return procent(w, 2);
     case "procent1":

@@ -473,7 +473,11 @@ niezgoda powyżej progu, brak danych do reguły (brak reżimu, VaR albo niezgody
 **Komunikaty i podpowiedzi (F-37).** Szablony bez LLM w `fusion/config/messages.yaml`
 (16 szablonów: ostrzeżenie dla każdego powodu ryzyka, podpowiedzi o metodzie, o szansie
 wzrostu blisko 50%, o zakresie scenariuszy q05–q95 i o brakujących agentach), wypełniane
-liczbami po polsku (przecinek, minus U+2212). Kontrola języka (`fusion/_impl/language.py`)
+liczbami po polsku (przecinek, minus U+2212). Zwroty w komunikatach są proste, exp(x) − 1
+(zakres scenariuszy), a VaR i jego próg jako strata 1 − exp(−v); reguły ryzyka, progi
+i kwantyle w API zostają w zwrotach logarytmicznych (decyzja D13 w E12b, obserwacja O3
+trzeciego audytu E9; funkcja jest rosnąca, więc „powyżej progu” znaczy to samo w obu
+skalach). Panel E12b pokazuje tak samo kwantyle w kartach agentów i fakty (VaR, CVaR). Kontrola języka (`fusion/_impl/language.py`)
 odrzuca szablon i wypełniony tekst ze słowami decyzyjnymi (z odmianami: kup-, sprzeda-,
 wejd-, zamkn-, inwest-, pozycj-, lewar-, long, short), słowami porady („warto”, „należy”,
 „powinien…”), formami rozkazującymi (lista form i końcówek z wyjątkami) i wykrzyknikiem.

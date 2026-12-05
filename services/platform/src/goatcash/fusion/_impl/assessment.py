@@ -155,6 +155,19 @@ def risk_var(quantiles: Quantiles5 | None) -> float | None:
     return None if quantiles is None else -quantiles[0]
 
 
+def simple_return(log_return: float) -> float:
+    """Zwrot prosty exp(x) − 1 ze zwrotu logarytmicznego (E12b, decyzja D13 po obserwacji O3
+    trzeciego audytu E9): komunikaty pokazują ludziom zwrot prosty, a reguły ryzyka, progi
+    i kwantyle w API zostają w zwrotach logarytmicznych (funkcja ściśle rosnąca, więc
+    „powyżej progu” znaczy to samo w obu skalach)."""
+    return math.expm1(log_return)
+
+
+def simple_loss(var_log: float) -> float:
+    """Strata prosta 1 − exp(−v) dla VaR wyrażonego jako −q05 zwrotu logarytmicznego."""
+    return -math.expm1(-var_log)
+
+
 def agents_disagreement(p_up: Mapping[str, float]) -> Disagreement | None:
     """Niezgoda agentów (P6): `p_up` agentów bez punktów odniesienia, w kolejności nazw.
 
@@ -248,8 +261,8 @@ def build_assessment(  # noqa: PLR0913 (wejścia oceny jawnie)
     fill = {
         "asset": asset,
         "dq_status": str(dq_status),
-        "var_95": percent(var_95) if var_95 is not None else "–",
-        "var_threshold": percent(params.thresholds["var_95"]),
+        "var_95": percent(simple_loss(var_95)) if var_95 is not None else "–",
+        "var_threshold": percent(simple_loss(params.thresholds["var_95"])),
         "spread": number(100.0 * dis.spread, 1) if dis is not None else "–",
     }
     messages = [_warning(templates, r.code, fill) for r in risk.reasons]
@@ -258,7 +271,11 @@ def build_assessment(  # noqa: PLR0913 (wejścia oceny jawnie)
         messages.append(templates.render("blisko_rzutu_moneta", p_up=percent(p_up, 0)))
     if quantiles is not None:
         messages.append(
-            templates.render("scenariusze", q05=percent(quantiles[0]), q95=percent(quantiles[4]))
+            templates.render(
+                "scenariusze",
+                q05=percent(simple_return(quantiles[0])),
+                q95=percent(simple_return(quantiles[4])),
+            )
         )
     missing = sorted(set(expected_agents) - set(fresh))
     messages.extend(templates.render("brak_agenta", agent=a) for a in missing)

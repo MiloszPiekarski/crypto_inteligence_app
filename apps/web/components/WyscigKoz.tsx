@@ -9,11 +9,12 @@ export function zakresToru(przewagi: number[]): number {
   return Math.max(0.02, Math.ceil(maks * 100 - 1e-9) / 100);
 }
 
-/** Opis po zaokrągleniu do 0,1%: różnica mniejsza niż 0,05% to „tak samo”. */
+/** Opis po zaokrągleniu do 0,1% (różnica względna Briera, jak w karcie agenta): różnica
+ * mniejsza niż 0,05% to „tak samo”. */
 export function opisPrzewagi(przewaga: number): string {
   const tekst = procent(Math.abs(przewaga), 1);
   if (tekst === "0,0%") return "tak samo jak punkt odniesienia";
-  return przewaga > 0 ? `lepiej o ${tekst}` : `gorzej o ${tekst}`;
+  return przewaga > 0 ? `Brier niższy o ${tekst}` : `Brier wyższy o ${tekst}`;
 }
 
 /** „Wyścig z punktem odniesienia”: każda koza to agent; pozycja na torze to przewaga wyniku
@@ -28,7 +29,7 @@ export function WyscigKoz({ wiersze }: { wiersze: WierszMetod[] }) {
         <p className="gran__opis">
           Linia w środku to prosta częstość wzrostów z historii. Koza na prawo od linii: agent
           przewiduje kierunek lepiej niż ta częstość (niższy Brier); na lewo: gorzej. Agenci bez
-          oceny kierunku albo bez wystarczającej liczby prognoz stoją na starcie.
+          oceny kierunku albo bez wystarczającej liczby prognoz nie biorą udziału w wyścigu.
         </p>
       </figcaption>
       <ol className="wyscig__tory">
@@ -39,13 +40,21 @@ export function WyscigKoz({ wiersze }: { wiersze: WierszMetod[] }) {
               <span className="wyscig__nazwa">{agent(w.nazwa)}</span>
               <span className="wyscig__pas">
                 <span className="wyscig__linia" aria-hidden="true" />
-                <span
-                  className={`wyscig__koza${pozycja === null ? " wyscig__koza--start" : ""}`}
-                  style={{ ["--x" as string]: `${pozycja ?? 0}%`, ["--i" as string]: i }}
-                  aria-hidden="true"
-                >
-                  <Koza ruch="stoi" rozmiar={26} />
-                </span>
+                {pozycja === null ? (
+                  // brak pozycji na skali (audyt E12b, nr 12): bez kozy, żeby lewy koniec toru
+                  // nie sugerował wyniku „gorzej”
+                  <span className="wyscig__nie-dotyczy" aria-hidden="true">
+                    nie dotyczy
+                  </span>
+                ) : (
+                  <span
+                    className="wyscig__koza"
+                    style={{ ["--x" as string]: `${pozycja}%`, ["--i" as string]: i }}
+                    aria-hidden="true"
+                  >
+                    <Koza ruch="stoi" rozmiar={26} />
+                  </span>
+                )}
               </span>
               <span className="wyscig__wynik liczby">
                 {w.przewaga === null
@@ -59,9 +68,9 @@ export function WyscigKoz({ wiersze }: { wiersze: WierszMetod[] }) {
         })}
       </ol>
       <p className="wyscig__skala" aria-hidden="true">
-        <span>gorzej o {procent(zakres, 0)}</span>
+        <span>Brier wyższy o {procent(zakres, 0)}</span>
         <span>punkt odniesienia</span>
-        <span>lepiej o {procent(zakres, 0)}</span>
+        <span>Brier niższy o {procent(zakres, 0)}</span>
       </p>
     </figure>
   );

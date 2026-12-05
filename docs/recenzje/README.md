@@ -13,6 +13,7 @@ nagłówka: kiedy, źródło i co z ustaleniami zrobiono.
 | [E8-recenzja-install-model.md](E8-recenzja-install-model.md)     | odmowa `install-model.sh` bez przypięcia (audyt)             |
 | [E9-recenzja-konta-ocen.md](E9-recenzja-konta-ocen.md)           | konta bazy E9: zapis i odczyt ocen (P8)                      |
 | [E12b-recenzja-wdrozenie-web.md](E12b-recenzja-wdrozenie-web.md) | wdrożenie procesu `web` (obraz, Compose, Caddy, CSP), E12b   |
+| [E12b-audyt.md](E12b-audyt.md)                                   | niezależny audyt całego E12b przed domknięciem (DO POPRAWY)  |
 | [E9-audyt.md](E9-audyt.md)                                       | audyt całego E9 po scaleniu PR #178 (przed domknięciem)      |
 | [E9-audyt-2.md](E9-audyt-2.md)                                   | drugi audyt całego E9 po zamknięciu (prośba właściciela)     |
 | [E9-audyt-3.md](E9-audyt-3.md)                                   | trzeci audyt całego E9 po #183–#192 (prośba właściciela)     |

@@ -593,3 +593,43 @@ jak tego unikamy.
   → przy zmianie wspólnej kontroli szukamy wszystkich jej użytkowników (`grep` po imporcie)
   i uruchamiamy ich testy, a regułę stawiamy na tym, co ma wykryć (słowo po NFKC), nie na
   szerokiej klasie znaków.
+
+## E12b
+
+- Dane atrapy wskaźników policzyłem lokalnie z 200 świec atrapy, a prawdziwe API liczy
+  z 500 świecami rozgrzewki: na początku serii były puste i nieustalone EMA i RSI, a plik
+  deklarował `warmup: 500`. Kontrola atrapy sprawdzała tylko schemat → dane testowe to zapis
+  prawdziwych odpowiedzi API (z datą i źródłem w nagłówku atrapy), nie wyliczenie; kontrola
+  atrapy ma niezmienniki znaczeniowe i test spójności z innymi danymi (wskaźniki ↔ świece).
+- Test Z3 utrwalał błędne liczby stożka (podstawa ze świecy późniejszej niż ocena), bo
+  oczekiwane wartości przepisałem z działającego panelu → wartość oczekiwaną w teście
+  prezentacji liczymy niezależnie od panelu (Python, z danych wejściowych) i zapisujemy
+  wyprowadzenie w komentarzu (to samo co lekcja E11 o ręcznych rachunkach).
+- Kwantyle i VaR z API to zwroty logarytmiczne, a panel i komunikaty pokazywały je jako
+  „zwrot”; obserwacja z audytu E9 (O3) czekała na decyzję w E12b i nikt jej nie podjął przed
+  audytem → przy starcie etapu przeglądamy w karcie etapu wszystkie przekazane decyzje
+  („decyzja przy E…”) i zapisujemy je jako D-numery przed pisaniem kodu.
+- Wolumen podpisany „USDT” był w walucie bazowej (komentarz w `marketdata/_impl/types.py`),
+  a sortowanie porównywało różne jednostki → przy każdej kolumnie z liczbą sprawdzamy
+  jednostkę u źródła danych, nie w nazwie pola.
+- Test „baner widoczny” (`toBeVisible`, tekst w DOM, wysokość ramki) przepuszczał ukrycie
+  CSS-em (przezroczystość, przezroczysty tekst, wysunięcie, `clip-path`, czcionka 1 px,
+  przykrycie pseudoelementem) → obowiązkowa informacja jest sprawdzana stylem obliczonym
+  w górę drzewa i pikselami zrzutu, a każdą formę ukrycia sprawdzamy mutacją.
+- Kontrola języka zbierała tylko tekst akapitów: „Kupuj” na przycisku, w `aria-label`,
+  w SVG i w tekście dla czytnika przechodziło → zbieramy cały tekst, który człowiek widzi
+  albo słyszy; wyjątki zawężamy do reguły, której naprawdę dotyczą (etykiety przycisków:
+  tylko tryb rozkazujący), i do dokładnej formy (nazwa „kup i trzymaj”, nie zdanie).
+- Testy na atrapie nie zobaczyły skryptu Cloudflare Web Analytics, który krawędź dokleja do
+  stron na staging z nonce strony (CSP go przepuszcza) → po wdrożeniu panelu sprawdzamy
+  w przeglądarce na prawdziwym adresie, z czym strona się łączy, a nie tylko na serwerze
+  lokalnym.
+- Caddy z montowanym Caddyfile i `admin off` nie wczytałby nowej konfiguracji przy
+  `compose up` (Compose nie liczy treści montowanych plików): pierwsze wdrożenie panelu
+  by padło → konfiguracja montowana jako plik ma skrót w etykiecie usługi, a test Compose
+  wdraża ponownie ze zmienionym plikiem.
+- Python (`urllib`) dostawał 403 od Cloudflare na `api.goatcash.app`, a curl nie →
+  skrypty sprawdzające staging wysyłają ogólny nagłówek `User-Agent`.
+- `pyright` w drugim katalogu roboczym nie został uruchomiony przed wypchnięciem i CI padło
+  na typach testu → pełne kontrole przed pushem w każdym katalogu roboczym, z którego
+  wypychamy, nie tylko w głównym.

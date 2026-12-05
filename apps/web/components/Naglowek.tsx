@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Nawigacja } from "@/components/Nawigacja";
 import { PrzelacznikAnimacji } from "@/components/PrzelacznikAnimacji";
 import { pobierzPrzeglad } from "@/lib/api";
-import { godzinaUTC } from "@/lib/format";
+import { godzinaUTC, koniecSwiecy } from "@/lib/format";
 
 /** Czas ostatniej świecy z przeglądu rynku; przy braku danych napisany wprost. */
 async function CzasDanych() {
@@ -16,7 +16,7 @@ async function CzasDanych() {
     : undefined;
   return (
     <p className="naglowek__czas liczby" data-testid="czas-danych">
-      {ostatnia ? `Dane: ${godzinaUTC(ostatnia)}` : "Dane: brak"}
+      {ostatnia ? `Dane do ${godzinaUTC(koniecSwiecy(ostatnia))}` : "Dane: brak"}
     </p>
   );
 }

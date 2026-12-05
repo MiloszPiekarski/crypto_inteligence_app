@@ -3,8 +3,9 @@
 (`goatcash.fusion.api.problems`): bez słów decyzyjnych, słów porady i trybu rozkazującego.
 
 Wyjątki są nazwami własnymi z metodologii, nie zwrotami do użytkownika, i są zapisane tutaj
-jawnie: „kup i trzymaj” (nazwa strategii odniesienia, F-25) oraz „zbiór zamknięty”
-(nazwa zbioru testowego modelu ML w opisie agenta z API).
+jawnie: „kup i trzymaj” jako nazwa strategii odniesienia (F-25; cała linia, przed dwukropkiem
+albo nawiasem, w cudzysłowie) oraz „zbiór zamknięty” (nazwa zbioru testowego modelu ML
+w opisie agenta z API).
 
     uv run python scripts/web_text_check.py
 """
@@ -39,16 +40,32 @@ REQUIRED = (
     "stan-404",
 )
 MIN_LINES = 3
+# „kup i trzymaj” tylko jako nazwa strategii: cała linia, przed dwukropkiem, nawiasem albo
+# w cudzysłowie; „Kup i trzymaj BTC.” jako zdanie nie przechodzi (audyt E12b, nr 6).
 ALLOWED_PHRASES = (
-    re.compile(r"\bkup i trzymaj\b", re.IGNORECASE),
+    re.compile(r"^kup i trzymaj$", re.IGNORECASE),
+    re.compile(r"\bkup i trzymaj(?=\s*[:(])", re.IGNORECASE),
+    re.compile(r"„kup i trzymaj”", re.IGNORECASE),
     re.compile(r"\bzbi(?:ór|oru|orze) zamknięt(?:y|ego|ym)\b", re.IGNORECASE),
 )
 
 
+# Linie z tekstem sterowania (przyciski, odnośniki, etykiety pól; znacznik z e2e/pomoc.ts):
+# etykieta przycisku w trybie rozkazującym („Pokaż dane”, „Szukaj”) nie jest poradą, więc
+# ta jedna reguła ich nie dotyczy; słowa decyzyjne i porady tak („Kupuj BTC” nie przejdzie).
+CONTROL_MARK = "⟦S⟧ "
+
+
 def line_problems(line: str) -> list[str]:
+    control = line.startswith(CONTROL_MARK)
+    if control:
+        line = line[len(CONTROL_MARK) :]
     for phrase in ALLOWED_PHRASES:
         line = phrase.sub(" ", line)
-    return problems(line)
+    found = problems(line)
+    if control:
+        found = [p for p in found if not p.startswith("tryb rozkazujący")]
+    return found
 
 
 def check(texts: Path) -> list[str]:

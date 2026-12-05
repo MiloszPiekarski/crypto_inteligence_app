@@ -1,5 +1,7 @@
 // Atrapa API v1 do testów panelu (Playwright) i podglądu lokalnego. Odpowiedzi to prawdziwe
-// odpowiedzi staging z 05.12.2026 (e2e/fixtures), przesunięte w czasie tak, żeby ostatnia
+// odpowiedzi staging z 05.12.2026 (e2e/fixtures; `indicators-*` i `brier_by_day` w `metrics-*`
+// zapisane z api.goatcash.app po wdrożeniu tych punktów, 05.12.2026 ok. 15:30 UTC, wskaźniki
+// tylko dla godzin świec z atrapy), przesunięte w czasie tak, żeby ostatnia
 // ocena była z bieżącej godziny (panel pokazuje ocenę starszą niż 2 h jako nieaktualną).
 // Scenariusz (stan widoku) ustawia test: POST /__scenariusz {"nazwa": "..."}.
 import { readFileSync } from "node:fs";

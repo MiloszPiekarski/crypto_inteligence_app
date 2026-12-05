@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { agent, jakoscDanych, rezim, zEtykietamiAgentow } from "@/lib/etykiety";
 import { opisaneFakty } from "@/lib/fakty";
+import { koniecSwiecy } from "@/lib/format";
 import { domyslne, liczbaZPola, sprawdz } from "@/lib/laboratorium";
 import { bezRozliczen, podsumowanieMetod, wierszeMetod } from "@/lib/metody";
-import { cenyScenariuszy, czyAktualna } from "@/lib/ocena";
+import {
+  cenyScenariuszy,
+  czyAktualna,
+  historiaDoOceny,
+  strataProsta,
+  zwrotProsty,
+} from "@/lib/ocena";
 import { pasuje, podsumowanie, wiersze } from "@/lib/przeglad";
 import { brakujaceCzasy, KROK_MS, luki, seriaWskaznika, swieceRosnaco } from "@/lib/wykresy";
 import {
@@ -31,6 +38,11 @@ describe("etykiety zamiast nazw technicznych (przekazane z E9)", () => {
     expect(zEtykietamiAgentow("Ocena bez agenta: historical (brak dowodu).")).toBe(
       "Ocena bez agenta: Historyczny (analogie) (brak dowodu).",
     );
+    expect(
+      zEtykietamiAgentow("Dane rynkowe pary BTC/USDT są nieaktualne (status: stale), więc …"),
+    ).toBe("Dane rynkowe pary BTC/USDT są nieaktualne (stan danych: nieaktualne), więc …");
+    expect(zEtykietamiAgentow("(status: degraded)")).toBe("(stan danych: niepełne)");
+    expect(zEtykietamiAgentow("(status: nieznany)")).toBe("(status: nieznany)");
     expect(zEtykietamiAgentow("Agenci trend, ml_forecaster i risk.")).toBe(
       "Agenci Trend, Model ML i Ryzyko i zmienność.",
     );
@@ -281,5 +293,63 @@ describe("metody i wiarygodność", () => {
   });
   it("Ledger bez rozliczeń", () => {
     expect(bezRozliczen(wierszeMetod(AGENCI, {}, "zywo"))).toBe(true);
+  });
+});
+
+describe("zwroty logarytmiczne na proste (D13)", () => {
+  it("wartości referencyjne liczone ręcznie", () => {
+    // exp(−0,1) − 1 = −0,0951626; exp(0,1) − 1 = 0,1051709; 1 − exp(−0,05) = 0,0487706
+    expect(zwrotProsty(-0.1)).toBeCloseTo(-0.0951626, 7);
+    expect(zwrotProsty(0.1)).toBeCloseTo(0.1051709, 7);
+    expect(zwrotProsty(0)).toBe(0);
+    expect(strataProsta(0.05)).toBeCloseTo(0.0487706, 7);
+    // strata prosta = −(zwrot prosty) tej samej wielkości ze znakiem przeciwnym
+    expect(strataProsta(0.2)).toBeCloseTo(-zwrotProsty(-0.2), 12);
+  });
+});
+
+describe("historia pod stożek scenariuszy (audyt E12b, nr 2)", () => {
+  const H = 3_600_000;
+  const t0 = Date.parse("2026-12-05T00:00:00Z");
+  const sw = (i: number, close = 100 + i) => ({
+    ts: t0 + i * H,
+    open: close,
+    high: close,
+    low: close,
+    close,
+  });
+  const swiece = Array.from({ length: 100 }, (_, i) => sw(i));
+
+  it("ostatnia świeca kończy się w as_of; późniejsze świece nie są bazą", () => {
+    const asOf = new Date(t0 + 80 * H).toISOString(); // świeca 79 kończy się w as_of
+    const h = historiaDoOceny(swiece, asOf);
+    expect(h?.at(-1)?.close).toBe(179);
+    expect(h).toHaveLength(72);
+    expect(h?.[0]?.ts).toBe(t0 + 8 * H);
+  });
+
+  it("brak świecy kończącej się w as_of (luka) daje null, nie wcześniejszą cenę", () => {
+    const zLuka = swiece.filter((s) => s.ts !== t0 + 79 * H);
+    expect(historiaDoOceny(zLuka, new Date(t0 + 80 * H).toISOString())).toBeNull();
+    expect(historiaDoOceny(swiece, "nie-data")).toBeNull();
+    expect(historiaDoOceny([], new Date(t0).toISOString())).toBeNull();
+  });
+});
+
+describe("aktualność oceny (audyt E12b, nr 14)", () => {
+  const teraz = new Date("2026-12-05T12:00:00Z");
+  it("2 h wstecz tak, więcej nie; z przyszłości nie (poza 5 min tolerancji zegara)", () => {
+    expect(czyAktualna("2026-12-05T10:00:00Z", teraz)).toBe(true);
+    expect(czyAktualna("2026-12-05T09:59:59Z", teraz)).toBe(false);
+    expect(czyAktualna("2026-12-05T12:04:00Z", teraz)).toBe(true);
+    expect(czyAktualna("2026-12-05T13:00:00Z", teraz)).toBe(false);
+    expect(czyAktualna("zła data", teraz)).toBe(false);
+  });
+});
+
+describe("koniec świecy (audyt E12b, nr 13)", () => {
+  it("świeca 15:00 kończy się o 16:00 UTC", () => {
+    expect(koniecSwiecy("2026-12-05T15:00:00Z")).toBe("2026-12-05T16:00:00.000Z");
+    expect(koniecSwiecy("2026-12-05T20:00:00Z", 4)).toBe("2026-12-06T00:00:00.000Z");
   });
 });

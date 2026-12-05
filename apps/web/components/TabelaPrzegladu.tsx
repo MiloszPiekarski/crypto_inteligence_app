@@ -8,13 +8,15 @@ import { cena, czasUTC, szansa, wolumen } from "@/lib/format";
 import { pasuje, type Wiersz } from "@/lib/przeglad";
 
 type Kolumna = "aktywo" | "cena" | "zmiana" | "wolumen" | "szansa" | "ryzyko" | "rezim" | "dane";
-type Sort = { kolumna: Kolumna; rosnaco: boolean } | null;
+/** Kolumny z sortowaniem; wolumen jest w jednostkach różnych aktywów (audyt E12b, nr 3). */
+type Sortowalna = Exclude<Kolumna, "wolumen">;
+type Sort = { kolumna: Sortowalna; rosnaco: boolean } | null;
 
 const RYZYKO_RANGA = { niskie: 0, podwyższone: 1, wysokie: 2 } as const;
 const DQ_RANGA = { ok: 0, degraded: 1, stale: 2, down: 3 } as const;
 
 /** Wartość do sortowania; `null` (brak danych) zawsze na końcu, w obu kierunkach. */
-function klucz(w: Wiersz, k: Kolumna): number | string | null {
+function klucz(w: Wiersz, k: Sortowalna): number | string | null {
   switch (k) {
     case "aktywo":
       return w.symbol;
@@ -22,8 +24,6 @@ function klucz(w: Wiersz, k: Kolumna): number | string | null {
       return Number(w.cena);
     case "zmiana":
       return w.zmiana;
-    case "wolumen":
-      return w.wolumen === null ? null : Number(w.wolumen);
     case "szansa":
       return w.ocena?.pUp ?? null;
     case "ryzyko":
@@ -48,11 +48,26 @@ export function posortowane(w: Wiersz[], sort: Sort): Wiersz[] {
   return kopia;
 }
 
-const KOLUMNY: { id: Kolumna; nazwa: string; liczba: boolean; podpowiedz?: string }[] = [
+const KOLUMNY: {
+  id: Kolumna;
+  nazwa: string;
+  liczba: boolean;
+  podpowiedz?: string;
+  bezSortowania?: boolean;
+}[] = [
   { id: "aktywo", nazwa: "Aktywo", liczba: false },
   { id: "cena", nazwa: "Cena (USDT)", liczba: true },
   { id: "zmiana", nazwa: "Zmiana 24 h", liczba: true },
-  { id: "wolumen", nazwa: "Wolumen 24 h (USDT)", liczba: true },
+  {
+    id: "wolumen",
+    nazwa: "Wolumen 24 h",
+    liczba: true,
+    // API podaje wolumen w walucie bazowej pary (BTC, ETH, …): między parami to różne
+    // jednostki, więc kolumna nie ma sortowania (audyt E12b, nr 3)
+    bezSortowania: true,
+    podpowiedz:
+      "Ilość aktywa, która zmieniła właściciela w ostatnich 24 h, w jednostkach tego aktywa (np. BTC dla pary BTC/USDT). Liczb z różnych wierszy nie da się wprost porównać.",
+  },
   {
     id: "szansa",
     nazwa: "Szansa wzrostu 24 h",
@@ -93,7 +108,7 @@ export function TabelaPrzegladu({ wiersze, szukaj = "" }: { wiersze: Wiersz[]; s
     [wiersze, fraza, sort],
   );
 
-  function sortuj(k: Kolumna) {
+  function sortuj(k: Sortowalna) {
     setSort((s) =>
       s?.kolumna === k
         ? { kolumna: k, rosnaco: !s.rosnaco }
@@ -129,15 +144,29 @@ export function TabelaPrzegladu({ wiersze, szukaj = "" }: { wiersze: Wiersz[]; s
                 scope="col"
                 className={k.liczba ? "do-prawej" : undefined}
                 aria-sort={
-                  sort?.kolumna === k.id ? (sort.rosnaco ? "ascending" : "descending") : "none"
+                  k.bezSortowania
+                    ? undefined
+                    : sort?.kolumna === k.id
+                      ? sort.rosnaco
+                        ? "ascending"
+                        : "descending"
+                      : "none"
                 }
               >
-                <button type="button" className="sortuj" onClick={() => sortuj(k.id)}>
-                  {k.nazwa}
-                  <span aria-hidden="true">
-                    {sort?.kolumna === k.id ? (sort.rosnaco ? " ↑" : " ↓") : " ↕"}
-                  </span>
-                </button>
+                {k.bezSortowania ? (
+                  k.nazwa
+                ) : (
+                  <button
+                    type="button"
+                    className="sortuj"
+                    onClick={() => sortuj(k.id as Sortowalna)}
+                  >
+                    {k.nazwa}
+                    <span aria-hidden="true">
+                      {sort?.kolumna === k.id ? (sort.rosnaco ? " ↑" : " ↓") : " ↕"}
+                    </span>
+                  </button>
+                )}
                 {k.podpowiedz ? <Podpowiedz tresc={k.podpowiedz} /> : null}
               </th>
             ))}
@@ -159,7 +188,9 @@ export function TabelaPrzegladu({ wiersze, szukaj = "" }: { wiersze: Wiersz[]; s
                 {w.wolumen === null ? (
                   <span className="drugorzedny">brak danych</span>
                 ) : (
-                  wolumen(w.wolumen)
+                  <>
+                    {wolumen(w.wolumen)} <span className="drugorzedny">{w.symbol}</span>
+                  </>
                 )}
               </td>
               <td className="do-prawej liczby">
