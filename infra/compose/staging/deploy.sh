@@ -10,7 +10,8 @@
 #      i zakłada konta api, ingest i worker (ensure-api-role.sh, ensure-writer-role.sh, po
 #      migracjach);
 #   4. podnosi całość i czeka na healthchecki;
-#   5. test dymny: /v1/health przez Caddy (TLS, nagłówek Host jak z Cloudflare);
+#   5. test dymny: /v1/health i strona główna panelu (E12b) przez Caddy (TLS, nagłówek Host
+#      jak z Cloudflare);
 #   6. przy błędzie w krokach 4-5: powrót do poprzedniego tagu i kod błędu 1.
 # Migracje muszą być wstecznie zgodne (expand/contract): rollback cofa obraz, nie schemat.
 # Wyjątek jawny (#155, E7, recenzja #165 I2): wdrożenie, które wprowadza ensure-writer-role.sh,
@@ -54,7 +55,7 @@ db_secret env/worker-db.env worker
 
 compose() { GOATCASH_IMAGE_TAG="$1" docker compose "${@:2}"; }
 
-smoke() {
+smoke_api() {
   local i body
   for i in $(seq 1 30); do
     body="$(curl -fsS --max-time 5 -k --resolve "api.goatcash.app:${PORT}:127.0.0.1" \
@@ -68,6 +69,25 @@ smoke() {
   echo "test dymny: BŁĄD (/v1/health nie odpowiada ok)"
   return 1
 }
+
+# E12b: panel przez Caddy (TLS, nagłówek Host jak z Cloudflare): strona główna z kodem 200
+# i stałą informacją o braku porady (F-37). Treść najpierw do zmiennej (pipefail i SIGPIPE).
+smoke_web() {
+  local i body
+  for i in $(seq 1 30); do
+    body="$(curl -fsS --max-time 10 -k --resolve "app.goatcash.app:${PORT}:127.0.0.1" \
+      "https://app.goatcash.app:${PORT}/" 2>/dev/null || true)"
+    if grep -q 'To nie jest porada inwestycyjna' <<<"$body"; then
+      echo "test dymny panelu: OK (próba $i)"
+      return 0
+    fi
+    sleep 2
+  done
+  echo "test dymny panelu: BŁĄD (strona główna bez informacji o braku porady)"
+  return 1
+}
+
+smoke() { smoke_api && smoke_web; }
 
 rollback() {
   if [ -z "$PREV" ]; then

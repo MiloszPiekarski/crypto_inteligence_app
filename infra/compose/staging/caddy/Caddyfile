@@ -13,8 +13,14 @@ api.goatcash.app:443 {
 	reverse_proxy api:8000
 }
 
+# E12b: panel wyników (proces web). Nagłówki bezpieczeństwa i CSP z nonce ustawia sam panel
+# (apps/web/proxy.ts); Caddy dokłada HSTS i usuwa nagłówek serwera.
 app.goatcash.app:443 {
 	tls /etc/caddy/tls/origin.pem /etc/caddy/tls/origin.key
-	header -Server
-	respond "GoatCash: aplikacja w budowie (etap E12)." 503
+	encode zstd gzip
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+	reverse_proxy web:3000
 }

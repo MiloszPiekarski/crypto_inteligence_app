@@ -403,3 +403,89 @@ def test_worker_mounts_models_read_only() -> None:
             assert not any(
                 "models" in str(v) for v in cast(list[object], service.get("volumes", []))
             )
+
+
+# --- E12b: proces web (panel wyników) -----------------------------------------------------
+
+WEB_DOCKERFILE = ROOT / "apps/web/Dockerfile"
+COMPOSE = ROOT / "infra/compose/staging/compose.yaml"
+
+
+def _services() -> dict[str, dict[str, object]]:
+    compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
+    return cast(dict[str, dict[str, object]], compose["services"])
+
+
+def test_web_service_is_isolated_and_hardened() -> None:
+    """Panel jest wystawiony do internetu: tylko sieć edge (bez bazy i Valkey), bez sekretów
+    i wolumenów, system plików tylko do odczytu, bez uprawnień."""
+    web = _services()["web"]
+    assert web["networks"] == ["edge"]
+    assert web["environment"] == {"API_BASE_URL": "http://api:8000"}
+    assert "env_file" not in web
+    assert "volumes" not in web
+    assert "ports" not in web
+    assert web["read_only"] is True
+    assert web["cap_drop"] == ["ALL"]
+    assert web["security_opt"] == ["no-new-privileges:true"]
+    assert str(web["image"]).startswith(
+        "ghcr.io/miloszpiekarski/goatcash-web:${GOATCASH_IMAGE_TAG:?"
+    )
+    assert "healthcheck" in web
+    # Sieć edge nie może dawać dostępu do bazy ani do Valkey.
+    for name in ("postgres", "valkey"):
+        assert "edge" not in cast(list[str], _services()[name]["networks"])
+
+
+def test_caddy_proxies_panel_and_waits_for_it() -> None:
+    caddy = _services()["caddy"]
+    depends = cast(dict[str, dict[str, str]], caddy["depends_on"])
+    assert depends["web"] == {"condition": "service_healthy"}
+    caddyfile = (ROOT / "infra/compose/staging/caddy/Caddyfile").read_text(encoding="utf-8")
+    app = caddyfile.split("app.goatcash.app:443 {", 1)[1]
+    assert "reverse_proxy web:3000" in app
+    assert "respond" not in app
+    assert 'Strict-Transport-Security "max-age=31536000; includeSubDomains"' in app
+    assert "-Server" in app
+
+
+def test_web_dockerfile_is_pinned_and_unprivileged() -> None:
+    text = WEB_DOCKERFILE.read_text(encoding="utf-8")
+    bases = re.findall(r"^FROM (\S+) AS (\w+)$", text, re.M)
+    assert [b[1] for b in bases] == ["build", "runtime"]
+    assert bases[0][0] == bases[1][0]
+    assert re.fullmatch(r"node:24\.\d+\.\d+-trixie-slim@sha256:[0-9a-f]{64}", bases[0][0])
+    manager = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["packageManager"]
+    assert f"npm install --global {manager}\n" in text
+    assert "pnpm install --frozen-lockfile" in text
+    runtime = text.split(" AS runtime", 1)[1]
+    assert "USER goatcash" in runtime
+    assert runtime.rstrip().endswith('CMD ["node", "apps/web/server.js"]')
+    assert "pnpm" not in runtime.replace("bez pnpm", "")
+    ignore = (ROOT / "apps/web/Dockerfile.dockerignore").read_text(encoding="utf-8")
+    assert next(ln for ln in ignore.splitlines() if ln and not ln.startswith("#")) == "*"
+
+
+def test_ci_builds_scans_and_signs_web_image() -> None:
+    job = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])["images"]
+    matrix = cast(dict[str, list[dict[str, str]]], job["strategy"])["matrix"]["include"]
+    assert {"service": "web", "dockerfile": "apps/web/Dockerfile"} in matrix
+    assert {m["service"] for m in matrix} == {"platform", "executor", "web"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    files = [
+        cast(dict[str, str], s["with"])["file"] for s in steps if "build-push" in str(s.get("uses"))
+    ]
+    assert files == ["${{ matrix.dockerfile }}"] * 3
+    assert sum("trivy-action" in str(s.get("uses")) for s in steps) == 2
+
+
+def test_deploy_verifies_web_signature_and_smokes_panel() -> None:
+    job = job_by_name(load_wf("deploy-staging.yml"), "deploy")
+    runs = "\n".join(str(s.get("run", "")) for s in cast(list[dict[str, object]], job["steps"]))
+    assert "for service in platform web; do" in runs
+    assert "goatcash-${service}:sha-${GITHUB_SHA}" in runs
+    assert "https://app.goatcash.app/" in runs
+    assert "To nie jest porada inwestycyjna" in runs
+    deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
+    assert "smoke() { smoke_api && smoke_web; }" in deploy
+    assert 'if compose "$TAG" up -d --wait --remove-orphans && smoke; then' in deploy

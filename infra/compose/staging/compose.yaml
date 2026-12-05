@@ -3,7 +3,7 @@
 # (odszyfrowane z infra/secrets/staging.enc.yaml przy wdrożeniu, tryb 600, poza repo).
 # Obrazy przypięte do digestów (warianty linux/arm64 dla A1 i linux/amd64 dla CI).
 #
-# Sieci: edge (Caddy <-> api), backend (wewnętrzna, bez wyjścia do internetu: baza, Valkey,
+# Sieci: edge (Caddy <-> api, Caddy <-> web, web -> api), backend (wewnętrzna, bez wyjścia do internetu: baza, Valkey,
 # eksportery), egress (wyjście do internetu: kopie WAL na R2, telemetria do Grafana Cloud).
 # Z internetu dostępny jest tylko port 443 Caddy (i tylko z Cloudflare: NSG + ufw).
 name: goatcash
@@ -104,6 +104,39 @@ services:
           "python",
           "-c",
           "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/v1/health', timeout=3).status == 200 else 1)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    logging: *logging
+
+  web:
+    # E12b: panel wyników (Next.js, tryb standalone). Dane pobiera po stronie serwera z api
+    # przez sieć edge; nie ma sieci backend (baza i Valkey są dla niego nieosiągalne), nie ma
+    # sekretów ani wyjścia do internetu poza siecią edge. System plików tylko do odczytu.
+    image: ghcr.io/miloszpiekarski/goatcash-web:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
+    restart: unless-stopped
+    environment:
+      API_BASE_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 256
+    networks: [edge]
+    healthcheck:
+      # Strona 404 nie pyta API: sprawdza sam proces (awaria API nie restartuje panelu).
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/zdrowie-panelu').then(r=>process.exit(r.status===404?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 10s
       timeout: 5s
@@ -215,6 +248,8 @@ services:
       - caddydata:/data
     depends_on:
       api:
+        condition: service_healthy
+      web:
         condition: service_healthy
     networks: [edge]
     healthcheck:

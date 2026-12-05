@@ -1,0 +1,16 @@
+# Kontekst obrazu panelu: tylko pliki pnpm z korzenia, apps/web i packages/contracts.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/web
+!packages/contracts
+**/node_modules
+**/.next
+**/*.tsbuildinfo
+apps/web/e2e
+apps/web/test
+apps/web/**/*.test.ts
+apps/web/**/*.test.tsx
+apps/web/Dockerfile
+apps/web/Dockerfile.dockerignore
