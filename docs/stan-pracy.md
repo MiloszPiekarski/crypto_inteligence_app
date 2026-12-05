@@ -21,20 +21,19 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   na etap; od 04.12.2026 asystent sam scala Squash and merge przez API). Start etapu:
   `docs/start-nowej-rozmowy.md`.
 - **Teraz: E12b w toku** (panel wyników; plan, uwagi właściciela o wyglądzie i decyzje
-  D1–D12: karta E12 w `roadmapa.md`, „Realizacja E12b”). PR 1 (API dla panelu i panel
-  z testami): gałąź `claude/E12b-panel`. Po nim PR 2 (wdrożenie `web` na staging,
-  z niezależną recenzją) i PR 3 (domknięcie). E11 zakończony 05.12.2026 (sekcja E11 niżej).
-  Od 04.12.2026 asystent pracuje bez przerw, sam scala swoje PR-y, a podpisy commitów
+  D1–D16: karta E12 w `roadmapa.md`, „Realizacja E12b”). Scalone: **#193** (API dla panelu
+  i panel z testami), **#195** (wdrożenie `web` na staging, z niezależną recenzją).
+  PR 3 `claude/E12b-domkniecie`: dane atrapy z prawdziwego API i poprawki niezależnego
+  audytu (`docs/recenzje/E12b-audyt.md`). Domknięcie etapu (12p do `gate`, `G12p.md`,
+  `G12p.passed.json`, README) po teście z 3 osobami. E11 zakończony 05.12.2026 (sekcja E11
+  niżej). Od 04.12.2026 asystent pracuje bez przerw, sam scala swoje PR-y, a podpisy commitów
   są wyłączone (`CLAUDE.md`, tryb pkt 2, 3 i 9; ADR-0008, „Zmiany”); właściciel zatwierdza
   tylko koszty, operacje nieodwracalne na prawdziwych zasobach i kroki z jego kluczami lub
   konsolami.
-- **Możliwy krok właściciela po scaleniu PR 2 (wdrożenie `web`):** nowy pakiet GHCR
-  `goatcash-web` może powstać jako prywatny. Wtedy `deploy-staging` zatrzyma się na
-  weryfikacji podpisu albo pobraniu obrazu, zanim cokolwiek zmieni na serwerze (staging
-  zostaje na poprzednim commicie). Naprawa: GitHub → profil → Packages → `goatcash-web` →
-  Package settings → Change visibility → Public, potem ponowne uruchomienie `deploy-staging`.
-  Przy porażce pierwszego wdrożenia z panelem nie ma rollbacku (jawny wyjątek w `deploy.sh`):
-  naprawa do przodu. Recenzja: `docs/recenzje/E12b-recenzja-wdrozenie-web.md`.
+- **Krok właściciela (konsola Cloudflare, bezpłatny, odwracalny):** wyłączyć Web Analytics
+  dla `app.goatcash.app` (Web Analytics → Manage Site → Disable albo Delete). Cloudflare
+  dokleja do stron panelu skrypt `static.cloudflareinsights.com` (odstępstwo od D2, audyt
+  E12b, nr 5). Po zmianie asystent sprawdza, że skryptu nie ma w HTML panelu.
 - **Czeka na właściciela w E12b:** test z 3 osobami (4 zadania + SUS). Materiały:
   `docs/praca/test-uzytkownikow/`; raport `docs/praca/test-uzytkownikow.md` wypełnia się
   wyłącznie danymi z prawdziwych sesji. Do tego czasu `make user-test-report-check` jest
@@ -42,17 +41,16 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 
 ## Gdzie jesteśmy
 
-- **E12b (ścieżka pracy), PR 1, stan 05.12.2026:** panel w `apps/web` (Next.js 16, po
-  polsku, ciemny motyw): Przegląd rynku, Strona aktywa, Laboratorium, Metody i wiarygodność;
-  baner porady w układzie strony; dane tylko z API (serwerowo), zero analityki
-  w przeglądarce. API: `GET /v1/assets/{id}/indicators`, `AgentMetrics.brier_by_day`.
-  Cele bramki G12p z E12b są prawdziwe: `web-component-test` (Vitest, 94 testy),
-  `web-e2e-test`, `web-a11y-test`, `web-disclaimer-test` (Playwright, 60 testów na atrapie
-  API zgodnej z OpenAPI), `web-api-types-test`, `user-test-report-check` (czerwony do testu
-  z 3 osobami). Lokalnie `make gate G=12p`: 9 PASS, 1 FAIL (raport testu z 3 osobami).
-  **NIESPRAWDZONE do czasu PR 2:** panel na prawdziwym API staging i pod `app.goatcash.app`.
-  Dane testowe atrapy: odpowiedzi staging z 05.12.2026; `indicators-*` i `brier_by_day`
-  doliczone lokalnie (nowe API nie było jeszcze wdrożone), do odświeżenia po wdrożeniu PR 1.
+- **E12b (ścieżka pracy), stan 05.12.2026:** panel w `apps/web` (Next.js 16, po polsku,
+  ciemny motyw) działa pod `https://app.goatcash.app` (#195, `deploy-staging` z weryfikacją
+  podpisu obrazów `platform` i `web` i testem panelu z internetu): Przegląd rynku, Strona
+  aktywa, Laboratorium, Metody i wiarygodność; baner porady w układzie strony; dane tylko
+  z API (serwerowo). API: `GET /v1/assets/{id}/indicators`, `AgentMetrics.brier_by_day`
+  (#193). Sprawdzone na staging w przeglądarce: 4 widoki, baner, axe 0 krytycznych
+  i poważnych, nagłówki i CSP, backtest na prawdziwym API. Cele G12p z E12b są prawdziwe;
+  w CI na `main` 9 PASS, 1 FAIL (raport testu z 3 osobami, czeka na sesje właściciela).
+  Niezależny audyt (DO POPRAWY: zwroty logarytmiczne, podstawa stożka, jednostka wolumenu,
+  luki kontroli) obsłużony w PR 3.
 - **E11 (ścieżka pracy):** zakres pracy zakończony, **G11p zaliczona 05.12.2026**
   (`docs/gates/G11p.passed.json`, typ `ci`: przebieg `ci.yml` 47471410939 na `main` `d38df19`;
   raport `docs/gates/G11p.md`). PR-y (podział i decyzje D1–D14: karta E11):
