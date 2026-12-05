@@ -14,4 +14,5 @@ nagłówka: kiedy, źródło i co z ustaleniami zrobiono.
 | [E9-recenzja-konta-ocen.md](E9-recenzja-konta-ocen.md)         | konta bazy E9: zapis i odczyt ocen (P8)                      |
 | [E9-audyt.md](E9-audyt.md)                                     | audyt całego E9 po scaleniu PR #178 (przed domknięciem)      |
 | [E9-audyt-2.md](E9-audyt-2.md)                                 | drugi audyt całego E9 po zamknięciu (prośba właściciela)     |
+| [E9-audyt-3.md](E9-audyt-3.md)                                 | trzeci audyt całego E9 po #183–#192 (prośba właściciela)     |
 | [E11-audyt.md](E11-audyt.md)                                   | niezależny audyt całego E11 przed domknięciem (prompt etapu) |
