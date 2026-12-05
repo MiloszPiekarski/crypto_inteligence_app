@@ -3,6 +3,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import {
   BTC,
+  otworzLaboratorium,
   PORADA,
   problemyCzytelnosci,
   scenariusz,
@@ -66,7 +67,7 @@ for (const [plik, widok] of Object.entries(WIDOKI)) {
 
 test("porada zostaje po wyniku backtestu i przy ładowaniu", async ({ page }) => {
   await scenariusz("dane");
-  await page.goto("/laboratorium");
+  await otworzLaboratorium(page);
   await page.getByRole("button", { name: "Uruchom test na historii" }).click();
   await expect(page.getByTestId("wyniki-testu")).toBeVisible();
   await expect(page.getByTestId("baner-porady")).toContainText(PORADA);

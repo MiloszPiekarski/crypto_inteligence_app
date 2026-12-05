@@ -633,3 +633,9 @@ jak tego unikamy.
 - `pyright` w drugim katalogu roboczym nie został uruchomiony przed wypchnięciem i CI padło
   na typach testu → pełne kontrole przed pushem w każdym katalogu roboczym, z którego
   wypychamy, nie tylko w głównym.
+- Test Playwright Laboratorium padł w CI #203 bez żadnej zmiany kodu: klik przed hydratacją
+  wysłał formularz bez JS (strona przeładowana z wartościami domyślnymi, wynik walidacji
+  zgubiony); wcześniejsze przebiegi przechodziły, bo hydratacja zdążała → formularz
+  z akcją serwerową ma przycisk nieaktywny do hydratacji i znacznik `data-gotowy`, a testy
+  czekają na znacznik przed wpisywaniem; niestabilny test odtwarzamy (np. opóźniając skrypty
+  przez `page.route`), zanim uznamy przyczynę.

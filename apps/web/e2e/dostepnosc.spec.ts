@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { BTC, scenariusz, WIDOKI } from "./pomoc";
+import { BTC, otworzLaboratorium, scenariusz, WIDOKI } from "./pomoc";
 
 test.afterAll(async () => scenariusz("dane"));
 
@@ -62,7 +62,7 @@ test("axe: strona aktywa z rozwiniętymi szczegółami i podpowiedzią", async (
 
 test("axe: Laboratorium z wynikiem, z błędami formularza i z błędem API", async ({ page }) => {
   await scenariusz("dane");
-  await page.goto("/laboratorium");
+  await otworzLaboratorium(page);
   await page.getByLabel("Przecięcie EMA").check();
   await page.getByRole("button", { name: "Uruchom test na historii" }).click();
   await expect(page.getByTestId("wyniki-testu")).toBeVisible();

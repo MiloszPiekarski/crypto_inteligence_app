@@ -4,8 +4,9 @@ Dwie persony z zakresu ścieżki pracy (roadmapa E12, „Ścieżka pracy inżyni
 Persona quant (dostęp do surowych dowodów, eksport, API) przechodzi do produktu. Persony
 wynikają z zakresu pracy: aplikacja **wspiera** analizę i **nie podejmuje decyzji
 inwestycyjnych**, więc obie persony dostają wyniki w formie informacyjnej: wskaźniki,
-oceny ryzyka, wykresy i komunikaty ostrzegawcze. Persony są hipotezą projektową; sprawdza
-je test z 3 osobami w E12b (`docs/praca/test-uzytkownikow.md`).
+oceny ryzyka, wykresy i komunikaty ostrzegawcze. Persony są hipotezą projektową; w ścieżce
+pracy nie są sprawdzone z prawdziwymi osobami: test z 3 osobami przeszedł do ścieżki
+produktu (decyzja właściciela 05.12.2026, ADR-0008; `docs/praca/test-uzytkownikow.md`).
 
 ## P1: Początkujący
 

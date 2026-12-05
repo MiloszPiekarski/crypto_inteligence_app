@@ -172,3 +172,10 @@ export async function udzialTekstuNaZrzucie(page: Page, testId: string): Promise
     await karta.close();
   }
 }
+
+/** Otwiera Laboratorium i czeka na hydratację formularza: wysłanie przed nią idzie bez JS
+ * i gubi wynik walidacji (niestabilny test w CI #203, lekcja E12b). */
+export async function otworzLaboratorium(page: Page): Promise<void> {
+  await page.goto("/laboratorium");
+  await expect(page.getByTestId("formularz-strategii")).toHaveAttribute("data-gotowy", "tak");
+}

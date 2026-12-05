@@ -6,17 +6,20 @@
 # - od E12a plik ma WSZYSTKIE kryteria G12p; sprawdzenia E12a (tokeny, specyfikacja, makiety)
 #   przechodzą po E12a, sprawdzenia E12b są czerwone („NIE ZROBIONE”), dopóki E12b ich nie
 #   zrealizuje, więc G12p nie da się zaliczyć samym projektem;
-# - job „8 bramka G12p” jest w macierzy `gate-next` (poza ci-ok) od E12a do zamknięcia E12b;
-#   dowód E12a to linie PASS sprawdzeń E12a w logu tego joba na main (raport G12p.md),
-#   a G12p.passed.json powstaje dopiero po E12b (dowód typu ci).
+# - job „8 bramka G12p” był w macierzy `gate-next` (poza ci-ok) od E12a do zamknięcia E12b,
+#   od domknięcia E12b jest w macierzy `gate` (w ci-ok); dowód E12a to linie PASS sprawdzeń
+#   E12a w logu tego joba na main (raport G12p.md), G12p.passed.json powstaje po E12b.
+# Test z 3 osobami (cel `user-test-report-check`) nie jest częścią G12p od 05.12.2026:
+# „nie robimy test z 3 osobami” (decyzja właściciela, ADR-0008); materiały i kontrola raportu
+# zostają na ścieżkę produktu.
 gate: G12p
 stage: E12
 criteria: >-
   Makiety i mini design system w repo (E12a); Vitest komponentów z danymi brzegowymi (brak
   danych, wartości skrajne); Playwright (Chromium) dla 4 zadań kluczowych i backtestu; axe:
   0 naruszeń krytycznych i poważnych na każdym widoku; informacja „to nie jest porada
-  inwestycyjna” na 100% widoków; typy klienta z OpenAPI (tsc); test z 3 osobami (4 zadania
-  + SUS) z raportem
+  inwestycyjna” na 100% widoków; typy klienta z OpenAPI (tsc). Test z 3 osobami (4 zadania
+  + SUS) przeniesiony do produktu (decyzja właściciela 05.12.2026, ADR-0008)
 checks:
   - id: gui-tokens
     name: "[E12a] tokeny: kontrast WCAG AA (tekst 4,5:1, grafika 3:1), wzrost/spadek ΔE2000 ≥ 20 w 3 symulacjach daltonizmu, znak inny niż kolor (F-39, NF-06)"
@@ -42,8 +45,5 @@ checks:
   - id: web-api-types
     name: "[E12b] typy klienta z OpenAPI w apps/web (tsc)"
     run: make -s web-api-types-test
-  - id: user-test
-    name: "[E12b] test z 3 osobami: 4 zadania + SUS, raport docs/praca/test-uzytkownikow.md (F-25)"
-    run: make -s user-test-report-check
 reports:
   - docs/gates/G12p.md

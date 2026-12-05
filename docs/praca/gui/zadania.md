@@ -2,7 +2,8 @@
 
 Cztery zadania z roadmapy E12 („Ścieżka pracy inżynierskiej”, punkt 1). Każde ma scenariusz,
 ścieżkę w interfejsie i kryterium sukcesu. Te same zadania są w E12b scenariuszami testów
-Playwright (G12p) i testu z 3 osobami (`docs/praca/test-uzytkownikow.md`, z SUS).
+Playwright (G12p); test z 3 osobami (`docs/praca/test-uzytkownikow.md`, z SUS) przeszedł do
+ścieżki produktu (decyzja właściciela 05.12.2026, ADR-0008).
 Powiązanie zadanie → widok: `widoki.yaml`.
 
 Sformułowania zadań dla uczestników testu są neutralne: nie podpowiadają nazw przycisków

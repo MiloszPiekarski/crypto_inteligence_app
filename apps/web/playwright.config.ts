@@ -9,6 +9,8 @@ const ATRAPA = 4010;
 export default defineConfig({
   testDir: "e2e",
   outputDir: "e2e/.out/wyniki",
+  // pliki robocze (zrzuty, skrypty pomocnicze) w e2e/.out nie są testami
+  testIgnore: "**/.out/**",
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,

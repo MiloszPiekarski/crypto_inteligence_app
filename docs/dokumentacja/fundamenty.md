@@ -60,7 +60,7 @@ Tabela do pisania pracy: gdzie w repo jest dowód realizacji każdego wymogu. Ma
 | Opis zastosowanych metod analizy danych                                  | E5, E7, E8, E9, E11          | `docs/praca/metody.md` (uzupełniany przy domknięciu każdego z tych etapów)                                                                                                                                                                       | raporty bramek pracy                                                                                                                                              |
 | Projekt graficznego interfejsu użytkownika                               | E12a (część G12p)            | persony, 4 zadania kluczowe, makiety w Figma Free (eksport w `docs/praca/gui/`), mini design system                                                                                                                                              | pliki w repo                                                                                                                                                      |
 | Implementacja i testy prototypu: poprawność modułów analitycznych        | E4–E11 (bramki pracy)        | testy z wartościami referencyjnymi, testy właściwości, testy point-in-time                                                                                                                                                                       | `docs/gates/G<nr>p.md`, `G<nr>p.passed.json`                                                                                                                      |
-| Testy sposobu prezentacji wyników użytkownikowi                          | E12b (G12p)                  | Vitest, Playwright, axe, test z 3 osobami i kwestionariusz SUS                                                                                                                                                                                   | G12p, raport `docs/praca/test-uzytkownikow.md`                                                                                                                    |
+| Testy sposobu prezentacji wyników użytkownikowi                          | E12b (G12p)                  | Vitest, Playwright, axe, kontrola banera porady i języka tekstów (test z 3 osobami i SUS: ⏸ produkt, decyzja właściciela 05.12.2026, ADR-0008)                                                                                                   | G12p, raport `docs/praca/test-uzytkownikow.md`                                                                                                                    |
 
 ### 0.4. Etapy: ścieżka pracy i ścieżka produktu
 
@@ -79,7 +79,7 @@ Kolejność prac i minimum każdego etapu: tabela „Kolejność prac” na pocz
 | E10, E10a  | produkt (⏸ odłożone) | brak                                                           | –      |
 | E11        | praca (okrojony)     | silnik backtestu, 3 strategie referencyjne, metryki            | G11p   |
 | E11a       | produkt (⏸ odłożone) | brak                                                           | –      |
-| E12a, E12b | praca (okrojony)     | makiety w Figma Free + panel wyników, test z 3 osobami         | G12p   |
+| E12a, E12b | praca (okrojony)     | makiety w Figma Free + panel wyników (bez testu z 3 osobami)   | G12p   |
 | E13–E18    | produkt (⏸ odłożone) | brak                                                           | –      |
 
 ## 1. Decyzje w skrócie

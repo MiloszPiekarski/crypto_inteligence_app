@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { BTC, ETH, scenariusz, zadaniaApi, zapiszTekst } from "./pomoc";
+import { BTC, ETH, otworzLaboratorium, scenariusz, zadaniaApi, zapiszTekst } from "./pomoc";
 
 test.beforeEach(async () => scenariusz("dane"));
 
@@ -137,7 +137,7 @@ test("Z3: jakie jest ryzyko i jakie są scenariusze", async ({ page }) => {
 });
 
 test("Z4 i backtest: jak wypadłaby moja strategia na historii", async ({ page }) => {
-  await page.goto("/laboratorium");
+  await otworzLaboratorium(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Laboratorium: test strategii na historii",
   );
@@ -177,8 +177,17 @@ test("Z4 i backtest: jak wypadłaby moja strategia na historii", async ({ page }
   await zapiszTekst(page, "z4-laboratorium-wynik");
 });
 
+test("Laboratorium: przed hydratacją przycisk nieaktywny, po niej aktywny", async ({ page }) => {
+  // wysłanie formularza przed hydratacją idzie bez JS i gubi wynik walidacji (CI #203)
+  const html = await (await page.request.get("/laboratorium")).text();
+  expect(html).toMatch(/<button type="submit" class="przycisk przycisk--glowny" disabled="">/);
+  expect(html).toContain('data-gotowy="nie"');
+  await otworzLaboratorium(page);
+  await expect(page.getByRole("button", { name: "Uruchom test na historii" })).toBeEnabled();
+});
+
 test("backtest: walidacja formularza zatrzymuje błędne dane przed API", async ({ page }) => {
-  await page.goto("/laboratorium");
+  await otworzLaboratorium(page);
   await page.getByLabel("Okres od").fill("2022-06-01");
   await page.getByLabel("Przecięcie EMA").check();
   await page.getByLabel("EMA szybka").fill("60");
@@ -192,7 +201,7 @@ test("backtest: walidacja formularza zatrzymuje błędne dane przed API", async 
 
 test("backtest: błąd API (RFC 9457), strategia bez transakcji", async ({ page }) => {
   await scenariusz("backtest-brak-danych");
-  await page.goto("/laboratorium");
+  await otworzLaboratorium(page);
   await page.getByRole("button", { name: "Uruchom test na historii" }).click();
   const blad = page.locator('[data-stan="blad"]');
   await expect(blad).toContainText("Test na historii: Brak danych w wybranym okresie");

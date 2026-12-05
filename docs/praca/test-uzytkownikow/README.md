@@ -1,5 +1,8 @@
 # Test z 3 osobami: instrukcja dla prowadzącego (E12b)
 
+> **⏸ Ścieżka produktu:** w ścieżce pracy test się nie odbywa (decyzja właściciela
+> 05.12.2026, ADR-0008). Instrukcja zostaje do wykorzystania w produkcie.
+
 Cel: sprawdzić, czy sposób prezentacji wyników w panelu jest zrozumiały. Sprawdzamy panel,
 nie uczestnika. Czas jednej sesji: około 30 minut.
 

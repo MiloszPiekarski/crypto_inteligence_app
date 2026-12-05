@@ -20,24 +20,20 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 - **Sposób pracy:** `CLAUDE.md`, sekcja „Tryb ścieżki pracy” (sesja w chmurze, 1–3 PR-y
   na etap; od 04.12.2026 asystent sam scala Squash and merge przez API). Start etapu:
   `docs/start-nowej-rozmowy.md`.
-- **Teraz: E12b w toku** (panel wyników; plan, uwagi właściciela o wyglądzie i decyzje
+- **Teraz: E12b domykany** (panel wyników; plan, uwagi właściciela o wyglądzie i decyzje
   D1–D16: karta E12 w `roadmapa.md`, „Realizacja E12b”). Scalone: **#193** (API dla panelu
-  i panel z testami), **#195** (wdrożenie `web` na staging, z niezależną recenzją).
-  PR 3 `claude/E12b-domkniecie`: dane atrapy z prawdziwego API i poprawki niezależnego
-  audytu (`docs/recenzje/E12b-audyt.md`). Domknięcie etapu (12p do `gate`, `G12p.md`,
-  `G12p.passed.json`, README) po teście z 3 osobami. E11 zakończony 05.12.2026 (sekcja E11
-  niżej). Od 04.12.2026 asystent pracuje bez przerw, sam scala swoje PR-y, a podpisy commitów
-  są wyłączone (`CLAUDE.md`, tryb pkt 2, 3 i 9; ADR-0008, „Zmiany”); właściciel zatwierdza
-  tylko koszty, operacje nieodwracalne na prawdziwych zasobach i kroki z jego kluczami lub
-  konsolami.
-- **Krok właściciela (konsola Cloudflare, bezpłatny, odwracalny):** wyłączyć Web Analytics
-  dla `app.goatcash.app` (Web Analytics → Manage Site → Disable albo Delete). Cloudflare
-  dokleja do stron panelu skrypt `static.cloudflareinsights.com` (odstępstwo od D2, audyt
-  E12b, nr 5). Po zmianie asystent sprawdza, że skryptu nie ma w HTML panelu.
-- **Czeka na właściciela w E12b:** test z 3 osobami (4 zadania + SUS). Materiały:
-  `docs/praca/test-uzytkownikow/`; raport `docs/praca/test-uzytkownikow.md` wypełnia się
-  wyłącznie danymi z prawdziwych sesji. Do tego czasu `make user-test-report-check` jest
-  czerwony i G12p nie przechodzi.
+  i panel z testami), **#195** (wdrożenie `web` na staging, z niezależną recenzją), **#201**
+  (dane atrapy z prawdziwego API, poprawki niezależnego audytu `docs/recenzje/E12b-audyt.md`).
+  **Test z 3 osobami: ⏸ produkt**, decyzja właściciela 05.12.2026 („nie robimy test z 3
+  osobami”, ADR-0008). PR domknięcia `claude/E12b-bez-testu`: decyzja, G12p w `ci-ok`, raport
+  `docs/gates/G12p.md`; potem mały PR z `G12p.passed.json` i statusami ✅. E12b to ostatni
+  etap ścieżki pracy (tabela „Kolejność prac”). Od 04.12.2026 asystent pracuje bez przerw,
+  sam scala swoje PR-y, a podpisy commitów są wyłączone (`CLAUDE.md`, tryb pkt 2, 3 i 9;
+  ADR-0008, „Zmiany”); właściciel zatwierdza tylko koszty, operacje nieodwracalne na
+  prawdziwych zasobach i kroki z jego kluczami lub konsolami.
+- **Cloudflare Web Analytics (odstępstwo od D2):** właściciel wyłączył 05.12.2026 w konsoli
+  Cloudflare; o 18:4x UTC skryptu `static.cloudflareinsights.com` nie było już w HTML
+  `app.goatcash.app` (sprawdzenie asystenta).
 
 ## Gdzie jesteśmy
 
@@ -48,9 +44,10 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   z API (serwerowo). API: `GET /v1/assets/{id}/indicators`, `AgentMetrics.brier_by_day`
   (#193). Sprawdzone na staging w przeglądarce: 4 widoki, baner, axe 0 krytycznych
   i poważnych, nagłówki i CSP, backtest na prawdziwym API. Cele G12p z E12b są prawdziwe;
-  w CI na `main` 9 PASS, 1 FAIL (raport testu z 3 osobami, czeka na sesje właściciela).
+  w CI na `main` (przebieg 47553212344) 5/5 sprawdzeń E12b PASS; test z 3 osobami poza
+  bramką (decyzja właściciela 05.12.2026).
   Niezależny audyt (DO POPRAWY: zwroty logarytmiczne, podstawa stożka, jednostka wolumenu,
-  luki kontroli) obsłużony w PR 3.
+  luki kontroli) obsłużony w #201.
 - **E11 (ścieżka pracy):** zakres pracy zakończony, **G11p zaliczona 05.12.2026**
   (`docs/gates/G11p.passed.json`, typ `ci`: przebieg `ci.yml` 47556780827 na `main` `f6fc7ad`, po drugim audycie; pierwszy dowód 47471410939 na `d38df19`;
   raport `docs/gates/G11p.md`). PR-y (podział i decyzje D1–D15: karta E11):
