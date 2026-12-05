@@ -40,6 +40,7 @@ from goatcash.fusion.api import (
 
 ROOT = Path(__file__).resolve().parents[4]
 EVENTS = ROOT / "packages/contracts/events"
+SINCE = datetime(2000, 1, 1, tzinfo=UTC)  # dolna granica odczytu ocen: cała historia testu
 NOW = 1_764_806_400_000
 ID = UUID("0193a4f2-7c1e-7a3b-9d2e-000000000020")
 
@@ -198,11 +199,11 @@ def test_memory_reader_returns_latest() -> None:
     other = {**old, "horizon": "4h", "as_of": "2025-12-06T00:00:00Z"}
     reader = InMemoryAssessmentReader([StoredAssessment(old), StoredAssessment(new),
                                        StoredAssessment(other)])  # fmt: skip
-    found = reader.latest("BTC", "1d")
+    found = reader.latest("BTC", "1d", since=SINCE)
     assert found is not None
     assert found.body["as_of"] == "2025-12-05T00:00:00Z"
-    assert reader.latest("ETH", "1d") is None
-    assert set(reader.latest_all("1d")) == {"BTC"}
+    assert reader.latest("ETH", "1d", since=SINCE) is None
+    assert set(reader.latest_all("1d", since=SINCE)) == {"BTC"}
 
 
 def test_params_absent_before_pinning(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -253,3 +254,37 @@ def test_pinned_params_are_consistent() -> None:
     assert 0 < p.thresholds["var_95"] < 1
     assert 0 < p.thresholds["disagreement_js"] < 1
     assert p.quantile_weights["historical"] == 0.0
+
+
+def test_assessment_reader_connection_options(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Trzeci audyt E9 (D4): czytnik ocen łączy się z limitem `connect_timeout` 5 s (jak
+    czytniki rynku, analizy i backtestu), w sesji tylko do odczytu z `statement_timeout` 5 s."""
+    import psycopg  # noqa: PLC0415
+
+    from goatcash.fusion._impl import store  # noqa: PLC0415
+
+    seen: dict[str, object] = {}
+
+    class Conn:
+        closed = False
+
+        def execute(self, *_: object) -> Conn:
+            return self
+
+        def fetchall(self) -> list[tuple[object, ...]]:
+            return []
+
+    def fake_connect(dsn: str, **kwargs: object) -> Conn:
+        seen["dsn"] = dsn
+        seen.update(kwargs)
+        return Conn()
+
+    monkeypatch.setattr(psycopg, "connect", fake_connect)
+    reader = store.PostgresAssessmentReader.from_url("postgresql+psycopg://u@h/db")
+    assert reader.latest("BTC", "1d", since=SINCE) is None
+    assert seen["dsn"] == "postgresql://u@h/db"
+    assert seen["autocommit"] is True
+    assert seen["connect_timeout"] == 5
+    options = str(seen["options"])
+    assert "-c default_transaction_read_only=on" in options
+    assert "-c statement_timeout=5000" in options

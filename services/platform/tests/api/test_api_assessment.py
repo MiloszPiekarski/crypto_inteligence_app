@@ -15,7 +15,7 @@
 from __future__ import annotations
 
 import random
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 import psycopg
@@ -36,6 +36,8 @@ from goatcash.http_api import analysis as analysis_router
 from goatcash.http_api.app import create_app
 from goatcash.ledger.api import Forecast, ForecastKey, Settlement, settle
 from goatcash.marketdata.api import asset_public_id
+
+SINCE = datetime(2000, 1, 1, tzinfo=UTC)  # dolna granica odczytu ocen: cała historia testu
 
 TEMPLATES = load_templates(r.code for r in load_rules().rules)
 client = TestClient(
@@ -194,7 +196,7 @@ def test_ml_metrics_without_pinned_block(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_assessment_with_foreign_message_is_not_shown() -> None:
     """Recenzja kont E9 (U2): ocena z komunikatem spoza szablonów (np. przejęty worker)
     nie trafia do użytkownika: 404 w `/assessment`, null w przeglądzie."""
-    good = assessments().latest("BTC", "1d")
+    good = assessments().latest("BTC", "1d", since=SINCE)
     assert good is not None
     bad_body = dict(good.body)
     bad_body["messages"] = [
@@ -217,10 +219,10 @@ def test_assessment_with_foreign_message_is_not_shown() -> None:
 
 
 class BrokenAssessments:
-    def latest(self, asset: str, horizon: str) -> None:
+    def latest(self, asset: str, horizon: str, *, since: datetime) -> None:
         raise psycopg.OperationalError("połączenie zerwane")
 
-    def latest_all(self, horizon: str) -> dict[str, Any]:
+    def latest_all(self, horizon: str, *, since: datetime) -> dict[str, Any]:
         raise psycopg.OperationalError("połączenie zerwane")
 
 
@@ -252,7 +254,7 @@ def _panic_message() -> dict[str, str]:
 
 
 def _tampered(kind: str) -> StoredAssessment:
-    good = assessments().latest("BTC", "1d")
+    good = assessments().latest("BTC", "1d", since=SINCE)
     assert good is not None
     body = dict(good.body)
     reasons = [dict(r) for r in good.risk_reasons]
@@ -320,7 +322,7 @@ def test_risk_from_database_must_follow_rules(kind: str) -> None:
 
 def test_untampered_risk_is_shown() -> None:
     """Kontrola testu wyżej: ta sama ocena bez zmian przechodzi."""
-    good = assessments().latest("BTC", "1d")
+    good = assessments().latest("BTC", "1d", since=SINCE)
     assert good is not None
     c = TestClient(
         create_app(reader(), assessment_reader=InMemoryAssessmentReader([good]), clock=clock)
@@ -339,7 +341,7 @@ def test_only_current_assessment_is_shown(age_s: int, shown: bool) -> None:
     """Drugi audyt E9 (P1; decyzja właściciela 04.12.2026): ocena starsza niż 2 h nie jest
     pokazywana jako bieżąca (404 „brak aktualnej oceny”, null w przeglądzie), bo znaczy, że
     oceny przestały powstawać (zasada makiet E12a: wygasły wynik nigdy jako aktualny)."""
-    good = assessments().latest("BTC", "1d")
+    good = assessments().latest("BTC", "1d", since=SINCE)
     assert good is not None
     as_of = datetime.fromisoformat(str(good.body["as_of"]).replace("Z", "+00:00"))
     app = create_app(
@@ -361,10 +363,10 @@ def test_only_current_assessment_is_shown(age_s: int, shown: bool) -> None:
 class TimedOutAssessments:
     """Odczyt ocen przerwany limitem czasu zapytania (QueryCanceled, podklasa OperationalError)."""
 
-    def latest(self, asset: str, horizon: str) -> None:
+    def latest(self, asset: str, horizon: str, *, since: datetime) -> None:
         raise psycopg.errors.QueryCanceled("canceling statement due to statement timeout")
 
-    def latest_all(self, horizon: str) -> dict[str, Any]:
+    def latest_all(self, horizon: str, *, since: datetime) -> dict[str, Any]:
         raise psycopg.errors.QueryCanceled("canceling statement due to statement timeout")
 
 

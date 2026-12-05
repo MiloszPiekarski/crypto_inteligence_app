@@ -34,7 +34,7 @@ from goatcash.agents.api import (
 )
 from goatcash.fusion.api import AssessmentReader
 from goatcash.http_api import cursor as cursors
-from goatcash.http_api.assessment import checked_assessment
+from goatcash.http_api.assessment import MAX_AGE, checked_assessment
 from goatcash.http_api.errors import responses
 from goatcash.http_api.market import AssetId, Cursor, Reader
 from goatcash.http_api.schemas import (
@@ -141,8 +141,9 @@ def get_assessment(
     asset = store.get_asset(asset_id)
     if asset is None:
         raise HTTPException(status_code=404, detail="Nie ma aktywa o tym identyfikatorze.")
-    stored = data.latest(asset.symbol, horizon)
-    found = None if stored is None else checked_assessment(stored, request.app.state.clock())
+    now = request.app.state.clock()
+    stored = data.latest(asset.symbol, horizon, since=now - MAX_AGE)
+    found = None if stored is None else checked_assessment(stored, now)
     if found is None:
         raise HTTPException(
             status_code=404, detail="Brak aktualnej oceny tego aktywa dla horyzontu."

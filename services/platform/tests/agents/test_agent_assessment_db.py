@@ -58,6 +58,8 @@ from goatcash.fusion.api import (
 from goatcash.ledger.api import PostgresLedgerStore
 from goatcash.marketdata.api import pair_dq_status
 
+SINCE = datetime(2000, 1, 1, tzinfo=UTC)  # dolna granica odczytu ocen: cała historia testu
+
 pytestmark = pytest.mark.db
 
 PLATFORM = Path(__file__).resolve().parents[2]
@@ -337,11 +339,11 @@ def test_reader_returns_event_payload(loaded: str, agent_params: AgentParams) ->
     }
     reader = PostgresAssessmentReader.from_url(loaded)
     for p in PAIRS:
-        stored = reader.latest(p.base, "1d")
+        stored = reader.latest(p.base, "1d", since=SINCE)
         assert stored is not None
         assert dict(stored.body) == events[p.base]
-    assert set(reader.latest_all("1d")) == {p.base for p in PAIRS}
-    assert reader.latest("BTC", "4h") is None
+    assert set(reader.latest_all("1d", since=SINCE)) == {p.base for p in PAIRS}
+    assert reader.latest("BTC", "4h", since=SINCE) is None
     reader.close()
 
 
@@ -374,10 +376,10 @@ def test_future_assessment_does_not_hide_real_ones(loaded: str, agent_params: Ag
             "FROM assessments ORDER BY assessment_id DESC LIMIT 1"
         )
     reader = PostgresAssessmentReader.from_url(loaded)
-    stored = reader.latest("BTC", "1d")
+    stored = reader.latest("BTC", "1d", since=SINCE)
     assert stored is not None
     assert str(stored.body["as_of"]).startswith(_dt(t).strftime("%Y-%m-%dT%H"))
-    assert reader.latest_all("1d")["BTC"].body["as_of"] == stored.body["as_of"]
+    assert reader.latest_all("1d", since=SINCE)["BTC"].body["as_of"] == stored.body["as_of"]
     reader.close()
 
 
@@ -466,7 +468,7 @@ def test_pinned_production_params_end_to_end(loaded: str, agent_params: AgentPar
     )
     reader = PostgresAssessmentReader.from_url(loaded)
     for p in PAIRS:
-        stored = reader.latest(p.base, "1d")
+        stored = reader.latest(p.base, "1d", since=SINCE)
         assert stored is not None
         assert stored.body["fusion_version"] == pinned.version
         assert stored.body["method"] == "best_agent"
@@ -536,19 +538,22 @@ def test_reader_returns_newest_assessment_regardless_of_insert_order(
     )
     assert [r[0] for r in order] == [_dt(t), _dt(t - H)]  # starsza zapisana później
     reader = PostgresAssessmentReader.from_url(loaded)
-    stored = reader.latest("ETH", "1d")
+    stored = reader.latest("ETH", "1d", since=SINCE)
     assert stored is not None
     assert str(stored.body["as_of"]).startswith(_dt(t).strftime("%Y-%m-%dT%H"))
-    assert reader.latest_all("1d")["ETH"].body["as_of"] == stored.body["as_of"]
+    assert reader.latest_all("1d", since=SINCE)["ETH"].body["as_of"] == stored.body["as_of"]
     reader.close()
 
 
 def test_assessment_reader_has_statement_timeout_without_retry(
     loaded: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Pomiar właściciela 04.12.2026 (opóźnienia o pełnej godzinie): czytnik ocen API ma limit
-    czasu zapytania 5 s jak czytniki E6 i E7 i nie ponawia zapytania po jego przekroczeniu
-    (bez limitu przegląd rynku wisiał do limitu klienta)."""
+    """Czytnik ocen API ma w opcjach połączenia limit czasu zapytania 5 s jak czytniki E6 i E7
+    i nie ponawia zapytania po jego przekroczeniu. Sprostowanie (trzeci audyt E9, D3): na
+    staging konto `goatcash_api` ma `statement_timeout` 5 s na poziomie roli od E6, więc to
+    ustawienie jest drugą linią obrony (gdy rola nie ma ustawienia), a nie przyczyną opóźnień
+    przeglądu z 04.12.2026 (te dawał łączny czas zapytań przeglądu po kolei; teraz wspólny
+    termin `PostgresReader.overview()`)."""
     from goatcash.fusion._impl import store  # noqa: PLC0415
 
     slow = "SELECT pg_sleep(8)::text, %(asset)s::text, %(horizon)s::text"
@@ -556,7 +561,7 @@ def test_assessment_reader_has_statement_timeout_without_retry(
     reader = PostgresAssessmentReader.from_url(loaded)
     started = time.monotonic()
     with pytest.raises(psycopg.errors.QueryCanceled):
-        reader.latest("BTC", "1d")
+        reader.latest("BTC", "1d", since=SINCE)
     elapsed = time.monotonic() - started
     assert 4.5 < elapsed < 7.5, elapsed  # jeden limit 5 s, bez drugiej próby
     reader.close()

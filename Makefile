@@ -178,8 +178,8 @@ fusion-walkforward-test: ## Walk-forward fuzji: każda warstwa bez zaglądania w
 fusion-report-test: ## Raport Brier fuzji vs najlepszy agent, UTC, blok ML, CLI od świec (G9p, F-15)
 	uv run pytest --no-cov services/platform/tests/fusion/test_fusion_report.py
 
-fusion-db-test: ## Oceny na Postgresie z Timescale: worker kontem goatcash_worker, assessment.updated v2, tylko dowody z chwili oceny, DQ, odczyt API (Docker; G9p)
-	uv run pytest --no-cov -m db services/platform/tests/agents/test_agent_assessment_db.py
+fusion-db-test: ## Oceny na Postgresie z Timescale: worker kontem goatcash_worker, assessment.updated v2, tylko dowody z chwili oceny, DQ, odczyt API (plan z dolną granicą czasu) (Docker; G9p)
+	uv run pytest --no-cov -m db services/platform/tests/agents/test_agent_assessment_db.py services/platform/tests/fusion/test_fusion_reader_db.py
 
 backtest-reference-test: ## Backtest: 3 strategie referencyjne = niezależne przeliczenie (TA-Lib, Fraction), EMA = EMA cech (G11p, F-22)
 	uv run pytest --no-cov services/platform/tests/backtest/test_bt_reference.py -k "not touching and not gap_through"
