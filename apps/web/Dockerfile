@@ -1,0 +1,31 @@
+# Obraz panelu wyników (proces web, E12b). Build z katalogu głównego repo:
+#   docker build -f apps/web/Dockerfile .
+# Kontekst budowania ogranicza apps/web/Dockerfile.dockerignore (główny .dockerignore
+# wyklucza apps/). Wieloplatformowy: linux/arm64 (Oracle A1) i linux/amd64 (CI).
+# Wynik: serwer Next.js w trybie standalone (bez pnpm i bez zależności deweloperskich).
+FROM node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS build
+ENV NEXT_TELEMETRY_DISABLED=1 CI=true
+WORKDIR /repo
+# pnpm w wersji z pola packageManager (package.json); zgodność pilnuje test_workflows.py.
+RUN npm install --global pnpm@12.21.0
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/web/package.json apps/web/package.json
+COPY packages/contracts/package.json packages/contracts/package.json
+RUN pnpm install --frozen-lockfile --filter "@goatcash/web..."
+COPY packages/contracts packages/contracts
+COPY apps/web apps/web
+RUN pnpm --filter @goatcash/web build
+
+FROM node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS runtime
+# npm, npx i corepack nie są potrzebne w działającym kontenerze (mniej kodu do skanowania).
+RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn-* \
+    && useradd --create-home --uid 10001 goatcash
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
+WORKDIR /app
+COPY --from=build --chown=goatcash:goatcash /repo/apps/web/.next/standalone ./
+COPY --from=build --chown=goatcash:goatcash /repo/apps/web/.next/static ./apps/web/.next/static
+COPY --from=build --chown=goatcash:goatcash /repo/apps/web/public ./apps/web/public
+USER goatcash
+EXPOSE 3000
+# Adres API ustawia Compose (API_BASE_URL); panel pobiera dane po stronie serwera.
+CMD ["node", "apps/web/server.js"]

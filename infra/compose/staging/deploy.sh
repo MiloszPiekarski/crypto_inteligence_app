@@ -10,9 +10,13 @@
 #      i zakłada konta api, ingest i worker (ensure-api-role.sh, ensure-writer-role.sh, po
 #      migracjach);
 #   4. podnosi całość i czeka na healthchecki;
-#   5. test dymny: /v1/health przez Caddy (TLS, nagłówek Host jak z Cloudflare);
+#   5. test dymny: /v1/health i strona główna panelu (E12b) przez Caddy (TLS, nagłówek Host
+#      jak z Cloudflare);
 #   6. przy błędzie w krokach 4-5: powrót do poprzedniego tagu i kod błędu 1.
 # Migracje muszą być wstecznie zgodne (expand/contract): rollback cofa obraz, nie schemat.
+# Wyjątek jawny (E12b, recenzja wdrożenia web): wdrożenie, które wprowadza usługę web, nie ma
+# do czego wrócić (obrazu goatcash-web pod poprzednim tagiem nie ma w GHCR, a compose.yaml już
+# go wymaga). Przy porażce tego wdrożenia naprawa do przodu; rollback wypisuje to wprost.
 # Wyjątek jawny (#155, E7, recenzja #165 I2): wdrożenie, które wprowadza ensure-writer-role.sh,
 # odbiera kontu goatcash_ingest role grupowe przed startem usług; stary obraz (ingest z SET ROLE
 # goatcash_app, brak workera) po rollbacku nie wstanie. Przy porażce tego wdrożenia naprawa do
@@ -52,9 +56,13 @@ db_secret env/api-read.env api
 db_secret env/ingest-db.env ingest
 db_secret env/worker-db.env worker
 
-compose() { GOATCASH_IMAGE_TAG="$1" docker compose "${@:2}"; }
+# Skrót Caddyfile trafia do etykiety usługi caddy: zmiana pliku odtwarza kontener (Compose nie
+# widzi zmiany treści montowanego pliku, a Caddy ma `admin off`).
+CADDYFILE_SHA="$(openssl dgst -sha256 -r caddy/Caddyfile | cut -c1-64)"
+[ "${#CADDYFILE_SHA}" -eq 64 ] || { echo "skrót Caddyfile: błąd openssl"; exit 1; }
+compose() { GOATCASH_IMAGE_TAG="$1" GOATCASH_CADDYFILE_SHA="$CADDYFILE_SHA" docker compose "${@:2}"; }
 
-smoke() {
+smoke_api() {
   local i body
   for i in $(seq 1 30); do
     body="$(curl -fsS --max-time 5 -k --resolve "api.goatcash.app:${PORT}:127.0.0.1" \
@@ -69,13 +77,35 @@ smoke() {
   return 1
 }
 
+# E12b: panel przez Caddy (TLS, nagłówek Host jak z Cloudflare): strona główna z kodem 200
+# i stałą informacją o braku porady (F-37). Treść najpierw do zmiennej (pipefail i SIGPIPE).
+smoke_web() {
+  local i body
+  for i in $(seq 1 30); do
+    body="$(curl -fsS --max-time 10 -k --resolve "app.goatcash.app:${PORT}:127.0.0.1" \
+      "https://app.goatcash.app:${PORT}/" 2>/dev/null || true)"
+    if grep -q 'To nie jest porada inwestycyjna' <<<"$body"; then
+      echo "test dymny panelu: OK (próba $i)"
+      return 0
+    fi
+    sleep 2
+  done
+  echo "test dymny panelu: BŁĄD (strona główna bez informacji o braku porady)"
+  return 1
+}
+
+smoke() { smoke_api && smoke_web; }
+
 rollback() {
   if [ -z "$PREV" ]; then
     echo "ROLLBACK: brak poprzedniego tagu (pierwsze wdrożenie); zostawiam stan do diagnozy"
     return 1
   fi
   echo "ROLLBACK do $PREV"
-  compose "$PREV" up -d --wait --remove-orphans
+  if ! compose "$PREV" up -d --wait --remove-orphans; then
+    echo "ROLLBACK nieudany: brak obrazu albo usługi pod tagiem $PREV (np. pierwsze wdrożenie nowej usługi); naprawa do przodu"
+    return 1
+  fi
   smoke
 }
 

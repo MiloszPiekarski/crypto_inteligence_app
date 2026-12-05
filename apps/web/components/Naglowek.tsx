@@ -26,7 +26,7 @@ export function Naglowek() {
     <header className="naglowek">
       <div className="ramka naglowek__tresc">
         <Link href="/" className="naglowek__logo">
-          <Image src="/logo.png" alt="" width={54} height={36} priority />
+          <Image src="/logo-maly.png" alt="" width={54} height={36} priority />
           <span>GoatCash</span>
         </Link>
         <Nawigacja />
