@@ -6,6 +6,7 @@
 !apps/web
 !packages/contracts
 **/node_modules
+**/.env*
 **/.next
 **/*.tsbuildinfo
 apps/web/e2e

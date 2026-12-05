@@ -4,14 +4,15 @@ Pełne teksty raportów niezależnych recenzentów (osobny agent bez kontekstu b
 ustalenia i ich obsługa dało się sprawdzić po zamknięciu rozmowy. Każdy plik zaczyna się od
 nagłówka: kiedy, źródło i co z ustaleniami zrobiono.
 
-| Plik                                                           | Zakres                                                       |
-| -------------------------------------------------------------- | ------------------------------------------------------------ |
-| [E7-recenzja-165-konta-bazy.md](E7-recenzja-165-konta-bazy.md) | PR #165: konta bazy, worker, `agents-report.yml`             |
-| [E7-audyt.md](E7-audyt.md)                                     | audyt całego E7 przed scaleniem dowodu G7p                   |
-| [E7-recenzja-P3-compressed.md](E7-recenzja-P3-compressed.md)   | reguła danych kompresji w skryptach kont (P3)                |
-| [E8-audyt.md](E8-audyt.md)                                     | audyt całego E8 po scaleniu dowodu G8p                       |
-| [E8-recenzja-install-model.md](E8-recenzja-install-model.md)   | odmowa `install-model.sh` bez przypięcia (audyt)             |
-| [E9-recenzja-konta-ocen.md](E9-recenzja-konta-ocen.md)         | konta bazy E9: zapis i odczyt ocen (P8)                      |
-| [E9-audyt.md](E9-audyt.md)                                     | audyt całego E9 po scaleniu PR #178 (przed domknięciem)      |
-| [E9-audyt-2.md](E9-audyt-2.md)                                 | drugi audyt całego E9 po zamknięciu (prośba właściciela)     |
-| [E11-audyt.md](E11-audyt.md)                                   | niezależny audyt całego E11 przed domknięciem (prompt etapu) |
+| Plik                                                             | Zakres                                                       |
+| ---------------------------------------------------------------- | ------------------------------------------------------------ |
+| [E7-recenzja-165-konta-bazy.md](E7-recenzja-165-konta-bazy.md)   | PR #165: konta bazy, worker, `agents-report.yml`             |
+| [E7-audyt.md](E7-audyt.md)                                       | audyt całego E7 przed scaleniem dowodu G7p                   |
+| [E7-recenzja-P3-compressed.md](E7-recenzja-P3-compressed.md)     | reguła danych kompresji w skryptach kont (P3)                |
+| [E8-audyt.md](E8-audyt.md)                                       | audyt całego E8 po scaleniu dowodu G8p                       |
+| [E8-recenzja-install-model.md](E8-recenzja-install-model.md)     | odmowa `install-model.sh` bez przypięcia (audyt)             |
+| [E9-recenzja-konta-ocen.md](E9-recenzja-konta-ocen.md)           | konta bazy E9: zapis i odczyt ocen (P8)                      |
+| [E12b-recenzja-wdrozenie-web.md](E12b-recenzja-wdrozenie-web.md) | wdrożenie procesu `web` (obraz, Compose, Caddy, CSP), E12b   |
+| [E9-audyt.md](E9-audyt.md)                                       | audyt całego E9 po scaleniu PR #178 (przed domknięciem)      |
+| [E9-audyt-2.md](E9-audyt-2.md)                                   | drugi audyt całego E9 po zamknięciu (prośba właściciela)     |
+| [E11-audyt.md](E11-audyt.md)                                     | niezależny audyt całego E11 przed domknięciem (prompt etapu) |

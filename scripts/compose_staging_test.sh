@@ -108,7 +108,8 @@ done
 ok "healthchecki: postgres, valkey, api, web, ingest, worker, caddy, otel-collector"
 # E12b: panel przez Caddy (TLS): strona główna z informacją o braku porady, CSP z nonce
 # i HSTS; kontener bez uprawnień roota, z systemem plików tylko do odczytu, bez dostępu do
-# bazy i Valkey (nie jest w sieci backend), a z api rozmawia przez sieć edge.
+# bazy i Valkey (nie jest w sieci backend) i bez wyjścia do internetu; z api rozmawia przez
+# wewnętrzną sieć front.
 app_get() { curl -sS -k --max-time 15 --resolve "app.goatcash.app:$PORT:127.0.0.1" "$@"; }
 PAGE="$(app_get "https://app.goatcash.app:$PORT/")" || fail "panel: strona główna przez Caddy"
 grep -q "To nie jest porada inwestycyjna" <<<"$PAGE" || fail "panel: brak informacji o braku porady"
@@ -119,7 +120,7 @@ grep -Eq "^content-security-policy: .*script-src 'self' 'nonce-[a-z0-9+/=]+' 'st
   || fail "panel: brak CSP z nonce"
 grep -q "^strict-transport-security: max-age=31536000; includesubdomains" <<<"$HEAD" || fail "panel: brak HSTS"
 grep -q "^x-content-type-options: nosniff" <<<"$HEAD" || fail "panel: brak X-Content-Type-Options"
-if grep -q "^server:\|^x-powered-by:" <<<"$HEAD"; then fail "panel: nagłówek Server albo X-Powered-By"; fi
+if grep -Eq "^(server|x-powered-by):" <<<"$HEAD"; then fail "panel: nagłówek Server albo X-Powered-By"; fi
 CODE="$(app_get -o /dev/null -w '%{http_code}' "https://app.goatcash.app:$PORT/metody")"
 [ "$CODE" = 200 ] || fail "panel: /metody kod $CODE"
 CODE="$(app_get -o /dev/null -w '%{http_code}' "https://app.goatcash.app:$PORT/nie-ma-takiej-strony")"
@@ -136,7 +137,30 @@ out="$(web_node "fetch('http://api:8000/v1/health').then(async (r) => console.lo
 grep -q '^200 .*"status":"ok"' <<<"$out" || fail "web: nie łączy się z api ($out)"
 [ -z "$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(dc ps -q web)" | grep -Ei 'PASSWORD|SECRET|TOKEN|DATABASE' || true)" ] \
   || fail "web: zmienne środowiska z sekretami"
-ok "web: uid 10001, system plików tylko do odczytu, bez sieci backend i bez sekretów, api osiągalne"
+# Sieć front jest wewnętrzna: web i api nie mają wyjścia do internetu (połączenie TCP z adresem
+# publicznym nie może się udać); z kontenera kolektora (sieć egress) to samo połączenie działa,
+# więc test nie przechodzi tylko dlatego, że runner nie ma sieci.
+tcp_probe="const s=require('node:net').connect({host:'1.1.1.1',port:443,timeout:4000});s.on('connect',()=>{console.log('jest');process.exit(0)});for(const e of ['error','timeout'])s.on(e,()=>{console.log('brak');process.exit(0)})"
+[ "$(web_node "$tcp_probe")" = brak ] || fail "web: ma wyjście do internetu"
+out="$(dc exec -T api python -c "
+import socket
+try:
+    socket.create_connection(('1.1.1.1', 443), timeout=4).close(); print('jest')
+except OSError:
+    print('brak')")"
+[ "$out" = brak ] || fail "api: ma wyjście do internetu"
+if curl -sS -o /dev/null --max-time 6 https://1.1.1.1/ 2>/dev/null; then
+  ok "web i api: bez wyjścia do internetu (runner ma internet, więc wynik jest miarodajny)"
+else
+  echo "  UWAGA runner bez internetu: brak wyjścia z web i api niepotwierdzony porównaniem"
+fi
+head -c 1500000 /dev/zero > "$WORK/duze.bin"
+CODE="$(app_get -o /dev/null -w '%{http_code}' -X POST -H 'content-type: text/plain' \
+  --data-binary "@$WORK/duze.bin" "https://app.goatcash.app:$PORT/laboratorium" || true)"
+[ "$CODE" = 413 ] || fail "panel: ciało 1,5 MB nie zostało odrzucone przez Caddy (kod $CODE)"
+CODE="$(app_get -o /dev/null -w '%{http_code}' "https://app.goatcash.app:$PORT/zdrowie-panelu")"
+[ "$CODE" = 200 ] || fail "panel: /zdrowie-panelu kod $CODE"
+ok "web: uid 10001, system plików tylko do odczytu, bez sieci backend i bez sekretów, api osiągalne, limit ciała 1 MB"
 # ingest w teście wstrzymany (bez zapytań do giełd z CI), ale połączony z bazą kontem
 # goatcash_ingest (#141, #155).
 # Log najpierw do zmiennej: `dc logs | grep -q` z pipefail pada przez SIGPIPE, gdy grep skończy
@@ -310,6 +334,29 @@ for _ in $(seq 1 15); do
 done
 [ "$spans" -gt 0 ] || fail "kolektor nie przyjął śladów z api (otelcol_receiver_accepted_spans = $spans)"
 ok "ślady: kolektor przyjął $spans spanów z api (OTLP)"
+
+# Recenzja wdrożenia web (E12b): zmiana Caddyfile na działającym stosie musi dotrzeć do Caddy
+# (plik jest montowany, Caddy ma `admin off`); bez etykiety ze skrótem pliku w compose.yaml
+# kolejne wdrożenie zostawiało stary kontener ze starą konfiguracją.
+echo "== ponowne wdrożenie ze zmienionym Caddyfile"
+CADDY_BEFORE="$(dc ps -q caddy)"
+python3 - "$WORK/compose/caddy/Caddyfile" <<'PY'
+import pathlib, sys
+
+path = pathlib.Path(sys.argv[1])
+text = path.read_text(encoding="utf-8")
+marker = 'X-Content-Type-Options "nosniff"'
+assert text.count(marker) == 1
+path.write_text(text.replace(marker, marker + '\n\t\tX-Goatcash-Test "zmiana"'), encoding="utf-8")
+PY
+"$WORK/compose/deploy.sh" "$GOOD" > "$WORK/deploy1c.log" 2>&1 || { tail -40 "$WORK/deploy1c.log" >&2; fail "deploy.sh po zmianie Caddyfile"; }
+[ "$(dc ps -q caddy)" != "$CADDY_BEFORE" ] || fail "zmiana Caddyfile nie odtworzyła kontenera caddy"
+HEAD="$(app_get -o /dev/null -D - "https://app.goatcash.app:$PORT/" | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
+grep -q "^x-goatcash-test: zmiana" <<<"$HEAD" || fail "Caddy nie wczytał zmienionego Caddyfile"
+CADDY_BEFORE="$(dc ps -q caddy)"
+"$WORK/compose/deploy.sh" "$GOOD" > "$WORK/deploy1d.log" 2>&1 || { tail -40 "$WORK/deploy1d.log" >&2; fail "deploy.sh bez zmian"; }
+[ "$(dc ps -q caddy)" = "$CADDY_BEFORE" ] || fail "wdrożenie bez zmiany Caddyfile odtworzyło kontener caddy"
+ok "zmiana Caddyfile: kolejne wdrożenie odtwarza caddy i nowa konfiguracja działa; bez zmiany kontener zostaje"
 
 echo "== rollback: wdrożenie zepsutego obrazu $BAD"
 if "$WORK/compose/deploy.sh" "$BAD" > "$WORK/deploy2.log" 2>&1; then fail "deploy.sh zepsutego obrazu zakończył się sukcesem"; fi

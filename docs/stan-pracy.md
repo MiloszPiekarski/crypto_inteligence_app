@@ -28,6 +28,13 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   są wyłączone (`CLAUDE.md`, tryb pkt 2, 3 i 9; ADR-0008, „Zmiany”); właściciel zatwierdza
   tylko koszty, operacje nieodwracalne na prawdziwych zasobach i kroki z jego kluczami lub
   konsolami.
+- **Możliwy krok właściciela po scaleniu PR 2 (wdrożenie `web`):** nowy pakiet GHCR
+  `goatcash-web` może powstać jako prywatny. Wtedy `deploy-staging` zatrzyma się na
+  weryfikacji podpisu albo pobraniu obrazu, zanim cokolwiek zmieni na serwerze (staging
+  zostaje na poprzednim commicie). Naprawa: GitHub → profil → Packages → `goatcash-web` →
+  Package settings → Change visibility → Public, potem ponowne uruchomienie `deploy-staging`.
+  Przy porażce pierwszego wdrożenia z panelem nie ma rollbacku (jawny wyjątek w `deploy.sh`):
+  naprawa do przodu. Recenzja: `docs/recenzje/E12b-recenzja-wdrozenie-web.md`.
 - **Czeka na właściciela w E12b:** test z 3 osobami (4 zadania + SUS). Materiały:
   `docs/praca/test-uzytkownikow/`; raport `docs/praca/test-uzytkownikow.md` wypełnia się
   wyłącznie danymi z prawdziwych sesji. Do tego czasu `make user-test-report-check` jest

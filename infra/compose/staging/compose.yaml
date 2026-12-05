@@ -3,7 +3,8 @@
 # (odszyfrowane z infra/secrets/staging.enc.yaml przy wdrożeniu, tryb 600, poza repo).
 # Obrazy przypięte do digestów (warianty linux/arm64 dla A1 i linux/amd64 dla CI).
 #
-# Sieci: edge (Caddy <-> api, Caddy <-> web, web -> api), backend (wewnętrzna, bez wyjścia do internetu: baza, Valkey,
+# Sieci: edge (tylko Caddy: opublikowany port 443), front (wewnętrzna, bez wyjścia do
+# internetu: Caddy <-> api, Caddy <-> web, web -> api; od E12b), backend (wewnętrzna, bez wyjścia do internetu: baza, Valkey,
 # eksportery), egress (wyjście do internetu: kopie WAL na R2, telemetria do Grafana Cloud).
 # Z internetu dostępny jest tylko port 443 Caddy (i tylko z Cloudflare: NSG + ufw).
 name: goatcash
@@ -95,8 +96,9 @@ services:
         condition: service_healthy
       valkey:
         condition: service_healthy
-    # Bez egress (recenzja E6): api nie potrzebuje internetu (ślady do kolektora w backend).
-    networks: [edge, backend]
+    # Bez wyjścia do internetu (recenzja E6 i recenzja wdrożenia web, E12b): api jest tylko
+    # w sieciach wewnętrznych front (Caddy, web) i backend (baza, Valkey, kolektor).
+    networks: [front, backend]
     healthcheck:
       test:
         [
@@ -112,8 +114,8 @@ services:
 
   web:
     # E12b: panel wyników (Next.js, tryb standalone). Dane pobiera po stronie serwera z api
-    # przez sieć edge; nie ma sieci backend (baza i Valkey są dla niego nieosiągalne), nie ma
-    # sekretów ani wyjścia do internetu poza siecią edge. System plików tylko do odczytu.
+    # przez wewnętrzną sieć front; nie ma sieci backend (baza i Valkey są dla niego
+    # nieosiągalne), nie ma sekretów ani wyjścia do internetu. System plików tylko do odczytu.
     image: ghcr.io/miloszpiekarski/goatcash-web:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
     restart: unless-stopped
     environment:
@@ -128,15 +130,16 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: 512m
     pids_limit: 256
-    networks: [edge]
+    networks: [front]
     healthcheck:
-      # Strona 404 nie pyta API: sprawdza sam proces (awaria API nie restartuje panelu).
+      # Trasa /zdrowie-panelu nie pyta API: sprawdza sam proces (awaria API nie restartuje
+      # panelu).
       test:
         [
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:3000/zdrowie-panelu').then(r=>process.exit(r.status===404?0:1)).catch(()=>process.exit(1))",
+          "fetch('http://127.0.0.1:3000/zdrowie-panelu').then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 10s
       timeout: 5s
@@ -251,7 +254,13 @@ services:
         condition: service_healthy
       web:
         condition: service_healthy
-    networks: [edge]
+    # Plik Caddyfile jest montowany jako plik, a Caddy ma `admin off`: bez tej etykiety
+    # `compose up` po zmianie pliku zostawiłby stary kontener ze starą konfiguracją (Compose
+    # nie liczy treści montowanych plików). deploy.sh podaje skrót pliku, więc zmiana
+    # Caddyfile odtwarza kontener (recenzja wdrożenia web, E12b).
+    labels:
+      goatcash.caddyfile-sha256: ${GOATCASH_CADDYFILE_SHA:-brak}
+    networks: [edge, front]
     healthcheck:
       test: ["CMD", "caddy", "validate", "--config", "/etc/caddy/Caddyfile"]
       interval: 30s
@@ -316,6 +325,8 @@ services:
 
 networks:
   edge: {}
+  front:
+    internal: true
   backend:
     internal: true
   egress: {}

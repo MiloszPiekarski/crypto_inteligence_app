@@ -18,9 +18,15 @@ api.goatcash.app:443 {
 app.goatcash.app:443 {
 	tls /etc/caddy/tls/origin.pem /etc/caddy/tls/origin.key
 	encode zstd gzip
+	# Panel przyjmuje tylko małe formularze (backtest); większe ciało odrzuca Caddy.
+	request_body {
+		max_size 1MB
+	}
 	header {
 		-Server
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# Także dla plików statycznych, których nie obejmuje proxy.ts panelu.
+		X-Content-Type-Options "nosniff"
 	}
 	reverse_proxy web:3000
 }
