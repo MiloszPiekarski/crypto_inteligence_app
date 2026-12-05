@@ -251,7 +251,8 @@ functional:
     gate: G12
     track: praca
     work_gate: G12p
-    work_target: "4 z 4 zadań kluczowych w E2E (Chromium); test z 3 osobami: 4 zadania + SUS w raporcie"
+    # test z 3 osobami (4 zadania + SUS) przeniesiony do produktu: decyzja właściciela 05.12.2026 (ADR-0008)
+    work_target: "4 z 4 zadań kluczowych w E2E (Chromium)"
     source: roadmapa
   - id: F-26
     stage: E12

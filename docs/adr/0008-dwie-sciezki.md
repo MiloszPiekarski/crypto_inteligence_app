@@ -79,6 +79,16 @@ koszty, operacje nieodwracalne na prawdziwych zasobach i kroki wymagające jego 
 konsol. Cytat: „daje zgody na wszystko … niech sam scala i wszystko w obrębie PROJEKTU
 niech robi sam”; wybór „Scala i bez podpisów” (z rekomendowanego „Scala po podpisie”).
 
+Zmiana właściciela 05.12.2026 (test z 3 osobami): „nie robimy test z 3 osobami”. Test
+sposobu prezentacji wyników z 3 osobami i kwestionariuszem SUS (zaakceptowany 26.11.2026)
+przechodzi do ścieżki produktu (tam i tak są sesje moderowane z 5 osobami, G12). W ścieżce
+pracy sposób prezentacji wyników sprawdzają testy automatyczne E12b: Vitest komponentów,
+Playwright dla 4 zadań kluczowych i backtestu (na atrapie API zgodnej z OpenAPI), axe,
+kontrola banera porady i kontrola języka tekstów; panel na staging sprawdzany ręcznie
+w przeglądarce przy wdrożeniu. Skutek dla pracy: brak danych o tym, jak
+prawdziwe osoby wykonują zadania (SUS, czasy, obserwacje); rozdział o testach prezentacji
+opisuje to jako ograniczenie. Materiały testu zostają w `docs/praca/test-uzytkownikow/`.
+
 ## Rozważane alternatywy
 
 | Opcja                                                            | Za                                                    | Przeciw                                                                                      |
