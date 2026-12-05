@@ -429,7 +429,7 @@
           },
           "benchmark": {
             "$ref": "#/components/schemas/BacktestRun",
-            "description": "wynik odniesienia: cały kapitał w aktywie przez cały zakres, te same koszty"
+            "description": "wynik odniesienia: cały kapitał w aktywie przez cały okres z danymi, te same koszty"
           },
           "costs": {
             "$ref": "#/components/schemas/Costs"
@@ -534,6 +534,18 @@
             "title": "Bars",
             "type": "integer"
           },
+          "data_end": {
+            "description": "zamknięcie ostatniej świecy w zakresie: koniec krzywej kapitału i metryk",
+            "format": "date-time",
+            "title": "Data End",
+            "type": "string"
+          },
+          "data_start": {
+            "description": "otwarcie pierwszej świecy w zakresie: początek krzywej kapitału i metryk",
+            "format": "date-time",
+            "title": "Data Start",
+            "type": "string"
+          },
           "decisions": {
             "minimum": 0.0,
             "title": "Decisions",
@@ -548,13 +560,19 @@
                 "type": "null"
               }
             ],
-            "description": "decyzje bez aktualnej oceny łącznej (tylko strategia oceny E9)",
+            "description": "decyzje bez aktualnej oceny łącznej z kierunkiem: bez oceny albo z oceną bez `p_up` (tylko strategia oceny E9)",
             "title": "Decisions Without Assessment"
           },
           "history_bars": {
             "description": "świece przed startem (rozgrzewka wskaźników)",
             "minimum": 0.0,
             "title": "History Bars",
+            "type": "integer"
+          },
+          "history_bars_needed": {
+            "description": "świece historii potrzebne strategii (rozgrzewka wskaźników)",
+            "minimum": 0.0,
+            "title": "History Bars Needed",
             "type": "integer"
           },
           "missing_bars": {
@@ -568,6 +586,9 @@
           "bars",
           "missing_bars",
           "history_bars",
+          "history_bars_needed",
+          "data_start",
+          "data_end",
           "decisions",
           "decisions_without_assessment"
         ],
@@ -778,6 +799,7 @@
             "$ref": "#/components/schemas/BacktestMetrics"
           },
           "trades": {
+            "description": "transakcje w kolejności czasu, najwyżej 2000 pierwszych (liczba wszystkich: `metrics.trades`; metryki ze wszystkich)",
             "items": {
               "$ref": "#/components/schemas/BacktestTrade"
             },

@@ -15,6 +15,11 @@ Przebieg (decyzje asystenta, zgoda ogólna właściciela 04.12.2026; karta E11, 
    d. ujawnienie świecy (dopisanie do bufora strategii) i kapitał na zamknięciu.
 3. Na koniec testu otwarta pozycja jest zamykana po ostatnim zamknięciu (z kosztami).
 
+Krzywa kapitału i metryki obejmują okres z danymi: od otwarcia pierwszej świecy w zakresie
+testu do zamknięcia ostatniej (audyt E11, P1: przy danych zaczynających się po `start`
+CAGR i czas obsunięcia z nominalnego zakresu opisywałyby okres bez danych). Luki w środku
+zakresu są liczone w `missing_bars` i opisane w wyniku API.
+
 Pozycje tylko długie, cały kapitał, ilość ułamkowa. Koszty: każde wypełnienie po cenie
 z poślizgiem (kupno ·(1 + s), sprzedaż ·(1 − s)) i z prowizją taker od wartości.
 Porównanie z kup-i-trzymaj: ten sam przebieg ze strategią kup i trzymaj i tymi samymi kosztami.
@@ -108,8 +113,8 @@ class Trade:
 
 @dataclass(frozen=True, slots=True)
 class Run:
-    """Przebieg jednej strategii: krzywa kapitału (pierwszy punkt: początek testu, potem
-    zamknięcie każdej świecy testu), transakcje, metryki."""
+    """Przebieg jednej strategii: krzywa kapitału (pierwszy punkt: otwarcie pierwszej świecy
+    w zakresie testu, potem zamknięcie każdej świecy testu), transakcje, metryki."""
 
     times_ms: tuple[int, ...]
     equity: tuple[float, ...]
@@ -136,6 +141,9 @@ class BacktestResult:
     bars: int  # świece w zakresie testu
     missing_bars: int  # godziny zakresu bez świecy (luki w danych)
     history_bars: int  # świece historii przed początkiem testu (rozgrzewka wskaźników)
+    history_needed: int  # świece historii, których potrzebuje strategia (`warmup_bars`)
+    data_start_ms: int  # otwarcie pierwszej świecy w zakresie (początek krzywej i metryk)
+    data_end_ms: int  # zamknięcie ostatniej świecy w zakresie (koniec krzywej i metryk)
 
 
 def _candles(view: MarketView, pair: Pair, since_ms: int) -> list[Candle]:
@@ -309,7 +317,8 @@ def run_backtest(  # noqa: PLR0913 (konfiguracja backtestu jawnie)
             if p.known_at_ms > end_ms:
                 raise LookAheadError(f"{pair}: ocena {p.as_of_ms} zapisana po końcu testu")
     stops = strategy if isinstance(strategy, EmaCross) else None
-    common = {"start_ms": start_ms, "costs": costs, "capital": initial_capital}
+    data_start_ms = candles[first].ts_ms
+    common = {"start_ms": data_start_ms, "costs": costs, "capital": initial_capital}
     run = simulate(
         candles,
         first,
@@ -342,4 +351,7 @@ def run_backtest(  # noqa: PLR0913 (konfiguracja backtestu jawnie)
         bars=bars,
         missing_bars=(end_ms - start_ms) // HOUR_MS - bars,
         history_bars=first,
+        history_needed=impl.warmup_bars,
+        data_start_ms=data_start_ms,
+        data_end_ms=candles[-1].ts_ms + HOUR_MS,
     )

@@ -532,8 +532,100 @@ nieocenione. Kontrola języka oparta na listach (bez morfologii). Hiperparametry
 na tych samych foldach (lekkie zawyżenie wyników ML). Bez ablacji, udziału Shapleya, Indeksu
 Gotowości i Radaru (produkt).
 
-## 7. Testowanie strategii (E11, G11p) ⬜
+## 7. Testowanie strategii (E11, G11p) ⏳
 
-Silnik zdarzeniowy (decyzja na zamknięciu, wykonanie na otwarciu następnej świecy,
-konserwatywna kolejność SL/TP), model kosztów, metryki: zwrot, CAGR, Sharpe, Sortino,
-maksymalne obsunięcie, trafność, profit factor.
+Stan: w toku (od 04.12.2026); kod w PR #186 (silnik, strategie, koszty, metryki) i #188
+(`POST /v1/backtests`, dane z bazy), poprawki audytu w PR 3. Decyzje D1–D14 (decyzje asystenta, zgoda ogólna
+właściciela 04.12.2026): karta E11 w roadmapie. Kod: `goatcash.backtest`.
+
+**Silnik zdarzeniowy.** Backtest jednej pary na świecach 1 h w zakresie [start, end)
+(pełne godziny UTC). Dla każdej świecy [t, t + 1 h) w kolejności:
+
+1. decyzja strategii w chwili t ze świec zamkniętych najpóźniej w t (i ocen E9 znanych w t);
+2. wykonanie na otwarciu świecy: wejście cały kapitał w pozycję długą (spot, ilość
+   ułamkowa), wyjście po otwarciu;
+3. stały SL i TP (ułamek ceny otwarcia świecy wejścia) sprawdzane na low i high od świecy
+   wejścia; świeca dotykająca obu = SL (konserwatywnie, najpierw strata); luka cenowa przez
+   SL = wypełnienie po otwarciu, TP zawsze po cenie TP;
+4. wycena kapitału na zamknięciu świecy.
+   Na końcu testu otwarta pozycja jest zamykana po ostatnim zamknięciu z kosztami. Po SL i TP
+   ponowne wejście dopiero przy kolejnym sygnale. Kup-i-trzymaj (porównanie) to ta sama
+   symulacja ze strategią „zawsze długo” i tymi samymi kosztami.
+
+**Brak zaglądania w przyszłość (F-23).** Świece są wczytywane raz przez
+`MarketView(as_of = end)` (moduł cech E5) i odsłaniane strategii po kolei: kontekst decyzji
+w chwili t daje tylko prefiksy kolumn do świecy zamkniętej w t; każde żądanie danych po t
+(świeca, indeks za prefiksem, widok z późniejszym `as_of`, ocena zapisana po t) kończy się
+`LookAheadError`, a kontekst sam sprawdza, że bufor nie zawiera przyszłości. **Ograniczenie
+point-in-time (D8):** widok jest bez `known_at`: historia świec od 2023 r. została wczytana
+zbiorczo w listopadzie 2026 r., więc warunek `ingested_at ≤ as_of` (E4) dałby pusty widok.
+Chroniona jest więc kolejność czasu świec, a nie stan bazy z chwili decyzji (świeca poprawiona
+później jest widoczna w poprawionej wersji).
+
+**Strategie.** (1) Kup i trzymaj. (2) Przecięcie EMA (domyślnie 12/26, konwencja MACD):
+wejście, gdy szybka EMA przechodzi z ≤ wolnej na > wolnej, wyjście przy przejściu odwrotnym;
+opcjonalnie stały SL/TP. EMA jak w cechach `fs-1p` (TA-Lib: α = 2/(n + 1), start od SMA(n));
+jedna definicja w projekcie: strategia liczy ją przyrostowo, test pilnuje równości
+z `features.api.ema_values`. Historia przed startem testu: 10 okresów wolnej EMA (udział
+wartości startowej < e⁻²⁰). (3) Próg oceny łącznej E9 (`horizon = 1d`): pozycja przy
+`p_up ≥ 0,55`, wyjście przy `p_up ≤ 0,50` (histereza), brak aktualnej oceny (wiek > 2 h,
+reguła API E9) albo `p_up` null = brak pozycji. Ocena jest znana w chwili t, gdy
+`as_of ≤ t` i zapis (`created_at`) ≤ t; przy kilku najnowsza = największe `as_of`, przy
+remisie później zapisana. Oceny istnieją od 03.12.2026, więc na historii strategia zwykle
+nie ma sygnału; wynik podaje liczbę decyzji bez oceny. Konfiguracja strategii to walidowany
+JSON (podzbiór DSL bez kodu użytkownika: znane typy i pola, zakresy, bez NaN i nieskończoności).
+
+**Koszty (D2).** Prowizja taker 0,10% (podstawowy poziom spot OKX i Bybit) i stały poślizg
+0,05% na każde wypełnienie, także SL i TP: wejście po cenie open·(1 + s), ilość =
+kapitał / (cena·(1 + f)); wyjście daje ilość·cena·(1 − s)·(1 − f). Użytkownik może zmienić
+oba w [0; 1%]. Bez fundingu i poślizgu zależnego od wolumenu (produkt).
+
+**Metryki (D6).** Zwroty r_i = K_i / K_{i−1} − 1 z krzywej kapitału co świecę (pierwszy
+punkt: kapitał początkowy na otwarciu pierwszej świecy w zakresie; krzywa i metryki obejmują
+okres z danymi, od pierwszej do ostatniej świecy w zakresie, D14). Rynek działa całą dobę, więc annualizacja
+A = 365 × 24 = 8760, stopa wolna od ryzyka 0. Wzory jak w bibliotece empyrical
+(`empyrical-reloaded` 0.7.3, `stats.py`: `annual_volatility`, `sharpe_ratio`,
+`downside_risk`, `sortino_ratio`, sprawdzone w źródle 05.12.2026):
+
+- zwrot całkowity = K_N / K_0 − 1; CAGR = (K_N / K_0)^(8760 / h) − 1 dla testu o h ≥ 30·24
+  godzinach (krótszy: brak, bo annualizacja kilku dni daje liczby bez sensu);
+- zmienność = s · √A, gdzie s = odchylenie standardowe zwrotów z próby (n − 1);
+- Sharpe = średnia(r) / s · √A;
+- Sortino = średnia(r) · A / (√(średnia(min(r, 0)²)) · √A) (odchylenie w dół liczone po
+  wszystkich okresach, nie tylko stratnych);
+- maks. obsunięcie = min_i (K_i / max_{j ≤ i} K_j − 1) z kapitałem początkowym jako
+  pierwszym szczytem; czas trwania = najdłuższy okres od szczytu do powrotu na szczyt (albo do
+  końca testu, jeśli kapitał nie wrócił), w godzinach;
+- trafność = udział transakcji z zyskiem netto > 0; profit factor = suma zysków / |suma
+  strat| (brak, gdy nie ma strat); obie po kosztach;
+- ekspozycja = udział świec testu z otwartą pozycją po wypełnieniach na otwarciu.
+  **Odstępstwo (D7):** tabela testów E11 wskazuje bibliotekę empyrical; nie jest zależnością
+  projektu (fork bez aktywnego rozwoju, zależność od pandas tylko do testów). Wzory są
+  przepisane, a test G11p porównuje metryki z rachunkiem ręcznym, ułamkami dokładnymi
+  (`Fraction`), `statistics` i numpy do 1e-6.
+
+**Udostępnienie (D10, D11).** `POST /v1/backtests` liczy wynik synchronicznie i bez zapisu
+(opis kontraktu, limitów i decyzji: [`api.md`](api.md), sekcja 5b). Dane z bazy: świece od
+początku historii rozgrzewki do końca testu (obie granice czasu w zapytaniu na hypertable),
+oceny 24 h z `as_of` w [start − 2 h, end] zapisane najpóźniej w `end`. Limit czasu 10 s
+obejmuje czytanie danych; wynik ma uwagi, gdy okres z danymi jest krótszy niż zakres albo
+historii jest mniej niż rozgrzewka wskaźników (D14).
+
+**Weryfikacja (G11p).** 3 strategie referencyjne zgodne z niezależnym przeliczeniem (EMA
+z TA-Lib, kwoty w `Fraction`, przykład ręczny kup-i-trzymaj): identyczne transakcje,
+kapitał końcowy w granicy 0,01%, także dla losowych parametrów i kosztów (Hypothesis); metryki
+do 1e-6 na seriach o znanych wartościach; strategie-pułapki (5 dróg do przyszłości) dają błąd
+silnika w 100% przypadków, a bufor w chwili t = `MarketView(as_of = t)`; świeca dotykająca SL
+i TP = SL; 3 lata świec 1 h (26 304) w ok. 0,2–0,3 s na strategię (limit 10 s). Kontrole
+sprawdzone mutacjami (silnik i metryki 36/37 wykrytych, jedna równoważna; endpoint i dane
+36/36). Wyniki: `docs/gates/G11p.md`.
+
+**Ograniczenia.** Luka w środku zakresu (brak świec) daje jeden zwrot przez kilka godzin
+liczony jak zwrot 1 h (liczba luk jest w wyniku i w uwadze). Ochrona przed zaglądaniem
+w przyszłość dotyczy dostępu przez kontekst decyzji; strategia w Pythonie z introspekcją
+interpretera mogłaby ją obejść, co dziś nie ma znaczenia (3 wbudowane strategie,
+konfiguracja JSON bez kodu użytkownika; D14, P6). Tylko pozycje długie, cały kapitał, jedna
+para; koszty stałe; dane
+syntetyczne w testach (poprawność, nie wyniki strategii na rynku); bez walk-forward, DSR i PBO
+(ochrona przed przeuczeniem w produkcie), więc wynik backtestu nie jest oceną przewagi
+strategii.

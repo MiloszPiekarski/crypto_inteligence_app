@@ -1108,7 +1108,7 @@ Newsy, komunikaty, on-chain → detektor (klastry) → weryfikator → ekstrakto
 
 ## E11. Backtesting i ocena strategii
 
-**Status:** ⏳ w toku (od 04.12.2026; PR 1 `claude/E11-silnik`: #186, PR 2 `claude/E11-api`) · ścieżka pracy: zakres okrojony, bramka G11p (pełny zakres: ⏸ produkt)
+**Status:** ⏳ w toku (od 04.12.2026; PR 1 `claude/E11-silnik`: #186, PR 2 `claude/E11-api`: #188 (`66ad0e9`), PR 3 `claude/E11-domkniecie`: poprawki audytu i domknięcie) · ścieżka pracy: zakres okrojony, bramka G11p (pełny zakres: ⏸ produkt)
 
 Etap kończy się, gdy silnik backtestów daje wyniki zgodne z ręcznie przeliczonymi strategiami referencyjnymi, uruchamia ten sam kod agentów co produkcja i ostrzega użytkownika przed przeuczeniem.
 
@@ -1204,7 +1204,7 @@ E11”). Każdą decyzję właściciel może zmienić; zmiana = nowy wpis z dat�
    (zapis w raporcie G11p, poza dowodem).
 10. **D10, endpoint (PR 2):** synchroniczny; zakres od 1 do 1096 dni (3 lata z dniem
     przestępnym), granice na pełnych godzinach, koniec nie później niż ostatnia pełna
-    godzina; limit 10 s na wywołanie (zapytania do bazy po 5 s); najwyżej 2 backtesty
+    godzina; limit 10 s na wywołanie (od D14 razem z czytaniem danych); najwyżej 2 backtesty
     naraz w procesie (kolejne: 503 z `Retry-After`); limit rozmiaru ciała zapytania; krzywa
     kapitału co godzinę do 90 dni, dłuższe zakresy dziennie (metryki zawsze z danych
     godzinowych); CORS dla POST tylko z `https://app.goatcash.app` (zmiana zasady z E6:
@@ -1224,6 +1224,22 @@ E11”). Każdą decyzję właściciel może zmienić; zmiana = nowy wpis z dat�
     503), więc zalanie nie zwiększa obciążenia serwera ponad 2 obliczenia; reguła w planie
     Free dotyczyłaby jednej ścieżki i wymaga kroków właściciela w konsoli. Wraca, jeśli
     pomiar na staging pokaże 503 z powodu zajętych miejsc przy zwykłym ruchu.
+14. **D14, poprawki niezależnego audytu E11 (05.12.2026, `docs/recenzje/E11-audyt.md`;
+    PR 3):** (P1) krzywa kapitału i metryki obejmują okres z danymi, od otwarcia pierwszej do
+    zamknięcia ostatniej świecy w zakresie (`coverage.data_start`, `data_end`, uwaga przy
+    krótszym okresie), zamiast nominalnego zakresu: 9 dni danych w zakresie 1096 dni dawało
+    CAGR z 3 lat; luki w środku zakresu zostają w `missing_bars` i uwadze (zwrot przez lukę
+    liczy się jak zwrot 1 h; ograniczenie w `metody.md`, sekcja 7); (P2) limit 10 s obejmuje
+    czekanie na połączenie z bazą i zapytania (`statement_timeout` = pozostały czas, ≤ 5 s);
+    (P3) uwaga i opis pola mówią o „aktualnej ocenie z kierunkiem” (brak oceny albo `p_up`
+    null); (P4) uwaga, gdy historii przed startem jest mniej niż rozgrzewka wskaźników;
+    (P8) lista transakcji w odpowiedzi: najwyżej 2000 pierwszych z uwagą (metryki ze
+    wszystkich). (P6) Granica ochrony przed zaglądaniem w przyszłość: błąd silnika jest
+    gwarantowany dla dostępu przez `DecisionContext` (5 dróg z testu pułapek); strategia
+    w Pythonie z introspekcją ramek (`sys._getframe`, `gc`) mogłaby sięgnąć do listy świec
+    silnika. Dziś są tylko 3 wbudowane strategie i nie ma kodu użytkownika (konfiguracja
+    JSON), więc to nie jest luka; w produkcie (E11a, pełny DSL) strategie w osobnym procesie
+    albo przegląd z zakazem introspekcji.
 
 ### Zakres prac
 

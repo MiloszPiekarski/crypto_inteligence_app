@@ -20,6 +20,7 @@ import json
 import math
 import random
 import threading
+import time
 from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
@@ -49,6 +50,7 @@ from goatcash.fusion.api import problems
 from goatcash.http_api import backtests
 from goatcash.http_api.app import create_app
 from goatcash.http_api.assessment import DISCLAIMER
+from goatcash.http_api.market import from_ms
 from goatcash.http_api.security import APP_ORIGIN
 from goatcash.marketdata.api import HOUR_MS, asset_public_id
 
@@ -161,6 +163,9 @@ def test_endpoint_equals_engine(strategy: dict[str, object]) -> None:
         "bars": res.bars,
         "missing_bars": res.missing_bars,
         "history_bars": res.history_bars,
+        "history_bars_needed": res.history_needed,
+        "data_start": from_ms(res.data_start_ms).isoformat().replace("+00:00", "Z"),
+        "data_end": from_ms(res.data_end_ms).isoformat().replace("+00:00", "Z"),
         "decisions": res.run.decisions,
         "decisions_without_assessment": res.run.decisions_without_assessment,
     }
@@ -245,8 +250,11 @@ class Recorder:
     def __init__(self, inner: InMemoryBacktestData) -> None:
         self.inner = inner
         self.since: list[int] = []
-        self.until: list[int] = []
+        self.closes: list[int] = []
         self.known: list[tuple[int, int]] = []
+
+    def until(self, deadline: float) -> Recorder:
+        return self
 
     def candles(self, *, since_ms: int) -> RefCandleSource:
         self.since.append(since_ms)
@@ -259,7 +267,7 @@ class Recorder:
             def ref_bars(
                 self, pair: Pair, *, close_until_ms: int, known_at_ms: int | None
             ) -> Sequence[RefBar]:
-                rec.until.append(close_until_ms)
+                rec.closes.append(close_until_ms)
                 assert known_at_ms is None  # D8: bez known_at (historia wczytana zbiorczo)
                 return inner.ref_bars(pair, close_until_ms=close_until_ms, known_at_ms=None)
 
@@ -283,7 +291,7 @@ def test_endpoint_reads_only_data_known_at_end(strategy: dict[str, object]) -> N
     start, end = START_MS + 24 * HOUR_MS, START_MS + 9 * 24 * HOUR_MS
     cfg = APP_ADAPTER.validate_python(strategy)
     assert rec.since == [history_start_ms(cfg, start)]
-    assert rec.until == [end]
+    assert rec.closes == [end]
     if strategy["type"] == "assessment_threshold":
         assert rec.known == [(start - 2 * HOUR_MS, end)]
     else:
@@ -390,6 +398,119 @@ def test_range_limits_inclusive() -> None:
     assert any("brakuje" in n for n in longest.json()["notes"])
 
 
+@pytest.mark.parametrize("strategy", STRATEGIES, ids=lambda s: str(s["type"]) + str(len(s)))
+def test_metrics_cover_period_with_data(strategy: dict[str, object]) -> None:
+    """Audyt E11, P1: dane BTC zaczynają się 5.01 (T0); zakres od 1096 dni przed końcem
+    i zakres od T0 dają ten sam przebieg i te same metryki (CAGR null: dane < 30 dni,
+    czas obsunięcia ≤ okres z danymi), a uwaga podaje okres z danymi."""
+    end = T0 + 9 * DAY + timedelta(hours=1)
+    longest = post(client, body(start=(end - 1096 * DAY).isoformat(), end=end.isoformat(),
+                                strategy=strategy)).json()  # fmt: skip
+    data_only = post(client, body(start=T0.isoformat(), end=end.isoformat(),
+                                  strategy=strategy)).json()  # fmt: skip
+    assert longest["coverage"]["data_start"] == T0.isoformat().replace("+00:00", "Z")
+    assert longest["coverage"]["data_end"] == data_only["coverage"]["data_end"]
+    assert (longest["equity_resolution"], data_only["equity_resolution"]) == ("1d", "1h")
+    for name in ("result", "benchmark"):
+        for key in ("final_capital", "metrics", "trades"):
+            assert longest[name][key] == data_only[name][key]
+        hourly = data_only[name]["equity"]
+        assert longest[name]["equity"][0] == hourly[0]  # krzywa od pierwszej świecy
+        assert all(p in hourly for p in longest[name]["equity"])
+        metrics = longest[name]["metrics"]
+        assert metrics["cagr"] is None
+        assert metrics["max_drawdown_duration_hours"] <= (end - T0) / timedelta(hours=1)
+    note = "Krzywa kapitału i metryki obejmują okres z danymi: od 2026-01-05 00:00 UTC"
+    assert any(note in n for n in longest["notes"]), longest["notes"]
+    assert not any("okres z danymi: od" in n for n in data_only["notes"])
+    for n in longest["notes"]:
+        assert problems(n) == [], n
+
+
+def test_data_ending_before_end_is_described() -> None:
+    """Audyt E11, P1: ETH nie ma świecy 14.01 00:00, więc przy końcu 14.01 01:00 krzywa
+    i metryki kończą się na zamknięciu świecy 13.01 23:00 (= 14.01 00:00)."""
+    end = T0 + 9 * DAY + timedelta(hours=1)
+    got = post(client, body(asset_id=str(asset_public_id("ETH")), end=end.isoformat())).json()
+    assert got["coverage"]["data_start"] == (T0 + DAY).isoformat().replace("+00:00", "Z")
+    assert got["coverage"]["data_end"] == (T0 + 9 * DAY).isoformat().replace("+00:00", "Z")
+    assert ms(got["result"]["equity"][-1]["ts"]) == ms(got["coverage"]["data_end"])
+    text = "od 2026-01-06 00:00 UTC do 2026-01-14 00:00 UTC (zakres testu: od 2026-01-06 00:00 UTC"
+    assert any(text in n for n in got["notes"]), got["notes"]
+
+
+def test_history_shorter_than_warmup_is_described() -> None:
+    """Audyt E11, P4: EMA 3/8 potrzebuje 80 świec historii; od T0 + 1 dzień jest 24."""
+    short = post(client, body(strategy={"type": "ema_cross", "fast": 3, "slow": 8})).json()
+    assert (short["coverage"]["history_bars"], short["coverage"]["history_bars_needed"]) == (24, 80)
+    text = "Przed początkiem testu jest 24 z 80 świec 1 h historii potrzebnej wskaźnikom"
+    assert any(text in n for n in short["notes"]), short["notes"]
+    for n in short["notes"]:
+        assert problems(n) == [], n
+    start = T0 + 4 * DAY  # 96 świec historii ≥ 80
+    ema = {"type": "ema_cross", "fast": 3, "slow": 8}
+    full = post(client, body(start=start.isoformat(), strategy=ema)).json()
+    assert full["coverage"]["history_bars"] == 80
+    assert not any("historii potrzebnej" in n for n in full["notes"])
+    hold = post(client, body()).json()  # kup i trzymaj: bez rozgrzewki
+    assert hold["coverage"]["history_bars_needed"] == 0
+    assert not any("historii potrzebnej" in n for n in hold["notes"])
+
+
+def test_assessments_without_direction_described() -> None:
+    """Audyt E11, P3: oceny są aktualne, ale bez `p_up`; uwaga mówi o ocenie z kierunkiem."""
+    nulls = [AssessmentPoint(p.as_of_ms, p.known_at_ms, None) for p in backtest_points()]
+    data = InMemoryBacktestData(
+        backtest_data().candles(since_ms=0),  # pyright: ignore[reportArgumentType]
+        InMemoryAssessmentSource({Pair("BTC", QUOTE): nulls}),
+    )
+    c = TestClient(create_app(reader(), backtest_data=data, clock=clock))
+    got = post(c, body(strategy={"type": "assessment_threshold"})).json()
+    assert got["coverage"]["decisions_without_assessment"] == got["coverage"]["decisions"]
+    text = "nie było aktualnej oceny łącznej z kierunkiem (brak oceny albo ocena bez p_up)"
+    assert any(text in n for n in got["notes"]), got["notes"]
+
+
+def test_trade_list_capped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Audyt E11, P8: lista transakcji najwyżej `MAX_TRADES_LISTED` pierwszych, metryki ze
+    wszystkich, uwaga o skróceniu."""
+    req = body(strategy={"type": "ema_cross", "fast": 3, "slow": 8, "stop_loss": 0.01,
+                         "take_profit": 0.015})  # fmt: skip
+    full = post(client, req).json()
+    total = full["result"]["metrics"]["trades"]
+    assert total == len(full["result"]["trades"]) > 3
+    assert not any("Lista transakcji" in n for n in full["notes"])
+    monkeypatch.setattr(backtests, "MAX_TRADES_LISTED", 3)
+    capped = post(client, req).json()
+    assert capped["result"]["trades"] == full["result"]["trades"][:3]
+    assert capped["result"]["metrics"] == full["result"]["metrics"]
+    assert capped["benchmark"]["trades"] == full["benchmark"]["trades"]  # 1 transakcja
+    text = f"Lista transakcji pokazuje 3 pierwszych z {total}; metryki obejmują wszystkie"
+    assert any(text in n for n in capped["notes"]), capped["notes"]
+    for n in capped["notes"]:
+        assert problems(n) == [], n
+
+
+def test_time_limit_includes_reading_data() -> None:
+    """Audyt E11, P2: endpoint czyta dane przez `until(deadline)` z limitem całego
+    wywołania, ustalonym przed czytaniem (czekanie na bazę wlicza się do limitu)."""
+    seen: list[float] = []
+    inner = backtest_data()
+
+    class Limited(InMemoryBacktestData):
+        def until(self, deadline: float) -> InMemoryBacktestData:
+            seen.append(deadline)
+            return inner
+
+    data = Limited(inner.candles(since_ms=0))  # pyright: ignore[reportArgumentType]
+    c = TestClient(create_app(reader(), backtest_data=data, clock=clock))
+    before = time.monotonic()
+    assert post(c, body()).status_code == 200
+    after = time.monotonic()
+    assert len(seen) == 1
+    assert before + backtests.TIME_LIMIT_S <= seen[0] <= after + backtests.TIME_LIMIT_S
+
+
 def test_nan_and_infinity_rejected() -> None:
     for text in (
         '{"asset_id":"%s","start":"2026-01-06T00:00:00Z","end":"2026-01-14T00:00:00Z",'
@@ -471,6 +592,9 @@ class Broken:
     def __init__(self, exc: Exception) -> None:
         self.exc = exc
 
+    def until(self, deadline: float) -> Broken:
+        return self
+
     def candles(self, *, since_ms: int) -> RefCandleSource:
         raise self.exc
 
@@ -485,6 +609,9 @@ def test_concurrent_requests_really_limited() -> None:
     inner = backtest_data()
 
     class Slow:
+        def until(self, deadline: float) -> Slow:
+            return self
+
         def candles(self, *, since_ms: int) -> RefCandleSource:
             entered.release()
             assert release.wait(10)

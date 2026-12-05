@@ -288,6 +288,7 @@ class Assessment(Model):
 
 BACKTEST_MAX_DAYS = 1096  # 3 lata z dniem przestępnym
 HOURLY_CURVE_MAX_DAYS = 90  # krzywa kapitału co godzinę do 90 dni, dłużej dziennie
+MAX_TRADES_LISTED = 2000  # lista transakcji w odpowiedzi (audyt E11, P8; ok. 0,75 MB)
 ExitReason = Literal["signal", "stop_loss", "take_profit", "end_of_test"]
 
 
@@ -374,16 +375,29 @@ class BacktestRun(Model):
     final_capital: float
     metrics: BacktestMetrics
     equity: list[EquityPoint]
-    trades: list[BacktestTrade]
+    trades: list[BacktestTrade] = Field(
+        description=f"transakcje w kolejności czasu, najwyżej {MAX_TRADES_LISTED} pierwszych "
+        "(liczba wszystkich: `metrics.trades`; metryki ze wszystkich)"
+    )
 
 
 class BacktestCoverage(Model):
     bars: int = Field(ge=0, description="świece 1 h w zakresie testu")
     missing_bars: int = Field(ge=0, description="godziny zakresu bez świecy (luki w danych)")
     history_bars: int = Field(ge=0, description="świece przed startem (rozgrzewka wskaźników)")
+    history_bars_needed: int = Field(
+        ge=0, description="świece historii potrzebne strategii (rozgrzewka wskaźników)"
+    )
+    data_start: Timestamp = Field(
+        description="otwarcie pierwszej świecy w zakresie: początek krzywej kapitału i metryk"
+    )
+    data_end: Timestamp = Field(
+        description="zamknięcie ostatniej świecy w zakresie: koniec krzywej kapitału i metryk"
+    )
     decisions: int = Field(ge=0)
     decisions_without_assessment: int | None = Field(
-        description="decyzje bez aktualnej oceny łącznej (tylko strategia oceny E9)"
+        description="decyzje bez aktualnej oceny łącznej z kierunkiem: bez oceny albo z oceną "
+        "bez `p_up` (tylko strategia oceny E9)"
     )
 
 
@@ -403,7 +417,8 @@ class Backtest(Model):
     coverage: BacktestCoverage
     result: BacktestRun
     benchmark: BacktestRun = Field(
-        description="wynik odniesienia: cały kapitał w aktywie przez cały zakres, te same koszty"
+        description="wynik odniesienia: cały kapitał w aktywie przez cały okres z danymi, "
+        "te same koszty"
     )
     notes: list[str] = Field(description="uwagi do wyniku (język opisowy)")
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")

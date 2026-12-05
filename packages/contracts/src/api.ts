@@ -403,7 +403,7 @@ export interface components {
          */
         Backtest: {
             asset: components["schemas"]["Asset"];
-            /** @description wynik odniesienia: cały kapitał w aktywie przez cały zakres, te same koszty */
+            /** @description wynik odniesienia: cały kapitał w aktywie przez cały okres z danymi, te same koszty */
             benchmark: components["schemas"]["BacktestRun"];
             costs: components["schemas"]["Costs"];
             coverage: components["schemas"]["BacktestCoverage"];
@@ -451,11 +451,23 @@ export interface components {
              * @description świece 1 h w zakresie testu
              */
             bars: number;
+            /**
+             * Data End
+             * Format: date-time
+             * @description zamknięcie ostatniej świecy w zakresie: koniec krzywej kapitału i metryk
+             */
+            data_end: string;
+            /**
+             * Data Start
+             * Format: date-time
+             * @description otwarcie pierwszej świecy w zakresie: początek krzywej kapitału i metryk
+             */
+            data_start: string;
             /** Decisions */
             decisions: number;
             /**
              * Decisions Without Assessment
-             * @description decyzje bez aktualnej oceny łącznej (tylko strategia oceny E9)
+             * @description decyzje bez aktualnej oceny łącznej z kierunkiem: bez oceny albo z oceną bez `p_up` (tylko strategia oceny E9)
              */
             decisions_without_assessment: number | null;
             /**
@@ -463,6 +475,11 @@ export interface components {
              * @description świece przed startem (rozgrzewka wskaźników)
              */
             history_bars: number;
+            /**
+             * History Bars Needed
+             * @description świece historii potrzebne strategii (rozgrzewka wskaźników)
+             */
+            history_bars_needed: number;
             /**
              * Missing Bars
              * @description godziny zakresu bez świecy (luki w danych)
@@ -548,7 +565,10 @@ export interface components {
             /** Final Capital */
             final_capital: number;
             metrics: components["schemas"]["BacktestMetrics"];
-            /** Trades */
+            /**
+             * Trades
+             * @description transakcje w kolejności czasu, najwyżej 2000 pierwszych (liczba wszystkich: `metrics.trades`; metryki ze wszystkich)
+             */
             trades: components["schemas"]["BacktestTrade"][];
         };
         /** BacktestTrade */

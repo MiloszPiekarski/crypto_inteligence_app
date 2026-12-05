@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import os
+import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -30,6 +31,7 @@ from goatcash.backtest.api import (
     CANDLES_SQL,
     AssessmentPoint,
     AssessmentThreshold,
+    BacktestTimeoutError,
     BuyAndHold,
     EmaCross,
     InMemoryAssessmentSource,
@@ -280,5 +282,24 @@ def test_statement_timeout_is_set(db: tuple[str, str]) -> None:
     try:
         assert data.rows("SHOW statement_timeout", {}) == [("5s",)]
         assert data.rows("SHOW default_transaction_read_only", {}) == [("on",)]
+    finally:
+        data.close()
+
+
+def test_deadline_shortens_query_on_read_only_account(db: tuple[str, str]) -> None:
+    """Audyt E11, P2: limit backtestu skraca zapytanie na koncie tylko do odczytu (bez
+    czekania 5 s), potem sesja wraca do 5 s i połączenie dalej działa."""
+    data = PostgresBacktestData.from_url(db[1])
+    try:
+        limited = data.until(time.monotonic() + 0.3)
+        began = time.monotonic()
+        with pytest.raises(BacktestTimeoutError):
+            limited.rows("SELECT pg_sleep(2)", {})
+        assert time.monotonic() - began < 1.5
+        assert data.rows("SHOW statement_timeout", {}) == [("5s",)]
+        shown = data.until(time.monotonic() + 3).rows("SHOW statement_timeout", {})[0][0]
+        assert shown.endswith("ms"), shown
+        assert 2000 < int(shown[:-2]) <= 3000, shown
+        assert data.rows("SHOW statement_timeout", {}) == [("5s",)]
     finally:
         data.close()

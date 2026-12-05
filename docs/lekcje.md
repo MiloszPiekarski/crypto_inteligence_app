@@ -488,3 +488,45 @@ jak tego unikamy.
   miało serii, a nikt tego nie sprawdził po wdrożeniu → nazwy metryk w pulpitach i alertach
   sprawdzamy w Explore po wdrożeniu, a test `test_counter_functions_use_otlp_counter_names`
   pilnuje, że `rate()`/`increase()` liczymy tylko na nazwach z `_total`.
+
+## E11
+
+- Schemathesis wykrył w `POST /v1/backtests` trzy rozjazdy schematu z walidacją: pole `type`
+  unii strategii nie było w `required` OpenAPI (pydantic daje mu wartość domyślną), liczba
+  całkowita zapisana jako `12.0` była w schemacie poprawna, a walidacja `strict` ją
+  odrzucała, a odpowiedź 400 (niepoprawny JSON) nie była udokumentowana i miała treść po
+  angielsku → schemat i walidacja mają jedno źródło (`_type_required`, `Whole`), każdy kod
+  odpowiedzi jest w `responses(...)`, a nowe komunikaty FastAPI tłumaczymy w `errors.py`.
+- Niezależny fuzzer znalazł też 503 „dane nie są skonfigurowane” przed walidacją ciała
+  (zależność FastAPI liczy się przed walidacją) → kontrolę konfiguracji robimy w funkcji
+  endpointu, a aplikacje testowe Schemathesis dostają dane, żeby fuzzer sprawdzał prawdziwą
+  ścieżkę.
+- Kontrola języka (`fusion.api.problems`) odrzuciła uwagi do wyniku („wyjściu”, „pozycji”,
+  „kup i trzymaj”) → teksty dla użytkownika piszemy od razu opisowo („wynik odniesienia:
+  cały kapitał w aktywie przez cały zakres”) i puszczamy przez kontrolę w teście.
+- Dwa ręczne rachunki w testach były błędne (liczba decyzji bez oceny: ocena z pełnej
+  godziny jest znana 5 min później; liczba punktów krzywej dziennej: pierwszy i ostatni
+  punkt poza północą) → wartość oczekiwaną wyprowadzamy w komentarzu testu krok po kroku
+  i dopiero wtedy porównujemy z wynikiem, a nie dopasowujemy liczby do wyniku.
+- Mutacje przeżyły, dopóki dane testowe nie miały oceny zapisanej po `as_of` (przedatowanej),
+  drugiej pary z tym samym aktywem bazowym ani ocen innego horyzontu → dane do testów
+  filtrów SQL budujemy tak, żeby każdy warunek `WHERE` miał wiersz, który odrzuca, i każdą
+  taką kontrolę sprawdzamy mutacją usunięcia warunku.
+- Gałąź drugiego PR-a powstała na stanie sprzed scalenia pierwszego (squash) → kolejny PR
+  etapu zaczynamy od aktualnego `main` (`git checkout -B … origin/main` i przeniesienie
+  commitów, póki gałąź nie jest wypchnięta; po wypchnięciu tylko `git merge origin/main`).
+- Bramka G9p w PR padła na 502 z Docker Hub przy pobieraniu obrazu `ryuk`, niezwiązanym ze
+  zmianą → przed poprawianiem kodu czytamy log zadania; awarię infrastruktury ponawiamy
+  (`rerun-failed-jobs`) i zapisujemy w raporcie bramki.
+- Audyt wykazał, że metryki liczyły się dla nominalnego zakresu testu, choć dane aktywa
+  zaczynały się później (9 dni danych w zakresie 3 lat dawało CAGR z 3 lat); test przyjmował
+  taki zakres (200, uwaga o lukach), ale nie sprawdzał metryk → przy każdym przypadku
+  brzegowym danych (początek, koniec, luki) test sprawdza także liczby wyniku, a nie tylko
+  kod odpowiedzi.
+- Limit czasu „10 s na wywołanie” był sprawdzany tylko w pętli symulacji, a czekanie na
+  wspólne połączenie i zapytania do bazy nie miały limitu (zmierzone 13,7 i 18,2 s) → limit
+  czasu obejmuje każdy etap wywołania (czekanie na blokadę, zapytanie z `statement_timeout`
+  = pozostały czas), a test używa wolnego źródła, nie `TIME_LIMIT_S = -1`.
+- Granica „koniec ≤ ostatnia pełna godzina” była sprawdzona tylko po stronie włącznej
+  (mutacja „+ 1 h” przeżyła) → każdą granicę testujemy z obu stron: wartość na granicy
+  przechodzi, pierwsza za granicą jest odrzucana.
