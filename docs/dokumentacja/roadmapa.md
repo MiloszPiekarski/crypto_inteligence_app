@@ -25,7 +25,7 @@ i co przechodzi do produktu („Dokończenie w ścieżce produktu”). Kryteria 
 | 5         | E7   | G5p                                       | agenci Trend, Ryzyko i zmienność, Reżim, Historyczny (kNN); 2 punkty odniesienia; Ledger          | G7p          | ✅ zakres pracy (G7p, 01.12.2026)  |
 | 6         | E8   | G5p, G7p                                  | LightGBM: kierunek + kwantyle 24 h, walk-forward, uczciwy raport, bez MLOps                       | G8p          | ✅ zakres pracy (G8p, 02.12.2026)  |
 | 7         | E9   | G7p, G8p                                  | fuzja, ocena ryzyka, komunikaty ostrzegawcze, podpowiedzi z szablonów bez LLM                     | G9p          | ✅ zakres pracy (G9p, 04.12.2026)  |
-| 8         | E11  | G5p, G9p                                  | silnik backtestu, 3 strategie, metryki (zwrot, Sharpe, maks. obsunięcie, trafność)                | G11p         | ⏳ w toku (od 04.12.2026)          |
+| 8         | E11  | G5p, G9p                                  | silnik backtestu, 3 strategie, metryki (zwrot, Sharpe, maks. obsunięcie, trafność)                | G11p         | ✅ zakres pracy (G11p, 05.12.2026) |
 | 9         | E12b | G6p, G9p, G11p                            | panel wyników (wykresy, wskaźniki, agenci, ryzyko, scenariusze ML, ostrzeżenia), test z 3 osobami | G12p         | ⬜                                 |
 
 **Odłożone do ścieżki produktu (⏸, karty bez zmian):** E10, E10a, E11a, E13, E14 (a–c),
@@ -1108,7 +1108,7 @@ Newsy, komunikaty, on-chain → detektor (klastry) → weryfikator → ekstrakto
 
 ## E11. Backtesting i ocena strategii
 
-**Status:** ⏳ w toku (od 04.12.2026; PR 1 `claude/E11-silnik`: #186, PR 2 `claude/E11-api`: #188 (`66ad0e9`), PR 3 `claude/E11-domkniecie`: poprawki audytu i domknięcie) · ścieżka pracy: zakres okrojony, bramka G11p (pełny zakres: ⏸ produkt)
+**Status:** ✅ zakres pracy (G11p zaliczona 05.12.2026, dowód `docs/gates/G11p.passed.json`, raport `docs/gates/G11p.md`; PR-y #186 `35c1964`, #188 `66ad0e9`, #189 `a11709b`) · ⏸ reszta w produkcie (pełna bramka G11)
 
 Etap kończy się, gdy silnik backtestów daje wyniki zgodne z ręcznie przeliczonymi strategiami referencyjnymi, uruchamia ten sam kod agentów co produkcja i ostrzega użytkownika przed przeuczeniem.
 

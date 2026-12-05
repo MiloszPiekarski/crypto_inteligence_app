@@ -125,10 +125,12 @@ w dokumentacji, nigdy po cichu.
   wtedy testy z testcontainers (marker db/migration: Postgres z Timescale i Valkey z Docker
   Hub) działają lokalnie, np. `uv run --frozen pytest -m db …`. Obrazy z ghcr.io są
   zablokowane, więc test Compose (G3) i budowa obrazu platformy działają tylko w CI.
-- api.goatcash.app jest z sesji nieosiągalne: stan staging sprawdzam ja komendami od Ciebie
-  (`curl` + `jq`, bo Cloudflare odrzuca `urllib` Pythona; każda komenda w osobnym bloku,
-  zaczyna się od `cd ~/Documents/Millosz/crypto_app`, z oczekiwanym wynikiem i punktem STOP;
-  macOS: bash 3.2, narzędzia BSD), albo bierzesz wynik z logu workflow.
+- api.goatcash.app bywa z sesji osiągalne przez `curl` (05.12.2026, E11: `GET /v1/assets`
+  i `POST /v1/backtests` z sesji w chmurze, kod 200); jeśli nie jest, stan staging sprawdzam
+  ja komendami od Ciebie (`curl` + `jq`, bo Cloudflare odrzuca `urllib` Pythona; każda
+  komenda w osobnym bloku, zaczyna się od `cd ~/Documents/Millosz/crypto_app`, z oczekiwanym
+  wynikiem i punktem STOP; macOS: bash 3.2, narzędzia BSD), albo bierzesz wynik z logu
+  workflow.
 - `gate-guard` potrafi paść na chwilowym HTTP 502 API GitHuba: najpierw czytasz przyczynę
   w logu joba, potem ponawiasz (`gh api -X POST …/actions/runs/<id>/rerun-failed-jobs`).
 - `make gate G=1` w sesji ma 2 oczekiwane FAIL (klucz age, token w zizmor).

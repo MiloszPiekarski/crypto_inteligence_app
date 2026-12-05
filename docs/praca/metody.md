@@ -532,10 +532,11 @@ nieocenione. Kontrola języka oparta na listach (bez morfologii). Hiperparametry
 na tych samych foldach (lekkie zawyżenie wyników ML). Bez ablacji, udziału Shapleya, Indeksu
 Gotowości i Radaru (produkt).
 
-## 7. Testowanie strategii (E11, G11p) ⏳
+## 7. Testowanie strategii (E11, G11p) ✅
 
-Stan: w toku (od 04.12.2026); kod w PR #186 (silnik, strategie, koszty, metryki) i #188
-(`POST /v1/backtests`, dane z bazy), poprawki audytu w PR 3. Decyzje D1–D14 (decyzje asystenta, zgoda ogólna
+Stan: G11p zaliczona 05.12.2026 (`docs/gates/G11p.md`, dowód CI RUNID na `main`
+`a11709b`); kod w PR #186 (silnik, strategie, koszty, metryki), #188 (`POST /v1/backtests`,
+dane z bazy) i #189 (poprawki niezależnego audytu). Decyzje D1–D14 (decyzje asystenta, zgoda ogólna
 właściciela 04.12.2026): karta E11 w roadmapie. Kod: `goatcash.backtest`.
 
 **Silnik zdarzeniowy.** Backtest jednej pary na świecach 1 h w zakresie [start, end)

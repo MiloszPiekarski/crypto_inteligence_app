@@ -10,7 +10,8 @@ Otwarta platforma analityczna rynku kryptowalut: agenci analityczni, prognozy ro
 w Forecast Ledger, kalibracja i samouczenie z twardymi granicami, a w dalszych etapach
 bot handlowy w trybach o rosnącej autonomii.
 
-> **Status:** etapy **E0–E9** zakończone (bramki G0–G3 i bramki pracy G4p, G5p, G6p, G7p, G8p i G9p zaliczone:
+> **Status:** etapy **E0–E11** zakończone (bramki G0–G3 i bramki pracy G4p, G5p, G6p, G7p, G8p, G9p i G11p zaliczone;
+> E10 odłożony do ścieżki produktu:
 > konta i narzędzia; repozytorium, CI i sekrety; architektura, model danych i kontrakty;
 > infrastruktura staging odtwarzalna od zera, z kopiami i alertami; dane rynkowe: świece 1 h
 > z OKX i Bybit dla 20 par od 2023-01-01, kontrola jakości, detektor luk i cena
@@ -35,11 +36,16 @@ bot handlowy w trybach o rosnącej autonomii.
 > z reguł YAML (jakość danych, reżim paniki, progi VaR i niezgody) oraz komunikaty
 > ostrzegawcze i podpowiedzi z szablonów bez LLM, wyłącznie opisowe i zawsze z informacją, że
 > to nie jest porada inwestycyjna; oceny zapisywane co godzinę na staging ze zdarzeniem
-> `assessment.updated` i udostępniane przez `/v1/assets/{id}/assessment` i przegląd rynku). Etapy od E4 są realizowane w **ścieżce pracy inżynierskiej**
+> `assessment.updated` i udostępniane przez `/v1/assets/{id}/assessment` i przegląd rynku;
+> silnik backtestu zdarzeniowy na `MarketView(as_of)` (decyzja na zamknięciu świecy, wykonanie
+> na otwarciu następnej, SL przed TP) z 3 strategiami (kup i trzymaj, przecięcie EMA ze stałym
+> SL/TP, próg oceny łącznej), kosztami (prowizja i poślizg) i metrykami (CAGR, Sharpe, Sortino,
+> maks. obsunięcie, trafność, profit factor, ekspozycja), zgodny z niezależnym przeliczeniem,
+> bez dostępu do przyszłych danych, udostępniany przez `POST /v1/backtests` z limitami). Etapy od E4 są realizowane w **ścieżce pracy inżynierskiej**
 > (zakres okrojony, bramki pracy `G<nr>p`), a pełny produkt (roadmapa E0–E18) po obronie
 > pracy (ADR-0008). Projekt interfejsu (E12a): persony, 4 zadania kluczowe, mini design
 > system z tokenami dostępnymi przy daltonizmie, makiety z Figma Free każdego widoku
-> i stanu w `docs/praca/gui/`. Następny: **E11** (silnik backtestu, 3 strategie, metryki). Każdy etap kończy się
+> i stanu w `docs/praca/gui/`. Następny: **E12b** (panel wyników: wykresy, wskaźniki, agenci, ryzyko, backtest). Każdy etap kończy się
 > bramką jakości sprawdzaną automatycznie. Bieżący stan: `docs/stan-pracy.md`.
 
 ## Struktura
