@@ -43,25 +43,29 @@ async function wywolaj<T>(zapytanie: () => Promise<Odpowiedz<T>>): Promise<Wynik
 }
 
 const bezCache = { cache: "no-store" } as const;
+/** Limit czasu odczytów: API, które przyjmuje połączenie i nie odpowiada, nie może wieszać
+ * stron ani zbierać otwartych żądań w procesie panelu (recenzja wdrożenia, E12b). */
+const LIMIT_ODCZYTU_MS = 15_000;
+const odczyt = () => ({ ...bezCache, signal: AbortSignal.timeout(LIMIT_ODCZYTU_MS) });
 
 export const pobierzPrzeglad = cache(() =>
-  wywolaj(() => klient().GET("/v1/market/overview", bezCache)),
+  wywolaj(() => klient().GET("/v1/market/overview", odczyt())),
 );
 
 export const pobierzAktywa = cache(() =>
-  wywolaj(() => klient().GET("/v1/assets", { ...bezCache, params: { query: { limit: 200 } } })),
+  wywolaj(() => klient().GET("/v1/assets", { ...odczyt(), params: { query: { limit: 200 } } })),
 );
 
 export const pobierzAktywo = cache((id: string) =>
   wywolaj(() =>
-    klient().GET("/v1/assets/{asset_id}", { ...bezCache, params: { path: { asset_id: id } } }),
+    klient().GET("/v1/assets/{asset_id}", { ...odczyt(), params: { path: { asset_id: id } } }),
   ),
 );
 
 export const pobierzSwiece = cache((id: string, timeframe: Timeframe, limit = 200) =>
   wywolaj(() =>
     klient().GET("/v1/assets/{asset_id}/candles", {
-      ...bezCache,
+      ...odczyt(),
       params: { path: { asset_id: id }, query: { timeframe, limit } },
     }),
   ),
@@ -70,7 +74,7 @@ export const pobierzSwiece = cache((id: string, timeframe: Timeframe, limit = 20
 export const pobierzWskazniki = cache((id: string, timeframe: Timeframe) =>
   wywolaj(() =>
     klient().GET("/v1/assets/{asset_id}/indicators", {
-      ...bezCache,
+      ...odczyt(),
       params: { path: { asset_id: id }, query: { timeframe, limit: 200 } },
     }),
   ),
@@ -79,7 +83,7 @@ export const pobierzWskazniki = cache((id: string, timeframe: Timeframe) =>
 export const pobierzOcene = cache((id: string) =>
   wywolaj(() =>
     klient().GET("/v1/assets/{asset_id}/assessment", {
-      ...bezCache,
+      ...odczyt(),
       params: { path: { asset_id: id }, query: { horizon: "1d" } },
     }),
   ),
@@ -88,17 +92,17 @@ export const pobierzOcene = cache((id: string) =>
 export const pobierzDowody = cache((id: string) =>
   wywolaj(() =>
     klient().GET("/v1/assets/{asset_id}/evidence", {
-      ...bezCache,
+      ...odczyt(),
       params: { path: { asset_id: id }, query: { horizon: "1d", limit: 50 } },
     }),
   ),
 );
 
-export const pobierzAgentow = cache(() => wywolaj(() => klient().GET("/v1/agents", bezCache)));
+export const pobierzAgentow = cache(() => wywolaj(() => klient().GET("/v1/agents", odczyt())));
 
 export const pobierzMetryki = cache((name: string) =>
   wywolaj(() =>
-    klient().GET("/v1/agents/{name}/metrics", { ...bezCache, params: { path: { name } } }),
+    klient().GET("/v1/agents/{name}/metrics", { ...odczyt(), params: { path: { name } } }),
   ),
 );
 

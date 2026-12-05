@@ -5,7 +5,8 @@
 #      Caddy (TLS), stanza pgBackRest i kopia (repozytorium lokalne zamiast R2);
 #   2. Postgres 17 z TimescaleDB i pgvector, Valkey z AOF, eksportery odpowiadają, metryka kopii;
 #   3. wdrożenie celowo zepsutego obrazu: deploy.sh kończy się błędem i wraca do poprzedniego
-#      obrazu (automatyczny rollback), a /v1/health dalej odpowiada;
+#      obrazu (automatyczny rollback), a /v1/health dalej odpowiada; to samo dla zepsutego
+#      obrazu panelu (E12b);
 #   4. nowy serwer (F-01): wolumen bazy usunięty, deploy.sh odtwarza bazę z kopii (repozytorium
 #      kopii poza wolumenem bazy, jak R2) i dane sprzed kopii są na miejscu.
 # Telemetria idzie na nieistniejący adres (bez kluczy Grafana w CI); kolektor ma być zdrowy.
@@ -16,7 +17,9 @@ PROJECT="g3cs$$"
 GOOD="sha-0000000000000000000000000000000000000001"
 BAD="sha-0000000000000000000000000000000000000002"
 PINNED_IMG="sha-0000000000000000000000000000000000000003"
+BAD_WEB="sha-0000000000000000000000000000000000000004"
 REPO_IMAGE="ghcr.io/miloszpiekarski/goatcash-platform"
+WEB_IMAGE="ghcr.io/miloszpiekarski/goatcash-web"
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
 fail() { echo "  FAIL $*" >&2; exit 1; }
 ok() { echo "  PASS $*"; }
@@ -36,7 +39,9 @@ dc() { (cd "$WORK/compose" && GOATCASH_IMAGE_TAG="${TAG:-$GOOD}" docker compose 
 cleanup() {
   dc run --rm --no-deps -T --entrypoint sh postgres -c 'rm -rf /test-repo/*' >/dev/null 2>&1 || true
   dc down -v --remove-orphans >/dev/null 2>&1 || true
-  docker image rm "$REPO_IMAGE:$GOOD" "$REPO_IMAGE:$BAD" "$REPO_IMAGE:$PINNED_IMG" >/dev/null 2>&1 || true
+  docker image rm "$REPO_IMAGE:$GOOD" "$REPO_IMAGE:$BAD" "$REPO_IMAGE:$PINNED_IMG" \
+    "$REPO_IMAGE:$BAD_WEB" "$WEB_IMAGE:$GOOD" "$WEB_IMAGE:$BAD" "$WEB_IMAGE:$PINNED_IMG" \
+    "$WEB_IMAGE:$BAD_WEB" >/dev/null 2>&1 || true
   rm -rf "$WORK" || true
 }
 trap cleanup EXIT
@@ -46,6 +51,14 @@ docker build -q -f services/platform/Dockerfile -t "$REPO_IMAGE:$GOOD" . >/dev/n
 # Zepsuty obraz: bez serwera HTTP (api nie przejdzie healthchecku).
 printf 'FROM %s\nUSER root\nRUN rm /app/.venv/bin/uvicorn\nUSER goatcash\n' "$REPO_IMAGE:$GOOD" |
   docker build -q -t "$REPO_IMAGE:$BAD" - >/dev/null
+# E12b: obraz panelu z repo pod każdym tagiem wdrożeń platformy; pod tagiem BAD_WEB dobra
+# platforma i zepsuty panel (serwer kończy pracę zaraz po starcie).
+docker build -q -f apps/web/Dockerfile -t "$WEB_IMAGE:$GOOD" . >/dev/null
+docker tag "$WEB_IMAGE:$GOOD" "$WEB_IMAGE:$BAD"
+docker tag "$WEB_IMAGE:$GOOD" "$WEB_IMAGE:$PINNED_IMG"
+docker tag "$REPO_IMAGE:$GOOD" "$REPO_IMAGE:$BAD_WEB"
+printf 'FROM %s\nCMD ["node", "-e", "process.exit(1)"]\n' "$WEB_IMAGE:$GOOD" |
+  docker build -q -t "$WEB_IMAGE:$BAD_WEB" - >/dev/null
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=api.goatcash.app" \
   -addext "subjectAltName=DNS:api.goatcash.app,DNS:app.goatcash.app" \
   -keyout "$WORK/tls/origin.key" -out "$WORK/tls/origin.pem" >/dev/null 2>&1
@@ -61,11 +74,12 @@ echo "GOATCASH_DATABASE_URL=postgresql+psycopg://postgres:$PW@postgres:5432/post
 printf 'GRAFANA_OTLP_ENDPOINT=http://127.0.0.1:9\nGRAFANA_OTLP_INSTANCE_ID=0\nGRAFANA_OTLP_TOKEN=test\n' > "$WORK/compose/env/otel.env"
 printf 'DATA_SOURCE_URI=postgres:5432/postgres?sslmode=disable\nDATA_SOURCE_USER=goatcash_monitor\nDATA_SOURCE_PASS=mon-%s\n' "$$" \
   > "$WORK/compose/env/postgres-exporter.env"
-ok "obraz $GOOD, zepsuty $BAD, certyfikat i pliki .env"
+ok "obrazy platformy i panelu $GOOD, zepsute $BAD i $BAD_WEB, certyfikat i pliki .env"
 
 echo "== wdrożenie deploy.sh $GOOD"
 "$WORK/compose/deploy.sh" "$GOOD" > "$WORK/deploy1.log" 2>&1 || { tail -40 "$WORK/deploy1.log" >&2; fail "deploy.sh $GOOD"; }
 grep -q "test dymny: OK" "$WORK/deploy1.log" || fail "brak testu dymnego w deploy.sh"
+grep -q "test dymny panelu: OK" "$WORK/deploy1.log" || fail "brak testu dymnego panelu w deploy.sh"
 [ "$(cat "$WORK/compose/.image-tag")" = "$GOOD" ] || fail ".image-tag po wdrożeniu"
 ok "deploy.sh: migracje, healthchecki, test dymny przez Caddy (TLS)"
 # E6: hasło konta api powstało na serwerze (plik 600, tylko [0-9a-f]), nie z repo.
@@ -87,11 +101,66 @@ grep -Eq '^PGPASSWORD=[0-9a-f]{48}$' "$WR" || fail "env/worker-db.env: niepopraw
 grep -q "hasło konta worker: utworzone" "$WORK/deploy1.log" || fail "brak komunikatu o utworzeniu hasła worker"
 WR_SUM="$(sha256sum "$WR")"
 
-for s in postgres valkey api ingest worker caddy otel-collector; do
+for s in postgres valkey api web ingest worker caddy otel-collector; do
   state="$(docker inspect -f '{{.State.Health.Status}}' "$(dc ps -q "$s")")"
   [ "$state" = healthy ] || fail "usługa $s: $state"
 done
-ok "healthchecki: postgres, valkey, api, ingest, worker, caddy, otel-collector"
+ok "healthchecki: postgres, valkey, api, web, ingest, worker, caddy, otel-collector"
+# E12b: panel przez Caddy (TLS): strona główna z informacją o braku porady, CSP z nonce
+# i HSTS; kontener bez uprawnień roota, z systemem plików tylko do odczytu, bez dostępu do
+# bazy i Valkey (nie jest w sieci backend) i bez wyjścia do internetu; z api rozmawia przez
+# wewnętrzną sieć front.
+app_get() { curl -sS -k --max-time 15 --resolve "app.goatcash.app:$PORT:127.0.0.1" "$@"; }
+PAGE="$(app_get "https://app.goatcash.app:$PORT/")" || fail "panel: strona główna przez Caddy"
+grep -q "To nie jest porada inwestycyjna" <<<"$PAGE" || fail "panel: brak informacji o braku porady"
+grep -q "<h1[^>]*>Przegląd rynku</h1>" <<<"$PAGE" || fail "panel: brak nagłówka Przegląd rynku"
+HEAD="$(app_get -o /dev/null -D - "https://app.goatcash.app:$PORT/" | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
+grep -q "^http/[0-9.]* 200" <<<"$HEAD" || fail "panel: kod inny niż 200"
+grep -Eq "^content-security-policy: .*script-src 'self' 'nonce-[a-z0-9+/=]+' 'strict-dynamic'" <<<"$HEAD" \
+  || fail "panel: brak CSP z nonce"
+grep -q "^strict-transport-security: max-age=31536000; includesubdomains" <<<"$HEAD" || fail "panel: brak HSTS"
+grep -q "^x-content-type-options: nosniff" <<<"$HEAD" || fail "panel: brak X-Content-Type-Options"
+if grep -Eq "^(server|x-powered-by):" <<<"$HEAD"; then fail "panel: nagłówek Server albo X-Powered-By"; fi
+CODE="$(app_get -o /dev/null -w '%{http_code}' "https://app.goatcash.app:$PORT/metody")"
+[ "$CODE" = 200 ] || fail "panel: /metody kod $CODE"
+CODE="$(app_get -o /dev/null -w '%{http_code}' "https://app.goatcash.app:$PORT/nie-ma-takiej-strony")"
+[ "$CODE" = 404 ] || fail "panel: nieistniejąca strona kod $CODE"
+ok "panel przez Caddy: strona główna z informacją o braku porady, CSP z nonce, HSTS, 404"
+[ "$(dc exec -T web id -u)" = 10001 ] || fail "web: proces nie działa jako uid 10001"
+if dc exec -T web sh -c 'touch /app/proba' 2>/dev/null; then fail "web: system plików do zapisu"; fi
+web_node() { dc exec -T web node -e "$1"; }
+for host in postgres valkey; do
+  out="$(web_node "require('node:dns').lookup('$host', (e) => console.log(e ? 'brak' : 'jest'))")"
+  [ "$out" = brak ] || fail "web: widzi usługę $host (powinien być poza siecią backend)"
+done
+out="$(web_node "fetch('http://api:8000/v1/health').then(async (r) => console.log(r.status, await r.text()))")"
+grep -q '^200 .*"status":"ok"' <<<"$out" || fail "web: nie łączy się z api ($out)"
+[ -z "$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(dc ps -q web)" | grep -Ei 'PASSWORD|SECRET|TOKEN|DATABASE' || true)" ] \
+  || fail "web: zmienne środowiska z sekretami"
+# Sieć front jest wewnętrzna: web i api nie mają wyjścia do internetu (połączenie TCP z adresem
+# publicznym nie może się udać); z kontenera kolektora (sieć egress) to samo połączenie działa,
+# więc test nie przechodzi tylko dlatego, że runner nie ma sieci.
+tcp_probe="const s=require('node:net').connect({host:'1.1.1.1',port:443,timeout:4000});s.on('connect',()=>{console.log('jest');process.exit(0)});for(const e of ['error','timeout'])s.on(e,()=>{console.log('brak');process.exit(0)})"
+[ "$(web_node "$tcp_probe")" = brak ] || fail "web: ma wyjście do internetu"
+out="$(dc exec -T api python -c "
+import socket
+try:
+    socket.create_connection(('1.1.1.1', 443), timeout=4).close(); print('jest')
+except OSError:
+    print('brak')")"
+[ "$out" = brak ] || fail "api: ma wyjście do internetu"
+if curl -sS -o /dev/null --max-time 6 https://1.1.1.1/ 2>/dev/null; then
+  ok "web i api: bez wyjścia do internetu (runner ma internet, więc wynik jest miarodajny)"
+else
+  echo "  UWAGA runner bez internetu: brak wyjścia z web i api niepotwierdzony porównaniem"
+fi
+head -c 1500000 /dev/zero > "$WORK/duze.bin"
+CODE="$(app_get -o /dev/null -w '%{http_code}' -X POST -H 'content-type: text/plain' \
+  --data-binary "@$WORK/duze.bin" "https://app.goatcash.app:$PORT/laboratorium" || true)"
+[ "$CODE" = 413 ] || fail "panel: ciało 1,5 MB nie zostało odrzucone przez Caddy (kod $CODE)"
+CODE="$(app_get -o /dev/null -w '%{http_code}' "https://app.goatcash.app:$PORT/zdrowie-panelu")"
+[ "$CODE" = 200 ] || fail "panel: /zdrowie-panelu kod $CODE"
+ok "web: uid 10001, system plików tylko do odczytu, bez sieci backend i bez sekretów, api osiągalne, limit ciała 1 MB"
 # ingest w teście wstrzymany (bez zapytań do giełd z CI), ale połączony z bazą kontem
 # goatcash_ingest (#141, #155).
 # Log najpierw do zmiennej: `dc logs | grep -q` z pipefail pada przez SIGPIPE, gdy grep skończy
@@ -266,6 +335,29 @@ done
 [ "$spans" -gt 0 ] || fail "kolektor nie przyjął śladów z api (otelcol_receiver_accepted_spans = $spans)"
 ok "ślady: kolektor przyjął $spans spanów z api (OTLP)"
 
+# Recenzja wdrożenia web (E12b): zmiana Caddyfile na działającym stosie musi dotrzeć do Caddy
+# (plik jest montowany, Caddy ma `admin off`); bez etykiety ze skrótem pliku w compose.yaml
+# kolejne wdrożenie zostawiało stary kontener ze starą konfiguracją.
+echo "== ponowne wdrożenie ze zmienionym Caddyfile"
+CADDY_BEFORE="$(dc ps -q caddy)"
+python3 - "$WORK/compose/caddy/Caddyfile" <<'PY'
+import pathlib, sys
+
+path = pathlib.Path(sys.argv[1])
+text = path.read_text(encoding="utf-8")
+marker = 'X-Content-Type-Options "nosniff"'
+assert text.count(marker) == 1
+path.write_text(text.replace(marker, marker + '\n\t\tX-Goatcash-Test "zmiana"'), encoding="utf-8")
+PY
+"$WORK/compose/deploy.sh" "$GOOD" > "$WORK/deploy1c.log" 2>&1 || { tail -40 "$WORK/deploy1c.log" >&2; fail "deploy.sh po zmianie Caddyfile"; }
+[ "$(dc ps -q caddy)" != "$CADDY_BEFORE" ] || fail "zmiana Caddyfile nie odtworzyła kontenera caddy"
+HEAD="$(app_get -o /dev/null -D - "https://app.goatcash.app:$PORT/" | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
+grep -q "^x-goatcash-test: zmiana" <<<"$HEAD" || fail "Caddy nie wczytał zmienionego Caddyfile"
+CADDY_BEFORE="$(dc ps -q caddy)"
+"$WORK/compose/deploy.sh" "$GOOD" > "$WORK/deploy1d.log" 2>&1 || { tail -40 "$WORK/deploy1d.log" >&2; fail "deploy.sh bez zmian"; }
+[ "$(dc ps -q caddy)" = "$CADDY_BEFORE" ] || fail "wdrożenie bez zmiany Caddyfile odtworzyło kontener caddy"
+ok "zmiana Caddyfile: kolejne wdrożenie odtwarza caddy i nowa konfiguracja działa; bez zmiany kontener zostaje"
+
 echo "== rollback: wdrożenie zepsutego obrazu $BAD"
 if "$WORK/compose/deploy.sh" "$BAD" > "$WORK/deploy2.log" 2>&1; then fail "deploy.sh zepsutego obrazu zakończył się sukcesem"; fi
 grep -q "ROLLBACK do $GOOD" "$WORK/deploy2.log" || { tail -30 "$WORK/deploy2.log" >&2; fail "brak rollbacku"; }
@@ -275,6 +367,16 @@ running="$(docker inspect -f '{{.Config.Image}}' "$(dc ps -q api)")"
 HEALTH="$(curl -fsS -k --resolve "api.goatcash.app:$PORT:127.0.0.1" "https://api.goatcash.app:$PORT/v1/health")" || fail "/v1/health po rollbacku"
 grep -q '"status":"ok"' <<<"$HEALTH" || fail "/v1/health po rollbacku: $HEALTH"
 ok "zepsuty obraz: deploy.sh kod błędu, automatyczny powrót do $GOOD, /v1/health ok"
+# E12b: dobra platforma i zepsuty panel: wdrożenie też musi się cofnąć.
+echo "== rollback: wdrożenie zepsutego obrazu panelu $BAD_WEB"
+if "$WORK/compose/deploy.sh" "$BAD_WEB" > "$WORK/deploy2w.log" 2>&1; then fail "deploy.sh zepsutego panelu zakończył się sukcesem"; fi
+grep -q "ROLLBACK do $GOOD" "$WORK/deploy2w.log" || { tail -30 "$WORK/deploy2w.log" >&2; fail "brak rollbacku panelu"; }
+[ "$(cat "$WORK/compose/.image-tag")" = "$GOOD" ] || fail ".image-tag po rollbacku panelu"
+running="$(docker inspect -f '{{.Config.Image}}' "$(dc ps -q web)")"
+[ "$running" = "$WEB_IMAGE:$GOOD" ] || fail "po rollbacku panelu działa $running"
+PAGE="$(app_get "https://app.goatcash.app:$PORT/")" || fail "panel po rollbacku"
+grep -q "To nie jest porada inwestycyjna" <<<"$PAGE" || fail "panel po rollbacku: brak strony"
+ok "zepsuty panel: deploy.sh kod błędu, automatyczny powrót do $GOOD, panel odpowiada"
 [ "$(sha256sum "$AR")" = "$AR_SUM" ] || fail "kolejne wdrożenie zmieniło hasło konta api"
 [ "$(sha256sum "$IR")" = "$IR_SUM" ] || fail "kolejne wdrożenie zmieniło hasło konta ingest"
 [ "$(sha256sum "$WR")" = "$WR_SUM" ] || fail "kolejne wdrożenie zmieniło hasło konta worker"

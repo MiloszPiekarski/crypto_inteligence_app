@@ -2,7 +2,8 @@
 # scripts/ci/zmiany.sh: które joby CI potrzebne w tym przebiegu (ADR-0008, punkt 7).
 # W PR (EVENT=pull_request, BASE = commit bazy) patrzy na zmienione pliki:
 # - obrazy (build i Trivy amd64 i arm64): tylko przy zmianie Dockerfile, .dockerignore,
-#   pyproject.toml, uv.lock albo ci.yml;
+#   pyproject.toml, uv.lock, zależności Node (package.json, pnpm-lock.yaml,
+#   pnpm-workspace.yaml; obraz panelu, E12b), konfiguracji budowania panelu albo ci.yml;
 # - macOS (bramki z bash 3.2 i narzędziami BSD): tylko przy zmianie *.sh, Makefile,
 #   scripts/, gates/, infra/ albo ci.yml.
 # Na main, przy ręcznym uruchomieniu i przy każdym błędzie: wszystko (bezpieczna strona).
@@ -17,7 +18,10 @@ if [ "${EVENT:-}" = "pull_request" ]; then
   macos=false
   while IFS= read -r f; do
     case "$f" in
-      Dockerfile | */Dockerfile | .dockerignore | */.dockerignore | pyproject.toml | */pyproject.toml | uv.lock | .github/workflows/ci.yml)
+      Dockerfile | */Dockerfile | .dockerignore | */.dockerignore | *.dockerignore | pyproject.toml | */pyproject.toml | uv.lock | .github/workflows/ci.yml)
+        obrazy=true
+        ;;
+      package.json | */package.json | pnpm-lock.yaml | pnpm-workspace.yaml | apps/web/next.config.ts)
         obrazy=true
         ;;
     esac

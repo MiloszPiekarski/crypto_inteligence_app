@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { BTC, scenariusz, zapiszTekst } from "./pomoc";
+import { BTC, scenariusz, zadaniaApi, zapiszTekst } from "./pomoc";
 
 test.afterAll(async () => scenariusz("dane"));
 
@@ -159,4 +159,16 @@ test("ustawienie systemu „ogranicz ruch” wyłącza animacje domyślnie", asy
     await page.locator(".moneta__krazek").evaluate((el) => getComputedStyle(el).animationName),
   ).toBe("none");
   await kontekst.close();
+});
+
+test("kontrola procesu: /zdrowie-panelu odpowiada 200 bez pytania API (healthcheck kontenera)", async ({
+  request,
+}) => {
+  await scenariusz("blad");
+  const przed = (await zadaniaApi()).length;
+  const odp = await request.get("/zdrowie-panelu");
+  expect(odp.status()).toBe(200);
+  expect(await odp.text()).toBe("ok\n");
+  expect(odp.headers()["cache-control"]).toBe("no-store");
+  expect((await zadaniaApi()).length).toBe(przed);
 });

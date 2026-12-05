@@ -167,7 +167,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [platform, executor]
+        # E12b: obraz panelu (proces web) ma Dockerfile w apps/web.
+        include:
+          - service: platform
+            dockerfile: services/platform/Dockerfile
+          - service: executor
+            dockerfile: services/executor/Dockerfile
+          - service: web
+            dockerfile: apps/web/Dockerfile
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -180,7 +187,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: services/${{ matrix.service }}/Dockerfile
+          file: ${{ matrix.dockerfile }}
           platforms: linux/amd64
           load: true
           tags: goatcash-${{ matrix.service }}:scan
@@ -200,7 +207,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: services/${{ matrix.service }}/Dockerfile
+          file: ${{ matrix.dockerfile }}
           platforms: linux/arm64
           load: true
           tags: goatcash-${{ matrix.service }}:scan-arm64
@@ -226,7 +233,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: services/${{ matrix.service }}/Dockerfile
+          file: ${{ matrix.dockerfile }}
           platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           tags: ${{ env.IMAGE }}:sha-${{ github.sha }}
