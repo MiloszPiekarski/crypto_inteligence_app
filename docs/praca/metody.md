@@ -534,7 +534,7 @@ Gotowości i Radaru (produkt).
 
 ## 7. Testowanie strategii (E11, G11p) ✅
 
-Stan: G11p zaliczona 05.12.2026 (`docs/gates/G11p.md`, dowód CI RUNID na `main`
+Stan: G11p zaliczona 05.12.2026 (`docs/gates/G11p.md`, dowód CI 47471410939 na `main`
 `d38df19`); kod w PR #186 (silnik, strategie, koszty, metryki), #188 (`POST /v1/backtests`,
 dane z bazy) i #189 (poprawki niezależnego audytu). Decyzje D1–D14 (decyzje asystenta, zgoda ogólna
 właściciela 04.12.2026): karta E11 w roadmapie. Kod: `goatcash.backtest`.
