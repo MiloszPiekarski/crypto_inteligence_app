@@ -43,7 +43,9 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   **#189** (`a11709b`): wszystkie poprawki audytu (metryki z okresu z danymi, limit czasu
   z czytaniem danych, uwagi, lista transakcji ≤ 2000), G11p w `ci-ok`, dokumentacja
   zamknięcia; mutacje poprawek 15/16 (1 równoważna, kod uproszczony).
-  `deploy-staging` zielone po #186, #188 i #189. **NIESPRAWDZONE:** `POST /v1/backtests`
+  **#190**: limit czasu joba testów 30 min (po #189 job „3 testy” przekroczył 20 min przy
+  zielonych testach, `ci-ok` czerwone, wdrożenie wstrzymane).
+  `deploy-staging` zielone po #186, #188 i #190. **NIESPRAWDZONE:** `POST /v1/backtests`
   na prawdziwych danych staging (wywołanie z poza sesji; D9: poza dowodem).
   **Czeka na właściciela (opcjonalnie):** reguła limitu w Cloudflare dla
   `POST /v1/backtests` (D13: na razie bez niej).
