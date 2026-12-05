@@ -21,7 +21,7 @@ import {
   pobierzWskazniki,
 } from "@/lib/api";
 import { jakoscDanych, KOLEJNOSC_AGENTOW } from "@/lib/etykiety";
-import { cena, czasUTC } from "@/lib/format";
+import { cena, czasUTC, godzinaUTC, koniecSwiecy } from "@/lib/format";
 import { czyAktualna, historiaDoOceny } from "@/lib/ocena";
 import type { Timeframe } from "@/lib/typy";
 import { swieceRosnaco } from "@/lib/wykresy";
@@ -103,7 +103,8 @@ export default async function StronaAktywa({ params, searchParams }: Props) {
               <ZmianaProcentowa wartosc={wiersz.change_24h} />
             </p>
             <p className="drugorzedny">
-              Dane: {jakoscDanych(wiersz.dq_status)} · ostatnia świeca {czasUTC(wiersz.ts)}
+              Dane: {jakoscDanych(wiersz.dq_status)} · ostatnia świeca {czasUTC(wiersz.ts)}–
+              {godzinaUTC(koniecSwiecy(wiersz.ts))}
             </p>
           </>
         ) : (

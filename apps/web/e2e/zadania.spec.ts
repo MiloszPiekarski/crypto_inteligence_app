@@ -18,8 +18,12 @@ test("Z1: jak wygląda dziś rynek", async ({ page }) => {
   );
   await expect(page.getByTestId("karta-rezim")).toContainText("wysoka zmienność");
   await expect(page.getByTestId("karta-jakosc")).toContainText("20/20");
-  await expect(page.getByText(/^Stan na \d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC/)).toBeVisible();
-  await expect(page.getByTestId("czas-danych")).toHaveText(/^Dane: \d{2}:00 UTC$/);
+  await expect(
+    page.getByText(
+      /^Stan na \d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC \(koniec ostatniej pełnej świecy 1 h, \d{2}:00 UTC–\d{2}:00 UTC\)$/,
+    ),
+  ).toBeVisible();
+  await expect(page.getByTestId("czas-danych")).toHaveText(/^Dane do \d{2}:00 UTC$/);
   // scena: 20 słupków, koza na liderze, najechanie pokazuje szczegóły pary
   const gran = page.getByTestId("gran-rynku");
   await expect(gran.locator("a.szczyt")).toHaveCount(20);
@@ -80,7 +84,9 @@ test("Z2: co mówią agenci o tym aktywie i dlaczego", async ({ page }) => {
   await expect(trend).toContainText("Kiedy dowód traci ważność: Dowód traci ważność po 24 h");
   await expect(trend).toContainText(/Dane do\d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC/);
   // zgodność agentów
-  await expect(page.getByTestId("lina-agentow")).toContainText("rozrzut: 8,2 pkt proc.");
+  await expect(page.getByTestId("lina-agentow")).toContainText(
+    "odchylenie standardowe szans agentów: 8,2 pkt proc.",
+  );
   await expect(page.getByTestId("lina-agentow")).toContainText("ocena łączna 52%");
   // wykres ceny: narysowany, przełącznik interwału, wskaźniki, dane w tabeli
   await expect(page.getByTestId("wykres-ceny").locator("canvas").first()).toBeVisible();

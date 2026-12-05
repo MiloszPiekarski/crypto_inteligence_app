@@ -340,8 +340,10 @@
   transform: rotateY(198deg) rotateX(12deg);
 }
 
+/* Jeden obrót po wejściu na stronę (audyt E12b, nr 18): moneta kręcąca się bez przerwy
+   nie niosła informacji, gdy „blisko rzutu monetą” miały wszystkie aktywa. */
 .moneta--rzut .moneta__krazek {
-  animation: rzut 3.2s linear infinite;
+  animation: rzut 3.2s linear 1;
 }
 
 @keyframes rzut {
@@ -573,8 +575,15 @@
   animation-delay: calc(var(--i) * 90ms);
 }
 
-.wyscig__koza--start {
-  opacity: 0.55;
+.wyscig__nie-dotyczy {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 0 var(--odstep-2);
+  font-size: var(--rozmiar-xs);
+  color: var(--kolor-tekst-drugorzedny);
+  background: var(--kolor-powierzchnia);
 }
 
 @keyframes bieg {

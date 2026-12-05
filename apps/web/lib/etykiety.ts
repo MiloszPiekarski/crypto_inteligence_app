@@ -46,9 +46,16 @@ export function czyOdniesienie(nazwa: string): boolean {
 
 /** Zamienia techniczne nazwy agentów w tekście z API na etykiety (E9, D9). */
 export function zEtykietamiAgentow(tekst: string): string {
-  return tekst.replace(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)*\b/g, (slowo) =>
-    slowo in AGENCI ? agent(slowo) : slowo,
-  );
+  return tekst
+    .replace(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)*\b/g, (slowo) =>
+      slowo in AGENCI ? agent(slowo) : slowo,
+    )
+    .replace(/\bbez p_up\b/g, "bez szansy wzrostu")
+    .replace(/\bp_up\b/g, "szansa wzrostu")
+    .replace(/\(status: ([a-z_]+)\)/g, (calosc, kod: string) =>
+      // statusy jakości danych z komunikatów API słowami (audyt E12b, nr 19)
+      kod in DQ ? `(stan danych: ${DQ[kod as DqStatus]})` : calosc,
+    );
 }
 
 const REZIMY: Record<string, string> = {

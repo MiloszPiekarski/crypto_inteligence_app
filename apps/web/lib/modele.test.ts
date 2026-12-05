@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { agent, jakoscDanych, rezim, zEtykietamiAgentow } from "@/lib/etykiety";
 import { opisaneFakty } from "@/lib/fakty";
+import { koniecSwiecy } from "@/lib/format";
 import { domyslne, liczbaZPola, sprawdz } from "@/lib/laboratorium";
 import { bezRozliczen, podsumowanieMetod, wierszeMetod } from "@/lib/metody";
 import {
@@ -37,6 +38,11 @@ describe("etykiety zamiast nazw technicznych (przekazane z E9)", () => {
     expect(zEtykietamiAgentow("Ocena bez agenta: historical (brak dowodu).")).toBe(
       "Ocena bez agenta: Historyczny (analogie) (brak dowodu).",
     );
+    expect(
+      zEtykietamiAgentow("Dane rynkowe pary BTC/USDT są nieaktualne (status: stale), więc …"),
+    ).toBe("Dane rynkowe pary BTC/USDT są nieaktualne (stan danych: nieaktualne), więc …");
+    expect(zEtykietamiAgentow("(status: degraded)")).toBe("(stan danych: niepełne)");
+    expect(zEtykietamiAgentow("(status: nieznany)")).toBe("(status: nieznany)");
     expect(zEtykietamiAgentow("Agenci trend, ml_forecaster i risk.")).toBe(
       "Agenci Trend, Model ML i Ryzyko i zmienność.",
     );
@@ -327,5 +333,23 @@ describe("historia pod stożek scenariuszy (audyt E12b, nr 2)", () => {
     expect(historiaDoOceny(zLuka, new Date(t0 + 80 * H).toISOString())).toBeNull();
     expect(historiaDoOceny(swiece, "nie-data")).toBeNull();
     expect(historiaDoOceny([], new Date(t0).toISOString())).toBeNull();
+  });
+});
+
+describe("aktualność oceny (audyt E12b, nr 14)", () => {
+  const teraz = new Date("2026-12-05T12:00:00Z");
+  it("2 h wstecz tak, więcej nie; z przyszłości nie (poza 5 min tolerancji zegara)", () => {
+    expect(czyAktualna("2026-12-05T10:00:00Z", teraz)).toBe(true);
+    expect(czyAktualna("2026-12-05T09:59:59Z", teraz)).toBe(false);
+    expect(czyAktualna("2026-12-05T12:04:00Z", teraz)).toBe(true);
+    expect(czyAktualna("2026-12-05T13:00:00Z", teraz)).toBe(false);
+    expect(czyAktualna("zła data", teraz)).toBe(false);
+  });
+});
+
+describe("koniec świecy (audyt E12b, nr 13)", () => {
+  it("świeca 15:00 kończy się o 16:00 UTC", () => {
+    expect(koniecSwiecy("2026-12-05T15:00:00Z")).toBe("2026-12-05T16:00:00.000Z");
+    expect(koniecSwiecy("2026-12-05T20:00:00Z", 4)).toBe("2026-12-06T00:00:00.000Z");
   });
 });

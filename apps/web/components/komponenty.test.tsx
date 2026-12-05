@@ -8,7 +8,7 @@ import { KartaOceny } from "@/components/KartaOceny";
 import { KartyPodsumowania } from "@/components/KartyPodsumowania";
 import { KomunikatOstrzegawczy } from "@/components/KomunikatOstrzegawczy";
 import { KozaRezimu } from "@/components/KozaRezimu";
-import { LinaAgentow, zakresLiny } from "@/components/LinaAgentow";
+import { LinaAgentow, poziomyPodpisow, zakresLiny } from "@/components/LinaAgentow";
 import { PasekRyzyka } from "@/components/PasekRyzyka";
 import { StanBledu, StanBrakDanych, StanLadowania, StanPusty } from "@/components/Stany";
 import { Stopka, ZRODLA_DANYCH } from "@/components/Stopka";
@@ -327,7 +327,7 @@ describe("karta agenta", () => {
     const karta = screen.getByTestId("agent-trend");
     expect(karta.textContent).toContain("Szansa wzrostu w 24 h według tego agenta: 53%.");
     expect(karta.textContent).toContain(
-      "Brier 0,250 (punkt odniesienia 0,250, gorzej o 0,2%; niżej = lepiej)",
+      "Brier 0,250 (punkt odniesienia 0,250, Brier wyższy o 0,2%; niżej = lepiej)",
     );
     expect(karta.textContent).toContain("Siła trendu ADX 14 (0–100)51,4");
     expect(karta.textContent).toContain("Czas oceny05.12.2026, 11:00 UTC");
@@ -388,8 +388,8 @@ describe("karta agenta", () => {
     expect(blokTrafnosci({ ...METRYKI_TREND, walk_forward: null })?.zrodlo).toBe(
       "prognozy rozliczone na żywo",
     );
-    expect(porownanieBriera(0.24, 0.25)).toBe("lepiej o 4,0%");
-    expect(porownanieBriera(0.26, 0.25)).toBe("gorzej o 4,0%");
+    expect(porownanieBriera(0.24, 0.25)).toBe("Brier niższy o 4,0%");
+    expect(porownanieBriera(0.26, 0.25)).toBe("Brier wyższy o 4,0%");
     expect(porownanieBriera(0.25, 0.25)).toBe("tak samo jak punkt odniesienia");
     expect(porownanieBriera(0.2500001, 0.25)).toBe("tak samo jak punkt odniesienia");
   });
@@ -402,6 +402,9 @@ describe("lina agentów i wyścig", () => {
     expect(zakresLiny([0.7115])).toBe(0.3);
     expect(zakresLiny([0, 1])).toBe(0.5);
     expect(zakresLiny([])).toBe(0.1);
+    // podpisy bliżej niż 18% osi idą na kolejne poziomy, dalsze wracają na najniższy wolny
+    expect(poziomyPodpisow([10, 12, 20, 40, 41, 90])).toEqual([0, 1, 2, 0, 1, 0]);
+    expect(poziomyPodpisow([50, 50, 50], 18, 2)).toEqual([0, 1, 0]);
   });
   it("lista dla czytnika z etykietami; agent bez kierunku i dowód nieaktywny poza osią", () => {
     const dowody = DOWODY.map((d) =>
@@ -413,7 +416,9 @@ describe("lina agentów i wyścig", () => {
     expect(pozycje).toContain("Ocena łączna: 52%");
     expect(pozycje.some((p) => p?.startsWith("Trend"))).toBe(false);
     expect(pozycje.some((p) => p?.startsWith("Ryzyko"))).toBe(false);
-    expect(screen.getByTestId("lina-agentow").textContent).toContain("rozrzut: 8,2 pkt proc.");
+    expect(screen.getByTestId("lina-agentow").textContent).toContain(
+      "odchylenie standardowe szans agentów: 8,2 pkt proc.",
+    );
   });
   it("bez dowodów z kierunkiem nie ma osi", () => {
     const { container } = render(<LinaAgentow dowody={[dowod("risk")]} ocena={null} />);
@@ -422,7 +427,7 @@ describe("lina agentów i wyścig", () => {
   it("wyścig: opis przewagi, start dla agenta bez prognoz i bez oceny kierunku", () => {
     expect(zakresToru([])).toBe(0.02);
     expect(zakresToru([0.0281, -0.001])).toBe(0.03);
-    expect(opisPrzewagi(0.021)).toBe("lepiej o 2,1%");
+    expect(opisPrzewagi(0.021)).toBe("Brier niższy o 2,1%");
     expect(opisPrzewagi(-0.0004)).toBe("tak samo jak punkt odniesienia");
     const malo = {
       ...METRYKI_TREND,
@@ -434,8 +439,13 @@ describe("lina agentów i wyścig", () => {
       />,
     );
     const tory = screen.getAllByRole("listitem").map((li) => li.textContent);
-    expect(tory).toContain("Trendza mało prognoz (12/30)");
-    expect(tory).toContain("Ryzyko i zmiennośćbez oceny kierunku");
+    expect(tory).toContain("Trendnie dotyczyza mało prognoz (12/30)");
+    expect(tory).toContain("Ryzyko i zmiennośćnie dotyczybez oceny kierunku");
+    // bez kozy na torze dla agenta bez pozycji (audyt E12b, nr 12)
+    const ryzyko = screen
+      .getAllByRole("listitem")
+      .find((li) => li.textContent?.startsWith("Ryzyko"));
+    expect(ryzyko?.querySelector(".wyscig__koza")).toBeNull();
     expect(tory.some((t) => t?.includes("Punkt odniesienia"))).toBe(false);
   });
 });

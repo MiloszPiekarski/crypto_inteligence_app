@@ -16,12 +16,13 @@ export function blokTrafnosci(
   return null;
 }
 
-/** Brier względem punktu odniesienia (częstość z historii): „lepiej o 2,1%”. */
+/** Brier względem punktu odniesienia (częstość z historii), różnica względna: „Brier niższy
+ * o 2,1%” (niżej = lepiej). Tabela Metod podaje różnicę bezwzględną tymi samymi słowami. */
 export function porownanieBriera(brier: number, odniesienie: number): string {
   const roznica = (odniesienie - brier) / odniesienie;
   const tekst = procent(Math.abs(roznica), 1);
   if (tekst === "0,0%") return "tak samo jak punkt odniesienia";
-  return roznica > 0 ? `lepiej o ${tekst}` : `gorzej o ${tekst}`;
+  return roznica > 0 ? `Brier niższy o ${tekst}` : `Brier wyższy o ${tekst}`;
 }
 
 function Trafnosc({ metryki }: { metryki: AgentMetrics | null }) {

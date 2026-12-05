@@ -4,9 +4,15 @@ import type { Swieca } from "@/lib/wykresy";
 
 export const MAKS_WIEK_OCENY_MS = 2 * 3_600_000;
 
+/** Aktualna = nie starsza niż 2 h i nie z przyszłości (audyt E12b, nr 14: ocena z przyszłym
+ * `as_of` to błąd danych, nie „świeża” ocena; tolerancja 5 min na różnicę zegarów, jak
+ * odczyt ocen w API). */
+const TOLERANCJA_ZEGARA_MS = 5 * 60_000;
+
 export function czyAktualna(asOf: string, teraz: Date): boolean {
   const t = new Date(asOf).getTime();
-  return !Number.isNaN(t) && teraz.getTime() - t <= MAKS_WIEK_OCENY_MS;
+  const wiek = teraz.getTime() - t;
+  return !Number.isNaN(t) && wiek >= -TOLERANCJA_ZEGARA_MS && wiek <= MAKS_WIEK_OCENY_MS;
 }
 
 /** Zwrot prosty exp(x) − 1 ze zwrotu logarytmicznego (decyzja D13, obserwacja O3 trzeciego

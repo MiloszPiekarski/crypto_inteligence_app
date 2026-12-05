@@ -12,6 +12,9 @@ import {
 
 test.afterAll(async () => scenariusz("dane"));
 
+const SUROWE_NAZWY =
+  /\b(historical|ml_forecaster|baseline_50|baseline_freq|high_volatility|trend_up|trend_down|regime_view|p_up|as_of|data_cutoff|degraded|stale|fs-1p)\b/;
+
 function stronyAplikacji(katalog: string, prefiks = ""): string[] {
   return readdirSync(katalog, { withFileTypes: true }).flatMap((w) => {
     const wzgledna = prefiks ? `${prefiks}/${w.name}` : w.name;
@@ -47,6 +50,13 @@ for (const [plik, widok] of Object.entries(WIDOKI)) {
       expect(await problemyCzytelnosci(page, "baner-porady")).toEqual([]);
       // tekst naprawdę narysowany (nie przykryty): co najmniej 3% pikseli to nie tło
       expect(await udzialTekstuNaZrzucie(page, "baner-porady")).toBeGreaterThan(0.03);
+      // w widocznym tekście nie ma surowych nazw technicznych z API (audyt E12b, nr 19);
+      // opisy techniczne są w zwiniętych sekcjach „Opis techniczny”
+      const widoczny = await page.evaluate(
+        // biome-ignore lint/performance/useDomNodeTextContent: tylko tekst widoczny (bez zwiniętych sekcji), textContent zawiera też ukryte
+        () => document.body.innerText,
+      );
+      expect(widoczny).not.toMatch(SUROWE_NAZWY);
       const pole = await baner.boundingBox();
       expect(pole?.height ?? 0).toBeGreaterThan(20);
       expect(pole?.y ?? 9999).toBeLessThan(200);

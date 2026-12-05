@@ -1,7 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import { useWykres } from "@/components/useWykres";
-import { liczba, procent } from "@/lib/format";
+import { dataUTC, liczba, procent } from "@/lib/format";
 import { kolor, RODZINA } from "@/lib/tokeny";
 import type { BrierPoint, MetricsBlock } from "@/lib/typy";
 
@@ -130,7 +130,7 @@ export function WykresBriera({ punkty }: { punkty: BrierPoint[] }) {
     ) => ({
       name: nazwa,
       type: "line",
-      data: punkty.map((p) => [p.day, p[pole]]),
+      data: punkty.map((p) => [dataUTC(p.day), p[pole]]),
       symbolSize: 7,
       lineStyle: { color: barwa, width: 2, type: typ },
       itemStyle: { color: barwa },
@@ -138,18 +138,23 @@ export function WykresBriera({ punkty }: { punkty: BrierPoint[] }) {
     return {
       aria: { enabled: false },
       textStyle: { fontFamily: RODZINA },
-      grid: { left: 16, right: 24, top: 24, bottom: 24, containLabel: true },
+      // nazwa osi nad wykresem, z marginesem, żeby jej nie ucinało (audyt E12b, nr 9)
+      grid: { left: 16, right: 24, top: 40, bottom: 24, containLabel: true },
       tooltip: {
         trigger: "axis",
         valueFormatter: (v: unknown) => (typeof v === "number" ? liczba(v, 3) : "brak"),
       },
-      xAxis: { ...OS(), type: "category", data: punkty.map((p) => p.day) },
+      xAxis: { ...OS(), type: "category", data: punkty.map((p) => dataUTC(p.day)) },
       yAxis: {
         ...OS(),
         type: "value",
         scale: true,
         name: "Brier (niżej = lepiej)",
-        axisLabel: { color: kolor("tekst-drugorzedny"), formatter: (v: number) => liczba(v, 2) },
+        nameLocation: "end",
+        nameTextStyle: { align: "left", color: kolor("tekst-drugorzedny") },
+        // różnice między dniami są rzędu 0,001: 3 miejsca po przecinku, inaczej etykiety
+        // osi powtarzały się (0,26 / 0,26 / 0,25)
+        axisLabel: { color: kolor("tekst-drugorzedny"), formatter: (v: number) => liczba(v, 3) },
       },
       series: [
         seria("agent", "brier", kolor("akcent"), "solid"),
@@ -212,7 +217,7 @@ export function WykresBriera({ punkty }: { punkty: BrierPoint[] }) {
           <tbody>
             {punkty.map((p) => (
               <tr key={p.day}>
-                <th scope="row">{p.day}</th>
+                <th scope="row">{dataUTC(p.day)}</th>
                 <td className="do-prawej liczby">{p.n}</td>
                 <td className="do-prawej liczby">{liczba(p.brier, 3)}</td>
                 <td className="do-prawej liczby">
