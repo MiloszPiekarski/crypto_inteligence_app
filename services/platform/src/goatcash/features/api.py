@@ -1,6 +1,11 @@
 """Publiczny interfejs modułu features (roadmapa E5, ścieżka pracy: ADR-0008, bramka G5p)."""
 
-from goatcash.features._impl.compute import STATUS_SUFFIX, compute_pair, status_column
+from goatcash.features._impl.compute import (
+    STATUS_SUFFIX,
+    compute_pair,
+    ema_values,
+    status_column,
+)
 from goatcash.features._impl.consumer import DEAD_LETTER, GROUP, MAX_DELIVERIES, StreamConsumer
 from goatcash.features._impl.definitions import (
     FEATURE_NAMES,
@@ -82,6 +87,7 @@ __all__ = [
     "btc_pair",
     "compute_pair",
     "definition_hash",
+    "ema_values",
     "feature_set_definition",
     "feature_set_version",
     "features_at",

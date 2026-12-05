@@ -3,7 +3,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 G ?=
 
-.PHONY: ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate
+.PHONY: ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test backtest-reference-test backtest-metrics-test backtest-lookahead-test backtest-stops-test backtest-signal-test backtest-performance-test backtest-coverage-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate
 
 help: ## Lista komend
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -180,6 +180,27 @@ fusion-report-test: ## Raport Brier fuzji vs najlepszy agent, UTC, blok ML, CLI 
 
 fusion-db-test: ## Oceny na Postgresie z Timescale: worker kontem goatcash_worker, assessment.updated v2, tylko dowody z chwili oceny, DQ, odczyt API (Docker; G9p)
 	uv run pytest --no-cov -m db services/platform/tests/agents/test_agent_assessment_db.py
+
+backtest-reference-test: ## Backtest: 3 strategie referencyjne = niezależne przeliczenie (TA-Lib, Fraction), EMA = EMA cech (G11p, F-22)
+	uv run pytest --no-cov services/platform/tests/backtest/test_bt_reference.py -k "not touching and not gap_through"
+
+backtest-metrics-test: ## Backtest: metryki = wzory na znanych seriach do 1e-6 (ręcznie, Fraction, statistics, numpy) (G11p)
+	uv run pytest --no-cov services/platform/tests/backtest/test_bt_metrics.py
+
+backtest-lookahead-test: ## Backtest: strategie-pułapki → LookAheadError w 100% przypadków, bufor = MarketView(as_of) (G11p, F-23)
+	uv run pytest --no-cov services/platform/tests/backtest/test_bt_lookahead.py services/platform/tests/backtest/test_bt_context.py
+
+backtest-stops-test: ## Backtest: świeca dotykająca SL i TP = SL, luka przez SL, TP (G11p)
+	uv run pytest --no-cov services/platform/tests/backtest/test_bt_reference.py -k "touching or gap_through"
+
+backtest-signal-test: ## Backtest: strategia oceny E9 tylko z ocen znanych w chwili decyzji; walidacja konfiguracji (G11p)
+	uv run pytest --no-cov services/platform/tests/backtest/test_bt_assessment.py services/platform/tests/backtest/test_bt_config.py
+
+backtest-performance-test: ## Backtest: 1 aktywo, 1 h, 3 lata ≤ 10 s (G11p)
+	uv run pytest --no-cov -s services/platform/tests/backtest/test_bt_performance.py
+
+backtest-coverage-test: ## Backtest: pokrycie modułu ≥ 95% (testy.md, definicja ukończenia) (G11p)
+	uv run pytest --cov=goatcash.backtest --cov-report=term-missing --cov-fail-under=95 -p no:cacheprovider services/platform/tests/backtest
 
 evidence-test: ## Kontrakt Evidence v1: poprawne przykłady przechodzą, błędne odrzucone (G2)
 	uv run pytest packages/contracts/tests/test_evidence_schema.py

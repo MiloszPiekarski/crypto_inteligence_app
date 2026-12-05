@@ -25,7 +25,7 @@ i co przechodzi do produktu („Dokończenie w ścieżce produktu”). Kryteria 
 | 5         | E7   | G5p                                       | agenci Trend, Ryzyko i zmienność, Reżim, Historyczny (kNN); 2 punkty odniesienia; Ledger          | G7p          | ✅ zakres pracy (G7p, 01.12.2026)  |
 | 6         | E8   | G5p, G7p                                  | LightGBM: kierunek + kwantyle 24 h, walk-forward, uczciwy raport, bez MLOps                       | G8p          | ✅ zakres pracy (G8p, 02.12.2026)  |
 | 7         | E9   | G7p, G8p                                  | fuzja, ocena ryzyka, komunikaty ostrzegawcze, podpowiedzi z szablonów bez LLM                     | G9p          | ✅ zakres pracy (G9p, 04.12.2026)  |
-| 8         | E11  | G5p, G9p                                  | silnik backtestu, 3 strategie, metryki (zwrot, Sharpe, maks. obsunięcie, trafność)                | G11p         | ⬜                                 |
+| 8         | E11  | G5p, G9p                                  | silnik backtestu, 3 strategie, metryki (zwrot, Sharpe, maks. obsunięcie, trafność)                | G11p         | ⏳ w toku (od 04.12.2026)          |
 | 9         | E12b | G6p, G9p, G11p                            | panel wyników (wykresy, wskaźniki, agenci, ryzyko, scenariusze ML, ostrzeżenia), test z 3 osobami | G12p         | ⬜                                 |
 
 **Odłożone do ścieżki produktu (⏸, karty bez zmian):** E10, E10a, E11a, E13, E14 (a–c),
@@ -1108,7 +1108,7 @@ Newsy, komunikaty, on-chain → detektor (klastry) → weryfikator → ekstrakto
 
 ## E11. Backtesting i ocena strategii
 
-**Status:** ⬜ nie rozpoczęto · ścieżka pracy: zakres okrojony, bramka G11p (pełny zakres: ⏸ produkt)
+**Status:** ⏳ w toku (od 04.12.2026, PR 1 `claude/E11-silnik`) · ścieżka pracy: zakres okrojony, bramka G11p (pełny zakres: ⏸ produkt)
 
 Etap kończy się, gdy silnik backtestów daje wyniki zgodne z ręcznie przeliczonymi strategiami referencyjnymi, uruchamia ten sam kod agentów co produkcja i ostrzega użytkownika przed przeuczeniem.
 
@@ -1142,6 +1142,74 @@ od wolumenu i zmienności, walk-forward strategii, Deflated Sharpe Ratio i PBO (
 wektorowy (vectorbt), kolejka arq z limitami i cache, raport per reżim i CSV,
 `/v1/strategies/templates`; testy: 5 strategii referencyjnych (także RSI i rebalans),
 wektorowy vs zdarzeniowy, fuzzing DSL. Pełna bramka G11.
+
+**Plan i decyzje E11 (04.12.2026): decyzje asystenta, zgoda ogólna właściciela 04.12.2026**
+(prompt etapu: „Plan i decyzje: podział na 1–3 PR-y i wszystkie decyzje w obrębie projektu
+(…) podejmujesz SAM według najlepszej rekomendacji, ze źródłem, i zapisujesz jawnie w karcie
+E11”). Każdą decyzję właściciel może zmienić; zmiana = nowy wpis z datą.
+
+1. **D1, podział na PR-y:** PR 1 `claude/E11-silnik`: moduł `goatcash.backtest` (silnik,
+   3 strategie, koszty, metryki, testy G11p), `gates/G11p.yaml`, „11p” w `gate-next`. PR 2:
+   `POST /v1/backtests` (czytnik świec i ocen z bazy ze stałymi granicami czasu, limity, CORS
+   dla POST, OpenAPI, Schemathesis). PR 3: poprawki niezależnego audytu całego E11, G11p
+   w macierzy `gate` (`ci-ok`), dokumentacja zamknięcia. Potem mały PR z
+   `G11p.passed.json` (poza limitem).
+2. **D2, koszty:** prowizja taker 0,10% (podstawowy poziom spot na OKX i Bybit, giełdach
+   ceny referencyjnej E4: [Bybit, „Trading Fee Structure”](https://www.bybit.com/en/help-center/article/Trading-Fee-Structure),
+   [OKX, „Trading Fee Rules FAQ”](https://www.okx.com/en-br/help/trading-fee-rules-faq);
+   sprawdzone 04.12.2026) i stały poślizg 0,05% na każde wypełnienie, także SL i TP
+   (konserwatywnie: każde zlecenie jako taker). Użytkownik może zmienić oba w [0; 1%].
+3. **D3, wykonanie:** decyzja w chwili t (pełna godzina) ze świec zamkniętych najpóźniej
+   w t, wykonanie na otwarciu świecy [t, t + 1 h); tylko pozycje długie (spot), cały
+   kapitał, ilość ułamkowa; SL i TP jako ułamek ceny otwarcia świecy wejścia, sprawdzane od
+   świecy wejścia; świeca dotykająca obu = SL; luka przez SL → wypełnienie po otwarciu,
+   TP zawsze po cenie TP (konserwatywnie); po SL/TP ponowne wejście dopiero przy kolejnym
+   sygnale; na końcu testu otwarta pozycja zamknięta po ostatnim zamknięciu z kosztami.
+4. **D4, EMA:** jedna definicja w projekcie (uwaga właściciela 04.12.2026, lekcja E9): EMA
+   jak w cechach `fs-1p` (TA-Lib: α = 2/(n + 1), start od SMA(n)). Strategia liczy ją
+   przyrostowo (przeliczanie całej historii przy każdej decyzji byłoby O(N²)), a test
+   `test_ema_strategy_uses_features_ema` pilnuje równości z `features.api.ema_values`
+   (ta sama funkcja `_ema` co cechy). Historia przed początkiem testu: 10 okresów wolnej EMA
+   (udział wartości startowej < e^−20). Domyślnie 12/26 (konwencja MACD); wejście przy
+   przecięciu od dołu, wyjście przy przecięciu od góry.
+5. **D5, strategia oceny E9:** oceny 24 h (`horizon = 1d`) znane w chwili t: `as_of ≤ t`
+   i zapis (`created_at`) ≤ t, nie starsze niż 2 h (reguła API E9, drugi audyt E9);
+   najnowsza = największe `as_of`, przy remisie później zapisana. Wejście przy
+   `p_up ≥ 0,55`, wyjście przy `p_up ≤ 0,50`, brak aktualnej oceny albo `p_up` null = brak
+   pozycji. Oceny istnieją od 03.12.2026, a na żywo działa reguła awaryjna (`baseline_freq`,
+   G9p), więc na historii strategia zwykle nie ma sygnału; wynik podaje liczbę decyzji bez
+   oceny (zapis jawny, bez odtwarzania ocen historycznych, co jest w produkcie).
+6. **D6, metryki:** zwroty co świecę 1 h z krzywej kapitału, annualizacja 365 × 24 = 8760
+   (rynek 24/7), stopa wolna od ryzyka 0; zmienność i Sharpe z odchyleniem próby (n − 1),
+   Sortino z odchyleniem w dół √średnia(min(r, 0)²) (wzory jak w empyrical, cytat w
+   `metody.md`, sekcja 7); CAGR tylko dla testu ≥ 30 dni; maks. obsunięcie z kapitałem
+   początkowym jako pierwszym szczytem, czas trwania od szczytu do odrobienia (albo do
+   końca); trafność i profit factor z zysku netto transakcji (po kosztach); ekspozycja =
+   udział świec z pozycją po wypełnieniach na otwarciu; porównanie z kup-i-trzymaj z tymi
+   samymi kosztami.
+7. **D7, odstępstwo od tabeli testów (empyrical):** tabela testów E11 wskazuje bibliotekę
+   empyrical; nie dodajemy jej. Uzasadnienie: biblioteka bez aktywnego utrzymania (fork
+   empyrical-reloaded), nowa zależność tylko do testów z zależnością od pandas, a kryterium
+   G11p („metryki zgodne ze wzorami na znanych seriach do 1e-6”) spełnia porównanie
+   z rachunkiem ręcznym (liczby wpisane w test), ułamkami dokładnymi (`Fraction`),
+   `statistics` i numpy. Wzory empyrical są przepisane w teście i w `metody.md`.
+8. **D8, point-in-time:** silnik czyta świece przez `MarketView(as_of = koniec testu)` bez
+   `known_at`: historia świec od 2023 r. została wczytana zbiorczo w listopadzie 2026 r.,
+   więc warunek `ingested_at ≤ as_of` dałby pusty widok (ograniczenie `ingested_at` z E4,
+   decyzja właściciela z E5). Strategia dostaje świece po kolei: przed decyzją w t tylko
+   zamknięte ≤ t (bufor bez przyszłości), a każde żądanie danych po t kończy się
+   `LookAheadError` (test pułapek, F-23); test pilnuje, że bufor w t = `MarketView(as_of = t)`.
+9. **D9, dowód G11p:** typu `ci` (wszystkie kryteria w CI na danych syntetycznych
+   o długości 3 lat), bez części ze staging; endpoint na staging sprawdzany po wdrożeniu
+   (zapis w raporcie G11p, poza dowodem).
+10. **D10, endpoint (PR 2):** synchroniczny; zakres od 1 do 1096 dni (3 lata z dniem
+    przestępnym), granice na pełnych godzinach, koniec nie później niż ostatnia pełna
+    godzina; limit 10 s na wywołanie (zapytania do bazy po 5 s); najwyżej 2 backtesty
+    naraz w procesie (kolejne: 503 z `Retry-After`); limit rozmiaru ciała zapytania; krzywa
+    kapitału co godzinę do 90 dni, dłuższe zakresy dziennie (metryki zawsze z danych
+    godzinowych); CORS dla POST tylko z `https://app.goatcash.app` (zmiana zasady z E6:
+    zapis w `api.md` i `stride.md`, uwaga właściciela 04.12.2026). Konto `goatcash_api` już
+    ma SELECT na `candles_ref` i `assessments` (bez zmiany uprawnień bazy).
 
 ### Zakres prac
 

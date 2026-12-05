@@ -58,6 +58,16 @@ def _ema(x: pl.Expr, n: int, start: int = 0) -> pl.Expr:
     return _seeded_ewm(x, x.rolling_mean(n), start + n - 1, 2.0 / (n + 1))
 
 
+def ema_values(values: list[float], n: int) -> list[float | None]:
+    """EMA(n) ciągu wartości (TA-Lib: start od SMA(n), α = 2/(n+1)); None przed n-tą wartością.
+
+    Ta sama funkcja `_ema` co cechy `fs-1p`; jedna definicja EMA w projekcie (lekcja E9),
+    używana w teście zgodności przyrostowej EMA backtestu (E11)."""
+    frame = pl.DataFrame({"x": values}, schema={"x": pl.Float64}).with_row_index(_K)
+    out = frame.with_columns(pl.col(_K).cast(pl.Int64)).select(_ema(pl.col("x"), n).alias("e"))
+    return [None if v is None else float(v) for v in out["e"].to_list()]
+
+
 def _wilder(x: pl.Expr, n: int, start: int) -> pl.Expr:
     """Wygładzanie Wildera (alpha = 1/n) od SMA(n) wartości x ważnych od `start`."""
     return _seeded_ewm(x, x.rolling_mean(n), start + n - 1, 1.0 / n)
