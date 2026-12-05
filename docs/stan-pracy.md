@@ -21,7 +21,7 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   na etap; od 04.12.2026 asystent sam scala Squash and merge przez API). Start etapu:
   `docs/start-nowej-rozmowy.md`.
 - **Teraz: ścieżka pracy zakończona** (05.12.2026). E12b zakończony, **G12p zaliczona**
-  (`docs/gates/G12p.passed.json`, typ `ci`: przebieg `ci.yml` RUNID na `main` `43e2727`;
+  (`docs/gates/G12p.passed.json`, typ `ci`: przebieg `ci.yml` 47566521898 na `main` `43e2727`;
   raport `docs/gates/G12p.md`). PR-y E12b: #193 (API dla panelu i panel), #195 (wdrożenie
   `web`, z niezależną recenzją), #201 (poprawki niezależnego audytu), #203 (test z 3 osobami
   ⏸ produkt, decyzja właściciela 05.12.2026; G12p w `ci-ok`). Wszystkie etapy z tabeli
