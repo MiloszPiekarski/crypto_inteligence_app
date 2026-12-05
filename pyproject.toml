@@ -41,7 +41,7 @@ dev = [
   # E5: niezależna implementacja wskaźników (TA-Lib, C) do wartości referencyjnych cech
   # (bramka G5p); tylko testy, nie trafia do obrazu. Wersja z 28.10.2026, wheele dla Linuksa
   # (x86_64, aarch64) i macOS arm64, więc bez kompilacji biblioteki C.
-  "ta-lib==0.8.3",
+  "ta-lib==0.8.3.post1",
   # E6: testy właściwości API ze specyfikacji OpenAPI (bramka G6p, F-09); wersja z 12.11.2026,
   # przypięta dokładnie (wydania co kilka dni, a wynik bramki zależy od generatora zapytań).
   "schemathesis==4.33.4",
