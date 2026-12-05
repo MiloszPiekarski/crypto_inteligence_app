@@ -50,8 +50,9 @@ def test_threshold_hysteresis_and_trades_by_hand() -> None:
     """Oceny (as_of, zapis 5 min później, p_up): godz. 2: 0,60; 4: 0,52; 6: 0,49; 8: 0,56.
     Decyzja w t widzi ocenę zapisaną ≤ t, więc ocena z godz. 2 (zapis 2:05) działa od
     decyzji w godz. 3: wejście na otwarciu godz. 3 (103); 0,52 → bez zmiany; 0,49 (zapis 6:05)
-    → wyjście na otwarciu godz. 7 (107); 0,56 (zapis 8:05) → wejście w godz. 9 (109), koniec
-    testu po zamknięciu godz. 11 (111,5). Oceny starsze niż 2 h wygasają: ocena z godz. 4
+    → wyjście na otwarciu godz. 7 (107); 0,56 (zapis 8:05) → wejście w godz. 9 (109),
+    w godz. 11 ocena z 8:00 ma 3 h → wyjście sygnałem na otwarciu godz. 11 (111,0). Oceny
+    starsze niż 2 h wygasają: ocena z godz. 4
     w decyzji o 7:00 ma 3 h, a ocena z 6:00 jest już znana (6:05)."""
     five = 300_000
     pts = [

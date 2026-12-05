@@ -4,12 +4,14 @@ Synchroniczny: wynik w odpowiedzi, bez kolejki i bez zapisu (kolejka arq, limity
 i `GET /v1/backtests/{id}` są w ścieżce produktu). Ochrona przed zalaniem API
 (`docs/architektura/stride.md`, D): zakres od 1 h do 1096 dni na pełnych godzinach, koniec
 nie później niż ostatnia pełna godzina, najwyżej `MAX_CONCURRENT` backtesty naraz w procesie
-(kolejne od razu 503 z `Retry-After`), limit czasu `TIME_LIMIT_S` na wywołanie (zapytania
-do bazy po 5 s), limit rozmiaru ciała zapytania (`limits.BodyLimit`).
+(kolejne od razu 503 z `Retry-After`), limit czasu `TIME_LIMIT_S` na wywołanie razem
+z czytaniem danych (czekanie na połączenie i zapytania do bazy, każde najwyżej 5 s; audyt
+E11, P2), limit rozmiaru ciała zapytania (`limits.BodyLimit`).
 
 Wynik: przebieg strategii i kup-i-trzymaj z tymi samymi kosztami (metryki z danych
-godzinowych), krzywa kapitału co godzinę do 90 dni, dłużej dziennie (o północy UTC i na
-końcu), lista transakcji, uwagi w języku opisowym i informacja o braku porady.
+godzinowych, od pierwszej do ostatniej świecy w zakresie), krzywa kapitału co godzinę do
+90 dni, dłużej dziennie (o północy UTC i na końcu), lista transakcji (najwyżej
+`MAX_TRADES_LISTED` pierwszych), uwagi w języku opisowym i informacja o braku porady.
 """
 
 from __future__ import annotations
@@ -39,6 +41,7 @@ from goatcash.http_api.errors import responses
 from goatcash.http_api.market import Reader, asset_model, from_ms
 from goatcash.http_api.schemas import (
     HOURLY_CURVE_MAX_DAYS,
+    MAX_TRADES_LISTED,
     Backtest,
     BacktestCoverage,
     BacktestMetrics,
@@ -125,9 +128,13 @@ def run_model(run: Run, *, daily: bool) -> BacktestRun:
                 pnl=t.pnl,
                 trade_return=t.ret,
             )
-            for t in run.trades
+            for t in run.trades[:MAX_TRADES_LISTED]
         ],
     )
+
+
+def _utc(ms: int) -> str:
+    return from_ms(ms).strftime("%Y-%m-%d %H:%M UTC")
 
 
 def _pct(x: float) -> str:
@@ -143,9 +150,21 @@ def notes(res: BacktestResult, *, daily: bool) -> list[str]:
             f"{_pct(res.costs.taker_fee)} i poślizg {_pct(res.costs.slippage)} "
             "liczone dwa razy na każdą transakcję (na początku i na końcu)."
         ),
-        "Wynik odniesienia (cały kapitał w aktywie przez cały zakres) ma te same koszty "
-        "i ten sam zakres.",
+        "Wynik odniesienia (cały kapitał w aktywie przez cały okres z danymi) ma te same "
+        "koszty i ten sam okres.",
     ]
+    if res.data_start_ms > res.start_ms or res.data_end_ms < res.end_ms:
+        out.append(
+            "Krzywa kapitału i metryki obejmują okres z danymi: od "
+            f"{_utc(res.data_start_ms)} do {_utc(res.data_end_ms)} (zakres testu: od "
+            f"{_utc(res.start_ms)} do {_utc(res.end_ms)})."
+        )
+    if res.history_bars < res.history_needed:
+        out.append(
+            f"Przed początkiem testu jest {res.history_bars} z {res.history_needed} świec 1 h "
+            "historii potrzebnej wskaźnikom; na początku testu wskaźniki są liczone "
+            "z krótszej historii i mogą różnić się od wartości przy pełnej historii."
+        )
     if res.missing_bars:
         word = "świecy" if res.missing_bars == 1 else "świec"
         out.append(f"W zakresie testu brakuje {res.missing_bars} {word} 1 h (luki w danych).")
@@ -153,7 +172,14 @@ def notes(res: BacktestResult, *, daily: bool) -> list[str]:
     if run.decisions_without_assessment:
         out.append(
             f"Przy {run.decisions_without_assessment} z {run.decisions} decyzji nie było "
-            "aktualnej oceny łącznej; strategia była wtedy poza rynkiem."
+            "aktualnej oceny łącznej z kierunkiem (brak oceny albo ocena bez p_up); "
+            "strategia była wtedy poza rynkiem."
+        )
+    shown = len(run.trades[:MAX_TRADES_LISTED])
+    if len(run.trades) > shown:
+        out.append(
+            f"Lista transakcji pokazuje {shown} pierwszych z {len(run.trades)}; metryki "
+            "obejmują wszystkie transakcje."
         )
     if daily:
         out.append(
@@ -178,6 +204,9 @@ def backtest_model(res: BacktestResult, body: BacktestRequest, asset: AssetInfo)
             bars=res.bars,
             missing_bars=res.missing_bars,
             history_bars=res.history_bars,
+            history_bars_needed=res.history_needed,
+            data_start=from_ms(res.data_start_ms),
+            data_end=from_ms(res.data_end_ms),
             decisions=res.run.decisions,
             decisions_without_assessment=res.run.decisions_without_assessment,
         ),
@@ -200,7 +229,8 @@ def run_backtest_endpoint(body: BacktestRequest, store: Reader, request: Request
     następnej, koszty: prowizja i stały poślizg. Najwyżej 2 backtesty naraz (kolejne: 503
     z `Retry-After`), limit czasu 10 s. Wynik historyczny w formie informacyjnej; to nie
     jest porada inwestycyjna."""
-    source = data(request)
+    deadline = time.monotonic() + TIME_LIMIT_S  # także czekanie na miejsce w bazie
+    source = data(request).until(deadline)
     limit = last_full_hour(request.app.state.clock())
     if body.end > limit:
         raise HTTPException(
@@ -222,7 +252,6 @@ def run_backtest_endpoint(body: BacktestRequest, store: Reader, request: Request
         )
     try:
         start_ms, end_ms = _ms(body.start), _ms(body.end)
-        deadline = time.monotonic() + TIME_LIMIT_S
         res = run_backtest(
             source.candles(since_ms=history_start_ms(body.strategy, start_ms)),
             Pair(asset.symbol, quote_symbol()),

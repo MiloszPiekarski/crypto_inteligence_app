@@ -12,11 +12,18 @@ Konto procesu api (`goatcash_api`) ma SELECT na `candles_ref` i `assessments`
 (`infra/compose/staging/ensure-api-role.sh`); sesja działa w trybie tylko do odczytu
 z limitem zapytania 5 s jak czytniki E6, E7 i E9 (lekcja E9: każdy czytnik API ma limit).
 Przekroczenie limitu (`QueryCanceled`) nie jest ponawiane.
+
+Limit czasu backtestu obejmuje też czytanie danych (audyt E11, P2): `until(deadline)` daje
+źródło, które przed zapytaniem czeka na połączenie najwyżej do `deadline`, a zapytanie
+dostaje `statement_timeout` = pozostały czas (najwyżej 5 s); po przekroczeniu
+`BacktestTimeoutError`, jak w pętli symulacji.
 """
 
 from __future__ import annotations
 
+import math
 import threading
+import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any, LiteralString, Protocol, cast
@@ -24,7 +31,11 @@ from typing import Any, LiteralString, Protocol, cast
 import psycopg
 
 from goatcash.backtest._impl.context import AssessmentPoint
-from goatcash.backtest._impl.engine import AssessmentSource, InMemoryAssessmentSource
+from goatcash.backtest._impl.engine import (
+    AssessmentSource,
+    BacktestTimeoutError,
+    InMemoryAssessmentSource,
+)
 from goatcash.features.api import InMemoryRefSource, Pair, RefBar, RefCandleSource
 from goatcash.marketdata.api import HOUR_MS
 
@@ -51,6 +62,8 @@ WHERE b.symbol = %(base)s AND q.symbol = %(quote)s AND a.horizon = '1d'
 ORDER BY a.as_of, a.created_at
 """
 
+SET_TIMEOUT_SQL: LiteralString = "SELECT set_config('statement_timeout', %s, false)"
+
 
 def _dt(ms: int) -> datetime:
     return datetime.fromtimestamp(ms / 1000, tz=UTC)
@@ -71,6 +84,10 @@ class BacktestData(Protocol):
         """Oceny 24 h pary z `as_of` w [since, known_until], zapisane ≤ known_until."""
         ...
 
+    def until(self, deadline: float) -> BacktestData:
+        """To samo źródło z limitem czasu czytania (`time.monotonic()` ≤ `deadline`)."""
+        ...
+
 
 class InMemoryBacktestData:
     """`BacktestData` w pamięci (testy API); dolną granicę świec stosuje silnik."""
@@ -81,6 +98,9 @@ class InMemoryBacktestData:
 
     def candles(self, *, since_ms: int) -> RefCandleSource:
         return self._ref
+
+    def until(self, deadline: float) -> BacktestData:
+        return self  # w pamięci czytanie nie czeka; limit pilnuje pętla symulacji
 
     def assessment_points(
         self, pair: Pair, *, since_ms: int, known_until_ms: int
@@ -131,14 +151,82 @@ class _Bounded:
         ]
 
 
-class PostgresBacktestData:
-    """`BacktestData` w Postgresie: jedno połączenie (autocommit, tylko do odczytu, limit
-    zapytania 5 s), zapytania szeregowane blokadą, połączenie odtwarzane po zerwaniu."""
+class _Session:
+    """Jedno połączenie (autocommit, tylko do odczytu, limit zapytania 5 s), zapytania
+    szeregowane blokadą, połączenie odtwarzane po zerwaniu."""
 
     def __init__(self, connect: Callable[[], psycopg.Connection[Any]]) -> None:
-        self._connect = connect
-        self._conn: psycopg.Connection[Any] | None = None
-        self._lock = threading.Lock()
+        self.connect = connect
+        self.conn: psycopg.Connection[Any] | None = None
+        self.lock = threading.Lock()
+
+    def rows(
+        self,
+        sql: LiteralString,
+        params: dict[str, object],
+        deadline: float | None,
+        clock: Callable[[], float],
+    ) -> list[tuple[Any, ...]]:
+        if deadline is None:
+            self.lock.acquire()
+        elif not self.lock.acquire(timeout=max(0.0, deadline - clock())):
+            raise BacktestTimeoutError("backtest przekroczył limit czasu (czekanie na bazę)")
+        try:
+            timeout_ms = STATEMENT_TIMEOUT_MS
+            if deadline is not None:
+                left_ms = math.floor((deadline - clock()) * 1000)
+                if left_ms <= 0:
+                    raise BacktestTimeoutError("backtest przekroczył limit czasu")
+                timeout_ms = left_ms  # powyżej limitu sesji zostaje 5 s (`_execute`)
+            return self._execute(sql, params, timeout_ms)
+        finally:
+            self.lock.release()
+
+    def _execute(
+        self, sql: LiteralString, params: dict[str, object], timeout_ms: int
+    ) -> list[tuple[Any, ...]]:
+        if self.conn is None or self.conn.closed or self.conn.broken:
+            self.conn = self.connect()
+        conn = self.conn
+        shorter = timeout_ms < STATEMENT_TIMEOUT_MS
+        try:
+            if shorter:
+                conn.execute(SET_TIMEOUT_SQL, (str(timeout_ms),))
+            try:
+                return conn.execute(sql, params).fetchall()
+            finally:
+                if shorter and not conn.broken:
+                    conn.execute(SET_TIMEOUT_SQL, (str(STATEMENT_TIMEOUT_MS),))
+        except psycopg.errors.QueryCanceled:
+            if shorter:  # limit backtestu, nie limit zapytania
+                raise BacktestTimeoutError("backtest przekroczył limit czasu (zapytanie)") from None
+            raise  # limit czasu zapytania: bez ponowienia
+        except psycopg.OperationalError:
+            self.conn = None
+            raise
+
+    def close(self) -> None:
+        with self.lock:
+            if self.conn is not None:
+                self.conn.close()
+                self.conn = None
+
+
+class PostgresBacktestData:
+    """`BacktestData` w Postgresie: wspólna sesja (`_Session`) dla wszystkich wywołań;
+    `until(deadline)` daje widok tej samej sesji z limitem czasu czytania."""
+
+    def __init__(
+        self,
+        connect: Callable[[], psycopg.Connection[Any]],
+        *,
+        deadline: float | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        session: _Session | None = None,
+    ) -> None:
+        self._session = session or _Session(connect)
+        self._deadline = deadline
+        self._clock = clock
 
     @classmethod
     def from_url(cls, url: str) -> PostgresBacktestData:
@@ -155,17 +243,13 @@ class PostgresBacktestData:
 
         return cls(connect)
 
+    def until(self, deadline: float) -> PostgresBacktestData:
+        return PostgresBacktestData(
+            self._session.connect, deadline=deadline, clock=self._clock, session=self._session
+        )
+
     def rows(self, sql: LiteralString, params: dict[str, object]) -> list[tuple[Any, ...]]:
-        with self._lock:
-            if self._conn is None or self._conn.closed or self._conn.broken:
-                self._conn = self._connect()
-            try:
-                return self._conn.execute(sql, params).fetchall()
-            except psycopg.errors.QueryCanceled:
-                raise  # limit czasu: bez ponowienia
-            except psycopg.OperationalError:
-                self._conn = None
-                raise
+        return self._session.rows(sql, params, self._deadline, self._clock)
 
     def candles(self, *, since_ms: int) -> RefCandleSource:
         return _Bounded(self, since_ms)
@@ -188,7 +272,4 @@ class PostgresBacktestData:
         ]
 
     def close(self) -> None:
-        with self._lock:
-            if self._conn is not None:
-                self._conn.close()
-                self._conn = None
+        self._session.close()

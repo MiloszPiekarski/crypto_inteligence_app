@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-04
+**Ostatnia aktualizacja:** 2026-12-05
 
 ## Aktualna ścieżka: praca inżynierska (od 26.11.2026, ADR-0008)
 
@@ -20,12 +20,14 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 - **Sposób pracy:** `CLAUDE.md`, sekcja „Tryb ścieżki pracy” (sesja w chmurze, 1–3 PR-y
   na etap; od 04.12.2026 asystent sam scala Squash and merge przez API). Start etapu:
   `docs/start-nowej-rozmowy.md`.
-- **Teraz: E11 do rozpoczęcia** (silnik backtestu, 3 strategie, metryki; wymaga G5p i G9p,
-  obie zaliczone). E9 zakończony 04.12.2026 (G9p zaliczona, sekcja E9 niżej). Start etapu:
-  `docs/start-nowej-rozmowy.md` (nowa rozmowa na etap). Od 04.12.2026 asystent pracuje bez
-  przerw, sam scala swoje PR-y, a podpisy commitów są wyłączone (`CLAUDE.md`, tryb pkt 2, 3
-  i 9; ADR-0008, „Zmiany”); właściciel zatwierdza tylko koszty, operacje nieodwracalne na
-  prawdziwych zasobach i kroki z jego kluczami lub konsolami.
+- **Teraz: E11 w toku, domknięcie** (silnik backtestu, 3 strategie, metryki,
+  `POST /v1/backtests`; bramka G11p). PR 1 #186 scalony 05.12.2026 (`35c1964`), PR 2 #188
+  scalony 05.12.2026 (`66ad0e9`), PR 3 `claude/E11-domkniecie` (poprawki niezależnego audytu, G11p
+  w `ci-ok`, dokumentacja zamknięcia), potem mały PR z `G11p.passed.json`. Raport bramki:
+  `docs/gates/G11p.md`, decyzje D1–D13 w karcie E11. Następny etap: E12b. Od 04.12.2026
+  asystent pracuje bez przerw, sam scala swoje PR-y, a podpisy commitów są wyłączone
+  (`CLAUDE.md`, tryb pkt 2, 3 i 9; ADR-0008, „Zmiany”); właściciel zatwierdza tylko koszty,
+  operacje nieodwracalne na prawdziwych zasobach i kroki z jego kluczami lub konsolami.
 
 ## Gdzie jesteśmy
 

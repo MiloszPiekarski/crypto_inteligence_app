@@ -20,6 +20,7 @@ from goatcash.backtest._impl.context import (
 from goatcash.backtest._impl.data import (
     ASSESSMENTS_SQL,
     CANDLES_SQL,
+    SET_TIMEOUT_SQL,
     STATEMENT_TIMEOUT_MS,
     BacktestData,
     InMemoryBacktestData,
@@ -73,6 +74,7 @@ __all__ = [
     "FLAT",
     "LONG",
     "PERIODS_PER_YEAR",
+    "SET_TIMEOUT_SQL",
     "SLIPPAGE",
     "STATEMENT_TIMEOUT_MS",
     "TAKER_FEE",

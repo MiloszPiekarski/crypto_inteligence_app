@@ -1,16 +1,24 @@
 """Połączenie `PostgresBacktestData` bez bazy (atrapa połączenia): limit czasu zapytania
 (`QueryCanceled`) nie jest ponawiany i nie zrywa połączenia; zerwane połączenie
 (`OperationalError`) jest odtwarzane przy następnym zapytaniu; sesja ma limit 5 s i tryb
-tylko do odczytu (lekcja E9: każdy czytnik API ma limit czasu)."""
+tylko do odczytu (lekcja E9: każdy czytnik API ma limit czasu); limit czasu backtestu
+obejmuje czekanie na połączenie i zapytanie (`until(deadline)`, audyt E11, P2)."""
 
 from __future__ import annotations
 
+import threading
+import time
 from typing import Any, cast
 
 import psycopg
 import pytest
 
-from goatcash.backtest.api import STATEMENT_TIMEOUT_MS, PostgresBacktestData
+from goatcash.backtest.api import (
+    SET_TIMEOUT_SQL,
+    STATEMENT_TIMEOUT_MS,
+    BacktestTimeoutError,
+    PostgresBacktestData,
+)
 
 
 class FakeConn:
@@ -19,8 +27,12 @@ class FakeConn:
         self.closed = False
         self.broken = False
         self.calls = 0
+        self.log: list[tuple[str, object]] = []
 
     def execute(self, sql: str, params: object) -> FakeConn:
+        self.log.append((sql, params))
+        if sql == SET_TIMEOUT_SQL:
+            return self
         self.calls += 1
         if self.errors:
             raise self.errors.pop(0)
@@ -81,3 +93,80 @@ def test_session_options(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "-c default_transaction_read_only=on" in options
     assert f"-c statement_timeout={STATEMENT_TIMEOUT_MS}" in options
     assert STATEMENT_TIMEOUT_MS == 5000
+
+
+class Clock:
+    def __init__(self, now: float) -> None:
+        self.now = now
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _limited(conn: FakeConn, *, left: float) -> tuple[PostgresBacktestData, Clock]:
+    clock = Clock(100.0)
+    data = PostgresBacktestData(lambda: cast(psycopg.Connection[Any], conn), clock=clock)
+    return data.until(clock.now + left), clock
+
+
+def test_deadline_passed_no_query() -> None:
+    conn = FakeConn([])
+    data, _ = _limited(conn, left=0.0)
+    with pytest.raises(BacktestTimeoutError):
+        data.rows("SELECT 1", {})
+    assert conn.log == []
+
+
+def test_deadline_shortens_statement_timeout_and_restores() -> None:
+    conn = FakeConn([])
+    data, _ = _limited(conn, left=1.2349)
+    assert data.rows("SELECT 1", {"a": 1}) == [(1,)]
+    assert conn.log == [
+        (SET_TIMEOUT_SQL, ("1234",)),
+        ("SELECT 1", {"a": 1}),
+        (SET_TIMEOUT_SQL, (str(STATEMENT_TIMEOUT_MS),)),
+    ]
+
+
+def test_deadline_far_keeps_session_timeout() -> None:
+    conn = FakeConn([])
+    data, _ = _limited(conn, left=STATEMENT_TIMEOUT_MS / 1000 + 1)
+    assert data.rows("SELECT 1", {}) == [(1,)]
+    assert conn.log == [("SELECT 1", {})]
+
+
+def test_shortened_timeout_becomes_backtest_timeout() -> None:
+    conn = FakeConn([psycopg.errors.QueryCanceled("limit")])
+    data, _ = _limited(conn, left=0.5)
+    with pytest.raises(BacktestTimeoutError):
+        data.rows("SELECT 1", {})
+    assert conn.log[-1] == (SET_TIMEOUT_SQL, (str(STATEMENT_TIMEOUT_MS),))  # przywrócony
+    assert data.rows("SELECT 1", {}) == [(1,)]  # to samo połączenie dalej działa
+
+
+def test_waiting_for_connection_counts_to_deadline() -> None:
+    """Drugi backtest czeka na wspólne połączenie najwyżej do swojego limitu."""
+    conn = FakeConn([])
+    base = PostgresBacktestData(lambda: cast(psycopg.Connection[Any], conn))
+    data = base.until(time.monotonic() + 0.3)
+    hold = threading.Event()
+    done = threading.Event()
+
+    def busy() -> None:
+        with base._session.lock:  # pyright: ignore[reportPrivateUsage]
+            hold.set()
+            done.wait(5)
+
+    t = threading.Thread(target=busy)
+    t.start()
+    hold.wait(5)
+    began = time.monotonic()
+    try:
+        with pytest.raises(BacktestTimeoutError):
+            data.rows("SELECT 1", {})
+        assert time.monotonic() - began < 1.0
+    finally:
+        done.set()
+        t.join()
+    assert conn.log == []
+    assert base.until(time.monotonic() + 1).rows("SELECT 1", {}) == [(1,)]
