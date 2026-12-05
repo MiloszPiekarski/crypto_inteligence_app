@@ -1,0 +1,101 @@
+import { readdirSync } from "node:fs";
+import path from "node:path";
+import { expect, test } from "@playwright/test";
+import { BTC, PORADA, scenariusz, WIDOKI } from "./pomoc";
+
+test.afterAll(async () => scenariusz("dane"));
+
+function stronyAplikacji(katalog: string, prefiks = ""): string[] {
+  return readdirSync(katalog, { withFileTypes: true }).flatMap((w) => {
+    const wzgledna = prefiks ? `${prefiks}/${w.name}` : w.name;
+    if (w.isDirectory()) return stronyAplikacji(path.join(katalog, w.name), wzgledna);
+    return w.name === "page.tsx" || w.name === "not-found.tsx" ? [wzgledna] : [];
+  });
+}
+
+test("lista sprawdzanych widoków = 100% stron aplikacji", () => {
+  const strony = stronyAplikacji(path.join(__dirname, "..", "app")).sort();
+  expect(strony.length).toBeGreaterThanOrEqual(5);
+  expect(Object.keys(WIDOKI).sort()).toEqual(strony);
+});
+
+for (const [plik, widok] of Object.entries(WIDOKI)) {
+  for (const stan of widok.scenariusze) {
+    test(`porada: ${plik} w stanie „${stan}”`, async ({ page }) => {
+      await scenariusz(stan);
+      await page.goto(widok.adres);
+      const baner = page.getByTestId("baner-porady");
+      await expect(baner).toHaveCount(1);
+      await expect(baner).toBeVisible();
+      await expect(baner).toHaveAttribute("role", "note");
+      await expect(baner).toContainText(PORADA);
+      // baner jest w układzie strony, nad treścią widoku, i nie ma jak go zamknąć
+      const nadTrescia = await page.evaluate(() => {
+        const b = document.querySelector('[data-testid="baner-porady"]');
+        const m = document.querySelector("main");
+        return !!b && !!m && !!(b.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING);
+      });
+      expect(nadTrescia).toBe(true);
+      await expect(baner.getByRole("button")).toHaveCount(0);
+      const pole = await baner.boundingBox();
+      expect(pole?.height ?? 0).toBeGreaterThan(20);
+      expect(pole?.y ?? 9999).toBeLessThan(200);
+    });
+  }
+}
+
+test("porada zostaje po wyniku backtestu i przy ładowaniu", async ({ page }) => {
+  await scenariusz("dane");
+  await page.goto("/laboratorium");
+  await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  await expect(page.getByTestId("wyniki-testu")).toBeVisible();
+  await expect(page.getByTestId("baner-porady")).toContainText(PORADA);
+});
+
+test("nagłówki bezpieczeństwa i CSP z nonce; brak naruszeń CSP na widokach", async ({ page }) => {
+  await scenariusz("dane");
+  const naruszenia: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") naruszenia.push(m.text());
+  });
+  page.on("pageerror", (e) => naruszenia.push(String(e)));
+  const odp = await page.goto("/");
+  const naglowki = odp?.headers() ?? {};
+  const csp = naglowki["content-security-policy"] ?? "";
+  expect(csp).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'(;|$)/);
+  expect(csp).toContain("default-src 'self'");
+  expect(csp).toContain("connect-src 'self'");
+  expect(csp).toContain("frame-ancestors 'none'");
+  expect(csp).toContain("object-src 'none'");
+  expect(csp).not.toContain("unsafe-eval");
+  expect(csp.match(/style-src [^;]*/)?.[0]).not.toContain("unsafe-inline");
+  expect(naglowki["x-content-type-options"]).toBe("nosniff");
+  expect(naglowki["x-frame-options"]).toBe("DENY");
+  expect(naglowki["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  expect(naglowki["x-powered-by"]).toBeUndefined();
+  const drugi = await page.request.get("/");
+  expect(drugi.headers()["content-security-policy"]).not.toBe(csp);
+  for (const adres of [`/aktywa/${BTC}`, "/metody", "/laboratorium"]) {
+    await page.goto(adres);
+    await page.waitForLoadState("networkidle");
+  }
+  await page.getByLabel("Przecięcie EMA").check();
+  await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  await expect(page.getByTestId("krzywa-kapitalu").locator("svg")).toBeVisible();
+  expect(naruszenia).toEqual([]);
+});
+
+test("przeglądarka nie łączy się z niczym poza własnym adresem", async ({ page }) => {
+  await scenariusz("dane");
+  const obce: string[] = [];
+  page.on("request", (z) => {
+    const u = new URL(z.url());
+    if (u.origin !== "http://127.0.0.1:3210" && u.protocol !== "data:" && u.protocol !== "blob:")
+      obce.push(z.url());
+  });
+  for (const adres of ["/", `/aktywa/${BTC}`, "/metody", "/laboratorium"]) {
+    await page.goto(adres);
+    await page.waitForLoadState("networkidle");
+  }
+  expect(obce).toEqual([]);
+});

@@ -84,3 +84,20 @@ i pozycją na pasku ryzyka; kolor jest dodatkiem.
 - Format polski: `3 280,15 USDT`, `+2,14%`, `58%`. Wolumen w skrócie: `1,2 mln USDT`.
 - Czas: `30.11.2026, 14:00 UTC`; strefa zawsze podana.
 - Prawdopodobieństwo: procent bez miejsc po przecinku i opis słowny.
+
+## Motyw panelu (E12b)
+
+Decyzja D1 z karty E12 (`docs/dokumentacja/roadmapa.md`): panel ma jeden motyw, ciemny ze
+złotem z logo. Po uwadze właściciela z 05.12.2026 wygląd nie naśladuje makiet hi-fi; makiety
+zostają źródłem treści widoków, stanów i reguł dostępności. W `apps/web/design/tokens.json`:
+
+- grupa `color`: tokeny makiet E12a (zgodne z Figmą, `figma.md`) oraz tokeny `scena-*`
+  elementów graficznych, których w Figmie nie ma;
+- grupa `motyw`: te same nazwy tokenów z wartościami motywu panelu. Z niej
+  `scripts/web_tokens.py` generuje `apps/web/app/tokens.css` (zmienne `--kolor-*`), a wykresy
+  czytają ją przez `apps/web/lib/tokeny.ts`.
+
+`scripts/design_tokens.py` sprawdza obie grupy tymi samymi regułami (kontrast tekstu 4,5:1,
+grafiki 3:1, wzrost i spadek ΔE2000 ≥ 20 także w trzech symulacjach daltonizmu); grupa
+`motyw` jest obowiązkowa. Kierunek nadal ma znak inny niż kolor (▲ ▼, plus i minus, tekst
+dla czytnika).

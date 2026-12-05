@@ -1,0 +1,24 @@
+import type { components } from "@goatcash/contracts";
+
+type S = components["schemas"];
+export type Agent = S["Agent"];
+export type AgentMetrics = S["AgentMetrics"];
+export type Assessment = S["Assessment"];
+export type Asset = S["Asset"];
+export type Backtest = S["Backtest"];
+export type BacktestRequest = S["BacktestRequest"];
+export type BacktestRun = S["BacktestRun"];
+export type BrierPoint = S["BrierPoint"];
+export type Candle = S["Candle"];
+export type Evidence = S["Evidence"];
+export type IndicatorPoint = S["IndicatorPoint"];
+export type Indicators = S["Indicators"];
+export type MarketOverview = S["MarketOverview"];
+export type MetricsBlock = S["MetricsBlock"];
+export type OverviewItem = S["OverviewItem"];
+export type Problem = S["Problem"];
+export type Quantiles = S["Quantiles"];
+export type Regime = NonNullable<S["Assessment"]["regime"]>;
+export type RiskLevel = S["Risk"]["level"];
+export type Timeframe = S["Indicators"]["timeframe"];
+export type DqStatus = NonNullable<S["OverviewItem"]["dq_status"]>;

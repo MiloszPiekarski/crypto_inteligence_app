@@ -1,0 +1,20 @@
+import { cleanup } from "@testing-library/react";
+import { afterEach, vi } from "vitest";
+
+afterEach(() => cleanup());
+
+// next/link i next/navigation poza aplikacją Next.js: zwykły odnośnik i stała ścieżka.
+vi.mock("next/link", async () => {
+  const React = await import("react");
+  return {
+    default: ({ href, children, scroll: _scroll, ...rest }: Record<string, unknown>) =>
+      React.createElement("a", { href, ...rest }, children as never),
+  };
+});
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
+  useRouter: () => ({ refresh: () => undefined }),
+}));
+// Wykresy ECharts rysują w przeglądarce (sprawdza je Playwright); w jsdom zostaje sam element
+// z opisem i dane obok wykresu.
+vi.mock("@/components/useWykres", () => ({ useWykres: () => ({ current: null }) }));

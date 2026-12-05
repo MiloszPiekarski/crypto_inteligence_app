@@ -1,0 +1,298 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { StanBledu, StanBrakDanych } from "@/components/Stany";
+import { WykresBriera, WykresKalibracji } from "@/components/WykresyMetod";
+import { WyscigKoz } from "@/components/WyscigKoz";
+import { pobierzAgentow, pobierzMetryki } from "@/lib/api";
+import { agent, rezim } from "@/lib/etykiety";
+import { liczba, procent } from "@/lib/format";
+import {
+  bezRozliczen,
+  blokZrodla,
+  podsumowanieMetod,
+  wierszeMetod,
+  ZRODLA,
+  type Zrodlo,
+} from "@/lib/metody";
+import type { AgentMetrics } from "@/lib/typy";
+
+export const metadata: Metadata = { title: "Metody i wiarygodność" };
+
+type Props = { searchParams: Promise<{ zrodlo?: string | string[]; agent?: string | string[] }> };
+
+function wartosc(x: number | null | undefined, format: (x: number) => string) {
+  return x == null ? <span className="drugorzedny">nie dotyczy</span> : format(x);
+}
+
+function Wzgledem({ brier, odniesienie }: { brier: number | null; odniesienie: number | null }) {
+  if (brier === null || odniesienie === null)
+    return <span className="drugorzedny">nie dotyczy</span>;
+  const r = odniesienie - brier;
+  const tekst = liczba(Math.abs(r), 4);
+  if (Number(tekst.replace(",", ".")) === 0) return <span>■ bez różnicy</span>;
+  return r > 0 ? (
+    <span className="lepszy">▲ lepiej o {tekst}</span>
+  ) : (
+    <span className="gorszy">▼ gorzej o {tekst}</span>
+  );
+}
+
+export default async function Metody({ searchParams }: Props) {
+  const parametry = await searchParams;
+  const zrodlo: Zrodlo = parametry.zrodlo === "zywo" ? "zywo" : "historia";
+  const agenci = await pobierzAgentow();
+  if (!agenci.ok) {
+    return (
+      <>
+        <h1>Metody i wiarygodność</h1>
+        <StanBledu blad={agenci.blad} sekcja="Lista agentów" />
+      </>
+    );
+  }
+  const odpowiedzi = await Promise.all(agenci.data.map((a) => pobierzMetryki(a.name)));
+  const metryki: Record<string, AgentMetrics | undefined> = {};
+  agenci.data.forEach((a, i) => {
+    const o = odpowiedzi[i];
+    if (o?.ok) metryki[a.name] = o.data;
+  });
+  const pierwszyBlad = odpowiedzi.find((o) => !o.ok);
+  const wiersze = wierszeMetod(agenci.data, metryki, zrodlo);
+  const p = podsumowanieMetod(wiersze);
+  const zKierunkiem = wiersze.filter((w) => !w.odniesienie && w.blok?.brier != null);
+  const wybrany = zKierunkiem.find((w) => w.nazwa === parametry.agent) ?? zKierunkiem[0] ?? null;
+  const pelne = wybrany ? metryki[wybrany.nazwa] : undefined;
+  const blok = pelne ? blokZrodla(pelne, zrodlo) : null;
+  const link = (z: Zrodlo, a?: string) => `?zrodlo=${z}${a ? `&agent=${a}` : ""}`;
+
+  return (
+    <>
+      <div className="stos-maly">
+        <h1>Metody i wiarygodność</h1>
+        {bezRozliczen(wiersze) ? null : (
+          <p data-testid="zdanie-odpowiedz">
+            Agenci z wynikiem Briera lepszym niż prosta częstość z historii: {p.lepsi} z{" "}
+            {p.oceniani} (horyzont 24 h, {ZRODLA[zrodlo]}). Pokazujemy to także wtedy, gdy przewagi
+            nie ma.
+          </p>
+        )}
+      </div>
+      <fieldset className="rzad grupa">
+        <legend className="drugorzedny">Źródło metryk</legend>
+        {(Object.keys(ZRODLA) as Zrodlo[]).map((z) => (
+          <Link
+            key={z}
+            href={link(z, wybrany?.nazwa)}
+            scroll={false}
+            className="przycisk przycisk--maly"
+            aria-current={z === zrodlo ? "true" : undefined}
+          >
+            {ZRODLA[z]}
+          </Link>
+        ))}
+        {zrodlo === "historia" && pelne?.walk_forward_period ? (
+          <span className="drugorzedny">
+            okres: {pelne.walk_forward_period.replaceAll("T00:00:00Z", "")}
+          </span>
+        ) : null}
+      </fieldset>
+      {pierwszyBlad && !pierwszyBlad.ok ? (
+        <StanBledu blad={pierwszyBlad.blad} sekcja="Metryki części agentów" />
+      ) : null}
+      {bezRozliczen(wiersze) ? (
+        <StanBrakDanych
+          tytul="Brak rozliczonych prognoz"
+          powod={
+            zrodlo === "zywo"
+              ? "Pierwsze prognozy zostaną rozliczone po 24 h od uruchomienia."
+              : "Wyniki testu historycznego nie są jeszcze dostępne."
+          }
+        />
+      ) : (
+        <>
+          <WyscigKoz wiersze={wiersze} />
+          <section className="stos" aria-labelledby="porownanie-tytul">
+            <h2 id="porownanie-tytul">Porównanie agentów</h2>
+            <table data-testid="tabela-metod">
+              <thead>
+                <tr>
+                  <th scope="col">Agent</th>
+                  <th scope="col" className="do-prawej">
+                    Prognoz
+                  </th>
+                  <th scope="col" className="do-prawej">
+                    Brier
+                  </th>
+                  <th scope="col" className="do-prawej">
+                    Log-loss
+                  </th>
+                  <th scope="col" className="do-prawej">
+                    ECE
+                  </th>
+                  <th scope="col" className="do-prawej">
+                    Pokrycie przedziału 90%
+                  </th>
+                  <th scope="col">Względem stałych 50%</th>
+                  <th scope="col">Względem częstości z historii</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {wiersze.map((w) => (
+                  <tr key={w.nazwa}>
+                    <th scope="row">
+                      <a href={`#metoda-${w.nazwa}`}>{agent(w.nazwa)}</a>
+                    </th>
+                    {w.blok === null ? (
+                      <td colSpan={7} className="drugorzedny">
+                        za mało rozliczonych prognoz ({w.n}/{w.minimum})
+                      </td>
+                    ) : (
+                      <>
+                        <td className="do-prawej liczby">{liczba(w.blok.n, 0, true)}</td>
+                        <td className="do-prawej liczby">
+                          {wartosc(w.blok.brier, (x) => liczba(x, 4))}
+                        </td>
+                        <td className="do-prawej liczby">
+                          {wartosc(w.blok.log_loss, (x) => liczba(x, 4))}
+                        </td>
+                        <td className="do-prawej liczby">
+                          {wartosc(w.blok.ece, (x) => liczba(x, 3))}
+                        </td>
+                        <td className="do-prawej liczby">
+                          {wartosc(w.blok.coverage_90, (x) => procent(x, 1))}
+                        </td>
+                        <td>
+                          <Wzgledem brier={w.blok.brier} odniesienie={w.blok.brier_baseline_50} />
+                        </td>
+                        <td>
+                          <Wzgledem brier={w.blok.brier} odniesienie={w.blok.brier_baseline_freq} />
+                        </td>
+                      </>
+                    )}
+                    <td>
+                      {w.odniesienie ? (
+                        "punkt odniesienia"
+                      ) : w.status === "experimental" || w.blok?.experimental ? (
+                        <span className="plakietka">eksperymentalny</span>
+                      ) : (
+                        "aktywny"
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="drugorzedny">
+              Brier i log-loss: niżej = lepiej. ECE powyżej 0,05 oznacza agenta jako
+              eksperymentalnego. Pokrycie 90%: jak często wynik mieścił się w przedziale q05–q95
+              (cel: 90%).
+            </p>
+          </section>
+          <div className="siatka">
+            <section className="kol-6 stos" aria-labelledby="kalibracja-tytul">
+              <h2 id="kalibracja-tytul">Kalibracja</h2>
+              <fieldset className="rzad grupa" data-testid="wybor-agenta">
+                <legend className="tylko-czytnik">Agent na wykresach</legend>
+                {zKierunkiem.map((w) => (
+                  <Link
+                    key={w.nazwa}
+                    href={link(zrodlo, w.nazwa)}
+                    scroll={false}
+                    className="przycisk przycisk--maly"
+                    aria-current={w.nazwa === wybrany?.nazwa ? "true" : undefined}
+                  >
+                    {agent(w.nazwa)}
+                  </Link>
+                ))}
+              </fieldset>
+              {blok && blok.calibration.length > 0 ? (
+                <WykresKalibracji koszyki={blok.calibration} ece={blok.ece} />
+              ) : (
+                <StanBrakDanych powod="Dla wybranego źródła nie ma jeszcze koszyków kalibracji żadnego agenta." />
+              )}
+              {blok && blok.by_regime.length > 0 ? (
+                <table data-testid="tabela-rezimow">
+                  <caption className="tylko-czytnik">
+                    Wynik agenta {wybrany ? agent(wybrany.nazwa) : ""} w poszczególnych reżimach
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Reżim rynku</th>
+                      <th scope="col" className="do-prawej">
+                        Prognoz
+                      </th>
+                      <th scope="col" className="do-prawej">
+                        Brier
+                      </th>
+                      <th scope="col" className="do-prawej">
+                        ECE
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {blok.by_regime.map((r) => (
+                      <tr key={r.regime}>
+                        <th scope="row">{rezim(r.regime)}</th>
+                        <td className="do-prawej liczby">{liczba(r.n, 0, true)}</td>
+                        <td className="do-prawej liczby">
+                          {wartosc(r.brier, (x) => liczba(x, 4))}
+                        </td>
+                        <td className="do-prawej liczby">{wartosc(r.ece, (x) => liczba(x, 3))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : null}
+            </section>
+            <section className="kol-6 stos" aria-labelledby="brier-tytul">
+              <h2 id="brier-tytul">Brier w czasie{wybrany ? `: ${agent(wybrany.nazwa)}` : ""}</h2>
+              <p className="drugorzedny">
+                Prognozy rozliczone na żywo, dzień po dniu (zawsze z Ledgera, niezależnie od
+                wybranego źródła metryk).
+              </p>
+              {pelne && pelne.brier_by_day.length >= 2 ? (
+                <WykresBriera punkty={pelne.brier_by_day} />
+              ) : (
+                <StanBrakDanych
+                  tytul="Za mało danych"
+                  powod="Wykres pojawi się, gdy rozliczone będą prognozy z co najmniej dwóch dni."
+                />
+              )}
+            </section>
+          </div>
+        </>
+      )}
+      <section className="stos" aria-labelledby="metody-tytul">
+        <h2 id="metody-tytul">Jak liczymy oceny</h2>
+        <div className="akapity">
+          {agenci.data.map((a) => (
+            <div key={a.name} id={`metoda-${a.name}`} className="stos-maly">
+              <h3>{agent(a.name)}</h3>
+              <p>{a.description}</p>
+              <p className="drugorzedny mono">
+                wersja {a.version}
+                {a.model_version ? ` · model ${a.model_version}` : ""}
+              </p>
+            </div>
+          ))}
+        </div>
+        <h3>Zasady</h3>
+        <ul className="lista">
+          <li>
+            Bez zaglądania w przyszłość: każda ocena używa tylko danych znanych w chwili oceny
+            (zasada „point-in-time”).
+          </li>
+          <li>
+            Każda prognoza jest zapisywana i po 24 h rozliczana z rzeczywistym wynikiem (rejestr
+            prognoz, Forecast Ledger); stąd metryki „na żywo”.
+          </li>
+          <li>
+            Wyniki pokazujemy uczciwie, także gdy agent nie ma przewagi nad prostym punktem
+            odniesienia.
+          </li>
+          <li>Ocena łączna powstaje z agentów, którzy w teście historycznym poprawiają wynik.</li>
+        </ul>
+      </section>
+    </>
+  );
+}

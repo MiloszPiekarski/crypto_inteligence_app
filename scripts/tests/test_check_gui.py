@@ -318,6 +318,13 @@ def test_mutation_figma_color_missing_and_extra(gui: Path) -> None:
     assert any("zmienna wzrost-stary nie istnieje w tokenach" in e for e in errors)
 
 
+def test_mutation_figma_scene_note_required(gui: Path) -> None:
+    # tokeny sceny (E12b) są poza tabelą tylko wtedy, gdy figma.md mówi o tym wprost
+    _edit(gui / "figma.md", "`scena-zloto`", "`scena-zolto`")
+    errors = cg.check_spec(gui)
+    assert "figma.md: brak zapisu, że tokenu scena-zloto nie ma w Figmie" in errors
+
+
 def test_mutation_figma_missing(gui: Path) -> None:
     (gui / "figma.md").unlink()
     assert "brak instrukcji figma.md" in cg.check_spec(gui)

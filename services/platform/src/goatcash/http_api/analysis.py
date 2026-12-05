@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import timedelta
 from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
@@ -36,11 +37,12 @@ from goatcash.fusion.api import AssessmentReader
 from goatcash.http_api import cursor as cursors
 from goatcash.http_api.assessment import checked_assessment
 from goatcash.http_api.errors import responses
-from goatcash.http_api.market import AssetId, Cursor, Reader
+from goatcash.http_api.market import EPOCH, AssetId, Cursor, Reader
 from goatcash.http_api.schemas import (
     Agent,
     AgentMetrics,
     Assessment,
+    BrierPoint,
     CalibrationBin,
     Evidence,
     Horizon,
@@ -49,6 +51,7 @@ from goatcash.http_api.schemas import (
     RegimeMetrics,
 )
 from goatcash.ledger.api import (
+    DAY_MS,
     MIN_SETTLED,
     Metrics,
     Settlement,
@@ -251,6 +254,32 @@ def live_block(name: str, settled: Sequence[Settlement]) -> MetricsBlock:
     )
 
 
+def brier_by_day(name: str, settled: Sequence[Settlement]) -> list[BrierPoint]:
+    """Brier w czasie: średnia z prognoz agenta (z p_up) według dnia UTC chwili oceny;
+    punkty odniesienia na tych samych (aktywo, as_of), jak w `live_block`."""
+    days: dict[int, list[Settlement]] = {}
+    for s in settled:
+        if s.forecast.key.agent == name and s.brier is not None:
+            days.setdefault(s.forecast.key.as_of_ms // DAY_MS, []).append(s)
+    out: list[BrierPoint] = []
+    for day in sorted(days):
+        own = days[day]
+        keys = {(s.forecast.key.asset, s.forecast.key.as_of_ms) for s in own}
+        metrics = compute_metrics(own)
+        if metrics.brier is None:
+            continue
+        out.append(
+            BrierPoint(
+                day=(EPOCH + timedelta(days=day)).date().isoformat(),
+                n=len(own),
+                brier=metrics.brier,
+                brier_baseline_50=_baseline_brier(settled, keys, "baseline_50"),
+                brier_baseline_freq=_baseline_brier(settled, keys, "baseline_freq"),
+            )
+        )
+    return out
+
+
 def walk_forward_block(name: str, doc: dict[str, Any]) -> MetricsBlock | None:
     row = next((r for r in doc.get("agents", []) if r.get("agent") == name), None)
     if row is None:
@@ -316,4 +345,5 @@ def agent_metrics(name: AgentName, data: Analysis) -> AgentMetrics:
         live_unsettleable=data.unsettleable(name),
         walk_forward=None if report is None else walk_forward_block(name, report),
         walk_forward_period=period,
+        brier_by_day=brier_by_day(name, settled),
     )

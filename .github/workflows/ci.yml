@@ -302,6 +302,9 @@ jobs:
         run: brew list libomp >/dev/null 2>&1 || brew install libomp
       - run: uv sync --frozen
       - run: pnpm install --frozen-lockfile
+      - name: Chromium dla Playwright (G12p; wersja przypięta przez @playwright/test w pnpm-lock)
+        if: matrix.gate == '12p'
+        run: pnpm --filter @goatcash/web exec playwright install --with-deps chromium
       - name: make gate G=${{ matrix.gate }}
         shell: bash
         run: |
@@ -393,6 +396,9 @@ jobs:
         run: brew list libomp >/dev/null 2>&1 || brew install libomp
       - run: uv sync --frozen
       - run: pnpm install --frozen-lockfile
+      - name: Chromium dla Playwright (G12p; wersja przypięta przez @playwright/test w pnpm-lock)
+        if: matrix.gate == '12p'
+        run: pnpm --filter @goatcash/web exec playwright install --with-deps chromium
       - name: make gate G=${{ matrix.gate }}
         shell: bash
         run: |

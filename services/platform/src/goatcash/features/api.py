@@ -16,6 +16,7 @@ from goatcash.features._impl.definitions import (
     feature_set_definition,
     feature_set_version,
 )
+from goatcash.features._impl.indicators import IndicatorPoint, indicator_series
 from goatcash.features._impl.job import (
     FEATURES_READY,
     FEATURES_READY_VERSION,
@@ -75,6 +76,7 @@ __all__ = [
     "FeatureVector",
     "InMemoryFeatureStore",
     "InMemoryRefSource",
+    "IndicatorPoint",
     "LookAheadError",
     "MarketView",
     "Pair",
@@ -93,6 +95,7 @@ __all__ = [
     "features_at",
     "features_ready",
     "floor_hour",
+    "indicator_series",
     "pair_frame",
     "recompute_history",
     "status_column",
