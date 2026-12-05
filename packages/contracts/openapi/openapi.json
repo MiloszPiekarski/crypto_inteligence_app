@@ -358,6 +358,39 @@
         "title": "Assessment",
         "type": "object"
       },
+      "AssessmentThreshold": {
+        "additionalProperties": false,
+        "description": "Sygnał oceny łącznej E9 z progiem (histereza): pozycja długa od `p_up ≥ enter_above`,\nzamknięta przy `p_up ≤ exit_below` albo przy braku aktualnej oceny.",
+        "properties": {
+          "enter_above": {
+            "default": 0.55,
+            "description": "próg wejścia na `p_up` oceny",
+            "exclusiveMaximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Enter Above",
+            "type": "number"
+          },
+          "exit_below": {
+            "default": 0.5,
+            "description": "próg wyjścia na `p_up` oceny",
+            "exclusiveMaximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Exit Below",
+            "type": "number"
+          },
+          "type": {
+            "const": "assessment_threshold",
+            "default": "assessment_threshold",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "AssessmentThreshold",
+        "type": "object"
+      },
       "Asset": {
         "additionalProperties": false,
         "properties": {
@@ -385,6 +418,472 @@
           "name"
         ],
         "title": "Asset",
+        "type": "object"
+      },
+      "Backtest": {
+        "additionalProperties": false,
+        "description": "Wynik backtestu: przebieg strategii i kup-i-trzymaj z tymi samymi kosztami.",
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/Asset"
+          },
+          "benchmark": {
+            "$ref": "#/components/schemas/BacktestRun",
+            "description": "wynik odniesienia: cały kapitał w aktywie przez cały zakres, te same koszty"
+          },
+          "costs": {
+            "$ref": "#/components/schemas/Costs"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/BacktestCoverage"
+          },
+          "disclaimer": {
+            "description": "informacja o braku porady inwestycyjnej (F-37)",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "equity_resolution": {
+            "description": "krok krzywej kapitału: 1h do 90 dni, dłużej 1d",
+            "enum": [
+              "1h",
+              "1d"
+            ],
+            "title": "Equity Resolution",
+            "type": "string"
+          },
+          "initial_capital": {
+            "title": "Initial Capital",
+            "type": "number"
+          },
+          "notes": {
+            "description": "uwagi do wyniku (język opisowy)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "quote": {
+            "examples": [
+              "BTC"
+            ],
+            "pattern": "^[A-Z0-9]{2,15}$",
+            "title": "Quote",
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/BacktestRun"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "strategy": {
+            "discriminator": {
+              "mapping": {
+                "assessment_threshold": "#/components/schemas/AssessmentThreshold",
+                "buy_and_hold": "#/components/schemas/BuyAndHold",
+                "ema_cross": "#/components/schemas/EmaCross"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BuyAndHold"
+              },
+              {
+                "$ref": "#/components/schemas/EmaCross"
+              },
+              {
+                "$ref": "#/components/schemas/AssessmentThreshold"
+              }
+            ],
+            "title": "Strategy"
+          }
+        },
+        "required": [
+          "asset",
+          "quote",
+          "start",
+          "end",
+          "strategy",
+          "costs",
+          "initial_capital",
+          "equity_resolution",
+          "coverage",
+          "result",
+          "benchmark",
+          "notes",
+          "disclaimer"
+        ],
+        "title": "Backtest",
+        "type": "object"
+      },
+      "BacktestCoverage": {
+        "additionalProperties": false,
+        "properties": {
+          "bars": {
+            "description": "świece 1 h w zakresie testu",
+            "minimum": 0.0,
+            "title": "Bars",
+            "type": "integer"
+          },
+          "decisions": {
+            "minimum": 0.0,
+            "title": "Decisions",
+            "type": "integer"
+          },
+          "decisions_without_assessment": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "decyzje bez aktualnej oceny łącznej (tylko strategia oceny E9)",
+            "title": "Decisions Without Assessment"
+          },
+          "history_bars": {
+            "description": "świece przed startem (rozgrzewka wskaźników)",
+            "minimum": 0.0,
+            "title": "History Bars",
+            "type": "integer"
+          },
+          "missing_bars": {
+            "description": "godziny zakresu bez świecy (luki w danych)",
+            "minimum": 0.0,
+            "title": "Missing Bars",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bars",
+          "missing_bars",
+          "history_bars",
+          "decisions",
+          "decisions_without_assessment"
+        ],
+        "title": "BacktestCoverage",
+        "type": "object"
+      },
+      "BacktestMetrics": {
+        "additionalProperties": false,
+        "description": "Metryki z krzywej kapitału co godzinę (annualizacja 365 × 24, stopa wolna 0).",
+        "properties": {
+          "cagr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null dla testu krótszego niż 30 dni",
+            "title": "Cagr"
+          },
+          "exposure": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Exposure",
+            "type": "number"
+          },
+          "max_drawdown": {
+            "maximum": 0.0,
+            "title": "Max Drawdown",
+            "type": "number"
+          },
+          "max_drawdown_duration_hours": {
+            "minimum": 0.0,
+            "title": "Max Drawdown Duration Hours",
+            "type": "integer"
+          },
+          "profit_factor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null bez transakcji ze stratą",
+            "title": "Profit Factor"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe"
+          },
+          "sortino": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sortino"
+          },
+          "total_return": {
+            "title": "Total Return",
+            "type": "number"
+          },
+          "trades": {
+            "minimum": 0.0,
+            "title": "Trades",
+            "type": "integer"
+          },
+          "volatility": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volatility"
+          },
+          "win_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "udział transakcji z zyskiem netto; null bez transakcji",
+            "title": "Win Rate"
+          }
+        },
+        "required": [
+          "total_return",
+          "cagr",
+          "volatility",
+          "sharpe",
+          "sortino",
+          "max_drawdown",
+          "max_drawdown_duration_hours",
+          "win_rate",
+          "profit_factor",
+          "exposure",
+          "trades"
+        ],
+        "title": "BacktestMetrics",
+        "type": "object"
+      },
+      "BacktestRequest": {
+        "additionalProperties": false,
+        "description": "Backtest jednej strategii na świecach 1 h aktywa w zakresie [start, end).",
+        "properties": {
+          "asset_id": {
+            "description": "publiczny identyfikator aktywa (`/v1/assets`)",
+            "format": "uuid",
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "costs": {
+            "$ref": "#/components/schemas/Costs"
+          },
+          "end": {
+            "description": "koniec testu (wyłącznie): pełna godzina, nie później niż ostatnia pełna godzina; zakres od 1 h do 1096 dni",
+            "examples": [
+              "2025-07-01T00:00:00Z"
+            ],
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "initial_capital": {
+            "default": 10000.0,
+            "description": "kapitał początkowy (w walucie kwotowania)",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000000.0,
+            "title": "Initial Capital",
+            "type": "number"
+          },
+          "start": {
+            "description": "początek testu: pełna godzina",
+            "examples": [
+              "2025-01-01T00:00:00Z"
+            ],
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "strategy": {
+            "discriminator": {
+              "mapping": {
+                "assessment_threshold": "#/components/schemas/AssessmentThreshold",
+                "buy_and_hold": "#/components/schemas/BuyAndHold",
+                "ema_cross": "#/components/schemas/EmaCross"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BuyAndHold"
+              },
+              {
+                "$ref": "#/components/schemas/EmaCross"
+              },
+              {
+                "$ref": "#/components/schemas/AssessmentThreshold"
+              }
+            ],
+            "title": "Strategy"
+          }
+        },
+        "required": [
+          "asset_id",
+          "start",
+          "end",
+          "strategy"
+        ],
+        "title": "BacktestRequest",
+        "type": "object"
+      },
+      "BacktestRun": {
+        "additionalProperties": false,
+        "properties": {
+          "equity": {
+            "items": {
+              "$ref": "#/components/schemas/EquityPoint"
+            },
+            "title": "Equity",
+            "type": "array"
+          },
+          "final_capital": {
+            "title": "Final Capital",
+            "type": "number"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/BacktestMetrics"
+          },
+          "trades": {
+            "items": {
+              "$ref": "#/components/schemas/BacktestTrade"
+            },
+            "title": "Trades",
+            "type": "array"
+          }
+        },
+        "required": [
+          "final_capital",
+          "metrics",
+          "equity",
+          "trades"
+        ],
+        "title": "BacktestRun",
+        "type": "object"
+      },
+      "BacktestTrade": {
+        "additionalProperties": false,
+        "properties": {
+          "entry_fill": {
+            "description": "cena wejścia z poślizgiem",
+            "title": "Entry Fill",
+            "type": "number"
+          },
+          "entry_price": {
+            "description": "cena rynkowa wejścia (otwarcie świecy)",
+            "title": "Entry Price",
+            "type": "number"
+          },
+          "entry_ts": {
+            "description": "początek świecy wejścia (wykonanie na jej otwarciu)",
+            "format": "date-time",
+            "title": "Entry Ts",
+            "type": "string"
+          },
+          "exit_fill": {
+            "description": "cena wyjścia z poślizgiem",
+            "title": "Exit Fill",
+            "type": "number"
+          },
+          "exit_price": {
+            "description": "cena rynkowa wyjścia (otwarcie, SL, TP albo ostatnie zamknięcie)",
+            "title": "Exit Price",
+            "type": "number"
+          },
+          "exit_reason": {
+            "enum": [
+              "signal",
+              "stop_loss",
+              "take_profit",
+              "end_of_test"
+            ],
+            "title": "Exit Reason",
+            "type": "string"
+          },
+          "exit_ts": {
+            "description": "początek świecy wyjścia",
+            "format": "date-time",
+            "title": "Exit Ts",
+            "type": "string"
+          },
+          "pnl": {
+            "description": "zysk netto transakcji po kosztach",
+            "title": "Pnl",
+            "type": "number"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "number"
+          },
+          "trade_return": {
+            "description": "zwrot netto transakcji (ułamek)",
+            "title": "Trade Return",
+            "type": "number"
+          }
+        },
+        "required": [
+          "entry_ts",
+          "entry_price",
+          "entry_fill",
+          "exit_ts",
+          "exit_price",
+          "exit_fill",
+          "exit_reason",
+          "quantity",
+          "pnl",
+          "trade_return"
+        ],
+        "title": "BacktestTrade",
+        "type": "object"
+      },
+      "BuyAndHold": {
+        "additionalProperties": false,
+        "description": "Kup i trzymaj: pozycja długa od pierwszej decyzji do końca testu.",
+        "properties": {
+          "type": {
+            "const": "buy_and_hold",
+            "default": "buy_and_hold",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "BuyAndHold",
         "type": "object"
       },
       "CalibrationBin": {
@@ -475,6 +974,30 @@
         "title": "Candle",
         "type": "object"
       },
+      "Costs": {
+        "additionalProperties": false,
+        "description": "Model kosztów ścieżki pracy: prowizja taker i stały poślizg, na każde wypełnienie.",
+        "properties": {
+          "slippage": {
+            "default": 0.0005,
+            "description": "poślizg stały (ułamek ceny)",
+            "maximum": 0.01,
+            "minimum": 0.0,
+            "title": "Slippage",
+            "type": "number"
+          },
+          "taker_fee": {
+            "default": 0.001,
+            "description": "prowizja taker (ułamek)",
+            "maximum": 0.01,
+            "minimum": 0.0,
+            "title": "Taker Fee",
+            "type": "number"
+          }
+        },
+        "title": "Costs",
+        "type": "object"
+      },
       "Disagreement": {
         "additionalProperties": false,
         "properties": {
@@ -505,6 +1028,95 @@
           "js"
         ],
         "title": "Disagreement",
+        "type": "object"
+      },
+      "EmaCross": {
+        "additionalProperties": false,
+        "description": "Przecięcie EMA: wejście, gdy szybka EMA przetnie wolną od dołu, wyjście, gdy od góry;\nopcjonalnie stały SL i TP liczone od ceny otwarcia świecy wejścia.",
+        "properties": {
+          "fast": {
+            "default": 12,
+            "description": "okres szybkiej EMA (świece 1 h)",
+            "maximum": 500.0,
+            "minimum": 2.0,
+            "title": "Fast",
+            "type": "integer"
+          },
+          "slow": {
+            "default": 26,
+            "description": "okres wolnej EMA (świece 1 h)",
+            "maximum": 1000.0,
+            "minimum": 3.0,
+            "title": "Slow",
+            "type": "integer"
+          },
+          "stop_loss": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "stały SL: ułamek ceny wejścia (0,05 = 5% poniżej)",
+            "title": "Stop Loss"
+          },
+          "take_profit": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "stały TP: ułamek ceny wejścia (0,1 = 10% powyżej)",
+            "title": "Take Profit"
+          },
+          "type": {
+            "const": "ema_cross",
+            "default": "ema_cross",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "EmaCross",
+        "type": "object"
+      },
+      "EquityPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "drawdown": {
+            "description": "obsunięcie od najwyższego kapitału (ułamek, ≤ 0)",
+            "maximum": 0.0,
+            "title": "Drawdown",
+            "type": "number"
+          },
+          "equity": {
+            "title": "Equity",
+            "type": "number"
+          },
+          "ts": {
+            "description": "chwila wyceny (początek testu albo zamknięcie świecy)",
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ts",
+          "equity",
+          "drawdown"
+        ],
+        "title": "EquityPoint",
         "type": "object"
       },
       "Evidence": {
@@ -1333,7 +1945,7 @@
       "name": "GoatCash",
       "url": "https://goatcash.app/"
     },
-    "description": "Publiczne API platformy GoatCash, tylko do odczytu (ścieżka pracy: E6 dane rynkowe, E7 dowody agentów i metryki Forecast Ledgera, E9 oceny aktywów). Wyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna.",
+    "description": "Publiczne API platformy GoatCash bez zapisu danych (ścieżka pracy: E6 dane rynkowe, E7 dowody agentów i metryki Forecast Ledgera, E9 oceny aktywów, E11 backtest na danych historycznych). Wyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna.",
     "license": {
       "identifier": "AGPL-3.0-only",
       "name": "AGPL-3.0-only"
@@ -1945,6 +2557,88 @@
         ]
       }
     },
+    "/v1/backtests": {
+      "post": {
+        "description": "Backtest strategii (kup i trzymaj, przecięcie EMA z opcjonalnym SL/TP, próg oceny\nłącznej E9) na świecach 1 h aktywa: decyzja na zamknięciu świecy, wykonanie na otwarciu\nnastępnej, koszty: prowizja i stały poślizg. Najwyżej 2 backtesty naraz (kolejne: 503\nz `Retry-After`), limit czasu 10 s. Wynik historyczny w formie informacyjnej; to nie\njest porada inwestycyjna.",
+        "operationId": "runBacktest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BacktestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backtest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Backtest strategii",
+        "tags": [
+          "backtest"
+        ]
+      }
+    },
     "/v1/health": {
       "get": {
         "description": "Stan procesu i wersja pakietu; nie wymaga uwierzytelnienia ani bazy.",
@@ -2018,6 +2712,10 @@
     {
       "description": "Dowody agentów i oceny (E7, E9)",
       "name": "analysis"
+    },
+    {
+      "description": "Backtest strategii na danych historycznych (E11)",
+      "name": "backtest"
     }
   ]
 }

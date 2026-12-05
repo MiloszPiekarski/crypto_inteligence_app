@@ -23,6 +23,8 @@ from hypothesis import strategies as st
 from schemathesis.specs.openapi import checks as openapi_checks
 
 from goatcash.agents.api import AgentRef, Evidence, InMemoryAnalysisReader, Quantiles
+from goatcash.backtest.api import AssessmentPoint, InMemoryAssessmentSource, InMemoryBacktestData
+from goatcash.features.api import InMemoryRefSource, Pair
 from goatcash.fusion.api import (
     EvidenceIn,
     FusionParams,
@@ -85,6 +87,28 @@ def refs() -> list[RefCandle]:
 
 def reader() -> InMemoryReader:
     return InMemoryReader(QUOTE, NAMES, refs(), DQ)
+
+
+def backtest_points() -> list[AssessmentPoint]:
+    """Oceny BTC co godzinę przez dni 2–8 (zapis 5 min po `as_of`), `p_up` zmienia się co
+    12 h między 0,6 i 0,45; dzień 5 bez ocen (luka: decyzje bez aktualnej oceny)."""
+    out: list[AssessmentPoint] = []
+    for i in range(2 * 24, 8 * 24):
+        if 5 * 24 <= i < 6 * 24:
+            continue
+        t = START_MS + i * HOUR_MS
+        out.append(AssessmentPoint(t, t + 300_000, 0.6 if (i // 12) % 2 == 0 else 0.45))
+    return out
+
+
+def backtest_data() -> InMemoryBacktestData:
+    """Dane backtestu = te same świece co czytnik rynku (zapis godzinę po początku świecy)."""
+    candles = refs()
+    ingested = {(r.base, r.quote, r.ts_ms): r.ts_ms + HOUR_MS for r in candles}
+    return InMemoryBacktestData(
+        InMemoryRefSource.from_ref_candles(candles, ingested_at_ms=ingested),
+        InMemoryAssessmentSource({Pair("BTC", QUOTE): backtest_points()}),
+    )
 
 
 class Failing:
@@ -261,6 +285,48 @@ def assessments() -> InMemoryAssessmentReader:
     )
 
 
+BACKTEST_STRATEGIES: list[dict[str, object]] = [
+    {"type": "buy_and_hold"},
+    {"type": "ema_cross"},
+    {"type": "ema_cross", "fast": 3, "slow": 8, "stop_loss": 0.01, "take_profit": 0.02},
+    {"type": "assessment_threshold", "enter_above": 0.52, "exit_below": 0.48},
+]
+# Zapytania odrzucane regułą spoza schematu JSON (pełne godziny, zakres, zegar, dane,
+# zależności pól strategii): wtedy wyłączamy tylko sprawdzenie „poprawne dane przyjęte”.
+BACKTEST_RULES = (
+    "pełną godziną UTC",
+    "end musi być po start",
+    "zakres testu najwyżej",
+    "najpóźniej ostatnia pełna godzina",
+    "Brak świec referencyjnych",
+    "Nie ma aktywa",
+    "musi być mniejszy",
+)
+
+
+def backtest_bodies() -> st.SearchStrategy[dict[str, object]]:
+    """Ciała z istniejącym aktywem i zakresem w danych (do ostatniej pełnej godziny zegara)."""
+    last = 9 * 24 + 1  # godziny od START_MS do ostatniej pełnej godziny `clock()`
+
+    def build(
+        start: int, length: int, asset: str, strategy: dict[str, object]
+    ) -> dict[str, object]:
+        return {
+            "asset_id": asset,
+            "start": _dt(START_MS + start * HOUR_MS).isoformat(),
+            "end": _dt(START_MS + min(start + length, last) * HOUR_MS).isoformat(),
+            "strategy": strategy,
+        }
+
+    return st.builds(
+        build,
+        st.integers(0, last - 1),
+        st.integers(1, last),
+        st.sampled_from(KNOWN_ASSETS),
+        st.sampled_from(BACKTEST_STRATEGIES),
+    )
+
+
 def conformance_schema(app: FastAPI) -> Any:
     """Specyfikacja aplikacji dla Schemathesis, bez endpointu E9 (ocena).
 
@@ -273,6 +339,12 @@ def conformance_schema(app: FastAPI) -> Any:
     schema: Any = loaded.exclude(operation_id=sorted(LATER_STAGES))
 
     @schema.hook
+    def before_generate_body(context: Any, strategy: st.SearchStrategy[Any]) -> Any:  # pyright: ignore[reportUnusedFunction]
+        if str(context.operation.path) == "/v1/backtests":
+            return st.one_of(strategy, backtest_bodies())
+        return strategy
+
+    @schema.hook
     def before_generate_path_parameters(context: Any, strategy: st.SearchStrategy[Any]) -> Any:  # pyright: ignore[reportUnusedFunction]
         if "{name}" in str(context.operation.path):
             return st.one_of(strategy, st.sampled_from(AGENT_NAMES).map(lambda n: {"name": n}))
@@ -282,7 +354,8 @@ def conformance_schema(app: FastAPI) -> Any:
 
 
 def validate(case: Any) -> None:
-    """Wszystkie sprawdzenia Schemathesis; jeden wyjątek: nieprzezroczysty kursor.
+    """Wszystkie sprawdzenia Schemathesis; wyjątki: nieprzezroczysty kursor i reguły backtestu
+    spoza schematu JSON (`BACKTEST_RULES`: tylko zapytanie odrzucone jedną z nich).
 
     Kursor (opis parametru w specyfikacji) to tylko `next_cursor` wydany przez serwer; inny
     tekst jest odrzucany jako 400 w formacie RFC 9457, choć pasuje do typu `string`. Wtedy
@@ -294,4 +367,8 @@ def validate(case: Any) -> None:
     if response.status_code == 400 and "cursor" in (case.query or {}):
         assert response.json()["detail"] == "Niepoprawny kursor paginacji."
         excluded = [POSITIVE_DATA_ACCEPTANCE]
+    if str(case.path) == "/v1/backtests" and response.status_code in (404, 422):
+        detail = str(response.json().get("detail"))
+        if any(rule in detail for rule in BACKTEST_RULES):
+            excluded = [POSITIVE_DATA_ACCEPTANCE]
     case.validate_response(response, excluded_checks=excluded)

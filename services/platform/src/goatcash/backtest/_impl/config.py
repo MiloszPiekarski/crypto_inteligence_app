@@ -14,9 +14,9 @@ Wartości domyślne (decyzje asystenta, zgoda ogólna właściciela 04.12.2026; 
 
 from __future__ import annotations
 
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self, cast
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 TAKER_FEE = 0.001
 SLIPPAGE = 0.0005
@@ -26,19 +26,48 @@ class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False, strict=True)
 
 
-class BuyAndHold(_Model):
+def _whole(value: object) -> int:
+    """Liczba całkowita z JSON: `12` i `12.0` (JSON Schema `integer` dopuszcza oba zapisy),
+    bez tekstu (`"12"`), wartości logicznych i ułamków."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ValueError("oczekiwana liczba całkowita")
+    if isinstance(value, float) and not value.is_integer():
+        raise ValueError("oczekiwana liczba całkowita")
+    return int(value)
+
+
+Whole = Annotated[int, BeforeValidator(_whole)]
+
+
+def _type_required(schema: dict[str, Any]) -> None:
+    """`type` ma wartość domyślną (wygoda w Pythonie), ale w JSON jest wymagany: wybiera
+    strategię (dyskryminator), więc schemat OpenAPI musi go wymagać."""
+    required = cast(list[str], schema.setdefault("required", []))
+    if "type" not in required:
+        required.insert(0, "type")
+
+
+class _Strategy(_Model):
+    model_config = ConfigDict(json_schema_extra=_type_required)
+
+
+class BuyAndHold(_Strategy):
     """Kup i trzymaj: pozycja długa od pierwszej decyzji do końca testu."""
 
     type: Literal["buy_and_hold"] = "buy_and_hold"
 
 
-class EmaCross(_Model):
+class EmaCross(_Strategy):
     """Przecięcie EMA: wejście, gdy szybka EMA przetnie wolną od dołu, wyjście, gdy od góry;
     opcjonalnie stały SL i TP liczone od ceny otwarcia świecy wejścia."""
 
     type: Literal["ema_cross"] = "ema_cross"
-    fast: int = Field(default=12, ge=2, le=500, description="okres szybkiej EMA (świece 1 h)")
-    slow: int = Field(default=26, ge=3, le=1000, description="okres wolnej EMA (świece 1 h)")
+    fast: Whole = Field(
+        default=12, ge=2, le=500, strict=False, description="okres szybkiej EMA (świece 1 h)"
+    )
+    slow: Whole = Field(
+        default=26, ge=3, le=1000, strict=False, description="okres wolnej EMA (świece 1 h)"
+    )
     stop_loss: float | None = Field(
         default=None, gt=0, lt=1, description="stały SL: ułamek ceny wejścia (0,05 = 5% poniżej)"
     )
@@ -53,7 +82,7 @@ class EmaCross(_Model):
         return self
 
 
-class AssessmentThreshold(_Model):
+class AssessmentThreshold(_Strategy):
     """Sygnał oceny łącznej E9 z progiem (histereza): pozycja długa od `p_up ≥ enter_above`,
     zamknięta przy `p_up ≤ exit_below` albo przy braku aktualnej oceny."""
 

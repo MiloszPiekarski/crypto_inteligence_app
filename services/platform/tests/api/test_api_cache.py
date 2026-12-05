@@ -22,7 +22,17 @@ from typing import Any, cast
 from uuid import UUID
 
 import pytest
-from api_data import NAMES, QUOTE, analysis, assessments, clock, conformance_schema, refs, validate
+from api_data import (
+    NAMES,
+    QUOTE,
+    analysis,
+    assessments,
+    backtest_data,
+    clock,
+    conformance_schema,
+    refs,
+    validate,
+)
 from fastapi.testclient import TestClient
 from httpx import Response
 from hypothesis import HealthCheck, settings
@@ -183,6 +193,7 @@ class Env:
             self.reader,
             analysis_reader=analysis(),
             assessment_reader=assessments(),
+            backtest_data=backtest_data(),
             clock=clock,
             valkey=cast(cache.Valkey, self.valkey),
             invalidator=self.inv,

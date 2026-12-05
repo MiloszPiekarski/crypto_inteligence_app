@@ -24,6 +24,7 @@ TITLES = {
     400: "Niepoprawne zapytanie",
     404: "Nie znaleziono",
     405: "Metoda niedozwolona",
+    413: "Zbyt duże zapytanie",
     422: "Niepoprawne parametry zapytania",
     500: "Błąd serwera",
     501: "Jeszcze nie zaimplementowane",
@@ -52,6 +53,8 @@ async def _http(_: Request, exc: Exception) -> JSONResponse:
     detail: str | None = exc.detail
     if detail == HTTPStatus(exc.status_code).phrase:  # domyślny tekst Starlette („Not Found”)
         detail = None
+    elif detail == "There was an error parsing the body":  # FastAPI: ciało nie jest UTF-8/JSON
+        detail = "Ciało zapytania nie jest poprawnym JSON w UTF-8."
     return problem(exc.status_code, detail, dict(exc.headers or {}))
 
 

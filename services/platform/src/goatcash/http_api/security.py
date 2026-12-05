@@ -7,8 +7,10 @@
   odpowiedź bez nagłówków).
 - API zwraca tylko JSON, więc CSP blokuje wszystko (`default-src 'none'`); strony
   dokumentacji (Swagger UI, ReDoc) są wyłączone, specyfikacja jest pod `/openapi.json`.
-- CORS: tylko `https://app.goatcash.app`, tylko odczyt (GET), bez ciasteczek
-  (w ścieżce pracy nie ma kont).
+- CORS: tylko `https://app.goatcash.app`, bez ciasteczek (w ścieżce pracy nie ma kont);
+  metody GET i od E11 POST (jedyny endpoint POST: `/v1/backtests`, bez skutków ubocznych
+  i bez zapisu), nagłówek zapytania tylko `Content-Type` (JSON wymaga zapytania wstępnego).
+  Zmiana zasady z E6: `docs/api.md` (decyzje) i `docs/architektura/stride.md`.
 """
 
 from __future__ import annotations
@@ -70,8 +72,8 @@ def install(app: FastAPI) -> None:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[APP_ORIGIN],
-        allow_methods=["GET"],
-        allow_headers=[],
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
         allow_credentials=False,
         max_age=600,
     )

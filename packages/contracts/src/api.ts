@@ -148,6 +148,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/backtests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Backtest strategii
+         * @description Backtest strategii (kup i trzymaj, przecięcie EMA z opcjonalnym SL/TP, próg oceny
+         *     łącznej E9) na świecach 1 h aktywa: decyzja na zamknięciu świecy, wykonanie na otwarciu
+         *     następnej, koszty: prowizja i stały poślizg. Najwyżej 2 backtesty naraz (kolejne: 503
+         *     z `Retry-After`), limit czasu 10 s. Wynik historyczny w formie informacyjnej; to nie
+         *     jest porada inwestycyjna.
+         */
+        post: operations["runBacktest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/health": {
         parameters: {
             query?: never;
@@ -334,6 +358,30 @@ export interface components {
             /** Templates Version */
             templates_version: number;
         };
+        /**
+         * AssessmentThreshold
+         * @description Sygnał oceny łącznej E9 z progiem (histereza): pozycja długa od `p_up ≥ enter_above`,
+         *     zamknięta przy `p_up ≤ exit_below` albo przy braku aktualnej oceny.
+         */
+        AssessmentThreshold: {
+            /**
+             * Enter Above
+             * @description próg wejścia na `p_up` oceny
+             * @default 0.55
+             */
+            enter_above: number;
+            /**
+             * Exit Below
+             * @description próg wyjścia na `p_up` oceny
+             * @default 0.5
+             */
+            exit_below: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "assessment_threshold";
+        };
         /** Asset */
         Asset: {
             /**
@@ -348,6 +396,223 @@ export interface components {
              * @example BTC
              */
             symbol: string;
+        };
+        /**
+         * Backtest
+         * @description Wynik backtestu: przebieg strategii i kup-i-trzymaj z tymi samymi kosztami.
+         */
+        Backtest: {
+            asset: components["schemas"]["Asset"];
+            /** @description wynik odniesienia: cały kapitał w aktywie przez cały zakres, te same koszty */
+            benchmark: components["schemas"]["BacktestRun"];
+            costs: components["schemas"]["Costs"];
+            coverage: components["schemas"]["BacktestCoverage"];
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /**
+             * Equity Resolution
+             * @description krok krzywej kapitału: 1h do 90 dni, dłużej 1d
+             * @enum {string}
+             */
+            equity_resolution: "1h" | "1d";
+            /** Initial Capital */
+            initial_capital: number;
+            /**
+             * Notes
+             * @description uwagi do wyniku (język opisowy)
+             */
+            notes: string[];
+            /**
+             * Quote
+             * @example BTC
+             */
+            quote: string;
+            result: components["schemas"]["BacktestRun"];
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /** Strategy */
+            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"];
+        };
+        /** BacktestCoverage */
+        BacktestCoverage: {
+            /**
+             * Bars
+             * @description świece 1 h w zakresie testu
+             */
+            bars: number;
+            /** Decisions */
+            decisions: number;
+            /**
+             * Decisions Without Assessment
+             * @description decyzje bez aktualnej oceny łącznej (tylko strategia oceny E9)
+             */
+            decisions_without_assessment: number | null;
+            /**
+             * History Bars
+             * @description świece przed startem (rozgrzewka wskaźników)
+             */
+            history_bars: number;
+            /**
+             * Missing Bars
+             * @description godziny zakresu bez świecy (luki w danych)
+             */
+            missing_bars: number;
+        };
+        /**
+         * BacktestMetrics
+         * @description Metryki z krzywej kapitału co godzinę (annualizacja 365 × 24, stopa wolna 0).
+         */
+        BacktestMetrics: {
+            /**
+             * Cagr
+             * @description null dla testu krótszego niż 30 dni
+             */
+            cagr: number | null;
+            /** Exposure */
+            exposure: number;
+            /** Max Drawdown */
+            max_drawdown: number;
+            /** Max Drawdown Duration Hours */
+            max_drawdown_duration_hours: number;
+            /**
+             * Profit Factor
+             * @description null bez transakcji ze stratą
+             */
+            profit_factor: number | null;
+            /** Sharpe */
+            sharpe: number | null;
+            /** Sortino */
+            sortino: number | null;
+            /** Total Return */
+            total_return: number;
+            /** Trades */
+            trades: number;
+            /** Volatility */
+            volatility: number | null;
+            /**
+             * Win Rate
+             * @description udział transakcji z zyskiem netto; null bez transakcji
+             */
+            win_rate: number | null;
+        };
+        /**
+         * BacktestRequest
+         * @description Backtest jednej strategii na świecach 1 h aktywa w zakresie [start, end).
+         */
+        BacktestRequest: {
+            /**
+             * Asset Id
+             * Format: uuid
+             * @description publiczny identyfikator aktywa (`/v1/assets`)
+             */
+            asset_id: string;
+            costs?: components["schemas"]["Costs"];
+            /**
+             * End
+             * Format: date-time
+             * @description koniec testu (wyłącznie): pełna godzina, nie później niż ostatnia pełna godzina; zakres od 1 h do 1096 dni
+             * @example 2025-07-01T00:00:00Z
+             */
+            end: string;
+            /**
+             * Initial Capital
+             * @description kapitał początkowy (w walucie kwotowania)
+             * @default 10000
+             */
+            initial_capital: number;
+            /**
+             * Start
+             * Format: date-time
+             * @description początek testu: pełna godzina
+             * @example 2025-01-01T00:00:00Z
+             */
+            start: string;
+            /** Strategy */
+            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"];
+        };
+        /** BacktestRun */
+        BacktestRun: {
+            /** Equity */
+            equity: components["schemas"]["EquityPoint"][];
+            /** Final Capital */
+            final_capital: number;
+            metrics: components["schemas"]["BacktestMetrics"];
+            /** Trades */
+            trades: components["schemas"]["BacktestTrade"][];
+        };
+        /** BacktestTrade */
+        BacktestTrade: {
+            /**
+             * Entry Fill
+             * @description cena wejścia z poślizgiem
+             */
+            entry_fill: number;
+            /**
+             * Entry Price
+             * @description cena rynkowa wejścia (otwarcie świecy)
+             */
+            entry_price: number;
+            /**
+             * Entry Ts
+             * Format: date-time
+             * @description początek świecy wejścia (wykonanie na jej otwarciu)
+             */
+            entry_ts: string;
+            /**
+             * Exit Fill
+             * @description cena wyjścia z poślizgiem
+             */
+            exit_fill: number;
+            /**
+             * Exit Price
+             * @description cena rynkowa wyjścia (otwarcie, SL, TP albo ostatnie zamknięcie)
+             */
+            exit_price: number;
+            /**
+             * Exit Reason
+             * @enum {string}
+             */
+            exit_reason: "signal" | "stop_loss" | "take_profit" | "end_of_test";
+            /**
+             * Exit Ts
+             * Format: date-time
+             * @description początek świecy wyjścia
+             */
+            exit_ts: string;
+            /**
+             * Pnl
+             * @description zysk netto transakcji po kosztach
+             */
+            pnl: number;
+            /** Quantity */
+            quantity: number;
+            /**
+             * Trade Return
+             * @description zwrot netto transakcji (ułamek)
+             */
+            trade_return: number;
+        };
+        /**
+         * BuyAndHold
+         * @description Kup i trzymaj: pozycja długa od pierwszej decyzji do końca testu.
+         */
+        BuyAndHold: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "buy_and_hold";
         };
         /** CalibrationBin */
         CalibrationBin: {
@@ -397,6 +662,24 @@ export interface components {
              */
             volume: string;
         };
+        /**
+         * Costs
+         * @description Model kosztów ścieżki pracy: prowizja taker i stały poślizg, na każde wypełnienie.
+         */
+        Costs: {
+            /**
+             * Slippage
+             * @description poślizg stały (ułamek ceny)
+             * @default 0.0005
+             */
+            slippage: number;
+            /**
+             * Taker Fee
+             * @description prowizja taker (ułamek)
+             * @default 0.001
+             */
+            taker_fee: number;
+        };
         /** Disagreement */
         Disagreement: {
             /**
@@ -414,6 +697,56 @@ export interface components {
              * @description odchylenie standardowe `p_up` agentów
              */
             spread: number;
+        };
+        /**
+         * EmaCross
+         * @description Przecięcie EMA: wejście, gdy szybka EMA przetnie wolną od dołu, wyjście, gdy od góry;
+         *     opcjonalnie stały SL i TP liczone od ceny otwarcia świecy wejścia.
+         */
+        EmaCross: {
+            /**
+             * Fast
+             * @description okres szybkiej EMA (świece 1 h)
+             * @default 12
+             */
+            fast: number;
+            /**
+             * Slow
+             * @description okres wolnej EMA (świece 1 h)
+             * @default 26
+             */
+            slow: number;
+            /**
+             * Stop Loss
+             * @description stały SL: ułamek ceny wejścia (0,05 = 5% poniżej)
+             */
+            stop_loss?: number | null;
+            /**
+             * Take Profit
+             * @description stały TP: ułamek ceny wejścia (0,1 = 10% powyżej)
+             */
+            take_profit?: number | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "ema_cross";
+        };
+        /** EquityPoint */
+        EquityPoint: {
+            /**
+             * Drawdown
+             * @description obsunięcie od najwyższego kapitału (ułamek, ≤ 0)
+             */
+            drawdown: number;
+            /** Equity */
+            equity: number;
+            /**
+             * Ts
+             * Format: date-time
+             * @description chwila wyceny (początek testu albo zamknięcie świecy)
+             */
+            ts: string;
         };
         /**
          * Evidence
@@ -1057,6 +1390,75 @@ export interface operations {
             };
             /** @description Nie znaleziono */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    runBacktest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BacktestRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Backtest"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

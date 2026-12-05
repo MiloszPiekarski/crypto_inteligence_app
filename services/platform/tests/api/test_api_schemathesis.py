@@ -10,8 +10,9 @@ dane odrzucone (4xx), poprawne przyjęte.
 Wynik bramki: 0 odpowiedzi niezgodnych ze schematem i 0 błędów 500. Od PR 2 E7 w teście są
 też endpointy E7 (dowody, agenci, metryki agenta) na dowodach i rozliczeniach z `api_data`,
 a od E9 (PR #178) ocena aktywa (`getAssessment`) na ocenach z `api_data` (zegar aplikacji
-godzinę po ostatniej ocenie, więc ocena jest aktualna). Każdy endpoint E6, E7 i E9 jest
-w teście (`test_covers_all_e6_e7_and_e9_operations`).
+godzinę po ostatniej ocenie, więc ocena jest aktualna), a od E11 backtest (`runBacktest`;
+hak w `api_data` daje połowę ciał z istniejącym aktywem i zakresem w danych). Każdy
+endpoint E6, E7, E9 i E11 jest w teście (`test_covers_all_operations`).
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from api_data import (
     LATER_STAGES,
     analysis,
     assessments,
+    backtest_data,
     clock,
     conformance_schema,
     reader,
@@ -31,10 +33,18 @@ from hypothesis import HealthCheck, settings
 
 from goatcash.http_api.app import create_app
 
-APP = create_app(reader(), analysis_reader=analysis(), assessment_reader=assessments(), clock=clock)
+APP = create_app(
+    reader(),
+    analysis_reader=analysis(),
+    assessment_reader=assessments(),
+    backtest_data=backtest_data(),
+    clock=clock,
+)
 E6_OPERATIONS = {"getHealth", "listAssets", "getAsset", "listCandles", "getMarketOverview"}
 E7_OPERATIONS = {"listEvidence", "listAgents", "getAgentMetrics"}
 E9_OPERATIONS = {"getAssessment"}
+E11_OPERATIONS = {"runBacktest"}
+ALL = E6_OPERATIONS | E7_OPERATIONS | E9_OPERATIONS | E11_OPERATIONS
 schema = conformance_schema(APP)
 
 
@@ -48,10 +58,10 @@ def test_api_conforms_to_openapi(case: Any) -> None:
     validate(case)
 
 
-def test_covers_all_e6_e7_and_e9_operations() -> None:
+def test_covers_all_operations() -> None:
     spec: dict[str, Any] = APP.openapi()
     declared = {op["operationId"] for ops in spec["paths"].values() for op in ops.values()}
     assert not LATER_STAGES  # od E9 nic nie jest wyłączone
-    assert declared == E6_OPERATIONS | E7_OPERATIONS | E9_OPERATIONS
+    assert declared == ALL
     tested = {op.ok().definition.raw["operationId"] for op in schema.get_all_operations()}
-    assert tested == E6_OPERATIONS | E7_OPERATIONS | E9_OPERATIONS
+    assert tested == ALL

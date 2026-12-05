@@ -2,8 +2,9 @@
 
 Nagłówki na każdej odpowiedzi: 200, błędy RFC 9457 (400, 404, 405, 422, 501, 503), 500
 z nieobsłużonego wyjątku, odpowiedzi CORS (także odrzucone zapytanie wstępne). CORS
-wyłącznie dla `https://app.goatcash.app`, tylko GET, bez ciasteczek; obce origin,
-podobne nazwy domen i `null` nie dostają `Access-Control-Allow-Origin`.
+wyłącznie dla `https://app.goatcash.app`, GET i od E11 POST (jedyny endpoint POST:
+`/v1/backtests`, obliczenie bez zapisu; testy w `test_api_backtests.py`), bez ciasteczek;
+obce origin, podobne nazwy domen i `null` nie dostają `Access-Control-Allow-Origin`.
 """
 
 from __future__ import annotations
@@ -106,7 +107,7 @@ def test_cors_preflight_allowed() -> None:
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == APP_ORIGIN
     methods = {m.strip() for m in response.headers["access-control-allow-methods"].split(",")}
-    assert methods == {"GET"}
+    assert methods == {"GET", "POST"}  # POST od E11 (`/v1/backtests`); zasada w api.md
     assert response.headers["access-control-max-age"] == "600"
     assert_security_headers(response)
 
@@ -138,7 +139,7 @@ def test_cors_rejects_other_origins(origin: str) -> None:
     assert_security_headers(preflight)
 
 
-@pytest.mark.parametrize("method", ["HEAD", "POST", "PUT", "DELETE", "PATCH"])
+@pytest.mark.parametrize("method", ["HEAD", "PUT", "DELETE", "PATCH"])
 def test_cors_preflight_rejects_writes(method: str) -> None:
     response = request(
         "OPTIONS",
@@ -147,6 +148,23 @@ def test_cors_preflight_rejects_writes(method: str) -> None:
     )
     assert response.status_code == 400
     assert_security_headers(response)
+
+
+def test_cors_post_allowed_but_only_backtests_has_post() -> None:
+    """CORS w Starlette dotyczy całej aplikacji: zapytanie wstępne POST przechodzi dla każdej
+    ścieżki, ale POST istnieje tylko dla `/v1/backtests` (reszta: 405)."""
+    response = request(
+        "OPTIONS",
+        "/v1/assets",
+        headers={"Origin": APP_ORIGIN, "Access-Control-Request-Method": "POST"},
+    )
+    assert response.status_code == 200
+    spec: dict[str, Any] = create_app(reader()).openapi()
+    paths: dict[str, dict[str, Any]] = spec["paths"]
+    posts = sorted(p for p, ops in paths.items() if set(ops) - {"get"})
+    assert posts == ["/v1/backtests"]
+    assert set(spec["paths"]["/v1/backtests"]) == {"post"}
+    assert request("POST", "/v1/assets").status_code == 405
 
 
 def test_cors_preflight_rejects_custom_headers() -> None:

@@ -1,8 +1,9 @@
-"""Aplikacja FastAPI: API v1 tylko do odczytu (roadmapa E6, ścieżka pracy, ADR-0008).
+"""Aplikacja FastAPI: API v1 bez zapisu danych (roadmapa E6, ścieżka pracy, ADR-0008).
 
-Routery per moduł: system (`/v1/health`), rynek (marketdata, E6) i analiza (dowody i metryki
-E7, oceny E9). Każdy błąd w formacie RFC 9457, nagłówki
-bezpieczeństwa na każdej odpowiedzi, CORS tylko dla `https://app.goatcash.app`.
+Routery per moduł: system (`/v1/health`), rynek (marketdata, E6), analiza (dowody i metryki
+E7, oceny E9) i backtest (`POST /v1/backtests`, E11: obliczenie bez zapisu). Każdy błąd
+w formacie RFC 9457, nagłówki bezpieczeństwa na każdej odpowiedzi, CORS tylko dla
+`https://app.goatcash.app`.
 
 Dane rynkowe: `create_app(reader=...)` w testach; w procesie api `MarketReader`
 w Postgresie z `GOATCASH_DATABASE_URL` (konto `goatcash_api`, tylko odczyt). Bez adresu
@@ -14,6 +15,7 @@ z bazy.
 """
 
 import os
+import threading
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -24,9 +26,10 @@ from fastapi import APIRouter, FastAPI
 from fastapi.openapi.utils import get_openapi
 
 from goatcash.agents.api import AnalysisReader, PostgresAnalysisReader
+from goatcash.backtest.api import BacktestData, PostgresBacktestData
 from goatcash.common.api import package_version
 from goatcash.fusion.api import AssessmentReader, PostgresAssessmentReader
-from goatcash.http_api import analysis, cache, errors, market, security
+from goatcash.http_api import analysis, backtests, cache, errors, limits, market, security
 from goatcash.http_api.schemas import Health
 from goatcash.http_api.telemetry import setup_tracing
 from goatcash.marketdata.api import MarketReader, PostgresReader, load_universe
@@ -74,11 +77,19 @@ def assessments_from_env() -> AssessmentReader | None:
     return PostgresAssessmentReader.from_url(url)
 
 
+def backtests_from_env() -> BacktestData | None:
+    url = os.environ.get("GOATCASH_DATABASE_URL")
+    if not url:
+        return None
+    return PostgresBacktestData.from_url(url)
+
+
 def create_app(  # noqa: PLR0913 (zależności aplikacji jawnie; testy podają atrapy)
     reader: MarketReader | None = None,
     *,
     analysis_reader: AnalysisReader | None = None,
     assessment_reader: AssessmentReader | None = None,
+    backtest_data: BacktestData | None = None,
     valkey: cache.Valkey | None = None,
     invalidator: cache.Invalidator | None = None,
     clock: Callable[[], datetime] | None = None,
@@ -100,7 +111,12 @@ def create_app(  # noqa: PLR0913 (zależności aplikacji jawnie; testy podają a
         yield
         for inv in started:
             inv.stop()
-        for state in (app.state.reader, app.state.analysis, app.state.assessments):
+        for state in (
+            app.state.reader,
+            app.state.analysis,
+            app.state.assessments,
+            app.state.backtests,
+        ):
             close = getattr(state, "close", None)
             if callable(close):
                 close()
@@ -109,9 +125,10 @@ def create_app(  # noqa: PLR0913 (zależności aplikacji jawnie; testy podają a
         title="GoatCash API",
         version="0.2.0",
         description=(
-            "Publiczne API platformy GoatCash, tylko do odczytu (ścieżka pracy: E6 dane "
-            "rynkowe, E7 dowody agentów i metryki Forecast Ledgera, E9 oceny aktywów). Wyniki "
-            "analizy w formie informacyjnej; to nie jest porada inwestycyjna."
+            "Publiczne API platformy GoatCash bez zapisu danych (ścieżka pracy: E6 dane "
+            "rynkowe, E7 dowody agentów i metryki Forecast Ledgera, E9 oceny aktywów, E11 "
+            "backtest na danych historycznych). Wyniki analizy w formie informacyjnej; to nie "
+            "jest porada inwestycyjna."
         ),
         license_info={"name": "AGPL-3.0-only", "identifier": "AGPL-3.0-only"},
         contact={"name": "GoatCash", "url": "https://goatcash.app"},
@@ -120,6 +137,7 @@ def create_app(  # noqa: PLR0913 (zależności aplikacji jawnie; testy podają a
             {"name": "system", "description": "Stan procesu"},
             {"name": "market", "description": "Dane rynkowe (E6)"},
             {"name": "analysis", "description": "Dowody agentów i oceny (E7, E9)"},
+            {"name": "backtest", "description": "Backtest strategii na danych historycznych (E11)"},
         ],
         docs_url=None,
         redoc_url=None,
@@ -138,14 +156,22 @@ def create_app(  # noqa: PLR0913 (zależności aplikacji jawnie; testy podają a
         app.state.assessments = assessment_reader
     else:
         app.state.assessments = assessments_from_env() if reader is None else None
+    if backtest_data is not None:
+        app.state.backtests = backtest_data
+    else:
+        app.state.backtests = backtests_from_env() if reader is None else None
+    app.state.backtest_slots = threading.BoundedSemaphore(backtests.MAX_CONCURRENT)
     v1 = APIRouter(prefix="/v1")
     v1.include_router(system)
     v1.include_router(market.router)
     v1.include_router(analysis.router)
+    v1.include_router(backtests.router)
     app.include_router(v1)
     errors.install(app)
     # Cache wewnątrz CORS i nagłówków bezpieczeństwa: odpowiedź z cache dostaje je tak samo.
     app.add_middleware(cache.ResponseCache, client=valkey, invalidator=invalidator)
+    # Limit ciała wewnątrz nagłówków bezpieczeństwa i CORS: odpowiedź 413 dostaje je tak samo.
+    app.add_middleware(limits.BodyLimit)
     security.install(app)
 
     def openapi() -> dict[str, Any]:

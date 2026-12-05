@@ -1108,7 +1108,7 @@ Newsy, komunikaty, on-chain → detektor (klastry) → weryfikator → ekstrakto
 
 ## E11. Backtesting i ocena strategii
 
-**Status:** ⏳ w toku (od 04.12.2026, PR 1 `claude/E11-silnik`) · ścieżka pracy: zakres okrojony, bramka G11p (pełny zakres: ⏸ produkt)
+**Status:** ⏳ w toku (od 04.12.2026; PR 1 `claude/E11-silnik`: #186, PR 2 `claude/E11-api`) · ścieżka pracy: zakres okrojony, bramka G11p (pełny zakres: ⏸ produkt)
 
 Etap kończy się, gdy silnik backtestów daje wyniki zgodne z ręcznie przeliczonymi strategiami referencyjnymi, uruchamia ten sam kod agentów co produkcja i ostrzega użytkownika przed przeuczeniem.
 
@@ -1210,6 +1210,20 @@ E11”). Każdą decyzję właściciel może zmienić; zmiana = nowy wpis z dat�
     godzinowych); CORS dla POST tylko z `https://app.goatcash.app` (zmiana zasady z E6:
     zapis w `api.md` i `stride.md`, uwaga właściciela 04.12.2026). Konto `goatcash_api` już
     ma SELECT na `candles_ref` i `assessments` (bez zmiany uprawnień bazy).
+11. **D11, szczegóły endpointu (PR 2, 05.12.2026):** limit ciała 4096 B (zapytanie ma
+    kilkaset bajtów; 413 także bez `Content-Length`); 2 backtesty naraz i `Retry-After: 10`;
+    przekroczenie 10 s = 503; brak świec w zakresie = 422, a luki są tylko opisane w wyniku
+    (`missing_bars` i uwaga); krzywa dziennie od 91 dni. Opis i tabela decyzji:
+    `docs/praca/api.md`, sekcja 5b; zagrożenia: `docs/architektura/stride.md` (D, I).
+12. **D12, kontrakt konfiguracji:** `type` strategii jest wymagany w schemacie JSON (w Pythonie
+    ma wartość domyślną; Schemathesis wykazał, że bez tego OpenAPI dopuszczał ciało
+    odrzucane przez walidację), a okresy EMA przyjmują liczbę całkowitą także w zapisie
+    `12.0` (JSON Schema `integer`), nadal bez tekstu, wartości logicznych i ułamków.
+13. **D13, reguła limitu w Cloudflare:** na razie bez niej. Uzasadnienie: koszt jednego
+    wywołania jest ograniczony w aplikacji (dane ≤ 3 lata, ≤ 10 s, 2 naraz, kolejne od razu
+    503), więc zalanie nie zwiększa obciążenia serwera ponad 2 obliczenia; reguła w planie
+    Free dotyczyłaby jednej ścieżki i wymaga kroków właściciela w konsoli. Wraca, jeśli
+    pomiar na staging pokaże 503 z powodu zajętych miejsc przy zwykłym ruchu.
 
 ### Zakres prac
 
