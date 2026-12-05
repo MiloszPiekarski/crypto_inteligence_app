@@ -358,6 +358,7 @@ def test_missing_bars_note(end: datetime, missing: int, text: str) -> None:
         ({"end": T0.isoformat()}, "po start"),
         ({"start": (T0 - 1097 * DAY).isoformat()}, "1096"),
         ({"end": (T0 + 10 * DAY).isoformat()}, "ostatnia pełna godzina"),
+        ({"end": (T0 + 9 * DAY + timedelta(hours=2)).isoformat()}, "ostatnia pełna godzina"),
         ({"strategy": {"type": "python", "source": "print(1)"}}, "strategy"),
         ({"strategy": {"type": "ema_cross", "fast": 30, "slow": 20}}, "mniejszy"),
         ({"strategy": {"type": "ema_cross", "fast": "12"}}, "strategy"),

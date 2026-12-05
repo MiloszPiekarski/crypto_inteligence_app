@@ -161,10 +161,9 @@ i `disclaimer`. Silnik i metody: [`metody.md`](metody.md), sekcja 7.
 | **D10** dane: świece przez `MarketView(as_of = end)` od początku historii rozgrzewki (stała dolna granica w zapytaniu), oceny 24 h z `as_of` w [start − 2 h, end] zapisane najpóźniej w `end`                                                | brak danych spoza testu (point-in-time) i zapytanie na hypertable z obiema granicami czasu (lekcja E9: Timescale pomija fragmenty spoza zakresu; test planu)                                                                                                                                                           | całe świece pary od 2023 r. przy każdym wywołaniu                                                  |
 
 **Błędy** (RFC 9457): 400 (ciało nie jest JSON w UTF-8), 404 (nieznane aktywo), 413 (ciało
-
-> 4096 B, także bez `Content-Length`), 422 (walidacja, koniec po ostatniej pełnej godzinie,
-> brak świec w zakresie), 503 (2 backtesty w toku, limit czasu, baza niedostępna albo dane
-> nieskonfigurowane; `Retry-After`).
+większe niż 4096 B, także bez `Content-Length`), 422 (walidacja, koniec po ostatniej pełnej
+godzinie, brak świec w zakresie), 503 (2 backtesty w toku, limit czasu, baza niedostępna albo
+dane nieskonfigurowane; `Retry-After`).
 
 **Testy** (`make backtest-api-test`, `make backtest-db-test`, G11p): wynik endpointu = silnik
 (przebieg, kup-i-trzymaj, transakcje, metryki, pokrycie), krzywa na granicy 90/91 dni,

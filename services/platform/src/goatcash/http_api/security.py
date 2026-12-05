@@ -10,7 +10,7 @@
 - CORS: tylko `https://app.goatcash.app`, bez ciasteczek (w ścieżce pracy nie ma kont);
   metody GET i od E11 POST (jedyny endpoint POST: `/v1/backtests`, bez skutków ubocznych
   i bez zapisu), nagłówek zapytania tylko `Content-Type` (JSON wymaga zapytania wstępnego).
-  Zmiana zasady z E6: `docs/api.md` (decyzje) i `docs/architektura/stride.md`.
+  Zmiana zasady z E6: `docs/praca/api.md` (sekcja 5b, decyzje) i `docs/architektura/stride.md`.
 """
 
 from __future__ import annotations
