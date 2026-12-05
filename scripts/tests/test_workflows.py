@@ -513,7 +513,8 @@ def test_web_dockerfile_is_pinned_and_unprivileged() -> None:
 
 def test_ci_builds_scans_and_signs_web_image() -> None:
     job = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])["images"]
-    matrix = cast(dict[str, list[dict[str, str]]], job["strategy"])["matrix"]["include"]
+    strategy = cast(dict[str, dict[str, list[dict[str, str]]]], job["strategy"])
+    matrix = strategy["matrix"]["include"]
     assert {"service": "web", "dockerfile": "apps/web/Dockerfile"} in matrix
     assert {m["service"] for m in matrix} == {"platform", "executor", "web"}
     steps = cast(list[dict[str, object]], job["steps"])
