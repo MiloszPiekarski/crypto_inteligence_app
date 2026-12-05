@@ -18,8 +18,12 @@ test("Z1: jak wygląda dziś rynek", async ({ page }) => {
   );
   await expect(page.getByTestId("karta-rezim")).toContainText("wysoka zmienność");
   await expect(page.getByTestId("karta-jakosc")).toContainText("20/20");
-  await expect(page.getByText(/^Stan na \d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC/)).toBeVisible();
-  await expect(page.getByTestId("czas-danych")).toHaveText(/^Dane: \d{2}:00 UTC$/);
+  await expect(
+    page.getByText(
+      /^Stan na \d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC \(koniec ostatniej pełnej świecy 1 h, \d{2}:00 UTC–\d{2}:00 UTC\)$/,
+    ),
+  ).toBeVisible();
+  await expect(page.getByTestId("czas-danych")).toHaveText(/^Dane do \d{2}:00 UTC$/);
   // scena: 20 słupków, koza na liderze, najechanie pokazuje szczegóły pary
   const gran = page.getByTestId("gran-rynku");
   await expect(gran.locator("a.szczyt")).toHaveCount(20);
@@ -80,7 +84,9 @@ test("Z2: co mówią agenci o tym aktywie i dlaczego", async ({ page }) => {
   await expect(trend).toContainText("Kiedy dowód traci ważność: Dowód traci ważność po 24 h");
   await expect(trend).toContainText(/Dane do\d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC/);
   // zgodność agentów
-  await expect(page.getByTestId("lina-agentow")).toContainText("rozrzut: 8,2 pkt proc.");
+  await expect(page.getByTestId("lina-agentow")).toContainText(
+    "odchylenie standardowe szans agentów: 8,2 pkt proc.",
+  );
   await expect(page.getByTestId("lina-agentow")).toContainText("ocena łączna 52%");
   // wykres ceny: narysowany, przełącznik interwału, wskaźniki, dane w tabeli
   await expect(page.getByTestId("wykres-ceny").locator("canvas").first()).toBeVisible();
@@ -119,10 +125,12 @@ test("Z3: jakie jest ryzyko i jakie są scenariusze", async ({ page }) => {
   await expect(page.getByTestId("moneta")).toHaveAttribute("data-stan", "rzut");
   // stożek: wykres i te same liczby słowami (cena = zamknięcie · exp(kwantyl))
   await expect(page.getByTestId("stozek").locator("svg")).toBeVisible();
+  // baza = zamknięcie świecy kończącej się w as_of (10:00–11:00, 44 119,60, ta sama cena co
+  // w przeglądzie), cena = baza · exp(q); liczone niezależnie w Pythonie (audyt E12b, nr 2)
   await expect(page.getByTestId("stozek-opis")).toHaveText(
-    "Za 24 h cena w 9 na 10 przypadków mieściłaby się między 39 229,89 a 48 281,21 USDT, a w połowie przypadków między 41 944,03 a 44 906,25 USDT; mediana 43 407,58 USDT (model, nie pewność).",
+    "Za 24 h cena w 9 na 10 przypadków mieściłaby się między 39 815,99 a 49 002,54 USDT, a w połowie przypadków między 42 570,68 a 45 577,15 USDT; mediana 44 056,10 USDT (model, nie pewność).",
   );
-  await expect(page.getByTestId("stozek")).toContainText("q95: 48 281,21");
+  await expect(page.getByTestId("stozek")).toContainText("q95: 49 002,54");
   // ryzyko jest też w przeglądzie (Z3 częściowo na widoku przeglądu)
   await page.goto("/");
   await expect(page.getByTestId("karta-ryzyko")).toContainText("podwyższone8");

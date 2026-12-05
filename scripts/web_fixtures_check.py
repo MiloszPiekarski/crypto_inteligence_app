@@ -18,7 +18,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from jsonschema import Draft202012Validator, FormatChecker
 
@@ -119,6 +119,52 @@ def response_errors(spec: dict[str, Any], operation_id: str, status: int, body: 
     ]
 
 
+_QUANTILES = ("q05", "q25", "q50", "q75", "q95")
+
+
+def _walk(body: Any) -> list[dict[str, Any]]:
+    """Wszystkie obiekty JSON w odpowiedzi (w głąb list i słowników)."""
+    out: list[dict[str, Any]] = []
+    stack: list[Any] = [body]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, dict):
+            obj = cast(dict[str, Any], item)
+            out.append(obj)
+            stack.extend(obj.values())
+        elif isinstance(item, list):
+            stack.extend(cast(list[Any], item))
+    return out
+
+
+def _numbers(obj: dict[str, Any], keys: tuple[str, ...]) -> list[float] | None:
+    values = [obj.get(k) for k in keys]
+    return (
+        [float(v) for v in values if isinstance(v, int | float)]
+        if all(isinstance(v, int | float) for v in values)
+        else None
+    )
+
+
+def invariant_errors(operation_id: str, body: Any) -> list[str]:
+    """Niezmienniki znaczeniowe, których schemat nie wyraża (audyt E12b, nr 16): kwantyle
+    rosnąco, prawdopodobieństwa w [0, 1], wstęgi Bollingera w porządku."""
+    errors: list[str] = []
+    for obj in _walk(body):
+        q = obj.get("quantiles")
+        if isinstance(q, dict):
+            values = _numbers(cast(dict[str, Any], q), _QUANTILES)
+            if values is not None and values != sorted(values):
+                errors.append(f"{operation_id}: kwantyle nie rosną: {values}")
+        p_up = obj.get("p_up")
+        if isinstance(p_up, int | float) and not 0 <= p_up <= 1:
+            errors.append(f"{operation_id}: p_up poza [0, 1]: {p_up}")
+        bands = _numbers(obj, ("bb_lower", "bb_middle", "bb_upper"))
+        if bands is not None and bands != sorted(bands):
+            errors.append(f"{operation_id}: wstęgi Bollingera nie w porządku: {bands}")
+    return errors
+
+
 def _free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -154,6 +200,7 @@ def run(base: str, spec: dict[str, Any]) -> tuple[list[str], int, set[int]]:
             errors.extend(
                 f"[{scenario}] {e}" for e in response_errors(spec, operation_id, status, payload)
             )
+            errors.extend(f"[{scenario}] {e}" for e in invariant_errors(operation_id, payload))
             checked += 1
     return errors, checked, statuses
 

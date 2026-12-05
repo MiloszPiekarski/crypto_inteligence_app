@@ -4,7 +4,7 @@ import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { WykresBriera, WykresKalibracji } from "@/components/WykresyMetod";
 import { WyscigKoz } from "@/components/WyscigKoz";
 import { pobierzAgentow, pobierzMetryki } from "@/lib/api";
-import { agent, rezim } from "@/lib/etykiety";
+import { AGENCI, agent, rezim } from "@/lib/etykiety";
 import { liczba, procent } from "@/lib/format";
 import {
   bezRozliczen,
@@ -31,9 +31,9 @@ function Wzgledem({ brier, odniesienie }: { brier: number | null; odniesienie: n
   const tekst = liczba(Math.abs(r), 4);
   if (Number(tekst.replace(",", ".")) === 0) return <span>■ bez różnicy</span>;
   return r > 0 ? (
-    <span className="lepszy">▲ lepiej o {tekst}</span>
+    <span className="lepszy">▲ Brier niższy o {tekst}</span>
   ) : (
-    <span className="gorszy">▼ gorzej o {tekst}</span>
+    <span className="gorszy">▼ Brier wyższy o {tekst}</span>
   );
 }
 
@@ -268,7 +268,13 @@ export default async function Metody({ searchParams }: Props) {
           {agenci.data.map((a) => (
             <div key={a.name} id={`metoda-${a.name}`} className="stos-maly">
               <h3>{agent(a.name)}</h3>
-              <p>{a.description}</p>
+              <p>{AGENCI[a.name]?.krotko ?? "metoda opisana niżej"}.</p>
+              {/* opis z API jest techniczny (cechy, pliki konfiguracji): na żądanie, nie
+                  w pierwszym czytaniu (audyt E12b, nr 19) */}
+              <details>
+                <summary className="przycisk przycisk--maly">Opis techniczny</summary>
+                <p>{a.description}</p>
+              </details>
               <p className="drugorzedny mono">
                 wersja {a.version}
                 {a.model_version ? ` · model ${a.model_version}` : ""}

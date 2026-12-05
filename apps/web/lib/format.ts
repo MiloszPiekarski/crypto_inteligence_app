@@ -123,6 +123,14 @@ export function dataUTC(iso: string): string {
   return `${dwie(d.getUTCDate())}.${dwie(d.getUTCMonth() + 1)}.${d.getUTCFullYear()}`;
 }
 
+/** Koniec świecy o początku `iso` (API podaje czas otwarcia świecy): świeca 15:00 trwa
+ * 15:00–16:00, więc dane są „do 16:00” (audyt E12b, nr 13: czas otwarcia obok czasu oceny
+ * 16:00 wyglądał na niezgodność). */
+export function koniecSwiecy(iso: string, godzin = 1): string {
+  const t = new Date(iso).getTime();
+  return Number.isNaN(t) ? iso : new Date(t + godzin * 3_600_000).toISOString();
+}
+
 export function godzinaUTC(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "czas nieznany";

@@ -21,8 +21,8 @@ import {
   pobierzWskazniki,
 } from "@/lib/api";
 import { jakoscDanych, KOLEJNOSC_AGENTOW } from "@/lib/etykiety";
-import { cena, czasUTC } from "@/lib/format";
-import { czyAktualna } from "@/lib/ocena";
+import { cena, czasUTC, godzinaUTC, koniecSwiecy } from "@/lib/format";
+import { czyAktualna, historiaDoOceny } from "@/lib/ocena";
 import type { Timeframe } from "@/lib/typy";
 import { swieceRosnaco } from "@/lib/wykresy";
 
@@ -74,7 +74,10 @@ export default async function StronaAktywa({ params, searchParams }: Props) {
   const wiersz = przeglad.ok ? przeglad.data.items.find((i) => i.asset.id === id) : undefined;
   const brakOceny = !ocena.ok && ocena.blad.status === 404;
   const aktualna = ocena.ok && czyAktualna(ocena.data.as_of, teraz) ? ocena.data : null;
-  const historia = swiece1h.ok ? swieceRosnaco(swiece1h.data.items).slice(-72) : [];
+  const historia =
+    aktualna && swiece1h.ok
+      ? historiaDoOceny(swieceRosnaco(swiece1h.data.items), aktualna.as_of)
+      : null;
 
   return (
     <>
@@ -100,7 +103,8 @@ export default async function StronaAktywa({ params, searchParams }: Props) {
               <ZmianaProcentowa wartosc={wiersz.change_24h} />
             </p>
             <p className="drugorzedny">
-              Dane: {jakoscDanych(wiersz.dq_status)} · ostatnia świeca {czasUTC(wiersz.ts)}
+              Dane: {jakoscDanych(wiersz.dq_status)} · ostatnia świeca {czasUTC(wiersz.ts)}–
+              {godzinaUTC(koniecSwiecy(wiersz.ts))}
             </p>
           </>
         ) : (
@@ -153,7 +157,7 @@ export default async function StronaAktywa({ params, searchParams }: Props) {
 
       <section className="stos" aria-labelledby="scenariusze-tytul">
         <h2 id="scenariusze-tytul">Scenariusze na 24 h</h2>
-        {aktualna?.quantiles && historia.length > 0 ? (
+        {aktualna?.quantiles && historia ? (
           <StozekScenariuszy
             historia={historia}
             kwantyle={aktualna.quantiles}
@@ -164,7 +168,9 @@ export default async function StronaAktywa({ params, searchParams }: Props) {
             tytul="Brak scenariuszy dla tego aktywa"
             powod={
               aktualna
-                ? "Aktualna ocena nie zawiera przedziałów zwrotu albo brakuje świec z ostatnich godzin."
+                ? aktualna.quantiles
+                  ? `Brak ceny z chwili oceny (świeca kończąca się ${czasUTC(aktualna.as_of)}), więc stożka nie da się zaczepić w cenie z tej chwili.`
+                  : "Aktualna ocena nie zawiera przedziałów zwrotu."
                 : "Scenariusze pojawią się razem z aktualną oceną łączną."
             }
           />

@@ -8,6 +8,20 @@ export function zakresLiny(wartosci: number[]): number {
   return Math.min(0.5, Math.max(0.1, Math.ceil(odchylenie * 10 - 1e-9) / 10));
 }
 
+/** Poziomy podpisów pod osią: podpis trafia na najniższy poziom, na którym poprzedni podpis
+ * jest dalej niż `odstep` (w % szerokości osi); bliskie wartości nie nachodzą na siebie
+ * (audyt E12b, nr 10). `pozycje` rosnąco. */
+export function poziomyPodpisow(pozycje: number[], odstep = 18, maks = 7): number[] {
+  const ostatnie: number[] = [];
+  return pozycje.map((x) => {
+    let poziom = ostatnie.findIndex((p) => x - p >= odstep);
+    if (poziom === -1)
+      poziom = ostatnie.length < maks ? ostatnie.length : ostatnie.indexOf(Math.min(...ostatnie));
+    ostatnie[poziom] = x;
+    return poziom;
+  });
+}
+
 /** „Przeciąganie liny”: szanse wzrostu poszczególnych agentów na jednej osi. Odległość
  * między skrajnymi agentami to niezgoda; złoty romb oznacza ocenę łączną. */
 export function LinaAgentow({ dowody, ocena }: { dowody: Evidence[]; ocena: Assessment | null }) {
@@ -16,11 +30,13 @@ export function LinaAgentow({ dowody, ocena }: { dowody: Evidence[]; ocena: Asse
   const wartosci = zKierunkiem.map((d) => d.p_up as number);
   const laczna = ocena?.p_up ?? null;
   const zakres = zakresLiny(laczna === null ? wartosci : [...wartosci, laczna]);
-  const pozycja = (p: number) => `${((p - (0.5 - zakres)) / (2 * zakres)) * 100}%`;
+  const procentOsi = (p: number) => ((p - (0.5 - zakres)) / (2 * zakres)) * 100;
+  const pozycja = (p: number) => `${procentOsi(p)}%`;
   const agenci = zKierunkiem.filter((d) => !czyOdniesienie(d.agent.name));
   const min = Math.min(...agenci.map((d) => d.p_up as number));
   const maks = Math.max(...agenci.map((d) => d.p_up as number));
   const posortowani = [...zKierunkiem].sort((a, b) => (a.p_up as number) - (b.p_up as number));
+  const poziomy = poziomyPodpisow(posortowani.map((d) => procentOsi(d.p_up as number)));
   return (
     <figure className="lina" data-testid="lina-agentow">
       <figcaption className="stos-maly">
@@ -28,9 +44,10 @@ export function LinaAgentow({ dowody, ocena }: { dowody: Evidence[]; ocena: Asse
         <p className="gran__opis">
           Każdy znacznik to jeden agent. Im dalej od siebie stoją, tym większa niezgoda
           {ocena?.disagreement
-            ? ` (rozrzut: ${liczba(ocena.disagreement.spread * 100, 1)} pkt proc.)`
+            ? ` (odchylenie standardowe szans agentów: ${liczba(ocena.disagreement.spread * 100, 1)} pkt proc.)`
             : ""}
-          . Złoty romb to ocena łączna.
+          . Złoty pas to zakres od najniższej do najwyższej szansy agentów (bez punktów
+          odniesienia), złoty romb to ocena łączna.
         </p>
       </figcaption>
       <div className="lina__tor" aria-hidden="true">
@@ -49,7 +66,7 @@ export function LinaAgentow({ dowody, ocena }: { dowody: Evidence[]; ocena: Asse
             style={{
               left: pozycja(d.p_up as number),
               ["--i" as string]: i,
-              ["--poziom" as string]: i % 4,
+              ["--poziom" as string]: poziomy[i] ?? 0,
             }}
           >
             <span className="lina__kropka" />

@@ -4,7 +4,7 @@ import { KartyPodsumowania } from "@/components/KartyPodsumowania";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { TabelaPrzegladu } from "@/components/TabelaPrzegladu";
 import { pobierzPrzeglad } from "@/lib/api";
-import { czasUTC } from "@/lib/format";
+import { czasUTC, godzinaUTC, koniecSwiecy } from "@/lib/format";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
 
 export const metadata: Metadata = { title: "Przegląd rynku" };
@@ -49,8 +49,10 @@ export default async function PrzegladRynku({
           wysokim: {podwyzszone}.
         </p>
         <p className="drugorzedny">
-          Stan na {p.ostatniaSwieca ? czasUTC(p.ostatniaSwieca) : "czas nieznany"} (ostatnia pełna
-          świeca 1 h)
+          Stan na{" "}
+          {p.ostatniaSwieca
+            ? `${czasUTC(koniecSwiecy(p.ostatniaSwieca))} (koniec ostatniej pełnej świecy 1 h, ${godzinaUTC(p.ostatniaSwieca)}–${godzinaUTC(koniecSwiecy(p.ostatniaSwieca))})`
+            : "czas nieznany"}
         </p>
       </div>
       <KartyPodsumowania p={p} />

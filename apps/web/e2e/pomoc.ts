@@ -39,23 +39,136 @@ export const WIDOKI: Record<string, { adres: string; scenariusze: string[] }> = 
 
 const TEKSTY = path.join(__dirname, ".out", "teksty");
 
-/** Zapisuje tekst opisowy widoku (bez przycisków, odnośników, etykiet pól i banera porady)
- * do pliku; `scripts/web_text_check.py` sprawdza go tą samą kontrolą języka co komunikaty E9. */
+/** Zapisuje cały tekst widoku, który widzi albo słyszy człowiek, do pliku;
+ * `scripts/web_text_check.py` sprawdza go tą samą kontrolą języka co komunikaty E9. Bez
+ * wyjątków dla przycisków, etykiet, odnośników, tekstu tylko dla czytnika i napisów w SVG,
+ * plus atrybuty `aria-label`, `title`, `placeholder` i `alt` (audyt E12b, nr 6). Pominięty
+ * jest tylko baner porady (jego treść to sama informacja o braku porady). */
 export async function zapiszTekst(page: Page, nazwa: string): Promise<void> {
   const tekst = await page.evaluate(() => {
-    const kopia = document.body.cloneNode(true) as HTMLElement;
-    const sterowanie =
-      "button, a, label, legend, input, select, option, summary, nav, script, style, svg, [data-testid='baner-porady'], .tylko-czytnik";
-    for (const el of kopia.querySelectorAll(sterowanie)) el.remove();
-    for (const el of kopia.querySelectorAll("p, li, td, th, dt, dd, h1, h2, h3, div, figcaption")) {
-      el.append("\n");
+    const STEROWANIE = "button, a, label, legend, summary, option";
+    const ZNACZNIK = "⟦S⟧ ";
+    const baner = (el: Element) => !!el.closest(".baner-porady, [data-testid='baner-porady']");
+    const INTERAKTYWNE = `${STEROWANIE}, input, select, textarea`;
+    const linie: string[] = [];
+    // teksty sterowania (etykiety przycisków i pól) oznaczone: kontrola języka nie stosuje do
+    // nich reguły trybu rozkazującego, ale słowa decyzyjne i porady sprawdza tak samo
+    for (const el of document.body.querySelectorAll(STEROWANIE)) {
+      if (!baner(el)) linie.push(ZNACZNIK + (el.textContent ?? ""));
     }
-    return (kopia.textContent ?? "")
-      .split("\n")
-      .map((l) => l.replace(/\s+/g, " ").trim())
-      .filter((l) => l !== "")
+    for (const el of document.body.querySelectorAll("*")) {
+      if (baner(el)) continue;
+      for (const a of ["aria-label", "title", "placeholder", "alt"]) {
+        const w = el.getAttribute(a);
+        if (w) linie.push((el.matches(INTERAKTYWNE) ? ZNACZNIK : "") + w);
+      }
+    }
+    const kopia = document.body.cloneNode(true) as HTMLElement;
+    const usun = `script, style, template, .baner-porady, [data-testid='baner-porady'], ${STEROWANIE}`;
+    for (const el of kopia.querySelectorAll(usun)) el.remove();
+    const bloki =
+      "p, li, td, th, dt, dd, h1, h2, h3, h4, div, figcaption, caption, text, tspan, title, span";
+    for (const el of kopia.querySelectorAll(bloki)) el.append("\n");
+    linie.unshift(kopia.textContent ?? "");
+    return linie
+      .flatMap((l) => {
+        const sterowanie = l.startsWith(ZNACZNIK);
+        return l
+          .slice(sterowanie ? ZNACZNIK.length : 0)
+          .split("\n")
+          .map((x) => x.replace(/\s+/g, " ").trim())
+          .filter((x) => x !== "")
+          .map((x) => (sterowanie ? ZNACZNIK + x : x));
+      })
       .join("\n");
   });
   mkdirSync(TEKSTY, { recursive: true });
   writeFileSync(path.join(TEKSTY, `${nazwa}.txt`), `${tekst}\n`, "utf-8");
+}
+
+/** Czy element jest naprawdę czytelny dla człowieka (audyt E12b, nr 4): sama obecność w DOM
+ * i `toBeVisible` przepuszczają ukrycie CSS-em (przezroczystość, przezroczysty tekst,
+ * wysunięcie poza ekran, `clip-path`, czcionka 1 px, przykrycie innym elementem). Zwraca
+ * listę problemów (pusta = czytelny). */
+export async function problemyCzytelnosci(page: Page, testId: string): Promise<string[]> {
+  return page.evaluate((id) => {
+    const problemy: string[] = [];
+    const el = document.querySelector(`[data-testid="${id}"]`);
+    const tekst = el?.querySelector("p");
+    if (!el || !tekst) return ["brak elementu albo akapitu"];
+    const kanaly = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number);
+    const lum = (c: number[]) => {
+      const [r, g, b] = c.slice(0, 3).map((v) => {
+        const s = v / 255;
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      }) as [number, number, number];
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    let przezroczystosc = 1;
+    let tlo: number[] | null = null;
+    for (let w: Element | null = tekst; w; w = w.parentElement) {
+      const st = getComputedStyle(w);
+      przezroczystosc *= Number(st.opacity);
+      if (st.visibility !== "visible") problemy.push(`visibility: ${st.visibility}`);
+      if (st.clipPath !== "none") problemy.push(`clip-path: ${st.clipPath}`);
+      if (st.filter !== "none") problemy.push(`filter: ${st.filter}`);
+      if (st.transform !== "none" && w.closest(`[data-testid="${id}"]`)) {
+        problemy.push(`transform: ${st.transform}`);
+      }
+      const t = kanaly(st.backgroundColor);
+      if (!tlo && t.length >= 3 && (t[3] ?? 1) === 1) tlo = t;
+    }
+    if (przezroczystosc < 0.99) problemy.push(`opacity: ${przezroczystosc}`);
+    const st = getComputedStyle(tekst);
+    const kolor = kanaly(st.color);
+    if ((kolor[3] ?? 1) < 1) problemy.push(`przezroczysty tekst: ${st.color}`);
+    if (Number.parseFloat(st.fontSize) < 12) problemy.push(`czcionka ${st.fontSize}`);
+    if (tlo) {
+      const [a, b] = [lum(kolor), lum(tlo)].sort((x, y) => y - x) as [number, number];
+      const kontrast = (a + 0.05) / (b + 0.05);
+      if (kontrast < 4.5) problemy.push(`kontrast ${kontrast.toFixed(2)}`);
+    } else problemy.push("brak nieprzezroczystego tła");
+    const r = tekst.getBoundingClientRect();
+    if (r.width < 200 || r.height < 12) problemy.push(`rozmiar ${r.width}×${r.height}`);
+    if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.top > 200) {
+      problemy.push(`poza ekranem: ${Math.round(r.left)},${Math.round(r.top)}`);
+    }
+    const nad = document.elementFromPoint(r.left + 10, r.top + r.height / 2);
+    if (!nad || !el.contains(nad)) problemy.push(`przykryty przez ${nad?.tagName ?? "nic"}`);
+    return problemy;
+  }, testId);
+}
+
+/** Udział pikseli zrzutu akapitu elementu, które różnią się od koloru dominującego (tła).
+ * Narysowany tekst daje kilka procent; tekst przykryty (np. pseudoelementem) albo
+ * niewidoczny daje ~0. Zrzut jest dekodowany w osobnej pustej karcie (bez CSP panelu). */
+export async function udzialTekstuNaZrzucie(page: Page, testId: string): Promise<number> {
+  const png = await page
+    .getByTestId(testId)
+    .locator("p")
+    .first()
+    .screenshot({ animations: "disabled" });
+  const karta = await page.context().newPage();
+  try {
+    return await karta.evaluate(async (b64) => {
+      const obraz = new Image();
+      obraz.src = `data:image/png;base64,${b64}`;
+      await obraz.decode();
+      const plotno = document.createElement("canvas");
+      plotno.width = obraz.width;
+      plotno.height = obraz.height;
+      const ctx = plotno.getContext("2d") as CanvasRenderingContext2D;
+      ctx.drawImage(obraz, 0, 0);
+      const d = ctx.getImageData(0, 0, obraz.width, obraz.height).data;
+      const liczniki = new Map<number, number>();
+      for (let i = 0; i < d.length; i += 4) {
+        const k = ((d[i] ?? 0) >> 4) * 256 + ((d[i + 1] ?? 0) >> 4) * 16 + ((d[i + 2] ?? 0) >> 4);
+        liczniki.set(k, (liczniki.get(k) ?? 0) + 1);
+      }
+      const wszystkie = d.length / 4;
+      return 1 - Math.max(...liczniki.values()) / wszystkie;
+    }, png.toString("base64"));
+  } finally {
+    await karta.close();
+  }
 }

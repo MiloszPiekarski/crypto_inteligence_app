@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import shutil
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -55,9 +56,26 @@ def test_mutation_text_with_advice_fails(tmp_path: Path, line: str, expected: st
 
 def test_allowed_phrases_are_exact() -> None:
     assert wtc.line_problems("Zwrot całkowity (kup i trzymaj: −54,0%)") == []
+    assert wtc.line_problems("kup i trzymaj (punkt odniesienia)") == []
+    assert wtc.line_problems("Kup i trzymaj") == []
+    assert wtc.line_problems("porównanie ze strategią „kup i trzymaj” z tego okresu") == []
     assert wtc.line_problems("Model oceniany na zbiorze zamkniętym z 6 miesięcy.") == []
     assert wtc.line_problems("kup i sprzedaj") != []
     assert wtc.line_problems("kup albo trzymaj") != []
+    # audyt E12b, nr 6: zdanie z nazwą strategii nie jest nazwą
+    assert wtc.line_problems("Kup i trzymaj BTC.") != []
+    assert wtc.line_problems("Kup i trzymaj, to się opłaca") != []
+
+
+def test_control_text_skips_only_imperative_rule() -> None:
+    """Etykiety przycisków w trybie rozkazującym są dozwolone, słowa decyzyjne nie."""
+    mark = wtc.CONTROL_MARK
+    assert wtc.line_problems(mark + "Pokaż dane (ostatnie 24 świece)") == []
+    assert wtc.line_problems(mark + "Szukaj") == []
+    assert wtc.line_problems("Szukaj aktywa") != []  # w treści: tryb rozkazujący
+    assert any("decyzyjne" in p for p in wtc.line_problems(mark + "Kupuj BTC"))
+    assert any("decyzyjne" in p for p in wtc.line_problems(mark + "Sprzedaj teraz"))
+    assert wtc.line_problems(mark + "Cena rośnie!") != []
 
 
 def test_mutation_missing_or_empty_view_text_fails(tmp_path: Path) -> None:
@@ -97,9 +115,53 @@ def test_mutation_fixture_with_wrong_field_fails() -> None:
     assert wfc.response_errors(SPEC, "getAgentMetrics", 200, metrics) != []
 
 
+def test_real_fixtures_satisfy_invariants() -> None:
+    for name in ("assessment-BTC", "evidence-BTC", "overview", "indicators-BTC-1h"):
+        assert wfc.invariant_errors(name, _fixture(name)) == [], name
+
+
+def test_mutation_fixture_invariants_fail() -> None:
+    """Audyt E12b, F5: q05 > q50 przechodziło kontrolę samego schematu."""
+    assessment = _fixture("assessment-BTC")
+    assessment["quantiles"]["q05"] = assessment["quantiles"]["q50"] + 0.01
+    assert any("kwantyle nie rosną" in e for e in wfc.invariant_errors("a", assessment))
+    evidence = _fixture("evidence-BTC")
+    evidence["items"][0]["p_up"] = 1.2
+    assert any("p_up poza" in e for e in wfc.invariant_errors("e", evidence))
+    ind = _fixture("indicators-BTC-1h")
+    p = ind["items"][0]
+    p["bb_lower"], p["bb_upper"] = p["bb_upper"], p["bb_lower"]
+    assert any("wstęgi Bollingera" in e for e in wfc.invariant_errors("i", ind))
+
+
 def test_mutation_undescribed_status_or_operation_fails() -> None:
     assert "nie jest opisany" in wfc.response_errors(SPEC, "listAgents", 503, {})[0]
     assert "brak operacji" in wfc.response_errors(SPEC, "nieMaTakiej", 200, {})[0]
+
+
+_INDICATORS = ("ema_20", "ema_50", "bb_middle", "bb_upper", "bb_lower", "rsi_14")
+_LONGEST_WINDOW = 50  # EMA 50
+
+
+@pytest.mark.parametrize("symbol", ["BTC", "ETH"])
+@pytest.mark.parametrize("timeframe", ["1h", "4h", "1d"])
+def test_indicator_fixtures_are_consistent_with_candles(symbol: str, timeframe: str) -> None:
+    """Wskaźniki w atrapie to zapis prawdziwej odpowiedzi API, nie wyliczenie z samych świec
+    atrapy (lekcja E12b: dane doliczone lokalnie z 200 świec miały puste i nieustalone EMA,
+    a deklarowały rozgrzewkę 500): punkty mają godziny świec atrapy, a przy rozgrzewce
+    dłuższej niż najdłuższe okno żadna wartość nie jest pusta."""
+    candles = {c["ts"] for c in _fixture(f"candles-{symbol}-{timeframe}")["items"]}
+    data = _fixture(f"indicators-{symbol}-{timeframe}")
+    items = data["items"]
+    assert items
+    assert {p["ts"] for p in items} <= candles
+    assert [p["ts"] for p in items] == sorted((p["ts"] for p in items), reverse=True)
+    assert data["warmup"] >= _LONGEST_WINDOW
+    for point in items:
+        for name in _INDICATORS:
+            assert point[name] is not None, (point["ts"], name)
+        assert point["bb_lower"] <= point["bb_middle"] <= point["bb_upper"]
+        assert 0 <= point["rsi_14"] <= 100
 
 
 def test_calls_cover_every_operation_used_by_panel() -> None:
@@ -112,8 +174,8 @@ def test_calls_cover_every_operation_used_by_panel() -> None:
 
 def _web_copy(tmp_path: Path) -> Path:
     web = tmp_path / "web"
-    for name in wty.SOURCE_DIRS:
-        shutil.copytree(wty.WEB / name, web / name)
+    for name in (*wty.SOURCE_DIRS, "e2e", "test"):
+        shutil.copytree(wty.WEB / name, web / name, ignore=shutil.ignore_patterns(".out"))
     return web
 
 
@@ -146,6 +208,60 @@ def test_mutation_direct_fetch_fails(tmp_path: Path) -> None:
     assert any("Bokiem.tsx: wywołanie sieciowe" in e for e in wty.check(web))
 
 
+def test_mutation_intersection_with_schema_fails(tmp_path: Path) -> None:
+    """Audyt E12b, T1b: typ ręczny „doklejony” do typu z OpenAPI nie jest aliasem."""
+    web = _web_copy(tmp_path)
+    types = web / "lib" / "typy.ts"
+    types.write_text(
+        types.read_text("utf-8") + 'export type Reczny = { p_up: number } & Partial<S["Asset"]>;\n',
+        "utf-8",
+    )
+    assert any("Reczny nie pochodzi z OpenAPI" in e for e in wty.check(web))
+
+
+def test_mutation_handwritten_api_type_in_component_fails(tmp_path: Path) -> None:
+    """Audyt E12b, T2: typ odpowiedzi API napisany ręcznie poza `typy.ts`."""
+    web = _web_copy(tmp_path)
+    (web / "components" / "Reczna.tsx").write_text(
+        "type Assessment = { p_up: number; as_of: string };\nexport const x = 1;\n", "utf-8"
+    )
+    errors = wty.check(web)
+    assert any("Reczna.tsx: własny typ o nazwie schematu OpenAPI: Assessment" in e for e in errors)
+    assert any(
+        "Reczna.tsx: ręcznie napisane pole odpowiedzi API: p_up: number" in e for e in errors
+    )
+    (web / "components" / "Reczna.tsx").write_text(
+        "type Ocena = {\n  p_up: number;\n};\nexport const x = 1;\n", "utf-8"
+    )
+    assert any("ręcznie napisane pole" in e for e in wty.check(web))
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "export const f = (o: unknown) => (o as any).p_up;",
+        "export function g(x: any) { return x; }",
+        "export const l: any[] = [];",
+    ],
+)
+def test_mutation_any_anywhere_fails(tmp_path: Path, code: str) -> None:
+    """Audyt E12b, T3b: `as any` przechodził tsc i biome."""
+    web = _web_copy(tmp_path)
+    (web / "lib" / "obejscie.ts").write_text(code + "\n", "utf-8")
+    assert any("obejscie.ts: typ `any`" in e for e in wty.check(web))
+
+
+def test_expressions_with_snake_case_are_not_handwritten_types(tmp_path: Path) -> None:
+    web = _web_copy(tmp_path)
+    (web / "lib" / "wyrazenia.ts").write_text(
+        'import type { Assessment } from "@/lib/typy";\n'
+        "export const f = (a: Assessment | null) =>\n"
+        "  a ? a.as_of\n    : null;\n",
+        "utf-8",
+    )
+    assert not any("wyrazenia.ts: ręcznie" in e for e in wty.check(web))
+
+
 def test_mutation_missing_expect_error_fails(tmp_path: Path) -> None:
     web = _web_copy(tmp_path)
     control = web / "lib" / "typy.kontrola.ts"
@@ -161,6 +277,9 @@ def test_mutation_missing_expect_error_fails(tmp_path: Path) -> None:
 _SUS_75 = [4, 2, 4, 2, 4, 2, 4, 2, 4, 2]
 
 
+_DZIS = date(2026, 12, 31)
+
+
 def _report(sus_u1: str = "75", mean: str = "75,0", outcome: str = "wykonane") -> str:
     tasks = "\n".join(
         f"| {u} | {z} | {outcome if (u, z) == ('U1', 'Z1') else 'wykonane'} | 90 | bez uwag |"
@@ -171,6 +290,13 @@ def _report(sus_u1: str = "75", mean: str = "75,0", outcome: str = "wykonane") -
     return f"""# Raport
 
 Status: przeprowadzono
+
+## Przebieg
+
+- Wersja panelu (commit na `main` wdrożony na staging w dniu testu): 6b6291f
+- Adres: https://app.goatcash.app
+- Oświadczenie: dane w tabelach pochodzą z sesji, które przeprowadził Jan Przykładowy
+  (imię i nazwisko moderatora) w dniach podanych w tabeli „Uczestnicy”.
 
 ## Uczestnicy
 
@@ -221,14 +347,21 @@ def test_sus_score_reference_values() -> None:
 
 
 def test_complete_report_passes() -> None:
-    assert utr.check(_report()) == []
+    assert utr.check(_report(), today=_DZIS) == []
+
+
+def test_template_text_outside_fields_has_no_placeholder() -> None:
+    """Audyt E12b, R0: „DO UZUPEŁNIENIA” w opisie zasad blokowało poprawnie wypełniony raport."""
+    text = utr.REPORT.read_text("utf-8")
+    intro = text.split("## Przebieg", 1)[0]
+    assert utr.PLACEHOLDER.lower() not in intro.lower()
 
 
 def test_template_in_repo_fails_until_filled() -> None:
     text = utr.REPORT.read_text("utf-8")
     if "Status: przeprowadzono" in text:
         pytest.skip("raport wypełniony danymi z sesji")
-    errors = utr.check(text)
+    errors = utr.check(text, today=_DZIS)
     assert any("status" in e for e in errors)
     assert any(utr.PLACEHOLDER in e for e in errors)
 
@@ -244,16 +377,28 @@ def test_template_in_repo_fails_until_filled() -> None:
         ("| U1 | 10.12.2026 |", "| U1 | grudzień |", "data sesji"),
         ("- Przykładowa obserwacja", "Przykładowa obserwacja", "Obserwacje"),
         ("| U2 | 4 | 2 |", "| U2 | 6 | 2 |", "1–5"),
+        # audyt E12b, nr 8
+        ("## Przebieg", "## Notatki", "oświadczenia"),
+        ("przeprowadził Jan Przykładowy", "przeprowadził ktoś", "moderatora"),
+        (": 6b6291f", ": później", "wersji panelu"),
+        ("bez uwag", "do uzupełnienia", utr.PLACEHOLDER),
+        ("| U1 | 10.12.2026 |", "| U1 | 31.02.2026 |", "nieistniejąca data"),
+        ("| U1 | 10.12.2026 |", "| U1 | 01.01.2020 |", "spoza okresu"),
+        ("| U1 | 10.12.2026 |", "| U1 | 01.01.2027 |", "spoza okresu"),
+        ("| U1 | Z1 | wykonane | 90 |", "| U1 | Z1 | wykonane | 1 |", "od 5 do 600"),
     ],
 )
 def test_mutation_incomplete_report_fails(old: str, new: str, expected: str) -> None:
     report = _report()
     assert old in report
-    errors = utr.check(report.replace(old, new, 1))
+    errors = utr.check(report.replace(old, new, 1), today=_DZIS)
     assert any(expected in e for e in errors), errors
 
 
 def test_mutation_wrong_sus_arithmetic_fails() -> None:
-    assert any("SUS U1: wynik 80" in e for e in utr.check(_report(sus_u1="80")))
-    assert any("średni wynik SUS" in e for e in utr.check(_report(mean="80,0")))
-    assert any("wynik spoza listy" in e for e in utr.check(_report(outcome="prawie")))
+    def errors(report: str) -> list[str]:
+        return utr.check(report, today=_DZIS)
+
+    assert any("SUS U1: wynik 80" in e for e in errors(_report(sus_u1="80")))
+    assert any("średni wynik SUS" in e for e in errors(_report(mean="80,0")))
+    assert any("wynik spoza listy" in e for e in errors(_report(outcome="prawie")))
