@@ -2,6 +2,10 @@
 
 Status: NIE PRZEPROWADZONO
 
+> **⏸ Odłożone do ścieżki produktu:** decyzja właściciela 05.12.2026 („nie robimy test
+> z 3 osobami”, ADR-0008). Raport nie jest częścią bramki G12p; szablon, materiały
+> i kontrola (`make user-test-report-check`) zostają na ścieżkę produktu.
+
 Raport z testu panelu GoatCash z trzema osobami: 4 zadania kluczowe (Z1–Z4,
 [gui/zadania.md](gui/zadania.md)) i kwestionariusz SUS. Materiały do przeprowadzenia testu:
 [test-uzytkownikow/](test-uzytkownikow/README.md).

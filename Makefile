@@ -254,7 +254,7 @@ web-api-types-test: ## apps/web używa typów klienta z OpenAPI, tsc bez błęd�
 	uv run python scripts/web_types_check.py
 	pnpm --filter @goatcash/web typecheck
 
-user-test-report-check: ## raport testu z 3 osobami (4 zadania + SUS) w docs/praca/test-uzytkownikow.md (G12p)
+user-test-report-check: ## [produkt] raport testu z 3 osobami (4 zadania + SUS) w docs/praca/test-uzytkownikow.md (poza G12p od 05.12.2026)
 	uv run pytest --no-cov scripts/tests/test_web_checks.py
 	uv run python scripts/user_test_report.py
 
