@@ -109,7 +109,10 @@ jobs:
     runs-on: ubuntu-latest
     # E8 (1.12.2026): pełny pytest z testami E7 (agenci, Ledger) i E8 (trening LightGBM,
     # walk-forward) trwa ponad 10 min (osobno ok. 6 min: main po #161 i 5–7 min: PR #164).
-    timeout-minutes: 20
+    # E11 (05.12.2026): z testami backtestu sam pytest trwa 19–20 min (main po #188: job
+    # 19 min 22 s; po #189 pytest 19 min 23 s i job anulowany po 20 min przy wysyłaniu
+    # pokrycia, przebieg 47466318795), więc limit 30 min.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
