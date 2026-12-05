@@ -94,7 +94,7 @@ Bramka to zestaw automatycznych sprawdzeń zapisany w pliku `gates/G<nr>.yaml` (
 | G7p    | `docs/gates/G7p.md`  | `docs/gates/G7p.passed.json`  | mixed (bramka pracy, ADR-0008): CI na `main` 46767040977, agents-report 46767124918                                                                                                    |
 | G8p    | `docs/gates/G8p.md`  | `docs/gates/G8p.passed.json`  | mixed (bramka pracy, ADR-0008): CI na `main` 47086157573, ml-report 47093743896                                                                                                        |
 | G9p    | `docs/gates/G9p.md`  | `docs/gates/G9p.passed.json`  | mixed (bramka pracy, ADR-0008): CI na `main` 47540268415, ml-report 47540276714 (job `fusion-report`; po trzecim audycie E9)                                                           |
-| G11p   | `docs/gates/G11p.md` | `docs/gates/G11p.passed.json` | CI na `main`, przebieg 47471410939 (bramka pracy, ADR-0008)                                                                                                                            |
+| G11p   | `docs/gates/G11p.md` | `docs/gates/G11p.passed.json` | CI na `main`, przebieg 47556780827 (bramka pracy, ADR-0008; po drugim audycie E11, pierwszy dowód 47471410939)                                                                         |
 
 ### Jak bramki są egzekwowane
 
