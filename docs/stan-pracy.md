@@ -134,7 +134,10 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   0 do usunięcia. Sprawdzenie właściciela w Grafana Explore 04.12.2026 ok. 23:20 UTC:
   `sum(rate(pg_stat_database_xact_commit_total[5m]))` daje serię (ok. 1,75 transakcji/s,
   szczyt ok. 5,6/s w 23:02–23:09 UTC, czyli cykl godzinowy), stara nazwa bez `_total`: „No
-  data”. Panel na pulpicie: NIESPRAWDZONY do `terraform apply`.
+  data”. Wdrożenie 05.12.2026: `terraform plan` modułu `observability` 0 do dodania, 1 do
+  zmiany (`grafana_dashboard.staging["postgres"]`), 0 do usunięcia; `apply` przez
+  właściciela; panel „Transakcje / s” na pulpicie pokazuje serię (ok. 1,7 transakcji/s,
+  skoki do ok. 5/s po każdej pełnej godzinie, ostatnie 24 h; zrzut właściciela) ✅.
 - **Ledger ML z artefaktem `abd4ae06`** (sprawdzenie właściciela 04.12.2026 ok. 17:28 UTC):
   `live_all_hours.n` 320, `live.n` 20, 0 nierozliczalnych, więc Ledger rozlicza prognozy
   nowego artefaktu ✅.
@@ -301,7 +304,7 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   roadmapa, runbook wymiany serwera, lekcje), kopia ACL Tailscale. Decyzje właściciela
   26.11.2026: ACL w konsoli z kopią w repo, IAM executora w E14b, dwie ścieżki (ADR-0008).
   **Po E3, przed E4:** PR 0 z E0 (`doctor.sh`: R2 i Telegram, Tailscale na liście kont,
-  ponowny dowód G0). **Do sprawdzenia:** plan Grafana Cloud po okresie próbnym (ok. 6.12),
+  ponowny dowód G0). **Do sprawdzenia:** plan Grafana Cloud po okresie próbnym (wybrany Free 05.12.2026),
   usunięcie kopii przez retencję (od ok. 25.12), minuty Actions (odnowienie 1.12).
 - **Następny: E4 w ścieżce pracy** (pozyskiwanie danych rynkowych; wymaga G3, sprawdzone
   26.11.2026: `gate_guard.py --labels E4 --ref origin/main` → „E4 wymaga G3: zaliczona
@@ -461,8 +464,11 @@ Decyzje właściciela do planu (22.11.2026):
   właściciela 24.11.2026): recenzent blokował automatyczne wdrożenie z `main`
   i odtworzenie „bez ręcznych kroków” (G3); roadmapa wymaga zatwierdzania tylko dla
   `production`. Ochrona: ruleset `main` (tylko właściciel scala), środowiska tylko z `main`.
-- E3: Grafana Cloud w okresie próbnym do ok. 6.12.2026: sprawdzić, że stos przechodzi
-  na plan Free (bez karty), i że limity Free wystarczają (metryki, logi).
+- E3: Grafana Cloud po okresie próbnym: właściciel wybrał 05.12.2026 „Switch to Free after
+  trial ends” (nie płatny Pro pay-as-you-go), zgodnie z `fundamenty.md` i ADR-0007. Po końcu
+  okresu próbnego (ok. 6.12.2026) przechowywanie danych 14 dni i limity planu Free
+  (zbieranie co 60 s, do 10 tys. aktywnych serii). Do sprawdzenia po 6.12: pulpity i alerty
+  dalej z danymi, brak komunikatu o przekroczeniu limitu w „Usage Insights”.
 - E0: R2 i bot Telegram ✅ z dowodem z E3 (R2: kopie pgBackRest i `restore-test`
   45502801764; Telegram: `alert-drill` 45494553367). Resend: tylko konto; domena
   `goatcash.app` w Resend, klucz API i sprawdzenie w E13 (⏸ produkt).
