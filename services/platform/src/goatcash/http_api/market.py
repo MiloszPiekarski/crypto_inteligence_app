@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from goatcash.features.api import indicator_series
 from goatcash.fusion.api import AssessmentReader, StoredAssessment
 from goatcash.http_api import cursor as cursors
-from goatcash.http_api.assessment import DISCLAIMER, overview_assessment
+from goatcash.http_api.assessment import DISCLAIMER, MAX_AGE, overview_assessment
 from goatcash.http_api.errors import responses
 from goatcash.http_api.schemas import (
     Asset,
@@ -229,7 +229,8 @@ def market_overview(store: Reader, request: Request) -> MarketOverview:
     latest: dict[str, StoredAssessment] = {}
     if found is not None:
         try:
-            latest = found.latest_all("1d")
+            # dolna granica = reguła wieku oceny (starsza i tak nie byłaby pokazana)
+            latest = found.latest_all("1d", since=now - MAX_AGE)
         except psycopg.Error as exc:
             # ocena jest dodatkiem przeglądu: błąd odczytu ocen nie wywraca cen (recenzja E9, U3)
             log.error("przegląd rynku bez ocen: %s", type(exc).__name__)

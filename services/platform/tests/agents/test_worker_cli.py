@@ -53,3 +53,117 @@ def test_worker_relays_assessment_events() -> None:
     assert set(worker_cli.AGENT_EVENTS) == {EVIDENCE_PUBLISHED, ASSESSMENT_UPDATED}
     source = Path(worker_cli.__file__).read_text("utf-8")
     assert "types=AGENT_EVENTS" in source
+
+
+# ---------------------------------------------------------------- oczekiwani agenci oceny (E9)
+
+
+def _agent_set_without_ml() -> Any:
+    """Agenci jak w workerze na staging, ale bez artefaktu modelu ML (wyłączony przy starcie)."""
+    from goatcash.agents._impl.registry import (  # noqa: PLC0415
+        build_agents,
+        load_params,
+        load_registry,
+    )
+
+    return build_agents(
+        load_registry(),
+        load_params(),
+        worker_cli._universe(),  # pyright: ignore[reportPrivateUsage]
+        ml_artifact=None,
+        ml_missing="brak artefaktu modelu ML (test)",
+    )
+
+
+def test_expected_agents_include_agents_disabled_at_start() -> None:
+    """Trzeci audyt E9 (P1): oczekiwani agenci oceny = wszyscy z rejestru, także wyłączeni
+    przy starcie workera (np. `ml_forecaster` bez artefaktu): aktywni w kolejności rejestru,
+    potem wyłączeni posortowani."""
+    from goatcash.agents._impl.registry import load_registry  # noqa: PLC0415
+
+    agent_set = _agent_set_without_ml()
+    active = tuple(a.name for a in agent_set.agents)
+    assert "ml_forecaster" in agent_set.disabled
+    assert "ml_forecaster" not in active
+    assert agent_set.expected() == active + tuple(sorted(agent_set.disabled))
+    assert sorted(agent_set.expected()) == sorted(s.name for s in load_registry())
+
+
+def _job_without_database(monkeypatch: pytest.MonkeyPatch, agent_set: Any) -> Any:
+    """Zadanie oceny z `worker_cli.assessment_job` (to samo wywołanie co w `worker_main`);
+    każda próba połączenia z bazą przerywa test (konstrukcja nie łączy się z bazą)."""
+
+    def no_connect(*_: object, **__: object) -> Any:
+        pytest.fail("assessment_job nie powinien łączyć się z bazą przy konstrukcji")
+
+    monkeypatch.setattr(worker_cli, "_connect", no_connect)
+    return worker_cli.assessment_job("postgresql://nikt@127.0.0.1:1/brak", object(), agent_set)
+
+
+def test_assessment_job_expects_disabled_agents(monkeypatch: pytest.MonkeyPatch) -> None:
+    agent_set = _agent_set_without_ml()
+    job = _job_without_database(monkeypatch, agent_set)
+    assert list(job.expected_agents) == list(agent_set.expected())
+    assert "ml_forecaster" in job.expected_agents
+
+
+def test_worker_passes_agent_set_to_assessment_job() -> None:
+    """Okablowanie w `worker_main`: zadanie oceny dostaje cały `AgentSet` (oczekiwani liczeni
+    z `expected()`), nie listę samych aktywnych agentów (mutacja audytu B02)."""
+    source = Path(worker_cli.__file__).read_text("utf-8")
+    assert "assessments=assessment_job(url, evidence, agent_set)," in source
+    assert "expected_agents=list(agent_set.expected())," in source
+
+
+class _Sink:
+    def __init__(self) -> None:
+        self.saved: list[Any] = []
+
+    def save(self, a: Any, **_: Any) -> bool:
+        self.saved.append(a)
+        return True
+
+
+def test_assessment_with_disabled_ml_agent_has_annotation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Worker z wyłączonym `ml_forecaster` (brak artefaktu): ocena z dowodów aktywnych agentów
+    ma `missing_agents == ('ml_forecaster',)` i adnotację „Ocena bez agenta ml_forecaster …”
+    (kryterium G9p: brak dowodu agenta → ocena z adnotacją)."""
+    from goatcash.fusion.api import EvidenceIn  # noqa: PLC0415
+
+    agent_set = _agent_set_without_ml()
+    job = _job_without_database(monkeypatch, agent_set)
+    assert job.params is not None  # przypięte parametry fuzji z repo
+    sink = _Sink()
+    job.store = sink
+
+    def dq_status(base: str, quote: str) -> str:
+        return "ok"
+
+    def asset_ids(base: str, quote: str) -> tuple[int, int]:
+        return (1, 2)
+
+    job.dq_status = dq_status
+    job.asset_ids = asset_ids
+    as_of = 1_764_806_400_000  # 2025-12-04T00:00:00Z
+    q = (-0.04, -0.01, 0.0, 0.01, 0.04)
+    evidence = [
+        EvidenceIn(
+            agent=a.name,
+            evidence_id=f"e-{a.name}",
+            as_of_ms=as_of,
+            horizon="1d",
+            p_up=None if a.name == "risk" else 0.5,
+            quantiles=q if a.name in ("risk", "historical") else None,
+            regime_view="range" if a.name == "regime" else None,
+        )
+        for a in agent_set.agents
+    ]
+    rows = {e.evidence_id: k + 1 for k, e in enumerate(evidence)}
+    a = job.run("BTC", "USDT", as_of, evidence, rows, now_ms=as_of + 60_000)
+    assert a is not None
+    assert sink.saved == [a]
+    assert a.missing_agents == ("ml_forecaster",)
+    notes = [m.text for m in a.messages if m.id == "brak_agenta"]
+    assert notes == ["Ocena bez agenta ml_forecaster (brak aktualnego dowodu)."]

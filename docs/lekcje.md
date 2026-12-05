@@ -478,9 +478,30 @@ jak tego unikamy.
   czytało całą historię świec → zapytania na hypertable sprawdzamy `EXPLAIN ANALYZE` na
   danych o rozmiarze produkcyjnym (wiele fragmentów), granice czasu podajemy jako stałe
   albo przez `ORDER BY ts DESC LIMIT 1`, a test pilnuje liczby czytanych fragmentów.
-- Nowy czytnik (ocen, E9) nie dostał limitu `statement_timeout`, choć pozostałe czytniki go
-  miały, więc jedno wolne zapytanie trzymało wywołanie do limitu klienta → każdy czytnik
-  API ma limit czasu zapytania i test, że przekroczenie daje 503 bez ponawiania.
+- Nowy czytnik (ocen, E9) nie miał limitu `statement_timeout` w opcjach połączenia i uznaliśmy
+  to za drugą przyczynę 60 s przeglądu, nie sprawdzając konfiguracji roli: konto
+  `goatcash_api` ma 5 s na poziomie roli od E6 (sprostowanie trzeciego audytu E9, D3);
+  prawdziwą przyczyną był łączny czas 61 zapytań przeglądu po kolei → diagnozę limitu
+  sprawdzamy na wszystkich poziomach (rola, baza, opcje połączenia: `SHOW statement_timeout`
+  kontem procesu), a limit obejmuje całe wywołanie (wspólny termin `overview()`), nie tylko
+  pojedyncze zapytanie. Limit w opcjach połączenia każdego czytnika zostaje jako druga linia.
+- Trzeci audyt E9 (05.12.2026): 10 nierównoważnych mutacji audytora przeżyło mimo „14 z 14”
+  i „5 z 5” budującego, w miejscach, których zestawy budującego i dwóch audytów nie
+  dotykały: (1) **okablowanie workera bez testu** (lista oczekiwanych agentów liczona w
+  `worker_main` z samych aktywnych, więc agent wyłączony przy starcie nie miał adnotacji;
+  testy oceny dostawały listę z ręki) → każde wywołanie łączące moduły w procesie (worker,
+  CLI) ma test tej samej funkcji, której używa proces, a nie tylko części, które łączy;
+  (2) **dane testów bez przypadków brzegowych** (nigdy dwóch brakujących agentów, nigdy zwrotu
+  0, zawsze prognoza najlepszego agenta, ta sama chwila tylko w jednej wersji fuzji, CHECK
+  kwantyli tylko z `{}`) → przy każdym warunku i każdej gałęzi pytamy „który wiersz danych
+  testu odróżnia poprawny kod od mutacji?”, a jeśli żaden — dopisujemy go;
+  (3) **krok ścieżki na żywo bez testu wartości** (korekta conformal kwantyli oceny była
+  liczona tylko w walk-forward) → ta sama wartość ręcznie także na ścieżce na żywo;
+  (4) **lekcja z #183 (granice czasu) zastosowana tylko do świec**, a czytnik ocen dalej
+  czytał całą historię → po lekcji o klasie błędu przeglądamy wszystkie zapytania tej klasy
+  (`assessments`, `evidence`, `candles_ref`), nie tylko to, które zawiodło;
+  (5) kontrola języka liczyła litery przed normalizacją → wszystko, co porównujemy, liczymy na
+  tym samym tekście po NFKC.
 - Opóźnienia widoczne tylko po pełnej godzinie (zimny cache, nowe dane) mierzymy pętlą od
   kilku minut przed godziną, nie pojedynczym wywołaniem w środku godziny.
 - Panel Grafany „Transakcje / s” od E3 pokazywał „No data”, bo metryki idą do Grafana Cloud
@@ -535,3 +556,9 @@ jak tego unikamy.
   a `deploy-staging` nie wdrożył zmian → po każdym scaleniu sprawdzamy czasy jobów wobec
   `timeout-minutes` i podnosimy limit (z zapisem przyczyny), zanim zapas spadnie poniżej
   ok. 25%.
+- Pierwsza wersja poprawki D5 (trzeci audyt E9) zgłaszała każdy symbol Unicode So dający
+  literę, a kontrolę języka E9 używa też panel E12b (`scripts/web_text_check.py`); „™” przy
+  nazwie biblioteki i ikona „ⓘ” zablokowały Playwright w CI #194, choć testy E9 były zielone
+  → przy zmianie wspólnej kontroli szukamy wszystkich jej użytkowników (`grep` po imporcie)
+  i uruchamiamy ich testy, a regułę stawiamy na tym, co ma wykryć (słowo po NFKC), nie na
+  szerokiej klasie znaków.

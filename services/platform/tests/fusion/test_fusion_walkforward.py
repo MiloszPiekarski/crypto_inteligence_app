@@ -626,3 +626,63 @@ def test_walk_forward_direction_none_without_weighted_agent() -> None:
     assert wf.score(with_trend, 0, fitted, RULES, th).fused == pytest.approx(0.7)
     scored = [wf.score(without, 0, fitted, RULES, th), wf.score(with_trend, 0, fitted, RULES, th)]
     assert wf.decide(scored)[1] == 1  # wiersz bez kierunku fuzji poza decyzją
+
+
+# ---------------------------------------------------------------- trzeci audyt E9 (D6)
+
+
+def test_row_label_is_ledger_outcome_also_for_zero_return() -> None:
+    """Mutacja W17: etykieta wiersza = `outcome_up` z Ledgera (wzrost = zwrot > 0), także
+    przy zwrocie dokładnie 0 (brak zmiany ceny to nie wzrost); jedna definicja z Ledgerem."""
+    flat = settle(forecast("trend", "BTC", day(1), p=0.6), 0.0)
+    tiny = settle(forecast("trend", "BTC", day(2), p=0.6), 1e-15)
+    down = settle(forecast("trend", "BTC", day(3), p=0.6), -1e-15)
+    rows = build_rows([flat, tiny, down])
+    assert [r.y for r in rows] == [0, 1, 0]
+    assert [r.y for r in rows] == [int(s.outcome_up) for s in (flat, tiny, down)]
+
+
+def _fitted(best: str, weights: dict[str, float]) -> wf.Fitted:
+    return wf.Fitted(
+        t_ms=day(0), stats={}, selected=tuple(weights), best=best, weights=weights,
+        iso_x=(0.0, 1.0), iso_y=(0.0, 1.0), quantile_weights={},
+        climatology=(-0.05, -0.01, 0.0, 0.01, 0.05),
+        offsets={"q25-q75": 0.0, "q05-q95": 0.0}, n_fit=0, n_cal=0, cal_start=day(0),
+    )  # fmt: skip
+
+
+def test_row_without_fold_best_agent_has_no_best_p() -> None:
+    """Mutacja W18: wiersz bez prognozy najlepszego agenta foldu ma `best_p` None (nie
+    podmianę na `baseline_freq`) i wypada z porównania fuzji z najlepszym agentem (decyzja
+    o regule awaryjnej, rozliczenia `best_agent_wf`)."""
+    fitted = _fitted("trend", {"historical": 1.0})
+    th = {"var_95": 0.1, "disagreement_js": 0.1}
+    without = Row("BTC", day(1), 0.01, 1, {"historical": 0.6, "baseline_freq": 0.2}, {}, None)
+    with_best = replace(without, day=day(2), p={**without.p, "trend": 0.7})
+    s_without = wf.score(without, 0, fitted, RULES, th)
+    s_with = wf.score(with_best, 0, fitted, RULES, th)
+    assert s_without.fused is not None
+    assert s_without.best_p is None
+    assert s_with.best_p == 0.7
+    method, n, b_f, b_b = wf.decide([s_without, s_with])
+    assert n == 1  # tylko wiersz z prognozą najlepszego agenta
+    assert b_b == pytest.approx((0.7 - 1) ** 2)
+    assert b_f == pytest.approx((0.6 - 1) ** 2)
+    assert method == "best_agent"
+
+
+def test_baselines_are_never_fusion_candidates() -> None:
+    """Mutacja B05 (P1: punkty odniesienia nie są wejściem fuzji): `baseline_50` nie jest
+    kandydatem, choć w tych danych bije `baseline_freq` o wiele więcej niż próg przewagi."""
+    rows: list[Row] = []
+    for i in range(80):
+        y = i % 2
+        p = {"baseline_50": 0.5, "baseline_freq": 0.1 if y else 0.9, "a": 0.6 if y else 0.4}
+        rows.append(Row("BTC", day(i), 0.01 if y else -0.01, y, p, {}, None))
+    stats_50 = agent_stats(rows, ["baseline_50"])["baseline_50"]
+    assert stats_50.advantage > 0.5  # kontrola danych
+    assert stats_50.n >= CFG.min_rows
+    assert wf.candidates_of(rows) == ("a",)
+    selected = select_agents(agent_stats(rows, wf.candidates_of(rows)), CFG)
+    assert selected == ("a",)
+    assert best_agent(agent_stats(rows, wf.candidates_of(rows)), selected) == "a"

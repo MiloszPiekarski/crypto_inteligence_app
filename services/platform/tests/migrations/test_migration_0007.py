@@ -133,6 +133,22 @@ def test_0007_up_constraints_down_and_refusals(db_url: str) -> None:
         )
     )
     assert "'{}'," in bad[-1]
+    # bez każdego z pięciu kluczy kontraktu po kolei (trzeci audyt E9, mutacja G04: CHECK
+    # tylko na q05 i q95 przechodził, bo test miał jedynie przypadek `{}`)
+    keys = ("q05", "q25", "q50", "q75", "q95")
+
+    def with_quantiles(as_of: str, present: tuple[str, ...]) -> str:
+        doc = "{" + ", ".join(f'"{k}": 0.0' for k in present) + "}"
+        old = f"'1d', '{as_of}', 0.51, NULL,"
+        sql = assessment(as_of=as_of).replace(old, f"'1d', '{as_of}', 0.51, '{doc}',")
+        assert doc in sql
+        return sql
+
+    bad += [with_quantiles("2026-12-03 11:00+00", tuple(k for k in keys if k != m)) for m in keys]
+    # kontrola: komplet kluczy jest przyjmowany
+    full = with_quantiles("2026-12-03 12:00+00", keys)
+    assert execute(db_url, full)
+    execute(db_url, "DELETE FROM assessments WHERE as_of = '2026-12-03 12:00+00'")
     for sql in bad:
         with pytest.raises(psycopg.errors.CheckViolation):
             execute(db_url, sql)

@@ -15,7 +15,9 @@ to ostatni element poprzedniej strony (symbol albo początek świecy), bez przes
 from __future__ import annotations
 
 import hashlib
+import math
 import threading
+import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -285,6 +287,19 @@ def _ms(value: object) -> int:
     return datetime_to_ms(cast(datetime, value))
 
 
+STATEMENT_TIMEOUT_MS = 5000  # limit jednego zapytania (opcja połączenia; rola api ma ten sam)
+# Wspólny termin całego przeglądu rynku (trzeci audyt E9, D3; lekcja E11: „limit obejmuje
+# każdy etap wywołania”): przegląd to 1 + 3 × liczba par zapytań po kolei, każde do 5 s, więc
+# bez wspólnego terminu wywołanie mogło trwać ok. 60 s (pomiar właściciela 04.12.2026).
+OVERVIEW_BUDGET_S = 10.0
+SET_TIMEOUT_SQL: LiteralString = "SELECT set_config('statement_timeout', %s, false)"
+
+
+def _overview_timeout() -> psycopg.errors.QueryCanceled:
+    """Przekroczony termin przeglądu: ten sam błąd co limit zapytania (503 w API)."""
+    return psycopg.errors.QueryCanceled("przegląd rynku przekroczył limit czasu całego wywołania")
+
+
 class PostgresReader:
     """`MarketReader` w Postgresie: jedno połączenie (autocommit, tylko do odczytu).
 
@@ -292,6 +307,12 @@ class PostgresReader:
     `infra/compose/staging/ensure-api-role.sh`); sesja dodatkowo działa z
     `default_transaction_read_only`. Połączenie jest współdzielone przez wątki (psycopg
     szereguje zapytania) i odtwarzane po zerwaniu.
+
+    Przegląd rynku (`overview`) ma wspólny termin `OVERVIEW_BUDGET_S` (10 s) na wszystkie swoje
+    zapytania: każde kolejne dostaje `statement_timeout` = pozostały czas (najwyżej 5 s),
+    a po terminie przegląd kończy się `QueryCanceled` (503 w API, jak przy limicie zapytania).
+    Zmiana limitu, zapytanie i powrót do 5 s idą pod blokadą czytnika, więc inne wywołania na
+    tym samym połączeniu nie dostają skróconego limitu.
     """
 
     def __init__(self, connect: Callable[[], psycopg.Connection[Any]], quote: str) -> None:
@@ -309,23 +330,46 @@ class PostgresReader:
                 dsn,
                 autocommit=True,
                 connect_timeout=5,
-                options="-c default_transaction_read_only=on -c statement_timeout=5000",
+                options="-c default_transaction_read_only=on"
+                f" -c statement_timeout={STATEMENT_TIMEOUT_MS}",
             )
 
         return cls(connect, quote)
 
-    def _rows(self, sql: LiteralString, params: dict[str, object]) -> list[tuple[Any, ...]]:
-        with self._lock:
+    def _rows(
+        self, sql: LiteralString, params: dict[str, object], deadline: float | None = None
+    ) -> list[tuple[Any, ...]]:
+        """Zapytanie na wspólnym połączeniu; z `deadline` (`time.monotonic()`) limit zapytania
+        = pozostały czas (najwyżej 5 s), a po terminie `QueryCanceled` bez zapytania."""
+        if deadline is None:
+            self._lock.acquire()
+        elif not self._lock.acquire(timeout=max(0.0, deadline - time.monotonic())):
+            raise _overview_timeout()
+        try:
+            timeout_ms = STATEMENT_TIMEOUT_MS
+            if deadline is not None:
+                left_ms = math.floor((deadline - time.monotonic()) * 1000)
+                if left_ms <= 0:
+                    raise _overview_timeout()
+                timeout_ms = min(left_ms, STATEMENT_TIMEOUT_MS)
             if self._conn is None or self._conn.closed or self._conn.broken:
                 self._conn = self._connect()
             conn = self._conn
-        try:
-            return conn.execute(sql, params).fetchall()
-        except psycopg.OperationalError:
-            with self._lock:
+            shorter = timeout_ms < STATEMENT_TIMEOUT_MS
+            try:
+                if shorter:
+                    conn.execute(SET_TIMEOUT_SQL, (str(timeout_ms),))
+                try:
+                    return conn.execute(sql, params).fetchall()
+                finally:
+                    if shorter and not conn.broken:
+                        conn.execute(SET_TIMEOUT_SQL, (str(STATEMENT_TIMEOUT_MS),))
+            except psycopg.OperationalError:
                 if self._conn is conn:
                     self._conn = None
-            raise
+                raise
+        finally:
+            self._lock.release()
 
     def close(self) -> None:
         with self._lock:
@@ -333,11 +377,14 @@ class PostgresReader:
                 self._conn.close()
                 self._conn = None
 
-    def list_assets(self, after: str | None, limit: int) -> list[AssetInfo]:
+    def list_assets(
+        self, after: str | None, limit: int, deadline: float | None = None
+    ) -> list[AssetInfo]:
         rows = self._rows(
             _ASSETS + " AND (%(after)s::text IS NULL OR a.symbol > %(after)s::text) "
             "ORDER BY a.symbol LIMIT %(limit)s",
             {"quote": self._quote, "after": after, "limit": limit},
+            deadline,
         )
         return [AssetInfo(cast(UUID, r[0]), str(r[1]), str(r[2])) for r in rows]
 
@@ -369,19 +416,20 @@ class PostgresReader:
         return [Bar(_ms(r[0]), r[1], r[2], r[3], r[4], r[5]) for r in rows]
 
     def overview(self) -> list[OverviewRow]:
+        deadline = time.monotonic() + OVERVIEW_BUDGET_S  # wspólny termin wszystkich zapytań
         result: list[OverviewRow] = []
-        for asset in self.list_assets(None, 10_000):
+        for asset in self.list_assets(None, 10_000, deadline):
             params: dict[str, object] = {"id": asset.public_id, "quote": self._quote}
-            latest = self._rows(OVERVIEW_LATEST, params)
+            latest = self._rows(OVERVIEW_LATEST, params, deadline)
             hourly: list[Bar] = []
             if latest:
                 until = cast(datetime, latest[0][0])
                 window = {**params, "since": until - timedelta(hours=24), "until": until}
                 hourly = [
                     Bar(_ms(r[0]), r[1], r[2], r[3], r[4], r[5])
-                    for r in self._rows(OVERVIEW_WINDOW, window)
+                    for r in self._rows(OVERVIEW_WINDOW, window, deadline)
                 ]
-            dq = [str(r[0]) for r in self._rows(_DQ, {**params, "dataset": DQ_DATASET})]
+            dq = [str(r[0]) for r in self._rows(_DQ, {**params, "dataset": DQ_DATASET}, deadline)]
             row = overview_row(asset, hourly, dq)
             if row is not None:
                 result.append(row)

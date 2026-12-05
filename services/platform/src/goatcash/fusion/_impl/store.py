@@ -6,7 +6,9 @@ pracy 6; migracja 0007; decyzje właściciela 03.12.2026: P8, P9).
   wtedy, gdy istnieje ocena (ADR-0003). Idempotencja po kluczu (aktyw, kwotowanie, horyzont,
   as_of, wersja fuzji): to samo zdarzenie `features.ready` drugi raz nie dubluje oceny.
 - **Odczyt** (proces api, konto `goatcash_api` z SELECT na `assessments`): ostatnia ocena
-  aktywa (horyzont 24 h) z publicznymi identyfikatorami dowodów (`evidence.public_id`).
+  aktywa (horyzont 24 h) z `as_of` nie wcześniejszym niż `since` (API podaje chwilę
+  „teraz − 2 h”, regułę wieku oceny) z publicznymi identyfikatorami dowodów
+  (`evidence.public_id`).
 - **Parametry fuzji** przypięte w repo (`config/params.json`, z przebiegu `fusion-report`
   po przeglądzie właściciela); brak pliku = brak ocen (jawny stan w logu workera).
 """
@@ -240,9 +242,16 @@ class StoredAssessment:
 
 
 class AssessmentReader(Protocol):
-    def latest(self, asset: str, horizon: str) -> StoredAssessment | None: ...
+    """Ostatnia ocena aktywa z `as_of` w [since, teraz + 5 min] (dolna granica czasu: zapytanie
+    nie czyta całej historii ocen, trzeci audyt E9, D2)."""
 
-    def latest_all(self, horizon: str) -> dict[str, StoredAssessment]: ...
+    def latest(self, asset: str, horizon: str, *, since: datetime) -> StoredAssessment | None: ...
+
+    def latest_all(self, horizon: str, *, since: datetime) -> dict[str, StoredAssessment]: ...
+
+
+def _as_of(s: StoredAssessment) -> datetime:
+    return datetime.fromisoformat(str(s.body["as_of"]).replace("Z", "+00:00")).astimezone(UTC)
 
 
 class InMemoryAssessmentReader:
@@ -251,36 +260,55 @@ class InMemoryAssessmentReader:
     def __init__(self, items: Sequence[StoredAssessment] = ()) -> None:
         self._items = list(items)
 
-    def latest(self, asset: str, horizon: str) -> StoredAssessment | None:
+    def latest(self, asset: str, horizon: str, *, since: datetime) -> StoredAssessment | None:
         found = [
-            s for s in self._items if s.body["asset"] == asset and s.body["horizon"] == horizon
+            s
+            for s in self._items
+            if s.body["asset"] == asset
+            and s.body["horizon"] == horizon
+            and _as_of(s) >= since.astimezone(UTC)
         ]
-        return max(found, key=lambda s: str(s.body["as_of"])) if found else None
+        return max(found, key=_as_of) if found else None
 
-    def latest_all(self, horizon: str) -> dict[str, StoredAssessment]:
+    def latest_all(self, horizon: str, *, since: datetime) -> dict[str, StoredAssessment]:
         out: dict[str, StoredAssessment] = {}
         for asset in sorted({str(s.body["asset"]) for s in self._items}):
-            found = self.latest(asset, horizon)
+            found = self.latest(asset, horizon, since=since)
             if found is not None:
                 out[asset] = found
         return out
 
 
+# Ostatnia ocena każdego aktywa (trzeci audyt E9, D2): dla każdego aktywa osobne podzapytanie
+# po indeksie `assessments_asset_as_of` (asset_id, horizon, as_of DESC) z dolną granicą czasu
+# `since`, więc czytane są tylko oceny z okna [since, teraz + 5 min] (kilka na aktywo),
+# niezależnie od długości historii. Poprzednie zapytanie (`DISTINCT ON` po całej tabeli
+# i identyfikatory dowodów dla każdego wiersza) czytało całą historię ocen: ok. 1,9 s po roku
+# pracy 20 par (pomiar audytora). Identyfikatory dowodów tylko dla wybranej oceny.
+# Przy dwóch ocenach z tą samą chwilą (np. dwie wersje fuzji po ponownym przypięciu w trakcie
+# godziny) wygrywa zapisana później: `assessment_id` to kolumna IDENTITY, rosnąca z kolejnością
+# zapisu (trzeci audyt E9, S04).
 _SELECT: LiteralString = """
-SELECT DISTINCT ON (b.symbol, a.horizon)
+SELECT
     a.public_id, b.symbol, q.symbol, a.horizon, a.as_of, a.p_up, a.method, a.source_agent,
     a.quantiles, a.regime, a.risk_level, a.risk_reasons, a.messages, a.disagreement,
     a.missing_agents, a.fusion_version, a.rules_version, a.templates_version,
     ARRAY(SELECT e.public_id FROM unnest(a.evidence_ids) WITH ORDINALITY AS u(id, n)
           JOIN evidence e ON e.evidence_id = u.id ORDER BY u.n)
-FROM assessments a
-JOIN assets b ON b.asset_id = a.asset_id
+FROM assets b
+CROSS JOIN LATERAL (
+    SELECT x.* FROM assessments x
+    WHERE x.asset_id = b.asset_id AND x.horizon = %(horizon)s
+      AND x.as_of >= %(since)s
+      -- ocena z przyszłym as_of (błąd albo przejęty worker) nie zasłania prawdziwych ocen
+      -- (recenzja E9, U1); worker i tak odrzuca zdarzenia z as_of w przyszłości (5 min)
+      AND x.as_of <= now() + interval '5 minutes'
+    ORDER BY x.as_of DESC, x.assessment_id DESC
+    LIMIT 1
+) a
 JOIN assets q ON q.asset_id = a.quote_asset_id
-WHERE a.horizon = %(horizon)s AND (%(asset)s::text IS NULL OR b.symbol = %(asset)s)
-  -- ocena z przyszłym as_of (błąd albo przejęty worker) nie zasłania prawdziwych ocen
-  -- (recenzja E9, U1); worker i tak odrzuca zdarzenia z as_of w przyszłości (5 min)
-  AND a.as_of <= now() + interval '5 minutes'
-ORDER BY b.symbol, a.horizon, a.as_of DESC, a.assessment_id DESC
+WHERE %(asset)s::text IS NULL OR b.symbol = %(asset)s
+ORDER BY b.symbol
 """
 
 
@@ -321,16 +349,21 @@ def row_to_stored(r: Sequence[Any]) -> StoredAssessment:
 
 
 STATEMENT_TIMEOUT_MS = 5000  # jak czytniki rynku (E6) i analizy (E7)
+CONNECT_TIMEOUT_S = 5  # jak czytniki rynku (E6), analizy (E7) i backtestu (E11)
 
 
 class PostgresAssessmentReader:
     """Odczyt ocen dla API (konto `goatcash_api`, sesja tylko do odczytu); jedno połączenie
     współdzielone przez wątki, odtwarzane po zerwaniu (jak czytnik rynku E6).
 
-    Limit czasu zapytania 5 s jak w czytnikach E6 i E7 (pomiar właściciela 04.12.2026: na
-    początku pełnej godziny baza na staging odpowiada wolno, a bez limitu odczyt ocen wisiał
-    i zatrzymywał przegląd rynku). Przekroczenie limitu (`QueryCanceled`) nie jest ponawiane:
-    przegląd wychodzi bez ocen, `/assessment` daje 503."""
+    Limit czasu zapytania 5 s w opcjach połączenia, jak w czytnikach E6 i E7. Na staging konto
+    `goatcash_api` ma `statement_timeout` 5 s już na poziomie roli (od E6,
+    `ensure-api-role.sh`), więc ustawienie w połączeniu jest drugą linią obrony (gdy rola nie
+    ma ustawienia), a nie przyczyną opóźnień z 04.12.2026 (sprostowanie trzeciego audytu E9,
+    D3: przegląd rynku trwał do ok. 60 s, bo jego zapytania szły po kolei bez wspólnego
+    terminu). Przekroczenie limitu (`QueryCanceled`) nie jest ponawiane: przegląd wychodzi bez
+    ocen, `/assessment` daje 503. Czekanie na połączenie najwyżej `connect_timeout` = 5 s, jak
+    w pozostałych czytnikach API (trzeci audyt E9, D4)."""
 
     def __init__(self, connect: Callable[[], psycopg.Connection[Any]]) -> None:
         self._connect = connect
@@ -345,6 +378,7 @@ class PostgresAssessmentReader:
             return psycopg.connect(
                 dsn,
                 autocommit=True,
+                connect_timeout=CONNECT_TIMEOUT_S,
                 options="-c default_transaction_read_only=on"
                 f" -c statement_timeout={STATEMENT_TIMEOUT_MS}",
             )
@@ -366,13 +400,13 @@ class PostgresAssessmentReader:
                         raise
         raise RuntimeError("nieosiągalne")  # pragma: no cover
 
-    def latest(self, asset: str, horizon: str) -> StoredAssessment | None:
-        rows = self._rows({"asset": asset, "horizon": horizon})
+    def latest(self, asset: str, horizon: str, *, since: datetime) -> StoredAssessment | None:
+        rows = self._rows({"asset": asset, "horizon": horizon, "since": since})
         return parse_row(rows[0]) if rows else None
 
-    def latest_all(self, horizon: str) -> dict[str, StoredAssessment]:
+    def latest_all(self, horizon: str, *, since: datetime) -> dict[str, StoredAssessment]:
         out: dict[str, StoredAssessment] = {}
-        for r in self._rows({"asset": None, "horizon": horizon}):
+        for r in self._rows({"asset": None, "horizon": horizon, "since": since}):
             stored = parse_row(r)
             if stored is not None:
                 out[str(r[1])] = stored
