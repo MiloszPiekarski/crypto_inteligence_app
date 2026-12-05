@@ -1,11 +1,23 @@
 /** Reguły pokazywania oceny (przekazane z E9): ocena starsza niż 2 h nie jest „aktualna”. */
 import type { Quantiles } from "@/lib/typy";
+import type { Swieca } from "@/lib/wykresy";
 
 export const MAKS_WIEK_OCENY_MS = 2 * 3_600_000;
 
 export function czyAktualna(asOf: string, teraz: Date): boolean {
   const t = new Date(asOf).getTime();
   return !Number.isNaN(t) && teraz.getTime() - t <= MAKS_WIEK_OCENY_MS;
+}
+
+/** Zwrot prosty exp(x) − 1 ze zwrotu logarytmicznego (decyzja D13, obserwacja O3 trzeciego
+ * audytu E9): ludzie czytają „−14%” jako zmianę ceny, a −0,151 logarytmicznie to −14,0%. */
+export function zwrotProsty(zwrotLogarytmiczny: number): number {
+  return Math.expm1(zwrotLogarytmiczny);
+}
+
+/** Strata prosta 1 − exp(−v) dla straty zapisanej jako −(zwrot logarytmiczny), np. VaR 95%. */
+export function strataProsta(strataLogarytmiczna: number): number {
+  return -Math.expm1(-strataLogarytmiczna);
 }
 
 /** Kwantyle z API to zwroty logarytmiczne w 24 h; cena = ostatnie zamknięcie · exp(q).
@@ -18,4 +30,21 @@ export function cenyScenariuszy(zamkniecie: number, q: Quantiles): Record<keyof 
     q75: zamkniecie * Math.exp(q.q75),
     q95: zamkniecie * Math.exp(q.q95),
   };
+}
+
+const GODZINA_MS = 3_600_000;
+export const HISTORIA_STOZKA_H = 72;
+
+/** Historia ceny pod stożek scenariuszy: świece 1 h zamknięte najpóźniej w chwili oceny,
+ * z ostatnią kończącą się dokładnie w `as_of` (audyt E12b, ustalenie 2). Kwantyle oceny
+ * opisują zwrot od ceny z chwili oceny, więc bazą jest zamknięcie tej świecy, a nie
+ * późniejszej. Brak tej świecy (luka w danych) = `null`, czyli jawny stan zamiast stożka
+ * na złej podstawie. */
+export function historiaDoOceny(swiece: Swieca[], asOf: string): Swieca[] | null {
+  const koniec = new Date(asOf).getTime();
+  if (Number.isNaN(koniec)) return null;
+  const zamkniete = swiece.filter((s) => s.ts + GODZINA_MS <= koniec);
+  const ostatnia = zamkniete.at(-1);
+  if (!ostatnia || ostatnia.ts + GODZINA_MS !== koniec) return null;
+  return zamkniete.slice(-HISTORIA_STOZKA_H);
 }

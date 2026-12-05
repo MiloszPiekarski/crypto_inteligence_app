@@ -14,6 +14,7 @@ API z pominięciem klienta):
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -24,19 +25,33 @@ SOURCE_DIRS = ("app", "components", "lib")
 CONTRACTS = "@goatcash/contracts"
 MIN_EXPECT_ERRORS = 4
 _EXPORT = re.compile(r"^export type (\w+) = (.+);$")
-_FROM_SCHEMA = re.compile(r'\bS\["\w+"\]')
+# Eksport z `typy.ts` to czysty alias typu z OpenAPI: S["X"], S["X"]["y"] albo NonNullable<…>
+# (audyt E12b, nr 7: samo wystąpienie S["…"] przepuszczało `{ p_up: number } & S["Asset"]`).
+_PURE_ALIAS = re.compile(r'^(NonNullable<S(?:\["\w+"\])+>|S(?:\["\w+"\])+)$')
+# `any` wyłącza sprawdzanie typów (np. `(ocena as any).p_up` przechodzi tsc i biome)
+_ANY = re.compile(r"\bas\s+any\b|:\s*any\b|<any>|\bany\[\]")
+# pole w stylu API (snake_case) z adnotacją typu: ręcznie napisany typ odpowiedzi API
+_HANDWRITTEN_FIELD = re.compile(
+    r"(?<![.\w])[a-z][a-z0-9]*_[a-z0-9_]+\??[ \t]*:[ \t]*(?:number|string|boolean)\b"
+)
+_TYPE_DECL = re.compile(r"\b(?:type|interface)\s+(\w+)\b")
+SPEC = ROOT / "packages" / "contracts" / "openapi" / "openapi.json"
 _DIRECT_CALL = re.compile(
     r"\bfetch\s*\(|\bXMLHttpRequest\b|\baxios\b|\bWebSocket\b|\bEventSource\b"
 )
 
 
-def sources(web: Path) -> list[Path]:
+def sources(web: Path, *, tests: bool = False) -> list[Path]:
     out: list[Path] = []
-    for name in SOURCE_DIRS:
+    for name in (*SOURCE_DIRS, "e2e", "test") if tests else SOURCE_DIRS:
+        if not (web / name).is_dir():
+            continue
         out += [
             p
             for p in sorted((web / name).rglob("*.ts*"))
-            if p.suffix in {".ts", ".tsx"} and ".test." not in p.name
+            if p.suffix in {".ts", ".tsx"}
+            and (tests or ".test." not in p.name)
+            and "/.out/" not in p.as_posix()
         ]
     return out
 
@@ -55,15 +70,28 @@ def check(web: Path) -> list[str]:  # noqa: PLR0912
         m = _EXPORT.match(line)
         if m is None:
             errors.append(f"lib/typy.ts: eksport inny niż typ z OpenAPI: {line[:80]}")
-        elif not _FROM_SCHEMA.search(m.group(2)):
+        elif not _PURE_ALIAS.match(m.group(2).strip()):
             errors.append(f"lib/typy.ts: typ {m.group(1)} nie pochodzi z OpenAPI")
         else:
             exported += 1
     if exported == 0:
         errors.append("lib/typy.ts: brak typów")
+    schemas = set(json.loads(SPEC.read_text(encoding="utf-8"))["components"]["schemas"])
+    for path in sources(web, tests=True):
+        rel = path.relative_to(web).as_posix()
+        text = path.read_text(encoding="utf-8")
+        if _ANY.search(text):
+            errors.append(f"{rel}: typ `any` (wyłącza sprawdzanie typów z OpenAPI)")
     for path in sources(web):
         rel = path.relative_to(web).as_posix()
         text = path.read_text(encoding="utf-8")
+        if rel not in {"lib/typy.ts", "lib/typy.kontrola.ts"}:
+            own = [n for n in _TYPE_DECL.findall(text) if n in schemas]
+            if own:
+                errors.append(f"{rel}: własny typ o nazwie schematu OpenAPI: {', '.join(own)}")
+            field = _HANDWRITTEN_FIELD.search(text)
+            if field:
+                errors.append(f"{rel}: ręcznie napisane pole odpowiedzi API: {field.group(0)}")
         if rel != "lib/api.ts" and _DIRECT_CALL.search(text):
             errors.append(f"{rel}: wywołanie sieciowe poza lib/api.ts")
         if rel not in {"lib/api.ts", "lib/typy.ts"} and CONTRACTS in text:

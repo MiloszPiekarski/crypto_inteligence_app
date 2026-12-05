@@ -8,14 +8,14 @@ Raport z testu panelu GoatCash z trzema osobami: 4 zadania kluczowe (Z1–Z4,
 
 **Zasada:** ten raport zawiera wyłącznie dane z prawdziwych sesji przeprowadzonych przez
 właściciela projektu. Asystent nie wpisuje tu wyników, cytatów ani osób, których nie dostał
-od właściciela. Dopóki w pliku są pola „DO UZUPEŁNIENIA”, `make user-test-report-check`
+od właściciela. Dopóki w pliku są niewypełnione pola szablonu, `make user-test-report-check`
 jest czerwony, a bramka G12p nie przechodzi. Kontrola sprawdza kompletność i rachunki
 (wynik SUS liczony z odpowiedzi), nie potrafi sprawdzić, czy sesje się odbyły: za to
 odpowiada podpisane niżej oświadczenie.
 
 ## Przebieg
 
-- Wersja panelu (commit albo data wdrożenia na staging): DO UZUPEŁNIENIA
+- Wersja panelu (commit na `main` wdrożony na staging w dniu testu): DO UZUPEŁNIENIA
 - Adres: https://app.goatcash.app
 - Sposób: sesja moderowana, myślenie na głos, bez podpowiedzi w zadaniach; po zadaniach SUS.
 - Oświadczenie: dane w tabelach pochodzą z sesji, które przeprowadził DO UZUPEŁNIENIA
@@ -67,7 +67,9 @@ parzystych) · 2,5; zakres 0–100. Kontrola przelicza wynik z odpowiedzi.
 Średni wynik SUS: DO UZUPEŁNIENIA
 
 Trzy osoby to próba jakościowa: średnia SUS jest opisem tych trzech sesji, nie oszacowaniem
-dla populacji użytkowników.
+dla populacji użytkowników. Kwestionariusz to robocze tłumaczenie SUS na polski, a nie
+walidowana polska adaptacja ([test-uzytkownikow/sus.md](test-uzytkownikow/sus.md)), więc wyniki
+nie są wprost porównywalne z normami SUS z literatury.
 
 ## Obserwacje
 

@@ -82,6 +82,16 @@ describe("tabela przeglądu", () => {
     expect(btc.closest("tr")?.textContent).toContain("44 119,60");
     expect(btc.closest("tr")?.textContent).toContain("52%");
   });
+  it("wolumen w jednostkach aktywa, bez sortowania między parami (audyt E12b, nr 3)", () => {
+    render(<TabelaPrzegladu wiersze={W} />);
+    const tabela = screen.getByTestId("tabela-przegladu");
+    const naglowek = within(tabela).getByRole("columnheader", { name: /Wolumen 24 h/ });
+    expect(naglowek.textContent).not.toContain("(USDT)");
+    expect(within(naglowek).queryByRole("button", { name: /Wolumen/ })).toBeNull();
+    expect(naglowek.hasAttribute("aria-sort")).toBe(false);
+    const btc = within(tabela).getByRole("link", { name: /BTC/ }).closest("tr");
+    expect(btc?.textContent).toMatch(/[0-9] tys\. BTC|[0-9] BTC/);
+  });
   it("sortowanie: aria-sort, kierunek, brak danych zawsze na końcu", async () => {
     const dane = wiersze(
       [
@@ -363,7 +373,12 @@ describe("karta agenta", () => {
       <KartaAgenta nazwa="risk" opis={null} dowod={dowod("risk")} metryki={METRYKI_RYZYKO} />,
     );
     const ryzyko = screen.getByTestId("agent-risk").textContent ?? "";
-    expect(ryzyko).toContain("Zwrot w 24 h między −10,1% a 10,4%");
+    // D13: zwroty proste exp(q) − 1, liczone niezależnie w Pythonie z danych dowodu:
+    // q05 = −0,101306 → −9,63%, q95 = 0,103639 → 10,92%; VaR 1 − exp(−0,101306) = 9,634%
+    // (agent zapisał też var_95_simple = 0,096343), CVaR 1 − exp(−0,151087) = 14,023%
+    expect(ryzyko).toContain("Zwrot w 24 h między −9,6% a 10,9%");
+    expect(ryzyko).toContain("VaR 95% na 24 h (strata)9,63%");
+    expect(ryzyko).toContain("CVaR 95% na 24 h (strata)14,02%");
     expect(ryzyko).toContain("w przedziale 90% mieściło się 89,1% wyników");
     expect(ryzyko).not.toContain("Szansa wzrostu");
   });

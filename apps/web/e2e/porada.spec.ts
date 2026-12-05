@@ -1,7 +1,14 @@
 import { readdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { BTC, PORADA, scenariusz, WIDOKI } from "./pomoc";
+import {
+  BTC,
+  PORADA,
+  problemyCzytelnosci,
+  scenariusz,
+  udzialTekstuNaZrzucie,
+  WIDOKI,
+} from "./pomoc";
 
 test.afterAll(async () => scenariusz("dane"));
 
@@ -37,6 +44,9 @@ for (const [plik, widok] of Object.entries(WIDOKI)) {
       });
       expect(nadTrescia).toBe(true);
       await expect(baner.getByRole("button")).toHaveCount(0);
+      expect(await problemyCzytelnosci(page, "baner-porady")).toEqual([]);
+      // tekst naprawdę narysowany (nie przykryty): co najmniej 3% pikseli to nie tło
+      expect(await udzialTekstuNaZrzucie(page, "baner-porady")).toBeGreaterThan(0.03);
       const pole = await baner.boundingBox();
       expect(pole?.height ?? 0).toBeGreaterThan(20);
       expect(pole?.y ?? 9999).toBeLessThan(200);

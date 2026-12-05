@@ -27,6 +27,7 @@ from goatcash.fusion.api import (
     build_assessment,
     fresh_evidence,
     load_templates,
+    percent,
     pool,
     problems,
 )
@@ -378,3 +379,25 @@ def test_live_quantiles_are_weighted_median_plus_conformal_offsets_by_hand() -> 
     # bez agenta z wagą kwantyli: klimatologia z tą samą korektą
     clim = assess(ev, p=params(quantile_weights={"risk": 0.0}))
     assert clim.quantiles == pytest.approx((-0.052, -0.011, 0.0, 0.011, 0.052), abs=1e-12)
+
+
+def test_messages_show_simple_returns_not_log_returns() -> None:
+    """E12b, D13 (obserwacja O3 trzeciego audytu E9): komunikaty pokazują zwrot prosty
+    exp(x) − 1, a reguły ryzyka liczą dalej na zwrotach logarytmicznych. Wartości liczone
+    ręcznie: VaR 1 − exp(−0,07) = 0,067606 → „6,8%” (logarytmicznie byłoby „7,0%”), próg
+    1 − exp(−0,05) = 0,048771 → „4,9%” (logarytmicznie „5,0%”)."""
+    risky = (-0.07, -0.02, 0.0, 0.02, 0.07)
+    ev = [e for e in full_evidence(NOW) if e.agent != "risk"]
+    a = assess([*ev, evidence("risk", NOW, q=risky)], p=params(var=0.05))
+    var = next(r for r in a.risk.reasons if r.code == "var_wysoki")
+    assert var.value == 0.07  # reguła: zwrot logarytmiczny
+    texts = [m.text for m in a.messages]
+    assert any("wynosi 6,8% i przekracza próg 4,9%" in t for t in texts), texts
+    q = a.quantiles
+    assert q is not None
+    expected = (
+        f"między {percent(math.expm1(q[0]))} a {percent(math.expm1(q[4]))} "
+        "z prawdopodobieństwem ok. 90%"
+    )
+    assert any(expected in t for t in texts), texts
+    assert not any(f"między {percent(q[0])} a" in t for t in texts if q[0] != 0)
