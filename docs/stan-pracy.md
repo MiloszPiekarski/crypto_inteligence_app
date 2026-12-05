@@ -102,6 +102,18 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   04.12.2026 ok. 13:10 UTC: oceny 20 par co godzinę (`as_of` 13:00 UTC), 15 `wysokie` =
   panika (reżim `crisis`), dowody oceny = dowody z tej samej chwili, Ledger ML +80 prognoz
   w 4 godziny, 0 nierozliczalnych (`G9p.md`, „Stan na staging”).
+  **Trzeci audyt 05.12.2026** (prośba właściciela, niezależny agent,
+  `docs/recenzje/E9-audyt-3.md`): DO POPRAWY, G9p zostaje zaliczona; 1 poważne (agent
+  wyłączony przy starcie workera bez adnotacji „Ocena bez agenta …”) i 7 drobnych ustaleń,
+  86 mutacji (73 z 83 nierównoważnych wykrytych). Poprawki w PR
+  `claude/E9-poprawki-audytu-3` (obsługa: `G9p.md`, „Trzeci audyt E9”); liczby raportu
+  i przypięte parametry bez zmian. **Do obserwacji (O1, O2):** na żywo `niezgoda_wysoka`
+  częstsza niż w walk-forward (05.12 11:00 UTC 8 z 20 ocen wobec 8,8%; próg JS z rozgrzewki
+  i prognoz ML z walidacji foldów, na żywo model produkcyjny); udział powodów ryzyka na
+  żywo nie jest monitorowany ani opisany, jedna–dwie obserwacje to za mało na wniosek.
+  Jakość ML na żywo (otwarte z E8): `live_all_hours` ECE 0,36, pokrycie q05–q95 58%,
+  q25–q75 20% na ok. 35 godzinach jednego okresu rynku (próba mała i skorelowana, bez
+  wniosku o modelu); na kwantyle oceny nie wpływa (decyduje Ryzyko), na niezgodę tak.
 
 - **Opóźnienia API o pełnej godzinie (04.12.2026): przyczyna znaleziona, poprawka w #183
   (`3c24c35`, CI 47427158173 i `deploy-staging` 47427158120 zielone).** Pomiar właściciela (pętla `curl` co 10 s od 16:59 UTC):
@@ -116,9 +128,13 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   zimne strony, równoległy cykl godzinowy) 20 par przekraczało limit 5 s. Poprawka: dwa
   kroki, najpierw czas ostatniej świecy pary (`ORDER BY ts DESC LIMIT 1`, wykonany skan
   tylko najnowszego fragmentu), potem okno 24 h ze stałymi granicami (1 fragment w planie);
-  przegląd 2 par 0,037 s. Druga luka: czytnik ocen (E9) nie miał `statement_timeout`, więc
-  zapytanie mogło wisieć do limitu `curl` (60 s) → limit 5 s i 503 jak w pozostałych
-  czytnikach, bez ponawiania po przekroczeniu czasu. Testy: plan zapytania (fragmenty),
+  przegląd 2 par 0,037 s. Drugą luką miał być brak `statement_timeout` w czytniku ocen;
+  **sprostowanie (trzeci audyt E9, D3, 05.12.2026):** konto `goatcash_api` ma
+  `statement_timeout` 5 s na poziomie roli od E6 (`ensure-api-role.sh`), więc „czytnik ocen
+  bez limitu” było błędną diagnozą. Przyczyną ok. 60 s był łączny czas zapytań przeglądu
+  (1 + 3 × 20 zapytań po kolei, każde do 5 s) bez wspólnego terminu; poprawka w PR
+  `claude/E9-poprawki-audytu-3`: termin 10 s całego `overview()`. Limit 5 s w opcjach
+  połączenia czytnika ocen zostaje jako druga linia (gdy rola nie ma ustawienia). Testy: plan zapytania (fragmenty),
   wartości także dla pary z dawno nieaktualnymi świecami, statystyki Postgresa (całe
   `overview()` nie dotyka starych fragmentów), limit czasu czytnika ocen i 503 w API;
   mutacje 5 z 5 wykryte. Po wdrożeniu pomiar właściciela 22:08–22:22 UTC: 84 z 84
@@ -437,7 +453,7 @@ Decyzje właściciela do planu (22.11.2026):
 - Dependabot (stan 04.12.2026, API; jedna lista zamiast trzech sprzecznych wpisów, drugi
   audyt E9, D7): otwarte #145 i #146 (uv 0.13.12 w obrazach), #148 (ccxt 4.5.94), #149
   (ta-lib 0.8.3.post1), #150 (Schemathesis 4.34.2); #144, #147 i #151 scalone wcześniej.
-  #150 nie przed 6.12.2026 (reguła 2 tygodni; Schemathesis przypięte dokładnie, wynik G6p
+  #150 od 08.12.2026 (reguła 2 tygodni; Schemathesis przypięte dokładnie, wynik G6p
   zależy od generatora); #149 do ponowienia (chwilowy błąd pamięci podręcznej
   `ansible-galaxy` w G3, log joba 141491280288); #146 wymaga razem podbicia wersji uv
   w `ml-report.yml` (test `test_report_jobs_pin_uv_version` porównuje ją z obrazem). Żaden

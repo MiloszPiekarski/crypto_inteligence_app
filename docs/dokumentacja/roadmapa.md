@@ -1359,6 +1359,10 @@ z API zawierają techniczne nazwy agentów (`baseline_freq`, `historical`, `ml_f
 interfejs mapuje je na etykiety z makiet E12a („Historyczny”, „Model ML”, „częstość wzrostów”)
 w kartach oceny i komunikatach; API pokazuje tylko ocenę nie starszą niż 2 h (inaczej stan
 „brak aktualnej oceny”), a interfejs pokazuje czas oceny (`as_of`) przy karcie oceny.
+Trzeci audyt E9 (05.12.2026, obserwacja O3): procenty w podpowiedziach `scenariusze`
+i `var_wysoki` oraz kwantyle oceny (`quantiles`) to zwroty **logarytmiczne** 24 h (np. −10,3%
+log ≈ −9,8% prosty, +10,5% log ≈ +11,1% prosty); E12b przy stożku scenariuszy pokazuje je jako
+zwrot prosty exp(x) − 1 albo wprost opisuje jako logarytmiczne (decyzja przy E12b).
 
 **Dokończenie w ścieżce produktu:** persona quant; prototyp Lovable i 5 sesji na prototypie;
 widoki Pogoda rynkowa z Indeksem Gotowości, Radar okazji, narracje i adwokat diabła, newsy,
