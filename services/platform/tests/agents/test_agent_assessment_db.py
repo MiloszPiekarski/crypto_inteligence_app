@@ -185,7 +185,7 @@ def _worker(
         templates=TEMPLATES,
         dq_status=lambda base, quote: pair_dq_status(dq, base, quote),
         asset_ids=lambda base, quote: store.asset_ids(Pair(base, quote)),
-        expected_agents=[a.name for a in agent_set.agents],
+        expected_agents=list(agent_set.expected()),  # jak worker (trzeci audyt E9, P1)
     )
     return AgentWorker(
         source=PostgresRefSource(_conn(db_url)),

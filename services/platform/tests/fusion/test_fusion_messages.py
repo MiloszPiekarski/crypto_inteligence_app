@@ -200,10 +200,30 @@ def test_disclaimer_equals_gui_banner() -> None:
         "Nalez\u0307y uważać.",  # NFD „ż”: bez normalizacji NFC wyraz rozpada się na „nalez”, „y”
         "Zamknąć teraz.",
         "Wejsc w rynek.",
+        # trzeci audyt E9 (L11): końcówka -aj spoza listy form; (D5) znak łączący sklejony
+        # w NFC w literę spoza alfabetu („p” + U+0301 = „ṕ”) i litera w kółku (So, NFKC „K”)
+        "Uciekaj przed spadkiem.",
+        "Sprawdzaj wykres co godzinę.",
+        "Kup\u0301 teraz.",
+        "\u24c0up BTC.",
     ],
 )
 def test_language_control_detects_decisions_and_imperatives(text: str) -> None:
     assert problems(text), text
+
+
+def test_language_control_normalizes_nfkc_and_flags_letter_symbols() -> None:
+    """Trzeci audyt E9 (D5): wyrazy i litery liczone po NFKC. „Ⓚup” (symbol So, w NFKC „K”)
+    jest zgłaszany dwa razy: jako symbol udający literę i jako słowo decyzyjne „kup”; znak
+    łączący sklejony w NFC z ostatnią literą („p” + U+0301 = „ṕ”) jest literą spoza alfabetu."""
+    circled = problems("\u24c0up BTC.")
+    assert "symbol udający literę (Unicode So): \u24c0" in circled
+    assert "słowo decyzyjne: kup" in circled
+    assert "litery spoza alfabetu: \u1e55" in problems("Kup\u0301 teraz.")
+    # pełna szerokość: litera spoza alfabetu przed normalizacją i słowo po NFKC
+    wide = problems("\uff2bup BTC.")
+    assert "słowo decyzyjne: kup" in wide
+    assert any(f.startswith("litery spoza alfabetu") for f in wide)
 
 
 @pytest.mark.parametrize(

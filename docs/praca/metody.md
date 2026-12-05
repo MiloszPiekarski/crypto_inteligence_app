@@ -477,11 +477,14 @@ liczbami po polsku (przecinek, minus U+2212). Kontrola języka (`fusion/_impl/la
 odrzuca szablon i wypełniony tekst ze słowami decyzyjnymi (z odmianami: kup-, sprzeda-,
 wejd-, zamkn-, inwest-, pozycj-, lewar-, long, short), słowami porady („warto”, „należy”,
 „powinien…”), formami rozkazującymi (lista form i końcówek z wyjątkami) i wykrzyknikiem.
-Tekst jest normalizowany do NFC, a każdy wyraz porównywany z listami także po usunięciu
-polskich znaków („Sprawdz”, „Badz ostrozny” są wykrywane jak formy z diakrytykami; drugi
-audyt E9). Zgłaszane są też znaki niewidoczne (Unicode Cf, np. znak zerowej szerokości
-rozbijający słowo), znaki łączące (zapis NFD) i litery spoza alfabetu (np. cyrylica udająca
-łacinę). Ograniczenie zapisane
+Wyrazy i litery są liczone na tekście po normalizacji NFKC (bez znaków niewidocznych),
+a każdy wyraz porównywany z listami także po usunięciu polskich znaków („Sprawdz”, „Badz
+ostrozny” są wykrywane jak formy z diakrytykami; drugi audyt E9). Zgłaszane są też znaki
+niewidoczne (Unicode Cf, np. znak zerowej szerokości rozbijający słowo), znaki łączące, które
+po normalizacji zostają osobnym znakiem, litery spoza alfabetu przed normalizacją i po niej
+(np. cyrylica udająca łacinę, litera pełnej szerokości, „ṕ” powstałe ze sklejenia „p”
+i znaku łączącego) oraz symbole, które w NFKC dają literę (np. „Ⓚ”; trzeci audyt E9).
+Ograniczenie zapisane
 w module: forma spoza list i końcówek przejdzie kontrolę (bez analizatora morfologicznego,
 P7); dlatego test G9p sprawdza szablony także drugim, niezależnym słownikiem, a pola
 szablonów mają ścisły format (symbol, nazwy agentów, liczby), więc w wartości pola nie da się
@@ -512,8 +515,9 @@ znanej w T. ECE oceny łącznej 0,0286; 74% ocen w przedziale 45–55%. Kwantyle
 0,00949 wobec 0,00967 klimatologii (−1,9%), pokrycie q05–q95 89,9% (nominalnie 90%),
 q25–q75 50,9% (50%); Historyczny ma wagę 0 we wszystkich foldach. Ocena ryzyka (bez reguł DQ,
 bo historyczne statusy DQ nie są zapisane): `niskie` 66,0%, `podwyższone` 8,1%, `wysokie`
-25,9% ocen; średnie |r24| odpowiednio 2,53%, 3,50% i 3,52%, czyli wyższy poziom idzie
-w parze z większymi zmianami ceny. Panika (Reżim = `crisis`) w 25% ocen; definicja bez zmian
+25,9% ocen; średnie |r24| odpowiednio 2,53%, 3,50% i 3,52%, czyli przy `niskie` zmiany
+ceny są wyraźnie mniejsze, a `podwyższone` i `wysokie` praktycznie równe (różnica 0,02 pkt
+proc.; trzeci audyt E9, D7). Panika (Reżim = `crisis`) w 25% ocen; definicja bez zmian
 po obejrzeniu wyników (zmiana byłaby dopasowaniem reguły do danych, na których raportujemy).
 Niezgoda powyżej progu w 8,8% ocen. Wniosek zgodny z E7 i E8: łączenie agentów, z których
 żaden nie ma przewagi w kierunku 24 h, nie tworzy przewagi; wartość dodana oceny to opis

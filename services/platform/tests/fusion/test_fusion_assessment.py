@@ -316,3 +316,65 @@ def test_coin_flip_hint_on_closed_interval(p: float, near: bool) -> None:
 def test_p_up_outside_unit_interval_rejected(bad: float) -> None:
     with pytest.raises(ValueError, match=r"p_up poza \[0, 1\]"):
         fresh_evidence([evidence("trend", NOW, p=bad)], NOW)
+
+
+def test_two_missing_agents_two_annotations_and_api_shows_assessment() -> None:
+    """Trzeci audyt E9 (P1, mutacja A05): przy dwóch brakujących agentach (jeden bez dowodu,
+    drugi z dowodem nieaktualnym) ocena ma dwie adnotacje „Ocena bez agenta …” (po jednej na
+    agenta, w kolejności nazw), `missing_agents` z obojgiem, a API pokazuje taką ocenę."""
+    from datetime import UTC, datetime  # noqa: PLC0415
+    from uuid import UUID  # noqa: PLC0415
+
+    from goatcash.fusion.api import StoredAssessment, payload  # noqa: PLC0415
+    from goatcash.http_api.assessment import checked_assessment  # noqa: PLC0415
+
+    ev = [e for e in full_evidence(NOW) if e.agent not in ("trend", "regime")]
+    ev.append(evidence("regime", NOW - HOUR, p=0.5, regime="range"))
+    a = assess(ev)
+    assert a.missing_agents == ("regime", "trend")
+    notes = [m.text for m in a.messages if m.id == "brak_agenta"]
+    assert notes == [
+        "Ocena bez agenta regime (brak aktualnego dowodu).",
+        "Ocena bez agenta trend (brak aktualnego dowodu).",
+    ]
+    ids = [str(UUID(int=k + 2)) for k in range(len(a.evidence_ids))]  # publiczne id dowodów
+    body = payload(a, assessment_id=UUID(int=1), quote="USDT", evidence_ids=ids)
+    reasons = [
+        {"code": r.code, "severity": r.severity, "input": r.input, "value": r.value,
+         "threshold": r.threshold}
+        for r in a.risk.reasons
+    ]  # fmt: skip
+    shown = checked_assessment(
+        StoredAssessment(body, reasons), datetime.fromtimestamp(NOW / 1000 + 60, UTC)
+    )
+    assert shown is not None
+    assert shown.missing_agents == ["regime", "trend"]
+    assert [m.text for m in shown.messages if m.id == "brak_agenta"] == notes
+
+
+def test_live_quantiles_are_weighted_median_plus_conformal_offsets_by_hand() -> None:
+    """Trzeci audyt E9 (D1, mutacja A06): kwantyle oceny na żywo = dolna mediana ważona
+    kwantyli agentów z wagą > 0 (poziom po poziomie), potem korekta conformal [lo − Q, hi + Q]
+    dla q25–q75 i q05–q95 i sortowanie. Wartości liczone ręcznie; ujemna korekta q25–q75
+    (dopuszczalna w CQR) odwraca q25 i q75, więc sortowanie ma znaczenie."""
+    qs = {
+        "risk": (-0.06, -0.02, 0.000, 0.02, 0.05),
+        "historical": (-0.05, -0.01, 0.002, 0.03, 0.04),
+        "ml_forecaster": (-0.04, -0.03, -0.001, 0.01, 0.06),
+    }
+    ev = [e for e in full_evidence(NOW) if e.agent not in qs]
+    ev += [evidence(a, NOW, p=None if a == "risk" else 0.5, q=q) for a, q in qs.items()]
+    p = replace(
+        params(quantile_weights={"risk": 1.0, "historical": 1.0, "ml_forecaster": 1.0}),
+        quantile_offsets={"q25-q75": -0.025, "q05-q95": 0.003},
+    )
+    a = assess(ev, p=p)
+    # mediana (równe wagi, trzech agentów = środkowa wartość): q05 −0,05 (historical),
+    # q25 −0,02, q50 0,0, q75 0,02, q95 0,05 (risk); korekta: q05 −0,053, q25 −0,02 + 0,025 =
+    # 0,005, q75 0,02 − 0,025 = −0,005, q95 0,053; po sortowaniu:
+    expected = (-0.053, -0.005, 0.0, 0.005, 0.053)
+    assert a.quantiles is not None
+    assert a.quantiles == pytest.approx(expected, abs=1e-12)
+    # bez agenta z wagą kwantyli: klimatologia z tą samą korektą
+    clim = assess(ev, p=params(quantile_weights={"risk": 0.0}))
+    assert clim.quantiles == pytest.approx((-0.052, -0.011, 0.0, 0.011, 0.052), abs=1e-12)
