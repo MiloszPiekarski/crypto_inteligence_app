@@ -102,6 +102,31 @@ def test_mutation_undescribed_status_or_operation_fails() -> None:
     assert "brak operacji" in wfc.response_errors(SPEC, "nieMaTakiej", 200, {})[0]
 
 
+_INDICATORS = ("ema_20", "ema_50", "bb_middle", "bb_upper", "bb_lower", "rsi_14")
+_LONGEST_WINDOW = 50  # EMA 50
+
+
+@pytest.mark.parametrize("symbol", ["BTC", "ETH"])
+@pytest.mark.parametrize("timeframe", ["1h", "4h", "1d"])
+def test_indicator_fixtures_are_consistent_with_candles(symbol: str, timeframe: str) -> None:
+    """Wskaźniki w atrapie to zapis prawdziwej odpowiedzi API, nie wyliczenie z samych świec
+    atrapy (lekcja E12b: dane doliczone lokalnie z 200 świec miały puste i nieustalone EMA,
+    a deklarowały rozgrzewkę 500): punkty mają godziny świec atrapy, a przy rozgrzewce
+    dłuższej niż najdłuższe okno żadna wartość nie jest pusta."""
+    candles = {c["ts"] for c in _fixture(f"candles-{symbol}-{timeframe}")["items"]}
+    data = _fixture(f"indicators-{symbol}-{timeframe}")
+    items = data["items"]
+    assert items
+    assert {p["ts"] for p in items} <= candles
+    assert [p["ts"] for p in items] == sorted((p["ts"] for p in items), reverse=True)
+    assert data["warmup"] >= _LONGEST_WINDOW
+    for point in items:
+        for name in _INDICATORS:
+            assert point[name] is not None, (point["ts"], name)
+        assert point["bb_lower"] <= point["bb_middle"] <= point["bb_upper"]
+        assert 0 <= point["rsi_14"] <= 100
+
+
 def test_calls_cover_every_operation_used_by_panel() -> None:
     used = {c[0] for c in wfc.calls()}
     assert used == set(wfc.operations(SPEC)) - {"getHealth"}
