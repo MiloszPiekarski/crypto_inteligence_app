@@ -267,6 +267,11 @@ def simulate(  # noqa: PLR0913 (wejście symulacji jawnie; kroki 2a–2d w jedne
     )
 
 
+def history_start_ms(strategy: StrategyConfig, start_ms: int) -> int:
+    """Początek danych potrzebnych testowi: `start` minus historia rozgrzewki strategii."""
+    return start_ms - build_strategy(strategy).warmup_bars * HOUR_MS
+
+
 def run_backtest(  # noqa: PLR0913 (konfiguracja backtestu jawnie)
     source: RefCandleSource,
     pair: Pair,
@@ -290,7 +295,7 @@ def run_backtest(  # noqa: PLR0913 (konfiguracja backtestu jawnie)
         raise ValueError("kapitał początkowy musi być dodatni")
     costs = costs or Costs()
     impl = build_strategy(strategy)
-    history_ms = start_ms - impl.warmup_bars * HOUR_MS
+    history_ms = history_start_ms(strategy, start_ms)
     candles = _candles(MarketView(source, as_of=end_ms, known_at=known_at_ms), pair, history_ms)
     first = next((i for i, c in enumerate(candles) if c.ts_ms >= start_ms), len(candles))
     if first == len(candles):

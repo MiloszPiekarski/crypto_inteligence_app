@@ -7,7 +7,8 @@
 - konto logowania API (jak `goatcash_api` z `ensure-api-role.sh`: LOGIN, bez członkostw,
   SELECT tylko na 4 tabelach rynkowych, sesja tylko do odczytu) nie zapisuje, także po
   `RESET ROLE`, nie przełącza się na superużytkownika i nie czyta danych użytkowników;
-- Schemathesis na aplikacji z czytnikiem w Postgresie: 0 odpowiedzi niezgodnych, 0 błędów 5xx.
+- Schemathesis na aplikacji z czytnikiem w Postgresie: 0 odpowiedzi niezgodnych, 0 błędów 5xx;
+- `POST /v1/backtests` z danymi z bazy = z danymi w pamięci (E11).
 Uruchomienie: `make api-db-test` (Docker). Lokalnie bez Dockera: `GOATCASH_TEST_DB_URL`
 (baza po `alembic upgrade head`, konto z prawem tworzenia ról).
 """
@@ -30,6 +31,8 @@ from api_data import (
     LATER_STAGES,
     NAMES,
     QUOTE,
+    START_MS,
+    backtest_data,
     clock,
     conformance_schema,
     reader,
@@ -43,6 +46,7 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from testcontainers.community.postgres import PostgresContainer
 
 from goatcash.agents.api import PostgresAnalysisReader
+from goatcash.backtest.api import PostgresBacktestData
 from goatcash.fusion.api import PostgresAssessmentReader
 from goatcash.http_api.app import create_app
 from goatcash.marketdata.api import PostgresReader, asset_public_id
@@ -141,12 +145,16 @@ def api_url(db_url: str) -> str:
 
 @pytest.fixture(scope="module")
 def pg_client(api_url: str) -> Iterator[TestClient]:
-    app = create_app(PostgresReader.from_url(api_url, QUOTE))
+    app = create_app(
+        PostgresReader.from_url(api_url, QUOTE),
+        backtest_data=PostgresBacktestData.from_url(api_url),
+        clock=clock,
+    )
     with TestClient(app) as client:
         yield client
 
 
-MEMORY = TestClient(create_app(reader()))
+MEMORY = TestClient(create_app(reader(), backtest_data=backtest_data(), clock=clock))
 
 
 def get(client: TestClient, url: str, **params: Any) -> Any:
@@ -183,6 +191,27 @@ def test_postgres_reader_equals_memory_reader(pg_client: TestClient) -> None:
                 urls.append((f"/v1/assets/{aid}/candles", {"timeframe": timeframe, "limit": limit}))
     for url, params in urls:
         assert walk(pg_client, url, **params) == walk(MEMORY, url, **params), (url, params)
+
+
+def test_backtests_on_postgres_equal_memory(pg_client: TestClient) -> None:
+    """`POST /v1/backtests` z danymi z bazy = z danymi w pamięci (strategie bez ocen E9:
+    ocen w tej bazie nie ma; oceny z bazy sprawdza `tests/backtest/test_bt_data_db.py`)."""
+    start = EPOCH + timedelta(milliseconds=START_MS)
+    for symbol in ("BTC", "ETH", "SOL", "DOGE"):
+        for strategy in ({"type": "buy_and_hold"}, {"type": "ema_cross", "fast": 3, "slow": 8}):
+            body = {
+                "asset_id": str(asset_public_id(symbol)),
+                "start": (start + timedelta(days=1)).isoformat(),
+                "end": (start + timedelta(days=9)).isoformat(),
+                "strategy": strategy,
+            }
+            got = [
+                cast(Response, c.post("/v1/backtests", json=body))  # pyright: ignore[reportUnknownMemberType]
+                for c in (pg_client, MEMORY)
+            ]
+            assert got[0].status_code == got[1].status_code, (symbol, strategy)
+            assert got[0].json() == got[1].json(), (symbol, strategy)
+            assert got[0].status_code == (422 if symbol == "DOGE" else 200)
 
 
 def test_public_id_column_matches_python(db_url: str) -> None:
@@ -240,6 +269,7 @@ def pg_schema(api_url: str) -> Any:
             PostgresReader.from_url(api_url, QUOTE),
             analysis_reader=PostgresAnalysisReader.from_url(api_url),
             assessment_reader=PostgresAssessmentReader.from_url(api_url),
+            backtest_data=PostgresBacktestData.from_url(api_url),
             clock=clock,
         )
     )

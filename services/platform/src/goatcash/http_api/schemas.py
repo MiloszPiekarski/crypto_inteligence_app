@@ -4,10 +4,13 @@
 (test `test_openapi.py` sprawdza to na przykładach kontraktu).
 """
 
-from typing import Annotated, Literal
+from datetime import timedelta
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+
+from goatcash.backtest.api import Costs, StrategyConfig
 
 Horizon = Literal["1h", "4h", "1d", "7d"]
 # Ścieżka pracy (decyzja D3, 28.11.2026): 1h z `candles_ref`, 4h i 1d z pełnych okresów 1h;
@@ -278,4 +281,129 @@ class Assessment(Model):
     fusion_version: Annotated[str, Field(pattern=r"^f-[0-9a-f]{16}$")]
     rules_version: int = Field(ge=1)
     templates_version: int = Field(ge=1)
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+# --- Backtest (E11, ścieżka pracy; karta E11, decyzje D3 i D10) ---------------------------
+
+BACKTEST_MAX_DAYS = 1096  # 3 lata z dniem przestępnym
+HOURLY_CURVE_MAX_DAYS = 90  # krzywa kapitału co godzinę do 90 dni, dłużej dziennie
+ExitReason = Literal["signal", "stop_loss", "take_profit", "end_of_test"]
+
+
+class BacktestRequest(Model):
+    """Backtest jednej strategii na świecach 1 h aktywa w zakresie [start, end)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+
+    asset_id: UUID = Field(description="publiczny identyfikator aktywa (`/v1/assets`)")
+    start: Timestamp = Field(
+        description="początek testu: pełna godzina", examples=["2025-01-01T00:00:00Z"]
+    )
+    end: Timestamp = Field(
+        description=(
+            "koniec testu (wyłącznie): pełna godzina, nie później niż ostatnia pełna godzina; "
+            f"zakres od 1 h do {BACKTEST_MAX_DAYS} dni"
+        ),
+        examples=["2025-07-01T00:00:00Z"],
+    )
+    strategy: StrategyConfig
+    costs: Costs = Field(default_factory=Costs)
+    initial_capital: float = Field(
+        default=10_000.0,
+        gt=0,
+        le=1e9,
+        strict=True,
+        description="kapitał początkowy (w walucie kwotowania)",
+    )
+
+    @model_validator(mode="after")
+    def _range(self) -> Self:
+        for name, value in (("start", self.start), ("end", self.end)):
+            if (value.minute, value.second, value.microsecond) != (0, 0, 0) or (
+                value.utcoffset() or timedelta()
+            ) % timedelta(hours=1):
+                raise ValueError(f"{name} musi być pełną godziną UTC")
+        if self.end <= self.start:
+            raise ValueError("end musi być po start")
+        if self.end - self.start > timedelta(days=BACKTEST_MAX_DAYS):
+            raise ValueError(f"zakres testu najwyżej {BACKTEST_MAX_DAYS} dni")
+        return self
+
+
+class BacktestTrade(Model):
+    entry_ts: Timestamp = Field(description="początek świecy wejścia (wykonanie na jej otwarciu)")
+    entry_price: float = Field(description="cena rynkowa wejścia (otwarcie świecy)")
+    entry_fill: float = Field(description="cena wejścia z poślizgiem")
+    exit_ts: Timestamp = Field(description="początek świecy wyjścia")
+    exit_price: float = Field(
+        description="cena rynkowa wyjścia (otwarcie, SL, TP albo ostatnie zamknięcie)"
+    )
+    exit_fill: float = Field(description="cena wyjścia z poślizgiem")
+    exit_reason: ExitReason
+    quantity: float
+    pnl: float = Field(description="zysk netto transakcji po kosztach")
+    trade_return: float = Field(description="zwrot netto transakcji (ułamek)")
+
+
+class EquityPoint(Model):
+    ts: Timestamp = Field(description="chwila wyceny (początek testu albo zamknięcie świecy)")
+    equity: float
+    drawdown: float = Field(le=0, description="obsunięcie od najwyższego kapitału (ułamek, ≤ 0)")
+
+
+class BacktestMetrics(Model):
+    """Metryki z krzywej kapitału co godzinę (annualizacja 365 × 24, stopa wolna 0)."""
+
+    total_return: float
+    cagr: float | None = Field(description="null dla testu krótszego niż 30 dni")
+    volatility: float | None
+    sharpe: float | None
+    sortino: float | None
+    max_drawdown: float = Field(le=0)
+    max_drawdown_duration_hours: int = Field(ge=0)
+    win_rate: float | None = Field(
+        description="udział transakcji z zyskiem netto; null bez transakcji"
+    )
+    profit_factor: float | None = Field(description="null bez transakcji ze stratą")
+    exposure: float = Field(ge=0, le=1)
+    trades: int = Field(ge=0)
+
+
+class BacktestRun(Model):
+    final_capital: float
+    metrics: BacktestMetrics
+    equity: list[EquityPoint]
+    trades: list[BacktestTrade]
+
+
+class BacktestCoverage(Model):
+    bars: int = Field(ge=0, description="świece 1 h w zakresie testu")
+    missing_bars: int = Field(ge=0, description="godziny zakresu bez świecy (luki w danych)")
+    history_bars: int = Field(ge=0, description="świece przed startem (rozgrzewka wskaźników)")
+    decisions: int = Field(ge=0)
+    decisions_without_assessment: int | None = Field(
+        description="decyzje bez aktualnej oceny łącznej (tylko strategia oceny E9)"
+    )
+
+
+class Backtest(Model):
+    """Wynik backtestu: przebieg strategii i kup-i-trzymaj z tymi samymi kosztami."""
+
+    asset: Asset
+    quote: Symbol
+    start: Timestamp
+    end: Timestamp
+    strategy: StrategyConfig
+    costs: Costs
+    initial_capital: float
+    equity_resolution: Literal["1h", "1d"] = Field(
+        description=f"krok krzywej kapitału: 1h do {HOURLY_CURVE_MAX_DAYS} dni, dłużej 1d"
+    )
+    coverage: BacktestCoverage
+    result: BacktestRun
+    benchmark: BacktestRun = Field(
+        description="wynik odniesienia: cały kapitał w aktywie przez cały zakres, te same koszty"
+    )
+    notes: list[str] = Field(description="uwagi do wyniku (język opisowy)")
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")

@@ -31,6 +31,9 @@ ADAPTER: TypeAdapter[StrategyConfig] = TypeAdapter(StrategyConfig)
         {"type": "ema_cross", "take_profit": -0.1},
         {"type": "ema_cross", "fast": "12"},
         {"type": "ema_cross", "fast": 12.5},
+        {"type": "ema_cross", "fast": True},
+        {"type": "ema_cross", "slow": None},
+        {"type": "ema_cross", "fast": 1.0},
         {"type": "ema_cross", "code": "import os"},
         {"type": "buy_and_hold", "stop_loss": 0.05},
         {"type": "assessment_threshold", "enter_above": 0.4, "exit_below": 0.5},
@@ -64,6 +67,10 @@ def test_valid_configs_and_defaults() -> None:
     cfg = ADAPTER.validate_json('{"type":"ema_cross","stop_loss":0.05,"take_profit":0.1}')
     assert cfg == EmaCross(fast=12, slow=26, stop_loss=0.05, take_profit=0.1)
     assert ADAPTER.validate_python({"type": "buy_and_hold"}) == BuyAndHold()
+    whole = ADAPTER.validate_json('{"type":"ema_cross","fast":12.0,"slow":26.0}')
+    assert whole == EmaCross()
+    assert isinstance(whole, EmaCross)
+    assert type(whole.fast) is int
     assert Costs() == Costs(taker_fee=0.001, slippage=0.0005)
     schema = ADAPTER.json_schema()
     assert set(schema["discriminator"]["mapping"]) == {
@@ -71,6 +78,12 @@ def test_valid_configs_and_defaults() -> None:
         "ema_cross",
         "assessment_threshold",
     }
+    # `type` wybiera strategię, więc schemat go wymaga (choć w Pythonie ma wartość domyślną);
+    # bez tego OpenAPI dopuszcza ciało, które walidacja odrzuca (znalazł to Schemathesis)
+    for name in ("BuyAndHold", "EmaCross", "AssessmentThreshold"):
+        assert schema["$defs"][name]["required"] == ["type"]
+    with pytest.raises(ValidationError):
+        ADAPTER.validate_python({"enter_above": 0.55, "exit_below": 0.5})
 
 
 BARS = random_bars(1, 24 * 10)

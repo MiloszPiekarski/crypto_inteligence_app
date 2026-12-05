@@ -17,6 +17,14 @@ from goatcash.backtest._impl.context import (
     Prefix,
     Tape,
 )
+from goatcash.backtest._impl.data import (
+    ASSESSMENTS_SQL,
+    CANDLES_SQL,
+    STATEMENT_TIMEOUT_MS,
+    BacktestData,
+    InMemoryBacktestData,
+    PostgresBacktestData,
+)
 from goatcash.backtest._impl.engine import (
     AssessmentSource,
     BacktestResult,
@@ -26,6 +34,7 @@ from goatcash.backtest._impl.engine import (
     NoDataError,
     Run,
     Trade,
+    history_start_ms,
     run_backtest,
     simulate,
 )
@@ -57,17 +66,21 @@ from goatcash.backtest._impl.strategies import (
 )
 
 __all__ = [
+    "ASSESSMENTS_SQL",
     "ASSESSMENT_MAX_AGE_MS",
+    "CANDLES_SQL",
     "EMA_WARMUP_PERIODS",
     "FLAT",
     "LONG",
     "PERIODS_PER_YEAR",
     "SLIPPAGE",
+    "STATEMENT_TIMEOUT_MS",
     "TAKER_FEE",
     "AssessmentPoint",
     "AssessmentSource",
     "AssessmentThreshold",
     "AssessmentThresholdStrategy",
+    "BacktestData",
     "BacktestResult",
     "BacktestTimeoutError",
     "BuyAndHold",
@@ -80,8 +93,10 @@ __all__ = [
     "EmaCrossStrategy",
     "ExitReason",
     "InMemoryAssessmentSource",
+    "InMemoryBacktestData",
     "Metrics",
     "NoDataError",
+    "PostgresBacktestData",
     "Prefix",
     "Run",
     "Strategy",
@@ -92,6 +107,7 @@ __all__ = [
     "build_strategy",
     "cagr",
     "drawdowns",
+    "history_start_ms",
     "max_drawdown",
     "period_returns",
     "profit_factor",

@@ -1,5 +1,5 @@
 # Bramka pracy G11p (E11, ścieżka pracy inżynierskiej, ADR-0008): silnik backtestu,
-# 3 strategie referencyjne, metryki. Kryteria: docs/dokumentacja/testy.md, sekcja 3a (wiersz
+# 3 strategie referencyjne, metryki, endpoint POST /v1/backtests (od PR 2). Kryteria: docs/dokumentacja/testy.md, sekcja 3a (wiersz
 # G11p); wymagania F-22 i F-23 (docs/wymagania.yaml). Uruchomienie: make gate G=11p.
 #
 # Dowód typu ci (decyzja asystenta, zgoda ogólna właściciela 04.12.2026; karta E11, D9):
@@ -32,6 +32,14 @@ checks:
   - id: performance
     name: "1 aktywo, świece 1 h, 3 lata (26 304 świece) ≤ 10 s dla każdej strategii, z wczytaniem przez MarketView i porównaniem z kup-i-trzymaj"
     run: make -s backtest-performance-test
+  - id: api
+    name: "POST /v1/backtests: wynik = silnik (przebieg, kup-i-trzymaj, transakcje, metryki), krzywa co 1 h do 90 dni i dziennie dłużej, dane tylko do końca testu, uwagi w języku opisowym i informacja o braku porady; limity: pełne godziny, 1 h–1096 dni, koniec ≤ ostatnia pełna godzina, 2 naraz (503 + Retry-After), limit czasu, ciało ≤ 4096 B (413); CORS POST tylko z app.goatcash.app"
+    run: make -s backtest-api-test
+  - id: db
+    name: "dane backtestu z Postgresa z Timescale = dane w pamięci (świece od początku rozgrzewki, oceny 24 h zapisane do końca testu), backtest z bazy = z pamięci, plan zapytania bez fragmentów spoza zakresu, konto tylko do odczytu z limitem 5 s"
+    run: make -s backtest-db-test
+    skip_on_ci_os: [macOS]
+    reason: "runnery macOS w GitHub Actions nie mają Dockera; sprawdzenie działa na ubuntu-latest"
   - id: coverage
     name: "pokrycie modułu backtest ≥ 95% (testy.md, definicja ukończenia: moduły obliczeniowe)"
     run: make -s backtest-coverage-test

@@ -1,4 +1,4 @@
-# API v1 tylko do odczytu (E6, bramka G6p): materiał do pracy
+# API v1 bez zapisu danych (E6, bramka G6p; od E11 backtest, G11p): materiał do pracy
 
 Materiał do rozdziałów 4 (architektura), 5 (model danych), 13 (implementacja) i 14 (testy).
 Źródła i dowody: raport [`docs/gates/G6p.md`](../gates/G6p.md), karta E6 w
@@ -55,7 +55,8 @@ i w Postgresie (proces api); test porównuje odpowiedzi obu na tych samych danyc
 - **Odpowiedzi:** każdy błąd w formacie RFC 9457 (`application/problem+json`), także 500 i 503,
   bez treści wyjątku; nagłówki bezpieczeństwa (HSTS, `nosniff`, `X-Frame-Options: DENY`,
   CSP `default-src 'none'`, `Referrer-Policy`, CORP, `Permissions-Policy`) na każdej
-  odpowiedzi; CORS tylko dla `https://app.goatcash.app` i tylko `GET`, bez ciasteczek; strony
+  odpowiedzi; CORS tylko dla `https://app.goatcash.app`, `GET` i od E11 `POST` (tylko
+  `/v1/backtests`, sekcja 5b), nagłówek zapytania tylko `Content-Type`, bez ciasteczek; strony
   dokumentacji HTML wyłączone. Model zagrożeń: `docs/architektura/stride.md` (sekcja API).
 - **Ograniczenia (ścieżka produktu):** brak kont, JWT i limitów zapytań per użytkownik;
   zgłoszenia #139–#141 (kolektor OTel, tabele tymczasowe konta api, konto `ingest`).
@@ -135,6 +136,43 @@ odpowiedzi z oceną (endpoint i przegląd); teksty odpowiedzi przechodzą kontro
 odczyt z Postgresa = ładunek zdarzenia; unieważnianie cache po `assessment.updated`
 (`tests/api/test_api_assessment.py`, `test_api_cache.py`, `test_api_db.py`,
 `tests/agents/test_agent_assessment_db.py`).
+
+## 5b. Backtest (E11, bramka G11p)
+
+**Endpoint.** `POST /v1/backtests` liczy synchronicznie backtest jednej strategii na świecach
+1 h aktywa i zwraca wynik w odpowiedzi (bez zapisu i bez kolejki). Ciało: `asset_id`
+(publiczny UUID), `start` i `end` (pełne godziny UTC, zakres [start, end)), `strategy`
+(`buy_and_hold`, `ema_cross` z opcjonalnym `stop_loss` i `take_profit`,
+`assessment_threshold` z progami na `p_up` oceny E9; walidowany JSON bez kodu użytkownika),
+`costs` (prowizja taker i stały poślizg, domyślnie 0,10% i 0,05%) i `initial_capital`.
+Wynik: przebieg strategii i kup-i-trzymaj z tymi samymi kosztami (kapitał końcowy, metryki,
+krzywa kapitału z obsunięciem, lista transakcji z przyczyną wyjścia), pokrycie danych
+(świece, luki, historia rozgrzewki, decyzje bez aktualnej oceny), uwagi w języku opisowym
+i `disclaimer`. Silnik i metody: [`metody.md`](metody.md), sekcja 7.
+
+**Decyzje (decyzje asystenta, zgoda ogólna właściciela 04.12.2026; karta E11, D10).**
+
+| Decyzja                                                                                                                                                                                                                                      | Uzasadnienie                                                                                                                                                                                                                                                                                                           | Alternatywa odrzucona                                                                              |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| **D6** synchronicznie, bez zapisu wyniku                                                                                                                                                                                                     | 3 lata świec 1 h liczą się w ok. 0,3 s (G11p), więc kolejka nie jest potrzebna; brak zapisu = endpoint bez skutków ubocznych                                                                                                                                                                                           | kolejka arq i `GET /v1/backtests/{id}` (produkt: limity na konto, cache wyników)                   |
+| **D7** limity: zakres 1 h–1096 dni na pełnych godzinach, koniec ≤ ostatnia pełna godzina, najwyżej 2 backtesty naraz w procesie (kolejne od razu 503 z `Retry-After: 10`), limit czasu 10 s (zapytania do bazy po 5 s), ciało ≤ 4096 B (413) | bez kont nie ma limitów na użytkownika, więc ochrona przed zalaniem jest w aplikacji: koszt jednego wywołania jest ograniczony (dane ≤ 3 lata, czas ≤ 10 s), a liczba równoległych obliczeń nie rośnie z ruchem; zapytanie ma kilkaset bajtów                                                                          | kolejka czekających (zalanie wydłuża czas wszystkich); limity per IP w Valkey (produkt, z kontami) |
+| **D8** CORS dla `POST` tylko z `https://app.goatcash.app`, nagłówek tylko `Content-Type` (zmiana zasady z E6: „tylko GET”)                                                                                                                   | interfejs (E12b) wywołuje backtest z przeglądarki; endpoint nie zapisuje danych i nie używa ciasteczek ani tokenów, więc obca strona nic nie zmieni; „proste” zapytanie obcej strony (formularz, `text/plain`) bez zapytania wstępnego nie uruchamia obliczenia, bo endpoint przyjmuje tylko `application/json` (test) | backtest przez serwer interfejsu (dodatkowy proces w ścieżce pracy); `allow_origins=*`             |
+| **D9** krzywa kapitału co godzinę do 90 dni, dłużej dziennie (północ UTC, pierwszy i ostatni punkt); metryki zawsze z danych godzinowych                                                                                                     | 3 lata co godzinę to 26 tys. punktów na przebieg (ok. 2 MB odpowiedzi), a wykres dziennej rozdzielczości wygląda tak samo; metryki nie zależą od rozdzielczości wykresu                                                                                                                                                | zawsze co godzinę; próbkowanie metryk                                                              |
+| **D10** dane: świece przez `MarketView(as_of = end)` od początku historii rozgrzewki (stała dolna granica w zapytaniu), oceny 24 h z `as_of` w [start − 2 h, end] zapisane najpóźniej w `end`                                                | brak danych spoza testu (point-in-time) i zapytanie na hypertable z obiema granicami czasu (lekcja E9: Timescale pomija fragmenty spoza zakresu; test planu)                                                                                                                                                           | całe świece pary od 2023 r. przy każdym wywołaniu                                                  |
+
+**Błędy** (RFC 9457): 400 (ciało nie jest JSON w UTF-8), 404 (nieznane aktywo), 413 (ciało
+większe niż 4096 B, także bez `Content-Length`), 422 (walidacja, koniec po ostatniej pełnej
+godzinie, brak świec w zakresie), 503 (2 backtesty w toku, limit czasu, baza niedostępna albo
+dane nieskonfigurowane; `Retry-After`).
+
+**Testy** (`make backtest-api-test`, `make backtest-db-test`, G11p): wynik endpointu = silnik
+(przebieg, kup-i-trzymaj, transakcje, metryki, pokrycie), krzywa na granicy 90/91 dni,
+endpoint pyta tylko o dane do końca testu, oceny zapisane po końcu nie zmieniają wyniku,
+uwagi przechodzą kontrolę języka (`fusion.api.problems`), limity i zwalnianie miejsca po
+każdym błędzie, prawdziwe zapytania równoległe (trzecie: 503), 413 z `Content-Length` i bez,
+CORS (zapytanie wstępne, obce i podobne origin, `null`, inne nagłówki i metody, proste
+zapytania obcej strony), Schemathesis (także na Postgresie), dane z Postgresa = dane
+w pamięci i plan zapytania bez fragmentów spoza zakresu.
 
 ## 6. Co przechodzi do produktu
 
