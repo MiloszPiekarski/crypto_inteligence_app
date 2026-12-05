@@ -556,3 +556,9 @@ jak tego unikamy.
   a `deploy-staging` nie wdrożył zmian → po każdym scaleniu sprawdzamy czasy jobów wobec
   `timeout-minutes` i podnosimy limit (z zapisem przyczyny), zanim zapas spadnie poniżej
   ok. 25%.
+- Pierwsza wersja poprawki D5 (trzeci audyt E9) zgłaszała każdy symbol Unicode So dający
+  literę, a kontrolę języka E9 używa też panel E12b (`scripts/web_text_check.py`); „™” przy
+  nazwie biblioteki i ikona „ⓘ” zablokowały Playwright w CI #194, choć testy E9 były zielone
+  → przy zmianie wspólnej kontroli szukamy wszystkich jej użytkowników (`grep` po imporcie)
+  i uruchamiamy ich testy, a regułę stawiamy na tym, co ma wykryć (słowo po NFKC), nie na
+  szerokiej klasie znaków.

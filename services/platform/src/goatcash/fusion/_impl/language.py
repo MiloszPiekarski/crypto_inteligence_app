@@ -18,8 +18,10 @@ analizatora morfologicznego (nowa zależność), więc kontrola to zamknięte li
 5. wykrzyknik, znaki niewidoczne (kategoria Unicode Cf, np. znak zerowej szerokości, którym
    dało się rozbić słowo „Kup” na dwie części), znaki łączące, które po normalizacji zostają
    osobnym znakiem (kategoria M), litery spoza alfabetu łacińskiego z polskimi znakami (np.
-   cyrylica udająca łacinę, litera pełnej szerokości U+FF2B) w tekście przed normalizacją i po niej
-   oraz symbole (kategoria So), które w NFKC dają literę (np. „Ⓚ”).
+   cyrylica udająca łacinę, litera pełnej szerokości U+FF2B) w tekście przed normalizacją i po niej.
+   Symbole (kategoria So), które w NFKC dają literę („Ⓚ”, „™”, „ⓘ”), nie są zgłaszane same
+   w sobie: po NFKC stają się literami i słowo „Ⓚup” jest wykrywane jako „kup”, a znak towarowy
+   przy nazwie biblioteki albo ikona informacji w interfejsie (E12b) przechodzą.
 
 Wyrazy i litery są liczone na tekście po normalizacji **NFKC** (bez znaków Cf): zapis NFD
 „Sprawdź” jako „Sprawdz” + U+0301 daje „Sprawdź” i jest wykrywany jak forma z listy, „Ⓚup”
@@ -215,16 +217,6 @@ def problems(text: str) -> list[str]:
     visible = _visible(text)
     if any(unicodedata.category(c).startswith("M") for c in visible):
         found.append("znak łączący (Unicode M, zapis NFD)")
-    symbols = sorted(
-        {
-            c
-            for c in text
-            if unicodedata.category(c) == "So"
-            and any(x.isalpha() for x in unicodedata.normalize("NFKC", c))
-        }
-    )
-    if symbols:
-        found.append(f"symbol udający literę (Unicode So): {''.join(symbols)}")
     foreign = sorted(set(_foreign_letters(text)) | set(_foreign_letters(visible)))
     if foreign:
         found.append(f"litery spoza alfabetu: {''.join(foreign)}")

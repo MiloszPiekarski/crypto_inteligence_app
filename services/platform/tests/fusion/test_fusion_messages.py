@@ -214,11 +214,13 @@ def test_language_control_detects_decisions_and_imperatives(text: str) -> None:
 
 def test_language_control_normalizes_nfkc_and_flags_letter_symbols() -> None:
     """Trzeci audyt E9 (D5): wyrazy i litery liczone po NFKC. „Ⓚup” (symbol So, w NFKC „K”)
-    jest zgłaszany dwa razy: jako symbol udający literę i jako słowo decyzyjne „kup”; znak
-    łączący sklejony w NFC z ostatnią literą („p” + U+0301 = „ṕ”) jest literą spoza alfabetu."""
-    circled = problems("\u24c0up BTC.")
-    assert "symbol udający literę (Unicode So): \u24c0" in circled
-    assert "słowo decyzyjne: kup" in circled
+    jest wykrywany jako słowo decyzyjne „kup”; znak łączący sklejony w NFC z ostatnią literą
+    („p” + U+0301 = „ṕ”) jest literą spoza alfabetu. Symbol So sam w sobie nie jest
+    naruszeniem: „™” przy nazwie biblioteki i ikona „ⓘ” w panelu E12b przechodzą (pierwsza
+    wersja poprawki D5 zgłaszała każdy taki symbol i blokowała teksty interfejsu)."""
+    assert "słowo decyzyjne: kup" in problems("\u24c0up BTC.")
+    assert problems("Wykres ceny: Lightweight Charts\u2122.") == []
+    assert problems("\u24d8Brak danych rynkowych.") == []
     assert "litery spoza alfabetu: \u1e55" in problems("Kup\u0301 teraz.")
     # pełna szerokość: litera spoza alfabetu przed normalizacją i słowo po NFKC
     wide = problems("\uff2bup BTC.")

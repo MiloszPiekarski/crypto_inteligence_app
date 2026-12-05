@@ -483,7 +483,9 @@ ostrozny” są wykrywane jak formy z diakrytykami; drugi audyt E9). Zgłaszane 
 niewidoczne (Unicode Cf, np. znak zerowej szerokości rozbijający słowo), znaki łączące, które
 po normalizacji zostają osobnym znakiem, litery spoza alfabetu przed normalizacją i po niej
 (np. cyrylica udająca łacinę, litera pełnej szerokości, „ṕ” powstałe ze sklejenia „p”
-i znaku łączącego) oraz symbole, które w NFKC dają literę (np. „Ⓚ”; trzeci audyt E9).
+i znaku łączącego); wyrazy są porównywane po NFKC, więc symbol dający literę („Ⓚup”) jest
+wykrywany jako słowo „kup”, a sam symbol („™”, „ⓘ” w panelu E12b) nie jest naruszeniem
+(trzeci audyt E9).
 Ograniczenie zapisane
 w module: forma spoza list i końcówek przejdzie kontrolę (bez analizatora morfologicznego,
 P7); dlatego test G9p sprawdza szablony także drugim, niezależnym słownikiem, a pola
