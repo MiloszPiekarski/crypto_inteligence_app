@@ -57,6 +57,7 @@ def test_every_declared_get_is_covered_by_tests() -> None:
         "/v1/assets",
         "/v1/assets/{asset_id}",
         "/v1/assets/{asset_id}/candles",
+        "/v1/assets/{asset_id}/indicators",  # E12b: tests/api/test_api_indicators.py
         "/v1/market/overview",
         "/v1/assets/{asset_id}/evidence",
         "/v1/assets/{asset_id}/assessment",

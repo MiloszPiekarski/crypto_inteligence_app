@@ -42,7 +42,7 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   Cele bramki G12p z E12b są prawdziwe: `web-component-test` (Vitest, 94 testy),
   `web-e2e-test`, `web-a11y-test`, `web-disclaimer-test` (Playwright, 60 testów na atrapie
   API zgodnej z OpenAPI), `web-api-types-test`, `user-test-report-check` (czerwony do testu
-  z 3 osobami). Lokalnie `make gate G=12p`: 8 PASS, 1 FAIL (raport testu z 3 osobami).
+  z 3 osobami). Lokalnie `make gate G=12p`: 9 PASS, 1 FAIL (raport testu z 3 osobami).
   **NIESPRAWDZONE do czasu PR 2:** panel na prawdziwym API staging i pod `app.goatcash.app`.
   Dane testowe atrapy: odpowiedzi staging z 05.12.2026; `indicators-*` i `brier_by_day`
   doliczone lokalnie (nowe API nie było jeszcze wdrożone), do odświeżenia po wdrożeniu PR 1.
