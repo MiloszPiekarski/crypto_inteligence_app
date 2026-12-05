@@ -8,7 +8,7 @@ dependencies = [
     "alembic>=1.16",
     # E4: adaptery giełd (OKX, Bybit) przez ccxt; wersja z 4.11.2026, przypięta dokładnie,
     # bo ccxt wydaje kilka wersji w tygodniu, a adaptery zależą od jego API niejawnego.
-    "ccxt==4.5.92",
+    "ccxt==4.5.94",
     "fastapi>=0.120",
     # E7: walidacja każdego dowodu schematem Evidence v1 przed zapisem (tabela testów E7:
     # blokada publikacji dowodu) i w raporcie walk-forward; wersja z 7.01.2026. rfc3339-validator
