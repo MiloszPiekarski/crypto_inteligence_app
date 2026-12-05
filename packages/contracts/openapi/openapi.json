@@ -585,7 +585,7 @@
             "type": "integer"
           },
           "missing_bars": {
-            "description": "godziny zakresu bez świecy (luki w danych)",
+            "description": "godziny zakresu bez świecy: przed pierwszą świecą w bazie, w lukach w okresie z danymi i po ostatniej świecy (podział w uwadze)",
             "minimum": 0.0,
             "title": "Missing Bars",
             "type": "integer"

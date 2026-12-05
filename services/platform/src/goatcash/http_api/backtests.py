@@ -141,6 +141,26 @@ def _pct(x: float) -> str:
     return f"{x * 100:.2f}".rstrip("0").rstrip(".").replace(".", ",") + "%"
 
 
+def _missing_note(res: BacktestResult) -> str:
+    """Braki świec rozdzielone na godziny przed pierwszą świecą w bazie, luki w okresie
+    z danymi i godziny po ostatniej świecy (drugi audyt E11, U13: aktywo notowane od
+    później albo świeca jeszcze niezapisana to nie luka w danych)."""
+    before = (res.data_start_ms - res.start_ms) // HOUR_MS
+    after = (res.end_ms - res.data_end_ms) // HOUR_MS
+    inside = res.missing_bars - before - after
+    parts = [
+        f"{count} {where}"
+        for count, where in (
+            (before, "przed pierwszą świecą w bazie"),
+            (inside, "w lukach w okresie z danymi"),
+            (after, "po ostatniej świecy w bazie"),
+        )
+        if count
+    ]
+    word = "świecy" if res.missing_bars == 1 else "świec"
+    return f"W zakresie testu brakuje {res.missing_bars} {word} 1 h: {', '.join(parts)}."
+
+
 def notes(res: BacktestResult, *, daily: bool) -> list[str]:
     """Uwagi do wyniku w języku opisowym (kontrola `fusion.api.problems` w testach)."""
     out = [
@@ -166,8 +186,7 @@ def notes(res: BacktestResult, *, daily: bool) -> list[str]:
             "z krótszej historii i mogą różnić się od wartości przy pełnej historii."
         )
     if res.missing_bars:
-        word = "świecy" if res.missing_bars == 1 else "świec"
-        out.append(f"W zakresie testu brakuje {res.missing_bars} {word} 1 h (luki w danych).")
+        out.append(_missing_note(res))
     run = res.run
     if run.decisions_without_assessment:
         out.append(

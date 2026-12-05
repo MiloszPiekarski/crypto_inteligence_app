@@ -21,6 +21,8 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from goatcash.backtest.api import (
+    BuyAndHold,
+    Costs,
     EmaCross,
     cagr,
     max_drawdown,
@@ -33,6 +35,7 @@ from goatcash.backtest.api import (
     volatility,
     win_rate,
 )
+from goatcash.features.api import RefBar
 
 TOL = 1e-6
 ANN = 8760
@@ -73,6 +76,29 @@ def test_cagr_by_hand() -> None:
     assert cagr([100.0, 0.0], 2 * ANN) == -1.0
 
 
+def test_cagr_counts_time_not_returns_with_gap() -> None:
+    """Drugi audyt E11, U10: CAGR liczy lata z czasu okresu z danymi, nie z liczby zwrotów.
+    Kup i trzymaj bez kosztów: 24 świece od T0, luka, 24 świece od 39. dnia; otwarcie 100,
+    ostatnie zamknięcie 121; okres z danymi 40 dni = 960 h (48 zwrotów godzinowych):
+    CAGR = 1,21^(8760/960) − 1 = e^(9,125 · ln 1,21) − 1 = 4,693 99… (liczone z 48 zwrotów:
+    < 30 dni, czyli brak CAGR)."""
+    hours = [*range(24), *range(39 * 24, 40 * 24)]
+    bars = [RefBar(T0 + h * H, 100.0, 100.0, 100.0, 100.0, 1.0, T0 + (h + 1) * H) for h in hours]
+    bars[-1] = RefBar(T0 + hours[-1] * H, 100.0, 121.0, 100.0, 121.0, 1.0, T0 + 40 * 24 * H)
+    res = run_backtest(
+        source(bars),
+        PAIR,
+        start_ms=T0,
+        end_ms=T0 + 40 * 24 * H,
+        strategy=BuyAndHold(),
+        costs=Costs(taker_fee=0.0, slippage=0.0),
+    )
+    assert res.missing_bars == 38 * 24
+    assert res.run.metrics.total_return == pytest.approx(0.21, abs=1e-12)
+    assert res.run.metrics.cagr == pytest.approx(1.21 ** (8760 / 960) - 1, rel=1e-12)
+    assert res.run.metrics.cagr == pytest.approx(4.69399, abs=1e-5)
+
+
 def test_trades_by_hand() -> None:
     """Zyski netto (10, −5, 3, −2, 0): trafność 2/5 (zero nie jest zyskiem), profit factor
     13 / 7; bez strat profit factor nieokreślony."""
@@ -80,6 +106,8 @@ def test_trades_by_hand() -> None:
     assert win_rate(pnls) == pytest.approx(0.4, abs=1e-15)
     assert profit_factor(pnls) == pytest.approx(13 / 7, abs=1e-15)
     assert profit_factor([1.0, 2.0]) is None
+    # same straty: zyski 0 / straty 3 = 0 (określony), nie brak wartości (drugi audyt, U10)
+    assert profit_factor([-1.0, -2.0]) == 0.0
     assert win_rate([]) is None
 
 

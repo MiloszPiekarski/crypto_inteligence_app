@@ -26,8 +26,10 @@
   | U15       | tak         | `text/plain`: 422 „body: Input should be a valid dictionary…”; „Value error,” w komunikatach                                                                                                                     |
   | U16       | tak         | `testy.md` §4: „< 15 min”; Dependabot `glob` po `d38df19`: failure (47471424741)                                                                                                                                 |
 
-- **Co z tym zrobiono:** na razie nic. Ustalenia czekają na akceptację właściciela; poprawki
-  będą w osobnym PR.
+- **Co z tym zrobiono:** właściciel zaakceptował 05.12.2026 wszystkie rekomendacje. Poprawki
+  w PR `claude/E11-audyt-2-poprawki` (karta E11, D15); obsługa każdego ustalenia i mutacje po
+  poprawkach (15 z 15 wykrytych): `docs/gates/G11p.md`, sekcja „Drugi audyt E11”;
+  zgłoszenia `tech-debt` #196–#198 (U15, U16).
 
 - **Data:** 05.12.2026, ok. 11:20–13:10 UTC.
 - **Stan audytowany:** `origin/main` = `2902b1a50fc8dc6aa02988b12c40ed957ca3b4bd` (#192). Kod E11 jest bez zmian od `d27c65b` (#191). Staging `api.goatcash.app` po wdrożeniu `2902b1a` (`deploy-staging` 47506783180 zielony).

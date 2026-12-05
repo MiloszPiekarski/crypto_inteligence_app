@@ -510,7 +510,7 @@ export interface components {
             history_bars_needed: number;
             /**
              * Missing Bars
-             * @description godziny zakresu bez świecy (luki w danych)
+             * @description godziny zakresu bez świecy: przed pierwszą świecą w bazie, w lukach w okresie z danymi i po ostatniej świecy (podział w uwadze)
              */
             missing_bars: number;
         };

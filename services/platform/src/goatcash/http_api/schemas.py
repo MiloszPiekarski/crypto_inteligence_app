@@ -4,7 +4,7 @@
 (test `test_openapi.py` sprawdza to na przykładach kontraktu).
 """
 
-from datetime import timedelta
+from datetime import UTC, timedelta
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
@@ -355,9 +355,8 @@ class BacktestRequest(Model):
     @model_validator(mode="after")
     def _range(self) -> Self:
         for name, value in (("start", self.start), ("end", self.end)):
-            if (value.minute, value.second, value.microsecond) != (0, 0, 0) or (
-                value.utcoffset() or timedelta()
-            ) % timedelta(hours=1):
+            utc = value.astimezone(UTC)  # strefa zapisu dowolna (np. +05:30), godzina w UTC
+            if (utc.minute, utc.second, utc.microsecond) != (0, 0, 0):
                 raise ValueError(f"{name} musi być pełną godziną UTC")
         if self.end <= self.start:
             raise ValueError("end musi być po start")
@@ -417,7 +416,13 @@ class BacktestRun(Model):
 
 class BacktestCoverage(Model):
     bars: int = Field(ge=0, description="świece 1 h w zakresie testu")
-    missing_bars: int = Field(ge=0, description="godziny zakresu bez świecy (luki w danych)")
+    missing_bars: int = Field(
+        ge=0,
+        description=(
+            "godziny zakresu bez świecy: przed pierwszą świecą w bazie, w lukach w okresie "
+            "z danymi i po ostatniej świecy (podział w uwadze)"
+        ),
+    )
     history_bars: int = Field(ge=0, description="świece przed startem (rozgrzewka wskaźników)")
     history_bars_needed: int = Field(
         ge=0, description="świece historii potrzebne strategii (rozgrzewka wskaźników)"

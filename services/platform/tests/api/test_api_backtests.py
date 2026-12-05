@@ -340,16 +340,28 @@ def test_notes_are_descriptive(strategy: dict[str, object], costs: dict[str, flo
 
 
 @pytest.mark.parametrize(
-    ("end", "missing", "text"),
+    ("start", "end", "missing", "text"),
     [
-        (T0 + 9 * DAY, 1, "brakuje 1 świecy 1 h"),  # luka 7.01 05:00
-        (T0 + 9 * DAY + timedelta(hours=1), 2, "brakuje 2 świec 1 h"),  # i 14.01 00:00
+        # luka 7.01 05:00
+        (T0 + DAY, T0 + 9 * DAY, 1, "brakuje 1 świecy 1 h: 1 w lukach w okresie z danymi."),
+        # i 14.01 00:00 (ETH: po niej świece dopiero od 14.01 23:00)
+        (T0 + DAY, T0 + 9 * DAY + timedelta(hours=1), 2,
+         "brakuje 2 świec 1 h: 1 w lukach w okresie z danymi, 1 po ostatniej świecy w bazie."),
+        # i 3 godziny przed pierwszą świecą ETH (T0)
+        (T0 - timedelta(hours=3), T0 + 9 * DAY + timedelta(hours=1), 5,
+         "brakuje 5 świec 1 h: 3 przed pierwszą świecą w bazie, 1 w lukach w okresie z danymi, "
+         "1 po ostatniej świecy w bazie."),
     ],
-)
-def test_missing_bars_note(end: datetime, missing: int, text: str) -> None:
-    got = post(client, body(asset_id=str(asset_public_id("ETH")), end=end.isoformat())).json()
+)  # fmt: skip
+def test_missing_bars_note(start: datetime, end: datetime, missing: int, text: str) -> None:
+    """Drugi audyt E11, U13: braki rozdzielone na godziny przed pierwszą świecą w bazie,
+    luki w okresie z danymi i godziny po ostatniej świecy."""
+    eth = str(asset_public_id("ETH"))
+    got = post(client, body(asset_id=eth, start=start.isoformat(), end=end.isoformat())).json()
     assert got["coverage"]["missing_bars"] == missing
-    assert any(text in n for n in got["notes"])
+    assert [n for n in got["notes"] if "brakuje" in n] == ["W zakresie testu " + text]
+    for n in got["notes"]:
+        assert problems(n) == [], n
     full = post(client, body(end=end.isoformat())).json()  # BTC bez luk: bez uwagi
     assert full["coverage"]["missing_bars"] == 0
     assert not any("brakuje" in n for n in full["notes"])
@@ -365,6 +377,8 @@ def test_missing_bars_note(end: datetime, missing: int, text: str) -> None:
         ({"end": (T0 + DAY).isoformat()}, "po start"),
         ({"end": T0.isoformat()}, "po start"),
         ({"start": (T0 - 1097 * DAY).isoformat()}, "1096"),
+        # pierwsza godzina za granicą 1096 dni (drugi audyt E11, U2)
+        ({"start": (T0 + 9 * DAY - 1096 * DAY - timedelta(hours=1)).isoformat()}, "1096"),
         ({"end": (T0 + 10 * DAY).isoformat()}, "ostatnia pełna godzina"),
         ({"end": (T0 + 9 * DAY + timedelta(hours=2)).isoformat()}, "ostatnia pełna godzina"),
         ({"strategy": {"type": "python", "source": "print(1)"}}, "strategy"),
@@ -385,6 +399,19 @@ def test_invalid_requests_rejected(over: dict[str, object], fragment: str) -> No
     assert fragment in response.json()["detail"]
 
 
+@pytest.mark.parametrize("offset", ["+05:30", "+05:45", "-03:30"])
+def test_full_utc_hour_in_other_zone_accepted(offset: str) -> None:
+    """Drugi audyt E11, U7: pełna godzina UTC zapisana w strefie z minutami (05:30+05:30 =
+    00:00 UTC) jest przyjmowana i daje ten sam wynik co zapis w UTC."""
+    shift = datetime.fromisoformat("2026-01-01T00:00:00" + offset).utcoffset()
+    assert shift is not None
+    local = (T0 + DAY + shift).replace(tzinfo=None).isoformat() + offset
+    got = post(client, body(start=local))
+    assert got.status_code == 200, got.text
+    assert got.json()["result"] == post(client, body()).json()["result"]
+    assert got.json()["start"] == (T0 + DAY).isoformat().replace("+00:00", "Z")
+
+
 def test_range_limits_inclusive() -> None:
     hour = post(
         client, body(start=(T0 + DAY).isoformat(), end=(T0 + DAY + timedelta(hours=1)).isoformat())
@@ -395,7 +422,9 @@ def test_range_limits_inclusive() -> None:
     longest = post(client, body(start=(end - 1096 * DAY).isoformat(), end=end.isoformat()))
     assert longest.status_code == 200, longest.text  # brak danych wcześniej to nie błąd
     assert longest.json()["coverage"]["missing_bars"] > 0
-    assert any("brakuje" in n for n in longest.json()["notes"])
+    hours = (1096 - 9) * 24 - 1  # od początku zakresu do pierwszej świecy BTC (T0)
+    text = f"brakuje {hours} świec 1 h: {hours} przed pierwszą świecą w bazie."
+    assert [n for n in longest.json()["notes"] if "brakuje" in n] == ["W zakresie testu " + text]
 
 
 @pytest.mark.parametrize("strategy", STRATEGIES, ids=lambda s: str(s["type"]) + str(len(s)))
@@ -447,9 +476,13 @@ def test_history_shorter_than_warmup_is_described() -> None:
     assert any(text in n for n in short["notes"]), short["notes"]
     for n in short["notes"]:
         assert problems(n) == [], n
-    start = T0 + 4 * DAY  # 96 świec historii ≥ 80
     ema = {"type": "ema_cross", "fast": 3, "slow": 8}
-    full = post(client, body(start=start.isoformat(), strategy=ema)).json()
+    # granica z obu stron (drugi audyt E11, U2): 79 świec historii = uwaga, 80 = bez uwagi
+    one_short = post(client, body(start=(T0 + timedelta(hours=79)).isoformat(),
+                                  strategy=ema)).json()  # fmt: skip
+    assert one_short["coverage"]["history_bars"] == 79
+    assert any("jest 79 z 80 świec" in n for n in one_short["notes"]), one_short["notes"]
+    full = post(client, body(start=(T0 + timedelta(hours=80)).isoformat(), strategy=ema)).json()
     assert full["coverage"]["history_bars"] == 80
     assert not any("historii potrzebnej" in n for n in full["notes"])
     hold = post(client, body()).json()  # kup i trzymaj: bez rozgrzewki
@@ -636,12 +669,21 @@ def test_concurrent_requests_really_limited() -> None:
     assert codes == [200, 200]
 
 
+def _padded(size: int) -> bytes:
+    """Ciało JSON o długości dokładnie `size` bajtów."""
+    head = '{"asset_id":"%s","pad":"' % BTC  # noqa: UP031
+    return (head + "x" * (size - len(head) - 2) + '"}').encode()
+
+
 @pytest.mark.parametrize("size", [4097, 10_000])
 def test_body_limit(size: int) -> None:
-    padded = '{"asset_id":"%s","pad":"%s"}' % (BTC, "x" * size)  # noqa: UP031
+    """Pierwszy bajt za granicą jest odrzucany z `Content-Length` i bez niego (drugi audyt
+    E11, U2: wcześniej ciało miało ok. 60 B więcej niż `size`)."""
+    padded = _padded(size)
+    assert len(padded) == size
     for headers, content in (
-        ({"content-type": "application/json"}, padded.encode()),
-        ({"content-type": "application/json"}, _chunks(padded.encode())),  # bez Content-Length
+        ({"content-type": "application/json"}, padded),
+        ({"content-type": "application/json"}, _chunks(padded)),  # bez Content-Length
     ):
         response = cast(Response, client.post("/v1/backtests", content=content, headers=headers))  # pyright: ignore[reportUnknownMemberType]
         assert response.status_code == 413, response.text
@@ -663,11 +705,18 @@ def test_body_at_limit_passes_through() -> None:
     text = json.dumps(req)
     padded = text[:-1] + ',"x":"' + "y" * (4096 - len(text) - 7) + '"}'
     assert len(padded.encode()) == 4096
-    response = cast(Response, client.post(  # pyright: ignore[reportUnknownMemberType]
-        "/v1/backtests", content=_chunks(padded.encode()), headers=JSON
+    # w kawałkach (bez Content-Length) i w całości z Content-Length: 4096 (jak przeglądarka)
+    for content in (_chunks(padded.encode()), padded.encode()):
+        response = cast(Response, client.post(  # pyright: ignore[reportUnknownMemberType]
+            "/v1/backtests", content=content, headers=JSON
+        ))  # fmt: skip
+        assert response.status_code == 422  # ciało dotarło do walidacji (pole spoza kontraktu)
+        assert "x" in response.json()["detail"]
+    assert len(_padded(4096)) == 4096
+    exact = cast(Response, client.post(  # pyright: ignore[reportUnknownMemberType]
+        "/v1/backtests", content=_padded(4096), headers=JSON
     ))  # fmt: skip
-    assert response.status_code == 422  # ciało dotarło do walidacji (pole spoza kontraktu)
-    assert "x" in response.json()["detail"]
+    assert exact.status_code == 422, exact.text
     ok = cast(Response, client.post(  # pyright: ignore[reportUnknownMemberType]
         "/v1/backtests", content=_chunks(text.encode()), headers=JSON
     ))  # fmt: skip

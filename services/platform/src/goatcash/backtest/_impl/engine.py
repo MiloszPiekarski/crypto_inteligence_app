@@ -139,7 +139,7 @@ class BacktestResult:
     run: Run
     benchmark: Run  # kup i trzymaj z tymi samymi kosztami
     bars: int  # świece w zakresie testu
-    missing_bars: int  # godziny zakresu bez świecy (luki w danych)
+    missing_bars: int  # godziny zakresu bez świecy (przed danymi, luki, po danych)
     history_bars: int  # świece historii przed początkiem testu (rozgrzewka wskaźników)
     history_needed: int  # świece historii, których potrzebuje strategia (`warmup_bars`)
     data_start_ms: int  # otwarcie pierwszej świecy w zakresie (początek krzywej i metryk)

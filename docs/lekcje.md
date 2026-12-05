@@ -556,6 +556,37 @@ jak tego unikamy.
   a `deploy-staging` nie wdrożył zmian → po każdym scaleniu sprawdzamy czasy jobów wobec
   `timeout-minutes` i podnosimy limit (z zapisem przyczyny), zanim zapas spadnie poniżej
   ok. 25%.
+- Przyczynę z #190 („testy E11 wydłużyły job do 19–20 min”) zapisaliśmy bez sprawdzenia;
+  drugi audyt pokazał w logach, że testy E11 trwają ok. 20 s, a job trwał 18–19 min już
+  przed E11 i 11 min po nim (zmienność runnera) → przyczynę zmiany czasu bierzemy z logu
+  (czasy plików, przebiegi przed i po), a nie z domysłu (jak lekcja E7: twierdzenia
+  o systemie z kodu, konfiguracji i logów). Tak samo uzasadnienie D7 („biblioteka bez
+  utrzymania”) bez sprawdzenia PyPI było nieprawdziwe.
+- Co pierwszy audyt E11 przeoczył i dlaczego: 11 istotnych mutacji drugiego audytora
+  przeżyło, 7 z nich na granicach równości (dokładne dotknięcie SL i TP, 1096 dni + 1 h,
+  rozgrzewka − 1, ciało 4096 B z `Content-Length` i 4097 B bez niego, równe EMA w pozycji).
+  Pierwszy audyt i budujący mutowali głównie warunki „czy w ogóle działa” (usunięcie
+  warunku, zła cena, brak limitu), a nie „<” na „≤”; testy kryterium G11p używały
+  przebicia (low 94 < SL 95), nie dotknięcia; test „na granicy” ciała sprawdzał tylko
+  wariant bez `Content-Length`, a test „za granicą” miał ok. 60 B zapasu. Lekcja „każda
+  granica z obu stron” z E11 była zapisana po jednym przypadku i nie została przeszukana
+  w całym etapie → przy zapisie takiej lekcji od razu przeglądamy wszystkie porównania
+  w kodzie etapu (`grep` po `<`, `<=`, `>`, `>=` w module i walidacji) i dla każdego
+  mutujemy operator na sąsiedni; wartości „za granicą” budujemy dokładnie (długość ciała
+  równa granicy + 1 B, z każdym wariantem nagłówków).
+- Pierwszy audyt nie wykrył też walidacji „pełna godzina UTC” liczonej w strefie zapisu
+  (`05:30+05:30` odrzucane), bo testy miały tylko strefę `+05:30` z godziną niebędącą pełną
+  w UTC → walidację czasu ze strefą testujemy także przypadkiem poprawnym w strefie
+  z minutami (`+05:30`, `+05:45`, `−03:30`).
+- Ocena zapisana przed swoim `as_of` (przedatowana) była w danych testu `db` tylko poza
+  zakresem odczytu, więc warstwa silnika `max(zapis, as_of) ≤ t` nie miała testu; błąd
+  łapała druga warstwa → lekcja E7 („każda warstwa z testem przy wyłączonej drugiej”)
+  obejmuje każdy warunek ujawniania danych, a dane testu mają przypadek dla każdej
+  kolumny czasu w zakresie.
+- Uwaga „brakuje N świec (luki w danych)” liczyła też godziny przed notowaniem aktywa
+  i ostatnią godzinę, której świeca jeszcze nie przyszła; liczba była poprawna, podpis
+  nie → przy tekście dla użytkownika sprawdzamy na danych staging, co liczba obejmuje
+  (początek danych, koniec danych, luki), a nie tylko, czy jest poprawna.
 - Pierwsza wersja poprawki D5 (trzeci audyt E9) zgłaszała każdy symbol Unicode So dający
   literę, a kontrolę języka E9 używa też panel E12b (`scripts/web_text_check.py`); „™” przy
   nazwie biblioteki i ikona „ⓘ” zablokowały Playwright w CI #194, choć testy E9 były zielone
