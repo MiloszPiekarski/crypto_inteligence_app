@@ -20,24 +20,24 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 - **Sposób pracy:** `CLAUDE.md`, sekcja „Tryb ścieżki pracy” (sesja w chmurze, 1–3 PR-y
   na etap; od 04.12.2026 asystent sam scala Squash and merge przez API). Start etapu:
   `docs/start-nowej-rozmowy.md`.
-- **Teraz: E12b domykany** (panel wyników; plan, uwagi właściciela o wyglądzie i decyzje
-  D1–D16: karta E12 w `roadmapa.md`, „Realizacja E12b”). Scalone: **#193** (API dla panelu
-  i panel z testami), **#195** (wdrożenie `web` na staging, z niezależną recenzją), **#201**
-  (dane atrapy z prawdziwego API, poprawki niezależnego audytu `docs/recenzje/E12b-audyt.md`).
-  **Test z 3 osobami: ⏸ produkt**, decyzja właściciela 05.12.2026 („nie robimy test z 3
-  osobami”, ADR-0008). PR domknięcia `claude/E12b-bez-testu`: decyzja, G12p w `ci-ok`, raport
-  `docs/gates/G12p.md`; potem mały PR z `G12p.passed.json` i statusami ✅. E12b to ostatni
-  etap ścieżki pracy (tabela „Kolejność prac”). Od 04.12.2026 asystent pracuje bez przerw,
-  sam scala swoje PR-y, a podpisy commitów są wyłączone (`CLAUDE.md`, tryb pkt 2, 3 i 9;
-  ADR-0008, „Zmiany”); właściciel zatwierdza tylko koszty, operacje nieodwracalne na
-  prawdziwych zasobach i kroki z jego kluczami lub konsolami.
+- **Teraz: ścieżka pracy zakończona** (05.12.2026). E12b zakończony, **G12p zaliczona**
+  (`docs/gates/G12p.passed.json`, typ `ci`: przebieg `ci.yml` 47566521898 na `main` `43e2727`;
+  raport `docs/gates/G12p.md`). PR-y E12b: #193 (API dla panelu i panel), #195 (wdrożenie
+  `web`, z niezależną recenzją), #201 (poprawki niezależnego audytu), #203 (test z 3 osobami
+  ⏸ produkt, decyzja właściciela 05.12.2026; G12p w `ci-ok`). Wszystkie etapy z tabeli
+  „Kolejność prac” mają ✅. Dalej (decyzja właściciela): pisanie pracy według mapy
+  `docs/praca/README.md` (rekomendacja asystenta) albo przełączenie na ścieżkę produktu
+  (`docs/start-nowej-rozmowy.md`, „Przełączenie na ścieżkę produktu”; po obronie). Od
+  04.12.2026 asystent pracuje bez przerw, sam scala swoje PR-y, a podpisy commitów są
+  wyłączone (`CLAUDE.md`, tryb pkt 2, 3 i 9; ADR-0008, „Zmiany”); właściciel zatwierdza tylko
+  koszty, operacje nieodwracalne na prawdziwych zasobach i kroki z jego kluczami lub konsolami.
 - **Cloudflare Web Analytics (odstępstwo od D2):** właściciel wyłączył 05.12.2026 w konsoli
   Cloudflare; o 18:4x UTC skryptu `static.cloudflareinsights.com` nie było już w HTML
   `app.goatcash.app` (sprawdzenie asystenta).
 
 ## Gdzie jesteśmy
 
-- **E12b (ścieżka pracy), stan 05.12.2026:** panel w `apps/web` (Next.js 16, po polsku,
+- **E12b (ścieżka pracy): zakres pracy zakończony, G12p zaliczona 05.12.2026.** panel w `apps/web` (Next.js 16, po polsku,
   ciemny motyw) działa pod `https://app.goatcash.app` (#195, `deploy-staging` z weryfikacją
   podpisu obrazów `platform` i `web` i testem panelu z internetu): Przegląd rynku, Strona
   aktywa, Laboratorium, Metody i wiarygodność; baner porady w układzie strony; dane tylko

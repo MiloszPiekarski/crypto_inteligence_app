@@ -35,7 +35,19 @@ def test_readme_status_matches_passed_gates(readme: str) -> None:
     assert f"**{stages}**" in status, f"{readme}: status nie wymienia etapów {stages}"
     text = (ROOT / readme).read_text("utf-8")
     following = next_stage(last)
-    assert f"**{following}**" in text, f"{readme}: brak następnego etapu {following}"
+    if following is None:
+        # Wszystkie etapy ścieżki pracy ✅ (po E12b): README mówi to wprost zamiast
+        # wskazywać następny etap.
+        marker = END_OF_WORK_TRACK[readme]
+        assert f"**{marker}**" in text, f"{readme}: brak informacji „{marker}”"
+    else:
+        assert f"**{following}**" in text, f"{readme}: brak następnego etapu {following}"
+
+
+END_OF_WORK_TRACK = {
+    "README.md": "thesis track complete",
+    "README.pl.md": "ścieżka pracy zakończona",
+}
 
 
 def track() -> str:
@@ -43,17 +55,18 @@ def track() -> str:
     return str(doc["sciezka"])
 
 
-def next_stage(last: int) -> str:
+def next_stage(last: int) -> str | None:
     """Następny etap po ostatniej zaliczonej bramce. Ścieżka pracy (ADR-0008): pierwszy etap
     z tabeli „Kolejność prac” w roadmapie, który nie jest ✅ (etapy odłożone do produktu, np.
-    E10 po E9, nie są w tabeli); ścieżka produktu: kolejny numer."""
+    E10 po E9, nie są w tabeli), albo None, gdy wszystkie są ✅; ścieżka produktu: kolejny
+    numer."""
     if track() != "praca":
         return f"E{last + 1}"
     roadmap = (ROOT / "docs/dokumentacja/roadmapa.md").read_text("utf-8")
     table = roadmap[roadmap.index("## Kolejność prac") :]
     rows = re.findall(r"^\| \d+ +\| (E\d+[a-z]?) +\|.*\| ([^|]*?) *\|$", table, re.M)
     assert rows, "brak tabeli „Kolejność prac” w roadmapie"
-    return next(stage for stage, status in rows if not status.startswith("✅"))
+    return next((stage for stage, status in rows if not status.startswith("✅")), None)
 
 
 def test_next_stage_follows_work_order() -> None:

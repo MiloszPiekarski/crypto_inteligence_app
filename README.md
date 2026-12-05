@@ -10,7 +10,7 @@ An open crypto market intelligence platform: analytical agents, forecasts settle
 Forecast Ledger, calibration and self-learning within hard limits, and, in later stages, a
 trading bot with gradually increasing autonomy.
 
-> **Status:** stages **E0–E11** are complete (gates G0–G3 and thesis gates G4p, G5p, G6p, G7p, G8p, G9p and G11p passed;
+> **Status:** stages **E0–E12** are complete (gates G0–G3 and thesis gates G4p, G5p, G6p, G7p, G8p, G9p, G11p and G12p passed;
 > E10 is deferred to the product track:
 > accounts and tools; repository, CI and secrets; architecture, data model and contracts;
 > staging infrastructure rebuildable from scratch, with backups and alerts; market data: 1 h
@@ -45,7 +45,14 @@ trading bot with gradually increasing autonomy.
 > (reduced scope, thesis gates `G<nr>p`), and the full product (E0–E18 roadmap) follows after
 > the thesis defense (ADR-0008). GUI design (E12a): personas, 4 key tasks, mini design
 > system with colorblind-safe tokens, Figma Free mockups of every view and state in
-> `docs/praca/gui/`. Next: **E12b** (results dashboard: charts, indicators, agents, risk, backtest).
+> `docs/praca/gui/`. Results dashboard (E12b) at `https://app.goatcash.app` (staging):
+> market overview, asset page (price chart with indicators from the API, agent cards, risk
+> with reasons, 24 h scenario cone), strategy lab (backtest) and methods page (calibration,
+> Brier over time, comparison with baselines), in Polish, with the “not investment advice”
+> notice on every view; checked with Vitest, Playwright (4 key tasks and the backtest), axe
+> and checks of the notice and of the wording. The 3-person user test is deferred to the
+> product track (owner decision 05.12.2026). Overall: **thesis track complete** (all stages of the
+> work order, ADR-0008).
 > Every stage ends with
 > a quality gate that is checked automatically. Current state: `docs/stan-pracy.md`.
 
