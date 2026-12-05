@@ -54,9 +54,11 @@ START = datetime(2026, 1, 5, tzinfo=UTC)  # poniedziałek
 T0 = round(START.timestamp() * 1000)
 DAYS = 140  # ok. 20 tygodniowych fragmentów
 BTC, ETH = Pair("BTC", "USDT"), Pair("ETH", "USDT")
+BTC_USDC = Pair("BTC", "USDC")  # te same godziny, inne ceny: nie może trafić do BTC/USDT
 BARS = {
     BTC: random_bars(11, DAYS * 24, start_ms=T0, gaps=(500, 501, 1700)),
     ETH: random_bars(12, DAYS * 24, start_ms=T0),
+    BTC_USDC: random_bars(13, DAYS * 24, start_ms=T0),
 }
 ROLE, PASSWORD = "goatcash_bt_test", "bt-test-haslo"
 
@@ -111,6 +113,8 @@ def db() -> Iterator[tuple[str, str]]:
                                       repr(b.open), repr(b.high), repr(b.low), repr(b.close),
                                       repr(b.volume), ["okx"], "median",
                                       _dt(b.ingested_at_ms)))  # fmt: skip
+                if pair == BTC_USDC:
+                    continue  # oceny BTC/USDC: OTHER_QUOTE niżej
                 rows = [(p, "1d", pair.quote) for p in points(pair)]
                 if pair == BTC:
                     rows += [(p, "1h", "USDT") for p in EXTRA_1H]  # inny horyzont: pomijany
@@ -162,6 +166,10 @@ def test_postgres_data_equals_memory(db: tuple[str, str]) -> None:
     pg = PostgresBacktestData.from_url(db[1])
     try:
         for since, until, known in _ranges():
+            usdc = pg.candles(since_ms=since).ref_bars(
+                BTC_USDC, close_until_ms=until, known_at_ms=None
+            )
+            assert usdc == [b for b in BARS[BTC_USDC] if since <= b.ts_ms and b.ts_ms + H <= until]
             for pair in (BTC, ETH):
                 got = pg.candles(since_ms=since).ref_bars(
                     pair, close_until_ms=until, known_at_ms=None
@@ -273,6 +281,22 @@ def test_api_account_reads_but_cannot_write(db: tuple[str, str]) -> None:
     data = PostgresBacktestData.from_url(db[1])
     try:
         assert data.candles(since_ms=T0).ref_bars(BTC, close_until_ms=T0 + 3 * H, known_at_ms=None)
+    finally:
+        data.close()
+
+
+def test_queries_are_not_prepared(db: tuple[str, str]) -> None:
+    """Drugi audyt E11, U11: wspólna sesja wykonuje zapytanie o świece wiele razy, a psycopg
+    domyślnie przygotowuje je po 5 wykonaniach; plan ogólny przygotowanego zapytania nie
+    pomija fragmentów spoza zakresu. Połączenie backtestu nie przygotowuje zapytań."""
+    data = PostgresBacktestData.from_url(db[1])
+    try:
+        for i in range(8):
+            since = T0 + i * 24 * H
+            assert data.candles(since_ms=since).ref_bars(
+                BTC, close_until_ms=since + 5 * H, known_at_ms=None
+            )
+        assert data.rows("SELECT count(*) FROM pg_prepared_statements", {}) == [(0,)]
     finally:
         data.close()
 
