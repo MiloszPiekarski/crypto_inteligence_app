@@ -82,14 +82,19 @@ Bramka to zestaw automatycznych sprawdzeń zapisany w pliku `gates/G<nr>.yaml` (
 
 **Dowody zaliczonych bramek:**
 
-| Bramka | Raport              | Plik dowodu                  | Rodzaj dowodu                                                                                                                                                                          |
-| ------ | ------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| G0     | `docs/gates/G0.md`  | `docs/gates/G0.passed.json`  | lokalny (komputer i klucze właściciela)                                                                                                                                                |
-| G1     | `docs/gates/G1.md`  | `docs/gates/G1.passed.json`  | CI na `main`, przebieg 45027155138                                                                                                                                                     |
-| G2     | `docs/gates/G2.md`  | `docs/gates/G2.passed.json`  | CI na `main`, przebieg 45144539739                                                                                                                                                     |
-| G3     | `docs/gates/G3.md`  | `docs/gates/G3.passed.json`  | mixed (ADR-0007): CI na `main` 45489734328, deploy 45489734491, external-scan 45492236610, alert-drill 45494553367, restore-test 45502801764, raport `G3/rebuild-20261125T105824Z.log` |
-| G4p    | `docs/gates/G4p.md` | `docs/gates/G4p.passed.json` | mixed (bramka pracy, ADR-0008): CI na `main` 45973429769, data-report 45981882350 (staging: 40/40 instrumentów, kompletność 100%, 0 luk bez opisu)                                     |
-| G5p    | `docs/gates/G5p.md` | `docs/gates/G5p.passed.json` | CI na `main`, przebieg 46187736257 (po audycie E5; pierwszy dowód 46053939823) (bramka pracy, ADR-0008; `database` na Timescale i Valkey w CI)                                         |
+| Bramka | Raport               | Plik dowodu                   | Rodzaj dowodu                                                                                                                                                                          |
+| ------ | -------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| G0     | `docs/gates/G0.md`   | `docs/gates/G0.passed.json`   | lokalny (komputer i klucze właściciela)                                                                                                                                                |
+| G1     | `docs/gates/G1.md`   | `docs/gates/G1.passed.json`   | CI na `main`, przebieg 45027155138                                                                                                                                                     |
+| G2     | `docs/gates/G2.md`   | `docs/gates/G2.passed.json`   | CI na `main`, przebieg 45144539739                                                                                                                                                     |
+| G3     | `docs/gates/G3.md`   | `docs/gates/G3.passed.json`   | mixed (ADR-0007): CI na `main` 45489734328, deploy 45489734491, external-scan 45492236610, alert-drill 45494553367, restore-test 45502801764, raport `G3/rebuild-20261125T105824Z.log` |
+| G4p    | `docs/gates/G4p.md`  | `docs/gates/G4p.passed.json`  | mixed (bramka pracy, ADR-0008): CI na `main` 45973429769, data-report 45981882350 (staging: 40/40 instrumentów, kompletność 100%, 0 luk bez opisu)                                     |
+| G5p    | `docs/gates/G5p.md`  | `docs/gates/G5p.passed.json`  | CI na `main`, przebieg 46187736257 (po audycie E5; pierwszy dowód 46053939823) (bramka pracy, ADR-0008; `database` na Timescale i Valkey w CI)                                         |
+| G6p    | `docs/gates/G6p.md`  | `docs/gates/G6p.passed.json`  | CI na `main`, przebieg 46269778815 (bramka pracy, ADR-0008)                                                                                                                            |
+| G7p    | `docs/gates/G7p.md`  | `docs/gates/G7p.passed.json`  | mixed (bramka pracy, ADR-0008): CI na `main` 46767040977, agents-report 46767124918                                                                                                    |
+| G8p    | `docs/gates/G8p.md`  | `docs/gates/G8p.passed.json`  | mixed (bramka pracy, ADR-0008): CI na `main` 47086157573, ml-report 47093743896                                                                                                        |
+| G9p    | `docs/gates/G9p.md`  | `docs/gates/G9p.passed.json`  | mixed (bramka pracy, ADR-0008): CI na `main` 47540268415, ml-report 47540276714 (job `fusion-report`; po trzecim audycie E9)                                                           |
+| G11p   | `docs/gates/G11p.md` | `docs/gates/G11p.passed.json` | CI na `main`, przebieg 47471410939 (bramka pracy, ADR-0008)                                                                                                                            |
 
 ### Jak bramki są egzekwowane
 

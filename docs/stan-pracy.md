@@ -63,8 +63,17 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   zamknięcia; mutacje poprawek 15/16 (1 równoważna, kod uproszczony).
   **#190**: limit czasu joba testów 30 min (po #189 job „3 testy” przekroczył 20 min przy
   zielonych testach, `ci-ok` czerwone, wdrożenie wstrzymane).
-  `deploy-staging` zielone po #186, #188 i #190. **NIESPRAWDZONE:** `POST /v1/backtests`
-  na prawdziwych danych staging (wywołanie z poza sesji; D9: poza dowodem).
+  `deploy-staging` zielone po #186, #188 i #190. `POST /v1/backtests` na staging
+  sprawdzony z sesji w chmurze (`curl`, poza dowodem, D9): BTC 1096 dni, 3 strategie, 200
+  w 1,5–1,8 s (`G11p.md`); drugi audyt przeliczył 6 przebiegów na staging niezależnie ze
+  świec API (zgodne do 1,2e-14).
+  **Drugi audyt 05.12.2026** (prośba właściciela, niezależny agent,
+  `docs/recenzje/E11-audyt-2.md`): DO POPRAWY, G11p zostaje zaliczona; bez ustaleń
+  poważnych, 10 drobnych i 6 uwag; 11 istotnych mutacji przeżyło na granicach. Poprawki
+  zaakceptowane przez właściciela: PR `claude/E11-audyt-2-poprawki` (testy granic,
+  pełna godzina UTC w dowolnej strefie, połączenie bez przygotowanych zapytań, podział
+  braków w uwadze, dokumentacja; karta E11, D15), zgłoszenia `tech-debt` #196–#198; po
+  scaleniu odświeżony dowód G11p.
   **Czeka na właściciela (opcjonalnie):** reguła limitu w Cloudflare dla
   `POST /v1/backtests` (D13: na razie bez niej).
 

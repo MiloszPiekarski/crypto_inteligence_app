@@ -1171,7 +1171,12 @@ E11”). Każdą decyzję właściciel może zmienić; zmiana = nowy wpis z dat�
    `test_ema_strategy_uses_features_ema` pilnuje równości z `features.api.ema_values`
    (ta sama funkcja `_ema` co cechy). Historia przed początkiem testu: 10 okresów wolnej EMA
    (udział wartości startowej < e^−20). Domyślnie 12/26 (konwencja MACD); wejście przy
-   przecięciu od dołu, wyjście przy przecięciu od góry.
+   przecięciu od dołu, wyjście przy przecięciu od góry. Ograniczenie (drugi audyt E11, U6):
+   równość dotyczy danych bez luk. Cechy `fs-1p` liczą EMA osobno dla każdego ciągłego
+   odcinka (nic sprzed luki), a strategia liczy ją przez lukę, jak gdyby świece następowały
+   po sobie. Restart EMA po każdej luce wyłączałby strategię na 10 okresów wolnej EMA (260 h
+   przy 12/26), więc zostaje liczenie przez lukę; luki są w wyniku (`missing_bars`
+   i uwaga), a na staging BTC i APT nie mają luk w zakresie (G4p).
 5. **D5, strategia oceny E9:** oceny 24 h (`horizon = 1d`) znane w chwili t: `as_of ≤ t`
    i zapis (`created_at`) ≤ t, nie starsze niż 2 h (reguła API E9, drugi audyt E9);
    najnowsza = największe `as_of`, przy remisie później zapisana. Wejście przy
@@ -1188,11 +1193,15 @@ E11”). Każdą decyzję właściciel może zmienić; zmiana = nowy wpis z dat�
    udział świec z pozycją po wypełnieniach na otwarciu; porównanie z kup-i-trzymaj z tymi
    samymi kosztami.
 7. **D7, odstępstwo od tabeli testów (empyrical):** tabela testów E11 wskazuje bibliotekę
-   empyrical; nie dodajemy jej. Uzasadnienie: biblioteka bez aktywnego utrzymania (fork
-   empyrical-reloaded), nowa zależność tylko do testów z zależnością od pandas, a kryterium
+   empyrical; nie dodajemy jej. Uzasadnienie: nowa zależność tylko do testów (fork
+   empyrical-reloaded, wydania 0.7.1–0.7.3 w październiku i listopadzie 2026) z zależnością
+   od pandas, a kryterium
    G11p („metryki zgodne ze wzorami na znanych seriach do 1e-6”) spełnia porównanie
    z rachunkiem ręcznym (liczby wpisane w test), ułamkami dokładnymi (`Fraction`),
-   `statistics` i numpy. Wzory empyrical są przepisane w teście i w `metody.md`.
+   `statistics` i numpy. Wzory empyrical są przepisane w teście i w `metody.md`. Drugi audyt
+   E11 porównał metryki silnika z empyrical-reloaded 0.7.3 na 60 przebiegach (maks. różnica
+   względna 2,2e-14, `docs/recenzje/E11-audyt-2.md`). Wcześniejsze uzasadnienie „bez
+   aktywnego utrzymania” było nieprawdziwe (poprawione po drugim audycie, U5).
 8. **D8, point-in-time:** silnik czyta świece przez `MarketView(as_of = koniec testu)` bez
    `known_at`: historia świec od 2023 r. została wczytana zbiorczo w listopadzie 2026 r.,
    więc warunek `ingested_at ≤ as_of` dałby pusty widok (ograniczenie `ingested_at` z E4,
@@ -1213,7 +1222,8 @@ E11”). Każdą decyzję właściciel może zmienić; zmiana = nowy wpis z dat�
 11. **D11, szczegóły endpointu (PR 2, 05.12.2026):** limit ciała 4096 B (zapytanie ma
     kilkaset bajtów; 413 także bez `Content-Length`); 2 backtesty naraz i `Retry-After: 10`;
     przekroczenie 10 s = 503; brak świec w zakresie = 422, a luki są tylko opisane w wyniku
-    (`missing_bars` i uwaga); krzywa dziennie od 91 dni. Opis i tabela decyzji:
+    (`missing_bars` i uwaga); krzywa dziennie, gdy zakres jest dłuższy niż 90 dni (od 90 dni
+    i 1 h). Opis i tabela decyzji:
     `docs/praca/api.md`, sekcja 5b; zagrożenia: `docs/architektura/stride.md` (D, I).
 12. **D12, kontrakt konfiguracji:** `type` strategii jest wymagany w schemacie JSON (w Pythonie
     ma wartość domyślną; Schemathesis wykazał, że bez tego OpenAPI dopuszczał ciało
@@ -1240,6 +1250,22 @@ E11”). Każdą decyzję właściciel może zmienić; zmiana = nowy wpis z dat�
     silnika. Dziś są tylko 3 wbudowane strategie i nie ma kodu użytkownika (konfiguracja
     JSON), więc to nie jest luka; w produkcie (E11a, pełny DSL) strategie w osobnym procesie
     albo przegląd z zakazem introspekcji.
+15. **D15, drugi audyt E11 (05.12.2026, prośba właściciela, `docs/recenzje/E11-audyt-2.md`;
+    werdykt DO POPRAWY, G11p zaliczona; poprawki zaakceptowane przez właściciela
+    05.12.2026):** (U12) etap ma więcej PR-ów niż 1–3 z trybu ścieżki pracy: PR 4 (#190,
+    limit czasu joba testów; czerwone `ci-ok` na `main` blokowało wdrożenie) i PR poprawek
+    drugiego audytu (prośba właściciela), oba poza planem D1; dowody G11p w małych PR-ach.
+    (U7) `start` i `end` muszą być pełną godziną w UTC, w dowolnej strefie zapisu
+    (05:30+05:30 = 00:00 UTC jest przyjmowane). (U11) połączenie backtestu nie przygotowuje
+    zapytań (`prepare_threshold=None`): plan zawsze dla konkretnych granic czasu, więc
+    Timescale pomija fragmenty spoza zakresu. (U13) uwaga o brakach rozdziela godziny przed
+    pierwszą świecą w bazie, luki w okresie z danymi i godziny po ostatniej świecy (pole
+    `missing_bars` bez zmian). (U1, U2, U8–U10) testy granic z obu stron i wiersze, które
+    odrzucają (dokładne dotknięcie SL/TP, 1096 dni + 1 h, rozgrzewka − 1, ciało 4096 B
+    z `Content-Length` i 4097 B, równe EMA w pozycji, świece innego kwotowania, ocena
+    przedatowana, CAGR przy luce, profit factor przy samych stratach). (U15, U16) zgłoszenia
+    `tech-debt` poza E11. Obsługa wszystkich ustaleń: `docs/gates/G11p.md`, sekcja „Drugi
+    audyt E11”.
 
 ### Zakres prac
 

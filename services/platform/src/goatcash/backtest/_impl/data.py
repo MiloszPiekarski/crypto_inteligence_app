@@ -237,6 +237,10 @@ class PostgresBacktestData:
                 dsn,
                 autocommit=True,
                 connect_timeout=5,
+                # bez przygotowanych zapytań: plan zawsze dla konkretnych granic czasu, więc
+                # Timescale pomija fragmenty spoza zakresu (plan ogólny skanuje wszystkie;
+                # psycopg przygotowuje zapytanie po 5 wykonaniach; drugi audyt E11, U11)
+                prepare_threshold=None,
                 options="-c default_transaction_read_only=on"
                 f" -c statement_timeout={STATEMENT_TIMEOUT_MS}",
             )
