@@ -1,62 +1,94 @@
-# Kinowy frontend GoatCash: wizja „Mennica Prawdopodobieństwa”
+# Kinowy frontend GoatCash: wizja „Grań”
 
-Stan: **wizja zaakceptowana przez właściciela 06.12.2026** („tak”). Prace poza ścieżką pracy
-inżynierskiej (ADR-0008): osobna gałąź, bez scalania do `main` przed akceptacją właściciela;
-zmiana kodu objętego G12p wymaga ponownego przejścia bramki i decyzji zapisanej w roadmapie.
-Pełne wymagania właściciela: prompt „ZADANIE: Kinowy frontend premium dla GoatCash”
-(06.12.2026) — streszczenie w sekcji „Wymagania” niżej.
+Stan: **wizja zaakceptowana przez właściciela 06.12.2026** („Tak, akceptuję”). Zastępuje
+wcześniejszą wizję „Mennica Prawdopodobieństwa” (zaakceptowaną tego samego dnia), bo nowy
+brief właściciela zmienił wymagania: fotorealistyczne sceny z Higgsfield, złoto tylko jako
+akcent, świat opowiadający historię danych (giełdy → agenci → informacja zwrotna), góry
+dozwolone, jeśli są piękne, realistyczne i lekkie. Poprzednia wersja pliku jest w historii gita.
 
-## Zasada przewodnia
-
-**Każda cząstka to jeden możliwy scenariusz.** Gęstość = prawdopodobieństwo. Cząstki to
-złoty pył w kolorach logo. Ruch zawsze tłumaczy dane z API; żadnych wymyślonych liczb.
+Prace poza ścieżką pracy inżynierskiej (ADR-0008): gałąź `claude/frontend-kinowy`, bez
+scalania do `main` przed akceptacją właściciela; zmiana kodu objętego G12p wymaga ponownego
+przejścia bramki i decyzji zapisanej w roadmapie. Funkcje, dane, obliczenia i API bez zmian.
 
 ## Świat
 
-Ogromna, mroczna mennica: czarny kamień, szczotkowane złoto, prasy, taśmy z monetami,
-kanały złotego pyłu łączące hale. Bez nieba, bez gór, bez low-poly. Zmiana zakładki = lot
-kamery wzdłuż kanału do kolejnej hali; ekran rozpada się na pył, pył leci kanałem i składa
-się w nowy ekran (ok. 1 s, do pominięcia kliknięciem, dane ładowane w tle).
+Fotorealistyczne pasmo górskie o niebieskiej godzinie, ponad chmurami: granit, śnieg, mgła
+w dolinach, zimne światło i promienie. Na grani stacja obserwacyjna z ciemnego szkła i stali.
+Koza z logo jest stąd; wykresy cen przypominają grzbiety, ale gór nie wyginamy w świece.
+Paleta: grafit, nocny granat, lód, mgła; **złoto tylko jako akcent** (koza, aktywna wartość,
+kursor). Typografia: duży szeryf w nagłówkach + czysty sans w danych, dużo powietrza; dane
+w szklanych panelach wtopionych w scenę.
 
-| Zakładka              | Miejsce        | Co pokazuje ruch                                                                                         |
-| --------------------- | -------------- | -------------------------------------------------------------------------------------------------------- |
-| Wejście (intro)       | Brama          | pył składa się w kozę z logo, próbkowaną z `apps/web/public/logo.png` (kształt i kolory 1:1)              |
-| Przegląd rynku        | Hala Główna    | aktywo = strumień: kierunek i tempo = zwrot, wzburzenie = zmienność, światło hali = reżim rynku          |
-| Strona aktywa         | Komora Prognozy | stożek prognozy jako wachlarz pyłu w czasie; gęstość = prawdopodobieństwo (kwantyle z API)              |
-| Laboratorium          | Probiernia     | backtest: pył przez historię rysuje krzywą kapitału; koszty widoczne jako ubytek strumienia               |
-| Metody i wiarygodność | Sala Wag       | agenci ważeni względem bazy; brak przewagi = waga w równowadze, uczciwie widoczne                          |
+## Historia apki opowiadana przez świat
+
+1. **Dane są dostarczane:** doliną płyną w górę dwie smugi światła, OKX i Bybit
+   (`goatcash.marketdata`: adaptery OKX i Bybit, świece 1 h). Co godzinę do stacji dociera
+   puls; przy nim czas ostatniej świecy z API.
+2. **Agenci analizują:** w stacji kilka przyrządów, jeden na agenta, podpisanych nazwą z API.
+3. **Informacja zwrotna = pogoda na rynku:** reżim z API to pogoda w scenie (trend w górę:
+   przejrzyście; trend w dół: mrok; konsolidacja: mgła; wysoka zmienność: wiatr; kryzys:
+   burza); ryzyko = siła wiatru; zmienność = ruch chmur; pewność prognozy = widoczność.
+
+## Miejsca (zakładki)
+
+| Zakładka              | Miejsce           | Co niesie ruch (tylko dane z API)                                                                                                           |
+| --------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Wejście (intro)       | Nad chmurami      | z cząstek składa się koza z `apps/web/public/logo.png` (kształt i kolory 1:1), potem rozwiewa się jak śnieg, kamera przelatuje przez chmury |
+| Przegląd rynku        | Panorama grani    | pogoda = reżim BTC; pulsy danych; tabela 20 par w szklanym panelu                                                                           |
+| Strona aktywa         | Obserwatorium     | stożek prognozy jako wachlarz mgły i światła; gęstość = prawdopodobieństwo (kwantyle)                                                       |
+| Laboratorium          | Stół reliefowy    | teren z historii cen, trasa strategii = krzywa kapitału, koszty = ubytek trasy                                                              |
+| Metody i wiarygodność | Stacja kalibracji | prognozy agentów wobec bazy; brak przewagi widać uczciwie                                                                                   |
+
+**Ruch:** zmiana zakładki = widok rozpada się w chmurę cząstek, kamera leci nad pasmem do
+kolejnego miejsca, cząstki składają się w nowy widok (ok. 1 s, do pominięcia kliknięciem,
+dane ładowane w tle). Po dotarciu do zakładki spokój: powolna mgła i lekka paralaksa za myszą.
 
 ## Podział pracy grafiki
 
-- Higgsfield: wyłącznie sceneria (hale, kanały, tekstury, tła, pętle wideo). Każda generacja
-  płatna kredytami: przed nią liczba assetów i koszt, zgoda właściciela.
-- Kod (WebGL, cząstki, wykresy): wszystko, co niesie informację.
-- Dane na pierwszym planie w czytelnych panelach: te same liczby, tabele, wykresy,
-  formularze i zastrzeżenia (baner porady, „metody nie biją bazy”) co dotąd.
+- Higgsfield: fotorealistyczne sceny, warianty pogody (5 reżimów z API = 5 wariantów tej
+  samej sceny), przeloty kamery (wideo), pętle. Przed każdą generacją: liczba assetów
+  i koszt w kredytach, zgoda właściciela.
+- Kod (WebGL, cząstki, wykresy): wszystko, co niesie informację, nad fotorealistycznym tłem.
+- Dane na pierwszym planie: te same liczby, tabele, wykresy, formularze i zastrzeżenia
+  (baner porady, „metody nie biją bazy”) co dotąd.
 
-## Wymagania (streszczenie promptu właściciela)
+## Wymagania (streszczenie briefu właściciela, 06.12.2026)
 
-- Poziom premium/kinowy (referencje: Emons, Axle), ciemny klimat; diametralnie lepiej niż
-  obecny dashboard.
-- Nie: low-poly, nocny świat z górami, kolaż pomysłów, cząstki w przypadkowe kształty
-  („choinki”), efekty bez związku z danymi, temat niezwiązany z apką.
+- Poziom premium/kinowy jak strony z Higgsfield (screeny właściciela), ciemny klimat.
+- Nie: prymitywne bryły, low-poly, pusta czerń z siatką, naciągane metafory, składanka
+  pomysłów, cząstki w przypadkowe kształty, ozdoby bez związku z danymi, za dużo złota,
+  „biedny” efekt (kilka linii i kropek), cięte przejścia.
 - Używalność jak dotąd; WCAG (kontrast, klawiatura, focus); 60 fps na laptopie; szybkie
-  pierwsze wczytanie; mobile; `prefers-reduced-motion` = wersja spokojna premium; bez WebGL
-  lżejsza wersja z pełnymi danymi.
-- Narzędzia: Higgsfield, 21st.dev (komponenty shadcn), HyperFrames (nagrania), GetLayers
-  i Prompts Library (do ustalenia, jakie dokładnie produkty), model Fable 5.2.
-- Sposób pracy: (1) wizja — ten plik; (2) prototyp: intro z kozą + jeden ekran
-  z przejściem cząstkowym do drugiego, nagranie i zrzuty, **STOP do OK właściciela**;
-  (3) zakładka po zakładce, po każdej nagranie i zrzuty; (4) pełne nagranie desktop
-  i mobile + potwierdzenie, że wszystkie funkcje działają.
+  pierwsze wczytanie; mobile; `prefers-reduced-motion` = wersja spokojna premium; bez
+  WebGL lżejsza wersja z pełnymi danymi.
+- Narzędzia: Higgsfield, GetLayers (MCP), Prompts Library, 21st.dev (shadcn), HyperFrames.
+- Sposób pracy: (1) wizja — ten plik; (2) prototyp: intro z kozą + jeden ekran z przejściem
+  cząstkowym do drugiego, nagranie i zrzuty, **STOP do OK właściciela**; (3) zakładka po
+  zakładce, po każdej nagranie i zrzuty; (4) pełne nagranie desktop i mobile + potwierdzenie,
+  że wszystkie funkcje działają.
 
-## Ryzyka powiedziane wprost (06.12.2026)
+## Ryzyka i ograniczenia powiedziane wprost (06.12.2026)
 
-- Poziom Emons/Axle to zwykle studio z artystami 3D; realna droga: prerenderowana sceneria
-  (Higgsfield) + cząstki WebGL. Czy osiąga ten poziom, rozstrzyga prototyp.
-- Długi przelot kamery przy każdej zakładce koliduje z szybką pracą: przejście ok. 1 s,
-  do pominięcia.
-- HyperFrames: do sprawdzenia, czy nagrywa działającą apkę; jeśli nie, nagrania Playwrightem
-  (powiedziane wprost).
-- Prototyp działa w sesji Claude Code na Macu właściciela (logowania OAuth Higgsfield,
-  21st.dev, GetLayers wymagają przeglądarki; w sesji w chmurze niemożliwe).
+1. Fotorealizm z Higgsfield to obrazy i wideo przygotowane wcześniej, nie scena 3D liczona
+   na żywo; wideo nie zmienia się w locie od danych. To, co niesie dane, jest warstwą kodu
+   nad tłem; pogoda = gotowe warianty sceny wybierane reżimem z API.
+2. 60 fps i szybkie wczytanie a ciężkie wideo: pierwsza wczytuje się scena startowa,
+   przeloty w tle; na telefonie zdjęcia z przenikaniem; przy `prefers-reduced-motion` bez
+   cząstek.
+3. Higgsfield: konto na okresie próbnym, CLI odrzuca generację
+   (`only_mcp_usage_on_trial_is_available`); podłączony konektor tylko czyta (saldo 160
+   kredytów, plan ultra). Generacja wymaga pełnego konektora `https://mcp.higgsfield.ai/mcp`
+   dodanego przez właściciela. Budżet (szacunek): prototyp ok. 65 kredytów, cała apka ok.
+   150–170.
+4. GetLayers MCP wymaga planu Full Stack (169 USD jednorazowo); regulamin zakazuje
+   rozpowszechniania ich plików źródłowych, a repo jest publiczne (AGPL): wzorce i prompty
+   tak, ich kod w repo nie.
+5. „Prompts Library”: produkt do ustalenia z właścicielem (najbliżej: biblioteka promptów
+   GetLayers).
+6. 21st.dev: plan darmowy 2 komponenty dziennie, Builder 6 USD/mies. (rocznie) albo
+   8 USD/mies. (kwartalnie); klucz API tylko jako zmienna środowiskowa `API_KEY_21ST`
+   u właściciela; komponenty wymagają Tailwinda i shadcn; licencja każdego komponentu
+   sprawdzana osobno.
+7. HyperFrames renderuje własne kompozycje HTML z wstrzymanej osi czasu, nie nagrywa
+   działającej aplikacji. Nagranie: aplikacja ma tryb zegara sterowanego z zewnątrz,
+   Playwright zapisuje klatka po klatce prawdziwe ekrany, HyperFrames składa z nich film.
