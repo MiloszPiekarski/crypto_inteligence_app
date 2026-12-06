@@ -341,9 +341,10 @@
 }
 
 /* Jeden obrót po wejściu na stronę (audyt E12b, nr 18): moneta kręcąca się bez przerwy
-   nie niosła informacji, gdy „blisko rzutu monetą” miały wszystkie aktywa. */
+   nie niosła informacji, gdy „blisko rzutu monetą” miały wszystkie aktywa. Obrót 1,2 s,
+   bo animacje wejścia trwają najwyżej 1,5 s (D6; drugi audyt E12b, U5: było 3,2 s). */
 .moneta--rzut .moneta__krazek {
-  animation: rzut 3.2s linear 1;
+  animation: rzut 1.2s ease-in-out 1;
 }
 
 @keyframes rzut {
@@ -571,8 +572,9 @@
   left: var(--x);
   bottom: 0;
   margin-left: -17px;
-  animation: bieg 1.1s ease-out both;
-  animation-delay: calc(var(--i) * 90ms);
+  /* 7 torów: 0,9 s + 6 × 70 ms = 1,32 s, w limicie 1,5 s z D6 (drugi audyt E12b, U5) */
+  animation: bieg 0.9s ease-out both;
+  animation-delay: calc(var(--i) * 70ms);
 }
 
 .wyscig__nie-dotyczy {

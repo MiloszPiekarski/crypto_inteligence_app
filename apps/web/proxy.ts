@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { BEZ_TRASY, zlyAdresAktywa } from "@/lib/adresy";
 import { contentSecurityPolicy } from "@/lib/csp";
 
 // Nagłówek CSP z jednorazowym nonce na każde żądanie strony (Next.js: plik `proxy.ts`).
@@ -8,7 +9,11 @@ export function proxy(request: NextRequest) {
   const headers = new Headers(request.headers);
   headers.set("x-nonce", nonce);
   headers.set("Content-Security-Policy", csp);
-  const response = NextResponse.next({ request: { headers } });
+  // `/aktywa/abc`: 404 z kodem 404 przed strumieniowaniem strony (drugi audyt E12b, U14);
+  // strona aktywa z UUID, którego nie ma w API, nadal daje 200 z `noindex` (D12)
+  const response = zlyAdresAktywa(request.nextUrl.pathname)
+    ? NextResponse.rewrite(new URL(BEZ_TRASY, request.url), { request: { headers } })
+    : NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", csp);
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");

@@ -77,7 +77,12 @@ test("Z2: co mówią agenci o tym aktywie i dlaczego", async ({ page }) => {
   // „Dlaczego?” rozwija fakty, warunek unieważnienia i czasy
   const trend = page.getByTestId("agent-trend");
   await expect(trend).toContainText("Szansa wzrostu w 24 h według tego agenta: 53%.");
-  await expect(trend).toContainText("Trafność w historii (test historyczny): Brier 0,250");
+  await expect(trend).toContainText(
+    "Trafność w historii (test historyczny, n = 21 277): Brier 0,250",
+  );
+  await expect(trend).toContainText(
+    "Trafność na żywo (prognozy rozliczone na żywo, n = 60): Brier 0,254",
+  );
   await expect(trend.getByText("Siła trendu ADX 14 (0–100)")).toBeHidden();
   await trend.getByText("Dlaczego?").click();
   await expect(trend.getByText("Siła trendu ADX 14 (0–100)")).toBeVisible();
@@ -204,10 +209,19 @@ test("backtest: błąd API (RFC 9457), strategia bez transakcji", async ({ page 
   await otworzLaboratorium(page);
   await page.getByRole("button", { name: "Uruchom test na historii" }).click();
   const blad = page.locator('[data-stan="blad"]');
-  await expect(blad).toContainText("Test na historii: Brak danych w wybranym okresie");
-  await expect(blad).toContainText("W wybranym okresie nie ma świec dla tego aktywa.");
+  await expect(blad).toContainText("Test na historii: Niepoprawne parametry zapytania");
+  await expect(blad).toContainText("Brak świec referencyjnych aktywa w zakresie testu.");
   await expect(blad).toContainText("Dane są dostępne od 01.01.2023.");
   await zapiszTekst(page, "z4-laboratorium-blad");
+
+  // 503 (2 backtesty naraz): bez dopisku o zakresie danych, który sugerowałby złą przyczynę
+  // (drugi audyt E12b, U15)
+  await scenariusz("backtest-zajety");
+  await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  await expect(blad).toContainText("Test na historii: Usługa chwilowo niedostępna");
+  await expect(blad).toContainText("Trwają już 2 backtesty; ponowna próba możliwa za 10 s.");
+  await expect(blad).toContainText("Test można uruchomić ponownie za chwilę.");
+  await expect(blad).not.toContainText("Dane są dostępne od 01.01.2023.");
 
   await scenariusz("backtest-bez-transakcji");
   await page.getByLabel("Sygnał oceny łącznej").check();

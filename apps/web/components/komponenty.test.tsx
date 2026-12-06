@@ -3,7 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { BanerPorady, TEKST_PORADY } from "@/components/BanerPorady";
 import { GranRynku, szczyty } from "@/components/GranRynku";
-import { blokTrafnosci, KartaAgenta, porownanieBriera } from "@/components/KartaAgenta";
+import {
+  blokiTrafnosci,
+  blokTrafnosci,
+  KartaAgenta,
+  porownanieBriera,
+} from "@/components/KartaAgenta";
 import { KartaOceny } from "@/components/KartaOceny";
 import { KartyPodsumowania } from "@/components/KartyPodsumowania";
 import { KomunikatOstrzegawczy } from "@/components/KomunikatOstrzegawczy";
@@ -11,7 +16,7 @@ import { KozaRezimu } from "@/components/KozaRezimu";
 import { LinaAgentow, poziomyPodpisow, zakresLiny } from "@/components/LinaAgentow";
 import { PasekRyzyka } from "@/components/PasekRyzyka";
 import { StanBledu, StanBrakDanych, StanLadowania, StanPusty } from "@/components/Stany";
-import { Stopka, ZRODLA_DANYCH } from "@/components/Stopka";
+import { COINGECKO, Stopka, ZRODLA_DANYCH } from "@/components/Stopka";
 import { posortowane, TabelaPrzegladu } from "@/components/TabelaPrzegladu";
 import { KAFLE, KafelMetryki, WynikiTestu } from "@/components/WynikiTestu";
 import { opisPrzewagi, WyscigKoz, zakresToru } from "@/components/WyscigKoz";
@@ -46,11 +51,18 @@ describe("baner porady i stopka", () => {
     ).toBe("/metody");
     expect(within(baner).queryByRole("button")).toBeNull();
   });
-  it("stopka: źródła danych to giełdy; bez atrybucji CoinGecko, bo panel nie używa jego danych", () => {
+  it("stopka: świece z giełd, nazwy aktywów z CoinGecko z atrybucją, bez dopisku o pracy", () => {
     render(<Stopka />);
+    const stopka = screen.getByRole("contentinfo");
     expect(ZRODLA_DANYCH).toEqual(["OKX", "Bybit"]);
-    expect(screen.getByRole("contentinfo").textContent).toContain("OKX i Bybit");
-    expect(screen.getByRole("contentinfo").textContent).not.toMatch(/coingecko/i);
+    expect(stopka.textContent).toContain("OKX i Bybit");
+    // drugi audyt E12b, U3: nazwy aktywów pochodzą z CoinGecko (universe.toml)
+    expect(
+      within(stopka).getByRole("link", { name: "Data by CoinGecko" }).getAttribute("href"),
+    ).toBe(COINGECKO);
+    // decyzja właściciela 06.12.2026: bez dopisku o pracy inżynierskiej
+    expect(stopka.textContent).not.toMatch(/inżynier|politechnik/i);
+    expect(stopka.textContent).toContain("AGPL-3.0");
   });
 });
 
@@ -141,7 +153,11 @@ describe("tabela przeglądu", () => {
     const wiersz = (s: string) =>
       screen.getByRole("link", { name: new RegExp(`^${s}`) }).closest("tr") as HTMLElement;
     expect(wiersz("BTC").textContent?.match(/brak danych/g)).toHaveLength(2);
-    expect(wiersz("ETH").textContent).toContain("Dla tej pary nie ma jeszcze oceny łącznej.");
+    // drugi audyt E12b, U2: API nie odróżnia „nigdy” od „starszej niż 2 h”, więc bez „jeszcze”
+    expect(wiersz("ETH").textContent).toContain(
+      "Brak aktualnej oceny: Nie ma oceny łącznej z ostatnich 2 h.",
+    );
+    expect(wiersz("ETH").textContent).not.toContain("jeszcze");
     expect(wiersz("ETH").textContent?.match(/brak oceny/g)?.length).toBeGreaterThanOrEqual(3);
     expect(wiersz("SOL").className).toContain("wyszarzony");
     expect(wiersz("SOL").textContent).toContain("nieaktualne");
@@ -201,6 +217,16 @@ describe("grań rynku", () => {
     expect(szczyty(wiersze([pozycja("BTC", { change_24h: 0 })], TERAZ))[0]?.wysokosc).toBe(6);
     const { container } = render(<GranRynku wiersze={[]} />);
     expect(container.innerHTML).toBe("");
+  });
+  it("lider bez zmiany (0,00%): „bez zmiany”, nie „najmniejszy spadek” (U17)", () => {
+    const dane = wiersze(
+      [pozycja("BTC", { change_24h: 0.00004 }), pozycja("ETH", { change_24h: -0.02 })],
+      TERAZ,
+    );
+    render(<GranRynku wiersze={dane} />);
+    const opis = screen.getByTestId("gran-szczegoly").textContent ?? "";
+    expect(opis).toContain("bez zmiany, żadna para nie wzrosła");
+    expect(opis).not.toContain("spadek dnia");
   });
 });
 
@@ -273,9 +299,27 @@ describe("karta oceny", () => {
     expect(tekst).toContain("Ostatnie dane: 05.12.2026, 11:00 UTC");
     expect(tekst).not.toContain("52%");
   });
+  it("szansa dokładnie 50%: moneta bez kierunku, nie „spadek” (U17)", () => {
+    const bezKomunikatu = { ...OCENA, p_up: 0.5, messages: [] };
+    const { rerender } = render(
+      <KartaOceny ocena={bezKomunikatu} teraz={TERAZ} liczbaAgentow={5} />,
+    );
+    expect(screen.getByTestId("moneta").dataset.stan).toBe("rzut");
+    rerender(
+      <KartaOceny ocena={{ ...bezKomunikatu, p_up: 0.51 }} teraz={TERAZ} liczbaAgentow={5} />,
+    );
+    expect(screen.getByTestId("moneta").dataset.stan).toBe("wzrost");
+    rerender(
+      <KartaOceny ocena={{ ...bezKomunikatu, p_up: 0.49 }} teraz={TERAZ} liczbaAgentow={5} />,
+    );
+    expect(screen.getByTestId("moneta").dataset.stan).toBe("spadek");
+  });
   it("brak oceny i ocena bez kierunku", () => {
     const { rerender } = render(<KartaOceny ocena={null} teraz={TERAZ} liczbaAgentow={5} />);
-    expect(screen.getByTestId("karta-oceny").textContent).toContain("Brak oceny");
+    const brak = screen.getByTestId("karta-oceny").textContent ?? "";
+    expect(brak).toContain("Brak aktualnej oceny");
+    expect(brak).toContain("Nie ma oceny łącznej z ostatnich 2 h.");
+    expect(brak).not.toContain("jeszcze");
     rerender(<KartaOceny ocena={{ ...OCENA, p_up: null }} teraz={TERAZ} liczbaAgentow={5} />);
     expect(screen.getByTestId("karta-oceny").textContent).toContain("Brak oceny kierunku");
     expect(screen.queryByTestId("moneta")).toBeNull();
@@ -326,8 +370,14 @@ describe("karta agenta", () => {
     );
     const karta = screen.getByTestId("agent-trend");
     expect(karta.textContent).toContain("Szansa wzrostu w 24 h według tego agenta: 53%.");
+    // D17 (drugi audyt E12b, U4): oba źródła z etykietą i liczbą prognoz; na żywo
+    // (Ledger) trend jest gorszy od punktu odniesienia, w teście historycznym prawie remis.
+    // Wartości z metrics-trend.json: (0,24265 − 0,25443) / 0,24265 = −4,86% → „wyższy o 4,9%”
     expect(karta.textContent).toContain(
-      "Brier 0,250 (punkt odniesienia 0,250, Brier wyższy o 0,2%; niżej = lepiej)",
+      "Trafność w historii (test historyczny, n = 21 277): Brier 0,250 (punkt odniesienia 0,250, Brier wyższy o 0,2%; niżej = lepiej)",
+    );
+    expect(karta.textContent).toContain(
+      "Trafność na żywo (prognozy rozliczone na żywo, n = 60): Brier 0,254 (punkt odniesienia 0,243, Brier wyższy o 4,9%; niżej = lepiej)",
     );
     expect(karta.textContent).toContain("Siła trendu ADX 14 (0–100)51,4");
     expect(karta.textContent).toContain("Czas oceny05.12.2026, 11:00 UTC");
@@ -382,7 +432,17 @@ describe("karta agenta", () => {
     expect(ryzyko).toContain("w przedziale 90% mieściło się 89,1% wyników");
     expect(ryzyko).not.toContain("Szansa wzrostu");
   });
-  it("wybór bloku trafności i opis porównania", () => {
+  it("wybór bloków trafności i opis porównania", () => {
+    expect(blokiTrafnosci(null)).toEqual([]);
+    expect(blokiTrafnosci(METRYKI_TREND).map((t) => t.zrodlo)).toEqual([
+      "test historyczny",
+      "prognozy rozliczone na żywo",
+    ]);
+    expect(
+      blokiTrafnosci({ ...METRYKI_TREND, live: { ...METRYKI_TREND.live, enough: false } }).map(
+        (t) => t.zrodlo,
+      ),
+    ).toEqual(["test historyczny"]);
     expect(blokTrafnosci(null)).toBeNull();
     expect(blokTrafnosci(METRYKI_TREND)?.zrodlo).toBe("test historyczny");
     expect(blokTrafnosci({ ...METRYKI_TREND, walk_forward: null })?.zrodlo).toBe(
@@ -392,6 +452,15 @@ describe("karta agenta", () => {
     expect(porownanieBriera(0.26, 0.25)).toBe("Brier wyższy o 4,0%");
     expect(porownanieBriera(0.25, 0.25)).toBe("tak samo jak punkt odniesienia");
     expect(porownanieBriera(0.2500001, 0.25)).toBe("tak samo jak punkt odniesienia");
+    // U8: punkt odniesienia 0, ujemny albo nieskończony: bez dzielenia i bez błędu strony
+    for (const [b, o] of [
+      [0.25, 0],
+      [0.25, -0.1],
+      [Number.NaN, 0.25],
+      [0.25, Number.POSITIVE_INFINITY],
+    ] as const) {
+      expect(porownanieBriera(b, o)).toBe("porównanie niedostępne");
+    }
   });
 });
 
