@@ -7,6 +7,9 @@
  * (test zgodności: `lib/format.test.ts` z wektorami z `scripts/web_format_vectors.py`). */
 
 const MINUS = "−";
+/** NaN albo nieskończoność (np. dzielenie przez 0): tekst zamiast błędu całej strony
+ * (drugi audyt E12b, U8); liczby nie pokazujemy. */
+export const BRAK_LICZBY = "brak danych";
 const NBSP = " ";
 
 /** Zaokrąglenie zapisu dziesiętnego (np. "-12.3450") do `digits` miejsc, połówki do parzystej. */
@@ -47,11 +50,13 @@ function poPolsku(zapis: string, grupy: boolean): string {
 
 /** Liczba po polsku, jak `number()` w Pythonie: przecinek, minus U+2212, bez „−0”. */
 export function liczba(x: number, digits: number, grupy = false): string {
+  if (!Number.isFinite(x)) return BRAK_LICZBY;
   return poPolsku(zaokraglijZapis(dokladnyZapis(x), digits), grupy);
 }
 
 /** Ułamek jako procent, jak `percent()` w Pythonie: 0,0321 → „3,2%”. */
 export function procent(x: number, digits = 1): string {
+  if (!Number.isFinite(x)) return BRAK_LICZBY;
   return `${liczba(100 * x, digits)}%`;
 }
 
@@ -73,6 +78,7 @@ export function cena(zapis: string): string {
 }
 
 export function cenaZLiczby(x: number): string {
+  if (!Number.isFinite(x)) return BRAK_LICZBY;
   return cena(dokladnyZapis(x));
 }
 
@@ -80,15 +86,26 @@ const SKALE: [number, string][] = [
   [1e9, "mld"],
   [1e6, "mln"],
   [1e3, "tys."],
+  [1, ""],
 ];
 
-/** Wolumen w skrócie: „1,2 mln”, „512,3 tys.”, poniżej tysiąca bez skrótu. */
+/** Wolumen w skrócie: „1,2 mln”, „512,3 tys.”, poniżej tysiąca bez skrótu. Skala po
+ * zaokrągleniu: 999 950 to „1,0 mln”, nie „1000,0 tys.” (drugi audyt E12b, U17). */
 export function wolumen(zapis: string): string {
   const wartosc = Number(zapis);
-  for (const [prog, nazwa] of SKALE) {
-    if (wartosc >= prog) return `${liczba(wartosc / prog, 1)}${NBSP}${nazwa}`;
-  }
-  return poPolsku(zaokraglijZapis(zapis, 0), true);
+  const zaokraglona = (k: number): string => {
+    const [prog] = SKALE[k] as [number, string];
+    return prog === 1
+      ? zaokraglijZapis(zapis, 0)
+      : zaokraglijZapis(dokladnyZapis(wartosc / prog), 1);
+  };
+  let k = SKALE.findIndex(([prog]) => wartosc >= prog);
+  if (k === -1) k = SKALE.length - 1;
+  if (k > 0 && Number(zaokraglona(k)) >= 1000) k -= 1;
+  const [prog, nazwa] = SKALE[k] as [number, string];
+  return prog === 1
+    ? poPolsku(zaokraglona(k), true)
+    : `${poPolsku(zaokraglona(k), false)}${NBSP}${nazwa}`;
 }
 
 export type Kierunek = "wzrost" | "spadek" | "neutralny";
@@ -97,6 +114,9 @@ const ZNAK: Record<Kierunek, string> = { wzrost: "▲", spadek: "▼", neutralny
 
 /** Zmiana procentowa: kierunek po zaokrągleniu (−0,004% to „bez zmiany”, nie spadek). */
 export function zmiana(x: number, digits = 2): Zmiana {
+  if (!Number.isFinite(x)) {
+    return { kierunek: "neutralny", tekst: BRAK_LICZBY, czytnik: BRAK_LICZBY };
+  }
   const zapis = zaokraglijZapis(dokladnyZapis(100 * x), digits);
   const modul = poPolsku(zapis.replace("-", ""), true);
   const zero = Number(zapis) === 0;

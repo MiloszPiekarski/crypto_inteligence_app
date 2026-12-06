@@ -4,10 +4,13 @@ import { KartyPodsumowania } from "@/components/KartyPodsumowania";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { TabelaPrzegladu } from "@/components/TabelaPrzegladu";
 import { pobierzPrzeglad } from "@/lib/api";
+import { pageTitle } from "@/lib/brand";
 import { czasUTC, godzinaUTC, koniecSwiecy } from "@/lib/format";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
 
-export const metadata: Metadata = { title: "Przegląd rynku" };
+// szablon tytułu z layout.tsx nie dotyczy strony w tym samym segmencie (Next.js), więc pełny
+// tytuł z marką wprost (drugi audyt E12b, U14; WCAG 2.4.2)
+export const metadata: Metadata = { title: { absolute: pageTitle("Przegląd rynku") } };
 
 export default async function PrzegladRynku({
   searchParams,

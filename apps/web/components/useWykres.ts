@@ -37,6 +37,8 @@ export function useWykres(opcje: EChartsCoreOption): RefObject<HTMLDivElement | 
     const wykres = init(el, null, { renderer: "svg" });
     const animacja = document.documentElement.dataset.animacje !== "wyl";
     wykres.setOption({ animation: animacja, animationDuration: 700, ...opcje });
+    // stan animacji wykresu dla testu (ECharts animuje w JS, poza document.getAnimations())
+    el.dataset.animacja = String(wykres.getOption().animation);
     const obserwator = new ResizeObserver(() => wykres.resize());
     obserwator.observe(el);
     return () => {

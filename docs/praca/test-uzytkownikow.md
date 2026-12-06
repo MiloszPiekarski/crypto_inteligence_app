@@ -13,7 +13,9 @@ Raport z testu panelu GoatCash z trzema osobami: 4 zadania kluczowe (Z1–Z4,
 **Zasada:** ten raport zawiera wyłącznie dane z prawdziwych sesji przeprowadzonych przez
 właściciela projektu. Asystent nie wpisuje tu wyników, cytatów ani osób, których nie dostał
 od właściciela. Dopóki w pliku są niewypełnione pola szablonu, `make user-test-report-check`
-jest czerwony, a bramka G12p nie przechodzi. Kontrola sprawdza kompletność i rachunki
+jest czerwony. Od decyzji właściciela 05.12.2026 („nie robimy test z 3 osobami”, ADR-0008)
+ten test nie jest częścią bramki G12p (zaliczonej bez niego); kontrola wraca w ścieżce
+produktu. Kontrola sprawdza kompletność i rachunki
 (wynik SUS liczony z odpowiedzi), nie potrafi sprawdzić, czy sesje się odbyły: za to
 odpowiada podpisane niżej oświadczenie.
 

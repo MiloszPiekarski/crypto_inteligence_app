@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 import shutil
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -132,6 +132,55 @@ def test_mutation_fixture_invariants_fail() -> None:
     p = ind["items"][0]
     p["bb_lower"], p["bb_upper"] = p["bb_upper"], p["bb_lower"]
     assert any("wstęgi Bollingera" in e for e in wfc.invariant_errors("i", ind))
+
+
+def _problem(status: int, title: str, detail: str | None = None) -> dict[str, Any]:
+    body: dict[str, Any] = {"type": "about:blank", "title": title, "status": status}
+    return body if detail is None else {**body, "detail": detail}
+
+
+def test_api_problems_are_accepted() -> None:
+    src = wfc._api_source()  # pyright: ignore[reportPrivateUsage]
+    for status, detail in (
+        (404, None),
+        (404, "Brak aktualnej oceny tego aktywa dla horyzontu."),
+        (404, "Nie ma aktywa o tym identyfikatorze."),
+        (503, "Dane rynkowe są chwilowo niedostępne."),
+        (422, "end: najpóźniej ostatnia pełna godzina (2026-12-06T10:00:00+00:00)."),
+        (422, "timeframe: dozwolone wartości: '1h', '4h' albo '1d'"),
+        (422, "limit: wartość co najmniej 1; cursor: tekst najwyżej 200 znaków"),
+        (503, "Trwają już 2 backtesty; ponowna próba możliwa za 10 s."),
+    ):
+        problem = _problem(status, wfc.TITLES[status], detail)
+        assert wfc.problem_errors(status, problem, src) == [], detail
+
+
+def test_mutation_problem_unlike_api_fails() -> None:
+    """Drugi audyt E12b, U2: atrapa miała własne tytuły i treści błędów („Brak oceny”)."""
+    src = wfc._api_source()  # pyright: ignore[reportPrivateUsage]
+    own_title = _problem(404, "Brak oceny", "Brak aktualnej oceny tego aktywa dla horyzontu.")
+    assert "tytuł" in wfc.problem_errors(404, own_title, src)[0]
+    own_detail = _problem(404, "Nie znaleziono", "Dla tego aktywa nie ma jeszcze oceny łącznej.")
+    assert "nie ma w API" in wfc.problem_errors(404, own_detail, src)[0]
+    english = _problem(422, "Niepoprawne parametry zapytania", "limit: Input should be >= 1")
+    assert wfc.problem_errors(422, english, src) != []
+    own_503 = _problem(503, "Usługa chwilowo niedostępna", "Baza danych nie odpowiada.")
+    assert wfc.problem_errors(503, own_503, src) != []
+
+
+def test_mutation_stale_assessment_with_200_fails() -> None:
+    """Drugi audyt E12b, U2: API nie zwraca oceny starszej niż 2 h, atrapa ją zwracała."""
+    assessment = _fixture("assessment-BTC")
+    as_of = datetime.fromisoformat(assessment["as_of"])
+    assert wfc.freshness_errors("getAssessment", assessment, as_of + timedelta(hours=2)) == []
+    late = as_of + timedelta(hours=2, seconds=1)
+    assert "starsza niż 2 h" in wfc.freshness_errors("getAssessment", assessment, late)[0]
+    overview = _fixture("overview")
+    stamps = [i["assessment"]["as_of"] for i in overview["items"] if i["assessment"]]
+    newest = max(datetime.fromisoformat(t) for t in stamps)
+    oldest = min(datetime.fromisoformat(t) for t in stamps)
+    assert wfc.freshness_errors("getMarketOverview", overview, oldest + timedelta(hours=2)) == []
+    assert wfc.freshness_errors("getMarketOverview", overview, newest + timedelta(hours=3))
 
 
 def test_mutation_undescribed_status_or_operation_fails() -> None:

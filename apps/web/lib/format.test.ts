@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  BRAK_LICZBY,
   cena,
+  cenaZLiczby,
   czasTrwania,
   czasUTC,
   dataUTC,
@@ -43,9 +45,17 @@ describe("zaokrąglanie zapisu dziesiętnego", () => {
   ])("%s do %i miejsc = %s", (zapis, digits, wynik) => {
     expect(zaokraglijZapis(zapis, digits)).toBe(wynik);
   });
-  it("odrzuca NaN i nieskończoność zamiast pokazać liczbę", () => {
-    expect(() => liczba(Number.NaN, 2)).toThrow(RangeError);
-    expect(() => liczba(Number.POSITIVE_INFINITY, 2)).toThrow(RangeError);
+  it("NaN i nieskończoność: „brak danych” zamiast liczby i bez błędu strony (U8)", () => {
+    for (const x of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(liczba(x, 2)).toBe(BRAK_LICZBY);
+      expect(procent(x)).toBe(BRAK_LICZBY);
+      expect(cenaZLiczby(x)).toBe(BRAK_LICZBY);
+      expect(zmiana(x)).toEqual({
+        kierunek: "neutralny",
+        tekst: BRAK_LICZBY,
+        czytnik: BRAK_LICZBY,
+      });
+    }
   });
 });
 
@@ -58,11 +68,27 @@ describe("ceny, wolumen, szansa", () => {
     expect(cena("1234567.005")).toBe("1 234 567,00");
     expect(cena("0")).toBe("0,000000");
   });
+  it("cena: liczba miejsc na granicach 1 i 0,01 (drugi audyt E12b, U6: M02, M03)", () => {
+    expect(cena("1")).toBe("1,00");
+    expect(cena("0.9999")).toBe("0,9999");
+    expect(cena("0.01")).toBe("0,0100");
+    expect(cena("0.0099")).toBe("0,009900");
+  });
   it("wolumen w skrócie", () => {
     expect(wolumen("1300000000")).toBe("1,3 mld");
     expect(wolumen("103500000")).toBe("103,5 mln");
     expect(wolumen("47600.4")).toBe("47,6 tys.");
     expect(wolumen("999")).toBe("999");
+    // granice skal (mutacja M04: `>=` → `>`) i skala po zaokrągleniu (drugi audyt E12b, U17)
+    expect(wolumen("1000")).toBe("1,0 tys.");
+    expect(wolumen("1000000")).toBe("1,0 mln");
+    expect(wolumen("1000000000")).toBe("1,0 mld");
+    expect(wolumen("999.6")).toBe("1,0 tys.");
+    expect(wolumen("999.4")).toBe("999");
+    expect(wolumen("999950")).toBe("1,0 mln");
+    expect(wolumen("999949")).toBe("999,9 tys.");
+    expect(wolumen("999999999")).toBe("1,0 mld");
+    expect(wolumen("1300000000000")).toBe("1300,0 mld");
     expect(wolumen("0")).toBe("0");
   });
   it("szansa wzrostu bez miejsc po przecinku", () => {

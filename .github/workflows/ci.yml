@@ -170,14 +170,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # E12b: obraz panelu (proces web) ma Dockerfile w apps/web.
+        # E12b: obraz panelu (proces web) ma Dockerfile w apps/web. Panel jest wystawiony do
+        # internetu, więc jego obraz ma 0 podatności HIGH i CRITICAL (z poprawką); pozostałe
+        # obrazy: 0 CRITICAL (drugi audyt E12b, U7).
         include:
           - service: platform
             dockerfile: services/platform/Dockerfile
+            severity: CRITICAL
           - service: executor
             dockerfile: services/executor/Dockerfile
+            severity: CRITICAL
           - service: web
             dockerfile: apps/web/Dockerfile
+            severity: HIGH,CRITICAL
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -196,11 +201,11 @@ jobs:
           tags: goatcash-${{ matrix.service }}:scan
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
-      - name: Trivy linux/amd64 (0 podatności krytycznych)
+      - name: Trivy linux/amd64 (0 podatności ${{ matrix.severity }})
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: goatcash-${{ matrix.service }}:scan
-          severity: CRITICAL
+          severity: ${{ matrix.severity }}
           ignore-unfixed: true
           exit-code: "1"
           format: table
@@ -216,11 +221,11 @@ jobs:
           tags: goatcash-${{ matrix.service }}:scan-arm64
           cache-from: type=gha,scope=${{ matrix.service }}-arm64
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}-arm64
-      - name: Trivy linux/arm64 (0 podatności krytycznych)
+      - name: Trivy linux/arm64 (0 podatności ${{ matrix.severity }})
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: goatcash-${{ matrix.service }}:scan-arm64
-          severity: CRITICAL
+          severity: ${{ matrix.severity }}
           ignore-unfixed: true
           exit-code: "1"
           format: table
@@ -282,7 +287,13 @@ jobs:
     name: 8 bramka G${{ matrix.gate }} (${{ matrix.os }})
     needs: [lint, zmiany]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30 # G3: testy Compose i kopii z Dockerem
+    # G3: testy Compose i kopii z Dockerem (30 min). G1 na macOS (drugi audyt E12b, U12): krok
+    # „testy jednostkowe” to cały pytest z pokryciem i Vitest; na macos-15 trwał 909 s
+    # (47506783211, przed E12b) do 1233 s (47553212344), a w tych samych przebiegach pyright
+    # 25 s i 43 s: zwalnia cały runner (ok. 1,4–1,7×), nie tylko nowe testy. Job do 23,0 min
+    # przy limicie 30 to zapas 23% (lekcja E11: ok. 25%); 45 min daje
+    # ok. 50% zapasu tylko temu jobowi (zawieszony job innej bramki nadal kończy się po 30 min).
+    timeout-minutes: ${{ (matrix.gate == '1' && startsWith(matrix.os, 'macos')) && 45 || 30 }}
     env:
       GATE: ${{ matrix.gate }}
     strategy:

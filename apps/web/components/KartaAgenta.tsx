@@ -5,43 +5,53 @@ import { czasUTC, liczba, procent, szansa } from "@/lib/format";
 import { zwrotProsty } from "@/lib/ocena";
 import type { Agent, AgentMetrics, Evidence, MetricsBlock } from "@/lib/typy";
 
-/** Blok metryk do „trafności w historii”: test historyczny (walk-forward), a gdy go nie ma
- * albo ma za mało prognoz, rozliczenia na żywo z Ledgera. */
+/** Blok metryk do plakietki „eksperymentalny”: test historyczny (walk-forward, duża próba),
+ * a gdy go nie ma albo ma za mało prognoz, rozliczenia na żywo z Ledgera. */
 export function blokTrafnosci(
   m: AgentMetrics | null,
 ): { blok: MetricsBlock; zrodlo: string } | null {
-  if (!m) return null;
-  if (m.walk_forward?.enough) return { blok: m.walk_forward, zrodlo: "test historyczny" };
-  if (m.live.enough) return { blok: m.live, zrodlo: "prognozy rozliczone na żywo" };
-  return null;
+  return blokiTrafnosci(m)[0] ?? null;
+}
+
+type ZrodloTrafnosci = { blok: MetricsBlock; zrodlo: string; nazwa: string };
+
+/** Oba źródła trafności, każde z własną etykietą (decyzja D17, drugi audyt E12b, U4): test
+ * historyczny i prognozy rozliczone na żywo w Ledgerze mogą się różnić (np. Brier na żywo
+ * gorszy od punktu odniesienia przy remisie w teście historycznym), więc panel nie wybiera
+ * jednego po cichu. Tylko bloki z wystarczającą liczbą prognoz. */
+export function blokiTrafnosci(m: AgentMetrics | null): ZrodloTrafnosci[] {
+  if (!m) return [];
+  const out: ZrodloTrafnosci[] = [];
+  if (m.walk_forward?.enough) {
+    out.push({ blok: m.walk_forward, zrodlo: "test historyczny", nazwa: "Trafność w historii" });
+  }
+  if (m.live.enough) {
+    out.push({ blok: m.live, zrodlo: "prognozy rozliczone na żywo", nazwa: "Trafność na żywo" });
+  }
+  return out;
 }
 
 /** Brier względem punktu odniesienia (częstość z historii), różnica względna: „Brier niższy
- * o 2,1%” (niżej = lepiej). Tabela Metod podaje różnicę bezwzględną tymi samymi słowami. */
+ * o 2,1%” (niżej = lepiej). Tabela Metod podaje różnicę bezwzględną tymi samymi słowami.
+ * Punkt odniesienia 0 albo wartość nieskończona: bez porównania zamiast błędu strony
+ * (drugi audyt E12b, U8). */
 export function porownanieBriera(brier: number, odniesienie: number): string {
+  if (!Number.isFinite(brier) || !Number.isFinite(odniesienie) || !(odniesienie > 0)) {
+    return "porównanie niedostępne";
+  }
   const roznica = (odniesienie - brier) / odniesienie;
   const tekst = procent(Math.abs(roznica), 1);
   if (tekst === "0,0%") return "tak samo jak punkt odniesienia";
   return roznica > 0 ? `Brier niższy o ${tekst}` : `Brier wyższy o ${tekst}`;
 }
 
-function Trafnosc({ metryki }: { metryki: AgentMetrics | null }) {
-  const t = blokTrafnosci(metryki);
-  if (!t) {
-    const n = metryki?.live.n ?? 0;
-    const min = metryki?.min_settled ?? 30;
-    return (
-      <p className="drugorzedny">
-        Trafność w historii: za mało rozliczonych prognoz ({n}/{min}).
-      </p>
-    );
-  }
-  const { blok, zrodlo } = t;
+function JednaTrafnosc({ t }: { t: ZrodloTrafnosci }) {
+  const { blok, zrodlo, nazwa } = t;
+  const opis = `${nazwa} (${zrodlo}, n = ${liczba(blok.n, 0, true)})`;
   if (blok.brier !== null && blok.brier_baseline_freq !== null) {
     return (
       <p className="drugorzedny">
-        Trafność w historii ({zrodlo}): Brier{" "}
-        <span className="liczby">{liczba(blok.brier, 3)}</span> (punkt odniesienia{" "}
+        {opis}: Brier <span className="liczby">{liczba(blok.brier, 3)}</span> (punkt odniesienia{" "}
         <span className="liczby">{liczba(blok.brier_baseline_freq, 3)}</span>,{" "}
         {porownanieBriera(blok.brier, blok.brier_baseline_freq)}; niżej = lepiej).
       </p>
@@ -50,12 +60,32 @@ function Trafnosc({ metryki }: { metryki: AgentMetrics | null }) {
   if (blok.coverage_90 !== null) {
     return (
       <p className="drugorzedny">
-        Trafność w historii ({zrodlo}): w przedziale 90% mieściło się{" "}
+        {opis}: w przedziale 90% mieściło się{" "}
         <span className="liczby">{procent(blok.coverage_90, 1)}</span> wyników.
       </p>
     );
   }
-  return <p className="drugorzedny">Trafność w historii: brak miary dla tego agenta.</p>;
+  return <p className="drugorzedny">{opis}: brak miary dla tego agenta.</p>;
+}
+
+function Trafnosc({ metryki }: { metryki: AgentMetrics | null }) {
+  const bloki = blokiTrafnosci(metryki);
+  if (bloki.length === 0) {
+    const n = metryki?.live.n ?? 0;
+    const min = metryki?.min_settled ?? 30;
+    return (
+      <p className="drugorzedny">
+        Trafność w historii: za mało rozliczonych prognoz ({n}/{min}).
+      </p>
+    );
+  }
+  return (
+    <div className="stos-maly" data-testid="trafnosc">
+      {bloki.map((t) => (
+        <JednaTrafnosc key={t.zrodlo} t={t} />
+      ))}
+    </div>
+  );
 }
 
 function Wniosek({ d }: { d: Evidence }) {

@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import math
 import random
@@ -248,3 +249,40 @@ def test_brier_by_day_baseline_only_on_agent_keys(monkeypatch: pytest.MonkeyPatc
         )
     ]
     assert len(analysis_router.brier_by_day("trend", none)) == len(series) - 1
+
+
+def test_brier_by_day_day_boundary_and_order() -> None:
+    """Drugi audyt E12b, U6 (A01, A09): prognozy z 23:00 i 00:00 UTC trafiają do swoich dni
+    UTC, a dni są rosnąco także przy rozliczeniach w odwrotnej kolejności."""
+    rows = DATA.settlements(["trend", "baseline_50", "baseline_freq"])
+
+    def shifted(s: Any, delta_ms: int) -> Any:
+        original = s.forecast.key
+        moved_at = original.as_of_ms + delta_ms
+        moved_key = dataclasses.replace(original, as_of_ms=moved_at)
+        return dataclasses.replace(s, forecast=dataclasses.replace(s.forecast, key=moved_key))
+
+    # godziny 0, 6 i 13 → 23:00 dnia poprzedniego, 5:00 i 12:00 (granica dnia w danych)
+    moved = [shifted(s, -HOUR_MS) for s in reversed(rows)]
+    hours = {
+        datetime.fromtimestamp(s.forecast.key.as_of_ms / 1000, UTC).hour
+        for s in moved
+        if s.forecast.key.agent == "trend"
+    }
+    assert 23 in hours
+    assert 0 not in hours
+    epoch = datetime(1970, 1, 1, tzinfo=UTC)
+    expected: dict[str, list[float]] = {}
+    for s in moved:
+        if s.forecast.key.agent != "trend":
+            continue
+        day = (epoch + timedelta(milliseconds=s.forecast.key.as_of_ms)).date().isoformat()
+        y = 1.0 if s.realized_return > 0 else 0.0
+        expected.setdefault(day, []).append((cast(float, s.forecast.p_up) - y) ** 2)
+    series = analysis_router.brier_by_day("trend", moved)
+    assert [p.day for p in series] == sorted(expected)
+    for point in series:
+        assert point.n == len(expected[point.day])
+        assert point.brier == pytest.approx(_mean(expected[point.day]), abs=1e-12)
+    # moc testu: pierwszy dzień ma tylko prognozy 5:00 i 12:00, a ostatni dzień z 23:00
+    assert {p.n for p in series} != {6}

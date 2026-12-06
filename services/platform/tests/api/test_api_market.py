@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, cast
@@ -25,6 +26,7 @@ from hypothesis import strategies as st
 
 from goatcash.http_api.app import create_app
 from goatcash.http_api.cursor import encode
+from goatcash.http_api.errors import FALLBACK, MESSAGES, message
 from goatcash.http_api.market import dec
 from goatcash.marketdata.api import HOUR_MS, RefCandle, asset_public_id
 
@@ -279,6 +281,51 @@ def test_cursor_bound_to_asset_and_timeframe() -> None:
 def test_validation_problem_names_the_parameter() -> None:
     body = assert_problem(get(candles_url("BTC"), timeframe="1m"), 422)
     assert "timeframe" in body["detail"]
+
+
+ENGLISH = re.compile(r"\b(Input|should|Field|required|Extra|inputs|String|valid|decode)\b")
+
+
+@pytest.mark.parametrize(
+    ("url", "params", "detail"),
+    [
+        ("/v1/assets/nie-uuid", {}, "asset_id: niepoprawny identyfikator (UUID)"),
+        (candles_url("BTC"), {}, "timeframe: pole wymagane"),
+        (
+            candles_url("BTC"),
+            {"timeframe": "1m"},
+            "timeframe: dozwolone wartości: '1h', '4h' albo '1d'",
+        ),
+        (candles_url("BTC"), {"timeframe": "1h", "limit": 0}, "limit: wartość co najmniej 1"),
+        (candles_url("BTC"), {"timeframe": "1h", "limit": 201}, "limit: wartość najwyżej 200"),
+        (
+            candles_url("BTC"),
+            {"timeframe": "1h", "limit": "x"},
+            "limit: wartość musi być liczbą całkowitą",
+        ),
+        (
+            candles_url("BTC"),
+            {"timeframe": "1h", "cursor": "x" * 201},
+            "cursor: tekst najwyżej 200 znaków",
+        ),
+    ],
+)
+def test_validation_detail_is_polish(url: str, params: dict[str, Any], detail: str) -> None:
+    """Drugi audyt E12b, U16: panel pokazuje `detail` użytkownikowi, więc bez angielskiego."""
+    body = assert_problem(get(url, **params), 422)
+    assert body["detail"] == detail
+    assert not ENGLISH.search(body["detail"]), body["detail"]
+
+
+def test_validation_message_fallbacks() -> None:
+    assert message({"type": "nieznany_typ", "msg": "Some English text"}) == FALLBACK
+    assert message({"type": "value_error", "msg": "Value error, end musi być po start"}) == (
+        "end musi być po start"
+    )
+    assert message({"type": "greater_than_equal", "msg": "x", "ctx": {}}) == FALLBACK
+    # każdy szablon: bez `ctx` tekst ogólny albo gotowy komunikat, nigdy wyjątek
+    for kind, template in MESSAGES.items():
+        assert message({"type": kind}) in (template, FALLBACK)
 
 
 def test_no_database_configured_gives_503(monkeypatch: pytest.MonkeyPatch) -> None:

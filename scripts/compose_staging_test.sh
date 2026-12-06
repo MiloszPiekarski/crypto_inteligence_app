@@ -120,6 +120,12 @@ grep -Eq "^content-security-policy: .*script-src 'self' 'nonce-[a-z0-9+/=]+' 'st
   || fail "panel: brak CSP z nonce"
 grep -q "^strict-transport-security: max-age=31536000; includesubdomains" <<<"$HEAD" || fail "panel: brak HSTS"
 grep -q "^x-content-type-options: nosniff" <<<"$HEAD" || fail "panel: brak X-Content-Type-Options"
+grep -q "^cross-origin-opener-policy: same-origin" <<<"$HEAD" || fail "panel: brak COOP"
+grep -q "^cross-origin-resource-policy: same-origin" <<<"$HEAD" || fail "panel: brak CORP"
+# drugi audyt E12b, U1: pośrednik (Cloudflare) nie może zmieniać treści strony
+grep -Eq "^cache-control: .*no-store.*, no-transform$" <<<"$HEAD" || fail "panel: Cache-Control bez no-transform"
+H404="$(app_get -o /dev/null -D - "https://app.goatcash.app:$PORT/nie-ma-takiej-strony" | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
+grep -Eq "^cache-control: .*no-transform$" <<<"$H404" || fail "panel: 404 bez no-transform"
 if grep -Eq "^(server|x-powered-by):" <<<"$HEAD"; then fail "panel: nagłówek Server albo X-Powered-By"; fi
 CODE="$(app_get -o /dev/null -w '%{http_code}' "https://app.goatcash.app:$PORT/metody")"
 [ "$CODE" = 200 ] || fail "panel: /metody kod $CODE"

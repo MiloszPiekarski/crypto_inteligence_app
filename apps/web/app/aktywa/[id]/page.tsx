@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { TYTUL_404 } from "@/app/not-found";
 import { KartaAgenta } from "@/components/KartaAgenta";
 import { KartaOceny } from "@/components/KartaOceny";
 import { KomunikatOstrzegawczy } from "@/components/KomunikatOstrzegawczy";
@@ -10,6 +11,7 @@ import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { StozekScenariuszy } from "@/components/StozekScenariuszy";
 import { WykresCeny } from "@/components/WykresCeny";
 import { ZmianaProcentowa } from "@/components/ZmianaProcentowa";
+import { UUID } from "@/lib/adresy";
 import {
   pobierzAgentow,
   pobierzAktywo,
@@ -26,7 +28,6 @@ import { czyAktualna, historiaDoOceny } from "@/lib/ocena";
 import type { Timeframe } from "@/lib/typy";
 import { swieceRosnaco } from "@/lib/wykresy";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const INTERWALY: Timeframe[] = ["1h", "4h", "1d"];
 
 type Props = {
@@ -36,9 +37,11 @@ type Props = {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
-  if (!UUID.test(id)) return { title: "Aktywo" };
+  if (!UUID.test(id)) return { title: TYTUL_404 };
   const aktywo = await pobierzAktywo(id);
-  return { title: aktywo.ok ? `${aktywo.data.symbol} · ${aktywo.data.name}` : "Aktywo" };
+  if (aktywo.ok) return { title: `${aktywo.data.symbol} · ${aktywo.data.name}` };
+  // tytuł zgodny z treścią strony 404 (drugi audyt E12b, U14: był „Aktywo”)
+  return { title: aktywo.blad.status === 404 ? TYTUL_404 : "Aktywo" };
 }
 
 export default async function StronaAktywa({ params, searchParams }: Props) {

@@ -37,7 +37,9 @@ aktualizowana przy domknięciu etapu (✅ tylko z dowodem, ⏳ w toku, ⬜ nie r
 - `gui/` (E12a): persony, zadania kluczowe, architektura informacji, specyfikacja ekranów
   i komponentów, mini design system, makiety lo-fi (SVG) i eksport z Figma Free
   (`gui/eksport/`: PNG lo-fi i hi-fi, PDF design systemu), link do pliku w Figmie.
-- `test-uzytkownikow.md` (E12b): scenariusz, wyniki 3 osób, kwestionariusz SUS i wnioski.
+- `test-uzytkownikow.md` (E12b): scenariusz i kwestionariusz SUS testu z 3 osobami. Wyników
+  nie ma: decyzja właściciela 05.12.2026 „nie robimy test z 3 osobami” (ADR-0008); test
+  nie jest częścią G12p, wraca w ścieżce produktu.
 - Raporty walk-forward (E7, E8, E9): wyniki względem punktów odniesienia, opisane uczciwie,
   także gdy model nie ma przewagi. E7: `docs/gates/G7p.md` (raport kalibracji agentów na
   danych staging) i `services/platform/src/goatcash/agents/config/walkforward.json`. E8:

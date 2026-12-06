@@ -10,21 +10,30 @@ operację używaną przez panel i sprawdza odpowiedź schematem z
 
 from __future__ import annotations
 
+import ast
 import json
+import re
 import socket
 import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
 from jsonschema import Draft202012Validator, FormatChecker
 
+from goatcash.http_api.errors import MESSAGES, TITLES
+
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / "packages" / "contracts" / "openapi" / "openapi.json"
 MOCK = ROOT / "apps" / "web" / "e2e" / "atrapa.mjs"
+API_SRC = ROOT / "services" / "platform" / "src" / "goatcash" / "http_api"
+# API nie zwraca oceny starszej niż 2 h (assessment.MAX_AGE): ani w /assessment, ani w przeglądzie
+MAX_AGE = timedelta(hours=2)
+MIN_TEMPLATE_TEXT = 12  # najmniej znaków stałego tekstu w f-napisie API użytym jako wzorzec
 BTC = "2aa59170-4043-1bce-2e3f-7dec46717990"
 ETH = "5748fec5-6da9-cc4a-d82b-e5065796569c"
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
@@ -39,6 +48,7 @@ SCENARIOS = (
     "backtest-blad",
     "backtest-bez-transakcji",
     "backtest-brak-danych",
+    "backtest-zajety",
 )
 AGENTS = (
     "trend",
@@ -165,6 +175,89 @@ def invariant_errors(operation_id: str, body: Any) -> list[str]:
     return errors
 
 
+def _api_source() -> list[re.Pattern[str]]:
+    """Napisy z kodu tras API jako wzorce: f-napis `f"end: … ({limit})."` daje `end: … (.+)\\.`
+    (sąsiednie literały Python łączy w jeden napis już przy parsowaniu)."""
+    out: list[re.Pattern[str]] = []
+    for f in sorted(API_SRC.glob("*.py")):
+        for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                out.append(re.compile(re.escape(node.value)))
+            elif isinstance(node, ast.JoinedStr):
+                fixed = [
+                    v.value
+                    for v in node.values
+                    if isinstance(v, ast.Constant) and isinstance(v.value, str)
+                ]
+                # f"{loc}: {msg}" pasowałby do wszystkiego: tylko f-napisy z treścią
+                if len("".join(fixed)) < MIN_TEMPLATE_TEXT:
+                    continue
+                parts = [
+                    re.escape(v.value)
+                    if isinstance(v, ast.Constant) and isinstance(v.value, str)
+                    else ".+"
+                    for v in node.values
+                ]
+                out.append(re.compile("".join(parts)))
+    return out
+
+
+def _validation_part(part: str) -> bool:
+    """`pole: komunikat` z tłumaczenia błędów walidacji API (`errors.MESSAGES`)."""
+    if ": " not in part:
+        return False
+    text = part.split(": ", 1)[1]
+    for template in MESSAGES.values():
+        pattern = re.escape(template)
+        pattern = re.sub(r"\\\{[a-z_]+\\\}", ".+", pattern)
+        if re.fullmatch(pattern, text):
+            return True
+    return False
+
+
+def detail_known(detail: str, source: list[re.Pattern[str]]) -> bool:
+    """Treść błędu atrapy pochodzi z API: napis albo f-napis z kodu tras, albo (części po
+    „; ”) tłumaczenie błędów walidacji."""
+    if any(p.fullmatch(detail) for p in source):
+        return True
+    return all(_validation_part(part) for part in detail.split("; "))
+
+
+def problem_errors(status: int, body: Any, source: list[re.Pattern[str]]) -> list[str]:
+    """Drugi audyt E12b, U2: błędy atrapy mają tytuł i treść jak w prawdziwym API."""
+    if status < FIRST_ERROR or not isinstance(body, dict):
+        return []
+    obj = cast(dict[str, Any], body)
+    errors: list[str] = []
+    title = TITLES.get(status)
+    if obj.get("title") != title:
+        errors.append(f"[{status}] tytuł {obj.get('title')!r}, w API {title!r}")
+    detail = obj.get("detail")
+    if detail is not None and not (isinstance(detail, str) and detail_known(detail, source)):
+        errors.append(f"[{status}] treści {detail!r} nie ma w API")
+    return errors
+
+
+def freshness_errors(operation_id: str, body: Any, now: datetime) -> list[str]:
+    """Ocena z kodem 200 nie jest starsza niż 2 h, bo API starszej nie zwraca (U2)."""
+    found: list[Any] = []
+    if operation_id == "getAssessment" and isinstance(body, dict):
+        found.append(cast(dict[str, Any], body).get("as_of"))
+    if operation_id == "getMarketOverview" and isinstance(body, dict):
+        for item in cast(list[Any], cast(dict[str, Any], body).get("items", [])):
+            assessment = cast(dict[str, Any], item).get("assessment")
+            if isinstance(assessment, dict):
+                found.append(cast(dict[str, Any], assessment).get("as_of"))
+    errors: list[str] = []
+    for as_of in found:
+        if not isinstance(as_of, str):
+            continue
+        age = now - datetime.fromisoformat(as_of)
+        if age > MAX_AGE:
+            errors.append(f"{operation_id}: ocena starsza niż 2 h ({as_of}); API jej nie zwraca")
+    return errors
+
+
 def _free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -186,6 +279,7 @@ def run(base: str, spec: dict[str, Any]) -> tuple[list[str], int, set[int]]:
     errors: list[str] = []
     checked = 0
     statuses: set[int] = set()
+    source = _api_source()
     for scenario in SCENARIOS:
         status, _, _ = _request(base, "POST", "/__scenariusz", {"nazwa": scenario})
         if status != OK:
@@ -201,6 +295,13 @@ def run(base: str, spec: dict[str, Any]) -> tuple[list[str], int, set[int]]:
                 f"[{scenario}] {e}" for e in response_errors(spec, operation_id, status, payload)
             )
             errors.extend(f"[{scenario}] {e}" for e in invariant_errors(operation_id, payload))
+            errors.extend(
+                f"[{scenario}] {path} {e}" for e in problem_errors(status, payload, source)
+            )
+            errors.extend(
+                f"[{scenario}] {e}"
+                for e in freshness_errors(operation_id, payload, datetime.now(UTC))
+            )
             checked += 1
     return errors, checked, statuses
 

@@ -177,9 +177,15 @@ export function FormularzStrategii({ aktywa, poczatkowe }: { aktywa: Asset[]; po
             <div className="stos-maly">
               <p className="stan__tytul">Test na historii: {stan.blad.title}</p>
               {stan.blad.detail ? <p>{stan.blad.detail}</p> : null}
-              <p>
-                Dane są dostępne od 01.01.2023. Po zmianie okresu test można uruchomić ponownie.
-              </p>
+              {/* dopisek o zakresie danych tylko przy błędzie parametrów (422); przy 503
+                  i limicie czasu sugerowałby złą przyczynę (drugi audyt E12b, U15) */}
+              {stan.blad.status === 422 ? (
+                <p data-testid="dopisek-zakres">
+                  Dane są dostępne od 01.01.2023. Po zmianie okresu test można uruchomić ponownie.
+                </p>
+              ) : (
+                <p data-testid="dopisek-ponow">Test można uruchomić ponownie za chwilę.</p>
+              )}
             </div>
           </div>
         ) : (

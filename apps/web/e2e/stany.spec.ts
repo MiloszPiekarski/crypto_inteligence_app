@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { BTC, scenariusz, zadaniaApi, zapiszTekst } from "./pomoc";
+import { BTC, otworzWidok, scenariusz, WIDOKI, type Widok, zadaniaApi, zapiszTekst } from "./pomoc";
 
 test.afterAll(async () => scenariusz("dane"));
 
@@ -9,9 +9,7 @@ test("braki części danych: przegląd", async ({ page }) => {
   const wiersze = page.getByTestId("tabela-przegladu").locator("tbody tr");
   await expect(wiersze.filter({ hasText: "brak danych" })).toHaveCount(1);
   await expect(wiersze.filter({ hasText: "nieaktualne" })).toHaveClass(/wiersz--wyszarzony/);
-  await expect(
-    wiersze.filter({ hasText: "Dla tej pary nie ma jeszcze oceny łącznej." }),
-  ).toHaveCount(1);
+  await expect(wiersze.filter({ hasText: "Nie ma oceny łącznej z ostatnich 2 h." })).toHaveCount(1);
   await expect(page.getByTestId("karta-jakosc")).toContainText("18/20");
   await expect(page.getByTestId("gran-rynku")).toContainText(
     "Pary bez danych o zmianie 24 h (poza wykresem): 1.",
@@ -52,7 +50,7 @@ test("brak wszystkich danych", async ({ page }) => {
   await zapiszTekst(page, "stan-pusto-przeglad");
 
   await page.goto(`/aktywa/${BTC}`);
-  await expect(page.getByTestId("karta-oceny")).toContainText("Brak oceny");
+  await expect(page.getByTestId("karta-oceny")).toContainText("Brak aktualnej oceny");
   await expect(page.getByTestId("pasek-ryzyka")).toContainText("Brak oceny ryzyka");
   await expect(
     page.getByText("Dla tego aktywa nie ma jeszcze świec w wybranym interwale."),
@@ -79,13 +77,18 @@ test("agent z za małą liczbą rozliczonych prognoz", async ({ page }) => {
   await zapiszTekst(page, "stan-braki-metody");
 });
 
+// Prawdziwe API przy ocenie starszej niż 2 h odpowiada 404 (przegląd: `assessment: null`),
+// a nie starą oceną z kodem 200 (drugi audyt E12b, U2); tak samo atrapa.
 test("ocena starsza niż 2 h nie jest pokazana jako aktualna", async ({ page }) => {
   await scenariusz("ocena-stara");
   await page.goto(`/aktywa/${BTC}`);
   const ocena = page.getByTestId("karta-oceny");
   await expect(ocena).toContainText("Brak aktualnej oceny");
-  await expect(ocena).toContainText(/Ostatnie dane: \d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC/);
+  await expect(ocena).toContainText(
+    "Nie ma oceny łącznej z ostatnich 2 h. Starszej oceny nie pokazujemy jako aktualnej.",
+  );
   await expect(ocena).not.toContainText("52%");
+  await expect(page.locator('[data-stan="blad"]')).toHaveCount(0);
   await expect(page.getByTestId("pasek-ryzyka")).toContainText("Brak oceny ryzyka");
   await expect(page.getByTestId("komunikaty")).toHaveCount(0);
   await expect(page.getByTestId("stozek")).toHaveCount(0);
@@ -101,7 +104,7 @@ test("błąd API: komunikat z RFC 9457 w miejscu sekcji i ponowienie", async ({ 
     await page.goto(adres);
     const blad = page.locator('[data-stan="blad"]').first();
     await expect(blad).toContainText("Usługa chwilowo niedostępna");
-    await expect(blad).toContainText("Baza danych nie odpowiada.");
+    await expect(blad).toContainText("Dane rynkowe są chwilowo niedostępne.");
   }
   await zapiszTekst(page, "stan-blad");
   await page.goto("/");
@@ -123,13 +126,23 @@ test("ładowanie: szkielet z aria-busy, zanim przyjdą dane", async ({ page }) =
 
 test("nieistniejące aktywo i zły adres: strona 404 z banerem", async ({ page }) => {
   await scenariusz("dane");
-  for (const adres of ["/aktywa/00000000-0000-0000-0000-000000000000", "/aktywa/abc", "/nic"]) {
+  for (const adres of [
+    "/aktywa/00000000-0000-0000-0000-000000000000",
+    "/aktywa/abc",
+    "/aktywa/abc/",
+    "/nic",
+  ]) {
     const odp = await page.goto(adres);
-    // strona aktywa wysyła szkielet ładowania, zanim API odpowie, więc kod 200 jest już
-    // w drodze; Next dodaje wtedy <meta name="robots" content="noindex">
-    if (adres === "/nic") expect(odp?.status(), adres).toBe(404);
-    else
+    // UUID, którego nie ma w API: strona aktywa wysyła szkielet ładowania, zanim API odpowie,
+    // więc kod 200 jest już w drodze; Next dodaje wtedy <meta name="robots" content="noindex">
+    // (D12). Adres bez UUID: 404 z proxy.ts przed strumieniowaniem (drugi audyt E12b, U14).
+    if (adres.includes("0000-0000")) {
       await expect(page.locator('meta[name="robots"][content="noindex"]').first()).toBeAttached();
+    } else {
+      expect(odp?.status(), adres).toBe(404);
+    }
+    expect(odp?.headers()["content-security-policy"], adres).toContain("nonce-");
+    await expect(page).toHaveTitle("Nie ma takiej strony · GoatCash");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nie ma takiej strony");
     await expect(page.getByTestId("baner-porady")).toBeVisible();
   }
@@ -171,4 +184,38 @@ test("kontrola procesu: /zdrowie-panelu odpowiada 200 bez pytania API (healthche
   expect(await odp.text()).toBe("ok\n");
   expect(odp.headers()["cache-control"]).toBe("no-store");
   expect((await zadaniaApi()).length).toBe(przed);
+});
+
+test("tytuły stron: nazwa widoku i marka (WCAG 2.4.2)", async ({ page }) => {
+  // drugi audyt E12b, U14: Przegląd miał tytuł bez marki, 404 aktywa „Aktywo · GoatCash”
+  await scenariusz("dane");
+  for (const [adres, tytul] of [
+    ["/", "Przegląd rynku · GoatCash"],
+    [`/aktywa/${BTC}`, "BTC · Bitcoin · GoatCash"],
+    ["/metody", "Metody i wiarygodność · GoatCash"],
+    ["/laboratorium", "Laboratorium · GoatCash"],
+  ] as const) {
+    await page.goto(adres);
+    await expect(page, adres).toHaveTitle(tytul);
+  }
+});
+
+test("błąd aplikacji i ładowanie: tekst widoku do kontroli języka (U9)", async ({ page }) => {
+  // drugi audyt E12b, U9: error.tsx i loading.tsx nie były w kontroli tekstów
+  await otworzWidok(page, WIDOKI["error.tsx"] as Widok, "awaria-widoku");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Nie udało się pokazać tego widoku",
+  );
+  await expect(page.getByRole("button", { name: "Spróbuj ponownie" })).toBeVisible();
+  await expect(page.getByTestId("baner-porady")).toBeVisible();
+  await zapiszTekst(page, "stan-awaria-widoku");
+  for (const [plik, nazwa] of [
+    ["loading.tsx", "stan-ladowanie-przeglad"],
+    ["aktywa/[id]/loading.tsx", "stan-ladowanie-aktywo"],
+  ] as const) {
+    await otworzWidok(page, WIDOKI[plik] as Widok, "wolno");
+    await expect(page.locator('[aria-busy="true"]').first()).toBeAttached();
+    await zapiszTekst(page, nazwa);
+  }
+  await scenariusz("dane");
 });
