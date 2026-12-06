@@ -11,7 +11,7 @@ Forecast Ledger, calibration and self-learning within hard limits, and, in later
 trading bot with gradually increasing autonomy.
 
 > **Status:** stages **E0–E12** are complete (gates G0–G3 and thesis gates G4p, G5p, G6p, G7p, G8p, G9p, G11p and G12p passed;
-> E10 is deferred to the product track:
+> E10, E10a and E11a are deferred to the product track:
 > accounts and tools; repository, CI and secrets; architecture, data model and contracts;
 > staging infrastructure rebuildable from scratch, with backups and alerts; market data: 1 h
 > candles from OKX and Bybit for 20 pairs since 2023-01-01, data quality checks, gap detector

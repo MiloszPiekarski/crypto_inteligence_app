@@ -31,9 +31,12 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   04.12.2026 asystent pracuje bez przerw, sam scala swoje PR-y, a podpisy commitów są
   wyłączone (`CLAUDE.md`, tryb pkt 2, 3 i 9; ADR-0008, „Zmiany”); właściciel zatwierdza tylko
   koszty, operacje nieodwracalne na prawdziwych zasobach i kroki z jego kluczami lub konsolami.
-- **Cloudflare Web Analytics (odstępstwo od D2):** właściciel wyłączył 05.12.2026 w konsoli
-  Cloudflare; o 18:4x UTC skryptu `static.cloudflareinsights.com` nie było już w HTML
-  `app.goatcash.app` (sprawdzenie asystenta).
+- **Cloudflare Web Analytics (odstępstwo od D2), sprostowanie po drugim audycie E12b (U1):**
+  zapis „właściciel wyłączył 05.12.2026, skryptu nie ma w HTML” był nieprawdziwy (sprawdzenie
+  `curl` bez przeglądarkowych nagłówków). 06.12.2026, 08:51 UTC skrypt
+  `static.cloudflareinsights.com` nadal był w HTML przy `Accept: text/html`. Poprawka po
+  naszej stronie: Caddy dopisuje `no-transform` do `Cache-Control` panelu; wynik na staging
+  w `docs/gates/G12p.md`, „Drugi audyt E12b”.
 
 ## Gdzie jesteśmy
 
