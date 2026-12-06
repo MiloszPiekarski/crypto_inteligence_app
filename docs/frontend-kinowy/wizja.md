@@ -29,6 +29,11 @@ odbicia na szkle, głęboka czerń i grafit, chłodny lód; **złoto tylko jako 
 mediana, aktywna wartość). Typografia: duży szeryf w nagłówkach + czysty sans w danych, dużo
 powietrza; dane w szklanych panelach wtopionych w scenę.
 
+**Wybór właściciela 07.12.2026: wariant 2 z próby** (`zasoby.md`): grań z samych cienkich,
+świecących lodowo-niebieskich warstwic w głębokiej czerni, bez brył, siatki i kropek; jedyny
+ciepły punkt to złote światło na szczycie. Cząstki (nurty danych, stożek, przejścia) są z tego
+samego „materiału” co warstwice.
+
 Poprzednio (06.12.2026, odrzucone 07.12.2026): fotorealistyczne pasmo górskie o niebieskiej
 godzinie ze stacją obserwacyjną na grani.
 
