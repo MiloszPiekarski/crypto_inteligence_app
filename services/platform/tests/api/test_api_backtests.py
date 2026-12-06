@@ -373,7 +373,7 @@ def test_missing_bars_note(start: datetime, end: datetime, missing: int, text: s
         ({"start": (T0 + DAY + timedelta(minutes=30)).isoformat()}, "pełną godziną"),
         ({"end": (T0 + 2 * DAY + timedelta(seconds=1)).isoformat()}, "pełną godziną"),
         ({"start": "2026-01-06T05:00:00+05:30"}, "pełną godziną"),
-        ({"start": "2026-01-06T00:00:00"}, "timezone"),
+        ({"start": "2026-01-06T00:00:00"}, "strefę czasową"),
         ({"end": (T0 + DAY).isoformat()}, "po start"),
         ({"end": T0.isoformat()}, "po start"),
         ({"start": (T0 - 1097 * DAY).isoformat()}, "1096"),

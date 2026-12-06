@@ -267,7 +267,8 @@ def test_brier_by_day_day_boundary_and_order() -> None:
         for s in moved
         if s.forecast.key.agent == "trend"
     }
-    assert 23 in hours and 0 not in hours
+    assert 23 in hours
+    assert 0 not in hours
     epoch = datetime(1970, 1, 1, tzinfo=UTC)
     expected: dict[str, list[float]] = {}
     for s in moved:

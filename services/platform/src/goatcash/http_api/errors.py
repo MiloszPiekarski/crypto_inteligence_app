@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 from http import HTTPStatus
-from typing import Any
+from typing import Any, cast
 
 import psycopg
 from fastapi import FastAPI, Request
@@ -114,7 +114,8 @@ def message(err: Any) -> str:
     template = MESSAGES.get(kind)
     if template is None:
         return FALLBACK
-    ctx = {k: _ctx_text(v) for k, v in (err.get("ctx") or {}).items()}
+    raw = cast(dict[str, object], err.get("ctx") or {})
+    ctx = {str(k): _ctx_text(v) for k, v in raw.items()}
     try:
         return template.format(**ctx)
     except (KeyError, IndexError):  # Pydantic bez oczekiwanego `ctx`

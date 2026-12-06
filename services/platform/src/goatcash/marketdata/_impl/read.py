@@ -20,7 +20,7 @@ import threading
 import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal, LiteralString, Protocol, cast
 from uuid import UUID
@@ -228,6 +228,47 @@ ORDER BY bucket DESC
 LIMIT %(limit)s
 """
 
+# Świece wykresu (drugi audyt E12b, U13) w dwóch krokach, jak przegląd rynku: bez dolnej
+# granicy czasu `_CANDLES` grupuje całą historię pary od 2023 roku (dla 1 d limit 200 to
+# ok. 200 dni z ok. 1400). Krok 1: ostatnia świeca 1 h przed kursorem (indeks klucza
+# głównego, od najnowszego fragmentu). Krok 2: okno o stałych granicach z zapasem na luki.
+# Gdy okno da mniej niż `limit` okresów (luki, początek historii), wynik liczy `_CANDLES`
+# bez okna, więc odpowiedź jest zawsze taka sama jak bez okna.
+CANDLES_LATEST: LiteralString = """
+SELECT r.ts FROM candles_ref r
+WHERE r.asset_id = (SELECT asset_id FROM assets WHERE public_id = %(id)s)
+  AND r.quote_asset_id = (SELECT asset_id FROM assets WHERE symbol = %(quote)s)
+  AND r.timeframe = '1h'
+  AND (%(before)s::timestamptz IS NULL OR r.ts < %(before)s::timestamptz)
+ORDER BY r.ts DESC
+LIMIT 1
+"""
+
+CANDLES_WINDOW: LiteralString = """
+SELECT date_bin(%(span)s::interval, r.ts, TIMESTAMPTZ '2000-01-01 00:00:00+00') AS bucket,
+       (array_agg(r.open ORDER BY r.ts))[1], max(r.high), min(r.low),
+       (array_agg(r.close ORDER BY r.ts DESC))[1], sum(r.volume)
+FROM candles_ref r
+WHERE r.asset_id = (SELECT asset_id FROM assets WHERE public_id = %(id)s)
+  AND r.quote_asset_id = (SELECT asset_id FROM assets WHERE symbol = %(quote)s)
+  AND r.timeframe = '1h'
+  AND r.ts >= %(since)s AND r.ts <= %(until)s
+GROUP BY bucket
+HAVING count(*) = %(need)s
+ORDER BY bucket DESC
+LIMIT %(limit)s
+"""
+EPOCH_2000 = datetime(2000, 1, 1, tzinfo=UTC)
+
+
+def candles_window_start(latest: datetime, hours: int, limit: int) -> datetime:
+    """Początek okna: okres ostatniej świecy (może być niepełny) i `limit` pełnych okresów
+    przed nim, plus zapas ćwierci limitu na luki (okres z luką nie jest pełny)."""
+    span = timedelta(hours=hours)
+    bucket = EPOCH_2000 + ((latest - EPOCH_2000) // span) * span
+    return bucket - (limit + limit // 4 + 1) * span
+
+
 # Przegląd rynku (E6) w dwóch krokach, żeby Timescale pomijał stare fragmenty (chunki)
 # `candles_ref` (pomiar właściciela 04.12.2026 i plan zapytania: poprzednie zapytanie z zależnym
 # podzapytaniem `max(ts)` przechodziło przez wszystkie tygodniowe fragmenty od 2023 roku dla
@@ -402,17 +443,22 @@ class PostgresReader:
         self, public_id: UUID, timeframe: ApiTimeframe, before_ms: int | None, limit: int
     ) -> list[Bar]:
         before = None if before_ms is None else ms_to_datetime(before_ms)
-        rows = self._rows(
-            _CANDLES,
-            {
-                "span": timedelta(hours=HOURS[timeframe]),
-                "id": public_id,
-                "quote": self._quote,
-                "before": before,
-                "need": HOURS[timeframe],
-                "limit": limit,
-            },
-        )
+        params: dict[str, object] = {
+            "span": timedelta(hours=HOURS[timeframe]),
+            "id": public_id,
+            "quote": self._quote,
+            "before": before,
+            "need": HOURS[timeframe],
+            "limit": limit,
+        }
+        latest = self._rows(CANDLES_LATEST, params)
+        if not latest:
+            return []
+        until = cast(datetime, latest[0][0])
+        since = candles_window_start(until, HOURS[timeframe], limit)
+        rows = self._rows(CANDLES_WINDOW, {**params, "since": since, "until": until})
+        if len(rows) < limit:  # luki albo początek historii: pełne zapytanie bez okna
+            rows = self._rows(_CANDLES, params)
         return [Bar(_ms(r[0]), r[1], r[2], r[3], r[4], r[5]) for r in rows]
 
     def overview(self) -> list[OverviewRow]:
