@@ -59,10 +59,11 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   z kozą z logo, Panorama grani (przegląd rynku z API, nurty OKX/Bybit, wiatr = ryzyko BTC),
   przejście cząstkowe do Obserwatorium BTC (stożek z cząstek, gęstość = kwantyle API, test
   właściwości), zapas bez WebGL (ECharts) i ograniczony ruch sprawdzone; nagranie klatka po
-  klatce (`?nagranie=1`). Etap A Higgsfield (zgoda 06.12.2026): 6 fotografii sceny
-  (poziom i pion), z darmowej puli próbnej: 0 kredytów, saldo 160; spis
-  `docs/frontend-kinowy/zasoby.md`. Etap B (4 pogody + 3 filmy, 26,75 kredytu) czeka na
-  „tak”. **STOP: czeka na ocenę właściciela przed krokiem 3.**
+  klatce (`?nagranie=1`). 07.12.2026: fotografie gór odrzucone („za dosłowne, turystyczne,
+  nie fintech”), nowy świat „Grań z danych” (grań ze świecących warstwic, złoty szczyt;
+  wariant 2 z próby 4 kadrów), 6 teł w `public/kino`; Higgsfield łącznie 18 kredytów, saldo
+  142; spis `docs/frontend-kinowy/zasoby.md`. Filmy (przeloty, pętle) jeszcze nie: każdy po
+  „tak” z kosztem. **STOP: czeka na ocenę właściciela przed krokiem 3.**
 - **E12b (ścieżka pracy): zakres pracy zakończony, G12p zaliczona 05.12.2026.** panel w `apps/web` (Next.js 16, po polsku,
   ciemny motyw) działa pod `https://app.goatcash.app` (#195, `deploy-staging` z weryfikacją
   podpisu obrazów `platform` i `web` i testem panelu z internetu): Przegląd rynku, Strona

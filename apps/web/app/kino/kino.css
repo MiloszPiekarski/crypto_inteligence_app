@@ -58,9 +58,11 @@ body:has(.kino) > main.ramka.widok {
     radial-gradient(120% 80% at 50% 70%, #1a2436 0%, #0a0f19 45%, #04060b 100%);
 }
 .kino-tlo--panorama {
-  background-image:
-    url("/kino/panorama.webp"),
-    radial-gradient(140% 90% at 50% 100%, #2a3954 0%, #121b2c 40%, #070b13 100%);
+  /* szczyt grani pod nagłówkiem: kadr zsunięty o 0,2 wysokości warstwy (przesuniecie
+     w PLYTY_PANORAMY); góra kadru jest czarna (0, 0, 0), więc odsłonięty pas jest bez szwu */
+  background-color: #000;
+  background-image: url("/kino/panorama.webp");
+  background-position: center top 21.6vh;
 }
 .kino-tlo--obserwatorium {
   background-image:
@@ -73,14 +75,9 @@ body:has(.kino) > main.ramka.widok {
     background-image: url("/kino/intro-pion.webp"), linear-gradient(#0a0f19, #04060b);
   }
   .kino-tlo--panorama {
-    background-image: url("/kino/panorama-pion.webp"), linear-gradient(#121b2c, #070b13);
-    /* stacja na grani pod nagłówkiem, nie za nim (wysokosc: 1.4 w PLYTY_PANORAMY) */
-    background-size:
-      auto 140%,
-      cover;
-    background-position:
-      center top,
-      center;
+    /* przesuniecie: 0.08 w PLYTY_PANORAMY (0,08 · 108vh) */
+    background-image: url("/kino/panorama-pion.webp");
+    background-position: center top 8.64vh;
   }
   .kino-tlo--obserwatorium {
     background-image: url("/kino/obserwatorium-pion.webp"), linear-gradient(#0f1727, #05080e);

@@ -58,7 +58,6 @@ export default async function StronaKino({
   const ostatniaSwieca = p?.ostatniaSwieca ?? null;
   const czasDanych = ostatniaSwieca ? godzinaUTC(koniecSwiecy(ostatniaSwieca)) : null;
   const ryzykoBtc = aktualna?.risk.level ?? null;
-  const rezimBtc = aktualna?.regime ?? null;
   const podwyzszone = p ? p.ryzyko.podwyższone + p.ryzyko.wysokie : 0;
 
   const panorama = (
@@ -104,15 +103,11 @@ export default async function StronaKino({
             </h2>
             <dl className="kino-legenda__lista">
               <div>
-                <dt>Pogoda</dt>
-                <dd>reżim rynku BTC: {rezimBtc ? rezim(rezimBtc) : "brak aktualnej oceny"}</dd>
-              </div>
-              <div>
-                <dt>Wiatr</dt>
+                <dt>Wiatr (dryf drobin)</dt>
                 <dd>ryzyko BTC: {ryzykoBtc ?? "brak aktualnej oceny (bezwietrznie)"}</dd>
               </div>
               <div>
-                <dt>Smugi z dolin</dt>
+                <dt>Nurty wzdłuż grani</dt>
                 <dd>dostawa danych z OKX i Bybit, świece 1 h; ostatnia do {czasDanych ?? "—"}</dd>
               </div>
             </dl>

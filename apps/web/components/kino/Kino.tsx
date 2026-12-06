@@ -49,22 +49,26 @@ const NAZWY: Record<Widok, { miejsce: string; zakladka: string }> = {
 };
 
 // Oś czasu intro (s): pył → koza → napis → koza rozwiewa się w świat.
-/** Fotografie Panoramy (public/kino): proporcje i punkty orientacyjne odczytane z kadru. */
+/**
+ * Kadry Panoramy „Grań z danych” (public/kino): proporcje i punkty odczytane z kadru (ułamki):
+ * złoty szczyt i grzbiet grani przy lewej i prawej krawędzi. `przesuniecie` zsuwa kadr w dół
+ * pod nagłówek, tak samo jak `background-position` w kino.css (21,6vh = 0,2 · 108vh;
+ * 8,64vh = 0,08 · 108vh).
+ */
 const PLYTY_PANORAMY = {
   poziom: {
-    proporcja: 2400 / 1340,
-    stacja: [0.497, 0.329],
-    okx: [0, 0.43],
-    bybit: [1, 0.4],
-    wysokosc: 0,
+    proporcja: 2400 / 1357,
+    szczyt: [0.497, 0.135],
+    okx: [0, 0.255],
+    bybit: [1, 0.27],
+    przesuniecie: 0.2,
   },
   pion: {
-    proporcja: 1080 / 1935,
-    stacja: [0.498, 0.291],
-    okx: [0, 0.38],
-    bybit: [1, 0.32],
-    // zdjęcie wyższe od ekranu i przyklejone u góry: stacja schodzi pod nagłówek (jak w kino.css)
-    wysokosc: 1.4,
+    proporcja: 1080 / 1910,
+    szczyt: [0.499, 0.333],
+    okx: [0, 0.385],
+    bybit: [1, 0.375],
+    przesuniecie: 0.08,
   },
 } as const;
 /** Ten sam warunek co w kino.css: telefon w pionie dostaje pionowe fotografie. */
@@ -202,18 +206,18 @@ export function Kino({
         panele(b, prostokatyPaneli(m), Math.round(n * 0.3), los);
         const sila = spokojnie ? 0 : silaWiatru(dane.ryzykoBtc);
         if (m === "panorama") {
-          // punkty z fotografii Panoramy: stacja na szczycie grani, nurty wzdłuż grani z obu stron
+          // punkty z kadru Panoramy: nurty OKX i Bybit płyną grzbietem grani do złotego szczytu
           const plyta = PLYTY_PANORAMY[window.matchMedia(PION).matches ? "pion" : "poziom"];
           const naEkran = (p: readonly [number, number]) =>
-            punktPlyty(p, plyta.proporcja, szer, wys, 1.06, 0.04, plyta.wysokosc);
-          const stacja = naEkran(plyta.stacja);
+            punktPlyty(p, plyta.proporcja, szer, wys, 1.06, 0.04, plyta.przesuniecie);
+          const stacja = naEkran(plyta.szczyt);
           const okx = naEkran(plyta.okx);
           const bybit = naEkran(plyta.bybit);
           strumienie(
             b,
             [
-              { od: [Math.min(okx[0], 0) - szer * 0.04, okx[1]], luk: -wys * 0.015 },
-              { od: [Math.max(bybit[0], szer) + szer * 0.04, bybit[1]], luk: wys * 0.012 },
+              { od: [Math.min(okx[0], 0) - szer * 0.04, okx[1]], luk: wys * 0.028 },
+              { od: [Math.max(bybit[0], szer) + szer * 0.04, bybit[1]], luk: -wys * 0.028 },
             ],
             stacja,
             Math.round(n * 0.12),
@@ -553,7 +557,7 @@ export function Kino({
         <span className="kino-etykieta kino-etykieta--okx">OKX</span>
         <span className="kino-etykieta kino-etykieta--bybit">Bybit</span>
         <span className="kino-etykieta kino-etykieta--stacja">
-          stacja GoatCash · dane do {dane.czasDanych ?? "—"}
+          GoatCash · dane do {dane.czasDanych ?? "—"}
         </span>
       </div>
 

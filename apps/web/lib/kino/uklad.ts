@@ -119,9 +119,9 @@ export type Prostokat = { x: number; y: number; w: number; h: number };
 /**
  * Punkt fotografii tła (ułamki kadru) na ekranie. Warstwa tła wystaje o `zapas` z każdej strony
  * ekranu i jest przeskalowana o `skala` wokół środka ekranu (spoczynek: 1,06). Zdjęcie jest
- * wpisane jak `background-size: cover` (środek) albo, gdy `wysokosc` > 0, ma wysokość
- * `wysokosc` · wysokość warstwy i przylega do jej górnej krawędzi (`background-size: auto X%`,
- * `background-position: center top`).
+ * wpisane jak `background-size: cover`: wyśrodkowane, a gdy `przesuniecie` > 0, jego górna
+ * krawędź leży `przesuniecie` · wysokość warstwy poniżej górnej krawędzi warstwy
+ * (`background-position: center top <przesunięcie>`; kadry mają czarną górę, więc bez szwu).
  */
 export function punktPlyty(
   punkt: readonly [number, number],
@@ -130,22 +130,13 @@ export function punktPlyty(
   wys: number,
   skala = 1.06,
   zapas = 0.04,
-  wysokosc = 0,
+  przesuniecie = 0,
 ): [number, number] {
   const w = szer * (1 + 2 * zapas);
   const h = wys * (1 + 2 * zapas);
-  let iw: number;
-  let ih: number;
-  let gora: number;
-  if (wysokosc > 0) {
-    ih = h * wysokosc;
-    iw = ih * proporcja;
-    gora = -wys * zapas;
-  } else {
-    iw = Math.max(w, h * proporcja);
-    ih = iw / proporcja;
-    gora = wys / 2 - ih / 2;
-  }
+  const iw = Math.max(w, h * proporcja);
+  const ih = iw / proporcja;
+  const gora = przesuniecie > 0 ? -wys * zapas + przesuniecie * h : wys / 2 - ih / 2;
   return [
     szer / 2 + (punkt[0] - 0.5) * iw * skala,
     wys / 2 + (gora + punkt[1] * ih - wys / 2) * skala,
@@ -260,9 +251,9 @@ export function strumienie(
   const naZrodlo = Math.floor(n / Math.max(1, zrodla.length));
   for (const z of zrodla) {
     for (let k = 0; k < naZrodlo; k++) {
-      // jeden szeroki, miękki nurt na giełdę: rozrzut w poprzek ~ normalny, zwęża się przy stacji
+      // jeden wąski nurt światła na giełdę, leżący na grzbiecie: rozrzut w poprzek ~ normalny
       const g = (los() + los() + los() - 1.5) / 1.5;
-      const szer = 46;
+      const szer = 7;
       const luk = z.luk * (0.85 + los() * 0.3) + g * szer;
       b.dodaj(
         [
@@ -271,7 +262,7 @@ export function strumienie(
           stacja[0] + (los() - 0.5) * 10,
           stacja[1] + (los() - 0.5) * 6,
         ],
-        [0.028 + los() * 0.03, los(), 3, 1.2 + los() * 2.6],
+        [0.028 + los() * 0.03, los(), 1.2, 1 + los() * 1.3],
         BARWY.strumien,
         1,
         ROLA.tlo,

@@ -120,9 +120,9 @@ describe("punkty fotografii tła na ekranie", () => {
     // szerokość warstwy 1080 (zapas 4% z obu stron), skala 1,06: 0,25 · 1080 · 1,06 = 286,2
     expect(x).toBeCloseTo(500 + 286.2, 6);
   });
-  it("zdjęcie wyższe od warstwy i przyklejone u góry: punkt schodzi w dół proporcjonalnie", () => {
-    // warstwa = ekran 400×800 (bez zapasu i skali), zdjęcie 1,4 · 800 = 1120 wysokie od y = 0
-    const [x, y] = punktPlyty([0.5, 0.25], 0.5, 400, 800, 1, 0, 1.4);
+  it("zdjęcie zsunięte w dół: górna krawędź o przesunięcie · wysokość warstwy niżej", () => {
+    // warstwa = ekran 400×800 (bez zapasu i skali), kadr 400×800 od y = 0,1 · 800 = 80
+    const [x, y] = punktPlyty([0.5, 0.25], 0.5, 400, 800, 1, 0, 0.1);
     expect(x).toBe(200);
     expect(y).toBeCloseTo(280, 9);
   });

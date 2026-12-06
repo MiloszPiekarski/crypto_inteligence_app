@@ -3,7 +3,7 @@
 Każdy obraz i film z Higgsfield ma tu wpis: plik w repo, model, identyfikator zadania, koszt
 i opis kadru (prompt). Generacja tylko po zgodzie właściciela z liczbą assetów i kosztem.
 
-## Etap A: fotografie sceny (06.12.2026, zgoda właściciela „tak etap a”)
+## Etap A: fotografie sceny (06.12.2026, zgoda właściciela „tak etap a”; zastąpione 07.12.2026)
 
 Zgoda dotyczyła 6 obrazów za 12 kredytów. Konto miało darmowe generacje próbne
 (`unlim`, ważne do 09.12.2026), więc obrazy poszły z tej puli: **0 kredytów** (saldo przed
@@ -42,3 +42,25 @@ z kredytów w granicy zgody: **8 kredytów** (saldo 160 → 152). Pliki nie są 
 | 2       | Grań z samych świecących warstwic w czerni                              | `7e58b7f7-e694-4990-ba4a-28188c88d289` |
 | 3       | Szklane plastry o wysokościach jak świece                               | `cec9eae2-871e-4062-9001-658d4b907a4f` |
 | 4       | Matowa czarna grań, linia światła na grzbiecie, kaustyka na posadzce    | `51946bf3-7dc8-4a87-aa5b-c812a90e5996` |
+
+## Tła „Grań z danych” (07.12.2026, wybór wariantu 2 i zgoda „Tak, generuj 5”)
+
+Zastępują fotografie gór z etapu A (te są tylko w historii gita). Panorama na komputerze to
+sam wariant 2 z próby; pozostałe 5 kadrów wygenerowane z wariantem 2 jako obrazem wzorcowym
+(spójne linie, kolor i światło). GPT Image 2.6, 2K, jakość high (2688×1520 i 1520×2688), za
+kredyty: **10 kredytów** (saldo 152 → 142). Konwersja: `sharp` 0.35.5, webp jakość 82.
+
+| Plik w `apps/web/public/kino/` | Widok                                     | Proporcje | Zadanie Higgsfield                                 |
+| ------------------------------ | ----------------------------------------- | --------- | -------------------------------------------------- |
+| `intro.webp`                   | Intro: czerń, nisko przygaszona grań      | 16:9      | `fddab018-7bee-4190-96bd-b1ba4432f4c9`             |
+| `panorama.webp`                | Panorama: grań z warstwic, złoty szczyt   | 16:9      | `7e58b7f7-e694-4990-ba4a-28188c88d289` (wariant 2) |
+| `obserwatorium.webp`           | Obserwatorium: zbocze z warstwic z prawej | 16:9      | `037cf743-eee5-46cc-b7d1-d9d267fde37b`             |
+| `intro-pion.webp`              | Intro, telefon                            | 9:16      | `240141d2-1f8e-4f4e-9b2f-d3ff3c160a52`             |
+| `panorama-pion.webp`           | Panorama, telefon                         | 9:16      | `06dc7931-d539-4922-826c-6e7a0ee23773`             |
+| `obserwatorium-pion.webp`      | Obserwatorium, telefon                    | 9:16      | `98dec4fd-7f8c-48b8-b1af-3824b945223a`             |
+
+Punkty z kadrów (`PLYTY_PANORAMY` w `Kino.tsx`): szczyt 0,497 × 0,135 (poziom) i
+0,499 × 0,333 (pion); kadr Panoramy zsunięty w dół o 0,2 (poziom) i 0,08 (pion) wysokości
+warstwy, żeby szczyt był pod nagłówkiem (góra kadru jest czarna, bez szwu).
+
+Łączny koszt Higgsfield do 07.12.2026: 18 kredytów (saldo 160 → 142).
