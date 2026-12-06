@@ -128,8 +128,15 @@ export function Kino({
     if (!plotnoEl) return;
     const spokojnie = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const nagranie = new URLSearchParams(window.location.search).has("nagranie");
-    let szer = window.innerWidth;
-    let wys = window.innerHeight;
+    // ograniczony ruch: koza i napis od razu, bez składania; wejście do Panoramy po 1,5 s
+    const rozwiejOd = spokojnie ? 1.5 : INTRO_ROZWIEJ_OD;
+    const napisOd = spokojnie ? 0 : INTRO_NAPIS_OD;
+    // rozmiar płótna (przypiętego do ekranu), nie window.inner*: gdy coś wystaje w poziomie,
+    // inner* na telefonie podaje szerszy widok układu i cząstki rozjeżdżają się z treścią
+    const ekranSzer = () => plotnoEl.clientWidth || window.innerWidth;
+    const ekranWys = () => plotnoEl.clientHeight || window.innerHeight;
+    let szer = ekranSzer();
+    let wys = ekranWys();
     const n = liczbaCzastek(szer);
     let silnik: Silnik | null = null;
     try {
@@ -258,12 +265,12 @@ export function Kino({
 
       if (etap.rodzaj === "intro") {
         const ti = t - etap.start;
-        if (ti >= INTRO_ROZWIEJ_OD) {
+        if (ti >= rozwiejOd) {
           etap = {
             rodzaj: "przejscie",
             od: "intro",
             do: "panorama",
-            start: etap.start + INTRO_ROZWIEJ_OD,
+            start: etap.start + rozwiejOd,
             czas: spokojnie ? PRZEJSCIE_SPOKOJNE : INTRO_ROZWIEJ_CZAS,
             kierunek: 1,
           };
@@ -272,13 +279,13 @@ export function Kino({
           postep = spokojnie ? 1 : gladko(0, 1, (ti - INTRO_ZLOZ_OD) / INTRO_ZLOZ_CZAS);
           chmura = [szer * 0.5, wys * 0.44];
           promien = Math.min(szer, wys) * 0.12;
-          ustawTlo("intro", 1, 1.04 + 0.02 * gladko(0, INTRO_ROZWIEJ_OD, ti), 0);
+          ustawTlo("intro", 1, 1.04 + 0.02 * gladko(0, rozwiejOd, ti), 0);
           if (intro.current) {
             intro.current.style.opacity = "1";
             intro.current.style.visibility = "visible";
           }
           if (napis.current)
-            napis.current.style.opacity = String(gladko(INTRO_NAPIS_OD, INTRO_NAPIS_OD + 0.6, ti));
+            napis.current.style.opacity = String(gladko(napisOd, napisOd + 0.6, ti));
           ustawWidok("panorama", 0, false);
           ustawWidok("obserwatorium", 0, false);
         }
@@ -402,13 +409,13 @@ export function Kino({
     const pomin = () => {
       if (etap.rodzaj !== "intro") return;
       const ti = ostatniCzas - etap.start;
-      if (ti < INTRO_ROZWIEJ_OD) etap = { rodzaj: "intro", start: ostatniCzas - INTRO_ROZWIEJ_OD };
+      if (ti < rozwiejOd) etap = { rodzaj: "intro", start: ostatniCzas - rozwiejOd };
     };
     sterowanie.current = { przejdz, pomin };
 
     const naRozmiar = () => {
-      szer = window.innerWidth;
-      wys = window.innerHeight;
+      szer = ekranSzer();
+      wys = ekranWys();
       silnik?.rozmiar(szer, wys, dpr);
       ksztalty.clear();
       wgraneA = null;
@@ -423,6 +430,16 @@ export function Kino({
       if (w === "panorama" || w === "obserwatorium") przejdz(w, false);
     };
     window.addEventListener("resize", naRozmiar);
+    // Kształty widoków są przypięte do położeń paneli i wykresu na stronie. Gdy układ się
+    // przesunie (nagłówek po intro, doczytana czcionka, łamanie tekstu na telefonie), cząstki
+    // muszą zostać przeliczone, inaczej stożek rozjedzie się z osiami wykresu.
+    const naUklad = new ResizeObserver(() => {
+      for (const m of ["panorama", "obserwatorium", "intro"] as const) ksztalty.delete(m);
+      if (wgraneA !== "pyl") wgraneA = null;
+      wgraneB = null;
+    });
+    naUklad.observe(document.body);
+    for (const el of Object.values(widoki.current)) if (el) naUklad.observe(el);
     window.addEventListener("pointermove", naMysz);
     window.addEventListener("popstate", naHistorie);
 
@@ -456,6 +473,7 @@ export function Kino({
       zyje = false;
       cancelAnimationFrame(ramka);
       window.removeEventListener("resize", naRozmiar);
+      naUklad.disconnect();
       window.removeEventListener("pointermove", naMysz);
       window.removeEventListener("popstate", naHistorie);
       silnik?.zniszcz();
@@ -501,7 +519,7 @@ export function Kino({
         <span className="kino-etykieta kino-etykieta--okx">OKX</span>
         <span className="kino-etykieta kino-etykieta--bybit">Bybit</span>
         <span className="kino-etykieta kino-etykieta--stacja">
-          stacja GoatCash · dane do {dane.czasDanych ?? "—"} UTC
+          stacja GoatCash · dane do {dane.czasDanych ?? "—"}
         </span>
       </div>
 
@@ -541,7 +559,7 @@ export function Kino({
             </li>
           </ul>
         </nav>
-        <p className="kino-czas liczby">Dane do {dane.czasDanych ?? "—"} UTC</p>
+        <p className="kino-czas liczby">Dane do {dane.czasDanych ?? "—"}</p>
       </header>
 
       {/* biome-ignore lint/a11y/noStaticElementInteractions: klik w intro pomija animację; klawiatura obsłużona przyciskiem i skrótami */}

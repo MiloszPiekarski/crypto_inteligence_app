@@ -462,9 +462,17 @@ body:has(.kino) > main.ramka.widok {
     flex-wrap: wrap;
     gap: 10px 16px;
   }
+  .kino-naglowek > nav {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
   .kino-nawigacja {
     overflow-x: auto;
     max-width: 100%;
+    scrollbar-width: none;
+  }
+  .kino-nawigacja a {
+    white-space: nowrap;
   }
   .kino-czas {
     margin-left: 0;

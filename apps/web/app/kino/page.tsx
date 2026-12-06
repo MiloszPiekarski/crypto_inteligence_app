@@ -113,9 +113,7 @@ export default async function StronaKino({
               </div>
               <div>
                 <dt>Smugi z dolin</dt>
-                <dd>
-                  dostawa danych z OKX i Bybit, świece 1 h; ostatnia do {czasDanych ?? "—"} UTC
-                </dd>
+                <dd>dostawa danych z OKX i Bybit, świece 1 h; ostatnia do {czasDanych ?? "—"}</dd>
               </div>
             </dl>
           </section>
