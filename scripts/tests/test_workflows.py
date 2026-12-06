@@ -465,6 +465,9 @@ def test_caddy_proxies_panel_and_waits_for_it() -> None:
     assert "respond" not in app
     assert "max_size 1MB" in app
     assert 'X-Content-Type-Options "nosniff"' in app
+    # drugi audyt E12b, U7: izolacja od innych źródeł także dla plików statycznych
+    assert 'Cross-Origin-Opener-Policy "same-origin"' in app
+    assert 'Cross-Origin-Resource-Policy "same-origin"' in app
     assert "trusted_proxies" not in caddyfile
     # Zmiana Caddyfile musi odtworzyć kontener: etykieta ze skrótem pliku z deploy.sh.
     assert cast(dict[str, str], caddy["labels"]) == {
@@ -515,8 +518,14 @@ def test_ci_builds_scans_and_signs_web_image() -> None:
     job = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])["images"]
     strategy = cast(dict[str, dict[str, list[dict[str, str]]]], job["strategy"])
     matrix = strategy["matrix"]["include"]
-    assert {"service": "web", "dockerfile": "apps/web/Dockerfile"} in matrix
+    # drugi audyt E12b, U7: obraz panelu (wystawiony do internetu) także bez HIGH
+    assert {
+        "service": "web",
+        "dockerfile": "apps/web/Dockerfile",
+        "severity": "HIGH,CRITICAL",
+    } in matrix
     assert {m["service"] for m in matrix} == {"platform", "executor", "web"}
+    assert all("CRITICAL" in m["severity"] for m in matrix)
     steps = cast(list[dict[str, object]], job["steps"])
     files = [
         cast(dict[str, str], s["with"])["file"] for s in steps if "build-push" in str(s.get("uses"))
@@ -527,7 +536,7 @@ def test_ci_builds_scans_and_signs_web_image() -> None:
     for step in trivy:
         assert "if" not in step
         assert cast(dict[str, str], step["with"])["exit-code"] == "1"
-        assert cast(dict[str, str], step["with"])["severity"] == "CRITICAL"
+        assert cast(dict[str, str], step["with"])["severity"] == "${{ matrix.severity }}"
 
 
 def test_deploy_verifies_web_signature_and_smokes_panel() -> None:

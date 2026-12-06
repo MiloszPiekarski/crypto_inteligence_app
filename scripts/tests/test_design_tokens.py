@@ -273,3 +273,17 @@ def test_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert "FAIL rozróżnialność" in capsys.readouterr().out
     (tmp_path / "zly.json").write_text("[]", "utf-8")
     assert dt.main(["x", str(tmp_path / "zly.json")]) == 1
+
+
+def test_cvd_threshold_boundary() -> None:
+    """Drugi audyt E12b, U6 (S05): próg ΔE2000 20 z obu stron. Kolory policzone z obecnego
+    `wzrost` (#1565C0): #6E4C61 ma najmniejsze ΔE po symulacjach 19,78, #6F4C60 ma 20,15."""
+    assert dt.MIN_DELTA_E_CVD == 20.0
+    near = "#6E4C61"
+    assert 19.5 < min(dt.cvd_delta_e("#1565C0", near, k) for k in dt.MACHADO_2009) < 20
+    failed = _failed(_mutate(["color", "spadek", "$value"], near))
+    assert any("rozróżnialność wzrost/spadek" in f for f in failed)
+    far = "#6F4C60"
+    assert 20 <= min(dt.cvd_delta_e("#1565C0", far, k) for k in dt.MACHADO_2009) < 20.5
+    failed = _failed(_mutate(["color", "spadek", "$value"], far))
+    assert not any("rozróżnialność wzrost/spadek" in f for f in failed)

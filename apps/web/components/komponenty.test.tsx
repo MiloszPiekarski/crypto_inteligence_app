@@ -469,6 +469,9 @@ describe("lina agentów i wyścig", () => {
     expect(zakresLiny([0.5])).toBe(0.1);
     expect(zakresLiny([0.6, 0.45])).toBe(0.1);
     expect(zakresLiny([0.7115])).toBe(0.3);
+    // 0,8 − 0,5 = 0,30000000000000004 w liczbach binarnych: bez tolerancji 1e-9 oś miałaby
+    // ±40 pkt zamiast ±30 (drugi audyt E12b, U6: M33)
+    expect(zakresLiny([0.8])).toBe(0.3);
     expect(zakresLiny([0, 1])).toBe(0.5);
     expect(zakresLiny([])).toBe(0.1);
     // podpisy bliżej niż 18% osi idą na kolejne poziomy, dalsze wracają na najniższy wolny

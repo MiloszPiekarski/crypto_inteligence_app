@@ -27,6 +27,8 @@ app.goatcash.app:443 {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		# Także dla plików statycznych, których nie obejmuje proxy.ts panelu.
 		X-Content-Type-Options "nosniff"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
 	}
 	reverse_proxy web:3000
 }

@@ -19,6 +19,10 @@ export function proxy(request: NextRequest) {
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   response.headers.set("X-Frame-Options", "DENY");
   response.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  // izolacja od innych źródeł: okno i zasoby panelu tylko dla app.goatcash.app
+  // (drugi audyt E12b, U7; dla plików statycznych te same nagłówki dokłada Caddy)
+  response.headers.set("Cross-Origin-Opener-Policy", "same-origin");
+  response.headers.set("Cross-Origin-Resource-Policy", "same-origin");
   return response;
 }
 

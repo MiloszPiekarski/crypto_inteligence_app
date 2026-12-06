@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { BTC, scenariusz, zadaniaApi, zapiszTekst } from "./pomoc";
+import { BTC, otworzWidok, scenariusz, WIDOKI, type Widok, zadaniaApi, zapiszTekst } from "./pomoc";
 
 test.afterAll(async () => scenariusz("dane"));
 
@@ -198,4 +198,24 @@ test("tytuły stron: nazwa widoku i marka (WCAG 2.4.2)", async ({ page }) => {
     await page.goto(adres);
     await expect(page, adres).toHaveTitle(tytul);
   }
+});
+
+test("błąd aplikacji i ładowanie: tekst widoku do kontroli języka (U9)", async ({ page }) => {
+  // drugi audyt E12b, U9: error.tsx i loading.tsx nie były w kontroli tekstów
+  await otworzWidok(page, WIDOKI["error.tsx"] as Widok, "awaria-widoku");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Nie udało się pokazać tego widoku",
+  );
+  await expect(page.getByRole("button", { name: "Spróbuj ponownie" })).toBeVisible();
+  await expect(page.getByTestId("baner-porady")).toBeVisible();
+  await zapiszTekst(page, "stan-awaria-widoku");
+  for (const [plik, nazwa] of [
+    ["loading.tsx", "stan-ladowanie-przeglad"],
+    ["aktywa/[id]/loading.tsx", "stan-ladowanie-aktywo"],
+  ] as const) {
+    await otworzWidok(page, WIDOKI[plik] as Widok, "wolno");
+    await expect(page.locator('[aria-busy="true"]').first()).toBeAttached();
+    await zapiszTekst(page, nazwa);
+  }
+  await scenariusz("dane");
 });

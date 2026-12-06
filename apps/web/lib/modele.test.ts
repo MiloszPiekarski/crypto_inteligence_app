@@ -353,3 +353,79 @@ describe("koniec świecy (audyt E12b, nr 13)", () => {
     expect(koniecSwiecy("2026-12-05T20:00:00Z", 4)).toBe("2026-12-06T00:00:00.000Z");
   });
 });
+
+// Drugi audyt E12b, U6: granice z obu stron dla porównań, przy których mutacje przeżyły
+// (numery M z tabeli mutacji w docs/recenzje/E12b-audyt-2.md).
+describe("granice (drugi audyt E12b, U6)", () => {
+  const AKTYWO = "2aa59170-4043-1bce-2e3f-7dec46717990";
+  const teraz = new Date("2026-12-05T12:34:00Z");
+  const bledy = (z: Partial<ReturnType<typeof domyslne>>) => {
+    const s = sprawdz({ ...domyslne(AKTYWO, teraz), ...z }, teraz);
+    return s.ok ? {} : s.bledy;
+  };
+  it("M11: ocena z przyszłości dokładnie 5 min jeszcze aktualna, sekundę dalej nie", () => {
+    const t = new Date("2026-12-05T12:00:00Z");
+    expect(czyAktualna("2026-12-05T12:05:00Z", t)).toBe(true);
+    expect(czyAktualna("2026-12-05T12:05:01Z", t)).toBe(false);
+  });
+  it("M20: „p_up” i „bez p_up” w tekstach API po polsku", () => {
+    expect(zEtykietamiAgentow("Strategia bez p_up w 3 godzinach.")).toBe(
+      "Strategia bez szansy wzrostu w 3 godzinach.",
+    );
+    expect(zEtykietamiAgentow("Próg dotyczy p_up oceny.")).toBe(
+      "Próg dotyczy szansa wzrostu oceny.",
+    );
+  });
+  it("M26: „Dane do” z najnowszej świecy przeglądu, nie z pierwszej ani najstarszej", () => {
+    const w = wiersze(
+      [
+        pozycja("BTC", { ts: "2026-12-05T10:00:00Z" }),
+        pozycja("ETH", { ts: "2026-12-05T12:00:00Z" }),
+        pozycja("SOL", { ts: "2026-12-05T11:00:00Z" }),
+      ],
+      TERAZ,
+    );
+    expect(podsumowanie(w).ostatniaSwieca).toBe("2026-12-05T12:00:00Z");
+  });
+  it("M28: przewaga dokładnie 0 nie jest „lepsza”", () => {
+    const remis = {
+      ...METRYKI_TREND,
+      walk_forward: {
+        ...(METRYKI_TREND.walk_forward as NonNullable<typeof METRYKI_TREND.walk_forward>),
+        brier: 0.25,
+        brier_baseline_freq: 0.25,
+      },
+    };
+    const w = wierszeMetod(AGENCI, { trend: remis }, "historia");
+    expect(w.find((x) => x.nazwa === "trend")?.przewaga).toBe(0);
+    expect(podsumowanieMetod(w)).toEqual({ lepsi: 0, oceniani: 1 });
+  });
+  it("M32: kwantyle zwrotu modelu ML jako zwrot prosty (D13): ln 0,9 → −10,00%", () => {
+    const { glowne } = opisaneFakty({ q10_ret_24h: Math.log(0.9), q90_ret_24h: Math.log(1.1) });
+    expect(glowne.map((f) => f.wartosc)).toEqual(["−10,00%", "10,00%"]);
+  });
+  it("M39: okres dokładnie 1096 dni dozwolony, 1097 nie", () => {
+    expect(bledy({ od: "2023-12-04", do: "2026-12-04" })).toEqual({});
+    expect(bledy({ od: "2023-12-03", do: "2026-12-04" }).do).toContain("3 lata");
+  });
+  it("M41: prowizja i poślizg dokładnie 1% dozwolone, powyżej nie", () => {
+    const s = sprawdz({ ...domyslne(AKTYWO, teraz), prowizja: "1", poslizg: "1" }, teraz);
+    expect(s.ok && s.zadanie.costs).toEqual({ taker_fee: 0.01, slippage: 0.01 });
+    expect(bledy({ prowizja: "1,01" }).prowizja).toBeDefined();
+  });
+  it("M42, M45: EMA szybka do 500 włącznie; SL i TP równe 0 odrzucone", () => {
+    const ema = { strategia: "ema_cross", emaWolna: "1000" };
+    expect(bledy({ ...ema, emaSzybka: "500" })).toEqual({});
+    expect(bledy({ ...ema, emaSzybka: "501" }).emaSzybka).toBeDefined();
+    expect(bledy({ ...ema, emaWolna: "1001" }).emaWolna).toBeDefined();
+    expect(bledy({ ...ema, emaSzybka: "2", emaWolna: "3" })).toEqual({});
+    expect(bledy({ ...ema, sl: "0" }).sl).toBeDefined();
+    expect(bledy({ ...ema, tp: "0" }).tp).toBeDefined();
+    expect(bledy({ ...ema, sl: "99,9", tp: "999" })).toEqual({});
+  });
+  it("M43: próg końca równy progowi początku dozwolony, wyższy nie", () => {
+    const prog = { strategia: "assessment_threshold" };
+    expect(bledy({ ...prog, progStart: "55", progKoniec: "55" })).toEqual({});
+    expect(bledy({ ...prog, progStart: "55", progKoniec: "55,1" }).progKoniec).toBeDefined();
+  });
+});

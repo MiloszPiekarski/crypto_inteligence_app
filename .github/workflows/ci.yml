@@ -170,14 +170,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # E12b: obraz panelu (proces web) ma Dockerfile w apps/web.
+        # E12b: obraz panelu (proces web) ma Dockerfile w apps/web. Panel jest wystawiony do
+        # internetu, więc jego obraz ma 0 podatności HIGH i CRITICAL (z poprawką); pozostałe
+        # obrazy: 0 CRITICAL (drugi audyt E12b, U7).
         include:
           - service: platform
             dockerfile: services/platform/Dockerfile
+            severity: CRITICAL
           - service: executor
             dockerfile: services/executor/Dockerfile
+            severity: CRITICAL
           - service: web
             dockerfile: apps/web/Dockerfile
+            severity: HIGH,CRITICAL
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -196,11 +201,11 @@ jobs:
           tags: goatcash-${{ matrix.service }}:scan
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
-      - name: Trivy linux/amd64 (0 podatności krytycznych)
+      - name: Trivy linux/amd64 (0 podatności ${{ matrix.severity }})
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: goatcash-${{ matrix.service }}:scan
-          severity: CRITICAL
+          severity: ${{ matrix.severity }}
           ignore-unfixed: true
           exit-code: "1"
           format: table
@@ -216,11 +221,11 @@ jobs:
           tags: goatcash-${{ matrix.service }}:scan-arm64
           cache-from: type=gha,scope=${{ matrix.service }}-arm64
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}-arm64
-      - name: Trivy linux/arm64 (0 podatności krytycznych)
+      - name: Trivy linux/arm64 (0 podatności ${{ matrix.severity }})
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: goatcash-${{ matrix.service }}:scan-arm64
-          severity: CRITICAL
+          severity: ${{ matrix.severity }}
           ignore-unfixed: true
           exit-code: "1"
           format: table

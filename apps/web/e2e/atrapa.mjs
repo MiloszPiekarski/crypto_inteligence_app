@@ -25,6 +25,9 @@ export const SCENARIUSZE = [
   "backtest-bez-transakcji",
   "backtest-brak-danych",
   "backtest-zajety",
+  // celowo niezgodny z OpenAPI (cena nie jest liczbą): tylko do widoku błędu aplikacji
+  // (`app/error.tsx`, drugi audyt E12b, U9); poza kontrolą scripts/web_fixtures_check.py
+  "awaria-widoku",
 ];
 
 let scenariusz = "dane";
@@ -82,6 +85,10 @@ const AWARIA = problem(503, "Dane rynkowe są chwilowo niedostępne.");
 function przeglad() {
   const dane = plik("overview");
   if (scenariusz === "pusto") return { ...dane, items: [] };
+  if (scenariusz === "awaria-widoku") {
+    const [a, ...reszta] = dane.items;
+    return { ...dane, items: [{ ...a, close: "nie-liczba" }, ...reszta] };
+  }
   if (scenariusz === "braki") {
     const [a, b, c, d, ...reszta] = dane.items;
     return {
@@ -322,7 +329,8 @@ export function uruchom(port) {
       zadania.push({ metoda: req.method, sciezka: url.pathname + url.search, cialo });
       const wynik = trasa(req.method, url, cialo);
       const wyslij = () => odpowiedz(wynik.status, przesun(wynik.cialo, przesuniecie()), wynik.typ);
-      if (scenariusz === "wolno") setTimeout(wyslij, 1500);
+      // 6 s: szkielet ładowania stoi dość długo na kontrole banera, axe i tekstu (U9)
+      if (scenariusz === "wolno") setTimeout(wyslij, 6000);
       else wyslij();
     });
   });

@@ -68,6 +68,12 @@ describe("ceny, wolumen, szansa", () => {
     expect(cena("1234567.005")).toBe("1 234 567,00");
     expect(cena("0")).toBe("0,000000");
   });
+  it("cena: liczba miejsc na granicach 1 i 0,01 (drugi audyt E12b, U6: M02, M03)", () => {
+    expect(cena("1")).toBe("1,00");
+    expect(cena("0.9999")).toBe("0,9999");
+    expect(cena("0.01")).toBe("0,0100");
+    expect(cena("0.0099")).toBe("0,009900");
+  });
   it("wolumen w skrócie", () => {
     expect(wolumen("1300000000")).toBe("1,3 mld");
     expect(wolumen("103500000")).toBe("103,5 mln");
