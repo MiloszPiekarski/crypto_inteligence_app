@@ -6,6 +6,7 @@ import {
   koza,
   kwantyl,
   losowe,
+  oblok,
   punktPlyty,
   ROLA,
   silaWiatru,
@@ -125,5 +126,23 @@ describe("punkty fotografii tła na ekranie", () => {
     const [x, y] = punktPlyty([0.5, 0.25], 0.5, 400, 800, 1, 0, 0.1);
     expect(x).toBe(200);
     expect(y).toBeCloseTo(280, 9);
+  });
+});
+
+describe("chmura w locie między zakładkami", () => {
+  it("wszystkie cząstki w elipsie wokół środka, przypięte do ekranu, ze złotem jako akcentem", () => {
+    const b = new Budowa(4000);
+    oblok(b, [500, 300], 100, 4000, losowe(7));
+    let zlote = 0;
+    for (let i = 0; i < 4000; i++) {
+      const x = b.tor[i * 4] as number;
+      const y = b.tor[i * 4 + 1] as number;
+      // elipsa o półosiach 160 i 70 (promien · 1,6 i · 0,7)
+      expect(((x - 500) / 160) ** 2 + ((y - 300) / 70) ** 2).toBeLessThanOrEqual(1 + 1e-9);
+      expect(b.cechy[i * 4 + 1]).toBe(ROLA.tlo);
+      if ((b.kolor[i * 4] as number) > 0.9) zlote++;
+    }
+    expect(zlote / 4000).toBeGreaterThan(0.04);
+    expect(zlote / 4000).toBeLessThan(0.12);
   });
 });

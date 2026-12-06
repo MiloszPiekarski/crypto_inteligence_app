@@ -63,7 +63,15 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   nie fintech”), nowy świat „Grań z danych” (grań ze świecących warstwic, złoty szczyt;
   wariant 2 z próby 4 kadrów), 6 teł w `public/kino`; Higgsfield łącznie 18 kredytów, saldo
   142; spis `docs/frontend-kinowy/zasoby.md`. Filmy (przeloty, pętle) jeszcze nie: każdy po
-  „tak” z kosztem. **STOP: czeka na ocenę właściciela przed krokiem 3.**
+  „tak” z kosztem. Właściciel zaakceptował prototyp 07.12.2026 („Tak, krok 3”).
+  Krok 3, zakładka 1 (Strona aktywa = Obserwatorium, 07.12.2026): scena jako wspólny układ
+  `app/kino/layout.tsx` (płótno i nawigacja trwają między stronami), zakładki jako osobne
+  trasy (`/kino`, `/kino/aktywa/[id]` dla każdego aktywa, pełna treść dotychczasowej strony
+  aktywa), przejście odlot → chmura (czeka na dane z serwera) → przylot, linki tabeli
+  i okruszków prowadzone do tras `/kino`; zmiana interwału bez lotu; 404 w scenie;
+  klawiatura, ograniczony ruch i zapas bez WebGL sprawdzone skryptem; nagranie komputer
+  i telefon. Decyzje i znane różnice: `docs/frontend-kinowy/wizja.md`, „Krok 3”.
+  **STOP: czeka na ocenę Strony aktywa przed kolejną zakładką (Laboratorium).**
 - **E12b (ścieżka pracy): zakres pracy zakończony, G12p zaliczona 05.12.2026.** panel w `apps/web` (Next.js 16, po polsku,
   ciemny motyw) działa pod `https://app.goatcash.app` (#195, `deploy-staging` z weryfikacją
   podpisu obrazów `platform` i `web` i testem panelu z internetu): Przegląd rynku, Strona

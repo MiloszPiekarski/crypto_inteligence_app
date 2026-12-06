@@ -110,3 +110,55 @@ dane ładowane w tle). Po dotarciu do zakładki spokój: powolna mgła i lekka p
 7. HyperFrames renderuje własne kompozycje HTML z wstrzymanej osi czasu, nie nagrywa
    działającej aplikacji. Nagranie: aplikacja ma tryb zegara sterowanego z zewnątrz,
    Playwright zapisuje klatka po klatce prawdziwe ekrany, HyperFrames składa z nich film.
+
+## Krok 3: zakładka po zakładce (od 07.12.2026)
+
+Właściciel zaakceptował prototyp 07.12.2026 („Tak, krok 3”). Decyzje asystenta (zgoda
+ogólna właściciela 04.12.2026; do zmiany przez właściciela):
+
+- **Kolejność zakładek:** (1) Strona aktywa = Obserwatorium, dla każdego aktywa; (2)
+  Laboratorium = Stół reliefowy (formularz testu strategii, akcja serwera, wyniki); (3) Metody
+  i wiarygodność = Stacja kalibracji; (4) dokończenie Przeglądu rynku (Panorama). Po każdej
+  zakładce nagranie i zrzuty, **STOP do OK właściciela**. Uzasadnienie: Strona aktywa ma
+  najwięcej treści i funkcji (wykres z interwałami i wskaźnikami, ocena, ryzyko, komunikaty,
+  stożek, agenci z dowodami), więc najwcześniej sprawdza, czy scena udźwignie całą apkę.
+- **Budowa: scena jako wspólny układ, zakładki jako osobne trasy.** `app/kino/layout.tsx`
+  trzyma płótno cząstek, tła, nagłówek, baner porady i stopkę (`components/kino/Scena.tsx`);
+  każda zakładka to zwykła strona serwerowa z danymi z API i komponentem `MiejsceSceny`,
+  który mówi scenie, czym jest i jakie dane niesie ruch. Przejście: odlot (widok rozpada się
+  w chmurę) → czekanie (chmura dryfuje, dopóki router nie dostanie strony z serwera; po
+  0,8 s napis „Wczytywanie zakładki…”) → przylot (cząstki składają nowy widok). Do pominięcia
+  kliknięciem albo Escape; przy ograniczonym ruchu samo przenikanie 0,2 s; bez WebGL samo
+  przenikanie. W obrębie zakładki spokój: zmiana interwału wykresu czy wyszukiwanie
+  przebudowuje scenę bez lotu. Po przylocie fokus na nagłówku `h1` nowej zakładki.
+- **Kinowy frontend obok dotychczasowego, pod `/kino`.** Wspólne komponenty (tabela przeglądu,
+  baner porady, karty agentów, wykres) zostają bez zmian, więc kod objęty G12p i testy e2e
+  dotychczasowego panelu się nie zmieniają. Linki tych komponentów prowadzą do starych
+  adresów (`/`, `/aktywa/<id>`); scena przechwytuje kliknięcie i prowadzi do odpowiednika
+  w `/kino` (`lib/kino/trasy.ts`, testy). Kliknięcie z klawiszem Cmd/Ctrl otwiera stary adres.
+  Podmiana tras (kinowy frontend pod `/`, `/aktywa/<id>` itd.) to osobna, jawna decyzja po
+  kroku 4; wtedy obowiązuje ponowne przejście G12p i zapis w roadmapie.
+- **Znane różnice do czasu podmiany tras:** `/kino/aktywa/abc` (identyfikator nie-UUID) daje
+  stronę 404 w scenie z kodem 200; dotychczasowa trasa `/aktywa/abc` daje kod 404, bo
+  pilnuje tego `proxy.ts` (drugi audyt E12b, U14), którego tu nie zmieniamy. Po podmianie
+  tras kinowa strona aktywa będzie pod `/aktywa/<id>` i dostanie tę kontrolę bez zmian
+  w `proxy.ts`. Dotychczasowy panel jest tylko na komputer (minimalna szerokość); w scenie
+  jego komponenty dostają układ na telefon w `kino.css` (karty agentów zawijane, oś
+  zgodności agentów przewijana w poziomie), bez zmian w samych komponentach.
+
+### Zakładka 1: Strona aktywa = Obserwatorium (07.12.2026)
+
+- Trasa `/kino/aktywa/[id]`: te same zapytania do API i te same stany błędu, braku danych
+  i braku oceny co `app/aktywa/[id]/page.tsx`. Na górze stożek scenariuszy z cząstek
+  (gęstość = kwantyle oceny) i kolumna: ocena łączna, ryzyko, komunikaty; niżej wykres ceny
+  z interwałami 1h/4h/1d i wskaźnikami; na dole „Co mówią agenci” (oś zgodności i karty
+  agentów z trafnością). Wiatr sceny = ryzyko z oceny tego aktywa.
+- Panorama (`/kino`): kliknięcie pary w tabeli = lot do Obserwatorium tej pary; wyszukiwarka
+  w nagłówku (`?szukaj=`) jak w dotychczasowym panelu; przełącznik „Animacje” w nagłówku
+  przełącza scenę w ograniczony ruch w locie.
+- Sprawdzone (dev, atrapa API z e2e): typy, Biome, testy jednostkowe (129), przejście myszą
+  i klawiaturą (Enter na parze → fokus na `h1` nowej zakładki), cofnięcie w historii, cicha
+  zmiana interwału, bez WebGL (zapasowy wykres stożka), ograniczony ruch (przejście z
+  wczytaniem ok. 0,5 s), 404 w scenie, telefon 390 px bez przewijania w poziomie; nagranie
+  klatka po klatce, komputer 1440×900 i telefon 390×844.
+- Niesprawdzone: Safari i Firefox, pomiar 60 fps na żywo, prawdziwe API (tylko atrapa e2e).

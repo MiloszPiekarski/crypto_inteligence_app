@@ -155,6 +155,30 @@ export function pyl(b: Budowa, n: number, szer: number, wys: number, los: () => 
 }
 
 /** Próbki logo: pozycje 0..1 w prostokącie obrazu i kolory z pikseli (bez zmian). */
+/**
+ * Chmura w locie między zakładkami: widok rozpadł się, kamera leci, dane nowej zakładki
+ * jeszcze się ładują. Gęsta w środku (rozkład zbliżony do normalnego), z wolnym dryfem,
+ * przypięta do ekranu (nie przewija się).
+ */
+export function oblok(
+  b: Budowa,
+  srodek: readonly [number, number],
+  promien: number,
+  n: number,
+  los: () => number,
+): void {
+  for (let k = 0; k < n; k++) {
+    const kat = los() * Math.PI * 2;
+    // suma trzech równomiernych ≈ rozkład normalny; |g| ≤ 1
+    const g = Math.abs((los() + los() + los() - 1.5) / 1.5);
+    const x = srodek[0] + Math.cos(kat) * promien * 1.6 * g;
+    const y = srodek[1] + Math.sin(kat) * promien * 0.7 * g;
+    const zloty = los() < 0.08;
+    const kolor: Rgba = zloty ? [0.95, 0.72, 0.29, 0.55] : BARWY.mgla;
+    b.dodaj([x, y, x, y], [0, 0, 10 + los() * 16, 1.4 + los() * 2.6], kolor, 1, ROLA.tlo);
+  }
+}
+
 export type ProbkiLogo = {
   szer: number;
   wys: number;

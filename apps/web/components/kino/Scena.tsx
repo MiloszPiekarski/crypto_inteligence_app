@@ -1,0 +1,814 @@
+"use client";
+import Form from "next/form";
+/**
+ * Scena kinowego frontendu (wizja „Grań”, docs/frontend-kinowy/wizja.md): wspólna dla
+ * wszystkich zakładek pod `/kino` (układ `app/kino/layout.tsx`), więc płótno cząstek, tła,
+ * nawigacja i baner porady trwają przy przejściu między stronami.
+ *
+ * Przejście między zakładkami: kliknięcie linku → widok rozpada się w chmurę („odlot”),
+ * w tym czasie router pobiera nową stronę (dane z API), chmura dryfuje, dopóki strona nie
+ * przyjdzie („czekanie”), potem cząstki składają się w nowy widok („przylot”). Do pominięcia
+ * kliknięciem albo klawiszem Escape. Wewnątrz zakładki spokój: zmiana interwału wykresu
+ * czy wyszukiwanie przebudowuje scenę po cichu, bez lotu.
+ *
+ * Wszystko, co się rusza, jest funkcją czasu `t`: pętla `requestAnimationFrame` podaje czas
+ * zegara, a w trybie nagrania (`?nagranie=1`) skrypt nagrania przez `window.__kino`.
+ * Bez WebGL2: bez cząstek, przejścia samym przenikaniem. Przy ograniczonym ruchu (ustawienie
+ * systemu albo przełącznik „Animacje”): bez lotu cząstek, krótkie przenikanie.
+ */
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Kontekst, type KontekstSceny, type Rejestracja } from "@/components/kino/kontekst";
+import { PrzelacznikAnimacji } from "@/components/PrzelacznikAnimacji";
+import { probkujLogo } from "@/lib/kino/logo";
+import { type Silnik, utworzSilnik } from "@/lib/kino/silnik";
+import { kierunekLotu, type Miejsce, miejsceSciezki, trasaKina } from "@/lib/kino/trasy";
+import {
+  Budowa,
+  historia,
+  type Ksztalt,
+  koza,
+  losowe,
+  oblok,
+  type Prostokat,
+  panele,
+  punktPlyty,
+  pyl,
+  silaWiatru,
+  stozek,
+  strumienie,
+  ukladStozka,
+  wiatr,
+} from "@/lib/kino/uklad";
+
+/**
+ * Kadry Panoramy „Grań z danych” (public/kino): proporcje i punkty odczytane z kadru (ułamki):
+ * złoty szczyt i grzbiet grani przy lewej i prawej krawędzi. `przesuniecie` zsuwa kadr w dół
+ * pod nagłówek, tak samo jak `background-position` w kino.css (21,6vh = 0,2 · 108vh;
+ * 8,64vh = 0,08 · 108vh).
+ */
+const PLYTY_PANORAMY = {
+  poziom: {
+    proporcja: 2400 / 1357,
+    szczyt: [0.497, 0.135],
+    okx: [0, 0.255],
+    bybit: [1, 0.27],
+    przesuniecie: 0.2,
+  },
+  pion: {
+    proporcja: 1080 / 1910,
+    szczyt: [0.499, 0.333],
+    okx: [0, 0.385],
+    bybit: [1, 0.375],
+    przesuniecie: 0.08,
+  },
+} as const;
+/** Ten sam warunek co w kino.css: telefon w pionie dostaje pionowe kadry. */
+const PION = "(max-aspect-ratio: 4/5)";
+const MIEJSCA: Miejsce[] = ["intro", "panorama", "obserwatorium"];
+// Oś czasu intro (s): pył → koza → napis → koza rozwiewa się w świat.
+const INTRO_ZLOZ_OD = 0.3;
+const INTRO_ZLOZ_CZAS = 2.4;
+const INTRO_NAPIS_OD = 2.5;
+const INTRO_ROZWIEJ_OD = 3.8;
+const INTRO_ROZWIEJ_CZAS = 1.7;
+// Przejście między zakładkami (s): rozpad w chmurę, złożenie nowego widoku; przy
+// ograniczonym ruchu samo przenikanie. Cząstki paneli gasną po złożeniu widoku.
+const ODLOT_CZAS = 0.55;
+const PRZYLOT_CZAS = 0.85;
+const SPOKOJNE_CZAS = 0.2;
+const PANELE_GASNA = 0.45;
+/** Po tylu sekundach czekania na stronę pod chmurą pojawia się napis „Wczytywanie”. */
+const CZEKANIE_NAPIS = 0.8;
+const KLUCZ_ANIMACJI = "goatcash-animacje";
+
+type Etap =
+  | { rodzaj: "intro"; start: number }
+  | { rodzaj: "odlot"; zrodlo: string; miejsce: Miejsce; start: number; czas: number }
+  | { rodzaj: "czekanie"; miejsce: Miejsce; od: number }
+  | {
+      rodzaj: "przylot";
+      /** Kształt startowy: chmura, intro albo poprzednia zakładka (cofnięcie w historii). */
+      zrodlo: string;
+      miejsceZ: Miejsce;
+      start: number;
+      czas: number;
+    }
+  | { rodzaj: "spoczynek"; od: number };
+
+declare global {
+  interface Window {
+    __kino?: {
+      klatka: (t: number) => void;
+      przejdz: (href: string) => void;
+      pomin: () => void;
+      etap: () => Etap["rodzaj"];
+      gotowe: boolean;
+    };
+  }
+}
+
+function gladko(a: number, b: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+function liczbaCzastek(szer: number): number {
+  return szer < 700 ? 18000 : 52000;
+}
+
+/** Ruch ograniczony: przełącznik „Animacje” ma pierwszeństwo przed ustawieniem systemu. */
+function trybSpokojny(): boolean {
+  const wybor =
+    document.documentElement.dataset.animacje ?? window.localStorage.getItem(KLUCZ_ANIMACJI);
+  if (wybor === "wyl") return true;
+  if (wybor === "wl") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+export function Scena({
+  children,
+  baner: banerPorady,
+  stopka,
+}: {
+  children: ReactNode;
+  baner: ReactNode;
+  stopka: ReactNode;
+}) {
+  const router = useRouter();
+  const [obecna, setObecna] = useState<Rejestracja | null>(null);
+  const [poIntro, setPoIntro] = useState(false);
+  const [wIntro, setWIntro] = useState(false);
+  const [webgl, setWebgl] = useState<boolean | null>(null);
+  const plotno = useRef<HTMLCanvasElement>(null);
+  const widok = useRef<HTMLDivElement>(null);
+  const tla = useRef<Record<Miejsce, HTMLDivElement | null>>({
+    intro: null,
+    panorama: null,
+    obserwatorium: null,
+  });
+  const intro = useRef<HTMLDivElement>(null);
+  const napis = useRef<HTMLDivElement>(null);
+  const etykiety = useRef<HTMLDivElement>(null);
+  const naglowek = useRef<HTMLElement>(null);
+  const baner = useRef<HTMLDivElement>(null);
+  const czekanie = useRef<HTMLParagraphElement>(null);
+  // ostatnie zgłoszenie strony: pierwsze przychodzi przed startem silnika (efekty dzieci
+  // biegną pierwsze), a w trybie deweloperskim React uruchamia efekt silnika dwa razy
+  const ostatnia = useRef<Rejestracja | null>(null);
+  const sterowanie = useRef<{
+    rejestruj: ((r: Rejestracja) => void) | null;
+    idz: (href: string) => void;
+    pomin: () => void;
+  }>({ rejestruj: null, idz: () => {}, pomin: () => {} });
+  const routerRef = useRef(router);
+  routerRef.current = router;
+
+  const rejestruj = useCallback((r: Rejestracja) => {
+    setObecna((p) =>
+      p && p.klucz === r.klucz && p.podpis === r.podpis && p.dane === r.dane ? p : r,
+    );
+    ostatnia.current = r;
+    sterowanie.current.rejestruj?.(r);
+  }, []);
+
+  useEffect(() => {
+    const plotnoEl = plotno.current;
+    if (!plotnoEl) return;
+    let spokojnie = trybSpokojny();
+    const nagranie = new URLSearchParams(window.location.search).has("nagranie");
+    const ekranSzer = () => plotnoEl.clientWidth || window.innerWidth;
+    const ekranWys = () => plotnoEl.clientHeight || window.innerHeight;
+    let szer = ekranSzer();
+    let wys = ekranWys();
+    const n = liczbaCzastek(szer);
+    let silnik: Silnik | null = null;
+    try {
+      silnik = utworzSilnik(plotnoEl, n, 20261206);
+    } catch {
+      silnik = null;
+    }
+    setWebgl(silnik !== null);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    silnik?.rozmiar(szer, wys, dpr);
+
+    let probki: Awaited<ReturnType<typeof probkujLogo>> | null = null;
+    const ksztalty = new Map<string, Ksztalt>();
+    // zakładka, której treść jest teraz w DOM (kształt liczony z jej paneli)
+    let biezaca: Rejestracja | null = null;
+    let fokusPoPrzylocie = false;
+    let introOd = { rozwiej: INTRO_ROZWIEJ_OD, napis: INTRO_NAPIS_OD };
+
+    const tresc = () => widok.current?.querySelector<HTMLElement>(":scope > .kino-tresc") ?? null;
+    const srodekChmury = (k: number): [number, number] => [szer * (0.5 + 0.08 * k), wys * 0.46];
+
+    const zbudujZakladke = (b: Budowa, r: Rejestracja, los: () => number) => {
+      const el = tresc();
+      const sy = window.scrollY;
+      const prostokaty: Prostokat[] = el
+        ? [...el.querySelectorAll<HTMLElement>("[data-kino-panel]")].map((p) => {
+            const q = p.getBoundingClientRect();
+            return { x: q.left, y: q.top + sy, w: q.width, h: q.height };
+          })
+        : [];
+      panele(b, prostokaty, Math.round(n * 0.3), los);
+      const sila = spokojnie ? 0 : silaWiatru(r.dane.ryzyko);
+      if (r.miejsce === "panorama") {
+        // punkty z kadru Panoramy: nurty OKX i Bybit płyną grzbietem grani do złotego szczytu
+        const plyta = PLYTY_PANORAMY[window.matchMedia(PION).matches ? "pion" : "poziom"];
+        const naEkran = (p: readonly [number, number]) =>
+          punktPlyty(p, plyta.proporcja, szer, wys, 1.06, 0.04, plyta.przesuniecie);
+        const stacja = naEkran(plyta.szczyt);
+        const okx = naEkran(plyta.okx);
+        const bybit = naEkran(plyta.bybit);
+        strumienie(
+          b,
+          [
+            { od: [Math.min(okx[0], 0) - szer * 0.04, okx[1]], luk: wys * 0.028 },
+            { od: [Math.max(bybit[0], szer) + szer * 0.04, bybit[1]], luk: -wys * 0.028 },
+          ],
+          stacja,
+          Math.round(n * 0.12),
+          los,
+        );
+        const e = etykiety.current;
+        if (e) {
+          e.style.setProperty("--stacja-x", `${stacja[0]}px`);
+          e.style.setProperty("--stacja-y", `${stacja[1]}px`);
+          e.style.setProperty("--okx-y", `${okx[1]}px`);
+          e.style.setProperty("--bybit-y", `${bybit[1]}px`);
+        }
+        wiatr(b, sila, szer, wys, los);
+      } else {
+        const st = el?.querySelector<HTMLElement>("[data-kino-stozek]");
+        if (st && r.dane.stozek) {
+          const q = st.getBoundingClientRect();
+          const prost = { x: q.left, y: q.top + sy, w: q.width, h: q.height };
+          const { zamkniecia, zamkniecie, q: kw } = r.dane.stozek;
+          const u = ukladStozka(zamkniecia, zamkniecie, kw);
+          historia(b, zamkniecia, u, prost, Math.round(n * 0.08), los);
+          stozek(b, zamkniecie, kw, u, prost, Math.round(n * 0.26), los);
+        }
+        wiatr(b, sila * 0.6, szer, wys, los);
+      }
+    };
+
+    /** Kształt: „pyl”, „intro”, „oblok” albo ścieżka zakładki (z jej treści w DOM). */
+    const zbuduj = (klucz: string): Ksztalt => {
+      const gotowy = ksztalty.get(klucz);
+      if (gotowy) return gotowy;
+      const b = new Budowa(n);
+      const los = losowe(klucz.length * 7919 + klucz.charCodeAt(klucz.length - 1) + 17);
+      if (klucz === "pyl") {
+        pyl(b, Math.round(n * 0.35), szer, wys, los);
+      } else if (klucz === "intro") {
+        if (probki) {
+          // pod banerem porady (zostaje widoczny), nad napisem marki
+          const gora = (baner.current?.getBoundingClientRect().bottom ?? 0) + wys * 0.03;
+          const dol = wys * 0.7;
+          const h = Math.min(dol - gora, (szer * 0.8 * probki.wys) / probki.szer);
+          const w = (h * probki.szer) / probki.wys;
+          koza(b, probki, { x: (szer - w) / 2, y: gora + (dol - gora - h) / 2, w, h }, n);
+        }
+      } else if (klucz.startsWith("oblok")) {
+        const k = klucz === "oblok-" ? -1 : 1;
+        oblok(b, srodekChmury(k), Math.min(szer, wys) * 0.2, Math.round(n * 0.6), los);
+      } else if (biezaca && klucz === biezaca.klucz) {
+        zbudujZakladke(b, biezaca, los);
+      }
+      const k = b.dopelnij(szer, wys, los);
+      ksztalty.set(klucz, k);
+      return k;
+    };
+
+    let etap: Etap = { rodzaj: "spoczynek", od: -10 };
+    let kierunek: 1 | -1 = 1;
+    let ostatniCzas = 0;
+    let wgraneA: string | null = null;
+    let wgraneB: string | null = null;
+    const mysz = { x: 0, y: 0, gx: 0, gy: 0 };
+    const chmura = () => `oblok${kierunek < 0 ? "-" : ""}`;
+
+    const wgraj = (a: string, b: string) => {
+      if (!silnik) return;
+      if (wgraneA !== a) {
+        silnik.ustawA(zbuduj(a));
+        wgraneA = a;
+      }
+      if (wgraneB !== b) {
+        silnik.ustawB(zbuduj(b));
+        wgraneB = b;
+      }
+    };
+
+    const ustawTresc = (krycie: number) => {
+      const el = tresc();
+      if (!el) return;
+      el.style.opacity = String(krycie);
+      el.style.visibility = krycie > 0 ? "visible" : "hidden";
+      el.inert = krycie < 1;
+    };
+
+    const ustawTlo = (m: Miejsce, krycie: number, skala: number, dx: number) => {
+      const el = tla.current[m];
+      if (!el) return;
+      el.style.opacity = String(krycie);
+      el.style.transform = `translate3d(${dx}%, 0, 0) scale(${skala})`;
+    };
+
+    const rozpocznijPrzylot = (zrodlo: string, miejsceZ: Miejsce, t: number) => {
+      etap = {
+        rodzaj: "przylot",
+        zrodlo,
+        miejsceZ,
+        start: t,
+        czas:
+          zrodlo === "intro"
+            ? spokojnie
+              ? SPOKOJNE_CZAS
+              : INTRO_ROZWIEJ_CZAS
+            : spokojnie
+              ? SPOKOJNE_CZAS
+              : PRZYLOT_CZAS,
+      };
+    };
+
+    const klatka = (t: number) => {
+      ostatniCzas = t;
+      mysz.gx += (mysz.x - mysz.gx) * 0.06;
+      mysz.gy += (mysz.y - mysz.gy) * 0.06;
+      const czasSceny = spokojnie ? t * 0.25 : t;
+      let postep = 1;
+      let srodek: [number, number] = srodekChmury(kierunek);
+      let promien = Math.min(szer, wys) * 0.2;
+      let panelA = 1;
+      let panelB = 0;
+      for (const m of MIEJSCA) ustawTlo(m, 0, 1.06, 0);
+      const cel: Miejsce = biezaca?.miejsce ?? "panorama";
+      let krycieCzekania = 0;
+
+      if (etap.rodzaj === "intro") {
+        const ti = t - etap.start;
+        if (ti >= introOd.rozwiej) {
+          rozpocznijPrzylot("intro", "intro", etap.start + introOd.rozwiej);
+        } else {
+          wgraj("pyl", "intro");
+          postep = spokojnie ? 1 : gladko(0, 1, (ti - INTRO_ZLOZ_OD) / INTRO_ZLOZ_CZAS);
+          srodek = [szer * 0.5, wys * 0.44];
+          promien = Math.min(szer, wys) * 0.12;
+          ustawTlo("intro", 1, 1.04 + 0.02 * gladko(0, introOd.rozwiej, ti), 0);
+          if (intro.current) intro.current.style.opacity = "1";
+          if (napis.current)
+            napis.current.style.opacity = String(gladko(introOd.napis, introOd.napis + 0.6, ti));
+          ustawTresc(0);
+        }
+      }
+
+      if (etap.rodzaj === "odlot") {
+        const e = etap;
+        const p = Math.min(1, (t - e.start) / e.czas);
+        wgraj(e.zrodlo, chmura());
+        postep = spokojnie ? (p < 0.5 ? 0 : 1) : p;
+        promien = Math.min(szer, wys) * 0.3;
+        panelA = 1;
+        panelB = 1;
+        // treść znika pierwsza, potem tło odlatuje w stronę lotu kamery
+        if (biezaca?.klucz === e.zrodlo) ustawTresc(1 - gladko(0, 0.3, p));
+        ustawTlo(e.miejsce, 1 - gladko(0.1, 0.9, p), 1.06 + 0.14 * p, -6 * kierunek * p);
+        if (p >= 1) {
+          if (biezaca && biezaca.klucz !== e.zrodlo) rozpocznijPrzylot(chmura(), e.miejsce, t);
+          else etap = { rodzaj: "czekanie", miejsce: e.miejsce, od: t };
+        }
+      }
+
+      if (etap.rodzaj === "czekanie") {
+        wgraj(wgraneA ?? chmura(), chmura());
+        postep = 1;
+        ustawTresc(0);
+        krycieCzekania = gladko(CZEKANIE_NAPIS, CZEKANIE_NAPIS + 0.4, t - etap.od);
+      }
+
+      if (etap.rodzaj === "przylot") {
+        const e = etap;
+        const p = Math.min(1, (t - e.start) / e.czas);
+        const klucz = biezaca?.klucz ?? "pyl";
+        wgraj(e.zrodlo, klucz);
+        postep = spokojnie ? (p < 0.5 ? 0 : 1) : p;
+        const zIntro = e.zrodlo === "intro";
+        const zChmury = e.zrodlo.startsWith("oblok");
+        if (zIntro) {
+          srodek = [szer * 0.72, wys * 0.28];
+          promien = Math.min(szer, wys) * 0.55;
+        } else if (!zChmury) {
+          // przejście bez odlotu (cofnięcie w historii): lot przez chmurę w połowie drogi
+          promien = Math.min(szer, wys) * 0.24;
+        }
+        panelA = 1;
+        panelB = 1;
+        const zrodloZnika = 1 - gladko(0, 0.16, p);
+        if (zIntro) {
+          if (intro.current) intro.current.style.opacity = String(zrodloZnika);
+          if (napis.current) napis.current.style.opacity = String(zrodloZnika);
+        }
+        ustawTresc(gladko(0.78, 1, p));
+        // lot kamery: stare tło odjeżdża, nowe nadlatuje z kierunku lotu
+        if (!zChmury)
+          ustawTlo(e.miejsceZ, 1 - gladko(0.3, 0.75, p), 1.06 + 0.2 * p, -7 * kierunek * p);
+        ustawTlo(
+          cel,
+          gladko(zChmury ? 0.05 : 0.3, 0.75, p),
+          1.2 - 0.14 * p,
+          6 * kierunek * (1 - p),
+        );
+        if (p >= 0.5 && window.scrollY !== 0 && !window.location.hash)
+          window.scrollTo({ top: 0, behavior: "instant" });
+        if (p >= 1) {
+          etap = { rodzaj: "spoczynek", od: e.start + e.czas };
+          if (zIntro) {
+            setPoIntro(true);
+            setWIntro(false);
+          }
+          if (fokusPoPrzylocie) {
+            fokusPoPrzylocie = false;
+            const h1 = tresc()?.querySelector<HTMLElement>("h1");
+            if (h1) {
+              h1.tabIndex = -1;
+              h1.focus({ preventScroll: true });
+            }
+          }
+        }
+      }
+
+      if (etap.rodzaj === "spoczynek") {
+        const klucz = biezaca?.klucz ?? "pyl";
+        wgraj(wgraneA ?? klucz, klucz);
+        postep = 1;
+        panelB = 1 - gladko(0, PANELE_GASNA, t - etap.od);
+        ustawTresc(1);
+        ustawTlo(cel, 1, 1.06, 0);
+        const el = tla.current[cel];
+        if (el && !spokojnie) {
+          el.style.transform = `translate3d(${-mysz.gx * 0.8}%, ${-mysz.gy * 0.6}%, 0) scale(1.06)`;
+        }
+      }
+
+      if (czekanie.current) czekanie.current.style.opacity = String(krycieCzekania);
+
+      if (naglowek.current) {
+        const k =
+          etap.rodzaj === "intro"
+            ? 0
+            : etap.rodzaj === "przylot" && etap.zrodlo === "intro"
+              ? gladko(0.6, 1, (t - etap.start) / etap.czas)
+              : 1;
+        naglowek.current.style.opacity = String(k);
+        naglowek.current.style.visibility = k > 0 ? "visible" : "hidden";
+      }
+
+      if (etykiety.current) {
+        const naPanoramie =
+          biezaca?.miejsce === "panorama" &&
+          (etap.rodzaj === "spoczynek" ||
+            (etap.rodzaj === "przylot" && t - etap.start > etap.czas * 0.8));
+        etykiety.current.style.opacity = naPanoramie ? "1" : "0";
+      }
+
+      silnik?.rysuj({
+        czas: czasSceny,
+        postep,
+        chmura: srodek,
+        promien,
+        przewiniecie: window.scrollY,
+        panelA,
+        panelB,
+        spokoj: spokojnie ? 0.2 : 1,
+      });
+    };
+
+    /** Nowa strona w DOM: przylot z chmury albo cicha przebudowa tej samej zakładki. */
+    const naRejestracje = (r: Rejestracja) => {
+      const poprzednia = biezaca;
+      biezaca = r;
+      if (poprzednia && poprzednia.klucz === r.klucz) {
+        // ta sama zakładka (inny interwał, wyszukiwanie, odświeżone dane): bez lotu
+        ksztalty.delete(r.klucz);
+        if (wgraneB === r.klucz) wgraneB = null;
+        if (wgraneA === r.klucz) wgraneA = null;
+        return;
+      }
+      ksztalty.delete(r.klucz);
+      if (wgraneB === r.klucz) wgraneB = null;
+      if (wgraneA === r.klucz) wgraneA = null;
+      // nowa treść niewidoczna od pierwszej klatki: pokaże się, gdy cząstki ją złożą
+      ustawTresc(0);
+      const t = ostatniCzas;
+      if (etap.rodzaj === "czekanie") {
+        rozpocznijPrzylot(chmura(), etap.miejsce, t);
+      } else if (etap.rodzaj === "przylot") {
+        rozpocznijPrzylot(chmura(), etap.miejsceZ, t);
+      } else if (etap.rodzaj === "spoczynek") {
+        // wejście bez kliknięcia w scenie (przycisk „wstecz”, wyszukiwarka): lot od starego
+        // kształtu, jeśli jest jeszcze w pamięci
+        const z = poprzednia && ksztalty.has(poprzednia.klucz) ? poprzednia.klucz : "pyl";
+        kierunek = kierunekLotu(poprzednia?.miejsce ?? "intro", r.miejsce);
+        rozpocznijPrzylot(z, poprzednia?.miejsce ?? "intro", t);
+      }
+      // w odlocie: przylot zacznie się po rozpadzie widoku (klatka)
+    };
+
+    const idz = (href: string) => {
+      const docel = trasaKina(href, window.location.href);
+      if (!docel) {
+        window.location.assign(href);
+        return;
+      }
+      const sciezka = new URL(docel, window.location.href).pathname;
+      if (etap.rodzaj === "intro") return;
+      if (biezaca && sciezka === biezaca.klucz) {
+        routerRef.current.push(docel, { scroll: false });
+        return;
+      }
+      fokusPoPrzylocie = true;
+      if (etap.rodzaj === "spoczynek" || etap.rodzaj === "przylot") {
+        const od = biezaca;
+        const miejsceCelu = miejsceSciezki(sciezka) ?? "panorama";
+        kierunek = kierunekLotu(od?.miejsce ?? "intro", miejsceCelu);
+        const zrodlo = od?.klucz ?? "pyl";
+        if (silnik) {
+          silnik.ustawA(zbuduj(zrodlo));
+          wgraneA = zrodlo;
+        }
+        etap = {
+          rodzaj: "odlot",
+          zrodlo,
+          miejsce: od?.miejsce ?? "panorama",
+          start: ostatniCzas,
+          czas: spokojnie ? SPOKOJNE_CZAS : ODLOT_CZAS,
+        };
+      }
+      routerRef.current.push(docel, { scroll: false });
+    };
+
+    const pomin = () => {
+      const t = ostatniCzas;
+      if (etap.rodzaj === "intro") {
+        const ti = t - etap.start;
+        if (ti < introOd.rozwiej) etap = { rodzaj: "intro", start: t - introOd.rozwiej };
+      } else if (etap.rodzaj === "odlot" || etap.rodzaj === "przylot") {
+        etap = { ...etap, start: t - etap.czas };
+      }
+    };
+    sterowanie.current = { rejestruj: naRejestracje, idz, pomin };
+
+    // pierwsza strona: intro tylko na stronie startowej, i tylko gdy strona o nie prosi
+    const start = ostatnia.current;
+    if (start) {
+      biezaca = start;
+      if (start.intro) {
+        introOd = spokojnie
+          ? { rozwiej: 1.5, napis: 0 }
+          : { rozwiej: INTRO_ROZWIEJ_OD, napis: INTRO_NAPIS_OD };
+        etap = { rodzaj: "intro", start: 0 };
+        setWIntro(true);
+      } else {
+        setPoIntro(true);
+      }
+    } else {
+      setPoIntro(true);
+    }
+
+    const naRozmiar = () => {
+      szer = ekranSzer();
+      wys = ekranWys();
+      silnik?.rozmiar(szer, wys, dpr);
+      ksztalty.clear();
+      wgraneA = null;
+      wgraneB = null;
+    };
+    const naMysz = (e: PointerEvent) => {
+      mysz.x = (e.clientX / szer) * 2 - 1;
+      mysz.y = (e.clientY / wys) * 2 - 1;
+    };
+    const naKlawisz = (e: KeyboardEvent) => {
+      if (e.key === "Escape") pomin();
+    };
+    const naWskazanie = () => {
+      if (etap.rodzaj === "odlot" || etap.rodzaj === "przylot") pomin();
+    };
+    window.addEventListener("resize", naRozmiar);
+    // Kształty zakładek są przypięte do położeń paneli i wykresów. Gdy układ się przesunie
+    // (nagłówek po intro, doczytana czcionka, wykres ECharts, łamanie tekstu na telefonie),
+    // cząstki muszą zostać przeliczone, inaczej rozjadą się z treścią.
+    // Tylko kształt bieżącej zakładki: w odlocie kształt poprzedniej jest właśnie w locie.
+    const naUklad = new ResizeObserver(() => {
+      if (!biezaca) return;
+      ksztalty.delete(biezaca.klucz);
+      if (wgraneB === biezaca.klucz) wgraneB = null;
+      if (wgraneA === biezaca.klucz && etap.rodzaj !== "odlot") wgraneA = null;
+    });
+    naUklad.observe(document.body);
+    if (widok.current) naUklad.observe(widok.current);
+    window.addEventListener("pointermove", naMysz);
+    window.addEventListener("keydown", naKlawisz);
+    window.addEventListener("pointerdown", naWskazanie);
+    // przełącznik „Animacje” w nagłówku zmienia tryb w locie
+    const naTryb = new MutationObserver(() => {
+      spokojnie = trybSpokojny();
+      ksztalty.clear();
+      wgraneA = null;
+      wgraneB = null;
+    });
+    naTryb.observe(document.documentElement, { attributeFilter: ["data-animacje"] });
+
+    let ramka = 0;
+    let zyje = true;
+    const t0 = performance.now();
+    const petla = () => {
+      if (!zyje) return;
+      klatka((performance.now() - t0) / 1000);
+      ramka = requestAnimationFrame(petla);
+    };
+
+    (async () => {
+      try {
+        probki = await probkujLogo("/logo.png", n * 0.9);
+      } catch {
+        probki = null;
+      }
+      // czcionki zmieniają wymiary paneli: kształty liczone po ich wczytaniu
+      await document.fonts.ready;
+      if (!zyje) return;
+      if (nagranie) {
+        window.__kino = {
+          klatka,
+          przejdz: (href) => idz(href),
+          pomin,
+          etap: () => etap.rodzaj,
+          gotowe: true,
+        };
+        klatka(0);
+      } else {
+        petla();
+      }
+    })();
+
+    return () => {
+      zyje = false;
+      cancelAnimationFrame(ramka);
+      window.removeEventListener("resize", naRozmiar);
+      naUklad.disconnect();
+      naTryb.disconnect();
+      window.removeEventListener("pointermove", naMysz);
+      window.removeEventListener("keydown", naKlawisz);
+      window.removeEventListener("pointerdown", naWskazanie);
+      sterowanie.current.rejestruj = null;
+      silnik?.zniszcz();
+      delete window.__kino;
+    };
+  }, []);
+
+  // bez WebGL: wykres stożka z ECharts zamiast cząstek (na każdej nowej stronie)
+  useEffect(() => {
+    if (webgl !== false || !obecna) return;
+    for (const el of document.querySelectorAll<HTMLElement>("[data-kino-zapas]")) el.hidden = false;
+    for (const el of document.querySelectorAll<HTMLElement>("[data-kino-stozek]")) el.hidden = true;
+  }, [webgl, obecna]);
+
+  /** Linki wspólnych komponentów (tabela przeglądu, okruszki) prowadzą do zakładek sceny. */
+  const naKlik = (e: React.MouseEvent) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+      return;
+    const a = (e.target as Element).closest?.("a[href]");
+    if (!(a instanceof HTMLAnchorElement)) return;
+    if ((a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+    const href = a.getAttribute("href") ?? "";
+    const docel = trasaKina(href, window.location.href);
+    if (!docel) return;
+    // ten sam widok z innymi parametrami (interwał wykresu): zwykła nawigacja Next.js
+    const sciezka = new URL(docel, window.location.href).pathname;
+    if (sciezka === window.location.pathname && docel !== href) {
+      e.preventDefault();
+      e.stopPropagation();
+      router.push(docel, { scroll: false });
+      return;
+    }
+    if (sciezka === window.location.pathname) return;
+    e.preventDefault();
+    e.stopPropagation();
+    sterowanie.current.idz(docel);
+  };
+
+  const kontekst = useMemo<KontekstSceny>(
+    () => ({
+      rejestruj,
+      pomin: () => sterowanie.current.pomin(),
+      poIntro,
+      webgl,
+      intro,
+      napis,
+    }),
+    [rejestruj, poIntro, webgl],
+  );
+
+  const miejsce = obecna?.miejsce ?? null;
+  const czasDanych = obecna?.dane.czasDanych ?? null;
+
+  return (
+    <Kontekst.Provider value={kontekst}>
+      <div
+        className="kino"
+        data-webgl={webgl === null ? undefined : webgl ? "1" : "0"}
+        onClickCapture={naKlik}
+      >
+        <div className="kino-tla" aria-hidden="true">
+          {MIEJSCA.map((m) => (
+            <div
+              key={m}
+              className={`kino-tlo kino-tlo--${m}`}
+              ref={(el) => {
+                tla.current[m] = el;
+              }}
+            />
+          ))}
+          <div className="kino-winieta" />
+        </div>
+        {/* płótno to dekoracja i obraz danych dostępnych też w tekście; czytnik ekranu go pomija */}
+        <div aria-hidden="true">
+          <canvas ref={plotno} className="kino-plotno" />
+        </div>
+        <div className="kino-etykiety" ref={etykiety} aria-hidden="true">
+          <span className="kino-etykieta kino-etykieta--okx">OKX</span>
+          <span className="kino-etykieta kino-etykieta--bybit">Bybit</span>
+          <span className="kino-etykieta kino-etykieta--stacja">
+            GoatCash · dane do {czasDanych ?? "—"}
+          </span>
+        </div>
+        <p className="kino-czekanie" ref={czekanie} aria-hidden="true">
+          Wczytywanie zakładki…
+        </p>
+
+        <div className="kino-baner" ref={baner}>
+          {banerPorady}
+        </div>
+        <header className="kino-naglowek" ref={naglowek} inert={wIntro}>
+          <Link href="/kino" className="kino-marka">
+            <Image src="/logo-maly.png" alt="" width={54} height={36} priority />
+            <span>GoatCash</span>
+          </Link>
+          <nav aria-label="Główna">
+            <ul className="kino-nawigacja">
+              <li>
+                <Link href="/kino" aria-current={miejsce === "panorama" ? "page" : undefined}>
+                  <span className="kino-nawigacja__miejsce">Panorama grani</span>
+                  <span className="kino-nawigacja__zakladka">Przegląd rynku</span>
+                </Link>
+              </li>
+              {miejsce === "obserwatorium" && obecna ? (
+                <li>
+                  <Link href={obecna.klucz} aria-current="page">
+                    <span className="kino-nawigacja__miejsce">Obserwatorium</span>
+                    <span className="kino-nawigacja__zakladka">{obecna.podpis ?? "Aktywo"}</span>
+                  </Link>
+                </li>
+              ) : null}
+              <li>
+                <a href="/laboratorium">
+                  <span className="kino-nawigacja__miejsce">Stół reliefowy</span>
+                  <span className="kino-nawigacja__zakladka">Laboratorium</span>
+                </a>
+              </li>
+              <li>
+                <a href="/metody">
+                  <span className="kino-nawigacja__miejsce">Stacja kalibracji</span>
+                  <span className="kino-nawigacja__zakladka">Metody i wiarygodność</span>
+                </a>
+              </li>
+            </ul>
+          </nav>
+          <search className="kino-szukaj">
+            <Form action="/kino" scroll={false}>
+              <label htmlFor="kino-szukaj" className="tylko-czytnik">
+                Szukaj aktywa
+              </label>
+              <input id="kino-szukaj" name="szukaj" type="search" placeholder="Szukaj, np. ETH" />
+              <button type="submit" className="kino-przycisk">
+                Szukaj
+              </button>
+            </Form>
+          </search>
+          <div className="kino-animacje">
+            <PrzelacznikAnimacji />
+          </div>
+          <p className="kino-czas liczby">Dane do {czasDanych ?? "—"}</p>
+        </header>
+
+        <div id="kino-tresc" className="kino-widoki" ref={widok}>
+          {children}
+        </div>
+        <div className="kino-stopka">{stopka}</div>
+      </div>
+    </Kontekst.Provider>
+  );
+}

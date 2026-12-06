@@ -1,60 +1,35 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { BanerPorady } from "@/components/BanerPorady";
-import { KartaOceny } from "@/components/KartaOceny";
-import { Kino, type Widok } from "@/components/kino/Kino";
-import { StozekKino } from "@/components/kino/StozekKino";
-import { PasekRyzyka } from "@/components/PasekRyzyka";
+import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
-import { Stopka } from "@/components/Stopka";
-import { StozekScenariuszy } from "@/components/StozekScenariuszy";
 import { TabelaPrzegladu } from "@/components/TabelaPrzegladu";
-import { ZmianaProcentowa } from "@/components/ZmianaProcentowa";
-import { pobierzOcene, pobierzPrzeglad, pobierzSwiece } from "@/lib/api";
+import { pobierzOcene, pobierzPrzeglad } from "@/lib/api";
 import { pageTitle } from "@/lib/brand";
-import { jakoscDanych, KOLEJNOSC_AGENTOW, rezim } from "@/lib/etykiety";
-import { cena, czasUTC, godzinaUTC, koniecSwiecy } from "@/lib/format";
-import { czyAktualna, historiaDoOceny } from "@/lib/ocena";
+import { rezim } from "@/lib/etykiety";
+import { czasUTC, godzinaUTC, koniecSwiecy } from "@/lib/format";
+import { czyAktualna } from "@/lib/ocena";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
-import { swieceRosnaco } from "@/lib/wykresy";
-import "./kino.css";
 
-// Prototyp kinowego frontendu (wizja „Grań”, docs/frontend-kinowy/wizja.md): intro z kozą,
-// Panorama grani (Przegląd rynku) i Obserwatorium (Strona aktywa BTC) z przejściem
-// cząstkowym. Dane z tych samych punktów API co dotychczasowy panel.
-export const metadata: Metadata = { title: { absolute: pageTitle("Grań") } };
+// Panorama grani = Przegląd rynku w kinowym frontendzie (wizja „Grań”,
+// docs/frontend-kinowy/wizja.md). Pierwsze wejście wita intro z kozą (bez intro: `?intro=0`
+// albo wyszukiwanie). Dane z tych samych punktów API co dotychczasowy przegląd rynku.
+export const metadata: Metadata = { title: { absolute: pageTitle("Przegląd rynku") } };
 
-const WIDOKI: Widok[] = ["panorama", "obserwatorium"];
-
-export default async function StronaKino({
+export default async function PanoramaGrani({
   searchParams,
 }: {
-  searchParams: Promise<{ widok?: string | string[] }>;
+  searchParams: Promise<{ szukaj?: string | string[]; intro?: string | string[] }>;
 }) {
-  const { widok } = await searchParams;
-  const poczatek = WIDOKI.find((w) => w === widok) ?? "intro";
+  const { szukaj, intro } = await searchParams;
+  const fraza = typeof szukaj === "string" ? szukaj.slice(0, 40) : "";
   const teraz = new Date();
   const przeglad = await pobierzPrzeglad();
   const w = przeglad.ok ? wiersze(przeglad.data.items, teraz) : [];
   const p = w.length > 0 ? podsumowanie(w) : null;
   const btc = przeglad.ok ? przeglad.data.items.find((i) => i.asset.symbol === "BTC") : undefined;
 
-  const [ocena, swiece1h] = btc
-    ? await Promise.all([pobierzOcene(btc.asset.id), pobierzSwiece(btc.asset.id, "1h")])
-    : [null, null];
+  // wiatr sceny = ryzyko z aktualnej oceny BTC (ta sama ocena co na stronie aktywa)
+  const ocena = btc ? await pobierzOcene(btc.asset.id) : null;
   const aktualna = ocena?.ok && czyAktualna(ocena.data.as_of, teraz) ? ocena.data : null;
-  const historia =
-    aktualna && swiece1h?.ok
-      ? historiaDoOceny(swieceRosnaco(swiece1h.data.items), aktualna.as_of)
-      : null;
-  const stozek =
-    aktualna?.quantiles && historia
-      ? {
-          zamkniecia: historia.map((s) => s.close),
-          zamkniecie: (historia.at(-1) as { close: number }).close,
-          q: aktualna.quantiles,
-        }
-      : null;
   const ostatniaSwieca = p?.ostatniaSwieca ?? null;
   const czasDanych = ostatniaSwieca ? godzinaUTC(koniecSwiecy(ostatniaSwieca)) : null;
   const ryzykoBtc = aktualna?.risk.level ?? null;
@@ -142,98 +117,21 @@ export default async function StronaKino({
             </div>
           </section>
           <section className="kino-panel kino-panel--tabela" data-kino-panel aria-label="Pary">
-            <TabelaPrzegladu wiersze={w} szukaj="" />
+            <TabelaPrzegladu wiersze={w} szukaj={fraza} />
           </section>
         </>
       )}
     </div>
   );
 
-  const obserwatorium = (
-    <div className="kino-tresc">
-      <header className="kino-tytul">
-        <p className="kino-kicker">Obserwatorium · Strona aktywa</p>
-        <h1 className="kino-h1">
-          BTC <span className="kino-h1__dopisek">{btc?.asset.name ?? "Bitcoin"}</span>
-        </h1>
-        {btc ? (
-          <p className="kino-lead liczby">
-            {cena(btc.close)} USDT{" "}
-            <span className="kino-drugorzedny">
-              · zmiana 24 h <ZmianaProcentowa wartosc={btc.change_24h} />
-            </span>
-          </p>
-        ) : null}
-        {btc ? (
-          <p className="kino-drugorzedny">
-            Dane: {jakoscDanych(btc.dq_status)} · ostatnia świeca {czasUTC(btc.ts)}–
-            {godzinaUTC(koniecSwiecy(btc.ts))}
-          </p>
-        ) : null}
-      </header>
-      <div className="kino-obserwatorium">
-        <section
-          className="kino-panel kino-panel--stozek"
-          data-kino-panel
-          aria-labelledby="stozek-tytul"
-        >
-          <h2 id="stozek-tytul" className="kino-h3">
-            Scenariusze ceny na 24 h
-          </h2>
-          {stozek && aktualna && historia ? (
-            <>
-              <p className="kino-drugorzedny">
-                Każda cząstka to jeden możliwy scenariusz ceny za 24 h; gęstsza mgła = bardziej
-                prawdopodobny. Pasmo 5–95% z kwantyli oceny z {czasUTC(aktualna.as_of)}, po lewej
-                cena z ostatnich 72 h.
-              </p>
-              <StozekKino
-                zamkniecia={stozek.zamkniecia}
-                zamkniecie={stozek.zamkniecie}
-                q={stozek.q}
-              />
-              <div data-kino-zapas hidden>
-                <StozekScenariuszy historia={historia} kwantyle={stozek.q} asOf={aktualna.as_of} />
-              </div>
-            </>
-          ) : (
-            <StanBrakDanych
-              tytul="Brak scenariuszy"
-              powod="Stożek pojawia się razem z aktualną oceną łączną i historią ceny do chwili oceny."
-            />
-          )}
-        </section>
-        <div className="kino-kolumna">
-          <div className="kino-panel" data-kino-panel>
-            <KartaOceny
-              ocena={ocena?.ok ? ocena.data : null}
-              teraz={teraz}
-              liczbaAgentow={KOLEJNOSC_AGENTOW.length}
-            />
-          </div>
-          <div className="kino-panel" data-kino-panel>
-            <PasekRyzyka ryzyko={aktualna?.risk ?? null} />
-          </div>
-        </div>
-      </div>
-      {btc ? (
-        <p className="kino-dalej">
-          <Link href={`/aktywa/${btc.asset.id}`}>
-            Pełna strona aktywa: wykres świecowy, wskaźniki, dowody i agenci
-          </Link>
-        </p>
-      ) : null}
-    </div>
-  );
-
   return (
-    <Kino
-      poczatek={poczatek}
-      panorama={panorama}
-      obserwatorium={obserwatorium}
-      baner={<BanerPorady />}
-      stopka={<Stopka />}
-      dane={{ ryzykoBtc, stozek, czasDanych }}
-    />
+    <>
+      {panorama}
+      <MiejsceSceny
+        miejsce="panorama"
+        dane={{ ryzyko: ryzykoBtc, stozek: null, czasDanych }}
+        intro={szukaj === undefined && intro !== "0"}
+      />
+    </>
   );
 }
