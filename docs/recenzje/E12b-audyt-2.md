@@ -2,7 +2,7 @@
 
 - **Kiedy:** 06.12.2026, ok. 00:00–01:15 UTC (po zamknięciu E12b, prośba właściciela „NIEZALEŻNY AUDYT E12b – przed przejściem dalej”).
 - **Źródło:** ten audyt. Osobny agent bez kontekstu budowy E12b. Miał kopię `git worktree --detach` stanu `origin/main` = `49f9952` (po #206), Playwright z Chromium, sieć do `api.goatcash.app` i `app.goatcash.app` oraz `gh api` tylko do odczytu. Demona Dockera nie było. Kopia została usunięta (`git worktree remove --force`), a repozytorium główne zostało bez zmian.
-- **Co z tym zrobiono:** ustalenia odtworzone przez uruchamiającego (tabela „Weryfikacja”). Właściciel zaakceptował poprawki 06.12.2026 („akceptuje jesli to najelpsze roziwazania”, „usun dopisek ze to praca inzynierska w stopce”). U1–U17 poprawione w #207, U18 czeka na aktualizację narzędzi. Sekcja „Obsługa ustaleń (#207)” na końcu.
+- **Co z tym zrobiono:** ustalenia odtworzone przez uruchamiającego (tabela „Weryfikacja”). Właściciel zaakceptował poprawki 06.12.2026 („akceptuje jesli to najelpsze roziwazania”, „usun dopisek ze to praca inzynierska w stopce”). U1–U17 poprawione w #208, U18 czeka na aktualizację narzędzi. Sekcja „Obsługa ustaleń (#208)” na końcu.
 - **Pierwszy audyt** (`docs/recenzje/E12b-audyt.md`): jego poprawki sprawdziłem w kodzie i mutacjami, a nie na słowo. Zwroty proste (D13), podstawa stożka, jednostka wolumenu (D14), czas jako koniec świecy (D15), styl banera, zakres kontroli języka i kontrola typów działają (mutacje M13–M18, M31, M38, M07, M54, S01–S04 są wykrywane). Jedno twierdzenie z obsługi nr 5 jest dziś nieprawdziwe (U1).
 
 ## Werdykt
@@ -319,7 +319,7 @@ staging albo mutacja). Żadne nie zostało odrzucone. Dodatkowo: `verify_ci("G12
 | U17 | tak                                | (a) `GranRynku.tsx:65-68`; (b) 999950 → „1000.0 tys.” (próg wybierany przed zaokrągleniem, `format.ts:88-89`); (c) `KartaOceny.tsx:54` `p_up > 0.5` → przy 0,5 „spadek”.                                                                                                                                                                                                                          |
 | U18 | tak                                | `pnpm audit` w `packages/contracts`: `glob <=14.0.5` (moderate) przez `@stoplight/spectral-cli`.                                                                                                                                                                                                                                                                                                  |
 
-## Obsługa ustaleń (#207, 06.12.2026)
+## Obsługa ustaleń (#208, 06.12.2026)
 
 Każda poprawka ma test, który bez niej pada (mutacja albo celowo zepsuty stan sprawdzone przy pisaniu testu).
 
@@ -346,7 +346,7 @@ Każda poprawka ma test, który bez niej pada (mutacja albo celowo zepsuty stan 
 
 ### Ponowny przebieg mutacji, które przeżyły (06.12.2026)
 
-Wszystkie 23 mutacje, które przeżyły, uruchomiłem ponownie na stanie #207 (`cc4faa5`, kod panelu i API taki sam jak na głowie PR). Przebieg szedł w osobnym `git worktree` z `PYTHONDONTWRITEBYTECODE=1` i tym samym harnessem co audyt. Przebiegi bazowe bez mutacji były zielone: Playwright 77/77, Vitest 112/112, pytest API 142, kontrole skryptów PASS. Kopię usunięto po przebiegu.
+Wszystkie 23 mutacje, które przeżyły, uruchomiłem ponownie na stanie `cc4faa5` z gałęzi #207, której drzewo przeniesiono do #208 (kod panelu i API taki sam jak w #208). Przebieg szedł w osobnym `git worktree` z `PYTHONDONTWRITEBYTECODE=1` i tym samym harnessem co audyt. Przebiegi bazowe bez mutacji były zielone: Playwright 77/77, Vitest 112/112, pytest API 142, kontrole skryptów PASS. Kopię usunięto po przebiegu.
 
 - **Wykryte: 22.**
   - Vitest: M02, M03, M11, M20, M26, M28, M32, M33, M39, M41, M42, M43, M45.
@@ -358,8 +358,8 @@ Wszystkie 23 mutacje, które przeżyły, uruchomiłem ponownie na stanie #207 (`
   - Skrypty: S05 (`test_cvd_threshold_boundary`).
   - W każdym logu padł właśnie ten test, który ma łapać daną mutację (1 czerwony test na mutację w Playwright).
 - **Równoważna: M04** (`wolumen`: `wartosc >= prog` → `> prog`). Skala jest wybierana po zaokrągleniu (U17 b), więc `>` i `>=` różnią się tylko dla wartości równej progowi. Dla 1000, 10⁶ i 10⁹ zaokrąglona wartość w niższej skali wynosi 1000 i promocja daje ten sam wynik. Testy z dokładnymi progami (`wolumen("1000")` → „1,0 tys.” itd.) przechodzą na obu wersjach.
-- **Wniosek:** po #207 mutacji równoważnych jest 4 (M04 doszła do trzech z audytu), a wszystkie 66 nierównoważnych są wykrywane.
+- **Wniosek:** po #208 mutacji równoważnych jest 4 (M04 doszła do trzech z audytu), a wszystkie 66 nierównoważnych są wykrywane.
 - **44 mutacje wykryte w audycie** nie były uruchamiane ponownie:
-  - #207 nie usuwa żadnego testu poza trzema zastąpionymi nowymi wersjami: stopka (U3), wybór trafności (U4) i NaN (U8);
+  - #208 nie usuwa żadnego testu poza trzema zastąpionymi nowymi wersjami: stopka (U3), wybór trafności (U4) i NaN (U8);
   - testy przechodzą na głowie PR.
 - **Uwaga do pierwszego przebiegu:** jeden czerwony test progu ΔE w moim pełnym przebiegu pytest wynikał z nieaktualnego `.pyc` po mutacji S05 w głównym katalogu, a nie ze zmiany kodu. Lekcja jest w `docs/lekcje.md`.

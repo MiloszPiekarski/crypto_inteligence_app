@@ -25,8 +25,9 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   raport `docs/gates/G12p.md`). PR-y E12b: #193 (API dla panelu i panel), #195 (wdrożenie
   `web`, z niezależną recenzją), #201 (poprawki niezależnego audytu), #203 (test z 3 osobami
   ⏸ produkt, decyzja właściciela 05.12.2026; G12p w `ci-ok`), #205 (dowód G12p, poza
-  limitem), #206 (panel w STRIDE i C4, po zamknięciu) i #207 (poprawki drugiego
-  niezależnego audytu, `docs/recenzje/E12b-audyt-2.md`). Razem 6 PR-ów etapu bez dowodu
+  limitem), #206 (panel w STRIDE i C4, po zamknięciu) i #208 (poprawki drugiego niezależnego
+  audytu, `docs/recenzje/E12b-audyt-2.md`; zastąpił zamknięty bez scalenia #207, patrz
+  lekcje). Razem 6 PR-ów etapu bez dowodu
   wobec 1–3 z trybu pkt 4: odstępstwo jawne (decyzja asystenta, zgoda ogólna właściciela
   04.12.2026; poprawki audytów zamówionych przez właściciela po zamknięciu etapu nie mieszczą
   się w planie podziału). Wszystkie etapy z tabeli
@@ -38,7 +39,7 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   koszty, operacje nieodwracalne na prawdziwych zasobach i kroki z jego kluczami lub konsolami.
 - **Drugi niezależny audyt E12b (06.12.2026):** werdykt DO POPRAWY, G12p zostaje zaliczona;
   18 ustaleń (`docs/recenzje/E12b-audyt-2.md`). Właściciel zaakceptował poprawki U1–U17
-  i usunięcie dopisku o pracy inżynierskiej ze stopki; poprawki w #207, wynik i ponowne
+  i usunięcie dopisku o pracy inżynierskiej ze stopki; poprawki w #208, wynik i ponowne
   mutacje w `docs/gates/G12p.md`, „Drugi audyt E12b”. U18 (`glob` w `spectral-cli`,
   narzędzie deweloperskie) czeka na najbliższą aktualizację narzędzi.
 - **Cloudflare Web Analytics (odstępstwo od D2), sprostowanie po drugim audycie E12b (U1):**

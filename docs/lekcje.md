@@ -677,3 +677,11 @@ jak tego unikamy.
 - Liczba PR-ów etapu (6 z etykietą E12b) i odstępstwo z błędnym odnośnikiem („plan D8”)
   → odstępstwo od limitu PR-ów zapisujemy w karcie etapu i w `stan-pracy.md`, z numerami
   wszystkich PR-ów, także tych scalonych po zamknięciu.
+- PR #207 nie przeszedł G1: gitleaks (`generic-api-key`) uznał za sekret kod testu
+  (wywołanie `dataclasses.replace` z argumentem `as_of_ms` wyliczonym z pola `key`)
+  w jednym z commitów gałęzi. Commity asystenta nie przechodzą przez hook pre-commit, a
+  `actions/checkout` z `fetch-depth: 0` pobiera wszystkie gałęzie, więc taki commit na
+  dowolnej gałęzi `claude/…` psuje G1 wszystkim przebiegom, także na `main` → przed każdym
+  wypchnięciem `gitleaks git --log-opts="origin/main..HEAD"`; fałszywy alarm usuwamy
+  przepisaniem kodu i nową gałęzią z jednym commitem (tu #208), nie wyjątkiem w skanerze
+  ani przepisywaniem historii wypchniętej gałęzi.
