@@ -53,6 +53,15 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 
 ## Gdzie jesteśmy
 
+- **Frontend kinowy „Grań” (poza ścieżką pracy, gałąź `claude/frontend-kinowy`, bez scalania
+  do `main`):** wizja zaakceptowana 06.12.2026 (`docs/frontend-kinowy/wizja.md`). Krok 2
+  (prototyp) 06.12.2026: trasa `/kino` (stare widoki bez zmian), silnik cząstek WebGL2, intro
+  z kozą z logo, Panorama grani (przegląd rynku z API, nurty OKX/Bybit, wiatr = ryzyko BTC),
+  przejście cząstkowe do Obserwatorium BTC (stożek z cząstek, gęstość = kwantyle API, test
+  właściwości), zapas bez WebGL (ECharts) i ograniczony ruch sprawdzone; nagranie klatka po
+  klatce (`?nagranie=1`). **Brak:** tła z Higgsfield (pełny konektor
+  `https://mcp.higgsfield.ai/mcp` do dodania przez właściciela; każda generacja po „tak”
+  z liczbą assetów i kosztem). **STOP: czeka na ocenę właściciela przed krokiem 3.**
 - **E12b (ścieżka pracy): zakres pracy zakończony, G12p zaliczona 05.12.2026.** panel w `apps/web` (Next.js 16, po polsku,
   ciemny motyw) działa pod `https://app.goatcash.app` (#195, `deploy-staging` z weryfikacją
   podpisu obrazów `platform` i `web` i testem panelu z internetu): Przegląd rynku, Strona
