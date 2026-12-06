@@ -6,22 +6,35 @@ brief właściciela zmienił wymagania: fotorealistyczne sceny z Higgsfield, zł
 akcent, świat opowiadający historię danych (giełdy → agenci → informacja zwrotna), góry
 dozwolone, jeśli są piękne, realistyczne i lekkie. Poprzednia wersja pliku jest w historii gita.
 
+**Zmiana 07.12.2026 (decyzja właściciela): „Grań z danych” zamiast fotografii gór.** Po
+prototypie z fotorealistycznymi nocnymi górami (etap A Higgsfield, `zasoby.md`) właściciel
+ocenił, że góry są „za dosłowne, turystyczne” i „nie fintech / nie tech”, i wybrał kierunek
+„Grań z danych”: abstrakcyjny krajobraz zbudowany z danych, rzeźba ze szkła i światła,
+warstwice, wykresy jako lekka grań w ciemnym studiu. Związek z kozą zostaje, ale bez
+pocztówki. Silnik cząstek, intro z kozą, przejścia cząstkowe, panele i dane bez zmian;
+zmieniają się tła i to, w co składają się cząstki. Fotografie gór z etapu A zostają tylko
+w historii gita (do usunięcia z `public/kino` przy podmianie teł).
+
 Prace poza ścieżką pracy inżynierskiej (ADR-0008): gałąź `claude/frontend-kinowy`, bez
 scalania do `main` przed akceptacją właściciela; zmiana kodu objętego G12p wymaga ponownego
 przejścia bramki i decyzji zapisanej w roadmapie. Funkcje, dane, obliczenia i API bez zmian.
 
 ## Świat
 
-Fotorealistyczne pasmo górskie o niebieskiej godzinie, ponad chmurami: granit, śnieg, mgła
-w dolinach, zimne światło i promienie. Na grani stacja obserwacyjna z ciemnego szkła i stali.
-Koza z logo jest stąd; wykresy cen przypominają grzbiety, ale gór nie wyginamy w świece.
-Paleta: grafit, nocny granat, lód, mgła; **złoto tylko jako akcent** (koza, aktywna wartość,
-kursor). Typografia: duży szeryf w nagłówkach + czysty sans w danych, dużo powietrza; dane
-w szklanych panelach wtopionych w scenę.
+**Od 07.12.2026: Grań z danych.** Ciemne studio (jak sesja produktowa premium), w nim grań
+zbudowana z danych: rzeźba z przydymionego szkła i cienkich świecących warstwic, jakby wykres
+świec przekuto w bryłę. Żadnych zdjęć gór, nieba z gwiazdami, chat ani stacji; skojarzenie
+z górą (koza z logo) przez kształt grani, nie przez pejzaż. Miękkie światło studyjne,
+odbicia na szkle, głęboka czerń i grafit, chłodny lód; **złoto tylko jako akcent** (koza,
+mediana, aktywna wartość). Typografia: duży szeryf w nagłówkach + czysty sans w danych, dużo
+powietrza; dane w szklanych panelach wtopionych w scenę.
+
+Poprzednio (06.12.2026, odrzucone 07.12.2026): fotorealistyczne pasmo górskie o niebieskiej
+godzinie ze stacją obserwacyjną na grani.
 
 ## Historia apki opowiadana przez świat
 
-1. **Dane są dostarczane:** doliną płyną w górę dwie smugi światła, OKX i Bybit
+1. **Dane są dostarczane:** z dwóch stron studia płyną do grani dwa nurty światła, OKX i Bybit
    (`goatcash.marketdata`: adaptery OKX i Bybit, świece 1 h). Co godzinę do stacji dociera
    puls; przy nim czas ostatniej świecy z API.
 2. **Agenci analizują:** w stacji kilka przyrządów, jeden na agenta, podpisanych nazwą z API.
@@ -45,7 +58,7 @@ dane ładowane w tle). Po dotarciu do zakładki spokój: powolna mgła i lekka p
 
 ## Podział pracy grafiki
 
-- Higgsfield: fotorealistyczne sceny, warianty pogody (5 reżimów z API = 5 wariantów tej
+- Higgsfield: sceny studyjne „Grani z danych” (szkło, światło, warstwice), warianty pogody (5 reżimów z API = 5 wariantów tej
   samej sceny), przeloty kamery (wideo), pętle. Przed każdą generacją: liczba assetów
   i koszt w kredytach, zgoda właściciela.
 - Kod (WebGL, cząstki, wykresy): wszystko, co niesie informację, nad fotorealistycznym tłem.
