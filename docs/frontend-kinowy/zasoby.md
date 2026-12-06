@@ -28,3 +28,17 @@ Wspólne założenia promptów: fotorealizm, noc albo niebieska godzina, paleta 
 grafit i srebrny śnieg; jedyny ciepły akcent to małe światło (okno stacji, lampa
 obserwatorium, pas zachodu); dolna część kadru ciemna i spokojna pod treść; bez tekstu,
 ludzi, logo i dróg. Pełne prompty są zapisane przy zadaniach w Higgsfield.
+
+## Próba kierunku „Grań z danych” (07.12.2026, zgoda właściciela „Yes, all 4”)
+
+Po odrzuceniu fotografii gór (wizja, „Zmiana 07.12.2026”): 4 próbne kadry Panoramy, każdy
+w innym ujęciu grani z danych, do wyboru kierunku. Model GPT Image 2.6, 2K, jakość high
+(2688×1520). Darmowa pula próbna odrzuciła tę konfigurację (mimo wyceny 0), więc kadry poszły
+z kredytów w granicy zgody: **8 kredytów** (saldo 160 → 152). Pliki nie są w repo (próba).
+
+| Wariant | Ujęcie                                                                  | Zadanie Higgsfield                     |
+| ------- | ----------------------------------------------------------------------- | -------------------------------------- |
+| 1       | Rzeźba z przydymionego szkła z warstwicami, odbicie na czarnej posadzce | `1fb33ace-320a-4d0a-8f09-1454960a5b57` |
+| 2       | Grań z samych świecących warstwic w czerni                              | `7e58b7f7-e694-4990-ba4a-28188c88d289` |
+| 3       | Szklane plastry o wysokościach jak świece                               | `cec9eae2-871e-4062-9001-658d4b907a4f` |
+| 4       | Matowa czarna grań, linia światła na grzbiecie, kaustyka na posadzce    | `51946bf3-7dc8-4a87-aa5b-c812a90e5996` |
