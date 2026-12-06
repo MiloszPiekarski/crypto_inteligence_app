@@ -21,7 +21,8 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   na etap; od 04.12.2026 asystent sam scala Squash and merge przez API). Start etapu:
   `docs/start-nowej-rozmowy.md`.
 - **Teraz: ścieżka pracy zakończona** (05.12.2026). E12b zakończony, **G12p zaliczona**
-  (`docs/gates/G12p.passed.json`, typ `ci`: przebieg `ci.yml` 47566521898 na `main` `43e2727`;
+  (`docs/gates/G12p.passed.json`, typ `ci`: przebieg `ci.yml` 47566521898 na `main` `43e2727`,
+  odświeżony 06.12.2026 po #208: przebieg 47638110737 na `e4a9f5b`;
   raport `docs/gates/G12p.md`). PR-y E12b: #193 (API dla panelu i panel), #195 (wdrożenie
   `web`, z niezależną recenzją), #201 (poprawki niezależnego audytu), #203 (test z 3 osobami
   ⏸ produkt, decyzja właściciela 05.12.2026; G12p w `ci-ok`), #205 (dowód G12p, poza
@@ -46,8 +47,9 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   zapis „właściciel wyłączył 05.12.2026, skryptu nie ma w HTML” był nieprawdziwy (sprawdzenie
   `curl` bez przeglądarkowych nagłówków). 06.12.2026, 08:51 UTC skrypt
   `static.cloudflareinsights.com` nadal był w HTML przy `Accept: text/html`. Poprawka po
-  naszej stronie: Caddy dopisuje `no-transform` do `Cache-Control` panelu; wynik na staging
-  w `docs/gates/G12p.md`, „Drugi audyt E12b”.
+  naszej stronie: Caddy dopisuje `no-transform` do `Cache-Control` panelu. Po wdrożeniu #208
+  skryptu nie ma w HTML `/` i `/metody` przy przeglądarkowych nagłówkach ✅ (tabela
+  w `docs/gates/G12p.md`, „Drugi audyt E12b”); test dymny `deploy-staging` pada, gdy wraca.
 
 ## Gdzie jesteśmy
 

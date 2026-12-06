@@ -6,7 +6,8 @@
 #   4. kopiuje pliki Compose, odszyfrowuje sekrety na serwerze (klucz age nie opuszcza serwera),
 #      uruchamia deploy.sh: migracje, healthchecki, test dymny przez Caddy, rollback przy błędzie;
 #   5. test dymny z internetu przez Cloudflare (https://api.goatcash.app/v1/health
-#      i od E12b strona główna panelu https://app.goatcash.app/).
+#      i od E12b strona główna panelu https://app.goatcash.app/, także bez skryptu
+#      Cloudflare Web Analytics w HTML przy przeglądarkowych nagłówkach).
 # Środowisko `staging`: tylko gałąź main, bez wymaganego recenzenta (decyzja właściciela 24.11.2026:
 # wdrożenie po commicie na main ma być automatyczne, roadmapa E3 i G3).
 # Statyczne wymagania (bez continue-on-error, bez wejść osłabiających): scripts/tests/test_workflows.py.
@@ -102,3 +103,16 @@ jobs:
             sleep 6
           done
           echo "test dymny panelu z internetu: BŁĄD"; exit 1
+      - name: brak obcego skryptu w HTML panelu (D2, drugi audyt E12b U1)
+        run: |
+          # Cloudflare Web Analytics dokleja skrypt tylko przy przeglądarkowych nagłówkach,
+          # więc pobranie je udaje (zwykły curl skryptu nie widział; lekcja drugiego audytu E12b).
+          # Caddy dopisuje `no-transform`; ten krok sprawdza skutek na prawdziwym Cloudflare.
+          html="$(curl -fsS --max-time 15 https://app.goatcash.app/ \
+            -H 'Accept: text/html,application/xhtml+xml' \
+            -H 'User-Agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36')"
+          grep -q 'To nie jest porada inwestycyjna' <<<"$html"
+          if grep -q 'cloudflareinsights' <<<"$html"; then
+            echo "HTML panelu zawiera skrypt Cloudflare (static.cloudflareinsights.com): BŁĄD"; exit 1
+          fi
+          echo "HTML panelu bez obcego skryptu: OK"
