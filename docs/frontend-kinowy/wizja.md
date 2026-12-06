@@ -3,8 +3,8 @@
 Stan: **wizja zaakceptowana przez właściciela 06.12.2026** („tak”). Prace poza ścieżką pracy
 inżynierskiej (ADR-0008): osobna gałąź, bez scalania do `main` przed akceptacją właściciela;
 zmiana kodu objętego G12p wymaga ponownego przejścia bramki i decyzji zapisanej w roadmapie.
-Pełne wymagania właściciela: prompt „ZADANIE: Kinowy frontend premium dla GoatCash”
-(06.12.2026) — streszczenie w sekcji „Wymagania” niżej.
+Pełne wymagania właściciela, dosłownie: [`zadanie.md`](zadanie.md) (obowiązuje w całości;
+sekcja „Wymagania” niżej to tylko streszczenie).
 
 ## Zasada przewodnia
 
