@@ -569,6 +569,31 @@ def test_deploy_verifies_web_signature_and_smokes_panel() -> None:
     assert 'if compose "$TAG" up -d --wait --remove-orphans && smoke; then' in deploy
 
 
+def test_deploy_smoke_rejects_cloudflare_script_in_panel_html() -> None:
+    """Drugi audyt E12b, U1: skrypt Cloudflare Web Analytics był w HTML panelu tylko przy
+    przeglądarkowych nagłówkach, więc zwykły `curl` go nie widział. Test dymny wdrożenia
+    pobiera HTML jak przeglądarka i pada, gdy skrypt wraca (np. po zmianie w konsoli)."""
+    steps = cast(
+        list[dict[str, object]], job_by_name(load_wf("deploy-staging.yml"), "deploy")["steps"]
+    )
+    step = next(s for s in steps if "cloudflareinsights" in str(s.get("run", "")))
+    code = "\n".join(ln for ln in str(step["run"]).splitlines() if not ln.strip().startswith("#"))
+    assert "curl -fsS --max-time 15 https://app.goatcash.app/" in code
+    assert "-H 'Accept: text/html" in code
+    assert "-H 'User-Agent: Mozilla/5.0" in code
+    # bez wyciszania: błąd pobrania i brak treści strony też zatrzymują krok
+    assert "||" not in code
+    assert "grep -q 'To nie jest porada inwestycyjna' <<<\"$html\"" in code
+    assert "if grep -q 'cloudflareinsights' <<<\"$html\"; then" in code
+    assert code.split("cloudflareinsights' <<<", 1)[1].split("fi", 1)[0].rstrip().endswith("exit 1")
+    assert "if" not in step
+    assert "continue-on-error" not in step
+    # po teście dymnym panelu (strona już odpowiada), przed końcem joba
+    names = [str(s.get("run", "")) for s in steps]
+    smoke = next(i for i, r in enumerate(names) if "test dymny panelu z internetu" in r)
+    assert names.index(str(step["run"])) == smoke + 1
+
+
 def test_gate_timeout_has_margin_for_g1_on_macos() -> None:
     """Drugi audyt E12b, U12: G1 na macOS trwał do 23 min przy limicie 30 (zapas 23%), więc
     temu jobowi 45 min; pozostałe bramki zostają przy 30 min."""

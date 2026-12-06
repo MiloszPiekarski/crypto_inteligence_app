@@ -363,3 +363,13 @@ Wszystkie 23 mutacje, które przeżyły, uruchomiłem ponownie na stanie `cc4faa
   - #208 nie usuwa żadnego testu poza trzema zastąpionymi nowymi wersjami: stopka (U3), wybór trafności (U4) i NaN (U8);
   - testy przechodzą na głowie PR.
 - **Uwaga do pierwszego przebiegu:** jeden czerwony test progu ΔE w moim pełnym przebiegu pytest wynikał z nieaktualnego `.pyc` po mutacji S05 w głównym katalogu, a nie ze zmiany kodu. Lekcja jest w `docs/lekcje.md`.
+
+### Sprawdzenie na staging po wdrożeniu #208 (06.12.2026)
+
+`ci` 47638110737 i `deploy-staging` 47638110709 na `e4a9f5b`: success ✅. Na staging, przy
+przeglądarkowych nagłówkach, skryptu Cloudflare nie ma w HTML `/` i `/metody` (przed
+wdrożeniem był). `Cache-Control` ma `no-transform` (także na 404), są COOP i CORP. `/aktywa/abc`
+zwraca 404 „Nie ma takiej strony”, `limit=0` w `/indicators` zwraca 422 po polsku, a stopka ma
+„Data by CoinGecko” bez dopisku o pracy (U1, U3, U7, U14, U16). Tabela przed i po:
+`docs/gates/G12p.md`, „Drugi audyt E12b”. Test dymny `deploy-staging` sprawdza teraz brak
+skryptu przy każdym wdrożeniu.
