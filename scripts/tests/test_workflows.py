@@ -468,6 +468,9 @@ def test_caddy_proxies_panel_and_waits_for_it() -> None:
     # drugi audyt E12b, U7: izolacja od innych źródeł także dla plików statycznych
     assert 'Cross-Origin-Opener-Policy "same-origin"' in app
     assert 'Cross-Origin-Resource-Policy "same-origin"' in app
+    # drugi audyt E12b, U1: Cloudflare nie wstrzykuje skryptów do HTML panelu
+    assert '>Cache-Control "^(.+)$" "$1, no-transform"' in app
+    assert '?Cache-Control "no-transform"' in app
     assert "trusted_proxies" not in caddyfile
     # Zmiana Caddyfile musi odtworzyć kontener: etykieta ze skrótem pliku z deploy.sh.
     assert cast(dict[str, str], caddy["labels"]) == {

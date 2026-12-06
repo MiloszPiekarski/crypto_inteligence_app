@@ -29,6 +29,12 @@ app.goatcash.app:443 {
 		X-Content-Type-Options "nosniff"
 		Cross-Origin-Opener-Policy "same-origin"
 		Cross-Origin-Resource-Policy "same-origin"
+		# Drugi audyt E12b, U1 i D2: Cloudflare przy włączonym Web Analytics wstrzykiwał do HTML
+		# skrypt static.cloudflareinsights.com (tylko przy przeglądarkowych nagłówkach).
+		# `no-transform` zabrania pośrednikom zmiany treści, więc D2 nie zależy od ustawienia
+		# w konsoli Cloudflare. Kompresję robi tu `encode`, nie Cloudflare.
+		>Cache-Control "^(.+)$" "$1, no-transform"
+		?Cache-Control "no-transform"
 	}
 	reverse_proxy web:3000
 }
