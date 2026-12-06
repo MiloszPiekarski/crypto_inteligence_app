@@ -1,0 +1,484 @@
+/* Kinowy frontend, wizja „Grań” (docs/frontend-kinowy/wizja.md). Prototyp pod /kino.
+ * Paleta chłodna (grafit, granat, lód), złoto tylko jako akcent. Tekst zawsze na szkle
+ * o kryciu ≥ 0,62, żeby kontrast nie zależał od tła sceny. */
+@import "@fontsource-variable/fraunces/wght.css";
+
+/* Strona /kino ma własny nagłówek, baner i stopkę w scenie: chrom głównego układu znika. */
+body:has(.kino) {
+  min-width: 0;
+  background: #04060b;
+}
+body:has(.kino) > header.naglowek,
+body:has(.kino) > .baner-porady,
+body:has(.kino) > footer.stopka {
+  display: none;
+}
+body:has(.kino) > main.ramka.widok {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  display: block;
+}
+
+.kino {
+  --kino-szklo: rgba(9, 13, 22, 0.66);
+  --kino-szklo-mocne: rgba(7, 10, 17, 0.8);
+  --kino-krawedz: rgba(214, 226, 255, 0.12);
+  --kino-krawedz-mocna: rgba(214, 226, 255, 0.22);
+  --kino-tekst: #f3f5f9;
+  --kino-tekst-2: #b9c3d3;
+  --kino-zloto: #f2b84b;
+  --kino-szeryf: "Fraunces Variable", "Iowan Old Style", Georgia, serif;
+  position: relative;
+  min-height: 100vh;
+  color: var(--kino-tekst);
+  isolation: isolate;
+}
+
+/* Warstwy sceny: tło (fotografia sceny), cząstki, treść */
+.kino-tla {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  background: #04060b;
+}
+.kino-tlo {
+  position: absolute;
+  inset: -4%;
+  opacity: 0;
+  background-position: center;
+  background-size: cover;
+  will-change: transform, opacity;
+}
+/* Sceny z Higgsfield (public/kino/*.webp) dojdą po generacji; do tego czasu gradient zastępczy */
+.kino-tlo--intro {
+  background-image: radial-gradient(120% 80% at 50% 70%, #1a2436 0%, #0a0f19 45%, #04060b 100%);
+}
+.kino-tlo--panorama {
+  background-image: radial-gradient(140% 90% at 50% 100%, #2a3954 0%, #121b2c 40%, #070b13 100%);
+}
+.kino-tlo--obserwatorium {
+  background-image: radial-gradient(120% 90% at 80% 40%, #22314b 0%, #0f1727 45%, #05080e 100%);
+}
+.kino-winieta {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(4, 6, 11, 0.55) 0%, rgba(4, 6, 11, 0) 22%),
+    radial-gradient(130% 100% at 50% 40%, rgba(0, 0, 0, 0) 55%, rgba(2, 3, 6, 0.7) 100%);
+}
+.kino-plotno {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Etykiety strumieni danych na Panoramie (pozycje jak w uklad.ts: strumienie) */
+.kino-etykiety {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+}
+.kino-etykieta {
+  position: absolute;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--kino-tekst-2);
+  padding: 4px 10px;
+  border: 1px solid var(--kino-krawedz);
+  border-radius: 999px;
+  background: rgba(6, 9, 15, 0.6);
+}
+.kino-etykieta--okx {
+  left: 3%;
+  top: 44%;
+}
+.kino-etykieta--bybit {
+  right: 3%;
+  top: 38%;
+}
+.kino-etykieta--stacja {
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -150%);
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
+/* Nagłówek sceny */
+.kino-naglowek {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  padding: 14px clamp(16px, 3vw, 40px);
+  background: linear-gradient(180deg, rgba(4, 6, 11, 0.86), rgba(4, 6, 11, 0.6));
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--kino-krawedz);
+}
+.kino-marka {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--kino-tekst);
+  text-decoration: none;
+  font-family: var(--kino-szeryf);
+  font-size: 22px;
+  font-weight: 560;
+  letter-spacing: 0.01em;
+}
+.kino-nawigacja {
+  display: flex;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+}
+.kino-nawigacja a {
+  display: grid;
+  padding: 6px 14px;
+  border-radius: 10px;
+  color: var(--kino-tekst);
+  text-decoration: none;
+  border: 1px solid transparent;
+}
+.kino-nawigacja a:hover {
+  background: rgba(214, 226, 255, 0.06);
+}
+.kino-nawigacja__miejsce {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--kino-tekst-2);
+}
+.kino-nawigacja__zakladka {
+  font-size: 15px;
+  font-weight: 500;
+}
+.kino-nawigacja a[aria-current="page"] {
+  border-color: var(--kino-krawedz-mocna);
+  background: rgba(214, 226, 255, 0.08);
+}
+.kino-nawigacja a[aria-current="page"] .kino-nawigacja__miejsce {
+  color: var(--kino-zloto);
+}
+.kino-czas {
+  margin-left: auto;
+  color: var(--kino-tekst-2);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+/* Baner porady: zawsze widoczny, czytelny, wtopiony w scenę */
+.kino .kino-baner .baner-porady {
+  background: rgba(51, 41, 15, 0.82);
+  border-bottom: 1px solid rgba(255, 209, 102, 0.25);
+  backdrop-filter: blur(10px);
+}
+.kino-baner .ramka {
+  max-width: none;
+  padding-inline: clamp(16px, 3vw, 40px);
+}
+
+/* Intro */
+.kino-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.kino-intro[hidden] {
+  display: none;
+}
+.kino-intro__logo {
+  width: min(70vw, 900px);
+  height: auto;
+}
+.kino-intro__napis {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 12vh;
+  text-align: center;
+  opacity: 0;
+}
+.kino-intro__marka {
+  font-family: var(--kino-szeryf);
+  font-size: clamp(40px, 6vw, 84px);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+.kino-intro__haslo {
+  margin-top: 12px;
+  color: var(--kino-tekst-2);
+  font-size: clamp(14px, 1.3vw, 18px);
+  letter-spacing: 0.08em;
+}
+.kino-pomin {
+  position: absolute;
+  right: clamp(16px, 3vw, 40px);
+  bottom: 5vh;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--kino-krawedz-mocna);
+  background: rgba(6, 9, 15, 0.7);
+  color: var(--kino-tekst);
+  cursor: pointer;
+}
+
+/* Widoki: oba w tej samej komórce siatki (wymiary mierzalne dla cząstek), aktywny widoczny */
+.kino-widoki {
+  display: grid;
+}
+.kino-widok {
+  grid-area: 1 / 1;
+  min-width: 0;
+  visibility: hidden;
+  opacity: 0;
+}
+.kino-tresc {
+  display: grid;
+  gap: 24px;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: clamp(32px, 7vh, 88px) clamp(16px, 3vw, 40px) 48px;
+}
+.kino-tytul {
+  display: grid;
+  gap: 10px;
+  max-width: 980px;
+}
+/* pierwszy ekran Panoramy: najpierw świat (nurty z dolin do stacji), treść niżej */
+.kino-tytul--scena {
+  padding-top: clamp(96px, 36vh, 360px);
+}
+.kino-kicker {
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--kino-zloto);
+}
+.kino-h1 {
+  font-family: var(--kino-szeryf);
+  font-size: clamp(40px, 5.4vw, 76px);
+  font-weight: 480;
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  text-shadow: 0 2px 30px rgba(0, 0, 0, 0.6);
+}
+.kino-h1__dopisek {
+  font-size: 0.45em;
+  color: var(--kino-tekst-2);
+  font-weight: 400;
+}
+.kino-h3 {
+  font-family: var(--kino-szeryf);
+  font-size: 22px;
+  font-weight: 520;
+}
+.kino-lead {
+  font-size: clamp(17px, 1.4vw, 20px);
+  max-width: 760px;
+  text-shadow: 0 1px 16px rgba(0, 0, 0, 0.7);
+}
+.kino-drugorzedny {
+  color: var(--kino-tekst-2);
+  font-size: 14px;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.8);
+}
+
+/* Szkło */
+.kino-panel {
+  background: var(--kino-szklo);
+  border: 1px solid var(--kino-krawedz);
+  border-radius: 18px;
+  padding: 20px 22px;
+  backdrop-filter: blur(18px) saturate(1.15);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.kino-panel .karta {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.kino-legenda {
+  max-width: 980px;
+}
+.kino-legenda__lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px 28px;
+  margin-top: 10px;
+}
+.kino-legenda__lista dt {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--kino-zloto);
+}
+.kino-legenda__lista dd {
+  margin: 2px 0 0;
+}
+.kino-statystyki {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+.kino-stat__etykieta {
+  font-size: 13px;
+  color: var(--kino-tekst-2);
+}
+.kino-stat__wartosc {
+  font-family: var(--kino-szeryf);
+  font-size: 40px;
+  font-weight: 460;
+  line-height: 1.1;
+  margin-top: 6px;
+}
+.kino-stat__wartosc--slowo {
+  font-size: 28px;
+}
+.kino-stat__z {
+  font-family: "Inter Variable", var(--rodzina);
+  font-size: 15px;
+  color: var(--kino-tekst-2);
+}
+.kino-panel--tabela {
+  background: var(--kino-szklo-mocne);
+  overflow-x: auto;
+}
+
+/* Obserwatorium */
+.kino-obserwatorium {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.kino-kolumna {
+  display: grid;
+  gap: 20px;
+}
+/* panel stożka bez rozmycia: cząstki scenariuszy pod nim mają być ostre */
+.kino-panel--stozek {
+  backdrop-filter: none;
+  background: linear-gradient(
+    180deg,
+    rgba(9, 13, 22, 0.72),
+    rgba(9, 13, 22, 0.4) 30%,
+    rgba(9, 13, 22, 0.4)
+  );
+  display: grid;
+  gap: 12px;
+}
+.kino-stozek {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1000 / 520;
+}
+.kino-stozek__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.kino-stozek__teraz,
+.kino-stozek__horyzont {
+  stroke: rgba(214, 226, 255, 0.18);
+  stroke-dasharray: 3 5;
+}
+.kino-stozek__kreska {
+  stroke: rgba(214, 226, 255, 0.6);
+}
+.kino-stozek__podpis {
+  fill: var(--kino-tekst);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  stroke: rgba(4, 6, 11, 0.85);
+  stroke-width: 4px;
+}
+.kino-stozek__mediana .kino-stozek__podpis {
+  fill: var(--kino-zloto);
+}
+.kino-stozek__mediana .kino-stozek__kreska {
+  stroke: var(--kino-zloto);
+}
+.kino-stozek__punkt {
+  fill: var(--kino-zloto);
+}
+.kino-stozek__os {
+  fill: var(--kino-tekst-2);
+  font-size: 13px;
+}
+.kino-scenariusze {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+}
+.kino-scenariusze dt {
+  font-size: 12px;
+  color: var(--kino-tekst-2);
+}
+.kino-scenariusze dd {
+  margin: 0;
+  font-size: 16px;
+}
+.kino-dalej a {
+  color: var(--kino-tekst);
+}
+
+.kino-stopka .stopka {
+  border-top: 1px solid var(--kino-krawedz);
+  background: rgba(4, 6, 11, 0.82);
+}
+.kino-stopka .ramka {
+  max-width: none;
+  padding-inline: clamp(16px, 3vw, 40px);
+}
+
+.kino :focus-visible {
+  outline: 2px solid var(--kino-zloto);
+  outline-offset: 3px;
+}
+
+/* Telefon: jedna kolumna, nawigacja przewijana w poziomie */
+@media (max-width: 860px) {
+  .kino-naglowek {
+    flex-wrap: wrap;
+    gap: 10px 16px;
+  }
+  .kino-nawigacja {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+  .kino-czas {
+    margin-left: 0;
+  }
+  .kino-obserwatorium {
+    grid-template-columns: 1fr;
+  }
+  .kino-etykieta--stacja {
+    display: none;
+  }
+  .kino-stozek__podpis {
+    font-size: 22px;
+  }
+  .kino-stozek__os {
+    font-size: 20px;
+  }
+}

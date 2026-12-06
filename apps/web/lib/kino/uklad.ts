@@ -1,0 +1,365 @@
+/**
+ * Kształty cząstek kinowego frontendu (wizja „Grań”, `docs/frontend-kinowy/wizja.md`).
+ *
+ * Czyste funkcje, bez DOM i WebGL: każdy kształt to zestaw cząstek z pozycją, ruchem, kolorem
+ * i rolą. Silnik (`silnik.ts`) liczy z tego obraz jako funkcję czasu, więc te same dane dają
+ * zawsze ten sam obraz (nagrania klatka po klatce).
+ *
+ * Zasada przewodnia: cząstka, która niesie dane, jest jednym możliwym scenariuszem albo jednym
+ * punktem danych z API. Cząstki dekoracyjne (pył, wiatr, wypełnienie paneli w przejściu) nie
+ * udają danych.
+ */
+import type { Quantiles } from "@/lib/typy";
+
+/** Rola cząstki: tło ekranu (nie przewija się), panel (znika po złożeniu widoku), dane. */
+export const ROLA = { tlo: 0, panel: 1, dane: 2 } as const;
+export type Rola = (typeof ROLA)[keyof typeof ROLA];
+
+/** Liczba liczb na cząstkę w każdej tablicy kształtu. */
+export const POLA = 4;
+
+/**
+ * Kształt: `n` cząstek; dla cząstki i:
+ * - `tor`  [x0, y0, x1, y1] w pikselach CSS (strona albo ekran, zależnie od roli);
+ * - `ruch` [prędkość (obiegi toru na s, 0 = stoi w x0,y0), faza 0..1, drganie px, rozmiar px];
+ * - `kolor` [r, g, b, krycie] 0..1;
+ * - `cechy` [blask 0..1 (0 = ostra kropka, 1 = miękkie światło), rola, 0, 0].
+ */
+export type Ksztalt = {
+  n: number;
+  tor: Float32Array;
+  ruch: Float32Array;
+  kolor: Float32Array;
+  cechy: Float32Array;
+};
+
+export type Rgba = readonly [number, number, number, number];
+
+/** Paleta sceny: chłodna (lód, mgła, granat); złoto tylko jako akcent. */
+export const BARWY = {
+  lod: [0.86, 0.92, 1.0, 0.9],
+  mgla: [0.62, 0.74, 0.95, 0.34],
+  panel: [0.78, 0.86, 1.0, 0.42],
+  snieg: [0.92, 0.95, 1.0, 0.55],
+  strumien: [0.62, 0.8, 1.0, 0.8],
+  zloto: [0.95, 0.72, 0.29, 1.0],
+} as const satisfies Record<string, Rgba>;
+
+/** Generator liczb losowych z ziarnem (mulberry32): ten sam obraz przy każdym uruchomieniu. */
+export function losowe(ziarno: number): () => number {
+  let a = ziarno >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Zbieracz cząstek do kształtu o stałej pojemności. */
+export class Budowa {
+  readonly n: number;
+  private i = 0;
+  readonly tor: Float32Array;
+  readonly ruch: Float32Array;
+  readonly kolor: Float32Array;
+  readonly cechy: Float32Array;
+
+  constructor(n: number) {
+    this.n = n;
+    this.tor = new Float32Array(n * POLA);
+    this.ruch = new Float32Array(n * POLA);
+    this.kolor = new Float32Array(n * POLA);
+    this.cechy = new Float32Array(n * POLA);
+  }
+
+  get zajete(): number {
+    return this.i;
+  }
+
+  get wolne(): number {
+    return this.n - this.i;
+  }
+
+  dodaj(
+    tor: readonly [number, number, number, number],
+    ruch: readonly [number, number, number, number],
+    kolor: Rgba,
+    blask: number,
+    rola: Rola,
+    luk = 0,
+  ): boolean {
+    if (this.i >= this.n) return false;
+    const o = this.i * POLA;
+    this.tor.set(tor, o);
+    this.ruch.set(ruch, o);
+    this.kolor.set(kolor, o);
+    this.cechy[o] = blask;
+    this.cechy[o + 1] = rola;
+    this.cechy[o + 2] = luk;
+    this.i += 1;
+    return true;
+  }
+
+  /** Reszta pojemności: niewidoczne cząstki rozsiane po ekranie (krycie 0), żeby w przejściu
+   * nie wylatywały z jednego punktu. */
+  dopelnij(szer: number, wys: number, los: () => number): Ksztalt {
+    while (this.i < this.n) {
+      const x = los() * szer;
+      const y = los() * wys;
+      this.dodaj([x, y, x, y], [0, 0, 0, 1], [0, 0, 0, 0], 0, ROLA.tlo);
+    }
+    return { n: this.n, tor: this.tor, ruch: this.ruch, kolor: this.kolor, cechy: this.cechy };
+  }
+}
+
+export type Prostokat = { x: number; y: number; w: number; h: number };
+
+/** Pył zawieszony w powietrzu: początek intro, zanim złoży się koza. Dekoracja, nie dane. */
+export function pyl(b: Budowa, n: number, szer: number, wys: number, los: () => number): void {
+  for (let k = 0; k < n; k++) {
+    const x = los() * szer;
+    const y = los() * wys;
+    const zloty = los() < 0.18;
+    const kolor: Rgba = zloty ? [0.95, 0.75, 0.38, 0.35] : [0.8, 0.86, 0.95, 0.22];
+    b.dodaj([x, y, x, y], [0, 0, 14, 1 + los() * 1.6], kolor, 1, ROLA.tlo);
+  }
+}
+
+/** Próbki logo: pozycje 0..1 w prostokącie obrazu i kolory z pikseli (bez zmian). */
+export type ProbkiLogo = {
+  szer: number;
+  wys: number;
+  /** [x, y, r, g, b, a] na próbkę; x, y w pikselach obrazu */
+  dane: Float32Array;
+  liczba: number;
+};
+
+/**
+ * Koza z logo: każda cząstka to piksel `logo.png` (kształt i kolor 1:1), wpisany w prostokąt
+ * z zachowaniem proporcji. Gdy próbek jest więcej niż miejsca, brana jest co k-ta.
+ */
+export function koza(b: Budowa, probki: ProbkiLogo, cel: Prostokat, n: number): void {
+  const skala = Math.min(cel.w / probki.szer, cel.h / probki.wys);
+  const ox = cel.x + (cel.w - probki.szer * skala) / 2;
+  const oy = cel.y + (cel.h - probki.wys * skala) / 2;
+  const krok = Math.max(1, probki.liczba / n);
+  const rozmiar = Math.max(1.4, skala * Math.sqrt(krok) * 1.75);
+  for (let f = 0; f < probki.liczba && b.wolne > 0; f += krok) {
+    const o = Math.floor(f) * 6;
+    const x = ox + (probki.dane[o] as number) * skala;
+    const y = oy + (probki.dane[o + 1] as number) * skala;
+    const kolor: Rgba = [
+      probki.dane[o + 2] as number,
+      probki.dane[o + 3] as number,
+      probki.dane[o + 4] as number,
+      probki.dane[o + 5] as number,
+    ];
+    b.dodaj([x, y, x, y], [0, 0, 0.6, rozmiar], kolor, 0.15, ROLA.tlo);
+  }
+}
+
+/** Wypełnienie szklanych paneli widoku: z tych cząstek składa się widok w przejściu, a po
+ * złożeniu znikają (panel przejmuje DOM). Liczba na panel proporcjonalna do pola. */
+export function panele(b: Budowa, prostokaty: Prostokat[], n: number, los: () => number): void {
+  const pole = prostokaty.reduce((s, p) => s + p.w * p.h, 0);
+  if (pole <= 0) return;
+  for (const p of prostokaty) {
+    const ile = Math.round((n * p.w * p.h) / pole);
+    for (let k = 0; k < ile; k++) {
+      // gęściej przy krawędziach: ramka panelu czytelna już w locie
+      const brzeg = los() < 0.35;
+      let x = p.x + los() * p.w;
+      let y = p.y + los() * p.h;
+      if (brzeg) {
+        if (los() < 0.5) y = los() < 0.5 ? p.y : p.y + p.h;
+        else x = los() < 0.5 ? p.x : p.x + p.w;
+      }
+      b.dodaj([x, y, x, y], [0, 0, 1.2, 1.4 + los() * 1.2], BARWY.panel, 0.6, ROLA.panel);
+    }
+  }
+}
+
+/**
+ * Siła wiatru z poziomu ryzyka BTC (pogoda = reżim, wiatr = ryzyko; wizja „Grań”).
+ * Brak oceny = bezwietrznie (nie wymyślamy ryzyka).
+ */
+export function silaWiatru(ryzyko: "niskie" | "podwyższone" | "wysokie" | null): number {
+  if (ryzyko === null) return 0;
+  return { niskie: 0.2, podwyższone: 0.55, wysokie: 1 }[ryzyko];
+}
+
+/** Wiatr ze śniegiem: im wyższe ryzyko, tym więcej i szybciej. Tło ekranu, nie przewija się. */
+export function wiatr(b: Budowa, sila: number, szer: number, wys: number, los: () => number): void {
+  if (sila <= 0) return;
+  const n = Math.round(600 + 3400 * sila);
+  for (let k = 0; k < n; k++) {
+    const y0 = los() * wys * 1.2 - wys * 0.1;
+    const spad = (0.12 + 0.18 * sila) * wys;
+    const x0 = -0.15 * szer;
+    const x1 = 1.15 * szer;
+    const predkosc = (0.04 + 0.16 * sila) * (0.6 + los() * 0.8);
+    b.dodaj(
+      [x0, y0, x1, y0 + spad * (0.6 + los() * 0.8)],
+      [predkosc, los(), 3 + 6 * sila, 1 + los() * 1.8],
+      BARWY.snieg,
+      1,
+      ROLA.tlo,
+    );
+  }
+}
+
+/**
+ * Dostawa danych: z każdej giełdy (OKX, Bybit) jeden miękki nurt światła płynie wzdłuż grani
+ * do stacji. Tor to łuk (wygięcie w bok), nie prosta. Tło ekranu.
+ */
+export function strumienie(
+  b: Budowa,
+  zrodla: { od: [number, number]; luk: number }[],
+  stacja: [number, number],
+  n: number,
+  los: () => number,
+): void {
+  const naZrodlo = Math.floor(n / Math.max(1, zrodla.length));
+  for (const z of zrodla) {
+    for (let k = 0; k < naZrodlo; k++) {
+      // jeden szeroki, miękki nurt na giełdę: rozrzut w poprzek ~ normalny, zwęża się przy stacji
+      const g = (los() + los() + los() - 1.5) / 1.5;
+      const szer = 46;
+      const luk = z.luk * (0.85 + los() * 0.3) + g * szer;
+      b.dodaj(
+        [
+          z.od[0],
+          z.od[1] + g * szer * 0.6,
+          stacja[0] + (los() - 0.5) * 10,
+          stacja[1] + (los() - 0.5) * 6,
+        ],
+        [0.028 + los() * 0.03, los(), 3, 1.2 + los() * 2.6],
+        BARWY.strumien,
+        1,
+        ROLA.tlo,
+        luk,
+      );
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Stożek scenariuszy (Obserwatorium)
+
+/** Kwantyle z API (zwroty logarytmiczne w 24 h) jako punkty węzłowe funkcji kwantylowej. */
+export const WEZLY: readonly (readonly [number, keyof Quantiles])[] = [
+  [0.05, "q05"],
+  [0.25, "q25"],
+  [0.5, "q50"],
+  [0.75, "q75"],
+  [0.95, "q95"],
+];
+
+/**
+ * Funkcja kwantylowa zwrotu logarytmicznego: liniowa między kwantylami z API, tylko w paśmie
+ * 5–95% (poza nim API nic nie mówi, więc cząstek tam nie ma).
+ */
+export function kwantyl(q: Quantiles, u: number): number {
+  const p = Math.min(0.95, Math.max(0.05, u));
+  for (let i = 1; i < WEZLY.length; i++) {
+    const [u1, k1] = WEZLY[i] as readonly [number, keyof Quantiles];
+    if (p <= u1) {
+      const [u0, k0] = WEZLY[i - 1] as readonly [number, keyof Quantiles];
+      const t = (p - u0) / (u1 - u0);
+      // postać a(1 − t) + b·t: w węźle (t = 0 albo 1) dokładnie wartość z API
+      return q[k0] * (1 - t) + q[k1] * t;
+    }
+  }
+  return q.q95;
+}
+
+/** Układ wykresu stożka w jednostkach 0..1 (x w prawo, y w dół): ten sam dla cząstek
+ * (po przeskalowaniu do prostokąta) i dla podpisów w SVG. */
+export type UkladStozka = {
+  /** x końca historii = chwila oceny */
+  x0: number;
+  /** x horyzontu 24 h */
+  x1: number;
+  /** y ceny (0 = góra) */
+  y: (cena: number) => number;
+  min: number;
+  max: number;
+};
+
+export function ukladStozka(zamkniecia: number[], zamkniecie: number, q: Quantiles): UkladStozka {
+  const ceny = [...zamkniecia, zamkniecie * Math.exp(q.q05), zamkniecie * Math.exp(q.q95)];
+  const lo = Math.min(...ceny);
+  const hi = Math.max(...ceny);
+  const zapas = (hi - lo) * 0.08 || zamkniecie * 0.01;
+  const min = lo - zapas;
+  const max = hi + zapas;
+  return {
+    x0: 0.5,
+    x1: 0.8,
+    min,
+    max,
+    y: (cena: number) => 0.06 + 0.86 * (1 - (cena - min) / (max - min)),
+  };
+}
+
+/** Linia historii ceny (72 h przed oceną) jako grań z cząstek; ostatni punkt to cena oceny. */
+export function historia(
+  b: Budowa,
+  zamkniecia: number[],
+  u: UkladStozka,
+  r: Prostokat,
+  n: number,
+  los: () => number,
+): void {
+  const k = zamkniecia.length;
+  if (k < 2) return;
+  for (let i = 0; i < n; i++) {
+    const s = los();
+    const pos = s * (k - 1);
+    const j = Math.min(k - 2, Math.floor(pos));
+    const t = pos - j;
+    const cena = (zamkniecia[j] as number) * (1 - t) + (zamkniecia[j + 1] as number) * t;
+    const x = r.x + r.w * (s * u.x0);
+    const y = r.y + r.h * u.y(cena) + (los() - 0.5) * 1.5;
+    b.dodaj([x, y, x, y], [0, 0, 0.5, 1.3 + los()], BARWY.lod, 0.5, ROLA.dane);
+  }
+}
+
+/**
+ * Scenariusze ceny na 24 h: cząstka i ma poziom u_i równomiernie z [0,05; 0,95], cenę końcową
+ * zamkniecie · exp(kwantyl(u_i)) i płynie od ceny oceny do horyzontu. Gęstość mgły w pionie
+ * = prawdopodobieństwo z kwantyli API. Zwraca ceny końcowe (do testu).
+ */
+export function stozek(
+  b: Budowa,
+  zamkniecie: number,
+  q: Quantiles,
+  u: UkladStozka,
+  r: Prostokat,
+  n: number,
+  los: () => number,
+): Float64Array {
+  const konce = new Float64Array(n);
+  const x0 = r.x + r.w * u.x0;
+  const y0 = r.y + r.h * u.y(zamkniecie);
+  const x1 = r.x + r.w * u.x1;
+  for (let i = 0; i < n; i++) {
+    const poziom = 0.05 + 0.9 * ((i + los()) / n);
+    const cena = zamkniecie * Math.exp(kwantyl(q, poziom));
+    konce[i] = cena;
+    const y1 = r.y + r.h * u.y(cena);
+    // mediana złotym akcentem, reszta chłodna mgła
+    const mediana = Math.abs(poziom - 0.5) < 0.012;
+    b.dodaj(
+      [x0, y0, x1, y1],
+      [0.07 + los() * 0.05, los(), 0.6, mediana ? 2.2 : 3 + los() * 4],
+      mediana ? BARWY.zloto : BARWY.mgla,
+      // mgła sumuje światło: gdzie scenariuszy gęściej, tam jaśniej (gęstość = prawdopodobieństwo)
+      mediana ? 0.4 : 1,
+      ROLA.dane,
+    );
+  }
+  return konce;
+}

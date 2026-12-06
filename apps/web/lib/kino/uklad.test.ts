@@ -1,0 +1,105 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  Budowa,
+  koza,
+  kwantyl,
+  losowe,
+  ROLA,
+  silaWiatru,
+  stozek,
+  ukladStozka,
+} from "@/lib/kino/uklad";
+import type { Quantiles } from "@/lib/typy";
+
+// Kwantyle z prawdziwej odpowiedzi API (atrapa e2e, zapis staging z 05.12.2026).
+const OCENA = JSON.parse(
+  readFileSync(path.join(import.meta.dirname, "../../e2e/fixtures/assessment-BTC.json"), "utf-8"),
+) as { quantiles: Quantiles };
+const Q = OCENA.quantiles;
+const ZAMKNIECIE = 100_000;
+const PROST = { x: 0, y: 0, w: 1000, h: 520 };
+
+describe("stożek scenariuszy z cząstek", () => {
+  it("funkcja kwantylowa przechodzi przez kwantyle z API", () => {
+    expect(kwantyl(Q, 0.05)).toBe(Q.q05);
+    expect(kwantyl(Q, 0.25)).toBe(Q.q25);
+    expect(kwantyl(Q, 0.5)).toBe(Q.q50);
+    expect(kwantyl(Q, 0.75)).toBe(Q.q75);
+    expect(kwantyl(Q, 0.95)).toBe(Q.q95);
+    // poza pasmem 5–95% API nic nie mówi: przycięte do skrajnych kwantyli
+    expect(kwantyl(Q, 0)).toBe(Q.q05);
+    expect(kwantyl(Q, 1)).toBe(Q.q95);
+  });
+
+  it("gęstość cząstek odpowiada prawdopodobieństwu z kwantyli", () => {
+    const n = 20_000;
+    const b = new Budowa(n);
+    const u = ukladStozka([ZAMKNIECIE * 0.98, ZAMKNIECIE], ZAMKNIECIE, Q);
+    const konce = [...stozek(b, ZAMKNIECIE, Q, u, PROST, n, losowe(1))];
+    const cena = (k: keyof Quantiles) => ZAMKNIECIE * Math.exp(Q[k]);
+    const udzial = (f: (c: number) => boolean) => konce.filter(f).length / n;
+    // Cząstki pokrywają tylko pasmo 5–95% (90% masy), poziomy równomiernie, więc wyprowadzenie
+    // niezależne od kodu: P(cena ≤ q_p | pasmo) = (p − 0,05) / 0,9.
+    const tol = 2 / n;
+    expect(udzial((c) => c <= cena("q25"))).toBeCloseTo((0.25 - 0.05) / 0.9, 3);
+    expect(Math.abs(udzial((c) => c <= cena("q50")) - (0.5 - 0.05) / 0.9)).toBeLessThan(tol + 1e-3);
+    expect(Math.abs(udzial((c) => c <= cena("q75")) - (0.75 - 0.05) / 0.9)).toBeLessThan(
+      tol + 1e-3,
+    );
+    // żadna cząstka poza pasmem z API (bez wymyślonych ogonów)
+    expect(Math.min(...konce)).toBeGreaterThanOrEqual(cena("q05") * (1 - 1e-12));
+    expect(Math.max(...konce)).toBeLessThanOrEqual(cena("q95") * (1 + 1e-12));
+  });
+
+  it("cząstki startują z ceny oceny i kończą na horyzoncie 24 h, w swojej cenie", () => {
+    const n = 500;
+    const b = new Budowa(n);
+    const u = ukladStozka([ZAMKNIECIE], ZAMKNIECIE, Q);
+    const konce = stozek(b, ZAMKNIECIE, Q, u, PROST, n, losowe(2));
+    for (let i = 0; i < n; i++) {
+      const o = i * 4;
+      expect(b.tor[o]).toBeCloseTo(u.x0 * PROST.w, 3);
+      expect(b.tor[o + 1]).toBeCloseTo(u.y(ZAMKNIECIE) * PROST.h, 3);
+      expect(b.tor[o + 2]).toBeCloseTo(u.x1 * PROST.w, 3);
+      expect(b.tor[o + 3]).toBeCloseTo(u.y(konce[i] as number) * PROST.h, 3);
+      expect(b.cechy[o + 1]).toBe(ROLA.dane);
+    }
+  });
+
+  it("oś cen: wyższa cena wyżej na ekranie, pasmo mieści się w wykresie", () => {
+    const u = ukladStozka([90_000, 110_000], ZAMKNIECIE, Q);
+    expect(u.y(110_000)).toBeLessThan(u.y(90_000));
+    for (const k of ["q05", "q95"] as const) {
+      const y = u.y(ZAMKNIECIE * Math.exp(Q[k]));
+      expect(y).toBeGreaterThan(0);
+      expect(y).toBeLessThan(1);
+    }
+  });
+});
+
+describe("pogoda z danych", () => {
+  it("wiatr wynika z poziomu ryzyka; bez oceny bezwietrznie", () => {
+    expect(silaWiatru(null)).toBe(0);
+    expect(silaWiatru("niskie")).toBeLessThan(silaWiatru("podwyższone"));
+    expect(silaWiatru("podwyższone")).toBeLessThan(silaWiatru("wysokie"));
+  });
+});
+
+describe("koza z logo", () => {
+  it("kolor cząstki = kolor piksela logo, kształt wpisany w prostokąt z zachowaniem proporcji", () => {
+    const probki = {
+      szer: 4,
+      wys: 2,
+      dane: new Float32Array([0.5, 0.5, 1, 0, 0, 1, 3.5, 1.5, 0.2, 0.4, 0.6, 0.8]),
+      liczba: 2,
+    };
+    const b = new Budowa(10);
+    koza(b, probki, { x: 0, y: 0, w: 400, h: 400 }, 10);
+    expect(b.zajete).toBe(2);
+    // skala 100 (szerokość 4 → 400), wysokość 200 wyśrodkowana w 400
+    expect([b.tor[0], b.tor[1]]).toEqual([50, 150]);
+    expect([...b.kolor.slice(4, 8)].map((v) => Number(v.toFixed(2)))).toEqual([0.2, 0.4, 0.6, 0.8]);
+  });
+});
