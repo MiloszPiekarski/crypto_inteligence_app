@@ -116,6 +116,42 @@ export class Budowa {
 
 export type Prostokat = { x: number; y: number; w: number; h: number };
 
+/**
+ * Punkt fotografii tła (ułamki kadru) na ekranie. Warstwa tła wystaje o `zapas` z każdej strony
+ * ekranu i jest przeskalowana o `skala` wokół środka ekranu (spoczynek: 1,06). Zdjęcie jest
+ * wpisane jak `background-size: cover` (środek) albo, gdy `wysokosc` > 0, ma wysokość
+ * `wysokosc` · wysokość warstwy i przylega do jej górnej krawędzi (`background-size: auto X%`,
+ * `background-position: center top`).
+ */
+export function punktPlyty(
+  punkt: readonly [number, number],
+  proporcja: number,
+  szer: number,
+  wys: number,
+  skala = 1.06,
+  zapas = 0.04,
+  wysokosc = 0,
+): [number, number] {
+  const w = szer * (1 + 2 * zapas);
+  const h = wys * (1 + 2 * zapas);
+  let iw: number;
+  let ih: number;
+  let gora: number;
+  if (wysokosc > 0) {
+    ih = h * wysokosc;
+    iw = ih * proporcja;
+    gora = -wys * zapas;
+  } else {
+    iw = Math.max(w, h * proporcja);
+    ih = iw / proporcja;
+    gora = wys / 2 - ih / 2;
+  }
+  return [
+    szer / 2 + (punkt[0] - 0.5) * iw * skala,
+    wys / 2 + (gora + punkt[1] * ih - wys / 2) * skala,
+  ];
+}
+
 /** Pył zawieszony w powietrzu: początek intro, zanim złoży się koza. Dekoracja, nie dane. */
 export function pyl(b: Budowa, n: number, szer: number, wys: number, los: () => number): void {
   for (let k = 0; k < n; k++) {

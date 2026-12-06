@@ -51,15 +51,40 @@ body:has(.kino) > main.ramka.widok {
   background-size: cover;
   will-change: transform, opacity;
 }
-/* Sceny z Higgsfield (public/kino/*.webp) dojdą po generacji; do tego czasu gradient zastępczy */
+/* Sceny: fotografie z Higgsfield (public/kino/*.webp); gradient pod spodem, zanim się wczytają */
 .kino-tlo--intro {
-  background-image: radial-gradient(120% 80% at 50% 70%, #1a2436 0%, #0a0f19 45%, #04060b 100%);
+  background-image:
+    url("/kino/intro.webp"),
+    radial-gradient(120% 80% at 50% 70%, #1a2436 0%, #0a0f19 45%, #04060b 100%);
 }
 .kino-tlo--panorama {
-  background-image: radial-gradient(140% 90% at 50% 100%, #2a3954 0%, #121b2c 40%, #070b13 100%);
+  background-image:
+    url("/kino/panorama.webp"),
+    radial-gradient(140% 90% at 50% 100%, #2a3954 0%, #121b2c 40%, #070b13 100%);
 }
 .kino-tlo--obserwatorium {
-  background-image: radial-gradient(120% 90% at 80% 40%, #22314b 0%, #0f1727 45%, #05080e 100%);
+  background-image:
+    url("/kino/obserwatorium.webp"),
+    radial-gradient(120% 90% at 80% 40%, #22314b 0%, #0f1727 45%, #05080e 100%);
+}
+/* telefon w pionie: kadry pionowe (ten sam warunek co PION w Kino.tsx) */
+@media (max-aspect-ratio: 4 / 5) {
+  .kino-tlo--intro {
+    background-image: url("/kino/intro-pion.webp"), linear-gradient(#0a0f19, #04060b);
+  }
+  .kino-tlo--panorama {
+    background-image: url("/kino/panorama-pion.webp"), linear-gradient(#121b2c, #070b13);
+    /* stacja na grani pod nagłówkiem, nie za nim (wysokosc: 1.4 w PLYTY_PANORAMY) */
+    background-size:
+      auto 140%,
+      cover;
+    background-position:
+      center top,
+      center;
+  }
+  .kino-tlo--obserwatorium {
+    background-image: url("/kino/obserwatorium-pion.webp"), linear-gradient(#0f1727, #05080e);
+  }
 }
 .kino-winieta {
   position: absolute;
@@ -98,16 +123,16 @@ body:has(.kino) > main.ramka.widok {
 }
 .kino-etykieta--okx {
   left: 3%;
-  top: 44%;
+  top: calc(var(--okx-y, 40vh) + 18px);
 }
 .kino-etykieta--bybit {
   right: 3%;
-  top: 38%;
+  top: calc(var(--bybit-y, 37vh) + 18px);
 }
 .kino-etykieta--stacja {
-  left: 50%;
-  top: 40%;
-  transform: translate(-50%, -150%);
+  left: var(--stacja-x, 50%);
+  top: var(--stacja-y, 33vh);
+  transform: translate(-50%, -190%);
   text-transform: none;
   letter-spacing: 0.02em;
 }
@@ -377,9 +402,9 @@ body:has(.kino) > main.ramka.widok {
   backdrop-filter: none;
   background: linear-gradient(
     180deg,
-    rgba(9, 13, 22, 0.72),
-    rgba(9, 13, 22, 0.4) 30%,
-    rgba(9, 13, 22, 0.4)
+    rgba(9, 13, 22, 0.84),
+    rgba(9, 13, 22, 0.66) 30%,
+    rgba(9, 13, 22, 0.66)
   );
   display: grid;
   gap: 12px;

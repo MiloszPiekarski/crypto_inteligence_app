@@ -6,6 +6,7 @@ import {
   koza,
   kwantyl,
   losowe,
+  punktPlyty,
   ROLA,
   silaWiatru,
   stozek,
@@ -101,5 +102,28 @@ describe("koza z logo", () => {
     // skala 100 (szerokość 4 → 400), wysokość 200 wyśrodkowana w 400
     expect([b.tor[0], b.tor[1]]).toEqual([50, 150]);
     expect([...b.kolor.slice(4, 8)].map((v) => Number(v.toFixed(2)))).toEqual([0.2, 0.4, 0.6, 0.8]);
+  });
+});
+
+describe("punkty fotografii tła na ekranie", () => {
+  it("cover bez zapasu i skali: kadr 2:1 na ekranie 2:1 pokrywa się z ekranem", () => {
+    expect(punktPlyty([0, 0], 2, 1000, 500, 1, 0)).toEqual([0, 0]);
+    expect(punktPlyty([1, 1], 2, 1000, 500, 1, 0)).toEqual([1000, 500]);
+  });
+  it("kadr kwadratowy na ekranie 2:1: szerokość dopasowana, góra i dół przycięte", () => {
+    // obraz 1000×1000, środek w (500, 250): punkt z 1/4 wysokości kadru wypada na górnej krawędzi
+    expect(punktPlyty([0.5, 0.25], 1, 1000, 500, 1, 0)).toEqual([500, 0]);
+  });
+  it("środek kadru zawsze na środku ekranu; skala i zapas rozsuwają punkty od środka", () => {
+    expect(punktPlyty([0.5, 0.5], 1.79, 1440, 900)).toEqual([720, 450]);
+    const [x] = punktPlyty([0.75, 0.5], 2, 1000, 500, 1.06, 0.04);
+    // szerokość warstwy 1080 (zapas 4% z obu stron), skala 1,06: 0,25 · 1080 · 1,06 = 286,2
+    expect(x).toBeCloseTo(500 + 286.2, 6);
+  });
+  it("zdjęcie wyższe od warstwy i przyklejone u góry: punkt schodzi w dół proporcjonalnie", () => {
+    // warstwa = ekran 400×800 (bez zapasu i skali), zdjęcie 1,4 · 800 = 1120 wysokie od y = 0
+    const [x, y] = punktPlyty([0.5, 0.25], 0.5, 400, 800, 1, 0, 1.4);
+    expect(x).toBe(200);
+    expect(y).toBeCloseTo(280, 9);
   });
 });

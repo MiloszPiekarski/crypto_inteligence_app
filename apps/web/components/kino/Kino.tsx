@@ -24,6 +24,7 @@ import {
   losowe,
   type Prostokat,
   panele,
+  punktPlyty,
   pyl,
   silaWiatru,
   stozek,
@@ -48,6 +49,26 @@ const NAZWY: Record<Widok, { miejsce: string; zakladka: string }> = {
 };
 
 // Oś czasu intro (s): pył → koza → napis → koza rozwiewa się w świat.
+/** Fotografie Panoramy (public/kino): proporcje i punkty orientacyjne odczytane z kadru. */
+const PLYTY_PANORAMY = {
+  poziom: {
+    proporcja: 2400 / 1340,
+    stacja: [0.497, 0.329],
+    okx: [0, 0.43],
+    bybit: [1, 0.4],
+    wysokosc: 0,
+  },
+  pion: {
+    proporcja: 1080 / 1935,
+    stacja: [0.498, 0.291],
+    okx: [0, 0.38],
+    bybit: [1, 0.32],
+    // zdjęcie wyższe od ekranu i przyklejone u góry: stacja schodzi pod nagłówek (jak w kino.css)
+    wysokosc: 1.4,
+  },
+} as const;
+/** Ten sam warunek co w kino.css: telefon w pionie dostaje pionowe fotografie. */
+const PION = "(max-aspect-ratio: 4/5)";
 const INTRO_ZLOZ_OD = 0.3;
 const INTRO_ZLOZ_CZAS = 2.4;
 const INTRO_NAPIS_OD = 2.5;
@@ -181,17 +202,30 @@ export function Kino({
         panele(b, prostokatyPaneli(m), Math.round(n * 0.3), los);
         const sila = spokojnie ? 0 : silaWiatru(dane.ryzykoBtc);
         if (m === "panorama") {
+          // punkty z fotografii Panoramy: stacja na szczycie grani, nurty wzdłuż grani z obu stron
+          const plyta = PLYTY_PANORAMY[window.matchMedia(PION).matches ? "pion" : "poziom"];
+          const naEkran = (p: readonly [number, number]) =>
+            punktPlyty(p, plyta.proporcja, szer, wys, 1.06, 0.04, plyta.wysokosc);
+          const stacja = naEkran(plyta.stacja);
+          const okx = naEkran(plyta.okx);
+          const bybit = naEkran(plyta.bybit);
           strumienie(
             b,
-            // OKX z lewej, Bybit z prawej: nurty płyną wzdłuż grani (poziomo, łagodnym łukiem)
             [
-              { od: [-szer * 0.06, wys * 0.4], luk: -wys * 0.045 },
-              { od: [szer * 1.06, wys * 0.34], luk: wys * 0.04 },
+              { od: [Math.min(okx[0], 0) - szer * 0.04, okx[1]], luk: -wys * 0.015 },
+              { od: [Math.max(bybit[0], szer) + szer * 0.04, bybit[1]], luk: wys * 0.012 },
             ],
-            [szer * 0.5, wys * 0.4],
+            stacja,
             Math.round(n * 0.12),
             los,
           );
+          const e = etykiety.current;
+          if (e) {
+            e.style.setProperty("--stacja-x", `${stacja[0]}px`);
+            e.style.setProperty("--stacja-y", `${stacja[1]}px`);
+            e.style.setProperty("--okx-y", `${okx[1]}px`);
+            e.style.setProperty("--bybit-y", `${bybit[1]}px`);
+          }
           wiatr(b, sila, szer, wys, los);
         } else {
           const el = widoki.current.obserwatorium?.querySelector<HTMLElement>("[data-kino-stozek]");
