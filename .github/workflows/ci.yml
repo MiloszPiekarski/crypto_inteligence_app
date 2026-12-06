@@ -287,7 +287,13 @@ jobs:
     name: 8 bramka G${{ matrix.gate }} (${{ matrix.os }})
     needs: [lint, zmiany]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30 # G3: testy Compose i kopii z Dockerem
+    # G3: testy Compose i kopii z Dockerem (30 min). G1 na macOS (drugi audyt E12b, U12): krok
+    # „testy jednostkowe” to cały pytest z pokryciem i Vitest; na macos-15 trwał 909 s
+    # (47506783211, przed E12b) do 1233 s (47553212344), a w tych samych przebiegach pyright
+    # 25 s i 43 s: zwalnia cały runner (ok. 1,4–1,7×), nie tylko nowe testy. Job do 23,0 min
+    # przy limicie 30 to zapas 23% (lekcja E11: ok. 25%); 45 min daje
+    # ok. 50% zapasu tylko temu jobowi (zawieszony job innej bramki nadal kończy się po 30 min).
+    timeout-minutes: ${{ (matrix.gate == '1' && startsWith(matrix.os, 'macos')) && 45 || 30 }}
     env:
       GATE: ${{ matrix.gate }}
     strategy:

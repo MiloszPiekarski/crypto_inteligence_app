@@ -564,3 +564,14 @@ def test_deploy_verifies_web_signature_and_smokes_panel() -> None:
     assert web_smoke.rstrip().endswith("return 1")
     assert web_smoke.count("return 0") == 1
     assert 'if compose "$TAG" up -d --wait --remove-orphans && smoke; then' in deploy
+
+
+def test_gate_timeout_has_margin_for_g1_on_macos() -> None:
+    """Drugi audyt E12b, U12: G1 na macOS trwał do 23 min przy limicie 30 (zapas 23%), więc
+    temu jobowi 45 min; pozostałe bramki zostają przy 30 min."""
+    jobs = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])
+    gate = jobs["gate"]
+    expr = "${{ (matrix.gate == '1' && startsWith(matrix.os, 'macos')) && 45 || 30 }}"
+    assert gate["timeout-minutes"] == expr
+    matrix = cast(dict[str, object], cast(dict[str, object], gate["strategy"])["matrix"])
+    assert "1" in cast(list[str], matrix["gate"])
