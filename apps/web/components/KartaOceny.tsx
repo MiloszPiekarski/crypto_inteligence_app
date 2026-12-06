@@ -3,7 +3,7 @@ import { Podpowiedz } from "@/components/Podpowiedz";
 import { StanBrakDanych } from "@/components/Stany";
 import { agent, METODA_OCENY, rezim } from "@/lib/etykiety";
 import { czasUTC, szansa } from "@/lib/format";
-import { czyAktualna } from "@/lib/ocena";
+import { BRAK_AKTUALNEJ_OCENY, czyAktualna } from "@/lib/ocena";
 import type { Assessment } from "@/lib/typy";
 
 const OPIS_SZANSY =
@@ -22,7 +22,7 @@ export function KartaOceny({
     return (
       <section className="karta stos" aria-labelledby="ocena-tytul" data-testid="karta-oceny">
         <h2 id="ocena-tytul">Ocena łączna</h2>
-        <StanBrakDanych tytul="Brak oceny" powod="Dla tego aktywa nie ma jeszcze oceny łącznej." />
+        <StanBrakDanych tytul="Brak aktualnej oceny" powod={BRAK_AKTUALNEJ_OCENY} />
       </section>
     );
   }
@@ -51,7 +51,11 @@ export function KartaOceny({
       ) : (
         <>
           <div className="karta-oceny__glowne">
-            <Moneta stan={blisko ? "rzut" : ocena.p_up > 0.5 ? "wzrost" : "spadek"} />
+            {/* dokładnie 50%: brak przewagi kierunku, moneta jak przy „blisko rzutu monetą”
+                (drugi audyt E12b, U17: było „spadek”) */}
+            <Moneta
+              stan={blisko || ocena.p_up === 0.5 ? "rzut" : ocena.p_up > 0.5 ? "wzrost" : "spadek"}
+            />
             <div>
               <p className="karta-oceny__zdanie">
                 Szansa wzrostu w 24 h: <span className="liczby">{szansa(ocena.p_up)}</span>{" "}

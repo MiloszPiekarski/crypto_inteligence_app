@@ -24,16 +24,29 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   (`docs/gates/G12p.passed.json`, typ `ci`: przebieg `ci.yml` 47566521898 na `main` `43e2727`;
   raport `docs/gates/G12p.md`). PR-y E12b: #193 (API dla panelu i panel), #195 (wdrożenie
   `web`, z niezależną recenzją), #201 (poprawki niezależnego audytu), #203 (test z 3 osobami
-  ⏸ produkt, decyzja właściciela 05.12.2026; G12p w `ci-ok`). Wszystkie etapy z tabeli
+  ⏸ produkt, decyzja właściciela 05.12.2026; G12p w `ci-ok`), #205 (dowód G12p, poza
+  limitem), #206 (panel w STRIDE i C4, po zamknięciu) i #207 (poprawki drugiego
+  niezależnego audytu, `docs/recenzje/E12b-audyt-2.md`). Razem 6 PR-ów etapu bez dowodu
+  wobec 1–3 z trybu pkt 4: odstępstwo jawne (decyzja asystenta, zgoda ogólna właściciela
+  04.12.2026; poprawki audytów zamówionych przez właściciela po zamknięciu etapu nie mieszczą
+  się w planie podziału). Wszystkie etapy z tabeli
   „Kolejność prac” mają ✅. Dalej (decyzja właściciela): pisanie pracy według mapy
   `docs/praca/README.md` (rekomendacja asystenta) albo przełączenie na ścieżkę produktu
   (`docs/start-nowej-rozmowy.md`, „Przełączenie na ścieżkę produktu”; po obronie). Od
   04.12.2026 asystent pracuje bez przerw, sam scala swoje PR-y, a podpisy commitów są
   wyłączone (`CLAUDE.md`, tryb pkt 2, 3 i 9; ADR-0008, „Zmiany”); właściciel zatwierdza tylko
   koszty, operacje nieodwracalne na prawdziwych zasobach i kroki z jego kluczami lub konsolami.
-- **Cloudflare Web Analytics (odstępstwo od D2):** właściciel wyłączył 05.12.2026 w konsoli
-  Cloudflare; o 18:4x UTC skryptu `static.cloudflareinsights.com` nie było już w HTML
-  `app.goatcash.app` (sprawdzenie asystenta).
+- **Drugi niezależny audyt E12b (06.12.2026):** werdykt DO POPRAWY, G12p zostaje zaliczona;
+  18 ustaleń (`docs/recenzje/E12b-audyt-2.md`). Właściciel zaakceptował poprawki U1–U17
+  i usunięcie dopisku o pracy inżynierskiej ze stopki; poprawki w #207, wynik i ponowne
+  mutacje w `docs/gates/G12p.md`, „Drugi audyt E12b”. U18 (`glob` w `spectral-cli`,
+  narzędzie deweloperskie) czeka na najbliższą aktualizację narzędzi.
+- **Cloudflare Web Analytics (odstępstwo od D2), sprostowanie po drugim audycie E12b (U1):**
+  zapis „właściciel wyłączył 05.12.2026, skryptu nie ma w HTML” był nieprawdziwy (sprawdzenie
+  `curl` bez przeglądarkowych nagłówków). 06.12.2026, 08:51 UTC skrypt
+  `static.cloudflareinsights.com` nadal był w HTML przy `Accept: text/html`. Poprawka po
+  naszej stronie: Caddy dopisuje `no-transform` do `Cache-Control` panelu; wynik na staging
+  w `docs/gates/G12p.md`, „Drugi audyt E12b”.
 
 ## Gdzie jesteśmy
 

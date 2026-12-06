@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export const ATRAPA = "http://127.0.0.1:4010";
 export const BTC = "2aa59170-4043-1bce-2e3f-7dec46717990";
@@ -26,7 +26,15 @@ export async function zadaniaApi(): Promise<
 /** Widoki panelu: adres i scenariusze atrapy, w których widok jest sprawdzany. Lista stron
  * w `app/` jest porównywana z tą tabelą (test „100% widoków”), więc nowa strona bez wpisu
  * tutaj zatrzymuje bramkę. */
-export const WIDOKI: Record<string, { adres: string; scenariusze: string[] }> = {
+export type Widok = {
+  adres: string;
+  scenariusze: string[];
+  /** stan ładowania (`loading.tsx`): przejście po stronie klienta z tej strony przez ten
+   * odnośnik, przy wolnym API (drugi audyt E12b, U9) */
+  ladowanieZ?: { start: string; odnosnik: (page: Page) => Locator };
+};
+
+export const WIDOKI: Record<string, Widok> = {
   "page.tsx": { adres: "/", scenariusze: ["dane", "braki", "pusto", "blad", "ocena-stara"] },
   "aktywa/[id]/page.tsx": {
     adres: `/aktywa/${BTC}`,
@@ -35,7 +43,57 @@ export const WIDOKI: Record<string, { adres: string; scenariusze: string[] }> = 
   "laboratorium/page.tsx": { adres: "/laboratorium", scenariusze: ["dane", "blad"] },
   "metody/page.tsx": { adres: "/metody", scenariusze: ["dane", "braki", "pusto", "blad"] },
   "not-found.tsx": { adres: "/nie-ma-takiej-strony", scenariusze: ["dane"] },
+  // drugi audyt E12b, U9: strona błędu aplikacji i stany ładowania w tych samych kontrolach
+  "error.tsx": { adres: "/", scenariusze: ["awaria-widoku"] },
+  "loading.tsx": {
+    adres: "/",
+    scenariusze: ["wolno"],
+    ladowanieZ: {
+      start: "/metody",
+      odnosnik: (page) => page.getByRole("link", { name: "Przegląd rynku", exact: true }),
+    },
+  },
+  "laboratorium/loading.tsx": {
+    adres: "/laboratorium",
+    scenariusze: ["wolno"],
+    ladowanieZ: {
+      start: "/",
+      odnosnik: (page) => page.getByRole("link", { name: "Laboratorium", exact: true }).first(),
+    },
+  },
+  "metody/loading.tsx": {
+    adres: "/metody",
+    scenariusze: ["wolno"],
+    ladowanieZ: {
+      start: "/",
+      odnosnik: (page) =>
+        page.getByRole("link", { name: "Metody i wiarygodność", exact: true }).first(),
+    },
+  },
+  "aktywa/[id]/loading.tsx": {
+    adres: `/aktywa/${BTC}`,
+    scenariusze: ["wolno"],
+    ladowanieZ: {
+      start: "/",
+      odnosnik: (page) => page.getByTestId("tabela-przegladu").getByRole("link", { name: /^BTC/ }),
+    },
+  },
 };
+
+/** Otwiera widok w stanie atrapy; dla `loading.tsx` zatrzymuje się na szkielecie ładowania. */
+export async function otworzWidok(page: Page, widok: Widok, stan: string): Promise<void> {
+  if (!widok.ladowanieZ) {
+    await scenariusz(stan);
+    await page.goto(widok.adres);
+    return;
+  }
+  await scenariusz("dane");
+  await page.goto(widok.ladowanieZ.start);
+  await page.waitForLoadState("networkidle");
+  await scenariusz(stan);
+  await widok.ladowanieZ.odnosnik(page).click();
+  await expect(page.locator('[data-stan="ladowanie"]').first()).toBeVisible();
+}
 
 const TEKSTY = path.join(__dirname, ".out", "teksty");
 

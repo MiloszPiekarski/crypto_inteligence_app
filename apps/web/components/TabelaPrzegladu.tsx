@@ -5,6 +5,7 @@ import { Podpowiedz } from "@/components/Podpowiedz";
 import { ZmianaProcentowa } from "@/components/ZmianaProcentowa";
 import { jakoscDanych, rezim, TOKEN_RYZYKA } from "@/lib/etykiety";
 import { cena, czasUTC, szansa, wolumen } from "@/lib/format";
+import { BRAK_AKTUALNEJ_OCENY } from "@/lib/ocena";
 import { pasuje, type Wiersz } from "@/lib/przeglad";
 
 type Kolumna = "aktywo" | "cena" | "zmiana" | "wolumen" | "szansa" | "ryzyko" | "rezim" | "dane";
@@ -89,7 +90,7 @@ function BrakOceny({ w }: { w: Wiersz }) {
         tresc={
           w.ocenaWygasla
             ? `Brak aktualnej oceny: ostatnia jest z ${czasUTC(w.ocenaWygasla)}, starsza niż 2 h.`
-            : "Dla tej pary nie ma jeszcze oceny łącznej."
+            : `Brak aktualnej oceny: ${BRAK_AKTUALNEJ_OCENY}`
         }
       />
     </span>

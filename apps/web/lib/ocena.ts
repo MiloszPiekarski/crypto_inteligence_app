@@ -54,3 +54,9 @@ export function historiaDoOceny(swiece: Swieca[], asOf: string): Swieca[] | null
   if (!ostatnia || ostatnia.ts + GODZINA_MS !== koniec) return null;
   return zamkniete.slice(-HISTORIA_STOZKA_H);
 }
+
+/** API nie zwraca oceny starszej niż 2 h (404 „Brak aktualnej oceny…”, w przeglądzie `null`),
+ * więc panel nie wie, czy ocena była kiedykolwiek: opis mówi tylko o ostatnich 2 h
+ * (drugi audyt E12b, U2). */
+export const BRAK_AKTUALNEJ_OCENY =
+  "Nie ma oceny łącznej z ostatnich 2 h. Starszej oceny nie pokazujemy jako aktualnej.";

@@ -639,3 +639,41 @@ jak tego unikamy.
   z akcją serwerową ma przycisk nieaktywny do hydratacji i znacznik `data-gotowy`, a testy
   czekają na znacznik przed wpisywaniem; niestabilny test odtwarzamy (np. opóźniając skrypty
   przez `page.route`), zanim uznamy przyczynę.
+
+### Drugi audyt E12b: co pierwszy audyt przeoczył i dlaczego (06.12.2026)
+
+- Wpis „Cloudflare Web Analytics wyłączony, skryptu nie ma w HTML” powstał ze sprawdzenia
+  `curl` bez przeglądarkowych nagłówków; Cloudflare dokleja skrypt tylko przy
+  `Accept: text/html` → twierdzenie o tym, co dostaje przeglądarka, sprawdzamy przeglądarką
+  albo zapytaniem z jej nagłówkami, a przy zmianie w konsoli, której nie widzimy, wolimy
+  poprawkę po naszej stronie (tu `Cache-Control: no-transform` w Caddy) z testem.
+- Atrapa API miała własne teksty błędów i „ocenę starszą niż 2 h” z kodem 200, których
+  prawdziwe API nie zwraca; `web_fixtures_check.py` sprawdzał schemat, a nie treść
+  → atrapa jest porównywana z kodem API także w treści błędów i w regułach świeżości;
+  pierwszy audyt sprawdzał zgodność ze schematem, nie z zachowaniem.
+- D8 („żaden widok nie pokazuje danych CoinGecko”) przeczył `universe.toml`, a pierwszy
+  audyt przyjął decyzję bez sprawdzenia źródła nazw → twierdzenie decyzji o danych
+  sprawdzamy w konfiguracji i kodzie źródła, nie w opisie widoku.
+- Animacje: dokument miał dwie sprzeczne wersje (1,1 s i 1,5 s, moneta w pętli i raz),
+  a żaden test nie mierzył czasów; mutacje „animacja w pętli” i „wyścig 4 s” przeżyły
+  → wymóg z liczbą (czas, pętla) ma test z tą liczbą (`e2e/animacje.spec.ts` mierzy
+  `getAnimations()`), a przy zmianie wymogu poprawiamy wszystkie miejsca, które go opisują.
+- Strony błędu i ładowania (`error.tsx`, `loading.tsx`) były poza testami „100% stron”,
+  bo lista widoków była ręczna → lista stron w testach wynika z plików `app/`, a stany
+  bez scenariusza atrapy dostają własny scenariusz.
+- Komunikaty walidacji FastAPI były po angielsku w nowym endpoincie, mimo lekcji E11
+  → tłumaczenie jest w jednym miejscu (`http_api/errors.py`) z testem, który wykrywa
+  angielski tekst w każdym 422.
+- Zapytanie świec bez dolnej granicy czasu przeszło, bo test planu był tylko dla przeglądu
+  rynku (lekcja E9 mówiła o całej klasie zapytań) → nowe zapytanie po `candles_ref` dostaje
+  test planu i test równości z zapytaniem bez okna.
+- Limit czasu joba (G1 macOS, zapas 23%) nie był sprawdzany przy zamknięciu, mimo lekcji
+  E11 → przy domknięciu etapu porównujemy czasy jobów z `timeout-minutes` i przyczynę
+  bierzemy z czasów kroków (tu: cały runner wolniejszy, pyright 25 → 43 s).
+- Nieaktualny plik `.pyc` po mutacji w głównym katalogu (ten sam rozmiar pliku i sekunda
+  zapisu) dał czerwony test progu ΔE bez zmiany kodu → mutacje tylko w osobnym
+  `git worktree` i z `PYTHONDONTWRITEBYTECODE=1`; przed wnioskiem „test pada” czyścimy
+  `__pycache__`.
+- Liczba PR-ów etapu (6 z etykietą E12b) i odstępstwo z błędnym odnośnikiem („plan D8”)
+  → odstępstwo od limitu PR-ów zapisujemy w karcie etapu i w `stan-pracy.md`, z numerami
+  wszystkich PR-ów, także tych scalonych po zamknięciu.

@@ -1,14 +1,15 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
-import { BTC, otworzLaboratorium, scenariusz, WIDOKI } from "./pomoc";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { BTC, otworzLaboratorium, otworzWidok, scenariusz, WIDOKI, zadaniaApi } from "./pomoc";
 
 test.afterAll(async () => scenariusz("dane"));
 
 /** axe (WCAG 2.2 A i AA): zero naruszeń krytycznych i poważnych (NF-06, G12p). */
-async function sprawdz(page: Page, opis: string): Promise<void> {
+async function sprawdz(page: Page, opis: string, ladowanie = false): Promise<void> {
   // animacje wejścia zmieniają przezroczystość i pozycję: axe ma widzieć stan końcowy,
-  // także dla sekcji dosłanych strumieniem po pierwszym nagłówku
-  await page.waitForLoadState("networkidle");
+  // także dla sekcji dosłanych strumieniem po pierwszym nagłówku (w stanie ładowania nie
+  // czekamy na koniec strumienia, bo szkielet by zniknął)
+  if (!ladowanie) await page.waitForLoadState("networkidle");
   await expect
     .poll(() =>
       page.evaluate(
@@ -41,10 +42,13 @@ async function sprawdz(page: Page, opis: string): Promise<void> {
 for (const [plik, widok] of Object.entries(WIDOKI)) {
   for (const stan of widok.scenariusze) {
     test(`axe: ${plik} w stanie „${stan}”`, async ({ page }) => {
-      await scenariusz(stan);
-      await page.goto(widok.adres);
+      await otworzWidok(page, widok, stan);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      await sprawdz(page, `${widok.adres} [${stan}]`);
+      await sprawdz(page, `${widok.adres} [${stan}]`, widok.ladowanieZ !== undefined);
+      if (widok.ladowanieZ) {
+        // kontrola dotyczyła szkieletu, nie gotowej strony
+        await expect(page.locator('[data-stan="ladowanie"]').first()).toBeVisible();
+      }
     });
   }
 }
@@ -101,4 +105,55 @@ test("klawiatura: pominięcie nawigacji, fokus widoczny, wiersz tabeli dostępny
   expect(obwodka).not.toBe("none");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/aktywa/${BTC}$`));
+});
+
+/** Naciska Tab, aż fokus trafi na element (tylko klawiatura, bez `focus()` i myszy). */
+async function tabDo(page: Page, cel: Locator, maks = 250): Promise<void> {
+  for (let i = 0; i < maks; i++) {
+    if (await cel.evaluate((el) => el === document.activeElement)) return;
+    await page.keyboard.press("Tab");
+  }
+  throw new Error(`element nieosiągalny klawiszem Tab w ${maks} krokach`);
+}
+
+test("klawiatura: zadania Z1–Z4 i backtest bez myszy (U9)", async ({ page }) => {
+  // drugi audyt E12b, U9: wcześniej klawiatura była sprawdzana tylko na przeglądzie
+  test.setTimeout(120_000);
+  await scenariusz("dane");
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  // Z1: przegląd → wiersz BTC
+  const btc = page.getByTestId("tabela-przegladu").getByRole("link", { name: /^BTC/ });
+  await tabDo(page, btc);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/aktywa/${BTC}$`));
+  await page.waitForLoadState("networkidle");
+  // Z3: interwał wykresu 4h, potem ryzyko i scenariusze na tej samej stronie
+  const interwal = page.getByRole("link", { name: "4h", exact: true });
+  await tabDo(page, interwal);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/interwal=4h$/);
+  await expect(page.getByRole("link", { name: "4h", exact: true })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await expect(page.getByTestId("pasek-ryzyka")).toBeVisible();
+  // Z2: „Dlaczego?” agenta Trend rozwijane klawiszem Enter
+  const trend = page.getByTestId("agent-trend");
+  await tabDo(page, trend.locator("summary", { hasText: "Dlaczego?" }));
+  await page.keyboard.press("Enter");
+  await expect(trend.getByText("Siła trendu ADX 14 (0–100)")).toBeVisible();
+  // Z4: Laboratorium z nawigacji, strategia strzałką, test klawiszem Enter
+  await tabDo(page, page.getByRole("link", { name: "Laboratorium", exact: true }).first());
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("formularz-strategii")).toHaveAttribute("data-gotowy", "tak");
+  await tabDo(page, page.getByLabel("Kup i trzymaj"));
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByLabel("Przecięcie EMA")).toBeChecked();
+  await tabDo(page, page.getByRole("button", { name: "Uruchom test na historii" }));
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("wyniki-testu")).toBeVisible();
+  const zadanie = (await zadaniaApi()).find((z) => z.metoda === "POST");
+  expect(zadanie?.cialo).toMatchObject({ strategy: { type: "ema_cross" } });
+  await sprawdz(page, "laboratorium po pracy samą klawiaturą");
 });

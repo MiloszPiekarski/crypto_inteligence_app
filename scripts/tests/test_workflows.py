@@ -465,6 +465,12 @@ def test_caddy_proxies_panel_and_waits_for_it() -> None:
     assert "respond" not in app
     assert "max_size 1MB" in app
     assert 'X-Content-Type-Options "nosniff"' in app
+    # drugi audyt E12b, U7: izolacja od innych źródeł także dla plików statycznych
+    assert 'Cross-Origin-Opener-Policy "same-origin"' in app
+    assert 'Cross-Origin-Resource-Policy "same-origin"' in app
+    # drugi audyt E12b, U1: Cloudflare nie wstrzykuje skryptów do HTML panelu
+    assert '>Cache-Control "^(.+)$" "$1, no-transform"' in app
+    assert '?Cache-Control "no-transform"' in app
     assert "trusted_proxies" not in caddyfile
     # Zmiana Caddyfile musi odtworzyć kontener: etykieta ze skrótem pliku z deploy.sh.
     assert cast(dict[str, str], caddy["labels"]) == {
@@ -515,8 +521,14 @@ def test_ci_builds_scans_and_signs_web_image() -> None:
     job = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])["images"]
     strategy = cast(dict[str, dict[str, list[dict[str, str]]]], job["strategy"])
     matrix = strategy["matrix"]["include"]
-    assert {"service": "web", "dockerfile": "apps/web/Dockerfile"} in matrix
+    # drugi audyt E12b, U7: obraz panelu (wystawiony do internetu) także bez HIGH
+    assert {
+        "service": "web",
+        "dockerfile": "apps/web/Dockerfile",
+        "severity": "HIGH,CRITICAL",
+    } in matrix
     assert {m["service"] for m in matrix} == {"platform", "executor", "web"}
+    assert all("CRITICAL" in m["severity"] for m in matrix)
     steps = cast(list[dict[str, object]], job["steps"])
     files = [
         cast(dict[str, str], s["with"])["file"] for s in steps if "build-push" in str(s.get("uses"))
@@ -527,7 +539,7 @@ def test_ci_builds_scans_and_signs_web_image() -> None:
     for step in trivy:
         assert "if" not in step
         assert cast(dict[str, str], step["with"])["exit-code"] == "1"
-        assert cast(dict[str, str], step["with"])["severity"] == "CRITICAL"
+        assert cast(dict[str, str], step["with"])["severity"] == "${{ matrix.severity }}"
 
 
 def test_deploy_verifies_web_signature_and_smokes_panel() -> None:
@@ -555,3 +567,14 @@ def test_deploy_verifies_web_signature_and_smokes_panel() -> None:
     assert web_smoke.rstrip().endswith("return 1")
     assert web_smoke.count("return 0") == 1
     assert 'if compose "$TAG" up -d --wait --remove-orphans && smoke; then' in deploy
+
+
+def test_gate_timeout_has_margin_for_g1_on_macos() -> None:
+    """Drugi audyt E12b, U12: G1 na macOS trwał do 23 min przy limicie 30 (zapas 23%), więc
+    temu jobowi 45 min; pozostałe bramki zostają przy 30 min."""
+    jobs = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])
+    gate = jobs["gate"]
+    expr = "${{ (matrix.gate == '1' && startsWith(matrix.os, 'macos')) && 45 || 30 }}"
+    assert gate["timeout-minutes"] == expr
+    matrix = cast(dict[str, object], cast(dict[str, object], gate["strategy"])["matrix"])
+    assert "1" in cast(list[str], matrix["gate"])

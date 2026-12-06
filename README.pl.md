@@ -11,7 +11,7 @@ w Forecast Ledger, kalibracja i samouczenie z twardymi granicami, a w dalszych e
 bot handlowy w trybach o rosnącej autonomii.
 
 > **Status:** etapy **E0–E12** zakończone (bramki G0–G3 i bramki pracy G4p, G5p, G6p, G7p, G8p, G9p, G11p i G12p zaliczone;
-> E10 odłożony do ścieżki produktu:
+> E10, E10a i E11a odłożone do ścieżki produktu:
 > konta i narzędzia; repozytorium, CI i sekrety; architektura, model danych i kontrakty;
 > infrastruktura staging odtwarzalna od zera, z kopiami i alertami; dane rynkowe: świece 1 h
 > z OKX i Bybit dla 20 par od 2023-01-01, kontrola jakości, detektor luk i cena

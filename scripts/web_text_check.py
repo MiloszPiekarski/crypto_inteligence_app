@@ -38,6 +38,10 @@ REQUIRED = (
     "stan-ocena-stara",
     "stan-blad",
     "stan-404",
+    # drugi audyt E12b, U9: błąd aplikacji (error.tsx) i szkielety ładowania (loading.tsx)
+    "stan-awaria-widoku",
+    "stan-ladowanie-przeglad",
+    "stan-ladowanie-aktywo",
 )
 MIN_LINES = 3
 # „kup i trzymaj” tylko jako nazwa strategii: cała linia, przed dwukropkiem, nawiasem albo

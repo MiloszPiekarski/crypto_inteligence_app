@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 from http import HTTPStatus
-from typing import Any
+from typing import Any, cast
 
 import psycopg
 from fastapi import FastAPI, Request
@@ -58,13 +58,77 @@ async def _http(_: Request, exc: Exception) -> JSONResponse:
     return problem(exc.status_code, detail, dict(exc.headers or {}))
 
 
+# Komunikaty walidacji po polsku (drugi audyt E12b, U16): panel pokazuje `detail` użytkownikowi,
+# a Pydantic pisze po angielsku. Klucz: `type` błędu Pydantic; `{…}` z `ctx` błędu.
+MESSAGES = {
+    "missing": "pole wymagane",
+    "greater_than_equal": "wartość co najmniej {ge}",
+    "greater_than": "wartość większa niż {gt}",
+    "less_than_equal": "wartość najwyżej {le}",
+    "less_than": "wartość mniejsza niż {lt}",
+    "literal_error": "dozwolone wartości: {expected}",
+    "enum": "dozwolone wartości: {expected}",
+    "union_tag_invalid": "nieznany rodzaj; dozwolone: {expected_tags}",
+    "union_tag_not_found": "brak pola {discriminator}",
+    "uuid_parsing": "niepoprawny identyfikator (UUID)",
+    "uuid_type": "niepoprawny identyfikator (UUID)",
+    "int_parsing": "wartość musi być liczbą całkowitą",
+    "int_type": "wartość musi być liczbą całkowitą",
+    "int_from_float": "wartość musi być liczbą całkowitą",
+    "float_parsing": "wartość musi być liczbą",
+    "float_type": "wartość musi być liczbą",
+    "decimal_parsing": "wartość musi być liczbą",
+    "decimal_type": "wartość musi być liczbą",
+    "finite_number": "wartość musi być liczbą skończoną",
+    "bool_parsing": "wartość musi być true albo false",
+    "bool_type": "wartość musi być true albo false",
+    "string_type": "wartość musi być tekstem",
+    "string_too_short": "tekst co najmniej {min_length} znaków",
+    "string_too_long": "tekst najwyżej {max_length} znaków",
+    "string_pattern_mismatch": "niepoprawny format",
+    "datetime_parsing": "niepoprawna data i godzina (ISO 8601)",
+    "datetime_from_date_parsing": "niepoprawna data i godzina (ISO 8601)",
+    "datetime_type": "niepoprawna data i godzina (ISO 8601)",
+    "timezone_aware": "czas musi mieć strefę czasową (np. Z)",
+    "extra_forbidden": "nieznane pole",
+    "model_attributes_type": "oczekiwany obiekt JSON",
+    "model_type": "oczekiwany obiekt JSON",
+    "dict_type": "oczekiwany obiekt JSON",
+    "list_type": "oczekiwana lista",
+    "json_invalid": "ciało zapytania nie jest poprawnym JSON",
+}
+FALLBACK = "niepoprawna wartość"
+VALUE_ERROR = "Value error, "  # przedrostek Pydantic przed własnym komunikatem (już po polsku)
+
+
+def _ctx_text(value: Any) -> str:
+    return str(value).replace(" or ", " albo ")
+
+
+def message(err: Any) -> str:
+    """Komunikat błędu walidacji po polsku; nieznany rodzaj błędu: ogólny tekst, nie angielski."""
+    kind = str(err.get("type", ""))
+    if kind == "value_error":
+        text = str(err.get("msg", ""))
+        return text.removeprefix(VALUE_ERROR) or FALLBACK
+    template = MESSAGES.get(kind)
+    if template is None:
+        return FALLBACK
+    raw = cast(dict[str, object], err.get("ctx") or {})
+    ctx = {str(k): _ctx_text(v) for k, v in raw.items()}
+    try:
+        return template.format(**ctx)
+    except (KeyError, IndexError):  # Pydantic bez oczekiwanego `ctx`
+        return FALLBACK
+
+
 async def _validation(_: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, RequestValidationError):  # pragma: no cover - rejestracja niżej
         raise exc
     parts: list[str] = []
     for err in exc.errors()[:5]:
         loc = ".".join(str(x) for x in err.get("loc", ()) if x not in ("query", "path"))
-        parts.append(f"{loc}: {err.get('msg', 'niepoprawna wartość')}")
+        parts.append(f"{loc}: {message(err)}")
     return problem(422, "; ".join(parts) or None)
 
 

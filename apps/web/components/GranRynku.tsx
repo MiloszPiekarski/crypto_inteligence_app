@@ -61,10 +61,15 @@ export function GranRynku({ wiersze }: { wiersze: Wiersz[] }) {
   const linia = Math.max(maksGora, 40) + 48;
   const wysokosc = linia + Math.max(maksDol, 40) + 16;
   const a = aktywny.w;
+  // kierunek po zaokrągleniu, jak w kolumnie „Zmiana 24 h”; zero to nie „spadek”
+  // (drugi audyt E12b, U17)
+  const kierunekLidera = a.zmiana === null ? null : zmiana(a.zmiana).kierunek;
   const liderOpis =
-    a.zmiana !== null && zmiana(a.zmiana).kierunek === "wzrost"
+    kierunekLidera === "wzrost"
       ? "największy wzrost dnia"
-      : "najmniejszy spadek dnia";
+      : kierunekLidera === "neutralny"
+        ? "bez zmiany, żadna para nie wzrosła"
+        : "najmniejszy spadek dnia";
   return (
     <figure className="gran" data-testid="gran-rynku">
       <figcaption className="gran__naglowek">

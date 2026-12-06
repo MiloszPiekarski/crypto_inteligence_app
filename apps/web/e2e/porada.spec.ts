@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import {
   BTC,
   otworzLaboratorium,
+  otworzWidok,
   PORADA,
   problemyCzytelnosci,
   scenariusz,
@@ -20,21 +21,24 @@ function stronyAplikacji(katalog: string, prefiks = ""): string[] {
   return readdirSync(katalog, { withFileTypes: true }).flatMap((w) => {
     const wzgledna = prefiks ? `${prefiks}/${w.name}` : w.name;
     if (w.isDirectory()) return stronyAplikacji(path.join(katalog, w.name), wzgledna);
-    return w.name === "page.tsx" || w.name === "not-found.tsx" ? [wzgledna] : [];
+    // wszystkie pliki widoków Next.js: strony, 404, błąd aplikacji i ładowanie (drugi audyt
+    // E12b, U9: error.tsx i loading.tsx nie były w kontrolach)
+    return ["page.tsx", "not-found.tsx", "error.tsx", "loading.tsx"].includes(w.name)
+      ? [wzgledna]
+      : [];
   });
 }
 
 test("lista sprawdzanych widoków = 100% stron aplikacji", () => {
   const strony = stronyAplikacji(path.join(__dirname, "..", "app")).sort();
-  expect(strony.length).toBeGreaterThanOrEqual(5);
+  expect(strony.length).toBeGreaterThanOrEqual(8);
   expect(Object.keys(WIDOKI).sort()).toEqual(strony);
 });
 
 for (const [plik, widok] of Object.entries(WIDOKI)) {
   for (const stan of widok.scenariusze) {
     test(`porada: ${plik} w stanie „${stan}”`, async ({ page }) => {
-      await scenariusz(stan);
-      await page.goto(widok.adres);
+      await otworzWidok(page, widok, stan);
       const baner = page.getByTestId("baner-porady");
       await expect(baner).toHaveCount(1);
       await expect(baner).toBeVisible();
@@ -83,16 +87,37 @@ test("nagłówki bezpieczeństwa i CSP z nonce; brak naruszeń CSP na widokach",
   const odp = await page.goto("/");
   const naglowki = odp?.headers() ?? {};
   const csp = naglowki["content-security-policy"] ?? "";
-  expect(csp).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'(;|$)/);
-  expect(csp).toContain("default-src 'self'");
-  expect(csp).toContain("connect-src 'self'");
-  expect(csp).toContain("frame-ancestors 'none'");
-  expect(csp).toContain("object-src 'none'");
-  expect(csp).not.toContain("unsafe-eval");
-  expect(csp.match(/style-src [^;]*/)?.[0]).not.toContain("unsafe-inline");
+  // cała polityka dyrektywa po dyrektywie (drugi audyt E12b, U7: `toContain("connect-src
+  // 'self'")` przepuszczało „connect-src 'self' https://obcy.example”)
+  const dyrektywy = Object.fromEntries(
+    csp.split(";").map((d) => {
+      const [nazwa = "", ...wartosci] = d.trim().split(/\s+/);
+      return [nazwa, wartosci.join(" ")];
+    }),
+  );
+  const nonce = /^'self' 'nonce-([A-Za-z0-9+/=]+)' 'strict-dynamic'$/.exec(
+    dyrektywy["script-src"] ?? "",
+  )?.[1];
+  expect(nonce).toBeTruthy();
+  expect(dyrektywy).toEqual({
+    "default-src": "'self'",
+    "script-src": `'self' 'nonce-${nonce}' 'strict-dynamic'`,
+    "style-src": `'self' 'nonce-${nonce}'`,
+    "style-src-attr": "'unsafe-inline'",
+    "img-src": "'self' data: blob:",
+    "font-src": "'self'",
+    "connect-src": "'self'",
+    "object-src": "'none'",
+    "base-uri": "'self'",
+    "form-action": "'self'",
+    "frame-ancestors": "'none'",
+  });
   expect(naglowki["x-content-type-options"]).toBe("nosniff");
   expect(naglowki["x-frame-options"]).toBe("DENY");
   expect(naglowki["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  expect(naglowki["permissions-policy"]).toBe("camera=(), microphone=(), geolocation=()");
+  expect(naglowki["cross-origin-opener-policy"]).toBe("same-origin");
+  expect(naglowki["cross-origin-resource-policy"]).toBe("same-origin");
   expect(naglowki["x-powered-by"]).toBeUndefined();
   const drugi = await page.request.get("/");
   expect(drugi.headers()["content-security-policy"]).not.toBe(csp);

@@ -24,6 +24,10 @@ export const SCENARIUSZE = [
   "backtest-blad",
   "backtest-bez-transakcji",
   "backtest-brak-danych",
+  "backtest-zajety",
+  // celowo niezgodny z OpenAPI (cena nie jest liczbą): tylko do widoku błędu aplikacji
+  // (`app/error.tsx`, drugi audyt E12b, U9); poza kontrolą scripts/web_fixtures_check.py
+  "awaria-widoku",
 ];
 
 let scenariusz = "dane";
@@ -50,20 +54,41 @@ export function przesun(wartosc, ms) {
   return wartosc;
 }
 
-function problem(status, title, detail) {
+// Tytuły i treści błędów jak w prawdziwym API (services/platform/.../http_api/errors.py
+// i trasy); zgodność sprawdza scripts/web_fixtures_check.py (drugi audyt E12b, U2).
+const TYTULY = {
+  400: "Niepoprawne zapytanie",
+  404: "Nie znaleziono",
+  405: "Metoda niedozwolona",
+  413: "Zbyt duże zapytanie",
+  422: "Niepoprawne parametry zapytania",
+  500: "Błąd serwera",
+  501: "Jeszcze nie zaimplementowane",
+  503: "Usługa chwilowo niedostępna",
+};
+
+function problem(status, detail) {
+  const cialo = { type: "about:blank", title: TYTULY[status], status };
   return {
     status,
-    cialo: { type: "about:blank", title, status, detail },
+    cialo: detail === undefined ? cialo : { ...cialo, detail },
     typ: "application/problem+json",
   };
 }
 
-const NIE_MA = problem(404, "Nie znaleziono", "Nie ma takiego zasobu.");
-const AWARIA = problem(503, "Usługa chwilowo niedostępna", "Baza danych nie odpowiada.");
+const NIE_MA = problem(404);
+const NIE_MA_AKTYWA = problem(404, "Nie ma aktywa o tym identyfikatorze.");
+const NIE_MA_AGENTA = problem(404, "Nie ma agenta o tej nazwie.");
+const BRAK_OCENY = problem(404, "Brak aktualnej oceny tego aktywa dla horyzontu.");
+const AWARIA = problem(503, "Dane rynkowe są chwilowo niedostępne.");
 
 function przeglad() {
   const dane = plik("overview");
   if (scenariusz === "pusto") return { ...dane, items: [] };
+  if (scenariusz === "awaria-widoku") {
+    const [a, ...reszta] = dane.items;
+    return { ...dane, items: [{ ...a, close: "nie-liczba" }, ...reszta] };
+  }
   if (scenariusz === "braki") {
     const [a, b, c, d, ...reszta] = dane.items;
     return {
@@ -77,21 +102,17 @@ function przeglad() {
       ],
     };
   }
+  // API nie zwraca oceny starszej niż 2 h: w przeglądzie jest wtedy `assessment: null`
   if (scenariusz === "ocena-stara") {
-    return {
-      ...dane,
-      items: dane.items.map((i) =>
-        i.assessment ? { ...i, assessment: przesun(i.assessment, -3 * GODZINA) } : i,
-      ),
-    };
+    return { ...dane, items: dane.items.map((i) => ({ ...i, assessment: null })) };
   }
   return dane;
 }
 
 function ocena(symbol) {
   const dane = plik(`assessment-${symbol}`);
-  if (scenariusz === "pusto") return null;
-  if (scenariusz === "ocena-stara") return przesun(dane, -3 * GODZINA);
+  // API odpowiada wtedy 404 „Brak aktualnej oceny…”, a nie starą oceną z kodem 200
+  if (scenariusz === "pusto" || scenariusz === "ocena-stara") return null;
   if (scenariusz === "braki") {
     return {
       ...dane,
@@ -183,18 +204,16 @@ function metryki(nazwa) {
 
 function backtest(cialo) {
   if (scenariusz === "backtest-blad") {
-    return problem(
-      422,
-      "Niepoprawne dane wejściowe",
-      "Zakres testu: koniec nie później niż ostatnia pełna godzina.",
-    );
+    // treść błędu nie jest przesuwana w czasie: bieżąca ostatnia pełna godzina
+    const godzina = new Date(Math.floor(Date.now() / GODZINA) * GODZINA);
+    const iso = godzina.toISOString().replace(".000Z", "+00:00");
+    return problem(422, `end: najpóźniej ostatnia pełna godzina (${iso}).`);
+  }
+  if (scenariusz === "backtest-zajety") {
+    return problem(503, "Trwają już 2 backtesty; ponowna próba możliwa za 10 s.");
   }
   if (scenariusz === "backtest-brak-danych") {
-    return problem(
-      422,
-      "Brak danych w wybranym okresie",
-      "W wybranym okresie nie ma świec dla tego aktywa.",
-    );
+    return problem(422, "Brak świec referencyjnych aktywa w zakresie testu.");
   }
   const typ = cialo?.strategy?.type;
   const nazwa =
@@ -255,7 +274,7 @@ function trasa(metoda, url, cialo) {
     try {
       return { status: 200, cialo: metryki(m[1]) };
     } catch {
-      return NIE_MA;
+      return NIE_MA_AGENTA;
     }
   }
   const a = s.match(
@@ -263,23 +282,21 @@ function trasa(metoda, url, cialo) {
   );
   if (a) {
     const symbol = SYMBOL[a[1]];
-    if (!symbol) return NIE_MA;
+    if (!symbol) return NIE_MA_AKTYWA;
     const interwal = url.searchParams.get("timeframe");
     switch (a[2]) {
       case undefined:
         return { status: 200, cialo: plik(`asset-${symbol}`) };
       case "assessment": {
         const o = ocena(symbol);
-        return o
-          ? { status: 200, cialo: o }
-          : problem(404, "Brak oceny", "Dla tego aktywa nie ma jeszcze oceny łącznej.");
+        return o ? { status: 200, cialo: o } : BRAK_OCENY;
       }
       case "evidence":
         return { status: 200, cialo: dowody(symbol) };
       case "candles":
       case "indicators":
         if (!["1h", "4h", "1d"].includes(interwal))
-          return problem(422, "Niepoprawne dane wejściowe", "timeframe");
+          return problem(422, "timeframe: dozwolone wartości: '1h', '4h' albo '1d'");
         return {
           status: 200,
           cialo: a[2] === "candles" ? swiece(symbol, interwal) : wskazniki(symbol, interwal),
@@ -312,7 +329,8 @@ export function uruchom(port) {
       zadania.push({ metoda: req.method, sciezka: url.pathname + url.search, cialo });
       const wynik = trasa(req.method, url, cialo);
       const wyslij = () => odpowiedz(wynik.status, przesun(wynik.cialo, przesuniecie()), wynik.typ);
-      if (scenariusz === "wolno") setTimeout(wyslij, 1500);
+      // 6 s: szkielet ładowania stoi dość długo na kontrole banera, axe i tekstu (U9)
+      if (scenariusz === "wolno") setTimeout(wyslij, 6000);
       else wyslij();
     });
   });

@@ -239,3 +239,130 @@ def test_overview_restores_query_limit_after_shortened_queries(
         assert row == [("5s",)]
     finally:
         reader.close()
+
+
+# Świece wykresu w dwóch krokach (drugi audyt E12b, U13): ten sam wynik co pełne zapytanie
+# `_CANDLES` bez dolnej granicy czasu, a okno czyta tylko najnowsze fragmenty.
+CANDLE_CASES = [
+    (sym, tf, limit, before)
+    for sym in ("BTC", "SOL")
+    for tf in ("1h", "4h", "1d")
+    for limit in (1, 50, 200)
+    for before in (
+        None,
+        START + timedelta(days=30, minutes=30),  # kursor w środku historii, poza pełną godziną
+        START + timedelta(days=3),  # blisko początku historii: okno sięga przed dane
+    )
+]
+
+
+def _full(reader: PostgresReader, public_id: object, tf: str, before: datetime | None, limit: int):
+    hours = read.HOURS[cast(read.ApiTimeframe, tf)]
+    params = {
+        "span": timedelta(hours=hours),
+        "id": public_id,
+        "quote": "USDT",
+        "before": before,
+        "need": hours,
+        "limit": limit,
+    }
+    return reader._rows(read._CANDLES, params)  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.mark.parametrize(("sym", "tf", "limit", "before"), CANDLE_CASES)
+def test_candles_window_equals_full_query(
+    db_url: str, sym: str, tf: str, limit: int, before: datetime | None
+) -> None:
+    reader = PostgresReader.from_url(db_url, "USDT")
+    try:
+        with psycopg.connect(db_url, autocommit=True) as c:
+            pid = _public_id(c, sym)
+        before_ms = None if before is None else int(before.timestamp() * 1000)
+        got = reader.candles(cast(Any, pid), cast(read.ApiTimeframe, tf), before_ms, limit)
+        want = _full(reader, pid, tf, before, limit)
+    finally:
+        reader.close()
+    assert want  # kontrola danych: pełne zapytanie coś zwraca
+    assert [(b.ts_ms, b.open, b.high, b.low, b.close, b.volume) for b in got] == [
+        (int(r[0].timestamp() * 1000), r[1], r[2], r[3], r[4], r[5]) for r in want
+    ]
+
+
+def test_candles_window_reads_only_recent_chunks(db_url: str) -> None:
+    with psycopg.connect(db_url, autocommit=True) as c:
+        params: dict[str, object] = {"id": _public_id(c, "BTC"), "quote": "USDT", "before": None}
+        assert len(_chunks(_plan(c, read.CANDLES_LATEST, params), executed=True)) <= 2
+        last = c.execute(read.CANDLES_LATEST, params).fetchone()
+        assert last is not None
+        window = {
+            **params,
+            "span": timedelta(hours=1),
+            "need": 1,
+            "limit": 200,
+            "since": read.candles_window_start(last[0], 1, 200),
+            "until": last[0],
+        }
+        # 251 h okna to najwyżej 3 tygodniowe fragmenty (z ok. 20)
+        assert len(_chunks(_plan(c, read.CANDLES_WINDOW, window), executed=False)) <= 3
+
+
+def _spy(reader: PostgresReader, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    seen: list[str] = []
+    rows = reader._rows  # pyright: ignore[reportPrivateUsage]
+
+    def spy(sql: Any, params: Any) -> Any:
+        seen.append(sql)
+        return rows(sql, params)
+
+    monkeypatch.setattr(reader, "_rows", spy)
+    return seen
+
+
+def test_candles_uses_window_without_full_scan(
+    db_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bez luk okno wystarcza: pełne zapytanie nie jest wykonywane (inaczej zysk znika)."""
+    reader = PostgresReader.from_url(db_url, "USDT")
+    try:
+        with psycopg.connect(db_url, autocommit=True) as c:
+            pid = cast(Any, _public_id(c, "BTC"))
+        seen = _spy(reader, monkeypatch)
+        for tf in ("1h", "4h", "1d"):
+            assert len(reader.candles(pid, tf, None, 100)) == 100
+    finally:
+        reader.close()
+    assert read._CANDLES not in seen  # pyright: ignore[reportPrivateUsage]
+    assert seen.count(read.CANDLES_WINDOW) == 3
+
+
+def test_candles_falls_back_when_window_is_short(
+    db_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Okno z za małym zapasem (jak przy lukach w danych) daje mniej niż `limit` okresów:
+    wynik i tak jest pełny (zapytanie bez okna)."""
+
+    def short(latest: datetime, hours: int, limit: int) -> datetime:
+        return latest - timedelta(hours=hours * (limit // 2))
+
+    monkeypatch.setattr(read, "candles_window_start", short)
+    reader = PostgresReader.from_url(db_url, "USDT")
+    try:
+        with psycopg.connect(db_url, autocommit=True) as c:
+            pid = _public_id(c, "BTC")
+        got = reader.candles(cast(Any, pid), "4h", None, 50)
+        want = _full(reader, pid, "4h", None, 50)
+    finally:
+        reader.close()
+    assert len(got) == 50
+    assert [b.ts_ms for b in got] == [int(r[0].timestamp() * 1000) for r in want]
+
+
+def test_candles_empty_without_data(db_url: str) -> None:
+    reader = PostgresReader.from_url(db_url, "USDT")
+    try:
+        before_ms = int((START - timedelta(days=1)).timestamp() * 1000)
+        with psycopg.connect(db_url, autocommit=True) as c:
+            pid = cast(Any, _public_id(c, "BTC"))
+        assert reader.candles(pid, "1h", before_ms, 10) == []
+    finally:
+        reader.close()
