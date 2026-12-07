@@ -41,7 +41,12 @@ def evidence_rules() -> dict[str, dict[str, object]]:
 
 
 def test_evidence_rules_cover_g3_and_g4p() -> None:
-    assert {"G3:deploy", "G3:restore-test", "G4p:data-report"} <= set(evidence_rules())
+    assert {
+        "G3:deploy",
+        "G3:restore-test",
+        "G4p:data-report",
+        "G10p:llm-eval",
+    } <= set(evidence_rules())
 
 
 def job_by_name(wf: dict[str, object], name: str) -> dict[str, object]:

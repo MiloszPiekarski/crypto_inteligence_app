@@ -90,6 +90,16 @@ produktu (`docs/start-nowej-rozmowy.md`, sekcja „Przełączenie na ścieżkę 
    (Oracle, Cloudflare, Terraform, Grafana); albo właściciel poprosił o audyt z akceptacją
    ustaleń. Bez zmian: sekrety nigdy w czacie ani w repo, bez udawania, ✅ tylko z dowodem,
    odstępstwa od dokumentacji tylko jawnie zapisane.
+10. **Rozszerzenie ścieżki pracy 07.12.2026 (ADR-0008 „Zmiany”, ADR-0009):** SHAP
+    „Dlaczego?” (G8p2), logowanie Google i konto (G6p2), Narrator, Adwokat diabła, czat
+    „Zapytaj rynek” i generator strategii (G10p), widoki panelu (G12p2); wiersze 10–14
+    tabeli „Kolejność prac”. Autonomia jak w pkt 9, rozszerzona przez właściciela
+    07.12.2026 („daje mu zgody na wszystko, scalanie, komendy w terminalu ale w obrębie
+    projektu … byle by nie wychodził poza projekt”): decyzje zapisywane jako „decyzja
+    asystenta, zgoda ogólna właściciela 07.12.2026”; bez kont i logowania do usług
+    zewnętrznych; koszt modeli językowych łącznie ≤ 10 USD (powyżej: stop i pytanie);
+    niezależny recenzent obowiązkowy także dla logowania i JWT, warstwy LLM i obrony przed
+    wstrzykiwaniem poleceń. Bez prawdziwych kluczy w CI (atrapa dostawcy LLM i OIDC).
 
 ## Zasady współpracy (pełne; w ścieżce pracy z wyjątkami z trybu powyżej)
 

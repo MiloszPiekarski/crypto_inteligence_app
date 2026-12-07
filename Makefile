@@ -3,7 +3,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 G ?=
 
-.PHONY: ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test backtest-reference-test backtest-metrics-test backtest-lookahead-test backtest-stops-test backtest-signal-test backtest-performance-test backtest-api-test backtest-db-test backtest-coverage-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate
+.PHONY: ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test backtest-reference-test backtest-metrics-test backtest-lookahead-test backtest-stops-test backtest-signal-test backtest-performance-test backtest-api-test backtest-db-test backtest-coverage-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate shap-additivity-test shap-reference-test shap-determinism-test shap-pit-test shap-evidence-test auth-schema-drift auth-jwt-test auth-owner-test auth-limits-test auth-account-delete-test auth-e2e-test llm-validator-test llm-narrator-eval-test llm-chat-eval-test llm-generator-eval-test llm-injection-test llm-resilience-test llm-language-test web-ai-component-test web-ai-e2e-test web-ai-a11y-test web-ai-disclaimer-csp-test web-ai-mockups-check
 
 help: ## Lista komend
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -253,6 +253,79 @@ web-api-types-test: ## apps/web używa typów klienta z OpenAPI, tsc bez błęd�
 	pnpm --filter @goatcash/contracts exec openapi-typescript openapi/openapi.json --output src/api.ts --check
 	uv run python scripts/web_types_check.py
 	pnpm --filter @goatcash/web typecheck
+
+# Rozszerzenie ścieżki pracy 07.12.2026 (ADR-0008 „Zmiany”): cele bramek G8p2, G6p2, G10p
+# i G12p2 są czerwone („NIE ZROBIONE”), dopóki PR danej części (A–E, E12c) nie zastąpi ich
+# prawdziwym testem (jak w E12a/E12b).
+shap-additivity-test: ## [A] suma SHAP + wartość bazowa = wynik modelu na ≥ 1000 prognozach (G8p2, F-40)
+	@echo "FAIL NIE ZROBIONE (A): suma udziałów SHAP + wartość bazowa = wynik modelu"; exit 1
+
+shap-reference-test: ## [A] SHAP vs dokładne wartości Shapleya z definicji i ręczne przeliczenie (G8p2)
+	@echo "FAIL NIE ZROBIONE (A): wartości referencyjne SHAP"; exit 1
+
+shap-determinism-test: ## [A] SHAP deterministyczny przy tym samym seedzie (G8p2)
+	@echo "FAIL NIE ZROBIONE (A): deterministyczność SHAP"; exit 1
+
+shap-pit-test: ## [A] SHAP point-in-time (G8p2)
+	@echo "FAIL NIE ZROBIONE (A): SHAP point-in-time"; exit 1
+
+shap-evidence-test: ## [A] top 5 SHAP w facts ml_forecaster, endpoint wyjaśnienia (G8p2, F-40)
+	@echo "FAIL NIE ZROBIONE (A): top 5 SHAP w facts i endpoint"; exit 1
+
+auth-schema-drift: ## [B] getMigrations Better Auth po alembic upgrade head: pusty wynik (Docker; G6p2, ADR-0004)
+	@echo "FAIL NIE ZROBIONE (B): auth-schema-drift"; exit 1
+
+auth-jwt-test: ## [B] testy JWT z ADR-0004 (G6p2, F-10)
+	@echo "FAIL NIE ZROBIONE (B): testy JWT z ADR-0004"; exit 1
+
+auth-owner-test: ## [B] require_owner: 0 IDOR (G6p2, F-10)
+	@echo "FAIL NIE ZROBIONE (B): require_owner i IDOR"; exit 1
+
+auth-limits-test: ## [B] limity sliding window: 429 z RateLimit-* (G6p2, F-11)
+	@echo "FAIL NIE ZROBIONE (B): limity sliding window"; exit 1
+
+auth-account-delete-test: ## [B] usunięcie konta usuwa dane (Docker; G6p2, F-10)
+	@echo "FAIL NIE ZROBIONE (B): usunięcie konta"; exit 1
+
+auth-e2e-test: ## [E12c] Playwright logowania z atrapą OIDC (G6p2, F-10)
+	@echo "FAIL NIE ZROBIONE (E12c): Playwright logowania z atrapą OIDC"; exit 1
+
+llm-validator-test: ## [C] walidator liczb, nazw aktywów i zakazanych sformułowań (G10p, F-18)
+	@echo "FAIL NIE ZROBIONE (C): walidator LLM"; exit 1
+
+llm-narrator-eval-test: ## [C] Narrator i Adwokat na ≥ 200 ocenach (nagrane odpowiedzi; G10p, F-18)
+	@echo "FAIL NIE ZROBIONE (C): ewaluacja Narratora i Adwokata"; exit 1
+
+llm-chat-eval-test: ## [D] czat na ≥ 100 pytaniach (nagrane odpowiedzi; G10p, F-41)
+	@echo "FAIL NIE ZROBIONE (D): ewaluacja czatu"; exit 1
+
+llm-generator-eval-test: ## [E] generator na ≥ 50 zdaniach (nagrane odpowiedzi; G10p, F-42)
+	@echo "FAIL NIE ZROBIONE (E): ewaluacja generatora"; exit 1
+
+llm-injection-test: ## [D] zbiór ataków wstrzykiwania poleceń (G10p, F-41)
+	@echo "FAIL NIE ZROBIONE (D): ataki wstrzykiwania poleceń"; exit 1
+
+llm-resilience-test: ## [C] awaria dostawcy, budżet, wyłącznik → szablon (G10p, F-20)
+	@echo "FAIL NIE ZROBIONE (C): odporność warstwy LLM"; exit 1
+
+llm-language-test: ## [C] 0 słów decyzyjnych w promptach i tekstach (G10p, F-37)
+	@echo "FAIL NIE ZROBIONE (C): kontrola języka LLM"; exit 1
+
+web-ai-component-test: ## [E12c] Vitest nowych komponentów (G12p2)
+	@echo "FAIL NIE ZROBIONE (E12c): Vitest nowych komponentów"; exit 1
+
+web-ai-e2e-test: ## [E12c] Playwright nowych widoków w 4 stanach (G12p2, F-43)
+	@echo "FAIL NIE ZROBIONE (E12c): Playwright nowych widoków"; exit 1
+
+web-ai-a11y-test: ## [E12c] axe nowych widoków (G12p2, NF-06)
+	@echo "FAIL NIE ZROBIONE (E12c): axe nowych widoków"; exit 1
+
+web-ai-disclaimer-csp-test: ## [E12c] baner porady na 100% widoków, CSP z Google OAuth (G12p2, F-37)
+	@echo "FAIL NIE ZROBIONE (E12c): baner porady i CSP z Google OAuth"; exit 1
+
+web-ai-mockups-check: ## [E12c] makiety nowych widoków w docs/praca/gui/ (G12p2, F-43)
+	@echo "FAIL NIE ZROBIONE (E12c): makiety nowych widoków"; exit 1
+
 
 user-test-report-check: ## [produkt] raport testu z 3 osobami (4 zadania + SUS) w docs/praca/test-uzytkownikow.md (poza G12p od 05.12.2026)
 	uv run pytest --no-cov scripts/tests/test_web_checks.py
