@@ -365,11 +365,17 @@ export async function zaloguj(page: Page, kto: Osoba = KOZA): Promise<void> {
   expect(odp.status).toBe(200);
   await page.goto("/konto");
   await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
+  // Logowanie zaczyna się i kończy na /konto, więc `toHaveURL(/konto/)` i `waitForLoadState`
+  // przechodziły od razu na stronie sprzed logowania, a asercje trafiały w przeładowanie
+  // po powrocie z OIDC (tryb ścisły lokatora `[data-stan]` padał w CI, PR #242 i #244).
+  // Czekamy więc na nowy dokument /konto po przekierowaniach OIDC, jego `load`
+  // i odsłonięcie treści (`gotowyWidok`).
+  const powrot = page.waitForEvent("framenavigated", {
+    predicate: (ramka) => ramka === page.mainFrame() && new URL(ramka.url()).pathname === "/konto",
+    timeout: 20_000,
+  });
   await page.getByRole("button", { name: "Zaloguj przez Google" }).click();
-  await expect(page).toHaveURL(/\/konto$/);
-  // powrót z logowania to pełne wczytanie strony (przekierowania OIDC), nie `page.goto`:
-  // przed asercjami czekamy na odsłonięcie treści, bo do tego czasu `[data-stan]` jest
-  // w DOM dwa razy (ukryta kopia React; tryb ścisły lokatora padał w CI, PR #242)
+  await powrot;
   await page.waitForLoadState("load");
   await gotowyWidok(page);
   await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
