@@ -162,3 +162,40 @@ ogólna właściciela 04.12.2026; do zmiany przez właściciela):
   wczytaniem ok. 0,5 s), 404 w scenie, telefon 390 px bez przewijania w poziomie; nagranie
   klatka po klatce, komputer 1440×900 i telefon 390×844.
 - Niesprawdzone: Safari i Firefox, pomiar 60 fps na żywo, prawdziwe API (tylko atrapa e2e).
+
+### Zakładka 2: Laboratorium = Stół reliefowy (07.12.2026)
+
+- Trasa `/kino/laboratorium`: lista aktywów i formularz testu jak w `app/laboratorium/page.tsx`
+  (ten sam `FormularzStrategii`, ta sama akcja serwera `uruchomTest`, te same `WynikiTestu`,
+  stany błędu i braku danych). Link „Laboratorium” z dotychczasowych komponentów prowadzi tu
+  (`lib/kino/trasy.ts`).
+- **Stół reliefowy** (panel nad formularzem; `lib/kino/uklad.ts`: `ukladReliefu`, `relief`,
+  `trasaKapitalu`, testy): przed testem teren = zamknięcia dzienne domyślnego aktywa (BTC,
+  ostatnie 200 świec z `GET /v1/assets/{id}/candles`, limit API). Po teście teren = kapitał
+  „kup i trzymaj” z wyniku (podąża za ceną), a po nim złota trasa = krzywa kapitału strategii
+  po kosztach, **w tej samej skali**: trasa pod terenem = wynik gorszy niż „kup i trzymaj”
+  (słaby wynik widać wprost, nic nie upiększamy). Przednia grań leży dokładnie na danych;
+  warstwy w głębi to ta sama historia coraz mocniej wygładzona (średnia krocząca), opisane
+  w tekście panelu. Podpisy: kapitał startowy, końcowy strategii i „kup i trzymaj”, daty
+  okresu. Nowy wynik: stary teren przelewa się w nowy (etap „przebudowa”, 1,4 s, treść
+  i tło zostają na miejscu); przy ograniczonym ruchu bez przelotu.
+- **Odstępstwo od tabeli „Miejsca”:** „koszty = ubytek trasy” nie jest narysowane osobno.
+  API zwraca krzywą kapitału już po kosztach i nie podaje kapitału bez kosztów, więc ubytku
+  nie da się pokazać bez liczenia go we frontendzie (to byłaby logika, której tu nie
+  zmieniamy). Koszty są w formularzu (prowizja, poślizg) i w trasie (po kosztach).
+- **Jedna zmiana we wspólnym komponencie:** `FormularzStrategii` dostał opcjonalny parametr
+  `naStan` (powiadomienie o stanie testu, żeby scena narysowała wynik). Bez niego formularz
+  działa jak dotąd; walidacja, akcja serwera i wyniki bez zmian. Decyzja asystenta (zgoda
+  ogólna właściciela 04.12.2026): to lepsze niż kopia formularza w scenie, która z czasem
+  rozjechałaby się z oryginałem objętym G12p.
+- Telefon: dotychczasowe Laboratorium jest tylko na komputer (siatka 4 + 8 kolumn); w scenie
+  poniżej 1100 px formularz nad wynikiem, kafle metryk zawijane (`kino.css`).
+- Bez WebGL: teren i trasa jako linie SVG (te same wzory co cząstki). Tło zakładki to gradient
+  (bez fotografii); ewentualna płyta z Higgsfield tylko po „tak” z kosztem.
+- Sprawdzone (dev, atrapa API z e2e): typy, Biome, testy jednostkowe (134), `next build`,
+  przejście z nawigacji (fokus na `h1`), test EMA (wynik gorszy niż „kup i trzymaj” widoczny
+  jako trasa pod terenem), błąd 503 (stół wraca do terenu z historii), ograniczony ruch
+  (przejście ok. 0,5 s), bez WebGL (linie SVG, bez błędów), telefon 375–390 px bez
+  przewijania w poziomie; nagranie klatka po klatce, komputer 1440×900 i telefon 390×844.
+- Niesprawdzone: Safari i Firefox, pomiar 60 fps na żywo, prawdziwe API (tylko atrapa e2e),
+  długie okresy (3 lata, ok. 1100 punktów krzywej) na słabym telefonie.

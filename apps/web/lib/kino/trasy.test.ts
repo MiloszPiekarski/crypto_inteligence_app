@@ -10,6 +10,8 @@ describe("trasaKina", () => {
     expect(trasaKina(`/aktywa/${ID}`, BAZA)).toBe(`/kino/aktywa/${ID}`);
     expect(trasaKina(`/kino/aktywa/${ID}`, BAZA)).toBe(`/kino/aktywa/${ID}`);
     expect(trasaKina("/kino", BAZA)).toBe("/kino");
+    expect(trasaKina("/laboratorium", BAZA)).toBe("/kino/laboratorium");
+    expect(trasaKina("/kino/laboratorium/", BAZA)).toBe("/kino/laboratorium");
   });
 
   it("parametry i kotwica zostają", () => {
@@ -24,7 +26,6 @@ describe("trasaKina", () => {
   });
 
   it("zakładki jeszcze niezbudowane i inne domeny: zwykły link (null)", () => {
-    expect(trasaKina("/laboratorium", BAZA)).toBeNull();
     expect(trasaKina("/metody", BAZA)).toBeNull();
     expect(trasaKina("https://www.coingecko.com/", BAZA)).toBeNull();
     expect(trasaKina(`/aktywa/${ID}/cos`, BAZA)).toBeNull();
@@ -37,6 +38,7 @@ describe("miejsceSciezki", () => {
     expect(miejsceSciezki("/kino")).toBe("panorama");
     expect(miejsceSciezki(`/kino/aktywa/${ID}`)).toBe("obserwatorium");
     expect(miejsceSciezki(`/aktywa/${ID}`)).toBeNull();
+    expect(miejsceSciezki("/kino/laboratorium")).toBe("laboratorium");
     expect(miejsceSciezki("/laboratorium")).toBeNull();
   });
 });
@@ -47,5 +49,6 @@ describe("kierunekLotu", () => {
     expect(kierunekLotu("obserwatorium", "panorama")).toBe(-1);
     expect(kierunekLotu("intro", "panorama")).toBe(1);
     expect(kierunekLotu("obserwatorium", "obserwatorium")).toBe(1);
+    expect(kierunekLotu("laboratorium", "panorama")).toBe(-1);
   });
 });

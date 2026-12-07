@@ -71,7 +71,14 @@ body:has(> main .kino) > main.ramka.widok {
     url("/kino/obserwatorium.webp"),
     radial-gradient(120% 90% at 80% 40%, #22314b 0%, #0f1727 45%, #05080e 100%);
 }
-/* telefon w pionie: kadry pionowe (ten sam warunek co PION w Kino.tsx) */
+/* Stół reliefowy: bez fotografii; ciemna sala z chłodną poświatą nad stołem (relief rysują
+   cząstki z danych, tło ma go nie udawać) */
+.kino-tlo--laboratorium {
+  background-image:
+    radial-gradient(70% 45% at 50% 34%, rgba(64, 92, 140, 0.32) 0%, rgba(20, 30, 50, 0) 70%),
+    radial-gradient(140% 90% at 50% 110%, #101a2c 0%, #070b13 55%, #04060b 100%);
+}
+/* telefon w pionie: kadry pionowe (ten sam warunek co PION w Scena.tsx) */
 @media (max-aspect-ratio: 4 / 5) {
   .kino-tlo--intro {
     background-image: url("/kino/intro-pion.webp"), linear-gradient(#0a0f19, #04060b);
@@ -534,6 +541,110 @@ body:has(> main .kino) > main.ramka.widok {
   border-radius: 14px;
   padding: 16px;
 }
+/* Laboratorium: Stół reliefowy nad formularzem testu */
+.kino-relief {
+  /* bez rozmycia: cząstki terenu pod panelem mają być ostre */
+  backdrop-filter: none;
+  background: linear-gradient(180deg, rgba(9, 13, 22, 0.8), rgba(9, 13, 22, 0.5) 40%);
+  display: grid;
+  gap: 10px;
+}
+.kino-relief__naglowek {
+  display: grid;
+  gap: 4px;
+  max-width: 900px;
+}
+.kino-relief__naglowek h2 {
+  font-family: var(--kino-szeryf);
+  font-size: 24px;
+  font-weight: 460;
+  margin: 0;
+}
+.kino-relief__stol {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1000 / 380;
+}
+.kino-relief__zapas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+}
+.kino-relief__linia-terenu {
+  stroke: rgba(214, 226, 255, 0.7);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.kino-relief__linia-trasy {
+  stroke: var(--kino-zloto);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+.kino-relief__podpis {
+  position: absolute;
+  transform: translate(calc(-100% - 10px), -50%);
+  white-space: nowrap;
+  font-size: 14px;
+  color: var(--kino-tekst);
+  text-shadow:
+    0 0 6px rgba(4, 6, 11, 0.95),
+    0 1px 12px rgba(4, 6, 11, 0.9);
+  pointer-events: none;
+}
+@keyframes kino-podpis {
+  from {
+    opacity: 0;
+  }
+}
+.kino-relief__podpis {
+  animation: kino-podpis 0.5s ease 0.9s both;
+}
+/* przełącznik „Animacje” i ustawienie systemu wyłączają to regułą z globals.css */
+.kino-relief__podpis--trasa {
+  color: var(--kino-zloto);
+}
+.kino-relief__podpis--os {
+  transform: translate(10px, -130%);
+  color: var(--kino-tekst-2);
+}
+/* daty pod stołem (osobny wiersz: nie wchodzą w podpisy końców serii) */
+.kino-relief__daty {
+  display: flex;
+  justify-content: space-between;
+  padding-inline: 3%;
+  margin-top: -6px;
+  font-size: 13px;
+  color: var(--kino-tekst-2);
+}
+.kino-laboratorium {
+  background: var(--kino-szklo-mocne);
+}
+/* dotychczasowe Laboratorium jest tylko na komputer (siatka 4 + 8 kolumn); w scenie na
+   węższym ekranie formularz nad wynikiem */
+@media (max-width: 1100px) {
+  .kino-laboratorium .siatka {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kino-laboratorium .kol-4,
+  .kino-laboratorium .kol-8 {
+    grid-column: 1 / -1;
+  }
+  .kino-laboratorium .formularz {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kino-laboratorium .pary-pol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kino-laboratorium .pole {
+    min-width: 0;
+    width: 100%;
+  }
+  .kino-laboratorium .kafle {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+}
 .kino-dalej a {
   color: var(--kino-tekst);
 }
@@ -621,6 +732,12 @@ body:has(> main .kino) > main.ramka.widok {
   .kino-stozek__os {
     font-size: 20px;
   }
+  .kino-relief__stol {
+    aspect-ratio: 1000 / 620;
+  }
+  .kino-relief__podpis {
+    font-size: 12px;
+  }
 }
 
 /* Treść zakładki: widoczna od razu (także bez JavaScriptu); scena ukrywa ją na czas
@@ -634,6 +751,7 @@ body:has(> main .kino) > main.ramka.widok {
 /* Tło zakładki przed uruchomieniem skryptu (znacznik z MiejsceSceny); potem prowadzi scena */
 .kino:has([data-kino-miejsce="panorama"]) .kino-tlo--panorama,
 .kino:has([data-kino-miejsce="obserwatorium"]) .kino-tlo--obserwatorium,
+.kino:has([data-kino-miejsce="laboratorium"]) .kino-tlo--laboratorium,
 .kino:has(.kino-intro) .kino-tlo--intro {
   opacity: 1;
 }

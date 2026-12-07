@@ -17,19 +17,21 @@ export function MiejsceSceny({
   dane,
   podpis,
   intro = false,
+  przebudowa,
 }: {
   miejsce: Zakladka;
   dane: DaneSceny;
   podpis?: string;
   intro?: boolean;
+  przebudowa?: "cicha" | "lot";
 }) {
   const scena = useScena();
   const sciezka = usePathname();
   const { rejestruj } = scena;
 
   useLayoutEffect(() => {
-    rejestruj({ klucz: sciezka, miejsce, dane, podpis, intro });
-  }, [rejestruj, sciezka, miejsce, dane, podpis, intro]);
+    rejestruj({ klucz: sciezka, miejsce, dane, podpis, intro, przebudowa });
+  }, [rejestruj, sciezka, miejsce, dane, podpis, intro, przebudowa]);
 
   // znacznik miejsca: kino.css pokazuje po nim tło zakładki już w HTML z serwera
   const znacznik = <span data-kino-miejsce={miejsce} hidden />;

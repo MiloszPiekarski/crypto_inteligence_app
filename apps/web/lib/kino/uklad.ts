@@ -414,3 +414,157 @@ export function stozek(
   }
   return konce;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Stół reliefowy (Laboratorium)
+
+/**
+ * Wspólna skala reliefu: teren (cena albo kapitał „kup i trzymaj”) i trasa strategii (krzywa
+ * kapitału) w tych samych jednostkach, więc trasa pod terenem = strategia gorsza niż
+ * „kup i trzymaj” w tej chwili. `y` daje 0 na szczycie pasma i 1 u jego podstawy.
+ */
+export type UkladReliefu = { min: number; max: number; y: (v: number) => number };
+
+export function ukladReliefu(teren: number[], trasa: number[] | null): UkladReliefu {
+  let lo = Number.POSITIVE_INFINITY;
+  let hi = Number.NEGATIVE_INFINITY;
+  for (const v of trasa ? [...teren, ...trasa] : teren) {
+    if (!Number.isFinite(v)) continue;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  if (!Number.isFinite(lo)) {
+    lo = 0;
+    hi = 1;
+  }
+  const zapas = (hi - lo) * 0.06 || Math.abs(hi) * 0.01 || 1;
+  const min = lo - zapas;
+  const max = hi + zapas;
+  return { min, max, y: (v: number) => 1 - (v - min) / (max - min) };
+}
+
+/** Liczba warstw reliefu: przednia = dokładne dane, tylne = coraz gładsze echo w głębi. */
+export const WARSTWY_RELIEFU = 14;
+
+/**
+ * Punkt reliefu w ułamkach prostokąta panelu: `s` 0..1 wzdłuż czasu, `v` wartość, `d`
+ * głębokość 0 (przód) .. 1 (tył). Warstwa w głębi leży wyżej, jest niższa i węższa
+ * (perspektywa stołu). Ten sam wzór dla cząstek i podpisów w SVG.
+ */
+export function naReliefie(s: number, v: number, d: number, u: UkladReliefu): [number, number] {
+  const dol = 0.95 - 0.5 * d;
+  const wys = 0.56 * (1 - 0.5 * d);
+  const x = 0.5 + (0.03 + 0.94 * s - 0.5) * (1 - 0.3 * d);
+  return [x, dol - wys + wys * u.y(v)];
+}
+
+/** Wartość szeregu w punkcie s 0..1 (liniowo między próbkami). */
+function wartoscW(seria: ArrayLike<number>, s: number): number {
+  const k = seria.length;
+  if (k === 1) return seria[0] as number;
+  const pos = Math.min(1, Math.max(0, s)) * (k - 1);
+  const j = Math.min(k - 2, Math.floor(pos));
+  const t = pos - j;
+  return (seria[j] as number) * (1 - t) + (seria[j + 1] as number) * t;
+}
+
+/** Średnia krocząca (okno 2·pol + 1, przycięte na brzegach): gładsza grań w głębi. */
+export function wygladz(seria: number[], pol: number): number[] {
+  if (pol <= 0) return seria;
+  const k = seria.length;
+  const suma = new Float64Array(k + 1);
+  for (let i = 0; i < k; i++) suma[i + 1] = (suma[i] as number) + (seria[i] as number);
+  return seria.map((_, i) => {
+    const a = Math.max(0, i - pol);
+    const b = Math.min(k - 1, i + pol);
+    return ((suma[b + 1] as number) - (suma[a] as number)) / (b - a + 1);
+  });
+}
+
+/**
+ * Teren z historii: warstwy grani w głębi stołu. Przednia warstwa leży dokładnie na danych
+ * (żadnego wygładzania), tylne są tą samą historią coraz mocniej wygładzoną (w głębi trend
+ * coraz dłuższy), ciemniejszą w głębi; nic poza danymi. Pod przednią
+ * granią rzadki, ledwie widoczny pył bryły terenu. Rola: dane (przewija się z panelem).
+ */
+export function relief(
+  b: Budowa,
+  teren: number[],
+  u: UkladReliefu,
+  r: Prostokat,
+  n: number,
+  los: () => number,
+): void {
+  const k = teren.length;
+  if (k < 2) return;
+  const nPrzod = Math.round(n * 0.34);
+  const nBryla = Math.round(n * 0.08);
+  const nGlebia = n - nPrzod - nBryla;
+  const naWarstwe = Math.floor(nGlebia / (WARSTWY_RELIEFU - 1));
+  for (let w = 0; w < WARSTWY_RELIEFU; w++) {
+    const d = w / (WARSTWY_RELIEFU - 1);
+    const seria = d === 0 ? teren : wygladz(teren, Math.round(d * k * 0.05));
+    const ile = d === 0 ? nPrzod : naWarstwe;
+    const kolor: Rgba = [0.7 + 0.16 * (1 - d), 0.82 + 0.1 * (1 - d), 1, 0.82 - 0.66 * d];
+    for (let i = 0; i < ile; i++) {
+      const s = los();
+      const [fx, fy] = naReliefie(s, wartoscW(seria, s), d, u);
+      const x = r.x + r.w * fx;
+      const y = r.y + r.h * fy;
+      b.dodaj(
+        [x, y, x, y],
+        [0, 0, d === 0 ? 0.3 : 0.8, d === 0 ? 1.2 + los() * 0.8 : 1 + los() * 1.2],
+        kolor,
+        d === 0 ? 0.45 : 1,
+        ROLA.dane,
+      );
+    }
+  }
+  for (let i = 0; i < nBryla; i++) {
+    const s = los();
+    const [fx, fy] = naReliefie(s, wartoscW(teren, s), 0, u);
+    const x = r.x + r.w * fx;
+    const y = r.y + r.h * (fy + (0.95 - fy) * los());
+    b.dodaj([x, y, x, y], [0, 0, 1.5, 1 + los()], [0.62, 0.74, 0.95, 0.16], 1, ROLA.dane);
+  }
+}
+
+/**
+ * Trasa strategii po stole: krzywa kapitału (wynik testu z API) w tej samej skali co teren.
+ * Złota linia z iskrami płynącymi w kierunku czasu; jedyny złoty akcent zakładki. Zwraca
+ * wartości w punktach cząstek (do testu).
+ */
+export function trasaKapitalu(
+  b: Budowa,
+  trasa: number[],
+  u: UkladReliefu,
+  r: Prostokat,
+  n: number,
+  los: () => number,
+): Float64Array {
+  const wartosci = new Float64Array(n);
+  if (trasa.length < 2) return wartosci;
+  for (let i = 0; i < n; i++) {
+    const s = (i + los()) / n;
+    const v = wartoscW(trasa, s);
+    wartosci[i] = v;
+    const [fx, fy] = naReliefie(s, v, 0, u);
+    const x = r.x + r.w * fx;
+    const y = r.y + r.h * fy;
+    if (los() < 0.22) {
+      // iskra: krótki odcinek trasy przebiegany w kierunku czasu
+      const s1 = Math.min(1, s + 0.025);
+      const [gx, gy] = naReliefie(s1, wartoscW(trasa, s1), 0, u);
+      b.dodaj(
+        [x, y, r.x + r.w * gx, r.y + r.h * gy],
+        [0.3 + los() * 0.3, los(), 0.2, 1.8 + los() * 0.8],
+        [1, 0.82, 0.45, 0.9],
+        0.8,
+        ROLA.dane,
+      );
+    } else {
+      b.dodaj([x, y, x, y], [0, 0, 0.2, 1.5 + los() * 0.6], BARWY.zloto, 0.4, ROLA.dane);
+    }
+  }
+  return wartosci;
+}

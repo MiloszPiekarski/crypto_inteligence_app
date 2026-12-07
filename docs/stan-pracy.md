@@ -71,7 +71,13 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   i okruszków prowadzone do tras `/kino`; zmiana interwału bez lotu; 404 w scenie;
   klawiatura, ograniczony ruch i zapas bez WebGL sprawdzone skryptem; nagranie komputer
   i telefon. Decyzje i znane różnice: `docs/frontend-kinowy/wizja.md`, „Krok 3”.
-  **STOP: czeka na ocenę Strony aktywa przed kolejną zakładką (Laboratorium).**
+  Właściciel zaakceptował 07.12.2026 („Tak, Laboratorium”). Zakładka 2 (Laboratorium = Stół
+  reliefowy, 07.12.2026): trasa `/kino/laboratorium` z tym samym formularzem, akcją serwera
+  i wynikami; stół z cząstek: teren z historii ceny, po teście złota trasa = krzywa kapitału
+  strategii w skali „kup i trzymaj”, przelot starego terenu w nowy wynik; zapas SVG bez
+  WebGL, układ na telefon; „koszty = ubytek trasy” jawnie pominięte (API nie podaje kapitału
+  bez kosztów). Szczegóły: `wizja.md`, „Zakładka 2”.
+  **STOP: czeka na ocenę Laboratorium przed kolejną zakładką (Metody = Stacja kalibracji).**
 - **E12b (ścieżka pracy): zakres pracy zakończony, G12p zaliczona 05.12.2026.** panel w `apps/web` (Next.js 16, po polsku,
   ciemny motyw) działa pod `https://app.goatcash.app` (#195, `deploy-staging` z weryfikacją
   podpisu obrazów `platform` i `web` i testem panelu z internetu): Przegląd rynku, Strona

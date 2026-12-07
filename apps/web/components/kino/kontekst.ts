@@ -15,6 +15,9 @@ export type DaneSceny = {
   ryzyko: "niskie" | "podwyższone" | "wysokie" | null;
   stozek: { zamkniecia: number[]; zamkniecie: number; q: Quantiles } | null;
   czasDanych: string | null;
+  /** Stół reliefowy: teren z historii ceny i trasa strategii (krzywa kapitału), w tej samej
+   * skali; przed testem sam teren (zamknięcia dzienne). */
+  relief?: { teren: number[]; trasa: number[] | null } | null;
 };
 
 export type Rejestracja = {
@@ -25,6 +28,9 @@ export type Rejestracja = {
   dane: DaneSceny;
   /** Podpis zakładki w nawigacji (np. symbol aktywa w Obserwatorium). */
   podpis?: string;
+  /** Nowe dane tej samej zakładki: „cicha” przebudowa (domyślnie) albo „lot” (cząstki
+   * przelatują ze starego kształtu w nowy, np. wynik testu na Stole reliefowym). */
+  przebudowa?: "cicha" | "lot";
   /** Strona startowa wita intro z kozą (tylko przy pierwszym wejściu do sceny). */
   intro: boolean;
 };

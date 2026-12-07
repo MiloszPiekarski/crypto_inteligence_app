@@ -36,9 +36,12 @@ import {
   panele,
   punktPlyty,
   pyl,
+  relief,
   silaWiatru,
   stozek,
   strumienie,
+  trasaKapitalu,
+  ukladReliefu,
   ukladStozka,
   wiatr,
 } from "@/lib/kino/uklad";
@@ -67,7 +70,7 @@ const PLYTY_PANORAMY = {
 } as const;
 /** Ten sam warunek co w kino.css: telefon w pionie dostaje pionowe kadry. */
 const PION = "(max-aspect-ratio: 4/5)";
-const MIEJSCA: Miejsce[] = ["intro", "panorama", "obserwatorium"];
+const MIEJSCA: Miejsce[] = ["intro", "panorama", "obserwatorium", "laboratorium"];
 // Oś czasu intro (s): pył → koza → napis → koza rozwiewa się w świat.
 const INTRO_ZLOZ_OD = 0.3;
 const INTRO_ZLOZ_CZAS = 2.4;
@@ -80,6 +83,9 @@ const ODLOT_CZAS = 0.55;
 const PRZYLOT_CZAS = 0.85;
 const SPOKOJNE_CZAS = 0.2;
 const PANELE_GASNA = 0.45;
+/** Nowy wynik na tej samej zakładce (test na Stole reliefowym): stary relief przelewa się
+ * w nowy, treść zostaje na miejscu. */
+const PRZEBUDOWA_CZAS = 1.4;
 /** Po tylu sekundach czekania na stronę pod chmurą pojawia się napis „Wczytywanie”. */
 const CZEKANIE_NAPIS = 0.8;
 const KLUCZ_ANIMACJI = "goatcash-animacje";
@@ -96,6 +102,7 @@ type Etap =
       start: number;
       czas: number;
     }
+  | { rodzaj: "przebudowa"; start: number; czas: number }
   | { rodzaj: "spoczynek"; od: number };
 
 declare global {
@@ -148,6 +155,7 @@ export function Scena({
     intro: null,
     panorama: null,
     obserwatorium: null,
+    laboratorium: null,
   });
   const intro = useRef<HTMLDivElement>(null);
   const napis = useRef<HTMLDivElement>(null);
@@ -241,6 +249,18 @@ export function Scena({
           e.style.setProperty("--bybit-y", `${bybit[1]}px`);
         }
         wiatr(b, sila, szer, wys, los);
+      } else if (r.miejsce === "laboratorium") {
+        // Stół reliefowy: teren z historii i trasa strategii, w jednej skali (bez pogody:
+        // to laboratorium na historii, nie bieżący rynek)
+        const st = el?.querySelector<HTMLElement>("[data-kino-relief]");
+        const dane = r.dane.relief;
+        if (st && dane) {
+          const q = st.getBoundingClientRect();
+          const prost = { x: q.left, y: q.top + sy, w: q.width, h: q.height };
+          const u = ukladReliefu(dane.teren, dane.trasa);
+          relief(b, dane.teren, u, prost, Math.round(n * (dane.trasa ? 0.42 : 0.52)), los);
+          if (dane.trasa) trasaKapitalu(b, dane.trasa, u, prost, Math.round(n * 0.12), los);
+        }
       } else {
         const st = el?.querySelector<HTMLElement>("[data-kino-stozek]");
         if (st && r.dane.stozek) {
@@ -288,6 +308,9 @@ export function Scena({
     let ostatniCzas = 0;
     let wgraneA: string | null = null;
     let wgraneB: string | null = null;
+    // kształt widoczny teraz jako B (zostaje, choć zmiana układu usunie go z pamięci kształtów):
+    // przebudowa po nowym wyniku startuje z tego, co jest na ekranie
+    let widocznyB: { klucz: string; k: Ksztalt } | null = null;
     const mysz = { x: 0, y: 0, gx: 0, gy: 0 };
     const chmura = () => `oblok${kierunek < 0 ? "-" : ""}`;
 
@@ -298,8 +321,10 @@ export function Scena({
         wgraneA = a;
       }
       if (wgraneB !== b) {
-        silnik.ustawB(zbuduj(b));
+        const k = zbuduj(b);
+        silnik.ustawB(k);
         wgraneB = b;
+        widocznyB = { klucz: b, k };
       }
     };
 
@@ -441,6 +466,29 @@ export function Scena({
         }
       }
 
+      if (etap.rodzaj === "przebudowa") {
+        const e = etap;
+        const p = Math.min(1, (t - e.start) / e.czas);
+        const klucz = biezaca?.klucz ?? "pyl";
+        wgraj("poprzedni", klucz);
+        postep = p;
+        // cząstki przelewają się przez środek stołu, nie przez chmurę lotu
+        const st = tresc()?.querySelector<HTMLElement>("[data-kino-relief]");
+        if (st) {
+          const q = st.getBoundingClientRect();
+          srodek = [q.left + q.width / 2, q.top + q.height * 0.55];
+          promien = q.width * 0.22;
+        }
+        panelA = 0;
+        panelB = 0;
+        ustawTresc(1);
+        ustawTlo(cel, 1, 1.06, 0);
+        if (p >= 1) {
+          etap = { rodzaj: "spoczynek", od: t - PANELE_GASNA };
+          ksztalty.delete("poprzedni");
+        }
+      }
+
       if (etap.rodzaj === "spoczynek") {
         const klucz = biezaca?.klucz ?? "pyl";
         wgraj(wgraneA ?? klucz, klucz);
@@ -492,6 +540,26 @@ export function Scena({
       const poprzednia = biezaca;
       biezaca = r;
       if (poprzednia && poprzednia.klucz === r.klucz) {
+        if (poprzednia.dane === r.dane) return;
+        // nowy wynik testu: stary kształt przelewa się w nowy (bez ruchu treści i tła)
+        const stary = widocznyB?.klucz === r.klucz ? widocznyB.k : ksztalty.get(r.klucz);
+        if (
+          r.przebudowa === "lot" &&
+          stary &&
+          silnik &&
+          !spokojnie &&
+          (etap.rodzaj === "spoczynek" || etap.rodzaj === "przebudowa")
+        ) {
+          ksztalty.set("poprzedni", stary);
+          ksztalty.delete(r.klucz);
+          if (silnik) {
+            silnik.ustawA(stary);
+            wgraneA = "poprzedni";
+          }
+          wgraneB = null;
+          etap = { rodzaj: "przebudowa", start: ostatniCzas, czas: PRZEBUDOWA_CZAS };
+          return;
+        }
         // ta sama zakładka (inny interwał, wyszukiwanie, odświeżone dane): bez lotu
         ksztalty.delete(r.klucz);
         if (wgraneB === r.klucz) wgraneB = null;
@@ -531,7 +599,11 @@ export function Scena({
         return;
       }
       fokusPoPrzylocie = true;
-      if (etap.rodzaj === "spoczynek" || etap.rodzaj === "przylot") {
+      if (
+        etap.rodzaj === "spoczynek" ||
+        etap.rodzaj === "przylot" ||
+        etap.rodzaj === "przebudowa"
+      ) {
         const od = biezaca;
         const miejsceCelu = miejsceSciezki(sciezka) ?? "panorama";
         kierunek = kierunekLotu(od?.miejsce ?? "intro", miejsceCelu);
@@ -556,7 +628,11 @@ export function Scena({
       if (etap.rodzaj === "intro") {
         const ti = t - etap.start;
         if (ti < introOd.rozwiej) etap = { rodzaj: "intro", start: t - introOd.rozwiej };
-      } else if (etap.rodzaj === "odlot" || etap.rodzaj === "przylot") {
+      } else if (
+        etap.rodzaj === "odlot" ||
+        etap.rodzaj === "przylot" ||
+        etap.rodzaj === "przebudowa"
+      ) {
         etap = { ...etap, start: t - etap.czas };
       }
     };
@@ -595,7 +671,8 @@ export function Scena({
       if (e.key === "Escape") pomin();
     };
     const naWskazanie = () => {
-      if (etap.rodzaj === "odlot" || etap.rodzaj === "przylot") pomin();
+      if (etap.rodzaj === "odlot" || etap.rodzaj === "przylot" || etap.rodzaj === "przebudowa")
+        pomin();
     };
     window.addEventListener("resize", naRozmiar);
     // Kształty zakładek są przypięte do położeń paneli i wykresów. Gdy układ się przesunie
@@ -774,10 +851,13 @@ export function Scena({
                 </li>
               ) : null}
               <li>
-                <a href="/laboratorium">
+                <Link
+                  href="/kino/laboratorium"
+                  aria-current={miejsce === "laboratorium" ? "page" : undefined}
+                >
                   <span className="kino-nawigacja__miejsce">Stół reliefowy</span>
                   <span className="kino-nawigacja__zakladka">Laboratorium</span>
-                </a>
+                </Link>
               </li>
               <li>
                 <a href="/metody">

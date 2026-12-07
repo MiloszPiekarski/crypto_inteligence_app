@@ -6,14 +6,19 @@ import {
   koza,
   kwantyl,
   losowe,
+  naReliefie,
   oblok,
   punktPlyty,
   ROLA,
+  relief,
   silaWiatru,
   stozek,
+  trasaKapitalu,
+  ukladReliefu,
   ukladStozka,
+  wygladz,
 } from "@/lib/kino/uklad";
-import type { Quantiles } from "@/lib/typy";
+import type { Backtest, Quantiles } from "@/lib/typy";
 
 // Kwantyle z prawdziwej odpowiedzi API (atrapa e2e, zapis staging z 05.12.2026).
 const OCENA = JSON.parse(
@@ -144,5 +149,95 @@ describe("chmura w locie między zakładkami", () => {
     }
     expect(zlote / 4000).toBeGreaterThan(0.04);
     expect(zlote / 4000).toBeLessThan(0.12);
+  });
+});
+
+// Wynik testu z atrapy e2e (przecięcie EMA, BTC, 2 lata): strategia kończy pod „kup i trzymaj”.
+const TEST = JSON.parse(
+  readFileSync(path.join(import.meta.dirname, "../../e2e/fixtures/backtest-ema.json"), "utf-8"),
+) as Backtest;
+const TEREN = TEST.benchmark.equity.map((p) => p.equity);
+const TRASA = TEST.result.equity.map((p) => p.equity);
+
+describe("stół reliefowy z danych", () => {
+  it("wspólna skala obejmuje teren i trasę; wyższa wartość wyżej na stole", () => {
+    const u = ukladReliefu(TEREN, TRASA);
+    for (const v of [...TEREN, ...TRASA]) {
+      expect(u.y(v)).toBeGreaterThan(0);
+      expect(u.y(v)).toBeLessThan(1);
+    }
+    expect(u.y(Math.max(...TEREN))).toBeLessThan(u.y(Math.min(...TEREN)));
+    // stała seria nie dzieli przez zero
+    const plaska = ukladReliefu([5, 5, 5], null);
+    expect(Number.isFinite(plaska.y(5))).toBe(true);
+  });
+
+  it("przednia grań leży dokładnie na danych (bez wygładzania), w prostokącie panelu", () => {
+    const u = ukladReliefu(TEREN, null);
+    const n = 6000;
+    const b = new Budowa(n);
+    relief(b, TEREN, u, PROST, n, losowe(3));
+    const nPrzod = Math.round(n * 0.34);
+    const k = TEREN.length;
+    for (let i = 0; i < nPrzod; i++) {
+      const x = b.tor[i * 4] as number;
+      const y = b.tor[i * 4 + 1] as number;
+      // odwrócenie wzoru x z naReliefie dla d = 0
+      const s = (x / PROST.w - 0.03) / 0.94;
+      const pos = s * (k - 1);
+      const j = Math.min(k - 2, Math.floor(pos));
+      const t = pos - j;
+      const v = (TEREN[j] as number) * (1 - t) + (TEREN[j + 1] as number) * t;
+      expect(y).toBeCloseTo(PROST.h * (naReliefie(s, v, 0, u)[1] as number), 2);
+      expect(b.cechy[i * 4 + 1]).toBe(ROLA.dane);
+    }
+    for (let i = 0; i < b.zajete; i++) {
+      const x = b.tor[i * 4] as number;
+      const y = b.tor[i * 4 + 1] as number;
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThanOrEqual(PROST.w);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y).toBeLessThanOrEqual(PROST.h);
+    }
+  });
+
+  it("głębia: tylne warstwy wyżej, węższe i ciemniejsze", () => {
+    const u = ukladReliefu(TEREN, null);
+    const v = TEREN[0] as number;
+    const [xp, yp] = naReliefie(0, v, 0, u);
+    const [xt, yt] = naReliefie(0, v, 1, u);
+    expect(yt).toBeLessThan(yp);
+    expect(xt).toBeGreaterThan(xp);
+  });
+
+  it("trasa strategii: wartości z krzywej kapitału, złota, pod terenem tam, gdzie wynik gorszy", () => {
+    const u = ukladReliefu(TEREN, TRASA);
+    const n = 3000;
+    const b = new Budowa(n);
+    const w = trasaKapitalu(b, TRASA, u, PROST, n, losowe(5));
+    const lo = Math.min(...TRASA);
+    const hi = Math.max(...TRASA);
+    for (const v of w) {
+      expect(v).toBeGreaterThanOrEqual(lo - 1e-6);
+      expect(v).toBeLessThanOrEqual(hi + 1e-6);
+    }
+    for (let i = 0; i < n; i++) expect(b.kolor[i * 4]).toBeGreaterThan(0.9);
+    // koniec testu: strategia 4315 < „kup i trzymaj” 4601, więc trasa niżej na stole
+    const koniecTrasy = naReliefie(1, TRASA.at(-1) as number, 0, u)[1];
+    const koniecTerenu = naReliefie(1, TEREN.at(-1) as number, 0, u)[1];
+    expect(TEST.result.final_capital).toBeLessThan(TEST.benchmark.final_capital);
+    expect(koniecTrasy).toBeGreaterThan(koniecTerenu);
+  });
+
+  it("wygładzanie: stała seria bez zmian, okno 0 = dane, ten sam obraz przy tym samym ziarnie", () => {
+    expect(wygladz([2, 2, 2, 2], 3)).toEqual([2, 2, 2, 2]);
+    expect(wygladz([1, 5, 2], 0)).toEqual([1, 5, 2]);
+    expect(wygladz([0, 3, 0], 1)).toEqual([1.5, 1, 1.5]);
+    const u = ukladReliefu(TEREN, TRASA);
+    const a = new Budowa(500);
+    const c = new Budowa(500);
+    relief(a, TEREN, u, PROST, 500, losowe(9));
+    relief(c, TEREN, u, PROST, 500, losowe(9));
+    expect(a.tor).toEqual(c.tor);
   });
 });
