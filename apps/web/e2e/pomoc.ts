@@ -126,6 +126,36 @@ export const WIDOKI: Record<string, Widok> = {
   },
 };
 
+/** Czeka, aż przez `ms` żadne żądanie strony nie jest w toku (pobrania tras z wyprzedzeniem
+ * po przewinięciu). `waitForLoadState("networkidle")` tu nie pomaga: po pierwszym spokoju sieci
+ * wraca od razu. */
+async function ciszaSieci(page: Page, ms = 500, limit = 15_000): Promise<void> {
+  const wToku = new Set<unknown>();
+  let ostatnia = Date.now();
+  const start = (r: unknown) => {
+    wToku.add(r);
+    ostatnia = Date.now();
+  };
+  const koniec = (r: unknown) => {
+    wToku.delete(r);
+    ostatnia = Date.now();
+  };
+  page.on("request", start);
+  page.on("requestfinished", koniec);
+  page.on("requestfailed", koniec);
+  try {
+    const od = Date.now();
+    while (wToku.size > 0 || Date.now() - ostatnia < ms) {
+      if (Date.now() - od > limit) throw new Error(`sieć nie ucichła w ${limit} ms`);
+      await page.waitForTimeout(50);
+    }
+  } finally {
+    page.off("request", start);
+    page.off("requestfinished", koniec);
+    page.off("requestfailed", koniec);
+  }
+}
+
 /** Otwiera widok w stanie atrapy; dla `loading.tsx` zatrzymuje się na szkielecie ładowania. */
 export async function otworzWidok(page: Page, widok: Widok, stan: string): Promise<void> {
   if (!widok.ladowanieZ) {
@@ -135,9 +165,16 @@ export async function otworzWidok(page: Page, widok: Widok, stan: string): Promi
   }
   await scenariusz("dane");
   await page.goto(widok.ladowanieZ.start);
-  await page.waitForLoadState("networkidle");
+  // Router Next pobiera trasę z wyprzedzeniem, gdy odnośnik wejdzie w widok; szkielet
+  // `loading.tsx` przychodzi z tego pobrania. Odnośnik do aktywa jest pod linią przewijania:
+  // bez przewinięcia przy szybkim API kliknięcie (które samo przewija) trafiało na pobranie
+  // w toku i przejście czekało na dane bez szkieletu (E12d, PR #238; raport G12p3). Test
+  // odpowiada użytkownikowi, który widzi odnośnik, zanim go kliknie.
+  const odnosnik = widok.ladowanieZ.odnosnik(page);
+  await odnosnik.scrollIntoViewIfNeeded();
+  await ciszaSieci(page);
   await scenariusz(stan);
-  await widok.ladowanieZ.odnosnik(page).click();
+  await odnosnik.click();
   // szkielet przychodzi z przejściem sceny: ten sam limit co przy przejściach (E12d, PR 3)
   await expect(page.locator('[data-stan="ladowanie"]').first()).toBeVisible(PRZEJSCIE);
 }
