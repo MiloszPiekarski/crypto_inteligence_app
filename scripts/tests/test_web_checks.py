@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 import user_test_report as utr
+import web_ai_mockups_check as wam
 import web_fixtures_check as wfc
 import web_text_check as wtc
 import web_types_check as wty
@@ -213,9 +214,23 @@ def test_indicator_fixtures_are_consistent_with_candles(symbol: str, timeframe: 
         assert 0 <= point["rsi_14"] <= 100
 
 
+# Operacje API, których panel nie wywołuje: obserwowane aktywa i zapisane strategie mają API
+# (G6p2), ale widoki są w ścieżce produktu (ADR-0008 „Zmiany” 07.12.2026, zakres E12c).
+NOT_YET_IN_PANEL = {
+    "getWatchlist",
+    "putWatchlist",
+    "listStrategies",
+    "createStrategy",
+    "getStrategy",
+    "putStrategy",
+    "deleteStrategy",
+}
+
+
 def test_calls_cover_every_operation_used_by_panel() -> None:
-    used = {c[0] for c in wfc.calls()}
-    assert used == set(wfc.operations(SPEC)) - {"getHealth"}
+    used = {c[0] for c in (*wfc.calls(), *wfc.account_calls())}
+    assert used == set(wfc.operations(SPEC)) - {"getHealth"} - NOT_YET_IN_PANEL
+    assert not used & NOT_YET_IN_PANEL  # operacja w panelu: usuń ją z NOT_YET_IN_PANEL
 
 
 # --- typy klienta ---------------------------------------------------------------------------
@@ -451,3 +466,27 @@ def test_mutation_wrong_sus_arithmetic_fails() -> None:
     assert any("SUS U1: wynik 80" in e for e in errors(_report(sus_u1="80")))
     assert any("średni wynik SUS" in e for e in errors(_report(mean="80,0")))
     assert any("wynik spoza listy" in e for e in errors(_report(outcome="prawie")))
+
+
+# --- makiety widoków AI (G12p2) ----------------------------------------------------------
+
+
+def test_ai_mockups_table_lists_every_state_in_committed_readme() -> None:
+    files = wam.listed((wam.AI / "README.md").read_text("utf-8"))
+    assert len(files) >= wam.MIN_STATES
+    assert wam.main() == 0
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        "| Czat | zalogowany | `czat-zalogowany.png` |",
+        "| Czat          | zalogowany      | `czat-zalogowany.png`           |",
+    ],
+)
+def test_ai_mockups_table_accepts_prettier_padding(row: str) -> None:
+    assert wam.listed(row) == ["czat-zalogowany.png"]
+
+
+def test_ai_mockups_table_ignores_png_outside_table_cell() -> None:
+    assert wam.listed("Plik `czat-zalogowany.png` w tekście.") == []

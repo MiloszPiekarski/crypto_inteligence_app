@@ -14,6 +14,9 @@
   komunikaty, zapis `assessments` z `assessment.updated` v2. Ocena widzi tylko dowody z tej
   chwili (te właśnie policzone, przy duplikacie zdarzenia: już zapisane o tej samej treści),
   nigdy starsze. Błąd oceny jest logowany i liczony, nie wstrzymuje dowodów i Ledgera.
+- **Narracja (rozszerzenie 07.12.2026, ADR-0009 pkt 6):** po zapisanej ocenie worker zleca
+  narrację aktywa (`narrations`, w workerze `goatcash.llm.api.BackgroundNarrations`: osobny
+  wątek, pętla workera nie czeka na model). Zlecenie nigdy nie przerywa obsługi zdarzenia.
 - Panel wszystkich par dla chwili `as_of` jest liczony raz (agent Historyczny potrzebuje
   wszystkich par), a para ze zdarzenia jest czytana ponownie (jej świeca mogła dojść później).
 """
@@ -64,6 +67,7 @@ class WorkerStats:
     unsettleable: int = 0
     assessments: int = 0
     assessment_errors: int = 0
+    narrations: int = 0
 
 
 class AgentWorker:
@@ -77,6 +81,7 @@ class AgentWorker:
         universe: Sequence[Pair],
         now_ms: Callable[[], int],
         assessments: AssessmentJob | None = None,
+        narrations: Callable[[str], object] | None = None,
     ) -> None:
         require_unique_bases(universe)
         self.source = source
@@ -86,6 +91,7 @@ class AgentWorker:
         self.universe = tuple(sorted(universe))
         self.now_ms = now_ms
         self.assessments = assessments
+        self.narrations = narrations
         self.stats = WorkerStats()
         self._panels: dict[int, Panel] = {}
 
@@ -179,8 +185,17 @@ class AgentWorker:
             self.stats.assessment_errors += 1
             log.exception("ocena %s %s: błąd (dowody zapisane, ocena pominięta)", pair, as_of_ms)
             return
-        if done is not None:
-            self.stats.assessments += 1
+        if done is None:
+            return
+        self.stats.assessments += 1
+        if self.narrations is None:
+            return
+        try:
+            self.narrations(pair.base)
+        except Exception:
+            log.exception("narracja %s: zlecenie nieudane (ocena zapisana)", pair)
+            return
+        self.stats.narrations += 1
 
     def _outcome(self, s: StoredEvidence, now: datetime) -> Outcome | None:
         regime = s.regime or "unknown"

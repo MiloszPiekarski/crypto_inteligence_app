@@ -1,0 +1,47 @@
+# Aliasy ról warstwy LLM (ADR-0009 pkt 3 i 11; roadmapa E10 pkt 1). Zmiana modelu albo
+# budżetu = PR z ewaluacją G10p (nagrane odpowiedzi w CI; prawdziwy model: llm-eval.yml).
+#
+# Ceny sprawdzone 07.12.2026 w dokumentacji API Anthropic (lista modeli z 03.11.2026):
+# Claude Haiku 5.5 0,10 USD / 0,50 USD za 1 mln tokenów wejścia / wyjścia (prompt do 100 tys.
+# tokenów). Budżety dzienne per grupa (USD): narrator + adwokat 0,20, czat 0,07,
+# generator 0,03 (razem 0,30 USD/dzień, ok. 9 USD/mies., poniżej limitu 10 USD u dostawcy).
+version: 1
+models:
+  claude-haiku-5-5:
+    provider: anthropic
+    input_usd_per_mtok: 0.10
+    output_usd_per_mtok: 0.50
+    max_prompt_tokens: 100000
+budgets_usd_per_day:
+  narrator: 0.20
+  chat: 0.07
+  generator: 0.03
+roles:
+  narrator:
+    model: claude-haiku-5-5
+    prompt: 1
+    budget: narrator
+    max_tokens: 1200
+    timeout_s: 30
+    effort: low
+  advocate:
+    model: claude-haiku-5-5
+    prompt: 1
+    budget: narrator
+    max_tokens: 700
+    timeout_s: 30
+    effort: low
+  chat:
+    model: claude-haiku-5-5
+    prompt: 1
+    budget: chat
+    max_tokens: 900
+    timeout_s: 30
+    effort: low
+  generator:
+    model: claude-haiku-5-5
+    prompt: 1
+    budget: generator
+    max_tokens: 400
+    timeout_s: 30
+    effort: low

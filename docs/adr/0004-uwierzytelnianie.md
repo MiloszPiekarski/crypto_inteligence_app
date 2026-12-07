@@ -49,6 +49,37 @@ trafi na produkcję.
 6. **Hasła i ochrona kont:** skrót hasła z Better Auth (scrypt), limit prób logowania
    (Valkey, E6), wylogowanie ze wszystkich sesji, 2FA wymagane dla roli `admin`.
 
+## Zmiany
+
+- **07.12.2026 (rozszerzenie ścieżki pracy, ADR-0008 „Zmiany”):** w ścieżce pracy Better
+  Auth działa **tylko z Google OAuth** (wtyczka `jwt`, bez `twoFactor`, `passkey`
+  i logowania e-mailem i hasłem: bez Resend nie ma wysyłki maili). E-mail i hasło, TOTP,
+  passkeys, role `pro_tester` i `admin` (z wymaganym 2FA) oraz panel administratora
+  zostają w produkcie. Decyzje o JWT i JWKS (pkt 2), tabelach z migracji Alembic (pkt 4)
+  i `auth-schema-drift` (pkt 5) bez zmian; tabele `two_factor` i `passkey` z migracji 0001
+  zostają (nieużywane do produktu). Bramka pracy: G6p2 (`testy.md`, sekcja 3a).
+- **07.12.2026 (część B, po recenzji `docs/recenzje/rozszerzenie-recenzja-kont.md`; decyzja
+  asystenta, zgoda ogólna właściciela 07.12.2026, do zmiany przez właściciela):**
+  1. JWT: `sat` (czas utworzenia sesji) tylko w sekundach, w granicach
+     `[2026-01-01, min(teraz, iat) + 30 s]`, inaczej brak świeżości sesji (403 przy usuwaniu
+     konta); `exp - iat` ≤ 15 min + 30 s. Uzasadnienie: token z `sat` w ms albo
+     z przyszłości omijał wymóg świeżej sesji.
+  2. Usunięcie konta **nie kasuje liczników limitów** w Valkey: są pseudonimami (skrót
+     identyfikatora, IP), wygasają z oknem (najdłużej dobę), a ich skasowanie pozwalało
+     odnawiać limit czatu pętlą „limit → usuń konto → nowe konto”. Kryterium G6p2 „usunięcie
+     konta usuwa 100% danych” dotyczy danych w Postgresie.
+  3. Konto z historią bota (tabele `bot.*` bez kaskady) → 409 z opisem, dane bez zmian;
+     o retencji historii zleceń przy usunięciu konta decydujemy w E14 (produkt).
+  4. Limit IP dla IPv6 liczony na /64 i dodatkowo na /48 (4 razy wyższy), bo przydziały
+     operatorów to /56 albo /48; ostateczną ochroną kosztu LLM jest dzienny budżet (ADR-0009).
+  5. Na staging `GOATCASH_REQUIRE_CLIENT_IP=1`: bez nagłówka `X-GoatCash-Client-IP` (Caddy
+     z `CF-Connecting-IP`, przekazany przez `web`) API odpowiada 503, żeby limit IP nie liczył
+     jednego adresu Cloudflare albo kontenera dla wszystkich.
+  6. Zapisy konta mają własny limit `account` (300/h na użytkownika, 600/h na IP, 2400/h na
+     /48); czat 20 i generator 10 zapytań **dziennie** na użytkownika (ADR-0009 pkt 11).
+     Limity backtestu i konta przy awarii Valkey przepuszczają (fail open), czatu
+     i generatora blokują (fail closed: koszt).
+
 ## Rozważane alternatywy
 
 | Opcja                                  | Za                         | Przeciw                                                                              |

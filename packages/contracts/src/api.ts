@@ -148,6 +148,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assets/{asset_id}/explanation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Wyjaśnienie prognozy modelu ML (SHAP)
+         * @description „Dlaczego?”: które cechy najbardziej przesunęły prognozę 24 h modelu `ml_forecaster`
+         *     (top 5 wartości Shapleya dla kierunku i mediany zwrotu), z aktualnego dowodu.
+         *
+         *     Wyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        get: operations["getExplanation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/assets/{asset_id}/indicators": {
         parameters: {
             query?: never;
@@ -171,6 +194,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assets/{asset_id}/narrative": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Narracja i kontrargument do oceny aktywa
+         * @description Opis ostatniej oceny aktywa (Narrator) i najmocniejszy kontrargument (Adwokat diabła),
+         *     z odnośnikami do dowodów agentów. Tekst modelu językowego albo szablonu platformy (pole
+         *     `source`), sprawdzony walidatorem liczb i nazw aktywów.
+         *
+         *     Wyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        get: operations["getNarrative"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/backtests": {
         parameters: {
             query?: never;
@@ -185,10 +232,35 @@ export interface paths {
          * @description Backtest strategii (kup i trzymaj, przecięcie EMA z opcjonalnym SL/TP, próg oceny
          *     łącznej E9) na świecach 1 h aktywa: decyzja na zamknięciu świecy, wykonanie na otwarciu
          *     następnej, koszty: prowizja i stały poślizg. Najwyżej 2 backtesty naraz (kolejne: 503
-         *     z `Retry-After`), limit czasu 10 s. Wynik historyczny w formie informacyjnej; to nie
-         *     jest porada inwestycyjna.
+         *     z `Retry-After`), limit czasu 10 s, limit liczby zapytań na godzinę per IP i (z tokenem)
+         *     per użytkownik: 429 z `Retry-After`, nagłówki `RateLimit-Policy` i `RateLimit`. Wynik
+         *     historyczny w formie informacyjnej; to nie jest porada inwestycyjna.
          */
         post: operations["runBacktest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Czat „Zapytaj rynek”
+         * @description Odpowiedź na pytanie o rynek z danych platformy (tylko dla zalogowanych, z limitem
+         *     dziennym). Do modelu trafia wyłącznie treść pytania, bez danych konta. Nie wpisuj danych
+         *     osobowych.
+         *
+         *     Wyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        post: operations["askMarket"];
         delete?: never;
         options?: never;
         head?: never;
@@ -230,6 +302,135 @@ export interface paths {
         get: operations["getMarketOverview"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Konto zalogowanego użytkownika
+         * @description Profil zalogowanego użytkownika (rola i data założenia; bez e-maila i nazwy). Pierwsze
+         *     zapytanie po zalogowaniu zakłada profil.
+         */
+        get: operations["getMe"];
+        put?: never;
+        post?: never;
+        /**
+         * Usunięcie konta i wszystkich danych użytkownika
+         * @description Usuwa konto zalogowanego użytkownika razem z sesjami, kontami logowania, obserwowanymi
+         *     i zapisanymi strategiami. Wymaga świeżej sesji (zalogowanie najwyżej dobę temu, inaczej
+         *     403); konto z historią bota nie jest usuwane (409).
+         */
+        delete: operations["deleteMe"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/strategies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Zapisane strategie
+         * @description Strategie zapisane przez zalogowanego użytkownika (definicja w formacie backtestu E11).
+         */
+        get: operations["listStrategies"];
+        put?: never;
+        /**
+         * Zapisanie strategii (najwyżej 50 na konto)
+         * @description Zapisuje strategię po walidacji jak zapytanie backtestu (te same reguły); nagłówek
+         *     `Location` wskazuje zapisany zasób.
+         */
+        post: operations["createStrategy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/strategies/{strategy_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Zapisana strategia
+         * @description Jedna zapisana strategia; strategia innego użytkownika daje 404, jak nieistniejąca.
+         */
+        get: operations["getStrategy"];
+        /**
+         * Zmiana zapisanej strategii
+         * @description Zmienia nazwę i definicję zapisanej strategii (walidacja jak przy zapisie).
+         */
+        put: operations["putStrategy"];
+        post?: never;
+        /**
+         * Usunięcie zapisanej strategii
+         * @description Usuwa zapisaną strategię użytkownika.
+         */
+        delete: operations["deleteStrategy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/watchlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Obserwowane aktywa
+         * @description Lista obserwowanych aktywów zalogowanego użytkownika (identyfikatory publiczne).
+         */
+        get: operations["getWatchlist"];
+        /**
+         * Zastąpienie listy obserwowanych aktywów (najwyżej 20)
+         * @description Zastępuje całą listę obserwowanych aktywów; nieznane aktywo daje 422 i nic nie
+         *     zmienia.
+         */
+        put: operations["putWatchlist"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/strategy-drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generator strategii (podgląd konfiguracji backtestu)
+         * @description Zdanie po polsku → konfiguracja backtestu E11 do podglądu (tylko dla zalogowanych,
+         *     z limitem dziennym). Backtest nie jest uruchamiany: uruchamia go użytkownik przez
+         *     `POST /v1/backtests` z polem `request`. Nie wpisuj danych osobowych.
+         *
+         *     Wyniki w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        post: operations["draftStrategy"];
         delete?: never;
         options?: never;
         head?: never;
@@ -424,6 +625,45 @@ export interface components {
              * @example BTC
              */
             symbol: string;
+        };
+        /**
+         * AssetNarrative
+         * @description Narrator i Adwokat diabła do oceny aktywa (rozszerzenie 07.12.2026, ADR-0009 pkt 6).
+         */
+        AssetNarrative: {
+            /**
+             * As Of
+             * Format: date-time
+             * @description chwila opisanej oceny
+             */
+            as_of: string;
+            /**
+             * Assessment Id
+             * Format: uuid
+             */
+            assessment_id: string;
+            /**
+             * Asset
+             * @example BTC
+             */
+            asset: string;
+            counterpoint: components["schemas"]["CounterpointBlock"] | null;
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /**
+             * Horizon
+             * @enum {string}
+             */
+            horizon: "1h" | "4h" | "1d" | "7d";
+            narrative: components["schemas"]["NarrativeBlock"];
+            /**
+             * Note
+             * @description skąd pochodzi tekst i jak jest sprawdzany
+             */
+            note: string;
         };
         /**
          * Backtest
@@ -739,6 +979,100 @@ export interface components {
             volume: string;
         };
         /**
+         * ChatAnswer
+         * @description Odpowiedź czatu „Zapytaj rynek” (rozszerzenie 07.12.2026, ADR-0009 pkt 7).
+         */
+        ChatAnswer: {
+            /**
+             * Answer
+             * @description tekst odpowiedzi, odmowy albo komunikatu
+             */
+            answer: string;
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /** Evidence */
+            evidence: components["schemas"]["ChatEvidence"][];
+            /**
+             * Note
+             * @description skąd pochodzi tekst i jak jest sprawdzany
+             */
+            note: string;
+            /**
+             * Status
+             * @description answered: odpowiedź z danych platformy; declined: pytanie poza zakresem (porada, aktywo spoza listy, temat niezwiązany); unavailable: funkcja AI niedostępna albo odpowiedź nie przeszła kontroli
+             * @enum {string}
+             */
+            status: "answered" | "declined" | "unavailable";
+            /**
+             * Steps
+             * @description wywołane narzędzia, w kolejności
+             */
+            steps: components["schemas"]["ChatStep"][];
+        };
+        /**
+         * ChatEvidence
+         * @description Dowód agenta, na którym opiera się odpowiedź (łącze do dowodów aktywa).
+         */
+        ChatEvidence: {
+            /**
+             * Agent
+             * @description agent (nazwa do pokazania)
+             */
+            agent: string;
+            /**
+             * Asset
+             * @example BTC
+             */
+            asset: string;
+            /**
+             * Evidence Id
+             * Format: uuid
+             */
+            evidence_id: string;
+        };
+        /**
+         * ChatQuestion
+         * @description Pytanie do czatu „Zapytaj rynek” (bez danych osobowych; pytanie nie jest zapisywane).
+         */
+        ChatQuestion: {
+            /**
+             * Question
+             * @description pytanie po polsku
+             */
+            question: string;
+        };
+        /**
+         * ChatStep
+         * @description Krok agenta czatu: wywołane narzędzie tylko do odczytu i jego argumenty.
+         */
+        ChatStep: {
+            /**
+             * Args
+             * @description argumenty wywołania (np. symbol aktywa)
+             */
+            args: {
+                [key: string]: string;
+            };
+            /**
+             * Label
+             * @description nazwa narzędzia do pokazania
+             */
+            label: string;
+            /**
+             * Ok
+             * @description false: narzędzie nie zwróciło danych
+             */
+            ok: boolean;
+            /**
+             * Tool
+             * @description nazwa narzędzia, np. ocena_aktywa
+             */
+            tool: string;
+        };
+        /**
          * Costs
          * @description Model kosztów ścieżki pracy: prowizja taker i stały poślizg, na każde wypełnienie.
          */
@@ -755,6 +1089,41 @@ export interface components {
              * @default 0.001
              */
             taker_fee: number;
+        };
+        /** CounterpointBlock */
+        CounterpointBlock: {
+            content: components["schemas"]["CounterpointContent"];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /**
+             * Model
+             * @description identyfikator modelu albo `szablon`
+             */
+            model: string;
+            /**
+             * Prompt
+             * @description rola i wersja promptu, np. narrator/v1
+             */
+            prompt: string;
+            /**
+             * Source
+             * @description llm: tekst modelu językowego po walidatorze liczb i nazw aktywów; template: szablon platformy (model wyłączony, niedostępny albo tekst odrzucony)
+             * @enum {string}
+             */
+            source: "llm" | "template";
+        };
+        /** CounterpointContent */
+        CounterpointContent: {
+            /** Argument */
+            argument: string;
+            /**
+             * Evidence
+             * @description dowody agentów
+             */
+            evidence: string[];
         };
         /** Disagreement */
         Disagreement: {
@@ -879,6 +1248,51 @@ export interface components {
              */
             status: "active" | "invalidated" | "expired" | "settled";
         };
+        /**
+         * ForecastExplanation
+         * @description „Dlaczego?”: wyjaśnienie prognozy modelu `ml_forecaster` (SHAP, rozszerzenie E8).
+         */
+        ForecastExplanation: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /**
+             * Asset
+             * @example BTC
+             */
+            asset: string;
+            direction: components["schemas"]["ShapPart"];
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /**
+             * Evidence Id
+             * Format: uuid
+             */
+            evidence_id: string;
+            /**
+             * Horizon
+             * @enum {string}
+             */
+            horizon: "1h" | "4h" | "1d" | "7d";
+            median: components["schemas"]["ShapPart"];
+            /** Model Version */
+            model_version: string | null;
+            /**
+             * Note
+             * @description jak czytać wyjaśnienie i jego ograniczenia
+             */
+            note: string;
+            /**
+             * P Up
+             * @description szansa wzrostu po kalibracji (z dowodu)
+             */
+            p_up: number | null;
+        };
         /** Health */
         Health: {
             /**
@@ -960,6 +1374,22 @@ export interface components {
             items: components["schemas"]["OverviewItem"][];
         };
         /**
+         * Me
+         * @description Konto zalogowanego użytkownika (rola z bazy, nie z tokena; ADR-0004 pkt 3).
+         */
+        Me: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "pro_tester" | "admin";
+        };
+        /**
          * Message
          * @description Komunikat ostrzegawczy albo podpowiedź z szablonu (opisowe, bez porady).
          */
@@ -1026,6 +1456,56 @@ export interface components {
             n: number;
             /** Pinball */
             pinball: number | null;
+        };
+        /** NarrativeBlock */
+        NarrativeBlock: {
+            content: components["schemas"]["NarrativeContent"];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /**
+             * Model
+             * @description identyfikator modelu albo `szablon`
+             */
+            model: string;
+            /**
+             * Prompt
+             * @description rola i wersja promptu, np. narrator/v1
+             */
+            prompt: string;
+            /**
+             * Source
+             * @description llm: tekst modelu językowego po walidatorze liczb i nazw aktywów; template: szablon platformy (model wyłączony, niedostępny albo tekst odrzucony)
+             * @enum {string}
+             */
+            source: "llm" | "template";
+        };
+        /** NarrativeContent */
+        NarrativeContent: {
+            /** Confidence Text */
+            confidence_text: string;
+            /** Drivers */
+            drivers: components["schemas"]["NarrativeDriver"][];
+            /** Headline */
+            headline: string;
+            /** Invalidation */
+            invalidation: string;
+            /** Risks */
+            risks: string[];
+            /** Summary */
+            summary: string;
+        };
+        /** NarrativeDriver */
+        NarrativeDriver: {
+            /**
+             * Evidence
+             * @description dowody agentów
+             */
+            evidence: string[];
+            /** Text */
+            text: string;
         };
         /**
          * OverviewAssessment
@@ -1186,6 +1666,171 @@ export interface components {
              * @description opis powodu z szablonu (komunikat ostrzegawczy)
              */
             text: string;
+        };
+        /** SavedStrategy */
+        SavedStrategy: {
+            costs: components["schemas"]["Costs"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Name
+             * @description nazwa strategii (bez znaków sterujących)
+             * @example Przecięcie EMA 20/50
+             */
+            name: string;
+            /** Strategy */
+            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"];
+        };
+        /**
+         * SavedStrategyInput
+         * @description Strategia do zapisania na koncie: konfiguracja i koszty jak w `POST /v1/backtests`.
+         */
+        SavedStrategyInput: {
+            costs?: components["schemas"]["Costs"];
+            /**
+             * Name
+             * @description nazwa strategii (bez znaków sterujących)
+             * @example Przecięcie EMA 20/50
+             */
+            name: string;
+            /** Strategy */
+            strategy: components["schemas"]["BuyAndHold"] | components["schemas"]["EmaCross"] | components["schemas"]["AssessmentThreshold"];
+        };
+        /** SavedStrategyList */
+        SavedStrategyList: {
+            /** Items */
+            items: components["schemas"]["SavedStrategy"][];
+        };
+        /**
+         * ShapContribution
+         * @description Udział jednej cechy w wyniku modelu (wartość Shapleya, TreeSHAP).
+         */
+        ShapContribution: {
+            /**
+             * Contribution
+             * @description udział w przestrzeni wyjaśnienia (`space`)
+             */
+            contribution: number;
+            /**
+             * Description
+             * @description wzór cechy z definicji fs-1p
+             */
+            description: string;
+            /**
+             * Feature
+             * @description nazwa cechy fs-1p
+             */
+            feature: string;
+            /**
+             * Rank
+             * @description miejsce według |udziału| (1 = największy)
+             */
+            rank: number;
+            /**
+             * Value
+             * @description wartość cechy w chwili `as_of`; null = brak
+             */
+            value: number | null;
+        };
+        /**
+         * ShapPart
+         * @description Wyjaśnienie jednego wyniku modelu: base + suma `top` + `rest` = `output`.
+         */
+        ShapPart: {
+            /**
+             * Base
+             * @description wartość bazowa (średni wynik modelu na danych uczących)
+             */
+            base: number;
+            /**
+             * Output
+             * @description wynik modelu w przestrzeni `space`
+             */
+            output: number;
+            /**
+             * Rest
+             * @description suma udziałów cech spoza top 5
+             */
+            rest: number;
+            /**
+             * Space
+             * @description `logit`: logit kierunku przed kalibracją izotoniczną; `log_return`: mediana zwrotu logarytmicznego 24 h przed korektą przedziałów
+             * @enum {string}
+             */
+            space: "logit" | "log_return";
+            /** Top */
+            top: components["schemas"]["ShapContribution"][];
+        };
+        /**
+         * StrategyDraftAnswer
+         * @description Podgląd konfiguracji backtestu z generatora strategii (ADR-0009 pkt 8). Backtest
+         *     uruchamia dopiero użytkownik: `POST /v1/backtests` z polem `request`.
+         */
+        StrategyDraftAnswer: {
+            /**
+             * Defaults
+             * @description pola z wartością domyślną (zdanie ich nie podaje), np. costs.taker_fee
+             */
+            defaults: string[];
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /**
+             * Invalid Fields
+             * @description pola poza zakresem (status invalid)
+             */
+            invalid_fields: string[];
+            /**
+             * Message
+             * @description stały tekst odmowy albo komunikatu (bez podglądu)
+             */
+            message: string | null;
+            /**
+             * Note
+             * @description skąd pochodzi konfiguracja i jak jest sprawdzana
+             */
+            note: string;
+            /** @description konfiguracja backtestu E11 (ciało `POST /v1/backtests`), gdy status ready */
+            request: components["schemas"]["BacktestRequest"] | null;
+            /**
+             * Status
+             * @description ready: konfiguracja E11 do podglądu; declined: zdanie poza zakresem generatora (porada, inna strategia, aktywo spoza listy); invalid: parametry ze zdania poza zakresami E11; unavailable: funkcja AI niedostępna albo szkic nie przeszedł kontroli
+             * @enum {string}
+             */
+            status: "ready" | "declined" | "invalid" | "unavailable";
+        };
+        /**
+         * StrategySentence
+         * @description Opis strategii po polsku dla generatora (bez danych osobowych; zdanie nie jest
+         *     zapisywane).
+         */
+        StrategySentence: {
+            /**
+             * Sentence
+             * @description opis strategii, np. „przecięcie EMA 9/21 na ETH ze stop lossem 4%”
+             */
+            sentence: string;
+        };
+        /**
+         * Watchlist
+         * @description Obserwowane aktywa w kolejności użytkownika (bez powtórzeń).
+         */
+        Watchlist: {
+            /**
+             * Assets
+             * @description publiczne identyfikatory aktywów (`/v1/assets`)
+             */
+            assets: string[];
         };
     };
     responses: never;
@@ -1553,6 +2198,56 @@ export interface operations {
             };
         };
     };
+    getExplanation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description publiczny identyfikator aktywa */
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForecastExplanation"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listIndicators: {
         parameters: {
             query: {
@@ -1577,6 +2272,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Indicators"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getNarrative: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description publiczny identyfikator aktywa */
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetNarrative"];
                 };
             };
             /** @description Nie znaleziono */
@@ -1639,6 +2384,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Nie znaleziono */
             404: {
                 headers: {
@@ -1659,6 +2413,84 @@ export interface operations {
             };
             /** @description Niepoprawne parametry zapytania */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    askMarket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatQuestion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatAnswer"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1713,6 +2545,629 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MarketOverview"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Konflikt */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listStrategies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedStrategyList"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createStrategy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedStrategyInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedStrategy"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Konflikt */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getStrategy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                strategy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedStrategy"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    putStrategy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                strategy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedStrategyInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedStrategy"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteStrategy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                strategy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getWatchlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Watchlist"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    putWatchlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Watchlist"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Watchlist"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    draftStrategy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategySentence"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyDraftAnswer"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Usługa chwilowo niedostępna */

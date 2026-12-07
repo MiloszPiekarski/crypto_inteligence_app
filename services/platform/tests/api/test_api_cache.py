@@ -30,6 +30,7 @@ from api_data import (
     backtest_data,
     clock,
     conformance_schema,
+    narratives,
     refs,
     validate,
 )
@@ -194,6 +195,7 @@ class Env:
             analysis_reader=analysis(),
             assessment_reader=assessments(),
             backtest_data=backtest_data(),
+            narrative_reader=narratives(),
             clock=clock,
             valkey=cast(cache.Valkey, self.valkey),
             invalidator=self.inv,
@@ -444,7 +446,14 @@ def test_event_parsing() -> None:
 
 
 CACHED_APP = Env()
-cached_schema = conformance_schema(CACHED_APP.client.app)  # pyright: ignore[reportArgumentType]
+# Konto (tag `account`), czat i generator (POST tylko dla zalogowanych, G10p) nie przechodzą
+# przez cache (middleware buforuje tylko GET danych rynkowych); Schemathesis z tokenem:
+# test_api_schemathesis.py.
+cached_schema = (
+    conformance_schema(CACHED_APP.client.app)  # pyright: ignore[reportArgumentType]
+    .exclude(tag="account")
+    .exclude(operation_id=["askMarket", "draftStrategy"])
+)
 
 
 @cached_schema.parametrize()  # pyright: ignore[reportUntypedFunctionDecorator]

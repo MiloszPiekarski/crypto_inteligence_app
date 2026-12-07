@@ -41,7 +41,12 @@ def evidence_rules() -> dict[str, dict[str, object]]:
 
 
 def test_evidence_rules_cover_g3_and_g4p() -> None:
-    assert {"G3:deploy", "G3:restore-test", "G4p:data-report"} <= set(evidence_rules())
+    assert {
+        "G3:deploy",
+        "G3:restore-test",
+        "G4p:data-report",
+        "G10p:llm-eval",
+    } <= set(evidence_rules())
 
 
 def job_by_name(wf: dict[str, object], name: str) -> dict[str, object]:
@@ -462,6 +467,13 @@ def test_caddy_proxies_panel_and_waits_for_it() -> None:
     app = caddyfile.split("app.goatcash.app:443 {", 1)[1]
     assert app.count("reverse_proxy") == 1
     assert "reverse_proxy web:3000" in app
+    # G6p2: adres klienta do limitów per IP zawsze nadpisany z CF-Connecting-IP, dla API
+    # i dla panelu (panel przekazuje go do API), bez dopisywania (`+`) i bez usuwania
+    api = caddyfile.split("api.goatcash.app:443 {", 1)[1].split("\n}", 1)[0]
+    ip = "header_up X-GoatCash-Client-IP {http.request.header.CF-Connecting-IP}"
+    for host in (api, app):
+        assert host.count("X-GoatCash-Client-IP") == 1
+        assert ip in host
     assert "respond" not in app
     assert "max_size 1MB" in app
     assert 'X-Content-Type-Options "nosniff"' in app
@@ -540,6 +552,47 @@ def test_ci_builds_scans_and_signs_web_image() -> None:
         assert "if" not in step
         assert cast(dict[str, str], step["with"])["exit-code"] == "1"
         assert cast(dict[str, str], step["with"])["severity"] == "${{ matrix.severity }}"
+        # inne drogi wyłączenia skanu sekretów (scanners, skip-*, własna konfiguracja) zamknięte
+        assert set(cast(dict[str, str], step["with"])) == {
+            "image-ref",
+            "severity",
+            "ignore-unfixed",
+            "exit-code",
+            "format",
+            "trivyignores",
+        }
+        assert cast(dict[str, str], step["with"])["trivyignores"] == ".github/trivyignore.yaml"
+        assert "env" not in step
+    # Trivy domyślnie wczytuje te pliki z katalogu roboczego (recenzja Trivy, R6)
+    for name in ("trivy.yaml", ".trivyignore", ".trivyignore.yaml", "trivy-secret.yaml"):
+        assert not (ROOT / name).exists(), name
+
+
+# Pliki SDK Anthropic, w których Trivy zgłosił `gcp-service-account` (docstring
+# `{"type": "service_account"}`; CI PR #229, commit 8cdd37e).
+_SDK = "/app/.venv/lib/python3.12/site-packages/anthropic/"
+_FALSE_POSITIVES = [
+    _SDK + "resources/beta/agents/__pycache__/agents.cpython-312.pyc",
+    _SDK + "resources/beta/agents/agents.py",
+    _SDK + "types/beta/agent_create_params.py",
+    _SDK + "types/beta/agent_update_params.py",
+    _SDK + "types/beta/beta_managed_agents_agent.py",
+    _SDK + "types/beta/beta_managed_agents_session_agent.py",
+    _SDK + "types/beta/beta_managed_agents_session_thread_agent.py",
+]
+
+
+def test_trivy_ignore_is_narrow() -> None:
+    """Wyjątek tylko dla reguły GCP i dokładnie 7 plików (recenzja Trivy, R1 i R4)."""
+    cfg = yaml.safe_load((ROOT / ".github" / "trivyignore.yaml").read_text(encoding="utf-8"))
+    assert set(cfg) == {"secrets"}  # bez wyjątków podatności, błędnej konfiguracji i licencji
+    entries = cast(list[dict[str, object]], cfg["secrets"])
+    assert len(entries) == 1
+    assert set(entries[0]) == {"id", "paths", "statement"}
+    assert entries[0]["id"] == "gcp-service-account"
+    paths = cast(list[str], entries[0]["paths"])
+    assert paths == _FALSE_POSITIVES  # dokładne ścieżki: bez wzorców i katalogów
+    assert all("*" not in p and "?" not in p and not p.endswith("/") for p in paths)
 
 
 def test_deploy_verifies_web_signature_and_smokes_panel() -> None:

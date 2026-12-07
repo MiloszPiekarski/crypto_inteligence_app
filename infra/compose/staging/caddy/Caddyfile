@@ -10,7 +10,12 @@ api.goatcash.app:443 {
 	tls /etc/caddy/tls/origin.pem /etc/caddy/tls/origin.key
 	encode zstd gzip
 	header -Server
-	reverse_proxy api:8000
+	reverse_proxy api:8000 {
+		# G6p2: adres klienta do limitów per IP (recenzja B, ustalenie 5). Wartość zawsze
+		# nadpisana z CF-Connecting-IP (Cloudflare ją ustawia, a 443 wpuszczamy tylko
+		# z zakresów Cloudflare), więc nagłówka wysłanego przez klienta nie da się podmienić.
+		header_up X-GoatCash-Client-IP {http.request.header.CF-Connecting-IP}
+	}
 }
 
 # E12b: panel wyników (proces web). Nagłówki bezpieczeństwa i CSP z nonce ustawia sam panel
@@ -36,5 +41,9 @@ app.goatcash.app:443 {
 		>Cache-Control "^(.+)$" "$1, no-transform"
 		?Cache-Control "no-transform"
 	}
-	reverse_proxy web:3000
+	# G6p2: panel przekazuje ten adres do API przy wywołaniach z limitem (backtest, czat,
+	# generator, zapisy konta); nadpisany jak wyżej.
+	reverse_proxy web:3000 {
+		header_up X-GoatCash-Client-IP {http.request.header.CF-Connecting-IP}
+	}
 }

@@ -516,9 +516,10 @@ class BaselineFreqAgent(Agent):
 class MlForecasterAgent(Agent):
     """Model ML z artefaktu (roadmapa E8, zakres 6 ścieżki pracy): LightGBM kierunku
     z kalibracją izotoniczną i 7 kwantyli z CQR (`goatcash.ml`); w dowodzie 5 kwantyli
-    kontraktu, q10 i q90 w `facts`. `model_version` = identyfikator artefaktu (skrót
-    manifestu z hashem danych, seedem i commitem). Bez artefaktu agent jest wyłączony
-    w `build_agents` (jawny stan), nigdy nie zgaduje."""
+    kontraktu, q10 i q90 w `facts`, a od rozszerzenia 07.12.2026 (G8p2) top 5 udziałów SHAP
+    kierunku i mediany (`shap_dir_*`, `shap_q50_*`). `model_version` = identyfikator
+    artefaktu (skrót manifestu z hashem danych, seedem i commitem). Bez artefaktu agent jest
+    wyłączony w `build_agents` (jawny stan), nigdy nie zgaduje."""
 
     kind = "ml"
     invalidation = (
@@ -553,6 +554,8 @@ class MlForecasterAgent(Agent):
         except ml.InsufficientDataError as exc:
             raise InsufficientDataError(f"{pair}: {exc}") from exc
         facts: dict[str, FactValue] = dict(ml.facts(self.artifact, pred))
+        # „Dlaczego?” (rozszerzenie 07.12.2026, G8p2): SHAP z tych samych cech w chwili as_of.
+        facts.update(ml.shap_facts(ml.explain(self.artifact, values)))
         return self._evidence(
             panel,
             hist,

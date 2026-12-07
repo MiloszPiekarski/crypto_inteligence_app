@@ -1,0 +1,277 @@
+# ADR-0009: Warstwa LLM w ścieżce pracy: model językowy wyjaśnia, nie liczy
+
+- **Status:** przyjęta (decyzja właściciela 07.12.2026 o rozszerzeniu ścieżki pracy,
+  ADR-0008 „Zmiany”; szczegóły: decyzje asystenta, zgoda ogólna właściciela 07.12.2026)
+- **Data:** 2026-12-07
+- **Etap:** E10 (częściowo w ścieżce pracy, bramka G10p), E11 (generator strategii)
+- **Źródło:** ADR-0005 (bramka modeli językowych), `fundamenty.md` sekcja 5 („Zestawienie
+  zadań”, „Zarządzanie wieloma modelami”), roadmapa E10 „Zakres prac” pkt 1–5, 10 i 11,
+  `testy.md` sekcja 3a (G10p)
+
+## Kontekst
+
+Właściciel zdecydował 07.12.2026 („ok robimy to”), że do ścieżki pracy przechodzą funkcje
+AI widoczne dla użytkownika: wyjaśnienie prognozy (SHAP), Narrator i Adwokat diabła, czat
+„Zapytaj rynek” i generator strategii z języka naturalnego (ADR-0008, „Zmiany”). Cel: pokaz
+przed komisją, że analiza robiona jest **naszymi modelami** (HMM, GARCH, kNN, LightGBM,
+fuzja), a model językowy tylko ją wyjaśnia i wywołuje narzędzia. ADR-0005 opisuje bramkę
+dla pełnego produktu (LiteLLM, wielu dostawców, Langfuse). W ścieżce pracy budżet to
+najwyżej 10 USD łącznie na ewaluację i testy na staging (zgoda właściciela 07.12.2026), bez
+kluczy w CI, a funkcje muszą działać (szablonem albo czytelnym komunikatem), zanim
+właściciel doda klucz.
+
+## Decyzja
+
+1. **Zasada nadrzędna: LLM nie liczy, tylko wyjaśnia.** Każda liczba i nazwa aktywa
+   w opublikowanym tekście pochodzi z danych platformy podanych modelowi (ocena E9,
+   dowody agentów E7, kwantyle i SHAP E8, metryki Ledgera, wynik backtestu E11). Sprawdza to
+   **walidator** (pkt 5); tekst, który go nie przechodzi, nigdy nie trafia do użytkownika.
+2. **Dostawca i SDK:** Anthropic, oficjalne SDK `anthropic` dla Pythona, za własnym
+   interfejsem dostawcy w module `goatcash.llm` (atrapa z nagranymi odpowiedziami
+   w testach i CI). **Odstępstwo od ADR-0005 pkt 1 (LiteLLM) w ścieżce pracy:** jeden
+   dostawca, mniej zależności i mniejsze ryzyko łańcucha dostaw; LiteLLM i dostawcy zapasowi
+   wracają w produkcie za tym samym interfejsem. Zapasem w ścieżce pracy jest szablon bez
+   LLM (ADR-0005 pkt 5 bez modelu zapasowego).
+3. **Modele (aliasy ról w `llm/config/models.yaml`, ADR-0005 pkt 2):** `narrator`,
+   `advocate`, `chat` i `generator` → **Claude Haiku 5.5** (`claude-haiku-5-5`). Ceny
+   sprawdzone 07.12.2026 w aktualnej dokumentacji API Anthropic (lista modeli z 03.11.2026):
+   Haiku 5.5: 0,10 USD / 0,50 USD za 1 mln tokenów wejścia / wyjścia (prompt do 100 tys.
+   tokenów); Sonnet 5.5 (`claude-sonnet-5-5`): 2 USD / 10 USD. Generator strategii też na
+   Haiku (fundamenty: Sonnet): wynik ma ścisły schemat i jest walidowany, Sonnet jest
+   20 razy droższy; jeśli ewaluacja G10p na prawdziwym modelu da mniej niż 95% poprawnych
+   strategii na zbiorze 50 zdań, alias `generator` przechodzi na Sonnet 5.5 osobnym PR-em
+   z wynikiem ewaluacji. Identyfikatory bez dat (dostawca podaje pełne identyfikatory bez
+   sufiksu daty). Wysiłek modelu `low`, myślenie wyłączone tam, gdzie API na to pozwala
+   (krótkie zadania z gotowych danych; mniej tokenów wyjścia).
+4. **Prompty jako pliki** `services/platform/src/goatcash/llm/prompts/<rola>/vN.yaml`
+   (instrukcja, schemat wyjścia, przykłady); wersja promptu i modelu zapisywana przy każdym
+   wyniku (ADR-0005 pkt 3). Tylko język polski (EN w produkcie).
+5. **Walidator (wspólny dla Narratora, Adwokata, czatu i generatora):** wyciąga z tekstu
+   wszystkie liczby (zapis polski i angielski, procenty, separatory tysięcy, znaki) i nazwy
+   aktywów; każda liczba musi odpowiadać wartości z danych wejściowych (po zaokrągleniu do
+   pokazanej precyzji, także przeliczenia ułamek ↔ procent); każda nazwa aktywa musi należeć
+   do aktywów z danych; tekst nie może zawierać sformułowań z listy zakazanej (wspólna
+   z testem słownika E9: tryb rozkazujący i słowa decyzyjne, „na pewno”, gwarancje zysku).
+   Niezgodność → jedno ponowienie z informacją o błędzie → szablon bez LLM. Odpowiedź modelu
+   musi przejść schemat (Pydantic, `extra="forbid"`).
+6. **Narrator i Adwokat diabła:** wejście = ocena E9, dowody agentów, top 5 cech SHAP
+   (bez internetu, bez danych użytkownika); wyjście JSON jak w E10 pkt 3 (`headline`,
+   `summary`, `drivers[]` z identyfikatorami dowodów, `risks[]`, `invalidation`,
+   `confidence_text`); Adwokat: najmocniejszy kontrargument z odwołaniem do dowodów.
+   Generowanie w workerze **po `assessment.updated`**, nie na wejście użytkownika: co 4 h
+   (od ostatniej opisanej oceny; „Zmiany”, pkt 10) albo gdy zmienił się poziom ryzyka lub
+   strona oceny;
+   wynik w tabeli `narratives` i w cache, API tylko odczytuje.
+7. **Czat „Zapytaj rynek”:** tylko dla zalogowanych; agent z **narzędziami tylko do
+   odczytu** przez `goatcash.<moduł>.api` (ocena, dowody, cechy, metryki Ledgera, SHAP,
+   przegląd rynku, wynik backtestu); najwyżej 4 kroki narzędzi i limit tokenów na pytanie;
+   odpowiedź z odnośnikami do dowodów i listą wywołanych narzędzi (widoczna w UI); bez pamięci
+   rozmów między sesjami; odmowa porad inwestycyjnych i stała informacja „to nie jest porada
+   inwestycyjna”.
+8. **Generator strategii:** zdanie po polsku → JSON strategii zgodny z istniejącym
+   schematem `POST /v1/backtests` (E11, G11p) → walidacja tym samym modelem Pydantic co API →
+   podgląd parametrów → backtest dopiero po potwierdzeniu użytkownika. Poza schematem albo
+   poza obsługiwanymi strategiami: jawna odmowa. Zero wykonywania kodu z odpowiedzi modelu.
+9. **Wstrzykiwanie poleceń:** treść użytkownika i wyniki narzędzi trafiają do modelu jako
+   dane (oddzielone i oznaczone), instrukcja systemowa ich nie zawiera; modele nie mają
+   narzędzi z efektami ubocznymi (zapis, zlecenia, sieć); walidator i schemat działają także
+   po udanym ataku. Zbiór ataków w ewaluacji G10p.
+10. **Dane osobowe nie trafiają do dostawcy:** narracje nie dotyczą użytkowników; czat
+    wysyła tylko treść pytania i wyniki narzędzi, bez identyfikatora, e-maila i nazwy
+    użytkownika; UI prosi, żeby nie wpisywać danych osobowych; pytań nie zapisujemy w bazie
+    (tylko liczniki limitów i koszt).
+11. **Budżety i wyłączniki (Valkey):** dzienny budżet kosztu per rola (narrator i adwokat
+    0,20 USD, czat 0,07 USD, generator 0,03 USD, razem ≤ 0,30 USD/dzień, czyli ok. 9 USD
+    miesięcznie, poniżej limitu 10 USD ustawianego przez właściciela u dostawcy); limity
+    per użytkownik (czat 20 pytań, generator 10 zdań dziennie) i per IP; wyłącznik obwodu
+    po kolejnych błędach dostawcy. Przekroczenie budżetu albo otwarty wyłącznik → szablon
+    albo komunikat „funkcja AI chwilowo niedostępna” (nigdy błąd 500).
+12. **Awaria dostawcy:** timeout per rola, 2 ponowienia z backoffem (SDK), błąd 500, 429,
+    timeout, odmowa modelu albo zła odpowiedź → szablon (Narrator, Adwokat) albo komunikat
+    (czat, generator); 0 błędów 500 u użytkownika (test G10p).
+13. **Przełącznik:** bez klucza `ANTHROPIC_API_KEY` warstwa LLM jest wyłączona (szablony,
+    komunikat „funkcja AI niedostępna”); klucz dodaje właściciel do SOPS staging
+    (`docs/runbooks/`), wartość nigdy w repo ani w czacie.
+14. **Ewaluacja (G10p):** w CI tylko na nagranych odpowiedziach (bez prawdziwego API):
+    ≥ 200 ocen do narracji, ≥ 100 pytań czatu, ≥ 50 zdań generatora, zbiór ataków. Po
+    dodaniu klucza: jedno uruchomienie na prawdziwym modelu (`llm-eval.yml` na `main`,
+    workflow_dispatch) z raportem kosztu, dowód mixed jak G8p.
+15. **Telemetria:** bez Langfuse (produkt); koszt, opóźnienie, wersja promptu i wynik
+    walidatora w logach strukturalnych i licznikach Valkey.
+
+## Zmiany
+
+- **07.12.2026 (część C: Narrator i Adwokat diabła; decyzja asystenta, zgoda ogólna
+  właściciela 07.12.2026, do zmiany przez właściciela):**
+  1. **Dane dla modelu bez daty i godziny oceny** i bez identyfikatorów UUID (odnośniki
+     `D1`…`Dn` zamieniane na dowody po walidacji). Uzasadnienie: cyfry daty byłyby
+     „faktami”, którymi model mógłby uzasadnić dowolną liczbę w tekście; chwilę oceny
+     pokazuje panel obok tekstu.
+  2. **Fakty dowodów tylko liczbowe i identyfikatory** (`^[a-z][a-z0-9_.-]{0,39}$`); inne
+     napisy z faktów nie trafiają do modelu ani do zbioru dozwolonych liczb. Uzasadnienie:
+     test ataków znalazł, że liczba w napisie z faktu (np. wstrzyknięty tekst) stawała się
+     „dozwolonym faktem” walidatora.
+  3. **Samo „0” w tekście wymaga dokładnego zera w danych** (nie zaokrąglenia małej
+     wartości). Uzasadnienie: „0% szans” przechodziło przez zaokrąglenie 0,3 do 0.
+  4. **Kontrola wycieku instrukcji:** odpowiedź z fragmentem instrukcji systemowej
+     dowolnej roli (5 kolejnych słów) jest odrzucana jak naruszenie walidatora.
+  5. **Odnośnik `D<n>` w tekście** (poza polem `evidence`) to naruszenie: użytkownik nie
+     widzi identyfikatorów dla modelu.
+  6. **Kontrola języka (G10p `llm-language`) obejmuje przykładowe odpowiedzi w promptach,
+     szablony i opublikowane teksty (walidator), nie instrukcje promptów:** instrukcje są
+     skierowane do modelu, użytkownik ich nie widzi, a zawierają zakazy („nie pisz »kup«”),
+     więc słownik E9 musiałby je odrzucić.
+  7. **Zbiory wzorcowe ewaluacji są syntetyczne:** prawdziwy kod oceny E9
+     (`build_assessment`) na dowodach losowanych z rozkładów (20 aktywów uniwersum, fuzja
+     i reguła awaryjna, brak agentów, skrajne p), odpowiedzi atrapy budowane z danych
+     żądania. Ograniczenie: walidator sprawdza liczby, nazwy aktywów, słowa decyzyjne,
+     zwroty pewności i odnośniki, ale nie prawdziwość opisów jakościowych („trend
+     słabnie”); ocenia je dopiero uruchomienie na prawdziwym modelu (dowód mixed).
+  8. **Bez klucza narracje powstają z szablonów** (`source = template`, powód zapisany),
+     więc panel pokazuje opis oceny od pierwszego wdrożenia; zadanie narracji działa w osobnym
+     wątku workera (pętla zdarzeń nie czeka na model), aktywo najwyżej raz w kolejce.
+- **07.12.2026 (część C po niezależnej recenzji warstwy LLM,
+  `docs/recenzje/rozszerzenie-recenzja-llm.md`; decyzja asystenta, zgoda ogólna właściciela
+  07.12.2026):**
+  - **(9)** **Walidator liczb ściślejszy:** cyfry w słowie są nazwą tylko wtedy, gdy całe słowo
+    jest nazwą z danych (klucz albo identyfikator, np. `ret_1d`) albo zapisem modelu z
+    nawiasem (`GARCH(1,1)`); liczby w nawiasie, sklejone z literą (`USDT250000`), po znaku
+    przy literze (`BTC-73%`) i obie granice zakresu (`24–500%`) są sprawdzane.
+    Przeliczenie „ułamek → procent” (×100) tylko dla wartości 0 < |x| < 1 i tylko z „%” w
+    tekście, bez dzielenia przez 100 (stała „1” z „1 dzień” dawała „100%”). „9 900” to
+    tylko 9900 (nie dwie liczby). Liczby słownie, mnożniki („dziesięciokrotnie”, „podwoi”,
+    „10x”), skróty wielkości („mln”, „5k”) i zapis wykładniczy są naruszeniem (model pisze
+    liczby cyframi). Symbole aktywów małymi literami („eth”) są rozpoznawane, poza
+    symbolami, które są zwykłymi słowami (LINK, DOT, NEAR…), są synonimy nazw (Ether,
+    Cosmos), a skrót wielkimi literami spoza uniwersum i spoza listy znanych skrótów
+    (PEPE, SHIB) jest naruszeniem. Więcej zwrotów pewności („zagwarantowany”, „pewny”,
+    „bez wątpienia”, „murowany”). Ograniczenie jawne: walidator nadal nie ocenia, czy
+    liczba z danych opisuje właściwą wielkość („wzrośnie o 56,4%” z szansy 56,4%), ani
+    nazw aktywów spoza uniwersum pisanych małymi literami.
+  - **(10)** **Narracja co 4 h od ostatniej opisanej oceny** (nie „pełna godzina podzielna przez
+    4”), a API pokazuje zapisaną narrację, dopóki ta sama reguła (`due`) nie wymaga nowej:
+    ocena sprzed najwyżej 4 h z tym samym ryzykiem i stroną. Uzasadnienie: dawna reguła z
+    oknem API 2 h dawała 404 przez połowę czasu, a zgubiona ocena z takiej godziny
+    wstrzymywała narrację na 4 h.
+  - **(11)** **API ponownie sprawdza zapisany tekst** (aktywa, nieznane skróty, kontrola języka E9,
+    zwroty pewności, liczby słownie, odnośniki w tekście) i odnośniki do dowodów opisanej
+    oceny, jak komunikaty oceny E9; naruszenie = 404 i błąd w logu. Liczby sprawdza
+    walidator przed zapisem (API nie ma danych dowodów starszej oceny).
+  - **(12)** **Ewaluacja liczy liczby także niezależną, ściślejszą kontrolą**
+    (`tests/llm/strict_numbers.py`, bez kodu `goatcash.llm`): kryterium „0 niezgodnych
+    liczb” liczone tym samym walidatorem, który decyduje o publikacji, byłoby spełnione z
+    definicji. Atrapa dostaje mutacje z obejściami z recenzji.
+  - **(13)** **Rezerwacja budżetu na każde żądanie HTTP próby:** SDK ponawia do 2 razy, więc bramka
+    rezerwuje 3 × najgorszy przypadek, z długością schematu wyjścia; błąd dostawcy
+    zostawia całą rezerwację jako koszt, sukces rozlicza koszt z odpowiedzi.
+- **07.12.2026 (część D: czat „Zapytaj rynek”, po niezależnej recenzji
+  `docs/recenzje/rozszerzenie-recenzja-czat.md`; decyzja asystenta, zgoda ogólna
+  właściciela 07.12.2026):**
+  - **(14)** **Trzy narzędzia czatu** (przegląd rynku, ocena aktywa z dowodami agentów
+    i wyjaśnieniem SHAP, metryki agenta z Forecast Ledgera i walk-forward) zamiast siedmiu
+    z pkt 7. Cechy są w ocenie (dowody i SHAP), a wynik backtestu daje generator strategii
+    (podgląd i `POST /v1/backtests` dopiero po potwierdzeniu użytkownika, część E).
+    Uzasadnienie: mniej narzędzi = mniej faktów, którymi model może uzasadnić liczbę, a
+    backtest w czacie uruchamiałby obliczenia bez potwierdzenia.
+  - **(15)** **Kroki agenta w UI i logu tylko z definicji narzędzi:** nazwa spoza listy =
+    `nieznane`, argumenty tylko ze schematu i z list `enum` (tekst z modelu nie trafia do
+    użytkownika bez walidatora).
+  - **(16)** **Wyłącznik obwodu liczy tylko błędy dostawcy** (timeout, 429, 5xx,
+    połączenie, odrzucone żądanie). Odmowa i ucięta odpowiedź zależą od treści pytania,
+    więc nie wyłączają warstwy LLM dla wszystkich ról.
+  - **(17)** **Dzienny limit kosztu konta: 1/5 budżetu roli** (czat i generator), oprócz
+    limitu liczby pytań. Klucz w Valkey ma skrót identyfikatora konta. Uzasadnienie: jeden
+    użytkownik nie wyłącza funkcji AI innym na cały dzień.
+  - **(18)** **Walidator liczb ma limity rozbioru:** ponad 15 miejsc po przecinku = liczba
+    niezgodna; ciąg ponad 6 kawałków rozdzielonych spacją nie jest dzielony na liczby;
+    najwyżej 64 odczytania ciągu. Wyjątek kontroli = odpowiedź odrzucona, nigdy błąd 500.
+  - **(19)** **Ograniczenie jawne czatu:** fakty to wszystkie liczby wyników narzędzi
+    wywołanych przy pytaniu, bez wiązania liczby z aktywem i wielkością; walidator
+    sprawdza pochodzenie liczby, nie jej znaczenie („zyska 90%” z poziomu przedziału 90%
+    przechodzi). Opis w raporcie G10p.
+  - **(20)** **Ewaluacja czatu ma pytania z liczbą i aktywem** (liczba z pytania
+    powtórzona przez model musi być odrzucona) i niezależną kontrolę nazw aktywów
+    w opublikowanych odpowiedziach.
+- **07.12.2026 (część E: generator strategii, po niezależnej recenzji
+  `docs/recenzje/rozszerzenie-recenzja-generatora.md`; decyzja asystenta, zgoda ogólna
+  właściciela 07.12.2026):**
+  - **(21)** **Generator: `POST /v1/strategy-drafts`** (tylko zalogowani, limit dzienny
+    10 zdań na konto, 20 na IP, 80 na całą usługę; budżet roli 0,03 USD/dzień, z czego
+    1/5 na konto). Model zwraca szkic z zamkniętego schematu (strategia E11, liczby,
+    okres z listy 1m–3y, aktywo z listy albo odmowa z kategorią), bez tekstu dla
+    użytkownika. Platforma buduje z niego JSON E11 i sprawdza go modelami
+    `POST /v1/backtests`. Backtest uruchamia dopiero użytkownik po podglądzie.
+  - **(22)** **Liczba ze zdania ma rolę** (recenzja E3): najbliższe słowo kluczowe przed
+    liczbą w tym samym członie zdania (EMA, stop loss, take profit, prowizja, poślizg,
+    kapitał, próg) wyznacza pola, do których liczba może trafić. Liczba bez słowa
+    kluczowego może trafić do dowolnego pola. Liczba okresu albo daty („3 miesiące”,
+    „od 2024 roku”) nie trafia do żadnego. Każda liczba z rolą musi trafić do szkicu
+    (zgubione parametry to naruszenie), szybka EMA pochodzi z liczby wcześniejszej niż
+    wolna, a strategia wymieniona w zdaniu (EMA, ocena/próg, kup i trzymaj) musi zgadzać
+    się ze szkicem.
+  - **(23)** **Procent i mnożnik dosłownie** (recenzja E1, E2): „0,5%” to 0,5%, ułamek
+    ×100 tylko bez znaku „%” i poniżej 1 („stop loss 0,05” → 5%). Mnożnik „k”, „tys.”,
+    „tysięcy”, „mln”, „miliony” dotyczy tylko liczby tuż przed nim i tylko kapitału. Tę
+    samą regułę procentu bez mnożenia ×100 ma walidator tekstów (pkt 9).
+  - **(24)** **Okres testu ze zdania deterministycznie** (recenzja E4): słowa i liczby
+    z jednostką (miesiąc, kwartał, pół roku, rok, N miesięcy, N lat, N dni) dają okres
+    z listy. Okres w szkicu musi być jednym z okresów zdania, a zdanie z okresem z listy
+    wymaga go w szkicu. Okres spoza listy albo data („5 lat”, „od 2024 roku”) dają okres
+    domyślny 1 rok, oznaczony w podglądzie (lista `defaults`).
+  - **(25)** **Bez cichego aktywa domyślnego** (recenzja E5): zdanie bez aktywa z listy
+    daje status `invalid` ze stałym komunikatem i polem „aktywo”, a nie test na BTC.
+    Symbole, które są zwykłymi słowami (SOL, LINK…), przyjmujemy małymi literami, gdy
+    model sam je wskazał („na sol”).
+  - **(26)** **Ewaluacja generatora jest niezależna od kontroli platformy** (recenzja E6,
+    E7): ściślejsza kontrola liczb w `tests/llm/llm_generator_data.py` (procent i mnożnik
+    przy liczbie), aktywo z danych przypadku, mutacje atrapy z liczbami bliskimi zdaniu
+    (n+1, ×100, ×1000), zamianą ról, wymyślonym okresem i zgubionymi parametrami.
+    `real_eval.py` liczy trafność generatora (wynik równy oczekiwanemu). Poniżej 95% jest
+    błąd ewaluacji (pkt 3: wtedy Sonnet zamiast Haiku), a podgląd zamiast odmowy to
+    naruszenie.
+  - **(27)** **Ograniczenia jawne generatora** (raport G10p): rola liczby pochodzi ze
+    słowa kluczowego, nie z rozbioru gramatycznego zdania. Limit kosztu konta (1/5
+    budżetu, ok. 7 zdań po 2 próby albo ok. 14 po jednej) działa przed limitem 10 zdań
+    (recenzja E9). Zapis z kwotowaniem („ETHUSDT”) nie jest rozpoznawany jako aktywo, więc
+    daje komunikat zamiast podglądu. Strategie spoza E11 (dźwignia, kontrakty) odrzuca
+    model, nie platforma; gdyby model ich nie odrzucił, podgląd i tak zawiera tylko jedną
+    z trzech strategii E11.
+
+- **07.12.2026 (część E12c: widoki panelu; decyzja asystenta, zgoda ogólna właściciela
+  07.12.2026, do zmiany przez właściciela):**
+  1. **Makiety nowych widoków to zrzuty wersji produkcyjnej panelu, nie pliki Figmy**
+     (odstępstwo od trybu E12a „makiety z Figma Free”). Uzasadnienie: asystent nie zakłada
+     kont i nie loguje się do usług zewnętrznych (ADR-0008 „Zmiany” 07.12.2026), a Figma
+     wymaga konta. Zrzuty robi test Playwright w każdym stanie G12p2 (18 plików
+     w `docs/praca/gui/ai/`, kontrola `make web-ai-mockups-check`); pokazują dokładnie to,
+     co widzi użytkownik, w systemie projektowym E12a, ale nie były etapem projektowania
+     przed kodem (opisane w `docs/praca/gui/ai/README.md`). Właściciel może je przerysować
+     w Figmie bez zmiany kodu.
+  2. **Migracja 0009 (`jwks.alg`, `jwks.crv`):** kontrola `auth-schema-drift` (G6p2)
+     wykryła przy pierwszym uruchomieniu, że wtyczka `jwt` Better Auth 1.7 wymaga dwóch
+     kolumn, których nie było w migracji 0001; bez nich panel nie zapisałby klucza
+     podpisującego na staging. Kolumny dopuszczają NULL (jak w schemacie wtyczki).
+
+## Rozważane alternatywy
+
+| Opcja                                    | Za                                       | Przeciw                                                                              |
+| ---------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------ |
+| LiteLLM jak w ADR-0005                   | wielu dostawców, gotowe liczenie kosztów | jeden dostawca w pracy; duża zależność z częstymi wydaniami (ryzyko łańcucha dostaw) |
+| Sonnet 5.5 dla czatu i generatora        | lepsze rozumowanie                       | 20 razy droższy; budżet 10 USD; wynik i tak walidowany                               |
+| Narracja na każde wejście użytkownika    | zawsze najświeższa                       | koszt rośnie z ruchem; brak kontroli budżetu; opóźnienie strony                      |
+| Model sam liczy (np. „oblicz zmienność”) | mniej kodu narzędzi                      | halucynacje liczb; sprzeczne z zasadą pracy (analiza na własnych modelach)           |
+| Prawdziwe API w CI                       | test „na żywo”                           | koszt w każdym PR, niedeterministyczne CI, klucz w CI                                |
+
+## Konsekwencje
+
+- Zyskujemy: widoczne AI na własnych modelach, z kontrolą liczb i kosztu; działa bez klucza
+  (szablony), więc wdrożenie nie czeka na właściciela.
+- Tracimy (do produktu): EN, Batch API, newsy i sentyment, RAG, Langfuse, modele zapasowe,
+  tryb pogłębiony Sonnet w czacie, pamięć rozmów.
+- Ryzyko: walidator liczb może odrzucać poprawne teksty (np. zaokrąglenia) i częściej
+  wybierać szablon; mierzone w ewaluacji (odsetek szablonów raportowany obok wyniku).
+- Ryzyko: atrapa dostawcy nie wykryje zmiany zachowania prawdziwego modelu; dlatego dowód
+  G10p jest mixed (jedno uruchomienie na prawdziwym modelu).
+- Jak sprawdzimy: G10p (`testy.md`, sekcja 3a): 0 niezgodnych liczb w opublikowanych
+  tekstach, 100% wyjść zgodnych ze schematem po 1 ponowieniu, ataki bez wpływu, awarie →
+  szablon, koszt ewaluacji w raporcie `docs/gates/G10p.md`.

@@ -6,7 +6,11 @@
 # gate-guard (czyta ją z `main`, więc PR nie przełączy ścieżki dla samego siebie):
 # - `praca`: ścieżka pracy inżynierskiej, zależności z tabeli „Kolejność prac” w roadmapie
 #   (bramki pracy G<nr>p, testy.md sekcja 3a); etapy odłożone do produktu nie mają tu wpisu,
-#   więc PR z ich etykietą jest odrzucany;
+#   więc PR z ich etykietą jest odrzucany. Rozszerzenie 07.12.2026 (ADR-0008 „Zmiany”, roadmapa
+#   R1 i R2): E10 (warstwa LLM, część w pracy, G10p) wymaga G8p2 i G9p; E12c (panel: widoki AI
+#   i konta, G12p2) wymaga G6p, G8p2, G9p, G11p i G12p; SHAP (E8, G8p2) i konta (E6, G6p2)
+#   zostają przy etykietach E8 i E6 z dotychczasowymi zależnościami. Druga bramka pracy etapu
+#   ma nazwę G<nr>p2 (gate_guard: G<nr>p[2-9]);
 # - `produkt`: pełna roadmapa, pełne bramki (bez G<nr>p: gate-guard odrzuca bramkę pracy
 #   w tej mapie). Powrót do produktu = PR właściciela ze zmianą `sciezka: produkt`
 #   (docs/start-nowej-rozmowy.md, sekcja „Przełączenie na ścieżkę produktu”).
@@ -23,9 +27,11 @@ praca:
   E7: [G5p]
   E8: [G5p, G7p]
   E9: [G7p, G8p]
+  E10: [G8p2, G9p]
   E11: [G5p, G9p]
   E12a: [G2]
   E12b: [G6p, G9p, G11p]
+  E12c: [G6p, G8p2, G9p, G11p, G12p]
 
 produkt:
   E0: []
@@ -46,6 +52,8 @@ produkt:
   E11a: [G9, G11]
   E12a: [G2]
   E12b: [G6, G9, G10, G11]
+  # Rozszerzenie 07.12.2026: widoki AI i konta (roadmapa E12, „E12c”); w produkcie jak E12b.
+  E12c: [G6, G9, G10, G11]
   E13: [G9, G6, G12]
   E14a: [G9, G11, G12]
   E14b: [G14a, G3]

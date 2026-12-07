@@ -6,7 +6,7 @@ Endpointy rynkowe E6 sprawdzają testy w `tests/api/`.
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -22,7 +22,8 @@ client = TestClient(create_app())
 
 
 def get(url: str) -> Response:
-    return client.get(url)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    # klient testowy Starlette używa httpx2, gdy jest zainstalowany (zależność SDK Anthropic)
+    return cast(Response, client.get(url))  # pyright: ignore[reportUnknownMemberType]
 
 
 SPEC: dict[str, Any] = get("/openapi.json").json()
@@ -63,6 +64,13 @@ def test_every_declared_get_is_covered_by_tests() -> None:
         "/v1/assets/{asset_id}/assessment",
         "/v1/agents",
         "/v1/agents/{name}/metrics",
+        "/v1/assets/{asset_id}/explanation",  # G8p2: tests/api/test_api_explanation.py
+        # G6p2: tests/api/test_api_account.py (z tokenem), test_api_auth_jwt.py
+        "/v1/me",
+        "/v1/me/watchlist",
+        "/v1/me/strategies",
+        "/v1/me/strategies/{strategy_id}",
+        "/v1/assets/{asset_id}/narrative",  # G10p: tests/api/test_api_narrative.py
     }
 
 

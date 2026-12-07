@@ -1,0 +1,96 @@
+{
+  "asset": "BTC",
+  "horizon": "1d",
+  "as_of": "2026-12-05T11:00:00Z",
+  "evidence_id": "01a245dc-5f80-7d15-ad5c-135c712e42b2",
+  "model_version": "abd4ae06f92a38d3",
+  "p_up": 0.6,
+  "direction": {
+    "space": "logit",
+    "base": -0.0412,
+    "output": 0.1142,
+    "rest": 0.0187,
+    "top": [
+      {
+        "rank": 1,
+        "feature": "ret_log_24h",
+        "description": "ln(c_t / c_{t-24})",
+        "contribution": 0.1324,
+        "value": 0.0213
+      },
+      {
+        "rank": 2,
+        "feature": "vol_realized_24h",
+        "description": "sqrt(suma r_1h^2 z 24 h)",
+        "contribution": -0.0981,
+        "value": 0.0281
+      },
+      {
+        "rank": 3,
+        "feature": "rsi_14",
+        "description": "RSI(14, Wilder), 0..100",
+        "contribution": 0.0617,
+        "value": 58.42
+      },
+      {
+        "rank": 4,
+        "feature": "ema_50_slope_24h",
+        "description": "EMA50_t / EMA50_{t-24} - 1",
+        "contribution": 0.0402,
+        "value": 0.0034
+      },
+      {
+        "rank": 5,
+        "feature": "corr_btc_168h",
+        "description": "korelacja Pearsona r_1h pary i BTC z 168 h (BTC: nie dotyczy)",
+        "contribution": 0.0005,
+        "value": 1.0
+      }
+    ]
+  },
+  "median": {
+    "space": "log_return",
+    "base": 0.00041,
+    "output": 0.0014899999999999998,
+    "rest": -0.00012,
+    "top": [
+      {
+        "rank": 1,
+        "feature": "zscore_close_168h",
+        "description": "(c - SMA168) / sigma168",
+        "contribution": 0.00213,
+        "value": 1.214
+      },
+      {
+        "rank": 2,
+        "feature": "ret_log_168h",
+        "description": "ln(c_t / c_{t-168})",
+        "contribution": -0.00158,
+        "value": -0.0342
+      },
+      {
+        "rank": 3,
+        "feature": "bb_pctb_20",
+        "description": "(c - dolna) / (górna - dolna), SMA20 +- 2 sigma",
+        "contribution": 0.00094,
+        "value": 0.781
+      },
+      {
+        "rank": 4,
+        "feature": "volume_rel_168h",
+        "description": "v_t / średnia v z 168 h",
+        "contribution": -0.00031,
+        "value": 0.62
+      },
+      {
+        "rank": 5,
+        "feature": "atr_14_rel",
+        "description": "ATR(14, Wilder) / c_t",
+        "contribution": 2e-05,
+        "value": 0.0092
+      }
+    ]
+  },
+  "note": "Udziały cech (wartości Shapleya) pokazują, jak każda cecha przesunęła wynik modelu względem wartości bazowej: dodatni udział w kierunku podnosi szansę wzrostu, ujemny ją obniża. Kierunek jest wyjaśniany w skali logitu przed kalibracją, więc udziały nie sumują się do pokazanej szansy wzrostu; mediana zwrotu 24 h w skali zwrotu logarytmicznego. Wyjaśnienie opisuje działanie modelu, nie przyczyny ruchu ceny.",
+  "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
+}

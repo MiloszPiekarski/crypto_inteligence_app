@@ -20,7 +20,8 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 - **Sposób pracy:** `CLAUDE.md`, sekcja „Tryb ścieżki pracy” (sesja w chmurze, 1–3 PR-y
   na etap; od 04.12.2026 asystent sam scala Squash and merge przez API). Start etapu:
   `docs/start-nowej-rozmowy.md`.
-- **Teraz: ścieżka pracy zakończona** (05.12.2026). E12b zakończony, **G12p zaliczona**
+- **Teraz: rozszerzenie ścieżki pracy 07.12.2026 w toku** (sekcja „Rozszerzenie 07.12.2026”
+  niżej). Wcześniej: **ścieżka pracy zakończona** (05.12.2026). E12b zakończony, **G12p zaliczona**
   (`docs/gates/G12p.passed.json`, typ `ci`: przebieg `ci.yml` 47566521898 na `main` `43e2727`,
   odświeżony 06.12.2026 po #208: przebieg 47638110737 na `e4a9f5b`;
   raport `docs/gates/G12p.md`). PR-y E12b: #193 (API dla panelu i panel), #195 (wdrożenie
@@ -50,6 +51,35 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   naszej stronie: Caddy dopisuje `no-transform` do `Cache-Control` panelu. Po wdrożeniu #208
   skryptu nie ma w HTML `/` i `/metody` przy przeglądarkowych nagłówkach ✅ (tabela
   w `docs/gates/G12p.md`, „Drugi audyt E12b”); test dymny `deploy-staging` pada, gdy wraca.
+
+## Rozszerzenie 07.12.2026: AI na pokaz i logowanie
+
+Decyzja właściciela 07.12.2026 („ok robimy to”, ADR-0008 „Zmiany”): do ścieżki pracy
+przechodzą A. SHAP „Dlaczego?” (E8+, G8p2), B. logowanie Google i konto (E6+, G6p2),
+C. Narrator i Adwokat diabła z walidatorem (E10 częściowo, G10p), D. czat „Zapytaj rynek”
+(G10p), E. generator strategii (E11+, G10p), panel (E12c, G12p2). Warstwa LLM: ADR-0009.
+Decyzje R1–R8 (nazwy bramek, etykiety, gałąź, podział PR-ów, modele, SHAP, sekrety,
+przełączniki): roadmapa, sekcja „Rozszerzenie ścieżki pracy 07.12.2026”. Autonomia: pełna
+w obrębie projektu (zgoda właściciela 07.12.2026), decyzje zapisywane jako „decyzja
+asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10 USD.
+
+- **Gałąź sesji:** `claude/eloquent-hopper-8x0tqp` (jedna gałąź, odtwarzana z `main` po
+  każdym scaleniu, decyzja R3).
+- **Plan PR-ów (R4):** (1) dokumentacja + bramki `gate-next` ✅ #224 (`f9e1e9a`, z niezależną
+  recenzją `docs/recenzje/rozszerzenie-recenzja-bramek.md`); (2) A SHAP ✅ #225 (`8c5cdc2`), G8p2
+  zaliczona (`docs/gates/G8p2.passed.json`, przebieg 47746580536); (3) B konta: backend ✅ #226
+  (`b29a600`), Playwright logowania w panelu; dowód G8p2 ✅ #228 (`798fe5a`); (4) C warstwa
+  LLM ⏳ (#227 zamknięty na czas #228, ponownie z gałęzi odtworzonej z `798fe5a`); (5) D czat ⏳
+  (lokalnie, po C); (6) E generator ⏳ (lokalnie, po D; recenzja E1–E9 obsłużona); (7) panel
+  E12c ⏳ (lokalnie: logowanie z atrapą OIDC, „Dlaczego?”, narracje, czat, generator, Konto;
+  testy Playwright, axe i Vitest zielone); (8) wdrożenie i domknięcie ⬜; małe PR-y z dowodami
+  bramek poza planem.
+- **Bramki w toku (`gate-next`):** G6p2, G10p, G12p2. G8p2 zaliczona 07.12.2026 i przeniesiona
+  do macierzy `gate` (w `ci-ok`).
+- **Czeka na właściciela (na koniec):** klient Google OAuth, klucz Anthropic z limitem
+  10 USD/mies., dodanie sekretów do SOPS, ponowne wdrożenie, sprawdzenie w przeglądarce
+  (runbook w `docs/runbooks/` powstaje w PR 8).
+- **Wznowienie po przerwie:** sprawdzić `main`, otwarte PR-y i CI, potem następny ⬜ z planu.
 
 ## Gdzie jesteśmy
 

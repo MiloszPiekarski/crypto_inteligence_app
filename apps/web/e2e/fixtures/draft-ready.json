@@ -1,0 +1,29 @@
+{
+  "status": "ready",
+  "message": null,
+  "request": {
+    "asset_id": "5748fec5-6da9-cc4a-d82b-e5065796569c",
+    "start": "2025-12-05T00:00:00Z",
+    "end": "2026-12-05T00:00:00Z",
+    "strategy": {
+      "type": "ema_cross",
+      "fast": 20,
+      "slow": 50,
+      "stop_loss": 0.05,
+      "take_profit": null
+    },
+    "costs": {
+      "taker_fee": 0.001,
+      "slippage": 0.0005
+    },
+    "initial_capital": 10000.0
+  },
+  "defaults": [
+    "initial_capital",
+    "costs.taker_fee",
+    "costs.slippage"
+  ],
+  "invalid_fields": [],
+  "note": "Konfigurację przygotował model językowy ze zdania użytkownika. Każda liczba pochodzi ze zdania (pozostałe parametry mają wartości domyślne, lista `defaults`), a całość sprawdza ten sam walidator co laboratorium backtestu. Test historyczny rusza dopiero po potwierdzeniu w podglądzie. Zdania nie są zapisywane.",
+  "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
+}

@@ -648,3 +648,36 @@ para; koszty stałe; dane
 syntetyczne w testach (poprawność, nie wyniki strategii na rynku); bez walk-forward, DSR i PBO
 (ochrona przed przeuczeniem w produkcie), więc wynik backtestu nie jest oceną przewagi
 strategii.
+
+## 8. Wyjaśnienie prognozy: SHAP (E8+, G8p2) ⬜
+
+Rozszerzenie ścieżki pracy 07.12.2026 (ADR-0008 „Zmiany”, roadmapa E8 „Rozszerzenie
+07.12.2026”). Uzupełniane przy domknięciu G8p2: wartości Shapleya dla drzew (TreeSHAP,
+`pred_contrib` w LightGBM), przestrzeń wyjaśnienia (logit kierunku przed kalibracją
+izotoniczną, log-zwrot dla kwantyli), własność addytywności i jej test (N ≥ 1000),
+zgodność z dokładnymi wartościami Shapleya liczonymi z definicji (wszystkie podzbiory cech), ograniczenia (kalibracja
+izotoniczna jest niemalejąca, więc znak wkładu zachowuje kierunek, ale nie wielkość
+prawdopodobieństwa).
+
+## 9. Model językowy, który wyjaśnia, a nie liczy (E10 częściowo, G10p) ⬜
+
+Rozszerzenie ścieżki pracy 07.12.2026 (ADR-0009). Uzupełniane przy domknięciu G10p:
+Narrator i Adwokat diabła (wejście: ocena E9, dowody, SHAP; wyjście: JSON), walidator liczb
+i nazw aktywów (wyciąganie liczb z tekstu, tolerancja zaokrągleń, przeliczenia ułamek ↔
+procent), lista zakazanych sformułowań wspólna z E9, ponowienie i szablon, budżet kosztu
+i wyłącznik obwodu, wyniki ewaluacji na nagranych odpowiedziach i jednym uruchomieniu na
+prawdziwym modelu (z kosztem).
+
+## 10. Agent z narzędziami: czat „Zapytaj rynek” (E10 częściowo, G10p) ⬜
+
+Uzupełniane przy domknięciu G10p: pętla agenta z narzędziami tylko do odczytu (ocena,
+dowody, cechy, metryki Ledgera, SHAP, przegląd rynku, wynik backtestu), limit kroków,
+oddzielenie danych od instrukcji (obrona przed wstrzykiwaniem poleceń), walidacja
+odpowiedzi, odmowa porad inwestycyjnych, wyniki ewaluacji (≥ 100 pytań, zbiór ataków).
+
+## 11. Generator strategii z języka naturalnego (E11+, G10p) ⬜
+
+Uzupełniane przy domknięciu G10p: zdanie po polsku → JSON strategii zgodny ze schematem
+E11 (ustrukturyzowane wyjście modelu), walidacja tym samym modelem Pydantic co API, jawna
+odmowa poza obsługiwanymi strategiami, wynik ewaluacji (≥ 50 zdań, odsetek poprawnych
+strategii; próg 95% dla zmiany modelu, ADR-0009 pkt 3).

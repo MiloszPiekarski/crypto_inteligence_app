@@ -128,7 +128,11 @@ export function KartaAgenta({
     opis?.status === "experimental" || blokTrafnosci(metryki)?.blok.experimental === true;
   const fakty = dowod ? opisaneFakty(dowod.facts) : null;
   return (
-    <article className="karta karta-agenta stos" data-testid={`agent-${nazwa}`}>
+    <article
+      className="karta karta-agenta stos"
+      data-testid={`agent-${nazwa}`}
+      id={`agent-${nazwa}`}
+    >
       <div className="stos-maly">
         <h3>
           {etykietaAgenta(nazwa)}{" "}

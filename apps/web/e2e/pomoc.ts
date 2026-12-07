@@ -18,7 +18,7 @@ export async function scenariusz(nazwa: string): Promise<void> {
 }
 
 export async function zadaniaApi(): Promise<
-  { metoda: string; sciezka: string; cialo?: unknown }[]
+  { metoda: string; sciezka: string; cialo?: unknown; token?: boolean; ip?: string | null }[]
 > {
   return (await fetch(`${ATRAPA}/__zadania`)).json();
 }
@@ -43,6 +43,9 @@ export const WIDOKI: Record<string, Widok> = {
   "laboratorium/page.tsx": { adres: "/laboratorium", scenariusze: ["dane", "blad"] },
   "metody/page.tsx": { adres: "/metody", scenariusze: ["dane", "braki", "pusto", "blad"] },
   "not-found.tsx": { adres: "/nie-ma-takiej-strony", scenariusze: ["dane"] },
+  // E12c: strony konta i czatu (stan bez sesji; stany zalogowane w e2e/ai.spec.ts)
+  "konto/page.tsx": { adres: "/konto", scenariusze: ["dane"] },
+  "zapytaj/page.tsx": { adres: "/zapytaj", scenariusze: ["dane"] },
   // drugi audyt E12b, U9: strona błędu aplikacji i stany ładowania w tych samych kontrolach
   "error.tsx": { adres: "/", scenariusze: ["awaria-widoku"] },
   "loading.tsx": {
@@ -125,7 +128,10 @@ export async function zapiszTekst(page: Page, nazwa: string): Promise<void> {
   const tekst = await page.evaluate(() => {
     const STEROWANIE = "button, a, label, legend, summary, option";
     const ZNACZNIK = "⟦S⟧ ";
-    const baner = (el: Element) => !!el.closest(".baner-porady, [data-testid='baner-porady']");
+    // pominięte: baner porady i tekst wpisany przez użytkownika (pytanie w historii czatu,
+    // `data-tekst-uzytkownika`; E12c): to nie są teksty platformy
+    const baner = (el: Element) =>
+      !!el.closest(".baner-porady, [data-testid='baner-porady'], [data-tekst-uzytkownika]");
     const INTERAKTYWNE = `${STEROWANIE}, input, select, textarea`;
     const linie: string[] = [];
     // teksty sterowania (etykiety przycisków i pól) oznaczone: kontrola języka nie stosuje do
@@ -141,7 +147,7 @@ export async function zapiszTekst(page: Page, nazwa: string): Promise<void> {
       }
     }
     const kopia = document.body.cloneNode(true) as HTMLElement;
-    const usun = `script, style, template, .baner-porady, [data-testid='baner-porady'], ${STEROWANIE}`;
+    const usun = `script, style, template, .baner-porady, [data-testid='baner-porady'], [data-tekst-uzytkownika], ${STEROWANIE}`;
     for (const el of kopia.querySelectorAll(usun)) el.remove();
     const bloki =
       "p, li, td, th, dt, dd, h1, h2, h3, h4, div, figcaption, caption, text, tspan, title, span";
@@ -255,4 +261,26 @@ export async function udzialTekstuNaZrzucie(page: Page, testId: string): Promise
 export async function otworzLaboratorium(page: Page): Promise<void> {
   await page.goto("/laboratorium");
   await expect(page.getByTestId("formularz-strategii")).toHaveAttribute("data-gotowy", "tak");
+}
+
+export const OIDC = "http://127.0.0.1:4020";
+export const BEZ_LOGOWANIA = "http://127.0.0.1:3211";
+export type Osoba = { sub: string; email: string; name: string };
+export const KOZA: Osoba = { sub: "1001", email: "koza.testowa@example.com", name: "Koza Testowa" };
+
+/** Logowanie przez atrapę dostawcy OIDC (G6p2): osoba „wybrana w Google”, przycisk na
+ * stronie Konto, powrót na /konto z sesją. */
+export async function zaloguj(page: Page, kto: Osoba = KOZA): Promise<void> {
+  const odp = await fetch(`${OIDC}/__uzytkownik`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(kto),
+  });
+  expect(odp.status).toBe(200);
+  await page.goto("/konto");
+  await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
+  await page.getByRole("button", { name: "Zaloguj przez Google" }).click();
+  await expect(page).toHaveURL(/\/konto$/);
+  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
+  await expect(page.getByText(kto.email)).toBeVisible();
 }

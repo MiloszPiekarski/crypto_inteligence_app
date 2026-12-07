@@ -7,7 +7,8 @@ jawnie: „kup i trzymaj” jako nazwa strategii odniesienia (F-25; cała linia,
 albo nawiasem, w cudzysłowie) oraz „zbiór zamknięty” (nazwa zbioru testowego modelu ML
 w opisie agenta z API).
 
-    uv run python scripts/web_text_check.py
+    uv run python scripts/web_text_check.py        # widoki E12b (G12p)
+    uv run python scripts/web_text_check.py --ai   # widoki AI i konta E12c (G12p2)
 """
 
 from __future__ import annotations
@@ -43,6 +44,31 @@ REQUIRED = (
     "stan-ladowanie-przeglad",
     "stan-ladowanie-aktywo",
 )
+# E12c (G12p2, `--ai`): widoki AI i konta w stanach z e2e/ai.spec.ts
+REQUIRED_AI = tuple(
+    f"ai-{name}"
+    for name in (
+        "aktywo-niezalogowany",
+        "aktywo-zalogowany",
+        "aktywo-llm-niedostepny",
+        "aktywo-brak",
+        "czat-niezalogowany",
+        "czat-logowanie-wylaczone",
+        "czat-zalogowany",
+        "czat-odmowa",
+        "czat-limit",
+        "czat-llm-niedostepny",
+        "generator-niezalogowany",
+        "generator-podglad",
+        "generator-wynik",
+        "generator-poza-zakresem",
+        "generator-limit",
+        "generator-llm-niedostepny",
+        "konto-niezalogowany",
+        "konto-zalogowany",
+        "konto-logowanie-wylaczone",
+    )
+)
 MIN_LINES = 3
 # „kup i trzymaj” tylko jako nazwa strategii: cała linia, przed dwukropkiem, nawiasem albo
 # w cudzysłowie; „Kup i trzymaj BTC.” jako zdanie nie przechodzi (audyt E12b, nr 6).
@@ -72,9 +98,9 @@ def line_problems(line: str) -> list[str]:
     return found
 
 
-def check(texts: Path) -> list[str]:
+def check(texts: Path, required: tuple[str, ...] = REQUIRED) -> list[str]:
     errors: list[str] = []
-    for name in REQUIRED:
+    for name in required:
         path = texts / f"{name}.txt"
         if not path.is_file():
             errors.append(f"{name}: brak tekstu widoku (uruchom testy Playwright)")
@@ -89,7 +115,7 @@ def check(texts: Path) -> list[str]:
 
 
 def main() -> int:
-    errors = check(TEXTS)
+    errors = check(TEXTS, REQUIRED_AI if "--ai" in sys.argv else REQUIRED)
     for e in errors:
         print(f"FAIL {e}")
     if errors:

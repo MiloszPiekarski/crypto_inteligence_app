@@ -429,6 +429,76 @@
         "title": "Asset",
         "type": "object"
       },
+      "AssetNarrative": {
+        "additionalProperties": false,
+        "description": "Narrator i Adwokat diabła do oceny aktywa (rozszerzenie 07.12.2026, ADR-0009 pkt 6).",
+        "properties": {
+          "as_of": {
+            "description": "chwila opisanej oceny",
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "assessment_id": {
+            "format": "uuid",
+            "title": "Assessment Id",
+            "type": "string"
+          },
+          "asset": {
+            "examples": [
+              "BTC"
+            ],
+            "pattern": "^[A-Z0-9]{2,15}$",
+            "title": "Asset",
+            "type": "string"
+          },
+          "counterpoint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CounterpointBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "disclaimer": {
+            "description": "informacja o braku porady inwestycyjnej (F-37)",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "horizon": {
+            "enum": [
+              "1h",
+              "4h",
+              "1d",
+              "7d"
+            ],
+            "title": "Horizon",
+            "type": "string"
+          },
+          "narrative": {
+            "$ref": "#/components/schemas/NarrativeBlock"
+          },
+          "note": {
+            "description": "skąd pochodzi tekst i jak jest sprawdzany",
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset",
+          "horizon",
+          "assessment_id",
+          "as_of",
+          "narrative",
+          "counterpoint",
+          "note",
+          "disclaimer"
+        ],
+        "title": "AssetNarrative",
+        "type": "object"
+      },
       "Backtest": {
         "additionalProperties": false,
         "description": "Wynik backtestu: przebieg strategii i kup-i-trzymaj z tymi samymi kosztami.",
@@ -1060,6 +1130,149 @@
         "title": "Candle",
         "type": "object"
       },
+      "ChatAnswer": {
+        "additionalProperties": false,
+        "description": "Odpowiedź czatu „Zapytaj rynek” (rozszerzenie 07.12.2026, ADR-0009 pkt 7).",
+        "properties": {
+          "answer": {
+            "description": "tekst odpowiedzi, odmowy albo komunikatu",
+            "title": "Answer",
+            "type": "string"
+          },
+          "disclaimer": {
+            "description": "informacja o braku porady inwestycyjnej (F-37)",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/ChatEvidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "note": {
+            "description": "skąd pochodzi tekst i jak jest sprawdzany",
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "description": "answered: odpowiedź z danych platformy; declined: pytanie poza zakresem (porada, aktywo spoza listy, temat niezwiązany); unavailable: funkcja AI niedostępna albo odpowiedź nie przeszła kontroli",
+            "enum": [
+              "answered",
+              "declined",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "steps": {
+            "description": "wywołane narzędzia, w kolejności",
+            "items": {
+              "$ref": "#/components/schemas/ChatStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "answer",
+          "evidence",
+          "steps",
+          "note",
+          "disclaimer"
+        ],
+        "title": "ChatAnswer",
+        "type": "object"
+      },
+      "ChatEvidence": {
+        "additionalProperties": false,
+        "description": "Dowód agenta, na którym opiera się odpowiedź (łącze do dowodów aktywa).",
+        "properties": {
+          "agent": {
+            "description": "agent (nazwa do pokazania)",
+            "title": "Agent",
+            "type": "string"
+          },
+          "asset": {
+            "examples": [
+              "BTC"
+            ],
+            "pattern": "^[A-Z0-9]{2,15}$",
+            "title": "Asset",
+            "type": "string"
+          },
+          "evidence_id": {
+            "format": "uuid",
+            "title": "Evidence Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "evidence_id",
+          "agent",
+          "asset"
+        ],
+        "title": "ChatEvidence",
+        "type": "object"
+      },
+      "ChatQuestion": {
+        "additionalProperties": false,
+        "description": "Pytanie do czatu „Zapytaj rynek” (bez danych osobowych; pytanie nie jest zapisywane).",
+        "properties": {
+          "question": {
+            "description": "pytanie po polsku",
+            "maxLength": 500,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "ChatQuestion",
+        "type": "object"
+      },
+      "ChatStep": {
+        "additionalProperties": false,
+        "description": "Krok agenta czatu: wywołane narzędzie tylko do odczytu i jego argumenty.",
+        "properties": {
+          "args": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "argumenty wywołania (np. symbol aktywa)",
+            "title": "Args",
+            "type": "object"
+          },
+          "label": {
+            "description": "nazwa narzędzia do pokazania",
+            "title": "Label",
+            "type": "string"
+          },
+          "ok": {
+            "description": "false: narzędzie nie zwróciło danych",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "tool": {
+            "description": "nazwa narzędzia, np. ocena_aktywa",
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "label",
+          "args",
+          "ok"
+        ],
+        "title": "ChatStep",
+        "type": "object"
+      },
       "Costs": {
         "additionalProperties": false,
         "description": "Model kosztów ścieżki pracy: prowizja taker i stały poślizg, na każde wypełnienie.",
@@ -1082,6 +1295,73 @@
           }
         },
         "title": "Costs",
+        "type": "object"
+      },
+      "CounterpointBlock": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/CounterpointContent"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "model": {
+            "description": "identyfikator modelu albo `szablon`",
+            "title": "Model",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "rola i wersja promptu, np. narrator/v1",
+            "title": "Prompt",
+            "type": "string"
+          },
+          "source": {
+            "description": "llm: tekst modelu językowego po walidatorze liczb i nazw aktywów; template: szablon platformy (model wyłączony, niedostępny albo tekst odrzucony)",
+            "enum": [
+              "llm",
+              "template"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "model",
+          "prompt",
+          "generated_at",
+          "content"
+        ],
+        "title": "CounterpointBlock",
+        "type": "object"
+      },
+      "CounterpointContent": {
+        "additionalProperties": false,
+        "properties": {
+          "argument": {
+            "title": "Argument",
+            "type": "string"
+          },
+          "evidence": {
+            "description": "dowody agentów",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Evidence",
+            "type": "array"
+          }
+        },
+        "required": [
+          "argument",
+          "evidence"
+        ],
+        "title": "CounterpointContent",
         "type": "object"
       },
       "Disagreement": {
@@ -1357,6 +1637,95 @@
         "title": "Evidence",
         "type": "object"
       },
+      "ForecastExplanation": {
+        "additionalProperties": false,
+        "description": "„Dlaczego?”: wyjaśnienie prognozy modelu `ml_forecaster` (SHAP, rozszerzenie E8).",
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "asset": {
+            "examples": [
+              "BTC"
+            ],
+            "pattern": "^[A-Z0-9]{2,15}$",
+            "title": "Asset",
+            "type": "string"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/ShapPart"
+          },
+          "disclaimer": {
+            "description": "informacja o braku porady inwestycyjnej (F-37)",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "evidence_id": {
+            "format": "uuid",
+            "title": "Evidence Id",
+            "type": "string"
+          },
+          "horizon": {
+            "enum": [
+              "1h",
+              "4h",
+              "1d",
+              "7d"
+            ],
+            "title": "Horizon",
+            "type": "string"
+          },
+          "median": {
+            "$ref": "#/components/schemas/ShapPart"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "note": {
+            "description": "jak czytać wyjaśnienie i jego ograniczenia",
+            "title": "Note",
+            "type": "string"
+          },
+          "p_up": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "szansa wzrostu po kalibracji (z dowodu)",
+            "title": "P Up"
+          }
+        },
+        "required": [
+          "asset",
+          "horizon",
+          "as_of",
+          "evidence_id",
+          "model_version",
+          "p_up",
+          "direction",
+          "median",
+          "note",
+          "disclaimer"
+        ],
+        "title": "ForecastExplanation",
+        "type": "object"
+      },
       "Health": {
         "additionalProperties": false,
         "properties": {
@@ -1527,6 +1896,32 @@
           "disclaimer"
         ],
         "title": "MarketOverview",
+        "type": "object"
+      },
+      "Me": {
+        "additionalProperties": false,
+        "description": "Konto zalogowanego użytkownika (rola z bazy, nie z tokena; ADR-0004 pkt 3).",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "pro_tester",
+              "admin"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "created_at"
+        ],
+        "title": "Me",
         "type": "object"
       },
       "Message": {
@@ -1709,6 +2104,121 @@
           "by_regime"
         ],
         "title": "MetricsBlock",
+        "type": "object"
+      },
+      "NarrativeBlock": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/NarrativeContent"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "model": {
+            "description": "identyfikator modelu albo `szablon`",
+            "title": "Model",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "rola i wersja promptu, np. narrator/v1",
+            "title": "Prompt",
+            "type": "string"
+          },
+          "source": {
+            "description": "llm: tekst modelu językowego po walidatorze liczb i nazw aktywów; template: szablon platformy (model wyłączony, niedostępny albo tekst odrzucony)",
+            "enum": [
+              "llm",
+              "template"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "model",
+          "prompt",
+          "generated_at",
+          "content"
+        ],
+        "title": "NarrativeBlock",
+        "type": "object"
+      },
+      "NarrativeContent": {
+        "additionalProperties": false,
+        "properties": {
+          "confidence_text": {
+            "title": "Confidence Text",
+            "type": "string"
+          },
+          "drivers": {
+            "items": {
+              "$ref": "#/components/schemas/NarrativeDriver"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Drivers",
+            "type": "array"
+          },
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "invalidation": {
+            "title": "Invalidation",
+            "type": "string"
+          },
+          "risks": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Risks",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "headline",
+          "summary",
+          "drivers",
+          "risks",
+          "invalidation",
+          "confidence_text"
+        ],
+        "title": "NarrativeContent",
+        "type": "object"
+      },
+      "NarrativeDriver": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "description": "dowody agentów",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Evidence",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "evidence"
+        ],
+        "title": "NarrativeDriver",
         "type": "object"
       },
       "OverviewAssessment": {
@@ -2151,6 +2661,347 @@
           "text"
         ],
         "title": "RiskReason",
+        "type": "object"
+      },
+      "SavedStrategy": {
+        "additionalProperties": false,
+        "properties": {
+          "costs": {
+            "$ref": "#/components/schemas/Costs"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "description": "nazwa strategii (bez znaków sterujących)",
+            "examples": [
+              "Przecięcie EMA 20/50"
+            ],
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Name",
+            "type": "string"
+          },
+          "strategy": {
+            "discriminator": {
+              "mapping": {
+                "assessment_threshold": "#/components/schemas/AssessmentThreshold",
+                "buy_and_hold": "#/components/schemas/BuyAndHold",
+                "ema_cross": "#/components/schemas/EmaCross"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BuyAndHold"
+              },
+              {
+                "$ref": "#/components/schemas/EmaCross"
+              },
+              {
+                "$ref": "#/components/schemas/AssessmentThreshold"
+              }
+            ],
+            "title": "Strategy"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "strategy",
+          "costs",
+          "created_at"
+        ],
+        "title": "SavedStrategy",
+        "type": "object"
+      },
+      "SavedStrategyInput": {
+        "additionalProperties": false,
+        "description": "Strategia do zapisania na koncie: konfiguracja i koszty jak w `POST /v1/backtests`.",
+        "properties": {
+          "costs": {
+            "$ref": "#/components/schemas/Costs"
+          },
+          "name": {
+            "description": "nazwa strategii (bez znaków sterujących)",
+            "examples": [
+              "Przecięcie EMA 20/50"
+            ],
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Name",
+            "type": "string"
+          },
+          "strategy": {
+            "discriminator": {
+              "mapping": {
+                "assessment_threshold": "#/components/schemas/AssessmentThreshold",
+                "buy_and_hold": "#/components/schemas/BuyAndHold",
+                "ema_cross": "#/components/schemas/EmaCross"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BuyAndHold"
+              },
+              {
+                "$ref": "#/components/schemas/EmaCross"
+              },
+              {
+                "$ref": "#/components/schemas/AssessmentThreshold"
+              }
+            ],
+            "title": "Strategy"
+          }
+        },
+        "required": [
+          "name",
+          "strategy"
+        ],
+        "title": "SavedStrategyInput",
+        "type": "object"
+      },
+      "SavedStrategyList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SavedStrategy"
+            },
+            "maxItems": 50,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SavedStrategyList",
+        "type": "object"
+      },
+      "ShapContribution": {
+        "additionalProperties": false,
+        "description": "Udział jednej cechy w wyniku modelu (wartość Shapleya, TreeSHAP).",
+        "properties": {
+          "contribution": {
+            "description": "udział w przestrzeni wyjaśnienia (`space`)",
+            "title": "Contribution",
+            "type": "number"
+          },
+          "description": {
+            "description": "wzór cechy z definicji fs-1p",
+            "title": "Description",
+            "type": "string"
+          },
+          "feature": {
+            "description": "nazwa cechy fs-1p",
+            "pattern": "^[a-z][a-z0-9_]{0,40}$",
+            "title": "Feature",
+            "type": "string"
+          },
+          "rank": {
+            "description": "miejsce według |udziału| (1 = największy)",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Rank",
+            "type": "integer"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wartość cechy w chwili `as_of`; null = brak",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "rank",
+          "feature",
+          "description",
+          "contribution",
+          "value"
+        ],
+        "title": "ShapContribution",
+        "type": "object"
+      },
+      "ShapPart": {
+        "additionalProperties": false,
+        "description": "Wyjaśnienie jednego wyniku modelu: base + suma `top` + `rest` = `output`.",
+        "properties": {
+          "base": {
+            "description": "wartość bazowa (średni wynik modelu na danych uczących)",
+            "title": "Base",
+            "type": "number"
+          },
+          "output": {
+            "description": "wynik modelu w przestrzeni `space`",
+            "title": "Output",
+            "type": "number"
+          },
+          "rest": {
+            "description": "suma udziałów cech spoza top 5",
+            "title": "Rest",
+            "type": "number"
+          },
+          "space": {
+            "description": "`logit`: logit kierunku przed kalibracją izotoniczną; `log_return`: mediana zwrotu logarytmicznego 24 h przed korektą przedziałów",
+            "enum": [
+              "logit",
+              "log_return"
+            ],
+            "title": "Space",
+            "type": "string"
+          },
+          "top": {
+            "items": {
+              "$ref": "#/components/schemas/ShapContribution"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Top",
+            "type": "array"
+          }
+        },
+        "required": [
+          "space",
+          "base",
+          "output",
+          "rest",
+          "top"
+        ],
+        "title": "ShapPart",
+        "type": "object"
+      },
+      "StrategyDraftAnswer": {
+        "additionalProperties": false,
+        "description": "Podgląd konfiguracji backtestu z generatora strategii (ADR-0009 pkt 8). Backtest\nuruchamia dopiero użytkownik: `POST /v1/backtests` z polem `request`.",
+        "properties": {
+          "defaults": {
+            "description": "pola z wartością domyślną (zdanie ich nie podaje), np. costs.taker_fee",
+            "items": {
+              "type": "string"
+            },
+            "title": "Defaults",
+            "type": "array"
+          },
+          "disclaimer": {
+            "description": "informacja o braku porady inwestycyjnej (F-37)",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "invalid_fields": {
+            "description": "pola poza zakresem (status invalid)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Invalid Fields",
+            "type": "array"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "stały tekst odmowy albo komunikatu (bez podglądu)",
+            "title": "Message"
+          },
+          "note": {
+            "description": "skąd pochodzi konfiguracja i jak jest sprawdzana",
+            "title": "Note",
+            "type": "string"
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BacktestRequest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "konfiguracja backtestu E11 (ciało `POST /v1/backtests`), gdy status ready"
+          },
+          "status": {
+            "description": "ready: konfiguracja E11 do podglądu; declined: zdanie poza zakresem generatora (porada, inna strategia, aktywo spoza listy); invalid: parametry ze zdania poza zakresami E11; unavailable: funkcja AI niedostępna albo szkic nie przeszedł kontroli",
+            "enum": [
+              "ready",
+              "declined",
+              "invalid",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "message",
+          "request",
+          "defaults",
+          "invalid_fields",
+          "note",
+          "disclaimer"
+        ],
+        "title": "StrategyDraftAnswer",
+        "type": "object"
+      },
+      "StrategySentence": {
+        "additionalProperties": false,
+        "description": "Opis strategii po polsku dla generatora (bez danych osobowych; zdanie nie jest\nzapisywane).",
+        "properties": {
+          "sentence": {
+            "description": "opis strategii, np. „przecięcie EMA 9/21 na ETH ze stop lossem 4%”",
+            "maxLength": 400,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Sentence",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sentence"
+        ],
+        "title": "StrategySentence",
+        "type": "object"
+      },
+      "Watchlist": {
+        "additionalProperties": false,
+        "description": "Obserwowane aktywa w kolejności użytkownika (bez powtórzeń).",
+        "properties": {
+          "assets": {
+            "description": "publiczne identyfikatory aktywów (`/v1/assets`)",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Assets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "assets"
+        ],
+        "title": "Watchlist",
         "type": "object"
       }
     }
@@ -2772,6 +3623,75 @@
         ]
       }
     },
+    "/v1/assets/{asset_id}/explanation": {
+      "get": {
+        "description": "„Dlaczego?”: które cechy najbardziej przesunęły prognozę 24 h modelu `ml_forecaster`\n(top 5 wartości Shapleya dla kierunku i mediany zwrotu), z aktualnego dowodu.\n\nWyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).",
+        "operationId": "getExplanation",
+        "parameters": [
+          {
+            "description": "publiczny identyfikator aktywa",
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "description": "publiczny identyfikator aktywa",
+              "examples": [
+                "2aa59170-4043-1bce-2e3f-7dec46717990"
+              ],
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForecastExplanation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Wyjaśnienie prognozy modelu ML (SHAP)",
+        "tags": [
+          "analysis"
+        ]
+      }
+    },
     "/v1/assets/{asset_id}/indicators": {
       "get": {
         "description": "EMA 20 i 50, wstęgi Bollingera (20, 2) i RSI 14 dla ostatnich świec, od najnowszej.\n\nTe same wzory co cechy `fs-1p` (E5), liczone na świecach wybranego interwału; po luce\nw świecach wskaźniki startują od nowa, a wartość przed końcem okna to null.",
@@ -2871,9 +3791,78 @@
         ]
       }
     },
+    "/v1/assets/{asset_id}/narrative": {
+      "get": {
+        "description": "Opis ostatniej oceny aktywa (Narrator) i najmocniejszy kontrargument (Adwokat diabła),\nz odnośnikami do dowodów agentów. Tekst modelu językowego albo szablonu platformy (pole\n`source`), sprawdzony walidatorem liczb i nazw aktywów.\n\nWyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).",
+        "operationId": "getNarrative",
+        "parameters": [
+          {
+            "description": "publiczny identyfikator aktywa",
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "description": "publiczny identyfikator aktywa",
+              "examples": [
+                "2aa59170-4043-1bce-2e3f-7dec46717990"
+              ],
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetNarrative"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Narracja i kontrargument do oceny aktywa",
+        "tags": [
+          "analysis"
+        ]
+      }
+    },
     "/v1/backtests": {
       "post": {
-        "description": "Backtest strategii (kup i trzymaj, przecięcie EMA z opcjonalnym SL/TP, próg oceny\nłącznej E9) na świecach 1 h aktywa: decyzja na zamknięciu świecy, wykonanie na otwarciu\nnastępnej, koszty: prowizja i stały poślizg. Najwyżej 2 backtesty naraz (kolejne: 503\nz `Retry-After`), limit czasu 10 s. Wynik historyczny w formie informacyjnej; to nie\njest porada inwestycyjna.",
+        "description": "Backtest strategii (kup i trzymaj, przecięcie EMA z opcjonalnym SL/TP, próg oceny\nłącznej E9) na świecach 1 h aktywa: decyzja na zamknięciu świecy, wykonanie na otwarciu\nnastępnej, koszty: prowizja i stały poślizg. Najwyżej 2 backtesty naraz (kolejne: 503\nz `Retry-After`), limit czasu 10 s, limit liczby zapytań na godzinę per IP i (z tokenem)\nper użytkownik: 429 z `Retry-After`, nagłówki `RateLimit-Policy` i `RateLimit`. Wynik\nhistoryczny w formie informacyjnej; to nie jest porada inwestycyjna.",
         "operationId": "runBacktest",
         "requestBody": {
           "content": {
@@ -2906,6 +3895,16 @@
             },
             "description": "Niepoprawne zapytanie"
           },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
           "404": {
             "content": {
               "application/problem+json": {
@@ -2936,6 +3935,16 @@
             },
             "description": "Niepoprawne parametry zapytania"
           },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
           "503": {
             "content": {
               "application/problem+json": {
@@ -2950,6 +3959,88 @@
         "summary": "Backtest strategii",
         "tags": [
           "backtest"
+        ]
+      }
+    },
+    "/v1/chat": {
+      "post": {
+        "description": "Odpowiedź na pytanie o rynek z danych platformy (tylko dla zalogowanych, z limitem\ndziennym). Do modelu trafia wyłącznie treść pytania, bez danych konta. Nie wpisuj danych\nosobowych.\n\nWyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).",
+        "operationId": "askMarket",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatQuestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Czat „Zapytaj rynek”",
+        "tags": [
+          "chat"
         ]
       }
     },
@@ -3006,6 +4097,728 @@
           "market"
         ]
       }
+    },
+    "/v1/me": {
+      "delete": {
+        "description": "Usuwa konto zalogowanego użytkownika razem z sesjami, kontami logowania, obserwowanymi\ni zapisanymi strategiami. Wymaga świeżej sesji (zalogowanie najwyżej dobę temu, inaczej\n403); konto z historią bota nie jest usuwane (409).",
+        "operationId": "deleteMe",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Konflikt"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Usunięcie konta i wszystkich danych użytkownika",
+        "tags": [
+          "account"
+        ]
+      },
+      "get": {
+        "description": "Profil zalogowanego użytkownika (rola i data założenia; bez e-maila i nazwy). Pierwsze\nzapytanie po zalogowaniu zakłada profil.",
+        "operationId": "getMe",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Konto zalogowanego użytkownika",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/v1/me/strategies": {
+      "get": {
+        "description": "Strategie zapisane przez zalogowanego użytkownika (definicja w formacie backtestu E11).",
+        "operationId": "listStrategies",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedStrategyList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Zapisane strategie",
+        "tags": [
+          "account"
+        ]
+      },
+      "post": {
+        "description": "Zapisuje strategię po walidacji jak zapytanie backtestu (te same reguły); nagłówek\n`Location` wskazuje zapisany zasób.",
+        "operationId": "createStrategy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedStrategyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedStrategy"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Konflikt"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Zapisanie strategii (najwyżej 50 na konto)",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/v1/me/strategies/{strategy_id}": {
+      "delete": {
+        "description": "Usuwa zapisaną strategię użytkownika.",
+        "operationId": "deleteStrategy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Usunięcie zapisanej strategii",
+        "tags": [
+          "account"
+        ]
+      },
+      "get": {
+        "description": "Jedna zapisana strategia; strategia innego użytkownika daje 404, jak nieistniejąca.",
+        "operationId": "getStrategy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedStrategy"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Zapisana strategia",
+        "tags": [
+          "account"
+        ]
+      },
+      "put": {
+        "description": "Zmienia nazwę i definicję zapisanej strategii (walidacja jak przy zapisie).",
+        "operationId": "putStrategy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedStrategyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedStrategy"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Zmiana zapisanej strategii",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/v1/me/watchlist": {
+      "get": {
+        "description": "Lista obserwowanych aktywów zalogowanego użytkownika (identyfikatory publiczne).",
+        "operationId": "getWatchlist",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Watchlist"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Obserwowane aktywa",
+        "tags": [
+          "account"
+        ]
+      },
+      "put": {
+        "description": "Zastępuje całą listę obserwowanych aktywów; nieznane aktywo daje 422 i nic nie\nzmienia.",
+        "operationId": "putWatchlist",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Watchlist"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Watchlist"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Zastąpienie listy obserwowanych aktywów (najwyżej 20)",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/v1/strategy-drafts": {
+      "post": {
+        "description": "Zdanie po polsku → konfiguracja backtestu E11 do podglądu (tylko dla zalogowanych,\nz limitem dziennym). Backtest nie jest uruchamiany: uruchamia go użytkownik przez\n`POST /v1/backtests` z polem `request`. Nie wpisuj danych osobowych.\n\nWyniki w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).",
+        "operationId": "draftStrategy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategySentence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyDraftAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Generator strategii (podgląd konfiguracji backtestu)",
+        "tags": [
+          "backtest"
+        ]
+      }
     }
   },
   "servers": [
@@ -3030,6 +4843,14 @@
     {
       "description": "Backtest strategii na danych historycznych (E11)",
       "name": "backtest"
+    },
+    {
+      "description": "Konto: obserwowane, strategie (G6p2)",
+      "name": "account"
+    },
+    {
+      "description": "Czat „Zapytaj rynek” dla zalogowanych (G10p)",
+      "name": "chat"
     }
   ]
 }

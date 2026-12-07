@@ -49,6 +49,7 @@ from goatcash.agents.api import PostgresAnalysisReader
 from goatcash.backtest.api import PostgresBacktestData
 from goatcash.fusion.api import PostgresAssessmentReader
 from goatcash.http_api.app import create_app
+from goatcash.llm.api import PostgresNarrativeStore
 from goatcash.marketdata.api import PostgresReader, asset_public_id
 
 pytestmark = pytest.mark.db
@@ -269,6 +270,7 @@ def pg_schema(api_url: str) -> Any:
             PostgresReader.from_url(api_url, QUOTE),
             analysis_reader=PostgresAnalysisReader.from_url(api_url),
             assessment_reader=PostgresAssessmentReader.from_url(api_url),
+            narrative_reader=PostgresNarrativeStore.from_url(api_url, read_only=True),
             backtest_data=PostgresBacktestData.from_url(api_url),
             clock=clock,
         )
@@ -277,7 +279,15 @@ def pg_schema(api_url: str) -> Any:
 
 # Schemat leniwy nie przejmuje filtrów schematu z fixture: wykluczenie E7 i E9 jeszcze raz.
 _lazy: Any = schemathesis.pytest.from_fixture("pg_schema")
-lazy_schema: Any = _lazy.exclude(operation_id=sorted(LATER_STAGES))
+# Operacje konta (`/v1/me*`, tag `account`) wymagają tokenu: Schemathesis z weryfikatorem JWT
+# i magazynem kont w `test_api_schemathesis.py`, a zapis kont na Postgresie w
+# `test_api_account_db.py` (konto `goatcash_users`); tu tylko odczyt danych rynkowych. Czat
+# i generator (G10p) też wymagają tokenu i nie czytają bazy wprost (narzędzia przez czytnik).
+lazy_schema: Any = (
+    _lazy.exclude(operation_id=sorted(LATER_STAGES))
+    .exclude(tag="account")
+    .exclude(operation_id=["askMarket", "draftStrategy"])
+)
 
 
 @lazy_schema.parametrize()  # pyright: ignore[reportUntypedFunctionDecorator]

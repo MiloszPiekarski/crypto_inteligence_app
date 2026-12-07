@@ -11,7 +11,7 @@ Forecast Ledger, calibration and self-learning within hard limits, and, in later
 trading bot with gradually increasing autonomy.
 
 > **Status:** stages **E0–E12** are complete (gates G0–G3 and thesis gates G4p, G5p, G6p, G7p, G8p, G9p, G11p and G12p passed;
-> E10, E10a and E11a are deferred to the product track:
+> E10 (except the part in the 07.12.2026 extension), E10a and E11a are deferred to the product track:
 > accounts and tools; repository, CI and secrets; architecture, data model and contracts;
 > staging infrastructure rebuildable from scratch, with backups and alerts; market data: 1 h
 > candles from OKX and Bybit for 20 pairs since 2023-01-01, data quality checks, gap detector
@@ -51,8 +51,11 @@ trading bot with gradually increasing autonomy.
 > Brier over time, comparison with baselines), in Polish, with the “not investment advice”
 > notice on every view; checked with Vitest, Playwright (4 key tasks and the backtest), axe
 > and checks of the notice and of the wording. The 3-person user test is deferred to the
-> product track (owner decision 05.12.2026). Overall: **thesis track complete** (all stages of the
-> work order, ADR-0008).
+> product track (owner decision 05.12.2026). Stages 1–9 of the work order are complete; since
+> 07.12.2026 the thesis track is being **extended** with visible AI and sign-in (ADR-0008
+> “Zmiany”, ADR-0009): SHAP “why?”, Google sign-in, Narrator and devil's advocate, the
+> “Ask the market” chat and a strategy generator (gates G8p2, G6p2, G10p, G12p2); SHAP
+> “why?” is done (G8p2 passed 07.12.2026). Next stage: **E6+** (Google sign-in and account).
 > Every stage ends with
 > a quality gate that is checked automatically. Current state: `docs/stan-pracy.md`.
 

@@ -11,7 +11,7 @@ w Forecast Ledger, kalibracja i samouczenie z twardymi granicami, a w dalszych e
 bot handlowy w trybach o rosnącej autonomii.
 
 > **Status:** etapy **E0–E12** zakończone (bramki G0–G3 i bramki pracy G4p, G5p, G6p, G7p, G8p, G9p, G11p i G12p zaliczone;
-> E10, E10a i E11a odłożone do ścieżki produktu:
+> E10 (poza częścią z rozszerzenia 07.12.2026), E10a i E11a odłożone do ścieżki produktu:
 > konta i narzędzia; repozytorium, CI i sekrety; architektura, model danych i kontrakty;
 > infrastruktura staging odtwarzalna od zera, z kopiami i alertami; dane rynkowe: świece 1 h
 > z OKX i Bybit dla 20 par od 2023-01-01, kontrola jakości, detektor luk i cena
@@ -51,8 +51,12 @@ bot handlowy w trybach o rosnącej autonomii.
 > Brier w czasie, porównanie z punktami odniesienia), po polsku, z informacją „to nie jest
 > porada inwestycyjna” na każdym widoku; sprawdzony testami Vitest, Playwright (4 zadania
 > kluczowe i backtest), axe oraz kontrolą banera i języka. Test z 3 osobami przeniesiony do
-> ścieżki produktu (decyzja właściciela 05.12.2026). Stan: **ścieżka pracy zakończona** (wszystkie
-> etapy z tabeli „Kolejność prac”, ADR-0008). Każdy etap kończy się
+> ścieżki produktu (decyzja właściciela 05.12.2026). Etapy 1–9 z tabeli „Kolejność prac”
+> są zakończone; od 07.12.2026 trwa **rozszerzenie ścieżki pracy** o AI na pokaz i logowanie
+> (ADR-0008 „Zmiany”, ADR-0009): SHAP „Dlaczego?”, logowanie Google, Narrator i Adwokat
+> diabła, czat „Zapytaj rynek”, generator strategii (bramki G8p2, G6p2, G10p, G12p2); SHAP
+> „Dlaczego?” jest gotowy (G8p2 zaliczona 07.12.2026). Następny etap: **E6+** (logowanie
+> Google i konto). Każdy etap kończy się
 > bramką jakości sprawdzaną automatycznie. Bieżący stan: `docs/stan-pracy.md`.
 
 ## Struktura

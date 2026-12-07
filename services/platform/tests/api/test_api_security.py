@@ -150,9 +150,16 @@ def test_cors_preflight_rejects_writes(method: str) -> None:
     assert_security_headers(response)
 
 
+# Ścieżki z zapisem tylko dla zalogowanych (G6p2, G10p): wymagają nagłówka `Authorization`,
+# którego CORS nie przepuszcza (allow_headers tylko Content-Type), więc panel woła je z serwera
+# `web`, nie z przeglądarki; bez tokena 401 (test_api_account, test_api_chat, test_api_generator).
+AUTH_ONLY_WRITES = ("/v1/me", "/v1/chat", "/v1/strategy-drafts")
+
+
 def test_cors_post_allowed_but_only_backtests_has_post() -> None:
     """CORS w Starlette dotyczy całej aplikacji: zapytanie wstępne POST przechodzi dla każdej
-    ścieżki, ale POST istnieje tylko dla `/v1/backtests` (reszta: 405)."""
+    ścieżki, ale metody inne niż GET ma tylko `/v1/backtests` (anonimowo) i ścieżki tylko dla
+    zalogowanych (`AUTH_ONLY_WRITES`); reszta: 405."""
     response = request(
         "OPTIONS",
         "/v1/assets",
@@ -162,9 +169,20 @@ def test_cors_post_allowed_but_only_backtests_has_post() -> None:
     spec: dict[str, Any] = create_app(reader()).openapi()
     paths: dict[str, dict[str, Any]] = spec["paths"]
     posts = sorted(p for p, ops in paths.items() if set(ops) - {"get"})
-    assert posts == ["/v1/backtests"]
+    assert [p for p in posts if not p.startswith(AUTH_ONLY_WRITES)] == ["/v1/backtests"]
     assert set(spec["paths"]["/v1/backtests"]) == {"post"}
     assert request("POST", "/v1/assets").status_code == 405
+    # Authorization nie przechodzi przez CORS, więc przeglądarka nie wyśle tokena do tych ścieżek
+    response = request(
+        "OPTIONS",
+        "/v1/chat",
+        headers={
+            "Origin": APP_ORIGIN,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "authorization",
+        },
+    )
+    assert response.status_code == 400
 
 
 def test_cors_preflight_rejects_custom_headers() -> None:

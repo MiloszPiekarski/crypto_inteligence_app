@@ -18,7 +18,9 @@ endpoint E6, E7, E9, E11 i E12b jest w teście (`test_covers_all_operations`).
 from __future__ import annotations
 
 from typing import Any
+from uuid import uuid4
 
+import auth_data as ad
 from api_data import (
     LATER_STAGES,
     analysis,
@@ -26,26 +28,70 @@ from api_data import (
     backtest_data,
     clock,
     conformance_schema,
+    narratives,
     reader,
     validate,
 )
 from hypothesis import HealthCheck, settings
+from test_api_chat import MemoryLimits
 
 from goatcash.http_api.app import create_app
+from goatcash.http_api.chat import new_chat
+from goatcash.http_api.generator import new_generator
+from goatcash.llm.api import Gateway, MemoryGuard, load_config
 
+KEYS = ad.Keys("k1")
+ACCOUNTS = ad.store()
 APP = create_app(
     reader(),
     analysis_reader=analysis(),
     assessment_reader=assessments(),
     backtest_data=backtest_data(),
+    narrative_reader=narratives(),
     clock=clock,
+    verifier=ad.verifier(ad.JwksSource([KEYS])),
+    accounts=ACCOUNTS,
+    # Czat i generator (G10p) bez dostawcy modelu: ścieżka „funkcja AI chwilowo niedostępna”
+    # (ADR-0009 pkt 13) i walidacja wejścia; odpowiedzi modelu: test_api_chat, test_api_generator.
+    ratelimit=MemoryLimits(),
+    chat_agent=new_chat(Gateway(None, load_config(), MemoryGuard(), clock=clock)),
+    generator_agent=new_generator(Gateway(None, load_config(), MemoryGuard(), clock=clock)),
 )
 E6_OPERATIONS = {"getHealth", "listAssets", "getAsset", "listCandles", "getMarketOverview"}
 E7_OPERATIONS = {"listEvidence", "listAgents", "getAgentMetrics"}
 E9_OPERATIONS = {"getAssessment"}
 E11_OPERATIONS = {"runBacktest"}
 E12_OPERATIONS = {"listIndicators"}
-ALL = E6_OPERATIONS | E7_OPERATIONS | E9_OPERATIONS | E11_OPERATIONS | E12_OPERATIONS
+# Rozszerzenie 07.12.2026 (E8+, G8p2): wyjaśnienie prognozy SHAP.
+E8_EXTENSION = {"getExplanation"}
+# Rozszerzenie 07.12.2026 (G6p2): konto. Każdy przypadek dostaje token nowego użytkownika
+# (`with_token`), więc usunięcie konta w jednym przypadku nie zmienia innych; przypadki bez
+# tokena i ze złym tokenem są w test_api_account.py i test_api_auth_jwt.py.
+E6_ACCOUNT = {
+    "getMe",
+    "deleteMe",
+    "getWatchlist",
+    "putWatchlist",
+    "listStrategies",
+    "createStrategy",
+    "getStrategy",
+    "putStrategy",
+    "deleteStrategy",
+}
+# Rozszerzenie 07.12.2026 (G10p): narracja i kontrargument do oceny.
+E10_EXTENSION = {"getNarrative", "askMarket", "draftStrategy"}
+# Ścieżki tylko dla zalogowanych (token świeżego użytkownika w każdym przypadku).
+AUTH_PATHS = ("/v1/me", "/v1/chat", "/v1/strategy-drafts")
+ALL = (
+    E6_OPERATIONS
+    | E7_OPERATIONS
+    | E9_OPERATIONS
+    | E11_OPERATIONS
+    | E12_OPERATIONS
+    | E8_EXTENSION
+    | E6_ACCOUNT
+    | E10_EXTENSION
+)
 schema = conformance_schema(APP)
 
 
@@ -56,7 +102,16 @@ schema = conformance_schema(APP)
     suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much],
 )
 def test_api_conforms_to_openapi(case: Any) -> None:
-    validate(case)
+    validate(with_token(case))
+
+
+def with_token(case: Any) -> Any:
+    """Konto, czat i generator: ważny token świeżego użytkownika z magazynu w pamięci."""
+    if str(case.path).startswith(AUTH_PATHS):
+        user = f"u-st-{uuid4().hex[:12]}"
+        ACCOUNTS.users.add(user)
+        case.headers = {**(case.headers or {}), **ad.bearer(ad.token(KEYS, user))}
+    return case
 
 
 def test_covers_all_operations() -> None:
