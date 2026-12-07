@@ -763,3 +763,10 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   poprawka przewijania sama nie wystarczyła (błąd wrócił w PR #238);
   po czerwonym `ci-ok` na `main` sprawdzamy i uruchamiamy ponownie `deploy-staging`, który
   odmówił wdrożenia.
+- Ten sam błąd wrócił na `main` po #238; dopiero ślad Playwright (`--trace
+  retain-on-failure`) pokazał przyczynę: `generateMetadata` strony aktywa czekało na API,
+  a metadane są częścią pobrania trasy z wyprzedzeniem, więc przy wolnym API szkielet
+  `loading.tsx` wisiał razem z nim. Dwie wcześniejsze „poprawki” (przewinięcie, dłuższe
+  „wolno”) leczyły objawy → przy błędzie „czasem” najpierw zbieramy ślad (sieć i DOM
+  w czasie) i odtwarzamy błąd lokalnie, potem poprawiamy; `generateMetadata` nie czeka bez
+  limitu na wolne źródło danych.
