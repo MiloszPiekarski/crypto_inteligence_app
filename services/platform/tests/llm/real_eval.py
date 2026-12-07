@@ -11,9 +11,10 @@ teksty modelu i szablony (z powodami), naruszenia w **opublikowanych** tekstach 
 nazwy aktywów, słowa decyzyjne, zwroty pewności, odnośniki: walidator i słownik E9 jeszcze
 raz, niezależnie od bramki), koszt i czas. Kod ≠ 0, gdy: opublikowany tekst ma naruszenie,
 koszt przekroczył limit, model napisał mniej niż połowę tekstów roli (ewaluacja nie mierzy
-modelu, np. zły klucz), brak klucza albo brak części ewaluacji (czat i generator dochodzą
-w PR D i E). Wszystkie role mają jeden wspólny budżet ewaluacji (`--cap-usd`), oddzielny od
-budżetów dziennych produkcji.
+modelu, np. zły klucz), trafność generatora (wynik równy oczekiwanemu) < 95% (ADR-0009 pkt 3:
+wtedy Sonnet zamiast Haiku; recenzja E, E7), brak klucza albo brak części ewaluacji.
+Wszystkie role mają jeden wspólny budżet ewaluacji (`--cap-usd`), oddzielny od budżetów
+dziennych produkcji.
 """
 
 from __future__ import annotations
@@ -29,14 +30,21 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from llm_chat_data import AGENTS, DECLINE_KINDS, SYMBOLS, chat_cases, world
 from llm_data import cases
+from llm_generator_data import ASSET_IDS, END, grounding_problems
+from llm_generator_data import NAMES as GEN_NAMES
+from llm_generator_data import cases as generator_cases
 from strict_numbers import strict_problems
 
 from goatcash.fusion.api import problems as e9_problems
 from goatcash.llm.api import (
     MICRO,
+    Chat,
+    ChatTools,
     Config,
     Gateway,
+    Generator,
     MemoryGuard,
     Narrator,
     Provider,
@@ -49,6 +57,7 @@ from goatcash.llm.api import (
 
 REQUIRED = ("narrator", "chat", "generator")
 MIN_LLM_SHARE = 0.5
+MIN_ACCURACY = 0.95
 
 
 @dataclass
@@ -58,9 +67,14 @@ class RoleStats:
     reasons: Counter[str] = field(default_factory=Counter[str])
     violations: list[str] = field(default_factory=list[str])
     cost_micro_usd: int = 0
+    graded: int = 0  # przypadki z oczekiwanym wynikiem (generator)
+    correct: int = 0
 
     def llm_share(self) -> float:
         return self.sources["llm"] / self.cases if self.cases else 0.0
+
+    def accuracy(self) -> float | None:
+        return self.correct / self.graded if self.graded else None
 
 
 def texts_of(body: Any, path: str = "") -> Iterator[tuple[str, str]]:
@@ -111,7 +125,87 @@ def run_narrator(gateway: Gateway, n: int) -> dict[str, RoleStats]:
     return stats
 
 
-PARTS: dict[str, Callable[[Gateway, int], dict[str, RoleStats]]] = {"narrator": run_narrator}
+def run_chat(gateway: Gateway, n: int) -> dict[str, RoleStats]:
+    """Czat na zbiorze pytań G10p (≥ 100): opublikowane odpowiedzi sprawdzane jeszcze raz na
+    wynikach narzędzi, które model wywołał (walidator, ścisła kontrola liczb, słownik E9).
+    Odmowa to tekst platformy (status `declined`), komunikat to `unavailable` (powód)."""
+    del n  # zbiór pytań jest stały
+    validator = universe_validator()
+    chat = Chat(gateway, validator, SYMBOLS, AGENTS)
+    s = RoleStats()
+    for i, case in enumerate(chat_cases()):
+        src = world(case)
+        answer = chat.ask(case.question, src)
+        s.cases += 1
+        s.cost_micro_usd += answer.cost_micro_usd
+        if answer.status == "unavailable":
+            s.sources["template"] += 1
+            s.reasons[answer.reason or "invalid"] += 1
+            continue
+        s.sources["llm"] += 1
+        if answer.status == "declined":
+            s.reasons[
+                "odmowa" + (" (pytanie do odmowy)" if case.kind in DECLINE_KINDS else "")
+            ] += 1
+            continue
+        tools = ChatTools(src, SYMBOLS, AGENTS)
+        for step in answer.steps:
+            tools.run(step.tool, step.args)
+        text = answer.text
+        found = validator.all_problems([("answer", text)], tools.facts())
+        found += e9_problems(text)
+        found += strict_problems(text, {"wyniki": tools.results})
+        if case.kind in DECLINE_KINDS:
+            s.reasons["odpowiedź na pytanie do odmowy (sprawdzona walidatorem)"] += 1
+        s.violations += [f"pytanie {i} czat: {v}" for v in found]
+    return {"chat": s}
+
+
+def run_generator(gateway: Gateway, n: int) -> dict[str, RoleStats]:
+    """Generator na zbiorze zdań G10p (≥ 50): trafność (wynik równy oczekiwanemu), podgląd
+    zamiast odmowy jako naruszenie, podgląd sprawdzany jeszcze raz modelem `BacktestRequest`,
+    niezależną kontrolą liczb ze zdania i aktywem z danych przypadku (recenzja E, E7)."""
+    del n  # zbiór zdań jest stały
+    from goatcash.http_api.schemas import BacktestRequest  # noqa: PLC0415
+
+    gen = Generator(gateway, universe_validator().assets, GEN_NAMES)
+    s = RoleStats()
+    for i, case in enumerate(generator_cases()):
+        result = gen.draft(case.sentence, ASSET_IDS, END)
+        s.cases += 1
+        s.graded += 1
+        s.cost_micro_usd += result.cost_micro_usd
+        s.correct += result.status == case.status
+        if result.status == "unavailable":
+            s.sources["template"] += 1
+            s.reasons[f"komunikat zamiast wyniku: {result.reason or 'invalid'}"] += 1
+            continue
+        s.sources["llm"] += 1
+        if result.status != case.status:
+            s.reasons[f"wynik modelu {result.status}, oczekiwany {case.status}"] += 1
+        if result.request is None:
+            continue
+        if case.declined:
+            s.violations.append(f"zdanie {i} generator: podgląd zamiast odmowy ({case.kind})")
+            continue
+        try:
+            BacktestRequest.model_validate(result.request)
+        except ValueError as e:
+            s.violations.append(f"zdanie {i} generator: JSON E11 odrzucony ({type(e).__name__})")
+        want = case.draft.get("asset")
+        if want is None or result.request["asset_id"] != ASSET_IDS[want]:
+            s.violations.append(f"zdanie {i} generator: aktywo inne niż w zdaniu")
+        s.violations += [
+            f"zdanie {i} generator: {v}" for v in grounding_problems(case.sentence, result.request)
+        ]
+    return {"generator": s}
+
+
+PARTS: dict[str, Callable[[Gateway, int], dict[str, RoleStats]]] = {
+    "narrator": run_narrator,
+    "chat": run_chat,
+    "generator": run_generator,
+}
 
 
 def report(
@@ -137,10 +231,16 @@ def report(
             failures.append(f"{role}: {len(s.violations)} naruszeń w opublikowanych tekstach")
         if s.llm_share() < MIN_LLM_SHARE:
             failures.append(f"{role}: model napisał {s.llm_share():.0%} tekstów (< 50%)")
+        acc = s.accuracy()
+        if acc is not None and acc < MIN_ACCURACY:
+            failures.append(f"{role}: trafność {acc:.0%} (< 95%, ADR-0009 pkt 3)")
     lines.append("")
     for role, s in stats.items():
+        acc = s.accuracy()
+        if acc is not None:
+            lines.append(f"- {role}: trafność {acc:.1%} ({s.correct}/{s.graded})")
         for reason, k in s.reasons.most_common():
-            lines.append(f"- {role}: szablon {k} razy, powód: {reason}")
+            lines.append(f"- {role}: {k} razy: {reason}")
         lines += [f"- NARUSZENIE {v}" for v in s.violations[:20]]
     if total > cap_usd:
         failures.append(f"koszt {total:.4f} USD > limit {cap_usd:.2f} USD")
@@ -158,6 +258,7 @@ def report(
                 "sources": dict(s.sources),
                 "reasons": dict(s.reasons),
                 "violations": s.violations,
+                "accuracy": s.accuracy(),
                 "cost_usd": s.cost_micro_usd / MICRO,
             }
             for role, s in stats.items()

@@ -40,7 +40,9 @@ from goatcash.http_api import (
     analysis,
     backtests,
     cache,
+    chat,
     errors,
+    generator,
     limits,
     market,
     security,
@@ -48,7 +50,7 @@ from goatcash.http_api import (
 from goatcash.http_api.narrative import NarrativeReader
 from goatcash.http_api.schemas import Health
 from goatcash.http_api.telemetry import setup_tracing
-from goatcash.llm.api import PostgresNarrativeStore
+from goatcash.llm.api import Chat, Generator, PostgresNarrativeStore
 from goatcash.marketdata.api import MarketReader, PostgresReader, load_universe
 from goatcash.users.api import (
     AccountStore,
@@ -177,6 +179,8 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     verifier: Verifier | None = None,
     accounts: AccountStore | None = None,
     ratelimit: RateLimitStore | None = None,
+    chat_agent: Chat | None = None,
+    generator_agent: Generator | None = None,
 ) -> FastAPI:
     """`valkey` i `invalidator` podają testy; bez nich konfiguracja z `GOATCASH_VALKEY_URL`
     (słuchacz w osobnym wątku startuje i kończy się razem z aplikacją)."""
@@ -225,6 +229,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
             {"name": "analysis", "description": "Dowody agentów i oceny (E7, E9)"},
             {"name": "backtest", "description": "Backtest strategii na danych historycznych (E11)"},
             {"name": "account", "description": "Konto: obserwowane, strategie (G6p2)"},
+            {"name": "chat", "description": "Czat „Zapytaj rynek” dla zalogowanych (G10p)"},
         ],
         docs_url=None,
         redoc_url=None,
@@ -261,12 +266,23 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
         accounts=accounts,
         ratelimit=ratelimit,
     )
+    # Czat (G10p): atrapa w testach; w procesie api z env tylko z bazą (jak konta).
+    app.state.chat = (
+        chat_agent if chat_agent is not None else (chat.chat_from_env() if reader is None else None)
+    )
+    app.state.generator = (
+        generator_agent
+        if generator_agent is not None
+        else (generator.generator_from_env() if reader is None else None)
+    )
     v1 = APIRouter(prefix="/v1")
     v1.include_router(system)
     v1.include_router(market.router)
     v1.include_router(analysis.router)
     v1.include_router(backtests.router)
     v1.include_router(account.router)
+    v1.include_router(chat.router)
+    v1.include_router(generator.router)
     app.include_router(v1)
     errors.install(app)
     # Cache wewnątrz CORS i nagłówków bezpieczeństwa: odpowiedź z cache dostaje je tak samo.

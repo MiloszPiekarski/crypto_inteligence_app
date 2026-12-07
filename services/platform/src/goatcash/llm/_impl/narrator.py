@@ -194,8 +194,9 @@ def _plain_facts(facts: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
-def build_data(inp: NarrationInput) -> tuple[dict[str, Any], dict[str, str]]:
-    """Dane dla modelu (bez identyfikatorów UUID) i mapa odnośników `D<n>` → dowód."""
+def build_data(inp: NarrationInput, start: int = 1) -> tuple[dict[str, Any], dict[str, str]]:
+    """Dane dla modelu (bez identyfikatorów UUID) i mapa odnośników `D<n>` → dowód
+    (numeracja od `start`: czat łączy wyniki kilku wywołań narzędzi)."""
     b = inp.body
     p_up = b.get("p_up")
     p = None if p_up is None else float(p_up)
@@ -213,7 +214,7 @@ def build_data(inp: NarrationInput) -> tuple[dict[str, Any], dict[str, str]]:
     refs: dict[str, str] = {}
     dowody: list[dict[str, Any]] = []
     shap: list[dict[str, Any]] = []
-    for i, e in enumerate(evidence, start=1):
+    for i, e in enumerate(evidence, start=start):
         ref = f"D{i}"
         refs[ref] = str(e.evidence_id)
         item: dict[str, Any] = {"id": ref, "agent": agent_label(e.agent.name)}

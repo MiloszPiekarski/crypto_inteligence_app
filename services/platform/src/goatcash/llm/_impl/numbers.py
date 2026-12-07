@@ -55,11 +55,13 @@ class Reading:
 
 @dataclass(frozen=True, slots=True)
 class Found:
-    """Liczba znaleziona w tekście: zapis i wszystkie odczytania."""
+    """Liczba znaleziona w tekście: zapis, początek i koniec cyfr (pozycje w tekście po NFKC)
+    i wszystkie odczytania."""
 
     text: str
     start: int
     readings: tuple[Reading, ...]
+    end: int = 0
 
 
 def _dec(digits: str) -> tuple[Decimal, int] | None:
@@ -163,7 +165,9 @@ def find_numbers(text: str, names: frozenset[str] = frozenset()) -> list[Found]:
             signum = 0  # separator zakresu („24–500%”): górna granica bez znaku
         pct = m.group("pct") is not None
         readings = tuple(Reading(values=tuple(r), sign=signum, percent=pct) for r in _parts(body))
-        found.append(Found(text=m.group(0).strip(), start=start, readings=readings))
+        found.append(
+            Found(text=m.group(0).strip(), start=start, readings=readings, end=start + len(body))
+        )
     return found
 
 

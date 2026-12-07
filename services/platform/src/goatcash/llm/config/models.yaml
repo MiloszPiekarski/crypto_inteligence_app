@@ -31,3 +31,17 @@ roles:
     max_tokens: 700
     timeout_s: 30
     effort: low
+  chat:
+    model: claude-haiku-5-5
+    prompt: 1
+    budget: chat
+    max_tokens: 900
+    timeout_s: 30
+    effort: low
+  generator:
+    model: claude-haiku-5-5
+    prompt: 1
+    budget: generator
+    max_tokens: 400
+    timeout_s: 30
+    effort: low

@@ -52,6 +52,9 @@ class Request:
     effort: str = "low"
     schema: Mapping[str, Any] | None = None
     tools: tuple[Mapping[str, Any], ...] = ()
+    # `none`: model musi odpowiedzieć tekstem (limit kroków narzędzi czatu); narzędzia zostają
+    # w żądaniu, bo historia zawiera ich wywołania.
+    tool_choice: Literal["auto", "none"] = "auto"
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,6 +165,7 @@ class AnthropicProvider:
         }
         if request.tools:
             kwargs["tools"] = [dict(t) for t in request.tools]
+            kwargs["tool_choice"] = {"type": request.tool_choice}
         try:
             r = cast(Any, self._client.messages.create(**kwargs))  # przeciążenia SDK a **kwargs
         except sdk.APITimeoutError as e:

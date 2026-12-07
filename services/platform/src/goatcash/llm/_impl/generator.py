@@ -1,0 +1,606 @@
+"""Generator strategii: zdanie po polsku → konfiguracja backtestu E11 (ADR-0009 pkt 8, 9
+i 15; roadmapa E10 pkt 6; G10p `llm-generator-eval`).
+
+Model nie pisze kodu ani tekstu dla użytkownika: zwraca **szkic** (`StrategyDraft`,
+`extra="forbid"`): wybór jednej z trzech strategii E11, parametry liczbowe w jednostkach
+zdania (procenty jak w zdaniu, okresy EMA w świecach), okres testu z listy i aktywo
+z obserwowanej listy, albo odmowę z kategorią. Platforma sprawdza szkic deterministycznie
+(`check_draft`):
+
+- każda liczba szkicu występuje w zdaniu (procent także jako ułamek: „0,05” → 5%), poza
+  kapitałem zapisanym skrótem „tys.”/„k”/„mln”; parametry spoza zdania zostają puste i biorą
+  wartość domyślną E11 (lista `defaults` w odpowiedzi);
+- aktywo jest z listy i jest wymienione w zdaniu; zdanie z innym aktywem z listy albo ze
+  skrótem spoza listy (np. PEPE) nie może dać szkicu dla innego aktywa;
+- parametr pasuje do wybranej strategii (np. okres EMA tylko przy przecięciu EMA).
+
+Naruszenie = ponowienie z listą naruszeń (jak w Narratorze), druga zła odpowiedź = komunikat
+„funkcja AI chwilowo niedostępna”. Szkic poprawny co do zdania platforma zamienia na
+JSON E11 (`BacktestDraft.request`) i waliduje **tymi samymi modelami Pydantic co
+`POST /v1/backtests`** (`StrategyConfig`, `Costs`, zakres dat i kapitał): parametry
+spoza zakresów E11 (np. EMA 50/10) dają status `invalid` z listą pól, bez poprawiania
+liczb użytkownika. Backtest uruchamia dopiero użytkownik, po obejrzeniu podglądu
+(`POST /v1/backtests` z tym JSON-em). Nic ze szkicu nie jest wykonywane jako kod: to dane
+z zamkniętego schematu, a teksty dla użytkownika (odmowy, komunikaty) są stałe.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from decimal import Decimal
+from typing import Annotated, Any, Literal
+
+import pydantic
+from pydantic import Field, TypeAdapter
+
+from goatcash.backtest.api import Costs, StrategyConfig
+from goatcash.llm._impl.gateway import Gateway
+from goatcash.llm._impl.numbers import Found, find_numbers, to_decimal
+from goatcash.llm._impl.validator import COMMON_WORD_SYMBOLS, AssetMatcher
+
+ROLE = "generator"
+MAX_SENTENCE = 400
+MAX_DAYS = 1096
+DEFAULT_PERIOD = "1y"
+DEFAULT_CAPITAL = 10_000.0
+PERIOD_DAYS: Mapping[str, int] = {
+    "1m": 30,
+    "3m": 91,
+    "6m": 182,
+    "1y": 365,
+    "2y": 730,
+    "3y": 1095,
+}
+Period = Literal["1m", "3m", "6m", "1y", "2y", "3y"]
+StrategyType = Literal["buy_and_hold", "ema_cross", "assessment_threshold"]
+Refusal = Literal["porada", "strategia_spoza_e11", "poza_tematem", "aktywo_spoza_listy"]
+
+REFUSAL_TEXT: Mapping[str, str] = {
+    "porada": (
+        "Generator zamienia opis strategii na test historyczny. Prośby o porady finansowe "
+        "i prognozy pozostają bez odpowiedzi."
+    ),
+    "strategia_spoza_e11": (
+        "Generator obsługuje trzy strategie laboratorium: wariant odniesienia (cały okres "
+        "w aktywie), przecięcie średnich EMA z opcjonalnym stop lossem i take profitem oraz "
+        "próg oceny łącznej platformy. Inne reguły (np. RSI, gra na spadki, dźwignia, własny "
+        "kod) nie są dostępne."
+    ),
+    "poza_tematem": (
+        "Generator przyjmuje tylko opis strategii do testu historycznego na aktywach "
+        "z obserwowanej listy."
+    ),
+    "aktywo_spoza_listy": (
+        "Opisanego aktywa nie ma na obserwowanej liście platformy; test historyczny obejmuje "
+        "tylko aktywa z tej listy."
+    ),
+}
+INVALID_TEXT = (
+    "Parametry ze zdania są poza dozwolonymi zakresami laboratorium; podgląd nie powstał. "
+    "Lista pól poniżej."
+)
+ASSET_MISSING_TEXT = (
+    "Zdanie nie wymienia aktywa z obserwowanej listy; podgląd nie powstał. Opis z nazwą "
+    "aktywa (np. Bitcoin, Ethereum) da podgląd."
+)
+UNAVAILABLE_TEXT: Mapping[str, str] = {
+    "disabled": "Funkcja AI jest niedostępna na tym serwerze.",
+    "user_budget": "Dzienny limit kosztu AI dla tego konta jest wykorzystany; generator będzie "
+    "dostępny następnego dnia (UTC).",
+    "invalid": "Nie udało się zamienić zdania na konfigurację zgodną z jego treścią. "
+    "Inne sformułowanie może pomóc.",
+}
+UNAVAILABLE_DEFAULT = "Funkcja AI jest chwilowo niedostępna; generator zadziała później."
+
+# Parametry szkicu: (pole szkicu, ścieżka w JSON E11, strategie, w których pole ma sens).
+_EMA: tuple[StrategyType, ...] = ("ema_cross",)
+_THRESHOLD: tuple[StrategyType, ...] = ("assessment_threshold",)
+_ALL: tuple[StrategyType, ...] = ("buy_and_hold", "ema_cross", "assessment_threshold")
+PARAMS: tuple[tuple[str, str, tuple[StrategyType, ...]], ...] = (
+    ("ema_fast", "strategy.fast", _EMA),
+    ("ema_slow", "strategy.slow", _EMA),
+    ("stop_loss_pct", "strategy.stop_loss", _EMA),
+    ("take_profit_pct", "strategy.take_profit", _EMA),
+    ("enter_above_pct", "strategy.enter_above", _THRESHOLD),
+    ("exit_below_pct", "strategy.exit_below", _THRESHOLD),
+    ("taker_fee_pct", "costs.taker_fee", _ALL),
+    ("slippage_pct", "costs.slippage", _ALL),
+    ("initial_capital", "initial_capital", _ALL),
+)
+_PCT = frozenset(
+    {
+        "stop_loss_pct",
+        "take_profit_pct",
+        "enter_above_pct",
+        "exit_below_pct",
+        "taker_fee_pct",
+        "slippage_pct",
+    }
+)
+FIELD_LABELS: Mapping[str, str] = {
+    "asset_id": "aktywo (z obserwowanej listy)",
+    "strategy.fast": "okres szybkiej EMA (2–500, mniejszy niż wolnej)",
+    "strategy.slow": "okres wolnej EMA (3–1000)",
+    "strategy.stop_loss": "stop loss (powyżej 0% i poniżej 100%)",
+    "strategy.take_profit": "take profit (powyżej 0%, najwyżej 1000%)",
+    "strategy.enter_above": "górny próg oceny (powyżej 0% i poniżej 100%)",
+    "strategy.exit_below": "dolny próg oceny (niższy niż górny)",
+    "costs.taker_fee": "prowizja (0–1%)",
+    "costs.slippage": "poślizg (0–1%)",
+    "initial_capital": "kapitał początkowy (powyżej 0, najwyżej 1 000 000 000)",
+}
+
+
+class _Model(pydantic.BaseModel):
+    # `strict`: bez zamiany typów (np. `true` → 1, `"12"` → 12); liczba całkowita jako float
+    # (`12.0`) też jest błędem, bo model zwraca JSON ze schematu z `integer`.
+    model_config = pydantic.ConfigDict(extra="forbid", frozen=True, strict=True)
+
+
+Symbol = Annotated[str, Field(pattern=r"^[A-Z0-9]{2,10}$")]
+
+
+class StrategyDraft(_Model):
+    """Wyjście modelu generatora: odmowa albo szkic strategii (bez tekstu dla użytkownika)."""
+
+    declined: bool
+    refusal: Refusal | None
+    asset: Symbol | None
+    strategy: StrategyType | None
+    ema_fast: int | None
+    ema_slow: int | None
+    stop_loss_pct: float | None
+    take_profit_pct: float | None
+    enter_above_pct: float | None
+    exit_below_pct: float | None
+    taker_fee_pct: float | None
+    slippage_pct: float | None
+    initial_capital: float | None
+    period: Period | None
+
+    def params(self) -> dict[str, float | int]:
+        out: dict[str, float | int] = {}
+        for name, _, _ in PARAMS:
+            value = getattr(self, name)
+            if value is not None:
+                out[name] = value
+        return out
+
+
+def sentence_numbers(sentence: str) -> set[Decimal]:
+    """Wartości bezwzględne liczb zdania (wszystkie odczytania, NFKC jak w walidatorze)."""
+    return {v for n in parse_numbers(sentence) for v in n.values}
+
+
+# Rola liczby w zdaniu (recenzja E, E3): najbliższe słowo kluczowe przed liczbą w tym samym
+# członie zdania (człon kończy „, ”, „;”, „:”, kropka ze spacją, nowa linia). Liczba z rolą
+# może trafić tylko do pól tej roli; liczba bez słowa kluczowego do dowolnego pola; liczba
+# okresu albo daty („3 miesiące”, „2 lata”, „od 2024”) do żadnego.
+Role = Literal["ema", "stop", "take", "fee", "slip", "capital", "threshold", "period"]
+_ROLE_WORDS: tuple[tuple[Role, str], ...] = (
+    ("ema", r"\bema\b|średni\w*|sredni\w*|wykładnicz\w*|przecięci\w*|przeciec\w*"),
+    ("stop", r"\bstop\w*|\bsl\b"),
+    ("take", r"\btake\b|\bprofit\w*|\btp\b|realizacj\w*"),
+    ("fee", r"prowizj\w*|opłat\w*|\bfee\w*"),
+    ("slip", r"poślizg\w*|\bslippage\b"),
+    ("capital", r"kapita\w*|\bcapital\b|budżet\w*|\bkwot\w*|\bwkład\w*"),
+    (
+        "threshold",
+        r"\bpróg\b|\bprog\w*|powyżej|poniżej|otwarci\w*|zamknięci\w*|wejści\w*|wyjści\w*"
+        r"|\bocen\w*",
+    ),
+)
+_ROLE_RE: list[tuple[Role, re.Pattern[str]]] = [
+    (role, re.compile(p, re.IGNORECASE)) for role, p in _ROLE_WORDS
+]
+FIELD_ROLE: Mapping[str, Role] = {
+    "ema_fast": "ema",
+    "ema_slow": "ema",
+    "stop_loss_pct": "stop",
+    "take_profit_pct": "take",
+    "enter_above_pct": "threshold",
+    "exit_below_pct": "threshold",
+    "taker_fee_pct": "fee",
+    "slippage_pct": "slip",
+    "initial_capital": "capital",
+}
+_CLAUSE_END = re.compile(r",\s|;|:|\.\s|\n| a potem | oraz ")
+# Mnożnik tylko tuż za liczbą (recenzja E, E2): „5k”, „2 tys.”, „5 tysięcy”, „1 mln”, „2 miliony”.
+_SCALE = re.compile(r"\s?(tys\b\.?|tysi\w*|k\b|mln\b\.?|milion\w*)", re.IGNORECASE)
+_CURRENCY = re.compile(r"\s?(usdt\b|usd\b|dolar\w*|\$)", re.IGNORECASE)
+_PERIOD_UNIT = re.compile(
+    r"\s?(mies\w*|rok\w*|lat\b|lata\b|kwarta\w*|tydz\w*|tygodni\w*)", re.IGNORECASE
+)
+_DAY_UNIT = re.compile(r"\s?(dni\b|dzień|dniow\w*|dniach)", re.IGNORECASE)
+_YEAR_BEFORE = re.compile(r"(?:\bod|\bdo|\bz|\bw|\bsprzed)\s*$", re.IGNORECASE)
+_MIN_YEAR, _MAX_YEAR = 1900, 2100
+
+
+@dataclass(frozen=True, slots=True)
+class SentenceNumber:
+    """Liczba zdania: wartości bezwzględne ze wszystkich odczytań, znak „%”, mnożnik zapisany
+    tuż za liczbą (1, 1000, 1 000 000) i rola ze słowa kluczowego (None: bez słowa)."""
+
+    text: str
+    values: frozenset[Decimal]
+    percent: bool
+    scale: int
+    role: Role | None
+
+
+def _role_before(norm: str, start: int) -> Role | None:
+    clause_start = max((m.end() for m in _CLAUSE_END.finditer(norm, 0, start)), default=0)
+    best: tuple[int, Role] | None = None
+    for role, pattern in _ROLE_RE:
+        for m in pattern.finditer(norm, clause_start, start):
+            if best is None or m.end() > best[0]:
+                best = (m.end(), role)
+    return None if best is None else best[1]
+
+
+def _is_year(values: frozenset[Decimal], norm: str, f: Found) -> bool:
+    if not any(_MIN_YEAR <= v <= _MAX_YEAR and v == v.to_integral_value() for v in values):
+        return False
+    after = norm[f.end : f.end + 8]
+    return bool(_YEAR_BEFORE.search(norm[: f.start])) or bool(re.match(r"\s?(r\b|rok)", after))
+
+
+def parse_numbers(sentence: str) -> list[SentenceNumber]:
+    """Liczby zdania z procentem, mnożnikiem i rolą (deterministycznie, bez modelu)."""
+    norm = unicodedata.normalize("NFKC", sentence)
+    out: list[SentenceNumber] = []
+    for f in find_numbers(sentence):
+        values = frozenset(abs(v) for r in f.readings for v, _ in r.values)
+        percent = any(r.percent for r in f.readings)
+        after = norm[f.end :]
+        scale, rest = 1, after
+        if not percent and (m := _SCALE.match(after)):
+            word = m.group(1).lower()
+            scale = 1_000_000 if word.startswith(("mln", "milion")) else 1000
+            rest = after[m.end() :]
+        role = _role_before(norm, f.start)
+        days = _DAY_UNIT.match(after) is not None and role != "ema"  # „EMA 50 dni” zostaje EMA
+        if days or _PERIOD_UNIT.match(after) or _is_year(values, norm, f):
+            role = "period"
+        elif role is None and _CURRENCY.match(rest):
+            role = "capital"
+        out.append(SentenceNumber(f.text, values, percent, scale, role))
+    return out
+
+
+def _matches(name: str, value: float, n: SentenceNumber) -> bool:
+    """Czy wartość pola szkicu pochodzi z tej liczby zdania (z jej procentem i mnożnikiem)."""
+    if isinstance(value, bool) or n.role == "period":
+        return False
+    if n.role is not None and FIELD_ROLE[name] != n.role:
+        return False
+    d = to_decimal(float(value)) if isinstance(value, float) else Decimal(value)
+    if name == "initial_capital":
+        return not n.percent and any(d == v * n.scale for v in n.values)
+    if n.scale != 1:
+        return False
+    if name in _PCT:
+        # „stop loss 0,05” = 5%; „0,5%” to 0,5%, nie 50% (recenzja E, E1)
+        return d in n.values or (not n.percent and any(v < 1 and v * 100 == d for v in n.values))
+    return not n.percent and d in n.values
+
+
+# Okres testu ze zdania (recenzja E, E4): słowa i liczby z jednostką → okres z listy.
+_WORD_COUNT: Mapping[str, int] = {
+    "jeden": 1, "jednego": 1, "dwa": 2, "dwóch": 2, "dwoch": 2, "trzy": 3, "trzech": 3,
+    "sześć": 6, "sześciu": 6, "dwanaście": 12, "dwunastu": 12,
+}  # fmt: skip
+_PERIOD_RE = re.compile(
+    r"(?:(?P<n>\d+)|\b(?P<w>" + "|".join(_WORD_COUNT) + r"))?\s*"
+    r"(?P<u>\bpół\s*roku\b|\bpółrocz\w*|\bkwarta\w*|\bmies\w*|\brok\w*|\blat\b|\blata\b"
+    r"|\bdni\b|\bdzień\b|\btydz\w*|\btygodni\w*)",
+    re.IGNORECASE,
+)
+_MONTHS: Mapping[int, Period] = {1: "1m", 3: "3m", 6: "6m", 12: "1y", 24: "2y", 36: "3y"}
+_YEARS: Mapping[int, Period] = {1: "1y", 2: "2y", 3: "3y"}
+_DAYS: Mapping[int, Period] = {
+    30: "1m", 90: "3m", 91: "3m", 180: "6m", 182: "6m", 365: "1y", 730: "2y", 1095: "3y"
+}  # fmt: skip
+
+
+@dataclass(frozen=True, slots=True)
+class SentencePeriod:
+    """Okresy rozpoznane w zdaniu i znak, że zdanie podaje okres spoza listy (np. „5 lat”)."""
+
+    periods: frozenset[str]
+    other: bool
+
+
+def parse_period(sentence: str, numbers: Sequence[SentenceNumber] = ()) -> SentencePeriod:
+    norm = unicodedata.normalize("NFKC", sentence)
+    found: set[str] = set()
+    other = False
+    ema_days = {v for n in numbers if n.role == "ema" for v in n.values}
+    for m in _PERIOD_RE.finditer(norm):
+        unit = m.group("u").lower()
+        n = int(m.group("n")) if m.group("n") else _WORD_COUNT.get((m.group("w") or "").lower())
+        p: Period | None = None
+        if unit.startswith("pół"):
+            p = "6m"
+        elif unit.startswith("kwarta"):
+            p = "3m" if n in (None, 1) else None
+        elif unit.startswith("mies"):
+            p = "1m" if n is None else _MONTHS.get(n)
+        elif unit.startswith(("rok", "lat")):
+            if n is not None and _MIN_YEAR <= n <= _MAX_YEAR:
+                other = True  # data („od 2024 roku”), nie długość okresu
+                continue
+            p = "1y" if n is None else _YEARS.get(n)
+        elif unit in ("dni", "dzień"):
+            if n is not None and Decimal(n) in ema_days:
+                continue  # „EMA 50 dni”: okres średniej, nie testu
+            p = None if n is None else _DAYS.get(n)
+        if p is None:
+            other = True
+        else:
+            found.add(p)
+    return SentencePeriod(frozenset(found), other)
+
+
+_STRATEGY_WORDS: tuple[tuple[StrategyType, re.Pattern[str]], ...] = (
+    ("ema_cross", re.compile(_ROLE_WORDS[0][1], re.IGNORECASE)),
+    ("assessment_threshold", re.compile(r"\bocen\w*|\bpróg\b|\bprog\w*", re.IGNORECASE)),
+    (
+        "buy_and_hold",
+        re.compile(r"trzyma\w*|odniesieni\w*|\bhold\b|\bhodl\w*", re.IGNORECASE),
+    ),
+)
+
+
+def named_strategies(sentence: str) -> set[str]:
+    norm = unicodedata.normalize("NFKC", sentence)
+    return {s for s, p in _STRATEGY_WORDS if p.search(norm)}
+
+
+@dataclass(frozen=True, slots=True)
+class DraftContext:
+    """Dane jednego zdania: obserwowana lista i dopasowanie nazw aktywów."""
+
+    sentence: str
+    symbols: Sequence[str]
+    matcher: AssetMatcher
+
+    def mentioned(self) -> set[str]:
+        return self.matcher.mentioned(self.sentence) & set(self.symbols)
+
+    def named(self, symbol: str) -> bool:
+        """Symbol w zdaniu także małymi literami („na sol”), gdy model sam go wskazał;
+        bez tego symbole-słowa (SOL, LINK) są rozpoznawane tylko wielkimi literami."""
+        if symbol in self.mentioned():
+            return True
+        norm = unicodedata.normalize("NFKC", self.sentence)
+        return symbol in COMMON_WORD_SYMBOLS and bool(
+            re.search(rf"(?<![\w$]){re.escape(symbol)}(?!\w)", norm, re.IGNORECASE)
+        )
+
+    def unknown(self) -> set[str]:
+        return self.matcher.unknown(self.sentence)
+
+
+def check_draft(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
+    """Naruszenia szkicu względem zdania (pusta lista = szkic zgodny ze zdaniem)."""
+    if draft.declined:
+        return [] if draft.refusal is not None else ["odmowa bez kategorii (`refusal`)"]
+    out: list[str] = []
+    if draft.refusal is not None:
+        out.append("`refusal` tylko przy `declined: true`")
+    if draft.strategy is None:
+        out.append("brak strategii (`strategy`) przy `declined: false`")
+    out.extend(_asset_problems(draft, ctx))
+    numbers = parse_numbers(ctx.sentence)
+    used: set[int] = set()
+    found: dict[str, list[int]] = {}
+    for name, value in draft.params().items():
+        hits = [i for i, n in enumerate(numbers) if _matches(name, value, n)]
+        if not hits:
+            out.append(f"liczba spoza zdania (albo z innego parametru): {name} = {value}")
+        used.update(hits)
+        found[name] = hits
+    fast, slow = found.get("ema_fast"), found.get("ema_slow")
+    if fast and slow and min(fast) > max(slow):  # „EMA 9 i 21” nie może dać szybkiej 21
+        out.append("okresy EMA w odwrotnej kolejności niż w zdaniu (szybka jest pierwsza)")
+    out.extend(
+        f"liczba ze zdania bez parametru w szkicu: {n.text}"
+        for i, n in enumerate(numbers)
+        if n.role not in (None, "period") and i not in used
+    )
+    period = parse_period(ctx.sentence, numbers)
+    if draft.period is not None and draft.period not in period.periods:
+        out.append(f"okres spoza zdania: {draft.period}")
+    if draft.period is None and period.periods:
+        out.append(f"zdanie podaje okres: {', '.join(sorted(period.periods))}")
+    named = named_strategies(ctx.sentence)
+    if draft.strategy is not None and len(named) == 1 and draft.strategy not in named:
+        out.append(f"zdanie opisuje inną strategię: {next(iter(named))}")
+    if draft.strategy is not None:
+        out.extend(
+            f"parametr nie pasuje do strategii {draft.strategy}: {name}"
+            for name, _, kinds in PARAMS
+            if getattr(draft, name) is not None and draft.strategy not in kinds
+        )
+    return out
+
+
+def _asset_problems(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
+    out: list[str] = []
+    mentioned = ctx.mentioned()
+    if draft.asset is None:
+        if mentioned:
+            out.append(f"zdanie wymienia aktywo: {', '.join(sorted(mentioned))}")
+    elif draft.asset not in ctx.symbols:
+        out.append(f"aktywo spoza obserwowanej listy: {draft.asset}")
+    elif not ctx.named(draft.asset):
+        out.append(f"aktywo nie występuje w zdaniu: {draft.asset}")
+    if len(mentioned) > 1:
+        out.append("zdanie wymienia kilka aktywów: test obejmuje jedno (odmowa `poza_tematem`)")
+    unknown = ctx.unknown()
+    if unknown and draft.asset is None:  # „EMA na PEPE” nie może dać testu
+        out.append(f"skrót spoza obserwowanej listy: {', '.join(sorted(unknown))}")
+    return out
+
+
+def _fraction(pct: float) -> float:
+    return float(to_decimal(pct) / 100)
+
+
+def _set(body: dict[str, Any], path: str, value: Any) -> None:
+    parts = path.split(".")
+    node = body
+    for p in parts[:-1]:
+        node = node.setdefault(p, {})
+    node[parts[-1]] = value
+
+
+def build_request(
+    draft: StrategyDraft, asset_id: str, end: datetime
+) -> tuple[dict[str, Any], list[str]]:
+    """JSON E11 (ciało `POST /v1/backtests`) i ścieżki pól wziętych z wartości domyślnych."""
+    if draft.strategy is None:
+        raise ValueError("szkic bez strategii (check_draft go odrzuca)")
+    period = draft.period or DEFAULT_PERIOD
+    start = end - timedelta(days=PERIOD_DAYS[period])
+    body: dict[str, Any] = {
+        "asset_id": asset_id,
+        "start": start.isoformat().replace("+00:00", "Z"),
+        "end": end.isoformat().replace("+00:00", "Z"),
+        "strategy": {"type": draft.strategy},
+        "costs": {},
+        "initial_capital": DEFAULT_CAPITAL,
+    }
+    defaults: list[str] = [] if draft.period is not None else ["period"]
+    for name, path, kinds in PARAMS:
+        if draft.strategy not in kinds:
+            continue
+        value = getattr(draft, name)
+        if value is None:
+            defaults.append(path)
+            continue
+        _set(body, path, _fraction(value) if name in _PCT else value)
+    return body, defaults
+
+
+_STRATEGY: TypeAdapter[Any] = TypeAdapter(StrategyConfig)
+
+
+def e11_problems(body: Mapping[str, Any]) -> list[str]:
+    """Walidacja JSON E11 tymi samymi modelami co `POST /v1/backtests` (strategia, koszty,
+    kapitał); wynik: pola spoza zakresów, opisane po polsku (bez komunikatów Pydantic)."""
+    bad: list[str] = []
+    try:
+        _STRATEGY.validate_python(body["strategy"])
+    except pydantic.ValidationError as e:
+        bad.extend(_paths("strategy", e, body["strategy"]))
+    try:
+        Costs.model_validate(body["costs"])
+    except pydantic.ValidationError as e:
+        bad.extend(_paths("costs", e, body["costs"]))
+    capital = body["initial_capital"]
+    if not (isinstance(capital, float | int) and 0 < capital <= 1e9):  # noqa: PLR2004
+        bad.append("initial_capital")
+    return [FIELD_LABELS.get(p, p) for p in dict.fromkeys(bad)]
+
+
+def _paths(prefix: str, error: pydantic.ValidationError, given: Mapping[str, Any]) -> list[str]:
+    out: list[str] = []
+    for err in error.errors():
+        loc = [str(x) for x in err["loc"] if isinstance(x, str) and x in given]
+        if loc:
+            out.append(f"{prefix}.{loc[-1]}")
+        else:  # walidator modelu (np. szybka EMA ≥ wolna): wszystkie podane pola
+            out.extend(f"{prefix}.{k}" for k in given if k != "type")
+    return out
+
+
+Status = Literal["ready", "declined", "invalid", "unavailable"]
+
+
+@dataclass(frozen=True, slots=True)
+class BacktestDraft:
+    """Wynik generatora dla API: JSON E11 do podglądu albo stały tekst odmowy/komunikatu."""
+
+    status: Status
+    text: str | None
+    request: dict[str, Any] | None
+    defaults: tuple[str, ...]
+    invalid_fields: tuple[str, ...]
+    reason: str | None
+    cost_micro_usd: int
+    attempts: int
+
+
+@dataclass
+class Generator:
+    gateway: Gateway
+    matcher: AssetMatcher
+    names: Mapping[str, str]  # symbol → nazwa (obserwowana lista)
+
+    def draft(
+        self,
+        sentence: str,
+        asset_ids: Mapping[str, str],
+        end: datetime,
+        *,
+        owner: str | None = None,
+    ) -> BacktestDraft:
+        """Szkic dla zdania; `asset_ids`: symbol → publiczny identyfikator aktywa, `end`:
+        ostatnia pełna godzina (koniec testu), `owner`: konto (osobny dzienny limit kosztu;
+        do modelu nie trafia). Zdanie bez aktywa z listy daje `invalid` z polem aktywa:
+        bez cichego aktywa domyślnego (recenzja E, E5)."""
+        text = sentence[:MAX_SENTENCE]
+        symbols = sorted(asset_ids)
+        ctx = DraftContext(text, symbols, self.matcher)
+        data = {
+            "zdanie": text,
+            "obserwowane_aktywa": [{"symbol": s, "nazwa": self.names.get(s, s)} for s in symbols],
+            "okresy": list(PERIOD_DAYS),
+        }
+        o = self.gateway.structured(
+            ROLE, data, StrategyDraft, lambda d: check_draft(d, ctx), owner=owner
+        )
+        if o.value is None:
+            reason = o.reason or "invalid"
+            msg = UNAVAILABLE_TEXT.get(reason, UNAVAILABLE_DEFAULT)
+            return BacktestDraft(
+                "unavailable", msg, None, (), (), reason, o.cost_micro_usd, o.attempts
+            )
+        d = o.value
+        if d.declined:
+            return BacktestDraft(
+                "declined",
+                REFUSAL_TEXT[d.refusal or "poza_tematem"],
+                None,
+                (),
+                (),
+                d.refusal,
+                o.cost_micro_usd,
+                o.attempts,
+            )
+        if d.asset is None:
+            return BacktestDraft(
+                "invalid",
+                ASSET_MISSING_TEXT,
+                None,
+                (),
+                (FIELD_LABELS["asset_id"],),
+                None,
+                o.cost_micro_usd,
+                o.attempts,
+            )
+        body, defaults = build_request(d, asset_ids[d.asset], end)
+        bad = e11_problems(body)
+        if bad:
+            return BacktestDraft(
+                "invalid", INVALID_TEXT, None, (), tuple(bad), None, o.cost_micro_usd, o.attempts
+            )
+        return BacktestDraft(
+            "ready", None, body, tuple(defaults), (), None, o.cost_micro_usd, o.attempts
+        )
