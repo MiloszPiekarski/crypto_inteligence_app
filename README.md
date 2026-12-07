@@ -54,8 +54,8 @@ trading bot with gradually increasing autonomy.
 > product track (owner decision 05.12.2026). Stages 1–9 of the work order are complete; since
 > 07.12.2026 the thesis track is being **extended** with visible AI and sign-in (ADR-0008
 > “Zmiany”, ADR-0009): SHAP “why?”, Google sign-in, Narrator and devil's advocate, the
-> “Ask the market” chat and a strategy generator (gates G8p2, G6p2, G10p, G12p2). Next stage:
-> **E8+** (SHAP).
+> “Ask the market” chat and a strategy generator (gates G8p2, G6p2, G10p, G12p2); SHAP
+> “why?” is done (G8p2 passed 07.12.2026). Next stage: **E6+** (Google sign-in and account).
 > Every stage ends with
 > a quality gate that is checked automatically. Current state: `docs/stan-pracy.md`.
 

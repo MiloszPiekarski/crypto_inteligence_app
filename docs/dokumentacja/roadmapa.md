@@ -27,7 +27,7 @@ i co przechodzi do produktu („Dokończenie w ścieżce produktu”). Kryteria 
 | 7         | E9   | G7p, G8p                                  | fuzja, ocena ryzyka, komunikaty ostrzegawcze, podpowiedzi z szablonów bez LLM                                                                                 | G9p                                 | ✅ zakres pracy (G9p, 04.12.2026)                      |
 | 8         | E11  | G5p, G9p                                  | silnik backtestu, 3 strategie, metryki (zwrot, Sharpe, maks. obsunięcie, trafność)                                                                            | G11p                                | ✅ zakres pracy (G11p, 05.12.2026)                     |
 | 9         | E12b | G6p, G9p, G11p                            | panel wyników (wykresy, wskaźniki, agenci, ryzyko, scenariusze ML, ostrzeżenia); test z 3 osobami ⏸ produkt (decyzja właściciela 05.12.2026)                  | G12p                                | ✅ zakres pracy (G12p, 05.12.2026)                     |
-| 10        | E8+  | G5p, G7p (jak E8; G8p zaliczona)          | SHAP dla prognoz LightGBM 24 h (kierunek i kwantyle): top 5 cech w `facts` dowodu `ml_forecaster`, endpoint, wykres „Dlaczego?”                               | G8p2                                | ⏳ rozszerzenie 07.12.2026                             |
+| 10        | E8+  | G5p, G7p (jak E8; G8p zaliczona)          | SHAP dla prognoz LightGBM 24 h (kierunek i kwantyle): top 5 cech w `facts` dowodu `ml_forecaster`, endpoint, wykres „Dlaczego?”                               | G8p2                                | ✅ G8p2 zaliczona 07.12.2026 (`G8p2.passed.json`)      |
 | 11        | E6+  | G2, G3 (jak E6; G6p zaliczona)            | logowanie Google (Better Auth), JWT EdDSA przez JWKS, `require_owner`, limity w Valkey, obserwowane aktywa i strategie, usunięcie konta, polityka prywatności | G6p2                                | ⏳ rozszerzenie 07.12.2026                             |
 | 12        | E10  | G8p2, G9p                                 | warstwa LLM (ADR-0009): Narrator i Adwokat diabła z walidatorem, czat „Zapytaj rynek” z narzędziami tylko do odczytu                                          | G10p                                | ⏳ częściowo w ścieżce pracy (G10p) · reszta ⏸ produkt |
 | 13        | E11+ | G8p2, G9p (PR z etykietami E10 i E11)     | generator strategii: zdanie po polsku → JSON E11 → walidacja → podgląd → backtest                                                                             | G10p                                | ⏳ rozszerzenie 07.12.2026                             |
@@ -829,6 +829,10 @@ Testy G8p2: zgodność sumy udziałów i wartości bazowej z wynikiem modelu na 
 prognozach, deterministyczność przy tym samym seedzie, point-in-time (SHAP tylko z cech
 sprzed `as_of`), top 5 w `facts` zgodne z `Evidence` v1, wartości referencyjne liczone
 niezależnie (dokładne wartości Shapleya z definicji (wszystkie podzbiory cech, wartość oczekiwana po pokryciu węzłów drzew; Lundberg i in. 2018, alg. 1), niezależna implementacja w testach, i ręczne przeliczenie małego drzewa).
+
+**Status:** ✅ kod PR #225 (`8c5cdc2`), G8p2 zaliczona 07.12.2026 (dowód
+`docs/gates/G8p2.passed.json`, przebieg `ci.yml` 47746580536 na `main` `b29a600`; raport
+`docs/gates/G8p2.md`). Wykres „Dlaczego?” w panelu: E12c (G12p2).
 
 **Zostaje w „Dokończeniu”:** MLflow, Optuna, Anomaly Agent, dryf, tryb cienia, horyzonty
 4 h i 7 d.
