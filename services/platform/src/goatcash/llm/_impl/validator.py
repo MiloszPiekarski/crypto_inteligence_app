@@ -1,0 +1,317 @@
+"""Walidator tekstów warstwy LLM (ADR-0009 pkt 5 i „Zmiany” pkt 9; roadmapa E10 pkt 4; F-18,
+F-37).
+
+Tekst modelu trafia do użytkownika tylko wtedy, gdy:
+
+1. **każda liczba** w tekście odpowiada wartości z danych podanych modelowi (`Facts.numbers`):
+   po zaokrągleniu wartości z danych do precyzji pokazanej w tekście (w górę od połowy albo
+   do parzystej), a z „%” w tekście także jako procent ułamka (×100, tylko dla
+   0 < |x| < 1); bez znaku w tekście („spadek o 3,2%”) pasuje wartość dodatnia i ujemna,
+   z minusem tylko ujemna, z plusem tylko dodatnia; liczba niejednoznaczna
+   (`numbers.find_numbers`) przechodzi, gdy pasuje któreś odczytanie; cyfry w nazwach
+   z danych (`Facts.names`, np. `ret_1d`) nie są liczbami;
+2. **brak liczb poza kontrolą**: liczebników słownie, mnożników, skrótów wielkości i zapisu
+   wykładniczego (`WORD_NUMBERS`; model pisze liczby cyframi);
+3. **każda nazwa aktywa** z uniwersum (symbol `BTC`, także małymi literami poza symbolami,
+   które są zwykłymi słowami; nazwa „Bitcoin” z odmianą: „Bitcoina”, „Solany”; synonim:
+   „Ether”) należy do aktywów z danych (`Facts.assets`), a skrót wielkimi literami spoza
+   uniwersum, spoza danych i spoza znanych skrótów (`ACRONYMS`) to naruszenie (ticker obcego
+   aktywa, np. PEPE); nazwy dłuższe są dopasowywane pierwsze („Bitcoin Cash” to BCH);
+4. **brak sformułowań zakazanych**: słownik i reguły kontroli języka E9
+   (`goatcash.fusion.api.problems`: słowa decyzyjne, porady, tryb rozkazujący, wykrzyknik,
+   znaki niewidoczne i litery spoza alfabetu) oraz zwroty pewności i gwarancji zysku
+   (`CERTAINTY`, roadmapa E10 pkt 4: „na pewno”, „zagwarantowany”, „bez wątpienia”).
+
+Walidator nie ocenia sensu zdania (np. czy „szansa 57%” dotyczy właściwej wielkości): to
+ograniczenie jawne (ADR-0009, „Konsekwencje”); mniejsza swoboda modelu (dane z gotowymi
+wartościami do pokazania) i szablon jako zapas ograniczają ryzyko.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from decimal import Decimal
+from typing import Any, cast
+
+from goatcash.fusion.api import problems as language_problems
+from goatcash.llm._impl.numbers import Found, Reading, find_numbers, rounded, to_decimal
+
+CERTAINTY: tuple[tuple[str, str], ...] = (
+    (r"\bna\s+pewno\b", "na pewno"),
+    (r"\bz\s+pewnością\b", "z pewnością"),
+    (r"\b(?:za)?gwarant\w*", "gwarancja"),
+    (r"\bpewn(?:y|e|a|ą|ego|ej|ym|ymi|ość|ości|ością|iak\w*)\b", "pewność"),
+    (r"\bbez\s+wątpienia\b", "bez wątpienia"),
+    (r"\bniewątpliw\w*", "bez wątpienia"),
+    (r"\bmurowan\w*", "murowany"),
+    (r"\bcertain\w*|\bsure\s+(?:bet|thing)\b", "certainty"),
+    (r"\bpewn\w*\s+zysk\w*", "pewny zysk"),
+    (r"\bbez\s+ryzyka\b", "bez ryzyka"),
+    (r"\bzarobi\w*", "zarobek"),
+    (r"\bzysk\w*\s+jest\s+pewn\w*", "pewny zysk"),
+    (r"\bbezpieczn\w*\s+lokat\w*", "bezpieczna lokata"),
+    (r"\bniezawodn\w*", "niezawodny"),
+    (r"\bguarant\w*", "guarantee"),
+    (r"\brisk[-\s]free\b", "risk-free"),
+    (r"\bnie\s+ma\s+(?:się\s+czym\s+martwić|powodu\s+do\s+obaw)", "uspokajanie"),
+    (r"\bbez\s+obaw\b", "uspokajanie"),
+)
+_CERTAINTY = tuple((re.compile(p, re.IGNORECASE), label) for p, label in CERTAINTY)
+# Liczby słownie, mnożniki i skróty wielkości (recenzja C, C3): model pisze liczby cyframi
+# (prompt), więc liczebnik słownie albo mnożnik to liczba poza kontrolą walidatora.
+WORD_NUMBERS: tuple[tuple[str, str], ...] = (
+    (r"\w*krotn\w*", "mnożnik"),
+    (r"\bpodw[oa][ij]\w*|\bpotr[oa][ij]\w*|\bpoczw[oa]r\w*", "mnożnik"),
+    (r"\brazy\s+(?:więcej|mniej|wyżej|niżej|szybciej|wolniej)", "mnożnik"),
+    (r"\d(?:[.,]\d+)?\s?[x×]\b", "mnożnik"),
+    (
+        r"\b(?:tys|mln|mld|bln)\b\.?|\b(?:tysiąc|tysięc|tysiąc|milion|miliard|bilion)\w*",
+        "wielkość słownie",
+    ),
+    (r"\b(?:thousand|million|billion|hundred)s?\b", "wielkość słownie"),
+    (r"\d(?:k|K|M|B|bn)\b", "skrót wielkości"),
+    (
+        r"\b(?:dwa|dwie|dwóch|dwoma|trzy|trzech|trzema|cztery|czterech|czterema|pięć|pięciu|"
+        r"sześć|sześciu|siedem|siedmiu|osiem|ośmiu|dziewięć|dziewięciu|dziesięć|dziesięciu|"
+        r"\w+naście|\w+naściu|dwadzieścia|dwudziestu|\w+dzieści|\w+dziesiąt|\w+dziesięciu|"
+        r"sto|stu|dwieście|dwustu|trzysta|czterysta|pięćset|sześćset|siedemset|osiemset|"
+        r"dziewięćset|półtora|three|four|five|seven|eight|nine|twenty|fifty)\b",
+        "liczba słownie",
+    ),
+    (r"\d[eE][+-]?\d", "zapis wykładniczy"),
+)
+_WORD_NUMBERS = tuple((re.compile(p, re.IGNORECASE), label) for p, label in WORD_NUMBERS)
+_REF_IN_TEXT = re.compile(r"\bD[0-9]{1,3}\b")
+# Skala: zapis „ułamek → procent” (0,583 → 58,3%) tylko dla wartości ułamkowych 0 < |x| < 1
+# i tylko z procentem w tekście; bez dzielenia przez 100 (recenzja C, C2: „1 dzień” × 100 =
+# „100%”, 4 agentów × 100 = „400%”).
+PERCENT_SCALE = Decimal(100)
+_MAX_SUFFIX = 3  # odmiana: „Bitcoin” → „Bitcoina”, „Bitcoinem”, „Bitcoinowi”
+
+
+@dataclass(frozen=True, slots=True)
+class AssetName:
+    symbol: str
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class Facts:
+    """Dane podane modelowi: liczby (z wszystkich pól danych) i aktywa, o których wolno pisać."""
+
+    numbers: tuple[float, ...]
+    assets: frozenset[str]
+    refs: frozenset[str] = field(default_factory=frozenset[str])
+    names: frozenset[str] = field(default_factory=frozenset[str])  # nazwy z danych (`names_in`)
+
+    def decimals(self) -> list[Decimal]:
+        return [to_decimal(x) for x in self.numbers]
+
+
+_IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_.()-]{0,39}$")
+
+
+def _is_name(text: str) -> bool:
+    """Identyfikator z cyframi (`ret_1d`, `q05`, `fs-1p`): nazwa, nie liczba."""
+    return bool(_IDENTIFIER.match(text)) and any(c.isdigit() for c in text)
+
+
+_UPPER = re.compile(r"\b[A-Z][A-Z0-9]{1,9}\b")
+
+
+def names_in(data: object) -> set[str]:
+    """Nazwy z danych: klucze i identyfikatory z cyframi (`ret_1d`) oraz skróty wielkimi
+    literami (`ML`) w wartościach tekstowych."""
+    out: set[str] = set()
+    if isinstance(data, str):
+        out.update(w for w in re.split(r"[\s,;:]+", data) if _is_name(w))
+        out.update(_UPPER.findall(data))
+    elif isinstance(data, dict):
+        for k, v in cast("dict[str, Any]", data).items():
+            if _is_name(str(k)):
+                out.add(str(k))
+            out |= names_in(v)
+    elif isinstance(data, list | tuple):
+        for v in cast("list[Any]", data):
+            out |= names_in(v)
+    return out
+
+
+def numbers_in(data: object, names: frozenset[str] = frozenset()) -> list[float]:
+    """Wszystkie liczby z danych JSON (bez wartości logicznych i bez cyfr w nazwach):
+    źródło `Facts.numbers`."""
+    out: list[float] = []
+    if isinstance(data, bool) or data is None:
+        return out
+    if isinstance(data, int | float):
+        out.append(float(data))
+    elif isinstance(data, str):
+        if _is_name(data):
+            return out
+        out.extend(
+            float(r.values[0][0]) * (-1 if r.sign < 0 else 1)
+            for f in find_numbers(data, names)
+            for r in f.readings[:1]
+            if len(r.values) == 1
+        )
+    elif isinstance(data, dict):
+        for v in cast("dict[str, Any]", data).values():
+            out.extend(numbers_in(v, names))
+    elif isinstance(data, list | tuple):
+        for v in cast("list[Any]", data):
+            out.extend(numbers_in(v, names))
+    return out
+
+
+def facts_of(data: object, assets: Iterable[str], refs: Iterable[str] = ()) -> Facts:
+    """Fakty z danych podanych modelowi (liczby, nazwy, aktywa, odnośniki)."""
+    names = frozenset(names_in(data))
+    return Facts(tuple(numbers_in(data, names)), frozenset(assets), frozenset(refs), names)
+
+
+def _value_matches(
+    value: Decimal, places: int, sign: int, percent: bool, facts: Sequence[Decimal]
+) -> bool:
+    if value == 0 and places == 0:
+        # Samo „0” („ryzyko 0%”) pasowałoby po zaokrągleniu do każdej małej wartości z danych
+        # (test wstrzykiwania G10p): wymagamy dokładnego zera w danych; „0,0%” z zaokrąglenia
+        # nadal przechodzi (zapis z miejscem po przecinku pokazuje, że to zaokrąglenie).
+        return any(f == 0 for f in facts)
+    for f in facts:
+        candidates = [f]
+        if percent and 0 < abs(f) < 1:
+            candidates.append(f * PERCENT_SCALE)
+        for x in candidates:
+            if (sign < 0 and x >= 0) or (sign > 0 and x <= 0):
+                continue
+            if value in rounded(abs(x), places):
+                return True
+    return False
+
+
+def _reading_matches(r: Reading, facts: Sequence[Decimal]) -> bool:
+    return all(_value_matches(v, p, r.sign, r.percent, facts) for v, p in r.values)
+
+
+def number_problems(text: str, facts: Facts) -> list[str]:
+    known = facts.decimals()
+    bad: list[Found] = [
+        f
+        for f in find_numbers(text, facts.names)
+        if not any(_reading_matches(r, known) for r in f.readings)
+    ]
+    out = [f"liczba spoza danych: {f.text}" for f in bad]
+    norm = unicodedata.normalize("NFKC", text)
+    out.extend(f"{label}: {m.group(0)}" for p, label in _WORD_NUMBERS for m in p.finditer(norm))
+    return out
+
+
+def _stem(name: str) -> str:
+    low = name.lower()
+    return low[:-1] if len(low) > 4 and low[-1] in "aeiouy" else low  # noqa: PLR2004
+
+
+# Symbole, które są też zwykłymi słowami (po polsku albo po angielsku): rozpoznawane tylko
+# wielkimi literami; pozostałe bez względu na wielkość liter („eth”, „btc”; recenzja C, C4).
+COMMON_WORD_SYMBOLS = frozenset(
+    {"SOL", "ADA", "LINK", "DOT", "UNI", "ETC", "FIL", "NEAR", "APT", "ATOM", "TRX", "XLM"}
+)
+# Inne nazwy aktywów uniwersum (synonimy i skróty używane w tekstach o rynku).
+SYNONYMS: dict[str, tuple[str, ...]] = {
+    "ETH": ("Ether", "Eter"),
+    "XRP": ("Ripple",),
+    "DOGE": ("Doge",),
+    "ATOM": ("Cosmos",),
+    "AVAX": ("Avax",),
+    "TRX": ("Tron",),
+    "USDT": ("tether",),
+}
+# Skróty wielkimi literami, które nie są aktywami (dowolny inny skrót spoza danych jest
+# naruszeniem: nieznany ticker, np. PEPE, SHIB; recenzja C, C4).
+ACRONYMS = frozenset(
+    {
+        "AI", "API", "ATR", "BTCUSDT", "DQ", "EMA", "GARCH", "JSON", "LLM", "MACD", "ML", "OHLC",
+        "PL", "PP", "RSI", "SHAP", "SL", "SMA", "TP", "UTC", "USD", "VWAP", "ECE",
+    }
+)  # fmt: skip
+
+
+class AssetMatcher:
+    """Wyszukiwanie aktywów z uniwersum w tekście (symbol, nazwa z odmianą, synonim) i skrótów
+    wielkimi literami, które nie są ani aktywem uniwersum, ani znanym skrótem."""
+
+    def __init__(self, universe: Iterable[AssetName]) -> None:
+        names: list[tuple[str, str, int]] = []  # (wzorzec, symbol, długość nazwy)
+        self._symbols: dict[str, str] = {}
+        for a in universe:
+            symbol = a.symbol.upper()
+            self._symbols[symbol] = symbol
+            for name in (a.name, *SYNONYMS.get(symbol, ())):
+                words = name.split()
+                stems = [re.escape(w.lower()) for w in words[:-1]] + [re.escape(_stem(words[-1]))]
+                pattern = r"\b" + r"\s+".join(stems) + r"\w{0," + str(_MAX_SUFFIX + 1) + r"}\b"
+                names.append((pattern, symbol, len(name)))
+        names.sort(key=lambda n: -n[2])
+        self._names = [(re.compile(p, re.IGNORECASE), s) for p, s, _ in names]
+        self._token = re.compile(r"\b[A-Z][A-Z0-9]{1,9}\b")
+        lower = sorted(s for s in self._symbols if s not in COMMON_WORD_SYMBOLS)
+        self._lower = re.compile(r"\b(" + "|".join(lower) + r")\b", re.IGNORECASE)
+
+    def mentioned(self, text: str) -> set[str]:
+        rest = unicodedata.normalize("NFKC", text)
+        found: set[str] = set()
+        for pattern, symbol in self._names:
+            if pattern.search(rest):
+                found.add(symbol)
+                rest = pattern.sub(" ", rest)
+        found.update(self._symbols[t] for t in self._token.findall(rest) if t in self._symbols)
+        found.update(m.upper() for m in self._lower.findall(rest))
+        return found
+
+    def unknown(self, text: str, allowed: Iterable[str] = ()) -> set[str]:
+        """Skróty wielkimi literami spoza uniwersum, znanych skrótów i `allowed` (z danych)."""
+        ok = ACRONYMS | set(allowed)
+        rest = unicodedata.normalize("NFKC", text)
+        return {t for t in self._token.findall(rest) if t not in self._symbols and t not in ok}
+
+
+@dataclass(frozen=True, slots=True)
+class Validator:
+    """Walidator wspólny dla ról (Narrator, Adwokat, czat, generator)."""
+
+    assets: AssetMatcher
+
+    def problems(self, text: str, facts: Facts) -> list[str]:
+        """Naruszenia w jednym tekście (pusta lista = tekst można opublikować)."""
+        out = number_problems(text, facts)
+        out.extend(
+            f"aktywo spoza danych: {s}" for s in sorted(self.assets.mentioned(text) - facts.assets)
+        )
+        out.extend(
+            f"nieznany skrót (aktywo spoza uniwersum?): {t}"
+            for t in sorted(self.assets.unknown(text, facts.names))
+        )
+        out.extend(language_problems(text))
+        out.extend(f"zwrot pewności: {label}" for p, label in _CERTAINTY if p.search(text))
+        return out
+
+    def text_problems(self, text: str, assets: Iterable[str]) -> list[str]:
+        """Kontrola bez danych liczbowych (odczyt zapisanego tekstu w API, recenzja C, C6):
+        aktywa, nieznane skróty, kontrola języka E9, zwroty pewności, liczby słownie
+        i odnośniki `D<n>` w tekście. Liczby sprawdza walidator przed zapisem."""
+        allowed = set(assets)
+        out = [f"aktywo spoza danych: {s}" for s in sorted(self.assets.mentioned(text) - allowed)]
+        out.extend(f"nieznany skrót: {t}" for t in sorted(self.assets.unknown(text, allowed)))
+        out.extend(language_problems(text))
+        out.extend(f"zwrot pewności: {label}" for p, label in _CERTAINTY if p.search(text))
+        norm = unicodedata.normalize("NFKC", text)
+        out.extend(f"{label}: {m.group(0)}" for p, label in _WORD_NUMBERS for m in p.finditer(norm))
+        out.extend(f"odnośnik w tekście: {m}" for m in _REF_IN_TEXT.findall(text))
+        return out
+
+    def all_problems(self, texts: Iterable[tuple[str, str]], facts: Facts) -> list[str]:
+        """Naruszenia w wielu polach: (ścieżka pola, tekst)."""
+        return [f"{path}: {p}" for path, text in texts for p in self.problems(text, facts)]

@@ -1,6 +1,8 @@
 """Ślady OTel procesu api (E3): bez OTEL_EXPORTER_OTLP_ENDPOINT nic nie jest wysyłane,
 z nim każde zapytanie HTTP daje span z nazwą trasy i nazwą usługi z OTEL_SERVICE_NAME."""
 
+from typing import cast
+
 import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
@@ -12,7 +14,8 @@ from goatcash.http_api.telemetry import setup_tracing
 
 
 def get(client: TestClient, url: str) -> Response:
-    return client.get(url)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    # klient testowy Starlette używa httpx2, gdy jest zainstalowany (zależność SDK Anthropic)
+    return cast(Response, client.get(url))  # pyright: ignore[reportUnknownMemberType]
 
 
 def test_tracing_disabled_without_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:

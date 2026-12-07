@@ -1,0 +1,92 @@
+"""Niezależna, ściślejsza kontrola liczb w opublikowanych tekstach (ewaluacja G10p; recenzja C,
+ustalenie C8).
+
+Kryterium „0 niezgodnych liczb” liczone samym walidatorem platformy byłoby spełnione
+z definicji (tekst modelu jest publikowany tylko wtedy, gdy walidator go przepuścił). Ta
+kontrola jest napisana osobno, bez kodu `goatcash.llm` i ostrzej:
+
+- liczba w tekście = ciąg cyfr (z grupami tysięcy po 3 cyfry po spacji i z przecinkiem albo
+  kropką dziesiętną); każdy taki ciąg musi być wartością z danych w jednostce wyświetlanej:
+  ta sama wartość po zaokrągleniu do pokazanej liczby miejsc albo, tylko dla ułamka
+  0 < |x| < 1 i tylko z „%” w tekście, ta sama wartość razy 100;
+- znak nie jest porównywany (to robi walidator), stałe nie mają wyjątków;
+- cyfry w słowie z literami są pomijane tylko wtedy, gdy całe słowo jest kluczem albo
+  wartością tekstową z danych (np. `ret_1d`).
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator, Mapping
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+from typing import Any
+
+_NUM = re.compile(r"(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?")
+_WORD = re.compile(r"[\w\-()]+")
+
+
+def _leaves(data: Any) -> Iterator[Any]:
+    if isinstance(data, Mapping):
+        for k, v in data.items():  # pyright: ignore[reportUnknownVariableType]
+            yield str(k)  # pyright: ignore[reportUnknownArgumentType]
+            yield from _leaves(v)
+    elif isinstance(data, list | tuple):
+        for v in data:  # pyright: ignore[reportUnknownVariableType]
+            yield from _leaves(v)
+    else:
+        yield data
+
+
+def _decimal(token: str) -> Decimal:
+    t = re.sub(r"[ \u00a0\u202f]", "", token).replace(",", ".")
+    return Decimal(t)
+
+
+def _places(token: str) -> int:
+    m = re.search(r"[.,](\d+)$", token)
+    grouped = re.search(r"[ \u00a0\u202f]\d{3}$", token)
+    return len(m.group(1)) if m and not grouped else 0
+
+
+def allowed(data: Any) -> tuple[list[Decimal], set[str]]:
+    """Wartości z danych (liczby i liczby z wolnego tekstu) i słowa z cyframi (nazwy)."""
+    values: list[Decimal] = []
+    names: set[str] = set()
+    for leaf in _leaves(data):
+        if isinstance(leaf, bool) or leaf is None:
+            continue
+        if isinstance(leaf, int | float):
+            values.append(Decimal(repr(float(leaf))))
+        elif isinstance(leaf, str):
+            for w in _WORD.findall(leaf):
+                if re.search(r"[A-Za-z]", w) and re.search(r"\d", w):
+                    names.add(w.lower())
+            if not (re.fullmatch(r"[A-Za-z][\w.\-()]*", leaf) and re.search(r"\d", leaf)):
+                values += [_decimal(t) for t in _NUM.findall(leaf)]
+    return values, names
+
+
+def _matches(value: Decimal, places: int, percent: bool, values: list[Decimal]) -> bool:
+    q = Decimal(1).scaleb(-places)
+    for v in values:
+        for x in (v, v * 100) if percent and 0 < abs(v) < 1 else (v,):
+            for mode in (ROUND_HALF_UP, ROUND_HALF_EVEN):
+                if abs(x).quantize(q, rounding=mode) == value:
+                    return True
+    return False
+
+
+def strict_problems(text: str, data: Any) -> list[str]:
+    values, names = allowed(data)
+    masked = text
+    for w in sorted(set(_WORD.findall(text)), key=len, reverse=True):
+        if re.search(r"[A-Za-z]", w) and w.lower() in names:
+            masked = re.sub(r"(?<![\w])" + re.escape(w) + r"(?![\w])", " ", masked)
+    out: list[str] = []
+    for m in _NUM.finditer(masked):
+        token = m.group(0)
+        rest = masked[m.end() : m.end() + 2]
+        percent = rest.lstrip().startswith("%") or rest.lstrip().startswith("p")
+        if not _matches(_decimal(token), _places(token), percent, values):
+            out.append(f"ścisła kontrola: liczba spoza danych: {token}")
+    return out

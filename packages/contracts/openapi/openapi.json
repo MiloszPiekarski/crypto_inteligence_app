@@ -429,6 +429,76 @@
         "title": "Asset",
         "type": "object"
       },
+      "AssetNarrative": {
+        "additionalProperties": false,
+        "description": "Narrator i Adwokat diabła do oceny aktywa (rozszerzenie 07.12.2026, ADR-0009 pkt 6).",
+        "properties": {
+          "as_of": {
+            "description": "chwila opisanej oceny",
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "assessment_id": {
+            "format": "uuid",
+            "title": "Assessment Id",
+            "type": "string"
+          },
+          "asset": {
+            "examples": [
+              "BTC"
+            ],
+            "pattern": "^[A-Z0-9]{2,15}$",
+            "title": "Asset",
+            "type": "string"
+          },
+          "counterpoint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CounterpointBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "disclaimer": {
+            "description": "informacja o braku porady inwestycyjnej (F-37)",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "horizon": {
+            "enum": [
+              "1h",
+              "4h",
+              "1d",
+              "7d"
+            ],
+            "title": "Horizon",
+            "type": "string"
+          },
+          "narrative": {
+            "$ref": "#/components/schemas/NarrativeBlock"
+          },
+          "note": {
+            "description": "skąd pochodzi tekst i jak jest sprawdzany",
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset",
+          "horizon",
+          "assessment_id",
+          "as_of",
+          "narrative",
+          "counterpoint",
+          "note",
+          "disclaimer"
+        ],
+        "title": "AssetNarrative",
+        "type": "object"
+      },
       "Backtest": {
         "additionalProperties": false,
         "description": "Wynik backtestu: przebieg strategii i kup-i-trzymaj z tymi samymi kosztami.",
@@ -1082,6 +1152,73 @@
           }
         },
         "title": "Costs",
+        "type": "object"
+      },
+      "CounterpointBlock": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/CounterpointContent"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "model": {
+            "description": "identyfikator modelu albo `szablon`",
+            "title": "Model",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "rola i wersja promptu, np. narrator/v1",
+            "title": "Prompt",
+            "type": "string"
+          },
+          "source": {
+            "description": "llm: tekst modelu językowego po walidatorze liczb i nazw aktywów; template: szablon platformy (model wyłączony, niedostępny albo tekst odrzucony)",
+            "enum": [
+              "llm",
+              "template"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "model",
+          "prompt",
+          "generated_at",
+          "content"
+        ],
+        "title": "CounterpointBlock",
+        "type": "object"
+      },
+      "CounterpointContent": {
+        "additionalProperties": false,
+        "properties": {
+          "argument": {
+            "title": "Argument",
+            "type": "string"
+          },
+          "evidence": {
+            "description": "dowody agentów",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Evidence",
+            "type": "array"
+          }
+        },
+        "required": [
+          "argument",
+          "evidence"
+        ],
+        "title": "CounterpointContent",
         "type": "object"
       },
       "Disagreement": {
@@ -1824,6 +1961,121 @@
           "by_regime"
         ],
         "title": "MetricsBlock",
+        "type": "object"
+      },
+      "NarrativeBlock": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/NarrativeContent"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "model": {
+            "description": "identyfikator modelu albo `szablon`",
+            "title": "Model",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "rola i wersja promptu, np. narrator/v1",
+            "title": "Prompt",
+            "type": "string"
+          },
+          "source": {
+            "description": "llm: tekst modelu językowego po walidatorze liczb i nazw aktywów; template: szablon platformy (model wyłączony, niedostępny albo tekst odrzucony)",
+            "enum": [
+              "llm",
+              "template"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "model",
+          "prompt",
+          "generated_at",
+          "content"
+        ],
+        "title": "NarrativeBlock",
+        "type": "object"
+      },
+      "NarrativeContent": {
+        "additionalProperties": false,
+        "properties": {
+          "confidence_text": {
+            "title": "Confidence Text",
+            "type": "string"
+          },
+          "drivers": {
+            "items": {
+              "$ref": "#/components/schemas/NarrativeDriver"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Drivers",
+            "type": "array"
+          },
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "invalidation": {
+            "title": "Invalidation",
+            "type": "string"
+          },
+          "risks": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Risks",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "headline",
+          "summary",
+          "drivers",
+          "risks",
+          "invalidation",
+          "confidence_text"
+        ],
+        "title": "NarrativeContent",
+        "type": "object"
+      },
+      "NarrativeDriver": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "description": "dowody agentów",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Evidence",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "evidence"
+        ],
+        "title": "NarrativeDriver",
         "type": "object"
       },
       "OverviewAssessment": {
@@ -3297,6 +3549,75 @@
         "summary": "Wskaźniki na wykres ceny",
         "tags": [
           "market"
+        ]
+      }
+    },
+    "/v1/assets/{asset_id}/narrative": {
+      "get": {
+        "description": "Opis ostatniej oceny aktywa (Narrator) i najmocniejszy kontrargument (Adwokat diabła),\nz odnośnikami do dowodów agentów. Tekst modelu językowego albo szablonu platformy (pole\n`source`), sprawdzony walidatorem liczb i nazw aktywów.\n\nWyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).",
+        "operationId": "getNarrative",
+        "parameters": [
+          {
+            "description": "publiczny identyfikator aktywa",
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "description": "publiczny identyfikator aktywa",
+              "examples": [
+                "2aa59170-4043-1bce-2e3f-7dec46717990"
+              ],
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetNarrative"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Narracja i kontrargument do oceny aktywa",
+        "tags": [
+          "analysis"
         ]
       }
     },

@@ -49,6 +49,7 @@ from goatcash.agents.api import PostgresAnalysisReader
 from goatcash.backtest.api import PostgresBacktestData
 from goatcash.fusion.api import PostgresAssessmentReader
 from goatcash.http_api.app import create_app
+from goatcash.llm.api import PostgresNarrativeStore
 from goatcash.marketdata.api import PostgresReader, asset_public_id
 
 pytestmark = pytest.mark.db
@@ -269,6 +270,7 @@ def pg_schema(api_url: str) -> Any:
             PostgresReader.from_url(api_url, QUOTE),
             analysis_reader=PostgresAnalysisReader.from_url(api_url),
             assessment_reader=PostgresAssessmentReader.from_url(api_url),
+            narrative_reader=PostgresNarrativeStore.from_url(api_url, read_only=True),
             backtest_data=PostgresBacktestData.from_url(api_url),
             clock=clock,
         )

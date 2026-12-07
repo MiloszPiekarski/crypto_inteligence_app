@@ -6,7 +6,8 @@
 # (jedno uruchomienie ewaluacji na prawdziwym modelu po kluczu właściciela, z raportem kosztu):
 # blok `evidence` niżej, więc bramka przyjmuje WYŁĄCZNIE dowód mixed (jak G8p; recenzja
 # docs/recenzje/rozszerzenie-recenzja-bramek.md, ustalenie 1). `llm-eval.yml` jest do PR C
-# zaślepką, która pada. Do czasu PR C–E cele są czerwone („NIE ZROBIONE”).
+# zaślepką, która pada. Cele czatu (D) i generatora (E) są czerwone („NIE ZROBIONE”) do ich
+# PR; cele Narratora i Adwokata działają od PR C.
 gate: G10p
 stage: E10
 criteria: >-
@@ -35,8 +36,13 @@ checks:
   - id: llm-resilience
     name: "awaria dostawcy (500, timeout, 429, odmowa), przekroczenie budżetu, wyłącznik obwodu, brak klucza → szablon albo komunikat, 0 błędów 500 (F-20)"
     run: make -s llm-resilience-test
+  - id: llm-db
+    name: "narracje na Postgresie z Timescale: worker kontem goatcash_worker (prawdziwy ensure-writer-role.sh) zapisuje narrację i kontrargument do oceny bez duplikatów, odczyt API zgodny ze schematem; budżet i wyłącznik na prawdziwym Valkey (równoległe rezerwacje ≤ limit, brak Valkey = stop) (F-20)"
+    run: make -s llm-db-test
+    skip_on_ci_os: [macOS]
+    reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)
   - id: llm-language
-    name: "0 słów decyzyjnych i trybu rozkazującego w promptach, szablonach i opublikowanych tekstach (słownik wspólny z G9p, F-37)"
+    name: "0 słów decyzyjnych i trybu rozkazującego w przykładowych odpowiedziach promptów, szablonach i opublikowanych tekstach (walidator ze słownikiem wspólnym z G9p; instrukcje promptów są dla modelu i zawierają zakazy, ADR-0009 „Zmiany”) (F-37)"
     run: make -s llm-language-test
 reports:
   - docs/gates/G10p.md
