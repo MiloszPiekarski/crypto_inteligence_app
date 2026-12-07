@@ -39,7 +39,9 @@ services:
     volumes:
       - pgdata:/home/postgres/pgdata
       - ./postgres/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
-    networks: [backend, egress]
+    # authdb: tylko Postgres i (z compose.login.yaml) panel; na stałe, żeby włączenie logowania
+    # nie odtwarzało kontenera bazy (recenzja wdrożenia logowania, R4)
+    networks: [backend, egress, authdb]
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
       interval: 10s
@@ -91,6 +93,10 @@ services:
       # Ślady do kolektora (sieć backend), stamtąd do Grafana Cloud Tempo (roadmapa E3, zakres 6).
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_SERVICE_NAME: goatcash-api
+      # Limity zapytań tylko z adresem klienta od Caddy (X-GoatCash-Client-IP z CF-Connecting-IP);
+      # bez nagłówka endpointy z limitem 503, nie wspólny licznik dla wszystkich (recenzja B,
+      # ustalenie 5; recenzja logowania panelu, F7).
+      GOATCASH_REQUIRE_CLIENT_IP: "1"
     depends_on:
       postgres:
         condition: service_healthy
@@ -330,6 +336,14 @@ networks:
   backend:
     internal: true
   egress: {}
+  # Rozszerzenie 07.12.2026 (nakładki compose.login.yaml i compose.ai.yaml; recenzja wdrożenia
+  # logowania, R4 i R5): osobne sieci zamiast backend i wspólnego egress. authdb: panel widzi
+  # tylko Postgres (nie Valkey, eksporterów ani kolektora); web-egress i ai-egress: wyjście do
+  # internetu bez widoczności innych usług (w egress są Postgres, ingest i kolektor).
+  authdb:
+    internal: true
+  web-egress: {}
+  ai-egress: {}
 
 volumes:
   pgdata: {}

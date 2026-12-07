@@ -12,7 +12,11 @@
 4. kontrola kontroli: każdy rodzaj dryfu osobno (zły typ, kolumna nullable, brak UNIQUE, brak
    kaskady; w transakcji wycofywanej po sprawdzeniu) daje błąd, a po usunięciu kolumny
    `session."ipAddress"` i tabeli `jwks` test pokazuje oba braki (bez tego pusty wynik mógłby
-   znaczyć, że kontrola nic nie czyta).
+   znaczyć, że kontrola nic nie czyta);
+5. konto bazy panelu `goatcash_panel` (prawdziwy `ensure-writer-role.sh panel`, wdrożenie
+   logowania): Better Auth działa tym kontem (test Vitest `lib/auth.panel-db.test.ts`: stan
+   OAuth, użytkownik i konto OAuth, sesja, klucz JWKS i podpis JWT), a po odebraniu kontu
+   DELETE na sesjach test pada (kontrola kontroli: test naprawdę łączy się tym kontem).
 
     uv run python scripts/auth_schema_drift.py      # Docker; albo GOATCASH_TEST_DB_URL
                                                     # z bazą PO migracjach (krok 3 ją zmienia)
@@ -33,6 +37,8 @@ from typing import Any, LiteralString
 import psycopg
 from alembic import command
 from alembic.config import Config
+from psycopg.conninfo import conninfo_to_dict
+from staging_db_account import writer_account
 from testcontainers.community.postgres import PostgresContainer
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,6 +48,7 @@ PG_IMAGE = (
     "@sha256:c72b4cb8aaa0a52c0870c2b0a48173c595ee9bef0f3d8f92c3f546c69fef3567"
 )
 TEST = "lib/auth.schema-drift.test.ts"
+PANEL_TEST = "lib/auth.panel-db.test.ts"
 # typ pola Better Auth → typ kolumny Postgresa (information_schema.columns.data_type)
 TYPES = {
     "string": {"text"},
@@ -111,6 +118,30 @@ def plan(url: str) -> dict[str, Any]:
         return result
 
 
+def panel_works(panel: str, *, quiet: bool = False) -> tuple[bool, str]:
+    """Test Vitest Better Auth kontem panelu (adres URL, bo `pg` w Node nie czyta conninfo).
+
+    Zwraca wynik i wyjście testu (kontrola ujemna sprawdza w nim przyczynę porażki)."""
+    env = {**os.environ, "AUTH_PANEL_DB_URL": panel}
+    cmd = ["pnpm", "--filter", "@goatcash/web", "exec", "vitest", "run", PANEL_TEST]
+    done = subprocess.run(  # noqa: S603 - argumenty z tego skryptu
+        cmd, cwd=ROOT, env=env, capture_output=True, text=True, check=False
+    )
+    ok = done.returncode == 0 and "1 passed" in done.stdout
+    if not ok and not quiet:
+        print(done.stdout[-3000:], done.stderr[-3000:], sep="\n")
+    return ok, done.stdout + done.stderr
+
+
+def panel_url(url: str) -> str:
+    with tempfile.TemporaryDirectory() as tmp:
+        c = conninfo_to_dict(writer_account(url, Path(tmp) / "compose", "panel"))
+    return (
+        f"postgresql://{c['user']}:{c['password']}@{c.get('host', 'localhost')}:"
+        f"{c.get('port', 5432)}/{c['dbname']}"
+    )
+
+
 def problems(p: dict[str, Any]) -> list[str]:
     keys = ("toBeCreated", "toBeAdded", "toBeAddedIndexes", "unsafeChanges", "schemaProblems")
     return [f"{k}: {p[k]}" for k in keys if p[k]]
@@ -149,7 +180,7 @@ def catalog_problems(conn: psycopg.Connection[Any], tables: dict[str, Any]) -> l
     return out
 
 
-def main() -> int:
+def main() -> int:  # noqa: PLR0911 (kolejne kontrole, każda z własnym FAIL)
     with database() as url:
         clean = plan(url)
         found = problems(clean)
@@ -178,6 +209,23 @@ def main() -> int:
                     print(f"FAIL kontrola nie wykryła dryfu ({ddl}): {seen}")
                     return 1
             print(f"PASS kontrola wykrywa każdy z {len(DRIFTS)} rodzajów dryfu poza getMigrations")
+        panel = panel_url(url)
+        if not panel_works(panel)[0]:
+            print("FAIL Better Auth nie działa kontem goatcash_panel (ensure-writer-role.sh panel)")
+            return 1
+        print("PASS Better Auth działa kontem goatcash_panel: OAuth, sesja, JWKS, JWT")
+        with psycopg.connect(url, autocommit=True) as conn:
+            conn.execute("REVOKE DELETE ON session FROM goatcash_panel")
+        works, out = panel_works(panel, quiet=True)
+        if works:
+            print("FAIL test konta panelu przechodzi bez DELETE na sesjach (nie używa konta?)")
+            return 1
+        # pada właśnie z braku uprawnienia, nie z innego powodu (recenzja wdrożenia, R9)
+        if "permission denied for table session" not in out:
+            print(out[-3000:])
+            print("FAIL test konta panelu pada bez DELETE na sesjach, ale z innej przyczyny")
+            return 1
+        print("PASS kontrola: bez DELETE na sesjach test konta panelu pada (permission denied)")
         with psycopg.connect(url, autocommit=True) as conn:
             conn.execute('ALTER TABLE session DROP COLUMN "ipAddress"')
             conn.execute("DROP TABLE jwks")

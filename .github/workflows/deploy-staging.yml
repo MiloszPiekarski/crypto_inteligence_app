@@ -77,7 +77,7 @@ jobs:
           printf 'Host goatcash-*\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n' > ~/.ssh/config
       - name: pliki wdrożenia (Compose, sekrety SOPS, certyfikat Origin CA)
         run: |
-          rsync -rlt --delete --exclude env/ --exclude env.example/ --exclude .image-tag \
+          rsync -rlt --delete --exclude env/ --exclude env.example/ --exclude .image-tag --exclude .env \
             --exclude staging.enc.yaml infra/compose/staging/ goatcash-staging:/srv/goatcash/compose/
           rsync -t infra/secrets/staging.enc.yaml goatcash-staging:/srv/goatcash/compose/staging.enc.yaml
           rsync -t infra/tls/origin.pem goatcash-staging:/srv/goatcash/tls/origin.pem

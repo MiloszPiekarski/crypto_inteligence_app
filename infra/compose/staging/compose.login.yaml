@@ -1,0 +1,32 @@
+# Nakładka: logowanie Google i konta (rozszerzenie 07.12.2026, G6p2; runbook
+# docs/runbooks/logowanie-i-ai-staging.md). deploy.sh dołącza ją (`-f compose.login.yaml`)
+# tylko wtedy, gdy env/google.env (z SOPS, sekcja `google`) ma w formacie Google GOOGLE_CLIENT_ID
+# i GOOGLE_CLIENT_SECRET. Bez niej panel ma logowanie wyłączone (przycisk nieaktywny, trasy
+# Better Auth 404), a endpointy konta w API odpowiadają 503.
+#
+# Co zmienia względem compose.yaml (świadome poszerzenie, recenzja wdrożenia logowania, R4):
+# - web: sieć authdb (tylko Postgres, kontem goatcash_panel: tylko tabele Better Auth,
+#   ensure-writer-role.sh panel; bez Valkey, eksporterów i kolektora z sieci backend) i własna
+#   sieć wyjścia web-egress (wymiana kodu na token i userinfo u Google po stronie serwera; bez
+#   widoczności usług ze wspólnej sieci egress); sekret Better Auth z env/web-auth.env (tworzy
+#   deploy.sh na serwerze);
+# - api: weryfikacja JWT kluczem z JWKS panelu (sieć front, bez internetu) i dane kont kontem
+#   goatcash_users (hasło w env/api-users.env, tworzy deploy.sh).
+services:
+  web:
+    env_file: [./env/google.env, ./env/web-auth.env, ./env/panel-db.env]
+    environment:
+      BETTER_AUTH_URL: https://app.goatcash.app
+      # hasło: PGPASSWORD z env/panel-db.env (node-postgres czyta je, gdy adres go nie ma)
+      AUTH_DATABASE_URL: postgresql://goatcash_panel@postgres:5432/postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [front, authdb, web-egress]
+
+  api:
+    env_file: [./env/api-users.env]
+    environment:
+      GOATCASH_AUTH_JWKS_URL: http://web:3000/api/auth/jwks
+      GOATCASH_AUTH_ISSUER: https://app.goatcash.app
+      GOATCASH_USERS_DATABASE_URL: postgresql://goatcash_users@postgres:5432/postgres

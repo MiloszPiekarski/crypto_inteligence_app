@@ -1,7 +1,7 @@
 # llm-eval (rozszerzenie ścieżki pracy 07.12.2026, ADR-0009 pkt 14; dowód G10p `llm-eval`):
 # jedno uruchomienie ewaluacji warstwy LLM na prawdziwym modelu z raportem kosztu, po dodaniu
 # klucza przez właściciela (sekret środowiska `staging`: ANTHROPIC_API_KEY; runbook
-# docs/runbooks/warstwa-llm.md). Te same zbiory wzorcowe co w CI (≥ 200 ocen do narracji;
+# docs/runbooks/logowanie-i-ai-staging.md, krok 6). Te same zbiory wzorcowe co w CI (≥ 200 ocen do narracji;
 # czat i generator dochodzą w PR D i E), prawdziwy model zamiast atrapy:
 # services/platform/tests/llm/real_eval.py. Limit kosztu przebiegu 1 USD (wszystkie role
 # razem, oddzielnie od budżetów dziennych produkcji); szacunek dla Narratora i Adwokata ok.

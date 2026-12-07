@@ -92,3 +92,36 @@ def test_bad_values_rejected(
     mod = load(tmp_path, {"api": values}, monkeypatch)
     assert mod.main() == 1
     assert not (tmp_path / "compose" / "env" / "api.env").exists()
+
+
+def test_optional_section_removed_from_sops_removes_env_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Usunięcie sekcji `google` albo `llm` z SOPS wyłącza funkcję: plik znika (deploy.sh
+    dołącza nakładkę po pliku; recenzja wdrożenia logowania, R2). Inne pliki zostają."""
+    with_optional = {
+        **SECRETS,
+        "google": {"GOOGLE_CLIENT_ID": "x"},
+        "llm": {"ANTHROPIC_API_KEY": "k"},
+    }
+    mod = load(tmp_path, with_optional, monkeypatch)
+    assert mod.main() == 0
+    env = tmp_path / "compose" / "env"
+    assert (env / "google.env").exists()
+    assert (env / "llm.env").exists()
+    (env / "worker-db.env").write_text("PGPASSWORD=ab\n")  # plik deploy.sh, nie z SOPS
+    out = subprocess.CompletedProcess[str](args=[], returncode=0, stdout=json.dumps(SECRETS))
+
+    def fake_run(*_a: object, **_k: object) -> subprocess.CompletedProcess[str]:
+        return out
+
+    monkeypatch.setattr(mod.subprocess, "run", fake_run)
+    capsys.readouterr()
+    assert mod.main() == 0
+    assert not (env / "google.env").exists()
+    assert not (env / "llm.env").exists()
+    assert (env / "worker-db.env").exists()
+    assert (env / "postgres.env").exists()
+    printed = capsys.readouterr().out
+    assert "usunięto (brak sekcji w SOPS) env/google.env, env/llm.env" in printed
+    assert "x" not in printed.replace("env", "")  # bez wartości w wyjściu

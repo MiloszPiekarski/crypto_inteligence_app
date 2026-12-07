@@ -69,16 +69,25 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
   recenzją `docs/recenzje/rozszerzenie-recenzja-bramek.md`); (2) A SHAP ✅ #225 (`8c5cdc2`), G8p2
   zaliczona (`docs/gates/G8p2.passed.json`, przebieg 47746580536); (3) B konta: backend ✅ #226
   (`b29a600`), Playwright logowania w panelu; dowód G8p2 ✅ #228 (`798fe5a`); (4) C warstwa
-  LLM ⏳ (#227 zamknięty na czas #228, ponownie z gałęzi odtworzonej z `798fe5a`); (5) D czat ⏳
-  (lokalnie, po C); (6) E generator ⏳ (lokalnie, po D; recenzja E1–E9 obsłużona); (7) panel
-  E12c ⏳ (lokalnie: logowanie z atrapą OIDC, „Dlaczego?”, narracje, czat, generator, Konto;
-  testy Playwright, axe i Vitest zielone); (8) wdrożenie i domknięcie ⬜; małe PR-y z dowodami
-  bramek poza planem.
+  LLM ✅ #229 (`82bea25`); (5) D czat i (6) E generator ✅ razem #231 (`ae80160`; recenzje
+  w `docs/recenzje/rozszerzenie-recenzja-*.md`); (7) panel E12c ✅ #232 (logowanie z atrapą
+  OIDC, „Dlaczego?”, narracje, czat, generator, Konto; Vitest, Playwright i axe);
+  (8) wdrożenie z wyłączonym logowaniem i AI ⏳ (nakładki `compose.login.yaml`
+  i `compose.ai.yaml`, konta bazy `goatcash_users` i `goatcash_panel`, runbook
+  `docs/runbooks/logowanie-i-ai-staging.md`, niezależna recenzja
+  `docs/recenzje/rozszerzenie-recenzja-wdrozenia-logowania.md`); (9) dowody bramek
+  i domknięcie dokumentacji ⬜ (mały PR po zielonym CI na `main`, poza planem).
+  Odstępstwo od planu R4 (decyzja asystenta, zgoda ogólna właściciela 07.12.2026): D i E
+  w jednym PR #231, bo generator korzysta z tej samej bramy modeli i limitów co czat.
 - **Bramki w toku (`gate-next`):** G6p2, G10p, G12p2. G8p2 zaliczona 07.12.2026 i przeniesiona
   do macierzy `gate` (w `ci-ok`).
-- **Czeka na właściciela (na koniec):** klient Google OAuth, klucz Anthropic z limitem
-  10 USD/mies., dodanie sekretów do SOPS, ponowne wdrożenie, sprawdzenie w przeglądarce
-  (runbook w `docs/runbooks/` powstaje w PR 8).
+- **Czeka na właściciela (na koniec):** kroki z runbooka
+  `docs/runbooks/logowanie-i-ai-staging.md`: klient Google OAuth (callback
+  `https://app.goatcash.app/api/auth/callback/google`), kredyty Anthropic 10 USD bez
+  automatycznego doładowania i klucz w osobnym workspace, sekrety w SOPS (sekcje `google`
+  i `llm`), PR z sekretami i wdrożenie, sprawdzenie w przeglądarce, jedno uruchomienie
+  `llm-eval.yml` (dowód G10p z raportem kosztu). Do tego czasu G10p ma ⚠️ (dowód mixed
+  bez części na prawdziwym modelu).
 - **Wznowienie po przerwie:** sprawdzić `main`, otwarte PR-y i CI, potem następny ⬜ z planu.
 
 ## Gdzie jesteśmy

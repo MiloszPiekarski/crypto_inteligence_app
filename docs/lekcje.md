@@ -685,3 +685,28 @@ jak tego unikamy.
   wypchnięciem `gitleaks git --log-opts="origin/main..HEAD"`; fałszywy alarm usuwamy
   przepisaniem kodu i nową gałęzią z jednym commitem (tu #208), nie wyjątkiem w skanerze
   ani przepisywaniem historii wypchniętej gałęzi.
+
+## Rozszerzenie 07.12.2026 (AI na pokaz i logowanie)
+
+- PR-y D (czat) i E (generator) przeszły testy własnego modułu, ale nie pełne
+  `pytest` platformy na swoim drzewie; dopiero #231 pokazał, że testy G11p i G6p
+  (CORS tylko dla `POST /v1/backtests`, Schemathesis bez limitera i bez agentów LLM, cache
+  i baza bez wykluczeń dla nowych operacji) nie znają operacji POST dostępnych tylko po
+  zalogowaniu → przed otwarciem każdego pośredniego PR uruchamiamy `scripts/tests` i pełne
+  `pytest` platformy na dokładnie tym drzewie, nie tylko na końcowym.
+- Nowa operacja tylko dla zalogowanych zmienia założenia testów całego API (CORS,
+  Schemathesis, cache, zapytania do bazy), a nie tylko testów samego modułu → lista
+  `AUTH_ONLY_WRITES`/`AUTH_PATHS` w testach jest jedynym miejscem do dopisania nowej
+  ścieżki i test bezpieczeństwa pada, gdy pojawi się POST spoza listy.
+- Etykieta `E12` na PR #232 zamiast `E12c`: `gate-guard` zna tylko etapy z
+  `gates/requirements.yaml` (`E12a`, `E12b`, `E12c`) → etykietę PR bierzemy z
+  `requirements.yaml`, nie z numeru etapu w roadmapie.
+- Demon Dockera w sesji w chmurze potrafi zniknąć w trakcie testów (`connection refused`)
+  → przed wnioskiem „test bazy pada” sprawdzamy `docker info`, a demon uruchamiamy
+  ponownie (`dockerd` w tle) zamiast pomijać test.
+- G12p2 na #232 padła na kontroli makiet: `pre-commit` (Prettier) wyrównał kolumny tabeli
+  w `docs/praca/gui/ai/README.md` już po lokalnym przebiegu kontroli, a wyrażenie
+  w `web_ai_mockups_check.py` wymagało pojedynczych spacji → kontrole czytające Markdown
+  przyjmują dowolne odstępy w tabelach (test z wierszem wyrównanym przez Prettier),
+  a bramkę uruchamiamy jeszcze raz po `pre-commit run --all-files`, na drzewie, które
+  trafia do PR.
