@@ -66,12 +66,12 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
 - **Gałąź sesji:** `claude/eloquent-hopper-8x0tqp` (jedna gałąź, odtwarzana z `main` po
   każdym scaleniu, decyzja R3).
 - **Plan PR-ów (R4):** (1) dokumentacja + bramki `gate-next` ✅ #224 (`f9e1e9a`, z niezależną
-  recenzją `docs/recenzje/rozszerzenie-recenzja-bramek.md`); (2) A SHAP ⏳ (TreeSHAP w agencie
-  `ml_forecaster`, top 5 w `facts`, `GET /v1/assets/{id}/explanation`); (3) B konta ⬜;
-  (4) C warstwa LLM ⬜; (5) D czat ⬜; (6) E generator ⬜; (7) panel E12c ⬜; (8) wdrożenie
+  recenzją `docs/recenzje/rozszerzenie-recenzja-bramek.md`); (2) A SHAP ✅ #225 (`8c5cdc2`), G8p2
+  zaliczona (`docs/gates/G8p2.passed.json`, przebieg 47746580536); (3) B konta: backend ✅ #226
+  (`b29a600`), Playwright logowania w panelu; (4) C warstwa LLM ⏳ (#227); (5) D czat ⏳; (6) E generator ⬜; (7) panel E12c ⬜; (8) wdrożenie
   i domknięcie ⬜; małe PR-y z dowodami bramek poza planem.
-- **Bramki w toku (`gate-next`):** G8p2, G6p2, G10p, G12p2 (cele `make` na razie „FAIL NIE
-  ZROBIONE”).
+- **Bramki w toku (`gate-next`):** G6p2, G10p, G12p2. G8p2 zaliczona 07.12.2026 i przeniesiona
+  do macierzy `gate` (w `ci-ok`).
 - **Czeka na właściciela (na koniec):** klient Google OAuth, klucz Anthropic z limitem
   10 USD/mies., dodanie sekretów do SOPS, ponowne wdrożenie, sprawdzenie w przeglądarce
   (runbook w `docs/runbooks/` powstaje w PR 8).

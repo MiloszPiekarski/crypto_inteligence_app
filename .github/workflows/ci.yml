@@ -300,7 +300,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(needs.zmiany.outputs.systemy) }}
-        gate: ["1", "2", "3", "4p", "5p", "6p", "7p", "8p", "9p", "11p", "12p"]
+        gate: ["1", "2", "3", "4p", "5p", "6p", "7p", "8p", "8p2", "9p", "11p", "12p"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -375,7 +375,8 @@ jobs:
     # scalania PR-ów etapu). Dowód bramki wymaga zielonego joba „8 bramka G<nr>p
     # (ubuntu-latest)”; API jobów podaje jego prawdziwy wynik niezależnie od continue-on-error.
     # Historia macierzy: E7–E12b (do 05.12.2026) w historii git tego pliku. Od 07.12.2026
-    # (rozszerzenie ścieżki pracy, ADR-0008 „Zmiany”): ["8p2", "6p2", "10p", "12p2"]; zaliczona
+    # (rozszerzenie ścieżki pracy, ADR-0008 „Zmiany”): ["8p2", "6p2", "10p", "12p2"]; G8p2 zaliczona
+    # 07.12.2026 i przeniesiona do `gate`; zaliczona
     # bramka przechodzi do macierzy joba `gate` (i do ci-ok). Systemy jak w `gate`.
     # Kopia kroków zamiast akcji złożonej: pinned actionlint nie zna składni `uses: $/…`,
     # a zizmor (self-repository) odrzuca `uses: ./…`; bez wyjątków w skanerach (jak w E2).
@@ -390,7 +391,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(needs.zmiany.outputs.systemy) }}
-        gate: ["8p2", "6p2", "10p", "12p2"]
+        gate: ["6p2", "10p", "12p2"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
