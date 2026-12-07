@@ -138,7 +138,8 @@ export async function otworzWidok(page: Page, widok: Widok, stan: string): Promi
   await page.waitForLoadState("networkidle");
   await scenariusz(stan);
   await widok.ladowanieZ.odnosnik(page).click();
-  await expect(page.locator('[data-stan="ladowanie"]').first()).toBeVisible();
+  // szkielet przychodzi z przejściem sceny: ten sam limit co przy przejściach (E12d, PR 3)
+  await expect(page.locator('[data-stan="ladowanie"]').first()).toBeVisible(PRZEJSCIE);
 }
 
 const TEKSTY = path.join(__dirname, ".out", "teksty");

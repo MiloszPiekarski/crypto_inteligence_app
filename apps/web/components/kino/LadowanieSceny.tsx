@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { pageTitle } from "@/lib/brand";
+import { NaGoreStrony } from "./NaGoreStrony";
 
 /**
  * Szkielet ładowania zakładki w scenie (`loading.tsx`): ten sam nagłówek co zakładka i panele
@@ -23,6 +24,7 @@ export function LadowanieSceny({
   return (
     <div className="kino-ladowanie">
       <title>{pageTitle(tytul)}</title>
+      <NaGoreStrony />
       <header className="kino-tytul">
         <p className="kino-kicker">{kicker}</p>
         <h1 className="kino-h1">{tytul}</h1>

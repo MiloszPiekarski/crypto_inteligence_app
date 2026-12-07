@@ -228,7 +228,10 @@ gui-wireframes: ## Regeneruje makiety niskiej wierności SVG w docs/praca/gui/lo
 # Sprawdzenia G12p z zakresu E12b (panel wyników, apps/web). Testy Playwright działają na
 # wersji produkcyjnej panelu (next build) i atrapie API z odpowiedziami zgodnymi z OpenAPI
 # (apps/web/e2e/atrapa.mjs); Chromium: `pnpm --filter @goatcash/web exec playwright install chromium`.
-PLAYWRIGHT = pnpm --filter @goatcash/web exec playwright test --trace off
+# Wyniki (error-context.md, zrzut i ślad przy błędzie: sieć i DOM w czasie) w osobnym
+# katalogu na cel: następny cel bramki nie czyści wyników poprzedniego, a CI wysyła je jako
+# artefakt (E12d, PR #238: błąd tylko na macOS w CI, lokalnie nie do odtworzenia).
+PLAYWRIGHT = pnpm --filter @goatcash/web exec playwright test --trace retain-on-failure --output e2e/.out/wyniki/$@
 
 web-component-test: ## Vitest komponentów z danymi brzegowymi; tokeny i wektory formatowania zgodne ze źródłem (G12p)
 	uv run python scripts/web_tokens.py --check
