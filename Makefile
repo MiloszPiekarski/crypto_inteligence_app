@@ -260,7 +260,7 @@ web-api-types-test: ## apps/web używa typów klienta z OpenAPI, tsc bez błęd�
 shap-additivity-test: ## [A] suma SHAP + wartość bazowa = wynik modelu na ≥ 1000 prognozach (G8p2, F-40)
 	@echo "FAIL NIE ZROBIONE (A): suma udziałów SHAP + wartość bazowa = wynik modelu"; exit 1
 
-shap-reference-test: ## [A] SHAP vs shap.TreeExplainer i ręczne przeliczenie (G8p2)
+shap-reference-test: ## [A] SHAP vs dokładne wartości Shapleya z definicji i ręczne przeliczenie (G8p2)
 	@echo "FAIL NIE ZROBIONE (A): wartości referencyjne SHAP"; exit 1
 
 shap-determinism-test: ## [A] SHAP deterministyczny przy tym samym seedzie (G8p2)

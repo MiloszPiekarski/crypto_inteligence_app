@@ -18,7 +18,7 @@ checks:
     name: "suma udziałów SHAP + wartość bazowa = surowy wynik modelu (logit kierunku, zwrot kwantyli) na ≥ 1000 prognozach, różnica ≤ 1e-6 (F-40)"
     run: make -s shap-additivity-test
   - id: shap-reference
-    name: "wartości referencyjne liczone niezależnie: shap.TreeExplainer i ręczne przeliczenie małego drzewa; właściwości (Hypothesis)"
+    name: "wartości referencyjne liczone niezależnie: dokładne wartości Shapleya z definicji (wszystkie podzbiory cech) i ręczne przeliczenie małego drzewa; właściwości (Hypothesis)"
     run: make -s shap-reference-test
   - id: shap-determinism
     name: "dwa przebiegi z tym samym hashem danych i seedem = identyczne SHAP bit w bit"

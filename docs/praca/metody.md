@@ -655,7 +655,7 @@ Rozszerzenie ścieżki pracy 07.12.2026 (ADR-0008 „Zmiany”, roadmapa E8 „R
 07.12.2026”). Uzupełniane przy domknięciu G8p2: wartości Shapleya dla drzew (TreeSHAP,
 `pred_contrib` w LightGBM), przestrzeń wyjaśnienia (logit kierunku przed kalibracją
 izotoniczną, log-zwrot dla kwantyli), własność addytywności i jej test (N ≥ 1000),
-zgodność z referencyjną implementacją `shap.TreeExplainer`, ograniczenia (kalibracja
+zgodność z dokładnymi wartościami Shapleya liczonymi z definicji (wszystkie podzbiory cech), ograniczenia (kalibracja
 izotoniczna jest niemalejąca, więc znak wkładu zachowuje kierunek, ale nie wielkość
 prawdopodobieństwa).
 
