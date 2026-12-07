@@ -12,6 +12,7 @@ describe("trasaKina", () => {
     expect(trasaKina("/kino", BAZA)).toBe("/kino");
     expect(trasaKina("/laboratorium", BAZA)).toBe("/kino/laboratorium");
     expect(trasaKina("/kino/laboratorium/", BAZA)).toBe("/kino/laboratorium");
+    expect(trasaKina("/metody?zrodlo=zywo", BAZA)).toBe("/kino/metody?zrodlo=zywo");
   });
 
   it("parametry i kotwica zostają", () => {
@@ -25,8 +26,8 @@ describe("trasaKina", () => {
     expect(trasaKina("?interwal=1d", BAZA)).toBe("/kino/aktywa/abc?interwal=1d");
   });
 
-  it("zakładki jeszcze niezbudowane i inne domeny: zwykły link (null)", () => {
-    expect(trasaKina("/metody", BAZA)).toBeNull();
+  it("inne podstrony i inne domeny: zwykły link (null)", () => {
+    expect(trasaKina("/api/zdrowie", BAZA)).toBeNull();
     expect(trasaKina("https://www.coingecko.com/", BAZA)).toBeNull();
     expect(trasaKina(`/aktywa/${ID}/cos`, BAZA)).toBeNull();
     expect(trasaKina("http://[zly", BAZA)).toBeNull();
@@ -40,6 +41,7 @@ describe("miejsceSciezki", () => {
     expect(miejsceSciezki(`/aktywa/${ID}`)).toBeNull();
     expect(miejsceSciezki("/kino/laboratorium")).toBe("laboratorium");
     expect(miejsceSciezki("/laboratorium")).toBeNull();
+    expect(miejsceSciezki("/kino/metody")).toBe("stacja");
   });
 });
 

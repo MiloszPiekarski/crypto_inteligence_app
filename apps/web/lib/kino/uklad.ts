@@ -568,3 +568,77 @@ export function trasaKapitalu(
   }
   return wartosci;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Stacja kalibracji (Metody i wiarygodność)
+
+/** Tor agenta w wyścigu z punktem odniesienia: prostokąt pasa i przewaga z API (albo brak). */
+export type TorStacji = { prost: Prostokat; przewaga: number | null };
+
+/**
+ * Odczyt przyrządu: x punktu agenta na pasie, ten sam wzór co pozycja kozy w `WyscigKoz`
+ * (50% = punkt odniesienia, brzeg pasa = ±zakres).
+ */
+export function xOdczytu(t: TorStacji, zakres: number): number | null {
+  if (t.przewaga === null) return null;
+  return t.prost.x + t.prost.w * (0.5 + (t.przewaga / zakres) * 0.5);
+}
+
+/**
+ * Stacja kalibracji: w każdym torze pionowy południk punktu odniesienia (prosta częstość
+ * wzrostów z historii), ślad od południka do odczytu i igła odczytu na pozycji przewagi
+ * Briera agenta. Długość śladu = przewaga (dane z API); złoto tylko u agenta lepszego od
+ * punktu odniesienia, gorszy zostaje chłodny. Agent bez oceny kierunku nie ma odczytu.
+ * Zwraca x odczytów (do testu).
+ */
+export function odczyty(
+  b: Budowa,
+  tory: TorStacji[],
+  zakres: number,
+  n: number,
+  los: () => number,
+): (number | null)[] {
+  if (tory.length === 0) return [];
+  const nPoludnik = Math.round(n * 0.18);
+  for (let i = 0; i < nPoludnik; i++) {
+    const t = tory[i % tory.length] as TorStacji;
+    const y = t.prost.y - 3 + (t.prost.h + 6) * los();
+    const x = t.prost.x + t.prost.w / 2 + (los() - 0.5) * 1.5;
+    b.dodaj([x, y, x, y], [0, 0, 0.3, 1 + los() * 0.9], [0.82, 0.9, 1, 0.7], 0.6, ROLA.dane);
+  }
+  const naTor = Math.floor((n - nPoludnik) / tory.length);
+  return tory.map((t) => {
+    const x1 = xOdczytu(t, zakres);
+    if (x1 === null) return null;
+    const lepszy = (t.przewaga as number) > 0;
+    const y = t.prost.y + t.prost.h / 2;
+    const x0 = t.prost.x + t.prost.w / 2;
+    const kolorSladu: Rgba = lepszy ? [0.95, 0.72, 0.29, 0.8] : [0.62, 0.8, 1, 0.7];
+    const kolorIgly: Rgba = lepszy ? BARWY.zloto : BARWY.lod;
+    const nSlad = Math.abs(x1 - x0) > 2 ? Math.round(naTor * 0.55) : 0;
+    for (let i = 0; i < nSlad; i++) {
+      const g = (los() + los() + los() - 1.5) / 1.5;
+      b.dodaj(
+        [x0, y + g * 3, x1, y + g * 1.5],
+        [0.14 + los() * 0.2, los(), 0.3, 1 + los() * 1.2],
+        kolorSladu,
+        0.8,
+        ROLA.dane,
+      );
+    }
+    // igła: ostra pionowa kreska przez cały tor, z lekką poświatą
+    for (let i = 0; i < naTor - nSlad; i++) {
+      const poswiata = los() < 0.15;
+      const x = x1 + (los() - 0.5) * (poswiata ? 8 : 0.8);
+      const yy = t.prost.y - 4 + (t.prost.h + 8) * los();
+      b.dodaj(
+        [x, yy, x, yy],
+        [0, 0, poswiata ? 0.8 : 0.15, poswiata ? 1.6 + los() * 1.4 : 1.2 + los() * 0.8],
+        kolorIgly,
+        poswiata ? 1 : 0.35,
+        ROLA.dane,
+      );
+    }
+    return x1;
+  });
+}

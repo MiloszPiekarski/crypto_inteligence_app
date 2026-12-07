@@ -6,19 +6,20 @@
  */
 
 /** Miejsca sceny: intro i zakładki (kolejność = kierunek lotu kamery). */
-export type Miejsce = "intro" | "panorama" | "obserwatorium" | "laboratorium";
+export type Miejsce = "intro" | "panorama" | "obserwatorium" | "laboratorium" | "stacja";
 export const KOLEJNOSC_MIEJSC: readonly Miejsce[] = [
   "intro",
   "panorama",
   "obserwatorium",
   "laboratorium",
+  "stacja",
 ];
 
 const AKTYWO = /^\/(?:kino\/)?aktywa\/([^/]+)\/?$/;
 
 /**
  * Adres w kinowym frontendzie odpowiadający linkowi `href` (względem strony `baza`), albo
- * `null`, gdy link prowadzi poza zbudowane już zakładki (inna domena, Metody):
+ * `null`, gdy link prowadzi poza zakładki sceny (inna domena, inne podstrony):
  * wtedy przeglądarka obsługuje go zwyczajnie.
  */
 export function trasaKina(href: string, baza: string): string | null {
@@ -35,6 +36,7 @@ export function trasaKina(href: string, baza: string): string | null {
   let cel: string | null = null;
   if (sciezka === "/" || sciezka === "/kino" || sciezka === "/kino/") cel = "/kino";
   else if (/^\/(?:kino\/)?laboratorium\/?$/.test(sciezka)) cel = "/kino/laboratorium";
+  else if (/^\/(?:kino\/)?metody\/?$/.test(sciezka)) cel = "/kino/metody";
   else {
     const m = AKTYWO.exec(sciezka);
     if (m) cel = `/kino/aktywa/${m[1]}`;
@@ -49,6 +51,7 @@ export function miejsceSciezki(sciezka: string): Exclude<Miejsce, "intro"> | nul
   if (sciezka === "/kino" || sciezka === "/kino/") return "panorama";
   if (AKTYWO.test(sciezka) && sciezka.startsWith("/kino/")) return "obserwatorium";
   if (sciezka === "/kino/laboratorium" || sciezka === "/kino/laboratorium/") return "laboratorium";
+  if (sciezka === "/kino/metody" || sciezka === "/kino/metody/") return "stacja";
   return null;
 }
 

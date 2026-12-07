@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { zakresToru } from "@/components/WyscigKoz";
 import {
   Budowa,
   koza,
@@ -8,6 +9,7 @@ import {
   losowe,
   naReliefie,
   oblok,
+  odczyty,
   punktPlyty,
   ROLA,
   relief,
@@ -17,6 +19,7 @@ import {
   ukladReliefu,
   ukladStozka,
   wygladz,
+  xOdczytu,
 } from "@/lib/kino/uklad";
 import type { Backtest, Quantiles } from "@/lib/typy";
 
@@ -239,5 +242,53 @@ describe("stół reliefowy z danych", () => {
     relief(a, TEREN, u, PROST, 500, losowe(9));
     relief(c, TEREN, u, PROST, 500, losowe(9));
     expect(a.tor).toEqual(c.tor);
+  });
+});
+
+describe("stacja kalibracji z metryk agentów", () => {
+  // przewagi Briera nad częstością z historii (test historyczny w atrapie: nikt nie jest lepszy)
+  const przewagi = [-0.0009, null, -0.0001, -0.028, 0.012];
+  const zakres = zakresToru(przewagi.filter((p): p is number => p !== null));
+  const tory = przewagi.map((przewaga, i) => ({
+    prost: { x: 200, y: 100 + i * 42, w: 600, h: 34 },
+    przewaga,
+  }));
+
+  it("odczyt w tej samej skali co wyścig (50% = punkt odniesienia)", () => {
+    expect(zakres).toBe(0.03);
+    expect(xOdczytu(tory[0] as (typeof tory)[number], zakres)).toBeCloseTo(
+      200 + 600 * (0.5 - 0.0009 / 0.03 / 2),
+      6,
+    );
+    expect(xOdczytu(tory[1] as (typeof tory)[number], zakres)).toBeNull();
+    const b = new Budowa(4000);
+    const x = odczyty(b, tory, zakres, 4000, losowe(11));
+    expect(x[1]).toBeNull();
+    for (const [i, t] of tory.entries()) {
+      if (t.przewaga === null) continue;
+      expect(x[i]).toBeGreaterThanOrEqual(t.prost.x);
+      expect(x[i]).toBeLessThanOrEqual(t.prost.x + t.prost.w);
+      // gorszy na lewo od punktu odniesienia, lepszy na prawo
+      expect(Math.sign((x[i] as number) - 500)).toBe(Math.sign(t.przewaga));
+    }
+  });
+
+  it("złoto tylko u agenta lepszego od punktu odniesienia; strumień od południka do odczytu", () => {
+    const b = new Budowa(4000);
+    odczyty(b, tory, zakres, 4000, losowe(12));
+    for (let i = 0; i < b.zajete; i++) {
+      const x0 = b.tor[i * 4] as number;
+      const y0 = b.tor[i * 4 + 1] as number;
+      const x1 = b.tor[i * 4 + 2] as number;
+      const zloty = (b.kolor[i * 4] as number) > 0.9 && (b.kolor[i * 4 + 2] as number) < 0.5;
+      const tor = Math.min(4, Math.max(0, Math.floor((y0 - 96) / 42)));
+      if (zloty) expect(tor).toBe(4);
+      if (x0 !== x1) {
+        // strumień zaczyna się na południku i kończy w odczycie swojego toru
+        expect(x0).toBe(500);
+        expect(x1).toBeCloseTo(xOdczytu(tory[tor] as (typeof tory)[number], zakres) as number, 6);
+      }
+      expect(b.cechy[i * 4 + 1]).toBe(ROLA.dane);
+    }
   });
 });

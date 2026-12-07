@@ -78,6 +78,12 @@ body:has(> main .kino) > main.ramka.widok {
     radial-gradient(70% 45% at 50% 34%, rgba(64, 92, 140, 0.32) 0%, rgba(20, 30, 50, 0) 70%),
     radial-gradient(140% 90% at 50% 110%, #101a2c 0%, #070b13 55%, #04060b 100%);
 }
+/* Stacja kalibracji: bez fotografii; chłodna, równa poświata przyrządu */
+.kino-tlo--stacja {
+  background-image:
+    radial-gradient(60% 40% at 50% 30%, rgba(70, 96, 140, 0.26) 0%, rgba(20, 30, 50, 0) 70%),
+    linear-gradient(180deg, #070b13 0%, #04060b 100%);
+}
 /* telefon w pionie: kadry pionowe (ten sam warunek co PION w Scena.tsx) */
 @media (max-aspect-ratio: 4 / 5) {
   .kino-tlo--intro {
@@ -115,6 +121,7 @@ body:has(> main .kino) > main.ramka.widok {
   z-index: -1;
   pointer-events: none;
   opacity: 0;
+  overflow: hidden;
 }
 .kino-etykieta {
   position: absolute;
@@ -645,6 +652,183 @@ body:has(> main .kino) > main.ramka.widok {
     grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   }
 }
+/* Metody: Stacja kalibracji (wyścig z punktem odniesienia jako przyrząd) */
+.kino-zrodlo {
+  border: 0;
+  padding: 0;
+}
+.kino-stacja {
+  /* bez rozmycia: odczyty z cząstek pod panelem mają być ostre */
+  backdrop-filter: none;
+  background: linear-gradient(180deg, rgba(9, 13, 22, 0.82), rgba(9, 13, 22, 0.6));
+}
+.stacja {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+}
+.stacja__tory {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.stacja__tor,
+.stacja__skala {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) 230px;
+  align-items: center;
+  gap: 18px;
+}
+.stacja__nazwa {
+  font-size: 15px;
+}
+/* tor: cienka skala co 10% szerokości, mocniejsza kreska w środku (punkt odniesienia) */
+.stacja__pas {
+  position: relative;
+  height: 36px;
+  background:
+    linear-gradient(rgba(214, 226, 255, 0.16), rgba(214, 226, 255, 0.16)) center / 100% 1px
+    no-repeat,
+    repeating-linear-gradient(90deg, rgba(214, 226, 255, 0.14) 0 1px, transparent 1px 10%) center /
+    100% 9px no-repeat;
+}
+.stacja__pas::after {
+  /* punkt odniesienia; z WebGL rysuje go południk z cząstek */
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(214, 226, 255, 0.55);
+}
+.stacja__igla {
+  position: absolute;
+  left: var(--x);
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: #dbe7ff;
+  box-shadow: 0 0 10px rgba(180, 205, 255, 0.7);
+  transition: left 1.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.stacja__igla--lepsza {
+  background: var(--kino-zloto);
+  box-shadow: 0 0 12px rgba(242, 184, 75, 0.75);
+}
+/* z WebGL igłę i południk rysują cząstki (ta sama pozycja) */
+.kino[data-webgl="1"] .stacja__igla,
+.kino[data-webgl="1"] .stacja__pas::after {
+  visibility: hidden;
+}
+.stacja__brak {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--kino-tekst-2);
+  background: rgba(9, 13, 22, 0.92);
+}
+.stacja__wynik {
+  font-size: 15px;
+  color: var(--kino-tekst-2);
+}
+.stacja__wynik--lepszy {
+  color: var(--kino-zloto);
+}
+.stacja__skala {
+  margin: 0;
+  font-size: 13px;
+  color: var(--kino-tekst-2);
+}
+.stacja__skala span:nth-child(1),
+.stacja__skala span:nth-child(2),
+.stacja__skala span:nth-child(3) {
+  grid-column: 2;
+  grid-row: 1;
+}
+.stacja__skala span:nth-child(1) {
+  justify-self: start;
+}
+.stacja__skala span:nth-child(2) {
+  justify-self: center;
+}
+.stacja__skala span:nth-child(3) {
+  justify-self: end;
+}
+.kino-metody-wykresy {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .kino-metody-wykresy {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stacja__tor,
+  .stacja__skala {
+    grid-template-columns: 140px minmax(0, 1fr) 170px;
+  }
+}
+@media (max-width: 860px) {
+  /* telefon: nazwa i wynik nad torem, skala pod torami */
+  .stacja__tor {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+  }
+  .stacja__pas {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .stacja__nazwa,
+  .stacja__wynik {
+    font-size: 14px;
+  }
+  .stacja__skala {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .stacja__skala span {
+    max-width: 33%;
+    text-align: center;
+  }
+  .stacja__skala span:first-child {
+    text-align: left;
+  }
+  .stacja__skala span:last-child {
+    text-align: right;
+  }
+}
+/* wspólne komponenty w wąskich panelach: kolumna stosu i pole grupy nie mogą być szersze niż
+   panel (domyślnie siatka i fieldset rosną do szerokości najszerszej treści) */
+.kino .stos,
+.kino .stos-maly {
+  grid-template-columns: minmax(0, 1fr);
+}
+.kino fieldset {
+  min-inline-size: 0;
+}
+.kino .przyklad-krzywej {
+  max-width: 100%;
+}
+/* tabele pod wykresami (reżimy, „Pokaż dane”) na wąskim ekranie przewijają się w panelu,
+   zamiast poszerzać stronę; przewija sama tabela, żeby nie przycinać obrysu fokusu przycisków */
+@media (max-width: 860px) {
+  .kino-panel--wykres table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
 .kino-dalej a {
   color: var(--kino-tekst);
 }
@@ -752,6 +936,7 @@ body:has(> main .kino) > main.ramka.widok {
 .kino:has([data-kino-miejsce="panorama"]) .kino-tlo--panorama,
 .kino:has([data-kino-miejsce="obserwatorium"]) .kino-tlo--obserwatorium,
 .kino:has([data-kino-miejsce="laboratorium"]) .kino-tlo--laboratorium,
+.kino:has([data-kino-miejsce="stacja"]) .kino-tlo--stacja,
 .kino:has(.kino-intro) .kino-tlo--intro {
   opacity: 1;
 }

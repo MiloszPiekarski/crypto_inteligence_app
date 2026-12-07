@@ -199,3 +199,39 @@ ogólna właściciela 04.12.2026; do zmiany przez właściciela):
   przewijania w poziomie; nagranie klatka po klatce, komputer 1440×900 i telefon 390×844.
 - Niesprawdzone: Safari i Firefox, pomiar 60 fps na żywo, prawdziwe API (tylko atrapa e2e),
   długie okresy (3 lata, ok. 1100 punktów krzywej) na słabym telefonie.
+
+### Zakładka 3: Metody i wiarygodność = Stacja kalibracji (07.12.2026)
+
+- Trasa `/kino/metody`: te same zapytania do API (`agenci`, metryki każdego agenta, czas
+  danych z przeglądu), ten sam przełącznik źródła metryk (test historyczny walk-forward albo
+  prognozy rozliczone na żywo, `?zrodlo=zywo`), ta sama tabela porównania agentów, te same
+  wykresy (kalibracja z wyborem agenta i tabelą reżimów, Brier w czasie) i to samo „Jak
+  liczymy oceny”, z tymi samymi stanami błędu i braku danych co `app/metody/page.tsx`. Link
+  „Metody” i „Jak liczymy oceny” z dotychczasowych komponentów prowadzi tu
+  (`lib/kino/trasy.ts`); kotwice (`#metoda-…`) działają bez lotu.
+- **Przyrząd stacji** (`components/kino/PrzyrzadStacji.tsx`, cząstki: `odczyty` w
+  `lib/kino/uklad.ts`, testy): każdy agent ma tor ze skalą, w środku pionowa linia = punkt
+  odniesienia (częstość wzrostów z historii). Igła na prawo od linii = agent przewiduje
+  kierunek lepiej (niższy Brier), na lewo = gorzej; odległość = wielkość różnicy w tej samej
+  skali dla wszystkich torów (`zakresToru` z dotychczasowego `WyscigKoz`). Złota igła tylko
+  przy przewadze; agent bez oceny kierunku albo z za małą liczbą prognoz nie ma igły, tylko
+  napis „brak odczytu” i powód. Obok każdego toru liczba słownie (`opisPrzewagi`). Brak
+  przewagi widać wprost: w teście historycznym atrapy 0 z 4 agentów ma igłę na prawo.
+- **Decyzja właściciela 07.12.2026 („jebac te kozy, przerob na cos lepszego”):** w scenie nie
+  ma wyścigu kóz z dotychczasowego panelu; zastąpił go przyrząd z igłami. `WyscigKoz`
+  w dotychczasowym panelu bez zmian (pod G12p).
+- **Ruch:** przejście z nawigacji = lot do stacji, cząstki układają się w południki i igły
+  torów. Zmiana źródła metryk = przebudowa (stare odczyty przelewają się w nowe, 1,4 s,
+  treść zostaje na miejscu). Zmiana agenta w wykresie kalibracji nie zmienia odczytów, więc
+  scena stoi (dane tej samej zakładki równe co do treści = bez lotu). Igły CSS chowają się,
+  gdy rysuje je WebGL; bez WebGL igły CSS (ten sam układ, przejście 1,2 s).
+- Telefon: przyrząd poniżej 860 px ma nazwę i wynik nad torem; tabela agentów i tabele pod
+  wykresami (reżimy, „Pokaż dane”) przewijają się w swoim panelu, strona nie przewija się
+  w poziomie (390 px sprawdzone na czterech trasach kina).
+- Sprawdzone (dev, atrapa API z e2e): typy, Biome, testy jednostkowe (136), `next build`,
+  przejście z nawigacji (fokus na `h1`), przełączenie źródła myszą i klawiaturą (Enter; na
+  żywo 2 z 4 agentów z przewagą, złote igły), zmiana agenta bez lotu, kotwica
+  `#metoda-regime`, ograniczony ruch (przejście ok. 0,5 s), bez WebGL (4 igły CSS, bez
+  błędów), telefon 390 px bez przewijania w poziomie; nagranie klatka po klatce, komputer
+  1440×900 i telefon 390×844.
+- Niesprawdzone: Safari i Firefox, pomiar 60 fps na żywo, prawdziwe API (tylko atrapa e2e).

@@ -18,6 +18,9 @@ export type DaneSceny = {
   /** Stół reliefowy: teren z historii ceny i trasa strategii (krzywa kapitału), w tej samej
    * skali; przed testem sam teren (zamknięcia dzienne). */
   relief?: { teren: number[]; trasa: number[] | null } | null;
+  /** Stacja kalibracji: przewagi Briera agentów nad częstością z historii (kolejność torów
+   * w wyścigu) i zakres toru. */
+  wyscig?: { przewagi: (number | null)[]; zakres: number } | null;
 };
 
 export type Rejestracja = {

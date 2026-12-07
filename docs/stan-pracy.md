@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-05
+**Ostatnia aktualizacja:** 2026-12-07
 
 ## Aktualna ścieżka: praca inżynierska (od 26.11.2026, ADR-0008)
 
@@ -77,7 +77,13 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   strategii w skali „kup i trzymaj”, przelot starego terenu w nowy wynik; zapas SVG bez
   WebGL, układ na telefon; „koszty = ubytek trasy” jawnie pominięte (API nie podaje kapitału
   bez kosztów). Szczegóły: `wizja.md`, „Zakładka 2”.
-  **STOP: czeka na ocenę Laboratorium przed kolejną zakładką (Metody = Stacja kalibracji).**
+  Właściciel zaakceptował 07.12.2026 („Tak, Metody”). Zakładka 3 (Metody = Stacja kalibracji,
+  07.12.2026): trasa `/kino/metody` z tym samym przełącznikiem źródła, tabelą, wykresami
+  i opisem metod; zamiast wyścigu kóz (decyzja właściciela) przyrząd z igłami: tor na agenta,
+  linia = punkt odniesienia, igła na prawo = niższy Brier, złota tylko przy przewadze, brak
+  odczytu nazwany; zmiana źródła = przebudowa sceny bez lotu; telefon bez przewijania
+  w poziomie. Szczegóły: `wizja.md`, „Zakładka 3”.
+  **STOP: czeka na ocenę Metod przed ostatnią zakładką (dokończenie Przeglądu rynku).**
 - **E12b (ścieżka pracy): zakres pracy zakończony, G12p zaliczona 05.12.2026.** panel w `apps/web` (Next.js 16, po polsku,
   ciemny motyw) działa pod `https://app.goatcash.app` (#195, `deploy-staging` z weryfikacją
   podpisu obrazów `platform` i `web` i testem panelu z internetu): Przegląd rynku, Strona

@@ -32,6 +32,7 @@ import {
   koza,
   losowe,
   oblok,
+  odczyty,
   type Prostokat,
   panele,
   punktPlyty,
@@ -70,7 +71,7 @@ const PLYTY_PANORAMY = {
 } as const;
 /** Ten sam warunek co w kino.css: telefon w pionie dostaje pionowe kadry. */
 const PION = "(max-aspect-ratio: 4/5)";
-const MIEJSCA: Miejsce[] = ["intro", "panorama", "obserwatorium", "laboratorium"];
+const MIEJSCA: Miejsce[] = ["intro", "panorama", "obserwatorium", "laboratorium", "stacja"];
 // Oś czasu intro (s): pył → koza → napis → koza rozwiewa się w świat.
 const INTRO_ZLOZ_OD = 0.3;
 const INTRO_ZLOZ_CZAS = 2.4;
@@ -156,6 +157,7 @@ export function Scena({
     panorama: null,
     obserwatorium: null,
     laboratorium: null,
+    stacja: null,
   });
   const intro = useRef<HTMLDivElement>(null);
   const napis = useRef<HTMLDivElement>(null);
@@ -249,6 +251,22 @@ export function Scena({
           e.style.setProperty("--bybit-y", `${bybit[1]}px`);
         }
         wiatr(b, sila, szer, wys, los);
+      } else if (r.miejsce === "stacja") {
+        // Stacja kalibracji: odczyty agentów na torach wyścigu z punktem odniesienia
+        const w = r.dane.wyscig;
+        const pasy = el
+          ? [...el.querySelectorAll<HTMLElement>("[data-kino-wyscig] .stacja__pas")]
+          : [];
+        if (w && pasy.length === w.przewagi.length) {
+          const tory = pasy.map((p, i) => {
+            const q = p.getBoundingClientRect();
+            return {
+              prost: { x: q.left, y: q.top + sy, w: q.width, h: q.height },
+              przewaga: w.przewagi[i] ?? null,
+            };
+          });
+          odczyty(b, tory, w.zakres, Math.round(n * 0.3), los);
+        }
       } else if (r.miejsce === "laboratorium") {
         // Stół reliefowy: teren z historii i trasa strategii, w jednej skali (bez pogody:
         // to laboratorium na historii, nie bieżący rynek)
@@ -541,6 +559,9 @@ export function Scena({
       biezaca = r;
       if (poprzednia && poprzednia.klucz === r.klucz) {
         if (poprzednia.dane === r.dane) return;
+        // te same dane w nowym obiekcie (np. inny agent na wykresach kalibracji): bez lotu;
+        // zmiany układu przelicza ResizeObserver
+        if (JSON.stringify(poprzednia.dane) === JSON.stringify(r.dane)) return;
         // nowy wynik testu: stary kształt przelewa się w nowy (bez ruchu treści i tła)
         const stary = widocznyB?.klucz === r.klucz ? widocznyB.k : ksztalty.get(r.klucz);
         if (
@@ -761,6 +782,8 @@ export function Scena({
     if (!(a instanceof HTMLAnchorElement)) return;
     if ((a.target && a.target !== "_self") || a.hasAttribute("download")) return;
     const href = a.getAttribute("href") ?? "";
+    // kotwica na tej samej stronie (np. opis metody agenta): zwykły skok przeglądarki
+    if (href.startsWith("#")) return;
     const docel = trasaKina(href, window.location.href);
     if (!docel) return;
     // ten sam widok z innymi parametrami (interwał wykresu): zwykła nawigacja Next.js
@@ -860,10 +883,10 @@ export function Scena({
                 </Link>
               </li>
               <li>
-                <a href="/metody">
+                <Link href="/kino/metody" aria-current={miejsce === "stacja" ? "page" : undefined}>
                   <span className="kino-nawigacja__miejsce">Stacja kalibracji</span>
                   <span className="kino-nawigacja__zakladka">Metody i wiarygodność</span>
-                </a>
+                </Link>
               </li>
             </ul>
           </nav>
