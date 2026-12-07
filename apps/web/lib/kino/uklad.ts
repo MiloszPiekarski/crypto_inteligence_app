@@ -642,3 +642,109 @@ export function odczyty(
     return x1;
   });
 }
+
+// ---------------------------------------------------------------------------------------------
+// Grań rynku (Panorama): zmiana ceny 24 h każdej pary jako słup warstwic
+
+/** Pary z danymi o zmianie, od największego wzrostu do największego spadku (pary bez danych
+ * o zmianie poza wykresem); kolejność jak w dotychczasowej „Grani rynku” (`szczyty`). */
+export function kolejnoscGrani<T extends { zmiana: number | null }>(pary: T[]): T[] {
+  return pary
+    .filter((p) => p.zmiana !== null)
+    .sort((a, b) => (b.zmiana as number) - (a.zmiana as number));
+}
+
+/** Słup na osi toru: `a` = początek, `l` = długość, w ułamkach osi liczonych od końca
+ * dodatniego (góra toru pionowego, prawa strona poziomego). */
+export type PozycjaSlupa = { a: number; l: number };
+
+/** Najkrótszy słup (ułamek osi): para bez zmiany też jest widoczna na linii zera. */
+export const MIN_SLUP = 0.012;
+
+/**
+ * Układ grani: jedna skala dla wszystkich par i obu kierunków (długość słupa proporcjonalna
+ * do |zmiany|, największy wzrost sięga końca dodatniego, największy spadek ujemnego). Linia
+ * zera dzieli oś w stosunku największego wzrostu do największego spadku.
+ */
+export function pozycjeGrani(zmiany: number[]): { zero: number; slupy: PozycjaSlupa[] } {
+  const gora = Math.max(0, ...zmiany);
+  const dol = Math.max(0, ...zmiany.map((v) => -v));
+  const suma = gora + dol;
+  const zero = suma === 0 ? 0.5 : gora / suma;
+  const slupy = zmiany.map((v) => {
+    const f = suma === 0 ? zero : (gora - v) / suma;
+    let a = Math.min(f, zero);
+    let l = Math.abs(f - zero);
+    if (l < MIN_SLUP) {
+      l = MIN_SLUP;
+      a = Math.max(0, Math.min(1 - l, v >= 0 ? zero - l : zero));
+    }
+    return { a, l };
+  });
+  return { zero, slupy };
+}
+
+/**
+ * Grań rynku z cząstek: w każdym torze (prostokąt z DOM) słup z poziomych warstwic od linii
+ * zera do wartości zmiany 24 h, w tym samym „materiale” co grań w tle. Tor wyższy niż szeroki
+ * = słup pionowy (wzrost w górę), inaczej poziomy (wzrost w prawo, telefon). Koniec przy
+ * wartości jaśniejszy; wzrosty lodowe, spadki przygaszone. Złota tu nie ma: akcent wybranej
+ * pary rysuje CSS. Zwraca współrzędną końca każdego słupa na osi toru (do testu).
+ */
+export function slupyGrani(
+  b: Budowa,
+  tory: Prostokat[],
+  zmiany: number[],
+  n: number,
+  los: () => number,
+): number[] {
+  const m = Math.min(tory.length, zmiany.length);
+  if (m === 0) return [];
+  const { slupy } = pozycjeGrani(zmiany.slice(0, m));
+  const sumaL = slupy.reduce((s, p) => s + p.l, 0);
+  const konce: number[] = [];
+  for (let i = 0; i < m; i++) {
+    const r = tory[i] as Prostokat;
+    const v = zmiany[i] as number;
+    const { a, l } = slupy[i] as PozycjaSlupa;
+    const pion = r.h >= r.w;
+    // ułamki osi: koniec przy wartości i przy linii zera
+    const fKoniec = v >= 0 ? a : a + l;
+    const fZero = v >= 0 ? a + l : a;
+    const naOsi = (f: number) => (pion ? r.y + f * r.h : r.x + (1 - f) * r.w);
+    const p0 = naOsi(fZero);
+    const p1 = naOsi(fKoniec);
+    konce.push(p1);
+    const srodek = pion ? r.x + r.w / 2 : r.y + r.h / 2;
+    const grubosc = (pion ? r.w : r.h) * 0.56;
+    const dlugosc = Math.abs(p1 - p0);
+    // równe warstwice: cząstki co ~1,6 px w poprzek słupa (czyta się jak linia), linie co
+    // ≥ 3,6 px wzdłuż, tyle linii, ile mieści przydział słupa (proporcjonalny do długości)
+    const naLinie = Math.max(3, Math.round(grubosc / 1.6));
+    const przydzial = Math.max(naLinie * 2, Math.round((n * 0.85 * l) / sumaL + (n * 0.15) / m));
+    const linie = Math.max(
+      2,
+      Math.min(Math.floor(przydzial / naLinie), Math.round(dlugosc / 3.6) + 1),
+    );
+    const wzrost = v >= 0;
+    for (let k = 0; k < linie; k++) {
+      const t = k / (linie - 1);
+      const czapka = k === linie - 1;
+      const wzdluz = p0 + (p1 - p0) * t;
+      const krycie = czapka ? 1 : 0.7 + 0.3 * t;
+      const kolor: Rgba = wzrost ? [0.86, 0.92, 1, krycie] : [0.68, 0.8, 0.98, krycie * 0.9];
+      for (let j = 0; j < naLinie; j++) {
+        const wpoprzek = srodek + ((j + 0.5) / naLinie - 0.5) * grubosc + (los() - 0.5) * 0.3;
+        const [x, y] = pion ? [wpoprzek, wzdluz] : [wzdluz, wpoprzek];
+        b.dodaj(
+          [x, y, x, y],
+          [0, 0, czapka ? 0.4 : 0.1, czapka ? 2.4 + los() * 0.6 : 1.9 + los() * 0.3],
+          kolor,
+          czapka ? 0.6 : 0.12,
+          ROLA.dane,
+        );
+      }
+    }
+  }
+  return konce;
+}

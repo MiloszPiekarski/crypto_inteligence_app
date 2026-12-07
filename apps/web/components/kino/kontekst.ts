@@ -21,6 +21,8 @@ export type DaneSceny = {
   /** Stacja kalibracji: przewagi Briera agentów nad częstością z historii (kolejność torów
    * w wyścigu) i zakres toru. */
   wyscig?: { przewagi: (number | null)[]; zakres: number } | null;
+  /** Grań rynku w Panoramie: zmiany 24 h par w kolejności słupów (`kolejnoscGrani`). */
+  gran?: { zmiany: number[] } | null;
 };
 
 export type Rejestracja = {

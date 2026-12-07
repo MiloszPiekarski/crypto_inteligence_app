@@ -235,3 +235,47 @@ ogólna właściciela 04.12.2026; do zmiany przez właściciela):
   błędów), telefon 390 px bez przewijania w poziomie; nagranie klatka po klatce, komputer
   1440×900 i telefon 390×844.
 - Niesprawdzone: Safari i Firefox, pomiar 60 fps na żywo, prawdziwe API (tylko atrapa e2e).
+
+### Zakładka 4: dokończenie Przeglądu rynku = Panorama grani (07.12.2026)
+
+- **Pełna treść dotychczasowego przeglądu w `/kino`:** podsumowanie ma te same liczby co
+  `KartyPodsumowania` (reżim BTC z rozróżnieniem „agent Reżim nie podał stanu” i „brak
+  aktualnej oceny BTC”, ryzyko w rozbiciu niskie / podwyższone / wysokie z liczbą par bez
+  oceny, rosnące / spadające / bez zmiany z liczbą par bez danych o zmianie, jakość danych,
+  te same podpowiedzi ⓘ), „Stan na” z godzinami ostatniej świecy, grań rynku zamiast
+  dotychczasowej „Grani rynku” i ta sama tabela par. Bez kozy w karcie reżimu i na grani
+  (decyzja właściciela z zakładki 3 przeniesiona na Panoramę; decyzja asystenta, zgoda ogólna
+  właściciela 04.12.2026).
+- **Grań rynku** (`components/kino/GranZmian.tsx`, cząstki: `kolejnoscGrani`,
+  `pozycjeGrani`, `slupyGrani` w `lib/kino/uklad.ts`, testy z wartościami liczonymi ręcznie
+  i testem właściwości): każda para z danymi o zmianie 24 h to słup z poziomych warstwic (ten
+  sam „materiał” co grań w tle). Długość słupa = |zmiana| w jednej skali dla wszystkich par
+  i obu kierunków; linia zera dzieli oś w stosunku największego wzrostu do największego
+  spadku; wzrost w górę, spadek w dół (na telefonie słupy poziome: wzrost w prawo).
+  Kolejność jak dotąd: od największego wzrostu do największego spadku, pary bez danych poza
+  wykresem z liczbą pod spodem. Ryzyko: podkreślenie symbolu (przerywane = podwyższone,
+  podwójne = wysokie; styl linii, nie sam kolor). Wybrana para (mysz albo fokus klawiatury):
+  złoty znak na końcu słupa, złoty symbol i szczegóły (cena, zmiana, szansa wzrostu, ryzyko,
+  reżim); kliknięcie albo Enter = lot do Obserwatorium tej pary. Bez WebGL te same słupy
+  rysuje CSS (te same ułamki z `pozycjeGrani`).
+- **Pogoda = reżim BTC** (tabela „Miejsca”): tylko światło i mgła fotografii tła
+  (`data-kino-pogoda`, `kino.css`): trend wzrostowy = przejrzyście, trend spadkowy =
+  przygaszone światło, ruch boczny = mgła, wysoka zmienność = mgła w ruchu (stoi przy
+  ograniczonym ruchu), kryzys = mrok; bez oceny BTC brak pogody. Opis w panelu „Jak czytać
+  scenę”, obok wiatru (ryzyko BTC) i nurtów (dostawa danych).
+- **Zejście do danych:** przy przewijaniu w dół fotografia grani, nurty OKX/Bybit, wiatr
+  i podpisy kadru przygasają (`--kino-zjazd`, `uTlo` w silniku), żeby panele z danymi nie
+  walczyły z kadrem; u góry strony kadr jak dotąd.
+- Sprawdzone (dev, atrapa API z e2e): typy, Biome, testy jednostkowe (143), `next build`,
+  scenariusze atrapy „dane”, „braki” (para bez zmiany poza wykresem, dopiski w kartach),
+  „pusto”, „błąd”, „ocena-stara” (bez pogody); klik w słup BTC przy ograniczonym ruchu
+  (przejście ok. 0,6 s, fokus na `h1` aktywa), klawiatura (fokus na słupie ETH zmienia
+  szczegóły, Enter = lot do ETH), cofnięcie w historii (grań wraca), bez WebGL (20 słupów
+  CSS, bez błędów), wzrosty i spadki naraz (układ CSS z podstawionymi wartościami; wzory
+  cząstek w testach), telefon 390 px bez przewijania w poziomie na czterech trasach;
+  nagranie klatka po klatce, komputer 1440×900 i telefon 390×844.
+- Atrapa e2e ma szczegóły tylko BTC i ETH: klik w inną parę daje „Nie ma takiej strony” tak
+  samo jak w dotychczasowym panelu (to cecha atrapy, nie sceny).
+- Niesprawdzone: Safari i Firefox, pomiar 60 fps na żywo, prawdziwe API (tylko atrapa e2e),
+  wygląd pogody w reżimach innych niż „wysoka zmienność” i „brak oceny” na prawdziwych
+  danych (atrapa ma tylko te dwa dla BTC).

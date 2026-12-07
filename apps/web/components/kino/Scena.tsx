@@ -39,6 +39,7 @@ import {
   pyl,
   relief,
   silaWiatru,
+  slupyGrani,
   stozek,
   strumienie,
   trasaKapitalu,
@@ -250,6 +251,18 @@ export function Scena({
           e.style.setProperty("--okx-y", `${okx[1]}px`);
           e.style.setProperty("--bybit-y", `${bybit[1]}px`);
         }
+        // grań rynku: słup warstwic na parę w torach listy (zmiana 24 h z przeglądu)
+        const g = r.dane.gran;
+        const tory = el
+          ? [...el.querySelectorAll<HTMLElement>("[data-kino-gran] .kgran__tor")]
+          : [];
+        if (g && tory.length === g.zmiany.length) {
+          const prost = tory.map((t) => {
+            const q = t.getBoundingClientRect();
+            return { x: q.left, y: q.top + sy, w: q.width, h: q.height };
+          });
+          slupyGrani(b, prost, g.zmiany, Math.round(n * 0.36), los);
+        }
         wiatr(b, sila, szer, wys, los);
       } else if (r.miejsce === "stacja") {
         // Stacja kalibracji: odczyty agentów na torach wyścigu z punktem odniesienia
@@ -331,6 +344,9 @@ export function Scena({
     let widocznyB: { klucz: string; k: Ksztalt } | null = null;
     const mysz = { x: 0, y: 0, gx: 0, gy: 0 };
     const chmura = () => `oblok${kierunek < 0 ? "-" : ""}`;
+    // zejście do danych 0..1 (jak `--kino-zjazd` w kino.css)
+    const zjazd = () => Math.min(1, Math.max(0, window.scrollY / (window.innerHeight * 0.8)));
+    let tloKrycie = 1;
 
     const wgraj = (a: string, b: string) => {
       if (!silnik) return;
@@ -538,8 +554,14 @@ export function Scena({
           biezaca?.miejsce === "panorama" &&
           (etap.rodzaj === "spoczynek" ||
             (etap.rodzaj === "przylot" && t - etap.start > etap.czas * 0.8));
-        etykiety.current.style.opacity = naPanoramie ? "1" : "0";
+        // podpisy kadru (OKX, Bybit, szczyt) należą do górnego kadru: gasną przy zejściu w dół
+        etykiety.current.style.opacity = naPanoramie ? String(1 - zjazd()) : "0";
       }
+      // cząstki tła Panoramy (nurty, wiatr) przygasają przy zejściu do danych; w przejściu
+      // wracają płynnie do pełnego krycia (chmura w locie jest z cząstek tła)
+      const celTlo =
+        biezaca?.miejsce === "panorama" && etap.rodzaj === "spoczynek" ? 1 - 0.75 * zjazd() : 1;
+      tloKrycie += (celTlo - tloKrycie) * 0.2;
 
       silnik?.rysuj({
         czas: czasSceny,
@@ -550,6 +572,7 @@ export function Scena({
         panelA,
         panelB,
         spokoj: spokojnie ? 0.2 : 1,
+        tlo: tloKrycie,
       });
     };
 
@@ -773,6 +796,24 @@ export function Scena({
     for (const el of document.querySelectorAll<HTMLElement>("[data-kino-zapas]")) el.hidden = false;
     for (const el of document.querySelectorAll<HTMLElement>("[data-kino-stozek]")) el.hidden = true;
   }, [webgl, obecna]);
+
+  // zejście do danych: im niżej strona, tym ciemniejsza fotografia tła (kino.css,
+  // `--kino-zjazd` 0..1), żeby panele z cząstkami (grań rynku) nie walczyły z kadrem
+  useEffect(() => {
+    const html = document.documentElement;
+    const ustaw = () => {
+      const z = Math.min(1, Math.max(0, window.scrollY / (window.innerHeight * 0.8)));
+      html.style.setProperty("--kino-zjazd", z.toFixed(3));
+    };
+    ustaw();
+    window.addEventListener("scroll", ustaw, { passive: true });
+    window.addEventListener("resize", ustaw);
+    return () => {
+      window.removeEventListener("scroll", ustaw);
+      window.removeEventListener("resize", ustaw);
+      html.style.removeProperty("--kino-zjazd");
+    };
+  }, []);
 
   /** Linki wspólnych komponentów (tabela przeglądu, okruszki) prowadzą do zakładek sceny. */
   const naKlik = (e: React.MouseEvent) => {

@@ -4,16 +4,20 @@ import { describe, expect, it } from "vitest";
 import { zakresToru } from "@/components/WyscigKoz";
 import {
   Budowa,
+  kolejnoscGrani,
   koza,
   kwantyl,
   losowe,
+  MIN_SLUP,
   naReliefie,
   oblok,
   odczyty,
+  pozycjeGrani,
   punktPlyty,
   ROLA,
   relief,
   silaWiatru,
+  slupyGrani,
   stozek,
   trasaKapitalu,
   ukladReliefu,
@@ -289,6 +293,99 @@ describe("stacja kalibracji z metryk agentów", () => {
         expect(x1).toBeCloseTo(xOdczytu(tory[tor] as (typeof tory)[number], zakres) as number, 6);
       }
       expect(b.cechy[i * 4 + 1]).toBe(ROLA.dane);
+    }
+  });
+});
+
+describe("grań rynku ze zmian 24 h", () => {
+  it("kolejność: od największego wzrostu do największego spadku, bez par bez danych", () => {
+    const pary = [
+      { s: "A", zmiana: -0.5 },
+      { s: "B", zmiana: null },
+      { s: "C", zmiana: 3 },
+      { s: "D", zmiana: 0 },
+    ];
+    expect(kolejnoscGrani(pary).map((p) => p.s)).toEqual(["C", "D", "A"]);
+  });
+
+  it("jedna skala dla wzrostów i spadków (wartości liczone ręcznie)", () => {
+    // największy wzrost 2, największy spadek 1: linia zera na 2/3 osi od końca dodatniego
+    const { zero, slupy } = pozycjeGrani([2, -1, 0.5]);
+    expect(zero).toBeCloseTo(2 / 3, 12);
+    expect(slupy[0]?.a).toBeCloseTo(0, 12);
+    expect(slupy[0]?.l).toBeCloseTo(2 / 3, 12);
+    expect(slupy[1]?.a).toBeCloseTo(2 / 3, 12);
+    expect(slupy[1]?.l).toBeCloseTo(1 / 3, 12);
+    expect(slupy[2]?.a).toBeCloseTo(0.5, 12);
+    expect(slupy[2]?.l).toBeCloseTo(1 / 6, 12);
+  });
+
+  it("same spadki: linia zera na końcu dodatnim, najdłuższy słup = największy spadek", () => {
+    const { zero, slupy } = pozycjeGrani([-1, -3]);
+    expect(zero).toBe(0);
+    expect(slupy[0]).toEqual({ a: 0, l: 1 / 3 });
+    expect(slupy[1]).toEqual({ a: 0, l: 1 });
+  });
+
+  it("brak zmian: słupy najkrótsze, widoczne na linii zera", () => {
+    const { zero, slupy } = pozycjeGrani([0, 0]);
+    expect(zero).toBe(0.5);
+    for (const s of slupy) expect(s).toEqual({ a: 0.5 - MIN_SLUP, l: MIN_SLUP });
+  });
+
+  it("właściwość: długość słupa proporcjonalna do |zmiany|, słupy w osi [0, 1]", () => {
+    const los = losowe(21);
+    for (let proba = 0; proba < 50; proba++) {
+      const zmiany = Array.from({ length: 20 }, () => (los() - 0.6) * 30);
+      const { slupy } = pozycjeGrani(zmiany);
+      const maks = Math.max(...zmiany.map(Math.abs));
+      for (const [i, s] of slupy.entries()) {
+        expect(s.a).toBeGreaterThanOrEqual(0);
+        expect(s.a + s.l).toBeLessThanOrEqual(1 + 1e-12);
+        const v = Math.abs(zmiany[i] as number);
+        const oczekiwana = (v / maks) * slupy.reduce((m, x) => Math.max(m, x.l), 0);
+        if (oczekiwana > MIN_SLUP) expect(s.l).toBeCloseTo(oczekiwana, 9);
+      }
+    }
+  });
+
+  it("słupy pionowe: wzrost w górę od linii zera, spadek w dół, cząstki w torze", () => {
+    const tory = [0, 1, 2].map((i) => ({ x: 100 + i * 50, y: 200, w: 40, h: 300 }));
+    const b = new Budowa(3000);
+    const konce = slupyGrani(b, tory, [2, -1, 0.5], 3000, losowe(31));
+    expect(konce[0]).toBeCloseTo(200, 9);
+    expect(konce[1]).toBeCloseTo(500, 9);
+    expect(konce[2]).toBeCloseTo(350, 9);
+    for (let i = 0; i < b.zajete; i++) {
+      const x = b.tor[i * 4] as number;
+      const y = b.tor[i * 4 + 1] as number;
+      const t = Math.floor((x - 100) / 50);
+      const r = tory[t] as (typeof tory)[number];
+      expect(x).toBeGreaterThanOrEqual(r.x);
+      expect(x).toBeLessThanOrEqual(r.x + r.w);
+      // linia zera na 200 + 2/3 · 300 = 400
+      if (t === 1) expect(y).toBeGreaterThanOrEqual(400 - 1e-9);
+      else expect(y).toBeLessThanOrEqual(400 + 1e-9);
+      expect(y).toBeGreaterThanOrEqual(konce[0] as number);
+      expect(y).toBeLessThanOrEqual(konce[1] as number);
+      expect(b.cechy[i * 4 + 1]).toBe(ROLA.dane);
+      // złota tu nie ma (akcent wybranej pary rysuje CSS)
+      expect(b.kolor[i * 4 + 2]).toBeGreaterThan(0.8);
+    }
+  });
+
+  it("słupy poziome (telefon): wzrost w prawo, spadek w lewo", () => {
+    const tory = [0, 1].map((i) => ({ x: 100, y: 50 + i * 30, w: 300, h: 20 }));
+    const b = new Budowa(1000);
+    const konce = slupyGrani(b, tory, [1, -3], 1000, losowe(32));
+    // linia zera na 1/4 osi od prawej: x = 100 + 3/4 · 300 = 325
+    expect(konce[0]).toBeCloseTo(400, 9);
+    expect(konce[1]).toBeCloseTo(100, 9);
+    for (let i = 0; i < b.zajete; i++) {
+      const x = b.tor[i * 4] as number;
+      const y = b.tor[i * 4 + 1] as number;
+      if (y < 75) expect(x).toBeGreaterThanOrEqual(325 - 1e-9);
+      else expect(x).toBeLessThanOrEqual(325 + 1e-9);
     }
   });
 });

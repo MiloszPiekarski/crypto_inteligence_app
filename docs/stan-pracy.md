@@ -83,7 +83,14 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   linia = punkt odniesienia, igła na prawo = niższy Brier, złota tylko przy przewadze, brak
   odczytu nazwany; zmiana źródła = przebudowa sceny bez lotu; telefon bez przewijania
   w poziomie. Szczegóły: `wizja.md`, „Zakładka 3”.
-  **STOP: czeka na ocenę Metod przed ostatnią zakładką (dokończenie Przeglądu rynku).**
+  Właściciel zaakceptował 07.12.2026 („Tak, Przegląd”). Zakładka 4 (dokończenie Przeglądu
+  rynku = Panorama, 07.12.2026): pełne podsumowanie jak w dotychczasowym przeglądzie, grań
+  rynku z cząstek (słup warstwic na parę, długość = zmiana 24 h w jednej skali, wybór myszą
+  i klawiaturą, lot do Obserwatorium pary, zapas CSS bez WebGL, słupy poziome na telefonie),
+  pogoda tła = reżim BTC, przygaszanie kadru przy zejściu do danych. Szczegóły: `wizja.md`,
+  „Zakładka 4”.
+  **STOP: czeka na ocenę Przeglądu przed krokiem 4 (pełne nagranie komputer i telefon,
+  potwierdzenie wszystkich funkcji).**
 - **E12b (ścieżka pracy): zakres pracy zakończony, G12p zaliczona 05.12.2026.** panel w `apps/web` (Next.js 16, po polsku,
   ciemny motyw) działa pod `https://app.goatcash.app` (#195, `deploy-staging` z weryfikacją
   podpisu obrazów `platform` i `web` i testem panelu z internetu): Przegląd rynku, Strona

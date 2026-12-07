@@ -949,3 +949,291 @@ body:has(> main .kino) > main.ramka.widok {
 .kino-tresc h1[tabindex="-1"]:focus {
   outline: none;
 }
+
+/* ── Panorama: pełne podsumowanie (te same liczby co karty dotychczasowego przeglądu) ── */
+.kino-licznik {
+  margin-top: 10px;
+  font-size: 15px;
+}
+.kino-stat__brak {
+  margin-top: 10px;
+  color: var(--kino-tekst-2);
+}
+.kino-stat__dopisek {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--kino-tekst-2);
+}
+
+/* ── Grań rynku: słup warstwic na parę (cząstki z WebGL; bez WebGL ten sam słup w CSS) ── */
+.kino-panel--gran {
+  /* bez rozmycia: słupy z cząstek pod panelem mają być ostre */
+  backdrop-filter: none;
+  background: linear-gradient(180deg, rgba(9, 13, 22, 0.82), rgba(9, 13, 22, 0.3) 50%);
+}
+.kgran__naglowek {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
+  gap: 16px 32px;
+  align-items: start;
+}
+.kgran__opis {
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--kino-tekst-2);
+  max-width: 64ch;
+}
+.kgran__szczegoly {
+  display: grid;
+  gap: 4px;
+  min-height: 84px;
+  padding-left: 18px;
+  border-left: 1px solid var(--kino-krawedz-mocna);
+  font-size: 14px;
+}
+.kgran__wybrany strong {
+  color: var(--kino-zloto);
+  font-weight: 600;
+}
+.kgran__lider {
+  color: var(--kino-tekst-2);
+}
+.kgran__slupy {
+  list-style: none;
+  margin: 22px 0 6px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: 6px;
+}
+.kgran__para {
+  display: grid;
+  grid-template-rows: 240px auto auto;
+  justify-items: center;
+  padding: 4px 0;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+.kgran__para:focus-visible {
+  outline: 2px solid var(--kino-zloto);
+  outline-offset: 2px;
+}
+.kgran__tor {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+}
+/* linia zera, ciągła przez wszystkie tory */
+.kgran__tor::before {
+  content: "";
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  top: calc(var(--zero) * 100%);
+  height: 1px;
+  background: rgba(220, 232, 255, 0.34);
+}
+.kgran__slup {
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  top: calc(var(--a) * 100%);
+  height: calc(var(--l) * 100%);
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(220, 234, 255, 0.8) 0 1px,
+    transparent 1px 3.2px
+  );
+}
+.kgran__tor--spadek .kgran__slup {
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(153, 184, 235, 0.55) 0 1px,
+    transparent 1px 3.2px
+  );
+}
+.kino[data-webgl="1"] .kgran__slup {
+  visibility: hidden;
+}
+/* wybrana para: złoty znak na końcu słupa (wartość zmiany) i złoty symbol */
+.kgran__para--wybrana .kgran__tor::after {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: calc(var(--k) * 100%);
+  height: 2px;
+  margin-top: -1px;
+  background: var(--kino-zloto);
+  box-shadow: 0 0 10px rgba(242, 184, 75, 0.8);
+}
+.kgran__symbol {
+  margin-top: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+/* ryzyko pary: podkreślenie symbolu (przerywane: podwyższone, podwójne: wysokie); styl
+   linii, nie sam kolor, jak obrys w dotychczasowej grani */
+.kgran__para--ryzyko-podwyzszone .kgran__symbol,
+.kgran__para--ryzyko-wysokie .kgran__symbol {
+  text-decoration-line: underline;
+  text-decoration-color: rgba(214, 226, 255, 0.7);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.kgran__para--ryzyko-podwyzszone .kgran__symbol {
+  text-decoration-style: dashed;
+}
+.kgran__para--ryzyko-wysokie .kgran__symbol {
+  text-decoration-style: double;
+}
+.kgran__para--wybrana .kgran__symbol {
+  color: var(--kino-zloto);
+}
+.kgran__zmiana {
+  font-size: 11px;
+  color: var(--kino-tekst-2);
+}
+@media (max-width: 1100px) {
+  .kgran__zmiana {
+    font-size: 10px;
+  }
+}
+/* tablet i telefon: słupy poziome (wzrost w prawo), para w wierszu */
+@media (max-width: 860px) {
+  .kgran__naglowek {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kgran__szczegoly {
+    padding-left: 12px;
+  }
+  .kgran__slupy {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .kgran__para {
+    grid-template-columns: 52px minmax(0, 1fr) 66px;
+    grid-template-rows: auto;
+    align-items: center;
+    justify-items: stretch;
+    column-gap: 10px;
+    padding: 3px 4px;
+  }
+  .kgran__tor {
+    grid-column: 2;
+    grid-row: 1;
+    height: 18px;
+  }
+  .kgran__tor::before {
+    left: calc((1 - var(--zero)) * 100%);
+    right: auto;
+    top: -3px;
+    bottom: -3px;
+    width: 1px;
+    height: auto;
+  }
+  .kgran__slup {
+    top: 20%;
+    bottom: 20%;
+    height: auto;
+    left: calc((1 - var(--a) - var(--l)) * 100%);
+    right: auto;
+    width: calc(var(--l) * 100%);
+    background: repeating-linear-gradient(
+      to right,
+      rgba(220, 234, 255, 0.8) 0 1px,
+      transparent 1px 3.2px
+    );
+  }
+  .kgran__tor--spadek .kgran__slup {
+    background: repeating-linear-gradient(
+      to right,
+      rgba(153, 184, 235, 0.55) 0 1px,
+      transparent 1px 3.2px
+    );
+  }
+  .kgran__para--wybrana .kgran__tor::after {
+    left: calc((1 - var(--k)) * 100%);
+    right: auto;
+    top: 6%;
+    bottom: 6%;
+    width: 2px;
+    height: auto;
+    margin: 0 0 0 -1px;
+  }
+  .kgran__symbol {
+    grid-column: 1;
+    grid-row: 1;
+    margin: 0;
+  }
+  .kgran__zmiana {
+    grid-column: 3;
+    grid-row: 1;
+    text-align: right;
+    font-size: 12px;
+  }
+}
+
+/* zejście do danych: fotografia grani gaśnie przy przewijaniu (zmienna z Scena.tsx) */
+.kino-tlo--panorama::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #04060b;
+  opacity: calc(var(--kino-zjazd, 0) * 0.78);
+}
+/* ── Pogoda w Panoramie = reżim BTC (znacznik `data-kino-pogoda` ze strony; legenda w panelu
+   „Jak czytać scenę”). Tylko światło i mgła tła, bez nowych obiektów. ── */
+.kino-tlo--panorama::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+.kino:has([data-kino-pogoda="trend_up"]) .kino-tlo--panorama {
+  filter: brightness(1.12) contrast(1.04);
+}
+.kino:has([data-kino-pogoda="trend_down"]) .kino-tlo--panorama {
+  filter: brightness(0.74) saturate(0.85);
+}
+.kino:has([data-kino-pogoda="range"]) .kino-tlo--panorama,
+.kino:has([data-kino-pogoda="high_volatility"]) .kino-tlo--panorama {
+  filter: contrast(0.86) brightness(0.92);
+}
+.kino:has([data-kino-pogoda="range"]) .kino-tlo--panorama::after,
+.kino:has([data-kino-pogoda="high_volatility"]) .kino-tlo--panorama::after {
+  opacity: 1;
+  background:
+    radial-gradient(60% 30% at 30% 62%, rgba(150, 172, 210, 0.16) 0%, rgba(150, 172, 210, 0) 70%),
+    radial-gradient(55% 28% at 72% 56%, rgba(150, 172, 210, 0.14) 0%, rgba(150, 172, 210, 0) 70%),
+    linear-gradient(180deg, rgba(120, 140, 180, 0) 30%, rgba(120, 140, 180, 0.14) 75%);
+  background-size:
+    200% 100%,
+    200% 100%,
+    100% 100%;
+}
+/* wysoka zmienność: ta sama mgła, ale w ruchu (przy ograniczonym ruchu stoi: globals.css) */
+.kino:has([data-kino-pogoda="high_volatility"]) .kino-tlo--panorama::after {
+  animation: kino-mgla 14s ease-in-out infinite alternate;
+}
+@keyframes kino-mgla {
+  from {
+    background-position:
+      0% 0%,
+      100% 0%,
+      0 0;
+  }
+  to {
+    background-position:
+      60% 0%,
+      40% 0%,
+      0 0;
+  }
+}
+.kino:has([data-kino-pogoda="crisis"]) .kino-tlo--panorama {
+  filter: brightness(0.58) saturate(0.6);
+}

@@ -24,6 +24,7 @@ uniform float uPanelA;
 uniform float uPanelB;
 uniform float uDpr;
 uniform float uSpokoj;
+uniform float uTlo;
 out vec4 vKolor;
 out float vBlask;
 
@@ -56,8 +57,9 @@ void main() {
   vec2 p = u * u * pa.xy + 2.0 * u * e * c + e * e * pb.xy;
   float s = sin(3.14159265 * e);
   p += s * vec2(sin(uCzas * 2.1 + aLos.w * 40.0), cos(uCzas * 1.7 + aLos.z * 40.0)) * 14.0;
-  float panelA = aCechyA.y > 0.5 && aCechyA.y < 1.5 ? uPanelA : 1.0;
-  float panelB = aCechyB.y > 0.5 && aCechyB.y < 1.5 ? uPanelB : 1.0;
+  // rola tło (pył, wiatr, nurty) przygasa przy zejściu do danych (uTlo), panel znika po złożeniu
+  float panelA = aCechyA.y > 0.5 && aCechyA.y < 1.5 ? uPanelA : (aCechyA.y < 0.5 ? uTlo : 1.0);
+  float panelB = aCechyB.y > 0.5 && aCechyB.y < 1.5 ? uPanelB : (aCechyB.y < 0.5 ? uTlo : 1.0);
   vec4 kA = vec4(aKolorA.rgb, aKolorA.a * ka * panelA);
   vec4 kB = vec4(aKolorB.rgb, aKolorB.a * kb * panelB);
   vKolor = mix(kA, kB, e);
@@ -107,6 +109,8 @@ export type Klatka = {
   panelA: number;
   panelB: number;
   spokoj: number;
+  /** Krycie cząstek tła (1 = pełne; Panorama przygasza je przy przewijaniu w dół). */
+  tlo?: number;
 };
 
 export type Silnik = {
@@ -186,6 +190,7 @@ export function utworzSilnik(plotno: HTMLCanvasElement, n: number, ziarno: numbe
     przewiniecie: u("uPrzewiniecie"),
     panelA: u("uPanelA"),
     panelB: u("uPanelB"),
+    tlo: u("uTlo"),
     dpr: u("uDpr"),
     spokoj: u("uSpokoj"),
   };
@@ -227,6 +232,7 @@ export function utworzSilnik(plotno: HTMLCanvasElement, n: number, ziarno: numbe
       gl.uniform1f(U.panelB, k.panelB);
       gl.uniform1f(U.dpr, dpr);
       gl.uniform1f(U.spokoj, k.spokoj);
+      gl.uniform1f(U.tlo, k.tlo ?? 1);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.enable(gl.BLEND);
