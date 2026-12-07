@@ -3,8 +3,8 @@
 # Uruchomienie: make gate G=12p3.
 #
 # Trzecia bramka pracy etapu E12 (G12p i G12p2 zaliczone; po zamianie przechodzą ponownie na
-# nowych trasach, docs/frontend-kinowy/plan-zamiany.md). Od PR zamiany (PR 2 E12d) cele są
-# prawdziwymi testami; job „8 bramka G12p3” jest w `gate-next` do dowodu w PR 3.
+# nowych trasach, docs/frontend-kinowy/plan-zamiany.md). Zaliczona 07.12.2026 (PR 3 E12d,
+# docs/gates/G12p3.passed.json); job „8 bramka G12p3” jest w macierzy `gate` (ci-ok).
 gate: G12p3
 stage: E12
 criteria: >-

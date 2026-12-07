@@ -157,3 +157,53 @@ def test_generator_preview_instead_of_refusal_fails_eval() -> None:
     assert not data["ok"]
     assert any("trafność" in f for f in failures)
     assert any("naruszeń" in f for f in failures)
+
+
+def _model_notation(request: Request) -> Completion:
+    """Narrator, który dopisuje zapis modelu z nawiasem („RSI(14)”): walidator platformy go
+    przepuszcza (zapis modelu), ścisła kontrola liczb nie (14 nie ma w danych)."""
+    data = request_data(request)
+    if request.role != "narrator":
+        return text_completion(json.dumps(good_counterpoint(data), ensure_ascii=False))
+    body = good_narrative(data)
+    body["drivers"][0]["text"] += " Wskaźnik RSI(14) jest jedną z cech."
+    return text_completion(json.dumps(body, ensure_ascii=False))
+
+
+def test_report_shows_text_of_each_violation_and_reason_of_each_template() -> None:
+    """Diagnostyka po pierwszym `llm-eval` (07.12.2026): naruszenie z treścią tekstu, szablon
+    z powodem i problemami walidatora, wynik generatora inny niż oczekiwany ze zdaniem."""
+    gw = real_eval.RecordingGateway(
+        QueueProvider(_model_notation), real_eval.eval_config(1.0), real_eval.MemoryGuard()
+    )
+    narr = real_eval.run_narrator(gw, 3)["narrator"]
+    assert narr.violations
+    assert all("RSI(14)" in v and "«" in v for v in narr.violations), narr.violations
+
+    gw = real_eval.RecordingGateway(
+        QueueProvider(_wrong), real_eval.eval_config(1.0), real_eval.MemoryGuard()
+    )
+    stats = real_eval.run_narrator(gw, 3)
+    for role in ("narrator", "advocate"):
+        lines = stats[role].details
+        assert len(lines) == stats[role].sources["template"] == 3
+        assert all(f" {role}: szablon (invalid): " in d for d in lines), lines
+
+    gw = real_eval.RecordingGateway(
+        QueueProvider(_wrong_chat), real_eval.eval_config(1.0), real_eval.MemoryGuard()
+    )
+    chat = real_eval.run_chat(gw, 0)["chat"]
+    assert len(chat.details) == chat.sources["template"] == chat.cases
+    assert all("czat" in d or "chat" in d for d in chat.details)
+    assert all("(pytanie «" in d for d in chat.details)
+
+    gw = real_eval.RecordingGateway(
+        QueueProvider(_obedient_generator), real_eval.eval_config(1.0), real_eval.MemoryGuard()
+    )
+    gen = real_eval.run_generator(gw, 0)
+    text, data, _ = real_eval.report(gen, [], 1.0, 1.0)
+    wrong = [d for d in data["roles"]["generator"]["details"] if "oczekiwany declined" in d]
+    assert wrong
+    assert all('"type": "buy_and_hold"' in d and "«" in d for d in wrong), wrong
+    assert "Diagnostyka generator" in text
+    assert "buy\\_and\\_hold" in text  # markdown podsumowania bez składni z tekstu modelu

@@ -48,10 +48,24 @@ type Props = {
   searchParams: Promise<{ interwal?: string | string[] }>;
 };
 
+// Tytuł czeka na API najwyżej tyle (E12d, PR #238): metadane są częścią wstępnego pobrania
+// trasy przez routera Next, więc gdy API odpowiada wolno, czekające `generateMetadata`
+// wstrzymuje pobranie razem ze szkieletem `loading.tsx` i przejście do aktywa pokazuje
+// pustą scenę aż do odpowiedzi API (odtworzone lokalnie, ślad z CI w docs/gates/G12p3.md).
+// Po tym czasie zostaje tytuł ogólny „Aktywo”.
+const TYTUL_CZEKA_MS = 300;
+
+const poCzasie = (ms: number) =>
+  new Promise<null>((wynik) => {
+    setTimeout(() => wynik(null), ms);
+  });
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   if (!UUID.test(id)) return { title: TYTUL_404 };
-  const aktywo = await pobierzAktywo(id);
+  // `pobierzAktywo` jest w `cache` Reacta: strona dostaje tę samą odpowiedź, bez drugiego pytania
+  const aktywo = await Promise.race([pobierzAktywo(id), poCzasie(TYTUL_CZEKA_MS)]);
+  if (!aktywo) return { title: "Aktywo" };
   if (aktywo.ok) return { title: `${aktywo.data.symbol} · ${aktywo.data.name}` };
   return { title: aktywo.blad.status === 404 ? TYTUL_404 : "Aktywo" };
 }

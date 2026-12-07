@@ -20,8 +20,10 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 - **Sposób pracy:** `CLAUDE.md`, sekcja „Tryb ścieżki pracy” (sesja w chmurze, 1–3 PR-y
   na etap; od 04.12.2026 asystent sam scala Squash and merge przez API). Start etapu:
   `docs/start-nowej-rozmowy.md`.
-- **Teraz: etap E12d, frontend kinowy „Grań” zastępuje panel** (ADR-0010, wiersz 15
-  tabeli „Kolejność prac”, sekcja „Frontend kinowy 07.12.2026” niżej). Przedtem
+- **Teraz: E12d zakończony 07.12.2026, frontend kinowy „Grań” zastąpił panel** (ADR-0010,
+  wiersz 15 tabeli „Kolejność prac”, sekcja „Frontend kinowy 07.12.2026” niżej; G12p3
+  zaliczona, G12p, G12p2 i G6p2 ponownie zielone na nowych trasach). Otwarte: G10p czeka na
+  `llm-eval` z kluczem właściciela; poza tym ścieżka pracy jak niżej. Przedtem
   rozszerzenie ścieżki pracy 07.12.2026: kod, wdrożenie i bramki G8p2, G6p2, G12p2
   gotowe; G10p czeka na klucz właściciela (sekcja „Rozszerzenie 07.12.2026” niżej). Wcześniej: **ścieżka pracy zakończona** (05.12.2026). E12b zakończony, **G12p zaliczona**
   (`docs/gates/G12p.passed.json`, typ `ci`: przebieg `ci.yml` 47566521898 na `main` `43e2727`,
@@ -41,6 +43,13 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   04.12.2026 asystent pracuje bez przerw, sam scala swoje PR-y, a podpisy commitów są
   wyłączone (`CLAUDE.md`, tryb pkt 2, 3 i 9; ADR-0008, „Zmiany”); właściciel zatwierdza tylko
   koszty, operacje nieodwracalne na prawdziwych zasobach i kroki z jego kluczami lub konsolami.
+- **Dependabot (zgoda właściciela 07.12.2026: „scalaj Dependaboty sam według reguły 2 tygodni”):**
+  asystent sam scala PR-y `dependabot[bot]` przez API, gdy wersja docelowa ma co najmniej
+  14 dni od wydania (PyPI, npm, tag akcji, Docker Hub dla digestu), po przejrzeniu diffu,
+  aktualizacji gałęzi i zielonych `ci-ok`, `gate-guard` i CodeQL; potem sprawdza `ci`
+  i `deploy-staging` na `main`. Przy awarii nie scala, tylko opisuje ją właścicielowi.
+  Codzienny przegląd o 08:17 UTC (zaplanowane zadanie w sesji asystenta). Reguła
+  2 tygodni jest ostrzejsza niż `cooldown` 7 dni w `.github/dependabot.yml`.
 - **Drugi niezależny audyt E12b (06.12.2026):** werdykt DO POPRAWY, G12p zostaje zaliczona;
   18 ustaleń (`docs/recenzje/E12b-audyt-2.md`). Właściciel zaakceptował poprawki U1–U17
   i usunięcie dopisku o pracy inżynierskiej ze stopki; poprawki w #208, wynik i ponowne
@@ -76,7 +85,12 @@ adresami; API, dane, agenci, modele i backtesty bez zmian. Plan i PR-y:
   bez WebGL, ruch, telefon, zasoby) przechodzą lokalnie na nowych trasach; każda zmiana
   testów i decyzje asystenta (szkło 0,74, statyczna mgła D6, tytuł i przewinięcie szkieletu
   ładowania itd.) w `docs/gates/G12p3.md`, sekcja „PR 2”.
-- **PR 3 (dowód):** `G12p3.passed.json`, odświeżone G12p, G12p2 i G6p2, raport, README, praca.
+- **PR 3 (dowód):** `G12p3.passed.json` (przebieg `ci.yml` 47850540965 na `main` `b15fa2c`,
+  9/9 PASS), odświeżone dowody G12p (9/9), G12p2 (7/7) i G6p2 (7/7), G12p3 w macierzy `gate`
+  (`ci-ok`), raport `docs/gates/G12p3.md` (wynik, pomiar 60 fps lokalnie, wyścig przy
+  szkielecie ładowania na macOS w pierwszej próbie i poprawka), README, `docs/praca`,
+  `lekcje.md`. `deploy-staging` dla `b15fa2c` uruchomiony ponownie po zielonym CI
+  (pierwsza próba odmówiła wdrożenia przy czerwonym `ci-ok`).
 
 ## Rozszerzenie 07.12.2026: AI na pokaz i logowanie
 
