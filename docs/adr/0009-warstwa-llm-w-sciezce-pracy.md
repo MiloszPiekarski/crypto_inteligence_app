@@ -252,6 +252,32 @@ właściciel doda klucz.
      kolumn, których nie było w migracji 0001; bez nich panel nie zapisałby klucza
      podpisującego na staging. Kolumny dopuszczają NULL (jak w schemacie wtyczki).
 
+- **07.12.2026 (wdrożenie logowania i AI na staging, po niezależnej recenzji
+  `docs/recenzje/rozszerzenie-recenzja-wdrozenia-logowania.md`; decyzja asystenta, zgoda
+  ogólna właściciela 07.12.2026, do zmiany przez właściciela):**
+  1. **Wyjście `api` i `worker` do API modelu przez własną sieć `ai-egress`, bez listy
+     dozwolonych hostów** (R5). Nakładka `compose.ai.yaml` daje obu usługom sieć z wyjściem
+     do internetu, w której nie ma innych usług (wspólny `egress` ma Postgres, ingest
+     i kolektor). Ruch nie jest ograniczony do `api.anthropic.com`: proxy wyjścia z listą
+     hostów to ścieżka produktu. Uzasadnienie: `api` przyjmuje ruch z internetu, ale
+     wstrzyknięcie poleceń nie daje modelowi narzędzi sieciowych (narzędzia czatu tylko
+     czytają dane platformy), a kod `api` nie pobiera adresów podanych przez użytkownika;
+     proxy to nowa usługa do utrzymania i testów, poza minimum G10p.
+  2. **Twardy limit łączny kosztu to kredyty przedpłacone w konsoli Anthropic (10 USD,
+     bez automatycznego doładowania)**, nie miesięczny limit workspace (R6): limit
+     miesięczny odnawia się, a zasada rozszerzenia to „≤ 10 USD łącznie”. Budżety dzienne
+     bramy modeli zostają pierwszym bezpiecznikiem. `llm-eval` ma osobny klucz
+     (`goatcash-llm-eval`), unieważniany po uruchomieniu, żeby klucz w sekretach GitHuba nie
+     dawał dostępu do budżetu serwera na stałe.
+  3. **Panel w sieci `authdb` (tylko Postgres, `internal`), nie `backend`** (R4): konto
+     `goatcash_panel` widzi tylko tabele Better Auth, a sieć ogranicza panel do bazy (bez
+     Valkey, eksporterów i kolektora). Wyjście do Google przez własną sieć `web-egress`.
+  4. **Nakładki włączane tylko przez sekrety w formacie dostawcy** (`GOOGLE_CLIENT_ID`
+     `…apps.googleusercontent.com`, `GOCSPX-…`, `sk-ant-…`; R7), a lista plików Compose
+     zapisana w `.env` (`COMPOSE_FILE`), żeby ręczne komendy w katalogu serwera widziały ten
+     sam stan co wdrożenie (R8). Rotacja sekretu Better Auth (usunięcie `env/web-auth.env`)
+     usuwa przy wdrożeniu klucze JWKS, sesje i stany OAuth (R3).
+
 ## Rozważane alternatywy
 
 | Opcja                                    | Za                                       | Przeciw                                                                              |

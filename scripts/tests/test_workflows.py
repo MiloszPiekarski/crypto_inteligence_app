@@ -459,6 +459,103 @@ def test_web_service_is_isolated_and_hardened() -> None:
     assert _services()["caddy"]["networks"] == ["edge", "front"]
 
 
+def _overlay(name: str) -> dict[str, dict[str, object]]:
+    data = yaml.safe_load((COMPOSE.parent / name).read_text(encoding="utf-8"))
+    assert set(data) == {"services"}, name  # nakładka nie dodaje sieci, wolumenów ani usług
+    return cast(dict[str, dict[str, object]], data["services"])
+
+
+def test_login_overlay_is_minimal() -> None:
+    """Logowanie (G6p2): poszerzenie tylko w nakładce dołączanej przy sekretach Google; panel
+    łączy się kontem goatcash_panel (hasło z pliku, nie w adresie), API weryfikuje JWT kluczem
+    z panelu (sieć front) i czyta dane kont kontem goatcash_users."""
+    o = _overlay("compose.login.yaml")
+    assert set(o) == {"web", "api"}
+    web, api = o["web"], o["api"]
+    assert set(web) == {"env_file", "environment", "depends_on", "networks"}
+    assert web["env_file"] == ["./env/google.env", "./env/web-auth.env", "./env/panel-db.env"]
+    assert web["environment"] == {
+        "BETTER_AUTH_URL": "https://app.goatcash.app",
+        "AUTH_DATABASE_URL": "postgresql://goatcash_panel@postgres:5432/postgres",
+    }
+    # recenzja wdrożenia logowania, R4: authdb (tylko Postgres) i własne wyjście, nie backend
+    # (Valkey, eksportery, kolektor) ani wspólny egress
+    assert web["networks"] == ["front", "authdb", "web-egress"]
+    assert set(api) == {"env_file", "environment"}  # api bez nowych sieci
+    assert api["env_file"] == ["./env/api-users.env"]
+    assert api["environment"] == {
+        "GOATCASH_AUTH_JWKS_URL": "http://web:3000/api/auth/jwks",
+        "GOATCASH_AUTH_ISSUER": "https://app.goatcash.app",
+        "GOATCASH_USERS_DATABASE_URL": "postgresql://goatcash_users@postgres:5432/postgres",
+    }
+    for service in o.values():
+        for url in cast(dict[str, str], service["environment"]).values():
+            if url.startswith("postgresql://"):  # bez hasła w adresie
+                assert ":" not in url.split("@")[0].removeprefix("postgresql://"), url
+
+
+def test_ai_overlay_is_minimal() -> None:
+    o = _overlay("compose.ai.yaml")
+    assert o == {  # recenzja wdrożenia logowania, R5: własna sieć wyjścia, nie wspólny egress
+        "api": {"env_file": ["./env/llm.env"], "networks": ["front", "backend", "ai-egress"]},
+        "worker": {"env_file": ["./env/llm.env"], "networks": ["backend", "ai-egress"]},
+    }
+    # bez nakładki api i worker nie mają wyjścia do internetu
+    for name in ("api", "worker"):
+        nets = cast(list[str], _services()[name]["networks"])
+        assert not {"egress", "ai-egress", "web-egress"} & set(nets), name
+    # nowe sieci: authdb bez wyjścia, tylko Postgres w compose.yaml; sieci wyjścia bez usług
+    compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
+    assert compose["networks"]["authdb"] == {"internal": True}
+    assert compose["networks"]["web-egress"] == {}
+    assert compose["networks"]["ai-egress"] == {}
+    for name, service in _services().items():
+        nets = set(cast(list[str], service["networks"]))
+        assert ("authdb" in nets) == (name == "postgres"), name
+        assert not {"web-egress", "ai-egress"} & nets, name
+    api_env = cast(dict[str, str], _services()["api"]["environment"])
+    assert api_env["GOATCASH_REQUIRE_CLIENT_IP"] == "1"  # recenzja logowania panelu, F7
+
+
+def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
+    deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
+    code = "\n".join(ln for ln in deploy.splitlines() if not ln.strip().startswith("#"))
+    assert "FILES=(-f compose.yaml)" in code
+    # recenzja wdrożenia logowania, R7: zmienne w formacie dostawcy, nie tylko niepuste
+    assert (
+        "if has_format env/google.env GOOGLE_CLIENT_ID "
+        "'^[0-9]+-[a-z0-9]+\\.apps\\.googleusercontent\\.com$' \\\n"
+        "  && has_format env/google.env GOOGLE_CLIENT_SECRET '^GOCSPX-[A-Za-z0-9_-]+$'; then\n"
+        "  FILES+=(-f compose.login.yaml)"
+    ) in code
+    assert (
+        "if has_format env/llm.env ANTHROPIC_API_KEY '^sk-ant-[A-Za-z0-9_-]+$'; then\n"
+        "  FILES+=(-f compose.ai.yaml)"
+    ) in code
+    # R1: plik lokalny dołączany jawnie (przy -f Compose sam go nie czyta), na końcu
+    assert "[ ! -f compose.override.yaml ] || FILES+=(-f compose.override.yaml)" in code
+    assert code.count("FILES+=") == 3
+    assert code.index("compose.override.yaml") > code.index("FILES+=(-f compose.ai.yaml)")
+    assert 'docker compose "${FILES[@]}"' in code
+    # R8: COMPOSE_FILE w .env zapisany zaraz po ustaleniu listy, przed pierwszym `compose`
+    assert "printf 'COMPOSE_FILE=%s\\n' \"$list\" > .env.tmp && mv .env.tmp .env" in code
+    first_call = code.index("\ncompose_file_env\n")
+    assert first_call < code.index('compose "$TAG"')
+    assert first_call < code.index("./ensure-writer-role.sh")
+    workflow = (ROOT / ".github/workflows/deploy-staging.yml").read_text(encoding="utf-8")
+    assert "--exclude .env" in workflow  # rsync --delete nie usuwa .env serwera
+    # konta users i panel zawsze (także bez logowania), po migracjach
+    for kind in ("users", "panel"):
+        assert f"db_secret env/{kind}-db.env {kind}" in code
+        assert code.index(f'./ensure-writer-role.sh {kind} "$TAG"') > code.index("migrate")
+    # sekret Better Auth tworzony tylko przy braku albo złym formacie, nigdy wypisywany
+    assert "openssl rand -hex 32" in code
+    assert 'echo "$AUTH_SECRET' not in code
+    assert "echo $AUTH_SECRET" not in code
+    # pliki z SOPS czytane bez wykonywania (sed), nie przez `.` ani `source`
+    assert not re.search(r"(^\s*|[;&|]\s*)(\.|source)\s+\.?/?env/", code, re.MULTILINE)
+
+
 def test_caddy_proxies_panel_and_waits_for_it() -> None:
     caddy = _services()["caddy"]
     depends = cast(dict[str, dict[str, str]], caddy["depends_on"])

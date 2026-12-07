@@ -1,0 +1,20 @@
+# Nakładka: funkcje AI na prawdziwym modelu (Narrator, Adwokat diabła, „Zapytaj rynek”,
+# generator strategii; ADR-0009, G10p; runbook docs/runbooks/logowanie-i-ai-staging.md).
+# deploy.sh dołącza ją (`-f compose.ai.yaml`) tylko wtedy, gdy env/llm.env (z SOPS, sekcja
+# `llm`) ma ANTHROPIC_API_KEY w formacie `sk-ant-…`. Bez niej brama modeli nie ma dostawcy: narracje
+# powstają z szablonów platformy, czat i generator odpowiadają komunikatem o niedostępności
+# (ADR-0009 pkt 13).
+#
+# Świadome poszerzenie (recenzja wdrożenia logowania, R5; decyzja w ADR-0009 „Zmiany”): api
+# i worker dostają własną sieć wyjścia ai-egress (API Anthropic), bez widoczności usług ze
+# wspólnej sieci egress. Wyjście nie jest ograniczone do api.anthropic.com (proxy z listą
+# dozwolonych hostów: ścieżka produktu). Budżet dzienny i wyłącznik są w Valkey (brama
+# modeli); twardy limit łączny to kredyty przedpłacone w konsoli Anthropic (runbook).
+services:
+  api:
+    env_file: [./env/llm.env]
+    networks: [front, backend, ai-egress]
+
+  worker:
+    env_file: [./env/llm.env]
+    networks: [backend, ai-egress]

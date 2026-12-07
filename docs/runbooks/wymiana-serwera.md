@@ -39,7 +39,10 @@ set -a; . ./.env.local; set +a
 
    Potem DNS `api.`/`app.` na nowe IP, zmienna `STAGING_PLATFORM_PUBLIC_IP`
    w `staging-readonly`, `ansible-staging.yml`, ponowione wdrożenie HEAD (baza z R2:
-   `deploy.sh` czeka na koniec odtwarzania WAL), `/v1/health` z internetu.
+   `deploy.sh` czeka na koniec odtwarzania WAL), `/v1/health` z internetu. Nowy serwer nie ma
+   `env/` z poprzedniego: `deploy.sh` tworzy nowe hasła kont bazy i nowy sekret Better Auth,
+   a przy nowym sekrecie usuwa z bazy z kopii klucze JWKS, sesje i stany OAuth (zaszyfrowane
+   starym sekretem); po wymianie wszyscy są wylogowani (log: „sekret Better Auth nowy: …”).
 3. Ostatnia linia: `== G3 rebuild (local): PASS, <s> s, 0 manual steps ==`. Raport:
    `docs/gates/G3/rebuild-<czas>.log` (dowód G3 `rebuild`: commit w osobnym PR).
 4. Po wymianie: `external-scan` i `restore-test` ręcznie (Actions → Run workflow). Nowe
