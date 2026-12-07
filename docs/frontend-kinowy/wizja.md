@@ -279,3 +279,46 @@ ogólna właściciela 04.12.2026; do zmiany przez właściciela):
 - Niesprawdzone: Safari i Firefox, pomiar 60 fps na żywo, prawdziwe API (tylko atrapa e2e),
   wygląd pogody w reżimach innych niż „wysoka zmienność” i „brak oceny” na prawdziwych
   danych (atrapa ma tylko te dwa dla BTC).
+
+## Krok 4: pełny przelot i potwierdzenie funkcji (07.12.2026)
+
+- **Testy e2e kina** (`apps/web/e2e/kino.spec.ts`, 5 testów na wersji produkcyjnej
+  `next start` z CSP i atrapą API): intro i „Pomiń intro”; Panorama z tymi samymi liczbami
+  co dotychczasowy przegląd (zdanie-odpowiedź i karty porównane tekst w tekst z `/`); grań
+  (20 słupów, lider na start, mysz i fokus zmieniają szczegóły, klik = lot do aktywa);
+  tabela (sortowanie, filtr, wiersz do ETH); strona aktywa (cena, zakładka w nawigacji,
+  interwał 4h bez lotu, okruszki, wstecz w historii); wyszukiwarka w nagłówku; przełącznik
+  animacji; baner porady prowadzi do Metod w scenie; Laboratorium (walidacja zatrzymuje
+  błędne dane przed API, wynik z tymi samymi liczbami i tym samym zapytaniem do API, stół
+  z wynikiem, błąd API w miejscu wyniku); Metody (zdanie 0 z 4, przyrząd z 5 torami, tabela,
+  wykresy, wybór agenta, źródło „na żywo” = 2 z 4); 404 w scenie; braki danych i błąd usługi.
+  Po każdym przejściu przez nawigację, słup albo tabelę: adres, `h1` i fokus na `h1`.
+- **Widoki kina w dotychczasowych kontrolach:** `e2e/pomoc.ts` (axe bez naruszeń krytycznych
+  i poważnych, CSP bez naruszeń w każdym scenariuszu atrapy) i kontrola języka tekstów
+  (`scripts/web_text_check.py`: 9 tekstów kina, razem 28 widoków i stanów).
+- **Jeden baner porady:** kino używa banera z głównego układu (nad sceną, `z-index` nad
+  płótnem); jego „Jak liczymy oceny” prowadzi do Metod w scenie. Wcześniej kino miało
+  własną kopię banera (dwa banery na stronie, test porady to wyłapał).
+- **Poprawki znalezione przez testy:** fraza z wyszukiwarki w nagłówku nie filtrowała tabeli,
+  gdy wyszukiwanie zostawało na Panoramie (komponent tabeli trwał ze starą frazą; teraz
+  `key={fraza}`); opis stołu reliefowego używał słowa „zamknięcia”, które kontrola języka
+  traktuje jako decyzyjne (teraz „ceny na koniec dnia”; bez nowego wyjątku w kontroli).
+- **Wstecz w historii przeglądarki:** scena wraca do Panoramy z lotem, ale fokus nie
+  przechodzi na `h1` (zostaje tam, gdzie zostawia go przeglądarka); przejścia z nawigacji,
+  słupa, tabeli i okruszków przenoszą fokus na `h1`. Decyzja asystenta (zgoda ogólna
+  właściciela 04.12.2026): tak zostaje, bo cofnięcie nie jest wyborem nowego miejsca.
+- **Wynik:** cały zestaw e2e 116/116 (77 dotychczasowych + 39 kina), Vitest 143/143,
+  `tsc`, Biome, `next build`, kontrola języka 28/28.
+- **Pełny przelot nagrany** klatka po klatce (`?nagranie=1`, wersja produkcyjna z CSP,
+  atrapa API), komputer 1440×900 i telefon 390×844, po 40 s (1214 klatek): intro → Panorama
+  → zejście do grani, wybór SOL i BTC → klik w słup BTC = lot do Obserwatorium → interwał
+  4h bez lotu → Laboratorium z nawigacji, test EMA 20/50, przebudowa stołu → Metody
+  z nawigacji, źródło „na żywo”, przebudowa przyrządu → powrót do Przeglądu rynku. Dziennik
+  adresów z nagrania zgadza się z kolejnymi przystankami; bez czekania na serwer.
+- **Znane drobiazgi (nie blokują):** na telefonie pasek zakładek w nagłówku przewija się
+  w poziomie bez widocznego paska przewijania (ostatnia zakładka ucięta na krawędzi); intro
+  nadal składa się w logo GoatCash (to znak marki, nie koza-metafora z wyścigu, którą
+  właściciel odrzucił).
+- **Niesprawdzone:** Safari i Firefox (tylko Chrome), pomiar 60 fps na żywo (nagranie liczy
+  klatki skryptem, nie mierzy płynności), prawdziwe API i staging (tylko atrapa e2e),
+  czytnik ekranu na żywo (tylko axe i role w testach), słabe telefony.

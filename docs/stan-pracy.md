@@ -89,8 +89,13 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   i klawiaturą, lot do Obserwatorium pary, zapas CSS bez WebGL, słupy poziome na telefonie),
   pogoda tła = reżim BTC, przygaszanie kadru przy zejściu do danych. Szczegóły: `wizja.md`,
   „Zakładka 4”.
-  **STOP: czeka na ocenę Przeglądu przed krokiem 4 (pełne nagranie komputer i telefon,
-  potwierdzenie wszystkich funkcji).**
+  Właściciel zaakceptował 07.12.2026 („Tak, krok 4”). Krok 4 (07.12.2026): testy e2e kina
+  (`apps/web/e2e/kino.spec.ts`, wszystkie funkcje dotychczasowego panelu w scenie), widoki
+  kina w kontroli axe, CSP i języka tekstów, jeden baner porady z głównego układu, poprawka
+  filtra z wyszukiwarki na Panoramie; e2e 116/116, Vitest 143/143, język tekstów 28/28;
+  pełny przelot nagrany (komputer i telefon). Szczegóły: `wizja.md`, „Krok 4”.
+  **STOP: czeka na decyzję właściciela, co dalej z kinem (zostaje pod `/kino` czy plan
+  zamiany tras; zamiana wymaga wpisu w roadmapie i ponownego przejścia G12p).**
 - **E12b (ścieżka pracy): zakres pracy zakończony, G12p zaliczona 05.12.2026.** panel w `apps/web` (Next.js 16, po polsku,
   ciemny motyw) działa pod `https://app.goatcash.app` (#195, `deploy-staging` z weryfikacją
   podpisu obrazów `platform` i `web` i testem panelu z internetu): Przegląd rynku, Strona
