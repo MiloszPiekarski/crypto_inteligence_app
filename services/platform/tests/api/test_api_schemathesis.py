@@ -33,8 +33,12 @@ from api_data import (
     validate,
 )
 from hypothesis import HealthCheck, settings
+from test_api_chat import MemoryLimits
 
 from goatcash.http_api.app import create_app
+from goatcash.http_api.chat import new_chat
+from goatcash.http_api.generator import new_generator
+from goatcash.llm.api import Gateway, MemoryGuard, load_config
 
 KEYS = ad.Keys("k1")
 ACCOUNTS = ad.store()
@@ -47,6 +51,11 @@ APP = create_app(
     clock=clock,
     verifier=ad.verifier(ad.JwksSource([KEYS])),
     accounts=ACCOUNTS,
+    # Czat i generator (G10p) bez dostawcy modelu: ścieżka „funkcja AI chwilowo niedostępna”
+    # (ADR-0009 pkt 13) i walidacja wejścia; odpowiedzi modelu: test_api_chat, test_api_generator.
+    ratelimit=MemoryLimits(),
+    chat_agent=new_chat(Gateway(None, load_config(), MemoryGuard(), clock=clock)),
+    generator_agent=new_generator(Gateway(None, load_config(), MemoryGuard(), clock=clock)),
 )
 E6_OPERATIONS = {"getHealth", "listAssets", "getAsset", "listCandles", "getMarketOverview"}
 E7_OPERATIONS = {"listEvidence", "listAgents", "getAgentMetrics"}
@@ -70,7 +79,9 @@ E6_ACCOUNT = {
     "deleteStrategy",
 }
 # Rozszerzenie 07.12.2026 (G10p): narracja i kontrargument do oceny.
-E10_EXTENSION = {"getNarrative"}
+E10_EXTENSION = {"getNarrative", "askMarket", "draftStrategy"}
+# Ścieżki tylko dla zalogowanych (token świeżego użytkownika w każdym przypadku).
+AUTH_PATHS = ("/v1/me", "/v1/chat", "/v1/strategy-drafts")
 ALL = (
     E6_OPERATIONS
     | E7_OPERATIONS
@@ -95,8 +106,8 @@ def test_api_conforms_to_openapi(case: Any) -> None:
 
 
 def with_token(case: Any) -> Any:
-    """Konto (`/v1/me…`): ważny token świeżego użytkownika z magazynu w pamięci."""
-    if str(case.path).startswith("/v1/me"):
+    """Konto, czat i generator: ważny token świeżego użytkownika z magazynu w pamięci."""
+    if str(case.path).startswith(AUTH_PATHS):
         user = f"u-st-{uuid4().hex[:12]}"
         ACCOUNTS.users.add(user)
         case.headers = {**(case.headers or {}), **ad.bearer(ad.token(KEYS, user))}

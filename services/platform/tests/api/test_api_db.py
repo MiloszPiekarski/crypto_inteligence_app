@@ -281,8 +281,13 @@ def pg_schema(api_url: str) -> Any:
 _lazy: Any = schemathesis.pytest.from_fixture("pg_schema")
 # Operacje konta (`/v1/me*`, tag `account`) wymagają tokenu: Schemathesis z weryfikatorem JWT
 # i magazynem kont w `test_api_schemathesis.py`, a zapis kont na Postgresie w
-# `test_api_account_db.py` (konto `goatcash_users`); tu tylko odczyt danych rynkowych.
-lazy_schema: Any = _lazy.exclude(operation_id=sorted(LATER_STAGES)).exclude(tag="account")
+# `test_api_account_db.py` (konto `goatcash_users`); tu tylko odczyt danych rynkowych. Czat
+# i generator (G10p) też wymagają tokenu i nie czytają bazy wprost (narzędzia przez czytnik).
+lazy_schema: Any = (
+    _lazy.exclude(operation_id=sorted(LATER_STAGES))
+    .exclude(tag="account")
+    .exclude(operation_id=["askMarket", "draftStrategy"])
+)
 
 
 @lazy_schema.parametrize()  # pyright: ignore[reportUntypedFunctionDecorator]
