@@ -25,7 +25,13 @@ import { Kontekst, type KontekstSceny, type Rejestracja } from "@/components/kin
 import { PrzelacznikAnimacji } from "@/components/PrzelacznikAnimacji";
 import { probkujLogo } from "@/lib/kino/logo";
 import { type Silnik, utworzSilnik } from "@/lib/kino/silnik";
-import { kierunekLotu, type Miejsce, miejsceSciezki, trasaKina } from "@/lib/kino/trasy";
+import {
+  KOLEJNOSC_MIEJSC,
+  kierunekLotu,
+  type Miejsce,
+  miejsceSciezki,
+  trasaKina,
+} from "@/lib/kino/trasy";
 import {
   Budowa,
   historia,
@@ -73,7 +79,7 @@ const PLYTY_PANORAMY = {
 } as const;
 /** Ten sam warunek co w kino.css: telefon w pionie dostaje pionowe kadry. */
 const PION = "(max-aspect-ratio: 4/5)";
-const MIEJSCA: Miejsce[] = ["intro", "panorama", "obserwatorium", "laboratorium", "stacja"];
+const MIEJSCA: readonly Miejsce[] = KOLEJNOSC_MIEJSC;
 // Oś czasu intro (s): pył → koza → napis → koza rozwiewa się w świat.
 const INTRO_ZLOZ_OD = 0.3;
 const INTRO_ZLOZ_CZAS = 2.4;
@@ -152,6 +158,8 @@ export function Scena({ children, stopka }: { children: ReactNode; stopka: React
     obserwatorium: null,
     laboratorium: null,
     stacja: null,
+    rozmowa: null,
+    konto: null,
   });
   const intro = useRef<HTMLDivElement>(null);
   const napis = useRef<HTMLDivElement>(null);
@@ -272,6 +280,9 @@ export function Scena({ children, stopka }: { children: ReactNode; stopka: React
           });
           odczyty(b, tory, w.zakres, Math.round(n * 0.3), los);
         }
+      } else if (r.miejsce === "rozmowa" || r.miejsce === "konto") {
+        // Zapytaj rynek i Konto: bez nowego miejsca w świecie (plan zamiany, Z4); same panele
+        // na przygaszonym tle Panoramy, bez wiatru (te zakładki nie pokazują ryzyka BTC)
       } else if (r.miejsce === "laboratorium") {
         // Stół reliefowy: teren z historii i trasa strategii, w jednej skali (bez pogody:
         // to laboratorium na historii, nie bieżący rynek)
@@ -861,6 +872,18 @@ export function Scena({ children, stopka }: { children: ReactNode; stopka: React
 
   const miejsce = obecna?.miejsce ?? null;
   const czasDanych = obecna?.dane.czasDanych ?? null;
+  const klucz = obecna?.klucz ?? null;
+
+  // telefon: pasek zakładek przewija się w poziomie; bieżąca zakładka na środek paska
+  useEffect(() => {
+    if (klucz === null) return;
+    const lista = naglowek.current?.querySelector<HTMLElement>(".kino-nawigacja");
+    const biezacy = lista?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!lista || !biezacy || lista.scrollWidth <= lista.clientWidth) return;
+    const l = lista.getBoundingClientRect();
+    const b = biezacy.getBoundingClientRect();
+    lista.scrollLeft += b.left - l.left - (l.width - b.width) / 2;
+  }, [klucz]);
 
   return (
     <Kontekst.Provider value={kontekst}>
@@ -930,6 +953,21 @@ export function Scena({ children, stopka }: { children: ReactNode; stopka: React
                 <Link href="/kino/metody" aria-current={miejsce === "stacja" ? "page" : undefined}>
                   <span className="kino-nawigacja__miejsce">Stacja kalibracji</span>
                   <span className="kino-nawigacja__zakladka">Metody i wiarygodność</span>
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/kino/zapytaj"
+                  aria-current={miejsce === "rozmowa" ? "page" : undefined}
+                >
+                  <span className="kino-nawigacja__miejsce">Czat</span>
+                  <span className="kino-nawigacja__zakladka">Zapytaj rynek</span>
+                </Link>
+              </li>
+              <li>
+                <Link href="/kino/konto" aria-current={miejsce === "konto" ? "page" : undefined}>
+                  <span className="kino-nawigacja__miejsce">Logowanie</span>
+                  <span className="kino-nawigacja__zakladka">Konto</span>
                 </Link>
               </li>
             </ul>

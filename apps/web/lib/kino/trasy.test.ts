@@ -15,6 +15,13 @@ describe("trasaKina", () => {
     expect(trasaKina("/metody?zrodlo=zywo", BAZA)).toBe("/kino/metody?zrodlo=zywo");
   });
 
+  it("Zapytaj rynek i Konto (rozszerzenie 07.12.2026) też w scenie", () => {
+    expect(trasaKina("/zapytaj", BAZA)).toBe("/kino/zapytaj");
+    expect(trasaKina("/konto?blad=logowanie", BAZA)).toBe("/kino/konto?blad=logowanie");
+    expect(trasaKina("/kino/konto/", BAZA)).toBe("/kino/konto");
+    expect(trasaKina("/konto/usun", BAZA)).toBeNull();
+  });
+
   it("parametry i kotwica zostają", () => {
     expect(trasaKina("/?szukaj=eth", BAZA)).toBe("/kino?szukaj=eth");
     expect(trasaKina(`/aktywa/${ID}?interwal=4h#agenci`, BAZA)).toBe(
@@ -42,6 +49,9 @@ describe("miejsceSciezki", () => {
     expect(miejsceSciezki("/kino/laboratorium")).toBe("laboratorium");
     expect(miejsceSciezki("/laboratorium")).toBeNull();
     expect(miejsceSciezki("/kino/metody")).toBe("stacja");
+    expect(miejsceSciezki("/kino/zapytaj")).toBe("rozmowa");
+    expect(miejsceSciezki("/kino/konto")).toBe("konto");
+    expect(miejsceSciezki("/konto")).toBeNull();
   });
 });
 
@@ -52,5 +62,7 @@ describe("kierunekLotu", () => {
     expect(kierunekLotu("intro", "panorama")).toBe(1);
     expect(kierunekLotu("obserwatorium", "obserwatorium")).toBe(1);
     expect(kierunekLotu("laboratorium", "panorama")).toBe(-1);
+    expect(kierunekLotu("stacja", "rozmowa")).toBe(1);
+    expect(kierunekLotu("konto", "rozmowa")).toBe(-1);
   });
 });

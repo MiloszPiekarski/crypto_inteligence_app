@@ -8,6 +8,12 @@ akceptacji: sekcja „Decyzje” na końcu (każda z jedną rekomendacją).
 domknięcia rozszerzenia (PR #233 otwarty 07.12.2026) gałąź kina tylko wciąga `main`
 i przygotowuje widoki rozszerzenia w scenie lokalnie, bez PR.
 
+**Uwaga właściciela 07.12.2026** (w trakcie przygotowań): funkcje z innych rozmów mają być
+dopasowane do sceny ładnie i spójnie, a dokumentacja ma pilnować, żeby każda kolejna rzecz
+pasowała do całości. Odpowiedź: `spojnosc.md` (zasady i lista kontrolna), warstwa spójności
+w `kino.css` (wspólne klasy dostają wygląd sceny same) i test spójności (cel 8 niżej).
+Do PR 1 gałąź kina wciąga `main` i ten test pokazuje każdą nową stronę bez zakładki w scenie.
+
 ## Stan wyjścia
 
 - **Kino** (gałąź `claude/frontend-kinowy`, 17 commitów od `47c8e45`): trasy `/kino`,
@@ -62,6 +68,9 @@ agentach, modelach i backtestach.
      (CSP bez zmian);
   7. `web-kino-tokeny`: kolory sceny (złoto, tekst na szkle, warstwice) w źródle tokenów,
      kontrast WCAG AA jak w `gui-tokens-check`.
+  8. `web-kino-spojnosc`: zasady `docs/frontend-kinowy/spojnosc.md` (prośba właściciela
+     07.12.2026): każda strona panelu jest zakładką sceny, zgłasza się scenie, ma tytuł
+     i panele sceny, jest w nawigacji i w `trasaKina` (`apps/web/test/spojnosc-kina.test.ts`).
 - **Poza bramką (jawnie):** pomiar 60 fps (CI nie ma GPU; pomiar lokalny w Chrome w raporcie,
   bez ✅ w bramce), Safari, Firefox, WebKit, Lighthouse, sesje z użytkownikami: ⏸ produkt, tak
   jak w G12p i G12p2.
@@ -81,7 +90,9 @@ recenzję w `docs/recenzje/`.
 
 ## PR-y (tryb ścieżki pracy: 1–3 na etap)
 
-1. **Dokumentacja i bramka** (etykieta `E12d`): ADR-0010 „Frontend kinowy zastępuje panel”,
+1. **Dokumentacja i bramka** (etykieta `E12d`): zasady spójności frontendu
+   (`docs/frontend-kinowy/spojnosc.md`) z odnośnikiem w `CLAUDE.md`, żeby każda rozmowa
+   dodająca funkcję w `apps/web` je widziała; ADR-0010 „Frontend kinowy zastępuje panel”,
    wiersz 15 w tabeli „Kolejność prac”, karta E12d w roadmapie, wiersz G12p3 w `testy.md`
    (sekcja 3a), `gates/G12p3.yaml` z celami czerwonymi („NIE ZROBIONE”) w `gate-next`,
    `requirements.yaml`; niezależna recenzja zmian bramek.

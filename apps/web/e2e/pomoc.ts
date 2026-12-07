@@ -84,6 +84,8 @@ export const WIDOKI: Record<string, Widok> = {
     scenariusze: ["dane", "braki", "pusto", "blad", "ocena-stara"],
   },
   "kino/laboratorium/page.tsx": { adres: "/kino/laboratorium", scenariusze: ["dane", "blad"] },
+  "kino/zapytaj/page.tsx": { adres: "/kino/zapytaj", scenariusze: ["dane"] },
+  "kino/konto/page.tsx": { adres: "/kino/konto", scenariusze: ["dane"] },
   "kino/metody/page.tsx": {
     adres: "/kino/metody",
     scenariusze: ["dane", "braki", "pusto", "blad"],

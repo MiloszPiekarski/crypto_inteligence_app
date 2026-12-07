@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { TYTUL_404 } from "@/app/not-found";
 import { KartaAgenta } from "@/components/KartaAgenta";
 import { KartaOceny } from "@/components/KartaOceny";
+import { KartyNarracji } from "@/components/KartyNarracji";
 import { KomunikatOstrzegawczy } from "@/components/KomunikatOstrzegawczy";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { StozekKino } from "@/components/kino/StozekKino";
@@ -11,6 +12,7 @@ import { LinaAgentow } from "@/components/LinaAgentow";
 import { PasekRyzyka } from "@/components/PasekRyzyka";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { StozekScenariuszy } from "@/components/StozekScenariuszy";
+import { WyjasnienieShap } from "@/components/WyjasnienieShap";
 import { WykresCeny } from "@/components/WykresCeny";
 import { ZmianaProcentowa } from "@/components/ZmianaProcentowa";
 import { UUID } from "@/lib/adresy";
@@ -19,10 +21,12 @@ import {
   pobierzAktywo,
   pobierzDowody,
   pobierzMetryki,
+  pobierzNarracje,
   pobierzOcene,
   pobierzPrzeglad,
   pobierzSwiece,
   pobierzWskazniki,
+  pobierzWyjasnienie,
 } from "@/lib/api";
 import { jakoscDanych, KOLEJNOSC_AGENTOW } from "@/lib/etykiety";
 import { cena, czasUTC, godzinaUTC, koniecSwiecy } from "@/lib/format";
@@ -34,7 +38,7 @@ import { swieceRosnaco } from "@/lib/wykresy";
 // Obserwatorium = Strona aktywa w kinowym frontendzie (wizja „Grań”,
 // docs/frontend-kinowy/wizja.md): stożek scenariuszy jako wachlarz mgły z cząstek nad tłem,
 // a cała dotychczasowa treść strony aktywa (wykres z interwałami i wskaźnikami, ocena łączna,
-// ryzyko, komunikaty, agenci z dowodami) w szklanych panelach. Te same punkty API, te same
+// ryzyko, komunikaty, ocena słowami, „Dlaczego?”, agenci z dowodami) w szklanych panelach. Te same punkty API, te same
 // stany błędu i braku danych co app/aktywa/[id]/page.tsx.
 
 const INTERWALY: Timeframe[] = ["1h", "4h", "1d"];
@@ -58,18 +62,31 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
   const { interwal: surowy } = await searchParams;
   const interwal = INTERWALY.find((i) => i === surowy) ?? "1h";
 
-  const [aktywo, przeglad, swiece, wskazniki, swiece1h, ocena, dowody, agenci, ...metryki] =
-    await Promise.all([
-      pobierzAktywo(id),
-      pobierzPrzeglad(),
-      pobierzSwiece(id, interwal),
-      pobierzWskazniki(id, interwal),
-      pobierzSwiece(id, "1h"),
-      pobierzOcene(id),
-      pobierzDowody(id),
-      pobierzAgentow(),
-      ...KOLEJNOSC_AGENTOW.map((n) => pobierzMetryki(n)),
-    ]);
+  const [
+    aktywo,
+    przeglad,
+    swiece,
+    wskazniki,
+    swiece1h,
+    ocena,
+    dowody,
+    agenci,
+    wyjasnienie,
+    narracja,
+    ...metryki
+  ] = await Promise.all([
+    pobierzAktywo(id),
+    pobierzPrzeglad(),
+    pobierzSwiece(id, interwal),
+    pobierzWskazniki(id, interwal),
+    pobierzSwiece(id, "1h"),
+    pobierzOcene(id),
+    pobierzDowody(id),
+    pobierzAgentow(),
+    pobierzWyjasnienie(id),
+    pobierzNarracje(id),
+    ...KOLEJNOSC_AGENTOW.map((n) => pobierzMetryki(n)),
+  ]);
 
   const teraz = new Date();
   // czas danych w nagłówku sceny: ten sam co na Panoramie (ostatnia świeca przeglądu rynku)
@@ -237,6 +254,48 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
             />
           )}
         </div>
+
+        <section
+          className="kino-panel stos"
+          data-kino-panel
+          aria-labelledby="narracja-tytul"
+          data-testid="sekcja-narracji"
+        >
+          <h2 id="narracja-tytul" className="kino-h3">
+            Ocena słowami
+          </h2>
+          {narracja.ok ? (
+            <KartyNarracji narracja={narracja.data} dowody={dowody.ok ? dowody.data.items : []} />
+          ) : narracja.blad.status === 404 ? (
+            <StanBrakDanych
+              tytul="Brak opisu słowami"
+              powod="Opis słowami powstaje po każdej nowej ocenie łącznej; dla bieżącej oceny jeszcze go nie ma."
+            />
+          ) : (
+            <StanBledu blad={narracja.blad} sekcja="Ocena słowami" />
+          )}
+        </section>
+
+        <section
+          className="kino-panel stos"
+          data-kino-panel
+          aria-labelledby="dlaczego-tytul"
+          data-testid="sekcja-dlaczego"
+        >
+          <h2 id="dlaczego-tytul" className="kino-h3">
+            Dlaczego? Wyjaśnienie prognozy modelu ML
+          </h2>
+          {wyjasnienie.ok ? (
+            <WyjasnienieShap wyjasnienie={wyjasnienie.data} />
+          ) : wyjasnienie.blad.status === 404 ? (
+            <StanBrakDanych
+              tytul="Brak wyjaśnienia"
+              powod="Model ML nie ma aktualnej prognozy z wyjaśnieniem dla tego aktywa."
+            />
+          ) : (
+            <StanBledu blad={wyjasnienie.blad} sekcja="Wyjaśnienie prognozy" />
+          )}
+        </section>
 
         <section className="kino-panel kino-agenci" data-kino-panel aria-labelledby="agenci-tytul">
           <h2 id="agenci-tytul" className="kino-h3">

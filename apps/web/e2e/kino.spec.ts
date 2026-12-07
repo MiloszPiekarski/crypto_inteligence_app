@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { BTC, ETH, scenariusz, zadaniaApi, zapiszTekst } from "./pomoc";
+import { BEZ_LOGOWANIA, BTC, ETH, scenariusz, zadaniaApi, zaloguj, zapiszTekst } from "./pomoc";
 
 // Kinowy frontend „Grań” pod /kino (docs/frontend-kinowy/wizja.md, krok 4): wszystkie funkcje
 // dotychczasowego panelu działają w scenie, z tymi samymi danymi. Scena prowadzi przejście
@@ -211,4 +211,96 @@ test("kino: 404 w scenie i stany braku danych", async ({ page }) => {
   await page.goto("/kino?intro=0");
   await expect(page.getByText("Usługa chwilowo niedostępna")).toBeVisible();
   await zapiszTekst(page, "kino-blad");
+});
+
+// Rozszerzenie 07.12.2026 w scenie (plan zamiany, decyzja Z4): „Dlaczego?” i ocena słowami
+// w Obserwatorium, generator pod stołem reliefowym, Zapytaj rynek i Konto jako zakładki.
+test("kino: „Dlaczego?” i ocena słowami w Obserwatorium", async ({ page }) => {
+  await page.goto(`/kino/aktywa/${BTC}`);
+  const shap = page.getByTestId("wyjasnienie-shap");
+  await expect(shap.getByTestId("shap-logit").locator("tbody tr")).toHaveCount(6);
+  await expect(
+    page.getByTestId("karta-narratora").getByRole("heading", { level: 3 }),
+  ).toBeVisible();
+  await expect(page.getByTestId("karta-adwokata").getByRole("link")).toHaveCount(1);
+  // odnośnik zdania Narratora: kotwica karty agenta na tej samej stronie, bez przejścia sceny
+  await page
+    .getByTestId("karta-narratora")
+    .getByRole("link", { name: "Trend", exact: true })
+    .first()
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/kino/aktywa/${BTC}#agent-trend$`));
+  await zapiszTekst(page, "kino-aktywo-ai");
+});
+
+test("kino: niezalogowany widzi zaproszenia; Zapytaj rynek i Konto w nawigacji sceny", async ({
+  page,
+}) => {
+  await page.goto("/kino?intro=0");
+  await naglowekKina(page)
+    .getByRole("link", { name: /Zapytaj rynek/ })
+    .click();
+  await naMiejscu(page, /\/kino\/zapytaj$/, "Pytania o rynek");
+  await expect(page.locator('[data-stan="niezalogowany"]')).toBeVisible();
+  await expect(page.getByTestId("formularz-czatu")).toHaveCount(0);
+  await zapiszTekst(page, "kino-czat-niezalogowany");
+  // zaproszenie do logowania prowadzi do Konta w scenie
+  await page.getByRole("link", { name: "Logowanie przez Google" }).click();
+  await naMiejscu(page, /\/kino\/konto$/, "Konto");
+  await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
+  await zapiszTekst(page, "kino-konto-niezalogowany");
+  await naglowekKina(page)
+    .getByRole("link", { name: /Laboratorium/ })
+    .click();
+  await naMiejscu(page, /\/kino\/laboratorium$/, "Laboratorium");
+  await expect(
+    page.getByTestId("sekcja-generatora").locator('[data-stan="niezalogowany"]'),
+  ).toBeVisible();
+});
+
+test("kino: zalogowany: Konto, czat i generator w scenie", async ({ page }) => {
+  await zaloguj(page);
+  await page.goto("/kino/konto");
+  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
+  await expect(page.getByText("koza.testowa@example.com")).toBeVisible();
+  await zapiszTekst(page, "kino-konto-zalogowany");
+
+  await naglowekKina(page)
+    .getByRole("link", { name: /Zapytaj rynek/ })
+    .click();
+  await naMiejscu(page, /\/kino\/zapytaj$/, "Pytania o rynek");
+  await expect(page.getByTestId("formularz-czatu")).toHaveAttribute("data-gotowy", "tak");
+  await page.getByLabel("Pytanie o rynek").fill("Jak wygląda ocena BTC?");
+  await page.getByRole("button", { name: "Zapytaj" }).click();
+  const w = page.getByTestId("wymiana").first();
+  await expect(w).toHaveAttribute("data-status", "answered");
+  await zapiszTekst(page, "kino-czat-zalogowany");
+  // odnośnik odpowiedzi do dowodów aktywa prowadzi do Obserwatorium w scenie
+  await w.getByRole("link", { name: /BTC/ }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/kino/aktywa/${BTC}#agenci-tytul$`), PRZEJSCIE);
+
+  await page.goto("/kino/laboratorium");
+  await expect(page.getByTestId("formularz-generatora")).toHaveAttribute("data-gotowy", "tak");
+  await page
+    .getByLabel("Opis strategii jednym zdaniem")
+    .fill("EMA 20 i 50 na ETH przez ostatni rok, stop loss 5%");
+  await page.getByRole("button", { name: "Pokaż konfigurację" }).click();
+  const podglad = page.getByTestId("podglad-szkicu");
+  await expect(podglad).toContainText("20 / 50 świec 1 h");
+  expect((await zadaniaApi()).filter((z) => z.sciezka === "/v1/backtests")).toHaveLength(0);
+  await podglad.getByRole("button", { name: "Uruchom test z tą konfiguracją" }).click();
+  await expect(podglad.getByTestId("wyniki-testu")).toBeVisible();
+  const testy = (await zadaniaApi()).filter((z) => z.sciezka === "/v1/backtests");
+  expect(testy[0]?.cialo).toMatchObject({
+    asset_id: ETH,
+    strategy: { type: "ema_cross", fast: 20, slow: 50, stop_loss: 0.05 },
+  });
+  await zapiszTekst(page, "kino-generator-wynik");
+});
+
+test("kino: logowanie wyłączone na serwerze", async ({ page }) => {
+  await page.goto(`${BEZ_LOGOWANIA}/kino/konto`);
+  await expect(page.getByRole("button", { name: "Zaloguj przez Google" })).toBeDisabled();
+  await page.goto(`${BEZ_LOGOWANIA}/kino/zapytaj`);
+  await expect(page.locator('[data-stan="logowanie-wylaczone"]')).toBeVisible();
 });

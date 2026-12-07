@@ -35,6 +35,12 @@ body:has(> main .kino) > main.ramka.widok {
   min-height: 100vh;
   color: var(--kino-tekst);
   isolation: isolate;
+  /* krótka zakładka (Konto): stopka na dole okna, bez pustego pasa pod nią */
+  display: flex;
+  flex-direction: column;
+}
+.kino-widoki {
+  flex: 1 0 auto;
 }
 
 /* Warstwy sceny: tło (fotografia sceny), cząstki, treść */
@@ -84,8 +90,22 @@ body:has(> main .kino) > main.ramka.widok {
     radial-gradient(60% 40% at 50% 30%, rgba(70, 96, 140, 0.26) 0%, rgba(20, 30, 50, 0) 70%),
     linear-gradient(180deg, #070b13 0%, #04060b 100%);
 }
+/* Zapytaj rynek i Konto: bez nowego miejsca w świecie (plan zamiany, Z4); ta sama fotografia
+   co Panorama, mocno przygaszona i rozmyta, żeby panele z tekstem były na spokojnym tle */
+.kino-tlo--rozmowa,
+.kino-tlo--konto {
+  background-color: #000;
+  background-image: url("/kino/panorama.webp");
+  background-position: center top 21.6vh;
+  filter: brightness(0.34) saturate(0.7) blur(3px);
+}
 /* telefon w pionie: kadry pionowe (ten sam warunek co PION w Scena.tsx) */
 @media (max-aspect-ratio: 4 / 5) {
+  .kino-tlo--rozmowa,
+  .kino-tlo--konto {
+    background-image: url("/kino/panorama-pion.webp");
+    background-position: center top 8.64vh;
+  }
   .kino-tlo--intro {
     background-image: url("/kino/intro-pion.webp"), linear-gradient(#0a0f19, #04060b);
   }
@@ -392,10 +412,20 @@ body:has(> main .kino) > .baner-porady {
     0 24px 60px rgba(0, 0, 0, 0.35),
     inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
-.kino-panel .karta {
+/* Karta jako cała treść panelu (ocena łączna, ryzyko): panel jest już szkłem, karta bez ramki.
+   Karta głębiej w panelu (dowody agentów, Narrator i Adwokat, odpowiedzi czatu, kafle wyników):
+   karta wewnętrzna sceny. Reguła ogólna, więc każda nowa karta wspólnych komponentów od razu
+   wygląda jak reszta (docs/frontend-kinowy/spojnosc.md). */
+.kino-panel > .karta {
   background: transparent;
   border: 0;
   padding: 0;
+}
+.kino-panel .karta:where(:not(.kino-panel > .karta)) {
+  background: rgba(214, 226, 255, 0.035);
+  border: 1px solid var(--kino-krawedz);
+  border-radius: 14px;
+  padding: 16px;
 }
 .kino-legenda {
   max-width: 980px;
@@ -843,6 +873,42 @@ body:has(> main .kino) > .baner-porady {
   padding-inline: clamp(16px, 3vw, 40px);
 }
 
+/* Warstwa spójności (docs/frontend-kinowy/spojnosc.md): wspólne klasy dotychczasowego panelu
+   (nagłówki w panelach, etykiety kart, przyciski, pola, teksty drugorzędne) dostają wygląd
+   sceny bez zmian w komponentach. */
+.kino-panel h2 {
+  font-family: var(--kino-szeryf);
+  font-size: 22px;
+  font-weight: 520;
+}
+.kino-panel h3 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.kino .etykieta-karty {
+  font-size: 11.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--kino-tekst-2);
+}
+.kino .drugorzedny {
+  color: var(--kino-tekst-2);
+}
+.kino :where(.stos, .stos-maly, .formularz) > .przycisk {
+  justify-self: start;
+}
+.kino-panel--czytanie {
+  max-width: 980px;
+}
+/* Konto: usunięcie konta oddzielone od zwykłych czynności */
+.kino-strefa-usuwania {
+  border-top: 1px solid var(--kino-krawedz);
+  padding-top: 16px;
+}
+.kino :where(.kino-panel) textarea {
+  border-radius: 10px;
+}
+
 .kino :focus-visible {
   outline: 2px solid var(--kino-zloto);
   outline-offset: 3px;
@@ -894,6 +960,8 @@ body:has(> main .kino) > .baner-porady {
     overflow-x: auto;
     max-width: 100%;
     scrollbar-width: none;
+    /* zakładki dalej w prawo: wygaszona krawędź mówi, że pasek się przewija */
+    mask-image: linear-gradient(90deg, transparent, #000 4%, #000 84%, transparent);
   }
   .kino-nawigacja a {
     white-space: nowrap;
@@ -938,6 +1006,8 @@ body:has(> main .kino) > .baner-porady {
 .kino:has([data-kino-miejsce="obserwatorium"]) .kino-tlo--obserwatorium,
 .kino:has([data-kino-miejsce="laboratorium"]) .kino-tlo--laboratorium,
 .kino:has([data-kino-miejsce="stacja"]) .kino-tlo--stacja,
+.kino:has([data-kino-miejsce="rozmowa"]) .kino-tlo--rozmowa,
+.kino:has([data-kino-miejsce="konto"]) .kino-tlo--konto,
 .kino:has(.kino-intro) .kino-tlo--intro {
   opacity: 1;
 }

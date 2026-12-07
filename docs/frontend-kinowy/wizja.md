@@ -322,3 +322,19 @@ ogólna właściciela 04.12.2026; do zmiany przez właściciela):
 - **Niesprawdzone:** Safari i Firefox (tylko Chrome), pomiar 60 fps na żywo (nagranie liczy
   klatki skryptem, nie mierzy płynności), prawdziwe API i staging (tylko atrapa e2e),
   czytnik ekranu na żywo (tylko axe i role w testach), słabe telefony.
+
+## Po akceptacji planu zamiany (07.12.2026)
+
+- `main` wciągnięty do gałęzi kina (rozszerzenie 07.12.2026: SHAP, logowanie i Konto,
+  Narrator i Adwokat, czat, generator; bez konfliktów w plikach).
+- Widoki rozszerzenia w scenie: „Ocena słowami” i „Dlaczego?” w Obserwatorium, generator
+  „Strategia opisana słowami” pod stołem reliefowym (jego wynik nie przebudowuje stołu; stół
+  pokazuje test formularza), zakładki `/kino/zapytaj` i `/kino/konto` na przygaszonym tle
+  Panoramy (decyzja Z4); stany niezalogowany, zalogowany i logowanie wyłączone w e2e.
+- Spójność (uwaga właściciela): zasady w `spojnosc.md`, warstwa spójności w `kino.css`
+  (karty wewnętrzne, nagłówki paneli, etykiety, przyciski, szerokość do czytania, stopka na
+  dole krótkich zakładek, pasek zakładek na telefonie przewija się do bieżącej i ma wygaszone
+  krawędzie), test `apps/web/test/spojnosc-kina.test.ts` (sprawdzony na stronie bez zakładki
+  i na zakładce bez nawigacji: oba przypadki czerwone).
+- Logowanie z `/kino/konto` wraca na `/konto` (akcje serwera z `main` mają stały adres
+  powrotu); po zamianie adresy są te same, do tego czasu to znana różnica.

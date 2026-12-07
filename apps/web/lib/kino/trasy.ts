@@ -5,14 +5,25 @@
  * kliknięcia w takie linki i prowadzi do odpowiednika w `/kino` z przejściem cząstkowym.
  */
 
-/** Miejsca sceny: intro i zakładki (kolejność = kierunek lotu kamery). */
-export type Miejsce = "intro" | "panorama" | "obserwatorium" | "laboratorium" | "stacja";
+/** Miejsca sceny: intro i zakładki (kolejność = kierunek lotu kamery). „rozmowa” (Zapytaj
+ * rynek) i „konto” nie są nowymi miejscami w świecie (plan zamiany, decyzja Z4): tło
+ * Panoramy przygaszone, same panele. */
+export type Miejsce =
+  | "intro"
+  | "panorama"
+  | "obserwatorium"
+  | "laboratorium"
+  | "stacja"
+  | "rozmowa"
+  | "konto";
 export const KOLEJNOSC_MIEJSC: readonly Miejsce[] = [
   "intro",
   "panorama",
   "obserwatorium",
   "laboratorium",
   "stacja",
+  "rozmowa",
+  "konto",
 ];
 
 const AKTYWO = /^\/(?:kino\/)?aktywa\/([^/]+)\/?$/;
@@ -37,6 +48,8 @@ export function trasaKina(href: string, baza: string): string | null {
   if (sciezka === "/" || sciezka === "/kino" || sciezka === "/kino/") cel = "/kino";
   else if (/^\/(?:kino\/)?laboratorium\/?$/.test(sciezka)) cel = "/kino/laboratorium";
   else if (/^\/(?:kino\/)?metody\/?$/.test(sciezka)) cel = "/kino/metody";
+  else if (/^\/(?:kino\/)?zapytaj\/?$/.test(sciezka)) cel = "/kino/zapytaj";
+  else if (/^\/(?:kino\/)?konto\/?$/.test(sciezka)) cel = "/kino/konto";
   else {
     const m = AKTYWO.exec(sciezka);
     if (m) cel = `/kino/aktywa/${m[1]}`;
@@ -52,6 +65,8 @@ export function miejsceSciezki(sciezka: string): Exclude<Miejsce, "intro"> | nul
   if (AKTYWO.test(sciezka) && sciezka.startsWith("/kino/")) return "obserwatorium";
   if (sciezka === "/kino/laboratorium" || sciezka === "/kino/laboratorium/") return "laboratorium";
   if (sciezka === "/kino/metody" || sciezka === "/kino/metody/") return "stacja";
+  if (sciezka === "/kino/zapytaj" || sciezka === "/kino/zapytaj/") return "rozmowa";
+  if (sciezka === "/kino/konto" || sciezka === "/kino/konto/") return "konto";
   return null;
 }
 
