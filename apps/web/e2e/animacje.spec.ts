@@ -1,5 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
-import { BTC, scenariusz } from "./pomoc";
+import type { Page } from "@playwright/test";
+import { BTC, expect, scenariusz, test } from "./pomoc";
 
 // D6: animacje wejścia jednorazowe, razem z opóźnieniem najwyżej 1,5 s; w pętli tylko koza
 // w karcie reżimu (nogi, drżenie) i szkielet ładowania; przełącznik „Animacje” wyłącza
@@ -7,7 +7,7 @@ import { BTC, scenariusz } from "./pomoc";
 // sprawdzało).
 const LIMIT_MS = 1500;
 const W_PETLI = /\b(koza__nogi|koza__cialo|szkielet)\b/;
-const STRONY = ["/", `/aktywa/${BTC}`, "/metody"];
+const STRONY = ["/?intro=0", `/aktywa/${BTC}`, "/metody"];
 
 type Animacja = { nazwa: string; klasa: string; koniec: number | null };
 
@@ -45,8 +45,9 @@ test("animacje wejścia najwyżej 1,5 s, w pętli tylko koza reżimu i szkielet 
       }
     }
   }
-  // kontrola ma sens tylko, gdy animacje naprawdę były na stronach
-  for (const nazwa of ["rzut", "wzrost-slupka", "bieg", "lina-wejscie"]) {
+  // kontrola ma sens tylko, gdy animacje naprawdę były na stronach (E12d: grań 3D ze słupkami
+  // „wzrost-slupka” i wyścig kóz „bieg” zastąpiła scena; ich ruch rysują cząstki WebGL, nie CSS)
+  for (const nazwa of ["rzut", "lina-wejscie"]) {
     expect(widziane, nazwa).toContain(nazwa);
   }
   const wykresy = page.locator("[data-animacja]");
@@ -68,6 +69,8 @@ test("przełącznik „Animacje” wyłącza animacje CSS i ECharts na każdej s
   }
   await page.goto(`/aktywa/${BTC}`);
   const wykresy = page.locator("[data-animacja]");
-  await expect(wykresy.first()).toBeVisible();
+  // E12d: na stronie aktywa jedynym wykresem ECharts jest stożek, w scenie z WebGL ukryty zapas
+  // (pokazuje go scena bez WebGL); kontrola, że wykres jest na stronie: obecność w DOM
+  await expect(wykresy.first()).toBeAttached();
   for (const el of await wykresy.all()) await expect(el).toHaveAttribute("data-animacja", "false");
 });

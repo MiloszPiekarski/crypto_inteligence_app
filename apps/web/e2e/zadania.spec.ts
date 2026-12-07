@@ -1,10 +1,18 @@
-import { expect, test } from "@playwright/test";
-import { BTC, ETH, otworzLaboratorium, scenariusz, zadaniaApi, zapiszTekst } from "./pomoc";
+import {
+  BTC,
+  ETH,
+  expect,
+  otworzLaboratorium,
+  scenariusz,
+  test,
+  zadaniaApi,
+  zapiszTekst,
+} from "./pomoc";
 
 test.beforeEach(async () => scenariusz("dane"));
 
 test("Z1: jak wygląda dziś rynek", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?intro=0");
   await expect(page.getByRole("heading", { level: 1, name: "Przegląd rynku" })).toBeVisible();
   // zdanie-odpowiedź zgadza się z tabelą
   const wiersze = page.getByTestId("tabela-przegladu").locator("tbody tr");
@@ -24,9 +32,10 @@ test("Z1: jak wygląda dziś rynek", async ({ page }) => {
     ),
   ).toBeVisible();
   await expect(page.getByTestId("czas-danych")).toHaveText(/^Dane do \d{2}:00 UTC$/);
-  // scena: 20 słupków, koza na liderze, najechanie pokazuje szczegóły pary
-  const gran = page.getByTestId("gran-rynku");
-  await expect(gran.locator("a.szczyt")).toHaveCount(20);
+  // scena: 20 słupków, lider w szczegółach, najechanie pokazuje szczegóły pary (E12d: grań
+  // sceny `gran-zmian` ze słupami `a.kgran__para` zamiast `gran-rynku` z `a.szczyt`)
+  const gran = page.getByTestId("gran-zmian");
+  await expect(gran.locator("a.kgran__para")).toHaveCount(20);
   await expect(page.getByTestId("gran-szczegoly")).toContainText("XLM");
   await gran.getByRole("link", { name: /^BTC, Bitcoin/ }).hover();
   await expect(page.getByTestId("gran-szczegoly")).toContainText("44 119,60 USDT");
@@ -129,7 +138,9 @@ test("Z3: jakie jest ryzyko i jakie są scenariusze", async ({ page }) => {
   );
   await expect(page.getByTestId("moneta")).toHaveAttribute("data-stan", "rzut");
   // stożek: wykres i te same liczby słowami (cena = zamknięcie · exp(kwantyl))
-  await expect(page.getByTestId("stozek").locator("svg")).toBeVisible();
+  // E12d: z WebGL stożek rysują cząstki z osią SVG `[data-kino-stozek]`; wykres ECharts
+  // (`stozek`) jest zapasem bez WebGL (sprawdza go e2e/kino-bez-webgl.spec.ts)
+  await expect(page.locator("[data-kino-stozek] svg")).toBeVisible();
   // baza = zamknięcie świecy kończącej się w as_of (10:00–11:00, 44 119,60, ta sama cena co
   // w przeglądzie), cena = baza · exp(q); liczone niezależnie w Pythonie (audyt E12b, nr 2)
   await expect(page.getByTestId("stozek-opis")).toHaveText(
@@ -137,7 +148,7 @@ test("Z3: jakie jest ryzyko i jakie są scenariusze", async ({ page }) => {
   );
   await expect(page.getByTestId("stozek")).toContainText("q95: 49 002,54");
   // ryzyko jest też w przeglądzie (Z3 częściowo na widoku przeglądu)
-  await page.goto("/");
+  await page.goto("/?intro=0");
   await expect(page.getByTestId("karta-ryzyko")).toContainText("podwyższone8");
 });
 
@@ -249,7 +260,8 @@ test("Metody i wiarygodność: porównanie z punktami odniesienia, kalibracja, B
   await expect(tabela.locator("tbody tr")).toHaveCount(7);
   await expect(tabela.getByRole("row", { name: /^Trend/ })).toContainText("0,2504");
   await expect(tabela.getByRole("row", { name: /^Historyczny/ })).toContainText("eksperymentalny");
-  await expect(page.getByTestId("wyscig-koz").getByRole("listitem")).toHaveCount(5);
+  // E12d: przyrząd stacji kalibracji zamiast wyścigu (te same tory agentów)
+  await expect(page.getByTestId("przyrzad-stacji").getByRole("listitem")).toHaveCount(5);
   await expect(page.getByTestId("wykres-kalibracji").locator("svg")).toBeVisible();
   await expect(page.getByTestId("wykres-briera").locator("svg")).toBeVisible();
   await page.getByText("Pokaż dane (tabela koszyków)").click();

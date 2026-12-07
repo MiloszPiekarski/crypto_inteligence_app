@@ -381,8 +381,8 @@ jobs:
     # Historia macierzy: E7–E12b (do 05.12.2026) w historii git tego pliku. Od 07.12.2026
     # (rozszerzenie ścieżki pracy, ADR-0008 „Zmiany”): ["8p2", "6p2", "10p", "12p2"]; G8p2 zaliczona
     # 07.12.2026, G6p2 i G12p2 zaliczone 07.12.2026 i przeniesione do `gate`; od 07.12.2026
-    # także G12p3 (E12d, frontend kinowy, ADR-0010; krok Chromium dochodzi z PR zamiany,
-    # pilnuje test_gate_jobs_install_chromium_for_every_playwright_gate); zaliczona
+    # także G12p3 (E12d, frontend kinowy, ADR-0010; krok Chromium od PR zamiany, pilnuje
+    # test_gate_jobs_install_chromium_for_every_playwright_gate); zaliczona
     # bramka przechodzi do macierzy joba `gate` (i do ci-ok). Systemy jak w `gate`.
     # Kopia kroków zamiast akcji złożonej: pinned actionlint nie zna składni `uses: $/…`,
     # a zizmor (self-repository) odrzuca `uses: ./…`; bez wyjątków w skanerach (jak w E2).
@@ -420,6 +420,9 @@ jobs:
         run: brew list libomp >/dev/null 2>&1 || brew install libomp
       - run: uv sync --frozen
       - run: pnpm install --frozen-lockfile
+      - name: Chromium dla Playwright (G12p3; wersja przypięta przez @playwright/test w pnpm-lock)
+        if: matrix.gate == '12p3'
+        run: pnpm --filter @goatcash/web exec playwright install --with-deps chromium
       - name: make gate G=${{ matrix.gate }}
         shell: bash
         run: |

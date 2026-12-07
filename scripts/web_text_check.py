@@ -9,6 +9,7 @@ w opisie agenta z API).
 
     uv run python scripts/web_text_check.py        # widoki E12b (G12p)
     uv run python scripts/web_text_check.py --ai   # widoki AI i konta E12c (G12p2)
+    uv run python scripts/web_text_check.py --kino # zakładki sceny E12d (G12p3)
 """
 
 from __future__ import annotations
@@ -69,6 +70,27 @@ REQUIRED_AI = tuple(
         "konto-logowanie-wylaczone",
     )
 )
+# E12d (G12p3, `--kino`): zakładki sceny w stanach z e2e/kino.spec.ts
+REQUIRED_KINO = tuple(
+    f"kino-{name}"
+    for name in (
+        "przeglad",
+        "aktywo",
+        "laboratorium-pusty",
+        "laboratorium-wynik",
+        "laboratorium-blad",
+        "metody",
+        "404",
+        "braki-przeglad",
+        "blad",
+        "aktywo-ai",
+        "czat-niezalogowany",
+        "konto-niezalogowany",
+        "konto-zalogowany",
+        "czat-zalogowany",
+        "generator-wynik",
+    )
+)
 MIN_LINES = 3
 # „kup i trzymaj” tylko jako nazwa strategii: cała linia, przed dwukropkiem, nawiasem albo
 # w cudzysłowie; „Kup i trzymaj BTC.” jako zdanie nie przechodzi (audyt E12b, nr 6).
@@ -115,7 +137,13 @@ def check(texts: Path, required: tuple[str, ...] = REQUIRED) -> list[str]:
 
 
 def main() -> int:
-    errors = check(TEXTS, REQUIRED_AI if "--ai" in sys.argv else REQUIRED)
+    if "--kino" in sys.argv:
+        required = REQUIRED_KINO
+    elif "--ai" in sys.argv:
+        required = REQUIRED_AI
+    else:
+        required = REQUIRED
+    errors = check(TEXTS, required)
     for e in errors:
         print(f"FAIL {e}")
     if errors:

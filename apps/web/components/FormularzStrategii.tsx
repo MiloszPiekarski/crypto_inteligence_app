@@ -52,8 +52,19 @@ function Pole({
   );
 }
 
-export function FormularzStrategii({ aktywa, poczatkowe }: { aktywa: Asset[]; poczatkowe: Pola }) {
+export function FormularzStrategii({
+  aktywa,
+  poczatkowe,
+  naStan,
+}: {
+  aktywa: Asset[];
+  poczatkowe: Pola;
+  /** Opcjonalnie: powiadomienie o stanie testu (scena kinowa rysuje z wyniku Stół reliefowy).
+   * Nie zmienia działania formularza. */
+  naStan?: (stan: StanTestu, trwa: boolean) => void;
+}) {
   const [stan, akcja, trwa] = useActionState<StanTestu, FormData>(uruchomTest, { rodzaj: "pusty" });
+  useEffect(() => naStan?.(stan, trwa), [naStan, stan, trwa]);
   const [pola, setPola] = useState<Pola>(poczatkowe);
   // Formularz po hydratacji: wysłanie wcześniej (bez JS) przeładowuje stronę z wartościami
   // domyślnymi i gubi wynik walidacji, więc przycisk czeka na hydratację, a testy na znacznik

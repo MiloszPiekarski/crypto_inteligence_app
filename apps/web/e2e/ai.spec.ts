@@ -1,13 +1,15 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import {
   BEZ_LOGOWANIA,
   BTC,
   ETH,
+  expect,
   PORADA,
   scenariusz,
+  test,
   zadaniaApi,
   zaloguj,
   zapiszTekst,

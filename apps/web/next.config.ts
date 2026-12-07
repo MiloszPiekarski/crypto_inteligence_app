@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { NextConfig } from "next";
+import { DAWNE_ADRESY_KINA } from "./lib/kino/trasy";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -15,6 +16,11 @@ const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
   transpilePackages: ["@goatcash/contracts"],
+  // Dawne adresy kina (przed zamianą, ADR-0010): 308 na adresy zakładek, parametry zostają.
+  // Tylko adresy stron: obrazy sceny leżą w public/kino i mają zostać pod /kino/*.webp.
+  async redirects() {
+    return DAWNE_ADRESY_KINA.map((r) => ({ ...r, permanent: true }));
+  },
 };
 
 export default nextConfig;
