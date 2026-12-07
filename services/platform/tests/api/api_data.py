@@ -37,6 +37,15 @@ from goatcash.fusion.api import (
 )
 from goatcash.http_api.limits import MAX_BODY_BYTES, TOO_LARGE
 from goatcash.ledger.api import Forecast, ForecastKey, Settlement, settle
+from goatcash.llm.api import (
+    Gateway,
+    InMemoryNarrativeStore,
+    MemoryGuard,
+    NarrationJob,
+    Narrator,
+    load_config,
+    universe_validator,
+)
 from goatcash.marketdata.api import HOUR_MS, InMemoryReader, RefCandle, asset_public_id
 
 QUOTE = "USDT"
@@ -227,6 +236,13 @@ def stored_assessment(
     asset: str, as_of_ms: int, rng: random.Random, *, params: FusionParams, dq: str | None
 ) -> StoredAssessment:
     """Ocena zbudowana prawdziwym kodem E9 (fuzja, ryzyko, szablony) z dowodów syntetycznych."""
+    return assessment_with_evidence(asset, as_of_ms, rng, params=params, dq=dq)[0]
+
+
+def assessment_with_evidence(
+    asset: str, as_of_ms: int, rng: random.Random, *, params: FusionParams, dq: str | None
+) -> tuple[StoredAssessment, list[Evidence]]:
+    """Ocena (jak `stored_assessment`) i dowody, z których powstała (narracje, G10p)."""
     ev = [_evidence(a, asset, as_of_ms, rng) for a in AGENT_NAMES[:-1]]
     items = [
         EvidenceIn(
@@ -264,7 +280,7 @@ def stored_assessment(
          "threshold": r.threshold}
         for r in a.risk.reasons
     ]  # fmt: skip
-    return StoredAssessment(body, reasons)
+    return StoredAssessment(body, reasons), ev
 
 
 def clock() -> datetime:
@@ -273,18 +289,39 @@ def clock() -> datetime:
     return _dt(START_MS + 9 * DAY_MS + HOUR_MS)
 
 
+def _assessment_cases() -> list[tuple[StoredAssessment, list[Evidence]]]:
+    rng = random.Random(20261203)
+    last = START_MS + 9 * DAY_MS
+    return [
+        assessment_with_evidence("BTC", last - DAY_MS, rng, params=FUSION, dq="ok"),
+        assessment_with_evidence("BTC", last, rng, params=FUSION, dq="ok"),
+        assessment_with_evidence("ETH", last, rng, params=FALLBACK, dq="degraded"),
+    ]
+
+
 def assessments() -> InMemoryAssessmentReader:
     """Oceny: BTC (fuzja, dwie chwile, ostatnia wygrywa), ETH (reguła awaryjna bez aktualnego
     dowodu najlepszego agenta: brak oceny kierunku), SOL bez oceny."""
-    rng = random.Random(20261203)
-    last = START_MS + 9 * DAY_MS
-    return InMemoryAssessmentReader(
-        [
-            stored_assessment("BTC", last - DAY_MS, rng, params=FUSION, dq="ok"),
-            stored_assessment("BTC", last, rng, params=FUSION, dq="ok"),
-            stored_assessment("ETH", last, rng, params=FALLBACK, dq="degraded"),
-        ]
-    )
+    return InMemoryAssessmentReader([s for s, _ in _assessment_cases()])
+
+
+def narratives() -> InMemoryNarrativeStore:
+    """Narracje (szablony, bez klucza LLM) ostatnich ocen z `assessments()`: BTC i ETH; SOL bez
+    oceny, więc i bez narracji (G10p)."""
+    cases = _assessment_cases()
+    store = InMemoryNarrativeStore()
+    for asset in ("BTC", "ETH"):
+        stored, evidence = cases[1] if asset == "BTC" else cases[2]
+        job = NarrationJob(
+            narrator=Narrator(Gateway(None, load_config(), MemoryGuard()), universe_validator()),
+            store=store,
+            assessments=InMemoryAssessmentReader([stored]),
+            evidence=lambda a, h, ev=evidence: ev,
+            names=NAMES,
+            clock=clock,
+        )
+        assert job.run(asset) == 2
+    return store
 
 
 BACKTEST_STRATEGIES: list[dict[str, object]] = [

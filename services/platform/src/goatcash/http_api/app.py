@@ -45,8 +45,10 @@ from goatcash.http_api import (
     market,
     security,
 )
+from goatcash.http_api.narrative import NarrativeReader
 from goatcash.http_api.schemas import Health
 from goatcash.http_api.telemetry import setup_tracing
+from goatcash.llm.api import PostgresNarrativeStore
 from goatcash.marketdata.api import MarketReader, PostgresReader, load_universe
 from goatcash.users.api import (
     AccountStore,
@@ -98,6 +100,13 @@ def assessments_from_env() -> AssessmentReader | None:
     if not url:
         return None
     return PostgresAssessmentReader.from_url(url)
+
+
+def narratives_from_env() -> PostgresNarrativeStore | None:
+    url = os.environ.get("GOATCASH_DATABASE_URL")
+    if not url:
+        return None
+    return PostgresNarrativeStore.from_url(url, read_only=True)
 
 
 def backtests_from_env() -> BacktestData | None:
@@ -155,12 +164,13 @@ def _accounts_state(  # noqa: PLR0913 (zależności kont jawnie)
     app.state.require_client_ip = from_env and os.environ.get("GOATCASH_REQUIRE_CLIENT_IP") == "1"
 
 
-def create_app(  # noqa: PLR0913 (zależności aplikacji jawnie; testy podają atrapy)
+def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy podają atrapy)
     reader: MarketReader | None = None,
     *,
     analysis_reader: AnalysisReader | None = None,
     assessment_reader: AssessmentReader | None = None,
     backtest_data: BacktestData | None = None,
+    narrative_reader: NarrativeReader | None = None,
     valkey: cache.Valkey | None = None,
     invalidator: cache.Invalidator | None = None,
     clock: Callable[[], datetime] | None = None,
@@ -191,6 +201,7 @@ def create_app(  # noqa: PLR0913 (zależności aplikacji jawnie; testy podają a
             app.state.assessments,
             app.state.backtests,
             app.state.accounts,
+            app.state.narratives,
         ):
             close = getattr(state, "close", None)
             if callable(close):
@@ -232,6 +243,10 @@ def create_app(  # noqa: PLR0913 (zależności aplikacji jawnie; testy podają a
         app.state.assessments = assessment_reader
     else:
         app.state.assessments = assessments_from_env() if reader is None else None
+    if narrative_reader is not None:
+        app.state.narratives = narrative_reader
+    else:
+        app.state.narratives = narratives_from_env() if reader is None else None
     if backtest_data is not None:
         app.state.backtests = backtest_data
     else:

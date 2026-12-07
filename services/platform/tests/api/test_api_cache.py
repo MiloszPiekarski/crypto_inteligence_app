@@ -30,6 +30,7 @@ from api_data import (
     backtest_data,
     clock,
     conformance_schema,
+    narratives,
     refs,
     validate,
 )
@@ -194,6 +195,7 @@ class Env:
             analysis_reader=analysis(),
             assessment_reader=assessments(),
             backtest_data=backtest_data(),
+            narrative_reader=narratives(),
             clock=clock,
             valkey=cast(cache.Valkey, self.valkey),
             invalidator=self.inv,

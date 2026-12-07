@@ -217,6 +217,7 @@ def test_indicator_fixtures_are_consistent_with_candles(symbol: str, timeframe: 
 # w części frontendowej rozszerzenia (E12c, G12p2), która dopisuje je do atrapy i usuwa stąd.
 NOT_YET_IN_PANEL = {
     "getExplanation",
+    "getNarrative",
     "getMe",
     "deleteMe",
     "getWatchlist",

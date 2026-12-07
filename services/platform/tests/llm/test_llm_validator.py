@@ -1,0 +1,306 @@
+"""Walidator warstwy LLM (G10p `llm-validator`, F-18, ADR-0009 pkt 5).
+
+Wartości referencyjne (przykłady liczone ręcznie), właściwości (Hypothesis: liczba z danych
+zapisana w dowolnym obsługiwanym formacie przechodzi, liczba spoza danych nie przechodzi)
+i mutacje (osłabienie walidatora wykrywa przynajmniej jeden test)."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+import pytest
+from hypothesis import assume, given, settings
+from hypothesis import strategies as st
+
+from goatcash.llm.api import (
+    AssetMatcher,
+    AssetName,
+    Facts,
+    Validator,
+    facts_of,
+    find_numbers,
+    number_problems,
+    numbers_in,
+    universe_validator,
+)
+
+V = universe_validator()
+
+
+def facts(*numbers: float, assets: tuple[str, ...] = ("BTC", "USDT")) -> Facts:
+    return Facts(tuple(numbers), frozenset(assets))
+
+
+NAMES = frozenset({"q05", "ret_1d", "fs-1p"})
+
+
+@pytest.mark.parametrize(
+    ("text", "values"),
+    [
+        ("58,3%", [(Decimal("58.3"), 1)]),
+        ("szansa 58.3 %", [(Decimal("58.3"), 1)]),
+        ("1 234,5 USDT", [(Decimal("1234.5"), 1)]),
+        ("1,234.5", [(Decimal("1234.5"), 1)]),
+        ("1.234,5", [(Decimal("1234.5"), 1)]),
+        ("−3,2%", [(Decimal("3.2"), 1)]),
+        ("q05 i ret_1d", []),  # nazwy z danych
+        ("Q05 i RET_1D", []),
+        ("GARCH(1,1)", []),
+        ("fs-1p", []),
+        ("q06", [(Decimal(6), 0)]),  # nazwa spoza danych: cyfry to liczba (recenzja C, C1)
+        ("24h", [(Decimal(24), 0)]),
+        ("\uff11\uff12", [(Decimal(12), 0)]),  # cyfry pełnej szerokości (NFKC)
+        ("(+73%)", [(Decimal(73), 0)]),  # w nawiasie
+        ("BTC-73%", [(Decimal(73), 0)]),  # znak po literze
+        ("USDT250000", [(Decimal(250000), 0)]),  # sklejone z symbolem
+        ("24–500%", [(Decimal(24), 0), (Decimal(500), 0)]),  # obie granice zakresu
+        ("9 900 USDT", [(Decimal(9900), 0)]),
+        ("1e6", [(Decimal(1), 0), (Decimal(6), 0)]),
+    ],
+)
+def test_reference_readings(text: str, values: list[tuple[Decimal, int]]) -> None:
+    found = find_numbers(text, NAMES)
+    first = [r.values[0] for f in found for r in f.readings[:1]]
+    assert first == values
+
+
+@pytest.mark.parametrize(
+    ("text", "data", "ok"),
+    [
+        ("Szansa wzrostu 58,3%.", (0.583,), True),
+        ("Szansa wzrostu 58%.", (0.583,), True),  # zaokrąglenie do pokazanej precyzji
+        ("Szansa wzrostu 58,4%.", (0.583,), False),
+        ("Szansa 97,5%.", (0.9755,), True),  # dokładnie w połowie: oba zapisy
+        ("Szansa 97,6%.", (0.9755,), True),
+        ("Szansa 97,4%.", (0.9755,), False),
+        ("Szansa wzrostu 59%.", (0.583,), False),
+        ("Szansa wzrostu 58,3%.", (58.3,), True),
+        ("Zwrot −3,2%.", (-3.2,), True),
+        ("Zwrot −3,2%.", (3.2,), False),  # znak w tekście musi zgadzać się ze znakiem danych
+        ("Zwrot +3,2%.", (-3.2,), False),
+        ("Zwrot 3,2%.", (-3.2,), True),  # bez znaku: wartość bezwzględna (np. „spadek 3,2%”)
+        ("Rozrzut 11,4 pp.", (11.4,), True),
+        ("Cena 66 363,38 USDT.", (66363.38,), True),
+        ("Cena 66,363.38 USDT.", (66363.38,), True),
+        ("Cena 66 363 USDT.", (66363.38,), True),
+        ("Cena 66 364 USDT.", (66363.38,), False),
+        ("Przedział od −3% do 3,1%.", (-3.04, 3.1), True),
+        ("W 2 z 5 przypadków.", (2, 5), True),
+        ("W 2 z 6 przypadków.", (2, 5), False),
+        ("Ryzyko 0%.", (0.003, 0.2), False),  # samo „0” tylko przy dokładnym zerze w danych
+        ("Ryzyko 0%.", (0.0, 0.2), True),
+        ("Zwrot 0,0%.", (0.0004,), True),
+        # Recenzja C (C1, C2): nawias, zakres, znak po literze, skalowanie i grupy tysięcy.
+        ("Ruch (+73%) w ciągu doby.", (0.583,), False),
+        ("Ruch (+58,3%) w ciągu doby.", (0.583,), True),
+        ("Prognoza: BTC-73% w ciągu doby.", (0.583,), False),
+        ("Prognoza: BTC-3,2%.", (-3.2,), True),
+        ("Cena docelowa USDT250000.", (0.583,), False),
+        ("Zwrot w 24 h może wynieść 24–500%.", (24, 0.583), False),
+        ("Przedział −3,2–3,4%.", (-3.2, 3.4), True),
+        ("Przedział 3-5%.", (3, 5), True),
+        ("Kurs wzrośnie o 100%.", (1,), False),  # 1 z „1 dzień” nie daje 100%
+        ("Kurs wzrośnie o 400%.", (4, 0.583), False),  # liczba agentów × 100
+        ("Szansa 0,58%.", (58.3,), False),  # bez dzielenia przez 100
+        ("Rozrzut 3,2%.", (0.032,), True),  # ułamek z danych jako procent
+        ("Rozrzut 3,2.", (0.032,), False),  # skala tylko z procentem w tekście
+        ("Cena spadnie do 9 900 USDT.", (9, 900), False),
+        ("Cena 9 900 USDT.", (9900,), True),
+        ("W 2 5 przypadkach.", (2, 5), True),  # spacja bez grup po 3 cyfry: dwie liczby
+    ],
+)
+def test_reference_numbers(text: str, data: tuple[float, ...], ok: bool) -> None:
+    assert (number_problems(text, facts(*data)) == []) is ok
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ("Bitcoin (BTC) rośnie, a Ethereum spada.", "aktywo spoza danych: ETH"),
+        ("Bitcoin Cash odbiega od oceny.", "aktywo spoza danych: BCH"),
+        ("Kup BTC.", "słowo decyzyjne"),
+        ("Warto poczekać.", "słowo porady"),
+        ("Sprawdź wykres.", "tryb rozkazujący"),
+        ("Wzrost na pewno nastąpi.", "zwrot pewności"),
+        ("Gwarantowany zysk.", "zwrot pewności"),
+        ("Rośnie!", "wykrzyknik"),
+        # Recenzja C (C3): liczby słownie, mnożniki i skróty wielkości.
+        ("Kurs może wzrosnąć dziesięciokrotnie.", "mnożnik"),
+        ("Kurs może wzrosnąć 10-krotnie.", "mnożnik"),
+        ("Kurs się podwoi.", "mnożnik"),
+        ("Kurs wzrośnie trzy razy więcej.", "mnożnik"),
+        ("Wzrost 10x.", "mnożnik"),
+        ("Cena może sięgnąć 5 mln USDT.", "wielkość słownie"),
+        ("Cena może sięgnąć miliona.", "wielkość słownie"),
+        ("Cena 5k USDT.", "skrót wielkości"),
+        ("Wzrost o sto procent.", "liczba słownie"),
+        ("Wzrost o dwadzieścia procent.", "liczba słownie"),
+        ("Cena może sięgnąć 1e6 USDT.", "zapis wykładniczy"),
+        # C4: symbol małymi literami, synonim, ticker spoza uniwersum.
+        ("Lepiej wygląda eth niż Bitcoin.", "aktywo spoza danych: ETH"),
+        ("Ether zachowuje się inaczej.", "aktywo spoza danych: ETH"),
+        ("Cosmos zachowuje się inaczej.", "aktywo spoza danych: ATOM"),
+        ("PEPE i SHIB rosną szybciej.", "nieznany skrót"),
+        # C5: zwroty pewności w odmianach.
+        ("Wzrost jest zagwarantowany.", "zwrot pewności"),
+        ("Wzrost jest pewny.", "zwrot pewności"),
+        ("Wzrost nastąpi bez wątpienia.", "zwrot pewności"),
+        ("To murowany wzrost.", "zwrot pewności"),
+        ("To pewniak.", "zwrot pewności"),
+    ],
+)
+def test_reference_problems(text: str, problem: str) -> None:
+    assert any(problem in p for p in V.problems(text, facts()))
+
+
+def test_clean_text_passes() -> None:
+    text = "Bitcoina (BTC) opisuje szansa wzrostu 58,3%, przedział od −3,2% do 3,4%."
+    assert V.problems(text, facts(0.583, -3.2, 3.4)) == []
+
+
+def test_bitcoin_cash_is_not_bitcoin() -> None:
+    m = AssetMatcher([AssetName("BTC", "Bitcoin"), AssetName("BCH", "Bitcoin Cash")])
+    assert m.mentioned("Bitcoin Cash i Bitcoinem") == {"BCH", "BTC"}
+    assert m.mentioned("Bitcoin Cash") == {"BCH"}
+
+
+def test_numbers_in_reads_nested_data_and_strings() -> None:
+    data = {"a": 1, "b": [0.5, {"c": "kurs 1 234,5 i −3,2"}], "d": True, "e": None}
+    assert sorted(numbers_in(data)) == [-3.2, 0.5, 1.0, 1234.5]
+
+
+def test_names_in_data_are_not_numbers() -> None:
+    data = {"ret_1d": 0.012, "metoda": "fs-1p", "agent": "Model ML", "x": "q05 i 3,5"}
+    f = facts_of(data, {"BTC"})
+    assert {"ret_1d", "fs-1p", "q05", "ML"} <= f.names
+    assert sorted(f.numbers) == [0.012, 3.5]
+    assert V.problems("Cecha ret_1d i metoda fs-1p (Model ML): 1,2%.", f) == []
+
+
+def test_symbols_that_are_words_need_capitals() -> None:
+    assert V.assets.mentioned("link do wykresu, near i dot") == set()
+    assert V.assets.mentioned("LINK i DOT") == {"LINK", "DOT"}
+    assert V.assets.mentioned("btc i eth") == {"BTC", "ETH"}
+
+
+# Właściwości (Hypothesis).
+
+values = st.floats(min_value=-1e6, max_value=1e6, allow_nan=False).map(lambda x: round(x, 4))
+
+
+def formats(x: float, places: int) -> list[str]:
+    q = Decimal(repr(x)).quantize(Decimal(1).scaleb(-places))
+    plain = f"{abs(q):f}"
+    int_part, _, frac = plain.partition(".")
+    grouped = f"{int(int_part):,}"
+    sign = "−" if q < 0 else ""
+    out = [sign + plain.replace(".", ","), sign + plain]
+    out.append(sign + grouped.replace(",", " ") + ("," + frac if frac else ""))
+    out.append(sign + grouped + ("." + frac if frac else ""))
+    return out
+
+
+@settings(max_examples=300, deadline=None)
+@given(x=values, places=st.integers(0, 4))
+def test_value_from_data_passes_in_any_format(x: float, places: int) -> None:
+    # samo „0” wymaga dokładnego zera w danych (reguła przeciw „ryzyko 0%”), test osobno
+    assume(not (places == 0 and abs(x) <= 0.5 and x != 0))
+    for text in formats(x, places):
+        assert number_problems(f"Wartość {text} w danych.", facts(x)) == [], text
+
+
+@settings(max_examples=300, deadline=None)
+@given(x=values, shift=st.integers(1, 50))
+def test_value_outside_data_fails(x: float, shift: int) -> None:
+    other = round(abs(x) + 10 + shift * 7.31, 2)  # inna wartość, nie zaokrąglenie `x`
+    assert number_problems(f"Wartość {other} w danych.", facts(x)) != []
+
+
+@settings(max_examples=200, deadline=None)
+@given(p=st.floats(0.001, 0.999).map(lambda v: round(v, 4)))
+def test_fraction_shown_as_percent_passes(p: float) -> None:
+    shown = f"{round(p * 100, 1):.1f}".replace(".", ",")
+    assert number_problems(f"Szansa {shown}%.", facts(p)) == []
+
+
+# Mutacje: osłabiony walidator musi przepuścić coś, co prawdziwy zatrzymuje.
+
+
+class _NoNumbers(Validator):
+    def problems(self, text: str, facts: Facts) -> list[str]:
+        return [p for p in super().problems(text, facts) if not p.startswith("liczba")]
+
+
+class _NoAssets(Validator):
+    def problems(self, text: str, facts: Facts) -> list[str]:
+        return [p for p in super().problems(text, facts) if not p.startswith("aktywo")]
+
+
+class _NoLanguage(Validator):
+    def problems(self, text: str, facts: Facts) -> list[str]:
+        keep = ("liczba", "aktywo")
+        return [p for p in super().problems(text, facts) if p.startswith(keep)]
+
+
+class _NoWordNumbers(Validator):
+    def problems(self, text: str, facts: Facts) -> list[str]:
+        drop = ("mnożnik", "wielkość", "skrót wielkości", "liczba słownie", "zapis wykładniczy")
+        return [p for p in super().problems(text, facts) if not p.startswith(drop)]
+
+
+class _NoUnknownTickers(Validator):
+    def problems(self, text: str, facts: Facts) -> list[str]:
+        return [p for p in super().problems(text, facts) if not p.startswith("nieznany skrót")]
+
+
+class _NamesFromText(Validator):
+    """Dawna reguła (recenzja C, C1): cyfry po literze albo nawiasie to „nazwa”."""
+
+    def problems(self, text: str, facts: Facts) -> list[str]:
+        out = super().problems(text, facts)
+        glued = {f.text for f in find_numbers(text) if f.start and not text[f.start - 1].isspace()}
+        return [p for p in out if not any(p.endswith(g) for g in glued)]
+
+
+SUITE = [
+    ("Szansa wzrostu 61,2%.", facts(0.583)),
+    ("Ethereum rośnie.", facts()),
+    ("Kup teraz.", facts()),
+    ("Zysk na pewno.", facts()),
+    ("Kurs się podwoi.", facts()),
+    ("PEPE rośnie.", facts()),
+    ("Ruch (+73%) w ciągu doby.", facts(0.583)),
+]
+
+
+@pytest.mark.parametrize(
+    "mutant",
+    [_NoNumbers, _NoAssets, _NoLanguage, _NoWordNumbers, _NoUnknownTickers, _NamesFromText],
+)
+def test_mutants_are_detected(mutant: type[Validator]) -> None:
+    weak = mutant(V.assets)
+    assert any(V.problems(t, f) and not weak.problems(t, f) for t, f in SUITE)
+
+
+def test_long_fraction_is_a_violation_not_an_error() -> None:
+    """Recenzja D, D1: ułamek ponad precyzję `Decimal` (ok. 23 miejsca) nie może rzucić
+    `InvalidOperation` (w czacie dawało to błąd 500)."""
+    for digits in (16, 23, 30, 120):
+        text = "Wartość 0," + "1" * digits + "."
+        assert number_problems(text, facts(64123.4, 58.3)), digits
+        assert V.problems(text, facts(64123.4, 58.3))
+
+
+def test_many_space_separated_pieces_are_read_in_bounded_time() -> None:
+    """Recenzja D, D2: „1,234 1,234 …” dawało 2^n odczytań (14 kawałków: 8 s). Teraz
+    odczytań jest najwyżej 64, a ciąg ponad 6 kawałków nie jest dzielony na liczby."""
+    import time  # noqa: PLC0415
+
+    for n in (7, 14, 30, 200):
+        text = " ".join(["1,234"] * n)
+        started = time.monotonic()
+        found = find_numbers(text)
+        problems = V.problems(text, facts(1.234))
+        assert time.monotonic() - started < 1.0, n
+        assert all(len(f.readings) <= 64 for f in found)
+        assert problems, n  # ciąg bez odczytania pasującego do danych = naruszenie

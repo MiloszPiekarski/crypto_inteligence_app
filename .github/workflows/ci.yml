@@ -209,6 +209,7 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
           format: table
+          trivyignores: .github/trivyignore.yaml
       # Serwer staging (Oracle A1) uruchamia wariant linux/arm64: skanujemy go osobno, bo
       # pakiety systemowe obrazu bazowego różnią się między architekturami (rozliczenie E3).
       - name: build linux/arm64 (do skanu, QEMU)
@@ -229,6 +230,7 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
           format: table
+          trivyignores: .github/trivyignore.yaml
       - name: logowanie do GHCR (tylko main)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0

@@ -11,7 +11,8 @@
 #   goatcash_worker (proces worker, E7): odczyt cen referencyjnych, zapis cech, rejestr agentów,
 #     dowody, rozliczenia Ledgera, outbox (features.ready, evidence.published i od E9
 #     assessment.updated); od E9 (decyzja właściciela 03.12.2026, P8) zapis ocen
-#     (`assessments`) i odczyt statusu DQ pary do oceny ryzyka (`dq_status` z `instruments`).
+#     (`assessments`) i odczyt statusu DQ pary do oceny ryzyka (`dq_status` z `instruments`);
+#     od rozszerzenia 07.12.2026 (ADR-0009 pkt 6) zapis narracji do ocen (`narratives`).
 #   goatcash_users (proces api, rozszerzenie 07.12.2026, G6p2): dane kont zalogowanych
 #     użytkowników (profil, obserwowane, zapisane strategie) i usunięcie konta (DELETE wiersza
 #     `"user"`; kaskada kluczy obcych działa z prawami właściciela tabel, więc konto nie
@@ -69,6 +70,9 @@ case "$KIND" in
     # SELECT na ocenach: INSERT … ON CONFLICT … RETURNING wymaga SELECT na kolumnach celu
     # konfliktu i zwracanej (recenzja kont E9, U4); oceny i tak są publiczne przez API
     GRANTS+=";assessments=SELECT,INSERT(public_id|asset_id|quote_asset_id|horizon|as_of|p_up|quantiles|regime|evidence_ids|fusion_version|method|source_agent|risk_level|risk_reasons|messages|disagreement|missing_agents|rules_version|templates_version)"
+    # Narracje (ADR-0009 pkt 6): zapis bez UPDATE (ON CONFLICT DO NOTHING: tekst raz zapisany
+    # do oceny się nie zmienia), SELECT do decyzji o następnej narracji
+    GRANTS+=";narratives=SELECT,INSERT(assessment_id|language|body|model|prompt_version|validated|role|source|fallback_reason|cost_micro_usd)"
     GRANTS+=";$OUTBOX"
     ;;
   users)

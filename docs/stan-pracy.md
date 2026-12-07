@@ -68,8 +68,12 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
 - **Plan PR-ów (R4):** (1) dokumentacja + bramki `gate-next` ✅ #224 (`f9e1e9a`, z niezależną
   recenzją `docs/recenzje/rozszerzenie-recenzja-bramek.md`); (2) A SHAP ✅ #225 (`8c5cdc2`), G8p2
   zaliczona (`docs/gates/G8p2.passed.json`, przebieg 47746580536); (3) B konta: backend ✅ #226
-  (`b29a600`), Playwright logowania w panelu; (4) C warstwa LLM ⏳ (#227); (5) D czat ⏳; (6) E generator ⬜; (7) panel E12c ⬜; (8) wdrożenie
-  i domknięcie ⬜; małe PR-y z dowodami bramek poza planem.
+  (`b29a600`), Playwright logowania w panelu; dowód G8p2 ✅ #228 (`798fe5a`); (4) C warstwa
+  LLM ⏳ (#227 zamknięty na czas #228, ponownie z gałęzi odtworzonej z `798fe5a`); (5) D czat ⏳
+  (lokalnie, po C); (6) E generator ⏳ (lokalnie, po D; recenzja E1–E9 obsłużona); (7) panel
+  E12c ⏳ (lokalnie: logowanie z atrapą OIDC, „Dlaczego?”, narracje, czat, generator, Konto;
+  testy Playwright, axe i Vitest zielone); (8) wdrożenie i domknięcie ⬜; małe PR-y z dowodami
+  bramek poza planem.
 - **Bramki w toku (`gate-next`):** G6p2, G10p, G12p2. G8p2 zaliczona 07.12.2026 i przeniesiona
   do macierzy `gate` (w `ci-ok`).
 - **Czeka na właściciela (na koniec):** klient Google OAuth, klucz Anthropic z limitem

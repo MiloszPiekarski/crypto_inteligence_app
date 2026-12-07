@@ -200,6 +200,56 @@ class ForecastExplanation(Model):
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
 
 
+class NarrativeDriver(Model):
+    text: str
+    evidence: list[UUID] = Field(min_length=1, max_length=3, description="dowody agentów")
+
+
+class NarrativeContent(Model):
+    headline: str
+    summary: str
+    drivers: list[NarrativeDriver] = Field(min_length=1, max_length=4)
+    risks: list[str] = Field(max_length=3)
+    invalidation: str
+    confidence_text: str
+
+
+class CounterpointContent(Model):
+    argument: str
+    evidence: list[UUID] = Field(min_length=1, max_length=3, description="dowody agentów")
+
+
+class TextSource(Model):
+    source: Literal["llm", "template"] = Field(
+        description="llm: tekst modelu językowego po walidatorze liczb i nazw aktywów; "
+        "template: szablon platformy (model wyłączony, niedostępny albo tekst odrzucony)"
+    )
+    model: str = Field(description="identyfikator modelu albo `szablon`")
+    prompt: str = Field(description="rola i wersja promptu, np. narrator/v1")
+    generated_at: Timestamp
+
+
+class NarrativeBlock(TextSource):
+    content: NarrativeContent
+
+
+class CounterpointBlock(TextSource):
+    content: CounterpointContent
+
+
+class AssetNarrative(Model):
+    """Narrator i Adwokat diabła do oceny aktywa (rozszerzenie 07.12.2026, ADR-0009 pkt 6)."""
+
+    asset: Symbol
+    horizon: Horizon
+    assessment_id: UUID
+    as_of: Timestamp = Field(description="chwila opisanej oceny")
+    narrative: NarrativeBlock
+    counterpoint: CounterpointBlock | None
+    note: str = Field(description="skąd pochodzi tekst i jak jest sprawdzany")
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
 class Agent(Model):
     name: str
     version: str

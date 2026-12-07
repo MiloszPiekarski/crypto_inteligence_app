@@ -69,7 +69,7 @@ def _universe() -> list[Any]:
     return [Pair(b.symbol, u.quote.symbol) for b in u.bases]
 
 
-def worker_main() -> int:
+def worker_main() -> int:  # noqa: PLR0915 (start procesu: zależności po kolei)
     import redis  # noqa: PLC0415
 
     from goatcash.agents._impl.pgstore import PostgresEvidenceStore  # noqa: PLC0415
@@ -110,6 +110,7 @@ def worker_main() -> int:
         print(f"worker: agent {name} wyłączony: {reason}")
     evidence = PostgresEvidenceStore(_connect(url))
     evidence.ensure_agents([s for s in specs if s.name not in agent_set.disabled])
+    narrations = narration_runner(url, _env("GOATCASH_VALKEY_URL"))
     agent_worker = AgentWorker(
         source=PostgresRefSource(_connect(url)),
         evidence=evidence,
@@ -118,6 +119,7 @@ def worker_main() -> int:
         universe=universe,
         now_ms=utc_now_ms,
         assessments=assessment_job(url, evidence, agent_set),
+        narrations=narrations.submit,
     )
     outbox = PostgresStore(_connect(url))
     client = redis.Redis.from_url(_env("GOATCASH_VALKEY_URL"), decode_responses=True)  # pyright: ignore[reportUnknownMemberType]
@@ -156,7 +158,53 @@ def worker_main() -> int:
             print(f"worker: Evaluator: rozliczone {settled}, nierozliczalne {unsettleable}")
             last_settle = time.monotonic()
         HEARTBEAT.touch()
+    narrations.close()
     return 0
+
+
+def narration_runner(url: str, valkey_url: str) -> Any:
+    """Narrator i Adwokat diabła po ocenie E9 (rozszerzenie 07.12.2026, ADR-0009 pkt 6).
+
+    Bez `ANTHROPIC_API_KEY` narracje powstają z szablonów platformy (ADR-0009 pkt 13).
+    Budżet dzienny i wyłącznik są w Valkey (wspólne z procesem api). Zapis kontem
+    `goatcash_worker` (`narratives`: SELECT i INSERT), odczyt ocen i dowodów tylko do odczytu.
+    Konstrukcja nie łączy się z bazą (połączenia przy pierwszym użyciu)."""
+    import redis  # noqa: PLC0415
+
+    from goatcash.agents._impl.reader import PostgresAnalysisReader  # noqa: PLC0415
+    from goatcash.fusion.api import PostgresAssessmentReader  # noqa: PLC0415
+    from goatcash.llm.api import (  # noqa: PLC0415
+        BackgroundNarrations,
+        Gateway,
+        NarrationJob,
+        Narrator,
+        PostgresNarrativeStore,
+        ValkeyGuard,
+        load_config,
+        provider_from_env,
+        universe_validator,
+    )
+    from goatcash.marketdata.api import load_universe  # noqa: PLC0415
+
+    provider = provider_from_env()
+    print(
+        "worker: narracje "
+        + ("z modelem językowym" if provider is not None else "z szablonów (brak klucza LLM)")
+    )
+    client = redis.Redis.from_url(valkey_url, decode_responses=True)  # pyright: ignore[reportUnknownMemberType]
+    u = load_universe()
+    analysis = PostgresAnalysisReader.from_url(url)
+    job = NarrationJob(
+        narrator=Narrator(
+            Gateway(provider, load_config(), ValkeyGuard(client)),  # pyright: ignore[reportArgumentType]
+            universe_validator(),
+        ),
+        store=PostgresNarrativeStore.from_url(url, read_only=False),
+        assessments=PostgresAssessmentReader.from_url(url),
+        evidence=analysis.latest_evidence,
+        names={a.symbol: a.name for a in u.bases},
+    )
+    return BackgroundNarrations(job.run)
 
 
 def assessment_job(url: str, evidence: Any, agent_set: AgentSet) -> Any:

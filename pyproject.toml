@@ -9,7 +9,15 @@ package = false
 # Zależności pośrednie (E7: arch i statsmodels, tylko testy; E8: lightgbm) w wersjach wydanych
 # co najmniej 2 tygodnie przed dodaniem (1.12.2026): pandas 3.1.2 i narwhals 2.30.0 są
 # z 30.11.2026, cloudpickle 3.1.3 z 18.11.2026.
-constraint-dependencies = ["pandas<3.1.2", "narwhals<2.30", "cloudpickle<3.1.3"]
+# Rozszerzenie 07.12.2026 (SDK anthropic, ADR-0009): httpx2 i httpcore2 2.16.2 z 16.11.2026
+# (2.17.0 i nowsze są młodsze niż 2 tygodnie).
+constraint-dependencies = [
+    "pandas<3.1.2",
+    "narwhals<2.30",
+    "cloudpickle<3.1.3",
+    "httpx2<2.17",
+    "httpcore2<2.17",
+]
 
 [tool.uv.workspace]
 members = ["services/platform", "services/executor"]
