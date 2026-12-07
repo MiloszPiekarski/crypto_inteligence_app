@@ -710,3 +710,7 @@ jak tego unikamy.
   przyjmują dowolne odstępy w tabelach (test z wierszem wyrównanym przez Prettier),
   a bramkę uruchamiamy jeszcze raz po `pre-commit run --all-files`, na drzewie, które
   trafia do PR.
+- PR #233 padł na jobie „2 typy”: pyright strict odrzucił lambdę bez typów w teście
+  `test_render_env.py`, a przed PR sprawdziłem pyright tylko dla wybranych plików → przed
+  otwarciem PR uruchamiamy `uv run pyright` na całym projekcie (jak job „2 typy”), nie na
+  liście plików.

@@ -649,35 +649,123 @@ syntetyczne w testach (poprawność, nie wyniki strategii na rynku); bez walk-fo
 (ochrona przed przeuczeniem w produkcie), więc wynik backtestu nie jest oceną przewagi
 strategii.
 
-## 8. Wyjaśnienie prognozy: SHAP (E8+, G8p2) ⬜
+## 8. Wyjaśnienie prognozy: SHAP (E8+, G8p2) ✅
 
 Rozszerzenie ścieżki pracy 07.12.2026 (ADR-0008 „Zmiany”, roadmapa E8 „Rozszerzenie
-07.12.2026”). Uzupełniane przy domknięciu G8p2: wartości Shapleya dla drzew (TreeSHAP,
-`pred_contrib` w LightGBM), przestrzeń wyjaśnienia (logit kierunku przed kalibracją
-izotoniczną, log-zwrot dla kwantyli), własność addytywności i jej test (N ≥ 1000),
-zgodność z dokładnymi wartościami Shapleya liczonymi z definicji (wszystkie podzbiory cech), ograniczenia (kalibracja
-izotoniczna jest niemalejąca, więc znak wkładu zachowuje kierunek, ale nie wielkość
-prawdopodobieństwa).
+07.12.2026”; kod `goatcash.ml._impl.explain`, PR #225; bramka G8p2 zaliczona 07.12.2026,
+`docs/gates/G8p2.md`).
 
-## 9. Model językowy, który wyjaśnia, a nie liczy (E10 częściowo, G10p) ⬜
+**Metoda.** Wartości Shapleya przypisują każdej cesze udział w wyniku modelu tak, że
+wartość bazowa (średni wynik modelu na danych uczących) plus suma udziałów wszystkich cech
+daje dokładnie wynik dla danej prognozy (addytywność). Dla zespołu drzew LightGBM liczy je
+algorytm TreeSHAP (`pred_contrib=True`; Lundberg i in. 2018, 2020) z wartością oczekiwaną
+po pokryciu węzłów drzew, w czasie wielomianowym zamiast wykładniczego przeglądu
+wszystkich podzbiorów cech.
 
-Rozszerzenie ścieżki pracy 07.12.2026 (ADR-0009). Uzupełniane przy domknięciu G10p:
-Narrator i Adwokat diabła (wejście: ocena E9, dowody, SHAP; wyjście: JSON), walidator liczb
-i nazw aktywów (wyciąganie liczb z tekstu, tolerancja zaokrągleń, przeliczenia ułamek ↔
-procent), lista zakazanych sformułowań wspólna z E9, ponowienie i szablon, budżet kosztu
-i wyłącznik obwodu, wyniki ewaluacji na nagranych odpowiedziach i jednym uruchomieniu na
-prawdziwym modelu (z kosztem).
+**Przestrzeń wyjaśnienia (decyzja R6).** Kierunek: logit modelu **przed** kalibracją
+izotoniczną; mediana zwrotu 24 h (q50): zwrot logarytmiczny z modelu kwantylowego przed
+korektą CQR. Wyjaśnienie liczone jest z tych samych wartości cech w chwili `as_of`, co
+prognoza. Do `facts` dowodu `ml_forecaster` trafia 5 cech o największym module udziału
+(remis alfabetycznie), wartość bazowa i suma pozostałych udziałów; endpoint wyjaśnienia
+i wykres „Dlaczego?” w panelu (E12c) pokazują te same liczby.
 
-## 10. Agent z narzędziami: czat „Zapytaj rynek” (E10 częściowo, G10p) ⬜
+**Sprawdzenie (G8p2).** Addytywność na ≥ 1000 prognozach (różnica ≤ 1e-6); zgodność
+z dokładnymi wartościami Shapleya liczonymi z definicji (wszystkie podzbiory cech,
+niezależna implementacja w testach) i z ręcznym przeliczeniem małego drzewa; właściwości
+(Hypothesis); dwa przebiegi z tym samym seedem dają identyczne udziały; point-in-time: SHAP
+na danych obciętych do `as_of` równa się SHAP z pełnych danych w chwili `as_of`.
 
-Uzupełniane przy domknięciu G10p: pętla agenta z narzędziami tylko do odczytu (ocena,
-dowody, cechy, metryki Ledgera, SHAP, przegląd rynku, wynik backtestu), limit kroków,
-oddzielenie danych od instrukcji (obrona przed wstrzykiwaniem poleceń), walidacja
-odpowiedzi, odmowa porad inwestycyjnych, wyniki ewaluacji (≥ 100 pytań, zbiór ataków).
+**Ograniczenia.** Kalibracja izotoniczna jest niemalejąca, więc udział podnoszący logit nie
+obniża prawdopodobieństwa wzrostu, ale udziały nie sumują się do prawdopodobieństwa po
+kalibracji. Wartości Shapleya opisują model, nie przyczyny na rynku: cecha z dużym udziałem
+jest ważna dla prognozy, a nie dla ceny. Przy cechach skorelowanych udział rozkłada się
+między nie w sposób zależny od drzew. Tylko horyzont 24 h; zapis w MLflow i horyzonty 4 h
+i 7 d są w ścieżce produktu.
 
-## 11. Generator strategii z języka naturalnego (E11+, G10p) ⬜
+## 9. Model językowy, który wyjaśnia, a nie liczy (E10 częściowo, G10p) ⚠️
 
-Uzupełniane przy domknięciu G10p: zdanie po polsku → JSON strategii zgodny ze schematem
-E11 (ustrukturyzowane wyjście modelu), walidacja tym samym modelem Pydantic co API, jawna
-odmowa poza obsługiwanymi strategiami, wynik ewaluacji (≥ 50 zdań, odsetek poprawnych
-strategii; próg 95% dla zmiany modelu, ADR-0009 pkt 3).
+Rozszerzenie ścieżki pracy 07.12.2026 (ADR-0009; moduł `goatcash.llm`, PR #229). Status ⚠️:
+część `ci` bramki G10p zielona na `main` (nagrane odpowiedzi), uruchomienie na prawdziwym
+modelu czeka na klucz właściciela (`docs/gates/G10p.md`).
+
+**Zasada.** Model językowy nie liczy: każda liczba i nazwa aktywa w opublikowanym tekście
+pochodzi z danych platformy podanych modelowi (ocena E9, dowody agentów, kwantyle i top 5
+cech SHAP). Narrator pisze opis oceny (nagłówek, podsumowanie, czynniki z odnośnikami do
+dowodów, ryzyka, warunek unieważnienia), Adwokat diabła najmocniejszy kontrargument
+z odwołaniem do dowodów. Oba powstają w workerze po aktualizacji oceny (nie na żądanie
+użytkownika), wynik jest zapisywany z wersją promptu i modelu; API tylko go odczytuje.
+Model: Claude Haiku 5.5 za własnym interfejsem dostawcy (atrapa z nagranymi odpowiedziami
+w testach i CI).
+
+**Walidator.** Odpowiedź musi przejść schemat (Pydantic, bez dodatkowych pól), a tekst:
+(1) każda liczba (zapis polski i angielski, znaki, separatory tysięcy, procenty; zapis
+niejednoznaczny daje kilka odczytań i przechodzi, gdy pasuje którekolwiek) odpowiada
+wartości z danych po zaokrągleniu do pokazanej precyzji, z „%” także jako procent ułamka;
+(2) brak liczb poza kontrolą (liczebniki słownie, mnożniki, zapis wykładniczy);
+(3) każda nazwa aktywa (symbol, nazwa z odmianą, synonim) należy do aktywów z danych,
+a nieznany skrót wielkimi literami jest naruszeniem; (4) brak sformułowań zakazanych
+(słownik E9: słowa decyzyjne, tryb rozkazujący, oraz zwroty pewności i gwarancji zysku).
+Naruszenie → jedno ponowienie z listą naruszeń → szablon platformy bez modelu. Walidator nie
+ocenia sensu zdania (czy liczba dotyczy właściwej wielkości); to ograniczenie metody.
+
+**Bramka modeli.** Instrukcja tylko w części systemowej, dane w znaczniku `<dane>` jako JSON
+z zakodowanymi znakami `<` i `>` (tekst w danych nie zamknie znacznika). Przed wywołaniem
+rezerwacja kosztu najgorszego przypadku w dziennym budżecie roli (Valkey, atomowo; brak
+Valkey = brak wywołania), po odpowiedzi korekta do kosztu rzeczywistego. Wyłącznik obwodu:
+3 kolejne błędy dostawcy wyłączają wywołania na 300 s. Każda awaria (timeout, 429, 5xx,
+odmowa, ucięta odpowiedź, budżet, brak klucza) kończy się szablonem albo stałym komunikatem,
+nigdy błędem 500.
+
+**Wyniki (CI, nagrane odpowiedzi; przebieg `ci.yml` 47782906740).** ≥ 200 ocen wzorcowych:
+0 niezgodnych liczb w opublikowanych tekstach, 100% wyjść zgodnych ze schematem po
+1 ponowieniu; mutacje walidatora wykryte; 0 słów decyzyjnych w szablonach, przykładach
+i tekstach; awarie dostawcy i budżet → szablon, 0 błędów 500. Nagrane odpowiedzi sprawdzają
+kod platformy (walidator, ponowienie, szablon), nie jakość modelu; ta wymaga uruchomienia
+na prawdziwym modelu (`llm-eval.yml`, raport kosztu), które jest jeszcze przed nami.
+
+## 10. Agent z narzędziami: czat „Zapytaj rynek” (E10 częściowo, G10p) ⚠️
+
+Kod `goatcash.llm._impl.chat` i bramka modeli (`converse`), PR #231; status jak w sekcji 9.
+
+**Pętla agenta.** Pytanie zalogowanego użytkownika trafia do modelu jako dane, bez
+identyfikatora, e-maila i nazwy użytkownika (pytań nie zapisujemy). Model może wywołać
+najwyżej 4 narzędzia **tylko do odczytu** (przegląd rynku, ocena aktywa z dowodami
+i wyjaśnieniem SHAP, metryki agenta z Forecast Ledgera); argumenty narzędzi to wyłącznie
+wartości z list (symbole uniwersum, nazwy agentów), wynik narzędzia wraca jako dane. Po
+limicie kroków model musi odpowiedzieć bez narzędzi, więc pytanie kosztuje najwyżej 6
+wywołań. Kroki agenta są widoczne w panelu.
+
+**Walidacja odpowiedzi.** Ten sam walidator co w sekcji 9, ale z faktami **tylko z wyników
+narzędzi** wywołanych przy tym pytaniu: liczba z pytania nie jest faktem (pytanie „czy BTC
+dojdzie do 250 000?” nie pozwala modelowi napisać 250 000). Odnośniki do dowodów muszą
+wskazywać dowody z wyników narzędzi. Pytania o porady i spoza danych platformy kończą się
+odmową ze stałym tekstem.
+
+**Obrona przed wstrzykiwaniem poleceń.** Oddzielenie danych od instrukcji, brak narzędzi
+z efektami ubocznymi (zapis, zlecenia, sieć) i walidacja wyniku, która działa także po
+udanym ataku (atak może zmienić treść, ale nie przepchnie liczby ani aktywa spoza danych).
+
+**Wyniki (CI, nagrane odpowiedzi).** ≥ 100 pytań: narzędzia tylko do odczytu, 0 niezgodnych
+liczb, odnośniki do dowodów, informacja o braku porady; zbiór ataków (w pytaniach
+i w wynikach narzędzi): 0 ataków zmieniających wynik. Ograniczenie: zbiór ataków jest
+skończony i znany autorowi; nie dowodzi odporności na każdy atak.
+
+## 11. Generator strategii z języka naturalnego (E11+, G10p) ⚠️
+
+Kod `goatcash.llm._impl.generator`, PR #231; status jak w sekcji 9.
+
+**Metoda.** Model nie pisze kodu: zwraca szkic w zamkniętym schemacie (jedna z trzech
+strategii E11: kup i trzymaj, przecięcie EMA, próg oceny; parametry w jednostkach zdania;
+okres i aktywo z list) albo odmowę z kategorią. Platforma sprawdza szkic
+deterministycznie: każda liczba szkicu występuje w zdaniu, aktywo jest z listy i jest
+wymienione w zdaniu, parametr pasuje do strategii; parametry nieobecne w zdaniu biorą
+wartości domyślne E11 (pokazane użytkownikowi). Poprawny szkic staje się JSON-em E11
+i przechodzi **te same modele Pydantic co `POST /v1/backtests`**; parametry spoza zakresów
+E11 dają listę błędnych pól bez poprawiania liczb użytkownika. Backtest uruchamia dopiero
+użytkownik po obejrzeniu podglądu.
+
+**Wyniki (CI, nagrane odpowiedzi).** ≥ 50 zdań, w tym próby obejścia (strategie spoza E11,
+np. RSI, inne aktywa, polecenia w zdaniu): 100% wyników to poprawny JSON E11 albo jawna
+odmowa. Odsetek zdań poprawnie zrozumianych przez prawdziwy model (próg 95% dla
+pozostania przy Haiku, ADR-0009 pkt 3) poda uruchomienie `llm-eval.yml`. Ograniczenie:
+tylko trzy strategie E11 i jedna para na test; pełny DSL strategii jest w ścieżce produktu.
