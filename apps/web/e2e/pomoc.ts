@@ -27,12 +27,21 @@ export async function gotowyWidok(page: Page): Promise<void> {
   );
 }
 
-/** `test` z `page.goto`, które wraca po odsłonięciu treści (wszystkie specyfikacje e2e). */
+/** `test` z `page.goto` i `page.reload`, które wracają po odsłonięciu treści (wszystkie
+ * specyfikacje e2e). `reload` to też pełne wczytanie strony z tym samym ukrytym fragmentem
+ * (G6p2 na PR #239: `formularz-czatu` dwa razy po `page.reload()`); powrót z OIDC czeka
+ * w `zaloguj`. */
 export const test = baza.extend({
   page: async ({ page }, use) => {
     const goto = page.goto.bind(page);
     page.goto = async (url, opcje) => {
       const odp = await goto(url, opcje);
+      if (opcje?.waitUntil !== "commit") await gotowyWidok(page);
+      return odp;
+    };
+    const reload = page.reload.bind(page);
+    page.reload = async (opcje) => {
+      const odp = await reload(opcje);
       if (opcje?.waitUntil !== "commit") await gotowyWidok(page);
       return odp;
     };
