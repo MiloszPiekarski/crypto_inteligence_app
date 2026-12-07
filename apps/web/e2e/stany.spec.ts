@@ -137,6 +137,9 @@ test("ładowanie: szkielet z aria-busy, zanim przyjdą dane", async ({ page }) =
   await expect(page.locator('[data-stan="ladowanie"]').first()).toBeVisible();
   await expect(page.locator('[aria-busy="true"]').first()).toBeAttached();
   await expect(page.getByTestId("baner-porady")).toBeVisible();
+  // E12d (PR 3): atrapa w stanie „wolno” trzyma odpowiedzi do zmiany scenariusza (najdłużej
+  // 12 s każdą); zmiana na „dane” je zwalnia, więc dane przychodzą po szkielecie jak dotąd
+  await scenariusz("dane");
   await expect(page.getByTestId("tabela-przegladu")).toBeVisible({ timeout: 15_000 });
 });
 

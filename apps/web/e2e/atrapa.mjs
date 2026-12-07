@@ -38,6 +38,8 @@ export const SCENARIUSZE = [
 ];
 
 let scenariusz = "dane";
+// najdłuższe opóźnienie odpowiedzi w scenariuszu „wolno” (stany.spec.ts czeka na dane 15 s)
+const WOLNO_MAKS_MS = 12_000;
 const zadania = [];
 
 function plik(nazwa) {
@@ -466,9 +468,17 @@ export function uruchom(port) {
         for (const [k, w] of Object.entries(wynik.naglowki ?? {})) res.setHeader(k, w);
         odpowiedz(wynik.status, przesun(wynik.cialo, przesuniecie()), wynik.typ);
       };
-      // 6 s: szkielet ładowania stoi dość długo na kontrole banera, axe i tekstu (U9)
-      if (scenariusz === "wolno") setTimeout(wyslij, 6000);
-      else wyslij();
+      // „wolno”: odpowiedź czeka, aż test zmieni scenariusz, najdłużej 12 s, więc szkielet
+      // ładowania stoi przez całe kontrole banera, axe i tekstu (U9). Stałe 6 s nie
+      // wystarczało na macOS w CI: axe kończył się po zniknięciu szkieletu (E12d, PR 3).
+      if (scenariusz === "wolno") {
+        const od = Date.now();
+        const czekaj = () => {
+          if (scenariusz !== "wolno" || Date.now() - od >= WOLNO_MAKS_MS) wyslij();
+          else setTimeout(czekaj, 100);
+        };
+        setTimeout(czekaj, 100);
+      } else wyslij();
     });
   });
   serwer.listen(port, "127.0.0.1");

@@ -395,6 +395,8 @@ jobs:
         with:
           name: gate-G${{ matrix.gate }}-${{ matrix.os }}-playwright
           path: apps/web/e2e/.out/wyniki/
+          # katalog `.out` jest ukryty: bez tego upload-artifact nic nie wysyła (PR #238)
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14
 

@@ -758,5 +758,8 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   przyczyny nie dało się potwierdzić → przy błędzie bramki CI zapisuje kontekst Playwright
   i zrzut ekranu (artefakt `gate-G<nr>-<system>-playwright`); zachowanie zależne od klatki
   `requestAnimationFrame` (przewinięcie przy szkielecie) przenosimy do `useLayoutEffect`;
+  `upload-artifact` pomija ukryte katalogi (`e2e/.out`) bez `include-hidden-files: true`;
+  stan testowy „wolno” trzyma odpowiedź do zmiany scenariusza zamiast stałych 6 s, bo
+  poprawka przewijania sama nie wystarczyła (błąd wrócił w PR #238);
   po czerwonym `ci-ok` na `main` sprawdzamy i uruchamiamy ponownie `deploy-staging`, który
   odmówił wdrożenia.
