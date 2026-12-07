@@ -4,6 +4,10 @@ Prośba właściciela 07.12.2026 („Tak, plan zamiany”), po kroku 4 (`wizja.m
 **plan do akceptacji**; nic z niego nie jest jeszcze zrobione na `main`. Decyzje do
 akceptacji: sekcja „Decyzje” na końcu (każda z jedną rekomendacją).
 
+**Akceptacja: właściciel 07.12.2026 („Tak, akceptuję”) przyjął Z1–Z6 bez zmian.** Do
+domknięcia rozszerzenia (PR #233 otwarty 07.12.2026) gałąź kina tylko wciąga `main`
+i przygotowuje widoki rozszerzenia w scenie lokalnie, bez PR.
+
 ## Stan wyjścia
 
 - **Kino** (gałąź `claude/frontend-kinowy`, 17 commitów od `47c8e45`): trasy `/kino`,
