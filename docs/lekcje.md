@@ -100,7 +100,7 @@ jak tego unikamy.
   z systemd (wolumen z pętli jako `/dev/oracleoci/oraclevdb`), łącznie z drugim przebiegiem
   (`changed=0`).
 - Reguły alertów Grafany bez zapytań `instant` i z błędnym PromQL przeszły `terraform
-  validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na danych przez
+validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na danych przez
   API źródła danych przed zmianą reguł; test pilnuje `instant`.
 - Oracle usuwa wolumeny i dyski startowe asynchronicznie, a przy Always Free (200 GB) każdy
   usuwany dysk blokuje nowy → odtworzenie od zera czeka na usunięcie wszystkich dysków
@@ -344,7 +344,7 @@ jak tego unikamy.
 - Mutacje i rozpoznanie uruchomione równolegle z LightGBM spowolniły rozpoznanie
   kilkukrotnie (nadsubskrypcja wątków OpenMP) → pomiar czasu tylko na wolnej maszynie.
 - Skrypt serwerowy (`install-model.sh`) przeszedł lokalnie, a padł w jobie macOS: `find
-  -printf` i `stat -c` są tylko w GNU → skrypty powłoki testowane na macOS piszemy z
+-printf` i `stat -c` są tylko w GNU → skrypty powłoki testowane na macOS piszemy z
   narzędzi wspólnych dla GNU i BSD (`wc -c`, `find -print0`), a gałąź BSD testujemy też na
   Linuksie przez podmianę narzędzia (atrapa `mv`).
 - W przebiegu mutacji test oznaczony `db` był odznaczony, pytest kończył się kodem 5 („brak
@@ -724,3 +724,42 @@ jak tego unikamy.
   ustawiony bez zapasu na kolejkę → limit oczekiwania 60 min, test pilnuje, że limit
   oczekiwania + 10 min na wdrożenie i rollback mieści się w `timeout-minutes` joba; po
   scaleniu sprawdzamy wynik `deploy-staging`, a nie tylko CI.
+
+## E12d (frontend kinowy „Grań” zastępuje panel, 07.12.2026)
+
+- Po przeniesieniu stron do wspólnej sceny testy Playwright padały w trybie ścisłym na
+  dwóch kopiach tej samej treści: React 19.2 odsłania strumieniowaną treść z ukrytego
+  `<div hidden id="S:n">` dopiero w `requestAnimationFrame` → `page.goto` w `e2e/pomoc.ts`
+  czeka, aż ukrytych kopii nie ma i scena stoi (`gotowyWidok`); stan sceny jest w
+  `data-kino-etap`, nie zgadujemy go z czasu.
+- Test klawiatury Z1–Z4 przechodził tylko dzięki czasowi: w czasie lotu sceny (ok. 1,4 s)
+  treść jest `inert`, a 250 naciśnięć Tab mijało wtedy tylko nagłówek i stopkę → limit
+  kroków liczymy od chwili, gdy widok stoi (`gotowyWidok` po przejściu klawiszem Enter);
+  test, który przechodzi „czasem”, sprawdzamy kilka razy (`--repeat-each`) przed uznaniem
+  go za zielony.
+- Pełny przebieg e2e uruchomiony równolegle z tsc, Vitest, pytest i pre-commit trwał
+  godzinę zamiast ok. 25 min i dał 3 przekroczenia czasu, których bez obciążenia nie było
+  → ciężkie kontrole lokalne uruchamiamy po kolei, a wynik z obciążonej maszyny
+  powtarzamy przed wnioskiem.
+- W trakcie zamiany usunąłem pliki `loading.tsx` segmentów, choć były na liście widoków
+  `WIDOKI` (axe, CSP, baner porady w stanie „wolno”) → pliku widoku nie usuwamy bez
+  zmiany listy w `e2e/pomoc.ts` i zapisu decyzji; test „lista sprawdzanych widoków = 100%
+  stron aplikacji” pilnuje zgodności, ale nie tego, że widok nadal ma sens.
+- Szkielet ładowania nie miał tytułu dokumentu (Next zdejmuje tytuł starej strony przed
+  wolnym `generateMetadata` nowej) i pokazywał się na starej pozycji przewinięcia (scena
+  przechodzi z `scroll: false`) → przejście między stronami sprawdzamy w stanie „wolno”,
+  nie tylko po załadowaniu (axe `document-title`, baner porady na ekranie).
+- Biome w CI uznał `gl.useProgram` (WebGL) za hook Reacta (`useHookAtTopLevel`), a lokalny
+  przebieg tej samej wersji Biome przeszedł → w kodzie poza Reactem nazwy zaczynające się
+  od `use` oznaczamy wyjątkiem z uzasadnieniem, zanim CI je odrzuci.
+- Pierwsza próba CI na `main` po scaleniu #236 padła tylko na macOS (G12p, G12p2, G12p3,
+  ten sam szkielet ładowania strony aktywa), choć w PR ten sam kod przeszedł na macOS;
+  ponowne uruchomienie przeszło. Log bramki ma tylko skrót błędu, a artefakt tylko log, więc
+  przyczyny nie dało się potwierdzić → przy błędzie bramki CI zapisuje kontekst Playwright
+  i zrzut ekranu (artefakt `gate-G<nr>-<system>-playwright`); zachowanie zależne od klatki
+  `requestAnimationFrame` (przewinięcie przy szkielecie) przenosimy do `useLayoutEffect`;
+  `upload-artifact` pomija ukryte katalogi (`e2e/.out`) bez `include-hidden-files: true`;
+  stan testowy „wolno” trzyma odpowiedź do zmiany scenariusza zamiast stałych 6 s, bo
+  poprawka przewijania sama nie wystarczyła (błąd wrócił w PR #238);
+  po czerwonym `ci-ok` na `main` sprawdzamy i uruchamiamy ponownie `deploy-staging`, który
+  odmówił wdrożenia.

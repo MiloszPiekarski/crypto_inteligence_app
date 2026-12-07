@@ -57,7 +57,10 @@ bot handlowy w trybach o rosnącej autonomii.
 > diabła, czat „Zapytaj rynek”, generator strategii (bramki G8p2, G6p2, G10p, G12p2). SHAP
 > „Dlaczego?”, logowanie Google z kontem i nowe widoki panelu są gotowe (G8p2, G6p2 i G12p2
 > zaliczone 07.12.2026); wdrożenie na staging ma logowanie i AI wyłączone do czasu kluczy
-> Google i Anthropic właściciela (`docs/runbooks/logowanie-i-ai-staging.md`). Następny
+> Google i Anthropic właściciela (`docs/runbooks/logowanie-i-ai-staging.md`). Od 07.12.2026
+> panel jest kinową sceną „Grań” (ADR-0010, etap E12d, bramka G12p3 zaliczona): te same
+> adresy, dane tylko z API, zapas bez WebGL, ograniczony ruch i układ na telefon; G12p,
+> G12p2 i G6p2 przechodzą ponownie na nowych trasach. Następny
 > etap: **E10** (G10p: część CI zielona, zostaje jedna ewaluacja na prawdziwym modelu
 > z kluczem właściciela). Każdy etap kończy się
 > bramką jakości sprawdzaną automatycznie. Bieżący stan: `docs/stan-pracy.md`.

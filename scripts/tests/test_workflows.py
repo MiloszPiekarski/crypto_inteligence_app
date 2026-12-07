@@ -798,7 +798,7 @@ def test_gate_jobs_install_chromium_for_every_playwright_gate(job_id: str) -> No
     przeniesieniu G12p2 i G6p2 z `gate-next` do `gate` warunek kroku został przy `12p`
     i G12p2 padła na `main` (PR #234, lekcja rozszerzenia 07.12.2026)."""
     needing = _gates_needing_browser()
-    assert {"12p", "12p2", "6p2"} <= needing, needing  # samokontrola wykrywania
+    assert {"12p", "12p2", "12p3", "6p2"} <= needing, needing  # samokontrola wykrywania
     jobs = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])
     job = jobs[job_id]
     matrix = cast(dict[str, object], cast(dict[str, object], job["strategy"])["matrix"])
