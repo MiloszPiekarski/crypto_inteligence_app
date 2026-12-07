@@ -358,7 +358,11 @@ export async function zaloguj(page: Page, kto: Osoba = KOZA): Promise<void> {
   await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
   await page.getByRole("button", { name: "Zaloguj przez Google" }).click();
   await expect(page).toHaveURL(/\/konto$/);
+  // powrót z logowania to pełne wczytanie strony (przekierowania OIDC), nie `page.goto`:
+  // przed asercjami czekamy na odsłonięcie treści, bo do tego czasu `[data-stan]` jest
+  // w DOM dwa razy (ukryta kopia React; tryb ścisły lokatora padał w CI, PR #242)
+  await page.waitForLoadState("load");
+  await gotowyWidok(page);
   await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
   await expect(page.getByText(kto.email)).toBeVisible();
-  await gotowyWidok(page);
 }
