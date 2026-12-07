@@ -13,6 +13,13 @@ Przebieg `Gateway.structured` (wynik w schemacie Pydantic):
    nazw aktywów i zakazanych sformułowań, odnośniki do dowodów); naruszenie → **jedno**
    ponowienie z listą naruszeń → drugie naruszenie = `invalid` (szablon albo komunikat).
 
+Przebieg `Gateway.converse` (czat, ADR-0009 pkt 7 i 9): jak wyżej, ale model może najpierw
+wywołać narzędzia tylko do odczytu (`ToolRunner`), najwyżej `MAX_TOOL_STEPS` wywołań na
+pytanie; wynik narzędzia wraca do modelu jako dane (`render_data`, blok `tool_result`). Po
+limicie kroków (albo przy ponowieniu) żądanie ma `tool_choice: none`, więc model musi
+odpowiedzieć. Każde żądanie ma osobną rezerwację budżetu, więc pytanie kosztuje najwyżej
+`MAX_TOOL_STEPS + MAX_ATTEMPTS` wywołań.
+
 Bramka nigdy nie rzuca wyjątku do wywołującego (0 błędów 500, ADR-0009 pkt 12): każdy
 wynik to `Outcome` z wartością albo powodem. Telemetria (ADR-0009 pkt 15): jedna linia logu
 na wynik (rola, wersja promptu, model, próby, koszt, opóźnienie, liczba naruszeń, bez treści
@@ -21,14 +28,15 @@ danych i odpowiedzi) i liczniki w Valkey.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any, Literal, Protocol, cast
 
 import pydantic
 
@@ -36,6 +44,7 @@ from goatcash.llm._impl.config import Config, Prompt, RoleConfig, load_prompt
 from goatcash.llm._impl.guard import Guard
 from goatcash.llm._impl.provider import (
     SDK_RETRIES,
+    Completion,
     Provider,
     ProviderError,
     Request,
@@ -50,6 +59,8 @@ MAX_ATTEMPTS = 2  # pierwsza próba + jedno ponowienie (ADR-0009 pkt 5)
 # (np. pytania użytkownika czatu), więc nie otwierają wyłącznika wspólnego dla wszystkich ról
 # (recenzja D, D4).
 BREAKER_KINDS = frozenset({"timeout", "rate_limit", "server", "connection", "rejected"})
+MAX_TOOL_STEPS = 4  # wywołania narzędzi czatu na pytanie (ADR-0009 pkt 7)
+TOOL_LIMIT_TEXT = "Pominięte: limit kroków narzędzi na pytanie wyczerpany."
 
 
 def render_data(data: Mapping[str, Any]) -> str:
@@ -90,6 +101,62 @@ class Outcome[M]:
     problems: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True, slots=True)
+class Step:
+    """Wywołanie narzędzia przez model (widoczne w UI czatu): nazwa i argumenty."""
+
+    tool: str
+    args: Mapping[str, Any]
+    ok: bool
+
+
+UNKNOWN_TOOL = "nieznane"
+# Dzienny limit kosztu jednego konta: 1/USER_SHARE budżetu roli (recenzja D, D5; decyzja
+# asystenta, zgoda ogólna właściciela 07.12.2026). Klucz w Valkey ma skrót identyfikatora,
+# nie sam identyfikator.
+USER_SHARE = 5
+
+
+def owner_budget(group: str, owner: str) -> str:
+    digest = hashlib.sha256(owner.encode()).hexdigest()[:16]
+    return f"{group}:u:{digest}"
+
+
+def visible_step(
+    name: str, args: Mapping[str, Any], definitions: Sequence[Mapping[str, Any]]
+) -> Step:
+    """Krok do pokazania i logu: nazwa tylko z definicji narzędzi, argumenty tylko z ich
+    schematu i tylko wartości z list `enum` (np. symbol uniwersum). Tekst z modelu (np.
+    nazwa „Kup BTC teraz!”) nie trafia do użytkownika bez walidatora (recenzja D, D3)."""
+    found = next((d for d in definitions if d.get("name") == name), None)
+    if found is None:
+        return Step(UNKNOWN_TOOL, {}, False)
+    props = cast(Mapping[str, Any], found.get("input_schema", {})).get("properties", {})
+    kept: dict[str, Any] = {}
+    for key, value in args.items():
+        spec = cast(Mapping[str, Any], props).get(key)
+        if isinstance(spec, Mapping) and value in cast(Mapping[str, Any], spec).get("enum", ()):
+            kept[key] = value
+    return Step(name, kept, False)
+
+
+class ToolRunner(Protocol):
+    """Narzędzia czatu tylko do odczytu: definicje dla modelu i wykonanie wywołania."""
+
+    def definitions(self) -> Sequence[Mapping[str, Any]]: ...
+
+    def run(self, name: str, args: Mapping[str, Any]) -> Mapping[str, Any] | None:
+        """Wynik narzędzia jako dane albo None (nieznane narzędzie, złe argumenty, brak
+        danych): model dostaje wtedy błąd narzędzia, nie wyjątek."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class Conversation[M]:
+    outcome: Outcome[M]
+    steps: tuple[Step, ...]
+
+
 @dataclass
 class Gateway:
     provider: Provider | None
@@ -105,21 +172,27 @@ class Gateway:
         data: Mapping[str, Any],
         output: type[M],
         check: Callable[[M], Sequence[str]],
+        *,
+        owner: str | None = None,
     ) -> Outcome[M]:
+        """Odpowiedź ze schematem. `owner`: konto (czat, generator) z osobnym dziennym
+        limitem kosztu (`USER_SHARE` budżetu roli), żeby jeden użytkownik nie wyczerpał
+        budżetu wszystkich."""
         cfg = self.config.role(role)
         prompt = self.prompts(role, cfg.prompt_version)
         started = time.monotonic()
-        result = self._run(cfg, prompt, data, output, check)
+        result = self._run(cfg, prompt, data, output, check, owner)
         self._telemetry(cfg, prompt, result, time.monotonic() - started)
         return result
 
-    def _run[M: pydantic.BaseModel](  # noqa: PLR0911 (każdy powód szablonu osobno)
+    def _run[M: pydantic.BaseModel](  # noqa: PLR0911, PLR0913, PLR0917 (powody szablonu)
         self,
         cfg: RoleConfig,
         prompt: Prompt,
         data: Mapping[str, Any],
         output: type[M],
         check: Callable[[M], Sequence[str]],
+        owner: str | None = None,
     ) -> Outcome[M]:
         def fallback(
             reason: str, attempts: int, cost: int, problems: Sequence[str] = ()
@@ -154,8 +227,9 @@ class Gateway:
                 + sum(len(str(m["content"])) for m in messages)
             )
             reserved = (SDK_RETRIES + 1) * cfg.worst_case_micro_usd(chars)
-            if not self.guard.reserve(cfg.budget, day, reserved, cfg.budget_micro_usd):
-                return fallback("budget", attempt - 1, cost, problems)
+            refused = self._reserve(cfg, day, reserved, owner)
+            if refused is not None:
+                return fallback(refused, attempt - 1, cost, problems)
             request = Request(
                 role=cfg.role,
                 model=cfg.model.model,
@@ -181,7 +255,7 @@ class Gateway:
                 return fallback("server", attempt, cost, problems)
             self.guard.success()
             actual = cfg.model.micro_usd(completion.input_tokens, completion.output_tokens)
-            self.guard.settle(cfg.budget, day, actual - reserved)
+            self._settle(cfg, day, actual - reserved, owner)
             cost += actual
             raw = completion.text()
             value, problems = _validate(raw, output, check, self._secret())
@@ -197,6 +271,169 @@ class Gateway:
             ]
         return fallback("invalid", MAX_ATTEMPTS, cost, problems)
 
+    def converse[M: pydantic.BaseModel](  # noqa: PLR0913 (owner tylko z nazwą)
+        self,
+        role: str,
+        data: Mapping[str, Any],
+        tools: ToolRunner,
+        output: type[M],
+        check: Callable[[M], Sequence[str]],
+        *,
+        owner: str | None = None,
+    ) -> Conversation[M]:
+        """Odpowiedź z narzędziami (czat). `check` widzi stan po wynikach narzędzi;
+        `owner` jak w `structured`."""
+        cfg = self.config.role(role)
+        prompt = self.prompts(role, cfg.prompt_version)
+        started = time.monotonic()
+        steps: list[Step] = []
+        result = self._converse(cfg, prompt, data, tools, output, check, steps, owner)
+        self._telemetry(cfg, prompt, result, time.monotonic() - started, len(steps))
+        return Conversation(result, tuple(steps))
+
+    def _converse[M: pydantic.BaseModel](  # noqa: PLR0913, PLR0917, PLR0911
+        self,
+        cfg: RoleConfig,
+        prompt: Prompt,
+        data: Mapping[str, Any],
+        tools: ToolRunner,
+        output: type[M],
+        check: Callable[[M], Sequence[str]],
+        steps: list[Step],
+        owner: str | None = None,
+    ) -> Outcome[M]:
+        def fallback(
+            reason: str, attempts: int, cost: int, problems: Sequence[str] = ()
+        ) -> Outcome[M]:
+            return Outcome(
+                None,
+                "fallback",
+                reason,
+                attempts,
+                cost,
+                prompt.tag,
+                cfg.model.model,
+                tuple(problems),
+            )
+
+        if self.provider is None:
+            return fallback("disabled", 0, 0)
+        day = self.clock().strftime("%Y%m%d")
+        definitions = tuple(tools.definitions())
+        schema = json_schema(output)
+        fixed = len(prompt.system) + len(json.dumps(schema, ensure_ascii=False))
+        fixed += len(json.dumps(definitions, ensure_ascii=False))
+        messages: list[Mapping[str, Any]] = [{"role": "user", "content": render_data(data)}]
+        cost = 0
+        answers = 0
+        problems: list[str] = []
+        while True:
+            if not self.guard.allow():
+                return fallback("breaker", answers, cost, problems)
+            chars = fixed + len(json.dumps(messages, ensure_ascii=False))
+            reserved = (SDK_RETRIES + 1) * cfg.worst_case_micro_usd(chars)
+            refused = self._reserve(cfg, day, reserved, owner)
+            if refused is not None:
+                return fallback(refused, answers, cost, problems)
+            force = answers > 0 or len(steps) >= MAX_TOOL_STEPS
+            request = Request(
+                role=cfg.role,
+                model=cfg.model.model,
+                system=prompt.system,
+                messages=tuple(messages),
+                max_tokens=cfg.max_tokens,
+                timeout_s=cfg.timeout_s,
+                effort=cfg.effort,
+                schema=schema,
+                tools=definitions,
+                tool_choice="none" if force else "auto",
+            )
+            try:
+                completion = self.provider.complete(request)
+                check_stop(completion)
+            except ProviderError as e:
+                if e.kind in BREAKER_KINDS:
+                    self.guard.failure()
+                return fallback(e.kind, answers, cost + reserved, problems)
+            except Exception as e:
+                self.guard.failure()
+                log.warning("dostawca LLM: nieoczekiwany błąd %s", type(e).__name__)
+                return fallback("server", answers, cost + reserved, problems)
+            self.guard.success()
+            actual = cfg.model.micro_usd(completion.input_tokens, completion.output_tokens)
+            self._settle(cfg, day, actual - reserved, owner)
+            cost += actual
+            uses = completion.tool_uses()
+            if uses and not force:
+                messages.append({"role": "assistant", "content": list(completion.blocks)})
+                messages.append({"role": "user", "content": self._tool_results(uses, tools, steps)})
+                continue
+            if uses:
+                raw = ""
+                value, problems = None, ["wywołanie narzędzia po limicie kroków"]
+            else:
+                raw = completion.text()
+                value, problems = _validate(raw, output, check, self._secret())
+            answers += 1
+            if value is not None:
+                return Outcome(value, "llm", None, answers, cost, prompt.tag, cfg.model.model)
+            if answers >= MAX_ATTEMPTS:
+                return fallback("invalid", answers, cost, problems)
+            messages += _retry_turn(prompt.retry, problems, completion, uses, raw)
+
+    @staticmethod
+    def _tool_results(
+        uses: Sequence[Mapping[str, Any]], tools: ToolRunner, steps: list[Step]
+    ) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for u in uses:
+            name = str(u.get("name", ""))
+            raw_args = u.get("input")
+            args: dict[str, Any] = (
+                {str(k): v for k, v in cast(Mapping[Any, Any], raw_args).items()}
+                if isinstance(raw_args, Mapping)
+                else {}
+            )
+            if len(steps) >= MAX_TOOL_STEPS:
+                content, error = TOOL_LIMIT_TEXT, True
+            else:
+                shown = visible_step(name, args, tools.definitions())
+                try:
+                    found = tools.run(name, args)
+                except Exception as e:  # narzędzie nie wywraca odpowiedzi (0 błędów 500)
+                    log.warning("narzędzie czatu %s: %s", shown.tool, type(e).__name__)
+                    found = None
+                steps.append(replace(shown, ok=found is not None))
+                if found is None:
+                    content, error = "Brak danych dla tego wywołania narzędzia.", True
+                else:
+                    content, error = render_data(found), False
+            out.append(
+                {
+                    "type": "tool_result",
+                    "tool_use_id": str(u.get("id", "")),
+                    "content": content,
+                    "is_error": error,
+                }
+            )
+        return out
+
+    def _reserve(self, cfg: RoleConfig, day: str, amount: int, owner: str | None) -> str | None:
+        """Rezerwacja w budżecie roli i (z `owner`) konta; powód odmowy albo None."""
+        if not self.guard.reserve(cfg.budget, day, amount, cfg.budget_micro_usd):
+            return "budget"
+        if owner is not None and not self.guard.reserve(
+            owner_budget(cfg.budget, owner), day, amount, cfg.budget_micro_usd // USER_SHARE
+        ):
+            self.guard.settle(cfg.budget, day, -amount)  # zwrot rezerwacji roli
+            return "user_budget"
+        return None
+
+    def _settle(self, cfg: RoleConfig, day: str, delta: int, owner: str | None) -> None:
+        self.guard.settle(cfg.budget, day, delta)
+        if owner is not None:
+            self.guard.settle(owner_budget(cfg.budget, owner), day, delta)
+
     def _secret(self) -> str:
         """Instrukcje wszystkich ról (wyciek instrukcji innej roli też jest wyciekiem)."""
         if self._instructions is None:
@@ -206,7 +443,9 @@ class Gateway:
             )
         return self._instructions
 
-    def _telemetry(self, cfg: RoleConfig, prompt: Prompt, r: Outcome[Any], seconds: float) -> None:
+    def _telemetry(
+        self, cfg: RoleConfig, prompt: Prompt, r: Outcome[Any], seconds: float, steps: int = 0
+    ) -> None:
         outcome = "llm" if r.source == "llm" else f"fallback_{r.reason}"
         self.guard.count(self.clock().strftime("%Y%m%d"), cfg.role, outcome)
         log.info(
@@ -221,10 +460,41 @@ class Gateway:
                     "cost_usd": r.cost_micro_usd / 1_000_000,
                     "latency_ms": round(seconds * 1000),
                     "problems": len(r.problems),
+                    "tool_steps": steps,
                 },
                 ensure_ascii=False,
             ),
         )
+
+
+def _retry_turn(
+    retry: str,
+    problems: Sequence[str],
+    completion: Completion,
+    uses: Sequence[Mapping[str, Any]],
+    raw: str,
+) -> list[Mapping[str, Any]]:
+    """Ponowienie czatu: odpowiedź modelu i lista naruszeń (wywołania narzędzi po limicie
+    dostają wynik-błąd, bo API wymaga wyniku do każdego wywołania)."""
+    text = retry + "\n" + "\n".join(f"- {p}" for p in problems[:20])
+    if not uses:
+        return [
+            {"role": "assistant", "content": raw or "(pusta odpowiedź)"},
+            {"role": "user", "content": text},
+        ]
+    results: list[dict[str, Any]] = [
+        {
+            "type": "tool_result",
+            "tool_use_id": str(u.get("id", "")),
+            "content": TOOL_LIMIT_TEXT,
+            "is_error": True,
+        }
+        for u in uses
+    ]
+    return [
+        {"role": "assistant", "content": list(completion.blocks)},
+        {"role": "user", "content": [*results, {"type": "text", "text": text}]},
+    ]
 
 
 LEAK_WORDS = 5

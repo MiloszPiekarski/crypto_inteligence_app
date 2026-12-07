@@ -243,6 +243,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Czat „Zapytaj rynek”
+         * @description Odpowiedź na pytanie o rynek z danych platformy (tylko dla zalogowanych, z limitem
+         *     dziennym). Do modelu trafia wyłącznie treść pytania, bez danych konta. Nie wpisuj danych
+         *     osobowych.
+         *
+         *     Wyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        post: operations["askMarket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/health": {
         parameters: {
             query?: never;
@@ -383,6 +407,30 @@ export interface paths {
          */
         put: operations["putWatchlist"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/strategy-drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generator strategii (podgląd konfiguracji backtestu)
+         * @description Zdanie po polsku → konfiguracja backtestu E11 do podglądu (tylko dla zalogowanych,
+         *     z limitem dziennym). Backtest nie jest uruchamiany: uruchamia go użytkownik przez
+         *     `POST /v1/backtests` z polem `request`. Nie wpisuj danych osobowych.
+         *
+         *     Wyniki w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        post: operations["draftStrategy"];
         delete?: never;
         options?: never;
         head?: never;
@@ -929,6 +977,100 @@ export interface components {
              * @description liczba dziesiętna jako tekst
              */
             volume: string;
+        };
+        /**
+         * ChatAnswer
+         * @description Odpowiedź czatu „Zapytaj rynek” (rozszerzenie 07.12.2026, ADR-0009 pkt 7).
+         */
+        ChatAnswer: {
+            /**
+             * Answer
+             * @description tekst odpowiedzi, odmowy albo komunikatu
+             */
+            answer: string;
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /** Evidence */
+            evidence: components["schemas"]["ChatEvidence"][];
+            /**
+             * Note
+             * @description skąd pochodzi tekst i jak jest sprawdzany
+             */
+            note: string;
+            /**
+             * Status
+             * @description answered: odpowiedź z danych platformy; declined: pytanie poza zakresem (porada, aktywo spoza listy, temat niezwiązany); unavailable: funkcja AI niedostępna albo odpowiedź nie przeszła kontroli
+             * @enum {string}
+             */
+            status: "answered" | "declined" | "unavailable";
+            /**
+             * Steps
+             * @description wywołane narzędzia, w kolejności
+             */
+            steps: components["schemas"]["ChatStep"][];
+        };
+        /**
+         * ChatEvidence
+         * @description Dowód agenta, na którym opiera się odpowiedź (łącze do dowodów aktywa).
+         */
+        ChatEvidence: {
+            /**
+             * Agent
+             * @description agent (nazwa do pokazania)
+             */
+            agent: string;
+            /**
+             * Asset
+             * @example BTC
+             */
+            asset: string;
+            /**
+             * Evidence Id
+             * Format: uuid
+             */
+            evidence_id: string;
+        };
+        /**
+         * ChatQuestion
+         * @description Pytanie do czatu „Zapytaj rynek” (bez danych osobowych; pytanie nie jest zapisywane).
+         */
+        ChatQuestion: {
+            /**
+             * Question
+             * @description pytanie po polsku
+             */
+            question: string;
+        };
+        /**
+         * ChatStep
+         * @description Krok agenta czatu: wywołane narzędzie tylko do odczytu i jego argumenty.
+         */
+        ChatStep: {
+            /**
+             * Args
+             * @description argumenty wywołania (np. symbol aktywa)
+             */
+            args: {
+                [key: string]: string;
+            };
+            /**
+             * Label
+             * @description nazwa narzędzia do pokazania
+             */
+            label: string;
+            /**
+             * Ok
+             * @description false: narzędzie nie zwróciło danych
+             */
+            ok: boolean;
+            /**
+             * Tool
+             * @description nazwa narzędzia, np. ocena_aktywa
+             */
+            tool: string;
         };
         /**
          * Costs
@@ -1628,6 +1770,58 @@ export interface components {
             top: components["schemas"]["ShapContribution"][];
         };
         /**
+         * StrategyDraftAnswer
+         * @description Podgląd konfiguracji backtestu z generatora strategii (ADR-0009 pkt 8). Backtest
+         *     uruchamia dopiero użytkownik: `POST /v1/backtests` z polem `request`.
+         */
+        StrategyDraftAnswer: {
+            /**
+             * Defaults
+             * @description pola z wartością domyślną (zdanie ich nie podaje), np. costs.taker_fee
+             */
+            defaults: string[];
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /**
+             * Invalid Fields
+             * @description pola poza zakresem (status invalid)
+             */
+            invalid_fields: string[];
+            /**
+             * Message
+             * @description stały tekst odmowy albo komunikatu (bez podglądu)
+             */
+            message: string | null;
+            /**
+             * Note
+             * @description skąd pochodzi konfiguracja i jak jest sprawdzana
+             */
+            note: string;
+            /** @description konfiguracja backtestu E11 (ciało `POST /v1/backtests`), gdy status ready */
+            request: components["schemas"]["BacktestRequest"] | null;
+            /**
+             * Status
+             * @description ready: konfiguracja E11 do podglądu; declined: zdanie poza zakresem generatora (porada, inna strategia, aktywo spoza listy); invalid: parametry ze zdania poza zakresami E11; unavailable: funkcja AI niedostępna albo szkic nie przeszedł kontroli
+             * @enum {string}
+             */
+            status: "ready" | "declined" | "invalid" | "unavailable";
+        };
+        /**
+         * StrategySentence
+         * @description Opis strategii po polsku dla generatora (bez danych osobowych; zdanie nie jest
+         *     zapisywane).
+         */
+        StrategySentence: {
+            /**
+             * Sentence
+             * @description opis strategii, np. „przecięcie EMA 9/21 na ETH ze stop lossem 4%”
+             */
+            sentence: string;
+        };
+        /**
          * Watchlist
          * @description Obserwowane aktywa w kolejności użytkownika (bez powtórzeń).
          */
@@ -2246,6 +2440,75 @@ export interface operations {
             };
         };
     };
+    askMarket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatQuestion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatAnswer"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getHealth: {
         parameters: {
             query?: never;
@@ -2813,6 +3076,75 @@ export interface operations {
             };
             /** @description Zbyt duże zapytanie */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    draftStrategy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategySentence"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyDraftAnswer"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

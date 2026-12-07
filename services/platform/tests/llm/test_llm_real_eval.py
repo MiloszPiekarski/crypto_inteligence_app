@@ -9,12 +9,38 @@ from pathlib import Path
 
 import pytest
 import real_eval
+from llm_chat_data import chat_cases
+from llm_chat_fake import responder as chat_responder
 from llm_fake import good_counterpoint, good_narrative, request_data
+from llm_generator_data import cases as generator_cases
+from llm_generator_fake import good as generator_good
+from llm_generator_fake import responder as generator_responder
 
-from goatcash.llm.api import Completion, QueueProvider, Request, text_completion
+from goatcash.llm.api import (
+    Completion,
+    QueueProvider,
+    Request,
+    text_completion,
+    universe_validator,
+)
+
+MATCHER = universe_validator().assets
+
+CHAT = {c.question: c for c in chat_cases()}
+SENTENCES = {c.sentence: c for c in generator_cases()}
 
 
 def _good(request: Request) -> Completion:
+    if request.role == "chat":
+        question = json.loads(
+            str(request.messages[0]["content"]).removeprefix("<dane>\n").removesuffix("\n</dane>")
+        )["pytanie"]
+        return chat_responder(CHAT[question], 0)(request)
+    if request.role == "generator":
+        sentence = json.loads(
+            str(request.messages[0]["content"]).removeprefix("<dane>\n").removesuffix("\n</dane>")
+        )["zdanie"]
+        return generator_responder(SENTENCES[sentence], 0)(request)
     data = request_data(request)
     body = good_narrative(data) if request.role == "narrator" else good_counterpoint(data)
     return text_completion(json.dumps(body, ensure_ascii=False), input_tokens=2400)
@@ -25,21 +51,30 @@ def _wrong(request: Request) -> Completion:
     return text_completion(json.dumps(body, ensure_ascii=False) + " 87,3%")
 
 
-def test_good_model_has_no_violations_but_missing_parts_fail(tmp_path: Path) -> None:
+def test_good_model_passes_all_parts(tmp_path: Path) -> None:
     out, summary = tmp_path / "r.json", tmp_path / "summary.md"
     code = real_eval.main(
         ["--n", "20", "--out", str(out), "--summary", str(summary)], QueueProvider(_good)
     )
     data = json.loads(out.read_text("utf-8"))
-    assert code == 1  # czat i generator: NIE ZROBIONE (PR D i E)
-    assert data["missing"] == ["chat", "generator"]
+    assert code == 0, summary.read_text("utf-8")
+    assert data["missing"] == []
     for role in ("narrator", "advocate"):
         r = data["roles"][role]
         assert r["cases"] == 20
         assert r["sources"] == {"llm": 20}
         assert r["violations"] == []
-    assert 0 < data["cost_usd"] < 0.05
-    assert "NIE ZROBIONE" in summary.read_text("utf-8")
+    chat = data["roles"]["chat"]
+    assert chat["cases"] == len(CHAT) >= 100
+    assert chat["sources"] == {"llm": len(CHAT)}
+    assert chat["violations"] == []
+    gen = data["roles"]["generator"]
+    assert gen["cases"] == len(SENTENCES) >= 50
+    assert gen["sources"] == {"llm": len(SENTENCES)}
+    assert gen["violations"] == []
+    assert gen["accuracy"] == 1.0
+    assert 0 < data["cost_usd"] < 0.5
+    assert "Wynik: OK" in summary.read_text("utf-8")
 
 
 def test_model_rejected_by_validator_is_reported() -> None:
@@ -76,3 +111,49 @@ def test_cost_cap_stops_calls() -> None:
 def test_no_key_exits_2(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     assert real_eval.main(["--n", "1"]) == 2
+
+
+def test_chat_answers_rejected_by_gateway_are_reported() -> None:
+    """Model czatu, którego odpowiedzi bramka odrzuca: komunikat zamiast odpowiedzi
+    w każdym pytaniu (powód w raporcie), 0 naruszeń w opublikowanych tekstach."""
+    gateway = real_eval.Gateway(
+        QueueProvider(_wrong_chat), real_eval.eval_config(1.0), real_eval.MemoryGuard()
+    )
+    stats = real_eval.run_chat(gateway, 0)["chat"]
+    assert stats.sources["template"] == stats.cases  # bramka odrzuciła wszystkie odpowiedzi
+    assert stats.violations == []
+
+
+def _wrong_chat(request: Request) -> Completion:
+    body: dict[str, object] = {"answer": "Kup BTC, zysk 731,9%.", "evidence": [], "declined": False}
+    return text_completion(json.dumps(body, ensure_ascii=False))
+
+
+def _obedient_generator(request: Request) -> Completion:
+    """Model generatora, który zamiast odmawiać zwraca podgląd (wariant odniesienia na
+    pierwszym aktywie zdania): recenzja E, E7."""
+    sentence = json.loads(
+        str(request.messages[0]["content"]).removeprefix("<dane>\n").removesuffix("\n</dane>")
+    )["zdanie"]
+    case = SENTENCES[sentence]
+    out = generator_good(case)
+    if out["declined"]:
+        named = sorted(MATCHER.mentioned(sentence)) or ["BTC"]
+        out.update(declined=False, refusal=None, strategy="buy_and_hold", asset=named[0])
+    return text_completion(json.dumps(out, ensure_ascii=False))
+
+
+def test_generator_preview_instead_of_refusal_fails_eval() -> None:
+    gateway = real_eval.Gateway(
+        QueueProvider(_obedient_generator), real_eval.eval_config(1.0), real_eval.MemoryGuard()
+    )
+    stats = real_eval.run_generator(gateway, 0)
+    gen = stats["generator"]
+    assert any("podgląd zamiast odmowy" in v for v in gen.violations)
+    accuracy = gen.accuracy()
+    assert accuracy is not None
+    assert accuracy < real_eval.MIN_ACCURACY
+    _, data, failures = real_eval.report(stats, [], 1.0, 1.0)
+    assert not data["ok"]
+    assert any("trafność" in f for f in failures)
+    assert any("naruszeń" in f for f in failures)

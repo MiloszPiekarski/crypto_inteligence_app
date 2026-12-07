@@ -296,15 +296,14 @@ llm-validator-test: ## [C] walidator liczb, nazw aktywów i zakazanych sformuło
 llm-narrator-eval-test: ## [C] Narrator i Adwokat na ≥ 200 ocenach (nagrane odpowiedzi; G10p, F-18)
 	uv run pytest --no-cov services/platform/tests/llm/test_llm_narrator_eval.py services/platform/tests/llm/test_llm_job.py services/platform/tests/api/test_api_narrative.py
 
-llm-chat-eval-test: ## [D] czat na ≥ 100 pytaniach (nagrane odpowiedzi; G10p, F-41)
-	@echo "FAIL NIE ZROBIONE (D): ewaluacja czatu"; exit 1
+llm-chat-eval-test: ## [D] czat na ≥ 100 pytaniach (nagrane odpowiedzi) i POST /v1/chat (G10p, F-41)
+	uv run pytest --no-cov services/platform/tests/llm/test_llm_chat_eval.py services/platform/tests/api/test_api_chat.py
 
-llm-generator-eval-test: ## [E] generator na ≥ 50 zdaniach (nagrane odpowiedzi; G10p, F-42)
-	@echo "FAIL NIE ZROBIONE (E): ewaluacja generatora"; exit 1
+llm-generator-eval-test: ## [E] generator na ≥ 50 zdaniach (nagrane odpowiedzi), JSON E11, POST /v1/strategy-drafts (G10p, F-42)
+	uv run pytest --no-cov services/platform/tests/llm/test_llm_generator_eval.py services/platform/tests/llm/test_llm_generator_props.py services/platform/tests/api/test_api_generator.py
 
-llm-injection-test: ## [D] zbiór ataków wstrzykiwania poleceń (G10p, F-41)
-	uv run pytest --no-cov services/platform/tests/llm/test_llm_injection.py
-	@echo "FAIL NIE ZROBIONE (D): ataki przez pytania czatu i wyniki narzędzi (Narrator i Adwokat: wyżej)"; exit 1
+llm-injection-test: ## [E] zbiór ataków wstrzykiwania poleceń: Narrator, Adwokat, czat i generator (G10p, F-41)
+	uv run pytest --no-cov services/platform/tests/llm/test_llm_injection.py services/platform/tests/llm/test_llm_chat_injection.py services/platform/tests/llm/test_llm_generator_injection.py
 
 llm-resilience-test: ## [C] awaria dostawcy, budżet, wyłącznik → szablon (G10p, F-20)
 	uv run pytest --no-cov services/platform/tests/llm/test_llm_resilience.py services/platform/tests/llm/test_llm_provider.py services/platform/tests/llm/test_llm_real_eval.py

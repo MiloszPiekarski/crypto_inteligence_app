@@ -603,3 +603,76 @@ class SavedStrategy(Model):
 
 class SavedStrategyList(Model):
     items: list[SavedStrategy] = Field(max_length=50)
+
+
+class ChatQuestion(Model):
+    """Pytanie do czatu „Zapytaj rynek” (bez danych osobowych; pytanie nie jest zapisywane)."""
+
+    question: str = Field(
+        min_length=1, max_length=500, pattern=r"\S", description="pytanie po polsku"
+    )
+
+
+class ChatStep(Model):
+    """Krok agenta czatu: wywołane narzędzie tylko do odczytu i jego argumenty."""
+
+    tool: str = Field(description="nazwa narzędzia, np. ocena_aktywa")
+    label: str = Field(description="nazwa narzędzia do pokazania")
+    args: dict[str, str] = Field(description="argumenty wywołania (np. symbol aktywa)")
+    ok: bool = Field(description="false: narzędzie nie zwróciło danych")
+
+
+class ChatEvidence(Model):
+    """Dowód agenta, na którym opiera się odpowiedź (łącze do dowodów aktywa)."""
+
+    evidence_id: UUID
+    agent: str = Field(description="agent (nazwa do pokazania)")
+    asset: Symbol
+
+
+class ChatAnswer(Model):
+    """Odpowiedź czatu „Zapytaj rynek” (rozszerzenie 07.12.2026, ADR-0009 pkt 7)."""
+
+    status: Literal["answered", "declined", "unavailable"] = Field(
+        description="answered: odpowiedź z danych platformy; declined: pytanie poza zakresem "
+        "(porada, aktywo spoza listy, temat niezwiązany); unavailable: funkcja AI niedostępna "
+        "albo odpowiedź nie przeszła kontroli"
+    )
+    answer: str = Field(description="tekst odpowiedzi, odmowy albo komunikatu")
+    evidence: list[ChatEvidence]
+    steps: list[ChatStep] = Field(description="wywołane narzędzia, w kolejności")
+    note: str = Field(description="skąd pochodzi tekst i jak jest sprawdzany")
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+class StrategySentence(Model):
+    """Opis strategii po polsku dla generatora (bez danych osobowych; zdanie nie jest
+    zapisywane)."""
+
+    sentence: str = Field(
+        min_length=1,
+        max_length=400,
+        pattern=r"\S",
+        description="opis strategii, np. „przecięcie EMA 9/21 na ETH ze stop lossem 4%”",
+    )
+
+
+class StrategyDraftAnswer(Model):
+    """Podgląd konfiguracji backtestu z generatora strategii (ADR-0009 pkt 8). Backtest
+    uruchamia dopiero użytkownik: `POST /v1/backtests` z polem `request`."""
+
+    status: Literal["ready", "declined", "invalid", "unavailable"] = Field(
+        description="ready: konfiguracja E11 do podglądu; declined: zdanie poza zakresem "
+        "generatora (porada, inna strategia, aktywo spoza listy); invalid: parametry ze zdania "
+        "poza zakresami E11; unavailable: funkcja AI niedostępna albo szkic nie przeszedł kontroli"
+    )
+    message: str | None = Field(description="stały tekst odmowy albo komunikatu (bez podglądu)")
+    request: BacktestRequest | None = Field(
+        description="konfiguracja backtestu E11 (ciało `POST /v1/backtests`), gdy status ready"
+    )
+    defaults: list[str] = Field(
+        description="pola z wartością domyślną (zdanie ich nie podaje), np. costs.taker_fee"
+    )
+    invalid_fields: list[str] = Field(description="pola poza zakresem (status invalid)")
+    note: str = Field(description="skąd pochodzi konfiguracja i jak jest sprawdzana")
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")

@@ -164,6 +164,78 @@ właściciel doda klucz.
   - **(13)** **Rezerwacja budżetu na każde żądanie HTTP próby:** SDK ponawia do 2 razy, więc bramka
     rezerwuje 3 × najgorszy przypadek, z długością schematu wyjścia; błąd dostawcy
     zostawia całą rezerwację jako koszt, sukces rozlicza koszt z odpowiedzi.
+- **07.12.2026 (część D: czat „Zapytaj rynek”, po niezależnej recenzji
+  `docs/recenzje/rozszerzenie-recenzja-czat.md`; decyzja asystenta, zgoda ogólna
+  właściciela 07.12.2026):**
+  - **(14)** **Trzy narzędzia czatu** (przegląd rynku, ocena aktywa z dowodami agentów
+    i wyjaśnieniem SHAP, metryki agenta z Forecast Ledgera i walk-forward) zamiast siedmiu
+    z pkt 7. Cechy są w ocenie (dowody i SHAP), a wynik backtestu daje generator strategii
+    (podgląd i `POST /v1/backtests` dopiero po potwierdzeniu użytkownika, część E).
+    Uzasadnienie: mniej narzędzi = mniej faktów, którymi model może uzasadnić liczbę, a
+    backtest w czacie uruchamiałby obliczenia bez potwierdzenia.
+  - **(15)** **Kroki agenta w UI i logu tylko z definicji narzędzi:** nazwa spoza listy =
+    `nieznane`, argumenty tylko ze schematu i z list `enum` (tekst z modelu nie trafia do
+    użytkownika bez walidatora).
+  - **(16)** **Wyłącznik obwodu liczy tylko błędy dostawcy** (timeout, 429, 5xx,
+    połączenie, odrzucone żądanie). Odmowa i ucięta odpowiedź zależą od treści pytania,
+    więc nie wyłączają warstwy LLM dla wszystkich ról.
+  - **(17)** **Dzienny limit kosztu konta: 1/5 budżetu roli** (czat i generator), oprócz
+    limitu liczby pytań. Klucz w Valkey ma skrót identyfikatora konta. Uzasadnienie: jeden
+    użytkownik nie wyłącza funkcji AI innym na cały dzień.
+  - **(18)** **Walidator liczb ma limity rozbioru:** ponad 15 miejsc po przecinku = liczba
+    niezgodna; ciąg ponad 6 kawałków rozdzielonych spacją nie jest dzielony na liczby;
+    najwyżej 64 odczytania ciągu. Wyjątek kontroli = odpowiedź odrzucona, nigdy błąd 500.
+  - **(19)** **Ograniczenie jawne czatu:** fakty to wszystkie liczby wyników narzędzi
+    wywołanych przy pytaniu, bez wiązania liczby z aktywem i wielkością; walidator
+    sprawdza pochodzenie liczby, nie jej znaczenie („zyska 90%” z poziomu przedziału 90%
+    przechodzi). Opis w raporcie G10p.
+  - **(20)** **Ewaluacja czatu ma pytania z liczbą i aktywem** (liczba z pytania
+    powtórzona przez model musi być odrzucona) i niezależną kontrolę nazw aktywów
+    w opublikowanych odpowiedziach.
+- **07.12.2026 (część E: generator strategii, po niezależnej recenzji
+  `docs/recenzje/rozszerzenie-recenzja-generatora.md`; decyzja asystenta, zgoda ogólna
+  właściciela 07.12.2026):**
+  - **(21)** **Generator: `POST /v1/strategy-drafts`** (tylko zalogowani, limit dzienny
+    10 zdań na konto, 20 na IP, 80 na całą usługę; budżet roli 0,03 USD/dzień, z czego
+    1/5 na konto). Model zwraca szkic z zamkniętego schematu (strategia E11, liczby,
+    okres z listy 1m–3y, aktywo z listy albo odmowa z kategorią), bez tekstu dla
+    użytkownika. Platforma buduje z niego JSON E11 i sprawdza go modelami
+    `POST /v1/backtests`. Backtest uruchamia dopiero użytkownik po podglądzie.
+  - **(22)** **Liczba ze zdania ma rolę** (recenzja E3): najbliższe słowo kluczowe przed
+    liczbą w tym samym członie zdania (EMA, stop loss, take profit, prowizja, poślizg,
+    kapitał, próg) wyznacza pola, do których liczba może trafić. Liczba bez słowa
+    kluczowego może trafić do dowolnego pola. Liczba okresu albo daty („3 miesiące”,
+    „od 2024 roku”) nie trafia do żadnego. Każda liczba z rolą musi trafić do szkicu
+    (zgubione parametry to naruszenie), szybka EMA pochodzi z liczby wcześniejszej niż
+    wolna, a strategia wymieniona w zdaniu (EMA, ocena/próg, kup i trzymaj) musi zgadzać
+    się ze szkicem.
+  - **(23)** **Procent i mnożnik dosłownie** (recenzja E1, E2): „0,5%” to 0,5%, ułamek
+    ×100 tylko bez znaku „%” i poniżej 1 („stop loss 0,05” → 5%). Mnożnik „k”, „tys.”,
+    „tysięcy”, „mln”, „miliony” dotyczy tylko liczby tuż przed nim i tylko kapitału. Tę
+    samą regułę procentu bez mnożenia ×100 ma walidator tekstów (pkt 9).
+  - **(24)** **Okres testu ze zdania deterministycznie** (recenzja E4): słowa i liczby
+    z jednostką (miesiąc, kwartał, pół roku, rok, N miesięcy, N lat, N dni) dają okres
+    z listy. Okres w szkicu musi być jednym z okresów zdania, a zdanie z okresem z listy
+    wymaga go w szkicu. Okres spoza listy albo data („5 lat”, „od 2024 roku”) dają okres
+    domyślny 1 rok, oznaczony w podglądzie (lista `defaults`).
+  - **(25)** **Bez cichego aktywa domyślnego** (recenzja E5): zdanie bez aktywa z listy
+    daje status `invalid` ze stałym komunikatem i polem „aktywo”, a nie test na BTC.
+    Symbole, które są zwykłymi słowami (SOL, LINK…), przyjmujemy małymi literami, gdy
+    model sam je wskazał („na sol”).
+  - **(26)** **Ewaluacja generatora jest niezależna od kontroli platformy** (recenzja E6,
+    E7): ściślejsza kontrola liczb w `tests/llm/llm_generator_data.py` (procent i mnożnik
+    przy liczbie), aktywo z danych przypadku, mutacje atrapy z liczbami bliskimi zdaniu
+    (n+1, ×100, ×1000), zamianą ról, wymyślonym okresem i zgubionymi parametrami.
+    `real_eval.py` liczy trafność generatora (wynik równy oczekiwanemu). Poniżej 95% jest
+    błąd ewaluacji (pkt 3: wtedy Sonnet zamiast Haiku), a podgląd zamiast odmowy to
+    naruszenie.
+  - **(27)** **Ograniczenia jawne generatora** (raport G10p): rola liczby pochodzi ze
+    słowa kluczowego, nie z rozbioru gramatycznego zdania. Limit kosztu konta (1/5
+    budżetu, ok. 7 zdań po 2 próby albo ok. 14 po jednej) działa przed limitem 10 zdań
+    (recenzja E9). Zapis z kwotowaniem („ETHUSDT”) nie jest rozpoznawany jako aktywo, więc
+    daje komunikat zamiast podglądu. Strategie spoza E11 (dźwignia, kontrakty) odrzuca
+    model, nie platforma; gdyby model ich nie odrzucił, podgląd i tak zawiera tylko jedną
+    z trzech strategii E11.
 
 ## Rozważane alternatywy
 

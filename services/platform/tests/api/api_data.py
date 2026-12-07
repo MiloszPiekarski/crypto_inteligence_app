@@ -299,6 +299,11 @@ def _assessment_cases() -> list[tuple[StoredAssessment, list[Evidence]]]:
     ]
 
 
+def assessment_cases() -> list[tuple[StoredAssessment, list[Evidence]]]:
+    """Oceny z `assessments()` z dowodami, z których powstały (czat, G10p)."""
+    return _assessment_cases()
+
+
 def assessments() -> InMemoryAssessmentReader:
     """Oceny: BTC (fuzja, dwie chwile, ostatnia wygrywa), ETH (reguła awaryjna bez aktualnego
     dowodu najlepszego agenta: brak oceny kierunku), SOL bez oceny."""
