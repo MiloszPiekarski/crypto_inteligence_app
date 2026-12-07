@@ -3,9 +3,10 @@
 # Kryteria: docs/dokumentacja/testy.md, sekcja 3a (wiersz G10p). Uruchomienie: make gate G=10p.
 #
 # W CI wyłącznie nagrane odpowiedzi (atrapa dostawcy), bez prawdziwego API. Część staging
-# (jedno uruchomienie ewaluacji na prawdziwym modelu po kluczu właściciela, z raportem kosztu)
-# dochodzi jako blok `evidence` razem z workflow `llm-eval.yml` (PR C), więc dowód będzie
-# typu mixed (jak G8p). Do czasu PR C–E cele są czerwone („NIE ZROBIONE”).
+# (jedno uruchomienie ewaluacji na prawdziwym modelu po kluczu właściciela, z raportem kosztu):
+# blok `evidence` niżej, więc bramka przyjmuje WYŁĄCZNIE dowód mixed (jak G8p; recenzja
+# docs/recenzje/rozszerzenie-recenzja-bramek.md, ustalenie 1). `llm-eval.yml` jest do PR C
+# zaślepką, która pada. Do czasu PR C–E cele są czerwone („NIE ZROBIONE”).
 gate: G10p
 stage: E10
 criteria: >-
@@ -39,3 +40,12 @@ checks:
     run: make -s llm-language-test
 reports:
   - docs/gates/G10p.md
+evidence:
+  # Przebieg workflow na main (ten plik, zdarzenie workflow_dispatch, sukces przebiegu i joba,
+  # commit nie starszy niż commit części `ci` dowodu). Job pada, gdy raport ewaluacji jest
+  # niekompletny albo koszt przekracza limit, więc zielony przebieg = raport gotowy.
+  workflows:
+    llm-eval:
+      workflow: .github/workflows/llm-eval.yml
+      job: llm-eval
+      events: [workflow_dispatch]

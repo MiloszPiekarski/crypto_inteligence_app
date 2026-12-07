@@ -404,6 +404,75 @@ def test_ci_proof_with_other_job_rejected(monkeypatch: pytest.MonkeyPatch, job: 
     assert any("job dowodu musi być „8 bramka G1 (ubuntu-latest)”" in p for p in found), found
 
 
+# --- Kolizje nazw G8p ↔ G8p2 (recenzja rozszerzenia 07.12.2026, ustalenie 3) -------------
+
+
+@pytest.mark.parametrize(("wanted", "stored"), [("G8p2", "G8p"), ("G8p", "G8p2"), ("G6p2", "G6p")])
+def test_second_work_gate_proof_must_name_that_gate(
+    monkeypatch: pytest.MonkeyPatch, wanted: str, stored: str
+) -> None:
+    class Shown:
+        returncode = 0
+        stdout = json.dumps({**PROOF, "gate": stored})
+
+    def show(*_args: str) -> Shown:
+        return Shown()
+
+    monkeypatch.setattr(gate_guard, "git", show)
+    assert "innej bramki" in str(gate_guard.load_proof(wanted, "origin/main"))
+
+
+@pytest.mark.parametrize(
+    ("gate", "job"),
+    [("G8p2", "8 bramka G8p (ubuntu-latest)"), ("G8p", "8 bramka G8p2 (ubuntu-latest)")],
+)
+def test_ci_proof_of_sibling_gate_job_rejected(
+    monkeypatch: pytest.MonkeyPatch, gate: str, job: str
+) -> None:
+    def get(path: str) -> dict[str, object]:
+        if path.endswith("/jobs?per_page=100"):
+            return {"jobs": [{"name": job, "conclusion": "success"}]}
+        return GOOD_RUN
+
+    monkeypatch.setattr(gate_guard, "github_get", get)
+    proof = {**PROOF, "gate": gate, "job": job}
+    found = gate_guard.verify_ci(gate, proof, "o/r", "origin/main")
+    assert any(f"job dowodu musi być „8 bramka {gate} (ubuntu-latest)”" in p for p in found), found
+
+
+def test_gate_pass_local_report_of_sibling_gate_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fake_run(*_args: str) -> str:
+        return COMMIT
+
+    monkeypatch.setattr(gate_pass, "run", fake_run)
+    report = tmp_path / "G8p2.log"
+    report.write_text(
+        "Bramka G8p2 (E8) | commit c7e95c1 | 20261207T140000Z | local\n"
+        "== G8p2 (local): 5 PASS, 0 FAIL, 0 SKIP ==\n",
+        encoding="utf-8",
+    )
+    assert gate_pass.local_proof("G8p2", report)["summary"] == (
+        "== G8p2 (local): 5 PASS, 0 FAIL, 0 SKIP =="
+    )
+    with pytest.raises(SystemExit):
+        gate_pass.local_proof("G8p", report)
+
+
+def test_g10p_requires_mixed_proof() -> None:
+    """G10p ma część staging (uruchomienie na prawdziwym modelu): tylko dowód mixed
+    (recenzja rozszerzenia, ustalenie 1)."""
+    ev = gate_guard.gate_evidence("G10p")
+    assert ev is not None
+    assert ev["workflows"]["llm-eval"]["workflow"] == ".github/workflows/llm-eval.yml"
+
+
+def test_gate_names_are_ascii_only() -> None:
+    assert not gate_guard.GATE_RE.fullmatch("G\u0668p2")
+    assert not gate_guard.STAGE_RE.fullmatch("E\u0668")
+
+
 @pytest.mark.parametrize("key", ["repository", "head_repository"])
 def test_ci_proof_from_other_repository_rejected(monkeypatch: pytest.MonkeyPatch, key: str) -> None:
     run: dict[str, object] = {**GOOD_RUN, key: {"full_name": "atak/fork"}}

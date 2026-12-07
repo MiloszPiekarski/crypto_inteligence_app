@@ -30,6 +30,9 @@ FIELDS_NF = ("id", "title", "measure", "target", "gate", "track", "source")
 SOURCES = ("roadmapa", "doprecyzowanie")
 TRACKS = ("praca", "produkt")
 OPTIONAL = ("accepted", "note", "work_gate", "work_target")
+# Te same nazwy co w scripts/gate_guard.py (GATE_RE, WORK_GATE_RE; recenzja rozszerzenia,
+# ustalenie 2): faza a–c, sufiks p (bramka pracy) i p2…p9 (druga bramka pracy etapu).
+GATE_RE = r"G\d+[a-c]?(?:p[2-9]?)?"
 WORK_GATE_RE = r"G\d+[a-c]?p[2-9]?"
 FIRST_WORK_STAGE = 4  # E0 do E3 zaliczone w pełnym zakresie; bramki pracy od E4 (ADR-0008)
 
@@ -45,7 +48,7 @@ def roadmap_stages(text: str) -> list[str]:
 
 def gate_rows(text: str) -> list[tuple[str, str]]:
     """(bramka, etap) z tabeli bramek w testy.md (wiersze `| G<nr> | E<nr> | ...`)."""
-    return re.findall(r"^\| (G\d+[a-z]?[2-9]?)\s+\| (E\d+[a-z]?)\s+\|", text, flags=re.MULTILINE)
+    return re.findall(rf"^\| ({GATE_RE})\s+\| (E\d+[a-z]?)\s+\|", text, flags=re.MULTILINE)
 
 
 def gates_for(stage: str, rows: list[tuple[str, str]]) -> set[str]:
@@ -72,7 +75,7 @@ def source_errors(rid: str, item: dict[str, Any]) -> list[str]:
 
 
 def gate_number(gate: object) -> int:
-    match = re.fullmatch(r"G(\d+)[a-z]?[2-9]?", str(gate))
+    match = re.fullmatch(r"G(\d+)[a-c]?(?:p[2-9]?)?", str(gate))
     return int(match.group(1)) if match else -1
 
 

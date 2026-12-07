@@ -143,3 +143,31 @@ def test_repository_requirements_pass() -> None:
 def test_each_rule_catches_its_violation(change: Change, message: str) -> None:
     found = errors_after(change)
     assert any(message in e for e in found), found
+
+
+def test_second_work_gate_accepted_only_for_its_stage() -> None:
+    """G4p2 (druga bramka pracy E4, rozszerzenie 07.12.2026) jako work_gate wymagania E4
+    przechodzi, a dla E14 nie (recenzja rozszerzenia, ustalenie 3e)."""
+    tests = TESTS + "| G4p2   | E4   | kryterium drugiej bramki pracy |\n"
+    data = copy.deepcopy(GOOD)
+    extra = {**data["functional"][3], "id": "F-05", "work_gate": "G4p2"}
+    data["functional"].append(extra)
+    assert cr.check(data, ROADMAP, tests) == []
+    wrong = copy.deepcopy(data)
+    wrong["functional"][4] = {
+        **wrong["functional"][1],
+        "id": "F-05",
+        "track": "praca",
+        "work_gate": "G4p2",
+        "work_target": "1 raz",
+    }
+    found = cr.check(wrong, ROADMAP, tests)
+    assert any("to nie bramka pracy" in e for e in found), found
+
+
+def test_loose_gate_names_in_tests_table_are_ignored() -> None:
+    """`G4a2` nie jest nazwą bramki (gramatyka jak w gate_guard, ustalenie 2)."""
+    rows = cr.gate_rows(TESTS + "| G4a2   | E4   | x |\n| G4p2   | E4   | x |\n")
+    assert ("G4p2", "E4") in rows
+    assert all(g != "G4a2" for g, _ in rows)
+

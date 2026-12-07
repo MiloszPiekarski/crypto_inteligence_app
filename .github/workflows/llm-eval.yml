@@ -1,0 +1,25 @@
+# llm-eval (rozszerzenie ścieżki pracy 07.12.2026, ADR-0009 pkt 14; dowód G10p `llm-eval`):
+# jedno uruchomienie ewaluacji Narratora, Adwokata, czatu i generatora na prawdziwym modelu
+# z raportem kosztu, po dodaniu klucza przez właściciela. Teraz zaślepka: job pada
+# („NIE ZROBIONE”), żeby blok `evidence` w gates/G10p.yaml od początku wymuszał dowód mixed
+# (recenzja docs/recenzje/rozszerzenie-recenzja-bramek.md, ustalenie 1). Treść joba
+# dochodzi w PR C. Tylko ręcznie, bez wejść, bez uprawnień; statyczne wymagania:
+# scripts/tests/test_workflows.py.
+name: llm-eval
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  llm-eval:
+    name: llm-eval
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: NIE ZROBIONE (PR C)
+        run: |
+          echo "FAIL NIE ZROBIONE (C): ewaluacja na prawdziwym modelu powstaje w PR C"
+          exit 1

@@ -47,11 +47,11 @@ from typing import cast
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-STAGE_RE = re.compile(r"E\d+[a-c]?")
+STAGE_RE = re.compile(r"E\d+[a-c]?", re.ASCII)
 # Bramka: G<nr> z fazą a, b albo c (G14a) i opcjonalnym sufiksem p (bramka ścieżki pracy, ADR-0008)
 # albo p2…p9 (druga bramka pracy etapu, rozszerzenie 07.12.2026, np. G8p2; roadmapa R1).
-GATE_RE = re.compile(r"G\d+[a-c]?(?:p[2-9]?)?")
-WORK_GATE_RE = re.compile(r"G\d+[a-c]?p[2-9]?")
+GATE_RE = re.compile(r"G\d+[a-c]?(?:p[2-9]?)?", re.ASCII)
+WORK_GATE_RE = re.compile(r"G\d+[a-c]?p[2-9]?", re.ASCII)
 TRACKS = ("praca", "produkt")
 LOCAL_SUMMARY_RE = re.compile(
     r"== (G\d+[a-c]?(?:p[2-9]?)?) \(local\): (\d+) PASS, 0 FAIL, 0 SKIP =="
