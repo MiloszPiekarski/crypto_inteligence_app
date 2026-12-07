@@ -65,7 +65,9 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
 
 - **Gałąź sesji:** `claude/eloquent-hopper-8x0tqp` (jedna gałąź, odtwarzana z `main` po
   każdym scaleniu, decyzja R3).
-- **Plan PR-ów (R4):** (1) dokumentacja + bramki `gate-next` ⏳; (2) A SHAP ⬜; (3) B konta ⬜;
+- **Plan PR-ów (R4):** (1) dokumentacja + bramki `gate-next` ✅ #224 (`f9e1e9a`, z niezależną
+  recenzją `docs/recenzje/rozszerzenie-recenzja-bramek.md`); (2) A SHAP ⏳ (TreeSHAP w agencie
+  `ml_forecaster`, top 5 w `facts`, `GET /v1/assets/{id}/explanation`); (3) B konta ⬜;
   (4) C warstwa LLM ⬜; (5) D czat ⬜; (6) E generator ⬜; (7) panel E12c ⬜; (8) wdrożenie
   i domknięcie ⬜; małe PR-y z dowodami bramek poza planem.
 - **Bramki w toku (`gate-next`):** G8p2, G6p2, G10p, G12p2 (cele `make` na razie „FAIL NIE

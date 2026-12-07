@@ -63,6 +63,7 @@ def test_every_declared_get_is_covered_by_tests() -> None:
         "/v1/assets/{asset_id}/assessment",
         "/v1/agents",
         "/v1/agents/{name}/metrics",
+        "/v1/assets/{asset_id}/explanation",  # G8p2: tests/api/test_api_explanation.py
     }
 
 

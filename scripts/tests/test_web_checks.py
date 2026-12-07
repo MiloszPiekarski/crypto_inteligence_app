@@ -213,9 +213,15 @@ def test_indicator_fixtures_are_consistent_with_candles(symbol: str, timeframe: 
         assert 0 <= point["rsi_14"] <= 100
 
 
+# Operacje API, których panel jeszcze nie wywołuje (rozszerzenie 07.12.2026): widoki powstają
+# w części frontendowej rozszerzenia (E12c, G12p2), która dopisuje je do atrapy i usuwa stąd.
+NOT_YET_IN_PANEL = {"getExplanation"}
+
+
 def test_calls_cover_every_operation_used_by_panel() -> None:
     used = {c[0] for c in wfc.calls()}
-    assert used == set(wfc.operations(SPEC)) - {"getHealth"}
+    assert used == set(wfc.operations(SPEC)) - {"getHealth"} - NOT_YET_IN_PANEL
+    assert not used & NOT_YET_IN_PANEL  # operacja w panelu: usuń ją z NOT_YET_IN_PANEL
 
 
 # --- typy klienta ---------------------------------------------------------------------------

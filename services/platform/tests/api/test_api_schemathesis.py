@@ -45,7 +45,9 @@ E7_OPERATIONS = {"listEvidence", "listAgents", "getAgentMetrics"}
 E9_OPERATIONS = {"getAssessment"}
 E11_OPERATIONS = {"runBacktest"}
 E12_OPERATIONS = {"listIndicators"}
-ALL = E6_OPERATIONS | E7_OPERATIONS | E9_OPERATIONS | E11_OPERATIONS | E12_OPERATIONS
+# Rozszerzenie 07.12.2026 (E8+, G8p2): wyjaśnienie prognozy SHAP.
+E8_EXTENSION = {"getExplanation"}
+ALL = E6_OPERATIONS | E7_OPERATIONS | E9_OPERATIONS | E11_OPERATIONS | E12_OPERATIONS | E8_EXTENSION
 schema = conformance_schema(APP)
 
 
