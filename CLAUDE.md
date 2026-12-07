@@ -28,9 +28,10 @@ Zasady pracy:
   ⏸ odłożone do ścieżki produktu).
 - **Frontend (`apps/web`): każda nowa albo zmieniona funkcja według
   `docs/frontend-kinowy/spojnosc.md`** (zakładka lub panel w scenie, wspólne klasy bez
-  własnych kolorów i animacji, stany, telefon, lista kontrolna w opisie PR); pilnuje tego
-  `apps/web/test/spojnosc-kina.test.ts` (od zamiany panelu na kino, E12d; prośba
-  właściciela 07.12.2026).
+  własnych kolorów i animacji, stany, telefon, lista kontrolna w opisie PR); będzie tego
+  pilnował `apps/web/test/spojnosc-kina.test.ts` (od PR zamiany panelu na kino, E12d; do
+  tego czasu cel `web-kino-consistency-test` w G12p3 jest czerwony; prośba właściciela
+  07.12.2026).
 - Sposób współpracy z asystentem: „Tryb ścieżki pracy” (teraz) i „Zasady współpracy”
   (pełne, po powrocie do produktu), sekcje niżej.
 

@@ -2,8 +2,9 @@
 
 Prośba właściciela 07.12.2026: nowe funkcje (także robione w innych rozmowach) mają być
 dopasowane do strony tak, żeby całość wyglądała ładnie i spójnie. Ten plik to zasady dla
-każdej zmiany w `apps/web`, która dodaje albo zmienia widok. Pilnuje ich test
-`apps/web/test/spojnosc-kina.test.ts` i testy e2e (`apps/web/e2e/kino.spec.ts`). Wizja
+każdej zmiany w `apps/web`, która dodaje albo zmienia widok. Pilnować ich będą test
+`apps/web/test/spojnosc-kina.test.ts` i testy e2e (`apps/web/e2e/kino.spec.ts`), od PR
+zamiany (do tego czasu cel `web-kino-consistency-test` w G12p3 jest czerwony). Wizja
 i świat sceny: `wizja.md`. Plan zamiany panelu na kino: `plan-zamiany.md` (do zamiany kino
 działa pod `/kino`, potem pod adresami głównymi).
 

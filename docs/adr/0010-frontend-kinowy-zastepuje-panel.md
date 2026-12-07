@@ -30,9 +30,11 @@ i dwa zestawy testów.
    usunięte (zostają w historii git); `/kino/*` → 308 na nowe adresy.
 2. **Etap E12d z bramką G12p3 (Z2):** osiem sprawdzeń (`gates/G12p3.yaml`): e2e sceny, bez
    WebGL, ograniczony ruch, telefon, liczby sceny = liczby API, budżet zasobów, tokeny
-   sceny, spójność stron ze sceną. G12p i G12p2 przechodzą ponownie na nowych trasach (te
-   same cele `make` i asercje danych; zmienić wolno tylko sposób dojścia do widoku, każda
-   zmiana wypisana w raporcie G12p3).
+   sceny, spójność stron ze sceną. G12p, G12p2 i Playwright logowania z G6p2
+   (`e2e/logowanie.spec.ts`) przechodzą ponownie na nowych trasach (te same cele `make`
+   i asercje danych; zmienić wolno tylko sposób dojścia do widoku, każda zmiana wypisana
+   w raporcie G12p3 z porównaniem asercji danych przed i po). Etap E12d wymaga G6p2, G12p
+   i G12p2 (`gates/requirements.yaml`).
 3. **Makiety (Z3), odstępstwo od roadmapy E12a/G12p („makiety w Figmie”):** do
    `docs/praca/gui/kino/` trafiają zrzuty każdego widoku i stanu sceny (komputer
    i telefon) i arkusze z nagrania; nowego pliku w Figmie nie ma. Hi-fi E12a zostają jako
@@ -46,8 +48,8 @@ i dwa zestawy testów.
    bez ✅), Safari, Firefox i WebKit: ⏸ produkt.
 7. **Spójność kolejnych zmian (prośba właściciela 07.12.2026):** każda nowa albo zmieniona
    funkcja w `apps/web` według `docs/frontend-kinowy/spojnosc.md` (odnośnik w `CLAUDE.md`);
-   pilnuje tego test `apps/web/test/spojnosc-kina.test.ts` (sprawdzenie `web-kino-spojnosc`
-   w G12p3).
+   od PR zamiany pilnuje tego test `apps/web/test/spojnosc-kina.test.ts` (sprawdzenie
+   `web-kino-spojnosc` w G12p3, do tego czasu czerwone).
 
 ## Rozważane alternatywy
 

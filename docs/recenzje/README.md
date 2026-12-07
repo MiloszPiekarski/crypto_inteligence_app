@@ -27,3 +27,4 @@ nagłówka: kiedy, źródło i co z ustaleniami zrobiono.
 | [rozszerzenie-recenzja-generatora.md](rozszerzenie-recenzja-generatora.md)             | generator strategii (G10p, część E), 9 ustaleń → poprawione                              |
 | [rozszerzenie-recenzja-trivy.md](rozszerzenie-recenzja-trivy.md)                       | wyjątek Trivy dla docstringów SDK Anthropic (część C), R1–R6 → poprawione                |
 | [rozszerzenie-recenzja-logowania-panelu.md](rozszerzenie-recenzja-logowania-panelu.md) | logowanie w panelu i wywołania API z tokenem (G6p2, G12p2, część F), F1–F10 → poprawione |
+| [E12d-recenzja-bramki.md](E12d-recenzja-bramki.md)                                     | kontrola bramek E12d (etykieta, zależności, G12p3), 9 ustaleń, 1–3 → poprawione          |

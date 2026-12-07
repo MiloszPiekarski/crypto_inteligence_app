@@ -32,7 +32,7 @@ i co przechodzi do produktu („Dokończenie w ścieżce produktu”). Kryteria 
 | 12        | E10  | G8p2, G9p                                 | warstwa LLM (ADR-0009): Narrator i Adwokat diabła z walidatorem, czat „Zapytaj rynek” z narzędziami tylko do odczytu                                                                             | G10p                                            | ⚠️ G10p: CI zielone, czeka na `llm-eval` z kluczem właściciela · reszta ⏸ produkt |
 | 13        | E11+ | G8p2, G9p (PR z etykietami E10 i E11)     | generator strategii: zdanie po polsku → JSON E11 → walidacja → podgląd → backtest                                                                                                                | G10p                                            | ⚠️ G10p: CI zielone, czeka na `llm-eval` z kluczem właściciela                    |
 | 14        | E12c | G6p, G8p2, G9p, G11p, G12p                | panel: logowanie i Konto, „Dlaczego?”, karty Narratora i Adwokata, „Zapytaj rynek”, „Opisz strategię słowami”; wdrożenie z wyłączonym AI do czasu kluczy                                         | G12p2 (i Playwright logowania G6p2)             | ✅ G12p2 zaliczona 07.12.2026 (`G12p2.passed.json`)                               |
-| 15        | E12d | G12p, G12p2                               | frontend kinowy „Grań” zastępuje panel pod tymi samymi adresami (scena, przejścia, liczby sceny z API, zapas bez WebGL, ograniczony ruch, telefon); widoki E12b i E12c w scenie; `/kino/*` → 308 | G12p3 (G12p i G12p2 ponownie na nowych trasach) | ⏳ w toku: PR 1 (dokumentacja i bramka)                                           |
+| 15        | E12d | G6p2, G12p, G12p2                         | frontend kinowy „Grań” zastępuje panel pod tymi samymi adresami (scena, przejścia, liczby sceny z API, zapas bez WebGL, ograniczony ruch, telefon); widoki E12b i E12c w scenie; `/kino/*` → 308 | G12p3 (G12p i G12p2 ponownie na nowych trasach) | ⏳ w toku: PR 1 (dokumentacja i bramka)                                           |
 
 **Odłożone do ścieżki produktu (⏸, karty bez zmian):** E10 (poza częścią z rozszerzenia 07.12.2026, G10p), E10a, E11a, E13, E14 (a–c),
 E15, E16, E17, E18, z E0 konto Resend (klucz API i sprawdzenie w E13), a w etapach ścieżki
@@ -73,12 +73,12 @@ kolejnej zmiany w `apps/web`: `docs/frontend-kinowy/spojnosc.md`.
 
 **Decyzje asystenta (zgoda ogólna właściciela 07.12.2026; właściciel może każdą zmienić):**
 
-| Nr  | Decyzja                                                                                                                                                                                                                                              | Uzasadnienie                                                                                                                                                                               |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| K1  | Etykieta `E12d` (zależności G12p, G12p2; w mapie `produkt` jak E12c: G6, G9, G10, G11); `gate_guard` przyjmuje etykiety etapu z fazą a–d (`E\d+[a-d]?`). Zmiana kontroli bramek z niezależnym recenzentem (`docs/recenzje/E12d-recenzja-bramki.md`). | Scena zastępuje panel, którego bramki są zaliczone; G6p2 i G8p2 są zależnością G12p2. G10p nie jest zależnością (czeka na klucz właściciela, a scena tylko pokazuje istniejące widoki AI). |
-| K2  | PR 1 (dokumentacja i bramka) ma etykietę `E12c`; PR 2 (zamiana) i PR 3 (dowód) mają `E12d`.                                                                                                                                                          | `gate-guard` działa na `pull_request_target`, więc kod i zależności czyta z `main`; `E12d` jest tam dopiero po scaleniu PR 1 (tak samo PR #224 rozszerzenia miał etykietę `E8`).           |
-| K3  | Bramka G12p3 ma `stage: E12` (jak G12p2): trzecia bramka pracy etapu E12, nazwa `G<nr>p[2-9]` bez zmian w `gate_pass`.                                                                                                                               | Bez zmiany nagłówka raportu i dowodu w `gate_pass.py`; mniejsza zmiana kontroli bramek.                                                                                                    |
-| K4  | Gałąź `claude/frontend-kinowy` (praca od 06.12.2026, poza tabelą) i osobna gałąź PR 1 `claude/E12d-bramka-zamiany`.                                                                                                                                  | Kino powstało przed decyzją o zamianie; PR 1 nie dotyka `apps/web`.                                                                                                                        |
+| Nr  | Decyzja                                                                                                                                                                                                                                                    | Uzasadnienie                                                                                                                                                                                                                                                                                                                                                   |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| K1  | Etykieta `E12d` (zależności G6p2, G12p, G12p2; w mapie `produkt` jak E12c: G6, G9, G10, G11); `gate_guard` przyjmuje etykiety etapu z fazą a–d (`E\d+[a-d]?`). Zmiana kontroli bramek z niezależnym recenzentem (`docs/recenzje/E12d-recenzja-bramki.md`). | Scena zastępuje panel, którego bramki G12p i G12p2 są zaliczone, i przebudowuje UI logowania i Konta, którego Playwright (`e2e/logowanie.spec.ts`) należy do G6p2 (recenzja E12d, ustalenie 1); G6p2, G12p i G12p2 przechodzą ponownie na nowych trasach. G10p nie jest zależnością (czeka na klucz właściciela, a scena tylko pokazuje istniejące widoki AI). |
+| K2  | PR 1 (dokumentacja i bramka) ma etykietę `E12c`; PR 2 (zamiana) i PR 3 (dowód) mają `E12d`.                                                                                                                                                                | `gate-guard` działa na `pull_request_target`, więc kod i zależności czyta z `main`; `E12d` jest tam dopiero po scaleniu PR 1 (tak samo PR #224 rozszerzenia miał etykietę `E8`).                                                                                                                                                                               |
+| K3  | Bramka G12p3 ma `stage: E12` (jak G12p2): trzecia bramka pracy etapu E12, nazwa `G<nr>p[2-9]` bez zmian w `gate_pass`.                                                                                                                                     | Bez zmiany nagłówka raportu i dowodu w `gate_pass.py`; mniejsza zmiana kontroli bramek.                                                                                                                                                                                                                                                                        |
+| K4  | Gałąź `claude/frontend-kinowy` (praca od 06.12.2026, poza tabelą) i osobna gałąź PR 1 `claude/E12d-bramka-zamiany`.                                                                                                                                        | Kino powstało przed decyzją o zamianie; PR 1 nie dotyka `apps/web`.                                                                                                                                                                                                                                                                                            |
 
 ## E0. Konta, narzędzia i środowisko lokalne
 
@@ -1642,7 +1642,7 @@ według `docs/runbooks/logowanie-i-ai-staging.md`.
 #### Frontend kinowy 07.12.2026: E12d (bramka G12p3)
 
 Decyzja właściciela 07.12.2026 (plan zamiany, decyzje Z1–Z6, ADR-0010). Etykieta `E12d`,
-zależności G12p, G12p2. Wizja: `docs/frontend-kinowy/wizja.md`; plan i podział na PR-y:
+zależności G6p2, G12p, G12p2. Wizja: `docs/frontend-kinowy/wizja.md`; plan i podział na PR-y:
 `docs/frontend-kinowy/plan-zamiany.md`; zasady spójności dla każdej kolejnej zmiany
 w `apps/web`: `docs/frontend-kinowy/spojnosc.md`.
 
@@ -1661,8 +1661,9 @@ w `apps/web`: `docs/frontend-kinowy/spojnosc.md`.
    klawiatura, fokus na `h1` po przejściu.
 5. Wspólne komponenty (tabela, wykresy, formularz i wyniki testu, czat, generator, Konto)
    bez zmian; dane tylko z API; bez zmian w API, agentach, modelach i backtestach.
-6. G12p i G12p2 przechodzą ponownie na nowych trasach (te same cele `make` i asercje
-   danych; zmiany w testach E12b i E12c wypisane w raporcie G12p3); nowa bramka G12p3.
+6. G12p, G12p2 i Playwright logowania z G6p2 przechodzą ponownie na nowych trasach (te
+   same cele `make` i asercje danych; zmiany w testach E12b, E12c i logowania wypisane
+   w raporcie G12p3 z porównaniem asercji danych przed i po); nowa bramka G12p3.
 7. Makiety: zrzuty każdego widoku i stanu sceny w `docs/praca/gui/kino/` (komputer
    i telefon) zamiast nowej Figmy; hi-fi E12a zostają jako zapis projektu (Z3, odstępstwo
    w ADR-0010).
@@ -1672,7 +1673,7 @@ tylko pomiar lokalny w Chrome w raporcie, Z6), Safari, Firefox i WebKit, Lightho
 z użytkownikami; reszta jak w „Dokończeniu” E12.
 
 **PR-y:** (1) dokumentacja i bramka (etykieta `E12c`, decyzja K2); (2) zamiana; (3) dowód
-G12p3 i odświeżone G12p, G12p2.
+G12p3 i odświeżone G12p, G12p2, G6p2.
 
 **Status:** ⏳ w toku. Bramka G12p3 w `gate-next` z celami czerwonymi („NIE ZROBIONE”) do
 PR zamiany; raport `docs/gates/G12p3.md`.

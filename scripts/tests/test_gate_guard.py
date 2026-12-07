@@ -212,8 +212,9 @@ def test_repo_requirements_follow_adr_0008() -> None:
     # bez G6p2 i G10p (zamykają się z panelem i po kluczu właściciela, roadmapa R2).
     assert reqs.maps["praca"]["E10"] == ["G8p2", "G9p"]
     assert reqs.maps["praca"]["E12c"] == ["G6p", "G8p2", "G9p", "G11p", "G12p"]
-    # E12d (frontend kinowy, ADR-0010): scena zastępuje panel z zaliczonymi G12p i G12p2.
-    assert reqs.maps["praca"]["E12d"] == ["G12p", "G12p2"]
+    # E12d (frontend kinowy, ADR-0010): scena zastępuje panel (G12p, G12p2) i przebudowuje
+    # UI logowania, którego Playwright jest w G6p2 (recenzja E12d, ustalenie 1).
+    assert reqs.maps["praca"]["E12d"] == ["G6p2", "G12p", "G12p2"]
     assert reqs.maps["produkt"]["E12d"] == ["G6", "G9", "G10", "G11"]
     assert reqs.maps["praca"]["E8"] == ["G5p", "G7p"]
     assert reqs.maps["praca"]["E6"] == ["G2", "G3"]
@@ -479,8 +480,8 @@ def test_stage_label_phases_a_to_d() -> None:
         assert not gate_guard.STAGE_RE.fullmatch(label), label
 
 
-def test_e12d_label_requires_g12p_and_g12p2(monkeypatch: pytest.MonkeyPatch) -> None:
-    """PR z etykietą E12d sprawdza dokładnie G12p i G12p2; brak dowodu którejś = czerwony."""
+def test_e12d_label_requires_g6p2_g12p_and_g12p2(monkeypatch: pytest.MonkeyPatch) -> None:
+    """PR z etykietą E12d sprawdza dokładnie G6p2, G12p i G12p2; brak dowodu którejś = czerwony."""
     asked: list[str] = []
 
     def missing_g12p2(gate: str, *_args: str) -> list[str]:
@@ -489,7 +490,7 @@ def test_e12d_label_requires_g12p_and_g12p2(monkeypatch: pytest.MonkeyPatch) -> 
 
     monkeypatch.setattr(gate_guard, "check_gate", missing_g12p2)
     assert gate_guard.main(["g", "--labels", "E12d"]) == 1
-    assert asked == ["G12p", "G12p2"]
+    assert asked == ["G6p2", "G12p", "G12p2"]
     assert gate_guard.main(["g", "--labels", "E12e"]) == 1
 
 

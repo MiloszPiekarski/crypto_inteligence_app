@@ -64,14 +64,15 @@ adresami; API, dane, agenci, modele i backtesty bez zmian. Plan i PR-y:
 
 - **PR 1 (dokumentacja i bramka):** ADR-0010, roadmapa (wiersz 15, decyzje K1–K4, karta E12
   „Frontend kinowy 07.12.2026: E12d”), `testy.md` 3a (G12p3), F-44, `gates/G12p3.yaml`
-  z celami czerwonymi w `gate-next`, `requirements.yaml` (E12d: G12p, G12p2),
+  z celami czerwonymi w `gate-next`, `requirements.yaml` (E12d: G6p2, G12p, G12p2),
   `gate_guard` (etykiety E<nr> z fazą a–d) z niezależną recenzją
   (`docs/recenzje/E12d-recenzja-bramki.md`). Etykieta PR: `E12c` (decyzja K2).
 - **PR 2 (zamiana):** kod sceny z gałęzi `claude/frontend-kinowy` (e2e kina, test spójności,
   widoki rozszerzenia w scenie gotowe lokalnie), przeniesienie tras, `/kino/*` → 308, cele
-  G12p3 zamienione na prawdziwe testy, G12p i G12p2 na nowych trasach, zrzuty
+  G12p3 zamienione na prawdziwe testy (Playwright przez `$(PLAYWRIGHT)` i krok Chromium dla
+  `12p3` w `gate-next`; recenzja E12d, ustalenie 7), G12p, G12p2 i Playwright logowania (G6p2) na nowych trasach, zrzuty
   w `docs/praca/gui/kino/`.
-- **PR 3 (dowód):** `G12p3.passed.json`, odświeżone G12p i G12p2, raport, README, praca.
+- **PR 3 (dowód):** `G12p3.passed.json`, odświeżone G12p, G12p2 i G6p2, raport, README, praca.
 
 ## Rozszerzenie 07.12.2026: AI na pokaz i logowanie
 

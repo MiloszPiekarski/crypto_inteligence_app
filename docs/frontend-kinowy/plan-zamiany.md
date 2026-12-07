@@ -52,11 +52,13 @@ agentach, modelach i backtestach.
 
 ## Bramki
 
-- **G12p i G12p2 przechodzą ponownie na nowych trasach** (te same cele `make`, te same
-  asercje danych). Wolno zmienić tylko sposób dojścia do widoku (np. czekanie na koniec
-  przejścia sceny i fokus na `h1`); każda zmiana w plikach testów E12b i E12c jest wypisana
-  w raporcie z uzasadnieniem. Dowody: nowe przebiegi na `main` dopisane w `G12p.md`
-  i `G12p2.md` (sekcja „Po zamianie na kino”), `passed.json` odświeżone tak jak po #208.
+- **G12p, G12p2 i Playwright logowania z G6p2 przechodzą ponownie na nowych trasach** (te
+  same cele `make`, te same asercje danych). Wolno zmienić tylko sposób dojścia do widoku
+  (np. czekanie na koniec przejścia sceny i fokus na `h1`); każda zmiana w plikach testów
+  E12b, E12c i logowania (`e2e/logowanie.spec.ts`) jest wypisana w raporcie
+  z uzasadnieniem i porównaniem asercji danych przed i po. Dowody: nowe przebiegi na `main`
+  dopisane w `G12p.md`, `G12p2.md` i `G6p2.md` (sekcja „Po zamianie na kino”), `passed.json`
+  odświeżone tak jak po #208.
 - **Nowa bramka G12p3 (kino), etap `E12d`:**
   1. `web-kino-e2e`: `kino.spec.ts` (intro, przejścia, grań, fokus, wstecz, interwał bez lotu,
      przebudowa stołu i przyrządu);
@@ -80,7 +82,7 @@ agentach, modelach i backtestach.
   bez ✅ w bramce), Safari, Firefox, WebKit, Lighthouse, sesje z użytkownikami: ⏸ produkt, tak
   jak w G12p i G12p2.
 
-Zmiana `gates/requirements.yaml` (nowy wpis `E12d: [G12p, G12p2]`) to zmiana kontroli bramek:
+Zmiana `gates/requirements.yaml` (nowy wpis `E12d: [G6p2, G12p, G12p2]`) to zmiana kontroli bramek:
 według `CLAUDE.md` (tryb, pkt 5) asystent uruchamia niezależnego recenzenta i zapisuje
 recenzję w `docs/recenzje/`.
 
@@ -95,7 +97,7 @@ recenzję w `docs/recenzje/`.
 
 ## PR-y (tryb ścieżki pracy: 1–3 na etap)
 
-1. **Dokumentacja i bramka** (etykieta `E12d`): zasady spójności frontendu
+1. **Dokumentacja i bramka** (etykieta `E12c`, decyzja K2 w roadmapie): zasady spójności frontendu
    (`docs/frontend-kinowy/spojnosc.md`) z odnośnikiem w `CLAUDE.md`, żeby każda rozmowa
    dodająca funkcję w `apps/web` je widziała; ADR-0010 „Frontend kinowy zastępuje panel”,
    wiersz 15 w tabeli „Kolejność prac”, karta E12d w roadmapie, wiersz G12p3 w `testy.md`
