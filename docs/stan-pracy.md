@@ -72,7 +72,9 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
   LLM ✅ #229 (`82bea25`); (5) D czat i (6) E generator ✅ razem #231 (`ae80160`; recenzje
   w `docs/recenzje/rozszerzenie-recenzja-*.md`); (7) panel E12c ✅ #232 (logowanie z atrapą
   OIDC, „Dlaczego?”, narracje, czat, generator, Konto; Vitest, Playwright i axe);
-  (8) wdrożenie z wyłączonym logowaniem i AI ✅ #233 (`3bbf022`; nakładki `compose.login.yaml`
+  (8) wdrożenie z wyłączonym logowaniem i AI ✅ #233 (`3bbf022`; `deploy-staging` dla
+  `3bbf022` nie wdrożył, bo CI trwało 45 min 45 s przy limicie oczekiwania 45 min, limit
+  podniesiony w #234 i wdrożenie idzie z commitem #234; nakładki `compose.login.yaml`
   i `compose.ai.yaml`, konta bazy `goatcash_users` i `goatcash_panel`, runbook
   `docs/runbooks/logowanie-i-ai-staging.md`, niezależna recenzja
   `docs/recenzje/rozszerzenie-recenzja-wdrozenia-logowania.md`); (9) dowody G6p2

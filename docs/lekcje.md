@@ -719,3 +719,8 @@ jak tego unikamy.
   → przenosząc bramkę między jobami porównujemy kroki obu jobów (nie tylko macierz), a test
   `test_gate_jobs_install_chromium_for_every_playwright_gate` wiąże bramki z celami
   Makefile uruchamiającymi Playwright.
+- `deploy-staging` dla #233 nie wdrożył: `wait-for-ci.sh` czekał na CI najwyżej 45 min,
+  a CI na `main` trwało 45 min 45 s (G1 na macOS czekała 18 min w kolejce runnerów). Limit
+  ustawiony bez zapasu na kolejkę → limit oczekiwania 60 min, test pilnuje, że limit
+  oczekiwania + 10 min na wdrożenie i rollback mieści się w `timeout-minutes` joba; po
+  scaleniu sprawdzamy wynik `deploy-staging`, a nie tylko CI.

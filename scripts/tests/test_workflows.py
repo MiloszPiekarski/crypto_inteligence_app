@@ -88,6 +88,19 @@ def test_deploy_waits_for_ci_and_verifies_signature() -> None:
     assert 'deploy.sh "$tag"' in runs
 
 
+def test_deploy_wait_for_ci_leaves_time_for_deploy_and_rollback() -> None:
+    """Oczekiwanie na CI + 10 min na wdrożenie z rollbackiem mieści się w limicie joba; limit
+    oczekiwania ≥ 55 min, bo CI na main trwało 45 min 45 s przy kolejce macOS (#233)."""
+    script = (ROOT / "scripts" / "ci" / "wait-for-ci.sh").read_text(encoding="utf-8")
+    m = re.search(r"\$\{WAIT_MAX_SECONDS:-(\d+)\}", script)
+    assert m, "brak domyślnego WAIT_MAX_SECONDS"
+    wait_min = int(m.group(1)) / 60
+    job = job_by_name(load_wf("deploy-staging.yml"), "deploy")
+    timeout = int(cast(int, job["timeout-minutes"]))
+    assert wait_min >= 55, wait_min
+    assert wait_min + 10 <= timeout, (wait_min, timeout)
+
+
 def test_ci_signs_images_by_digest_on_main_only() -> None:
     job = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])["images"]
     assert cast(dict[str, str], job["permissions"])["id-token"] == "write"
