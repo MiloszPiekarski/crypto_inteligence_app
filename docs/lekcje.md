@@ -770,3 +770,9 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   „wolno”) leczyły objawy → przy błędzie „czasem” najpierw zbieramy ślad (sieć i DOM
   w czasie) i odtwarzamy błąd lokalnie, potem poprawiamy; `generateMetadata` nie czeka bez
   limitu na wolne źródło danych.
+- `gotowyWidok` czekał tylko po `page.goto`; `page.reload()` to też pełne wczytanie strony
+  z ukrytą kopią `<div hidden id="S:n">` i łamało tryb ścisły lokatorów (G6p2 na PR #239:
+  dwa `formularz-czatu` po `page.reload()` w `logowanie.spec.ts`; lokalnie 1 błąd na 64
+  przebiegi, 2 duplikaty na 60 wczytań; powrót z OIDC w `zaloguj` poprawił równolegle #242)
+  → `page.reload` w `test` z `e2e/pomoc.ts` też czeka na gotowy widok; każde nowe pełne
+  wczytanie strony w e2e (nie tylko `goto`) przechodzi przez `gotowyWidok`.
