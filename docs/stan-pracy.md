@@ -127,8 +127,12 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
   Właściciel 07.12.2026: „Tak, plan zamiany”. Plan: `docs/frontend-kinowy/plan-zamiany.md`
   (etap `E12d`, bramka G12p3, ponowne G12p i G12p2 na nowych trasach, 3 PR-y, start po
   domknięciu rozszerzenia 07.12.2026, decyzje Z1–Z6).
-  Właściciel 07.12.2026 przyjął Z1–Z6 („Tak, akceptuję”). Teraz: wciągnięcie `main`
-  i widoki rozszerzenia w scenie lokalnie; PR 1 po domknięciu rozszerzenia (#233).
+  Właściciel 07.12.2026 przyjął Z1–Z6 („Tak, akceptuję”). Zrobione na gałęzi kina: `main`
+  wciągnięty, widoki rozszerzenia w scenie (SHAP, narracje, generator, Zapytaj rynek,
+  Konto), zasady spójności frontendu `docs/frontend-kinowy/spojnosc.md` (uwaga właściciela:
+  każda nowa rzecz ma pasować do całości) z testem `apps/web/test/spojnosc-kina.test.ts`;
+  e2e 154/154, Vitest 233/233, język tekstów 53/53. **Dalej: PR 1 planu zamiany po
+  domknięciu rozszerzenia (#233 otwarty); do tego czasu gałąź kina wciąga `main`.**
 - **E12b (ścieżka pracy): zakres pracy zakończony, G12p zaliczona 05.12.2026.** panel w `apps/web` (Next.js 16, po polsku,
   ciemny motyw) działa pod `https://app.goatcash.app` (#195, `deploy-staging` z weryfikacją
   podpisu obrazów `platform` i `web` i testem panelu z internetu): Przegląd rynku, Strona
