@@ -220,6 +220,7 @@ export function utworzSilnik(plotno: HTMLCanvasElement, n: number, ziarno: numbe
       gl.viewport(0, 0, plotno.width, plotno.height);
     },
     rysuj(k) {
+      // biome-ignore lint/correctness/useHookAtTopLevel: to metoda WebGL2RenderingContext, nie hook Reacta (Biome w CI rozpoznaje ją po przedrostku „use”)
       gl.useProgram(program);
       gl.bindVertexArray(vao);
       gl.uniform2f(U.ekran, szer, wys);
