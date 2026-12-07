@@ -467,6 +467,13 @@ def test_caddy_proxies_panel_and_waits_for_it() -> None:
     app = caddyfile.split("app.goatcash.app:443 {", 1)[1]
     assert app.count("reverse_proxy") == 1
     assert "reverse_proxy web:3000" in app
+    # G6p2: adres klienta do limitów per IP zawsze nadpisany z CF-Connecting-IP, dla API
+    # i dla panelu (panel przekazuje go do API), bez dopisywania (`+`) i bez usuwania
+    api = caddyfile.split("api.goatcash.app:443 {", 1)[1].split("\n}", 1)[0]
+    ip = "header_up X-GoatCash-Client-IP {http.request.header.CF-Connecting-IP}"
+    for host in (api, app):
+        assert host.count("X-GoatCash-Client-IP") == 1
+        assert ip in host
     assert "respond" not in app
     assert "max_size 1MB" in app
     assert 'X-Content-Type-Options "nosniff"' in app

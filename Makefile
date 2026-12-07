@@ -273,7 +273,7 @@ shap-evidence-test: ## [A] top 5 SHAP w facts ml_forecaster, endpoint wyjaśnien
 	uv run pytest --no-cov services/platform/tests/ml/test_ml_shap.py services/platform/tests/api/test_api_explanation.py -k "evidence_facts or top_ranking or nan_feature or explanation or facts_give or stale or other_asset"
 
 auth-schema-drift: ## [B] getMigrations Better Auth po alembic upgrade head: pusty wynik (Docker; G6p2, ADR-0004)
-	@echo "FAIL NIE ZROBIONE (B): auth-schema-drift"; exit 1
+	uv run python scripts/auth_schema_drift.py
 
 auth-jwt-test: ## Testy JWT z ADR-0004 na API: alg=none, HS256 kluczem publicznym, aud, iss, exp, nbf, kid, cache JWKS (G6p2, F-10)
 	uv run pytest --no-cov services/platform/tests/api/test_api_auth_jwt.py
@@ -288,7 +288,10 @@ auth-account-delete-test: ## Konto goatcash_users ze skryptu, 0 IDOR na Postgres
 	uv run pytest --no-cov -m db services/platform/tests/api/test_api_account_db.py
 
 auth-e2e-test: ## [E12c] Playwright logowania z atrapą OIDC (G6p2, F-10)
-	@echo "FAIL NIE ZROBIONE (E12c): Playwright logowania z atrapą OIDC"; exit 1
+	pnpm --filter @goatcash/web test lib/auth.test.ts lib/oidc.test.ts test/trasy-auth.test.ts
+	rm -f apps/web/e2e/.out/zgodnosc-jwt.json
+	$(PLAYWRIGHT) e2e/logowanie.spec.ts
+	uv run python scripts/auth_token_check.py
 
 llm-validator-test: ## [C] walidator liczb, nazw aktywów i zakazanych sformułowań (G10p, F-18)
 	uv run pytest --no-cov services/platform/tests/llm/test_llm_validator.py
@@ -315,19 +318,25 @@ llm-language-test: ## [C] 0 słów decyzyjnych w promptach i tekstach (G10p, F-3
 	uv run pytest --no-cov services/platform/tests/llm/test_llm_language.py
 
 web-ai-component-test: ## [E12c] Vitest nowych komponentów (G12p2)
-	@echo "FAIL NIE ZROBIONE (E12c): Vitest nowych komponentów"; exit 1
+	uv run python scripts/web_ai_fixtures.py --check
+	pnpm --filter @goatcash/web test components/ai.test.tsx lib/ai.test.ts
 
 web-ai-e2e-test: ## [E12c] Playwright nowych widoków w 4 stanach (G12p2, F-43)
-	@echo "FAIL NIE ZROBIONE (E12c): Playwright nowych widoków"; exit 1
+	uv run python scripts/web_ai_fixtures.py --check
+	uv run python scripts/web_fixtures_check.py
+	rm -rf apps/web/e2e/.out/teksty
+	$(PLAYWRIGHT) e2e/ai.spec.ts
+	uv run python scripts/web_text_check.py --ai
 
 web-ai-a11y-test: ## [E12c] axe nowych widoków (G12p2, NF-06)
-	@echo "FAIL NIE ZROBIONE (E12c): axe nowych widoków"; exit 1
+	AI_AXE=1 $(PLAYWRIGHT) e2e/ai.spec.ts
 
 web-ai-disclaimer-csp-test: ## [E12c] baner porady na 100% widoków, CSP z Google OAuth (G12p2, F-37)
-	@echo "FAIL NIE ZROBIONE (E12c): baner porady i CSP z Google OAuth"; exit 1
+	$(PLAYWRIGHT) e2e/porada.spec.ts
+	$(PLAYWRIGHT) e2e/logowanie.spec.ts -g "CSP"
 
 web-ai-mockups-check: ## [E12c] makiety nowych widoków w docs/praca/gui/ (G12p2, F-43)
-	@echo "FAIL NIE ZROBIONE (E12c): makiety nowych widoków"; exit 1
+	uv run python scripts/web_ai_mockups_check.py
 
 
 user-test-report-check: ## [produkt] raport testu z 3 osobami (4 zadania + SUS) w docs/praca/test-uzytkownikow.md (poza G12p od 05.12.2026)

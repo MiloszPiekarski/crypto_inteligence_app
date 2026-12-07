@@ -237,6 +237,21 @@ właściciel doda klucz.
     model, nie platforma; gdyby model ich nie odrzucił, podgląd i tak zawiera tylko jedną
     z trzech strategii E11.
 
+- **07.12.2026 (część E12c: widoki panelu; decyzja asystenta, zgoda ogólna właściciela
+  07.12.2026, do zmiany przez właściciela):**
+  1. **Makiety nowych widoków to zrzuty wersji produkcyjnej panelu, nie pliki Figmy**
+     (odstępstwo od trybu E12a „makiety z Figma Free”). Uzasadnienie: asystent nie zakłada
+     kont i nie loguje się do usług zewnętrznych (ADR-0008 „Zmiany” 07.12.2026), a Figma
+     wymaga konta. Zrzuty robi test Playwright w każdym stanie G12p2 (18 plików
+     w `docs/praca/gui/ai/`, kontrola `make web-ai-mockups-check`); pokazują dokładnie to,
+     co widzi użytkownik, w systemie projektowym E12a, ale nie były etapem projektowania
+     przed kodem (opisane w `docs/praca/gui/ai/README.md`). Właściciel może je przerysować
+     w Figmie bez zmiany kodu.
+  2. **Migracja 0009 (`jwks.alg`, `jwks.crv`):** kontrola `auth-schema-drift` (G6p2)
+     wykryła przy pierwszym uruchomieniu, że wtyczka `jwt` Better Auth 1.7 wymaga dwóch
+     kolumn, których nie było w migracji 0001; bez nich panel nie zapisałby klucza
+     podpisującego na staging. Kolumny dopuszczają NULL (jak w schemacie wtyczki).
+
 ## Rozważane alternatywy
 
 | Opcja                                    | Za                                       | Przeciw                                                                              |

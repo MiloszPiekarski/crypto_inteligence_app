@@ -4,7 +4,8 @@
 // tylko dla godzin świec z atrapy), przesunięte w czasie tak, żeby ostatnia
 // ocena była z bieżącej godziny (panel pokazuje ocenę starszą niż 2 h jako nieaktualną).
 // Scenariusz (stan widoku) ustawia test: POST /__scenariusz {"nazwa": "..."}.
-import { readFileSync } from "node:fs";
+import { createPublicKey, verify } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 
@@ -28,6 +29,12 @@ export const SCENARIUSZE = [
   // celowo niezgodny z OpenAPI (cena nie jest liczbą): tylko do widoku błędu aplikacji
   // (`app/error.tsx`, drugi audyt E12b, U9); poza kontrolą scripts/web_fixtures_check.py
   "awaria-widoku",
+  // funkcje AI i konto (E12c, G12p2): limit wyczerpany (429) i model niedostępny
+  "ai-limit",
+  "ai-niedostepne",
+  // usunięcie konta przy nieświeżej sesji: zegar atrapy 25 h po `sat` (403 jak w API;
+  // recenzja logowania panelu, F10)
+  "konto-niesweze",
 ];
 
 let scenariusz = "dane";
@@ -61,7 +68,10 @@ const TYTULY = {
   404: "Nie znaleziono",
   405: "Metoda niedozwolona",
   413: "Zbyt duże zapytanie",
+  401: "Wymagane zalogowanie",
+  403: "Brak dostępu",
   422: "Niepoprawne parametry zapytania",
+  429: "Za dużo zapytań",
   500: "Błąd serwera",
   501: "Jeszcze nie zaimplementowane",
   503: "Usługa chwilowo niedostępna",
@@ -260,11 +270,120 @@ function backtest(cialo) {
   return { status: 200, cialo: dane };
 }
 
-function trasa(metoda, url, cialo) {
+// Konto i funkcje AI (E12c): token z panelu (Better Auth, wtyczka jwt) sprawdzany jak
+// w API: EdDSA z JWKS panelu, `aud`, `iss`, `exp`, `sub`, `sat`. Bez poprawnego tokena 401.
+const JWKS = process.env.ATRAPA_JWKS ?? "http://127.0.0.1:3210/api/auth/jwks";
+const WYSTAWCA = process.env.ATRAPA_ISSUER ?? "http://127.0.0.1:3210";
+let klucze = new Map();
+let dokumentJwks = null;
+// Ostatni przyjęty token i JWKS panelu: `scripts/auth_token_check.py` sprawdza nimi, że
+// prawdziwy weryfikator API (`goatcash.users.api.Verifier`) przyjmuje token z Better Auth
+// (klucz testowy z pamięci panelu, ważny 15 min; plik w katalogu wyników testów).
+const ZAPIS_JWT =
+  process.env.ATRAPA_ZAPIS_JWT ?? path.join(import.meta.dirname, ".out", "zgodnosc-jwt.json");
+const usuniete = new Set();
+
+async function kluczPubliczny(kid) {
+  if (!klucze.has(kid)) {
+    const odp = await fetch(JWKS);
+    dokumentJwks = await odp.json();
+    const { keys } = dokumentJwks;
+    klucze = new Map(keys.map((k) => [k.kid, createPublicKey({ key: k, format: "jwk" })]));
+  }
+  return klucze.get(kid) ?? null;
+}
+
+export async function sprawdzToken(naglowek) {
+  const token = /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/.exec(naglowek ?? "")?.[1];
+  if (!token) return null;
+  const [h, p, podpis] = token.split(".");
+  try {
+    const glowa = JSON.parse(Buffer.from(h, "base64url").toString("utf-8"));
+    if (glowa.alg !== "EdDSA") return null;
+    const klucz = await kluczPubliczny(glowa.kid);
+    if (!klucz || !verify(null, Buffer.from(`${h}.${p}`), klucz, Buffer.from(podpis, "base64url")))
+      return null;
+    const c = JSON.parse(Buffer.from(p, "base64url").toString("utf-8"));
+    const aud = Array.isArray(c.aud) ? c.aud : [c.aud];
+    const teraz = Date.now() / 1000;
+    if (!aud.includes("goatcash-api") || c.iss !== WYSTAWCA || !(c.exp > teraz)) return null;
+    if (typeof c.sub !== "string" || typeof c.sat !== "number" || usuniete.has(c.sub)) return null;
+    mkdirSync(path.dirname(ZAPIS_JWT), { recursive: true });
+    writeFileSync(
+      ZAPIS_JWT,
+      JSON.stringify({ token, jwks: dokumentJwks, issuer: WYSTAWCA, sub: c.sub }),
+    );
+    return c;
+  } catch {
+    return null;
+  }
+}
+
+const BEZ_TOKENA = problem(401, "Wymagane zalogowanie (token Bearer z panelu GoatCash).");
+const NIESWIEZA = problem(
+  403,
+  "Usunięcie konta wymaga świeżej sesji: wyloguj się i zaloguj ponownie.",
+);
+const LIMIT = {
+  ...problem(429, "Limit zapytań wyczerpany. Spróbuj ponownie za 2 min."),
+  naglowki: {
+    "retry-after": "120",
+    "ratelimit-policy": '"uzytkownik";q=20;w=3600',
+    ratelimit: '"uzytkownik";r=0;t=120',
+  },
+};
+
+function czat(pytanie) {
+  if (scenariusz === "ai-niedostepne") return plik("chat-unavailable");
+  return /porad|kupi|sprzeda/i.test(pytanie ?? "") ? plik("chat-declined") : plik("chat-answered");
+}
+
+function szkic(zdanie) {
+  if (scenariusz === "ai-niedostepne") return plik("draft-unavailable");
+  if (/porad|kupi|sprzeda/i.test(zdanie ?? "")) return plik("draft-declined");
+  if (/5000/.test(zdanie ?? "")) return plik("draft-invalid");
+  return plik("draft-ready");
+}
+
+async function trasaKonta(metoda, s, cialo, naglowki) {
+  const c = await sprawdzToken(naglowki.authorization);
+  if (!c) return BEZ_TOKENA;
+  if (s === "/v1/me" && metoda === "GET") return { status: 200, cialo: plik("me") };
+  if (s === "/v1/me" && metoda === "DELETE") {
+    // jak API (`account.delete_me`): sesja utworzona najwyżej 24 h temu (claim `sat`)
+    const teraz = Date.now() / 1000 + (scenariusz === "konto-niesweze" ? 25 * 3600 : 0);
+    if (typeof c.sat !== "number" || teraz - c.sat > 24 * 3600) return NIESWIEZA;
+    usuniete.add(c.sub);
+    return { status: 204, cialo: null };
+  }
+  if (scenariusz === "ai-limit") return LIMIT;
+  if (s === "/v1/chat" && metoda === "POST") return { status: 200, cialo: czat(cialo?.question) };
+  if (s === "/v1/strategy-drafts" && metoda === "POST")
+    return { status: 200, cialo: szkic(cialo?.sentence) };
+  return NIE_MA;
+}
+
+const BRAK_WYJASNIENIA = problem(
+  404,
+  "Brak aktualnego wyjaśnienia prognozy modelu dla tego aktywa.",
+);
+const BRAK_NARRACJI = problem(404, "Brak aktualnej narracji tego aktywa.");
+
+function aiAktywa(symbol, rodzaj) {
+  const brak = rodzaj === "explanation" ? BRAK_WYJASNIENIA : BRAK_NARRACJI;
+  if (symbol !== "BTC" || scenariusz === "pusto" || scenariusz === "ocena-stara") return brak;
+  if (rodzaj === "explanation") return { status: 200, cialo: plik("explanation-BTC") };
+  const nazwa = scenariusz === "ai-niedostepne" ? "narrative-BTC-szablon" : "narrative-BTC";
+  return { status: 200, cialo: plik(nazwa) };
+}
+
+async function trasa(metoda, url, cialo, naglowki) {
   const s = url.pathname;
   if (s === "/v1/health") return { status: 200, cialo: { status: "ok", version: "atrapa" } };
   // lista agentów pochodzi z konfiguracji, nie z bazy: prawdziwe API nie zwraca tu 503
   if (s === "/v1/agents") return { status: 200, cialo: plik("agents") };
+  if (s === "/v1/me" || s === "/v1/chat" || s === "/v1/strategy-drafts")
+    return trasaKonta(metoda, s, cialo, naglowki);
   if (scenariusz === "blad") return AWARIA;
   if (s === "/v1/market/overview") return { status: 200, cialo: przeglad() };
   if (s === "/v1/assets") return { status: 200, cialo: plik("assets") };
@@ -278,7 +397,7 @@ function trasa(metoda, url, cialo) {
     }
   }
   const a = s.match(
-    /^\/v1\/assets\/([0-9a-f-]{36})(?:\/(assessment|evidence|candles|indicators))?$/,
+    /^\/v1\/assets\/([0-9a-f-]{36})(?:\/(assessment|evidence|candles|indicators|explanation|narrative))?$/,
   );
   if (a) {
     const symbol = SYMBOL[a[1]];
@@ -293,6 +412,9 @@ function trasa(metoda, url, cialo) {
       }
       case "evidence":
         return { status: 200, cialo: dowody(symbol) };
+      case "explanation":
+      case "narrative":
+        return aiAktywa(symbol, a[2]);
       case "candles":
       case "indicators":
         if (!["1h", "4h", "1d"].includes(interwal))
@@ -311,7 +433,7 @@ export function uruchom(port) {
     const url = new URL(req.url ?? "/", "http://atrapa");
     const kawalki = [];
     req.on("data", (k) => kawalki.push(k));
-    req.on("end", () => {
+    req.on("end", async () => {
       const tekst = Buffer.concat(kawalki).toString("utf-8");
       const cialo = tekst ? JSON.parse(tekst) : undefined;
       const odpowiedz = (status, dane, typ = "application/json") => {
@@ -323,12 +445,27 @@ export function uruchom(port) {
           return odpowiedz(400, { blad: "nieznany scenariusz" });
         scenariusz = cialo.nazwa;
         zadania.length = 0;
+        usuniete.clear();
         return odpowiedz(200, { nazwa: scenariusz });
       }
       if (url.pathname === "/__zadania") return odpowiedz(200, zadania);
-      zadania.push({ metoda: req.method, sciezka: url.pathname + url.search, cialo });
-      const wynik = trasa(req.method, url, cialo);
-      const wyslij = () => odpowiedz(wynik.status, przesun(wynik.cialo, przesuniecie()), wynik.typ);
+      zadania.push({
+        metoda: req.method,
+        sciezka: url.pathname + url.search,
+        cialo,
+        // tylko czy był token i adres klienta (bez wartości tokena w dzienniku atrapy)
+        token: Boolean(req.headers.authorization),
+        ip: req.headers["x-goatcash-client-ip"] ?? null,
+      });
+      const wynik = await trasa(req.method, url, cialo, req.headers);
+      const wyslij = () => {
+        if (wynik.status === 204) {
+          res.writeHead(204);
+          return res.end();
+        }
+        for (const [k, w] of Object.entries(wynik.naglowki ?? {})) res.setHeader(k, w);
+        odpowiedz(wynik.status, przesun(wynik.cialo, przesuniecie()), wynik.typ);
+      };
       // 6 s: szkielet ładowania stoi dość długo na kontrole banera, axe i tekstu (U9)
       if (scenariusz === "wolno") setTimeout(wyslij, 6000);
       else wyslij();

@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "apps" / "web"
 SOURCE_DIRS = ("app", "components", "lib")
 CONTRACTS = "@goatcash/contracts"
-MIN_EXPECT_ERRORS = 4
+MIN_EXPECT_ERRORS = 7
 _EXPORT = re.compile(r"^export type (\w+) = (.+);$")
 # Eksport z `typy.ts` to czysty alias typu z OpenAPI: S["X"], S["X"]["y"] albo NonNullable<…>
 # (audyt E12b, nr 7: samo wystąpienie S["…"] przepuszczało `{ p_up: number } & S["Asset"]`).
