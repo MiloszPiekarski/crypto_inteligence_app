@@ -2,8 +2,9 @@
 import Form from "next/form";
 /**
  * Scena kinowego frontendu (wizja „Grań”, docs/frontend-kinowy/wizja.md): wspólna dla
- * wszystkich zakładek pod `/kino` (układ `app/kino/layout.tsx`), więc płótno cząstek, tła,
- * nawigacja i baner porady trwają przy przejściu między stronami.
+ * wszystkich zakładek pod `/kino` (układ `app/kino/layout.tsx`), więc płótno cząstek, tła
+ * i nawigacja trwają przy przejściu między stronami. Baner porady jest jeden, z głównego
+ * układu (nad `<main>`); scena prowadzi jego odnośnik do swojej zakładki Metod.
  *
  * Przejście między zakładkami: kliknięcie linku → widok rozpada się w chmurę („odlot”),
  * w tym czasie router pobiera nową stronę (dane z API), chmura dryfuje, dopóki strona nie
@@ -137,15 +138,7 @@ function trybSpokojny(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-export function Scena({
-  children,
-  baner: banerPorady,
-  stopka,
-}: {
-  children: ReactNode;
-  baner: ReactNode;
-  stopka: ReactNode;
-}) {
+export function Scena({ children, stopka }: { children: ReactNode; stopka: ReactNode }) {
   const router = useRouter();
   const [obecna, setObecna] = useState<Rejestracja | null>(null);
   const [poIntro, setPoIntro] = useState(false);
@@ -164,7 +157,6 @@ export function Scena({
   const napis = useRef<HTMLDivElement>(null);
   const etykiety = useRef<HTMLDivElement>(null);
   const naglowek = useRef<HTMLElement>(null);
-  const baner = useRef<HTMLDivElement>(null);
   const czekanie = useRef<HTMLParagraphElement>(null);
   // ostatnie zgłoszenie strony: pierwsze przychodzi przed startem silnika (efekty dzieci
   // biegną pierwsze), a w trybie deweloperskim React uruchamia efekt silnika dwa razy
@@ -317,7 +309,9 @@ export function Scena({
       } else if (klucz === "intro") {
         if (probki) {
           // pod banerem porady (zostaje widoczny), nad napisem marki
-          const gora = (baner.current?.getBoundingClientRect().bottom ?? 0) + wys * 0.03;
+          const gora =
+            (document.querySelector(".baner-porady")?.getBoundingClientRect().bottom ?? 0) +
+            wys * 0.03;
           const dol = wys * 0.7;
           const h = Math.min(dol - gora, (szer * 0.8 * probki.wys) / probki.szer);
           const w = (h * probki.szer) / probki.wys;
@@ -816,7 +810,7 @@ export function Scena({
   }, []);
 
   /** Linki wspólnych komponentów (tabela przeglądu, okruszki) prowadzą do zakładek sceny. */
-  const naKlik = (e: React.MouseEvent) => {
+  const naKlik = (e: React.MouseEvent | MouseEvent) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
       return;
     const a = (e.target as Element).closest?.("a[href]");
@@ -840,6 +834,18 @@ export function Scena({
     e.stopPropagation();
     sterowanie.current.idz(docel);
   };
+
+  // baner porady z głównego układu leży poza sceną: jego odnośnik („Jak liczymy oceny”)
+  // też prowadzi do zakładki sceny
+  const naKlikRef = useRef(naKlik);
+  naKlikRef.current = naKlik;
+  useEffect(() => {
+    const el = document.querySelector<HTMLElement>("body > .baner-porady");
+    if (!el) return;
+    const obsluz = (e: MouseEvent) => naKlikRef.current(e);
+    el.addEventListener("click", obsluz, true);
+    return () => el.removeEventListener("click", obsluz, true);
+  }, []);
 
   const kontekst = useMemo<KontekstSceny>(
     () => ({
@@ -890,9 +896,6 @@ export function Scena({
           Wczytywanie zakładki…
         </p>
 
-        <div className="kino-baner" ref={baner}>
-          {banerPorady}
-        </div>
         <header className="kino-naglowek" ref={naglowek} inert={wIntro}>
           <Link href="/kino" className="kino-marka">
             <Image src="/logo-maly.png" alt="" width={54} height={36} priority />

@@ -3,7 +3,8 @@
  * o kryciu ≥ 0,62, żeby kontrast nie zależał od tła sceny. */
 @import "@fontsource-variable/fraunces/wght.css";
 
-/* Strony /kino mają własny nagłówek, baner i stopkę w scenie: chrom głównego układu znika.
+/* Strony /kino mają własny nagłówek i stopkę w scenie: chrom głównego układu znika, poza
+ * banerem porady (jeden na stronie, nad <main>, w stylu sceny).
  * Tylko gdy scena jest w <main>: przy 404 ze strumienia Next.js zostawia ukryty układ sceny
  * poza <main> i wtedy chrom głównego układu ma zostać. */
 body:has(> main .kino) {
@@ -11,7 +12,6 @@ body:has(> main .kino) {
   background: #04060b;
 }
 body:has(> main .kino) > header.naglowek,
-body:has(> main .kino) > .baner-porady,
 body:has(> main .kino) > footer.stopka {
   display: none;
 }
@@ -254,14 +254,14 @@ body:has(> main .kino) > main.ramka.widok {
 }
 
 /* Baner porady: zawsze widoczny, czytelny, wtopiony w scenę */
-.kino .kino-baner .baner-porady {
+body:has(> main .kino) > .baner-porady {
+  /* nad sceną: tła i płótno sceny (position: fixed) leżą w jej warstwie, która przykryłaby
+     baner leżący przed nią w dokumencie */
+  position: relative;
+  z-index: 2;
   background: rgba(51, 41, 15, 0.82);
   border-bottom: 1px solid rgba(255, 209, 102, 0.25);
   backdrop-filter: blur(10px);
-}
-.kino-baner .ramka {
-  max-width: none;
-  padding-inline: clamp(16px, 3vw, 40px);
 }
 
 /* Intro */
@@ -837,6 +837,7 @@ body:has(> main .kino) > main.ramka.widok {
   border-top: 1px solid var(--kino-krawedz);
   background: rgba(4, 6, 11, 0.82);
 }
+:where(body:has(> main .kino)) > .baner-porady .ramka,
 .kino-stopka .ramka {
   max-width: none;
   padding-inline: clamp(16px, 3vw, 40px);

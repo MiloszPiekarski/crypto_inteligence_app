@@ -70,6 +70,25 @@ export const WIDOKI: Record<string, Widok> = {
         page.getByRole("link", { name: "Metody i wiarygodność", exact: true }).first(),
     },
   },
+  // kinowy frontend „Grań” pod /kino (gałąź claude/frontend-kinowy): te same kontrole porady,
+  // dostępności i CSP co dotychczasowy panel; strona startowa bez intro (intro zakrywa treść)
+  "kino/page.tsx": {
+    adres: "/kino?intro=0",
+    scenariusze: ["dane", "braki", "pusto", "blad", "ocena-stara"],
+  },
+  "kino/aktywa/[id]/page.tsx": {
+    adres: `/kino/aktywa/${BTC}`,
+    scenariusze: ["dane", "braki", "pusto", "blad", "ocena-stara"],
+  },
+  "kino/laboratorium/page.tsx": { adres: "/kino/laboratorium", scenariusze: ["dane", "blad"] },
+  "kino/metody/page.tsx": {
+    adres: "/kino/metody",
+    scenariusze: ["dane", "braki", "pusto", "blad"],
+  },
+  "kino/not-found.tsx": {
+    adres: "/kino/aktywa/00000000-0000-0000-0000-000000000000",
+    scenariusze: ["dane"],
+  },
   "aktywa/[id]/loading.tsx": {
     adres: `/aktywa/${BTC}`,
     scenariusze: ["wolno"],

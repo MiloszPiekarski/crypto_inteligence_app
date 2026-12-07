@@ -211,7 +211,9 @@ export default async function PanoramaGrani({
             </section>
           ) : null}
           <section className="kino-panel kino-panel--tabela" data-kino-panel aria-label="Pary">
-            <TabelaPrzegladu wiersze={w} szukaj={fraza} />
+            {/* klucz: nowa fraza z wyszukiwarki w nagłówku (ta sama zakładka, bez przeładowania)
+                ustawia filtr tabeli od nowa */}
+            <TabelaPrzegladu key={fraza} wiersze={w} szukaj={fraza} />
           </section>
         </>
       )}

@@ -151,9 +151,9 @@ export function StolReliefowy({
               </>
             ) : teren ? (
               <>
-                Teren: zamknięcia dzienne {teren.symbol}, ostatnie {teren.zamkniecia.length} dni. Po
-                teście po terenie pobiegnie złota trasa strategii (krzywa kapitału). W głębi stołu
-                ta sama historia coraz gładsza.
+                Teren: ceny {teren.symbol} na koniec dnia, ostatnie {teren.zamkniecia.length} dni.
+                Po teście po terenie pobiegnie złota trasa strategii (krzywa kapitału). W głębi
+                stołu ta sama historia coraz gładsza.
               </>
             ) : (
               <>Brak historii ceny do narysowania terenu. Wynik testu pojawi się niżej.</>

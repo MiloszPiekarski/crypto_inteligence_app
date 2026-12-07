@@ -1,0 +1,214 @@
+import { expect, type Page, test } from "@playwright/test";
+import { BTC, ETH, scenariusz, zadaniaApi, zapiszTekst } from "./pomoc";
+
+// Kinowy frontend „Grań” pod /kino (docs/frontend-kinowy/wizja.md, krok 4): wszystkie funkcje
+// dotychczasowego panelu działają w scenie, z tymi samymi danymi. Scena prowadzi przejście
+// cząstkowe (albo przenikanie bez WebGL), więc po każdym przejściu czekamy na nagłówek nowej
+// zakładki i fokus na nim.
+
+test.beforeEach(async () => scenariusz("dane"));
+test.afterAll(async () => scenariusz("dane"));
+
+const PRZEJSCIE = { timeout: 20_000 };
+
+function naglowekKina(page: Page) {
+  return page.locator(".kino-naglowek");
+}
+
+/** Zakładka po przejściu sceny: adres, nagłówek `h1` i fokus na nim. */
+async function naMiejscu(page: Page, adres: RegExp, h1: string | RegExp): Promise<void> {
+  await expect(page).toHaveURL(adres, PRZEJSCIE);
+  const naglowek = page.getByRole("heading", { level: 1 });
+  await expect(naglowek).toContainText(h1, PRZEJSCIE);
+  await expect(naglowek).toBeFocused(PRZEJSCIE);
+}
+
+test("kino: intro, Panorama z liczbami dotychczasowego przeglądu, grań, tabela, aktywo", async ({
+  page,
+}) => {
+  // liczby z dotychczasowego przeglądu: Panorama ma pokazać dokładnie to samo
+  await page.goto("/");
+  const zdanie = await page.getByTestId("zdanie-odpowiedz").textContent();
+  const karty: Record<string, string | null> = {};
+  for (const k of ["karta-ryzyko", "karta-kierunek"]) {
+    karty[k] = await page.getByTestId(k).locator("dl").textContent();
+  }
+
+  await page.goto("/kino");
+  await page.getByRole("button", { name: "Pomiń intro" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Przegląd rynku" })).toBeVisible(
+    PRZEJSCIE,
+  );
+  await expect(page.getByTestId("zdanie-odpowiedz")).toHaveText(zdanie ?? "");
+  for (const [k, tekst] of Object.entries(karty)) {
+    await expect(page.getByTestId(k).locator("dl")).toHaveText(tekst ?? "");
+  }
+  await expect(page.getByTestId("karta-rezim")).toContainText("wysoka zmienność");
+  await expect(page.getByTestId("karta-jakosc")).toContainText("20 / 20");
+  await expect(
+    page.getByText(
+      /^Stan na \d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC \(koniec ostatniej pełnej świecy 1 h, \d{2}:00 UTC–\d{2}:00 UTC\)$/,
+    ),
+  ).toBeVisible();
+  await expect(page.locator(".kino-legenda")).toContainText("reżim BTC: wysoka zmienność");
+
+  // grań rynku: 20 słupów, lider na start, mysz i klawiatura zmieniają szczegóły
+  const gran = page.getByTestId("gran-zmian");
+  await expect(gran.locator("a.kgran__para")).toHaveCount(20);
+  const szczegoly = page.getByTestId("gran-szczegoly");
+  await expect(szczegoly).toContainText("XLM");
+  await expect(szczegoly).toContainText("najmniejszy spadek dnia");
+  await gran.getByRole("link", { name: /^BTC, Bitcoin/ }).hover();
+  await expect(szczegoly).toContainText("44 119,60 USDT");
+  await gran.getByRole("link", { name: /^ETH, Ethereum/ }).focus();
+  await expect(szczegoly).toContainText("ETH Ethereum");
+
+  // tabela: sortowanie i filtr jak w dotychczasowym przeglądzie
+  const wiersze = page.getByTestId("tabela-przegladu").locator("tbody tr");
+  await expect(wiersze).toHaveCount(20);
+  const cena = page.getByRole("columnheader", { name: /Cena/ });
+  await cena.getByRole("button").click();
+  await expect(cena).toHaveAttribute("aria-sort", "descending");
+  await expect(wiersze.first()).toContainText("BTC");
+  await page.getByLabel("Filtr tabeli").fill("eth");
+  await expect(wiersze).toHaveCount(2);
+  await page.getByLabel("Filtr tabeli").fill("");
+  await zapiszTekst(page, "kino-przeglad");
+
+  // słup grani prowadzi do Obserwatorium pary
+  await gran.getByRole("link", { name: /^BTC, Bitcoin/ }).click();
+  await naMiejscu(page, new RegExp(`/kino/aktywa/${BTC}$`), "BTC");
+  await expect(page.getByTestId("cena-aktywa")).toHaveText("44 119,60 USDT");
+  await expect(naglowekKina(page).getByRole("link", { name: /Obserwatorium/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  // zmiana interwału: ta sama zakładka, bez przejścia
+  await page.getByRole("link", { name: "4h", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/kino/aktywa/${BTC}\\?interwal=4h$`));
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("BTC");
+  await zapiszTekst(page, "kino-aktywo");
+
+  // okruszki wracają do Panoramy, wiersz tabeli prowadzi do ETH
+  await page.getByRole("navigation", { name: "Okruszki" }).getByRole("link").first().click();
+  await naMiejscu(page, /\/kino$/, "Przegląd rynku");
+  await wiersze.getByRole("link", { name: /^ETH Ethereum/ }).click();
+  await naMiejscu(page, new RegExp(`/kino/aktywa/${ETH}$`), "ETH");
+  // wstecz w historii przeglądarki: scena wraca do Panoramy (fokus zostaje przy przeglądarce)
+  await page.goBack();
+  await expect(page).toHaveURL(/\/kino$/, PRZEJSCIE);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Przegląd rynku", PRZEJSCIE);
+  await expect(page.getByTestId("gran-zmian").locator("a.kgran__para")).toHaveCount(20);
+});
+
+test("kino: wyszukiwarka, przełącznik animacji, baner porady prowadzi do Metod w scenie", async ({
+  page,
+}) => {
+  await page.goto("/kino?intro=0");
+  await page.locator("#kino-szukaj").fill("sol");
+  await naglowekKina(page).getByRole("button", { name: "Szukaj" }).click();
+  await expect(page).toHaveURL(/\/kino\?szukaj=sol$/);
+  await expect(page.getByTestId("tabela-przegladu").locator("tbody tr")).toHaveCount(1);
+
+  const animacje = naglowekKina(page).getByRole("button", { name: /^Animacje/ });
+  await animacje.click();
+  await expect(page.locator("html")).toHaveAttribute("data-animacje", "wyl");
+  await animacje.click();
+  await expect(page.locator("html")).not.toHaveAttribute("data-animacje", "wyl");
+
+  // jeden baner porady, nad treścią; jego odnośnik prowadzi do zakładki Metod w scenie
+  await expect(page.getByTestId("baner-porady")).toHaveCount(1);
+  await page.getByTestId("baner-porady").getByRole("link", { name: "Jak liczymy oceny" }).click();
+  await naMiejscu(page, /\/kino\/metody/, "Metody i wiarygodność");
+});
+
+test("kino: Laboratorium (stół reliefowy) z wynikiem, walidacją i błędem API", async ({ page }) => {
+  await page.goto("/kino?intro=0");
+  await naglowekKina(page)
+    .getByRole("link", { name: /Laboratorium/ })
+    .click();
+  await naMiejscu(page, /\/kino\/laboratorium$/, "Laboratorium");
+  await expect(page.getByTestId("formularz-strategii")).toHaveAttribute("data-gotowy", "tak");
+  await expect(page.locator("[data-kino-relief]")).toBeVisible();
+  await zapiszTekst(page, "kino-laboratorium-pusty");
+
+  // walidacja zatrzymuje błędne dane przed API
+  await page.getByLabel("Przecięcie EMA").check();
+  await page.getByLabel("EMA szybka").fill("60");
+  await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  await expect(page.getByText("Okres wolnej EMA musi być większy niż szybkiej.")).toBeVisible();
+  expect((await zadaniaApi()).filter((z) => z.metoda === "POST")).toHaveLength(0);
+
+  // wynik: te same liczby co dotychczasowe Laboratorium
+  await page.getByLabel("EMA szybka").fill("20");
+  await page.getByLabel("Stały SL (%), opcjonalnie").fill("5");
+  await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  const kafle = page.getByTestId("wyniki-testu").getByTestId("kafel-metryki");
+  await expect(kafle).toHaveCount(8);
+  await expect(kafle.nth(0)).toContainText("−56,8%");
+  await expect(kafle.nth(0)).toContainText("kup i trzymaj: −54,0%");
+  await expect(page.locator(".kino-relief")).toContainText("Strategia: 4 315,44 USDT");
+  const zadanie = (await zadaniaApi()).find((z) => z.metoda === "POST");
+  expect(zadanie?.cialo).toMatchObject({
+    asset_id: BTC,
+    strategy: { type: "ema_cross", fast: 20, slow: 50, stop_loss: 0.05, take_profit: null },
+  });
+  await zapiszTekst(page, "kino-laboratorium-wynik");
+
+  // błąd API: komunikat w miejscu wyniku
+  await scenariusz("backtest-zajety");
+  await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  await expect(page.locator('[data-stan="blad"]')).toContainText(
+    "Test na historii: Usługa chwilowo niedostępna",
+  );
+  await zapiszTekst(page, "kino-laboratorium-blad");
+});
+
+test("kino: Metody (stacja kalibracji): źródło, agent, tabele, przyrząd", async ({ page }) => {
+  await page.goto("/kino?intro=0");
+  await naglowekKina(page)
+    .getByRole("link", { name: /Metody i wiarygodność/ })
+    .click();
+  await naMiejscu(page, /\/kino\/metody$/, "Metody i wiarygodność");
+  await expect(page.getByTestId("zdanie-odpowiedz")).toContainText(
+    "Agenci z wynikiem Briera lepszym niż prosta częstość z historii: 0 z 4",
+  );
+  const przyrzad = page.getByTestId("przyrzad-stacji");
+  await expect(przyrzad.locator(".stacja__tor")).toHaveCount(5);
+  await expect(przyrzad.locator(".stacja__wynik--lepszy")).toHaveCount(0);
+  await expect(page.getByTestId("tabela-metod").locator("tbody tr")).toHaveCount(7);
+  await expect(page.getByTestId("wykres-kalibracji").locator("svg")).toBeVisible();
+  await expect(page.getByTestId("wykres-briera").locator("svg")).toBeVisible();
+  await page.getByText("Pokaż dane (tabela koszyków)").click();
+  await expect(page.getByRole("columnheader", { name: "Odsetek wzrostów" })).toBeVisible();
+
+  await page
+    .getByTestId("wybor-agenta")
+    .getByRole("link", { name: "Model ML", exact: true })
+    .click();
+  await expect(page).toHaveURL(/agent=ml_forecaster/);
+  await expect(page.getByRole("heading", { name: "Brier w czasie: Model ML" })).toBeVisible();
+
+  await page.getByRole("link", { name: "prognozy rozliczone na żywo" }).click();
+  await expect(page.getByTestId("zdanie-odpowiedz")).toContainText("2 z 4", PRZEJSCIE);
+  await expect(przyrzad.locator(".stacja__wynik--lepszy")).toHaveCount(2);
+  await expect(page.getByRole("heading", { name: "Jak liczymy oceny" })).toBeVisible();
+  await zapiszTekst(page, "kino-metody");
+});
+
+test("kino: 404 w scenie i stany braku danych", async ({ page }) => {
+  await page.goto("/kino/aktywa/00000000-0000-0000-0000-000000000000");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Nie ma takiej strony");
+  await zapiszTekst(page, "kino-404");
+  await scenariusz("braki");
+  await page.goto("/kino?intro=0");
+  await expect(page.getByTestId("gran-zmian")).toContainText(
+    "Pary bez danych o zmianie 24 h (poza wykresem): 1.",
+  );
+  await expect(page.getByTestId("karta-kierunek")).toContainText("brak danych o zmianie: 1");
+  await zapiszTekst(page, "kino-braki-przeglad");
+  await scenariusz("blad");
+  await page.goto("/kino?intro=0");
+  await expect(page.getByText("Usługa chwilowo niedostępna")).toBeVisible();
+  await zapiszTekst(page, "kino-blad");
+});

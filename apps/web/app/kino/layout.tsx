@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { BanerPorady } from "@/components/BanerPorady";
 import { Scena } from "@/components/kino/Scena";
 import { Stopka } from "@/components/Stopka";
 import "./kino.css";
@@ -10,8 +9,7 @@ import "./kino.css";
 // (MiejsceSceny).
 export default function UkladKina({ children }: { children: ReactNode }) {
   return (
-    <Scena baner={<BanerPorady />} stopka={<Stopka />}>
-      {children}
-    </Scena>
+    // baner porady: ten z głównego układu (nad <main>), jeden na stronie
+    <Scena stopka={<Stopka />}>{children}</Scena>
   );
 }
