@@ -58,6 +58,9 @@ trading bot with gradually increasing autonomy.
 > “why?”, Google sign-in with the account and the new dashboard views are done (G8p2, G6p2
 > and G12p2 passed 07.12.2026); the staging deployment keeps sign-in and AI off until the
 > owner adds the Google and Anthropic keys (`docs/runbooks/logowanie-i-ai-staging.md`).
+> Since 07.12.2026 the dashboard is the cinematic “Grań” scene (ADR-0010, stage E12d, gate
+> G12p3 passed): the same addresses, data only from the API, a fallback without WebGL,
+> reduced motion and a phone layout; G12p, G12p2 and G6p2 pass again on the new routes.
 > Next stage: **E10** (G10p: CI part green, one evaluation on the real model with the
 > owner's key still to run).
 > Every stage ends with

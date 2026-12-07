@@ -405,7 +405,6 @@ export function Scena({ children, stopka }: { children: ReactNode; stopka: React
     let pokazanyEtap = "";
     let czasRuchu = 0;
     let pokazanySpokoj: boolean | null = null;
-    let pokazanySzkielet: Element | null = null;
     const oznacz = () => {
       const k = korzen.current;
       if (!k) return;
@@ -417,18 +416,6 @@ export function Scena({ children, stopka }: { children: ReactNode; stopka: React
         pokazanySpokoj = spokojnie;
         k.dataset.kinoSpokoj = spokojnie ? "1" : "0";
       }
-      // szkielet ładowania (loading.tsx) zastępuje starą treść już w odlocie (router.push bez
-      // przewinięcia): raz na pojawienie się szkieletu wracamy na górę strony, żeby był
-      // widoczny od nagłówka, z banerem porady (jak przy zwykłym przejściu w Next)
-      const szkielet = k.querySelector(".kino-ladowanie");
-      if (
-        szkielet &&
-        szkielet !== pokazanySzkielet &&
-        !window.location.hash &&
-        window.scrollY !== 0
-      )
-        window.scrollTo({ top: 0, behavior: "instant" });
-      pokazanySzkielet = szkielet;
     };
 
     const klatka = (t: number) => {

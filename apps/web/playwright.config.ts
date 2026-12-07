@@ -35,6 +35,8 @@ export default defineConfig({
     timezoneId: "America/Los_Angeles", // czasy mają być w UTC niezależnie od strefy przeglądarki
     viewport: { width: 1440, height: 900 },
     trace: "off",
+    // zrzut ekranu przy błędzie (do artefaktu bramki w CI razem z error-context.md)
+    screenshot: "only-on-failure",
   },
   projects: [
     {
