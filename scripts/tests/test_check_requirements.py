@@ -170,4 +170,3 @@ def test_loose_gate_names_in_tests_table_are_ignored() -> None:
     rows = cr.gate_rows(TESTS + "| G4a2   | E4   | x |\n| G4p2   | E4   | x |\n")
     assert ("G4p2", "E4") in rows
     assert all(g != "G4a2" for g, _ in rows)
-
