@@ -143,32 +143,20 @@ test("ładowanie: szkielet z aria-busy, zanim przyjdą dane", async ({ page }) =
   await expect(page.getByTestId("tabela-przegladu")).toBeVisible({ timeout: 15_000 });
 });
 
-test("ładowanie aktywa przy wolnym API: pobranie z wyprzedzeniem nie czeka na API", async ({
+test("ładowanie aktywa przy wolnym API: szkielet po kliknięciu widocznego odnośnika", async ({
   page,
 }) => {
   // E12d, PR #238: `generateMetadata` strony aktywa czekało na API, więc przy wolnym API
-  // wstępne pobranie trasy (razem ze szkieletem) wisiało do odpowiedzi API, a przejście do
-  // aktywa pokazywało scenę bez szkieletu. Tytuł czeka teraz najwyżej 300 ms.
+  // wstępne pobranie trasy (razem ze szkieletem) wisiało do odpowiedzi API (atrapa: 12 s),
+  // a przejście do aktywa pokazywało scenę bez szkieletu. Tytuł czeka teraz najwyżej 300 ms.
+  // Test sprawdza to, co widzi użytkownik: odnośnik jest na ekranie 4 s przy wolnym API, potem
+  // kliknięcie. Bez poprawki szkieletu nie ma (sprawdzone lokalnie).
   await scenariusz("dane");
   await page.goto("/?intro=0");
   await scenariusz("wolno");
   const btc = page.getByTestId("tabela-przegladu").getByRole("link", { name: /^BTC/ });
-  const pobranie = page.waitForResponse(
-    (r) =>
-      r.url().includes(`/aktywa/${BTC}`) &&
-      !!r.request().headers()["next-router-prefetch"] &&
-      r.request().headers()["next-router-segment-prefetch"] !== "/_tree",
-    { timeout: 5_000 },
-  );
   await btc.scrollIntoViewIfNeeded();
-  const odp = await pobranie;
-  // nagłówki przychodzą od razu, wisiała treść (szkielet); bez poprawki kończy się po 12 s
-  await Promise.race([
-    odp.finished(),
-    new Promise((_, blad) => {
-      setTimeout(() => blad(new Error("pobranie trasy aktywa czeka na API")), 3_000);
-    }),
-  ]);
+  await page.waitForTimeout(4_000);
   await btc.click();
   await expect(page.locator('[data-stan="ladowanie"]').first()).toBeVisible({ timeout: 2_000 });
   await scenariusz("dane");
