@@ -194,6 +194,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assets/{asset_id}/narrative": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Narracja i kontrargument do oceny aktywa
+         * @description Opis ostatniej oceny aktywa (Narrator) i najmocniejszy kontrargument (Adwokat diabła),
+         *     z odnośnikami do dowodów agentów. Tekst modelu językowego albo szablonu platformy (pole
+         *     `source`), sprawdzony walidatorem liczb i nazw aktywów.
+         *
+         *     Wyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        get: operations["getNarrative"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/backtests": {
         parameters: {
             query?: never;
@@ -555,6 +579,45 @@ export interface components {
             symbol: string;
         };
         /**
+         * AssetNarrative
+         * @description Narrator i Adwokat diabła do oceny aktywa (rozszerzenie 07.12.2026, ADR-0009 pkt 6).
+         */
+        AssetNarrative: {
+            /**
+             * As Of
+             * Format: date-time
+             * @description chwila opisanej oceny
+             */
+            as_of: string;
+            /**
+             * Assessment Id
+             * Format: uuid
+             */
+            assessment_id: string;
+            /**
+             * Asset
+             * @example BTC
+             */
+            asset: string;
+            counterpoint: components["schemas"]["CounterpointBlock"] | null;
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /**
+             * Horizon
+             * @enum {string}
+             */
+            horizon: "1h" | "4h" | "1d" | "7d";
+            narrative: components["schemas"]["NarrativeBlock"];
+            /**
+             * Note
+             * @description skąd pochodzi tekst i jak jest sprawdzany
+             */
+            note: string;
+        };
+        /**
          * Backtest
          * @description Wynik backtestu: przebieg strategii i kup-i-trzymaj z tymi samymi kosztami.
          */
@@ -884,6 +947,41 @@ export interface components {
              * @default 0.001
              */
             taker_fee: number;
+        };
+        /** CounterpointBlock */
+        CounterpointBlock: {
+            content: components["schemas"]["CounterpointContent"];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /**
+             * Model
+             * @description identyfikator modelu albo `szablon`
+             */
+            model: string;
+            /**
+             * Prompt
+             * @description rola i wersja promptu, np. narrator/v1
+             */
+            prompt: string;
+            /**
+             * Source
+             * @description llm: tekst modelu językowego po walidatorze liczb i nazw aktywów; template: szablon platformy (model wyłączony, niedostępny albo tekst odrzucony)
+             * @enum {string}
+             */
+            source: "llm" | "template";
+        };
+        /** CounterpointContent */
+        CounterpointContent: {
+            /** Argument */
+            argument: string;
+            /**
+             * Evidence
+             * @description dowody agentów
+             */
+            evidence: string[];
         };
         /** Disagreement */
         Disagreement: {
@@ -1216,6 +1314,56 @@ export interface components {
             n: number;
             /** Pinball */
             pinball: number | null;
+        };
+        /** NarrativeBlock */
+        NarrativeBlock: {
+            content: components["schemas"]["NarrativeContent"];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /**
+             * Model
+             * @description identyfikator modelu albo `szablon`
+             */
+            model: string;
+            /**
+             * Prompt
+             * @description rola i wersja promptu, np. narrator/v1
+             */
+            prompt: string;
+            /**
+             * Source
+             * @description llm: tekst modelu językowego po walidatorze liczb i nazw aktywów; template: szablon platformy (model wyłączony, niedostępny albo tekst odrzucony)
+             * @enum {string}
+             */
+            source: "llm" | "template";
+        };
+        /** NarrativeContent */
+        NarrativeContent: {
+            /** Confidence Text */
+            confidence_text: string;
+            /** Drivers */
+            drivers: components["schemas"]["NarrativeDriver"][];
+            /** Headline */
+            headline: string;
+            /** Invalidation */
+            invalidation: string;
+            /** Risks */
+            risks: string[];
+            /** Summary */
+            summary: string;
+        };
+        /** NarrativeDriver */
+        NarrativeDriver: {
+            /**
+             * Evidence
+             * @description dowody agentów
+             */
+            evidence: string[];
+            /** Text */
+            text: string;
         };
         /**
          * OverviewAssessment
@@ -1930,6 +2078,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Indicators"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getNarrative: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description publiczny identyfikator aktywa */
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetNarrative"];
                 };
             };
             /** @description Nie znaleziono */

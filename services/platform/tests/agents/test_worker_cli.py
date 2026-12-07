@@ -115,6 +115,24 @@ def test_worker_passes_agent_set_to_assessment_job() -> None:
     assert "expected_agents=list(agent_set.expected())," in source
 
 
+def test_worker_wires_background_narrations(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Okablowanie narracji (rozszerzenie 07.12.2026): worker zleca narrację przez kolejkę
+    w tle (nie wywołuje modelu w pętli), zamyka ją przy wyjściu; konstrukcja bez klucza LLM
+    nie łączy się z bazą ani z Valkey (szablony)."""
+    source = Path(worker_cli.__file__).read_text("utf-8")
+    assert "narrations=narrations.submit," in source
+    assert "narrations.close()" in source
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    runner = worker_cli.narration_runner(
+        "postgresql://nikt@127.0.0.1:1/brak", "redis://127.0.0.1:1"
+    )
+    try:
+        assert runner.saved == 0
+        assert runner.errors == 0
+    finally:
+        runner.close()
+
+
 class _Sink:
     def __init__(self) -> None:
         self.saved: list[Any] = []

@@ -565,3 +565,68 @@ def test_assessment_reader_has_statement_timeout_without_retry(
     elapsed = time.monotonic() - started
     assert 4.5 < elapsed < 7.5, elapsed  # jeden limit 5 s, bez drugiej próby
     reader.close()
+
+
+def test_worker_narrates_assessment_with_worker_account(
+    loaded: str, agent_params: AgentParams
+) -> None:
+    """Rozszerzenie 07.12.2026 (G10p, ADR-0009 pkt 6): po zapisanej ocenie worker zleca
+    narrację; zadanie kontem `goatcash_worker` (prawdziwa lista uprawnień: ocena, dowody,
+    `narratives`) zapisuje narrację i kontrargument (bez klucza LLM: szablony z powodem),
+    drugie zlecenie tej samej oceny nic nie dodaje, a odczyt dla API daje odpowiedź zgodną
+    ze schematem, z odnośnikami do dowodów tej oceny."""
+    from goatcash.agents.api import PostgresAnalysisReader  # noqa: PLC0415
+    from goatcash.http_api.narrative import build, problems  # noqa: PLC0415
+    from goatcash.llm.api import (  # noqa: PLC0415
+        Gateway,
+        MemoryGuard,
+        NarrationJob,
+        Narrator,
+        PostgresNarrativeStore,
+        load_config,
+        universe_validator,
+    )
+
+    first, _ = _bounds()
+    t = first - first % DAY + 69 * DAY
+    worker = _worker(loaded, t + H, agent_params, FUSION)
+    store = PostgresNarrativeStore(lambda: _conn(loaded))
+    job = NarrationJob(
+        narrator=Narrator(Gateway(None, load_config(), MemoryGuard()), universe_validator()),
+        store=store,
+        assessments=PostgresAssessmentReader(lambda: _conn(loaded)),
+        evidence=PostgresAnalysisReader(lambda: _conn(loaded)).latest_evidence,
+        names={"BTC": "Bitcoin", "ETH": "Ethereum", "SOL": "Solana"},
+        clock=lambda: _dt(t + H),
+    )
+    worker.narrations = job.run
+    for p in PAIRS:
+        worker.on_features_ready(_ready(p, t))
+    assert worker.stats.assessments == len(PAIRS)
+    assert worker.stats.narrations == len(PAIRS)
+    rows = _admin(
+        loaded,
+        "SELECT role, source, model, fallback_reason IS NOT NULL, cost_micro_usd "
+        "FROM narratives ORDER BY assessment_id, role",
+    )
+    assert len(rows) == 2 * len(PAIRS)
+    assert {r[0] for r in rows} == {"narrator", "advocate"}
+    assert {(r[1], r[2], r[3], r[4]) for r in rows} == {("template", "szablon", True, 0)}
+    assert job.run("BTC") == 0  # ta sama ocena: bez drugiej narracji
+    assert _admin(loaded, "SELECT count(*) FROM narratives") == [(2 * len(PAIRS),)]
+
+    since = _dt(t - H)
+    read = PostgresNarrativeStore(lambda: _conn(loaded)).latest("BTC", "1d", since=since)
+    assert sorted(r.role for r in read) == ["advocate", "narrator"]
+    assert [p for r in read for p in problems("BTC", "USDT", r)] == []
+    out = build("BTC", read)
+    assert out is not None
+    assessment = PostgresAssessmentReader(lambda: _conn(loaded)).latest("BTC", "1d", since=since)
+    assert assessment is not None
+    assert str(out.assessment_id) == assessment.body["assessment_id"]
+    ids = {str(x) for x in assessment.body["evidence_ids"]}
+    linked = {str(e) for d in out.narrative.content.drivers for e in d.evidence}
+    assert linked
+    assert linked <= ids
+    assert out.counterpoint is not None
+    assert {str(e) for e in out.counterpoint.content.evidence} <= ids

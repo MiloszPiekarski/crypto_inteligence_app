@@ -6,6 +6,10 @@ requires-python = ">=3.12,<3.13"
 license = "AGPL-3.0-only"
 dependencies = [
     "alembic>=1.16",
+    # Rozszerzenie 07.12.2026 (ADR-0009 pkt 2): oficjalne SDK Anthropic za własnym interfejsem
+    # dostawcy (`goatcash.llm`); wersja 2.12.0 z 20.11.2026 (2.13.0 i nowsze są młodsze niż
+    # 2 tygodnie w chwili dodania). Górna granica: zmiana SDK to świadoma zmiana z testem.
+    "anthropic>=2.12.0,<2.13",
     # E4: adaptery giełd (OKX, Bybit) przez ccxt; wersja z 4.11.2026, przypięta dokładnie,
     # bo ccxt wydaje kilka wersji w tygodniu, a adaptery zależą od jego API niejawnego.
     "ccxt==4.5.92",

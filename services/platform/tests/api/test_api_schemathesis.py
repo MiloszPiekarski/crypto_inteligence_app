@@ -28,6 +28,7 @@ from api_data import (
     backtest_data,
     clock,
     conformance_schema,
+    narratives,
     reader,
     validate,
 )
@@ -42,6 +43,7 @@ APP = create_app(
     analysis_reader=analysis(),
     assessment_reader=assessments(),
     backtest_data=backtest_data(),
+    narrative_reader=narratives(),
     clock=clock,
     verifier=ad.verifier(ad.JwksSource([KEYS])),
     accounts=ACCOUNTS,
@@ -67,6 +69,8 @@ E6_ACCOUNT = {
     "putStrategy",
     "deleteStrategy",
 }
+# Rozszerzenie 07.12.2026 (G10p): narracja i kontrargument do oceny.
+E10_EXTENSION = {"getNarrative"}
 ALL = (
     E6_OPERATIONS
     | E7_OPERATIONS
@@ -75,6 +79,7 @@ ALL = (
     | E12_OPERATIONS
     | E8_EXTENSION
     | E6_ACCOUNT
+    | E10_EXTENSION
 )
 schema = conformance_schema(APP)
 

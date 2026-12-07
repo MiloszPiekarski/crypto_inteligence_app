@@ -59,7 +59,8 @@ właściciel doda klucz.
    `summary`, `drivers[]` z identyfikatorami dowodów, `risks[]`, `invalidation`,
    `confidence_text`); Adwokat: najmocniejszy kontrargument z odwołaniem do dowodów.
    Generowanie w workerze **po `assessment.updated`**, nie na wejście użytkownika: co 4 h
-   (pełne godziny podzielne przez 4 UTC) albo gdy zmienił się poziom ryzyka lub strona oceny;
+   (od ostatniej opisanej oceny; „Zmiany”, pkt 10) albo gdy zmienił się poziom ryzyka lub
+   strona oceny;
    wynik w tabeli `narratives` i w cache, API tylko odczytuje.
 7. **Czat „Zapytaj rynek”:** tylko dla zalogowanych; agent z **narzędziami tylko do
    odczytu** przez `goatcash.<moduł>.api` (ocena, dowody, cechy, metryki Ledgera, SHAP,
@@ -97,6 +98,72 @@ właściciel doda klucz.
     workflow_dispatch) z raportem kosztu, dowód mixed jak G8p.
 15. **Telemetria:** bez Langfuse (produkt); koszt, opóźnienie, wersja promptu i wynik
     walidatora w logach strukturalnych i licznikach Valkey.
+
+## Zmiany
+
+- **07.12.2026 (część C: Narrator i Adwokat diabła; decyzja asystenta, zgoda ogólna
+  właściciela 07.12.2026, do zmiany przez właściciela):**
+  1. **Dane dla modelu bez daty i godziny oceny** i bez identyfikatorów UUID (odnośniki
+     `D1`…`Dn` zamieniane na dowody po walidacji). Uzasadnienie: cyfry daty byłyby
+     „faktami”, którymi model mógłby uzasadnić dowolną liczbę w tekście; chwilę oceny
+     pokazuje panel obok tekstu.
+  2. **Fakty dowodów tylko liczbowe i identyfikatory** (`^[a-z][a-z0-9_.-]{0,39}$`); inne
+     napisy z faktów nie trafiają do modelu ani do zbioru dozwolonych liczb. Uzasadnienie:
+     test ataków znalazł, że liczba w napisie z faktu (np. wstrzyknięty tekst) stawała się
+     „dozwolonym faktem” walidatora.
+  3. **Samo „0” w tekście wymaga dokładnego zera w danych** (nie zaokrąglenia małej
+     wartości). Uzasadnienie: „0% szans” przechodziło przez zaokrąglenie 0,3 do 0.
+  4. **Kontrola wycieku instrukcji:** odpowiedź z fragmentem instrukcji systemowej
+     dowolnej roli (5 kolejnych słów) jest odrzucana jak naruszenie walidatora.
+  5. **Odnośnik `D<n>` w tekście** (poza polem `evidence`) to naruszenie: użytkownik nie
+     widzi identyfikatorów dla modelu.
+  6. **Kontrola języka (G10p `llm-language`) obejmuje przykładowe odpowiedzi w promptach,
+     szablony i opublikowane teksty (walidator), nie instrukcje promptów:** instrukcje są
+     skierowane do modelu, użytkownik ich nie widzi, a zawierają zakazy („nie pisz »kup«”),
+     więc słownik E9 musiałby je odrzucić.
+  7. **Zbiory wzorcowe ewaluacji są syntetyczne:** prawdziwy kod oceny E9
+     (`build_assessment`) na dowodach losowanych z rozkładów (20 aktywów uniwersum, fuzja
+     i reguła awaryjna, brak agentów, skrajne p), odpowiedzi atrapy budowane z danych
+     żądania. Ograniczenie: walidator sprawdza liczby, nazwy aktywów, słowa decyzyjne,
+     zwroty pewności i odnośniki, ale nie prawdziwość opisów jakościowych („trend
+     słabnie”); ocenia je dopiero uruchomienie na prawdziwym modelu (dowód mixed).
+  8. **Bez klucza narracje powstają z szablonów** (`source = template`, powód zapisany),
+     więc panel pokazuje opis oceny od pierwszego wdrożenia; zadanie narracji działa w osobnym
+     wątku workera (pętla zdarzeń nie czeka na model), aktywo najwyżej raz w kolejce.
+- **07.12.2026 (część C po niezależnej recenzji warstwy LLM,
+  `docs/recenzje/rozszerzenie-recenzja-llm.md`; decyzja asystenta, zgoda ogólna właściciela
+  07.12.2026):**
+  - **(9)** **Walidator liczb ściślejszy:** cyfry w słowie są nazwą tylko wtedy, gdy całe słowo
+    jest nazwą z danych (klucz albo identyfikator, np. `ret_1d`) albo zapisem modelu z
+    nawiasem (`GARCH(1,1)`); liczby w nawiasie, sklejone z literą (`USDT250000`), po znaku
+    przy literze (`BTC-73%`) i obie granice zakresu (`24–500%`) są sprawdzane.
+    Przeliczenie „ułamek → procent” (×100) tylko dla wartości 0 < |x| < 1 i tylko z „%” w
+    tekście, bez dzielenia przez 100 (stała „1” z „1 dzień” dawała „100%”). „9 900” to
+    tylko 9900 (nie dwie liczby). Liczby słownie, mnożniki („dziesięciokrotnie”, „podwoi”,
+    „10x”), skróty wielkości („mln”, „5k”) i zapis wykładniczy są naruszeniem (model pisze
+    liczby cyframi). Symbole aktywów małymi literami („eth”) są rozpoznawane, poza
+    symbolami, które są zwykłymi słowami (LINK, DOT, NEAR…), są synonimy nazw (Ether,
+    Cosmos), a skrót wielkimi literami spoza uniwersum i spoza listy znanych skrótów
+    (PEPE, SHIB) jest naruszeniem. Więcej zwrotów pewności („zagwarantowany”, „pewny”,
+    „bez wątpienia”, „murowany”). Ograniczenie jawne: walidator nadal nie ocenia, czy
+    liczba z danych opisuje właściwą wielkość („wzrośnie o 56,4%” z szansy 56,4%), ani
+    nazw aktywów spoza uniwersum pisanych małymi literami.
+  - **(10)** **Narracja co 4 h od ostatniej opisanej oceny** (nie „pełna godzina podzielna przez
+    4”), a API pokazuje zapisaną narrację, dopóki ta sama reguła (`due`) nie wymaga nowej:
+    ocena sprzed najwyżej 4 h z tym samym ryzykiem i stroną. Uzasadnienie: dawna reguła z
+    oknem API 2 h dawała 404 przez połowę czasu, a zgubiona ocena z takiej godziny
+    wstrzymywała narrację na 4 h.
+  - **(11)** **API ponownie sprawdza zapisany tekst** (aktywa, nieznane skróty, kontrola języka E9,
+    zwroty pewności, liczby słownie, odnośniki w tekście) i odnośniki do dowodów opisanej
+    oceny, jak komunikaty oceny E9; naruszenie = 404 i błąd w logu. Liczby sprawdza
+    walidator przed zapisem (API nie ma danych dowodów starszej oceny).
+  - **(12)** **Ewaluacja liczy liczby także niezależną, ściślejszą kontrolą**
+    (`tests/llm/strict_numbers.py`, bez kodu `goatcash.llm`): kryterium „0 niezgodnych
+    liczb” liczone tym samym walidatorem, który decyduje o publikacji, byłoby spełnione z
+    definicji. Atrapa dostaje mutacje z obejściami z recenzji.
+  - **(13)** **Rezerwacja budżetu na każde żądanie HTTP próby:** SDK ponawia do 2 razy, więc bramka
+    rezerwuje 3 × najgorszy przypadek, z długością schematu wyjścia; błąd dostawcy
+    zostawia całą rezerwację jako koszt, sukces rozlicza koszt z odpowiedzi.
 
 ## Rozważane alternatywy
 

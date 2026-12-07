@@ -22,3 +22,4 @@ nagłówka: kiedy, źródło i co z ustaleniami zrobiono.
 | [E11-audyt-2.md](E11-audyt-2.md)                                   | drugi audyt całego E11 po zamknięciu (prośba właściciela)               |
 | [rozszerzenie-recenzja-bramek.md](rozszerzenie-recenzja-bramek.md) | kontrola bramek rozszerzenia 07.12.2026 (G8p2, G6p2, G10p, G12p2)       |
 | [rozszerzenie-recenzja-kont.md](rozszerzenie-recenzja-kont.md)     | logowanie, JWT, konto i limity (G6p2, część B), DO POPRAWY → poprawione |
+| [rozszerzenie-recenzja-llm.md](rozszerzenie-recenzja-llm.md)       | warstwa LLM, Narrator i Adwokat (G10p, część C), 9 ustaleń → poprawione |

@@ -66,6 +66,7 @@ EXPECTED_TABLES = {
         "feature_values",
         "forecast_outcomes",
         "instruments",
+        "narratives",
     },
 }
 
