@@ -21,7 +21,8 @@ MIN_STATES = 18
 
 
 def listed(readme: str) -> list[str]:
-    return re.findall(r"\| `([a-z0-9-]+\.png)` \|", readme)
+    """Pliki z kolumny tabeli; Prettier wyrównuje kolumny spacjami, więc ich liczba jest dowolna."""
+    return re.findall(r"\|\s*`([a-z0-9-]+\.png)`\s*\|", readme)
 
 
 def main() -> int:
