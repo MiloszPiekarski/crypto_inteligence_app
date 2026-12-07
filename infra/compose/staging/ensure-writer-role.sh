@@ -17,7 +17,18 @@
 #     użytkowników (profil, obserwowane, zapisane strategie) i usunięcie konta (DELETE wiersza
 #     `"user"`; kaskada kluczy obcych działa z prawami właściciela tabel, więc konto nie
 #     potrzebuje praw do sesji i kont OAuth). Osobne konto od `goatcash_api` (tylko odczyt
-#     danych rynkowych): przejęcie zapytań rynkowych nie daje dostępu do danych kont.
+#     danych rynkowych): wstrzyknięcie SQL w zapytaniach rynkowych (połączenie goatcash_api)
+#     nie daje dostępu do danych kont. Nie chroni przed przejęciem całego procesu api, który
+#     ma hasła obu kont (recenzja wdrożenia logowania, R11).
+#   goatcash_panel (proces web, logowanie Google przez Better Auth, rozszerzenie 07.12.2026,
+#     G6p2): tylko tabele Better Auth (`user`, `session`, `account`, `verification`, `jwks`),
+#     bez danych rynkowych, profili i strategii. Zastępuje rolę grupową goatcash_auth z v0001
+#     (bez członkostwa, #155). DELETE tylko tam, gdzie Better Auth usuwa wiersze panelu:
+#     sesja (wylogowanie, wygaśnięcie) i weryfikacja (stan OAuth po powrocie od Google);
+#     usunięcie konta robi API kontem goatcash_users. Kolumny Better Auth mają nazwy camelCase
+#     (lista kolumn skryptu ich nie przyjmuje), więc INSERT i UPDATE są na całych tabelach.
+#     Wystarczalność listy sprawdza scripts/auth_schema_drift.py (Better Auth na Postgresie
+#     tym kontem: użytkownik, konto OAuth, sesja, weryfikacja, klucze JWKS, podpis JWT).
 #
 # Lista: `tabela=PRAWO[(kolumna|kolumna)],...` (DELETE tylko na całej tabeli, tylko users); INSERT i UPDATE tylko na kolumnach, które kod
 # zapisuje (recenzja #165, M4): przejęty proces nie przepisze zapisanego dowodu razem ze skrótem
@@ -46,8 +57,8 @@
 # serwera i w pg_stat_statements (wzorzec ensure-api-role.sh, recenzje E6: W1 i I1).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-KIND="${1:?Użycie: ensure-writer-role.sh ingest|worker|users sha-<commit>}"
-TAG="${2:?Użycie: ensure-writer-role.sh ingest|worker|users sha-<commit>}"
+KIND="${1:?Użycie: ensure-writer-role.sh ingest|worker|users|panel sha-<commit>}"
+TAG="${2:?Użycie: ensure-writer-role.sh ingest|worker|users|panel sha-<commit>}"
 OUTBOX="event_outbox=SELECT,INSERT(event_id|type|schema_version|payload|occurred_at|correlation_id),UPDATE(published_at)"
 case "$KIND" in
   ingest)
@@ -85,7 +96,14 @@ case "$KIND" in
     GRANTS+=";user=SELECT(id),DELETE"
     GRANTS+=";assets=SELECT(asset_id|public_id)"
     ;;
-  *) echo "nieznane konto: $KIND (ingest, worker albo users)"; exit 1 ;;
+  panel)
+    GRANTS="user=SELECT,INSERT,UPDATE"
+    GRANTS+=";account=SELECT,INSERT,UPDATE"
+    GRANTS+=";session=SELECT,INSERT,UPDATE,DELETE"
+    GRANTS+=";verification=SELECT,INSERT,UPDATE,DELETE"
+    GRANTS+=";jwks=SELECT,INSERT"
+    ;;
+  *) echo "nieznane konto: $KIND (ingest, worker, users albo panel)"; exit 1 ;;
 esac
 ENV_FILE="./env/$KIND-db.env"
 PASS="$(sed -n 's/^PGPASSWORD=//p' "$ENV_FILE" | head -n 1)"
@@ -123,7 +141,8 @@ BEGIN
     IF EXISTS (
         SELECT FROM writer_grants g
         WHERE (g.spec !~ '^(SELECT|INSERT|UPDATE)(\([a-z0-9_|]+\))?$'
-               AND NOT (g.spec = 'DELETE' AND current_setting('goatcash.account') = 'goatcash_users'))
+               AND NOT (g.spec = 'DELETE'
+                        AND current_setting('goatcash.account') IN ('goatcash_users', 'goatcash_panel')))
            OR g.rel !~ '^[a-z_]+$'
            OR to_regclass(format('public.%I', g.rel)) IS NULL
            OR EXISTS (SELECT FROM unnest(g.cols) AS c (name)
@@ -131,7 +150,7 @@ BEGIN
                                         WHERE a.attrelid = format('public.%I', g.rel)::regclass
                                           AND a.attname = c.name AND NOT a.attisdropped))
     ) THEN
-        RAISE EXCEPTION 'lista uprawnień: tylko SELECT, INSERT, UPDATE (users także DELETE) na istniejących tabelach i kolumnach public';
+        RAISE EXCEPTION 'lista uprawnień: tylko SELECT, INSERT, UPDATE (users i panel także DELETE) na istniejących tabelach i kolumnach public';
     END IF;
 END $$;
 SELECT format('CREATE ROLE %I LOGIN', :'account')
@@ -199,7 +218,7 @@ BEGIN
           AND n.nspname NOT LIKE '\_timescaledb%' AND n.nspname NOT LIKE 'timescaledb\_%'
           AND CASE WHEN c.relkind NOT IN ('r', 'p', 'v', 'm', 'f') THEN false
                    ELSE has_table_privilege(me, c.oid, p.priv)
-                        -- DELETE z listy (tylko users) na całej tabeli, bez opcji GRANT
+                        -- DELETE z listy (tylko users i panel) na całej tabeli, bez opcji GRANT
                         AND NOT (n.nspname = 'public' AND p.priv = 'DELETE'
                                  AND pg_temp.writer_allowed(c.relname, 'DELETE', NULL)
                                  AND NOT has_table_privilege(me, c.oid,

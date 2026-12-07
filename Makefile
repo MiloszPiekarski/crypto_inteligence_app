@@ -284,8 +284,8 @@ auth-owner-test: ## require_owner: 0 IDOR na każdej operacji konta z OpenAPI, m
 auth-limits-test: ## Limity okna przesuwnego na prawdziwym Valkey: 429 z RateLimit-Policy, RateLimit, Retry-After (Docker; G6p2, F-11)
 	uv run pytest --no-cov -m db services/platform/tests/api/test_api_ratelimit.py
 
-auth-account-delete-test: ## Konto goatcash_users ze skryptu, 0 IDOR na Postgresie, usunięcie konta kasuje 100% danych (Docker; G6p2, F-10)
-	uv run pytest --no-cov -m db services/platform/tests/api/test_api_account_db.py
+auth-account-delete-test: ## Konta goatcash_users i goatcash_panel ze skryptu, 0 IDOR na Postgresie, usunięcie konta kasuje 100% danych (Docker; G6p2, F-10)
+	uv run pytest --no-cov -m db services/platform/tests/api/test_api_account_db.py services/platform/tests/api/test_panel_role_db.py
 
 auth-e2e-test: ## [E12c] Playwright logowania z atrapą OIDC (G6p2, F-10)
 	pnpm --filter @goatcash/web test lib/auth.test.ts lib/oidc.test.ts test/trasy-auth.test.ts
