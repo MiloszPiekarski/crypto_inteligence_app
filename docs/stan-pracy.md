@@ -20,8 +20,10 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 - **Sposób pracy:** `CLAUDE.md`, sekcja „Tryb ścieżki pracy” (sesja w chmurze, 1–3 PR-y
   na etap; od 04.12.2026 asystent sam scala Squash and merge przez API). Start etapu:
   `docs/start-nowej-rozmowy.md`.
-- **Teraz: rozszerzenie ścieżki pracy 07.12.2026: kod, wdrożenie i bramki G8p2, G6p2, G12p2
-  gotowe; G10p czeka na klucz właściciela** (sekcja „Rozszerzenie 07.12.2026” niżej). Wcześniej: **ścieżka pracy zakończona** (05.12.2026). E12b zakończony, **G12p zaliczona**
+- **Teraz: etap E12d, frontend kinowy „Grań” zastępuje panel** (ADR-0010, wiersz 15
+  tabeli „Kolejność prac”, sekcja „Frontend kinowy 07.12.2026” niżej). Przedtem
+  rozszerzenie ścieżki pracy 07.12.2026: kod, wdrożenie i bramki G8p2, G6p2, G12p2
+  gotowe; G10p czeka na klucz właściciela (sekcja „Rozszerzenie 07.12.2026” niżej). Wcześniej: **ścieżka pracy zakończona** (05.12.2026). E12b zakończony, **G12p zaliczona**
   (`docs/gates/G12p.passed.json`, typ `ci`: przebieg `ci.yml` 47566521898 na `main` `43e2727`,
   odświeżony 06.12.2026 po #208: przebieg 47638110737 na `e4a9f5b`;
   raport `docs/gates/G12p.md`). PR-y E12b: #193 (API dla panelu i panel), #195 (wdrożenie
@@ -51,6 +53,25 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   naszej stronie: Caddy dopisuje `no-transform` do `Cache-Control` panelu. Po wdrożeniu #208
   skryptu nie ma w HTML `/` i `/metody` przy przeglądarkowych nagłówkach ✅ (tabela
   w `docs/gates/G12p.md`, „Drugi audyt E12b”); test dymny `deploy-staging` pada, gdy wraca.
+
+## Frontend kinowy 07.12.2026: etap E12d (bramka G12p3)
+
+Decyzja właściciela 07.12.2026 (plan zamiany „Tak, akceptuję”, Z1–Z6, ADR-0010): scena
+„Grań” (`docs/frontend-kinowy/wizja.md`) zastępuje panel E12b i E12c pod tymi samymi
+adresami; API, dane, agenci, modele i backtesty bez zmian. Plan i PR-y:
+`docs/frontend-kinowy/plan-zamiany.md`; zasady dla każdej kolejnej zmiany w `apps/web`:
+`docs/frontend-kinowy/spojnosc.md` (odnośnik w `CLAUDE.md`, prośba właściciela 07.12.2026).
+
+- **PR 1 (dokumentacja i bramka):** ADR-0010, roadmapa (wiersz 15, decyzje K1–K4, karta E12
+  „Frontend kinowy 07.12.2026: E12d”), `testy.md` 3a (G12p3), F-44, `gates/G12p3.yaml`
+  z celami czerwonymi w `gate-next`, `requirements.yaml` (E12d: G12p, G12p2),
+  `gate_guard` (etykiety E<nr> z fazą a–d) z niezależną recenzją
+  (`docs/recenzje/E12d-recenzja-bramki.md`). Etykieta PR: `E12c` (decyzja K2).
+- **PR 2 (zamiana):** kod sceny z gałęzi `claude/frontend-kinowy` (e2e kina, test spójności,
+  widoki rozszerzenia w scenie gotowe lokalnie), przeniesienie tras, `/kino/*` → 308, cele
+  G12p3 zamienione na prawdziwe testy, G12p i G12p2 na nowych trasach, zrzuty
+  w `docs/praca/gui/kino/`.
+- **PR 3 (dowód):** `G12p3.passed.json`, odświeżone G12p i G12p2, raport, README, praca.
 
 ## Rozszerzenie 07.12.2026: AI na pokaz i logowanie
 

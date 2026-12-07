@@ -435,6 +435,18 @@ functional:
     source: doprecyzowanie
     accepted: 2026-12-07
     note: roadmapa E12b ma widoki „Zapytaj rynek” i „Konto” w pełnym produkcie; zakres i stany z decyzji właściciela 07.12.2026 (E12c)
+  - id: F-44
+    stage: E12
+    title: Frontend kinowy „Grań” zastępuje panel (scena, przejścia, liczby sceny z API)
+    measure: Playwright sceny (z WebGL, bez WebGL, ograniczony ruch, telefon 390×844), porównanie liczb sceny z API, test spójności stron ze sceną
+    target: 100% scenariuszy zielonych; 0 rozbieżności liczb sceny i API; 100% stron panelu jako zakładki sceny; obrazy sceny ≤ 1 MB
+    gate: G12
+    track: praca
+    work_gate: G12p3
+    work_target: 100% scenariuszy Playwright sceny zielonych (z WebGL, bez WebGL, ograniczony ruch, 390 px); 0 rozbieżności liczb sceny i API; obrazy sceny ≤ 1 MB
+    source: doprecyzowanie
+    accepted: 2026-12-07
+    note: roadmapa E12 nie ma warstwy kinowej; zakres z decyzji właściciela 07.12.2026 (plan zamiany Z1–Z6, ADR-0010, etap E12d)
 
 # Przepisane z tabeli „Wymagania niefunkcjonalne (wyciąg)” roadmapy E2.
 non_functional:

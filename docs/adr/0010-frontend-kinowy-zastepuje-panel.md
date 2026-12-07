@@ -1,0 +1,74 @@
+# ADR-0010: Frontend kinowy „Grań” zastępuje panel
+
+- **Status:** przyjęta (decyzja właściciela 07.12.2026: wizja „Tak, akceptuję” 06.12.2026,
+  plan zamiany „Tak, akceptuję” 07.12.2026, decyzje Z1–Z6; szczegóły wykonania: decyzje
+  asystenta K1–K4 w roadmapie, zgoda ogólna właściciela 07.12.2026)
+- **Data:** 2026-12-07
+- **Etap:** E12d (bramka pracy G12p3)
+- **Źródło:** `docs/frontend-kinowy/wizja.md`, `docs/frontend-kinowy/plan-zamiany.md`,
+  `docs/frontend-kinowy/spojnosc.md`, roadmapa (wiersz 15 tabeli „Kolejność prac”, karta
+  E12, podsekcja „Frontend kinowy 07.12.2026: E12d”), `testy.md` sekcja 3a (G12p3)
+
+## Kontekst
+
+Panel E12b i E12c (makiety hi-fi E12a w Figmie, bramki G12p i G12p2 zaliczone) jest
+poprawny, ale wizualnie zwykły. Właściciel zlecił 06.12.2026 kinowy frontend premium:
+scena „Grań z danych” (ciemne studio, grań ze szkła i warstwic, przejścia z cząstek), złoto
+tylko jako akcent, bez maskotek i metafor na siłę. Warunki: tylko frontend (logika, API,
+dane, agenci, modele i backtesty bez zmian), nic nie może przestać działać, WCAG,
+klawiatura, ograniczony ruch, zapas bez WebGL, telefon, każda liczba z API.
+
+Kino powstało na gałęzi `claude/frontend-kinowy` pod `/kino/*` (kroki 1–4 w `wizja.md`):
+cztery widoki E12b i widoki rozszerzenia (SHAP, narracje, czat, generator, Konto), e2e,
+nagrania przelotu na komputerze i telefonie. Dwa panele naraz to podwójne utrzymanie
+i dwa zestawy testów.
+
+## Decyzja
+
+1. **Zamiana całkowita (Z1):** scena zastępuje widoki panelu pod tymi samymi adresami
+   (`/`, `/aktywa/[id]`, `/laboratorium`, `/metody`, `/zapytaj`, `/konto`); stare strony
+   usunięte (zostają w historii git); `/kino/*` → 308 na nowe adresy.
+2. **Etap E12d z bramką G12p3 (Z2):** osiem sprawdzeń (`gates/G12p3.yaml`): e2e sceny, bez
+   WebGL, ograniczony ruch, telefon, liczby sceny = liczby API, budżet zasobów, tokeny
+   sceny, spójność stron ze sceną. G12p i G12p2 przechodzą ponownie na nowych trasach (te
+   same cele `make` i asercje danych; zmienić wolno tylko sposób dojścia do widoku, każda
+   zmiana wypisana w raporcie G12p3).
+3. **Makiety (Z3), odstępstwo od roadmapy E12a/G12p („makiety w Figmie”):** do
+   `docs/praca/gui/kino/` trafiają zrzuty każdego widoku i stanu sceny (komputer
+   i telefon) i arkusze z nagrania; nowego pliku w Figmie nie ma. Hi-fi E12a zostają jako
+   zapis projektu; rozdział pracy o GUI opisuje drogę: makiety E12a → panel E12b → warstwa
+   kinowa E12d.
+4. **„Zapytaj rynek” i Konto (Z4):** zakładki sceny bez nowego miejsca w świecie, na
+   przygaszonym tle Panoramy.
+5. **Kolejność (Z5):** zamiana po domknięciu rozszerzenia 07.12.2026 (PR #234), żeby dwie
+   sesje nie zmieniały `apps/web` naraz.
+6. **Poza bramką (Z6):** pomiar 60 fps (CI bez GPU; pomiar lokalny w Chrome w raporcie,
+   bez ✅), Safari, Firefox i WebKit: ⏸ produkt.
+7. **Spójność kolejnych zmian (prośba właściciela 07.12.2026):** każda nowa albo zmieniona
+   funkcja w `apps/web` według `docs/frontend-kinowy/spojnosc.md` (odnośnik w `CLAUDE.md`);
+   pilnuje tego test `apps/web/test/spojnosc-kina.test.ts` (sprawdzenie `web-kino-spojnosc`
+   w G12p3).
+
+## Rozważane alternatywy
+
+| Opcja                                       | Za                                              | Przeciw                                                                        |
+| ------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| Zamiana całkowita (wybrana)                 | jeden panel, jeden zestaw testów, spójny wygląd | trzeba przejść G12p i G12p2 ponownie; ryzyko dopasowania testów do kodu        |
+| Oba panele równolegle (`/` i `/kino`)       | zero ryzyka dla zaliczonego panelu              | podwójne utrzymanie, dwa zestawy testów, nowa funkcja musi powstać dwa razy    |
+| Tylko odświeżenie stylu panelu (bez sceny)  | mały PR, bez nowej bramki                       | nie spełnia briefu właściciela (scena, przejścia, kształty z danych)           |
+| Nowe makiety hi-fi w Figmie zamiast zrzutów | zgodność z literą G12p                          | makieta sceny z cząstkami w Figmie nie oddaje ruchu; zrzuty z e2e są prawdziwe |
+
+## Konsekwencje
+
+- Zyskujemy: wygląd premium bez zmian w danych i obliczeniach; jeden panel; zasady
+  spójności, które każda kolejna rozmowa widzi w `CLAUDE.md`.
+- Tracimy: zgodność zrzutów E12a z wyglądem panelu (opisana w pracy); czas na ponowne
+  przejście G12p i G12p2.
+- Ryzyka i łagodzenie: wydajność na słabych telefonach (przełącznik animacji, zapas bez
+  WebGL, pomiar lokalny w raporcie); dopasowanie testów E12b i E12c do kodu (asercje danych
+  bez zmian, każda zmiana w raporcie).
+- Wycofanie: revert commita squash PR zamiany; `deploy-staging` wdraża poprzedni panel; baza
+  i API bez zmian. Bramki G12p i G12p2 wracają do dowodów sprzed zamiany.
+- Sprawdzenie, że decyzja była dobra: G12p3, G12p i G12p2 zielone na `main` po zamianie;
+  test dymny z internetu na `app.goatcash.app`; obejrzenie przez właściciela na komputerze
+  i telefonie.

@@ -26,6 +26,11 @@ Zasady pracy:
 - Stan realizacji w `docs/dokumentacja/roadmapa.md` i `testy.md` oznaczamy na bieżąco
   (✅ tylko z dowodem: plik, przebieg CI, raport bramki; ⚠️ gdy dowodu brak;
   ⏸ odłożone do ścieżki produktu).
+- **Frontend (`apps/web`): każda nowa albo zmieniona funkcja według
+  `docs/frontend-kinowy/spojnosc.md`** (zakładka lub panel w scenie, wspólne klasy bez
+  własnych kolorów i animacji, stany, telefon, lista kontrolna w opisie PR); pilnuje tego
+  `apps/web/test/spojnosc-kina.test.ts` (od zamiany panelu na kino, E12d; prośba
+  właściciela 07.12.2026).
 - Sposób współpracy z asystentem: „Tryb ścieżki pracy” (teraz) i „Zasady współpracy”
   (pełne, po powrocie do produktu), sekcje niżej.
 
