@@ -545,6 +545,45 @@ def test_ci_builds_scans_and_signs_web_image() -> None:
         assert "if" not in step
         assert cast(dict[str, str], step["with"])["exit-code"] == "1"
         assert cast(dict[str, str], step["with"])["severity"] == "${{ matrix.severity }}"
+        env = cast(dict[str, str], step["env"])
+        assert env == {"TRIVY_SECRET_CONFIG": ".github/trivy-secret.yaml"}
+
+
+# Pliki SDK Anthropic, w których Trivy zgłosił `gcp-service-account` (docstring
+# `{"type": "service_account"}`; CI PR #229, commit 8cdd37e).
+_SDK = "/app/.venv/lib/python3.12/site-packages/anthropic/"
+_FALSE_POSITIVES = [
+    _SDK + "resources/beta/agents/__pycache__/agents.cpython-312.pyc",
+    _SDK + "resources/beta/agents/agents.py",
+    _SDK + "types/beta/agent_create_params.py",
+    _SDK + "types/beta/agent_update_params.py",
+    _SDK + "types/beta/beta_managed_agents_agent.py",
+    _SDK + "types/beta/beta_managed_agents_session_agent.py",
+    _SDK + "types/beta/beta_managed_agents_session_thread_agent.py",
+]
+
+
+def test_trivy_secret_allowlist_is_narrow() -> None:
+    cfg = yaml.safe_load((ROOT / ".github" / "trivy-secret.yaml").read_text(encoding="utf-8"))
+    # tylko wyjątki po ścieżce: bez wyłączania reguł, bez własnych reguł, bez wyjątku po treści
+    assert set(cfg) == {"allow-rules"}
+    rules = cast(list[dict[str, str]], cfg["allow-rules"])
+    assert len(rules) == 1
+    assert set(rules[0]) == {"id", "description", "path"}
+    path = re.compile(rules[0]["path"])
+    for p in _FALSE_POSITIVES:
+        assert path.search(p), p
+        assert path.search(p.lstrip("/")), p
+    for p in [
+        "/app/config/service-account.json",
+        "/app/.venv/lib/python3.12/site-packages/anthropic/credentials.json",
+        _SDK + "types/beta/agent_create_params.json",
+        _SDK + "types/beta/agent_create_params.py.bak",
+        "/app/.venv/lib/python3.12/site-packages/google/auth/agents.py",
+        "/app/x/app/.venv/lib/python3.12/site-packages/anthropic/types/beta/agents.py",
+        "/srv" + _SDK + "types/beta/agents.py",
+    ]:
+        assert not path.search(p), p
 
 
 def test_deploy_verifies_web_signature_and_smokes_panel() -> None:

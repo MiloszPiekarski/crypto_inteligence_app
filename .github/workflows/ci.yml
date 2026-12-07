@@ -203,6 +203,8 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
       - name: Trivy linux/amd64 (0 podatności ${{ matrix.severity }})
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_SECRET_CONFIG: .github/trivy-secret.yaml
         with:
           image-ref: goatcash-${{ matrix.service }}:scan
           severity: ${{ matrix.severity }}
@@ -223,6 +225,8 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}-arm64
       - name: Trivy linux/arm64 (0 podatności ${{ matrix.severity }})
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_SECRET_CONFIG: .github/trivy-secret.yaml
         with:
           image-ref: goatcash-${{ matrix.service }}:scan-arm64
           severity: ${{ matrix.severity }}
