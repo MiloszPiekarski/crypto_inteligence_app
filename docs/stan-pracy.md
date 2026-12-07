@@ -94,8 +94,10 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   kina w kontroli axe, CSP i języka tekstów, jeden baner porady z głównego układu, poprawka
   filtra z wyszukiwarki na Panoramie; e2e 116/116, Vitest 143/143, język tekstów 28/28;
   pełny przelot nagrany (komputer i telefon). Szczegóły: `wizja.md`, „Krok 4”.
-  **STOP: czeka na decyzję właściciela, co dalej z kinem (zostaje pod `/kino` czy plan
-  zamiany tras; zamiana wymaga wpisu w roadmapie i ponownego przejścia G12p).**
+  Właściciel 07.12.2026: „Tak, plan zamiany”. Plan: `docs/frontend-kinowy/plan-zamiany.md`
+  (etap `E12d`, bramka G12p3, ponowne G12p i G12p2 na nowych trasach, 3 PR-y, start po
+  domknięciu rozszerzenia 07.12.2026, decyzje Z1–Z6).
+  **STOP: czeka na akceptację planu (Z1–Z6) przez właściciela; nic na `main`.**
 - **E12b (ścieżka pracy): zakres pracy zakończony, G12p zaliczona 05.12.2026.** panel w `apps/web` (Next.js 16, po polsku,
   ciemny motyw) działa pod `https://app.goatcash.app` (#195, `deploy-staging` z weryfikacją
   podpisu obrazów `platform` i `web` i testem panelu z internetu): Przegląd rynku, Strona
