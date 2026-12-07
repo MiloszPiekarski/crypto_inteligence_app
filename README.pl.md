@@ -54,9 +54,12 @@ bot handlowy w trybach o rosnącej autonomii.
 > ścieżki produktu (decyzja właściciela 05.12.2026). Etapy 1–9 z tabeli „Kolejność prac”
 > są zakończone; od 07.12.2026 trwa **rozszerzenie ścieżki pracy** o AI na pokaz i logowanie
 > (ADR-0008 „Zmiany”, ADR-0009): SHAP „Dlaczego?”, logowanie Google, Narrator i Adwokat
-> diabła, czat „Zapytaj rynek”, generator strategii (bramki G8p2, G6p2, G10p, G12p2); SHAP
-> „Dlaczego?” jest gotowy (G8p2 zaliczona 07.12.2026). Następny etap: **E6+** (logowanie
-> Google i konto). Każdy etap kończy się
+> diabła, czat „Zapytaj rynek”, generator strategii (bramki G8p2, G6p2, G10p, G12p2). SHAP
+> „Dlaczego?”, logowanie Google z kontem i nowe widoki panelu są gotowe (G8p2, G6p2 i G12p2
+> zaliczone 07.12.2026); wdrożenie na staging ma logowanie i AI wyłączone do czasu kluczy
+> Google i Anthropic właściciela (`docs/runbooks/logowanie-i-ai-staging.md`). Następny
+> etap: **E10** (G10p: część CI zielona, zostaje jedna ewaluacja na prawdziwym modelu
+> z kluczem właściciela). Każdy etap kończy się
 > bramką jakości sprawdzaną automatycznie. Bieżący stan: `docs/stan-pracy.md`.
 
 ## Struktura

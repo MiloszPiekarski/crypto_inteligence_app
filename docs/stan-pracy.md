@@ -20,8 +20,8 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 - **Sposób pracy:** `CLAUDE.md`, sekcja „Tryb ścieżki pracy” (sesja w chmurze, 1–3 PR-y
   na etap; od 04.12.2026 asystent sam scala Squash and merge przez API). Start etapu:
   `docs/start-nowej-rozmowy.md`.
-- **Teraz: rozszerzenie ścieżki pracy 07.12.2026 w toku** (sekcja „Rozszerzenie 07.12.2026”
-  niżej). Wcześniej: **ścieżka pracy zakończona** (05.12.2026). E12b zakończony, **G12p zaliczona**
+- **Teraz: rozszerzenie ścieżki pracy 07.12.2026: kod, wdrożenie i bramki G8p2, G6p2, G12p2
+  gotowe; G10p czeka na klucz właściciela** (sekcja „Rozszerzenie 07.12.2026” niżej). Wcześniej: **ścieżka pracy zakończona** (05.12.2026). E12b zakończony, **G12p zaliczona**
   (`docs/gates/G12p.passed.json`, typ `ci`: przebieg `ci.yml` 47566521898 na `main` `43e2727`,
   odświeżony 06.12.2026 po #208: przebieg 47638110737 na `e4a9f5b`;
   raport `docs/gates/G12p.md`). PR-y E12b: #193 (API dla panelu i panel), #195 (wdrożenie
@@ -72,15 +72,20 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
   LLM ✅ #229 (`82bea25`); (5) D czat i (6) E generator ✅ razem #231 (`ae80160`; recenzje
   w `docs/recenzje/rozszerzenie-recenzja-*.md`); (7) panel E12c ✅ #232 (logowanie z atrapą
   OIDC, „Dlaczego?”, narracje, czat, generator, Konto; Vitest, Playwright i axe);
-  (8) wdrożenie z wyłączonym logowaniem i AI ⏳ (nakładki `compose.login.yaml`
+  (8) wdrożenie z wyłączonym logowaniem i AI ✅ #233 (`3bbf022`; `deploy-staging` dla
+  `3bbf022` nie wdrożył, bo CI trwało 45 min 45 s przy limicie oczekiwania 45 min, limit
+  podniesiony w #234 i wdrożenie idzie z commitem #234; nakładki `compose.login.yaml`
   i `compose.ai.yaml`, konta bazy `goatcash_users` i `goatcash_panel`, runbook
   `docs/runbooks/logowanie-i-ai-staging.md`, niezależna recenzja
-  `docs/recenzje/rozszerzenie-recenzja-wdrozenia-logowania.md`); (9) dowody bramek
-  i domknięcie dokumentacji ⬜ (mały PR po zielonym CI na `main`, poza planem).
+  `docs/recenzje/rozszerzenie-recenzja-wdrozenia-logowania.md`); (9) dowody G6p2
+  i G12p2 oraz domknięcie dokumentacji ✅ (mały PR po zielonym CI na `main`, poza planem).
   Odstępstwo od planu R4 (decyzja asystenta, zgoda ogólna właściciela 07.12.2026): D i E
   w jednym PR #231, bo generator korzysta z tej samej bramy modeli i limitów co czat.
-- **Bramki w toku (`gate-next`):** G6p2, G10p, G12p2. G8p2 zaliczona 07.12.2026 i przeniesiona
-  do macierzy `gate` (w `ci-ok`).
+- **Bramki:** G8p2 ✅, G6p2 ✅ i G12p2 ✅ zaliczone 07.12.2026 (dowody
+  `docs/gates/G<nr>.passed.json`; G6p2 i G12p2: przebieg `ci.yml` 47782906740 na `main`
+  `2009406`) i przeniesione do macierzy `gate` (w `ci-ok`). G10p ⚠️: część `ci` zielona
+  (9/9 PASS w tym samym przebiegu), job zostaje w `gate-next`; dowód mixed czeka na jedno
+  uruchomienie `llm-eval.yml` z kluczem właściciela (runbook, krok 6).
 - **Czeka na właściciela (na koniec):** kroki z runbooka
   `docs/runbooks/logowanie-i-ai-staging.md`: klient Google OAuth (callback
   `https://app.goatcash.app/api/auth/callback/google`), kredyty Anthropic 10 USD bez

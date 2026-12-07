@@ -710,3 +710,17 @@ jak tego unikamy.
   przyjmują dowolne odstępy w tabelach (test z wierszem wyrównanym przez Prettier),
   a bramkę uruchamiamy jeszcze raz po `pre-commit run --all-files`, na drzewie, które
   trafia do PR.
+- PR #233 padł na jobie „2 typy”: pyright strict odrzucił lambdę bez typów w teście
+  `test_render_env.py`, a przed PR sprawdziłem pyright tylko dla wybranych plików → przed
+  otwarciem PR uruchamiamy `uv run pyright` na całym projekcie (jak job „2 typy”), nie na
+  liście plików.
+- PR #234 przeniósł G12p2 i G6p2 z `gate-next` do `gate`, ale krok instalacji Chromium
+  w jobie `gate` miał warunek tylko dla `12p`, więc testy Playwright nie miały przeglądarki
+  → przenosząc bramkę między jobami porównujemy kroki obu jobów (nie tylko macierz), a test
+  `test_gate_jobs_install_chromium_for_every_playwright_gate` wiąże bramki z celami
+  Makefile uruchamiającymi Playwright.
+- `deploy-staging` dla #233 nie wdrożył: `wait-for-ci.sh` czekał na CI najwyżej 45 min,
+  a CI na `main` trwało 45 min 45 s (G1 na macOS czekała 18 min w kolejce runnerów). Limit
+  ustawiony bez zapasu na kolejkę → limit oczekiwania 60 min, test pilnuje, że limit
+  oczekiwania + 10 min na wdrożenie i rollback mieści się w `timeout-minutes` joba; po
+  scaleniu sprawdzamy wynik `deploy-staging`, a nie tylko CI.

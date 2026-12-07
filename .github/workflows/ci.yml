@@ -302,7 +302,8 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(needs.zmiany.outputs.systemy) }}
-        gate: ["1", "2", "3", "4p", "5p", "6p", "7p", "8p", "8p2", "9p", "11p", "12p"]
+        gate:
+          ["1", "2", "3", "4p", "5p", "6p", "6p2", "7p", "8p", "8p2", "9p", "11p", "12p", "12p2"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -325,8 +326,8 @@ jobs:
         run: brew list libomp >/dev/null 2>&1 || brew install libomp
       - run: uv sync --frozen
       - run: pnpm install --frozen-lockfile
-      - name: Chromium dla Playwright (G12p; wersja przypięta przez @playwright/test w pnpm-lock)
-        if: matrix.gate == '12p'
+      - name: Chromium dla Playwright (G12p, G12p2, G6p2; wersja przypięta przez @playwright/test w pnpm-lock)
+        if: matrix.gate == '12p' || matrix.gate == '12p2' || matrix.gate == '6p2'
         run: pnpm --filter @goatcash/web exec playwright install --with-deps chromium
       - name: make gate G=${{ matrix.gate }}
         shell: bash
@@ -378,7 +379,7 @@ jobs:
     # (ubuntu-latest)”; API jobów podaje jego prawdziwy wynik niezależnie od continue-on-error.
     # Historia macierzy: E7–E12b (do 05.12.2026) w historii git tego pliku. Od 07.12.2026
     # (rozszerzenie ścieżki pracy, ADR-0008 „Zmiany”): ["8p2", "6p2", "10p", "12p2"]; G8p2 zaliczona
-    # 07.12.2026 i przeniesiona do `gate`; zaliczona
+    # 07.12.2026, G6p2 i G12p2 zaliczone 07.12.2026 i przeniesione do `gate`; zaliczona
     # bramka przechodzi do macierzy joba `gate` (i do ci-ok). Systemy jak w `gate`.
     # Kopia kroków zamiast akcji złożonej: pinned actionlint nie zna składni `uses: $/…`,
     # a zizmor (self-repository) odrzuca `uses: ./…`; bez wyjątków w skanerach (jak w E2).
@@ -393,7 +394,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(needs.zmiany.outputs.systemy) }}
-        gate: ["6p2", "10p", "12p2"]
+        gate: ["10p"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -416,9 +417,6 @@ jobs:
         run: brew list libomp >/dev/null 2>&1 || brew install libomp
       - run: uv sync --frozen
       - run: pnpm install --frozen-lockfile
-      - name: Chromium dla Playwright (G12p2, G6p2; wersja przypięta przez @playwright/test w pnpm-lock)
-        if: matrix.gate == '12p2' || matrix.gate == '6p2'
-        run: pnpm --filter @goatcash/web exec playwright install --with-deps chromium
       - name: make gate G=${{ matrix.gate }}
         shell: bash
         run: |
