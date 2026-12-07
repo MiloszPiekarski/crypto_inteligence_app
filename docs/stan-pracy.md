@@ -43,6 +43,13 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   04.12.2026 asystent pracuje bez przerw, sam scala swoje PR-y, a podpisy commitów są
   wyłączone (`CLAUDE.md`, tryb pkt 2, 3 i 9; ADR-0008, „Zmiany”); właściciel zatwierdza tylko
   koszty, operacje nieodwracalne na prawdziwych zasobach i kroki z jego kluczami lub konsolami.
+- **Dependabot (zgoda właściciela 07.12.2026: „scalaj Dependaboty sam według reguły 2 tygodni”):**
+  asystent sam scala PR-y `dependabot[bot]` przez API, gdy wersja docelowa ma co najmniej
+  14 dni od wydania (PyPI, npm, tag akcji, Docker Hub dla digestu), po przejrzeniu diffu,
+  aktualizacji gałęzi i zielonych `ci-ok`, `gate-guard` i CodeQL; potem sprawdza `ci`
+  i `deploy-staging` na `main`. Przy awarii nie scala, tylko opisuje ją właścicielowi.
+  Codzienny przegląd o 08:17 UTC (zaplanowane zadanie w sesji asystenta). Reguła
+  2 tygodni jest ostrzejsza niż `cooldown` 7 dni w `.github/dependabot.yml`.
 - **Drugi niezależny audyt E12b (06.12.2026):** werdykt DO POPRAWY, G12p zostaje zaliczona;
   18 ustaleń (`docs/recenzje/E12b-audyt-2.md`). Właściciel zaakceptował poprawki U1–U17
   i usunięcie dopisku o pracy inżynierskiej ze stopki; poprawki w #208, wynik i ponowne
