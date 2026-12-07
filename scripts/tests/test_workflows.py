@@ -753,3 +753,45 @@ def test_gate_timeout_has_margin_for_g1_on_macos() -> None:
     assert gate["timeout-minutes"] == expr
     matrix = cast(dict[str, object], cast(dict[str, object], gate["strategy"])["matrix"])
     assert "1" in cast(list[str], matrix["gate"])
+
+
+def _playwright_targets() -> set[str]:
+    """Cele Makefile, które uruchamiają Playwright (`$(PLAYWRIGHT)` w przepisie celu)."""
+    targets: set[str] = set()
+    current = ""
+    for line in (ROOT / "Makefile").read_text(encoding="utf-8").splitlines():
+        if m := re.match(r"^([A-Za-z0-9_-]+):", line):
+            current = m.group(1)
+        elif line.startswith("\t") and "$(PLAYWRIGHT)" in line and current:
+            targets.add(current)
+    return targets
+
+
+def _gates_needing_browser() -> set[str]:
+    targets = _playwright_targets()
+    needing: set[str] = set()
+    for path in (ROOT / "gates").glob("G*.yaml"):
+        gate = yaml.safe_load(path.read_text(encoding="utf-8"))
+        runs = " ".join(str(c.get("run", "")) for c in gate.get("checks") or [])
+        if any(re.search(rf"\bmake -s {re.escape(t)}\b", runs) for t in targets):
+            needing.add(path.stem.removeprefix("G"))
+    return needing
+
+
+@pytest.mark.parametrize("job_id", ["gate", "gate-next"])
+def test_gate_jobs_install_chromium_for_every_playwright_gate(job_id: str) -> None:
+    """Bramka z testami Playwright w macierzy joba musi mieć krok instalacji Chromium; po
+    przeniesieniu G12p2 i G6p2 z `gate-next` do `gate` warunek kroku został przy `12p`
+    i G12p2 padła na `main` (PR #234, lekcja rozszerzenia 07.12.2026)."""
+    needing = _gates_needing_browser()
+    assert {"12p", "12p2", "6p2"} <= needing, needing  # samokontrola wykrywania
+    jobs = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])
+    job = jobs[job_id]
+    matrix = cast(dict[str, object], cast(dict[str, object], job["strategy"])["matrix"])
+    gates = {str(g) for g in cast(list[object], matrix["gate"])}
+    steps = cast(list[dict[str, object]], job["steps"])
+    conditions = " ".join(
+        str(s.get("if", "")) for s in steps if "playwright install" in str(s.get("run", ""))
+    )
+    missing = sorted(g for g in gates & needing if f"matrix.gate == '{g}'" not in conditions)
+    assert not missing, f"{job_id}: bramki z Playwright bez instalacji Chromium: {missing}"

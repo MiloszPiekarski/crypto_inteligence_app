@@ -714,3 +714,8 @@ jak tego unikamy.
   `test_render_env.py`, a przed PR sprawdziłem pyright tylko dla wybranych plików → przed
   otwarciem PR uruchamiamy `uv run pyright` na całym projekcie (jak job „2 typy”), nie na
   liście plików.
+- PR #234 przeniósł G12p2 i G6p2 z `gate-next` do `gate`, ale krok instalacji Chromium
+  w jobie `gate` miał warunek tylko dla `12p`, więc testy Playwright nie miały przeglądarki
+  → przenosząc bramkę między jobami porównujemy kroki obu jobów (nie tylko macierz), a test
+  `test_gate_jobs_install_chromium_for_every_playwright_gate` wiąże bramki z celami
+  Makefile uruchamiającymi Playwright.
