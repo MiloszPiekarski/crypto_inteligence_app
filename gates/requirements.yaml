@@ -10,7 +10,9 @@
 #   R1 i R2): E10 (warstwa LLM, część w pracy, G10p) wymaga G8p2 i G9p; E12c (panel: widoki AI
 #   i konta, G12p2) wymaga G6p, G8p2, G9p, G11p i G12p; SHAP (E8, G8p2) i konta (E6, G6p2)
 #   zostają przy etykietach E8 i E6 z dotychczasowymi zależnościami. Druga bramka pracy etapu
-#   ma nazwę G<nr>p2 (gate_guard: G<nr>p[2-9]);
+#   ma nazwę G<nr>p2 (gate_guard: G<nr>p[2-9]). E12d (frontend kinowy „Grań”, ADR-0010,
+#   07.12.2026) wymaga G6p2, G12p i G12p2: scena zastępuje panel (G12p, G12p2) i przebudowuje
+#   UI logowania (Playwright logowania jest w G6p2); G10p (czeka na klucz właściciela) nie;
 # - `produkt`: pełna roadmapa, pełne bramki (bez G<nr>p: gate-guard odrzuca bramkę pracy
 #   w tej mapie). Powrót do produktu = PR właściciela ze zmianą `sciezka: produkt`
 #   (docs/start-nowej-rozmowy.md, sekcja „Przełączenie na ścieżkę produktu”).
@@ -32,6 +34,7 @@ praca:
   E12a: [G2]
   E12b: [G6p, G9p, G11p]
   E12c: [G6p, G8p2, G9p, G11p, G12p]
+  E12d: [G6p2, G12p, G12p2]
 
 produkt:
   E0: []
@@ -54,6 +57,8 @@ produkt:
   E12b: [G6, G9, G10, G11]
   # Rozszerzenie 07.12.2026: widoki AI i konta (roadmapa E12, „E12c”); w produkcie jak E12b.
   E12c: [G6, G9, G10, G11]
+  # Frontend kinowy (ADR-0010, roadmapa „E12d”): w produkcie jak E12b i E12c.
+  E12d: [G6, G9, G10, G11]
   E13: [G9, G6, G12]
   E14a: [G9, G11, G12]
   E14b: [G14a, G3]

@@ -32,7 +32,7 @@ gh api -X PATCH "repos/$REPO/code-scanning/default-setup" --silent \
   -f state=configured -f query_suite=default
 
 say "Etykiety etapów i typów"
-for l in E0 E1 E2 E3 E4 E5 E6 E7 E8 E9 E10 E10a E11 E11a E12a E12b E12c E13 E14a E14b E14c E15 E16 E17 E18; do
+for l in E0 E1 E2 E3 E4 E5 E6 E7 E8 E9 E10 E10a E11 E11a E12a E12b E12c E12d E13 E14a E14b E14c E15 E16 E17 E18; do
   gh label create "$l" --repo "$REPO" --color 1f6feb --description "Etap $l z roadmapy" --force >/dev/null
 done
 gh label create task --repo "$REPO" --color 0e8a16 --description "Zadanie z roadmapy" --force >/dev/null

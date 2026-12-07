@@ -3,7 +3,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 G ?=
 
-.PHONY: ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test backtest-reference-test backtest-metrics-test backtest-lookahead-test backtest-stops-test backtest-signal-test backtest-performance-test backtest-api-test backtest-db-test backtest-coverage-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate shap-additivity-test shap-reference-test shap-determinism-test shap-pit-test shap-evidence-test auth-schema-drift auth-jwt-test auth-owner-test auth-limits-test auth-account-delete-test auth-e2e-test llm-validator-test llm-narrator-eval-test llm-chat-eval-test llm-generator-eval-test llm-injection-test llm-resilience-test llm-db-test llm-language-test web-ai-component-test web-ai-e2e-test web-ai-a11y-test web-ai-disclaimer-csp-test web-ai-mockups-check
+.PHONY: ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test backtest-reference-test backtest-metrics-test backtest-lookahead-test backtest-stops-test backtest-signal-test backtest-performance-test backtest-api-test backtest-db-test backtest-coverage-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate shap-additivity-test shap-reference-test shap-determinism-test shap-pit-test shap-evidence-test auth-schema-drift auth-jwt-test auth-owner-test auth-limits-test auth-account-delete-test auth-e2e-test llm-validator-test llm-narrator-eval-test llm-chat-eval-test llm-generator-eval-test llm-injection-test llm-resilience-test llm-db-test llm-language-test web-ai-component-test web-ai-e2e-test web-ai-a11y-test web-ai-disclaimer-csp-test web-ai-mockups-check web-kino-e2e-test web-kino-no-webgl-test web-kino-motion-test web-kino-phone-test web-kino-data-test web-kino-assets-test web-kino-tokens-check web-kino-consistency-test
 
 help: ## Lista komend
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -337,6 +337,32 @@ web-ai-disclaimer-csp-test: ## [E12c] baner porady na 100% widoków, CSP z Googl
 
 web-ai-mockups-check: ## [E12c] makiety nowych widoków w docs/praca/gui/ (G12p2, F-43)
 	uv run python scripts/web_ai_mockups_check.py
+
+# Etap E12d (frontend kinowy „Grań”, ADR-0010): cele bramki G12p3 są czerwone
+# („NIE ZROBIONE”), dopóki PR zamiany (PR 2 E12d) nie zastąpi ich prawdziwym testem.
+web-kino-e2e-test: ## [E12d] Playwright: intro, przejścia, grań, fokus, wstecz, przebudowa stołu i przyrządu (G12p3, F-44)
+	@echo "FAIL NIE ZROBIONE (E12d PR 2): e2e sceny kinowej"; exit 1
+
+web-kino-no-webgl-test: ## [E12d] te same zadania bez WebGL (zapas CSS, SVG, ECharts), bez błędów w konsoli (G12p3)
+	@echo "FAIL NIE ZROBIONE (E12d PR 2): scena bez WebGL"; exit 1
+
+web-kino-motion-test: ## [E12d] „ogranicz ruch” i przełącznik animacji: bez lotu cząstek, przejście ≤ 1 s, fokus na h1 (G12p3)
+	@echo "FAIL NIE ZROBIONE (E12d PR 2): ograniczony ruch"; exit 1
+
+web-kino-phone-test: ## [E12d] 390×844: każdy widok i stan bez przewijania w poziomie (G12p3)
+	@echo "FAIL NIE ZROBIONE (E12d PR 2): telefon 390 px"; exit 1
+
+web-kino-data-test: ## [E12d] liczby sceny = liczby API, wartości referencyjne i testy właściwości (G12p3, F-44)
+	@echo "FAIL NIE ZROBIONE (E12d PR 2): dane sceny zgodne z API"; exit 1
+
+web-kino-assets-test: ## [E12d] obrazy public/kino ≤ 1 MB, budżet JS pierwszego wczytania, brak zasobów obcych (G12p3)
+	@echo "FAIL NIE ZROBIONE (E12d PR 2): budżet zasobów sceny"; exit 1
+
+web-kino-tokens-check: ## [E12d] kolory sceny w źródle tokenów, kontrast WCAG AA (G12p3, NF-06)
+	@echo "FAIL NIE ZROBIONE (E12d PR 2): tokeny sceny"; exit 1
+
+web-kino-consistency-test: ## [E12d] spójność: każda strona panelu jest zakładką sceny (docs/frontend-kinowy/spojnosc.md; G12p3)
+	@echo "FAIL NIE ZROBIONE (E12d PR 2): spójność stron ze sceną"; exit 1
 
 
 user-test-report-check: ## [produkt] raport testu z 3 osobami (4 zadania + SUS) w docs/praca/test-uzytkownikow.md (poza G12p od 05.12.2026)
