@@ -110,8 +110,12 @@ def test_optional_section_removed_from_sops_removes_env_file(
     assert (env / "google.env").exists()
     assert (env / "llm.env").exists()
     (env / "worker-db.env").write_text("PGPASSWORD=ab\n")  # plik deploy.sh, nie z SOPS
-    out = subprocess.CompletedProcess(args=[], returncode=0, stdout=json.dumps(SECRETS))
-    monkeypatch.setattr(mod.subprocess, "run", lambda *_a, **_k: out)
+    out = subprocess.CompletedProcess[str](args=[], returncode=0, stdout=json.dumps(SECRETS))
+
+    def fake_run(*_a: object, **_k: object) -> subprocess.CompletedProcess[str]:
+        return out
+
+    monkeypatch.setattr(mod.subprocess, "run", fake_run)
     capsys.readouterr()
     assert mod.main() == 0
     assert not (env / "google.env").exists()
