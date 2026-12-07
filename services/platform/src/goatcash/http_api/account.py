@@ -88,6 +88,8 @@ def _definition(body: SavedStrategyInput) -> dict[str, Any]:
 
 @router.get("", summary="Konto zalogowanego użytkownika", operation_id="getMe", responses=AUTH)
 def me(user: CurrentUser, accounts: Store) -> Me:
+    """Profil zalogowanego użytkownika (rola i data założenia; bez e-maila i nazwy). Pierwsze
+    zapytanie po zalogowaniu zakłada profil."""
     try:
         profile = accounts.profile(user.user_id)
     except UnknownUserError as exc:
@@ -103,6 +105,9 @@ def me(user: CurrentUser, accounts: Store) -> Me:
     responses=responses(401, 403, 409, 503),
 )
 def delete_me(request: Request, user: CurrentUser, accounts: Store) -> Response:
+    """Usuwa konto zalogowanego użytkownika razem z sesjami, kontami logowania, obserwowanymi
+    i zapisanymi strategiami. Wymaga świeżej sesji (zalogowanie najwyżej dobę temu, inaczej
+    403); konto z historią bota nie jest usuwane (409)."""
     sat = user.session_at
     if sat is None or request.app.state.clock().timestamp() - sat > FRESH_SESSION_S:
         raise HTTPException(403, STALE_SESSION)
@@ -118,6 +123,7 @@ def delete_me(request: Request, user: CurrentUser, accounts: Store) -> Response:
 
 @router.get("/watchlist", summary="Obserwowane aktywa", operation_id="getWatchlist", responses=AUTH)
 def get_watchlist(user: CurrentUser, accounts: Store) -> Watchlist:
+    """Lista obserwowanych aktywów zalogowanego użytkownika (identyfikatory publiczne)."""
     return Watchlist(assets=accounts.watchlist(user.user_id))
 
 
@@ -129,6 +135,8 @@ def get_watchlist(user: CurrentUser, accounts: Store) -> Watchlist:
     dependencies=WRITE_LIMIT,
 )
 def put_watchlist(body: Watchlist, user: CurrentUser, accounts: Store) -> Watchlist:
+    """Zastępuje całą listę obserwowanych aktywów; nieznane aktywo daje 422 i nic nie
+    zmienia."""
     try:
         return Watchlist(assets=accounts.set_watchlist(user.user_id, body.assets))
     except UnknownAssetError as exc:
@@ -144,6 +152,7 @@ def put_watchlist(body: Watchlist, user: CurrentUser, accounts: Store) -> Watchl
     responses=AUTH,
 )
 def list_strategies(user: CurrentUser, accounts: Store) -> SavedStrategyList:
+    """Strategie zapisane przez zalogowanego użytkownika (definicja w formacie backtestu E11)."""
     items: list[SavedStrategy] = []
     for s in accounts.strategies(user.user_id):
         try:
@@ -164,6 +173,8 @@ def list_strategies(user: CurrentUser, accounts: Store) -> SavedStrategyList:
 def create_strategy(
     body: SavedStrategyInput, user: CurrentUser, accounts: Store, response: Response
 ) -> SavedStrategy:
+    """Zapisuje strategię po walidacji jak zapytanie backtestu (te same reguły); nagłówek
+    `Location` wskazuje zapisany zasób."""
     try:
         s = accounts.create_strategy(user.user_id, body.name, _definition(body))
     except TooManyError as exc:
@@ -182,6 +193,7 @@ def create_strategy(
     dependencies=WRITE_LIMIT,
 )
 def get_strategy(strategy: Owned) -> SavedStrategy:
+    """Jedna zapisana strategia; strategia innego użytkownika daje 404, jak nieistniejąca."""
     return _out(strategy)
 
 
@@ -195,6 +207,7 @@ def get_strategy(strategy: Owned) -> SavedStrategy:
 def put_strategy(
     body: SavedStrategyInput, strategy: Owned, user: CurrentUser, accounts: Store
 ) -> SavedStrategy:
+    """Zmienia nazwę i definicję zapisanej strategii (walidacja jak przy zapisie)."""
     s = accounts.update_strategy(user.user_id, strategy.public_id, body.name, _definition(body))
     if s is None:  # usunięta równolegle
         raise HTTPException(404)
@@ -210,5 +223,6 @@ def put_strategy(
     dependencies=WRITE_LIMIT,
 )
 def delete_strategy(strategy: Owned, user: CurrentUser, accounts: Store) -> Response:
+    """Usuwa zapisaną strategię użytkownika."""
     accounts.delete_strategy(user.user_id, strategy.public_id)
     return Response(status_code=204, headers={"Cache-Control": "no-store"})

@@ -267,11 +267,20 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Konto zalogowanego użytkownika */
+        /**
+         * Konto zalogowanego użytkownika
+         * @description Profil zalogowanego użytkownika (rola i data założenia; bez e-maila i nazwy). Pierwsze
+         *     zapytanie po zalogowaniu zakłada profil.
+         */
         get: operations["getMe"];
         put?: never;
         post?: never;
-        /** Usunięcie konta i wszystkich danych użytkownika */
+        /**
+         * Usunięcie konta i wszystkich danych użytkownika
+         * @description Usuwa konto zalogowanego użytkownika razem z sesjami, kontami logowania, obserwowanymi
+         *     i zapisanymi strategiami. Wymaga świeżej sesji (zalogowanie najwyżej dobę temu, inaczej
+         *     403); konto z historią bota nie jest usuwane (409).
+         */
         delete: operations["deleteMe"];
         options?: never;
         head?: never;
@@ -285,10 +294,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Zapisane strategie */
+        /**
+         * Zapisane strategie
+         * @description Strategie zapisane przez zalogowanego użytkownika (definicja w formacie backtestu E11).
+         */
         get: operations["listStrategies"];
         put?: never;
-        /** Zapisanie strategii (najwyżej 50 na konto) */
+        /**
+         * Zapisanie strategii (najwyżej 50 na konto)
+         * @description Zapisuje strategię po walidacji jak zapytanie backtestu (te same reguły); nagłówek
+         *     `Location` wskazuje zapisany zasób.
+         */
         post: operations["createStrategy"];
         delete?: never;
         options?: never;
@@ -303,12 +319,21 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Zapisana strategia */
+        /**
+         * Zapisana strategia
+         * @description Jedna zapisana strategia; strategia innego użytkownika daje 404, jak nieistniejąca.
+         */
         get: operations["getStrategy"];
-        /** Zmiana zapisanej strategii */
+        /**
+         * Zmiana zapisanej strategii
+         * @description Zmienia nazwę i definicję zapisanej strategii (walidacja jak przy zapisie).
+         */
         put: operations["putStrategy"];
         post?: never;
-        /** Usunięcie zapisanej strategii */
+        /**
+         * Usunięcie zapisanej strategii
+         * @description Usuwa zapisaną strategię użytkownika.
+         */
         delete: operations["deleteStrategy"];
         options?: never;
         head?: never;
@@ -322,9 +347,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Obserwowane aktywa */
+        /**
+         * Obserwowane aktywa
+         * @description Lista obserwowanych aktywów zalogowanego użytkownika (identyfikatory publiczne).
+         */
         get: operations["getWatchlist"];
-        /** Zastąpienie listy obserwowanych aktywów (najwyżej 20) */
+        /**
+         * Zastąpienie listy obserwowanych aktywów (najwyżej 20)
+         * @description Zastępuje całą listę obserwowanych aktywów; nieznane aktywo daje 422 i nic nie
+         *     zmienia.
+         */
         put: operations["putWatchlist"];
         post?: never;
         delete?: never;

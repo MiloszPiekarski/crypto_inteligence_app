@@ -3458,6 +3458,7 @@
     },
     "/v1/me": {
       "delete": {
+        "description": "Usuwa konto zalogowanego użytkownika razem z sesjami, kontami logowania, obserwowanymi\ni zapisanymi strategiami. Wymaga świeżej sesji (zalogowanie najwyżej dobę temu, inaczej\n403); konto z historią bota nie jest usuwane (409).",
         "operationId": "deleteMe",
         "responses": {
           "204": {
@@ -3510,6 +3511,7 @@
         ]
       },
       "get": {
+        "description": "Profil zalogowanego użytkownika (rola i data założenia; bez e-maila i nazwy). Pierwsze\nzapytanie po zalogowaniu zakłada profil.",
         "operationId": "getMe",
         "responses": {
           "200": {
@@ -3551,6 +3553,7 @@
     },
     "/v1/me/strategies": {
       "get": {
+        "description": "Strategie zapisane przez zalogowanego użytkownika (definicja w formacie backtestu E11).",
         "operationId": "listStrategies",
         "responses": {
           "200": {
@@ -3590,6 +3593,7 @@
         ]
       },
       "post": {
+        "description": "Zapisuje strategię po walidacji jak zapytanie backtestu (te same reguły); nagłówek\n`Location` wskazuje zapisany zasób.",
         "operationId": "createStrategy",
         "requestBody": {
           "content": {
@@ -3691,6 +3695,7 @@
     },
     "/v1/me/strategies/{strategy_id}": {
       "delete": {
+        "description": "Usuwa zapisaną strategię użytkownika.",
         "operationId": "deleteStrategy",
         "parameters": [
           {
@@ -3765,6 +3770,7 @@
         ]
       },
       "get": {
+        "description": "Jedna zapisana strategia; strategia innego użytkownika daje 404, jak nieistniejąca.",
         "operationId": "getStrategy",
         "parameters": [
           {
@@ -3846,6 +3852,7 @@
         ]
       },
       "put": {
+        "description": "Zmienia nazwę i definicję zapisanej strategii (walidacja jak przy zapisie).",
         "operationId": "putStrategy",
         "parameters": [
           {
@@ -3959,6 +3966,7 @@
     },
     "/v1/me/watchlist": {
       "get": {
+        "description": "Lista obserwowanych aktywów zalogowanego użytkownika (identyfikatory publiczne).",
         "operationId": "getWatchlist",
         "responses": {
           "200": {
@@ -3998,6 +4006,7 @@
         ]
       },
       "put": {
+        "description": "Zastępuje całą listę obserwowanych aktywów; nieznane aktywo daje 422 i nic nie\nzmienia.",
         "operationId": "putWatchlist",
         "requestBody": {
           "content": {
