@@ -11,7 +11,8 @@ kontrola jest napisana osobno, bez kodu `goatcash.llm` i ostrzej:
   0 < |x| < 1 i tylko z „%” w tekście, ta sama wartość razy 100;
 - znak nie jest porównywany (to robi walidator), stałe nie mają wyjątków;
 - cyfry w słowie z literami są pomijane tylko wtedy, gdy całe słowo jest kluczem albo
-  wartością tekstową z danych (np. `ret_1d`).
+  wartością tekstową z danych (np. `ret_1d`): nazwa z danych w granicach słowa, także przy
+  nawiasie albo łączniku („(rsi_14)”, „rsi_14-dniowy”); zapis „RSI(14)” nazwą z danych nie jest.
 """
 
 from __future__ import annotations
@@ -79,9 +80,14 @@ def _matches(value: Decimal, places: int, percent: bool, values: list[Decimal]) 
 def strict_problems(text: str, data: Any) -> list[str]:
     values, names = allowed(data)
     masked = text
-    for w in sorted(set(_WORD.findall(text)), key=len, reverse=True):
-        if re.search(r"[A-Za-z]", w) and w.lower() in names:
-            masked = re.sub(r"(?<![\w])" + re.escape(w) + r"(?![\w])", " ", masked)
+    # Nazwa z danych jest szukana jako całe słowo (granice `\w`), a nie jako ciąg `_WORD`
+    # tekstu: `_WORD` łapie też nawiasy, więc „(corr_btc_168h)” nie równało się kluczowi
+    # `corr_btc_168h` i cyfry nazwy liczyły się jako liczba (pierwsze `llm-eval`, 07.12.2026).
+    # Zapis modelu z nawiasem („RSI(14)”) dalej nie jest nazwą z danych, więc jego cyfry są
+    # liczbami (ostrzej niż walidator platformy, ustalenie C8).
+    for name in sorted(names, key=len, reverse=True):
+        pattern = r"(?<![\w])" + re.escape(name) + r"(?![\w])"
+        masked = re.sub(pattern, " ", masked, flags=re.IGNORECASE)
     out: list[str] = []
     for m in _NUM.finditer(masked):
         token = m.group(0)
