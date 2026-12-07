@@ -771,8 +771,9 @@ def _gates_needing_browser() -> set[str]:
     targets = _playwright_targets()
     needing: set[str] = set()
     for path in (ROOT / "gates").glob("G*.yaml"):
-        gate = yaml.safe_load(path.read_text(encoding="utf-8"))
-        runs = " ".join(str(c.get("run", "")) for c in gate.get("checks") or [])
+        gate = cast(dict[str, object], yaml.safe_load(path.read_text(encoding="utf-8")))
+        checks = cast(list[dict[str, object]], gate.get("checks") or [])
+        runs = " ".join(str(c.get("run", "")) for c in checks)
         if any(re.search(rf"\bmake -s {re.escape(t)}\b", runs) for t in targets):
             needing.add(path.stem.removeprefix("G"))
     return needing
