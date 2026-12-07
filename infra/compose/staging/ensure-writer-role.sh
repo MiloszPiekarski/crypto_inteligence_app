@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ensure-writer-role.sh KONTO TAG: konta logowania procesów, które zapisują w bazie
-# (KONTO: ingest albo worker). Jawne uprawnienia do konkretnych tabel, bez członkostwa w rolach
+# (KONTO: ingest, worker albo users). Jawne uprawnienia do konkretnych tabel, bez członkostwa w rolach
 # grupowych (zgłoszenie #155, decyzja właściciela 1.12.2026, E7): goatcash_app i goatcash_readonly
 # widzą dane użytkowników (public."user", profiles, notification_channels) i tabele bota
 # (INSERT do bot.order_intents, UPDATE bot.kill_switches), a ingest parsuje odpowiedzi giełd
@@ -12,8 +12,13 @@
 #     dowody, rozliczenia Ledgera, outbox (features.ready, evidence.published i od E9
 #     assessment.updated); od E9 (decyzja właściciela 03.12.2026, P8) zapis ocen
 #     (`assessments`) i odczyt statusu DQ pary do oceny ryzyka (`dq_status` z `instruments`).
+#   goatcash_users (proces api, rozszerzenie 07.12.2026, G6p2): dane kont zalogowanych
+#     użytkowników (profil, obserwowane, zapisane strategie) i usunięcie konta (DELETE wiersza
+#     `"user"`; kaskada kluczy obcych działa z prawami właściciela tabel, więc konto nie
+#     potrzebuje praw do sesji i kont OAuth). Osobne konto od `goatcash_api` (tylko odczyt
+#     danych rynkowych): przejęcie zapytań rynkowych nie daje dostępu do danych kont.
 #
-# Lista: `tabela=PRAWO[(kolumna|kolumna)],...`; INSERT i UPDATE tylko na kolumnach, które kod
+# Lista: `tabela=PRAWO[(kolumna|kolumna)],...` (DELETE tylko na całej tabeli, tylko users); INSERT i UPDATE tylko na kolumnach, które kod
 # zapisuje (recenzja #165, M4): przejęty proces nie przepisze zapisanego dowodu razem ze skrótem
 # treści (zapis przed faktem, F-13), nie cofnie `created_at` i nie zmieni treści zdarzeń
 # w outbox (tylko `published_at`). Kolumny z IDENTITY nie wymagają uprawnień do sekwencji.
@@ -40,8 +45,8 @@
 # serwera i w pg_stat_statements (wzorzec ensure-api-role.sh, recenzje E6: W1 i I1).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-KIND="${1:?Użycie: ensure-writer-role.sh ingest|worker sha-<commit>}"
-TAG="${2:?Użycie: ensure-writer-role.sh ingest|worker sha-<commit>}"
+KIND="${1:?Użycie: ensure-writer-role.sh ingest|worker|users sha-<commit>}"
+TAG="${2:?Użycie: ensure-writer-role.sh ingest|worker|users sha-<commit>}"
 OUTBOX="event_outbox=SELECT,INSERT(event_id|type|schema_version|payload|occurred_at|correlation_id),UPDATE(published_at)"
 case "$KIND" in
   ingest)
@@ -66,7 +71,17 @@ case "$KIND" in
     GRANTS+=";assessments=SELECT,INSERT(public_id|asset_id|quote_asset_id|horizon|as_of|p_up|quantiles|regime|evidence_ids|fusion_version|method|source_agent|risk_level|risk_reasons|messages|disagreement|missing_agents|rules_version|templates_version)"
     GRANTS+=";$OUTBOX"
     ;;
-  *) echo "nieznane konto: $KIND (ingest albo worker)"; exit 1 ;;
+  users)
+    # Profil: INSERT … ON CONFLICT DO NOTHING i SELECT, bez UPDATE (profilu i roli nie da się
+    # przepiąć na innego użytkownika, recenzja B, ustalenie 4). Obserwowane: ON CONFLICT …
+    # DO UPDATE wymaga UPDATE kolumny celu; RETURNING i WHERE: SELECT
+    GRANTS="profiles=SELECT,INSERT(user_id|public_id)"
+    GRANTS+=";watchlists=SELECT,INSERT(public_id|user_id|name|asset_ids),UPDATE(asset_ids)"
+    GRANTS+=";strategies=SELECT,INSERT(public_id|user_id|name|definition),UPDATE(name|definition),DELETE"
+    GRANTS+=";user=SELECT(id),DELETE"
+    GRANTS+=";assets=SELECT(asset_id|public_id)"
+    ;;
+  *) echo "nieznane konto: $KIND (ingest, worker albo users)"; exit 1 ;;
 esac
 ENV_FILE="./env/$KIND-db.env"
 PASS="$(sed -n 's/^PGPASSWORD=//p' "$ENV_FILE" | head -n 1)"
@@ -103,14 +118,16 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT FROM writer_grants g
-        WHERE g.spec !~ '^(SELECT|INSERT|UPDATE)(\([a-z0-9_|]+\))?$' OR g.rel !~ '^[a-z_]+$'
+        WHERE (g.spec !~ '^(SELECT|INSERT|UPDATE)(\([a-z0-9_|]+\))?$'
+               AND NOT (g.spec = 'DELETE' AND current_setting('goatcash.account') = 'goatcash_users'))
+           OR g.rel !~ '^[a-z_]+$'
            OR to_regclass(format('public.%I', g.rel)) IS NULL
            OR EXISTS (SELECT FROM unnest(g.cols) AS c (name)
                       WHERE NOT EXISTS (SELECT FROM pg_attribute a
                                         WHERE a.attrelid = format('public.%I', g.rel)::regclass
                                           AND a.attname = c.name AND NOT a.attisdropped))
     ) THEN
-        RAISE EXCEPTION 'lista uprawnień: tylko SELECT, INSERT, UPDATE na istniejących tabelach i kolumnach public';
+        RAISE EXCEPTION 'lista uprawnień: tylko SELECT, INSERT, UPDATE (users także DELETE) na istniejących tabelach i kolumnach public';
     END IF;
 END $$;
 SELECT format('CREATE ROLE %I LOGIN', :'account')
@@ -177,7 +194,12 @@ BEGIN
         WHERE n.nspname NOT IN ('information_schema') AND n.nspname NOT LIKE 'pg\_%'
           AND n.nspname NOT LIKE '\_timescaledb%' AND n.nspname NOT LIKE 'timescaledb\_%'
           AND CASE WHEN c.relkind NOT IN ('r', 'p', 'v', 'm', 'f') THEN false
-                   ELSE has_table_privilege(me, c.oid, p.priv) END
+                   ELSE has_table_privilege(me, c.oid, p.priv)
+                        -- DELETE z listy (tylko users) na całej tabeli, bez opcji GRANT
+                        AND NOT (n.nspname = 'public' AND p.priv = 'DELETE'
+                                 AND pg_temp.writer_allowed(c.relname, 'DELETE', NULL)
+                                 AND NOT has_table_privilege(me, c.oid,
+                                                             'DELETE WITH GRANT OPTION')) END
         LIMIT 1;
     END IF;
     IF bad IS NOT NULL THEN

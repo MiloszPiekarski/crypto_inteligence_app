@@ -22,7 +22,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from functools import cache
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from goatcash.backtest.api import (
     AssessmentThreshold,
@@ -37,6 +37,7 @@ from goatcash.backtest.api import (
 )
 from goatcash.features.api import Pair
 from goatcash.http_api.assessment import DISCLAIMER
+from goatcash.http_api.auth import limited
 from goatcash.http_api.errors import responses
 from goatcash.http_api.market import Reader, asset_model, from_ms
 from goatcash.http_api.schemas import (
@@ -240,14 +241,16 @@ def backtest_model(res: BacktestResult, body: BacktestRequest, asset: AssetInfo)
     "/backtests",
     summary="Backtest strategii",
     operation_id="runBacktest",
-    responses=responses(400, 404, 413, 422, 503),
+    responses=responses(400, 401, 404, 413, 422, 429, 503),
+    dependencies=[Depends(limited("backtest", login=False))],
 )
 def run_backtest_endpoint(body: BacktestRequest, store: Reader, request: Request) -> Backtest:
     """Backtest strategii (kup i trzymaj, przecięcie EMA z opcjonalnym SL/TP, próg oceny
     łącznej E9) na świecach 1 h aktywa: decyzja na zamknięciu świecy, wykonanie na otwarciu
     następnej, koszty: prowizja i stały poślizg. Najwyżej 2 backtesty naraz (kolejne: 503
-    z `Retry-After`), limit czasu 10 s. Wynik historyczny w formie informacyjnej; to nie
-    jest porada inwestycyjna."""
+    z `Retry-After`), limit czasu 10 s, limit liczby zapytań na godzinę per IP i (z tokenem)
+    per użytkownik: 429 z `Retry-After`, nagłówki `RateLimit-Policy` i `RateLimit`. Wynik
+    historyczny w formie informacyjnej; to nie jest porada inwestycyjna."""
     deadline = time.monotonic() + TIME_LIMIT_S  # także czekanie na miejsce w bazie
     source = data(request).until(deadline)
     limit = last_full_hour(request.app.state.clock())

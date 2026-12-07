@@ -215,7 +215,18 @@ def test_indicator_fixtures_are_consistent_with_candles(symbol: str, timeframe: 
 
 # Operacje API, których panel jeszcze nie wywołuje (rozszerzenie 07.12.2026): widoki powstają
 # w części frontendowej rozszerzenia (E12c, G12p2), która dopisuje je do atrapy i usuwa stąd.
-NOT_YET_IN_PANEL = {"getExplanation"}
+NOT_YET_IN_PANEL = {
+    "getExplanation",
+    "getMe",
+    "deleteMe",
+    "getWatchlist",
+    "putWatchlist",
+    "listStrategies",
+    "createStrategy",
+    "getStrategy",
+    "putStrategy",
+    "deleteStrategy",
+}
 
 
 def test_calls_cover_every_operation_used_by_panel() -> None:

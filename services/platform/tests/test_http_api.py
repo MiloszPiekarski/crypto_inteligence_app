@@ -64,6 +64,11 @@ def test_every_declared_get_is_covered_by_tests() -> None:
         "/v1/agents",
         "/v1/agents/{name}/metrics",
         "/v1/assets/{asset_id}/explanation",  # G8p2: tests/api/test_api_explanation.py
+        # G6p2: tests/api/test_api_account.py (z tokenem), test_api_auth_jwt.py
+        "/v1/me",
+        "/v1/me/watchlist",
+        "/v1/me/strategies",
+        "/v1/me/strategies/{strategy_id}",
     }
 
 

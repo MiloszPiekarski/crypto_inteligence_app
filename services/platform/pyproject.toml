@@ -26,6 +26,9 @@ dependencies = [
     "polars>=2.1.0,<2.2",
     "psycopg[binary]>=3.3.9",
     "pydantic>=2.11",
+    # Rozszerzenie 07.12.2026 (E6+, G6p2): weryfikacja JWT z Better Auth (EdDSA przez JWKS,
+    # ADR-0004 pkt 2); extra `crypto` = cryptography (Ed25519). Wersja z 28.09.2026.
+    "pyjwt[crypto]>=2.15.1,<2.16",
     # E7: rejestr agentów w YAML (roadmapa E7, zakres 1). 6.0.3 z 25.09.2025; 6.0.4 (20.11.2026)
     # jest młodsza niż 2 tygodnie w chwili dodania (1.12.2026).
     "pyyaml>=6.0.3,<6.0.4",

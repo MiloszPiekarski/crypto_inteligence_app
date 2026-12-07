@@ -275,17 +275,17 @@ shap-evidence-test: ## [A] top 5 SHAP w facts ml_forecaster, endpoint wyjaśnien
 auth-schema-drift: ## [B] getMigrations Better Auth po alembic upgrade head: pusty wynik (Docker; G6p2, ADR-0004)
 	@echo "FAIL NIE ZROBIONE (B): auth-schema-drift"; exit 1
 
-auth-jwt-test: ## [B] testy JWT z ADR-0004 (G6p2, F-10)
-	@echo "FAIL NIE ZROBIONE (B): testy JWT z ADR-0004"; exit 1
+auth-jwt-test: ## Testy JWT z ADR-0004 na API: alg=none, HS256 kluczem publicznym, aud, iss, exp, nbf, kid, cache JWKS (G6p2, F-10)
+	uv run pytest --no-cov services/platform/tests/api/test_api_auth_jwt.py
 
-auth-owner-test: ## [B] require_owner: 0 IDOR (G6p2, F-10)
-	@echo "FAIL NIE ZROBIONE (B): require_owner i IDOR"; exit 1
+auth-owner-test: ## require_owner: 0 IDOR na każdej operacji konta z OpenAPI, mutacje require_owner wykryte (G6p2, F-10)
+	uv run pytest --no-cov services/platform/tests/api/test_api_account.py
 
-auth-limits-test: ## [B] limity sliding window: 429 z RateLimit-* (G6p2, F-11)
-	@echo "FAIL NIE ZROBIONE (B): limity sliding window"; exit 1
+auth-limits-test: ## Limity okna przesuwnego na prawdziwym Valkey: 429 z RateLimit-Policy, RateLimit, Retry-After (Docker; G6p2, F-11)
+	uv run pytest --no-cov -m db services/platform/tests/api/test_api_ratelimit.py
 
-auth-account-delete-test: ## [B] usunięcie konta usuwa dane (Docker; G6p2, F-10)
-	@echo "FAIL NIE ZROBIONE (B): usunięcie konta"; exit 1
+auth-account-delete-test: ## Konto goatcash_users ze skryptu, 0 IDOR na Postgresie, usunięcie konta kasuje 100% danych (Docker; G6p2, F-10)
+	uv run pytest --no-cov -m db services/platform/tests/api/test_api_account_db.py
 
 auth-e2e-test: ## [E12c] Playwright logowania z atrapą OIDC (G6p2, F-10)
 	@echo "FAIL NIE ZROBIONE (E12c): Playwright logowania z atrapą OIDC"; exit 1

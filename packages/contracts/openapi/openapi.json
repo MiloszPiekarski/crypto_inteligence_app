@@ -1618,6 +1618,32 @@
         "title": "MarketOverview",
         "type": "object"
       },
+      "Me": {
+        "additionalProperties": false,
+        "description": "Konto zalogowanego użytkownika (rola z bazy, nie z tokena; ADR-0004 pkt 3).",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "pro_tester",
+              "admin"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "created_at"
+        ],
+        "title": "Me",
+        "type": "object"
+      },
       "Message": {
         "additionalProperties": false,
         "description": "Komunikat ostrzegawczy albo podpowiedź z szablonu (opisowe, bez porady).",
@@ -2242,6 +2268,132 @@
         "title": "RiskReason",
         "type": "object"
       },
+      "SavedStrategy": {
+        "additionalProperties": false,
+        "properties": {
+          "costs": {
+            "$ref": "#/components/schemas/Costs"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "description": "nazwa strategii (bez znaków sterujących)",
+            "examples": [
+              "Przecięcie EMA 20/50"
+            ],
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Name",
+            "type": "string"
+          },
+          "strategy": {
+            "discriminator": {
+              "mapping": {
+                "assessment_threshold": "#/components/schemas/AssessmentThreshold",
+                "buy_and_hold": "#/components/schemas/BuyAndHold",
+                "ema_cross": "#/components/schemas/EmaCross"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BuyAndHold"
+              },
+              {
+                "$ref": "#/components/schemas/EmaCross"
+              },
+              {
+                "$ref": "#/components/schemas/AssessmentThreshold"
+              }
+            ],
+            "title": "Strategy"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "strategy",
+          "costs",
+          "created_at"
+        ],
+        "title": "SavedStrategy",
+        "type": "object"
+      },
+      "SavedStrategyInput": {
+        "additionalProperties": false,
+        "description": "Strategia do zapisania na koncie: konfiguracja i koszty jak w `POST /v1/backtests`.",
+        "properties": {
+          "costs": {
+            "$ref": "#/components/schemas/Costs"
+          },
+          "name": {
+            "description": "nazwa strategii (bez znaków sterujących)",
+            "examples": [
+              "Przecięcie EMA 20/50"
+            ],
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Name",
+            "type": "string"
+          },
+          "strategy": {
+            "discriminator": {
+              "mapping": {
+                "assessment_threshold": "#/components/schemas/AssessmentThreshold",
+                "buy_and_hold": "#/components/schemas/BuyAndHold",
+                "ema_cross": "#/components/schemas/EmaCross"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BuyAndHold"
+              },
+              {
+                "$ref": "#/components/schemas/EmaCross"
+              },
+              {
+                "$ref": "#/components/schemas/AssessmentThreshold"
+              }
+            ],
+            "title": "Strategy"
+          }
+        },
+        "required": [
+          "name",
+          "strategy"
+        ],
+        "title": "SavedStrategyInput",
+        "type": "object"
+      },
+      "SavedStrategyList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SavedStrategy"
+            },
+            "maxItems": 50,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SavedStrategyList",
+        "type": "object"
+      },
       "ShapContribution": {
         "additionalProperties": false,
         "description": "Udział jednej cechy w wyniku modelu (wartość Shapleya, TreeSHAP).",
@@ -2338,6 +2490,27 @@
           "top"
         ],
         "title": "ShapPart",
+        "type": "object"
+      },
+      "Watchlist": {
+        "additionalProperties": false,
+        "description": "Obserwowane aktywa w kolejności użytkownika (bez powtórzeń).",
+        "properties": {
+          "assets": {
+            "description": "publiczne identyfikatory aktywów (`/v1/assets`)",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Assets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "assets"
+        ],
+        "title": "Watchlist",
         "type": "object"
       }
     }
@@ -3129,7 +3302,7 @@
     },
     "/v1/backtests": {
       "post": {
-        "description": "Backtest strategii (kup i trzymaj, przecięcie EMA z opcjonalnym SL/TP, próg oceny\nłącznej E9) na świecach 1 h aktywa: decyzja na zamknięciu świecy, wykonanie na otwarciu\nnastępnej, koszty: prowizja i stały poślizg. Najwyżej 2 backtesty naraz (kolejne: 503\nz `Retry-After`), limit czasu 10 s. Wynik historyczny w formie informacyjnej; to nie\njest porada inwestycyjna.",
+        "description": "Backtest strategii (kup i trzymaj, przecięcie EMA z opcjonalnym SL/TP, próg oceny\nłącznej E9) na świecach 1 h aktywa: decyzja na zamknięciu świecy, wykonanie na otwarciu\nnastępnej, koszty: prowizja i stały poślizg. Najwyżej 2 backtesty naraz (kolejne: 503\nz `Retry-After`), limit czasu 10 s, limit liczby zapytań na godzinę per IP i (z tokenem)\nper użytkownik: 429 z `Retry-After`, nagłówki `RateLimit-Policy` i `RateLimit`. Wynik\nhistoryczny w formie informacyjnej; to nie jest porada inwestycyjna.",
         "operationId": "runBacktest",
         "requestBody": {
           "content": {
@@ -3162,6 +3335,16 @@
             },
             "description": "Niepoprawne zapytanie"
           },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
           "404": {
             "content": {
               "application/problem+json": {
@@ -3191,6 +3374,16 @@
               }
             },
             "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
           },
           "503": {
             "content": {
@@ -3262,6 +3455,646 @@
           "market"
         ]
       }
+    },
+    "/v1/me": {
+      "delete": {
+        "description": "Usuwa konto zalogowanego użytkownika razem z sesjami, kontami logowania, obserwowanymi\ni zapisanymi strategiami. Wymaga świeżej sesji (zalogowanie najwyżej dobę temu, inaczej\n403); konto z historią bota nie jest usuwane (409).",
+        "operationId": "deleteMe",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Konflikt"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Usunięcie konta i wszystkich danych użytkownika",
+        "tags": [
+          "account"
+        ]
+      },
+      "get": {
+        "description": "Profil zalogowanego użytkownika (rola i data założenia; bez e-maila i nazwy). Pierwsze\nzapytanie po zalogowaniu zakłada profil.",
+        "operationId": "getMe",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Konto zalogowanego użytkownika",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/v1/me/strategies": {
+      "get": {
+        "description": "Strategie zapisane przez zalogowanego użytkownika (definicja w formacie backtestu E11).",
+        "operationId": "listStrategies",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedStrategyList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Zapisane strategie",
+        "tags": [
+          "account"
+        ]
+      },
+      "post": {
+        "description": "Zapisuje strategię po walidacji jak zapytanie backtestu (te same reguły); nagłówek\n`Location` wskazuje zapisany zasób.",
+        "operationId": "createStrategy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedStrategyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedStrategy"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Konflikt"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Zapisanie strategii (najwyżej 50 na konto)",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/v1/me/strategies/{strategy_id}": {
+      "delete": {
+        "description": "Usuwa zapisaną strategię użytkownika.",
+        "operationId": "deleteStrategy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Usunięcie zapisanej strategii",
+        "tags": [
+          "account"
+        ]
+      },
+      "get": {
+        "description": "Jedna zapisana strategia; strategia innego użytkownika daje 404, jak nieistniejąca.",
+        "operationId": "getStrategy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedStrategy"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Zapisana strategia",
+        "tags": [
+          "account"
+        ]
+      },
+      "put": {
+        "description": "Zmienia nazwę i definicję zapisanej strategii (walidacja jak przy zapisie).",
+        "operationId": "putStrategy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedStrategyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedStrategy"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Zmiana zapisanej strategii",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/v1/me/watchlist": {
+      "get": {
+        "description": "Lista obserwowanych aktywów zalogowanego użytkownika (identyfikatory publiczne).",
+        "operationId": "getWatchlist",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Watchlist"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Obserwowane aktywa",
+        "tags": [
+          "account"
+        ]
+      },
+      "put": {
+        "description": "Zastępuje całą listę obserwowanych aktywów; nieznane aktywo daje 422 i nic nie\nzmienia.",
+        "operationId": "putWatchlist",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Watchlist"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Watchlist"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Zastąpienie listy obserwowanych aktywów (najwyżej 20)",
+        "tags": [
+          "account"
+        ]
+      }
     }
   },
   "servers": [
@@ -3286,6 +4119,10 @@
     {
       "description": "Backtest strategii na danych historycznych (E11)",
       "name": "backtest"
+    },
+    {
+      "description": "Konto: obserwowane, strategie (G6p2)",
+      "name": "account"
     }
   ]
 }

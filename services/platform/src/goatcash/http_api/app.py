@@ -12,6 +12,12 @@ bazy endpointy rynkowe zwracają 503, a `/v1/health` działa.
 Cache odpowiedzi (`cache.py`): Valkey z `GOATCASH_VALKEY_URL` (albo `valkey=` w testach)
 i słuchacz `candle.closed` uruchamiany razem z aplikacją; bez Valkey odpowiedzi idą prosto
 z bazy.
+
+Konta (rozszerzenie 07.12.2026, G6p2): weryfikacja JWT z `GOATCASH_AUTH_JWKS_URL`
+i `GOATCASH_AUTH_ISSUER` (bez nich endpointy konta 503), dane konta kontem
+`goatcash_users` z `GOATCASH_USERS_DATABASE_URL` (hasło w
+`GOATCASH_USERS_DATABASE_PASSWORD`), limity zapytań w Valkey (`GOATCASH_VALKEY_URL`).
+W testach: `verifier=`, `accounts=`, `ratelimit=`.
 """
 
 import os
@@ -29,10 +35,27 @@ from goatcash.agents.api import AnalysisReader, PostgresAnalysisReader
 from goatcash.backtest.api import BacktestData, PostgresBacktestData
 from goatcash.common.api import package_version
 from goatcash.fusion.api import AssessmentReader, PostgresAssessmentReader
-from goatcash.http_api import analysis, backtests, cache, errors, limits, market, security
+from goatcash.http_api import (
+    account,
+    analysis,
+    backtests,
+    cache,
+    errors,
+    limits,
+    market,
+    security,
+)
 from goatcash.http_api.schemas import Health
 from goatcash.http_api.telemetry import setup_tracing
 from goatcash.marketdata.api import MarketReader, PostgresReader, load_universe
+from goatcash.users.api import (
+    AccountStore,
+    Jwks,
+    PostgresAccountStore,
+    RateLimitStore,
+    Verifier,
+    http_fetch,
+)
 
 system = APIRouter(tags=["system"])
 
@@ -84,6 +107,54 @@ def backtests_from_env() -> BacktestData | None:
     return PostgresBacktestData.from_url(url)
 
 
+def verifier_from_env() -> Verifier | None:
+    jwks_url = os.environ.get("GOATCASH_AUTH_JWKS_URL")
+    issuer = os.environ.get("GOATCASH_AUTH_ISSUER")
+    if not jwks_url or not issuer:
+        return None
+    return Verifier(Jwks(http_fetch(jwks_url)), issuer)
+
+
+def accounts_from_env() -> AccountStore | None:
+    url = os.environ.get("GOATCASH_USERS_DATABASE_URL")
+    if not url:
+        return None
+    return PostgresAccountStore.from_url(url, os.environ.get("GOATCASH_USERS_DATABASE_PASSWORD"))
+
+
+def ratelimit_from_env() -> RateLimitStore | None:
+    """Klient Valkey limitów: krótki limit czasu (wolny Valkey nie wiesza zapytań)."""
+    url = os.environ.get("GOATCASH_VALKEY_URL")
+    if not url:
+        return None
+    client = redis.Redis.from_url(  # pyright: ignore[reportUnknownMemberType]
+        url, socket_timeout=0.5, socket_connect_timeout=0.5
+    )
+    return cast(RateLimitStore, client)
+
+
+def _accounts_state(  # noqa: PLR0913 (zależności kont jawnie)
+    app: FastAPI,
+    *,
+    from_env: bool,
+    valkey: cache.Valkey | None,
+    verifier: Verifier | None,
+    accounts: AccountStore | None,
+    ratelimit: RateLimitStore | None,
+) -> None:
+    if verifier is None and from_env:
+        verifier = verifier_from_env()
+    if accounts is None and from_env:
+        accounts = accounts_from_env()
+    if ratelimit is None and from_env and valkey is None:
+        ratelimit = ratelimit_from_env()
+    app.state.verifier = verifier
+    app.state.accounts = accounts
+    app.state.ratelimit = ratelimit
+    # Staging: limity tylko z adresem od Caddy (recenzja B, ustalenie 5; `auth.client_ip`).
+    app.state.require_client_ip = from_env and os.environ.get("GOATCASH_REQUIRE_CLIENT_IP") == "1"
+
+
 def create_app(  # noqa: PLR0913 (zależności aplikacji jawnie; testy podają atrapy)
     reader: MarketReader | None = None,
     *,
@@ -93,6 +164,9 @@ def create_app(  # noqa: PLR0913 (zależności aplikacji jawnie; testy podają a
     valkey: cache.Valkey | None = None,
     invalidator: cache.Invalidator | None = None,
     clock: Callable[[], datetime] | None = None,
+    verifier: Verifier | None = None,
+    accounts: AccountStore | None = None,
+    ratelimit: RateLimitStore | None = None,
 ) -> FastAPI:
     """`valkey` i `invalidator` podają testy; bez nich konfiguracja z `GOATCASH_VALKEY_URL`
     (słuchacz w osobnym wątku startuje i kończy się razem z aplikacją)."""
@@ -116,6 +190,7 @@ def create_app(  # noqa: PLR0913 (zależności aplikacji jawnie; testy podają a
             app.state.analysis,
             app.state.assessments,
             app.state.backtests,
+            app.state.accounts,
         ):
             close = getattr(state, "close", None)
             if callable(close):
@@ -138,6 +213,7 @@ def create_app(  # noqa: PLR0913 (zależności aplikacji jawnie; testy podają a
             {"name": "market", "description": "Dane rynkowe (E6)"},
             {"name": "analysis", "description": "Dowody agentów i oceny (E7, E9)"},
             {"name": "backtest", "description": "Backtest strategii na danych historycznych (E11)"},
+            {"name": "account", "description": "Konto: obserwowane, strategie (G6p2)"},
         ],
         docs_url=None,
         redoc_url=None,
@@ -161,11 +237,21 @@ def create_app(  # noqa: PLR0913 (zależności aplikacji jawnie; testy podają a
     else:
         app.state.backtests = backtests_from_env() if reader is None else None
     app.state.backtest_slots = threading.BoundedSemaphore(backtests.MAX_CONCURRENT)
+    # Konta: atrapy w testach; w procesie api z env tylko wtedy, gdy dane rynkowe są z bazy.
+    _accounts_state(
+        app,
+        from_env=reader is None,
+        valkey=valkey,
+        verifier=verifier,
+        accounts=accounts,
+        ratelimit=ratelimit,
+    )
     v1 = APIRouter(prefix="/v1")
     v1.include_router(system)
     v1.include_router(market.router)
     v1.include_router(analysis.router)
     v1.include_router(backtests.router)
+    v1.include_router(account.router)
     app.include_router(v1)
     errors.install(app)
     # Cache wewnątrz CORS i nagłówków bezpieczeństwa: odpowiedź z cache dostaje je tak samo.

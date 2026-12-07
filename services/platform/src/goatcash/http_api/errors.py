@@ -6,6 +6,7 @@ niedostępność bazy (503) i nieobsłużone wyjątki (500, bez szczegółów na
 from __future__ import annotations
 
 import logging
+import re
 from http import HTTPStatus
 from typing import Any, cast
 
@@ -22,10 +23,14 @@ log = logging.getLogger("goatcash.api")
 
 TITLES = {
     400: "Niepoprawne zapytanie",
+    401: "Wymagane zalogowanie",
+    403: "Brak dostępu",
     404: "Nie znaleziono",
     405: "Metoda niedozwolona",
+    409: "Konflikt",
     413: "Zbyt duże zapytanie",
     422: "Niepoprawne parametry zapytania",
+    429: "Za dużo zapytań",
     500: "Błąd serwera",
     501: "Jeszcze nie zaimplementowane",
     503: "Usługa chwilowo niedostępna",
@@ -47,9 +52,32 @@ def responses(*statuses: int) -> dict[int | str, dict[str, Any]]:
     return {s: {"model": Problem, "description": TITLES[s]} for s in statuses}
 
 
-async def _http(_: Request, exc: Exception) -> JSONResponse:
+def allowed_methods(request: Request) -> str | None:
+    """Wszystkie metody ścieżki (`Allow` przy 405) z dokumentu OpenAPI aplikacji: Starlette
+    podaje tylko metody pierwszej pasującej trasy, a jedna ścieżka ma kilka tras (`GET`
+    i `DELETE /v1/me`; Schemathesis ST205)."""
+    app = cast(FastAPI, request.app)
+    path = request.url.path
+    methods: set[str] = set()
+    for template, ops in cast(dict[str, dict[str, Any]], app.openapi().get("paths", {})).items():
+        pattern = "^" + re.sub(r"\\\{[^/]+?\\\}", "[^/]+", re.escape(template)) + "$"
+        if re.match(pattern, path):
+            methods |= {m.upper() for m in ops if m in HTTP_METHODS}
+    if not methods:
+        return None
+    return ", ".join(sorted(methods))
+
+
+HTTP_METHODS = frozenset({"get", "put", "post", "delete", "patch", "options", "head", "trace"})
+
+
+async def _http(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, StarletteHTTPException):  # pragma: no cover - rejestracja niżej
         raise exc
+    if exc.status_code == 405:  # noqa: PLR2004
+        allow = allowed_methods(request)
+        if allow is not None:
+            return problem(405, None, {**dict(exc.headers or {}), "Allow": allow})
     detail: str | None = exc.detail
     if detail == HTTPStatus(exc.status_code).phrase:  # domyślny tekst Starlette („Not Found”)
         detail = None

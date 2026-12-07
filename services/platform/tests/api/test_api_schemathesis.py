@@ -18,7 +18,9 @@ endpoint E6, E7, E9, E11 i E12b jest w teście (`test_covers_all_operations`).
 from __future__ import annotations
 
 from typing import Any
+from uuid import uuid4
 
+import auth_data as ad
 from api_data import (
     LATER_STAGES,
     analysis,
@@ -33,12 +35,16 @@ from hypothesis import HealthCheck, settings
 
 from goatcash.http_api.app import create_app
 
+KEYS = ad.Keys("k1")
+ACCOUNTS = ad.store()
 APP = create_app(
     reader(),
     analysis_reader=analysis(),
     assessment_reader=assessments(),
     backtest_data=backtest_data(),
     clock=clock,
+    verifier=ad.verifier(ad.JwksSource([KEYS])),
+    accounts=ACCOUNTS,
 )
 E6_OPERATIONS = {"getHealth", "listAssets", "getAsset", "listCandles", "getMarketOverview"}
 E7_OPERATIONS = {"listEvidence", "listAgents", "getAgentMetrics"}
@@ -47,7 +53,29 @@ E11_OPERATIONS = {"runBacktest"}
 E12_OPERATIONS = {"listIndicators"}
 # Rozszerzenie 07.12.2026 (E8+, G8p2): wyjaśnienie prognozy SHAP.
 E8_EXTENSION = {"getExplanation"}
-ALL = E6_OPERATIONS | E7_OPERATIONS | E9_OPERATIONS | E11_OPERATIONS | E12_OPERATIONS | E8_EXTENSION
+# Rozszerzenie 07.12.2026 (G6p2): konto. Każdy przypadek dostaje token nowego użytkownika
+# (`with_token`), więc usunięcie konta w jednym przypadku nie zmienia innych; przypadki bez
+# tokena i ze złym tokenem są w test_api_account.py i test_api_auth_jwt.py.
+E6_ACCOUNT = {
+    "getMe",
+    "deleteMe",
+    "getWatchlist",
+    "putWatchlist",
+    "listStrategies",
+    "createStrategy",
+    "getStrategy",
+    "putStrategy",
+    "deleteStrategy",
+}
+ALL = (
+    E6_OPERATIONS
+    | E7_OPERATIONS
+    | E9_OPERATIONS
+    | E11_OPERATIONS
+    | E12_OPERATIONS
+    | E8_EXTENSION
+    | E6_ACCOUNT
+)
 schema = conformance_schema(APP)
 
 
@@ -58,7 +86,16 @@ schema = conformance_schema(APP)
     suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much],
 )
 def test_api_conforms_to_openapi(case: Any) -> None:
-    validate(case)
+    validate(with_token(case))
+
+
+def with_token(case: Any) -> Any:
+    """Konto (`/v1/me…`): ważny token świeżego użytkownika z magazynu w pamięci."""
+    if str(case.path).startswith("/v1/me"):
+        user = f"u-st-{uuid4().hex[:12]}"
+        ACCOUNTS.users.add(user)
+        case.headers = {**(case.headers or {}), **ad.bearer(ad.token(KEYS, user))}
+    return case
 
 
 def test_covers_all_operations() -> None:

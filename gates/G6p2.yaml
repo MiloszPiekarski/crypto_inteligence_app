@@ -26,10 +26,12 @@ checks:
     name: "require_owner na 100% endpointów z danymi użytkownika: 0 IDOR (A czyta i zmienia dane B), mutacje require_owner wykryte (F-10)"
     run: make -s auth-owner-test
   - id: auth-limits
-    name: "limity sliding window w Valkey (czat, generator, backtest; per użytkownik i per IP): 429 z RateLimit-Policy, RateLimit i Retry-After (F-11)"
+    name: "limity sliding window w Valkey (czat, generator, backtest, zapisy konta; per użytkownik, per IP i per /48 dla IPv6): 429 z RateLimit-Policy, RateLimit i Retry-After (F-11)"
     run: make -s auth-limits-test
+    skip_on_ci_os: [macOS]
+    reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)
   - id: auth-account-delete
-    name: "usunięcie konta usuwa 100% danych użytkownika w Postgresie (sesje, konta OAuth, obserwowane, strategie, liczniki) (F-10)"
+    name: "usunięcie konta usuwa 100% danych użytkownika w Postgresie (sesje, konta OAuth, obserwowane, strategie, backtesty); liczniki limitów w Valkey zostają do wygaśnięcia okna (ADR-0004 „Zmiany” 07.12.2026 pkt 2) (F-10)"
     run: make -s auth-account-delete-test
     skip_on_ci_os: [macOS]
     reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)
