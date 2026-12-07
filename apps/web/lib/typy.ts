@@ -22,3 +22,14 @@ export type Regime = NonNullable<S["Assessment"]["regime"]>;
 export type RiskLevel = S["Risk"]["level"];
 export type Timeframe = S["Indicators"]["timeframe"];
 export type DqStatus = NonNullable<S["OverviewItem"]["dq_status"]>;
+// rozszerzenie 07.12.2026 (E12c): wyjaśnienie SHAP, narracje, czat, generator, konto
+export type ForecastExplanation = S["ForecastExplanation"];
+export type ShapPart = S["ShapPart"];
+export type ShapContribution = S["ShapContribution"];
+export type AssetNarrative = S["AssetNarrative"];
+export type NarrativeContent = S["NarrativeContent"];
+export type CounterpointContent = S["CounterpointContent"];
+export type ChatAnswer = S["ChatAnswer"];
+export type ChatStep = S["ChatStep"];
+export type StrategyDraftAnswer = S["StrategyDraftAnswer"];
+export type Me = S["Me"];

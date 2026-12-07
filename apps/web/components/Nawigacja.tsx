@@ -6,6 +6,8 @@ const POZYCJE = [
   { href: "/", nazwa: "Przegląd rynku" },
   { href: "/laboratorium", nazwa: "Laboratorium" },
   { href: "/metody", nazwa: "Metody i wiarygodność" },
+  { href: "/zapytaj", nazwa: "Zapytaj rynek" },
+  { href: "/konto", nazwa: "Konto" },
 ];
 
 export function Nawigacja() {

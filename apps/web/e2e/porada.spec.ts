@@ -109,7 +109,8 @@ test("nagłówki bezpieczeństwa i CSP z nonce; brak naruszeń CSP na widokach",
     "connect-src": "'self'",
     "object-src": "'none'",
     "base-uri": "'self'",
-    "form-action": "'self'",
+    // logowanie: strona Google i (tylko w testach) atrapa OIDC na 127.0.0.1 (G12p2)
+    "form-action": "'self' https://accounts.google.com http://127.0.0.1:4020",
     "frame-ancestors": "'none'",
   });
   expect(naglowki["x-content-type-options"]).toBe("nosniff");

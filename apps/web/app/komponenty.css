@@ -7,7 +7,7 @@
 .naglowek__tresc {
   display: flex;
   align-items: center;
-  gap: var(--odstep-6);
+  gap: var(--odstep-4);
   min-height: 64px;
 }
 
@@ -28,13 +28,14 @@
 
 .nawigacja {
   display: flex;
-  gap: var(--odstep-6);
+  gap: var(--odstep-4);
   padding: 0;
   list-style: none;
 }
 
 .nawigacja a {
   display: inline-block;
+  white-space: nowrap;
   padding: var(--odstep-2) 0;
   color: var(--kolor-tekst);
   font-weight: var(--waga-srednia);
@@ -54,6 +55,11 @@
 .naglowek__szukaj {
   display: flex;
   gap: var(--odstep-2);
+}
+
+/* pięć pozycji nawigacji (E12c) w jednym wierszu ramki 1440 px */
+.naglowek__szukaj input {
+  width: 12rem;
 }
 
 .grupa {
@@ -604,4 +610,29 @@ tbody tr:hover {
 
 .legenda__probka--kropkowana {
   border-top-style: dotted;
+}
+
+/* Konto */
+.przycisk--niebezpieczny {
+  border-color: var(--kolor-blad);
+  color: var(--kolor-blad);
+}
+
+.potwierdzenie {
+  display: flex;
+  align-items: center;
+  gap: var(--odstep-2);
+  min-height: 32px;
+}
+
+.dane-konta {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--odstep-1) var(--odstep-4);
+  margin: 0;
+}
+
+.dane-konta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
