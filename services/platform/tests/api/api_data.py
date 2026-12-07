@@ -35,6 +35,7 @@ from goatcash.fusion.api import (
     load_templates,
     payload,
 )
+from goatcash.http_api.limits import MAX_BODY_BYTES, TOO_LARGE
 from goatcash.ledger.api import Forecast, ForecastKey, Settlement, settle
 from goatcash.marketdata.api import HOUR_MS, InMemoryReader, RefCandle, asset_public_id
 
@@ -132,6 +133,7 @@ class Failing:
 
 # Endpointy E7 (od PR 2 E7) i E9 (ocena, od PR 2 E9) działają: Schemathesis sprawdza wszystkie.
 POSITIVE_DATA_ACCEPTANCE = cast(Any, openapi_checks.positive_data_acceptance)  # pyright: ignore[reportUnknownMemberType]
+NEGATIVE_DATA_REJECTION = cast(Any, openapi_checks.negative_data_rejection)  # pyright: ignore[reportUnknownMemberType]
 LATER_STAGES: set[str] = set()
 KNOWN_ASSETS = [str(asset_public_id(s)) for s in sorted(NAMES) if s != QUOTE]
 AGENT_NAMES = ["trend", "risk", "regime", "historical", "baseline_50", "baseline_freq", "nieznany"]
@@ -346,8 +348,11 @@ def conformance_schema(app: FastAPI) -> Any:
 
     @schema.hook
     def before_generate_path_parameters(context: Any, strategy: st.SearchStrategy[Any]) -> Any:  # pyright: ignore[reportUnusedFunction]
-        if "{name}" in str(context.operation.path):
+        path = str(context.operation.path)
+        if "{name}" in path:
             return st.one_of(strategy, st.sampled_from(AGENT_NAMES).map(lambda n: {"name": n}))
+        if "{asset_id}" not in path:
+            return strategy
         return st.one_of(strategy, st.sampled_from(KNOWN_ASSETS).map(lambda i: {"asset_id": i}))
 
     return schema
@@ -367,8 +372,26 @@ def validate(case: Any) -> None:
     if response.status_code == 400 and "cursor" in (case.query or {}):
         assert response.json()["detail"] == "Niepoprawny kursor paginacji."
         excluded = [POSITIVE_DATA_ACCEPTANCE]
-    if str(case.path) == "/v1/backtests" and response.status_code in (404, 422):
+    path = str(case.path)
+    if (path == "/v1/backtests" or path.startswith("/v1/me/strategies")) and (
+        response.status_code in (404, 422)
+    ):
         detail = str(response.json().get("detail"))
         if any(rule in detail for rule in BACKTEST_RULES):
             excluded = [POSITIVE_DATA_ACCEPTANCE]
+    if (
+        path == "/v1/me/watchlist"
+        and response.status_code == 422
+        and "nieznane aktywo" in str(response.json().get("detail"))
+    ):
+        # Losowy UUID aktywa pasuje do schematu, ale aktywa nie ma (reguła poza schematem).
+        excluded = [POSITIVE_DATA_ACCEPTANCE]
+    if response.status_code == 413:
+        # Limit ciała (middleware przed aplikacją, udokumentowany 413): treść nie jest
+        # oceniana, więc sprawdzenia „dane przyjęte/odrzucone” nie dotyczą; tylko ciało
+        # naprawdę większe niż limit może dostać 413.
+        assert response.json()["detail"] == TOO_LARGE
+        body = response.request.body or b""
+        assert len(body.encode() if isinstance(body, str) else body) > MAX_BODY_BYTES
+        excluded = [POSITIVE_DATA_ACCEPTANCE, NEGATIVE_DATA_REJECTION]
     case.validate_response(response, excluded_checks=excluded)

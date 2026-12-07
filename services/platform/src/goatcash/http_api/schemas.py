@@ -502,3 +502,54 @@ class Backtest(Model):
     )
     notes: list[str] = Field(description="uwagi do wyniku (język opisowy)")
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+# --- Konto (rozszerzenie 07.12.2026, G6p2: logowanie Google, dane konta) -------------------
+
+StrategyName = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=80,
+        pattern=r"^[^\x00-\x1f\x7f]+$",
+        description="nazwa strategii (bez znaków sterujących)",
+        examples=["Przecięcie EMA 20/50"],
+    ),
+]
+
+
+class Me(Model):
+    """Konto zalogowanego użytkownika (rola z bazy, nie z tokena; ADR-0004 pkt 3)."""
+
+    role: Literal["user", "pro_tester", "admin"]
+    created_at: Timestamp
+
+
+class Watchlist(Model):
+    """Obserwowane aktywa w kolejności użytkownika (bez powtórzeń)."""
+
+    assets: list[UUID] = Field(
+        max_length=20, description="publiczne identyfikatory aktywów (`/v1/assets`)"
+    )
+
+
+class SavedStrategyInput(Model):
+    """Strategia do zapisania na koncie: konfiguracja i koszty jak w `POST /v1/backtests`."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+
+    name: StrategyName
+    strategy: StrategyConfig
+    costs: Costs = Field(default_factory=Costs)
+
+
+class SavedStrategy(Model):
+    id: UUID
+    name: StrategyName
+    strategy: StrategyConfig
+    costs: Costs
+    created_at: Timestamp
+
+
+class SavedStrategyList(Model):
+    items: list[SavedStrategy] = Field(max_length=50)

@@ -152,7 +152,9 @@ def test_cors_preflight_rejects_writes(method: str) -> None:
 
 def test_cors_post_allowed_but_only_backtests_has_post() -> None:
     """CORS w Starlette dotyczy całej aplikacji: zapytanie wstępne POST przechodzi dla każdej
-    ścieżki, ale POST istnieje tylko dla `/v1/backtests` (reszta: 405)."""
+    ścieżki, ale metody inne niż GET ma tylko `/v1/backtests` i konto `/v1/me…` (G6p2; konto
+    wymaga nagłówka `Authorization`, którego CORS nie przepuszcza, więc panel woła je
+    z serwera `web`, nie z przeglądarki; reszta: 405)."""
     response = request(
         "OPTIONS",
         "/v1/assets",
@@ -162,7 +164,7 @@ def test_cors_post_allowed_but_only_backtests_has_post() -> None:
     spec: dict[str, Any] = create_app(reader()).openapi()
     paths: dict[str, dict[str, Any]] = spec["paths"]
     posts = sorted(p for p, ops in paths.items() if set(ops) - {"get"})
-    assert posts == ["/v1/backtests"]
+    assert [p for p in posts if not p.startswith("/v1/me")] == ["/v1/backtests"]
     assert set(spec["paths"]["/v1/backtests"]) == {"post"}
     assert request("POST", "/v1/assets").status_code == 405
 
