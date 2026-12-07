@@ -228,7 +228,9 @@ gui-wireframes: ## Regeneruje makiety niskiej wierności SVG w docs/praca/gui/lo
 # Sprawdzenia G12p z zakresu E12b (panel wyników, apps/web). Testy Playwright działają na
 # wersji produkcyjnej panelu (next build) i atrapie API z odpowiedziami zgodnymi z OpenAPI
 # (apps/web/e2e/atrapa.mjs); Chromium: `pnpm --filter @goatcash/web exec playwright install chromium`.
-PLAYWRIGHT = pnpm --filter @goatcash/web exec playwright test --trace off
+# Wyniki (error-context.md, zrzut przy błędzie) w osobnym katalogu na cel: następny cel
+# bramki nie czyści wyników poprzedniego, a CI wysyła je jako artefakt (E12d, PR #238).
+PLAYWRIGHT = pnpm --filter @goatcash/web exec playwright test --trace off --output e2e/.out/wyniki/$@
 
 web-component-test: ## Vitest komponentów z danymi brzegowymi; tokeny i wektory formatowania zgodne ze źródłem (G12p)
 	uv run python scripts/web_tokens.py --check
