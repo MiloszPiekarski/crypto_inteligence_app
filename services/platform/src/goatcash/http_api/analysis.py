@@ -8,6 +8,8 @@
   bez nakładania i wszystkie godzinowe, z adnotacją) i z raportu walk-forward, z oznaczeniem
   źródła (decyzja właściciela 1.12.2026), porównanie z `baseline_50` i `baseline_freq`;
   dla `ml_forecaster` blok walk-forward z przebiegu `fusion-report` (decyzja 03.12.2026, P10).
+- `GET /v1/assets/{asset_id}/explanation` (rozszerzenie E8, G8p2): „Dlaczego?”: top 5 udziałów
+  SHAP kierunku i mediany z faktów ostatniego dowodu `ml_forecaster` (`explanation.py`).
 - `GET /v1/assets/{asset_id}/assessment` (E9): ostatnia ocena aktywa (fuzja albo reguła
   awaryjna, kwantyle, ryzyko z powodami, komunikaty, niezgoda, brakujący agenci); każda
   odpowiedź z oceną zawiera informację o braku porady (F-37).
@@ -35,6 +37,7 @@ from goatcash.agents.api import (
 )
 from goatcash.fusion.api import AssessmentReader
 from goatcash.http_api import cursor as cursors
+from goatcash.http_api import explanation as explanations
 from goatcash.http_api.assessment import MAX_AGE, checked_assessment
 from goatcash.http_api.errors import responses
 from goatcash.http_api.market import EPOCH, AssetId, Cursor, Reader
@@ -45,6 +48,7 @@ from goatcash.http_api.schemas import (
     BrierPoint,
     CalibrationBin,
     Evidence,
+    ForecastExplanation,
     Horizon,
     MetricsBlock,
     Page,
@@ -112,6 +116,36 @@ def list_evidence(  # noqa: PLR0913, PLR0917 (parametry zapytania i zależności
     return Page[Evidence](
         items=[Evidence.model_validate(e.to_contract()) for e in page], next_cursor=nxt
     )
+
+
+@router.get(
+    "/assets/{asset_id}/explanation",
+    summary="Wyjaśnienie prognozy modelu ML (SHAP)",
+    operation_id="getExplanation",
+    responses=responses(404, 422, 503),
+)
+def get_explanation(
+    asset_id: AssetId, store: Reader, data: Analysis, request: Request
+) -> ForecastExplanation:
+    """„Dlaczego?”: które cechy najbardziej przesunęły prognozę 24 h modelu `ml_forecaster`
+    (top 5 wartości Shapleya dla kierunku i mediany zwrotu), z aktualnego dowodu.
+
+    Wyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).
+    """
+    asset = store.get_asset(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Nie ma aktywa o tym identyfikatorze.")
+    latest = [
+        e
+        for e in data.latest_evidence(asset.symbol, explanations.HORIZON)
+        if e.agent.name == explanations.ML_AGENT
+    ]
+    found = None if not latest else explanations.build(latest[0], request.app.state.clock())
+    if found is None:
+        raise HTTPException(
+            status_code=404, detail="Brak aktualnego wyjaśnienia prognozy modelu dla tego aktywa."
+        )
+    return found
 
 
 def assessments(request: Request) -> AssessmentReader:

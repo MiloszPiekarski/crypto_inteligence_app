@@ -258,19 +258,19 @@ web-api-types-test: ## apps/web używa typów klienta z OpenAPI, tsc bez błęd�
 # i G12p2 są czerwone („NIE ZROBIONE”), dopóki PR danej części (A–E, E12c) nie zastąpi ich
 # prawdziwym testem (jak w E12a/E12b).
 shap-additivity-test: ## [A] suma SHAP + wartość bazowa = wynik modelu na ≥ 1000 prognozach (G8p2, F-40)
-	@echo "FAIL NIE ZROBIONE (A): suma udziałów SHAP + wartość bazowa = wynik modelu"; exit 1
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_shap.py -k additiv
 
 shap-reference-test: ## [A] SHAP vs dokładne wartości Shapleya z definicji i ręczne przeliczenie (G8p2)
-	@echo "FAIL NIE ZROBIONE (A): wartości referencyjne SHAP"; exit 1
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_shap.py -k "exact_shapley or single_tree or production_like"
 
 shap-determinism-test: ## [A] SHAP deterministyczny przy tym samym seedzie (G8p2)
-	@echo "FAIL NIE ZROBIONE (A): deterministyczność SHAP"; exit 1
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_shap.py -k identical_shap
 
 shap-pit-test: ## [A] SHAP point-in-time (G8p2)
-	@echo "FAIL NIE ZROBIONE (A): SHAP point-in-time"; exit 1
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_shap.py -k "truncated or future_change"
 
 shap-evidence-test: ## [A] top 5 SHAP w facts ml_forecaster, endpoint wyjaśnienia (G8p2, F-40)
-	@echo "FAIL NIE ZROBIONE (A): top 5 SHAP w facts i endpoint"; exit 1
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_shap.py services/platform/tests/api/test_api_explanation.py -k "evidence_facts or top_ranking or nan_feature or explanation or facts_give or stale or other_asset"
 
 auth-schema-drift: ## [B] getMigrations Better Auth po alembic upgrade head: pusty wynik (Docker; G6p2, ADR-0004)
 	@echo "FAIL NIE ZROBIONE (B): auth-schema-drift"; exit 1

@@ -159,6 +159,47 @@ class Evidence(Model):
         return self
 
 
+FeatureName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")]
+
+
+class ShapContribution(Model):
+    """Udział jednej cechy w wyniku modelu (wartość Shapleya, TreeSHAP)."""
+
+    rank: int = Field(ge=1, le=5, description="miejsce według |udziału| (1 = największy)")
+    feature: FeatureName = Field(description="nazwa cechy fs-1p")
+    description: str = Field(description="wzór cechy z definicji fs-1p")
+    contribution: float = Field(description="udział w przestrzeni wyjaśnienia (`space`)")
+    value: float | None = Field(description="wartość cechy w chwili `as_of`; null = brak")
+
+
+class ShapPart(Model):
+    """Wyjaśnienie jednego wyniku modelu: base + suma `top` + `rest` = `output`."""
+
+    space: Literal["logit", "log_return"] = Field(
+        description="`logit`: logit kierunku przed kalibracją izotoniczną; `log_return`: "
+        "mediana zwrotu logarytmicznego 24 h przed korektą przedziałów"
+    )
+    base: float = Field(description="wartość bazowa (średni wynik modelu na danych uczących)")
+    output: float = Field(description="wynik modelu w przestrzeni `space`")
+    rest: float = Field(description="suma udziałów cech spoza top 5")
+    top: list[ShapContribution] = Field(min_length=1, max_length=5)
+
+
+class ForecastExplanation(Model):
+    """„Dlaczego?”: wyjaśnienie prognozy modelu `ml_forecaster` (SHAP, rozszerzenie E8)."""
+
+    asset: Symbol
+    horizon: Horizon
+    as_of: Timestamp
+    evidence_id: UUID
+    model_version: str | None
+    p_up: Probability | None = Field(description="szansa wzrostu po kalibracji (z dowodu)")
+    direction: ShapPart
+    median: ShapPart
+    note: str = Field(description="jak czytać wyjaśnienie i jego ograniczenia")
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
 class Agent(Model):
     name: str
     version: str

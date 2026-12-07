@@ -148,6 +148,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assets/{asset_id}/explanation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Wyjaśnienie prognozy modelu ML (SHAP)
+         * @description „Dlaczego?”: które cechy najbardziej przesunęły prognozę 24 h modelu `ml_forecaster`
+         *     (top 5 wartości Shapleya dla kierunku i mediany zwrotu), z aktualnego dowodu.
+         *
+         *     Wyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        get: operations["getExplanation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/assets/{asset_id}/indicators": {
         parameters: {
             query?: never;
@@ -879,6 +902,51 @@ export interface components {
              */
             status: "active" | "invalidated" | "expired" | "settled";
         };
+        /**
+         * ForecastExplanation
+         * @description „Dlaczego?”: wyjaśnienie prognozy modelu `ml_forecaster` (SHAP, rozszerzenie E8).
+         */
+        ForecastExplanation: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /**
+             * Asset
+             * @example BTC
+             */
+            asset: string;
+            direction: components["schemas"]["ShapPart"];
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /**
+             * Evidence Id
+             * Format: uuid
+             */
+            evidence_id: string;
+            /**
+             * Horizon
+             * @enum {string}
+             */
+            horizon: "1h" | "4h" | "1d" | "7d";
+            median: components["schemas"]["ShapPart"];
+            /** Model Version */
+            model_version: string | null;
+            /**
+             * Note
+             * @description jak czytać wyjaśnienie i jego ograniczenia
+             */
+            note: string;
+            /**
+             * P Up
+             * @description szansa wzrostu po kalibracji (z dowodu)
+             */
+            p_up: number | null;
+        };
         /** Health */
         Health: {
             /**
@@ -1186,6 +1254,66 @@ export interface components {
              * @description opis powodu z szablonu (komunikat ostrzegawczy)
              */
             text: string;
+        };
+        /**
+         * ShapContribution
+         * @description Udział jednej cechy w wyniku modelu (wartość Shapleya, TreeSHAP).
+         */
+        ShapContribution: {
+            /**
+             * Contribution
+             * @description udział w przestrzeni wyjaśnienia (`space`)
+             */
+            contribution: number;
+            /**
+             * Description
+             * @description wzór cechy z definicji fs-1p
+             */
+            description: string;
+            /**
+             * Feature
+             * @description nazwa cechy fs-1p
+             */
+            feature: string;
+            /**
+             * Rank
+             * @description miejsce według |udziału| (1 = największy)
+             */
+            rank: number;
+            /**
+             * Value
+             * @description wartość cechy w chwili `as_of`; null = brak
+             */
+            value: number | null;
+        };
+        /**
+         * ShapPart
+         * @description Wyjaśnienie jednego wyniku modelu: base + suma `top` + `rest` = `output`.
+         */
+        ShapPart: {
+            /**
+             * Base
+             * @description wartość bazowa (średni wynik modelu na danych uczących)
+             */
+            base: number;
+            /**
+             * Output
+             * @description wynik modelu w przestrzeni `space`
+             */
+            output: number;
+            /**
+             * Rest
+             * @description suma udziałów cech spoza top 5
+             */
+            rest: number;
+            /**
+             * Space
+             * @description `logit`: logit kierunku przed kalibracją izotoniczną; `log_return`: mediana zwrotu logarytmicznego 24 h przed korektą przedziałów
+             * @enum {string}
+             */
+            space: "logit" | "log_return";
+            /** Top */
+            top: components["schemas"]["ShapContribution"][];
         };
     };
     responses: never;
@@ -1522,6 +1650,56 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getExplanation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description publiczny identyfikator aktywa */
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForecastExplanation"];
                 };
             };
             /** @description Nie znaleziono */
