@@ -71,7 +71,11 @@ adresami; API, dane, agenci, modele i backtesty bez zmian. Plan i PR-y:
   widoki rozszerzenia w scenie gotowe lokalnie), przeniesienie tras, `/kino/*` → 308, cele
   G12p3 zamienione na prawdziwe testy (Playwright przez `$(PLAYWRIGHT)` i krok Chromium dla
   `12p3` w `gate-next`; recenzja E12d, ustalenie 7), G12p, G12p2 i Playwright logowania (G6p2) na nowych trasach, zrzuty
-  w `docs/praca/gui/kino/`.
+  w `docs/praca/gui/kino/`. PR 1 scalony (#235). PR 2 na gałęzi `claude/E12d-zamiana`
+  (etykieta `E12d`): wszystkie testy e2e (E12b, E12c, logowanie i nowe testy kina: dane,
+  bez WebGL, ruch, telefon, zasoby) przechodzą lokalnie na nowych trasach; każda zmiana
+  testów i decyzje asystenta (szkło 0,74, statyczna mgła D6, tytuł i przewinięcie szkieletu
+  ładowania itd.) w `docs/gates/G12p3.md`, sekcja „PR 2”.
 - **PR 3 (dowód):** `G12p3.passed.json`, odświeżone G12p, G12p2 i G6p2, raport, README, praca.
 
 ## Rozszerzenie 07.12.2026: AI na pokaz i logowanie
@@ -119,6 +123,56 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
 
 ## Gdzie jesteśmy
 
+- **Frontend kinowy „Grań” (poza ścieżką pracy, gałąź `claude/frontend-kinowy`, bez scalania
+  do `main`):** wizja zaakceptowana 06.12.2026 (`docs/frontend-kinowy/wizja.md`). Krok 2
+  (prototyp) 06.12.2026: trasa `/kino` (stare widoki bez zmian), silnik cząstek WebGL2, intro
+  z kozą z logo, Panorama grani (przegląd rynku z API, nurty OKX/Bybit, wiatr = ryzyko BTC),
+  przejście cząstkowe do Obserwatorium BTC (stożek z cząstek, gęstość = kwantyle API, test
+  właściwości), zapas bez WebGL (ECharts) i ograniczony ruch sprawdzone; nagranie klatka po
+  klatce (`?nagranie=1`). 07.12.2026: fotografie gór odrzucone („za dosłowne, turystyczne,
+  nie fintech”), nowy świat „Grań z danych” (grań ze świecących warstwic, złoty szczyt;
+  wariant 2 z próby 4 kadrów), 6 teł w `public/kino`; Higgsfield łącznie 18 kredytów, saldo
+  142; spis `docs/frontend-kinowy/zasoby.md`. Filmy (przeloty, pętle) jeszcze nie: każdy po
+  „tak” z kosztem. Właściciel zaakceptował prototyp 07.12.2026 („Tak, krok 3”).
+  Krok 3, zakładka 1 (Strona aktywa = Obserwatorium, 07.12.2026): scena jako wspólny układ
+  `app/kino/layout.tsx` (płótno i nawigacja trwają między stronami), zakładki jako osobne
+  trasy (`/kino`, `/kino/aktywa/[id]` dla każdego aktywa, pełna treść dotychczasowej strony
+  aktywa), przejście odlot → chmura (czeka na dane z serwera) → przylot, linki tabeli
+  i okruszków prowadzone do tras `/kino`; zmiana interwału bez lotu; 404 w scenie;
+  klawiatura, ograniczony ruch i zapas bez WebGL sprawdzone skryptem; nagranie komputer
+  i telefon. Decyzje i znane różnice: `docs/frontend-kinowy/wizja.md`, „Krok 3”.
+  Właściciel zaakceptował 07.12.2026 („Tak, Laboratorium”). Zakładka 2 (Laboratorium = Stół
+  reliefowy, 07.12.2026): trasa `/kino/laboratorium` z tym samym formularzem, akcją serwera
+  i wynikami; stół z cząstek: teren z historii ceny, po teście złota trasa = krzywa kapitału
+  strategii w skali „kup i trzymaj”, przelot starego terenu w nowy wynik; zapas SVG bez
+  WebGL, układ na telefon; „koszty = ubytek trasy” jawnie pominięte (API nie podaje kapitału
+  bez kosztów). Szczegóły: `wizja.md`, „Zakładka 2”.
+  Właściciel zaakceptował 07.12.2026 („Tak, Metody”). Zakładka 3 (Metody = Stacja kalibracji,
+  07.12.2026): trasa `/kino/metody` z tym samym przełącznikiem źródła, tabelą, wykresami
+  i opisem metod; zamiast wyścigu kóz (decyzja właściciela) przyrząd z igłami: tor na agenta,
+  linia = punkt odniesienia, igła na prawo = niższy Brier, złota tylko przy przewadze, brak
+  odczytu nazwany; zmiana źródła = przebudowa sceny bez lotu; telefon bez przewijania
+  w poziomie. Szczegóły: `wizja.md`, „Zakładka 3”.
+  Właściciel zaakceptował 07.12.2026 („Tak, Przegląd”). Zakładka 4 (dokończenie Przeglądu
+  rynku = Panorama, 07.12.2026): pełne podsumowanie jak w dotychczasowym przeglądzie, grań
+  rynku z cząstek (słup warstwic na parę, długość = zmiana 24 h w jednej skali, wybór myszą
+  i klawiaturą, lot do Obserwatorium pary, zapas CSS bez WebGL, słupy poziome na telefonie),
+  pogoda tła = reżim BTC, przygaszanie kadru przy zejściu do danych. Szczegóły: `wizja.md`,
+  „Zakładka 4”.
+  Właściciel zaakceptował 07.12.2026 („Tak, krok 4”). Krok 4 (07.12.2026): testy e2e kina
+  (`apps/web/e2e/kino.spec.ts`, wszystkie funkcje dotychczasowego panelu w scenie), widoki
+  kina w kontroli axe, CSP i języka tekstów, jeden baner porady z głównego układu, poprawka
+  filtra z wyszukiwarki na Panoramie; e2e 116/116, Vitest 143/143, język tekstów 28/28;
+  pełny przelot nagrany (komputer i telefon). Szczegóły: `wizja.md`, „Krok 4”.
+  Właściciel 07.12.2026: „Tak, plan zamiany”. Plan: `docs/frontend-kinowy/plan-zamiany.md`
+  (etap `E12d`, bramka G12p3, ponowne G12p i G12p2 na nowych trasach, 3 PR-y, start po
+  domknięciu rozszerzenia 07.12.2026, decyzje Z1–Z6).
+  Właściciel 07.12.2026 przyjął Z1–Z6 („Tak, akceptuję”). Zrobione na gałęzi kina: `main`
+  wciągnięty, widoki rozszerzenia w scenie (SHAP, narracje, generator, Zapytaj rynek,
+  Konto), zasady spójności frontendu `docs/frontend-kinowy/spojnosc.md` (uwaga właściciela:
+  każda nowa rzecz ma pasować do całości) z testem `apps/web/test/spojnosc-kina.test.ts`;
+  e2e 154/154, Vitest 233/233, język tekstów 53/53. **Dalej: PR 1 planu zamiany po
+  domknięciu rozszerzenia (#233 otwarty); do tego czasu gałąź kina wciąga `main`.**
 - **E12b (ścieżka pracy): zakres pracy zakończony, G12p zaliczona 05.12.2026.** panel w `apps/web` (Next.js 16, po polsku,
   ciemny motyw) działa pod `https://app.goatcash.app` (#195, `deploy-staging` z weryfikacją
   podpisu obrazów `platform` i `web` i testem panelu z internetu): Przegląd rynku, Strona

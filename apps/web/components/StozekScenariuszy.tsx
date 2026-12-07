@@ -9,15 +9,33 @@ import type { Swieca } from "@/lib/wykresy";
 
 const DOBA_MS = 24 * 3_600_000;
 
+/** Stożek słowami: pasma 5–95% i 25–75% oraz mediana ceny za 24 h. W scenie (E12d) stoi pod
+ * stożkiem z cząstek zawsze, także gdy wykres ECharts jest ukrytym zapasem bez WebGL. */
+export function OpisStozka({ ceny }: { ceny: Record<keyof Quantiles, number> }) {
+  return (
+    <p data-testid="stozek-opis">
+      Za 24 h cena w 9 na 10 przypadków mieściłaby się między{" "}
+      <span className="liczby">{cenaZLiczby(ceny.q05)}</span> a{" "}
+      <span className="liczby">{cenaZLiczby(ceny.q95)}</span> USDT, a w połowie przypadków między{" "}
+      <span className="liczby">{cenaZLiczby(ceny.q25)}</span> a{" "}
+      <span className="liczby">{cenaZLiczby(ceny.q75)}</span> USDT; mediana{" "}
+      <span className="liczby">{cenaZLiczby(ceny.q50)}</span> USDT (model, nie pewność).
+    </p>
+  );
+}
+
 /** Stożek scenariuszy na 24 h: ostatnie 72 h ceny i pasma kwantyli od chwili oceny. */
 export function StozekScenariuszy({
   historia,
   kwantyle,
   asOf,
+  opis = true,
 }: {
   historia: Swieca[];
   kwantyle: Quantiles;
   asOf: string;
+  /** `false`: opis słowami stoi poza wykresem (scena, `OpisStozka`) */
+  opis?: boolean;
 }) {
   const ostatnia = historia.at(-1) as Swieca;
   const ceny = useMemo(() => cenyScenariuszy(ostatnia.close, kwantyle), [ostatnia.close, kwantyle]);
@@ -126,14 +144,7 @@ export function StozekScenariuszy({
         aria-label={`Cena z ostatnich 72 godzin i stożek scenariuszy na 24 godziny od ${czasUTC(asOf)}. Wartości graniczne są opisane pod wykresem.`}
         data-testid="stozek"
       />
-      <p data-testid="stozek-opis">
-        Za 24 h cena w 9 na 10 przypadków mieściłaby się między{" "}
-        <span className="liczby">{cenaZLiczby(ceny.q05)}</span> a{" "}
-        <span className="liczby">{cenaZLiczby(ceny.q95)}</span> USDT, a w połowie przypadków między{" "}
-        <span className="liczby">{cenaZLiczby(ceny.q25)}</span> a{" "}
-        <span className="liczby">{cenaZLiczby(ceny.q75)}</span> USDT; mediana{" "}
-        <span className="liczby">{cenaZLiczby(ceny.q50)}</span> USDT (model, nie pewność).
-      </p>
+      {opis ? <OpisStozka ceny={ceny} /> : null}
       <ul className="legenda" aria-label="Legenda stożka">
         <li>
           <span className="legenda__probka" style={{ color: kolor("tekst") }} />

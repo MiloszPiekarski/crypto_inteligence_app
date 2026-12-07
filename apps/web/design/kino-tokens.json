@@ -1,0 +1,49 @@
+{
+  "$description": "Tokeny sceny frontendu kinowego „Grań” (E12d, ADR-0010, bramka G12p3, web-kino-tokeny). Źródło zmiennych --kino-* w apps/web/app/kino.css; zgodność i kontrast sprawdza scripts/kino_tokens.py. Szkło ma krycie (alpha): tekst na szkle musi mieć kontrast WCAG AA nawet nad najjaśniejszym pikselem tła (biel), bo tła sceny to obrazy z jasnymi odblaskami (pomiar jasności teł: docs/gates/G12p3.md).",
+  "kino": {
+    "tlo": {
+      "$type": "color",
+      "$value": "#04060B",
+      "$description": "tło sceny pod obrazami (body, zapas bez obrazów)"
+    },
+    "szklo": {
+      "$type": "color",
+      "$value": "#090D16",
+      "alpha": 0.74,
+      "$description": "panele z tekstem (karta sceny); 0,74 = najmniejsze krycie, przy którym tekst, tekst-2 i zloto mają ≥ 4,5:1 nad bielą"
+    },
+    "szklo-mocne": {
+      "$type": "color",
+      "$value": "#070A11",
+      "alpha": 0.8,
+      "$description": "panele z gęstą treścią (tabele, formularze)"
+    },
+    "krawedz": {
+      "$type": "color",
+      "$value": "#D6E2FF",
+      "alpha": 0.12,
+      "$description": "obramowanie dekoracyjne paneli (bez wymogu kontrastu, WCAG SC 1.4.11 wyjątek)"
+    },
+    "krawedz-mocna": {
+      "$type": "color",
+      "$value": "#D6E2FF",
+      "alpha": 0.22,
+      "$description": "obramowanie dekoracyjne przy najechaniu (bez wymogu kontrastu)"
+    },
+    "tekst": {
+      "$type": "color",
+      "$value": "#F3F5F9",
+      "$description": "tekst podstawowy na szkle"
+    },
+    "tekst-2": {
+      "$type": "color",
+      "$value": "#B9C3D3",
+      "$description": "tekst drugorzędny na szkle (etykiety, podpisy)"
+    },
+    "zloto": {
+      "$type": "color",
+      "$value": "#F2B84B",
+      "$description": "akcent: bieżąca zakładka, główna czynność, odnośnik; nigdy tło dużych powierzchni"
+    }
+  }
+}

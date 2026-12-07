@@ -3,8 +3,8 @@
 # Uruchomienie: make gate G=12p3.
 #
 # Trzecia bramka pracy etapu E12 (G12p i G12p2 zaliczone; po zamianie przechodzą ponownie na
-# nowych trasach, docs/frontend-kinowy/plan-zamiany.md). Do czasu PR zamiany (PR 2 E12d) cele
-# są czerwone („NIE ZROBIONE”), job „8 bramka G12p3” jest w `gate-next`.
+# nowych trasach, docs/frontend-kinowy/plan-zamiany.md). Od PR zamiany (PR 2 E12d) cele są
+# prawdziwymi testami; job „8 bramka G12p3” jest w `gate-next` do dowodu w PR 3.
 gate: G12p3
 stage: E12
 criteria: >-

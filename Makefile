@@ -341,28 +341,32 @@ web-ai-mockups-check: ## [E12c] makiety nowych widoków w docs/praca/gui/ (G12p2
 # Etap E12d (frontend kinowy „Grań”, ADR-0010): cele bramki G12p3 są czerwone
 # („NIE ZROBIONE”), dopóki PR zamiany (PR 2 E12d) nie zastąpi ich prawdziwym testem.
 web-kino-e2e-test: ## [E12d] Playwright: intro, przejścia, grań, fokus, wstecz, przebudowa stołu i przyrządu (G12p3, F-44)
-	@echo "FAIL NIE ZROBIONE (E12d PR 2): e2e sceny kinowej"; exit 1
+	rm -rf apps/web/e2e/.out/teksty
+	$(PLAYWRIGHT) e2e/kino.spec.ts
+	uv run python scripts/web_text_check.py --kino
 
 web-kino-no-webgl-test: ## [E12d] te same zadania bez WebGL (zapas CSS, SVG, ECharts), bez błędów w konsoli (G12p3)
-	@echo "FAIL NIE ZROBIONE (E12d PR 2): scena bez WebGL"; exit 1
+	$(PLAYWRIGHT) e2e/kino-bez-webgl.spec.ts
 
 web-kino-motion-test: ## [E12d] „ogranicz ruch” i przełącznik animacji: bez lotu cząstek, przejście ≤ 1 s, fokus na h1 (G12p3)
-	@echo "FAIL NIE ZROBIONE (E12d PR 2): ograniczony ruch"; exit 1
+	$(PLAYWRIGHT) e2e/kino-ruch.spec.ts
 
 web-kino-phone-test: ## [E12d] 390×844: każdy widok i stan bez przewijania w poziomie (G12p3)
-	@echo "FAIL NIE ZROBIONE (E12d PR 2): telefon 390 px"; exit 1
+	$(PLAYWRIGHT) e2e/kino-telefon.spec.ts
 
 web-kino-data-test: ## [E12d] liczby sceny = liczby API, wartości referencyjne i testy właściwości (G12p3, F-44)
-	@echo "FAIL NIE ZROBIONE (E12d PR 2): dane sceny zgodne z API"; exit 1
+	pnpm --filter @goatcash/web test lib/kino/uklad.test.ts
+	$(PLAYWRIGHT) e2e/kino-dane.spec.ts
 
 web-kino-assets-test: ## [E12d] obrazy public/kino ≤ 1 MB, budżet JS pierwszego wczytania, brak zasobów obcych (G12p3)
-	@echo "FAIL NIE ZROBIONE (E12d PR 2): budżet zasobów sceny"; exit 1
+	$(PLAYWRIGHT) e2e/kino-zasoby.spec.ts
 
 web-kino-tokens-check: ## [E12d] kolory sceny w źródle tokenów, kontrast WCAG AA (G12p3, NF-06)
-	@echo "FAIL NIE ZROBIONE (E12d PR 2): tokeny sceny"; exit 1
+	uv run python scripts/kino_tokens.py
+	uv run pytest --no-cov scripts/tests/test_kino_tokens.py
 
 web-kino-consistency-test: ## [E12d] spójność: każda strona panelu jest zakładką sceny (docs/frontend-kinowy/spojnosc.md; G12p3)
-	@echo "FAIL NIE ZROBIONE (E12d PR 2): spójność stron ze sceną"; exit 1
+	pnpm --filter @goatcash/web test test/spojnosc-kina.test.ts lib/kino/trasy.test.ts
 
 
 user-test-report-check: ## [produkt] raport testu z 3 osobami (4 zadania + SUS) w docs/praca/test-uzytkownikow.md (poza G12p od 05.12.2026)

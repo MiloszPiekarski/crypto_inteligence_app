@@ -12,6 +12,10 @@ i przygotowuje widoki rozszerzenia w scenie lokalnie, bez PR.
 `testy.md` 3a. PR 1 ma etykietę `E12c`, bo `gate-guard` czyta etykiety etapów i zależności
 z `main` (`pull_request_target`), a `E12d` jest tam dopiero po scaleniu PR 1; PR 2 i PR 3
 mają etykietę `E12d`.
+PR 1 scalony 07.12.2026 (#235). PR 2 (zamiana, gałąź `claude/E12d-zamiana`): trasy na
+adresach głównych, 308 z `/kino/*`, stare strony usunięte, testy E12b, E12c i logowania na
+nowych trasach (zmiany wypisane w `docs/gates/G12p3.md`), cele G12p3 jako prawdziwe testy,
+zrzuty w `docs/praca/gui/kino/`. PR 3: dowody bramek po CI na `main`.
 
 **Uwaga właściciela 07.12.2026** (w trakcie przygotowań): funkcje z innych rozmów mają być
 dopasowane do sceny ładnie i spójnie, a dokumentacja ma pilnować, żeby każda kolejna rzecz

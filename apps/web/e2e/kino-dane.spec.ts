@@ -1,0 +1,107 @@
+import { cenaZLiczby } from "../lib/format";
+import { ATRAPA, BTC, expect, scenariusz, test } from "./pomoc";
+
+// G12p3, `web-kino-dane`: liczby, które rysuje scena, są liczbami z API. Wartości odniesienia
+// liczy test sam, z odpowiedzi atrapy API (te same pliki co w testach E12b), bez kodu układu
+// sceny (`lib/kino/uklad.ts`); z aplikacji bierze tylko formatowanie liczb (testowane w E12b).
+
+test.beforeEach(async () => scenariusz("dane"));
+
+type Przeglad = { items: { asset: { id: string }; change_24h: number | null }[] };
+type Swiece = { items: { ts: string; close: string }[] };
+type Ocena = {
+  as_of: string;
+  quantiles: Record<"q05" | "q25" | "q50" | "q75" | "q95", number>;
+};
+
+async function api<T>(sciezka: string): Promise<T> {
+  const odp = await fetch(`${ATRAPA}${sciezka}`);
+  expect(odp.status, sciezka).toBe(200);
+  return (await odp.json()) as T;
+}
+
+test("Panorama: słupy grani = zmiany 24 h z przeglądu, w jednej skali", async ({ page }) => {
+  const przeglad = await api<Przeglad>("/v1/market/overview");
+  const zmiany = new Map(
+    przeglad.items.flatMap((i) => (i.change_24h === null ? [] : [[i.asset.id, i.change_24h]])),
+  );
+  expect(zmiany.size).toBeGreaterThan(5);
+  // skala odniesienia: od największego spadku (dół) do największego wzrostu (góra)
+  const v = [...zmiany.values()];
+  const gora = Math.max(0, ...v);
+  const dol = Math.max(0, ...v.map((x) => -x));
+  const suma = gora + dol;
+  const zero = gora / suma;
+
+  await page.goto("/?intro=0");
+  const lista = page.locator("[data-kino-gran]");
+  expect(Number(await lista.evaluate((e) => e.style.getPropertyValue("--zero")))).toBeCloseTo(
+    zero,
+    9,
+  );
+  const pary = await lista.locator(".kgran__para").evaluateAll((linki) =>
+    linki.map((a) => {
+      const tor = a.querySelector<HTMLElement>(".kgran__tor");
+      return {
+        href: a.getAttribute("href") ?? "",
+        a: Number(tor?.style.getPropertyValue("--a")),
+        l: Number(tor?.style.getPropertyValue("--l")),
+        spadek: tor?.classList.contains("kgran__tor--spadek") ?? false,
+      };
+    }),
+  );
+  expect(pary).toHaveLength(zmiany.size);
+  let sprawdzone = 0;
+  for (const p of pary) {
+    const id = p.href.replace("/aktywa/", "");
+    const zm = zmiany.get(id);
+    expect(zm, p.href).toBeDefined();
+    const koniec = (gora - (zm as number)) / suma;
+    expect(p.spadek, p.href).toBe((zm as number) < 0);
+    if (Math.abs(koniec - zero) >= 0.05) {
+      // słup od linii zera do wartości zmiany
+      expect(p.a, p.href).toBeCloseTo(Math.min(koniec, zero), 9);
+      expect(p.l, p.href).toBeCloseTo(Math.abs(koniec - zero), 9);
+      sprawdzone += 1;
+    } else {
+      // bardzo mała zmiana: słup najmniejszej widocznej długości, przy linii zera
+      expect(p.l, p.href).toBeGreaterThanOrEqual(Math.abs(koniec - zero) - 1e-9);
+      expect(p.a <= zero + 1e-9 && p.a + p.l >= zero - 1e-9, p.href).toBe(true);
+    }
+  }
+  expect(sprawdzone).toBeGreaterThan(3);
+});
+
+test("Obserwatorium: stożek scenariuszy = kwantyle oceny z API od ceny zamknięcia", async ({
+  page,
+}) => {
+  const ocena = await api<Ocena>(`/v1/assets/${BTC}/assessment`);
+  const swiece = await api<Swiece>(`/v1/assets/${BTC}/candles?timeframe=1h`);
+  // ostatnia świeca godzinowa zamknięta dokładnie w chwili oceny
+  const koniec = Date.parse(ocena.as_of);
+  const swieca = swiece.items.find((s) => Date.parse(s.ts) + 3_600_000 === koniec);
+  expect(swieca, "świeca zamknięta w chwili oceny").toBeDefined();
+  const zamkniecie = Number(swieca?.close);
+  const q = ocena.quantiles;
+  const cena = (k: keyof typeof q) => cenaZLiczby(zamkniecie * Math.exp(q[k]));
+  // zapis kontrolny: mediana między skrajnymi scenariuszami
+  expect(q.q05).toBeLessThan(q.q50);
+  expect(q.q50).toBeLessThan(q.q95);
+
+  await page.goto(`/aktywa/${BTC}`);
+  const stozek = page.locator("[data-kino-stozek] svg");
+  await expect(stozek).toHaveAttribute(
+    "aria-label",
+    `Stożek scenariuszy ceny BTC na 24 h: od ${cena("q05")} (5%) do ${cena("q95")} (95%), mediana ${cena("q50")} USDT.`,
+  );
+  const podpisy = await stozek.locator(".kino-stozek__podpis").allTextContents();
+  for (const [k, nazwa] of [
+    ["q05", "5%"],
+    ["q25", "25%"],
+    ["q50", "mediana"],
+    ["q75", "75%"],
+    ["q95", "95%"],
+  ] as const) {
+    expect(podpisy, k).toContain(`${nazwa} ${cena(k)}`);
+  }
+});

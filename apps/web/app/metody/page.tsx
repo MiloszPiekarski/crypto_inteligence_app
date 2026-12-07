@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { DaneSceny } from "@/components/kino/kontekst";
+import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { PrzyrzadStacji } from "@/components/kino/PrzyrzadStacji";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { WykresBriera, WykresKalibracji } from "@/components/WykresyMetod";
-import { WyscigKoz } from "@/components/WyscigKoz";
-import { pobierzAgentow, pobierzMetryki } from "@/lib/api";
+import { zakresToru } from "@/components/WyscigKoz";
+import { pobierzAgentow, pobierzMetryki, pobierzPrzeglad } from "@/lib/api";
 import { AGENCI, agent, rezim } from "@/lib/etykiety";
-import { liczba, procent } from "@/lib/format";
+import { godzinaUTC, koniecSwiecy, liczba, procent } from "@/lib/format";
 import {
   bezRozliczen,
   blokZrodla,
@@ -14,8 +17,12 @@ import {
   ZRODLA,
   type Zrodlo,
 } from "@/lib/metody";
+import { podsumowanie, wiersze as wierszePrzegladu } from "@/lib/przeglad";
 import type { AgentMetrics } from "@/lib/typy";
 
+// Stacja kalibracji = Metody i wiarygodność w kinowym frontendzie (wizja „Grań”,
+// docs/frontend-kinowy/wizja.md). Te same zapytania do API, tabele, wykresy i stany co
+// app/metody/page.tsx; zamiast wyścigu kóz przyrząd z odczytami z cząstek (PrzyrzadStacji).
 export const metadata: Metadata = { title: "Metody i wiarygodność" };
 
 type Props = { searchParams: Promise<{ zrodlo?: string | string[]; agent?: string | string[] }> };
@@ -37,16 +44,32 @@ function Wzgledem({ brier, odniesienie }: { brier: number | null; odniesienie: n
   );
 }
 
-export default async function Metody({ searchParams }: Props) {
+function Naglowek({ children }: { children?: React.ReactNode }) {
+  return (
+    <header className="kino-tytul">
+      <p className="kino-kicker">Stacja kalibracji · Metody i wiarygodność</p>
+      <h1 className="kino-h1">Metody i wiarygodność</h1>
+      {children}
+    </header>
+  );
+}
+
+export default async function StacjaKalibracji({ searchParams }: Props) {
   const parametry = await searchParams;
   const zrodlo: Zrodlo = parametry.zrodlo === "zywo" ? "zywo" : "historia";
-  const agenci = await pobierzAgentow();
+  const [agenci, przeglad] = await Promise.all([pobierzAgentow(), pobierzPrzeglad()]);
+  const wp = przeglad.ok ? wierszePrzegladu(przeglad.data.items, new Date()) : [];
+  const ostatniaSwieca = wp.length > 0 ? podsumowanie(wp).ostatniaSwieca : null;
+  const czasDanych = ostatniaSwieca ? godzinaUTC(koniecSwiecy(ostatniaSwieca)) : null;
   if (!agenci.ok) {
     return (
-      <>
-        <h1>Metody i wiarygodność</h1>
-        <StanBledu blad={agenci.blad} sekcja="Lista agentów" />
-      </>
+      <div className="kino-tresc">
+        <Naglowek />
+        <div className="kino-panel" data-kino-panel>
+          <StanBledu blad={agenci.blad} sekcja="Lista agentów" />
+        </div>
+        <MiejsceSceny miejsce="stacja" dane={bezDanych(czasDanych)} />
+      </div>
     );
   }
   const odpowiedzi = await Promise.all(agenci.data.map((a) => pobierzMetryki(a.name)));
@@ -63,20 +86,27 @@ export default async function Metody({ searchParams }: Props) {
   const pelne = wybrany ? metryki[wybrany.nazwa] : undefined;
   const blok = pelne ? blokZrodla(pelne, zrodlo) : null;
   const link = (z: Zrodlo, a?: string) => `?zrodlo=${z}${a ? `&agent=${a}` : ""}`;
+  // tory przyrządu w tej samej kolejności co w PrzyrzadStacji (agenci bez punktów odniesienia)
+  const przewagi = wiersze.filter((w) => !w.odniesienie).map((w) => w.przewaga);
+  const dane: DaneSceny = {
+    ...bezDanych(czasDanych),
+    wyscig: bezRozliczen(wiersze)
+      ? null
+      : { przewagi, zakres: zakresToru(przewagi.filter((x): x is number => x !== null)) },
+  };
 
   return (
-    <>
-      <div className="stos-maly">
-        <h1>Metody i wiarygodność</h1>
+    <div className="kino-tresc">
+      <Naglowek>
         {bezRozliczen(wiersze) ? null : (
-          <p data-testid="zdanie-odpowiedz">
+          <p className="kino-lead" data-testid="zdanie-odpowiedz">
             Agenci z wynikiem Briera lepszym niż prosta częstość z historii: {p.lepsi} z{" "}
             {p.oceniani} (horyzont 24 h, {ZRODLA[zrodlo]}). Pokazujemy to także wtedy, gdy przewagi
             nie ma.
           </p>
         )}
-      </div>
-      <fieldset className="rzad grupa">
+      </Naglowek>
+      <fieldset className="rzad grupa kino-zrodlo">
         <legend className="drugorzedny">Źródło metryk</legend>
         {(Object.keys(ZRODLA) as Zrodlo[]).map((z) => (
           <Link
@@ -96,22 +126,34 @@ export default async function Metody({ searchParams }: Props) {
         ) : null}
       </fieldset>
       {pierwszyBlad && !pierwszyBlad.ok ? (
-        <StanBledu blad={pierwszyBlad.blad} sekcja="Metryki części agentów" />
+        <div className="kino-panel" data-kino-panel>
+          <StanBledu blad={pierwszyBlad.blad} sekcja="Metryki części agentów" />
+        </div>
       ) : null}
       {bezRozliczen(wiersze) ? (
-        <StanBrakDanych
-          tytul="Brak rozliczonych prognoz"
-          powod={
-            zrodlo === "zywo"
-              ? "Pierwsze prognozy zostaną rozliczone po 24 h od uruchomienia."
-              : "Wyniki testu historycznego nie są jeszcze dostępne."
-          }
-        />
+        <div className="kino-panel" data-kino-panel>
+          <StanBrakDanych
+            tytul="Brak rozliczonych prognoz"
+            powod={
+              zrodlo === "zywo"
+                ? "Pierwsze prognozy zostaną rozliczone po 24 h od uruchomienia."
+                : "Wyniki testu historycznego nie są jeszcze dostępne."
+            }
+          />
+        </div>
       ) : (
         <>
-          <WyscigKoz wiersze={wiersze} />
-          <section className="stos" aria-labelledby="porownanie-tytul">
-            <h2 id="porownanie-tytul">Porównanie agentów</h2>
+          <div className="kino-panel kino-stacja" data-kino-panel data-kino-wyscig>
+            <PrzyrzadStacji wiersze={wiersze} />
+          </div>
+          <section
+            className="kino-panel kino-panel--tabela stos"
+            data-kino-panel
+            aria-labelledby="porownanie-tytul"
+          >
+            <h2 id="porownanie-tytul" className="kino-h3">
+              Porównanie agentów
+            </h2>
             <table data-testid="tabela-metod">
               <thead>
                 <tr>
@@ -188,9 +230,15 @@ export default async function Metody({ searchParams }: Props) {
               (cel: 90%).
             </p>
           </section>
-          <div className="siatka">
-            <section className="kol-6 stos" aria-labelledby="kalibracja-tytul">
-              <h2 id="kalibracja-tytul">Kalibracja</h2>
+          <div className="kino-metody-wykresy">
+            <section
+              className="kino-panel kino-panel--wykres stos"
+              data-kino-panel
+              aria-labelledby="kalibracja-tytul"
+            >
+              <h2 id="kalibracja-tytul" className="kino-h3">
+                Kalibracja
+              </h2>
               <fieldset className="rzad grupa" data-testid="wybor-agenta">
                 <legend className="tylko-czytnik">Agent na wykresach</legend>
                 {zKierunkiem.map((w) => (
@@ -244,8 +292,14 @@ export default async function Metody({ searchParams }: Props) {
                 </table>
               ) : null}
             </section>
-            <section className="kol-6 stos" aria-labelledby="brier-tytul">
-              <h2 id="brier-tytul">Brier w czasie{wybrany ? `: ${agent(wybrany.nazwa)}` : ""}</h2>
+            <section
+              className="kino-panel kino-panel--wykres stos"
+              data-kino-panel
+              aria-labelledby="brier-tytul"
+            >
+              <h2 id="brier-tytul" className="kino-h3">
+                Brier w czasie{wybrany ? `: ${agent(wybrany.nazwa)}` : ""}
+              </h2>
               <p className="drugorzedny">
                 Prognozy rozliczone na żywo, dzień po dniu (zawsze z Ledgera, niezależnie od
                 wybranego źródła metryk).
@@ -262,8 +316,10 @@ export default async function Metody({ searchParams }: Props) {
           </div>
         </>
       )}
-      <section className="stos" aria-labelledby="metody-tytul">
-        <h2 id="metody-tytul">Jak liczymy oceny</h2>
+      <section className="kino-panel stos" data-kino-panel aria-labelledby="metody-tytul">
+        <h2 id="metody-tytul" className="kino-h3">
+          Jak liczymy oceny
+        </h2>
         <div className="akapity">
           {agenci.data.map((a) => (
             <div key={a.name} id={`metoda-${a.name}`} className="stos-maly">
@@ -299,6 +355,11 @@ export default async function Metody({ searchParams }: Props) {
           <li>Ocena łączna powstaje z agentów, którzy w teście historycznym poprawiają wynik.</li>
         </ul>
       </section>
-    </>
+      <MiejsceSceny miejsce="stacja" dane={dane} przebudowa="lot" />
+    </div>
   );
+}
+
+function bezDanych(czasDanych: string | null): DaneSceny {
+  return { ryzyko: null, stozek: null, czasDanych, wyscig: null };
 }

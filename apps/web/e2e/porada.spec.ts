@@ -1,13 +1,14 @@
 import { readdirSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
 import {
   BTC,
+  expect,
   otworzLaboratorium,
   otworzWidok,
   PORADA,
   problemyCzytelnosci,
   scenariusz,
+  test,
   udzialTekstuNaZrzucie,
   WIDOKI,
 } from "./pomoc";
@@ -84,7 +85,7 @@ test("nagłówki bezpieczeństwa i CSP z nonce; brak naruszeń CSP na widokach",
     if (m.type() === "error") naruszenia.push(m.text());
   });
   page.on("pageerror", (e) => naruszenia.push(String(e)));
-  const odp = await page.goto("/");
+  const odp = await page.goto("/?intro=0");
   const naglowki = odp?.headers() ?? {};
   const csp = naglowki["content-security-policy"] ?? "";
   // cała polityka dyrektywa po dyrektywie (drugi audyt E12b, U7: `toContain("connect-src

@@ -1,5 +1,13 @@
-import { expect, test } from "@playwright/test";
-import { BEZ_LOGOWANIA, OIDC, otworzLaboratorium, scenariusz, zadaniaApi, zaloguj } from "./pomoc";
+import {
+  BEZ_LOGOWANIA,
+  expect,
+  OIDC,
+  otworzLaboratorium,
+  scenariusz,
+  test,
+  zadaniaApi,
+  zaloguj,
+} from "./pomoc";
 
 // G6p2 `auth-e2e` (F-10): logowanie przez dostawcę OIDC (atrapa „Google” na 127.0.0.1:4020,
 // ten sam przepływ Better Auth co z Google: authorize, PKCE, token, userinfo, sesja w

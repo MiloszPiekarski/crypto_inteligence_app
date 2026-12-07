@@ -2,27 +2,26 @@
 
 Prośba właściciela 07.12.2026: nowe funkcje (także robione w innych rozmowach) mają być
 dopasowane do strony tak, żeby całość wyglądała ładnie i spójnie. Ten plik to zasady dla
-każdej zmiany w `apps/web`, która dodaje albo zmienia widok. Pilnować ich będą test
-`apps/web/test/spojnosc-kina.test.ts` i testy e2e (`apps/web/e2e/kino.spec.ts`), od PR
-zamiany (do tego czasu cel `web-kino-consistency-test` w G12p3 jest czerwony). Wizja
-i świat sceny: `wizja.md`. Plan zamiany panelu na kino: `plan-zamiany.md` (do zamiany kino
-działa pod `/kino`, potem pod adresami głównymi).
+każdej zmiany w `apps/web`, która dodaje albo zmienia widok. Pilnują ich test
+`apps/web/test/spojnosc-kina.test.ts` (cel `web-kino-consistency-test` bramki G12p3) i testy
+e2e sceny (`apps/web/e2e/kino*.spec.ts`). Wizja i świat sceny: `wizja.md`. Plan zamiany
+panelu na kino: `plan-zamiany.md`.
 
-Stan na `main`: zasady obowiązują od PR 1 etapu E12d (ADR-0010). Kod sceny, warstwa
-spójności i oba testy wchodzą na `main` z PR 2 (zamiana); do tego czasu są na gałęzi
-`claude/frontend-kinowy`, a nowa funkcja w `apps/web` dostaje zakładkę w scenie tam.
+Stan na `main`: od PR 2 etapu E12d (zamiana, ADR-0010) kino jest całym panelem pod adresami
+głównymi (`/`, `/aktywa/<id>`, `/laboratorium`, `/metody`, `/zapytaj`, `/konto`); dawne
+adresy `/kino/*` przekierowują kodem 308.
 
 ## Zasada nadrzędna
 
 **Nowa funkcja to zakładka albo panel w scenie, nie osobny wygląd.** Wspólne komponenty
 (`components/*.tsx`) piszemy z klasami panelu (`karta`, `stos`, `przycisk`, `drugorzedny`,
 `etykieta-karty`, `formularz`); scena nadaje im wygląd sama (warstwa spójności
-w `app/kino/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czcionek.
+w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czcionek.
 
 ## Zasady
 
-1. **Strona = zakładka w scenie.** Każda strona panelu ma odpowiednik w scenie
-   (`app/kino/<ta sama ścieżka>/page.tsx`, po zamianie: ta sama strona), który:
+1. **Strona = zakładka w scenie.** Każda strona panelu (`app/**/page.tsx`; scena owija je
+   w `app/layout.tsx`):
    zgłasza się scenie (`<MiejsceSceny miejsce=… dane=… />`), ma tytuł sceny
    (`kino-kicker` „Miejsce · Zakładka”, `h1.kino-h1`, opis `kino-drugorzedny`), a treść
    trzyma w panelach (`.kino-panel` z `data-kino-panel`). Zakładka jest w nawigacji sceny
@@ -35,7 +34,8 @@ w `app/kino/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni an
    szeryfowy). Karta będąca całą treścią panelu nie ma ramki; karty wewnątrz panelu (lista
    dowodów, odpowiedzi, kafle) dostają ramkę karty wewnętrznej automatycznie. Długi tekst:
    `kino-panel--czytanie` (szerokość do czytania).
-4. **Kolory.** Tylko zmienne sceny (`--kino-*`) i tokeny panelu. Złoto to akcent: bieżąca
+4. **Kolory.** Tylko zmienne sceny (`--kino-*`, źródło `apps/web/design/kino-tokens.json`,
+   kontrola `scripts/kino_tokens.py` z kontrastem WCAG AA) i tokeny panelu. Złoto to akcent: bieżąca
    zakładka, wybrany element, główna czynność, odnośnik. Nie dekoracja i nie tło dużych
    powierzchni. Wzrost i spadek zawsze kolor **i** znak (▲ ▼), ryzyko także stylem linii.
 5. **Typografia.** Krój szeryfowy (Fraunces) tylko w `h1` zakładki i `h2` paneli; reszta
@@ -43,7 +43,8 @@ w `app/kino/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni an
 6. **Przyciski.** Jedna główna czynność na panel (`przycisk--glowny`, złoty); pozostałe
    `przycisk`. Czynność nieodwracalna (`przycisk--niebezpieczny`) oddzielona od zwykłych
    i z potwierdzeniem. Przyciski nie rozciągają się na całą szerokość.
-7. **Stany.** Każdy widok ma stany dane, ładowanie, brak danych i błąd (`components/Stany`),
+7. **Stany.** Każdy widok ma stany dane, ładowanie (`loading.tsx` z `LadowanieSceny`), brak
+   danych i błąd (`components/Stany`),
    funkcje AI także: niezalogowany, logowanie wyłączone, limit wyczerpany, model językowy
    niedostępny. Stan mówi, co się stało i co działa dalej; bez pustych miejsc.
 8. **Ruch.** Ruch należy do sceny (przejścia, cząstki). Komponent nie dodaje własnych

@@ -1,6 +1,44 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { test as baza, expect, type Locator, type Page } from "@playwright/test";
+
+export { expect };
+
+/** Czeka, aż widok po pełnym wczytaniu strony jest gotowy do użycia (E12d, sposób dojścia
+ * do widoku; raport G12p3):
+ * 1. React 19.2 przenosi gotowy fragment z ukrytego `<div hidden id="S:n">` na miejsce
+ *    szkieletu `loading.tsx` dopiero w `requestAnimationFrame`; do tego czasu ta sama treść
+ *    jest w DOM dwa razy (ukryta kopia łamie tryb ścisły lokatorów), użytkownik widzi jedną;
+ * 2. scena w trakcie przejścia trzyma treść jako `inert`; czekamy na spoczynek sceny (albo
+ *    intro na stronie startowej).
+ * Asercje widoku się nie zmieniają, tylko moment, w którym test zaczyna je sprawdzać. */
+export async function gotowyWidok(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () => {
+      // ukryty fragment z treścią (sam `<template>` zostaje na stronie 404 i niczego nie dubluje)
+      const ukryte = document.querySelectorAll('div[hidden][id^="S:"]');
+      if ([...ukryte].some((d) => d.querySelector(":scope > :not(template)"))) return false;
+      const kino = document.querySelector<HTMLElement>(".kino");
+      if (!kino) return true;
+      return kino.dataset.kinoEtap === "spoczynek" || kino.dataset.kinoEtap === "intro";
+    },
+    undefined,
+    { timeout: 20_000 },
+  );
+}
+
+/** `test` z `page.goto`, które wraca po odsłonięciu treści (wszystkie specyfikacje e2e). */
+export const test = baza.extend({
+  page: async ({ page }, use) => {
+    const goto = page.goto.bind(page);
+    page.goto = async (url, opcje) => {
+      const odp = await goto(url, opcje);
+      if (opcje?.waitUntil !== "commit") await gotowyWidok(page);
+      return odp;
+    };
+    await use(page);
+  },
+});
 
 export const ATRAPA = "http://127.0.0.1:4010";
 export const BTC = "2aa59170-4043-1bce-2e3f-7dec46717990";
@@ -35,7 +73,12 @@ export type Widok = {
 };
 
 export const WIDOKI: Record<string, Widok> = {
-  "page.tsx": { adres: "/", scenariusze: ["dane", "braki", "pusto", "blad", "ocena-stara"] },
+  // Frontend kinowy (E12d, ADR-0010): strona startowa bez intro (intro zakrywa treść; intro
+  // sprawdza e2e/kino.spec.ts); pozostałe adresy jak przed zamianą
+  "page.tsx": {
+    adres: "/?intro=0",
+    scenariusze: ["dane", "braki", "pusto", "blad", "ocena-stara"],
+  },
   "aktywa/[id]/page.tsx": {
     adres: `/aktywa/${BTC}`,
     scenariusze: ["dane", "braki", "pusto", "blad", "ocena-stara"],
@@ -46,38 +89,38 @@ export const WIDOKI: Record<string, Widok> = {
   // E12c: strony konta i czatu (stan bez sesji; stany zalogowane w e2e/ai.spec.ts)
   "konto/page.tsx": { adres: "/konto", scenariusze: ["dane"] },
   "zapytaj/page.tsx": { adres: "/zapytaj", scenariusze: ["dane"] },
-  // drugi audyt E12b, U9: strona błędu aplikacji i stany ładowania w tych samych kontrolach
-  "error.tsx": { adres: "/", scenariusze: ["awaria-widoku"] },
+  // drugi audyt E12b, U9: strona błędu aplikacji i stan ładowania w tych samych kontrolach
+  "error.tsx": { adres: "/?intro=0", scenariusze: ["awaria-widoku"] },
   "loading.tsx": {
     adres: "/",
     scenariusze: ["wolno"],
     ladowanieZ: {
       start: "/metody",
-      odnosnik: (page) => page.getByRole("link", { name: "Przegląd rynku", exact: true }),
+      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Przegląd rynku$/ }),
     },
   },
+  // E12d: szkielety ładowania zakładek w scenie (dojście z nawigacji sceny)
   "laboratorium/loading.tsx": {
     adres: "/laboratorium",
     scenariusze: ["wolno"],
     ladowanieZ: {
-      start: "/",
-      odnosnik: (page) => page.getByRole("link", { name: "Laboratorium", exact: true }).first(),
+      start: "/?intro=0",
+      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Laboratorium$/ }),
     },
   },
   "metody/loading.tsx": {
     adres: "/metody",
     scenariusze: ["wolno"],
     ladowanieZ: {
-      start: "/",
-      odnosnik: (page) =>
-        page.getByRole("link", { name: "Metody i wiarygodność", exact: true }).first(),
+      start: "/?intro=0",
+      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Metody i wiarygodność$/ }),
     },
   },
   "aktywa/[id]/loading.tsx": {
     adres: `/aktywa/${BTC}`,
     scenariusze: ["wolno"],
     ladowanieZ: {
-      start: "/",
+      start: "/?intro=0",
       odnosnik: (page) => page.getByTestId("tabela-przegladu").getByRole("link", { name: /^BTC/ }),
     },
   },
@@ -244,6 +287,21 @@ export async function otworzLaboratorium(page: Page): Promise<void> {
   await expect(page.getByTestId("formularz-strategii")).toHaveAttribute("data-gotowy", "tak");
 }
 
+/** Nagłówek sceny (nawigacja zakładek). */
+export function naglowekKina(page: Page): Locator {
+  return page.locator(".kino-naglowek");
+}
+
+export const PRZEJSCIE = { timeout: 20_000 };
+
+/** Zakładka po przejściu sceny: adres, nagłówek `h1` i fokus na nim. */
+export async function naMiejscu(page: Page, adres: RegExp, h1: string | RegExp): Promise<void> {
+  await expect(page).toHaveURL(adres, PRZEJSCIE);
+  const naglowek = page.getByRole("heading", { level: 1 });
+  await expect(naglowek).toContainText(h1, PRZEJSCIE);
+  await expect(naglowek).toBeFocused(PRZEJSCIE);
+}
+
 export const OIDC = "http://127.0.0.1:4020";
 export const BEZ_LOGOWANIA = "http://127.0.0.1:3211";
 export type Osoba = { sub: string; email: string; name: string };
@@ -264,4 +322,5 @@ export async function zaloguj(page: Page, kto: Osoba = KOZA): Promise<void> {
   await expect(page).toHaveURL(/\/konto$/);
   await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
   await expect(page.getByText(kto.email)).toBeVisible();
+  await gotowyWidok(page);
 }

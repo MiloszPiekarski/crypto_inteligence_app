@@ -1,17 +1,29 @@
-import { expect, test } from "@playwright/test";
-import { BTC, otworzWidok, scenariusz, WIDOKI, type Widok, zadaniaApi, zapiszTekst } from "./pomoc";
+import {
+  BTC,
+  expect,
+  gotowyWidok,
+  naglowekKina,
+  otworzWidok,
+  scenariusz,
+  test,
+  WIDOKI,
+  type Widok,
+  zadaniaApi,
+  zapiszTekst,
+} from "./pomoc";
 
 test.afterAll(async () => scenariusz("dane"));
 
 test("braki części danych: przegląd", async ({ page }) => {
   await scenariusz("braki");
-  await page.goto("/");
+  await page.goto("/?intro=0");
   const wiersze = page.getByTestId("tabela-przegladu").locator("tbody tr");
   await expect(wiersze.filter({ hasText: "brak danych" })).toHaveCount(1);
   await expect(wiersze.filter({ hasText: "nieaktualne" })).toHaveClass(/wiersz--wyszarzony/);
   await expect(wiersze.filter({ hasText: "Nie ma oceny łącznej z ostatnich 2 h." })).toHaveCount(1);
   await expect(page.getByTestId("karta-jakosc")).toContainText("18/20");
-  await expect(page.getByTestId("gran-rynku")).toContainText(
+  // E12d: grań sceny `gran-zmian` zamiast `gran-rynku`
+  await expect(page.getByTestId("gran-zmian")).toContainText(
     "Pary bez danych o zmianie 24 h (poza wykresem): 1.",
   );
   await zapiszTekst(page, "stan-braki-przeglad");
@@ -43,7 +55,7 @@ test("braki części danych: strona aktywa", async ({ page }) => {
 
 test("brak wszystkich danych", async ({ page }) => {
   await scenariusz("pusto");
-  await page.goto("/");
+  await page.goto("/?intro=0");
   await expect(page.locator('[data-stan="brak-danych"]')).toContainText("Brak danych rynkowych");
   await expect(page.getByTestId("tabela-przegladu")).toHaveCount(0);
   await expect(page.getByTestId("czas-danych")).toHaveText("Dane: brak");
@@ -73,7 +85,8 @@ test("agent z za małą liczbą rozliczonych prognoz", async ({ page }) => {
   await expect(page.getByTestId("tabela-metod").getByRole("row", { name: /^Trend/ })).toContainText(
     "za mało rozliczonych prognoz (12/30)",
   );
-  await expect(page.getByTestId("wyscig-koz")).toContainText("za mało prognoz (12/30)");
+  // E12d: przyrząd stacji kalibracji zamiast wyścigu
+  await expect(page.getByTestId("przyrzad-stacji")).toContainText("za mało prognoz (12/30)");
   await zapiszTekst(page, "stan-braki-metody");
 });
 
@@ -92,7 +105,7 @@ test("ocena starsza niż 2 h nie jest pokazana jako aktualna", async ({ page }) 
   await expect(page.getByTestId("pasek-ryzyka")).toContainText("Brak oceny ryzyka");
   await expect(page.getByTestId("komunikaty")).toHaveCount(0);
   await expect(page.getByTestId("stozek")).toHaveCount(0);
-  await page.goto("/");
+  await page.goto("/?intro=0");
   await expect(page.getByTestId("karta-ryzyko")).toContainText("brak aktualnych ocen");
   await expect(page.getByTestId("tabela-przegladu").getByText("52%")).toHaveCount(0);
   await zapiszTekst(page, "stan-ocena-stara");
@@ -107,7 +120,7 @@ test("błąd API: komunikat z RFC 9457 w miejscu sekcji i ponowienie", async ({ 
     await expect(blad).toContainText("Dane rynkowe są chwilowo niedostępne.");
   }
   await zapiszTekst(page, "stan-blad");
-  await page.goto("/");
+  await page.goto("/?intro=0");
   await scenariusz("dane");
   await page.getByRole("button", { name: "Spróbuj ponownie" }).click();
   await expect(page.getByTestId("tabela-przegladu")).toBeVisible();
@@ -117,7 +130,10 @@ test("ładowanie: szkielet z aria-busy, zanim przyjdą dane", async ({ page }) =
   await scenariusz("dane");
   await page.goto("/metody");
   await scenariusz("wolno");
-  await page.getByRole("link", { name: "Przegląd rynku", exact: true }).click();
+  // E12d: zakładka w nawigacji sceny ma nazwę „Panorama grani Przegląd rynku”
+  await naglowekKina(page)
+    .getByRole("link", { name: /Przegląd rynku$/ })
+    .click();
   await expect(page.locator('[data-stan="ladowanie"]').first()).toBeVisible();
   await expect(page.locator('[aria-busy="true"]').first()).toBeAttached();
   await expect(page.getByTestId("baner-porady")).toBeVisible();
@@ -167,6 +183,8 @@ test("ustawienie systemu „ogranicz ruch” wyłącza animacje domyślnie", asy
   const kontekst = await browser.newContext({ reducedMotion: "reduce" });
   const page = await kontekst.newPage();
   await page.goto(`/aktywa/${BTC}`);
+  // E12d: strona z nowego kontekstu nie przechodzi przez `test` z pomoc.ts
+  await gotowyWidok(page);
   await expect(page.getByRole("button", { name: /^Animacje:/ })).toHaveText("Animacje: wyłączone");
   expect(
     await page.locator(".moneta__krazek").evaluate((el) => getComputedStyle(el).animationName),
