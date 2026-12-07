@@ -203,14 +203,13 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
       - name: Trivy linux/amd64 (0 podatności ${{ matrix.severity }})
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        env:
-          TRIVY_SECRET_CONFIG: .github/trivy-secret.yaml
         with:
           image-ref: goatcash-${{ matrix.service }}:scan
           severity: ${{ matrix.severity }}
           ignore-unfixed: true
           exit-code: "1"
           format: table
+          trivyignores: .github/trivyignore.yaml
       # Serwer staging (Oracle A1) uruchamia wariant linux/arm64: skanujemy go osobno, bo
       # pakiety systemowe obrazu bazowego różnią się między architekturami (rozliczenie E3).
       - name: build linux/arm64 (do skanu, QEMU)
@@ -225,14 +224,13 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}-arm64
       - name: Trivy linux/arm64 (0 podatności ${{ matrix.severity }})
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        env:
-          TRIVY_SECRET_CONFIG: .github/trivy-secret.yaml
         with:
           image-ref: goatcash-${{ matrix.service }}:scan-arm64
           severity: ${{ matrix.severity }}
           ignore-unfixed: true
           exit-code: "1"
           format: table
+          trivyignores: .github/trivyignore.yaml
       - name: logowanie do GHCR (tylko main)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0

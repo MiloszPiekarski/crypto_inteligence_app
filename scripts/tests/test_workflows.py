@@ -545,8 +545,20 @@ def test_ci_builds_scans_and_signs_web_image() -> None:
         assert "if" not in step
         assert cast(dict[str, str], step["with"])["exit-code"] == "1"
         assert cast(dict[str, str], step["with"])["severity"] == "${{ matrix.severity }}"
-        env = cast(dict[str, str], step["env"])
-        assert env == {"TRIVY_SECRET_CONFIG": ".github/trivy-secret.yaml"}
+        # inne drogi wyłączenia skanu sekretów (scanners, skip-*, własna konfiguracja) zamknięte
+        assert set(cast(dict[str, str], step["with"])) == {
+            "image-ref",
+            "severity",
+            "ignore-unfixed",
+            "exit-code",
+            "format",
+            "trivyignores",
+        }
+        assert cast(dict[str, str], step["with"])["trivyignores"] == ".github/trivyignore.yaml"
+        assert "env" not in step
+    # Trivy domyślnie wczytuje te pliki z katalogu roboczego (recenzja Trivy, R6)
+    for name in ("trivy.yaml", ".trivyignore", ".trivyignore.yaml", "trivy-secret.yaml"):
+        assert not (ROOT / name).exists(), name
 
 
 # Pliki SDK Anthropic, w których Trivy zgłosił `gcp-service-account` (docstring
@@ -563,27 +575,17 @@ _FALSE_POSITIVES = [
 ]
 
 
-def test_trivy_secret_allowlist_is_narrow() -> None:
-    cfg = yaml.safe_load((ROOT / ".github" / "trivy-secret.yaml").read_text(encoding="utf-8"))
-    # tylko wyjątki po ścieżce: bez wyłączania reguł, bez własnych reguł, bez wyjątku po treści
-    assert set(cfg) == {"allow-rules"}
-    rules = cast(list[dict[str, str]], cfg["allow-rules"])
-    assert len(rules) == 1
-    assert set(rules[0]) == {"id", "description", "path"}
-    path = re.compile(rules[0]["path"])
-    for p in _FALSE_POSITIVES:
-        assert path.search(p), p
-        assert path.search(p.lstrip("/")), p
-    for p in [
-        "/app/config/service-account.json",
-        "/app/.venv/lib/python3.12/site-packages/anthropic/credentials.json",
-        _SDK + "types/beta/agent_create_params.json",
-        _SDK + "types/beta/agent_create_params.py.bak",
-        "/app/.venv/lib/python3.12/site-packages/google/auth/agents.py",
-        "/app/x/app/.venv/lib/python3.12/site-packages/anthropic/types/beta/agents.py",
-        "/srv" + _SDK + "types/beta/agents.py",
-    ]:
-        assert not path.search(p), p
+def test_trivy_ignore_is_narrow() -> None:
+    """Wyjątek tylko dla reguły GCP i dokładnie 7 plików (recenzja Trivy, R1 i R4)."""
+    cfg = yaml.safe_load((ROOT / ".github" / "trivyignore.yaml").read_text(encoding="utf-8"))
+    assert set(cfg) == {"secrets"}  # bez wyjątków podatności, błędnej konfiguracji i licencji
+    entries = cast(list[dict[str, object]], cfg["secrets"])
+    assert len(entries) == 1
+    assert set(entries[0]) == {"id", "paths", "statement"}
+    assert entries[0]["id"] == "gcp-service-account"
+    paths = cast(list[str], entries[0]["paths"])
+    assert paths == _FALSE_POSITIVES  # dokładne ścieżki: bez wzorców i katalogów
+    assert all("*" not in p and "?" not in p and not p.endswith("/") for p in paths)
 
 
 def test_deploy_verifies_web_signature_and_smokes_panel() -> None:
