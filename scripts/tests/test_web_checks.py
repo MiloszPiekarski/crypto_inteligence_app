@@ -227,6 +227,8 @@ NOT_YET_IN_PANEL = {
     "getStrategy",
     "putStrategy",
     "deleteStrategy",
+    "askMarket",
+    "draftStrategy",
 }
 
 
