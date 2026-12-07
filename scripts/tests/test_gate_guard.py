@@ -191,19 +191,29 @@ def test_requirements_cover_every_stage_label() -> None:
     assert set(reqs.maps["praca"]) <= set(stage_labels())
 
 
-WORK_STAGES = {"E0", "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9", "E11", "E12a", "E12b"}
+# Rozszerzenie 07.12.2026 (ADR-0008 „Zmiany”, roadmapa R2): E10 (część LLM, G10p) i E12c (panel).
+WORK_STAGES = {
+    *("E0", "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9", "E10", "E11"),
+    *("E12a", "E12b", "E12c"),
+}
 
 
 def test_repo_requirements_follow_adr_0008() -> None:
     reqs = gate_guard.requirements()
     assert reqs.track == "praca"
     assert set(reqs.maps["praca"]) == WORK_STAGES
-    for stage in ("E10", "E10a", "E11a", "E13", "E14a", "E14b", "E14c", "E15", "E16", "E18"):
+    for stage in ("E10a", "E11a", "E13", "E14a", "E14b", "E14c", "E15", "E16", "E18"):
         assert stage not in reqs.maps["praca"], stage
     # E5 w ścieżce pracy wymaga bramki pracy G4p, w produkcie pełnej G4.
     assert reqs.maps["praca"]["E5"] == ["G4p"]
     assert reqs.maps["produkt"]["E5"] == ["G4"]
     assert reqs.maps["praca"]["E12b"] == ["G6p", "G9p", "G11p"]
+    # Rozszerzenie 07.12.2026: LLM po SHAP i ocenie E9; panel po zaliczonych bramkach pracy,
+    # bez G6p2 i G10p (zamykają się z panelem i po kluczu właściciela, roadmapa R2).
+    assert reqs.maps["praca"]["E10"] == ["G8p2", "G9p"]
+    assert reqs.maps["praca"]["E12c"] == ["G6p", "G8p2", "G9p", "G11p", "G12p"]
+    assert reqs.maps["praca"]["E8"] == ["G5p", "G7p"]
+    assert reqs.maps["praca"]["E6"] == ["G2", "G3"]
     for gates in reqs.maps["produkt"].values():
         assert not any(gate_guard.WORK_GATE_RE.fullmatch(g) for g in gates), gates
 
@@ -233,6 +243,8 @@ def write_reqs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str) -> No
         (GOOD_REQS.replace("sciezka: praca\n", ""), "dokładnie klucze"),
         (GOOD_REQS + "inna: {E1: []}\n", "dokładnie klucze"),
         (GOOD_REQS.replace("  E5: [G4]", "  E5: [G4p]"), "bramka pracy G4p niedozwolona"),
+        (GOOD_REQS.replace("  E5: [G4]", "  E5: [G4p2]"), "bramka pracy G4p2 niedozwolona"),
+        (GOOD_REQS.replace("  E5: [G4p]", "  E5: [G4p1]"), "niepoprawna bramka"),
         (GOOD_REQS.replace("  E5: [G4p]", "  E5: [G4x]"), "niepoprawna bramka"),
         (GOOD_REQS.replace("  E5: [G4p]", "  E5: [../G4]"), "niepoprawna bramka"),
         (GOOD_REQS.replace("  E5: [G4p]", "  X5: [G4p]"), "niepoprawny etap"),
@@ -326,6 +338,17 @@ def test_work_gate_names_in_reports() -> None:
     assert gate_guard.GATE_RE.fullmatch("G14a")
     assert not gate_guard.GATE_RE.fullmatch("G4pp")
     assert not gate_guard.GATE_RE.fullmatch("G4q")
+    # Druga bramka pracy etapu (rozszerzenie 07.12.2026, roadmapa R1): G8p2, G12p2.
+    for good in ("G8p2", "G12p2", "G6p9", "G14ap2"):
+        assert gate_guard.GATE_RE.fullmatch(good), good
+        assert gate_guard.WORK_GATE_RE.fullmatch(good), good
+    for bad in ("G8p0", "G8p1", "G8p10", "G8pp2", "G8p2p", "G8a2", "G8 p2"):
+        assert not gate_guard.GATE_RE.fullmatch(bad), bad
+    assert not gate_guard.WORK_GATE_RE.fullmatch("G8")
+    assert gate_guard.LOCAL_SUMMARY_RE.fullmatch("== G8p2 (local): 3 PASS, 0 FAIL, 0 SKIP ==")
+    assert gate_pass.HEADER_RE.fullmatch(
+        "Bramka G12p2 (E12) | commit abc1234 | 20261207T000000Z | local"
+    )
     assert gate_guard.LOCAL_SUMMARY_RE.fullmatch("== G4p (local): 3 PASS, 0 FAIL, 0 SKIP ==")
     assert gate_pass.SUMMARY_RE.fullmatch("== G4p (local): 3 PASS, 0 FAIL, 0 SKIP ==")
     assert gate_pass.HEADER_RE.fullmatch(
@@ -333,7 +356,7 @@ def test_work_gate_names_in_reports() -> None:
     )
 
 
-@pytest.mark.parametrize("nr", ["../x", "4q", "4 ", "x"])
+@pytest.mark.parametrize("nr", ["../x", "4q", "4 ", "x", "8p1", "8p10", "8p2/../x"])
 def test_gate_pass_rejects_bad_gate_number(nr: str) -> None:
     with pytest.raises(SystemExit, match="niepoprawny numer bramki"):
         gate_pass.main(["p", nr, "--run", "1"])

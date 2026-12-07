@@ -48,16 +48,20 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 STAGE_RE = re.compile(r"E\d+[a-c]?")
-# Bramka: G<nr> z fazą a, b albo c (G14a) i opcjonalnym sufiksem p (bramka ścieżki pracy, ADR-0008).
-GATE_RE = re.compile(r"G\d+[a-c]?p?")
-WORK_GATE_RE = re.compile(r"G\d+[a-c]?p")
+# Bramka: G<nr> z fazą a, b albo c (G14a) i opcjonalnym sufiksem p (bramka ścieżki pracy, ADR-0008)
+# albo p2…p9 (druga bramka pracy etapu, rozszerzenie 07.12.2026, np. G8p2; roadmapa R1).
+GATE_RE = re.compile(r"G\d+[a-c]?(?:p[2-9]?)?")
+WORK_GATE_RE = re.compile(r"G\d+[a-c]?p[2-9]?")
 TRACKS = ("praca", "produkt")
-LOCAL_SUMMARY_RE = re.compile(r"== (G\d+[a-c]?p?) \(local\): (\d+) PASS, 0 FAIL, 0 SKIP ==")
+LOCAL_SUMMARY_RE = re.compile(
+    r"== (G\d+[a-c]?(?:p[2-9]?)?) \(local\): (\d+) PASS, 0 FAIL, 0 SKIP =="
+)
 WORKFLOW_PATH_RE = re.compile(r"\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml")
 EVIDENCE_ID_RE = re.compile(r"[a-z0-9][a-z0-9-]*")
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
 REPORT_HEADER_RE = re.compile(
-    r"Raport (G\d+[a-c]?p?) ([a-z0-9-]+) \| commit ([0-9a-f]{40}) \| (\d{8}T\d{6}Z) \| local"
+    r"Raport (G\d+[a-c]?(?:p[2-9]?)?) ([a-z0-9-]+) \| commit ([0-9a-f]{40}) "
+    r"\| (\d{8}T\d{6}Z) \| local"
 )
 FAIL_LINE_RE = re.compile(r".*\bFAIL\b.*")
 # Zdarzenia, które może wywołać tylko ktoś z prawem zapisu (nie PR z forka).

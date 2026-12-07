@@ -49,6 +49,16 @@ trafi na produkcję.
 6. **Hasła i ochrona kont:** skrót hasła z Better Auth (scrypt), limit prób logowania
    (Valkey, E6), wylogowanie ze wszystkich sesji, 2FA wymagane dla roli `admin`.
 
+## Zmiany
+
+- **07.12.2026 (rozszerzenie ścieżki pracy, ADR-0008 „Zmiany”):** w ścieżce pracy Better
+  Auth działa **tylko z Google OAuth** (wtyczka `jwt`, bez `twoFactor`, `passkey`
+  i logowania e-mailem i hasłem: bez Resend nie ma wysyłki maili). E-mail i hasło, TOTP,
+  passkeys, role `pro_tester` i `admin` (z wymaganym 2FA) oraz panel administratora
+  zostają w produkcie. Decyzje o JWT i JWKS (pkt 2), tabelach z migracji Alembic (pkt 4)
+  i `auth-schema-drift` (pkt 5) bez zmian; tabele `two_factor` i `passkey` z migracji 0001
+  zostają (nieużywane do produktu). Bramka pracy: G6p2 (`testy.md`, sekcja 3a).
+
 ## Rozważane alternatywy
 
 | Opcja                                  | Za                         | Przeciw                                                                              |

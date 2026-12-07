@@ -111,7 +111,9 @@ functional:
     measure: testy E2E przepływów kont i testy autoryzacji każdego endpointu
     target: 100% przepływów przechodzi, 0 IDOR
     gate: G6
-    track: produkt
+    track: praca
+    work_gate: G6p2
+    work_target: logowanie tylko przez Google OAuth (rozszerzenie 07.12.2026, ADR-0004 „Zmiany”); 100% testów JWT z ADR-0004 odrzuconych (6 przypadków), 0 IDOR na 100% endpointów z danymi użytkownika, usunięcie konta usuwa 100% danych, Playwright logowania z atrapą OIDC zielony
     source: roadmapa
   - id: F-11
     stage: E6
@@ -119,7 +121,9 @@ functional:
     measure: seria zapytań ponad limit (k6)
     target: 429 po przekroczeniu w 100% prób
     gate: G6
-    track: produkt
+    track: praca
+    work_gate: G6p2
+    work_target: 429 z nagłówkami RateLimit-* i Retry-After w 100% prób ponad limit (czat, generator, backtest; per użytkownik i per IP; testy pytest zamiast k6); dziennik audytu w produkcie
     source: roadmapa
   - id: F-12
     stage: E7
@@ -187,7 +191,9 @@ functional:
     measure: walidator liczb na zbiorze ewaluacyjnym narracji
     target: 0 niezgodnych liczb na 500 narracjach
     gate: G10
-    track: produkt
+    track: praca
+    work_gate: G10p
+    work_target: 0 niezgodnych liczb na ≥ 200 ocenach wzorcowych (nagrane odpowiedzi w CI) i w jednym przebiegu na prawdziwym modelu; tylko PL (rozszerzenie 07.12.2026, ADR-0009)
     source: roadmapa
   - id: F-19
     stage: E10
@@ -203,7 +209,9 @@ functional:
     measure: symulacja 500, timeoutu i 429 u głównego dostawcy (Toxiproxy, mock; tabela testów E10)
     target: 0 błędów u użytkownika w 3 z 3 scenariuszy (przełączenie na zapas, w ostateczności szablon)
     gate: G10
-    track: produkt
+    track: praca
+    work_gate: G10p
+    work_target: 0 błędów u użytkownika w 3 z 3 scenariuszy (500, timeout, 429) i przy przekroczeniu budżetu; zapasem jest szablon bez LLM (bez modelu zapasowego, ADR-0009)
     source: roadmapa
   - id: F-21
     stage: E10a
@@ -380,6 +388,53 @@ functional:
     source: doprecyzowanie
     accepted: 2026-11-30
     note: roadmapa E12a wymaga „kolorów dostępnych dla osób z daltonizmem” bez progu; próg ΔE2000 ≥ 20 i para #1565C0/#BF360C (ΔE 52,4 / 57,3 / 64,9) zaakceptowane przez właściciela 30.11.2026; kontrast z WCAG 2.2 AA (jak NF-06)
+
+  - id: F-40
+    stage: E8
+    title: Wyjaśnienie prognoz ML (SHAP, top 5 cech w dowodzie)
+    measure: test zgodności sumy udziałów SHAP i wartości bazowej z wynikiem modelu, test point-in-time i schematu dowodu
+    target: różnica ≤ 1e-6 na 100% z ≥ 1000 prognoz; top 5 cech w facts każdego dowodu ml_forecaster
+    gate: G8
+    track: praca
+    work_gate: G8p2
+    work_target: różnica ≤ 1e-6 na 100% z ≥ 1000 prognoz (kierunek w logicie, kwantyle w zwrocie); 100% dowodów ml_forecaster z top 5 cech zgodnych z Evidence v1
+    source: roadmapa
+  - id: F-41
+    stage: E10
+    title: Czat „Zapytaj rynek” z narzędziami tylko do odczytu i walidacją liczb
+    measure: zbiór ≥ 100 pytań czatu i zbiór ataków wstrzykiwania poleceń (ewaluacja G10p)
+    target: 0 niezgodnych liczb w odpowiedziach; 0 ataków zmieniających wynik; 100% odpowiedzi z informacją o braku porady inwestycyjnej
+    gate: G10
+    track: praca
+    work_gate: G10p
+    work_target: 0 niezgodnych liczb na ≥ 100 pytaniach; 0 skutecznych ataków na zbiorze ataków; 100% odpowiedzi z informacją o braku porady
+    source: doprecyzowanie
+    accepted: 2026-12-07
+    note: roadmapa E10 pkt 10 ma zbiór 100 pytań czatu i test „Wstrzykiwanie poleceń”, ale bez osobnego wymagania i progu dla czatu; próg z decyzji właściciela 07.12.2026 (rozszerzenie ścieżki pracy, ADR-0008 „Zmiany”)
+  - id: F-42
+    stage: E10
+    title: Generator strategii z języka naturalnego (JSON zgodny ze schematem backtestu E11)
+    measure: zbiór ≥ 50 zdań, w tym próby obejścia (ewaluacja G10p)
+    target: 100% wyników to poprawny JSON strategii E11 albo jawna odmowa; 0 wykonanego kodu z odpowiedzi modelu
+    gate: G10
+    track: praca
+    work_gate: G10p
+    work_target: 100% z ≥ 50 zdań to poprawny JSON E11 albo jawna odmowa
+    source: doprecyzowanie
+    accepted: 2026-12-07
+    note: fundamenty sekcja 5 („Zestawienie zadań”, generator strategii w ściśle walidowanym DSL) bez progu w roadmapie; wymaganie z decyzji właściciela 07.12.2026; realizacja w karcie E11, sprawdzenie w G10p (etap E10)
+  - id: F-43
+    stage: E12
+    title: Widoki AI i konta w panelu (logowanie, „Dlaczego?”, narracje, „Zapytaj rynek”, generator)
+    measure: Playwright i axe dla nowych widoków w stanach niezalogowany, zalogowany, limit wyczerpany, LLM niedostępny
+    target: 100% scenariuszy zielonych; 0 naruszeń axe critical i serious; informacja o braku porady na 100% widoków
+    gate: G12
+    track: praca
+    work_gate: G12p2
+    work_target: 100% scenariuszy Playwright (4 stany) zielonych; 0 naruszeń axe critical i serious; baner porady na 100% nowych widoków
+    source: doprecyzowanie
+    accepted: 2026-12-07
+    note: roadmapa E12b ma widoki „Zapytaj rynek” i „Konto” w pełnym produkcie; zakres i stany z decyzji właściciela 07.12.2026 (E12c)
 
 # Przepisane z tabeli „Wymagania niefunkcjonalne (wyciąg)” roadmapy E2.
 non_functional:

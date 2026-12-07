@@ -89,6 +89,39 @@ w przeglądarce przy wdrożeniu. Skutek dla pracy: brak danych o tym, jak
 prawdziwe osoby wykonują zadania (SUS, czasy, obserwacje); rozdział o testach prezentacji
 opisuje to jako ograniczenie. Materiały testu zostają w `docs/praca/test-uzytkownikow/`.
 
+Zmiana właściciela 07.12.2026 (rozszerzenie ścieżki pracy o AI na pokaz i logowanie).
+Cytat: „ok robimy to”. Powód: pokaz przed komisją, że AI do analizy krypto działa na żywo,
+a analizę robią **nasze własne modele** (HMM, GARCH, kNN, LightGBM, fuzja); model językowy
+tylko je wyjaśnia i wywołuje narzędzia, a każdą liczbę w tekście sprawdza walidator
+(ADR-0009). Do ścieżki pracy przechodzi z produktu pięć rzeczy:
+
+| Nr  | Funkcja                                  | Z którego etapu                                   | Co bierzemy do pracy                                                                                                                                                                                                                                                                 | Co zostaje w produkcie                                                                       | Bramka pracy |
+| --- | ---------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- | ------------ |
+| A   | SHAP: „Dlaczego?”                        | E8, „Zakres prac” pkt 7                           | SHAP dla prognoz LightGBM 24 h (kierunek i kwantyle), top 5 cech w `facts` dowodu `ml_forecaster`, endpoint i wykres na Stronie aktywa; zgodność sumy SHAP + wartość bazowa z wynikiem modelu w przestrzeni logitu                                                                   | MLflow, Optuna, Anomaly Agent, dryf                                                          | G8p2         |
+| B   | Logowanie i konto                        | E6, „Zakres prac” pkt 3–5; ADR-0004; E12 „Konto”  | Better Auth tylko z Google OAuth, JWT EdDSA przez JWKS (ADR-0004 pkt 2), tabele z migracji Alembic, `auth-schema-drift`, `require_owner`, limity sliding window w Valkey (czat, generator, backtest), obserwowane aktywa, zapisane strategie, usunięcie konta i polityka prywatności | e-mail i hasło, TOTP, passkeys, role `pro_tester` i `admin`, panel administratora, WebSocket | G6p2         |
+| C   | Narrator i Adwokat diabła z walidatorem  | E10, „Zakres prac” pkt 1–5, 10, 11 (bez Langfuse) | moduł `goatcash.llm`: bramka modeli, prompty w plikach, walidator liczb i nazw aktywów, lista zakazanych sformułowań, generowanie po `assessment.updated` z cache                                                                                                                    | EN, Batch API, newsy, sentyment, klasyfikator, Label Studio, RAG, Langfuse                   | G10p         |
+| D   | Czat „Zapytaj rynek”                     | E6 pkt 5, E10 pkt 10, E12 „Zapytaj rynek”         | tylko dla zalogowanych, limit dzienny, agent z narzędziami tylko do odczytu, odnośniki do dowodów, walidator, ochrona przed wstrzykiwaniem poleceń, widoczne kroki agenta                                                                                                            | tryb pogłębiony Sonnet, RAG, pamięć rozmów                                                   | G10p         |
+| E   | Generator strategii z języka naturalnego | E11 „Zakres prac” pkt 1; fundamenty sekcja 5      | zdanie po polsku → JSON zgodny ze schematem E11 → walidacja → podgląd → `POST /v1/backtests`; tylko dla zalogowanych, z limitem                                                                                                                                                      | pełny DSL, nowe typy strategii                                                               | G10p         |
+
+Panel (widoki i stany nowych funkcji) sprawdza bramka **G12p2**. Nowe bramki pracy: G8p2,
+G6p2, G10p (dowód mixed: CI na nagranych odpowiedziach + jedno uruchomienie ewaluacji na
+prawdziwym modelu po kluczu właściciela) i G12p2 (`testy.md`, sekcja 3a). Status E10:
+„częściowo w ścieżce pracy (G10p) · reszta ⏸ produkt”. Koszty: praca bez kosztów do kroków
+właściciela (klucz Anthropic, klient Google OAuth); potem zgoda na wydatek LLM do 10 USD
+łącznie na ewaluację i testy na staging, przy limicie wydatków u dostawcy (10 USD
+miesięcznie); powyżej tej kwoty asystent pyta. Wszystko działa bez kluczy: funkcje AI za
+przełącznikiem (szablon albo komunikat „funkcja AI niedostępna”), logowanie bez klienta
+Google wyłączone z komunikatem. Kroki właściciela na koniec: `docs/runbooks/`.
+
+Autonomia asystenta w tym rozszerzeniu (cytat właściciela 07.12.2026: „daje mu zgody na
+wszystko, scalanie, komendy w terminalu ale w obrębie projektu, github - wszystko - niech
+robi robotę i nie pyta - byle by nie wychodził poza projekt do czegokolwiek”): asystent nie
+pyta do końca rozszerzenia, sam dzieli pracę na PR-y (zastępuje pkt 4 trybu dla tej
+rozmowy), sam scala po zielonym CI; obowiązkowy niezależny recenzent przy logowaniu i JWT,
+sekretach, kontroli bramek i warstwie LLM. Decyzje szczegółowe (nazwy bramek, etykiety,
+modele, budżety, podział PR-ów) są zapisane jako „decyzja asystenta, zgoda ogólna
+właściciela 07.12.2026” w roadmapie, sekcja „Rozszerzenie 07.12.2026”, i w ADR-0009.
+
 ## Rozważane alternatywy
 
 | Opcja                                                            | Za                                                    | Przeciw                                                                                      |

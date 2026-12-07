@@ -64,7 +64,8 @@ def next_stage(last: int) -> str | None:
         return f"E{last + 1}"
     roadmap = (ROOT / "docs/dokumentacja/roadmapa.md").read_text("utf-8")
     table = roadmap[roadmap.index("## Kolejność prac") :]
-    rows = re.findall(r"^\| \d+ +\| (E\d+[a-z]?) +\|.*\| ([^|]*?) *\|$", table, re.M)
+    # Wiersze rozszerzenia 07.12.2026 mają etap z „+” (np. E8+: SHAP w E8, ADR-0008 „Zmiany”).
+    rows = re.findall(r"^\| \d+ +\| (E\d+[a-z]?\+?) +\|.*\| ([^|]*?) *\|$", table, re.M)
     assert rows, "brak tabeli „Kolejność prac” w roadmapie"
     return next((stage for stage, status in rows if not status.startswith("✅")), None)
 

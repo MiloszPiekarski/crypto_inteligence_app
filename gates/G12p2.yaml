@@ -1,0 +1,34 @@
+# Bramka pracy G12p2 (E12c, rozszerzenie ścieżki pracy 07.12.2026, ADR-0008 „Zmiany”): widoki
+# AI i konta w panelu. Kryteria: docs/dokumentacja/testy.md, sekcja 3a (wiersz G12p2).
+# Uruchomienie: make gate G=12p2.
+#
+# Druga bramka pracy etapu E12 (G12p zaliczona 05.12.2026, nienaruszona). Do czasu PR panelu
+# cele są czerwone („NIE ZROBIONE”), job „8 bramka G12p2” jest w `gate-next`.
+gate: G12p2
+stage: E12
+criteria: >-
+  Vitest nowych komponentów z danymi brzegowymi; Playwright (Chromium) i axe (0 naruszeń
+  critical i serious) dla nowych widoków w stanach niezalogowany, zalogowany, limit wyczerpany,
+  LLM niedostępny; informacja „to nie jest porada inwestycyjna” na 100% widoków; CSP po dodaniu
+  Google OAuth; makiety nowych widoków w repo; typy klienta z OpenAPI (tsc)
+checks:
+  - id: web-ai-components
+    name: "[E12c] Vitest: wykres SHAP, karty Narratora i Adwokata, czat z krokami agenta, generator, Konto (brak danych, wartości skrajne, szablon)"
+    run: make -s web-ai-component-test
+  - id: web-ai-e2e
+    name: "[E12c] Playwright (Chromium): „Dlaczego?”, narracje, „Zapytaj rynek”, generator, Konto w stanach niezalogowany, zalogowany, limit wyczerpany, LLM niedostępny (F-43)"
+    run: make -s web-ai-e2e-test
+  - id: web-ai-a11y
+    name: "[E12c] axe: 0 naruszeń critical i serious na nowych widokach i stanach (NF-06)"
+    run: make -s web-ai-a11y-test
+  - id: web-ai-disclaimer-csp
+    name: "[E12c] informacja „to nie jest porada inwestycyjna” na 100% widoków; CSP z Google OAuth bez unsafe-inline i unsafe-eval w script-src (F-37)"
+    run: make -s web-ai-disclaimer-csp-test
+  - id: web-ai-mockups
+    name: "[E12c] makiety nowych widoków i stanów w docs/praca/gui/ (F-43)"
+    run: make -s web-ai-mockups-check
+  - id: web-ai-api-types
+    name: "[E12c] typy klienta z OpenAPI w apps/web, w tym nowe endpointy (tsc)"
+    run: make -s web-api-types-test
+reports:
+  - docs/gates/G12p2.md

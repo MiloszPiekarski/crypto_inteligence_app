@@ -1,0 +1,33 @@
+# Bramka pracy G8p2 (E8, rozszerzenie ścieżki pracy 07.12.2026, ADR-0008 „Zmiany”): wyjaśnienie
+# prognoz ML przez SHAP („Dlaczego?”). Kryteria: docs/dokumentacja/testy.md, sekcja 3a
+# (wiersz G8p2). Uruchomienie: make gate G=8p2.
+#
+# Druga bramka pracy etapu E8 (G8p zaliczona 02.12.2026 i nienaruszona; nazwa: roadmapa,
+# decyzja R1). Do czasu PR A cele są czerwone („NIE ZROBIONE”), a job „8 bramka G8p2” jest
+# w macierzy `gate-next` (poza ci-ok); po zamknięciu A przechodzi do `gate` (w ci-ok).
+gate: G8p2
+stage: E8
+criteria: >-
+  Suma udziałów SHAP + wartość bazowa = surowy wynik modelu (kierunek: logit przed kalibracją;
+  kwantyle: zwrot) na N ≥ 1000 prognozach, różnica ≤ 1e-6; wartości referencyjne liczone
+  niezależnie; deterministyczność przy tym samym seedzie; point-in-time (SHAP tylko z cech
+  sprzed as_of); top 5 cech w facts dowodu ml_forecaster zgodne z Evidence v1; endpoint
+  wyjaśnienia zgodny z OpenAPI
+checks:
+  - id: shap-additivity
+    name: "suma udziałów SHAP + wartość bazowa = surowy wynik modelu (logit kierunku, zwrot kwantyli) na ≥ 1000 prognozach, różnica ≤ 1e-6 (F-40)"
+    run: make -s shap-additivity-test
+  - id: shap-reference
+    name: "wartości referencyjne liczone niezależnie: shap.TreeExplainer i ręczne przeliczenie małego drzewa; właściwości (Hypothesis)"
+    run: make -s shap-reference-test
+  - id: shap-determinism
+    name: "dwa przebiegi z tym samym hashem danych i seedem = identyczne SHAP bit w bit"
+    run: make -s shap-determinism-test
+  - id: shap-pit
+    name: "point-in-time: SHAP na danych obciętych do as_of = SHAP z pełnych danych w chwili as_of (brak zaglądania w przyszłość)"
+    run: make -s shap-pit-test
+  - id: shap-evidence
+    name: "top 5 cech SHAP w facts 100% dowodów ml_forecaster (Evidence v1); endpoint wyjaśnienia zgodny z OpenAPI (F-40)"
+    run: make -s shap-evidence-test
+reports:
+  - docs/gates/G8p2.md

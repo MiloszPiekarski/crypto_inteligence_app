@@ -16,22 +16,50 @@ pracy inżynierskiej. Karty etapów niżej nadal opisują pełny produkt; w karc
 i co przechodzi do produktu („Dokończenie w ścieżce produktu”). Kryteria bramek pracy
 `G<nr>p`: `testy.md`, sekcja 3a. Zależności egzekwuje `gate-guard` (`gates/requirements.yaml`).
 
-| Kolejność | Etap | Zależności (ścieżka pracy)                | Minimum w ścieżce pracy                                                                                                                      | Bramka pracy | Status                             |
-| --------- | ---- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ---------------------------------- |
-| 1         | E4   | G3                                        | 2 giełdy, 20 par, świece 1 h od 2023-01-01, detektor luk, DQ, cena referencyjna                                                              | G4p          | ✅ zakres pracy (G4p, 27.11.2026)  |
-| 2         | E5   | G4p                                       | `MarketView(as_of)`, ok. 15–20 cech `fs-1p`, test point-in-time, wartości referencyjne                                                       | G5p          | ✅ zakres pracy (G5p, 27.11.2026)  |
-| 3         | E6   | G2, G3 (może biec równolegle z E4–E5)     | API tylko do odczytu, bez kont użytkowników                                                                                                  | G6p          | ✅ zakres pracy (G6p, 29.11.2026)  |
-| 4         | E12a | G2 (może biec równolegle; zalecane po E5) | persony, 4 zadania kluczowe, makiety w Figma Free, mini design system                                                                        | część G12p   | ✅ zakres pracy (E12a, 01.12.2026) |
-| 5         | E7   | G5p                                       | agenci Trend, Ryzyko i zmienność, Reżim, Historyczny (kNN); 2 punkty odniesienia; Ledger                                                     | G7p          | ✅ zakres pracy (G7p, 01.12.2026)  |
-| 6         | E8   | G5p, G7p                                  | LightGBM: kierunek + kwantyle 24 h, walk-forward, uczciwy raport, bez MLOps                                                                  | G8p          | ✅ zakres pracy (G8p, 02.12.2026)  |
-| 7         | E9   | G7p, G8p                                  | fuzja, ocena ryzyka, komunikaty ostrzegawcze, podpowiedzi z szablonów bez LLM                                                                | G9p          | ✅ zakres pracy (G9p, 04.12.2026)  |
-| 8         | E11  | G5p, G9p                                  | silnik backtestu, 3 strategie, metryki (zwrot, Sharpe, maks. obsunięcie, trafność)                                                           | G11p         | ✅ zakres pracy (G11p, 05.12.2026) |
-| 9         | E12b | G6p, G9p, G11p                            | panel wyników (wykresy, wskaźniki, agenci, ryzyko, scenariusze ML, ostrzeżenia); test z 3 osobami ⏸ produkt (decyzja właściciela 05.12.2026) | G12p         | ✅ zakres pracy (G12p, 05.12.2026) |
+| Kolejność | Etap | Zależności (ścieżka pracy)                | Minimum w ścieżce pracy                                                                                                                                       | Bramka pracy                        | Status                                                 |
+| --------- | ---- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------ |
+| 1         | E4   | G3                                        | 2 giełdy, 20 par, świece 1 h od 2023-01-01, detektor luk, DQ, cena referencyjna                                                                               | G4p                                 | ✅ zakres pracy (G4p, 27.11.2026)                      |
+| 2         | E5   | G4p                                       | `MarketView(as_of)`, ok. 15–20 cech `fs-1p`, test point-in-time, wartości referencyjne                                                                        | G5p                                 | ✅ zakres pracy (G5p, 27.11.2026)                      |
+| 3         | E6   | G2, G3 (może biec równolegle z E4–E5)     | API tylko do odczytu, bez kont użytkowników                                                                                                                   | G6p                                 | ✅ zakres pracy (G6p, 29.11.2026)                      |
+| 4         | E12a | G2 (może biec równolegle; zalecane po E5) | persony, 4 zadania kluczowe, makiety w Figma Free, mini design system                                                                                         | część G12p                          | ✅ zakres pracy (E12a, 01.12.2026)                     |
+| 5         | E7   | G5p                                       | agenci Trend, Ryzyko i zmienność, Reżim, Historyczny (kNN); 2 punkty odniesienia; Ledger                                                                      | G7p                                 | ✅ zakres pracy (G7p, 01.12.2026)                      |
+| 6         | E8   | G5p, G7p                                  | LightGBM: kierunek + kwantyle 24 h, walk-forward, uczciwy raport, bez MLOps                                                                                   | G8p                                 | ✅ zakres pracy (G8p, 02.12.2026)                      |
+| 7         | E9   | G7p, G8p                                  | fuzja, ocena ryzyka, komunikaty ostrzegawcze, podpowiedzi z szablonów bez LLM                                                                                 | G9p                                 | ✅ zakres pracy (G9p, 04.12.2026)                      |
+| 8         | E11  | G5p, G9p                                  | silnik backtestu, 3 strategie, metryki (zwrot, Sharpe, maks. obsunięcie, trafność)                                                                            | G11p                                | ✅ zakres pracy (G11p, 05.12.2026)                     |
+| 9         | E12b | G6p, G9p, G11p                            | panel wyników (wykresy, wskaźniki, agenci, ryzyko, scenariusze ML, ostrzeżenia); test z 3 osobami ⏸ produkt (decyzja właściciela 05.12.2026)                  | G12p                                | ✅ zakres pracy (G12p, 05.12.2026)                     |
+| 10        | E8+  | G5p, G7p (jak E8; G8p zaliczona)          | SHAP dla prognoz LightGBM 24 h (kierunek i kwantyle): top 5 cech w `facts` dowodu `ml_forecaster`, endpoint, wykres „Dlaczego?”                               | G8p2                                | ⏳ rozszerzenie 07.12.2026                             |
+| 11        | E6+  | G2, G3 (jak E6; G6p zaliczona)            | logowanie Google (Better Auth), JWT EdDSA przez JWKS, `require_owner`, limity w Valkey, obserwowane aktywa i strategie, usunięcie konta, polityka prywatności | G6p2                                | ⏳ rozszerzenie 07.12.2026                             |
+| 12        | E10  | G8p2, G9p                                 | warstwa LLM (ADR-0009): Narrator i Adwokat diabła z walidatorem, czat „Zapytaj rynek” z narzędziami tylko do odczytu                                          | G10p                                | ⏳ częściowo w ścieżce pracy (G10p) · reszta ⏸ produkt |
+| 13        | E11+ | G8p2, G9p (PR z etykietami E10 i E11)     | generator strategii: zdanie po polsku → JSON E11 → walidacja → podgląd → backtest                                                                             | G10p                                | ⏳ rozszerzenie 07.12.2026                             |
+| 14        | E12c | G6p, G8p2, G9p, G11p, G12p                | panel: logowanie i Konto, „Dlaczego?”, karty Narratora i Adwokata, „Zapytaj rynek”, „Opisz strategię słowami”; wdrożenie z wyłączonym AI do czasu kluczy      | G12p2 (i Playwright logowania G6p2) | ⏳ rozszerzenie 07.12.2026                             |
 
-**Odłożone do ścieżki produktu (⏸, karty bez zmian):** E10, E10a, E11a, E13, E14 (a–c),
+**Odłożone do ścieżki produktu (⏸, karty bez zmian):** E10 (poza częścią z rozszerzenia 07.12.2026, G10p), E10a, E11a, E13, E14 (a–c),
 E15, E16, E17, E18, z E0 konto Resend (klucz API i sprawdzenie w E13), a w etapach ścieżki
 pracy wszystko z podsekcji „Dokończenie w ścieżce produktu”. Powrót do produktu:
 `docs/start-nowej-rozmowy.md`, sekcja „Przełączenie na ścieżkę produktu”.
+
+### Rozszerzenie ścieżki pracy 07.12.2026: AI na pokaz i logowanie (wiersze 10–14)
+
+Decyzja właściciela 07.12.2026 („ok robimy to”, ADR-0008 „Zmiany”, ADR-0009): do ścieżki
+pracy przechodzą z produktu SHAP (A), logowanie i konto (B), Narrator i Adwokat diabła (C),
+czat „Zapytaj rynek” (D) i generator strategii (E), a panel dostaje widoki tych funkcji.
+Kolejność budowy: A → B → C → D → E → panel → wdrożenie. Zakres każdej części: podsekcja
+„Rozszerzenie 07.12.2026” w kartach E8, E6, E10, E11 i E12; kryteria G8p2, G6p2, G10p
+i G12p2: `testy.md`, sekcja 3a.
+
+**Decyzje asystenta (zgoda ogólna właściciela 07.12.2026, „niech robi robotę i nie pyta”;
+właściciel może każdą zmienić):**
+
+| Nr  | Decyzja                                                                                                                                                                                                                                                                                                                                               | Uzasadnienie                                                                                                                                                                                                                                                 |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| R1  | Nazwy bramek jak w propozycji właściciela: G8p2 (SHAP), G6p2 (konta), G10p (LLM: Narrator, Adwokat, czat, generator), G12p2 (panel). `gate_guard`, `gate_pass` i `check_requirements` przyjmują drugą bramkę pracy etapu (`G<nr>p2`…`G<nr>p9`) obok `G<nr>p`; zmiana kontroli bramek z niezależnym recenzentem (`docs/recenzje/`).                    | Bramki G6p, G8p i G12p są zaliczone i zostają nienaruszone; druga bramka etapu jest czytelna i nie zmienia ich dowodów.                                                                                                                                      |
+| R2  | Etykiety PR i zależności (`gates/requirements.yaml`, ścieżka `praca`): SHAP: `E8` (bez zmian G5p, G7p); konta: `E6` (bez zmian G2, G3); warstwa LLM: `E10` (nowy wpis: G8p2, G9p); generator: `E10` i `E11`; panel: nowa etykieta `E12c` (G6p, G8p2, G9p, G11p, G12p; w mapie `produkt` E12c: G6, G9, G10, G11). G10p i G6p2 nie są zależnością E12c. | Narrator potrzebuje SHAP i oceny E9. G6p2 zamyka Playwright logowania, który powstaje z panelem, a G10p wymaga jednego przebiegu na prawdziwym modelu po kluczu właściciela.                                                                                 |
+| R3  | Wszystkie PR-y rozszerzenia z jednej gałęzi sesji `claude/eloquent-hopper-8x0tqp`, po kolei; po scaleniu gałąź odtwarzana od `main`.                                                                                                                                                                                                                  | Sesja w chmurze może wypychać tylko tę gałąź; odstępstwo od nazw `claude/E<nr>-<opis>` (tryb pkt 2).                                                                                                                                                         |
+| R4  | Podział na PR-y (zastępuje pkt 4 trybu w tej rozmowie, zgoda właściciela 07.12.2026): (1) dokumentacja i bramki w toku; (2) A; (3) B; (4) C; (5) D; (6) E; (7) panel; (8) wdrożenie i domknięcie; osobno małe PR-y z dowodami bramek.                                                                                                                 | Po każdym PR na `main` działa coś do pokazania; recenzje mają mniejszy zakres.                                                                                                                                                                               |
+| R5  | Warstwa LLM: Anthropic przez SDK `anthropic`, model Claude Haiku 5.5 dla wszystkich ról, budżet ≤ 0,30 USD dziennie, bez LiteLLM (ADR-0009).                                                                                                                                                                                                          | Ceny sprawdzone 07.12.2026; limit 10 USD; jeden dostawca w pracy.                                                                                                                                                                                            |
+| R6  | SHAP liczony algorytmem TreeSHAP wbudowanym w LightGBM (`pred_contrib`), zgodność sprawdzana w testach niezależnie (suma udziałów + wartość bazowa = surowy wynik modelu, porównanie z `shap.TreeExplainer` w testach); dla kierunku w przestrzeni logitu modelu przed kalibracją izotoniczną, dla kwantyli w przestrzeni zwrotu logarytmicznego.     | Bez dużej zależności `shap` w obrazie arm64; kalibracja izotoniczna jest niemalejąca, więc cecha podnosząca logit nie obniża prawdopodobieństwa, ale udziały nie sumują się do prawdopodobieństwa po kalibracji (ograniczenie opisane w UI i w `metody.md`). |
+| R7  | Sekrety generowane na serwerze przez `deploy.sh` (sekret Better Auth, hasło konta bazy `web`), bez wartości w repo; sekrety właściciela (klient Google, klucz Anthropic) dopisuje właściciel do `infra/secrets/staging.enc.yaml` (`sops`), bo asystent nie ma klucza age; instrukcja w `docs/runbooks/`.                                              | Jak hasło `goatcash_api` (E6, D6); wartości nigdy w czacie.                                                                                                                                                                                                  |
+| R8  | Przełączniki: bez klucza Anthropic funkcje AI dają szablon albo komunikat „funkcja AI niedostępna”; bez klienta Google przycisk logowania jest wyłączony z komunikatem, reszta panelu działa jak po E12b.                                                                                                                                             | Wdrożenie i pokaz nie czekają na klucze; nigdy błąd 500.                                                                                                                                                                                                     |
 
 ## E0. Konta, narzędzia i środowisko lokalne
 
@@ -500,6 +528,32 @@ i `require_owner`, limity sliding window z nagłówkami `RateLimit-*`, profil, z
 audyt, panel administratora, WebSocket `/v1/stream`; testy: autoryzacja, IDOR, przepływy
 kont w Playwright, k6, OWASP ZAP, schemat Better Auth. Pełna bramka G6.
 
+#### Rozszerzenie 07.12.2026: logowanie i konto (bramka G6p2, ADR-0008 „Zmiany”)
+
+Decyzja właściciela 07.12.2026 („ok robimy to”, część B). **Zakres w ścieżce pracy**
+(numery punktów z „Zakresu prac” poniżej):
+
+1. Punkt 3 tylko z **Google OAuth**: Better Auth w `apps/web` z wtyczką `jwt`, sesja
+   w ciasteczku `HttpOnly`, `Secure`, `SameSite=Lax`; JWT EdDSA 15 min z `iss`, `aud`
+   (`goatcash-api`), `sub`, `role`; FastAPI weryfikuje podpis przez JWKS z cache dokładnie
+   jak w ADR-0004 pkt 2. Tabele Better Auth z migracji Alembic (ADR-0004 pkt 4; tabele
+   `two_factor` i `passkey` zostają nieużywane), sprawdzenie `auth-schema-drift` (pkt 5).
+2. Punkt 4 bez ról `pro_tester` i `admin`: zależność `require_owner` na każdym endpoincie
+   z danymi użytkownika (0 IDOR).
+3. Punkt 5: limity sliding window w Valkey per użytkownik i per IP dla czatu, generatora
+   strategii i backtestu, odpowiedź 429 z nagłówkami `RateLimit-Policy`, `RateLimit`
+   i `Retry-After`.
+4. Punkt 6 (minimum RODO): dane konta = obserwowane aktywa i zapisane strategie; usunięcie
+   konta usuwa wszystkie dane użytkownika (kaskada w bazie, sesje); polityka prywatności
+   w panelu (jakie dane, po co, jak długo, usunięcie, brak danych osobowych w LLM).
+5. Endpointy konta pod `/v1/me` (szczegóły i konta bazy w PR B z niezależną recenzją,
+   zapis w `docs/praca/api.md`).
+
+**Zostaje w „Dokończeniu”:** e-mail i hasło (wymaga Resend), weryfikacja e-mail, reset
+hasła, TOTP, passkeys, wylogowanie ze wszystkich sesji, role `pro_tester` i `admin`, panel
+administratora, profil (język, strefa, profil ryzyka), eksport danych, audyt, WebSocket,
+k6 i OWASP ZAP. Testy w ścieżce pracy: G6p2 (`testy.md`, sekcja 3a).
+
 ### Zakres prac
 
 1. **FastAPI:** struktura routerów per moduł, obsługa błędów w formacie RFC 9457 (Problem Details), paginacja kursorowa, wersja `/v1`, nagłówki bezpieczeństwa, CORS tylko dla domeny aplikacji.
@@ -685,7 +739,7 @@ Etap kończy się, gdy ML Forecaster i Anomaly Agent są trenowane automatycznie
    uczciwie także bez przewagi (`docs/praca/`).
 
 **Dokończenie w ścieżce produktu:** horyzonty 4 h i 7 d; MLflow (śledzenie, rejestr `challenger`/`champion`, artefakty
-na R2, UI przez Tailscale); Optuna (100 prób); SHAP w `facts`; Anomaly Agent; tryb cienia
+na R2, UI przez Tailscale); Optuna (100 prób); ~~SHAP w `facts`~~ (w ścieżce pracy od 07.12.2026, niżej); Anomaly Agent; tryb cienia
 14 dni i skrypt promocji; monitoring dryfu (PSI); cotygodniowy retrening; testy: promocja,
 dryf, wydajność inferencji. Pełna bramka G8.
 
@@ -761,6 +815,23 @@ ustaleń: `docs/gates/G8p.md`, sekcja „Audyt E8”):**
 4. Kolejność wdrożenia modelu wymuszona w `install-model.sh`: najpierw przypięcie
    i `deploy-staging`, potem `ml-model.yml`.
 5. Przewaga w Brierze w raporcie dopiero od różnicy 0,001 (bez testu istotności).
+
+#### Rozszerzenie 07.12.2026: SHAP „Dlaczego?” (bramka G8p2, ADR-0008 „Zmiany”)
+
+Decyzja właściciela 07.12.2026 („ok robimy to”, część A). **Zakres w ścieżce pracy:**
+punkt 7 „Zakresu prac” dla modelu 24 h z E8: wartości SHAP dla każdej prognozy LightGBM
+(kierunek: przestrzeń logitu modelu przed kalibracją izotoniczną; kwantyle q10, q50 i q90:
+przestrzeń zwrotu logarytmicznego), top 5 cech z wartościami i udziałami w `facts` dowodu
+`ml_forecaster` (zgodnie ze schematem `Evidence` v1), endpoint odczytu wyjaśnienia
+i wykres „Dlaczego?” na Stronie aktywa (E12c). Metoda: TreeSHAP wbudowany w LightGBM
+(`pred_contrib`), decyzja R6 w sekcji „Rozszerzenie 07.12.2026” na początku roadmapy.
+Testy G8p2: zgodność sumy udziałów i wartości bazowej z wynikiem modelu na ≥ 1000
+prognozach, deterministyczność przy tym samym seedzie, point-in-time (SHAP tylko z cech
+sprzed `as_of`), top 5 w `facts` zgodne z `Evidence` v1, wartości referencyjne liczone
+niezależnie (`shap.TreeExplainer` w testach, ręczne przeliczenie na małym drzewie).
+
+**Zostaje w „Dokończeniu”:** MLflow, Optuna, Anomaly Agent, dryf, tryb cienia, horyzonty
+4 h i 7 d.
 
 ### Zakres prac
 
@@ -964,7 +1035,7 @@ w `ci-ok`, dokumentacja zamknięcia); drugi przebieg `ml-report.yml` i mały PR 
 4. **Niezgoda:** entropia i rozrzut `p_up` agentów; wysoka niezgoda obniża pewność i jest pokazywana użytkownikowi.
 5. **Kwantyle ocen:** mediana ważona kwantyli agentów zmienności i ML + korekta conformal.
 6. **Risk Governor (reguły wersjonowane w YAML):** weto przy złym statusie DQ, ekstremalnym reżimie paniki, VaR powyżej progu, niskiej płynności, niezgodzie powyżej progu, anomalii krytycznej. Wynik: `ok`, `ostrożnie`, `weto` + lista powodów.
-7. **Indeks Gotowości (0–100):** przewaga (|p\_up − 0,5| po kalibracji) × jakość agentów w bieżącym reżimie × (1 − kara ryzyka) × (1 − kara niezgody); składowe zapisane, żeby UI mogło je wyjaśnić.
+7. **Indeks Gotowości (0–100):** przewaga (|p_up − 0,5| po kalibracji) × jakość agentów w bieżącym reżimie × (1 − kara ryzyka) × (1 − kara niezgody); składowe zapisane, żeby UI mogło je wyjaśnić.
 8. **Radar okazji:** ranking aktywów po przewadze skorygowanej o ryzyko; aktywa z wetem wykluczone.
 9. **Ablacje:** zadanie tygodniowe liczy wynik fuzji bez każdego agenta i udział Shapleya agentów; wynik w `agent_metrics_daily`.
 10. **Zapis:** `assessments` + `assessment.updated`; endpointy `/v1/assets/{id}/assessment`, `/v1/radar`, `/v1/market/readiness`.
@@ -988,7 +1059,7 @@ Od E10a Risk Governor ma dodatkową regułę: niepotwierdzone zdarzenie wysokiej
 
 ## E10. Warstwa LLM: bramka, Narrator, newsy i sentyment, RAG, ewaluacja
 
-**Status:** ⏸ odłożone (produkt): realizacja po obronie pracy (ADR-0008); karta bez zmian
+**Status:** ⏳ częściowo w ścieżce pracy (G10p, rozszerzenie 07.12.2026: Narrator, Adwokat diabła, czat, generator strategii; ADR-0009) · reszta ⏸ produkt (ADR-0008)
 
 Etap kończy się, gdy narracje i analiza newsów działają dla 150 par, każda liczba w tekście przechodzi walidację względem dowodów, a zmiana promptu lub modelu jest możliwa tylko po przejściu zbioru ewaluacyjnego.
 
@@ -1000,6 +1071,39 @@ Etap kończy się, gdy narracje i analiza newsów działają dla 150 par, każda
 | Koszty     | Faza budowy 0–5 USD/mies. (darmowy Gemini, minimalne testy Claude)                                                                                                                                       |
 | Rezultat   | Moduł `llm` (LiteLLM, aliasy ról, budżety, wyłączniki), Narrator, Adwokat diabła, klasyfikator newsów, ekstrakcja zdarzeń, News & Sentiment Agent, RAG (bge-m3 + pgvector), Langfuse, zbiory ewaluacyjne |
 | Bramka G10 | 0 niezgodnych liczb na 500 narracjach; klasyfikator newsów F1 ≥ punkt odniesienia FinBERT + 5 pp.; test awarii dostawców zielony                                                                         |
+
+### Ścieżka pracy inżynierskiej (bramka G10p, rozszerzenie 07.12.2026, ADR-0008 i ADR-0009)
+
+Decyzja właściciela 07.12.2026 („ok robimy to”, części C, D i E). Zależności w ścieżce
+pracy: G8p2, G9p (etykieta `E10`; generator strategii także `E11`). **Zakres w ścieżce
+pracy** (numery punktów z „Zakresu prac” poniżej; szczegóły: ADR-0009):
+
+1. Punkt 1: bramka modeli w `goatcash.llm` (aliasy ról w YAML, timeouty, budżet dzienny
+   w Valkey, wyłącznik obwodu), dostawca Anthropic przez SDK `anthropic` (bez LiteLLM),
+   zapas: szablon bez LLM.
+2. Punkt 2: prompty `prompts/<rola>/vN.yaml`, wersja przy każdym wyniku.
+3. Punkt 3: Narrator (wejście: ocena E9, dowody, top 5 SHAP; wyjście JSON jak w punkcie 3,
+   **tylko PL**), generowanie po `assessment.updated` (co 4 h albo przy zmianie poziomu
+   ryzyka lub strony oceny), cache, endpoint odczytu.
+4. Punkt 4: walidator liczb i nazw aktywów (niezgodność → 1 ponowienie → szablon), lista
+   zakazanych sformułowań wspólna z testem słownika E9.
+5. Punkt 5: Adwokat diabła.
+6. **Czat „Zapytaj rynek”** (fundamenty sekcja 5, E6 pkt 5, E12): tylko dla zalogowanych,
+   limit dzienny, agent z narzędziami tylko do odczytu (ocena, dowody, cechy, metryki
+   Ledgera, SHAP, przegląd rynku, wynik backtestu), odnośniki do dowodów, widoczne kroki
+   agenta, walidator, odmowa porad inwestycyjnych.
+7. **Generator strategii** (karta E11, „Rozszerzenie 07.12.2026”).
+8. Punkt 10 (bez oceny modelem innej rodziny): zbiory wzorcowe ≥ 200 ocen do narracji,
+   ≥ 100 pytań czatu, ≥ 50 zdań generatora, zbiór ataków wstrzykiwania poleceń; w CI na
+   nagranych odpowiedziach; po kluczu właściciela jedno uruchomienie na prawdziwym modelu
+   z raportem kosztu (`llm-eval.yml`).
+9. Punkt 11 bez Langfuse: koszt, opóźnienie, wersja promptu i wynik walidatora w logach
+   i licznikach.
+
+**Dokończenie w ścieżce produktu:** EN, Batch API, LiteLLM i modele zapasowe, newsy
+(punkt 6), zbiór etykiet i Label Studio (7), News & Sentiment Agent (8), RAG (9), ocena
+jakości modelem innej rodziny i 50 ręcznie, Langfuse (11), tryb pogłębiony Sonnet w czacie,
+pamięć rozmów, regresja promptów w każdym PR na prawdziwym modelu. Pełna bramka G10.
 
 ### Zakres prac
 
@@ -1267,6 +1371,18 @@ E11”). Każdą decyzję właściciel może zmienić; zmiana = nowy wpis z dat�
     `tech-debt` poza E11. Obsługa wszystkich ustaleń: `docs/gates/G11p.md`, sekcja „Drugi
     audyt E11”.
 
+#### Rozszerzenie 07.12.2026: generator strategii z języka naturalnego (bramka G10p)
+
+Decyzja właściciela 07.12.2026 („ok robimy to”, część E). **Zakres w ścieżce pracy:**
+w Laboratorium pole „Opisz strategię słowami”: zdanie po polsku → model językowy (alias
+`generator`, ADR-0009) → JSON strategii zgodny z istniejącym schematem `POST /v1/backtests`
+z G11p (walidacja tym samym modelem Pydantic co API, odrzucenie wszystkiego poza schematem,
+zero wykonywania kodu) → podgląd parametrów → backtest po potwierdzeniu użytkownika. Tylko
+dla zalogowanych, z limitem dziennym. PR z etykietami `E10` i `E11`; testy w G10p (≥ 50
+zdań, w tym próby obejścia: 100% wyników to poprawny JSON E11 albo jawna odmowa).
+
+**Zostaje w „Dokończeniu”:** pełny DSL, nowe typy strategii.
+
 ### Zakres prac
 
 1. **DSL strategii:** JSON z blokami: uniwersum, sygnał wejścia (wskaźnik, warunek, ocena fuzji, reżim), wyjście (SL, TP, trailing, czas, sygnał przeciwny), wielkość pozycji (stały procent ryzyka, targetowanie zmienności), limity (maks. pozycji, ekspozycja). Walidacja JSON Schema; brak dowolnego kodu użytkownika.
@@ -1460,6 +1576,29 @@ widoki Pogoda rynkowa z Indeksem Gotowości, Radar okazji, narracje i adwokat di
 Alerty, Zapytaj rynek, Konto, Bot; EN (`next-intl`), tryb jasny i ciemny, PWA; testy:
 Playwright w Firefox, WebKit i mobile, regresja wizualna, Lighthouse ≥ 90, 5 sesji
 moderowanych na staging. Pełna bramka G12.
+
+#### Rozszerzenie 07.12.2026: E12c, widoki AI i konta (bramka G12p2)
+
+Decyzja właściciela 07.12.2026 („ok robimy to”). Etykieta `E12c`, zależności G6p, G8p2,
+G9p, G11p, G12p. **Zakres w ścieżce pracy** (w stylu design systemu z E12a, makiety nowych
+widoków w `docs/praca/gui/`):
+
+1. Logowanie przez Google (Better Auth): przycisk „Zaloguj przez Google”, sesja,
+   wylogowanie; bez skonfigurowanego klienta Google przycisk wyłączony z komunikatem.
+2. Widok _Konto_: obserwowane aktywa, zapisane strategie, usunięcie konta, odnośnik do
+   polityki prywatności (strona _Prywatność_).
+3. Strona aktywa: sekcja „Dlaczego?” (wykres top 5 cech SHAP), karty Narratora
+   i Adwokata diabła (z wersją promptu i czasem; szablon oznaczony).
+4. Nowy widok _Zapytaj rynek_ (czat dla zalogowanych, widoczne kroki agenta i odnośniki do
+   dowodów, licznik limitu).
+5. Laboratorium: pole „Opisz strategię słowami” z podglądem parametrów przed backtestem.
+6. CSP i CORS dla Google OAuth; stany: niezalogowany, zalogowany, limit wyczerpany, LLM
+   niedostępny; baner porady na każdym widoku.
+7. Wdrożenie na staging z wyłączonym AI i logowaniem do czasu kluczy właściciela; test
+   dymny z internetu, że panel działa jak po E12b.
+
+**Zostaje w „Dokończeniu”:** jak wyżej (widoki Alerty, Bot, Radar, Pogoda rynkowa, EN,
+PWA, tryb jasny, testy w Firefox, WebKit i mobile, Lighthouse, sesje z użytkownikami).
 
 ### E12a: projekt
 
