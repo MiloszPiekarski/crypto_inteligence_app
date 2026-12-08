@@ -137,6 +137,7 @@ from goatcash.llm._impl.validator import (
     names_in,
     number_problems,
     numbers_in,
+    stored_problems,
 )
 
 API_KEY_ENV = "ANTHROPIC_API_KEY"
@@ -273,6 +274,7 @@ __all__ = [
     "rounded",
     "sentence_numbers",
     "side_of",
+    "stored_problems",
     "template_counterpoint",
     "template_narrative",
     "text_completion",

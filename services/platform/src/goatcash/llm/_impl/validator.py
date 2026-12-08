@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, cast
@@ -233,10 +233,13 @@ SYNONYMS: dict[str, tuple[str, ...]] = {
 # naruszeniem: nieznany ticker, np. PEPE, SHIB; recenzja C, C4).
 ACRONYMS = frozenset(
     {
-        "AI", "API", "ATR", "BTCUSDT", "DQ", "EMA", "GARCH", "JSON", "LLM", "MACD", "ML", "OHLC",
-        "PL", "PP", "RSI", "SHAP", "SL", "SMA", "TP", "UTC", "USD", "VWAP", "ECE",
+        "ADX", "AI", "API", "ATR", "BTCUSDT", "DQ", "EMA", "GARCH", "JSON", "LLM", "MACD", "ML",
+        "OHLC", "PL", "PP", "RSI", "SHAP", "SL", "SMA", "TP", "UTC", "USD", "VWAP", "ECE",
     }
 )  # fmt: skip
+# Wskaźnik z okresem (`SMA20`, `EMA12`, `SMA168`): nazwy cech z opisu modelu ML i dowodów.
+# Tylko wskaźniki (nie `USD1`: skrót z cyfrą może być nazwą stablecoina spoza uniwersum).
+_INDICATOR = re.compile(r"(?:ADX|ATR|EMA|RSI|SMA)[0-9]{1,4}")
 
 
 class AssetMatcher:
@@ -275,7 +278,19 @@ class AssetMatcher:
         """Skróty wielkimi literami spoza uniwersum, znanych skrótów i `allowed` (z danych)."""
         ok = ACRONYMS | set(allowed)
         rest = unicodedata.normalize("NFKC", text)
-        return {t for t in self._token.findall(rest) if t not in self._symbols and t not in ok}
+        return {
+            t
+            for t in self._token.findall(rest)
+            if t not in self._symbols
+            and t not in ok
+            and not _INDICATOR.fullmatch(t)
+            and not self._is_name(t)
+        }
+
+    def _is_name(self, token: str) -> bool:
+        """Nazwa aktywa z uniwersum wielkimi literami („TRON”): to nie nieznany skrót, tylko
+        aktywo, które sprawdza `mentioned` (obce aktywo nadal jest naruszeniem)."""
+        return any(p.fullmatch(token) for p, _ in self._names)
 
 
 @dataclass(frozen=True, slots=True)
@@ -315,3 +330,43 @@ class Validator:
     def all_problems(self, texts: Iterable[tuple[str, str]], facts: Facts) -> list[str]:
         """Naruszenia w wielu polach: (ścieżka pola, tekst)."""
         return [f"{path}: {p}" for path, text in texts for p in self.problems(text, facts)]
+
+
+def _texts(body: Any) -> Iterator[str]:
+    if isinstance(body, str):
+        yield body
+    elif isinstance(body, Mapping):
+        for k, v in cast("Mapping[str, Any]", body).items():
+            if k != "evidence":
+                yield from _texts(v)
+    elif isinstance(body, list):
+        for v in cast("list[Any]", body):
+            yield from _texts(v)
+
+
+def _refs(body: Any) -> Iterator[str]:
+    if isinstance(body, Mapping):
+        for k, v in cast("Mapping[str, Any]", body).items():
+            if k == "evidence" and isinstance(v, list):
+                yield from (str(x) for x in cast("list[Any]", v))
+            else:
+                yield from _refs(v)
+    elif isinstance(body, list):
+        for v in cast("list[Any]", body):
+            yield from _refs(v)
+
+
+def stored_problems(
+    validator: Validator, body: Any, assets: Iterable[str], evidence_ids: Iterable[str]
+) -> list[str]:
+    """Kontrola zapisanej treści narracji bez danych liczbowych (recenzja C, C6): każdy tekst
+    przez `Validator.text_problems`, a odnośniki tylko do dowodów opisanej oceny.
+
+    Jedna funkcja dla odczytu w API (`http_api.narrative`) i zapisu w workerze (ostatni krok
+    `narrator.checker`): tekst, który przeszedł zapis, przechodzi odczyt (inaczej narracja
+    zapisana, a niewidoczna: TRX 08.12.2026, skrót `SMA20` z danych modelu ML)."""
+    allowed = set(assets)
+    out = [p for t in _texts(body) for p in validator.text_problems(t, allowed)]
+    ok = {str(x) for x in evidence_ids}
+    out.extend(f"odnośnik spoza oceny: {r}" for r in _refs(body) if r not in ok)
+    return out

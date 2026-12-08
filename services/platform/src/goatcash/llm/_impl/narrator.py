@@ -29,7 +29,7 @@ from pydantic import Field
 
 from goatcash.agents.api import Evidence
 from goatcash.llm._impl.gateway import Gateway, Outcome
-from goatcash.llm._impl.validator import Facts, Validator, facts_of
+from goatcash.llm._impl.validator import Facts, Validator, facts_of, stored_problems
 from goatcash.ml.api import FACT_PREFIX, TOP_K
 
 AGENT_LABELS: Mapping[str, str] = {
@@ -288,14 +288,23 @@ def refs_in_text(texts: Sequence[tuple[str, str]]) -> list[str]:
     ]
 
 
-def checker(validator: Validator, facts: Facts) -> Callable[[Narrative | Counterpoint], list[str]]:
+def checker(
+    validator: Validator, facts: Facts, refs: Mapping[str, str] | None = None
+) -> Callable[[Narrative | Counterpoint], list[str]]:
+    """Kontrola tekstu modelu przed zapisem. Z `refs` (odnośnik → id dowodu) ostatni krok to
+    ta sama kontrola, którą API robi przy odczycie (`stored_problems` na treści po zamianie
+    odnośników), więc zapisany tekst zawsze da się pokazać."""
+
     def check(value: Narrative | Counterpoint) -> list[str]:
         texts = value.texts()
-        return (
+        found = (
             validator.all_problems(texts, facts)
             + check_refs(value.refs(), facts)
             + refs_in_text(texts)
         )
+        if found or refs is None:
+            return found
+        return stored_problems(validator, _publish(value, refs), facts.assets, refs.values())
 
     return check
 
@@ -470,10 +479,10 @@ class Narrator:
         if not prep.refs:
             return None, None
         n = self.gateway.structured(
-            "narrator", prep.data, Narrative, checker(self.validator, prep.facts)
+            "narrator", prep.data, Narrative, checker(self.validator, prep.facts, prep.refs)
         )
         c = self.gateway.structured(
-            "advocate", prep.data, Counterpoint, checker(self.validator, prep.facts)
+            "advocate", prep.data, Counterpoint, checker(self.validator, prep.facts, prep.refs)
         )
         return (
             _result("narrator", n, template_narrative(prep.data), prep),

@@ -883,3 +883,11 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   Playwrighta), a lokalnie 45 przebiegów było zielonych → ponowione tylko nieudane zadanie
   (zielone), a test najpierw czeka na dokładnie jedną kartę (`toHaveCount(1)`), potem sprawdza
   tekst. Przyczyny nie potwierdzono (podejrzenie: chwilowa ukryta kopia przy strumieniowaniu).
+- Po wdrożeniu #251 narracja TRX była zapisana (`narrator=llm`), a API przy każdym odczycie
+  zwracało 404: kontrola przy zapisie dopuszczała skróty wielkimi literami z danych (nazwa
+  „TRON”, `SMA20` z opisu cech modelu ML), a ponowna kontrola przy odczycie (obrona przed
+  przejętym workerem) ich nie znała. Ewaluacja Narratora sprawdzała tylko kontrolę zapisu,
+  a log API nie mówił, które naruszenie → jedna funkcja `stored_problems` dla odczytu
+  i ostatniego kroku zapisu (zapisane = widoczne), ewaluacja sprawdza też odczyt, log
+  podaje naruszenia. Dwie kontrole tej samej treści mają wspólny kod albo test, że to, co
+  przeszło pierwszą, przechodzi drugą.
