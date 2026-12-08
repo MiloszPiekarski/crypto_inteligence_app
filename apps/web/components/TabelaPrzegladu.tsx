@@ -2,9 +2,10 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Podpowiedz } from "@/components/Podpowiedz";
+import { useStrefa } from "@/components/Strefa";
 import { ZmianaProcentowa } from "@/components/ZmianaProcentowa";
 import { jakoscDanych, rezim, TOKEN_RYZYKA } from "@/lib/etykiety";
-import { cena, czasUTC, szansa, wolumen } from "@/lib/format";
+import { cena, czas, szansa, wolumen } from "@/lib/format";
 import { BRAK_AKTUALNEJ_OCENY } from "@/lib/ocena";
 import { pasuje, type Wiersz } from "@/lib/przeglad";
 
@@ -82,6 +83,7 @@ const KOLUMNY: {
 ];
 
 function BrakOceny({ w }: { w: Wiersz }) {
+  const strefa = useStrefa();
   return (
     <span className="drugorzedny">
       brak oceny{" "}
@@ -89,7 +91,7 @@ function BrakOceny({ w }: { w: Wiersz }) {
         nazwa="Dlaczego brak oceny"
         tresc={
           w.ocenaWygasla
-            ? `Brak aktualnej oceny: ostatnia jest z ${czasUTC(w.ocenaWygasla)}, starsza niż 2 h.`
+            ? `Brak aktualnej oceny: ostatnia jest z ${czas(w.ocenaWygasla, strefa)}, starsza niż 2 h.`
             : `Brak aktualnej oceny: ${BRAK_AKTUALNEJ_OCENY}`
         }
       />

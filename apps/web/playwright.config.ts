@@ -32,7 +32,9 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     locale: "pl-PL",
-    timezoneId: "America/Los_Angeles", // czasy mają być w UTC niezależnie od strefy przeglądarki
+    // czasy w strefie przeglądarki (decyzja właściciela 08.12.2026); strefa inna niż UTC
+    // i niż strefa maszyny CI, więc test łapie formatowanie w złej strefie
+    timezoneId: "America/Los_Angeles",
     viewport: { width: 1440, height: 900 },
     trace: "off",
     // zrzut ekranu przy błędzie (do artefaktu bramki w CI razem z error-context.md)

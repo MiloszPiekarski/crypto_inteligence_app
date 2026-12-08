@@ -23,7 +23,9 @@ podpowiedzi ⓘ dostępne z klawiatury.
 
 - Logo GoatCash, nawigacja (Przegląd rynku, Laboratorium, Metody i wiarygodność; aktywna
   pozycja podkreślona `akcent` + `aria-current`), wyszukiwarka aktywów, czas ostatniej
-  świecy „Dane: 14:00 UTC”.
+  świecy „Dane: 14:00 UTC”. **Zmiana 08.12.2026 (scena, roadmapa E12 D19):** czas z datą
+  w strefie przeglądarki („Dane do 08.12.2026, 13:00 CET”), wyszukiwarka z podpowiedziami
+  (symbol i nazwa, wybór prowadzi na stronę aktywa), „Moje konto” jako ikona w prawym rogu.
 - Warianty: aktywna pozycja × 3.
 
 ## Zmiana procentowa (`zmiana-procentowa`)
@@ -44,7 +46,8 @@ podpowiedzi ⓘ dostępne z klawiatury.
 
 ## Wykres ceny (`wykres-ceny`)
 
-- Świece (Lightweight Charts w E12b), oś czasu w UTC, oś ceny po prawej; przełącznik
+- Świece (Lightweight Charts w E12b), oś czasu w UTC (od 08.12.2026 w strefie
+  przeglądarki; świece dzienne dalej jako dni UTC), oś ceny po prawej; przełącznik
   interwału 1h/4h/1d, przełączniki wskaźników; panel RSI pod wykresem.
 - Świeca wzrostowa wypełniona `wzrost`, spadkowa `spadek` z obrysem; luka w danych jako
   szary pas `obramowanie` z podpisem.

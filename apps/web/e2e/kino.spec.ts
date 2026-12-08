@@ -39,7 +39,7 @@ test("kino: intro, Panorama, grań, tabela, aktywo", async ({ page }) => {
   await expect(page.getByTestId("karta-jakosc")).toContainText("20/20");
   await expect(
     page.getByText(
-      /^Stan na \d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC \(koniec ostatniej pełnej świecy 1 h, \d{2}:00 UTC–\d{2}:00 UTC\)$/,
+      /^Stan na \d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8 \(koniec ostatniej pełnej świecy 1 h, \d{2}:00 GMT-8–\d{2}:00 GMT-8\)$/,
     ),
   ).toBeVisible();
   await expect(page.locator(".kino-legenda")).toContainText("reżim BTC: wysoka zmienność");
@@ -112,6 +112,40 @@ test("kino: wyszukiwarka, przełącznik animacji, baner porady prowadzi do Metod
   await expect(page.getByTestId("baner-porady")).toHaveCount(1);
   await page.getByTestId("baner-porady").getByRole("link", { name: "Jak liczymy oceny" }).click();
   await naMiejscu(page, /\/metody/, "Metody i wiarygodność");
+});
+
+// Prośba właściciela 08.12.2026: przy pisaniu lista propozycji, wybór prowadzi od razu na
+// stronę aktywa (przez scenę); zwykłe „Szukaj” dalej filtruje tabelę Panoramy.
+test("kino: podpowiedzi wyszukiwarki prowadzą na stronę aktywa", async ({ page }) => {
+  await page.goto("/?intro=0");
+  const pole = page.getByRole("combobox", { name: "Szukaj aktywa" });
+  const lista = page.getByRole("listbox", { name: "Podpowiedzi aktywów" });
+  await expect(lista).toBeHidden();
+  await pole.fill("eth");
+  await expect(lista.getByRole("option")).toHaveText(["ETH Ethereum", "ETC Ethereum Classic"]);
+  await expect(pole).toHaveAttribute("aria-expanded", "true");
+  // Escape zamyka listę, tekst zostaje
+  await pole.press("Escape");
+  await expect(lista).toBeHidden();
+  await expect(pole).toHaveValue("eth");
+  // strzałki wybierają podpowiedź, Enter przechodzi na stronę aktywa
+  await pole.press("ArrowDown");
+  await expect(lista.getByRole("option", { name: "ETH Ethereum", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await pole.press("Enter");
+  await naMiejscu(page, new RegExp(`/aktywa/${ETH}$`), "ETH");
+  // myszą: nazwa też pasuje („bitcoin”: najpierw dokładna nazwa)
+  await pole.fill("bitcoin");
+  await expect(lista.getByRole("option")).toHaveText(["BTC Bitcoin", "BCH Bitcoin Cash"]);
+  await lista.getByRole("option", { name: "BTC Bitcoin", exact: true }).click();
+  await naMiejscu(page, new RegExp(`/aktywa/${BTC}$`), "BTC");
+  await expect(pole).toHaveValue("");
+  // brak dopasowania: bez listy
+  await pole.fill("zzz");
+  await expect(lista).toBeHidden();
+  await zapiszTekst(page, "kino-podpowiedzi");
 });
 
 test("kino: Laboratorium (stół reliefowy) z wynikiem, walidacją i błędem API", async ({ page }) => {
@@ -241,6 +275,15 @@ test("kino: niezalogowany widzi zaproszenia; Zapytaj rynek i Konto w nawigacji s
   await naMiejscu(page, /\/konto$/, "Konto");
   await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
   await zapiszTekst(page, "kino-konto-niezalogowany");
+  // Moje konto: ikona w prawym rogu nagłówka, poza paskiem zakładek (prośba właściciela
+  // 08.12.2026); na stronie konta oznaczona jako bieżąca
+  const ikona = naglowekKina(page).getByRole("link", { name: "Moje konto" });
+  await expect(ikona).toHaveAttribute("aria-current", "page");
+  await expect(
+    naglowekKina(page)
+      .getByRole("navigation", { name: "Główna" })
+      .getByRole("link", { name: /Konto/ }),
+  ).toHaveCount(0);
   await naglowekKina(page)
     .getByRole("link", { name: /Laboratorium/ })
     .click();
@@ -317,4 +360,46 @@ test("kino: dawne adresy /kino/* przekierowane 308, obrazy sceny pod /kino zosta
   const obraz = await request.get("/kino/panorama.webp", { maxRedirects: 0 });
   expect(obraz.status()).toBe(200);
   expect(obraz.headers()["content-type"]).toBe("image/webp");
+});
+
+// Decyzja właściciela 08.12.2026: czasy w strefie przeglądarki, z datą i nazwą strefy.
+// Pierwsza wizyta: serwer nie zna strefy (UTC), przeglądarka zapisuje ją w ciasteczku
+// `strefa` i raz odświeża widok; kolejne strony serwer renderuje już w tej strefie.
+test("kino: czas danych w strefie przeglądarki (Polska), jedno odświeżenie", async ({
+  browser,
+}) => {
+  const kontekst = await browser.newContext({ timezoneId: "Europe/Warsaw", locale: "pl-PL" });
+  const page = await kontekst.newPage();
+  const odswiezenia: string[] = [];
+  page.on("request", (r) => {
+    const h = r.headers();
+    if (h.rsc === "1" && !h["next-router-prefetch"]) odswiezenia.push(r.url());
+  });
+  await page.goto("/?intro=0");
+  await expect(page.getByTestId("czas-danych")).toHaveText(
+    /^Dane do \d{2}\.\d{2}\.\d{4}, \d{2}:00 CET$/,
+  );
+  await expect
+    .poll(async () => (await kontekst.cookies()).find((c) => c.name === "strefa")?.value)
+    .toBe("Europe/Warsaw");
+  // strefa w ciasteczku = strefa przeglądarki, więc widok nie odświeża się w kółko
+  await page.waitForTimeout(1500);
+  expect(odswiezenia.length).toBeLessThanOrEqual(1);
+  // następna strona od razu z serwera w strefie użytkownika (bez odświeżenia po stronie klienta)
+  await page.goto(`/aktywa/${BTC}`);
+  await expect(page.getByTestId("karta-oceny")).toContainText(
+    /Czas oceny\d{2}\.\d{2}\.\d{4}, \d{2}:00 CET/,
+  );
+  await kontekst.close();
+});
+
+test("kino: podmienione ciasteczko strefy nie psuje strony (serwer: UTC)", async ({ request }) => {
+  for (const zla of ["Mars/Olympus", "%3Cscript%3E", "x".repeat(100)]) {
+    const odp = await request.get("/?intro=0", { headers: { cookie: `strefa=${zla}` } });
+    expect(odp.status(), zla).toBe(200);
+    // nagłówek sceny wypełnia klient; czas danych z serwera stoi w „Stan na …” Panoramy
+    expect(await odp.text(), zla).toMatch(
+      /\d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC \(koniec ostatniej pełnej świecy/,
+    );
+  }
 });
