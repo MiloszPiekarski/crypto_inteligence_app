@@ -249,3 +249,19 @@ def test_lists_never_mix_accounts(names: list[str]) -> None:
     got_b = {i["id"] for i in client.get("/v1/me/strategies", headers=B).json()["items"]}
     assert got_a == mine
     assert got_b == theirs
+
+
+def test_ratelimit_from_env_when_valkey_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regresja (staging 08.12.2026): Valkey cache z env nie może wyłączać limitera z env.
+
+    `create_app` nadpisywał `valkey` klientem z env przed `_accounts_state`, więc warunek
+    `valkey is None` zawsze był fałszywy: brak limitera i 503 dla czatu i generatora.
+    """
+    from goatcash.http_api.app import create_app  # noqa: PLC0415 (env przed importem nieistotny)
+
+    for name in ("GOATCASH_DATABASE_URL", "GOATCASH_USERS_DATABASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GOATCASH_VALKEY_URL", "redis://127.0.0.1:1/0")  # bez połączenia
+    assert create_app().state.ratelimit is not None
+    monkeypatch.delenv("GOATCASH_VALKEY_URL")
+    assert create_app().state.ratelimit is None
