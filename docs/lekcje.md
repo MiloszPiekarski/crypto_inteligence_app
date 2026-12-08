@@ -897,3 +897,11 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   i ostatniego kroku zapisu (zapisane = widoczne), ewaluacja sprawdza też odczyt, log
   podaje naruszenia. Dwie kontrole tej samej treści mają wspólny kod albo test, że to, co
   przeszło pierwszą, przechodzi drugą.
+- 08.12.2026, test funkcji AI przez właściciela na staging: czat i generator zawsze
+  odpowiadały 503 „Limity zapytań są chwilowo niedostępne”. `create_app` tworzył klienta
+  Valkey cache z `GOATCASH_VALKEY_URL`, a dopiero potem `_accounts_state` budował limiter
+  pod warunkiem `valkey is None` (miało znaczyć „test nie podał atrapy”), więc w procesie
+  api limiter nie powstawał nigdy. Testy limitów podawały `ratelimit=` wprost, e2e używa
+  atrap, a żaden test nie składał aplikacji z samych zmiennych środowiska → dla każdej
+  zależności budowanej z env jest test `create_app()` z ustawionym env (bez połączenia),
+  a warunek „podano atrapę” liczymy przed nadpisaniem parametru.
