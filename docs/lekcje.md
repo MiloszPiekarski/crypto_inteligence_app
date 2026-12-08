@@ -872,3 +872,14 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   zawsze w parze z limitem (identyfikator, klient), a każdą opcję biblioteki, która tworzy
   sesję albo dodaje sposób logowania, sprawdzamy pytaniem „kto to może wywołać i jak ofiara
   się o tym dowie”.
+- Po scaleniu #251 CI na `main` padło na gitleaks, choć sam `main` był czysty: zadanie
+  „gitleaks (pełna historia)” pobiera wszystkie gałęzie (`fetch-depth: 0`), a `gitleaks git`
+  przegląda `git log --all`, więc trafił na commit otwartego PR #252 (lista częstych haseł),
+  którego wyjątek w `.gitleaks.toml` był dopiero w tym PR. Wdrożenie staging nie ruszyło
+  (wymaga zielonego CI commitu) i przeszło razem z #252 → wyjątek skanera dla nowego pliku
+  wchodzi na `main` przed plikiem albo razem z nim, a czerwone gitleaks na `main` najpierw
+  sprawdzamy pod kątem commitów z innych gałęzi.
+- #252: G12p3 na ubuntu raz padła na `kino.spec.ts` (dwie `karta-oceny` naraz, tryb ścisły
+  Playwrighta), a lokalnie 45 przebiegów było zielonych → ponowione tylko nieudane zadanie
+  (zielone), a test najpierw czeka na dokładnie jedną kartę (`toHaveCount(1)`), potem sprawdza
+  tekst. Przyczyny nie potwierdzono (podejrzenie: chwilowa ukryta kopia przy strumieniowaniu).
