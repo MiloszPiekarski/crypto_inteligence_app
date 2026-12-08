@@ -16,9 +16,12 @@ Przebieg `Gateway.structured` (wynik w schemacie Pydantic):
 Przebieg `Gateway.converse` (czat, ADR-0009 pkt 7 i 9): jak wyżej, ale model może najpierw
 wywołać narzędzia tylko do odczytu (`ToolRunner`), najwyżej `MAX_TOOL_STEPS` wywołań na
 pytanie; wynik narzędzia wraca do modelu jako dane (`render_data`, blok `tool_result`). Po
-limicie kroków (albo przy ponowieniu) żądanie ma `tool_choice: none`, więc model musi
-odpowiedzieć. Każde żądanie ma osobną rezerwację budżetu, więc pytanie kosztuje najwyżej
-`MAX_TOOL_STEPS + MAX_ATTEMPTS` wywołań.
+limicie kroków (albo przy ponowieniu po wywołaniu narzędzi) żądanie ma `tool_choice: none`,
+więc model musi odpowiedzieć. Ponowienie odpowiedzi udzielonej bez żadnego wywołania
+narzędzia dostaje jedną rundę narzędzi (`auto`; po niej znowu `none`): naruszenia „aktywo
+spoza danych” nie da się poprawić bez wyników narzędzi (drugie `llm-eval`, 07.12.2026).
+Każde żądanie ma osobną rezerwację budżetu, a pytanie kosztuje najwyżej
+`MAX_TOOL_STEPS + MAX_ATTEMPTS` wywołań (test `test_calls_per_question_are_bounded`).
 
 Bramka nigdy nie rzuca wyjątku do wywołującego (0 błędów 500, ADR-0009 pkt 12): każdy
 wynik to `Outcome` z wartością albo powodem. Telemetria (ADR-0009 pkt 15): jedna linia logu
@@ -335,7 +338,7 @@ class Gateway:
             refused = self._reserve(cfg, day, reserved, owner)
             if refused is not None:
                 return fallback(refused, answers, cost, problems)
-            force = answers > 0 or len(steps) >= MAX_TOOL_STEPS
+            force = (answers > 0 and bool(steps)) or len(steps) >= MAX_TOOL_STEPS
             request = Request(
                 role=cfg.role,
                 model=cfg.model.model,
