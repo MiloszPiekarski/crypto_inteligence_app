@@ -1,0 +1,17 @@
+{
+  "gate": "G10p",
+  "type": "mixed",
+  "ci": {
+    "run_id": 47958914925,
+    "commit": "71de2823a65ae1b84c41d6e57445dcab1aa6d3ae",
+    "job": "8 bramka G10p (ubuntu-latest)",
+    "url": "https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47958914925"
+  },
+  "workflows": {
+    "llm-eval": {
+      "run_id": 47959165389
+    }
+  },
+  "local": {},
+  "recorded_at": "2026-12-08T02:22:11Z"
+}

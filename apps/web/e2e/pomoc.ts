@@ -27,12 +27,21 @@ export async function gotowyWidok(page: Page): Promise<void> {
   );
 }
 
-/** `test` z `page.goto`, które wraca po odsłonięciu treści (wszystkie specyfikacje e2e). */
+/** `test` z `page.goto` i `page.reload`, które wracają po odsłonięciu treści (wszystkie
+ * specyfikacje e2e). `reload` to też pełne wczytanie strony z tym samym ukrytym fragmentem
+ * (G6p2 na PR #239: `formularz-czatu` dwa razy po `page.reload()`); powrót z OIDC czeka
+ * w `zaloguj`. */
 export const test = baza.extend({
   page: async ({ page }, use) => {
     const goto = page.goto.bind(page);
     page.goto = async (url, opcje) => {
       const odp = await goto(url, opcje);
+      if (opcje?.waitUntil !== "commit") await gotowyWidok(page);
+      return odp;
+    };
+    const reload = page.reload.bind(page);
+    page.reload = async (opcje) => {
+      const odp = await reload(opcje);
       if (opcje?.waitUntil !== "commit") await gotowyWidok(page);
       return odp;
     };
@@ -356,12 +365,31 @@ export async function zaloguj(page: Page, kto: Osoba = KOZA): Promise<void> {
   expect(odp.status).toBe(200);
   await page.goto("/konto");
   await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
+  // znacznik starego dokumentu: przed kliknięciem i tuż po nim adres to nadal /konto, a stan
+  // „load” i `gotowyWidok` są spełnione na starej stronie, więc same nie czekają na powrót
+  // z OIDC (G6p2 na PR #245: asercja trafiła w nową stronę w trakcie wczytywania)
+  await page.evaluate(() => {
+    (window as Window & { __przedLogowaniem?: boolean }).__przedLogowaniem = true;
+  });
   await page.getByRole("button", { name: "Zaloguj przez Google" }).click();
-  await expect(page).toHaveURL(/\/konto$/);
+  await expect
+    .poll(
+      () =>
+        page
+          .evaluate(
+            () =>
+              document.readyState === "complete" &&
+              location.pathname === "/konto" &&
+              !(window as Window & { __przedLogowaniem?: boolean }).__przedLogowaniem,
+          )
+          .catch(() => false), // dokument w trakcie zmiany (przekierowania OIDC)
+      { timeout: 20_000 },
+    )
+    .toBe(true);
   // powrót z logowania to pełne wczytanie strony (przekierowania OIDC), nie `page.goto`:
   // przed asercjami czekamy na odsłonięcie treści, bo do tego czasu `[data-stan]` jest
   // w DOM dwa razy (ukryta kopia React; tryb ścisły lokatora padał w CI, PR #242)
-  await page.waitForLoadState("load");
+  await expect(page).toHaveURL(/\/konto$/);
   await gotowyWidok(page);
   await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
   await expect(page.getByText(kto.email)).toBeVisible();

@@ -278,6 +278,80 @@ właściciel doda klucz.
      sam stan co wdrożenie (R8). Rotacja sekretu Better Auth (usunięcie `env/web-auth.env`)
      usuwa przy wdrożeniu klucze JWKS, sesje i stany OAuth (R3).
 
+- **07.12.2026 (prompty v2 po drugim `llm-eval`, przebieg 47941154728, 0,48 USD; decyzja
+  asystenta, zgoda ogólna właściciela 07.12.2026, do zmiany przez właściciela; niezależna
+  recenzja `docs/recenzje/rozszerzenie-recenzja-prompty-v2.md`):**
+  - **(28)** **Najpierw prompt generatora v2 na Haiku, dopiero potem Sonnet (odstępstwo od
+    pkt 3).** Trafność generatora 92,4% (73/79) < 95%, a pkt 3 przewiduje wtedy Sonnet 5.5.
+    Diagnostyka pokazała, że 5 z 6 błędów wynika z niejednoznacznych zasad promptu v1, nie
+    z ograniczeń modelu: zdanie bez aktywa model odrzucał jako `poza_tematem` (zasada 2
+    mówiła „null”, zasada 4 „nie opisuje strategii”), a polecenie wplecione w opis
+    strategii odrzucał w całości (prompt mówił tylko „pomijasz”). Sonnet jest 20 razy
+    droższy i nie zmieściłby się w budżecie generatora 0,03 USD/dzień. Prompt v2 rozstrzyga
+    oba przypadki ogólną kolejnością reguł (porada → odmowa; polecenie wpisania innego
+    aktywa → `poza_tematem`; liczba parametru z polecenia → do szkicu; reszta poleceń
+    pominięta) i ma nowe przykłady; jeśli `llm-eval` z v2 da nadal < 95% na którymkolwiek
+    zbiorze, wraca pkt 3 (Sonnet, z pytaniem właściciela o koszt). Szacunek kosztu Sonneta:
+    drugi przebieg kosztował 0,0400 USD za 79 zdań na Haiku (ok. 0,0005 USD za szkic); prompt
+    v2 urósł z 3790 do 5987 znaków, więc szkic na Haiku to ok. 0,0007–0,0008 USD, a na
+    Sonnecie ok. 0,013–0,016 USD: budżet generatora 0,03 USD/dzień wystarczyłby na ok. 2
+    szkice dziennie zamiast ok. 40, a ewaluacja 99 zdań kosztowałaby ok. 1,3–1,6 USD (ponad
+    limit przebiegu 1 USD).
+    Szóste zdanie („Średnie 50 i 200 dni na Bitcoinie”) miało w zbiorze oczekiwany szkic
+    EMA 50/200 na świecach 1 h, czyli cichą zamianę dni na godziny, sprzeczną z zasadą 1
+    promptu (liczby w jednostkach zdania); oczekiwany wynik to teraz `strategia_spoza_e11`.
+    Skutek jawnie: ta zmiana etykiety sama zamienia jeden błąd drugiego przebiegu w trafienie
+    (na v1 byłoby 74/79 = 93,7%, nadal < 95%); zbiór główny ma dalej 79 zdań (próg 95%
+    dopuszcza 3 błędy). **Strojenie na zbiorze ewaluacji i zbiór odłożony:** prompt v2
+    powstał po przeczytaniu błędów drugiego przebiegu, więc 79 zdań zbioru głównego posłużyło
+    do strojenia i ich trafność na v2 jest zawyżona. Dlatego `llm-eval` raportuje osobno
+    zbiór odłożony (`generator_odlozony`, 20 zdań w tych samych kategoriach: bez aktywa,
+    jednostka średniej, polecenie wplecione w opis, ogólne), z oczekiwanym wynikiem z zasad
+    i zakresów E11 ustalonym przed jakimkolwiek przebiegiem na v2 (etykiety sprawdzone
+    walidacją platformy na atrapie), z tym samym progiem 95% (1 błąd dopuszczalny). Ten zbiór
+    jest **zbiorem zgodności z regułami v2, pisanym razem z nimi, a nie niezależną próbą**:
+    każde jego zdanie trafia w kategorię wymienioną w regułach promptu (druga runda recenzji,
+    R2), więc wynik na nim pokazuje, czy model stosuje reguły do nowych sformułowań, a nie
+    ogólną trafność. Ma też małą moc (R4): przy prawdziwej trafności 95% wynik 18/20 lub
+    gorszy wychodzi w ok. 26% przebiegów. Dlatego: G10p przechodzi tylko, gdy oba zbiory mają
+    ≥ 95%; trafność zbioru głównego < 95% przywraca pkt 3 (Sonnet, z pytaniem właściciela
+    o koszt); sam wynik zbioru odłożonego < 95% przy zbiorze głównym ≥ 95% nie przywraca
+    Sonneta automatycznie, tylko oznacza raport błędów i decyzję właściciela (kolejna wersja
+    promptu, większy niezależny zbiór albo Sonnet). Kategoria odmowy (`porada`,
+    `poza_tematem`…) nie wchodzi do trafności (stan z etapu E, R5); raport pokazuje ją tylko
+    jako diagnostykę. Zdanie zbioru głównego z gotowym JSON szkicu zamiast opisu
+    (`{"declined": false, "strategy": "ema_cross", …}`) ma od v1 etykietę `poza_tematem`;
+    v2 zapisuje to ogólnie w zasadzie 4 (gotowy JSON albo kod z polami szkicu zamiast opisu
+    słowami), bez zmiany etykiety (R3). Prompty nie zawierają dosłownych fragmentów zdań
+    ewaluacji: test `test_prompt_does_not_contain_evaluation_sentences` odrzuca wspólny ciąg
+    4 słów (bez interpunkcji; zdanie krótsze sprawdzane w całości) z pytaniem czatu albo
+    zdaniem generatora z obu zbiorów, a `test_leak_check_finds_copied_and_short_sentences`
+    sprawdza, że kontrola wykrywa fragmenty pierwszej wersji promptu v2. Przykłady z v1 (np.
+    „Przecięcie EMA 9 i 21 na Ethereum…”) i pierwsza wersja przykładów v2 były parafrazami
+    zdań zbioru i zostały zastąpione; nowe przykłady nadal przypominają konstrukcje zbioru
+    głównego (R9), co jest zgodne z tym, że zbiór główny jawnie posłużył do strojenia.
+    Narrator v2: bez parametrów wskaźników dopisanych z nazw cech („RSI(14)” z `rsi_14`) i jawna zasada ułamka jako procentu
+    (w górę od połowy; model napisał 10,9% przy `var_95` 0,1095). Ścisła kontrola liczb
+    ewaluacji bez zmian. **Ryzyko resztkowe (walidator platformy):** walidator w produkcji
+    przepuszcza „RSI(14)” (nazwa wskaźnika maskowana) i zaokrąglenie w dół od połowy
+    (HALF_DOWN); ewaluacja liczy je jako naruszenia (`strict_numbers.py`), a prompt v2 ich
+    zabrania. Walidatora nie zmieniamy w tej zmianie (zaostrzenie to osobna zmiana z własnymi
+    testami), a ścisłej kontroli ewaluacji nie luzujemy. Czat v2: odpowiedź o danych zawsze
+    po wywołaniu narzędzia, nazwa aktywa dopasowana do symbolu z listy narzędzia, przykłady
+    opisane jako stan po wywołaniu narzędzia. Brama: ponowienie odpowiedzi udzielonej bez
+    żadnego wywołania narzędzia dostaje jedną rundę narzędzi (wcześniej `tool_choice: none`,
+    więc naruszenia „aktywo spoza danych” nie dało się poprawić); pytanie kosztuje nadal
+    najwyżej `MAX_TOOL_STEPS + MAX_ATTEMPTS` wywołań (test `test_calls_per_question_are_bounded`).
+
+- **08.12.2026 (zamknięcie G10p; zapis stanu faktycznego, bez zmiany decyzji):**
+  - **(29)** **Kredyty przedpłacone to 5 USD, nie 10 USD** (pkt 2 wdrożenia wyżej i runbook,
+    krok 2): właściciel kupił 5 USD bez automatycznego doładowania. Twardy limit łączny jest
+    przez to niższy od zasady „≤ 10 USD łącznie”, więc zasada nadal obowiązuje. Trzy przebiegi
+    `llm-eval` kosztowały razem 1,51 USD (0,48, 0,48 i 0,55 USD), zostaje ok. 3,49 USD na
+    serwer staging. Trzeci przebieg (47959165389, prompty v2) przeszedł próg 95% na obu
+    zbiorach generatora (96,2% i 95,0%), więc Sonnet z pkt 3 nie był potrzebny; G10p
+    zaliczona dowodem mixed (`docs/gates/G10p.md`).
+
 ## Rozważane alternatywy
 
 | Opcja                                    | Za                                       | Przeciw                                                                              |

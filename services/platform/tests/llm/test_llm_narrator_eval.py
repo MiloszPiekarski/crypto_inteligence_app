@@ -156,3 +156,26 @@ def test_strict_check_catches_review_bypasses(text: str) -> None:
         template = template_narrative(prep.data)
         assert template is not None
         assert [p for _, t in template.texts() for p in strict_problems(t, prep.data)] == []
+
+
+_NAMES = {"cechy": ["rsi_14", "corr_btc_168h", "ema_20_dist"], "wartości": [56.4]}
+
+
+@pytest.mark.parametrize(
+    ("text", "bad"),
+    [
+        ("Cecha rsi_14 obniża wynik.", []),
+        ("Wskaźnik siły (rsi_14) obniża wynik.", []),  # pierwsze llm-eval: nazwa w nawiasie
+        ("Korelacja z BTC (corr_btc_168h) rośnie.", []),
+        ("„ema_20_dist”, szansa 56,4%.", []),
+        ("RSI(14) obniża wynik.", ["14"]),  # zapis modelu spoza danych: liczba
+        ("RSI 14 obniża wynik.", ["14"]),
+        ("Okno 168 h.", ["168"]),
+        ("Cecha rsi_14x i rsi_140.", ["14", "140"]),  # tylko cała nazwa z danych
+        ("Wskaźnik rsi_14-dniowy i -corr_btc_168h.", []),  # łącznik jak nawias
+        ("Cel (rsi_14)250000.", ["250000"]),  # obca liczba przy nazwie zostaje liczbą
+    ],
+)
+def test_strict_check_masks_only_whole_names_from_data(text: str, bad: list[str]) -> None:
+    found = strict_problems(text, _NAMES)
+    assert [f.rsplit(": ", 1)[1] for f in found] == bad, found

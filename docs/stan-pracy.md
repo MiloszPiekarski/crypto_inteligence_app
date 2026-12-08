@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-07
+**Ostatnia aktualizacja:** 2026-12-08
 
 ## Aktualna ścieżka: praca inżynierska (od 26.11.2026, ADR-0008)
 
@@ -22,10 +22,11 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   `docs/start-nowej-rozmowy.md`.
 - **Teraz: E12d zakończony 07.12.2026, frontend kinowy „Grań” zastąpił panel** (ADR-0010,
   wiersz 15 tabeli „Kolejność prac”, sekcja „Frontend kinowy 07.12.2026” niżej; G12p3
-  zaliczona, G12p, G12p2 i G6p2 ponownie zielone na nowych trasach). Otwarte: G10p czeka na
-  `llm-eval` z kluczem właściciela; poza tym ścieżka pracy jak niżej. Przedtem
-  rozszerzenie ścieżki pracy 07.12.2026: kod, wdrożenie i bramki G8p2, G6p2, G12p2
-  gotowe; G10p czeka na klucz właściciela (sekcja „Rozszerzenie 07.12.2026” niżej). Wcześniej: **ścieżka pracy zakończona** (05.12.2026). E12b zakończony, **G12p zaliczona**
+  zaliczona, G12p, G12p2 i G6p2 ponownie zielone na nowych trasach). **08.12.2026 G10p
+  zaliczona** (dowód mixed: `ci` 47958914925 na `main` `71de282` i `llm-eval` 47959165389
+  na prawdziwym modelu, koszt 0,55 USD; `docs/gates/G10p.md`), więc całe rozszerzenie
+  ścieżki pracy 07.12.2026 jest zamknięte i **wszystkie wiersze „Kolejności prac” mają ✅**
+  (sekcja „Rozszerzenie 07.12.2026” niżej). Wcześniej: **ścieżka pracy zakończona** (05.12.2026). E12b zakończony, **G12p zaliczona**
   (`docs/gates/G12p.passed.json`, typ `ci`: przebieg `ci.yml` 47566521898 na `main` `43e2727`,
   odświeżony 06.12.2026 po #208: przebieg 47638110737 na `e4a9f5b`;
   raport `docs/gates/G12p.md`). PR-y E12b: #193 (API dla panelu i panel), #195 (wdrożenie
@@ -43,6 +44,13 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   04.12.2026 asystent pracuje bez przerw, sam scala swoje PR-y, a podpisy commitów są
   wyłączone (`CLAUDE.md`, tryb pkt 2, 3 i 9; ADR-0008, „Zmiany”); właściciel zatwierdza tylko
   koszty, operacje nieodwracalne na prawdziwych zasobach i kroki z jego kluczami lub konsolami.
+- **Dependabot (zgoda właściciela 07.12.2026: „scalaj Dependaboty sam według reguły 2 tygodni”):**
+  asystent sam scala PR-y `dependabot[bot]` przez API, gdy wersja docelowa ma co najmniej
+  14 dni od wydania (PyPI, npm, tag akcji, Docker Hub dla digestu), po przejrzeniu diffu,
+  aktualizacji gałęzi i zielonych `ci-ok`, `gate-guard` i CodeQL; potem sprawdza `ci`
+  i `deploy-staging` na `main`. Przy awarii nie scala, tylko opisuje ją właścicielowi.
+  Codzienny przegląd o 08:17 UTC (zaplanowane zadanie w sesji asystenta). Reguła
+  2 tygodni jest ostrzejsza niż `cooldown` 7 dni w `.github/dependabot.yml`.
 - **Drugi niezależny audyt E12b (06.12.2026):** werdykt DO POPRAWY, G12p zostaje zaliczona;
   18 ustaleń (`docs/recenzje/E12b-audyt-2.md`). Właściciel zaakceptował poprawki U1–U17
   i usunięcie dopisku o pracy inżynierskiej ze stopki; poprawki w #208, wynik i ponowne
@@ -116,16 +124,21 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
   w jednym PR #231, bo generator korzysta z tej samej bramy modeli i limitów co czat.
 - **Bramki:** G8p2 ✅, G6p2 ✅ i G12p2 ✅ zaliczone 07.12.2026 (dowody
   `docs/gates/G<nr>.passed.json`; G6p2 i G12p2: przebieg `ci.yml` 47782906740 na `main`
-  `2009406`) i przeniesione do macierzy `gate` (w `ci-ok`). G10p ⚠️: część `ci` zielona
-  (9/9 PASS w tym samym przebiegu), job zostaje w `gate-next`; dowód mixed czeka na jedno
-  uruchomienie `llm-eval.yml` z kluczem właściciela (runbook, krok 6).
-- **Czeka na właściciela (na koniec):** kroki z runbooka
-  `docs/runbooks/logowanie-i-ai-staging.md`: klient Google OAuth (callback
-  `https://app.goatcash.app/api/auth/callback/google`), kredyty Anthropic 10 USD bez
-  automatycznego doładowania i klucz w osobnym workspace, sekrety w SOPS (sekcje `google`
-  i `llm`), PR z sekretami i wdrożenie, sprawdzenie w przeglądarce, jedno uruchomienie
-  `llm-eval.yml` (dowód G10p z raportem kosztu). Do tego czasu G10p ma ⚠️ (dowód mixed
-  bez części na prawdziwym modelu).
+  `2009406`) i przeniesione do macierzy `gate` (w `ci-ok`). G10p ✅ zaliczona 08.12.2026
+  (dowód mixed `docs/gates/G10p.passed.json`: część `ci` 47958914925 na `main` `71de282`,
+  9/9 PASS, i `llm-eval` 47959165389) i przeniesiona do `gate`; job `gate-next` usunięty.
+  Do zaliczenia potrzebne były 3 przebiegi `llm-eval` (łącznie 1,51 USD z limitu 10 USD):
+  pierwszy i drugi pokazały błędy promptów i ścisłej kontroli liczb (poprawki #243 i #245,
+  prompty v2 z niezależną recenzją `docs/recenzje/rozszerzenie-recenzja-prompty-v2.md`),
+  trzeci przeszedł. Znane ograniczenia jakości (czat bez narzędzi w 34 pytaniach, zbiór
+  odłożony generatora na granicy 95%) w `docs/gates/G10p.md`, do ścieżki produktu.
+- **Kroki właściciela z runbooka** `docs/runbooks/logowanie-i-ai-staging.md`: klient Google
+  OAuth, kredyty Anthropic (faktycznie 5 USD bez automatycznego doładowania, zostaje ok.
+  3,49 USD), sekrety w SOPS (#239, `da96bfa`) i uruchomienia `llm-eval.yml` ✅ zrobione
+  07–08.12.2026. Klucz Anthropic w sekrecie środowiska `staging` usunięty po przebiegu.
+  Wdrożenie `deploy-staging` 47963611854 (`main` `1ae2135`, 08.12.2026): „logowanie
+  Google: włączone”, „funkcje AI na modelu: włączone”, `== wdrożono sha-1ae2135…`.
+  Zostaje: sprawdzenie w przeglądarce (runbook, krok 5).
 - **Wznowienie po przerwie:** sprawdzić `main`, otwarte PR-y i CI, potem następny ⬜ z planu.
 
 ## Gdzie jesteśmy

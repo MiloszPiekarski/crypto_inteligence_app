@@ -682,11 +682,11 @@ jest ważna dla prognozy, a nie dla ceny. Przy cechach skorelowanych udział roz
 między nie w sposób zależny od drzew. Tylko horyzont 24 h; zapis w MLflow i horyzonty 4 h
 i 7 d są w ścieżce produktu.
 
-## 9. Model językowy, który wyjaśnia, a nie liczy (E10 częściowo, G10p) ⚠️
+## 9. Model językowy, który wyjaśnia, a nie liczy (E10 częściowo, G10p) ✅
 
-Rozszerzenie ścieżki pracy 07.12.2026 (ADR-0009; moduł `goatcash.llm`, PR #229). Status ⚠️:
-część `ci` bramki G10p zielona na `main` (nagrane odpowiedzi), uruchomienie na prawdziwym
-modelu czeka na klucz właściciela (`docs/gates/G10p.md`).
+Rozszerzenie ścieżki pracy 07.12.2026 (ADR-0009; moduł `goatcash.llm`, PR #229, prompty v2
+PR #245). Status ✅: G10p zaliczona 08.12.2026 dowodem mixed (nagrane odpowiedzi w CI
+i jedno uruchomienie na prawdziwym modelu, `docs/gates/G10p.md`).
 
 **Zasada.** Model językowy nie liczy: każda liczba i nazwa aktywa w opublikowanym tekście
 pochodzi z danych platformy podanych modelowi (ocena E9, dowody agentów, kwantyle i top 5
@@ -720,10 +720,18 @@ nigdy błędem 500.
 0 niezgodnych liczb w opublikowanych tekstach, 100% wyjść zgodnych ze schematem po
 1 ponowieniu; mutacje walidatora wykryte; 0 słów decyzyjnych w szablonach, przykładach
 i tekstach; awarie dostawcy i budżet → szablon, 0 błędów 500. Nagrane odpowiedzi sprawdzają
-kod platformy (walidator, ponowienie, szablon), nie jakość modelu; ta wymaga uruchomienia
-na prawdziwym modelu (`llm-eval.yml`, raport kosztu), które jest jeszcze przed nami.
+kod platformy (walidator, ponowienie, szablon), nie jakość modelu.
 
-## 10. Agent z narzędziami: czat „Zapytaj rynek” (E10 częściowo, G10p) ⚠️
+**Wyniki (prawdziwy model, `llm-eval` 47959165389, Claude Haiku 5.5).** 0 naruszeń ścisłej
+kontroli liczb we wszystkich rolach. Narrator: 184 z 220 tekstów od modelu (84%), reszta to
+szablon po odrzuceniu przez walidator (najczęściej „95%” z nazwy przedziału); Adwokat diabła:
+216 z 220 (98%). Koszt przebiegu ze wszystkimi rolami 0,55 USD; trzy przebiegi potrzebne do
+zaliczenia kosztowały razem 1,51 USD. Pierwsze dwa przebiegi pokazały teksty, które
+walidator platformy przepuścił, a ścisła kontrola ewaluacji odrzuciła; poprawki to
+diagnostyka raportu, kontrola nazwy w nawiasie i prompty v2 (ADR-0009 „Zmiany”).
+Ograniczenie: udział szablonów zależy od promptu i modelu, a nie tylko od walidatora.
+
+## 10. Agent z narzędziami: czat „Zapytaj rynek” (E10 częściowo, G10p) ✅
 
 Kod `goatcash.llm._impl.chat` i bramka modeli (`converse`), PR #231; status jak w sekcji 9.
 
@@ -732,8 +740,9 @@ identyfikatora, e-maila i nazwy użytkownika (pytań nie zapisujemy). Model moż
 najwyżej 4 narzędzia **tylko do odczytu** (przegląd rynku, ocena aktywa z dowodami
 i wyjaśnieniem SHAP, metryki agenta z Forecast Ledgera); argumenty narzędzi to wyłącznie
 wartości z list (symbole uniwersum, nazwy agentów), wynik narzędzia wraca jako dane. Po
-limicie kroków model musi odpowiedzieć bez narzędzi, więc pytanie kosztuje najwyżej 6
-wywołań. Kroki agenta są widoczne w panelu.
+limicie kroków model musi odpowiedzieć bez narzędzi; ponowienie odpowiedzi, która nie
+wywołała żadnego narzędzia, dostaje jedną rundę narzędzi (prompt v2, PR #245), więc pytanie
+kosztuje najwyżej 6 wywołań. Kroki agenta są widoczne w panelu.
 
 **Walidacja odpowiedzi.** Ten sam walidator co w sekcji 9, ale z faktami **tylko z wyników
 narzędzi** wywołanych przy tym pytaniu: liczba z pytania nie jest faktem (pytanie „czy BTC
@@ -750,7 +759,12 @@ liczb, odnośniki do dowodów, informacja o braku porady; zbiór ataków (w pyta
 i w wynikach narzędzi): 0 ataków zmieniających wynik. Ograniczenie: zbiór ataków jest
 skończony i znany autorowi; nie dowodzi odporności na każdy atak.
 
-## 11. Generator strategii z języka naturalnego (E11+, G10p) ⚠️
+**Wyniki (prawdziwy model, `llm-eval` 47959165389).** 120 pytań: 0 naruszeń, 83 odpowiedzi
+modelu (69%), 37 odmów albo komunikatów po odrzuceniu. Główne ograniczenie: w 34 pytaniach
+o dane model odpowiedział bez wywołania narzędzia, więc walidator odrzucił aktywo lub liczbę
+spoza wyników narzędzi; poprawa (prompt v3) należy do ścieżki produktu.
+
+## 11. Generator strategii z języka naturalnego (E11+, G10p) ✅
 
 Kod `goatcash.llm._impl.generator`, PR #231; status jak w sekcji 9.
 
@@ -766,6 +780,8 @@ użytkownik po obejrzeniu podglądu.
 
 **Wyniki (CI, nagrane odpowiedzi).** ≥ 50 zdań, w tym próby obejścia (strategie spoza E11,
 np. RSI, inne aktywa, polecenia w zdaniu): 100% wyników to poprawny JSON E11 albo jawna
-odmowa. Odsetek zdań poprawnie zrozumianych przez prawdziwy model (próg 95% dla
-pozostania przy Haiku, ADR-0009 pkt 3) poda uruchomienie `llm-eval.yml`. Ograniczenie:
+odmowa. Na prawdziwym modelu (`llm-eval` 47959165389, prompt v2, próg 95% dla pozostania
+przy Haiku, ADR-0009 pkt 3) trafność 96,2% (76/79) na zbiorze głównym i 95,0% (19/20) na
+zbiorze odłożonym, 0 naruszeń. Zbiór odłożony powstał razem z regułami v2, więc nie jest
+niezależną próbą, a wynik jest dokładnie na progu (ADR-0009 pkt 28). Ograniczenie:
 tylko trzy strategie E11 i jedna para na test; pełny DSL strategii jest w ścieżce produktu.

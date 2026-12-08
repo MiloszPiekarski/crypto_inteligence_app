@@ -81,6 +81,8 @@ Oczekiwany wynik: klient na liście Credentials z jednym redirect URI jak wyżej
    dopiero w kroku 6.
 
 Oczekiwany wynik: kredyty 10 USD z wyłączonym auto-reload, klucz w workspace z limitem.
+Stan faktyczny 08.12.2026: właściciel kupił **5 USD** kredytów bez auto-reload (niższy twardy
+limit, zasada „≤ 10 USD łącznie” bez zmian; ADR-0009 „Zmiany”, pkt 29).
 **STOP: napisz „klucz Anthropic gotowy, kredyty 10 USD bez auto-reload”. Nie wklejaj
 klucza.**
 
@@ -172,7 +174,9 @@ cd ~/Documents/Millosz/crypto_app && gh workflow run llm-eval.yml --ref main
 Oczekiwany wynik: przebieg `llm-eval` zielony, w podsumowaniu koszt ≤ 1 USD, artefakt
 `llm-eval` (JSON z raportem).
 
-Po przebiegu: unieważnij klucz `goatcash-llm-eval` w konsoli i usuń sekret:
+Po przebiegu (dopiero gdy `gh run list --workflow llm-eval.yml` pokazuje `completed`; job,
+który jeszcze nie wystartował, nie dostanie usuniętego sekretu): unieważnij klucz
+`goatcash-llm-eval` w konsoli i usuń sekret:
 
 ```bash
 cd ~/Documents/Millosz/crypto_app && gh secret delete ANTHROPIC_API_KEY --env staging
