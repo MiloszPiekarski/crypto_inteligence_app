@@ -37,7 +37,8 @@ Na każdym widoku, w tej samej kolejności:
 - **Prawdopodobieństwo słowami i liczbą:** „Szansa wzrostu w 24 h: 58%” zamiast samego
   `p_up = 0.58`; przy 45–55% dopisek „blisko rzutu monetą”.
 - **Liczby:** format polski (przecinek dziesiętny, spacja tysięcy), cyfry o stałej szerokości,
-  czas w UTC z oznaczeniem strefy.
+  czas w UTC z oznaczeniem strefy (od 08.12.2026: w strefie przeglądarki, z datą i nazwą
+  strefy; dni danych dziennych w UTC; roadmapa E12, D19).
 
 - **Źródła danych i atrybucja:** widoki ścieżki pracy pokazują wyłącznie dane z OKX i Bybit
   (cena referencyjna z E4) i wyniki analiz policzone na nich; stopka każdego widoku podaje

@@ -2,7 +2,7 @@ import { Moneta } from "@/components/Moneta";
 import { Podpowiedz } from "@/components/Podpowiedz";
 import { StanBrakDanych } from "@/components/Stany";
 import { agent, METODA_OCENY, rezim } from "@/lib/etykiety";
-import { czasUTC, szansa } from "@/lib/format";
+import { czas, szansa } from "@/lib/format";
 import { BRAK_AKTUALNEJ_OCENY, czyAktualna } from "@/lib/ocena";
 import type { Assessment } from "@/lib/typy";
 
@@ -13,10 +13,12 @@ export function KartaOceny({
   ocena,
   teraz,
   liczbaAgentow,
+  strefa,
 }: {
   ocena: Assessment | null;
   teraz: Date;
   liczbaAgentow: number;
+  strefa?: string;
 }) {
   if (ocena === null) {
     return (
@@ -87,7 +89,7 @@ export function KartaOceny({
         </div>
         <div>
           <dt>Czas oceny</dt>
-          <dd>{czasUTC(ocena.as_of)}</dd>
+          <dd>{czas(ocena.as_of, strefa)}</dd>
         </div>
         <div>
           <dt>Agenci w ocenie</dt>

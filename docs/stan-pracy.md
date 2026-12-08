@@ -144,7 +144,11 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
   po zakończeniu ścieżki), potem poprawka narracji. Właściciel zamówił też nowe funkcje
   (pełne „Moje konto”, rejestracja e-mailem przez Resend, ikona konta w prawym rogu,
   wyszukiwarka z podpowiedziami, czas w strefie przeglądarki z datą, Czat i Konto na
-  środku strony); plan PR-ów i zapis decyzji w ADR-0008 „Zmiany” w kolejnych PR-ach.
+  środku strony). Plan (kolejność podana właścicielowi): PR 1 (#247: pole tekstu, Czat
+  i Konto na środku, `staging-logs.yml`) → poprawka narracji → PR 2 (nagłówek: czas
+  w strefie przeglądarki z datą, ikona „Moje konto”, wyszukiwarka z podpowiedziami; decyzje
+  w ADR-0010 „Zmiany” i roadmapie E12 D19) → PR 3 (pełne „Moje konto” z rejestracją
+  e-mailem, Resend na darmowym planie, niezależny recenzent).
 - **Wznowienie po przerwie:** sprawdzić `main`, otwarte PR-y i CI, potem następny ⬜ z planu.
 
 ## Gdzie jesteśmy

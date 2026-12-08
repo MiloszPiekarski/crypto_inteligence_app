@@ -28,10 +28,12 @@ test("Z1: jak wygląda dziś rynek", async ({ page }) => {
   await expect(page.getByTestId("karta-jakosc")).toContainText("20/20");
   await expect(
     page.getByText(
-      /^Stan na \d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC \(koniec ostatniej pełnej świecy 1 h, \d{2}:00 UTC–\d{2}:00 UTC\)$/,
+      /^Stan na \d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8 \(koniec ostatniej pełnej świecy 1 h, \d{2}:00 GMT-8–\d{2}:00 GMT-8\)$/,
     ),
   ).toBeVisible();
-  await expect(page.getByTestId("czas-danych")).toHaveText(/^Dane do \d{2}:00 UTC$/);
+  await expect(page.getByTestId("czas-danych")).toHaveText(
+    /^Dane do \d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8$/,
+  );
   // scena: 20 słupków, lider w szczegółach, najechanie pokazuje szczegóły pary (E12d: grań
   // sceny `gran-zmian` ze słupami `a.kgran__para` zamiast `gran-rynku` z `a.szczyt`)
   const gran = page.getByTestId("gran-zmian");
@@ -66,7 +68,7 @@ test("Z2: co mówią agenci o tym aktywie i dlaczego", async ({ page }) => {
   await expect(page.getByTestId("cena-aktywa")).toHaveText("44 119,60 USDT");
   const ocena = page.getByTestId("karta-oceny");
   await expect(ocena).toContainText("Szansa wzrostu w 24 h: 52%");
-  await expect(ocena).toContainText(/Czas oceny\d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC/);
+  await expect(ocena).toContainText(/Czas oceny\d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8/);
   await expect(ocena).toContainText("5 z 5");
   // pięciu agentów z etykietami, bez nazw technicznych
   for (const [id, nazwa] of [
@@ -96,7 +98,7 @@ test("Z2: co mówią agenci o tym aktywie i dlaczego", async ({ page }) => {
   await trend.getByText("Dlaczego?").click();
   await expect(trend.getByText("Siła trendu ADX 14 (0–100)")).toBeVisible();
   await expect(trend).toContainText("Kiedy dowód traci ważność: Dowód traci ważność po 24 h");
-  await expect(trend).toContainText(/Dane do\d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC/);
+  await expect(trend).toContainText(/Dane do\d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8/);
   // zgodność agentów
   await expect(page.getByTestId("lina-agentow")).toContainText(
     "odchylenie standardowe szans agentów: 8,2 pkt proc.",

@@ -51,6 +51,15 @@ i dwa zestawy testów.
    od PR zamiany pilnuje tego test `apps/web/test/spojnosc-kina.test.ts` (sprawdzenie
    `web-kino-spojnosc` w G12p3, do tego czasu czerwone).
 
+## Zmiany
+
+- **08.12.2026 (decyzje właściciela po sprawdzeniu staging, pytania z jedną rekomendacją):**
+  czasy w strefie przeglądarki z datą i nazwą strefy zamiast zawsze UTC (roadmapa E12, D19);
+  „Moje konto” jako ikona w prawym rogu nagłówka sceny zamiast zakładki w pasku; wyszukiwarka
+  w nagłówku z podpowiedziami, wybór prowadzi na stronę aktywa; panele Czatu i Konta na
+  środku strony (`kino-tresc--czytanie`). Pełne „Moje konto” z rejestracją e-mailem to
+  osobny PR (Better Auth, Resend na darmowym planie, niezależny recenzent).
+
 ## Rozważane alternatywy
 
 | Opcja                                       | Za                                              | Przeciw                                                                        |

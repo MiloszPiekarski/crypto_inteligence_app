@@ -1,7 +1,8 @@
 "use client";
 import { useMemo } from "react";
+import { useStrefa } from "@/components/Strefa";
 import { useWykres } from "@/components/useWykres";
-import { cenaZLiczby, czasUTC } from "@/lib/format";
+import { cenaZLiczby, czas, etykietaOsi } from "@/lib/format";
 import { cenyScenariuszy } from "@/lib/ocena";
 import { kolor, RODZINA } from "@/lib/tokeny";
 import type { Quantiles } from "@/lib/typy";
@@ -37,6 +38,7 @@ export function StozekScenariuszy({
   /** `false`: opis słowami stoi poza wykresem (scena, `OpisStozka`) */
   opis?: boolean;
 }) {
+  const strefa = useStrefa();
   const ostatnia = historia.at(-1) as Swieca;
   const ceny = useMemo(() => cenyScenariuszy(ostatnia.close, kwantyle), [ostatnia.close, kwantyle]);
   const opcje = useMemo(() => {
@@ -98,16 +100,16 @@ export function StozekScenariuszy({
         trigger: "axis",
         valueFormatter: (v: unknown) => (typeof v === "number" ? `${cenaZLiczby(v)} USDT` : ""),
         axisPointer: {
-          label: { formatter: (p: { value: number }) => czasUTC(new Date(p.value).toISOString()) },
+          label: {
+            formatter: (p: { value: number }) => czas(new Date(p.value).toISOString(), strefa),
+          },
         },
       },
       xAxis: {
         type: "time",
         axisLine: { lineStyle: { color: kolor("wykres-os") } },
         axisLabel: {
-          formatter: (v: number) =>
-            czasUTC(new Date(v).toISOString()).slice(0, 5) +
-            czasUTC(new Date(v).toISOString()).slice(11, 17),
+          formatter: (v: number) => etykietaOsi(v, strefa),
           hideOverlap: true,
         },
       },
@@ -132,7 +134,7 @@ export function StozekScenariuszy({
         granica("q05", ceny.q05, true),
       ],
     };
-  }, [historia, ostatnia, ceny]);
+  }, [historia, ostatnia, ceny, strefa]);
   const ref = useWykres(opcje);
   return (
     <div className="stos">
@@ -141,7 +143,7 @@ export function StozekScenariuszy({
         className="wykres"
         style={{ height: 340 }}
         role="img"
-        aria-label={`Cena z ostatnich 72 godzin i stożek scenariuszy na 24 godziny od ${czasUTC(asOf)}. Wartości graniczne są opisane pod wykresem.`}
+        aria-label={`Cena z ostatnich 72 godzin i stożek scenariuszy na 24 godziny od ${czas(asOf, strefa)}. Wartości graniczne są opisane pod wykresem.`}
         data-testid="stozek"
       />
       {opis ? <OpisStozka ceny={ceny} /> : null}

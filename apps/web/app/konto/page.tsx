@@ -5,6 +5,7 @@ import { UsunKonto } from "@/components/UsunKonto";
 import { logowanieDostepne } from "@/lib/auth";
 import { czasDanychSceny } from "@/lib/kino/czas";
 import { pobierzUzytkownika } from "@/lib/sesja";
+import { strefaZadania } from "@/lib/strefa-serwer";
 
 // Konto w kinowym frontendzie (plan zamiany, decyzja Z4): te same akcje serwera, stany
 // i usuwanie konta co app/konto/page.tsx, w scenie bez nowego miejsca w świecie.
@@ -18,7 +19,7 @@ export default async function KontoKino({ searchParams }: Props) {
   const dostepne = logowanieDostepne();
   const [uzytkownik, czasDanych] = await Promise.all([
     dostepne ? pobierzUzytkownika() : Promise.resolve(null),
-    czasDanychSceny(),
+    strefaZadania().then((strefa) => czasDanychSceny(strefa)),
   ]);
   return (
     <div className="kino-tresc kino-tresc--czytanie">

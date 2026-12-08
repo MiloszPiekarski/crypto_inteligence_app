@@ -1,7 +1,7 @@
 /** Fakty z dowodu agenta (`Evidence.facts`) opisane słowami. Klucze bez opisu trafiają do
  * „szczegółów technicznych” z nazwą z API, żeby nic nie znikało po cichu. */
 import { rezim } from "@/lib/etykiety";
-import { czasUTC, liczba, procent } from "@/lib/format";
+import { czas, liczba, procent } from "@/lib/format";
 import { strataProsta, zwrotProsty } from "@/lib/ocena";
 
 type Wartosc = number | string | boolean;
@@ -45,11 +45,11 @@ const OPISY: Record<string, [string, Rodzaj]> = {
   n_windows: ["Liczba okien 24 h w historii", "calkowita"],
 };
 
-function sformatuj(w: Wartosc, rodzaj: Rodzaj): string {
+function sformatuj(w: Wartosc, rodzaj: Rodzaj, strefa?: string): string {
   if (typeof w === "boolean") return w ? "tak" : "nie";
   if (typeof w === "string") {
     if (rodzaj === "rezim") return rezim(w);
-    if (rodzaj === "czas") return czasUTC(w);
+    if (rodzaj === "czas") return czas(w, strefa);
     return w;
   }
   switch (rodzaj) {
@@ -85,7 +85,10 @@ function opisTechniczny(klucz: string): string {
 
 export type Fakt = { klucz: string; opis: string; wartosc: string };
 
-export function opisaneFakty(facts: Record<string, Wartosc>): {
+export function opisaneFakty(
+  facts: Record<string, Wartosc>,
+  strefa?: string,
+): {
   glowne: Fakt[];
   techniczne: Fakt[];
 } {
@@ -93,7 +96,7 @@ export function opisaneFakty(facts: Record<string, Wartosc>): {
   const techniczne: Fakt[] = [];
   for (const [klucz, [opis, rodzaj]] of Object.entries(OPISY)) {
     const w = facts[klucz];
-    if (w !== undefined) glowne.push({ klucz, opis, wartosc: sformatuj(w, rodzaj) });
+    if (w !== undefined) glowne.push({ klucz, opis, wartosc: sformatuj(w, rodzaj, strefa) });
   }
   for (const [klucz, w] of Object.entries(facts).sort(([a], [b]) => a.localeCompare(b))) {
     if (klucz in OPISY) continue;
