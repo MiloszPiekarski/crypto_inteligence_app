@@ -32,6 +32,17 @@ export async function gotowyWidok(page: Page): Promise<void> {
  * (G6p2 na PR #239: `formularz-czatu` dwa razy po `page.reload()`); powrót z OIDC czeka
  * w `zaloguj`. */
 export const test = baza.extend({
+  // Ciasteczko strefy jak u powracającego użytkownika (strefa = `timezoneId` konfiguracji):
+  // bez niego pierwsze wejście zapisuje strefę i odświeża widok, a na stronie 404 Next robi
+  // z tego pełne przeładowanie dokumentu, które przerywało `page.evaluate` testu
+  // (G12p3 na macOS, PR #250). Pierwszą wizytę sprawdzają osobne testy w `kino.spec.ts`
+  // (własny kontekst bez ciasteczka).
+  context: async ({ context, baseURL }, use, testInfo) => {
+    const strefa = testInfo.project.use.timezoneId;
+    expect(strefa, "timezoneId w playwright.config.ts").toBeTruthy();
+    await context.addCookies([{ name: "strefa", value: String(strefa), url: String(baseURL) }]);
+    await use(context);
+  },
   page: async ({ page }, use) => {
     const goto = page.goto.bind(page);
     page.goto = async (url, opcje) => {

@@ -827,3 +827,12 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   śladu → filtr łapie też samą linię wyjątku (kwalifikowana nazwa klasy albo `…Error:` na
   początku linii; test w `test_workflows.py`, sprawdzenie na atrapie `docker`). Przy filtrze
   śladu wyjątku dopasowujemy jego ostatnią linię, a nie liczbę linii kontekstu.
+- #249 (czas w strefie przeglądarki) przeszedł CI w PR, a G12p3 na macOS padła dopiero na
+  następnym PR (#250): przy pierwszym wejściu bez ciasteczka `strefa` widok zapisuje strefę
+  i wywołuje `router.refresh()`, a na stronie 404 Next robi z tego pełne przeładowanie
+  dokumentu (sprawdzone: 2 zdarzenia `load` zamiast 1), które przerwało `page.evaluate`
+  testu telefonu. Bramki na macOS w PR biegną tylko przy zmianie skryptów powłoki, więc
+  wolniejszy runner ujawnił wyścig później → fikstura e2e ustawia ciasteczko strefy jak
+  u powracającego użytkownika, a pierwszą wizytę (także na 404) sprawdzają osobne testy.
+  Zmiana, która dodaje odświeżenie albo przeładowanie po wczytaniu strony, wymaga testu
+  „ile razy strona się wczytuje” na stronie zwykłej i na 404.

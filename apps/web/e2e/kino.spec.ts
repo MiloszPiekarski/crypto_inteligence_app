@@ -393,6 +393,29 @@ test("kino: czas danych w strefie przeglądarki (Polska), jedno odświeżenie", 
   await kontekst.close();
 });
 
+// Pierwsza wizyta na stronie 404: zapis strefy i odświeżenie to w Next pełne przeładowanie
+// dokumentu (raz); potem ciasteczko = strefa przeglądarki i strona stoi (bez pętli).
+test("kino: pierwsza wizyta na stronie 404 przeładowuje ją raz i zapisuje strefę", async ({
+  browser,
+}) => {
+  const kontekst = await browser.newContext({ timezoneId: "Europe/Warsaw", locale: "pl-PL" });
+  const page = await kontekst.newPage();
+  let wczytania = 0;
+  page.on("load", () => {
+    wczytania += 1;
+  });
+  const odp = await page.goto("/nie-ma-takiej-strony");
+  expect(odp?.status()).toBe(404);
+  await expect
+    .poll(async () => (await kontekst.cookies()).find((c) => c.name === "strefa")?.value)
+    .toBe("Europe/Warsaw");
+  // nagłówek 404 nie ma czasu danych („Dane do —”); liczy się brak pętli przeładowań
+  await page.waitForTimeout(1500);
+  expect(wczytania).toBeLessThanOrEqual(2);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await kontekst.close();
+});
+
 test("kino: podmienione ciasteczko strefy nie psuje strony (serwer: UTC)", async ({ request }) => {
   for (const zla of ["Mars/Olympus", "%3Cscript%3E", "x".repeat(100)]) {
     const odp = await request.get("/?intro=0", { headers: { cookie: `strefa=${zla}` } });
