@@ -168,8 +168,10 @@ function opcjeEmail(adres: string, poczta: Poczta | null) {
             konto: { userId: string; providerId: string },
             kontekst: GenericEndpointContext | null,
           ) => {
-            // kontekst wywołania (ta sama instancja Better Auth), w zadaniach bez żądania: panel
-            const ctx = kontekst?.context ?? (await auth().$context);
+            // tylko w endpointach Better Auth (callback Google, ustawienie hasła): kontekst tej
+            // samej instancji; bezpośrednie wywołania adaptera (migracje, testy bazy) bez wiadomości
+            const ctx = kontekst?.context;
+            if (!ctx) return;
             // pierwszy sposób logowania to założenie konta (rejestracja, pierwsze logowanie
             // przez Google), nie dodanie sposobu
             const sposoby = await ctx.internalAdapter.findAccounts(konto.userId);
