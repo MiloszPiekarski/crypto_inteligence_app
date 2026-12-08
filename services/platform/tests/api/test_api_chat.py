@@ -30,9 +30,11 @@ from goatcash.llm.api import (
     ProviderError,
     QueueProvider,
     Request,
+    declined_text,
     load_config,
     text_completion,
 )
+from goatcash.marketdata.api import load_universe
 
 KEYS = ad.Keys("k1")
 A = ad.bearer(ad.token(KEYS, ad.ALICE))
@@ -202,7 +204,10 @@ def test_declined_question_shows_fixed_text() -> None:
     provider = QueueProvider([text_completion(json.dumps(reply))])
     r = client(provider).post("/v1/chat", json={"question": "Czy kupić BTC?"}, headers=A)
     assert r.json()["status"] == "declined"
-    assert r.json()["answer"] == DECLINED_TEXT
+    bases = [a.symbol for a in load_universe().bases]
+    assert r.json()["answer"] == declined_text(bases)
+    assert r.json()["answer"].startswith(DECLINED_TEXT)
+    assert "Obserwowane aktywa: BTC, ETH" in r.json()["answer"]
 
 
 def test_tool_error_does_not_give_500() -> None:

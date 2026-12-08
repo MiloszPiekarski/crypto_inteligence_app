@@ -29,6 +29,7 @@ import pydantic
 from pydantic import Field
 
 from goatcash.agents.api import Evidence
+from goatcash.fusion.api import Direction, direction_verdict
 from goatcash.llm._impl.gateway import Gateway, Outcome
 from goatcash.llm._impl.validator import (
     Facts,
@@ -85,7 +86,33 @@ def ret_pct(log_return: float) -> float:
     return round((math.exp(log_return) - 1) * 100, 1)
 
 
+VERDICT_LABELS: Mapping[Direction | None, Side] = {
+    "up": "wzrost",
+    "down": "spadek",
+    "no_edge": "brak przewagi",
+    None: "brak oceny kierunku",
+}
+
+
+def verdict_of(body: Mapping[str, Any]) -> Side:
+    """Werdykt kierunku oceny dla tekstu (decyzja właściciela 09.12.2026): ta sama reguła co
+    pole `direction` w API (`fusion.api.direction_verdict`), więc tekst nie pisze o przewadze
+    spadku przy ocenie równej częstości wzrostów (DOT 47,6%, staging 09.12.2026)."""
+    p = body.get("p_up")
+    source = body.get("source_agent")
+    return VERDICT_LABELS[
+        direction_verdict(
+            None if p is None else float(p),
+            str(body.get("method")),
+            None if source is None else str(source),
+            (str(m.get("id", "")) for m in body.get("messages", ())),
+        )
+    ]
+
+
 def side_of(p_up: float | None) -> Side:
+    """Położenie `p_up` względem 50% (tylko reguła nowej narracji w `job.due`: zmiana strony
+    liczby to nowa narracja); tekst używa werdyktu `verdict_of`."""
     if p_up is None:
         return "brak oceny kierunku"
     shown = pct(p_up)
@@ -243,7 +270,7 @@ def build_data(inp: NarrationInput, start: int = 1) -> tuple[dict[str, Any], dic
         "metoda": "fuzja agentów"
         if b.get("method") == "fusion"
         else f"reguła awaryjna: {agent_label(str(b.get('source_agent')))}",
-        "strona": side_of(p),
+        "strona": verdict_of(b),
         "szansa_wzrostu_proc": None if p is None else pct(p),
         "mediana_zwrotu_proc": None if q is None else ret_pct(float(q["q50"])),
         "przedział_90_proc": _interval(q),
@@ -354,10 +381,17 @@ def template_narrative(data: Mapping[str, Any]) -> Narrative | None:
     o = data["ocena"]
     p = o["szansa_wzrostu_proc"]
     name = a["symbol"] if a["nazwa"] == a["symbol"] else f"{a['nazwa']} ({a['symbol']})"
+    r90 = o["przedział_90_proc"]
+    span = "" if not r90 else f", zakres 24 h od {_num(r90['od'])}% do {_num(r90['do'])}%"
     if p is None:
         headline = f"{name}: brak oceny kierunku, ryzyko {o['poziom_ryzyka']}"
+    elif o["strona"] == "brak przewagi":
+        headline = f"{name}: kierunek bez przewagi{span}, ryzyko {o['poziom_ryzyka']}"
     else:
-        headline = f"{name}: szansa wzrostu {_num(p)}%, ryzyko {o['poziom_ryzyka']}"
+        side = "wzrostu" if o["strona"] == "wzrost" else "spadku"
+        headline = (
+            f"{name}: przewaga {side} (szansa wzrostu {_num(p)}%), ryzyko {o['poziom_ryzyka']}"
+        )
     summary = [f"Ocena na horyzont {data['horyzont']}, metoda: {o['metoda']}."]
     if o["przedział_90_proc"]:
         r = o["przedział_90_proc"]
@@ -412,11 +446,17 @@ def template_counterpoint(data: Mapping[str, Any]) -> Counterpoint | None:
     if ranged:
         i = ranged[0]
         r = i["przedział_90_proc"]
-        edge = r["od"] if side != "spadek" else r["do"]
-        text = (
-            f"{i['agent']}: przedział 90% zwrotu sięga {_num(edge)}%, więc ruch przeciwny "
-            "do oceny łącznej tej skali mieści się w danych."
-        )
+        if side in {"wzrost", "spadek"}:
+            edge = r["od"] if side == "wzrost" else r["do"]
+            text = (
+                f"{i['agent']}: przedział 90% zwrotu sięga {_num(edge)}%, więc ruch przeciwny "
+                "do oceny łącznej tej skali mieści się w danych."
+            )
+        else:
+            text = (
+                f"{i['agent']}: przedział 90% zwrotu sięga od {_num(r['od'])}% do "
+                f"{_num(r['do'])}%, więc ruch tej skali w każdą stronę mieści się w danych."
+            )
         return Counterpoint(argument=text, evidence=[i["id"]])
     return Counterpoint(
         argument="Dowody nie zawierają kontrargumentu z liczbami; ocena opiera się na "

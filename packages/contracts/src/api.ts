@@ -533,6 +533,11 @@ export interface components {
              * @example BTC
              */
             asset: string;
+            /**
+             * Direction
+             * @description werdykt kierunku w 24 h: `up`/`down` tylko przy przewadze zmierzonej w walk-forward i `p_up` poza przedziałem [45%; 55%]; `no_edge`: brak przewagi (ocena równa częstości wzrostów albo blisko rzutu monetą); null: brak oceny kierunku
+             */
+            direction: ("up" | "down" | "no_edge") | null;
             /** @description null przy mniej niż 2 agentach */
             disagreement: components["schemas"]["Disagreement"] | null;
             /**
@@ -1517,6 +1522,11 @@ export interface components {
              * Format: date-time
              */
             as_of: string;
+            /**
+             * Direction
+             * @description werdykt kierunku w 24 h: `up`/`down` tylko przy przewadze zmierzonej w walk-forward i `p_up` poza przedziałem [45%; 55%]; `no_edge`: brak przewagi (ocena równa częstości wzrostów albo blisko rzutu monetą); null: brak oceny kierunku
+             */
+            direction: ("up" | "down" | "no_edge") | null;
             /**
              * Method
              * @enum {string}

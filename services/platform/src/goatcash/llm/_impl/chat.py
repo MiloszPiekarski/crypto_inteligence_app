@@ -3,8 +3,10 @@
 Pytanie zalogowanego użytkownika trafia do modelu jako dane (`<dane>{"pytanie": …}</dane>`),
 bez identyfikatora, e-maila i nazwy użytkownika. Model może wywołać najwyżej
 `MAX_TOOL_STEPS` narzędzi **tylko do odczytu** (`ChatTools`): przegląd rynku, ocena aktywa
-z dowodami agentów i wyjaśnieniem SHAP (te same dane co Narrator, `build_data`) i metryki
-agenta z Forecast Ledgera. Narzędzia nie mają efektów ubocznych (zapis, zlecenia, sieć);
+z dowodami agentów i wyjaśnieniem SHAP (te same dane co Narrator, `build_data`), historia
+ceny z 30 dni ze świec 1 h z tłem rynku (`price_stats`, `market_stats`; decyzja właściciela
+09.12.2026: pytania „dlaczego spadł” opisują ruch z danych) i metryki agenta z Forecast
+Ledgera. Narzędzia nie mają efektów ubocznych (zapis, zlecenia, sieć);
 argumenty to wyłącznie wartości z list (symbole uniwersum, nazwy agentów z rejestru).
 
 Odpowiedź (`ChatReply`, `extra="forbid"`) przechodzi ten sam walidator co Narrator, ale
@@ -19,7 +21,10 @@ stały komunikat „funkcja AI chwilowo niedostępna”, nigdy błąd 500.
 
 from __future__ import annotations
 
+import itertools
 import json
+import math
+import statistics
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal, Protocol
@@ -45,6 +50,14 @@ DECLINED_TEXT = (
     "o aktywa spoza obserwowanej listy i tematy niezwiązane z rynkiem pozostają bez "
     "odpowiedzi."
 )
+
+
+def declined_text(symbols: Sequence[str]) -> str:
+    """Tekst odmowy z listą obserwowanych aktywów (pytanie o PEPE, staging 09.12.2026:
+    użytkownik nie wiedział, które aktywa czat zna)."""
+    return f"{DECLINED_TEXT} Obserwowane aktywa: {', '.join(symbols)}."
+
+
 UNAVAILABLE_TEXT: Mapping[str, str] = {
     "disabled": "Funkcja AI jest niedostępna na tym serwerze.",
     "user_budget": "Dzienny limit kosztu AI dla tego konta jest wykorzystany; czat będzie "
@@ -57,7 +70,12 @@ TOOL_LABELS: Mapping[str, str] = {
     "przeglad_rynku": "Przegląd rynku",
     "ocena_aktywa": "Ocena aktywa",
     "metryki_agenta": "Metryki agenta",
+    "historia_ceny": "Historia ceny",
 }
+HOUR_MS = 3_600_000
+HISTORY_DAYS = 30
+MARKET_DAYS = 7
+MAIN_ASSET = "BTC"  # główne aktywo rynku (tło ruchu w `historia_ceny`)
 
 
 class _Model(pydantic.BaseModel):
@@ -90,6 +108,80 @@ class MarketRow:
     risk_level: str | None
 
 
+@dataclass(frozen=True, slots=True)
+class HourBar:
+    """Świeca 1 h ceny referencyjnej (początek w ms UTC)."""
+
+    ts_ms: int
+    close: float
+    high: float
+    low: float
+
+
+def _change(by_ts: Mapping[int, float], last: HourBar, hours: int) -> float | None:
+    """Zmiana ceny względem zamknięcia świecy sprzed `hours` godzin (brak świecy: None)."""
+    before = by_ts.get(last.ts_ms - hours * HOUR_MS)
+    return None if before is None or before <= 0 else pct(last.close / before - 1)
+
+
+def _daily_vol(bars: Sequence[HourBar], days: int) -> float | None:
+    """Zmienność dzienna w %: odchylenie standardowe (z próby) logarytmicznych zwrotów 1 h
+    z ostatnich `days` dni razy √24; tylko kolejne świece (bez luk), co najmniej 24 zwroty."""
+    start = bars[-1].ts_ms - days * 24 * HOUR_MS
+    rets = [
+        math.log(b.close / a.close)
+        for a, b in itertools.pairwise(bars)
+        if a.ts_ms >= start and b.ts_ms - a.ts_ms == HOUR_MS and a.close > 0 and b.close > 0
+    ]
+    if len(rets) < 24:  # noqa: PLR2004
+        return None
+    return pct(statistics.stdev(rets) * math.sqrt(24))
+
+
+def price_stats(bars: Sequence[HourBar]) -> dict[str, Any] | None:
+    """Przebieg ceny ze świec 1 h (rosnąco po czasie) z ostatnich `HISTORY_DAYS` dni od
+    ostatniej świecy: zmiany 24 h, 7 i 30 dni, szczyt i dołek, odległość od szczytu, dni od
+    szczytu i zmienność dzienna 7 i 30 dni. Tylko dane do chwili ostatniej świecy. Okresy są
+    w danych tekstem (`"okres": "7 dni"`), więc model może je przytoczyć, a walidator nadal
+    sprawdza każdą liczbę odpowiedzi z wynikami."""
+    if not bars:
+        return None
+    last = bars[-1]
+    window = [b for b in bars if b.ts_ms >= last.ts_ms - HISTORY_DAYS * 24 * HOUR_MS]
+    by_ts = {b.ts_ms: b.close for b in window}
+    top = max(window, key=lambda b: (b.high, b.ts_ms))
+    return {
+        "cena": _sig(last.close),
+        "zmiany": [
+            {"okres": "24 h", "zmiana_proc": _change(by_ts, last, 24)},
+            {"okres": "7 dni", "zmiana_proc": _change(by_ts, last, 7 * 24)},
+            {"okres": "30 dni", "zmiana_proc": _change(by_ts, last, HISTORY_DAYS * 24)},
+        ],
+        "zakres_30_dni": {
+            "okres": "30 dni",
+            "szczyt": _sig(top.high),
+            "dołek": _sig(min(b.low for b in window)),
+            "od_szczytu_proc": pct(last.close / top.high - 1) if top.high > 0 else None,
+            "dni_od_szczytu": round((last.ts_ms - top.ts_ms) / (24 * HOUR_MS), 1),
+        },
+        "zmienność_dzienna": [
+            {"okres": "7 dni", "zmienność_proc": _daily_vol(window, 7)},
+            {"okres": "30 dni", "zmienność_proc": _daily_vol(window, HISTORY_DAYS)},
+        ],
+    }
+
+
+def market_stats(changes_7d: Mapping[str, float | None]) -> dict[str, Any]:
+    """Tło rynku: mediana zmiany 7 dni obserwowanych aktywów (z danymi) i liczba spadków."""
+    known = [v for v in changes_7d.values() if v is not None]
+    return {
+        "okres": "7 dni",
+        "aktywa_z_danymi": len(known),
+        "aktywa_ze_spadkiem": sum(1 for v in known if v < 0),
+        "mediana_zmiany_proc": round(statistics.median(known), 1) if known else None,
+    }
+
+
 class ChatSources(Protocol):
     """Odczyt danych platformy dla narzędzi czatu (implementacja w `http_api.chat` przez
     `goatcash.<moduł>.api`)."""
@@ -101,6 +193,10 @@ class ChatSources(Protocol):
     def assessment(self, symbol: str) -> NarrationInput | None: ...
 
     def agent_metrics(self, agent: str) -> Mapping[str, Any] | None: ...
+
+    def hourly(self, symbol: str, hours: int) -> Sequence[HourBar]:
+        """Ostatnie świece 1 h aktywa (najwyżej `hours` + 1), rosnąco po czasie."""
+        ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,6 +242,15 @@ def _definitions(symbols: Sequence[str], agents: Sequence[str]) -> list[dict[str
             {"symbol": {"type": "string", "enum": list(symbols)}},
         ),
         tool(
+            "historia_ceny",
+            "Przebieg ceny jednego aktywa z ostatnich 30 dni (świece 1 h ceny referencyjnej): "
+            "zmiana 24 h, 7 i 30 dni w procentach, szczyt i dołek 30 dni, odległość od szczytu "
+            "w procentach, dni od szczytu, zmienność dzienna 7 i 30 dni oraz tło rynku: "
+            "mediana zmiany 7 dni wszystkich obserwowanych aktywów, liczba aktywów ze "
+            "spadkiem i zmiana 7 dni BTC. Tylko ceny: bez wiadomości i zdarzeń.",
+            {"symbol": {"type": "string", "enum": list(symbols)}},
+        ),
+        tool(
             "metryki_agenta",
             "Trafność prognoz agenta z Forecast Ledgera (na żywo) i z raportu walk-forward: "
             "Brier, log-loss, ECE, liczba rozliczonych prognoz, porównanie z punktami "
@@ -166,6 +271,7 @@ class ChatTools:
     refs: dict[str, EvidenceLink] = field(default_factory=dict[str, EvidenceLink])
     assets: set[str] = field(default_factory=set[str])
     _cache: dict[str, dict[str, Any] | None] = field(default_factory=dict[str, Any])
+    _changes_7d: dict[str, float | None] | None = None  # tło rynku: raz na pytanie
 
     def definitions(self) -> list[dict[str, Any]]:
         return _definitions(self.symbols, self.agents)
@@ -186,6 +292,8 @@ class ChatTools:
             return self._assessment(str(args["symbol"]))
         if name == "metryki_agenta" and set(args) == {"agent"} and args["agent"] in self.agents:
             return self._metrics(str(args["agent"]))
+        if name == "historia_ceny" and set(args) == {"symbol"} and args["symbol"] in self.symbols:
+            return self._history(str(args["symbol"]))
         return None
 
     def _market(self) -> dict[str, Any]:
@@ -223,6 +331,36 @@ class ChatTools:
         if found is None:
             return None
         return {"narzędzie": "metryki_agenta", "agent": agent_label(agent), **found}
+
+    def _change_7d(self, symbol: str) -> float | None:
+        bars = self.sources.hourly(symbol, MARKET_DAYS * 24)
+        if not bars:
+            return None
+        return _change({b.ts_ms: b.close for b in bars}, bars[-1], MARKET_DAYS * 24)
+
+    def _history(self, symbol: str) -> dict[str, Any] | None:
+        stats = price_stats(self.sources.hourly(symbol, HISTORY_DAYS * 24))
+        if stats is None:
+            return None
+        if self._changes_7d is None:
+            self._changes_7d = {s: self._change_7d(s) for s in self.symbols}
+        changes = self._changes_7d
+        market = market_stats(changes)
+        self.assets |= {symbol, self.sources.quote}
+        out: dict[str, Any] = {
+            "narzędzie": "historia_ceny",
+            "aktywo": {"symbol": symbol, "kwotowanie": self.sources.quote},
+            **stats,
+            "rynek": market,
+        }
+        if MAIN_ASSET in self.symbols and symbol != MAIN_ASSET:
+            out["główne_aktywo_rynku"] = {
+                "symbol": MAIN_ASSET,
+                "okres": "7 dni",
+                "zmiana_proc": changes[MAIN_ASSET],
+            }
+            self.assets.add(MAIN_ASSET)
+        return out
 
     def facts(self) -> Facts:
         return facts_of({"wyniki": self.results}, frozenset(self.assets), self.refs)
@@ -286,7 +424,13 @@ class Chat:
             )
         if o.value.declined:
             return ChatAnswer(
-                "declined", DECLINED_TEXT, (), conv.steps, None, o.cost_micro_usd, o.attempts
+                "declined",
+                declined_text(self.symbols),
+                (),
+                conv.steps,
+                None,
+                o.cost_micro_usd,
+                o.attempts,
             )
         links = tuple(dict.fromkeys(tools.refs[r] for r in o.value.evidence))
         return ChatAnswer(

@@ -43,6 +43,7 @@ from goatcash.llm.api import (
     UNAVAILABLE_DEFAULT,
     Chat,
     Gateway,
+    HourBar,
     MarketRow,
     MemoryGuard,
     NarrationInput,
@@ -52,7 +53,7 @@ from goatcash.llm.api import (
     universe_validator,
 )
 from goatcash.llm.api import ChatAnswer as LlmChatAnswer
-from goatcash.marketdata.api import MarketReader, load_universe
+from goatcash.marketdata.api import MarketReader, asset_public_id, load_universe
 
 log = logging.getLogger("goatcash.api.chat")
 router = APIRouter(tags=["chat"])
@@ -165,6 +166,17 @@ class ApiSources:
         return NarrationInput(
             stored.body, stored.risk_reasons, evidence, self._names.get(symbol, symbol)
         )
+
+    def hourly(self, symbol: str, hours: int) -> Sequence[HourBar]:
+        """Świece 1 h ceny referencyjnej (te same co `GET /v1/assets/{id}/candles`), do
+        chwili zapytania, rosnąco po czasie."""
+        bars = self._store.candles(asset_public_id(symbol), "1h", None, hours + 1)
+        now_ms = int(self._now.timestamp() * 1000)
+        return [
+            HourBar(b.ts_ms, float(b.close), float(b.high), float(b.low))
+            for b in reversed(bars)
+            if b.ts_ms <= now_ms
+        ]
 
     def agent_metrics(self, agent: str) -> Mapping[str, Any] | None:
         if self._analysis is None:

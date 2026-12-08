@@ -199,6 +199,23 @@
             "title": "Asset",
             "type": "string"
           },
+          "direction": {
+            "anyOf": [
+              {
+                "enum": [
+                  "up",
+                  "down",
+                  "no_edge"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "werdykt kierunku w 24 h: `up`/`down` tylko przy przewadze zmierzonej w walk-forward i `p_up` poza przedziałem [45%; 55%]; `no_edge`: brak przewagi (ocena równa częstości wzrostów albo blisko rzutu monetą); null: brak oceny kierunku",
+            "title": "Direction"
+          },
           "disagreement": {
             "anyOf": [
               {
@@ -350,6 +367,7 @@
           "horizon",
           "as_of",
           "p_up",
+          "direction",
           "method",
           "source_agent",
           "quantiles",
@@ -2230,6 +2248,23 @@
             "title": "As Of",
             "type": "string"
           },
+          "direction": {
+            "anyOf": [
+              {
+                "enum": [
+                  "up",
+                  "down",
+                  "no_edge"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "werdykt kierunku w 24 h: `up`/`down` tylko przy przewadze zmierzonej w walk-forward i `p_up` poza przedziałem [45%; 55%]; `no_edge`: brak przewagi (ocena równa częstości wzrostów albo blisko rzutu monetą); null: brak oceny kierunku",
+            "title": "Direction"
+          },
           "method": {
             "enum": [
               "fusion",
@@ -2283,6 +2318,7 @@
         "required": [
           "as_of",
           "p_up",
+          "direction",
           "method",
           "risk_level",
           "regime"
