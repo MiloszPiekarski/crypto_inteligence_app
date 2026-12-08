@@ -387,6 +387,10 @@ test("kino: czas danych w strefie przeglądarki (Polska), jedno odświeżenie", 
   expect(odswiezenia.length).toBeLessThanOrEqual(1);
   // następna strona od razu z serwera w strefie użytkownika (bez odświeżenia po stronie klienta)
   await page.goto(`/aktywa/${BTC}`);
+  // Najpierw dokładnie jedna karta: w wolnym CI (PR #252, G12p3) przez chwilę były dwie
+  // i asercja tekstu padła na trybie ścisłym Playwrighta; lokalnie 45 przebiegów zielonych,
+  // przyczyny nie potwierdzono. toHaveCount czeka, a trwały duplikat nadal wykrywa.
+  await expect(page.getByTestId("karta-oceny")).toHaveCount(1);
   await expect(page.getByTestId("karta-oceny")).toContainText(
     /Czas oceny\d{2}\.\d{2}\.\d{4}, \d{2}:00 CET/,
   );
