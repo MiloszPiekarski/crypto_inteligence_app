@@ -50,9 +50,11 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   nowego hasła i sekcjami Profil, Bezpieczeństwo, Dane; poczta Resend włączana sekcją `mail`
   w SOPS (runbook `docs/runbooks/logowanie-i-ai-staging.md`, sekcja 7: konto Resend,
   domena i rekordy DNS w Cloudflare robi właściciel; cennika Resend asystent nie sprawdził,
-  bo sesja nie ma dostępu do resend.com). Do zrobienia po wdrożeniu: dowód G6p2 i G12p2
-  z `main` (⏳ w `testy.md`) i sprawdzenie na staging próśb właściciela (pole czatu, Czat
-  i Konto na środku, ikona konta, wyszukiwarka, czas z datą).
+  bo sesja nie ma dostępu do resend.com). #251 i #252 scalone i wdrożone na staging
+  (`462578d`, `deploy-staging` 48129117191); G6p2 i G12p2 zielone na `main` (przebieg
+  48129117242, dowody odświeżone). Do zrobienia: sprawdzenie w przeglądarce próśb właściciela
+  (pole czatu, Czat i Konto na środku, ikona konta, wyszukiwarka, czas z datą; sesja asystenta
+  nie ma dostępu do goatcash.app, tylko do api.goatcash.app) i krok Resend (runbook, sekcja 7).
 - **Dependabot (zgoda właściciela 07.12.2026: „scalaj Dependaboty sam według reguły 2 tygodni”):**
   asystent sam scala PR-y `dependabot[bot]` przez API, gdy wersja docelowa ma co najmniej
   14 dni od wydania (PyPI, npm, tag akcji, Docker Hub dla digestu), po przejrzeniu diffu,

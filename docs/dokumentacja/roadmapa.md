@@ -588,7 +588,9 @@ W „Dokończeniu” zostają TOTP, passkeys, role i panel administratora, profi
 profil ryzyka), audyt, WebSocket, k6 i OWASP ZAP oraz wspólny limiter prób w Valkey (w ścieżce
 pracy limiter w pamięci panelu, ADR-0004 „Zmiany” pkt 4). Testy: Playwright `e2e/konto.spec.ts`
 z atrapą poczty w `auth-e2e-test` (G6p2) i w `web-ai-e2e-test` (G12p2: teksty widoków
-i wiadomości, axe). Status: ⏳ do zielonego CI na `main` po scaleniu PR „Moje konto”.
+i wiadomości, axe). Status: ✅ PR #252 scalony (`462578d`), G6p2 i G12p2 zielone na `main` (przebieg
+48129117242, dowody `docs/gates/G6p2.passed.json` i `G12p2.passed.json`), wdrożone na staging
+(`deploy-staging` 48129117191); poczta włącza się po kroku właściciela (runbook, sekcja 7).
 
 ### Zakres prac
 
