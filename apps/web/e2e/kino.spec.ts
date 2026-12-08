@@ -30,6 +30,10 @@ test("kino: intro, Panorama, grań, tabela, aktywo", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Przegląd rynku" })).toBeVisible(
     PRZEJSCIE,
   );
+  // Scena w spoczynku po intro, nie sama widoczność nagłówka: w przebiegu CI 47924753473
+  // (próba 1, macOS) najechanie na słup BTC tuż po odsłonięciu nagłówka nie zmieniło
+  // szczegółów grani, choć mysz trafiła w słup (ślad Playwright).
+  await expect(page.locator(".kino")).toHaveAttribute("data-kino-etap", "spoczynek", PRZEJSCIE);
   await expect(page.getByTestId("zdanie-odpowiedz")).not.toBeEmpty();
   await expect(page.getByTestId("karta-rezim")).toContainText("wysoka zmienność");
   await expect(page.getByTestId("karta-jakosc")).toContainText("20/20");
