@@ -816,3 +816,9 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   w działającym workerze, a po wdrożeniu nikt nie sprawdził `GET /v1/assets/<id>/narrative`
   → po wdrożeniu funkcji działającej w tle sprawdzamy jej wynik w publicznym API, a do logów
   serwera jest workflow `staging-logs.yml` (tylko do odczytu).
+- Pierwszy przebieg `staging-logs.yml` (48066969897) był zielony z pustym wynikiem:
+  `docker compose logs` bez `GOATCASH_IMAGE_TAG` kończy się błędem pliku compose, a `2>&1 | grep`
+  odfiltrował komunikat błędu, więc krok przeszedł → polecenie zdalne ustawia tag jak
+  `agents-report.yml`, logi idą najpierw do pliku, a błąd compose oblewa krok (test
+  w `test_workflows.py`, sprawdzenie na atrapie `docker`). Filtr `grep` za poleceniem, które
+  może zawieść, zawsze z kodem wyjścia tego polecenia.
