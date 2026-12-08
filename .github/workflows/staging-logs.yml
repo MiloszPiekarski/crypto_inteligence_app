@@ -50,9 +50,11 @@ jobs:
           # GOATCASH_IMAGE_TAG jak w agents-report.yml: bez niej compose kończy się błędem.
           # Logi najpierw do pliku: błąd compose oblewa krok, zamiast zniknąć w filtrze grep
           # (pierwszy przebieg 48066969897 był zielony z pustym wynikiem, lekcje 08.12.2026).
+          # Filtr łapie też ostatnią linię śladu wyjątku („psycopg.errors.X: …”), która przy
+          # długim śladzie wypada poza 12 linii kontekstu (przebieg z 14:15, 08.12.2026).
           set -o pipefail
           ssh goatcash-staging \
-            'cd /srv/goatcash/compose && f="$(mktemp)" && { GOATCASH_IMAGE_TAG="$(cat .image-tag)" docker compose logs --no-color --since 24h worker api > "$f" 2>&1; s=$?; if [ "$s" -ne 0 ]; then tail -n 20 "$f"; rm -f "$f"; exit "$s"; fi; echo "== $(wc -l < "$f") linii logów worker i api (24 h)"; grep -E -A12 "narracj|worker: (start|narracje)|goatcash\.llm" "$f" | tail -n 400; rm -f "$f"; }' \
+            'cd /srv/goatcash/compose && f="$(mktemp)" && { GOATCASH_IMAGE_TAG="$(cat .image-tag)" docker compose logs --no-color --since 24h worker api > "$f" 2>&1; s=$?; if [ "$s" -ne 0 ]; then tail -n 20 "$f"; rm -f "$f"; exit "$s"; fi; echo "== $(wc -l < "$f") linii logów worker i api (24 h)"; grep -E -A12 "narracj|worker: (start|narracje)|goatcash\.llm|\| ([A-Za-z_][A-Za-z0-9_]*\.)+[A-Za-z_][A-Za-z0-9_]*: |\| [A-Za-z_]*(Error|Exception|Timeout|Canceled): " "$f" | tail -n 400; rm -f "$f"; }' \
             | tee "$RUNNER_TEMP/logi.txt"
       - name: logi w zakładce Summary
         if: always()
