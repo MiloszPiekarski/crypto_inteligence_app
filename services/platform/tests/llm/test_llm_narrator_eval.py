@@ -33,6 +33,7 @@ from goatcash.llm.api import (
     RoleResult,
     load_config,
     prepare,
+    stored_problems,
     template_narrative,
     universe_validator,
 )
@@ -89,6 +90,15 @@ def test_published_texts_have_zero_mismatches(
                 f"{i} {r.role} {path}: {p}"
                 for path, t in texts
                 for p in strict_problems(t, prep.data)
+            ]
+            # zapisany tekst przechodzi kontrolę odczytu w API (inaczej narracja zapisana,
+            # a niewidoczna: TRX 08.12.2026, „TRON” i „SMA20” z danych)
+            b = case.stored.body
+            mismatches += [
+                f"{i} {r.role} odczyt: {p}"
+                for p in stored_problems(
+                    VALIDATOR, r.body, {str(b["asset"]), str(b["quote"])}, evidence_ids
+                )
             ]
             used = [e for d in r.body.get("drivers", [r.body]) for e in d["evidence"]]
             assert set(used) <= evidence_ids, f"przypadek {i}: dowód spoza oceny"

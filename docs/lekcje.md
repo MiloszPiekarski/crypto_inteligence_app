@@ -880,6 +880,20 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   wchodzi na `main` przed plikiem albo razem z nim, a czerwone gitleaks na `main` najpierw
   sprawdzamy pod kątem commitów z innych gałęzi.
 - #252: G12p3 na ubuntu raz padła na `kino.spec.ts` (dwie `karta-oceny` naraz, tryb ścisły
-  Playwrighta), a lokalnie 45 przebiegów było zielonych → ponowione tylko nieudane zadanie
-  (zielone), a test najpierw czeka na dokładnie jedną kartę (`toHaveCount(1)`), potem sprawdza
-  tekst. Przyczyny nie potwierdzono (podejrzenie: chwilowa ukryta kopia przy strumieniowaniu).
+  Playwrighta), a #254 tak samo G12p2 na `konto.spec.ts` (dwa `[data-stan="zalogowany"]`).
+  Przyczyna (potwierdzona przy drugim przypadku): ukryta kopia treści React przy pełnym
+  wczytaniu strony, na którą czeka `gotowyWidok`. Obie asercje szły po wczytaniu bez niej:
+  strona z własnego kontekstu przeglądarki (`browser.newContext`, bez `page.goto` z
+  `pomoc.ts`) i powrót z OIDC po samym kliknięciu „Zaloguj przez Google”. Lokalnie 45
+  przebiegów było zielonych, bo szybka maszyna odsłania treść przed asercją → logowanie
+  Google w e2e tylko przez `kliknijGoogle`, a po każdym pełnym wczytaniu poza `page.goto`
+  z `pomoc.ts` jest `gotowyWidok`. „Lokalnie zielone” przy wyścigu nie jest dowodem: szukamy
+  pełnego wczytania strony bez czekania.
+- Po wdrożeniu #251 narracja TRX była zapisana (`narrator=llm`), a API przy każdym odczycie
+  zwracało 404: kontrola przy zapisie dopuszczała skróty wielkimi literami z danych (nazwa
+  „TRON”, `SMA20` z opisu cech modelu ML), a ponowna kontrola przy odczycie (obrona przed
+  przejętym workerem) ich nie znała. Ewaluacja Narratora sprawdzała tylko kontrolę zapisu,
+  a log API nie mówił, które naruszenie → jedna funkcja `stored_problems` dla odczytu
+  i ostatniego kroku zapisu (zapisane = widoczne), ewaluacja sprawdza też odczyt, log
+  podaje naruszenia. Dwie kontrole tej samej treści mają wspólny kod albo test, że to, co
+  przeszło pierwszą, przechodzi drugą.

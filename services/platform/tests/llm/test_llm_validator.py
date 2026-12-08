@@ -15,12 +15,16 @@ from hypothesis import strategies as st
 from goatcash.llm.api import (
     AssetMatcher,
     AssetName,
+    Counterpoint,
     Facts,
     Validator,
+    checker,
     facts_of,
     find_numbers,
     number_problems,
     numbers_in,
+    safe_log,
+    stored_problems,
     universe_validator,
 )
 
@@ -304,3 +308,59 @@ def test_many_space_separated_pieces_are_read_in_bounded_time() -> None:
         assert time.monotonic() - started < 1.0, n
         assert all(len(f.readings) <= 64 for f in found)
         assert problems, n  # ciąg bez odczytania pasującego do danych = naruszenie
+
+
+# Odczyt zapisanej narracji w API (`stored_problems`, recenzja C, C6) nie może odrzucać tekstu,
+# który przeszedł zapis: 08.12.2026 narracja TRX zapisana w workerze zwracała 404, bo odczyt
+# nie znał nazw z danych (nazwa aktywa „TRON” wielkimi literami, wskaźnik „SMA20”).
+
+
+@pytest.mark.parametrize("token", ["SMA20", "SMA168", "EMA12", "EMA26", "ADX", "RSI14"])
+def test_indicator_with_period_is_not_an_unknown_acronym(token: str) -> None:
+    assert V.text_problems(f"Cena jest powyżej {token}.", {"BTC", "USDT"}) == []
+
+
+@pytest.mark.parametrize(
+    "token", ["USD1", "BTC2", "PEPE", "SMAX", "XYZ20", "TRONPAD", "TRON2", "DOGEAI", "TETHERGOLD"]
+)
+def test_other_acronyms_with_digits_stay_unknown(token: str) -> None:
+    # także w tekście o aktywie, od którego nazwy token się zaczyna (recenzja N1)
+    for assets in ({"BTC", "USDT"}, {"TRX", "USDT"}, {"DOGE", "USDT"}):
+        assert f"nieznany skrót: {token}" in V.text_problems(f"Wzmianka o {token}.", assets)
+
+
+def test_asset_name_in_capitals_is_the_asset_not_an_unknown_acronym() -> None:
+    text = "TRON (TRX): szansa wzrostu bliska równowadze."
+    assert V.text_problems(text, {"TRX", "USDT"}) == []
+    # w tekście o innym aktywie to nadal obce aktywo
+    assert V.text_problems(text, {"BTC", "USDT"}) == ["aktywo spoza danych: TRX"]
+
+
+def test_stored_problems_checks_texts_and_evidence_of_the_assessment() -> None:
+    body = {
+        "headline": "TRON (TRX): ocena bliska równowadze",
+        "drivers": [{"text": "Model ML: cena powyżej SMA20.", "evidence": ["e1"]}],
+    }
+    assert stored_problems(V, body, {"TRX", "USDT"}, ["e1", "e2"]) == []
+    assert stored_problems(V, body, {"TRX", "USDT"}, ["e2"]) == ["odnośnik spoza oceny: e1"]
+    assert stored_problems(V, body, {"BTC", "USDT"}, ["e1"]) == ["aktywo spoza danych: TRX"]
+
+
+def test_safe_log_escapes_line_breaks_and_control_characters() -> None:
+    text = "odnośnik spoza oceny: e1\n2026-12-08 INFO sfałszowany\u2028wpis\x1b[31m"
+    out = safe_log(text)
+    for c in ("\n", "\u2028", "\x1b"):
+        assert c not in out
+    assert out.startswith("odnośnik spoza oceny: e1\\u000a2026")
+    assert len(safe_log("x" * 1000)) == 500
+
+
+def test_checker_ends_with_read_check() -> None:
+    """Skrót z danych (`facts.names`) przechodzi kontrolę zapisu, ale nie odczytu: z `refs`
+    checker zwraca naruszenie odczytu (ponowienie albo szablon), bez `refs` jak dawniej."""
+    f = Facts((), frozenset({"BTC", "USDT"}), frozenset({"D1"}), frozenset({"OKX"}))
+    value = Counterpoint(argument="Dowód z giełdy OKX opisuje inny obraz.", evidence=["D1"])
+    assert checker(V, f)(value) == []
+    assert checker(V, f, {"D1": "e1"})(value) == ["nieznany skrót: OKX"]
+    clean = Counterpoint(argument="Dowód opisuje inny obraz.", evidence=["D1"])
+    assert checker(V, f, {"D1": "e1"})(clean) == []
