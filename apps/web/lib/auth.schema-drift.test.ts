@@ -25,7 +25,12 @@ it.skipIf(!url || !wynik)("schemat Better Auth zgodny z migracjami Alembic", asy
     AUTH_DATABASE_URL: url,
     GOOGLE_CLIENT_ID: "kontrola-schematu",
     GOOGLE_CLIENT_SECRET: "kontrola-schematu",
+    // jak na staging z pocztą: rejestracja e-mailem włączona (schemat jej opcji też musi być
+    // w migracjach)
+    RESEND_API_KEY: "re_kontrola_schematu",
+    GOATCASH_MAIL_FROM: "GoatCash <konto@goatcash.app>",
     GOATCASH_AUTH_TEST_OIDC: undefined,
+    GOATCASH_AUTH_TEST_MAIL: undefined,
   };
   const o = opcje(env);
   expect(o.database).not.toHaveProperty("user"); // Postgres, nie adapter w pamięci

@@ -272,7 +272,7 @@ test("kino: niezalogowany widzi zaproszenia; Zapytaj rynek i Konto w nawigacji s
   await zapiszTekst(page, "kino-czat-niezalogowany");
   // zaproszenie do logowania prowadzi do Konta w scenie
   await page.getByRole("link", { name: "Logowanie przez Google" }).click();
-  await naMiejscu(page, /\/konto$/, "Konto");
+  await naMiejscu(page, /\/konto$/, "Moje konto");
   await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
   await zapiszTekst(page, "kino-konto-niezalogowany");
   // Moje konto: ikona w prawym rogu nagłówka, poza paskiem zakładek (prośba właściciela

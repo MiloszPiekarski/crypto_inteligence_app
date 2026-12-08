@@ -76,6 +76,8 @@ export default defineConfig({
         BETTER_AUTH_URL: PANEL,
         BETTER_AUTH_SECRET: SEKRET_TESTOWY,
         GOATCASH_AUTH_TEST_OIDC: `http://127.0.0.1:${ATRAPA_OIDC}`,
+        // atrapa poczty w atrapie API (rejestracja e-mailem; wiadomości w `/__poczta`)
+        GOATCASH_AUTH_TEST_MAIL: `http://127.0.0.1:${ATRAPA}`,
       },
       timeout: 240_000,
       reuseExistingServer: !process.env.CI,

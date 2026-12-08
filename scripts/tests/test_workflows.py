@@ -564,6 +564,12 @@ def test_ai_overlay_is_minimal() -> None:
     assert api_env["GOATCASH_REQUIRE_CLIENT_IP"] == "1"  # recenzja logowania panelu, F7
 
 
+def test_mail_overlay_is_minimal() -> None:
+    """„Moje konto” (08.12.2026): klucz Resend tylko dla web, bez nowych sieci (wysyłka przez
+    web-egress z compose.login.yaml)."""
+    assert _overlay("compose.mail.yaml") == {"web": {"env_file": ["./env/mail.env"]}}
+
+
 def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
     deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
     code = "\n".join(ln for ln in deploy.splitlines() if not ln.strip().startswith("#"))
@@ -575,13 +581,22 @@ def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
         "  && has_format env/google.env GOOGLE_CLIENT_SECRET '^GOCSPX-[A-Za-z0-9_-]+$'; then\n"
         "  FILES+=(-f compose.login.yaml)"
     ) in code
+    # poczta konta tylko razem z logowaniem (baza kont i web-egress są w compose.login.yaml)
+    assert (
+        'if [[ " ${FILES[*]} " == *" compose.login.yaml "* ]] \\\n'
+        "  && has_format env/mail.env RESEND_API_KEY '^re_[A-Za-z0-9_]+$' \\\n"
+        "  && has_format env/mail.env GOATCASH_MAIL_FROM "
+    ) in code
+    assert code.index("FILES+=(-f compose.mail.yaml)") > code.index(
+        "FILES+=(-f compose.login.yaml)"
+    )
     assert (
         "if has_format env/llm.env ANTHROPIC_API_KEY '^sk-ant-[A-Za-z0-9_-]+$'; then\n"
         "  FILES+=(-f compose.ai.yaml)"
     ) in code
     # R1: plik lokalny dołączany jawnie (przy -f Compose sam go nie czyta), na końcu
     assert "[ ! -f compose.override.yaml ] || FILES+=(-f compose.override.yaml)" in code
-    assert code.count("FILES+=") == 3
+    assert code.count("FILES+=") == 4
     assert code.index("compose.override.yaml") > code.index("FILES+=(-f compose.ai.yaml)")
     assert 'docker compose "${FILES[@]}"' in code
     # R8: COMPOSE_FILE w .env zapisany zaraz po ustaleniu listy, przed pierwszym `compose`

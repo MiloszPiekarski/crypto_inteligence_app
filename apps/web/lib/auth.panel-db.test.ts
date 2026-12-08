@@ -10,7 +10,9 @@ import { opcje } from "@/lib/auth";
  * logowaniu przez Google i wylogowaniu: stan OAuth (weryfikacja: zapis, odczyt, usunięcie),
  * nowy użytkownik z kontem OAuth (szyfrowane tokeny), drugie logowanie (aktualizacja tokenów
  * i użytkownika), sesja (zapis, odczyt, przedłużenie, usunięcie), klucz JWKS (pierwszy zapis
- * przy podpisie JWT dla API). Ograniczenie (recenzja wdrożenia logowania, R9): kroki idą przez
+ * przy podpisie JWT dla API), a od 08.12.2026 „Moje konto”: hasło (konto `credential`:
+ * zapis, zmiana), token nowego hasła (weryfikacja: zapis i zużycie), potwierdzenie adresu,
+ * wylogowanie pozostałych sesji i odłączenie Google (usunięcie wiersza konta). Ograniczenie (recenzja wdrożenia logowania, R9): kroki idą przez
  * `internalAdapter`, nie przez prawdziwą trasę `/callback/google` (ta wymaga Google albo atrapy
  * OIDC; tę ścieżkę sprawdza Playwright `auth-e2e-test` na koncie właściciela bazy). Uprawnienia
  * konta są na całych tabelach, więc trasa nie potrzebuje innych praw niż te same operacje. */
@@ -24,8 +26,12 @@ it.skipIf(!url)("Better Auth działa kontem goatcash_panel", async () => {
     AUTH_DATABASE_URL: url,
     GOOGLE_CLIENT_ID: "kontrola-konta-panelu",
     GOOGLE_CLIENT_SECRET: "kontrola-konta-panelu",
+    RESEND_API_KEY: "re_kontrola_konta_panelu",
+    GOATCASH_MAIL_FROM: "GoatCash <konto@goatcash.app>",
     GOATCASH_AUTH_TEST_OIDC: undefined,
+    GOATCASH_AUTH_TEST_MAIL: undefined,
   });
+  expect(o.emailAndPassword.enabled).toBe(true);
   const auth = betterAuth(o);
   const ctx = await auth.$context;
   const a = ctx.internalAdapter;
@@ -71,5 +77,27 @@ it.skipIf(!url)("Better Auth działa kontem goatcash_panel", async () => {
     const { token } = await auth.api.getToken({ headers: h });
     expect(token.split(".")).toHaveLength(3);
   }
+
+  // „Moje konto” (08.12.2026): hasło, nowe hasło z linku, potwierdzenie adresu, sesje, Google
+  const haslo = await a.linkAccount({
+    userId: user.id,
+    providerId: "credential",
+    accountId: user.id,
+    password: "skrot-1",
+  });
+  await a.updatePassword(user.id, "skrot-2");
+  expect((await a.findCredentialAccount(user.id))?.password).toBe("skrot-2");
+  await a.createVerificationValue({
+    identifier: `reset-password:${id}`,
+    value: user.id,
+    expiresAt: new Date(Date.now() + 3_600_000),
+  });
+  expect(await a.consumeVerificationValue(`reset-password:${id}`)).toBeTruthy();
+  await a.updateUser(user.id, { emailVerified: true, email: `nowy-${id}@example.test` });
+  await a.createSession(user.id);
+  await a.deleteUserSessions(user.id);
+  expect(await a.listSessions(user.id)).toHaveLength(0);
+  await a.deleteAccount(account.id);
+  expect((await a.findAccounts(user.id)).map((k) => k.id)).toEqual([haslo.id]);
   await (o.database as { end: () => Promise<void> }).end();
 });

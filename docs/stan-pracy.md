@@ -44,6 +44,15 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   04.12.2026 asystent pracuje bez przerw, sam scala swoje PR-y, a podpisy commitów są
   wyłączone (`CLAUDE.md`, tryb pkt 2, 3 i 9; ADR-0008, „Zmiany”); właściciel zatwierdza tylko
   koszty, operacje nieodwracalne na prawdziwych zasobach i kroki z jego kluczami lub konsolami.
+- **08.12.2026, prośby właściciela po sprawdzeniu staging:** #251 (narracje w tle, limit
+  G1 45 min), „Moje konto” z rejestracją e-mailem (ADR-0004 „Zmiany” 08.12.2026, roadmapa
+  karta E6 „Zmiana 08.12.2026”): jedna strona `/konto` z widokami logowania, rejestracji,
+  nowego hasła i sekcjami Profil, Bezpieczeństwo, Dane; poczta Resend włączana sekcją `mail`
+  w SOPS (runbook `docs/runbooks/logowanie-i-ai-staging.md`, sekcja 7: konto Resend,
+  domena i rekordy DNS w Cloudflare robi właściciel; cennika Resend asystent nie sprawdził,
+  bo sesja nie ma dostępu do resend.com). Do zrobienia po wdrożeniu: dowód G6p2 i G12p2
+  z `main` (⏳ w `testy.md`) i sprawdzenie na staging próśb właściciela (pole czatu, Czat
+  i Konto na środku, ikona konta, wyszukiwarka, czas z datą).
 - **Dependabot (zgoda właściciela 07.12.2026: „scalaj Dependaboty sam według reguły 2 tygodni”):**
   asystent sam scala PR-y `dependabot[bot]` przez API, gdy wersja docelowa ma co najmniej
   14 dni od wydania (PyPI, npm, tag akcji, Docker Hub dla digestu), po przejrzeniu diffu,

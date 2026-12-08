@@ -28,3 +28,14 @@ regexes = [
   '''^2596A99EAAB33821893C0A79458CA832957F5868$''',
   '''^9DC858229FC7DD38854AE2D88D81803C0EBFCD88$''',
 ]
+
+# Lista częstych haseł z wycieków do odrzucania słabych haseł w panelu („Moje konto”,
+# recenzja R6; źródło: NCSC przez SecLists, MIT). To publiczna lista, nie sekrety: reguła
+# generic-api-key zgłosiła 3 sąsiednie wpisy („password01”, potem kolejne hasło z listy;
+# gitleaks 08.12.2026). Wyjątek tylko dla tej reguły i tego jednego pliku; jego zawartość
+# pilnuje test `apps/web/lib/hasla.test.ts` (dokładna liczba wpisów i ich forma), więc
+# dopisany do niego ciąg nie przejdzie niezauważony.
+[[allowlists]]
+description = "Publiczna lista częstych haseł (apps/web/lib/hasla-czeste.json)"
+targetRules = ["generic-api-key"]
+paths = ['''^apps/web/lib/hasla-czeste\.json$''']

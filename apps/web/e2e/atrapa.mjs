@@ -38,6 +38,10 @@ export const SCENARIUSZE = [
 ];
 
 let scenariusz = "dane";
+// Atrapa poczty (rejestracja e-mailem, G6p2): panel z `GOATCASH_AUTH_TEST_MAIL` wysyła tu
+// wiadomości w formacie Resend (`POST /emails`); test czyta je z `GET /__poczta` (i czyści
+// `DELETE /__poczta`). Poza dziennikiem zadań API (to nie są wywołania API).
+const poczta = [];
 // najdłuższe opóźnienie odpowiedzi w scenariuszu „wolno” (stany.spec.ts czeka na dane 15 s)
 const WOLNO_MAKS_MS = 12_000;
 const zadania = [];
@@ -351,6 +355,10 @@ async function trasaKonta(metoda, s, cialo, naglowki) {
   const c = await sprawdzToken(naglowki.authorization);
   if (!c) return BEZ_TOKENA;
   if (s === "/v1/me" && metoda === "GET") return { status: 200, cialo: plik("me") };
+  if (s === "/v1/me/watchlist" && metoda === "GET")
+    return { status: 200, cialo: plik("watchlist") };
+  if (s === "/v1/me/strategies" && metoda === "GET")
+    return { status: 200, cialo: plik("strategies") };
   if (s === "/v1/me" && metoda === "DELETE") {
     // jak API (`account.delete_me`): sesja utworzona najwyżej 24 h temu (claim `sat`)
     const teraz = Date.now() / 1000 + (scenariusz === "konto-niesweze" ? 25 * 3600 : 0);
@@ -384,7 +392,7 @@ async function trasa(metoda, url, cialo, naglowki) {
   if (s === "/v1/health") return { status: 200, cialo: { status: "ok", version: "atrapa" } };
   // lista agentów pochodzi z konfiguracji, nie z bazy: prawdziwe API nie zwraca tu 503
   if (s === "/v1/agents") return { status: 200, cialo: plik("agents") };
-  if (s === "/v1/me" || s === "/v1/chat" || s === "/v1/strategy-drafts")
+  if (s === "/v1/me" || s.startsWith("/v1/me/") || s === "/v1/chat" || s === "/v1/strategy-drafts")
     return trasaKonta(metoda, s, cialo, naglowki);
   if (scenariusz === "blad") return AWARIA;
   if (s === "/v1/market/overview") return { status: 200, cialo: przeglad() };
@@ -451,6 +459,23 @@ export function uruchom(port) {
         return odpowiedz(200, { nazwa: scenariusz });
       }
       if (url.pathname === "/__zadania") return odpowiedz(200, zadania);
+      if (url.pathname === "/emails" && req.method === "POST") {
+        if (req.headers.authorization) return odpowiedz(400, { blad: "atrapa bez klucza" });
+        const ok =
+          typeof cialo?.from === "string" &&
+          Array.isArray(cialo?.to) &&
+          cialo.to.length === 1 &&
+          typeof cialo?.subject === "string" &&
+          typeof cialo?.text === "string" &&
+          typeof cialo?.html === "string";
+        if (!ok) return odpowiedz(422, { blad: "niepoprawna wiadomość" });
+        poczta.push({ do: cialo.to[0], temat: cialo.subject, tekst: cialo.text, html: cialo.html });
+        return odpowiedz(200, { id: `atrapa-${poczta.length}` });
+      }
+      if (url.pathname === "/__poczta") {
+        if (req.method === "DELETE") poczta.length = 0;
+        return odpowiedz(200, poczta);
+      }
       zadania.push({
         metoda: req.method,
         sciezka: url.pathname + url.search,
