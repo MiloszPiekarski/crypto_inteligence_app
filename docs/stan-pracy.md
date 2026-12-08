@@ -138,7 +138,13 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
   07–08.12.2026. Klucz Anthropic w sekrecie środowiska `staging` usunięty po przebiegu.
   Wdrożenie `deploy-staging` 47963611854 (`main` `1ae2135`, 08.12.2026): „logowanie
   Google: włączone”, „funkcje AI na modelu: włączone”, `== wdrożono sha-1ae2135…`.
-  Zostaje: sprawdzenie w przeglądarce (runbook, krok 5).
+  Sprawdzenie w przeglądarce (krok 5) 08.12.2026: logowanie i wylogowanie działają;
+  pole czatu i opisu strategii miało niewidoczny (czarny) tekst, a narracji nie było dla
+  żadnego aktywa (404) → poprawka pola i workflow diagnostyczny `staging-logs.yml` (PR 1
+  po zakończeniu ścieżki), potem poprawka narracji. Właściciel zamówił też nowe funkcje
+  (pełne „Moje konto”, rejestracja e-mailem przez Resend, ikona konta w prawym rogu,
+  wyszukiwarka z podpowiedziami, czas w strefie przeglądarki z datą, Czat i Konto na
+  środku strony); plan PR-ów i zapis decyzji w ADR-0008 „Zmiany” w kolejnych PR-ach.
 - **Wznowienie po przerwie:** sprawdzić `main`, otwarte PR-y i CI, potem następny ⬜ z planu.
 
 ## Gdzie jesteśmy

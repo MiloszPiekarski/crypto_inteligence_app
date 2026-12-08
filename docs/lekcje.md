@@ -802,3 +802,17 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   przebiegi, 2 duplikaty na 60 wczytań; powrót z OIDC w `zaloguj` poprawił równolegle #242)
   → `page.reload` w `test` z `e2e/pomoc.ts` też czeka na gotowy widok; każde nowe pełne
   wczytanie strony w e2e (nie tylko `goto`) przechodzi przez `gotowyWidok`.
+
+## Sprawdzenie staging przez właściciela (08.12.2026)
+
+- Pole czatu i opisu strategii miało czarny tekst o stałej szerokości na ciemnym szkle sceny
+  (`textarea` poza regułą `font: inherit; color: inherit` w `globals.css`), więc właściciel
+  uznał, że „nie da się pisać”. E2e wpisywał tekst przez `fill()` i sprawdzał wynik, axe nie
+  ocenia kontrastu wpisanego tekstu, a zrzuty stanów robiliśmy przy pustym polu → e2e
+  porównuje kolor i krój pola z jego etykietą (`tekstPolaWidoczny` w `e2e/ai.spec.ts`),
+  a wygląd formularza oglądamy na zrzucie z wpisanym tekstem, nie tylko pustym.
+- Na staging żadne z 20 aktywów nie miało narracji (404), choć bramka G10p była zielona:
+  test bazy uruchamia zadanie narracji wprost, a nie przez wątek `BackgroundNarrations`
+  w działającym workerze, a po wdrożeniu nikt nie sprawdził `GET /v1/assets/<id>/narrative`
+  → po wdrożeniu funkcji działającej w tle sprawdzamy jej wynik w publicznym API, a do logów
+  serwera jest workflow `staging-logs.yml` (tylko do odczytu).

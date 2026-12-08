@@ -18,7 +18,7 @@ export default async function ZapytajKino() {
     czasDanychSceny(),
   ]);
   return (
-    <div className="kino-tresc">
+    <div className="kino-tresc kino-tresc--czytanie">
       <header className="kino-tytul">
         <p className="kino-kicker">Czat · Pytania o rynek</p>
         <h1 className="kino-h1" id="tytul-czatu">

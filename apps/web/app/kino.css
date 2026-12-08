@@ -916,6 +916,12 @@ body:has(> main .kino) > .baner-porady {
 .kino-panel--czytanie {
   max-width: 980px;
 }
+/* Zakładka do czytania (Zapytaj rynek, Konto): tytuł i panele w jednej kolumnie na środku
+   strony (decyzja właściciela 08.12.2026); tekst w kolumnie wyrównany do lewej */
+.kino-tresc--czytanie {
+  max-width: 980px;
+  margin-inline: auto;
+}
 /* Konto: usunięcie konta oddzielone od zwykłych czynności */
 .kino-strefa-usuwania {
   border-top: 1px solid var(--kino-krawedz);

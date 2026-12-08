@@ -297,6 +297,33 @@ def test_agents_report_is_manual_readonly_one_off_and_fails_on_criteria() -> Non
         assert forbidden not in text
 
 
+def test_staging_logs_is_manual_and_readonly() -> None:
+    """Diagnoza narracji (08.12.2026): tylko ręcznie, bez wejść, środowisko staging, stałe
+    polecenie zdalne `docker compose logs` z filtrem; nic nie zmienia na serwerze."""
+    text = (WF / "staging-logs.yml").read_text(encoding="utf-8")
+    wf = load_wf("staging-logs.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "staging-logs")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    remote = next(str(s["run"]) for s in steps if "docker compose logs" in str(s.get("run", "")))
+    assert "${{" not in remote
+    for forbidden in (
+        "SOPS_AGE_KEY",
+        "psql",
+        "deploy.sh",
+        "rsync",
+        "docker compose up",
+        "docker compose run",
+        "restart",
+        "exec",
+        "readonly",
+    ):
+        assert forbidden not in text
+
+
 def test_ml_model_installs_only_pinned_verified_artifact() -> None:
     """E8 (lista „Po G7p”, punkt 6; recenzja G8p): tylko ręcznie, bez wejść. Python,
     zależności i artefakt przebiegu tylko w jobie bez sekretów; job ze środowiskiem staging
