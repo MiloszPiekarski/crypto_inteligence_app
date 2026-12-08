@@ -298,7 +298,9 @@ jobs:
     # 25 s i 43 s: zwalnia cały runner (ok. 1,4–1,7×), nie tylko nowe testy. Job do 23,0 min
     # przy limicie 30 to zapas 23% (lekcja E11: ok. 25%); 45 min daje
     # ok. 50% zapasu tylko temu jobowi (zawieszony job innej bramki nadal kończy się po 30 min).
-    timeout-minutes: ${{ (matrix.gate == '1' && startsWith(matrix.os, 'macos')) && 45 || 30 }}
+    # G1 na ubuntu (08.12.2026): na main 18–29 min (8 przebiegów 14cca38…1ae2135), krok testów
+    # 1269–1609 s; na #251 przerwany po 30 min w pytest. Też 45 min (zapas ok. 35%).
+    timeout-minutes: ${{ matrix.gate == '1' && 45 || 30 }}
     env:
       GATE: ${{ matrix.gate }}
     strategy:

@@ -149,6 +149,14 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
   w strefie przeglądarki z datą, ikona „Moje konto”, wyszukiwarka z podpowiedziami; decyzje
   w ADR-0010 „Zmiany” i roadmapie E12 D19) → PR 3 (pełne „Moje konto” z rejestracją
   e-mailem, Resend na darmowym planie, niezależny recenzent).
+  Zmiana kolejności (decyzja asystenta, zgoda ogólna właściciela 07.12.2026): PR 2 (#249)
+  scalony przed poprawką narracji, bo gotowa praca czekała na jedynej gałęzi sesji, a do
+  potwierdzenia przyczyny narracji trzeba było poszerzyć filtr `staging-logs.yml` (#250,
+  razem z poprawką e2e po #249: pierwsze wejście na 404 przeładowuje stronę raz). Przyczyna
+  braku narracji potwierdzona w logach: limit połączeń konta `goatcash_worker` (10, a proces
+  z narracjami potrzebuje 11); poprawka: limit 20, okablowanie `wire_worker` z testem bazy,
+  recenzja w `docs/recenzje/rozszerzenie-recenzja-limitu-polaczen-workera.md`. Po wdrożeniu:
+  sprawdzić `GET /v1/assets/<BTC>/narrative` po pierwszej pełnej godzinie.
 - **Wznowienie po przerwie:** sprawdzić `main`, otwarte PR-y i CI, potem następny ⬜ z planu.
 
 ## Gdzie jesteśmy

@@ -36,7 +36,9 @@ async function stan(page: Page, nazwa: string, zrzut: boolean | string[] = true)
     const powazne = wynik.violations
       .filter((v) => v.impact === "critical" || v.impact === "serious")
       .map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
-    expect(powazne, nazwa).toEqual([]);
+    // lista naruszeń w pierwszej linii błędu: raport bramki pokazuje tylko ją (G12p2 na macOS
+    // w PR #251 zgłosiła samo „aktywo-zalogowany”, a artefakt nie jest dostępny wszędzie)
+    expect(powazne, `${nazwa}: ${powazne.join(" ; ")}`).toEqual([]);
     expect(wynik.passes.length).toBeGreaterThan(15);
   }
   if (process.env.AI_ZRZUTY && zrzut) {

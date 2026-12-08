@@ -816,6 +816,15 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   w działającym workerze, a po wdrożeniu nikt nie sprawdził `GET /v1/assets/<id>/narrative`
   → po wdrożeniu funkcji działającej w tle sprawdzamy jej wynik w publicznym API, a do logów
   serwera jest workflow `staging-logs.yml` (tylko do odczytu).
+  Przyczyna (logi z 08.12.2026, przebieg `staging-logs.yml` 48094373913, wszystkie 20 błędów):
+  `psycopg.OperationalError: … FATAL: too many connections for role "goatcash_worker"`.
+  Proces worker trzyma 8 połączeń, narracja dokłada 3 (ocena, ostatnia narracja, dowody),
+  a konto miało `CONNECTION LIMIT 10`: odczyt dowodów był 11. połączeniem. Test G10p
+  budował zadanie z własnych połączeń testu, a nie z okablowania procesu → okablowanie jest
+  w `wire_worker` (`goatcash/agents/__main__.py`), a test bazy uruchamia je kontem
+  z prawdziwego `ensure-writer-role.sh` i sprawdza narrację w wątku, liczbę połączeń
+  (`WORKER_DB_CONNECTIONS`) i zapas na raporty tym samym kontem; worker ma limit 20.
+  Dodając proces albo połączenie, liczymy połączenia konta względem jego limitu.
 - Pierwszy przebieg `staging-logs.yml` (48066969897) był zielony z pustym wynikiem:
   `docker compose logs` bez `GOATCASH_IMAGE_TAG` kończy się błędem pliku compose, a `2>&1 | grep`
   odfiltrował komunikat błędu, więc krok przeszedł → polecenie zdalne ustawia tag jak
@@ -836,3 +845,7 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   u powracającego użytkownika, a pierwszą wizytę (także na 404) sprawdzają osobne testy.
   Zmiana, która dodaje odświeżenie albo przeładowanie po wczytaniu strony, wymaga testu
   „ile razy strona się wczytuje” na stronie zwykłej i na 404.
+- #251: bramka G1 na ubuntu przerwana po 30 min w kroku pytest (`cancelled`, nie błąd testu).
+  Na `main` ten job trwał w 8 ostatnich przebiegach 18–29 min, czyli już wtedy bez zapasu
+  (lekcja E11: ok. 25%); limit 45 min miał tylko G1 na macOS → G1 na obu systemach 45 min.
+  Czas jobów porównujemy z limitem na każdym systemie, a nie tylko tam, gdzie raz padł.

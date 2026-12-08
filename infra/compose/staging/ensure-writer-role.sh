@@ -51,6 +51,14 @@
 #   - własność obiektu albo uprawnienie do funkcji, bazy, parametru (pg_shdepend, cały klaster);
 #   - brak któregokolwiek uprawnienia z listy.
 #
+# Limit połączeń konta (CONNECTION LIMIT): 10, a goatcash_worker 20. Proces worker trzyma 11
+# połączeń (WORKER_DB_CONNECTIONS w goatcash/agents/__main__.py: 8 i 3 narracji), a obok niego
+# tym samym kontem działają raporty (agents-report.yml: 2, ml-report.yml: 1) i ponowne
+# połączenie po zerwaniu; przy limicie 10 jedenastym połączeniem był odczyt dowodów narracji
+# (lekcje 08.12.2026). Suma limitów kont (api 20, ingest, users, panel po 10, worker 20) jest
+# mniejsza niż max_connections obrazu Postgresa minus połączenia zastrzeżone dla superużytkownika
+# (test bazy test_worker_narrates_within_role_connection_limit, ten sam obraz co staging).
+#
 # Hasło z ./env/<konto>-db.env (PGPASSWORD; tworzy je deploy.sh na serwerze), nie z repo.
 # Plik czytany bez wykonywania (sed, nie `.`), hasło idzie do psql przez stdin (`\set`), nie
 # w argumentach procesu (widocznych w `ps`), a sesja wyłącza zapis tekstu poleceń w logu
@@ -59,6 +67,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 KIND="${1:?Użycie: ensure-writer-role.sh ingest|worker|users|panel sha-<commit>}"
 TAG="${2:?Użycie: ensure-writer-role.sh ingest|worker|users|panel sha-<commit>}"
+CONNLIMIT=10
 OUTBOX="event_outbox=SELECT,INSERT(event_id|type|schema_version|payload|occurred_at|correlation_id),UPDATE(published_at)"
 case "$KIND" in
   ingest)
@@ -72,6 +81,7 @@ case "$KIND" in
     GRANTS+=";$OUTBOX"
     ;;
   worker)
+    CONNLIMIT=20
     GRANTS="assets=SELECT;candles_ref=SELECT;instruments=SELECT;dq_status=SELECT"
     GRANTS+=";feature_sets=SELECT,INSERT(name|version|definition|code_version)"
     GRANTS+=";feature_values=SELECT,INSERT(feature_set_id|asset_id|quote_asset_id|feature|as_of|data_cutoff|value|status),UPDATE(value|status|data_cutoff|ingested_at)"
@@ -113,6 +123,7 @@ esac
 {
   printf '\\set pass %s\n' "$PASS"
   printf '\\set account goatcash_%s\n' "$KIND"
+  printf '\\set connlimit %s\n' "$CONNLIMIT"
   printf '\\set grants %s\n' "$GRANTS"
   cat <<'SQL'
 SET client_min_messages = warning;
@@ -156,7 +167,8 @@ END $$;
 SELECT format('CREATE ROLE %I LOGIN', :'account')
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'account') \gexec
 SELECT format('ALTER ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION '
-              'NOBYPASSRLS INHERIT CONNECTION LIMIT 10 PASSWORD %L', :'account', :'pass') \gexec
+              'NOBYPASSRLS INHERIT CONNECTION LIMIT %s PASSWORD %L', :'account',
+              :'connlimit'::int, :'pass') \gexec
 SELECT format('ALTER ROLE %I IN DATABASE %I RESET ALL', :'account', current_database()) \gexec
 SELECT format('ALTER ROLE %I RESET ALL', :'account') \gexec
 SELECT format('REVOKE ALL ON ALL TABLES IN SCHEMA public, bot FROM %I', :'account') \gexec
