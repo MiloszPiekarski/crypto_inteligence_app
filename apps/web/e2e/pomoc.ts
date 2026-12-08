@@ -365,18 +365,31 @@ export async function zaloguj(page: Page, kto: Osoba = KOZA): Promise<void> {
   expect(odp.status).toBe(200);
   await page.goto("/konto");
   await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
-  // Logowanie zaczyna się i kończy na /konto, więc `toHaveURL(/konto/)` i `waitForLoadState`
-  // przechodziły od razu na stronie sprzed logowania, a asercje trafiały w przeładowanie
-  // po powrocie z OIDC (tryb ścisły lokatora `[data-stan]` padał w CI, PR #242 i #244).
-  // Czekamy więc na nowy dokument /konto po przekierowaniach OIDC, jego `load`
-  // i odsłonięcie treści (`gotowyWidok`).
-  const powrot = page.waitForEvent("framenavigated", {
-    predicate: (ramka) => ramka === page.mainFrame() && new URL(ramka.url()).pathname === "/konto",
-    timeout: 20_000,
+  // znacznik starego dokumentu: przed kliknięciem i tuż po nim adres to nadal /konto, a stan
+  // „load” i `gotowyWidok` są spełnione na starej stronie, więc same nie czekają na powrót
+  // z OIDC (G6p2 na PR #245: asercja trafiła w nową stronę w trakcie wczytywania)
+  await page.evaluate(() => {
+    (window as Window & { __przedLogowaniem?: boolean }).__przedLogowaniem = true;
   });
   await page.getByRole("button", { name: "Zaloguj przez Google" }).click();
-  await powrot;
-  await page.waitForLoadState("load");
+  await expect
+    .poll(
+      () =>
+        page
+          .evaluate(
+            () =>
+              document.readyState === "complete" &&
+              location.pathname === "/konto" &&
+              !(window as Window & { __przedLogowaniem?: boolean }).__przedLogowaniem,
+          )
+          .catch(() => false), // dokument w trakcie zmiany (przekierowania OIDC)
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+  // powrót z logowania to pełne wczytanie strony (przekierowania OIDC), nie `page.goto`:
+  // przed asercjami czekamy na odsłonięcie treści, bo do tego czasu `[data-stan]` jest
+  // w DOM dwa razy (ukryta kopia React; tryb ścisły lokatora padał w CI, PR #242)
+  await expect(page).toHaveURL(/\/konto$/);
   await gotowyWidok(page);
   await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
   await expect(page.getByText(kto.email)).toBeVisible();

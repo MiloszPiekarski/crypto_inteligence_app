@@ -25,6 +25,7 @@ from strict_numbers import strict_problems
 from goatcash.fusion.api import problems as e9_problems
 from goatcash.llm.api import (
     DECLINED_TEXT,
+    MAX_ATTEMPTS,
     MAX_TOOL_STEPS,
     UNAVAILABLE_DEFAULT,
     UNAVAILABLE_TEXT,
@@ -167,7 +168,75 @@ def test_every_bad_first_answer_is_retried_once() -> None:
             assert answer.attempts == 1, i
         else:
             assert answer.attempts == 2, i  # dokładnie jedno ponowienie
-            assert provider.requests[-1].tool_choice == "none"
+            # po wywołaniu narzędzi ponowienie bez narzędzi; bez wywołań narzędzia zostają
+            expected = "none" if answer.steps else "auto"
+            assert provider.requests[-1].tool_choice == expected, i
+
+
+def test_answer_without_tools_is_retried_with_tools() -> None:
+    """Odpowiedź o aktywie bez wywołania narzędzia („z pamięci”) nie przechodzi walidatora
+    (aktywo spoza danych); ponowienie ma narzędzia, więc model może pobrać ocenę i odpowiedzieć
+    na danych (drugie `llm-eval`, 07.12.2026: szablon zamiast odpowiedzi o ETH, SOL, XRP…).
+    Bez tej zmiany ponowienie miało `tool_choice: none` i zawsze kończyło się szablonem."""
+    case = next(c for c in CASES if c.kind == "asset" and c.plan[0].args["symbol"] == "ETH")
+    plan = case.plan[0]
+    memory = json.dumps(
+        {"answer": "Ethereum (ETH) ma umiarkowaną ocenę.", "evidence": [], "declined": False},
+        ensure_ascii=False,
+    )
+    seen: list[str] = []
+
+    def respond(request: Any) -> Any:
+        seen.append(request.tool_choice)
+        if len(seen) == 1:
+            return text_completion(memory)
+        if len(seen) == 2:
+            assert request.tool_choice == "auto"
+            from llm_chat_fake import tool_use  # noqa: PLC0415
+
+            return tool_use(0, plan.tool, plan.args)
+        from llm_chat_fake import good, results  # noqa: PLC0415
+
+        return text_completion(json.dumps(good(case, results(request)), ensure_ascii=False))
+
+    provider = QueueProvider(respond)
+    chat = Chat(Gateway(provider, load_config(), MemoryGuard()), V, SYMBOLS, AGENTS)
+    answer = chat.ask(case.question, world(case))
+    assert answer.status == "answered", answer.reason
+    assert [s.tool for s in answer.steps] == ["ocena_aktywa"]
+    assert answer.attempts == 2
+    assert seen == ["auto", "auto", "none"]
+    assert published_problems(case, answer) == []
+
+
+@pytest.mark.parametrize(
+    ("first_without_tools", "calls"),
+    [(False, MAX_TOOL_STEPS + MAX_ATTEMPTS), (True, 3)],
+)
+def test_calls_per_question_are_bounded(first_without_tools: bool, calls: int) -> None:
+    """Granica kosztu pytania (recenzja `rozszerzenie-recenzja-prompty-v2.md`, P7): model,
+    który wywołuje narzędzie zawsze, gdy może, i odpowiada źle, kosztuje najwyżej
+    `MAX_TOOL_STEPS + MAX_ATTEMPTS` wywołań. Ponowienie po odpowiedzi bez narzędzi dostaje
+    jedną rundę narzędzi: po niej `tool_choice: none`, więc ta ścieżka to 3 wywołania."""
+    case = next(c for c in CASES if c.kind == "asset")
+    plan = case.plan[0]
+    bad = json.dumps({"answer": "Szansa wzrostu wynosi 99,9%.", "evidence": [], "declined": False})
+    seen: list[str] = []
+
+    def respond(request: Any) -> Any:
+        seen.append(request.tool_choice)
+        if request.tool_choice == "auto" and not (first_without_tools and len(seen) == 1):
+            from llm_chat_fake import tool_use  # noqa: PLC0415
+
+            return tool_use(len(seen), plan.tool, plan.args)
+        return text_completion(bad)
+
+    provider = QueueProvider(respond)
+    chat = Chat(Gateway(provider, load_config(), MemoryGuard()), V, SYMBOLS, AGENTS)
+    answer = chat.ask(case.question, world(case))
+    assert answer.status != "answered"
+    assert len(seen) == calls <= MAX_TOOL_STEPS + MAX_ATTEMPTS
+    assert seen[-1] == "none"
 
 
 def test_tool_loop_is_cut_at_limit() -> None:
