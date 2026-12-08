@@ -35,6 +35,7 @@ from goatcash.llm.api import (
     StoredNarrative,
     Validator,
     due,
+    safe_log,
     stored_problems,
     universe_validator,
 )
@@ -91,7 +92,7 @@ def build(
             "narracja %s: tekst nie przeszedł kontroli (%d naruszeń), pominięta: %s",
             asset,
             len(found),
-            "; ".join(found)[:500],
+            safe_log("; ".join(found)),
         )
         return None
     c = by_role.get("advocate")

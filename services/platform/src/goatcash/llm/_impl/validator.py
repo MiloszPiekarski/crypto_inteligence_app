@@ -249,16 +249,23 @@ class AssetMatcher:
     def __init__(self, universe: Iterable[AssetName]) -> None:
         names: list[tuple[str, str, int]] = []  # (wzorzec, symbol, długość nazwy)
         self._symbols: dict[str, str] = {}
+        upper: set[str] = set()
         for a in universe:
             symbol = a.symbol.upper()
             self._symbols[symbol] = symbol
             for name in (a.name, *SYNONYMS.get(symbol, ())):
+                if " " not in name:
+                    upper.add(unicodedata.normalize("NFKC", name).upper())
                 words = name.split()
                 stems = [re.escape(w.lower()) for w in words[:-1]] + [re.escape(_stem(words[-1]))]
                 pattern = r"\b" + r"\s+".join(stems) + r"\w{0," + str(_MAX_SUFFIX + 1) + r"}\b"
                 names.append((pattern, symbol, len(name)))
         names.sort(key=lambda n: -n[2])
         self._names = [(re.compile(p, re.IGNORECASE), s) for p, s, _ in names]
+        # Dokładne jednowyrazowe nazwy i synonimy wielkimi literami („TRON”), bez odmiany:
+        # wzorzec nazwy dopuszcza końcówkę `\w{0,4}`, więc „TRONPAD” albo „TETHERGOLD” to nie
+        # nazwa z uniwersum, tylko nieznany skrót (recenzja narracji TRX, N1).
+        self._upper_names = frozenset(upper)
         self._token = re.compile(r"\b[A-Z][A-Z0-9]{1,9}\b")
         lower = sorted(s for s in self._symbols if s not in COMMON_WORD_SYMBOLS)
         self._lower = re.compile(r"\b(" + "|".join(lower) + r")\b", re.IGNORECASE)
@@ -289,8 +296,9 @@ class AssetMatcher:
 
     def _is_name(self, token: str) -> bool:
         """Nazwa aktywa z uniwersum wielkimi literami („TRON”): to nie nieznany skrót, tylko
-        aktywo, które sprawdza `mentioned` (obce aktywo nadal jest naruszeniem)."""
-        return any(p.fullmatch(token) for p, _ in self._names)
+        aktywo, które sprawdza `mentioned` (obce aktywo nadal jest naruszeniem). Tylko
+        dokładna nazwa: „TRONPAD”, „TRON2” i „DOGEAI” zostają nieznanymi skrótami."""
+        return token in self._upper_names
 
 
 @dataclass(frozen=True, slots=True)
@@ -354,6 +362,12 @@ def _refs(body: Any) -> Iterator[str]:
     elif isinstance(body, list):
         for v in cast("list[Any]", body):
             yield from _refs(v)
+
+
+def safe_log(text: str, limit: int = 500) -> str:
+    """Tekst do logu bez znaków sterujących i separatorów linii (`\\uXXXX` w ich miejscu):
+    treść z bazy nie dopisze sfałszowanego wpisu logu (recenzja narracji TRX, N3)."""
+    return "".join(c if c.isprintable() else f"\\u{ord(c):04x}" for c in text)[:limit]
 
 
 def stored_problems(
