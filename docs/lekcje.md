@@ -822,3 +822,8 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   `agents-report.yml`, logi idą najpierw do pliku, a błąd compose oblewa krok (test
   w `test_workflows.py`, sprawdzenie na atrapie `docker`). Filtr `grep` za poleceniem, które
   może zawieść, zawsze z kodem wyjścia tego polecenia.
+- Drugi przebieg (14:15 UTC) pokazał ślad wyjątku narracji, ale bez ostatniej linii (klasa
+  i komunikat): `grep -A12` od linii logu „narracja X: błąd” kończy się przed końcem długiego
+  śladu → filtr łapie też samą linię wyjątku (kwalifikowana nazwa klasy albo `…Error:` na
+  początku linii; test w `test_workflows.py`, sprawdzenie na atrapie `docker`). Przy filtrze
+  śladu wyjątku dopasowujemy jego ostatnią linię, a nie liczbę linii kontekstu.

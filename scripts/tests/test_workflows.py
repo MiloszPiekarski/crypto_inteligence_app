@@ -316,6 +316,7 @@ def test_staging_logs_is_manual_and_readonly() -> None:
     assert "2>&1 |" not in remote
     assert 'exit "$s"' in remote
     assert "set -o pipefail" in remote
+    assert "(Error|Exception|Timeout|Canceled): " in remote  # linia wyjątku poza kontekstem -A12
     for forbidden in (
         "SOPS_AGE_KEY",
         "psql",
