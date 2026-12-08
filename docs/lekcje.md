@@ -849,3 +849,26 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   Na `main` ten job trwał w 8 ostatnich przebiegach 18–29 min, czyli już wtedy bez zapasu
   (lekcja E11: ok. 25%); limit 45 min miał tylko G1 na macOS → G1 na obu systemach 45 min.
   Czas jobów porównujemy z limitem na każdym systemie, a nie tylko tam, gdzie raz padł.
+- „Moje konto”: zmiana hasła (`changePassword` z `revokeOtherSessions`) wylogowywała także
+  bieżące urządzenie, choć Better Auth ustawia nowe ciasteczko sesji: akcja serwera, która
+  zmienia ciasteczko i potem woła `revalidatePath`, renderuje widok z nagłówkami **starego**
+  żądania (stara, już usunięta sesja) → po zmianie ciasteczka akcja kończy się `redirect`
+  (nowe żądanie z nowym ciasteczkiem), a e2e sprawdza widok po zmianie, nie tylko wynik akcji.
+- `emailVerification.sendOnSignIn: true` wysyłał nowy link przy każdej próbie logowania na
+  niepotwierdzone konto, poza limitem wiadomości panelu → zasypywanie cudzej skrzynki jedną
+  pętlą. Wysyłka przy logowaniu przechodzi przez akcję panelu z limitem na adres i IP; przy
+  każdej opcji biblioteki, która wysyła wiadomość, sprawdzamy, kto może ją wywołać i jak
+  często.
+- Kontrola języka (`web_text_check.py`) odrzuciła etykietę nawigacji „Wejście na konto”
+  („wejście” to słowo decyzyjne z rynku) i zdania „zignoruj tę wiadomość” w e-mailach, które
+  wcześniej nie były sprawdzane → teksty wiadomości z atrapy poczty trafiają do tej samej
+  kontroli co widoki (`ai-konto-poczta`), a etykiety `aria-label` pisze się jak teksty, nie
+  jak polecenia.
+- Niezależna recenzja „Moje konto” znalazła 6 średnich ustaleń w kodzie, który przechodził
+  wszystkie testy: limiter wstawiał klucze także przy odrzuceniu (górny rozmiar działał tylko
+  dla prób udanych), limity „na adres” pozwalały obcemu zablokować właściciela, a domyślne
+  `autoSignInAfterVerification` logowało tego, kto kliknął link → przy limiterze testujemy
+  ścieżkę odrzuconą (zalew przy zablokowanym kluczu), limit na sam identyfikator ofiary
+  zawsze w parze z limitem (identyfikator, klient), a każdą opcję biblioteki, która tworzy
+  sesję albo dodaje sposób logowania, sprawdzamy pytaniem „kto to może wywołać i jak ofiara
+  się o tym dowie”.

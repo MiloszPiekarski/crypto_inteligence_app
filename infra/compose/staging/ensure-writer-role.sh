@@ -24,7 +24,8 @@
 #     G6p2): tylko tabele Better Auth (`user`, `session`, `account`, `verification`, `jwks`),
 #     bez danych rynkowych, profili i strategii. Zastępuje rolę grupową goatcash_auth z v0001
 #     (bez członkostwa, #155). DELETE tylko tam, gdzie Better Auth usuwa wiersze panelu:
-#     sesja (wylogowanie, wygaśnięcie) i weryfikacja (stan OAuth po powrocie od Google);
+#     sesja (wylogowanie, wygaśnięcie), weryfikacja (stan OAuth po powrocie od Google, token
+#     nowego hasła) i konto logowania (odłączenie Google w „Moje konto”, 08.12.2026);
 #     usunięcie konta robi API kontem goatcash_users. Kolumny Better Auth mają nazwy camelCase
 #     (lista kolumn skryptu ich nie przyjmuje), więc INSERT i UPDATE są na całych tabelach.
 #     Wystarczalność listy sprawdza scripts/auth_schema_drift.py (Better Auth na Postgresie
@@ -108,7 +109,7 @@ case "$KIND" in
     ;;
   panel)
     GRANTS="user=SELECT,INSERT,UPDATE"
-    GRANTS+=";account=SELECT,INSERT,UPDATE"
+    GRANTS+=";account=SELECT,INSERT,UPDATE,DELETE"
     GRANTS+=";session=SELECT,INSERT,UPDATE,DELETE"
     GRANTS+=";verification=SELECT,INSERT,UPDATE,DELETE"
     GRANTS+=";jwks=SELECT,INSERT"

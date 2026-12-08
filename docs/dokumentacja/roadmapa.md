@@ -579,6 +579,17 @@ k6 i OWASP ZAP. Testy w ścieżce pracy: G6p2 (`testy.md`, sekcja 3a).
 z wyłączonym logowaniem #233. Logowanie z prawdziwym Google włącza właściciel
 (`docs/runbooks/logowanie-i-ai-staging.md`).
 
+**Zmiana 08.12.2026 („Moje konto”, prośba właściciela po sprawdzeniu staging; ADR-0004
+„Zmiany”):** z „Dokończenia” do ścieżki pracy przechodzą e-mail i hasło (poczta Resend,
+wybór właściciela: darmowy plan), weryfikacja e-mail, reset hasła, zmiana adresu,
+wylogowanie pozostałych sesji, łączenie i odłączanie Google oraz eksport danych konta (JSON).
+Wszystko na jednej stronie `/konto` (zakładka sceny, `docs/frontend-kinowy/spojnosc.md`).
+W „Dokończeniu” zostają TOTP, passkeys, role i panel administratora, profil (język, strefa,
+profil ryzyka), audyt, WebSocket, k6 i OWASP ZAP oraz wspólny limiter prób w Valkey (w ścieżce
+pracy limiter w pamięci panelu, ADR-0004 „Zmiany” pkt 4). Testy: Playwright `e2e/konto.spec.ts`
+z atrapą poczty w `auth-e2e-test` (G6p2) i w `web-ai-e2e-test` (G12p2: teksty widoków
+i wiadomości, axe). Status: ⏳ do zielonego CI na `main` po scaleniu PR „Moje konto”.
+
 ### Zakres prac
 
 1. **FastAPI:** struktura routerów per moduł, obsługa błędów w formacie RFC 9457 (Problem Details), paginacja kursorowa, wersja `/v1`, nagłówki bezpieczeństwa, CORS tylko dla domeny aplikacji.

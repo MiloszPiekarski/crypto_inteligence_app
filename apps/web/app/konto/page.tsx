@@ -1,87 +1,398 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { wyloguj, zaloguj } from "@/app/konto/actions";
+import {
+  potwierdzEmail,
+  ustawNoweHaslo,
+  zalogujEmailem,
+  zamowNoweHaslo,
+  zarejestruj,
+} from "@/app/konto/konto-akcje";
+import { FormularzKonta, Pole } from "@/components/FormularzKonta";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
-import { UsunKonto } from "@/components/UsunKonto";
-import { logowanieDostepne } from "@/lib/auth";
+import { SekcjaBezpieczenstwo, SekcjaDane, SekcjaProfil } from "@/components/konto/Sekcje";
+import {
+  daneTokenu,
+  emailDostepny,
+  googleDostepne,
+  HASLO_MAX,
+  HASLO_MIN,
+  logowanieDostepne,
+} from "@/lib/auth";
 import { czasDanychSceny } from "@/lib/kino/czas";
-import { pobierzUzytkownika } from "@/lib/sesja";
+import { pobierzKontoPanelu } from "@/lib/konto";
 import { strefaZadania } from "@/lib/strefa-serwer";
 
-// Konto w kinowym frontendzie (plan zamiany, decyzja Z4): te same akcje serwera, stany
-// i usuwanie konta co app/konto/page.tsx, w scenie bez nowego miejsca w świecie.
-export const metadata: Metadata = { title: "Konto", robots: { index: false } };
+// „Moje konto” w kinowym frontendzie (prośba właściciela 08.12.2026, ADR-0004 „Zmiany”):
+// logowanie Google i e-mailem, rejestracja, nowe hasło, potwierdzenie adresu, a po zalogowaniu
+// sekcje Profil, Bezpieczeństwo i Dane. Jedna strona z parametrami adresu (zakładka sceny
+// `/konto`, test spójności kina), akcje serwera w `actions.ts` i `konto-akcje.ts`.
+export const metadata: Metadata = { title: "Moje konto", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
-type Props = { searchParams: Promise<{ blad?: string | string[]; usuniete?: string | string[] }> };
+type Wartosc = string | string[] | undefined;
+type Props = {
+  searchParams: Promise<{
+    blad?: Wartosc;
+    error?: Wartosc;
+    usuniete?: Wartosc;
+    widok?: Wartosc;
+    sekcja?: Wartosc;
+    potwierdz?: Wartosc;
+    haslo?: Wartosc;
+    komunikat?: Wartosc;
+  }>;
+};
 
-export default async function KontoKino({ searchParams }: Props) {
-  const parametry = await searchParams;
+const jeden = (w: Wartosc): string | undefined => (Array.isArray(w) ? w[0] : w);
+
+const KOMUNIKATY: Record<string, string> = {
+  "haslo-ustawione":
+    "Nowe hasło ustawione; wszystkie urządzenia zostały wylogowane. Logowanie nowym hasłem jest możliwe od razu.",
+  "adres-potwierdzony": "Adres e-mail potwierdzony; logowanie adresem i hasłem jest już możliwe.",
+  "link-na-nowy-adres":
+    "Zmiana potwierdzona z dotychczasowego adresu; link potwierdzający trafił na nowy adres (ważny godzinę).",
+  "adres-zmieniony": "Adres e-mail konta zmieniony.",
+  "haslo-zmienione": "Hasło zmienione; pozostałe urządzenia zostały wylogowane.",
+  "google-polaczone": "Konto Google połączone; logowanie przez Google prowadzi do tego konta.",
+};
+
+function bladLogowania(blad: string | undefined, kod: string | undefined): string | null {
+  if (!blad && !kod) return null;
+  if (kod === "account_not_linked")
+    return "Konto z tym adresem e-mail już istnieje, ale nie jest połączone z Google (albo jego adres nie jest jeszcze potwierdzony). Po zalogowaniu e-mailem i hasłem połączenie z Google jest w sekcji „Bezpieczeństwo”; przy niepamiętanym haśle pomaga zakładka „Nowe hasło”.";
+  if (blad === "google")
+    return "Połączenie z Google się nie udało; konto zostało bez zmian, ponowna próba jest możliwa od razu.";
+  return "Logowanie się nie udało; ponowna próba jest możliwa od razu.";
+}
+
+const SEKCJE = [
+  { klucz: "profil", nazwa: "Profil" },
+  { klucz: "bezpieczenstwo", nazwa: "Bezpieczeństwo" },
+  { klucz: "dane", nazwa: "Dane" },
+] as const;
+type Sekcja = (typeof SEKCJE)[number]["klucz"];
+
+const WIDOKI = [
+  { klucz: "logowanie", nazwa: "Logowanie", adres: "/konto" },
+  { klucz: "rejestracja", nazwa: "Nowe konto", adres: "/konto?widok=rejestracja" },
+  { klucz: "reset", nazwa: "Nowe hasło", adres: "/konto?widok=reset" },
+] as const;
+type Widok = (typeof WIDOKI)[number]["klucz"];
+
+const OPIS_HASLA = `Od ${HASLO_MIN} do ${HASLO_MAX} znaków; dłuższa fraza z kilku słów jest bezpieczniejsza od krótkiego hasła ze znakami specjalnymi.`;
+
+export default async function Konto({ searchParams }: Props) {
+  const p = await searchParams;
   const dostepne = logowanieDostepne();
-  const [uzytkownik, czasDanych] = await Promise.all([
-    dostepne ? pobierzUzytkownika() : Promise.resolve(null),
-    strefaZadania().then((strefa) => czasDanychSceny(strefa)),
+  const email = dostepne && emailDostepny();
+  const google = dostepne && googleDostepne();
+  const strefa = await strefaZadania();
+  const [konto, czasDanych] = await Promise.all([
+    dostepne ? pobierzKontoPanelu() : Promise.resolve(null),
+    czasDanychSceny(strefa),
   ]);
+  const komunikat = KOMUNIKATY[jeden(p.komunikat) ?? ""];
+  const blad = bladLogowania(jeden(p.blad), jeden(p.error));
+  const tokenPotwierdzenia = email ? jeden(p.potwierdz) : undefined;
+  const tokenHasla = email ? jeden(p.haslo) : undefined;
+  const t = tokenPotwierdzenia ? daneTokenu(tokenPotwierdzenia) : {};
+  const adresPotwierdzenia = t.rodzaj === "change-email-verification" ? t.nowy : t.email;
+  const sekcja: Sekcja = SEKCJE.some((s) => s.klucz === jeden(p.sekcja))
+    ? (jeden(p.sekcja) as Sekcja)
+    : "profil";
+  const widok: Widok =
+    email && WIDOKI.some((w) => w.klucz === jeden(p.widok))
+      ? (jeden(p.widok) as Widok)
+      : "logowanie";
+
   return (
     <div className="kino-tresc kino-tresc--czytanie">
       <header className="kino-tytul">
         <p className="kino-kicker">Logowanie · Konto</p>
         <h1 className="kino-h1" id="tytul-konta">
-          Konto
+          Moje konto
         </h1>
         <p className="kino-drugorzedny">
           Konto daje dostęp do funkcji AI: czatu z pytaniami o rynek i opisu strategii słowami.
           Przegląd rynku, strony aktywów, laboratorium i metody działają bez logowania.
         </p>
       </header>
-      <section
-        className="kino-panel kino-panel--czytanie stos"
-        data-kino-panel
-        aria-labelledby="tytul-konta"
-      >
-        {parametry.usuniete ? (
-          <p className="stan stan--pusty" role="status" data-stan="usuniete">
-            Konto zostało usunięte razem z danymi.
+      {jeden(p.usuniete) ? (
+        <p className="stan stan--pusty" role="status" data-stan="usuniete">
+          Konto zostało usunięte razem z danymi.
+        </p>
+      ) : null}
+      {komunikat ? (
+        <p className="stan stan--pusty" role="status" data-stan="komunikat">
+          {komunikat}
+        </p>
+      ) : null}
+      {blad ? (
+        <p className="stan stan--blad" role="alert" data-stan="blad">
+          {blad}
+        </p>
+      ) : null}
+
+      {tokenPotwierdzenia ? (
+        <section
+          className="kino-panel kino-panel--czytanie stos"
+          data-kino-panel
+          aria-labelledby="tytul-potwierdzenia"
+        >
+          <h2 id="tytul-potwierdzenia">Potwierdzenie adresu e-mail</h2>
+          {/* adres z treści linku (recenzja „Moje konto”, R5): widać, które konto jest
+              potwierdzane, zanim cokolwiek się zmieni */}
+          {adresPotwierdzenia ? (
+            <p data-testid="potwierdzany-adres">
+              Adres: <strong>{adresPotwierdzenia}</strong>
+            </p>
+          ) : null}
+          <p className="drugorzedny">
+            Przycisk poniżej kończy potwierdzenie adresu z wiadomości (link jest ważny godzinę). Po
+            potwierdzeniu logowanie odbywa się adresem i hasłem.
           </p>
-        ) : null}
-        {parametry.blad ? (
-          <p className="stan stan--blad" role="alert" data-stan="blad">
-            Logowanie się nie udało; ponowna próba jest możliwa od razu.
-          </p>
-        ) : null}
-        {!dostepne ? (
+          <FormularzKonta
+            akcja={potwierdzEmail}
+            etykieta="Potwierdzenie adresu e-mail"
+            przycisk="Potwierdź adres e-mail"
+            glowny
+            testId="potwierdzenie-adresu"
+          >
+            <input type="hidden" name="token" value={tokenPotwierdzenia} />
+          </FormularzKonta>
+        </section>
+      ) : null}
+
+      {tokenHasla ? (
+        <section
+          className="kino-panel kino-panel--czytanie stos"
+          data-kino-panel
+          aria-labelledby="tytul-nowego-hasla"
+        >
+          <h2 id="tytul-nowego-hasla">Ustawienie nowego hasła</h2>
+          <FormularzKonta
+            akcja={ustawNoweHaslo}
+            etykieta="Ustawienie nowego hasła"
+            przycisk="Ustaw nowe hasło"
+            glowny
+            testId="nowe-haslo"
+          >
+            <input type="hidden" name="token" value={tokenHasla} />
+            <Pole
+              formularz="nowe"
+              nazwa="haslo"
+              etykieta="Nowe hasło"
+              typ="password"
+              autouzupelnianie="new-password"
+              min={HASLO_MIN}
+              maks={HASLO_MAX}
+              opis={OPIS_HASLA}
+            />
+            <Pole
+              formularz="nowe"
+              nazwa="haslo-powtorzone"
+              etykieta="Nowe hasło jeszcze raz"
+              typ="password"
+              autouzupelnianie="new-password"
+              min={HASLO_MIN}
+              maks={HASLO_MAX}
+            />
+          </FormularzKonta>
+        </section>
+      ) : null}
+
+      {!dostepne ? (
+        <section
+          className="kino-panel kino-panel--czytanie stos"
+          data-kino-panel
+          aria-labelledby="tytul-wejscia"
+        >
+          <h2 id="tytul-wejscia">Logowanie</h2>
           <div className="stos-maly" data-stan="logowanie-wylaczone">
             <button type="button" className="przycisk" disabled aria-describedby="powod-wylaczenia">
               Zaloguj przez Google
             </button>
             <p id="powod-wylaczenia" className="drugorzedny">
-              Logowanie jest wyłączone na tym serwerze (brak konfiguracji klienta Google).
+              Logowanie jest wyłączone na tym serwerze (brak konfiguracji klienta Google i poczty).
             </p>
           </div>
-        ) : uzytkownik === null ? (
-          <form action={zaloguj} data-stan="gosc">
-            <button type="submit" className="przycisk przycisk--glowny">
-              Zaloguj przez Google
-            </button>
-          </form>
-        ) : (
-          <div className="stos" data-stan="zalogowany">
-            <dl className="dane-konta">
-              <dt>Nazwa</dt>
-              <dd>{uzytkownik.nazwa}</dd>
-              <dt>E-mail</dt>
-              <dd>{uzytkownik.email}</dd>
-            </dl>
-            <form action={wyloguj}>
-              <button type="submit" className="przycisk">
-                Wyloguj
-              </button>
-            </form>
-            <div className="kino-strefa-usuwania">
-              <UsunKonto />
+        </section>
+      ) : konto === null ? (
+        tokenHasla ? null : (
+          <section
+            className="kino-panel kino-panel--czytanie stos"
+            data-kino-panel
+            aria-labelledby="tytul-wejscia"
+          >
+            <h2 id="tytul-wejscia">{WIDOKI.find((w) => w.klucz === widok)?.nazwa}</h2>
+            <div className="stos" data-stan="gosc">
+              {email ? (
+                <nav className="rzad" aria-label="Dostęp do konta">
+                  {WIDOKI.map((w) => (
+                    <Link
+                      key={w.klucz}
+                      href={w.adres}
+                      className="przycisk przycisk--maly"
+                      aria-current={w.klucz === widok ? "true" : undefined}
+                    >
+                      {w.nazwa}
+                    </Link>
+                  ))}
+                </nav>
+              ) : null}
+              {email && widok === "logowanie" ? (
+                <FormularzKonta
+                  akcja={zalogujEmailem}
+                  etykieta="Logowanie e-mailem"
+                  przycisk="Zaloguj"
+                  glowny
+                  testId="logowanie-email"
+                >
+                  <Pole
+                    formularz="logowanie"
+                    nazwa="email"
+                    etykieta="Adres e-mail"
+                    typ="email"
+                    autouzupelnianie="email"
+                    maks={254}
+                  />
+                  <Pole
+                    formularz="logowanie"
+                    nazwa="haslo"
+                    etykieta="Hasło"
+                    typ="password"
+                    autouzupelnianie="current-password"
+                    maks={HASLO_MAX}
+                  />
+                </FormularzKonta>
+              ) : null}
+              {email && widok === "rejestracja" ? (
+                <FormularzKonta
+                  akcja={zarejestruj}
+                  etykieta="Zakładanie konta"
+                  przycisk="Załóż konto"
+                  glowny
+                  testId="rejestracja"
+                >
+                  <Pole
+                    formularz="rejestracja"
+                    nazwa="nazwa"
+                    etykieta="Nazwa (widoczna tylko na koncie)"
+                    autouzupelnianie="name"
+                    maks={100}
+                  />
+                  <Pole
+                    formularz="rejestracja"
+                    nazwa="email"
+                    etykieta="Adres e-mail"
+                    typ="email"
+                    autouzupelnianie="email"
+                    maks={254}
+                  />
+                  <Pole
+                    formularz="rejestracja"
+                    nazwa="haslo"
+                    etykieta="Hasło"
+                    typ="password"
+                    autouzupelnianie="new-password"
+                    min={HASLO_MIN}
+                    maks={HASLO_MAX}
+                    opis={OPIS_HASLA}
+                  />
+                  <Pole
+                    formularz="rejestracja"
+                    nazwa="haslo-powtorzone"
+                    etykieta="Hasło jeszcze raz"
+                    typ="password"
+                    autouzupelnianie="new-password"
+                    min={HASLO_MIN}
+                    maks={HASLO_MAX}
+                  />
+                  <p className="drugorzedny">
+                    Logowanie jest możliwe po potwierdzeniu adresu linkiem z wiadomości.
+                  </p>
+                </FormularzKonta>
+              ) : null}
+              {email && widok === "reset" ? (
+                <FormularzKonta
+                  akcja={zamowNoweHaslo}
+                  etykieta="Zamówienie linku do nowego hasła"
+                  przycisk="Wyślij link"
+                  glowny
+                  testId="reset-hasla"
+                >
+                  <p className="drugorzedny">
+                    Link do ustawienia nowego hasła trafia na adres konta; działa także dla kont
+                    założonych przez Google (ustawia pierwsze hasło).
+                  </p>
+                  <Pole
+                    formularz="reset"
+                    nazwa="email"
+                    etykieta="Adres e-mail"
+                    typ="email"
+                    autouzupelnianie="email"
+                    maks={254}
+                  />
+                </FormularzKonta>
+              ) : null}
+              {!email ? (
+                <p className="drugorzedny" data-stan="email-wylaczony">
+                  Rejestracja i logowanie e-mailem są wyłączone na tym serwerze (brak konfiguracji
+                  poczty).
+                </p>
+              ) : null}
+              {google && widok !== "reset" ? (
+                <form action={zaloguj} className="stos-maly kino-strefa-usuwania">
+                  {email ? <p className="drugorzedny">Albo bez hasła, kontem Google:</p> : null}
+                  <button
+                    type="submit"
+                    className={email ? "przycisk" : "przycisk przycisk--glowny"}
+                  >
+                    Zaloguj przez Google
+                  </button>
+                </form>
+              ) : null}
             </div>
-          </div>
-        )}
-      </section>
+          </section>
+        )
+      ) : (
+        <div className="stos" data-stan="zalogowany">
+          <section
+            className="kino-panel kino-panel--czytanie stos"
+            data-kino-panel
+            aria-labelledby="tytul-sekcji"
+          >
+            <div className="rzad rzad--miedzy">
+              <h2 id="tytul-sekcji">{SEKCJE.find((s) => s.klucz === sekcja)?.nazwa}</h2>
+              <form action={wyloguj}>
+                <button type="submit" className="przycisk">
+                  Wyloguj
+                </button>
+              </form>
+            </div>
+            <nav className="rzad" aria-label="Sekcje konta">
+              {SEKCJE.map((s) => (
+                <Link
+                  key={s.klucz}
+                  href={s.klucz === "profil" ? "/konto" : `/konto?sekcja=${s.klucz}`}
+                  className="przycisk przycisk--maly"
+                  aria-current={s.klucz === sekcja ? "true" : undefined}
+                >
+                  {s.nazwa}
+                </Link>
+              ))}
+            </nav>
+            {sekcja === "profil" ? (
+              <SekcjaProfil konto={konto} strefa={strefa} email={email} />
+            ) : sekcja === "bezpieczenstwo" ? (
+              <SekcjaBezpieczenstwo konto={konto} strefa={strefa} email={email} google={google} />
+            ) : (
+              <SekcjaDane strefa={strefa} />
+            )}
+          </section>
+        </div>
+      )}
       <MiejsceSceny miejsce="konto" dane={{ ryzyko: null, stozek: null, czasDanych }} />
     </div>
   );
