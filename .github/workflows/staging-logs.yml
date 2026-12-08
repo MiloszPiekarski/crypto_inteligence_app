@@ -1,0 +1,61 @@
+# staging-logs: wybrane linie logów workera i api ze staging (diagnoza bez logowania na serwer).
+# Dodany 08.12.2026, gdy żadne aktywo nie miało narracji (404 „Brak aktualnej narracji”), choć
+# oceny powstawały co godzinę; bez logów przyczyny nie dało się potwierdzić (lekcje).
+#   1. Tailscale (OIDC, tag goatcash-ci: tylko tcp:22) i klucz wdrożeń, jak agents-report.yml;
+#   2. stałe polecenie zdalne: `docker compose logs` usług worker i api z ostatnich 24 h,
+#      tylko linie o narracjach i warstwie LLM (z kontekstem śladu wyjątku); nic nie zmienia
+#      na serwerze, bez bazy, sops i sekretów aplikacji;
+#   3. wynik w logu joba i w zakładce Summary.
+# Tylko ręcznie, bez wejść; środowisko `staging` (tylko main). Pytań czatu nie logujemy
+# (ADR-0009), więc filtr nie wyciąga treści od użytkowników.
+# Statyczne wymagania: scripts/tests/test_workflows.py.
+name: staging-logs
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: staging-logs
+  cancel-in-progress: false
+
+jobs:
+  staging-logs:
+    name: staging-logs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: staging
+    permissions:
+      id-token: write # Tailscale OIDC
+    steps:
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:goatcash-ci
+          use-cache: "false"
+          ping: goatcash-staging
+      - name: klucz SSH wdrożeń
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf 'Host goatcash-*\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ServerAliveInterval 60\n' > ~/.ssh/config
+      - name: logi narracji i warstwy LLM (worker, api; 24 h)
+        run: |
+          # Polecenie zdalne jest stałe (bez rozwijania zmiennych runnera).
+          ssh goatcash-staging \
+            'cd /srv/goatcash/compose && docker compose logs --no-color --since 24h worker api 2>&1 | grep -E -A12 "narracj|worker: (start|narracje)|goatcash\.llm" | tail -n 400' \
+            | tee "$RUNNER_TEMP/logi.txt"
+      - name: logi w zakładce Summary
+        if: always()
+        run: |
+          {
+            echo "## Logi narracji (worker, api; 24 h)"
+            echo '```'
+            cat "$RUNNER_TEMP/logi.txt" 2>/dev/null || echo "brak logów"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

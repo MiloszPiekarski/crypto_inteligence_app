@@ -21,7 +21,7 @@ export default async function KontoKino({ searchParams }: Props) {
     czasDanychSceny(),
   ]);
   return (
-    <div className="kino-tresc">
+    <div className="kino-tresc kino-tresc--czytanie">
       <header className="kino-tytul">
         <p className="kino-kicker">Logowanie · Konto</p>
         <h1 className="kino-h1" id="tytul-konta">
