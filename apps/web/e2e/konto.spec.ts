@@ -7,6 +7,7 @@ import {
   ATRAPA,
   expect,
   gotowyWidok,
+  kliknijGoogle,
   OIDC,
   scenariusz,
   test,
@@ -432,7 +433,7 @@ test("Google: konto e-mailowe łączy się z Google i odłącza; konto Google us
   // logowanie przez Google prowadzi do tego samego konta
   await page.getByRole("button", { name: "Wyloguj" }).click();
   await page.goto("/konto");
-  await page.getByRole("button", { name: "Zaloguj przez Google" }).click();
+  await kliknijGoogle(page);
   await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator(".dane-konta")).toContainText(kto.email);
   await page.goto("/konto?sekcja=bezpieczenstwo");
@@ -486,7 +487,7 @@ test("Google na adres niepotwierdzonego konta e-mailowego: bez przejęcia, komun
     body: JSON.stringify({ sub, email: kto.email, name: "Właściciel" }),
   });
   await page.goto("/konto");
-  await page.getByRole("button", { name: "Zaloguj przez Google" }).click();
+  await kliknijGoogle(page);
   await expect(page).toHaveURL(/error=account_not_linked/, { timeout: 20_000 });
   await gotowyWidok(page);
   await expect(page.locator('[data-stan="blad"]')).toContainText("nie jest połączone z Google");
@@ -506,7 +507,7 @@ test("Google na adres niepotwierdzonego konta e-mailowego: bez przejęcia, komun
   await zalogujEmailem(page, kto.email, HASLO);
   await expect(page.locator('[data-stan="blad"]')).toContainText("Nieprawidłowy");
   await page.goto("/konto");
-  await page.getByRole("button", { name: "Zaloguj przez Google" }).click();
+  await kliknijGoogle(page);
   await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator(".dane-konta")).toContainText("(potwierdzony)");
 });

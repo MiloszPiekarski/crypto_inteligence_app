@@ -365,17 +365,10 @@ export const BEZ_LOGOWANIA = "http://127.0.0.1:3211";
 export type Osoba = { sub: string; email: string; name: string };
 export const KOZA: Osoba = { sub: "1001", email: "koza.testowa@example.com", name: "Koza Testowa" };
 
-/** Logowanie przez atrapę dostawcy OIDC (G6p2): osoba „wybrana w Google”, przycisk na
- * stronie Konto, powrót na /konto z sesją. */
-export async function zaloguj(page: Page, kto: Osoba = KOZA): Promise<void> {
-  const odp = await fetch(`${OIDC}/__uzytkownik`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(kto),
-  });
-  expect(odp.status).toBe(200);
-  await page.goto("/konto");
-  await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
+/** Kliknięcie „Zaloguj przez Google” na /konto i powrót z atrapy OIDC (pełne wczytanie strony
+ * przez przekierowania) aż do odsłonięcia treści: każde logowanie Google w e2e przez tę
+ * funkcję (G12p2 na PR #254: asercja po samym kliknięciu trafiła w ukrytą kopię widoku). */
+export async function kliknijGoogle(page: Page): Promise<void> {
   // znacznik starego dokumentu: przed kliknięciem i tuż po nim adres to nadal /konto, a stan
   // „load” i `gotowyWidok` są spełnione na starej stronie, więc same nie czekają na powrót
   // z OIDC (G6p2 na PR #245: asercja trafiła w nową stronę w trakcie wczytywania)
@@ -400,8 +393,22 @@ export async function zaloguj(page: Page, kto: Osoba = KOZA): Promise<void> {
   // powrót z logowania to pełne wczytanie strony (przekierowania OIDC), nie `page.goto`:
   // przed asercjami czekamy na odsłonięcie treści, bo do tego czasu `[data-stan]` jest
   // w DOM dwa razy (ukryta kopia React; tryb ścisły lokatora padał w CI, PR #242)
-  await expect(page).toHaveURL(/\/konto$/);
   await gotowyWidok(page);
+}
+
+/** Logowanie przez atrapę dostawcy OIDC (G6p2): osoba „wybrana w Google”, przycisk na
+ * stronie Konto, powrót na /konto z sesją. */
+export async function zaloguj(page: Page, kto: Osoba = KOZA): Promise<void> {
+  const odp = await fetch(`${OIDC}/__uzytkownik`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(kto),
+  });
+  expect(odp.status).toBe(200);
+  await page.goto("/konto");
+  await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
+  await kliknijGoogle(page);
+  await expect(page).toHaveURL(/\/konto$/);
   await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
   await expect(page.getByText(kto.email)).toBeVisible();
 }
