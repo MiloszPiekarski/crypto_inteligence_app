@@ -791,12 +791,13 @@ def test_deploy_smoke_rejects_cloudflare_script_in_panel_html() -> None:
     assert names.index(str(step["run"])) == smoke + 1
 
 
-def test_gate_timeout_has_margin_for_g1_on_macos() -> None:
+def test_gate_timeout_has_margin_for_g1() -> None:
     """Drugi audyt E12b, U12: G1 na macOS trwał do 23 min przy limicie 30 (zapas 23%), więc
-    temu jobowi 45 min; pozostałe bramki zostają przy 30 min."""
+    temu jobowi 45 min. 08.12.2026 G1 na ubuntu: na main do 29 min, na #251 przerwany po
+    30 min, więc też 45 min. Pozostałe bramki zostają przy 30 min."""
     jobs = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])
     gate = jobs["gate"]
-    expr = "${{ (matrix.gate == '1' && startsWith(matrix.os, 'macos')) && 45 || 30 }}"
+    expr = "${{ matrix.gate == '1' && 45 || 30 }}"
     assert gate["timeout-minutes"] == expr
     matrix = cast(dict[str, object], cast(dict[str, object], gate["strategy"])["matrix"])
     assert "1" in cast(list[str], matrix["gate"])

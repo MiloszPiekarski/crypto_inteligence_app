@@ -845,3 +845,7 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   u powracającego użytkownika, a pierwszą wizytę (także na 404) sprawdzają osobne testy.
   Zmiana, która dodaje odświeżenie albo przeładowanie po wczytaniu strony, wymaga testu
   „ile razy strona się wczytuje” na stronie zwykłej i na 404.
+- #251: bramka G1 na ubuntu przerwana po 30 min w kroku pytest (`cancelled`, nie błąd testu).
+  Na `main` ten job trwał w 8 ostatnich przebiegach 18–29 min, czyli już wtedy bez zapasu
+  (lekcja E11: ok. 25%); limit 45 min miał tylko G1 na macOS → G1 na obu systemach 45 min.
+  Czas jobów porównujemy z limitem na każdym systemie, a nie tylko tam, gdzie raz padł.
