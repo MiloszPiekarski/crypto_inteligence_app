@@ -796,10 +796,14 @@ def _gates_needing_browser() -> set[str]:
 def test_gate_jobs_install_chromium_for_every_playwright_gate(job_id: str) -> None:
     """Bramka z testami Playwright w macierzy joba musi mieć krok instalacji Chromium; po
     przeniesieniu G12p2 i G6p2 z `gate-next` do `gate` warunek kroku został przy `12p`
-    i G12p2 padła na `main` (PR #234, lekcja rozszerzenia 07.12.2026)."""
+    i G12p2 padła na `main` (PR #234, lekcja rozszerzenia 07.12.2026). Joba `gate-next`
+    nie ma, gdy żadna bramka nie jest w toku (po G10p, 08.12.2026); wraca z nowym etapem."""
     needing = _gates_needing_browser()
     assert {"12p", "12p2", "12p3", "6p2"} <= needing, needing  # samokontrola wykrywania
     jobs = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])
+    assert "gate" in jobs, "job `gate` (zaliczone bramki w ci-ok) musi istnieć"
+    if job_id not in jobs:
+        return
     job = jobs[job_id]
     matrix = cast(dict[str, object], cast(dict[str, object], job["strategy"])["matrix"])
     gates = {str(g) for g in cast(list[object], matrix["gate"])}

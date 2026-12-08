@@ -5,9 +5,9 @@
 # W CI wyłącznie nagrane odpowiedzi (atrapa dostawcy), bez prawdziwego API. Część staging
 # (jedno uruchomienie ewaluacji na prawdziwym modelu po kluczu właściciela, z raportem kosztu):
 # blok `evidence` niżej, więc bramka przyjmuje WYŁĄCZNIE dowód mixed (jak G8p; recenzja
-# docs/recenzje/rozszerzenie-recenzja-bramek.md, ustalenie 1). `llm-eval.yml` jest do PR C
-# zaślepką, która pada. Cele czatu (D) i generatora (E) są czerwone („NIE ZROBIONE”) do ich
-# PR; cele Narratora i Adwokata działają od PR C.
+# docs/recenzje/rozszerzenie-recenzja-bramek.md, ustalenie 1). Zaliczona 08.12.2026 (dowód
+# mixed: ci na main i przebieg `llm-eval`, docs/gates/G10p.md); od tego dnia w macierzy joba
+# `gate` (w ci-ok), job gate-next usunięty.
 gate: G10p
 stage: E10
 criteria: >-

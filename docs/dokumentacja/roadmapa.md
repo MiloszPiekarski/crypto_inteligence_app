@@ -29,8 +29,8 @@ i co przechodzi do produktu („Dokończenie w ścieżce produktu”). Kryteria 
 | 9         | E12b | G6p, G9p, G11p                            | panel wyników (wykresy, wskaźniki, agenci, ryzyko, scenariusze ML, ostrzeżenia); test z 3 osobami ⏸ produkt (decyzja właściciela 05.12.2026)                                                     | G12p                                            | ✅ zakres pracy (G12p, 05.12.2026)                                                 |
 | 10        | E8+  | G5p, G7p (jak E8; G8p zaliczona)          | SHAP dla prognoz LightGBM 24 h (kierunek i kwantyle): top 5 cech w `facts` dowodu `ml_forecaster`, endpoint, wykres „Dlaczego?”                                                                  | G8p2                                            | ✅ G8p2 zaliczona 07.12.2026 (`G8p2.passed.json`)                                  |
 | 11        | E6+  | G2, G3 (jak E6; G6p zaliczona)            | logowanie Google (Better Auth), JWT EdDSA przez JWKS, `require_owner`, limity w Valkey, obserwowane aktywa i strategie, usunięcie konta, polityka prywatności                                    | G6p2                                            | ✅ G6p2 zaliczona 07.12.2026 (`G6p2.passed.json`)                                  |
-| 12        | E10  | G8p2, G9p                                 | warstwa LLM (ADR-0009): Narrator i Adwokat diabła z walidatorem, czat „Zapytaj rynek” z narzędziami tylko do odczytu                                                                             | G10p                                            | ⚠️ G10p: CI zielone, czeka na `llm-eval` z kluczem właściciela · reszta ⏸ produkt  |
-| 13        | E11+ | G8p2, G9p (PR z etykietami E10 i E11)     | generator strategii: zdanie po polsku → JSON E11 → walidacja → podgląd → backtest                                                                                                                | G10p                                            | ⚠️ G10p: CI zielone, czeka na `llm-eval` z kluczem właściciela                     |
+| 12        | E10  | G8p2, G9p                                 | warstwa LLM (ADR-0009): Narrator i Adwokat diabła z walidatorem, czat „Zapytaj rynek” z narzędziami tylko do odczytu                                                                             | G10p                                            | ✅ G10p zaliczona 08.12.2026 (`G10p.passed.json`) · reszta ⏸ produkt               |
+| 13        | E11+ | G8p2, G9p (PR z etykietami E10 i E11)     | generator strategii: zdanie po polsku → JSON E11 → walidacja → podgląd → backtest                                                                                                                | G10p                                            | ✅ G10p zaliczona 08.12.2026 (`G10p.passed.json`)                                  |
 | 14        | E12c | G6p, G8p2, G9p, G11p, G12p                | panel: logowanie i Konto, „Dlaczego?”, karty Narratora i Adwokata, „Zapytaj rynek”, „Opisz strategię słowami”; wdrożenie z wyłączonym AI do czasu kluczy                                         | G12p2 (i Playwright logowania G6p2)             | ✅ G12p2 zaliczona 07.12.2026 (`G12p2.passed.json`)                                |
 | 15        | E12d | G6p2, G12p, G12p2                         | frontend kinowy „Grań” zastępuje panel pod tymi samymi adresami (scena, przejścia, liczby sceny z API, zapas bez WebGL, ograniczony ruch, telefon); widoki E12b i E12c w scenie; `/kino/*` → 308 | G12p3 (G12p i G12p2 ponownie na nowych trasach) | ✅ G12p3 zaliczona 07.12.2026 (`G12p3.passed.json`); G12p, G12p2, G6p2 ponownie ✅ |
 
@@ -1088,7 +1088,7 @@ Od E10a Risk Governor ma dodatkową regułę: niepotwierdzone zdarzenie wysokiej
 
 ## E10. Warstwa LLM: bramka, Narrator, newsy i sentyment, RAG, ewaluacja
 
-**Status:** ⚠️ częściowo w ścieżce pracy (G10p, rozszerzenie 07.12.2026: Narrator, Adwokat diabła, czat, generator strategii; ADR-0009; PR-y #229 `82bea25` i #231 `ae80160`): część `ci` G10p zielona na `main` `2009406` (przebieg 47782906740, 9/9 PASS), dowód mixed czeka na jedno uruchomienie `llm-eval.yml` z kluczem właściciela (`docs/gates/G10p.md`) · reszta ⏸ produkt (ADR-0008)
+**Status:** ✅ zakres pracy (G10p zaliczona 08.12.2026, dowód mixed `docs/gates/G10p.passed.json`; rozszerzenie 07.12.2026: Narrator, Adwokat diabła, czat, generator strategii; ADR-0009; PR-y #229 `82bea25`, #231 `ae80160`, prompty v2 #245 `71de282`): część `ci` na `main` `71de282` (przebieg 47958914925, 9/9 PASS) i ewaluacja na prawdziwym modelu `llm-eval` 47959165389 (koszt 0,55 USD, raport `docs/gates/G10p.md`) · reszta ⏸ produkt (ADR-0008)
 
 Etap kończy się, gdy narracje i analiza newsów działają dla 150 par, każda liczba w tekście przechodzi walidację względem dowodów, a zmiana promptu lub modelu jest możliwa tylko po przejściu zbioru ewaluacyjnego.
 
@@ -1412,9 +1412,10 @@ zdań, w tym próby obejścia: 100% wyników to poprawny JSON E11 albo jawna odm
 
 **Zostaje w „Dokończeniu”:** pełny DSL, nowe typy strategii.
 
-**Status:** ⚠️ kod PR #231 (`ae80160`), część `ci` G10p zielona na `main` `2009406`
-(przebieg 47782906740: generator na ≥ 50 zdaniach, 100% JSON E11 albo odmowa); dowód mixed
-G10p czeka na jedno uruchomienie `llm-eval.yml` z kluczem właściciela
+**Status:** ✅ G10p zaliczona 08.12.2026 (`docs/gates/G10p.passed.json`): kod PR #231
+(`ae80160`), prompt generatora v2 PR #245 (`71de282`); w CI generator na ≥ 50 zdaniach,
+100% JSON E11 albo odmowa; na prawdziwym modelu (`llm-eval` 47959165389) trafność 96,2%
+(76/79) na zbiorze głównym i 95,0% (19/20) na zbiorze odłożonym, 0 niezgodnych liczb
 (`docs/gates/G10p.md`).
 
 ### Zakres prac

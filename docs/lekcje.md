@@ -724,6 +724,32 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   ustawiony bez zapasu na kolejkę → limit oczekiwania 60 min, test pilnuje, że limit
   oczekiwania + 10 min na wdrożenie i rollback mieści się w `timeout-minutes` joba; po
   scaleniu sprawdzamy wynik `deploy-staging`, a nie tylko CI.
+- Pierwszy `llm-eval` pokazał tylko „BŁĄD” z liczbą naruszeń, bez treści tekstów, więc
+  poprawka wymagała drugiego płatnego przebiegu → raport ewaluacji na prawdziwym modelu ma
+  od początku diagnostykę (treść odrzuconych tekstów, powód, kroki czatu), bo każdy
+  przebieg kosztuje (PR #243).
+- Prompty v2 stroiłem na zbiorze, na którym potem mierzymy trafność generatora → reguły
+  promptu sprawdzamy na zbiorze odłożonym (HELDOUT, 20 zdań, PR #245) i test pilnuje, że
+  zdania ewaluacji nie trafiają do promptu (`test_prompt_does_not_contain_evaluation_sentences`);
+  zbiór pisany razem z regułami i tak nie jest niezależną próbą, co zapisujemy jako
+  ograniczenie (`docs/gates/G10p.md`).
+- Właściciel usunął sekret z kluczem kilka sekund po `gh workflow run`; przebieg przeszedł,
+  bo job już wystartował, ale job w kolejce nie dostałby sekretu → w runbooku sekret
+  usuwamy dopiero po `completed` (`docs/runbooks/logowanie-i-ai-staging.md`, krok 6).
+- G6p2 na #245 i G12p2 na macOS na `main` `da96bfa`: `zaloguj()` w e2e sprawdzał adres
+  i gotowy widok, zanim przeglądarka zastąpiła stary dokument po powrocie z OIDC, więc
+  lokatory trafiały w stronę sprzed logowania → po kliknięciu, które przeładowuje dokument,
+  czekamy na znacznik nowego dokumentu (zmienna w `window` ustawiona przed kliknięciem
+  znika), dopiero potem na adres i `gotowyWidok`.
+- CI na `main` `71de282` padło na obrazach: `cosign` dostał od `rekor.sigstore.dev`
+  „temporary error … try again in 30 seconds” (przerwa zewnętrzna, nie nasz kod), więc
+  dowód G10p i wdrożenie czekały na ponowne uruchomienie nieudanych jobów → przy błędzie
+  usługi zewnętrznej najpierw sprawdzamy log (komunikat dostawcy), potem jedno ponowne
+  uruchomienie, bez zmian w kodzie i bez wyjątków w skanerach.
+- Dowód mixed wymaga, żeby commit `llm-eval` nie był starszy niż commit części `ci`
+  (`gate_guard.verify_workflow_run`), więc części `ci` nie da się wziąć z nowszego `main`
+  (np. po #244) → przy dowodzie mixed część `ci` bierzemy z przebiegu na tym samym commicie
+  co uruchomienie na staging albo starszym.
 
 ## E12d (frontend kinowy „Grań” zastępuje panel, 07.12.2026)
 

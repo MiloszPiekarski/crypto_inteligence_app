@@ -343,6 +343,15 @@ właściciel doda klucz.
     więc naruszenia „aktywo spoza danych” nie dało się poprawić); pytanie kosztuje nadal
     najwyżej `MAX_TOOL_STEPS + MAX_ATTEMPTS` wywołań (test `test_calls_per_question_are_bounded`).
 
+- **08.12.2026 (zamknięcie G10p; zapis stanu faktycznego, bez zmiany decyzji):**
+  - **(29)** **Kredyty przedpłacone to 5 USD, nie 10 USD** (pkt 2 wdrożenia wyżej i runbook,
+    krok 2): właściciel kupił 5 USD bez automatycznego doładowania. Twardy limit łączny jest
+    przez to niższy od zasady „≤ 10 USD łącznie”, więc zasada nadal obowiązuje. Trzy przebiegi
+    `llm-eval` kosztowały razem 1,51 USD (0,48, 0,48 i 0,55 USD), zostaje ok. 3,49 USD na
+    serwer staging. Trzeci przebieg (47959165389, prompty v2) przeszedł próg 95% na obu
+    zbiorach generatora (96,2% i 95,0%), więc Sonnet z pkt 3 nie był potrzebny; G10p
+    zaliczona dowodem mixed (`docs/gates/G10p.md`).
+
 ## Rozważane alternatywy
 
 | Opcja                                    | Za                                       | Przeciw                                                                              |
