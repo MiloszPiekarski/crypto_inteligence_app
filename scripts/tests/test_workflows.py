@@ -310,6 +310,12 @@ def test_staging_logs_is_manual_and_readonly() -> None:
     steps = cast(list[dict[str, object]], job["steps"])
     remote = next(str(s["run"]) for s in steps if "docker compose logs" in str(s.get("run", "")))
     assert "${{" not in remote
+    # compose bez tagu obrazu kończy się błędem; błąd nie może zniknąć w filtrze grep
+    # (pierwszy przebieg 48066969897: zielony z pustym wynikiem)
+    assert 'GOATCASH_IMAGE_TAG="$(cat .image-tag)" docker compose logs' in remote
+    assert "2>&1 |" not in remote
+    assert 'exit "$s"' in remote
+    assert "set -o pipefail" in remote
     for forbidden in (
         "SOPS_AGE_KEY",
         "psql",
