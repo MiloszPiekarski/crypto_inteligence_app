@@ -56,8 +56,8 @@ trading bot with gradually increasing autonomy.
 > “Zmiany”, ADR-0009): SHAP “why?”, Google sign-in, Narrator and devil's advocate, the
 > “Ask the market” chat and a strategy generator (gates G8p2, G6p2, G10p, G12p2). SHAP
 > “why?”, Google sign-in with the account and the new dashboard views are done (G8p2, G6p2
-> and G12p2 passed 07.12.2026); the staging deployment keeps sign-in and AI off until the
-> owner adds the Google and Anthropic keys (`docs/runbooks/logowanie-i-ai-staging.md`).
+> and G12p2 passed 07.12.2026); since 08.12.2026 the staging deployment has Google sign-in
+> and the AI features on the model enabled (`docs/runbooks/logowanie-i-ai-staging.md`).
 > Since 07.12.2026 the dashboard is the cinematic “Grań” scene (ADR-0010, stage E12d, gate
 > G12p3 passed): the same addresses, data only from the API, a fallback without WebGL,
 > reduced motion and a phone layout; G12p, G12p2 and G6p2 pass again on the new routes.

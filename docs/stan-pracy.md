@@ -136,7 +136,9 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
   OAuth, kredyty Anthropic (faktycznie 5 USD bez automatycznego doładowania, zostaje ok.
   3,49 USD), sekrety w SOPS (#239, `da96bfa`) i uruchomienia `llm-eval.yml` ✅ zrobione
   07–08.12.2026. Klucz Anthropic w sekrecie środowiska `staging` usunięty po przebiegu.
-  Zostaje: sprawdzenie w przeglądarce po wdrożeniu (runbook, krok 5).
+  Wdrożenie `deploy-staging` 47963611854 (`main` `1ae2135`, 08.12.2026): „logowanie
+  Google: włączone”, „funkcje AI na modelu: włączone”, `== wdrożono sha-1ae2135…`.
+  Zostaje: sprawdzenie w przeglądarce (runbook, krok 5).
 - **Wznowienie po przerwie:** sprawdzić `main`, otwarte PR-y i CI, potem następny ⬜ z planu.
 
 ## Gdzie jesteśmy

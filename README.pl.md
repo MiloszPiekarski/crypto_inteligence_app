@@ -56,8 +56,8 @@ bot handlowy w trybach o rosnącej autonomii.
 > (ADR-0008 „Zmiany”, ADR-0009): SHAP „Dlaczego?”, logowanie Google, Narrator i Adwokat
 > diabła, czat „Zapytaj rynek”, generator strategii (bramki G8p2, G6p2, G10p, G12p2). SHAP
 > „Dlaczego?”, logowanie Google z kontem i nowe widoki panelu są gotowe (G8p2, G6p2 i G12p2
-> zaliczone 07.12.2026); wdrożenie na staging ma logowanie i AI wyłączone do czasu kluczy
-> Google i Anthropic właściciela (`docs/runbooks/logowanie-i-ai-staging.md`). Od 07.12.2026
+> zaliczone 07.12.2026); od 08.12.2026 wdrożenie na staging ma włączone logowanie Google
+> i funkcje AI na modelu (`docs/runbooks/logowanie-i-ai-staging.md`). Od 07.12.2026
 > panel jest kinową sceną „Grań” (ADR-0010, etap E12d, bramka G12p3 zaliczona): te same
 > adresy, dane tylko z API, zapas bez WebGL, ograniczony ruch i układ na telefon; G12p,
 > G12p2 i G6p2 przechodzą ponownie na nowych trasach. G10p
