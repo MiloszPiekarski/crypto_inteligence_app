@@ -630,3 +630,92 @@ def test_worker_narrates_assessment_with_worker_account(
     assert linked <= ids
     assert out.counterpoint is not None
     assert {str(e) for e in out.counterpoint.content.evidence} <= ids
+
+
+REPORT_CONNECTIONS = 3  # raporty obok workera tym samym kontem: agents-report 2, ml-report 1
+
+
+def _ping(conn: psycopg.Connection[Any]) -> object:
+    return conn.execute("SELECT 1").fetchone()
+
+
+def _worker_role_connections(db_url: str, expected: int, timeout_s: float = 10) -> int:
+    """Liczba połączeń konta worker; czeka na `expected`, bo backend zamkniętego połączenia
+    znika z `pg_stat_activity` z opóźnieniem (recenzja R2)."""
+    deadline = time.monotonic() + timeout_s
+    while True:
+        rows = _admin(
+            db_url,
+            "SELECT count(*) FROM pg_stat_activity WHERE usename = 'goatcash_worker' "
+            "AND datname = current_database()",
+        )
+        count = int(rows[0][0])
+        if count == expected or time.monotonic() > deadline:
+            return count
+        time.sleep(0.05)
+
+
+# CONNECTION LIMIT wszystkich kont (ensure-api-role.sh, ensure-writer-role.sh): suma musi się
+# zmieścić w max_connections obrazu Postgresa ze staging (ten sam digest co PG_IMAGE).
+ROLE_LIMITS = {"api": 20, "ingest": 10, "worker": 20, "users": 10, "panel": 10}
+
+
+def test_worker_narrates_within_role_connection_limit(
+    loaded: str, agent_params: AgentParams, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lekcje 08.12.2026: na staging każda narracja kończyła się błędem w odczycie dowodów,
+    bo proces worker otwierał 11. połączenie przy `CONNECTION LIMIT 10` konta
+    `goatcash_worker`, a test narracji wyżej nie używał okablowania procesu.
+
+    Prawdziwe okablowanie (`wire_worker`) kontem z prawdziwego `ensure-writer-role.sh`:
+    po otwarciu wszystkich połączeń procesu (także leniwych: status DQ, zapis ocen i trzy
+    połączenia narracji w wątku w tle) narracja powstaje, procesowi wystarcza
+    `WORKER_DB_CONNECTIONS` połączeń, a obok niego mieszczą się raporty tym samym kontem.
+    Leniwe połączenia oceny (status DQ, zapis ocen) test otwiera wprost, tak jak robi to
+    pierwsza ocena w procesie; nowe leniwe połączenie procesu trzeba dopisać tutaj
+    i w `WORKER_DB_CONNECTIONS` (recenzja R3)."""
+    import gc  # noqa: PLC0415
+
+    from goatcash.agents import __main__ as worker_cli  # noqa: PLC0415
+
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)  # szablony, bez Valkey i modelu
+    first, _ = _bounds()
+    t = first - first % DAY + 69 * DAY
+    seed = _worker(loaded, t + H, agent_params, FUSION)  # oceny do narracji (jak test wyżej)
+    for p in PAIRS:
+        seed.on_features_ready(_ready(p, t))
+    assert seed.stats.assessments == len(PAIRS)
+    del seed
+    gc.collect()  # połączenia pomocniczego workera testu zamknięte
+    assert _worker_role_connections(loaded, 0) == 0
+
+    w = worker_cli.wire_worker(ACCOUNT[loaded], "redis://127.0.0.1:1", now_ms=lambda: t + H)
+    try:
+        job = w.agent_worker.assessments
+        assert job.dq_status("BTC", "USDT") == "down"  # leniwe połączenie statusu DQ
+        job.store.db.run(_ping)  # leniwe połączenie zapisu ocen
+        assert w.narrations.submit("BTC")
+        deadline = time.monotonic() + 60
+        while w.narrations.saved + w.narrations.errors == 0 and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert w.narrations.errors == 0
+        assert w.narrations.saved == 2  # narracja i kontrargument (szablony)
+        n = worker_cli.WORKER_DB_CONNECTIONS
+        assert _worker_role_connections(loaded, n) == n
+        limit = _admin(
+            loaded, "SELECT rolconnlimit FROM pg_roles WHERE rolname = 'goatcash_worker'"
+        )[0][0]
+        assert limit == ROLE_LIMITS["worker"]
+        assert limit > worker_cli.WORKER_DB_CONNECTIONS + REPORT_CONNECTIONS
+        ((max_conn, reserved),) = _admin(
+            loaded,
+            "SELECT current_setting('max_connections')::int, "
+            "current_setting('superuser_reserved_connections')::int",
+        )
+        assert sum(ROLE_LIMITS.values()) < max_conn - reserved
+        reports = [_conn(loaded) for _ in range(REPORT_CONNECTIONS)]  # raporty obok workera
+        for conn in reports:
+            assert conn.execute("SELECT 1").fetchone() == (1,)
+            conn.close()
+    finally:
+        w.narrations.close()
