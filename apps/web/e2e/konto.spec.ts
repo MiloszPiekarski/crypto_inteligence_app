@@ -433,6 +433,17 @@ test("Google: konto e-mailowe łączy się z Google i odłącza; konto Google us
   // nowy sposób logowania: wiadomość na adres konta (recenzja R2); drugiego Google nie ma jak dodać
   const info = await wiadomosc(kto.email, /nowy sposób logowania/);
   expect(info.tekst).toContain("dodano sposób logowania: Google");
+  // kopia danych: identyfikator Google i data połączenia, nic więcej z wiersza konta Google
+  // (tokeny Google są w tym wierszu; recenzja K5, R2)
+  const kopia = (await (await page.request.get("/konto/eksport")).json()) as {
+    konto: { logowanie: { konta_google: Record<string, unknown>[] } };
+  };
+  expect(kopia.konto.logowanie.konta_google).toHaveLength(1);
+  expect(Object.keys(kopia.konto.logowanie.konta_google[0] ?? {}).sort()).toEqual([
+    "identyfikator_google",
+    "polaczone",
+  ]);
+  expect(kopia.konto.logowanie.konta_google[0]?.identyfikator_google).toBe(sub);
   await expect(page.getByRole("button", { name: "Połącz z Google" })).toHaveCount(0);
   // logowanie przez Google prowadzi do tego samego konta
   await page.getByRole("button", { name: "Wyloguj" }).click();
@@ -445,11 +456,21 @@ test("Google: konto e-mailowe łączy się z Google i odłącza; konto Google us
   await expect(page.locator('[data-google="brak"]')).toBeVisible();
 
   // konto założone przez Google: bez hasła, z formularzem ustawienia hasła
-  const g = { sub: `g-${randomBytes(4).toString("hex")}`, email: `g.${kto.email}`, name: "G" };
+  const g = {
+    sub: `g-${randomBytes(4).toString("hex")}`,
+    email: `g.${kto.email}`,
+    name: "G",
+    picture: "https://lh3.googleusercontent.com/a/koza-testowa",
+  };
   await page.getByRole("button", { name: "Wyloguj" }).click();
   await zaloguj(page, g);
   await page.goto("/konto?sekcja=bezpieczenstwo");
   await expect(page.getByText("Google to jedyny sposób logowania")).toBeVisible();
+  // zdjęcie z profilu Google trafia do kopii danych (audyt K5)
+  const kopiaG = (await (await page.request.get("/konto/eksport")).json()) as {
+    konto: { zdjecie: string | null };
+  };
+  expect(kopiaG.konto.zdjecie).toBe(g.picture);
   await wyslij(
     page,
     "ustawienie-hasla",

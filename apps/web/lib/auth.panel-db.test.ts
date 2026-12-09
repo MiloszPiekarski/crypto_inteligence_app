@@ -2,7 +2,7 @@
 import { betterAuth } from "better-auth";
 import { makeSignature } from "better-auth/crypto";
 import { expect, it } from "vitest";
-import { opcje } from "@/lib/auth";
+import { opcje, sprzatnij } from "@/lib/auth";
 
 /** G6p2: konto bazy panelu `goatcash_panel` (ensure-writer-role.sh panel) wystarcza Better Auth.
  * Uruchamia go `scripts/auth_schema_drift.py` z adresem Postgresa tym kontem
@@ -97,6 +97,13 @@ it.skipIf(!url)("Better Auth działa kontem goatcash_panel", async () => {
   await a.createSession(user.id);
   await a.deleteUserSessions(user.id);
   expect(await a.listSessions(user.id)).toHaveLength(0);
+  // sprzątanie przy nowej sesji (audyt K5): wygasła sesja znika, idToken wyczyszczony
+  const wygasla = await a.createSession(user.id);
+  await a.updateSession(wygasla.token, { expiresAt: new Date(Date.now() - 60_000) });
+  await a.updateAccount(account.id, { idToken: "jwt" });
+  await sprzatnij(ctx.adapter, user.id, new Date());
+  expect(await a.findSession(wygasla.token)).toBeNull();
+  expect((await a.findAccounts(user.id)).every((k) => !k.idToken)).toBe(true);
   await a.deleteAccount(account.id);
   expect((await a.findAccounts(user.id)).map((k) => k.id)).toEqual([haslo.id]);
   await (o.database as { end: () => Promise<void> }).end();

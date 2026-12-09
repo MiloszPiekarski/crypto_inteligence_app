@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { pobierzKonto, pobierzObserwowane, pobierzStrategie } from "@/lib/api";
 import { auth, DOSTAWCA } from "@/lib/auth";
-import { pobierzKontoPanelu } from "@/lib/konto";
+import { pobierzKontoPanelu, urzadzenie } from "@/lib/konto";
 import { daneDlaApi } from "@/lib/sesja";
 
 // Kopia danych konta („Moje konto” → Dane, ADR-0004 „Zmiany” 08.12.2026): profil, sposoby
@@ -20,15 +20,32 @@ export async function GET(): Promise<Response> {
     return NextResponse.json({ title: "Wymagane zalogowanie" }, { status: 401, headers: NAGLOWKI });
   }
   const ctx = await auth().$context;
-  const [profil, obserwowane, strategie, uzytkownik, konta, sesje] = await Promise.all([
+  let baza: [
+    Awaited<ReturnType<typeof ctx.internalAdapter.findUserById>>,
+    Awaited<ReturnType<typeof ctx.internalAdapter.findAccounts>>,
+    Awaited<ReturnType<typeof ctx.internalAdapter.listSessions>>,
+  ];
+  try {
+    // wszystkie sesje konta, także wygasłe, które jeszcze leżą w bazie (recenzja K5, R1)
+    baza = await Promise.all([
+      ctx.internalAdapter.findUserById(konto.id),
+      ctx.internalAdapter.findAccounts(konto.id),
+      ctx.internalAdapter.listSessions(konto.id, { onlyActiveSessions: false }),
+    ]);
+  } catch {
+    return NextResponse.json(
+      { title: "Kopia danych chwilowo niedostępna", detail: "Baza kont nie odpowiada." },
+      { status: 503, headers: NAGLOWKI },
+    );
+  }
+  const [uzytkownik, konta, sesje] = baza;
+  const [profil, obserwowane, strategie] = await Promise.all([
     pobierzKonto(api),
     pobierzObserwowane(api),
     pobierzStrategie(api),
-    ctx.internalAdapter.findUserById(konto.id),
-    ctx.internalAdapter.findAccounts(konto.id),
-    ctx.internalAdapter.listSessions(konto.id),
   ]);
-  const przegladarka = new Map(sesje.map((s) => [s.id, s.userAgent ?? null]));
+  const teraz = Date.now();
+  const iso = (d: Date | string) => new Date(d).toISOString();
   const wynik = (w: { ok: true; data: unknown } | { ok: false; blad: { title: string } }) =>
     w.ok ? w.data : { blad: w.blad.title };
   const dane = {
@@ -46,16 +63,18 @@ export async function GET(): Promise<Response> {
           .filter((k) => k.providerId === DOSTAWCA)
           .map((k) => ({
             identyfikator_google: k.accountId,
-            polaczone: new Date(k.createdAt).toISOString(),
+            polaczone: iso(k.createdAt),
           })),
       },
-      sesje: konto.sesje.map((s) => ({
-        urzadzenie: s.urzadzenie,
-        przegladarka: przegladarka.get(s.id) ?? null,
-        adres: s.ip,
-        zalogowano: s.od,
-        ostatnio_aktywna: s.ostatnio,
-        biezaca: s.biezaca,
+      sesje: sesje.map((s) => ({
+        urzadzenie: urzadzenie(s.userAgent),
+        przegladarka: s.userAgent ?? null,
+        adres: s.ipAddress ?? null,
+        zalogowano: iso(s.createdAt),
+        ostatnio_aktywna: iso(s.updatedAt),
+        wygasa: iso(s.expiresAt),
+        wygasla: new Date(s.expiresAt).getTime() <= teraz,
+        biezaca: konto.sesje.some((x) => x.biezaca && x.id === s.id),
       })),
     },
     profil: wynik(profil),

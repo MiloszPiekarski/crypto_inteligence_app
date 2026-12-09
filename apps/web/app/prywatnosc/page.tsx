@@ -100,7 +100,10 @@ export default async function Prywatnosc() {
             <tr>
               <td>Sesje: adres IP, opis przeglądarki, czas logowania</td>
               <td>Utrzymanie zalogowania, lista urządzeń w „Moje konto”</td>
-              <td>Do wylogowania albo 7 dni bez użycia</td>
+              <td>
+                Do wylogowania albo 7 dni bez użycia; wygasły wpis znika przy najbliższym logowaniu
+                na serwerze
+              </td>
             </tr>
             <tr>
               <td>Obserwowane aktywa, zapisane strategie</td>
