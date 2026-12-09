@@ -3,7 +3,25 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-08
+**Ostatnia aktualizacja:** 2026-12-09
+
+## Audyt końcowy rozszerzenia 09.12.2026 (w toku)
+
+Zlecenie właściciela 09.12.2026: pełny audyt rozszerzenia 07.12.2026 i naprawa wszystkiego,
+co nie gra (zgoda ogólna: „daje mu zgodę na wszystko w obrębie projektu. niech nie pyta tylko
+robi”; decyzje zapisywane jako „decyzja asystenta, zgoda ogólna właściciela 09.12.2026”).
+Gałęzie `claude/audyt-rozszerzenia-<opis>`, scalanie squash przez API po zielonym CI.
+Macierz, lista ustaleń (L, K, F, D, G) i dziennik napraw:
+`docs/recenzje/rozszerzenie-audyt-koncowy.md`.
+
+- **Wznowienie:** najpierw `main`, otwarte PR-y i CI, potem tabela „Ustalenia i naprawy”
+  w pliku audytu (status ⬜/⏳) i plan niżej.
+- **Plan PR-ów:** (1) #258 poprawki czatu (36) i jeden przebieg `llm-eval` (ok. 0,6 USD;
+  porażka = powrót do wersji 2/1/2 i ⚠️); (2) macierz audytu (ten PR); (3) K1 polityka
+  prywatności; (4) K2 link zmiany adresu (niezależny recenzent); (5) testy K3–K5, F1–F4;
+  (6) dokumentacja K6, K7, D2–D4, L3, L4; (7) odświeżenie dowodów bramek (D1); (8) Dependabot
+  według reguły 14 dni (#240).
+- **Koszt LLM:** ≤ ok. 2,99 USD z 10 (sekcja 3 pliku audytu).
 
 ## Aktualna ścieżka: praca inżynierska (od 26.11.2026, ADR-0008)
 
