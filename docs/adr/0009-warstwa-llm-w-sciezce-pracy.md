@@ -408,6 +408,22 @@ właściciel doda klucz.
     Odrzucone tym razem: badanie horyzontu 7 dni i funding rate
     (właściciel ich nie wybrał). Prawdziwy przebieg `llm-eval` dla v3: koszt w limicie
     z pkt (29), wynik w opisie PR.
+  - **(35) Wynik ewaluacji v3 i powrót do wersji zaliczonych (09.12.2026, wykonanie (34)):**
+    przebieg `llm-eval` 48211440210 z `main` (e7069ad), koszt 0,5738 USD, wynik BŁĄD.
+    Czat v3: udział tekstu modelu 53% (v2 08.12: 69%), 87 odpowiedzi na pytania o dane bez
+    wywołania narzędzia (v2: 34), więc szablon „aktywo spoza danych”; przykład z pełnymi
+    wynikami `historia_ceny` w promptcie najpewniej uczy odpowiadać bez narzędzia.
+    Narrator v3: 2 naruszenia ścisłej kontroli w opublikowanych tekstach, Adwokat v2: 1.
+    Dwa z nich („horyzoncie 1 dnia”, „nachylenie 24-godzinne”) to forma okresu, której
+    ścisła kontrola z (33) nie rozpoznaje (zna tylko „N h”, „N dni”, „N dzień”, „N godz…”),
+    a jej liczbę usuwa z wartości danych; trzecie („ADX(14)”) to znana różnica C8
+    (ścisła kontrola ostrzejsza od walidatora przy nazwie z nawiasem). Generator bez zmian
+    od 08.12: zdania odłożone 16/20 (08.12: 19/20), czyli zmienność modelu przy progu 95%
+    na 20 zdaniach. Zgodnie z (34) `config/models.yaml` wraca do narratora 2, Adwokata 1
+    i czatu 2; kod werdyktu, walidatora i narzędzia `historia_ceny` zostaje (narzędzie jest
+    w liście narzędzi czatu także przy v2). Poprawione wersje (czat bez odpowiedzi z przykładu,
+    ścisła kontrola z odmianą okresów) tylko z nowym przebiegiem `llm-eval`; do tego czasu
+    werdykt kierunku działa w API i panelu, a narracje i czat mówią językiem v2.
 
 ## Rozważane alternatywy
 
