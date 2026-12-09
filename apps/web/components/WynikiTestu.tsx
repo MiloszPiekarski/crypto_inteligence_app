@@ -2,7 +2,7 @@ import { KomunikatOstrzegawczy } from "@/components/KomunikatOstrzegawczy";
 import { KrzywaKapitalu } from "@/components/KrzywaKapitalu";
 import { Podpowiedz } from "@/components/Podpowiedz";
 import { powodWyjscia } from "@/lib/etykiety";
-import { cenaZLiczby, czasTrwania, czasUTC, dataUTC, liczba, procent } from "@/lib/format";
+import { cenaZLiczby, czas, czasTrwania, dzienDanych, liczba, procent } from "@/lib/format";
 import type { Backtest } from "@/lib/typy";
 
 type Metryki = Backtest["result"]["metrics"];
@@ -80,14 +80,14 @@ export function KafelMetryki({
   );
 }
 
-export function WynikiTestu({ wynik }: { wynik: Backtest }) {
+export function WynikiTestu({ wynik, strefa }: { wynik: Backtest; strefa?: string }) {
   const r = wynik.result;
   const b = wynik.benchmark;
   return (
     <div className="stos" data-testid="wyniki-testu">
       <p>
-        {wynik.asset.symbol}/{wynik.quote}, {dataUTC(wynik.coverage.data_start)} –{" "}
-        {dataUTC(wynik.coverage.data_end)}; kapitał początkowy{" "}
+        {wynik.asset.symbol}/{wynik.quote}, {dzienDanych(wynik.coverage.data_start)} –{" "}
+        {dzienDanych(wynik.coverage.data_end)} (dni UTC); kapitał początkowy{" "}
         <span className="liczby">{cenaZLiczby(wynik.initial_capital)}</span>, końcowy{" "}
         <span className="liczby">{cenaZLiczby(r.final_capital)}</span> {wynik.quote} (kup i trzymaj:{" "}
         <span className="liczby">{cenaZLiczby(b.final_capital)}</span>).
@@ -115,8 +115,8 @@ export function WynikiTestu({ wynik }: { wynik: Backtest }) {
             <caption className="tylko-czytnik">Lista transakcji strategii</caption>
             <thead>
               <tr>
-                <th scope="col">Początek (UTC)</th>
-                <th scope="col">Koniec (UTC)</th>
+                <th scope="col">Początek</th>
+                <th scope="col">Koniec</th>
                 <th scope="col" className="do-prawej">
                   Wynik
                 </th>
@@ -126,8 +126,8 @@ export function WynikiTestu({ wynik }: { wynik: Backtest }) {
             <tbody>
               {r.trades.map((t) => (
                 <tr key={t.entry_ts}>
-                  <td>{czasUTC(t.entry_ts)}</td>
-                  <td>{czasUTC(t.exit_ts)}</td>
+                  <td>{czas(t.entry_ts, strefa)}</td>
+                  <td>{czas(t.exit_ts, strefa)}</td>
                   <td
                     className={`do-prawej liczby ${t.trade_return > 0 ? "kierunek-wzrost" : t.trade_return < 0 ? "kierunek-spadek" : "kierunek-neutralny"}`}
                   >

@@ -297,6 +297,40 @@ def test_agents_report_is_manual_readonly_one_off_and_fails_on_criteria() -> Non
         assert forbidden not in text
 
 
+def test_staging_logs_is_manual_and_readonly() -> None:
+    """Diagnoza narracji (08.12.2026): tylko ręcznie, bez wejść, środowisko staging, stałe
+    polecenie zdalne `docker compose logs` z filtrem; nic nie zmienia na serwerze."""
+    text = (WF / "staging-logs.yml").read_text(encoding="utf-8")
+    wf = load_wf("staging-logs.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "staging-logs")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    remote = next(str(s["run"]) for s in steps if "docker compose logs" in str(s.get("run", "")))
+    assert "${{" not in remote
+    # compose bez tagu obrazu kończy się błędem; błąd nie może zniknąć w filtrze grep
+    # (pierwszy przebieg 48066969897: zielony z pustym wynikiem)
+    assert 'GOATCASH_IMAGE_TAG="$(cat .image-tag)" docker compose logs' in remote
+    assert "2>&1 |" not in remote
+    assert 'exit "$s"' in remote
+    assert "set -o pipefail" in remote
+    assert "(Error|Exception|Timeout|Canceled): " in remote  # linia wyjątku poza kontekstem -A12
+    for forbidden in (
+        "SOPS_AGE_KEY",
+        "psql",
+        "deploy.sh",
+        "rsync",
+        "docker compose up",
+        "docker compose run",
+        "restart",
+        "exec",
+        "readonly",
+    ):
+        assert forbidden not in text
+
+
 def test_ml_model_installs_only_pinned_verified_artifact() -> None:
     """E8 (lista „Po G7p”, punkt 6; recenzja G8p): tylko ręcznie, bez wejść. Python,
     zależności i artefakt przebiegu tylko w jobie bez sekretów; job ze środowiskiem staging
@@ -530,6 +564,12 @@ def test_ai_overlay_is_minimal() -> None:
     assert api_env["GOATCASH_REQUIRE_CLIENT_IP"] == "1"  # recenzja logowania panelu, F7
 
 
+def test_mail_overlay_is_minimal() -> None:
+    """„Moje konto” (08.12.2026): klucz Resend tylko dla web, bez nowych sieci (wysyłka przez
+    web-egress z compose.login.yaml)."""
+    assert _overlay("compose.mail.yaml") == {"web": {"env_file": ["./env/mail.env"]}}
+
+
 def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
     deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
     code = "\n".join(ln for ln in deploy.splitlines() if not ln.strip().startswith("#"))
@@ -541,13 +581,22 @@ def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
         "  && has_format env/google.env GOOGLE_CLIENT_SECRET '^GOCSPX-[A-Za-z0-9_-]+$'; then\n"
         "  FILES+=(-f compose.login.yaml)"
     ) in code
+    # poczta konta tylko razem z logowaniem (baza kont i web-egress są w compose.login.yaml)
+    assert (
+        'if [[ " ${FILES[*]} " == *" compose.login.yaml "* ]] \\\n'
+        "  && has_format env/mail.env RESEND_API_KEY '^re_[A-Za-z0-9_]+$' \\\n"
+        "  && has_format env/mail.env GOATCASH_MAIL_FROM "
+    ) in code
+    assert code.index("FILES+=(-f compose.mail.yaml)") > code.index(
+        "FILES+=(-f compose.login.yaml)"
+    )
     assert (
         "if has_format env/llm.env ANTHROPIC_API_KEY '^sk-ant-[A-Za-z0-9_-]+$'; then\n"
         "  FILES+=(-f compose.ai.yaml)"
     ) in code
     # R1: plik lokalny dołączany jawnie (przy -f Compose sam go nie czyta), na końcu
     assert "[ ! -f compose.override.yaml ] || FILES+=(-f compose.override.yaml)" in code
-    assert code.count("FILES+=") == 3
+    assert code.count("FILES+=") == 4
     assert code.index("compose.override.yaml") > code.index("FILES+=(-f compose.ai.yaml)")
     assert 'docker compose "${FILES[@]}"' in code
     # R8: COMPOSE_FILE w .env zapisany zaraz po ustaleniu listy, przed pierwszym `compose`
@@ -757,12 +806,13 @@ def test_deploy_smoke_rejects_cloudflare_script_in_panel_html() -> None:
     assert names.index(str(step["run"])) == smoke + 1
 
 
-def test_gate_timeout_has_margin_for_g1_on_macos() -> None:
+def test_gate_timeout_has_margin_for_g1() -> None:
     """Drugi audyt E12b, U12: G1 na macOS trwał do 23 min przy limicie 30 (zapas 23%), więc
-    temu jobowi 45 min; pozostałe bramki zostają przy 30 min."""
+    temu jobowi 45 min. 08.12.2026 G1 na ubuntu: na main do 29 min, na #251 przerwany po
+    30 min, więc też 45 min. Pozostałe bramki zostają przy 30 min."""
     jobs = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])
     gate = jobs["gate"]
-    expr = "${{ (matrix.gate == '1' && startsWith(matrix.os, 'macos')) && 45 || 30 }}"
+    expr = "${{ matrix.gate == '1' && 45 || 30 }}"
     assert gate["timeout-minutes"] == expr
     matrix = cast(dict[str, object], cast(dict[str, object], gate["strategy"])["matrix"])
     assert "1" in cast(list[str], matrix["gate"])

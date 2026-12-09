@@ -8,7 +8,7 @@ from typing import Any
 from llm_data import Case, cases
 from llm_fake import responder
 
-from goatcash.fusion.api import InMemoryAssessmentReader, StoredAssessment
+from goatcash.fusion.api import InMemoryAssessmentReader, StoredAssessment, direction_verdict
 from goatcash.llm.api import (
     BackgroundNarrations,
     Gateway,
@@ -27,8 +27,13 @@ from goatcash.llm.api import (
 T0 = datetime(2026, 12, 7, 8, tzinfo=UTC)
 
 
-def n(aid: str, hour: int, risk: str = "niskie", p: float | None = 0.6) -> Narrated:
-    return Narrated(aid, T0.replace(hour=hour), risk, p)
+def n(
+    aid: str, hour: int, risk: str = "niskie", p: float | None = 0.6, method: str = "fusion"
+) -> Narrated:
+    source = "baseline_freq" if method == "best_agent" else None
+    return Narrated(
+        aid, T0.replace(hour=hour), risk, p, direction=direction_verdict(p, method, source, ())
+    )
 
 
 def test_due_rules() -> None:
@@ -40,10 +45,15 @@ def test_due_rules() -> None:
     assert not due(n("b", 9), last)  # bez zmian
     assert due(n("b", 13), n("a", 9))  # 4 h, choć 13:00 nie jest podzielna przez 4
     assert due(n("b", 9, risk="wysokie"), last)  # zmiana poziomu ryzyka
-    assert due(n("b", 9, p=0.4), last)  # zmiana strony: wzrost → spadek
+    assert due(n("b", 9, p=0.4), last)  # zmiana werdyktu: przewaga wzrostu → spadku
     assert due(n("b", 9, p=None), last)  # brak oceny kierunku
     assert due(n("b", 9, p=0.5), last)  # brak przewagi
-    assert not due(n("b", 9, p=0.55), last)  # ta sama strona
+    assert not due(n("b", 9, p=0.58), last)  # ten sam werdykt
+    # werdykt, nie położenie względem 50% (recenzja werdyktu, R5): 0,56 → 0,54 to zmiana
+    # z przewagi wzrostu na brak przewagi, a punkt odniesienia 0,499 → 0,501 to bez zmiany
+    assert due(n("b", 9, p=0.54), n("a", 8, p=0.56))
+    assert not due(n("b", 9, p=0.501, method="best_agent"), n("a", 8, p=0.499, method="best_agent"))
+    assert not due(n("b", 9, p=0.62, method="best_agent"), n("a", 8, p=0.38, method="best_agent"))
 
 
 def at(case: Case, when: datetime, aid: str, **change: Any) -> StoredAssessment:

@@ -12,7 +12,7 @@ import type { StanTestu } from "@/app/laboratorium/actions";
 import { FormularzStrategii } from "@/components/FormularzStrategii";
 import { type DaneSceny, useScena } from "@/components/kino/kontekst";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
-import { cenaZLiczby, dataUTC } from "@/lib/format";
+import { cenaZLiczby, dzienDanych } from "@/lib/format";
 import { naReliefie, ukladReliefu, wygladz } from "@/lib/kino/uklad";
 import type { Pola } from "@/lib/laboratorium";
 import type { Asset, Backtest } from "@/lib/typy";
@@ -195,8 +195,8 @@ export function StolReliefowy({
         </div>
         {od && do_ ? (
           <p className="kino-relief__daty liczby" aria-hidden="true">
-            <span>{dataUTC(od)}</span>
-            <span>{dataUTC(do_)}</span>
+            <span>{dzienDanych(od)}</span>
+            <span>{dzienDanych(do_)}</span>
           </p>
         ) : null}
       </section>

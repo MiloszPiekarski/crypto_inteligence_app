@@ -44,6 +44,17 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   04.12.2026 asystent pracuje bez przerw, sam scala swoje PR-y, a podpisy commitów są
   wyłączone (`CLAUDE.md`, tryb pkt 2, 3 i 9; ADR-0008, „Zmiany”); właściciel zatwierdza tylko
   koszty, operacje nieodwracalne na prawdziwych zasobach i kroki z jego kluczami lub konsolami.
+- **08.12.2026, prośby właściciela po sprawdzeniu staging:** #251 (narracje w tle, limit
+  G1 45 min), „Moje konto” z rejestracją e-mailem (ADR-0004 „Zmiany” 08.12.2026, roadmapa
+  karta E6 „Zmiana 08.12.2026”): jedna strona `/konto` z widokami logowania, rejestracji,
+  nowego hasła i sekcjami Profil, Bezpieczeństwo, Dane; poczta Resend włączana sekcją `mail`
+  w SOPS (runbook `docs/runbooks/logowanie-i-ai-staging.md`, sekcja 7: konto Resend,
+  domena i rekordy DNS w Cloudflare robi właściciel; cennika Resend asystent nie sprawdził,
+  bo sesja nie ma dostępu do resend.com). #251 i #252 scalone i wdrożone na staging
+  (`462578d`, `deploy-staging` 48129117191); G6p2 i G12p2 zielone na `main` (przebieg
+  48129117242, dowody odświeżone). Do zrobienia: sprawdzenie w przeglądarce próśb właściciela
+  (pole czatu, Czat i Konto na środku, ikona konta, wyszukiwarka, czas z datą; sesja asystenta
+  nie ma dostępu do goatcash.app, tylko do api.goatcash.app) i krok Resend (runbook, sekcja 7).
 - **Dependabot (zgoda właściciela 07.12.2026: „scalaj Dependaboty sam według reguły 2 tygodni”):**
   asystent sam scala PR-y `dependabot[bot]` przez API, gdy wersja docelowa ma co najmniej
   14 dni od wydania (PyPI, npm, tag akcji, Docker Hub dla digestu), po przejrzeniu diffu,
@@ -138,7 +149,25 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
   07–08.12.2026. Klucz Anthropic w sekrecie środowiska `staging` usunięty po przebiegu.
   Wdrożenie `deploy-staging` 47963611854 (`main` `1ae2135`, 08.12.2026): „logowanie
   Google: włączone”, „funkcje AI na modelu: włączone”, `== wdrożono sha-1ae2135…`.
-  Zostaje: sprawdzenie w przeglądarce (runbook, krok 5).
+  Sprawdzenie w przeglądarce (krok 5) 08.12.2026: logowanie i wylogowanie działają;
+  pole czatu i opisu strategii miało niewidoczny (czarny) tekst, a narracji nie było dla
+  żadnego aktywa (404) → poprawka pola i workflow diagnostyczny `staging-logs.yml` (PR 1
+  po zakończeniu ścieżki), potem poprawka narracji. Właściciel zamówił też nowe funkcje
+  (pełne „Moje konto”, rejestracja e-mailem przez Resend, ikona konta w prawym rogu,
+  wyszukiwarka z podpowiedziami, czas w strefie przeglądarki z datą, Czat i Konto na
+  środku strony). Plan (kolejność podana właścicielowi): PR 1 (#247: pole tekstu, Czat
+  i Konto na środku, `staging-logs.yml`) → poprawka narracji → PR 2 (nagłówek: czas
+  w strefie przeglądarki z datą, ikona „Moje konto”, wyszukiwarka z podpowiedziami; decyzje
+  w ADR-0010 „Zmiany” i roadmapie E12 D19) → PR 3 (pełne „Moje konto” z rejestracją
+  e-mailem, Resend na darmowym planie, niezależny recenzent).
+  Zmiana kolejności (decyzja asystenta, zgoda ogólna właściciela 07.12.2026): PR 2 (#249)
+  scalony przed poprawką narracji, bo gotowa praca czekała na jedynej gałęzi sesji, a do
+  potwierdzenia przyczyny narracji trzeba było poszerzyć filtr `staging-logs.yml` (#250,
+  razem z poprawką e2e po #249: pierwsze wejście na 404 przeładowuje stronę raz). Przyczyna
+  braku narracji potwierdzona w logach: limit połączeń konta `goatcash_worker` (10, a proces
+  z narracjami potrzebuje 11); poprawka: limit 20, okablowanie `wire_worker` z testem bazy,
+  recenzja w `docs/recenzje/rozszerzenie-recenzja-limitu-polaczen-workera.md`. Po wdrożeniu:
+  sprawdzić `GET /v1/assets/<BTC>/narrative` po pierwszej pełnej godzinie.
 - **Wznowienie po przerwie:** sprawdzić `main`, otwarte PR-y i CI, potem następny ⬜ z planu.
 
 ## Gdzie jesteśmy

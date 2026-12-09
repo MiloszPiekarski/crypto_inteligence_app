@@ -3,11 +3,14 @@ import {
   BRAK_LICZBY,
   cena,
   cenaZLiczby,
+  czas,
   czasTrwania,
-  czasUTC,
-  dataUTC,
-  godzinaUTC,
+  data,
+  dzienDanych,
+  etykietaOsi,
+  godzina,
   liczba,
+  nazwaStrefy,
   procent,
   szansa,
   wolumen,
@@ -129,17 +132,42 @@ describe("zmiana procentowa", () => {
   });
 });
 
-describe("czas zawsze w UTC", () => {
-  it("nie zależy od strefy przeglądarki", () => {
-    expect(czasUTC("2026-12-05T11:00:00Z")).toBe("05.12.2026, 11:00 UTC");
-    expect(czasUTC("2026-12-31T23:30:00+02:00")).toBe("31.12.2026, 21:30 UTC");
-    expect(czasUTC("2026-01-01T00:00:00Z")).toBe("01.01.2026, 00:00 UTC");
-    expect(dataUTC("2026-12-05T23:59:59Z")).toBe("05.12.2026");
-    expect(godzinaUTC("2026-12-05T09:05:00Z")).toBe("09:05 UTC");
+describe("czas w strefie użytkownika (decyzja właściciela 08.12.2026)", () => {
+  it("bez strefy: UTC (serwer bez ciasteczka)", () => {
+    expect(czas("2026-12-05T11:00:00Z")).toBe("05.12.2026, 11:00 UTC");
+    expect(czas("2026-12-31T23:30:00+02:00")).toBe("31.12.2026, 21:30 UTC");
+    expect(czas("2026-01-01T00:00:00Z")).toBe("01.01.2026, 00:00 UTC");
+    expect(data("2026-12-05T23:59:59Z")).toBe("05.12.2026");
+    expect(godzina("2026-12-05T09:05:00Z")).toBe("09:05 UTC");
+  });
+  it("Polska: czas zimowy i letni, z przejściem przez północ i koniec roku", () => {
+    expect(czas("2026-12-05T11:00:00Z", "Europe/Warsaw")).toBe("05.12.2026, 12:00 CET");
+    expect(czas("2026-07-05T11:00:00Z", "Europe/Warsaw")).toBe("05.07.2026, 13:00 CEST");
+    expect(czas("2026-12-31T23:30:00Z", "Europe/Warsaw")).toBe("01.01.2027, 00:30 CET");
+    expect(data("2026-12-31T23:30:00Z", "Europe/Warsaw")).toBe("01.01.2027");
+    expect(godzina("2026-12-05T23:05:00Z", "Europe/Warsaw")).toBe("00:05 CET");
+  });
+  it("strefa na zachód od UTC cofa datę", () => {
+    expect(czas("2026-12-05T03:00:00Z", "America/Los_Angeles")).toBe("04.12.2026, 19:00 GMT-8");
+  });
+  it("zła strefa (np. podmienione ciasteczko) to UTC, nie błąd strony", () => {
+    expect(czas("2026-12-05T11:00:00Z", "Mars/Olympus")).toBe("05.12.2026, 11:00 UTC");
+    expect(czas("2026-12-05T11:00:00Z", "")).toBe("05.12.2026, 11:00 UTC");
+  });
+  it("dzień danych dziennych zostaje dniem UTC w każdej strefie", () => {
+    expect(dzienDanych("2026-12-05T00:00:00Z")).toBe("05.12.2026");
+    expect(data("2026-12-05T00:00:00Z", "America/Los_Angeles")).toBe("04.12.2026");
+  });
+  it("etykieta osi i nazwa strefy", () => {
+    const ms = Date.parse("2026-12-05T11:00:00Z");
+    expect(etykietaOsi(ms, "Europe/Warsaw")).toBe("05.12 12:00");
+    expect(nazwaStrefy(ms, "Europe/Warsaw")).toBe("CET");
+    expect(nazwaStrefy(ms)).toBe("UTC");
   });
   it("niepoprawny czas jest nazwany, nie zgadywany", () => {
-    expect(czasUTC("wczoraj")).toBe("czas nieznany");
-    expect(dataUTC("")).toBe("data nieznana");
+    expect(czas("wczoraj")).toBe("czas nieznany");
+    expect(data("")).toBe("data nieznana");
+    expect(godzina("x", "Europe/Warsaw")).toBe("czas nieznany");
   });
   it("czas trwania", () => {
     expect(czasTrwania(0)).toBe("0 h");

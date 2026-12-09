@@ -34,7 +34,7 @@ test("braki części danych: strona aktywa", async ({ page }) => {
   await page.goto(`/aktywa/${BTC}`);
   await expect(page.getByTestId("agent-historical")).toContainText("Brak aktualnego dowodu");
   await expect(page.getByTestId("agent-historical")).toContainText(
-    /Ostatni dowód: \d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC, wygasł\./,
+    /Ostatni dowód: \d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8, wygasł\./,
   );
   await expect(page.getByTestId("agent-historical")).not.toContainText("71%");
   await expect(page.getByTestId("adnotacja-brak-agenta")).toHaveText(
@@ -47,7 +47,7 @@ test("braki części danych: strona aktywa", async ({ page }) => {
   await expect(page.getByText("Brak scenariuszy dla tego aktywa")).toBeVisible();
   await expect(page.getByTestId("stozek")).toHaveCount(0);
   await expect(page.getByTestId("luki").getByRole("listitem")).toHaveText(
-    /brak danych .+ UTC – .+ UTC \(szary pas na wykresie, brakujące świece: 3\)/,
+    /brak danych .+ GMT-8 – .+ GMT-8 \(szary pas na wykresie, brakujące świece: 3\)/,
   );
   await expect(page.getByTestId("lina-agentow")).not.toContainText("Historyczny");
   await zapiszTekst(page, "stan-braki-aktywo");

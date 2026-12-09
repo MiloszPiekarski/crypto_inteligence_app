@@ -25,6 +25,7 @@ from goatcash.fusion.api import (
     FusionParams,
     Row,
     build_assessment,
+    direction_verdict,
     fresh_evidence,
     load_templates,
     percent,
@@ -311,6 +312,52 @@ def test_coin_flip_hint_on_closed_interval(p: float, near: bool) -> None:
     )
     assert a.p_up == p
     assert ("blisko_rzutu_moneta" in [m.id for m in a.messages]) is near
+
+
+@pytest.mark.parametrize(
+    ("p", "method", "source", "hints", "want"),
+    [
+        (None, "fusion", None, [], None),
+        # reguła awaryjna z punktem odniesienia: brak przewagi przy każdym p_up
+        (0.30, "best_agent", "baseline_freq", ["metoda_czestosc"], "no_edge"),
+        (0.80, "best_agent", "baseline_50", [], "no_edge"),
+        # fuzja bez wag (komunikat `metoda_czestosc`): brak przewagi
+        (0.70, "fusion", None, ["metoda_czestosc"], "no_edge"),
+        # przedział domknięty [45%; 55%]: brak przewagi także przy przewadze agenta
+        (0.45, "fusion", None, [], "no_edge"),
+        (0.55, "best_agent", "trend", [], "no_edge"),
+        (0.5501, "fusion", None, [], "up"),
+        (0.4499, "best_agent", "trend", [], "down"),
+        (0.90, "fusion", None, ["scenariusze"], "up"),
+    ],
+)
+def test_direction_verdict_side_only_with_edge(
+    p: float | None, method: str, source: str | None, hints: list[str], want: str | None
+) -> None:
+    """Decyzja właściciela 09.12.2026: strona tylko z przewagą zmierzoną w walk-forward."""
+    assert direction_verdict(p, method, source, hints) == want
+
+
+@given(p=st.floats(0.0, 1.0), method=st.sampled_from(["fusion", "best_agent"]),
+       source=st.sampled_from([None, "trend", "baseline_freq", "baseline_50"]))  # fmt: skip
+def test_direction_verdict_of_built_assessment_matches_rule(
+    p: float, method: str, source: str | None
+) -> None:
+    """Werdykt oceny zbudowanej przez `build_assessment` = reguła z pól oceny: strona jest
+    zgodna z p_up, a przy regule awaryjnej z `baseline_freq` zawsze `no_edge`."""
+    best = source or "baseline_freq"
+    ev = [e for e in full_evidence(NOW) if e.agent != best]
+    a = assess(
+        [*ev, evidence(best, NOW, p=p)],
+        p=params(method="best_agent", best=best) if method == "best_agent" else None,
+    )
+    got = direction_verdict(a.p_up, a.method, a.source_agent, [m.id for m in a.messages])
+    if a.p_up is None:
+        assert got is None
+    elif (a.method == "best_agent" and best.startswith("baseline_")) or 0.45 <= a.p_up <= 0.55:
+        assert got == "no_edge"
+    else:
+        assert got == ("up" if a.p_up > 0.5 else "down")
 
 
 @pytest.mark.parametrize("bad", [1.5, -0.1, float("nan"), float("inf")])

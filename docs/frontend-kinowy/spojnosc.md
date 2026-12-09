@@ -24,8 +24,9 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
    w `app/layout.tsx`):
    zgłasza się scenie (`<MiejsceSceny miejsce=… dane=… />`), ma tytuł sceny
    (`kino-kicker` „Miejsce · Zakładka”, `h1.kino-h1`, opis `kino-drugorzedny`), a treść
-   trzyma w panelach (`.kino-panel` z `data-kino-panel`). Zakładka jest w nawigacji sceny
-   (`components/kino/Scena.tsx`), a `trasaKina` (`lib/kino/trasy.ts`) zna jej adres.
+   trzyma w panelach (`.kino-panel` z `data-kino-panel`). Zakładka jest w nagłówku sceny
+   (`components/kino/Scena.tsx`; pasek zakładek, a Konto jako ikona „Moje konto” w prawym
+   rogu, decyzja właściciela 08.12.2026), a `trasaKina` (`lib/kino/trasy.ts`) zna jej adres.
 2. **Bez nowych metafor na siłę.** Nowe miejsce w świecie (własne tło, własny kształt
    z cząstek) tylko wtedy, gdy niesie dane z API (jak grań = zmiany 24 h, stożek = kwantyle).
    Pozostałe zakładki (Zapytaj rynek, Konto) stoją na przygaszonym tle Panoramy, same panele.
@@ -52,7 +53,10 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
    Obraz z cząstek tylko z danych API i zawsze z tymi samymi liczbami w tekście lub tabeli.
 9. **Telefon.** 390 px bez przewijania w poziomie; szerokie tabele w przewijanym
    kontenerze; pasek zakładek przewija się do bieżącej zakładki.
-10. **Teksty i dostępność.** Po polsku, bez słów decyzyjnych i trybu rozkazującego poza
+10. **Czas.** Chwile w strefie użytkownika (`czas(iso, strefa)` z `lib/format.ts`;
+    na serwerze `strefaZadania()`, w kliencie `useStrefa()`), dni danych dziennych
+    `dzienDanych` (UTC). Bez stałego „UTC” w nowym widoku (decyzja właściciela 08.12.2026).
+11. **Teksty i dostępność.** Po polsku, bez słów decyzyjnych i trybu rozkazującego poza
     przyciskami i odnośnikami (`scripts/web_text_check.py`); jeden `h1`, fokus na `h1` po
     przejściu, axe bez naruszeń krytycznych i poważnych; baner porady na każdym widoku.
 

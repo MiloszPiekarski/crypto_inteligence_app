@@ -11,16 +11,26 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 import auth_data as ad
-from api_data import assessment_cases, assessments, backtest_data, clock, reader
+from api_data import (
+    NAMES,
+    QUOTE,
+    START_MS,
+    assessment_cases,
+    assessments,
+    backtest_data,
+    clock,
+    reader,
+)
 
 from goatcash.agents.api import InMemoryAnalysisReader
 from goatcash.http_api import auth
 from goatcash.http_api.app import create_app
 from goatcash.http_api.assessment import DISCLAIMER
-from goatcash.http_api.chat import new_chat
+from goatcash.http_api.chat import ApiSources, new_chat
 from goatcash.llm.api import (
     DECLINED_TEXT,
     UNAVAILABLE_TEXT,
@@ -30,9 +40,11 @@ from goatcash.llm.api import (
     ProviderError,
     QueueProvider,
     Request,
+    declined_text,
     load_config,
     text_completion,
 )
+from goatcash.marketdata.api import load_universe
 
 KEYS = ad.Keys("k1")
 A = ad.bearer(ad.token(KEYS, ad.ALICE))
@@ -202,7 +214,10 @@ def test_declined_question_shows_fixed_text() -> None:
     provider = QueueProvider([text_completion(json.dumps(reply))])
     r = client(provider).post("/v1/chat", json={"question": "Czy kupić BTC?"}, headers=A)
     assert r.json()["status"] == "declined"
-    assert r.json()["answer"] == DECLINED_TEXT
+    bases = [a.symbol for a in load_universe().bases]
+    assert r.json()["answer"] == declined_text(bases)
+    assert r.json()["answer"].startswith(DECLINED_TEXT)
+    assert "Obserwowane aktywa: BTC, ETH" in r.json()["answer"]
 
 
 def test_tool_error_does_not_give_500() -> None:
@@ -254,3 +269,17 @@ def test_one_user_cannot_spend_whole_daily_budget() -> None:
     assert statuses[-1] == "unavailable"
     r = c.post("/v1/chat", json=Q, headers=B)
     assert r.json()["status"] == "answered"
+
+
+def test_hourly_reads_only_candles_closed_before_now() -> None:
+    """`historia_ceny` (R8): świece zamknięte do chwili zapytania, rosnąco, pełny limit także
+    przy zegarze w środku danych (świece „z przyszłości” nie zjadają limitu)."""
+    hour = 3_600_000
+    now_ms = START_MS + 3 * 24 * hour + 30 * 60_000  # 30 min po początku świecy dnia 3
+    now = datetime.fromtimestamp(now_ms / 1000, tz=UTC)
+    src = ApiSources(reader(), None, None, now, NAMES, QUOTE)
+    bars = src.hourly("BTC", 24)
+    assert len(bars) == 25  # 24 h zmiany: 25 punktów
+    assert [b.ts_ms for b in bars] == sorted(b.ts_ms for b in bars)
+    assert bars[-1].ts_ms == START_MS + 3 * 24 * hour - hour  # ostatnia zamknięta
+    assert all(b.ts_ms + hour <= now_ms for b in bars)

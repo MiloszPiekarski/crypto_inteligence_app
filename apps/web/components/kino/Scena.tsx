@@ -1,5 +1,4 @@
 "use client";
-import Form from "next/form";
 /**
  * Scena kinowego frontendu (wizja „Grań”, docs/frontend-kinowy/wizja.md): wspólna dla
  * wszystkich zakładek (główny układ `app/layout.tsx`), więc płótno cząstek, tła
@@ -22,9 +21,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Kontekst, type KontekstSceny, type Rejestracja } from "@/components/kino/kontekst";
+import { Wyszukiwarka } from "@/components/kino/Wyszukiwarka";
 import { PrzelacznikAnimacji } from "@/components/PrzelacznikAnimacji";
 import { probkujLogo } from "@/lib/kino/logo";
 import { type Silnik, utworzSilnik } from "@/lib/kino/silnik";
+import type { AktywoSzukane } from "@/lib/kino/szukaj";
 import {
   KOLEJNOSC_MIEJSC,
   kierunekLotu,
@@ -144,7 +145,16 @@ function trybSpokojny(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-export function Scena({ children, stopka }: { children: ReactNode; stopka: ReactNode }) {
+export function Scena({
+  children,
+  stopka,
+  aktywa = [],
+}: {
+  children: ReactNode;
+  stopka: ReactNode;
+  /** lista aktywów do podpowiedzi wyszukiwarki (pusta przy błędzie API: zostaje zwykłe szukanie) */
+  aktywa?: readonly AktywoSzukane[];
+}) {
   const router = useRouter();
   const [obecna, setObecna] = useState<Rejestracja | null>(null);
   const [poIntro, setPoIntro] = useState(false);
@@ -993,25 +1003,9 @@ export function Scena({ children, stopka }: { children: ReactNode; stopka: React
                   <span className="kino-nawigacja__zakladka">Zapytaj rynek</span>
                 </Link>
               </li>
-              <li>
-                <Link href="/konto" aria-current={miejsce === "konto" ? "page" : undefined}>
-                  <span className="kino-nawigacja__miejsce">Logowanie</span>
-                  <span className="kino-nawigacja__zakladka">Konto</span>
-                </Link>
-              </li>
             </ul>
           </nav>
-          <search className="kino-szukaj">
-            <Form action="/" scroll={false}>
-              <label htmlFor="kino-szukaj" className="tylko-czytnik">
-                Szukaj aktywa
-              </label>
-              <input id="kino-szukaj" name="szukaj" type="search" placeholder="Szukaj, np. ETH" />
-              <button type="submit" className="kino-przycisk">
-                Szukaj
-              </button>
-            </Form>
-          </search>
+          <Wyszukiwarka aktywa={aktywa} idz={(href) => sterowanie.current.idz(href)} />
           <div className="kino-animacje">
             <PrzelacznikAnimacji />
           </div>
@@ -1019,6 +1013,20 @@ export function Scena({ children, stopka }: { children: ReactNode; stopka: React
           <p className="kino-czas liczby" data-testid="czas-danych">
             {obecna === null ? "Dane do —" : czasDanych ? `Dane do ${czasDanych}` : "Dane: brak"}
           </p>
+          {/* Moje konto: ikona w prawym rogu nagłówka (prośba właściciela 08.12.2026),
+              jak w innych aplikacjach; nazwa dla czytnika i podpowiedź w `title` */}
+          <Link
+            href="/konto"
+            className="kino-konto"
+            aria-current={miejsce === "konto" ? "page" : undefined}
+            aria-label="Moje konto"
+            title="Moje konto"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" focusable="false">
+              <circle cx="12" cy="8.5" r="3.75" />
+              <path d="M4.5 20c1.2-3.6 4.1-5.5 7.5-5.5s6.3 1.9 7.5 5.5" />
+            </svg>
+          </Link>
         </header>
 
         <div id="kino-tresc" className="kino-widoki" ref={widok}>

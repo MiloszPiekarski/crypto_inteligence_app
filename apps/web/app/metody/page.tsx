@@ -8,7 +8,8 @@ import { WykresBriera, WykresKalibracji } from "@/components/WykresyMetod";
 import { zakresToru } from "@/components/WyscigKoz";
 import { pobierzAgentow, pobierzMetryki, pobierzPrzeglad } from "@/lib/api";
 import { AGENCI, agent, rezim } from "@/lib/etykiety";
-import { godzinaUTC, koniecSwiecy, liczba, procent } from "@/lib/format";
+import { liczba, procent } from "@/lib/format";
+import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import {
   bezRozliczen,
   blokZrodla,
@@ -18,6 +19,7 @@ import {
   type Zrodlo,
 } from "@/lib/metody";
 import { podsumowanie, wiersze as wierszePrzegladu } from "@/lib/przeglad";
+import { strefaZadania } from "@/lib/strefa-serwer";
 import type { AgentMetrics } from "@/lib/typy";
 
 // Stacja kalibracji = Metody i wiarygodność w kinowym frontendzie (wizja „Grań”,
@@ -60,7 +62,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
   const [agenci, przeglad] = await Promise.all([pobierzAgentow(), pobierzPrzeglad()]);
   const wp = przeglad.ok ? wierszePrzegladu(przeglad.data.items, new Date()) : [];
   const ostatniaSwieca = wp.length > 0 ? podsumowanie(wp).ostatniaSwieca : null;
-  const czasDanych = ostatniaSwieca ? godzinaUTC(koniecSwiecy(ostatniaSwieca)) : null;
+  const czasDanych = czasDanychNaglowka(ostatniaSwieca, await strefaZadania());
   if (!agenci.ok) {
     return (
       <div className="kino-tresc">

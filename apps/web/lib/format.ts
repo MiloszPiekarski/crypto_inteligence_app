@@ -126,21 +126,73 @@ export function zmiana(x: number, digits = 2): Zmiana {
   return { kierunek, tekst: `${ZNAK[kierunek]} ${prefiks}${modul}%`, czytnik: slowo };
 }
 
-function dwie(n: number): string {
-  return n.toString().padStart(2, "0");
+/** Strefa domyślna: na serwerze bez ciasteczka strefy (pierwsza wizyta) i w testach. */
+export const STREFA_DOMYSLNA = "UTC";
+
+type Czesci = {
+  dzien: string;
+  miesiac: string;
+  rok: string;
+  godz: string;
+  min: string;
+  strefa: string;
+};
+
+const formaty = new Map<string, Intl.DateTimeFormat>();
+
+/** Części daty w strefie `strefa` (IANA, np. „Europe/Warsaw”); nazwa strefy krótka, po
+ * polsku („CET”, „UTC”, „GMT-8”). Zła strefa = UTC (strefa przychodzi z ciasteczka). */
+function czesci(d: Date, strefa: string): Czesci {
+  let f = formaty.get(strefa);
+  if (!f) {
+    try {
+      f = new Intl.DateTimeFormat("pl-PL", {
+        timeZone: strefa,
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+        timeZoneName: "short",
+      });
+    } catch {
+      return czesci(d, STREFA_DOMYSLNA);
+    }
+    formaty.set(strefa, f);
+  }
+  const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]));
+  return {
+    dzien: p.day ?? "",
+    miesiac: p.month ?? "",
+    rok: p.year ?? "",
+    godz: p.hour ?? "",
+    min: p.minute ?? "",
+    strefa: p.timeZoneName ?? strefa,
+  };
 }
 
-/** Czas zawsze w UTC z podaną strefą: „05.12.2026, 11:00 UTC”. */
-export function czasUTC(iso: string): string {
+/** Chwila w strefie użytkownika z jej nazwą: „08.12.2026, 13:00 CET” (decyzja właściciela
+ * 08.12.2026: czas w strefie przeglądarki, z datą; wcześniej zawsze UTC). */
+export function czas(iso: string, strefa: string = STREFA_DOMYSLNA): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "czas nieznany";
-  return `${dataUTC(iso)}, ${dwie(d.getUTCHours())}:${dwie(d.getUTCMinutes())} UTC`;
+  const c = czesci(d, strefa);
+  return `${c.dzien}.${c.miesiac}.${c.rok}, ${c.godz}:${c.min} ${c.strefa}`;
 }
 
-export function dataUTC(iso: string): string {
+/** Data chwili w strefie użytkownika: „08.12.2026”. */
+export function data(iso: string, strefa: string = STREFA_DOMYSLNA): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "data nieznana";
-  return `${dwie(d.getUTCDate())}.${dwie(d.getUTCMonth() + 1)}.${d.getUTCFullYear()}`;
+  const c = czesci(d, strefa);
+  return `${c.dzien}.${c.miesiac}.${c.rok}`;
+}
+
+/** Dzień danych dziennych (agregat dnia UTC, np. Brier dnia, okres testu): data bez
+ * przeliczania strefy, bo dzień jest identyfikatorem danych, nie chwilą. */
+export function dzienDanych(iso: string): string {
+  return data(iso, STREFA_DOMYSLNA);
 }
 
 /** Koniec świecy o początku `iso` (API podaje czas otwarcia świecy): świeca 15:00 trwa
@@ -151,10 +203,26 @@ export function koniecSwiecy(iso: string, godzin = 1): string {
   return Number.isNaN(t) ? iso : new Date(t + godzin * 3_600_000).toISOString();
 }
 
-export function godzinaUTC(iso: string): string {
+/** Godzina w strefie użytkownika: „13:00 CET”. */
+export function godzina(iso: string, strefa: string = STREFA_DOMYSLNA): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "czas nieznany";
-  return `${dwie(d.getUTCHours())}:${dwie(d.getUTCMinutes())} UTC`;
+  const c = czesci(d, strefa);
+  return `${c.godz}:${c.min} ${c.strefa}`;
+}
+
+/** Krótka etykieta osi czasu wykresu w strefie użytkownika: „08.12 13:00” (nazwa strefy
+ * stoi raz, w opisie wykresu, a nie przy każdej etykiecie). */
+export function etykietaOsi(ms: number, strefa: string = STREFA_DOMYSLNA): string {
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return "";
+  const c = czesci(d, strefa);
+  return `${c.dzien}.${c.miesiac} ${c.godz}:${c.min}`;
+}
+
+/** Sama nazwa strefy („CET”, „GMT-8”, „UTC”) w chwili `ms` (z czasem letnim: „CEST”). */
+export function nazwaStrefy(ms: number, strefa: string = STREFA_DOMYSLNA): string {
+  return czesci(new Date(ms), strefa).strefa;
 }
 
 /** Czas trwania w godzinach słownie: 30 → „1 d 6 h”. */

@@ -377,6 +377,12 @@
   transform: rotateY(180deg);
 }
 
+/* Werdykt „brak przewagi” (09.12.2026): po rzucie żadna strona nie wygrywa, obie strony
+   monety pokazują ■ w kolorze tekstu sceny, a nie ▲ po zakończeniu obrotu. */
+.moneta--rzut .moneta__strona {
+  color: var(--kolor-scena-tekst);
+}
+
 /* Lina agentów */
 .lina {
   --koza-kolor: var(--kolor-scena-zloto);
