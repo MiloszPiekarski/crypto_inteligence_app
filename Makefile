@@ -328,7 +328,7 @@ web-ai-e2e-test: ## [E12c] Playwright nowych widoków w 4 stanach i stanów „M
 	uv run python scripts/web_ai_fixtures.py --check
 	uv run python scripts/web_fixtures_check.py
 	rm -rf apps/web/e2e/.out/teksty
-	$(PLAYWRIGHT) e2e/ai.spec.ts e2e/konto.spec.ts
+	$(PLAYWRIGHT) e2e/ai.spec.ts e2e/konto.spec.ts e2e/stany-konta.spec.ts
 	uv run python scripts/web_text_check.py --ai
 
 web-ai-a11y-test: ## [E12c] axe nowych widoków (G12p2, NF-06)

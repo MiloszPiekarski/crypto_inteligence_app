@@ -69,3 +69,24 @@ test("telefon 390 px: wynik testu na historii i zakładki po zalogowaniu", async
   await expect(page.getByTestId("formularz-generatora")).toHaveAttribute("data-gotowy", "tak");
   await bezPrzewijaniaWPoziomie(page, "laboratorium z generatorem");
 });
+
+// audyt końcowy 09.12.2026 (F3): sekcje „Moje konto” po zalogowaniu i otwarta lista
+// podpowiedzi wyszukiwarki w nagłówku
+test("telefon 390 px: sekcje konta i podpowiedzi wyszukiwarki", async ({ page }) => {
+  await scenariusz("dane");
+  await zaloguj(page);
+  for (const sekcja of ["bezpieczenstwo", "dane"]) {
+    await page.goto(`/konto?sekcja=${sekcja}`);
+    await expect(page.locator(`[data-sekcja="${sekcja}"]`)).toBeVisible();
+    await bezPrzewijaniaWPoziomie(page, `konto, sekcja ${sekcja}`);
+  }
+  await page.goto("/?intro=0");
+  const pole = page.getByRole("combobox", { name: "Szukaj aktywa" });
+  await pole.fill("eth");
+  const lista = page.getByRole("listbox", { name: "Podpowiedzi aktywów" });
+  await expect(lista.getByRole("option")).toHaveText(["ETH Ethereum", "ETC Ethereum Classic"]);
+  await bezPrzewijaniaWPoziomie(page, "podpowiedzi wyszukiwarki");
+  // lista mieści się w oknie (nie wychodzi poza prawy brzeg)
+  const ramka = await lista.boundingBox();
+  expect(ramka && ramka.x >= 0 && ramka.x + ramka.width <= 390).toBe(true);
+});
