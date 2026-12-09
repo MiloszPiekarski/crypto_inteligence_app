@@ -115,11 +115,24 @@ examples:
             - { okres: 24 h, zmiana_proc: -1.2 }
             - { okres: 7 dni, zmiana_proc: -9.8 }
             - { okres: 30 dni, zmiana_proc: -14.3 }
-          zakres_30_dni: { okres: 30 dni, szczyt: 101250.0, dołek: 82990.0, od_szczytu_proc: -16.8, dni_od_szczytu: 18.5 }
+          zakres_30_dni:
+            {
+              okres: 30 dni,
+              szczyt: 101250.0,
+              dołek: 82990.0,
+              od_szczytu_proc: -16.8,
+              dni_od_szczytu: 18.5,
+            }
           zmienność_dzienna:
             - { okres: 7 dni, zmienność_proc: 3.9 }
             - { okres: 30 dni, zmienność_proc: 2.7 }
-          rynek: { okres: 7 dni, aktywa_z_danymi: 20, aktywa_ze_spadkiem: 17, mediana_zmiany_proc: -11.4 }
+          rynek:
+            {
+              okres: 7 dni,
+              aktywa_z_danymi: 20,
+              aktywa_ze_spadkiem: 17,
+              mediana_zmiany_proc: -11.4,
+            }
     output:
       answer: "Bitcoin spadł o 9,8% w 7 dni i o 14,3% w 30 dni; cena jest 16,8% poniżej szczytu z 30 dni. Spadał prawie cały rynek: 17 z 20 obserwowanych aktywów straciło w 7 dni, a mediana zmiany to −11,4%, przy zmienności 7 dni wyższej niż w 30 dniach (3,9% wobec 2,7% dziennie). Agent Reżim wskazuje trend spadkowy; na najbliższą dobę kierunek nie ma przewagi, a przedział 90% zwrotu sięga od −5,9% do 6,4%. Platforma nie zbiera wiadomości ani zdarzeń, więc opis pokazuje przebieg ceny i wskaźników, a nie przyczynę zewnętrzną."
       evidence: [D1, D2]

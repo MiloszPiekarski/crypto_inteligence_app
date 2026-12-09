@@ -352,6 +352,32 @@ właściciel doda klucz.
     zbiorach generatora (96,2% i 95,0%), więc Sonnet z pkt 3 nie był potrzebny; G10p
     zaliczona dowodem mixed (`docs/gates/G10p.md`).
 
+- **09.12.2026 (decyzja właściciela po teście AI na staging, pytanie z jedną rekomendacją,
+  wybór „Werdykt + czat”):** właściciel zgłosił, że czat nie odpowiada na „czemu BTC tak
+  spadł ostatnio”, a oceny w wielu miejscach mówią „ok. 50%”, czyli „może tak, może nie”.
+  - **(30) Werdykt kierunku zamiast samej szansy.** Moduł fuzji liczy
+    `direction_verdict(p_up, method, source_agent, message_ids)` z pól zapisanej oceny (bez
+    migracji): `no_edge`, gdy ocena pochodzi z punktu odniesienia (`best_agent` z agentem
+    `baseline_*`), ma komunikat `metoda_czestosc` albo `p_up` jest w [0,45; 0,55];
+    w pozostałych przypadkach `up` lub `down`. API zwraca pole `direction` w ocenie
+    i w przeglądzie. Liczb nie zawyżamy: kierunek na 24 h jest zmierzony jako
+    nieprzewidywalny (G7p, G9p), więc stanowcza ocena to „brak przewagi”, a strona pojawia
+    się tylko przy przewadze sprawdzonej na historii.
+  - **(31) Narrator v3** (`narrator/v3.yaml`): dane mają `ocena.strona` (werdykt słowem);
+    przy „brak przewagi” nagłówek zaczyna od reżimu, przedziału 90% zwrotu i ryzyka, bez
+    przewagi wzrostu ani spadku. Szablon awaryjny i kontrargument z tej samej reguły.
+  - **(32) Czat v3** (`chat/v3.yaml`): nowe narzędzie `historia_ceny` (zmiana 24 h, 7 i 30
+    dni, szczyt i dołek 30 dni, dni od szczytu, zmienność dzienna 7 i 30 dni, ten sam okres
+    dla całego rynku i dla BTC) liczone ze świec 1 h w bazie, bez nowych źródeł danych.
+    Pytanie „dlaczego/czemu” dostaje opis ruchu z danych i jedno zdanie, że platforma nie
+    zbiera wiadomości, więc nie podaje przyczyny zewnętrznej. Okresy są w danych jako tekst
+    („7 dni”), bo walidator przepuszcza tylko liczby obecne w danych. Odmowa (pytanie spoza
+    obserwowanych aktywów) podaje listę obserwowanych aktywów. Testy referencyjne liczone
+    ręcznie (`tests/llm/test_llm_price_history.py`), nowy rodzaj pytań „why” w zbiorze
+    ewaluacji czatu (12 pytań). Odrzucone tym razem: badanie horyzontu 7 dni i funding rate
+    (właściciel ich nie wybrał). Prawdziwy przebieg `llm-eval` dla v3: koszt w limicie
+    z pkt (29), wynik w opisie PR.
+
 ## Rozważane alternatywy
 
 | Opcja                                    | Za                                       | Przeciw                                                                              |

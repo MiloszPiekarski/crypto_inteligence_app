@@ -100,7 +100,10 @@ examples:
       summary: "Kierunek ceny w horyzoncie 1 dnia nie ma przewagi: żaden model nie przewidywał go lepiej niż częstość wzrostów z historii. Rynek jest w reżimie trendu spadkowego, a przedział 90% zwrotu sięga od −7,0% do 7,7%. Poziom ryzyka jest niski."
       drivers:
         - { text: "Agent Reżim wskazuje trend spadkowy.", evidence: [D1] }
-        - { text: "Agent Ryzyko i zmienność podaje przedział 90% zwrotu od −6,8% do 7,5%.", evidence: [D2] }
+        - {
+            text: "Agent Ryzyko i zmienność podaje przedział 90% zwrotu od −6,8% do 7,5%.",
+            evidence: [D2],
+          }
       risks: ["Poziom ryzyka jest niski."]
       invalidation: "Opis traci aktualność przy następnej ocenie albo zmianie reżimu rynku."
       confidence_text: "Agenci są umiarkowanie zgodni: rozrzut ocen to 5,5 pp."

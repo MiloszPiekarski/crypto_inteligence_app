@@ -58,6 +58,10 @@ podpowiedzi ⓘ dostępne z klawiatury.
 - Zdanie główne: „Szansa wzrostu w 24 h: 58%” (`p_up` × 100, bez miejsc po przecinku),
   pod nim „blisko rzutu monetą” dla 45–55%, reżim, czas oceny `as_of`, liczba agentów
   w ocenie (np. „4 z 5 agentów”). Pasek 0–100% z zaznaczeniem 50% (wartość też liczbą).
+  **Zmiana 09.12.2026 (ADR-0010 „Zmiany”):** zdanie główne to werdykt kierunku z API
+  („Kierunek na 24 h: ■ brak przewagi”, „▲ przewaga wzrostu”, „▼ przewaga spadku”); przy
+  „brak przewagi” powód i wiersz „Reżim · ryzyko · zakres zwrotu w 24 h (90%)”, szansa
+  wzrostu w faktach karty, bez paska; przy stronie szansa wzrostu i pasek jak wyżej.
 - Warianty: pełna, z adnotacją o brakującym agencie, brak oceny.
 
 ## Karta agenta (`karta-agenta`)

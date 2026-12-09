@@ -2,8 +2,8 @@
 import Link from "next/link";
 import { type PointerEvent, useMemo, useRef, useState } from "react";
 import { Koza } from "@/components/Koza";
-import { rezim } from "@/lib/etykiety";
-import { cena, szansa, zmiana } from "@/lib/format";
+import { rezim, werdykt } from "@/lib/etykiety";
+import { cena, zmiana } from "@/lib/format";
 import type { Wiersz } from "@/lib/przeglad";
 
 const MAKS_WYSOKOSC = 104;
@@ -87,7 +87,7 @@ export function GranRynku({ wiersze }: { wiersze: Wiersz[] }) {
           </p>
           <p className="liczby">
             {cena(a.cena)} USDT · {a.zmiana === null ? "brak danych" : zmiana(a.zmiana).tekst}
-            {a.ocena?.pUp != null ? ` · szansa wzrostu ${szansa(a.ocena.pUp)}` : ""}
+            {a.ocena?.pUp != null ? ` · kierunek 24 h: ${werdykt(a.ocena.kierunek)}` : ""}
           </p>
           <p>
             {a.ocena

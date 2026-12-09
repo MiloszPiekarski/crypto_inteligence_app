@@ -1,5 +1,5 @@
 /** Etykiety interfejsu dla nazw technicznych z API (przekazane z E9: mapowanie nazw agentów). */
-import type { DqStatus, RiskLevel } from "@/lib/typy";
+import type { Direction, DqStatus, RiskLevel } from "@/lib/typy";
 
 export type OpisAgenta = { etykieta: string; krotko: string; odniesienie: boolean };
 
@@ -100,6 +100,21 @@ const POWODY_WYJSCIA: Record<string, string> = {
 export function powodWyjscia(kod: string): string {
   return POWODY_WYJSCIA[kod] ?? kod;
 }
+
+/** Werdykt kierunku w 24 h z API (`direction`; decyzja właściciela 09.12.2026): strona tylko
+ * przy przewadze zmierzonej na historii, inaczej „brak przewagi”. Znak jak przy zmianie ceny. */
+export const WERDYKT: Record<Direction, { tekst: string; znak: string }> = {
+  up: { tekst: "przewaga wzrostu", znak: "▲" },
+  down: { tekst: "przewaga spadku", znak: "▼" },
+  no_edge: { tekst: "brak przewagi", znak: "■" },
+};
+
+export function werdykt(k: Direction | null | undefined): string {
+  return k ? `${WERDYKT[k].znak} ${WERDYKT[k].tekst}` : "brak oceny kierunku";
+}
+
+export const OPIS_WERDYKTU =
+  "Strona (wzrost albo spadek) pojawia się tylko wtedy, gdy ocena ma przewagę sprawdzoną na historii i szansa wzrostu jest poza przedziałem 45–55%. Gdy żaden model nie przewiduje kierunku na 24 h lepiej niż częstość wzrostów z historii, ocena mówi „brak przewagi” zamiast zgadywać.";
 
 export const METODA_OCENY: Record<string, string> = {
   fusion: "połączenie agentów",
