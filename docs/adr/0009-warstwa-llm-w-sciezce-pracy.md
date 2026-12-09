@@ -398,6 +398,13 @@ właściciel doda klucz.
     (ograniczenie jawne z „Konsekwencji”). Odłożone jako drobne (dług, opis w recenzji):
     świeżość danych w `historia_ceny` (R9), etykieta „30 dni” przy krótszej historii (R10),
     liczba zapytań do bazy na jedno wywołanie (R11).
+  - **(34) Kolejność ewaluacji (decyzja asystenta, zgoda ogólna właściciela 07.12.2026):**
+    `llm-eval.yml` działa tylko z `main` (środowisko `staging` z kluczem dopuszcza tylko
+    `main`; tej ochrony nie osłabiamy), więc prawdziwa ewaluacja promptów narrator v3,
+    Adwokat v2 i czat v3 (recenzja, R7) idzie zaraz po scaleniu, przed oddaniem zmiany
+    właścicielowi. Gdy nie przejdzie, osobny PR przywraca w `config/models.yaml` wersje
+    z ostatniego zaliczonego przebiegu (narrator 2, Adwokat 1, czat 2), a kod werdyktu
+    i walidatora zostaje. Koszt przebiegu ok. 0,5 USD, w limicie z (29).
     Odrzucone tym razem: badanie horyzontu 7 dni i funding rate
     (właściciel ich nie wybrał). Prawdziwy przebieg `llm-eval` dla v3: koszt w limicie
     z pkt (29), wynik w opisie PR.
