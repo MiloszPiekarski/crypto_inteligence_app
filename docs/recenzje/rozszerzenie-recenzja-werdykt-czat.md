@@ -1,0 +1,44 @@
+# Recenzja: werdykt kierunku i historia ceny w czacie (09.12.2026)
+
+Niezależny recenzent (osobny agent; obowiązkowy dla warstwy LLM i obrony przed wstrzykiwaniem
+poleceń, `CLAUDE.md`, tryb pkt 10). Zakres: `origin/main...HEAD` gałęzi `claude/E10-werdykt-czat`
+(commity backendu i panelu), decyzja właściciela 09.12.2026 (ADR-0009 „Zmiany” (30)–(32),
+ADR-0010 „Zmiany”).
+
+**Zmiana:** ocena kierunku na 24 h jest stanowczym werdyktem (`direction`: przewaga wzrostu,
+przewaga spadku, brak przewagi), a strona pojawia się tylko przy przewadze sprawdzonej na
+historii; czat dostaje narzędzie `historia_ceny` i odpowiada na „dlaczego spadł” z danych.
+
+Recenzent uruchomił `pytest tests/llm tests/fusion/test_fusion_assessment.py
+tests/api/test_api_chat.py` (459 zielonych), vitest karty i spójności (66 zielonych) i `tsc`.
+Bez uwag: ograniczenie argumentu `historia_ceny` do listy symboli, brak tekstu użytkownika
+w wynikach narzędzia, limit wywołań narzędzi bez zmian, reguła `direction_verdict` (punkt
+odniesienia, `metoda_czestosc`, przedział [0,45; 0,55], `p_up` None), panel bez liczenia strony
+z `p_up`, werdykt znakiem i słowem, sortowanie kolumny, niezależne wartości referencyjne testów
+`price_stats`/`market_stats`, zgodność ADR z kodem.
+
+| id  | waga   | ustalenie                                                                                                                                                                              | obsługa                                                                                                                                                                                                              |
+| --- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R1  | ważna  | okresy „24 h”, „7 dni”, „30 dni” z tekstu danych trafiały do liczb, więc „Cena ETH spadła o 30%” przechodziła walidator (także ścisłą kontrolę ewaluacji)                              | naprawione: okres to osobna klasa (`Facts.periods`); w tekście wolno go napisać tylko jako okres, jego liczba nie pasuje do innych; to samo w `strict_numbers.py`; testy referencyjne                                |
+| R2  | ważna  | „czemu spadł?” przy wzroście w danych: „spadła o 31%” przechodziło przy +31,5% (liczba bez znaku pasuje do ±)                                                                          | naprawione: przy danych o ruchu ceny zmiana „o X%” po słowie spadku musi być ujemna, po słowie wzrostu dodatnia; zasada 6 promptu czatu v3 (kierunek z danych, nie z pytania); atrapa pisze kierunek z danych; testy |
+| R3  | ważna  | werdykt „brak przewagi” w tekstach modelu pilnowany tylko promptem                                                                                                                     | naprawione: `side_problems` w walidatorze (wszystkie role, także w `real_eval`): przy samych werdyktach „brak przewagi” „przewaga wzrostu/spadku” bez przeczenia to naruszenie; testy                                |
+| R4  | ważna  | prompt Adwokata v1: przykład „strona: wzrost” przy 54,0% i „dowód po przeciwnej stronie” bez strony                                                                                    | naprawione: `advocate/v2.yaml` (kontrargument o niepewności przy „brak przewagi”, przykłady 58,1% i brak przewagi), `prompt: 2`                                                                                      |
+| R5  | ważna  | `job.due` porównywał położenie `p_up` względem 50%: 0,56 → 0,54 zostawiało narrację „przewaga wzrostu”, a punkt odniesienia 0,499 → 0,501 zamawiał płatną narrację bez zmiany werdyktu | naprawione: `Narrated.direction` (z `direction_verdict`, także w zapytaniach magazynu), `due` porównuje werdykt; `side_of` usunięte; testy; testy bazy (`llm-db-test`) zielone                                       |
+| R6  | ważna  | `przeglad_rynku` w czacie bez werdyktu: „największa szansa wzrostu 51%” przy „brak przewagi” w panelu                                                                                  | naprawione: `MarketRow.direction`, pole `kierunek` w danych narzędzia, zasada 7 promptu v3, atrapa zaczyna od „żadne aktywo nie ma przewagi”                                                                         |
+| R7  | ważna  | prompty v3 bez prawdziwej ewaluacji                                                                                                                                                    | przebieg `llm-eval.yml` dla narratora v3, Adwokata v2 i czatu v3 przed scaleniem; wynik w opisie PR                                                                                                                  |
+| R8  | drobna | `ApiSources.hourly`: limit przed filtrem czasu (świece „z przyszłości” przy zegarze z przeszłości), świeca bieżąca, brak testu                                                         | naprawione: granica `before_ms = teraz − 1 h + 1` w zapytaniu (tylko świece zamknięte), test na czytniku w pamięci                                                                                                   |
+| R9  | drobna | brak kontroli świeżości danych w `historia_ceny`                                                                                                                                       | odłożone (dług techniczny, ADR-0009 (33)); dane świec mają kontrolę DQ i baner w panelu                                                                                                                              |
+| R10 | drobna | `zakres_30_dni` przy krótszej historii                                                                                                                                                 | odłożone (dług techniczny); wszystkie 20 aktywów ma historię dłuższą niż 30 dni                                                                                                                                      |
+| R11 | drobna | ok. 40 zapytań do bazy na jedno wywołanie `historia_ceny`                                                                                                                              | odłożone (dług techniczny); zmiany 7 dni liczone raz na pytanie                                                                                                                                                      |
+| R12 | drobna | szansa bez miejsc po przecinku: 0,553 z werdyktem „wzrost” wyglądało jak „55%”                                                                                                         | naprawione: szansa przy werdykcie z jednym miejscem po przecinku (karta i tabela)                                                                                                                                    |
+| R13 | drobna | luki w testach: rodzaj `why` poza listą wymaganych, BTC nie występował w pytaniach `why`, brak testu sortowania kolumny                                                                | naprawione: `why` w `test_question_set_covers_required_kinds`, dosłowne pytanie właściciela o BTC w zbiorze, test sortowania i koloru werdyktu (vitest)                                                              |
+| R14 | drobna | ADR (31) o nagłówku szablonu, ADR (32) bez skutku R1, `architektura-informacji.md` z dawnym dopiskiem                                                                                  | naprawione w ADR-0009 (31)–(33), ADR-0010 i `architektura-informacji.md`                                                                                                                                             |
+| R15 | drobna | powód „brak przewagi” liczony we froncie: nowy powód w API dałby nieprawdziwe „w przedziale 45–55%”                                                                                    | naprawione: zdanie o przedziale tylko przy `p_up` w [0,45; 0,55], w innym przypadku ogólne zdanie bez zgadywania                                                                                                     |
+
+**Ryzyko resztkowe (jawnie):** liczniki z danych (np. 20 obserwowanych aktywów) dalej pasują do
+procentu bez słowa ruchu albo po słowie wzrostu; walidator nie ocenia sensu zdania (ADR-0009
+„Konsekwencje”). Narracje zapisane przed wdrożeniem mogą być widoczne do 4 h.
+
+**Werdykt recenzenta:** rdzeń zmiany poprawny; scalenie po R1, R4–R7 (R2 i R3 mocno
+zalecane w tym samym PR). Stan po poprawkach: R1–R6, R8, R12–R15 naprawione w tym PR, R7 to
+przebieg `llm-eval` przed scaleniem, R9–R11 odłożone z opisem.

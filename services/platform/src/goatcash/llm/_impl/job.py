@@ -4,8 +4,10 @@ Narracja nie powstaje na wejście użytkownika, tylko po zapisaniu oceny, i nie 
 ocenie (worker liczy je co godzinę), tylko gdy:
 
 - od ostatniej opisanej oceny minęły co najmniej 4 h (`EVERY_H`), albo
-- zmienił się poziom ryzyka albo strona oceny (wzrost, spadek, brak przewagi, brak oceny)
-  względem ostatniej opisanej oceny, albo
+- zmienił się poziom ryzyka albo werdykt kierunku (`fusion.api.direction_verdict`: przewaga
+  wzrostu, przewaga spadku, brak przewagi, brak oceny) względem ostatniej opisanej oceny
+  (od 09.12.2026, recenzja werdyktu R5: wcześniej strona względem 50%, więc 0,56 → 0,54
+  zostawiało narrację „przewaga wzrostu” przy karcie „brak przewagi”), albo
 - aktywo nie ma jeszcze narracji.
 
 Ta sama reguła (`due`) decyduje w API, czy zapisana narracja nadal opisuje bieżącą ocenę:
@@ -28,8 +30,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 from goatcash.agents.api import Evidence
-from goatcash.fusion.api import AssessmentReader, StoredAssessment
-from goatcash.llm._impl.narrator import NarrationInput, Narrator, RoleResult, side_of
+from goatcash.fusion.api import AssessmentReader, StoredAssessment, direction_verdict
+from goatcash.llm._impl.narrator import NarrationInput, Narrator, RoleResult
 from goatcash.llm._impl.store import Narrated
 
 log = logging.getLogger("goatcash.llm")
@@ -55,13 +57,19 @@ class NarrativeStore(Protocol):
 def narrated(s: StoredAssessment) -> Narrated:
     b = s.body
     as_of = datetime.fromisoformat(str(b["as_of"]).replace("Z", "+00:00")).astimezone(UTC)
-    p = b.get("p_up")
+    p = None if b.get("p_up") is None else float(b["p_up"])
     return Narrated(
         str(b["assessment_id"]),
         as_of,
         str(b["risk_level"]),
-        None if p is None else float(p),
+        p,
         tuple(str(x) for x in b.get("evidence_ids", ())),
+        direction_verdict(
+            p,
+            str(b.get("method")),
+            b.get("source_agent"),
+            (str(m.get("id", "")) for m in b.get("messages", ())),
+        ),
     )
 
 
@@ -71,7 +79,7 @@ def due(current: Narrated, last: Narrated | None) -> bool:
         return False
     if last is None or current.as_of - last.as_of >= timedelta(hours=EVERY_H):
         return True
-    return last.risk_level != current.risk_level or side_of(last.p_up) != side_of(current.p_up)
+    return last.risk_level != current.risk_level or last.direction != current.direction
 
 
 @dataclass

@@ -7,6 +7,7 @@ from __future__ import annotations
 import math
 
 import pytest
+from strict_numbers import strict_problems
 
 from goatcash.llm.api import HourBar, market_stats, price_stats
 
@@ -93,3 +94,12 @@ def test_market_background_by_hand() -> None:
     assert m == {"okres": "7 dni", "aktywa_z_danymi": 3, "aktywa_ze_spadkiem": 2,
                  "mediana_zmiany_proc": -1.0}  # fmt: skip
     assert market_stats({"A": None})["mediana_zmiany_proc"] is None
+
+
+def test_strict_check_does_not_take_periods_as_values() -> None:
+    """Ścisła kontrola ewaluacji (R1): „30 dni” w danych nie dopuszcza „30%” w tekście."""
+    data = {"zmiany": [{"okres": "30 dni", "zmiana_proc": -14.3}], "rynek": {"okres": "7 dni"}}
+    assert strict_problems("Cena spadła o 14,3% w 30 dni.", data) == []
+    assert strict_problems("W 7 dni bez zmian.", data) == []
+    assert strict_problems("Cena spadła o 30%.", data)
+    assert strict_problems("Cena spadła w 3 dni.", data)

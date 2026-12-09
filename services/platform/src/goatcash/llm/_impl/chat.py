@@ -32,8 +32,10 @@ from typing import Annotated, Any, Literal, Protocol
 import pydantic
 from pydantic import Field
 
+from goatcash.fusion.api import Direction
 from goatcash.llm._impl.gateway import Gateway, Step
 from goatcash.llm._impl.narrator import (
+    VERDICT_LABELS,
     NarrationInput,
     agent_label,
     build_data,
@@ -106,6 +108,7 @@ class MarketRow:
     change_24h: float | None
     p_up: float | None
     risk_level: str | None
+    direction: Direction | None = None  # werdykt oceny (`fusion.api.direction_verdict`)
 
 
 @dataclass(frozen=True, slots=True)
@@ -308,6 +311,7 @@ class ChatTools:
                     "nazwa": r.name,
                     "cena": _sig(r.close),
                     "zmiana_24h_proc": None if r.change_24h is None else pct(r.change_24h),
+                    "kierunek": None if r.p_up is None else VERDICT_LABELS[r.direction],
                     "szansa_wzrostu_24h_proc": None if r.p_up is None else pct(r.p_up),
                     "poziom_ryzyka": r.risk_level,
                 }

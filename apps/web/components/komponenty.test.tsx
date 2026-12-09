@@ -92,7 +92,7 @@ describe("tabela przeglądu", () => {
     const btc = within(tabela).getByRole("link", { name: /BTC/ });
     expect(btc.getAttribute("href")).toBe("/aktywa/2aa59170-4043-1bce-2e3f-7dec46717990");
     expect(btc.closest("tr")?.textContent).toContain("44 119,60");
-    expect(btc.closest("tr")?.textContent).toContain("52%");
+    expect(btc.closest("tr")?.textContent).toContain("■ brak przewagi (51,9%)");
   });
   it("wolumen w jednostkach aktywa, bez sortowania między parami (audyt E12b, nr 3)", () => {
     render(<TabelaPrzegladu wiersze={W} />);
@@ -139,6 +139,36 @@ describe("tabela przeglądu", () => {
     expect(naglowek.getAttribute("aria-sort")).toBe("ascending");
     expect(symbole()).toEqual(["BTC", "ADA", "SOL", "ETH"]);
   });
+  it("kolumna Kierunek 24 h: spadek < brak przewagi < wzrost, w grupie po szansie (R13)", () => {
+    const ocena = (symbol: string, p_up: number, direction: "up" | "down" | "no_edge") => {
+      const wzor = pozycja(symbol);
+      return pozycja(symbol, {
+        assessment: wzor.assessment ? { ...wzor.assessment, p_up, direction } : null,
+      });
+    };
+    const dane = wiersze(
+      [
+        ocena("BTC", 0.52, "no_edge"),
+        ocena("ETH", 0.6, "up"),
+        ocena("SOL", 0.38, "down"),
+        ocena("ADA", 0.47, "no_edge"),
+        ocena("XRP", 0.58, "up"),
+      ],
+      TERAZ,
+    );
+    expect(posortowane(dane, { kolumna: "szansa", rosnaco: false }).map((w) => w.symbol)).toEqual([
+      "ETH",
+      "XRP",
+      "BTC",
+      "ADA",
+      "SOL",
+    ]);
+    render(<TabelaPrzegladu wiersze={dane} />);
+    const eth = screen.getByRole("link", { name: /^ETH/ }).closest("tr");
+    expect(eth?.querySelector('[data-werdykt="up"]')?.textContent).toBe("▲ przewaga wzrostu");
+    expect(eth?.querySelector(".kierunek-wzrost")).not.toBeNull();
+    expect(eth?.textContent).toContain("(60,0%)");
+  });
   it("braki w wierszu: brak zmiany i wolumenu, brak oceny, ocena nieaktualna, dane nieaktualne", () => {
     const dane = wiersze(
       [
@@ -167,7 +197,7 @@ describe("tabela przeglądu", () => {
     const dane = wiersze([pozycja("BTC")], new Date("2026-12-05T13:00:01Z"));
     render(<TabelaPrzegladu wiersze={dane} />);
     const tekst = screen.getByRole("link", { name: /^BTC/ }).closest("tr")?.textContent ?? "";
-    expect(tekst).not.toContain("52%");
+    expect(tekst).not.toContain("51,9%");
     expect(tekst).toContain("ostatnia jest z 05.12.2026, 11:00 UTC, starsza niż 2 h");
   });
   it("filtr: początkowa fraza z adresu, komunikat przy braku trafień", async () => {
@@ -273,7 +303,7 @@ describe("karta oceny", () => {
       "Reżim: wysoka zmienność · ryzyko: podwyższone · zakres zwrotu w 24 h (90%): od −9,8% do 11,1%",
     );
     expect(karta.textContent).toContain("Szansa wzrostu 24 h");
-    expect(karta.textContent).toContain("52%");
+    expect(karta.textContent).toContain("51,9%");
     expect(karta.textContent).toContain("05.12.2026, 11:00 UTC");
     expect(karta.textContent).toContain("5 z 5");
     expect(karta.textContent).toContain("Punkt odniesienia: częstość z historii");
@@ -296,7 +326,7 @@ describe("karta oceny", () => {
     expect(tekst()).toContain("Kierunek na 24 h: ▲ przewaga wzrostu");
     // kierunek znakiem, słowem i kolorem (spójność kina: wspólne klasy kierunku)
     expect(screen.getByTestId("werdykt-kierunku").querySelector(".kierunek-wzrost")).not.toBeNull();
-    expect(tekst()).toContain("Szansa wzrostu w 24 h: 100%");
+    expect(tekst()).toContain("Szansa wzrostu w 24 h: 100,0%");
     expect(screen.getByTestId("moneta").dataset.stan).toBe("wzrost");
     expect(screen.getByTestId("karta-oceny").querySelector(".pasek-szansy")).not.toBeNull();
     rerender(
@@ -307,7 +337,7 @@ describe("karta oceny", () => {
       />,
     );
     expect(tekst()).toContain("Kierunek na 24 h: ▼ przewaga spadku");
-    expect(tekst()).toContain("Szansa wzrostu w 24 h: 0%");
+    expect(tekst()).toContain("Szansa wzrostu w 24 h: 0,0%");
     expect(screen.getByTestId("moneta").dataset.stan).toBe("spadek");
     expect(screen.getByTestId("werdykt-kierunku").dataset.kierunek).toBe("down");
   });
@@ -329,7 +359,7 @@ describe("karta oceny", () => {
     const tekst = screen.getByTestId("karta-oceny").textContent ?? "";
     expect(tekst).toContain("Brak aktualnej oceny");
     expect(tekst).toContain("Ostatnie dane: 05.12.2026, 11:00 UTC");
-    expect(tekst).not.toContain("52%");
+    expect(tekst).not.toContain("51,9%");
   });
   it("brak przewagi przy szansie w 45–55% bez metody częstości: powód z przedziału (U17)", () => {
     // Werdykt liczy API (direction_verdict); karta nie zgaduje strony z p_up (U17: 50% ≠ „spadek”)

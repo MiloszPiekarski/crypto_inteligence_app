@@ -79,7 +79,7 @@ test("Z2: co mówią agenci o tym aktywie i dlaczego", async ({ page }) => {
     "Reżim: wysoka zmienność · ryzyko: podwyższone · zakres zwrotu w 24 h (90%): od −9,8% do 11,1%",
   );
   await expect(ocena).toContainText("Szansa wzrostu 24 h ⓘ");
-  await expect(ocena).toContainText("52%");
+  await expect(ocena).toContainText("51,9%");
   await expect(ocena).toContainText(/Czas oceny\d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8/);
   await expect(ocena).toContainText("5 z 5");
   // pięciu agentów z etykietami, bez nazw technicznych

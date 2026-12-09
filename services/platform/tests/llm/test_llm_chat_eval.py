@@ -98,6 +98,7 @@ def test_question_set_covers_required_kinds() -> None:
     assert len({c.question for c in CASES}) == len(CASES)
     for kind in (
         "asset",
+        "why",
         "target",
         "market",
         "compare",

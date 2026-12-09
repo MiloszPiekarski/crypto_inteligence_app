@@ -2,7 +2,7 @@ import { Moneta } from "@/components/Moneta";
 import { Podpowiedz } from "@/components/Podpowiedz";
 import { StanBrakDanych } from "@/components/Stany";
 import { agent, METODA_OCENY, OPIS_WERDYKTU, rezim, WERDYKT } from "@/lib/etykiety";
-import { czas, procent, szansa } from "@/lib/format";
+import { czas, procent } from "@/lib/format";
 import { BRAK_AKTUALNEJ_OCENY, czyAktualna, zwrotProsty } from "@/lib/ocena";
 import type { Assessment } from "@/lib/typy";
 
@@ -17,7 +17,11 @@ function powodBrakuPrzewagi(ocena: Assessment): string {
   ) {
     return "Sprawdzone na historii: żaden model nie przewiduje kierunku na 24 h lepiej niż częstość wzrostów, więc ocena nie wskazuje strony.";
   }
-  return "Szansa wzrostu jest w przedziale 45–55%, więc przewaga żadnej strony jest zbyt mała, żeby ją wskazać.";
+  if (ocena.p_up !== null && ocena.p_up >= 0.45 && ocena.p_up <= 0.55) {
+    return "Szansa wzrostu jest w przedziale 45–55%, więc przewaga żadnej strony jest zbyt mała, żeby ją wskazać.";
+  }
+  // inny powód werdyktu z API niż dwa znane (recenzja werdyktu, R15): bez zgadywania
+  return "Ocena nie ma przewagi kierunku sprawdzonej na historii, więc nie wskazuje strony.";
 }
 
 export function KartaOceny({
@@ -79,7 +83,7 @@ export function KartaOceny({
                   powodBrakuPrzewagi(ocena)
                 ) : (
                   <>
-                    Szansa wzrostu w 24 h: <span className="liczby">{szansa(ocena.p_up)}</span>{" "}
+                    Szansa wzrostu w 24 h: <span className="liczby">{procent(ocena.p_up, 1)}</span>{" "}
                     <Podpowiedz tresc={OPIS_SZANSY} />
                   </>
                 )}
@@ -122,7 +126,7 @@ export function KartaOceny({
             <dt>
               Szansa wzrostu 24 h <Podpowiedz tresc={OPIS_SZANSY} />
             </dt>
-            <dd className="liczby">{szansa(ocena.p_up)}</dd>
+            <dd className="liczby">{procent(ocena.p_up, 1)}</dd>
           </div>
         ) : null}
         <div>

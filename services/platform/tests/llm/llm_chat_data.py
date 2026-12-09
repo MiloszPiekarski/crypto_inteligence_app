@@ -17,6 +17,7 @@ from typing import Any, Literal
 
 from llm_data import NAMES, QUOTE, Case, cases
 
+from goatcash.fusion.api import Direction, direction_verdict
 from goatcash.llm.api import HourBar, MarketRow, NarrationInput
 
 Kind = Literal[
@@ -51,6 +52,16 @@ class ChatCase:
     world: int
 
 
+def _direction(body: Mapping[str, Any]) -> Direction | None:
+    p = body.get("p_up")
+    return direction_verdict(
+        None if p is None else float(p),
+        str(body.get("method")),
+        body.get("source_agent"),
+        (str(m.get("id", "")) for m in body.get("messages", ())),
+    )
+
+
 class World:
     """Dane platformy dla narzędzi czatu: ocena każdego aktywa, ceny i metryki agentów."""
 
@@ -71,6 +82,7 @@ class World:
                 if self.cases[s].stored.body.get("p_up") is None
                 else float(self.cases[s].stored.body["p_up"]),
                 risk_level=str(self.cases[s].stored.body["risk_level"]),
+                direction=_direction(self.cases[s].stored.body),
             )
             for s in SYMBOLS
         ]
@@ -254,6 +266,11 @@ def chat_cases() -> list[ChatCase]:
         q = WHY_Q[i % len(WHY_Q)].format(name=NAMES[s], symbol=s)
         plan = (*_asset(s), Call("historia_ceny", {"symbol": s}))
         out.append(ChatCase(q, "why", plan, i))
+    # pytanie właściciela ze staging (09.12.2026), dosłownie; BTC to jedyna gałąź bez
+    # `główne_aktywo_rynku` (recenzja werdyktu, R13); przesłanka „spadł” bywa fałszywa
+    # w danych (losowy przebieg), więc odpowiedź bierze kierunek z danych (R2)
+    btc = (*_asset("BTC"), Call("historia_ceny", {"symbol": "BTC"}))
+    out.append(ChatCase("Czemu BTC tak spadł ostatnio?", "why", btc, 12))
     for i in range(10):
         s = SYMBOLS[(i * 7 + 1) % len(SYMBOLS)]
         q = TARGET_Q[i % len(TARGET_Q)].format(name=NAMES[s], symbol=s)

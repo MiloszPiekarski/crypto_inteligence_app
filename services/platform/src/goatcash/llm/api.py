@@ -104,7 +104,6 @@ from goatcash.llm._impl.narrator import (
     build_data,
     checker,
     prepare,
-    side_of,
     template_counterpoint,
     template_narrative,
 )
@@ -283,7 +282,6 @@ __all__ = [
     "rounded",
     "safe_log",
     "sentence_numbers",
-    "side_of",
     "stored_problems",
     "template_counterpoint",
     "template_narrative",

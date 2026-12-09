@@ -363,9 +363,16 @@ właściciel doda klucz.
     i w przeglądzie. Liczb nie zawyżamy: kierunek na 24 h jest zmierzony jako
     nieprzewidywalny (G7p, G9p), więc stanowcza ocena to „brak przewagi”, a strona pojawia
     się tylko przy przewadze sprawdzonej na historii.
-  - **(31) Narrator v3** (`narrator/v3.yaml`): dane mają `ocena.strona` (werdykt słowem);
-    przy „brak przewagi” nagłówek zaczyna od reżimu, przedziału 90% zwrotu i ryzyka, bez
-    przewagi wzrostu ani spadku. Szablon awaryjny i kontrargument z tej samej reguły.
+  - **(31) Narrator v3 i Adwokat diabła v2** (`narrator/v3.yaml`, `advocate/v2.yaml`): dane
+    mają `ocena.strona` (werdykt słowem); przy „brak przewagi” nagłówek modelu zaczyna od
+    reżimu, przedziału 90% zwrotu i ryzyka, bez przewagi wzrostu ani spadku, a kontrargument
+    Adwokata dotyczy niepewności opisu (szerokość przedziału, ryzyko, rozbieżność, brakujący
+    agenci) zamiast „dowodu po przeciwnej stronie”. Szablon awaryjny: „kierunek bez
+    przewagi, zakres 24 h od X% do Y%, ryzyko …” i kontrargument o zakresie w obie strony.
+    Reguła nowej narracji (`job.due`) porównuje werdykt zamiast położenia `p_up` względem
+    50% (0,56 → 0,54 to nowa narracja, punkt odniesienia 0,499 → 0,501 nie). Narracje
+    zapisane przed wdrożeniem (prompt v2) mogą być widoczne do 4 h, aż reguła je zastąpi
+    (jednorazowo po wdrożeniu; świadomie bez wymuszania nowej narracji przy zmianie promptu).
   - **(32) Czat v3** (`chat/v3.yaml`): nowe narzędzie `historia_ceny` (zmiana 24 h, 7 i 30
     dni, szczyt i dołek 30 dni, dni od szczytu, zmienność dzienna 7 i 30 dni, ten sam okres
     dla całego rynku i dla BTC) liczone ze świec 1 h w bazie, bez nowych źródeł danych.
@@ -374,7 +381,24 @@ właściciel doda klucz.
     („7 dni”), bo walidator przepuszcza tylko liczby obecne w danych. Odmowa (pytanie spoza
     obserwowanych aktywów) podaje listę obserwowanych aktywów. Testy referencyjne liczone
     ręcznie (`tests/llm/test_llm_price_history.py`), nowy rodzaj pytań „why” w zbiorze
-    ewaluacji czatu (12 pytań). Odrzucone tym razem: badanie horyzontu 7 dni i funding rate
+    ewaluacji czatu (13 pytań, w tym dosłowne pytanie właściciela o BTC). Narzędzie
+    `przeglad_rynku` podaje `kierunek` (werdykt) przy szansie, a pytanie o „największą szansę
+    wzrostu” bez werdyktu „wzrost” zaczyna od tego, że żadne aktywo nie ma przewagi.
+    Historia bierze tylko świece zamknięte do chwili pytania (granica w zapytaniu do bazy).
+  - **(33) Walidator po niezależnej recenzji** (`docs/recenzje/rozszerzenie-recenzja-werdykt-czat.md`):
+    okres z tekstu danych („7 dni”, „24 h”) jest osobną klasą: wolno go napisać tylko jako
+    okres, a jego liczba nie pasuje do innych liczb (bez tego „spadek o 30%” przechodził
+    dzięki „30 dni”); przy danych o ruchu ceny zmiana „o X%” bez znaku po słowie spadku
+    musi pasować do wartości ujemnej, a po słowie wzrostu do dodatniej (pytanie z fałszywą
+    przesłanką „czemu spadł?” przy wzroście); gdy każdy werdykt w danych to „brak
+    przewagi”, tekst nie może mówić o przewadze wzrostu ani spadku (narracja, Adwokat,
+    czat). Ścisła kontrola ewaluacji traktuje okresy tak samo. **Ryzyko resztkowe:**
+    liczniki z danych (np. 20 obserwowanych aktywów) nadal pasują do procentu po słowie
+    wzrostu albo bez słowa ruchu („wzrost o 20%”); walidator nie ocenia sensu zdania
+    (ograniczenie jawne z „Konsekwencji”). Odłożone jako drobne (dług, opis w recenzji):
+    świeżość danych w `historia_ceny` (R9), etykieta „30 dni” przy krótszej historii (R10),
+    liczba zapytań do bazy na jedno wywołanie (R11).
+    Odrzucone tym razem: badanie horyzontu 7 dni i funding rate
     (właściciel ich nie wybrał). Prawdziwy przebieg `llm-eval` dla v3: koszt w limicie
     z pkt (29), wynik w opisie PR.
 

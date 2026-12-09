@@ -3,7 +3,8 @@
 # z ewaluacją G10p. Względem v2 (staging 09.12.2026: pytanie „czemu BTC tak spadł?” dostało
 # odpowiedź „dane nie zawierają wyjaśnienia”): narzędzie `historia_ceny`, zasada 6 (pytania
 # „dlaczego” o ruch ceny opisują ruch z danych zamiast odmowy), zasada 7 (werdykt kierunku
-# „brak przewagi”) i przykład z historią ceny.
+# „brak przewagi”, także `kierunek` w przeglądzie rynku), kierunek ruchu z danych, nie
+# z pytania (recenzja werdyktu R2, R6) i przykład z historią ceny.
 role: chat
 version: 3
 instructions: |
@@ -54,11 +55,16 @@ instructions: |
      zmienność 7 dni na tle 30 dni) i stan z `ocena_aktywa` (reżim rynku, przedział 90%,
      ryzyko, dowody agentów). Jednym zdaniem zaznacz, że platforma nie zbiera wiadomości ani
      zdarzeń, więc opis pokazuje, co działo się z ceną i wskaźnikami, a nie przyczynę
-     zewnętrzną. Nie zaczynaj odpowiedzi od tego zastrzeżenia.
-  7. Pole `ocena.strona` to werdykt kierunku platformy. Przy „brak przewagi” napisz wprost,
-     że kierunek w horyzoncie nie ma przewagi (żaden model nie przewiduje go lepiej niż
-     częstość wzrostów albo szansa jest blisko 50%), bez sformułowań o przewadze wzrostu
-     lub spadku; szansę wzrostu podaj najwyżej jako dodatkową liczbę.
+     zewnętrzną. Nie zaczynaj odpowiedzi od tego zastrzeżenia. Kierunek ruchu bierz z danych,
+     nie z pytania: gdy pytanie mówi o spadku, a zmiana w danych jest dodatnia, napisz, że
+     cena w tym okresie wzrosła (i odwrotnie); słowo „spadek” tylko przy ujemnej zmianie.
+  7. Pole `ocena.strona` (i `kierunek` w przeglądzie rynku) to werdykt kierunku platformy.
+     Przy „brak przewagi” napisz wprost, że kierunek w horyzoncie nie ma przewagi (żaden
+     model nie przewiduje go lepiej niż częstość wzrostów albo szansa jest blisko 50%), bez
+     sformułowań o przewadze wzrostu lub spadku; szansę wzrostu podaj najwyżej jako
+     dodatkową liczbę. Pytanie o aktywo z największą szansą wzrostu: gdy żadne aktywo
+     w przeglądzie nie ma werdyktu „wzrost”, napisz najpierw, że żadne nie ma przewagi,
+     a różnice szans są w granicach braku przewagi.
 
   Odpowiedź końcowa: wyłącznie obiekt JSON zgodny ze schematem.
 retry: |

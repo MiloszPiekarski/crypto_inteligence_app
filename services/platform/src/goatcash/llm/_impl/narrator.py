@@ -110,19 +110,6 @@ def verdict_of(body: Mapping[str, Any]) -> Side:
     ]
 
 
-def side_of(p_up: float | None) -> Side:
-    """Położenie `p_up` względem 50% (tylko reguła nowej narracji w `job.due`: zmiana strony
-    liczby to nowa narracja); tekst używa werdyktu `verdict_of`."""
-    if p_up is None:
-        return "brak oceny kierunku"
-    shown = pct(p_up)
-    if shown > 50:  # noqa: PLR2004
-        return "wzrost"
-    if shown < 50:  # noqa: PLR2004
-        return "spadek"
-    return "brak przewagi"
-
-
 class _Model(pydantic.BaseModel):
     model_config = pydantic.ConfigDict(extra="forbid", frozen=True)
 

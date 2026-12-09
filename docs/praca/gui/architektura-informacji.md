@@ -34,10 +34,12 @@ Na każdym widoku, w tej samej kolejności:
 - **Czas i źródło przy każdej liczbie analitycznej:** `as_of` oceny i dowodu, status jakości
   danych (`dq_status`).
 - **Kierunek nigdy tylko kolorem:** ▲/▼ i znak +/− (tokeny `kierunek.*`), ryzyko słowem.
-- **Prawdopodobieństwo słowami i liczbą:** „Szansa wzrostu w 24 h: 58%” zamiast samego
-  `p_up = 0.58`; przy 45–55% dopisek „blisko rzutu monetą”. Od 09.12.2026 zdaniem głównym
-  jest werdykt kierunku z API (strona tylko przy przewadze sprawdzonej na historii, inaczej
-  „brak przewagi” z powodem); szansa zostaje liczbą obok (ADR-0010 „Zmiany”).
+- **Prawdopodobieństwo słowami i liczbą:** do 09.12.2026 „Szansa wzrostu w 24 h: 58%”
+  zamiast samego `p_up = 0.58` i przy 45–55% dopisek „blisko rzutu monetą”. Od 09.12.2026
+  zdaniem głównym jest werdykt kierunku z API (strona tylko przy przewadze sprawdzonej na
+  historii, inaczej „brak przewagi” ze zdaniem o powodzie zamiast dopisku), a szansa zostaje
+  liczbą obok, z jednym miejscem po przecinku (55,3% nie wygląda jak granica 55%; ADR-0010
+  „Zmiany”).
 - **Liczby:** format polski (przecinek dziesiętny, spacja tysięcy), cyfry o stałej szerokości,
   czas w UTC z oznaczeniem strefy (od 08.12.2026: w strefie przeglądarki, z datą i nazwą
   strefy; dni danych dziennych w UTC; roadmapa E12, D19).

@@ -25,7 +25,6 @@ from goatcash.llm.api import (
     facts_of,
     load_config,
     load_prompt,
-    numbers_in,
     prepare,
     template_counterpoint,
     template_narrative,
@@ -45,7 +44,7 @@ def test_prompt_examples_pass_schema_and_validator(role: str) -> None:
         value = ROLES[role].model_validate(ex["output"])
         refs = frozenset(d["id"] for d in data.get("dowody", []))
         assets = frozenset({data["aktywo"]["symbol"], data["aktywo"]["kwotowanie"]})
-        facts = Facts(tuple(numbers_in(data)), assets, refs)
+        facts = facts_of(data, assets, refs)
         assert V.all_problems(value.texts(), facts) == []
         assert set(value.refs()) <= refs
 

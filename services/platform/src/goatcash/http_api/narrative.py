@@ -71,7 +71,7 @@ def current_rows(rows: Sequence[StoredNarrative], current: Narrated) -> list[Sto
     if not rows:
         return []
     r = rows[0]
-    shown = Narrated(r.assessment_id, r.as_of, r.risk_level, r.p_up, r.evidence_ids)
+    shown = Narrated(r.assessment_id, r.as_of, r.risk_level, r.p_up, r.evidence_ids, r.direction)
     if shown.assessment_id != current.assessment_id and due(current, shown):
         return []
     return list(rows)
