@@ -22,7 +22,7 @@ NAME_RE = re.compile(r"[a-z0-9-]+")
 # Sekcje opcjonalne (rozszerzenie 07.12.2026): ich plik włącza nakładkę compose w deploy.sh,
 # więc usunięcie sekcji z SOPS musi usunąć plik, inaczej funkcja zostałaby włączona starym
 # sekretem (recenzja wdrożenia logowania, R2; runbook docs/runbooks/logowanie-i-ai-staging.md).
-OPTIONAL = ("google", "llm")
+OPTIONAL = ("google", "llm", "mail")
 VAR_RE = re.compile(r"[A-Z][A-Z0-9_]*")
 
 

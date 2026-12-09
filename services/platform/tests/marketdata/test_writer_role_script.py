@@ -41,6 +41,8 @@ PG_IMAGE = (
 )
 PASSWORD = secrets.token_hex(24)  # losowane przy każdym uruchomieniu (format jak z deploy.sh)
 KINDS = ["ingest", "worker"]
+# CONNECTION LIMIT konta (worker: 11 połączeń procesu i raporty obok, lekcje 08.12.2026)
+CONNLIMIT = {"ingest": 10, "worker": 20}
 # Tabele z prawem SELECT na całej tabeli; INSERT i UPDATE tylko na kolumnach (lista w skrypcie,
 # a niezależnie od niej kluczowe ograniczenia w test_grants_are_exactly_the_list).
 EXPECTED_TABLES = {
@@ -182,7 +184,7 @@ def test_grants_are_exactly_the_list(db_url: str, kind: str) -> None:
             "rolconnlimit, (SELECT count(*) FROM pg_auth_members WHERE member = r.oid) "
             "FROM pg_roles r WHERE rolname = current_user"
         ).fetchone()
-    assert row == (False, False, False, False, False, 10, 0)
+    assert row == (False, False, False, False, False, CONNLIMIT[kind], 0)
 
 
 REWRITES = {
@@ -402,7 +404,7 @@ def test_rerun_resets_role_settings(db_url: str, work: Path, kind: str) -> None:
             "SELECT rolcreaterole, rolconnlimit FROM pg_roles WHERE rolname = %s", (acc,)
         ).fetchone()
     assert left == (0,)
-    assert attrs == (False, 10)
+    assert attrs == (False, CONNLIMIT[kind])
 
 
 def test_password_not_in_process_arguments(db_url: str, work: Path, kind: str) -> None:

@@ -456,6 +456,15 @@ tbody tr:hover {
   padding-left: var(--odstep-4);
 }
 
+/* lista kart bez punktorów (sesje w „Moje konto”) */
+.lista-kart {
+  display: grid;
+  gap: var(--odstep-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .komunikat {
   display: flex;
   gap: var(--odstep-2);

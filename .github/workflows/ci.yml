@@ -255,7 +255,7 @@ jobs:
             type=gha,scope=${{ matrix.service }}-arm64
       - name: cosign (tylko main)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.4
       # Podpis keyless po digeście (nie po tagu): deploy-staging.yml weryfikuje, że obraz
@@ -298,7 +298,9 @@ jobs:
     # 25 s i 43 s: zwalnia cały runner (ok. 1,4–1,7×), nie tylko nowe testy. Job do 23,0 min
     # przy limicie 30 to zapas 23% (lekcja E11: ok. 25%); 45 min daje
     # ok. 50% zapasu tylko temu jobowi (zawieszony job innej bramki nadal kończy się po 30 min).
-    timeout-minutes: ${{ (matrix.gate == '1' && startsWith(matrix.os, 'macos')) && 45 || 30 }}
+    # G1 na ubuntu (08.12.2026): na main 18–29 min (8 przebiegów 14cca38…1ae2135), krok testów
+    # 1269–1609 s; na #251 przerwany po 30 min w pytest. Też 45 min (zapas ok. 35%).
+    timeout-minutes: ${{ matrix.gate == '1' && 45 || 30 }}
     env:
       GATE: ${{ matrix.gate }}
     strategy:

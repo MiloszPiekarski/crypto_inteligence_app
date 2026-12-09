@@ -70,6 +70,12 @@ class Candle(Model):
 
 RiskLevel = Literal["niskie", "podwyższone", "wysokie"]
 Method = Literal["fusion", "best_agent"]
+Direction = Literal["up", "down", "no_edge"]
+DIRECTION_DESCRIPTION = (
+    "werdykt kierunku w 24 h: `up`/`down` tylko przy przewadze zmierzonej w walk-forward i "
+    "`p_up` poza przedziałem [45%; 55%]; `no_edge`: brak przewagi (ocena równa częstości "
+    "wzrostów albo blisko rzutu monetą); null: brak oceny kierunku"
+)
 Code = Annotated[str, Field(pattern=r"^[a-z][a-z_]{1,40}$")]
 AgentName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")]
 
@@ -79,6 +85,7 @@ class OverviewAssessment(Model):
 
     as_of: Timestamp
     p_up: Probability | None = Field(description="szansa wzrostu w 24 h; null: brak oceny kierunku")
+    direction: Direction | None = Field(description=DIRECTION_DESCRIPTION)
     method: Method
     risk_level: RiskLevel
     regime: Regime | None
@@ -391,6 +398,7 @@ class Assessment(Model):
         description="szansa wzrostu w horyzoncie; null, gdy agent potrzebny do oceny łącznej "
         "nie ma aktualnego dowodu"
     )
+    direction: Direction | None = Field(description=DIRECTION_DESCRIPTION)
     method: Method = Field(
         description="`fusion`: łączenie agentów; `best_agent`: reguła awaryjna (w teście na "
         "historii fuzja miała gorszy Brier niż najlepszy agent)"

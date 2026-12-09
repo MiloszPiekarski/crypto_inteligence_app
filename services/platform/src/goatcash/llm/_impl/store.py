@@ -16,6 +16,7 @@ from typing import Any, LiteralString
 import psycopg
 from psycopg.types.json import Jsonb
 
+from goatcash.fusion.api import direction_verdict
 from goatcash.llm._impl.narrator import RoleResult
 
 STATEMENT_TIMEOUT_MS = 5000  # jak czytniki API (E6, E7, E9)
@@ -33,6 +34,7 @@ class Narrated:
     risk_level: str
     p_up: float | None
     evidence_ids: tuple[str, ...] = ()  # dowody oceny (kontrola odnośników przy odczycie)
+    direction: str | None = None  # werdykt kierunku oceny (`fusion.api.direction_verdict`)
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +51,7 @@ class StoredNarrative:
     risk_level: str = ""
     p_up: float | None = None
     evidence_ids: tuple[str, ...] = ()
+    direction: str | None = None
 
 
 @dataclass
@@ -100,6 +103,7 @@ class InMemoryNarrativeStore:
                 a.risk_level,
                 a.p_up,
                 a.evidence_ids,
+                a.direction,
             )
             for (_, _, a, r, t) in self.items
             if a.assessment_id == last.assessment_id
@@ -116,7 +120,8 @@ ON CONFLICT (assessment_id, role, language) DO NOTHING
 """
 
 _LAST: LiteralString = """
-SELECT a.public_id, a.as_of, a.risk_level, a.p_up
+SELECT a.public_id, a.as_of, a.risk_level, a.p_up, a.method, a.source_agent,
+       ARRAY(SELECT m->>'id' FROM jsonb_array_elements(a.messages) AS m) AS message_ids
 FROM narratives n
 JOIN assessments a ON a.assessment_id = n.assessment_id
 JOIN assets b ON b.asset_id = a.asset_id
@@ -128,7 +133,9 @@ LIMIT 1
 
 _LATEST: LiteralString = """
 WITH last AS (
-    SELECT a.assessment_id, a.public_id, a.as_of, a.risk_level, a.p_up,
+    SELECT a.assessment_id, a.public_id, a.as_of, a.risk_level, a.p_up, a.method,
+           a.source_agent,
+           ARRAY(SELECT m->>'id' FROM jsonb_array_elements(a.messages) AS m) AS message_ids,
            -- publiczne identyfikatory dowodów oceny (jak odczyt ocen E9)
            ARRAY(SELECT e.public_id FROM unnest(a.evidence_ids) AS u(id)
                  JOIN evidence e ON e.evidence_id = u.id) AS evidence_ids
@@ -141,7 +148,8 @@ WITH last AS (
     LIMIT 1
 )
 SELECT n.role, n.source, n.body, n.model, n.prompt_version, n.fallback_reason,
-       last.public_id, last.as_of, n.created_at, last.risk_level, last.p_up, last.evidence_ids
+       last.public_id, last.as_of, n.created_at, last.risk_level, last.p_up, last.evidence_ids,
+       last.method, last.source_agent, last.message_ids
 FROM narratives n JOIN last ON last.assessment_id = n.assessment_id
 WHERE n.language = %(language)s
 ORDER BY n.role
@@ -223,7 +231,14 @@ class PostgresNarrativeStore:
         row = self._run(lambda c: c.execute(_LAST, params).fetchone())
         if row is None:
             return None
-        return Narrated(str(row[0]), row[1], str(row[2]), None if row[3] is None else float(row[3]))
+        p_up = None if row[3] is None else float(row[3])
+        return Narrated(
+            str(row[0]),
+            row[1],
+            str(row[2]),
+            p_up,
+            direction=direction_verdict(p_up, str(row[4]), row[5], row[6] or ()),
+        )
 
     def latest(self, asset: str, horizon: str, *, since: datetime) -> list[StoredNarrative]:
         params = {"asset": asset, "horizon": horizon, "language": LANGUAGE, "since": since}
@@ -242,6 +257,9 @@ class PostgresNarrativeStore:
                 str(r[9]),
                 None if r[10] is None else float(r[10]),
                 tuple(str(x) for x in (r[11] or ())),
+                direction_verdict(
+                    None if r[10] is None else float(r[10]), str(r[12]), r[13], r[14] or ()
+                ),
             )
             for r in rows
         ]

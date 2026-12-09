@@ -7,10 +7,12 @@ import { TabelaPrzegladu } from "@/components/TabelaPrzegladu";
 import { pobierzOcene, pobierzPrzeglad } from "@/lib/api";
 import { pageTitle } from "@/lib/brand";
 import { rezim } from "@/lib/etykiety";
-import { czasUTC, godzinaUTC, koniecSwiecy } from "@/lib/format";
+import { czas, godzina, koniecSwiecy } from "@/lib/format";
+import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import { kolejnoscGrani } from "@/lib/kino/uklad";
 import { czyAktualna } from "@/lib/ocena";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
+import { strefaZadania } from "@/lib/strefa-serwer";
 
 // Panorama grani = Przegląd rynku w kinowym frontendzie (wizja „Grań”,
 // docs/frontend-kinowy/wizja.md). Pierwsze wejście wita intro z kozą (bez intro: `?intro=0`
@@ -34,6 +36,7 @@ export default async function PanoramaGrani({
   const { szukaj, intro } = await searchParams;
   const fraza = typeof szukaj === "string" ? szukaj.slice(0, 40) : "";
   const teraz = new Date();
+  const strefa = await strefaZadania();
   const przeglad = await pobierzPrzeglad();
   const w = przeglad.ok ? wiersze(przeglad.data.items, teraz) : [];
   const p = w.length > 0 ? podsumowanie(w) : null;
@@ -43,7 +46,7 @@ export default async function PanoramaGrani({
   const ocena = btc ? await pobierzOcene(btc.asset.id) : null;
   const aktualna = ocena?.ok && czyAktualna(ocena.data.as_of, teraz) ? ocena.data : null;
   const ostatniaSwieca = p?.ostatniaSwieca ?? null;
-  const czasDanych = ostatniaSwieca ? godzinaUTC(koniecSwiecy(ostatniaSwieca)) : null;
+  const czasDanych = czasDanychNaglowka(ostatniaSwieca, strefa);
   const ryzykoBtc = aktualna?.risk.level ?? null;
   const podwyzszone = p ? p.ryzyko.podwyższone + p.ryzyko.wysokie : 0;
   // grań rynku: pary z danymi o zmianie 24 h, od największego wzrostu (jak „Grań rynku”)
@@ -66,7 +69,7 @@ export default async function PanoramaGrani({
             <p className="kino-drugorzedny">
               Stan na{" "}
               {ostatniaSwieca
-                ? `${czasUTC(koniecSwiecy(ostatniaSwieca))} (koniec ostatniej pełnej świecy 1 h, ${godzinaUTC(ostatniaSwieca)}–${godzinaUTC(koniecSwiecy(ostatniaSwieca))})`
+                ? `${czas(koniecSwiecy(ostatniaSwieca), strefa)} (koniec ostatniej pełnej świecy 1 h, ${godzina(ostatniaSwieca, strefa)}–${godzina(koniecSwiecy(ostatniaSwieca), strefa)})`
                 : "czas nieznany"}
             </p>
           </>

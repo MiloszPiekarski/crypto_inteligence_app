@@ -1,10 +1,11 @@
 import "server-only";
-import { type BetterAuthOptions, betterAuth } from "better-auth";
+import { type BetterAuthOptions, betterAuth, type GenericEndpointContext } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { nextCookies } from "better-auth/next-js";
 import { genericOAuth, jwt } from "better-auth/plugins";
 import { Pool } from "pg";
 import { atrapaOidc } from "@/lib/oidc";
+import { konfiguracjaPoczty, type Poczta, wiadomosc, wyslijWTle } from "@/lib/poczta";
 
 /** Logowanie (ADR-0004 „Zmiany” 07.12.2026, G6p2): Better Auth w panelu, tylko Google OAuth,
  * sesja w Postgresie (tabele z migracji Alembic 0001, bez `better-auth migrate`), wtyczka
@@ -20,7 +21,13 @@ import { atrapaOidc } from "@/lib/oidc";
  * dostawcy OIDC **tylko na adresie pętli zwrotnej** (127.0.0.1, ::1, localhost); wtedy dostawca
  * `google` to atrapa, a sesje są w pamięci procesu (bez Postgresa i Dockera, także na macOS).
  * Adres spoza pętli zwrotnej jest odrzucany: zmienna ustawiona omyłkowo na serwerze nie
- * podmieni Google na obcy serwer. */
+ * podmieni Google na obcy serwer.
+ *
+ * Rejestracja e-mailem i hasłem (ADR-0004 „Zmiany” 08.12.2026, prośba właściciela): włączona
+ * tylko z wysyłką poczty (`lib/poczta.ts`: Resend albo atrapa w testach), bo bez potwierdzenia
+ * adresu każdy mógłby założyć konto na cudzy e-mail. Adres trzeba potwierdzić przed pierwszym
+ * logowaniem; link z wiadomości prowadzi do strony `/konto` z przyciskiem (akcja serwera woła
+ * `auth.api`), więc trasy HTTP Better Auth zostają zamknięte (`TRASY_HTTP`). */
 
 export const AUDIENCE = "goatcash-api";
 /** Nagłówek z adresem klienta, który ustawia Caddy z `CF-Connecting-IP` (G6p2). */
@@ -46,13 +53,161 @@ export function origin(adres: string | undefined, atrapa: boolean): string {
 }
 export const DOSTAWCA = "google";
 
-/** Czy logowanie jest skonfigurowane (klient Google albo atrapa w testach, adres i sekret). */
+/** Czy jest logowanie przez Google (klient Google albo atrapa OIDC w testach). */
+export function googleDostepne(env: NodeJS.ProcessEnv = process.env): boolean {
+  return atrapaOidc(env) !== null || Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+}
+
+/** Czy jest rejestracja i logowanie e-mailem (wymaga wysyłki poczty). */
+export function emailDostepny(env: NodeJS.ProcessEnv = process.env): boolean {
+  return konfiguracjaPoczty(env) !== null;
+}
+
+/** Czy logowanie jest skonfigurowane: adres i sekret, baza sesji (albo atrapa OIDC w testach,
+ * sesje w pamięci) i co najmniej jeden sposób logowania (Google albo e-mail). */
 export function logowanieDostepne(env: NodeJS.ProcessEnv = process.env): boolean {
   const podstawa = Boolean(env.BETTER_AUTH_URL && env.BETTER_AUTH_SECRET);
   if (atrapaOidc(env)) return podstawa;
-  return (
-    podstawa && Boolean(env.AUTH_DATABASE_URL && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
-  );
+  return podstawa && Boolean(env.AUTH_DATABASE_URL) && (googleDostepne(env) || emailDostepny(env));
+}
+
+/** Minimalna długość hasła (NIST SP 800-63B: co najmniej 8; 10 przy braku drugiego składnika)
+ * i maksymalna (scrypt liczy skrót z całego hasła: bez limitu długie hasło to koszt CPU). */
+export const HASLO_MIN = 10;
+/** Dodanie sposobu logowania (Google, hasło) tylko z sesji młodszej niż tyle minut (recenzja
+ * „Moje konto”, R2: przejęte ciasteczko sesji nie daje trwałego dostępu). */
+export const SWIEZA_SESJA_MIN = 10;
+export const HASLO_MAX = 128;
+/** Ważność linków z wiadomości (potwierdzenie adresu, nowe hasło): 1 h. */
+const WAZNOSC_S = 60 * 60;
+
+/** Rodzaj tokenu potwierdzenia (JWT HS256 Better Auth, bez sprawdzania podpisu: tylko wybór
+ * treści wiadomości; podpis sprawdza `verifyEmail` przy użyciu). */
+/** Pola z treści tokenu potwierdzenia adresu (JWT Better Auth) do wyświetlenia i wyboru
+ * wiadomości; **bez weryfikacji podpisu** (tę robi `verifyEmail`), więc nie do decyzji. */
+export function daneTokenu(token: string): {
+  rodzaj?: string;
+  email?: string;
+  nowy?: string;
+} {
+  try {
+    const czesc = token.split(".")[1] ?? "";
+    const p = JSON.parse(Buffer.from(czesc, "base64url").toString("utf-8")) as Record<
+      string,
+      unknown
+    >;
+    const s = (k: string) => (typeof p[k] === "string" ? (p[k] as string) : undefined);
+    return { rodzaj: s("requestType"), email: s("email"), nowy: s("updateTo") };
+  } catch {
+    return {};
+  }
+}
+
+const rodzajTokenu = (token: string) => daneTokenu(token).rodzaj;
+
+/** Opcje rejestracji e-mailem; wyłączona bez poczty. Linki prowadzą do `/konto` w panelu. */
+function opcjeEmail(adres: string, poczta: Poczta | null) {
+  if (!poczta) return { emailAndPassword: { enabled: false } } as const;
+  const link = (parametr: string, token: string) =>
+    `${adres}/konto?${parametr}=${encodeURIComponent(token)}`;
+  return {
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: true,
+      autoSignIn: false,
+      minPasswordLength: HASLO_MIN,
+      maxPasswordLength: HASLO_MAX,
+      resetPasswordTokenExpiresIn: WAZNOSC_S,
+      // nowe hasło wylogowuje wszystkie sesje (ktoś mógł znać stare)
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ user, token }: { user: { email: string }; token: string }) => {
+        wyslijWTle(poczta, wiadomosc("reset", user.email, link("haslo", token)));
+      },
+      // rejestracja na istniejący adres: ta sama odpowiedź co dla nowego (bez wyliczania kont);
+      // właściciel adresu dostaje informację i drogę do nowego hasła zamiast drugiego konta
+      onExistingUserSignUp: async ({ user }: { user: { email: string } }) => {
+        wyslijWTle(poczta, wiadomosc("konto-istnieje", user.email, `${adres}/konto?widok=reset`));
+      },
+      // nowe hasło z linku z wiadomości potwierdza też adres (odbiorca ma dostęp do skrzynki);
+      // konto założone na cudzy adres przestaje mieć hasło napastnika (ochrona przed przejęciem
+      // konta przed jego założeniem przez właściciela adresu)
+      onPasswordReset: async ({ user }: { user: { id: string; emailVerified: boolean } }) => {
+        if (user.emailVerified) return;
+        const ctx = await auth().$context;
+        await ctx.internalAdapter.updateUser(user.id, { emailVerified: true });
+      },
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      // ponowny link po logowaniu na niepotwierdzone konto wysyła akcja panelu w granicach
+      // limitu poczty (`zalogujEmailem`); Better Auth wysyłałby przy każdej próbie
+      sendOnSignIn: false,
+      // bez logowania po kliknięciu linku (recenzja „Moje konto”, R5): link potwierdzający
+      // konta założonego przez kogoś innym hasłem nie daje sesji ani nie loguje ofiary na
+      // cudze konto; po potwierdzeniu logowanie hasłem (kto go nie zna, ustawia nowe z linku)
+      autoSignInAfterVerification: false,
+      expiresIn: WAZNOSC_S,
+      sendVerificationEmail: async ({
+        user,
+        token,
+      }: {
+        user: { email: string };
+        token: string;
+      }) => {
+        const rodzaj =
+          rodzajTokenu(token) === "change-email-verification" ? "nowy-adres" : "potwierdzenie";
+        wyslijWTle(poczta, wiadomosc(rodzaj, user.email, link("potwierdz", token)));
+      },
+    },
+    // nowy sposób logowania na istniejącym koncie (połączenie z Google, ustawienie hasła):
+    // wiadomość na adres konta (recenzja „Moje konto”, R2: przejęta sesja nie dodaje go po cichu)
+    databaseHooks: {
+      account: {
+        create: {
+          after: async (
+            konto: { userId: string; providerId: string },
+            kontekst: GenericEndpointContext | null,
+          ) => {
+            // tylko w endpointach Better Auth (callback Google, ustawienie hasła): kontekst tej
+            // samej instancji; bezpośrednie wywołania adaptera (migracje, testy bazy) bez wiadomości
+            const ctx = kontekst?.context;
+            if (!ctx) return;
+            // pierwszy sposób logowania to założenie konta (rejestracja, pierwsze logowanie
+            // przez Google), nie dodanie sposobu
+            const sposoby = await ctx.internalAdapter.findAccounts(konto.userId);
+            if (sposoby.length < 2) return;
+            const user = await ctx.internalAdapter.findUserById(konto.userId);
+            if (!user) return;
+            const sposob = konto.providerId === "credential" ? "hasło" : "Google";
+            wyslijWTle(
+              poczta,
+              wiadomosc("nowy-sposob", user.email, `${adres}/konto?sekcja=bezpieczenstwo`, sposob),
+            );
+          },
+        },
+      },
+    },
+    user: {
+      changeEmail: {
+        enabled: true,
+        // najpierw potwierdzenie ze starego adresu, potem link na nowy (oba muszą przejść)
+        sendChangeEmailConfirmation: async ({
+          user,
+          newEmail,
+          token,
+        }: {
+          user: { email: string };
+          newEmail: string;
+          token: string;
+        }) => {
+          wyslijWTle(
+            poczta,
+            wiadomosc("zmiana-adresu", user.email, link("potwierdz", token), newEmail),
+          );
+        },
+      },
+    },
+  } as const;
 }
 
 /** Opcje Better Auth (wspólne dla panelu i kontroli `auth-schema-drift`, która porównuje schemat
@@ -60,6 +215,7 @@ export function logowanieDostepne(env: NodeJS.ProcessEnv = process.env): boolean
 export function opcje(env: NodeJS.ProcessEnv) {
   const atrapa = atrapaOidc(env);
   const adres = origin(env.BETTER_AUTH_URL, atrapa !== null);
+  const email = opcjeEmail(adres, konfiguracjaPoczty(env));
   return {
     appName: "GoatCash",
     baseURL: adres,
@@ -68,7 +224,7 @@ export function opcje(env: NodeJS.ProcessEnv) {
     database: atrapa
       ? memoryAdapter({ user: [], session: [], account: [], verification: [], jwks: [] })
       : new Pool({ connectionString: env.AUTH_DATABASE_URL, max: 5 }),
-    emailAndPassword: { enabled: false },
+    ...email,
     socialProviders:
       !atrapa && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
         ? {
@@ -80,8 +236,23 @@ export function opcje(env: NodeJS.ProcessEnv) {
           }
         : {},
     session: { expiresIn: 60 * 60 * 24 * 7, updateAge: 60 * 60 * 24, freshAge: 60 * 60 * 24 },
-    // tokeny Google w tabeli `account` szyfrowane sekretem (recenzja logowania panelu, F8)
-    account: { encryptOAuthTokens: true },
+    account: {
+      // tokeny Google w tabeli `account` szyfrowane sekretem (recenzja logowania panelu, F8)
+      encryptOAuthTokens: true,
+      accountLinking: {
+        enabled: true,
+        // logowanie Google łączy się z kontem e-mailowym o tym samym adresie tylko wtedy, gdy
+        // adres konta jest potwierdzony (jawnie, choć to domyślne: konto założone na cudzy
+        // adres bez potwierdzenia nie przejmie logowania Google właściciela adresu)
+        requireLocalEmailVerified: true,
+        // połączenie z „Moje konto” robi zalogowany użytkownik, więc konto Google może mieć
+        // inny adres niż konto GoatCash
+        allowDifferentEmails: true,
+        // ostatniego sposobu logowania nie da się odłączyć
+        allowUnlinkingAll: false,
+        updateUserInfoOnLink: false,
+      },
+    },
     advanced: {
       // jawnie, a nie z domyślnych: Better Auth wyłącza sprawdzanie Origin, gdy w środowisku jest
       // `TEST` albo `NODE_ENV=test` (recenzja logowania panelu, F3)

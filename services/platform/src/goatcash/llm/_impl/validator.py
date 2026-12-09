@@ -22,6 +22,14 @@ Tekst modelu trafia do użytkownika tylko wtedy, gdy:
    znaki niewidoczne i litery spoza alfabetu) oraz zwroty pewności i gwarancji zysku
    (`CERTAINTY`, roadmapa E10 pkt 4: „na pewno”, „zagwarantowany”, „bez wątpienia”).
 
+Okresy („24 h”, „7 dni”, „30 dni”) to osobna klasa (recenzja werdyktu, R1): okres z tekstu
+danych (`Facts.periods`) wolno napisać tylko jako okres (ta sama liczba i jednostka), a jego
+liczba nie pasuje do innych liczb („spadek o 30%” nie przechodzi dzięki „30 dni” w danych).
+Gdy dane opisują ruch ceny (klucz z „zmiana”), zmiana „o X%” bez znaku po słowie spadku musi
+pasować do wartości ujemnej, a po słowie wzrostu do dodatniej (R2: „czemu spadł?” przy wzroście).
+Gdy wszystkie werdykty kierunku w danych (`strona`, `kierunek`) to „brak przewagi”, tekst
+nie może mówić o przewadze wzrostu ani spadku (R3; decyzja właściciela 09.12.2026).
+
 Walidator nie ocenia sensu zdania (np. czy „szansa 57%” dotyczy właściwej wielkości): to
 ograniczenie jawne (ADR-0009, „Konsekwencje”); mniejsza swoboda modelu (dane z gotowymi
 wartościami do pokazania) i szablon jako zapas ograniczają ryzyko.
@@ -31,7 +39,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, cast
@@ -91,6 +99,56 @@ _REF_IN_TEXT = re.compile(r"\bD[0-9]{1,3}\b")
 PERCENT_SCALE = Decimal(100)
 _MAX_SUFFIX = 3  # odmiana: „Bitcoin” → „Bitcoina”, „Bitcoinem”, „Bitcoinowi”
 
+# Okres: liczba z jednostką czasu („24 h”, „7 dni”, „1 dzień”, „2 tygodnie”); jednostka
+# sprowadzona do h, d albo w.
+_PERIOD = re.compile(
+    r"(?<![\d,.\w])(\d{1,4})(?:\s|-)?(h\b|godz\w*|dni\w*|dzie[nń]\w*|dob\w*|tydz\w*|tygod\w*)",
+    re.IGNORECASE,
+)
+
+
+def _period_unit(word: str) -> str:
+    w = word.lower()
+    if w == "h" or w.startswith("godz"):
+        return "h"
+    return "w" if w.startswith(("tydz", "tygod")) else "d"
+
+
+def _periods(text: str) -> Iterator[tuple[re.Match[str], tuple[int, str]]]:
+    for m in _PERIOD.finditer(text):
+        yield m, (int(m.group(1)), _period_unit(m.group(2)))
+
+
+def _blank(text: str, spans: Iterable[tuple[int, int]]) -> str:
+    chars = list(text)
+    for a, b in spans:
+        chars[a:b] = " " * (b - a)
+    return "".join(chars)
+
+
+# R2: słowa ruchu ceny przed procentem bez znaku (nie przymiotniki „spadkowy”, „wzrostowy”)
+_FALL = re.compile(
+    r"\b(?!spadkow|wzrostow)(?:spad\w*|stracił\w*|straci\w*|potani\w*|w\s+dół)",
+    re.IGNORECASE,
+)
+_RISE = re.compile(
+    r"\b(?!spadkow|wzrostow)(?:wzr\w*|zyska\w*|zyskał\w*|podroż\w*|w\s+górę)", re.IGNORECASE
+)
+_BY = re.compile(r"\bo\s*$", re.IGNORECASE)  # „o 9,8%”: zmiana o ile, nie poziom („do 2,7%”)
+_CLAUSE_END = re.compile(r"[.;:!?](?:\s|$)")
+_MOVE_WINDOW = 8  # słów między słowem ruchu a liczbą
+
+# R3: przewaga strony w tekście przy werdykcie „brak przewagi”
+NO_EDGE_VERDICT = "brak przewagi"
+VERDICT_KEYS = frozenset({"strona", "kierunek"})
+_SIDE_CLAIM = re.compile(
+    r"przewag\w*\s+(?:po\s+stronie\s+)?(?:wzrost\w*|spadk\w*|kupuj\w*|sprzeda\w*)",
+    re.IGNORECASE,
+)
+_SIDE_NEGATION = re.compile(
+    r"\b(?:bez|brak\w*|żadnej|nie\s+ma|nie\s+wskazuj\w*)\W+(?:\w+\W+){0,2}$", re.I
+)
+
 
 @dataclass(frozen=True, slots=True)
 class AssetName:
@@ -106,6 +164,9 @@ class Facts:
     assets: frozenset[str]
     refs: frozenset[str] = field(default_factory=frozenset[str])
     names: frozenset[str] = field(default_factory=frozenset[str])  # nazwy z danych (`names_in`)
+    periods: frozenset[tuple[int, str]] = field(default_factory=frozenset[tuple[int, str]])
+    verdicts: frozenset[str] = field(default_factory=frozenset[str])  # `strona`, `kierunek`
+    price_moves: bool = False  # dane opisują ruch ceny (klucz z „zmiana”)
 
     def decimals(self) -> list[Decimal]:
         return [to_decimal(x) for x in self.numbers]
@@ -151,9 +212,11 @@ def numbers_in(data: object, names: frozenset[str] = frozenset()) -> list[float]
     elif isinstance(data, str):
         if _is_name(data):
             return out
+        # liczby okresów nie są liczbami danych (R1): `periods_in`
+        text = _blank(data, (m.span() for m, _ in _periods(data)))
         out.extend(
             float(r.values[0][0]) * (-1 if r.sign < 0 else 1)
-            for f in find_numbers(data, names)
+            for f in find_numbers(text, names)
             for r in f.readings[:1]
             if len(r.values) == 1
         )
@@ -166,10 +229,38 @@ def numbers_in(data: object, names: frozenset[str] = frozenset()) -> list[float]
     return out
 
 
+def _walk(data: object) -> Iterator[tuple[str | None, object]]:
+    """Pary (klucz, wartość) z danych JSON; wartości list z kluczem `None`."""
+    if isinstance(data, dict):
+        for k, v in cast("dict[str, Any]", data).items():
+            yield str(k), v
+            yield from _walk(v)
+    elif isinstance(data, list | tuple):
+        for v in cast("list[Any]", data):
+            yield None, v
+            yield from _walk(v)
+
+
 def facts_of(data: object, assets: Iterable[str], refs: Iterable[str] = ()) -> Facts:
-    """Fakty z danych podanych modelowi (liczby, nazwy, aktywa, odnośniki)."""
+    """Fakty z danych podanych modelowi (liczby, nazwy, aktywa, odnośniki, okresy, werdykty
+    kierunku i to, czy dane opisują ruch ceny)."""
     names = frozenset(names_in(data))
-    return Facts(tuple(numbers_in(data, names)), frozenset(assets), frozenset(refs), names)
+    pairs = list(_walk(data))
+    strings = [v for _, v in pairs if isinstance(v, str)] + (
+        [data] if isinstance(data, str) else []
+    )
+    periods = frozenset(p for v in strings for _, p in _periods(v))
+    verdicts = frozenset(str(v) for k, v in pairs if k in VERDICT_KEYS and isinstance(v, str))
+    moves = any(k is not None and "zmiana" in k for k, _ in pairs)
+    return Facts(
+        tuple(numbers_in(data, names)),
+        frozenset(assets),
+        frozenset(refs),
+        names,
+        periods,
+        verdicts,
+        moves,
+    )
 
 
 def _value_matches(
@@ -196,15 +287,38 @@ def _reading_matches(r: Reading, facts: Sequence[Decimal]) -> bool:
     return all(_value_matches(v, p, r.sign, r.percent, facts) for v, p in r.values)
 
 
+def _move_sign(prefix: str) -> int:
+    """Znak wymagany przez słowo ruchu ceny przed zmianą „o X%” w tym samym zdaniu (R2): −1
+    po „spadł”, +1 po „wzrósł”, 0 bez takiego słowa w `_MOVE_WINDOW` słowach."""
+    if not _BY.search(prefix):
+        return 0
+    clause = _CLAUSE_END.split(prefix)[-1]
+    words = clause.split()
+    tail = " ".join(words[-_MOVE_WINDOW:])
+    last: tuple[int, int] = (-1, 0)
+    for pattern, sign in ((_FALL, -1), (_RISE, 1)):
+        for m in pattern.finditer(tail):
+            last = max(last, (m.start(), sign))
+    return last[1]
+
+
+def _with_move_sign(f: Found, sign: int) -> Found:
+    readings = tuple(
+        Reading(r.values, sign, r.percent) if r.percent and r.sign == 0 else r for r in f.readings
+    )
+    return Found(f.text, f.start, readings, f.end)
+
+
 def number_problems(text: str, facts: Facts) -> list[str]:
     known = facts.decimals()
-    bad: list[Found] = [
-        f
-        for f in find_numbers(text, facts.names)
-        if not any(_reading_matches(r, known) for r in f.readings)
-    ]
-    out = [f"liczba spoza danych: {f.text}" for f in bad]
     norm = unicodedata.normalize("NFKC", text)
+    # okres z danych zapisany jako okres nie jest liczbą do sprawdzenia (R1)
+    masked = _blank(norm, (m.span() for m, p in _periods(norm) if p in facts.periods))
+    found = find_numbers(masked, facts.names)
+    if facts.price_moves:
+        found = [_with_move_sign(f, _move_sign(masked[: f.start])) for f in found]
+    bad: list[Found] = [f for f in found if not any(_reading_matches(r, known) for r in f.readings)]
+    out = [f"liczba spoza danych: {f.text}" for f in bad]
     out.extend(f"{label}: {m.group(0)}" for p, label in _WORD_NUMBERS for m in p.finditer(norm))
     return out
 
@@ -233,10 +347,13 @@ SYNONYMS: dict[str, tuple[str, ...]] = {
 # naruszeniem: nieznany ticker, np. PEPE, SHIB; recenzja C, C4).
 ACRONYMS = frozenset(
     {
-        "AI", "API", "ATR", "BTCUSDT", "DQ", "EMA", "GARCH", "JSON", "LLM", "MACD", "ML", "OHLC",
-        "PL", "PP", "RSI", "SHAP", "SL", "SMA", "TP", "UTC", "USD", "VWAP", "ECE",
+        "ADX", "AI", "API", "ATR", "BTCUSDT", "DQ", "EMA", "GARCH", "JSON", "LLM", "MACD", "ML",
+        "OHLC", "PL", "PP", "RSI", "SHAP", "SL", "SMA", "TP", "UTC", "USD", "VWAP", "ECE",
     }
 )  # fmt: skip
+# Wskaźnik z okresem (`SMA20`, `EMA12`, `SMA168`): nazwy cech z opisu modelu ML i dowodów.
+# Tylko wskaźniki (nie `USD1`: skrót z cyfrą może być nazwą stablecoina spoza uniwersum).
+_INDICATOR = re.compile(r"(?:ADX|ATR|EMA|RSI|SMA)[0-9]{1,4}")
 
 
 class AssetMatcher:
@@ -246,16 +363,23 @@ class AssetMatcher:
     def __init__(self, universe: Iterable[AssetName]) -> None:
         names: list[tuple[str, str, int]] = []  # (wzorzec, symbol, długość nazwy)
         self._symbols: dict[str, str] = {}
+        upper: set[str] = set()
         for a in universe:
             symbol = a.symbol.upper()
             self._symbols[symbol] = symbol
             for name in (a.name, *SYNONYMS.get(symbol, ())):
+                if " " not in name:
+                    upper.add(unicodedata.normalize("NFKC", name).upper())
                 words = name.split()
                 stems = [re.escape(w.lower()) for w in words[:-1]] + [re.escape(_stem(words[-1]))]
                 pattern = r"\b" + r"\s+".join(stems) + r"\w{0," + str(_MAX_SUFFIX + 1) + r"}\b"
                 names.append((pattern, symbol, len(name)))
         names.sort(key=lambda n: -n[2])
         self._names = [(re.compile(p, re.IGNORECASE), s) for p, s, _ in names]
+        # Dokładne jednowyrazowe nazwy i synonimy wielkimi literami („TRON”), bez odmiany:
+        # wzorzec nazwy dopuszcza końcówkę `\w{0,4}`, więc „TRONPAD” albo „TETHERGOLD” to nie
+        # nazwa z uniwersum, tylko nieznany skrót (recenzja narracji TRX, N1).
+        self._upper_names = frozenset(upper)
         self._token = re.compile(r"\b[A-Z][A-Z0-9]{1,9}\b")
         lower = sorted(s for s in self._symbols if s not in COMMON_WORD_SYMBOLS)
         self._lower = re.compile(r"\b(" + "|".join(lower) + r")\b", re.IGNORECASE)
@@ -275,7 +399,20 @@ class AssetMatcher:
         """Skróty wielkimi literami spoza uniwersum, znanych skrótów i `allowed` (z danych)."""
         ok = ACRONYMS | set(allowed)
         rest = unicodedata.normalize("NFKC", text)
-        return {t for t in self._token.findall(rest) if t not in self._symbols and t not in ok}
+        return {
+            t
+            for t in self._token.findall(rest)
+            if t not in self._symbols
+            and t not in ok
+            and not _INDICATOR.fullmatch(t)
+            and not self._is_name(t)
+        }
+
+    def _is_name(self, token: str) -> bool:
+        """Nazwa aktywa z uniwersum wielkimi literami („TRON”): to nie nieznany skrót, tylko
+        aktywo, które sprawdza `mentioned` (obce aktywo nadal jest naruszeniem). Tylko
+        dokładna nazwa: „TRONPAD”, „TRON2” i „DOGEAI” zostają nieznanymi skrótami."""
+        return token in self._upper_names
 
 
 @dataclass(frozen=True, slots=True)
@@ -296,6 +433,7 @@ class Validator:
         )
         out.extend(language_problems(text))
         out.extend(f"zwrot pewności: {label}" for p, label in _CERTAINTY if p.search(text))
+        out.extend(side_problems(text, facts))
         return out
 
     def text_problems(self, text: str, assets: Iterable[str]) -> list[str]:
@@ -315,3 +453,61 @@ class Validator:
     def all_problems(self, texts: Iterable[tuple[str, str]], facts: Facts) -> list[str]:
         """Naruszenia w wielu polach: (ścieżka pola, tekst)."""
         return [f"{path}: {p}" for path, text in texts for p in self.problems(text, facts)]
+
+
+def side_problems(text: str, facts: Facts) -> list[str]:
+    """Przewaga strony w tekście, gdy każdy werdykt kierunku w danych to „brak przewagi”
+    (R3); „bez przewagi wzrostu” i „brak przewagi spadku” przechodzą."""
+    if facts.verdicts != frozenset({NO_EDGE_VERDICT}):
+        return []
+    return [
+        f"strona bez przewagi w danych: {m.group(0)}"
+        for m in _SIDE_CLAIM.finditer(text)
+        if not _SIDE_NEGATION.search(text[: m.start()])
+    ]
+
+
+def _texts(body: Any) -> Iterator[str]:
+    if isinstance(body, str):
+        yield body
+    elif isinstance(body, Mapping):
+        for k, v in cast("Mapping[str, Any]", body).items():
+            if k != "evidence":
+                yield from _texts(v)
+    elif isinstance(body, list):
+        for v in cast("list[Any]", body):
+            yield from _texts(v)
+
+
+def _refs(body: Any) -> Iterator[str]:
+    if isinstance(body, Mapping):
+        for k, v in cast("Mapping[str, Any]", body).items():
+            if k == "evidence" and isinstance(v, list):
+                yield from (str(x) for x in cast("list[Any]", v))
+            else:
+                yield from _refs(v)
+    elif isinstance(body, list):
+        for v in cast("list[Any]", body):
+            yield from _refs(v)
+
+
+def safe_log(text: str, limit: int = 500) -> str:
+    """Tekst do logu bez znaków sterujących i separatorów linii (`\\uXXXX` w ich miejscu):
+    treść z bazy nie dopisze sfałszowanego wpisu logu (recenzja narracji TRX, N3)."""
+    return "".join(c if c.isprintable() else f"\\u{ord(c):04x}" for c in text)[:limit]
+
+
+def stored_problems(
+    validator: Validator, body: Any, assets: Iterable[str], evidence_ids: Iterable[str]
+) -> list[str]:
+    """Kontrola zapisanej treści narracji bez danych liczbowych (recenzja C, C6): każdy tekst
+    przez `Validator.text_problems`, a odnośniki tylko do dowodów opisanej oceny.
+
+    Jedna funkcja dla odczytu w API (`http_api.narrative`) i zapisu w workerze (ostatni krok
+    `narrator.checker`): tekst, który przeszedł zapis, przechodzi odczyt (inaczej narracja
+    zapisana, a niewidoczna: TRX 08.12.2026, skrót `SMA20` z danych modelu ML)."""
+    allowed = set(assets)
+    out = [p for t in _texts(body) for p in validator.text_problems(t, allowed)]
+    ok = {str(x) for x in evidence_ids}
+    out.extend(f"odnośnik spoza oceny: {r}" for r in _refs(body) if r not in ok)
+    return out

@@ -1,7 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import { useWykres } from "@/components/useWykres";
-import { dataUTC, liczba, procent } from "@/lib/format";
+import { dzienDanych, liczba, procent } from "@/lib/format";
 import { kolor, RODZINA } from "@/lib/tokeny";
 import type { BrierPoint, MetricsBlock } from "@/lib/typy";
 
@@ -130,7 +130,7 @@ export function WykresBriera({ punkty }: { punkty: BrierPoint[] }) {
     ) => ({
       name: nazwa,
       type: "line",
-      data: punkty.map((p) => [dataUTC(p.day), p[pole]]),
+      data: punkty.map((p) => [dzienDanych(p.day), p[pole]]),
       symbolSize: 7,
       lineStyle: { color: barwa, width: 2, type: typ },
       itemStyle: { color: barwa },
@@ -144,7 +144,7 @@ export function WykresBriera({ punkty }: { punkty: BrierPoint[] }) {
         trigger: "axis",
         valueFormatter: (v: unknown) => (typeof v === "number" ? liczba(v, 3) : "brak"),
       },
-      xAxis: { ...OS(), type: "category", data: punkty.map((p) => dataUTC(p.day)) },
+      xAxis: { ...OS(), type: "category", data: punkty.map((p) => dzienDanych(p.day)) },
       yAxis: {
         ...OS(),
         type: "value",
@@ -217,7 +217,7 @@ export function WykresBriera({ punkty }: { punkty: BrierPoint[] }) {
           <tbody>
             {punkty.map((p) => (
               <tr key={p.day}>
-                <th scope="row">{dataUTC(p.day)}</th>
+                <th scope="row">{dzienDanych(p.day)}</th>
                 <td className="do-prawej liczby">{p.n}</td>
                 <td className="do-prawej liczby">{liczba(p.brier, 3)}</td>
                 <td className="do-prawej liczby">

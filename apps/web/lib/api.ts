@@ -184,6 +184,18 @@ export function pobierzKonto(konto: { token: string; ip: string | null }) {
   return wywolaj(() => klient().GET("/v1/me", { ...odczyt(), headers: naglowkiKonta(konto) }));
 }
 
+export function pobierzObserwowane(konto: { token: string; ip: string | null }) {
+  return wywolaj(() =>
+    klient().GET("/v1/me/watchlist", { ...odczyt(), headers: naglowkiKonta(konto) }),
+  );
+}
+
+export function pobierzStrategie(konto: { token: string; ip: string | null }) {
+  return wywolaj(() =>
+    klient().GET("/v1/me/strategies", { ...odczyt(), headers: naglowkiKonta(konto) }),
+  );
+}
+
 export async function usunKontoApi(konto: { token: string; ip: string | null }) {
   try {
     const odp = await klient().DELETE("/v1/me", { ...odczyt(), headers: naglowkiKonta(konto) });

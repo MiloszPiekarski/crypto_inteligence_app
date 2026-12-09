@@ -18,6 +18,7 @@ wszystkich ocenach wzorcowych G10p).
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 from collections.abc import Callable, Mapping, Sequence
@@ -28,9 +29,18 @@ import pydantic
 from pydantic import Field
 
 from goatcash.agents.api import Evidence
+from goatcash.fusion.api import Direction, direction_verdict
 from goatcash.llm._impl.gateway import Gateway, Outcome
-from goatcash.llm._impl.validator import Facts, Validator, facts_of
+from goatcash.llm._impl.validator import (
+    Facts,
+    Validator,
+    facts_of,
+    safe_log,
+    stored_problems,
+)
 from goatcash.ml.api import FACT_PREFIX, TOP_K
+
+log = logging.getLogger("goatcash.llm")
 
 AGENT_LABELS: Mapping[str, str] = {
     "trend": "Trend",
@@ -76,15 +86,28 @@ def ret_pct(log_return: float) -> float:
     return round((math.exp(log_return) - 1) * 100, 1)
 
 
-def side_of(p_up: float | None) -> Side:
-    if p_up is None:
-        return "brak oceny kierunku"
-    shown = pct(p_up)
-    if shown > 50:  # noqa: PLR2004
-        return "wzrost"
-    if shown < 50:  # noqa: PLR2004
-        return "spadek"
-    return "brak przewagi"
+VERDICT_LABELS: Mapping[Direction | None, Side] = {
+    "up": "wzrost",
+    "down": "spadek",
+    "no_edge": "brak przewagi",
+    None: "brak oceny kierunku",
+}
+
+
+def verdict_of(body: Mapping[str, Any]) -> Side:
+    """Werdykt kierunku oceny dla tekstu (decyzja właściciela 09.12.2026): ta sama reguła co
+    pole `direction` w API (`fusion.api.direction_verdict`), więc tekst nie pisze o przewadze
+    spadku przy ocenie równej częstości wzrostów (DOT 47,6%, staging 09.12.2026)."""
+    p = body.get("p_up")
+    source = body.get("source_agent")
+    return VERDICT_LABELS[
+        direction_verdict(
+            None if p is None else float(p),
+            str(body.get("method")),
+            None if source is None else str(source),
+            (str(m.get("id", "")) for m in body.get("messages", ())),
+        )
+    ]
 
 
 class _Model(pydantic.BaseModel):
@@ -234,7 +257,7 @@ def build_data(inp: NarrationInput, start: int = 1) -> tuple[dict[str, Any], dic
         "metoda": "fuzja agentów"
         if b.get("method") == "fusion"
         else f"reguła awaryjna: {agent_label(str(b.get('source_agent')))}",
-        "strona": side_of(p),
+        "strona": verdict_of(b),
         "szansa_wzrostu_proc": None if p is None else pct(p),
         "mediana_zwrotu_proc": None if q is None else ret_pct(float(q["q50"])),
         "przedział_90_proc": _interval(q),
@@ -288,14 +311,23 @@ def refs_in_text(texts: Sequence[tuple[str, str]]) -> list[str]:
     ]
 
 
-def checker(validator: Validator, facts: Facts) -> Callable[[Narrative | Counterpoint], list[str]]:
+def checker(
+    validator: Validator, facts: Facts, refs: Mapping[str, str] | None = None
+) -> Callable[[Narrative | Counterpoint], list[str]]:
+    """Kontrola tekstu modelu przed zapisem. Z `refs` (odnośnik → id dowodu) ostatni krok to
+    ta sama kontrola, którą API robi przy odczycie (`stored_problems` na treści po zamianie
+    odnośników), więc zapisany tekst zawsze da się pokazać."""
+
     def check(value: Narrative | Counterpoint) -> list[str]:
         texts = value.texts()
-        return (
+        found = (
             validator.all_problems(texts, facts)
             + check_refs(value.refs(), facts)
             + refs_in_text(texts)
         )
+        if found or refs is None:
+            return found
+        return stored_problems(validator, _publish(value, refs), facts.assets, refs.values())
 
     return check
 
@@ -336,10 +368,17 @@ def template_narrative(data: Mapping[str, Any]) -> Narrative | None:
     o = data["ocena"]
     p = o["szansa_wzrostu_proc"]
     name = a["symbol"] if a["nazwa"] == a["symbol"] else f"{a['nazwa']} ({a['symbol']})"
+    r90 = o["przedział_90_proc"]
+    span = "" if not r90 else f", zakres 24 h od {_num(r90['od'])}% do {_num(r90['do'])}%"
     if p is None:
         headline = f"{name}: brak oceny kierunku, ryzyko {o['poziom_ryzyka']}"
+    elif o["strona"] == "brak przewagi":
+        headline = f"{name}: kierunek bez przewagi{span}, ryzyko {o['poziom_ryzyka']}"
     else:
-        headline = f"{name}: szansa wzrostu {_num(p)}%, ryzyko {o['poziom_ryzyka']}"
+        side = "wzrostu" if o["strona"] == "wzrost" else "spadku"
+        headline = (
+            f"{name}: przewaga {side} (szansa wzrostu {_num(p)}%), ryzyko {o['poziom_ryzyka']}"
+        )
     summary = [f"Ocena na horyzont {data['horyzont']}, metoda: {o['metoda']}."]
     if o["przedział_90_proc"]:
         r = o["przedział_90_proc"]
@@ -394,11 +433,17 @@ def template_counterpoint(data: Mapping[str, Any]) -> Counterpoint | None:
     if ranged:
         i = ranged[0]
         r = i["przedział_90_proc"]
-        edge = r["od"] if side != "spadek" else r["do"]
-        text = (
-            f"{i['agent']}: przedział 90% zwrotu sięga {_num(edge)}%, więc ruch przeciwny "
-            "do oceny łącznej tej skali mieści się w danych."
-        )
+        if side in {"wzrost", "spadek"}:
+            edge = r["od"] if side == "wzrost" else r["do"]
+            text = (
+                f"{i['agent']}: przedział 90% zwrotu sięga {_num(edge)}%, więc ruch przeciwny "
+                "do oceny łącznej tej skali mieści się w danych."
+            )
+        else:
+            text = (
+                f"{i['agent']}: przedział 90% zwrotu sięga od {_num(r['od'])}% do "
+                f"{_num(r['do'])}%, więc ruch tej skali w każdą stronę mieści się w danych."
+            )
         return Counterpoint(argument=text, evidence=[i["id"]])
     return Counterpoint(
         argument="Dowody nie zawierają kontrargumentu z liczbami; ocena opiera się na "
@@ -434,7 +479,7 @@ def _publish(value: Narrative | Counterpoint, refs: Mapping[str, str]) -> dict[s
 
 
 def _result[M: Narrative | Counterpoint](
-    role: str, outcome: Outcome[M], fallback: M | None, prep: Prepared
+    role: str, outcome: Outcome[M], fallback: M | None, prep: Prepared, validator: Validator
 ) -> RoleResult | None:
     if outcome.value is not None:
         return RoleResult(
@@ -448,10 +493,17 @@ def _result[M: Narrative | Counterpoint](
         )
     if fallback is None:
         return None
+    body = _publish(fallback, prep.refs)
+    # Szablon też musi przejść kontrolę odczytu w API (recenzja narracji TRX, N2): inaczej
+    # narracja zapisana, a niewidoczna. Błąd szablonu = błąd platformy, nie modelu.
+    found = stored_problems(validator, body, prep.facts.assets, prep.refs.values())
+    if found:
+        log.error("szablon %s nie przeszedł kontroli odczytu: %s", role, safe_log("; ".join(found)))
+        return None
     return RoleResult(
         role,
         "template",
-        _publish(fallback, prep.refs),
+        body,
         outcome.prompt,
         "szablon",
         outcome.cost_micro_usd,
@@ -470,12 +522,12 @@ class Narrator:
         if not prep.refs:
             return None, None
         n = self.gateway.structured(
-            "narrator", prep.data, Narrative, checker(self.validator, prep.facts)
+            "narrator", prep.data, Narrative, checker(self.validator, prep.facts, prep.refs)
         )
         c = self.gateway.structured(
-            "advocate", prep.data, Counterpoint, checker(self.validator, prep.facts)
+            "advocate", prep.data, Counterpoint, checker(self.validator, prep.facts, prep.refs)
         )
         return (
-            _result("narrator", n, template_narrative(prep.data), prep),
-            _result("advocate", c, template_counterpoint(prep.data), prep),
+            _result("narrator", n, template_narrative(prep.data), prep, self.validator),
+            _result("advocate", c, template_counterpoint(prep.data), prep, self.validator),
         )

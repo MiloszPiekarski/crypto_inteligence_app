@@ -15,7 +15,7 @@ export function Stopka() {
           <a href={COINGECKO} rel="noreferrer">
             Data by CoinGecko
           </a>
-          . Czasy w UTC.
+          . Czasy w strefie czasu przeglądarki; dni danych dziennych w UTC.
         </p>
         <p>
           Wykres ceny: Lightweight Charts™,{" "}

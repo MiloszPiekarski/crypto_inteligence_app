@@ -8,9 +8,10 @@ import {
 } from "@/app/laboratorium/actions";
 import { opisLimitu } from "@/components/Czat";
 import { StanLadowania } from "@/components/Stany";
+import { useStrefa } from "@/components/Strefa";
 import { WynikiTestu } from "@/components/WynikiTestu";
 import { MAKS_ZDANIA } from "@/lib/ai";
-import { dataUTC, liczba, procent } from "@/lib/format";
+import { dzienDanych, liczba, procent } from "@/lib/format";
 import type { Asset, BacktestRequest, StrategyDraftAnswer } from "@/lib/typy";
 
 const NAZWA_STRATEGII: Record<BacktestRequest["strategy"]["type"], string> = {
@@ -45,7 +46,7 @@ export function wierszePodgladu(z: BacktestRequest, aktywa: Asset[]): [string, s
   const symbol = aktywa.find((a) => a.id === z.asset_id)?.symbol ?? "aktywo spoza listy";
   const wiersze: [string, string][] = [
     ["Aktywo", symbol],
-    ["Okres", `${dataUTC(z.start)} – ${dataUTC(z.end)}`],
+    ["Okres", `${dzienDanych(z.start)} – ${dzienDanych(z.end)} (dni UTC)`],
     ["Strategia", NAZWA_STRATEGII[s.type]],
   ];
   if (s.type === "ema_cross") {
@@ -67,6 +68,7 @@ function Podglad({ szkic, aktywa }: { szkic: StrategyDraftAnswer; aktywa: Asset[
   const [stan, akcja, trwa] = useActionState<StanSzkicu, FormData>(uruchomSzkic, {
     rodzaj: "pusty",
   });
+  const strefa = useStrefa();
   if (szkic.status !== "ready" || szkic.request === null) {
     return (
       <div
@@ -118,7 +120,7 @@ function Podglad({ szkic, aktywa }: { szkic: StrategyDraftAnswer; aktywa: Asset[
         </p>
       ) : null}
       {trwa ? <StanLadowania /> : null}
-      {stan.rodzaj === "wynik" ? <WynikiTestu wynik={stan.wynik} /> : null}
+      {stan.rodzaj === "wynik" ? <WynikiTestu wynik={stan.wynik} strefa={strefa} /> : null}
     </div>
   );
 }

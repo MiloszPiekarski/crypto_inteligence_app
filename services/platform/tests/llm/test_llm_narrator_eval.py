@@ -33,6 +33,8 @@ from goatcash.llm.api import (
     RoleResult,
     load_config,
     prepare,
+    stored_problems,
+    template_counterpoint,
     template_narrative,
     universe_validator,
 )
@@ -89,6 +91,15 @@ def test_published_texts_have_zero_mismatches(
                 f"{i} {r.role} {path}: {p}"
                 for path, t in texts
                 for p in strict_problems(t, prep.data)
+            ]
+            # zapisany tekst przechodzi kontrolę odczytu w API (inaczej narracja zapisana,
+            # a niewidoczna: TRX 08.12.2026, „TRON” i „SMA20” z danych)
+            b = case.stored.body
+            mismatches += [
+                f"{i} {r.role} odczyt: {p}"
+                for p in stored_problems(
+                    VALIDATOR, r.body, {str(b["asset"]), str(b["quote"])}, evidence_ids
+                )
             ]
             used = [e for d in r.body.get("drivers", [r.body]) for e in d["evidence"]]
             assert set(used) <= evidence_ids, f"przypadek {i}: dowód spoza oceny"
@@ -179,3 +190,33 @@ _NAMES = {"cechy": ["rsi_14", "corr_btc_168h", "ema_20_dist"], "wartości": [56.
 def test_strict_check_masks_only_whole_names_from_data(text: str, bad: list[str]) -> None:
     found = strict_problems(text, _NAMES)
     assert [f.rsplit(": ", 1)[1] for f in found] == bad, found
+
+
+def test_no_edge_assessment_is_described_without_side() -> None:
+    """Decyzja właściciela 09.12.2026 (DOT 47,6% na staging, tekst „przewaga spadku”): ocena
+    równa częstości wzrostów ma w danych modelu werdykt „brak przewagi”, a szablon nie pisze
+    o przewadze wzrostu ani spadku i nie zaczyna nagłówka od szansy wzrostu."""
+    no_edge = [c for c in CASES if c.stored.body["source_agent"] == "baseline_freq"]
+    assert len(no_edge) >= 15
+    for c in no_edge:
+        prep = prepare(c.input())
+        assert prep.data["ocena"]["strona"] == "brak przewagi"
+        n = template_narrative(prep.data)
+        assert n is not None
+        assert "kierunek bez przewagi" in n.headline
+        assert "przewaga" not in n.headline.replace("bez przewagi", "")
+        assert "szansa wzrostu" not in n.headline
+        cp = template_counterpoint(prep.data)
+        assert cp is not None
+        assert "oceny łącznej (" not in cp.argument
+
+
+def test_side_with_edge_follows_p_up() -> None:
+    """Przy przewadze (fuzja agentów) strona zgodna z p_up poza [45%; 55%]."""
+    for c in CASES:
+        b = c.stored.body
+        p = b["p_up"]
+        if b["method"] != "fusion" or p is None or 0.45 <= p <= 0.55:
+            continue
+        side = prepare(c.input()).data["ocena"]["strona"]
+        assert side == ("wzrost" if p > 0.5 else "spadek"), (p, side)

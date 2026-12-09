@@ -1,16 +1,18 @@
 import type { ReactNode } from "react";
 import { PonowProbe } from "@/components/PonowProbe";
 import type { Blad } from "@/lib/api";
-import { czasUTC } from "@/lib/format";
+import { czas } from "@/lib/format";
 
 export function StanBrakDanych({
   tytul = "Brak danych",
   powod,
   ostatnie,
+  strefa,
 }: {
   tytul?: string;
   powod: string;
   ostatnie?: string | null;
+  strefa?: string;
 }) {
   return (
     <div className="stan stan--brak" data-stan="brak-danych">
@@ -20,7 +22,7 @@ export function StanBrakDanych({
       <div>
         <p className="stan__tytul">{tytul}</p>
         <p>{powod}</p>
-        {ostatnie ? <p className="drugorzedny">Ostatnie dane: {czasUTC(ostatnie)}</p> : null}
+        {ostatnie ? <p className="drugorzedny">Ostatnie dane: {czas(ostatnie, strefa)}</p> : null}
       </div>
     </div>
   );

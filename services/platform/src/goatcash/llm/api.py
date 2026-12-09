@@ -17,7 +17,11 @@ from goatcash.llm._impl.chat import (
     ChatSources,
     ChatTools,
     EvidenceLink,
+    HourBar,
     MarketRow,
+    declined_text,
+    market_stats,
+    price_stats,
 )
 from goatcash.llm._impl.config import (
     MICRO,
@@ -100,7 +104,6 @@ from goatcash.llm._impl.narrator import (
     build_data,
     checker,
     prepare,
-    side_of,
     template_counterpoint,
     template_narrative,
 )
@@ -137,6 +140,8 @@ from goatcash.llm._impl.validator import (
     names_in,
     number_problems,
     numbers_in,
+    safe_log,
+    stored_problems,
 )
 
 API_KEY_ENV = "ANTHROPIC_API_KEY"
@@ -214,6 +219,7 @@ __all__ = [
     "Gateway",
     "Generator",
     "Guard",
+    "HourBar",
     "InMemoryNarrativeStore",
     "MarketRow",
     "MemoryGuard",
@@ -248,6 +254,7 @@ __all__ = [
     "check_draft",
     "check_stop",
     "checker",
+    "declined_text",
     "due",
     "e11_problems",
     "facts_of",
@@ -256,6 +263,7 @@ __all__ = [
     "leaked",
     "load_config",
     "load_prompt",
+    "market_stats",
     "named_strategies",
     "names_in",
     "narrated",
@@ -268,11 +276,13 @@ __all__ = [
     "parse_period",
     "parse_prompt",
     "prepare",
+    "price_stats",
     "provider_from_env",
     "render_data",
     "rounded",
+    "safe_log",
     "sentence_numbers",
-    "side_of",
+    "stored_problems",
     "template_counterpoint",
     "template_narrative",
     "text_completion",

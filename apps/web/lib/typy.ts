@@ -18,6 +18,7 @@ export type MetricsBlock = S["MetricsBlock"];
 export type OverviewItem = S["OverviewItem"];
 export type Problem = S["Problem"];
 export type Quantiles = S["Quantiles"];
+export type Direction = NonNullable<S["Assessment"]["direction"]>;
 export type Regime = NonNullable<S["Assessment"]["regime"]>;
 export type RiskLevel = S["Risk"]["level"];
 export type Timeframe = S["Indicators"]["timeframe"];

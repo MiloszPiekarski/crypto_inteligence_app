@@ -18,7 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal, cast
 
@@ -40,7 +40,9 @@ REFERENCE = "baseline_freq"
 RISK_AGENT = "risk"
 REGIME_AGENT = "regime"
 COIN_FLIP = (0.45, 0.55)
+NO_EDGE_HINT = "metoda_czestosc"
 Method = Literal["fusion", "best_agent"]
+Direction = Literal["up", "down", "no_edge"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,6 +204,30 @@ def _direction(
     if best not in p:
         return None, best, [best]
     return p[best], best, []
+
+
+def direction_verdict(
+    p_up: float | None, method: str, source_agent: str | None, message_ids: Iterable[str]
+) -> Direction | None:
+    """Werdykt kierunku w 24 h do pokazania (decyzja właściciela 09.12.2026).
+
+    Strona (`up`/`down`) tylko wtedy, gdy ocena łączna ma przewagę zmierzoną w walk-forward
+    i nie jest blisko rzutu monetą; inaczej `no_edge` („brak przewagi”), a nie strona
+    wynikająca z samego położenia `p_up` względem 50%:
+    - None: brak oceny kierunku (`p_up` null);
+    - `no_edge`: ocena równa punktowi odniesienia (reguła awaryjna z `baseline_*` albo
+      komunikat `metoda_czestosc`: żaden agent nie przewidywał lepiej niż częstość wzrostów)
+      albo `p_up` w przedziale domkniętym `COIN_FLIP` (komunikat „blisko rzutu monetą”);
+    - `up`/`down`: `p_up` powyżej/poniżej przedziału `COIN_FLIP`.
+    Liczone z pól zapisanej oceny (bez migracji): API, Narrator, Adwokat i czat używają tej
+    samej reguły.
+    """
+    if p_up is None:
+        return None
+    baseline = method == "best_agent" and source_agent in BASELINES
+    if baseline or NO_EDGE_HINT in set(message_ids) or COIN_FLIP[0] <= p_up <= COIN_FLIP[1]:
+        return "no_edge"
+    return "up" if p_up > COIN_FLIP[1] else "down"
 
 
 def _quantiles(params: FusionParams, fresh: Mapping[str, EvidenceIn]) -> Quantiles5 | None:

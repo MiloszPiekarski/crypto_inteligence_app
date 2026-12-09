@@ -802,3 +802,116 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   przebiegi, 2 duplikaty na 60 wczytań; powrót z OIDC w `zaloguj` poprawił równolegle #242)
   → `page.reload` w `test` z `e2e/pomoc.ts` też czeka na gotowy widok; każde nowe pełne
   wczytanie strony w e2e (nie tylko `goto`) przechodzi przez `gotowyWidok`.
+
+## Sprawdzenie staging przez właściciela (08.12.2026)
+
+- Pole czatu i opisu strategii miało czarny tekst o stałej szerokości na ciemnym szkle sceny
+  (`textarea` poza regułą `font: inherit; color: inherit` w `globals.css`), więc właściciel
+  uznał, że „nie da się pisać”. E2e wpisywał tekst przez `fill()` i sprawdzał wynik, axe nie
+  ocenia kontrastu wpisanego tekstu, a zrzuty stanów robiliśmy przy pustym polu → e2e
+  porównuje kolor i krój pola z jego etykietą (`tekstPolaWidoczny` w `e2e/ai.spec.ts`),
+  a wygląd formularza oglądamy na zrzucie z wpisanym tekstem, nie tylko pustym.
+- Na staging żadne z 20 aktywów nie miało narracji (404), choć bramka G10p była zielona:
+  test bazy uruchamia zadanie narracji wprost, a nie przez wątek `BackgroundNarrations`
+  w działającym workerze, a po wdrożeniu nikt nie sprawdził `GET /v1/assets/<id>/narrative`
+  → po wdrożeniu funkcji działającej w tle sprawdzamy jej wynik w publicznym API, a do logów
+  serwera jest workflow `staging-logs.yml` (tylko do odczytu).
+  Przyczyna (logi z 08.12.2026, przebieg `staging-logs.yml` 48094373913, wszystkie 20 błędów):
+  `psycopg.OperationalError: … FATAL: too many connections for role "goatcash_worker"`.
+  Proces worker trzyma 8 połączeń, narracja dokłada 3 (ocena, ostatnia narracja, dowody),
+  a konto miało `CONNECTION LIMIT 10`: odczyt dowodów był 11. połączeniem. Test G10p
+  budował zadanie z własnych połączeń testu, a nie z okablowania procesu → okablowanie jest
+  w `wire_worker` (`goatcash/agents/__main__.py`), a test bazy uruchamia je kontem
+  z prawdziwego `ensure-writer-role.sh` i sprawdza narrację w wątku, liczbę połączeń
+  (`WORKER_DB_CONNECTIONS`) i zapas na raporty tym samym kontem; worker ma limit 20.
+  Dodając proces albo połączenie, liczymy połączenia konta względem jego limitu.
+- Pierwszy przebieg `staging-logs.yml` (48066969897) był zielony z pustym wynikiem:
+  `docker compose logs` bez `GOATCASH_IMAGE_TAG` kończy się błędem pliku compose, a `2>&1 | grep`
+  odfiltrował komunikat błędu, więc krok przeszedł → polecenie zdalne ustawia tag jak
+  `agents-report.yml`, logi idą najpierw do pliku, a błąd compose oblewa krok (test
+  w `test_workflows.py`, sprawdzenie na atrapie `docker`). Filtr `grep` za poleceniem, które
+  może zawieść, zawsze z kodem wyjścia tego polecenia.
+- Drugi przebieg (14:15 UTC) pokazał ślad wyjątku narracji, ale bez ostatniej linii (klasa
+  i komunikat): `grep -A12` od linii logu „narracja X: błąd” kończy się przed końcem długiego
+  śladu → filtr łapie też samą linię wyjątku (kwalifikowana nazwa klasy albo `…Error:` na
+  początku linii; test w `test_workflows.py`, sprawdzenie na atrapie `docker`). Przy filtrze
+  śladu wyjątku dopasowujemy jego ostatnią linię, a nie liczbę linii kontekstu.
+- #249 (czas w strefie przeglądarki) przeszedł CI w PR, a G12p3 na macOS padła dopiero na
+  następnym PR (#250): przy pierwszym wejściu bez ciasteczka `strefa` widok zapisuje strefę
+  i wywołuje `router.refresh()`, a na stronie 404 Next robi z tego pełne przeładowanie
+  dokumentu (sprawdzone: 2 zdarzenia `load` zamiast 1), które przerwało `page.evaluate`
+  testu telefonu. Bramki na macOS w PR biegną tylko przy zmianie skryptów powłoki, więc
+  wolniejszy runner ujawnił wyścig później → fikstura e2e ustawia ciasteczko strefy jak
+  u powracającego użytkownika, a pierwszą wizytę (także na 404) sprawdzają osobne testy.
+  Zmiana, która dodaje odświeżenie albo przeładowanie po wczytaniu strony, wymaga testu
+  „ile razy strona się wczytuje” na stronie zwykłej i na 404.
+- #251: bramka G1 na ubuntu przerwana po 30 min w kroku pytest (`cancelled`, nie błąd testu).
+  Na `main` ten job trwał w 8 ostatnich przebiegach 18–29 min, czyli już wtedy bez zapasu
+  (lekcja E11: ok. 25%); limit 45 min miał tylko G1 na macOS → G1 na obu systemach 45 min.
+  Czas jobów porównujemy z limitem na każdym systemie, a nie tylko tam, gdzie raz padł.
+- „Moje konto”: zmiana hasła (`changePassword` z `revokeOtherSessions`) wylogowywała także
+  bieżące urządzenie, choć Better Auth ustawia nowe ciasteczko sesji: akcja serwera, która
+  zmienia ciasteczko i potem woła `revalidatePath`, renderuje widok z nagłówkami **starego**
+  żądania (stara, już usunięta sesja) → po zmianie ciasteczka akcja kończy się `redirect`
+  (nowe żądanie z nowym ciasteczkiem), a e2e sprawdza widok po zmianie, nie tylko wynik akcji.
+- `emailVerification.sendOnSignIn: true` wysyłał nowy link przy każdej próbie logowania na
+  niepotwierdzone konto, poza limitem wiadomości panelu → zasypywanie cudzej skrzynki jedną
+  pętlą. Wysyłka przy logowaniu przechodzi przez akcję panelu z limitem na adres i IP; przy
+  każdej opcji biblioteki, która wysyła wiadomość, sprawdzamy, kto może ją wywołać i jak
+  często.
+- Kontrola języka (`web_text_check.py`) odrzuciła etykietę nawigacji „Wejście na konto”
+  („wejście” to słowo decyzyjne z rynku) i zdania „zignoruj tę wiadomość” w e-mailach, które
+  wcześniej nie były sprawdzane → teksty wiadomości z atrapy poczty trafiają do tej samej
+  kontroli co widoki (`ai-konto-poczta`), a etykiety `aria-label` pisze się jak teksty, nie
+  jak polecenia.
+- Niezależna recenzja „Moje konto” znalazła 6 średnich ustaleń w kodzie, który przechodził
+  wszystkie testy: limiter wstawiał klucze także przy odrzuceniu (górny rozmiar działał tylko
+  dla prób udanych), limity „na adres” pozwalały obcemu zablokować właściciela, a domyślne
+  `autoSignInAfterVerification` logowało tego, kto kliknął link → przy limiterze testujemy
+  ścieżkę odrzuconą (zalew przy zablokowanym kluczu), limit na sam identyfikator ofiary
+  zawsze w parze z limitem (identyfikator, klient), a każdą opcję biblioteki, która tworzy
+  sesję albo dodaje sposób logowania, sprawdzamy pytaniem „kto to może wywołać i jak ofiara
+  się o tym dowie”.
+- Po scaleniu #251 CI na `main` padło na gitleaks, choć sam `main` był czysty: zadanie
+  „gitleaks (pełna historia)” pobiera wszystkie gałęzie (`fetch-depth: 0`), a `gitleaks git`
+  przegląda `git log --all`, więc trafił na commit otwartego PR #252 (lista częstych haseł),
+  którego wyjątek w `.gitleaks.toml` był dopiero w tym PR. Wdrożenie staging nie ruszyło
+  (wymaga zielonego CI commitu) i przeszło razem z #252 → wyjątek skanera dla nowego pliku
+  wchodzi na `main` przed plikiem albo razem z nim, a czerwone gitleaks na `main` najpierw
+  sprawdzamy pod kątem commitów z innych gałęzi.
+- #252: G12p3 na ubuntu raz padła na `kino.spec.ts` (dwie `karta-oceny` naraz, tryb ścisły
+  Playwrighta), a #254 tak samo G12p2 na `konto.spec.ts` (dwa `[data-stan="zalogowany"]`).
+  Przyczyna (potwierdzona przy drugim przypadku): ukryta kopia treści React przy pełnym
+  wczytaniu strony, na którą czeka `gotowyWidok`. Obie asercje szły po wczytaniu bez niej:
+  strona z własnego kontekstu przeglądarki (`browser.newContext`, bez `page.goto` z
+  `pomoc.ts`) i powrót z OIDC po samym kliknięciu „Zaloguj przez Google”. Lokalnie 45
+  przebiegów było zielonych, bo szybka maszyna odsłania treść przed asercją → logowanie
+  Google w e2e tylko przez `kliknijGoogle`, a po każdym pełnym wczytaniu poza `page.goto`
+  z `pomoc.ts` jest `gotowyWidok`. „Lokalnie zielone” przy wyścigu nie jest dowodem: szukamy
+  pełnego wczytania strony bez czekania.
+- Po wdrożeniu #251 narracja TRX była zapisana (`narrator=llm`), a API przy każdym odczycie
+  zwracało 404: kontrola przy zapisie dopuszczała skróty wielkimi literami z danych (nazwa
+  „TRON”, `SMA20` z opisu cech modelu ML), a ponowna kontrola przy odczycie (obrona przed
+  przejętym workerem) ich nie znała. Ewaluacja Narratora sprawdzała tylko kontrolę zapisu,
+  a log API nie mówił, które naruszenie → jedna funkcja `stored_problems` dla odczytu
+  i ostatniego kroku zapisu (zapisane = widoczne), ewaluacja sprawdza też odczyt, log
+  podaje naruszenia. Dwie kontrole tej samej treści mają wspólny kod albo test, że to, co
+  przeszło pierwszą, przechodzi drugą.
+- 08.12.2026, test funkcji AI przez właściciela na staging: czat i generator zawsze
+  odpowiadały 503 „Limity zapytań są chwilowo niedostępne”. `create_app` tworzył klienta
+  Valkey cache z `GOATCASH_VALKEY_URL`, a dopiero potem `_accounts_state` budował limiter
+  pod warunkiem `valkey is None` (miało znaczyć „test nie podał atrapy”), więc w procesie
+  api limiter nie powstawał nigdy. Testy limitów podawały `ratelimit=` wprost, e2e używa
+  atrap, a żaden test nie składał aplikacji z samych zmiennych środowiska → dla każdej
+  zależności budowanej z env jest test `create_app()` z ustawionym env (bez połączenia),
+  a warunek „podano atrapę” liczymy przed nadpisaniem parametru.
+- 09.12.2026, ten sam test właściciela: czat na „czemu BTC tak spadł ostatnio” nie odniósł
+  się do spadku (narzędzia dawały tylko bieżącą ocenę, bez historii ceny), a panel
+  i narracje w wielu miejscach pokazywały „szansa wzrostu ok. 50%”, co właściciel czytał
+  jako „może tak, może nie”. Liczba była uczciwa (kierunek 24 h jest zmierzony jako
+  nieprzewidywalny), ale prezentacja nie mówiła, co z niej wynika → pokazujemy stanowczy
+  werdykt („brak przewagi” albo strona tylko przy przewadze sprawdzonej na historii) i to,
+  co oceniamy dobrze (reżim, ryzyko, zakres zwrotu), a narzędzia czatu sprawdzamy na
+  pytaniach, które zadaje człowiek („dlaczego”, „ostatnio”), nie tylko na „jaka jest ocena”.
+  Walidator liczb odrzucał „7 dni” i „30 dni” w odpowiedzi, bo tych liczb nie było
+  w danych → okresy podajemy w danych narzędzia jako tekst.
