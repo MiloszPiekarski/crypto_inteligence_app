@@ -321,6 +321,20 @@ test("profil: zmiana nazwy i adresu e-mail z potwierdzeniem z obu adresów", asy
   await page.getByRole("button", { name: "Potwierdź adres e-mail" }).click();
   await expect(page).toHaveURL(/komunikat=link-na-nowy-adres/);
   const w2 = await wiadomosc(nowyAdres, /potwierdzenie nowego adresu/);
+  // audyt końcowy rozszerzenia, K2: ponowne użycie linku ze starego adresu (także z innym
+  // zapisem tego samego podpisu, który weryfikacja JWT przyjmuje: dopisane „=”) nie wysyła
+  // kolejnej wiadomości na nowy adres; liczba wiadomości sprawdzona na końcu testu (wysyłka
+  // jest w tle)
+  const ponownie = link(w1);
+  const wariant = ponownie.replace(/(potwierdz=[^&\s]+)/, (t) => `${t}%3D`);
+  expect(wariant).not.toBe(ponownie);
+  for (const adres of [ponownie, wariant]) {
+    await page.goto(adres);
+    await page.getByRole("button", { name: "Potwierdź adres e-mail" }).click();
+    await expect(
+      page.getByTestId("potwierdzenie-adresu").locator('[data-stan="blad"]'),
+    ).toContainText("został już użyty");
+  }
   await page.goto(link(w2));
   await page.getByRole("button", { name: "Potwierdź adres e-mail" }).click();
   await expect(page).toHaveURL(/komunikat=adres-zmieniony/);
@@ -330,6 +344,11 @@ test("profil: zmiana nazwy i adresu e-mail z potwierdzeniem z obu adresów", asy
   await page.getByRole("button", { name: "Wyloguj" }).click();
   await zalogujEmailem(page, nowyAdres, HASLO);
   await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
+  // K2: na nowy adres poszła dokładnie jedna wiadomość z linkiem potwierdzającym
+  const naNowy = (await poczta()).filter(
+    (w) => w.do === nowyAdres && /potwierdzenie nowego adresu/.test(w.temat),
+  );
+  expect(naNowy).toHaveLength(1);
 });
 
 async function drugieUrzadzenie(browser: Browser, ip: string, email: string) {
