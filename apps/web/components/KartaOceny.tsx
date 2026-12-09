@@ -69,7 +69,7 @@ export function KartaOceny({
             <div>
               <p className="karta-oceny__zdanie">
                 Kierunek na 24 h:{" "}
-                <strong>
+                <strong className={WERDYKT[k].klasa}>
                   {WERDYKT[k].znak} {WERDYKT[k].tekst}
                 </strong>{" "}
                 <Podpowiedz tresc={OPIS_WERDYKTU} />

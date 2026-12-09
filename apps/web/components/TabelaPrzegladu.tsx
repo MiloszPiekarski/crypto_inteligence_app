@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Podpowiedz } from "@/components/Podpowiedz";
 import { useStrefa } from "@/components/Strefa";
 import { ZmianaProcentowa } from "@/components/ZmianaProcentowa";
-import { jakoscDanych, OPIS_WERDYKTU, rezim, TOKEN_RYZYKA, werdykt } from "@/lib/etykiety";
+import { jakoscDanych, OPIS_WERDYKTU, rezim, TOKEN_RYZYKA, WERDYKT, werdykt } from "@/lib/etykiety";
 import { cena, czas, szansa, wolumen } from "@/lib/format";
 import { BRAK_AKTUALNEJ_OCENY } from "@/lib/ocena";
 import { pasuje, type Wiersz } from "@/lib/przeglad";
@@ -207,7 +207,12 @@ export function TabelaPrzegladu({ wiersze, szukaj = "" }: { wiersze: Wiersz[]; s
                   <span className="drugorzedny">brak oceny kierunku</span>
                 ) : (
                   <>
-                    {werdykt(w.ocena.kierunek)}{" "}
+                    <span
+                      className={WERDYKT[w.ocena.kierunek].klasa}
+                      data-werdykt={w.ocena.kierunek}
+                    >
+                      {werdykt(w.ocena.kierunek)}
+                    </span>{" "}
                     <span className="drugorzedny liczby">({szansa(w.ocena.pUp)})</span>
                   </>
                 )}

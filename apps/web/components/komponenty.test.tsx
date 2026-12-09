@@ -265,6 +265,8 @@ describe("karta oceny", () => {
     expect(karta.textContent).toContain("żaden model nie przewiduje kierunku na 24 h lepiej");
     expect(karta.textContent).not.toContain("Szansa wzrostu w 24 h:");
     expect(screen.getByTestId("moneta").dataset.stan).toBe("rzut");
+    // po rzucie żadna strona nie wygrywa: obie strony monety to ■, bez ▲ i ▼
+    expect(screen.getByTestId("moneta").textContent).toBe("■■");
     expect(karta.querySelector(".pasek-szansy")).toBeNull();
     // q05 = −0,1026, q95 = 0,1050 (log) → zwrot prosty e^x − 1: −9,8% i 11,1%
     expect(screen.getByTestId("ocena-konkret").textContent).toBe(
@@ -292,6 +294,8 @@ describe("karta oceny", () => {
     );
     const tekst = () => screen.getByTestId("karta-oceny").textContent ?? "";
     expect(tekst()).toContain("Kierunek na 24 h: ▲ przewaga wzrostu");
+    // kierunek znakiem, słowem i kolorem (spójność kina: wspólne klasy kierunku)
+    expect(screen.getByTestId("werdykt-kierunku").querySelector(".kierunek-wzrost")).not.toBeNull();
     expect(tekst()).toContain("Szansa wzrostu w 24 h: 100%");
     expect(screen.getByTestId("moneta").dataset.stan).toBe("wzrost");
     expect(screen.getByTestId("karta-oceny").querySelector(".pasek-szansy")).not.toBeNull();

@@ -103,10 +103,10 @@ export function powodWyjscia(kod: string): string {
 
 /** Werdykt kierunku w 24 h z API (`direction`; decyzja właściciela 09.12.2026): strona tylko
  * przy przewadze zmierzonej na historii, inaczej „brak przewagi”. Znak jak przy zmianie ceny. */
-export const WERDYKT: Record<Direction, { tekst: string; znak: string }> = {
-  up: { tekst: "przewaga wzrostu", znak: "▲" },
-  down: { tekst: "przewaga spadku", znak: "▼" },
-  no_edge: { tekst: "brak przewagi", znak: "■" },
+export const WERDYKT: Record<Direction, { tekst: string; znak: string; klasa: string }> = {
+  up: { tekst: "przewaga wzrostu", znak: "▲", klasa: "kierunek-wzrost" },
+  down: { tekst: "przewaga spadku", znak: "▼", klasa: "kierunek-spadek" },
+  no_edge: { tekst: "brak przewagi", znak: "■", klasa: "kierunek-neutralny" },
 };
 
 export function werdykt(k: Direction | null | undefined): string {
