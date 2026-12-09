@@ -106,10 +106,16 @@ _REF_IN_TEXT = re.compile(r"\bD[0-9]{1,3}\b")
 PERCENT_SCALE = Decimal(100)
 _MAX_SUFFIX = 3  # odmiana: „Bitcoin” → „Bitcoina”, „Bitcoinem”, „Bitcoinowi”
 
-# Okres: liczba z jednostką czasu („24 h”, „7 dni”, „1 dzień”, „2 tygodnie”); jednostka
-# sprowadzona do h, d albo w.
+# Okres: liczba z jednostką czasu („24 h”, „7 dni”, „1 dzień”, „2 tygodnie”, „24-godzinne”);
+# jednostka sprowadzona do h, d albo w. Zamknięta lista form (nie „7 dobrych”, „24 godziwe”),
+# bez zer wiodących i bez cyfry ze spacją przed liczbą („1 024 h” to liczba 1024, nie okres
+# 24 h), bez procentu tuż po jednostce (recenzja czat-narzędzie, R1–R3).
 _PERIOD = re.compile(
-    r"(?<![\d,.\w])(\d{1,4})(?:\s|-)?(h\b|godz\w*|dni\w*|dzie[nń]\w*|dob\w*|tydz\w*|tygod\w*)",
+    r"(?<![\d,.\w])(?<!\d[ \u00a0\u202f'\u2019])([1-9]\d{0,3})(?:\s|-)?"
+    r"(h|godz\.?|godzin(?:a|y|ę|ie|ą|ach|ami|om)?|godzinn\w*"
+    r"|dzie[nń]|dni(?:a|u|ach|ami|om|ow\w+)?|dob(?:a|y|ę|ie|ą|ach|ami|om)|dób|dobow\w*"
+    r"|tydzie[nń]|tygodni\w*)"
+    r"(?!\w)(?!\s?(?:%|proc))",
     re.IGNORECASE,
 )
 

@@ -435,7 +435,7 @@ właściciel doda klucz.
     liczba okresu dalej nie jest wartością danych, inna liczba albo jednostka dalej jest
     naruszeniem. (c) Walidator platformy pomija cyfry zapisu z nawiasem (`GARCH(1,1)`) tylko
     wtedy, gdy ten sam zapis jest w tekście danych; „ADX(14)” przy cesze `adx_14` to liczba
-    spoza danych, czyli ponowienie albo szablon (koniec różnicy C8 w tę stronę). Generator
+    spoza danych, czyli ponowienie albo szablon (koniec różnicy C8 w tę stronę). Źródłem dozwolonych zapisów są wyłącznie teksty platformy (argumenty narzędzi czatu są z listy dozwolonych). Po niezależnej recenzji okres w obu kontrolach ma zamkniętą listę form jednostki, liczbę bez zera wiodącego i bez grupy tysięcy przed nią i nie może mieć procentu tuż po jednostce („1 024 h”, „7 dobrych”, „24-h%” są liczbami do sprawdzenia). Generator
     bez zmian (16/20 w (35) to zmienność modelu; jeśli następny przebieg też będzie poniżej
     progu, zostaje to jako ⚠️ z opisem, bez obniżania progu). `config/models.yaml` wraca do
     narratora 3, Adwokata 2 i czatu 3; jeden przebieg `llm-eval` po scaleniu, przy porażce

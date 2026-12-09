@@ -29,9 +29,16 @@ from typing import Any
 
 _NUM = re.compile(r"(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?")
 _WORD = re.compile(r"[\w\-()]+")
+# zapis modelu z nawiasem w tekście danych („GARCH(1,1)”): jego cyfry nie są wartościami
+_MODEL = re.compile(r"(?<![\w])[A-Za-z][A-Za-z_]*\(\s*\d+(?:\s*[,.]\s*\d+)*\s*\)")
+# Zamknięta lista form jednostki, bez zer wiodących, bez cyfry ze spacją przed liczbą
+# („1 024 h” to 1024) i bez procentu tuż po jednostce (recenzja czat-narzędzie, R1–R3).
 _PERIOD = re.compile(
-    r"(?<![\d.,\w])(\d{1,4})(?:\s|-)?"
-    r"(h|godz\w*|godzin\w*|dni\w*|dzie[nń]\w*|dob\w*|dób|tydz\w*|tygod\w*)(?!\w)",
+    r"(?<![\d.,\w])(?<!\d[ \u00a0\u202f'\u2019])([1-9]\d{0,3})(?:\s|-)?"
+    r"(h|godz\.?|godzin(?:a|y|ę|ie|ą|ach|ami|om)?|godzinn\w*"
+    r"|dzie[nń]|dni(?:a|u|ach|ami|om|ow\w+)?|dob(?:a|y|ę|ie|ą|ach|ami|om)|dób|dobow\w*"
+    r"|tydzie[nń]|tygodni\w*)"
+    r"(?!\w)(?!\s?(?:%|proc))",
     re.IGNORECASE,
 )
 
@@ -97,7 +104,8 @@ def allowed(data: Any) -> tuple[list[Decimal], set[str]]:
                 if re.search(r"[A-Za-z]", w) and re.search(r"\d", w):
                     names.add(w.lower())
             if not (re.fullmatch(r"[A-Za-z][\w.\-()]*", leaf) and re.search(r"\d", leaf)):
-                values += [_decimal(t) for t in _NUM.findall(_PERIOD.sub(" ", leaf))]
+                text = _MODEL.sub(" ", _PERIOD.sub(" ", leaf))
+                values += [_decimal(t) for t in _NUM.findall(text)]
     return values, names
 
 
