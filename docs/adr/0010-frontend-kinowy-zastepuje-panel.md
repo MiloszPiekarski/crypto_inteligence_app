@@ -60,6 +60,17 @@ i dwa zestawy testów.
   środku strony (`kino-tresc--czytanie`). Pełne „Moje konto” z rejestracją e-mailem to
   osobny PR (Better Auth, Resend na darmowym planie, niezależny recenzent).
 
+- **09.12.2026 (decyzja właściciela, ADR-0009 „Zmiany” (30)):** karta oceny, tabela
+  przeglądu i grań pokazują werdykt kierunku z API („▲ przewaga wzrostu”, „▼ przewaga
+  spadku”, „■ brak przewagi”) zamiast samej szansy wzrostu. Przy „brak przewagi” karta
+  podaje powód i to, co oceniamy dobrze: reżim, ryzyko i zakres zwrotu w 24 h (90%);
+  szansa wzrostu zostaje jako liczba w faktach karty i w nawiasie w tabeli, z jednym miejscem
+  po przecinku (bez tego 0,553 z werdyktem „wzrost” wyglądało jak „55%”). Pasek szansy
+  tylko przy wskazanej stronie. Moneta obraca się przy werdykcie „brak przewagi” (wcześniej
+  przy komunikacie „blisko rzutu monetą” albo `p_up` = 0,5) i obie jej strony pokazują ■
+  (wcześniej obrót kończył się stroną ▲), a strona monety wynika z werdyktu API, nie z `p_up`
+  w panelu. Werdykt ma znak, słowo i kolor ze wspólnych klas `kierunek-*`.
+
 ## Rozważane alternatywy
 
 | Opcja                                       | Za                                              | Przeciw                                                                        |

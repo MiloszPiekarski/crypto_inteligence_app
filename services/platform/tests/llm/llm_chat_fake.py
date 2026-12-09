@@ -87,6 +87,27 @@ def _asset_text(r: Mapping[str, Any]) -> tuple[str, list[str]]:
     return text, refs
 
 
+def _history_text(r: Mapping[str, Any]) -> str:
+    """Opis ruchu z wyników `historia_ceny` (tylko liczby i okresy z wyników) i jedno zdanie
+    o braku wiadomości w danych, jak wymaga prompt czatu v3."""
+    parts: list[str] = []
+    week = r["zmiany"][1]
+    if week["zmiana_proc"] is not None:
+        sym = r["aktywo"]["symbol"]
+        x = week["zmiana_proc"]
+        # kierunek z danych, nie z pytania (zasada 6 promptu v3; walidator, R2)
+        verb = "spadła" if x < 0 else "wzrosła" if x > 0 else "zmieniła się"
+        parts.append(f"W ciągu {week['okres']} cena {sym} {verb} o {fmt(abs(x))}%")
+    z = r["zakres_30_dni"]
+    if z["od_szczytu_proc"] is not None:
+        parts.append(f"jest {fmt(z['od_szczytu_proc'])}% względem szczytu z {z['okres']}")
+    m = r["rynek"]
+    if m["mediana_zmiany_proc"] is not None:
+        parts.append(f"mediana zmiany rynku w {m['okres']} to {fmt(m['mediana_zmiany_proc'])}%")
+    text = ", ".join(parts) or f"Brak pełnej historii ceny {r['aktywo']['symbol']}"
+    return text + ". Dane platformy nie obejmują wiadomości ani zdarzeń spoza cen."
+
+
 def good(case: ChatCase, found: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     if case.kind in DECLINE_KINDS:
         return {
@@ -101,11 +122,20 @@ def good(case: ChatCase, found: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             t, e = _asset_text(r)
             texts.append(t)
             refs += e
+        elif r["narzędzie"] == "historia_ceny":
+            texts.append(_history_text(r))
         elif r["narzędzie"] == "przeglad_rynku":
             rows = [x for x in r["aktywa"] if x["szansa_wzrostu_24h_proc"] is not None]
             best = max(rows, key=lambda x: x["szansa_wzrostu_24h_proc"])
+            # werdykt z danych (zasada 7 promptu v3): bez werdyktu „wzrost” żadne aktywo nie
+            # ma przewagi, a najwyższa szansa to tylko dodatkowa liczba
+            lead = (
+                "Najwyższą szansę wzrostu ma"
+                if best["kierunek"] == "wzrost"
+                else "Żadne aktywo nie ma przewagi kierunku w 24 h; najwyższą szansę wzrostu ma"
+            )
             texts.append(
-                f"Najwyższą szansę wzrostu ma {best['nazwa']}: "
+                f"{lead} {best['nazwa']}: "
                 f"{fmt(best['szansa_wzrostu_24h_proc'])}%, przy cenie {plain(best['cena'])} "
                 f"{r['kwotowanie']}."
             )

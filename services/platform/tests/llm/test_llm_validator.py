@@ -364,3 +364,68 @@ def test_checker_ends_with_read_check() -> None:
     assert checker(V, f, {"D1": "e1"})(value) == ["nieznany skrót: OKX"]
     clean = Counterpoint(argument="Dowód opisuje inny obraz.", evidence=["D1"])
     assert checker(V, f, {"D1": "e1"})(clean) == []
+
+
+# Recenzja werdyktu i historii ceny (09.12.2026): R1 okresy, R2 znak ruchu, R3 strona
+HISTORY = {
+    "zmiany": [
+        {"okres": "24 h", "zmiana_proc": -1.2},
+        {"okres": "7 dni", "zmiana_proc": -9.8},
+        {"okres": "30 dni", "zmiana_proc": 31.5},
+    ],
+    "rynek": {"okres": "7 dni", "aktywa_z_danymi": 20},
+}
+
+
+def test_periods_from_data_are_not_numbers() -> None:
+    f = facts_of(HISTORY, {"BTC"})
+    assert f.periods == {(24, "h"), (7, "d"), (30, "d")}
+    assert not {7.0, 24.0, 30.0} & set(f.numbers)
+    assert f.price_moves
+
+
+@pytest.mark.parametrize(
+    ("text", "ok"),
+    [
+        ("Cena zmieniła się o −9,8% w 7 dni i o 31,5% w 30 dni.", True),
+        ("W ciągu 24 h zmiana wyniosła −1,2%.", True),
+        ("Cena spadła o 30%.", False),  # liczba z „30 dni” nie jest procentem (R1)
+        ("Cena spadła o 7%.", False),
+        ("Cena zmieniła się w 3 dni.", False),  # okresu „3 dni” nie ma w danych
+        ("Cena spadła w 7 dni o 9,8%.", True),
+        ("Cena spadła o 31,5% w 30 dni.", False),  # w danych +31,5% (R2)
+        ("Cena wzrosła o 9,8% w 7 dni.", False),  # w danych −9,8% (R2)
+        ("W 7 dni spadek o 9,8%, a w 30 dni wzrost o 31,5%.", True),
+        ("Bitcoin spadł o 9,8% w 7 dni i o 31,5% w 30 dni.", False),
+    ],
+)
+def test_period_and_move_sign_reference(text: str, ok: bool) -> None:
+    assert (number_problems(text, facts_of(HISTORY, {"BTC"})) == []) is ok
+
+
+def test_move_sign_only_with_price_changes_in_data() -> None:
+    # bez danych o ruchu ceny (Narrator) reguła znaku nie działa: liczba bez znaku pasuje do ±
+    f = facts_of({"przedział_90_proc": [-9.8, 7.7]}, {"BTC"})
+    assert not f.price_moves
+    assert number_problems("Spadek o 9,8% mieści się w przedziale.", f) == []
+    assert number_problems("Wzrost o 9,8% mieści się w przedziale.", f) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "ok"),
+    [
+        ("Kierunek bez przewagi wzrostu ani spadku.", True),
+        ("Brak przewagi spadku na dobę.", True),
+        ("Nie ma przewagi wzrostu.", True),
+        ("Ocena wskazuje przewagę spadku.", False),
+        ("Przewaga wzrostu jest niewielka.", False),
+    ],
+)
+def test_side_claim_with_no_edge_verdict(text: str, ok: bool) -> None:
+    f = facts_of({"ocena": {"strona": "brak przewagi", "szansa_wzrostu_proc": 47.6}}, {"DOT"})
+    assert (V.problems(text, f) == []) is ok
+
+
+def test_side_claim_allowed_when_any_verdict_has_side() -> None:
+    data = {"aktywa": [{"kierunek": "brak przewagi"}, {"kierunek": "przewaga wzrostu"}]}
+    assert V.problems("ETH ma przewagę wzrostu.", facts_of(data, {"ETH"})) == []

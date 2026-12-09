@@ -905,3 +905,13 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   atrap, a żaden test nie składał aplikacji z samych zmiennych środowiska → dla każdej
   zależności budowanej z env jest test `create_app()` z ustawionym env (bez połączenia),
   a warunek „podano atrapę” liczymy przed nadpisaniem parametru.
+- 09.12.2026, ten sam test właściciela: czat na „czemu BTC tak spadł ostatnio” nie odniósł
+  się do spadku (narzędzia dawały tylko bieżącą ocenę, bez historii ceny), a panel
+  i narracje w wielu miejscach pokazywały „szansa wzrostu ok. 50%”, co właściciel czytał
+  jako „może tak, może nie”. Liczba była uczciwa (kierunek 24 h jest zmierzony jako
+  nieprzewidywalny), ale prezentacja nie mówiła, co z niej wynika → pokazujemy stanowczy
+  werdykt („brak przewagi” albo strona tylko przy przewadze sprawdzonej na historii) i to,
+  co oceniamy dobrze (reżim, ryzyko, zakres zwrotu), a narzędzia czatu sprawdzamy na
+  pytaniach, które zadaje człowiek („dlaczego”, „ostatnio”), nie tylko na „jaka jest ocena”.
+  Walidator liczb odrzucał „7 dni” i „30 dni” w odpowiedzi, bo tych liczb nie było
+  w danych → okresy podajemy w danych narzędzia jako tekst.

@@ -12,7 +12,10 @@ kontrola jest napisana osobno, bez kodu `goatcash.llm` i ostrzej:
 - znak nie jest porównywany (to robi walidator), stałe nie mają wyjątków;
 - cyfry w słowie z literami są pomijane tylko wtedy, gdy całe słowo jest kluczem albo
   wartością tekstową z danych (np. `ret_1d`): nazwa z danych w granicach słowa, także przy
-  nawiasie albo łączniku („(rsi_14)”, „rsi_14-dniowy”); zapis „RSI(14)” nazwą z danych nie jest.
+  nawiasie albo łączniku („(rsi_14)”, „rsi_14-dniowy”); zapis „RSI(14)” nazwą z danych nie jest;
+- okres z tekstu danych („7 dni”, „24 h”) nie daje liczby danych: w tekście wolno go napisać
+  tylko tym samym zapisem (liczba i to samo słowo jednostki), a nie jako procent (recenzja
+  werdyktu 09.12.2026, R1: „spadek o 30%” dzięki „30 dni”).
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from typing import Any
 
 _NUM = re.compile(r"(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?")
 _WORD = re.compile(r"[\w\-()]+")
+_PERIOD = re.compile(r"(?<![\d.,])\d{1,4}\s?(?:h|dni|dzień|godz\w*)(?!\w)", re.IGNORECASE)
 
 
 def _leaves(data: Any) -> Iterator[Any]:
@@ -49,8 +53,19 @@ def _places(token: str) -> int:
     return len(m.group(1)) if m and not grouped else 0
 
 
+def periods(data: Any) -> set[str]:
+    """Okresy z tekstów danych w zapisie znormalizowanym („7 dni”)."""
+    return {
+        re.sub(r"\s+", " ", m.group(0).lower())
+        for leaf in _leaves(data)
+        if isinstance(leaf, str)
+        for m in _PERIOD.finditer(leaf)
+    }
+
+
 def allowed(data: Any) -> tuple[list[Decimal], set[str]]:
-    """Wartości z danych (liczby i liczby z wolnego tekstu) i słowa z cyframi (nazwy)."""
+    """Wartości z danych (liczby i liczby z wolnego tekstu poza okresami) i słowa z cyframi
+    (nazwy)."""
     values: list[Decimal] = []
     names: set[str] = set()
     for leaf in _leaves(data):
@@ -63,7 +78,7 @@ def allowed(data: Any) -> tuple[list[Decimal], set[str]]:
                 if re.search(r"[A-Za-z]", w) and re.search(r"\d", w):
                     names.add(w.lower())
             if not (re.fullmatch(r"[A-Za-z][\w.\-()]*", leaf) and re.search(r"\d", leaf)):
-                values += [_decimal(t) for t in _NUM.findall(leaf)]
+                values += [_decimal(t) for t in _NUM.findall(_PERIOD.sub(" ", leaf))]
     return values, names
 
 
@@ -79,7 +94,10 @@ def _matches(value: Decimal, places: int, percent: bool, values: list[Decimal]) 
 
 def strict_problems(text: str, data: Any) -> list[str]:
     values, names = allowed(data)
-    masked = text
+    known = periods(data)
+    masked = _PERIOD.sub(
+        lambda m: " " if re.sub(r"\s+", " ", m.group(0).lower()) in known else m.group(0), text
+    )
     # Nazwa z danych jest szukana jako całe słowo (granice `\w`), a nie jako ciąg `_WORD`
     # tekstu: `_WORD` łapie też nawiasy, więc „(corr_btc_168h)” nie równało się kluczowi
     # `corr_btc_168h` i cyfry nazwy liczyły się jako liczba (pierwsze `llm-eval`, 07.12.2026).
