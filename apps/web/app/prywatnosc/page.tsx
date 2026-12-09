@@ -225,8 +225,10 @@ export default async function Prywatnosc() {
         <ul className="lista">
           <li>
             <strong>Dostęp i przeniesienie:</strong> „Moje konto” → „Dane” → pobranie pliku JSON z
-            danymi konta (profil, sposoby logowania, sesje bez tokenów, obserwowane aktywa,
-            strategie).
+            danymi konta: profil (ze zdjęciem z Google, gdy jest), sposoby logowania (z
+            identyfikatorem konta Google), sesje z adresem IP i pełnym opisem przeglądarki (bez
+            tokenów), obserwowane aktywa i strategie. Ustawienia języka i strefy w bazie to wartości
+            domyślne, wspólne dla wszystkich kont, więc w pliku ich nie ma.
           </li>
           <li>
             <strong>Sprostowanie:</strong> zmiana nazwy i adresu e-mail w „Moje konto” → „Profil”.
