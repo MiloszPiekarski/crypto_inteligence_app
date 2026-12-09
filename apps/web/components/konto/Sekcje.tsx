@@ -330,7 +330,8 @@ export async function SekcjaDane({ strefa }: { strefa: string }) {
       <h3>Kopia danych</h3>
       <p className="drugorzedny">
         Plik JSON z danymi konta: profil, sposoby logowania, sesje (bez tokenów), obserwowane aktywa
-        i zapisane strategie.
+        i zapisane strategie. Co i jak długo jest przechowywane:{" "}
+        <Link href="/prywatnosc">polityka prywatności</Link>.
       </p>
       <p>
         <a className="przycisk" href="/konto/eksport" download="goatcash-konto.json">

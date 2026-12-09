@@ -1,5 +1,10 @@
 import "server-only";
-import { type BetterAuthOptions, betterAuth, type GenericEndpointContext } from "better-auth";
+import {
+  type BetterAuthOptions,
+  betterAuth,
+  type DBAdapter,
+  type GenericEndpointContext,
+} from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { nextCookies } from "better-auth/next-js";
 import { genericOAuth, jwt } from "better-auth/plugins";
@@ -105,6 +110,64 @@ export function daneTokenu(token: string): {
 
 const rodzajTokenu = (token: string) => daneTokenu(token).rodzaj;
 
+/** Wiadomość o nowym sposobie logowania na istniejącym koncie (połączenie z Google,
+ * ustawienie hasła) na adres konta (recenzja „Moje konto”, R2: przejęta sesja nie dodaje go
+ * po cichu). Tylko z pocztą. */
+function nowySposob(adres: string, poczta: Poczta) {
+  return async (
+    konto: { userId: string; providerId: string },
+    kontekst: GenericEndpointContext | null,
+  ) => {
+    // tylko w endpointach Better Auth (callback Google, ustawienie hasła): kontekst tej
+    // samej instancji; bezpośrednie wywołania adaptera (migracje, testy bazy) bez wiadomości
+    const ctx = kontekst?.context;
+    if (!ctx) return;
+    // pierwszy sposób logowania to założenie konta (rejestracja, pierwsze logowanie
+    // przez Google), nie dodanie sposobu
+    const sposoby = await ctx.internalAdapter.findAccounts(konto.userId);
+    if (sposoby.length < 2) return;
+    const user = await ctx.internalAdapter.findUserById(konto.userId);
+    if (!user) return;
+    const sposob = konto.providerId === "credential" ? "hasło" : "Google";
+    wyslijWTle(
+      poczta,
+      wiadomosc("nowy-sposob", user.email, `${adres}/konto?sekcja=bezpieczenstwo`, sposob),
+    );
+  };
+}
+
+/** Sprzątanie przy każdej nowej sesji (audyt końcowy, K5): wygasłe sesje (z IP i nagłówkiem
+ * User-Agent), których Better Auth sam nie usuwa; wygasłe linki i stany OAuth (Better Auth
+ * kasuje je tylko przy odczycie linku albo stanu, najwyżej raz na minutę, więc bez powrotów
+ * z Google i resetów hasła leżałyby dalej); `idToken` Google zalogowanego konta (zostawiony
+ * przez wersje sprzed tej zmiany; zapis tylko kont, które go mają, żeby logowanie nie
+ * zmieniało `updatedAt` pozostałych). Błąd sprzątania nie blokuje logowania. */
+export async function sprzatnij(
+  adapter: Pick<DBAdapter, "deleteMany" | "updateMany">,
+  userId: string,
+  teraz: Date,
+) {
+  const wygasle = [{ field: "expiresAt", operator: "lt" as const, value: teraz }];
+  await adapter.deleteMany({ model: "session", where: wygasle });
+  await adapter.deleteMany({ model: "verification", where: wygasle });
+  await adapter.updateMany({
+    model: "account",
+    where: [
+      { field: "userId", value: userId },
+      { field: "idToken", operator: "ne", value: null },
+    ],
+    update: { idToken: null },
+  });
+}
+
+/** Konto OAuth bez `idToken`: panel go nie używa, a Better Auth zapisuje go bez szyfrowania
+ * (zawiera e-mail, nazwę i zdjęcie z Google; recenzja K5, R3). Skutek uboczny: endpoint
+ * Better Auth `/account-info` dla Google wymaga zapisanego `idToken` i bez niego zwraca 401;
+ * panel go nie woła, a trasa HTTP jest zamknięta (`TRASY_HTTP`). */
+export async function bezIdTokenu<T extends { idToken?: string | null }>(konto: T) {
+  return { data: { ...konto, idToken: null } };
+}
+
 /** Opcje rejestracji e-mailem; wyłączona bez poczty. Linki prowadzą do `/konto` w panelu. */
 function opcjeEmail(adres: string, poczta: Poczta | null) {
   if (!poczta) return { emailAndPassword: { enabled: false } } as const;
@@ -159,34 +222,6 @@ function opcjeEmail(adres: string, poczta: Poczta | null) {
         wyslijWTle(poczta, wiadomosc(rodzaj, user.email, link("potwierdz", token)));
       },
     },
-    // nowy sposób logowania na istniejącym koncie (połączenie z Google, ustawienie hasła):
-    // wiadomość na adres konta (recenzja „Moje konto”, R2: przejęta sesja nie dodaje go po cichu)
-    databaseHooks: {
-      account: {
-        create: {
-          after: async (
-            konto: { userId: string; providerId: string },
-            kontekst: GenericEndpointContext | null,
-          ) => {
-            // tylko w endpointach Better Auth (callback Google, ustawienie hasła): kontekst tej
-            // samej instancji; bezpośrednie wywołania adaptera (migracje, testy bazy) bez wiadomości
-            const ctx = kontekst?.context;
-            if (!ctx) return;
-            // pierwszy sposób logowania to założenie konta (rejestracja, pierwsze logowanie
-            // przez Google), nie dodanie sposobu
-            const sposoby = await ctx.internalAdapter.findAccounts(konto.userId);
-            if (sposoby.length < 2) return;
-            const user = await ctx.internalAdapter.findUserById(konto.userId);
-            if (!user) return;
-            const sposob = konto.providerId === "credential" ? "hasło" : "Google";
-            wyslijWTle(
-              poczta,
-              wiadomosc("nowy-sposob", user.email, `${adres}/konto?sekcja=bezpieczenstwo`, sposob),
-            );
-          },
-        },
-      },
-    },
     user: {
       changeEmail: {
         enabled: true,
@@ -215,7 +250,8 @@ function opcjeEmail(adres: string, poczta: Poczta | null) {
 export function opcje(env: NodeJS.ProcessEnv) {
   const atrapa = atrapaOidc(env);
   const adres = origin(env.BETTER_AUTH_URL, atrapa !== null);
-  const email = opcjeEmail(adres, konfiguracjaPoczty(env));
+  const poczta = konfiguracjaPoczty(env);
+  const email = opcjeEmail(adres, poczta);
   return {
     appName: "GoatCash",
     baseURL: adres,
@@ -225,6 +261,31 @@ export function opcje(env: NodeJS.ProcessEnv) {
       ? memoryAdapter({ user: [], session: [], account: [], verification: [], jwks: [] })
       : new Pool({ connectionString: env.AUTH_DATABASE_URL, max: 5 }),
     ...email,
+    databaseHooks: {
+      account: {
+        create: {
+          before: bezIdTokenu,
+          ...(poczta ? { after: nowySposob(adres, poczta) } : {}),
+        },
+        update: {
+          before: async (konto: { idToken?: string | null }) =>
+            "idToken" in konto ? bezIdTokenu(konto) : undefined,
+        },
+      },
+      session: {
+        create: {
+          after: async (sesja: { userId: string }, kontekst: GenericEndpointContext | null) => {
+            const ctx = kontekst?.context;
+            if (!ctx) return;
+            try {
+              await sprzatnij(ctx.adapter, sesja.userId, new Date());
+            } catch (e) {
+              console.error("sesja: sprzatanie nieudane", e instanceof Error ? e.name : "");
+            }
+          },
+        },
+      },
+    },
     socialProviders:
       !atrapa && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
         ? {

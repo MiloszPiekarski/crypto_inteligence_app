@@ -35,6 +35,8 @@ const ZAKLADKI: Readonly<Record<string, Exclude<Miejsce, "intro" | "obserwatoriu
   "/metody": "stacja",
   "/zapytaj": "rozmowa",
   "/konto": "konto",
+  // Polityka prywatności: panele na tle Konta (audyt końcowy rozszerzenia, K1)
+  "/prywatnosc": "konto",
 };
 
 function bezUkosnika(sciezka: string): string {
