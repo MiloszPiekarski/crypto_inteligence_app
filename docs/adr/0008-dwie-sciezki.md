@@ -32,7 +32,8 @@ w ścieżce produktu”.
    i podsekcja „Ścieżka pracy inżynierskiej” w karcie każdego etapu.
 2. **Ścieżka produktu** (po obronie): wszystko ponad minimum w etapach ścieżki pracy
    (podsekcje „Dokończenie w ścieżce produktu”) oraz etapy odłożone w całości: E10, E10a,
-   E11a, E13, E14 (a–c), E15, E16, E17, E18, a także Resend z E0. Karty tych etapów
+   E11a, E13, E14 (a–c), E15, E16, E17, E18, a także Resend z E0 (od 08.12.2026 Resend
+   jest w ścieżce pracy: poczta logowania e-mailem, sekcja „Zmiany” niżej). Karty tych etapów
    zostają bez zmian, ze statusem „⏸ odłożone (produkt)”.
 3. **Bramki pracy** `G<nr>p` (G4p, G5p, G6p, G7p, G8p, G9p, G11p, G12p): kryteria okrojone
    w `testy.md`, sekcja 3a, z kolumną „przechodzi do produktu”. Pełne bramki G4–G18
@@ -66,7 +67,7 @@ Kalmana do produktu); ML jeden horyzont 24 h (7 d i 4 h do produktu); w G4p zami
 „kompletność ≥ 99,9% za cały okres” 100% luk wykrytych i opisanych przez detektor oraz
 kompletność liczona względem danych, które giełda faktycznie udostępnia (luki po stronie
 giełdy jawnie w raporcie); R2 i Telegram z E0 zamknięte dowodem z E3, do produktu
-przechodzi tylko Resend. Zaakceptowane bez zmian: makiety w Figma Free (zamiast płatnego
+przechodzi tylko Resend (zmienione 08.12.2026, niżej). Zaakceptowane bez zmian: makiety w Figma Free (zamiast płatnego
 Lovable), test prezentacji z 3 osobami i kwestionariuszem SUS, agent Historyczny jako kNN
 (analogie z historii), historia od 01.2023, obrazy w PR przy zmianie zależności.
 
@@ -98,7 +99,7 @@ tylko je wyjaśnia i wywołuje narzędzia, a każdą liczbę w tekście sprawdza
 | Nr  | Funkcja                                  | Z którego etapu                                   | Co bierzemy do pracy                                                                                                                                                                                                                                                                 | Co zostaje w produkcie                                                                       | Bramka pracy |
 | --- | ---------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- | ------------ |
 | A   | SHAP: „Dlaczego?”                        | E8, „Zakres prac” pkt 7                           | SHAP dla prognoz LightGBM 24 h (kierunek i kwantyle), top 5 cech w `facts` dowodu `ml_forecaster`, endpoint i wykres na Stronie aktywa; zgodność sumy SHAP + wartość bazowa z wynikiem modelu w przestrzeni logitu                                                                   | MLflow, Optuna, Anomaly Agent, dryf                                                          | G8p2         |
-| B   | Logowanie i konto                        | E6, „Zakres prac” pkt 3–5; ADR-0004; E12 „Konto”  | Better Auth tylko z Google OAuth, JWT EdDSA przez JWKS (ADR-0004 pkt 2), tabele z migracji Alembic, `auth-schema-drift`, `require_owner`, limity sliding window w Valkey (czat, generator, backtest), obserwowane aktywa, zapisane strategie, usunięcie konta i polityka prywatności | e-mail i hasło, TOTP, passkeys, role `pro_tester` i `admin`, panel administratora, WebSocket | G6p2         |
+| B   | Logowanie i konto                        | E6, „Zakres prac” pkt 3–5; ADR-0004; E12 „Konto”  | Better Auth z Google OAuth oraz e-mailem i hasłem (poczta Resend; od 08.12.2026, niżej), JWT EdDSA przez JWKS (ADR-0004 pkt 2), tabele z migracji Alembic, `auth-schema-drift`, `require_owner`, limity sliding window w Valkey (czat, generator, backtest), obserwowane aktywa, zapisane strategie, usunięcie konta i polityka prywatności | TOTP, passkeys, role `pro_tester` i `admin`, panel administratora, WebSocket | G6p2         |
 | C   | Narrator i Adwokat diabła z walidatorem  | E10, „Zakres prac” pkt 1–5, 10, 11 (bez Langfuse) | moduł `goatcash.llm`: bramka modeli, prompty w plikach, walidator liczb i nazw aktywów, lista zakazanych sformułowań, generowanie po `assessment.updated` z cache                                                                                                                    | EN, Batch API, newsy, sentyment, klasyfikator, Label Studio, RAG, Langfuse                   | G10p         |
 | D   | Czat „Zapytaj rynek”                     | E6 pkt 5, E10 pkt 10, E12 „Zapytaj rynek”         | tylko dla zalogowanych, limit dzienny, agent z narzędziami tylko do odczytu, odnośniki do dowodów, walidator, ochrona przed wstrzykiwaniem poleceń, widoczne kroki agenta                                                                                                            | tryb pogłębiony Sonnet, RAG, pamięć rozmów                                                   | G10p         |
 | E   | Generator strategii z języka naturalnego | E11 „Zakres prac” pkt 1; fundamenty sekcja 5      | zdanie po polsku → JSON zgodny ze schematem E11 → walidacja → podgląd → `POST /v1/backtests`; tylko dla zalogowanych, z limitem                                                                                                                                                      | pełny DSL, nowe typy strategii                                                               | G10p         |
@@ -121,6 +122,17 @@ rozmowy), sam scala po zielonym CI; obowiązkowy niezależny recenzent przy logo
 sekretach, kontroli bramek i warstwie LLM. Decyzje szczegółowe (nazwy bramek, etykiety,
 modele, budżety, podział PR-ów) są zapisane jako „decyzja asystenta, zgoda ogólna
 właściciela 07.12.2026” w roadmapie, sekcja „Rozszerzenie 07.12.2026”, i w ADR-0009.
+
+Zmiana właściciela 08.12.2026 („Moje konto” i rejestracja e-mailem, prośba po sprawdzeniu
+staging; wybór właściciela: Resend na darmowym planie): z wiersza B tabeli wyżej przechodzi
+do ścieżki pracy **logowanie e-mailem i hasłem** z potwierdzeniem adresu, nowym hasłem przez
+e-mail, zmianą adresu, łączeniem z Google, listą sesji i eksportem danych konta; poczta przez
+**Resend** (z E0; konto i klucz właściciela, plan darmowy). TOTP, passkeys, role `pro_tester`
+i `admin` oraz panel administratora zostają w produkcie. Szczegóły i uzasadnienie: ADR-0004
+„Zmiany” 08.12.2026, karta E6 („Zmiana 08.12.2026”), recenzja
+`docs/recenzje/rozszerzenie-recenzja-moje-konto.md`; bramka bez zmian (G6p2, scenariusze
+konta w `e2e/konto.spec.ts`). Zapis w tym ADR dopisany w audycie końcowym rozszerzenia
+09.12.2026 (zmiana była w ADR-0004 i roadmapie, tu brakowało jej jawnego wpisu).
 
 ## Rozważane alternatywy
 
