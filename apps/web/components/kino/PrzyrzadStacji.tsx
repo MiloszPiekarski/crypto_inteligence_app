@@ -2,13 +2,14 @@
  * Stacja kalibracji (wizja „Grań”): przyrząd zamiast wyścigu kóz. Każdy agent ma tor ze
  * skalą; środek toru to punkt odniesienia (prosta częstość wzrostów z historii), a odczyt
  * agenta to igła na pozycji jego przewagi Briera. Te same dane i ta sama skala co
- * `WyscigKoz` (`zakresToru`, `opisPrzewagi`): igłę rysują cząstki sceny, bez WebGL znacznik
+ * `lib/przewaga.ts` (`zakresToru`, `opisPrzewagi`): igłę rysują cząstki sceny, bez WebGL znacznik
  * z CSS. Wartości są w tekście przy każdym torze, więc igła jest tylko obrazem.
  */
-import { opisPrzewagi, zakresToru } from "@/components/WyscigKoz";
+
 import { agent } from "@/lib/etykiety";
 import { procent } from "@/lib/format";
 import type { WierszMetod } from "@/lib/metody";
+import { opisPrzewagi, zakresToru } from "@/lib/przewaga";
 
 export function PrzyrzadStacji({ wiersze }: { wiersze: WierszMetod[] }) {
   const agenci = wiersze.filter((w) => !w.odniesienie);

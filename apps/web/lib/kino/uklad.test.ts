@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { zakresToru } from "@/components/WyscigKoz";
 import {
   Budowa,
   kolejnoscGrani,
@@ -25,6 +24,7 @@ import {
   wygladz,
   xOdczytu,
 } from "@/lib/kino/uklad";
+import { zakresToru } from "@/lib/przewaga";
 import type { Backtest, Quantiles } from "@/lib/typy";
 
 // Kwantyle z prawdziwej odpowiedzi API (atrapa e2e, zapis staging z 05.12.2026).
