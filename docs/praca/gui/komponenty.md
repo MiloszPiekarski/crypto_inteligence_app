@@ -23,7 +23,9 @@ podpowiedzi ⓘ dostępne z klawiatury.
 
 - Logo GoatCash, nawigacja (Przegląd rynku, Laboratorium, Metody i wiarygodność; aktywna
   pozycja podkreślona `akcent` + `aria-current`), wyszukiwarka aktywów, czas ostatniej
-  świecy „Dane: 14:00 UTC”.
+  świecy „Dane: 14:00 UTC”. **Zmiana 08.12.2026 (scena, roadmapa E12 D19):** czas z datą
+  w strefie przeglądarki („Dane do 08.12.2026, 13:00 CET”), wyszukiwarka z podpowiedziami
+  (symbol i nazwa, wybór prowadzi na stronę aktywa), „Moje konto” jako ikona w prawym rogu.
 - Warianty: aktywna pozycja × 3.
 
 ## Zmiana procentowa (`zmiana-procentowa`)
@@ -44,7 +46,8 @@ podpowiedzi ⓘ dostępne z klawiatury.
 
 ## Wykres ceny (`wykres-ceny`)
 
-- Świece (Lightweight Charts w E12b), oś czasu w UTC, oś ceny po prawej; przełącznik
+- Świece (Lightweight Charts w E12b), oś czasu w UTC (od 08.12.2026 w strefie
+  przeglądarki; świece dzienne dalej jako dni UTC), oś ceny po prawej; przełącznik
   interwału 1h/4h/1d, przełączniki wskaźników; panel RSI pod wykresem.
 - Świeca wzrostowa wypełniona `wzrost`, spadkowa `spadek` z obrysem; luka w danych jako
   szary pas `obramowanie` z podpisem.
@@ -55,6 +58,10 @@ podpowiedzi ⓘ dostępne z klawiatury.
 - Zdanie główne: „Szansa wzrostu w 24 h: 58%” (`p_up` × 100, bez miejsc po przecinku),
   pod nim „blisko rzutu monetą” dla 45–55%, reżim, czas oceny `as_of`, liczba agentów
   w ocenie (np. „4 z 5 agentów”). Pasek 0–100% z zaznaczeniem 50% (wartość też liczbą).
+  **Zmiana 09.12.2026 (ADR-0010 „Zmiany”):** zdanie główne to werdykt kierunku z API
+  („Kierunek na 24 h: ■ brak przewagi”, „▲ przewaga wzrostu”, „▼ przewaga spadku”); przy
+  „brak przewagi” powód i wiersz „Reżim · ryzyko · zakres zwrotu w 24 h (90%)”, szansa
+  wzrostu w faktach karty, bez paska; przy stronie szansa wzrostu i pasek jak wyżej.
 - Warianty: pełna, z adnotacją o brakującym agencie, brak oceny.
 
 ## Karta agenta (`karta-agenta`)

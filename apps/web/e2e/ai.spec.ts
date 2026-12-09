@@ -36,7 +36,9 @@ async function stan(page: Page, nazwa: string, zrzut: boolean | string[] = true)
     const powazne = wynik.violations
       .filter((v) => v.impact === "critical" || v.impact === "serious")
       .map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
-    expect(powazne, nazwa).toEqual([]);
+    // lista naruszeń w pierwszej linii błędu: raport bramki pokazuje tylko ją (G12p2 na macOS
+    // w PR #251 zgłosiła samo „aktywo-zalogowany”, a artefakt nie jest dostępny wszędzie)
+    expect(powazne, `${nazwa}: ${powazne.join(" ; ")}`).toEqual([]);
     expect(wynik.passes.length).toBeGreaterThan(15);
   }
   if (process.env.AI_ZRZUTY && zrzut) {
@@ -60,14 +62,30 @@ async function stan(page: Page, nazwa: string, zrzut: boolean | string[] = true)
   }
 }
 
+/** Wpisany tekst ma kolor i krój etykiety pola (sceny), a nie domyślne przeglądarki: pole
+ * `textarea` bez `color: inherit` miało czarny tekst na ciemnym szkle i wyglądało, jakby nie
+ * dało się w nim pisać (zgłoszenie właściciela 08.12.2026). */
+async function tekstPolaWidoczny(page: Page, etykieta: string) {
+  const styl = await page.getByLabel(etykieta).evaluate((pole) => {
+    const label = document.querySelector(`label[for="${pole.id}"]`);
+    if (!label) throw new Error(`brak etykiety pola ${pole.id}`);
+    const a = getComputedStyle(pole);
+    const b = getComputedStyle(label);
+    return { pole: [a.color, a.fontFamily], etykieta: [b.color, b.fontFamily] };
+  });
+  expect(styl.pole, etykieta).toEqual(styl.etykieta);
+}
+
 async function zapytaj(page: Page, pytanie: string) {
   await expect(page.getByTestId("formularz-czatu")).toHaveAttribute("data-gotowy", "tak");
+  await tekstPolaWidoczny(page, "Pytanie o rynek");
   await page.getByLabel("Pytanie o rynek").fill(pytanie);
   await page.getByRole("button", { name: "Zapytaj" }).click();
 }
 
 async function opisz(page: Page, zdanie: string) {
   await expect(page.getByTestId("formularz-generatora")).toHaveAttribute("data-gotowy", "tak");
+  await tekstPolaWidoczny(page, "Opis strategii jednym zdaniem");
   await page.getByLabel("Opis strategii jednym zdaniem").fill(zdanie);
   await page.getByRole("button", { name: "Pokaż konfigurację" }).click();
 }

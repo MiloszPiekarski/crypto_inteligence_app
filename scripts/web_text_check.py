@@ -68,6 +68,14 @@ REQUIRED_AI = tuple(
         "konto-niezalogowany",
         "konto-zalogowany",
         "konto-logowanie-wylaczone",
+        # „Moje konto” (08.12.2026): stany z e2e/konto.spec.ts
+        "konto-logowanie-email",
+        "konto-profil",
+        "konto-reset",
+        "konto-nowe-haslo",
+        "konto-bezpieczenstwo",
+        "konto-dane",
+        "konto-poczta",  # tematy i treści wiadomości (e2e/konto.spec.ts)
     )
 )
 # E12d (G12p3, `--kino`): zakładki sceny w stanach z e2e/kino.spec.ts

@@ -3,7 +3,10 @@ import type { ReactNode } from "react";
 import { BanerPorady } from "@/components/BanerPorady";
 import { Scena } from "@/components/kino/Scena";
 import { Stopka } from "@/components/Stopka";
+import { StrefaCzasu } from "@/components/Strefa";
+import { pobierzAktywa } from "@/lib/api";
 import { BRAND, pageTitle } from "@/lib/brand";
+import { strefaZadania } from "@/lib/strefa-serwer";
 import "./globals.css";
 import "./komponenty.css";
 import "./scena.css";
@@ -21,8 +24,14 @@ export const dynamic = "force-dynamic";
 // Frontend kinowy „Grań” (ADR-0010, docs/frontend-kinowy/wizja.md): scena wspólna dla
 // wszystkich zakładek, więc płótno cząstek, tła i nawigacja trwają przy przejściu między
 // stronami; strony zgłaszają scenie, czym są (MiejsceSceny). Baner porady jest jeden, nad
-// <main>; nagłówek z nawigacją, wyszukiwarką i czasem danych daje scena.
-export default function RootLayout({ children }: { children: ReactNode }) {
+// <main>; nagłówek z nawigacją, wyszukiwarką i czasem danych daje scena. Czasy są w strefie
+// przeglądarki (ciasteczko `strefa`, decyzja właściciela 08.12.2026; bez ciasteczka UTC).
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const [strefa, aktywa] = await Promise.all([strefaZadania(), pobierzAktywa()]);
+  // podpowiedzi wyszukiwarki: tylko id, symbol i nazwa (bez reszty odpowiedzi API w HTML)
+  const doSzukania = aktywa.ok
+    ? aktywa.data.items.map(({ id, symbol, name }) => ({ id, symbol, name }))
+    : [];
   return (
     <html lang="pl">
       <body>
@@ -31,7 +40,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         </a>
         <BanerPorady />
         <main id="tresc" className="ramka widok">
-          <Scena stopka={<Stopka />}>{children}</Scena>
+          <StrefaCzasu strefa={strefa}>
+            <Scena stopka={<Stopka />} aktywa={doSzukania}>
+              {children}
+            </Scena>
+          </StrefaCzasu>
         </main>
       </body>
     </html>

@@ -2,9 +2,10 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Podpowiedz } from "@/components/Podpowiedz";
+import { useStrefa } from "@/components/Strefa";
 import { ZmianaProcentowa } from "@/components/ZmianaProcentowa";
-import { jakoscDanych, rezim, TOKEN_RYZYKA } from "@/lib/etykiety";
-import { cena, czasUTC, szansa, wolumen } from "@/lib/format";
+import { jakoscDanych, OPIS_WERDYKTU, rezim, TOKEN_RYZYKA, WERDYKT, werdykt } from "@/lib/etykiety";
+import { cena, czas, procent, wolumen } from "@/lib/format";
 import { BRAK_AKTUALNEJ_OCENY } from "@/lib/ocena";
 import { pasuje, type Wiersz } from "@/lib/przeglad";
 
@@ -15,6 +16,8 @@ type Sort = { kolumna: Sortowalna; rosnaco: boolean } | null;
 
 const RYZYKO_RANGA = { niskie: 0, podwyższone: 1, wysokie: 2 } as const;
 const DQ_RANGA = { ok: 0, degraded: 1, stale: 2, down: 3 } as const;
+// sortowanie kolumny „Kierunek 24 h”: najpierw werdykt, w nim szansa wzrostu (0–1)
+const RANGA_WERDYKTU = { down: 0, no_edge: 2, up: 4 } as const;
 
 /** Wartość do sortowania; `null` (brak danych) zawsze na końcu, w obu kierunkach. */
 function klucz(w: Wiersz, k: Sortowalna): number | string | null {
@@ -26,7 +29,10 @@ function klucz(w: Wiersz, k: Sortowalna): number | string | null {
     case "zmiana":
       return w.zmiana;
     case "szansa":
-      return w.ocena?.pUp ?? null;
+      // werdykt (przewaga wzrostu, brak przewagi, przewaga spadku), w nim szansa wzrostu
+      return w.ocena?.kierunek && w.ocena.pUp !== null
+        ? RANGA_WERDYKTU[w.ocena.kierunek] + w.ocena.pUp
+        : null;
     case "ryzyko":
       return w.ocena ? RYZYKO_RANGA[w.ocena.ryzyko] : null;
     case "rezim":
@@ -71,10 +77,9 @@ const KOLUMNY: {
   },
   {
     id: "szansa",
-    nazwa: "Szansa wzrostu 24 h",
-    liczba: true,
-    podpowiedz:
-      "Szacowane prawdopodobieństwo, że cena za 24 h będzie wyższa niż teraz. 50% oznacza brak przewagi żadnego kierunku.",
+    nazwa: "Kierunek 24 h",
+    liczba: false,
+    podpowiedz: OPIS_WERDYKTU,
   },
   { id: "ryzyko", nazwa: "Ryzyko", liczba: false },
   { id: "rezim", nazwa: "Reżim", liczba: false },
@@ -82,6 +87,7 @@ const KOLUMNY: {
 ];
 
 function BrakOceny({ w }: { w: Wiersz }) {
+  const strefa = useStrefa();
   return (
     <span className="drugorzedny">
       brak oceny{" "}
@@ -89,7 +95,7 @@ function BrakOceny({ w }: { w: Wiersz }) {
         nazwa="Dlaczego brak oceny"
         tresc={
           w.ocenaWygasla
-            ? `Brak aktualnej oceny: ostatnia jest z ${czasUTC(w.ocenaWygasla)}, starsza niż 2 h.`
+            ? `Brak aktualnej oceny: ostatnia jest z ${czas(w.ocenaWygasla, strefa)}, starsza niż 2 h.`
             : `Brak aktualnej oceny: ${BRAK_AKTUALNEJ_OCENY}`
         }
       />
@@ -194,13 +200,21 @@ export function TabelaPrzegladu({ wiersze, szukaj = "" }: { wiersze: Wiersz[]; s
                   </>
                 )}
               </td>
-              <td className="do-prawej liczby">
+              <td>
                 {w.ocena === null ? (
                   <BrakOceny w={w} />
-                ) : w.ocena.pUp === null ? (
+                ) : w.ocena.pUp === null || !w.ocena.kierunek ? (
                   <span className="drugorzedny">brak oceny kierunku</span>
                 ) : (
-                  szansa(w.ocena.pUp)
+                  <>
+                    <span
+                      className={WERDYKT[w.ocena.kierunek].klasa}
+                      data-werdykt={w.ocena.kierunek}
+                    >
+                      {werdykt(w.ocena.kierunek)}
+                    </span>{" "}
+                    <span className="drugorzedny liczby">({procent(w.ocena.pUp, 1)})</span>
+                  </>
                 )}
               </td>
               <td>

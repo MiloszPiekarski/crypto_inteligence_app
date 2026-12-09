@@ -290,10 +290,10 @@ auth-limits-test: ## Limity okna przesuwnego na prawdziwym Valkey: 429 z RateLim
 auth-account-delete-test: ## Konta goatcash_users i goatcash_panel ze skryptu, 0 IDOR na Postgresie, usunięcie konta kasuje 100% danych (Docker; G6p2, F-10)
 	uv run pytest --no-cov -m db services/platform/tests/api/test_api_account_db.py services/platform/tests/api/test_panel_role_db.py
 
-auth-e2e-test: ## [E12c] Playwright logowania z atrapą OIDC (G6p2, F-10)
+auth-e2e-test: ## [E12c] Playwright logowania z atrapą OIDC i „Moje konto” z atrapą poczty (G6p2, F-10)
 	pnpm --filter @goatcash/web test lib/auth.test.ts lib/oidc.test.ts test/trasy-auth.test.ts
 	rm -f apps/web/e2e/.out/zgodnosc-jwt.json
-	$(PLAYWRIGHT) e2e/logowanie.spec.ts
+	$(PLAYWRIGHT) e2e/logowanie.spec.ts e2e/konto.spec.ts
 	uv run python scripts/auth_token_check.py
 
 llm-validator-test: ## [C] walidator liczb, nazw aktywów i zakazanych sformułowań (G10p, F-18)
@@ -324,11 +324,11 @@ web-ai-component-test: ## [E12c] Vitest nowych komponentów (G12p2)
 	uv run python scripts/web_ai_fixtures.py --check
 	pnpm --filter @goatcash/web test components/ai.test.tsx lib/ai.test.ts
 
-web-ai-e2e-test: ## [E12c] Playwright nowych widoków w 4 stanach (G12p2, F-43)
+web-ai-e2e-test: ## [E12c] Playwright nowych widoków w 4 stanach i stanów „Moje konto” (G12p2, F-43)
 	uv run python scripts/web_ai_fixtures.py --check
 	uv run python scripts/web_fixtures_check.py
 	rm -rf apps/web/e2e/.out/teksty
-	$(PLAYWRIGHT) e2e/ai.spec.ts
+	$(PLAYWRIGHT) e2e/ai.spec.ts e2e/konto.spec.ts
 	uv run python scripts/web_text_check.py --ai
 
 web-ai-a11y-test: ## [E12c] axe nowych widoków (G12p2, NF-06)

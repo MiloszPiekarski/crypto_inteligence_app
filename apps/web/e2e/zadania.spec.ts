@@ -17,7 +17,8 @@ test("Z1: jak wygląda dziś rynek", async ({ page }) => {
   // zdanie-odpowiedź zgadza się z tabelą
   const wiersze = page.getByTestId("tabela-przegladu").locator("tbody tr");
   await expect(wiersze).toHaveCount(20);
-  const rosnace = await wiersze.locator(".kierunek-wzrost").count();
+  // zmiana 24 h (bez kolumny werdyktu kierunku, która ma te same klasy kolorów)
+  const rosnace = await wiersze.locator(".kierunek-wzrost:not([data-werdykt])").count();
   const ryzykowne = await wiersze
     .locator(".plakietka--ryzyko-podwyzszone, .plakietka--ryzyko-wysokie")
     .count();
@@ -25,13 +26,18 @@ test("Z1: jak wygląda dziś rynek", async ({ page }) => {
     `Pary rosnące w ostatnich 24 h: ${rosnace} z 20. Pary z ryzykiem podwyższonym albo wysokim: ${ryzykowne}.`,
   );
   await expect(page.getByTestId("karta-rezim")).toContainText("wysoka zmienność");
+  // kolumna werdyktu (ADR-0010 „Zmiany” 09.12.2026): znak i słowo, szansa w nawiasie
+  await expect(page.getByRole("columnheader", { name: /Kierunek 24 h/ })).toBeVisible();
+  await expect(wiersze.filter({ hasText: "brak przewagi" })).toHaveCount(20);
   await expect(page.getByTestId("karta-jakosc")).toContainText("20/20");
   await expect(
     page.getByText(
-      /^Stan na \d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC \(koniec ostatniej pełnej świecy 1 h, \d{2}:00 UTC–\d{2}:00 UTC\)$/,
+      /^Stan na \d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8 \(koniec ostatniej pełnej świecy 1 h, \d{2}:00 GMT-8–\d{2}:00 GMT-8\)$/,
     ),
   ).toBeVisible();
-  await expect(page.getByTestId("czas-danych")).toHaveText(/^Dane do \d{2}:00 UTC$/);
+  await expect(page.getByTestId("czas-danych")).toHaveText(
+    /^Dane do \d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8$/,
+  );
   // scena: 20 słupków, lider w szczegółach, najechanie pokazuje szczegóły pary (E12d: grań
   // sceny `gran-zmian` ze słupami `a.kgran__para` zamiast `gran-rynku` z `a.szczyt`)
   const gran = page.getByTestId("gran-zmian");
@@ -65,8 +71,16 @@ test("Z2: co mówią agenci o tym aktywie i dlaczego", async ({ page }) => {
   await page.goto(`/aktywa/${BTC}`);
   await expect(page.getByTestId("cena-aktywa")).toHaveText("44 119,60 USDT");
   const ocena = page.getByTestId("karta-oceny");
-  await expect(ocena).toContainText("Szansa wzrostu w 24 h: 52%");
-  await expect(ocena).toContainText(/Czas oceny\d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC/);
+  // werdykt kierunku z API (ADR-0010 „Zmiany” 09.12.2026): punkt odniesienia → brak przewagi;
+  // szansa zostaje liczbą w faktach, a zamiast niej konkret: reżim, ryzyko, zakres zwrotu
+  await expect(page.getByTestId("werdykt-kierunku")).toHaveAttribute("data-kierunek", "no_edge");
+  await expect(ocena).toContainText("Kierunek na 24 h: ■ brak przewagi");
+  await expect(page.getByTestId("ocena-konkret")).toHaveText(
+    "Reżim: wysoka zmienność · ryzyko: podwyższone · zakres zwrotu w 24 h (90%): od −9,8% do 11,1%",
+  );
+  await expect(ocena).toContainText("Szansa wzrostu 24 h ⓘ");
+  await expect(ocena).toContainText("51,9%");
+  await expect(ocena).toContainText(/Czas oceny\d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8/);
   await expect(ocena).toContainText("5 z 5");
   // pięciu agentów z etykietami, bez nazw technicznych
   for (const [id, nazwa] of [
@@ -96,7 +110,7 @@ test("Z2: co mówią agenci o tym aktywie i dlaczego", async ({ page }) => {
   await trend.getByText("Dlaczego?").click();
   await expect(trend.getByText("Siła trendu ADX 14 (0–100)")).toBeVisible();
   await expect(trend).toContainText("Kiedy dowód traci ważność: Dowód traci ważność po 24 h");
-  await expect(trend).toContainText(/Dane do\d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC/);
+  await expect(trend).toContainText(/Dane do\d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8/);
   // zgodność agentów
   await expect(page.getByTestId("lina-agentow")).toContainText(
     "odchylenie standardowe szans agentów: 8,2 pkt proc.",

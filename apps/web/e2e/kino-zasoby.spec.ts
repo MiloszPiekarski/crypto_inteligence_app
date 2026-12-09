@@ -51,7 +51,7 @@ test("JS pierwszego wczytania w budżecie; zasoby tylko z tego samego źródła"
     [/Laboratorium/, /\/laboratorium$/, "Laboratorium"],
     [/Metody i wiarygodność/, /\/metody$/, "Metody i wiarygodność"],
     [/Zapytaj rynek/, /\/zapytaj$/, "Pytania o rynek"],
-    [/Konto/, /\/konto$/, "Konto"],
+    [/Moje konto/, /\/konto$/, "Moje konto"],
   ] as const) {
     await naglowekKina(page).getByRole("link", { name: nazwa }).click();
     await naMiejscu(page, adres, h1);

@@ -125,6 +125,8 @@ def account_calls() -> list[Call]:
     odrzucany do zmiany scenariusza, jak w API po usunięciu wiersza użytkownika)."""
     return [
         ("getMe", "GET", "/v1/me", None),
+        ("getWatchlist", "GET", "/v1/me/watchlist", None),
+        ("listStrategies", "GET", "/v1/me/strategies", None),
         ("askMarket", "POST", "/v1/chat", {"question": "Jak wygląda ocena BTC?"}),
         ("askMarket", "POST", "/v1/chat", {"question": "Czy kupić BTC?"}),
         ("draftStrategy", "POST", "/v1/strategy-drafts", {"sentence": "EMA 20 i 50 na ETH"}),

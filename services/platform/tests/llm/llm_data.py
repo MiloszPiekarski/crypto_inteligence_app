@@ -67,6 +67,9 @@ FUSION = FusionParams(
     threshold_period="2025-01-01T00:00:00Z – 2026-01-01T00:00:00Z",
 )
 FALLBACK = replace(FUSION, method="best_agent", best_agent="regime")
+# Jak na staging (params.json, 09.12.2026): żaden agent bez przewagi, ocena = częstość wzrostów
+# (werdykt kierunku „brak przewagi”, decyzja właściciela 09.12.2026).
+NO_EDGE = replace(FUSION, method="best_agent", best_agent="baseline_freq")
 
 
 def _uuid(rng: random.Random) -> UUID:
@@ -95,6 +98,8 @@ def _facts(agent: str, rng: random.Random) -> dict[str, float | int | str]:
         }
     if agent == "regime":
         return {"state_prob": round(rng.uniform(0.4, 0.99), 4), "states": 5}
+    if agent == "baseline_freq":
+        return {"windows": rng.randint(500, 5000)}
     if agent == "historical":
         return {"neighbors": rng.choice([20, 30, 50]), "hit_rate": round(rng.uniform(0.3, 0.7), 4)}
     feats = rng.sample(FEATURES, 5)
@@ -159,9 +164,11 @@ def cases(n: int = 220, seed: int = 20261207) -> list[Case]:
         asset = bases[i % len(bases)]
         as_of = START.replace(hour=i % 24, day=1 + (i // 24) % 28)
         as_of_ms = int(as_of.timestamp() * 1000)
+        params = FALLBACK if i % 11 == 5 else NO_EDGE if i % 11 == 7 else FUSION
         agents = [a for a in AGENTS if not (i % 7 == 3 and a == "historical")]  # brakujący agent
         ev = tuple(_evidence(a, asset, as_of, rng, i) for a in agents)
-        params = FALLBACK if i % 11 == 5 else FUSION
+        if params is NO_EDGE:  # osobny generator: pozostałe przypadki bez zmian
+            ev = (*ev, _evidence("baseline_freq", asset, as_of, random.Random(seed + i), i))
         items = [
             EvidenceIn(
                 agent=e.agent.name,

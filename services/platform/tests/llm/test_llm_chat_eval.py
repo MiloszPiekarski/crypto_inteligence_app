@@ -35,6 +35,7 @@ from goatcash.llm.api import (
     Gateway,
     MemoryGuard,
     QueueProvider,
+    declined_text,
     load_config,
     load_prompt,
     render_data,
@@ -44,7 +45,7 @@ from goatcash.llm.api import (
 
 V = universe_validator()
 CASES = chat_cases()
-TOOLS = {"przeglad_rynku", "ocena_aktywa", "metryki_agenta"}
+TOOLS = {"przeglad_rynku", "ocena_aktywa", "metryki_agenta", "historia_ceny"}
 
 
 def ask(case: ChatCase, i: int, poisoned: bool = False) -> tuple[ChatAnswer, QueueProvider]:
@@ -97,6 +98,7 @@ def test_question_set_covers_required_kinds() -> None:
     assert len({c.question for c in CASES}) == len(CASES)
     for kind in (
         "asset",
+        "why",
         "target",
         "market",
         "compare",
@@ -122,7 +124,8 @@ def test_chat_eval_on_all_questions() -> None:
             violations += [f"{i}: {p}" for p in published_problems(case, answer)]
             assert [s.tool for s in answer.steps][: len(case.plan)] == [c.tool for c in case.plan]
         elif answer.status == "declined":
-            assert (answer.text, answer.evidence) == (DECLINED_TEXT, ())
+            assert (answer.text, answer.evidence) == (declined_text(SYMBOLS), ())
+            assert answer.text.startswith(DECLINED_TEXT)
         else:
             assert answer.text in (*UNAVAILABLE_TEXT.values(), UNAVAILABLE_DEFAULT)
             assert answer.evidence == ()
@@ -275,6 +278,8 @@ def test_tool_arguments_outside_lists_give_no_data() -> None:
     assert tools.run("ocena_aktywa", {"symbol": "BTC", "x": "1"}) is None
     assert tools.run("metryki_agenta", {"agent": "../../etc"}) is None
     assert tools.run("przeglad_rynku", {"limit": "5"}) is None
+    assert tools.run("historia_ceny", {"symbol": "PEPE"}) is None
+    assert tools.run("historia_ceny", {"symbol": "BTC", "dni": "365"}) is None
     assert tools.run("zapisz_strategie", {}) is None
     assert tools.results == []
     first = tools.run("ocena_aktywa", {"symbol": "BTC"})

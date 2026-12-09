@@ -352,6 +352,79 @@ właściciel doda klucz.
     zbiorach generatora (96,2% i 95,0%), więc Sonnet z pkt 3 nie był potrzebny; G10p
     zaliczona dowodem mixed (`docs/gates/G10p.md`).
 
+- **09.12.2026 (decyzja właściciela po teście AI na staging, pytanie z jedną rekomendacją,
+  wybór „Werdykt + czat”):** właściciel zgłosił, że czat nie odpowiada na „czemu BTC tak
+  spadł ostatnio”, a oceny w wielu miejscach mówią „ok. 50%”, czyli „może tak, może nie”.
+  - **(30) Werdykt kierunku zamiast samej szansy.** Moduł fuzji liczy
+    `direction_verdict(p_up, method, source_agent, message_ids)` z pól zapisanej oceny (bez
+    migracji): `no_edge`, gdy ocena pochodzi z punktu odniesienia (`best_agent` z agentem
+    `baseline_*`), ma komunikat `metoda_czestosc` albo `p_up` jest w [0,45; 0,55];
+    w pozostałych przypadkach `up` lub `down`. API zwraca pole `direction` w ocenie
+    i w przeglądzie. Liczb nie zawyżamy: kierunek na 24 h jest zmierzony jako
+    nieprzewidywalny (G7p, G9p), więc stanowcza ocena to „brak przewagi”, a strona pojawia
+    się tylko przy przewadze sprawdzonej na historii.
+  - **(31) Narrator v3 i Adwokat diabła v2** (`narrator/v3.yaml`, `advocate/v2.yaml`): dane
+    mają `ocena.strona` (werdykt słowem); przy „brak przewagi” nagłówek modelu zaczyna od
+    reżimu, przedziału 90% zwrotu i ryzyka, bez przewagi wzrostu ani spadku, a kontrargument
+    Adwokata dotyczy niepewności opisu (szerokość przedziału, ryzyko, rozbieżność, brakujący
+    agenci) zamiast „dowodu po przeciwnej stronie”. Szablon awaryjny: „kierunek bez
+    przewagi, zakres 24 h od X% do Y%, ryzyko …” i kontrargument o zakresie w obie strony.
+    Reguła nowej narracji (`job.due`) porównuje werdykt zamiast położenia `p_up` względem
+    50% (0,56 → 0,54 to nowa narracja, punkt odniesienia 0,499 → 0,501 nie). Narracje
+    zapisane przed wdrożeniem (prompt v2) mogą być widoczne do 4 h, aż reguła je zastąpi
+    (jednorazowo po wdrożeniu; świadomie bez wymuszania nowej narracji przy zmianie promptu).
+  - **(32) Czat v3** (`chat/v3.yaml`): nowe narzędzie `historia_ceny` (zmiana 24 h, 7 i 30
+    dni, szczyt i dołek 30 dni, dni od szczytu, zmienność dzienna 7 i 30 dni, ten sam okres
+    dla całego rynku i dla BTC) liczone ze świec 1 h w bazie, bez nowych źródeł danych.
+    Pytanie „dlaczego/czemu” dostaje opis ruchu z danych i jedno zdanie, że platforma nie
+    zbiera wiadomości, więc nie podaje przyczyny zewnętrznej. Okresy są w danych jako tekst
+    („7 dni”), bo walidator przepuszcza tylko liczby obecne w danych. Odmowa (pytanie spoza
+    obserwowanych aktywów) podaje listę obserwowanych aktywów. Testy referencyjne liczone
+    ręcznie (`tests/llm/test_llm_price_history.py`), nowy rodzaj pytań „why” w zbiorze
+    ewaluacji czatu (13 pytań, w tym dosłowne pytanie właściciela o BTC). Narzędzie
+    `przeglad_rynku` podaje `kierunek` (werdykt) przy szansie, a pytanie o „największą szansę
+    wzrostu” bez werdyktu „wzrost” zaczyna od tego, że żadne aktywo nie ma przewagi.
+    Historia bierze tylko świece zamknięte do chwili pytania (granica w zapytaniu do bazy).
+  - **(33) Walidator po niezależnej recenzji** (`docs/recenzje/rozszerzenie-recenzja-werdykt-czat.md`):
+    okres z tekstu danych („7 dni”, „24 h”) jest osobną klasą: wolno go napisać tylko jako
+    okres, a jego liczba nie pasuje do innych liczb (bez tego „spadek o 30%” przechodził
+    dzięki „30 dni”); przy danych o ruchu ceny zmiana „o X%” bez znaku po słowie spadku
+    musi pasować do wartości ujemnej, a po słowie wzrostu do dodatniej (pytanie z fałszywą
+    przesłanką „czemu spadł?” przy wzroście); gdy każdy werdykt w danych to „brak
+    przewagi”, tekst nie może mówić o przewadze wzrostu ani spadku (narracja, Adwokat,
+    czat). Ścisła kontrola ewaluacji traktuje okresy tak samo. **Ryzyko resztkowe:**
+    liczniki z danych (np. 20 obserwowanych aktywów) nadal pasują do procentu po słowie
+    wzrostu albo bez słowa ruchu („wzrost o 20%”); walidator nie ocenia sensu zdania
+    (ograniczenie jawne z „Konsekwencji”). Odłożone jako drobne (dług, opis w recenzji):
+    świeżość danych w `historia_ceny` (R9), etykieta „30 dni” przy krótszej historii (R10),
+    liczba zapytań do bazy na jedno wywołanie (R11).
+  - **(34) Kolejność ewaluacji (decyzja asystenta, zgoda ogólna właściciela 07.12.2026):**
+    `llm-eval.yml` działa tylko z `main` (środowisko `staging` z kluczem dopuszcza tylko
+    `main`; tej ochrony nie osłabiamy), więc prawdziwa ewaluacja promptów narrator v3,
+    Adwokat v2 i czat v3 (recenzja, R7) idzie zaraz po scaleniu, przed oddaniem zmiany
+    właścicielowi. Gdy nie przejdzie, osobny PR przywraca w `config/models.yaml` wersje
+    z ostatniego zaliczonego przebiegu (narrator 2, Adwokat 1, czat 2), a kod werdyktu
+    i walidatora zostaje. Koszt przebiegu ok. 0,5 USD, w limicie z (29).
+    Odrzucone tym razem: badanie horyzontu 7 dni i funding rate
+    (właściciel ich nie wybrał). Prawdziwy przebieg `llm-eval` dla v3: koszt w limicie
+    z pkt (29), wynik w opisie PR.
+  - **(35) Wynik ewaluacji v3 i powrót do wersji zaliczonych (09.12.2026, wykonanie (34)):**
+    przebieg `llm-eval` 48211440210 z `main` (e7069ad), koszt 0,5738 USD, wynik BŁĄD.
+    Czat v3: udział tekstu modelu 53% (v2 08.12: 69%), 87 odpowiedzi na pytania o dane bez
+    wywołania narzędzia (v2: 34), więc szablon „aktywo spoza danych”; przykład z pełnymi
+    wynikami `historia_ceny` w promptcie najpewniej uczy odpowiadać bez narzędzia.
+    Narrator v3: 2 naruszenia ścisłej kontroli w opublikowanych tekstach, Adwokat v2: 1.
+    Dwa z nich („horyzoncie 1 dnia”, „nachylenie 24-godzinne”) to forma okresu, której
+    ścisła kontrola z (33) nie rozpoznaje (zna tylko „N h”, „N dni”, „N dzień”, „N godz…”),
+    a jej liczbę usuwa z wartości danych; trzecie („ADX(14)”) to znana różnica C8
+    (ścisła kontrola ostrzejsza od walidatora przy nazwie z nawiasem). Generator bez zmian
+    od 08.12: zdania odłożone 16/20 (08.12: 19/20), czyli zmienność modelu przy progu 95%
+    na 20 zdaniach. Zgodnie z (34) `config/models.yaml` wraca do narratora 2, Adwokata 1
+    i czatu 2; kod werdyktu, walidatora i narzędzia `historia_ceny` zostaje (narzędzie jest
+    w liście narzędzi czatu także przy v2). Poprawione wersje (czat bez odpowiedzi z przykładu,
+    ścisła kontrola z odmianą okresów) tylko z nowym przebiegiem `llm-eval`; do tego czasu
+    werdykt kierunku działa w API i panelu, a narracje i czat mówią językiem v2.
+
 ## Rozważane alternatywy
 
 | Opcja                                    | Za                                       | Przeciw                                                                              |

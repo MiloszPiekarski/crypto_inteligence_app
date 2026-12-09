@@ -6,11 +6,21 @@ import {
   type IChartApi,
   LineSeries,
   LineStyle,
+  TickMarkType,
   type UTCTimestamp,
 } from "lightweight-charts";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { cena, cenaZLiczby, czasUTC, liczba } from "@/lib/format";
+import { useStrefa } from "@/components/Strefa";
+import {
+  cena,
+  cenaZLiczby,
+  czas,
+  dzienDanych,
+  etykietaOsi,
+  liczba,
+  nazwaStrefy,
+} from "@/lib/format";
 import { kolor, RODZINA } from "@/lib/tokeny";
 import type { Candle, IndicatorPoint, Timeframe } from "@/lib/typy";
 import {
@@ -34,6 +44,12 @@ function sekundy(ms: number): UTCTimestamp {
   return (ms / 1000) as UTCTimestamp;
 }
 
+/** Czas świecy do opisu: świeca dzienna to dzień UTC (dane dzienne), krótsze świece to chwila
+ * w strefie użytkownika (decyzja właściciela 08.12.2026). */
+export function czasSwiecy(iso: string, interwal: Timeframe, strefa: string): string {
+  return interwal === "1d" ? `${dzienDanych(iso)} (dzień UTC)` : czas(iso, strefa);
+}
+
 export function WykresCeny({
   symbol,
   interwal,
@@ -46,12 +62,18 @@ export function WykresCeny({
   wskazniki: IndicatorPoint[] | null;
 }) {
   const plotno = useRef<HTMLDivElement>(null);
+  const strefa = useStrefa();
   const [wlaczone, setWlaczone] = useState<Record<Wskaznik, boolean>>({
     ema: true,
     bb: false,
     rsi: true,
   });
   const dane = useMemo(() => swieceRosnaco(swiece), [swiece]);
+  const ostatniaTs = dane.at(-1)?.ts;
+  const opisStrefy =
+    interwal === "1d" || !ostatniaTs
+      ? "dni w UTC"
+      : `czas w strefie ${nazwaStrefy(ostatniaTs, strefa)}`;
   const przerwy = useMemo(() => luki(dane, KROK_MS[interwal]), [dane, interwal]);
 
   useEffect(() => {
@@ -74,11 +96,21 @@ export function WykresCeny({
         horzLines: { color: kolor("obramowanie") },
       },
       rightPriceScale: { borderColor: kolor("wykres-os") },
-      timeScale: { borderColor: kolor("wykres-os"), timeVisible: interwal !== "1d" },
+      timeScale: {
+        borderColor: kolor("wykres-os"),
+        timeVisible: interwal !== "1d",
+        // biblioteka nie ma opcji strefy: etykiety godzin formatujemy w strefie użytkownika,
+        // dni świec dziennych zostają w UTC (domyślne etykiety, `null`)
+        tickMarkFormatter: (t: unknown, typ: TickMarkType) =>
+          interwal !== "1d" && typeof t === "number" && typ >= TickMarkType.DayOfMonth
+            ? etykietaOsi(t * 1000, strefa)
+            : null,
+      },
       localization: {
         locale: "pl-PL",
         priceFormatter: (p: number) => cenaZLiczby(p),
-        timeFormatter: (t: number) => czasUTC(new Date(t * 1000).toISOString()),
+        timeFormatter: (t: number) =>
+          czasSwiecy(new Date(t * 1000).toISOString(), interwal, strefa),
       },
     });
     const puste = brakujaceCzasy(przerwy, KROK_MS[interwal]);
@@ -169,7 +201,7 @@ export function WykresCeny({
     }
     wykres.timeScale().fitContent();
     return () => wykres.remove();
-  }, [dane, przerwy, wskazniki, wlaczone, interwal]);
+  }, [dane, przerwy, wskazniki, wlaczone, interwal, strefa]);
 
   const ostatnie = [...dane].reverse().slice(0, 24);
   return (
@@ -216,7 +248,7 @@ export function WykresCeny({
         ref={plotno}
         className="wykres-ceny__plotno"
         role="img"
-        aria-label={`Wykres świecowy ${symbol}/USDT, interwał ${interwal}, czas w UTC. Te same dane są w tabeli „Pokaż dane” pod wykresem.`}
+        aria-label={`Wykres świecowy ${symbol}/USDT, interwał ${interwal}, ${opisStrefy}. Te same dane są w tabeli „Pokaż dane” pod wykresem.`}
         data-testid="wykres-ceny"
       />
       <ul className="legenda" aria-label="Legenda wykresu">
@@ -253,9 +285,9 @@ export function WykresCeny({
         <ul className="lista drugorzedny" data-testid="luki">
           {przerwy.map((l) => (
             <li key={l.od}>
-              brak danych {czasUTC(new Date(l.od).toISOString())} –{" "}
-              {czasUTC(new Date(l.do).toISOString())} (szary pas na wykresie, brakujące świece:{" "}
-              {l.brakuje})
+              brak danych {czasSwiecy(new Date(l.od).toISOString(), interwal, strefa)} –{" "}
+              {czasSwiecy(new Date(l.do).toISOString(), interwal, strefa)} (szary pas na wykresie,
+              brakujące świece: {l.brakuje})
             </li>
           ))}
         </ul>
@@ -270,7 +302,7 @@ export function WykresCeny({
             </caption>
             <thead>
               <tr>
-                <th scope="col">Czas (UTC)</th>
+                <th scope="col">Czas</th>
                 <th scope="col" className="do-prawej">
                   Otwarcie
                 </th>
@@ -288,7 +320,7 @@ export function WykresCeny({
             <tbody>
               {swiece.slice(0, 24).map((c) => (
                 <tr key={c.ts}>
-                  <th scope="row">{czasUTC(c.ts)}</th>
+                  <th scope="row">{czasSwiecy(c.ts, interwal, strefa)}</th>
                   <td className="do-prawej liczby">{cena(c.open)}</td>
                   <td className="do-prawej liczby">{cena(c.high)}</td>
                   <td className="do-prawej liczby">{cena(c.low)}</td>
