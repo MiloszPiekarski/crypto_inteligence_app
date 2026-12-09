@@ -109,6 +109,8 @@ export const WIDOKI: Record<string, Widok> = {
   // E12c: strony konta i czatu (stan bez sesji; stany zalogowane w e2e/ai.spec.ts)
   "konto/page.tsx": { adres: "/konto", scenariusze: ["dane"] },
   "zapytaj/page.tsx": { adres: "/zapytaj", scenariusze: ["dane"] },
+  // audyt końcowy rozszerzenia (K1): polityka prywatności, zakładka na tle Konta
+  "prywatnosc/page.tsx": { adres: "/prywatnosc", scenariusze: ["dane"] },
   // drugi audyt E12b, U9: strona błędu aplikacji i stan ładowania w tych samych kontrolach
   "error.tsx": { adres: "/?intro=0", scenariusze: ["awaria-widoku"] },
   "loading.tsx": {

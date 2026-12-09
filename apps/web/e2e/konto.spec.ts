@@ -94,6 +94,10 @@ async function wyslij(
 
 async function zarejestrujIPotwierdz(page: Page, kto: ReturnType<typeof nowy>) {
   await page.goto("/konto?widok=rejestracja");
+  // informacja o danych przy rejestracji (audyt końcowy rozszerzenia, K1)
+  await expect(
+    page.getByTestId("rejestracja").getByRole("link", { name: "polityka prywatności" }),
+  ).toHaveAttribute("href", "/prywatnosc");
   await wyslij(
     page,
     "rejestracja",
@@ -519,6 +523,9 @@ test("dane konta: obserwowane i strategie z API, kopia JSON bez tokenów", async
   await page.goto("/konto?sekcja=dane");
   await expect(page.getByTestId("obserwowane")).toContainText("BTC (Bitcoin)");
   await expect(page.getByTestId("strategie")).toContainText("EMA 20 i 50 na BTC");
+  await expect(
+    page.locator('[data-sekcja="dane"]').getByRole("link", { name: "polityka prywatności" }),
+  ).toHaveAttribute("href", "/prywatnosc");
   await stanWidoku(page, "konto-dane");
   const wywolania = (await zadaniaApi()).filter((z) => z.sciezka.startsWith("/v1/me/"));
   expect(wywolania.map((z) => z.sciezka).sort()).toEqual(["/v1/me/strategies", "/v1/me/watchlist"]);
