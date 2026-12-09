@@ -429,3 +429,16 @@ def test_side_claim_with_no_edge_verdict(text: str, ok: bool) -> None:
 def test_side_claim_allowed_when_any_verdict_has_side() -> None:
     data = {"aktywa": [{"kierunek": "brak przewagi"}, {"kierunek": "przewaga wzrostu"}]}
     assert V.problems("ETH ma przewagę wzrostu.", facts_of(data, {"ETH"})) == []
+
+
+def test_model_notation_with_brackets_only_from_data() -> None:
+    """Trzecie `llm-eval` (09.12.2026), ustalenie C8: walidator pomijał cyfry każdego zapisu
+    z nawiasem, więc „ADX(14)” przy cesze `adx_14` w danych przechodziło, a ścisła kontrola
+    ewaluacji (słusznie) liczyła 14 jako liczbę spoza danych. Zapis z nawiasem jest nazwą
+    tylko wtedy, gdy ten sam zapis jest w tekście danych (`GARCH(1,1)` w opisie agenta)."""
+    data = {"cechy": {"adx_14": 0.4}, "opis": "Ryzyko z GARCH(1,1) i EWMA."}
+    f = facts_of(data, ["BTC"])
+    assert number_problems("Wkład cechy ADX(14) jest ujemny.", f) == ["liczba spoza danych: 14"]
+    assert number_problems("Zmienność z GARCH(1, 1) rośnie.", f) == []
+    assert number_problems("Wkład adx_14 jest ujemny.", f) == []
+    assert number_problems("Model AR(1) też.", f) == ["liczba spoza danych: 1"]

@@ -45,7 +45,14 @@ from decimal import Decimal
 from typing import Any, cast
 
 from goatcash.fusion.api import problems as language_problems
-from goatcash.llm._impl.numbers import Found, Reading, find_numbers, rounded, to_decimal
+from goatcash.llm._impl.numbers import (
+    Found,
+    Reading,
+    find_numbers,
+    model_names,
+    rounded,
+    to_decimal,
+)
 
 CERTAINTY: tuple[tuple[str, str], ...] = (
     (r"\bna\s+pewno\b", "na pewno"),
@@ -167,6 +174,8 @@ class Facts:
     periods: frozenset[tuple[int, str]] = field(default_factory=frozenset[tuple[int, str]])
     verdicts: frozenset[str] = field(default_factory=frozenset[str])  # `strona`, `kierunek`
     price_moves: bool = False  # dane opisują ruch ceny (klucz z „zmiana”)
+    # zapisy modeli z nawiasem z tekstów danych (`GARCH(1,1)`); inne („ADX(14)”) to liczby
+    models: frozenset[str] = field(default_factory=frozenset[str])
 
     def decimals(self) -> list[Decimal]:
         return [to_decimal(x) for x in self.numbers]
@@ -252,6 +261,7 @@ def facts_of(data: object, assets: Iterable[str], refs: Iterable[str] = ()) -> F
     periods = frozenset(p for v in strings for _, p in _periods(v))
     verdicts = frozenset(str(v) for k, v in pairs if k in VERDICT_KEYS and isinstance(v, str))
     moves = any(k is not None and "zmiana" in k for k, _ in pairs)
+    models = frozenset(f for v in strings for f in model_names(v))
     return Facts(
         tuple(numbers_in(data, names)),
         frozenset(assets),
@@ -260,6 +270,7 @@ def facts_of(data: object, assets: Iterable[str], refs: Iterable[str] = ()) -> F
         periods,
         verdicts,
         moves,
+        models,
     )
 
 
@@ -314,7 +325,7 @@ def number_problems(text: str, facts: Facts) -> list[str]:
     norm = unicodedata.normalize("NFKC", text)
     # okres z danych zapisany jako okres nie jest liczbą do sprawdzenia (R1)
     masked = _blank(norm, (m.span() for m, p in _periods(norm) if p in facts.periods))
-    found = find_numbers(masked, facts.names)
+    found = find_numbers(masked, facts.names, facts.models)
     if facts.price_moves:
         found = [_with_move_sign(f, _move_sign(masked[: f.start])) for f in found]
     bad: list[Found] = [f for f in found if not any(_reading_matches(r, known) for r in f.readings)]

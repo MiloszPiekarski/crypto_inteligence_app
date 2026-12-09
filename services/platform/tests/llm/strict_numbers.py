@@ -14,8 +14,10 @@ kontrola jest napisana osobno, bez kodu `goatcash.llm` i ostrzej:
   wartością tekstową z danych (np. `ret_1d`): nazwa z danych w granicach słowa, także przy
   nawiasie albo łączniku („(rsi_14)”, „rsi_14-dniowy”); zapis „RSI(14)” nazwą z danych nie jest;
 - okres z tekstu danych („7 dni”, „24 h”) nie daje liczby danych: w tekście wolno go napisać
-  tylko tym samym zapisem (liczba i to samo słowo jednostki), a nie jako procent (recenzja
-  werdyktu 09.12.2026, R1: „spadek o 30%” dzięki „30 dni”).
+  tylko jako okres z tą samą liczbą i jednostką (godziny, dni, tygodnie; także w odmianie
+  i z łącznikiem: „1 dnia”, „24-godzinne”, „7-dniowy”), a nie jako procent (recenzja
+  werdyktu 09.12.2026, R1: „spadek o 30%” dzięki „30 dni”; trzecie `llm-eval`, 09.12.2026:
+  „horyzoncie 1 dnia” przy „1 dzień” w danych był liczbą spoza danych).
 """
 
 from __future__ import annotations
@@ -27,7 +29,24 @@ from typing import Any
 
 _NUM = re.compile(r"(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?")
 _WORD = re.compile(r"[\w\-()]+")
-_PERIOD = re.compile(r"(?<![\d.,])\d{1,4}\s?(?:h|dni|dzień|godz\w*)(?!\w)", re.IGNORECASE)
+_PERIOD = re.compile(
+    r"(?<![\d.,\w])(\d{1,4})(?:\s|-)?"
+    r"(h|godz\w*|godzin\w*|dni\w*|dzie[nń]\w*|dob\w*|dób|tydz\w*|tygod\w*)(?!\w)",
+    re.IGNORECASE,
+)
+
+
+def _unit(word: str) -> str:
+    w = word.lower()
+    if w == "h" or w.startswith("godz"):
+        return "h"
+    if w.startswith(("tydz", "tygod")):
+        return "w"
+    return "d"
+
+
+def _period(m: re.Match[str]) -> tuple[int, str]:
+    return int(m.group(1)), _unit(m.group(2))
 
 
 def _leaves(data: Any) -> Iterator[Any]:
@@ -53,10 +72,10 @@ def _places(token: str) -> int:
     return len(m.group(1)) if m and not grouped else 0
 
 
-def periods(data: Any) -> set[str]:
-    """Okresy z tekstów danych w zapisie znormalizowanym („7 dni”)."""
+def periods(data: Any) -> set[tuple[int, str]]:
+    """Okresy z tekstów danych jako (liczba, jednostka): `(7, "d")` z „7 dni”."""
     return {
-        re.sub(r"\s+", " ", m.group(0).lower())
+        _period(m)
         for leaf in _leaves(data)
         if isinstance(leaf, str)
         for m in _PERIOD.finditer(leaf)
@@ -95,9 +114,7 @@ def _matches(value: Decimal, places: int, percent: bool, values: list[Decimal]) 
 def strict_problems(text: str, data: Any) -> list[str]:
     values, names = allowed(data)
     known = periods(data)
-    masked = _PERIOD.sub(
-        lambda m: " " if re.sub(r"\s+", " ", m.group(0).lower()) in known else m.group(0), text
-    )
+    masked = _PERIOD.sub(lambda m: " " if _period(m) in known else m.group(0), text)
     # Nazwa z danych jest szukana jako całe słowo (granice `\w`), a nie jako ciąg `_WORD`
     # tekstu: `_WORD` łapie też nawiasy, więc „(corr_btc_168h)” nie równało się kluczowi
     # `corr_btc_168h` i cyfry nazwy liczyły się jako liczba (pierwsze `llm-eval`, 07.12.2026).
