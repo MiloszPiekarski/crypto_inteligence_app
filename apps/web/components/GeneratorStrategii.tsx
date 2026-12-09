@@ -12,13 +12,8 @@ import { useStrefa } from "@/components/Strefa";
 import { WynikiTestu } from "@/components/WynikiTestu";
 import { MAKS_ZDANIA } from "@/lib/ai";
 import { dzienDanych, liczba, procent } from "@/lib/format";
+import { NAZWA_STRATEGII } from "@/lib/laboratorium";
 import type { Asset, BacktestRequest, StrategyDraftAnswer } from "@/lib/typy";
-
-const NAZWA_STRATEGII: Record<BacktestRequest["strategy"]["type"], string> = {
-  buy_and_hold: "Kup i trzymaj",
-  ema_cross: "Przecięcie EMA",
-  assessment_threshold: "Sygnał oceny łącznej",
-};
 
 /** Etykiety pól konfiguracji (ścieżki jak w `defaults` i `invalid_fields` z API). */
 export const POLA: Record<string, string> = {

@@ -7,14 +7,16 @@
  * gorsza niż „kup i trzymaj”. Formularz i wyniki to te same komponenty co w dotychczasowym
  * Laboratorium (walidacja, akcja serwera, wyniki bez zmian).
  */
+import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
-import type { StanTestu } from "@/app/laboratorium/actions";
+import { type StanTestu, zapiszStrategie } from "@/app/laboratorium/actions";
+import { FormularzKonta, Pole } from "@/components/FormularzKonta";
 import { FormularzStrategii } from "@/components/FormularzStrategii";
 import { type DaneSceny, useScena } from "@/components/kino/kontekst";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { cenaZLiczby, dzienDanych } from "@/lib/format";
 import { naReliefie, ukladReliefu, wygladz } from "@/lib/kino/uklad";
-import type { Pola } from "@/lib/laboratorium";
+import { NAZWA_STRATEGII, type Pola } from "@/lib/laboratorium";
 import type { Asset, Backtest } from "@/lib/typy";
 
 export type TerenStartowy = {
@@ -55,11 +57,14 @@ export function StolReliefowy({
   poczatkowe,
   teren,
   czasDanych,
+  konto,
 }: {
   aktywa: Asset[];
   poczatkowe: Pola;
   teren: TerenStartowy | null;
   czasDanych: string | null;
+  /** zapis wyniku na koncie: `null` = logowanie wyłączone na serwerze */
+  konto: "zalogowany" | "niezalogowany" | null;
 }) {
   const { webgl } = useScena();
   const [wynik, setWynik] = useState<Backtest | null>(null);
@@ -202,6 +207,35 @@ export function StolReliefowy({
       </section>
       <div className="kino-panel kino-laboratorium" data-kino-panel>
         <FormularzStrategii aktywa={aktywa} poczatkowe={poczatkowe} naStan={naStan} />
+        {wynik && konto === "zalogowany" ? (
+          <FormularzKonta
+            // nowy wynik = nowy formularz (bez komunikatu po poprzednim zapisie)
+            key={JSON.stringify([wynik.strategy, wynik.costs])}
+            akcja={zapiszStrategie}
+            etykieta="Zapis strategii na koncie"
+            przycisk="Zapisz strategię na koncie"
+            testId="zapis-strategii"
+          >
+            <Pole
+              formularz="zapis-strategii"
+              nazwa="nazwa"
+              etykieta="Nazwa strategii"
+              autouzupelnianie="off"
+              wartosc={`${wynik.asset.symbol}: ${NAZWA_STRATEGII[wynik.strategy.type]}`}
+              min={1}
+              maks={80}
+            />
+            <input
+              type="hidden"
+              name="konfiguracja"
+              value={JSON.stringify({ strategy: wynik.strategy, costs: wynik.costs })}
+            />
+          </FormularzKonta>
+        ) : wynik && konto === "niezalogowany" ? (
+          <p className="drugorzedny" data-stan="zapis-niezalogowany">
+            Zapis strategii na koncie działa po zalogowaniu. <Link href="/konto">Logowanie</Link>
+          </p>
+        ) : null}
       </div>
       <MiejsceSceny miejsce="laboratorium" dane={dane} przebudowa={wynik ? "lot" : "cicha"} />
     </>

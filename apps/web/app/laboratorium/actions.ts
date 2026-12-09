@@ -1,9 +1,16 @@
 "use server";
+import { revalidatePath } from "next/cache";
+import type { StanFormularza } from "@/app/konto/konto-akcje";
 import { MAKS_ZDANIA } from "@/lib/ai";
-import { type Blad, opiszStrategie, uruchomBacktest } from "@/lib/api";
+import { type Blad, opiszStrategie, uruchomBacktest, zapiszStrategieApi } from "@/lib/api";
 import { type BledyPol, type Pola, sprawdz } from "@/lib/laboratorium";
 import { adresKlienta, daneDlaApi } from "@/lib/sesja";
-import type { Backtest, BacktestRequest, StrategyDraftAnswer } from "@/lib/typy";
+import type {
+  Backtest,
+  BacktestRequest,
+  SavedStrategyInput,
+  StrategyDraftAnswer,
+} from "@/lib/typy";
 
 export type StanTestu =
   | { rodzaj: "pusty" }
@@ -37,6 +44,40 @@ export async function uruchomTest(_poprzedni: StanTestu, dane: FormData): Promis
   if (!sprawdzone.ok) return { rodzaj: "bledy", bledy: sprawdzone.bledy };
   const wynik = await uruchomBacktest(sprawdzone.zadanie, await adresKlienta());
   return wynik.ok ? { rodzaj: "wynik", wynik: wynik.data } : { rodzaj: "blad", blad: wynik.blad };
+}
+
+/** Zapis strategii z wyniku testu na koncie (audyt końcowy, F1): nazwa od użytkownika,
+ * konfiguracja i koszty z wyniku (`strategy`, `costs`). Kształt i reguły sprawdza API
+ * (`POST /v1/me/strategies`, te same co backtest; zła konfiguracja = 422), tu tylko
+ * granice wejścia. Lista jest w „Moje konto” → „Dane”. */
+export async function zapiszStrategie(_p: StanFormularza, dane: FormData): Promise<StanFormularza> {
+  const blad = (tekst: string): StanFormularza => ({ rodzaj: "blad", tekst });
+  const nazwa = dane.get("nazwa");
+  const surowa = dane.get("konfiguracja");
+  const czysta = typeof nazwa === "string" ? nazwa.trim() : "";
+  const sterujacy = [...czysta].some((z) => z.charCodeAt(0) < 32 || z.charCodeAt(0) === 127);
+  if (czysta === "" || czysta.length > 80 || sterujacy) {
+    return blad("Nazwa: od 1 do 80 znaków, bez znaków sterujących.");
+  }
+  if (typeof surowa !== "string" || surowa.length > 2000)
+    return blad("Brak wyniku testu do zapisania.");
+  let konfiguracja: unknown;
+  try {
+    konfiguracja = JSON.parse(surowa);
+  } catch {
+    return blad("Brak wyniku testu do zapisania.");
+  }
+  if (typeof konfiguracja !== "object" || konfiguracja === null || Array.isArray(konfiguracja)) {
+    return blad("Brak wyniku testu do zapisania.");
+  }
+  const { strategy, costs } = konfiguracja as Partial<SavedStrategyInput>;
+  if (strategy === undefined || costs === undefined) return blad("Brak wyniku testu do zapisania.");
+  const konto = await daneDlaApi();
+  if (!konto) return blad("Sesja wygasła; zapis strategii działa po zalogowaniu.");
+  const zapis = await zapiszStrategieApi({ name: czysta, strategy, costs }, konto);
+  if (!zapis.ok) return blad(zapis.blad.detail ?? zapis.blad.title);
+  revalidatePath("/konto");
+  return { rodzaj: "ok", tekst: "Strategia zapisana; lista jest w „Moje konto” → „Dane”." };
 }
 
 /** Generator strategii (ADR-0009 pkt 8, F-20): zdanie → konfiguracja E11 z API (po walidacji
