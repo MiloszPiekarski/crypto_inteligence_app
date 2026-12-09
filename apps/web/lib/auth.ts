@@ -137,9 +137,11 @@ function nowySposob(adres: string, poczta: Poczta) {
 }
 
 /** Sprzątanie przy każdej nowej sesji (audyt końcowy, K5): wygasłe sesje (z IP i nagłówkiem
- * User-Agent) i wygasłe linki oraz stany OAuth, których Better Auth sam nie usuwa, gdy
- * przeglądarka nie wraca; `idToken` Google zalogowanego konta (zostawiony przez wersje
- * sprzed tej zmiany). Błąd sprzątania nie blokuje logowania. */
+ * User-Agent), których Better Auth sam nie usuwa; wygasłe linki i stany OAuth (Better Auth
+ * kasuje je tylko przy odczycie linku albo stanu, najwyżej raz na minutę, więc bez powrotów
+ * z Google i resetów hasła leżałyby dalej); `idToken` Google zalogowanego konta (zostawiony
+ * przez wersje sprzed tej zmiany; zapis tylko kont, które go mają, żeby logowanie nie
+ * zmieniało `updatedAt` pozostałych). Błąd sprzątania nie blokuje logowania. */
 export async function sprzatnij(
   adapter: Pick<DBAdapter, "deleteMany" | "updateMany">,
   userId: string,
@@ -150,13 +152,18 @@ export async function sprzatnij(
   await adapter.deleteMany({ model: "verification", where: wygasle });
   await adapter.updateMany({
     model: "account",
-    where: [{ field: "userId", value: userId }],
+    where: [
+      { field: "userId", value: userId },
+      { field: "idToken", operator: "ne", value: null },
+    ],
     update: { idToken: null },
   });
 }
 
 /** Konto OAuth bez `idToken`: panel go nie używa, a Better Auth zapisuje go bez szyfrowania
- * (zawiera e-mail, nazwę i zdjęcie z Google; recenzja K5, R3). */
+ * (zawiera e-mail, nazwę i zdjęcie z Google; recenzja K5, R3). Skutek uboczny: endpoint
+ * Better Auth `/account-info` dla Google wymaga zapisanego `idToken` i bez niego zwraca 401;
+ * panel go nie woła, a trasa HTTP jest zamknięta (`TRASY_HTTP`). */
 export async function bezIdTokenu<T extends { idToken?: string | null }>(konto: T) {
   return { data: { ...konto, idToken: null } };
 }

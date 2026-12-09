@@ -33,6 +33,8 @@ export async function GET(): Promise<Response> {
       ctx.internalAdapter.listSessions(konto.id, { onlyActiveSessions: false }),
     ]);
   } catch {
+    // awaria bazy w trakcie odczytu; baza niedostępna już przy sprawdzeniu sesji daje wyżej
+    // 401 (`pobierzKontoPanelu` nie odróżnia jej od braku sesji)
     return NextResponse.json(
       { title: "Kopia danych chwilowo niedostępna", detail: "Baza kont nie odpowiada." },
       { status: 503, headers: NAGLOWKI },
@@ -66,16 +68,19 @@ export async function GET(): Promise<Response> {
             polaczone: iso(k.createdAt),
           })),
       },
-      sesje: sesje.map((s) => ({
-        urzadzenie: urzadzenie(s.userAgent),
-        przegladarka: s.userAgent ?? null,
-        adres: s.ipAddress ?? null,
-        zalogowano: iso(s.createdAt),
-        ostatnio_aktywna: iso(s.updatedAt),
-        wygasa: iso(s.expiresAt),
-        wygasla: new Date(s.expiresAt).getTime() <= teraz,
-        biezaca: konto.sesje.some((x) => x.biezaca && x.id === s.id),
-      })),
+      // najpierw ostatnio używana (jak lista sesji w „Moje konto”)
+      sesje: sesje
+        .toSorted((a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt))
+        .map((s) => ({
+          urzadzenie: urzadzenie(s.userAgent),
+          przegladarka: s.userAgent ?? null,
+          adres: s.ipAddress ?? null,
+          zalogowano: iso(s.createdAt),
+          ostatnio_aktywna: iso(s.updatedAt),
+          wygasa: iso(s.expiresAt),
+          wygasla: new Date(s.expiresAt).getTime() <= teraz,
+          biezaca: konto.sesje.some((x) => x.biezaca && x.id === s.id),
+        })),
     },
     profil: wynik(profil),
     obserwowane: wynik(obserwowane),

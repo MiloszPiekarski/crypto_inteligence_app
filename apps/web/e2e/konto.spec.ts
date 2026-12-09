@@ -561,7 +561,13 @@ test("dane konta: obserwowane i strategie z API, kopia JSON bez tokenów", async
       email: string;
       zdjecie: string | null;
       logowanie: { konta_google: unknown[] };
-      sesje: { przegladarka: string | null; adres: string | null }[];
+      sesje: {
+        przegladarka: string | null;
+        adres: string | null;
+        wygasa: string;
+        wygasla: boolean;
+        biezaca: boolean;
+      }[];
     };
     obserwowane: { assets: string[] };
   };
@@ -571,6 +577,8 @@ test("dane konta: obserwowane i strategie z API, kopia JSON bez tokenów", async
   expect(dane.konto.logowanie.konta_google).toEqual([]);
   expect(dane.konto.sesje[0]?.przegladarka).toContain("Mozilla/5.0");
   expect(dane.konto.sesje[0]?.adres).toBe(kto.ip);
+  expect(dane.konto.sesje[0]).toMatchObject({ wygasla: false, biezaca: true });
+  expect(Date.parse(dane.konto.sesje[0]?.wygasa ?? "")).toBeGreaterThan(Date.now());
   expect(dane.obserwowane.assets).toHaveLength(2);
   // bez kluczy z tokenami i skrótami haseł (sesje i konta Google tylko jako opis)
   expect(tekst).not.toMatch(/"[a-z_]*(token|password|secret)[a-z_]*"\s*:/i);
