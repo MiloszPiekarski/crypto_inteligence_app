@@ -96,6 +96,16 @@ def test_tools_and_tool_use_blocks() -> None:
     ]
 
 
+@pytest.mark.parametrize("choice", ["auto", "none", "any"])
+def test_tool_choice_is_passed_as_type(choice: str) -> None:
+    """`any` (pierwsze żądanie czatu, ADR-0009 (36)) idzie do API jako `{"type": "any"}`;
+    przyjmuje je Haiku 5.5, a Opus, Sonnet 5.5 i Fable 5.1+ odrzucają (komentarz w
+    `config/models.yaml` przy roli czatu)."""
+    p, fake = provider(message(stop="tool_use", content=[]))
+    p.complete(request(schema=None, tools=({"name": "ocena"},), tool_choice=choice))
+    assert fake.calls[0]["tool_choice"] == {"type": choice}
+
+
 @pytest.mark.parametrize(("stop", "kind"), [("refusal", "refusal"), ("max_tokens", "truncated")])
 def test_refusal_and_truncation_are_errors(stop: str, kind: str) -> None:
     p, _ = provider(message(stop=stop))
