@@ -2,7 +2,7 @@
 import { betterAuth } from "better-auth";
 import { makeSignature } from "better-auth/crypto";
 import { expect, it } from "vitest";
-import { opcje, usunLinkiKonta } from "@/lib/auth";
+import { opcje, sprzatnij, usunLinkiKonta } from "@/lib/auth";
 
 /** G6p2: konto bazy panelu `goatcash_panel` (ensure-writer-role.sh panel) wystarcza Better Auth.
  * Uruchamia go `scripts/auth_schema_drift.py` z adresem Postgresa tym kontem
@@ -116,6 +116,35 @@ it.skipIf(!url)("Better Auth działa kontem goatcash_panel", async () => {
   await a.createSession(user.id);
   await a.deleteUserSessions(user.id);
   expect(await a.listSessions(user.id)).toHaveLength(0);
+  // sprzątanie przy nowej sesji (audyt K5): wygasła sesja i wygasły link znikają (operator
+  // `lt` na `timestamptz`), ważny link zostaje, idToken wyczyszczony; idToken wpisany z
+  // pominięciem haków (hak `account.update.before` sam by go wyzerował; recenzja K5, R1)
+  const wygasla = await a.createSession(user.id);
+  await a.updateSession(wygasla.token, { expiresAt: new Date(Date.now() - 60_000) });
+  await a.createVerificationValue({
+    identifier: `stary-${id}`,
+    value: "x",
+    expiresAt: new Date(Date.now() - 60_000),
+  });
+  await a.createVerificationValue({
+    identifier: `wazny-${id}`,
+    value: "y",
+    expiresAt: new Date(Date.now() + 600_000),
+  });
+  await ctx.adapter.update({
+    model: "account",
+    where: [{ field: "id", value: account.id }],
+    update: { idToken: "jwt" },
+  });
+  expect((await a.findAccounts(user.id)).find((k) => k.id === account.id)?.idToken).toBe("jwt");
+  await sprzatnij(ctx.adapter, user.id, new Date());
+  expect(await a.findSession(wygasla.token)).toBeNull();
+  const linki = await ctx.adapter.findMany<{ identifier: string }>({
+    model: "verification",
+    where: [{ field: "identifier", operator: "in", value: [`stary-${id}`, `wazny-${id}`] }],
+  });
+  expect(linki.map((l) => l.identifier)).toEqual([`wazny-${id}`]);
+  expect((await a.findAccounts(user.id)).every((k) => !k.idToken)).toBe(true);
   await a.deleteAccount(account.id);
   expect((await a.findAccounts(user.id)).map((k) => k.id)).toEqual([haslo.id]);
   await (o.database as { end: () => Promise<void> }).end();

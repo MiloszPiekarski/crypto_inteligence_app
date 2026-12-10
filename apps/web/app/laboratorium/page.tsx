@@ -70,6 +70,7 @@ export default async function StolReliefowyStrona() {
           poczatkowe={domyslne(btc.id, teraz)}
           teren={teren}
           czasDanych={czasDanych}
+          konto={!dostepne ? null : uzytkownik === null ? "niezalogowany" : "zalogowany"}
         />
       )}
       <section
@@ -91,14 +92,14 @@ export default async function StolReliefowyStrona() {
           <div className="stan stan--pusty" data-stan="logowanie-wylaczone">
             <p>
               Opis słowami wymaga konta, a logowanie jest wyłączone na tym serwerze (brak
-              konfiguracji klienta Google). Formularz wyżej działa bez konta.
+              konfiguracji klienta Google i poczty). Formularz wyżej działa bez konta.
             </p>
           </div>
         ) : uzytkownik === null ? (
           <div className="stan stan--pusty" data-stan="niezalogowany">
             <p>
               Opis słowami jest dostępny po zalogowaniu (limit liczony na konto).{" "}
-              <Link href="/konto">Logowanie przez Google</Link>
+              <Link href="/konto">Logowanie i nowe konto</Link>
             </p>
           </div>
         ) : !aktywa.ok || lista.length === 0 ? null : (

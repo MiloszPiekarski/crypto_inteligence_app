@@ -1,7 +1,7 @@
 import "server-only";
 import { createApiClient } from "@goatcash/contracts";
 import { cache } from "react";
-import type { BacktestRequest, Timeframe } from "@/lib/typy";
+import type { BacktestRequest, SavedStrategyInput, Timeframe } from "@/lib/typy";
 
 /** Wynik wywołania API: dane albo opis błędu do pokazania (RFC 9457: `title`, `detail`). */
 export type Blad = {
@@ -193,6 +193,27 @@ export function pobierzObserwowane(konto: { token: string; ip: string | null }) 
 export function pobierzStrategie(konto: { token: string; ip: string | null }) {
   return wywolaj(() =>
     klient().GET("/v1/me/strategies", { ...odczyt(), headers: naglowkiKonta(konto) }),
+  );
+}
+
+/** Zapis listy obserwowanych (całej; API zastępuje listę, najwyżej 20 aktywów). */
+export function ustawObserwowane(assets: string[], konto: { token: string; ip: string | null }) {
+  return wywolaj(() =>
+    klient().PUT("/v1/me/watchlist", {
+      ...odczyt(),
+      body: { assets },
+      headers: naglowkiKonta(konto),
+    }),
+  );
+}
+
+/** Zapis strategii na koncie (konfiguracja i koszty jak w zapytaniu backtestu). */
+export function zapiszStrategieApi(
+  body: SavedStrategyInput,
+  konto: { token: string; ip: string | null },
+) {
+  return wywolaj(() =>
+    klient().POST("/v1/me/strategies", { ...odczyt(), body, headers: naglowkiKonta(konto) }),
   );
 }
 

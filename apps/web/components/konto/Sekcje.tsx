@@ -16,6 +16,7 @@ import { pobierzAktywa, pobierzObserwowane, pobierzStrategie } from "@/lib/api";
 import { HASLO_MAX, HASLO_MIN, SWIEZA_SESJA_MIN } from "@/lib/auth";
 import { czas, data } from "@/lib/format";
 import type { Konto } from "@/lib/konto";
+import { NAZWA_STRATEGII } from "@/lib/laboratorium";
 import { daneDlaApi } from "@/lib/sesja";
 
 /** Sekcje „Moje konto” (strona `/konto`, ADR-0004 „Zmiany” 08.12.2026). Komponenty serwera
@@ -320,7 +321,8 @@ export async function SekcjaDane({ strefa }: { strefa: string }) {
             <li key={s.id}>
               <strong>{s.name}</strong>{" "}
               <span className="drugorzedny">
-                ({s.strategy.type}, zapisana {data(s.created_at, strefa)})
+                ({NAZWA_STRATEGII[s.strategy.type] ?? s.strategy.type}, zapisana{" "}
+                {data(s.created_at, strefa)})
               </span>
             </li>
           ))}
@@ -330,7 +332,8 @@ export async function SekcjaDane({ strefa }: { strefa: string }) {
       <h3>Kopia danych</h3>
       <p className="drugorzedny">
         Plik JSON z danymi konta: profil, sposoby logowania, sesje (bez tokenów), obserwowane aktywa
-        i zapisane strategie.
+        i zapisane strategie. Co i jak długo jest przechowywane:{" "}
+        <Link href="/prywatnosc">polityka prywatności</Link>.
       </p>
       <p>
         <a className="przycisk" href="/konto/eksport" download="goatcash-konto.json">
