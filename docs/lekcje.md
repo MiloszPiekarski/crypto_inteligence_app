@@ -952,3 +952,14 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   trwał 29 min. Wcześniejsze podniesienie limitu (E11) nie patrzyło na trend → przy
   domknięciu etapu, który dodaje testy, sprawdzamy czasy zadań z ostatnich przebiegów
   i zapas do limitu, zanim limit zacznie losowo anulować PR-y.
+- 10.12.2026, bramka G12p2 na macOS zgłosiła `color-contrast` dla podpisu liny agentów
+  (#272, wcześniej #251). Axe w `ai.spec.ts` sprawdzał stronę w trakcie animacji wejścia
+  (przezroczystość od 0), a `dostepnosc.spec.ts` już wcześniej czekał na koniec animacji →
+  każde sprawdzenie axe czeka na koniec animacji skończonych. Błąd, który powtarza się
+  tylko na wolnym runnerze, to wyścig w teście, a nie „niestabilny macOS”.
+- 10.12.2026, na `main` padły dwa zadania bez związku ze zmianą. `deploy-staging` dla
+  0ef2fc4 zwrócił „no signatures found” dla obrazu web, choć podpis był w rejestrze od
+  14:02 (następne wdrożenie przeszło). `playwright install --with-deps` na nowym obrazie
+  runnera (Ubuntu 26.04) nie pobrał list pakietów z archiwum Ubuntu → przed poprawką
+  sprawdzamy w rejestrze lub w logu, czy błąd jest po naszej stronie. Przejściowy błąd
+  usług zewnętrznych uruchamiamy ponownie raz i zapisujemy w raporcie.
