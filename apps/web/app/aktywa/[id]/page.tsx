@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { przelaczObserwowane } from "@/app/aktywa/[id]/obserwowane-akcje";
 import { TYTUL_404 } from "@/app/not-found";
+import { FormularzKonta } from "@/components/FormularzKonta";
 import { KartaAgenta } from "@/components/KartaAgenta";
 import { KartaOceny } from "@/components/KartaOceny";
 import { KartyNarracji } from "@/components/KartyNarracji";
@@ -22,17 +24,20 @@ import {
   pobierzDowody,
   pobierzMetryki,
   pobierzNarracje,
+  pobierzObserwowane,
   pobierzOcene,
   pobierzPrzeglad,
   pobierzSwiece,
   pobierzWskazniki,
   pobierzWyjasnienie,
 } from "@/lib/api";
+import { logowanieDostepne } from "@/lib/auth";
 import { jakoscDanych, KOLEJNOSC_AGENTOW } from "@/lib/etykiety";
 import { cena, czas, godzina, koniecSwiecy } from "@/lib/format";
 import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import { cenyScenariuszy, czyAktualna, historiaDoOceny } from "@/lib/ocena";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
+import { daneDlaApi } from "@/lib/sesja";
 import { strefaZadania } from "@/lib/strefa-serwer";
 import type { Timeframe } from "@/lib/typy";
 import { swieceRosnaco } from "@/lib/wykresy";
@@ -130,6 +135,9 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
   }
 
   const a = aktywo.data;
+  // obserwowanie tylko dla zalogowanych (audyt końcowy, F1); gość nie widzi przycisku
+  const konto = logowanieDostepne() ? await daneDlaApi() : null;
+  const obserwowane = konto ? await pobierzObserwowane(konto) : null;
   const wiersz = przeglad.ok ? przeglad.data.items.find((i) => i.asset.id === id) : undefined;
   const brakOceny = !ocena.ok && ocena.blad.status === 404;
   const aktualna = ocena.ok && czyAktualna(ocena.data.as_of, teraz) ? ocena.data : null;
@@ -180,6 +188,20 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
               Cena chwilowo niedostępna (brak danych z przeglądu rynku).
             </p>
           )}
+          {obserwowane?.ok ? (
+            <FormularzKonta
+              akcja={przelaczObserwowane}
+              etykieta="Obserwowanie aktywa"
+              przycisk={
+                obserwowane.data.assets.includes(a.id)
+                  ? "Usuń z obserwowanych"
+                  : "Dodaj do obserwowanych"
+              }
+              testId="obserwowanie"
+            >
+              <input type="hidden" name="aktywo" value={a.id} />
+            </FormularzKonta>
+          ) : null}
         </header>
 
         <div className="kino-obserwatorium">
