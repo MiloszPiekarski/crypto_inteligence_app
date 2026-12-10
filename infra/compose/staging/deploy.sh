@@ -2,7 +2,8 @@
 # deploy.sh TAG: wdrożenie staging na serwerze (roadmapa E3, zakres 7; ADR-0007 pkt 5).
 # Uruchamia go deploy-staging.yml przez SSH (Tailscale) w /srv/goatcash/compose.
 #   1. zapamiętuje bieżący tag obrazu (do rollbacku);
-#   2. pobiera nowe obrazy; pusty wolumen bazy + kopia w repozytorium = odtworzenie z kopii;
+#   2. usuwa obrazy bez kontenerów i pobiera nowe; pusty wolumen bazy + kopia w repozytorium
+#      = odtworzenie z kopii;
 #      uruchamia bazę i Valkey, zakłada stanzę pgBackRest (idempotentnie);
 #   0. tworzy hasła kont api, ingest, worker, users i panel, jeśli ich nie ma (env/api-read.env,
 #      env/ingest-db.env, env/worker-db.env, env/users-db.env, env/panel-db.env) i sekret
@@ -236,7 +237,16 @@ wait_primary() {
 
 echo "== wdrożenie $TAG (poprzedni: ${PREV:-brak})"
 # GOATCASH_SKIP_PULL=1 tylko w teście (obraz zbudowany lokalnie, nie w GHCR).
-[ "${GOATCASH_SKIP_PULL:-0}" = 1 ] || compose "$TAG" pull --quiet
+if [ "${GOATCASH_SKIP_PULL:-0}" != 1 ]; then
+  # Przed pobraniem: usunięcie obrazów, których nie używa żaden kontener (stare tagi
+  # z poprzednich wdrożeń). Obrazy działającej wersji ($PREV, cel rollbacku) zostają, bo
+  # używają ich kontenery; usunięte są w GHCR i Docker Hub, więc da się je pobrać ponownie.
+  # Bez tego obrazy każdego wdrożenia zostawały na dysku, aż się zapełnił (deploy-staging
+  # 48509465418, 10.12.2026: „no space left on device”; audyt końcowy rozszerzenia).
+  # Tylko obrazy: wolumeny (baza, kopie) nietknięte.
+  docker image prune --all --force | tail -1
+  compose "$TAG" pull --quiet
+fi
 restore_if_empty "$TAG"
 compose "$TAG" up -d --wait postgres valkey
 wait_primary "$TAG"
