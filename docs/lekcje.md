@@ -963,3 +963,9 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   runnera (Ubuntu 26.04) nie pobrał list pakietów z archiwum Ubuntu → przed poprawką
   sprawdzamy w rejestrze lub w logu, czy błąd jest po naszej stronie. Przejściowy błąd
   usług zewnętrznych uruchamiamy ponownie raz i zapisujemy w raporcie.
+- 10.12.2026, czat na staging nie odpowiadał na „czemu BTC spadł”: kontrola wycieku
+  instrukcji (5 kolejnych słów) odrzucała zdania, które sam prompt każe napisać, a nawet
+  przykładowe odpowiedzi z promptów. Diagnostyka `llm-eval` z 10.12 pokazywała to wprost („fragment
+  instrukcji systemowej” w większości odrzuceń), ale czytaliśmy tylko udział tekstów modelu →
+  każde zabezpieczenie odpowiedzi testujemy też na przykładach z promptów (muszą przejść),
+  a w diagnostyce czytamy powody odrzuceń, nie tylko procent.

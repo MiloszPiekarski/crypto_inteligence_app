@@ -5,6 +5,19 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 
 **Ostatnia aktualizacja:** 2026-12-10
 
+## Czat bez odpowiedzi na staging (zgłoszenie właściciela 10.12.2026)
+
+Pytanie „czemu btc tak spadl ostatnio” dostawało „Nie udało się przygotować odpowiedzi
+zgodnej z danymi platformy”. Przyczyna (diagnostyka `llm-eval` 48491475931): kontrola wycieku
+instrukcji (5 słów) odrzucała zdania, które prompt czatu każe napisać; 45 z 52 odrzuconych
+odpowiedzi czatu. Poprawka: kontrola 8 słów spoza tekstu jawnego (przykłady promptów, dane
+odpowiedzi) i prompt czatu v4, ADR-0009 „Zmiany” (38), recenzja
+`docs/recenzje/czat-kontrola-wycieku.md`; po scaleniu jeden przebieg `llm-eval`.
+Rejestracja e-mailem: kod gotowy od 08.12, włącza ją krok 7 runbooka
+`docs/runbooks/logowanie-i-ai-staging.md` (konto Resend, DNS, klucz: tylko właściciel).
+Dependabot: vitest 5.1.2 w #278 (zastępuje #212 z konfliktem); pozostałe według reguły
+14 dni (codzienny przegląd).
+
 ## Audyt końcowy rozszerzenia 09.12.2026 (zakończony 10.12.2026)
 
 Zlecenie właściciela 09.12.2026: pełny audyt rozszerzenia 07.12.2026 i naprawa wszystkiego,

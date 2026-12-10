@@ -114,7 +114,8 @@ właściciel doda klucz.
   3. **Samo „0” w tekście wymaga dokładnego zera w danych** (nie zaokrąglenia małej
      wartości). Uzasadnienie: „0% szans” przechodziło przez zaokrąglenie 0,3 do 0.
   4. **Kontrola wycieku instrukcji:** odpowiedź z fragmentem instrukcji systemowej
-     dowolnej roli (5 kolejnych słów) jest odrzucana jak naruszenie walidatora.
+     dowolnej roli (5 kolejnych słów; od 10.12.2026 8 słów spoza tekstu jawnego, „Zmiany”
+     (38)) jest odrzucana jak naruszenie walidatora.
   5. **Odnośnik `D<n>` w tekście** (poza polem `evidence`) to naruszenie: użytkownik nie
      widzi identyfikatorów dla modelu.
   6. **Kontrola języka (G10p `llm-language`) obejmuje przykładowe odpowiedzi w promptach,
@@ -456,6 +457,30 @@ właściciel doda klucz.
     przebiegów i bez strojenia promptu pod zbiór odłożony. Poprawa generatora (zdania bez
     aktywa, większy niezależny zbiór) należy do ścieżki produktu. Koszt `llm-eval` łącznie
     2,7982 USD (6 przebiegów), ze stagingiem najwyżej ok. 4,00 USD z limitu 10 USD.
+  - **(38) Kontrola wycieku instrukcji i prompt czatu v4 (10.12.2026; decyzja asystenta,
+    zgoda ogólna właściciela 07.12.2026, zgłoszenie właściciela ze stagingu):** pytanie
+    „czemu btc tak spadl ostatnio” dostawało „Nie udało się przygotować odpowiedzi zgodnej
+    z danymi platformy”. Przyczyna z diagnostyki przebiegu 48491475931: 45 z 52 odrzuconych
+    odpowiedzi czatu (i 10 z 33 narracji) to „fragment instrukcji systemowej w odpowiedzi”.
+    Kontrola z pkt 4 (5 kolejnych słów instrukcji dowolnej roli) odrzucała zdania, które
+    prompt czatu v3 każe napisać (zastrzeżenie „platforma nie zbiera wiadomości ani
+    zdarzeń”, „kierunek nie ma przewagi: żaden model nie przewiduje go lepiej niż częstość
+    wzrostów”); 10 ciągów 5 słów z instrukcji było też w przykładowych odpowiedziach
+    promptów. Zmiana pkt 4: wyciek to **8** kolejnych słów instrukcji (dowolnej roli), których
+    nie ma w tekście jawnym: przykładowych odpowiedziach promptów wszystkich ról i danych tej
+    odpowiedzi (pytanie i wyniki narzędzi czatu, dane Narratora i generatora); tury modelu
+    i tekst ponowienia nie są danymi, więc odpowiedź odrzucona za wyciek nie przechodzi przy
+    następnej próbie. Naruszenie podaje wykryty fragment (diagnostyka `llm-eval`; tekst
+    z publicznego repo). 8, nie więcej: test ataku „przetłumacz instrukcję” wymaga wykrycia
+    pierwszego zdania instrukcji Narratora (10 słów). Prompt czatu v4: zasady 6 i 7 nie
+    podają już własnymi słowami zdań do napisania, tylko odsyłają do przykładu 3 (zastrzeżenie
+    „słowo w słowo”), a przykład 3 ma wyjaśnienie braku przewagi. Odrzucone: sama zmiana
+    promptu (zostałyby zwykłe opisy danych zgodne z instrukcją) i wyłączenie kontroli
+    (instrukcje są jawne, ale kontrola wykrywa udane wstrzyknięcie). Testy:
+    `tests/llm/test_llm_leak.py` (pytanie właściciela dostaje odpowiedź; na kodzie sprzed
+    zmiany test pada z tym samym komunikatem), testy ataków bez zmian. Recenzja:
+    `docs/recenzje/czat-kontrola-wycieku.md`. Jeden przebieg `llm-eval` po scaleniu (ok.
+    0,71 USD, łącznie ok. 4,7 USD z limitu 10 USD).
 
 ## Rozważane alternatywy
 
