@@ -429,3 +429,51 @@ def test_side_claim_with_no_edge_verdict(text: str, ok: bool) -> None:
 def test_side_claim_allowed_when_any_verdict_has_side() -> None:
     data = {"aktywa": [{"kierunek": "brak przewagi"}, {"kierunek": "przewaga wzrostu"}]}
     assert V.problems("ETH ma przewagę wzrostu.", facts_of(data, {"ETH"})) == []
+
+
+def test_model_notation_with_brackets_only_from_data() -> None:
+    """Trzecie `llm-eval` (09.12.2026), ustalenie C8: walidator pomijał cyfry każdego zapisu
+    z nawiasem, więc „ADX(14)” przy cesze `adx_14` w danych przechodziło, a ścisła kontrola
+    ewaluacji (słusznie) liczyła 14 jako liczbę spoza danych. Zapis z nawiasem jest nazwą
+    tylko wtedy, gdy ten sam zapis jest w tekście danych (`GARCH(1,1)` w opisie agenta)."""
+    data = {"cechy": {"adx_14": 0.4}, "opis": "Ryzyko z GARCH(1,1) i EWMA."}
+    f = facts_of(data, ["BTC"])
+    assert number_problems("Wkład cechy ADX(14) jest ujemny.", f) == ["liczba spoza danych: 14"]
+    assert number_problems("Zmienność z GARCH(1, 1) rośnie.", f) == []
+    assert number_problems("Wkład adx_14 jest ujemny.", f) == []
+    assert number_problems("Model AR(1) też.", f) == ["liczba spoza danych: 1"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Szczyt 1 024 h temu.",
+        "Spadek 1 007 dni temu.",
+        "W 0024 h.",
+        "Mamy 7 dobrych sygnałów.",
+        "Było 7 dniówek.",
+        "Wzrost o 24-h%.",
+        "Wzrost o 7 dni%.",
+    ],
+)
+def test_period_needs_a_listed_unit_form(text: str) -> None:
+    """Recenzja czat-narzędzie R1–R3: okres to liczba bez zera wiodącego i bez grupy tysięcy
+    przed nią, z jednostką z zamkniętej listy form i bez procentu tuż po niej; inaczej liczba
+    jest sprawdzana jak każda inna (licznik 1 w danych nie przepuści „1 024 h”)."""
+    f = facts_of({"okres": "24 h", "n": 1, "dni": "7 dni"}, ["BTC"])
+    assert number_problems(text, f), text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "W 24 godzinach.",
+        "Nachylenie 24-godzinne.",
+        "Zmienność 7-dniowa.",
+        "Przez 7 dób.",
+        "W 24 h.",
+    ],
+)
+def test_period_forms_from_data_pass(text: str) -> None:
+    f = facts_of({"okres": "24 h", "dni": "7 dni"}, ["BTC"])
+    assert number_problems(text, f) == [], text

@@ -257,6 +257,10 @@ export function opcje(env: NodeJS.ProcessEnv) {
     baseURL: adres,
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: [adres],
+    // błąd powrotu OAuth sprzed odczytu stanu (podmieniony albo brakujący `state`) prowadzi na
+    // Konto z komunikatem, a nie na `/api/auth/error` (trasa zamknięta, 404 w JSON; audyt
+    // końcowy rozszerzenia, K3)
+    onAPIError: { errorURL: "/konto?blad=logowanie" },
     database: atrapa
       ? memoryAdapter({ user: [], session: [], account: [], verification: [], jwks: [] })
       : new Pool({ connectionString: env.AUTH_DATABASE_URL, max: 5 }),
@@ -370,6 +374,24 @@ export type Auth = ReturnType<typeof utworz>;
 // paczkami z osobnymi kopiami modułów, a muszą dzielić stan (w trybie atrapy bazę w pamięci,
 // w produkcji pulę połączeń).
 const globalny = globalThis as typeof globalThis & { __goatcashAuth?: Auth };
+
+/** Usuwa linki nowego hasła usuniętego konta: Better Auth zapisuje je w `verification`
+ * z identyfikatorem użytkownika jako wartością, bez klucza obcego, a kasuje dopiero przy
+ * odczycie (audyt końcowy rozszerzenia, K4). Stan OAuth zostaje do wygaśnięcia (10 minut):
+ * przy logowaniu bez danych konta, przy łączeniu z Google z identyfikatorem i adresem konta,
+ * ale bez żywej sesji (usuniętej kaskadowo) nie da się go użyć (recenzja K3/K4, R1). Tokeny są
+ * w bazie, bo panel nie ma `secondaryStorage`; z nim leżałyby pod kluczem identyfikatora
+ * i `deleteMany` by ich nie znalazło (R3). Ścieżką inną niż ta akcja panelu (API wprost)
+ * wiersze zostają do wygaśnięcia (godzina), bez skutku: konta już nie ma (R2). */
+export async function usunLinkiKonta(
+  kontekst: { adapter: Pick<DBAdapter, "deleteMany"> },
+  userId: string,
+) {
+  await kontekst.adapter.deleteMany({
+    model: "verification",
+    where: [{ field: "value", value: userId }],
+  });
+}
 
 /** Instancja Better Auth tworzona przy pierwszym użyciu (konfiguracja z czasu uruchomienia,
  * nie z czasu budowania obrazu). */
