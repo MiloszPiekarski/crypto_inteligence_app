@@ -6,7 +6,7 @@ i mutacje (osłabienie walidatora wykrywa przynajmniej jeden test)."""
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 import pytest
 from hypothesis import assume, given, settings
@@ -74,8 +74,14 @@ def test_reference_readings(text: str, values: list[tuple[Decimal, int]]) -> Non
         ("Szansa wzrostu 58,3%.", (0.583,), True),
         ("Szansa wzrostu 58%.", (0.583,), True),  # zaokrąglenie do pokazanej precyzji
         ("Szansa wzrostu 58,4%.", (0.583,), False),
-        ("Szansa 97,5%.", (0.9755,), True),  # dokładnie w połowie: oba zapisy
+        # dokładnie w połowie: w górę albo do parzystej, nie w dół (ADR-0009 (39))
+        ("Szansa 97,5%.", (0.9755,), False),
         ("Szansa 97,6%.", (0.9755,), True),
+        ("Szansa 97,5%.", (0.9745,), True),  # w górę od połowy
+        ("Szansa 97,4%.", (0.9745,), True),  # do parzystej (jak ścisła kontrola)
+        ("VaR na poziomie 10,9%.", (0.1095,), False),  # przebieg 48647457733
+        ("VaR na poziomie 11,0%.", (0.1095,), True),
+        ("VaR na poziomie 11%.", (0.1095,), True),
         ("Szansa 97,4%.", (0.9755,), False),
         ("Szansa wzrostu 59%.", (0.583,), False),
         ("Szansa wzrostu 58,3%.", (58.3,), True),
@@ -223,8 +229,23 @@ def test_value_outside_data_fails(x: float, shift: int) -> None:
 @settings(max_examples=200, deadline=None)
 @given(p=st.floats(0.001, 0.999).map(lambda v: round(v, 4)))
 def test_fraction_shown_as_percent_passes(p: float) -> None:
-    shown = f"{round(p * 100, 1):.1f}".replace(".", ",")
+    # w górę od połowy na zapisie dziesiętnym (ADR-0009 (39)); `round` Pythona liczy na
+    # liczbie dwójkowej i 0,3015 → 30,1 (w dół od połowy), czego walidator już nie przyjmuje
+    exact = Decimal(repr(p)) * 100
+    shown = str(exact.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)).replace(".", ",")
     assert number_problems(f"Szansa {shown}%.", facts(p)) == []
+
+
+@settings(max_examples=200, deadline=None)
+@given(k=st.integers(0, 499))
+def test_fraction_rounded_down_from_half_fails(k: int) -> None:
+    """Dokładna połowa zaokrąglona w dół, gdy nie jest to zaokrąglenie do parzystej
+    (0,3015 → 30,1%, a w górę 30,2%), to liczba spoza danych (ADR-0009 (39))."""
+    tenths = 2 * k + 1  # nieparzysta cyfra przed połową: do parzystej też w górę
+    p = (tenths * 10 + 5) / 10000
+    down = Decimal(tenths).scaleb(-1)
+    shown = str(down).replace(".", ",")
+    assert number_problems(f"Szansa {shown}%.", facts(p)) != []
 
 
 # Mutacje: osłabiony walidator musi przepuścić coś, co prawdziwy zatrzymuje.

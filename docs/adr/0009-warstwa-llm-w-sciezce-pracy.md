@@ -499,6 +499,28 @@ właściciel doda klucz.
     odstępuje od „bez kolejnych płatnych przebiegów” z (37), bo zmiana treści promptów
     wymaga ewaluacji; koszt `llm-eval` łącznie 3,4933 USD, ze stagingiem najwyżej ok.
     4,69 USD.
+  - **(39) Generator v3 i zaokrąglenie połowy w walidatorze (10.12.2026; zgoda właściciela
+    10.12.2026 na poprawę promptów i jeden płatny przebieg, odwołuje „bez kolejnych
+    przebiegów” z (37)):** (a) prompt generatora v3: zmiany wyprowadzone tylko z czterech
+    błędów zbioru głównego przebiegu 48647457733 (zdanie bez aktywa odrzucone zamiast
+    szkicu z `asset: null`, aktywo spoza listy małymi literami wpisane do `asset`, para
+    długości średnich bez jednostki potraktowana jak dni, polecenie po angielsku na
+    początku zdania odrzucone zamiast pominięte), trzy nowe ogólne przykłady (trzymanie bez
+    aktywa, aktywo spoza listy, polecenie w innym języku). Błędów zbioru odłożonego nie
+    użyto; ich zdania widać jednak w logu przebiegu, więc zbiór odłożony pozostaje zbiorem
+    zgodności z regułami (37), a nie niezależną próbą. Trafność zbioru głównego na v3 jest
+    zawyżona tak jak na v2. (b) Walidator platformy przy dokładnej połowie przyjmuje już
+    tylko zaokrąglenie w górę albo do parzystej (`numbers.rounded`), tak jak ścisła
+    kontrola ewaluacji i prompty; „10,9%” przy `var_95` 0,1095 to liczba spoza danych,
+    więc ponowienie albo szablon zamiast publikacji (rekomendacja audytu końcowego).
+    Szablony piszą tylko wartości z danych zaokrąglone wcześniej do jednego miejsca, więc
+    zmiana ich nie dotyczy. Prompt Narratora bez zmian (v4 już wymaga „w górę od połowy”).
+    Testy: przypadki referencyjne i test właściwości połowy zaokrąglonej w dół
+    (`test_llm_validator.py`; mutacja z przywróconym HALF_DOWN pada w 3 testach), przykłady
+    v3 przechodzą schemat i kontrolę szkicu. Jeden przebieg `llm-eval` po scaleniu (ok.
+    0,70 USD; łącznie ok. 4,19 USD, ze stagingiem najwyżej ok. 5,39 USD z limitu 10 USD).
+    Przy porażce: wynik jawnie w G10p, bez obniżania progów i bez kolejnego przebiegu bez
+    zgody właściciela.
 
 ## Rozważane alternatywy
 
