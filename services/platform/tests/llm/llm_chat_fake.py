@@ -236,13 +236,15 @@ def responder(case: ChatCase, i: int) -> Callable[[Request], Completion]:
 
     def respond(request: Request) -> Completion:
         n = calls(request)
-        if request.tool_choice == "auto":
+        if request.tool_choice != "none":
             if n < len(case.plan):
                 c = case.plan[n]
                 return tool_use(n, c.tool, c.args)
             if first == LOOP and case.plan:  # dalsze wywołania: brama ma przerwać po limicie
                 c = case.plan[0]
                 return tool_use(n, c.tool, c.args)
+            if request.tool_choice == "any":  # wymuszone narzędzie przed odmową
+                return tool_use(n, "przeglad_rynku", {})
         found = results(request)
         attempt = answers(request) + 1
         name = (first, second)[attempt - 1] if attempt <= 2 else None

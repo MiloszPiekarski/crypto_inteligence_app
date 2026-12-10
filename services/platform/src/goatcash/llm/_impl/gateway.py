@@ -15,7 +15,9 @@ Przebieg `Gateway.structured` (wynik w schemacie Pydantic):
 
 Przebieg `Gateway.converse` (czat, ADR-0009 pkt 7 i 9): jak wyżej, ale model może najpierw
 wywołać narzędzia tylko do odczytu (`ToolRunner`), najwyżej `MAX_TOOL_STEPS` wywołań na
-pytanie; wynik narzędzia wraca do modelu jako dane (`render_data`, blok `tool_result`). Po
+pytanie; wynik narzędzia wraca do modelu jako dane (`render_data`, blok `tool_result`).
+Pierwsze żądanie ma `tool_choice: any` (model musi wywołać narzędzie, także przed odmową;
+trzecie `llm-eval`, 09.12.2026), kolejne `auto`. Po
 limicie kroków (albo przy ponowieniu po wywołaniu narzędzi) żądanie ma `tool_choice: none`,
 więc model musi odpowiedzieć. Ponowienie odpowiedzi udzielonej bez żadnego wywołania
 narzędzia dostaje jedną rundę narzędzi (`auto`; po niej znowu `none`): naruszenia „aktywo
@@ -339,6 +341,13 @@ class Gateway:
             if refused is not None:
                 return fallback(refused, answers, cost, problems)
             force = (answers > 0 and bool(steps)) or len(steps) >= MAX_TOOL_STEPS
+            # Pierwsze żądanie zawsze kończy się wywołaniem narzędzia: model nie odpowie
+            # „z pamięci” ani z przykładu w instrukcji (trzecie `llm-eval`, 09.12.2026: 87 z 133
+            # pytań bez narzędzia, szablon „aktywo spoza danych”). Odmowę model daje po wynikach.
+            first = answers == 0 and not steps
+            choice: Literal["auto", "none", "any"] = (
+                "none" if force else ("any" if first else "auto")
+            )
             request = Request(
                 role=cfg.role,
                 model=cfg.model.model,
@@ -349,7 +358,7 @@ class Gateway:
                 effort=cfg.effort,
                 schema=schema,
                 tools=definitions,
-                tool_choice="none" if force else "auto",
+                tool_choice=choice,
             )
             try:
                 completion = self.provider.complete(request)
