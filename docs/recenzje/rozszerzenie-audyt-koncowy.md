@@ -112,6 +112,28 @@ pochodzi tylko z narzędzia deweloperskiego `@stoplight/spectral-cli` (lint kont
 w `packages/contracts`), nie trafia do obrazów i działa wyłącznie na plikach repozytorium.
 Poprawka przyjdzie razem z aktualizacją `spectral-cli` (Dependabot, reguła 14 dni).
 
+## 5. PR-y audytu (squash na `main`, 09–10.12.2026)
+
+| PR   | commit    | data       | zakres                                                                                    |
+| ---- | --------- | ---------- | ----------------------------------------------------------------------------------------- |
+| #257 | `482ecb5` | 09.12.2026 | powrót do promptów zaliczonych po nieudanej ewaluacji v3 (L1)                              |
+| #258 | `6a285e7` | 10.12.2026 | czat zawsze najpierw pobiera dane, kontrole okresów i nawiasów, prompty 3/2/3 (L2, L3)     |
+| #259 | `d6f5ac2` | 10.12.2026 | macierz audytu (ten plik)                                                                 |
+| #262 | `861c0c0` | 10.12.2026 | link zmiany adresu jednorazowy i w limitach poczty (K2; niezależna recenzja)               |
+| #263 | `3fd485f` | 10.12.2026 | błąd stanu OAuth, linki nowego hasła usuwane z kontem, testy kont (K3, K4; recenzja)       |
+| #264 | `1d7bd10` | 10.12.2026 | polityka prywatności, pełna kopia danych konta, sprzątanie sesji (K1, F2, K5; recenzja)    |
+| #265 | `6a97db9` | 10.12.2026 | obserwowanie aktywa i zapis strategii z Laboratorium (F1)                                  |
+| #273 | `8ec190e` | 10.12.2026 | `libc6` z poprawką CVE w obrazie web (S2)                                                  |
+| #274 | `c2bb99e` | 10.12.2026 | `deploy.sh` usuwa obrazy bez kontenerów, limit zadania testów 45 min (S1, S4)              |
+| #271 | `0ef2fc4` | 10.12.2026 | logowanie e-mailem w ADR-0008, roadmapie, fundamentach, C4 i STRIDE (K6, K7)              |
+| #276 | `0e68b98` | 10.12.2026 | tabela „Dlaczego?” na telefonie, test szerokości na `clientWidth` (F5)                     |
+| #266 | `5ec14cb` | 10.12.2026 | martwy kod kóz usunięty, wyjątki ruchu w `spojnosc.md` (F4)                                |
+| #272 | `9d48192` | 10.12.2026 | e2e stanów konta i werdyktu, axe po animacjach wejścia (F3, F6)                            |
+
+Zamknięty bez scalenia: #275 (te same aktualizacje zależności, które właściciel scalił
+w #215, #217 i #221). Zgłoszenia `tech-debt` #267–#270 (D3). Ostatni PR: dokumentacja
+i dowody (L3, L4, D1, D2, ten raport).
+
 ## Załączniki (inwentaryzacja 09.12.2026, stan `e7069ad`)
 
 ### Załącznik A. Konta i logowanie
