@@ -15,8 +15,10 @@ Macierz, ustalenia (L, K, F, D, G, S), PR-y, koszt, werdykt i scenariusz pokazu:
 
 - **Scalone (squash, 09–10.12.2026):** #257 (powrót promptów), #258 (czat `tool_choice: any`,
   prompty 3/2/3, walidator), #259 (macierz), #262 (K2), #263 (K3, K4), #264 (K1, F2, K5),
-  #265 (F1), #266 (F4), #271 (K6, K7), #272 (F3), #273 (CVE w `libc6`), #274 (dysk staging),
-  #275 (zależności, G1) i ten PR dokumentacji (L3, L4, D1, D2). Zgłoszenia `tech-debt`
+  #265 (F1), #266 (F4), #271 (K6, K7), #272 (F3), #273 (CVE w `libc6`), #274 (dysk staging,
+  limit testów 45 min), #276 (F5: telefon, tabela SHAP) i ten PR dokumentacji (L3, L4, D1,
+  D2). Zależności (G1): właściciel scalił 10.12 #217, #215 i #221; mój zdublowany #275
+  zamknięty; vitest 5.1.2 czeka w #212. Zgłoszenia `tech-debt`
   #267–#270 (D3).
 - **G10p:** `llm-eval` 48491475931 (10.12, 0,7126 USD): wszystko spełnione poza zbiorem
   odłożonym generatora (16/20 < 95%). Decyzja właściciela 10.12.2026 (wariant a): znane
