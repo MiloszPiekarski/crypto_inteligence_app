@@ -341,10 +341,15 @@ tbody tr:hover {
 .wykres {
   width: 100%;
 }
+/* Wykresy na całą szerokość kolumny i wysokość zależną od ekranu (poprawki interfejsu
+   10.12.2026, pkt 4); szerokość śledzi ResizeObserver (useWykres, autoSize w WykresCeny) */
+.wykres--duzy {
+  height: var(--wykres-wysokosc);
+}
 
 .wykres-ceny__plotno {
   position: relative;
-  height: 540px;
+  height: var(--wykres-wysokosc);
   border: 1px solid var(--kolor-obramowanie);
   border-radius: var(--promien-md);
   overflow: hidden;
@@ -682,4 +687,21 @@ tbody tr:hover {
 .dane-konta dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* „Dlaczego?” po ludzku (poprawki interfejsu 10.12.2026): objaśnienie cechy pod nazwą */
+.shap__objasnienie {
+  display: block;
+  font-weight: 400;
+  font-size: 0.85em;
+}
+/* opis kafla metryki widoczny pod liczbą (poprawki interfejsu 10.12.2026, pkt 8) */
+.kafel__opis {
+  font-size: var(--rozmiar-xs);
+}
+/* przykłady strategii jednym kliknięciem (Laboratorium, poprawki interfejsu 10.12.2026) */
+.przyklady {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--odstep-2);
 }

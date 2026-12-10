@@ -11,13 +11,13 @@ export default function BrakStrony() {
   return (
     <div className="kino-tresc">
       <header className="kino-tytul">
-        <p className="kino-kicker">Poza mapą grani</p>
+        <p className="kino-kicker">Błąd 404</p>
         <h1 className="kino-h1">{TYTUL_404}</h1>
         <p className="kino-lead">
           Pod tym adresem nic nie ma. Lista wszystkich par jest w przeglądzie rynku.
         </p>
         <p className="kino-dalej">
-          <Link href="/">Przegląd rynku</Link>
+          <Link href="/rynek">Przegląd rynku</Link>
         </p>
       </header>
     </div>

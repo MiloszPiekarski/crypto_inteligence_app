@@ -439,12 +439,12 @@ def test_messages_show_simple_returns_not_log_returns() -> None:
     var = next(r for r in a.risk.reasons if r.code == "var_wysoki")
     assert var.value == 0.07  # reguła: zwrot logarytmiczny
     texts = [m.text for m in a.messages]
-    assert any("wynosi 6,8% i przekracza próg 4,9%" in t for t in texts), texts
+    assert any("większa niż 6,8% (VaR 95%)" in t and "nie przekraczała 4,9%" in t for t in texts), (
+        texts
+    )
     q = a.quantiles
     assert q is not None
-    expected = (
-        f"między {percent(math.expm1(q[0]))} a {percent(math.expm1(q[4]))} "
-        "z prawdopodobieństwem ok. 90%"
-    )
+    low, high = percent(math.expm1(q[0])), percent(math.expm1(q[4]))
+    expected = f"w 9 na 10 przypadków mieści się między {low} a {high}."
     assert any(expected in t for t in texts), texts
     assert not any(f"między {percent(q[0])} a" in t for t in texts if q[0] != 0)

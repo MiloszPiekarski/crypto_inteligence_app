@@ -38,16 +38,26 @@ const AKTYWA = [
 describe("WyjasnienieShap", () => {
   it("pokazuje 5 cech i resztę w obu częściach, kierunek znakiem i strzałką", () => {
     render(<WyjasnienieShap wyjasnienie={WYJ} />);
-    for (const id of ["shap-logit", "shap-log_return"]) {
+    for (const id of ["shap-logit", "shap-logit-szczegoly", "shap-log_return"]) {
       const czesc = screen.getByTestId(id);
       expect(within(czesc).getAllByRole("row")).toHaveLength(7); // nagłówek + 5 + reszta
       expect(within(czesc).getByText("Pozostałe cechy razem")).toBeTruthy();
     }
     const wzrost = screen.getAllByTestId("shap-wiersz-ret_log_24h")[0] as HTMLElement;
     expect(wzrost.textContent).toContain("▲");
-    expect(wzrost.textContent).toContain("+0,132");
-    expect(screen.getByTestId("shap-wiersz-vol_realized_24h").textContent).toContain("−0,098");
-    expect(screen.getByText(/szansa wzrostu 60%/)).toBeTruthy();
+    // wierzch: wpływ w punktach procentowych, Δp ≈ p(1 − p) · udział = 0,24 · 0,1324 → 3,2
+    expect(wzrost.textContent).toContain("+3,2 pkt proc.");
+    expect(wzrost.textContent).toContain("Zmiana ceny w 24 h");
+    expect(screen.getByTestId("shap-wiersz-vol_realized_24h").textContent).toContain(
+      "−2,4 pkt proc.",
+    );
+    // szczegóły dla zaawansowanych: udział SHAP w logicie i wzór cechy
+    const szczegoly = screen.getByTestId("shap-logit-szczegoly");
+    expect(szczegoly.textContent).toContain("+0,132");
+    expect(szczegoly.textContent).toContain("ln(c_t / c_{t-24})");
+    expect(screen.getByTestId("shap-podsumowanie").textContent).toContain(
+      "szansę wzrostu w 24 h na 60%",
+    );
   });
 
   it("brak szansy wzrostu i wartości cechy: napisane wprost", () => {
@@ -55,10 +65,10 @@ describe("WyjasnienieShap", () => {
     bez.p_up = null;
     (bez.direction.top[0] as { value: number | null }).value = null;
     render(<WyjasnienieShap wyjasnienie={bez} />);
-    expect(screen.getByText(/nie podała szansy wzrostu/)).toBeTruthy();
-    expect(
-      within(screen.getAllByTestId("shap-wiersz-ret_log_24h")[0] as HTMLElement).getByText("brak"),
-    ).toBeTruthy();
+    expect(screen.getByText(/nie podał w tej godzinie szansy wzrostu/)).toBeTruthy();
+    const wiersz = screen.getAllByTestId("shap-wiersz-ret_log_24h")[0] as HTMLElement;
+    // wartość cechy i punkty procentowe (bez p) napisane wprost
+    expect(within(wiersz).getAllByText("brak danych")).toHaveLength(2);
   });
 
   it("udziały skrajne: zero, bardzo małe, ujemne; szerokość słupka w 0–100%", () => {

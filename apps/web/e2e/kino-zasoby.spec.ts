@@ -32,7 +32,7 @@ test("JS pierwszego wczytania w budżecie; zasoby tylko z tego samego źródła"
     if (u.protocol === "data:" || u.protocol === "blob:") return;
     if (u.origin !== new URL(baseURL as string).origin) obce.push(r.url());
   });
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await page.waitForLoadState("networkidle");
   const js = await page.evaluate(() =>
     performance
@@ -49,7 +49,7 @@ test("JS pierwszego wczytania w budżecie; zasoby tylko z tego samego źródła"
   await naMiejscu(page, new RegExp(`/aktywa/${BTC}$`), "BTC");
   for (const [nazwa, adres, h1] of [
     [/Laboratorium/, /\/laboratorium$/, "Laboratorium"],
-    [/Metody i wiarygodność/, /\/metody$/, "Metody i wiarygodność"],
+    [/Trafność modeli/, /\/metody$/, "Trafność modeli"],
     [/Zapytaj rynek/, /\/zapytaj$/, "Pytania o rynek"],
     [/Moje konto/, /\/konto$/, "Moje konto"],
   ] as const) {

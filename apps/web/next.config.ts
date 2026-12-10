@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { NextConfig } from "next";
-import { DAWNE_ADRESY_KINA } from "./lib/kino/trasy";
+import { DAWNE_ADRESY_KINA, DAWNY_PRZEGLAD } from "./lib/kino/trasy";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -18,8 +18,12 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@goatcash/contracts"],
   // Dawne adresy kina (przed zamianą, ADR-0010): 308 na adresy zakładek, parametry zostają.
   // Tylko adresy stron: obrazy sceny leżą w public/kino i mają zostać pod /kino/*.webp.
+  // Wyszukiwanie ze starego Przeglądu rynku pod `/` (`/?szukaj=`) prowadzi do `/rynek`.
   async redirects() {
-    return DAWNE_ADRESY_KINA.map((r) => ({ ...r, permanent: true }));
+    return [
+      ...DAWNE_ADRESY_KINA.map((r) => ({ ...r, permanent: true })),
+      { ...DAWNY_PRZEGLAD, has: [...DAWNY_PRZEGLAD.has], permanent: true },
+    ];
   },
 };
 
