@@ -18,7 +18,10 @@ test.afterAll(async () => scenariusz("dane"));
 
 async function bezPrzewijaniaWPoziomie(page: Page, nazwa: string): Promise<void> {
   const { szer, okno, winni } = await page.evaluate(() => {
-    const okno = window.innerWidth;
+    // szerokość ekranu, nie `innerWidth`: przy `isMobile` Chromium poszerza okno układu do
+    // szerokości treści (strona 685 px dawała `innerWidth` 685), więc porównanie z nim
+    // przechodziło zawsze (audyt końcowy rozszerzenia, 10.12.2026)
+    const okno = document.documentElement.clientWidth;
     const winni = [...document.querySelectorAll<HTMLElement>("body *")]
       .filter((e) => {
         const r = e.getBoundingClientRect();

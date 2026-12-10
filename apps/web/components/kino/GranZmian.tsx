@@ -4,7 +4,7 @@
  * cząstki sceny (`slupyGrani` w `lib/kino/uklad.ts`) w torach tej listy; bez WebGL te same
  * słupy rysuje CSS. Wybrana para (mysz albo klawiatura) dostaje złoty akcent i szczegóły
  * obok; kliknięcie prowadzi do jej Obserwatorium. Te same dane i opisy co dotychczasowa
- * „Grań rynku” (`components/GranRynku.tsx`), bez kozy.
+ * „Grań rynku” (komponent usunięty w audycie końcowym 09.12.2026, F4), bez kozy.
  */
 import Link from "next/link";
 import { useState } from "react";

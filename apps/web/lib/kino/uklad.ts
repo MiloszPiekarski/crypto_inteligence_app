@@ -576,7 +576,7 @@ export function trasaKapitalu(
 export type TorStacji = { prost: Prostokat; przewaga: number | null };
 
 /**
- * Odczyt przyrządu: x punktu agenta na pasie, ten sam wzór co pozycja kozy w `WyscigKoz`
+ * Odczyt przyrządu: x punktu agenta na pasie, ten sam wzór co pozycja kozy w dawnym `WyscigKoz`
  * (50% = punkt odniesienia, brzeg pasa = ±zakres).
  */
 export function xOdczytu(t: TorStacji, zakres: number): number | null {

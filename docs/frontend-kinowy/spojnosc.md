@@ -51,6 +51,13 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
 8. **Ruch.** Ruch należy do sceny (przejścia, cząstki). Komponent nie dodaje własnych
    animacji; wszystko działa przy „ogranicz ruch”, przy przełączniku animacji i bez WebGL.
    Obraz z cząstek tylko z danych API i zawsze z tymi samymi liczbami w tekście lub tabeli.
+   **Wyjątki (zapisane w audycie końcowym 09.12.2026, F4; decyzja asystenta, zgoda ogólna
+   właściciela 09.12.2026):** trzy animacje CSS komponentów sprzed sceny, każda jednorazowa
+   albo stanu ładowania i każda wyłączana przełącznikiem i „ogranicz ruch” (`globals.css`):
+   obrót monety przy werdykcie „brak przewagi” (`rzut`, 1,2 s raz po wejściu; audyt E12b,
+   nr 18), wejście kropek liny agentów (`lina-wejscie`, 0,7 s raz) i połysk szkieletu
+   ładowania (`szkielet`). Nowa animacja poza `kino.css` wymaga wpisu tutaj; pilnuje tego
+   `test/spojnosc-kina.test.ts` (lista `ANIMACJE_KOMPONENTOW`).
 9. **Telefon.** 390 px bez przewijania w poziomie; szerokie tabele w przewijanym
    kontenerze; pasek zakładek przewija się do bieżącej zakładki.
 10. **Czas.** Chwile w strefie użytkownika (`czas(iso, strefa)` z `lib/format.ts`;
