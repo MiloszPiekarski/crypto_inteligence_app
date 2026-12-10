@@ -134,6 +134,54 @@ Zamknięty bez scalenia: #275 (te same aktualizacje zależności, które właśc
 w #215, #217 i #221). Zgłoszenia `tech-debt` #267–#270 (D3). Ostatni PR: dokumentacja
 i dowody (L3, L4, D1, D2, ten raport).
 
+## 6. Scenariusz pokazu (5 minut, staging)
+
+Sprawdzony 10.12.2026 ok. 17:45 CET na `https://app.goatcash.app` po wdrożeniu `9d48192`
+(`deploy-staging` 48584276892), Playwright (Chromium 1440×900 i telefon 390×844): 7 stron
+z kodem 200, 0 błędów konsoli, telefon bez przewijania w poziomie na przeglądzie, koncie
+i stronie BTC (`scrollWidth` 390). Kroki 6 i 7 wymagają logowania Google, więc pokazuje je
+właściciel na swoim koncie.
+
+1. **0:00–0:40, Przegląd rynku (`/`).** Baner „To nie jest porada inwestycyjna”, grań par
+   (zmiana 24 h), „Jak czytać scenę”, w nagłówku „Dane do 10.12.2026, 17:00 CET” (czas
+   przeglądarki z datą i strefą), „Jakość danych 20/20”.
+2. **0:40–1:00, wyszukiwarka.** Wpisz „eth”: podpowiedzi ETH i ETC, wybór prowadzi na
+   stronę aktywa.
+3. **1:00–2:15, strona BTC.** Scenariusze ceny 24 h (kwantyle 5–95%); „Kierunek na 24 h:
+   ■ brak przewagi” z powodem („żaden model nie przewiduje kierunku lepiej niż częstość”),
+   reżim, ryzyko i zakres zwrotu. Narrator i Adwokat diabła z czasem tekstu i modelem
+   (narracja opisuje ocenę sprzed najwyżej 4 h z tym samym ryzykiem i werdyktem, ADR-0009
+   pkt 6, więc jej liczby mogą różnić się od karty o jedną–trzy godziny ocen). „Dlaczego?”:
+   udziały cech ze znakiem ▲/▼ i zdanie „wartość bazowa + suma udziałów = wynik modelu”.
+4. **2:15–3:00, Laboratorium.** Kup i trzymaj albo przecięcie EMA na BTC, okres domyślny:
+   krzywa kapitału na stole reliefowym, metryki i zastrzeżenie o wynikach historycznych.
+5. **3:00–3:40, Metody i wiarygodność.** „Agenci z wynikiem Briera lepszym niż prosta
+   częstość z historii: 0 z 4” i igły względem punktu odniesienia: platforma pokazuje brak
+   przewagi zamiast go ukrywać.
+6. **3:40–4:30, AI po zalogowaniu (właściciel).** Ikona konta w prawym rogu → „Zaloguj przez
+   Google”. Czat: „Dlaczego BTC spadł w ostatnich 24 h?”, odpowiedź z krokami (narzędzia
+   tylko do odczytu) i odnośnikami do dowodów. Laboratorium: „kup BTC, gdy szybka średnia
+   przetnie wolną” → podgląd parametrów i backtest.
+7. **4:30–5:00, Moje konto i telefon.** Obserwowane aktywa, zapisane strategie, „Pobierz
+   kopię danych (JSON)”; w stopce „Polityka prywatności”. Na telefonie przegląd i strona
+   BTC bez przewijania w poziomie.
+
+Prośby właściciela z 08.12.2026 (ADR-0010 „Zmiany”) sprawdzone na staging: ikona konta
+w prawym rogu nagłówka, wyszukiwarka z podpowiedziami, czas z datą i strefą, Czat i Konto
+na środku strony. Widoczność tekstu w polu czatu wymaga logowania: e2e `ai.spec.ts`
+(kontrast, axe) w G12p2; na staging sprawdza ją właściciel w kroku 6.
+
+## 7. Werdykt
+
+Rozszerzenie z 07.12.2026 jest zgodne z dokumentacją i ma aktualne dowody na `main`
+`9d48192`: G6p2, G8p2, G12p, G12p2 i G12p3 zielone (D1), staging wdrożony z tego commitu.
+Wszystkie ustalenia audytu (L1–L3, K1–K7, F1–F6, D1–D4, G1, S1–S5) mają naprawę w PR
+z sekcji 5 albo wyjaśnienie bez zmian w kodzie (S5). Wyjątek jawny: **G10p ⚠️**, gdzie zbiór
+odłożony generatora daje 16/20 < 95% na bieżących promptach (`llm-eval` 48491475931).
+Właściciel zdecydował 10.12.2026 (wariant a, ADR-0009 (37)) zostawić to jako znane
+ograniczenie, bez kolejnych przebiegów i bez zmiany kryterium. Koszt LLM łącznie ≤ ok.
+4,00 USD z limitu 10 USD. Zostają kroki właściciela z sekcji 4 i #212 (vitest, Dependabot).
+
 ## Załączniki (inwentaryzacja 09.12.2026, stan `e7069ad`)
 
 ### Załącznik A. Konta i logowanie
