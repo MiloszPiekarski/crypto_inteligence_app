@@ -103,3 +103,34 @@ def test_strict_check_does_not_take_periods_as_values() -> None:
     assert strict_problems("W 7 dni bez zmian.", data) == []
     assert strict_problems("Cena spadła o 30%.", data)
     assert strict_problems("Cena spadła w 3 dni.", data)
+
+
+def test_strict_check_accepts_period_inflections_from_data() -> None:
+    """Trzecie `llm-eval` (09.12.2026): „horyzoncie 1 dnia” przy „1 dzień” w danych
+    i „nachylenie 24-godzinne” przy „24 h” liczyły się jako liczby spoza danych. Okres
+    z danych w odmianie albo z łącznikiem przechodzi; inna liczba, inna jednostka albo
+    procent dalej nie."""
+    data = {"horyzont": "1 dzień", "cecha": "nachylenie EMA 50 w 24 h", "okres": "7 dni"}
+    for text in (
+        "Szansa w horyzoncie 1 dnia.",
+        "Nachylenie 24-godzinne jest ujemne.",
+        "Spadek w 24 godzinach.",
+        "Zmienność 7-dniowa.",
+        "W ciągu 7 dniach.",
+    ):
+        assert strict_problems(text, data) == [], text
+    for text in ("Spadek o 24%.", "W 24 dni.", "W horyzoncie 2 dni.", "W 7 h.", "Tydzień 1%."):
+        assert strict_problems(text, data), text
+    # recenzja czat-narzędzie R1–R3: grupa tysięcy, zero wiodące, słowo spoza listy form,
+    # procent tuż po jednostce
+    data = {"okres": "24 h", "n": 1, "dni": "7 dni", "model": "GARCH(1,1)"}
+    for text in (
+        "Szczyt 1 024 h temu.",
+        "Spadek 1 007 dni temu.",
+        "W 0024 h.",
+        "Mamy 7 dobrych sygnałów.",
+        "Było 7 dniówek.",
+        "Wzrost o 24-h%.",
+        "Wzrost o 7 dni%.",
+    ):
+        assert strict_problems(text, data), text

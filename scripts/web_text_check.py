@@ -97,6 +97,8 @@ REQUIRED_KINO = tuple(
         "konto-zalogowany",
         "czat-zalogowany",
         "generator-wynik",
+        # audyt końcowy rozszerzenia 09.12.2026 (K1): polityka prywatności
+        "prywatnosc",
     )
 )
 MIN_LINES = 3

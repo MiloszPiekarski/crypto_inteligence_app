@@ -6,6 +6,7 @@ export type AgentMetrics = S["AgentMetrics"];
 export type Assessment = S["Assessment"];
 export type Asset = S["Asset"];
 export type Backtest = S["Backtest"];
+export type SavedStrategyInput = S["SavedStrategyInput"];
 export type BacktestRequest = S["BacktestRequest"];
 export type BacktestRun = S["BacktestRun"];
 export type BrierPoint = S["BrierPoint"];
