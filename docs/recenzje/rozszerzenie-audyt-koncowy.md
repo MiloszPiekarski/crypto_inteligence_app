@@ -18,26 +18,29 @@ naprawy: ⬜ do zrobienia, ⏳ w toku, ✅ naprawione (PR), 📝 dla właścicie
 
 | id  | wynik | ustalenie                                                                                                                                                                                                                                                                     | naprawa                                                                                                                                                                                                    | status |
 | --- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| L1  | ❌    | prompty narrator 3, Adwokat 2, czat 3 na `main` i staging bez zaliczonej ewaluacji (`llm-eval` 48211440210: czat 53% tekstu modelu, 87 pytań bez narzędzia; 3 naruszenia ścisłej kontroli; zbiór odłożony generatora 16/20)                                                   | #257 powrót do wersji zaliczonych (scalony 482ecb5); #258 poprawki (36) i jeden przebieg `llm-eval`                                                                                                        | ⏳     |
-| L2  | ⚠️    | walidator przepuszczał „ADX(14)” (każdy zapis z nawiasem) i okres w dowolnej formie; ścisła kontrola liczyła je jako liczby, więc teksty z różnicą trafiały do użytkownika (przebiegi #1, #2, #5: 5, 2 i 3 teksty; wartości nie zmyślone)                                     | #258: zapis z nawiasem tylko z danych, zamknięta lista form okresu w obu kontrolach, niezależna recenzja                                                                                                   | ⏳     |
-| L3  | ⚠️    | G10p: uczciwy opis „0 niezgodnych liczb w opublikowanych tekstach” (mechanizm zatrzymuje każdy tekst z naruszeniem walidatora; ścisła kontrola mierzy różnice walidatora); liczby przebiegów i koszt w `G10p.md` nieaktualne                                                  | `G10p.md` z tabelą przebiegów #1–#6, kosztem i rozróżnieniem                                                                                                                                               | ⬜     |
-| L4  | ⚠️    | zbiór odłożony generatora: 19/20, potem 16/20 bez zmian w generatorze (łącznie 35/40 = 87,5% < 95%)                                                                                                                                                                           | wynik przebiegu po #258; poniżej progu: ⚠️ w G10p i decyzja właściciela (ADR-0009 (28)), bez obniżania progu                                                                                               | ⬜     |
-| K1  | ❌    | brak polityki prywatności (roadmapa wiersz 11, E6 pkt 4, E12c pkt 2, `fundamenty.md:66`, `stride.md:82`); rejestracja e-mailem publiczna od #252                                                                                                                              | #264: zakładka `/prywatnosc` w scenie (odnośniki: stopka, rejestracja, „Dane”), e2e, axe, telefon                                                                                                          | ⏳     |
-| K2  | ❌    | link zmiany adresu e-mail (bezstanowy JWT Better Auth, 1 h) można klikać wiele razy; każde kliknięcie wysyła maila na nowy adres z pominięciem limitów poczty (`konto-akcje.ts:250`, `auth.ts:150`)                                                                           | #262: limit poczty adresata i serwera przed wysłaniem linku zmiany adresu, test; recenzja `rozszerzenie-recenzja-link-adresu.md`                                                                           | ⏳     |
-| K3  | ⚠️    | brak testów: obcy `Origin` akcji serwera, zły `state` OAuth, ciasteczko po wylogowaniu, `wylogujSesje` z cudzą sesją, zapisy konta bez Valkey                                                                                                                                 | #263: testy obcego `Origin`, złego `state`, ciasteczka po wylogowaniu, cudzej sesji, zapisów bez Valkey (fail open opisany w ADR-0004)                                                                     | ⏳     |
-| K4  | ⚠️    | usunięcie konta zostawia wiersze `verification` (reset hasła, stan OAuth) bez klucza obcego                                                                                                                                                                                   | #263: linki nowego hasła usuwane z kontem (test na Postgresie); stan OAuth wygasa po 10 min (R1/R2 recenzji K3/K4)                                                                                         | ⏳     |
-| K5  | ⚠️    | eksport bez `image`, języka i strefy z `profiles`; identyfikator Google celowo pominięty                                                                                                                                                                                      | #264: zdjęcie, identyfikator Google, wszystkie sesje z IP i User-Agent; sprzątanie wygasłych sesji; konto Google bez `idToken`; dwie recenzje (`rozszerzenie-recenzja-k5-eksport.md`); R6 📝               | ⏳     |
+| L1  | ❌    | prompty narrator 3, Adwokat 2, czat 3 na `main` i staging bez zaliczonej ewaluacji (`llm-eval` 48211440210: czat 53% tekstu modelu, 87 pytań bez narzędzia; 3 naruszenia ścisłej kontroli; zbiór odłożony generatora 16/20)                                                   | #257 powrót do wersji zaliczonych (482ecb5); #258 (6a285e7) czat z `tool_choice: any`, prompty 3/2/3; `llm-eval` 48491475931: 0 naruszeń, czat 61% | ✅ |
+| L2  | ⚠️    | walidator przepuszczał „ADX(14)” (każdy zapis z nawiasem) i okres w dowolnej formie; ścisła kontrola liczyła je jako liczby, więc teksty z różnicą trafiały do użytkownika (przebiegi #1, #2, #5: 5, 2 i 3 teksty; wartości nie zmyślone)                                     | #258: zapis z nawiasem tylko z danych, zamknięta lista form okresu w obu kontrolach, niezależna recenzja; `llm-eval` 48491475931: 0 naruszeń ścisłej kontroli | ✅ |
+| L3  | ⚠️    | G10p: uczciwy opis „0 niezgodnych liczb w opublikowanych tekstach” (mechanizm zatrzymuje każdy tekst z naruszeniem walidatora; ścisła kontrola mierzy różnice walidatora); liczby przebiegów i koszt w `G10p.md` nieaktualne                                                  | `G10p.md`: tabela przebiegów 1–6 z kosztem, rozróżnienie szablonów i naruszeń ścisłej kontroli, sekcja „Stan po audycie końcowym” | ✅ |
+| L4  | ⚠️    | zbiór odłożony generatora: 19/20, potem 16/20 bez zmian w generatorze (łącznie 35/40 = 87,5% < 95%)                                                                                                                                                                           | `llm-eval` 48491475931: 16/20 (łącznie 51/60). Decyzja właściciela 10.12.2026 (wariant a): ⚠️ G10p w `testy.md` i roadmapie, ADR-0009 (37), bez obniżania progu i bez kolejnych przebiegów | 📝 ⚠️ |
+| K1  | ❌    | brak polityki prywatności (roadmapa wiersz 11, E6 pkt 4, E12c pkt 2, `fundamenty.md:66`, `stride.md:82`); rejestracja e-mailem publiczna od #252                                                                                                                              | #264 (1d7bd10): zakładka `/prywatnosc` w scenie (odnośniki: stopka, rejestracja, „Dane”), e2e, axe, telefon | ✅ |
+| K2  | ❌    | link zmiany adresu e-mail (bezstanowy JWT Better Auth, 1 h) można klikać wiele razy; każde kliknięcie wysyła maila na nowy adres z pominięciem limitów poczty (`konto-akcje.ts:250`, `auth.ts:150`)                                                                           | #262 (861c0c0): limit poczty adresata i serwera przed wysłaniem linku zmiany adresu, test; recenzja `rozszerzenie-recenzja-link-adresu.md` | ✅ |
+| K3  | ⚠️    | brak testów: obcy `Origin` akcji serwera, zły `state` OAuth, ciasteczko po wylogowaniu, `wylogujSesje` z cudzą sesją, zapisy konta bez Valkey                                                                                                                                 | #263 (3fd485f): testy obcego `Origin`, złego `state`, ciasteczka po wylogowaniu, cudzej sesji, zapisów bez Valkey (fail open opisany w ADR-0004) | ✅ |
+| K4  | ⚠️    | usunięcie konta zostawia wiersze `verification` (reset hasła, stan OAuth) bez klucza obcego                                                                                                                                                                                   | #263 (3fd485f): linki nowego hasła usuwane z kontem (test na Postgresie); stan OAuth wygasa po 10 min (R1/R2 recenzji K3/K4) | ✅ |
+| K5  | ⚠️    | eksport bez `image`, języka i strefy z `profiles`; identyfikator Google celowo pominięty                                                                                                                                                                                      | #264 (1d7bd10): zdjęcie, identyfikator Google, wszystkie sesje z IP i User-Agent; sprzątanie wygasłych sesji; konto Google bez `idToken`; dwie recenzje (`rozszerzenie-recenzja-k5-eksport.md`). R6 (czyszczenie starych `idToken`): decyzja właściciela 10.12.2026, nie ruszamy | ✅ |
 | K6  | ⚠️    | Resend i rejestracja e-mailem (08.12) nadal jako „⏸ produkt” albo „tylko Google” w ADR-0008, roadmapie (`:38`, `:134`, `:571`, wiersz 11), `fundamenty.md`, `wymagania.yaml` F-10, `testy.md:144`, `stan-pracy.md`, `G6p2.md`                                                 | jeden PR dokumentacji z zapisem decyzji                                                                                                                                                                    | ⬜     |
 | K7  | ❌    | STRIDE i C4 bez zmian z 08.12 (hasła, wyliczanie kont, zalew poczty, łączenie z Google, eksport, Resend jako podmiot przetwarzający, `web` → `api.resend.com`)                                                                                                                | wiersze STRIDE, relacja w C4                                                                                                                                                                               | ⬜     |
-| F1  | ⚠️    | obserwowanych aktywów i strategii nie da się dodać z panelu (API ma PUT i POST)                                                                                                                                                                                               | #265: „Dodaj do obserwowanych” na stronie aktywa, „Zapisz strategię na koncie” w Laboratorium, e2e całej drogi                                                                                             | ⏳     |
-| F2  | ⚠️    | teksty „Logowanie przez Google” i „brak konfiguracji klienta Google” w `/zapytaj` i `/laboratorium` po #252                                                                                                                                                                   | #264: Czat i Laboratorium kierują do „Logowanie i nowe konto”                                                                                                                                              | ⏳     |
+| F1  | ⚠️    | obserwowanych aktywów i strategii nie da się dodać z panelu (API ma PUT i POST)                                                                                                                                                                                               | #265 (6a97db9): „Dodaj do obserwowanych” na stronie aktywa, „Zapisz strategię na koncie” w Laboratorium, e2e całej drogi | ✅ |
+| F2  | ⚠️    | teksty „Logowanie przez Google” i „brak konfiguracji klienta Google” w `/zapytaj` i `/laboratorium` po #252                                                                                                                                                                   | #264 (1d7bd10): Czat i Laboratorium kierują do „Logowanie i nowe konto” | ✅ |
 | F3  | ⚠️    | stany bez testu (`bez-sesji`, `email-wylaczony`, puste listy), telefon dla nowych widoków konta i podpowiedzi, werdykt ze stroną (▲/▼) tylko w vitest                                                                                                                         | #272: e2e werdyktu ▲/▼, `bez-sesji` w czacie i generatorze, puste listy konta, panel bez poczty (`email-wylaczony`), telefon 390 px dla konta i podpowiedzi; test w celu `web-ai-e2e-test` (G12p2)         | ⏳     |
 | F4  | ⚠️    | obrót monety: wyjątek od zasady 8 `spojnosc.md` bez zapisu; martwy kod kóz mimo decyzji „bez kóz”                                                                                                                                                                             | #266: usunięte GranRynku, KartyPodsumowania, KozaRezimu, Koza, WyscigKoz (testy i style); wyjątki ruchu (moneta, lina, szkielet) w zasadzie 8 i test spójności                                             | ⏳     |
 | D1  | 🔁    | dowody G6p2, G12p, G12p2, G12p3 sprzed #247–#256 (bramki zielone na `e7069ad`, przebieg 48202966688); G10p sprzed promptów v3                                                                                                                                                 | `gate_pass.py` na aktualnym `main` po naprawach, opisy zmian asercji w raportach                                                                                                                           | ⬜     |
-| D2  | ⚠️    | `stan-pracy.md` nieaktualny (kolejność do E12b, Resend odłożony, brak #254–#258); `start-nowej-rozmowy.md`, README (rozszerzenie „trwa” i „zakończone”), `fundamenty.md` 0.3/0.4, `praca/README.md`, `metody.md` (werdykt, prompty v3), `design-system.md:85`, `testy.md:142` | PR dokumentacji                                                                                                                                                                                            | ⬜     |
+| D2  | ⚠️    | `stan-pracy.md` nieaktualny (kolejność do E12b, Resend odłożony, brak #254–#258); `start-nowej-rozmowy.md`, README (rozszerzenie „trwa” i „zakończone”), `fundamenty.md` 0.3/0.4, `praca/README.md`, `metody.md` (werdykt, prompty v3), `design-system.md:85`, `testy.md:142` | ten PR: `stan-pracy.md`, `start-nowej-rozmowy.md`, README i README.pl, `praca/README.md`, `metody.md`, `design-system.md`, `testy.md` | ✅ |
 | D3  | ⚠️    | recenzje: R9–R11 (werdykt-czat) i D5 (diagnostyka) bez zgłoszeń `tech-debt`                                                                                                                                                                                                   | zgłoszenia `tech-debt` #267 (R9), #268 (R10), #269 (R11), #270 (D5)                                                                                                                                        | ✅     |
 | D4  | ✅    | `CLAUDE.md` pkt 10: „wiersze 10–14”, tabela ma wiersze 10–15                                                                                                                                                                                                                  | bez zmiany: ustalenie błędne. Pkt 10 `CLAUDE.md` opisuje rozszerzenie 07.12.2026 (wiersze 10–14); wiersz 15 to frontend kinowy E12d z osobnej decyzji (ADR-0010), opisany w zasadach frontendu `CLAUDE.md` | ✅     |
-| G1  | ✅    | Dependabot: żaden otwarty PR nie spełnia reguły 14 dni (#240) na 09.12 rano; najwcześniej @types/react, @types/node, vitest (25.11, ok. 14:40 UTC 09.12), httpx 10.12, schemathesis 11.12, uvicorn 12.12, python digest 12.12, ccxt 14.12, uv 18.12                           | scalanie po terminie                                                                                                                                                                                       | ⏳     |
+| G1  | ✅    | Dependabot: żaden otwarty PR nie spełnia reguły 14 dni (#240) na 09.12 rano; najwcześniej @types/react, @types/node, vitest (25.11, ok. 14:40 UTC 09.12), httpx 10.12, schemathesis 11.12, uvicorn 12.12, python digest 12.12, ccxt 14.12, uv 18.12                           | #275: vitest, @types/react, @types/node (wydane 25.11) jednym PR-em zamiast #212, #215, #217; pozostałe po terminie w codziennym przeglądzie (#240) | ⏳ |
+| S1  | ❌    | `deploy-staging` 48509465418 (`main` 3fd485f, 10.12): „no space left on device” na serwerze staging; `deploy.sh` nigdy nie usuwał obrazów poprzednich wdrożeń | #274: `docker image prune --all --force` przed `pull` (tylko obrazy bez kontenerów; obrazy działającej wersji i wolumeny zostają) | ⏳ |
+| S2  | ❌    | Trivy HIGH na `main` (CVE-2026-136270, `libc6`/`libc-bin` deb13u5) w obrazie `web`: czerwone `ci-ok`, brak wdrożenia | #273 (8ec190e): `--only-upgrade libc6 libc-bin` do deb13u6 | ✅ |
+| S3  | ❌    | gitleaks w CI (pełna historia) skanuje wszystkie gałęzie; dwie gałęzie audytu z fikcyjnym sekretem testowym w historii czerwieniły każdy PR | właściciel usunął obie gałęzie 10.12; zmiany na czystych gałęziach (#262, #264); jednorazowy ponowny przebieg 9 zadań | ✅ |
 
 ## 2. Sprawdzone bez uwag (skrót)
 
@@ -55,27 +58,55 @@ i CSP staging (sprawdzone z internetu 09.12), wszystkie bramki zielone w CI na `
 
 ## 3. Koszt LLM
 
-`llm-eval` do 09.12 rano: 5 przebiegów (#1 0,4778, #2 0,4837, #3 0,5503 zaliczony,
-#4 0 bez klucza, #5 0,5738) = 2,0856 USD; staging najwyżej 0,90 USD (budżet dzienny 0,30 USD
-× 3 doby); łącznie ≤ ok. 2,99 USD z limitu 10 USD; kredyt u dostawcy 5 USD, zostaje co
-najmniej ok. 2,0 USD. Przebieg po #258 to ok. 0,6 USD.
+| pozycja                                                       | USD                  |
+| ------------------------------------------------------------- | -------------------- |
+| `llm-eval` przed audytem (przebiegi 1–3, 07–08.12)            | 1,5118               |
+| `llm-eval` 4 (09.12, bez klucza, bez wywołań)                 | 0                    |
+| `llm-eval` 5 (09.12, prompty v3, BŁĄD)                        | 0,5738               |
+| `llm-eval` 6 (10.12, po #258, BŁĄD tylko zbiór odłożony)      | 0,7126               |
+| **`llm-eval` razem**                                          | **2,7982**           |
+| staging: budżet dzienny 0,30 USD × 4 doby UTC (07–10.12)      | ≤ 1,20               |
+| **łącznie od 07.12.2026**                                     | **≤ ok. 4,00**       |
+
+W audycie przebiegi 5 i 6 kosztowały 1,2864 USD, a staging w czasie audytu najwyżej 0,60 USD.
+Limit to 10 USD łącznie (`CLAUDE.md`, tryb pkt 10), kredyty u dostawcy 5 USD bez
+doładowania, więc zostaje co najmniej ok. 1,0 USD kredytu. Do końca ścieżki pracy nie ma
+kolejnych przebiegów (decyzja właściciela 10.12.2026, L4).
 
 ## 4. Dla właściciela
 
-Pełna lista na końcu audytu. Już teraz (blokuje scalanie):
+Zrobione w czasie audytu: usunięcie dwóch gałęzi z fikcyjnym sekretem (S3, 10.12) oraz
+decyzje z 10.12.2026: „R6 nie ruszamy” (stare `idToken` znikają przy kolejnym logowaniu
+właściciela konta) i wariant a dla zbioru odłożonego generatora (L4).
 
-1. **Usunięcie dwóch gałęzi asystenta z fikcyjnym tokenem lub sekretem testowym w historii.**
-   Gitleaks w CI (`ci.yml`, zadanie 4, oraz bramka G1) skanuje wszystkie gałęzie, więc dopóki
-   gałęzie istnieją, każdy PR ma czerwone `gitleaks`. Asystent nie może ich usunąć: proxy sesji
-   odmawia, a force-push jest zablokowany. Wyjątek w `.gitleaks.toml` odpada, bo dodawałby
-   wyjątek w skanerze. Zmiany są już na czystych gałęziach (#262 zamiast #260, #264 zamiast
-   #261):
-   `cd ~/Documents/Millosz/crypto_app && git push origin --delete claude/audyt-rozszerzenia-link-adresu`
-   `cd ~/Documents/Millosz/crypto_app && git push origin --delete claude/audyt-rozszerzenia-prywatnosc`
-2. **R6 recenzji K5 (decyzja):** jednorazowe wyczyszczenie starych `idToken` Google na staging
-   (`UPDATE account SET "idToken" = NULL WHERE "idToken" IS NOT NULL`). Trwale usuwa dane, więc
-   asystent nie robi tego sam. Bez tego stare tokeny znikają przy najbliższym logowaniu
-   właściciela konta.
+Zostaje (konsola i sekret, więc robi to właściciel):
+
+1. **Usunięcie sekretu `ANTHROPIC_API_KEY` ze środowiska `staging` w GitHubie** (klucz
+   `goatcash-llm-eval` dla `llm-eval`; runbook `logowanie-i-ai-staging.md`, sekcja 6).
+   Serwer staging ma własny klucz w SOPS, więc to nie wyłącza AI na staging.
+
+   ```bash
+   cd ~/Documents/Millosz/crypto_app && gh secret list --env staging
+   ```
+
+   Oczekiwany wynik: lista nazw (bez wartości). Jeśli jest wśród nich `ANTHROPIC_API_KEY`:
+
+   ```bash
+   cd ~/Documents/Millosz/crypto_app && gh secret delete ANTHROPIC_API_KEY --env staging
+   ```
+
+   Oczekiwany wynik: `✓ Deleted secret ANTHROPIC_API_KEY from staging environment`.
+   **STOP: wklej mi wynik `gh secret list --env staging` po usunięciu.**
+
+2. **Unieważnienie klucza `goatcash-llm-eval` w konsoli Anthropic** (workspace
+   `goatcash-staging`, **API keys**, wiersz `goatcash-llm-eval`, menu **⋯**, **Delete**).
+   Nie ruszaj klucza serwera staging. Oczekiwany wynik: `goatcash-llm-eval` znika z listy.
+   **STOP: napisz „klucz usunięty”.**
+
+Ryzyko przyjęte bez zmian: alert moderate w `glob` ≤ 14.0.5 (GHSA-c6wh-w8c3-cv3g). Pakiet
+pochodzi tylko z narzędzia deweloperskiego `@stoplight/spectral-cli` (lint kontraktów
+w `packages/contracts`), nie trafia do obrazów i działa wyłącznie na plikach repozytorium.
+Poprawka przyjdzie razem z aktualizacją `spectral-cli` (Dependabot, reguła 14 dni).
 
 ## Załączniki (inwentaryzacja 09.12.2026, stan `e7069ad`)
 

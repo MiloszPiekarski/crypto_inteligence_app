@@ -4,6 +4,13 @@ Nowe widoki rozszerzenia 07.12.2026 (ADR-0009): „Dlaczego?” (SHAP) i ocena s
 Adwokat diabła) na stronie aktywa, czat z pytaniami o rynek, generator strategii
 w laboratorium oraz Konto (logowanie Google, wylogowanie, usunięcie konta).
 
+> **Stan (audyt końcowy 10.12.2026).** Zrzuty w tym katalogu pokazują panel E12c sprzed
+> sceny „Grań” (E12d, ADR-0010) i sprzed „Mojego konta” z 08.12.2026 (e-mail i hasło,
+> sesje, eksport danych, strona _Prywatność_). Aktualny wygląd tych widoków jest w zrzutach
+> sceny w `docs/praca/gui/kino/` (m.in. `konto-zalogowany.jpg`, `konto-dane.jpg`,
+> `czat-odpowiedz.jpg`, `generator-podglad.jpg`, wersje na telefon). Tutaj zostają jako
+> zapis etapu E12c.
+
 **Skąd są obrazy (decyzja asystenta, zgoda ogólna właściciela 07.12.2026).** Makiety E12a
 powstały w Figma Free na koncie właściciela; w rozszerzeniu asystent nie zakłada kont i nie
 loguje się do usług zewnętrznych, więc makiet wysokiej wierności nowych widoków nie

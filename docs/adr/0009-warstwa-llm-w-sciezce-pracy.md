@@ -440,6 +440,22 @@ właściciel doda klucz.
     progu, zostaje to jako ⚠️ z opisem, bez obniżania progu). `config/models.yaml` wraca do
     narratora 3, Adwokata 2 i czatu 3; jeden przebieg `llm-eval` po scaleniu, przy porażce
     znowu wersje z (35). Recenzja: `docs/recenzje/rozszerzenie-recenzja-czat-narzedzie.md`.
+  - **(37) Wynik ewaluacji po (36) i zbiór odłożony generatora (10.12.2026; decyzja
+    właściciela 10.12.2026, wariant a):** przebieg `llm-eval` 48491475931 z `main` (6a285e7,
+    PR #258), koszt 0,7126 USD, wynik BŁĄD tylko w jednym kryterium: zbiór odłożony
+    generatora 16/20 = 80% < 95% (zbiór główny 96,2%). Pozostałe kryteria spełnione:
+    0 naruszeń ścisłej kontroli we wszystkich rolach, udział tekstów modelu narrator 85%,
+    Adwokat 98%, czat 61% (v3 w (35): 53%), koszt ≤ 1 USD. Generator (v2) bez zmian od 08.12:
+    19/20, 16/20, 16/20 (łącznie 51/60 = 85%); błędy to odmowa `poza_tematem` zamiast szkicu
+    dla zdań bez aktywa, więc użytkownik widzi jawną odmowę. Decyzja: prompty narrator 3,
+    Adwokat 2, czat 3 zostają, bo nie oblały żadnego kryterium, a v2/1/2 ma gorszy udział
+    czatu i znane różnice walidatora. Powrót z (36) dotyczył porażki nowych promptów, a nie
+    generatora, którego (36) nie zmienia: „jeśli następny przebieg też będzie poniżej progu,
+    zostaje to jako ⚠️ z opisem, bez obniżania progu”. G10p ⚠️ w `testy.md` (sekcja 3a)
+    i w roadmapie, `G10p.passed.json` z 08.12 nieodświeżany, bez kolejnych płatnych
+    przebiegów i bez strojenia promptu pod zbiór odłożony. Poprawa generatora (zdania bez
+    aktywa, większy niezależny zbiór) należy do ścieżki produktu. Koszt `llm-eval` łącznie
+    2,7982 USD (6 przebiegów), ze stagingiem najwyżej ok. 4,00 USD z limitu 10 USD.
 
 ## Rozważane alternatywy
 
