@@ -109,6 +109,8 @@ export const WIDOKI: Record<string, Widok> = {
   // E12c: strony konta i czatu (stan bez sesji; stany zalogowane w e2e/ai.spec.ts)
   "konto/page.tsx": { adres: "/konto", scenariusze: ["dane"] },
   "zapytaj/page.tsx": { adres: "/zapytaj", scenariusze: ["dane"] },
+  // audyt końcowy rozszerzenia (K1): polityka prywatności, zakładka na tle Konta
+  "prywatnosc/page.tsx": { adres: "/prywatnosc", scenariusze: ["dane"] },
   // drugi audyt E12b, U9: strona błędu aplikacji i stan ładowania w tych samych kontrolach
   "error.tsx": { adres: "/?intro=0", scenariusze: ["awaria-widoku"] },
   "loading.tsx": {
@@ -364,7 +366,7 @@ export const OIDC = "http://127.0.0.1:4020";
 export const BEZ_LOGOWANIA = "http://127.0.0.1:3211";
 /** Panel z logowaniem Google bez poczty (rejestracja e-mailem wyłączona). */
 export const BEZ_POCZTY = "http://127.0.0.1:3212";
-export type Osoba = { sub: string; email: string; name: string };
+export type Osoba = { sub: string; email: string; name: string; picture?: string };
 export const KOZA: Osoba = { sub: "1001", email: "koza.testowa@example.com", name: "Koza Testowa" };
 
 /** Kliknięcie „Zaloguj przez Google” na /konto i powrót z atrapy OIDC (pełne wczytanie strony

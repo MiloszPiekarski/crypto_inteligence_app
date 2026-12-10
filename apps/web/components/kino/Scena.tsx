@@ -1032,7 +1032,13 @@ export function Scena({
         <div id="kino-tresc" className="kino-widoki" ref={widok}>
           {children}
         </div>
-        <div className="kino-stopka">{stopka}</div>
+        <div className="kino-stopka">
+          {stopka}
+          {/* polityka prywatności: zakładka na tle Konta (audyt końcowy rozszerzenia, K1) */}
+          <p className="kino-stopka__odnosniki drugorzedny">
+            <Link href="/prywatnosc">Polityka prywatności</Link>
+          </p>
+        </div>
       </div>
     </Kontekst.Provider>
   );

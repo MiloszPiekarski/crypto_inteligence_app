@@ -4,7 +4,7 @@
 // tylko dla godzin świec z atrapy), przesunięte w czasie tak, żeby ostatnia
 // ocena była z bieżącej godziny (panel pokazuje ocenę starszą niż 2 h jako nieaktualną).
 // Scenariusz (stan widoku) ustawia test: POST /__scenariusz {"nazwa": "..."}.
-import { createPublicKey, verify } from "node:crypto";
+import { createPublicKey, randomUUID, verify } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
@@ -320,6 +320,29 @@ let dokumentJwks = null;
 const ZAPIS_JWT =
   process.env.ATRAPA_ZAPIS_JWT ?? path.join(import.meta.dirname, ".out", "zgodnosc-jwt.json");
 const usuniete = new Set();
+// zapisy kont w pamięci (jak API: lista obserwowanych zastępowana w całości, strategie
+// dopisywane); konto bez zapisu widzi dane z plików
+const obserwowaneKont = new Map();
+const strategieKont = new Map();
+
+function zapiszObserwowane(sub, cialo) {
+  const lista = cialo?.assets;
+  if (!Array.isArray(lista) || lista.length > 20 || lista.some((id) => !SYMBOL[id]))
+    return problem(422, "assets: nieznane aktywo albo więcej niż 20 pozycji");
+  obserwowaneKont.set(sub, [...new Set(lista)]);
+  return { status: 200, cialo: { assets: obserwowaneKont.get(sub) } };
+}
+
+function zapiszStrategie(sub, cialo) {
+  const { name, strategy, costs } = cialo ?? {};
+  if (typeof name !== "string" || name.length < 1 || name.length > 80)
+    return problem(422, "name: od 1 do 80 znaków");
+  if (typeof strategy?.type !== "string" || typeof costs !== "object" || costs === null)
+    return problem(422, "strategy: niepoprawna konfiguracja");
+  const zapis = { id: randomUUID(), name, strategy, costs, created_at: new Date().toISOString() };
+  strategieKont.set(sub, [...(strategieKont.get(sub) ?? []), zapis]);
+  return { status: 201, cialo: zapis };
+}
 
 async function kluczPubliczny(kid) {
   if (!klucze.has(kid)) {
@@ -387,10 +410,16 @@ async function trasaKonta(metoda, s, cialo, naglowki) {
   const c = await sprawdzToken(naglowki.authorization);
   if (!c) return BEZ_TOKENA;
   if (s === "/v1/me" && metoda === "GET") return { status: 200, cialo: plik("me") };
-  if (s === "/v1/me/watchlist" && metoda === "GET")
-    return { status: 200, cialo: plik("watchlist") };
-  if (s === "/v1/me/strategies" && metoda === "GET")
-    return { status: 200, cialo: plik("strategies") };
+  if (s === "/v1/me/watchlist" && metoda === "GET") {
+    const zapis = obserwowaneKont.get(c.sub);
+    return { status: 200, cialo: zapis ? { assets: zapis } : plik("watchlist") };
+  }
+  if (s === "/v1/me/watchlist" && metoda === "PUT") return zapiszObserwowane(c.sub, cialo);
+  if (s === "/v1/me/strategies" && metoda === "GET") {
+    const baza = plik("strategies");
+    return { status: 200, cialo: { items: [...baza.items, ...(strategieKont.get(c.sub) ?? [])] } };
+  }
+  if (s === "/v1/me/strategies" && metoda === "POST") return zapiszStrategie(c.sub, cialo);
   if (s === "/v1/me" && metoda === "DELETE") {
     // jak API (`account.delete_me`): sesja utworzona najwyżej 24 h temu (claim `sat`)
     const teraz = Date.now() / 1000 + (scenariusz === "konto-niesweze" ? 25 * 3600 : 0);
