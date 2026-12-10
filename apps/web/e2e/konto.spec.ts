@@ -5,6 +5,8 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Browser, Page, Request } from "@playwright/test";
 import {
   ATRAPA,
+  BTC,
+  ETH,
   expect,
   gotowyWidok,
   kliknijGoogle,
@@ -615,6 +617,62 @@ test("dane konta: obserwowane i strategie z API, kopia JSON bez tokenów", async
   // bez sesji: 401
   await page.getByRole("button", { name: "Wyloguj" }).click();
   expect((await page.request.get("/konto/eksport")).status()).toBe(401);
+});
+
+test("obserwowanie aktywa i zapis strategii trafiają do „Moje konto” (F1)", async ({ page }) => {
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  await zarejestrujIPotwierdz(page, kto);
+  // konto bez zapisu widzi listę z atrapy (BTC i ETH): BTC jest już obserwowane
+  await page.goto(`/aktywa/${BTC}`);
+  const obserwowanie = page.getByTestId("obserwowanie");
+  await obserwowanie.getByRole("button", { name: "Usuń z obserwowanych" }).click();
+  await expect(obserwowanie.locator('[data-stan="ok"]')).toContainText("Usunięte z obserwowanych");
+  await page.goto("/konto?sekcja=dane");
+  await expect(page.getByTestId("obserwowane")).not.toContainText("BTC (Bitcoin)");
+  await expect(page.getByTestId("obserwowane")).toContainText("ETH");
+  await page.goto(`/aktywa/${BTC}`);
+  await obserwowanie.getByRole("button", { name: "Dodaj do obserwowanych" }).click();
+  await expect(obserwowanie.locator('[data-stan="ok"]')).toContainText("Dodane do obserwowanych");
+  const zapisy = (await zadaniaApi()).filter(
+    (z) => z.sciezka === "/v1/me/watchlist" && z.metoda === "PUT",
+  );
+  expect(zapisy.map((z) => z.cialo)).toEqual([{ assets: [ETH] }, { assets: [ETH, BTC] }]);
+  await page.goto("/konto?sekcja=dane");
+  await expect(page.getByTestId("obserwowane")).toContainText("BTC (Bitcoin)");
+
+  // Laboratorium: zapis pojawia się dopiero przy wyniku testu
+  await page.goto("/laboratorium");
+  await expect(page.getByTestId("zapis-strategii")).toHaveCount(0);
+  await page.getByLabel("Przecięcie EMA").check();
+  await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  await expect(page.getByTestId("wyniki-testu")).toBeVisible();
+  const zapis = page.getByTestId("zapis-strategii");
+  await zapis.getByLabel("Nazwa strategii").fill("Moja EMA z laboratorium");
+  await zapis.getByRole("button", { name: "Zapisz strategię na koncie" }).click();
+  await expect(zapis.locator('[data-stan="ok"]')).toContainText("Strategia zapisana");
+  const wyslane = (await zadaniaApi()).filter(
+    (z) => z.sciezka === "/v1/me/strategies" && z.metoda === "POST",
+  );
+  expect(wyslane).toHaveLength(1);
+  expect(wyslane[0]?.cialo).toMatchObject({
+    name: "Moja EMA z laboratorium",
+    strategy: { type: "ema_cross" },
+    costs: {},
+  });
+  await page.goto("/konto?sekcja=dane");
+  await expect(page.getByTestId("strategie")).toContainText("Moja EMA z laboratorium");
+  await expect(page.getByTestId("strategie")).toContainText("Przecięcie EMA");
+});
+
+test("Laboratorium bez logowania: zapis strategii po zalogowaniu", async ({ page }) => {
+  await gosc(page, nowy().ip);
+  await page.goto("/laboratorium");
+  await page.getByLabel("Przecięcie EMA").check();
+  await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  await expect(page.getByTestId("wyniki-testu")).toBeVisible();
+  await expect(page.locator('[data-stan="zapis-niezalogowany"]')).toBeVisible();
+  await expect(page.getByTestId("zapis-strategii")).toHaveCount(0);
 });
 
 test("limit prób logowania: po 10 pomyłkach na adres kolejna próba czeka", async ({ page }) => {

@@ -6,6 +6,13 @@ export const MAKS_DNI = 1096;
 const DZIEN_MS = 24 * 3_600_000;
 
 export type Strategia = "buy_and_hold" | "ema_cross" | "assessment_threshold";
+
+/** Nazwy typów strategii dla użytkownika (generator, zapis na koncie, „Moje konto”). */
+export const NAZWA_STRATEGII: Record<BacktestRequest["strategy"]["type"], string> = {
+  buy_and_hold: "Kup i trzymaj",
+  ema_cross: "Przecięcie EMA",
+  assessment_threshold: "Sygnał oceny łącznej",
+};
 export type Pola = {
   aktywo: string;
   od: string;
