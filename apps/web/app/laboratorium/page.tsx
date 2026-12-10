@@ -70,6 +70,7 @@ export default async function StolReliefowyStrona() {
           poczatkowe={domyslne(btc.id, teraz)}
           teren={teren}
           czasDanych={czasDanych}
+          konto={!dostepne ? null : uzytkownik === null ? "niezalogowany" : "zalogowany"}
         />
       )}
       <section
