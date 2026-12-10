@@ -113,7 +113,7 @@ functional:
     gate: G6
     track: praca
     work_gate: G6p2
-    work_target: logowanie tylko przez Google OAuth (rozszerzenie 07.12.2026, ADR-0004 „Zmiany”); 100% testów JWT z ADR-0004 odrzuconych (6 przypadków), 0 IDOR na 100% endpointów z danymi użytkownika, usunięcie konta usuwa 100% danych, Playwright logowania z atrapą OIDC zielony
+    work_target: logowanie przez Google OAuth (rozszerzenie 07.12.2026) oraz e-mailem i hasłem z pocztą Resend (08.12.2026, ADR-0004 i ADR-0008 „Zmiany”); 100% testów JWT z ADR-0004 odrzuconych (6 przypadków), 0 IDOR na 100% endpointów z danymi użytkownika, usunięcie konta usuwa 100% danych, Playwright logowania z atrapą OIDC i „Moje konto” z atrapą poczty zielony
     source: roadmapa
   - id: F-11
     stage: E6
