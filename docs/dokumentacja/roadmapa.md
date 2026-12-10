@@ -591,7 +591,7 @@ pracy limiter w pamięci panelu, ADR-0004 „Zmiany” pkt 4). Testy: Playwright
 z atrapą poczty w `auth-e2e-test` (G6p2) i w `web-ai-e2e-test` (G12p2: teksty widoków
 i wiadomości, axe). Status: ✅ PR #252 scalony (`462578d`), G6p2 i G12p2 zielone na `main` (przebieg
 48129117242, dowody `docs/gates/G6p2.passed.json` i `G12p2.passed.json`), wdrożone na staging
-(`deploy-staging` 48129117191); poczta włącza się po kroku właściciela (runbook, sekcja 7).
+(`deploy-staging` 48129117191); poczta włącza się po kroku właściciela (runbook, sekcja 7). Dowody G6p2, G12p, G12p2 i G12p3 odświeżone po audycie końcowym 10.12.2026 (przebieg 48584277037 na `9d48192`).
 
 ### Zakres prac
 
@@ -1675,7 +1675,7 @@ PWA, tryb jasny, testy w Firefox, WebKit i mobile, Lighthouse, sesje z użytkown
 **Status:** ✅ G12p2 zaliczona 07.12.2026 (dowód `docs/gates/G12p2.passed.json`, przebieg
 `ci.yml` 47782906740 na `main` `2009406`; raport `docs/gates/G12p2.md`). PR-y: panel #232
 (`2009406`), wdrożenie z wyłączonym AI i logowaniem #233; włączenie po kluczach właściciela
-według `docs/runbooks/logowanie-i-ai-staging.md`.
+według `docs/runbooks/logowanie-i-ai-staging.md`. Dowody G6p2, G12p, G12p2 i G12p3 odświeżone po audycie końcowym 10.12.2026 (przebieg 48584277037 na `9d48192`).
 
 #### Frontend kinowy 07.12.2026: E12d (bramka G12p3)
 
