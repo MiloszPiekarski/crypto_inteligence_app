@@ -40,14 +40,14 @@ export default async function ZapytajKino() {
           <div className="stan stan--pusty" data-stan="logowanie-wylaczone">
             <p>
               Czat wymaga konta, a logowanie jest wyłączone na tym serwerze (brak konfiguracji
-              klienta Google).
+              klienta Google i poczty).
             </p>
           </div>
         ) : uzytkownik === null ? (
           <div className="stan stan--pusty" data-stan="niezalogowany">
             <p>
               Czat jest dostępny po zalogowaniu (limit pytań liczony na konto).{" "}
-              <Link href="/konto">Logowanie przez Google</Link>
+              <Link href="/konto">Logowanie i nowe konto</Link>
             </p>
           </div>
         ) : (

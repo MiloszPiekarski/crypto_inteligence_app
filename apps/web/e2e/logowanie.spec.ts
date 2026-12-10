@@ -1,6 +1,8 @@
 import {
   BEZ_LOGOWANIA,
   expect,
+  gotowyWidok,
+  KOZA,
   OIDC,
   otworzLaboratorium,
   scenariusz,
@@ -8,6 +10,8 @@ import {
   zadaniaApi,
   zaloguj,
 } from "./pomoc";
+
+const PANEL = "http://127.0.0.1:3210";
 
 // G6p2 `auth-e2e` (F-10): logowanie przez dostawcę OIDC (atrapa „Google” na 127.0.0.1:4020,
 // ten sam przepływ Better Auth co z Google: authorize, PKCE, token, userinfo, sesja w
@@ -168,4 +172,67 @@ test("CSP: form-action tylko własny adres, Google i atrapa OIDC (testy)", async
     .map((d) => d.trim())
     .find((d) => d.startsWith("form-action"));
   expect(formAction).toBe(`form-action 'self' https://accounts.google.com ${OIDC}`);
+});
+
+// Audyt końcowy rozszerzenia 09.12.2026 (K3, STRIDE „Przejęcie sesji”): wylogowanie kończy
+// sesję w bazie, więc skopiowane wcześniej ciasteczko nie działa w innej przeglądarce
+test("wylogowanie unieważnia sesję: skopiowane ciasteczko w innej przeglądarce to gość", async ({
+  page,
+  context,
+  browser,
+}) => {
+  await zaloguj(page);
+  const ciastka = (await context.cookies()).filter((c) => c.name.includes("session"));
+  expect(ciastka.length).toBeGreaterThan(0);
+  const wInnej = async (): Promise<string | null> => {
+    const obca = await browser.newContext();
+    await obca.addCookies(ciastka);
+    const druga = await obca.newPage();
+    await druga.goto(`${PANEL}/konto`);
+    await gotowyWidok(druga);
+    const stan = await druga
+      .locator('[data-stan="zalogowany"], [data-stan="gosc"]')
+      .first()
+      .getAttribute("data-stan");
+    await obca.close();
+    return stan;
+  };
+  // kontrola testu: przed wylogowaniem to samo ciasteczko daje sesję
+  expect(await wInnej()).toBe("zalogowany");
+  await page.getByRole("button", { name: "Wyloguj" }).click();
+  await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
+  expect(await wInnej()).toBe("gosc");
+});
+
+// K3, STRIDE „Manipulacja przepływem OAuth”: powrót od dostawcy z podmienionym `state` nie
+// tworzy sesji i kończy się komunikatem na Koncie (nie na zamkniętej trasie `/api/auth/error`)
+test("podmieniony state w powrocie od dostawcy OIDC: bez sesji, komunikat na Koncie", async ({
+  page,
+  context,
+}) => {
+  const odp = await fetch(`${OIDC}/__uzytkownik`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(KOZA),
+  });
+  expect(odp.status).toBe(200);
+  // przeglądarka nie przechwytuje żądań po przekierowaniu, więc `state` jest podmieniany
+  // w drodze do dostawcy: atrapa OIDC odsyła go niezmieniony do `/callback/google`
+  let podmieniony = false;
+  await page.route(`${OIDC}/authorize**`, async (route) => {
+    const adres = new URL(route.request().url());
+    expect(adres.searchParams.get("state")).toBeTruthy();
+    adres.searchParams.set("state", "podmieniony-state-napastnika");
+    podmieniony = true;
+    await route.continue({ url: adres.toString() });
+  });
+  await page.goto("/konto");
+  await page.getByRole("button", { name: "Zaloguj przez Google" }).click();
+  await expect(page).toHaveURL(/\/konto\?blad=logowanie/, { timeout: 20_000 });
+  expect(podmieniony).toBe(true);
+  await gotowyWidok(page);
+  await expect(page.locator('[data-stan="blad"]')).toContainText("Logowanie się nie udało");
+  await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
+  const sesja = (await context.cookies()).filter((c) => c.name.endsWith("session_token"));
+  expect(sesja).toEqual([]);
 });

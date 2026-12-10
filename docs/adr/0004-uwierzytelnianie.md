@@ -78,7 +78,9 @@ trafi na produkcję.
   6. Zapisy konta mają własny limit `account` (300/h na użytkownika, 600/h na IP, 2400/h na
      /48); czat 20 i generator 10 zapytań **dziennie** na użytkownika (ADR-0009 pkt 11).
      Limity backtestu i konta przy awarii Valkey przepuszczają (fail open), czatu
-     i generatora blokują (fail closed: koszt).
+     i generatora blokują (fail closed: koszt). Fail open dla konta: zapisy nie mają kosztu
+     zewnętrznego, a ich objętość ogranicza twardy limit na konto (20 obserwowanych, 50
+     strategii); test `test_account_writes_fail_open_without_valkey` (audyt końcowy, K3).
 
 - **08.12.2026 („Moje konto” i rejestracja e-mailem, prośba właściciela po sprawdzeniu
   staging; wybór właściciela: Resend na darmowym planie; szczegóły decyzja asystenta, zgoda

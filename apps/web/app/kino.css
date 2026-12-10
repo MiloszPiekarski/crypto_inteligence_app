@@ -956,7 +956,14 @@ body:has(> main .kino) > .baner-porady {
 
 .kino-stopka .stopka {
   border-top: 1px solid var(--kino-krawedz);
+}
+.kino-stopka .stopka,
+.kino-stopka__odnosniki {
   background: rgba(4, 6, 11, 0.82);
+}
+.kino-stopka__odnosniki {
+  margin: 0;
+  padding: 0 clamp(16px, 3vw, 40px) 16px;
 }
 :where(body:has(> main .kino)) > .baner-porady .ramka,
 .kino-stopka .ramka {

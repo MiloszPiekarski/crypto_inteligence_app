@@ -2,7 +2,7 @@
 import { betterAuth } from "better-auth";
 import { makeSignature } from "better-auth/crypto";
 import { expect, it } from "vitest";
-import { opcje } from "@/lib/auth";
+import { opcje, sprzatnij, usunLinkiKonta } from "@/lib/auth";
 
 /** G6p2: konto bazy panelu `goatcash_panel` (ensure-writer-role.sh panel) wystarcza Better Auth.
  * Uruchamia go `scripts/auth_schema_drift.py` z adresem Postgresa tym kontem
@@ -12,7 +12,8 @@ import { opcje } from "@/lib/auth";
  * i użytkownika), sesja (zapis, odczyt, przedłużenie, usunięcie), klucz JWKS (pierwszy zapis
  * przy podpisie JWT dla API), a od 08.12.2026 „Moje konto”: hasło (konto `credential`:
  * zapis, zmiana), token nowego hasła (weryfikacja: zapis i zużycie), potwierdzenie adresu,
- * wylogowanie pozostałych sesji i odłączenie Google (usunięcie wiersza konta). Ograniczenie (recenzja wdrożenia logowania, R9): kroki idą przez
+ * wylogowanie pozostałych sesji, odłączenie Google (usunięcie wiersza konta) i usunięcie linków
+ * nowego hasła przy usuwaniu konta (K4). Ograniczenie (recenzja wdrożenia logowania, R9): kroki idą przez
  * `internalAdapter`, nie przez prawdziwą trasę `/callback/google` (ta wymaga Google albo atrapy
  * OIDC; tę ścieżkę sprawdza Playwright `auth-e2e-test` na koncie właściciela bazy). Uprawnienia
  * konta są na całych tabelach, więc trasa nie potrzebuje innych praw niż te same operacje. */
@@ -93,10 +94,57 @@ it.skipIf(!url)("Better Auth działa kontem goatcash_panel", async () => {
     expiresAt: new Date(Date.now() + 3_600_000),
   });
   expect(await a.consumeVerificationValue(`reset-password:${id}`)).toBeTruthy();
+  // usunięcie konta kasuje jego niezużyte linki nowego hasła (K4, `usunKonto`)
+  await a.createVerificationValue({
+    identifier: `reset-password:${id}-2`,
+    value: user.id,
+    expiresAt: new Date(Date.now() + 3_600_000),
+  });
+  await a.createVerificationValue({
+    identifier: `reset-password:${id}-obcy`,
+    value: `${user.id}-obcy`,
+    expiresAt: new Date(Date.now() + 3_600_000),
+  });
+  await usunLinkiKonta(ctx, user.id);
+  expect(await a.findVerificationValue(`reset-password:${id}-2`)).toBeNull();
+  // cudzy link zostaje (recenzja K4, R6)
+  expect((await a.findVerificationValue(`reset-password:${id}-obcy`))?.value).toBe(
+    `${user.id}-obcy`,
+  );
+  await a.deleteVerificationByIdentifier(`reset-password:${id}-obcy`);
   await a.updateUser(user.id, { emailVerified: true, email: `nowy-${id}@example.test` });
   await a.createSession(user.id);
   await a.deleteUserSessions(user.id);
   expect(await a.listSessions(user.id)).toHaveLength(0);
+  // sprzątanie przy nowej sesji (audyt K5): wygasła sesja i wygasły link znikają (operator
+  // `lt` na `timestamptz`), ważny link zostaje, idToken wyczyszczony; idToken wpisany z
+  // pominięciem haków (hak `account.update.before` sam by go wyzerował; recenzja K5, R1)
+  const wygasla = await a.createSession(user.id);
+  await a.updateSession(wygasla.token, { expiresAt: new Date(Date.now() - 60_000) });
+  await a.createVerificationValue({
+    identifier: `stary-${id}`,
+    value: "x",
+    expiresAt: new Date(Date.now() - 60_000),
+  });
+  await a.createVerificationValue({
+    identifier: `wazny-${id}`,
+    value: "y",
+    expiresAt: new Date(Date.now() + 600_000),
+  });
+  await ctx.adapter.update({
+    model: "account",
+    where: [{ field: "id", value: account.id }],
+    update: { idToken: "jwt" },
+  });
+  expect((await a.findAccounts(user.id)).find((k) => k.id === account.id)?.idToken).toBe("jwt");
+  await sprzatnij(ctx.adapter, user.id, new Date());
+  expect(await a.findSession(wygasla.token)).toBeNull();
+  const linki = await ctx.adapter.findMany<{ identifier: string }>({
+    model: "verification",
+    where: [{ field: "identifier", operator: "in", value: [`stary-${id}`, `wazny-${id}`] }],
+  });
+  expect(linki.map((l) => l.identifier)).toEqual([`wazny-${id}`]);
+  expect((await a.findAccounts(user.id)).every((k) => !k.idToken)).toBe(true);
   await a.deleteAccount(account.id);
   expect((await a.findAccounts(user.id)).map((k) => k.id)).toEqual([haslo.id]);
   await (o.database as { end: () => Promise<void> }).end();
