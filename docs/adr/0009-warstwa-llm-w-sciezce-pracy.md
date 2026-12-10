@@ -490,6 +490,15 @@ właściciel doda klucz.
     testy ataków czatu i generatora sprawdzają, że odrzuca je kontrola wycieku. Recenzja:
     `docs/recenzje/czat-kontrola-wycieku.md`. Jeden przebieg `llm-eval` po scaleniu (ok.
     0,71 USD, łącznie ok. 4,7 USD z limitu 10 USD).
+    **Wynik (PR #279, przebieg 48647457733 na `5ed942c`, 0,6951 USD):** czat 85% tekstów
+    modelu (było 61%), Narrator 95% (było 85%), Adwokat 97%, 0 odrzuceń za wyciek; pytania
+    „dlaczego” o ruch ceny dostały odpowiedź modelu. Kryteria niespełnione: generator 94,9%
+    i 90,0% < 95% (prompt bez zmian, zmienność modelu) i 1 naruszenie ścisłej kontroli
+    w narracji (10,95% zapisane jako 10,9%: walidator platformy przyjmuje przy dokładnej
+    połowie oba zapisy, ścisła kontrola nie). G10p zostaje ⚠️ jak w (37). Ten przebieg
+    odstępuje od „bez kolejnych płatnych przebiegów” z (37), bo zmiana treści promptów
+    wymaga ewaluacji; koszt `llm-eval` łącznie 3,4933 USD, ze stagingiem najwyżej ok.
+    4,69 USD.
 
 ## Rozważane alternatywy
 
