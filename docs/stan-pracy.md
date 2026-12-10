@@ -15,7 +15,7 @@ Macierz, ustalenia (L, K, F, D, G, S), PR-y, koszt, werdykt i scenariusz pokazu:
 
 - **Scalone (squash, 09–10.12.2026):** #257 (powrót promptów), #258 (czat `tool_choice: any`,
   prompty 3/2/3, walidator), #259 (macierz), #262 (K2), #263 (K3, K4), #264 (K1, F2, K5),
-  #265 (F1), #266 (F4), #271 (K6, K7), #272 (F3), #273 (CVE w `libc6`), #274 (dysk staging,
+  #265 (F1), #266 (F4), #271 (K6, K7), #272 (F3, F6: axe w `ai.spec.ts` po animacjach), #273 (CVE w `libc6`), #274 (dysk staging,
   limit testów 45 min), #276 (F5: telefon, tabela SHAP) i ten PR dokumentacji (L3, L4, D1,
   D2). Zależności (G1): właściciel scalił 10.12 #217, #215 i #221; mój zdublowany #275
   zamknięty; vitest 5.1.2 czeka w #212. Zgłoszenia `tech-debt`
@@ -23,6 +23,11 @@ Macierz, ustalenia (L, K, F, D, G, S), PR-y, koszt, werdykt i scenariusz pokazu:
 - **G10p:** `llm-eval` 48491475931 (10.12, 0,7126 USD): wszystko spełnione poza zbiorem
   odłożonym generatora (16/20 < 95%). Decyzja właściciela 10.12.2026 (wariant a): znane
   ograniczenie, ✅ z ⚠️ w `testy.md` i roadmapie, ADR-0009 (37), bez kolejnych przebiegów.
+- **Dowody i staging (D1, 10.12.2026):** G6p2, G12p, G12p2, G12p3 odświeżone na `main`
+  `9d48192` (przebieg `ci.yml` 48584277037, próba 2: w próbie 1 GHCR 503 i serwer narzędzi
+  504, S5); staging wdrożony z `9d48192` (`deploy-staging` 48584276892). Scenariusz pokazu
+  na 5 minut sprawdzony na staging (sekcja 6 pliku audytu; kroki z logowaniem robi
+  właściciel). Werdykt: sekcja 7.
 - **R6 (czyszczenie starych `idToken`):** decyzja właściciela 10.12.2026 „nie ruszamy”.
 - **Koszt LLM od 07.12.2026:** `llm-eval` 2,7982 USD i staging najwyżej 1,20 USD, łącznie
   najwyżej ok. 4,00 USD z limitu 10 USD.
