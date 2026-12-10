@@ -1,3 +1,9 @@
+:root {
+  /* wysokość głównych wykresów (cena, kapitał, kalibracja, Brier; poprawki interfejsu
+     10.12.2026, punkt 4): rośnie z oknem, bez przewijania wykresu na telefonie */
+  --wykres-wysokosc: clamp(320px, 55vh, 720px);
+}
+
 /* Nagłówek, baner, stopka */
 .naglowek {
   border-bottom: 1px solid var(--kolor-obramowanie);

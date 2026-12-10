@@ -32,8 +32,6 @@
   --rodzina: Inter, system-ui, sans-serif;
   --rodzina-mono: "JetBrains Mono", ui-monospace, monospace;
   --rozmiar-xs: 12px;
-  /* wysokość głównych wykresów (cena, kapitał, kalibracja, Brier) */
-  --wykres-wysokosc: clamp(320px, 55vh, 720px);
   --rozmiar-sm: 14px;
   --rozmiar-md: 16px;
   --rozmiar-lg: 20px;
