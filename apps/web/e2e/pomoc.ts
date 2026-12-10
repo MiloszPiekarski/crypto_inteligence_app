@@ -364,6 +364,8 @@ export async function naMiejscu(page: Page, adres: RegExp, h1: string | RegExp):
 
 export const OIDC = "http://127.0.0.1:4020";
 export const BEZ_LOGOWANIA = "http://127.0.0.1:3211";
+/** Panel z logowaniem Google bez poczty (rejestracja e-mailem wyłączona). */
+export const BEZ_POCZTY = "http://127.0.0.1:3212";
 export type Osoba = { sub: string; email: string; name: string; picture?: string };
 export const KOZA: Osoba = { sub: "1001", email: "koza.testowa@example.com", name: "Koza Testowa" };
 

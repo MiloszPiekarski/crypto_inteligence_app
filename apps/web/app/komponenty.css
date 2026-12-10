@@ -372,6 +372,44 @@ tbody tr:hover {
   border-top-style: dashed;
 }
 
+/* „Dlaczego?” (SHAP): opisy cech i nagłówki zawijają się (globalnie `th` ma `nowrap`, a opisy
+   mają do ok. 60 znaków, więc na telefonie poszerzały stronę); słupek udziału ma kolor kierunku,
+   a liczba obok niego ma znak ▲/▼ (zasada 4 spójności). Bez animacji (zasada 8). */
+.shap {
+  width: 100%;
+}
+.shap th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.shap__udzial {
+  white-space: nowrap;
+}
+/* słupek nad liczbą, nie obok: kolumna udziału ma szerokość liczby (telefon 390 px) */
+.shap__slupek {
+  display: block;
+  width: 56px;
+  height: 8px;
+  margin-bottom: 4px;
+  overflow: hidden;
+  border: 1px solid var(--kolor-obramowanie-kontrolki);
+  border-radius: 4px;
+  background: var(--kolor-tlo);
+}
+.shap__wypelnienie {
+  display: block;
+  height: 100%;
+}
+.shap__slupek--wzrost .shap__wypelnienie {
+  background: var(--kolor-wzrost);
+}
+.shap__slupek--spadek .shap__wypelnienie {
+  background: var(--kolor-spadek);
+}
+.shap__slupek--neutralny .shap__wypelnienie {
+  background: var(--kolor-neutralny);
+}
+
 .pasek-szansy {
   position: relative;
   height: 12px;

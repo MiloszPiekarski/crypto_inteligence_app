@@ -93,7 +93,7 @@ EXTRA_PAIRS_TEXT = (
     ("ostrzezenie-tekst", "ostrzezenie-tlo"),
     ("tekst", "ostrzezenie-tlo"),
 )
-# E12b: scena (grań rynku, koza, moneta); te same progi. Tylko w grupie `color`.
+# E12b: scena (moneta, lina agentów); te same progi. Tylko w grupie `color`.
 SCENE_PAIRS_TEXT = (
     ("scena-tekst", "scena-tlo"),
     ("scena-tekst-drugorzedny", "scena-tlo"),

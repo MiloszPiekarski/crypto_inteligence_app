@@ -30,6 +30,24 @@ async function stan(page: Page, nazwa: string, zrzut: boolean | string[] = true)
   await expect(page.getByTestId("baner-porady")).toContainText(PORADA);
   await zapiszTekst(page, `ai-${nazwa}`);
   if (process.env.AI_AXE) {
+    // axe ma widzieć stan końcowy, jak w dostepnosc.spec.ts: animacja wejścia liny agentów
+    // (`lina-wejscie`, przezroczystość od 0, opóźnienie i · 60 ms) na wolnym runnerze macOS
+    // trwała jeszcze w chwili sprawdzenia i dawała `color-contrast` dla `.lina__podpis`
+    // (PR #251 i #272; audyt końcowy rozszerzenia, 10.12.2026)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            document
+              .getAnimations()
+              .filter(
+                (a) =>
+                  a.effect?.getComputedTiming().iterations !== Infinity &&
+                  a.playState !== "finished",
+              ).length,
+        ),
+      )
+      .toBe(0);
     const wynik = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
       .analyze();

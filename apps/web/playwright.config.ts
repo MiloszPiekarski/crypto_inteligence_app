@@ -3,6 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 3210;
 const PORT_BEZ_LOGOWANIA = 3211;
+const PORT_BEZ_POCZTY = 3212;
 const ATRAPA = 4010;
 const ATRAPA_OIDC = 4020;
 const PANEL = `http://127.0.0.1:${PORT}`;
@@ -87,6 +88,21 @@ export default defineConfig({
       command: "pnpm start",
       url: `http://127.0.0.1:${PORT_BEZ_LOGOWANIA}/`,
       env: { ...WSPOLNE, PORT: String(PORT_BEZ_LOGOWANIA) },
+      timeout: 60_000,
+      reuseExistingServer: !process.env.CI,
+    },
+    // ten sam build z logowaniem Google bez poczty: stan „rejestracja e-mailem wyłączona”
+    // (audyt końcowy 09.12.2026, F3)
+    {
+      command: "pnpm start",
+      url: `http://127.0.0.1:${PORT_BEZ_POCZTY}/`,
+      env: {
+        ...WSPOLNE,
+        PORT: String(PORT_BEZ_POCZTY),
+        BETTER_AUTH_URL: `http://127.0.0.1:${PORT_BEZ_POCZTY}`,
+        BETTER_AUTH_SECRET: SEKRET_TESTOWY,
+        GOATCASH_AUTH_TEST_OIDC: `http://127.0.0.1:${ATRAPA_OIDC}`,
+      },
       timeout: 60_000,
       reuseExistingServer: !process.env.CI,
     },

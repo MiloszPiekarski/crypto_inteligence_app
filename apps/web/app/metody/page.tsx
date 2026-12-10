@@ -5,7 +5,6 @@ import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { PrzyrzadStacji } from "@/components/kino/PrzyrzadStacji";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { WykresBriera, WykresKalibracji } from "@/components/WykresyMetod";
-import { zakresToru } from "@/components/WyscigKoz";
 import { pobierzAgentow, pobierzMetryki, pobierzPrzeglad } from "@/lib/api";
 import { AGENCI, agent, rezim } from "@/lib/etykiety";
 import { liczba, procent } from "@/lib/format";
@@ -19,6 +18,7 @@ import {
   type Zrodlo,
 } from "@/lib/metody";
 import { podsumowanie, wiersze as wierszePrzegladu } from "@/lib/przeglad";
+import { zakresToru } from "@/lib/przewaga";
 import { strefaZadania } from "@/lib/strefa-serwer";
 import type { AgentMetrics } from "@/lib/typy";
 
