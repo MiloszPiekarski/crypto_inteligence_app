@@ -14,10 +14,10 @@ narracji (404) i błąd w logu, nie błąd 500.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Sequence
 from datetime import datetime
 from functools import cache
-from typing import Any, Protocol, cast
+from typing import Protocol
 from uuid import UUID
 
 import pydantic
@@ -30,7 +30,15 @@ from goatcash.http_api.schemas import (
     NarrativeBlock,
     NarrativeContent,
 )
-from goatcash.llm.api import Narrated, StoredNarrative, Validator, due, universe_validator
+from goatcash.llm.api import (
+    Narrated,
+    StoredNarrative,
+    Validator,
+    due,
+    safe_log,
+    stored_problems,
+    universe_validator,
+)
 
 log = logging.getLogger("goatcash.http_api")
 
@@ -51,36 +59,10 @@ def validator() -> Validator:
     return universe_validator()
 
 
-def _texts(body: Any) -> Iterator[str]:
-    if isinstance(body, str):
-        yield body
-    elif isinstance(body, Mapping):
-        for k, v in cast("Mapping[str, Any]", body).items():
-            if k != "evidence":
-                yield from _texts(v)
-    elif isinstance(body, list):
-        for v in cast("list[Any]", body):
-            yield from _texts(v)
-
-
-def _refs(body: Any) -> Iterator[str]:
-    if isinstance(body, Mapping):
-        for k, v in cast("Mapping[str, Any]", body).items():
-            if k == "evidence" and isinstance(v, list):
-                yield from (str(x) for x in cast("list[Any]", v))
-            else:
-                yield from _refs(v)
-    elif isinstance(body, list):
-        for v in cast("list[Any]", body):
-            yield from _refs(v)
-
-
 def problems(asset: str, quote: str, row: StoredNarrative) -> list[str]:
-    """Naruszenia zapisanego tekstu (kontrola bez danych liczbowych i odnośniki)."""
-    out = [p for t in _texts(row.body) for p in validator().text_problems(t, {asset, quote})]
-    allowed = set(row.evidence_ids)
-    out.extend(f"odnośnik spoza oceny: {r}" for r in _refs(row.body) if r not in allowed)
-    return out
+    """Naruszenia zapisanego tekstu: ta sama kontrola co ostatni krok zapisu w workerze
+    (`llm.api.stored_problems`), więc zapisany tekst nie znika przy odczycie."""
+    return stored_problems(validator(), row.body, {asset, quote}, row.evidence_ids)
 
 
 def current_rows(rows: Sequence[StoredNarrative], current: Narrated) -> list[StoredNarrative]:
@@ -89,7 +71,7 @@ def current_rows(rows: Sequence[StoredNarrative], current: Narrated) -> list[Sto
     if not rows:
         return []
     r = rows[0]
-    shown = Narrated(r.assessment_id, r.as_of, r.risk_level, r.p_up, r.evidence_ids)
+    shown = Narrated(r.assessment_id, r.as_of, r.risk_level, r.p_up, r.evidence_ids, r.direction)
     if shown.assessment_id != current.assessment_id and due(current, shown):
         return []
     return list(rows)
@@ -104,8 +86,13 @@ def build(
         return None
     found = [f"{r.role}: {p}" for r in by_role.values() for p in problems(asset, quote, r)]
     if found:
+        # Naruszenia (rodzaj i fragment tekstu wygenerowanego z danych publicznych, bez treści
+        # od użytkowników) w logu: bez nich przyczyny nie dało się ustalić (TRX 08.12.2026).
         log.error(
-            "narracja %s: tekst nie przeszedł kontroli (%d naruszeń), pominięta", asset, len(found)
+            "narracja %s: tekst nie przeszedł kontroli (%d naruszeń), pominięta: %s",
+            asset,
+            len(found),
+            safe_log("; ".join(found)),
         )
         return None
     c = by_role.get("advocate")

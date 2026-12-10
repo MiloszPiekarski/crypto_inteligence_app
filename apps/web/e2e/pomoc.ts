@@ -27,12 +27,32 @@ export async function gotowyWidok(page: Page): Promise<void> {
   );
 }
 
-/** `test` z `page.goto`, które wraca po odsłonięciu treści (wszystkie specyfikacje e2e). */
+/** `test` z `page.goto` i `page.reload`, które wracają po odsłonięciu treści (wszystkie
+ * specyfikacje e2e). `reload` to też pełne wczytanie strony z tym samym ukrytym fragmentem
+ * (G6p2 na PR #239: `formularz-czatu` dwa razy po `page.reload()`); powrót z OIDC czeka
+ * w `zaloguj`. */
 export const test = baza.extend({
+  // Ciasteczko strefy jak u powracającego użytkownika (strefa = `timezoneId` konfiguracji):
+  // bez niego pierwsze wejście zapisuje strefę i odświeża widok, a na stronie 404 Next robi
+  // z tego pełne przeładowanie dokumentu, które przerywało `page.evaluate` testu
+  // (G12p3 na macOS, PR #250). Pierwszą wizytę sprawdzają osobne testy w `kino.spec.ts`
+  // (własny kontekst bez ciasteczka).
+  context: async ({ context, baseURL }, use, testInfo) => {
+    const strefa = testInfo.project.use.timezoneId;
+    expect(strefa, "timezoneId w playwright.config.ts").toBeTruthy();
+    await context.addCookies([{ name: "strefa", value: String(strefa), url: String(baseURL) }]);
+    await use(context);
+  },
   page: async ({ page }, use) => {
     const goto = page.goto.bind(page);
     page.goto = async (url, opcje) => {
       const odp = await goto(url, opcje);
+      if (opcje?.waitUntil !== "commit") await gotowyWidok(page);
+      return odp;
+    };
+    const reload = page.reload.bind(page);
+    page.reload = async (opcje) => {
+      const odp = await reload(opcje);
       if (opcje?.waitUntil !== "commit") await gotowyWidok(page);
       return odp;
     };
@@ -89,6 +109,8 @@ export const WIDOKI: Record<string, Widok> = {
   // E12c: strony konta i czatu (stan bez sesji; stany zalogowane w e2e/ai.spec.ts)
   "konto/page.tsx": { adres: "/konto", scenariusze: ["dane"] },
   "zapytaj/page.tsx": { adres: "/zapytaj", scenariusze: ["dane"] },
+  // audyt końcowy rozszerzenia (K1): polityka prywatności, zakładka na tle Konta
+  "prywatnosc/page.tsx": { adres: "/prywatnosc", scenariusze: ["dane"] },
   // drugi audyt E12b, U9: strona błędu aplikacji i stan ładowania w tych samych kontrolach
   "error.tsx": { adres: "/?intro=0", scenariusze: ["awaria-widoku"] },
   "loading.tsx": {
@@ -126,6 +148,36 @@ export const WIDOKI: Record<string, Widok> = {
   },
 };
 
+/** Czeka, aż przez `ms` żadne żądanie strony nie jest w toku (pobrania tras z wyprzedzeniem
+ * po przewinięciu). `waitForLoadState("networkidle")` tu nie pomaga: po pierwszym spokoju sieci
+ * wraca od razu. */
+async function ciszaSieci(page: Page, ms = 500, limit = 15_000): Promise<void> {
+  const wToku = new Set<unknown>();
+  let ostatnia = Date.now();
+  const start = (r: unknown) => {
+    wToku.add(r);
+    ostatnia = Date.now();
+  };
+  const koniec = (r: unknown) => {
+    wToku.delete(r);
+    ostatnia = Date.now();
+  };
+  page.on("request", start);
+  page.on("requestfinished", koniec);
+  page.on("requestfailed", koniec);
+  try {
+    const od = Date.now();
+    while (wToku.size > 0 || Date.now() - ostatnia < ms) {
+      if (Date.now() - od > limit) throw new Error(`sieć nie ucichła w ${limit} ms`);
+      await page.waitForTimeout(50);
+    }
+  } finally {
+    page.off("request", start);
+    page.off("requestfinished", koniec);
+    page.off("requestfailed", koniec);
+  }
+}
+
 /** Otwiera widok w stanie atrapy; dla `loading.tsx` zatrzymuje się na szkielecie ładowania. */
 export async function otworzWidok(page: Page, widok: Widok, stan: string): Promise<void> {
   if (!widok.ladowanieZ) {
@@ -135,10 +187,18 @@ export async function otworzWidok(page: Page, widok: Widok, stan: string): Promi
   }
   await scenariusz("dane");
   await page.goto(widok.ladowanieZ.start);
-  await page.waitForLoadState("networkidle");
+  // Router Next pobiera trasę z wyprzedzeniem, gdy odnośnik wejdzie w widok; szkielet
+  // `loading.tsx` przychodzi z tego pobrania. Odnośnik do aktywa jest pod linią przewijania:
+  // bez przewinięcia przy szybkim API kliknięcie (które samo przewija) trafiało na pobranie
+  // w toku i przejście czekało na dane bez szkieletu (E12d, PR #238; raport G12p3). Test
+  // odpowiada użytkownikowi, który widzi odnośnik, zanim go kliknie.
+  const odnosnik = widok.ladowanieZ.odnosnik(page);
+  await odnosnik.scrollIntoViewIfNeeded();
+  await ciszaSieci(page);
   await scenariusz(stan);
-  await widok.ladowanieZ.odnosnik(page).click();
-  await expect(page.locator('[data-stan="ladowanie"]').first()).toBeVisible();
+  await odnosnik.click();
+  // szkielet przychodzi z przejściem sceny: ten sam limit co przy przejściach (E12d, PR 3)
+  await expect(page.locator('[data-stan="ladowanie"]').first()).toBeVisible(PRZEJSCIE);
 }
 
 const TEKSTY = path.join(__dirname, ".out", "teksty");
@@ -304,8 +364,39 @@ export async function naMiejscu(page: Page, adres: RegExp, h1: string | RegExp):
 
 export const OIDC = "http://127.0.0.1:4020";
 export const BEZ_LOGOWANIA = "http://127.0.0.1:3211";
-export type Osoba = { sub: string; email: string; name: string };
+export type Osoba = { sub: string; email: string; name: string; picture?: string };
 export const KOZA: Osoba = { sub: "1001", email: "koza.testowa@example.com", name: "Koza Testowa" };
+
+/** Kliknięcie „Zaloguj przez Google” na /konto i powrót z atrapy OIDC (pełne wczytanie strony
+ * przez przekierowania) aż do odsłonięcia treści: każde logowanie Google w e2e przez tę
+ * funkcję (G12p2 na PR #254: asercja po samym kliknięciu trafiła w ukrytą kopię widoku). */
+export async function kliknijGoogle(page: Page): Promise<void> {
+  // znacznik starego dokumentu: przed kliknięciem i tuż po nim adres to nadal /konto, a stan
+  // „load” i `gotowyWidok` są spełnione na starej stronie, więc same nie czekają na powrót
+  // z OIDC (G6p2 na PR #245: asercja trafiła w nową stronę w trakcie wczytywania)
+  await page.evaluate(() => {
+    (window as Window & { __przedLogowaniem?: boolean }).__przedLogowaniem = true;
+  });
+  await page.getByRole("button", { name: "Zaloguj przez Google" }).click();
+  await expect
+    .poll(
+      () =>
+        page
+          .evaluate(
+            () =>
+              document.readyState === "complete" &&
+              location.pathname === "/konto" &&
+              !(window as Window & { __przedLogowaniem?: boolean }).__przedLogowaniem,
+          )
+          .catch(() => false), // dokument w trakcie zmiany (przekierowania OIDC)
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+  // powrót z logowania to pełne wczytanie strony (przekierowania OIDC), nie `page.goto`:
+  // przed asercjami czekamy na odsłonięcie treści, bo do tego czasu `[data-stan]` jest
+  // w DOM dwa razy (ukryta kopia React; tryb ścisły lokatora padał w CI, PR #242)
+  await gotowyWidok(page);
+}
 
 /** Logowanie przez atrapę dostawcy OIDC (G6p2): osoba „wybrana w Google”, przycisk na
  * stronie Konto, powrót na /konto z sesją. */
@@ -318,9 +409,8 @@ export async function zaloguj(page: Page, kto: Osoba = KOZA): Promise<void> {
   expect(odp.status).toBe(200);
   await page.goto("/konto");
   await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
-  await page.getByRole("button", { name: "Zaloguj przez Google" }).click();
+  await kliknijGoogle(page);
   await expect(page).toHaveURL(/\/konto$/);
   await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
   await expect(page.getByText(kto.email)).toBeVisible();
-  await gotowyWidok(page);
 }

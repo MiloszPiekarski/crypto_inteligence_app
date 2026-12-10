@@ -32,9 +32,13 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     locale: "pl-PL",
-    timezoneId: "America/Los_Angeles", // czasy mają być w UTC niezależnie od strefy przeglądarki
+    // czasy w strefie przeglądarki (decyzja właściciela 08.12.2026); strefa inna niż UTC
+    // i niż strefa maszyny CI, więc test łapie formatowanie w złej strefie
+    timezoneId: "America/Los_Angeles",
     viewport: { width: 1440, height: 900 },
     trace: "off",
+    // zrzut ekranu przy błędzie (do artefaktu bramki w CI razem z error-context.md)
+    screenshot: "only-on-failure",
   },
   projects: [
     {
@@ -72,6 +76,8 @@ export default defineConfig({
         BETTER_AUTH_URL: PANEL,
         BETTER_AUTH_SECRET: SEKRET_TESTOWY,
         GOATCASH_AUTH_TEST_OIDC: `http://127.0.0.1:${ATRAPA_OIDC}`,
+        // atrapa poczty w atrapie API (rejestracja e-mailem; wiadomości w `/__poczta`)
+        GOATCASH_AUTH_TEST_MAIL: `http://127.0.0.1:${ATRAPA}`,
       },
       timeout: 240_000,
       reuseExistingServer: !process.env.CI,

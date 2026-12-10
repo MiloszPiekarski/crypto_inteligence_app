@@ -43,6 +43,7 @@ from goatcash.llm.api import (
     UNAVAILABLE_DEFAULT,
     Chat,
     Gateway,
+    HourBar,
     MarketRow,
     MemoryGuard,
     NarrationInput,
@@ -52,11 +53,12 @@ from goatcash.llm.api import (
     universe_validator,
 )
 from goatcash.llm.api import ChatAnswer as LlmChatAnswer
-from goatcash.marketdata.api import MarketReader, load_universe
+from goatcash.marketdata.api import MarketReader, asset_public_id, load_universe
 
 log = logging.getLogger("goatcash.api.chat")
 router = APIRouter(tags=["chat"])
 HORIZON = "1d"
+HOUR_MS = 3_600_000
 MAX_ARG = 40  # argumenty kroku w odpowiedzi (z modelu: obcięte)
 NOTE = (
     "Odpowiedź napisał model językowy na podstawie danych platformy zwróconych przez "
@@ -151,6 +153,7 @@ class ApiSources:
                     change_24h=change,
                     p_up=None if full is None else full.p_up,
                     risk_level=None if full is None else full.risk.level,
+                    direction=None if full is None else full.direction,
                 )
             )
         return rows
@@ -165,6 +168,18 @@ class ApiSources:
         return NarrationInput(
             stored.body, stored.risk_reasons, evidence, self._names.get(symbol, symbol)
         )
+
+    def hourly(self, symbol: str, hours: int) -> Sequence[HourBar]:
+        """Świece 1 h ceny referencyjnej (te same co `GET /v1/assets/{id}/candles`) zamknięte
+        do chwili zapytania (koniec świecy ≤ teraz), rosnąco po czasie. Granica idzie do
+        zapytania, a nie do filtra po odczycie (recenzja werdyktu, R8: świece z przyszłości
+        przy zegarze z przeszłości zjadały limit)."""
+        now_ms = int(self._now.timestamp() * 1000)
+        before = now_ms - HOUR_MS + 1  # początek < before ⇔ początek + 1 h ≤ teraz
+        bars = self._store.candles(asset_public_id(symbol), "1h", before, hours + 1)
+        return [
+            HourBar(b.ts_ms, float(b.close), float(b.high), float(b.low)) for b in reversed(bars)
+        ]
 
     def agent_metrics(self, agent: str) -> Mapping[str, Any] | None:
         if self._analysis is None:

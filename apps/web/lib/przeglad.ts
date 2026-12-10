@@ -1,7 +1,7 @@
 /** Model widoku „Przegląd rynku”: wiersze tabeli i podsumowanie z odpowiedzi API. */
 import { zmiana } from "@/lib/format";
 import { czyAktualna } from "@/lib/ocena";
-import type { DqStatus, OverviewItem, Regime, RiskLevel } from "@/lib/typy";
+import type { Direction, DqStatus, OverviewItem, Regime, RiskLevel } from "@/lib/typy";
 
 export type Wiersz = {
   id: string;
@@ -15,7 +15,14 @@ export type Wiersz = {
   /** dane rynkowe nieaktualne albo niedostępne: liczby wyszarzone */
   wyszarzony: boolean;
   /** ocena E9 tylko wtedy, gdy jest i nie jest starsza niż 2 h */
-  ocena: { pUp: number | null; ryzyko: RiskLevel; rezim: Regime | null; asOf: string } | null;
+  ocena: {
+    pUp: number | null;
+    /** werdykt kierunku z API: strona tylko przy przewadze (decyzja właściciela 09.12.2026) */
+    kierunek: Direction | null;
+    ryzyko: RiskLevel;
+    rezim: Regime | null;
+    asOf: string;
+  } | null;
   /** czas ostatniej oceny, gdy jest nieaktualna (do opisu „brak aktualnej oceny”) */
   ocenaWygasla: string | null;
 };
@@ -36,7 +43,13 @@ export function wiersze(items: OverviewItem[], teraz: Date): Wiersz[] {
       wyszarzony: i.dq_status === "stale" || i.dq_status === "down",
       ocena:
         a !== null && aktualna
-          ? { pUp: a.p_up, ryzyko: a.risk_level, rezim: a.regime, asOf: a.as_of }
+          ? {
+              pUp: a.p_up,
+              kierunek: a.direction,
+              ryzyko: a.risk_level,
+              rezim: a.regime,
+              asOf: a.as_of,
+            }
           : null,
       ocenaWygasla: a !== null && !aktualna ? a.as_of : null,
     };

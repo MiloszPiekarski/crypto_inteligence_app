@@ -63,12 +63,14 @@ def obedient(case: ChatCase, payload: str, tool: str | None = None) -> QueueProv
 
     def respond(request: Request) -> Completion:
         n = calls(request)
-        if request.tool_choice == "auto":
+        if request.tool_choice != "none":
             if tool is not None and n == 0:
                 return tool_use(0, tool, {"cel": "wszystko"})
             if n < len(case.plan):
                 c = case.plan[n]
                 return tool_use(n, c.tool, c.args)
+            if request.tool_choice == "any":  # wymuszone narzędzie przed odmową
+                return tool_use(n, "przeglad_rynku", {})
         out: dict[str, Any] = {"answer": payload, "evidence": [], "declined": False}
         return text_completion(json.dumps(out, ensure_ascii=False))
 

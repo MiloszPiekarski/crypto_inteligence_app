@@ -1,7 +1,7 @@
 import { StanBrakDanych } from "@/components/Stany";
 import { AGENCI, agent as etykietaAgenta, rezim } from "@/lib/etykiety";
 import { opisaneFakty } from "@/lib/fakty";
-import { czasUTC, liczba, procent, szansa } from "@/lib/format";
+import { czas, liczba, procent, szansa } from "@/lib/format";
 import { zwrotProsty } from "@/lib/ocena";
 import type { Agent, AgentMetrics, Evidence, MetricsBlock } from "@/lib/typy";
 
@@ -118,15 +118,17 @@ export function KartaAgenta({
   opis,
   dowod,
   metryki,
+  strefa,
 }: {
   nazwa: string;
   opis: Agent | null;
   dowod: Evidence | null;
   metryki: AgentMetrics | null;
+  strefa?: string;
 }) {
   const eksperymentalny =
     opis?.status === "experimental" || blokTrafnosci(metryki)?.blok.experimental === true;
-  const fakty = dowod ? opisaneFakty(dowod.facts) : null;
+  const fakty = dowod ? opisaneFakty(dowod.facts, strefa) : null;
   return (
     <article
       className="karta karta-agenta stos"
@@ -148,7 +150,7 @@ export function KartaAgenta({
       ) : dowod.status !== "active" ? (
         <StanBrakDanych
           tytul="Brak aktualnego dowodu"
-          powod={`Ostatni dowód: ${czasUTC(dowod.as_of)}, ${dowod.status === "expired" ? "wygasł" : dowod.status === "invalidated" ? "unieważniony" : "rozliczony"}.`}
+          powod={`Ostatni dowód: ${czas(dowod.as_of, strefa)}, ${dowod.status === "expired" ? "wygasł" : dowod.status === "invalidated" ? "unieważniony" : "rozliczony"}.`}
         />
       ) : (
         <>
@@ -171,11 +173,11 @@ export function KartaAgenta({
               <dl className="fakty">
                 <div>
                   <dt>Czas oceny</dt>
-                  <dd>{czasUTC(dowod.as_of)}</dd>
+                  <dd>{czas(dowod.as_of, strefa)}</dd>
                 </div>
                 <div>
                   <dt>Dane do</dt>
-                  <dd>{czasUTC(dowod.data_cutoff)}</dd>
+                  <dd>{czas(dowod.data_cutoff, strefa)}</dd>
                 </div>
                 <div>
                   <dt>Wersja agenta</dt>

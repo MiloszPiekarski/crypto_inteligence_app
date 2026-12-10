@@ -29,9 +29,11 @@ import {
   pobierzWyjasnienie,
 } from "@/lib/api";
 import { jakoscDanych, KOLEJNOSC_AGENTOW } from "@/lib/etykiety";
-import { cena, czasUTC, godzinaUTC, koniecSwiecy } from "@/lib/format";
+import { cena, czas, godzina, koniecSwiecy } from "@/lib/format";
+import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import { cenyScenariuszy, czyAktualna, historiaDoOceny } from "@/lib/ocena";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
+import { strefaZadania } from "@/lib/strefa-serwer";
 import type { Timeframe } from "@/lib/typy";
 import { swieceRosnaco } from "@/lib/wykresy";
 
@@ -48,10 +50,24 @@ type Props = {
   searchParams: Promise<{ interwal?: string | string[] }>;
 };
 
+// Tytuł czeka na API najwyżej tyle (E12d, PR #238): metadane są częścią wstępnego pobrania
+// trasy przez routera Next, więc gdy API odpowiada wolno, czekające `generateMetadata`
+// wstrzymuje pobranie razem ze szkieletem `loading.tsx` i przejście do aktywa pokazuje
+// pustą scenę aż do odpowiedzi API (odtworzone lokalnie, ślad z CI w docs/gates/G12p3.md).
+// Po tym czasie zostaje tytuł ogólny „Aktywo”.
+const TYTUL_CZEKA_MS = 300;
+
+const poCzasie = (ms: number) =>
+  new Promise<null>((wynik) => {
+    setTimeout(() => wynik(null), ms);
+  });
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   if (!UUID.test(id)) return { title: TYTUL_404 };
-  const aktywo = await pobierzAktywo(id);
+  // `pobierzAktywo` jest w `cache` Reacta: strona dostaje tę samą odpowiedź, bez drugiego pytania
+  const aktywo = await Promise.race([pobierzAktywo(id), poCzasie(TYTUL_CZEKA_MS)]);
+  if (!aktywo) return { title: "Aktywo" };
   if (aktywo.ok) return { title: `${aktywo.data.symbol} · ${aktywo.data.name}` };
   return { title: aktywo.blad.status === 404 ? TYTUL_404 : "Aktywo" };
 }
@@ -92,7 +108,8 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
   // czas danych w nagłówku sceny: ten sam co na Panoramie (ostatnia świeca przeglądu rynku)
   const w = przeglad.ok ? wiersze(przeglad.data.items, teraz) : [];
   const ostatniaSwieca = w.length > 0 ? podsumowanie(w).ostatniaSwieca : null;
-  const czasDanych = ostatniaSwieca ? godzinaUTC(koniecSwiecy(ostatniaSwieca)) : null;
+  const strefa = await strefaZadania();
+  const czasDanych = czasDanychNaglowka(ostatniaSwieca, strefa);
 
   if (!aktywo.ok) {
     if (aktywo.blad.status === 404) notFound();
@@ -154,8 +171,8 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
                 </span>
               </p>
               <p className="kino-drugorzedny">
-                Dane: {jakoscDanych(wiersz.dq_status)} · ostatnia świeca {czasUTC(wiersz.ts)}–
-                {godzinaUTC(koniecSwiecy(wiersz.ts))}
+                Dane: {jakoscDanych(wiersz.dq_status)} · ostatnia świeca {czas(wiersz.ts, strefa)}–
+                {godzina(koniecSwiecy(wiersz.ts), strefa)}
               </p>
             </>
           ) : (
@@ -178,8 +195,8 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
               <>
                 <p className="kino-drugorzedny">
                   Każda cząstka to jeden możliwy scenariusz ceny {a.symbol} za 24 h; gęstsza mgła =
-                  bardziej prawdopodobny. Pasmo 5–95% z kwantyli oceny z {czasUTC(aktualna.as_of)},
-                  po lewej cena z ostatnich 72 h.
+                  bardziej prawdopodobny. Pasmo 5–95% z kwantyli oceny z{" "}
+                  {czas(aktualna.as_of, strefa)}, po lewej cena z ostatnich 72 h.
                 </p>
                 <StozekKino
                   zamkniecia={stozek.zamkniecia}
@@ -203,7 +220,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
                 powod={
                   aktualna
                     ? aktualna.quantiles
-                      ? `Brak ceny z chwili oceny (świeca kończąca się ${czasUTC(aktualna.as_of)}), więc stożka nie da się zaczepić w cenie z tej chwili.`
+                      ? `Brak ceny z chwili oceny (świeca kończąca się ${czas(aktualna.as_of, strefa)}), więc stożka nie da się zaczepić w cenie z tej chwili.`
                       : "Aktualna ocena nie zawiera przedziałów zwrotu."
                     : "Scenariusze pojawią się razem z aktualną oceną łączną."
                 }
@@ -217,6 +234,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
                   ocena={ocena.ok ? ocena.data : null}
                   teraz={teraz}
                   liczbaAgentow={KOLEJNOSC_AGENTOW.length}
+                  strefa={strefa}
                 />
               ) : (
                 <StanBledu blad={ocena.blad} sekcja="Ocena łączna" />
@@ -268,7 +286,11 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
             Ocena słowami
           </h2>
           {narracja.ok ? (
-            <KartyNarracji narracja={narracja.data} dowody={dowody.ok ? dowody.data.items : []} />
+            <KartyNarracji
+              narracja={narracja.data}
+              dowody={dowody.ok ? dowody.data.items : []}
+              strefa={strefa}
+            />
           ) : narracja.blad.status === 404 ? (
             <StanBrakDanych
               tytul="Brak opisu słowami"
@@ -319,6 +341,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
                       opis={agenci.ok ? (agenci.data.find((x) => x.name === nazwa) ?? null) : null}
                       dowod={dowody.data.items.find((d) => d.agent.name === nazwa) ?? null}
                       metryki={m?.ok ? m.data : null}
+                      strefa={strefa}
                     />
                   );
                 })}

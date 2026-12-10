@@ -8,8 +8,8 @@
  */
 import Link from "next/link";
 import { useState } from "react";
-import { rezim } from "@/lib/etykiety";
-import { cena, szansa, zmiana } from "@/lib/format";
+import { rezim, werdykt } from "@/lib/etykiety";
+import { cena, zmiana } from "@/lib/format";
 import { pozycjeGrani } from "@/lib/kino/uklad";
 import type { Wiersz } from "@/lib/przeglad";
 
@@ -53,7 +53,7 @@ export function GranZmian({ pary, bezDanych }: { pary: Wiersz[]; bezDanych: numb
           </p>
           <p className="liczby">
             {cena(a.cena)} USDT · {a.zmiana === null ? "brak danych" : zmiana(a.zmiana).tekst}
-            {a.ocena?.pUp != null ? ` · szansa wzrostu ${szansa(a.ocena.pUp)}` : ""}
+            {a.ocena?.pUp != null ? ` · kierunek 24 h: ${werdykt(a.ocena.kierunek)}` : ""}
           </p>
           <p>
             {a.ocena

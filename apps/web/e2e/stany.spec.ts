@@ -34,7 +34,7 @@ test("braki części danych: strona aktywa", async ({ page }) => {
   await page.goto(`/aktywa/${BTC}`);
   await expect(page.getByTestId("agent-historical")).toContainText("Brak aktualnego dowodu");
   await expect(page.getByTestId("agent-historical")).toContainText(
-    /Ostatni dowód: \d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC, wygasł\./,
+    /Ostatni dowód: \d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8, wygasł\./,
   );
   await expect(page.getByTestId("agent-historical")).not.toContainText("71%");
   await expect(page.getByTestId("adnotacja-brak-agenta")).toHaveText(
@@ -47,7 +47,7 @@ test("braki części danych: strona aktywa", async ({ page }) => {
   await expect(page.getByText("Brak scenariuszy dla tego aktywa")).toBeVisible();
   await expect(page.getByTestId("stozek")).toHaveCount(0);
   await expect(page.getByTestId("luki").getByRole("listitem")).toHaveText(
-    /brak danych .+ UTC – .+ UTC \(szary pas na wykresie, brakujące świece: 3\)/,
+    /brak danych .+ GMT-8 – .+ GMT-8 \(szary pas na wykresie, brakujące świece: 3\)/,
   );
   await expect(page.getByTestId("lina-agentow")).not.toContainText("Historyczny");
   await zapiszTekst(page, "stan-braki-aktywo");
@@ -137,7 +137,30 @@ test("ładowanie: szkielet z aria-busy, zanim przyjdą dane", async ({ page }) =
   await expect(page.locator('[data-stan="ladowanie"]').first()).toBeVisible();
   await expect(page.locator('[aria-busy="true"]').first()).toBeAttached();
   await expect(page.getByTestId("baner-porady")).toBeVisible();
+  // E12d (PR 3): atrapa w stanie „wolno” trzyma odpowiedzi do zmiany scenariusza (najdłużej
+  // 12 s każdą); zmiana na „dane” je zwalnia, więc dane przychodzą po szkielecie jak dotąd
+  await scenariusz("dane");
   await expect(page.getByTestId("tabela-przegladu")).toBeVisible({ timeout: 15_000 });
+});
+
+test("ładowanie aktywa przy wolnym API: szkielet po kliknięciu widocznego odnośnika", async ({
+  page,
+}) => {
+  // E12d, PR #238: `generateMetadata` strony aktywa czekało na API, więc przy wolnym API
+  // wstępne pobranie trasy (razem ze szkieletem) wisiało do odpowiedzi API (atrapa: 12 s),
+  // a przejście do aktywa pokazywało scenę bez szkieletu. Tytuł czeka teraz najwyżej 300 ms.
+  // Test sprawdza to, co widzi użytkownik: odnośnik jest na ekranie 4 s przy wolnym API, potem
+  // kliknięcie. Bez poprawki szkieletu nie ma (sprawdzone lokalnie).
+  await scenariusz("dane");
+  await page.goto("/?intro=0");
+  await scenariusz("wolno");
+  const btc = page.getByTestId("tabela-przegladu").getByRole("link", { name: /^BTC/ });
+  await btc.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(4_000);
+  await btc.click();
+  await expect(page.locator('[data-stan="ladowanie"]').first()).toBeVisible({ timeout: 2_000 });
+  await scenariusz("dane");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("BTC", { timeout: 15_000 });
 });
 
 test("nieistniejące aktywo i zły adres: strona 404 z banerem", async ({ page }) => {

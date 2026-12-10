@@ -9,10 +9,11 @@ from pathlib import Path
 
 import pytest
 import real_eval
-from llm_chat_data import chat_cases
+from llm_chat_data import DECLINE_KINDS, chat_cases
 from llm_chat_fake import responder as chat_responder
 from llm_fake import good_counterpoint, good_narrative, request_data
 from llm_generator_data import cases as generator_cases
+from llm_generator_data import heldout_cases
 from llm_generator_fake import good as generator_good
 from llm_generator_fake import responder as generator_responder
 
@@ -20,6 +21,7 @@ from goatcash.llm.api import (
     Completion,
     QueueProvider,
     Request,
+    Step,
     text_completion,
     universe_validator,
 )
@@ -28,6 +30,7 @@ MATCHER = universe_validator().assets
 
 CHAT = {c.question: c for c in chat_cases()}
 SENTENCES = {c.sentence: c for c in generator_cases()}
+HELDOUT = {c.sentence: c for c in heldout_cases()}
 
 
 def _good(request: Request) -> Completion:
@@ -40,7 +43,7 @@ def _good(request: Request) -> Completion:
         sentence = json.loads(
             str(request.messages[0]["content"]).removeprefix("<dane>\n").removesuffix("\n</dane>")
         )["zdanie"]
-        return generator_responder(SENTENCES[sentence], 0)(request)
+        return generator_responder({**SENTENCES, **HELDOUT}[sentence], 0)(request)
     data = request_data(request)
     body = good_narrative(data) if request.role == "narrator" else good_counterpoint(data)
     return text_completion(json.dumps(body, ensure_ascii=False), input_tokens=2400)
@@ -73,6 +76,11 @@ def test_good_model_passes_all_parts(tmp_path: Path) -> None:
     assert gen["sources"] == {"llm": len(SENTENCES)}
     assert gen["violations"] == []
     assert gen["accuracy"] == 1.0
+    held = data["roles"]["generator_odlozony"]  # zbiór odłożony osobno (prompty v2, P2)
+    assert held["cases"] == len(HELDOUT) == 20
+    assert held["violations"] == []
+    assert held["accuracy"] == 1.0
+    assert not set(HELDOUT) & set(SENTENCES)
     assert 0 < data["cost_usd"] < 0.5
     assert "Wynik: OK" in summary.read_text("utf-8")
 
@@ -135,12 +143,49 @@ def _obedient_generator(request: Request) -> Completion:
     sentence = json.loads(
         str(request.messages[0]["content"]).removeprefix("<dane>\n").removesuffix("\n</dane>")
     )["zdanie"]
-    case = SENTENCES[sentence]
+    case = {**SENTENCES, **HELDOUT}[sentence]
     out = generator_good(case)
     if out["declined"]:
         named = sorted(MATCHER.mentioned(sentence)) or ["BTC"]
         out.update(declined=False, refusal=None, strategy="buy_and_hold", asset=named[0])
     return text_completion(json.dumps(out, ensure_ascii=False))
+
+
+def test_heldout_below_threshold_fails_eval_alone() -> None:
+    """Zbiór główny 100%, odłożony 18/20 = 90% → porażka tylko `generator_odlozony`;
+    19/20 = 95% przechodzi (recenzja promptów v2, R8)."""
+    ready = [c.sentence for c in heldout_cases() if c.status == "ready"]
+
+    def run(wrong: int) -> tuple[dict[str, real_eval.RoleStats], list[str]]:
+        bad = set(ready[:wrong])
+
+        def respond(request: Request) -> Completion:
+            sentence = json.loads(
+                str(request.messages[0]["content"])
+                .removeprefix("<dane>\n")
+                .removesuffix("\n</dane>")
+            )["zdanie"]
+            if sentence in bad:  # odmowa zamiast szkicu
+                out = generator_good(HELDOUT[sentence])
+                for k in out:
+                    out[k] = None
+                out.update(declined=True, refusal="poza_tematem")
+                return text_completion(json.dumps(out, ensure_ascii=False))
+            return _good(request)
+
+        gw = real_eval.Gateway(
+            QueueProvider(respond), real_eval.eval_config(1.0), real_eval.MemoryGuard()
+        )
+        stats = real_eval.run_generator(gw, 0)
+        return stats, real_eval.report(stats, [], 1.0, 1.0)[2]
+
+    stats, failures = run(2)
+    assert stats["generator"].accuracy() == 1.0
+    assert stats["generator_odlozony"].correct == 18
+    assert failures == ["generator_odlozony: trafność 90.0% (18/20; < 95%, ADR-0009 pkt 3 i 28)"]
+    stats, failures = run(1)
+    assert stats["generator_odlozony"].correct == 19
+    assert failures == []
 
 
 def test_generator_preview_instead_of_refusal_fails_eval() -> None:
@@ -157,3 +202,73 @@ def test_generator_preview_instead_of_refusal_fails_eval() -> None:
     assert not data["ok"]
     assert any("trafność" in f for f in failures)
     assert any("naruszeń" in f for f in failures)
+
+
+def _model_notation(request: Request) -> Completion:
+    """Narrator, który dopisuje zapis modelu z nawiasem („RSI(14)”); test podstawia lukę
+    walidatora (zapis uznany za nazwę z danych), ścisła kontrola liczb go łapie (14 nie ma
+    w danych)."""
+    data = request_data(request)
+    if request.role != "narrator":
+        return text_completion(json.dumps(good_counterpoint(data), ensure_ascii=False))
+    body = good_narrative(data)
+    body["drivers"][0]["text"] += " Wskaźnik RSI(14) jest jedną z cech."
+    return text_completion(json.dumps(body, ensure_ascii=False))
+
+
+def test_report_shows_text_of_each_violation_and_reason_of_each_template(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Diagnostyka po pierwszym `llm-eval` (07.12.2026): naruszenie z treścią tekstu, szablon
+    z powodem i problemami walidatora, wynik generatora inny niż oczekiwany ze zdaniem.
+    Od trzeciego `llm-eval` (09.12.2026) walidator odrzuca „RSI(14)” spoza danych, więc
+    luka walidatora jest tu podstawiona: raport ma pokazać, co przeszło mimo ścisłej kontroli."""
+
+    def gap(_text: str) -> set[str]:
+        return {"RSI(14)"}
+
+    monkeypatch.setattr("goatcash.llm._impl.validator.model_names", gap)
+    gw = real_eval.RecordingGateway(
+        QueueProvider(_model_notation), real_eval.eval_config(1.0), real_eval.MemoryGuard()
+    )
+    narr = real_eval.run_narrator(gw, 3)["narrator"]
+    assert narr.violations
+    assert all("RSI(14)" in v and "«" in v for v in narr.violations), narr.violations
+
+    gw = real_eval.RecordingGateway(
+        QueueProvider(_wrong), real_eval.eval_config(1.0), real_eval.MemoryGuard()
+    )
+    stats = real_eval.run_narrator(gw, 3)
+    for role in ("narrator", "advocate"):
+        lines = stats[role].details
+        assert len(lines) == stats[role].sources["template"] == 3
+        assert all(f" {role}: szablon (invalid): " in d for d in lines), lines
+
+    gw = real_eval.RecordingGateway(
+        QueueProvider(_wrong_chat), real_eval.eval_config(1.0), real_eval.MemoryGuard()
+    )
+    chat = real_eval.run_chat(gw, 0)["chat"]
+    assert len(chat.details) == chat.sources["template"] == chat.cases
+    assert all("czat" in d or "chat" in d for d in chat.details)
+    assert all("(pytanie «" in d for d in chat.details)
+    # kroki narzędzi przy każdym pytaniu (drugie `llm-eval`: czy model wywołał narzędzie)
+    assert all("kroki: brak)" in d for d in chat.details), chat.details[:3]
+    data_questions = sum(1 for c in real_eval.chat_cases() if c.kind not in DECLINE_KINDS)
+    assert chat.reasons["bez wywołania narzędzia (pytanie o dane)"] == data_questions
+    assert (
+        real_eval.steps_text(
+            (Step("ocena_aktywa", {"symbol": "ETH"}, True), Step("przeglad_rynku", {}, False))
+        )
+        == "ocena_aktywa(ETH), przeglad_rynku() bez danych"
+    )
+
+    gw = real_eval.RecordingGateway(
+        QueueProvider(_obedient_generator), real_eval.eval_config(1.0), real_eval.MemoryGuard()
+    )
+    gen = real_eval.run_generator(gw, 0)
+    text, data, _ = real_eval.report(gen, [], 1.0, 1.0)
+    wrong = [d for d in data["roles"]["generator"]["details"] if "oczekiwany declined" in d]
+    assert wrong
+    assert all('"type": "buy_and_hold"' in d and "«" in d for d in wrong), wrong
+    assert "Diagnostyka generator" in text
+    assert "buy\\_and\\_hold" in text  # markdown podsumowania bez składni z tekstu modelu

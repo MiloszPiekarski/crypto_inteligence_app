@@ -3,7 +3,35 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-07
+**Ostatnia aktualizacja:** 2026-12-09
+
+## Audyt końcowy rozszerzenia 09.12.2026 (w toku)
+
+Zlecenie właściciela 09.12.2026: pełny audyt rozszerzenia 07.12.2026 i naprawa wszystkiego,
+co nie gra (zgoda ogólna: „daje mu zgodę na wszystko w obrębie projektu. niech nie pyta tylko
+robi”; decyzje zapisywane jako „decyzja asystenta, zgoda ogólna właściciela 09.12.2026”).
+Gałęzie `claude/audyt-rozszerzenia-<opis>`, scalanie squash przez API po zielonym CI.
+Macierz, lista ustaleń (L, K, F, D, G) i dziennik napraw:
+`docs/recenzje/rozszerzenie-audyt-koncowy.md`.
+
+- **Wznowienie:** najpierw `main`, otwarte PR-y i CI, potem tabela „Ustalenia i naprawy”
+  w pliku audytu (status ⬜/⏳) i plan niżej.
+- **Plan PR-ów i stan (09.12.2026, 04:40 UTC):** (1) #258 poprawki czatu (36) i jeden przebieg
+  `llm-eval` (ok. 0,6 USD; porażka = powrót do wersji 2/1/2 i ⚠️); (2) #259 macierz audytu (ten
+  PR); (3) #262 K2 link zmiany adresu (zastąpił #260); (4) #263 K3+K4 testy kont i linki przy
+  usunięciu konta; (5) #264 K1+F2+K5 polityka prywatności, kopia danych, sprzątanie sesji
+  (zastąpił #261); (6) #265 F1 obserwowanie i zapis strategii; (7) #266 F4 usunięcie martwego
+  kodu kóz i wyjątki ruchu w zasadzie 8; (8) #272 F3 e2e stanów konta i werdyktu; (9) #271
+  dokumentacja K6, K7 i STRIDE (po #262–#264); potem D2, L3, L4, odświeżenie dowodów bramek
+  (D1) i Dependabot według reguły 14 dni (#240). D3 (#267–#270) i D4 (ustalenie błędne)
+  zamknięte.
+- **Blokada:** gitleaks w CI skanuje wszystkie gałęzie. Dwie gałęzie asystenta mają w historii
+  fikcyjny token lub sekret testowy (`claude/audyt-rozszerzenia-link-adresu`,
+  `claude/audyt-rozszerzenia-prywatnosc`), więc każdy PR ma czerwone `gitleaks`. Usunąć je może
+  tylko właściciel (komendy w sekcji 4 pliku audytu). Potem: jednorazowy rerun nieudanych
+  zadań w każdym PR i scalanie w kolejności #258 → `llm-eval` → #259 → #262 → #263 → #264 →
+  #265 → #266 → #272 → #271.
+- **Koszt LLM:** ≤ ok. 2,99 USD z 10 (sekcja 3 pliku audytu).
 
 ## Aktualna ścieżka: praca inżynierska (od 26.11.2026, ADR-0008)
 
@@ -20,10 +48,13 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 - **Sposób pracy:** `CLAUDE.md`, sekcja „Tryb ścieżki pracy” (sesja w chmurze, 1–3 PR-y
   na etap; od 04.12.2026 asystent sam scala Squash and merge przez API). Start etapu:
   `docs/start-nowej-rozmowy.md`.
-- **Teraz: etap E12d, frontend kinowy „Grań” zastępuje panel** (ADR-0010, wiersz 15
-  tabeli „Kolejność prac”, sekcja „Frontend kinowy 07.12.2026” niżej). Przedtem
-  rozszerzenie ścieżki pracy 07.12.2026: kod, wdrożenie i bramki G8p2, G6p2, G12p2
-  gotowe; G10p czeka na klucz właściciela (sekcja „Rozszerzenie 07.12.2026” niżej). Wcześniej: **ścieżka pracy zakończona** (05.12.2026). E12b zakończony, **G12p zaliczona**
+- **Teraz: E12d zakończony 07.12.2026, frontend kinowy „Grań” zastąpił panel** (ADR-0010,
+  wiersz 15 tabeli „Kolejność prac”, sekcja „Frontend kinowy 07.12.2026” niżej; G12p3
+  zaliczona, G12p, G12p2 i G6p2 ponownie zielone na nowych trasach). **08.12.2026 G10p
+  zaliczona** (dowód mixed: `ci` 47958914925 na `main` `71de282` i `llm-eval` 47959165389
+  na prawdziwym modelu, koszt 0,55 USD; `docs/gates/G10p.md`), więc całe rozszerzenie
+  ścieżki pracy 07.12.2026 jest zamknięte i **wszystkie wiersze „Kolejności prac” mają ✅**
+  (sekcja „Rozszerzenie 07.12.2026” niżej). Wcześniej: **ścieżka pracy zakończona** (05.12.2026). E12b zakończony, **G12p zaliczona**
   (`docs/gates/G12p.passed.json`, typ `ci`: przebieg `ci.yml` 47566521898 na `main` `43e2727`,
   odświeżony 06.12.2026 po #208: przebieg 47638110737 na `e4a9f5b`;
   raport `docs/gates/G12p.md`). PR-y E12b: #193 (API dla panelu i panel), #195 (wdrożenie
@@ -41,6 +72,24 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
   04.12.2026 asystent pracuje bez przerw, sam scala swoje PR-y, a podpisy commitów są
   wyłączone (`CLAUDE.md`, tryb pkt 2, 3 i 9; ADR-0008, „Zmiany”); właściciel zatwierdza tylko
   koszty, operacje nieodwracalne na prawdziwych zasobach i kroki z jego kluczami lub konsolami.
+- **08.12.2026, prośby właściciela po sprawdzeniu staging:** #251 (narracje w tle, limit
+  G1 45 min), „Moje konto” z rejestracją e-mailem (ADR-0004 „Zmiany” 08.12.2026, roadmapa
+  karta E6 „Zmiana 08.12.2026”): jedna strona `/konto` z widokami logowania, rejestracji,
+  nowego hasła i sekcjami Profil, Bezpieczeństwo, Dane; poczta Resend włączana sekcją `mail`
+  w SOPS (runbook `docs/runbooks/logowanie-i-ai-staging.md`, sekcja 7: konto Resend,
+  domena i rekordy DNS w Cloudflare robi właściciel; cennika Resend asystent nie sprawdził,
+  bo sesja nie ma dostępu do resend.com). #251 i #252 scalone i wdrożone na staging
+  (`462578d`, `deploy-staging` 48129117191); G6p2 i G12p2 zielone na `main` (przebieg
+  48129117242, dowody odświeżone). Do zrobienia: sprawdzenie w przeglądarce próśb właściciela
+  (pole czatu, Czat i Konto na środku, ikona konta, wyszukiwarka, czas z datą; sesja asystenta
+  nie ma dostępu do goatcash.app, tylko do api.goatcash.app) i krok Resend (runbook, sekcja 7).
+- **Dependabot (zgoda właściciela 07.12.2026: „scalaj Dependaboty sam według reguły 2 tygodni”):**
+  asystent sam scala PR-y `dependabot[bot]` przez API, gdy wersja docelowa ma co najmniej
+  14 dni od wydania (PyPI, npm, tag akcji, Docker Hub dla digestu), po przejrzeniu diffu,
+  aktualizacji gałęzi i zielonych `ci-ok`, `gate-guard` i CodeQL; potem sprawdza `ci`
+  i `deploy-staging` na `main`. Przy awarii nie scala, tylko opisuje ją właścicielowi.
+  Codzienny przegląd o 08:17 UTC (zaplanowane zadanie w sesji asystenta). Reguła
+  2 tygodni jest ostrzejsza niż `cooldown` 7 dni w `.github/dependabot.yml`.
 - **Drugi niezależny audyt E12b (06.12.2026):** werdykt DO POPRAWY, G12p zostaje zaliczona;
   18 ustaleń (`docs/recenzje/E12b-audyt-2.md`). Właściciel zaakceptował poprawki U1–U17
   i usunięcie dopisku o pracy inżynierskiej ze stopki; poprawki w #208, wynik i ponowne
@@ -76,7 +125,12 @@ adresami; API, dane, agenci, modele i backtesty bez zmian. Plan i PR-y:
   bez WebGL, ruch, telefon, zasoby) przechodzą lokalnie na nowych trasach; każda zmiana
   testów i decyzje asystenta (szkło 0,74, statyczna mgła D6, tytuł i przewinięcie szkieletu
   ładowania itd.) w `docs/gates/G12p3.md`, sekcja „PR 2”.
-- **PR 3 (dowód):** `G12p3.passed.json`, odświeżone G12p, G12p2 i G6p2, raport, README, praca.
+- **PR 3 (dowód):** `G12p3.passed.json` (przebieg `ci.yml` 47850540965 na `main` `b15fa2c`,
+  9/9 PASS), odświeżone dowody G12p (9/9), G12p2 (7/7) i G6p2 (7/7), G12p3 w macierzy `gate`
+  (`ci-ok`), raport `docs/gates/G12p3.md` (wynik, pomiar 60 fps lokalnie, wyścig przy
+  szkielecie ładowania na macOS w pierwszej próbie i poprawka), README, `docs/praca`,
+  `lekcje.md`. `deploy-staging` dla `b15fa2c` uruchomiony ponownie po zielonym CI
+  (pierwsza próba odmówiła wdrożenia przy czerwonym `ci-ok`).
 
 ## Rozszerzenie 07.12.2026: AI na pokaz i logowanie
 
@@ -109,16 +163,39 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
   w jednym PR #231, bo generator korzysta z tej samej bramy modeli i limitów co czat.
 - **Bramki:** G8p2 ✅, G6p2 ✅ i G12p2 ✅ zaliczone 07.12.2026 (dowody
   `docs/gates/G<nr>.passed.json`; G6p2 i G12p2: przebieg `ci.yml` 47782906740 na `main`
-  `2009406`) i przeniesione do macierzy `gate` (w `ci-ok`). G10p ⚠️: część `ci` zielona
-  (9/9 PASS w tym samym przebiegu), job zostaje w `gate-next`; dowód mixed czeka na jedno
-  uruchomienie `llm-eval.yml` z kluczem właściciela (runbook, krok 6).
-- **Czeka na właściciela (na koniec):** kroki z runbooka
-  `docs/runbooks/logowanie-i-ai-staging.md`: klient Google OAuth (callback
-  `https://app.goatcash.app/api/auth/callback/google`), kredyty Anthropic 10 USD bez
-  automatycznego doładowania i klucz w osobnym workspace, sekrety w SOPS (sekcje `google`
-  i `llm`), PR z sekretami i wdrożenie, sprawdzenie w przeglądarce, jedno uruchomienie
-  `llm-eval.yml` (dowód G10p z raportem kosztu). Do tego czasu G10p ma ⚠️ (dowód mixed
-  bez części na prawdziwym modelu).
+  `2009406`) i przeniesione do macierzy `gate` (w `ci-ok`). G10p ✅ zaliczona 08.12.2026
+  (dowód mixed `docs/gates/G10p.passed.json`: część `ci` 47958914925 na `main` `71de282`,
+  9/9 PASS, i `llm-eval` 47959165389) i przeniesiona do `gate`; job `gate-next` usunięty.
+  Do zaliczenia potrzebne były 3 przebiegi `llm-eval` (łącznie 1,51 USD z limitu 10 USD):
+  pierwszy i drugi pokazały błędy promptów i ścisłej kontroli liczb (poprawki #243 i #245,
+  prompty v2 z niezależną recenzją `docs/recenzje/rozszerzenie-recenzja-prompty-v2.md`),
+  trzeci przeszedł. Znane ograniczenia jakości (czat bez narzędzi w 34 pytaniach, zbiór
+  odłożony generatora na granicy 95%) w `docs/gates/G10p.md`, do ścieżki produktu.
+- **Kroki właściciela z runbooka** `docs/runbooks/logowanie-i-ai-staging.md`: klient Google
+  OAuth, kredyty Anthropic (faktycznie 5 USD bez automatycznego doładowania, zostaje ok.
+  3,49 USD), sekrety w SOPS (#239, `da96bfa`) i uruchomienia `llm-eval.yml` ✅ zrobione
+  07–08.12.2026. Klucz Anthropic w sekrecie środowiska `staging` usunięty po przebiegu.
+  Wdrożenie `deploy-staging` 47963611854 (`main` `1ae2135`, 08.12.2026): „logowanie
+  Google: włączone”, „funkcje AI na modelu: włączone”, `== wdrożono sha-1ae2135…`.
+  Sprawdzenie w przeglądarce (krok 5) 08.12.2026: logowanie i wylogowanie działają;
+  pole czatu i opisu strategii miało niewidoczny (czarny) tekst, a narracji nie było dla
+  żadnego aktywa (404) → poprawka pola i workflow diagnostyczny `staging-logs.yml` (PR 1
+  po zakończeniu ścieżki), potem poprawka narracji. Właściciel zamówił też nowe funkcje
+  (pełne „Moje konto”, rejestracja e-mailem przez Resend, ikona konta w prawym rogu,
+  wyszukiwarka z podpowiedziami, czas w strefie przeglądarki z datą, Czat i Konto na
+  środku strony). Plan (kolejność podana właścicielowi): PR 1 (#247: pole tekstu, Czat
+  i Konto na środku, `staging-logs.yml`) → poprawka narracji → PR 2 (nagłówek: czas
+  w strefie przeglądarki z datą, ikona „Moje konto”, wyszukiwarka z podpowiedziami; decyzje
+  w ADR-0010 „Zmiany” i roadmapie E12 D19) → PR 3 (pełne „Moje konto” z rejestracją
+  e-mailem, Resend na darmowym planie, niezależny recenzent).
+  Zmiana kolejności (decyzja asystenta, zgoda ogólna właściciela 07.12.2026): PR 2 (#249)
+  scalony przed poprawką narracji, bo gotowa praca czekała na jedynej gałęzi sesji, a do
+  potwierdzenia przyczyny narracji trzeba było poszerzyć filtr `staging-logs.yml` (#250,
+  razem z poprawką e2e po #249: pierwsze wejście na 404 przeładowuje stronę raz). Przyczyna
+  braku narracji potwierdzona w logach: limit połączeń konta `goatcash_worker` (10, a proces
+  z narracjami potrzebuje 11); poprawka: limit 20, okablowanie `wire_worker` z testem bazy,
+  recenzja w `docs/recenzje/rozszerzenie-recenzja-limitu-polaczen-workera.md`. Po wdrożeniu:
+  sprawdzić `GET /v1/assets/<BTC>/narrative` po pierwszej pełnej godzinie.
 - **Wznowienie po przerwie:** sprawdzić `main`, otwarte PR-y i CI, potem następny ⬜ z planu.
 
 ## Gdzie jesteśmy

@@ -6,9 +6,10 @@
 #      uruchamia bazę i Valkey, zakłada stanzę pgBackRest (idempotentnie);
 #   0. tworzy hasła kont api, ingest, worker, users i panel, jeśli ich nie ma (env/api-read.env,
 #      env/ingest-db.env, env/worker-db.env, env/users-db.env, env/panel-db.env) i sekret
-#      Better Auth (env/web-auth.env); dołącza nakładki compose.login.yaml i compose.ai.yaml
-#      tylko przy kompletnych sekretach z SOPS (env/google.env, env/llm.env; rozszerzenie
-#      07.12.2026, runbook docs/runbooks/logowanie-i-ai-staging.md);
+#      Better Auth (env/web-auth.env); dołącza nakładki compose.login.yaml, compose.mail.yaml
+#      i compose.ai.yaml tylko przy kompletnych sekretach z SOPS (env/google.env, env/mail.env,
+#      env/llm.env; rozszerzenie 07.12.2026 i „Moje konto” 08.12.2026, runbook
+#      docs/runbooks/logowanie-i-ai-staging.md);
 #   3. uruchamia migracje z nowego obrazu (alembic upgrade head, usługa migrate z api.env)
 #      i zakłada konta api, ingest, worker, users i panel (ensure-api-role.sh,
 #      ensure-writer-role.sh, po migracjach);
@@ -111,6 +112,17 @@ if has_format env/google.env GOOGLE_CLIENT_ID '^[0-9]+-[a-z0-9]+\.apps\.googleus
   echo "logowanie Google: włączone (compose.login.yaml)"
 else
   echo "logowanie Google: wyłączone (brak GOOGLE_CLIENT_ID i GOOGLE_CLIENT_SECRET w formacie Google w env/google.env)"
+fi
+# Poczta konta tylko przy logowaniu (baza kont i sieć web-egress są w compose.login.yaml).
+# Reguły klucza i nadawcy takie same jak w panelu (apps/web/lib/poczta.ts; test zgodności
+# w apps/web/lib/poczta.test.ts).
+if [[ " ${FILES[*]} " == *" compose.login.yaml "* ]] \
+  && has_format env/mail.env RESEND_API_KEY '^re_[A-Za-z0-9_]+$' \
+  && has_format env/mail.env GOATCASH_MAIL_FROM '^([^<>"]{1,64} <[^[:space:]<>@]+@[^[:space:]<>@]+\.[A-Za-z]{2,}>|[^[:space:]<>@]+@[^[:space:]<>@]+\.[A-Za-z]{2,})$'; then
+  FILES+=(-f compose.mail.yaml)
+  echo "konta e-mailem: włączone (compose.mail.yaml)"
+else
+  echo "konta e-mailem: wyłączone (wymaga logowania i env/mail.env z RESEND_API_KEY w formacie re_ oraz GOATCASH_MAIL_FROM)"
 fi
 if has_format env/llm.env ANTHROPIC_API_KEY '^sk-ant-[A-Za-z0-9_-]+$'; then
   FILES+=(-f compose.ai.yaml)

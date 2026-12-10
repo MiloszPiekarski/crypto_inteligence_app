@@ -148,7 +148,7 @@ def _accounts_state(  # noqa: PLR0913 (zależności kont jawnie)
     app: FastAPI,
     *,
     from_env: bool,
-    valkey: cache.Valkey | None,
+    valkey_from_env_used: bool,
     verifier: Verifier | None,
     accounts: AccountStore | None,
     ratelimit: RateLimitStore | None,
@@ -157,7 +157,9 @@ def _accounts_state(  # noqa: PLR0913 (zależności kont jawnie)
         verifier = verifier_from_env()
     if accounts is None and from_env:
         accounts = accounts_from_env()
-    if ratelimit is None and from_env and valkey is None:
+    # Limiter z env tylko wtedy, gdy Valkey też jest z env (atrapa `valkey=` w testach
+    # nie łączy się z prawdziwym). Nie `valkey is None`: create_app nadpisuje go z env.
+    if ratelimit is None and from_env and valkey_from_env_used:
         ratelimit = ratelimit_from_env()
     app.state.verifier = verifier
     app.state.accounts = accounts
@@ -185,7 +187,8 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     """`valkey` i `invalidator` podają testy; bez nich konfiguracja z `GOATCASH_VALKEY_URL`
     (słuchacz w osobnym wątku startuje i kończy się razem z aplikacją)."""
     started: list[cache.Invalidator] = []
-    if valkey is None and invalidator is None:
+    valkey_from_env_used = valkey is None and invalidator is None
+    if valkey_from_env_used:
         valkey = valkey_from_env()
         listener = valkey_from_env(listener=True)
         if valkey is not None and listener is not None:
@@ -261,7 +264,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     _accounts_state(
         app,
         from_env=reader is None,
-        valkey=valkey,
+        valkey_from_env_used=valkey_from_env_used,
         verifier=verifier,
         accounts=accounts,
         ratelimit=ratelimit,

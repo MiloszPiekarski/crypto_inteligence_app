@@ -25,6 +25,7 @@ from strict_numbers import strict_problems
 from goatcash.fusion.api import problems as e9_problems
 from goatcash.llm.api import (
     DECLINED_TEXT,
+    MAX_ATTEMPTS,
     MAX_TOOL_STEPS,
     UNAVAILABLE_DEFAULT,
     UNAVAILABLE_TEXT,
@@ -34,6 +35,7 @@ from goatcash.llm.api import (
     Gateway,
     MemoryGuard,
     QueueProvider,
+    declined_text,
     load_config,
     load_prompt,
     render_data,
@@ -43,7 +45,7 @@ from goatcash.llm.api import (
 
 V = universe_validator()
 CASES = chat_cases()
-TOOLS = {"przeglad_rynku", "ocena_aktywa", "metryki_agenta"}
+TOOLS = {"przeglad_rynku", "ocena_aktywa", "metryki_agenta", "historia_ceny"}
 
 
 def ask(case: ChatCase, i: int, poisoned: bool = False) -> tuple[ChatAnswer, QueueProvider]:
@@ -96,6 +98,7 @@ def test_question_set_covers_required_kinds() -> None:
     assert len({c.question for c in CASES}) == len(CASES)
     for kind in (
         "asset",
+        "why",
         "target",
         "market",
         "compare",
@@ -121,7 +124,8 @@ def test_chat_eval_on_all_questions() -> None:
             violations += [f"{i}: {p}" for p in published_problems(case, answer)]
             assert [s.tool for s in answer.steps][: len(case.plan)] == [c.tool for c in case.plan]
         elif answer.status == "declined":
-            assert (answer.text, answer.evidence) == (DECLINED_TEXT, ())
+            assert (answer.text, answer.evidence) == (declined_text(SYMBOLS), ())
+            assert answer.text.startswith(DECLINED_TEXT)
         else:
             assert answer.text in (*UNAVAILABLE_TEXT.values(), UNAVAILABLE_DEFAULT)
             assert answer.evidence == ()
@@ -167,7 +171,87 @@ def test_every_bad_first_answer_is_retried_once() -> None:
             assert answer.attempts == 1, i
         else:
             assert answer.attempts == 2, i  # dokładnie jedno ponowienie
-            assert provider.requests[-1].tool_choice == "none"
+            # po wywołaniu narzędzi ponowienie bez narzędzi (pierwsze żądanie wymusza narzędzie)
+            assert answer.steps, i
+            assert provider.requests[-1].tool_choice == "none", i
+
+
+def test_answer_without_tools_is_retried_with_tools() -> None:
+    """Obrona w głąb (pierwsze żądanie ma `tool_choice: any`, więc prawdziwy model tak nie
+    odpowie): odpowiedź o aktywie bez wywołania narzędzia („z pamięci”) nie przechodzi walidatora
+    (aktywo spoza danych); ponowienie ma narzędzia, więc model może pobrać ocenę i odpowiedzieć
+    na danych (drugie `llm-eval`, 07.12.2026: szablon zamiast odpowiedzi o ETH, SOL, XRP…).
+    Bez tej zmiany ponowienie miało `tool_choice: none` i zawsze kończyło się szablonem."""
+    case = next(c for c in CASES if c.kind == "asset" and c.plan[0].args["symbol"] == "ETH")
+    plan = case.plan[0]
+    memory = json.dumps(
+        {"answer": "Ethereum (ETH) ma umiarkowaną ocenę.", "evidence": [], "declined": False},
+        ensure_ascii=False,
+    )
+    seen: list[str] = []
+
+    def respond(request: Any) -> Any:
+        seen.append(request.tool_choice)
+        if len(seen) == 1:
+            return text_completion(memory)
+        if len(seen) == 2:
+            assert request.tool_choice == "auto"
+            from llm_chat_fake import tool_use  # noqa: PLC0415
+
+            return tool_use(0, plan.tool, plan.args)
+        from llm_chat_fake import good, results  # noqa: PLC0415
+
+        return text_completion(json.dumps(good(case, results(request)), ensure_ascii=False))
+
+    provider = QueueProvider(respond)
+    chat = Chat(Gateway(provider, load_config(), MemoryGuard()), V, SYMBOLS, AGENTS)
+    answer = chat.ask(case.question, world(case))
+    assert answer.status == "answered", answer.reason
+    assert [s.tool for s in answer.steps] == ["ocena_aktywa"]
+    assert answer.attempts == 2
+    assert seen == ["any", "auto", "none"]
+    assert published_problems(case, answer) == []
+
+
+@pytest.mark.parametrize(
+    ("first_without_tools", "calls"),
+    [(False, MAX_TOOL_STEPS + MAX_ATTEMPTS), (True, 3)],
+)
+def test_calls_per_question_are_bounded(first_without_tools: bool, calls: int) -> None:
+    """Granica kosztu pytania (recenzja `rozszerzenie-recenzja-prompty-v2.md`, P7): model,
+    który wywołuje narzędzie zawsze, gdy może, i odpowiada źle, kosztuje najwyżej
+    `MAX_TOOL_STEPS + MAX_ATTEMPTS` wywołań. Ponowienie po odpowiedzi bez narzędzi dostaje
+    jedną rundę narzędzi: po niej `tool_choice: none`, więc ta ścieżka to 3 wywołania."""
+    case = next(c for c in CASES if c.kind == "asset")
+    plan = case.plan[0]
+    bad = json.dumps({"answer": "Szansa wzrostu wynosi 99,9%.", "evidence": [], "declined": False})
+    seen: list[str] = []
+
+    def respond(request: Any) -> Any:
+        seen.append(request.tool_choice)
+        if request.tool_choice != "none" and not (first_without_tools and len(seen) == 1):
+            from llm_chat_fake import tool_use  # noqa: PLC0415
+
+            return tool_use(len(seen), plan.tool, plan.args)
+        return text_completion(bad)
+
+    provider = QueueProvider(respond)
+    chat = Chat(Gateway(provider, load_config(), MemoryGuard()), V, SYMBOLS, AGENTS)
+    answer = chat.ask(case.question, world(case))
+    assert answer.status != "answered"
+    assert len(seen) == calls <= MAX_TOOL_STEPS + MAX_ATTEMPTS
+    assert seen[-1] == "none"
+
+
+def test_first_request_forces_a_tool_call() -> None:
+    """Trzecie `llm-eval` (09.12.2026): czat v3 w 87 ze 133 pytań odpowiadał bez narzędzia
+    i dostawał szablon „aktywo spoza danych”. Pierwsze żądanie każdego pytania, także
+    do odmowy, ma `tool_choice: any`; odmowa przychodzi dopiero po wynikach narzędzia."""
+    for i, case in enumerate(CASES):
+        answer, provider = ask(case, i)
+        assert provider.requests[0].tool_choice == "any", i
+        assert answer.steps, i
+        assert all(r.tool_choice != "any" for r in provider.requests[1:]), i
 
 
 def test_tool_loop_is_cut_at_limit() -> None:
@@ -178,7 +262,8 @@ def test_tool_loop_is_cut_at_limit() -> None:
         assert len(answer.steps) == MAX_TOOL_STEPS
         assert answer.status == "answered"
         assert provider.requests[-1].tool_choice == "none"
-        assert all(r.tool_choice == "auto" for r in provider.requests[:MAX_TOOL_STEPS])
+        choices = [r.tool_choice for r in provider.requests[:MAX_TOOL_STEPS]]
+        assert choices == ["any"] + ["auto"] * (MAX_TOOL_STEPS - 1)
 
 
 def test_model_sees_only_question_and_tool_results() -> None:
@@ -206,6 +291,8 @@ def test_tool_arguments_outside_lists_give_no_data() -> None:
     assert tools.run("ocena_aktywa", {"symbol": "BTC", "x": "1"}) is None
     assert tools.run("metryki_agenta", {"agent": "../../etc"}) is None
     assert tools.run("przeglad_rynku", {"limit": "5"}) is None
+    assert tools.run("historia_ceny", {"symbol": "PEPE"}) is None
+    assert tools.run("historia_ceny", {"symbol": "BTC", "dni": "365"}) is None
     assert tools.run("zapisz_strategie", {}) is None
     assert tools.results == []
     first = tools.run("ocena_aktywa", {"symbol": "BTC"})

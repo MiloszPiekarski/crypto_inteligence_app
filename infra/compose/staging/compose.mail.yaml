@@ -1,0 +1,12 @@
+# Nakładka: poczta konta (rejestracja e-mailem, nowe hasło, zmiana adresu; „Moje konto”,
+# 08.12.2026, ADR-0004 „Zmiany”; runbook docs/runbooks/logowanie-i-ai-staging.md). deploy.sh
+# dołącza ją (`-f compose.mail.yaml`) tylko razem z compose.login.yaml (baza kont i sieć wyjścia
+# web-egress są tam) i tylko wtedy, gdy env/mail.env (z SOPS, sekcja `mail`) ma RESEND_API_KEY
+# w formacie `re_…` i GOATCASH_MAIL_FROM. Bez niej panel nie pokazuje logowania hasłem ani
+# rejestracji (tylko Google).
+#
+# Co zmienia: web dostaje klucz Resend (tylko wysyłka, runbook) i adres nadawcy; wysyłka idzie
+# przez istniejącą sieć web-egress (https://api.resend.com/emails), bez nowych sieci i portów.
+services:
+  web:
+    env_file: [./env/mail.env]

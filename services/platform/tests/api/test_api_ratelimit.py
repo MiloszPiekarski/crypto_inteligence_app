@@ -229,6 +229,19 @@ def test_backtest_fails_open_without_valkey() -> None:
     assert "ratelimit" not in r.headers
 
 
+def test_account_writes_fail_open_without_valkey() -> None:
+    """Audyt końcowy rozszerzenia (K3): zapisy konta (obserwowane, strategie) przy
+    braku albo awarii Valkey przechodzą bez nagłówków limitu (ADR-0004 „Zmiany” pkt 6), a czat
+    i generator są zamknięte (test wyżej); zbiór akcji otwartych jest jawny."""
+    assert frozenset({"backtest", "account"}) == auth.FAIL_OPEN
+    down = cast(RateLimitStore, redis.Redis(host="127.0.0.1", port=1, socket_connect_timeout=0.2))
+    for store in (None, down):
+        client = _probe_app(store, "account")
+        r = client.post("/v1/probe", headers=ad.bearer(ad.token(KEYS, ad.ALICE)))
+        assert r.status_code == 200, store
+        assert "ratelimit" not in r.headers
+
+
 def test_account_deletion_keeps_counters(valkey: RateLimitStore) -> None:
     """PoC recenzji B (ustalenie 3): wcześniej usunięcie konta kasowało liczniki, więc ten sam
     token (ważny do 15 min) dostawał nowy limit czatu po każdym `DELETE /v1/me`."""

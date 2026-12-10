@@ -217,9 +217,7 @@ def test_indicator_fixtures_are_consistent_with_candles(symbol: str, timeframe: 
 # Operacje API, których panel nie wywołuje: obserwowane aktywa i zapisane strategie mają API
 # (G6p2), ale widoki są w ścieżce produktu (ADR-0008 „Zmiany” 07.12.2026, zakres E12c).
 NOT_YET_IN_PANEL = {
-    "getWatchlist",
     "putWatchlist",
-    "listStrategies",
     "createStrategy",
     "getStrategy",
     "putStrategy",

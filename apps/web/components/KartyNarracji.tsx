@@ -1,5 +1,5 @@
 import { agent as etykietaAgenta } from "@/lib/etykiety";
-import { czasUTC } from "@/lib/format";
+import { czas } from "@/lib/format";
 import type { AssetNarrative, Evidence } from "@/lib/typy";
 
 /** Narrator i Adwokat diabła (rozszerzenie 07.12.2026, ADR-0009 pkt 6, F-18): opis oceny
@@ -9,8 +9,11 @@ import type { AssetNarrative, Evidence } from "@/lib/typy";
 
 type Blok = AssetNarrative["narrative"];
 
-export function zrodlo(blok: Pick<Blok, "source" | "model" | "prompt" | "generated_at">): string {
-  const kiedy = czasUTC(blok.generated_at);
+export function zrodlo(
+  blok: Pick<Blok, "source" | "model" | "prompt" | "generated_at">,
+  strefa?: string,
+): string {
+  const kiedy = czas(blok.generated_at, strefa);
   return blok.source === "llm"
     ? `Tekst: model językowy ${blok.model} (${blok.prompt}), sprawdzony z danymi oceny, ${kiedy}`
     : `Tekst: szablon platformy (model językowy wyłączony albo niedostępny), ${kiedy}`;
@@ -43,9 +46,11 @@ function Odnosniki({ ids, dowody }: { ids: string[]; dowody: Evidence[] }) {
 export function KartyNarracji({
   narracja,
   dowody,
+  strefa,
 }: {
   narracja: AssetNarrative;
   dowody: Evidence[];
+  strefa?: string;
 }) {
   const n = narracja.narrative.content;
   const k = narracja.counterpoint;
@@ -89,7 +94,7 @@ export function KartyNarracji({
           {n.confidence_text}
         </p>
         <p className="drugorzedny" data-testid="zrodlo-narratora">
-          {zrodlo(narracja.narrative)}
+          {zrodlo(narracja.narrative, strefa)}
         </p>
       </article>
       <article className="karta stos" data-testid="karta-adwokata" aria-labelledby="adwokat">
@@ -107,7 +112,7 @@ export function KartyNarracji({
               <Odnosniki ids={k.content.evidence} dowody={dowody} />
             </p>
             <p className="drugorzedny" data-testid="zrodlo-adwokata">
-              {zrodlo(k)}
+              {zrodlo(k, strefa)}
             </p>
           </>
         )}

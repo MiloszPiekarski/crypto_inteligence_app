@@ -13,6 +13,7 @@ Włączenie wymaga tylko sekretów właściciela, bez zmian w kodzie:
 | -------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------- |
 | `google.GOOGLE_CLIENT_ID`, `google.GOOGLE_CLIENT_SECRET` | `infra/secrets/staging.enc.yaml` (SOPS) | `compose.login.yaml`: logowanie, konto, czat i generator dla zalogowanych |
 | `llm.ANTHROPIC_API_KEY`                                  | `infra/secrets/staging.enc.yaml` (SOPS) | `compose.ai.yaml`: Narrator, Adwokat diabła, czat i generator na modelu   |
+| `mail.RESEND_API_KEY`, `mail.GOATCASH_MAIL_FROM`         | `infra/secrets/staging.enc.yaml` (SOPS) | `compose.mail.yaml`: konta e-mailem i hasłem (sekcja 7), tylko z Google   |
 | `ANTHROPIC_API_KEY`                                      | sekret środowiska GitHub `staging`      | jedno uruchomienie `llm-eval.yml` (dowód G10p z raportem kosztu)          |
 
 Hasła kont bazy (`goatcash_users`, `goatcash_panel`) i sekret Better Auth tworzy `deploy.sh` na
@@ -81,6 +82,8 @@ Oczekiwany wynik: klient na liście Credentials z jednym redirect URI jak wyżej
    dopiero w kroku 6.
 
 Oczekiwany wynik: kredyty 10 USD z wyłączonym auto-reload, klucz w workspace z limitem.
+Stan faktyczny 08.12.2026: właściciel kupił **5 USD** kredytów bez auto-reload (niższy twardy
+limit, zasada „≤ 10 USD łącznie” bez zmian; ADR-0009 „Zmiany”, pkt 29).
 **STOP: napisz „klucz Anthropic gotowy, kredyty 10 USD bez auto-reload”. Nie wklejaj
 klucza.**
 
@@ -172,7 +175,9 @@ cd ~/Documents/Millosz/crypto_app && gh workflow run llm-eval.yml --ref main
 Oczekiwany wynik: przebieg `llm-eval` zielony, w podsumowaniu koszt ≤ 1 USD, artefakt
 `llm-eval` (JSON z raportem).
 
-Po przebiegu: unieważnij klucz `goatcash-llm-eval` w konsoli i usuń sekret:
+Po przebiegu (dopiero gdy `gh run list --workflow llm-eval.yml` pokazuje `completed`; job,
+który jeszcze nie wystartował, nie dostanie usuniętego sekretu): unieważnij klucz
+`goatcash-llm-eval` w konsoli i usuń sekret:
 
 ```bash
 cd ~/Documents/Millosz/crypto_app && gh secret delete ANTHROPIC_API_KEY --env staging
@@ -180,10 +185,77 @@ cd ~/Documents/Millosz/crypto_app && gh secret delete ANTHROPIC_API_KEY --env st
 
 **STOP: wklej mi link do przebiegu.** Raport trafi do `docs/gates/G10p.md` jako dowód.
 
+## 7. Poczta konta: rejestracja e-mailem (Resend, właściciel)
+
+„Moje konto” z 08.12.2026 (ADR-0004 „Zmiany”) obsługuje rejestrację e-mailem i hasłem, nowe
+hasło z linku i zmianę adresu. Wiadomości wysyła Resend (wybór właściciela 08.12.2026: darmowy
+plan). Bez sekcji `mail` w SOPS panel ma tylko logowanie Google. Poczta działa tylko razem
+z logowaniem Google (sekcje 1–4), bo baza kont i sieć wyjścia panelu są w `compose.login.yaml`.
+
+**Koszt (przed założeniem konta):** asystent nie mógł otworzyć strony Resend z sesji w chmurze
+(brak dostępu sieci do resend.com), więc **limitów darmowego planu nie sprawdził**. Przed
+krokiem 1 otwórz https://resend.com/pricing i sprawdź:
+
+- miesięczny i dzienny limit wiadomości w planie Free i liczbę domen;
+- czy plan wymaga karty płatniczej;
+- co się dzieje po przekroczeniu limitu: oczekiwane jest odrzucenie wysyłki, a nie opłata.
+
+Jeśli plan wymaga karty albo nalicza opłaty po przekroczeniu limitu: **STOP, napisz mi
+o tym przed założeniem konta**. Panel sam ogranicza liczbę wiadomości: 3 na adres i 10 na IP
+na godzinę.
+
+1. **Konto i domena (konsola Resend):** załóż konto na https://resend.com, potem **Domains →
+   Add domain** → `goatcash.app` (region najbliżej serwera, jeśli jest wybór: UE).
+   Resend pokaże rekordy DNS do dodania (zwykle MX i TXT/SPF na poddomenie wysyłki oraz TXT
+   DKIM). Nazwy i wartości przepisz dokładnie z ekranu Resend, nie z tego runbooka.
+2. **Rekordy w Cloudflare (DNS strefy `goatcash.app`):** dla każdego rekordu z kroku 1
+   **Add record** z tym samym typem, nazwą i wartością, z proxy **wyłączonym** („DNS only”,
+   szara chmurka). Rekordy MX i TXT nie zmieniają istniejących rekordów `app` i `api`.
+   W Resend **Verify DNS records**. Oczekiwany wynik: domena „Verified” (zwykle kilka
+   minut, czasem do kilku godzin).
+   **STOP: napisz, czy domena jest zweryfikowana.**
+3. **Klucz API (konsola Resend):** **API Keys → Create API key**, nazwa `goatcash-staging`,
+   uprawnienie **Sending access** (tylko wysyłka, nie „Full access”), jeśli jest wybór
+   domeny: `goatcash.app`. Klucz zaczyna się od `re_`. Zapisz go od razu w Bitwardenie
+   (Resend pokazuje go raz).
+4. **SOPS:** tak jak w sekcji 3 (`sops infra/secrets/staging.enc.yaml`), dopisz na końcu:
+
+   ```yaml
+   mail:
+     RESEND_API_KEY: <klucz z kroku 3>
+     GOATCASH_MAIL_FROM: GoatCash <konto@goatcash.app>
+   ```
+
+   Sprawdzenie (tylko nazwy kluczy i zgodność z formatem wymaganym przez `deploy.sh`):
+
+   ```bash
+   cd ~/Documents/Millosz/crypto_app && sops -d --output-type json infra/secrets/staging.enc.yaml | python3 -c 'import json,re,sys; m=json.load(sys.stdin).get("mail", {}); print(sorted(m), bool(re.fullmatch(r"re_[A-Za-z0-9_]+", str(m.get("RESEND_API_KEY", "")))), bool(re.fullmatch(r"[^<>\"]{1,64} <[^\s<>@]+@[^\s<>@]+\.[A-Za-z]{2,}>", str(m.get("GOATCASH_MAIL_FROM", "")))))'
+   ```
+
+   Oczekiwany wynik: `['GOATCASH_MAIL_FROM', 'RESEND_API_KEY'] True True`.
+   **STOP: wklej mi ten wynik.**
+5. **Wdrożenie:** PR z jednym plikiem `infra/secrets/staging.enc.yaml`, jak w sekcji 4
+   (gałąź `chore/staging-poczta`, etykieta `E12d`). W logu kroku „wdrożenie” `deploy-staging`
+   musi być linia `konta e-mailem: włączone (compose.mail.yaml)`. Raz po scaleniu wersji
+   z tą sekcją uruchom `gh workflow run ansible-staging.yml --ref main` (skrypt
+   `goatcash-render-env` usuwa wtedy `env/mail.env` po usunięciu sekcji `mail`, sekcja
+   „Wyłączenie”).
+6. **Sprawdzenie w przeglądarce:**
+   1. https://app.goatcash.app/konto?widok=rejestracja → nazwa, Twój drugi adres e-mail,
+      hasło (co najmniej 10 znaków). Oczekiwane: komunikat o wysłanym linku i wiadomość
+      „GoatCash: potwierdzenie adresu e-mail” w skrzynce (sprawdź też spam).
+   2. Link z wiadomości → **Potwierdź adres e-mail**. Oczekiwane: zalogowanie i „Moje konto”.
+   3. **Bezpieczeństwo → zmiana hasła**, potem wylogowanie i logowanie nowym hasłem.
+   4. **Wyloguj** → **Nowe hasło** → ten sam adres. Oczekiwane: wiadomość z linkiem;
+      po ustawieniu hasła drugi raz ten sam link już nie działa.
+
+   **STOP: napisz, które punkty działają.**
+
 ## Wyłączenie albo wycofanie
 
 Warunek (jednorazowo, po scaleniu wersji z tym runbookiem): skrypt serwera
-`goatcash-render-env` usuwa `env/google.env` albo `env/llm.env`, gdy sekcji nie ma w SOPS.
+`goatcash-render-env` usuwa `env/google.env`, `env/llm.env` albo `env/mail.env`, gdy sekcji
+nie ma w SOPS.
 Trafia na serwer przez Ansible, więc raz uruchom:
 
 ```bash
@@ -199,6 +271,10 @@ wyłącza ją od razu).
 - **Logowanie:** usuń sekcję `google` jak wyżej. W logu: `logowanie Google: wyłączone`.
   Panel wraca do sieci `front` bez bazy i internetu, a endpointy kont dają 503. Konta i dane
   użytkowników zostają w bazie. Klienta OAuth usuń albo wyłącz w konsoli Google.
+- **Tylko poczta konta:** usuń sekcję `mail` jak wyżej. W logu: `konta e-mailem: wyłączone`.
+  Konta założone e-mailem zostają, ale bez logowania hasłem (wejdą przez Google na ten sam,
+  potwierdzony adres). Klucz unieważnij w konsoli Resend (**API Keys**). Wiadomości w logach
+  panelu: `poczta: dostawca odpowiedział <kod>` (bez adresów odbiorców).
 - **Awaria logowania po wdrożeniu:** logi panelu na serwerze `docker compose logs web --tail 100`
   (katalog `/srv/goatcash/compose`; plik `.env` z `COMPOSE_FILE` wskazuje nakładki tego
   wdrożenia). Najczęstsze przyczyny:

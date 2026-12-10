@@ -15,12 +15,16 @@ from hypothesis import strategies as st
 from goatcash.llm.api import (
     AssetMatcher,
     AssetName,
+    Counterpoint,
     Facts,
     Validator,
+    checker,
     facts_of,
     find_numbers,
     number_problems,
     numbers_in,
+    safe_log,
+    stored_problems,
     universe_validator,
 )
 
@@ -304,3 +308,172 @@ def test_many_space_separated_pieces_are_read_in_bounded_time() -> None:
         assert time.monotonic() - started < 1.0, n
         assert all(len(f.readings) <= 64 for f in found)
         assert problems, n  # ciąg bez odczytania pasującego do danych = naruszenie
+
+
+# Odczyt zapisanej narracji w API (`stored_problems`, recenzja C, C6) nie może odrzucać tekstu,
+# który przeszedł zapis: 08.12.2026 narracja TRX zapisana w workerze zwracała 404, bo odczyt
+# nie znał nazw z danych (nazwa aktywa „TRON” wielkimi literami, wskaźnik „SMA20”).
+
+
+@pytest.mark.parametrize("token", ["SMA20", "SMA168", "EMA12", "EMA26", "ADX", "RSI14"])
+def test_indicator_with_period_is_not_an_unknown_acronym(token: str) -> None:
+    assert V.text_problems(f"Cena jest powyżej {token}.", {"BTC", "USDT"}) == []
+
+
+@pytest.mark.parametrize(
+    "token", ["USD1", "BTC2", "PEPE", "SMAX", "XYZ20", "TRONPAD", "TRON2", "DOGEAI", "TETHERGOLD"]
+)
+def test_other_acronyms_with_digits_stay_unknown(token: str) -> None:
+    # także w tekście o aktywie, od którego nazwy token się zaczyna (recenzja N1)
+    for assets in ({"BTC", "USDT"}, {"TRX", "USDT"}, {"DOGE", "USDT"}):
+        assert f"nieznany skrót: {token}" in V.text_problems(f"Wzmianka o {token}.", assets)
+
+
+def test_asset_name_in_capitals_is_the_asset_not_an_unknown_acronym() -> None:
+    text = "TRON (TRX): szansa wzrostu bliska równowadze."
+    assert V.text_problems(text, {"TRX", "USDT"}) == []
+    # w tekście o innym aktywie to nadal obce aktywo
+    assert V.text_problems(text, {"BTC", "USDT"}) == ["aktywo spoza danych: TRX"]
+
+
+def test_stored_problems_checks_texts_and_evidence_of_the_assessment() -> None:
+    body = {
+        "headline": "TRON (TRX): ocena bliska równowadze",
+        "drivers": [{"text": "Model ML: cena powyżej SMA20.", "evidence": ["e1"]}],
+    }
+    assert stored_problems(V, body, {"TRX", "USDT"}, ["e1", "e2"]) == []
+    assert stored_problems(V, body, {"TRX", "USDT"}, ["e2"]) == ["odnośnik spoza oceny: e1"]
+    assert stored_problems(V, body, {"BTC", "USDT"}, ["e1"]) == ["aktywo spoza danych: TRX"]
+
+
+def test_safe_log_escapes_line_breaks_and_control_characters() -> None:
+    text = "odnośnik spoza oceny: e1\n2026-12-08 INFO sfałszowany\u2028wpis\x1b[31m"
+    out = safe_log(text)
+    for c in ("\n", "\u2028", "\x1b"):
+        assert c not in out
+    assert out.startswith("odnośnik spoza oceny: e1\\u000a2026")
+    assert len(safe_log("x" * 1000)) == 500
+
+
+def test_checker_ends_with_read_check() -> None:
+    """Skrót z danych (`facts.names`) przechodzi kontrolę zapisu, ale nie odczytu: z `refs`
+    checker zwraca naruszenie odczytu (ponowienie albo szablon), bez `refs` jak dawniej."""
+    f = Facts((), frozenset({"BTC", "USDT"}), frozenset({"D1"}), frozenset({"OKX"}))
+    value = Counterpoint(argument="Dowód z giełdy OKX opisuje inny obraz.", evidence=["D1"])
+    assert checker(V, f)(value) == []
+    assert checker(V, f, {"D1": "e1"})(value) == ["nieznany skrót: OKX"]
+    clean = Counterpoint(argument="Dowód opisuje inny obraz.", evidence=["D1"])
+    assert checker(V, f, {"D1": "e1"})(clean) == []
+
+
+# Recenzja werdyktu i historii ceny (09.12.2026): R1 okresy, R2 znak ruchu, R3 strona
+HISTORY = {
+    "zmiany": [
+        {"okres": "24 h", "zmiana_proc": -1.2},
+        {"okres": "7 dni", "zmiana_proc": -9.8},
+        {"okres": "30 dni", "zmiana_proc": 31.5},
+    ],
+    "rynek": {"okres": "7 dni", "aktywa_z_danymi": 20},
+}
+
+
+def test_periods_from_data_are_not_numbers() -> None:
+    f = facts_of(HISTORY, {"BTC"})
+    assert f.periods == {(24, "h"), (7, "d"), (30, "d")}
+    assert not {7.0, 24.0, 30.0} & set(f.numbers)
+    assert f.price_moves
+
+
+@pytest.mark.parametrize(
+    ("text", "ok"),
+    [
+        ("Cena zmieniła się o −9,8% w 7 dni i o 31,5% w 30 dni.", True),
+        ("W ciągu 24 h zmiana wyniosła −1,2%.", True),
+        ("Cena spadła o 30%.", False),  # liczba z „30 dni” nie jest procentem (R1)
+        ("Cena spadła o 7%.", False),
+        ("Cena zmieniła się w 3 dni.", False),  # okresu „3 dni” nie ma w danych
+        ("Cena spadła w 7 dni o 9,8%.", True),
+        ("Cena spadła o 31,5% w 30 dni.", False),  # w danych +31,5% (R2)
+        ("Cena wzrosła o 9,8% w 7 dni.", False),  # w danych −9,8% (R2)
+        ("W 7 dni spadek o 9,8%, a w 30 dni wzrost o 31,5%.", True),
+        ("Bitcoin spadł o 9,8% w 7 dni i o 31,5% w 30 dni.", False),
+    ],
+)
+def test_period_and_move_sign_reference(text: str, ok: bool) -> None:
+    assert (number_problems(text, facts_of(HISTORY, {"BTC"})) == []) is ok
+
+
+def test_move_sign_only_with_price_changes_in_data() -> None:
+    # bez danych o ruchu ceny (Narrator) reguła znaku nie działa: liczba bez znaku pasuje do ±
+    f = facts_of({"przedział_90_proc": [-9.8, 7.7]}, {"BTC"})
+    assert not f.price_moves
+    assert number_problems("Spadek o 9,8% mieści się w przedziale.", f) == []
+    assert number_problems("Wzrost o 9,8% mieści się w przedziale.", f) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "ok"),
+    [
+        ("Kierunek bez przewagi wzrostu ani spadku.", True),
+        ("Brak przewagi spadku na dobę.", True),
+        ("Nie ma przewagi wzrostu.", True),
+        ("Ocena wskazuje przewagę spadku.", False),
+        ("Przewaga wzrostu jest niewielka.", False),
+    ],
+)
+def test_side_claim_with_no_edge_verdict(text: str, ok: bool) -> None:
+    f = facts_of({"ocena": {"strona": "brak przewagi", "szansa_wzrostu_proc": 47.6}}, {"DOT"})
+    assert (V.problems(text, f) == []) is ok
+
+
+def test_side_claim_allowed_when_any_verdict_has_side() -> None:
+    data = {"aktywa": [{"kierunek": "brak przewagi"}, {"kierunek": "przewaga wzrostu"}]}
+    assert V.problems("ETH ma przewagę wzrostu.", facts_of(data, {"ETH"})) == []
+
+
+def test_model_notation_with_brackets_only_from_data() -> None:
+    """Trzecie `llm-eval` (09.12.2026), ustalenie C8: walidator pomijał cyfry każdego zapisu
+    z nawiasem, więc „ADX(14)” przy cesze `adx_14` w danych przechodziło, a ścisła kontrola
+    ewaluacji (słusznie) liczyła 14 jako liczbę spoza danych. Zapis z nawiasem jest nazwą
+    tylko wtedy, gdy ten sam zapis jest w tekście danych (`GARCH(1,1)` w opisie agenta)."""
+    data = {"cechy": {"adx_14": 0.4}, "opis": "Ryzyko z GARCH(1,1) i EWMA."}
+    f = facts_of(data, ["BTC"])
+    assert number_problems("Wkład cechy ADX(14) jest ujemny.", f) == ["liczba spoza danych: 14"]
+    assert number_problems("Zmienność z GARCH(1, 1) rośnie.", f) == []
+    assert number_problems("Wkład adx_14 jest ujemny.", f) == []
+    assert number_problems("Model AR(1) też.", f) == ["liczba spoza danych: 1"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Szczyt 1 024 h temu.",
+        "Spadek 1 007 dni temu.",
+        "W 0024 h.",
+        "Mamy 7 dobrych sygnałów.",
+        "Było 7 dniówek.",
+        "Wzrost o 24-h%.",
+        "Wzrost o 7 dni%.",
+    ],
+)
+def test_period_needs_a_listed_unit_form(text: str) -> None:
+    """Recenzja czat-narzędzie R1–R3: okres to liczba bez zera wiodącego i bez grupy tysięcy
+    przed nią, z jednostką z zamkniętej listy form i bez procentu tuż po niej; inaczej liczba
+    jest sprawdzana jak każda inna (licznik 1 w danych nie przepuści „1 024 h”)."""
+    f = facts_of({"okres": "24 h", "n": 1, "dni": "7 dni"}, ["BTC"])
+    assert number_problems(text, f), text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "W 24 godzinach.",
+        "Nachylenie 24-godzinne.",
+        "Zmienność 7-dniowa.",
+        "Przez 7 dób.",
+        "W 24 h.",
+    ],
+)
+def test_period_forms_from_data_pass(text: str) -> None:
+    f = facts_of({"okres": "24 h", "dni": "7 dni"}, ["BTC"])
+    assert number_problems(text, f) == [], text

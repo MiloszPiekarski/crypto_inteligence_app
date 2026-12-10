@@ -23,7 +23,14 @@ from datetime import UTC, datetime, timedelta
 
 from pydantic import ValidationError
 
-from goatcash.fusion.api import Reason, StoredAssessment, level_of, load_rules, load_templates
+from goatcash.fusion.api import (
+    Reason,
+    StoredAssessment,
+    direction_verdict,
+    level_of,
+    load_rules,
+    load_templates,
+)
 from goatcash.http_api.schemas import (
     Assessment,
     Disagreement,
@@ -72,6 +79,9 @@ def assessment_model(stored: StoredAssessment) -> Assessment:
         horizon=b["horizon"],
         as_of=b["as_of"],
         p_up=b["p_up"],
+        direction=direction_verdict(
+            b["p_up"], str(b["method"]), b["source_agent"], (str(m["id"]) for m in b["messages"])
+        ),
         method=b["method"],
         source_agent=b["source_agent"],
         quantiles=None if q is None else Quantiles(**q),
@@ -151,6 +161,7 @@ def overview_assessment(
     return OverviewAssessment(
         as_of=full.as_of,
         p_up=full.p_up,
+        direction=full.direction,
         method=full.method,
         risk_level=full.risk.level,
         regime=full.regime,

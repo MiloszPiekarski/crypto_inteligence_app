@@ -6,10 +6,11 @@ import { StolReliefowy, type TerenStartowy } from "@/components/kino/StolReliefo
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { pobierzAktywa, pobierzPrzeglad, pobierzSwiece } from "@/lib/api";
 import { logowanieDostepne } from "@/lib/auth";
-import { godzinaUTC, koniecSwiecy } from "@/lib/format";
+import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import { domyslne } from "@/lib/laboratorium";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
 import { pobierzUzytkownika } from "@/lib/sesja";
+import { strefaZadania } from "@/lib/strefa-serwer";
 import { swieceRosnaco } from "@/lib/wykresy";
 
 // Stół reliefowy = Laboratorium w kinowym frontendzie (wizja „Grań”,
@@ -39,7 +40,7 @@ export default async function StolReliefowyStrona() {
       : null;
   const w = przeglad.ok ? wiersze(przeglad.data.items, teraz) : [];
   const ostatniaSwieca = w.length > 0 ? podsumowanie(w).ostatniaSwieca : null;
-  const czasDanych = ostatniaSwieca ? godzinaUTC(koniecSwiecy(ostatniaSwieca)) : null;
+  const czasDanych = czasDanychNaglowka(ostatniaSwieca, await strefaZadania());
   const dostepne = logowanieDostepne();
   const uzytkownik = dostepne ? await pobierzUzytkownika() : null;
 
@@ -90,14 +91,14 @@ export default async function StolReliefowyStrona() {
           <div className="stan stan--pusty" data-stan="logowanie-wylaczone">
             <p>
               Opis słowami wymaga konta, a logowanie jest wyłączone na tym serwerze (brak
-              konfiguracji klienta Google). Formularz wyżej działa bez konta.
+              konfiguracji klienta Google i poczty). Formularz wyżej działa bez konta.
             </p>
           </div>
         ) : uzytkownik === null ? (
           <div className="stan stan--pusty" data-stan="niezalogowany">
             <p>
               Opis słowami jest dostępny po zalogowaniu (limit liczony na konto).{" "}
-              <Link href="/konto">Logowanie przez Google</Link>
+              <Link href="/konto">Logowanie i nowe konto</Link>
             </p>
           </div>
         ) : !aktywa.ok || lista.length === 0 ? null : (

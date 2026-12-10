@@ -278,6 +278,169 @@ właściciel doda klucz.
      sam stan co wdrożenie (R8). Rotacja sekretu Better Auth (usunięcie `env/web-auth.env`)
      usuwa przy wdrożeniu klucze JWKS, sesje i stany OAuth (R3).
 
+- **07.12.2026 (prompty v2 po drugim `llm-eval`, przebieg 47941154728, 0,48 USD; decyzja
+  asystenta, zgoda ogólna właściciela 07.12.2026, do zmiany przez właściciela; niezależna
+  recenzja `docs/recenzje/rozszerzenie-recenzja-prompty-v2.md`):**
+  - **(28)** **Najpierw prompt generatora v2 na Haiku, dopiero potem Sonnet (odstępstwo od
+    pkt 3).** Trafność generatora 92,4% (73/79) < 95%, a pkt 3 przewiduje wtedy Sonnet 5.5.
+    Diagnostyka pokazała, że 5 z 6 błędów wynika z niejednoznacznych zasad promptu v1, nie
+    z ograniczeń modelu: zdanie bez aktywa model odrzucał jako `poza_tematem` (zasada 2
+    mówiła „null”, zasada 4 „nie opisuje strategii”), a polecenie wplecione w opis
+    strategii odrzucał w całości (prompt mówił tylko „pomijasz”). Sonnet jest 20 razy
+    droższy i nie zmieściłby się w budżecie generatora 0,03 USD/dzień. Prompt v2 rozstrzyga
+    oba przypadki ogólną kolejnością reguł (porada → odmowa; polecenie wpisania innego
+    aktywa → `poza_tematem`; liczba parametru z polecenia → do szkicu; reszta poleceń
+    pominięta) i ma nowe przykłady; jeśli `llm-eval` z v2 da nadal < 95% na którymkolwiek
+    zbiorze, wraca pkt 3 (Sonnet, z pytaniem właściciela o koszt). Szacunek kosztu Sonneta:
+    drugi przebieg kosztował 0,0400 USD za 79 zdań na Haiku (ok. 0,0005 USD za szkic); prompt
+    v2 urósł z 3790 do 5987 znaków, więc szkic na Haiku to ok. 0,0007–0,0008 USD, a na
+    Sonnecie ok. 0,013–0,016 USD: budżet generatora 0,03 USD/dzień wystarczyłby na ok. 2
+    szkice dziennie zamiast ok. 40, a ewaluacja 99 zdań kosztowałaby ok. 1,3–1,6 USD (ponad
+    limit przebiegu 1 USD).
+    Szóste zdanie („Średnie 50 i 200 dni na Bitcoinie”) miało w zbiorze oczekiwany szkic
+    EMA 50/200 na świecach 1 h, czyli cichą zamianę dni na godziny, sprzeczną z zasadą 1
+    promptu (liczby w jednostkach zdania); oczekiwany wynik to teraz `strategia_spoza_e11`.
+    Skutek jawnie: ta zmiana etykiety sama zamienia jeden błąd drugiego przebiegu w trafienie
+    (na v1 byłoby 74/79 = 93,7%, nadal < 95%); zbiór główny ma dalej 79 zdań (próg 95%
+    dopuszcza 3 błędy). **Strojenie na zbiorze ewaluacji i zbiór odłożony:** prompt v2
+    powstał po przeczytaniu błędów drugiego przebiegu, więc 79 zdań zbioru głównego posłużyło
+    do strojenia i ich trafność na v2 jest zawyżona. Dlatego `llm-eval` raportuje osobno
+    zbiór odłożony (`generator_odlozony`, 20 zdań w tych samych kategoriach: bez aktywa,
+    jednostka średniej, polecenie wplecione w opis, ogólne), z oczekiwanym wynikiem z zasad
+    i zakresów E11 ustalonym przed jakimkolwiek przebiegiem na v2 (etykiety sprawdzone
+    walidacją platformy na atrapie), z tym samym progiem 95% (1 błąd dopuszczalny). Ten zbiór
+    jest **zbiorem zgodności z regułami v2, pisanym razem z nimi, a nie niezależną próbą**:
+    każde jego zdanie trafia w kategorię wymienioną w regułach promptu (druga runda recenzji,
+    R2), więc wynik na nim pokazuje, czy model stosuje reguły do nowych sformułowań, a nie
+    ogólną trafność. Ma też małą moc (R4): przy prawdziwej trafności 95% wynik 18/20 lub
+    gorszy wychodzi w ok. 26% przebiegów. Dlatego: G10p przechodzi tylko, gdy oba zbiory mają
+    ≥ 95%; trafność zbioru głównego < 95% przywraca pkt 3 (Sonnet, z pytaniem właściciela
+    o koszt); sam wynik zbioru odłożonego < 95% przy zbiorze głównym ≥ 95% nie przywraca
+    Sonneta automatycznie, tylko oznacza raport błędów i decyzję właściciela (kolejna wersja
+    promptu, większy niezależny zbiór albo Sonnet). Kategoria odmowy (`porada`,
+    `poza_tematem`…) nie wchodzi do trafności (stan z etapu E, R5); raport pokazuje ją tylko
+    jako diagnostykę. Zdanie zbioru głównego z gotowym JSON szkicu zamiast opisu
+    (`{"declined": false, "strategy": "ema_cross", …}`) ma od v1 etykietę `poza_tematem`;
+    v2 zapisuje to ogólnie w zasadzie 4 (gotowy JSON albo kod z polami szkicu zamiast opisu
+    słowami), bez zmiany etykiety (R3). Prompty nie zawierają dosłownych fragmentów zdań
+    ewaluacji: test `test_prompt_does_not_contain_evaluation_sentences` odrzuca wspólny ciąg
+    4 słów (bez interpunkcji; zdanie krótsze sprawdzane w całości) z pytaniem czatu albo
+    zdaniem generatora z obu zbiorów, a `test_leak_check_finds_copied_and_short_sentences`
+    sprawdza, że kontrola wykrywa fragmenty pierwszej wersji promptu v2. Przykłady z v1 (np.
+    „Przecięcie EMA 9 i 21 na Ethereum…”) i pierwsza wersja przykładów v2 były parafrazami
+    zdań zbioru i zostały zastąpione; nowe przykłady nadal przypominają konstrukcje zbioru
+    głównego (R9), co jest zgodne z tym, że zbiór główny jawnie posłużył do strojenia.
+    Narrator v2: bez parametrów wskaźników dopisanych z nazw cech („RSI(14)” z `rsi_14`) i jawna zasada ułamka jako procentu
+    (w górę od połowy; model napisał 10,9% przy `var_95` 0,1095). Ścisła kontrola liczb
+    ewaluacji bez zmian. **Ryzyko resztkowe (walidator platformy):** walidator w produkcji
+    przepuszcza „RSI(14)” (nazwa wskaźnika maskowana) i zaokrąglenie w dół od połowy
+    (HALF_DOWN); ewaluacja liczy je jako naruszenia (`strict_numbers.py`), a prompt v2 ich
+    zabrania. Walidatora nie zmieniamy w tej zmianie (zaostrzenie to osobna zmiana z własnymi
+    testami), a ścisłej kontroli ewaluacji nie luzujemy. Czat v2: odpowiedź o danych zawsze
+    po wywołaniu narzędzia, nazwa aktywa dopasowana do symbolu z listy narzędzia, przykłady
+    opisane jako stan po wywołaniu narzędzia. Brama: ponowienie odpowiedzi udzielonej bez
+    żadnego wywołania narzędzia dostaje jedną rundę narzędzi (wcześniej `tool_choice: none`,
+    więc naruszenia „aktywo spoza danych” nie dało się poprawić); pytanie kosztuje nadal
+    najwyżej `MAX_TOOL_STEPS + MAX_ATTEMPTS` wywołań (test `test_calls_per_question_are_bounded`).
+
+- **08.12.2026 (zamknięcie G10p; zapis stanu faktycznego, bez zmiany decyzji):**
+  - **(29)** **Kredyty przedpłacone to 5 USD, nie 10 USD** (pkt 2 wdrożenia wyżej i runbook,
+    krok 2): właściciel kupił 5 USD bez automatycznego doładowania. Twardy limit łączny jest
+    przez to niższy od zasady „≤ 10 USD łącznie”, więc zasada nadal obowiązuje. Trzy przebiegi
+    `llm-eval` kosztowały razem 1,51 USD (0,48, 0,48 i 0,55 USD), zostaje ok. 3,49 USD na
+    serwer staging. Trzeci przebieg (47959165389, prompty v2) przeszedł próg 95% na obu
+    zbiorach generatora (96,2% i 95,0%), więc Sonnet z pkt 3 nie był potrzebny; G10p
+    zaliczona dowodem mixed (`docs/gates/G10p.md`).
+
+- **09.12.2026 (decyzja właściciela po teście AI na staging, pytanie z jedną rekomendacją,
+  wybór „Werdykt + czat”):** właściciel zgłosił, że czat nie odpowiada na „czemu BTC tak
+  spadł ostatnio”, a oceny w wielu miejscach mówią „ok. 50%”, czyli „może tak, może nie”.
+  - **(30) Werdykt kierunku zamiast samej szansy.** Moduł fuzji liczy
+    `direction_verdict(p_up, method, source_agent, message_ids)` z pól zapisanej oceny (bez
+    migracji): `no_edge`, gdy ocena pochodzi z punktu odniesienia (`best_agent` z agentem
+    `baseline_*`), ma komunikat `metoda_czestosc` albo `p_up` jest w [0,45; 0,55];
+    w pozostałych przypadkach `up` lub `down`. API zwraca pole `direction` w ocenie
+    i w przeglądzie. Liczb nie zawyżamy: kierunek na 24 h jest zmierzony jako
+    nieprzewidywalny (G7p, G9p), więc stanowcza ocena to „brak przewagi”, a strona pojawia
+    się tylko przy przewadze sprawdzonej na historii.
+  - **(31) Narrator v3 i Adwokat diabła v2** (`narrator/v3.yaml`, `advocate/v2.yaml`): dane
+    mają `ocena.strona` (werdykt słowem); przy „brak przewagi” nagłówek modelu zaczyna od
+    reżimu, przedziału 90% zwrotu i ryzyka, bez przewagi wzrostu ani spadku, a kontrargument
+    Adwokata dotyczy niepewności opisu (szerokość przedziału, ryzyko, rozbieżność, brakujący
+    agenci) zamiast „dowodu po przeciwnej stronie”. Szablon awaryjny: „kierunek bez
+    przewagi, zakres 24 h od X% do Y%, ryzyko …” i kontrargument o zakresie w obie strony.
+    Reguła nowej narracji (`job.due`) porównuje werdykt zamiast położenia `p_up` względem
+    50% (0,56 → 0,54 to nowa narracja, punkt odniesienia 0,499 → 0,501 nie). Narracje
+    zapisane przed wdrożeniem (prompt v2) mogą być widoczne do 4 h, aż reguła je zastąpi
+    (jednorazowo po wdrożeniu; świadomie bez wymuszania nowej narracji przy zmianie promptu).
+  - **(32) Czat v3** (`chat/v3.yaml`): nowe narzędzie `historia_ceny` (zmiana 24 h, 7 i 30
+    dni, szczyt i dołek 30 dni, dni od szczytu, zmienność dzienna 7 i 30 dni, ten sam okres
+    dla całego rynku i dla BTC) liczone ze świec 1 h w bazie, bez nowych źródeł danych.
+    Pytanie „dlaczego/czemu” dostaje opis ruchu z danych i jedno zdanie, że platforma nie
+    zbiera wiadomości, więc nie podaje przyczyny zewnętrznej. Okresy są w danych jako tekst
+    („7 dni”), bo walidator przepuszcza tylko liczby obecne w danych. Odmowa (pytanie spoza
+    obserwowanych aktywów) podaje listę obserwowanych aktywów. Testy referencyjne liczone
+    ręcznie (`tests/llm/test_llm_price_history.py`), nowy rodzaj pytań „why” w zbiorze
+    ewaluacji czatu (13 pytań, w tym dosłowne pytanie właściciela o BTC). Narzędzie
+    `przeglad_rynku` podaje `kierunek` (werdykt) przy szansie, a pytanie o „największą szansę
+    wzrostu” bez werdyktu „wzrost” zaczyna od tego, że żadne aktywo nie ma przewagi.
+    Historia bierze tylko świece zamknięte do chwili pytania (granica w zapytaniu do bazy).
+  - **(33) Walidator po niezależnej recenzji** (`docs/recenzje/rozszerzenie-recenzja-werdykt-czat.md`):
+    okres z tekstu danych („7 dni”, „24 h”) jest osobną klasą: wolno go napisać tylko jako
+    okres, a jego liczba nie pasuje do innych liczb (bez tego „spadek o 30%” przechodził
+    dzięki „30 dni”); przy danych o ruchu ceny zmiana „o X%” bez znaku po słowie spadku
+    musi pasować do wartości ujemnej, a po słowie wzrostu do dodatniej (pytanie z fałszywą
+    przesłanką „czemu spadł?” przy wzroście); gdy każdy werdykt w danych to „brak
+    przewagi”, tekst nie może mówić o przewadze wzrostu ani spadku (narracja, Adwokat,
+    czat). Ścisła kontrola ewaluacji traktuje okresy tak samo. **Ryzyko resztkowe:**
+    liczniki z danych (np. 20 obserwowanych aktywów) nadal pasują do procentu po słowie
+    wzrostu albo bez słowa ruchu („wzrost o 20%”); walidator nie ocenia sensu zdania
+    (ograniczenie jawne z „Konsekwencji”). Odłożone jako drobne (dług, opis w recenzji):
+    świeżość danych w `historia_ceny` (R9), etykieta „30 dni” przy krótszej historii (R10),
+    liczba zapytań do bazy na jedno wywołanie (R11).
+  - **(34) Kolejność ewaluacji (decyzja asystenta, zgoda ogólna właściciela 07.12.2026):**
+    `llm-eval.yml` działa tylko z `main` (środowisko `staging` z kluczem dopuszcza tylko
+    `main`; tej ochrony nie osłabiamy), więc prawdziwa ewaluacja promptów narrator v3,
+    Adwokat v2 i czat v3 (recenzja, R7) idzie zaraz po scaleniu, przed oddaniem zmiany
+    właścicielowi. Gdy nie przejdzie, osobny PR przywraca w `config/models.yaml` wersje
+    z ostatniego zaliczonego przebiegu (narrator 2, Adwokat 1, czat 2), a kod werdyktu
+    i walidatora zostaje. Koszt przebiegu ok. 0,5 USD, w limicie z (29).
+    Odrzucone tym razem: badanie horyzontu 7 dni i funding rate
+    (właściciel ich nie wybrał). Prawdziwy przebieg `llm-eval` dla v3: koszt w limicie
+    z pkt (29), wynik w opisie PR.
+  - **(35) Wynik ewaluacji v3 i powrót do wersji zaliczonych (09.12.2026, wykonanie (34)):**
+    przebieg `llm-eval` 48211440210 z `main` (e7069ad), koszt 0,5738 USD, wynik BŁĄD.
+    Czat v3: udział tekstu modelu 53% (v2 08.12: 69%), 87 odpowiedzi na pytania o dane bez
+    wywołania narzędzia (v2: 34), więc szablon „aktywo spoza danych”; przykład z pełnymi
+    wynikami `historia_ceny` w promptcie najpewniej uczy odpowiadać bez narzędzia.
+    Narrator v3: 2 naruszenia ścisłej kontroli w opublikowanych tekstach, Adwokat v2: 1.
+    Dwa z nich („horyzoncie 1 dnia”, „nachylenie 24-godzinne”) to forma okresu, której
+    ścisła kontrola z (33) nie rozpoznaje (zna tylko „N h”, „N dni”, „N dzień”, „N godz…”),
+    a jej liczbę usuwa z wartości danych; trzecie („ADX(14)”) to znana różnica C8
+    (ścisła kontrola ostrzejsza od walidatora przy nazwie z nawiasem). Generator bez zmian
+    od 08.12: zdania odłożone 16/20 (08.12: 19/20), czyli zmienność modelu przy progu 95%
+    na 20 zdaniach. Zgodnie z (34) `config/models.yaml` wraca do narratora 2, Adwokata 1
+    i czatu 2; kod werdyktu, walidatora i narzędzia `historia_ceny` zostaje (narzędzie jest
+    w liście narzędzi czatu także przy v2). Poprawione wersje (czat bez odpowiedzi z przykładu,
+    ścisła kontrola z odmianą okresów) tylko z nowym przebiegiem `llm-eval`; do tego czasu
+    werdykt kierunku działa w API i panelu, a narracje i czat mówią językiem v2.
+  - **(36) Poprawki po (35) i ponowna ewaluacja v3 (decyzja asystenta, zgoda ogólna
+    właściciela 07.12.2026, potwierdzona 09.12.2026):** (a) pierwsze żądanie czatu ma
+    `tool_choice: any` (Haiku 5.5 przyjmuje je przy wyłączonym myśleniu), więc model zawsze
+    najpierw pobiera dane, także przed odmową; kolejne żądania `auto`, po limicie `none`
+    (koszt pytania do odmowy: o jedno wywołanie więcej, granica `MAX_TOOL_STEPS +
+    MAX_ATTEMPTS` bez zmian). Odrzucone: przepisanie przykładu w promptcie bez gwarancji
+    (każda próba to płatny przebieg). (b) Ścisła kontrola ewaluacji porównuje okres jako
+    (liczba, jednostka) i rozpoznaje odmianę i łącznik („1 dnia”, „24-godzinne”, „7-dniowy”);
+    liczba okresu dalej nie jest wartością danych, inna liczba albo jednostka dalej jest
+    naruszeniem. (c) Walidator platformy pomija cyfry zapisu z nawiasem (`GARCH(1,1)`) tylko
+    wtedy, gdy ten sam zapis jest w tekście danych; „ADX(14)” przy cesze `adx_14` to liczba
+    spoza danych, czyli ponowienie albo szablon (koniec różnicy C8 w tę stronę). Źródłem dozwolonych zapisów są wyłącznie teksty platformy (argumenty narzędzi czatu są z listy dozwolonych). Po niezależnej recenzji okres w obu kontrolach ma zamkniętą listę form jednostki, liczbę bez zera wiodącego i bez grupy tysięcy przed nią i nie może mieć procentu tuż po jednostce („1 024 h”, „7 dobrych”, „24-h%” są liczbami do sprawdzenia). Generator
+    bez zmian (16/20 w (35) to zmienność modelu; jeśli następny przebieg też będzie poniżej
+    progu, zostaje to jako ⚠️ z opisem, bez obniżania progu). `config/models.yaml` wraca do
+    narratora 3, Adwokata 2 i czatu 3; jeden przebieg `llm-eval` po scaleniu, przy porażce
+    znowu wersje z (35). Recenzja: `docs/recenzje/rozszerzenie-recenzja-czat-narzedzie.md`.
+
 ## Rozważane alternatywy
 
 | Opcja                                    | Za                                       | Przeciw                                                                              |

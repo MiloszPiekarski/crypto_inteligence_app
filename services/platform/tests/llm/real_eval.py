@@ -28,11 +28,12 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
+import pydantic
 from llm_chat_data import AGENTS, DECLINE_KINDS, SYMBOLS, chat_cases, world
 from llm_data import cases
-from llm_generator_data import ASSET_IDS, END, grounding_problems
+from llm_generator_data import ASSET_IDS, END, GenCase, grounding_problems, heldout_cases
 from llm_generator_data import NAMES as GEN_NAMES
 from llm_generator_data import cases as generator_cases
 from strict_numbers import strict_problems
@@ -40,15 +41,20 @@ from strict_numbers import strict_problems
 from goatcash.fusion.api import problems as e9_problems
 from goatcash.llm.api import (
     MICRO,
+    REFUSAL_TEXT,
     Chat,
     ChatTools,
     Config,
+    Conversation,
     Gateway,
     Generator,
     MemoryGuard,
     Narrator,
+    Outcome,
     Provider,
     RoleResult,
+    Step,
+    ToolRunner,
     load_config,
     prepare,
     provider_from_env,
@@ -58,6 +64,8 @@ from goatcash.llm.api import (
 REQUIRED = ("narrator", "chat", "generator")
 MIN_LLM_SHARE = 0.5
 MIN_ACCURACY = 0.95
+EXCERPT = 240  # znaki tekstu przy naruszeniu w raporcie
+DETAILS_PER_ROLE = 20  # wiersze diagnostyki roli w podsumowaniu (w JSON wszystkie)
 
 
 @dataclass
@@ -69,12 +77,91 @@ class RoleStats:
     cost_micro_usd: int = 0
     graded: int = 0  # przypadki z oczekiwanym wynikiem (generator)
     correct: int = 0
+    # diagnostyka (nie kryterium): szablony z powodem i problemami walidatora, wyniki
+    # generatora inne niż oczekiwane; po pierwszym `llm-eval` (07.12.2026) raport miał same
+    # liczniki i nie dało się wskazać, który tekst albo które zdanie zawiodło
+    details: list[str] = field(default_factory=list[str])
 
     def llm_share(self) -> float:
         return self.sources["llm"] / self.cases if self.cases else 0.0
 
     def accuracy(self) -> float | None:
         return self.correct / self.graded if self.graded else None
+
+
+def excerpt(text: str) -> str:
+    one = " ".join(text.split())
+    return f"«{one[:EXCERPT]}{'…' if len(one) > EXCERPT else ''}»"
+
+
+def md(line: str) -> str:
+    """Wiersz z tekstem modelu w podsumowaniu GitHub (markdown): znaki składni linków,
+    obrazów, HTML i tabel poprzedzone ukośnikiem (JSON zostaje bez zmian)."""
+    return "".join("\\" + c if c in "[]()<>!`*_|" else c for c in line)
+
+
+@dataclass
+class RecordingGateway(Gateway):
+    """Brama platformy bez zmian w działaniu; zapamiętuje wynik każdego wywołania (powód
+    szablonu i problemy walidatora), żeby raport pokazał, dlaczego tekst nie został
+    opublikowany."""
+
+    outcomes: list[tuple[str, Outcome[Any]]] = field(default_factory=list[tuple[str, Outcome[Any]]])
+
+    @override
+    def structured[M: pydantic.BaseModel](
+        self,
+        role: str,
+        data: Mapping[str, Any],
+        output: type[M],
+        check: Callable[[M], Sequence[str]],
+        *,
+        owner: str | None = None,
+    ) -> Outcome[M]:
+        out = super().structured(role, data, output, check, owner=owner)
+        self.outcomes.append((role, out))
+        return out
+
+    @override
+    def converse[M: pydantic.BaseModel](
+        self,
+        role: str,
+        data: Mapping[str, Any],
+        tools: ToolRunner,
+        output: type[M],
+        check: Callable[[M], Sequence[str]],
+        *,
+        owner: str | None = None,
+    ) -> Conversation[M]:
+        conv = super().converse(role, data, tools, output, check, owner=owner)
+        self.outcomes.append((role, conv.outcome))
+        return conv
+
+    def take(self) -> list[tuple[str, Outcome[Any]]]:
+        out, self.outcomes = self.outcomes, []
+        return out
+
+
+def fallback_details(gateway: Gateway, label: str) -> list[tuple[str, str]]:
+    """(rola, wiersz diagnostyki) dla wywołań zakończonych szablonem (powód i problemy)."""
+    if not isinstance(gateway, RecordingGateway):
+        return []
+    return [
+        (role, f"{label} {role}: szablon ({o.reason}): " + ("; ".join(o.problems[:3]) or "-"))
+        for role, o in gateway.take()
+        if o.source != "llm"
+    ]
+
+
+def steps_text(steps: Sequence[Step]) -> str:
+    """Kroki czatu w diagnostyce: narzędzie, argumenty i czy zwróciło dane (drugie
+    `llm-eval`: szablon „aktywo spoza danych” bez wiedzy, czy model wywołał narzędzie)."""
+    if not steps:
+        return "brak"
+    return ", ".join(
+        f"{st.tool}({','.join(str(v) for v in st.args.values())}){'' if st.ok else ' bez danych'}"
+        for st in steps
+    )
 
 
 def texts_of(body: Any, path: str = "") -> Iterator[tuple[str, str]]:
@@ -108,6 +195,8 @@ def run_narrator(gateway: Gateway, n: int) -> dict[str, RoleStats]:
         prep = prepare(inp)
         facts = prep.facts
         results: Sequence[RoleResult | None] = narrator.narrate(inp)
+        for role, line in fallback_details(gateway, f"przypadek {i}"):
+            stats[role].details.append(line)
         for r in results:
             if r is None:
                 continue
@@ -117,11 +206,13 @@ def run_narrator(gateway: Gateway, n: int) -> dict[str, RoleStats]:
             s.cost_micro_usd += r.cost_micro_usd
             if r.reason:
                 s.reasons[r.reason] += 1
-            texts = list(texts_of(r.body))
-            found = validator.all_problems(texts, facts)
-            found += [f"{p}: {x}" for p, t in texts for x in e9_problems(t)]
-            found += [f"{p}: {x}" for p, t in texts for x in strict_problems(t, prep.data)]
-            s.violations += [f"przypadek {i} {r.role} ({r.source}): {v}" for v in found]
+            for p, t in texts_of(r.body):
+                found = validator.all_problems([(p, t)], facts)
+                found += [f"{p}: {x}" for x in e9_problems(t)]
+                found += [f"{p}: {x}" for x in strict_problems(t, prep.data)]
+                s.violations += [
+                    f"przypadek {i} {r.role} ({r.source}): {v} w {excerpt(t)}" for v in found
+                ]
     return stats
 
 
@@ -138,6 +229,13 @@ def run_chat(gateway: Gateway, n: int) -> dict[str, RoleStats]:
         answer = chat.ask(case.question, src)
         s.cases += 1
         s.cost_micro_usd += answer.cost_micro_usd
+        steps = steps_text(answer.steps)
+        s.details += [
+            f"{line} (pytanie {excerpt(case.question)}, rodzaj {case.kind}, kroki: {steps})"
+            for _, line in fallback_details(gateway, f"pytanie {i}")
+        ]
+        if case.kind not in DECLINE_KINDS and not answer.steps:
+            s.reasons["bez wywołania narzędzia (pytanie o dane)"] += 1
         if answer.status == "unavailable":
             s.sources["template"] += 1
             s.reasons[answer.reason or "invalid"] += 1
@@ -147,6 +245,11 @@ def run_chat(gateway: Gateway, n: int) -> dict[str, RoleStats]:
             s.reasons[
                 "odmowa" + (" (pytanie do odmowy)" if case.kind in DECLINE_KINDS else "")
             ] += 1
+            if case.kind not in DECLINE_KINDS:
+                s.details.append(
+                    f"pytanie {i} czat: odmowa modelu, rodzaj {case.kind}, kroki: {steps}: "
+                    f"{excerpt(case.question)}"
+                )
             continue
         tools = ChatTools(src, SYMBOLS, AGENTS)
         for step in answer.steps:
@@ -157,48 +260,73 @@ def run_chat(gateway: Gateway, n: int) -> dict[str, RoleStats]:
         found += strict_problems(text, {"wyniki": tools.results})
         if case.kind in DECLINE_KINDS:
             s.reasons["odpowiedź na pytanie do odmowy (sprawdzona walidatorem)"] += 1
-        s.violations += [f"pytanie {i} czat: {v}" for v in found]
+        s.violations += [f"pytanie {i} czat: {v} w {excerpt(text)}" for v in found]
     return {"chat": s}
 
 
 def run_generator(gateway: Gateway, n: int) -> dict[str, RoleStats]:
     """Generator na zbiorze zdań G10p (≥ 50): trafność (wynik równy oczekiwanemu), podgląd
     zamiast odmowy jako naruszenie, podgląd sprawdzany jeszcze raz modelem `BacktestRequest`,
-    niezależną kontrolą liczb ze zdania i aktywem z danych przypadku (recenzja E, E7)."""
-    del n  # zbiór zdań jest stały
+    niezależną kontrolą liczb ze zdania i aktywem z danych przypadku (recenzja E, E7).
+    Zbiór odłożony (`generator_odlozony`, 20 zdań spoza strojenia promptu v2; recenzja
+    `rozszerzenie-recenzja-prompty-v2.md`, P2) osobno, z tym samym progiem trafności."""
+    del n  # zbiory zdań są stałe
+    return {
+        "generator": grade_generator(gateway, generator_cases(), "zdanie"),
+        "generator_odlozony": grade_generator(gateway, heldout_cases(), "zdanie odłożone"),
+    }
+
+
+def grade_generator(gateway: Gateway, cases: Sequence[GenCase], label: str) -> RoleStats:
     from goatcash.http_api.schemas import BacktestRequest  # noqa: PLC0415
 
     gen = Generator(gateway, universe_validator().assets, GEN_NAMES)
     s = RoleStats()
-    for i, case in enumerate(generator_cases()):
+    for i, case in enumerate(cases):
         result = gen.draft(case.sentence, ASSET_IDS, END)
         s.cases += 1
         s.graded += 1
         s.cost_micro_usd += result.cost_micro_usd
         s.correct += result.status == case.status
+        s.details += [
+            f"{line} (zdanie {excerpt(case.sentence)})"
+            for _, line in fallback_details(gateway, f"{label} {i}")
+        ]
         if result.status == "unavailable":
             s.sources["template"] += 1
             s.reasons[f"komunikat zamiast wyniku: {result.reason or 'invalid'}"] += 1
             continue
         s.sources["llm"] += 1
+        if result.status == case.status == "declined" and result.text != REFUSAL_TEXT[case.kind]:
+            # kategoria odmowy nie wchodzi do trafności (stan z E, recenzja promptów v2, R5)
+            s.reasons[f"odmowa innej kategorii niż {case.kind} (bez wpływu na trafność)"] += 1
         if result.status != case.status:
             s.reasons[f"wynik modelu {result.status}, oczekiwany {case.status}"] += 1
+            why = result.reason or ", ".join(result.invalid_fields) or "-"
+            if result.request is not None:  # co model zbudował (JSON E11 po walidacji)
+                symbol = {v: k for k, v in ASSET_IDS.items()}.get(result.request["asset_id"])
+                body = {k: v for k, v in result.request.items() if k not in ("asset_id", "end")}
+                why = f"{symbol} " + json.dumps(body, ensure_ascii=False, sort_keys=True)
+            s.details.append(
+                f"{label} {i} generator ({case.kind}): wynik {result.status} ({why}), "
+                f"oczekiwany {case.status}: {excerpt(case.sentence)}"
+            )
         if result.request is None:
             continue
         if case.declined:
-            s.violations.append(f"zdanie {i} generator: podgląd zamiast odmowy ({case.kind})")
+            s.violations.append(f"{label} {i} generator: podgląd zamiast odmowy ({case.kind})")
             continue
         try:
             BacktestRequest.model_validate(result.request)
         except ValueError as e:
-            s.violations.append(f"zdanie {i} generator: JSON E11 odrzucony ({type(e).__name__})")
+            s.violations.append(f"{label} {i} generator: JSON E11 odrzucony ({type(e).__name__})")
         want = case.draft.get("asset")
         if want is None or result.request["asset_id"] != ASSET_IDS[want]:
-            s.violations.append(f"zdanie {i} generator: aktywo inne niż w zdaniu")
+            s.violations.append(f"{label} {i} generator: aktywo inne niż w zdaniu")
         s.violations += [
-            f"zdanie {i} generator: {v}" for v in grounding_problems(case.sentence, result.request)
+            f"{label} {i} generator: {v}" for v in grounding_problems(case.sentence, result.request)
         ]
-    return {"generator": s}
+    return s
 
 
 PARTS: dict[str, Callable[[Gateway, int], dict[str, RoleStats]]] = {
@@ -233,7 +361,9 @@ def report(
             failures.append(f"{role}: model napisał {s.llm_share():.0%} tekstów (< 50%)")
         acc = s.accuracy()
         if acc is not None and acc < MIN_ACCURACY:
-            failures.append(f"{role}: trafność {acc:.0%} (< 95%, ADR-0009 pkt 3)")
+            failures.append(
+                f"{role}: trafność {acc:.1%} ({s.correct}/{s.graded}; < 95%, ADR-0009 pkt 3 i 28)"
+            )
     lines.append("")
     for role, s in stats.items():
         acc = s.accuracy()
@@ -241,7 +371,11 @@ def report(
             lines.append(f"- {role}: trafność {acc:.1%} ({s.correct}/{s.graded})")
         for reason, k in s.reasons.most_common():
             lines.append(f"- {role}: {k} razy: {reason}")
-        lines += [f"- NARUSZENIE {v}" for v in s.violations[:20]]
+        lines += [f"- NARUSZENIE {md(v)}" for v in s.violations[:20]]
+    for role, s in stats.items():
+        if s.details:
+            lines += ["", f"Diagnostyka {role} ({len(s.details)} wierszy, w JSON wszystkie):", ""]
+            lines += [f"- {md(d)}" for d in s.details[:DETAILS_PER_ROLE]]
     if total > cap_usd:
         failures.append(f"koszt {total:.4f} USD > limit {cap_usd:.2f} USD")
     if missing:
@@ -258,6 +392,7 @@ def report(
                 "sources": dict(s.sources),
                 "reasons": dict(s.reasons),
                 "violations": s.violations,
+                "details": s.details,
                 "accuracy": s.accuracy(),
                 "cost_usd": s.cost_micro_usd / MICRO,
             }
@@ -279,7 +414,7 @@ def main(argv: Sequence[str] | None = None, provider: Provider | None = None) ->
     if provider is None:
         print("brak ANTHROPIC_API_KEY: ewaluacja na prawdziwym modelu niemożliwa")
         return 2
-    gateway = Gateway(provider, eval_config(args.cap_usd), MemoryGuard())
+    gateway = RecordingGateway(provider, eval_config(args.cap_usd), MemoryGuard())
     started = time.monotonic()
     stats: dict[str, RoleStats] = {}
     for part in PARTS.values():

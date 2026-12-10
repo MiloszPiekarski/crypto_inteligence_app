@@ -27,6 +27,7 @@ from llm_generator_data import (
     GenCase,
     cases,
     grounding_problems,
+    heldout_cases,
 )
 from llm_generator_fake import expected_status, responder, scenario
 
@@ -49,7 +50,7 @@ from goatcash.llm.api import (
     universe_validator,
 )
 
-CASES = cases()
+CASES = cases() + heldout_cases()  # zbiór odłożony też w CI (atrapa)
 MATCHER = universe_validator().assets
 
 

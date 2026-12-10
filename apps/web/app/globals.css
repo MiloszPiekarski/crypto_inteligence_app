@@ -60,9 +60,12 @@ a {
   outline-offset: 2px;
 }
 
+/* textarea też: bez niej pole czatu i opisu strategii miało domyślny czarny tekst o stałej
+   szerokości, niewidoczny na ciemnym szkle sceny (zgłoszenie właściciela 08.12.2026) */
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
 }

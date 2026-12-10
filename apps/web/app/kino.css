@@ -232,6 +232,9 @@ body:has(> main .kino) > main.ramka.widok {
   color: var(--kino-zloto);
 }
 .kino-szukaj {
+  /* nad przyciskami nagłówka, które na telefonie leżą pod listą podpowiedzi */
+  position: relative;
+  z-index: 1;
   margin-left: auto;
 }
 .kino-szukaj form {
@@ -249,6 +252,53 @@ body:has(> main .kino) > main.ramka.widok {
   font-size: 14px;
 }
 .kino-szukaj input::placeholder {
+  color: var(--kino-tekst-2);
+}
+/* pole z listą podpowiedzi (combobox): lista pod polem, nad treścią sceny */
+.kino-szukaj__pole {
+  position: relative;
+  display: flex;
+}
+.kino-podpowiedzi {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 11;
+  min-width: 100%;
+  width: max-content;
+  max-width: min(340px, calc(100vw - 32px));
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--kino-krawedz-mocna);
+  /* pełne tło: na telefonie lista leży na przycisku animacji (zrzut 390 px, 08.12.2026) */
+  background: var(--kino-tlo);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+.kino-podpowiedzi [role="option"] {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.kino-podpowiedzi [role="option"]:hover {
+  background: rgba(214, 226, 255, 0.08);
+}
+/* wybrana strzałkami: tło i złota ramka (nie sam kolor) */
+.kino-podpowiedzi [aria-selected="true"] {
+  background: rgba(214, 226, 255, 0.12);
+  border-color: var(--kino-zloto);
+}
+.kino-podpowiedzi__symbol {
+  min-width: 4.5em;
+  font-weight: 600;
+}
+.kino-podpowiedzi__nazwa {
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--kino-tekst-2);
 }
 .kino-przycisk,
@@ -273,6 +323,31 @@ body:has(> main .kino) > main.ramka.widok {
   color: var(--kino-tekst-2);
   font-size: 14px;
   white-space: nowrap;
+}
+/* Moje konto: okrągła ikona w prawym rogu nagłówka; bieżąca zakładka złotą ramką */
+.kino-konto {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--kino-krawedz-mocna);
+  background: rgba(214, 226, 255, 0.06);
+  color: var(--kino-tekst);
+}
+.kino-konto:hover {
+  background: rgba(214, 226, 255, 0.12);
+}
+.kino-konto[aria-current="page"] {
+  border-color: var(--kino-zloto);
+  color: var(--kino-zloto);
+}
+.kino-konto svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
 }
 
 /* Baner porady: zawsze widoczny, czytelny, wtopiony w scenę */
@@ -881,7 +956,14 @@ body:has(> main .kino) > .baner-porady {
 
 .kino-stopka .stopka {
   border-top: 1px solid var(--kino-krawedz);
+}
+.kino-stopka .stopka,
+.kino-stopka__odnosniki {
   background: rgba(4, 6, 11, 0.82);
+}
+.kino-stopka__odnosniki {
+  margin: 0;
+  padding: 0 clamp(16px, 3vw, 40px) 16px;
 }
 :where(body:has(> main .kino)) > .baner-porady .ramka,
 .kino-stopka .ramka {
@@ -915,6 +997,12 @@ body:has(> main .kino) > .baner-porady {
 }
 .kino-panel--czytanie {
   max-width: 980px;
+}
+/* Zakładka do czytania (Zapytaj rynek, Konto): tytuł i panele w jednej kolumnie na środku
+   strony (decyzja właściciela 08.12.2026); tekst w kolumnie wyrównany do lewej */
+.kino-tresc--czytanie {
+  max-width: 980px;
+  margin-inline: auto;
 }
 /* Konto: usunięcie konta oddzielone od zwykłych czynności */
 .kino-strefa-usuwania {
@@ -955,10 +1043,18 @@ body:has(> main .kino) > .baner-porady {
     order: 1;
     margin-left: auto;
   }
+  .kino-konto {
+    order: 2;
+  }
   .kino-szukaj {
     order: 6;
     flex: 1 1 200px;
     margin-left: 0;
+  }
+  .kino-szukaj form,
+  .kino-szukaj__pole {
+    flex: 1;
+    min-width: 0;
   }
   .kino-szukaj input {
     flex: 1;

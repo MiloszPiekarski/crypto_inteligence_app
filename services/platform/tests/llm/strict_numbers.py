@@ -11,7 +11,13 @@ kontrola jest napisana osobno, bez kodu `goatcash.llm` i ostrzej:
   0 < |x| < 1 i tylko z „%” w tekście, ta sama wartość razy 100;
 - znak nie jest porównywany (to robi walidator), stałe nie mają wyjątków;
 - cyfry w słowie z literami są pomijane tylko wtedy, gdy całe słowo jest kluczem albo
-  wartością tekstową z danych (np. `ret_1d`).
+  wartością tekstową z danych (np. `ret_1d`): nazwa z danych w granicach słowa, także przy
+  nawiasie albo łączniku („(rsi_14)”, „rsi_14-dniowy”); zapis „RSI(14)” nazwą z danych nie jest;
+- okres z tekstu danych („7 dni”, „24 h”) nie daje liczby danych: w tekście wolno go napisać
+  tylko jako okres z tą samą liczbą i jednostką (godziny, dni, tygodnie; także w odmianie
+  i z łącznikiem: „1 dnia”, „24-godzinne”, „7-dniowy”), a nie jako procent (recenzja
+  werdyktu 09.12.2026, R1: „spadek o 30%” dzięki „30 dni”; trzecie `llm-eval`, 09.12.2026:
+  „horyzoncie 1 dnia” przy „1 dzień” w danych był liczbą spoza danych).
 """
 
 from __future__ import annotations
@@ -23,6 +29,31 @@ from typing import Any
 
 _NUM = re.compile(r"(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?")
 _WORD = re.compile(r"[\w\-()]+")
+# zapis modelu z nawiasem w tekście danych („GARCH(1,1)”): jego cyfry nie są wartościami
+_MODEL = re.compile(r"(?<![\w])[A-Za-z][A-Za-z_]*\(\s*\d+(?:\s*[,.]\s*\d+)*\s*\)")
+# Zamknięta lista form jednostki, bez zer wiodących, bez cyfry ze spacją przed liczbą
+# („1 024 h” to 1024) i bez procentu tuż po jednostce (recenzja czat-narzędzie, R1–R3).
+_PERIOD = re.compile(
+    r"(?<![\d.,\w])(?<!\d[ \u00a0\u202f'\u2019])([1-9]\d{0,3})(?:\s|-)?"
+    r"(h|godz\.?|godzin(?:a|y|ę|ie|ą|ach|ami|om)?|godzinn\w*"
+    r"|dzie[nń]|dni(?:a|u|ach|ami|om|ow\w+)?|dob(?:a|y|ę|ie|ą|ach|ami|om)|dób|dobow\w*"
+    r"|tydzie[nń]|tygodni\w*)"
+    r"(?!\w)(?!\s?(?:%|proc))",
+    re.IGNORECASE,
+)
+
+
+def _unit(word: str) -> str:
+    w = word.lower()
+    if w == "h" or w.startswith("godz"):
+        return "h"
+    if w.startswith(("tydz", "tygod")):
+        return "w"
+    return "d"
+
+
+def _period(m: re.Match[str]) -> tuple[int, str]:
+    return int(m.group(1)), _unit(m.group(2))
 
 
 def _leaves(data: Any) -> Iterator[Any]:
@@ -48,8 +79,19 @@ def _places(token: str) -> int:
     return len(m.group(1)) if m and not grouped else 0
 
 
+def periods(data: Any) -> set[tuple[int, str]]:
+    """Okresy z tekstów danych jako (liczba, jednostka): `(7, "d")` z „7 dni”."""
+    return {
+        _period(m)
+        for leaf in _leaves(data)
+        if isinstance(leaf, str)
+        for m in _PERIOD.finditer(leaf)
+    }
+
+
 def allowed(data: Any) -> tuple[list[Decimal], set[str]]:
-    """Wartości z danych (liczby i liczby z wolnego tekstu) i słowa z cyframi (nazwy)."""
+    """Wartości z danych (liczby i liczby z wolnego tekstu poza okresami) i słowa z cyframi
+    (nazwy)."""
     values: list[Decimal] = []
     names: set[str] = set()
     for leaf in _leaves(data):
@@ -62,7 +104,8 @@ def allowed(data: Any) -> tuple[list[Decimal], set[str]]:
                 if re.search(r"[A-Za-z]", w) and re.search(r"\d", w):
                     names.add(w.lower())
             if not (re.fullmatch(r"[A-Za-z][\w.\-()]*", leaf) and re.search(r"\d", leaf)):
-                values += [_decimal(t) for t in _NUM.findall(leaf)]
+                text = _MODEL.sub(" ", _PERIOD.sub(" ", leaf))
+                values += [_decimal(t) for t in _NUM.findall(text)]
     return values, names
 
 
@@ -78,10 +121,16 @@ def _matches(value: Decimal, places: int, percent: bool, values: list[Decimal]) 
 
 def strict_problems(text: str, data: Any) -> list[str]:
     values, names = allowed(data)
-    masked = text
-    for w in sorted(set(_WORD.findall(text)), key=len, reverse=True):
-        if re.search(r"[A-Za-z]", w) and w.lower() in names:
-            masked = re.sub(r"(?<![\w])" + re.escape(w) + r"(?![\w])", " ", masked)
+    known = periods(data)
+    masked = _PERIOD.sub(lambda m: " " if _period(m) in known else m.group(0), text)
+    # Nazwa z danych jest szukana jako całe słowo (granice `\w`), a nie jako ciąg `_WORD`
+    # tekstu: `_WORD` łapie też nawiasy, więc „(corr_btc_168h)” nie równało się kluczowi
+    # `corr_btc_168h` i cyfry nazwy liczyły się jako liczba (pierwsze `llm-eval`, 07.12.2026).
+    # Zapis modelu z nawiasem („RSI(14)”) dalej nie jest nazwą z danych, więc jego cyfry są
+    # liczbami (ostrzej niż walidator platformy, ustalenie C8).
+    for name in sorted(names, key=len, reverse=True):
+        pattern = r"(?<![\w])" + re.escape(name) + r"(?![\w])"
+        masked = re.sub(pattern, " ", masked, flags=re.IGNORECASE)
     out: list[str] = []
     for m in _NUM.finditer(masked):
         token = m.group(0)

@@ -15,7 +15,9 @@ mają etykietę `E12d`.
 PR 1 scalony 07.12.2026 (#235). PR 2 (zamiana, gałąź `claude/E12d-zamiana`): trasy na
 adresach głównych, 308 z `/kino/*`, stare strony usunięte, testy E12b, E12c i logowania na
 nowych trasach (zmiany wypisane w `docs/gates/G12p3.md`), cele G12p3 jako prawdziwe testy,
-zrzuty w `docs/praca/gui/kino/`. PR 3: dowody bramek po CI na `main`.
+zrzuty w `docs/praca/gui/kino/`; scalony 07.12.2026 (#236, `b15fa2c`). PR 3: dowód G12p3
+(przebieg `ci.yml` 47850540965, 9/9 PASS), odświeżone dowody G12p, G12p2 i G6p2, G12p3
+w `ci-ok`, raport i dokumentacja; etap E12d zakończony.
 
 **Uwaga właściciela 07.12.2026** (w trakcie przygotowań): funkcje z innych rozmów mają być
 dopasowane do sceny ładnie i spójnie, a dokumentacja ma pilnować, żeby każda kolejna rzecz

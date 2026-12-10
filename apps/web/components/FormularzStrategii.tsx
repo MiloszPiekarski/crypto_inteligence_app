@@ -2,6 +2,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { type StanTestu, uruchomTest } from "@/app/laboratorium/actions";
 import { StanLadowania, StanPusty } from "@/components/Stany";
+import { useStrefa } from "@/components/Strefa";
 import { WynikiTestu } from "@/components/WynikiTestu";
 import type { BledyPol, Pola } from "@/lib/laboratorium";
 import type { Asset } from "@/lib/typy";
@@ -64,6 +65,7 @@ export function FormularzStrategii({
   naStan?: (stan: StanTestu, trwa: boolean) => void;
 }) {
   const [stan, akcja, trwa] = useActionState<StanTestu, FormData>(uruchomTest, { rodzaj: "pusty" });
+  const strefa = useStrefa();
   useEffect(() => naStan?.(stan, trwa), [naStan, stan, trwa]);
   const [pola, setPola] = useState<Pola>(poczatkowe);
   // Formularz po hydratacji: wysłanie wcześniej (bez JS) przeładowuje stronę z wartościami
@@ -179,7 +181,7 @@ export function FormularzStrategii({
         {trwa ? (
           <StanLadowania wiersze={4} wysokosc={72} />
         ) : stan.rodzaj === "wynik" ? (
-          <WynikiTestu wynik={stan.wynik} />
+          <WynikiTestu wynik={stan.wynik} strefa={strefa} />
         ) : stan.rodzaj === "blad" ? (
           <div className="stan stan--blad" role="alert" data-stan="blad">
             <span className="stan__ikona" aria-hidden="true">
