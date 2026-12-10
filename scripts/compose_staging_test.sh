@@ -113,7 +113,11 @@ ok "healthchecki: postgres, valkey, api, web, ingest, worker, caddy, otel-collec
 app_get() { curl -sS -k --max-time 15 --resolve "app.goatcash.app:$PORT:127.0.0.1" "$@"; }
 PAGE="$(app_get "https://app.goatcash.app:$PORT/")" || fail "panel: strona główna przez Caddy"
 grep -q "To nie jest porada inwestycyjna" <<<"$PAGE" || fail "panel: brak informacji o braku porady"
-grep -q "<h1[^>]*>Przegląd rynku</h1>" <<<"$PAGE" || fail "panel: brak nagłówka Przegląd rynku"
+grep -q "<h1[^>]*>Zrozum rynek kryptowalut" <<<"$PAGE" || fail "panel: brak nagłówka strony głównej"
+# Przegląd rynku od poprawek interfejsu 10.12.2026 jest pod /rynek (strona główna: /)
+RYNEK="$(app_get "https://app.goatcash.app:$PORT/rynek")" || fail "panel: Przegląd rynku przez Caddy"
+grep -q "To nie jest porada inwestycyjna" <<<"$RYNEK" || fail "panel: /rynek bez informacji o braku porady"
+grep -q "<h1[^>]*>Przegląd rynku</h1>" <<<"$RYNEK" || fail "panel: brak nagłówka Przegląd rynku"
 HEAD="$(app_get -o /dev/null -D - "https://app.goatcash.app:$PORT/" | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
 grep -q "^http/[0-9.]* 200" <<<"$HEAD" || fail "panel: kod inny niż 200"
 grep -Eq "^content-security-policy: .*script-src 'self' 'nonce-[a-z0-9+/=]+' 'strict-dynamic'" <<<"$HEAD" \
