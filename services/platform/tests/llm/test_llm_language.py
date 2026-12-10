@@ -81,6 +81,9 @@ def test_chat_prompt_examples_pass_schema_and_validator() -> None:
         refs = {d["id"] for r in results for d in r.get("dowody", [])}
         assets = {r["aktywo"]["symbol"] for r in results if "aktywo" in r}
         assets |= {r["aktywo"]["kwotowanie"] for r in results if "aktywo" in r}
+        # przegląd rynku: aktywa z listy i kwotowanie (jak `ChatTools._market`)
+        assets |= {a["symbol"] for r in results for a in r.get("aktywa", [])}
+        assets |= {r["kwotowanie"] for r in results if "aktywa" in r}
         facts = facts_of({"wyniki": results}, assets, refs)
         if value.declined:
             declined += 1
