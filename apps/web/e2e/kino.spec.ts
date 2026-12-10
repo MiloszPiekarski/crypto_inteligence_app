@@ -223,6 +223,29 @@ test("kino: Metody (stacja kalibracji): źródło, agent, tabele, przyrząd", as
   await zapiszTekst(page, "kino-metody");
 });
 
+test("kino: polityka prywatności w scenie (stopka, tło Konta, powrót do Konta)", async ({
+  page,
+}) => {
+  // audyt końcowy rozszerzenia 09.12.2026, K1: roadmapa wiersz 11, E6 pkt 4, E12c pkt 2
+  await page.goto("/?intro=0");
+  await page.locator(".kino-stopka").getByRole("link", { name: "Polityka prywatności" }).click();
+  await naMiejscu(page, /\/prywatnosc$/, "Polityka prywatności");
+  const dane = page.getByTestId("tabela-danych");
+  await expect(dane.locator("tbody tr")).toHaveCount(8);
+  await expect(dane).toContainText("Do usunięcia konta");
+  await expect(dane).toContainText("30 dni");
+  const odbiorcy = page.locator("section", {
+    has: page.getByRole("heading", { name: "Kto jeszcze widzi dane" }),
+  });
+  for (const odbiorca of ["Oracle Cloud", "Cloudflare", "Google", "Resend", "Anthropic"]) {
+    await expect(odbiorcy.getByText(odbiorca, { exact: true })).toBeVisible();
+  }
+  await expect(page.getByTestId("baner-porady")).toHaveCount(1);
+  await zapiszTekst(page, "kino-prywatnosc");
+  await page.locator("[data-kino-panel]").getByRole("link", { name: "Moje konto" }).click();
+  await naMiejscu(page, /\/konto$/, "Moje konto");
+});
+
 test("kino: 404 w scenie i stany braku danych", async ({ page }) => {
   await page.goto("/aktywa/00000000-0000-0000-0000-000000000000");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Nie ma takiej strony");
@@ -272,7 +295,7 @@ test("kino: niezalogowany widzi zaproszenia; Zapytaj rynek i Konto w nawigacji s
   await expect(page.getByTestId("formularz-czatu")).toHaveCount(0);
   await zapiszTekst(page, "kino-czat-niezalogowany");
   // zaproszenie do logowania prowadzi do Konta w scenie
-  await page.getByRole("link", { name: "Logowanie przez Google" }).click();
+  await page.getByRole("link", { name: "Logowanie i nowe konto" }).click();
   await naMiejscu(page, /\/konto$/, "Moje konto");
   await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
   await zapiszTekst(page, "kino-konto-niezalogowany");

@@ -94,6 +94,10 @@ async function wyslij(
 
 async function zarejestrujIPotwierdz(page: Page, kto: ReturnType<typeof nowy>) {
   await page.goto("/konto?widok=rejestracja");
+  // informacja o danych przy rejestracji (audyt końcowy rozszerzenia, K1)
+  await expect(
+    page.getByTestId("rejestracja").getByRole("link", { name: "polityka prywatności" }),
+  ).toHaveAttribute("href", "/prywatnosc");
   await wyslij(
     page,
     "rejestracja",
@@ -458,6 +462,17 @@ test("Google: konto e-mailowe łączy się z Google i odłącza; konto Google us
   // nowy sposób logowania: wiadomość na adres konta (recenzja R2); drugiego Google nie ma jak dodać
   const info = await wiadomosc(kto.email, /nowy sposób logowania/);
   expect(info.tekst).toContain("dodano sposób logowania: Google");
+  // kopia danych: identyfikator Google i data połączenia, nic więcej z wiersza konta Google
+  // (tokeny Google są w tym wierszu; recenzja K5, R2)
+  const kopia = (await (await page.request.get("/konto/eksport")).json()) as {
+    konto: { logowanie: { konta_google: Record<string, unknown>[] } };
+  };
+  expect(kopia.konto.logowanie.konta_google).toHaveLength(1);
+  expect(Object.keys(kopia.konto.logowanie.konta_google[0] ?? {}).sort()).toEqual([
+    "identyfikator_google",
+    "polaczone",
+  ]);
+  expect(kopia.konto.logowanie.konta_google[0]?.identyfikator_google).toBe(sub);
   await expect(page.getByRole("button", { name: "Połącz z Google" })).toHaveCount(0);
   // logowanie przez Google prowadzi do tego samego konta
   await page.getByRole("button", { name: "Wyloguj" }).click();
@@ -470,11 +485,21 @@ test("Google: konto e-mailowe łączy się z Google i odłącza; konto Google us
   await expect(page.locator('[data-google="brak"]')).toBeVisible();
 
   // konto założone przez Google: bez hasła, z formularzem ustawienia hasła
-  const g = { sub: `g-${randomBytes(4).toString("hex")}`, email: `g.${kto.email}`, name: "G" };
+  const g = {
+    sub: `g-${randomBytes(4).toString("hex")}`,
+    email: `g.${kto.email}`,
+    name: "G",
+    picture: "https://lh3.googleusercontent.com/a/koza-testowa",
+  };
   await page.getByRole("button", { name: "Wyloguj" }).click();
   await zaloguj(page, g);
   await page.goto("/konto?sekcja=bezpieczenstwo");
   await expect(page.getByText("Google to jedyny sposób logowania")).toBeVisible();
+  // zdjęcie z profilu Google trafia do kopii danych (audyt K5)
+  const kopiaG = (await (await page.request.get("/konto/eksport")).json()) as {
+    konto: { zdjecie: string | null };
+  };
+  expect(kopiaG.konto.zdjecie).toBe(g.picture);
   await wyslij(
     page,
     "ustawienie-hasla",
@@ -548,6 +573,9 @@ test("dane konta: obserwowane i strategie z API, kopia JSON bez tokenów", async
   await page.goto("/konto?sekcja=dane");
   await expect(page.getByTestId("obserwowane")).toContainText("BTC (Bitcoin)");
   await expect(page.getByTestId("strategie")).toContainText("EMA 20 i 50 na BTC");
+  await expect(
+    page.locator('[data-sekcja="dane"]').getByRole("link", { name: "polityka prywatności" }),
+  ).toHaveAttribute("href", "/prywatnosc");
   await stanWidoku(page, "konto-dane");
   const wywolania = (await zadaniaApi()).filter((z) => z.sciezka.startsWith("/v1/me/"));
   expect(wywolania.map((z) => z.sciezka).sort()).toEqual(["/v1/me/strategies", "/v1/me/watchlist"]);
@@ -557,8 +585,29 @@ test("dane konta: obserwowane i strategie z API, kopia JSON bez tokenów", async
   expect(odp.headers()["content-disposition"]).toContain("attachment");
   expect(odp.headers()["cache-control"]).toContain("no-store");
   const tekst = await odp.text();
-  const dane = JSON.parse(tekst) as { konto: { email: string }; obserwowane: { assets: string[] } };
+  const dane = JSON.parse(tekst) as {
+    konto: {
+      email: string;
+      zdjecie: string | null;
+      logowanie: { konta_google: unknown[] };
+      sesje: {
+        przegladarka: string | null;
+        adres: string | null;
+        wygasa: string;
+        wygasla: boolean;
+        biezaca: boolean;
+      }[];
+    };
+    obserwowane: { assets: string[] };
+  };
   expect(dane.konto.email).toBe(kto.email);
+  // komplet danych (audyt K5): zdjęcie (konto e-mailowe: brak), konta Google, pełny User-Agent
+  expect(dane.konto.zdjecie).toBeNull();
+  expect(dane.konto.logowanie.konta_google).toEqual([]);
+  expect(dane.konto.sesje[0]?.przegladarka).toContain("Mozilla/5.0");
+  expect(dane.konto.sesje[0]?.adres).toBe(kto.ip);
+  expect(dane.konto.sesje[0]).toMatchObject({ wygasla: false, biezaca: true });
+  expect(Date.parse(dane.konto.sesje[0]?.wygasa ?? "")).toBeGreaterThan(Date.now());
   expect(dane.obserwowane.assets).toHaveLength(2);
   // bez kluczy z tokenami i skrótami haseł (sesje i konta Google tylko jako opis)
   expect(tekst).not.toMatch(/"[a-z_]*(token|password|secret)[a-z_]*"\s*:/i);
