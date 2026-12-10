@@ -14,7 +14,7 @@ import {
   SWIEZA_SESJA_MIN,
 } from "@/lib/auth";
 import { slabeHaslo } from "@/lib/hasla";
-import { kluczIp, limiter, REGULY, type Regula } from "@/lib/limity";
+import { kluczIp, kluczLinku, limiter, REGULY, type Regula } from "@/lib/limity";
 import { adresKlienta } from "@/lib/sesja";
 
 /** Akcje „Moje konto” i logowania e-mailem (ADR-0004 „Zmiany” 08.12.2026). Każda woła Better
@@ -241,23 +241,38 @@ export async function ustawNoweHaslo(_p: StanFormularza, dane: FormData) {
   redirect("/konto?komunikat=haslo-ustawione");
 }
 
-/** Rodzaj tokenu z linku (tylko wybór komunikatu po udanym potwierdzeniu; podpis sprawdza
- * `verifyEmail`). */
-function rodzajLinku(token: string): string | undefined {
-  return daneTokenu(token).rodzaj;
-}
+const LINK_UZYTY =
+  "Ten link potwierdzający został już użyty; link na nowy adres jest w jego skrzynce (ważny godzinę od wysłania). Gdy nie dotarł, zmianę adresu można zamówić ponownie w zakładce „Profil”.";
 
 export async function potwierdzEmail(_p: StanFormularza, dane: FormData) {
   if (!emailDostepny()) return NIEDOSTEPNE;
   const token = tekst(dane, "token", 2000);
-  const zaDuzo = limit([[REGULY.tokenIp, kluczIp(await adresKlienta())]]);
+  const ip = kluczIp(await adresKlienta());
+  const t = daneTokenu(token);
+  // potwierdzenie zmiany ze starego adresu wysyła wiadomość na nowy adres (Better Auth
+  // `verifyEmail`, gałąź `change-email-confirmation`), a token działa godzinę i nie jest
+  // zapisywany: bez tej kontroli każde kliknięcie wysyłało kolejną wiadomość z pominięciem
+  // limitów poczty (audyt końcowy rozszerzenia, K2). Treść tokenu to ta sama, którą
+  // `verifyEmail` sprawdza podpisem, więc podrobiony rodzaj nie przejdzie dalej.
+  const zmiana = t.rodzaj === "change-email-confirmation";
+  const klucz = kluczLinku(token);
+  if (zmiana && limiter().wyczerpana(REGULY.linkZmianyAdresu, klucz)) return blad(LINK_UZYTY);
+  // rezerwacja linku razem z limitami (jedno synchroniczne `sprawdz`): dwa równoległe
+  // kliknięcia nie przejdą oba; nieudane potwierdzenie zwalnia link
+  const zaDuzo = limit([
+    [REGULY.tokenIp, ip],
+    ...(zmiana
+      ? [[REGULY.linkZmianyAdresu, klucz] as const, ...poczta((t.nowy ?? "").toLowerCase(), ip)]
+      : []),
+  ]);
   if (zaDuzo) return zaDuzo;
   try {
     await auth().api.verifyEmail({ query: { token }, headers: await headers() });
   } catch (e) {
+    if (zmiana) limiter().wyczysc(REGULY.linkZmianyAdresu, klucz);
     return zBledu(e);
   }
-  const rodzaj = rodzajLinku(token);
+  const rodzaj = t.rodzaj;
   redirect(
     rodzaj === "change-email-confirmation"
       ? "/konto?komunikat=link-na-nowy-adres"
