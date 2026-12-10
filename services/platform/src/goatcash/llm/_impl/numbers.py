@@ -140,9 +140,26 @@ def _parts(body: str) -> list[list[tuple[Decimal, int]]]:
     return unique[:MAX_READINGS]
 
 
-def _mask(text: str, names: frozenset[str]) -> str:
-    """Nazwy z danych i zapisy modeli z nawiasem zastąpione spacjami (ta sama długość)."""
-    out = _MODEL_NAME.sub(lambda m: " " * len(m.group(0)), text)
+def model_form(text: str) -> str:
+    """Zapis modelu z nawiasem bez odstępów, wielkimi literami („garch(1, 1)” → „GARCH(1,1)”)."""
+    return re.sub(r"\s+", "", text).upper()
+
+
+def model_names(text: str) -> set[str]:
+    """Zapisy modeli z nawiasem w tekście (`model_form`)."""
+    return {model_form(m.group(0)) for m in _MODEL_NAME.finditer(text)}
+
+
+def _mask(text: str, names: frozenset[str], models: frozenset[str] | None) -> str:
+    """Nazwy z danych i zapisy modeli z nawiasem zastąpione spacjami (ta sama długość).
+    `models`: zapisy z nawiasem dozwolone jako nazwy (`None`: każdy taki zapis)."""
+
+    def blank(m: re.Match[str]) -> str:
+        if models is None or model_form(m.group(0)) in models:
+            return " " * len(m.group(0))
+        return m.group(0)
+
+    out = _MODEL_NAME.sub(blank, text)
     for name in sorted(names, key=len, reverse=True):
         if not any(c.isdigit() for c in name):
             continue
@@ -151,10 +168,14 @@ def _mask(text: str, names: frozenset[str]) -> str:
     return out
 
 
-def find_numbers(text: str, names: frozenset[str] = frozenset()) -> list[Found]:
+def find_numbers(
+    text: str, names: frozenset[str] = frozenset(), models: frozenset[str] | None = None
+) -> list[Found]:
     """Wszystkie liczby tekstu (NFKC: cyfry pełnej szerokości i indeksy jako zwykłe cyfry);
-    `names`: nazwy z danych, których cyfry nie są liczbami (np. `ret_1d`)."""
-    norm = _mask(unicodedata.normalize("NFKC", text), names)
+    `names`: nazwy z danych, których cyfry nie są liczbami (np. `ret_1d`); `models`: zapisy
+    modeli z nawiasem z danych (`model_names`), których cyfry nie są liczbami; `None`: każdy
+    zapis z nawiasem (`GARCH(1,1)`) jest nazwą."""
+    norm = _mask(unicodedata.normalize("NFKC", text), names, models)
     found: list[Found] = []
     for m in _NUMBER.finditer(norm):
         start = m.start("body")

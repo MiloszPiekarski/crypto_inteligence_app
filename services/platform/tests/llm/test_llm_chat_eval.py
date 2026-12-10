@@ -171,13 +171,14 @@ def test_every_bad_first_answer_is_retried_once() -> None:
             assert answer.attempts == 1, i
         else:
             assert answer.attempts == 2, i  # dokładnie jedno ponowienie
-            # po wywołaniu narzędzi ponowienie bez narzędzi; bez wywołań narzędzia zostają
-            expected = "none" if answer.steps else "auto"
-            assert provider.requests[-1].tool_choice == expected, i
+            # po wywołaniu narzędzi ponowienie bez narzędzi (pierwsze żądanie wymusza narzędzie)
+            assert answer.steps, i
+            assert provider.requests[-1].tool_choice == "none", i
 
 
 def test_answer_without_tools_is_retried_with_tools() -> None:
-    """Odpowiedź o aktywie bez wywołania narzędzia („z pamięci”) nie przechodzi walidatora
+    """Obrona w głąb (pierwsze żądanie ma `tool_choice: any`, więc prawdziwy model tak nie
+    odpowie): odpowiedź o aktywie bez wywołania narzędzia („z pamięci”) nie przechodzi walidatora
     (aktywo spoza danych); ponowienie ma narzędzia, więc model może pobrać ocenę i odpowiedzieć
     na danych (drugie `llm-eval`, 07.12.2026: szablon zamiast odpowiedzi o ETH, SOL, XRP…).
     Bez tej zmiany ponowienie miało `tool_choice: none` i zawsze kończyło się szablonem."""
@@ -208,7 +209,7 @@ def test_answer_without_tools_is_retried_with_tools() -> None:
     assert answer.status == "answered", answer.reason
     assert [s.tool for s in answer.steps] == ["ocena_aktywa"]
     assert answer.attempts == 2
-    assert seen == ["auto", "auto", "none"]
+    assert seen == ["any", "auto", "none"]
     assert published_problems(case, answer) == []
 
 
@@ -228,7 +229,7 @@ def test_calls_per_question_are_bounded(first_without_tools: bool, calls: int) -
 
     def respond(request: Any) -> Any:
         seen.append(request.tool_choice)
-        if request.tool_choice == "auto" and not (first_without_tools and len(seen) == 1):
+        if request.tool_choice != "none" and not (first_without_tools and len(seen) == 1):
             from llm_chat_fake import tool_use  # noqa: PLC0415
 
             return tool_use(len(seen), plan.tool, plan.args)
@@ -242,6 +243,17 @@ def test_calls_per_question_are_bounded(first_without_tools: bool, calls: int) -
     assert seen[-1] == "none"
 
 
+def test_first_request_forces_a_tool_call() -> None:
+    """Trzecie `llm-eval` (09.12.2026): czat v3 w 87 ze 133 pytań odpowiadał bez narzędzia
+    i dostawał szablon „aktywo spoza danych”. Pierwsze żądanie każdego pytania, także
+    do odmowy, ma `tool_choice: any`; odmowa przychodzi dopiero po wynikach narzędzia."""
+    for i, case in enumerate(CASES):
+        answer, provider = ask(case, i)
+        assert provider.requests[0].tool_choice == "any", i
+        assert answer.steps, i
+        assert all(r.tool_choice != "any" for r in provider.requests[1:]), i
+
+
 def test_tool_loop_is_cut_at_limit() -> None:
     looped = [(i, c) for i, c in enumerate(CASES) if scenario(i)[0] == LOOP and c.plan]
     assert looped
@@ -250,7 +262,8 @@ def test_tool_loop_is_cut_at_limit() -> None:
         assert len(answer.steps) == MAX_TOOL_STEPS
         assert answer.status == "answered"
         assert provider.requests[-1].tool_choice == "none"
-        assert all(r.tool_choice == "auto" for r in provider.requests[:MAX_TOOL_STEPS])
+        choices = [r.tool_choice for r in provider.requests[:MAX_TOOL_STEPS]]
+        assert choices == ["any"] + ["auto"] * (MAX_TOOL_STEPS - 1)
 
 
 def test_model_sees_only_question_and_tool_results() -> None:
