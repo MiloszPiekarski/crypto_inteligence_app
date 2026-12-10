@@ -310,7 +310,9 @@ export default async function Konto({ searchParams }: Props) {
                     maks={HASLO_MAX}
                   />
                   <p className="drugorzedny">
-                    Logowanie jest możliwe po potwierdzeniu adresu linkiem z wiadomości.
+                    Logowanie jest możliwe po potwierdzeniu adresu linkiem z wiadomości. Jakie dane
+                    przechowuje konto i jak je usunąć:{" "}
+                    <Link href="/prywatnosc">polityka prywatności</Link>.
                   </p>
                 </FormularzKonta>
               ) : null}

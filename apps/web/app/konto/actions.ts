@@ -2,7 +2,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { type Blad, usunKontoApi } from "@/lib/api";
-import { auth, DOSTAWCA, logowanieDostepne } from "@/lib/auth";
+import { auth, DOSTAWCA, logowanieDostepne, usunLinkiKonta } from "@/lib/auth";
 import { daneDlaApi } from "@/lib/sesja";
 
 const POWROT = { callbackURL: "/konto", errorCallbackURL: "/konto?blad=logowanie" };
@@ -57,14 +57,29 @@ const NIESWIEZA_SESJA: Blad = {
  * świeżej sesji), potem panel czyści ciasteczko sesji. */
 export async function usunKonto(_poprzedni: StanUsuniecia, dane: FormData): Promise<StanUsuniecia> {
   if (dane.get("potwierdzam") !== "tak") return { rodzaj: "blad", blad: BEZ_POTWIERDZENIA };
+  const naglowki = await headers();
+  const sesja = await auth()
+    .api.getSession({ headers: naglowki })
+    .catch((e: unknown) => {
+      // błąd odczytu (np. baza): nic nie usuwamy; w logu tylko rodzaj błędu (recenzja K4, R4)
+      console.error("usuniecie-konta: odczyt sesji", e instanceof Error ? e.name : "");
+      return null;
+    });
   const konto = await daneDlaApi();
-  if (!konto) return { rodzaj: "blad", blad: BEZ_SESJI };
+  if (!konto || !sesja) return { rodzaj: "blad", blad: BEZ_SESJI };
   const wynik = await usunKontoApi(konto);
   if (!wynik.ok) {
     return { rodzaj: "blad", blad: wynik.blad.status === 403 ? NIESWIEZA_SESJA : wynik.blad };
   }
   try {
-    await auth().api.signOut({ headers: await headers() });
+    await usunLinkiKonta(await auth().$context, sesja.user.id);
+  } catch (e) {
+    // konto już usunięte; link nowego hasła bez konta nic nie zmieni (Better Auth szuka
+    // użytkownika), a wiersz wygasa po godzinie i znika przy odczycie
+    console.error("usuniecie-konta: linki nowego hasla zostaly", e instanceof Error ? e.name : "");
+  }
+  try {
+    await auth().api.signOut({ headers: naglowki });
   } catch {
     // sesji już nie ma (usunięta kaskadowo z kontem)
   }
