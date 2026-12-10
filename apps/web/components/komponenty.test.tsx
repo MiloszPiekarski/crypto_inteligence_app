@@ -2,7 +2,6 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { BanerPorady, TEKST_PORADY } from "@/components/BanerPorady";
-import { GranRynku, szczyty } from "@/components/GranRynku";
 import {
   blokiTrafnosci,
   blokTrafnosci,
@@ -10,19 +9,17 @@ import {
   porownanieBriera,
 } from "@/components/KartaAgenta";
 import { KartaOceny } from "@/components/KartaOceny";
-import { KartyPodsumowania } from "@/components/KartyPodsumowania";
 import { KomunikatOstrzegawczy } from "@/components/KomunikatOstrzegawczy";
-import { KozaRezimu } from "@/components/KozaRezimu";
 import { LinaAgentow, poziomyPodpisow, zakresLiny } from "@/components/LinaAgentow";
 import { PasekRyzyka } from "@/components/PasekRyzyka";
 import { StanBledu, StanBrakDanych, StanLadowania, StanPusty } from "@/components/Stany";
 import { COINGECKO, Stopka, ZRODLA_DANYCH } from "@/components/Stopka";
 import { posortowane, TabelaPrzegladu } from "@/components/TabelaPrzegladu";
 import { KAFLE, KafelMetryki, WynikiTestu } from "@/components/WynikiTestu";
-import { opisPrzewagi, WyscigKoz, zakresToru } from "@/components/WyscigKoz";
 import { ZmianaProcentowa } from "@/components/ZmianaProcentowa";
 import { wierszeMetod } from "@/lib/metody";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
+import { opisPrzewagi, zakresToru } from "@/lib/przewaga";
 import type { Regime } from "@/lib/typy";
 import {
   AGENCI,
@@ -209,80 +206,6 @@ describe("tabela przeglądu", () => {
       "Żadna para nie pasuje do filtra „zzz”.",
     );
   });
-});
-
-describe("grań rynku", () => {
-  it("kolejność od największego wzrostu, wysokość proporcjonalna do zmiany, pary bez zmiany poza wykresem", () => {
-    const dane = wiersze(
-      [
-        pozycja("BTC", { change_24h: -0.1 }),
-        pozycja("ETH", { change_24h: 0.05 }),
-        pozycja("SOL", { change_24h: null }),
-        pozycja("ADA", { change_24h: 0 }),
-      ],
-      TERAZ,
-    );
-    const s = szczyty(dane);
-    expect(s.map((x) => [x.w.symbol, x.wGore, x.wysokosc])).toEqual([
-      ["ETH", true, 55],
-      ["ADA", true, 6],
-      ["BTC", false, 104],
-    ]);
-    render(<GranRynku wiersze={dane} />);
-    expect(screen.getByTestId("gran-szczegoly").textContent).toContain("ETH");
-    expect(screen.getByTestId("gran-szczegoly").textContent).toContain("największy wzrost dnia");
-    expect(screen.getByTestId("gran-rynku").textContent).toContain(
-      "Pary bez danych o zmianie 24 h (poza wykresem): 1.",
-    );
-    expect(
-      screen.getByRole("link", { name: /^BTC, Bitcoin: spadek o 10,00 procent, ryzyko/ }),
-    ).toBeTruthy();
-  });
-  it("sam spadek: lider opisany jako najmniejszy spadek; same zera i pusta lista nie wywracają sceny", async () => {
-    render(<GranRynku wiersze={W} />);
-    expect(screen.getByTestId("gran-szczegoly").textContent).toContain("najmniejszy spadek dnia");
-    await userEvent.hover(screen.getByRole("link", { name: /^BTC, Bitcoin/ }));
-    expect(screen.getByTestId("gran-szczegoly").textContent).toContain("BTC Bitcoin");
-    expect(screen.getByTestId("gran-szczegoly").textContent).not.toContain("dnia");
-    expect(szczyty(wiersze([pozycja("BTC", { change_24h: 0 })], TERAZ))[0]?.wysokosc).toBe(6);
-    const { container } = render(<GranRynku wiersze={[]} />);
-    expect(container.innerHTML).toBe("");
-  });
-  it("lider bez zmiany (0,00%): „bez zmiany”, nie „najmniejszy spadek” (U17)", () => {
-    const dane = wiersze(
-      [pozycja("BTC", { change_24h: 0.00004 }), pozycja("ETH", { change_24h: -0.02 })],
-      TERAZ,
-    );
-    render(<GranRynku wiersze={dane} />);
-    const opis = screen.getByTestId("gran-szczegoly").textContent ?? "";
-    expect(opis).toContain("bez zmiany, żadna para nie wzrosła");
-    expect(opis).not.toContain("spadek dnia");
-  });
-});
-
-describe("karty podsumowania i koza reżimu", () => {
-  it("liczniki z prawdziwych danych", () => {
-    render(<KartyPodsumowania p={podsumowanie(W)} />);
-    expect(screen.getByTestId("karta-rezim").textContent).toContain("wysoka zmienność");
-    expect(screen.getByTestId("karta-kierunek").textContent).toContain("▼ spadające20");
-    expect(screen.getByTestId("karta-jakosc").textContent).toContain("20/20");
-  });
-  it("bez ocen: napisane wprost, bez zer udających dane", () => {
-    const p = podsumowanie(
-      wiersze([pozycja("BTC", { assessment: null }), pozycja("ETH", { assessment: null })], TERAZ),
-    );
-    render(<KartyPodsumowania p={p} />);
-    expect(screen.getByTestId("karta-rezim").textContent).toContain("brak aktualnej oceny BTC");
-    expect(screen.getByTestId("karta-ryzyko").textContent).toContain("brak aktualnych ocen");
-  });
-  it.each<Regime>(["trend_up", "trend_down", "range", "high_volatility", "crisis"])(
-    "reżim %s ma ilustrację z opisem",
-    (r) => {
-      const { container } = render(<KozaRezimu rezim={r} />);
-      expect(container.querySelector(`[data-rezim="${r}"]`)).not.toBeNull();
-      expect(container.textContent).toMatch(/^Ilustracja reżimu „.+”: koza .+\.$/);
-    },
-  );
 });
 
 describe("karta oceny", () => {
@@ -557,29 +480,11 @@ describe("lina agentów i wyścig", () => {
     const { container } = render(<LinaAgentow dowody={[dowod("risk")]} ocena={null} />);
     expect(container.innerHTML).toBe("");
   });
-  it("wyścig: opis przewagi, start dla agenta bez prognoz i bez oceny kierunku", () => {
+  it("przyrząd Stacji: zakres toru i opis przewagi", () => {
     expect(zakresToru([])).toBe(0.02);
     expect(zakresToru([0.0281, -0.001])).toBe(0.03);
     expect(opisPrzewagi(0.021)).toBe("Brier niższy o 2,1%");
     expect(opisPrzewagi(-0.0004)).toBe("tak samo jak punkt odniesienia");
-    const malo = {
-      ...METRYKI_TREND,
-      walk_forward: { ...METRYKI_TREND.live, n: 12, enough: false },
-    };
-    render(
-      <WyscigKoz
-        wiersze={wierszeMetod(AGENCI, { trend: malo, risk: METRYKI_RYZYKO }, "historia")}
-      />,
-    );
-    const tory = screen.getAllByRole("listitem").map((li) => li.textContent);
-    expect(tory).toContain("Trendnie dotyczyza mało prognoz (12/30)");
-    expect(tory).toContain("Ryzyko i zmiennośćnie dotyczybez oceny kierunku");
-    // bez kozy na torze dla agenta bez pozycji (audyt E12b, nr 12)
-    const ryzyko = screen
-      .getAllByRole("listitem")
-      .find((li) => li.textContent?.startsWith("Ryzyko"));
-    expect(ryzyko?.querySelector(".wyscig__koza")).toBeNull();
-    expect(tory.some((t) => t?.includes("Punkt odniesienia"))).toBe(false);
   });
 });
 

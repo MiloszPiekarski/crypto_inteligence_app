@@ -61,3 +61,27 @@ describe("spójność frontendu: zakładka używa elementów sceny", () => {
     expect(scena, `components/kino/Scena.tsx: brak odnośnika ${href}`).toContain(`href=${href}`);
   });
 });
+
+/** Animacje komponentów poza sceną: wyjątki od zasady 8 zapisane w `spojnosc.md` (audyt
+ * końcowy 09.12.2026, F4). Ruch sceny żyje w `kino.css`. */
+const ANIMACJE_KOMPONENTOW = ["lina-wejscie", "rzut", "szkielet"];
+
+describe("spójność frontendu: ruch należy do sceny (zasada 8)", () => {
+  it("animacje CSS poza kino.css tylko z listy wyjątków w spojnosc.md", () => {
+    const style = readdirSync(APP).filter((p) => p.endsWith(".css") && p !== "kino.css");
+    const animacje = style
+      .flatMap((p) => [
+        ...readFileSync(path.join(APP, p), "utf8").matchAll(/@keyframes\s+([\w-]+)/g),
+      ])
+      .map((m) => m[1])
+      .sort();
+    expect(animacje, "nowa animacja komponentu: wpis wyjątku w spojnosc.md, zasada 8").toEqual(
+      ANIMACJE_KOMPONENTOW,
+    );
+    const zasady = readFileSync(
+      path.join(__dirname, "..", "..", "..", "docs", "frontend-kinowy", "spojnosc.md"),
+      "utf8",
+    );
+    for (const a of ANIMACJE_KOMPONENTOW) expect(zasady).toContain(`\`${a}\``);
+  });
+});
