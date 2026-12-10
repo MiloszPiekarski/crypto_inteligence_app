@@ -11,7 +11,7 @@ Pytanie „czemu btc tak spadl ostatnio” dostawało „Nie udało się przygot
 zgodnej z danymi platformy”. Przyczyna (diagnostyka `llm-eval` 48491475931): kontrola wycieku
 instrukcji (5 słów) odrzucała zdania, które prompt czatu każe napisać; 45 z 52 odrzuconych
 odpowiedzi czatu. Poprawka: kontrola 8 słów spoza tekstu jawnego (przykłady promptów, dane
-odpowiedzi) i prompt czatu v4, ADR-0009 „Zmiany” (38), recenzja
+odpowiedzi, po dekodowaniu JSON) i prompty czatu v4 i Narratora v4, ADR-0009 „Zmiany” (38), recenzja
 `docs/recenzje/czat-kontrola-wycieku.md`; po scaleniu jeden przebieg `llm-eval`.
 Rejestracja e-mailem: kod gotowy od 08.12, włącza ją krok 7 runbooka
 `docs/runbooks/logowanie-i-ai-staging.md` (konto Resend, DNS, klucz: tylko właściciel).

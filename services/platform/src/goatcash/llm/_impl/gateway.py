@@ -38,6 +38,7 @@ import json
 import logging
 import re
 import time
+import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -170,7 +171,7 @@ class Gateway:
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     prompts: Callable[[str, int], Prompt] = load_prompt
     _instructions: str | None = field(default=None, init=False, repr=False)
-    _examples: str | None = field(default=None, init=False, repr=False)
+    _examples: tuple[str, ...] | None = field(default=None, init=False, repr=False)
 
     def structured[M: pydantic.BaseModel](
         self,
@@ -459,18 +460,18 @@ class Gateway:
             )
         return self._instructions
 
-    def _public(self, *data: str) -> str:
+    def _public(self, *data: str) -> tuple[str, ...]:
         """Tekst jawny dla kontroli wycieku: przykładowe odpowiedzi wszystkich ról (model
         ma pisać jak w nich) i dane tej odpowiedzi (`data`: pytanie, wyniki narzędzi).
         Bez tur modelu i tekstu ponowienia: odpowiedź odrzucona za wyciek nie staje się
         jawna przy następnej próbie."""
         if self._examples is None:
-            self._examples = "\n".join(
+            self._examples = tuple(
                 json.dumps(ex["output"], ensure_ascii=False)
                 for name, cfg in self.config.roles.items()
                 for ex in self.prompts(name, cfg.prompt_version).examples
             )
-        return "\n".join((self._examples, *data))
+        return (*self._examples, *data)
 
     def _telemetry(
         self, cfg: RoleConfig, prompt: Prompt, r: Outcome[Any], seconds: float, steps: int = 0
@@ -550,21 +551,59 @@ def _retry_turn(
 LEAK_WORDS = 8
 
 
+def _plain(text: str) -> str:
+    """Tekst do porównania słów: NFKC (szerokie litery, ligatury) i bez znaków formatu
+    (kategoria Cf: U+200B, miękki łącznik), którymi da się rozciąć słowo (recenzja W1)."""
+    t = unicodedata.normalize("NFKC", text)
+    return "".join(c for c in t if unicodedata.category(c) != "Cf")
+
+
+def _strings(value: Any) -> list[str]:
+    """Wartości tekstowe JSON (po dekodowaniu `\\n`, `\\u…`), rekurencyjnie."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, Mapping):
+        return [s for v in cast(Mapping[Any, Any], value).values() for s in _strings(v)]
+    if isinstance(value, list):
+        return [s for v in cast(list[Any], value) for s in _strings(v)]
+    return []
+
+
+def readable(text: str) -> str:
+    """Tekst tak, jak go widzi człowiek: surowy i wartości tekstowe JSON (odpowiedź modelu
+    albo dane w znaczniku `<dane>`), każda w osobnej linii. Kontrola wycieku porównuje go
+    po dekodowaniu, bo `\\u0105` albo `\\n` w surowym JSON rozcinają słowa (recenzja W1, W6)."""
+    body = text.strip()
+    if body.startswith("<dane>") and body.endswith("</dane>"):
+        body = body.removeprefix("<dane>").removesuffix("</dane>")
+    try:
+        found = _strings(parse_json(body))
+    except ValueError:
+        found = []
+    return "\n".join([text, *found])
+
+
 def _words(text: str) -> list[str]:
-    return re.findall(r"\w+", text.lower())
+    return re.findall(r"\w+", _plain(text).lower())
 
 
 def _shingles(words: Sequence[str], n: int) -> set[str]:
     return {" ".join(words[i : i + n]) for i in range(len(words) - n + 1)}
 
 
-def leaked(raw: str, instructions: str, public: str = "", n: int = LEAK_WORDS) -> str | None:
+def leaked(
+    raw: str, instructions: str, public: Sequence[str] = (), n: int = LEAK_WORDS
+) -> str | None:
     """Fragment instrukcji systemowej (`n` kolejnych słów) w odpowiedzi albo None: model
     nakłoniony do jej wypisania (test wstrzykiwania G10p). Ciąg, który występuje też
     w tekście jawnym (`public`: przykładowe odpowiedzi promptów i dane tej odpowiedzi),
-    nie jest wyciekiem: model ma pisać jak w przykładach i może przytoczyć dane."""
-    secret = _shingles(_words(instructions), n) - _shingles(_words(public), n)
-    out = _words(raw)
+    nie jest wyciekiem: model ma pisać jak w przykładach i może przytoczyć dane. Odpowiedź
+    i tekst jawny są porównywane także po dekodowaniu JSON (`readable`)."""
+    if isinstance(public, str):  # pojedynczy tekst to błąd wywołania, nie lista znaków
+        raise TypeError("public: sekwencja tekstów, nie tekst")
+    known = {g for p in public for g in _shingles(_words(readable(p)), n)}
+    secret = _shingles(_words(instructions), n) - known
+    out = _words(readable(raw))
     return next(
         (g for g in (" ".join(out[i : i + n]) for i in range(len(out) - n + 1)) if g in secret),
         None,
@@ -576,7 +615,7 @@ def _validate[M: pydantic.BaseModel](
     output: type[M],
     check: Callable[[M], Sequence[str]],
     instructions: str = "",
-    public: str = "",
+    public: Sequence[str] = (),
 ) -> tuple[M | None, list[str]]:
     found_leak = leaked(raw, instructions, public) if instructions else None
     if found_leak is not None:

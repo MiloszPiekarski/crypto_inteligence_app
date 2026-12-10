@@ -19,7 +19,7 @@ budgets_usd_per_day:
 roles:
   narrator:
     model: claude-haiku-5-5
-    prompt: 3
+    prompt: 4
     budget: narrator
     max_tokens: 1200
     timeout_s: 30

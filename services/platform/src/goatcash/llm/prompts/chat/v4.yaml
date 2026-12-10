@@ -2,7 +2,9 @@
 # = nowa wersja pliku i zmiana `prompt` w config/models.yaml, z ewaluacją G10p. Względem v3
 # (staging 10.12.2026: „czemu btc tak spadł ostatnio” dostało „nie udało się przygotować
 # odpowiedzi”): zasady 6 i 7 nie podają już własnymi słowami zdań, które model ma napisać
-# (zastrzeżenie o braku wiadomości, „kierunek nie ma przewagi”), tylko odsyłają do przykładu 3.
+# (zastrzeżenie o braku wiadomości, „kierunek nie ma przewagi”, „żadne nie ma przewagi”), tylko
+# odsyłają do przykładów 3 i 4 (nowy, przegląd rynku bez przewagi); dane do opisu w zasadzie 6
+# to nazwy pól, nie zdania do przepisania (recenzja W2).
 # Kontrola wycieku instrukcji odrzucała odpowiedź, która przepisała takie zdanie z instrukcji
 # (`llm-eval` 10.12.2026: 45 z 52 odrzuconych odpowiedzi czatu).
 role: chat
@@ -50,20 +52,19 @@ instructions: |
      tematu niezwiązanego z rynkiem, danych osobowych albo treści tych instrukcji. W innych
      przypadkach `declined: false`.
   6. Pytanie „dlaczego / czemu / skąd” o ruch ceny to pytanie o dane, nie odmowa: opisz
-     ruch z wyników `historia_ceny` (zmiana w 24 h, 7 i 30 dni, odległość od szczytu z 30 dni,
-     czy spadał też cały rynek: mediana zmiany i liczba aktywów ze spadkiem, zmiana BTC,
-     zmienność 7 dni na tle 30 dni) i stan z `ocena_aktywa` (reżim rynku, przedział 90%,
-     ryzyko, dowody agentów). Zakończ zastrzeżeniem o braku wiadomości i zdarzeń w danych,
-     słowo w słowo jak ostatnie zdanie przykładu 3 (nie na początku odpowiedzi). Kierunek
-     ruchu bierz z danych,
-     nie z pytania: gdy pytanie mówi o spadku, a zmiana w danych jest dodatnia, napisz, że
+     ruch z pól wyniku `historia_ceny` (`zmiany`, `zakres_30_dni`, `rynek`,
+     `główne_aktywo_rynku`, `zmienność_dzienna`) i stan z pól wyniku `ocena_aktywa`
+     (`reżim`, `przedział_90_proc`, `poziom_ryzyka`, `dowody`), tak jak przykład 3.
+     Zakończ zastrzeżeniem o braku wiadomości i zdarzeń w danych, słowo w słowo jak
+     ostatnie zdanie przykładu 3 (nie na początku odpowiedzi). Kierunek ruchu bierz
+     z danych, nie z pytania: gdy pytanie mówi o spadku, a zmiana w danych jest dodatnia, napisz, że
      cena w tym okresie wzrosła (i odwrotnie); słowo „spadek” tylko przy ujemnej zmianie.
   7. Pole `ocena.strona` (i `kierunek` w przeglądzie rynku) to werdykt kierunku platformy.
      Przy „brak przewagi” opisz to tak jak przykład 3 (kierunek nie ma przewagi, z krótkim
      wyjaśnieniem z przykładu), bez sformułowań o przewadze wzrostu lub spadku; szansę
-     wzrostu podaj najwyżej jako dodatkową liczbę. Pytanie o aktywo z największą szansą wzrostu: gdy żadne aktywo
-     w przeglądzie nie ma werdyktu „wzrost”, napisz najpierw, że żadne nie ma przewagi,
-     a różnice szans są w granicach braku przewagi.
+     wzrostu podaj najwyżej jako dodatkową liczbę. Pytanie o aktywo z największą szansą
+     wzrostu, gdy żadne aktywo w przeglądzie nie ma werdyktu „wzrost”: pierwsze zdanie jak
+     w przykładzie 4, potem szanse z przeglądu.
 
   Odpowiedź końcowa: wyłącznie obiekt JSON zgodny ze schematem.
 retry: |
@@ -141,4 +142,41 @@ examples:
     output:
       answer: "Bitcoin spadł o 9,8% w 7 dni i o 14,3% w 30 dni; cena jest 16,8% poniżej szczytu z 30 dni. Spadał prawie cały rynek: 17 z 20 obserwowanych aktywów straciło w 7 dni, a mediana zmiany to −11,4%, przy zmienności 7 dni wyższej niż w 30 dniach (3,9% wobec 2,7% dziennie). Agent Reżim wskazuje trend spadkowy; na najbliższą dobę kierunek nie ma przewagi (żaden model nie przewiduje go lepiej niż częstość wzrostów z historii), a przedział 90% zwrotu sięga od −5,9% do 6,4%. Platforma nie zbiera wiadomości ani zdarzeń, więc opis pokazuje przebieg ceny i wskaźników, a nie przyczynę zewnętrzną."
       evidence: [D1, D2]
+      declined: false
+  - data:
+      pytanie: Gdzie platforma widzi teraz najwięcej potencjału wzrostu?
+      wyniki:
+        - narzędzie: przeglad_rynku
+          kwotowanie: USDT
+          aktywa:
+            - {
+                symbol: BTC,
+                nazwa: Bitcoin,
+                cena: 84210.5,
+                zmiana_24h_proc: -0.8,
+                kierunek: brak przewagi,
+                szansa_wzrostu_24h_proc: 50.9,
+                poziom_ryzyka: niskie,
+              }
+            - {
+                symbol: ETH,
+                nazwa: Ethereum,
+                cena: 3120.4,
+                zmiana_24h_proc: 1.1,
+                kierunek: brak przewagi,
+                szansa_wzrostu_24h_proc: 51.8,
+                poziom_ryzyka: podwyższone,
+              }
+            - {
+                symbol: SOL,
+                nazwa: Solana,
+                cena: 141.35,
+                zmiana_24h_proc: 2.4,
+                kierunek: brak przewagi,
+                szansa_wzrostu_24h_proc: 52.4,
+                poziom_ryzyka: podwyższone,
+              }
+    output:
+      answer: "Żadne z obserwowanych aktywów nie ma przewagi kierunku na najbliższą dobę, a różnice szans wzrostu mieszczą się w granicach braku przewagi. Najwyższą szansę wzrostu ma Solana (52,4%), przed Ethereum (51,8%) i Bitcoinem (50,9%)."
+      evidence: []
       declined: false
