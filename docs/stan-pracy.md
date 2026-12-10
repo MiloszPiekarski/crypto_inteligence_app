@@ -3,7 +3,35 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-08
+**Ostatnia aktualizacja:** 2026-12-09
+
+## Audyt końcowy rozszerzenia 09.12.2026 (w toku)
+
+Zlecenie właściciela 09.12.2026: pełny audyt rozszerzenia 07.12.2026 i naprawa wszystkiego,
+co nie gra (zgoda ogólna: „daje mu zgodę na wszystko w obrębie projektu. niech nie pyta tylko
+robi”; decyzje zapisywane jako „decyzja asystenta, zgoda ogólna właściciela 09.12.2026”).
+Gałęzie `claude/audyt-rozszerzenia-<opis>`, scalanie squash przez API po zielonym CI.
+Macierz, lista ustaleń (L, K, F, D, G) i dziennik napraw:
+`docs/recenzje/rozszerzenie-audyt-koncowy.md`.
+
+- **Wznowienie:** najpierw `main`, otwarte PR-y i CI, potem tabela „Ustalenia i naprawy”
+  w pliku audytu (status ⬜/⏳) i plan niżej.
+- **Plan PR-ów i stan (09.12.2026, 04:40 UTC):** (1) #258 poprawki czatu (36) i jeden przebieg
+  `llm-eval` (ok. 0,6 USD; porażka = powrót do wersji 2/1/2 i ⚠️); (2) #259 macierz audytu (ten
+  PR); (3) #262 K2 link zmiany adresu (zastąpił #260); (4) #263 K3+K4 testy kont i linki przy
+  usunięciu konta; (5) #264 K1+F2+K5 polityka prywatności, kopia danych, sprzątanie sesji
+  (zastąpił #261); (6) #265 F1 obserwowanie i zapis strategii; (7) #266 F4 usunięcie martwego
+  kodu kóz i wyjątki ruchu w zasadzie 8; (8) #272 F3 e2e stanów konta i werdyktu; (9) #271
+  dokumentacja K6, K7 i STRIDE (po #262–#264); potem D2, L3, L4, odświeżenie dowodów bramek
+  (D1) i Dependabot według reguły 14 dni (#240). D3 (#267–#270) i D4 (ustalenie błędne)
+  zamknięte.
+- **Blokada:** gitleaks w CI skanuje wszystkie gałęzie. Dwie gałęzie asystenta mają w historii
+  fikcyjny token lub sekret testowy (`claude/audyt-rozszerzenia-link-adresu`,
+  `claude/audyt-rozszerzenia-prywatnosc`), więc każdy PR ma czerwone `gitleaks`. Usunąć je może
+  tylko właściciel (komendy w sekcji 4 pliku audytu). Potem: jednorazowy rerun nieudanych
+  zadań w każdym PR i scalanie w kolejności #258 → `llm-eval` → #259 → #262 → #263 → #264 →
+  #265 → #266 → #272 → #271.
+- **Koszt LLM:** ≤ ok. 2,99 USD z 10 (sekcja 3 pliku audytu).
 
 ## Aktualna ścieżka: praca inżynierska (od 26.11.2026, ADR-0008)
 
