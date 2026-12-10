@@ -153,8 +153,10 @@ właściciel na swoim koncie.
    (narracja opisuje ocenę sprzed najwyżej 4 h z tym samym ryzykiem i werdyktem, ADR-0009
    pkt 6, więc jej liczby mogą różnić się od karty o jedną–trzy godziny ocen). „Dlaczego?”:
    udziały cech ze znakiem ▲/▼ i zdanie „wartość bazowa + suma udziałów = wynik modelu”.
-4. **2:15–3:00, Laboratorium.** Kup i trzymaj albo przecięcie EMA na BTC, okres domyślny:
-   krzywa kapitału na stole reliefowym, metryki i zastrzeżenie o wynikach historycznych.
+4. **2:15–3:00, Laboratorium.** „Uruchom test na historii” z ustawieniami domyślnymi (BTC,
+   kup i trzymaj, 10.12.2024–10.12.2026): 10 000,00 → 5 168,94 USDT, złota trasa kapitału na
+   stole reliefowym i zastrzeżenie „Wynik historyczny nie przesądza o przyszłych wynikach”;
+   potem przecięcie EMA dla porównania z „kup i trzymaj”.
 5. **3:00–3:40, Metody i wiarygodność.** „Agenci z wynikiem Briera lepszym niż prosta
    częstość z historii: 0 z 4” i igły względem punktu odniesienia: platforma pokazuje brak
    przewagi zamiast go ukrywać.
