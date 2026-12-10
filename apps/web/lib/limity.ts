@@ -38,6 +38,10 @@ export const REGULY = {
   pocztaSerwer: { nazwa: "poczta-serwer", limit: 80, oknoS: 24 * 60 * 60 },
   hasloUzytkownik: { nazwa: "haslo-uzytkownik", limit: 10, oknoS: 15 * 60 },
   tokenIp: { nazwa: "token-ip", limit: 20, oknoS: 15 * 60 },
+  // link potwierdzenia zmiany adresu działa raz na proces panelu (audyt końcowy rozszerzenia,
+  // K2): token Better Auth jest bezstanowy (JWT, godzina), a każde jego użycie wysyła link na
+  // nowy adres; klucz `kluczLinku(token)`. Restart panelu zeruje rejestr (ADR-0004 „Zmiany”)
+  linkZmianyAdresu: { nazwa: "link-zmiany-adresu", limit: 1, oknoS: 60 * 60 },
 } as const satisfies Record<string, Regula>;
 
 const MAKS_KLUCZY = 50_000;
@@ -104,6 +108,14 @@ export class Limiter {
   get rozmiar(): number {
     return this.proby.size;
   }
+}
+
+/** Klucz linku z tokenem JWT do reguły jednorazowości (recenzja K2, R1): tylko podpisana część
+ * `nagłówek.treść`. Weryfikacja podpisu (jose przez `atob`) przyjmuje wiele zapisów tego samego
+ * podpisu (dopełnienie `=`, białe znaki, nieznaczące bity ostatniego znaku), a każda zmiana
+ * nagłówka albo treści psuje HMAC, więc ta część jest jedna dla jednego ważnego tokenu. */
+export function kluczLinku(token: string): string {
+  return token.trim().split(".").slice(0, 2).join(".");
 }
 
 function skrot(wartosc: string): string {

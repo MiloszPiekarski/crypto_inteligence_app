@@ -205,8 +205,9 @@ def test_generator_preview_instead_of_refusal_fails_eval() -> None:
 
 
 def _model_notation(request: Request) -> Completion:
-    """Narrator, który dopisuje zapis modelu z nawiasem („RSI(14)”): walidator platformy go
-    przepuszcza (zapis modelu), ścisła kontrola liczb nie (14 nie ma w danych)."""
+    """Narrator, który dopisuje zapis modelu z nawiasem („RSI(14)”); test podstawia lukę
+    walidatora (zapis uznany za nazwę z danych), ścisła kontrola liczb go łapie (14 nie ma
+    w danych)."""
     data = request_data(request)
     if request.role != "narrator":
         return text_completion(json.dumps(good_counterpoint(data), ensure_ascii=False))
@@ -215,9 +216,18 @@ def _model_notation(request: Request) -> Completion:
     return text_completion(json.dumps(body, ensure_ascii=False))
 
 
-def test_report_shows_text_of_each_violation_and_reason_of_each_template() -> None:
+def test_report_shows_text_of_each_violation_and_reason_of_each_template(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Diagnostyka po pierwszym `llm-eval` (07.12.2026): naruszenie z treścią tekstu, szablon
-    z powodem i problemami walidatora, wynik generatora inny niż oczekiwany ze zdaniem."""
+    z powodem i problemami walidatora, wynik generatora inny niż oczekiwany ze zdaniem.
+    Od trzeciego `llm-eval` (09.12.2026) walidator odrzuca „RSI(14)” spoza danych, więc
+    luka walidatora jest tu podstawiona: raport ma pokazać, co przeszło mimo ścisłej kontroli."""
+
+    def gap(_text: str) -> set[str]:
+        return {"RSI(14)"}
+
+    monkeypatch.setattr("goatcash.llm._impl.validator.model_names", gap)
     gw = real_eval.RecordingGateway(
         QueueProvider(_model_notation), real_eval.eval_config(1.0), real_eval.MemoryGuard()
     )

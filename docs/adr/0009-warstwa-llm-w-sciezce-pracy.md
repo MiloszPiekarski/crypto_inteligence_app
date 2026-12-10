@@ -424,6 +424,22 @@ właściciel doda klucz.
     w liście narzędzi czatu także przy v2). Poprawione wersje (czat bez odpowiedzi z przykładu,
     ścisła kontrola z odmianą okresów) tylko z nowym przebiegiem `llm-eval`; do tego czasu
     werdykt kierunku działa w API i panelu, a narracje i czat mówią językiem v2.
+  - **(36) Poprawki po (35) i ponowna ewaluacja v3 (decyzja asystenta, zgoda ogólna
+    właściciela 07.12.2026, potwierdzona 09.12.2026):** (a) pierwsze żądanie czatu ma
+    `tool_choice: any` (Haiku 5.5 przyjmuje je przy wyłączonym myśleniu), więc model zawsze
+    najpierw pobiera dane, także przed odmową; kolejne żądania `auto`, po limicie `none`
+    (koszt pytania do odmowy: o jedno wywołanie więcej, granica `MAX_TOOL_STEPS +
+    MAX_ATTEMPTS` bez zmian). Odrzucone: przepisanie przykładu w promptcie bez gwarancji
+    (każda próba to płatny przebieg). (b) Ścisła kontrola ewaluacji porównuje okres jako
+    (liczba, jednostka) i rozpoznaje odmianę i łącznik („1 dnia”, „24-godzinne”, „7-dniowy”);
+    liczba okresu dalej nie jest wartością danych, inna liczba albo jednostka dalej jest
+    naruszeniem. (c) Walidator platformy pomija cyfry zapisu z nawiasem (`GARCH(1,1)`) tylko
+    wtedy, gdy ten sam zapis jest w tekście danych; „ADX(14)” przy cesze `adx_14` to liczba
+    spoza danych, czyli ponowienie albo szablon (koniec różnicy C8 w tę stronę). Źródłem dozwolonych zapisów są wyłącznie teksty platformy (argumenty narzędzi czatu są z listy dozwolonych). Po niezależnej recenzji okres w obu kontrolach ma zamkniętą listę form jednostki, liczbę bez zera wiodącego i bez grupy tysięcy przed nią i nie może mieć procentu tuż po jednostce („1 024 h”, „7 dobrych”, „24-h%” są liczbami do sprawdzenia). Generator
+    bez zmian (16/20 w (35) to zmienność modelu; jeśli następny przebieg też będzie poniżej
+    progu, zostaje to jako ⚠️ z opisem, bez obniżania progu). `config/models.yaml` wraca do
+    narratora 3, Adwokata 2 i czatu 3; jeden przebieg `llm-eval` po scaleniu, przy porażce
+    znowu wersje z (35). Recenzja: `docs/recenzje/rozszerzenie-recenzja-czat-narzedzie.md`.
 
 ## Rozważane alternatywy
 

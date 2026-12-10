@@ -115,8 +115,12 @@ trafi na produkcję.
      w 15 min, 50 na adres na godzinę i 30 na IP (/64 dla IPv6) w 15 min; rejestracja 5 na IP
      na godzinę; wiadomości 3 na parę (adres, IP), 10 na adres i 10 na IP na godzinę oraz
      80 na dobę dla całego serwera; zmiana hasła 10 na użytkownika w 15 min; linki 20 na IP
-     w 15 min. Klucze to skróty SHA-256, najwyżej 50 000 kluczy (odrzucona próba nie tworzy
-     kluczy). Ograniczenia świadome: restart panelu zeruje liczniki, a przy wielu instancjach
+     w 15 min; link potwierdzenia zmiany adresu jednorazowy (1 użycie na godzinę na podpisaną
+     część tokenu, liczony też do limitów poczty nowego adresu; audyt końcowy rozszerzenia
+     09.12.2026, K2, recenzja `docs/recenzje/rozszerzenie-recenzja-link-adresu.md`). Klucze
+     to skróty SHA-256, najwyżej 50 000 kluczy (odrzucona próba nie tworzy
+     kluczy). Ograniczenia świadome (także dla jednorazowości linku: po restarcie panelu link
+     ważny jeszcze w swojej godzinie działa raz więcej, przy N instancjach N razy): restart panelu zeruje liczniki, a przy wielu instancjach
      liczą osobno (staging ma jedną); napastnik z wielu adresów może czasowo wyczerpać limit
      adresu ofiary albo dzienny limit serwera (opóźnienie, nie przejęcie). Wspólny limiter
      w Valkey i test człowieka (np. Turnstile) wracają w produkcie (E14).
