@@ -915,3 +915,51 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   pytaniach, które zadaje człowiek („dlaczego”, „ostatnio”), nie tylko na „jaka jest ocena”.
   Walidator liczb odrzucał „7 dni” i „30 dni” w odpowiedzi, bo tych liczb nie było
   w danych → okresy podajemy w danych narzędzia jako tekst.
+
+## Audyt końcowy rozszerzenia (09–10.12.2026)
+
+- 09.12.2026, `llm-eval` po promptach v3 (scalonych przed ewaluacją, bo `llm-eval` działa
+  tylko z `main`): czat odpowiadał bez narzędzia częściej niż v2 (53% tekstu modelu zamiast
+  69%), a ścisła kontrola znalazła 3 teksty, które walidator platformy przepuścił („ADX(14)”,
+  „1 dnia”, „24-godzinne”). Prompt z przykładem pełnego wyniku narzędzia uczył odpowiadać
+  bez wywołania → wymóg zachowania (najpierw dane) wymuszamy w API (`tool_choice: any`
+  w pierwszym żądaniu), a nie przykładem w promptcie. Dwie kontrole tej samej treści
+  (walidator i ścisła kontrola ewaluacji) mają zamkniętą, wspólnie testowaną listę form,
+  inaczej jedna liczy jako błąd to, co druga przepuszcza. Plan przebiegu z góry mówi, co
+  robimy przy porażce (ADR-0009 (34)–(37)).
+- 10.12.2026, zbiór odłożony generatora: 19/20, potem 16/20 i 16/20 bez zmian w generatorze.
+  Próg 95% na 20 zdaniach jest na granicy zmienności modelu (jeden błąd więcej = porażka),
+  a zbiór pisany razem z regułami nie jest niezależną próbą → kryterium na małej próbie
+  podajemy z liczbą przebiegów i wynikiem łącznym, a nie jednym przebiegiem na progu; przy
+  porażce nie stroimy promptu pod zbiór odłożony (przestałby być odłożony), tylko zapisujemy
+  ⚠️ i decyzję właściciela.
+- 10.12.2026, gitleaks w CI czerwienił każdy PR: dwie gałęzie audytu miały w historii
+  fikcyjny token z testu, a skan pełnej historii obejmuje wszystkie gałęzie, nie tylko
+  `main` i bieżący PR. Asystent nie mógł usunąć gałęzi (proxy, zakaz force-push), wyjątek
+  w `.gitleaks.toml` odpadał → gitleaks lokalnie na `origin/main..HEAD` przed każdym pushem;
+  testy budują fikcyjne sekrety z części w czasie działania, nie literałem w pliku.
+- 10.12.2026, `deploy-staging` padł z „no space left on device”: `deploy.sh` przy każdym
+  wdrożeniu pobierał obrazy nowego tagu i nigdy nie usuwał starych, a CI testował wdrożenie
+  z `GOATCASH_SKIP_PULL=1` na świeżej maszynie, więc przyrost dysku był niewidoczny →
+  skrypt wdrożenia, który pobiera, także sprząta (obrazy bez kontenerów, nigdy wolumeny),
+  a raport wdrożenia warto czytać także przy zielonym CI.
+- 10.12.2026, Trivy zatrzymał `main` na nowym CVE w `libc6` (Debian deb13u5 → deb13u6) bez
+  żadnej zmiany w kodzie: obraz bazowy dostaje poprawki później niż Debian → w `web`
+  przypinamy poprawki pakietów `--only-upgrade pakiet=wersja` w Dockerfile, a czerwone
+  `ci-ok` na `main` sprawdzamy przed scalaniem kolejnych PR-ów (deploy czeka na `ci-ok`).
+- 10.12.2026, zadanie CI „3 testy” zostało anulowane po 30 min 01 s, choć wszystkie kroki przeszły.
+  Rozszerzenie dodało testy kont, SHAP i LLM, a przy kilku równoległych PR-ach sam pytest
+  trwał 29 min. Wcześniejsze podniesienie limitu (E11) nie patrzyło na trend → przy
+  domknięciu etapu, który dodaje testy, sprawdzamy czasy zadań z ostatnich przebiegów
+  i zapas do limitu, zanim limit zacznie losowo anulować PR-y.
+- 10.12.2026, bramka G12p2 na macOS zgłosiła `color-contrast` dla podpisu liny agentów
+  (#272, wcześniej #251). Axe w `ai.spec.ts` sprawdzał stronę w trakcie animacji wejścia
+  (przezroczystość od 0), a `dostepnosc.spec.ts` już wcześniej czekał na koniec animacji →
+  każde sprawdzenie axe czeka na koniec animacji skończonych. Błąd, który powtarza się
+  tylko na wolnym runnerze, to wyścig w teście, a nie „niestabilny macOS”.
+- 10.12.2026, na `main` padły dwa zadania bez związku ze zmianą. `deploy-staging` dla
+  0ef2fc4 zwrócił „no signatures found” dla obrazu web, choć podpis był w rejestrze od
+  14:02 (następne wdrożenie przeszło). `playwright install --with-deps` na nowym obrazie
+  runnera (Ubuntu 26.04) nie pobrał list pakietów z archiwum Ubuntu → przed poprawką
+  sprawdzamy w rejestrze lub w logu, czy błąd jest po naszej stronie. Przejściowy błąd
+  usług zewnętrznych uruchamiamy ponownie raz i zapisujemy w raporcie.

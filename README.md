@@ -51,8 +51,8 @@ trading bot with gradually increasing autonomy.
 > Brier over time, comparison with baselines), in Polish, with the “not investment advice”
 > notice on every view; checked with Vitest, Playwright (4 key tasks and the backtest), axe
 > and checks of the notice and of the wording. The 3-person user test is deferred to the
-> product track (owner decision 05.12.2026). Stages 1–9 of the work order are complete; since
-> 07.12.2026 the thesis track is being **extended** with visible AI and sign-in (ADR-0008
+> product track (owner decision 05.12.2026). Stages 1–9 of the work order are complete; on
+> 07–10.12.2026 the thesis track was **extended** with visible AI and sign-in (ADR-0008
 > “Zmiany”, ADR-0009): SHAP “why?”, Google sign-in, Narrator and devil's advocate, the
 > “Ask the market” chat and a strategy generator (gates G8p2, G6p2, G10p, G12p2). SHAP
 > “why?”, Google sign-in with the account and the new dashboard views are done (G8p2, G6p2
@@ -63,7 +63,9 @@ trading bot with gradually increasing autonomy.
 > reduced motion and a phone layout; G12p, G12p2 and G6p2 pass again on the new routes.
 > G10p (Narrator, devil's advocate, chat and strategy generator) passed 08.12.2026 with mixed
 > proof: recorded answers in CI and one evaluation on the real model (cost 0.55 USD,
-> `docs/gates/G10p.md`). Work order: **thesis track complete** (every row ✅); the rest of
+> `docs/gates/G10p.md`); after the final audit of the extension (10.12.2026,
+> `docs/recenzje/rozszerzenie-audyt-koncowy.md`) the generator's held-out set is below 95%
+> (16/20), a known limitation by the owner's decision (ADR-0009 (37)). Work order: **thesis track complete** (every row ✅, rows 12–13 with the ⚠️ above); the rest of
 > the roadmap follows in the product track (ADR-0008).
 > Every stage ends with
 > a quality gate that is checked automatically. Current state: `docs/stan-pracy.md`.
