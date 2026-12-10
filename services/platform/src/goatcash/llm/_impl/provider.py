@@ -53,8 +53,10 @@ class Request:
     schema: Mapping[str, Any] | None = None
     tools: tuple[Mapping[str, Any], ...] = ()
     # `none`: model musi odpowiedzieć tekstem (limit kroków narzędzi czatu); narzędzia zostają
-    # w żądaniu, bo historia zawiera ich wywołania.
-    tool_choice: Literal["auto", "none"] = "auto"
+    # w żądaniu, bo historia zawiera ich wywołania. `any`: model musi wywołać narzędzie
+    # (pierwsze żądanie czatu, ADR-0009 „Zmiany” (36); Haiku 5.5 je przyjmuje przy
+    # wyłączonym myśleniu).
+    tool_choice: Literal["auto", "none", "any"] = "auto"
 
 
 @dataclass(frozen=True, slots=True)
