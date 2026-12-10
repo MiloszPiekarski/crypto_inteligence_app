@@ -947,3 +947,8 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   żadnej zmiany w kodzie: obraz bazowy dostaje poprawki później niż Debian → w `web`
   przypinamy poprawki pakietów `--only-upgrade pakiet=wersja` w Dockerfile, a czerwone
   `ci-ok` na `main` sprawdzamy przed scalaniem kolejnych PR-ów (deploy czeka na `ci-ok`).
+- 10.12.2026, zadanie CI „3 testy” zostało anulowane po 30 min 01 s, choć wszystkie kroki przeszły.
+  Rozszerzenie dodało testy kont, SHAP i LLM, a przy kilku równoległych PR-ach sam pytest
+  trwał 29 min. Wcześniejsze podniesienie limitu (E11) nie patrzyło na trend → przy
+  domknięciu etapu, który dodaje testy, sprawdzamy czasy zadań z ostatnich przebiegów
+  i zapas do limitu, zanim limit zacznie losowo anulować PR-y.
