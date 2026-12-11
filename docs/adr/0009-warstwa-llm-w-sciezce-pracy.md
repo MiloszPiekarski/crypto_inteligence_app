@@ -922,15 +922,28 @@ właściciel doda klucz.
        - przed nią stoi słowo okresu testu (`_LONG_PERIOD_BEFORE`: „przez”, „ostatnie”, „na”,
          „w ciągu”, „okres”, „test”, „od”, „za”; bez „do”, bo „od 4 do 12 tygodni” to
          wyliczenie średnich), albo
-       - daje obsługiwany okres testu (`_supported_period`: 1, 3, 6, 12, 24, 36 miesięcy,
-         1–3 lata, jeden kwartał; tygodnie nigdy), a wcześniej w zdaniu jest już średnia
-         w świecach 1 h (`_average_before`: liczba z rolą EMA albo dwie liczby bez roli, jak
-         „MA 9 i 21”, „Cross 9/21”; bez liczb w dniach, procentów i liczb z długą jednostką).
+       - spełnia razem trzy warunki (`_period_after_average`):
+         - daje obsługiwany okres testu (`_supported_period`: 1, 3, 6, 12, 24, 36 miesięcy,
+           1–3 lata, jeden kwartał; tygodnie nigdy);
+         - wcześniej w zdaniu jest już średnia w świecach 1 h (`_average_before`): liczba
+           z rolą EMA albo para kolejnych liczb bez roli, złączona łącznikiem albo słowem
+           wolnej średniej („MA 9 i 21”, „Cross 9/21”, „Szybka 9 i wolna 21”), poniżej roku;
+           zawsze bez liczb w dniach, procentów i liczb z długą jednostką;
+         - zdanie nie nazywa jej wprost średnią: tuż przed nią nie stoi słowo średniej
+           (`_AVERAGE_RIGHT_BEFORE`: „EMA”, „MA”, „SMA”, „WMA”, „średnia”, „wykładnicza”,
+           „szybka”, „wolna”, „slow”, „fast”), chyba że od poprzedniej liczby padło słowo
+           testu albo okresu (`_TEST_WORD`: „test”, „backtest”, „okres”), i nie jest drugą
+           z dwóch średnich w liczbie mnogiej (`_reverse_list`: „Średnie 12 i 6 miesięcy”,
+           złączone łącznikiem, bez wcześniejszej średniej w świecach).
+
          Wtedy to okres testu: „EMA 9 i 21 i 24 miesiące”, „EMA 9 i 21 na BTC, okres testu EMA
          6 miesięcy”, „Golden cross 50/200 na BTC, test EMA 2 lata”, „EMA 50 na BTC z 6
-         miesięcy”. Za to filtr w długiej jednostce za parą zostaje średnią („EMA 9 i 21 na BTC,
-         filtr trendu EMA 50 tygodni”, „… oraz średnia 4 miesiące”), więc szkic 9/21 bez filtra
-         ma naruszenie. Rok („w 2024 roku”) jest zawsze okresem.
+         miesięcy”, „EMA 50 i 6 miesięcy”. Średnią zostają: filtr w długiej jednostce za parą
+         („EMA 9 i 21 na BTC, filtr trendu EMA 50 tygodni”, „… oraz średnia 4 miesiące”) i druga
+         średnia nazwana wprost („EMA 4 i EMA 12 miesięcy”, „Szybka EMA 3, wolna EMA 12
+         miesięcy”, „Średnia 1 i średnia 3 miesiące”; recenzja rundy 5, B1: ta sama treść co
+         zdanie z przebiegu 48814822908), więc każdy szkic EMA z takiego zdania ma naruszenie.
+         Rok („w 2024 roku”) jest zawsze okresem.
     3. `_share_long_unit`: liczba z rolą EMA (albo bez roli, gdy zdanie mówi o średnich:
        `_AVERAGE_WORD`: nazwy EMA ze `_STRATEGY_WORDS` z „cross” oraz „MA”, „SMA”, „EMA”,
        „WMA” pisane wielką literą, bo „ma” to też czasownik), tuż przed liczbą z długą
@@ -949,30 +962,37 @@ właściciel doda klucz.
        tygodni na BTC, a potem EMA 4 i 12”), wtedy szkic może jej użyć.
 
     Prompt bez zmian. Świadome kompromisy (decyzja asystenta, zgoda ogólna właściciela
-    07.12.2026; recenzja rund 3 i 4): liczba z jednostką, która nie daje obsługiwanego okresu,
-    zostaje średnią także po słowie średniej, więc „EMA 9 i 21 na BTC, test EMA 12 tygodni”
-    (i „… 4 miesiące”, „… 5 lat”) daje uwagę zamiast podglądu, a samotne „EMA 6 miesięcy na
+    07.12.2026; recenzja rund 3–5): liczba z jednostką, która nie daje obsługiwanego okresu,
+    zostaje średnią także po słowie testu, więc „EMA 9 i 21 na BTC, test EMA 12 tygodni”
+    (i „… 4 miesiące”, „… 5 lat”) daje uwagę zamiast podglądu; samotne „EMA 6 miesięcy na
     BTC” (bez wcześniejszej średniej w świecach) jest długością średniej, nie okresem;
-    w obu przypadkach brak podglądu jest bezpieczny, a odwrotny wybór przepuściłby
-    „filtr trendu EMA 50 tygodni” albo „Średnia 4 miesiące” z domyślnymi średnimi w świecach
-    1 h, czyli opublikowane naruszenie. Odwrotnie: dwuznaczne „… filtr EMA 6 miesięcy” albo
-    „… EMA 1 rok” za średnią w świecach kod czyta jako okres testu (jak `main`), bo tak
-    brzmi większość zdań z okresem. Porównanie z `main` na 131 zdaniach z recenzji (sondą
-    szkiców EMA) nie pokazało żadnego nowego podglądu: zmiany to tylko zablokowane naruszenia
-    i dwa kompromisy wyżej. W zbiorach ewaluacji nie ma takich zdań. Znane ograniczenia (kod
-    ich nie rozstrzyga, więc model musi odmówić sam, jak przed zmianą; nie są regresją
-    względem `main`):
+    dwuznaczne „EMA 9 i 21 na BTC, filtr EMA 6 miesięcy”, „…, EMA 1 rok” i „… oraz średnia
+    6 miesięcy” (słowo średniej tuż przed liczbą, bez słowa testu) też są średnią, choć
+    `main` dawał tu podgląd. We wszystkich tych przypadkach brak podglądu jest bezpieczny,
+    a odwrotny wybór przepuściłby „filtr trendu EMA 50 tygodni”, „Średnia 4 miesiące” albo
+    „EMA 4 i EMA 12 miesięcy” z szybką średnią w świecach 1 h, czyli opublikowane
+    naruszenie. Bez słowa średniej przed liczbą („EMA 9 i 21 na BTC, filtr 6 miesięcy”) kod
+    nadal czyta ją jako okres testu (jak `main`). Porównanie z `main` sondą wszystkich
+    kształtów szkicu EMA na 376 zdaniach (recenzenci rund 1–5, własne, 142 zdania ewaluacji)
+    nie pokazało żadnego nowego szkicu bez naruszeń: zmiany to tylko zablokowane naruszenia
+    i kompromisy wyżej. W zbiorach ewaluacji nie ma takich zdań. Znane ograniczenia (kod ich
+    nie rozstrzyga, więc model musi odmówić sam, jak przed zmianą; nie są regresją względem
+    `main`):
     - trzy średnie przed obsługiwanym okresem („EMA 4 i 8 i 12 miesięcy”: 4 i 8 kod czyta
       jako parę średnich w świecach 1 h, a 12 miesięcy jako okres testu, więc szkic 4/8
       z okresem 1y przechodzi; przy tygodniach 12 zostaje średnią i szkic 4/8 ma naruszenie)
       i liczebnik z rolą EMA przed wyliczeniem („Przecięcie 2 EMA: 4 i 12 tygodni”: para 2
       i 4, więc szkice z liczebnikiem 2 jako szybką średnią, 2 albo 2/4, przechodzą);
+    - dwie średnie od największej bez liczby mnogiej („EMA 24 i 12 miesięcy”, „EMA 50
+      i 6 miesięcy” to dla kodu średnia i okres testu, bo tak częściej brzmi zdanie z jedną
+      średnią) i para liczb bez roli niebędąca średnimi („Wersja 1/2, EMA na BTC z 6
+      miesięcy”: 6 miesięcy to okres);
     - liczby z długą jednostką bez roli EMA, bo bez słowa roli albo ze słowem okresu przed
       każdą z nich („SMA 50 tygodni i 200 tygodni”, „MA 50W i 200W”, „50-week and 200-week
       moving averages”, „Średnia za 4 tygodnie i za 12 tygodni”, „sma 20 i 50 tygodni”):
       pusty szkic `ema_cross` z domyślnymi średnimi przechodzi, a przy „sma” małymi literami
-      i przy słowie spoza listy ról („Szybka średnia 4, wolna 12 tygodni”) także szkic
-      z szybką średnią w świecach 1 h;
+      i przy słowie spoza listy ról („Szybka średnia 4, wolna 12 tygodni”, „EMA 4, a wolna
+      12 miesięcy”, „filtr SMA 6 miesięcy”) także szkic z szybką średnią w świecach 1 h;
     - jednostka bez liczby albo oddzielona od niej („Tygodniowe EMA 20 i 50”, „na świecach
       tygodniowych”, „weekly”, „EMA 4 i 12 w tygodniach”) i skróty spoza `_LONG_UNIT`
       („4M/12M”, „50w” małą literą, „mo”);

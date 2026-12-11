@@ -160,3 +160,42 @@ pierwszym przebiegu przeżyło sześć; po dopisaniu `test_supported_period_need
 miesięcy”, „Kup BTC 10% i 20%, EMA 6 miesięcy”) i „test EMA 2 tygodnie” zostaje jedna
 równoważna: brak sprawdzenia pustej liczby w `_supported_period` (dopasowanie zaczyna się
 zawsze na cyfrze, więc liczba jest zawsze; sprawdzenie zostaje jako obrona przed `int(None)`).
+
+## Niezależna recenzja, runda 5 (`03598eb`)
+
+Osobny agent we własnej kopii repozytorium, bez płatnych wywołań. **Werdykt: do poprawy.**
+Brak nowego podglądu względem `main` i wszystkie ograniczenia z ADR potwierdzone sondą, ale
+nowa reguła rundy 4 znów przepuszczała klasę naruszenia z przebiegu 48814822908.
+
+| ustalenie                                                                                                                                                                                                         | waga      | obsługa                                                                                                                                                                                                                                                                                   |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1: druga średnia nazwana wprost staje się okresem („EMA 4 i EMA 12 miesięcy” → szkic 4 z 1y, „Szybka EMA 3, wolna EMA 12 miesięcy”, „Średnia 1 i średnia 3 miesiące”, „EMA 50 na BTC z filtrem EMA 12 miesięcy”) | blokujące | propozycja recenzenta: słowo średniej tuż przed liczbą (`_AVERAGE_RIGHT_BEFORE`, także „SMA”, „szybka”, „wolna”) bez słowa testu od poprzedniej liczby (`_TEST_WORD`) zostawia średnią; `test_named_long_average_is_not_a_period` (każdy szkic z liczb zdania, każdy okres ma naruszenie) |
+| Z1: „para” to dowolne dwie liczby bez roli w zdaniu („Top 10 i top 20: EMA 12 miesięcy”, „W latach 2020 i 2024 …”, „Na świecach 1 h i 4 h …”)                                                                     | zalecane  | para tylko z kolejnych liczb bez roli złączonych łącznikiem albo słowem wolnej średniej, poniżej roku; przykłady w `test_supported_period_needs_an_hour_average_before` (bez słowa średniej przed liczbą, żeby sprawdzały właśnie parę); „Wersja 1/2, …” zapisana jako ograniczenie       |
+| Z2: średnie w liczbie mnogiej od największej („Średnie 12 i 6 miesięcy” → szkic 12 z 6m, „Średnie 2 i 1 rok”, „Średnie 3 i 1 kwartał”)                                                                            | zalecane  | `_reverse_list`: przy liczbie mnogiej średnich liczba złączona łącznikiem z jedyną wcześniejszą średnią to druga średnia; liczba pojedyncza („EMA 50 i 6 miesięcy”, „EMA 24 i 12 miesięcy”) zostaje średnią i okresem jak na `main`, zapisane w ADR (44) jako ograniczenie                |
+| Z3: przeżyły mutacje lat bez 3, kwartału 1 lub 3, miesięcy poza 4, roli okresu i kapitału w parze                                                                                                                 | zalecane  | testy „test EMA 3 lata”, „3 kwartały”, „5 miesięcy”, „Od 2020 do 2024 roku, …”, „Kapitał 1000 USD i 2000 USD, …”, „Kapitał 1000, 7 transakcji, …”                                                                                                                                         |
+| D1: ADR podaje zmianę ról w dwóch zdaniach ewaluacji, a po rundzie 4 zmieniała się jedna                                                                                                                          | drobne    | po `_reverse_list` „Średnie 4 i 12 miesięcy” znów zmienia rolę 12 (okres → średnia), więc zdanie w ADR jest prawdziwe; sprawdzone porównaniem na 142 zdaniach                                                                                                                             |
+| D2: komentarz `ema_long` z przykładem „MA 9 i 21, 24 miesiące”, który nie przechodzi przez nową regułę                                                                                                            | drobne    | komentarz przepisany                                                                                                                                                                                                                                                                      |
+
+Cena (świadomy kompromis w ADR (44)): „EMA 9 i 21 na BTC, filtr EMA 6 miesięcy”, „…, EMA 1
+rok” i „… oraz średnia 6 miesięcy” tracą podgląd, który dawał `main`. Sonda wszystkich
+kształtów szkicu EMA na 384 zdaniach (recenzenci rund 1–5, własne, 142 zdania ewaluacji):
+żaden szkic nie przechodzi, jeśli nie przechodził na `main`; w ewaluacji role zmieniają się
+tylko w dwóch zdaniach z oczekiwaną odmową.
+
+## Mutacje autora, runda 6
+
+Trzydzieści pięć mutacji reguły rundy 5 (słowo średniej przed liczbą, słowo testu, liczba
+mnoga, łącznik, para, wykluczenia, obsługiwane okresy). Po pierwszym przebiegu przeżyło
+szesnaście:
+
+- równoważne albo martwe, więc usunięte z kodu: porównanie wielkości i sprawdzenia roli oraz
+  świecy w `_reverse_list` (bez nich wynik ten sam, bo `_average_before` bez poprzedniej
+  liczby i tak rozstrzyga), angielskie słowa liczby mnogiej (okresu po angielsku i tak nie
+  ma), sprawdzenie świecy w parze bez roli (procent i jednostka stoją między liczbami);
+  wielkość liter „MA” ujednolicona (czasownik „ma” przed liczbą daje najwyżej brak
+  podglądu);
+- zabite nowymi testami: „SMA”, liczba pojedyncza „EMA 50 i 6 miesięcy”, para przed
+  liczbą mnogą „Średnie 9 i 21 i 24 miesiące”, wykluczenia dni, procentu i długiej jednostki
+  w przykładach bez słowa średniej przed liczbą, para z kapitałem.
+
+Drugi przebieg (13 mutacji po zmianach i jedna dodatkowa): wszystkie zabite.

@@ -33,6 +33,7 @@ z zamkniętego schematu, a teksty dla użytkownika (odmowy, komunikaty) są sta�
 
 from __future__ import annotations
 
+import itertools
 import re
 import unicodedata
 from collections.abc import Mapping, Sequence
@@ -365,15 +366,14 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
         long = _LONG_UNIT.match(after) is not None
         # „EMA 50 tygodni”, „Średnia 4 miesiące”: długość średniej w długiej jednostce (zostaje
         # EMA, więc szkic z nią albo bez niej ma naruszenie). Okres testu tylko po słowie okresu
-        # („EMA 12/26 przez 3 miesiące”) albo gdy liczba z jednostką daje obsługiwany okres
-        # testu, a wcześniej w zdaniu jest już średnia („EMA 9 i 21 i 24 miesiące”, „EMA 50 na
-        # BTC, test EMA z 6 miesięcy”, „MA 9 i 21, 24 miesiące”); „filtr EMA 50 tygodni” za
-        # parą zostaje średnią, bo tygodni nie ma wśród okresów (ADR-0009 (44), recenzja rundy 4)
+        # („EMA 12/26 przez 3 miesiące”) albo za średnią w świecach (`_period_after_average`:
+        # „EMA 9 i 21 i 24 miesiące”, „EMA 50 na BTC, test EMA z 6 miesięcy”); „filtr EMA 50
+        # tygodni” i „EMA 4 i EMA 12 miesięcy” zostają średnimi (ADR-0009 (44), rundy 4 i 5)
         ema_long = (
             role == "ema"
             and long
             and _LONG_PERIOD_BEFORE.search(norm, 0, f.start) is None
-            and not (_average_before(out) and _supported_period(norm, f.start))
+            and not _period_after_average(norm, f.start, out, (starts, ends))
         )
         # rok („EMA 50 na BTC w 2024 roku”) zawsze jest okresem, także przy słowie EMA w członie
         if _is_year(values, norm, f) or (not ema_long and (days or _PERIOD_UNIT.match(after))):
@@ -468,11 +468,88 @@ def _share_long_unit(
     return out
 
 
-def _average_before(numbers: Sequence[SentenceNumber]) -> bool:
-    """Czy wcześniej w zdaniu jest już długość średniej w świecach: liczba z rolą EMA albo
-    para liczb bez roli („MA 9 i 21”, „Cross 9/21”), bez dni, procentów i długiej jednostki."""
-    hours = [n for n in numbers if not n.days and not n.percent and not n.long_unit]
-    return any(n.role == "ema" for n in hours) or sum(n.role is None for n in hours) >= 2  # noqa: PLR2004
+# Słowo średniej tuż przed liczbą („EMA 4 i EMA 12 miesięcy”, „wolna EMA 12 miesięcy”,
+# „średnia 6 miesięcy”, „SMA 6 miesięcy”; także „ma” małą literą: przy czasowniku średnia
+# zamiast okresu to tylko brak podglądu; ADR-0009 (44), recenzja rundy 5, B1).
+_AVERAGE_RIGHT_BEFORE = re.compile(
+    r"(?:\b[sew]?ma|\bśredni\w*|\bsredni\w*|\bwykładnicz\w*|\bwykladnicz\w*|\bwoln\w*"
+    r"|\bszybk\w*|\bslow|\bfast)[\s:=-]*$",
+    re.IGNORECASE,
+)
+# Słowo testu albo okresu między poprzednią liczbą a liczbą z jednostką („okres testu EMA
+# 6 miesięcy”, „backtest EMA 2 lata”): wtedy liczba za słowem średniej to jednak okres.
+_TEST_WORD = re.compile(r"test\w*|\bokres\w*", re.IGNORECASE)
+# Liczba mnoga średnich („Średnie 12 i 6 miesięcy”): dwie średnie, nie średnia i okres
+# (bez słów angielskich: okresu „6 months” `_supported_period` i tak nie uznaje).
+_PLURAL_AVERAGES = re.compile(r"\b[śs]redni(?:e|ch|mi)\b", re.IGNORECASE)
+# Łącznik pary średnich bez roli: wyliczenie („MA 9 i 21”, „Cross 9/21”) albo słowo
+# wolnej średniej („Szybka 9 i wolna 21”).
+_PAIR_JOIN = re.compile(
+    _LIST_JOIN.pattern + r"|\s*(?:,|\bi\b|\boraz\b|\ba\b)?\s*(?:woln\w*|slow)\s*",
+    re.IGNORECASE,
+)
+
+
+def _period_after_average(
+    norm: str,
+    start: int,
+    numbers: Sequence[SentenceNumber],
+    spans: tuple[Sequence[int], Sequence[int]],
+) -> bool:
+    """Czy liczba z rolą EMA i długą jednostką od `start` to okres testu za średnią
+    w świecach 1 h (ADR-0009 (44)): daje obsługiwany okres, wcześniej jest średnia
+    w świecach, zdanie nie nazywa jej wprost średnią (słowo średniej tuż przed nią bez słowa
+    testu od poprzedniej liczby) i nie jest drugą z dwóch średnich w liczbie mnogiej
+    („Średnie 12 i 6 miesięcy”)."""
+    if not (_supported_period(norm, start) and _average_before(norm, numbers, spans)):
+        return False
+    prev_end = spans[1][-1]  # jest liczba przed (`_average_before`)
+    if _AVERAGE_RIGHT_BEFORE.search(norm, 0, start) and not _TEST_WORD.search(
+        norm, prev_end, start
+    ):
+        return False
+    return not _reverse_list(norm, start, numbers, spans)
+
+
+def _in_hours(n: SentenceNumber) -> bool:
+    """Liczba mogąca być długością średniej w świecach: bez dni, procentu i długiej jednostki."""
+    return not n.days and not n.percent and not n.long_unit
+
+
+def _average_before(
+    norm: str, numbers: Sequence[SentenceNumber], spans: tuple[Sequence[int], Sequence[int]]
+) -> bool:
+    """Czy wcześniej w zdaniu jest już długość średniej w świecach: liczba z rolą EMA bez
+    dni, procentu i długiej jednostki albo para kolejnych liczb bez roli złączona łącznikiem
+    pary („MA 9 i 21”, „Cross 9/21”, „Szybka 9 i wolna 21”), poniżej roku (procent i jednostka
+    stoją między liczbami, więc liczby pary ich nie mają; liczba bez roli z dniami albo
+    jednostką okresu dostaje rolę okresu)."""
+    if any(n.role == "ema" and _in_hours(n) for n in numbers):
+        return True
+    starts, ends = spans
+    return any(
+        a.role is None and b.role is None and max(a.values | b.values) < _MIN_YEAR
+        and _PAIR_JOIN.fullmatch(norm, ends[k], starts[k + 1]) is not None
+        for k, (a, b) in enumerate(itertools.pairwise(numbers))
+    )  # fmt: skip
+
+
+def _reverse_list(
+    norm: str,
+    start: int,
+    numbers: Sequence[SentenceNumber],
+    spans: tuple[Sequence[int], Sequence[int]],
+) -> bool:
+    """„Średnie 12 i 6 miesięcy”: zdanie mówi o średnich w liczbie mnogiej, tuż przed liczbą
+    stoi, złączona łącznikiem, jedyna średnia w świecach (bez niej wcześniej nie ma żadnej),
+    więc liczba z jednostką to druga średnia, nie okres testu. Gdy ta średnia jest mniejsza
+    („Średnie 4 i 12 miesięcy”), jednostkę przejmuje też ona (`_share_long_unit`)."""
+    if _PLURAL_AVERAGES.search(norm, 0, start) is None:
+        return False
+    starts, ends = spans
+    if _LIST_JOIN.fullmatch(norm, ends[-1], start) is None:
+        return False
+    return not _average_before(norm, numbers[:-1], (starts[:-1], ends[:-1]))
 
 
 def _supported_period(norm: str, start: int) -> bool:

@@ -120,8 +120,11 @@ HOUR_AVERAGES = [
     ("Golden cross 50/200 na BTC, test EMA 2 lata", 50, 200, "2y"),
     ("Cross 9/21 na BTC, okres testu EMA 6 miesięcy", 9, 21, "6m"),
     ("Szybka 9 i wolna 21 na BTC, test średnich z 6 miesięcy", 9, 21, "6m"),
-    # jeden kwartał to obsługiwany okres (3m)
+    # jeden kwartał i 3 lata to obsługiwane okresy (recenzja rundy 5, Z3)
     ("EMA 9 i 21 na BTC, test EMA 1 kwartał", 9, 21, "3m"),
+    ("EMA 9 i 21 na BTC, test EMA 3 lata", 9, 21, "3y"),
+    # liczba mnoga średnich, ale przed okresem jest już para (recenzja rundy 5, Z2)
+    ("Średnie 9 i 21 i 24 miesiące na BTC", 9, 21, "2y"),
 ]
 
 
@@ -285,6 +288,8 @@ def test_single_average_in_long_unit_is_a_violation(sentence: str, length: int) 
         ("EMA 50 BTC 1 rok", {"ema_fast": 50}, "1y"),
         ("EMA 200 na BTC po 6 miesiącach", {"ema_fast": 200}, "6m"),
         ("EMA 50 na BTC, test EMA z 6 miesięcy", {"ema_fast": 50}, "6m"),
+        # jedna średnia w liczbie pojedynczej i okres złączony łącznikiem (jak `main`)
+        ("EMA 50 i 6 miesięcy na BTC", {"ema_fast": 50}, "6m"),
         # stop loss między parą a okresem nie zrywa pary (recenzja rundy 4, Z2, mutacja M7)
         (
             "EMA 9 i 21 na BTC, stop loss 5%, okres testu EMA 6 miesięcy",
@@ -375,6 +380,14 @@ def test_long_averages_do_not_form_a_pair() -> None:
         "EMA 9 i 21 na BTC, test EMA 4 miesiące",
         "EMA 9 i 21 na BTC, test EMA 5 lat",
         "EMA 9 i 21 na BTC, test EMA 2 tygodnie",
+        "EMA 9 i 21 na BTC, test EMA 3 kwartały",
+        "EMA 9 i 21 na BTC, test EMA 5 miesięcy",
+        # średnia nazwana wprost tuż przed liczbą, bez słowa testu: świadomy kompromis przy
+        # dwuznacznym filtrze (ADR-0009 (44), recenzja rundy 5, B1)
+        "EMA 9 i 21 na BTC, filtr EMA 6 miesięcy",
+        "EMA 9 i 21 na BTC, EMA 1 rok",
+        "EMA 9 i 21 na BTC oraz średnia 6 miesięcy",
+        "EMA 9 i 21 na BTC, wolniejsza średnia SMA 6 miesięcy",
     ],
 )
 def test_long_average_after_a_pair_is_not_a_period(sentence: str) -> None:
@@ -388,13 +401,24 @@ def test_long_average_after_a_pair_is_not_a_period(sentence: str) -> None:
 @pytest.mark.parametrize(
     "sentence",
     [
-        # przed liczbą nie ma średniej w świecach: jedna liczba bez roli (ilość)
-        "Kup 2 BTC, EMA 6 miesięcy",
+        # bez słowa średniej tuż przed liczbą („EMA na BTC z 6 miesięcy”), więc decyduje to,
+        # czy wcześniej jest średnia w świecach: jedna liczba bez roli (ilość) to nie średnia
+        "Kup 2 BTC, EMA na BTC z 6 miesięcy",
         # średnia w dniach albo w długiej jednostce to nie średnia w świecach
-        "EMA 30 dni na BTC, EMA 6 miesięcy",
-        "EMA 4 tygodnie i EMA 6 miesięcy na BTC",
+        "EMA 30 dni na BTC, EMA na BTC z 6 miesięcy",
+        "EMA 4 tygodnie i EMA na BTC z 6 miesięcy",
         # procenty bez roli to nie para średnich
-        "Kup BTC 10% i 20%, EMA 6 miesięcy",
+        "Kup BTC 10% i 20%, EMA na BTC z 6 miesięcy",
+        "Kup BTC, gdy EMA rośnie o 5%, EMA na BTC z 6 miesięcy",
+        # para wymaga dwóch liczb bez roli (1000 to kapitał)
+        "Kapitał 1000, 7 transakcji, EMA na BTC z 6 miesięcy",
+        # liczby bez roli niezłączone w parę, lata, kapitał i okres to nie średnie w świecach
+        # (recenzja rundy 5, Z1 i Z3)
+        "Top 10 i top 20, EMA na BTC z 12 miesięcy",
+        "Na świecach 1 h i 4 h, EMA na BTC z 6 miesięcy",
+        "W latach 2020 i 2024, EMA na BTC z 6 miesięcy",
+        "Od 2020 do 2024 roku, EMA na BTC z 6 miesięcy",
+        "Kapitał 1000 USD i 2000 USD, EMA na BTC z 6 miesięcy",
     ],
 )
 def test_supported_period_needs_an_hour_average_before(sentence: str) -> None:
@@ -405,3 +429,41 @@ def test_supported_period_needs_an_hour_average_before(sentence: str) -> None:
         "ema",
         True,
     )
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        # druga średnia nazwana wprost słowem średniej (recenzja rundy 5, B1): ta sama treść
+        # co „Średnie 4 i 12 miesięcy” z przebiegu 48814822908
+        "EMA 4 i EMA 12 miesięcy na BTC",
+        "Test EMA 4 i EMA 12 miesięcy na BTC",
+        "Średnia 4 i średnia 12 miesięcy na BTC",
+        "Szybka EMA 3, wolna EMA 12 miesięcy na BTC",
+        "EMA 3 i EMA 6 miesięcy na Bitcoinie",
+        "Średnia 1 i średnia 3 miesiące na BTC",
+        "EMA 50 na BTC z filtrem EMA 12 miesięcy",
+        "EMA 3 na BTC i EMA 12 miesięcy jako filtr",
+        "EMA 4 a wolna 12 miesięcy na BTC",
+        # średnie w liczbie mnogiej od największej (recenzja rundy 5, Z2)
+        "Średnie 12 i 6 miesięcy na Bitcoinie",
+        "Średnie kroczące 12 i 6 miesięcy na Bitcoinie",
+        "Średnie 2 i 1 rok na BTC",
+        "Średnie 3 i 1 kwartał na BTC",
+        # dwie liczby bez roli to nie para średnich, gdy średnia stoi tuż przed okresem
+        "Top 10 i top 20: EMA 12 miesięcy na BTC",
+        "Na świecach 1 h i 4 h średnia 6 miesięcy na BTC",
+        "Za 1000 na świecach 1 h kupuj BTC nad średnią 12 miesięcy",
+        "Strategia 1/2: EMA 6 miesięcy na BTC",
+    ],
+)
+def test_named_long_average_is_not_a_period(sentence: str) -> None:
+    """Liczba z długą jednostką, którą zdanie nazywa średnią, zostaje średnią: każdy szkic EMA
+    z liczb zdania (szybka, wolna, obie, żadna) z każdym okresem ma naruszenie."""
+    numbers = sorted({int(v) for n in parse_numbers(sentence) for v in n.values if v < 1000})
+    shapes: list[dict[str, int]] = [{}]
+    shapes += [{"ema_fast": a} for a in numbers] + [{"ema_slow": a} for a in numbers]
+    shapes += [{"ema_fast": a, "ema_slow": b} for a in numbers for b in numbers if a < b]
+    for period in PERIODS:
+        for params in shapes:
+            assert _violations(_ema(period, **params), sentence), (period, params)
