@@ -1009,8 +1009,8 @@ właściciel doda klucz.
     naruszenie. Bez słowa średniej przed liczbą („EMA 9 i 21 na BTC, filtr 6 miesięcy”) kod
     nadal czyta ją jako okres testu (jak `main`). Porównanie z `main` sondą wszystkich
     kształtów szkicu EMA na 1491 zdaniach (recenzenci rund 1–8, własne, 142 zdania ewaluacji)
-    nie pokazało żadnego nowego szkicu bez naruszeń (recenzent rundy 9 potwierdził to na 646
-    nowych i 120 000 losowych zdaniach): zmiany to tylko zablokowane naruszenia
+    nie pokazało żadnego nowego szkicu bez naruszeń (recenzent rundy 9 potwierdził to sondą na 646
+    nowych zdaniach, a na 120 000 losowych sprawdził niezmienniki, z których to wynika): zmiany to tylko zablokowane naruszenia
     i kompromisy wyżej. To własność tych zdań, nie dowód ogólny: na 624 zdaniach runda 6
     też nie miała nowego szkicu, a recenzent rundy 7 znalazł cztery na nowych zdaniach (B1);
     na 981 zdaniach runda 7 też nie, a recenzent rundy 8 znalazł 32 z jedną przyczyną (B1).

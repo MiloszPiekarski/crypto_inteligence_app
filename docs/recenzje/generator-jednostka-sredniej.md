@@ -330,7 +330,7 @@ MA 30” → szkic 9/30/1m przechodzi), co wykazał recenzent rundy 9 (B1); test
 Werdykt: do poprawy (dokumentacja i testy), bez nowego przepuszczenia w kodzie. Recenzent
 potwierdził liczby autora (1491 zdań: 0 nowych szkiców bez naruszeń względem `main`,
 604 mniej podglądów; względem `c1789bb` 42 straty i 55 zysków; 21 testów pada na `c1789bb`),
-sprawdził 646 nowych zdań (584 spoza rund 1–8) i 113 poprawnych zdań, a niezmienniki
+sprawdził 646 nowych zdań (584 spoza rund 1–8, w tym 113 poprawnych), a niezmienniki
 (`plain_ema` równe roli EMA na `main`, te same `days` i mapa ról) na 120 000 zdaniach
 losowych: 0 nowych przepuszczeń i 0 naruszeń niezmienników.
 
@@ -345,3 +345,10 @@ losowych: 0 nowych przepuszczeń i 0 naruszeń niezmienników.
 | D1: przeżyłe P14 (równoważna), J03, L02, W03 (tylko zaostrzają)                                                                                                                                                | drobne                               | bez zmian; „50w” małą literą jest ograniczeniem w ADR                                                                                                                                                    |
 | D2: opis 55 zysków niepełny                                                                                                                                                                                    | drobne                               | sprostowanie w rundzie 8                                                                                                                                                                                 |
 | D3: „przez wolne 6 miesięcy” czytane jako „wolna” średnia (także `c1789bb`)                                                                                                                                    | drobne                               | kompromis w ADR                                                                                                                                                                                          |
+
+Runda 10 (ten sam recenzent, commit `58e19d0`): werdykt do scalenia. Wszystkie ustalenia
+rundy 9 zamknięte; 1078 testów przechodzi; 46 mutacji na testach autora: 42 zabite (w tym
+P04, P09, P13, P15, P16), przeżyły P14 (równoważna), L02, W03, J03 (tylko zaostrzają);
+B3 sprawdzone na 18 zdaniach (gałąź i `main` z tymi samymi okresami). Dwie drobne
+nieścisłości opisu (N1: 120 000 zdań to niezmienniki, nie sonda; N2: 113 poprawnych zdań
+w 646) poprawione.
