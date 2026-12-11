@@ -105,6 +105,15 @@ produktu (`docs/start-nowej-rozmowy.md`, sekcja „Przełączenie na ścieżkę 
     zewnętrznych; koszt modeli językowych łącznie ≤ 10 USD (powyżej: stop i pytanie);
     niezależny recenzent obowiązkowy także dla logowania i JWT, warstwy LLM i obrony przed
     wstrzykiwaniem poleceń. Bez prawdziwych kluczy w CI (atrapa dostawcy LLM i OIDC).
+11. **Płatne próby dopiero po dopracowaniu (decyzja właściciela 11.12.2026: „proby za hajs
+    masz robic tylko wtedy gdy kod jest zelazny i zrobiony bardzo porzadnie - przemyslany
+    i bardzo dobrze zrobiony. potem proby”):** płatny przebieg (`llm-eval` i każde inne
+    wywołanie prawdziwego modelu) dopiero wtedy, gdy zmiana jest przemyślana i sprawdzona
+    wszystkim, co da się sprawdzić za darmo: analiza przyczyn z logów poprzedniego
+    przebiegu, decyzje w kodzie zamiast w samym prompcie tam, gdzie się da, testy
+    jednostkowe i właściwości, mutacje, niezależny recenzent, zielone CI i scalenie. Próba
+    nie służy do sprawdzania, czy pomysł działa; poprawka „na próbę” w prompcie bez tych
+    kroków jest niedozwolona.
 
 ## Zasady współpracy (pełne; w ścieżce pracy z wyjątkami z trybu powyżej)
 
