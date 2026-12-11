@@ -110,7 +110,8 @@ def test_generator_prompt_examples_pass_schema_and_check() -> None:
         if value.refusal == "aktywo_spoza_listy":
             # `check_draft` nic nie sprawdza przy odmowie (recenzja generatora v3, V5): zdanie
             # nie może wymieniać aktywa z listy przykładu ani z uniwersum platformy
-            assert not ctx.mentioned() and not V.assets.mentioned(data["zdanie"])
+            assert not ctx.mentioned()
+            assert not V.assets.mentioned(data["zdanie"])
         declined += value.declined
     assert declined >= 1
 
