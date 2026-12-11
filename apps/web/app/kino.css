@@ -53,6 +53,18 @@ body:has(> main .kino) > main.ramka.widok {
   overflow: hidden;
   background: #04060b;
 }
+/* Mapa świata w przelocie między zakładkami (fala 2, 11.12.2026; lib/kino/mapa.ts): płótno
+   większe od okna, kamera przesuwa je i skaluje (transform z silnika sceny); poza lotem
+   ukryte. Pod tłami miejsc: odsłaniają ją stare góry wkręcane w wir. */
+.kino-mapa {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  visibility: hidden;
+  transform-origin: 0 0;
+  will-change: transform, opacity;
+}
 .kino-tlo {
   position: absolute;
   inset: -4%;
@@ -1600,7 +1612,119 @@ body:has(> main .kino) > .baner-porady {
 
 /* ── Strona główna (poprawki interfejsu 10.12.2026, pkt 1; spojnosc.md „Strona główna”):
    hero, pasek danych na żywo, kroki, karty funkcji, pytania. Tylko zmienne sceny. ── */
-.kino-start__przyciski {
+/* hero: hasło po lewej, karta „Rynek teraz” po prawej (fala 2, 11.12.2026); na węższych
+   ekranach karta pod hasłem */
+.kino-start__gora {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  align-items: end;
+}
+@media (min-width: 1080px) {
+  .kino-start__gora {
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
+  }
+}
+.kino-start__rynek {
+  display: grid;
+  gap: 14px;
+}
+.kino-start__pary {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kino-start__para {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(92px, auto);
+  gap: 4px 14px;
+  align-items: baseline;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--kino-krawedz);
+  font-size: 15px;
+}
+.kino-start__para > :last-child {
+  text-align: right;
+}
+.kino-start__para-nazwa {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--kino-tekst);
+  text-decoration: none;
+}
+.kino-start__symbol {
+  font-weight: 600;
+}
+.kino-start__para-nazwa:hover .kino-start__symbol,
+.kino-start__para-nazwa:focus-visible .kino-start__symbol {
+  color: var(--kino-zloto);
+}
+/* telefon: cena i zmiana pod nazwą pary, bez ścisku */
+@media (max-width: 480px) {
+  .kino-start__para {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .kino-start__para-nazwa {
+    grid-column: 1 / -1;
+  }
+  .kino-start__para > :nth-child(2) {
+    text-align: left;
+  }
+}
+/* ruchy rynku: trzy kolumny list (rośnie, spada, ryzyko) */
+.kino-start__ruchy {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 18px 28px;
+}
+.kino-start__ruch {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.kino-start__ruch h3 {
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--kino-tekst-2);
+}
+.kino-start__ruch ol {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kino-start__ruch li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--kino-krawedz);
+  font-size: 16px;
+}
+.kino-start__ruch li a {
+  font-weight: 600;
+}
+/* „Uczciwie” obok pytań na szerokim ekranie */
+.kino-start__dwie {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 24px;
+  align-items: start;
+}
+.kino-start__koniec {
+  justify-items: center;
+  text-align: center;
+  padding-block: 36px;
+}
+.kino-start__koniec .kino-h3 {
+  font-size: clamp(24px, 3vw, 34px);
+}
+.kino-start__przyciski,
+.kino-start__koniec-przyciski {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
@@ -1618,7 +1742,20 @@ body:has(> main .kino) > .baner-porady {
 .kino-start__dana dd {
   font-size: 17px;
 }
+.kino-start__rynek .kino-start__dane {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px 18px;
+}
+.kino-start__rynek .kino-start__dana dd {
+  font-size: 15px;
+}
+.kino-start__rynek .kino-start__dana:last-child {
+  grid-column: 1 / -1;
+}
 .kino-start__kroki {
+  margin: 0;
+  padding: 0;
+  list-style: none;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 18px 24px;
@@ -1632,15 +1769,12 @@ body:has(> main .kino) > .baner-porady {
   font-size: 17px;
   font-weight: 600;
 }
-.kino-start__ikona {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  border: 1px solid var(--kino-krawedz-mocna);
-  color: var(--kino-zloto);
-  font-size: 18px;
+/* numer kroku: duża cienka cyfra (złoto zostaje akcentem czynności, spojnosc.md pkt 4) */
+.kino-start__numer {
+  font-size: 34px;
+  font-weight: 300;
+  line-height: 1;
+  color: var(--kino-tekst-2);
 }
 .kino-start__karty {
   display: grid;
