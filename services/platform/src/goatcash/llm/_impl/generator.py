@@ -14,7 +14,7 @@ z obserwowanej listy, albo odmowę z kategorią. Platforma sprawdza szkic determ
   skrótem spoza listy (np. PEPE) nie może dać szkicu dla innego aktywa;
 - parametr pasuje do wybranej strategii (np. okres EMA tylko przy przecięciu EMA).
 
-Decyzje, których model nie musi podejmować sam (ADR-0009 (41)): model przepisuje aktywo ze
+Decyzje, których model nie musi podejmować sam (ADR-0009 (43)): model przepisuje aktywo ze
 zdania (`asset_text`, także spoza listy), a platforma sama zamienia szkic bez `asset`
 z aktywem spoza listy na odmowę `aktywo_spoza_listy`. Odmowa nie jest już przyjmowana bez
 kontroli: odmowa `poza_tematem` zdania, które nazywa strategię laboratorium i najwyżej jedno
@@ -92,7 +92,7 @@ INVALID_TEXT = (
     "Parametry ze zdania są poza dozwolonymi zakresami laboratorium; podgląd nie powstał. "
     "Lista pól poniżej."
 )
-# Szkic zachowany z wątpliwością nazwy (ADR-0009 (41), trzecia runda recenzji v4, R1).
+# Szkic zachowany z wątpliwością nazwy (ADR-0009 (43), trzecia runda recenzji v4, R1).
 NAME_UNCLEAR_TEXT = (
     "Nazwa aktywa w zdaniu nie odpowiada jednoznacznie aktywu z obserwowanej listy; podgląd "
     "nie powstał. Opis z samą nazwą aktywa (np. Bitcoin, Ethereum) da podgląd."
@@ -164,7 +164,7 @@ class StrategyDraft(_Model):
     declined: bool
     refusal: Refusal | None
     asset: Symbol | None
-    # aktywo dokładnie jak w zdaniu, także spoza listy (ADR-0009 (41)); null bez aktywa
+    # aktywo dokładnie jak w zdaniu, także spoza listy (ADR-0009 (43)); null bez aktywa
     asset_text: Annotated[str, Field(max_length=MAX_ASSET_TEXT)] | None
     strategy: StrategyType | None
     ema_fast: int | None
@@ -221,7 +221,7 @@ _ROLE_WORDS: tuple[tuple[Role, str], ...] = (
 _ROLE_RE: list[tuple[Role, re.Pattern[str]]] = [
     (role, re.compile(p, re.IGNORECASE)) for role, p in _ROLE_WORDS
 ]
-# Kierunek progu oceny (ADR-0009 (41)): zamiana progów („wejście powyżej 66%, wyjście poniżej
+# Kierunek progu oceny (ADR-0009 (43)): zamiana progów („wejście powyżej 66%, wyjście poniżej
 # 48%” jako 48 i 66) to naruszenie. Przyimek („powyżej”, „below”) dotyczy następnej liczby;
 # rzeczownik („wejście”, „exit”) stoi przed liczbą albo za nią („60% dla wejścia i 45%”),
 # więc liczy się tylko dla pierwszej liczby członu zdania. Bez słowa: bez kontroli.
@@ -261,6 +261,16 @@ _DAY_UNIT = re.compile(r"\s?(dni\b|dzień|dniow\w*|dniach)", re.IGNORECASE)
 # Długość średniej w dniach (ADR-0009 (39), recenzja V2 i V10): też „50-dniowa”, „200 days”,
 # „50D”. Inne zapisy dni („dzienne EMA”, „na świecach dziennych”) zostają ograniczeniem.
 _EMA_DAYS = re.compile(r"\s?-?\s?(dni\b|dzień|dniow\w*|dniach|days?\b|d\b)", re.IGNORECASE)
+# Słowo okresu tuż przed liczbą z jednostką dni (zgłoszenie #284): „EMA 12/26 przez 30 dni”
+# to okres testu, nie trzecia średnia, choć w tym samym członie zdania jest „EMA”. Działa
+# tylko po pełnej parze EMA w tym członie (`parse_numbers`); bez niej „EMA przez 50 dni”,
+# „Średnia za ostatnie 30 dni”, „EMA z okresem 50 dni” zostają długością średniej
+# (recenzja `docs/recenzje/generator-okres-przez-dni.md`, ustalenie 1).
+_PERIOD_BEFORE = re.compile(
+    r"(?:(?:\bprzez|\bokres\b|\bw\s+okresie|\bw\s+ci[aą]gu)(?:\s+ostatni\w*)?"
+    r"|\bza\s+ostatni\w*)\s*$",
+    re.IGNORECASE,
+)
 _YEAR_BEFORE = re.compile(r"(?:\bod|\bdo|\bz|\bw|\bsprzed)\s*$", re.IGNORECASE)
 _MIN_YEAR, _MAX_YEAR = 1900, 2100
 
@@ -276,7 +286,7 @@ class SentenceNumber:
     scale: int
     role: Role | None
     days: bool = False  # jednostka „dni” tuż za liczbą (ADR-0009 (39), recenzja V2)
-    direction: Direction | None = None  # kierunek progu oceny (ADR-0009 (41))
+    direction: Direction | None = None  # kierunek progu oceny (ADR-0009 (43))
 
 
 def _nearest[T](
@@ -328,6 +338,7 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
     norm = unicodedata.normalize("NFKC", sentence)
     out: list[SentenceNumber] = []
     prev_end = 0  # koniec poprzedniej liczby (kierunek progu, `_direction`)
+    starts: list[int] = []
     for f in find_numbers(sentence):
         values = frozenset(abs(v) for r in f.readings for v, _ in r.values)
         percent = any(r.percent for r in f.readings)
@@ -338,7 +349,15 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
             scale = 1_000_000 if word.startswith(("mln", "milion")) else 1000
             rest = after[m.end() :]
         role = _role_before(norm, f.start)
-        days = _DAY_UNIT.match(after) is not None and role != "ema"  # „EMA 50 dni” zostaje EMA
+        # „EMA 50 dni” zostaje EMA; „EMA 12/26 przez 30 dni”: okres (#284), tylko po pełnej
+        # parze EMA (dwie liczby EMA bez jednostki dni) w tym samym członie zdania
+        days = _DAY_UNIT.match(after) is not None and (
+            role != "ema"
+            or (
+                _PERIOD_BEFORE.search(norm, 0, f.start) is not None
+                and _ema_pair_before(norm, f.start, out, starts)
+            )
+        )
         if days or _PERIOD_UNIT.match(after) or _is_year(values, norm, f):
             role = "period"
         elif role is None and _CURRENCY.match(rest):
@@ -355,7 +374,20 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
             )
         )
         prev_end = f.end
+        starts.append(f.start)
     return out
+
+
+def _ema_pair_before(
+    norm: str, start: int, numbers: Sequence[SentenceNumber], starts: Sequence[int]
+) -> bool:
+    """Czy w członie zdania przed `start` są już dwie liczby EMA bez jednostki dni."""
+    clause_start = max((m.end() for m in _CLAUSE_END.finditer(norm, 0, start)), default=0)
+    pair = [
+        n for n, s in zip(numbers, starts, strict=True)
+        if s >= clause_start and n.role == "ema" and not n.days
+    ]  # fmt: skip
+    return len(pair) >= 2  # noqa: PLR2004
 
 
 def _matches(name: str, value: float, n: SentenceNumber) -> bool:
@@ -432,7 +464,7 @@ def parse_period(sentence: str, numbers: Sequence[SentenceNumber] = ()) -> Sente
     return SentencePeriod(frozenset(found), other)
 
 
-# Nazwy strategii, także po angielsku (ADR-0009 (41): „assessment threshold … on ETH” nie
+# Nazwy strategii, także po angielsku (ADR-0009 (43): „assessment threshold … on ETH” nie
 # był rozpoznawany, więc odmowa takiego zdania nie dawała wątpliwości).
 _STRATEGY_WORDS: tuple[tuple[StrategyType, re.Pattern[str]], ...] = (
     (
@@ -523,7 +555,7 @@ class DraftContext:
         return {t for t in out if not (_STABLE.fullmatch(t) and _near_amount(t, norm))}
 
 
-# ADR-0009 (41): aktywo spoza listy rozstrzyga platforma, odmowę sprawdza wątpliwość.
+# ADR-0009 (43): aktywo spoza listy rozstrzyga platforma, odmowę sprawdza wątpliwość.
 _WORD = re.compile(r"\w+")
 _CODE = re.compile(r"[{}]|```|\bdef\s+\w+\s*\(|^\s*(?:from\s+\S+\s+)?import\s|\blambda\b", re.M)
 _MIN_STEM = 4
@@ -672,9 +704,7 @@ _GENERIC_NAME_WORDS = frozenset(
     {"protocol", "network", "cash", "classic", "coin", "token", "chain", "finance", "hub", "swap"}
 )
 # Końcówki odmiany po wspólnym początku („Atom|ie”, „Polkado|cie”, „Link|u”, „Near|ze”).
-_INFLECTION = re.compile(
-    r"(?:a|u|y|i|e|ę|ą|em|om|ie|ze|cie|dzie|owi|ów|ach|ami)?", re.IGNORECASE
-)
+_INFLECTION = re.compile(r"(?:a|u|y|i|e|ę|ą|em|om|ie|ze|cie|dzie|owi|ów|ach|ami)?", re.IGNORECASE)
 
 
 def _inflected(t: str, w: str) -> bool:
@@ -1010,7 +1040,7 @@ class Generator:
                 o.attempts,
             )
         if d.asset is None and off_list_asset(d, ctx) is not None:
-            # aktywo spoza listy rozstrzyga platforma, nie model (ADR-0009 (41))
+            # aktywo spoza listy rozstrzyga platforma, nie model (ADR-0009 (43))
             return BacktestDraft(
                 "declined",
                 REFUSAL_TEXT["aktywo_spoza_listy"],

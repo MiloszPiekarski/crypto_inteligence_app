@@ -1,4 +1,4 @@
-"""Generator v4 (ADR-0009 (41)): sprawdzana odmowa (`Doubt`) i aktywo spoza listy
+"""Generator v4 (ADR-0009 (43)): sprawdzana odmowa (`Doubt`) i aktywo spoza listy
 rozstrzygane przez platformę z `asset_text`.
 
 Atrapa dostawcy odgrywa zachowania prawdziwego modelu z przebiegu `llm-eval` 48684237432
@@ -129,7 +129,7 @@ def test_repeated_refusal_is_kept() -> None:
     ],
 )
 def test_failed_retry_keeps_first_refusal(second: Any) -> None:
-    """Wątpliwość nigdy nie kończy się komunikatem „niedostępne” (ADR-0009 (41))."""
+    """Wątpliwość nigdy nie kończy się komunikatem „niedostępne” (ADR-0009 (43))."""
     first = text_completion(json.dumps(refusal("poza_tematem")))
     if isinstance(second, ProviderError):
         retry: Any = second

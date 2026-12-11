@@ -1,4 +1,4 @@
-# Prompt generatora strategii, wersja 4 (ADR-0009 pkt 8, 9 i 15; „Zmiany” (28), (39) i (41)).
+# Prompt generatora strategii, wersja 4 (ADR-0009 pkt 8, 9 i 15; „Zmiany” (28), (39) i (43)).
 # Zmiana treści = nowa wersja pliku i zmiana `prompt` w config/models.yaml, z ewaluacją G10p.
 # Względem v3 (przebieg llm-eval 48684237432: zbiór kontrolny v3 90%): bez nowych przykładów
 # i bez nowych reguł pod konkretne zdania. Jedyna zmiana treści to pole `asset_text` (aktywo

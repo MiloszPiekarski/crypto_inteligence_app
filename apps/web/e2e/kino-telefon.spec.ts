@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import {
   expect,
+  gotowyWidok,
   otworzLaboratorium,
   otworzWidok,
   scenariusz,
@@ -93,3 +94,35 @@ test("telefon 390 px: sekcje konta i podpowiedzi wyszukiwarki", async ({ page })
   const ramka = await lista.boundingBox();
   expect(ramka && ramka.x >= 0 && ramka.x + ramka.width <= 390).toBe(true);
 });
+
+// poprawki interfejsu 11.12.2026: na zrzucie 390 px ze stagingu tytuł strony głównej
+// i Przeglądu rynku stał ok. 150 px pod granią (pusty pas tła); teraz zaczyna się tuż pod
+// etykietami OKX i Bybit (Scena.tsx, odstepPodGrania), a nigdy nad nimi
+// strona główna bez intro (jak WIDOKI): etykiety grani dostają położenie po intro
+for (const adres of ["/?intro=0", "/rynek"]) {
+  test(`telefon 390 px: tytuł ${adres} tuż pod granią, bez pustego pasa`, async ({ page }) => {
+    await scenariusz("dane");
+    await page.goto(adres);
+    await gotowyWidok(page);
+    const tytul = page.locator(".kino-tytul--scena");
+    await expect(tytul).toHaveCSS("padding-top", /px$/);
+    const { gora, dolGrani, odstep } = await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      const t = document.querySelector<HTMLElement>(".kino-tytul--scena");
+      const etykiety = [
+        ...document.querySelectorAll<HTMLElement>(".kino-etykieta--okx, .kino-etykieta--bybit"),
+      ];
+      const pt = t ? Number.parseFloat(getComputedStyle(t).paddingTop) : Number.NaN;
+      const r = t?.getBoundingClientRect();
+      return {
+        // górna krawędź tekstu tytułu (pod odstępem)
+        gora: r ? r.top + pt : Number.NaN,
+        dolGrani: Math.max(...etykiety.map((e) => e.getBoundingClientRect().bottom)),
+        odstep: t?.style.getPropertyValue("--tytul-odstep") ?? "",
+      };
+    });
+    expect(odstep, "scena ustawia odstęp tytułu na telefonie").toMatch(/^\d+px$/);
+    expect(gora, `tytuł ${gora} nad dołem grani ${dolGrani}`).toBeGreaterThanOrEqual(dolGrani);
+    expect(gora - dolGrani, "pusty pas między granią a tytułem").toBeLessThanOrEqual(60);
+  });
+}

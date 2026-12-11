@@ -143,6 +143,22 @@ export function punktPlyty(
   ];
 }
 
+/**
+ * Odstęp nad tytułem pierwszego ekranu (strona główna, Przegląd rynku) na telefonie w pionie:
+ * tytuł zaczyna się `margines` px pod dolną krawędzią grani (`dolGrani`, px od góry ekranu
+ * przy stronie przewiniętej na samą górę), a nie stałe 36vh niżej (zrzut 390 px z 11.12.2026:
+ * ok. 150 px pustego tła). `goraTytulu`: górna krawędź tytułu bez jego własnego odstępu.
+ * Nigdy mniej niż `min`.
+ */
+export function odstepPodGrania(
+  dolGrani: number,
+  goraTytulu: number,
+  margines = 16,
+  min = 24,
+): number {
+  return Math.max(min, Math.round(dolGrani + margines - goraTytulu));
+}
+
 /** Pył zawieszony w powietrzu: początek intro, zanim złoży się koza. Dekoracja, nie dane. */
 export function pyl(b: Budowa, n: number, szer: number, wys: number, los: () => number): void {
   for (let k = 0; k < n; k++) {

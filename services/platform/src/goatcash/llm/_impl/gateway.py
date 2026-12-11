@@ -12,7 +12,7 @@ Przebieg `Gateway.structured` (wynik w schemacie Pydantic):
 4. odpowiedź: JSON → model Pydantic (`extra="forbid"`) → sprawdzenie roli (walidator liczb,
    nazw aktywów i zakazanych sformułowań, odnośniki do dowodów); naruszenie → **jedno**
    ponowienie z listą naruszeń → drugie naruszenie = `invalid` (szablon albo komunikat);
-5. wątpliwość (`Doubt`, ADR-0009 (41)): uwaga kontroli, której kod nie rozstrzyga sam (np.
+5. wątpliwość (`Doubt`, ADR-0009 (43)): uwaga kontroli, której kod nie rozstrzyga sam (np.
    odmowa generatora przy zdaniu z nazwą strategii). Daje to samo jedno ponowienie, ale nigdy
    komunikatu zamiast wyniku: wynik to pierwsza odpowiedź bez uwag, a bez niej ostatnia
    odpowiedź z samymi wątpliwościami (także gdy ponowienie ma naruszenie albo nie powiodło
@@ -99,7 +99,7 @@ def parse_json(text: str) -> Any:
 
 
 class Doubt(str):
-    """Uwaga kontroli „do sprawdzenia” (ADR-0009 (41)): ponowienie bez kary. Odpowiedź
+    """Uwaga kontroli „do sprawdzenia” (ADR-0009 (43)): ponowienie bez kary. Odpowiedź
     z samymi wątpliwościami jest przyjmowana, gdy ponowienie nie da lepszej."""
 
     __slots__ = ()

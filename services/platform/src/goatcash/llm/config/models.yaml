@@ -35,7 +35,7 @@ roles:
     # pierwsze żądanie czatu ma tool_choice any (ADR-0009 (36)): Haiku 5.5 je przyjmuje,
     # Opus 5.5, Sonnet 5.5 i Fable 5.1+ odpowiadają 400; zmiana modelu = sprawdzić to w llm-eval
     model: claude-haiku-5-5
-    prompt: 5
+    prompt: 6
     budget: chat
     max_tokens: 900
     timeout_s: 30

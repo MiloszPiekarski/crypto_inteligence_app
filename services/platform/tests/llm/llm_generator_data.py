@@ -406,7 +406,7 @@ def control_v3_cases() -> tuple[GenCase, ...]:
     return CONTROL_V3
 
 
-# Zbiór kontrolny v4 (11.12.2026; ADR-0009 (41)): 23 nowe zdania zapisane z oczekiwanym
+# Zbiór kontrolny v4 (11.12.2026; ADR-0009 (43)): 23 nowe zdania zapisane z oczekiwanym
 # wynikiem przed jakimkolwiek przebiegiem v4 na prawdziwym modelu, w kategoriach, których
 # dotyczą sprawdzana odmowa i `asset_text`, oraz z przypadkami negatywnymi: zdania nie na
 # temat ze słowami strategii („średnia”, „próg”, „trzymanie”) sprawdzają, że wątpliwość nie
