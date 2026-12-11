@@ -5,6 +5,17 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 
 **Ostatnia aktualizacja:** 2026-12-11
 
+## Generator v4 (G10p, 11.12.2026, w toku)
+
+Reguła właściciela 11.12.2026 (`CLAUDE.md`, tryb ścieżki pracy, pkt 11): płatna próba
+dopiero po dopracowaniu kodu. Gałąź `claude/E10-generator-v4`, ADR-0009 (41): wątpliwość
+(`Doubt`) w bramce, sprawdzana odmowa generatora, pole `asset_text` i odmowa
+`aktywo_spoza_listy` z decyzji platformy, angielskie nazwy strategii, kierunek progów oceny,
+prompt v4 (tylko `asset_text` i tekst ponowienia), zbiór kontrolny v4 (20 zdań, z przypadkami
+negatywnymi). Dalej: mutacje, niezależny recenzent, PR, scalenie; płatny przebieg dopiero
+po wyjaśnieniu przez właściciela odrzucania żądań przez dostawcę (HTTP 400 od 11.12.2026
+ok. 03:05 UTC, podejrzenie: saldo konta; `docs/gates/G10p.md`, „Po czacie v5”).
+
 ## Generator v3 i zaokrąglenie (G10p, 10–11.12.2026)
 
 Zgoda właściciela 10.12.2026 na poprawę promptów i jeden płatny przebieg. PR #285 (`f2262b7`,

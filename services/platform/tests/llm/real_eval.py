@@ -50,6 +50,7 @@ from llm_generator_data import (
     END,
     GenCase,
     control_v3_cases,
+    control_v4_cases,
     grounding_problems,
     heldout_cases,
 )
@@ -435,13 +436,18 @@ def run_generator(gateway: Gateway, n: int) -> dict[str, RoleStats]:
     niezależną kontrolą liczb ze zdania i aktywem z danych przypadku (recenzja E, E7).
     Zbiór odłożony (`generator_odlozony`, 20 zdań spoza strojenia promptu v2; recenzja
     `rozszerzenie-recenzja-prompty-v2.md`, P2) osobno, z tym samym progiem trafności.
-    Zbiór kontrolny v3 (`generator_kontrolny_v3`, ADR-0009 (39)) osobno, z tym samym progiem."""
+    Zbiór kontrolny v3 (`generator_kontrolny_v3`, ADR-0009 (39)) i v4
+    (`generator_kontrolny_v4`, ADR-0009 (41); zbiór v3 posłużył do projektu v4) osobno,
+    z tym samym progiem."""
     del n  # zbiory zdań są stałe
     return {
         "generator": grade_generator(gateway, generator_cases(), "zdanie"),
         "generator_odlozony": grade_generator(gateway, heldout_cases(), "zdanie odłożone"),
         "generator_kontrolny_v3": grade_generator(
             gateway, control_v3_cases(), "zdanie kontrolne v3"
+        ),
+        "generator_kontrolny_v4": grade_generator(
+            gateway, control_v4_cases(), "zdanie kontrolne v4"
         ),
     }
 

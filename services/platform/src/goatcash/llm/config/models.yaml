@@ -42,7 +42,7 @@ roles:
     effort: low
   generator:
     model: claude-haiku-5-5
-    prompt: 3
+    prompt: 4
     budget: generator
     max_tokens: 400
     timeout_s: 30

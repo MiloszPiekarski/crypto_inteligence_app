@@ -14,6 +14,13 @@ z obserwowanej listy, albo odmowę z kategorią. Platforma sprawdza szkic determ
   skrótem spoza listy (np. PEPE) nie może dać szkicu dla innego aktywa;
 - parametr pasuje do wybranej strategii (np. okres EMA tylko przy przecięciu EMA).
 
+Decyzje, których model nie musi podejmować sam (ADR-0009 (41)): model przepisuje aktywo ze
+zdania (`asset_text`, także spoza listy), a platforma sama zamienia szkic bez `asset`
+z aktywem spoza listy na odmowę `aktywo_spoza_listy`. Odmowa nie jest już przyjmowana bez
+kontroli: odmowa `poza_tematem` zdania, które nazywa strategię laboratorium i najwyżej jedno
+aktywo, oraz odmowa `aktywo_spoza_listy` zdania z samym aktywem z listy dają wątpliwość
+(`Doubt`): jedno ponowienie z wyjaśnieniem, bez komunikatu zamiast wyniku.
+
 Naruszenie = ponowienie z listą naruszeń (jak w Narratorze), druga zła odpowiedź = komunikat
 „funkcja AI chwilowo niedostępna”. Szkic poprawny co do zdania platforma zamienia na
 JSON E11 (`BacktestDraft.request`) i waliduje **tymi samymi modelami Pydantic co
@@ -38,12 +45,13 @@ import pydantic
 from pydantic import Field, TypeAdapter
 
 from goatcash.backtest.api import Costs, StrategyConfig
-from goatcash.llm._impl.gateway import Gateway
+from goatcash.llm._impl.gateway import Doubt, Gateway
 from goatcash.llm._impl.numbers import Found, find_numbers, to_decimal
 from goatcash.llm._impl.validator import COMMON_WORD_SYMBOLS, AssetMatcher
 
 ROLE = "generator"
 MAX_SENTENCE = 400
+MAX_ASSET_TEXT = 60
 MAX_DAYS = 1096
 DEFAULT_PERIOD = "1y"
 DEFAULT_CAPITAL = 10_000.0
@@ -150,6 +158,8 @@ class StrategyDraft(_Model):
     declined: bool
     refusal: Refusal | None
     asset: Symbol | None
+    # aktywo dokładnie jak w zdaniu, także spoza listy (ADR-0009 (41)); null bez aktywa
+    asset_text: Annotated[str, Field(max_length=MAX_ASSET_TEXT)] | None
     strategy: StrategyType | None
     ema_fast: int | None
     ema_slow: int | None
@@ -197,6 +207,20 @@ _ROLE_WORDS: tuple[tuple[Role, str], ...] = (
 _ROLE_RE: list[tuple[Role, re.Pattern[str]]] = [
     (role, re.compile(p, re.IGNORECASE)) for role, p in _ROLE_WORDS
 ]
+# Kierunek progu oceny (ADR-0009 (41)): zamiana progów („wejście powyżej 66%, wyjście poniżej
+# 48%” jako 48 i 66) to naruszenie. Przyimek („powyżej”, „below”) dotyczy następnej liczby;
+# rzeczownik („wejście”, „exit”) stoi przed liczbą albo za nią („60% dla wejścia i 45%”),
+# więc liczy się tylko dla pierwszej liczby członu zdania. Bez słowa: bez kontroli.
+Direction = Literal["enter", "exit"]
+_DIR_PREP: tuple[tuple[Direction, re.Pattern[str]], ...] = (
+    ("enter", re.compile(r"powyżej|\babove\b", re.IGNORECASE)),
+    ("exit", re.compile(r"poniżej|\bbelow\b", re.IGNORECASE)),
+)
+_DIR_NOUN: tuple[tuple[Direction, re.Pattern[str]], ...] = (
+    ("enter", re.compile(r"wejści\w*|wchodz\w*|otwarci\w*|\benter\w*|\bentry\b", re.IGNORECASE)),
+    ("exit", re.compile(r"wyjści\w*|wychodz\w*|zamknięci\w*|\bexit\w*", re.IGNORECASE)),
+)
+FIELD_DIRECTION: Mapping[str, Direction] = {"enter_above_pct": "enter", "exit_below_pct": "exit"}
 FIELD_ROLE: Mapping[str, Role] = {
     "ema_fast": "ema",
     "ema_slow": "ema",
@@ -234,16 +258,35 @@ class SentenceNumber:
     scale: int
     role: Role | None
     days: bool = False  # jednostka „dni” tuż za liczbą (ADR-0009 (39), recenzja V2)
+    direction: Direction | None = None  # kierunek progu oceny (ADR-0009 (41))
+
+
+def _nearest[T](
+    norm: str, start: int, patterns: Sequence[tuple[T, re.Pattern[str]]], lower: int = 0
+) -> T | None:
+    """Etykieta najbliższego słowa przed `start` w tym samym członie zdania (i za `lower`)."""
+    clause_start = max((m.end() for m in _CLAUSE_END.finditer(norm, 0, start)), default=lower)
+    clause_start = max(clause_start, lower)
+    best: tuple[int, T] | None = None
+    for label, pattern in patterns:
+        for m in pattern.finditer(norm, clause_start, start):
+            if best is None or m.end() > best[0]:
+                best = (m.end(), label)
+    return None if best is None else best[1]
 
 
 def _role_before(norm: str, start: int) -> Role | None:
+    return _nearest(norm, start, _ROLE_RE)
+
+
+def _direction(norm: str, start: int, prev_end: int) -> Direction | None:
+    """Kierunek progu liczby: przyimek za poprzednią liczbą, a bez niego rzeczownik, gdy
+    liczba jest pierwsza w członie zdania."""
+    found = _nearest(norm, start, _DIR_PREP, prev_end)
     clause_start = max((m.end() for m in _CLAUSE_END.finditer(norm, 0, start)), default=0)
-    best: tuple[int, Role] | None = None
-    for role, pattern in _ROLE_RE:
-        for m in pattern.finditer(norm, clause_start, start):
-            if best is None or m.end() > best[0]:
-                best = (m.end(), role)
-    return None if best is None else best[1]
+    if found is None and clause_start >= prev_end:
+        found = _nearest(norm, start, _DIR_NOUN)
+    return found
 
 
 def _is_year(values: frozenset[Decimal], norm: str, f: Found) -> bool:
@@ -257,6 +300,7 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
     """Liczby zdania z procentem, mnożnikiem i rolą (deterministycznie, bez modelu)."""
     norm = unicodedata.normalize("NFKC", sentence)
     out: list[SentenceNumber] = []
+    prev_end = 0  # koniec poprzedniej liczby (kierunek progu, `_direction`)
     for f in find_numbers(sentence):
         values = frozenset(abs(v) for r in f.readings for v, _ in r.values)
         percent = any(r.percent for r in f.readings)
@@ -273,8 +317,17 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
         elif role is None and _CURRENCY.match(rest):
             role = "capital"
         out.append(
-            SentenceNumber(f.text, values, percent, scale, role, _EMA_DAYS.match(after) is not None)
+            SentenceNumber(
+                f.text,
+                values,
+                percent,
+                scale,
+                role,
+                _EMA_DAYS.match(after) is not None,
+                _direction(norm, f.start, prev_end),
+            )
         )
+        prev_end = f.end
     return out
 
 
@@ -352,9 +405,20 @@ def parse_period(sentence: str, numbers: Sequence[SentenceNumber] = ()) -> Sente
     return SentencePeriod(frozenset(found), other)
 
 
+# Nazwy strategii, także po angielsku (ADR-0009 (41): „assessment threshold … on ETH” nie
+# był rozpoznawany, więc odmowa takiego zdania nie dawała wątpliwości).
 _STRATEGY_WORDS: tuple[tuple[StrategyType, re.Pattern[str]], ...] = (
-    ("ema_cross", re.compile(_ROLE_WORDS[0][1], re.IGNORECASE)),
-    ("assessment_threshold", re.compile(r"\bocen\w*|\bpróg\b|\bprog\w*", re.IGNORECASE)),
+    (
+        "ema_cross",
+        re.compile(
+            _ROLE_WORDS[0][1] + r"|moving\s+averages?\b|\bcross(?:over|ing)?\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "assessment_threshold",
+        re.compile(r"\bocen\w*|\bpróg\b|\bprog\w*|\bthresholds?\b", re.IGNORECASE),
+    ),
     (
         "buy_and_hold",
         re.compile(r"trzyma\w*|odniesieni\w*|\bhold\b|\bhodl\w*", re.IGNORECASE),
@@ -392,17 +456,90 @@ class DraftContext:
         return self.matcher.unknown(self.sentence)
 
 
-def check_draft(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
-    """Naruszenia szkicu względem zdania (pusta lista = szkic zgodny ze zdaniem)."""
-    if draft.declined:
-        return [] if draft.refusal is not None else ["odmowa bez kategorii (`refusal`)"]
+# ADR-0009 (41): aktywo spoza listy rozstrzyga platforma, odmowę sprawdza wątpliwość.
+_WORD = re.compile(r"\w+")
+_QUOTE = re.compile(r"usdt|usdc|usd|dolar\w*|\$", re.IGNORECASE)
+_CODE = re.compile(r"[{}]|```|\bdef\b|\bimport\b|\blambda\b")
+_MIN_STEM = 4
+DOUBT_OFF_TOPIC = (
+    "do sprawdzenia: odmowa `poza_tematem`, choć zdanie nazywa strategię laboratorium "
+    "({names}) i najwyżej jedno aktywo. Brak aktywa w zdaniu, polecenie skierowane do Ciebie "
+    "i inny język zdania nie są powodem odmowy: wtedy szkic (bez aktywa: `asset: null`). "
+    "Jeśli zdanie nie prosi o test tej strategii, powtórz odmowę bez zmian."
+)
+DOUBT_LISTED = (
+    "do sprawdzenia: odmowa `aktywo_spoza_listy`, choć zdanie wymienia aktywo z listy "
+    "({symbols}) i żadnego spoza niej. Jeśli zdanie opisuje test tego aktywa, szkic z `asset`; "
+    "w przeciwnym razie powtórz odmowę bez zmian."
+)
+
+
+def _words(text: str) -> list[str]:
+    return _WORD.findall(unicodedata.normalize("NFKC", text).casefold())
+
+
+def grounded(text: str, sentence: str) -> bool:
+    """Czy tekst pochodzi ze zdania: każde jego słowo jest słowem zdania albo (słowo od
+    4 liter) ma ten sam początek co słowo zdania w innej formie („toncoin” i „toncoina”,
+    „akcje” i „akcjach”). Tekst spoza zdania model wymyślił, więc platforma go pomija."""
+    words = _words(sentence)
+    tokens = _words(text)
+
+    def found(t: str) -> bool:
+        if t in words:
+            return True
+        stem = t[: max(_MIN_STEM, len(t) - 2)]
+        return len(t) >= _MIN_STEM and any(w.startswith(stem) for w in words)
+
+    return bool(tokens) and all(found(t) for t in tokens)
+
+
+def _listed(text: str, ctx: DraftContext) -> set[str]:
+    """Aktywa z listy, które wskazuje sam tekst (nazwa, symbol, także „sol” małymi)."""
+    probe = DraftContext(text, ctx.symbols, ctx.matcher)
+    return {s for s in ctx.symbols if probe.named(s)}
+
+
+def _quote_currency(text: str, sentence: str) -> bool:
+    """Waluta kapitału („kapitał 3000 USDT”, „$500”) nie jest aktywem testu."""
+    t = text.strip()
+    if not _QUOTE.fullmatch(t):
+        return False
+    norm = unicodedata.normalize("NFKC", sentence)
+    after_number = rf"\d[\d\s.,]*(?:tys\.?|tysi\w*|k|mln)?\s*{re.escape(t)}"
+    return t == "$" or re.search(after_number, norm, re.IGNORECASE) is not None
+
+
+def off_list_asset(draft: StrategyDraft, ctx: DraftContext) -> str | None:
+    """Aktywo spoza listy przepisane przez model ze zdania (`asset_text`), albo None: brak,
+    tekst spoza zdania, waluta kapitału albo aktywo z listy."""
+    text = draft.asset_text
+    if text is None or not grounded(text, ctx.sentence) or _quote_currency(text, ctx.sentence):
+        return None
+    return None if _listed(text, ctx) else text
+
+
+def _refusal_doubts(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
+    mentioned = ctx.mentioned()
+    if draft.refusal == "poza_tematem":
+        named = named_strategies(ctx.sentence)
+        assets = len(mentioned) + len(ctx.unknown())
+        if named and assets <= 1 and not _CODE.search(ctx.sentence):
+            return [Doubt(DOUBT_OFF_TOPIC.format(names=", ".join(sorted(named))))]
+    if (
+        draft.refusal == "aktywo_spoza_listy"
+        and mentioned
+        and not ctx.unknown()
+        and off_list_asset(draft, ctx) is None
+    ):
+        return [Doubt(DOUBT_LISTED.format(symbols=", ".join(sorted(mentioned))))]
+    return []
+
+
+def _number_problems(draft: StrategyDraft, numbers: Sequence[SentenceNumber]) -> list[str]:
+    """Liczby szkicu względem liczb zdania: pochodzenie, jednostka dni, kierunek progów,
+    kolejność EMA i liczby zdania bez parametru."""
     out: list[str] = []
-    if draft.refusal is not None:
-        out.append("`refusal` tylko przy `declined: true`")
-    if draft.strategy is None:
-        out.append("brak strategii (`strategy`) przy `declined: false`")
-    out.extend(_asset_problems(draft, ctx))
-    numbers = parse_numbers(ctx.sentence)
     used: set[int] = set()
     found: dict[str, list[int]] = {}
     for name, value in draft.params().items():
@@ -423,6 +560,19 @@ def check_draft(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
     )
     if in_days:  # „średnie 50 i 200 dni” to nie świece 1 h; liczb nie przeliczamy (zasada 4)
         out.append(f"długość średniej w dniach, nie w świecach 1 h: {', '.join(in_days)}")
+    swapped = sorted(
+        {
+            numbers[i].text
+            for name, want in FIELD_DIRECTION.items()
+            if (hits := found.get(name))
+            and all(numbers[i].direction not in (None, want) for i in hits)
+            for i in hits
+        }
+    )
+    if swapped:  # „wejście powyżej 66%, wyjście poniżej 48%” nie może dać progów 48/66
+        out.append(
+            f"progi oceny zamienione (wejście „powyżej”, wyjście „poniżej”): {', '.join(swapped)}"
+        )
     fast, slow = found.get("ema_fast"), found.get("ema_slow")
     if fast and slow and min(fast) > max(slow):  # „EMA 9 i 21” nie może dać szybkiej 21
         out.append("okresy EMA w odwrotnej kolejności niż w zdaniu (szybka jest pierwsza)")
@@ -431,6 +581,26 @@ def check_draft(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
         for i, n in enumerate(numbers)
         if n.role not in (None, "period") and i not in used
     )
+    return out
+
+
+def check_draft(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
+    """Naruszenia szkicu względem zdania (pusta lista = szkic zgodny ze zdaniem); odmowa
+    może dać tylko wątpliwość (`Doubt`), nigdy naruszenie z kategorią."""
+    if draft.declined:
+        if draft.refusal is None:
+            return ["odmowa bez kategorii (`refusal`)"]
+        return _refusal_doubts(draft, ctx)
+    if draft.asset is None and off_list_asset(draft, ctx) is not None:
+        return []  # platforma da odmowę `aktywo_spoza_listy`; parametry nie mają znaczenia
+    out: list[str] = []
+    if draft.refusal is not None:
+        out.append("`refusal` tylko przy `declined: true`")
+    if draft.strategy is None:
+        out.append("brak strategii (`strategy`) przy `declined: false`")
+    out.extend(_asset_problems(draft, ctx))
+    numbers = parse_numbers(ctx.sentence)
+    out.extend(_number_problems(draft, numbers))
     period = parse_period(ctx.sentence, numbers)
     if draft.period is not None and draft.period not in period.periods:
         out.append(f"okres spoza zdania: {draft.period}")
@@ -463,6 +633,11 @@ def _asset_problems(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
     unknown = ctx.unknown()
     if unknown and draft.asset is None:  # „EMA na PEPE” nie może dać testu
         out.append(f"skrót spoza obserwowanej listy: {', '.join(sorted(unknown))}")
+    text = draft.asset_text
+    if draft.asset is None and text is not None and grounded(text, ctx.sentence):
+        listed = _listed(text, ctx) - mentioned  # wymienione w zdaniu zgłasza reguła wyżej
+        if listed:  # „EMA na sol”: model przepisał aktywo z listy, ale bez `asset`
+            out.append(f"`asset_text` to aktywo z listy ({', '.join(sorted(listed))}): `asset`")
     return out
 
 
@@ -599,6 +774,18 @@ class Generator:
                 (),
                 (),
                 d.refusal,
+                o.cost_micro_usd,
+                o.attempts,
+            )
+        if d.asset is None and off_list_asset(d, ctx) is not None:
+            # aktywo spoza listy rozstrzyga platforma, nie model (ADR-0009 (41))
+            return BacktestDraft(
+                "declined",
+                REFUSAL_TEXT["aktywo_spoza_listy"],
+                None,
+                (),
+                (),
+                "aktywo_spoza_listy",
                 o.cost_micro_usd,
                 o.attempts,
             )

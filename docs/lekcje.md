@@ -1007,3 +1007,16 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   (`docs/`, `services/`), a trzy odnośniki „(39)” zostały w `.github/workflows/llm-eval.yml`,
   `Makefile` i `scripts/web_ai_fixtures.py` (poprawione w #288) → po zmianie numeru
   decyzji szukamy starego odnośnika w całym repo (`git grep`), nie w wybranych katalogach.
+- 11.12.2026, generator v4: dwie próby z poprawką „w prompcie” (v2, v3) nie zamknęły G10p,
+  bo przyczyna była w kodzie: odmowa modelu nie przechodziła żadnej kontroli, a „brak
+  aktywa” i „aktywo spoza listy” dawały ten sam szkic, więc platforma nie mogła ich
+  odróżnić. Właściciel: „proby za hajs masz robic tylko wtedy gdy kod jest zelazny” → przed
+  płatną próbą: przyczyna z logu poprzedniego przebiegu (zdanie, wynik, oczekiwany),
+  decyzja w kodzie wszędzie, gdzie się da (model wyciąga, platforma rozstrzyga), testy
+  odgrywające zachowanie modelu z logu, mutacje, recenzja, scalenie; prompt zmieniamy tylko
+  o to, czego wymaga kod (`CLAUDE.md`, tryb ścieżki pracy, pkt 11).
+- 11.12.2026, generator v4: nowe zdania zbioru kontrolnego dopisane do testów z atrapą od
+  razu znalazły starą lukę (zamiana progów wejścia i wyjścia przechodziła kontrolę, bo obie
+  liczby miały rolę „próg”), a pierwsza poprawka dawała fałszywy alarm („60% dla wejścia
+  i 45%”) → każdy nowy zbiór zdań uruchamiamy też na atrapie ze scenariuszami błędów,
+  a nową kontrolę heurystyczną sprawdzamy zdaniami ze słowem kluczowym przed i za liczbą.

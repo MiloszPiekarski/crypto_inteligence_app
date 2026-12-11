@@ -701,6 +701,63 @@ właściciel doda klucz.
     `OPEN_S`), 0 tekstów modelu w każdej roli. Kod czatu v5 ma tylko dowody offline (cele
     G10p w CI); kolejny przebieg po wyjaśnieniu przez właściciela stanu konta dostawcy
     (`docs/gates/G10p.md`, sekcja „Po czacie v5”).
+  - **(41) Generator v4: sprawdzana odmowa i aktywo spoza listy rozstrzygane przez platformę
+    (11.12.2026; decyzja asystenta, zgoda ogólna właściciela 10.12.2026 na poprawę generatora
+    i reguła właściciela 11.12.2026, `CLAUDE.md`, tryb ścieżki pracy, pkt 11):** analiza
+    czterech błędów przebiegu 48684237432 (log: zdanie, wynik, oczekiwany) wskazała dwie
+    przyczyny w kodzie, nie w prompcie: (1) odmowa modelu nie przechodziła żadnej kontroli
+    (`check_draft` przy `declined: true` zwracał pustą listę), a trzy błędy to odmowy
+    `poza_tematem` zdań, które wprost nazywają strategię laboratorium („Kup i trzymaj przez
+    ostatni rok”, „Trzymanie z prowizją 0,2%”, polecenie po angielsku z „buy and hold”);
+    (2) „brak aktywa” i „aktywo spoza listy” dawały ten sam szkic (`asset: null`), więc
+    platforma nie mogła ich odróżnić i decyzja zależała tylko od modelu („EMA 12 i 36 na
+    arbitrum”). Zmiany:
+    (a) **wątpliwość** (`Doubt`, bramka `structured`, pkt 5 opisu bramki): uwaga kontroli,
+    której kod nie rozstrzyga sam. Daje to samo jedno ponowienie co naruszenie, z tekstem
+    „do sprawdzenia … powtórz odmowę bez zmian”, ale nigdy komunikatu zamiast wyniku: wynik
+    to pierwsza odpowiedź bez uwag, a bez niej ostatnia odpowiedź z samymi wątpliwościami
+    (także gdy ponowienie ma naruszenie, błąd dostawcy, otwarty wyłącznik albo brak
+    budżetu). Liczba wywołań na zdanie bez zmian (najwyżej `MAX_ATTEMPTS`). Czat
+    (`converse`), Narrator i Adwokat nie używają wątpliwości;
+    (b) generator zgłasza wątpliwość przy odmowie `poza_tematem` zdania, które nazywa
+    strategię laboratorium (także po angielsku: threshold, moving average, crossover)
+    i wymienia najwyżej jedno aktywo (z listy albo nieznany skrót), bez kodu ani JSON;
+    słuszne odmowy `poza_tematem` zbiorów głównego, odłożonego i kontrolnego v3 dotyczą
+    zawsze dwóch aktywów, więc żadna z nich nie daje dodatkowego wywołania (test). Także
+    przy odmowie `aktywo_spoza_listy` zdania, które wymienia tylko aktywo z listy;
+    (c) pole szkicu **`asset_text`**: model przepisuje aktywo ze zdania (z listy i spoza
+    niej, także przy odmowie). Szkic bez `asset` z `asset_text`, który pochodzi ze zdania
+    (każde słowo jest słowem zdania albo od 4 liter ma z nim wspólny początek: „toncoin”
+    i „toncoina”), nie jest aktywem z listy ani walutą kapitału („3000 USDT”, „$500”), daje
+    **odmowę `aktywo_spoza_listy` z decyzji platformy**, bez kontroli parametrów (szkic i tak
+    nie powstaje). Tekst spoza zdania platforma pomija (wynik jak w v3, bez nowego rodzaju
+    błędu); `asset_text` z aktywem z listy bez `asset` to naruszenie („EMA 9/21 na sol”);
+    `asset_text` przy wypełnionym `asset` nie ma znaczenia;
+    (d) prompt generatora v4: tylko opis pola `asset_text` i tekst ponowienia z punktami
+    „do sprawdzenia”; bez nowych przykładów i reguł pod konkretne zdania (ograniczenie z (39)
+    zostaje: trzy przykłady v3 parafrazują zdania zbioru głównego);
+    (e) **kierunek progów oceny**: zdania zbioru v4 na atrapie ze scenariuszami błędów
+    znalazły starą lukę: zamiana progów („wejście powyżej 66%, wyjście poniżej 48%” jako 48
+    i 66) przechodziła kontrolę, bo obie liczby mają rolę „próg” (podgląd i tak nie
+    powstawał, bo E11 odrzuca dolny próg wyższy od górnego, ale wynik był `invalid` zamiast
+    ponowienia). Teraz naruszenie: przyimek („powyżej”, „poniżej”, „above”, „below”) dotyczy
+    następnej liczby, rzeczownik („wejście”, „wyjście”, „entry”, „exit”, „otwarcie”,
+    „zamknięcie”) tylko pierwszej liczby członu zdania (stoi przed liczbą albo za nią:
+    „60% dla wejścia i 45%”); liczba bez takiego słowa nie jest sprawdzana.
+    **Zbiór kontrolny v4** (`generator_kontrolny_v4`, 20 zdań, próg 95%) zapisany przed
+    jakimkolwiek przebiegiem v4: strategia bez aktywa (5), aktywo spoza listy innymi
+    nazwami niż w v3 (5), polecenie albo inny język (niemiecki, hiszpański, angielski; 5),
+    **przypadki negatywne** (3: zdania nie na temat ze słowem strategii, „średnia cena kawy”,
+    „próg rentowności”, „trzymanie się planu”; mierzą, czy wątpliwość nie przekonuje modelu
+    do szkicu) i waluta kapitału obok braku aktywa (2). Zbiór kontrolny v3 posłużył do
+    projektu v4 (dwa jego błędy to przyczyny 1 i 2), więc jest już zbiorem strojenia; tylko
+    v4 jest nowy. Reguła sprzed przebiegu: wynik < 95% w którymkolwiek zbiorze generatora =
+    G10p zostaje ⚠️ i decyzja właściciela, bez strojenia na zbiorze v4. Dowody offline:
+    `tests/llm/test_llm_generator_v4.py` (atrapa odgrywa zachowania modelu z przebiegu
+    48684237432 i dowolne ponowienia: odmowa z kategorią nigdy nie daje komunikatu
+    „niedostępne”). Jeden płatny przebieg dopiero po recenzji, zielonym CI, scaleniu
+    i wyjaśnieniu przez właściciela odrzucania żądań przez dostawcę (HTTP 400 od
+    11.12.2026, (40)).
 
 ## Rozważane alternatywy
 
