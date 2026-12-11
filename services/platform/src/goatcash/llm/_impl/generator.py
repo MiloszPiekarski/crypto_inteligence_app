@@ -703,8 +703,10 @@ def _near_amount(token: str, norm: str) -> bool:
 _GENERIC_NAME_WORDS = frozenset(
     {"protocol", "network", "cash", "classic", "coin", "token", "chain", "finance", "hub", "swap"}
 )
-# Końcówki odmiany po wspólnym początku („Atom|ie”, „Polkado|cie”, „Link|u”, „Near|ze”).
-_INFLECTION = re.compile(r"(?:a|u|y|i|e|ę|ą|em|om|ie|ze|cie|dzie|owi|ów|ach|ami)?", re.IGNORECASE)
+# Końcówki odmiany po wspólnym początku („Atom|ie”, „Polkado|cie”, „Link|iem”, „Near|ze”).
+_INFLECTION = re.compile(
+    r"(?:a|u|y|i|e|ę|ą|em|iem|om|ie|ze|cie|dzie|owi|ów|ach|ami)?", re.IGNORECASE
+)
 
 
 def _inflected(t: str, w: str) -> bool:

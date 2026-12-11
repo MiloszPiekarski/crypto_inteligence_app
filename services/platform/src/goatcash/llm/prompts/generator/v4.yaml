@@ -82,7 +82,7 @@ retry: |
   szkic tak, żeby każda liczba pochodziła ze zdania (brakujące parametry: null), aktywo było
   wymienione w zdaniu i było na liście, a parametry pasowały do wybranej strategii. Punkt
   „do sprawdzenia” to pytanie, nie błąd: gdy poprzednia odpowiedź była słuszna, powtórz ją
-  bez zmian. Uwagi:
+  bez zmian, chyba że punkt prosi o konkretną zmianę. Uwagi:
 examples:
   - data:
       zdanie: Średnie wykładnicze 15 i 45 dla Bitcoina, take profit 8%, okres 2 lata

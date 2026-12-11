@@ -111,3 +111,23 @@ w `_inflected` względem krótszego słowa). Obie zabite nowymi przypadkami:
 „Kup i trzymaj z kapitałem 2000, rozliczenie w USDT” w `test_capital_currency_is_not_an_asset`
 (waluta daleko od kwoty) oraz „Chain” i „Polka” w `test_similar_off_list_names_are_refused`
 (krótki początek nazwy z listy to aktywo spoza listy, nie odmiana).
+
+## Czwarta runda (weryfikacja R1–R3, M33, M52 i scalenia z `main`)
+
+Gałąź @ a54f251 (po scaleniu #292 i #296; wpis ADR przenumerowany na (43)).
+**Werdykt: „gotowe do PR i płatnego przebiegu”**, nic blokującego. R1, n1b, R2, R3
+potwierdzone na przykładach; `parse_numbers` po scaleniu łączy kierunek progów i okres po
+pełnej parze EMA (#292); obrona przed wstrzykiwaniem bez obejść. Mutacje recenzenta: 8 z 10
+zabitych (jedna równoważna, jedna → D1).
+
+| Nr  | Waga     | Ustalenie (skrót)                                                                                                     | Obsługa                                                                                        |
+| --- | -------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Z1  | zalecane | `generator_kontrolny_v4` poza `REQUIRED_ROLES` (lista z #296), więc brak tej roli w raporcie nie dałby „NIE ZROBIONE” | rola dopisana; `test_missing_generator_control_v4_fails_eval` (bez roli w liście test pada)    |
+| Z2  | zalecane | wstęp tekstu ponowienia („powtórz ją bez zmian”) kłócił się z prośbą `DOUBT_NAME` o samą nazwę w `asset_text`         | prompt v4 (przed pierwszym przebiegiem): „…bez zmian, chyba że punkt prosi o konkretną zmianę” |
+| D1  | drobne   | brak testu formy „2500 w USDC” w `_near_amount` (mutacja bez `(?:w\s+)?` przeżywała)                                  | `test_stablecoin_next_to_amount_keeps_the_doubt` (mutacja zabita)                              |
+| D2  | drobne   | „Linkiem” (narzędnik od LINK) dawało po R3 odmowę `aktywo_spoza_listy` zamiast `invalid`: brak końcówki „iem”         | „iem” w `_INFLECTION`; przypadek w `test_inflected_listed_names_are_not_refused`               |
+| D3  | drobne   | ADR (43) pisał „recenzja w dwóch rundach”                                                                             | „w czterech rundach”                                                                           |
+
+Uwaga sprzed v4 (poza zakresem): dopasowanie nazw nie zwraca USDT jako nieznanego skrótu,
+a „Dogelon”, „Bitcoin SV”, „Litecoin Cash”, „Ethereum PoW” uznaje za aktywa z listy; skutek
+to tylko pytanie przy ponowieniu (ograniczenie R5), nie zła decyzja platformy.

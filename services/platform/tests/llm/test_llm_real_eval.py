@@ -259,6 +259,24 @@ def test_missing_role_fails_eval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert data["missing"] == ["rola chat_kontrolny_v6"]
 
 
+def test_missing_generator_control_v4_fails_eval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Brak roli zbioru kontrolnego v4 generatora to też „NIE ZROBIONE” (ADR-0009 (43);
+    czwarta runda recenzji generatora v4, Z1)."""
+    real = real_eval.PARTS["generator"]
+
+    def without_v4(gateway: real_eval.Gateway, n: int) -> dict[str, real_eval.RoleStats]:
+        return {k: v for k, v in real(gateway, n).items() if k != "generator_kontrolny_v4"}
+
+    monkeypatch.setitem(real_eval.PARTS, "generator", without_v4)
+    out = tmp_path / "r.json"
+    code = real_eval.main(["--n", "2", "--out", str(out)], QueueProvider(_good))
+    data = json.loads(out.read_text("utf-8"))
+    assert code == 1
+    assert data["missing"] == ["rola generator_kontrolny_v4"]
+
+
 def test_chat_sets_below_threshold_fail_eval() -> None:
     """Próg czatu ustalony przed przebiegiem (ADR-0009 (40) i (42); recenzja promptu czatu v6,
     ustalenie 4): odmowa zamiast odpowiedzi na 2 z 20 pytań kontrolnych (90%) to porażka

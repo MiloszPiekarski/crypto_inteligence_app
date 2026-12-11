@@ -101,6 +101,7 @@ REQUIRED_ROLES = (
     "generator",
     "generator_odlozony",
     "generator_kontrolny_v3",
+    "generator_kontrolny_v4",
 )
 MIN_CHAT_CASES = 100
 MIN_LLM_SHARE = 0.5

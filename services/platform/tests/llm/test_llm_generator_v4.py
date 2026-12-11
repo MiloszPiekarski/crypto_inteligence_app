@@ -954,6 +954,22 @@ def test_stablecoin_as_second_asset_blocks_the_doubt(sentence: str) -> None:
 
 
 @pytest.mark.parametrize(
+    "sentence",
+    [
+        "Kup i trzymaj BTC, kapitał 2500 w USDC",
+        "Kup i trzymaj BTC, kapitał 1000 USDC",
+        "Kup i trzymaj BTC, kapitał USDC 2500",
+    ],
+)
+def test_stablecoin_next_to_amount_keeps_the_doubt(sentence: str) -> None:
+    """R2, czwarta runda D1: stablecoin tuż przy kwocie (także „2500 w USDC”) to waluta,
+    więc odmowa zdania z jednym aktywem dostaje wątpliwość."""
+    found = problems(refusal("poza_tematem"), sentence)
+    assert len(found) == 1
+    assert isinstance(found[0], Doubt)
+
+
+@pytest.mark.parametrize(
     ("sentence", "asset_text"),
     [
         ("Kup i trzymaj Ethena przez rok", "Ethena"),
@@ -980,6 +996,7 @@ def test_similar_off_list_names_are_refused(sentence: str, asset_text: str) -> N
         ("Kup i trzymaj na Atomie przez rok", "Atomie"),
         ("Kup i trzymaj Atomem przez rok", "Atomem"),
         ("Kup i trzymaj Linku przez rok", "Linku"),
+        ("Kup i trzymaj z Linkiem przez rok", "Linkiem"),
         ("Kup i trzymaj na Nearze przez rok", "Nearze"),
     ],
 )

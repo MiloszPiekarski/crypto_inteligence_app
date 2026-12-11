@@ -891,7 +891,7 @@ właściciel doda klucz.
     Dowody offline: `tests/llm/test_llm_generator_v4.py` (atrapa odgrywa zachowania modelu
     z przebiegu 48684237432 i dowolne ponowienia: odmowa z kategorią nigdy nie daje
     komunikatu „niedostępne”, o ile odpowiedź jest zgodna ze schematem), mutacje kodu v4
-    (wynik z listą ocalałych w `docs/recenzje/generator-v4.md`) i niezależna recenzja w dwóch
+    (wynik z listą ocalałych w `docs/recenzje/generator-v4.md`) i niezależna recenzja w czterech
     rundach (`docs/recenzje/generator-v4.md`). Jeden płatny przebieg dopiero po recenzji, zielonym
     CI, scaleniu i wyjaśnieniu przez właściciela odrzucania żądań przez dostawcę (HTTP 400
     od 11.12.2026, (40)).
