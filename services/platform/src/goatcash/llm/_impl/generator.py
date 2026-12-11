@@ -403,7 +403,7 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
 # angielsku („12 weeks”) i jako
 # doklejone „W” („200W”, jak „50D” przy dniach).
 _LONG_UNIT = re.compile(
-    r"\s?-?\s?(?:mies\w*|m-c\w*|msc\b|mc\b|rok\w*|lat\w*|letni\w*|kwarta\w*|kw\b\.?|tydz\w*"
+    r"\s?-?\s?(?:mies\w*|m-c\w*|mscy\b|msc\b|mcy\b|mc\b|rok\w*|lat\w*|letni\w*|kwarta\w*|kw\b\.?|tydz\w*"
     r"|tygodni\w*|tyg\b\.?|weeks?\b|wks?\b|months?\b|years?\b|quarters?\b)|-?(?-i:W)\b",
     re.IGNORECASE,
 )
@@ -417,8 +417,8 @@ _LONG_PERIOD_BEFORE = re.compile(
 )
 # Łącznik wyliczenia długości średnich („4 i 12”, „20/50”, „50-200”, „4, 12”, „4 x 12”).
 _LIST_JOIN = re.compile(
-    r"\s*(?:,|/|-|–|&|\bx\b|\bvs\b\.?|\bi\b|\boraz\b|\blub\b|\balbo\b|\bdo\b"
-    r"|\band\b|\bor\b|\bto\b)\s*",
+    r"\s*(?:,|/|-|–|—|&|\+|×|\bx\b|\bvs\b\.?|\bversus\b|\bkontra\b|\bi\b|\boraz\b|\blub\b"
+    r"|\balbo\b|\bbądź\b|\bczy\b|\ba\b|\bdo\b|\band\b|\bor\b|\bto\b)\s*",
     re.IGNORECASE,
 )
 
@@ -472,8 +472,9 @@ def _share_long_unit(
 # „średnia 6 miesięcy”, „SMA 6 miesięcy”; także „ma” małą literą: przy czasowniku średnia
 # zamiast okresu to tylko brak podglądu; ADR-0009 (44), recenzja rundy 5, B1).
 _AVERAGE_RIGHT_BEFORE = re.compile(
-    r"(?:\b[sew]?ma|\bśredni\w*|\bsredni\w*|\bwykładnicz\w*|\bwykladnicz\w*|\bwoln\w*"
-    r"|\bszybk\w*|\bslow|\bfast)[\s:=-]*$",
+    r"(?:\b[sew]?ma|\bśredni\w*|\bsredni\w*|\bwykładnicz\w*|\bwykladnicz\w*|woln\w*"
+    r"|\bszybk\w*|\bkrótk\w*|\bkrotk\w*|\bkrótsz\w*|\bkrotsz\w*|\bdług\w*|\bdlug\w*"
+    r"|\bdłuższ\w*|\bdluzsz\w*|\bdrug\w*|\bslow|\bfast|\blong|\bshort)\s*$",
     re.IGNORECASE,
 )
 # Słowo testu albo okresu między poprzednią liczbą a liczbą z jednostką („okres testu EMA
@@ -972,6 +973,12 @@ def _refusal_doubts(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
     return []
 
 
+def _hour_hits(hits: list[int] | None, numbers: Sequence[SentenceNumber]) -> list[int] | None:
+    """Trafienia bez dni i długiej jednostki, a bez takich wszystkie trafienia."""
+    hours = [i for i in hits or () if not numbers[i].days and not numbers[i].long_unit]
+    return hours or hits
+
+
 def _number_problems(draft: StrategyDraft, numbers: Sequence[SentenceNumber]) -> list[str]:
     """Liczby szkicu względem liczb zdania: pochodzenie, jednostka dni, kierunek progów,
     kolejność EMA i liczby zdania bez parametru."""
@@ -984,26 +991,19 @@ def _number_problems(draft: StrategyDraft, numbers: Sequence[SentenceNumber]) ->
             out.append(f"liczba spoza zdania (albo z innego parametru): {name} = {value}")
         used.update(hits)
         found[name] = hits
-    # parametr w dniach: każde trafienie tej liczby w zdaniu ma jednostkę dni (recenzja V9:
-    # ta sama liczba jako długość EMA i okres „90 dni” nie jest naruszeniem)
-    in_days = sorted(
-        {
-            numbers[i].text
-            for name in ("ema_fast", "ema_slow")
-            if (hits := found.get(name)) and all(numbers[i].days for i in hits)
-            for i in hits
-        }
-    )
+    # długość średniej poza świecami 1 h: każde trafienie tej liczby w zdaniu ma jednostkę dni
+    # albo długą jednostkę (recenzja V9: ta sama liczba jako długość EMA w świecach 1 h i okres
+    # „90 dni” nie jest naruszeniem; recenzja rundy 6, B1: „średnia 200 dni i średnia 200
+    # tygodni” to naruszenie, choć żadna z jednostek nie stoi przy wszystkich trafieniach)
+    outside = [
+        hits
+        for name in ("ema_fast", "ema_slow")
+        if (hits := found.get(name)) and all(numbers[i].days or numbers[i].long_unit for i in hits)
+    ]
+    in_days = sorted({numbers[i].text for hits in outside for i in hits if numbers[i].days})
     if in_days:  # „średnie 50 i 200 dni” to nie świece 1 h; liczb nie przeliczamy (zasada 4)
         out.append(f"długość średniej w dniach, nie w świecach 1 h: {', '.join(in_days)}")
-    in_long = sorted(
-        {
-            numbers[i].text
-            for name in ("ema_fast", "ema_slow")
-            if (hits := found.get(name)) and all(numbers[i].long_unit for i in hits)
-            for i in hits
-        }
-    )
+    in_long = sorted({numbers[i].text for hits in outside for i in hits if numbers[i].long_unit})
     if in_long:  # „średnie 4 i 12 miesięcy” (ADR-0009 (44)): też nie świece 1 h (zasada 4)
         out.append(
             "długość średniej w tygodniach, miesiącach, kwartałach lub latach, nie w świecach"
@@ -1021,7 +1021,12 @@ def _number_problems(draft: StrategyDraft, numbers: Sequence[SentenceNumber]) ->
     if swapped:  # „wejście powyżej 66%, wyjście poniżej 48%” raczej nie daje progów 48/66
         # wątpliwość, nie naruszenie (recenzja v4, W3): odczyt kierunku ze słów bywa mylny
         out.append(Doubt(DOUBT_DIRECTION.format(numbers=", ".join(swapped))))
-    fast, slow = found.get("ema_fast"), found.get("ema_slow")
+    # kolejność wśród trafień w świecach 1 h, gdy są: filtr „EMA 21 tygodni” za „EMA 21 i 9”
+    # nie maskuje odwrotnej kolejności (recenzja rundy 6, Z1)
+    fast, slow = (
+        _hour_hits(found.get("ema_fast"), numbers),
+        _hour_hits(found.get("ema_slow"), numbers),
+    )
     if fast and slow and min(fast) > max(slow):  # „EMA 9 i 21” nie może dać szybkiej 21
         out.append("okresy EMA w odwrotnej kolejności niż w zdaniu (szybka jest pierwsza)")
     out.extend(

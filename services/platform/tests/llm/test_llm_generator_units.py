@@ -17,6 +17,11 @@ from test_llm_generator_v4 import draft, problems, refusal, run
 
 from goatcash.llm.api import Doubt, parse_numbers
 
+DAYS = "długość średniej w dniach"
+JOINS = (
+    *("i", "/", "oraz", "lub", "albo", "-", "–", ",", "x", "vs", "&", "do", "and"),
+    *("kontra", "czy", "+", "×", "—", "a", "bądź", "versus"),
+)
 LONG = "długość średniej w tygodniach, miesiącach, kwartałach lub latach"
 PERIODS = (None, "1m", "3m", "6m", "1y", "2y", "3y")
 
@@ -69,6 +74,17 @@ LONG_AVERAGES = [
     # skróty średnich pisane wielką literą (recenzja rundy 3, Z2)
     ("SMA 20 i 50 tygodni na BTC", 20, 50),
     ("WMA 20 i 50 tygodni na BTC", 20, 50),
+    # łączniki i skróty z recenzji rundy 6 (Z2, D1)
+    ("EMA 4 kontra 12 miesięcy na BTC", 4, 12),
+    ("EMA 4 versus 12 miesięcy na BTC", 4, 12),
+    ("EMA 4 czy 12 miesięcy na BTC", 4, 12),
+    ("EMA 4 bądź 12 miesięcy na BTC", 4, 12),
+    ("EMA 4 a 12 miesięcy na BTC", 4, 12),
+    ("EMA 4 + 12 miesięcy na BTC", 4, 12),
+    ("EMA 4 — 12 miesięcy na BTC", 4, 12),
+    ("EMA 4 × 12 miesięcy na BTC", 4, 12),
+    ("EMA 4 i 12 mcy na BTC", 4, 12),
+    ("EMA 4 i 12 mscy na BTC", 4, 12),
 ]
 
 # zdanie, szybka, wolna, okres: poprawny szkic bez uwag (okres testu za średnimi w świecach)
@@ -125,6 +141,7 @@ HOUR_AVERAGES = [
     ("EMA 9 i 21 na BTC, test EMA 3 lata", 9, 21, "3y"),
     # liczba mnoga średnich, ale przed okresem jest już para (recenzja rundy 5, Z2)
     ("Średnie 9 i 21 i 24 miesiące na BTC", 9, 21, "2y"),
+    ("Szybka 9 a wolna 21 na BTC, test średnich z 6 miesięcy", 9, 21, "6m"),
 ]
 
 
@@ -213,9 +230,12 @@ def test_unit_is_not_shared_without_an_average_list(sentence: str) -> None:
 def test_same_length_in_hours_elsewhere_is_not_a_violation() -> None:
     """Jak przy dniach (recenzja V9): naruszenie tylko, gdy każde trafienie liczby w zdaniu ma
     długą jednostkę; „4” jako średnia w świecach 1 h w innym miejscu zdania wystarcza."""
-    sentence = "EMA 4 i 9 na BTC, porównaj ze średnimi 4 i 12 tygodni"
     d = _ema(ema_fast=4, ema_slow=9)
-    assert not any(p.startswith(LONG) for p in _violations(d, sentence))
+    for sentence in (
+        "EMA 4 i 9 na BTC, porównaj ze średnimi 4 i 12 tygodni",
+        "EMA 4 i 9 na BTC, porównaj z EMA 4 tygodnie",
+    ):
+        assert not any(p.startswith(LONG) for p in _violations(d, sentence))
 
 
 def test_slow_average_in_long_unit_is_a_violation() -> None:
@@ -228,7 +248,7 @@ def test_slow_average_in_long_unit_is_a_violation() -> None:
 @given(
     st.integers(min_value=1, max_value=400),
     st.integers(min_value=1, max_value=400),
-    st.sampled_from(["i", "/", "oraz", "lub", "albo", "-", "–", ",", "x", "vs", "&", "do", "and"]),
+    st.sampled_from(JOINS),
     st.sampled_from(
         ["tygodni", "miesięcy", "lat", "kwartałów", "tygodniowe", "miesięcznych", "weeks", "tyg."]
     ),
@@ -258,7 +278,9 @@ def test_single_average_in_long_unit_is_a_violation(sentence: str, length: int) 
     """Jedna średnia w długiej jednostce zostaje EMA: szkic z nią i szkic z domyślnymi
     średnimi (bez niej) mają naruszenie."""
     for period in PERIODS:
-        assert any(p.startswith(LONG) for p in _violations(_ema(period, ema_fast=length), sentence))
+        found = _violations(_ema(period, ema_fast=length), sentence)
+        assert any(p.startswith(LONG) for p in found)
+        assert not any(p.startswith(DAYS) for p in found)  # bez komunikatu o dniach
         assert f"liczba ze zdania bez parametru w szkicu: {length}" in _violations(
             _ema(period), sentence
         )
@@ -445,11 +467,18 @@ def test_supported_period_needs_an_hour_average_before(sentence: str) -> None:
         "EMA 50 na BTC z filtrem EMA 12 miesięcy",
         "EMA 3 na BTC i EMA 12 miesięcy jako filtr",
         "EMA 4 a wolna 12 miesięcy na BTC",
+        # słowa krótkiej i długiej średniej (recenzja rundy 6, Z2)
+        "Krótka średnia 4 i długa 12 miesięcy na BTC",
+        "EMA 4 i dłuższa 12 miesięcy na BTC",
+        "Pierwsza średnia 4 i druga 12 miesięcy na BTC",
+        "Szybka średnia 4 i powolna 12 miesięcy na BTC",
         # średnie w liczbie mnogiej od największej (recenzja rundy 5, Z2)
         "Średnie 12 i 6 miesięcy na Bitcoinie",
         "Średnie kroczące 12 i 6 miesięcy na Bitcoinie",
         "Średnie 2 i 1 rok na BTC",
         "Średnie 3 i 1 kwartał na BTC",
+        "Przecięcie średnich 12 i 6 miesięcy na BTC",
+        "Długa EMA 12 i krótka 3 miesiące na BTC",
         # dwie liczby bez roli to nie para średnich, gdy średnia stoi tuż przed okresem
         "Top 10 i top 20: EMA 12 miesięcy na BTC",
         "Na świecach 1 h i 4 h średnia 6 miesięcy na BTC",
@@ -467,3 +496,47 @@ def test_named_long_average_is_not_a_period(sentence: str) -> None:
     for period in PERIODS:
         for params in shapes:
             assert _violations(_ema(period, **params), sentence), (period, params)
+
+
+@pytest.mark.parametrize(
+    ("sentence", "params"),
+    [
+        ("Kupuj BTC, gdy cena jest nad średnią 200 dni i średnią 200 tygodni", {"ema_fast": 200}),
+        ("Średnie 200 dni i 200 tygodni na BTC", {"ema_fast": 200}),
+        ("EMA 50 dni na BTC z filtrem EMA 50 tygodni", {"ema_fast": 50}),
+        ("Średnia 12 dni i średnia 12 miesięcy na BTC", {"ema_fast": 12}),
+        ("EMA 50 i 200 dni na BTC oraz EMA 200 tygodni", {"ema_fast": 50, "ema_slow": 200}),
+        ("EMA 200D i EMA 200W na BTC", {"ema_fast": 200}),
+    ],
+)
+def test_same_length_in_days_and_long_unit_is_a_violation(
+    sentence: str, params: dict[str, int]
+) -> None:
+    """Ta sama liczba w dniach i w długiej jednostce nie wyłącza obu kontroli: żadne trafienie
+    nie jest w świecach 1 h, więc to naruszenie (recenzja rundy 6, B1)."""
+    for period in PERIODS:
+        assert any(p.startswith(LONG) for p in _violations(_ema(period, **params), sentence))
+
+
+@pytest.mark.parametrize(
+    ("sentence", "fast", "slow"),
+    [
+        ("EMA 21 i 9 na BTC, filtr trendu EMA 21 tygodni", 9, 21),
+        ("EMA 26 i 12 na BTC, filtr EMA 26 dni", 12, 26),
+        ("Średnie 26 i 12 na BTC oraz średnia 26 tygodni", 12, 26),
+        # bez trafień w świecach 1 h kolejność porównuje wszystkie trafienia
+        ("EMA 26 i 12 dni na BTC", 12, 26),
+    ],
+)
+def test_order_is_checked_on_hour_averages(sentence: str, fast: int, slow: int) -> None:
+    """Kolejność EMA liczy się wśród trafień w świecach 1 h: filtr w dniach albo w długiej
+    jednostce z tą samą liczbą nie maskuje odwrotnej kolejności (recenzja rundy 6, Z1)."""
+    found = _violations(_ema(None, ema_fast=fast, ema_slow=slow), sentence)
+    assert "okresy EMA w odwrotnej kolejności niż w zdaniu (szybka jest pierwsza)" in found
+
+
+def test_days_alone_have_no_long_unit_message() -> None:
+    """Średnie w samych dniach dają tylko komunikat o dniach, nie o długiej jednostce."""
+    found = _violations(_ema(None, ema_fast=50, ema_slow=200), "EMA 50 i 200 dni na BTC")
+    assert any(p.startswith(DAYS) for p in found)
+    assert not any(p.startswith(LONG) for p in found)

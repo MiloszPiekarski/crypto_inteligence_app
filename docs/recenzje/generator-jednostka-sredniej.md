@@ -199,3 +199,35 @@ szesnaście:
   w przykładach bez słowa średniej przed liczbą, para z kapitałem.
 
 Drugi przebieg (13 mutacji po zmianach i jedna dodatkowa): wszystkie zabite.
+
+## Niezależna recenzja, runda 6 (`87f189e`)
+
+Osobny agent we własnej kopii, bez płatnych wywołań, sonda wszystkich kształtów szkicu EMA na
+615 zdaniach (w tym ok. 230 nowych). **Werdykt: do poprawy.** Twierdzenie autora o zbiorze 384
+zdań potwierdzone, ale nowe zdania pokazały przepuszczenia względem `main`.
+
+| ustalenie                                                                                                                                                                                        | waga      | obsługa                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1: ta sama liczba w dniach i w długiej jednostce wyłącza obie kontrole („Kupuj BTC, gdy cena jest nad średnią 200 dni i średnią 200 tygodni” → szkic 200 bez uwag; `main` zgłaszał dni)         | blokujące | propozycja recenzenta: naruszenie, gdy żadne trafienie nie jest w świecach 1 h (dni albo długa jednostka), komunikaty osobno dla dni i długiej jednostki; `test_same_length_in_days_and_long_unit_is_a_violation` (6 zdań, także „200D i 200W”)                |
+| B2: ADR (44) pkt 4 („każdy szkic … bez podglądu; wyjątek: liczba bez jednostki”) nieprawdziwy                                                                                                    | blokujące | pkt 4 przepisany: warunek „żadne trafienie w świecach 1 h”, wyjątek z liczbą bez roli zapisany jako ograniczenie; liczba zdań sondy poprawiona                                                                                                                 |
+| Z1: trafienie w długiej jednostce maskuje kontrolę kolejności („EMA 21 i 9 na BTC, filtr trendu EMA 21 tygodni” → 9/21 bez uwag; z dniami także na `main`)                                       | zalecane  | kolejność porównywana wśród trafień w świecach 1 h (`_hour_hits`, bez nich wszystkie); `test_order_is_checked_on_hour_averages`                                                                                                                                |
+| Z2: druga średnia słowem spoza listy („Krótka średnia 4 i długa 12 miesięcy”, „dłuższa”, „druga”, „powolna”) albo łącznikiem spoza listy („kontra”, „versus”, „czy”, „bądź”, „a”, „+”, „—”, „×”) | zalecane  | słowa dopisane do `_AVERAGE_RIGHT_BEFORE` („woln” bez granicy słowa, więc także „powolna”), łączniki do `_LIST_JOIN`; testy i test właściwości z nowymi łącznikami; „z” celowo poza łącznikiem (ograniczenie w ADR)                                            |
+| Z3: ta sama liczba bez roli otwiera wyjątek („Średnia 6 miesięcy na BTC, maksymalnie 6 transakcji”; także `main`)                                                                                | zalecane  | ograniczenie w ADR (44): zawężenie dałoby fałszywe alarmy dla średnich bez roli („MA 50 … i średnia 50 tygodni”)                                                                                                                                               |
+| Z4: liczba mnoga, gdy koniec członu odcina rolę („Średnie 12 oraz 6 miesięcy”, „Średnie: 12 i 6 miesięcy”; także `main`)                                                                         | zalecane  | ograniczenie w ADR (44) (klasa liczb bez roli EMA)                                                                                                                                                                                                             |
+| D1: skróty „mcy”, „mscy” (i rzadsze „r.”, „miechów”, „1Y”)                                                                                                                                       | drobne    | „mcy” i „mscy” dopisane do `_LONG_UNIT` z testami; reszta w klasie „skróty spoza `_LONG_UNIT`”                                                                                                                                                                 |
+| D2: przeżyłe mutacje recenzenta (`[\s:=-]*`, liczba mnoga „ch”, łącznik pary „a”, `_reverse_list` z samą rolą EMA)                                                                               | drobne    | `[\s:=-]*` uproszczone do `\s*` (dwukropek kończy człon); testy „Przecięcie średnich 12 i 6 miesięcy”, „Szybka 9 a wolna 21 …”; ostatnia mutacja wymaga sztucznego zdania (para bez roli i liczba mnoga w jednym członie), pozostawiona jako prawie równoważna |
+| D3: liczba zdań sondy różna w ADR i recenzji                                                                                                                                                     | drobne    | ujednolicone (624 zdania po tej rundzie)                                                                                                                                                                                                                       |
+
+Sonda po poprawkach na 624 zdaniach (zbiór recenzenta rundy 6, poprzednie zbiory, ewaluacja):
+żaden szkic nie przechodzi, jeśli nie przechodził na `main`; względem `87f189e` podgląd tracą
+tylko 44 zdania, wszystkie z naruszeniem (B1, Z1, Z2, D1); w ewaluacji bez zmian (role zmieniają
+się tylko w dwóch zdaniach z oczekiwaną odmową).
+
+## Mutacje autora, runda 7
+
+Dwadzieścia cztery mutacje poprawek rundy 6 (warunek „żadne trafienie w świecach 1 h”,
+filtry komunikatów o dniach i długiej jednostce, `_hour_hits` z powrotem do wszystkich
+trafień, nowe słowa średniej, łączniki i skróty). Po pierwszym przebiegu przeżyło pięć; po
+dopisaniu „EMA 4 i 9 na BTC, porównaj z EMA 4 tygodnie” (ta sama liczba w świecach), braku
+komunikatu o dniach przy samej długiej jednostce i odwrotnie, „EMA 26 i 12 dni na BTC”
+(kolejność bez trafień w świecach) oraz „Długa EMA 12 i krótka 3 miesiące”: wszystkie zabite.
