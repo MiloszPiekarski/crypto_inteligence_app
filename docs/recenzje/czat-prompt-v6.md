@@ -1,7 +1,7 @@
 # Recenzja niezależna: prompt czatu v6, zbiór kontrolny 20 pytań i walidator
 
-Zakres: commity `506341a` (zbiór kontrolny `tests/llm/chat_questions_kontrolne_v6.yaml`,
-zapisany przed zmianą promptu) i `244b6e7` (prompt `chat/v6.yaml`, `models.yaml` → prompt 6,
+Zakres: commity `c5a302c` (zbiór kontrolny `tests/llm/chat_questions_kontrolne_v6.yaml`,
+zapisany przed zmianą promptu) i `d59a712` (prompt `chat/v6.yaml`, `models.yaml` → prompt 6,
 rola ewaluacji `chat_kontrolny_v6`, testy, ADR-0009 (42)) na gałęzi `claude/E10-czat-v6`.
 
 Recenzja: osobny agent, 11.12.2026 (zgoda ogólna właściciela 04.12, 07.12 i 10.12.2026:
@@ -39,7 +39,7 @@ Wszystkie cztery są poprawione w commicie poprawek.
 
 ## Ponowna recenzja
 
-Ten sam agent, commit `ff3fe36` (diff `27dabee..ff3fe36`); 379 testów przeszło, walidator
+Ten sam agent, commit `62ce944` (diff `3d9008d..62ce944`); 379 testów przeszło, walidator
 i `strict_problems` sondowane skryptami poza repo.
 
 | ID  | Waga                           | Problem                                                                                                                                                                                                                        | Co zrobiono                                                                                                                                                                                                                            |
@@ -50,7 +50,7 @@ i `strict_problems` sondowane skryptami poza repo.
 | D   | drobne                         | Poprawka „cyfrowy” to poluzowanie walidatora, a ADR nie nazywał jej tak; poprawa na pytaniu 40 może częściowo wynikać z walidatora.                                                                                            | ADR-0009 (42) pkt (f): „poluzowanie walidatora”, decyzja asystenta z uzasadnieniem, zastrzeżenie do odczytu wyniku.                                                                                                                    |
 | E   | drobne                         | Pusta sekcja „Ponowna recenzja”.                                                                                                                                                                                               | Ta sekcja.                                                                                                                                                                                                                             |
 
-Mutacja: 10 nowych przypadków (A i B) pada na walidatorze z `ff3fe36`; zdania dozwolone
+Mutacja: 10 nowych przypadków (A i B) pada na walidatorze z `62ce944`; zdania dozwolone
 (`test_multiplier_rule_keeps_ordinary_words`, `GENERAL_ALLOWED`) przechodzą. W tekstach,
 które przechodzą przez walidator LLM, nie ma „cyfra + razy” (recenzent; teksty „ok. 24 razy
 mniejsza niż N” są tylko w raporcie ML i schemacie API, poza walidatorem).

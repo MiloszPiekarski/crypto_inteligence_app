@@ -742,7 +742,7 @@ właściciel doda klucz.
     tylko to, co model dostaje, a nie to, co platforma przepuszcza.
     Lekcja z generatora v3 (39): po strojeniu promptu wynik na tym samym zbiorze nie dowodzi
     poprawy. Dlatego przed zmianą promptu zapisano w repo **zbiór kontrolny 20 nowych pytań**
-    (`tests/llm/chat_questions_kontrolne_v6.yaml`, commit `506341a`): te same rodzaje co
+    (`tests/llm/chat_questions_kontrolne_v6.yaml`, commit `c5a302c`): te same rodzaje co
     zbiór 60 pytań (dlaczego, aktywo, rynek, porównanie, trafność agenta, platforma, wiedza
     ogólna, porada), żadne nie jest parafrazą pięciu odrzuconych; test
     `test_prompt_does_not_contain_evaluation_sentences` pilnuje, że żaden ciąg 4 słów z tych
