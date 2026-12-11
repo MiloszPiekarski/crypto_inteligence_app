@@ -50,13 +50,15 @@ prosty język, potem szczegóły (`docs/frontend-kinowy/spojnosc.md`, zasada 12)
 - **PR #292 `claude/E10-zaokraglenie-okres`:** okres w dniach w zdaniu generatora tylko po
   pełnej parze EMA (#284), zaokrąglenie Narratora bez zmian, bo zgodne z panelem (#282);
   ADR-0009 (41), recenzja `docs/recenzje/generator-okres-przez-dni.md`; nowe zgłoszenie
-  `tech-debt` #291 (okres spoza listy pomijany po cichu).
+  `tech-debt` #291 (okres spoza listy pomijany po cichu). **Scalony 11.12.2026 (`899e900`)**;
+  #282 zamknięte z uzasadnieniem.
 - **G10p po doładowaniu konta (11.12.2026):** staging od 12:03 UTC znowu z tekstami modelu.
   `llm-eval` 48773395897 (`449088a`, 0,9326 USD): 0 naruszeń w każdej roli, generator 97,5% /
   100% / kontrolny v3 95,0%, ale czat na zbiorze 60 pytań 90,4% < 95% (5 odpowiedzi
   odrzuconych przez walidator za złamanie zasad, których prompt v5 nie nazywał wprost).
   **G10p zostaje ⚠️.** Dalej: prompt czatu v6 i zbiór kontrolny 20 pytań zapisany przed
-  zmianą promptu, ADR-0009 (42), gałąź `claude/E10-czat-v6`; niezależna recenzja, potem
+  zmianą promptu, ADR-0009 (42), gałąź `claude/E10-czat-v6`; niezależna recenzja w dwóch
+  rundach (`docs/recenzje/czat-prompt-v6.md`, walidator łapie mnożnik z cyfrą), potem
   jeden przebieg `llm-eval` (próg i odczyt ustalone przed przebiegiem; wynik < 95% = decyzja
   właściciela, bez dalszego strojenia).
 - **Koszt LLM:** `llm-eval` łącznie 5,4162 USD (11 przebiegów), ze stagingiem najwyżej
