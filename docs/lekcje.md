@@ -995,3 +995,15 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   konkretne zdanie nie dowodzi poprawy; przed płatnym przebiegiem zapisujemy nowy zbiór
   kontrolny i sposób odczytania wyniku, a każde zdanie zbioru sprawdzamy na atrapie
   z walidacją platformy.
+- 11.12.2026, poprawki interfejsu (czat): przebieg `llm-eval` 48699906129 zapłacił 0,2276 USD
+  za połowę wyniku, bo po trzech odrzuceniach dostawcy (HTTP 4xx) wyłącznik obwodu otworzył
+  się na stałe: `MemoryGuard` w ewaluacji miał zatrzymany zegar (`now = 0`), więc
+  `OPEN_S` nigdy nie mijało, a raport nie pokazywał treści błędów dostawcy, tylko powód
+  `breaker` → atrapa strażnika w kodzie produkcyjnym (ewaluacja to kod produkcyjny dla
+  kosztu) dostaje prawdziwy zegar, a raport płatnego przebiegu wypisuje błędy dostawcy
+  (PR #288, `EvalGuard`, `ErrorCountingProvider`).
+- 11.12.2026, poprawki interfejsu (czat): równoległy PR (#285) zajął numer (39) w ADR-0009
+  „Zmiany”, więc czat przeszedł na (40); zamiana numeru objęła tylko przeszukane katalogi
+  (`docs/`, `services/`), a trzy odnośniki „(39)” zostały w `.github/workflows/llm-eval.yml`,
+  `Makefile` i `scripts/web_ai_fixtures.py` (poprawione w #288) → po zmianie numeru
+  decyzji szukamy starego odnośnika w całym repo (`git grep`), nie w wybranych katalogach.

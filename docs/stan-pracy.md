@@ -24,29 +24,38 @@ Fala poprawek po przeglądzie właściciela `app.goatcash.app` (10 punktów, ety
 gałęzie `claude/ux-<opis>`; autonomia: decyzja właściciela 10.12.2026). Zasada: najpierw
 prosty język, potem szczegóły (`docs/frontend-kinowy/spojnosc.md`, zasada 12).
 
-- **PR-A `claude/ux-czat` (punkt 10, czat):** w toku (zakres 20 par + rynek + platforma +
-  edukacja, zbiór 60 pytań, UI odmowy). Recenzja (`docs/recenzje/rozszerzenie-recenzja-czat-
-  zakres.md`): 13 ustaleń poprawionych, ponowna recenzja znalazła 2 blokujące regresje (N1:
-  reguła „brak przewagi”, N2: cięcie zmienia sens). Decyzja asystenta: cięcie zdań tylko
-  w trybie danych, tylko dla liczby spoza danych i pytania bez liczb; wiedza ogólna bez cięcia.
-  Po poprawkach: sprawdzenie prób recenzenta, PR, jeden przebieg `llm-eval`.
+- **PR-A `claude/ux-czat` (punkt 10, czat), PR #287:** zakres 20 par + rynek + platforma +
+  wiedza ogólna, walidacja zdaniami, zbiór 60 pytań (`chat_v2`), UI odmowy, prompt czatu v5,
+  kategoryczna prognoza kierunku zawsze naruszeniem; ADR-0009 „Zmiany” (40) (numer (39) zajął
+  równoległy #285). Recenzja `docs/recenzje/rozszerzenie-recenzja-czat-zakres.md` (13 ustaleń,
+  ponowna recenzja N1–N5, sondy p1–p9). **Scalony 11.12.2026 (`feaab3f`)**; CI na `main`
+  48699864575 i `deploy-staging` 48699864481 zielone.
 - **PR-B `claude/ux-interfejs` (punkty 1–9), PR #281:** strona główna `/`, Przegląd rynku
   pod `/rynek`, koza z logo na szczycie, falowanie grani, paralaksa, przejście przez widok
   mapy, podsumowanie rynku i słupki „Zmiana ceny w ostatnich 24 h”, wykresy na całą
   szerokość, „Co może stać się z ceną w 24 h”, SHAP w punktach procentowych, lina agentów
   bez nachodzenia, Laboratorium strategii i Trafność modeli prostym językiem, komunikaty
-  oceny z API v2. **Scalony 11.12.2026 (`9b36bf3`)** po dwóch poprawkach CI: `tokens.css`
-  z generatora i test wdrożenia (G3) sprawdzający `/` i `/rynek`.
-- **PR-C `claude/ux-perspektywa`:** perspektywa 24 h liczona w API
-  (`GET /v1/assets/{id}/outlook`, decyzja D5; wcześniej w przeglądarce), atrapa i kontrola
-  atrap, test e2e „liczby perspektywy = API”, lina w celu bramki G12p3, `metody.md` 6b i 8,
-  roadmapa (sekcja „Poprawki interfejsu 10.12.2026”), `testy.md` G12p3 (dopisane kryteria),
-  `docs/praca/gui/` (zrzuty widoków odświeżone), lekcje. Po scaleniu: dowody bramek
-  G12p3/G12p/G12p2 (osobny mały PR), zrzuty ze stagingu.
-- **Koszt LLM:** łącznie ok. 4,69 USD z 10 USD (zapas 1 USD), stan na 10.12.2026 po #280;
-  po przebiegu 48684237432 (11.12, generator v3) najwyżej ok. 5,43 USD, bez przebiegu
-  48699906129 (czat v5, w toku przy scalaniu #286).
-- **Wznowienie po limicie:** ta sekcja; gałęzie `claude/ux-*` na `origin`.
+  oceny z API v2. **Scalony 11.12.2026 (`9b36bf3`)**.
+- **PR-C `claude/ux-perspektywa`, PR #283:** perspektywa 24 h liczona w API
+  (`GET /v1/assets/{id}/outlook`, decyzja D5), `metody.md` 6b i 8, kryteria G12p3.
+  **Scalony 11.12.2026 (`b72f5d2`)**.
+- **PR #288 `claude/ux-dowody`:** `llm-eval` z prawdziwym zegarem wyłącznika i listą błędów
+  dostawcy, odnośniki „(39)” → „(40)” poza `docs/`. **Scalony 11.12.2026 (`7888a6b`)**.
+- **Dowody:** G12p3, G12p i G12p2 ponownie zaliczone na `main` `feaab3f` (CI 48699864575,
+  `*.passed.json`); zrzuty ze stagingu 1440/2560/390 i klatki przejścia:
+  `docs/praca/gui/staging-2026-12-11/`.
+- **G10p (czat v5 na prawdziwym modelu): ⚠️ brak wyniku.** `llm-eval` 48699906129
+  (0,2276 USD) i 48722235725 (0,0216 USD): dostawca odrzuca każde żądanie (HTTP 400) od
+  ok. 02:46 UTC 11.12; na stagingu Narrator i Adwokat od 03:05 UTC piszą tylko szablonami.
+  Podejrzenie: saldo albo limit wydatków konta dostawcy (niesprawdzone; konsola dostawcy
+  należy do właściciela). Szczegóły: `docs/gates/G10p.md`, sekcja „Po czacie v5”.
+  **Czeka na właściciela:** sprawdzenie Billing / Limits w konsoli dostawcy; potem jeden
+  przebieg `llm-eval` na `main`.
+- **Koszt LLM:** `llm-eval` łącznie 4,4836 USD (10 przebiegów), ze stagingiem najwyżej
+  ok. 5,68 USD z limitu 10 USD (zapas 1 USD).
+- **Niezrobione / do decyzji:** 60 kl./s niemierzalne bez GPU (SwiftShader 16,4 / 12,9 kl./s);
+  Safari i Firefox nietestowane; na telefonie (390 px) między granią a tytułem zostaje
+  ok. 100–150 px pustego tła; komunikaty oceny v2 widać po najbliższej godzinnej fuzji.
 
 ## Czat bez odpowiedzi na staging (zgłoszenie właściciela 10.12.2026)
 

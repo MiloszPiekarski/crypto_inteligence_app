@@ -693,6 +693,14 @@ właściciel doda klucz.
     i nagrane odpowiedzi Narratora, Adwokata i generatora takich form nie zawierały (skan
     wzorca; trafienia tylko w celowo złych zdaniach testów), więc nagrania bez zmian. Prompt
     czatu v5, zasada 8: kierunek tylko jako werdykt i szansa z danych.
+    **Wynik na prawdziwym modelu (11.12.2026): brak.** Przebieg `llm-eval` 48699906129
+    (`main` `feaab3f`, 0,2276 USD): po ok. 120 tekstach Narratora i Adwokata (0 naruszeń)
+    dostawca zaczął odrzucać żądania (HTTP 4xx), a wyłącznik obwodu w ewaluacji nie zamykał
+    się (zatrzymany zegar; poprawka w #288). Przebieg 48722235725 (`main` `7888a6b`,
+    0,0216 USD): każde żądanie odrzucone z HTTP 400 (9 razy, także po dwóch odczekaniach
+    `OPEN_S`), 0 tekstów modelu w każdej roli. Kod czatu v5 ma tylko dowody offline (cele
+    G10p w CI); kolejny przebieg po wyjaśnieniu przez właściciela stanu konta dostawcy
+    (`docs/gates/G10p.md`, sekcja „Po czacie v5”).
 
 ## Rozważane alternatywy
 
