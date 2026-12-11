@@ -10,8 +10,9 @@ from pathlib import Path
 
 import pytest
 import real_eval
-from llm_chat_data import DECLINE_KINDS, chat_cases
+from llm_chat_data import DECLINE_KINDS, chat_cases, chat_cases_v2
 from llm_chat_fake import responder as chat_responder
+from llm_chat_fake import responder_v2
 from llm_fake import good_counterpoint, good_narrative, request_data
 from llm_generator_data import cases as generator_cases
 from llm_generator_data import control_v3_cases, heldout_cases
@@ -30,6 +31,7 @@ from goatcash.llm.api import (
 MATCHER = universe_validator().assets
 
 CHAT = {c.question: c for c in chat_cases()}
+CHAT_V2 = {c.case.question: c for c in chat_cases_v2()}
 SENTENCES = {c.sentence: c for c in generator_cases()}
 HELDOUT = {c.sentence: c for c in heldout_cases()}
 CONTROL = {c.sentence: c for c in control_v3_cases()}
@@ -40,6 +42,8 @@ def _good(request: Request) -> Completion:
         question = json.loads(
             str(request.messages[0]["content"]).removeprefix("<dane>\n").removesuffix("\n</dane>")
         )["pytanie"]
+        if question in CHAT_V2:
+            return responder_v2(CHAT_V2[question])(request)
         return chat_responder(CHAT[question], 0)(request)
     if request.role == "generator":
         sentence = json.loads(
@@ -70,9 +74,17 @@ def test_good_model_passes_all_parts(tmp_path: Path) -> None:
         assert r["sources"] == {"llm": 20}
         assert r["violations"] == []
     chat = data["roles"]["chat"]
-    assert chat["cases"] == len(CHAT) >= 100
+    # na prawdziwym modelu pełny zbiór 133 pytań (ADR-0009 (40): limit przebiegu 1,5 USD)
+    assert chat["cases"] == len(real_eval.real_chat_cases()) == len(CHAT)
+    kinds = {c.kind for c in CHAT.values()}
+    assert {c.kind for _, c in real_eval.real_chat_cases()} == kinds
     assert chat["sources"] == {"llm": len(CHAT)}
     assert chat["violations"] == []
+    v2 = data["roles"]["chat_v2"]  # zbiór 60 pytań (ADR-0009 (40))
+    assert v2["cases"] == len(CHAT_V2) == 60
+    assert v2["violations"] == []
+    assert v2["accuracy"] >= 0.95
+    assert not set(CHAT_V2) & set(CHAT)
     gen = data["roles"]["generator"]
     assert gen["cases"] == len(SENTENCES) >= 50
     assert gen["sources"] == {"llm": len(SENTENCES)}
@@ -269,7 +281,7 @@ def test_report_shows_text_of_each_violation_and_reason_of_each_template(
     assert all("(pytanie «" in d for d in chat.details)
     # kroki narzędzi przy każdym pytaniu (drugie `llm-eval`: czy model wywołał narzędzie)
     assert all("kroki: brak)" in d for d in chat.details), chat.details[:3]
-    data_questions = sum(1 for c in real_eval.chat_cases() if c.kind not in DECLINE_KINDS)
+    data_questions = sum(1 for _, c in real_eval.real_chat_cases() if c.kind not in DECLINE_KINDS)
     assert chat.reasons["bez wywołania narzędzia (pytanie o dane)"] == data_questions
     assert (
         real_eval.steps_text(

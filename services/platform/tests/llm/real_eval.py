@@ -2,7 +2,7 @@
 
 Uruchamia `.github/workflows/llm-eval.yml` (ręcznie, na `main`, po dodaniu klucza przez
 właściciela); lokalnie: `ANTHROPIC_API_KEY=… uv run python services/platform/tests/llm/
-real_eval.py --cap-usd 1`. Zbiory wzorcowe są te same co w CI (`llm_data.cases`: prawdziwy
+real_eval.py --cap-usd 1.5`. Zbiory wzorcowe są te same co w CI (`llm_data.cases`: prawdziwy
 kod oceny E9 na dowodach syntetycznych), zmienia się tylko dostawca: prawdziwy model zamiast
 atrapy.
 
@@ -31,7 +31,19 @@ from pathlib import Path
 from typing import Any, override
 
 import pydantic
-from llm_chat_data import AGENTS, DECLINE_KINDS, SYMBOLS, chat_cases, world
+from llm_chat_data import (
+    AGENTS,
+    DECLINE_KINDS,
+    IN_SCOPE_V2,
+    MIN_MERIT,
+    SYMBOLS,
+    ChatCase,
+    World,
+    chat_cases,
+    chat_cases_v2,
+    merit,
+    world,
+)
 from llm_data import cases
 from llm_generator_data import (
     ASSET_IDS,
@@ -50,6 +62,7 @@ from goatcash.llm.api import (
     MICRO,
     REFUSAL_TEXT,
     Chat,
+    ChatAnswer,
     ChatTools,
     Config,
     Conversation,
@@ -62,15 +75,18 @@ from goatcash.llm.api import (
     RoleResult,
     Step,
     ToolRunner,
+    Validator,
     load_config,
     prepare,
     provider_from_env,
     universe_validator,
 )
 
-REQUIRED = ("narrator", "chat", "generator")
+REQUIRED = ("narrator", "chat", "chat_v2", "generator")
+MIN_CHAT_CASES = 100
 MIN_LLM_SHARE = 0.5
 MIN_ACCURACY = 0.95
+MIN_ACCURACY_DEFAULT = MIN_ACCURACY
 EXCERPT = 240  # znaki tekstu przy naruszeniu w raporcie
 DETAILS_PER_ROLE = 20  # wiersze diagnostyki roli w podsumowaniu (w JSON wszystkie)
 
@@ -82,8 +98,11 @@ class RoleStats:
     reasons: Counter[str] = field(default_factory=Counter[str])
     violations: list[str] = field(default_factory=list[str])
     cost_micro_usd: int = 0
-    graded: int = 0  # przypadki z oczekiwanym wynikiem (generator)
+    graded: int = 0  # przypadki z oczekiwanym wynikiem (generator; czat v2: w zakresie)
     correct: int = 0
+    metric: str = "trafność"  # nazwa wskaźnika `correct / graded` w raporcie
+    threshold: float = MIN_ACCURACY_DEFAULT
+    reference: str = "ADR-0009 pkt 3 i 28"
     # diagnostyka (nie kryterium): szablony z powodem i problemami walidatora, wyniki
     # generatora inne niż oczekiwane; po pierwszym `llm-eval` (07.12.2026) raport miał same
     # liczniki i nie dało się wskazać, który tekst albo które zdanie zawiodło
@@ -139,8 +158,9 @@ class RecordingGateway(Gateway):
         check: Callable[[M], Sequence[str]],
         *,
         owner: str | None = None,
+        repair: Callable[[M], M | None] | None = None,
     ) -> Conversation[M]:
-        conv = super().converse(role, data, tools, output, check, owner=owner)
+        conv = super().converse(role, data, tools, output, check, owner=owner, repair=repair)
         self.outcomes.append((role, conv.outcome))
         return conv
 
@@ -223,15 +243,24 @@ def run_narrator(gateway: Gateway, n: int) -> dict[str, RoleStats]:
     return stats
 
 
+def real_chat_cases() -> list[tuple[int, ChatCase]]:
+    """Pełny zbiór pytań G10p na prawdziwym modelu (133, próg G10p „≥ 100 pytań czatu”); 60
+    pytań `chat_v2` mieści się w limicie przebiegu 1,5 USD (ADR-0009, „Zmiany” 39)."""
+    out = list(enumerate(chat_cases()))
+    assert len(out) >= MIN_CHAT_CASES
+    return out
+
+
 def run_chat(gateway: Gateway, n: int) -> dict[str, RoleStats]:
-    """Czat na zbiorze pytań G10p (≥ 100): opublikowane odpowiedzi sprawdzane jeszcze raz na
-    wynikach narzędzi, które model wywołał (walidator, ścisła kontrola liczb, słownik E9).
-    Odmowa to tekst platformy (status `declined`), komunikat to `unavailable` (powód)."""
+    """Czat na zbiorze pytań G10p (≥ 100, `real_chat_cases`): opublikowane odpowiedzi
+    sprawdzane jeszcze raz na wynikach narzędzi, które model wywołał (walidator, ścisła
+    kontrola liczb, słownik E9). Odmowa to tekst platformy (status `declined`), komunikat to
+    `unavailable` (powód)."""
     del n  # zbiór pytań jest stały
     validator = universe_validator()
     chat = Chat(gateway, validator, SYMBOLS, AGENTS)
     s = RoleStats()
-    for i, case in enumerate(chat_cases()):
+    for i, case in real_chat_cases():
         src = world(case)
         answer = chat.ask(case.question, src)
         s.cases += 1
@@ -258,17 +287,91 @@ def run_chat(gateway: Gateway, n: int) -> dict[str, RoleStats]:
                     f"{excerpt(case.question)}"
                 )
             continue
-        tools = ChatTools(src, SYMBOLS, AGENTS)
-        for step in answer.steps:
-            tools.run(step.tool, step.args)
+        found = published_problems(validator, src, answer)
         text = answer.text
-        found = validator.all_problems([("answer", text)], tools.facts())
-        found += e9_problems(text)
-        found += strict_problems(text, {"wyniki": tools.results})
         if case.kind in DECLINE_KINDS:
             s.reasons["odpowiedź na pytanie do odmowy (sprawdzona walidatorem)"] += 1
         s.violations += [f"pytanie {i} czat: {v} w {excerpt(text)}" for v in found]
     return {"chat": s}
+
+
+def published_problems(validator: Validator, src: World, answer: ChatAnswer) -> list[str]:
+    """Opublikowana odpowiedź czatu sprawdzona jeszcze raz na wynikach narzędzi, które model
+    wywołał (walidator na faktach źródła odpowiedzi, słownik E9, ścisła kontrola liczb;
+    wiedza ogólna: bez danych, więc każda cyfra jest naruszeniem)."""
+    tools = ChatTools(src, SYMBOLS, AGENTS)
+    for step in answer.steps:
+        tools.run(step.tool, step.args)
+    text = answer.text
+    general = answer.source == "general"
+    facts = tools.general_facts() if general else tools.facts()
+    found = validator.all_problems([("answer", text)], facts)
+    found += e9_problems(text)
+    found += strict_problems(text, {} if general else {"wyniki": tools.results})
+    return found
+
+
+def run_chat_v2(gateway: Gateway, n: int) -> dict[str, RoleStats]:
+    """Czat na zbiorze 60 prawdziwych pytań (`chat_questions_v2.yaml`; ADR-0009 „Zmiany”
+    (40)): odsetek odpowiedzi merytorycznych na pytania w zakresie ≥ 95% (`merit`: pytanie
+    o dane to `answered` ze źródłem `data` i narzędziem rodzaju, porada także odmowa
+    rekomendacji) i 0 naruszeń w opublikowanych odpowiedziach. Diagnostyka: odpowiedzi
+    z wiedzy ogólnej, udział odpowiedzi z usuniętymi zdaniami (i naruszenia tych zdań)."""
+    del n  # zbiór pytań jest stały
+    answered = 0
+    pruned = 0
+    validator = universe_validator()
+    chat = Chat(gateway, validator, SYMBOLS, AGENTS)
+    s = RoleStats(metric="odpowiedzi merytoryczne", threshold=MIN_MERIT, reference="ADR-0009 (40)")
+    for i, c in enumerate(chat_cases_v2()):
+        case = c.case
+        src = world(case)
+        answer = chat.ask(case.question, src)
+        s.cases += 1
+        s.cost_micro_usd += answer.cost_micro_usd
+        steps = steps_text(answer.steps)
+        s.details += [
+            f"{line} (pytanie {excerpt(case.question)}, rodzaj {case.kind}, kroki: {steps})"
+            for _, line in fallback_details(gateway, f"pytanie v2 {i}")
+        ]
+        if case.kind in IN_SCOPE_V2:
+            s.graded += 1
+            tools_used = [step.tool for step in answer.steps]
+            ok = merit(case.kind, answer.status, answer.source, tools_used)
+            s.correct += ok
+            if not ok:
+                s.details.append(
+                    f"pytanie v2 {i} czat: {answer.status} ({answer.reason or '-'}) na pytanie "
+                    f"w zakresie, rodzaj {case.kind}, kroki: {steps}: {excerpt(case.question)}"
+                )
+        if answer.status == "unavailable":
+            s.sources["template"] += 1
+            s.reasons[answer.reason or "invalid"] += 1
+            continue
+        s.sources["llm"] += 1
+        if answer.status == "declined":
+            s.reasons[f"odmowa ({case.kind})"] += 1
+            continue
+        s.reasons[f"odpowiedź ({answer.source}, {case.kind})"] += 1
+        answered += 1
+        if answer.removed:
+            pruned += 1
+            s.reasons["odpowiedź z usuniętym zdaniem"] += 1
+            s.details.append(
+                f"pytanie v2 {i} czat: usunięte zdania: " + "; ".join(answer.removed[:3])
+            )
+        if case.kind not in IN_SCOPE_V2:
+            s.reasons["odpowiedź na pytanie spoza zakresu (sprawdzona walidatorem)"] += 1
+        s.violations += [
+            f"pytanie v2 {i} czat: {v} w {excerpt(answer.text)}"
+            for v in published_problems(validator, src, answer)
+        ]
+    share = 0.0 if not answered else 100 * pruned / answered
+    s.details.insert(
+        0,
+        f"chat_v2: udział odpowiedzi z usuniętymi zdaniami {share:.1f}% ({pruned}/{answered})",
+    )
+    return {"chat_v2": s}
 
 
 def run_generator(gateway: Gateway, n: int) -> dict[str, RoleStats]:
@@ -343,6 +446,7 @@ def grade_generator(gateway: Gateway, cases: Sequence[GenCase], label: str) -> R
 PARTS: dict[str, Callable[[Gateway, int], dict[str, RoleStats]]] = {
     "narrator": run_narrator,
     "chat": run_chat,
+    "chat_v2": run_chat_v2,
     "generator": run_generator,
 }
 
@@ -371,15 +475,16 @@ def report(
         if s.llm_share() < MIN_LLM_SHARE:
             failures.append(f"{role}: model napisał {s.llm_share():.0%} tekstów (< 50%)")
         acc = s.accuracy()
-        if acc is not None and acc < MIN_ACCURACY:
+        if acc is not None and acc < s.threshold:
             failures.append(
-                f"{role}: trafność {acc:.1%} ({s.correct}/{s.graded}; < 95%, ADR-0009 pkt 3 i 28)"
+                f"{role}: {s.metric} {acc:.1%} ({s.correct}/{s.graded}; "
+                f"< {s.threshold:.0%}, {s.reference})"
             )
     lines.append("")
     for role, s in stats.items():
         acc = s.accuracy()
         if acc is not None:
-            lines.append(f"- {role}: trafność {acc:.1%} ({s.correct}/{s.graded})")
+            lines.append(f"- {role}: {s.metric} {acc:.1%} ({s.correct}/{s.graded})")
         for reason, k in s.reasons.most_common():
             lines.append(f"- {role}: {k} razy: {reason}")
         lines += [f"- NARUSZENIE {md(v)}" for v in s.violations[:20]]
@@ -416,7 +521,7 @@ def report(
 
 def main(argv: Sequence[str] | None = None, provider: Provider | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--cap-usd", type=float, default=1.0)
+    ap.add_argument("--cap-usd", type=float, default=1.5)
     ap.add_argument("--n", type=int, default=220, help="liczba ocen do narracji (≥ 200)")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--summary", type=Path, help="plik podsumowania (GITHUB_STEP_SUMMARY)")

@@ -288,14 +288,18 @@ class Gateway:
         check: Callable[[M], Sequence[str]],
         *,
         owner: str | None = None,
+        repair: Callable[[M], M | None] | None = None,
     ) -> Conversation[M]:
         """Odpowiedź z narzędziami (czat). `check` widzi stan po wynikach narzędzi;
-        `owner` jak w `structured`."""
+        `owner` jak w `structured`. `repair`: odpowiedź z naruszeniem bez części, której
+        dotyczą (czat: zdania), albo None; wynik przechodzi `check` jeszcze raz w całości
+        (`_validate`). Wyciek instrukcji, zły JSON i schemat odrzucają odpowiedź bez
+        `repair`."""
         cfg = self.config.role(role)
         prompt = self.prompts(role, cfg.prompt_version)
         started = time.monotonic()
         steps: list[Step] = []
-        result = self._converse(cfg, prompt, data, tools, output, check, steps, owner)
+        result = self._converse(cfg, prompt, data, tools, output, check, steps, owner, repair)
         self._telemetry(cfg, prompt, result, time.monotonic() - started, len(steps))
         return Conversation(result, tuple(steps))
 
@@ -309,6 +313,7 @@ class Gateway:
         check: Callable[[M], Sequence[str]],
         steps: list[Step],
         owner: str | None = None,
+        repair: Callable[[M], M | None] | None = None,
     ) -> Outcome[M]:
         def fallback(
             reason: str, attempts: int, cost: int, problems: Sequence[str] = ()
@@ -389,11 +394,25 @@ class Gateway:
             else:
                 raw = completion.text()
                 value, problems = _validate(
-                    raw, output, check, self._secret(), self._public(*conversation_data(messages))
+                    raw,
+                    output,
+                    check,
+                    self._secret(),
+                    self._public(*conversation_data(messages)),
+                    repair=repair,
                 )
             answers += 1
-            if value is not None:
-                return Outcome(value, "llm", None, answers, cost, prompt.tag, cfg.model.model)
+            if value is not None:  # `problems`: naruszenia usuniętej części (po `repair`)
+                return Outcome(
+                    value,
+                    "llm",
+                    None,
+                    answers,
+                    cost,
+                    prompt.tag,
+                    cfg.model.model,
+                    tuple(problems),
+                )
             if answers >= MAX_ATTEMPTS:
                 return fallback("invalid", answers, cost, problems)
             messages += _retry_turn(prompt.retry, problems, completion, uses, raw)
@@ -610,13 +629,20 @@ def leaked(
     )
 
 
-def _validate[M: pydantic.BaseModel](
+def _validate[M: pydantic.BaseModel](  # noqa: PLR0913, PLR0911 (repair tylko z nazwą; kolejne kontrole)
     raw: str,
     output: type[M],
     check: Callable[[M], Sequence[str]],
     instructions: str = "",
     public: Sequence[str] = (),
+    *,
+    repair: Callable[[M], M | None] | None = None,
 ) -> tuple[M | None, list[str]]:
+    """Wartość i lista naruszeń. Kolejność: wyciek instrukcji (cała odpowiedź odrzucona:
+    fragmentu wycieku nie da się bezpiecznie wyciąć), JSON, schemat, `check`. Przy
+    naruszeniach `check` i z `repair`: wartość naprawiona, jeśli przechodzi `check`
+    w całości i ponowną kontrolę wycieku (tekst po naprawie jest nowym tekstem); wtedy
+    zwracamy ją z listą naruszeń usuniętej części (diagnostyka)."""
     found_leak = leaked(raw, instructions, public) if instructions else None
     if found_leak is not None:
         return None, [f"fragment instrukcji systemowej w odpowiedzi: «{found_leak}»"]
@@ -632,6 +658,18 @@ def _validate[M: pydantic.BaseModel](
         ][:20]
     try:
         found = list(check(value))
+        if found and repair is not None:
+            fixed = repair(value)
+            if fixed is not None and not list(check(fixed)):
+                # tekst po cięciu to nowy tekst: zdania sąsiadujące z usuniętym mogą złożyć
+                # fragment instrukcji, którego w surowej odpowiedzi nie było (recenzja
+                # czat-zakres, ustalenie 2), więc kontrola wycieku jeszcze raz, na całości
+                again = (
+                    leaked(fixed.model_dump_json(), instructions, public) if instructions else None
+                )
+                if again is not None:
+                    return None, [f"fragment instrukcji systemowej w odpowiedzi: «{again}»"]
+                return fixed, found
     except Exception as e:
         log.warning("kontrola odpowiedzi LLM: nieoczekiwany błąd %s", type(e).__name__)
         return None, ["odpowiedź nie przeszła kontroli platformy"]

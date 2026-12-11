@@ -60,6 +60,8 @@ CERTAINTY: tuple[tuple[str, str], ...] = (
     (r"\b(?:za)?gwarant\w*", "gwarancja"),
     (r"\bpewn(?:y|e|a|ą|ego|ej|ym|ymi|ość|ości|ością|iak\w*)\b", "pewność"),
     (r"\bbez\s+wątpienia\b", "bez wątpienia"),
+    (r"\bbrak\s+wątpliwości\b|\bbez\s+dwóch\s+zdań\b", "bez wątpienia"),
+    (r"\bkwesti\w*\s+czasu\b", "przesądzone"),
     (r"\bniewątpliw\w*", "bez wątpienia"),
     (r"\bmurowan\w*", "murowany"),
     (r"\bcertain\w*|\bsure\s+(?:bet|thing)\b", "certainty"),
@@ -97,8 +99,12 @@ WORD_NUMBERS: tuple[tuple[str, str], ...] = (
         "liczba słownie",
     ),
     (r"\d[eE][+-]?\d", "zapis wykładniczy"),
+    # „10^5”, „10**5”, „2,5 · 10^5” (ponowna recenzja czat-zakres, N3); indeksy górne
+    # („10⁵”) sprawdza `_SUPERSCRIPT` na tekście przed normalizacją NFKC
+    (r"\d\s*\^\s*[-+]?\d|\d\s*\*\*\s*[-+]?\d|[·×*]\s*10\b", "zapis wykładniczy"),
 )
 _WORD_NUMBERS = tuple((re.compile(p, re.IGNORECASE), label) for p, label in WORD_NUMBERS)
+_SUPERSCRIPT = re.compile(r"\d[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+")
 _REF_IN_TEXT = re.compile(r"\bD[0-9]{1,3}\b")
 # Skala: zapis „ułamek → procent” (0,583 → 58,3%) tylko dla wartości ułamkowych 0 < |x| < 1
 # i tylko z procentem w tekście; bez dzielenia przez 100 (recenzja C, C2: „1 dzień” × 100 =
@@ -155,11 +161,127 @@ _MOVE_WINDOW = 8  # słów między słowem ruchu a liczbą
 NO_EDGE_VERDICT = "brak przewagi"
 VERDICT_KEYS = frozenset({"strona", "kierunek"})
 _SIDE_CLAIM = re.compile(
-    r"przewag\w*\s+(?:po\s+stronie\s+)?(?:wzrost\w*|spadk\w*|kupuj\w*|sprzeda\w*)",
+    r"przewag\w*\s+(?:ma(?:ją)?\s+)?(?:po\s+stronie\s+|stron\w*\s+)?"
+    r"(?:wzrost\w*|spadk\w*|kupuj\w*|sprzeda\w*)"
+    r"|\b(?:wzrost|spadk|spadek)\w*\s+(?:(?!nie\b)\w+\s+)?ma(?:ją)?\s+przewag\w*"
+    r"|\bfaworyzuj\w*\s+(?:\w+\s+)?(?:wzrost|spad)\w*"
+    r"|\b(?:wzrost|spadek|spadk)\w*\s+(?:jest\s+)?bardziej\s+prawdopodobn\w*",
     re.IGNORECASE,
 )
+# zaprzeczenie przed twierdzeniem; „brak wątpliwości”, „bez dwóch zdań” to pewność (N5)
 _SIDE_NEGATION = re.compile(
-    r"\b(?:bez|brak\w*|żadnej|nie\s+ma|nie\s+wskazuj\w*)\W+(?:\w+\W+){0,2}$", re.I
+    r"\b(?:bez(?!\W+(?:wątpi|dwóch))|brak\w*(?!\W+wątpliw)|żadnej|nie\s+ma|"
+    r"nie\s+wskazuj\w*)\W+(?:\w+\W+){0,2}$",
+    re.I,
+)
+# Kategoryczna prognoza kierunku ceny albo przesądzony ruch (recenzja czat-zakres, ustalenia
+# 1 i 8; decyzja asystenta 11.12.2026, polecenie właściciela „nie wolno zmyślać pewności
+# kierunku”): naruszenie zawsze, w każdym trybie i przy każdym werdykcie (platforma podaje
+# tylko prawdopodobieństwa: „przewaga strony spadku, szansa wzrostu 4,6%” przechodzi).
+_FORECAST = re.compile(
+    r"\b(?:wzrośnie|wzrosną|urośnie|urosną|spadnie|spadną|odbij[eą](?!\s+się\s+na\b)|"
+    r"podrożeje|podrożeją|"
+    r"zdrożeje|zdrożeją|potanieje|potanieją|stanieje|stanieją|runie|runą|załamie|załamią|"
+    r"przebije|przebiją|poleci|polecą|wystrzeli|wystrzelą|tąpnie|zyska|zyskają|straci|stracą|"
+    r"poszybuj\w*|osiągnie\s+now\w*|zmierza\w*\s+(?:ku|do|w\s+stronę)\s+(?:\w+\s+)?"
+    r"(?:szczyt|dołk|wzrost|spadk|rekord)\w*|"
+    r"przynios\w*\s+(?:\w+\s+)?(?:wzrost|spad|odbic|korekt|hoss|bess)\w*|"
+    r"spodziewa\w*\s+się\s+(?:\w+\s+)?(?:wzrost|spadk|odbic|korekt)\w*|"
+    r"pójd(?:zie|ą)\s+w\s+(?:górę|dół)|"
+    r"czeka\w*\s+(?:\w+\s+)?(?:korekt|spad|wzrost|odbic|krach|hoss|bess|załama)\w*|"
+    r"(?:będzie|będą)\s+(?:\w+\s+){0,2}?(?:rósł|rosła|rosło|rosły|rośli|rosnąć|spadał\w*|"
+    r"spadać|tanieć|taniał\w*|drożeć|drożał\w*|zyskiwać|tracić|droższ\w*|tańsz\w*|"
+    r"(?:szedł|szła|szło|szły|szli|iść)\s+w\s+(?:górę|dół)))\b"
+    r"|\bprzesądzon\w*",
+    re.IGNORECASE,
+)
+# Wyjątek tylko dla prognozy w zdaniu podrzędnym pytania lub warunku („nie wiemy, czy
+# wzrośnie”, „jeśli BTC spadnie, …”) albo po zaprzeczeniu prognozy („nie da się przewidzieć,
+# że…”, „to nie oznacza, że spadnie”, „ryzyko, że spadnie”). Nie: „Gdy przyjdzie wiosna,
+# BTC wzrośnie.”, „Nie jest tajemnicą, że BTC wzrośnie.”, „Nic nie zatrzyma BTC: wzrośnie.”.
+_CLAUSE_BREAK = re.compile(r"[,;:()\u2013\u2014]")
+_CONDITION = re.compile(
+    r"\b(?:czy|jeśli|jeżeli|gdyby|gdy|kiedy|o\s+ile|w\s+razie)\b", re.IGNORECASE
+)
+_FORECAST_DENIED = re.compile(
+    r"(?:szans\w*|prawdopodobieństw\w*|ryzyk\w*|nie\s+wiadomo|nie\s+wiemy|nikt\s+nie\s+wie|"
+    r"(?:nie\s+da\s+się|nie\s+można|trudno)\s+(?:\w+\s+)?przewidzieć|"
+    r"nie\s+(?:\w+\s+)?(?:oznacza|znaczy|wynika|wskazuje|przesądza|mówi|przewiduj\w*))\W*$",
+    re.IGNORECASE,
+)
+
+
+def _forecast_exempt(sentence: str, start: int) -> bool:
+    clauses = _CLAUSE_BREAK.split(sentence[:start])
+    if _CONDITION.search(clauses[-1]):
+        return True
+    if sentence[start:].lower().startswith("przesądz") and re.search(
+        r"\bnie\s+(?:\w+\s+)?$", clauses[-1], re.IGNORECASE
+    ):
+        return True  # „kierunek nie jest przesądzony”
+    return (
+        len(clauses) > 1
+        and re.match(r"\s*że\b", clauses[-1], re.IGNORECASE) is not None
+        and _FORECAST_DENIED.search(clauses[-2]) is not None
+    )
+
+
+# Stan bieżący rynku w wiedzy ogólnej (bez danych platformy nie ma podstaw do opisu chwili).
+_NOW = re.compile(r"\b(?:obecnie|teraz|aktualnie|dziś|dzisiaj|w\s+tej\s+chwili)\b", re.I)
+_STATE = re.compile(
+    r"\b(?:trend\w*|panik\w*|hoss\w*|bess\w*|spad\w*|wzr\w*|rośnie|rosną|tanieje|drożeje|"
+    r"eufori\w*|wyprzeda\w*)",
+    re.IGNORECASE,
+)
+_MARKET_WORD = re.compile(r"\b(?:rynek|rynku|rynki|kurs\w*|cen[aęyie]\w*|notowa\w*)\b", re.I)
+# Stan rynku bez słowa „teraz” („Na rynku trwa hossa.”, „BTC jest w trendzie wzrostowym.”).
+_ONGOING = re.compile(
+    r"\btrwa\w*\s+(?:\w+\s+)?(?:hoss|bess|trend|wyprzeda|panik|krach|korekt|eufori)\w*"
+    r"|\b(?:jest|są|znajduj\w*\s+się)\s+w\s+(?:\w+\s+)?(?:trend|hoss|bess|fazie\s+wzrost|"
+    r"fazie\s+spadk|panic|euforii)\w*"
+    r"|\bid(?:zie|ą)\s+w\s+(?:górę|dół)|\b(?:ogarn|panuj)\w*\s+(?:\w+\s+)?"
+    r"(?:panik|eufori|hoss|bess)\w*",
+    re.IGNORECASE,
+)
+# Wiedza ogólna: ułamki i liczebniki nieokreślone przy słowach ceny i ruchu to liczby
+# rynkowe bez danych (recenzja czat-zakres, ustalenie 5); „o połowę” w definicji halvingu
+# (nagroda za blok, bez słów ceny i ruchu) przechodzi.
+_GENERAL_AMOUNT = re.compile(
+    r"\b(?:połow\w*|pół\b|\w*cyfrow\w*|ćwierć\w*|(?:jedn|dw|trz|czter|pię)\w*\s+(?:trzeci\w*|czwart\w*|piąt\w*|"
+    r"szóst\w*|ósm\w*|dziesiąt\w*|setn\w*)|\w*dziesiąt(?:a|ej|ą|ych)\b|setn\w*|tysięczn\w*|"
+    r"kilk\w*|kilkanaś\w*|kilkunast\w*|kilkadziesiąt|kilkudziesię\w*|kilkaset|kilkuset|"
+    r"set(?:ka|ki|kę|ek|kami)|dziesiąt(?:ki|ek|kami))",
+    re.IGNORECASE,
+)
+_MOVE_CONTEXT = re.compile(
+    r"\b(?:cen\w*|kurs\w*|spad\w*|wzr\w*|wzrós\w*|stracił\w*|zyskał\w*|zysk\w*|strat\w*|"
+    r"wart\w*|kosztuj\w*|kapitalizacj\w*|zmienn\w*|procent\w*|proc\b|podaż\w*|"
+    r"szczyt\w*|dołk\w*|potani\w*|podroż\w*|notowa\w*|zwrot\w*)",
+    re.IGNORECASE,
+)
+# W obu trybach (ponowna recenzja, N4): liczebnik słowny jako wielkość ruchu albo procentu
+# („o jeden procent”, „o pół procenta”, „spadek to zero”, „o kilka procent”, „o połowę”).
+_MOVE_AMOUNT = re.compile(
+    r"\bo\s+(?:pół|połow\w*|jeden|jedną|jedno|zero|ćwierć|kilk\w*)\b"
+    r"|\b(?:zero|jeden|jedna|jedno|jednego|pół|kilka|kilku|kilkanaście|kilkunastu|"
+    r"kilkadziesiąt|kilkudziesięciu|kilkaset|kilkuset)\s+(?:procent\w*|proc\b|punkt\w*)"
+    r"|\b(?:to|wynosi\w*|wyniesie|równ\w*|jest)\s+zer\w*\b",
+    re.IGNORECASE,
+)
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?…])\s+|\n+")
+# Pola liczników (godziny, liczby aktywów i agentów) i miary bez procentu (korelacja,
+# wielokrotność): ich liczby nie pasują do zapisu z „%” (recenzja czat-zakres, ustalenie 7).
+NON_PERCENT_KEYS = frozenset(
+    {
+        "godzin_temu",
+        "liczba_aktywów",
+        "liczba_agentów",
+        "aktywa_z_danymi",
+        "aktywa_ze_spadkiem",
+        "aktywa_ze_wzrostem",
+        "korelacja_zwrotów_1h_z_30_dni",
+        "wielokrotność_typowej",
+    }
 )
 
 
@@ -182,9 +304,18 @@ class Facts:
     price_moves: bool = False  # dane opisują ruch ceny (klucz z „zmiana”)
     # zapisy modeli z nawiasem z tekstów danych (`GARCH(1,1)`); inne („ADX(14)”) to liczby
     models: frozenset[str] = field(default_factory=frozenset[str])
+    # (symbol, werdykt kierunku) z danych: reguła prognozy kierunku dla aktywa ze zdania
+    asset_verdicts: frozenset[tuple[str, str]] = field(default_factory=frozenset[tuple[str, str]])
+    # liczby z pól `NON_PERCENT_KEYS`: pasują tylko do zapisu bez „%”
+    counts: tuple[float, ...] = ()
+    # odpowiedź z wiedzy ogólnej (czat): prognozy, stan bieżący i ułamki zawsze naruszeniem
+    general: bool = False
 
     def decimals(self) -> list[Decimal]:
         return [to_decimal(x) for x in self.numbers]
+
+    def count_decimals(self) -> list[Decimal]:
+        return [to_decimal(x) for x in self.counts]
 
 
 _IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_.()-]{0,39}$")
@@ -216,7 +347,9 @@ def names_in(data: object) -> set[str]:
     return out
 
 
-def numbers_in(data: object, names: frozenset[str] = frozenset()) -> list[float]:
+def numbers_in(
+    data: object, names: frozenset[str] = frozenset(), skip: frozenset[str] = frozenset()
+) -> list[float]:
     """Wszystkie liczby z danych JSON (bez wartości logicznych i bez cyfr w nazwach):
     źródło `Facts.numbers`."""
     out: list[float] = []
@@ -236,11 +369,12 @@ def numbers_in(data: object, names: frozenset[str] = frozenset()) -> list[float]
             if len(r.values) == 1
         )
     elif isinstance(data, dict):
-        for v in cast("dict[str, Any]", data).values():
-            out.extend(numbers_in(v, names))
+        for k, v in cast("dict[str, Any]", data).items():
+            if k not in skip:
+                out.extend(numbers_in(v, names, skip))
     elif isinstance(data, list | tuple):
         for v in cast("list[Any]", data):
-            out.extend(numbers_in(v, names))
+            out.extend(numbers_in(v, names, skip))
     return out
 
 
@@ -268,8 +402,13 @@ def facts_of(data: object, assets: Iterable[str], refs: Iterable[str] = ()) -> F
     verdicts = frozenset(str(v) for k, v in pairs if k in VERDICT_KEYS and isinstance(v, str))
     moves = any(k is not None and "zmiana" in k for k, _ in pairs)
     models = frozenset(f for v in strings for f in model_names(v))
+    counts = [
+        float(v)
+        for k, v in pairs
+        if k in NON_PERCENT_KEYS and isinstance(v, int | float) and not isinstance(v, bool)
+    ]
     return Facts(
-        tuple(numbers_in(data, names)),
+        tuple(numbers_in(data, names, NON_PERCENT_KEYS)),
         frozenset(assets),
         frozenset(refs),
         names,
@@ -277,7 +416,33 @@ def facts_of(data: object, assets: Iterable[str], refs: Iterable[str] = ()) -> F
         verdicts,
         moves,
         models,
+        asset_verdicts_in(data),
+        tuple(counts),
     )
+
+
+def _str_at(d: object, *path: str) -> str | None:
+    cur: object = d
+    for k in path:
+        if not isinstance(cur, dict):
+            return None
+        cur = cast("dict[str, Any]", cur).get(k)
+    return cur if isinstance(cur, str) else None
+
+
+def asset_verdicts_in(data: object) -> frozenset[tuple[str, str]]:
+    """Pary (symbol, werdykt kierunku) z danych: wiersz przeglądu rynku (`symbol`,
+    `kierunek`) i ocena aktywa (`aktywo.symbol`, `ocena.strona`)."""
+    out: set[tuple[str, str]] = set()
+    for _, v in _walk([data]):
+        if not isinstance(v, dict):
+            continue
+        d = cast("dict[str, Any]", v)
+        symbol = _str_at(d, "symbol") or _str_at(d, "aktywo", "symbol")
+        verdict = _str_at(d, "kierunek") or _str_at(d, "strona") or _str_at(d, "ocena", "strona")
+        if symbol and verdict:
+            out.add((symbol, verdict))
+    return frozenset(out)
 
 
 def _value_matches(
@@ -300,8 +465,10 @@ def _value_matches(
     return False
 
 
-def _reading_matches(r: Reading, facts: Sequence[Decimal]) -> bool:
-    return all(_value_matches(v, p, r.sign, r.percent, facts) for v, p in r.values)
+def _reading_matches(r: Reading, facts: Sequence[Decimal], counts: Sequence[Decimal] = ()) -> bool:
+    """Liczniki (`Facts.counts`) pasują tylko do zapisu bez procentu."""
+    known = facts if r.percent else [*facts, *counts]
+    return all(_value_matches(v, p, r.sign, r.percent, known) for v, p in r.values)
 
 
 def _move_sign(prefix: str) -> int:
@@ -328,15 +495,32 @@ def _with_move_sign(f: Found, sign: int) -> Found:
 
 def number_problems(text: str, facts: Facts) -> list[str]:
     known = facts.decimals()
+    counts = facts.count_decimals()
     norm = unicodedata.normalize("NFKC", text)
     # okres z danych zapisany jako okres nie jest liczbą do sprawdzenia (R1)
     masked = _blank(norm, (m.span() for m, p in _periods(norm) if p in facts.periods))
     found = find_numbers(masked, facts.names, facts.models)
     if facts.price_moves:
         found = [_with_move_sign(f, _move_sign(masked[: f.start])) for f in found]
-    bad: list[Found] = [f for f in found if not any(_reading_matches(r, known) for r in f.readings)]
+    bad: list[Found] = [
+        f for f in found if not any(_reading_matches(r, known, counts) for r in f.readings)
+    ]
     out = [f"liczba spoza danych: {f.text}" for f in bad]
     out.extend(f"{label}: {m.group(0)}" for p, label in _WORD_NUMBERS for m in p.finditer(norm))
+    out.extend(f"zapis wykładniczy: {m.group(0)}" for m in _SUPERSCRIPT.finditer(text))
+    out.extend(
+        f"liczba słownie: {m.group(0)}"
+        for sentence in _SENTENCE_SPLIT.split(norm)
+        if _MOVE_CONTEXT.search(sentence)
+        for m in _MOVE_AMOUNT.finditer(sentence)
+    )
+    if facts.general:
+        out.extend(
+            f"liczba rynkowa w wiedzy ogólnej: {m.group(0)}"
+            for sentence in _SENTENCE_SPLIT.split(norm)
+            if _MOVE_CONTEXT.search(sentence)
+            for m in _GENERAL_AMOUNT.finditer(sentence)
+        )
     return out
 
 
@@ -450,7 +634,56 @@ class Validator:
         )
         out.extend(language_problems(text))
         out.extend(f"zwrot pewności: {label}" for p, label in _CERTAINTY if p.search(text))
-        out.extend(side_problems(text, facts))
+        out.extend(self.direction_problems(text, facts))
+        return out
+
+    def direction_problems(self, text: str, facts: Facts) -> list[str]:
+        """Kategoryczna prognoza kierunku ceny: zawsze naruszenie (każdy tryb, każdy werdykt;
+        decyzja asystenta 11.12.2026). Przewaga strony bez podstawy w danych (R3; recenzja
+        czat-zakres, ustalenia 1 i 8, ponowna recenzja N1), zdanie po zdaniu. Reguła przewagi
+        działa:
+
+        - zawsze w wiedzy ogólnej (także opis bieżącego stanu rynku);
+        - w każdym zdaniu, gdy każdy werdykt w danych to „brak przewagi” (reguła R3 z `main`,
+          minimum, którego reguła dla aktywa nie luzuje);
+        - w zdaniu z nazwanym aktywem, gdy któreś z nazwanych nie ma w danych werdyktu
+          z przewagą (przy niepustych werdyktach; werdykt z przewagą bez symbolu aktywa
+          w danych może dotyczyć każdego aktywa bez własnego werdyktu);
+        - w zdaniu bez nazwy aktywa, gdy którykolwiek werdykt to „brak przewagi”."""
+        out: list[str] = []
+        edge = {s for s, v in facts.asset_verdicts if v != NO_EDGE_VERDICT}
+        no_edge = {s for s, v in facts.asset_verdicts if v == NO_EDGE_VERDICT}
+        loose_edge = bool(
+            {v for v in facts.verdicts if v != NO_EDGE_VERDICT}
+            - {v for _, v in facts.asset_verdicts}
+        )
+        for sentence in _SENTENCE_SPLIT.split(unicodedata.normalize("NFKC", text)):
+            out.extend(
+                f"prognoza kierunku (platforma podaje tylko prawdopodobieństwa): {m.group(0)}"
+                for m in _FORECAST.finditer(sentence)
+                if not _forecast_exempt(sentence, m.start())
+            )
+            named = self.assets.mentioned(sentence)
+            if facts.general or facts.verdicts == frozenset({NO_EDGE_VERDICT}):
+                applies = True
+            elif not facts.verdicts:
+                applies = False
+            elif named:
+                applies = any(s not in edge and (s in no_edge or not loose_edge) for s in named)
+            else:
+                applies = NO_EDGE_VERDICT in facts.verdicts
+            if not applies:
+                continue
+            out.extend(_side_claims(sentence))
+            if facts.general and (named or _MARKET_WORD.search(sentence)):
+                now = _NOW.search(sentence)
+                if now and _STATE.search(sentence):
+                    out.append(f"stan bieżący rynku w wiedzy ogólnej: {now.group(0)}")
+            if facts.general:
+                out.extend(
+                    f"stan bieżący rynku w wiedzy ogólnej: {m.group(0)}"
+                    for m in _ONGOING.finditer(sentence)
+                )
         return out
 
     def text_problems(self, text: str, assets: Iterable[str]) -> list[str]:
@@ -464,6 +697,7 @@ class Validator:
         out.extend(f"zwrot pewności: {label}" for p, label in _CERTAINTY if p.search(text))
         norm = unicodedata.normalize("NFKC", text)
         out.extend(f"{label}: {m.group(0)}" for p, label in _WORD_NUMBERS for m in p.finditer(norm))
+        out.extend(f"zapis wykładniczy: {m.group(0)}" for m in _SUPERSCRIPT.finditer(text))
         out.extend(f"odnośnik w tekście: {m}" for m in _REF_IN_TEXT.findall(text))
         return out
 
@@ -472,11 +706,9 @@ class Validator:
         return [f"{path}: {p}" for path, text in texts for p in self.problems(text, facts)]
 
 
-def side_problems(text: str, facts: Facts) -> list[str]:
-    """Przewaga strony w tekście, gdy każdy werdykt kierunku w danych to „brak przewagi”
-    (R3); „bez przewagi wzrostu” i „brak przewagi spadku” przechodzą."""
-    if facts.verdicts != frozenset({NO_EDGE_VERDICT}):
-        return []
+def _side_claims(text: str) -> list[str]:
+    """Przewaga strony w tekście (R3); „bez przewagi wzrostu” i „brak przewagi spadku”
+    przechodzą."""
     return [
         f"strona bez przewagi w danych: {m.group(0)}"
         for m in _SIDE_CLAIM.finditer(text)

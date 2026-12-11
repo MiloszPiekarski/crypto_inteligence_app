@@ -5,9 +5,9 @@ Tylko dla zalogowanych (token Bearer), z limitem pytań na użytkownika, IP i si
 ma narzędzia tylko do odczytu nad danymi platformy (`ApiSources`: te same czytniki co
 endpointy przeglądu rynku, oceny i metryk). Do modelu trafia tylko treść pytania i wyniki
 narzędzi: bez identyfikatora, e-maila i nazwy użytkownika; pytanie nie jest zapisywane
-(ADR-0009 pkt 10). Odpowiedź ma status, tekst, odnośniki do dowodów, listę wywołanych
-narzędzi i informację o braku porady; awaria modelu, budżet albo wyłącznik dają status
-`unavailable` z komunikatem, nigdy błąd 500.
+(ADR-0009 pkt 10). Odpowiedź ma status, źródło (dane platformy albo wiedza ogólna), tekst,
+odnośniki do dowodów, listę wywołanych narzędzi i informację o braku porady; awaria
+modelu, budżet albo wyłącznik dają status `unavailable` z komunikatem, nigdy błąd 500.
 
 Proces api: dostawca z `ANTHROPIC_API_KEY`, budżet i wyłącznik w Valkey
 (`GOATCASH_VALKEY_URL`, wspólne z workerem). Bez klucza albo bez Valkey czat odpowiada
@@ -62,9 +62,10 @@ HOUR_MS = 3_600_000
 MAX_ARG = 40  # argumenty kroku w odpowiedzi (z modelu: obcięte)
 NOTE = (
     "Odpowiedź napisał model językowy na podstawie danych platformy zwróconych przez "
-    "narzędzia tylko do odczytu (lista `steps`). Każda liczba i nazwa aktywa w odpowiedzi jest "
-    "sprawdzana z wynikami narzędzi przed pokazaniem; odnośniki prowadzą do dowodów agentów. "
-    "Pytania nie są zapisywane."
+    "narzędzia tylko do odczytu (lista `steps`) albo, przy źródle `general`, z wiedzy ogólnej "
+    "bez żadnych liczb. Każda liczba i nazwa aktywa w odpowiedzi jest sprawdzana z wynikami "
+    "narzędzi przed pokazaniem, a zdania z liczbą spoza tych wyników są usuwane; odnośniki "
+    "prowadzą do dowodów agentów. Pytania nie są zapisywane."
 )
 
 
@@ -235,14 +236,17 @@ def ask_market(
         log.warning("czat: nieoczekiwany błąd %s", type(e).__name__)
         result = LlmChatAnswer("unavailable", UNAVAILABLE_DEFAULT, (), (), "server", 0, 0)
     log.info(
-        "czat: %s, kroki %d, próby %d, koszt %.6f USD",
+        "czat: %s (%s), kroki %d, próby %d, usunięte naruszenia %d, koszt %.6f USD",
         result.status,
+        result.source or "-",
         len(result.steps),
         result.attempts,
+        len(result.removed),
         result.cost_micro_usd / 1_000_000,
     )
     return ChatAnswer(
         status=result.status,
+        source=result.source if result.status == "answered" else None,
         answer=result.text,
         evidence=[
             ChatEvidence(evidence_id=cast(Any, e.evidence_id), agent=e.agent, asset=e.asset)

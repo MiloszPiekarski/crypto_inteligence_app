@@ -2,13 +2,33 @@ import type { Wymiana } from "@/app/zapytaj/actions";
 import type { ChatStep } from "@/lib/typy";
 
 /** Jedna wymiana czatu: pytanie, kroki agenta (wywołane narzędzia), odpowiedź z dowodami.
- * Odmowa i komunikat o niedostępności są pokazane jako stan, nie jako odpowiedź rynku. */
+ * Odmowa i komunikat o niedostępności są pokazane jako stan, nie jako odpowiedź rynku.
+ * Odpowiedź z wiedzy ogólnej (`source: "general"`, ADR-0009, „Zmiany” 39) ma własną etykietę:
+ * nie ma w niej liczb z danych platformy (kroki agenta mogą pokazać, że czat zajrzał do opisu
+ * platformy). */
 
-const STATUS: Record<Wymiana["odpowiedz"]["status"], { klasa: string; etykieta: string }> = {
+type Odpowiedz = Wymiana["odpowiedz"];
+
+const STATUS: Record<Odpowiedz["status"], { klasa: string; etykieta: string }> = {
   answered: { klasa: "", etykieta: "Odpowiedź z danych platformy" },
   declined: { klasa: "komunikat--podpowiedz", etykieta: "Poza zakresem czatu" },
   unavailable: { klasa: "komunikat--ostrzezenie", etykieta: "Funkcja AI niedostępna" },
 };
+
+const WIEDZA_OGOLNA = { klasa: "", etykieta: "Wiedza ogólna" };
+
+/** Przykładowe pytania z trzech obszarów czatu: rynek, platforma, pojęcia (podpowiedź pod
+ * polem pytania). Te same co w tekście odmowy z API (`llm.DECLINED_TEXT`), więc przy odmowie
+ * użytkownik widzi jeden zestaw przykładów (recenzja czat-zakres, ustalenie 12). */
+export const PRZYKLADY = [
+  "Czemu BTC ostatnio spadł?",
+  "Co oznacza werdykt brak przewagi?",
+  "Co to jest stablecoin?",
+] as const;
+
+export function statusOdpowiedzi(o: Odpowiedz): { klasa: string; etykieta: string } {
+  return o.status === "answered" && o.source === "general" ? WIEDZA_OGOLNA : STATUS[o.status];
+}
 
 export function opisKroku(k: ChatStep): string {
   const argumenty = Object.values(k.args).join(", ");
@@ -17,9 +37,15 @@ export function opisKroku(k: ChatStep): string {
 
 export function OdpowiedzCzatu({ wymiana }: { wymiana: Wymiana }) {
   const o = wymiana.odpowiedz;
-  const s = STATUS[o.status];
+  const s = statusOdpowiedzi(o);
+  const ogolna = s === WIEDZA_OGOLNA;
   return (
-    <article className="karta stos wymiana" data-testid="wymiana" data-status={o.status}>
+    <article
+      className="karta stos wymiana"
+      data-testid="wymiana"
+      data-status={o.status}
+      data-zrodlo={ogolna ? "general" : undefined}
+    >
       <p className="wymiana__pytanie" data-tekst-uzytkownika="">
         <span className="drugorzedny">Pytanie: </span>
         {wymiana.pytanie}
@@ -41,6 +67,11 @@ export function OdpowiedzCzatu({ wymiana }: { wymiana: Wymiana }) {
       <div className={`stos-maly ${s.klasa ? `komunikat ${s.klasa}` : ""}`}>
         <p className="etykieta-karty">{s.etykieta}</p>
         <p data-testid="tresc-odpowiedzi">{o.answer}</p>
+        {ogolna ? (
+          <p className="drugorzedny">
+            Odpowiedź z ogólnej wiedzy o kryptowalutach, bez liczb z danych platformy.
+          </p>
+        ) : null}
       </div>
       {o.evidence.length > 0 ? (
         <div className="stos-maly">
