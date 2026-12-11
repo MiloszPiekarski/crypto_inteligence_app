@@ -221,7 +221,10 @@ zdań potwierdzone, ale nowe zdania pokazały przepuszczenia względem `main`.
 Sonda po poprawkach na 624 zdaniach (zbiór recenzenta rundy 6, poprzednie zbiory, ewaluacja):
 żaden szkic nie przechodzi, jeśli nie przechodził na `main`; względem `87f189e` podgląd tracą
 tylko 44 zdania, wszystkie z naruszeniem (B1, Z1, Z2, D1); w ewaluacji bez zmian (role zmieniają
-się tylko w dwóch zdaniach z oczekiwaną odmową).
+się tylko w dwóch zdaniach z oczekiwaną odmową). Sprostowanie po rundzie 7 (D2): sonda
+recenzenta pokazała 46 strat i 2 zyski względem `87f189e`; zyski to „EMA 4 i EMA-12 miesięcy”
+i „EMA-4 i EMA-12 miesięcy” z naruszeniem, które uproszczenie D2 znów przepuszczało (runda 7,
+B2). Porównanie liczyło tylko straty.
 
 ## Mutacje autora, runda 7
 
@@ -231,3 +234,41 @@ trafień, nowe słowa średniej, łączniki i skróty). Po pierwszym przebiegu p
 dopisaniu „EMA 4 i 9 na BTC, porównaj z EMA 4 tygodnie” (ta sama liczba w świecach), braku
 komunikatu o dniach przy samej długiej jednostce i odwrotnie, „EMA 26 i 12 dni na BTC”
 (kolejność bez trafień w świecach) oraz „Długa EMA 12 i krótka 3 miesiące”: wszystkie zabite.
+
+## Niezależna recenzja, runda 7 (`a09fa34`)
+
+Osobny agent we własnej kopii, bez płatnych wywołań, sonda wszystkich kształtów szkicu EMA na
+957 zdaniach (w tym ok. 330 nowych), 37 mutacji. **Werdykt: do poprawy.** Twierdzenie autora
+o 624 zdaniach potwierdzone, ale nowe zdania pokazały cztery przepuszczenia względem `main`
+z jedną przyczyną.
+
+| ustalenie                                                                                                                                                                                                                              | waga                        | obsługa                                                                                                                                                                                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1: średnia w długiej jednostce liczy się do pełnej pary EMA, więc „przez N dni” za nią staje się okresem („Na BTC EMA 20 i EMA 50 tygodni przez ostatnie 90 dni, maksymalnie 50 transakcji” → 20/50 z 3m bez uwag; `main`: 0 szkiców) | blokujące                   | `_ema_pair_before` bez liczb z długą jednostką (jak `main`); `test_days_after_a_long_average_are_not_a_period` (4 zdania, każdy kształt szkicu)                                                                              |
+| B2: uproszczenie D2 z rundy 6 (`[\s:=-]*` → `\s*`) cofnęło poprawkę rundy 5 dla „EMA-12”, „EMA=12”                                                                                                                                     | zalecane (wysoki priorytet) | `[\s=-]*$`; 7 zdań w `test_named_long_average_is_not_a_period`, 1 w `test_long_average_after_a_pair_is_not_a_period`                                                                                                         |
+| B3: „średnia krocząca”, „średnia ruchoma” omijają regułę słowa średniej, a ADR (44) twierdził, że każdy szkic z drugą średnią nazwaną wprost ma naruszenie                                                                             | blokujące (twierdzenie ADR) | „krocząca”, „kroczaca”, „ruchoma” w `_AVERAGE_RIGHT_BEFORE` (bez szerszego „krocz”); 6 zdań w testach; ADR mówi o słowach z listy, słowo spoza listy to ograniczenie; kompromis: „w oknie kroczącym 6 miesięcy” bez podglądu |
+| Z1: słowo testu albo okresu w dowolnym miejscu między liczbami robi z filtra okres („EMA 9 i 21 na BTC (backtest), filtr EMA 12 miesięcy”, „okresowo”, „w okresach”; także `main`)                                                     | zalecane                    | `_TEST_RIGHT_BEFORE`: słowo testu albo okresu tuż przed słowem średniej (także z „średnich”: „test średnich EMA 1 rok”); 5 zdań filtra i 2 zdania z okresem w testach                                                        |
+| Z2: rozszerzenie `_LIST_JOIN` w rundzie 6 poszerzyło też `_PAIR_JOIN`                                                                                                                                                                  | drobne                      | zapisane w ADR (44) przy klasie „para liczb bez roli niebędąca średnimi”                                                                                                                                                     |
+| Z3: nawias i cudzysłów oddzielają jednostkę („EMA (4 i 12) tygodni”, „Średnie 4 i 12 (miesięcy)”, „EMA „4” i „12” tygodni”; także `main`)                                                                                              | zalecane                    | `_LONG_UNIT` dopuszcza zamknięcie i otwarcie nawiasu albo cudzysłów przed jednostką, `_LIST_JOIN` cudzysłów wokół łącznika; 9 zdań w `LONG_AVERAGES`; okres w nawiasie („EMA 9 i 21 na BTC (6 miesięcy)”) dalej okresem      |
+| Z4: „mths”, „mth”, „mos”, „yrs”, „yr”, „200 W” ze spacją                                                                                                                                                                               | drobne                      | dopisane do `_LONG_UNIT`; „W” razem z innymi jednostkami (spacja i łącznik jak przy reszcie); testy w `LONG_AVERAGES` i „200 D i 200 W”; „mo”, „y” zostają ograniczeniem                                                     |
+| D1: 10 przeżyłych mutacji (komunikat o dniach, `_hour_hits` dla szybkiej, słowa bez polskich znaków, „krótsza”, „long”, „short”, C13)                                                                                                  | drobne                      | testy: oba komunikaty przy „200 dni i 200 tygodni”, „Filtr EMA 9 tygodni; EMA 21 i 9”, 7 zdań bez polskich znaków i ze słowami angielskimi; wszystkie zabite (runda mutacji 8)                                               |
+| D2: ADR i docstringi („krótsza”, kolejność bez trafień w świecach, twierdzenie o sondzie, „nie są regresją”, 44 straty bez 2 zysków)                                                                                                   | drobne                      | ADR (44) i docstring `_ema_pair_before` poprawione; twierdzenie o sondzie opisane jako własność zbioru; sprostowanie w rundzie 6 wyżej                                                                                       |
+
+Sonda po poprawkach na 981 zdaniach (zbiór recenzenta rundy 7, 24 własne, ewaluacja): żaden
+szkic nie przechodzi, jeśli nie przechodził na `main` ani na `87f189e`; względem `a09fa34`
+podgląd traci 63 zdania, wszystkie z naruszeniem poza kompromisem „w oknie kroczącym
+6 miesięcy”, i żadne nie zyskuje. W ewaluacji role zmieniają się względem `main` tylko
+w dwóch zdaniach z oczekiwaną odmową, bez nowych szkiców bez uwag. 47 nowych przypadków
+testowych pada na `a09fa34`.
+
+## Mutacje autora, runda 8
+
+Czterdzieści sześć mutacji poprawek rundy 7 i przeżyłych mutacji recenzenta: warunek długiej
+jednostki w parze, `[\s=-]*` (bez „=”, bez „-”, `\s*`), każde nowe słowo średniej, słowo testu
+(bez „średnich”, bez „sredni”, bez „okres”, w dowolnym miejscu, tuż przed liczbą), każdy znak
+nawiasu i cudzysłowu w `_LONG_UNIT` i po obu stronach `_LIST_JOIN`, każdy skrót, „W” poza
+grupą, oraz A2, B6, C3–C5, C7, C9, C11, C12 z rundy 7. Po pierwszym przebiegu przeżyły dwie
+(„sredni” bez polskich znaków, nawias kwadratowy); po dopisaniu „test srednich EMA 1 rok”,
+„EMA [4 i 12] miesięcy” oraz zdań z „«»”, „‘’” i „''”: wszystkie zabite. Po zapisaniu
+„‘” i „’” w wyrażeniach kodem `\u2018`, `\u2019` (ruff RUF001) trzy mutacje tych znaków
+powtórzone: zabite.

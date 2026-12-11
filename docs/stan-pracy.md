@@ -18,8 +18,9 @@ generatora** („Średnie 4 i 12 miesięcy na Bitcoinie” → podgląd EMA 4). 
 sprzed v4; poprawka ADR-0009 (44) w PR #304 (`claude/E10-generator-jednostka-sredniej`):
 długa jednostka za liczbą i wspólna dla wyliczenia średnich; liczba z jednostką jest okresem
 testu po słowie okresu albo gdy daje obsługiwany okres za średnią w świecach (tygodnie nigdy,
-liczba nazwana wprost średnią i druga z „Średnie 12 i 6 miesięcy” nigdy);
-niezależna recenzja w kolejnych rundach i mutacje (`docs/recenzje/generator-jednostka-sredniej.md`).
+liczba nazwana wprost średnią, także „średnia krocząca 12 miesięcy”, i druga z „Średnie 12
+i 6 miesięcy” nigdy; dni po średniej w długiej jednostce nie są okresem);
+niezależna recenzja w kolejnych rundach (7. runda: 4 przepuszczenia względem `main`, poprawione) i mutacje (`docs/recenzje/generator-jednostka-sredniej.md`).
 G10p na `main` ⚠️ (`docs/gates/G10p.md`), bez nowego płatnego przebiegu.
 **Koszt LLM: `llm-eval` łącznie 7,4257 USD (13 przebiegów), ze stagingiem najwyżej ok.
 8,62 USD z 10 USD; zostaje ok. 1,38 USD, mniej niż limit przebiegu (1,5 USD), więc kolejny

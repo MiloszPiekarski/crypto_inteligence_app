@@ -355,7 +355,7 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
             rest = after[m.end() :]
         role = _role_before(norm, f.start)
         # „EMA 50 dni” zostaje EMA; „EMA 12/26 przez 30 dni”: okres (#284), tylko po pełnej
-        # parze EMA (dwie liczby EMA bez jednostki dni) w tym samym członie zdania
+        # parze EMA (dwie liczby EMA bez dni i bez długiej jednostki) w tym samym członie
         days = _DAY_UNIT.match(after) is not None and (
             role != "ema"
             or (
@@ -399,12 +399,13 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
 
 
 # Długa jednostka tuż za liczbą (ADR-0009 (44)): tygodnie, miesiące, kwartały, lata, także
-# z łącznikiem („50-tygodniowa”, „2-letnia”), skrótem („tyg.”, „m-cy”, „msc”, „kw.”), po
-# angielsku („12 weeks”) i jako
-# doklejone „W” („200W”, jak „50D” przy dniach).
+# z łącznikiem („50-tygodniowa”, „2-letnia”), skrótem („tyg.”, „m-cy”, „msc”, „kw.”, „mths”,
+# „yrs”), po angielsku („12 weeks”), za nawiasem albo cudzysłowem („EMA (4 i 12) tygodni”,
+# „Średnie 4 i 12 (miesięcy)”) i jako „W” („200W”, „200 W”, jak „50D” przy dniach).
 _LONG_UNIT = re.compile(
-    r"\s?-?\s?(?:mies\w*|m-c\w*|mscy\b|msc\b|mcy\b|mc\b|rok\w*|lat\w*|letni\w*|kwarta\w*|kw\b\.?|tydz\w*"
-    r"|tygodni\w*|tyg\b\.?|weeks?\b|wks?\b|months?\b|years?\b|quarters?\b)|-?(?-i:W)\b",
+    r"\s?[)\]\"”»\u2019']?\s?[(\[]?\s?-?\s?(?:mies\w*|m-c\w*|mscy\b|msc\b|mcy\b|mc\b|rok\w*|lat\w*"
+    r"|letni\w*|kwarta\w*|kw\b\.?|tydz\w*|tygodni\w*|tyg\b\.?|weeks?\b|wks?\b|months?\b"
+    r"|mths?\b|mos\b|years?\b|yrs?\b|quarters?\b|(?-i:W)\b)",
     re.IGNORECASE,
 )
 # Słowo okresu testu tuż przed liczbą z długą jednostką („przez 3 miesiące”, „ostatnie
@@ -415,10 +416,11 @@ _LONG_PERIOD_BEFORE = re.compile(
     r"(?:\bprzez|\bokres\w*|\bw\s+ci[aą]gu|\bostatni\w*|\bna|\bza|\btest\w*|\bod)\s*$",
     re.IGNORECASE,
 )
-# Łącznik wyliczenia długości średnich („4 i 12”, „20/50”, „50-200”, „4, 12”, „4 x 12”).
+# Łącznik wyliczenia długości średnich („4 i 12”, „20/50”, „50-200”, „4, 12”, „4 x 12”),
+# także w cudzysłowie („„4” i „12””; recenzja rundy 7, Z3).
 _LIST_JOIN = re.compile(
-    r"\s*(?:,|/|-|–|—|&|\+|×|\bx\b|\bvs\b\.?|\bversus\b|\bkontra\b|\bi\b|\boraz\b|\blub\b"
-    r"|\balbo\b|\bbądź\b|\bczy\b|\ba\b|\bdo\b|\band\b|\bor\b|\bto\b)\s*",
+    r"\s*[\"”»\u2019']?\s*(?:,|/|-|–|—|&|\+|×|\bx\b|\bvs\b\.?|\bversus\b|\bkontra\b|\bi\b|\boraz\b"
+    r"|\blub\b|\balbo\b|\bbądź\b|\bczy\b|\ba\b|\bdo\b|\band\b|\bor\b|\bto\b)\s*[\"„«\u2018']?\s*",
     re.IGNORECASE,
 )
 
@@ -469,17 +471,23 @@ def _share_long_unit(
 
 
 # Słowo średniej tuż przed liczbą („EMA 4 i EMA 12 miesięcy”, „wolna EMA 12 miesięcy”,
-# „średnia 6 miesięcy”, „SMA 6 miesięcy”; także „ma” małą literą: przy czasowniku średnia
-# zamiast okresu to tylko brak podglądu; ADR-0009 (44), recenzja rundy 5, B1).
+# „średnia 6 miesięcy”, „SMA 6 miesięcy”, „średnia krocząca 12 miesięcy”, „EMA-12”, „EMA=12”;
+# także „ma” małą literą: przy czasowniku średnia zamiast okresu to tylko brak podglądu;
+# ADR-0009 (44), recenzje rund 5 (B1) i 7 (B2, B3)).
 _AVERAGE_RIGHT_BEFORE = re.compile(
     r"(?:\b[sew]?ma|\bśredni\w*|\bsredni\w*|\bwykładnicz\w*|\bwykladnicz\w*|woln\w*"
     r"|\bszybk\w*|\bkrótk\w*|\bkrotk\w*|\bkrótsz\w*|\bkrotsz\w*|\bdług\w*|\bdlug\w*"
-    r"|\bdłuższ\w*|\bdluzsz\w*|\bdrug\w*|\bslow|\bfast|\blong|\bshort)\s*$",
+    r"|\bdłuższ\w*|\bdluzsz\w*|\bdrug\w*|\bslow|\bfast|\blong|\bshort|\bkrocząc\w*"
+    r"|\bkroczac\w*|\bruchom\w*)[\s=-]*$",
     re.IGNORECASE,
 )
-# Słowo testu albo okresu między poprzednią liczbą a liczbą z jednostką („okres testu EMA
-# 6 miesięcy”, „backtest EMA 2 lata”): wtedy liczba za słowem średniej to jednak okres.
-_TEST_WORD = re.compile(r"test\w*|\bokres\w*", re.IGNORECASE)
+# Słowo testu albo okresu tuż przed słowem średniej („okres testu EMA 6 miesięcy”, „backtest
+# EMA 2 lata”, „test średnich EMA 1 rok”): wtedy liczba za słowem średniej to jednak okres.
+# Słowo testu dalej („EMA 9 i 21 (backtest), filtr EMA 12 miesięcy”) średniej nie zmienia
+# (recenzja rundy 7, Z1).
+_TEST_RIGHT_BEFORE = re.compile(
+    r"(?:test\w*|\bokres\w*)(?:\s+(?:średni\w*|sredni\w*))?\s*$", re.IGNORECASE
+)
 # Liczba mnoga średnich („Średnie 12 i 6 miesięcy”): dwie średnie, nie średnia i okres
 # (bez słów angielskich: okresu „6 months” `_supported_period` i tak nie uznaje).
 _PLURAL_AVERAGES = re.compile(r"\b[śs]redni(?:e|ch|mi)\b", re.IGNORECASE)
@@ -500,14 +508,13 @@ def _period_after_average(
     """Czy liczba z rolą EMA i długą jednostką od `start` to okres testu za średnią
     w świecach 1 h (ADR-0009 (44)): daje obsługiwany okres, wcześniej jest średnia
     w świecach, zdanie nie nazywa jej wprost średnią (słowo średniej tuż przed nią bez słowa
-    testu od poprzedniej liczby) i nie jest drugą z dwóch średnich w liczbie mnogiej
+    testu tuż przed tym słowem) i nie jest drugą z dwóch średnich w liczbie mnogiej
     („Średnie 12 i 6 miesięcy”)."""
     if not (_supported_period(norm, start) and _average_before(norm, numbers, spans)):
         return False
     prev_end = spans[1][-1]  # jest liczba przed (`_average_before`)
-    if _AVERAGE_RIGHT_BEFORE.search(norm, 0, start) and not _TEST_WORD.search(
-        norm, prev_end, start
-    ):
+    word = _AVERAGE_RIGHT_BEFORE.search(norm, prev_end, start)
+    if word and not _TEST_RIGHT_BEFORE.search(norm, prev_end, word.start()):
         return False
     return not _reverse_list(norm, start, numbers, spans)
 
@@ -570,11 +577,13 @@ def _supported_period(norm: str, start: int) -> bool:
 def _ema_pair_before(
     norm: str, start: int, numbers: Sequence[SentenceNumber], starts: Sequence[int]
 ) -> bool:
-    """Czy w członie zdania przed `start` są już dwie liczby EMA bez jednostki dni."""
+    """Czy w członie zdania przed `start` są już dwie liczby EMA bez jednostki dni i bez
+    długiej jednostki: długa średnia („EMA 20 i EMA 50 tygodni przez 90 dni”) nie robi
+    z dni okresu testu (ADR-0009 (44), recenzja rundy 7, B1)."""
     clause_start = max((m.end() for m in _CLAUSE_END.finditer(norm, 0, start)), default=0)
     pair = [
         n for n, s in zip(numbers, starts, strict=True)
-        if s >= clause_start and n.role == "ema" and not n.days
+        if s >= clause_start and n.role == "ema" and not n.days and not n.long_unit
     ]  # fmt: skip
     return len(pair) >= 2  # noqa: PLR2004
 
