@@ -468,6 +468,59 @@ body:has(> main .kino) > .baner-porady {
   opacity: 0;
   pointer-events: none;
 }
+/* Stan ładowania po zmianie parametrów w tej samej zakładce (interwał wykresu, źródło
+   w Trafności modeli, wskaźnik na wykresie): pasek u góry ekranu i napis „Wczytywanie…”,
+   a kliknięty element dostaje `aria-busy` (uwaga właściciela 11.12.2026). Bez ruchu
+   (przełącznik „Animacje”, ustawienie systemu) pasek stoi, napis zostaje. */
+.kino-laduje {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  margin: 0;
+  height: 3px;
+  pointer-events: none;
+  font-size: 0;
+}
+.kino-laduje[data-aktywne="1"] {
+  background:
+    linear-gradient(
+      90deg,
+      transparent 0%,
+      var(--kino-zloto) 40%,
+      var(--kino-zloto) 60%,
+      transparent 100%
+    )
+    0 0 / 40% 100% no-repeat;
+  animation: kino-laduje 1.1s ease-in-out infinite;
+}
+.kino-laduje__napis {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--kino-krawedz-mocna);
+  background: rgba(6, 9, 15, 0.86);
+  color: var(--kino-tekst);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+@keyframes kino-laduje {
+  from {
+    background-position: -40% 0;
+  }
+  to {
+    background-position: 140% 0;
+  }
+}
+.kino [aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.75;
+  box-shadow: inset 0 -2px 0 var(--kino-zloto);
+}
 /* szkielet ładowania zakładki (loading.tsx) zamiast napisu „Wczytywanie zakładki…” */
 .kino:has(.kino-ladowanie) .kino-czekanie {
   display: none;
@@ -651,6 +704,27 @@ body:has(> main .kino) > .baner-porady {
 .kino-stozek__kreska {
   stroke: rgba(214, 226, 255, 0.6);
 }
+/* wachlarz i historia w SVG (czytelne także bez cząstek; uwaga właściciela 11.12.2026) */
+.kino-stozek__pasmo {
+  fill: rgba(150, 190, 255, 0.08);
+  stroke: rgba(150, 190, 255, 0.35);
+  stroke-width: 1;
+}
+.kino-stozek__pasmo--srodek {
+  fill: rgba(150, 190, 255, 0.14);
+  stroke: none;
+}
+.kino-stozek__linia-srodka {
+  stroke: var(--kino-zloto);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+.kino-stozek__historia {
+  fill: none;
+  stroke: rgba(214, 226, 255, 0.75);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
 .kino-stozek__podpis {
   fill: var(--kino-tekst);
   font-size: 15px;
@@ -798,8 +872,12 @@ body:has(> main .kino) > .baner-porady {
   .kino-laboratorium .siatka {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* każda kolumna siatki, także przykłady na start (`kol-12`): „span 12” w siatce jednej
+     kolumny tworzył 11 ukrytych kolumn o szerokości 0 i ściskał formularz do ok. 50 px
+     (uwaga właściciela 11.12.2026, zrzuty z telefonu) */
   .kino-laboratorium .kol-4,
-  .kino-laboratorium .kol-8 {
+  .kino-laboratorium .kol-8,
+  .kino-laboratorium .kol-12 {
     grid-column: 1 / -1;
   }
   .kino-laboratorium .formularz {
@@ -1124,10 +1202,6 @@ body:has(> main .kino) > .baner-porady {
   }
   .kino-etykieta--stacja {
     display: none;
-  }
-  /* zgodność agentów: legenda pod osią (podpisy są w legendzie, oś się nie przewija) */
-  .kino .lina__uklad {
-    grid-template-columns: 1fr;
   }
   .kino-relief__stol {
     aspect-ratio: 1000 / 620;

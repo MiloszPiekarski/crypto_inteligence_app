@@ -68,6 +68,14 @@ export function WykresCeny({
     bb: false,
     rsi: true,
   });
+  // Przełączenie wskaźnika przebudowuje wykres; na telefonie trwa to chwilę, więc przycisk
+  // najpierw pokazuje stan „w toku” (aria-busy), a przebudowa rusza w następnej klatce
+  // (uwaga właściciela 11.12.2026: „myślę, że coś się nie klika, mimo że kliknąłem”).
+  const [czeka, setCzeka] = useState<Wskaznik | null>(null);
+  const przelacz = (id: Wskaznik) => {
+    setCzeka(id);
+    window.setTimeout(() => setWlaczone((s) => ({ ...s, [id]: !s[id] })), 30);
+  };
   const dane = useMemo(() => swieceRosnaco(swiece), [swiece]);
   const ostatniaTs = dane.at(-1)?.ts;
   const opisStrefy =
@@ -78,7 +86,10 @@ export function WykresCeny({
 
   useEffect(() => {
     const el = plotno.current;
-    if (!el || dane.length === 0) return;
+    if (!el || dane.length === 0) {
+      setCzeka(null);
+      return;
+    }
     const wykres: IChartApi = createChart(el, {
       autoSize: true,
       layout: {
@@ -200,6 +211,7 @@ export function WykresCeny({
       wykres.panes()[1]?.setHeight(110);
     }
     wykres.timeScale().fitContent();
+    setCzeka(null);
     return () => wykres.remove();
   }, [dane, przerwy, wskazniki, wlaczone, interwal, strefa]);
 
@@ -234,8 +246,9 @@ export function WykresCeny({
             type="button"
             className="przycisk przycisk--maly"
             aria-pressed={wlaczone[w.id]}
+            aria-busy={czeka === w.id ? "true" : undefined}
             disabled={wskazniki === null}
-            onClick={() => setWlaczone((s) => ({ ...s, [w.id]: !s[w.id] }))}
+            onClick={() => przelacz(w.id)}
           >
             {w.nazwa}
           </button>
