@@ -490,23 +490,16 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
 - **Ledger ML z artefaktem `abd4ae06`** (sprawdzenie właściciela 04.12.2026 ok. 17:28 UTC):
   `live_all_hours.n` 320, `live.n` 20, 0 nierozliczalnych, więc Ledger rozlicza prognozy
   nowego artefaktu ✅.
-- **Dependabot (stan 07.12.2026, API i daty wydań z PyPI/npm):** zasada „wersja wydana co
+- **Dependabot (stan 11.12.2026, API i daty wydań z PyPI/npm):** zasada „wersja wydana co
   najmniej 2 tygodnie temu” (`docs/start-nowej-rozmowy.md`; Dependabot ma tylko 7 dni
-  opóźnienia, więc jego daty nie wystarczą). Zrobione: ta-lib 0.8.3.post1 w #202 (05.12),
-  ccxt 4.5.94 i filelock 4.3.0 w PR `claude/E9-deps-0712` (07.12; zastępuje #223 i #187;
-  filelock przypięty do 4.3.0, bo 4.3.3 wyszło 04.12). Dependabot 06.12 zastąpił #148 i #150
-  nowymi PR-ami (#223, #214). Najwcześniejsze scalenie pozostałych (data wydania + 14 dni):
-  @playwright/test 1.65.1 (#213, 13.11) już można; @axe-core/playwright 4.14.1 (#220) od
-  08.12; vitest 5.1.2 (#212), @types/node 24.19.4 (#215), @types/react 19.3.3 (#217) od
-  09.12; httpx 0.29.0 (#221) od 10.12 (wersja 0.x: zmiana minor może łamać API, sprawdzić
-  notatki wydania); schemathesis 4.34.4 (#214) od 11.12 (przypięte dokładnie, wynik G6p
-  zależy od generatora); uvicorn 0.55.0 (#216) od 12.12; uv 0.13.13 (#222, #218; wydany
-  04.12) od 18.12, razem z wersją uv w `ml-report.yml` (`test_report_jobs_pin_uv_version`).
-  Do sprawdzenia daty przed scaleniem: obraz python (#210, #219, nowy digest) i
-  sigstore/cosign-installer 4.1.4 (#211). Zależności `apps/web` (#212, #213, #215, #217,
-  #220) najlepiej scala rozmowa frontendu (E12d trwa). Żadne nie jest łatką bezpieczeństwa.
-  Podbicia robi asystent na gałęzi `claude/…` albo scala PR Dependabota po zielonym CI
-  (komend `@dependabot` asystenta bot nie wykonuje).
+  opóźnienia, więc jego daty nie wystarczą). Zrobione: ta-lib 0.8.3.post1 (#202, 05.12),
+  ccxt 4.5.94 i filelock 4.3.0 (#237, 07.12; filelock 4.3.3 z 04.12 jeszcze nie), httpx
+  0.29.0 (#221), schemathesis 4.34.4 z jsonschema-rs 0.63.2 (wydane 27.11 i 26.11; #214, 11.12), a w `apps/web` #211, #213, #215, #217 i #220 (#212 vitest 5.1.2 zamknięty z „ignore this release”).
+  Zostały: uvicorn 0.55.0 (#216) od 12.12; uv 0.13.13 (#222, #218; wydany 04.12) od 18.12,
+  razem z wersją uv w `ml-report.yml` (`test_report_jobs_pin_uv_version`); obraz python
+  (#210, #219, nowy digest bazowego obrazu: przed scaleniem sprawdzić datę). Żadne nie jest
+  łatką bezpieczeństwa. Podbicia robi asystent na gałęzi `claude/…` albo scala PR
+  Dependabota po zielonym CI (komend `@dependabot` asystenta bot nie wykonuje).
 - **Nazwy agentów w interfejsie:** E12b (decyzja właściciela 04.12.2026, karta E12).
 
 - **E7 (ścieżka pracy):** zakres pracy zakończony, G7p zaliczona 1.12.2026
@@ -790,7 +783,7 @@ Decyzje właściciela do planu (22.11.2026):
 - **E12b, do decyzji:** CORS API wpuszcza tylko `https://app.goatcash.app`; rozwój `apps/web`
   na `localhost` wymaga albo zapytań do API po stronie serwera (Next.js), albo dodatkowego
   origin w trybie deweloperskim (decyzja przy E12b, nie wcześniej).
-- Dependabot: aktualna lista i terminy w sekcji E9 wyżej („Dependabot (stan 07.12.2026)”).
+- Dependabot: aktualna lista i terminy w sekcji E9 wyżej („Dependabot (stan 11.12.2026)”).
   Wpis historyczny (stan 04.12.2026, drugi audyt E9, D7): otwarte #145 i #146 (uv 0.13.12 w obrazach), #148 (ccxt 4.5.94), #149
   (ta-lib 0.8.3.post1), #150 (Schemathesis 4.34.2); #144, #147 i #151 scalone wcześniej.
   #150 od 08.12.2026 (reguła 2 tygodni; Schemathesis przypięte dokładnie, wynik G6p
