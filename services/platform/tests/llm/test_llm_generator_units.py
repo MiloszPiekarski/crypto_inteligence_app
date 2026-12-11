@@ -679,14 +679,14 @@ def test_long_average_does_not_hide_the_days_period(
     [
         # średnia w tygodniach zapisanych „W”, „tyg.” albo „weeks” miała rolę EMA także przed
         # zmianą, więc „30 dni” o tej samej wartości dalej nie jest okresem testu
-        ("MA 30 na BTC przez 30 dni, filtr EMA 30W", set()),
-        ("MA 30 na BTC przez 30 dni, filtr EMA 30 tyg.", set()),
-        ("MA 30 na BTC przez 30 dni, filtr EMA 30 weeks", set()),
+        ("MA 30 na BTC przez 30 dni, filtr EMA 30W", set[str]()),
+        ("MA 30 na BTC przez 30 dni, filtr EMA 30 tyg.", set[str]()),
+        ("MA 30 na BTC przez 30 dni, filtr EMA 30 weeks", set[str]()),
         # para z taką średnią robi z dni okres testu jak przed zmianą
         ("EMA 20 i EMA 50W przez 90 dni na BTC", {"3m"}),
         ("EMA 20 i EMA 50 weeks przez 90 dni na BTC", {"3m"}),
         # średnie w dniach nie tworzą pary, więc „przez 30 dni” to długość średniej
-        ("EMA 50 dni i EMA 200 dni na BTC przez 30 dni", set()),
+        ("EMA 50 dni i EMA 200 dni na BTC przez 30 dni", set[str]()),
     ],
 )
 def test_days_period_is_read_as_before_long_units(sentence: str, periods: set[str]) -> None:
