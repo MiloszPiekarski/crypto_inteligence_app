@@ -82,6 +82,10 @@ def test_reference_readings(text: str, values: list[tuple[Decimal, int]]) -> Non
         ("VaR na poziomie 10,9%.", (0.1095,), False),  # przebieg 48647457733
         ("VaR na poziomie 11,0%.", (0.1095,), True),
         ("VaR na poziomie 11%.", (0.1095,), True),
+        ("Zwrot −10,9%.", (-0.1095,), False),  # połowa ze znakiem
+        ("Zwrot −11,0%.", (-0.1095,), True),
+        ("Wartość 2,3.", (2.35,), False),  # połowa poza procentem: w dół
+        ("Wartość 2,4.", (2.35,), True),  # w górę i do parzystej
         ("Szansa 97,4%.", (0.9755,), False),
         ("Szansa wzrostu 59%.", (0.583,), False),
         ("Szansa wzrostu 58,3%.", (58.3,), True),

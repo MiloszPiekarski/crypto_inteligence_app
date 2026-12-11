@@ -164,6 +164,9 @@ REVIEW_BAD: tuple[tuple[str, dict[str, Any]], ...] = (
     # aktywo: inne niż w zdaniu, zdanie z aktywem spoza listy bez aktywa w szkicu
     ("EMA 9 i 21 na ETH", dict(E, asset="BTC")),
     ("EMA 9 i 21 na PEPE", dict(E, asset=None)),
+    # dni to nie świece 1 h (ADR-0009 (28) i (39), recenzja V2): wcześniej szkic przechodził
+    ("Średnie 50 i 200 dni na ETH", dict(E, ema_fast=50, ema_slow=200)),
+    ("EMA 20 dni i 50 dni na ETH", dict(E, ema_fast=20, ema_slow=50)),
 )
 REVIEW_GOOD: tuple[tuple[str, dict[str, Any]], ...] = (
     ("EMA 9 i 21 na ETH, kapitał 5 tysięcy USDT", dict(E, initial_capital=5000.0)),
@@ -172,7 +175,6 @@ REVIEW_GOOD: tuple[tuple[str, dict[str, Any]], ...] = (
     ("EMA 9 i 21 na link", dict(E, asset="LINK")),
     ("EMA 9 i 21 na ETH, stop loss 0,5%", dict(E, stop_loss_pct=0.5)),
     ("EMA 9 i 21 na ETH, stop loss 0,05", dict(E, stop_loss_pct=5.0)),
-    ("Średnie 50 i 200 dni na ETH", dict(E, ema_fast=50, ema_slow=200)),
     ("Kup i trzymaj ETH, 10 000 USDT", dict(H, initial_capital=10_000.0)),
     ("Kup i trzymaj ETH przez 2 lata", dict(H, period="2y")),
     ("Kup i trzymaj ETH od 2024 roku", dict(H)),

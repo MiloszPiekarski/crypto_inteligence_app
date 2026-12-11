@@ -230,6 +230,7 @@ class SentenceNumber:
     percent: bool
     scale: int
     role: Role | None
+    days: bool = False  # jednostka „dni” tuż za liczbą (ADR-0009 (39), recenzja V2)
 
 
 def _role_before(norm: str, start: int) -> Role | None:
@@ -268,7 +269,9 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
             role = "period"
         elif role is None and _CURRENCY.match(rest):
             role = "capital"
-        out.append(SentenceNumber(f.text, values, percent, scale, role))
+        out.append(
+            SentenceNumber(f.text, values, percent, scale, role, _DAY_UNIT.match(after) is not None)
+        )
     return out
 
 
@@ -405,6 +408,12 @@ def check_draft(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
             out.append(f"liczba spoza zdania (albo z innego parametru): {name} = {value}")
         used.update(hits)
         found[name] = hits
+    in_days = sorted(
+        {numbers[i].text for name in ("ema_fast", "ema_slow") for i in found.get(name, [])}
+        & {n.text for n in numbers if n.days}
+    )
+    if in_days:  # „średnie 50 i 200 dni” to nie świece 1 h; liczb nie przeliczamy (zasada 4)
+        out.append(f"długość średniej w dniach, nie w świecach 1 h: {', '.join(in_days)}")
     fast, slow = found.get("ema_fast"), found.get("ema_slow")
     if fast and slow and min(fast) > max(slow):  # „EMA 9 i 21” nie może dać szybkiej 21
         out.append("okresy EMA w odwrotnej kolejności niż w zdaniu (szybka jest pierwsza)")

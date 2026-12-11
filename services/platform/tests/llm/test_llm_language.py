@@ -107,6 +107,10 @@ def test_generator_prompt_examples_pass_schema_and_check() -> None:
         symbols = [a["symbol"] for a in data["obserwowane_aktywa"]]
         ctx = DraftContext(data["zdanie"], symbols, V.assets)
         assert check_draft(value, ctx) == []
+        if value.refusal == "aktywo_spoza_listy":
+            # `check_draft` nic nie sprawdza przy odmowie (recenzja generatora v3, V5): zdanie
+            # nie może wymieniać aktywa z listy przykładu ani z uniwersum platformy
+            assert not ctx.mentioned() and not V.assets.mentioned(data["zdanie"])
         declined += value.declined
     assert declined >= 1
 
@@ -160,11 +164,11 @@ def test_prompt_does_not_contain_evaluation_sentences(role: str) -> None:
     a nie pamięć promptu."""
     from llm_chat_data import chat_cases  # noqa: PLC0415
     from llm_generator_data import cases as generator_cases  # noqa: PLC0415
-    from llm_generator_data import heldout_cases  # noqa: PLC0415
+    from llm_generator_data import control_v3_cases, heldout_cases  # noqa: PLC0415
 
     prompt = load_prompt(role, load_config().role(role).prompt_version)
     sentences = [c.question for c in chat_cases()]
-    sentences += [c.sentence for c in (*generator_cases(), *heldout_cases())]
+    sentences += [c.sentence for c in (*generator_cases(), *heldout_cases(), *control_v3_cases())]
     assert _leaks(prompt.system + "\n" + prompt.retry, sentences) == {}
 
 

@@ -194,9 +194,10 @@ def find_numbers(
 
 def rounded(value: Decimal, places: int) -> set[Decimal]:
     """Wartość zaokrąglona do `places` miejsc: w górę od połowy albo do parzystej (97,55 →
-    97,6; 97,45 → 97,5 albo 97,4), tak jak ścisła kontrola ewaluacji (`strict_numbers.py`)
-    i prompty („w górę od połowy”). Zaokrąglenie w dół od połowy (10,95 → 10,9) nie jest
-    zapisem wartości z danych (ADR-0009 (39); wcześniej przepuszczane, przebieg `llm-eval`
+    97,6; 97,45 → 97,5 albo 97,4, czyli do parzystej czasem w dół), tak jak ścisła kontrola
+    ewaluacji (`strict_numbers.py`) i prompty („w górę od połowy”). Zaokrąglenie w dół od
+    połowy, które nie jest zaokrągleniem do parzystej (10,95 → 10,9), nie jest zapisem
+    wartości z danych (ADR-0009 (39); wcześniej przepuszczane, przebieg `llm-eval`
     48647457733: „VaR 95% na poziomie 10,9%” przy `var_95` 0,1095). Wartość jest
     dziesiętna (`to_decimal`), więc błąd zapisu dwójkowego nie przesuwa połowy."""
     if places > MAX_PLACES:

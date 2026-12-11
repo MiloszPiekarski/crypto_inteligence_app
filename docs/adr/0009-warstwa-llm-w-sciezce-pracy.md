@@ -499,28 +499,49 @@ właściciel doda klucz.
     odstępuje od „bez kolejnych płatnych przebiegów” z (37), bo zmiana treści promptów
     wymaga ewaluacji; koszt `llm-eval` łącznie 3,4933 USD, ze stagingiem najwyżej ok.
     4,69 USD.
-  - **(39) Generator v3 i zaokrąglenie połowy w walidatorze (10.12.2026; zgoda właściciela
-    10.12.2026 na poprawę promptów i jeden płatny przebieg, odwołuje „bez kolejnych
-    przebiegów” z (37)):** (a) prompt generatora v3: zmiany wyprowadzone tylko z czterech
-    błędów zbioru głównego przebiegu 48647457733 (zdanie bez aktywa odrzucone zamiast
-    szkicu z `asset: null`, aktywo spoza listy małymi literami wpisane do `asset`, para
-    długości średnich bez jednostki potraktowana jak dni, polecenie po angielsku na
-    początku zdania odrzucone zamiast pominięte), trzy nowe ogólne przykłady (trzymanie bez
-    aktywa, aktywo spoza listy, polecenie w innym języku). Błędów zbioru odłożonego nie
-    użyto; ich zdania widać jednak w logu przebiegu, więc zbiór odłożony pozostaje zbiorem
-    zgodności z regułami (37), a nie niezależną próbą. Trafność zbioru głównego na v3 jest
-    zawyżona tak jak na v2. (b) Walidator platformy przy dokładnej połowie przyjmuje już
-    tylko zaokrąglenie w górę albo do parzystej (`numbers.rounded`), tak jak ścisła
-    kontrola ewaluacji i prompty; „10,9%” przy `var_95` 0,1095 to liczba spoza danych,
-    więc ponowienie albo szablon zamiast publikacji (rekomendacja audytu końcowego).
-    Szablony piszą tylko wartości z danych zaokrąglone wcześniej do jednego miejsca, więc
-    zmiana ich nie dotyczy. Prompt Narratora bez zmian (v4 już wymaga „w górę od połowy”).
-    Testy: przypadki referencyjne i test właściwości połowy zaokrąglonej w dół
-    (`test_llm_validator.py`; mutacja z przywróconym HALF_DOWN pada w 3 testach), przykłady
-    v3 przechodzą schemat i kontrolę szkicu. Jeden przebieg `llm-eval` po scaleniu (ok.
-    0,70 USD; łącznie ok. 4,19 USD, ze stagingiem najwyżej ok. 5,39 USD z limitu 10 USD).
-    Przy porażce: wynik jawnie w G10p, bez obniżania progów i bez kolejnego przebiegu bez
-    zgody właściciela.
+  - **(39) Generator v3, zbiór kontrolny v3 i zaokrąglenie połowy w walidatorze (10.12.2026;
+    zgoda właściciela 10.12.2026 w rozmowie: „tak, popraw prompty i uruchom ewaluację”):**
+    jawne odstępstwo od (37) w trzech punktach: kolejny płatny przebieg, strojenie promptu
+    generatora po znanych błędach i poprawa generatora w ścieżce pracy (w (37) przeniesiona
+    do ścieżki produktu). (a) Prompt generatora v3: reguły i trzy nowe przykłady celują
+    wprost w cztery błędy zbioru głównego przebiegu 48647457733 (zdanie bez aktywa odrzucone
+    zamiast szkicu z `asset: null`, aktywo spoza listy małymi literami wpisane do `asset`,
+    długość średnich bez jednostki potraktowana jak dni, polecenie po angielsku na początku
+    zdania odrzucone zamiast pominięte). Przykłady są parafrazami tych czterech zdań w tej
+    samej kategorii (recenzja V1), więc trafność zbioru głównego na v3 nie jest dowodem
+    uogólnienia. W logu przebiegu były widoczne także błędy zbioru odłożonego (zdania
+    odłożone 0 i 6); poprawka v3 obejmuje kategorię zdania 0 (trzymanie bez aktywa), więc
+    trafność zbioru odłożonego na v3 też nie jest niezależną miarą (recenzja V3). Kryteria
+    G10p bez zmian (oba zbiory ≥ 95%). (b) **Zbiór kontrolny v3** (`generator_kontrolny_v3`,
+    `llm_generator_data.CONTROL_V3`): 20 nowych zdań w czterech kategoriach v3 (po 5),
+    z oczekiwanym wynikiem z zasad promptu i zakresów E11, zapisanych przed przebiegiem v3
+    na prawdziwym modelu i sprawdzonych na atrapie walidacją platformy. To jedyna miara
+    uogólnienia v3; `llm-eval` raportuje jego trafność osobno, bez progu (diagnostyka, nie
+    kryterium G10p), koszt ok. 0,012 USD. Sprawdzenie na atrapie wykryło sprzeczność
+    v3 z platformą: „HODL” jako synonim trzymania, a kontrola szkicu traktuje to słowo jako
+    nieznany ticker; synonim usunięty z promptu, zdanie kontrolne zmienione przed
+    przebiegiem. (c) Kontrola szkicu (`check_draft`): długość średniej z jednostką „dni”
+    tuż za liczbą („średnie 50 i 200 dni”) to naruszenie (dni nie są świecami 1 h,
+    platforma nie przelicza; zasada (28)); wcześniej taki szkic przechodził bez naruszenia
+    i jedyną ochroną był prompt (recenzja V2). Test z recenzji E, który uznawał szkic EMA
+    50/200 dla „średnie 50 i 200 dni” za poprawny, przeniesiony do szkiców błędnych.
+    (d) Walidator platformy przy dokładnej połowie przyjmuje już tylko zaokrąglenie w górę
+    albo do parzystej (`numbers.rounded`), tak jak ścisła kontrola ewaluacji i prompty;
+    „10,9%” przy `var_95` 0,1095 to liczba spoza danych, więc ponowienie albo szablon
+    zamiast publikacji (rekomendacja audytu końcowego). Do parzystej nadal czasem
+    zaokrągla w dół (97,45 → 97,4), jak ścisła kontrola. Szablony nie przechodzą
+    walidatora liczb (tylko kontrolę odczytu) i piszą wartości z danych zaokrąglone
+    wcześniej do jednego miejsca (recenzja V6: 0 naruszeń na 220 przypadkach i 3000
+    przykładach). Znane ograniczenie (zgłoszenie `tech-debt` #282): `narrator.pct()` zaokrągla
+    na liczbie dwójkowej (`pct(0,1095)` = 10,9), więc panel i tekst modelu mogą różnić się
+    o 0,1 pp; dziś żaden walidowany tekst nie zestawia `pct()` z surowym ułamkiem. Prompt
+    Narratora bez zmian (v4 już wymaga „w górę od połowy”). Testy: przypadki referencyjne
+    połowy (procent, znak, liczba bez procentu), test właściwości połowy zaokrąglonej
+    w dół, kontrola „dni” (mutacje: przywrócony HALF_DOWN pada w 3 testach, wyłączona
+    kontrola „dni” w 2). Recenzja: `docs/recenzje/generator-v3-zaokraglenie.md`. Jeden
+    przebieg `llm-eval` po scaleniu (ok. 0,71 USD; łącznie ok. 4,20 USD, ze stagingiem
+    najwyżej ok. 5,40 USD z limitu 10 USD). Przy porażce: wynik jawnie w G10p, bez
+    obniżania progów i bez kolejnego przebiegu bez zgody właściciela.
 
 ## Rozważane alternatywy
 

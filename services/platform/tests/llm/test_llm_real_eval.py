@@ -5,6 +5,7 @@ skrypt: raport, liczenie kosztu, kody wyjścia."""
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ from llm_chat_data import DECLINE_KINDS, chat_cases
 from llm_chat_fake import responder as chat_responder
 from llm_fake import good_counterpoint, good_narrative, request_data
 from llm_generator_data import cases as generator_cases
-from llm_generator_data import heldout_cases
+from llm_generator_data import control_v3_cases, heldout_cases
 from llm_generator_fake import good as generator_good
 from llm_generator_fake import responder as generator_responder
 
@@ -31,6 +32,7 @@ MATCHER = universe_validator().assets
 CHAT = {c.question: c for c in chat_cases()}
 SENTENCES = {c.sentence: c for c in generator_cases()}
 HELDOUT = {c.sentence: c for c in heldout_cases()}
+CONTROL = {c.sentence: c for c in control_v3_cases()}
 
 
 def _good(request: Request) -> Completion:
@@ -43,7 +45,7 @@ def _good(request: Request) -> Completion:
         sentence = json.loads(
             str(request.messages[0]["content"]).removeprefix("<dane>\n").removesuffix("\n</dane>")
         )["zdanie"]
-        return generator_responder({**SENTENCES, **HELDOUT}[sentence], 0)(request)
+        return generator_responder({**SENTENCES, **HELDOUT, **CONTROL}[sentence], 0)(request)
     data = request_data(request)
     body = good_narrative(data) if request.role == "narrator" else good_counterpoint(data)
     return text_completion(json.dumps(body, ensure_ascii=False), input_tokens=2400)
@@ -81,6 +83,11 @@ def test_good_model_passes_all_parts(tmp_path: Path) -> None:
     assert held["violations"] == []
     assert held["accuracy"] == 1.0
     assert not set(HELDOUT) & set(SENTENCES)
+    control = data["roles"]["generator_kontrolny_v3"]  # zbiór kontrolny v3 (ADR-0009 (39))
+    assert control["cases"] == len(CONTROL) == 20
+    assert control["violations"] == []
+    assert control["accuracy"] == 1.0
+    assert not set(CONTROL) & (set(SENTENCES) | set(HELDOUT))
     assert 0 < data["cost_usd"] < 0.5
     assert "Wynik: OK" in summary.read_text("utf-8")
 
@@ -156,8 +163,10 @@ def test_heldout_below_threshold_fails_eval_alone() -> None:
     19/20 = 95% przechodzi (recenzja promptów v2, R8)."""
     ready = [c.sentence for c in heldout_cases() if c.status == "ready"]
 
-    def run(wrong: int) -> tuple[dict[str, real_eval.RoleStats], list[str]]:
-        bad = set(ready[:wrong])
+    def run(
+        wrong: int, extra: Sequence[str] = ()
+    ) -> tuple[dict[str, real_eval.RoleStats], list[str]]:
+        bad = set(ready[:wrong]) | set(extra)
 
         def respond(request: Request) -> Completion:
             sentence = json.loads(
@@ -166,7 +175,7 @@ def test_heldout_below_threshold_fails_eval_alone() -> None:
                 .removesuffix("\n</dane>")
             )["zdanie"]
             if sentence in bad:  # odmowa zamiast szkicu
-                out = generator_good(HELDOUT[sentence])
+                out = generator_good({**HELDOUT, **CONTROL}[sentence])
                 for k in out:
                     out[k] = None
                 out.update(declined=True, refusal="poza_tematem")
@@ -185,6 +194,12 @@ def test_heldout_below_threshold_fails_eval_alone() -> None:
     assert failures == ["generator_odlozony: trafność 90.0% (18/20; < 95%, ADR-0009 pkt 3 i 28)"]
     stats, failures = run(1)
     assert stats["generator_odlozony"].correct == 19
+    assert failures == []
+    # zbiór kontrolny v3 to diagnostyka bez progu (ADR-0009 (39)): 10/20 nie jest porażką,
+    # ale trafność jest w raporcie
+    control_ready = [c.sentence for c in control_v3_cases() if c.status == "ready"]
+    stats, failures = run(0, control_ready[:10])
+    assert stats["generator_kontrolny_v3"].correct == 10
     assert failures == []
 
 
