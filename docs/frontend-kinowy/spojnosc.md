@@ -65,8 +65,8 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
    Ruch sceny z 10.12.2026 (decyzja asystenta, zgoda ogólna właściciela 10.12.2026) jest
    w silniku, nie w CSS komponentów: falowanie grani o 3 px z okresem kilku sekund
    (`lib/kino/fala.ts`, WebGL2, tylko od 700 px szerokości), paralaksa tła i cząstek
-   (do 18% wysokości okna), przejście zakładek „odlot na mapę → wir cząstek → przylot”
-   (ok. 1,55 s) i połysk kozy przesuwany czasem sceny (zmienna `--koza-blysk`, bez pętli
+   (do 18% wysokości okna), przejście zakładek „wir gór → przelot po mapie świata → nowe góry”
+   (ok. 2,25 s, `lib/kino/mapa.ts`, od 11.12.2026) i połysk kozy przesuwany czasem sceny (zmienna `--koza-blysk`, bez pętli
    CSS). Przy „ogranicz ruch” i wyłączonych animacjach zostaje przenikanie i nieruchome
    zdjęcie; bez WebGL scena jest statyczna.
 9. **Telefon.** 390 px bez przewijania w poziomie; szerokie tabele w przewijanym
