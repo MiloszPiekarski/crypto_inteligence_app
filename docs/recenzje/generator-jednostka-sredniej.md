@@ -259,7 +259,8 @@ szkic nie przechodzi, jeśli nie przechodził na `main` ani na `87f189e`; wzglę
 podgląd traci 63 zdania, wszystkie z naruszeniem poza kompromisem „w oknie kroczącym
 6 miesięcy”, i żadne nie zyskuje. W ewaluacji role zmieniają się względem `main` tylko
 w dwóch zdaniach z oczekiwaną odmową, bez nowych szkiców bez uwag. 47 nowych przypadków
-testowych pada na `a09fa34`.
+testowych pada na `a09fa34` (55 razem z ośmioma dopisanymi w mutacjach rundy 8; sprostowanie
+po rundzie 8, D2). Wśród 63 strat jest dwuznaczne „EMA 50 W BTC” (runda 8, Z2).
 
 ## Mutacje autora, runda 8
 
@@ -272,3 +273,48 @@ grupą, oraz A2, B6, C3–C5, C7, C9, C11, C12 z rundy 7. Po pierwszym przebiegu
 „EMA [4 i 12] miesięcy” oraz zdań z „«»”, „‘’” i „''”: wszystkie zabite. Po zapisaniu
 „‘” i „’” w wyrażeniach kodem `\u2018`, `\u2019` (ruff RUF001) trzy mutacje tych znaków
 powtórzone: zabite.
+
+## Niezależna recenzja, runda 8 (`c1789bb`)
+
+Osobny agent we własnej kopii, bez płatnych wywołań, sonda wszystkich kształtów szkicu EMA na
+1491 zdaniach (510 nowych, w tym 162 poprawne), 55 mutacji. **Werdykt: do poprawy.** Poprawki
+rundy 7 działają; liczby autora (981 zdań, 63 straty, ewaluacja) potwierdzone. Analiza kodu:
+role i naruszenia są na gałęzi takie same albo ostrzejsze niż na `main`, z jednym wyjątkiem
+(`parse_period`).
+
+| ustalenie                                                                                                                                                                                                                                                                            | waga                      | obsługa                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1: `parse_period` pomija „N dni” przy każdej liczbie EMA tej wartości, a liczba z długą jednostką ma teraz rolę EMA: „Cross 9/30 na BTC przez 30 dni, filtr EMA 30 tygodni” → 9/30 bez okresu bez uwag (`main`: „zdanie podaje okres: 1m”); 32 zdania, też na `a09fa34` i `87f189e` | blokujące                 | `SentenceNumber.plain_ema`: rola EMA liczona jak przed regułami długiej jednostki (z parą jak na `main`, `_ema_pair_before(plain=True)`); `test_days_period_is_read_as_before_long_units` (5 zdań z „W”, „tyg.”, „weeks”); `parse_period` pomija dni tylko przy niej; `test_long_average_does_not_hide_the_days_period` (6 zdań: uwaga przy szkicu bez okresu, brak uwagi o okresie przy poprawnym okresie); prostsze `not n.long_unit` dawało 7 przepuszczeń (recenzent) |
+| Z1: półpauza i pauza po słowie średniej („EMA 4 i EMA – 12 miesięcy”; także `main`)                                                                                                                                                                                                  | zalecane                  | `[\s=–—-]*$`; 3 zdania w testach                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Z2: „W” ze spacją (Z4 rundy 7) czyta przyimek jako tygodnie („EMA 9 I 21 W BTC PRZEZ 6 MIESIĘCY”, także po nowej linii)                                                                                                                                                              | zalecane (fałszywy alarm) | „W” tylko doklejone albo z łącznikiem („200W”, „200-W”), jak przed rundą 7; „200 W” to ograniczenie w ADR; 3 zdania z poprawnym okresem w testach, testy z „W” zmienione na „21W”, „21-W”, „200-W”                                                                                                                                                                                                                                                                        |
+| Z3: cudzysłowy „“, »«, «» (także `main`)                                                                                                                                                                                                                                             | zalecane                  | jedna stała `_QUOTES` (" „ “ ” « » ‘ ’ ') na obu miejscach przed jednostką w `_LONG_UNIT` (razem z nawiasami) i po obu stronach `_LIST_JOIN`, bo osobne klasy znaków się nakładały i mutacje pojedynczych znaków przeżywały; 3 zdania w `LONG_AVERAGES`                                                                                                                                                                                                                   |
+| D1: przeżyłe mutacje: oba `\s?` w nawiasie, „W” bez `\b`; sześć prawie równoważnych (`search` od 0, `\s+`→`\s*`, `\b` przed „krocząc”, „ruchom”)                                                                                                                                     | drobne                    | „EMA ( 4 i 12 ) tygodni”, „EMA (4 i 12) (tygodni)”, `test_glued_w_needs_a_word_boundary`; prawie równoważne zostawione                                                                                                                                                                                                                                                                                                                                                    |
+| D2: 55, nie 47, porażek na `a09fa34`; „EMA 50 W BTC” w 63 stratach                                                                                                                                                                                                                   | drobne                    | sprostowanie w rundzie 7 wyżej                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| D3: fałszywe alarmy na 162 poprawnych zdaniach: 10 strat (5 kompromis z ADR, 4 „W”, 1 nawias „(rok temu)”); `woln\w*` łapało „dowolne”                                                                                                                                               | informacja                | „W” jak w Z2; `\b(?:po)?woln\w*` w `_AVERAGE_RIGHT_BEFORE` (`_PAIR_JOIN` bez zmian: dopasowuje cały odstęp, więc „dowolne” i tak nie jest łącznikiem pary, a „powolna” poszerzyłoby parę); „przez dowolne 6 miesięcy” w testach; nawias „(rok temu)” jako kompromis w ADR                                                                                                                                                                                                 |
+
+Sonda po poprawkach na 1491 zdaniach (zbiór recenzenta rundy 8 i wszystkie poprzednie): żaden
+szkic nie przechodzi, jeśli nie przechodził na `main`; względem `c1789bb` podgląd traci 42
+zdania, wszystkie z naruszeniem (B1, Z1, Z3; także „EMA 4 i 12 ("miesięcy")”), a zyskuje 55, wszystkie przechodzące też na `main`
+(poprawny okres w zdaniach B1, „W” ze spacją, „dowolne”). W ewaluacji role zmieniają się
+względem `main` tylko w dwóch zdaniach z oczekiwaną odmową. 21 nowych przypadków testowych
+pada na `c1789bb`.
+
+## Mutacje autora, runda 9
+
+Pierwszy przebieg (28 mutacji: `ema_days`, para i dni „jak przed zmianą”, „W”, półpauza
+i pauza, „powolna”, „dowolne”, każdy znak cudzysłowu i nawiasu): przeżyło 13. Przyczyny
+i zmiany:
+
+- rola „kapitał” w roli „jak przed zmianą” nie wpływa na `ema_days` (mutacja równoważna):
+  pole uproszczone do `plain_ema: bool`;
+- `ema_days` bez długiej jednostki i para „jak na gałęzi” (7 przepuszczeń recenzenta przy
+  „30W”, „30 tyg.”, „30 weeks”): `test_days_period_is_read_as_before_long_units` (5 zdań);
+- `_PAIR_JOIN` bez `\b` przed „woln”: równoważna (dopasowanie całego odstępu), a zmiana na
+  `\b(?:po)?woln` poszerzała parę o „powolna”, więc wycofana;
+- osobne klasy znaków przed jednostką nakładały się (ten sam znak w zamknięciu i otwarciu):
+  jedna stała `_QUOTES` i jedno miejsce `(?:[()\[\]…]\s?){0,2}`.
+
+Drugi przebieg (38 mutacji: każdy znak `_QUOTES`, każdy nawias, powtórzenie `{0,1}`, odstęp
+w powtórzeniu, obie strony łącznika, `plain_ema`, para bez dni): po dopisaniu „EMA 50 dni
+i EMA 200 dni na BTC przez 30 dni” przeżyła tylko jedna, prawie równoważna: rok w roli „jak
+przed zmianą” (zmienia wynik tylko przy „N dni” o wartości roku, np. „2024 dni”).

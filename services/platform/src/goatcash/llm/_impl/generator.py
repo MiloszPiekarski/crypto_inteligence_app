@@ -291,6 +291,10 @@ class SentenceNumber:
     # jednostka tygodni, miesięcy, kwartałów albo lat za liczbą (`_LONG_UNIT`) albo wspólna
     # z następną liczbą wyliczenia („4 i 12 miesięcy”; ADR-0009 (44))
     long_unit: bool = False
+    # rola EMA bez reguł długiej jednostki, liczona jak przed nimi: `parse_period` pomija
+    # „N dni” tylko przy takiej średniej, więc średnia w długiej jednostce nie zabiera zdaniu
+    # okresu („Cross 9/30 na BTC przez 30 dni, filtr EMA 30 tygodni”; recenzja rundy 8, B1)
+    plain_ema: bool = False
 
 
 def _nearest[T](
@@ -356,12 +360,14 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
         role = _role_before(norm, f.start)
         # „EMA 50 dni” zostaje EMA; „EMA 12/26 przez 30 dni”: okres (#284), tylko po pełnej
         # parze EMA (dwie liczby EMA bez dni i bez długiej jednostki) w tym samym członie
-        days = _DAY_UNIT.match(after) is not None and (
+        day_unit = _DAY_UNIT.match(after) is not None
+        period_before = _PERIOD_BEFORE.search(norm, 0, f.start) is not None
+        days = day_unit and (
+            role != "ema" or (period_before and _ema_pair_before(norm, f.start, out, starts))
+        )
+        plain_days = day_unit and (
             role != "ema"
-            or (
-                _PERIOD_BEFORE.search(norm, 0, f.start) is not None
-                and _ema_pair_before(norm, f.start, out, starts)
-            )
+            or (period_before and _ema_pair_before(norm, f.start, out, starts, plain=True))
         )
         long = _LONG_UNIT.match(after) is not None
         # „EMA 50 tygodni”, „Średnia 4 miesiące”: długość średniej w długiej jednostce (zostaje
@@ -376,7 +382,9 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
             and not _period_after_average(norm, f.start, out, (starts, ends))
         )
         # rok („EMA 50 na BTC w 2024 roku”) zawsze jest okresem, także przy słowie EMA w członie
-        if _is_year(values, norm, f) or (not ema_long and (days or _PERIOD_UNIT.match(after))):
+        year, unit = _is_year(values, norm, f), _PERIOD_UNIT.match(after) is not None
+        plain_ema = role == "ema" and not (year or plain_days or unit)
+        if year or (not ema_long and (days or unit)):
             role = "period"
         elif role is None and _CURRENCY.match(rest):
             role = "capital"
@@ -390,6 +398,7 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
                 _EMA_DAYS.match(after) is not None,
                 _direction(norm, f.start, prev_end),
                 long,
+                plain_ema,
             )
         )
         prev_end = f.end
@@ -401,11 +410,14 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
 # Długa jednostka tuż za liczbą (ADR-0009 (44)): tygodnie, miesiące, kwartały, lata, także
 # z łącznikiem („50-tygodniowa”, „2-letnia”), skrótem („tyg.”, „m-cy”, „msc”, „kw.”, „mths”,
 # „yrs”), po angielsku („12 weeks”), za nawiasem albo cudzysłowem („EMA (4 i 12) tygodni”,
-# „Średnie 4 i 12 (miesięcy)”) i jako „W” („200W”, „200 W”, jak „50D” przy dniach).
+# „Średnie 4 i 12 (miesięcy)”, „EMA »4« i »12« tygodni”) i jako doklejone „W” („200W”,
+# „200-W”, jak „50D” przy dniach); „200 W” ze spacją nie, bo „EMA 9 I 21 W BTC” to przyimek
+# (recenzja rundy 8, Z2).
+_QUOTES = "\"„\u201c”«»\u2018\u2019'"  # cudzysłowy wokół liczby i jednostki (rundy 7 i 8, Z3)
 _LONG_UNIT = re.compile(
-    r"\s?[)\]\"”»\u2019']?\s?[(\[]?\s?-?\s?(?:mies\w*|m-c\w*|mscy\b|msc\b|mcy\b|mc\b|rok\w*|lat\w*"
-    r"|letni\w*|kwarta\w*|kw\b\.?|tydz\w*|tygodni\w*|tyg\b\.?|weeks?\b|wks?\b|months?\b"
-    r"|mths?\b|mos\b|years?\b|yrs?\b|quarters?\b|(?-i:W)\b)",
+    rf"\s?(?:[()\[\]{_QUOTES}]\s?){{0,2}}-?\s?(?:mies\w*|m-c\w*|mscy\b|msc\b"
+    r"|mcy\b|mc\b|rok\w*|lat\w*|letni\w*|kwarta\w*|kw\b\.?|tydz\w*|tygodni\w*|tyg\b\.?|weeks?\b"
+    r"|wks?\b|months?\b|mths?\b|mos\b|years?\b|yrs?\b|quarters?\b)|-?(?-i:W)\b",
     re.IGNORECASE,
 )
 # Słowo okresu testu tuż przed liczbą z długą jednostką („przez 3 miesiące”, „ostatnie
@@ -417,10 +429,10 @@ _LONG_PERIOD_BEFORE = re.compile(
     re.IGNORECASE,
 )
 # Łącznik wyliczenia długości średnich („4 i 12”, „20/50”, „50-200”, „4, 12”, „4 x 12”),
-# także w cudzysłowie („„4” i „12””; recenzja rundy 7, Z3).
+# także w cudzysłowie („„4” i „12””, „»4« i »12«”; recenzje rund 7 i 8, Z3).
 _LIST_JOIN = re.compile(
-    r"\s*[\"”»\u2019']?\s*(?:,|/|-|–|—|&|\+|×|\bx\b|\bvs\b\.?|\bversus\b|\bkontra\b|\bi\b|\boraz\b"
-    r"|\blub\b|\balbo\b|\bbądź\b|\bczy\b|\ba\b|\bdo\b|\band\b|\bor\b|\bto\b)\s*[\"„«\u2018']?\s*",
+    rf"\s*[{_QUOTES}]?\s*(?:,|/|-|–|—|&|\+|×|\bx\b|\bvs\b\.?|\bversus\b|\bkontra\b|\bi\b|\boraz\b"
+    rf"|\blub\b|\balbo\b|\bbądź\b|\bczy\b|\ba\b|\bdo\b|\band\b|\bor\b|\bto\b)\s*[{_QUOTES}]?\s*",
     re.IGNORECASE,
 )
 
@@ -471,14 +483,15 @@ def _share_long_unit(
 
 
 # Słowo średniej tuż przed liczbą („EMA 4 i EMA 12 miesięcy”, „wolna EMA 12 miesięcy”,
-# „średnia 6 miesięcy”, „SMA 6 miesięcy”, „średnia krocząca 12 miesięcy”, „EMA-12”, „EMA=12”;
+# „średnia 6 miesięcy”, „SMA 6 miesięcy”, „średnia krocząca 12 miesięcy”, „EMA-12”, „EMA=12”,
+# „EMA – 12” („dowolne 6 miesięcy” nie: recenzja rundy 8, D3);
 # także „ma” małą literą: przy czasowniku średnia zamiast okresu to tylko brak podglądu;
 # ADR-0009 (44), recenzje rund 5 (B1) i 7 (B2, B3)).
 _AVERAGE_RIGHT_BEFORE = re.compile(
-    r"(?:\b[sew]?ma|\bśredni\w*|\bsredni\w*|\bwykładnicz\w*|\bwykladnicz\w*|woln\w*"
+    r"(?:\b[sew]?ma|\bśredni\w*|\bsredni\w*|\bwykładnicz\w*|\bwykladnicz\w*|\b(?:po)?woln\w*"
     r"|\bszybk\w*|\bkrótk\w*|\bkrotk\w*|\bkrótsz\w*|\bkrotsz\w*|\bdług\w*|\bdlug\w*"
     r"|\bdłuższ\w*|\bdluzsz\w*|\bdrug\w*|\bslow|\bfast|\blong|\bshort|\bkrocząc\w*"
-    r"|\bkroczac\w*|\bruchom\w*)[\s=-]*$",
+    r"|\bkroczac\w*|\bruchom\w*)[\s=–—-]*$",
     re.IGNORECASE,
 )
 # Słowo testu albo okresu tuż przed słowem średniej („okres testu EMA 6 miesięcy”, „backtest
@@ -575,15 +588,22 @@ def _supported_period(norm: str, start: int) -> bool:
 
 
 def _ema_pair_before(
-    norm: str, start: int, numbers: Sequence[SentenceNumber], starts: Sequence[int]
+    norm: str,
+    start: int,
+    numbers: Sequence[SentenceNumber],
+    starts: Sequence[int],
+    *,
+    plain: bool = False,
 ) -> bool:
     """Czy w członie zdania przed `start` są już dwie liczby EMA bez jednostki dni i bez
     długiej jednostki: długa średnia („EMA 20 i EMA 50 tygodni przez 90 dni”) nie robi
-    z dni okresu testu (ADR-0009 (44), recenzja rundy 7, B1)."""
+    z dni okresu testu (ADR-0009 (44), recenzja rundy 7, B1). `plain`: para jak przed
+    regułami długiej jednostki (`SentenceNumber.plain_ema`)."""
     clause_start = max((m.end() for m in _CLAUSE_END.finditer(norm, 0, start)), default=0)
     pair = [
         n for n, s in zip(numbers, starts, strict=True)
-        if s >= clause_start and n.role == "ema" and not n.days and not n.long_unit
+        if s >= clause_start and not n.days
+        and (n.plain_ema if plain else n.role == "ema" and not n.long_unit)
     ]  # fmt: skip
     return len(pair) >= 2  # noqa: PLR2004
 
@@ -635,7 +655,7 @@ def parse_period(sentence: str, numbers: Sequence[SentenceNumber] = ()) -> Sente
     norm = unicodedata.normalize("NFKC", sentence)
     found: set[str] = set()
     other = False
-    ema_days = {v for n in numbers if n.role == "ema" for v in n.values}
+    ema_days = {v for n in numbers if n.plain_ema for v in n.values}
     for m in _PERIOD_RE.finditer(norm):
         unit = m.group("u").lower()
         n = int(m.group("n")) if m.group("n") else _WORD_COUNT.get((m.group("w") or "").lower())

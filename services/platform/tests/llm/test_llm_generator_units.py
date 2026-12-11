@@ -15,7 +15,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from test_llm_generator_v4 import draft, problems, refusal, run
 
-from goatcash.llm.api import Doubt, parse_numbers
+from goatcash.llm.api import Doubt, parse_numbers, parse_period
 
 DAYS = "długość średniej w dniach"
 JOINS = (
@@ -100,7 +100,14 @@ LONG_AVERAGES = [
     ("EMA 4 i 12 mos na BTC", 4, 12),
     ("EMA 4 i 12 yrs na BTC", 4, 12),
     ("EMA 1 i 2 yr na BTC", 1, 2),
-    ("EMA 21 W i 50 W na BTC", 21, 50),
+    ("EMA 21W i 50W na BTC", 21, 50),
+    ("EMA 21-W i 50-W na BTC", 21, 50),
+    # cudzysłowy „“, »«, «» i nawiasy ze spacjami (recenzja rundy 8, Z3 i D1)
+    ("EMA \u201e4\u201c i \u201e12\u201c miesięcy na BTC", 4, 12),
+    ("EMA »4« i »12« tygodni na BTC", 4, 12),
+    ("Średnie 4 i 12 «miesięcy» na BTC", 4, 12),
+    ("EMA ( 4 i 12 ) tygodni na BTC", 4, 12),
+    ("EMA (4 i 12) (tygodni) na BTC", 4, 12),
 ]
 
 # zdanie, szybka, wolna, okres: poprawny szkic bez uwag (okres testu za średnimi w świecach)
@@ -164,6 +171,11 @@ HOUR_AVERAGES = [
     # okres w nawiasie (recenzja rundy 7, Z3)
     ("EMA 9 i 21 na BTC (6 miesięcy)", 9, 21, "6m"),
     ("EMA 9 i 21 na BTC przez (6 miesięcy)", 9, 21, "6m"),
+    # wielkie „W” ze spacją to przyimek, „dowolne” to nie „wolna” (recenzja rundy 8, Z2 i D3)
+    ("EMA 9 I 21 W BTC PRZEZ 6 MIESIĘCY", 9, 21, "6m"),
+    ("Przecięcie EMA 12 i 26 W BTC w ostatnim roku", 12, 26, "1y"),
+    ("EMA 9 i 21\nW BTC przez 6 miesięcy", 9, 21, "6m"),
+    ("EMA 9 i 21 na BTC przez dowolne 6 miesięcy", 9, 21, "6m"),
 ]
 
 
@@ -526,6 +538,10 @@ def test_supported_period_needs_an_hour_average_before(sentence: str) -> None:
         "EMA 4 i EMA - 12 miesięcy na BTC",
         "Szybka EMA-3, wolna EMA-12 miesięcy na BTC",
         "Średnia-1 i średnia-3 miesiące na BTC",
+        # półpauza i pauza po słowie średniej (recenzja rundy 8, Z1)
+        "EMA 4 i EMA – 12 miesięcy na BTC",
+        "EMA 4 i EMA—12 miesięcy na BTC",
+        "EMA 4 i EMA–12 miesięcy na BTC",
         "EMA 50 na BTC z filtrem EMA-12 miesięcy",
         # średnia krocząca i ruchoma (recenzja rundy 7, B3)
         "Średnia krocząca 4 i średnia krocząca 12 miesięcy na Bitcoinie",
@@ -583,7 +599,7 @@ def test_days_after_a_long_average_are_not_a_period(sentence: str) -> None:
         ("Średnia 12 dni i średnia 12 miesięcy na BTC", {"ema_fast": 12}),
         ("EMA 50 i 200 dni na BTC oraz EMA 200 tygodni", {"ema_fast": 50, "ema_slow": 200}),
         ("EMA 200D i EMA 200W na BTC", {"ema_fast": 200}),
-        ("Kupuj BTC nad średnią 200 D i 200 W", {"ema_fast": 200}),
+        ("Kupuj BTC nad średnią 200 D i 200-W", {"ema_fast": 200}),
     ],
 )
 def test_same_length_in_days_and_long_unit_is_a_violation(
@@ -627,3 +643,60 @@ def test_days_alone_have_no_long_unit_message() -> None:
     found = _violations(_ema(None, ema_fast=50, ema_slow=200), "EMA 50 i 200 dni na BTC")
     assert any(p.startswith(DAYS) for p in found)
     assert not any(p.startswith(LONG) for p in found)
+
+
+@pytest.mark.parametrize(
+    ("sentence", "params", "period"),
+    [
+        (
+            "Cross 9/30 na BTC przez 30 dni, filtr EMA 30 tygodni",
+            {"ema_fast": 9, "ema_slow": 30},
+            "1m",
+        ),
+        (
+            "Szybka 30 i wolna 90 na BTC przez 90 dni, filtr EMA 90 tygodni",
+            {"ema_fast": 30, "ema_slow": 90},
+            "3m",
+        ),
+        ("MA 30 na BTC przez 30 dni i filtr EMA 30 tygodni", {"ema_slow": 30}, "1m"),
+        ("Golden cross 30/90 BTC, ostatnie 90 dni, nad EMA 90 tygodni", {"ema_fast": 30}, "3m"),
+        ("MA 30 na BTC przez 30 dni, filtr EMA 30 mies.", {"ema_slow": 30}, "1m"),
+        ("MA 30 na BTC przez 30 dni, filtr EMA 30 kwartałów", {"ema_slow": 30}, "1m"),
+    ],
+)
+def test_long_average_does_not_hide_the_days_period(
+    sentence: str, params: dict[str, int], period: str
+) -> None:
+    """Średnia w długiej jednostce o tej samej wartości co „N dni” nie zabiera zdaniu okresu
+    testu: szkic bez okresu ma uwagę „zdanie podaje okres”, a z tym okresem nie ma uwagi
+    o okresie (jak na `main`; recenzja rundy 8, B1)."""
+    assert f"zdanie podaje okres: {period}" in _violations(_ema(None, **params), sentence)
+    assert not any("okres" in p for p in _violations(_ema(period, **params), sentence))
+
+
+@pytest.mark.parametrize(
+    ("sentence", "periods"),
+    [
+        # średnia w tygodniach zapisanych „W”, „tyg.” albo „weeks” miała rolę EMA także przed
+        # zmianą, więc „30 dni” o tej samej wartości dalej nie jest okresem testu
+        ("MA 30 na BTC przez 30 dni, filtr EMA 30W", set()),
+        ("MA 30 na BTC przez 30 dni, filtr EMA 30 tyg.", set()),
+        ("MA 30 na BTC przez 30 dni, filtr EMA 30 weeks", set()),
+        # para z taką średnią robi z dni okres testu jak przed zmianą
+        ("EMA 20 i EMA 50W przez 90 dni na BTC", {"3m"}),
+        ("EMA 20 i EMA 50 weeks przez 90 dni na BTC", {"3m"}),
+        # średnie w dniach nie tworzą pary, więc „przez 30 dni” to długość średniej
+        ("EMA 50 dni i EMA 200 dni na BTC przez 30 dni", set()),
+    ],
+)
+def test_days_period_is_read_as_before_long_units(sentence: str, periods: set[str]) -> None:
+    """Okres „N dni” `parse_period` czyta tak jak przed regułami długiej jednostki: ani
+    więcej okresów (szkic z okresem przeszedłby bez uwagi), ani mniej (szkic bez okresu
+    przeszedłby bez uwagi „zdanie podaje okres”; recenzja rundy 8, B1)."""
+    assert parse_period(sentence, parse_numbers(sentence)).periods == periods
+
+
+def test_glued_w_needs_a_word_boundary() -> None:
+    """„W” jako tygodnie tylko jako osobny znak („200W”), nie początek słowa (recenzja
+    rundy 8, D1)."""
+    assert not parse_numbers("EMA 9 i 21Wtedy kup BTC")[1].long_unit
