@@ -701,6 +701,13 @@ właściciel doda klucz.
     `OPEN_S`), 0 tekstów modelu w każdej roli. Kod czatu v5 ma tylko dowody offline (cele
     G10p w CI); kolejny przebieg po wyjaśnieniu przez właściciela stanu konta dostawcy
     (`docs/gates/G10p.md`, sekcja „Po czacie v5”).
+    Po doładowaniu konta przez właściciela przebieg 48773395897 (`main` `449088a`,
+    0,9326 USD): 0 naruszeń w każdej roli, ale zbiór 60 pytań ma 90,4% odpowiedzi
+    merytorycznych (47 z 52 w zakresie) < 95%, więc kryterium (40) **nie przechodzi**.
+    Wszystkie 5 braków to teksty modelu odrzucone przez walidator za złamanie zasad promptu
+    (pytania 8, 23, 30, 40, 46): „wielokrotności” i „należy”, dwa razy słowo z rdzeniem
+    „pewn” (także „nie ma pewności”), liczba z wiedzy ogólnej i „teraz” w wiedzy ogólnej,
+    liczebnik „dwie”. Dalej: (42).
   - **(41) Okres w dniach po pełnej parze EMA (#284) i zasady zaokrąglenia procentów (#282)
     (11.12.2026; decyzja asystenta, zgoda ogólna właściciela 10.12.2026, polecenie „robimy na
     tip top nie pomijamy”):** (1) w `parse_numbers` liczba z jednostką dni po słowie
@@ -721,6 +728,72 @@ właściciel doda klucz.
     Znane ograniczenia: okres spoza listy („przez 1 dzień”) daje szkic z okresem domyślnym
     (prompt v3, zasada 3), zdania angielskie („over 30 days”) mają błąd #284 (zgłoszenie
     `tech-debt` #291).
+  - **(42) Prompt czatu v6 i zbiór kontrolny 20 pytań (11.12.2026; decyzja asystenta,
+    zgoda ogólna właściciela 10.12.2026; po przebiegu 48773395897).** Pięć odrzuconych
+    odpowiedzi z (40) łamało zasady, które walidator egzekwuje, ale prompt v5 mówił o nich
+    ogólnie. Prompt v6 nazywa je wprost, jako zasady ogólne, a nie poprawki pod konkretne
+    pytania: (1) zasada 2: bez liczebników słownie i, w wiedzy ogólnej, bez słów o chwili
+    obecnej („teraz”, „obecnie”); (2) zasada 4: bez „należy”, „warto” i „powinno się”, bez
+    słów z rdzeniem „pewn” w żadnej formie, także z przeczeniem; liczby tylko cyframi, także
+    małe; bez słów o krotności („…krotny”, „podwoić”, „razy więcej”); (3) zasada 6: skalę
+    ruchu z pola `skala_ruchu` opisać słowami jak w przykładzie 3 (przykład przepisany tak,
+    żeby tę formę pokazywał); (4) tekst ponowienia przypomina te same zasady. Walidator,
+    ochrona przed wstrzykiwaniem poleceń i ścisła kontrola liczb **bez zmian**: v6 zmienia
+    tylko to, co model dostaje, a nie to, co platforma przepuszcza.
+    Lekcja z generatora v3 (39): po strojeniu promptu wynik na tym samym zbiorze nie dowodzi
+    poprawy. Dlatego przed zmianą promptu zapisano w repo **zbiór kontrolny 20 nowych pytań**
+    (`tests/llm/chat_questions_kontrolne_v6.yaml`, commit `c5a302c`): te same rodzaje co
+    zbiór 60 pytań (dlaczego, aktywo, rynek, porównanie, trafność agenta, platforma, wiedza
+    ogólna, porada), żadne nie jest parafrazą pięciu odrzuconych; test
+    `test_prompt_does_not_contain_evaluation_sentences` pilnuje, że żaden ciąg 4 słów z tych
+    pytań ani z odpowiedzi atrapy nie trafił do promptu. Rola ewaluacji `chat_kontrolny_v6`
+    w `real_eval.py` (obok `chat_v2`). **Próg i odczyt ustalone przed przebiegiem:** ≥ 95%
+    merytorycznych odpowiedzi (najwyżej 1 z 20 bez odpowiedzi) i 0 naruszeń w opublikowanych
+    odpowiedziach na zbiorze kontrolnym, a na zbiorze 60 pytań nadal ≥ 95% i 0 naruszeń.
+    Jeden przebieg `llm-eval` (limit 1,5 USD). Wynik poniżej progu = G10p pozostaje ⚠️,
+    a decyzja należy do właściciela; bez kolejnego strojenia promptu pod ten zbiór.
+    Rozstrzyga **łączne** kryterium (zbiór 60 pytań i zbiór kontrolny razem), nie sam zbiór
+    kontrolny; jest raczej surowe (recenzja, ustalenie 10: model na poziomie 95% spełnia je
+    z prawdopodobieństwem ok. 38%).
+    **Po niezależnej recenzji** (`docs/recenzje/czat-prompt-v6.md`; werdykt „po poprawkach”,
+    nic blokującego dla bezpieczeństwa), przed płatnym przebiegiem: (a) przykład 3 bez liczby
+    krotności („ruch większy od typowego”), zasada 4 zakazuje mnożników także w formie
+    „raza większy”; (b) **walidator zaostrzony**: mnożnik „raza/razy większy, wyższy,
+    silniejszy…” to naruszenie (wcześniej łapane tylko „razy więcej/mniej…”; zdanie „Ruch był
+    7 razy większy od typowego.” przechodziło walidator i ścisłą kontrolę, bo 7 ≈ 7,1%
+    w danych, choć stosunek to 1,4); (c) zasada 4: liczba cyframi tylko z wyników, przy
+    wiedzy ogólnej żadna (zamiast „liczby tylko cyframi, także małe”, sprzecznej z zasadą 2);
+    (d) zasada 1: odpowiedź o działaniu platformy z wyników `o_platformie` ma
+    `source: "data"` (pytanie 30 odrzucone za „24” i „teraz”, które pochodzą z danych
+    `o_platformie`, bo model oznaczył je jako wiedzę ogólną); (e) „trzeba” obok „należy”
+    (słownik E9), zamiast „nie wiadomo” tylko „szansa” albo „prawdopodobieństwo” z danych;
+    (f) **walidator: samo „cyfrowy” nie jest wielkością** w wiedzy ogólnej (reguła
+    `\w*cyfrow\w*` odrzucała „Bitcoin to cyfrowy pieniądz o ograniczonej podaży.”; teraz
+    `\w+cyfrow\w*`, więc „dwucyfrowy” i „jednocyfrowy” dalej są naruszeniem); znalezione na
+    odpowiedzi atrapy do pytania 40 zbioru 60. To **poluzowanie walidatora** (decyzja
+    asystenta, zgoda ogólna właściciela 10.12.2026: „cyfrowy pieniądz” nie jest wielkością,
+    a odrzucenie go to fałszywy alarm); po ponownej recenzji (ustalenie A) przedrostek
+    liczebnika z łącznikiem albo spacją („dwu-cyfrowy”, „dwu cyfrowy”, „wielo-cyfrowa”) dalej
+    jest naruszeniem. Przy odczycie wyniku: ewentualna poprawa na pytaniu 40 może częściowo
+    wynikać z tej zmiany walidatora, a nie z promptu; (f2) walidator: **każda cyfra przed
+    „razy”/„raza”** to mnożnik („7 razy przekracza typową zmianę”, „1,4 raza ponad normę”;
+    ponowna recenzja, ustalenie B), a opis narzędzia `historia_ceny` mówi o skali ruchu
+    „względem typowej zmiany” zamiast „ile razy … przekracza”; zaostrzenie działa też przy
+    odczycie zapisanych narracji, więc narracja z taką formą zapisana wcześniej byłaby ukryta
+    do następnej fuzji (do sprawdzenia w logach stagingu po wdrożeniu); (g) test progu: 18/20 pytań kontrolnych to
+    porażka tylko roli `chat_kontrolny_v6`, 19/20 przechodzi, to samo dla `chat_v2`; brak
+    roli w raporcie to „NIE ZROBIONE”. Każda poprawka promptu wynika z reguł walidatora albo
+    z odrzuceń zbioru 60 pytań, nie z pytań kontrolnych; zbiór kontrolny bez zmian.
+    Zastrzeżenia do odczytu wyniku (recenzja, ustalenia 5–7): cztery pytania kontrolne są
+    celowymi bliźniakami szablonowymi odrzuconych (litecoin/bitcoin ~ 40, „czy warto teraz
+    wejść w XLM” ~ 46, „skąd wiadomo, jaki jest poziom ryzyka” ~ 30, ATOM/AAVE ~ 23), więc
+    wynik pokazuje uogólnienie zasad na pokrewne pytania, a brak regresji w innych rodzajach
+    opiera się na zbiorach 60 i 133 pytań; odpowiedzi na „ile aktywów dziś rośnie, a ile
+    spada” (przegląd rynku nie podaje liczników) i „co to jest dźwignia finansowa” (słowa
+    decyzyjne E9) zostaną przejrzane ręcznie w `docs/gates/G10p.md`; zdanie atrapy „…Bitcoin
+    jest największą kryptowalutą na rynku” opisuje stan rynku, ale wpływa tylko na atrapę
+    i kontrolę przecieku, nie na pomiar modelu (plik zbioru bez zmian, żeby zachować zapis
+    sprzed zmiany promptu).
 
 ## Rozważane alternatywy
 

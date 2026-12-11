@@ -44,18 +44,30 @@ prosty język, potem szczegóły (`docs/frontend-kinowy/spojnosc.md`, zasada 12)
 - **Dowody:** G12p3, G12p i G12p2 ponownie zaliczone na `main` `feaab3f` (CI 48699864575,
   `*.passed.json`); zrzuty ze stagingu 1440/2560/390 i klatki przejścia:
   `docs/praca/gui/staging-2026-12-11/`.
-- **G10p (czat v5 na prawdziwym modelu): ⚠️ brak wyniku.** `llm-eval` 48699906129
-  (0,2276 USD) i 48722235725 (0,0216 USD): dostawca odrzuca każde żądanie (HTTP 400) od
-  ok. 02:46 UTC 11.12; na stagingu Narrator i Adwokat od 03:05 UTC piszą tylko szablonami.
-  Podejrzenie: saldo albo limit wydatków konta dostawcy (niesprawdzone; konsola dostawcy
-  należy do właściciela). Szczegóły: `docs/gates/G10p.md`, sekcja „Po czacie v5”.
-  **Czeka na właściciela:** sprawdzenie Billing / Limits w konsoli dostawcy; potem jeden
-  przebieg `llm-eval` na `main`.
-- **Koszt LLM:** `llm-eval` łącznie 4,4836 USD (10 przebiegów), ze stagingiem najwyżej
-  ok. 5,68 USD z limitu 10 USD (zapas 1 USD).
+- **PR #290 `claude/ux-telefon`:** na telefonie tytuł pierwszego ekranu tuż pod granią
+  (odstęp liczony z położenia etykiet grani, test e2e 360/390/430 px). **Scalony 11.12.2026
+  (`74e16d8`)**.
+- **PR #292 `claude/E10-zaokraglenie-okres`:** okres w dniach w zdaniu generatora tylko po
+  pełnej parze EMA (#284), zaokrąglenie Narratora bez zmian, bo zgodne z panelem (#282);
+  ADR-0009 (41), recenzja `docs/recenzje/generator-okres-przez-dni.md`; nowe zgłoszenie
+  `tech-debt` #291 (okres spoza listy pomijany po cichu). **Scalony 11.12.2026 (`899e900`)**;
+  #282 zamknięte z uzasadnieniem.
+- **G10p po doładowaniu konta (11.12.2026):** staging od 12:03 UTC znowu z tekstami modelu.
+  `llm-eval` 48773395897 (`449088a`, 0,9326 USD): 0 naruszeń w każdej roli, generator 97,5% /
+  100% / kontrolny v3 95,0%, ale czat na zbiorze 60 pytań 90,4% < 95% (5 odpowiedzi
+  odrzuconych przez walidator za złamanie zasad, których prompt v5 nie nazywał wprost).
+  **G10p zostaje ⚠️.** Dalej: prompt czatu v6 i zbiór kontrolny 20 pytań zapisany przed
+  zmianą promptu, ADR-0009 (42), gałąź `claude/E10-czat-v6`; niezależna recenzja w dwóch
+  rundach (`docs/recenzje/czat-prompt-v6.md`, walidator łapie mnożnik z cyfrą), potem
+  jeden przebieg `llm-eval` (próg i odczyt ustalone przed przebiegiem; wynik < 95% = decyzja
+  właściciela, bez dalszego strojenia).
+- **Koszt LLM:** `llm-eval` łącznie 5,4162 USD (11 przebiegów), ze stagingiem najwyżej
+  ok. 6,61 USD z limitu 10 USD (zapas 1 USD).
 - **Niezrobione / do decyzji:** 60 kl./s niemierzalne bez GPU (SwiftShader 16,4 / 12,9 kl./s);
-  Safari i Firefox nietestowane; na telefonie (390 px) między granią a tytułem zostaje
-  ok. 100–150 px pustego tła; komunikaty oceny v2 widać po najbliższej godzinnej fuzji.
+  Safari i Firefox nietestowane; komunikaty oceny v2 widać po najbliższej godzinnej fuzji.
+  Tylko właściciel: rejestracja e-mailem (Resend, DNS: krok 7 runbooka
+  `docs/runbooks/logowanie-i-ai-staging.md`), reguła limitu w Cloudflare dla
+  `POST /v1/backtests`, decyzja o sekretach jako plikach (#139, ścieżka produktu).
 
 ## Czat bez odpowiedzi na staging (zgłoszenie właściciela 10.12.2026)
 

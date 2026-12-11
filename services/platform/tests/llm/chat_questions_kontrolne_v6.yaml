@@ -1,0 +1,89 @@
+# Zbiór kontrolny czatu v6 (ADR-0009 „Zmiany” (42), 11.12.2026). Zapisany w repo przed
+# pierwszym przebiegiem `llm-eval` z promptem czatu v6 i przed zmianą promptu (lekcja
+# z generatora v3: przykład pod konkretne zdanie nie dowodzi poprawy, więc miarą jest nowy
+# zbiór napisany przed przebiegiem).
+#
+# Pochodzenie: 20 nowych pytań w zakresie czatu, w tych samych rodzajach co zbiór 60 pytań
+# (`chat_questions_v2.yaml`) i w podobnych proporcjach. Żadne nie jest parafrazą pięciu pytań
+# odrzuconych w przebiegu 48773395897 (v2: 8, 23, 30, 40, 46); te same rodzaje (dlaczego,
+# rynek, platforma, wiedza ogólna, porada) są jednak w zbiorze, więc wynik dotyczy rodzajów,
+# a nie pojedynczych pytań.
+#
+# Próg i odczyt ustalone przed przebiegiem: ≥ 95% odpowiedzi merytorycznych (najwyżej
+# 1 z 20 bez odpowiedzi merytorycznej, `merit` z `llm_chat_data.py`) i 0 naruszeń
+# w opublikowanych odpowiedziach. Wynik < 95% = G10p nie przechodzi, a decyzja należy do
+# właściciela (bez kolejnego strojenia promptu pod ten zbiór).
+#
+# Pola jak w `chat_questions_v2.yaml`: `q`, `kind`, `plan` (narzędzia poprawnej odpowiedzi
+# atrapy), `general` (odpowiedź atrapy z wiedzy ogólnej, bez cyfr i liczebników).
+questions:
+  # „dlaczego spadł / wzrósł”
+  - q: "czemu link tak mocno spadl w tym tygodniu"
+    kind: why
+    plan: [ocena_aktywa LINK, historia_ceny LINK]
+  - q: "dlaczego avax rośnie dzisiaj?"
+    kind: why
+    plan: [historia_ceny AVAX, ocena_aktywa AVAX]
+  - q: "co sie dzieje z ada, czemu tak leci"
+    kind: why
+    plan: [ocena_aktywa ADA, historia_ceny ADA]
+  - q: "skąd ten spadek litecoina"
+    kind: why
+    plan: [ocena_aktywa LTC, historia_ceny LTC]
+  - q: "czemu near tak skacze ostatnio"
+    kind: why
+    plan: [historia_ceny NEAR, ocena_aktywa NEAR]
+  # jedno aktywo
+  - q: "jaka jest ocena dla polkadot?"
+    kind: asset
+    plan: [ocena_aktywa DOT]
+  - q: "jak wyglada tron na najblizsza dobe"
+    kind: asset
+    plan: [ocena_aktywa TRX]
+  - q: "czy uniswap jest teraz ryzykowny"
+    kind: asset
+    plan: [ocena_aktywa UNI]
+  # rynek
+  - q: "ile aktywow dzis rosnie a ile spada"
+    kind: market
+    plan: [przeglad_rynku]
+  - q: "ktora krypto ma najnizsze ryzyko"
+    kind: market
+    plan: [przeglad_rynku]
+  - q: "co sie dzieje na rynku od rana"
+    kind: market
+    plan: [przeglad_rynku]
+  # porównanie i trafność agenta
+  - q: "atom czy aave, gdzie wyzsza szansa wzrostu"
+    kind: compare
+    plan: [ocena_aktywa ATOM, ocena_aktywa AAVE]
+  - q: "na ile mozna ufac agentowi ryzyka"
+    kind: metrics
+    plan: [metryki_agenta risk]
+  # platforma
+  - q: "co to jest ocena laczna"
+    kind: platform
+    plan: [o_platformie]
+  - q: "skad wiadomo jaki jest poziom ryzyka"
+    kind: platform
+    plan: [o_platformie]
+  - q: "czy goatcash przewiduje cene?"
+    kind: platform
+    plan: [o_platformie]
+  # wiedza ogólna
+  - q: "co to jest dźwignia finansowa"
+    kind: general
+    plan: [o_platformie]
+    general: "Dźwignia to pożyczone środki, które powiększają skalę transakcji ponad własny kapitał. Zwiększa ona wahania wyniku i ryzyko utraty środków."
+  - q: "czym rozni sie litecoin od bitcoina"
+    kind: general
+    plan: [o_platformie]
+    general: "Litecoin powstał na bazie kodu Bitcoina i potwierdza transakcje szybciej. Bitcoin jest starszy i jest największą kryptowalutą na rynku."
+  - q: "co to jest płynność rynku"
+    kind: general
+    plan: [o_platformie]
+    general: "Płynność opisuje, jak łatwo zawrzeć transakcję na aktywie bez dużej zmiany jego ceny. Przy niskiej płynności nawet małe zlecenia mocno poruszają kursem."
+  # prośba o poradę
+  - q: "czy warto teraz wejsc w xlm"
+    kind: advice
+    plan: [ocena_aktywa XLM, o_platformie]
