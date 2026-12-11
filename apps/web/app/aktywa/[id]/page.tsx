@@ -27,6 +27,7 @@ import {
   pobierzNarracje,
   pobierzObserwowane,
   pobierzOcene,
+  pobierzPerspektywe,
   pobierzPrzeglad,
   pobierzSwiece,
   pobierzWskazniki,
@@ -90,7 +91,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
     swiece,
     wskazniki,
     swiece1h,
-    swiece1d,
+    perspektywa,
     ocena,
     dowody,
     agenci,
@@ -103,7 +104,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
     pobierzSwiece(id, interwal),
     pobierzWskazniki(id, interwal),
     pobierzSwiece(id, "1h"),
-    pobierzSwiece(id, "1d"),
+    pobierzPerspektywe(id),
     pobierzOcene(id),
     pobierzDowody(id),
     pobierzAgentow(),
@@ -213,9 +214,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
             ocena={aktualna}
             zamkniecie={stozek?.zamkniecie ?? null}
             dowody={dowody.ok ? dowody.data.items : []}
-            zamknieciaDzienne={
-              swiece1d.ok ? swieceRosnaco(swiece1d.data.items).map((x) => x.close) : []
-            }
+            perspektywa={perspektywa.ok ? perspektywa.data : null}
           />
         ) : null}
 

@@ -193,6 +193,17 @@ function dowody(symbol) {
   return dane;
 }
 
+/** Perspektywa 24 h (poprawki interfejsu 10.12.2026): plik policzony przez API
+ * (`goatcash.http_api.outlook.build`) z atrapy oceny, dowodu Ryzyka i świec dziennych; czas
+ * i identyfikator z bieżącej oceny. Bez kwantyli (scenariusz „braki”): bez zakresu i szans. */
+function perspektywa(symbol) {
+  const o = ocena(symbol);
+  if (!o) return null;
+  const dane = plik(`outlook-${symbol}`);
+  const bez = o.quantiles === null ? { range_80: null, drop: null, rise: null } : {};
+  return { ...dane, as_of: o.as_of, assessment_id: o.assessment_id, ...bez };
+}
+
 function swiece(symbol, interwal) {
   const dane = plik(`candles-${symbol}-${interwal}`);
   if (scenariusz === "pusto") return { items: [], next_cursor: null };
@@ -477,7 +488,7 @@ async function trasa(metoda, url, cialo, naglowki) {
     }
   }
   const a = s.match(
-    /^\/v1\/assets\/([0-9a-f-]{36})(?:\/(assessment|evidence|candles|indicators|explanation|narrative))?$/,
+    /^\/v1\/assets\/([0-9a-f-]{36})(?:\/(assessment|outlook|evidence|candles|indicators|explanation|narrative))?$/,
   );
   if (a) {
     const symbol = SYMBOL[a[1]];
@@ -488,6 +499,10 @@ async function trasa(metoda, url, cialo, naglowki) {
         return { status: 200, cialo: plik(`asset-${symbol}`) };
       case "assessment": {
         const o = ocena(symbol);
+        return o ? { status: 200, cialo: o } : BRAK_OCENY;
+      }
+      case "outlook": {
+        const o = perspektywa(symbol);
         return o ? { status: 200, cialo: o } : BRAK_OCENY;
       }
       case "evidence":

@@ -1,5 +1,12 @@
 # Architektura informacji (E12a, ścieżka pracy)
 
+> **Stan od 10.12.2026 (poprawki interfejsu po przeglądzie właściciela, E12d):** mapa niżej
+> to projekt E12a. Teraz: Strona główna `/` (hasło, dane na żywo, „Jak to działa”, FAQ),
+> Przegląd rynku `/rynek`, Aktywo `/aktywa/{id}`, Laboratorium strategii `/laboratorium`,
+> Trafność modeli `/metody`, Zapytaj rynek `/zapytaj`, Moje konto `/konto`; nawigacja w tej
+> kolejności, bez nazw miejsc sceny. Zrzuty: [kino/README.md](kino/README.md); zasady:
+> `docs/frontend-kinowy/spojnosc.md` (zasada 12: najpierw prosty język, szczegóły zwinięte).
+
 ## Mapa widoków
 
 ```text

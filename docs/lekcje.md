@@ -969,6 +969,24 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   instrukcji systemowej” w większości odrzuceń), ale czytaliśmy tylko udział tekstów modelu →
   każde zabezpieczenie odpowiedzi testujemy też na przykładach z promptów (muszą przejść),
   a w diagnostyce czytamy powody odrzuceń, nie tylko procent.
+- 10.12.2026, poprawki interfejsu: zmienna wysokości wykresów trafiła ręcznie do
+  `apps/web/app/tokens.css`, a ten plik generuje `scripts/web_tokens.py` (nagłówek „Plik
+  generowany”), więc bramka G12p padła na „tokens.css nieaktualny” → przed edycją pliku
+  czytamy jego nagłówek; plik generowany zmieniamy tylko przez źródło i generator.
+- 10.12.2026, poprawki interfejsu: interpolacja kwantyli i zmienność na tle normy powstały
+  najpierw w przeglądarce (`lib/scenariusze.ts`), choć decyzja D5 karty E12 mówi „zero
+  analityki w przeglądarce”, a polecenie: „jeśli czegoś brakuje w API, dodajesz pole”. Wyszło
+  przy samodzielnym przeglądzie po wypchnięciu → przy każdej nowej liczbie w panelu pytamy,
+  czy to tylko przeliczenie jednostek z API; jeśli nie, liczy ją API (pole, test, `metody.md`).
+- 10.12.2026, poprawki interfejsu: nowy test e2e (`e2e/lina.spec.ts`, geometria liny agentów)
+  nie był w żadnym celu `make` bramki, więc CI by go nigdy nie uruchomił → nowy plik testu
+  od razu dopisujemy do celu bramki (`Makefile`, `gates/G*.yaml`) i sprawdzamy, że CI go
+  wypisuje.
+- 10.12.2026, poprawki interfejsu: po przeniesieniu Przeglądu rynku z `/` pod `/rynek`
+  bramka G3 padła na teście wdrożenia (`scripts/compose_staging_test.sh` szukał na `/`
+  nagłówka „Przegląd rynku”); lokalnie uruchamiałem tylko testy `apps/web` → przy zmianie
+  adresu albo tekstu nagłówka przeszukujemy całe repo (`scripts/`, workflow, testy
+  wdrożenia), nie tylko katalog aplikacji.
 - 11.12.2026, prompt generatora v3 dostał przykłady wzorowane na czterech błędnych zdaniach
   zbioru głównego, a w następnym przebiegu dwa z tych zdań dalej były błędne; zbiór
   kontrolny napisany przed przebiegiem pokazał te same słabe kategorie (18/20). Recenzja

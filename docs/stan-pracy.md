@@ -24,17 +24,24 @@ gałęzie `claude/ux-<opis>`; autonomia: decyzja właściciela 10.12.2026). Zasa
 prosty język, potem szczegóły (`docs/frontend-kinowy/spojnosc.md`, zasada 12).
 
 - **PR-A `claude/ux-czat` (punkt 10, czat):** w toku (zakres 20 par + rynek + platforma +
-  edukacja, walidator usuwa tylko zdanie z błędną liczbą, zbiór 60 pytań, UI odmowy);
-  po nim niezależny recenzent (`docs/recenzje/`) i jeden przebieg `llm-eval`.
-- **PR-B `claude/ux-interfejs` (punkty 1–9):** kod gotowy lokalnie: strona główna `/`,
-  Przegląd rynku pod `/rynek`, koza z logo na szczycie, falowanie grani, paralaksa,
-  przejście przez widok mapy, podsumowanie rynku i słupki „Zmiana ceny w ostatnich 24 h”,
-  wykresy na całą szerokość, „Co może stać się z ceną w 24 h”, SHAP w punktach
-  procentowych, lina agentów bez nachodzenia (test geometryczny), Laboratorium strategii
-  i Trafność modeli prostym językiem, komunikaty oceny z API v2.
-- **PR-C (dokumentacja i dowody):** po scaleniu A i B: `metody.md` (liczby punktu 5, SHAP
-  w pkt proc.), roadmapa E12d, `testy.md` G12p3, `docs/praca/gui/`, dowody bramek, zrzuty
-  staging, raport.
+  edukacja, zbiór 60 pytań, UI odmowy). Recenzja (`docs/recenzje/rozszerzenie-recenzja-czat-
+  zakres.md`): 13 ustaleń poprawionych, ponowna recenzja znalazła 2 blokujące regresje (N1:
+  reguła „brak przewagi”, N2: cięcie zmienia sens). Decyzja asystenta: cięcie zdań tylko
+  w trybie danych, tylko dla liczby spoza danych i pytania bez liczb; wiedza ogólna bez cięcia.
+  Po poprawkach: sprawdzenie prób recenzenta, PR, jeden przebieg `llm-eval`.
+- **PR-B `claude/ux-interfejs` (punkty 1–9), PR #281:** strona główna `/`, Przegląd rynku
+  pod `/rynek`, koza z logo na szczycie, falowanie grani, paralaksa, przejście przez widok
+  mapy, podsumowanie rynku i słupki „Zmiana ceny w ostatnich 24 h”, wykresy na całą
+  szerokość, „Co może stać się z ceną w 24 h”, SHAP w punktach procentowych, lina agentów
+  bez nachodzenia, Laboratorium strategii i Trafność modeli prostym językiem, komunikaty
+  oceny z API v2. **Scalony 11.12.2026 (`9b36bf3`)** po dwóch poprawkach CI: `tokens.css`
+  z generatora i test wdrożenia (G3) sprawdzający `/` i `/rynek`.
+- **PR-C `claude/ux-perspektywa`:** perspektywa 24 h liczona w API
+  (`GET /v1/assets/{id}/outlook`, decyzja D5; wcześniej w przeglądarce), atrapa i kontrola
+  atrap, test e2e „liczby perspektywy = API”, lina w celu bramki G12p3, `metody.md` 6b i 8,
+  roadmapa (sekcja „Poprawki interfejsu 10.12.2026”), `testy.md` G12p3 (dopisane kryteria),
+  `docs/praca/gui/` (zrzuty widoków odświeżone), lekcje. Po scaleniu: dowody bramek
+  G12p3/G12p/G12p2 (osobny mały PR), zrzuty ze stagingu.
 - **Koszt LLM:** łącznie ok. 4,69 USD z 10 USD (zapas 1 USD), stan na 10.12.2026 po #280;
   po przebiegu 48684237432 (11.12, generator v3) najwyżej ok. 5,43 USD.
 - **Wznowienie po limicie:** ta sekcja; gałęzie `claude/ux-*` na `origin`.

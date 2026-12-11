@@ -94,11 +94,13 @@ def calls() -> list[Call]:
         ("listAgents", "GET", "/v1/agents", None),
         ("getAsset", "GET", f"/v1/assets/{UNKNOWN}", None),
         ("getAssessment", "GET", f"/v1/assets/{UNKNOWN}/assessment", None),
+        ("getOutlook", "GET", f"/v1/assets/{UNKNOWN}/outlook", None),
     ]
     for asset in (BTC, ETH):
         out += [
             ("getAsset", "GET", f"/v1/assets/{asset}", None),
             ("getAssessment", "GET", f"/v1/assets/{asset}/assessment", None),
+            ("getOutlook", "GET", f"/v1/assets/{asset}/outlook", None),
             ("listEvidence", "GET", f"/v1/assets/{asset}/evidence", None),
             ("getExplanation", "GET", f"/v1/assets/{asset}/explanation", None),
             ("getNarrative", "GET", f"/v1/assets/{asset}/narrative", None),

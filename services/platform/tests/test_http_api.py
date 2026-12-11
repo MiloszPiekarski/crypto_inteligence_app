@@ -62,6 +62,7 @@ def test_every_declared_get_is_covered_by_tests() -> None:
         "/v1/market/overview",
         "/v1/assets/{asset_id}/evidence",
         "/v1/assets/{asset_id}/assessment",
+        "/v1/assets/{asset_id}/outlook",  # E12d 10.12.2026: tests/api/test_api_outlook.py
         "/v1/agents",
         "/v1/agents/{name}/metrics",
         "/v1/assets/{asset_id}/explanation",  # G8p2: tests/api/test_api_explanation.py

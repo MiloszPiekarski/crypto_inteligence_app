@@ -218,6 +218,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assets/{asset_id}/outlook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Perspektywa ceny na 24 h
+         * @description „Co może się stać w ciągu 24 h”: zakres zmiany ceny (80%), szanse spadku i wzrostu
+         *     o więcej niż 5% oraz wahania na tle normy pary (metody: `docs/praca/metody.md`, 6b).
+         *
+         *     Wyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        get: operations["getOutlook"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/backtests": {
         parameters: {
             query?: never;
@@ -984,6 +1007,20 @@ export interface components {
             volume: string;
         };
         /**
+         * Chance
+         * @description Szansa z rozkładu kwantyli: liczba albo tylko granica poza znanym zakresem 5–95%.
+         */
+        Chance: {
+            /**
+             * Kind
+             * @description value: szansa równa p; below: mniejsza niż p; above: większa niż p
+             * @enum {string}
+             */
+            kind: "value" | "below" | "above";
+            /** P */
+            p: number;
+        };
+        /**
          * ChatAnswer
          * @description Odpowiedź czatu „Zapytaj rynek” (rozszerzenie 07.12.2026, ADR-0009 pkt 7).
          */
@@ -1513,6 +1550,56 @@ export interface components {
             text: string;
         };
         /**
+         * Outlook
+         * @description „Co może się stać w ciągu 24 h”: zakres ceny, szanse ruchu i wahania (10.12.2026).
+         */
+        Outlook: {
+            /**
+             * As Of
+             * Format: date-time
+             * @description czas oceny łącznej, z której pochodzą kwantyle
+             */
+            as_of: string;
+            /**
+             * Assessment Id
+             * Format: uuid
+             */
+            assessment_id: string;
+            /**
+             * Asset
+             * @example BTC
+             */
+            asset: string;
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /** @description szansa spadku ceny o więcej niż próg */
+            drop: components["schemas"]["Chance"] | null;
+            /**
+             * Horizon
+             * @enum {string}
+             */
+            horizon: "1h" | "4h" | "1d" | "7d";
+            /**
+             * Move Threshold
+             * @description próg ruchu ceny (0,05 = 5%)
+             */
+            move_threshold: number;
+            /**
+             * Note
+             * @description jak powstały liczby i ich ograniczenia
+             */
+            note: string;
+            /** @description zakres 80% (null bez kwantyli) */
+            range_80: components["schemas"]["PriceRange"] | null;
+            /** @description szansa wzrostu ceny o więcej niż próg */
+            rise: components["schemas"]["Chance"] | null;
+            /** @description wahania na tle normy (null bez prognozy Ryzyka albo historii) */
+            volatility: components["schemas"]["VolatilityVsNorm"] | null;
+        };
+        /**
          * OverviewAssessment
          * @description Skrót oceny w przeglądzie rynku (pełna ocena: `/v1/assets/{id}/assessment`).
          */
@@ -1600,6 +1687,37 @@ export interface components {
             items: components["schemas"]["Evidence"][];
             /** Next Cursor */
             next_cursor: string | null;
+        };
+        /**
+         * PriceRange
+         * @description Zakres zmiany ceny 24 h jako zwroty logarytmiczne (interpolacja między kwantylami).
+         */
+        PriceRange: {
+            /**
+             * High
+             * @description zwrot logarytmiczny na górnym percentylu
+             */
+            high: number;
+            /**
+             * Low
+             * @description zwrot logarytmiczny na dolnym percentylu
+             */
+            low: number;
+            /**
+             * Mid
+             * @description mediana zwrotu logarytmicznego (q50)
+             */
+            mid: number;
+            /**
+             * P High
+             * @description górny percentyl zakresu (0,9)
+             */
+            p_high: number;
+            /**
+             * P Low
+             * @description dolny percentyl zakresu (0,1)
+             */
+            p_low: number;
         };
         /**
          * Problem
@@ -1830,6 +1948,47 @@ export interface components {
              * @description opis strategii, np. „przecięcie EMA 9/21 na ETH ze stop lossem 4%”
              */
             sentence: string;
+        };
+        /**
+         * VolatilityVsNorm
+         * @description Prognozowane wahania 24 h agenta Ryzyko na tle zmienności dziennej pary.
+         */
+        VolatilityVsNorm: {
+            /**
+             * Days
+             * @description liczba świec dziennych w porównaniu
+             */
+            days: number;
+            /**
+             * Norm
+             * @description mediana zmienności dziennej w oknach 30 dni
+             */
+            norm: number;
+            /**
+             * Percentile
+             * @description odsetek okien o mniejszej zmienności
+             */
+            percentile: number;
+            /**
+             * Ratio
+             * @description sigma_24h / norm
+             */
+            ratio: number;
+            /**
+             * Sigma 24H
+             * @description prognoza odchylenia zwrotu 24 h (agent Ryzyko)
+             */
+            sigma_24h: number;
+            /**
+             * Window Days
+             * @description długość okna w dniach
+             */
+            window_days: number;
+            /**
+             * Windows
+             * @description liczba okien w porównaniu
+             */
+            windows: number;
         };
         /**
          * Watchlist
@@ -2332,6 +2491,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssetNarrative"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getOutlook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description publiczny identyfikator aktywa */
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Outlook"];
                 };
             };
             /** @description Nie znaleziono */

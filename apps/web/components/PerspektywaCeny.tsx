@@ -1,21 +1,13 @@
 import { Podpowiedz } from "@/components/Podpowiedz";
 import { OPIS_WERDYKTU, rezim, WERDYKT } from "@/lib/etykiety";
 import { cenaZLiczby, liczba, procent, szansa } from "@/lib/format";
-import {
-  analogie,
-  OKNO_ZMIENNOSCI,
-  perspektywa,
-  rezimZPewnoscia,
-  ryzykoKwotowo,
-  type Szansa,
-  sigma24h,
-  zmiennoscWzgledna,
-} from "@/lib/scenariusze";
-import type { Assessment, Evidence } from "@/lib/typy";
+import { analogie, rezimZPewnoscia, ryzykoKwotowo, zakresCeny } from "@/lib/scenariusze";
+import type { Assessment, Chance, Evidence, Outlook } from "@/lib/typy";
 
-function zapisSzansy(s: Szansa): string {
-  if (s.rodzaj === "liczba") return szansa(s.p);
-  return s.rodzaj === "mniej_niz" ? `mniej niż ${szansa(s.granica)}` : `ponad ${szansa(s.granica)}`;
+/** Szansa z API: liczba albo granica poza znanym zakresem rozkładu (5–95%). */
+function zapisSzansy(s: Chance): string {
+  if (s.kind === "value") return szansa(s.p);
+  return s.kind === "below" ? `mniej niż ${szansa(s.p)}` : `ponad ${szansa(s.p)}`;
 }
 
 function kotwica(dowody: Evidence[], nazwa: string): Evidence | undefined {
@@ -27,8 +19,9 @@ const razy = (x: number) => `${liczba(x, 1)} raza`;
 
 /**
  * „Co może się stać w ciągu 24 h” (poprawki interfejsu 10.12.2026, punkt 5): skalibrowane
- * informacje procentowe na pierwszym planie, każda z API i z jednym zdaniem po ludzku. Liczby
- * liczy `lib/scenariusze.ts` (metody: docs/praca/metody.md). Kierunek („brak przewagi”) zostaje
+ * informacje procentowe na pierwszym planie, każda z API i z jednym zdaniem po ludzku. Zakres,
+ * szanse i wahania liczy API (`/outlook`, metody: docs/praca/metody.md, 6b); panel przelicza
+ * tylko jednostki (`lib/scenariusze.ts`). Kierunek („brak przewagi”) zostaje
  * jako jedno zdanie, nie największy element strony. Brak danych dla kafla = kafel nie powstaje.
  */
 export function PerspektywaCeny({
@@ -36,24 +29,24 @@ export function PerspektywaCeny({
   ocena,
   zamkniecie,
   dowody,
-  zamknieciaDzienne,
+  perspektywa,
 }: {
   symbol: string;
   ocena: Assessment;
   /** cena z chwili oceny (zamknięcie świecy kończącej się w `as_of`); `null` = brak ceny */
   zamkniecie: number | null;
   dowody: Evidence[];
-  zamknieciaDzienne: number[];
+  /** `GET /v1/assets/{id}/outlook` tej samej oceny; `null` = brak (błąd albo inna ocena) */
+  perspektywa: Outlook | null;
 }) {
-  const q = ocena.quantiles;
-  const p = q && zamkniecie !== null ? perspektywa(zamkniecie, q) : null;
-  const ryzyko = kotwica(dowody, "risk");
-  const sigma = sigma24h(ryzyko);
-  const zm = sigma === null ? null : zmiennoscWzgledna(sigma, zamknieciaDzienne);
-  const kw = ryzykoKwotowo(ryzyko);
+  const pp = perspektywa?.assessment_id === ocena.assessment_id ? perspektywa : null;
+  const zakres = pp?.range_80 && zamkniecie !== null ? zakresCeny(zamkniecie, pp.range_80) : null;
+  const zm = pp?.volatility ?? null;
+  const kw = ryzykoKwotowo(kotwica(dowody, "risk"));
   const rz = rezimZPewnoscia(kotwica(dowody, "regime"));
   const an = analogie(kotwica(dowody, "historical"));
   const k = ocena.direction;
+  const q = ocena.quantiles;
   return (
     <section
       className="kino-panel stos"
@@ -64,11 +57,11 @@ export function PerspektywaCeny({
       <h2 id="perspektywa-tytul" className="kino-h3">
         Co może się stać w ciągu 24 h
       </h2>
-      {p ? (
+      {zakres ? (
         <p className="kino-lead" data-testid="perspektywa-zakres">
           Za 24 h cena {symbol} najpewniej (w 8 na 10 przypadków) będzie między{" "}
-          <strong className="liczby">{cenaZLiczby(p.cenaOd)}</strong> a{" "}
-          <strong className="liczby">{cenaZLiczby(p.cenaDo)}</strong> USDT.{" "}
+          <strong className="liczby">{cenaZLiczby(zakres.od)}</strong> a{" "}
+          <strong className="liczby">{cenaZLiczby(zakres.do)}</strong> USDT.{" "}
           <Podpowiedz tresc="Według modelu, z rozkładu możliwych zmian ceny w 24 h z oceny łącznej. To rozkład możliwości, a nie pewna prognoza." />
         </p>
       ) : (
@@ -77,20 +70,20 @@ export function PerspektywaCeny({
         </p>
       )}
       <dl className="kino-perspektywa">
-        {p ? (
+        {pp?.drop && pp.rise ? (
           <>
             <div data-testid="perspektywa-spadek">
-              <dt>Szansa spadku o więcej niż {procent(p.prog, 0)}</dt>
+              <dt>Szansa spadku o więcej niż {procent(pp.move_threshold, 0)}</dt>
               <dd className="liczby kierunek-spadek">
                 <span aria-hidden="true">▼ </span>
-                {zapisSzansy(p.spadek)}
+                {zapisSzansy(pp.drop)}
               </dd>
             </div>
             <div data-testid="perspektywa-wzrost">
-              <dt>Szansa wzrostu o więcej niż {procent(p.prog, 0)}</dt>
+              <dt>Szansa wzrostu o więcej niż {procent(pp.move_threshold, 0)}</dt>
               <dd className="liczby kierunek-wzrost">
                 <span aria-hidden="true">▲ </span>
-                {zapisSzansy(p.wzrost)}
+                {zapisSzansy(pp.rise)}
               </dd>
             </div>
           </>
@@ -99,14 +92,12 @@ export function PerspektywaCeny({
           <div data-testid="perspektywa-zmiennosc">
             <dt>Wahania ceny</dt>
             <dd>
-              <span className="liczby">
-                {zm.krotnosc >= 1 ? razy(zm.krotnosc) : razy(1 / zm.krotnosc)}
-              </span>{" "}
-              {zm.krotnosc >= 1 ? "większe niż zwykle" : "mniejsze niż zwykle"}
+              <span className="liczby">{zm.ratio >= 1 ? razy(zm.ratio) : razy(1 / zm.ratio)}</span>{" "}
+              {zm.ratio >= 1 ? "większe niż zwykle" : "mniejsze niż zwykle"}
             </dd>
             <dd className="drugorzedny">
-              większe niż w <span className="liczby">{procent(zm.percentyl, 0)}</span> okresów{" "}
-              {OKNO_ZMIENNOSCI}-dniowych z ostatnich {zm.dni} dni
+              większe niż w <span className="liczby">{procent(zm.percentile, 0)}</span> okresów{" "}
+              {zm.window_days}-dniowych z ostatnich {zm.days} dni
             </dd>
           </div>
         ) : null}
@@ -169,7 +160,7 @@ export function PerspektywaCeny({
           <li>
             Zakres 8 na 10 i szanse ruchu o więcej niż 5%: kwantyle zwrotu logarytmicznego oceny
             łącznej (5, 25, 50, 75, 95%) z interpolacją liniową między nimi; poza 5% i 95% podajemy
-            tylko granicę.
+            tylko granicę (liczy API).
             {q ? (
               <>
                 {" "}
@@ -181,11 +172,12 @@ export function PerspektywaCeny({
               </>
             ) : null}
           </li>
-          {zm && sigma !== null ? (
+          {zm ? (
             <li>
               Wahania: prognoza odchylenia zwrotu 24 h agenta Ryzyko (GARCH,{" "}
-              <span className="liczby">{procent(sigma, 2)}</span>) wobec mediany zmienności dziennej
-              w {zm.okna} oknach {OKNO_ZMIENNOSCI}-dniowych ze świec dziennych.
+              <span className="liczby">{procent(zm.sigma_24h, 2)}</span>) wobec mediany zmienności
+              dziennej (<span className="liczby">{procent(zm.norm, 2)}</span>) w {zm.windows} oknach{" "}
+              {zm.window_days}-dniowych ze świec dziennych.
             </li>
           ) : null}
           {rz ? <li>Stan rynku: filtr ukrytych stanów (HMM) agenta „Stan rynku”.</li> : null}

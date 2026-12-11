@@ -81,6 +81,40 @@ kolejnej zmiany w `apps/web`: `docs/frontend-kinowy/spojnosc.md`.
 | K3  | Bramka G12p3 ma `stage: E12` (jak G12p2): trzecia bramka pracy etapu E12, nazwa `G<nr>p[2-9]` bez zmian w `gate_pass`.                                                                                                                                     | Bez zmiany nagłówka raportu i dowodu w `gate_pass.py`; mniejsza zmiana kontroli bramek.                                                                                                                                                                                                                                                                        |
 | K4  | Gałąź `claude/frontend-kinowy` (praca od 06.12.2026, poza tabelą) i osobna gałąź PR 1 `claude/E12d-bramka-zamiany`.                                                                                                                                        | Kino powstało przed decyzją o zamianie; PR 1 nie dotyka `apps/web`.                                                                                                                                                                                                                                                                                            |
 
+### Poprawki interfejsu 10.12.2026: E12d po przeglądzie właściciela
+
+Decyzja właściciela 10.12.2026 („fala poprawek interfejsu po przeglądzie
+`app.goatcash.app`”; zgoda ogólna: „daje dostępy do wszystkiego w obrębie projektu i ma
+robić, komendy też niech sam odpala”): aplikacja ma czytać się jak produkt dla zwykłego
+człowieka, nie jak dokumentacja techniczna. Dziesięć punktów: strona główna `/` (Przegląd
+rynku pod `/rynek`), złota koza z logo na szczycie grani i ruch gór, prosty język zamiast
+metafor sceny, wykresy na całą szerokość, perspektywa ceny na 24 h z liczb API, „Dlaczego?”
+po ludzku, lina agentów bez nachodzenia, Laboratorium strategii i Trafność modeli prostym
+językiem, czat o szerszym zakresie z walidacją zdaniami. Zasada nadrzędna: najpierw wniosek
+prostym językiem, szczegóły techniczne zwinięte („Szczegóły dla zaawansowanych”,
+`docs/frontend-kinowy/spojnosc.md`, zasada 12). Logika agentów, modele i backtesty bez zmian;
+API dostaje jedno nowe pole odczytu (`GET /v1/assets/{id}/outlook`, `docs/praca/metody.md`,
+sekcja 6b) i szablony komunikatów v2 prostym językiem (ta sama kontrola języka G9p).
+
+Podział na PR-y (tryb pkt 4, etykieta `E12d`): interfejs (punkty 1–9, PR #281), czat
+(punkt 10, z niezależnym recenzentem: `docs/recenzje/rozszerzenie-recenzja-czat-zakres.md`),
+perspektywa w API i dokumentacja. Kryteria G12p3 (`testy.md`, sekcja 3a) bez obniżenia,
+z dopisaną stroną główną i testem geometrycznym liny.
+
+**Decyzje asystenta (zgoda ogólna właściciela 10.12.2026; właściciel może każdą zmienić):**
+
+| Nr  | Decyzja                                                                                                                                                                                                        | Uzasadnienie                                                                                                                   |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| P1  | Strona główna `/` i Przegląd rynku `/rynek` na jednym tle grani; `/?szukaj=…` i `/kino` przekierowane.                                                                                                         | Stare odnośniki działają; jedna scena bez przeładowania tła.                                                                   |
+| P2  | Fala grani 3 px tylko od 700 px szerokości, paralaksa 0,15 (najwyżej 18% wysokości okna), przejście zakładek ok. 1,55 s z przechyleniem mapy do 52°; „ogranicz ruch”: przenikanie; bez WebGL: scena statyczna. | Ruch widoczny, ale bez oczopląsu (D6) i bez kosztu na telefonie.                                                               |
+| P3  | Porównanie z buy-and-hold nazwane „samym posiadaniem aktywa”.                                                                                                                                                  | Kontrola języka G9p nie przepuszcza „kupienia i trzymania” poza nazwą strategii.                                               |
+| P4  | Zakres 80%, szanse ruchu o ±5% i wahania na tle normy liczy API (`/outlook`), panel przelicza tylko jednostki.                                                                                                 | Decyzja D5 (zero analityki w przeglądarce); polecenie: „jeśli czegoś brakuje w API, dodajesz pole, test i opis w `metody.md`”. |
+| P5  | SHAP w punktach procentowych jako przeliczenie jednostek w panelu (Δp ≈ p(1 − p) · udział), opisane jako przybliżenie.                                                                                         | Linearyzacja liczby z API, nie nowa analiza; wzór i ograniczenie w `metody.md`, sekcja 8.                                      |
+| P6  | „Tak samo jak zgadywanie” przy różnicy Briera < 1%; próg ECE 0,05 jak w API.                                                                                                                                   | Bez nowych progów; ten sam próg co status agenta.                                                                              |
+| P7  | Kadr grani na telefonie zsunięty pod nagłówek (0,2 wysokości).                                                                                                                                                 | Koza na szczycie była zasłonięta nagłówkiem (zrzut 390 px).                                                                    |
+
+**Stan:** ⏳ w toku (10.12.2026).
+
 ## E0. Konta, narzędzia i środowisko lokalne
 
 Etap kończy się, gdy wszystkie konta istnieją z 2FA, klucze są w menedżerze haseł, a skrypt `doctor` potwierdza gotowość komputera.
