@@ -352,9 +352,13 @@ ogólna właściciela 04.12.2026; do zmiany przez właściciela):
   na górną część kadru; `lib/kino/fala.ts`), tylko na ekranach od 700 px; tło i cząstki tła
   mają paralaksę przy przewijaniu (współczynnik 0,15, najwyżej 18% wysokości okna) i lekkie
   przesunięcie za myszą.
-- **Przejście między zakładkami (ok. 1,55 s):** odlot = oddalenie i przechylenie kamery do
-  widoku mapy (do 52°), czekanie = wir cząstek, przylot = zbliżenie i wyprostowanie do
-  nowego miejsca. „Ogranicz ruch” i wyłączone animacje: przenikanie bez lotu; bez WebGL
+- **Przejście między zakładkami (ok. 2,25 s; do 11.12.2026 ok. 1,55 s):** odlot = stare
+  góry wkręcają się w wir razem z chmurą cząstek i odsłaniają mapę poziomicową świata
+  (`lib/kino/mapa.ts`: każde miejsce to szczyt w kolorze swojego tła, z podpisem zakładki),
+  kamera wznosi się nad nią; czekanie = wir cząstek nad mapą; przylot = przelot kamery po
+  mapie nad miejsce nowej zakładki, zejście w dół i nowe góry rozkręcające się z wiru
+  (prośba właściciela 11.12.2026, decyzja P10 w `roadmapa.md`). Mapa jest rysowana raz na
+  płótnie 2D (bez obrazów, poza budżetem 1 MB), w locie kamera tylko ją przesuwa. „Ogranicz ruch” i wyłączone animacje: przenikanie bez lotu; bez WebGL
   scena statyczna; treść dla czytnika ekranu od razu, fokus na `h1`, kliknięcia nie są
   blokowane.
 - **Strona główna `/`:** hasło, dwa przyciski (Przegląd rynku, Zapytaj rynek), pasek danych
