@@ -287,6 +287,9 @@ class SentenceNumber:
     role: Role | None
     days: bool = False  # jednostka „dni” tuż za liczbą (ADR-0009 (39), recenzja V2)
     direction: Direction | None = None  # kierunek progu oceny (ADR-0009 (43))
+    # jednostka tygodni, miesięcy, kwartałów albo lat za liczbą albo wspólna z następną
+    # liczbą wyliczenia („4 i 12 miesięcy”; ADR-0009 (44))
+    long_unit: bool = False
 
 
 def _nearest[T](
@@ -339,6 +342,7 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
     out: list[SentenceNumber] = []
     prev_end = 0  # koniec poprzedniej liczby (kierunek progu, `_direction`)
     starts: list[int] = []
+    ends: list[int] = []
     for f in find_numbers(sentence):
         values = frozenset(abs(v) for r in f.readings for v, _ in r.values)
         percent = any(r.percent for r in f.readings)
@@ -371,10 +375,39 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
                 role,
                 _EMA_DAYS.match(after) is not None,
                 _direction(norm, f.start, prev_end),
+                _PERIOD_UNIT.match(after) is not None,
             )
         )
         prev_end = f.end
         starts.append(f.start)
+        ends.append(f.end)
+    return _share_long_unit(norm, out, starts, ends)
+
+
+# Łącznik wyliczenia długości średnich („4 i 12”, „20/50”, „50-200”); bez przecinka, bo
+# „EMA 9 i 21, 3 miesiące” to średnie i okres testu (ADR-0009 (44)).
+_LIST_JOIN = re.compile(r"\s*(?:/|-|–|\bi\b|\boraz\b|\blub\b|\balbo\b|\band\b|\bor\b)\s*", re.I)
+
+
+def _share_long_unit(
+    norm: str, numbers: list[SentenceNumber], starts: Sequence[int], ends: Sequence[int]
+) -> list[SentenceNumber]:
+    """Jednostka zapisana raz za wyliczeniem obejmuje też wcześniejsze długości średniej:
+    w „Średnie 4 i 12 miesięcy” średnia 4 też ma miesiące, choć jednostka stoi tylko za 12
+    (przebieg 48814822908: szkic EMA 4 przeszedł kontrolę). Tylko liczba z rolą EMA, tuż przed
+    następną (sam łącznik między nimi) i mniejsza od niej (szybka średnia jest pierwsza), więc
+    „EMA 12/26 i 6 miesięcy” zostawia 26 jako średnią w świecach 1 h."""
+    out = list(numbers)
+    for k in range(len(out) - 2, -1, -1):
+        cur, nxt = out[k], out[k + 1]
+        if (
+            cur.role == "ema"
+            and not cur.long_unit
+            and nxt.long_unit
+            and _LIST_JOIN.fullmatch(norm, ends[k], starts[k + 1])
+            and max(cur.values) < min(nxt.values)
+        ):
+            out[k] = replace(cur, long_unit=True)
     return out
 
 
@@ -804,6 +837,19 @@ def _number_problems(draft: StrategyDraft, numbers: Sequence[SentenceNumber]) ->
     )
     if in_days:  # „średnie 50 i 200 dni” to nie świece 1 h; liczb nie przeliczamy (zasada 4)
         out.append(f"długość średniej w dniach, nie w świecach 1 h: {', '.join(in_days)}")
+    in_long = sorted(
+        {
+            numbers[i].text
+            for name in ("ema_fast", "ema_slow")
+            if (hits := found.get(name)) and all(numbers[i].long_unit for i in hits)
+            for i in hits
+        }
+    )
+    if in_long:  # „średnie 4 i 12 miesięcy” (ADR-0009 (44)): też nie świece 1 h (zasada 4)
+        out.append(
+            "długość średniej w tygodniach lub miesiącach, nie w świecach 1 h: "
+            + ", ".join(in_long)
+        )
     swapped = sorted(
         {
             numbers[i].text

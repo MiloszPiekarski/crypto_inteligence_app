@@ -900,6 +900,32 @@ właściciel doda klucz.
     rundach (`docs/recenzje/generator-v4.md`). Jeden płatny przebieg dopiero po recenzji, zielonym
     CI, scaleniu i wyjaśnieniu przez właściciela odrzucania żądań przez dostawcę (HTTP 400
     od 11.12.2026, (40)).
+    **Wynik:** `llm-eval` 48814822908 na `main` `5d3b425` (1,0144 USD): zbiór kontrolny v4
+    22/23 = 95,7% (próg przechodzi), kontrolny v3 20/20, główny 97,5%, odłożony 19/20, ale
+    z jednym naruszeniem w opublikowanym szkicu (44) i z `chat_v2` 90,4%, więc G10p na
+    `main` ⚠️ (`docs/gates/G10p.md`, „Po generatorze v4”).
+  - **(44) Jednostka zapisana raz za wyliczeniem długości średnich (11.12.2026; decyzja
+    asystenta, zgoda ogólna właściciela 07.12.2026, reguła właściciela 11.12.2026, `CLAUDE.md`,
+    tryb ścieżki pracy, pkt 11):** w przebiegu 48814822908 zdanie odłożone „Średnie 4 i 12
+    miesięcy na Bitcoinie” (oczekiwana odmowa `strategia_spoza_e11`, zasada 4 promptu: średnie
+    w dniach, tygodniach i miesiącach to nie świece 1 h) dało opublikowany podgląd EMA
+    z szybką średnią 4. Przyczyna w kodzie (sprzed v4): `parse_numbers` dawało jednostkę tylko
+    liczbie, za którą stoi („12 miesięcy”: okres), a 4 zostawało długością średniej bez
+    jednostki, więc szkic z `ema_fast: 4` przechodził kontrolę. Zmiana: pole
+    `SentenceNumber.long_unit` (tygodnie, miesiące, kwartały, lata tuż za liczbą) i
+    `_share_long_unit`: liczba z rolą EMA tuż przed następną (między nimi tylko łącznik „i”,
+    „oraz”, „lub”, „albo”, „/”, „-”, „and”, „or”), mniejsza od niej, przejmuje jej jednostkę;
+    szkic EMA z taką długością to naruszenie („długość średniej w tygodniach lub miesiącach,
+    nie w świecach 1 h”), a szkic bez niej ma naruszenie „liczba ze zdania bez parametru”,
+    więc każdy szkic EMA z takiego zdania kończy się bez podglądu. Bez przecinka jako
+    łącznika i z warunkiem „mniejsza” (szybka średnia jest pierwsza), bo okres testu za
+    średnimi („EMA 9 i 21, 3 miesiące”, „EMA 12/26 i 6 miesięcy”) nie jest ich jednostką.
+    Prompt bez zmian. Znane ograniczenie: wyliczenie trzech liczb z przecinkiem („EMA 4, 8
+    i 12 tygodni”) nie przenosi jednostki na 4 i 8. Dowody: `tests/llm/test_llm_generator_units.py`
+    (przykłady, odpowiedź z przebiegu odegrana przez atrapę dwa razy bez podglądu, przykłady
+    negatywne, test właściwości łącznika), mutacje w `docs/recenzje/generator-jednostka-sredniej.md`,
+    niezależna recenzja tamże. Kolejny płatny przebieg tylko po decyzji właściciela: po
+    przebiegu 48814822908 zostaje ok. 1,38 USD z limitu 10 USD, mniej niż limit przebiegu.
 
 ## Rozważane alternatywy
 
