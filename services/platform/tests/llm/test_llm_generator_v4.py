@@ -245,6 +245,7 @@ def test_off_list_asset_ignores_wrong_parameters() -> None:
     ("sentence", "asset_text", "params"),
     [
         ("Trzymanie z prowizją 0,2%", "Solana", {"taker_fee_pct": 0.2}),  # spoza zdania
+        ("Trzymanie z prowizją 0,2%", "arbitrum", {"taker_fee_pct": 0.2}),  # wymyślone
         ("Kup i trzymaj, kapitał 3000 USDT", "USDT", {"initial_capital": 3000.0}),
         ("Kup i trzymaj, kapitał 3 tys. USD", "USD", {"initial_capital": 3000.0}),
         ("Trzymanie z budżetem $500", "$", {"initial_capital": 500.0}),
@@ -457,11 +458,12 @@ def test_direction_doubt_keeps_a_repeated_draft() -> None:
 # --- W1: `asset_text` przy aktywie z listy w zdaniu i słowa, które nie są aktywem
 
 
-@pytest.mark.parametrize("asset_text", ["EMA", "na", "Kup", "12", "SOL"])
+@pytest.mark.parametrize("asset_text", ["EMA", "na", "Kup", "12", "SOL", "Proszę", "spokojnym"])
 def test_asset_text_with_listed_asset_in_sentence_never_refuses(asset_text: str) -> None:
     """Zdanie wymienia aktywo z listy: `asset_text` nie daje odmowy, a brak `asset` jest
-    naruszeniem (ponowienie), nie odmową `aktywo_spoza_listy`."""
-    sentence = "Kup i trzymaj, EMA 12/26 na BTC"
+    naruszeniem (ponowienie), nie odmową `aktywo_spoza_listy` (także słowo, które mogłoby
+    być nazwą: „Proszę”, „spokojnym”)."""
+    sentence = "Proszę: kup i trzymaj, EMA 12/26 na BTC na spokojnym rynku"
     first = draft("ema_cross", asset_text=asset_text, ema_fast=12, ema_slow=26)
     second = dict(first, asset="BTC", asset_text="BTC")
     result, provider = run(sentence, [first, second])

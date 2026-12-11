@@ -562,8 +562,6 @@ def _same_word(a: str, b: str) -> bool:
     „Solana” i „Solanie”)."""
     if a == b:
         return True
-    if min(len(a), len(b)) < _MIN_STEM:
-        return False
     short = min(len(a), len(b))
     common = next((i for i in range(short) if a[i] != b[i]), short)
     return common >= max(_MIN_STEM, short - 2)
