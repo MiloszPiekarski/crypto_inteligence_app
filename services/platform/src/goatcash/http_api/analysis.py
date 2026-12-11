@@ -15,6 +15,9 @@
 - `GET /v1/assets/{asset_id}/assessment` (E9): ostatnia ocena aktywa (fuzja albo reguła
   awaryjna, kwantyle, ryzyko z powodami, komunikaty, niezgoda, brakujący agenci); każda
   odpowiedź z oceną zawiera informację o braku porady (F-37).
+- `GET /v1/assets/{asset_id}/outlook` (poprawki interfejsu 10.12.2026): „Co może się stać
+  w ciągu 24 h”: zakres 80%, szanse ruchu o więcej niż ±5% i wahania na tle normy pary,
+  z aktualnej oceny, dowodu agenta Ryzyko i świec dziennych (`outlook.py`).
 """
 
 from __future__ import annotations
@@ -41,6 +44,7 @@ from goatcash.fusion.api import AssessmentReader
 from goatcash.http_api import cursor as cursors
 from goatcash.http_api import explanation as explanations
 from goatcash.http_api import narrative as narratives
+from goatcash.http_api import outlook as outlooks
 from goatcash.http_api.assessment import MAX_AGE, checked_assessment
 from goatcash.http_api.errors import responses
 from goatcash.http_api.market import EPOCH, AssetId, Cursor, Reader
@@ -55,6 +59,7 @@ from goatcash.http_api.schemas import (
     ForecastExplanation,
     Horizon,
     MetricsBlock,
+    Outlook,
     Page,
     RegimeMetrics,
 )
@@ -235,6 +240,35 @@ def get_assessment(
             status_code=404, detail="Brak aktualnej oceny tego aktywa dla horyzontu."
         )
     return found
+
+
+@router.get(
+    "/assets/{asset_id}/outlook",
+    summary="Perspektywa ceny na 24 h",
+    operation_id="getOutlook",
+    responses=responses(404, 422, 503),
+)
+def get_outlook(
+    asset_id: AssetId, store: Reader, data: Assessments, analysis: Analysis, request: Request
+) -> Outlook:
+    """„Co może się stać w ciągu 24 h”: zakres zmiany ceny (80%), szanse spadku i wzrostu
+    o więcej niż 5% oraz wahania na tle normy pary (metody: `docs/praca/metody.md`, 6b).
+
+    Wyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).
+    """
+    asset = store.get_asset(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Nie ma aktywa o tym identyfikatorze.")
+    now = request.app.state.clock()
+    stored = data.latest(asset.symbol, "1d", since=now - MAX_AGE)
+    current = None if stored is None else checked_assessment(stored, now)
+    if current is None:
+        raise HTTPException(
+            status_code=404, detail="Brak aktualnej oceny tego aktywa dla horyzontu."
+        )
+    sigma = outlooks.risk_sigma(analysis.latest_evidence(asset.symbol, "1d"), now)
+    bars = [] if sigma is None else store.candles(asset_id, "1d", None, outlooks.DAILY_CANDLES)
+    return outlooks.build(current, sigma, [float(b.close) for b in reversed(bars)])
 
 
 def _status(spec: AgentSpec, params: AgentParams | None, ml: MlConfig) -> str:

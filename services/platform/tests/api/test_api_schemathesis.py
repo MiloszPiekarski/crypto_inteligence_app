@@ -62,6 +62,8 @@ E7_OPERATIONS = {"listEvidence", "listAgents", "getAgentMetrics"}
 E9_OPERATIONS = {"getAssessment"}
 E11_OPERATIONS = {"runBacktest"}
 E12_OPERATIONS = {"listIndicators"}
+# Poprawki interfejsu 10.12.2026 (E12d): perspektywa ceny na 24 h liczona w API (decyzja D5).
+E12D_OPERATIONS = {"getOutlook"}
 # Rozszerzenie 07.12.2026 (E8+, G8p2): wyjaśnienie prognozy SHAP.
 E8_EXTENSION = {"getExplanation"}
 # Rozszerzenie 07.12.2026 (G6p2): konto. Każdy przypadek dostaje token nowego użytkownika
@@ -88,6 +90,7 @@ ALL = (
     | E9_OPERATIONS
     | E11_OPERATIONS
     | E12_OPERATIONS
+    | E12D_OPERATIONS
     | E8_EXTENSION
     | E6_ACCOUNT
     | E10_EXTENSION

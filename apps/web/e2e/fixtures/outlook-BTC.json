@@ -1,0 +1,33 @@
+{
+  "asset": "BTC",
+  "horizon": "1d",
+  "as_of": "2026-12-05T11:00:00Z",
+  "assessment_id": "01a245e0-284a-7e10-9377-db875c5c8fdd",
+  "move_threshold": 0.05,
+  "range_80": {
+    "p_low": 0.1,
+    "p_high": 0.9,
+    "low": -0.08591117667091579,
+    "mid": -0.0014404162055823163,
+    "high": 0.08685163928510901
+  },
+  "drop": {
+    "kind": "value",
+    "p": 0.20349604182931708
+  },
+  "rise": {
+    "kind": "value",
+    "p": 0.20504696937023936
+  },
+  "volatility": {
+    "sigma_24h": 0.06694662361238399,
+    "norm": 0.02002138306466006,
+    "ratio": 3.343756192875213,
+    "percentile": 1.0,
+    "window_days": 30,
+    "days": 200,
+    "windows": 170
+  },
+  "note": "Według modelu, z rozkładu możliwych zmian ceny w 24 h z oceny łącznej: między kwantylami rozkład jest przybliżony linią prostą, poza 5% i 95% podajemy tylko granicę. Wahania: prognoza agenta Ryzyko na tle zmienności dziennej tej pary w oknach 30 dni. To rozkład możliwości, nie pewna prognoza.",
+  "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
+}
