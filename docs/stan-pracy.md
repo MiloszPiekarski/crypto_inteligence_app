@@ -68,17 +68,19 @@ prosty język, potem szczegóły (`docs/frontend-kinowy/spojnosc.md`, zasada 12)
   ADR-0009 (41), recenzja `docs/recenzje/generator-okres-przez-dni.md`; nowe zgłoszenie
   `tech-debt` #291 (okres spoza listy pomijany po cichu). **Scalony 11.12.2026 (`899e900`)**;
   #282 zamknięte z uzasadnieniem.
-- **G10p po doładowaniu konta (11.12.2026):** staging od 12:03 UTC znowu z tekstami modelu.
-  `llm-eval` 48773395897 (`449088a`, 0,9326 USD): 0 naruszeń w każdej roli, generator 97,5% /
-  100% / kontrolny v3 95,0%, ale czat na zbiorze 60 pytań 90,4% < 95% (5 odpowiedzi
-  odrzuconych przez walidator za złamanie zasad, których prompt v5 nie nazywał wprost).
-  **G10p zostaje ⚠️.** Dalej: prompt czatu v6 i zbiór kontrolny 20 pytań zapisany przed
-  zmianą promptu, ADR-0009 (42), gałąź `claude/E10-czat-v6`; niezależna recenzja w dwóch
-  rundach (`docs/recenzje/czat-prompt-v6.md`, walidator łapie mnożnik z cyfrą), potem
-  jeden przebieg `llm-eval` (próg i odczyt ustalone przed przebiegiem; wynik < 95% = decyzja
-  właściciela, bez dalszego strojenia).
-- **Koszt LLM:** `llm-eval` łącznie 5,4162 USD (11 przebiegów), ze stagingiem najwyżej
-  ok. 6,61 USD z limitu 10 USD (zapas 1 USD).
+- **G10p po doładowaniu konta (11.12.2026): ✅ ponownie, wszystkie kryteria.** Staging od
+  12:03 UTC znowu z tekstami modelu. `llm-eval` 48773395897 (`449088a`, 0,9326 USD): czat na
+  zbiorze 60 pytań 90,4% < 95% (5 odpowiedzi odrzuconych przez walidator za zasady, których
+  prompt v5 nie nazywał). **PR #296 (`0ce6e41`)**: prompt czatu v6, zbiór kontrolny 20 pytań
+  zapisany przed zmianą promptu, walidator łapie mnożnik z cyfrą („7 razy większy”)
+  i „dwu-cyfrowy”, a samo „cyfrowy” w wiedzy ogólnej już nie jest naruszeniem; ADR-0009 (42),
+  recenzja w dwóch rundach `docs/recenzje/czat-prompt-v6.md`. `llm-eval` 48799373129
+  (`0ce6e41`, 0,9951 USD): czat 96,2%, zbiór kontrolny 20/20, generator 98,7% / 100% / 95,0%,
+  0 naruszeń; `G10p.passed.json` odświeżony (`docs/gates/G10p.md`, sekcja „Po czacie v6”).
+  Niezrobione: ręczny przegląd tekstów dwóch odpowiedzi kontrolnych (artefakt JSON
+  niedostępny z sesji asystenta).
+- **Koszt LLM:** `llm-eval` łącznie 6,4113 USD (12 przebiegów), ze stagingiem najwyżej
+  ok. 7,61 USD z limitu 10 USD (zapas 1 USD: dostępne jeszcze ok. 1,39 USD).
 - **Niezrobione / do decyzji:** 60 kl./s niemierzalne bez GPU (SwiftShader 16,4 / 12,9 kl./s);
   Safari i Firefox nietestowane; komunikaty oceny v2 widać po najbliższej godzinnej fuzji.
   Tylko właściciel: rejestracja e-mailem (Resend, DNS: krok 7 runbooka

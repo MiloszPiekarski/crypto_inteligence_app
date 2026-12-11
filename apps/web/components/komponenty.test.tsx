@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { BanerPorady, TEKST_PORADY } from "@/components/BanerPorady";
@@ -38,7 +38,9 @@ import {
 const W = wiersze(PRZEGLAD.items, TERAZ);
 
 describe("baner porady i stopka", () => {
-  it("baner: pełny tekst, rola note, link do metod, bez przycisku zamknięcia", () => {
+  it("baner: pełny tekst, rola note, link do metod, krzyżyk zwija go na sesję", () => {
+    // biome-ignore lint/suspicious/noDocumentCookie: test czyści ciasteczko sesyjne baneru
+    document.cookie = "porada=; Path=/; Max-Age=0";
     render(<BanerPorady />);
     const baner = screen.getByRole("note");
     expect(baner.textContent).toContain(TEKST_PORADY);
@@ -46,7 +48,16 @@ describe("baner porady i stopka", () => {
     expect(within(baner).getByRole("link", { name: "Trafność modeli" }).getAttribute("href")).toBe(
       "/metody",
     );
-    expect(within(baner).queryByRole("button")).toBeNull();
+    // prośba właściciela 11.12.2026: krzyżyk; tekst zostaje w stopce (test stopki niżej)
+    fireEvent.click(within(baner).getByRole("button", { name: /Zamknij informację/ }));
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(document.cookie).toContain("porada=zwinieta");
+    // biome-ignore lint/suspicious/noDocumentCookie: test czyści ciasteczko sesyjne baneru
+    document.cookie = "porada=; Path=/; Max-Age=0";
+  });
+  it("baner zwinięty w tej sesji: serwer go nie rysuje", () => {
+    render(<BanerPorady zwiniety />);
+    expect(screen.queryByRole("note")).toBeNull();
   });
   it("stopka: świece z giełd, nazwy aktywów z CoinGecko z atrybucją, bez dopisku o pracy", () => {
     render(<Stopka />);
@@ -60,6 +71,8 @@ describe("baner porady i stopka", () => {
     // decyzja właściciela 06.12.2026: bez dopisku o pracy inżynierskiej
     expect(stopka.textContent).not.toMatch(/inżynier|politechnik/i);
     expect(stopka.textContent).toContain("AGPL-3.0");
+    // F-37: informacja o braku porady zostaje w stopce także po zamknięciu baneru
+    expect(within(stopka).getByTestId("porada-stopka").textContent).toContain(TEKST_PORADY);
   });
 });
 
