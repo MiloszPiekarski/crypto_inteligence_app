@@ -491,6 +491,13 @@ body:has(> main .kino) > .baner-porady {
 .kino-tytul--scena {
   padding-top: clamp(96px, 36vh, 360px);
 }
+/* telefon w pionie: tytuł tuż pod granią; `--tytul-odstep` liczy scena (Scena.tsx,
+   odstepPodGrania) z tych samych punktów kadru co etykiety OKX i Bybit */
+@media (max-aspect-ratio: 4 / 5) {
+  .kino-tytul--scena {
+    padding-top: var(--tytul-odstep, clamp(96px, 36vh, 360px));
+  }
+}
 .kino-kicker {
   font-size: 12px;
   letter-spacing: 0.2em;
