@@ -5,6 +5,22 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 
 **Ostatnia aktualizacja:** 2026-12-11
 
+## Generator v4 (G10p, 11.12.2026, w toku)
+
+Reguła właściciela 11.12.2026 (`CLAUDE.md`, tryb ścieżki pracy, pkt 11): płatna próba
+dopiero po dopracowaniu kodu. Gałąź `claude/E10-generator-v4`, ADR-0009 (43) (numery (41)
+i (42) zajęły równoległe #292 i #296): wątpliwość (`Doubt`) w bramce, sprawdzana odmowa
+generatora, pole `asset_text` i odmowa `aktywo_spoza_listy` z decyzji platformy, angielskie
+nazwy strategii, kierunek progów oceny, prompt v4 (tylko `asset_text` i tekst ponowienia),
+zbiór kontrolny v4 (23 zdania, z sześcioma przypadkami negatywnymi), diagnostyka drugich prób
+w raporcie `llm-eval`. Niezależny recenzent w trzech rundach (`docs/recenzje/generator-v4.md`:
+W1–W11, N1–N13, R1–R5): wszystkie ustalenia blokujące naprawione; W11 sprzed v4 jako
+MiloszPiekarski/crypto_inteligence_app#293, drobne N8, N10–N12 i R4 jako #295. Mutacje
+autora po trzeciej rundzie: 47, wszystkie nierównoważne zabite (M33 i M52 nowymi testami).
+Dalej: PR, scalenie, potem jeden płatny przebieg `llm-eval` (konto doładowane przez
+właściciela 11.12.2026, przebieg 48773395897 bez błędów dostawcy), po zakończeniu przebiegu
+czatu v6 i z kosztem w limicie 10 USD.
+
 ## Generator v3 i zaokrąglenie (G10p, 10–11.12.2026)
 
 Zgoda właściciela 10.12.2026 na poprawę promptów i jeden płatny przebieg. PR #285 (`f2262b7`,
