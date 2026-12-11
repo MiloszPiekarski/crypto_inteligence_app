@@ -113,7 +113,13 @@ z dopisaną stroną główną i testem geometrycznym liny.
 | P6  | „Tak samo jak zgadywanie” przy różnicy Briera < 1%; próg ECE 0,05 jak w API.                                                                                                                                   | Bez nowych progów; ten sam próg co status agenta.                                                                              |
 | P7  | Kadr grani na telefonie zsunięty pod nagłówek (0,2 wysokości).                                                                                                                                                 | Koza na szczycie była zasłonięta nagłówkiem (zrzut 390 px).                                                                    |
 
-**Stan:** ⏳ w toku (10.12.2026).
+**Stan (11.12.2026):** punkty 1–9 i interfejs czatu ✅: PR-y #281 (`9b36bf3`), #283
+(`b72f5d2`), #287 (`feaab3f`), #288 (`7888a6b`); G12p3, G12p i G12p2 ponownie zaliczone na
+`main` `feaab3f` (CI
+[48699864575](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/48699864575),
+`docs/gates/G12p3.md`), zrzuty ze stagingu `docs/praca/gui/staging-2026-12-11/`. Punkt 10
+(czat v5) ⚠️: dowody offline (cele G10p w CI) są, przebiegu na prawdziwym modelu brak, bo
+dostawca odrzuca żądania (`docs/gates/G10p.md`, sekcja „Po czacie v5”).
 
 ## E0. Konta, narzędzia i środowisko lokalne
 
