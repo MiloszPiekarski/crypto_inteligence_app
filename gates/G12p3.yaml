@@ -12,10 +12,11 @@ criteria: >-
   i przyrządu; te same zadania bez WebGL i przy ograniczonym ruchu; telefon 390×844 bez
   przewijania w poziomie; liczby sceny równe liczbom API; budżet zasobów (obrazy ≤ 1 MB, JS
   pierwszego wczytania, bez zasobów obcych); tokeny sceny z kontrastem WCAG AA; spójność:
-  każda strona panelu jest zakładką sceny (docs/frontend-kinowy/spojnosc.md)
+  każda strona panelu jest zakładką sceny (docs/frontend-kinowy/spojnosc.md); od 10.12.2026
+  także strona główna `/` w kontroli języka i lina agentów bez nachodzenia elementów
 checks:
   - id: web-kino-e2e
-    name: "[E12d] Playwright (Chromium): intro, przejścia, grań, fokus na h1, wstecz, interwał bez lotu, przebudowa stołu i przyrządu (F-44)"
+    name: "[E12d] Playwright (Chromium): intro, przejścia, grań, fokus na h1, wstecz, interwał bez lotu, przebudowa stołu i przyrządu, lina agentów bez nachodzenia (1440 i 390 px) (F-44)"
     run: make -s web-kino-e2e-test
   - id: web-kino-bez-webgl
     name: "[E12d] te same zadania z wyłączonym WebGL (zapas CSS, SVG i ECharts), bez błędów w konsoli"

@@ -1,0 +1,33 @@
+{
+  "asset": "ETH",
+  "horizon": "1d",
+  "as_of": "2026-12-05T11:00:00Z",
+  "assessment_id": "01a245e1-1638-7ed1-a317-7cb008bb5ec7",
+  "move_threshold": 0.05,
+  "range_80": {
+    "p_low": 0.1,
+    "p_high": 0.9,
+    "low": -0.05602233820342393,
+    "mid": -0.0009340890376792315,
+    "high": 0.05663221458141837
+  },
+  "drop": {
+    "kind": "value",
+    "p": 0.12149057496242756
+  },
+  "rise": {
+    "kind": "value",
+    "p": 0.13293487098878776
+  },
+  "volatility": {
+    "sigma_24h": 0.0434139153555863,
+    "norm": 0.02447267337143839,
+    "ratio": 1.7739751884342103,
+    "percentile": 1.0,
+    "window_days": 30,
+    "days": 200,
+    "windows": 170
+  },
+  "note": "Według modelu, z rozkładu możliwych zmian ceny w 24 h z oceny łącznej: między kwantylami rozkład jest przybliżony linią prostą, poza 5% i 95% podajemy tylko granicę. Wahania: prognoza agenta Ryzyko na tle zmienności dziennej tej pary w oknach 30 dni. To rozkład możliwości, nie pewna prognoza.",
+  "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
+}

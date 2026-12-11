@@ -343,9 +343,9 @@ web-ai-mockups-check: ## [E12c] makiety nowych widoków w docs/praca/gui/ (G12p2
 
 # Etap E12d (frontend kinowy „Grań”, ADR-0010): cele bramki G12p3 są czerwone
 # („NIE ZROBIONE”), dopóki PR zamiany (PR 2 E12d) nie zastąpi ich prawdziwym testem.
-web-kino-e2e-test: ## [E12d] Playwright: intro, przejścia, grań, fokus, wstecz, przebudowa stołu i przyrządu (G12p3, F-44)
+web-kino-e2e-test: ## [E12d] Playwright: intro, przejścia, grań, fokus, wstecz, przebudowa stołu i przyrządu, lina agentów bez nachodzenia (G12p3, F-44)
 	rm -rf apps/web/e2e/.out/teksty
-	$(PLAYWRIGHT) e2e/kino.spec.ts
+	$(PLAYWRIGHT) e2e/kino.spec.ts e2e/lina.spec.ts
 	uv run python scripts/web_text_check.py --kino
 
 web-kino-no-webgl-test: ## [E12d] te same zadania bez WebGL (zapas CSS, SVG, ECharts), bez błędów w konsoli (G12p3)

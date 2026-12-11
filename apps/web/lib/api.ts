@@ -228,6 +228,15 @@ export async function usunKontoApi(konto: { token: string; ip: string | null }) 
   }
 }
 
+export const pobierzPerspektywe = cache((id: string) =>
+  wywolaj(() =>
+    klient().GET("/v1/assets/{asset_id}/outlook", {
+      ...odczyt(),
+      params: { path: { asset_id: id } },
+    }),
+  ),
+);
+
 export const pobierzWyjasnienie = cache((id: string) =>
   wywolaj(() =>
     klient().GET("/v1/assets/{asset_id}/explanation", {
