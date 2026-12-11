@@ -38,6 +38,13 @@ test("kino: intro, strona główna, Przegląd rynku, słupki zmian, tabela, akty
   await expect(page.locator(".kino")).toHaveAttribute("data-kino-etap", "spoczynek", PRZEJSCIE);
   await expect(page.getByTestId("start-BTC")).toContainText("44 119,60 USDT");
   await expect(page.getByTestId("start-pasek")).toContainText("Stan rynku (BTC)");
+  // ruchy rynku (fala 2, 11.12.2026): z atrapy wszystkie pary spadają, więc lista wzrostów
+  // mówi to wprost; największy spadek BCH, wysokie ryzyko z oceny
+  const ruchy = page.getByTestId("start-ruchy");
+  await expect(ruchy).toContainText("Żadna para nie rośnie w ostatnich 24 h.");
+  await expect(ruchy.getByRole("listitem").first()).toContainText("BCH");
+  await expect(ruchy).toContainText("−19,05%");
+  await expect(ruchy).toContainText("wysokie");
   await zapiszTekst(page, "kino-start");
   await page
     .locator(".kino-start__przyciski")

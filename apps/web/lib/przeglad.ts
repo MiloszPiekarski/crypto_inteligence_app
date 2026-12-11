@@ -143,3 +143,46 @@ export function zdaniaRynku(p: Podsumowanie, rezimBtcSlowo: string | null): stri
   if (rezimBtcSlowo) z.push(`Stan rynku BTC: ${rezimBtcSlowo}.`);
   return z;
 }
+
+export type RuchyRynku = { wzrosty: Wiersz[]; spadki: Wiersz[]; ryzyko: Wiersz[] };
+
+const WAGA_RYZYKA: Record<RiskLevel, number> = { wysokie: 2, podwyższone: 1, niskie: 0 };
+
+/**
+ * Ruchy rynku na stronę główną (fala 2, 11.12.2026): najwyżej `n` par, które najbardziej
+ * rosną i najbardziej spadają w 24 h (kierunek po zaokrągleniu, jak w kolumnie „Zmiana 24 h”,
+ * więc para „0,00%” nie trafia do żadnej listy), oraz pary z najwyższym ryzykiem z aktualnej
+ * oceny (wysokie przed podwyższonym, niskie pominięte). Pary z nieaktualnymi danymi
+ * (wyszarzone) pomijamy: ich zmiana nie opisuje rynku teraz. Przy remisie kolejność z API.
+ */
+export function ruchyRynku(w: Wiersz[], n: number): RuchyRynku {
+  const zZmiana = w.filter((x) => !x.wyszarzony && x.zmiana !== null);
+  const kierunek = (x: Wiersz) => zmiana(x.zmiana as number).kierunek;
+  const wzrosty = zZmiana
+    .filter((x) => kierunek(x) === "wzrost")
+    .sort((a, b) => (b.zmiana as number) - (a.zmiana as number))
+    .slice(0, n);
+  const spadki = zZmiana
+    .filter((x) => kierunek(x) === "spadek")
+    .sort((a, b) => (a.zmiana as number) - (b.zmiana as number))
+    .slice(0, n);
+  const ryzyko = w
+    .filter((x) => !x.wyszarzony && x.ocena !== null && x.ocena.ryzyko !== "niskie")
+    .sort(
+      (a, b) =>
+        WAGA_RYZYKA[(b.ocena as NonNullable<Wiersz["ocena"]>).ryzyko] -
+        WAGA_RYZYKA[(a.ocena as NonNullable<Wiersz["ocena"]>).ryzyko],
+    )
+    .slice(0, n);
+  return { wzrosty, spadki, ryzyko };
+}
+
+/** Pary karty „Rynek teraz” na stronie głównej: najpierw najbardziej znane (stała lista
+ * produktu, jak „popularne” na dużych giełdach), potem reszta w kolejności z API. */
+export const PARY_KARTY = ["BTC", "ETH", "SOL", "XRP", "DOGE"] as const;
+
+export function paryKarty(w: Wiersz[], n: number): Wiersz[] {
+  const znane = PARY_KARTY.flatMap((s) => w.filter((x) => x.symbol === s));
+  const reszta = w.filter((x) => !(PARY_KARTY as readonly string[]).includes(x.symbol));
+  return [...znane, ...reszta].slice(0, n);
+}
