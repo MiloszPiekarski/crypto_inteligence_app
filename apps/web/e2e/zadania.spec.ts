@@ -12,18 +12,23 @@ import {
 test.beforeEach(async () => scenariusz("dane"));
 
 test("Z1: jak wygląda dziś rynek", async ({ page }) => {
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await expect(page.getByRole("heading", { level: 1, name: "Przegląd rynku" })).toBeVisible();
   // zdanie-odpowiedź zgadza się z tabelą
   const wiersze = page.getByTestId("tabela-przegladu").locator("tbody tr");
   await expect(wiersze).toHaveCount(20);
   // zmiana 24 h (bez kolumny werdyktu kierunku, która ma te same klasy kolorów)
-  const rosnace = await wiersze.locator(".kierunek-wzrost:not([data-werdykt])").count();
-  const ryzykowne = await wiersze
-    .locator(".plakietka--ryzyko-podwyzszone, .plakietka--ryzyko-wysokie")
-    .count();
+  // podsumowanie zwykłym językiem (poprawki interfejsu 10.12.2026): liczby z tabeli
+  const spadajace = await wiersze.locator(".kierunek-spadek:not([data-werdykt])").count();
+  const wysokie = await wiersze.locator(".plakietka--ryzyko-wysokie").count();
+  const podwyzszone = await wiersze.locator(".plakietka--ryzyko-podwyzszone").count();
+  // fikstura: rynek spada, 5+ par z wysokim ryzykiem (forma „par”); gdyby wysokiego nie
+  // było, zdanie mówi o podwyższonym (test jednostkowy lib/przeglad-zdania.test.ts)
+  expect(spadajace).toBeGreaterThan(10);
+  expect(wysokie).toBeGreaterThanOrEqual(5);
+  expect(podwyzszone).toBeGreaterThan(0);
   await expect(page.getByTestId("zdanie-odpowiedz")).toHaveText(
-    `Pary rosnące w ostatnich 24 h: ${rosnace} z 20. Pary z ryzykiem podwyższonym albo wysokim: ${ryzykowne}.`,
+    `W ostatnich 24 h większość par spada: ${spadajace} z 20. Wysokie ryzyko mają ${wysokie} par. Stan rynku BTC: wysoka zmienność.`,
   );
   await expect(page.getByTestId("karta-rezim")).toContainText("wysoka zmienność");
   // kolumna werdyktu (ADR-0010 „Zmiany” 09.12.2026): znak i słowo, szansa w nawiasie
@@ -32,7 +37,7 @@ test("Z1: jak wygląda dziś rynek", async ({ page }) => {
   await expect(page.getByTestId("karta-jakosc")).toContainText("20/20");
   await expect(
     page.getByText(
-      /^Stan na \d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8 \(koniec ostatniej pełnej świecy 1 h, \d{2}:00 GMT-8–\d{2}:00 GMT-8\)$/,
+      /^Dane na \d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8 \(ostatnia pełna godzina, \d{2}:00 GMT-8–\d{2}:00 GMT-8\)$/,
     ),
   ).toBeVisible();
   await expect(page.getByTestId("czas-danych")).toHaveText(
@@ -63,7 +68,7 @@ test("Z1: wyszukiwarka w nagłówku filtruje przegląd", async ({ page }) => {
   await page.goto("/metody");
   await page.getByLabel("Szukaj aktywa").fill("sol");
   await page.getByRole("button", { name: "Szukaj" }).click();
-  await expect(page).toHaveURL(/\/\?szukaj=sol$/);
+  await expect(page).toHaveURL(/\/rynek\?szukaj=sol$/);
   await expect(page.getByTestId("tabela-przegladu").locator("tbody tr")).toHaveCount(1);
 });
 
@@ -76,7 +81,7 @@ test("Z2: co mówią agenci o tym aktywie i dlaczego", async ({ page }) => {
   await expect(page.getByTestId("werdykt-kierunku")).toHaveAttribute("data-kierunek", "no_edge");
   await expect(ocena).toContainText("Kierunek na 24 h: ■ brak przewagi");
   await expect(page.getByTestId("ocena-konkret")).toHaveText(
-    "Reżim: wysoka zmienność · ryzyko: podwyższone · zakres zwrotu w 24 h (90%): od −9,8% do 11,1%",
+    "Stan rynku: wysoka zmienność · ryzyko: podwyższone · zmiana ceny w 24 h w 9 na 10 przypadków: od −9,8% do 11,1%",
   );
   await expect(ocena).toContainText("Szansa wzrostu 24 h ⓘ");
   await expect(ocena).toContainText("51,9%");
@@ -86,7 +91,7 @@ test("Z2: co mówią agenci o tym aktywie i dlaczego", async ({ page }) => {
   for (const [id, nazwa] of [
     ["trend", "Trend"],
     ["risk", "Ryzyko i zmienność"],
-    ["regime", "Reżim"],
+    ["regime", "Stan rynku"],
     ["historical", "Historyczny (analogie)"],
     ["ml_forecaster", "Model ML"],
   ] as const) {
@@ -97,25 +102,25 @@ test("Z2: co mówią agenci o tym aktywie i dlaczego", async ({ page }) => {
   await expect(page.locator("main")).not.toContainText(
     /ml_forecaster|baseline_freq|high_volatility/,
   );
-  // „Dlaczego?” rozwija fakty, warunek unieważnienia i czasy
+  // „Na czym opiera się ta ocena” rozwija fakty, warunek unieważnienia i czasy
   const trend = page.getByTestId("agent-trend");
-  await expect(trend).toContainText("Szansa wzrostu w 24 h według tego agenta: 53%.");
+  await expect(trend).toContainText("Szansa wzrostu w 24 h: 53%.");
   await expect(trend).toContainText(
     "Trafność w historii (test historyczny, n = 21 277): Brier 0,250",
   );
   await expect(trend).toContainText(
     "Trafność na żywo (prognozy rozliczone na żywo, n = 60): Brier 0,254",
   );
-  await expect(trend.getByText("Siła trendu ADX 14 (0–100)")).toBeHidden();
-  await trend.getByText("Dlaczego?").click();
-  await expect(trend.getByText("Siła trendu ADX 14 (0–100)")).toBeVisible();
+  await expect(trend.getByText("Siła trendu (ADX 14, skala 0–100)")).toBeHidden();
+  await trend.getByText("Na czym opiera się ta ocena").click();
+  await expect(trend.getByText("Siła trendu (ADX 14, skala 0–100)")).toBeVisible();
   await expect(trend).toContainText("Kiedy dowód traci ważność: Dowód traci ważność po 24 h");
   await expect(trend).toContainText(/Dane do\d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8/);
   // zgodność agentów
   await expect(page.getByTestId("lina-agentow")).toContainText(
-    "odchylenie standardowe szans agentów: 8,2 pkt proc.",
+    "odchylenie standardowe szans agentów): 8,2 pkt proc.",
   );
-  await expect(page.getByTestId("lina-agentow")).toContainText("ocena łączna 52%");
+  await expect(page.getByTestId("lina-agentow")).toContainText("Ocena łączna: 52%");
   // wykres ceny: narysowany, przełącznik interwału, wskaźniki, dane w tabeli
   await expect(page.getByTestId("wykres-ceny").locator("canvas").first()).toBeVisible();
   await page.getByRole("link", { name: "4h" }).click();
@@ -142,7 +147,7 @@ test("Z3: jakie jest ryzyko i jakie są scenariusze", async ({ page }) => {
   const ryzyko = page.getByTestId("pasek-ryzyka");
   await expect(ryzyko).toContainText("Ryzyko: podwyższone");
   await expect(ryzyko.getByRole("listitem")).toHaveText([
-    "Agenci wyraźnie różnią się w ocenie kierunku (rozrzut szansy wzrostu: 8,2 pkt proc.).",
+    "Agenci wyraźnie różnią się w ocenie kierunku: ich szanse wzrostu dzieli 8,2 pkt proc.",
   ]);
   await expect(page.getByTestId("komunikaty")).toContainText(
     "Ostrzeżenie: Agenci wyraźnie różnią się",
@@ -158,19 +163,17 @@ test("Z3: jakie jest ryzyko i jakie są scenariusze", async ({ page }) => {
   // baza = zamknięcie świecy kończącej się w as_of (10:00–11:00, 44 119,60, ta sama cena co
   // w przeglądzie), cena = baza · exp(q); liczone niezależnie w Pythonie (audyt E12b, nr 2)
   await expect(page.getByTestId("stozek-opis")).toHaveText(
-    "Za 24 h cena w 9 na 10 przypadków mieściłaby się między 39 815,99 a 49 002,54 USDT, a w połowie przypadków między 42 570,68 a 45 577,15 USDT; mediana 44 056,10 USDT (model, nie pewność).",
+    "Jak czytać wykres: każda kropka to jeden możliwy scenariusz ceny za 24 h; im gęściej, tym bardziej prawdopodobny. Według modelu w 9 na 10 przypadków cena mieściłaby się między 39 815,99 a 49 002,54 USDT, a w połowie przypadków między 42 570,68 a 45 577,15 USDT. To rozkład możliwości, a nie pewna prognoza.",
   );
-  await expect(page.getByTestId("stozek")).toContainText("q95: 49 002,54");
+  await expect(page.getByTestId("stozek")).toContainText("górna granica: 49 002,54");
   // ryzyko jest też w przeglądzie (Z3 częściowo na widoku przeglądu)
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await expect(page.getByTestId("karta-ryzyko")).toContainText("podwyższone8");
 });
 
 test("Z4 i backtest: jak wypadłaby moja strategia na historii", async ({ page }) => {
   await otworzLaboratorium(page);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Laboratorium: test strategii na historii",
-  );
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Laboratorium strategii");
   await expect(page.locator('[data-stan="pusty"]')).toContainText("Jeszcze nie ma wyniku");
   await expect(page.getByLabel("Aktywo")).toHaveValue(BTC);
   await expect(page.getByLabel("Kup i trzymaj")).toBeChecked();
@@ -184,9 +187,9 @@ test("Z4 i backtest: jak wypadłaby moja strategia na historii", async ({ page }
   await expect(wyniki).toBeVisible();
   const kafle = wyniki.getByTestId("kafel-metryki");
   await expect(kafle).toHaveCount(8);
-  await expect(kafle.nth(0)).toContainText("Zwrot całkowity");
+  await expect(kafle.nth(0)).toContainText("Zysk albo strata");
   await expect(kafle.nth(0)).toContainText("−56,8%");
-  await expect(kafle.nth(0)).toContainText("kup i trzymaj: −54,0%");
+  await expect(kafle.nth(0)).toContainText("samo posiadanie aktywa: −54,0%");
   await expect(kafle.nth(7)).toContainText("168");
   await expect(page.getByTestId("krzywa-kapitalu").locator("svg")).toBeVisible();
   await expect(page.getByTestId("tabela-transakcji").locator("tbody tr")).toHaveCount(168);
@@ -263,12 +266,12 @@ test("backtest: błąd API (RFC 9457), strategia bez transakcji", async ({ page 
   await zapiszTekst(page, "z4-laboratorium-bez-transakcji");
 });
 
-test("Metody i wiarygodność: porównanie z punktami odniesienia, kalibracja, Brier w czasie", async ({
+test("Trafność modeli: porównanie z punktami odniesienia, kalibracja, Brier w czasie", async ({
   page,
 }) => {
   await page.goto("/metody");
   await expect(page.getByTestId("zdanie-odpowiedz")).toContainText(
-    "Agenci z wynikiem Briera lepszym niż prosta częstość z historii: 0 z 4",
+    "przewidywało kierunek 0 z 4 modeli",
   );
   const tabela = page.getByTestId("tabela-metod");
   await expect(tabela.locator("tbody tr")).toHaveCount(7);
@@ -285,9 +288,13 @@ test("Metody i wiarygodność: porównanie z punktami odniesienia, kalibracja, B
     .getByRole("link", { name: "Model ML", exact: true })
     .click();
   await expect(page).toHaveURL(/agent=ml_forecaster/);
-  await expect(page.getByRole("heading", { name: "Brier w czasie: Model ML" })).toBeVisible();
-  await page.getByRole("link", { name: "prognozy rozliczone na żywo" }).click();
-  await expect(page.getByTestId("zdanie-odpowiedz")).toContainText("prognozy rozliczone na żywo");
-  await expect(page.getByRole("heading", { name: "Jak liczymy oceny" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      name: "Czy model „Model ML” jest lepszy niż zgadywanie dzień po dniu?",
+    }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "prognozy sprawdzone na żywo" }).click();
+  await expect(page.getByTestId("zdanie-odpowiedz")).toContainText("prognozy sprawdzone na żywo");
+  await expect(page.getByRole("heading", { name: "Jak działają modele" })).toBeVisible();
   await zapiszTekst(page, "metody");
 });

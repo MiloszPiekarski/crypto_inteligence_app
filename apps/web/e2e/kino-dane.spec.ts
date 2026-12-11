@@ -33,7 +33,7 @@ test("Panorama: słupy grani = zmiany 24 h z przeglądu, w jednej skali", async 
   const suma = gora + dol;
   const zero = gora / suma;
 
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   const lista = page.locator("[data-kino-gran]");
   expect(Number(await lista.evaluate((e) => e.style.getPropertyValue("--zero")))).toBeCloseTo(
     zero,
@@ -72,9 +72,7 @@ test("Panorama: słupy grani = zmiany 24 h z przeglądu, w jednej skali", async 
   expect(sprawdzone).toBeGreaterThan(3);
 });
 
-test("Obserwatorium: stożek scenariuszy = kwantyle oceny z API od ceny zamknięcia", async ({
-  page,
-}) => {
+test("Aktywo: możliwe ceny za 24 h = kwantyle oceny z API od ceny zamknięcia", async ({ page }) => {
   const ocena = await api<Ocena>(`/v1/assets/${BTC}/assessment`);
   const swiece = await api<Swiece>(`/v1/assets/${BTC}/candles?timeframe=1h`);
   // ostatnia świeca godzinowa zamknięta dokładnie w chwili oceny
@@ -92,16 +90,19 @@ test("Obserwatorium: stożek scenariuszy = kwantyle oceny z API od ceny zamknię
   const stozek = page.locator("[data-kino-stozek] svg");
   await expect(stozek).toHaveAttribute(
     "aria-label",
-    `Stożek scenariuszy ceny BTC na 24 h: od ${cena("q05")} (5%) do ${cena("q95")} (95%), mediana ${cena("q50")} USDT.`,
+    `Możliwe ceny BTC za 24 h według modelu: górna granica ${cena("q95")}, środek ${cena("q50")}, dolna granica ${cena("q05")} USDT.`,
   );
+  // podpisy prostym językiem (poprawki interfejsu 10.12.2026, pkt 5): granice 5% i środek;
+  // q25 i q75 to tylko kreski na osi, ich ceny są w opisie pod wykresem
   const podpisy = await stozek.locator(".kino-stozek__podpis").allTextContents();
   for (const [k, nazwa] of [
-    ["q05", "5%"],
-    ["q25", "25%"],
-    ["q50", "mediana"],
-    ["q75", "75%"],
-    ["q95", "95%"],
+    ["q05", "dolna granica"],
+    ["q50", "środek"],
+    ["q95", "górna granica"],
   ] as const) {
-    expect(podpisy, k).toContain(`${nazwa} ${cena(k)}`);
+    expect(podpisy, k).toContain(`${nazwa}: ${cena(k)}`);
   }
+  await expect(page.getByTestId("stozek-opis")).toContainText(
+    `w połowie przypadków między ${cena("q25")} a ${cena("q75")} USDT`,
+  );
 });

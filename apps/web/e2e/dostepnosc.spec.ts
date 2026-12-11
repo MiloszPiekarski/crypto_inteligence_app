@@ -67,7 +67,7 @@ for (const [plik, widok] of Object.entries(WIDOKI)) {
 test("axe: strona aktywa z rozwiniętymi szczegółami i podpowiedzią", async ({ page }) => {
   await scenariusz("dane");
   await page.goto(`/aktywa/${BTC}?interwal=1d`);
-  await page.getByTestId("agent-trend").getByText("Dlaczego?").click();
+  await page.getByTestId("agent-trend").getByText("Na czym opiera się ta ocena").click();
   await page.getByTestId("agent-trend").getByText("Szczegóły techniczne").click();
   await page.getByText("Pokaż dane (ostatnie 24 świece)").click();
   await page.getByRole("button", { name: "Wyjaśnienie" }).first().focus();
@@ -105,7 +105,7 @@ test("klawiatura: pominięcie nawigacji, fokus widoczny, wiersz tabeli dostępny
   page,
 }) => {
   await scenariusz("dane");
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Przejdź do treści" })).toBeFocused();
   await page.keyboard.press("Enter");
@@ -131,7 +131,7 @@ test("klawiatura: zadania Z1–Z4 i backtest bez myszy (U9)", async ({ page }) =
   // drugi audyt E12b, U9: wcześniej klawiatura była sprawdzana tylko na przeglądzie
   test.setTimeout(120_000);
   await scenariusz("dane");
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await page.waitForLoadState("networkidle");
   // Z1: przegląd → wiersz BTC
   const btc = page.getByTestId("tabela-przegladu").getByRole("link", { name: /^BTC/ });
@@ -152,14 +152,14 @@ test("klawiatura: zadania Z1–Z4 i backtest bez myszy (U9)", async ({ page }) =
     "true",
   );
   await expect(page.getByTestId("pasek-ryzyka")).toBeVisible();
-  // Z2: „Dlaczego?” agenta Trend rozwijane klawiszem Enter
+  // Z2: „Na czym opiera się ta ocena” agenta Trend rozwijane klawiszem Enter
   const trend = page.getByTestId("agent-trend");
-  await tabDo(page, trend.locator("summary", { hasText: "Dlaczego?" }));
+  await tabDo(page, trend.locator("summary", { hasText: "Na czym opiera się ta ocena" }));
   await page.keyboard.press("Enter");
-  await expect(trend.getByText("Siła trendu ADX 14 (0–100)")).toBeVisible();
+  await expect(trend.getByText("Siła trendu (ADX 14, skala 0–100)")).toBeVisible();
   // Z4: Laboratorium z nawigacji, strategia strzałką, test klawiszem Enter
-  // E12d: zakładka w nawigacji sceny ma nazwę „Stół reliefowy Laboratorium”
-  await tabDo(page, naglowekKina(page).getByRole("link", { name: /Laboratorium$/ }));
+  // zakładka w nawigacji sceny: „Laboratorium strategii” (poprawki interfejsu 10.12.2026)
+  await tabDo(page, naglowekKina(page).getByRole("link", { name: /Laboratorium strategii$/ }));
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("formularz-strategii")).toHaveAttribute("data-gotowy", "tak");
   await gotowyWidok(page);

@@ -45,6 +45,31 @@ export function porownanieBriera(brier: number, odniesienie: number): string {
   return roznica > 0 ? `Brier niższy o ${tekst}` : `Brier wyższy o ${tekst}`;
 }
 
+/** Trafność po ludzku (poprawki interfejsu 10.12.2026, punkt 7): jak agent wypadł na tle
+ * zwykłej częstości wzrostów, bez nazw metryk. Ta sama różnica Briera co w szczegółach. */
+export const PROG_TAK_SAMO = 0.01;
+
+export function trafnoscPoLudzku(blok: MetricsBlock, naZywo = false): string | null {
+  const kiedy = naZywo ? "W prognozach sprawdzonych na żywo" : "W historii";
+  if (blok.brier !== null && blok.brier_baseline_freq !== null) {
+    const b = blok.brier;
+    const o = blok.brier_baseline_freq;
+    if (!Number.isFinite(b) || !Number.isFinite(o) || !(o > 0)) return null;
+    const roznica = (o - b) / o;
+    // poniżej 1% różnicy względnej Briera mówimy „tak samo” (różnica w granicach szumu
+    // dużej próby; liczby są w szczegółach)
+    if (Math.abs(roznica) < PROG_TAK_SAMO)
+      return `${kiedy} ten agent zgadywał kierunek tak samo jak zwykła częstość wzrostów, czyli nie lepiej niż rzut monetą.`;
+    return roznica > 0
+      ? `${kiedy} ten agent zgadywał kierunek lepiej niż zwykła częstość wzrostów.`
+      : `${kiedy} ten agent zgadywał kierunek gorzej niż zwykła częstość wzrostów.`;
+  }
+  if (blok.coverage_90 !== null && Number.isFinite(blok.coverage_90)) {
+    return `${kiedy} w jego zakresie „9 na 10” mieściło się ${procent(blok.coverage_90, 0)} wyników (cel: ok. 90%).`;
+  }
+  return null;
+}
+
 function JednaTrafnosc({ t }: { t: ZrodloTrafnosci }) {
   const { blok, zrodlo, nazwa } = t;
   const opis = `${nazwa} (${zrodlo}, n = ${liczba(blok.n, 0, true)})`;
@@ -75,15 +100,24 @@ function Trafnosc({ metryki }: { metryki: AgentMetrics | null }) {
     const min = metryki?.min_settled ?? 30;
     return (
       <p className="drugorzedny">
-        Trafność w historii: za mało rozliczonych prognoz ({n}/{min}).
+        Za mało sprawdzonych prognoz, żeby ocenić trafność ({n} z {min}).
       </p>
     );
   }
+  const zdania = bloki
+    .map((t) => trafnoscPoLudzku(t.blok, t.zrodlo !== "test historyczny"))
+    .filter((z): z is string => z !== null);
   return (
     <div className="stos-maly" data-testid="trafnosc">
-      {bloki.map((t) => (
-        <JednaTrafnosc key={t.zrodlo} t={t} />
-      ))}
+      {zdania.length > 0 ? <p data-testid="trafnosc-po-ludzku">{zdania.join(" ")}</p> : null}
+      <details className="szczegoly-zaawansowane">
+        <summary>Szczegóły dla zaawansowanych</summary>
+        <div className="stos-maly">
+          {bloki.map((t) => (
+            <JednaTrafnosc key={t.zrodlo} t={t} />
+          ))}
+        </div>
+      </details>
     </div>
   );
 }
@@ -93,19 +127,17 @@ function Wniosek({ d }: { d: Evidence }) {
     <div className="stos-maly">
       {d.p_up !== null ? (
         <p>
-          Szansa wzrostu w 24 h według tego agenta:{" "}
-          <strong className="liczby">{szansa(d.p_up)}</strong>.
+          Szansa wzrostu w 24 h: <strong className="liczby">{szansa(d.p_up)}</strong>.
         </p>
       ) : null}
       {d.quantiles ? (
         <p>
-          Zwrot w 24 h między{" "}
-          <span className="liczby">{procent(zwrotProsty(d.quantiles.q05), 1)}</span> a{" "}
-          <span className="liczby">{procent(zwrotProsty(d.quantiles.q95), 1)}</span> z
-          prawdopodobieństwem ok. 90% (model).
+          Zmiana ceny w 24 h w 9 na 10 przypadków: od{" "}
+          <span className="liczby">{procent(zwrotProsty(d.quantiles.q05), 1)}</span> do{" "}
+          <span className="liczby">{procent(zwrotProsty(d.quantiles.q95), 1)}</span>.
         </p>
       ) : null}
-      {d.regime_view ? <p>Rozpoznany reżim: {rezim(d.regime_view)}.</p> : null}
+      {d.regime_view ? <p>Rozpoznany stan rynku: {rezim(d.regime_view)}.</p> : null}
       {d.p_up === null && !d.quantiles && !d.regime_view ? (
         <p className="drugorzedny">Agent nie podał oceny w tej godzinie.</p>
       ) : null}
@@ -140,7 +172,10 @@ export function KartaAgenta({
           {etykietaAgenta(nazwa)}{" "}
           {eksperymentalny ? <span className="plakietka">eksperymentalny</span> : null}
         </h3>
-        <p className="drugorzedny">Metoda: {AGENCI[nazwa]?.krotko ?? "opis w zakładce Metody"}.</p>
+        <p className="drugorzedny">
+          {AGENCI[nazwa]?.poLudzku ??
+            `Metoda: ${AGENCI[nazwa]?.krotko ?? "opis w zakładce Trafność modeli"}.`}
+        </p>
       </div>
       {dowod === null ? (
         <StanBrakDanych
@@ -157,8 +192,11 @@ export function KartaAgenta({
           <Wniosek d={dowod} />
           <Trafnosc metryki={metryki} />
           <details>
-            <summary>Dlaczego?</summary>
+            <summary>Na czym opiera się ta ocena</summary>
             <div className="stos">
+              {AGENCI[nazwa]?.poLudzku ? (
+                <p className="drugorzedny">Metoda: {AGENCI[nazwa]?.krotko}.</p>
+              ) : null}
               {fakty && fakty.glowne.length > 0 ? (
                 <dl className="fakty">
                   {fakty.glowne.map((f) => (

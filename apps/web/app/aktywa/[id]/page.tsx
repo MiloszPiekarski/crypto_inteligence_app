@@ -12,6 +12,7 @@ import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { StozekKino } from "@/components/kino/StozekKino";
 import { LinaAgentow } from "@/components/LinaAgentow";
 import { PasekRyzyka } from "@/components/PasekRyzyka";
+import { PerspektywaCeny } from "@/components/PerspektywaCeny";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { OpisStozka, StozekScenariuszy } from "@/components/StozekScenariuszy";
 import { WyjasnienieShap } from "@/components/WyjasnienieShap";
@@ -42,11 +43,11 @@ import { strefaZadania } from "@/lib/strefa-serwer";
 import type { Timeframe } from "@/lib/typy";
 import { swieceRosnaco } from "@/lib/wykresy";
 
-// Obserwatorium = Strona aktywa w kinowym frontendzie (wizja „Grań”,
-// docs/frontend-kinowy/wizja.md): stożek scenariuszy jako wachlarz mgły z cząstek nad tłem,
-// a cała dotychczasowa treść strony aktywa (wykres z interwałami i wskaźnikami, ocena łączna,
-// ryzyko, komunikaty, ocena słowami, „Dlaczego?”, agenci z dowodami) w szklanych panelach. Te same punkty API, te same
-// stany błędu i braku danych co app/aktywa/[id]/page.tsx.
+// Strona aktywa w scenie (wizja „Grań”, docs/frontend-kinowy/wizja.md; wewnętrzna nazwa
+// miejsca: „obserwatorium”). Od poprawek interfejsu 10.12.2026 (punkt 5) na górze „Co może się
+// stać w ciągu 24 h”: zakres ceny, szanse ruchu o więcej niż 5%, wahania, stan rynku, zły dzień
+// i podobne sytuacje z historii; potem możliwe ceny (stożek z cząstek na całą szerokość),
+// kierunek, ryzyko, wykres, ocena słowami, „Dlaczego?” i agenci. Te same punkty API i stany.
 
 const INTERWALY: Timeframe[] = ["1h", "4h", "1d"];
 
@@ -89,6 +90,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
     swiece,
     wskazniki,
     swiece1h,
+    swiece1d,
     ocena,
     dowody,
     agenci,
@@ -101,6 +103,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
     pobierzSwiece(id, interwal),
     pobierzWskazniki(id, interwal),
     pobierzSwiece(id, "1h"),
+    pobierzSwiece(id, "1d"),
     pobierzOcene(id),
     pobierzDowody(id),
     pobierzAgentow(),
@@ -122,7 +125,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
       <>
         <div className="kino-tresc">
           <header className="kino-tytul">
-            <p className="kino-kicker">Obserwatorium · Strona aktywa</p>
+            <p className="kino-kicker">Aktywo</p>
             <h1 className="kino-h1">Aktywo</h1>
           </header>
           <div className="kino-panel" data-kino-panel>
@@ -160,13 +163,13 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
         <nav aria-label="Okruszki">
           <ol className="okruszki kino-okruszki">
             <li>
-              <Link href="/">Przegląd rynku</Link>
+              <Link href="/rynek">Przegląd rynku</Link>
             </li>
             <li aria-current="page">{a.symbol}</li>
           </ol>
         </nav>
         <header className="kino-tytul">
-          <p className="kino-kicker">Obserwatorium · Strona aktywa</p>
+          <p className="kino-kicker">Aktywo</p>
           <h1 className="kino-h1">
             {a.symbol} <span className="kino-h1__dopisek">{a.name}</span>
           </h1>
@@ -179,7 +182,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
                 </span>
               </p>
               <p className="kino-drugorzedny">
-                Dane: {jakoscDanych(wiersz.dq_status)} · ostatnia świeca {czas(wiersz.ts, strefa)}–
+                Dane: {jakoscDanych(wiersz.dq_status)} · cena z godziny {czas(wiersz.ts, strefa)}–
                 {godzina(koniecSwiecy(wiersz.ts), strefa)}
               </p>
             </>
@@ -204,80 +207,91 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
           ) : null}
         </header>
 
-        <div className="kino-obserwatorium">
-          <section
-            className="kino-panel kino-panel--stozek"
-            data-kino-panel
-            aria-labelledby="scenariusze-tytul"
-          >
-            <h2 id="scenariusze-tytul" className="kino-h3">
-              Scenariusze ceny na 24 h
-            </h2>
-            {stozek && aktualna && historia ? (
-              <>
-                <p className="kino-drugorzedny">
-                  Każda cząstka to jeden możliwy scenariusz ceny {a.symbol} za 24 h; gęstsza mgła =
-                  bardziej prawdopodobny. Pasmo 5–95% z kwantyli oceny z{" "}
-                  {czas(aktualna.as_of, strefa)}, po lewej cena z ostatnich 72 h.
-                </p>
-                <StozekKino
-                  zamkniecia={stozek.zamkniecia}
-                  zamkniecie={stozek.zamkniecie}
-                  q={stozek.q}
-                />
-                <div data-kino-zapas hidden>
-                  <StozekScenariuszy
-                    historia={historia}
-                    kwantyle={stozek.q}
-                    asOf={aktualna.as_of}
-                    opis={false}
-                  />
-                </div>
-                {/* liczby słowami zawsze widoczne: z WebGL wykres ECharts jest ukryty */}
-                <OpisStozka ceny={cenyScenariuszy(stozek.zamkniecie, stozek.q)} />
-              </>
-            ) : (
-              <StanBrakDanych
-                tytul="Brak scenariuszy dla tego aktywa"
-                powod={
-                  aktualna
-                    ? aktualna.quantiles
-                      ? `Brak ceny z chwili oceny (świeca kończąca się ${czas(aktualna.as_of, strefa)}), więc stożka nie da się zaczepić w cenie z tej chwili.`
-                      : "Aktualna ocena nie zawiera przedziałów zwrotu."
-                    : "Scenariusze pojawią się razem z aktualną oceną łączną."
-                }
+        {aktualna ? (
+          <PerspektywaCeny
+            symbol={a.symbol}
+            ocena={aktualna}
+            zamkniecie={stozek?.zamkniecie ?? null}
+            dowody={dowody.ok ? dowody.data.items : []}
+            zamknieciaDzienne={
+              swiece1d.ok ? swieceRosnaco(swiece1d.data.items).map((x) => x.close) : []
+            }
+          />
+        ) : null}
+
+        <section
+          className="kino-panel kino-panel--stozek"
+          data-kino-panel
+          aria-labelledby="scenariusze-tytul"
+        >
+          <h2 id="scenariusze-tytul" className="kino-h3">
+            Możliwe ceny za 24 h
+          </h2>
+          {stozek && aktualna && historia ? (
+            <>
+              <p className="kino-drugorzedny">
+                Po lewej cena {a.symbol} z ostatnich 3 dni, po prawej możliwe ceny za 24 h według
+                modelu (ocena z {czas(aktualna.as_of, strefa)}).
+              </p>
+              <StozekKino
+                zamkniecia={stozek.zamkniecia}
+                zamkniecie={stozek.zamkniecie}
+                q={stozek.q}
+                symbol={a.symbol}
               />
-            )}
-          </section>
-          <div className="kino-kolumna">
-            <div className="kino-panel" data-kino-panel>
-              {ocena.ok || brakOceny ? (
-                <KartaOceny
-                  ocena={ocena.ok ? ocena.data : null}
-                  teraz={teraz}
-                  liczbaAgentow={KOLEJNOSC_AGENTOW.length}
-                  strefa={strefa}
+              <div data-kino-zapas hidden>
+                <StozekScenariuszy
+                  historia={historia}
+                  kwantyle={stozek.q}
+                  asOf={aktualna.as_of}
+                  opis={false}
                 />
-              ) : (
-                <StanBledu blad={ocena.blad} sekcja="Ocena łączna" />
-              )}
-            </div>
-            <div className="kino-panel" data-kino-panel>
-              <PasekRyzyka ryzyko={aktualna?.risk ?? null} />
-            </div>
-            {aktualna && aktualna.messages.length > 0 ? (
-              <section
-                className="kino-panel stos-maly"
-                data-kino-panel
-                aria-label="Ostrzeżenia i podpowiedzi"
-                data-testid="komunikaty"
-              >
-                {aktualna.messages.map((m) => (
-                  <KomunikatOstrzegawczy key={m.id} rodzaj={m.kind} tekst={m.text} />
-                ))}
-              </section>
-            ) : null}
+              </div>
+              {/* liczby słowami zawsze widoczne: z WebGL wykres ECharts jest ukryty */}
+              <OpisStozka ceny={cenyScenariuszy(stozek.zamkniecie, stozek.q)} />
+            </>
+          ) : (
+            <StanBrakDanych
+              tytul="Brak możliwych cen dla tego aktywa"
+              powod={
+                aktualna
+                  ? aktualna.quantiles
+                    ? `Brak ceny z chwili oceny (godzina kończąca się ${czas(aktualna.as_of, strefa)}), więc nie da się pokazać możliwych cen od tej chwili.`
+                    : "Aktualna ocena nie zawiera zakresu możliwych zmian ceny."
+                  : "Możliwe ceny pojawią się razem z aktualną oceną."
+              }
+            />
+          )}
+        </section>
+
+        <div className="kino-trzy">
+          <div className="kino-panel" data-kino-panel>
+            {ocena.ok || brakOceny ? (
+              <KartaOceny
+                ocena={ocena.ok ? ocena.data : null}
+                teraz={teraz}
+                liczbaAgentow={KOLEJNOSC_AGENTOW.length}
+                strefa={strefa}
+              />
+            ) : (
+              <StanBledu blad={ocena.blad} sekcja="Ocena łączna" />
+            )}
           </div>
+          <div className="kino-panel" data-kino-panel>
+            <PasekRyzyka ryzyko={aktualna?.risk ?? null} />
+          </div>
+          {aktualna && aktualna.messages.length > 0 ? (
+            <section
+              className="kino-panel stos-maly"
+              data-kino-panel
+              aria-label="Ostrzeżenia i podpowiedzi"
+              data-testid="komunikaty"
+            >
+              {aktualna.messages.map((m) => (
+                <KomunikatOstrzegawczy key={m.id} rodzaj={m.kind} tekst={m.text} />
+              ))}
+            </section>
+          ) : null}
         </div>
 
         <div className="kino-panel kino-panel--wykres" data-kino-panel>
@@ -330,7 +344,7 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
           data-testid="sekcja-dlaczego"
         >
           <h2 id="dlaczego-tytul" className="kino-h3">
-            Dlaczego? Wyjaśnienie prognozy modelu ML
+            Dlaczego model tak ocenia?
           </h2>
           {wyjasnienie.ok ? (
             <WyjasnienieShap wyjasnienie={wyjasnienie.data} />

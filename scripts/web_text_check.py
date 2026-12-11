@@ -82,6 +82,8 @@ REQUIRED_AI = tuple(
 REQUIRED_KINO = tuple(
     f"kino-{name}"
     for name in (
+        # poprawki interfejsu 10.12.2026: strona główna `/`
+        "start",
         "przeglad",
         "aktywo",
         "laboratorium-pusty",

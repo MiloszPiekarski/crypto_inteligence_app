@@ -146,19 +146,24 @@ export function StolReliefowy({
         data-testid="stol-reliefowy"
       >
         <div className="kino-relief__naglowek">
-          <h2 id="relief-tytul">Stół reliefowy</h2>
+          <h2 id="relief-tytul">
+            {wynik
+              ? "Strategia a samo posiadanie aktywa"
+              : teren
+                ? `Cena ${teren.symbol}`
+                : "Historia ceny"}
+          </h2>
           <p className="drugorzedny" data-testid="relief-opis">
             {wynik ? (
               <>
-                Teren: kapitał „kup i trzymaj” {wynik.asset.symbol} (podąża za ceną). Złota trasa:
-                kapitał strategii po kosztach. Ta sama skala: trasa pod terenem = wynik gorszy niż
-                „kup i trzymaj”. W głębi stołu ta sama historia coraz gładsza.
+                Jasna linia: kapitał przy samym posiadaniu {wynik.asset.symbol} przez cały okres.
+                Złota linia: kapitał strategii po kosztach. Obie w tej samej skali, więc złota linia
+                pod jasną znaczy wynik gorszy niż samo posiadanie.
               </>
             ) : teren ? (
               <>
-                Teren: ceny {teren.symbol} na koniec dnia, ostatnie {teren.zamkniecia.length} dni.
-                Po teście po terenie pobiegnie złota trasa strategii (krzywa kapitału). W głębi
-                stołu ta sama historia coraz gładsza.
+                Cena {teren.symbol} na koniec każdego dnia, ostatnie {teren.zamkniecia.length} dni.
+                Po teście pojawi się tu złota linia: jak zmieniałby się kapitał strategii.
               </>
             ) : (
               <>Brak historii ceny do narysowania terenu. Wynik testu pojawi się niżej.</>

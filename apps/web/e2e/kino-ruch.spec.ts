@@ -61,7 +61,7 @@ test("„ogranicz ruch” w systemie: bez lotu cząstek, przejście ≤ 1 s, fok
 }) => {
   const kontekst = await browser.newContext({ reducedMotion: "reduce" });
   const page = await kontekst.newPage();
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await expect(page.locator(".kino")).toHaveAttribute("data-kino-spokoj", "1");
   expect(await animacjeCss(page)).toEqual([]);
   const { lot, etapy } = await przejdzDoLaboratorium(page);
@@ -74,7 +74,7 @@ test("„ogranicz ruch” w systemie: bez lotu cząstek, przejście ≤ 1 s, fok
 test("przełącznik „Animacje: wyłączone”: tryb spokojny od razu i po przeładowaniu", async ({
   page,
 }) => {
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await expect(page.locator(".kino")).toHaveAttribute("data-kino-spokoj", "0");
   const przelacznik = naglowekKina(page).getByRole("button", { name: /^Animacje:/ });
   await przelacznik.click();
@@ -95,7 +95,7 @@ test("przełącznik „Animacje: wyłączone”: tryb spokojny od razu i po prze
 test("kontrola rozróżnia: z animacjami lot cząstek trwa dłużej niż w trybie spokojnym", async ({
   page,
 }) => {
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await expect(page.locator(".kino")).toHaveAttribute("data-kino-spokoj", "0");
   const { lot } = await przejdzDoLaboratorium(page);
   // odlot 0,55 s + przylot 0,85 s (Scena.tsx); w trybie spokojnym 2 × 0,2 s

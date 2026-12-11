@@ -30,7 +30,7 @@ test("werdykt ze stroną: ▲ i ▼ z szansą na stronie aktywa i w przeglądzie
   await expect(werdykt).toContainText("Kierunek na 24 h: ▼ przewaga spadku");
   await expect(werdykt).toContainText("Szansa wzrostu w 24 h: 38,7%");
   await expect(page.getByTestId("moneta")).toHaveAttribute("data-stan", "spadek");
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   const wiersze = page.getByTestId("tabela-przegladu").locator("tbody tr");
   await expect(wiersze).toHaveCount(20);
   await expect(wiersze.filter({ hasText: "przewaga wzrostu" })).toHaveCount(1);

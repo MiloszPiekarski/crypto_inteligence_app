@@ -339,7 +339,16 @@ export type UkladStozka = {
   max: number;
 };
 
-export function ukladStozka(zamkniecia: number[], zamkniecie: number, q: Quantiles): UkladStozka {
+/** Węższy obszar niż ten (px) dostaje więcej miejsca na podpisy po prawej (telefon). */
+export const STOZEK_WASKI = 640;
+
+export function ukladStozka(
+  zamkniecia: number[],
+  zamkniecie: number,
+  q: Quantiles,
+  szerokosc = 1000,
+): UkladStozka {
+  const waski = szerokosc < STOZEK_WASKI;
   const ceny = [...zamkniecia, zamkniecie * Math.exp(q.q05), zamkniecie * Math.exp(q.q95)];
   const lo = Math.min(...ceny);
   const hi = Math.max(...ceny);
@@ -347,8 +356,8 @@ export function ukladStozka(zamkniecia: number[], zamkniecie: number, q: Quantil
   const min = lo - zapas;
   const max = hi + zapas;
   return {
-    x0: 0.5,
-    x1: 0.8,
+    x0: waski ? 0.34 : 0.5,
+    x1: waski ? 0.6 : 0.78,
     min,
     max,
     y: (cena: number) => 0.06 + 0.86 * (1 - (cena - min) / (max - min)),

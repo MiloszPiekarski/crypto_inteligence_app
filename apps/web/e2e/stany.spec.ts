@@ -16,7 +16,7 @@ test.afterAll(async () => scenariusz("dane"));
 
 test("braki części danych: przegląd", async ({ page }) => {
   await scenariusz("braki");
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   const wiersze = page.getByTestId("tabela-przegladu").locator("tbody tr");
   await expect(wiersze.filter({ hasText: "brak danych" })).toHaveCount(1);
   await expect(wiersze.filter({ hasText: "nieaktualne" })).toHaveClass(/wiersz--wyszarzony/);
@@ -24,7 +24,7 @@ test("braki części danych: przegląd", async ({ page }) => {
   await expect(page.getByTestId("karta-jakosc")).toContainText("18/20");
   // E12d: grań sceny `gran-zmian` zamiast `gran-rynku`
   await expect(page.getByTestId("gran-zmian")).toContainText(
-    "Pary bez danych o zmianie 24 h (poza wykresem): 1.",
+    "Pary bez danych o zmianie (poza wykresem): 1.",
   );
   await zapiszTekst(page, "stan-braki-przeglad");
 });
@@ -44,7 +44,7 @@ test("braki części danych: strona aktywa", async ({ page }) => {
   await expect(page.getByTestId("komunikaty")).toContainText(
     "Ocena bez agenta: Historyczny (analogie) (brak dowodu).",
   );
-  await expect(page.getByText("Brak scenariuszy dla tego aktywa")).toBeVisible();
+  await expect(page.getByText("Brak możliwych cen dla tego aktywa")).toBeVisible();
   await expect(page.getByTestId("stozek")).toHaveCount(0);
   await expect(page.getByTestId("luki").getByRole("listitem")).toHaveText(
     /brak danych .+ GMT-8 – .+ GMT-8 \(szary pas na wykresie, brakujące świece: 3\)/,
@@ -55,7 +55,7 @@ test("braki części danych: strona aktywa", async ({ page }) => {
 
 test("brak wszystkich danych", async ({ page }) => {
   await scenariusz("pusto");
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await expect(page.locator('[data-stan="brak-danych"]')).toContainText("Brak danych rynkowych");
   await expect(page.getByTestId("tabela-przegladu")).toHaveCount(0);
   await expect(page.getByTestId("czas-danych")).toHaveText("Dane: brak");
@@ -83,10 +83,10 @@ test("agent z za małą liczbą rozliczonych prognoz", async ({ page }) => {
   await scenariusz("braki");
   await page.goto("/metody?zrodlo=zywo");
   await expect(page.getByTestId("tabela-metod").getByRole("row", { name: /^Trend/ })).toContainText(
-    "za mało rozliczonych prognoz (12/30)",
+    "za mało sprawdzonych prognoz (12 z 30)",
   );
   // E12d: przyrząd stacji kalibracji zamiast wyścigu
-  await expect(page.getByTestId("przyrzad-stacji")).toContainText("za mało prognoz (12/30)");
+  await expect(page.getByTestId("przyrzad-stacji")).toContainText("za mało prognoz (12 z 30)");
   await zapiszTekst(page, "stan-braki-metody");
 });
 
@@ -105,7 +105,7 @@ test("ocena starsza niż 2 h nie jest pokazana jako aktualna", async ({ page }) 
   await expect(page.getByTestId("pasek-ryzyka")).toContainText("Brak oceny ryzyka");
   await expect(page.getByTestId("komunikaty")).toHaveCount(0);
   await expect(page.getByTestId("stozek")).toHaveCount(0);
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await expect(page.getByTestId("karta-ryzyko")).toContainText("brak aktualnych ocen");
   await expect(page.getByTestId("tabela-przegladu").getByText("52%")).toHaveCount(0);
   await zapiszTekst(page, "stan-ocena-stara");
@@ -120,7 +120,7 @@ test("błąd API: komunikat z RFC 9457 w miejscu sekcji i ponowienie", async ({ 
     await expect(blad).toContainText("Dane rynkowe są chwilowo niedostępne.");
   }
   await zapiszTekst(page, "stan-blad");
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await scenariusz("dane");
   await page.getByRole("button", { name: "Spróbuj ponownie" }).click();
   await expect(page.getByTestId("tabela-przegladu")).toBeVisible();
@@ -152,7 +152,7 @@ test("ładowanie aktywa przy wolnym API: szkielet po kliknięciu widocznego odno
   // Test sprawdza to, co widzi użytkownik: odnośnik jest na ekranie 4 s przy wolnym API, potem
   // kliknięcie. Bez poprawki szkieletu nie ma (sprawdzone lokalnie).
   await scenariusz("dane");
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await scenariusz("wolno");
   const btc = page.getByTestId("tabela-przegladu").getByRole("link", { name: /^BTC/ });
   await btc.scrollIntoViewIfNeeded();
@@ -231,10 +231,11 @@ test("tytuły stron: nazwa widoku i marka (WCAG 2.4.2)", async ({ page }) => {
   // drugi audyt E12b, U14: Przegląd miał tytuł bez marki, 404 aktywa „Aktywo · GoatCash”
   await scenariusz("dane");
   for (const [adres, tytul] of [
-    ["/", "Przegląd rynku · GoatCash"],
+    ["/rynek", "Przegląd rynku · GoatCash"],
+    ["/?intro=0", "GoatCash"],
     [`/aktywa/${BTC}`, "BTC · Bitcoin · GoatCash"],
-    ["/metody", "Metody i wiarygodność · GoatCash"],
-    ["/laboratorium", "Laboratorium · GoatCash"],
+    ["/metody", "Trafność modeli · GoatCash"],
+    ["/laboratorium", "Laboratorium strategii · GoatCash"],
   ] as const) {
     await page.goto(adres);
     await expect(page, adres).toHaveTitle(tytul);

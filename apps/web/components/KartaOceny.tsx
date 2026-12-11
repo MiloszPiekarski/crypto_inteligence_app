@@ -38,7 +38,7 @@ export function KartaOceny({
   if (ocena === null) {
     return (
       <section className="karta stos" aria-labelledby="ocena-tytul" data-testid="karta-oceny">
-        <h2 id="ocena-tytul">Ocena łączna</h2>
+        <h2 id="ocena-tytul">Kierunek ceny</h2>
         <StanBrakDanych tytul="Brak aktualnej oceny" powod={BRAK_AKTUALNEJ_OCENY} />
       </section>
     );
@@ -46,7 +46,7 @@ export function KartaOceny({
   if (!czyAktualna(ocena.as_of, teraz)) {
     return (
       <section className="karta stos" aria-labelledby="ocena-tytul" data-testid="karta-oceny">
-        <h2 id="ocena-tytul">Ocena łączna</h2>
+        <h2 id="ocena-tytul">Kierunek ceny</h2>
         <StanBrakDanych
           tytul="Brak aktualnej oceny"
           powod="Ostatnia ocena jest starsza niż 2 h, więc nie pokazujemy jej jako aktualnej."
@@ -60,7 +60,7 @@ export function KartaOceny({
   const q = ocena.quantiles;
   return (
     <section className="karta stos" aria-labelledby="ocena-tytul" data-testid="karta-oceny">
-      <h2 id="ocena-tytul">Ocena łączna</h2>
+      <h2 id="ocena-tytul">Kierunek ceny</h2>
       {ocena.p_up === null || !k ? (
         <StanBrakDanych
           tytul="Brak oceny kierunku"
@@ -109,11 +109,12 @@ export function KartaOceny({
         </>
       )}
       <p data-testid="ocena-konkret">
-        Reżim: <strong>{rezim(ocena.regime)}</strong> · ryzyko: <strong>{ocena.risk.level}</strong>
+        Stan rynku: <strong>{rezim(ocena.regime)}</strong> · ryzyko:{" "}
+        <strong>{ocena.risk.level}</strong>
         {q ? (
           <>
             {" "}
-            · zakres zwrotu w 24 h (90%):{" "}
+            · zmiana ceny w 24 h w 9 na 10 przypadków:{" "}
             <span className="liczby">
               od {procent(zwrotProsty(q.q05), 1)} do {procent(zwrotProsty(q.q95), 1)}
             </span>
@@ -134,19 +135,28 @@ export function KartaOceny({
           <dd>{czas(ocena.as_of, strefa)}</dd>
         </div>
         <div>
-          <dt>Agenci w ocenie</dt>
+          <dt>Modele w ocenie</dt>
           <dd>
             {w} z {liczbaAgentow}
           </dd>
         </div>
-        <div>
-          <dt>Sposób liczenia</dt>
-          <dd>
-            {METODA_OCENY[ocena.method] ?? ocena.method}
-            {ocena.source_agent ? ` (${agent(ocena.source_agent)})` : ""}
-          </dd>
-        </div>
       </dl>
+      <details className="szczegoly-zaawansowane">
+        <summary>Szczegóły dla zaawansowanych</summary>
+        <dl className="fakty">
+          <div>
+            <dt>Sposób liczenia</dt>
+            <dd>
+              {METODA_OCENY[ocena.method] ?? ocena.method}
+              {ocena.source_agent ? ` (${agent(ocena.source_agent)})` : ""}
+            </dd>
+          </div>
+          <div>
+            <dt>Wersja fuzji</dt>
+            <dd className="mono">{ocena.fusion_version}</dd>
+          </div>
+        </dl>
+      </details>
       {ocena.missing_agents.map((a) => (
         <p key={a} className="plakietka" data-testid="adnotacja-brak-agenta">
           Ocena bez agenta: {agent(a)} (brak dowodu)
