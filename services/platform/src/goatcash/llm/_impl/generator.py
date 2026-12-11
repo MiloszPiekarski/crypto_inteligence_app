@@ -364,15 +364,16 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
         )
         long = _LONG_UNIT.match(after) is not None
         # „EMA 50 tygodni”, „Średnia 4 miesiące”: długość średniej w długiej jednostce (zostaje
-        # EMA, więc szkic z nią albo bez niej ma naruszenie); okres testu po słowie okresu
-        # („EMA 12/26 przez 3 miesiące”) albo po pełnej parze EMA we wcześniejszej części zdania
-        # („EMA 9 i 21 i 24 miesiące”, „EMA 9 i 21 na BTC, okres testu EMA 6 miesięcy”;
-        # ADR-0009 (44), recenzja rundy 3)
+        # EMA, więc szkic z nią albo bez niej ma naruszenie). Okres testu tylko po słowie okresu
+        # („EMA 12/26 przez 3 miesiące”) albo gdy liczba z jednostką daje obsługiwany okres
+        # testu, a wcześniej w zdaniu jest już średnia („EMA 9 i 21 i 24 miesiące”, „EMA 50 na
+        # BTC, test EMA z 6 miesięcy”, „MA 9 i 21, 24 miesiące”); „filtr EMA 50 tygodni” za
+        # parą zostaje średnią, bo tygodni nie ma wśród okresów (ADR-0009 (44), recenzja rundy 4)
         ema_long = (
             role == "ema"
             and long
             and _LONG_PERIOD_BEFORE.search(norm, 0, f.start) is None
-            and sum(n.role == "ema" and not n.days and not n.long_unit for n in out) < 2  # noqa: PLR2004
+            and not (_average_before(out) and _supported_period(norm, f.start))
         )
         # rok („EMA 50 na BTC w 2024 roku”) zawsze jest okresem, także przy słowie EMA w członie
         if _is_year(values, norm, f) or (not ema_long and (days or _PERIOD_UNIT.match(after))):
@@ -434,8 +435,8 @@ def _share_long_unit(
     z rolą EMA albo bez roli, ale złączona łącznikiem: w „EMA 9/21 i 24 miesiące”, „Szybka
     EMA 9, wolna EMA 21, 24 miesiące” i „EMA 2 i 3, 6 miesięcy” para to średnie w świecach 1 h,
     a liczba z jednostką to okres testu (recenzja `docs/recenzje/generator-jednostka-sredniej.md`).
-    Ceną są trzy średnie przed jednostką („EMA 4 i 8 i 12 tygodni”), których kod nie
-    rozstrzyga (ADR-0009 (44))."""
+    Ceną są trzy średnie przed obsługiwanym okresem („EMA 4 i 8 i 12 miesięcy”), których kod
+    nie rozstrzyga (ADR-0009 (44))."""
 
     def joined(k: int) -> bool:
         return _LIST_JOIN.fullmatch(norm, ends[k], starts[k + 1]) is not None
@@ -465,6 +466,27 @@ def _share_long_unit(
             # niej ma naruszenie „liczba ze zdania bez parametru”
             out[k] = replace(cur, role="ema", long_unit=True)
     return out
+
+
+def _average_before(numbers: Sequence[SentenceNumber]) -> bool:
+    """Czy wcześniej w zdaniu jest już długość średniej w świecach: liczba z rolą EMA albo
+    para liczb bez roli („MA 9 i 21”, „Cross 9/21”), bez dni, procentów i długiej jednostki."""
+    hours = [n for n in numbers if not n.days and not n.percent and not n.long_unit]
+    return any(n.role == "ema" for n in hours) or sum(n.role is None for n in hours) >= 2  # noqa: PLR2004
+
+
+def _supported_period(norm: str, start: int) -> bool:
+    """Czy liczba od `start` z jednostką daje okres testu, który platforma obsługuje
+    (miesiące z `_MONTHS`, lata z `_YEARS`, jeden kwartał); tygodnie nigdy."""
+    m = _PERIOD_RE.match(norm, start)
+    if m is None or m.group("n") is None:
+        return False
+    n, unit = int(m.group("n")), m.group("u").lower()
+    if unit.startswith("kwarta"):
+        return n == 1
+    if unit.startswith("mies"):
+        return n in _MONTHS
+    return unit.startswith(("rok", "lat")) and n in _YEARS
 
 
 def _ema_pair_before(

@@ -125,3 +125,38 @@ szkicu EMA; 15 z 18 mutacji zabitych.
 Sześć mutacji poprawek rundy 3 (para w członie zamiast w zdaniu, bez warunku pary, próg
 pary, „MA” bez wielkości liter, tylko „MA”, para liczy też średnie w długiej jednostce):
 wszystkie zabite, ostatnia po dopisaniu `test_long_averages_do_not_form_a_pair`.
+
+## Niezależna recenzja, runda 4 (`bd1375b`)
+
+Osobny agent, bez płatnych wywołań. **Werdykt: do poprawy.** Pełna para EMA z rundy 3 działa
+dla zdań z rolą EMA, ale nie obejmuje par bez roli i przepuszcza filtr w długiej jednostce
+za parą.
+
+| ustalenie                                                                                                                                                                                                                                                                                | waga      | obsługa                                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1: regresja względem `main`: para bez roli przed okresem ze słowem średniej („MA 9 i 21 na BTC, test średnich z 6 miesięcy”, „SMA 50 i 200 …, backtest średnich 2 lata”, „Golden cross 50/200 …, test EMA 2 lata”, „Cross 9/21 …”, „Szybka 9 i wolna 21 …”)                             | blokujące | nowa reguła: liczba z jednostką jest okresem, gdy daje obsługiwany okres (`_supported_period`) i wcześniej jest średnia w świecach (`_average_before`: liczba z rolą EMA albo dwie liczby bez roli); 5 zdań w `HOUR_AVERAGES` |
+| B2: średnia w długiej jednostce za parą staje się okresem, więc szkic 9/21 bez filtra daje podgląd („EMA 9 i 21 na BTC, filtr trendu EMA 50 tygodni”, „… nad EMA 200 tygodni”, „… oraz średnia 4 miesiące”, „… EMA 50 tygodni jako filtr”, „… przez 1 rok, filtr trendu EMA 50 tygodni”) | blokujące | ta sama reguła: tygodnie i nieobsługiwane okresy nigdy nie są okresem testu; `test_long_average_after_a_pair_is_not_a_period` (szkic 9/21 z każdym okresem ma naruszenie)                                                     |
+| Z1: świadoma regresja z rundy 3 przy jednej średniej obejmuje częste formy („EMA 50 na BTC z 6 miesięcy”, „… 6 miesięcy”, „EMA 50 BTC 1 rok”, „EMA 200 na BTC po 6 miesiącach”)                                                                                                          | zalecane  | usunięta przez nową regułę (zachowanie jak `main`); przykłady w `test_period_word_keeps_test_period`, akapit o regresji w ADR (44) zastąpiony kompromisami                                                                    |
+| Z2: mutacje M5 i M7 przeżyły (m.in. stop loss między parą a okresem)                                                                                                                                                                                                                     | zalecane  | test „EMA 9 i 21 na BTC, stop loss 5%, okres testu EMA 6 miesięcy” ze `stop_loss_pct: 5`; mutacje nowej reguły niżej                                                                                                          |
+| D1: „przechodzi tylko szkic z 2” nieprecyzyjne (2/4 też)                                                                                                                                                                                                                                 | drobne    | poprawione w ADR (44) i w teście, który sprawdza oba szkice                                                                                                                                                                   |
+| D2: liczba rund niespójna między dokumentami                                                                                                                                                                                                                                             | drobne    | ADR (44) odsyła do tego pliku zamiast liczyć rundy                                                                                                                                                                            |
+| D3: ADR nie mówi, że liczby w dniach nie tworzą pary                                                                                                                                                                                                                                     | drobne    | ADR (44) pkt 2: bez liczb w dniach, procentów i z długą jednostką                                                                                                                                                             |
+
+Skutki nowej reguły sprawdzone sondą szkiców EMA na 131 zdaniach (zbiory recenzentów i
+własne) w porównaniu z `main`: żadnego nowego podglądu; zablokowane naruszenia („EMA 4 i 8 i
+12 tygodni”, filtry tygodniowe i „średnia 4 miesiące” za parą) i dwa świadome kompromisy
+(„EMA 9 i 21 na BTC, test EMA 12 tygodni”, samotne „EMA 6 miesięcy na BTC” bez podglądu),
+opisane w ADR (44). Na 142 zdaniach ewaluacji rola zmienia się tylko w „EMA 10 i 30 tygodni na
+Ethereum” (oczekiwana odmowa), a żaden oczekiwany szkic gotowy nie dostaje uwagi. Ograniczenie
+trzech średnich przeniesione na „EMA 4 i 8 i 12 miesięcy” (przy tygodniach już naruszenie).
+
+## Mutacje autora, runda 5
+
+Szesnaście mutacji nowej reguły (`_average_before` bez roli EMA, bez pary bez roli, próg 1
+i 3, bez wykluczenia dni, procentów i długiej jednostki; `_supported_period` dla kwartałów
+zawsze i nigdy, miesięcy i lat zawsze, tygodnie jak lata; całe warunki usunięte). Po
+pierwszym przebiegu przeżyło sześć; po dopisaniu `test_supported_period_needs_an_hour_average_before`
+(„Kup 2 BTC, EMA 6 miesięcy”, „EMA 30 dni na BTC, EMA 6 miesięcy”, „EMA 4 tygodnie i EMA 6
+miesięcy”, „Kup BTC 10% i 20%, EMA 6 miesięcy”) i „test EMA 2 tygodnie” zostaje jedna
+równoważna: brak sprawdzenia pustej liczby w `_supported_period` (dopasowanie zaczyna się
+zawsze na cyfrze, więc liczba jest zawsze; sprawdzenie zostaje jako obrona przed `int(None)`).

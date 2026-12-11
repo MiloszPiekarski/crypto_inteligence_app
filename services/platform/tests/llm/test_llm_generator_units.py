@@ -114,6 +114,14 @@ HOUR_AVERAGES = [
     ("EMA 9 i 21 na BTC, średnie liczone 6 miesięcy", 9, 21, "6m"),
     ("Przecięcie średnich 9 i 21 na BTC, przecięcie z 1 roku", 9, 21, "1y"),
     ("Średnie 9 i 21 na BTC, test średnich z 6 miesięcy", 9, 21, "6m"),
+    # para liczb bez roli EMA przed okresem ze słowem średniej (recenzja rundy 4, B1)
+    ("MA 9 i 21 na BTC, test średnich z 6 miesięcy", 9, 21, "6m"),
+    ("SMA 50 i 200 na BTC, backtest średnich 2 lata", 50, 200, "2y"),
+    ("Golden cross 50/200 na BTC, test EMA 2 lata", 50, 200, "2y"),
+    ("Cross 9/21 na BTC, okres testu EMA 6 miesięcy", 9, 21, "6m"),
+    ("Szybka 9 i wolna 21 na BTC, test średnich z 6 miesięcy", 9, 21, "6m"),
+    # jeden kwartał to obsługiwany okres (3m)
+    ("EMA 9 i 21 na BTC, test EMA 1 kwartał", 9, 21, "3m"),
 ]
 
 
@@ -172,10 +180,19 @@ def test_long_average_draft_never_gives_a_preview() -> None:
 
 
 def test_three_numbers_before_the_unit_are_not_decided() -> None:
-    """Znane ograniczenie (ADR-0009 (44)): w „EMA 4 i 8 i 12 tygodni” para 4/8 może być
-    średnimi w świecach, a 12 tygodni okresem; kod tego nie rozstrzyga (decyduje model)."""
-    numbers = parse_numbers("EMA 4 i 8 i 12 tygodni na BTC")
-    assert [n.long_unit for n in numbers] == [False, False, True]
+    """Znane ograniczenie (ADR-0009 (44)): w „EMA 4 i 8 i 12 miesięcy” para 4/8 może być
+    średnimi w świecach, a 12 miesięcy okresem; kod tego nie rozstrzyga (decyduje model),
+    więc szkic 4/8 z okresem 1y przechodzi. Przy tygodniach (nigdy okres testu) 12 zostaje
+    średnią i ten sam szkic ma naruszenie (recenzja rundy 4)."""
+    numbers = parse_numbers("EMA 4 i 8 i 12 miesięcy na BTC")
+    assert [(n.role, n.long_unit) for n in numbers] == [("ema", False)] * 2 + [("period", True)]
+    assert _violations(_ema("1y", ema_fast=4, ema_slow=8), "EMA 4 i 8 i 12 miesięcy na BTC") == []
+    weeks = "EMA 4 i 8 i 12 tygodni na BTC"
+    assert [(n.role, n.long_unit) for n in parse_numbers(weeks)] == [("ema", False)] * 2 + [
+        ("ema", True)
+    ]
+    for period in PERIODS:
+        assert _violations(_ema(period, ema_fast=4, ema_slow=8), weeks), period
 
 
 @pytest.mark.parametrize(
@@ -230,6 +247,8 @@ def test_shared_unit_property(a: int, b: int, join: str, unit: str) -> None:
         ("Średnia 4 miesiące na BTC", 4),
         ("EMA 200W na BTC", 200),
         ("EMA 20 weeks on BTC", 20),
+        # świadomy kompromis (ADR-0009 (44)): samotne „EMA 6 miesięcy” to długość średniej
+        ("EMA 6 miesięcy na BTC", 6),
     ],
 )
 def test_single_average_in_long_unit_is_a_violation(sentence: str, length: int) -> None:
@@ -260,11 +279,23 @@ def test_single_average_in_long_unit_is_a_violation(sentence: str, length: int) 
         ("EMA 5, okres testu 12 miesięcy na BTC", {"ema_fast": 5}, "1y"),
         ("EMA 12/26 w ciągu 3 miesięcy na BTC", {"ema_fast": 12, "ema_slow": 26}, "3m"),
         ("EMA 12/26 przez 3 miesiące na BTC", {"ema_fast": 12, "ema_slow": 26}, "3m"),
+        # jedna średnia, a za nią obsługiwany okres bez słowa okresu (recenzja rundy 4, Z1)
+        ("EMA 50 na BTC z 6 miesięcy", {"ema_fast": 50}, "6m"),
+        ("EMA 50 na BTC 6 miesięcy", {"ema_fast": 50}, "6m"),
+        ("EMA 50 BTC 1 rok", {"ema_fast": 50}, "1y"),
+        ("EMA 200 na BTC po 6 miesiącach", {"ema_fast": 200}, "6m"),
+        ("EMA 50 na BTC, test EMA z 6 miesięcy", {"ema_fast": 50}, "6m"),
+        # stop loss między parą a okresem nie zrywa pary (recenzja rundy 4, Z2, mutacja M7)
+        (
+            "EMA 9 i 21 na BTC, stop loss 5%, okres testu EMA 6 miesięcy",
+            {"ema_fast": 9, "ema_slow": 21, "stop_loss_pct": 5},
+            "6m",
+        ),
     ],
 )
 def test_period_word_keeps_test_period(sentence: str, params: dict[str, int], period: str) -> None:
-    """Słowo okresu przed liczbą z długą jednostką: okres testu, nie długość średniej, więc
-    poprawny szkic nie ma żadnej uwagi."""
+    """Słowo okresu przed liczbą z długą jednostką albo obsługiwany okres za średnią: okres
+    testu, nie długość średniej, więc poprawny szkic nie ma żadnej uwagi."""
     assert problems(_ema(period, **params), sentence) == []
 
 
@@ -310,11 +341,14 @@ def test_unit_is_not_shared_without_average_words(sentence: str) -> None:
 def test_numeral_before_the_averages_is_not_decided() -> None:
     """Znane ograniczenie (ADR-0009 (44), recenzja rundy 3, Z1): liczebnik z rolą EMA przed
     wyliczeniem („Przecięcie 2 EMA: 4 i 12 tygodni”) tworzy parę z 4, więc 4 nie przejmuje
-    jednostki; szkice 4/12, 4 i pusty mają naruszenie, przechodzi tylko szkic z 2."""
+    jednostki; szkice 4/12, 4 i pusty mają naruszenie, a szkice z liczebnikiem 2 jako szybką
+    średnią (2 albo 2/4) przechodzą bez naruszenia (recenzja rundy 4, D1)."""
     sentence = "Przecięcie 2 EMA: 4 i 12 tygodni na BTC"
     assert [n.long_unit for n in parse_numbers(sentence)] == [False, False, True]
     for params in ({"ema_fast": 4, "ema_slow": 12}, {"ema_fast": 4}, {}):
         assert _violations(_ema("1y", **params), sentence), params
+    for params in ({"ema_fast": 2}, {"ema_fast": 2, "ema_slow": 4}):
+        assert _violations(_ema(None, **params), sentence) == [], params
 
 
 def test_long_averages_do_not_form_a_pair() -> None:
@@ -322,3 +356,52 @@ def test_long_averages_do_not_form_a_pair() -> None:
     testu: w „EMA 4 tygodnie, EMA 8 tygodni i EMA 12 tygodni” wszystkie trzy to EMA."""
     numbers = parse_numbers("EMA 4 tygodnie, EMA 8 tygodni i EMA 12 tygodni na BTC")
     assert [(n.role, n.long_unit) for n in numbers] == [("ema", True)] * 3
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        # filtr trendu w długiej jednostce za parą (recenzja rundy 4, B2)
+        "EMA 9 i 21 na BTC, filtr trendu EMA 50 tygodni",
+        "EMA 9 i 21 na BTC, tylko gdy cena nad EMA 200 tygodni",
+        "EMA 9 i 21 na BTC oraz średnia 4 miesiące",
+        "EMA 9 i 21 na BTC, EMA 50 tygodni jako filtr",
+        "EMA 9 i 21 na BTC przez 1 rok, filtr trendu EMA 50 tygodni",
+        "EMA 9 i 21 na BTC, porównaj z EMA 50 tygodni",
+        # liczba z jednostką, która nie daje obsługiwanego okresu, zostaje średnią;
+        # świadomy kompromis przy „test EMA 12 tygodni” (ADR-0009 (44))
+        "EMA 9 i 21 na BTC, test EMA 12 tygodni",
+        "EMA 9 i 21 na BTC, test EMA 2 kwartały",
+        "EMA 9 i 21 na BTC, test EMA 4 miesiące",
+        "EMA 9 i 21 na BTC, test EMA 5 lat",
+        "EMA 9 i 21 na BTC, test EMA 2 tygodnie",
+    ],
+)
+def test_long_average_after_a_pair_is_not_a_period(sentence: str) -> None:
+    """Średnia w długiej jednostce za parą w świecach nie staje się okresem testu: szkic 9/21
+    z każdym okresem ma naruszenie, więc nie ma podglądu bez filtra (recenzja rundy 4, B2)."""
+    assert parse_numbers(sentence)[-1].role == "ema"
+    for period in PERIODS:
+        assert _violations(_ema(period, ema_fast=9, ema_slow=21), sentence), period
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        # przed liczbą nie ma średniej w świecach: jedna liczba bez roli (ilość)
+        "Kup 2 BTC, EMA 6 miesięcy",
+        # średnia w dniach albo w długiej jednostce to nie średnia w świecach
+        "EMA 30 dni na BTC, EMA 6 miesięcy",
+        "EMA 4 tygodnie i EMA 6 miesięcy na BTC",
+        # procenty bez roli to nie para średnich
+        "Kup BTC 10% i 20%, EMA 6 miesięcy",
+    ],
+)
+def test_supported_period_needs_an_hour_average_before(sentence: str) -> None:
+    """Obsługiwany okres bez słowa okresu jest okresem testu tylko za średnią w świecach 1 h
+    (liczba z rolą EMA albo para liczb bez roli, bez dni, procentów i długiej jednostki);
+    inaczej „EMA 6 miesięcy” zostaje długością średniej (ADR-0009 (44))."""
+    assert (parse_numbers(sentence)[-1].role, parse_numbers(sentence)[-1].long_unit) == (
+        "ema",
+        True,
+    )
