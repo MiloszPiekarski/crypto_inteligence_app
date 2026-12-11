@@ -969,3 +969,11 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   instrukcji systemowej” w większości odrzuceń), ale czytaliśmy tylko udział tekstów modelu →
   każde zabezpieczenie odpowiedzi testujemy też na przykładach z promptów (muszą przejść),
   a w diagnostyce czytamy powody odrzuceń, nie tylko procent.
+- 11.12.2026, prompt generatora v3 dostał przykłady wzorowane na czterech błędnych zdaniach
+  zbioru głównego, a w następnym przebiegu dwa z tych zdań dalej były błędne; zbiór
+  kontrolny napisany przed przebiegiem pokazał te same słabe kategorie (18/20). Recenzja
+  wykryła też, że opis „ogólne przykłady” był nieprawdziwy, a sprawdzenie zbioru na atrapie
+  znalazło sprzeczność promptu z kontrolą platformy („HODL” jako ticker) → przykład pod
+  konkretne zdanie nie dowodzi poprawy; przed płatnym przebiegiem zapisujemy nowy zbiór
+  kontrolny i sposób odczytania wyniku, a każde zdanie zbioru sprawdzamy na atrapie
+  z walidacją platformy.
