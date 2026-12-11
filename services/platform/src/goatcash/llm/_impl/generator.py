@@ -219,6 +219,11 @@ _DAY_UNIT = re.compile(r"\s?(dni\b|dzień|dniow\w*|dniach)", re.IGNORECASE)
 # Długość średniej w dniach (ADR-0009 (39), recenzja V2 i V10): też „50-dniowa”, „200 days”,
 # „50D”. Inne zapisy dni („dzienne EMA”, „na świecach dziennych”) zostają ograniczeniem.
 _EMA_DAYS = re.compile(r"\s?-?\s?(dni\b|dzień|dniow\w*|dniach|days?\b|d\b)", re.IGNORECASE)
+# Słowo okresu tuż przed liczbą z jednostką dni (zgłoszenie #284): „EMA 12/26 przez 30 dni”
+# to okres testu, nie trzecia średnia, choć w tym samym członie zdania jest „EMA”.
+_PERIOD_BEFORE = re.compile(
+    r"(?:\bprzez|\bokres\w*|\bw\s+ci[aą]gu|\bza)(?:\s+ostatni\w*)?\s*$", re.IGNORECASE
+)  # „EMA z ostatnich 50 dni” zostaje długością średniej
 _YEAR_BEFORE = re.compile(r"(?:\bod|\bdo|\bz|\bw|\bsprzed)\s*$", re.IGNORECASE)
 _MIN_YEAR, _MAX_YEAR = 1900, 2100
 
@@ -267,7 +272,10 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
             scale = 1_000_000 if word.startswith(("mln", "milion")) else 1000
             rest = after[m.end() :]
         role = _role_before(norm, f.start)
-        days = _DAY_UNIT.match(after) is not None and role != "ema"  # „EMA 50 dni” zostaje EMA
+        # „EMA 50 dni” zostaje EMA; „EMA 12/26 przez 30 dni”: okres (#284)
+        days = _DAY_UNIT.match(after) is not None and (
+            role != "ema" or _PERIOD_BEFORE.search(norm, 0, f.start) is not None
+        )
         if days or _PERIOD_UNIT.match(after) or _is_year(values, norm, f):
             role = "period"
         elif role is None and _CURRENCY.match(rest):

@@ -30,6 +30,7 @@ from goatcash.llm.api import (
     build_request,
     check_draft,
     e11_problems,
+    parse_numbers,
     parse_period,
     universe_validator,
 )
@@ -170,6 +171,9 @@ REVIEW_BAD: tuple[tuple[str, dict[str, Any]], ...] = (
     ("Średnie 50-dniowa i 200-dniowa na ETH", dict(E, ema_fast=50, ema_slow=200)),
     ("EMA 50 and 200 days on ETH", dict(E, ema_fast=50, ema_slow=200)),
     ("EMA 50D/200D na ETH", dict(E, ema_fast=50, ema_slow=200)),
+    # #284: liczba okresu nie jest długością średniej
+    ("EMA 12/26 na ETH przez 30 dni", dict(E, ema_fast=12, ema_slow=30, period="1m")),
+    ("EMA 12/26 na ETH przez 30 dni", dict(E, ema_fast=12, ema_slow=26)),
 )
 REVIEW_GOOD: tuple[tuple[str, dict[str, Any]], ...] = (
     ("EMA 9 i 21 na ETH, kapitał 5 tysięcy USDT", dict(E, initial_capital=5000.0)),
@@ -185,6 +189,12 @@ REVIEW_GOOD: tuple[tuple[str, dict[str, Any]], ...] = (
     ("EMA 50 i 90 na ETH, okres 90 dni", dict(E, ema_fast=50, ema_slow=90)),
     ("EMA 30/90 na ETH. Okres 90 dni", dict(E, ema_fast=30, ema_slow=90)),
     ("Okres 180 dni, EMA 12 i 180 na ETH", dict(E, ema_fast=12, ema_slow=180)),
+    # okres w dniach po „przez”, „w ciągu”, „za” w członie z „EMA” (zgłoszenie #284):
+    # wcześniej 30 dostawało rolę EMA i żaden szkic nie przechodził
+    ("EMA 12/26 na ETH przez 30 dni", dict(E, ema_fast=12, ema_slow=26, period="1m")),
+    ("EMA 12/26 na ETH przez ostatnie 90 dni", dict(E, ema_fast=12, ema_slow=26, period="3m")),
+    ("EMA 9 i 21 na ETH w ciągu ostatnich 180 dni", dict(E, period="6m")),
+    ("EMA 9 i 21 na ETH za ostatnie 365 dni", dict(E, period="1y")),
 )
 
 
@@ -222,6 +232,24 @@ def test_period_from_sentence(sentence: str, periods: set[str], other: bool) -> 
     got = parse_period(sentence)
     assert set(got.periods) == periods
     assert got.other is other
+
+
+@pytest.mark.parametrize(
+    ("sentence", "roles"),
+    [
+        ("EMA 12/26 na BTC przez 30 dni", ["ema", "ema", "period"]),
+        ("EMA 12/26 przez ostatnie 90 dni", ["ema", "ema", "period"]),
+        ("EMA 12/26 na ETH w ciągu 90 dni", ["ema", "ema", "period"]),
+        # bez słowa okresu tuż przed liczbą „dni” to długość średniej (ADR-0009 (39))
+        ("EMA 50 dni na BTC", ["ema"]),
+        ("EMA z ostatnich 50 dni na BTC", ["ema"]),
+        ("EMA 20 dni i 50 dni na ETH", ["ema", "ema"]),
+    ],
+)
+def test_period_word_before_days_in_ema_clause(sentence: str, roles: list[str]) -> None:
+    """Zgłoszenie #284: „przez”, „okres”, „w ciągu”, „za” (z „ostatnie”) tuż przed liczbą
+    z jednostką dni dają okres testu także w członie zdania z „EMA”."""
+    assert [n.role for n in parse_numbers(sentence)] == roles
 
 
 def test_asset_must_be_named_in_sentence() -> None:
