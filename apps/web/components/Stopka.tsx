@@ -14,7 +14,7 @@ export function Stopka() {
   return (
     <footer className="stopka">
       <div className="ramka stopka__tresc drugorzedny">
-        <div data-testid="porada-stopka">
+        <div data-testid="porada-stopka" data-porada>
           <p>
             {TEKST_PORADY} <Link href="/metody">Trafność modeli</Link>
           </p>

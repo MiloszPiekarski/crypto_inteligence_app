@@ -216,15 +216,22 @@ const TEKSTY = path.join(__dirname, ".out", "teksty");
  * `scripts/web_text_check.py` sprawdza go tą samą kontrolą języka co komunikaty E9. Bez
  * wyjątków dla przycisków, etykiet, odnośników, tekstu tylko dla czytnika i napisów w SVG,
  * plus atrybuty `aria-label`, `title`, `placeholder` i `alt` (audyt E12b, nr 6). Pominięty
- * jest tylko baner porady (jego treść to sama informacja o braku porady). */
+ * jest tylko baner porady (jego treść to sama informacja o braku porady) i jego kopia
+ * w stopce (`data-porada`, druga fala 11.12.2026: baner da się zamknąć, tekst zostaje
+ * w stopce); kopia jest pomijana tylko wtedy, gdy zawiera dokładnie ten tekst i odnośnik
+ * „Trafność modeli”, więc nic innego nie schowa się pod tym znacznikiem. */
 export async function zapiszTekst(page: Page, nazwa: string): Promise<void> {
-  const tekst = await page.evaluate(() => {
+  const tekst = await page.evaluate((porada) => {
     const STEROWANIE = "button, a, label, legend, summary, option";
     const ZNACZNIK = "⟦S⟧ ";
     // pominięte: baner porady i tekst wpisany przez użytkownika (pytanie w historii czatu,
     // `data-tekst-uzytkownika`; E12c): to nie są teksty platformy
+    const KOPIA_PORADY = `${porada} Trafność modeli`;
+    const kopiaPorady = (el: Element | null) =>
+      !!el && (el.textContent ?? "").replace(/\s+/g, " ").trim() === KOPIA_PORADY;
     const baner = (el: Element) =>
-      !!el.closest(".baner-porady, [data-testid='baner-porady'], [data-tekst-uzytkownika]");
+      !!el.closest(".baner-porady, [data-testid='baner-porady'], [data-tekst-uzytkownika]") ||
+      kopiaPorady(el.closest("[data-porada]"));
     const INTERAKTYWNE = `${STEROWANIE}, input, select, textarea`;
     const linie: string[] = [];
     // teksty sterowania (etykiety przycisków i pól) oznaczone: kontrola języka nie stosuje do
@@ -242,6 +249,7 @@ export async function zapiszTekst(page: Page, nazwa: string): Promise<void> {
     const kopia = document.body.cloneNode(true) as HTMLElement;
     const usun = `script, style, template, .baner-porady, [data-testid='baner-porady'], [data-tekst-uzytkownika], ${STEROWANIE}`;
     for (const el of kopia.querySelectorAll(usun)) el.remove();
+    for (const el of kopia.querySelectorAll("[data-porada]")) if (kopiaPorady(el)) el.remove();
     const bloki =
       "p, li, td, th, dt, dd, h1, h2, h3, h4, div, figcaption, caption, text, tspan, title, span";
     for (const el of kopia.querySelectorAll(bloki)) el.append("\n");
@@ -257,7 +265,7 @@ export async function zapiszTekst(page: Page, nazwa: string): Promise<void> {
           .map((x) => (sterowanie ? ZNACZNIK + x : x));
       })
       .join("\n");
-  });
+  }, PORADA);
   mkdirSync(TEKSTY, { recursive: true });
   writeFileSync(path.join(TEKSTY, `${nazwa}.txt`), `${tekst}\n`, "utf-8");
 }
