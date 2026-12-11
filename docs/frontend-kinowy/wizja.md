@@ -359,7 +359,12 @@ ogólna właściciela 04.12.2026; do zmiany przez właściciela):
   blokowane.
 - **Strona główna `/`:** hasło, dwa przyciski (Przegląd rynku, Zapytaj rynek), pasek danych
   na żywo z `/v1/overview`, „Jak to działa” w 4 krokach, karty funkcji, „Uczciwie”, pytania
-  i odpowiedzi, stopka. Przegląd rynku przeniesiony pod `/rynek`.
+  i odpowiedzi, stopka. Przegląd rynku przeniesiony pod `/rynek`. Od 11.12.2026 (fala 2,
+  prośba właściciela „taka jak na dużych giełdach”, decyzja P11 w `roadmapa.md`): obok hasła
+  karta „Rynek teraz” (BTC, ETH, SOL, XRP, DOGE z ceną i zmianą 24 h, liczba rosnących
+  i spadających, stan rynku BTC), panel „Co się dzieje na rynku” (najbardziej rosną,
+  spadają, najwyższe ryzyko; `ruchyRynku` w `lib/przeglad.ts`), kroki z numerami,
+  „Uczciwie” obok pytań i panel na koniec. Wszystkie liczby z `/v1/overview`.
 - **Teksty bez metafor sceny:** nazwy miejsc (Panorama grani, Obserwatorium, Stół reliefowy,
   Stacja kalibracji) zostają tylko jako identyfikatory w kodzie i w tym pliku; użytkownik
   widzi zakładki Strona główna, Przegląd rynku, Aktywo, Laboratorium strategii, Trafność
