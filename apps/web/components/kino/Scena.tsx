@@ -48,6 +48,7 @@ import {
   losowe,
   oblok,
   odczyty,
+  odstepPodGrania,
   type Prostokat,
   panele,
   punktPlyty,
@@ -87,6 +88,8 @@ const PLYTY_PANORAMY = {
     przesuniecie: 0.2,
   },
 } as const;
+/** Dół etykiet OKX i Bybit pod punktem grzbietu (kino.css: `top: … + 18px`, wysokość ok. 30 px). */
+const ETYKIETA_GRANI_DOL = 18 + 30;
 /** Ten sam warunek co w kino.css: telefon w pionie dostaje pionowe kadry. */
 const PION = "(max-aspect-ratio: 4/5)";
 /** Warstwy tła: strona główna („start”) stoi na tym samym kadrze grani co Przegląd rynku. */
@@ -937,6 +940,36 @@ export function Scena({
       delete window.__kino;
     };
   }, []);
+
+  // telefon w pionie: tytuł pierwszego ekranu (strona główna, Przegląd rynku) tuż pod granią
+  // (pod etykietami OKX i Bybit), a nie stałe 36vh niżej; kadr grani jest tłem CSS, więc
+  // liczymy z tych samych punktów kadru także bez WebGL. Pozycja przez `offsetTop` (treść
+  // ma `transform` w czasie przejścia).
+  useEffect(() => {
+    if (!obecna) return;
+    const ustaw = () => {
+      const t = widok.current?.querySelector<HTMLElement>(".kino-tytul--scena");
+      if (!t) return;
+      if (!window.matchMedia(PION).matches) {
+        t.style.removeProperty("--tytul-odstep");
+        return;
+      }
+      const szer = window.innerWidth;
+      const wys = window.innerHeight;
+      const plyta = PLYTY_PANORAMY.pion;
+      const y = (p: readonly [number, number]) =>
+        punktPlyty(p, plyta.proporcja, szer, wys, 1.06, 0.04, plyta.przesuniecie)[1];
+      const dolGrani = Math.max(y(plyta.okx), y(plyta.bybit)) + ETYKIETA_GRANI_DOL;
+      let gora = 0;
+      for (let e: HTMLElement | null = t; e; e = e.offsetParent as HTMLElement | null)
+        gora += e.offsetTop;
+      t.style.setProperty("--tytul-odstep", `${odstepPodGrania(dolGrani, gora)}px`);
+    };
+    ustaw();
+    window.addEventListener("resize", ustaw);
+    void document.fonts?.ready.then(ustaw);
+    return () => window.removeEventListener("resize", ustaw);
+  }, [obecna]);
 
   // bez WebGL: wykres stożka z ECharts zamiast cząstek (na każdej nowej stronie)
   useEffect(() => {
