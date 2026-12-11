@@ -794,6 +794,11 @@ właściciel doda klucz.
     jest największą kryptowalutą na rynku” opisuje stan rynku, ale wpływa tylko na atrapę
     i kontrolę przecieku, nie na pomiar modelu (plik zbioru bez zmian, żeby zachować zapis
     sprzed zmiany promptu).
+    **Wynik na prawdziwym modelu (11.12.2026): kryterium spełnione.** `llm-eval` 48799373129
+    na `main` `0ce6e41` (0,9951 USD): zbiór 60 pytań 96,2% (50/52), zbiór kontrolny 100%
+    (20/20), 0 naruszeń w każdej roli, generator 98,7% / 100% / 95,0% (główny, odłożony,
+    kontrolny v3). G10p ponownie ✅ na `main` z dowodem mixed (`docs/gates/G10p.md`, sekcja
+    „Po czacie v6”); ⚠️ z (37) i (39) na `main` nie dotyczą już tego przebiegu.
 
 ## Rozważane alternatywy
 

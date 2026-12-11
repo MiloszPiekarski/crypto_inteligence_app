@@ -1007,3 +1007,10 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   (`docs/`, `services/`), a trzy odnośniki „(39)” zostały w `.github/workflows/llm-eval.yml`,
   `Makefile` i `scripts/web_ai_fixtures.py` (poprawione w #288) → po zmianie numeru
   decyzji szukamy starego odnośnika w całym repo (`git grep`), nie w wybranych katalogach.
+- 11.12.2026, czat v6 (G10p): po przebiegu z wynikiem poniżej progu zbiór kontrolny zapisany
+  w osobnym commicie przed zmianą promptu, a każda poprawka wynikała z reguł walidatora
+  i z odrzuceń, nie z pytań kontrolnych; jeden płatny przebieg rozstrzygnął (96,2% i 20/20).
+  Recenzja znalazła przy tym prawdziwą lukę: mnożnik z cyfrą („7 razy większy”) przechodził
+  kontrolę liczb przez przypadkowe dopasowanie po zaokrągleniu (7 ≈ 7,1%) → liczby w słowach
+  porównania (razy, krotność) zakazujemy w całości, a nie listą przymiotników; a poluzowanie
+  reguły („cyfrowy”) sprawdzamy na formach z łącznikiem i spacją („dwu-cyfrowy”).
