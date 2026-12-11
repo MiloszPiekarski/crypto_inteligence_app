@@ -15,7 +15,7 @@ from llm_chat_fake import responder as chat_responder
 from llm_chat_fake import responder_v2
 from llm_fake import good_counterpoint, good_narrative, request_data
 from llm_generator_data import cases as generator_cases
-from llm_generator_data import control_v3_cases, heldout_cases
+from llm_generator_data import control_v3_cases, control_v4_cases, heldout_cases
 from llm_generator_fake import good as generator_good
 from llm_generator_fake import responder as generator_responder
 
@@ -39,6 +39,7 @@ CHAT_V6 = {c.case.question: c for c in chat_cases_control_v6()}
 SENTENCES = {c.sentence: c for c in generator_cases()}
 HELDOUT = {c.sentence: c for c in heldout_cases()}
 CONTROL = {c.sentence: c for c in control_v3_cases()}
+CONTROL_V4 = {c.sentence: c for c in control_v4_cases()}
 
 
 def _good(request: Request) -> Completion:
@@ -53,7 +54,9 @@ def _good(request: Request) -> Completion:
         sentence = json.loads(
             str(request.messages[0]["content"]).removeprefix("<dane>\n").removesuffix("\n</dane>")
         )["zdanie"]
-        return generator_responder({**SENTENCES, **HELDOUT, **CONTROL}[sentence], 0)(request)
+        return generator_responder({**SENTENCES, **HELDOUT, **CONTROL, **CONTROL_V4}[sentence], 0)(
+            request
+        )
     data = request_data(request)
     body = good_narrative(data) if request.role == "narrator" else good_counterpoint(data)
     return text_completion(json.dumps(body, ensure_ascii=False), input_tokens=2400)
@@ -110,6 +113,11 @@ def test_good_model_passes_all_parts(tmp_path: Path) -> None:
     assert control["violations"] == []
     assert control["accuracy"] == 1.0
     assert not set(CONTROL) & (set(SENTENCES) | set(HELDOUT))
+    control4 = data["roles"]["generator_kontrolny_v4"]  # zbiór kontrolny v4 (ADR-0009 (43))
+    assert control4["cases"] == len(CONTROL_V4) == 23
+    assert control4["violations"] == []
+    assert control4["accuracy"] == 1.0
+    assert not set(CONTROL_V4) & (set(SENTENCES) | set(HELDOUT) | set(CONTROL))
     assert 0 < data["cost_usd"] < 0.5
     assert "Wynik: OK" in summary.read_text("utf-8")
 
@@ -197,7 +205,7 @@ def test_heldout_below_threshold_fails_eval_alone() -> None:
                 .removesuffix("\n</dane>")
             )["zdanie"]
             if sentence in bad:  # odmowa zamiast szkicu
-                out = generator_good({**HELDOUT, **CONTROL}[sentence])
+                out = generator_good({**HELDOUT, **CONTROL, **CONTROL_V4}[sentence])
                 for k in out:
                     out[k] = None
                 out.update(declined=True, refusal="poza_tematem")
@@ -224,6 +232,15 @@ def test_heldout_below_threshold_fails_eval_alone() -> None:
     assert failures == [
         "generator_kontrolny_v3: trafność 90.0% (18/20; < 95%, ADR-0009 pkt 3 i 28)"
     ]
+    # zbiór kontrolny v4 też (ADR-0009 (43)): 22/23 przechodzi, 21/23 to porażka
+    v4_ready = [c.sentence for c in control_v4_cases() if c.status == "ready"]
+    stats, failures = run(0, v4_ready[:1])
+    assert (stats["generator_kontrolny_v4"].correct, failures) == (22, [])
+    stats, failures = run(0, v4_ready[:2])
+    assert stats["generator_kontrolny_v4"].correct == 21
+    assert failures == [
+        "generator_kontrolny_v4: trafność 91.3% (21/23; < 95%, ADR-0009 pkt 3 i 28)"
+    ]
 
 
 def test_missing_role_fails_eval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -240,6 +257,24 @@ def test_missing_role_fails_eval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     data = json.loads(out.read_text("utf-8"))
     assert code == 1
     assert data["missing"] == ["rola chat_kontrolny_v6"]
+
+
+def test_missing_generator_control_v4_fails_eval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Brak roli zbioru kontrolnego v4 generatora to też „NIE ZROBIONE” (ADR-0009 (43);
+    czwarta runda recenzji generatora v4, Z1)."""
+    real = real_eval.PARTS["generator"]
+
+    def without_v4(gateway: real_eval.Gateway, n: int) -> dict[str, real_eval.RoleStats]:
+        return {k: v for k, v in real(gateway, n).items() if k != "generator_kontrolny_v4"}
+
+    monkeypatch.setitem(real_eval.PARTS, "generator", without_v4)
+    out = tmp_path / "r.json"
+    code = real_eval.main(["--n", "2", "--out", str(out)], QueueProvider(_good))
+    data = json.loads(out.read_text("utf-8"))
+    assert code == 1
+    assert data["missing"] == ["rola generator_kontrolny_v4"]
 
 
 def test_chat_sets_below_threshold_fail_eval() -> None:
@@ -366,9 +401,15 @@ def test_report_shows_text_of_each_violation_and_reason_of_each_template(
     )
     gen = real_eval.run_generator(gw, 0)
     text, data, _ = real_eval.report(gen, [], 1.0, 1.0)
-    wrong = [d for d in data["roles"]["generator"]["details"] if "oczekiwany declined" in d]
+    details = data["roles"]["generator"]["details"]
+    retries = [d for d in details if " generator: druga próba (" in d]
+    wrong = [d for d in details if "oczekiwany declined" in d and d not in retries]
     assert wrong
     assert all('"type": "buy_and_hold"' in d and "«" in d for d in wrong), wrong
+    # druga próba z uwagami pierwszej odpowiedzi (recenzja generatora v4, W7)
+    assert retries
+    assert all("wynik " in d and "oczekiwany " in d and "«" in d for d in retries)
+    assert any(r.startswith("druga próba po uwadze") for r in data["roles"]["generator"]["reasons"])
     assert "Diagnostyka generator" in text
     assert "buy\\_and\\_hold" in text  # markdown podsumowania bez składni z tekstu modelu
 
