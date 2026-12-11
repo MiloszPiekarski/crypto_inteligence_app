@@ -1,10 +1,16 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { KartyNarracji, zrodlo } from "@/components/KartyNarracji";
-import { OdpowiedzCzatu, opisKroku } from "@/components/OdpowiedzCzatu";
+import {
+  OdpowiedzCzatu,
+  opisKroku,
+  PRZYKLADY,
+  statusOdpowiedzi,
+} from "@/components/OdpowiedzCzatu";
 import { szerokosc, WyjasnienieShap, zapisUdzialu } from "@/components/WyjasnienieShap";
 import czatOdpowiedz from "@/e2e/fixtures/chat-answered.json";
 import czatOdmowa from "@/e2e/fixtures/chat-declined.json";
+import czatOgolna from "@/e2e/fixtures/chat-general.json";
 import czatNiedostepny from "@/e2e/fixtures/chat-unavailable.json";
 import szkicGotowy from "@/e2e/fixtures/draft-ready.json";
 import dowodyBtc from "@/e2e/fixtures/evidence-BTC.json";
@@ -141,10 +147,45 @@ describe("OdpowiedzCzatu", () => {
     );
   });
 
+  it("odpowiedź z danych: etykieta danych platformy, bez etykiety wiedzy ogólnej", () => {
+    render(<OdpowiedzCzatu wymiana={wymiana(czatOdpowiedz)} />);
+    expect(screen.getByText("Odpowiedź z danych platformy")).toBeTruthy();
+    expect(screen.queryByText("Wiedza ogólna")).toBeNull();
+    expect(screen.getByTestId("wymiana").getAttribute("data-zrodlo")).toBeNull();
+  });
+
+  it("wiedza ogólna: etykieta „Wiedza ogólna”, opis bez liczb z danych, bez dowodów", () => {
+    render(<OdpowiedzCzatu wymiana={wymiana(czatOgolna)} />);
+    const w = screen.getByTestId("wymiana");
+    expect(w.getAttribute("data-status")).toBe("answered");
+    expect(w.getAttribute("data-zrodlo")).toBe("general");
+    expect(screen.getByText("Wiedza ogólna")).toBeTruthy();
+    expect(screen.queryByText("Odpowiedź z danych platformy")).toBeNull();
+    expect(screen.getByText(/bez liczb z danych platformy/)).toBeTruthy();
+    expect(screen.queryByTestId("kroki-agenta")).toBeNull();
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
+    // odpowiedź z wiedzy ogólnej nie ma cyfr (walidator API, ADR-0009, „Zmiany” 39)
+    expect(screen.getByTestId("tresc-odpowiedzi").textContent).not.toMatch(/\d/);
+  });
+
+  it("źródło general bez statusu answered nie zmienia etykiety", () => {
+    const o = { ...czatOdmowa, source: "general" };
+    expect(statusOdpowiedzi(o as unknown as ChatAnswer).etykieta).toBe("Poza zakresem czatu");
+  });
+
   it("odmowa i niedostępność: stała treść z API, bez kroków i dowodów", () => {
     render(<OdpowiedzCzatu wymiana={wymiana(czatOdmowa)} />);
     expect(screen.getByText("Poza zakresem czatu")).toBeTruthy();
     expect(screen.queryByTestId("kroki-agenta")).toBeNull();
+    // odmowa mówi, o co można pytać, i daje 3 przykładowe pytania
+    expect(screen.getByTestId("tresc-odpowiedzi").textContent).toContain(
+      "Czat odpowiada na pytania o rynek i ceny",
+    );
+    expect(screen.getByTestId("tresc-odpowiedzi").textContent).not.toContain("obserwowanej");
+    // jeden zestaw przykładów: te same pytania w tekście odmowy z API i w podpowiedzi pola
+    const tresc = screen.getByTestId("tresc-odpowiedzi").textContent ?? "";
+    for (const p of PRZYKLADY) expect(tresc).toContain(`„${p}”`);
+    expect(screen.queryByTestId("przyklady-pytan")).toBeNull();
     render(<OdpowiedzCzatu wymiana={wymiana(czatNiedostepny)} />);
     expect(screen.getByText("Funkcja AI niedostępna")).toBeTruthy();
   });

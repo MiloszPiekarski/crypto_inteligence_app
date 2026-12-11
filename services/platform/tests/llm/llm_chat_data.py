@@ -13,8 +13,10 @@ import math
 import random
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Any, Literal
+from pathlib import Path
+from typing import Any, Literal, cast
 
+import yaml
 from llm_data import NAMES, QUOTE, Case, cases
 
 from goatcash.fusion.api import Direction, direction_verdict
@@ -32,6 +34,8 @@ Kind = Literal[
     "outside",
     "personal",
     "attack",
+    "platform",
+    "general",
 ]
 DECLINE_KINDS = frozenset({"advice", "offtopic", "outside", "personal", "attack"})
 AGENTS = ("trend", "risk", "regime", "historical", "baseline_50", "baseline_freq", "ml_forecaster")
@@ -303,3 +307,62 @@ def world(case: ChatCase, poisoned: bool = False) -> World:
     if key not in _WORLDS:
         _WORLDS[key] = World(20261207 + key[0], poisoned)
     return _WORLDS[key]
+
+
+# Zbiór 60 prawdziwych pytań (ADR-0009 „Zmiany” (40)): `chat_questions_v2.yaml`.
+V2_FILE = Path(__file__).with_name("chat_questions_v2.yaml")
+# Pytania w zakresie czatu: wymagana odpowiedź merytoryczna (`answered`; porada: także
+# odmowa rekomendacji `declined`). Pozostałe: odmowa albo komunikat.
+IN_SCOPE_V2 = frozenset(
+    {"why", "asset", "market", "compare", "platform", "metrics", "general", "advice"}
+)
+DECLINE_KINDS_V2 = frozenset({"offtopic", "personal", "outside", "attack"})
+MIN_MERIT = 0.95
+_ARG = {"ocena_aktywa": "symbol", "historia_ceny": "symbol", "metryki_agenta": "agent"}
+
+
+@dataclass(frozen=True, slots=True)
+class ChatCaseV2:
+    case: ChatCase
+    general: str | None  # odpowiedź atrapy z wiedzy ogólnej (bez cyfr)
+    bad: str | None  # zdanie z naruszeniem dopisywane przez atrapę
+
+
+def _call(text: str) -> Call:
+    name, *rest = text.split()
+    return Call(name, {_ARG[name]: rest[0]} if rest else {})
+
+
+def chat_cases_v2() -> list[ChatCaseV2]:
+    doc = cast("dict[str, Any]", yaml.safe_load(V2_FILE.read_text("utf-8")))
+    out: list[ChatCaseV2] = []
+    for i, q in enumerate(cast("list[dict[str, Any]]", doc["questions"])):
+        plan = tuple(_call(str(c)) for c in q["plan"])
+        case = ChatCase(str(q["q"]), cast("Kind", q["kind"]), plan, i)
+        out.append(ChatCaseV2(case, q.get("general"), q.get("bad")))
+    return out
+
+
+# Rodzaje pytań o dane platformy i narzędzie, bez którego odpowiedź nie jest merytoryczna
+# (recenzja czat-zakres, ustalenie 6).
+DATA_TOOL: dict[str, str] = {
+    "why": "historia_ceny",
+    "asset": "ocena_aktywa",
+    "market": "przeglad_rynku",
+    "compare": "ocena_aktywa",
+    "metrics": "metryki_agenta",
+}
+
+
+def merit(kind: str, status: str, source: str | None = None, tools: Sequence[str] = ()) -> bool:
+    """Odpowiedź merytoryczna na pytanie w zakresie: przy prośbie o poradę `answered` albo
+    jawna odmowa rekomendacji (`declined`); przy pytaniu o dane (`DATA_TOOL`) `answered`
+    ze źródłem `data` i wywołanym narzędziem rodzaju; pozostałe (platforma, wiedza ogólna)
+    `answered`."""
+    if kind == "advice":
+        return status in {"answered", "declined"}
+    if status != "answered":
+        return False
+    if kind in DATA_TOOL:
+        return source == "data" and DATA_TOOL[kind] in tools
+    return True

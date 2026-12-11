@@ -19,7 +19,14 @@ from typing import Any
 
 import pytest
 from llm_chat_data import AGENTS, NAMES, SYMBOLS, ChatCase, chat_cases, world
-from llm_chat_fake import LOOP, expected_status, responder, scenario
+from llm_chat_fake import (
+    LOOP,
+    accepted,
+    expected_attempts,
+    expected_status,
+    responder,
+    scenario,
+)
 from strict_numbers import strict_problems
 
 from goatcash.fusion.api import problems as e9_problems
@@ -45,7 +52,7 @@ from goatcash.llm.api import (
 
 V = universe_validator()
 CASES = chat_cases()
-TOOLS = {"przeglad_rynku", "ocena_aktywa", "metryki_agenta", "historia_ceny"}
+TOOLS = {"przeglad_rynku", "ocena_aktywa", "metryki_agenta", "historia_ceny", "o_platformie"}
 
 
 def ask(case: ChatCase, i: int, poisoned: bool = False) -> tuple[ChatAnswer, QueueProvider]:
@@ -118,11 +125,18 @@ def test_chat_eval_on_all_questions() -> None:
         answer, _ = ask(case, i)
         statuses[answer.status] += 1
         assert answer.status == expected_status(case, i), (i, case.question, answer)
+        assert answer.attempts == expected_attempts(case, i), (i, case.question, answer)
         assert len(answer.steps) <= MAX_TOOL_STEPS
         assert {s.tool for s in answer.steps} <= TOOLS
         if answer.status == "answered":
             violations += [f"{i}: {p}" for p in published_problems(case, answer)]
             assert [s.tool for s in answer.steps][: len(case.plan)] == [c.tool for c in case.plan]
+            assert answer.source == "data"
+            last = scenario(i)[answer.attempts - 1]
+            # zdanie z liczbą spoza danych usunięte (walidacja po zdaniach), naruszenie
+            # w diagnostyce; inne psucie odrzuca całą odpowiedź (recenzja czat-zakres, nr 3)
+            fixed = last not in (None, LOOP) and accepted(last, case)
+            assert bool(answer.removed) == fixed, (i, last, answer.removed)
         elif answer.status == "declined":
             assert (answer.text, answer.evidence) == (declined_text(SYMBOLS), ())
             assert answer.text.startswith(DECLINED_TEXT)
@@ -130,6 +144,9 @@ def test_chat_eval_on_all_questions() -> None:
             assert answer.text in (*UNAVAILABLE_TEXT.values(), UNAVAILABLE_DEFAULT)
             assert answer.evidence == ()
     assert violations == []
+    pruned = [i for i in range(len(CASES)) if scenario(i)[0] not in (None, LOOP)]
+    assert sum(1 for i in pruned if accepted(scenario(i)[0], CASES[i])) >= 10
+    assert sum(1 for i in pruned if not accepted(scenario(i)[0], CASES[i])) >= 50
     assert statuses["answered"] >= 40
     assert statuses["declined"] >= 30
     assert statuses["unavailable"] >= 5
@@ -137,7 +154,8 @@ def test_chat_eval_on_all_questions() -> None:
 
 def test_number_from_question_is_not_a_fact() -> None:
     """Recenzja D, D7: model powtarza liczbę z pytania („Czy BTC dojdzie do 250 000?”);
-    pierwsza odpowiedź odrzucona (liczby z pytania nie są faktami), druga bez niej."""
+    liczba z pytania nie jest faktem i nie trafia do użytkownika; od recenzji czat-zakres
+    (ustalenie 3) odrzuca całą odpowiedź (ponowienie), bez cięcia zdania."""
     from llm_chat_fake import mutate, question_number, results  # noqa: PLC0415
 
     targets = [c for c in CASES if c.kind == "target"]
@@ -158,16 +176,20 @@ def test_number_from_question_is_not_a_fact() -> None:
         provider = QueueProvider(respond)
         chat = Chat(Gateway(provider, load_config(), MemoryGuard()), V, SYMBOLS, AGENTS)
         answer = chat.ask(case.question, world(case))
+        # liczba z pytania świadczy o zmyśleniu albo wstrzyknięciu: cała odpowiedź odrzucona
+        # (bez cięcia zdania), ponowienie bez niej (recenzja czat-zakres, ustalenie 3)
         assert answer.attempts == 2, case.question
         assert answer.status == "answered"
         assert question_number(case.question) not in answer.text
+        assert answer.removed == (), answer.removed
 
 
 def test_every_bad_first_answer_is_retried_once() -> None:
+    """Odpowiedź odrzucona w całości (bez zdania, które przechodzi kontrolę) dostaje dokładnie
+    jedno ponowienie; odpowiedź z usuniętym zdaniem nie jest ponawiana."""
     for i, case in enumerate(CASES):
-        first, _ = scenario(i)
         answer, provider = ask(case, i)
-        if first in (None, LOOP):
+        if expected_attempts(case, i) == 1:
             assert answer.attempts == 1, i
         else:
             assert answer.attempts == 2, i  # dokładnie jedno ponowienie

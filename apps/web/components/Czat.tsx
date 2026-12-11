@@ -1,15 +1,9 @@
 "use client";
 import { useActionState, useEffect, useState } from "react";
 import { type StanCzatu, zapytaj } from "@/app/zapytaj/actions";
-import { OdpowiedzCzatu } from "@/components/OdpowiedzCzatu";
+import { OdpowiedzCzatu, PRZYKLADY } from "@/components/OdpowiedzCzatu";
 import { StanLadowania } from "@/components/Stany";
 import { MAKS_PYTANIA } from "@/lib/ai";
-
-const PRZYKLADY = [
-  "Jak wygląda teraz ocena BTC?",
-  "Które aktywo ma najwyższe ryzyko?",
-  "Jak trafny jest agent trendu?",
-];
 
 const LIMIT = {
   pytanie: ["Limit pytań jest wyczerpany.", "Kolejne pytanie"],
@@ -55,7 +49,8 @@ export function Czat() {
             aria-invalid={b?.rodzaj === "pytanie" ? true : undefined}
           />
           <p id="pytanie-podpowiedz" className="drugorzedny">
-            Przykłady: {PRZYKLADY.join(" · ")}
+            Czat odpowiada na pytania o rynek i ceny, o działanie platformy i o pojęcia ze świata
+            kryptowalut. Przykłady: {PRZYKLADY.join(" · ")}
           </p>
           {b?.rodzaj === "pytanie" ? (
             <p className="blad-pola" role="alert">

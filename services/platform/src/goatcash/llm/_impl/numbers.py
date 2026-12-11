@@ -40,6 +40,10 @@ _NUMBER = re.compile(
 # Zapis modelu z nawiasem (GARCH(1,1), AR(1)): litera tuż przed nawiasem, w nawiasie same
 # cyfry z przecinkami albo kropkami (bez znaku i procentu).
 _MODEL_NAME = re.compile(r"(?<![\w])[A-Za-z][A-Za-z_]*\(\s*\d+(?:\s*[,.]\s*\d+)*\s*\)")
+# Ten sam zapis ze spacją przed nawiasem („ADX (14)”): nazwą jest tylko w tekście sprawdzanym
+# i tylko wtedy, gdy zapis bez spacji jest w tekście danych (`models`; ADR-0009 „Zmiany” (40)).
+# W danych (`models=None`) zapis ze spacją zostaje liczbą (mniej faktów, nie więcej).
+_MODEL_NAME_SPACED = re.compile(r"(?<![\w])[A-Za-z][A-Za-z_]* \(\s*\d+(?:\s*[,.]\s*\d+)*\s*\)")
 _GROUPED = re.compile(r"^\d{3}(?:[.,]\d+)?$")
 
 
@@ -160,6 +164,8 @@ def _mask(text: str, names: frozenset[str], models: frozenset[str] | None) -> st
         return m.group(0)
 
     out = _MODEL_NAME.sub(blank, text)
+    if models is not None:
+        out = _MODEL_NAME_SPACED.sub(blank, out)
     for name in sorted(names, key=len, reverse=True):
         if not any(c.isdigit() for c in name):
             continue

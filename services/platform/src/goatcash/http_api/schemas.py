@@ -691,9 +691,14 @@ class ChatAnswer(Model):
     """Odpowiedź czatu „Zapytaj rynek” (rozszerzenie 07.12.2026, ADR-0009 pkt 7)."""
 
     status: Literal["answered", "declined", "unavailable"] = Field(
-        description="answered: odpowiedź z danych platformy; declined: pytanie poza zakresem "
-        "(porada, aktywo spoza listy, temat niezwiązany); unavailable: funkcja AI niedostępna "
-        "albo odpowiedź nie przeszła kontroli"
+        description="answered: odpowiedź z danych platformy albo z wiedzy ogólnej; declined: "
+        "pytanie poza zakresem (temat niezwiązany, dane osobowe, prośba o rekomendację, aktywo "
+        "spoza listy); unavailable: funkcja AI niedostępna albo odpowiedź nie przeszła kontroli"
+    )
+    source: Literal["data", "general"] | None = Field(
+        description="źródło odpowiedzi (tylko przy answered): data: wyniki narzędzi platformy "
+        "(każda liczba sprawdzona); general: wiedza ogólna o kryptowalutach i inwestowaniu, "
+        "bez liczb i bez dowodów (w interfejsie etykieta „Wiedza ogólna”)"
     )
     answer: str = Field(description="tekst odpowiedzi, odmowy albo komunikatu")
     evidence: list[ChatEvidence]
