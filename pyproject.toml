@@ -52,7 +52,7 @@ dev = [
   "ta-lib==0.8.3.post1",
   # E6: testy właściwości API ze specyfikacji OpenAPI (bramka G6p, F-09); wersja z 12.11.2026,
   # przypięta dokładnie (wydania co kilka dni, a wynik bramki zależy od generatora zapytań).
-  "schemathesis==4.33.4",
+  "schemathesis==4.34.4",
   # E7: niezależne wzorce w testach agentów (bramka G7p): GARCH(1,1) z arch (wersja
   # z 11.11.2026), filtr Hamiltona i regresja logistyczna (Newton) ze statsmodels (wersja
   # z 27.08.2026). Tylko testy, nie trafiają do obrazu.
