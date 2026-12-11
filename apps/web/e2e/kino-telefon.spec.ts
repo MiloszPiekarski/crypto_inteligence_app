@@ -74,6 +74,30 @@ test("telefon 390 px: wynik testu na historii i zakładki po zalogowaniu", async
   await bezPrzewijaniaWPoziomie(page, "laboratorium z generatorem");
 });
 
+// Uwaga właściciela 11.12.2026 (zrzuty z telefonu: „Laboratorium … rozjechane”): bez
+// przewijania w poziomie, a mimo to formularz był ściśnięty do ok. 50 px (przykłady na start
+// z `kol-12` w siatce jednej kolumny). Szerokość formularza, pól, kafli i wykresu kapitału.
+test("telefon 390 px: Laboratorium na całą szerokość panelu (formularz, kafle, wykres)", async ({
+  page,
+}) => {
+  await scenariusz("dane");
+  await otworzLaboratorium(page);
+  const szerokosc = (testId: string) =>
+    page.getByTestId(testId).evaluate((e) => e.getBoundingClientRect().width);
+  expect(await szerokosc("formularz-strategii"), "formularz").toBeGreaterThan(300);
+  const od = await page.getByLabel("Okres od").boundingBox();
+  const do_ = await page.getByLabel("Okres do").boundingBox();
+  expect(od && do_ && od.width > 120 && do_.width > 120, "pola dat").toBe(true);
+  // pola dat obok siebie bez nachodzenia
+  expect(od && do_ && od.x + od.width <= do_.x + 1, "daty nie nachodzą").toBe(true);
+  await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  const kafle = page.getByTestId("wyniki-testu").getByTestId("kafel-metryki");
+  await expect(kafle).toHaveCount(8);
+  for (const w of await kafle.evaluateAll((k) => k.map((e) => e.getBoundingClientRect().width)))
+    expect(w, "kafel metryki").toBeGreaterThan(130);
+  expect(await szerokosc("krzywa-kapitalu"), "wykres kapitału").toBeGreaterThan(300);
+});
+
 // audyt końcowy 09.12.2026 (F3): sekcje „Moje konto” po zalogowaniu i otwarta lista
 // podpowiedzi wyszukiwarki w nagłówku
 test("telefon 390 px: sekcje konta i podpowiedzi wyszukiwarki", async ({ page }) => {

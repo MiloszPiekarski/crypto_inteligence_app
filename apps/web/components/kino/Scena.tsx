@@ -32,7 +32,15 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { Kontekst, type KontekstSceny, type Rejestracja } from "@/components/kino/kontekst";
 import { Wyszukiwarka } from "@/components/kino/Wyszukiwarka";
 import { PrzelacznikAnimacji } from "@/components/PrzelacznikAnimacji";
@@ -201,6 +209,16 @@ export function Scena({
   const [poIntro, setPoIntro] = useState(false);
   const [wIntro, setWIntro] = useState(false);
   const [webgl, setWebgl] = useState<boolean | null>(null);
+  // Zmiana parametrów w tej samej zakładce (interwał wykresu, źródło i agent w Trafności
+  // modeli): serwer liczy nowy widok, a scena od razu pokazuje, że kliknięcie zadziałało
+  // (uwaga właściciela 11.12.2026: „długo się ładuje, a w międzyczasie nie ma nic”).
+  const [laduje, startLadowania] = useTransition();
+  const klikniety = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (laduje || !klikniety.current) return;
+    klikniety.current.removeAttribute("aria-busy");
+    klikniety.current = null;
+  }, [laduje]);
   const plotno = useRef<HTMLCanvasElement>(null);
   const plotnoFali = useRef<HTMLCanvasElement>(null);
   const plotnoMapy = useRef<HTMLCanvasElement>(null);
@@ -1133,15 +1151,19 @@ export function Scena({
     if (href.startsWith("#")) return;
     const docel = trasaKina(href, window.location.href);
     if (!docel) return;
-    // ten sam widok z innymi parametrami (interwał wykresu): zwykła nawigacja Next.js
-    const sciezka = new URL(docel, window.location.href).pathname;
-    if (sciezka === window.location.pathname && docel !== href) {
+    // ten sam widok z innymi parametrami (interwał wykresu, źródło w Trafności modeli):
+    // nawigacja Next.js bez lotu, ze stanem ładowania na klikniętym elemencie i w scenie
+    const cel = new URL(docel, window.location.href);
+    if (cel.pathname === window.location.pathname) {
+      if (cel.search === window.location.search) return;
       e.preventDefault();
       e.stopPropagation();
-      router.push(docel, { scroll: false });
+      klikniety.current?.removeAttribute("aria-busy");
+      a.setAttribute("aria-busy", "true");
+      klikniety.current = a;
+      startLadowania(() => router.push(docel, { scroll: false }));
       return;
     }
-    if (sciezka === window.location.pathname) return;
     e.preventDefault();
     e.stopPropagation();
     sterowanie.current.idz(docel);
@@ -1228,6 +1250,15 @@ export function Scena({
             GoatCash · dane do {czasDanych ?? "—"}
           </span>
         </div>
+        {/* stan ładowania widoku po zmianie parametrów (zawsze w DOM: czytnik ogłasza zmianę) */}
+        <p
+          className="kino-laduje"
+          role="status"
+          data-testid="ladowanie-widoku"
+          data-aktywne={laduje ? "1" : "0"}
+        >
+          {laduje ? <span className="kino-laduje__napis">Wczytywanie…</span> : null}
+        </p>
         <p className="kino-czekanie" ref={czekanie} aria-hidden="true">
           Wczytywanie zakładki…
         </p>
