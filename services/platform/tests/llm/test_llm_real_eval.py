@@ -20,7 +20,10 @@ from llm_generator_fake import good as generator_good
 from llm_generator_fake import responder as generator_responder
 
 from goatcash.llm.api import (
+    FAILURES_TO_OPEN,
+    OPEN_S,
     Completion,
+    ProviderError,
     QueueProvider,
     Request,
     Step,
@@ -300,3 +303,70 @@ def test_report_shows_text_of_each_violation_and_reason_of_each_template(
     assert all('"type": "buy_and_hold"' in d and "«" in d for d in wrong), wrong
     assert "Diagnostyka generator" in text
     assert "buy\\_and\\_hold" in text  # markdown podsumowania bez składni z tekstu modelu
+
+
+class _FailingFirst:
+    """Pierwsze `fails` wywołań kończą się odrzuceniem HTTP 400, potem dobry model."""
+
+    name = "atrapa"
+
+    def __init__(self, fails: int) -> None:
+        self.fails = fails
+
+    def complete(self, request: Request) -> Completion:
+        if self.fails > 0:
+            self.fails -= 1
+            raise ProviderError("rejected", "HTTP 400")
+        return _good(request)
+
+
+class _Clock:
+    def __init__(self) -> None:
+        self.t = 0.0
+        self.sleeps: list[float] = []
+
+    def __call__(self) -> float:
+        return self.t
+
+    def sleep(self, s: float) -> None:
+        self.sleeps.append(s)
+        self.t += s
+
+
+def test_breaker_closes_after_open_s_and_errors_are_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`llm-eval` 48699906129: 3 odpowiedzi HTTP 4xx otworzyły wyłącznik do końca przebiegu
+    (zegar `MemoryGuard` stał na 0), więc czat i generator miały 0% tekstów modelu, a raport
+    nie mówił, jaki błąd to spowodował. Teraz przebieg czeka `OPEN_S` jak produkcja i pokazuje
+    błędy dostawcy; czat i generator mają teksty modelu."""
+    clock = _Clock()
+    guard = real_eval.EvalGuard
+    monkeypatch.setattr(real_eval, "EvalGuard", lambda: guard(clock=clock, sleep=clock.sleep))
+    out, summary = tmp_path / "r.json", tmp_path / "summary.md"
+    code = real_eval.main(
+        ["--n", "20", "--out", str(out), "--summary", str(summary)], _FailingFirst(3)
+    )
+    data = json.loads(out.read_text("utf-8"))
+    assert code == 0, summary.read_text("utf-8")
+    assert data["provider_errors"] == {"rejected: HTTP 400": 3}
+    assert clock.sleeps == [OPEN_S]
+    assert data["roles"]["chat"]["sources"] == {"llm": len(CHAT)}
+    assert data["roles"]["generator"]["sources"] == {"llm": len(SENTENCES)}
+    assert "rejected: HTTP 400: 3 razy" in summary.read_text("utf-8")
+
+
+def test_eval_guard_waits_at_most_waits_times() -> None:
+    """Przy trwałym błędzie (np. limit konta) przebieg nie czeka bez końca: po `waits`
+    oczekiwaniach wyłącznik zostaje otwarty jak w `MemoryGuard`."""
+    clock = _Clock()
+    guard = real_eval.EvalGuard(clock=clock, sleep=clock.sleep, waits=1)
+    assert guard.allow()
+    for _ in range(FAILURES_TO_OPEN):
+        guard.failure()
+    assert guard.allow()  # czeka OPEN_S, wyłącznik zamknięty
+    assert clock.sleeps == [OPEN_S]
+    for _ in range(FAILURES_TO_OPEN):
+        guard.failure()
+    assert not guard.allow()  # limit oczekiwań wyczerpany
+    assert clock.sleeps == [OPEN_S]

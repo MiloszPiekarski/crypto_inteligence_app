@@ -6,7 +6,7 @@
 # services/platform/tests/llm/real_eval.py. Limit kosztu przebiegu 1,5 USD (wszystkie role
 # razem, oddzielnie od budżetów dziennych produkcji); szacunek dla Narratora i Adwokata ok.
 # 0,2 USD (Haiku 5.5, ok. 2,4 tys. tokenów wejścia i 0,4 tys. wyjścia na wywołanie).
-# Od 10.12.2026 (ADR-0009, „Zmiany” 39): limit przebiegu 1,5 USD, bo doszło 60 prawdziwych
+# Od 10.12.2026 (ADR-0009, „Zmiany” 40): limit przebiegu 1,5 USD, bo doszło 60 prawdziwych
 # pytań `chat_v2` i prompt czatu v5 jest dłuższy; zbiory bez zmniejszania (220 ocen, 133
 # pytania czatu).
 # Kod ≠ 0, gdy opublikowany tekst ma naruszenie walidatora, koszt przekroczył limit, model

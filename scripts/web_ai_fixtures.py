@@ -188,7 +188,7 @@ def chat(status: str) -> dict[str, Any]:
             {"evidence_id": ev("risk"), "agent": "Agent ryzyka", "asset": "BTC"},
         ]
     elif status == "general":
-        # wiedza ogólna (ADR-0009, „Zmiany” 39): bez liczb rynku, bez kroków i dowodów
+        # wiedza ogólna (ADR-0009, „Zmiany” 40): bez liczb rynku, bez kroków i dowodów
         answer = (
             "Stablecoin to kryptowaluta powiązana z kursem zwykłej waluty, zwykle dolara, "
             "więc jej cena prawie się nie zmienia. Przykładem jest USDT."
