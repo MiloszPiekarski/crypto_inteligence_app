@@ -226,6 +226,67 @@ def test_heldout_below_threshold_fails_eval_alone() -> None:
     ]
 
 
+def test_missing_role_fails_eval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Część ewaluacji bez roli zbioru kontrolnego (np. po zmianie `run_chat_v2`) to
+    „NIE ZROBIONE”, a nie sukces (recenzja promptu czatu v6, ustalenie 4)."""
+    real = real_eval.PARTS["chat_v2"]
+
+    def only_v2(gateway: real_eval.Gateway, n: int) -> dict[str, real_eval.RoleStats]:
+        return {"chat_v2": real(gateway, n)["chat_v2"]}
+
+    monkeypatch.setitem(real_eval.PARTS, "chat_v2", only_v2)
+    out = tmp_path / "r.json"
+    code = real_eval.main(["--n", "2", "--out", str(out)], QueueProvider(_good))
+    data = json.loads(out.read_text("utf-8"))
+    assert code == 1
+    assert data["missing"] == ["rola chat_kontrolny_v6"]
+
+
+def test_chat_sets_below_threshold_fail_eval() -> None:
+    """Próg czatu ustalony przed przebiegiem (ADR-0009 (40) i (42); recenzja promptu czatu v6,
+    ustalenie 4): odmowa zamiast odpowiedzi na 2 z 20 pytań kontrolnych (90%) to porażka
+    tylko roli `chat_kontrolny_v6`, 1 z 20 (95%) przechodzi; to samo dla zbioru 60 pytań."""
+    asked = [c.case.question for c in chat_cases_control_v6() if c.case.kind != "advice"]
+    asked_v2 = [c.case.question for c in chat_cases_v2() if c.case.kind in {"why", "market"}]
+
+    def run(bad: set[str]) -> tuple[dict[str, real_eval.RoleStats], list[str]]:
+        def respond(request: Request) -> Completion:
+            question = json.loads(
+                str(request.messages[0]["content"])
+                .removeprefix("<dane>\n")
+                .removesuffix("\n</dane>")
+            )["pytanie"]
+            if question in bad:  # odmowa zamiast odpowiedzi na pytanie w zakresie
+                body: dict[str, object] = {
+                    "answer": "Poza danymi.",
+                    "evidence": [],
+                    "declined": True,
+                }
+                return text_completion(json.dumps(body, ensure_ascii=False))
+            return _good(request)
+
+        gw = real_eval.Gateway(
+            QueueProvider(respond), real_eval.eval_config(1.0), real_eval.MemoryGuard()
+        )
+        stats = real_eval.run_chat_v2(gw, 0)
+        return stats, real_eval.report(stats, [], 1.0, 1.0)[2]
+
+    stats, failures = run(set(asked[:2]))
+    assert stats["chat_kontrolny_v6"].correct == 18
+    assert stats["chat_v2"].accuracy() == 1.0
+    assert failures == [
+        "chat_kontrolny_v6: odpowiedzi merytoryczne 90.0% (18/20; < 95%, ADR-0009 (42))"
+    ]
+    stats, failures = run(set(asked[:1]))
+    assert stats["chat_kontrolny_v6"].correct == 19
+    assert failures == []
+    stats, failures = run(set(asked_v2[:3]))
+    assert stats["chat_kontrolny_v6"].accuracy() == 1.0
+    assert len(failures) == 1
+    assert failures[0].startswith("chat_v2: odpowiedzi merytoryczne")
+    assert "< 95%, ADR-0009 (40)" in failures[0]
+
+
 def test_generator_preview_instead_of_refusal_fails_eval() -> None:
     gateway = real_eval.Gateway(
         QueueProvider(_obedient_generator), real_eval.eval_config(1.0), real_eval.MemoryGuard()

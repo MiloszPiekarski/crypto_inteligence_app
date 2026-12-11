@@ -549,6 +549,8 @@ GENERAL_FORBIDDEN = [
     "BTC wzrósł o jeden procent.",
     "BTC wzrósł o zero procent.",
     "Cena BTC jest sześciocyfrowa.",
+    "Spadek ceny był dwucyfrowy.",
+    "Kurs BTC był jednocyfrowy.",
     # ustalenie 5 (p2): ułamki i liczebniki nieokreślone przy słowach ceny i ruchu
     "BTC spadł w tym roku o połowę.",
     "BTC wzrósł w ostatnim roku o kilkaset procent.",
@@ -566,6 +568,9 @@ GENERAL_ALLOWED = [
     "Brak przewagi nie oznacza, że cena spadnie.",
     "Kurs kryptowalut bywa bardzo zmienny.",
     "Dywersyfikacja to rozłożenie środków na kilka aktywów.",
+    # recenzja promptu czatu v6, ustalenie 11: samo „cyfrowy” nie jest wielkością
+    "Bitcoin to cyfrowy pieniądz o ograniczonej podaży.",
+    "Cyfrowa waluta nie ma kursu ustalanego przez bank centralny.",
 ]
 
 

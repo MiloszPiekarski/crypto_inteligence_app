@@ -144,6 +144,12 @@ def test_reference_numbers(text: str, data: tuple[float, ...], ok: bool) -> None
         ("Kurs się podwoi.", "mnożnik"),
         ("Kurs wzrośnie trzy razy więcej.", "mnożnik"),
         ("Wzrost 10x.", "mnożnik"),
+        # Recenzja promptu czatu v6 (ustalenie 1): mnożnik z cyfrą i forma „raza”.
+        ("Ruch był 7 razy większy od typowego.", "mnożnik"),
+        ("Ruch był 1,4 raza większy od typowego.", "mnożnik"),
+        ("Zmienność jest 2 razy wyższa niż zwykle.", "mnożnik"),
+        ("Spadek był 3 razy silniejszy niż na rynku.", "mnożnik"),
+        ("Kurs rósł 2 razy szybciej.", "mnożnik"),
         ("Cena może sięgnąć 5 mln USDT.", "wielkość słownie"),
         ("Cena może sięgnąć miliona.", "wielkość słownie"),
         ("Cena 5k USDT.", "skrót wielkości"),
@@ -165,6 +171,17 @@ def test_reference_numbers(text: str, data: tuple[float, ...], ok: bool) -> None
 )
 def test_reference_problems(text: str, problem: str) -> None:
     assert any(problem in p for p in V.problems(text, facts()))
+
+
+def test_multiplier_rule_keeps_ordinary_words() -> None:
+    """Reguła mnożnika nie łapie zwykłych zdań z „raz” i „razy” bez porównania wielkości."""
+    for text in (
+        "Ruch był większy od typowego.",
+        "Cena kilka razy w ciągu dnia wracała do poziomu otwarcia.",
+        "Agent tym razem wskazuje trend spadkowy.",
+        "Pierwszy raz od tygodnia cena jest wyżej.",
+    ):
+        assert not [p for p in V.problems(text, facts()) if "mnożnik" in p], text
 
 
 def test_clean_text_passes() -> None:

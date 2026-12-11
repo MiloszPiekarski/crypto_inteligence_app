@@ -87,7 +87,19 @@ from goatcash.llm.api import (
     universe_validator,
 )
 
-REQUIRED = ("narrator", "chat", "chat_v2", "generator")  # chat_v2 z kontrolnym v6
+REQUIRED = ("narrator", "chat", "chat_v2", "generator")
+# Role raportu, bez których przebieg jest niepełny (recenzja promptu czatu v6, ustalenie 4):
+# brak roli to „NIE ZROBIONE”, a nie cichy sukces.
+REQUIRED_ROLES = (
+    "narrator",
+    "advocate",
+    "chat",
+    "chat_v2",
+    "chat_kontrolny_v6",
+    "generator",
+    "generator_odlozony",
+    "generator_kontrolny_v3",
+)
 MIN_CHAT_CASES = 100
 MIN_LLM_SHARE = 0.5
 MIN_ACCURACY = 0.95
@@ -616,6 +628,7 @@ def main(argv: Sequence[str] | None = None, provider: Provider | None = None) ->
     for part in PARTS.values():
         stats.update(part(gateway, args.n))
     missing = [p for p in REQUIRED if p not in PARTS]
+    missing += [f"rola {r}" for r in REQUIRED_ROLES if r not in stats]
     text, data, failures = report(
         stats, missing, args.cap_usd, time.monotonic() - started, counting.errors
     )

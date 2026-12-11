@@ -752,6 +752,38 @@ właściciel doda klucz.
     odpowiedziach na zbiorze kontrolnym, a na zbiorze 60 pytań nadal ≥ 95% i 0 naruszeń.
     Jeden przebieg `llm-eval` (limit 1,5 USD). Wynik poniżej progu = G10p pozostaje ⚠️,
     a decyzja należy do właściciela; bez kolejnego strojenia promptu pod ten zbiór.
+    Rozstrzyga **łączne** kryterium (zbiór 60 pytań i zbiór kontrolny razem), nie sam zbiór
+    kontrolny; jest raczej surowe (recenzja, ustalenie 10: model na poziomie 95% spełnia je
+    z prawdopodobieństwem ok. 38%).
+    **Po niezależnej recenzji** (`docs/recenzje/czat-prompt-v6.md`; werdykt „po poprawkach”,
+    nic blokującego dla bezpieczeństwa), przed płatnym przebiegiem: (a) przykład 3 bez liczby
+    krotności („ruch większy od typowego”), zasada 4 zakazuje mnożników także w formie
+    „raza większy”; (b) **walidator zaostrzony**: mnożnik „raza/razy większy, wyższy,
+    silniejszy…” to naruszenie (wcześniej łapane tylko „razy więcej/mniej…”; zdanie „Ruch był
+    7 razy większy od typowego.” przechodziło walidator i ścisłą kontrolę, bo 7 ≈ 7,1%
+    w danych, choć stosunek to 1,4); (c) zasada 4: liczba cyframi tylko z wyników, przy
+    wiedzy ogólnej żadna (zamiast „liczby tylko cyframi, także małe”, sprzecznej z zasadą 2);
+    (d) zasada 1: odpowiedź o działaniu platformy z wyników `o_platformie` ma
+    `source: "data"` (pytanie 30 odrzucone za „24” i „teraz”, które pochodzą z danych
+    `o_platformie`, bo model oznaczył je jako wiedzę ogólną); (e) „trzeba” obok „należy”
+    (słownik E9), zamiast „nie wiadomo” tylko „szansa” albo „prawdopodobieństwo” z danych;
+    (f) **walidator: samo „cyfrowy” nie jest wielkością** w wiedzy ogólnej (reguła
+    `\w*cyfrow\w*` odrzucała „Bitcoin to cyfrowy pieniądz o ograniczonej podaży.”; teraz
+    `\w+cyfrow\w*`, więc „dwucyfrowy” i „jednocyfrowy” dalej są naruszeniem); znalezione na
+    odpowiedzi atrapy do pytania 40 zbioru 60; (g) test progu: 18/20 pytań kontrolnych to
+    porażka tylko roli `chat_kontrolny_v6`, 19/20 przechodzi, to samo dla `chat_v2`; brak
+    roli w raporcie to „NIE ZROBIONE”. Każda poprawka promptu wynika z reguł walidatora albo
+    z odrzuceń zbioru 60 pytań, nie z pytań kontrolnych; zbiór kontrolny bez zmian.
+    Zastrzeżenia do odczytu wyniku (recenzja, ustalenia 5–7): cztery pytania kontrolne są
+    celowymi bliźniakami szablonowymi odrzuconych (litecoin/bitcoin ~ 40, „czy warto teraz
+    wejść w XLM” ~ 46, „skąd wiadomo, jaki jest poziom ryzyka” ~ 30, ATOM/AAVE ~ 23), więc
+    wynik pokazuje uogólnienie zasad na pokrewne pytania, a brak regresji w innych rodzajach
+    opiera się na zbiorach 60 i 133 pytań; odpowiedzi na „ile aktywów dziś rośnie, a ile
+    spada” (przegląd rynku nie podaje liczników) i „co to jest dźwignia finansowa” (słowa
+    decyzyjne E9) zostaną przejrzane ręcznie w `docs/gates/G10p.md`; zdanie atrapy „…Bitcoin
+    jest największą kryptowalutą na rynku” opisuje stan rynku, ale wpływa tylko na atrapę
+    i kontrolę przecieku, nie na pomiar modelu (plik zbioru bez zmian, żeby zachować zapis
+    sprzed zmiany promptu).
 
 ## Rozważane alternatywy
 
