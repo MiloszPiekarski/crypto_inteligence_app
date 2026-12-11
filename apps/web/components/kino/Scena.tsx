@@ -38,6 +38,10 @@
  * kolba, waga, dymek, kłódka, kryształ, wachlarz prognozy); znak trwa, aż strona przyjdzie
  * (najmniej 0,35 s), potem wiatr rozwiewa go w nowy widok, a nowe tło składa się z pyłu
  * (ok. 2,5 s). Tylko z WebGL i bez ograniczenia ruchu; inaczej jak wyżej.
+ * Koza na szczycie (fala 3, „agresywna, z cząstek”): zamiast obrazu logo bryła kozy
+ * (`lib/kino/koza3d.ts`) próbkowana w punkty i rysowana na własnym płótnie z obwódką
+ * światła, złotymi rogami i żarzącymi się oczami; lekki obrót, oddech i co kilka sekund
+ * pochylenie łba do szarży (czas sceny: stoi przy ograniczonym ruchu).
  */
 import Image from "next/image";
 import Link from "next/link";
@@ -55,6 +59,7 @@ import { Kontekst, type KontekstSceny, type Rejestracja } from "@/components/kin
 import { Wyszukiwarka } from "@/components/kino/Wyszukiwarka";
 import { PrzelacznikAnimacji } from "@/components/PrzelacznikAnimacji";
 import { type Fala, utworzFale } from "@/lib/kino/fala";
+import { type ProbkiKozy, probkujKoze, rysujKoze, rzutujKoze } from "@/lib/kino/koza3d";
 import { probkujLogo } from "@/lib/kino/logo";
 import { przedmiot } from "@/lib/kino/przedmioty";
 import { type Silnik, utworzSilnik } from "@/lib/kino/silnik";
@@ -144,9 +149,11 @@ const KADRY_FALI = {
   poziom: { adres: "/kino/panorama.webp", przesuniecie: 0.216 },
   pion: { adres: "/kino/panorama-pion.webp", przesuniecie: 0.216 },
 } as const;
-/** Koza z logo na szczycie: obrys znaku w `logo.png` (px obrazu 512 × 341), żeby dół znaku
- * stał na szczycie, a środek był nad nim. */
-const ZNAK = { szer: 512, wys: 341, x: 251, dol: 296, wysokosc: 263 } as const;
+/** Koza z cząstek na szczycie (`lib/kino/koza3d.ts`): płótno `--koza` × proporcje, kopyta
+ * w tym punkcie płótna (ułamki szerokości i wysokości) stoją na szczycie grani. */
+const KOZA_PLOTNO = { szer: 2.1, wys: 1.35, kopytaX: 0.42, kopytaY: 0.9 } as const;
+/** Liczba punktów powierzchni kozy (próbkowane raz, w wolnej chwili po starcie). */
+const KOZA_PUNKTY = 2600;
 /** Paralaksa tła: ułamek przewinięcia i górna granica (ułamek wysokości ekranu; pod kadrem
  * jest tyle zapasu obrazu). */
 const PARALAKSA = 0.15;
@@ -259,6 +266,7 @@ export function Scena({
   }, [laduje]);
   const plotno = useRef<HTMLCanvasElement>(null);
   const plotnoFali = useRef<HTMLCanvasElement>(null);
+  const plotnoKozy = useRef<HTMLCanvasElement>(null);
   const widok = useRef<HTMLDivElement>(null);
   const tla = useRef<Record<Warstwa, HTMLDivElement | null>>({
     intro: null,
@@ -372,23 +380,9 @@ export function Scena({
           Math.round(n * 0.12),
           los,
         );
-        // koza z logo na szczycie: cząstki z pikseli `logo.png`; ostry obraz nad nimi
-        // (kino.css, `.kino-koza`) ma ten sam rozmiar (`--koza`) i to samo położenie
+        // koza z cząstek na szczycie (fala 3): własne płótno `.kino-koza` (kino.css) o wysokości
+        // ok. `--koza`, kopyta na szczycie grani; rysuje ją klatka sceny (`rysujKozeNaSzczycie`)
         const rozmiarKozy = Math.min(110, Math.max(56, Math.min(szer, wys) * 0.075));
-        if (probki) {
-          const s = rozmiarKozy / ZNAK.wysokosc;
-          koza(
-            b,
-            probki,
-            {
-              x: stacja[0] - ZNAK.x * s,
-              y: stacja[1] - 4 - ZNAK.dol * s,
-              w: ZNAK.szer * s,
-              h: ZNAK.wys * s,
-            },
-            Math.round(n * 0.05),
-          );
-        }
         const e = etykiety.current;
         if (e) {
           e.style.setProperty("--koza", `${rozmiarKozy}px`);
@@ -658,6 +652,48 @@ export function Scena({
       }
     };
 
+    // koza z cząstek (fala 3, `lib/kino/koza3d.ts`): lekki obrót w obie strony, oddech,
+    // co kilka sekund gwałtowne pochylenie głowy do szarży, oczy pulsują; czas sceny (stoi
+    // przy ograniczonym ruchu). Rysowana tylko, gdy widać kadr Przeglądu rynku.
+    let probkiKozy: ProbkiKozy | null = null;
+    let kozaNarysowana = -1;
+    const rysujKozeNaSzczycie = (czas: number, krycie: number) => {
+      const c = plotnoKozy.current;
+      if (!c) return;
+      if (krycie <= 0.01 || !probkiKozy) {
+        if (kozaNarysowana !== 0) {
+          c.getContext("2d")?.clearRect(0, 0, c.width, c.height);
+          kozaNarysowana = 0;
+        }
+        return;
+      }
+      const w = c.clientWidth;
+      const h = c.clientHeight;
+      if (w === 0 || h === 0) return;
+      const dprKozy = Math.min(2, window.devicePixelRatio || 1);
+      if (c.width !== Math.round(w * dprKozy) || c.height !== Math.round(h * dprKozy)) {
+        c.width = Math.round(w * dprKozy);
+        c.height = Math.round(h * dprKozy);
+      }
+      const ctx = c.getContext("2d");
+      if (!ctx) return;
+      const szarza = Math.max(0, Math.sin(czas * 0.8)) ** 6;
+      const iskry = rzutujKoze(
+        probkiKozy,
+        0.62 + 0.09 * Math.sin(czas * 0.5),
+        0.012 * Math.sin(czas * 2.3),
+        0.03 + 0.09 * szarza,
+        (h * KOZA_PLOTNO.kopytaY) / 1.95,
+        [w * KOZA_PLOTNO.kopytaX, h * KOZA_PLOTNO.kopytaY],
+      );
+      ctx.clearRect(0, 0, c.width, c.height);
+      rysujKoze(ctx, iskry, dprKozy, krycie, 0.7 + 0.3 * Math.sin(czas * 3.1) ** 2);
+      kozaNarysowana = 1;
+    };
+    const kozaCzeka = window.setTimeout(() => {
+      probkiKozy = probkujKoze(KOZA_PUNKTY);
+    }, 900);
+
     const klatka = (t: number) => {
       ostatniCzas = t;
       oznacz();
@@ -856,9 +892,7 @@ export function Scena({
         // w dół i jadą z kadrem (paralaksa, ruch za myszą)
         e.style.opacity = naPanoramie && cel === "panorama" ? String(1 - zjazd()) : "0";
         e.style.transform = `translate3d(0, ${(-paralaksa).toFixed(1)}px, 0)`;
-        // połysk kozy: pasek światła przechodzi przez znak co 7 s (czas sceny: stoi przy
-        // ograniczonym ruchu)
-        e.style.setProperty("--koza-blysk", `${(130 - ((czasSceny / 7) % 1) * 160).toFixed(1)}%`);
+        rysujKozeNaSzczycie(czasSceny, naPanoramie && cel === "panorama" ? 1 - zjazd() : 0);
       }
       // cząstki tła Panoramy (nurty, wiatr) przygasają przy zejściu do danych; w przejściu
       // wracają płynnie do pełnego krycia (chmura w locie jest z cząstek tła)
@@ -1105,6 +1139,7 @@ export function Scena({
       zyje = false;
       cancelAnimationFrame(ramka);
       window.clearTimeout(wczytajTla);
+      window.clearTimeout(kozaCzeka);
       window.removeEventListener("resize", naRozmiar);
       naUklad.disconnect();
       naTryb.disconnect();
@@ -1272,12 +1307,9 @@ export function Scena({
           <canvas ref={plotno} className="kino-plotno" />
         </div>
         <div className="kino-etykiety" ref={etykiety} aria-hidden="true">
-          {/* znak marki na szczycie grani (decyzja właściciela 10.12.2026: jedna koza z logo,
-              bez innych maskotek); obraz 1:1 z logo.png, ostry na ekranach 2x */}
-          <span className="kino-koza">
-            <Image src="/logo.png" alt="" width={ZNAK.szer} height={ZNAK.wys} />
-            <span className="kino-koza__blysk" />
-          </span>
+          {/* koza z cząstek na szczycie grani (fala 3, 11.12.2026: zamiast obrazu logo; jedna
+              koza, bez innych maskotek); dekoracja, czytnik ekranu ją pomija */}
+          <canvas ref={plotnoKozy} className="kino-koza" />
           <span className="kino-etykieta kino-etykieta--okx">OKX</span>
           <span className="kino-etykieta kino-etykieta--bybit">Bybit</span>
           <span className="kino-etykieta kino-etykieta--stacja">

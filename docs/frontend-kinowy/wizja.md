@@ -347,6 +347,14 @@ ogólna właściciela 04.12.2026; do zmiany przez właściciela):
   (`koza` z `lib/kino/uklad.ts`, ten sam kształt co intro) i nad nimi ma ostry obraz logo
   1:1 (ostry na ekranach 2x) z jasnym obrysem i przesuwanym połyskiem. Nigdzie indziej kóz
   ani maskotek.
+  **Od fali 3 (11.12.2026, prośba właściciela: „niech ona będzie z cząstek, agresywna … nie
+  taki cringe”):** zamiast obrazu logo bryła kozy opisana polem odległości
+  (`lib/kino/koza3d.ts`: tułów z garbem, gruby kark, łeb nisko do szarży, rogi zakręcone
+  do tyłu z prążkami, broda, nogi zaparte), próbkowana raz w 2600 punktów powierzchni
+  i rzutowana w każdej klatce; światło na obrysie (cząstki brzegu jaśniejsze), rogi złote,
+  oczy żarzą się na czerwono. Ruch: lekki obrót w obie strony, oddech i co kilka sekund
+  pochylenie łba (czas sceny: przy „ogranicz ruch” stoi). Tylko w kadrze Przeglądu rynku
+  (strona główna ma od fali 3 własny kadr bez kozy). Bez płatnych generatorów obrazów.
 - **Ruch gór (decyzja asystenta, zgoda ogólna właściciela 10.12.2026):** grań faluje
   o 3 px z okresem kilku sekund (zdjęcie grani przez WebGL2 z przesunięciem pionowym, maska
   na górną część kadru; `lib/kino/fala.ts`), tylko na ekranach od 700 px; tło i cząstki tła

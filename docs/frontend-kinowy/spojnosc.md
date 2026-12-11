@@ -30,11 +30,13 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
 2. **Bez nowych metafor na siłę.** Nowe miejsce w świecie (własne tło, własny kształt
    z cząstek) tylko wtedy, gdy niesie dane z API (jak grań = zmiany 24 h, stożek = kwantyle).
    Pozostałe zakładki (Zapytaj rynek, Konto) stoją na przygaszonym tle Panoramy, same panele.
-   Jedna koza: złoty znak z `apps/web/public/logo.png` na szczycie grani (strona główna
-   i Przegląd rynku), składany z cząstek i ostry obraz 1:1 nad nimi; nigdzie indziej kóz
-   ani maskotek (decyzja właściciela 10.12.2026, zastępuje „bez kóz” z 07.12.2026).
-   Strona główna (`/`, miejsce `start`) stoi na tle Panoramy razem z Przeglądem rynku
-   (`/rynek`); dawne odnośniki `/?szukaj=…` i `/kino` prowadzą do `/rynek`.
+   Jedna koza na szczycie grani Przeglądu rynku: od fali 3 (11.12.2026) bryła kozy z cząstek
+   (`lib/kino/koza3d.ts`, obwódka światła, złote rogi, żarzące się oczy, łeb do szarży),
+   rysowana przez scenę na płótnie `.kino-koza`; nigdzie indziej kóz ani maskotek (decyzja
+   właściciela 10.12.2026, zastępuje „bez kóz” z 07.12.2026; logo zostaje w intro
+   i w nagłówku).
+   Strona główna (`/`, miejsce `start`) ma od fali 3 własny kadr (`kino/start.webp`, inny
+   niż Przegląd rynku, decyzja P13); dawne odnośniki `/?szukaj=…` i `/kino` prowadzą do `/rynek`.
 3. **Panele i karty.** Jeden temat = jeden panel z nagłówkiem `h2` (scena daje mu krój
    szeryfowy). Karta będąca całą treścią panelu nie ma ramki; karty wewnątrz panelu (lista
    dowodów, odpowiedzi, kafle) dostają ramkę karty wewnętrznej automatycznie. Długi tekst:
@@ -67,8 +69,8 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
    (`lib/kino/fala.ts`, WebGL2, tylko od 700 px szerokości), paralaksa tła i cząstek
    (do 18% wysokości okna), przejście zakładek „widok i tło rozsypują się w cząstki → wiatr
    składa je w znak zakładki docelowej → znak rozwiewa się w nowy widok” (ok. 2,5 s,
-   `lib/kino/przedmioty.ts`, `lib/kino/tlo.ts`, od fali 3 11.12.2026; bez wiru i mapy) i połysk kozy przesuwany czasem sceny (zmienna `--koza-blysk`, bez pętli
-   CSS). Przy „ogranicz ruch” i wyłączonych animacjach zostaje przenikanie i nieruchome
+   `lib/kino/przedmioty.ts`, `lib/kino/tlo.ts`, od fali 3 11.12.2026; bez wiru i mapy) i ruch kozy (obrót, oddech, szarża) liczony czasem sceny (płótno
+   `.kino-koza`, bez pętli CSS). Przy „ogranicz ruch” i wyłączonych animacjach zostaje przenikanie i nieruchome
    zdjęcie; bez WebGL scena jest statyczna.
 9. **Telefon.** 390 px bez przewijania w poziomie; szerokie tabele w przewijanym
    kontenerze; pasek zakładek przewija się do bieżącej zakładki.
