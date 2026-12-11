@@ -482,8 +482,7 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
   najmniej 2 tygodnie temu” (`docs/start-nowej-rozmowy.md`; Dependabot ma tylko 7 dni
   opóźnienia, więc jego daty nie wystarczą). Zrobione: ta-lib 0.8.3.post1 (#202, 05.12),
   ccxt 4.5.94 i filelock 4.3.0 (#237, 07.12; filelock 4.3.3 z 04.12 jeszcze nie), httpx
-  0.29.0 (#221), schemathesis 4.34.4 z jsonschema-rs 0.63.2 (wydane 27.11 i 26.11) w PR
-  `claude/E9-deps-1112` (11.12; zastępuje #214), a w `apps/web` #211, #213, #215, #217 i #220 (#212 vitest 5.1.2 zamknięty z „ignore this release”).
+  0.29.0 (#221), schemathesis 4.34.4 z jsonschema-rs 0.63.2 (wydane 27.11 i 26.11; #214, 11.12), a w `apps/web` #211, #213, #215, #217 i #220 (#212 vitest 5.1.2 zamknięty z „ignore this release”).
   Zostały: uvicorn 0.55.0 (#216) od 12.12; uv 0.13.13 (#222, #218; wydany 04.12) od 18.12,
   razem z wersją uv w `ml-report.yml` (`test_report_jobs_pin_uv_version`); obraz python
   (#210, #219, nowy digest bazowego obrazu: przed scaleniem sprawdzić datę). Żadne nie jest
