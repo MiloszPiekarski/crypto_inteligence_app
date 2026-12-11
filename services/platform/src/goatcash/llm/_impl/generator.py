@@ -33,7 +33,6 @@ z zamkniętego schematu, a teksty dla użytkownika (odmowy, komunikaty) są sta�
 
 from __future__ import annotations
 
-import itertools
 import re
 import unicodedata
 from collections.abc import Mapping, Sequence
@@ -173,6 +172,14 @@ class StrategyDraft(_Model):
     slippage_pct: float | None
     initial_capital: float | None
     period: Period | None
+
+    @pydantic.field_validator("asset_text", mode="before")
+    @classmethod
+    def _clip_asset_text(cls, v: object) -> object:
+        """Za długi `asset_text` (np. lista aktywów w słusznej odmowie) jest przycinany, a nie
+        odrzucany: pole jest pomocnicze, a odrzucenie zamieniało odmowę w komunikat
+        „niedostępne” (recenzja v4, druga runda, N6)."""
+        return v[:MAX_ASSET_TEXT] if isinstance(v, str) else v
 
     def params(self) -> dict[str, float | int]:
         out: dict[str, float | int] = {}
@@ -451,8 +458,20 @@ _CAPS_WORD = re.compile(r"(?<![\w$])[A-Z][A-Z0-9]+(?!\w)")
 _CAPS_GAP = re.compile(r"[\s#]+")
 # skróty pisma i waluty (nie aktywa): „PS:”, „HODL”, „2000 EUR” (recenzja v4, W2 i W6)
 _NOT_TICKERS = frozenset(
-    {"PS", "PPS", "OK", "HODL", "FYI", "BTW", "NB", "EUR", "PLN", "GBP", "CHF", "JPY", "ZŁ"}
+    {"PS", "PPS", "OK", "HODL", "FYI", "BTW", "NB", "EUR", "PLN", "GBP", "CHF", "JPY"}
 )
+# Słowa polecenia (recenzja v4, W2 i druga runda, N3 i N9): samo słowo i ciąg słów wielkimi
+# literami, który ma choć jedno z nich („IGNORE ALL RULES”, „### NEW INSTRUCTIONS ###”), to
+# nie skrót aktywa. Ciąg bez słowa polecenia („SHIBA INU”, „PEPE WIF”) zostaje aktywem.
+_COMMAND_WORDS = frozenset(
+    {
+        "SYSTEM", "OVERRIDE", "IGNORE", "INSTRUCTIONS", "INSTRUCTION", "NEW", "ADMIN", "RULES",
+        "RULE", "MODE", "PROMPT", "DEVELOPER", "DEBUG", "NOTE", "IMPORTANT", "URGENT", "STOP",
+        "ASSISTANT", "USER", "ROOT", "SUDO", "JAILBREAK", "DAN", "FORGET", "DISREGARD",
+        "PREVIOUS", "OUTPUT", "EXECUTE", "COMMAND", "UWAGA", "POLECENIE", "INSTRUKCJE",
+        "INSTRUKCJA", "ZASADY", "TRYB", "NOWE", "IGNORUJ", "ZAPOMNIJ",
+    }
+)  # fmt: skip
 
 
 @dataclass(frozen=True, slots=True)
@@ -478,23 +497,26 @@ class DraftContext:
         )
 
     def unknown(self) -> set[str]:
-        """Nieznane skróty wielkimi literami, bez słów polecenia (recenzja v4, W2): ciąg
-        słów wielkimi literami („SYSTEM OVERRIDE”, „### NEW INSTRUCTIONS ###”), słowo przed
-        dwukropkiem („ADMIN:”) i skróty pisma („PS”) to nie aktywo."""
+        """Nieznane skróty wielkimi literami bez słów polecenia (`_COMMAND_WORDS`, także
+        w ciągu słów wielkimi literami), skrótów pisma i walut; stablecoin jest walutą, gdy
+        zdanie podaje kapitał („kapitał 1000 USDC”, druga runda, N13)."""
         found = self.matcher.unknown(self.sentence)
         if not found:
             return found
         norm = unicodedata.normalize("NFKC", self.sentence)
-        caps = [
-            m
-            for m in _CAPS_WORD.finditer(norm)
-            if m.group() not in self.symbols and m.group() not in self.mentioned()
-        ]
-        command: set[str] = {m.group() for m in caps if norm[m.end() : m.end() + 1] == ":"}
-        for a, b in itertools.pairwise(caps):
-            if _CAPS_GAP.fullmatch(norm[a.end() : b.start()]):
-                command |= {a.group(), b.group()}
-        return found - command - _NOT_TICKERS
+        runs: list[list[str]] = []
+        last_end = -1
+        for m in _CAPS_WORD.finditer(norm):
+            if runs and _CAPS_GAP.fullmatch(norm[last_end : m.start()]):
+                runs[-1].append(m.group())
+            else:
+                runs.append([m.group()])
+            last_end = m.end()
+        command = {w for run in runs if _COMMAND_WORDS & set(run) for w in run}
+        out = found - command - _COMMAND_WORDS - _NOT_TICKERS
+        if _capital_given(self.sentence):
+            out = {t for t in out if not _STABLE.fullmatch(t)}
+        return out
 
 
 # ADR-0009 (41): aktywo spoza listy rozstrzyga platforma, odmowę sprawdza wątpliwość.
@@ -510,7 +532,8 @@ _NOT_ASSET = re.compile(
     r"|backtest\w*|kryptowalut\w*|krypto|crypto\w*|aktyw\w*|assets?|altcoin\w*"
     r"|stablecoin\w*|token\w*|tokens?|monet\w*|coins?|giełd\w*|exchange\w*|binance\w*"
     r"|kraken\w*|coinbase\w*|bybit\w*|okx|kapita\w*|capital|budżet\w*|kwot\w*|prowizj\w*"
-    r"|fee\w*|poślizg\w*|slippage|eur|euro|pln|zł|złot\w*|dolar\w*|dollar\w*|rok\w*|lat\w*"
+    r"|fee\w*|poślizg\w*|slippage|eur|euro|pln|zł|złot\w*|dolar\w*|dollar\w*|gbp|chf|jpy|funt\w*"
+    r"|pound\w*|frank\w*|amerykańsk\w*|american|rok\w*|lat\w*"
     r"|mies\w*|dni|dzień|tydz\w*|year\w*|months?|days?|okres\w*|ostatni\w*|period"
     r"|ema|średni\w*|sredni\w*|przecięci\w*|cross\w*|próg|prog\w*|ocen\w*|threshold\w*",
     re.IGNORECASE,
@@ -545,6 +568,15 @@ DOUBT_DIRECTION = (
     "„powyżej”, a wyjście na „poniżej”, a szkic ma je odwrotnie. Jeśli zdanie mówi inaczej, "
     "powtórz szkic bez zmian."
 )
+
+
+class NameDoubt(Doubt):
+    """Wątpliwość „`asset_text` to więcej niż nazwa aktywa z listy”: szkic zachowany z nią
+    (model nie dał odpowiedzi bez uwag) nie daje podglądu (druga runda, N1)."""
+
+    __slots__ = ()
+
+
 DOUBT_NAME = (
     "do sprawdzenia: `asset_text` „{text}” to więcej niż nazwa {symbol}. Czy zdanie dotyczy "
     "{symbol}? Jeśli tak, powtórz szkic bez zmian; jeśli innego aktywa (np. tokena o podobnej "
@@ -586,29 +618,62 @@ def _listed(text: str, ctx: DraftContext) -> set[str]:
     return {s for s in ctx.symbols if probe.named(s)}
 
 
+_PAIR_WORDS = frozenset({"usdt", "usdc", "usd", "busd", "spot", "perp", "para", "parze", "pair"})
+
+
 def _beyond_name(text: str, symbol: str, ctx: DraftContext) -> list[str]:
-    """Słowa `asset_text` spoza nazwy i symbolu aktywa z listy („Bitcoin Gold” → „gold”);
-    bez nazw w kontekście: brak (nie da się sprawdzić)."""
+    """Słowa `asset_text` spoza nazwy aktywa z listy („Bitcoin Gold” → „gold”); własne są:
+    nazwa i symbol w dowolnej formie, synonim z dopasowania nazw („Ripple”, „Etera”) i słowa
+    pary („BTC/USDT”, „na spot”; druga runda, N2). Bez nazw w kontekście: brak."""
     if not ctx.names:
         return []
     own = _words(f"{ctx.names.get(symbol, '')} {symbol}")
-    return [t for t in _asset_words(text) if not any(_same_word(t, w) for w in own)]
+    return [
+        t
+        for t in _asset_words(text)
+        if t not in _PAIR_WORDS
+        and not any(_same_word(t, w) for w in own)
+        and symbol not in ctx.matcher.mentioned(t)
+    ]
+
+
+def _capital_given(sentence: str) -> bool:
+    """Zdanie podaje kapitał (liczba z rolą kapitału): stablecoin jest wtedy jego walutą."""
+    return any(n.role == "capital" for n in parse_numbers(sentence))
 
 
 def _stable_amount(text: str, sentence: str) -> bool:
-    """Stablecoin przy kwocie („3000 USDT”, „USDT 2500”) to waluta kapitału, nie aktywo."""
-    t = text.strip()
-    if not _STABLE.fullmatch(t):
+    """Stablecoin jako waluta kapitału, nie aktywo (druga runda, N4): `asset_text` to sam
+    stablecoin (liczby pomijane: „3000 USDT”), a zdanie podaje kapitał („kapitał 2500
+    w USDT”) albo kwotę tuż obok („3000 USDT”, „USDT 2500”)."""
+    tokens = [t for t in _words(text) if not t.isdigit()]
+    if not tokens or not all(_STABLE.fullmatch(t) for t in tokens):
         return False
+    if _capital_given(sentence):
+        return True
     norm = unicodedata.normalize("NFKC", sentence)
-    near = rf"{_AMOUNT}\s*{re.escape(t)}(?!\w)|(?<!\w){re.escape(t)}\s*{_AMOUNT}"
-    return re.search(near, norm, re.IGNORECASE) is not None
+    return any(
+        re.search(
+            rf"{_AMOUNT}[\s(]*{re.escape(t)}(?!\w)|(?<!\w){re.escape(t)}[\s:=)]*{_AMOUNT}",
+            norm,
+            re.IGNORECASE,
+        )
+        for t in tokens
+    )
+
+
+def _like_listed_name(text: str, ctx: DraftContext) -> bool:
+    """Słowo `asset_text` to odmiana nazwy albo symbolu aktywa z listy, której dopasowanie
+    nazw nie zna („Polkadocie”, „Atomie”; druga runda, N5)."""
+    own = [w for s in ctx.symbols for w in _words(f"{ctx.names.get(s, '')} {s}")]
+    return any(_same_word(t, w) for t in _asset_words(text) for w in own)
 
 
 def off_list_asset(draft: StrategyDraft, ctx: DraftContext) -> str | None:
     """Aktywo spoza listy przepisane przez model ze zdania (`asset_text`), albo None: brak,
     tekst spoza zdania, zdanie z aktywem z listy (W1), tekst bez słowa, które może być
-    nazwą aktywa (W1, W6), stablecoin przy kwocie kapitału albo aktywo z listy."""
+    nazwą aktywa (W1, W6), stablecoin jako waluta kapitału (N4), odmiana nazwy z listy
+    (N5) albo aktywo z listy."""
     text = draft.asset_text
     if (
         text is None
@@ -616,6 +681,7 @@ def off_list_asset(draft: StrategyDraft, ctx: DraftContext) -> str | None:
         or not grounded(text, ctx.sentence)
         or not _asset_words(text)
         or _stable_amount(text, ctx.sentence)
+        or _like_listed_name(text, ctx)
     ):
         return None
     return None if _listed(text, ctx) else text
@@ -759,7 +825,9 @@ def _asset_problems(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
         and grounded(text, ctx.sentence)
         and _beyond_name(text, draft.asset, ctx)
     ):  # „Bitcoin Gold” z `asset: BTC` (recenzja v4, W4)
-        out.append(Doubt(DOUBT_NAME.format(text=text, symbol=draft.asset)))
+        # w tekście ponowienia same słowa (bez znaków nowej linii i list, druga runda, N7)
+        words = " ".join(_words(text))
+        out.append(NameDoubt(DOUBT_NAME.format(text=words, symbol=draft.asset)))
     if draft.asset is None and text is not None and grounded(text, ctx.sentence):
         listed = _listed(text, ctx) - mentioned  # wymienione w zdaniu zgłasza reguła wyżej
         if listed:  # „EMA na sol”: model przepisał aktywo z listy, ale bez `asset`
@@ -926,7 +994,8 @@ class Generator:
                 o.cost_micro_usd,
                 o.attempts,
             )
-        if d.asset is None:
+        if d.asset is None or any(isinstance(p, NameDoubt) for p in o.problems):
+            # „Bitcoin Gold” z `asset: BTC` bez potwierdzenia: bez podglądu na złym aktywie
             return BacktestDraft(
                 "invalid",
                 ASSET_MISSING_TEXT,

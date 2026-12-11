@@ -1026,5 +1026,8 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   i twarde naruszenie z heurystyki słów (kierunek progów, który dawał komunikat
   „niedostępne” dla poprawnych szkiców) → heurystyka czytająca słowa zdania daje
   wątpliwość, nie naruszenie; decyzja platformy (odmowa z jej rozstrzygnięcia) ma osobny
-  warunek „czy to w ogóle może być aktywo”; każda nowa kontrola dostaje test pokrycia na
-  wszystkich zbiorach z jawną listą wyjątków, a nie tylko przykłady autora.
+  warunek „czy to w ogóle może być aktywo”; nowa kontrola dostaje test na wszystkich
+  zbiorach (z jawną listą wyjątków), a nie tylko przykłady autora. Druga runda znalazła
+  ścieżkę z wątpliwością do podglądu na złym aktywie („Bitcoin Gold” → BTC) → odpowiedź
+  zachowana z wątpliwością nigdy nie może dać wyniku, którego zakazuje ta wątpliwość;
+  w dokumentacji piszemy liczby mutacji, nie „wszystkie zabite”.

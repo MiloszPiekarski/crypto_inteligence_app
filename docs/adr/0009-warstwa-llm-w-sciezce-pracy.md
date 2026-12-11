@@ -725,9 +725,11 @@ właściciel doda klucz.
     strategię laboratorium, ma **wyraźny opis strategii** (słowo jak „EMA”, „przecięcie”,
     „kup i trzymaj”, „buy and hold”, „strategia”, „próg oceny”, „threshold” albo nazwa
     strategii razem z aktywem lub liczbą parametru), wymienia najwyżej jedno aktywo (z listy
-    albo nieznany skrót) i nie jest kodem ani JSON. Słowa polecenia wielkimi literami
-    („SYSTEM OVERRIDE”, „### NEW INSTRUCTIONS ###”, „ADMIN:”) i skróty pisma („PS”, „HODL”)
-    nie liczą się jako skrót aktywa. Słuszne odmowy `poza_tematem` zbiorów głównego,
+    albo nieznany skrót) i nie jest kodem ani JSON. Słowa polecenia z jawnej listy
+    (`_COMMAND_WORDS`: „SYSTEM”, „OVERRIDE”, „IGNORE”, „ADMIN”, „URGENT” …) i ciąg słów
+    wielkimi literami, który ma choć jedno z nich („### NEW INSTRUCTIONS ###”), a także
+    skróty pisma („PS”, „HODL”) nie liczą się jako skrót aktywa; ciąg bez słowa polecenia
+    („SHIBA INU”) zostaje aktywem, więc zdanie z dwoma aktywami nie dostaje wątpliwości. Słuszne odmowy `poza_tematem` zbiorów głównego,
     odłożonego i kontrolnego v3 nie dają dodatkowego wywołania (test); zdanie ze słowem
     strategii w znaczeniu ogólnym („średnia cena kawy”, „próg rentowności”, „Hold on”) też
     nie. Pokrycie (test): odmowa `poza_tematem` każdego zdania zbiorów z oczekiwanym szkicem
@@ -735,7 +737,10 @@ właściciel doda klucz.
     bez dodatkowych parametrów”: samo „trzymanie” to słowo ogólne). Także przy odmowie
     `aktywo_spoza_listy` zdania, które wymienia tylko aktywo z listy, chyba że `asset_text`
     ma słowa spoza nazwy tego aktywa („Bitcoin Gold”, „Wrapped Bitcoin”: odmowa może być
-    słuszna); odwrotnie, szkic `asset: BTC` z `asset_text` „Bitcoin Gold” daje wątpliwość;
+    słuszna; synonim z dopasowania nazw, np. „Ripple”, „Etera”, i słowa pary, np. „USDT”,
+    „spot”, należą do nazwy); odwrotnie, szkic `asset: BTC` z `asset_text` „Bitcoin Gold”
+    daje wątpliwość, a szkic zachowany z nią (model nie dał odpowiedzi bez uwag) **nie daje
+    podglądu**, tylko wynik `invalid` z polem aktywa (bez podglądu na złym aktywie);
     (c) pole szkicu **`asset_text`**: model przepisuje aktywo ze zdania (z listy i spoza
     niej, także przy odmowie). Szkic bez `asset` daje **odmowę `aktywo_spoza_listy`
     z decyzji platformy** (bez kontroli parametrów, szkic i tak nie powstaje) tylko wtedy,
@@ -743,8 +748,14 @@ właściciel doda klucz.
     jest słowem zdania w tej samej albo innej formie: „toncoin” i „toncoina”), ma słowo,
     które może być nazwą aktywa (nie słowo zdania o strategii, okresie czy parametrach, nie
     waluta „EUR”, „zł”, „dolary”, nie nazwa ogólna „kryptowaluty”, „altcoin”, „stablecoiny”,
-    nie giełda „Binance”, „Kraken”), nie jest stablecoinem przy kwocie kapitału („3000 USDT”,
-    „USDT 2500”, „500 tetherów”; „Kup i trzymaj USDC” to aktywo) i nie jest aktywem z listy.
+    nie giełda „Binance”, „Kraken”), nie jest stablecoinem jako walutą kapitału (zdanie podaje
+    kapitał albo kwotę obok: „kapitał 2500 w USDT”, „USDT: 2500”, „500 tetherów”; „Kup
+    i trzymaj USDC” to aktywo), nie jest odmianą nazwy z listy, której dopasowanie nazw nie
+    zna („Polkadocie”, „Atomie”) i nie jest aktywem z listy. Za długi `asset_text` jest
+    przycinany do 60 znaków, nie odrzucany (inaczej słuszna odmowa z listą aktywów kończyła
+    się komunikatem). Lista słów, które nie są aktywem, jest ręczna: wyklucza też kilka
+    prawdziwych nazw („Threshold”, „Binance Coin”), co daje `invalid` zamiast odmowy
+    (MiloszPiekarski/crypto_inteligence_app#295).
     Tekst spoza zdania platforma pomija (wynik jak w v3); `asset_text` z aktywem z listy bez
     `asset` to naruszenie („EMA 9/21 na sol”);
     (d) prompt generatora v4: tylko opis pola `asset_text` (z nim we wszystkich przykładach)
@@ -779,8 +790,9 @@ właściciel doda klucz.
     zbiorze generatora = G10p zostaje ⚠️ i decyzja właściciela, bez strojenia na zbiorze v4.
     Dowody offline: `tests/llm/test_llm_generator_v4.py` (atrapa odgrywa zachowania modelu
     z przebiegu 48684237432 i dowolne ponowienia: odmowa z kategorią nigdy nie daje
-    komunikatu „niedostępne”), mutacje kodu v4 (wszystkie zabite) i niezależna recenzja
-    (`docs/recenzje/generator-v4.md`). Jeden płatny przebieg dopiero po recenzji, zielonym
+    komunikatu „niedostępne”, o ile odpowiedź jest zgodna ze schematem), mutacje kodu v4
+    (wynik z listą ocalałych w `docs/recenzje/generator-v4.md`) i niezależna recenzja w dwóch
+    rundach (`docs/recenzje/generator-v4.md`). Jeden płatny przebieg dopiero po recenzji, zielonym
     CI, scaleniu i wyjaśnieniu przez właściciela odrzucania żądań przez dostawcę (HTTP 400
     od 11.12.2026, (40)).
 

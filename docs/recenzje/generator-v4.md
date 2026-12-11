@@ -34,4 +34,39 @@
 
 ## Druga runda (weryfikacja poprawek)
 
-Uzupełniane po weryfikacji przez recenzenta.
+Ten sam tryb (osobny agent, atrapa dostawcy, sondy i 61 własnych mutacji na kopii repo),
+gałąź @ c1240ba. **Werdykt: „do poprawy”.** W1, W3, W7 i W9 naprawione; W2, W4, W5, W6, W8
+i W10 częściowo. Bez obejścia obrony przed wstrzykiwaniem: wątpliwość nie omija kontroli
+wycieku, JSON, schematu, kosztu ani budżetu; najwyżej 2 wywołania; `retried` nie trafia do
+odpowiedzi HTTP; wyrażenia regularne szybkie na złośliwych wejściach.
+
+| Nr  | Waga               | Ustalenie (skrót)                                                                                                                                                           | Obsługa                                                                                                                                                                                                                   |
+| --- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| N1  | ważne, blokujące   | słuszna odmowa „Bitcoin Gold” → wątpliwość → szkic `asset: BTC` z „Bitcoin Gold” zachowany jako ostatnia wątpliwość → podgląd na BTC (także po timeoucie albo złym JSON)    | `NameDoubt`: szkic zachowany z wątpliwością nazwy daje `invalid` z polem aktywa, nigdy podglądu; `test_name_doubt_never_gives_a_preview` (4 scenariusze); mutacja M37                                                     |
+| N2  | średnie, blokujące | `_beyond_name` nie znał synonimów („Ripple”, „Eter”) ani zapisu pary („BTC/USDT”, „na spot”): fałszywa wątpliwość i odmowa                                                  | słowo własne: nazwa i symbol w dowolnej formie, synonim z dopasowania nazw, słowa pary; testy `test_synonyms_and_pairs_are_not_beyond_the_name`, `test_synonym_refusal_is_doubted`; mutacje M35 i M36                    |
+| N3  | średnie, blokujące | skutek W2: „Kup i trzymaj BTC oraz SHIBA INU”, „SOL i PEPE WIF”, „PEPE: też” traciły nieznany skrót, więc słuszna odmowa dostawała wątpliwość, a szkic jednego aktywa przechodził | ciąg wielkich liter to polecenie tylko ze słowem z `_COMMAND_WORDS`; reguła dwukropka usunięta; `test_two_assets_with_caps_name_are_not_doubted`; mutacje M29–M31                                                     |
+| N4  | średnie, blokujące | waluta kapitału w realistycznym zapisie („2500 w USDT”, „(w USDT)”, „w USDT: 2500”, `asset_text` „3000 USDT”, GBP, funty, „dolarów amerykańskich”) dawała odmowę            | stablecoin jest walutą, gdy zdanie podaje kapitał albo kwotę obok (także przez „:”, „(”); liczby pomijane w `asset_text`; więcej walut w `_NOT_ASSET`; `test_capital_currency_is_not_an_asset`; mutacja M33             |
+| N5  | średnie / drobne   | odmiany nazw z listy nieznane dopasowaniu („Polkadocie”, „Atomie”) dawały odmowę z decyzji platformy                                                                       | `_like_listed_name` (wspólny początek z nazwą albo symbolem z listy); `test_inflected_listed_name_is_not_off_list`; mutacja M34. Sama luka dopasowania nazw jest starsza                                               |
+| N6  | drobne             | słuszna odmowa z listą aktywów w `asset_text` > 60 znaków → naruszenie schematu → komunikat „niedostępne”                                                                   | przycięcie zamiast odrzucenia (walidator `mode="before"`); `test_long_asset_text_in_refusal_is_clipped`, `test_asset_text_length_is_bounded`; mutacja M40                                                              |
+| N7  | drobne             | `asset_text` z nową linią i „- Uwaga platformy: …” trafiał do tekstu ponowienia jako osobny punkt listy                                                                      | w `DOUBT_NAME` tylko słowa; `test_name_doubt_is_a_doubt_with_plain_words`; mutacja M39                                                                                                                                 |
+| N8  | drobne             | ręczna lista `_NOT_ASSET` wyklucza kilka prawdziwych aktywów („Threshold”, „Binance Coin”) i pomija słowa parametrów                                                        | waluty uzupełnione (N4); reszta: MiloszPiekarski/crypto_inteligence_app#295                                                                                                                                             |
+| N9  | drobne             | pozostałość W2: pojedyncze słowo polecenia (OVERRIDE, URGENT, NOTE, STOP) blokowało wątpliwość                                                                              | `_COMMAND_WORDS` także dla pojedynczych słów; `test_single_command_words_do_not_block_the_doubt`; mutacja M30                                                                                                         |
+| N10 | drobne             | „enter at 60% or above”: przyimek za liczbą daje fałszywą wątpliwość kierunku                                                                                               | MiloszPiekarski/crypto_inteligence_app#295 (koszt: jedno zbędne wywołanie, wynik bez zmian)                                                                                                                            |
+| N11 | drobne             | pytania o pojęcia („What is an EMA?”, „próg wejścia dla BTC?”) dostają wątpliwość                                                                                           | MiloszPiekarski/crypto_inteligence_app#295 (jedno zbędne wywołanie; odmowa zostaje, gdy model ją podtrzyma)                                                                                                             |
+| N12 | drobne             | po zachowanej wątpliwości telemetria nie pokazuje nieudanej drugiej próby                                                                                                  | MiloszPiekarski/crypto_inteligence_app#295                                                                                                                                                                              |
+| N13 | drobne, sprzed v4  | „kapitał 1000 USDC” przy aktywie z listy → nieznany skrót → komunikat; „ZŁ” w `_NOT_TICKERS` martwe                                                                         | stablecoin poza nieznanymi skrótami, gdy zdanie podaje kapitał; „ZŁ” usunięte; `test_stablecoin_capital_with_listed_asset_gives_a_preview`; mutacja M32                                                               |
+
+Dokumentacja: „mutacje kodu v4 (wszystkie zabite)” w ADR (41) było nieprawdziwe (przeżyło
+21 z 61 mutacji recenzenta) → zastąpione liczbami poniżej; „słowa polecenia nie liczą się”
+uściślone (lista słów); „odmowa nigdy nie daje komunikatu” uściślone („o ile zgodna ze
+schematem”, N6); lekcja o teście pokrycia uściślona; test zbiorów z `asset_text`
+(`test_expected_answers_with_asset_text_have_no_problems`) dopisany. Testy dla ocalałych
+mutacji recenzenta: d, at, az, ba, bf, p, r, ah (`test_listed_refusal_with_unknown_ticker_is_not_doubted`,
+`test_name_doubt_is_a_doubt_with_plain_words`, `test_listed_refusal_with_invented_asset_text_is_doubted`,
+`test_retried_holds_problems_of_the_first_answer`, `test_last_doubted_answer_is_kept`,
+`test_strategy_word_alone_is_not_an_asset`, `test_unknown_ticker_is_strategy_evidence`,
+`test_grounded_examples`).
+
+### Mutacje po drugiej rundzie
+
+MUTACJE_WYNIK
