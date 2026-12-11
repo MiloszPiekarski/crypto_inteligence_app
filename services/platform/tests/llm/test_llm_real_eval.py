@@ -315,9 +315,15 @@ def test_report_shows_text_of_each_violation_and_reason_of_each_template(
     )
     gen = real_eval.run_generator(gw, 0)
     text, data, _ = real_eval.report(gen, [], 1.0, 1.0)
-    wrong = [d for d in data["roles"]["generator"]["details"] if "oczekiwany declined" in d]
+    details = data["roles"]["generator"]["details"]
+    retries = [d for d in details if " generator: druga próba (" in d]
+    wrong = [d for d in details if "oczekiwany declined" in d and d not in retries]
     assert wrong
     assert all('"type": "buy_and_hold"' in d and "«" in d for d in wrong), wrong
+    # druga próba z uwagami pierwszej odpowiedzi (recenzja generatora v4, W7)
+    assert retries
+    assert all("wynik " in d and "oczekiwany " in d and "«" in d for d in retries)
+    assert any(r.startswith("druga próba po uwadze") for r in data["roles"]["generator"]["reasons"])
     assert "Diagnostyka generator" in text
     assert "buy\\_and\\_hold" in text  # markdown podsumowania bez składni z tekstu modelu
 
