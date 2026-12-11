@@ -911,21 +911,38 @@ właściciel doda klucz.
     w dniach, tygodniach i miesiącach to nie świece 1 h) dało opublikowany podgląd EMA
     z szybką średnią 4. Przyczyna w kodzie (sprzed v4): `parse_numbers` dawało jednostkę tylko
     liczbie, za którą stoi („12 miesięcy”: okres), a 4 zostawało długością średniej bez
-    jednostki, więc szkic z `ema_fast: 4` przechodził kontrolę. Zmiana: pole
-    `SentenceNumber.long_unit` (tygodnie, miesiące, kwartały, lata tuż za liczbą) i
-    `_share_long_unit`: liczba z rolą EMA tuż przed następną (między nimi tylko łącznik „i”,
-    „oraz”, „lub”, „albo”, „/”, „-”, „and”, „or”), mniejsza od niej, przejmuje jej jednostkę;
-    szkic EMA z taką długością to naruszenie („długość średniej w tygodniach lub miesiącach,
-    nie w świecach 1 h”), a szkic bez niej ma naruszenie „liczba ze zdania bez parametru”,
-    więc każdy szkic EMA z takiego zdania kończy się bez podglądu. Bez przecinka jako
-    łącznika i z warunkiem „mniejsza” (szybka średnia jest pierwsza), bo okres testu za
-    średnimi („EMA 9 i 21, 3 miesiące”, „EMA 12/26 i 6 miesięcy”) nie jest ich jednostką.
-    Prompt bez zmian. Znane ograniczenie: wyliczenie trzech liczb z przecinkiem („EMA 4, 8
-    i 12 tygodni”) nie przenosi jednostki na 4 i 8. Dowody: `tests/llm/test_llm_generator_units.py`
-    (przykłady, odpowiedź z przebiegu odegrana przez atrapę dwa razy bez podglądu, przykłady
-    negatywne, test właściwości łącznika), mutacje w `docs/recenzje/generator-jednostka-sredniej.md`,
-    niezależna recenzja tamże. Kolejny płatny przebieg tylko po decyzji właściciela: po
-    przebiegu 48814822908 zostaje ok. 1,38 USD z limitu 10 USD, mniej niż limit przebiegu.
+    jednostki, więc szkic z `ema_fast: 4` przechodził kontrolę. Zmiana (po niezależnej
+    recenzji, która w pierwszej wersji znalazła fałszywe alarmy i pominięte formy):
+    1. `SentenceNumber.long_unit`: długa jednostka tuż za liczbą (`_LONG_UNIT`: tygodnie,
+       miesiące, kwartały, lata, także „50-tygodniowa”, „tyg.”, „m-cy”, „weeks”, „200W”).
+    2. Liczba z rolą EMA i długą jednostką zostaje długością średniej („EMA 50 tygodni”,
+       „Średnia 4 miesiące”), chyba że przed nią stoi słowo okresu testu (`_LONG_PERIOD_BEFORE`:
+       „przez”, „ostatnie”, „na”, „w ciągu”, „okres”, „test”, „over” itd.) albo w członie jest
+       już pełna para EMA („EMA 9 i 21 i 24 miesiące”); wtedy to okres testu.
+    3. `_share_long_unit`: liczba z rolą EMA albo bez roli, tuż przed liczbą z długą jednostką
+       (między nimi tylko łącznik `_LIST_JOIN`: „i”, „oraz”, „lub”, „albo”, „/”, „-”, „,”,
+       „&”, „x”, „vs”, „do”, „and”, „or”, „to”), mniejsza od niej, ale poniżej roku, i niebędąca
+       drugą liczbą pary złączonej łącznikiem, przejmuje jej jednostkę i rolę EMA. Para
+       („EMA 9/21 i 24 miesiące”, „EMA 2 i 3, 6 miesięcy”) to średnie w świecach 1 h, a liczba
+       z jednostką to okres testu; dzięki temu jednostka nie „przechodzi łańcuchem” przez
+       całe wyliczenie.
+    4. Szkic EMA z długością średniej w długiej jednostce to naruszenie („długość średniej
+       w tygodniach, miesiącach, kwartałach lub latach, nie w świecach 1 h”), a szkic bez niej
+       ma naruszenie „liczba ze zdania bez parametru”, więc każdy szkic EMA z takiego zdania
+       kończy się bez podglądu.
+
+    Prompt bez zmian. Znane ograniczenia (kod ich nie rozstrzyga, więc model musi odmówić
+    sam, jak przed zmianą): trzy liczby przed jednostką („EMA 4 i 8 i 12 tygodni”: 4 i 8 kod
+    czyta jako parę średnich w świecach 1 h, a 12 tygodni jako okres testu), kolejność odwrotna („12 i 4 miesiące”) i jednostka jako
+    przymiotnik bez liczby („Tygodniowe EMA 20 i 50”, „na świecach tygodniowych”). Porównanie
+    `parse_numbers` z `main` na wszystkich 142 zdaniach ewaluacji: zmieniają się tylko dwa
+    zdania z oczekiwaną odmową („EMA 10 i 30 tygodni na Ethereum”, „Średnie 4 i 12 miesięcy na
+    Bitcoinie”). Dowody: `tests/llm/test_llm_generator_units.py` (przykłady dodatnie
+    i ujemne, w tym wszystkie z recenzji, odpowiedź z przebiegu odegrana przez atrapę dwa razy
+    bez podglądu, test właściwości łącznika), mutacje i niezależna recenzja
+    w `docs/recenzje/generator-jednostka-sredniej.md`. Kolejny płatny przebieg tylko po decyzji
+    właściciela: po przebiegu 48814822908 zostaje ok. 1,38 USD z limitu 10 USD, mniej niż
+    limit przebiegu.
 
 ## Rozważane alternatywy
 

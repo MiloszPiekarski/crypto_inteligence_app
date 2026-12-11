@@ -15,8 +15,10 @@ CI i `deploy-staging` na `main` zielone. Jeden płatny przebieg `llm-eval` 48814
 główny 97,5%, odłożony 19/20, ale wynik BŁĄD: `chat_v2` 90,4% < 95% (rozrzut modelu przy tym
 samym kodzie czatu, który na `0ce6e41` dał 96,2%) i **1 naruszenie w opublikowanym szkicu
 generatora** („Średnie 4 i 12 miesięcy na Bitcoinie” → podgląd EMA 4). Przyczyna w kodzie
-sprzed v4; poprawka ADR-0009 (44) na gałęzi `claude/E10-generator-jednostka-sredniej`
-(testy, mutacje, niezależna recenzja, PR). G10p na `main` ⚠️ (`docs/gates/G10p.md`).
+sprzed v4; poprawka ADR-0009 (44) w PR #304 (`claude/E10-generator-jednostka-sredniej`):
+długa jednostka za liczbą i wspólna dla wyliczenia średnich, reguła pary chroniąca okres
+testu; niezależna recenzja w dwóch rundach i mutacje (`docs/recenzje/generator-jednostka-sredniej.md`).
+G10p na `main` ⚠️ (`docs/gates/G10p.md`), bez nowego płatnego przebiegu.
 **Koszt LLM: `llm-eval` łącznie 7,4257 USD (13 przebiegów), ze stagingiem najwyżej ok.
 8,62 USD z 10 USD; zostaje ok. 1,38 USD, mniej niż limit przebiegu (1,5 USD), więc kolejny
 przebieg tylko po decyzji właściciela.** Otwarte zgłoszenia: #293, #295.
