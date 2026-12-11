@@ -163,6 +163,40 @@ test("ładowanie aktywa przy wolnym API: szkielet po kliknięciu widocznego odno
   await expect(page.getByRole("heading", { level: 1 })).toContainText("BTC", { timeout: 15_000 });
 });
 
+test("zmiana interwału przy wolnym API: od razu widać, że widok się wczytuje", async ({ page }) => {
+  // Uwaga właściciela 11.12.2026: po kliknięciu interwału (i źródła w Trafności modeli) nic
+  // nie pokazywało, że coś się dzieje, bo przejście w tej samej zakładce zostawia stary widok
+  // do odpowiedzi serwera. Teraz scena pokazuje pasek z napisem „Wczytywanie…”, a kliknięty
+  // odnośnik ma `aria-busy`; po odpowiedzi oba znikają.
+  await scenariusz("dane");
+  await page.goto(`/aktywa/${BTC}`);
+  await expect(page.getByTestId("cena-aktywa")).toBeVisible();
+  const status = page.getByTestId("ladowanie-widoku");
+  await expect(status).toHaveAttribute("data-aktywne", "0");
+  await scenariusz("wolno");
+  const interwal = page.getByRole("link", { name: "4h", exact: true });
+  await interwal.click();
+  await expect(status).toHaveAttribute("data-aktywne", "1", { timeout: 1_000 });
+  await expect(status).toContainText("Wczytywanie…");
+  await expect(interwal).toHaveAttribute("aria-busy", "true");
+  await scenariusz("dane");
+  await expect(page).toHaveURL(/interwal=4h$/, { timeout: 15_000 });
+  await expect(status).toHaveAttribute("data-aktywne", "0", { timeout: 15_000 });
+  await expect(interwal).not.toHaveAttribute("aria-busy", "true");
+  await expect(interwal).toHaveAttribute("aria-current", "true");
+
+  // to samo w Trafności modeli: zmiana źródła wyników
+  await page.goto("/metody");
+  const zrodla = page.locator('a[href*="zrodlo="]');
+  await expect(zrodla.first()).toBeVisible();
+  const inne = page.locator('a[href*="zrodlo="]:not([aria-current="true"])').first();
+  await scenariusz("wolno");
+  await inne.click();
+  await expect(status).toHaveAttribute("data-aktywne", "1", { timeout: 1_000 });
+  await scenariusz("dane");
+  await expect(status).toHaveAttribute("data-aktywne", "0", { timeout: 15_000 });
+});
+
 test("nieistniejące aktywo i zły adres: strona 404 z banerem", async ({ page }) => {
   await scenariusz("dane");
   for (const adres of [

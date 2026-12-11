@@ -10,7 +10,7 @@ import {
 } from "@/components/KartaAgenta";
 import { KartaOceny } from "@/components/KartaOceny";
 import { KomunikatOstrzegawczy } from "@/components/KomunikatOstrzegawczy";
-import { LinaAgentow, poziomyPodpisow, zakresLiny } from "@/components/LinaAgentow";
+import { LinaAgentow, zakresLiny } from "@/components/LinaAgentow";
 import { PasekRyzyka } from "@/components/PasekRyzyka";
 import { StanBledu, StanBrakDanych, StanLadowania, StanPusty } from "@/components/Stany";
 import { COINGECKO, Stopka, ZRODLA_DANYCH } from "@/components/Stopka";
@@ -479,16 +479,13 @@ describe("lina agentów i wyścig", () => {
     expect(zakresLiny([0.8])).toBe(0.3);
     expect(zakresLiny([0, 1])).toBe(0.5);
     expect(zakresLiny([])).toBe(0.1);
-    // podpisy bliżej niż 18% osi idą na kolejne poziomy, dalsze wracają na najniższy wolny
-    expect(poziomyPodpisow([10, 12, 20, 40, 41, 90])).toEqual([0, 1, 2, 0, 1, 0]);
-    expect(poziomyPodpisow([50, 50, 50], 18, 2)).toEqual([0, 1, 0]);
   });
   it("lista dla czytnika z etykietami; agent bez kierunku i dowód nieaktywny poza osią", () => {
     const dowody = DOWODY.map((d) =>
       d.agent.name === "trend" ? { ...d, status: "expired" as const } : d,
     );
     render(<LinaAgentow dowody={dowody} ocena={OCENA} />);
-    // legenda: numer znacznika (ukryty przed czytnikiem) + nazwa i szansa
+    // wiersz na model: nazwa, dla czytnika „: szansa wzrostu”, liczba
     const pozycje = screen
       .getAllByRole("listitem")
       .map((li) => li.textContent?.replace(/^[0-9◆]+/, ""));
