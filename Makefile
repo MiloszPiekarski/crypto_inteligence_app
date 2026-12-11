@@ -302,7 +302,7 @@ llm-validator-test: ## [C] walidator liczb, nazw aktywów i zakazanych sformuło
 llm-narrator-eval-test: ## [C] Narrator i Adwokat na ≥ 200 ocenach (nagrane odpowiedzi; G10p, F-18)
 	uv run pytest --no-cov services/platform/tests/llm/test_llm_narrator_eval.py services/platform/tests/llm/test_llm_job.py services/platform/tests/api/test_api_narrative.py
 
-llm-chat-eval-test: ## [D] czat na ≥ 100 pytaniach i 60 prawdziwych (nagrane odpowiedzi), walidacja zdaniami, POST /v1/chat (G10p, F-41, ADR-0009 (39))
+llm-chat-eval-test: ## [D] czat na ≥ 100 pytaniach i 60 prawdziwych (nagrane odpowiedzi), walidacja zdaniami, POST /v1/chat (G10p, F-41, ADR-0009 (40))
 	uv run pytest --no-cov services/platform/tests/llm/test_llm_chat_eval.py services/platform/tests/llm/test_llm_chat_v2.py services/platform/tests/llm/test_llm_chat_prune.py services/platform/tests/llm/test_llm_price_history.py services/platform/tests/api/test_api_chat.py
 
 llm-generator-eval-test: ## [E] generator na ≥ 50 zdaniach (nagrane odpowiedzi), JSON E11, POST /v1/strategy-drafts (G10p, F-42)
