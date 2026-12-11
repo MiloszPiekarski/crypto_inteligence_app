@@ -338,3 +338,29 @@ ogólna właściciela 04.12.2026; do zmiany przez właściciela):
   i na zakładce bez nawigacji: oba przypadki czerwone).
 - Logowanie z `/kino/konto` wraca na `/konto` (akcje serwera z `main` mają stały adres
   powrotu); po zamianie adresy są te same, do tego czasu to znana różnica.
+
+## Poprawki interfejsu po przeglądzie właściciela (10.12.2026)
+
+- **Koza z logo na szczycie (decyzja właściciela 10.12.2026; zastępuje „bez kóz”
+  z 07.12.2026 w `spojnosc.md`, zasada 2):** jedna złota koza z `public/logo.png` stoi na
+  szczycie grani na stronie głównej i w Przeglądzie rynku. Składa się z cząstek silnika
+  (`koza` z `lib/kino/uklad.ts`, ten sam kształt co intro) i nad nimi ma ostry obraz logo
+  1:1 (ostry na ekranach 2x) z jasnym obrysem i przesuwanym połyskiem. Nigdzie indziej kóz
+  ani maskotek.
+- **Ruch gór (decyzja asystenta, zgoda ogólna właściciela 10.12.2026):** grań faluje
+  o 3 px z okresem kilku sekund (zdjęcie grani przez WebGL2 z przesunięciem pionowym, maska
+  na górną część kadru; `lib/kino/fala.ts`), tylko na ekranach od 700 px; tło i cząstki tła
+  mają paralaksę przy przewijaniu (współczynnik 0,15, najwyżej 18% wysokości okna) i lekkie
+  przesunięcie za myszą.
+- **Przejście między zakładkami (ok. 1,55 s):** odlot = oddalenie i przechylenie kamery do
+  widoku mapy (do 52°), czekanie = wir cząstek, przylot = zbliżenie i wyprostowanie do
+  nowego miejsca. „Ogranicz ruch” i wyłączone animacje: przenikanie bez lotu; bez WebGL
+  scena statyczna; treść dla czytnika ekranu od razu, fokus na `h1`, kliknięcia nie są
+  blokowane.
+- **Strona główna `/`:** hasło, dwa przyciski (Przegląd rynku, Zapytaj rynek), pasek danych
+  na żywo z `/v1/overview`, „Jak to działa” w 4 krokach, karty funkcji, „Uczciwie”, pytania
+  i odpowiedzi, stopka. Przegląd rynku przeniesiony pod `/rynek`.
+- **Teksty bez metafor sceny:** nazwy miejsc (Panorama grani, Obserwatorium, Stół reliefowy,
+  Stacja kalibracji) zostają tylko jako identyfikatory w kodzie i w tym pliku; użytkownik
+  widzi zakładki Strona główna, Przegląd rynku, Aktywo, Laboratorium strategii, Trafność
+  modeli, Zapytaj rynek, Moje konto (`spojnosc.md`, zasada 12).

@@ -12,6 +12,8 @@ import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import {
   bezRozliczen,
   blokZrodla,
+  odpowiedzBriera,
+  odpowiedzKalibracji,
   podsumowanieMetod,
   wierszeMetod,
   ZRODLA,
@@ -22,10 +24,12 @@ import { zakresToru } from "@/lib/przewaga";
 import { strefaZadania } from "@/lib/strefa-serwer";
 import type { AgentMetrics } from "@/lib/typy";
 
-// Stacja kalibracji = Metody i wiarygodność w kinowym frontendzie (wizja „Grań”,
-// docs/frontend-kinowy/wizja.md). Te same zapytania do API, tabele, wykresy i stany co
-// app/metody/page.tsx; zamiast wyścigu kóz przyrząd z odczytami z cząstek (PrzyrzadStacji).
-export const metadata: Metadata = { title: "Metody i wiarygodność" };
+// Trafność modeli (dawniej „Metody i wiarygodność”; wewnętrzna nazwa miejsca sceny: „stacja”).
+// Poprawki interfejsu 10.12.2026, pkt 9: trzy zdania na górze, każdy wykres zatytułowany
+// pytaniem z odpowiedzią pod spodem, wersje i opisy techniczne w „Szczegółach dla
+// zaawansowanych”, tabela stanów rynku z objaśnieniem kolumn. Odpowiedzi liczone wprost
+// z metryk API (`lib/metody.ts`, `odpowiedzKalibracji`, `odpowiedzBriera`).
+export const metadata: Metadata = { title: "Trafność modeli" };
 
 type Props = { searchParams: Promise<{ zrodlo?: string | string[]; agent?: string | string[] }> };
 
@@ -49,8 +53,8 @@ function Wzgledem({ brier, odniesienie }: { brier: number | null; odniesienie: n
 function Naglowek({ children }: { children?: React.ReactNode }) {
   return (
     <header className="kino-tytul">
-      <p className="kino-kicker">Stacja kalibracji · Metody i wiarygodność</p>
-      <h1 className="kino-h1">Metody i wiarygodność</h1>
+      <p className="kino-kicker">Jak często modele mają rację</p>
+      <h1 className="kino-h1">Trafność modeli</h1>
       {children}
     </header>
   );
@@ -102,14 +106,15 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
       <Naglowek>
         {bezRozliczen(wiersze) ? null : (
           <p className="kino-lead" data-testid="zdanie-odpowiedz">
-            Agenci z wynikiem Briera lepszym niż prosta częstość z historii: {p.lepsi} z{" "}
-            {p.oceniani} (horyzont 24 h, {ZRODLA[zrodlo]}). Pokazujemy to także wtedy, gdy przewagi
-            nie ma.
+            Każdą prognozę na 24 h sprawdzamy potem z tym, co naprawdę stało się z ceną. Lepiej niż
+            zwykłe zgadywanie przewidywało kierunek {p.lepsi} z {p.oceniani} modeli (źródło:{" "}
+            {ZRODLA[zrodlo]}). Pokazujemy to także wtedy, gdy przewagi nie ma, bo na 24 h jest ona
+            zwykle mała.
           </p>
         )}
       </Naglowek>
       <fieldset className="rzad grupa kino-zrodlo">
-        <legend className="drugorzedny">Źródło metryk</legend>
+        <legend className="drugorzedny">Na czym sprawdzamy</legend>
         {(Object.keys(ZRODLA) as Zrodlo[]).map((z) => (
           <Link
             key={z}
@@ -154,8 +159,22 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
             aria-labelledby="porownanie-tytul"
           >
             <h2 id="porownanie-tytul" className="kino-h3">
-              Porównanie agentów
+              Jak wypadają poszczególne modele?
             </h2>
+            <ul className="lista drugorzedny" data-testid="objasnienie-kolumn">
+              <li>
+                Brier: średni błąd podawanej szansy wzrostu. Niżej znaczy lepiej; 0,25 to poziom
+                rzutu monetą.
+              </li>
+              <li>
+                Pokrycie przedziału 90%: jak często cena trafiała w zakres „9 na 10”. Dobry model ma
+                tu blisko 90%.
+              </li>
+              <li>
+                „Względem…”: czy model ma niższy błąd niż proste zgadywanie (stałe 50% albo częstość
+                wzrostów z historii).
+              </li>
+            </ul>
             <table data-testid="tabela-metod">
               <thead>
                 <tr>
@@ -188,7 +207,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
                     </th>
                     {w.blok === null ? (
                       <td colSpan={7} className="drugorzedny">
-                        za mało rozliczonych prognoz ({w.n}/{w.minimum})
+                        za mało sprawdzonych prognoz ({w.n} z {w.minimum})
                       </td>
                     ) : (
                       <>
@@ -226,11 +245,14 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
                 ))}
               </tbody>
             </table>
-            <p className="drugorzedny">
-              Brier i log-loss: niżej = lepiej. ECE powyżej 0,05 oznacza agenta jako
-              eksperymentalnego. Pokrycie 90%: jak często wynik mieścił się w przedziale q05–q95
-              (cel: 90%).
-            </p>
+            <details className="szczegoly-zaawansowane">
+              <summary>Szczegóły dla zaawansowanych</summary>
+              <p className="drugorzedny">
+                Brier i log-loss: niżej = lepiej. ECE (błąd kalibracji) powyżej 0,05 oznacza agenta
+                jako eksperymentalnego. Pokrycie 90%: jak często wynik mieścił się w przedziale
+                q05–q95 (cel: 90%).
+              </p>
+            </details>
           </section>
           <div className="kino-metody-wykresy">
             <section
@@ -239,8 +261,13 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
               aria-labelledby="kalibracja-tytul"
             >
               <h2 id="kalibracja-tytul" className="kino-h3">
-                Kalibracja
+                Czy podawane szanse się sprawdzają?
               </h2>
+              {blok && wybrany ? (
+                <p data-testid="odpowiedz-kalibracji">
+                  {odpowiedzKalibracji(agent(wybrany.nazwa), blok.ece)}
+                </p>
+              ) : null}
               <fieldset className="rzad grupa" data-testid="wybor-agenta">
                 <legend className="tylko-czytnik">Agent na wykresach</legend>
                 {zKierunkiem.map((w) => (
@@ -262,12 +289,14 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
               )}
               {blok && blok.by_regime.length > 0 ? (
                 <table data-testid="tabela-rezimow">
-                  <caption className="tylko-czytnik">
-                    Wynik agenta {wybrany ? agent(wybrany.nazwa) : ""} w poszczególnych reżimach
+                  <caption>
+                    Jak wypada model {wybrany ? agent(wybrany.nazwa) : ""} w różnych stanach rynku.
+                    Prognoz: ile ich było. Brier: średni błąd szansy (niżej lepiej). ECE: średni
+                    rozjazd między podaną szansą a tym, jak często cena rosła (niżej lepiej).
                   </caption>
                   <thead>
                     <tr>
-                      <th scope="col">Reżim rynku</th>
+                      <th scope="col">Stan rynku</th>
                       <th scope="col" className="do-prawej">
                         Prognoz
                       </th>
@@ -300,11 +329,16 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
               aria-labelledby="brier-tytul"
             >
               <h2 id="brier-tytul" className="kino-h3">
-                Brier w czasie{wybrany ? `: ${agent(wybrany.nazwa)}` : ""}
+                {wybrany
+                  ? `Czy model „${agent(wybrany.nazwa)}” jest lepszy niż zgadywanie dzień po dniu?`
+                  : "Czy model jest lepszy niż zgadywanie dzień po dniu?"}
               </h2>
+              {pelne && pelne.brier_by_day.length >= 2 ? (
+                <p data-testid="odpowiedz-briera">{odpowiedzBriera(pelne.brier_by_day)}</p>
+              ) : null}
               <p className="drugorzedny">
-                Prognozy rozliczone na żywo, dzień po dniu (zawsze z Ledgera, niezależnie od
-                wybranego źródła metryk).
+                Tylko prognozy sprawdzone na żywo, dzień po dniu (bez względu na wybór wyżej). Niżej
+                znaczy lepiej.
               </p>
               {pelne && pelne.brier_by_day.length >= 2 ? (
                 <WykresBriera punkty={pelne.brier_by_day} />
@@ -320,7 +354,7 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
       )}
       <section className="kino-panel stos" data-kino-panel aria-labelledby="metody-tytul">
         <h2 id="metody-tytul" className="kino-h3">
-          Jak liczymy oceny
+          Jak działają modele
         </h2>
         <div className="akapity">
           {agenci.data.map((a) => (
@@ -329,32 +363,31 @@ export default async function StacjaKalibracji({ searchParams }: Props) {
               <p>{AGENCI[a.name]?.krotko ?? "metoda opisana niżej"}.</p>
               {/* opis z API jest techniczny (cechy, pliki konfiguracji): na żądanie, nie
                   w pierwszym czytaniu (audyt E12b, nr 19) */}
-              <details>
-                <summary className="przycisk przycisk--maly">Opis techniczny</summary>
+              <details className="szczegoly-zaawansowane">
+                <summary>Szczegóły dla zaawansowanych</summary>
                 <p>{a.description}</p>
+                <p className="drugorzedny mono">
+                  wersja {a.version}
+                  {a.model_version ? ` · model ${a.model_version}` : ""}
+                </p>
               </details>
-              <p className="drugorzedny mono">
-                wersja {a.version}
-                {a.model_version ? ` · model ${a.model_version}` : ""}
-              </p>
             </div>
           ))}
         </div>
         <h3>Zasady</h3>
         <ul className="lista">
           <li>
-            Bez zaglądania w przyszłość: każda ocena używa tylko danych znanych w chwili oceny
-            (zasada „point-in-time”).
+            Bez zaglądania w przyszłość: każda ocena używa tylko danych znanych w chwili oceny.
           </li>
           <li>
-            Każda prognoza jest zapisywana i po 24 h rozliczana z rzeczywistym wynikiem (rejestr
-            prognoz, Forecast Ledger); stąd metryki „na żywo”.
+            Każda prognoza jest zapisywana i po 24 h sprawdzana z tym, co stało się z ceną; stąd
+            wyniki „na żywo”.
           </li>
           <li>
             Wyniki pokazujemy uczciwie, także gdy agent nie ma przewagi nad prostym punktem
             odniesienia.
           </li>
-          <li>Ocena łączna powstaje z agentów, którzy w teście historycznym poprawiają wynik.</li>
+          <li>Ocena łączna powstaje z modeli, które w teście na historii poprawiają wynik.</li>
         </ul>
       </section>
       <MiejsceSceny miejsce="stacja" dane={dane} przebudowa="lot" />

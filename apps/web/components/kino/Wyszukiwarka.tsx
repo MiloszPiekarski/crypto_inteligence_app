@@ -13,7 +13,7 @@ function liczbaPodpowiedzi(n: number): string {
 /** Wyszukiwarka w nagłówku sceny (prośba właściciela 08.12.2026): przy pisaniu lista
  * pasujących aktywów (symbol i nazwa), wybór myszą albo strzałkami i Enter prowadzi od
  * razu na stronę aktywa przez scenę. Wysłanie formularza bez wybranej podpowiedzi działa
- * jak dotąd: filtruje tabelę Panoramy (`/?szukaj=`), także bez JS. Wzorzec ARIA
+ * jak dotąd: filtruje tabelę Przeglądu rynku (`/rynek?szukaj=`), także bez JS. Wzorzec ARIA
  * „combobox z listą” (WAI-ARIA APG): fokus zostaje w polu, aktywna podpowiedź przez
  * `aria-activedescendant`. */
 export function Wyszukiwarka({
@@ -59,7 +59,7 @@ export function Wyszukiwarka({
 
   return (
     <search className="kino-szukaj">
-      <Form action="/" scroll={false} onSubmit={zamknij}>
+      <Form action="/rynek" scroll={false} onSubmit={zamknij}>
         <label htmlFor="kino-szukaj" className="tylko-czytnik">
           Szukaj aktywa
         </label>

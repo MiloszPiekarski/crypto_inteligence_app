@@ -1,25 +1,64 @@
 "use client";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { type StanTestu, uruchomTest } from "@/app/laboratorium/actions";
 import { StanLadowania, StanPusty } from "@/components/Stany";
 import { useStrefa } from "@/components/Strefa";
 import { WynikiTestu } from "@/components/WynikiTestu";
-import type { BledyPol, Pola } from "@/lib/laboratorium";
+import { type BledyPol, POCZATEK_DANYCH, type Pola } from "@/lib/laboratorium";
 import type { Asset } from "@/lib/typy";
 
+// Jedno zdanie na strategię prostym językiem (poprawki interfejsu 10.12.2026, pkt 8)
 const STRATEGIE: { id: string; nazwa: string; opis: string }[] = [
-  { id: "buy_and_hold", nazwa: "Kup i trzymaj", opis: "cały kapitał w aktywie przez cały okres" },
+  {
+    id: "buy_and_hold",
+    nazwa: "Kup i trzymaj",
+    opis: "cały kapitał w aktywie od początku do końca okresu; punkt odniesienia dla innych",
+  },
   {
     id: "ema_cross",
     nazwa: "Przecięcie EMA",
-    opis: "na rynku, gdy szybka średnia jest nad wolną",
+    opis: "kapitał w aktywie, gdy średnia cena z krótszego okresu jest nad średnią z dłuższego; poza nim, gdy pod nią spada",
   },
   {
     id: "assessment_threshold",
     nazwa: "Sygnał oceny łącznej",
-    opis: "na rynku, gdy szansa wzrostu z oceny przekracza próg",
+    opis: "kapitał w aktywie, gdy nasza ocena daje szansę wzrostu powyżej progu; poza nim, gdy szansa spada poniżej drugiego progu",
   },
 ];
+
+/** Przykłady jednym kliknięciem: wypełniają formularz i od razu uruchamiają test. */
+const PRZYKLADY: {
+  nazwa: string;
+  symbol: string;
+  dni: number;
+  zmiany: Partial<Pola>;
+}[] = [
+  {
+    nazwa: "Kup i trzymaj: BTC, ostatni rok",
+    symbol: "BTC",
+    dni: 365,
+    zmiany: { strategia: "buy_and_hold" },
+  },
+  {
+    nazwa: "Średnie 20 i 50 godzin na ETH, 2 lata",
+    symbol: "ETH",
+    dni: 730,
+    zmiany: { strategia: "ema_cross", emaSzybka: "20", emaWolna: "50", sl: "", tp: "" },
+  },
+  {
+    nazwa: "Średnie 12 i 26 godzin na SOL z ochroną strat 5%",
+    symbol: "SOL",
+    dni: 365,
+    zmiany: { strategia: "ema_cross", emaSzybka: "12", emaWolna: "26", sl: "5", tp: "10" },
+  },
+];
+
+function dzienWstecz(dzien: string, dni: number): string {
+  const d = new Date(`${dzien}T00:00:00Z`);
+  const od = new Date(d.getTime() - dni * 86_400_000).toISOString().slice(0, 10);
+  if (od < POCZATEK_DANYCH) return POCZATEK_DANYCH;
+  return od;
+}
 
 function Pole({
   nazwa,
@@ -73,6 +112,18 @@ export function FormularzStrategii({
   // (niestabilny test w CI #203, lekcja E12b).
   const [gotowy, setGotowy] = useState(false);
   useEffect(() => setGotowy(true), []);
+  // przykład: najpierw nowe pola w formularzu, potem wysłanie (po narysowaniu nowych wartości)
+  const formularz = useRef<HTMLFormElement>(null);
+  const [doWyslania, setDoWyslania] = useState(false);
+  useEffect(() => {
+    if (!doWyslania) return;
+    setDoWyslania(false);
+    formularz.current?.requestSubmit();
+  }, [doWyslania]);
+  const przyklady = PRZYKLADY.flatMap((p) => {
+    const a = aktywa.find((x) => x.symbol === p.symbol);
+    return a ? [{ ...p, id: a.id }] : [];
+  });
   const bledy = stan.rodzaj === "bledy" ? stan.bledy : {};
   const ustaw =
     (nazwa: keyof Pola) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -94,7 +145,34 @@ export function FormularzStrategii({
 
   return (
     <div className="siatka">
+      {przyklady.length > 0 ? (
+        <div className="kol-12 stos-maly" data-testid="przyklady-strategii">
+          <p>Przykłady na start (test rusza od razu po kliknięciu):</p>
+          <div className="przyklady">
+            {przyklady.map((p) => (
+              <button
+                key={p.nazwa}
+                type="button"
+                className="przycisk"
+                disabled={trwa || !gotowy}
+                onClick={() => {
+                  setPola((s) => ({
+                    ...s,
+                    ...p.zmiany,
+                    aktywo: p.id,
+                    od: dzienWstecz(s.do, p.dni),
+                  }));
+                  setDoWyslania(true);
+                }}
+              >
+                {p.nazwa}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <form
+        ref={formularz}
         action={akcja}
         className="formularz kol-4"
         noValidate

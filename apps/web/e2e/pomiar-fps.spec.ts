@@ -50,7 +50,7 @@ function opis(nazwa: string, w: Wynik): string {
 
 test("płynność sceny: spoczynek Panoramy i przelot do Laboratorium", async ({ page }) => {
   await scenariusz("dane");
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await page.waitForLoadState("networkidle");
   const renderer = await page.evaluate(() => {
     const gl = document.createElement("canvas").getContext("webgl2");
@@ -60,7 +60,7 @@ test("płynność sceny: spoczynek Panoramy i przelot do Laboratorium", async ({
   const spoczynek = await zmierz(page, 5000);
   const pomiarLotu = zmierz(page, 1600);
   await naglowekKina(page)
-    .getByRole("link", { name: /Laboratorium$/ })
+    .getByRole("link", { name: /Laboratorium strategii$/ })
     .click();
   const lot = await pomiarLotu;
   await expect(page).toHaveURL(/\/laboratorium$/);

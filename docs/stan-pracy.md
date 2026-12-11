@@ -5,6 +5,27 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 
 **Ostatnia aktualizacja:** 2026-12-10
 
+## Poprawki interfejsu 10.12.2026
+
+Fala poprawek po przeglądzie właściciela `app.goatcash.app` (10 punktów, etykieta `E12d`,
+gałęzie `claude/ux-<opis>`; autonomia: decyzja właściciela 10.12.2026). Zasada: najpierw
+prosty język, potem szczegóły (`docs/frontend-kinowy/spojnosc.md`, zasada 12).
+
+- **PR-A `claude/ux-czat` (punkt 10, czat):** w toku (zakres 20 par + rynek + platforma +
+  edukacja, walidator usuwa tylko zdanie z błędną liczbą, zbiór 60 pytań, UI odmowy);
+  po nim niezależny recenzent (`docs/recenzje/`) i jeden przebieg `llm-eval`.
+- **PR-B `claude/ux-interfejs` (punkty 1–9):** kod gotowy lokalnie: strona główna `/`,
+  Przegląd rynku pod `/rynek`, koza z logo na szczycie, falowanie grani, paralaksa,
+  przejście przez widok mapy, podsumowanie rynku i słupki „Zmiana ceny w ostatnich 24 h”,
+  wykresy na całą szerokość, „Co może stać się z ceną w 24 h”, SHAP w punktach
+  procentowych, lina agentów bez nachodzenia (test geometryczny), Laboratorium strategii
+  i Trafność modeli prostym językiem, komunikaty oceny z API v2.
+- **PR-C (dokumentacja i dowody):** po scaleniu A i B: `metody.md` (liczby punktu 5, SHAP
+  w pkt proc.), roadmapa E12d, `testy.md` G12p3, `docs/praca/gui/`, dowody bramek, zrzuty
+  staging, raport.
+- **Koszt LLM:** łącznie ok. 4,69 USD z 10 USD (zapas 1 USD), stan na 10.12.2026 po #280.
+- **Wznowienie po limicie:** ta sekcja; gałęzie `claude/ux-*` na `origin`.
+
 ## Czat bez odpowiedzi na staging (zgłoszenie właściciela 10.12.2026)
 
 Pytanie „czemu btc tak spadl ostatnio” dostawało „Nie udało się przygotować odpowiedzi

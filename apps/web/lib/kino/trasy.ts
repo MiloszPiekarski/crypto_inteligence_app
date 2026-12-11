@@ -5,11 +5,14 @@
  * z przejściem cząstkowym. Dawne adresy `/kino/*` przekierowuje `next.config.ts` (308).
  */
 
-/** Miejsca sceny: intro i zakładki (kolejność = kierunek lotu kamery). „rozmowa” (Zapytaj
- * rynek) i „konto” nie są nowymi miejscami w świecie (plan zamiany, decyzja Z4): tło
- * Panoramy przygaszone, same panele. */
+/** Miejsca sceny: intro i zakładki (kolejność = kierunek lotu kamery). „start” to strona
+ * główna (poprawki interfejsu 10.12.2026, pkt 1), na tym samym kadrze grani co Przegląd
+ * rynku („panorama”). „rozmowa” (Zapytaj rynek) i „konto” nie są nowymi miejscami w świecie
+ * (plan zamiany, decyzja Z4): tło przygaszone, same panele. Nazwy miejsc są wewnętrzne;
+ * użytkownik widzi nazwy zakładek (Strona główna, Przegląd rynku, Aktywo…). */
 export type Miejsce =
   | "intro"
+  | "start"
   | "panorama"
   | "obserwatorium"
   | "laboratorium"
@@ -18,6 +21,7 @@ export type Miejsce =
   | "konto";
 export const KOLEJNOSC_MIEJSC: readonly Miejsce[] = [
   "intro",
+  "start",
   "panorama",
   "obserwatorium",
   "laboratorium",
@@ -30,7 +34,8 @@ const AKTYWO = /^\/aktywa\/([^/]+)\/?$/;
 
 /** Ścieżki zakładek bez aktywa (bez końcowego ukośnika) i ich miejsca w scenie. */
 const ZAKLADKI: Readonly<Record<string, Exclude<Miejsce, "intro" | "obserwatorium">>> = {
-  "/": "panorama",
+  "/": "start",
+  "/rynek": "panorama",
   "/laboratorium": "laboratorium",
   "/metody": "stacja",
   "/zapytaj": "rozmowa",
@@ -79,13 +84,24 @@ export function miejsceSciezki(sciezka: string): Exclude<Miejsce, "intro"> | nul
 
 /** Dawne adresy kina (przed zamianą, ADR-0010) przekierowywane 308 na adresy zakładek. */
 export const DAWNE_ADRESY_KINA: readonly { source: string; destination: string }[] = [
-  { source: "/kino", destination: "/" },
+  { source: "/kino", destination: "/rynek" },
   { source: "/kino/aktywa/:id", destination: "/aktywa/:id" },
   { source: "/kino/laboratorium", destination: "/laboratorium" },
   { source: "/kino/metody", destination: "/metody" },
   { source: "/kino/zapytaj", destination: "/zapytaj" },
   { source: "/kino/konto", destination: "/konto" },
 ];
+
+/**
+ * Dawne odnośniki do Przeglądu rynku pod `/` (przed stroną główną, poprawki interfejsu
+ * 10.12.2026): wyszukiwanie `/?szukaj=…` prowadzi do `/rynek?szukaj=…` (308, parametry
+ * zostają). Sam adres `/` to teraz strona główna.
+ */
+export const DAWNY_PRZEGLAD = {
+  source: "/",
+  has: [{ type: "query", key: "szukaj" }],
+  destination: "/rynek",
+} as const;
 
 /** Kierunek lotu kamery z miejsca `od` do `do`: w prawo (1) dalej w kolejności, w lewo (-1). */
 export function kierunekLotu(od: Miejsce, cel: Miejsce): 1 | -1 {

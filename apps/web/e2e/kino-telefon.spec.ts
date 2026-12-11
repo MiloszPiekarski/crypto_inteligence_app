@@ -83,7 +83,7 @@ test("telefon 390 px: sekcje konta i podpowiedzi wyszukiwarki", async ({ page })
     await expect(page.locator(`[data-sekcja="${sekcja}"]`)).toBeVisible();
     await bezPrzewijaniaWPoziomie(page, `konto, sekcja ${sekcja}`);
   }
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   const pole = page.getByRole("combobox", { name: "Szukaj aktywa" });
   await pole.fill("eth");
   const lista = page.getByRole("listbox", { name: "Podpowiedzi aktywów" });

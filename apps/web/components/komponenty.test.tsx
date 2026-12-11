@@ -15,7 +15,7 @@ import { PasekRyzyka } from "@/components/PasekRyzyka";
 import { StanBledu, StanBrakDanych, StanLadowania, StanPusty } from "@/components/Stany";
 import { COINGECKO, Stopka, ZRODLA_DANYCH } from "@/components/Stopka";
 import { posortowane, TabelaPrzegladu } from "@/components/TabelaPrzegladu";
-import { KAFLE, KafelMetryki, WynikiTestu } from "@/components/WynikiTestu";
+import { KAFLE, KafelMetryki, podsumowanieTestu, WynikiTestu } from "@/components/WynikiTestu";
 import { ZmianaProcentowa } from "@/components/ZmianaProcentowa";
 import { wierszeMetod } from "@/lib/metody";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
@@ -43,9 +43,9 @@ describe("baner porady i stopka", () => {
     const baner = screen.getByRole("note");
     expect(baner.textContent).toContain(TEKST_PORADY);
     expect(TEKST_PORADY).toContain("To nie jest porada inwestycyjna");
-    expect(
-      within(baner).getByRole("link", { name: "Jak liczymy oceny" }).getAttribute("href"),
-    ).toBe("/metody");
+    expect(within(baner).getByRole("link", { name: "Trafność modeli" }).getAttribute("href")).toBe(
+      "/metody",
+    );
     expect(within(baner).queryByRole("button")).toBeNull();
   });
   it("stopka: świece z giełd, nazwy aktywów z CoinGecko z atrybucją, bez dopisku o pracy", () => {
@@ -223,7 +223,7 @@ describe("karta oceny", () => {
     expect(karta.querySelector(".pasek-szansy")).toBeNull();
     // q05 = −0,1026, q95 = 0,1050 (log) → zwrot prosty e^x − 1: −9,8% i 11,1%
     expect(screen.getByTestId("ocena-konkret").textContent).toBe(
-      "Reżim: wysoka zmienność · ryzyko: podwyższone · zakres zwrotu w 24 h (90%): od −9,8% do 11,1%",
+      "Stan rynku: wysoka zmienność · ryzyko: podwyższone · zmiana ceny w 24 h w 9 na 10 przypadków: od −9,8% do 11,1%",
     );
     expect(karta.textContent).toContain("Szansa wzrostu 24 h");
     expect(karta.textContent).toContain("51,9%");
@@ -353,7 +353,12 @@ describe("karta agenta", () => {
       <KartaAgenta nazwa="trend" opis={trend} dowod={dowod("trend")} metryki={METRYKI_TREND} />,
     );
     const karta = screen.getByTestId("agent-trend");
-    expect(karta.textContent).toContain("Szansa wzrostu w 24 h według tego agenta: 53%.");
+    expect(karta.textContent).toContain("Szansa wzrostu w 24 h: 53%.");
+    // wierzch po ludzku (poprawki interfejsu 10.12.2026, pkt 7): różnica 0,2% < 1% = „tak samo”
+    // na żywo (Ledger) różnica 4,9% → „gorzej”
+    expect(screen.getByTestId("trafnosc-po-ludzku").textContent).toBe(
+      "W historii ten agent zgadywał kierunek tak samo jak zwykła częstość wzrostów, czyli nie lepiej niż rzut monetą. W prognozach sprawdzonych na żywo ten agent zgadywał kierunek gorzej niż zwykła częstość wzrostów.",
+    );
     // D17 (drugi audyt E12b, U4): oba źródła z etykietą i liczbą prognoz; na żywo
     // (Ledger) trend jest gorszy od punktu odniesienia, w teście historycznym prawie remis.
     // Wartości z metrics-trend.json: (0,24265 − 0,25443) / 0,24265 = −4,86% → „wyższy o 4,9%”
@@ -363,7 +368,7 @@ describe("karta agenta", () => {
     expect(karta.textContent).toContain(
       "Trafność na żywo (prognozy rozliczone na żywo, n = 60): Brier 0,254 (punkt odniesienia 0,243, Brier wyższy o 4,9%; niżej = lepiej)",
     );
-    expect(karta.textContent).toContain("Siła trendu ADX 14 (0–100)51,4");
+    expect(karta.textContent).toContain("Siła trendu (ADX 14, skala 0–100)51,4");
     expect(karta.textContent).toContain("Czas oceny05.12.2026, 11:00 UTC");
     expect(karta.textContent).toContain("Dane do05.12.2026, 11:00 UTC");
     expect(karta.textContent).toContain("nachylenie EMA 50 zmieni znak");
@@ -382,7 +387,7 @@ describe("karta agenta", () => {
     expect(tekst).toContain("Brak aktualnego dowodu");
     expect(tekst).toContain("Ostatni dowód: 05.12.2026, 11:00 UTC, wygasł.");
     expect(tekst).not.toContain("53%");
-    expect(tekst).not.toContain("Dlaczego?");
+    expect(tekst).not.toContain("Na czym opiera się ta ocena");
   });
   it("brak dowodu, brak metryk, agent eksperymentalny, agent z samymi kwantylami", () => {
     const { rerender } = render(
@@ -391,7 +396,7 @@ describe("karta agenta", () => {
     expect(screen.getByTestId("agent-trend").textContent).toContain("Brak dowodu");
     rerender(<KartaAgenta nazwa="trend" opis={trend} dowod={dowod("trend")} metryki={null} />);
     expect(screen.getByTestId("agent-trend").textContent).toContain(
-      "za mało rozliczonych prognoz (0/30)",
+      "Za mało sprawdzonych prognoz, żeby ocenić trafność (0 z 30)",
     );
     const historyczny = AGENCI.find((a) => a.name === "historical") ?? null;
     rerender(
@@ -410,9 +415,12 @@ describe("karta agenta", () => {
     // D13: zwroty proste exp(q) − 1, liczone niezależnie w Pythonie z danych dowodu:
     // q05 = −0,101306 → −9,63%, q95 = 0,103639 → 10,92%; VaR 1 − exp(−0,101306) = 9,634%
     // (agent zapisał też var_95_simple = 0,096343), CVaR 1 − exp(−0,151087) = 14,023%
-    expect(ryzyko).toContain("Zwrot w 24 h między −9,6% a 10,9%");
-    expect(ryzyko).toContain("VaR 95% na 24 h (strata)9,63%");
-    expect(ryzyko).toContain("CVaR 95% na 24 h (strata)14,02%");
+    expect(ryzyko).toContain("Zmiana ceny w 24 h w 9 na 10 przypadków: od −9,6% do 10,9%.");
+    expect(ryzyko).toContain(
+      "W historii w jego zakresie „9 na 10” mieściło się 89% wyników (cel: ok. 90%). W prognozach sprawdzonych na żywo w jego zakresie „9 na 10” mieściło się 62% wyników",
+    );
+    expect(ryzyko).toContain("Strata w złym dniu, raz na 20 dni (VaR 95%)9,63%");
+    expect(ryzyko).toContain("CStrata w złym dniu, raz na 20 dni (VaR 95%)14,02%");
     expect(ryzyko).toContain("w przedziale 90% mieściło się 89,1% wyników");
     expect(ryzyko).not.toContain("Szansa wzrostu");
   });
@@ -467,13 +475,16 @@ describe("lina agentów i wyścig", () => {
       d.agent.name === "trend" ? { ...d, status: "expired" as const } : d,
     );
     render(<LinaAgentow dowody={dowody} ocena={OCENA} />);
-    const pozycje = screen.getAllByRole("listitem").map((li) => li.textContent);
+    // legenda: numer znacznika (ukryty przed czytnikiem) + nazwa i szansa
+    const pozycje = screen
+      .getAllByRole("listitem")
+      .map((li) => li.textContent?.replace(/^[0-9◆]+/, ""));
     expect(pozycje).toContain("Model ML: szansa wzrostu 60%");
     expect(pozycje).toContain("Ocena łączna: 52%");
     expect(pozycje.some((p) => p?.startsWith("Trend"))).toBe(false);
     expect(pozycje.some((p) => p?.startsWith("Ryzyko"))).toBe(false);
     expect(screen.getByTestId("lina-agentow").textContent).toContain(
-      "odchylenie standardowe szans agentów: 8,2 pkt proc.",
+      "odchylenie standardowe szans agentów): 8,2 pkt proc.",
     );
   });
   it("bez dowodów z kierunkiem nie ma osi", () => {
@@ -494,7 +505,7 @@ describe("wynik testu na historii", () => {
     const kafle = screen.getAllByTestId("kafel-metryki").map((k) => k.textContent);
     expect(kafle).toHaveLength(8);
     expect(kafle[0]).toContain("−56,8%");
-    expect(kafle[0]).toContain("kup i trzymaj: −54,0%");
+    expect(kafle[0]).toContain("samo posiadanie aktywa: −54,0%");
     expect(kafle[4]).toContain("−60,8% (684 d 3 h)");
     expect(kafle[7]).toContain("168");
     expect(within(screen.getByTestId("tabela-transakcji")).getAllByRole("row")).toHaveLength(169);
@@ -519,6 +530,23 @@ describe("wynik testu na historii", () => {
       "W wybranym okresie brakuje 5 z 100 świec godzinowych.",
     );
   });
+  it("podsumowanie zwykłym językiem: liczby z API, różnica kapitałów policzona osobno", () => {
+    // fikstura e2e/fixtures/backtest-ema.json: 10 000 USDT, strategia 4 315,444…,
+    // odniesienie 4 600,996…; różnica 285,552… → „285,55” (policzone ręcznie)
+    expect(podsumowanieTestu(TEST_EMA)).toEqual([
+      "Gdyby 05.12.2024 przeznaczyć 10 000,00 USDT na BTC według strategii „Przecięcie EMA”, do 05.12.2026 po kosztach byłoby 4 315,44 USDT (−56,8%).",
+      "Samo posiadanie aktywa przez cały okres dałoby 4 601,00 USDT (−54,0%), czyli strategia wypadła o 285,55 USDT gorzej.",
+    ]);
+    const kup = {
+      ...TEST_EMA,
+      strategy: { type: "buy_and_hold" },
+      result: TEST_EMA.benchmark,
+    } as unknown as typeof TEST_EMA;
+    expect(podsumowanieTestu(kup)[0]).toBe(
+      "Gdyby 05.12.2024 zamienić 10 000,00 USDT na BTC i nic nie zmieniać do 05.12.2026, po kosztach byłoby 4 601,00 USDT (−54,0%).",
+    );
+  });
+
   it("każdy kafel ma definicję prostym językiem", () => {
     for (const k of KAFLE) {
       const { unmount } = render(
@@ -528,7 +556,10 @@ describe("wynik testu na historii", () => {
           odniesienie={TEST_EMA.benchmark.metrics}
         />,
       );
-      expect(screen.getByRole("tooltip").textContent?.length).toBeGreaterThan(20);
+      // definicja widoczna pod liczbą (poprawki interfejsu 10.12.2026, pkt 8), nie w dymku
+      const opis = document.querySelector(".kafel__opis");
+      expect(opis?.textContent).toBe(k.opis);
+      expect(k.opis.length).toBeGreaterThan(20);
       unmount();
     }
   });

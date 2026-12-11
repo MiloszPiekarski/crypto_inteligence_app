@@ -18,7 +18,7 @@ import { swieceRosnaco } from "@/lib/wykresy";
 // w dotychczasowym Laboratorium; teren stołu przed testem z dziennych zamknięć domyślnego aktywa.
 // Generator „Strategia opisana słowami” (rozszerzenie 07.12.2026) ten sam co na `main`, pod
 // stołem, w osobnym panelu; jego wynik nie przebudowuje stołu (stół pokazuje test formularza).
-export const metadata: Metadata = { title: "Laboratorium" };
+export const metadata: Metadata = { title: "Laboratorium strategii" };
 
 export default async function StolReliefowyStrona() {
   const teraz = new Date();
@@ -47,12 +47,18 @@ export default async function StolReliefowyStrona() {
   return (
     <div className="kino-tresc">
       <header className="kino-tytul">
-        <p className="kino-kicker">Stół reliefowy · Laboratorium</p>
-        <h1 className="kino-h1">Laboratorium: test strategii na historii</h1>
-        <p className="kino-drugorzedny">
-          Tu widać, jak prosta strategia zachowywałaby się w przeszłości. Wynik historyczny nie
-          przesądza o przyszłych wynikach.
+        <p className="kino-kicker">Test strategii na historii cen</p>
+        <h1 className="kino-h1">Laboratorium strategii</h1>
+        <p className="kino-lead">
+          Tu widać, ile zarobiłaby albo straciła prosta strategia na prawdziwych cenach z
+          przeszłości, po kosztach giełdy, w porównaniu z samym posiadaniem aktywa.
         </p>
+        <p className="kino-drugorzedny">Wynik z przeszłości nie mówi, co stanie się dalej.</p>
+        {uzytkownik !== null ? (
+          <p data-testid="link-generatora">
+            <a href="#generator-tytul">Wolisz opisać strategię słowami? Przejdź do generatora ↓</a>
+          </p>
+        ) : null}
       </header>
       {!aktywa.ok ? (
         <div className="kino-panel" data-kino-panel>
@@ -84,8 +90,8 @@ export default async function StolReliefowyStrona() {
             Strategia opisana słowami
           </h2>
           <p>
-            Opis jednym zdaniem zamienia się w konfigurację testu do sprawdzenia; test rusza dopiero
-            po potwierdzeniu podglądu.
+            Wystarczy jedno zdanie, np. „ETH, średnie 20 i 50 godzin, ochrona strat 5%”. Pokażemy
+            ustawienia testu do sprawdzenia; test ruszy dopiero, gdy je potwierdzisz.
           </p>
         </div>
         {!dostepne ? (

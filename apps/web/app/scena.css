@@ -90,40 +90,50 @@
   color: var(--kolor-scena-tekst);
 }
 
+.lina__uklad {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(220px, 1fr);
+  gap: var(--odstep-6);
+  align-items: center;
+}
+
+/* wysokość toru: pięć pięter znaczników nad osią, romb oceny łącznej i podpisy skali pod nią
+   bez nakładania (test geometryczny e2e/lina.spec.ts, komputer i telefon) */
 .lina__tor {
   position: relative;
-  height: 176px;
-  margin-inline: 120px;
+  height: 190px;
+  margin-inline: 28px;
 }
 
 .lina__os {
   position: absolute;
   left: 0;
   right: 0;
-  top: 46px;
+  top: 144px;
   border-top: 2px solid var(--kolor-scena-linia);
 }
 
 .lina__polowa {
   position: absolute;
   left: 50%;
-  top: 20px;
-  height: 52px;
+  top: 12px;
+  height: 144px;
   border-left: 2px dashed var(--kolor-scena-tekst-drugorzedny);
 }
 
 .lina__rozrzut {
   position: absolute;
-  top: 43px;
+  top: 141px;
   height: 8px;
   border-radius: 4px;
   background: var(--kolor-scena-zloto);
   opacity: 0.55;
 }
 
+/* znacznik nad osią; bliskie wartości piętro wyżej (--poziom), bez nakładania */
 .lina__agent {
   position: absolute;
-  top: 40px;
+  top: calc(106px - var(--poziom) * 24px);
   animation: lina-wejscie 0.7s ease-out both;
   animation-delay: calc(var(--i) * 60ms);
 }
@@ -135,74 +145,81 @@
   }
 }
 
-.lina__kropka {
-  position: absolute;
-  left: -7px;
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--kolor-scena-tlo);
+.lina__kropka,
+.lina__numer {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   background: var(--kolor-scena-tekst);
-}
-
-.lina__agent--odniesienie .lina__kropka {
-  border-color: var(--kolor-scena-tekst-drugorzedny);
-  border-radius: 2px;
-  background: var(--kolor-scena-tlo);
-}
-
-.lina__podpis {
-  position: absolute;
-  left: 0;
-  top: calc(20px + var(--poziom) * 18px);
-  transform: translateX(-50%);
+  color: var(--kolor-scena-tlo);
   font-size: var(--rozmiar-xs);
-  line-height: 18px;
-  white-space: nowrap;
+  font-weight: var(--waga-pogrubiona);
+  line-height: 1;
 }
 
-.lina__odnosnik {
+.lina__kropka {
   position: absolute;
-  left: -1px;
-  top: 14px;
-  height: calc(6px + var(--poziom) * 18px);
-  border-left: 1px solid var(--kolor-scena-linia);
+  left: -11px;
 }
 
-.lina__agent--odniesienie .lina__podpis {
-  color: var(--kolor-scena-tekst-drugorzedny);
+.lina__agent--odniesienie .lina__kropka,
+.lina__pozycja--odniesienie .lina__numer {
+  border: 2px solid var(--kolor-scena-tekst-drugorzedny);
+  border-radius: 4px;
+  background: var(--kolor-scena-tlo);
+  color: var(--kolor-scena-tekst);
 }
 
 .lina__laczna {
   position: absolute;
-  top: 0;
+  top: 138px;
   transition: left 0.6s ease-out;
-}
-
-.lina__laczna-podpis {
-  position: absolute;
-  left: 0;
-  top: -4px;
-  transform: translateX(-50%);
-  color: var(--kolor-scena-zloto);
-  font-size: var(--rozmiar-xs);
-  font-weight: var(--waga-pogrubiona);
-  white-space: nowrap;
 }
 
 .lina__laczna-znak {
   position: absolute;
-  left: -7px;
-  top: 22px;
-  width: 14px;
-  height: 14px;
+  left: -8px;
+  width: 16px;
+  height: 16px;
   background: var(--kolor-scena-zloto);
   transform: rotate(45deg);
 }
 
+.lina__numer--laczna {
+  background: none;
+  color: var(--kolor-scena-zloto);
+  font-size: var(--rozmiar-md);
+}
+
+.lina__legenda {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--rozmiar-sm);
+}
+
+.lina__legenda li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.lina__pozycja--odniesienie {
+  color: var(--kolor-scena-tekst-drugorzedny);
+}
+
+.lina__pozycja--laczna {
+  color: var(--kolor-scena-zloto);
+  font-weight: var(--waga-pogrubiona);
+}
+
 .lina__skala {
   position: absolute;
-  top: 158px;
+  top: 162px;
   color: var(--kolor-scena-tekst-drugorzedny);
   font-size: var(--rozmiar-xs);
   white-space: nowrap;

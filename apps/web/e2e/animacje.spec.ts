@@ -7,7 +7,7 @@ import { BTC, expect, scenariusz, test } from "./pomoc";
 // sprawdzało).
 const LIMIT_MS = 1500;
 const W_PETLI = /\b(koza__nogi|koza__cialo|szkielet)\b/;
-const STRONY = ["/?intro=0", `/aktywa/${BTC}`, "/metody"];
+const STRONY = ["/rynek", `/aktywa/${BTC}`, "/metody"];
 
 type Animacja = { nazwa: string; klasa: string; koniec: number | null };
 

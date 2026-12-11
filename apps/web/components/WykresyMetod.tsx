@@ -74,8 +74,7 @@ export function WykresKalibracji({
     <div className="stos-maly">
       <div
         ref={ref}
-        className="wykres"
-        style={{ height: 320 }}
+        className="wykres wykres--duzy"
         role="img"
         aria-label="Wykres kalibracji: punkty agenta względem przekątnej idealnej kalibracji. Te same dane są w tabeli koszyków pod wykresem."
         data-testid="wykres-kalibracji"
@@ -168,8 +167,7 @@ export function WykresBriera({ punkty }: { punkty: BrierPoint[] }) {
     <div className="stos-maly">
       <div
         ref={ref}
-        className="wykres"
-        style={{ height: 320 }}
+        className="wykres wykres--duzy"
         role="img"
         aria-label="Wynik Briera agenta dzień po dniu na tle dwóch punktów odniesienia. Te same dane są w tabeli pod wykresem."
         data-testid="wykres-briera"

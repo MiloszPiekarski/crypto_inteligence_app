@@ -23,14 +23,18 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
 1. **Strona = zakładka w scenie.** Każda strona panelu (`app/**/page.tsx`; scena owija je
    w `app/layout.tsx`):
    zgłasza się scenie (`<MiejsceSceny miejsce=… dane=… />`), ma tytuł sceny
-   (`kino-kicker` „Miejsce · Zakładka”, `h1.kino-h1`, opis `kino-drugorzedny`), a treść
+   (`kino-kicker` krótko, czego dotyczy zakładka, `h1.kino-h1`, opis `kino-drugorzedny`), a treść
    trzyma w panelach (`.kino-panel` z `data-kino-panel`). Zakładka jest w nagłówku sceny
    (`components/kino/Scena.tsx`; pasek zakładek, a Konto jako ikona „Moje konto” w prawym
    rogu, decyzja właściciela 08.12.2026), a `trasaKina` (`lib/kino/trasy.ts`) zna jej adres.
 2. **Bez nowych metafor na siłę.** Nowe miejsce w świecie (własne tło, własny kształt
    z cząstek) tylko wtedy, gdy niesie dane z API (jak grań = zmiany 24 h, stożek = kwantyle).
    Pozostałe zakładki (Zapytaj rynek, Konto) stoją na przygaszonym tle Panoramy, same panele.
-   Bez kóz i innych maskotek (decyzja właściciela).
+   Jedna koza: złoty znak z `apps/web/public/logo.png` na szczycie grani (strona główna
+   i Przegląd rynku), składany z cząstek i ostry obraz 1:1 nad nimi; nigdzie indziej kóz
+   ani maskotek (decyzja właściciela 10.12.2026, zastępuje „bez kóz” z 07.12.2026).
+   Strona główna (`/`, miejsce `start`) stoi na tle Panoramy razem z Przeglądem rynku
+   (`/rynek`); dawne odnośniki `/?szukaj=…` i `/kino` prowadzą do `/rynek`.
 3. **Panele i karty.** Jeden temat = jeden panel z nagłówkiem `h2` (scena daje mu krój
    szeryfowy). Karta będąca całą treścią panelu nie ma ramki; karty wewnątrz panelu (lista
    dowodów, odpowiedzi, kafle) dostają ramkę karty wewnętrznej automatycznie. Długi tekst:
@@ -58,6 +62,13 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
    nr 18), wejście kropek liny agentów (`lina-wejscie`, 0,7 s raz) i połysk szkieletu
    ładowania (`szkielet`). Nowa animacja poza `kino.css` wymaga wpisu tutaj; pilnuje tego
    `test/spojnosc-kina.test.ts` (lista `ANIMACJE_KOMPONENTOW`).
+   Ruch sceny z 10.12.2026 (decyzja asystenta, zgoda ogólna właściciela 10.12.2026) jest
+   w silniku, nie w CSS komponentów: falowanie grani o 3 px z okresem kilku sekund
+   (`lib/kino/fala.ts`, WebGL2, tylko od 700 px szerokości), paralaksa tła i cząstek
+   (do 18% wysokości okna), przejście zakładek „odlot na mapę → wir cząstek → przylot”
+   (ok. 1,55 s) i połysk kozy przesuwany czasem sceny (zmienna `--koza-blysk`, bez pętli
+   CSS). Przy „ogranicz ruch” i wyłączonych animacjach zostaje przenikanie i nieruchome
+   zdjęcie; bez WebGL scena jest statyczna.
 9. **Telefon.** 390 px bez przewijania w poziomie; szerokie tabele w przewijanym
    kontenerze; pasek zakładek przewija się do bieżącej zakładki.
 10. **Czas.** Chwile w strefie użytkownika (`czas(iso, strefa)` z `lib/format.ts`;
@@ -66,6 +77,14 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
 11. **Teksty i dostępność.** Po polsku, bez słów decyzyjnych i trybu rozkazującego poza
     przyciskami i odnośnikami (`scripts/web_text_check.py`); jeden `h1`, fokus na `h1` po
     przejściu, axe bez naruszeń krytycznych i poważnych; baner porady na każdym widoku.
+12. **Najpierw prosty język, potem szczegóły (prośba właściciela 10.12.2026).** Na górze
+    widoku i panelu jeden wniosek zwykłymi słowami, pod nim liczby z podpisem „co to
+    znaczy”; nazwy techniczne (Brier, ECE, VaR, SHAP, kwantyle, wersje modeli) tylko
+    w nawiasie albo w zwiniętym `details.szczegoly-zaawansowane` („Szczegóły dla
+    zaawansowanych”). Bez metafor sceny w tekstach (Panorama grani, Stół reliefowy, Stacja
+    kalibracji, Obserwatorium); zakładki: Strona główna, Przegląd rynku, Aktywo,
+    Laboratorium strategii, Trafność modeli, Zapytaj rynek, Moje konto. Każda liczba
+    w zdaniu pochodzi z API albo jest z niego policzona w `lib/` z testem.
 
 ## Lista kontrolna nowej funkcji (w opisie PR)
 

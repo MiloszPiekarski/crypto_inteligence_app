@@ -15,12 +15,13 @@ const DOBA_MS = 24 * 3_600_000;
 export function OpisStozka({ ceny }: { ceny: Record<keyof Quantiles, number> }) {
   return (
     <p data-testid="stozek-opis">
-      Za 24 h cena w 9 na 10 przypadków mieściłaby się między{" "}
+      Jak czytać wykres: każda kropka to jeden możliwy scenariusz ceny za 24 h; im gęściej, tym
+      bardziej prawdopodobny. Według modelu w 9 na 10 przypadków cena mieściłaby się między{" "}
       <span className="liczby">{cenaZLiczby(ceny.q05)}</span> a{" "}
       <span className="liczby">{cenaZLiczby(ceny.q95)}</span> USDT, a w połowie przypadków między{" "}
       <span className="liczby">{cenaZLiczby(ceny.q25)}</span> a{" "}
-      <span className="liczby">{cenaZLiczby(ceny.q75)}</span> USDT; mediana{" "}
-      <span className="liczby">{cenaZLiczby(ceny.q50)}</span> USDT (model, nie pewność).
+      <span className="liczby">{cenaZLiczby(ceny.q75)}</span> USDT. To rozkład możliwości, a nie
+      pewna prognoza.
     </p>
   );
 }
@@ -94,7 +95,7 @@ export function StozekScenariuszy({
     });
     return {
       aria: { enabled: false },
-      grid: { left: 16, right: 150, top: 16, bottom: 32, containLabel: true },
+      grid: { left: 16, right: 190, top: 16, bottom: 32, containLabel: true },
       textStyle: { fontFamily: RODZINA, color: kolor("tekst-drugorzedny") },
       tooltip: {
         trigger: "axis",
@@ -129,9 +130,9 @@ export function StozekScenariuszy({
           symbol: "none",
           lineStyle: { color: kolor("tekst"), width: 2 },
         },
-        granica("q95", ceny.q95, true),
-        granica("mediana", ceny.q50, false),
-        granica("q05", ceny.q05, true),
+        granica("górna granica", ceny.q95, true),
+        granica("środek", ceny.q50, false),
+        granica("dolna granica", ceny.q05, true),
       ],
     };
   }, [historia, ostatnia, ceny, strefa]);
@@ -141,27 +142,28 @@ export function StozekScenariuszy({
       <div
         ref={ref}
         className="wykres"
-        style={{ height: 340 }}
+        style={{ height: "clamp(320px, 55vh, 720px)" }}
         role="img"
-        aria-label={`Cena z ostatnich 72 godzin i stożek scenariuszy na 24 godziny od ${czas(asOf, strefa)}. Wartości graniczne są opisane pod wykresem.`}
+        aria-label={`Cena z ostatnich 3 dni i możliwe ceny na 24 godziny od ${czas(asOf, strefa)}. Granice są opisane pod wykresem.`}
         data-testid="stozek"
       />
       {opis ? <OpisStozka ceny={ceny} /> : null}
       <ul className="legenda" aria-label="Legenda stożka">
         <li>
           <span className="legenda__probka" style={{ color: kolor("tekst") }} />
-          cena z ostatnich 72 h
+          cena z ostatnich 3 dni
         </li>
         <li>
           <span className="legenda__probka" style={{ color: kolor("stozek-mediana") }} />
-          mediana (q50)
+          środek (tyle samo szans na wyżej i niżej)
         </li>
         <li>
           <span
             className="legenda__probka legenda__probka--przerywana"
             style={{ color: kolor("stozek-mediana") }}
           />
-          granice q05 i q95 (pasmo jasne), pasmo ciemniejsze: q25–q75
+          granice: tylko 5% szans na wyżej i 5% na niżej (pasmo jasne); pasmo ciemniejsze: połowa
+          przypadków
         </li>
       </ul>
     </div>
