@@ -11,8 +11,11 @@ Reguła właściciela 11.12.2026 (`CLAUDE.md`, tryb ścieżki pracy, pkt 11): p�
 dopiero po dopracowaniu kodu. Gałąź `claude/E10-generator-v4`, ADR-0009 (41): wątpliwość
 (`Doubt`) w bramce, sprawdzana odmowa generatora, pole `asset_text` i odmowa
 `aktywo_spoza_listy` z decyzji platformy, angielskie nazwy strategii, kierunek progów oceny,
-prompt v4 (tylko `asset_text` i tekst ponowienia), zbiór kontrolny v4 (20 zdań, z przypadkami
-negatywnymi). Dalej: mutacje, niezależny recenzent, PR, scalenie; płatny przebieg dopiero
+prompt v4 (tylko `asset_text` i tekst ponowienia), zbiór kontrolny v4 (23 zdania, z sześcioma
+przypadkami negatywnymi), diagnostyka drugich prób w raporcie `llm-eval`. Niezależny recenzent
+(pierwsza runda: „do poprawy”, W1–W11, `docs/recenzje/generator-v4.md`): poprawki W1–W10,
+W11 sprzed v4 jako MiloszPiekarski/crypto_inteligence_app#293. Dalej: druga runda recenzji,
+PR, scalenie; płatny przebieg dopiero
 po wyjaśnieniu przez właściciela odrzucania żądań przez dostawcę (HTTP 400 od 11.12.2026
 ok. 03:05 UTC, podejrzenie: saldo konta; `docs/gates/G10p.md`, „Po czacie v5”).
 

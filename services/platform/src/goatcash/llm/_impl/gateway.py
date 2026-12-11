@@ -121,6 +121,9 @@ class Outcome[M]:
     prompt: str
     model: str
     problems: tuple[str, ...] = ()
+    # uwagi kontroli do pierwszej odpowiedzi, gdy była druga próba (diagnostyka ewaluacji,
+    # recenzja generatora v4, W7); pusta krotka: wynik z pierwszej próby albo bez odpowiedzi
+    retried: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,6 +222,7 @@ class Gateway:
     ) -> Outcome[M]:
         # ostatnia odpowiedź z samymi wątpliwościami: (wartość, jej uwagi)
         doubted: tuple[M, tuple[str, ...]] | None = None
+        retried: tuple[str, ...] = ()  # uwagi do pierwszej odpowiedzi (W7)
 
         def fallback(
             reason: str, attempts: int, cost: int, problems: Sequence[str] = ()
@@ -226,7 +230,15 @@ class Gateway:
             if doubted is not None:  # wątpliwość nigdy nie kończy się komunikatem (pkt 5)
                 value, doubts = doubted
                 return Outcome(
-                    value, "llm", None, attempts, cost, prompt.tag, cfg.model.model, doubts
+                    value,
+                    "llm",
+                    None,
+                    attempts,
+                    cost,
+                    prompt.tag,
+                    cfg.model.model,
+                    doubts,
+                    retried,
                 )
             return Outcome(
                 None,
@@ -237,6 +249,7 @@ class Gateway:
                 prompt.tag,
                 cfg.model.model,
                 tuple(problems),
+                retried,
             )
 
         if self.provider is None:
@@ -292,7 +305,11 @@ class Gateway:
             raw = completion.text()
             value, problems = _validate(raw, output, check, self._secret(), self._public(rendered))
             if value is not None:
-                return Outcome(value, "llm", None, attempt, cost, prompt.tag, cfg.model.model)
+                return Outcome(
+                    value, "llm", None, attempt, cost, prompt.tag, cfg.model.model, (), retried
+                )
+            if attempt == 1:
+                retried = tuple(problems)
             if only_doubts(problems):  # `_validate` przeszedł JSON i schemat, więc to się uda
                 doubted = (output.model_validate(parse_json(raw)), tuple(problems))
             messages = [

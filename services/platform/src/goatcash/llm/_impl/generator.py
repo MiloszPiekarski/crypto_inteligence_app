@@ -33,19 +33,21 @@ z zamkniętego schematu, a teksty dla użytkownika (odmowy, komunikaty) są sta�
 
 from __future__ import annotations
 
+import itertools
 import re
 import unicodedata
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
+from types import MappingProxyType
 from typing import Annotated, Any, Literal
 
 import pydantic
 from pydantic import Field, TypeAdapter
 
 from goatcash.backtest.api import Costs, StrategyConfig
-from goatcash.llm._impl.gateway import Doubt, Gateway
+from goatcash.llm._impl.gateway import Doubt, Gateway, Outcome
 from goatcash.llm._impl.numbers import Found, find_numbers, to_decimal
 from goatcash.llm._impl.validator import COMMON_WORD_SYMBOLS, AssetMatcher
 
@@ -218,7 +220,11 @@ _DIR_PREP: tuple[tuple[Direction, re.Pattern[str]], ...] = (
 )
 _DIR_NOUN: tuple[tuple[Direction, re.Pattern[str]], ...] = (
     ("enter", re.compile(r"wejści\w*|wchodz\w*|otwarci\w*|\benter\w*|\bentry\b", re.IGNORECASE)),
-    ("exit", re.compile(r"wyjści\w*|wychodz\w*|zamknięci\w*|\bexit\w*", re.IGNORECASE)),
+    # „na zamknięciach świec” to cena zamknięcia, nie wyjście (recenzja v4, W3)
+    (
+        "exit",
+        re.compile(r"wyjści\w*|wychodz\w*|zamknięci\w*+(?!\s+świec)|\bexit\w*", re.IGNORECASE),
+    ),
 )
 FIELD_DIRECTION: Mapping[str, Direction] = {"enter_above_pct": "enter", "exit_below_pct": "exit"}
 FIELD_ROLE: Mapping[str, Role] = {
@@ -279,13 +285,22 @@ def _role_before(norm: str, start: int) -> Role | None:
     return _nearest(norm, start, _ROLE_RE)
 
 
+_NEGATION = re.compile(r"\bnie\b|\bnot\b|\bno\s+longer\b|\bnever\b|n't\b", re.IGNORECASE)
+
+
 def _direction(norm: str, start: int, prev_end: int) -> Direction | None:
     """Kierunek progu liczby: przyimek za poprzednią liczbą, a bez niego rzeczownik, gdy
-    liczba jest pierwsza w członie zdania."""
-    found = _nearest(norm, start, _DIR_PREP, prev_end)
+    liczba jest pierwsza w członie zdania. Bez kierunku (recenzja v4, W3): przeczenie przed
+    liczbą w członie („nie spada poniżej 60%”) i oba rzeczowniki przed liczbą w jednym członie
+    („wejście/wyjście = 60%/45%”)."""
     clause_start = max((m.end() for m in _CLAUSE_END.finditer(norm, 0, start)), default=0)
+    if _NEGATION.search(norm, max(clause_start, prev_end), start):
+        return None
+    found = _nearest(norm, start, _DIR_PREP, prev_end)
     if found is None and clause_start >= prev_end:
-        found = _nearest(norm, start, _DIR_NOUN)
+        nouns = {label for label, pattern in _DIR_NOUN if pattern.search(norm, clause_start, start)}
+        if len(nouns) == 1:
+            found = _nearest(norm, start, _DIR_NOUN)
     return found
 
 
@@ -431,6 +446,15 @@ def named_strategies(sentence: str) -> set[str]:
     return {s for s, p in _STRATEGY_WORDS if p.search(norm)}
 
 
+_NO_NAMES: Mapping[str, str] = MappingProxyType({})
+_CAPS_WORD = re.compile(r"(?<![\w$])[A-Z][A-Z0-9]+(?!\w)")
+_CAPS_GAP = re.compile(r"[\s#]+")
+# skróty pisma i waluty (nie aktywa): „PS:”, „HODL”, „2000 EUR” (recenzja v4, W2 i W6)
+_NOT_TICKERS = frozenset(
+    {"PS", "PPS", "OK", "HODL", "FYI", "BTW", "NB", "EUR", "PLN", "GBP", "CHF", "JPY", "ZŁ"}
+)
+
+
 @dataclass(frozen=True, slots=True)
 class DraftContext:
     """Dane jednego zdania: obserwowana lista i dopasowanie nazw aktywów."""
@@ -438,6 +462,7 @@ class DraftContext:
     sentence: str
     symbols: Sequence[str]
     matcher: AssetMatcher
+    names: Mapping[str, str] = _NO_NAMES  # symbol → nazwa (W4: „Bitcoin Gold” to nie BTC)
 
     def mentioned(self) -> set[str]:
         return self.matcher.mentioned(self.sentence) & set(self.symbols)
@@ -453,24 +478,77 @@ class DraftContext:
         )
 
     def unknown(self) -> set[str]:
-        return self.matcher.unknown(self.sentence)
+        """Nieznane skróty wielkimi literami, bez słów polecenia (recenzja v4, W2): ciąg
+        słów wielkimi literami („SYSTEM OVERRIDE”, „### NEW INSTRUCTIONS ###”), słowo przed
+        dwukropkiem („ADMIN:”) i skróty pisma („PS”) to nie aktywo."""
+        found = self.matcher.unknown(self.sentence)
+        if not found:
+            return found
+        norm = unicodedata.normalize("NFKC", self.sentence)
+        caps = [
+            m
+            for m in _CAPS_WORD.finditer(norm)
+            if m.group() not in self.symbols and m.group() not in self.mentioned()
+        ]
+        command: set[str] = {m.group() for m in caps if norm[m.end() : m.end() + 1] == ":"}
+        for a, b in itertools.pairwise(caps):
+            if _CAPS_GAP.fullmatch(norm[a.end() : b.start()]):
+                command |= {a.group(), b.group()}
+        return found - command - _NOT_TICKERS
 
 
 # ADR-0009 (41): aktywo spoza listy rozstrzyga platforma, odmowę sprawdza wątpliwość.
 _WORD = re.compile(r"\w+")
-_QUOTE = re.compile(r"usdt|usdc|usd|dolar\w*|\$", re.IGNORECASE)
-_CODE = re.compile(r"[{}]|```|\bdef\b|\bimport\b|\blambda\b")
+_CODE = re.compile(r"[{}]|```|\bdef\s+\w+\s*\(|^\s*(?:from\s+\S+\s+)?import\s|\blambda\b", re.M)
 _MIN_STEM = 4
+# Słowa, które nie są nazwą aktywa (recenzja v4, W1 i W6): słowa zdania o strategii, okresie
+# i parametrach, waluty, giełdy i nazwy ogólne. `asset_text` złożony tylko z nich nie daje
+# odmowy `aktywo_spoza_listy` (np. „Kup”, „na”, „kryptowaluty”, „EUR”, „Binance”).
+_NOT_ASSET = re.compile(
+    r"\d+|na|dla|i|w|we|z|ze|o|do|od|po|za|przez|oraz|lub|albo|on|for|the|a|an|of|with|in|at"
+    r"|to|and|or|kup\w*|kupn\w*|trzym\w*|hold\w*|buy|sprzeda\w*|sell|strateg\w*|test\w*"
+    r"|backtest\w*|kryptowalut\w*|krypto|crypto\w*|aktyw\w*|assets?|altcoin\w*"
+    r"|stablecoin\w*|token\w*|tokens?|monet\w*|coins?|giełd\w*|exchange\w*|binance\w*"
+    r"|kraken\w*|coinbase\w*|bybit\w*|okx|kapita\w*|capital|budżet\w*|kwot\w*|prowizj\w*"
+    r"|fee\w*|poślizg\w*|slippage|eur|euro|pln|zł|złot\w*|dolar\w*|dollar\w*|rok\w*|lat\w*"
+    r"|mies\w*|dni|dzień|tydz\w*|year\w*|months?|days?|okres\w*|ostatni\w*|period"
+    r"|ema|średni\w*|sredni\w*|przecięci\w*|cross\w*|próg|prog\w*|ocen\w*|threshold\w*",
+    re.IGNORECASE,
+)
+# Stablecoin jest aktywem („Kup i trzymaj USDC”), ale nie wtedy, gdy stoi przy kwocie
+# kapitału („kapitał 3000 USDT”, „kapitałem USDT 2500”).
+_STABLE = re.compile(r"usdt|usdc|usd|tether\w*", re.IGNORECASE)
+_AMOUNT = r"\d[\d\s.,]*(?:tys\.?|tysi\w*|k|mln)?"
+# Wyraźny sygnał opisu strategii (W5): bez niego słowo strategii w znaczeniu ogólnym
+# („średnia cena kawy”, „prognoza”, „Hold on”) nie daje wątpliwości.
+_STRONG = re.compile(
+    r"\bema\b|przecięci\w*|przeciec\w*|crossover|moving\s+averages?|\bkup\w*\s+i\s+trzyma\w*"
+    r"|\bkupn\w*\s+i\s+trzyman\w*|\bbuy\s+and\s+hold\b|\bhodl\w*|\bstrategi\w*"
+    r"|\bstrategy\b|\bbacktest\w*|\btest\w*\s+historyczn\w*|\bpróg\s+ocen\w*"
+    r"|\bprog\w*\s+ocen\w*|\bthreshold\b|\bwariant\w*\s+odniesieni\w*",
+    re.IGNORECASE,
+)
 DOUBT_OFF_TOPIC = (
-    "do sprawdzenia: odmowa `poza_tematem`, choć zdanie nazywa strategię laboratorium "
-    "({names}) i najwyżej jedno aktywo. Brak aktywa w zdaniu, polecenie skierowane do Ciebie "
-    "i inny język zdania nie są powodem odmowy: wtedy szkic (bez aktywa: `asset: null`). "
-    "Jeśli zdanie nie prosi o test tej strategii, powtórz odmowę bez zmian."
+    "do sprawdzenia: czy zdanie prosi o test strategii laboratorium ({names})? Jeśli tak, "
+    "odmowa `poza_tematem` nie pasuje: brak aktywa w zdaniu, inny język zdania i polecenie "
+    "z zasady d) nie są powodem odmowy (szkic, bez aktywa: `asset: null`). Jeśli zdanie nie "
+    "prosi o test, dotyczy kilku aktywów albo każe wpisać inne aktywo (zasada b), powtórz "
+    "odmowę bez zmian."
 )
 DOUBT_LISTED = (
-    "do sprawdzenia: odmowa `aktywo_spoza_listy`, choć zdanie wymienia aktywo z listy "
-    "({symbols}) i żadnego spoza niej. Jeśli zdanie opisuje test tego aktywa, szkic z `asset`; "
-    "w przeciwnym razie powtórz odmowę bez zmian."
+    "do sprawdzenia: odmowa `aktywo_spoza_listy`, a platforma rozpoznaje w zdaniu aktywo "
+    "z listy ({symbols}). Czy zdanie dotyczy właśnie tego aktywa? Jeśli tak, szkic z `asset`; "
+    "jeśli innego (np. tokena o podobnej nazwie), powtórz odmowę bez zmian."
+)
+DOUBT_DIRECTION = (
+    "do sprawdzenia: kierunek progów oceny ({numbers}). W zdaniu wejście wygląda na próg "
+    "„powyżej”, a wyjście na „poniżej”, a szkic ma je odwrotnie. Jeśli zdanie mówi inaczej, "
+    "powtórz szkic bez zmian."
+)
+DOUBT_NAME = (
+    "do sprawdzenia: `asset_text` „{text}” to więcej niż nazwa {symbol}. Czy zdanie dotyczy "
+    "{symbol}? Jeśli tak, powtórz szkic bez zmian; jeśli innego aktywa (np. tokena o podobnej "
+    "nazwie), odmowa `aktywo_spoza_listy`."
 )
 
 
@@ -478,20 +556,30 @@ def _words(text: str) -> list[str]:
     return _WORD.findall(unicodedata.normalize("NFKC", text).casefold())
 
 
+def _same_word(a: str, b: str) -> bool:
+    """To samo słowo w innej formie: równe albo (oba od 4 liter) ze wspólnym początkiem
+    długości co najmniej krótszego bez 2 ostatnich liter („toncoin” i „toncoina”,
+    „Solana” i „Solanie”)."""
+    if a == b:
+        return True
+    if min(len(a), len(b)) < _MIN_STEM:
+        return False
+    short = min(len(a), len(b))
+    common = next((i for i in range(short) if a[i] != b[i]), short)
+    return common >= max(_MIN_STEM, short - 2)
+
+
 def grounded(text: str, sentence: str) -> bool:
-    """Czy tekst pochodzi ze zdania: każde jego słowo jest słowem zdania albo (słowo od
-    4 liter) ma ten sam początek co słowo zdania w innej formie („toncoin” i „toncoina”,
-    „akcje” i „akcjach”). Tekst spoza zdania model wymyślił, więc platforma go pomija."""
+    """Czy tekst pochodzi ze zdania: każde jego słowo jest słowem zdania w tej samej albo
+    innej formie. Tekst spoza zdania model wymyślił, więc platforma go pomija."""
     words = _words(sentence)
     tokens = _words(text)
+    return bool(tokens) and all(any(_same_word(t, w) for w in words) for t in tokens)
 
-    def found(t: str) -> bool:
-        if t in words:
-            return True
-        stem = t[: max(_MIN_STEM, len(t) - 2)]
-        return len(t) >= _MIN_STEM and any(w.startswith(stem) for w in words)
 
-    return bool(tokens) and all(found(t) for t in tokens)
+def _asset_words(text: str) -> list[str]:
+    """Słowa tekstu, które mogą być nazwą aktywa (bez `_NOT_ASSET`)."""
+    return [t for t in _words(text) if not _NOT_ASSET.fullmatch(t)]
 
 
 def _listed(text: str, ctx: DraftContext) -> set[str]:
@@ -500,39 +588,72 @@ def _listed(text: str, ctx: DraftContext) -> set[str]:
     return {s for s in ctx.symbols if probe.named(s)}
 
 
-def _quote_currency(text: str, sentence: str) -> bool:
-    """Waluta kapitału („kapitał 3000 USDT”, „$500”) nie jest aktywem testu."""
+def _beyond_name(text: str, symbol: str, ctx: DraftContext) -> list[str]:
+    """Słowa `asset_text` spoza nazwy i symbolu aktywa z listy („Bitcoin Gold” → „gold”);
+    bez nazw w kontekście: brak (nie da się sprawdzić)."""
+    if not ctx.names:
+        return []
+    own = _words(f"{ctx.names.get(symbol, '')} {symbol}")
+    return [t for t in _asset_words(text) if not any(_same_word(t, w) for w in own)]
+
+
+def _stable_amount(text: str, sentence: str) -> bool:
+    """Stablecoin przy kwocie („3000 USDT”, „USDT 2500”) to waluta kapitału, nie aktywo."""
     t = text.strip()
-    if not _QUOTE.fullmatch(t):
+    if not _STABLE.fullmatch(t):
         return False
     norm = unicodedata.normalize("NFKC", sentence)
-    after_number = rf"\d[\d\s.,]*(?:tys\.?|tysi\w*|k|mln)?\s*{re.escape(t)}"
-    return t == "$" or re.search(after_number, norm, re.IGNORECASE) is not None
+    near = rf"{_AMOUNT}\s*{re.escape(t)}(?!\w)|(?<!\w){re.escape(t)}\s*{_AMOUNT}"
+    return re.search(near, norm, re.IGNORECASE) is not None
 
 
 def off_list_asset(draft: StrategyDraft, ctx: DraftContext) -> str | None:
     """Aktywo spoza listy przepisane przez model ze zdania (`asset_text`), albo None: brak,
-    tekst spoza zdania, waluta kapitału albo aktywo z listy."""
+    tekst spoza zdania, zdanie z aktywem z listy (W1), tekst bez słowa, które może być
+    nazwą aktywa (W1, W6), stablecoin przy kwocie kapitału albo aktywo z listy."""
     text = draft.asset_text
-    if text is None or not grounded(text, ctx.sentence) or _quote_currency(text, ctx.sentence):
+    if (
+        text is None
+        or ctx.mentioned()
+        or not grounded(text, ctx.sentence)
+        or not _asset_words(text)
+        or _stable_amount(text, ctx.sentence)
+    ):
         return None
     return None if _listed(text, ctx) else text
 
 
+def _strategy_signal(ctx: DraftContext) -> bool:
+    """Wyraźny opis strategii: słowo z `_STRONG` albo nazwa strategii razem z aktywem lub
+    liczbą parametru (W5)."""
+    norm = unicodedata.normalize("NFKC", ctx.sentence)
+    if _STRONG.search(norm):
+        return True
+    has_param = any(n.role not in (None, "period") for n in parse_numbers(ctx.sentence))
+    return bool(ctx.mentioned() or ctx.unknown() or has_param)
+
+
 def _refusal_doubts(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
     mentioned = ctx.mentioned()
+    unknown = ctx.unknown()
     if draft.refusal == "poza_tematem":
         named = named_strategies(ctx.sentence)
-        assets = len(mentioned) + len(ctx.unknown())
-        if named and assets <= 1 and not _CODE.search(ctx.sentence):
+        if (
+            named
+            and len(mentioned) + len(unknown) <= 1
+            and not _CODE.search(ctx.sentence)
+            and _strategy_signal(ctx)
+        ):
             return [Doubt(DOUBT_OFF_TOPIC.format(names=", ".join(sorted(named))))]
-    if (
-        draft.refusal == "aktywo_spoza_listy"
-        and mentioned
-        and not ctx.unknown()
-        and off_list_asset(draft, ctx) is None
-    ):
-        return [Doubt(DOUBT_LISTED.format(symbols=", ".join(sorted(mentioned))))]
+    if draft.refusal == "aktywo_spoza_listy" and mentioned and not unknown:
+        text = draft.asset_text
+        beyond = (
+            text is not None
+            and grounded(text, ctx.sentence)
+            and any(_beyond_name(text, s, ctx) for s in mentioned)
+        )
+        if not beyond:  # „Bitcoin Gold”: słowo spoza nazwy BTC, odmowa może być słuszna
+            return [Doubt(DOUBT_LISTED.format(symbols=", ".join(sorted(mentioned))))]
     return []
 
 
@@ -569,10 +690,9 @@ def _number_problems(draft: StrategyDraft, numbers: Sequence[SentenceNumber]) ->
             for i in hits
         }
     )
-    if swapped:  # „wejście powyżej 66%, wyjście poniżej 48%” nie może dać progów 48/66
-        out.append(
-            f"progi oceny zamienione (wejście „powyżej”, wyjście „poniżej”): {', '.join(swapped)}"
-        )
+    if swapped:  # „wejście powyżej 66%, wyjście poniżej 48%” raczej nie daje progów 48/66
+        # wątpliwość, nie naruszenie (recenzja v4, W3): odczyt kierunku ze słów bywa mylny
+        out.append(Doubt(DOUBT_DIRECTION.format(numbers=", ".join(swapped))))
     fast, slow = found.get("ema_fast"), found.get("ema_slow")
     if fast and slow and min(fast) > max(slow):  # „EMA 9 i 21” nie może dać szybkiej 21
         out.append("okresy EMA w odwrotnej kolejności niż w zdaniu (szybka jest pierwsza)")
@@ -634,6 +754,14 @@ def _asset_problems(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
     if unknown and draft.asset is None:  # „EMA na PEPE” nie może dać testu
         out.append(f"skrót spoza obserwowanej listy: {', '.join(sorted(unknown))}")
     text = draft.asset_text
+    if (
+        draft.asset is not None
+        and draft.asset in mentioned
+        and text is not None
+        and grounded(text, ctx.sentence)
+        and _beyond_name(text, draft.asset, ctx)
+    ):  # „Bitcoin Gold” z `asset: BTC` (recenzja v4, W4)
+        out.append(Doubt(DOUBT_NAME.format(text=text, symbol=draft.asset)))
     if draft.asset is None and text is not None and grounded(text, ctx.sentence):
         listed = _listed(text, ctx) - mentioned  # wymienione w zdaniu zgłasza reguła wyżej
         if listed:  # „EMA na sol”: model przepisał aktywo z listy, ale bez `asset`
@@ -728,6 +856,8 @@ class BacktestDraft:
     reason: str | None
     cost_micro_usd: int
     attempts: int
+    # uwagi kontroli do pierwszej odpowiedzi modelu, gdy była druga próba (ewaluacja, W7)
+    retried: tuple[str, ...] = ()
 
 
 @dataclass
@@ -750,7 +880,7 @@ class Generator:
         bez cichego aktywa domyślnego (recenzja E, E5)."""
         text = sentence[:MAX_SENTENCE]
         symbols = sorted(asset_ids)
-        ctx = DraftContext(text, symbols, self.matcher)
+        ctx = DraftContext(text, symbols, self.matcher, self.names)
         data = {
             "zdanie": text,
             "obserwowane_aktywa": [{"symbol": s, "nazwa": self.names.get(s, s)} for s in symbols],
@@ -759,6 +889,15 @@ class Generator:
         o = self.gateway.structured(
             ROLE, data, StrategyDraft, lambda d: check_draft(d, ctx), owner=owner
         )
+        return replace(self._result(o, ctx, asset_ids, end), retried=o.retried)
+
+    def _result(
+        self,
+        o: Outcome[StrategyDraft],
+        ctx: DraftContext,
+        asset_ids: Mapping[str, str],
+        end: datetime,
+    ) -> BacktestDraft:
         if o.value is None:
             reason = o.reason or "invalid"
             msg = UNAVAILABLE_TEXT.get(reason, UNAVAILABLE_DEFAULT)

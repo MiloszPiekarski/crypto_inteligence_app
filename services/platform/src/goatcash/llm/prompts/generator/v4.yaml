@@ -116,7 +116,7 @@ examples:
       declined: true
       refusal: porada
       asset: null
-      asset_text: null
+      asset_text: "Bitcoina"
       strategy: null
       ema_fast: null
       ema_slow: null

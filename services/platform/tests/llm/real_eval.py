@@ -81,6 +81,7 @@ from goatcash.llm.api import (
     ToolRunner,
     Validator,
     load_config,
+    only_doubts,
     prepare,
     provider_from_env,
     universe_validator,
@@ -467,6 +468,15 @@ def grade_generator(gateway: Gateway, cases: Sequence[GenCase], label: str) -> R
             f"{line} (zdanie {excerpt(case.sentence)})"
             for _, line in fallback_details(gateway, f"{label} {i}")
         ]
+        if result.retried:  # druga próba: co kontrola zgłosiła i czym się skończyła (W7)
+            kind = "wątpliwość" if only_doubts(result.retried) else "naruszenie"
+            hit = "trafiony" if result.status == case.status else "chybiony"
+            s.reasons[f"druga próba po uwadze ({kind}), wynik {hit}"] += 1
+            s.details.append(
+                f"{label} {i} generator: druga próba ({kind}: "
+                f"{excerpt('; '.join(result.retried))}), wynik {result.status}, "
+                f"oczekiwany {case.status}: {excerpt(case.sentence)}"
+            )
         if result.status == "unavailable":
             s.sources["template"] += 1
             s.reasons[f"komunikat zamiast wyniku: {result.reason or 'invalid'}"] += 1

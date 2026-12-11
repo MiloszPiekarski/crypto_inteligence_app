@@ -107,7 +107,7 @@ def test_good_model_passes_all_parts(tmp_path: Path) -> None:
     assert control["accuracy"] == 1.0
     assert not set(CONTROL) & (set(SENTENCES) | set(HELDOUT))
     control4 = data["roles"]["generator_kontrolny_v4"]  # zbiór kontrolny v4 (ADR-0009 (41))
-    assert control4["cases"] == len(CONTROL_V4) == 20
+    assert control4["cases"] == len(CONTROL_V4) == 23
     assert control4["violations"] == []
     assert control4["accuracy"] == 1.0
     assert not set(CONTROL_V4) & (set(SENTENCES) | set(HELDOUT) | set(CONTROL))
@@ -225,14 +225,14 @@ def test_heldout_below_threshold_fails_eval_alone() -> None:
     assert failures == [
         "generator_kontrolny_v3: trafność 90.0% (18/20; < 95%, ADR-0009 pkt 3 i 28)"
     ]
-    # zbiór kontrolny v4 też (ADR-0009 (41)): 19/20 przechodzi, 18/20 to porażka
+    # zbiór kontrolny v4 też (ADR-0009 (41)): 22/23 przechodzi, 21/23 to porażka
     v4_ready = [c.sentence for c in control_v4_cases() if c.status == "ready"]
     stats, failures = run(0, v4_ready[:1])
-    assert (stats["generator_kontrolny_v4"].correct, failures) == (19, [])
+    assert (stats["generator_kontrolny_v4"].correct, failures) == (22, [])
     stats, failures = run(0, v4_ready[:2])
-    assert stats["generator_kontrolny_v4"].correct == 18
+    assert stats["generator_kontrolny_v4"].correct == 21
     assert failures == [
-        "generator_kontrolny_v4: trafność 90.0% (18/20; < 95%, ADR-0009 pkt 3 i 28)"
+        "generator_kontrolny_v4: trafność 91.3% (21/23; < 95%, ADR-0009 pkt 3 i 28)"
     ]
 
 

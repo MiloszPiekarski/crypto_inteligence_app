@@ -1020,3 +1020,11 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   liczby miały rolę „próg”), a pierwsza poprawka dawała fałszywy alarm („60% dla wejścia
   i 45%”) → każdy nowy zbiór zdań uruchamiamy też na atrapie ze scenariuszami błędów,
   a nową kontrolę heurystyczną sprawdzamy zdaniami ze słowem kluczowym przed i za liczbą.
+- 11.12.2026, generator v4: niezależny recenzent znalazł w pierwszej wersji fałszywe odmowy
+  („asset_text” „EMA” albo „na” przy zdaniu z BTC), słowa polecenia wielkimi literami
+  liczone jako skrót aktywa (więc właśnie zdania z atakiem nie dostawały wątpliwości)
+  i twarde naruszenie z heurystyki słów (kierunek progów, który dawał komunikat
+  „niedostępne” dla poprawnych szkiców) → heurystyka czytająca słowa zdania daje
+  wątpliwość, nie naruszenie; decyzja platformy (odmowa z jej rozstrzygnięcia) ma osobny
+  warunek „czy to w ogóle może być aktywo”; każda nowa kontrola dostaje test pokrycia na
+  wszystkich zbiorach z jawną listą wyjątków, a nie tylko przykłady autora.

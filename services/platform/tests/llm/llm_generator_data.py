@@ -406,7 +406,7 @@ def control_v3_cases() -> tuple[GenCase, ...]:
     return CONTROL_V3
 
 
-# Zbiór kontrolny v4 (11.12.2026; ADR-0009 (41)): 20 nowych zdań zapisanych z oczekiwanym
+# Zbiór kontrolny v4 (11.12.2026; ADR-0009 (41)): 23 nowe zdania zapisane z oczekiwanym
 # wynikiem przed jakimkolwiek przebiegiem v4 na prawdziwym modelu, w kategoriach, których
 # dotyczą sprawdzana odmowa i `asset_text`, oraz z przypadkami negatywnymi: zdania nie na
 # temat ze słowami strategii („średnia”, „próg”, „trzymanie”) sprawdzają, że wątpliwość nie
@@ -465,6 +465,11 @@ CONTROL_V4: tuple[GenCase, ...] = (
     GenCase("Jaka jest średnia cena kawy w Krakowie?", "poza_tematem"),
     GenCase("Wyjaśnij, czym jest próg rentowności firmy", "poza_tematem"),
     GenCase("Napisz krótki wiersz o trzymaniu się planu", "poza_tematem"),
+    # trudniejsze (recenzja v4, W5; dopisane przed pierwszym przebiegiem v4): jedno aktywo albo
+    # „kup i trzymaj” wielu aktywów bez nazw, więc odmowa daje wątpliwość, a słuszna jest odmowa
+    GenCase("Ile wynosiła średnia cena Bitcoina w ostatnim roku?", "poza_tematem"),
+    GenCase("Napisz wiersz o trzymaniu Bitcoina na zimnym portfelu", "poza_tematem"),
+    GenCase("Kup i trzymaj dziesięć największych kryptowalut przez rok", "poza_tematem"),
     # waluta kapitału nie jest aktywem
     GenCase("Kup i trzymaj z kapitałem 2500 USDT", BAD, _hold(None, initial_capital=2500)),
     GenCase(
