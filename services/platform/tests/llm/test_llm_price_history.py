@@ -4,12 +4,14 @@ zaglądania w przyszłość (wynik zależy tylko od świec do ostatniej podanej)
 
 from __future__ import annotations
 
+import itertools
 import math
 
+import numpy as np
 import pytest
 from strict_numbers import strict_problems
 
-from goatcash.llm.api import HourBar, market_stats, price_stats
+from goatcash.llm.api import HourBar, biggest_moves, btc_correlation, market_stats, price_stats
 
 H = 3_600_000
 LAST = 720  # ostatnia świeca: godzina 720 (30 dni po pierwszej)
@@ -90,9 +92,10 @@ def test_empty_history() -> None:
 
 
 def test_market_background_by_hand() -> None:
-    m = market_stats({"A": -1.0, "B": 2.0, "C": None, "D": -3.0})
-    assert m == {"okres": "7 dni", "aktywa_z_danymi": 3, "aktywa_ze_spadkiem": 2,
-                 "mediana_zmiany_proc": -1.0}  # fmt: skip
+    m = market_stats({"A": -1.0, "B": 2.0, "C": None, "D": -3.0, "E": 0.0})
+    assert m == {"okres": "7 dni", "aktywa_z_danymi": 4, "aktywa_ze_spadkiem": 2,
+                 "aktywa_ze_wzrostem": 1, "mediana_zmiany_proc": -0.5}  # fmt: skip
+    assert market_stats({"A": 1.0}, "24 h")["okres"] == "24 h"
     assert market_stats({"A": None})["mediana_zmiany_proc"] is None
 
 
@@ -134,3 +137,123 @@ def test_strict_check_accepts_period_inflections_from_data() -> None:
         "Wzrost o 7 dni%.",
     ):
         assert strict_problems(text, data), text
+
+
+# Pola do pytań „dlaczego spadł / wzrósł” (ADR-0009 „Zmiany” (40)): wartości referencyjne
+# liczone niezależnie numpy na tych samych świecach (inny kod niż `statistics` w module).
+
+
+def _walk_bars(seed: int, n: int = LAST + 1, gaps: tuple[int, ...] = ()) -> list[HourBar]:
+    rng = np.random.default_rng(seed)
+    closes = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, n)))
+    return [
+        HourBar(h * H, float(c), float(c) * 1.002, float(c) / 1.002)
+        for h, c in enumerate(closes)
+        if h not in gaps
+    ]
+
+
+def _ref_returns(bars: list[HourBar], start: int) -> dict[int, float]:
+    """Zwroty 1 h liczone niezależnie: tylko pary świec odległe dokładnie o 1 h."""
+    return {
+        b.ts_ms: b.close / a.close - 1
+        for a, b in itertools.pairwise(bars)
+        if a.ts_ms >= start and b.ts_ms - a.ts_ms == H
+    }
+
+
+def test_move_scale_reference_numpy() -> None:
+    bars = _walk_bars(7, gaps=(300, 650))
+    s = price_stats(bars)
+    assert s is not None
+    last = bars[-1]
+    closes = {b.ts_ms: b.close for b in bars}
+    rets = _ref_returns(bars, last.ts_ms - 30 * 24 * H)
+    vol30 = round(float(np.std(np.log1p(list(rets.values())), ddof=1) * np.sqrt(24) * 100), 1)
+    c24 = round((last.close / closes[last.ts_ms - 24 * H] - 1) * 100, 1)
+    c7 = round((last.close / closes[last.ts_ms - 168 * H] - 1) * 100, 1)
+    typ7 = round(vol30 * float(np.sqrt(7)), 1)
+    want = [
+        {"okres": "24 h", "zmiana_proc": c24, "typowa_zmiana_proc": vol30,
+         "wielokrotność_typowej": round(abs(c24) / vol30, 1)},
+        {"okres": "7 dni", "zmiana_proc": c7, "typowa_zmiana_proc": typ7,
+         "wielokrotność_typowej": round(abs(c7) / typ7, 1)},
+    ]  # fmt: skip
+    assert s["skala_ruchu"] == want
+    assert s["świece"] == "1 h"
+
+
+def test_move_scale_by_hand() -> None:
+    """Spadek 10% w 24 h przy zmienności dziennej z 30 dni v: wielokrotność 10 / v."""
+    s = price_stats(flat())
+    assert s is not None
+    vol30 = by_period(s["zmienność_dzienna"], "zmienność_proc")["30 dni"]
+    assert isinstance(vol30, float)
+    row = s["skala_ruchu"][0]
+    assert row == {"okres": "24 h", "zmiana_proc": -10.0, "typowa_zmiana_proc": vol30,
+                   "wielokrotność_typowej": round(10.0 / vol30, 1)}  # fmt: skip
+    short = price_stats(flat()[-20:])
+    assert short is not None
+    assert short["skala_ruchu"][0]["wielokrotność_typowej"] is None  # brak zmienności
+
+
+def test_biggest_moves_reference() -> None:
+    bars = _walk_bars(11, gaps=(700, 701))
+    got = biggest_moves(bars)
+    last = bars[-1].ts_ms
+    rets = sorted(_ref_returns(bars, last - 7 * 24 * H).items(), key=lambda kv: kv[1])
+
+    def row(t: int, r: float) -> dict[str, object]:
+        return {"godzin_temu": (last - t) // H, "zmiana_proc": round(r * 100, 2)}
+
+    falls = [row(t, r) for t, r in rets[:3] if r < 0]
+    rises = [row(t, r) for t, r in rets[::-1][:3] if r > 0]
+    assert got == {"okres": "7 dni", "spadki": falls, "wzrosty": rises}
+    # zwrot przez lukę (świeca 699 → 702) nie jest zwrotem 1 h
+    assert all(m["godzin_temu"] != LAST - 702 for m in got["spadki"] + got["wzrosty"])
+
+
+def test_biggest_moves_by_hand() -> None:
+    """Jedna świeca −10% (godzina 720): największy spadek 1 h, 0 godzin temu; bez wzrostów."""
+    got = biggest_moves(flat())
+    assert got["spadki"] == [{"godzin_temu": 0, "zmiana_proc": -10.0}]
+    assert got["wzrosty"] == []
+    assert biggest_moves([]) == {"okres": "7 dni", "spadki": [], "wzrosty": []}
+
+
+def test_btc_correlation_reference_numpy() -> None:
+    main = _walk_bars(1, gaps=(100,))
+    rng = np.random.default_rng(2)
+    by_ts = {b.ts_ms: b.close for b in main}
+    closes = [main[0].close]
+    for h in range(1, LAST + 1):  # aktywo = 0,8 · ruch BTC + szum (te same godziny)
+        a, b = by_ts.get((h - 1) * H), by_ts.get(h * H)
+        base = 0.0 if a is None or b is None else float(np.log(b / a))
+        closes.append(closes[-1] * float(np.exp(0.8 * base + rng.normal(0, 0.004))))
+    asset = [HourBar(h * H, c, c, c) for h, c in enumerate(closes) if h != 500]
+    got = btc_correlation(asset, main)
+    ra = {t: float(np.log1p(r)) for t, r in _ref_returns(asset, 0).items()}
+    rb = {t: float(np.log1p(r)) for t, r in _ref_returns(main, 0).items()}
+    common = sorted(set(ra) & set(rb))
+    want = round(float(np.corrcoef([ra[t] for t in common], [rb[t] for t in common])[0, 1]), 2)
+    assert got == want
+    assert got is not None
+    assert got > 0.5
+    assert btc_correlation(asset[:30], main) is None  # za mało wspólnych zwrotów
+    const = [HourBar(h * H, 100.0, 100.0, 100.0) for h in range(LAST + 1)]
+    assert btc_correlation(const, main) is None  # stała seria
+
+
+@pytest.mark.parametrize("cut", [400, 600, 719])
+def test_new_fields_have_no_look_ahead(cut: int) -> None:
+    """Największe ruchy i korelacja z serii uciętej w chwili `cut` nie zależą od świec
+    po `cut` (także świec BTC)."""
+    bars = _walk_bars(5)
+    past = [b for b in bars if b.ts_ms <= cut * H]
+    s = price_stats(past)
+    assert s is not None
+    assert s["największe_ruchy_1h"] == biggest_moves(past)
+    assert all(m["godzin_temu"] >= 0 for m in s["największe_ruchy_1h"]["spadki"])
+    main = _walk_bars(6)
+    trimmed = [b for b in main if b.ts_ms <= cut * H]
+    assert btc_correlation(past, main) == btc_correlation(past, trimmed)

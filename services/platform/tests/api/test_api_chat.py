@@ -160,6 +160,7 @@ def test_answer_has_steps_evidence_and_disclaimer() -> None:
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["status"] == "answered"
+    assert body["source"] == "data"
     assert body["answer"].startswith("Bitcoin: szansa wzrostu")
     assert [(s["tool"], s["label"], s["args"], s["ok"]) for s in body["steps"]] == [
         ("ocena_aktywa", "Ocena aktywa", {"symbol": "BTC"}, True)
@@ -217,7 +218,8 @@ def test_declined_question_shows_fixed_text() -> None:
     bases = [a.symbol for a in load_universe().bases]
     assert r.json()["answer"] == declined_text(bases)
     assert r.json()["answer"].startswith(DECLINED_TEXT)
-    assert "Obserwowane aktywa: BTC, ETH" in r.json()["answer"]
+    assert "Aktywa z danymi platformy: BTC, ETH" in r.json()["answer"]
+    assert r.json()["source"] is None  # źródło tylko przy odpowiedzi (ADR-0009 (40))
 
 
 def test_tool_error_does_not_give_500() -> None:
@@ -283,3 +285,40 @@ def test_hourly_reads_only_candles_closed_before_now() -> None:
     assert [b.ts_ms for b in bars] == sorted(b.ts_ms for b in bars)
     assert bars[-1].ts_ms == START_MS + 3 * 24 * hour - hour  # ostatnia zamknięta
     assert all(b.ts_ms + hour <= now_ms for b in bars)
+
+
+def test_general_knowledge_answer_has_source_general() -> None:
+    """Wiedza ogólna (ADR-0009 „Zmiany” (40)): `source: general` w API, bez dowodów;
+    odpowiedź z cyfrą odrzucona w całości (ponowna recenzja czat-zakres, N2: bez cięcia),
+    pokazane jest ponowienie bez cyfr."""
+    general: dict[str, Any] = {
+        "answer": "Halving zmniejsza nagrodę dla górników Bitcoina. Zdarza się co 4 lata.",
+        "evidence": [],
+        "declined": False,
+        "source": "general",
+    }
+    clean = {**general, "answer": "Halving zmniejsza nagrodę dla górników Bitcoina."}
+    seen: list[str] = []
+
+    def respond(request: Request) -> Any:
+        seen.append(request.tool_choice)
+        if len(seen) == 1:
+            return Completion(
+                blocks=({"type": "tool_use", "id": "t1", "name": "o_platformie", "input": {}},),
+                stop_reason="tool_use",
+                input_tokens=100,
+                output_tokens=10,
+                model="claude-haiku-5-5",
+            )
+        out = general if len(seen) == 2 else clean  # druga prośba: odpowiedź z cyfrą
+        return text_completion(json.dumps(out, ensure_ascii=False))
+
+    r = client(QueueProvider(respond)).post(
+        "/v1/chat", json={"question": "Co to halving?"}, headers=A
+    )
+    body = r.json()
+    assert (body["status"], body["source"]) == ("answered", "general"), body
+    assert len(seen) == 3, seen  # narzędzie, odpowiedź z cyfrą, ponowienie
+    assert body["answer"] == "Halving zmniejsza nagrodę dla górników Bitcoina."
+    assert body["evidence"] == []
+    assert [s["label"] for s in body["steps"]] == ["O platformie"]

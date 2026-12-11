@@ -1043,8 +1043,13 @@ export interface components {
              */
             note: string;
             /**
+             * Source
+             * @description źródło odpowiedzi (tylko przy answered): data: wyniki narzędzi platformy (każda liczba sprawdzona); general: wiedza ogólna o kryptowalutach i inwestowaniu, bez liczb i bez dowodów (w interfejsie etykieta „Wiedza ogólna”)
+             */
+            source: ("data" | "general") | null;
+            /**
              * Status
-             * @description answered: odpowiedź z danych platformy; declined: pytanie poza zakresem (porada, aktywo spoza listy, temat niezwiązany); unavailable: funkcja AI niedostępna albo odpowiedź nie przeszła kontroli
+             * @description answered: odpowiedź z danych platformy albo z wiedzy ogólnej; declined: pytanie poza zakresem (temat niezwiązany, dane osobowe, prośba o rekomendację, aktywo spoza listy); unavailable: funkcja AI niedostępna albo odpowiedź nie przeszła kontroli
              * @enum {string}
              */
             status: "answered" | "declined" | "unavailable";

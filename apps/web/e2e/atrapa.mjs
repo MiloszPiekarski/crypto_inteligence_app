@@ -407,7 +407,11 @@ const LIMIT = {
 
 function czat(pytanie) {
   if (scenariusz === "ai-niedostepne") return plik("chat-unavailable");
-  return /porad|kupi|sprzeda/i.test(pytanie ?? "") ? plik("chat-declined") : plik("chat-answered");
+  const p = pytanie ?? "";
+  if (/porad|kupi|sprzeda/i.test(p)) return plik("chat-declined");
+  // pojęcia ze świata kryptowalut: odpowiedź z wiedzy ogólnej (source "general")
+  if (/czym jest|co to jest|na czym polega/i.test(p)) return plik("chat-general");
+  return plik("chat-answered");
 }
 
 function szkic(zdanie) {

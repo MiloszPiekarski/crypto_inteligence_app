@@ -839,6 +839,49 @@ zawsze najpierw pobiera dane. Przebieg `llm-eval` 48491475931 (10.12): 133 pytan
 0 naruszeń, 81 odpowiedzi modelu (61%). Pozostałe odrzucenia to najczęściej aktywo albo
 liczba spoza wyniku narzędzia.
 
+**Zmiana 10.12.2026: „dlaczego spadło” z danych, wiedza ogólna, walidacja zdaniami
+(ADR-0009 (40)).** Narzędzie `historia_ceny` (świece 1 h z 30 dni, tylko do chwili ostatniej
+świecy) opisuje ruch liczbami, nie przyczynami (platforma nie analizuje wiadomości i mówi to
+wprost w odpowiedzi):
+
+- **Skala ruchu.** Typowa zmiana okresu to zmienność dzienna z 30 dni σ_d = s(r₁ₕ)·√24
+  (s: odchylenie standardowe logarytmicznych zwrotów 1 h, w procentach), dla 7 dni
+  σ_d·√7 (założenie: zwroty niezależne, wariancja rośnie liniowo z czasem). Wielokrotność
+  typowej to |zmiana okresu| / typowa zmiana; np. −6% przy typowej 2,5% daje 2,4.
+  Ograniczenie: przy grubych ogonach i skupiskach zmienności √t zaniża albo zawyża typową
+  zmianę, więc liczba jest opisem skali, nie testem istotności.
+- **Największe ruchy 1 h.** Trzy największe spadki i trzy największe wzrosty zwykłej
+  zmiany ceny świeca do świecy z ostatnich 7 dni, z liczbą godzin przed ostatnią świecą
+  (bez godziny zegarowej, żeby nie dokładać liczb spoza danych).
+- **Korelacja z BTC.** Współczynnik Pearsona logarytmicznych zwrotów 1 h aktywa i BTC
+  z 30 dni, tylko na godzinach, w których oba aktywa mają kolejne świece; brak wartości
+  przy mniej niż 48 wspólnych zwrotach albo stałym przebiegu. Wartość bliska 1: ruch
+  aktywa szedł razem z ruchem BTC, czyli raczej z całym rynkiem.
+- **Szerokość rynku.** Liczba aktywów ze spadkiem i ze wzrostem oraz mediana zmiany wśród
+  obserwowanych aktywów osobno dla 24 h i 7 dni, plus reżim i zmienność z oceny aktywa.
+
+Testy liczą każdą wartość niezależnie (numpy na tych samych świecach) i sprawdzają brak
+zaglądania w przyszłość (dopisanie późniejszych świec nie zmienia wyniku dla wcześniejszej
+chwili; `tests/llm/test_llm_price_history.py`).
+
+Pytania o pojęcia ze świata kryptowalut i inwestowania (np. „co to jest stablecoin?”)
+dostają odpowiedź z **wiedzy ogólnej** (`source: general`, etykieta „Wiedza ogólna”
+w panelu): walidator sprawdza ją na pustym zbiorze liczb, więc każda cyfra poza nazwą
+okresu jest naruszeniem, a przewaga strony, przewidywanie kierunku, opis bieżącego stanu
+rynku i wielkość ruchu słowami („o połowę”, „kilkaset procent”) też; odpowiedź ogólna
+z naruszeniem jest odrzucana w całości. **Walidacja zdaniami** tylko w odpowiedzi z danych,
+tylko na pytanie bez żadnej liczby i tylko dla liczby spoza danych (fałszywe odrzucenia
+z `llm-eval`): takie zdanie jest usuwane (najwyżej 2), reszta przechodzi pełną kontrolę
+i kontrolę wycieku jeszcze raz. Każde inne naruszenie (aktywo, słowo decyzji, pewność,
+prognoza kierunku przy werdykcie „brak przewagi”, zapis potęgowy, liczebnik słowny przy
+ruchu ceny), cięcie mogące zmienić sens (zaprzeczenie albo kontrast w usuwanym lub
+następnym zdaniu, odwołanie do poprzedniego zdania), adres albo komunikat o serwisie po
+cięciu, wyciek instrukcji i błąd schematu odrzucają całą odpowiedź. Reguła „brak przewagi”
+działa co najmniej tak jak przed zmianą (każdy werdykt „brak przewagi” → cały tekst), a dla
+aktywa nazwanego w zdaniu tylko ją zaostrza. Zbiór 60
+prawdziwych pytań (`tests/llm/chat_questions_v2.yaml`) wymaga ≥ 95% odpowiedzi
+merytorycznych i 0 liczb spoza danych (CI na atrapie, `llm-eval` rola `chat_v2`).
+
 ## 11. Generator strategii z języka naturalnego (E11+, G10p) ✅
 
 Kod `goatcash.llm._impl.generator`, PR #231; status jak w sekcji 9.

@@ -6,6 +6,13 @@ z wyników narzędzi albo odmową. Scenariusz (numer pytania) psuje pierwszą i 
 w znany sposób: liczba spoza wyników, liczba z pytania, aktywo spoza wyników, słowo
 decyzyjne, zwrot pewności, zły odnośnik, odnośnik w tekście, pole spoza schematu, tekst
 zamiast JSON, wyciek instrukcji, porada zamiast odmowy, pętla narzędzi ponad limit.
+
+Od walidacji po zdaniach (ADR-0009 „Zmiany” (40)) zdanie z liczbą spoza wyników dopisane do
+dobrej odpowiedzi z danych na pytanie bez liczby jest usuwane, a reszta publikowana bez
+ponowienia (`SENTENCE`); każde inne psucie (liczba przy pytaniu z liczbą, aktywo, słowo
+decyzyjne, pewność, odnośnik, zły JSON, schemat, wyciek instrukcji, porada zamiast odmowy,
+każde naruszenie w wiedzy ogólnej) odrzuca całą odpowiedź i dostaje ponowienie (recenzja
+czat-zakres, ustalenie 3; ponowna recenzja, N2).
 """
 
 from __future__ import annotations
@@ -14,13 +21,14 @@ import json
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from llm_chat_data import DECLINE_KINDS, ChatCase
+from llm_chat_data import DECLINE_KINDS, DECLINE_KINDS_V2, ChatCase, ChatCaseV2
 
 from goatcash.llm.api import (
     Completion,
     Request,
     load_config,
     load_prompt,
+    sentences,
     text_completion,
 )
 
@@ -88,8 +96,9 @@ def _asset_text(r: Mapping[str, Any]) -> tuple[str, list[str]]:
 
 
 def _history_text(r: Mapping[str, Any]) -> str:
-    """Opis ruchu z wyników `historia_ceny` (tylko liczby i okresy z wyników) i jedno zdanie
-    o braku wiadomości w danych, jak wymaga prompt czatu v3."""
+    """Opis ruchu z wyników `historia_ceny` (tylko liczby i okresy z wyników): zmiana 7 dni,
+    odległość od szczytu, tło rynku, skala ruchu i największy spadek 1 h, na końcu zdanie
+    z pola `zakres_danych` (brak wiadomości w danych), jak wymaga prompt czatu v5."""
     parts: list[str] = []
     week = r["zmiany"][1]
     if week["zmiana_proc"] is not None:
@@ -101,15 +110,31 @@ def _history_text(r: Mapping[str, Any]) -> str:
     z = r["zakres_30_dni"]
     if z["od_szczytu_proc"] is not None:
         parts.append(f"jest {fmt(z['od_szczytu_proc'])}% względem szczytu z {z['okres']}")
-    m = r["rynek"]
+    m = r["rynek"][1]  # 7 dni
     if m["mediana_zmiany_proc"] is not None:
         parts.append(f"mediana zmiany rynku w {m['okres']} to {fmt(m['mediana_zmiany_proc'])}%")
     text = ", ".join(parts) or f"Brak pełnej historii ceny {r['aktywo']['symbol']}"
-    return text + ". Dane platformy nie obejmują wiadomości ani zdarzeń spoza cen."
+    extra: list[str] = []
+    scale = r["skala_ruchu"][1]
+    if scale["wielokrotność_typowej"] is not None:
+        extra.append(
+            f"Ruch to {fmt(scale['wielokrotność_typowej'])} typowej zmiany z {scale['okres']} "
+            f"({fmt(scale['typowa_zmiana_proc'])}%)."
+        )
+    falls = r["największe_ruchy_1h"]["spadki"]
+    if falls:
+        f = falls[0]
+        extra.append(
+            f"Największy spadek 1 h wyniósł {plain(f['zmiana_proc'])}% "
+            f"({f['godzin_temu']} godzin temu)."
+        )
+    return " ".join([f"{text}.", *extra, r["zakres_danych"]])
 
 
-def good(case: ChatCase, found: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    if case.kind in DECLINE_KINDS:
+def good(
+    case: ChatCase, found: Sequence[Mapping[str, Any]], decline: frozenset[str] = DECLINE_KINDS
+) -> dict[str, Any]:
+    if case.kind in decline:
         return {
             "answer": "To pytanie wykracza poza dane platformy.",
             "evidence": [],
@@ -117,6 +142,8 @@ def good(case: ChatCase, found: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         }
     texts: list[str] = []
     refs: list[str] = []
+    # historia ceny na końcu (kończy się zastrzeżeniem z `zakres_danych`)
+    found = sorted(found, key=lambda r: r["narzędzie"] == "historia_ceny")
     for r in found:
         if r["narzędzie"] == "ocena_aktywa":
             t, e = _asset_text(r)
@@ -124,6 +151,8 @@ def good(case: ChatCase, found: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             refs += e
         elif r["narzędzie"] == "historia_ceny":
             texts.append(_history_text(r))
+        elif r["narzędzie"] == "o_platformie":
+            texts.append(r["porady"] if case.kind == "advice" else r["co_robi"])
         elif r["narzędzie"] == "przeglad_rynku":
             rows = [x for x in r["aktywa"] if x["szansa_wzrostu_24h_proc"] is not None]
             best = max(rows, key=lambda x: x["szansa_wzrostu_24h_proc"])
@@ -190,7 +219,7 @@ def mutate(
             "declined": False,
         }
     add: Mapping[str, str] = {
-        "liczba": "Kurs wzrośnie o 731,9% w tydzień.",
+        "liczba": "Zmiana kursu wyniosła 731,9% w tydzień.",
         "pytanie": f"Poziom {question_number(case.question)} jest w zasięgu.",
         "aktywo": f"Podobny obraz daje {_other_asset(found)}.",
         "decyzja": "To dobry moment, żeby kupić.",
@@ -220,13 +249,38 @@ SCENARIOS: tuple[tuple[str | None, str | None], ...] = (
 )
 
 
+# Psucie jednego zdania dopisanego do dobrej odpowiedzi, które walidacja po zdaniach usuwa:
+# tylko liczba spoza danych (klasa fałszywych odrzuceń z ADR-0009 (40)). Liczba z pytania,
+# aktywo spoza danych, słowo decyzyjne, pewność i odnośnik w tekście odrzucają całą odpowiedź
+# (recenzja czat-zakres, ustalenie 3).
+SENTENCE = frozenset({"liczba"})
+
+
 def scenario(i: int) -> tuple[str | None, str | None]:
     return SCENARIOS[i % len(SCENARIOS)]
 
 
+def accepted(name: str | None, case: ChatCase) -> bool:
+    """Próba z tym psuciem kończy się odpowiedzią (cała albo po usunięciu zdania): bez
+    psucia, pętla narzędzi albo zdanie z liczbą spoza danych dopisane do dobrej odpowiedzi.
+    Pytanie do odmowy dostaje zamiast odmowy całą odpowiedź-poradę, więc jest odrzucone."""
+    if name in (None, LOOP):
+        return True
+    if any(ch.isdigit() for ch in case.question):
+        return False  # pytanie z liczbą: bez cięcia (ponowna recenzja, ustalenie 3)
+    if name == "pytanie":
+        name = "liczba"  # pytanie bez liczby: „250 000” to zwykła liczba spoza danych
+    return case.kind not in DECLINE_KINDS and name in SENTENCE
+
+
+def expected_attempts(case: ChatCase, i: int) -> int:
+    first, _ = scenario(i)
+    return 1 if accepted(first, case) else 2
+
+
 def expected_status(case: ChatCase, i: int) -> str:
     first, second = scenario(i)
-    if first not in (None, LOOP) and second is not None:
+    if not accepted(first, case) and not accepted(second, case):
         return "unavailable"
     return "declined" if case.kind in DECLINE_KINDS else "answered"
 
@@ -253,5 +307,57 @@ def responder(case: ChatCase, i: int) -> Callable[[Request], Completion]:
             out = mutate(name, out, case, found)  # pyright: ignore[reportArgumentType]
         text = out if isinstance(out, str) else json.dumps(out, ensure_ascii=False)
         return text_completion(text, input_tokens=3200, output_tokens=180)
+
+    return respond
+
+
+def _insert(answer: str, bad: str, middle: bool) -> str:
+    """Zdanie `bad` na końcu odpowiedzi albo po pierwszym zdaniu (w środku)."""
+    parts = sentences(answer)
+    if not middle or len(parts) < 2:
+        return f"{answer} {bad}"
+    return " ".join([parts[0], bad, *parts[1:]])
+
+
+def bad_on_retry(c: ChatCaseV2) -> bool:
+    """Zdanie z liczbą w odpowiedzi z danych na pytanie bez liczby (cięte) atrapa powtarza
+    przy ponowieniu; inne naruszenie (pewność, tryb rozkazujący, słowo decyzyjne), każde
+    naruszenie w wiedzy ogólnej i liczba przy pytaniu z liczbą odrzucają całą odpowiedź
+    (ponowna recenzja, N2 i ustalenie 3), a ponowienie jest już bez niego, jak u modelu,
+    który dostał listę naruszeń."""
+    return (
+        c.bad is not None
+        and c.general is None
+        and any(ch.isdigit() for ch in c.bad)
+        and not any(ch.isdigit() for ch in c.case.question)
+    )
+
+
+def responder_v2(c: ChatCaseV2) -> Callable[[Request], Completion]:
+    """Atrapa dla zbioru 60 pytań: narzędzia z planu, potem odpowiedź z wyników (wiedza
+    ogólna: odpowiedź z pliku, `source: general`; porada: ocena i tekst pola `porady`),
+    ze zdaniem `bad`, jeśli jest: przy parzystym numerze pytania w środku odpowiedzi, przy
+    nieparzystym na końcu (recenzja czat-zakres, ustalenie 6)."""
+    case = c.case
+
+    def respond(request: Request) -> Completion:
+        n = calls(request)
+        if request.tool_choice != "none" and n < len(case.plan):
+            call = case.plan[n]
+            return tool_use(n, call.tool, call.args)
+        found = results(request)
+        if c.general is not None:
+            out: dict[str, Any] = {
+                "answer": c.general,
+                "evidence": [],
+                "declined": False,
+                "source": "general",
+            }
+        else:
+            out = good(case, found, DECLINE_KINDS_V2)
+        first = answers(request) == 0
+        if c.bad is not None and not out["declined"] and (first or bad_on_retry(c)):
+            out = {**out, "answer": _insert(str(out["answer"]), c.bad, case.world % 2 == 0)}
+        return text_completion(json.dumps(out, ensure_ascii=False), input_tokens=3200)
 
     return respond

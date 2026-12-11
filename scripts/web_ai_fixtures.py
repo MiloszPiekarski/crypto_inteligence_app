@@ -187,13 +187,21 @@ def chat(status: str) -> dict[str, Any]:
             {"evidence_id": ev("trend"), "agent": "Agent trendu", "asset": "BTC"},
             {"evidence_id": ev("risk"), "agent": "Agent ryzyka", "asset": "BTC"},
         ]
+    elif status == "general":
+        # wiedza ogólna (ADR-0009, „Zmiany” 39): bez liczb rynku, bez kroków i dowodów
+        answer = (
+            "Stablecoin to kryptowaluta powiązana z kursem zwykłej waluty, zwykle dolara, "
+            "więc jej cena prawie się nie zmienia. Przykładem jest USDT."
+        )
     elif status == "declined":
-        answer = llm_chat.DECLINED_TEXT
+        answer = llm_chat.declined_text(("BTC", "ETH"))
     else:
         answer = llm_chat.UNAVAILABLE_TEXT["disabled"]
+    answered = status in {"answered", "general"}
     return ChatAnswer(
-        status=status,  # pyright: ignore[reportArgumentType]
+        status="answered" if answered else status,  # pyright: ignore[reportArgumentType]
         answer=answer,
+        source=("general" if status == "general" else "data") if answered else None,
         evidence=evidence,  # pyright: ignore[reportArgumentType]
         steps=steps,  # pyright: ignore[reportArgumentType]
         note=chat_route.NOTE,
@@ -245,6 +253,7 @@ FILES: dict[str, Callable[[], dict[str, Any]]] = {
     "narrative-BTC": lambda: narrative("llm"),
     "narrative-BTC-szablon": lambda: narrative("template"),
     "chat-answered": lambda: chat("answered"),
+    "chat-general": lambda: chat("general"),
     "chat-declined": lambda: chat("declined"),
     "chat-unavailable": lambda: chat("unavailable"),
     "draft-ready": lambda: draft("ready"),
