@@ -1038,3 +1038,18 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   ścieżkę z wątpliwością do podglądu na złym aktywie („Bitcoin Gold” → BTC) → odpowiedź
   zachowana z wątpliwością nigdy nie może dać wyniku, którego zakazuje ta wątpliwość;
   w dokumentacji piszemy liczby mutacji, nie „wszystkie zabite”.
+- 11.12.2026, druga fala interfejsu (#300): tekst porady dopisany do stopki każdej strony
+  przeszedł lokalnie `porada.spec.ts` i testy jednostkowe, ale nie uruchomiłem pełnego
+  zestawu e2e z kontrolą języka (`web_text_check.py --kino`), więc w CI padły G12p, G12p2
+  i G12p3 (słowa „inwestycyjna/-e” ze stopki) → zmiana tekstu widocznego na każdej stronie
+  (układ, stopka, nagłówek) = pełny zestaw e2e i kontrola języka przed wypchnięciem.
+  Wyjątek w zapisie tekstów dajemy tylko z dokładnym porównaniem treści (`data-porada`),
+  z testem obejścia (dopisek pod znacznikiem wraca do kontroli), a nie po samym znaczniku;
+  pierwsza wersja wyjątku i tak nie działała, bo odnośniki znikały z kopii przed
+  porównaniem → wyjątek sprawdzamy testem, który pada bez niego.
+- 11.12.2026, druga fala interfejsu: trzy równoległe PR-y dopisywały wiersze (P9, P10, P11)
+  do tej samej tabeli decyzji, a wyrównanie kolumn przepisywało całą tabelę, więc każde
+  scalenie dawało konflikt → konflikt rozwiązujemy skryptem (suma wierszy, kolejność
+  według numeru, wspólne wyrównanie), a przed scaleniem składamy lokalnie stan końcowy
+  wszystkich PR-ów i uruchamiamy na nim pełny zestaw (drzewo ostatniego PR-a po dołączeniu
+  `main` porównane z przetestowanym: `git diff --stat` pusty).

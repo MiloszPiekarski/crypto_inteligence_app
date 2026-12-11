@@ -79,6 +79,26 @@ prosty język, potem szczegóły (`docs/frontend-kinowy/spojnosc.md`, zasada 12)
   0 naruszeń; `G10p.passed.json` odświeżony (`docs/gates/G10p.md`, sekcja „Po czacie v6”).
   Niezrobione: ręczny przegląd tekstów dwóch odpowiedzi kontrolnych (artefakt JSON
   niedostępny z sesji asystenta).
+- **Fala 2 (prośby właściciela 11.12.2026, etykieta `E12d`, gałęzie `claude/ux2-<opis>`):**
+  - **#299 `claude/ux2-tla-koza`:** tło gór na każdej zakładce, inne w każdym miejscu
+    (Laboratorium, Trafność modeli, Zapytaj rynek, Moje konto; `scripts/gory.mjs`, 8 obrazów
+    webp w budżecie 1 MB). **Scalony 11.12.2026 (`8749d60`).**
+  - **#300 `claude/ux2-porada`:** baner „To nie jest porada inwestycyjna” z krzyżykiem
+    (ciasteczko sesyjne, roadmapa P9); ten sam tekst zawsze w stopce, kontrola
+    języka pomija tę kopię tylko przy dokładnej treści (test obejścia w `porada.spec.ts`). **Scalony 11.12.2026 (`5492891`).**
+  - **#301 `claude/ux2-przejscie`:** przejście zakładek „wir gór → przelot po mapie
+    poziomicowej świata → nowe góry” (`lib/kino/mapa.ts`, ok. 2,25 s; „ogranicz ruch”: ≤ 1 s
+    bez mapy; roadmapa P10). **Scalony 11.12.2026 (`b670b3a`).**
+  - **#302 `claude/ux2-strona-glowna`:** strona główna w układzie dużych serwisów: karta
+    „Rynek teraz”, „Co się dzieje na rynku” (rosną, spadają, najwyższe ryzyko), kroki,
+    zamknięcie z odnośnikami (roadmapa P11). **Scalony 11.12.2026 (`3713881`).**
+  - **#303 `claude/ux2-telefon`:** uwagi do telefonu: „Możliwe ceny za 24 h” z pasmami
+    i podpisami bez nachodzenia, „Czy modele się zgadzają” jako wiersz na model, Laboratorium
+    na całą szerokość (błąd `kol-12` w siatce jednokolumnowej), stan ładowania po kliknięciu
+    interwału, źródła i wskaźnika (roadmapa P12). **Scalony 11.12.2026 (`4eb731a`).**
+  - **Koza w ruchu (prośba „koza fajna, co się lekko rusza”):** trzy wersje odrzucone przez
+    właściciela; czeka na decyzję o doładowaniu Higgsfield (5 kredytów, koszt: tylko
+    właściciel). Pliki robocze poza repo.
 - **Koszt LLM:** `llm-eval` łącznie 6,4113 USD (12 przebiegów), ze stagingiem najwyżej
   ok. 7,61 USD z limitu 10 USD (zapas 1 USD: dostępne jeszcze ok. 1,39 USD).
 - **Niezrobione / do decyzji:** 60 kl./s niemierzalne bez GPU (SwiftShader 16,4 / 12,9 kl./s);
