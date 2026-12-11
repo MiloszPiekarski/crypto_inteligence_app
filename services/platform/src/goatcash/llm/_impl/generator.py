@@ -219,6 +219,16 @@ _DAY_UNIT = re.compile(r"\s?(dni\b|dzień|dniow\w*|dniach)", re.IGNORECASE)
 # Długość średniej w dniach (ADR-0009 (39), recenzja V2 i V10): też „50-dniowa”, „200 days”,
 # „50D”. Inne zapisy dni („dzienne EMA”, „na świecach dziennych”) zostają ograniczeniem.
 _EMA_DAYS = re.compile(r"\s?-?\s?(dni\b|dzień|dniow\w*|dniach|days?\b|d\b)", re.IGNORECASE)
+# Słowo okresu tuż przed liczbą z jednostką dni (zgłoszenie #284): „EMA 12/26 przez 30 dni”
+# to okres testu, nie trzecia średnia, choć w tym samym członie zdania jest „EMA”. Działa
+# tylko po pełnej parze EMA w tym członie (`parse_numbers`); bez niej „EMA przez 50 dni”,
+# „Średnia za ostatnie 30 dni”, „EMA z okresem 50 dni” zostają długością średniej
+# (recenzja `docs/recenzje/generator-okres-przez-dni.md`, ustalenie 1).
+_PERIOD_BEFORE = re.compile(
+    r"(?:(?:\bprzez|\bokres\b|\bw\s+okresie|\bw\s+ci[aą]gu)(?:\s+ostatni\w*)?"
+    r"|\bza\s+ostatni\w*)\s*$",
+    re.IGNORECASE,
+)
 _YEAR_BEFORE = re.compile(r"(?:\bod|\bdo|\bz|\bw|\bsprzed)\s*$", re.IGNORECASE)
 _MIN_YEAR, _MAX_YEAR = 1900, 2100
 
@@ -257,6 +267,7 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
     """Liczby zdania z procentem, mnożnikiem i rolą (deterministycznie, bez modelu)."""
     norm = unicodedata.normalize("NFKC", sentence)
     out: list[SentenceNumber] = []
+    starts: list[int] = []
     for f in find_numbers(sentence):
         values = frozenset(abs(v) for r in f.readings for v, _ in r.values)
         percent = any(r.percent for r in f.readings)
@@ -267,7 +278,15 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
             scale = 1_000_000 if word.startswith(("mln", "milion")) else 1000
             rest = after[m.end() :]
         role = _role_before(norm, f.start)
-        days = _DAY_UNIT.match(after) is not None and role != "ema"  # „EMA 50 dni” zostaje EMA
+        # „EMA 50 dni” zostaje EMA; „EMA 12/26 przez 30 dni”: okres (#284), tylko po pełnej
+        # parze EMA (dwie liczby EMA bez jednostki dni) w tym samym członie zdania
+        days = _DAY_UNIT.match(after) is not None and (
+            role != "ema"
+            or (
+                _PERIOD_BEFORE.search(norm, 0, f.start) is not None
+                and _ema_pair_before(norm, f.start, out, starts)
+            )
+        )
         if days or _PERIOD_UNIT.match(after) or _is_year(values, norm, f):
             role = "period"
         elif role is None and _CURRENCY.match(rest):
@@ -275,7 +294,20 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
         out.append(
             SentenceNumber(f.text, values, percent, scale, role, _EMA_DAYS.match(after) is not None)
         )
+        starts.append(f.start)
     return out
+
+
+def _ema_pair_before(
+    norm: str, start: int, numbers: Sequence[SentenceNumber], starts: Sequence[int]
+) -> bool:
+    """Czy w członie zdania przed `start` są już dwie liczby EMA bez jednostki dni."""
+    clause_start = max((m.end() for m in _CLAUSE_END.finditer(norm, 0, start)), default=0)
+    pair = [
+        n for n, s in zip(numbers, starts, strict=True)
+        if s >= clause_start and n.role == "ema" and not n.days
+    ]  # fmt: skip
+    return len(pair) >= 2  # noqa: PLR2004
 
 
 def _matches(name: str, value: float, n: SentenceNumber) -> bool:
