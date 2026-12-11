@@ -104,14 +104,29 @@ const PLYTY_PANORAMY = {
     przesuniecie: 0.2,
   },
 } as const;
+/**
+ * Kadry strony głównej (druga fala, prośba właściciela 11.12.2026: „na stronie głównej nie może
+ * być to samo co na Przeglądzie rynku”): wstęga nici z `scripts/tla.mjs` (`start`), bez szczytu
+ * i bez kozy. `okx` i `bybit`: dolny brzeg wstęgi (odczytany z obrazu), od którego liczy się
+ * odstęp tytułu na telefonie. Zsunięcie jak Panorama (kino.css 21,6vh).
+ */
+const PLYTY_STARTU = {
+  poziom: { proporcja: 1600 / 905, okx: [0, 0.417], bybit: [1, 0.417], przesuniecie: 0.2 },
+  pion: { proporcja: 720 / 1273, okx: [0, 0.376], bybit: [1, 0.376], przesuniecie: 0.2 },
+} as const;
+/** Kadr tła strony głównej albo Przeglądu rynku (dla innych miejsc: Panorama). */
+const plytaMiejsca = (m: Miejsce, kadr: "poziom" | "pion") =>
+  m === "start" ? PLYTY_STARTU[kadr] : PLYTY_PANORAMY[kadr];
+/** Miejsca z górnym kadrem (paralaksa, przygaszanie przy zjeździe w dół strony). */
+const naKadrzeGrani = (m: Miejsce) => m === "panorama" || m === "start";
 /** Dół etykiet OKX i Bybit pod punktem grzbietu (kino.css: `top: … + 18px`, wysokość ok. 30 px). */
 const ETYKIETA_GRANI_DOL = 18 + 30;
 /** Ten sam warunek co w kino.css: telefon w pionie dostaje pionowe kadry. */
 const PION = "(max-aspect-ratio: 4/5)";
-/** Warstwy tła: strona główna („start”) stoi na tym samym kadrze grani co Przegląd rynku. */
-type Warstwa = Exclude<Miejsce, "start">;
-const WARSTWY: readonly Warstwa[] = KOLEJNOSC_MIEJSC.filter((m): m is Warstwa => m !== "start");
-const warstwa = (m: Miejsce): Warstwa => (m === "start" ? "panorama" : m);
+/** Warstwy tła: każde miejsce ma własną (od drugiej fali także strona główna, `start`). */
+type Warstwa = Miejsce;
+const WARSTWY: readonly Warstwa[] = KOLEJNOSC_MIEJSC;
+const warstwa = (m: Miejsce): Warstwa => m;
 /** Kadr grani w warstwie tła (kino.css): plik i zsunięcie w dół jako ułamek wysokości ekranu. */
 const KADRY_FALI = {
   poziom: { adres: "/kino/panorama.webp", przesuniecie: 0.216 },
@@ -225,6 +240,7 @@ export function Scena({
   const widok = useRef<HTMLDivElement>(null);
   const tla = useRef<Record<Warstwa, HTMLDivElement | null>>({
     intro: null,
+    start: null,
     panorama: null,
     obserwatorium: null,
     laboratorium: null,
@@ -350,9 +366,12 @@ export function Scena({
         : [];
       panele(b, prostokaty, Math.round(n * 0.3), los);
       const sila = spokojnie ? 0 : silaWiatru(r.dane.ryzyko);
-      if (r.miejsce === "panorama" || r.miejsce === "start") {
-        // punkty z kadru grani (strona główna i Przegląd rynku): strumienie danych z OKX
-        // i Bybit płyną grzbietem do złotego szczytu
+      if (r.miejsce === "start") {
+        // strona główna: własny kadr (wstęga nici, kino.css), w nim tylko pył i wiatr
+        wiatr(b, sila, szer, wys, los);
+      } else if (r.miejsce === "panorama") {
+        // punkty z kadru grani (Przegląd rynku): strumienie danych z OKX i Bybit płyną
+        // grzbietem do złotego szczytu
         const plyta = PLYTY_PANORAMY[window.matchMedia(PION).matches ? "pion" : "poziom"];
         const naEkran = (p: readonly [number, number]) =>
           punktPlyty(p, plyta.proporcja, szer, wys, 1.06, 0.04, plyta.przesuniecie);
@@ -538,7 +557,7 @@ export function Scena({
       const el = tla.current[w];
       if (!el) return;
       el.style.opacity = String(krycie);
-      const ty = w === "panorama" ? -paralaksa : 0;
+      const ty = naKadrzeGrani(w) ? -paralaksa : 0;
       // wir: obracane tło dostaje okrągłą maskę (bez prostych krawędzi prostokąta), tym
       // mocniejszą, im większy obrót; bez obrotu bez maski
       const k = Math.min(1, Math.abs(obrot) / 60);
@@ -611,7 +630,7 @@ export function Scena({
       for (const m of WARSTWY) ustawTlo(m, 0, 1.06, 0);
       let mapaKadr: [number, number, number, number] = [0, 0, 1, 0];
       const cel: Miejsce = biezaca?.miejsce ?? "start";
-      const naGrani = warstwa(cel) === "panorama";
+      const naGrani = naKadrzeGrani(cel);
       // paralaksa tylko na kadrze grani i w spoczynku; w locie wraca do zera (przylot i tak
       // przewija na górę strony)
       const celParalaksy =
@@ -829,7 +848,7 @@ export function Scena({
             (etap.rodzaj === "przylot" && t - etap.start > etap.czas * 0.8));
         // podpisy kadru (OKX, Bybit, szczyt) i koza należą do górnego kadru: gasną przy zejściu
         // w dół i jadą z kadrem (paralaksa, ruch za myszą)
-        e.style.opacity = naPanoramie ? String(1 - zjazd()) : "0";
+        e.style.opacity = naPanoramie && cel === "panorama" ? String(1 - zjazd()) : "0";
         e.style.transform = `translate3d(0, ${(-paralaksa).toFixed(1)}px, 0)`;
         // połysk kozy: pasek światła przechodzi przez znak co 7 s (czas sceny: stoi przy
         // ograniczonym ruchu)
@@ -1099,10 +1118,12 @@ export function Scena({
       }
       const szer = window.innerWidth;
       const wys = window.innerHeight;
-      const plyta = PLYTY_PANORAMY.pion;
+      const plyta = plytaMiejsca(obecna.miejsce, "pion");
       const y = (p: readonly [number, number]) =>
         punktPlyty(p, plyta.proporcja, szer, wys, 1.06, 0.04, plyta.przesuniecie)[1];
-      const dolGrani = Math.max(y(plyta.okx), y(plyta.bybit)) + ETYKIETA_GRANI_DOL;
+      const dolGrani =
+        Math.max(y(plyta.okx), y(plyta.bybit)) +
+        (obecna.miejsce === "start" ? 0 : ETYKIETA_GRANI_DOL);
       let gora = 0;
       for (let e: HTMLElement | null = t; e; e = e.offsetParent as HTMLElement | null)
         gora += e.offsetTop;
