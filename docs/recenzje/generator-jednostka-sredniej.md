@@ -50,7 +50,28 @@ zdania z oczekiwaną odmową.
 
 ## Mutacje autora, runda 2
 
-(wynik niżej)
+Trzydzieści mutacji przepracowanego kodu (`_share_long_unit`, `_LONG_UNIT`, `_LIST_JOIN`,
+`_LONG_PERIOD_BEFORE`, `ema_long`, `in_long`, próg roku, rola przy przejęciu) przeciw
+`test_llm_generator_units.py`, `test_llm_generator_v4.py` i `test_llm_generator_eval.py`.
+W pierwszym przebiegu przeżyło sześć:
+
+| mutacja                                  | przyczyna                                                                                  | obsługa                                                                     |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `fullmatch` → `match` w łączniku         | brak zdania z pojedynczą średnią, przecinkiem i słowami przed jednostką                    | „EMA 5, okres testu 12 miesięcy na BTC” bez uwag: zabita                    |
+| para bez warunku roli poprzedniej liczby | brak zdania z liczbą innej roli tuż przed wyliczeniem                                      | „Kapitał 1000, 4 i 12 tygodni na BTC” w `LONG_AVERAGES`: zabita             |
+| `ema_long` bez słowa okresu              | test słowa okresu sprawdzał tylko brak uwagi o długiej jednostce, nie brak wszystkich uwag | test zaostrzony do `problems == []`, przykłady z pojedynczą średnią: zabita |
+| bez „ostatni”, bez „na”                  | jak wyżej                                                                                  | zabite                                                                      |
+| bez „for”/„over” (słowa angielskie)      | martwy kod: okresu po angielsku `_PERIOD_UNIT` nie rozpoznaje, więc słowo nic nie zmienia  | słowa angielskie usunięte z `_LONG_PERIOD_BEFORE`, ograniczenie w ADR (44)  |
+
+W drugim przebiegu (13 mutacji słów okresu) przeżyły jeszcze „bez okres”, „bez za”, „bez test”
+(przykłady miały przecinek, który zamyka człon, więc liczba za nim i tak nie ma roli EMA;
+dopisane warianty bez przecinka: zabite), „bez ostatni po słowie okresu” (martwy kod:
+„ostatni” samo jest słowem okresu; usunięte) i „do jako słowo okresu” (wybór projektowy:
+„od 4 do 12 tygodni” to wyliczenie średnich; nowy test `test_range_of_averages_keeps_both_as_averages`:
+zabita). Na końcu wszystkie mutacje słów okresu („przez”, „okres”, „za”, „test”, „do”)
+zabite. Wyniki: `tests/llm` i `tests/api/test_api_generator.py` 1422 passed; ruff i pyright
+bez uwag; porównanie `parse_numbers` z `main` na 142 zdaniach ewaluacji bez zmian
+(dwa zdania z oczekiwaną odmową).
 
 ## Niezależna recenzja, runda 2
 

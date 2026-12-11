@@ -917,7 +917,8 @@ właściciel doda klucz.
        miesiące, kwartały, lata, także „50-tygodniowa”, „tyg.”, „m-cy”, „weeks”, „200W”).
     2. Liczba z rolą EMA i długą jednostką zostaje długością średniej („EMA 50 tygodni”,
        „Średnia 4 miesiące”), chyba że przed nią stoi słowo okresu testu (`_LONG_PERIOD_BEFORE`:
-       „przez”, „ostatnie”, „na”, „w ciągu”, „okres”, „test”, „over” itd.) albo w członie jest
+       „przez”, „ostatnie”, „na”, „w ciągu”, „okres”, „test”, „od”, „za”; bez „do”, bo
+       „od 4 do 12 tygodni” to wyliczenie średnich) albo w członie jest
        już pełna para EMA („EMA 9 i 21 i 24 miesiące”); wtedy to okres testu.
     3. `_share_long_unit`: liczba z rolą EMA albo bez roli, tuż przed liczbą z długą jednostką
        (między nimi tylko łącznik `_LIST_JOIN`: „i”, „oraz”, „lub”, „albo”, „/”, „-”, „,”,
@@ -933,8 +934,11 @@ właściciel doda klucz.
 
     Prompt bez zmian. Znane ograniczenia (kod ich nie rozstrzyga, więc model musi odmówić
     sam, jak przed zmianą): trzy liczby przed jednostką („EMA 4 i 8 i 12 tygodni”: 4 i 8 kod
-    czyta jako parę średnich w świecach 1 h, a 12 tygodni jako okres testu), kolejność odwrotna („12 i 4 miesiące”) i jednostka jako
-    przymiotnik bez liczby („Tygodniowe EMA 20 i 50”, „na świecach tygodniowych”). Porównanie
+    czyta jako parę średnich w świecach 1 h, a 12 tygodni jako okres testu), kolejność
+    odwrotna („12 i 4 miesiące”), jednostka jako przymiotnik bez liczby („Tygodniowe EMA 20
+    i 50”, „na świecach tygodniowych”) i okres po angielsku („EMA 9 and 21 on BTC over
+    6 months”: `_PERIOD_UNIT` nie zna „months”, więc 6 zostaje trzecią średnią i szkic ma
+    uwagę; sprzed zmiany, bez podglądu). Porównanie
     `parse_numbers` z `main` na wszystkich 142 zdaniach ewaluacji: zmieniają się tylko dwa
     zdania z oczekiwaną odmową („EMA 10 i 30 tygodni na Ethereum”, „Średnie 4 i 12 miesięcy na
     Bitcoinie”). Dowody: `tests/llm/test_llm_generator_units.py` (przykłady dodatnie

@@ -287,8 +287,8 @@ class SentenceNumber:
     role: Role | None
     days: bool = False  # jednostka „dni” tuż za liczbą (ADR-0009 (39), recenzja V2)
     direction: Direction | None = None  # kierunek progu oceny (ADR-0009 (43))
-    # jednostka tygodni, miesięcy, kwartałów albo lat za liczbą albo wspólna z następną
-    # liczbą wyliczenia („4 i 12 miesięcy”; ADR-0009 (44))
+    # jednostka tygodni, miesięcy, kwartałów albo lat za liczbą (`_LONG_UNIT`) albo wspólna
+    # z następną liczbą wyliczenia („4 i 12 miesięcy”; ADR-0009 (44))
     long_unit: bool = False
 
 
@@ -362,7 +362,18 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
                 and _ema_pair_before(norm, f.start, out, starts)
             )
         )
-        if days or _PERIOD_UNIT.match(after) or _is_year(values, norm, f):
+        long = _LONG_UNIT.match(after) is not None
+        # „EMA 50 tygodni”, „Średnia 4 miesiące”: długość średniej w długiej jednostce (zostaje
+        # EMA, więc szkic z nią albo bez niej ma naruszenie); okres testu tylko po słowie okresu
+        # („EMA 12/26 przez 3 miesiące”) albo po pełnej parze EMA w członie („EMA 9 i 21
+        # i 24 miesiące”; ADR-0009 (44))
+        ema_long = (
+            role == "ema"
+            and long
+            and _LONG_PERIOD_BEFORE.search(norm, 0, f.start) is None
+            and not _ema_pair_before(norm, f.start, out, starts)
+        )
+        if not ema_long and (days or _PERIOD_UNIT.match(after) or _is_year(values, norm, f)):
             role = "period"
         elif role is None and _CURRENCY.match(rest):
             role = "capital"
@@ -375,7 +386,7 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
                 role,
                 _EMA_DAYS.match(after) is not None,
                 _direction(norm, f.start, prev_end),
-                _PERIOD_UNIT.match(after) is not None,
+                long,
             )
         )
         prev_end = f.end
@@ -384,30 +395,62 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
     return _share_long_unit(norm, out, starts, ends)
 
 
-# Łącznik wyliczenia długości średnich („4 i 12”, „20/50”, „50-200”); bez przecinka, bo
-# „EMA 9 i 21, 3 miesiące” to średnie i okres testu (ADR-0009 (44)).
-_LIST_JOIN = re.compile(r"\s*(?:/|-|–|\bi\b|\boraz\b|\blub\b|\balbo\b|\band\b|\bor\b)\s*", re.I)
+# Długa jednostka tuż za liczbą (ADR-0009 (44)): tygodnie, miesiące, kwartały, lata, także
+# z łącznikiem („50-tygodniowa”), skrótem („tyg.”, „m-cy”), po angielsku („12 weeks”) i jako
+# doklejone „W” („200W”, jak „50D” przy dniach).
+_LONG_UNIT = re.compile(
+    r"\s?-?\s?(?:mies\w*|m-c\w*|rok\w*|lat\b|lata\b|kwarta\w*|tydz\w*|tygodni\w*|tyg\b\.?"
+    r"|weeks?\b|months?\b|years?\b|quarters?\b)|-?(?-i:W)\b",
+    re.IGNORECASE,
+)
+# Słowo okresu testu tuż przed liczbą z długą jednostką („przez 3 miesiące”, „ostatnie
+# 6 miesięcy”, „na 2 lata”, „okres 1 rok”, „w ciągu roku”, „od 2 lat”, „wynik za 6 miesięcy”).
+# Bez „do” („od 4 do 12 tygodni” to wyliczenie średnich) i bez słów angielskich: okresu po
+# angielsku („over 6 months”) `_PERIOD_UNIT` i tak nie rozpoznaje (ADR-0009 (44)).
+_LONG_PERIOD_BEFORE = re.compile(
+    r"(?:\bprzez|\bokres\w*|\bw\s+ci[aą]gu|\bostatni\w*|\bna|\bza|\btest\w*|\bod)\s*$",
+    re.IGNORECASE,
+)
+# Łącznik wyliczenia długości średnich („4 i 12”, „20/50”, „50-200”, „4, 12”, „4 x 12”).
+_LIST_JOIN = re.compile(
+    r"\s*(?:,|/|-|–|&|\bx\b|\bvs\b\.?|\bi\b|\boraz\b|\blub\b|\balbo\b|\bdo\b"
+    r"|\band\b|\bor\b|\bto\b)\s*",
+    re.IGNORECASE,
+)
+_AVERAGE_ROLES: frozenset[Role | None] = frozenset({None, "ema"})
 
 
 def _share_long_unit(
     norm: str, numbers: list[SentenceNumber], starts: Sequence[int], ends: Sequence[int]
 ) -> list[SentenceNumber]:
-    """Jednostka zapisana raz za wyliczeniem obejmuje też wcześniejsze długości średniej:
+    """Jednostka zapisana raz za wyliczeniem obejmuje też wcześniejszą długość średniej:
     w „Średnie 4 i 12 miesięcy” średnia 4 też ma miesiące, choć jednostka stoi tylko za 12
-    (przebieg 48814822908: szkic EMA 4 przeszedł kontrolę). Tylko liczba z rolą EMA, tuż przed
-    następną (sam łącznik między nimi) i mniejsza od niej (szybka średnia jest pierwsza), więc
-    „EMA 12/26 i 6 miesięcy” zostawia 26 jako średnią w świecach 1 h."""
+    (przebieg 48814822908: szkic EMA 4 przeszedł kontrolę). Jednostkę i rolę EMA przejmuje
+    liczba z rolą EMA albo bez roli, jeśli stoi tuż przed liczbą z długą jednostką (między
+    nimi sam łącznik), jest od niej mniejsza (szybka średnia jest pierwsza) i nie jest drugą
+    liczbą pary złączonej łącznikiem. W „EMA 9/21 i 24 miesiące”, „EMA 12/26 i 6 miesięcy”
+    i „EMA 2 i 3, 6 miesięcy” para to średnie w świecach 1 h, a liczba z jednostką to okres
+    testu (recenzja `docs/recenzje/generator-jednostka-sredniej.md`). Ceną jest „EMA 4 i 8
+    i 12 tygodni” (trzy liczby przed jednostką), którego kod nie rozstrzyga (ADR-0009 (44))."""
+
+    def joined(k: int) -> bool:
+        return _LIST_JOIN.fullmatch(norm, ends[k], starts[k + 1]) is not None
+
     out = list(numbers)
-    for k in range(len(out) - 2, -1, -1):
+    for k in range(len(out) - 1):
         cur, nxt = out[k], out[k + 1]
+        paired = k > 0 and out[k - 1].role in _AVERAGE_ROLES and joined(k - 1)
         if (
-            cur.role == "ema"
+            cur.role in _AVERAGE_ROLES
             and not cur.long_unit
             and nxt.long_unit
-            and _LIST_JOIN.fullmatch(norm, ends[k], starts[k + 1])
-            and max(cur.values) < min(nxt.values)
+            and not paired
+            and joined(k)
+            and max(cur.values) < min(nxt.values) < _MIN_YEAR  # „EMA 50, 2024 rok”: data
         ):
-            out[k] = replace(cur, long_unit=True)
+            # liczba bez roli („MA 50 i 200 tygodni”) to wtedy długość średniej: szkic EMA bez
+            # niej ma naruszenie „liczba ze zdania bez parametru”
+            out[k] = replace(cur, role="ema", long_unit=True)
     return out
 
 
@@ -847,8 +890,8 @@ def _number_problems(draft: StrategyDraft, numbers: Sequence[SentenceNumber]) ->
     )
     if in_long:  # „średnie 4 i 12 miesięcy” (ADR-0009 (44)): też nie świece 1 h (zasada 4)
         out.append(
-            "długość średniej w tygodniach lub miesiącach, nie w świecach 1 h: "
-            + ", ".join(in_long)
+            "długość średniej w tygodniach, miesiącach, kwartałach lub latach, nie w świecach"
+            " 1 h: " + ", ".join(in_long)
         )
     swapped = sorted(
         {
