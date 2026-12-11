@@ -294,8 +294,12 @@ role i naruszenia są na gałęzi takie same albo ostrzejsze niż na `main`, z j
 
 Sonda po poprawkach na 1491 zdaniach (zbiór recenzenta rundy 8 i wszystkie poprzednie): żaden
 szkic nie przechodzi, jeśli nie przechodził na `main`; względem `c1789bb` podgląd traci 42
-zdania, wszystkie z naruszeniem (B1, Z1, Z3; także „EMA 4 i 12 ("miesięcy")”), a zyskuje 55, wszystkie przechodzące też na `main`
-(poprawny okres w zdaniach B1, „W” ze spacją, „dowolne”). W ewaluacji role zmieniają się
+zdania, wszystkie poza jednym z naruszeniem (B1, Z1, Z3; także „EMA 4 i 12 ("miesięcy")”),
+a zyskuje 55, wszystkie przechodzące też na `main` (poprawny okres w zdaniach B1, „W” ze
+spacją, „dowolne”). Sprostowanie po rundzie 9 (B2, D2): jedna z 42 strat to poprawne
+„EMA 9 i 21 ("tydzień" testowy) na BTC” (nawias przed cudzysłowem, nowy fałszywy alarm,
+kompromis w ADR), a około 10 zysków to szkice z naruszeniem, które wróciły do poziomu
+`main` („W” ze spacją, „(W)”, „ -W”). W ewaluacji role zmieniają się
 względem `main` tylko w dwóch zdaniach z oczekiwaną odmową. 21 nowych przypadków testowych
 pada na `c1789bb`.
 
@@ -316,5 +320,28 @@ i zmiany:
 
 Drugi przebieg (38 mutacji: każdy znak `_QUOTES`, każdy nawias, powtórzenie `{0,1}`, odstęp
 w powtórzeniu, obie strony łącznika, `plain_ema`, para bez dni): po dopisaniu „EMA 50 dni
-i EMA 200 dni na BTC przez 30 dni” przeżyła tylko jedna, prawie równoważna: rok w roli „jak
-przed zmianą” (zmienia wynik tylko przy „N dni” o wartości roku, np. „2024 dni”).
+i EMA 200 dni na BTC przez 30 dni” przeżyła tylko jedna: rok w roli „jak przed zmianą”.
+Opis „prawie równoważna (tylko przy „2024 dni”)” był fałszywy: rok bez słowa „roku” wchodzi
+wtedy do pary i „przez 30 dni” staje się okresem („EMA 9 na BTC od 2024 przez 30 dni,
+MA 30” → szkic 9/30/1m przechodzi), co wykazał recenzent rundy 9 (B1); test dopisany niżej.
+
+## Runda 9 (niezależny recenzent, commit `c73b01a`)
+
+Werdykt: do poprawy (dokumentacja i testy), bez nowego przepuszczenia w kodzie. Recenzent
+potwierdził liczby autora (1491 zdań: 0 nowych szkiców bez naruszeń względem `main`,
+604 mniej podglądów; względem `c1789bb` 42 straty i 55 zysków; 21 testów pada na `c1789bb`),
+sprawdził 646 nowych zdań (584 spoza rund 1–8) i 113 poprawnych zdań, a niezmienniki
+(`plain_ema` równe roli EMA na `main`, te same `days` i mapa ról) na 120 000 zdaniach
+losowych: 0 nowych przepuszczeń i 0 naruszeń niezmienników.
+
+| ustalenie                                                                                                                                                                                                      | waga                                 | obsługa                                                                                                                                                                                                  |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1: opis przeżyłej mutacji „rok w roli jak przed zmianą” fałszywy; mutacja daje przepuszczenie („EMA 9 na BTC od 2024 przez 30 dni, MA 30” → 9/30/1m)                                                          | blokujące (dokumentacja, brak testu) | sprostowanie w „Mutacje autora, runda 9”; 2 zdania w `test_days_period_is_read_as_before_long_units`                                                                                                     |
+| B2: „42 straty, wszystkie z naruszeniem” fałszywe: „EMA 9 i 21 ("tydzień" testowy) na BTC” to poprawne zdanie (nawias przed cudzysłowem w `{0,2}`)                                                             | blokujące (dokumentacja)             | sprostowanie w rundzie 8; kompromis w ADR (44)                                                                                                                                                           |
+| B3: ADR (44) twierdził ogólnie, że średnia w długiej jednostce nie zabiera okresu „N dni”; dla „30W”, „30 tyg.”, „30 weeks”, „30 m-cy”, „„30” tygodni”, „30 (tygodni)”, „30-tygodniowa” zabiera, jak na `main` | blokujące (dokumentacja)             | zdanie zawężone do jednostek `_PERIOD_UNIT`, reszta wymieniona; sprawdzone na gałęzi i `main` (te same okresy)                                                                                           |
+| Z1: przeżyłe mutacje P04, P13, P16 (przepuszczenie względem `main`), P09, P15 (zmiana okresu albo roli)                                                                                                        | zalecane                             | 7 zdań w `test_days_period_is_read_as_before_long_units` i `test_days_after_a_pair_with_a_long_unit_stay_an_average` (2 zdania); mutanty recenzenta uruchomione na nowych testach: wszystkie pięć zabite |
+| Z2: „W” ze spacją, „(W)”, „ -W” nie są tygodniami                                                                                                                                                              | zalecane (poziom `main`)             | ograniczenie w ADR rozszerzone o „(W)” i „ -W”; prototyp reguły recenzenta nie wdrożony (nowa dwuznaczność „EMA 9 i 21 W, BTC”, a zysk tylko do poziomu `main`)                                          |
+| Z3: 5 poprawnych zdań z cudzysłowem albo formą pojedynczą jednostki traci podgląd                                                                                                                              | zalecane (fałszywy alarm)            | kompromis w ADR (brak podglądu bezpieczny)                                                                                                                                                               |
+| D1: przeżyłe P14 (równoważna), J03, L02, W03 (tylko zaostrzają)                                                                                                                                                | drobne                               | bez zmian; „50w” małą literą jest ograniczeniem w ADR                                                                                                                                                    |
+| D2: opis 55 zysków niepełny                                                                                                                                                                                    | drobne                               | sprostowanie w rundzie 8                                                                                                                                                                                 |
+| D3: „przez wolne 6 miesięcy” czytane jako „wolna” średnia (także `c1789bb`)                                                                                                                                    | drobne                               | kompromis w ADR                                                                                                                                                                                          |

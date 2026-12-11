@@ -687,6 +687,17 @@ def test_long_average_does_not_hide_the_days_period(
         ("EMA 20 i EMA 50 weeks przez 90 dni na BTC", {"3m"}),
         # średnie w dniach nie tworzą pary, więc „przez 30 dni” to długość średniej
         ("EMA 50 dni i EMA 200 dni na BTC przez 30 dni", set[str]()),
+        # rok bez słowa „roku” nie wchodzi do pary „jak przed zmianą” (recenzja rundy 9, B1)
+        ("EMA 9 na BTC w 2024 przez 30 dni", set[str]()),
+        ("EMA 9 na BTC od 2024 przez 30 dni, MA 30", set[str]()),
+        # para „jak przed zmianą” nie liczy średniej w tygodniach (recenzja rundy 9, Z1)
+        ("EMA 20 i EMA 50 tygodni na BTC przez 30 dni", set[str]()),
+        ("EMA 20 i EMA 30 tygodni przez 30 dni, MA 30, BTC", set[str]()),
+        # liczba, która przejęła jednostkę listy, nie zabiera okresu (recenzja rundy 9, Z1)
+        ("MA 30 i 90 tygodni na BTC, Cross 30/50, przez 30 dni", {"1m"}),
+        ("Cross 30/90 tygodni na BTC przez 30 dni", {"1m"}),
+        # bez słowa okresu dni po parze zostają długością średniej (recenzja rundy 9, Z1)
+        ("EMA 12/26 BTC ostatnie 180 dni filtr średnia 180 tygodni", set[str]()),
     ],
 )
 def test_days_period_is_read_as_before_long_units(sentence: str, periods: set[str]) -> None:
@@ -694,6 +705,16 @@ def test_days_period_is_read_as_before_long_units(sentence: str, periods: set[st
     więcej okresów (szkic z okresem przeszedłby bez uwagi), ani mniej (szkic bez okresu
     przeszedłby bez uwagi „zdanie podaje okres”; recenzja rundy 8, B1)."""
     assert parse_period(sentence, parse_numbers(sentence)).periods == periods
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    ["EMA 20 i EMA 50W przez 90 dni na BTC", "EMA 20 i EMA 50 weeks przez 90 dni na BTC"],
+)
+def test_days_after_a_pair_with_a_long_unit_stay_an_average(sentence: str) -> None:
+    """Po parze z długą jednostką „90 dni” zostaje średnią (rola EMA), choć `parse_period`
+    czyta je jako okres jak na `main` (recenzja rundy 9, Z1)."""
+    assert parse_numbers(sentence)[2].role == "ema"
 
 
 def test_glued_w_needs_a_word_boundary() -> None:
