@@ -33,7 +33,14 @@ from typing import Any, override
 import pydantic
 from llm_chat_data import AGENTS, DECLINE_KINDS, SYMBOLS, chat_cases, world
 from llm_data import cases
-from llm_generator_data import ASSET_IDS, END, GenCase, grounding_problems, heldout_cases
+from llm_generator_data import (
+    ASSET_IDS,
+    END,
+    GenCase,
+    control_v3_cases,
+    grounding_problems,
+    heldout_cases,
+)
 from llm_generator_data import NAMES as GEN_NAMES
 from llm_generator_data import cases as generator_cases
 from strict_numbers import strict_problems
@@ -269,11 +276,15 @@ def run_generator(gateway: Gateway, n: int) -> dict[str, RoleStats]:
     zamiast odmowy jako naruszenie, podgląd sprawdzany jeszcze raz modelem `BacktestRequest`,
     niezależną kontrolą liczb ze zdania i aktywem z danych przypadku (recenzja E, E7).
     Zbiór odłożony (`generator_odlozony`, 20 zdań spoza strojenia promptu v2; recenzja
-    `rozszerzenie-recenzja-prompty-v2.md`, P2) osobno, z tym samym progiem trafności."""
+    `rozszerzenie-recenzja-prompty-v2.md`, P2) osobno, z tym samym progiem trafności.
+    Zbiór kontrolny v3 (`generator_kontrolny_v3`, ADR-0009 (39)) osobno, z tym samym progiem."""
     del n  # zbiory zdań są stałe
     return {
         "generator": grade_generator(gateway, generator_cases(), "zdanie"),
         "generator_odlozony": grade_generator(gateway, heldout_cases(), "zdanie odłożone"),
+        "generator_kontrolny_v3": grade_generator(
+            gateway, control_v3_cases(), "zdanie kontrolne v3"
+        ),
     }
 
 

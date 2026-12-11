@@ -23,7 +23,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
-from decimal import ROUND_HALF_DOWN, ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal, InvalidOperation
 
 MINUS = (
     "-\u2212\u2013\u2012\ufe63\uff0d"  # łącznik, minus, półpauza, cyfrowa, mała, pełnej szerokości
@@ -193,13 +193,17 @@ def find_numbers(
 
 
 def rounded(value: Decimal, places: int) -> set[Decimal]:
-    """Wartość zaokrąglona do `places` miejsc. Dokładnie w połowie oba sąsiednie zapisy są
-    poprawne (97,55 → 97,5 albo 97,6): program liczący na liczbach dwójkowych zaokrągla
-    97,55 w dół, a w górę od połowy daje 97,6."""
+    """Wartość zaokrąglona do `places` miejsc: w górę od połowy albo do parzystej (97,55 →
+    97,6; 97,45 → 97,5 albo 97,4, czyli do parzystej czasem w dół), tak jak ścisła kontrola
+    ewaluacji (`strict_numbers.py`) i prompty („w górę od połowy”). Zaokrąglenie w dół od
+    połowy, które nie jest zaokrągleniem do parzystej (10,95 → 10,9), nie jest zapisem
+    wartości z danych (ADR-0009 (39); wcześniej przepuszczane, przebieg `llm-eval`
+    48647457733: „VaR 95% na poziomie 10,9%” przy `var_95` 0,1095). Wartość jest
+    dziesiętna (`to_decimal`), więc błąd zapisu dwójkowego nie przesuwa połowy."""
     if places > MAX_PLACES:
         return set()
     q = Decimal(1).scaleb(-places)
-    modes = (ROUND_HALF_UP, ROUND_HALF_EVEN, ROUND_HALF_DOWN)
+    modes = (ROUND_HALF_UP, ROUND_HALF_EVEN)
     try:
         return {value.quantize(q, rounding=m) for m in modes}
     except InvalidOperation:  # wynik ponad precyzję kontekstu (recenzja D, D1)
