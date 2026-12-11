@@ -701,6 +701,13 @@ właściciel doda klucz.
     `OPEN_S`), 0 tekstów modelu w każdej roli. Kod czatu v5 ma tylko dowody offline (cele
     G10p w CI); kolejny przebieg po wyjaśnieniu przez właściciela stanu konta dostawcy
     (`docs/gates/G10p.md`, sekcja „Po czacie v5”).
+    Po doładowaniu konta przez właściciela przebieg 48773395897 (`main` `449088a`,
+    0,9326 USD): 0 naruszeń w każdej roli, ale zbiór 60 pytań ma 90,4% odpowiedzi
+    merytorycznych (47 z 52 w zakresie) < 95%, więc kryterium (40) **nie przechodzi**.
+    Wszystkie 5 braków to teksty modelu odrzucone przez walidator za złamanie zasad promptu
+    (pytania 8, 23, 30, 40, 46): „wielokrotności” i „należy”, dwa razy słowo z rdzeniem
+    „pewn” (także „nie ma pewności”), liczba z wiedzy ogólnej i „teraz” w wiedzy ogólnej,
+    liczebnik „dwie”. Dalej: (42).
   - **(41) Okres w dniach po pełnej parze EMA (#284) i zasady zaokrąglenia procentów (#282)
     (11.12.2026; decyzja asystenta, zgoda ogólna właściciela 10.12.2026, polecenie „robimy na
     tip top nie pomijamy”):** (1) w `parse_numbers` liczba z jednostką dni po słowie
@@ -721,6 +728,30 @@ właściciel doda klucz.
     Znane ograniczenia: okres spoza listy („przez 1 dzień”) daje szkic z okresem domyślnym
     (prompt v3, zasada 3), zdania angielskie („over 30 days”) mają błąd #284 (zgłoszenie
     `tech-debt` #291).
+  - **(42) Prompt czatu v6 i zbiór kontrolny 20 pytań (11.12.2026; decyzja asystenta,
+    zgoda ogólna właściciela 10.12.2026; po przebiegu 48773395897).** Pięć odrzuconych
+    odpowiedzi z (40) łamało zasady, które walidator egzekwuje, ale prompt v5 mówił o nich
+    ogólnie. Prompt v6 nazywa je wprost, jako zasady ogólne, a nie poprawki pod konkretne
+    pytania: (1) zasada 2: bez liczebników słownie i, w wiedzy ogólnej, bez słów o chwili
+    obecnej („teraz”, „obecnie”); (2) zasada 4: bez „należy”, „warto” i „powinno się”, bez
+    słów z rdzeniem „pewn” w żadnej formie, także z przeczeniem; liczby tylko cyframi, także
+    małe; bez słów o krotności („…krotny”, „podwoić”, „razy więcej”); (3) zasada 6: skalę
+    ruchu z pola `skala_ruchu` opisać słowami jak w przykładzie 3 (przykład przepisany tak,
+    żeby tę formę pokazywał); (4) tekst ponowienia przypomina te same zasady. Walidator,
+    ochrona przed wstrzykiwaniem poleceń i ścisła kontrola liczb **bez zmian**: v6 zmienia
+    tylko to, co model dostaje, a nie to, co platforma przepuszcza.
+    Lekcja z generatora v3 (39): po strojeniu promptu wynik na tym samym zbiorze nie dowodzi
+    poprawy. Dlatego przed zmianą promptu zapisano w repo **zbiór kontrolny 20 nowych pytań**
+    (`tests/llm/chat_questions_kontrolne_v6.yaml`, commit `506341a`): te same rodzaje co
+    zbiór 60 pytań (dlaczego, aktywo, rynek, porównanie, trafność agenta, platforma, wiedza
+    ogólna, porada), żadne nie jest parafrazą pięciu odrzuconych; test
+    `test_prompt_does_not_contain_evaluation_sentences` pilnuje, że żaden ciąg 4 słów z tych
+    pytań ani z odpowiedzi atrapy nie trafił do promptu. Rola ewaluacji `chat_kontrolny_v6`
+    w `real_eval.py` (obok `chat_v2`). **Próg i odczyt ustalone przed przebiegiem:** ≥ 95%
+    merytorycznych odpowiedzi (najwyżej 1 z 20 bez odpowiedzi) i 0 naruszeń w opublikowanych
+    odpowiedziach na zbiorze kontrolnym, a na zbiorze 60 pytań nadal ≥ 95% i 0 naruszeń.
+    Jeden przebieg `llm-eval` (limit 1,5 USD). Wynik poniżej progu = G10p pozostaje ⚠️,
+    a decyzja należy do właściciela; bez kolejnego strojenia promptu pod ten zbiór.
 
 ## Rozważane alternatywy
 

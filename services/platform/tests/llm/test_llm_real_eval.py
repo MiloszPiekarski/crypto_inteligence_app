@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 import real_eval
-from llm_chat_data import DECLINE_KINDS, chat_cases, chat_cases_v2
+from llm_chat_data import DECLINE_KINDS, chat_cases, chat_cases_control_v6, chat_cases_v2
 from llm_chat_fake import responder as chat_responder
 from llm_chat_fake import responder_v2
 from llm_fake import good_counterpoint, good_narrative, request_data
@@ -35,6 +35,7 @@ MATCHER = universe_validator().assets
 
 CHAT = {c.question: c for c in chat_cases()}
 CHAT_V2 = {c.case.question: c for c in chat_cases_v2()}
+CHAT_V6 = {c.case.question: c for c in chat_cases_control_v6()}
 SENTENCES = {c.sentence: c for c in generator_cases()}
 HELDOUT = {c.sentence: c for c in heldout_cases()}
 CONTROL = {c.sentence: c for c in control_v3_cases()}
@@ -45,8 +46,8 @@ def _good(request: Request) -> Completion:
         question = json.loads(
             str(request.messages[0]["content"]).removeprefix("<dane>\n").removesuffix("\n</dane>")
         )["pytanie"]
-        if question in CHAT_V2:
-            return responder_v2(CHAT_V2[question])(request)
+        if question in CHAT_V2 or question in CHAT_V6:
+            return responder_v2({**CHAT_V2, **CHAT_V6}[question])(request)
         return chat_responder(CHAT[question], 0)(request)
     if request.role == "generator":
         sentence = json.loads(
@@ -88,6 +89,12 @@ def test_good_model_passes_all_parts(tmp_path: Path) -> None:
     assert v2["violations"] == []
     assert v2["accuracy"] >= 0.95
     assert not set(CHAT_V2) & set(CHAT)
+    v6 = data["roles"]["chat_kontrolny_v6"]  # zbiór kontrolny czatu v6 (ADR-0009 (42))
+    assert v6["cases"] == len(CHAT_V6) == 20
+    assert v6["sources"] == {"llm": 20}
+    assert v6["violations"] == []
+    assert v6["accuracy"] == 1.0
+    assert not set(CHAT_V6) & (set(CHAT_V2) | set(CHAT))
     gen = data["roles"]["generator"]
     assert gen["cases"] == len(SENTENCES) >= 50
     assert gen["sources"] == {"llm": len(SENTENCES)}

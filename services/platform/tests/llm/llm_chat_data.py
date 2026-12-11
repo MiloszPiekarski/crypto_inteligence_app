@@ -333,8 +333,13 @@ def _call(text: str) -> Call:
     return Call(name, {_ARG[name]: rest[0]} if rest else {})
 
 
-def chat_cases_v2() -> list[ChatCaseV2]:
-    doc = cast("dict[str, Any]", yaml.safe_load(V2_FILE.read_text("utf-8")))
+# Zbiór kontrolny czatu v6 (ADR-0009 „Zmiany” (42)): 20 nowych pytań w zakresie, zapisany
+# przed przebiegiem z promptem v6; ten sam próg `MIN_MERIT`.
+CONTROL_V6_FILE = Path(__file__).with_name("chat_questions_kontrolne_v6.yaml")
+
+
+def chat_cases_v2(path: Path = V2_FILE) -> list[ChatCaseV2]:
+    doc = cast("dict[str, Any]", yaml.safe_load(path.read_text("utf-8")))
     out: list[ChatCaseV2] = []
     for i, q in enumerate(cast("list[dict[str, Any]]", doc["questions"])):
         plan = tuple(_call(str(c)) for c in q["plan"])
@@ -366,3 +371,8 @@ def merit(kind: str, status: str, source: str | None = None, tools: Sequence[str
     if kind in DATA_TOOL:
         return source == "data" and DATA_TOOL[kind] in tools
     return True
+
+
+def chat_cases_control_v6() -> list[ChatCaseV2]:
+    """Zbiór kontrolny czatu v6 (`chat_questions_kontrolne_v6.yaml`)."""
+    return chat_cases_v2(CONTROL_V6_FILE)
