@@ -80,7 +80,7 @@ body:has(> main .kino) > main.ramka.widok {
     radial-gradient(120% 80% at 50% 70%, #1a2436 0%, #0a0f19 45%, #04060b 100%);
 }
 .kino-tlo--panorama {
-  /* strona główna i Przegląd rynku: ten sam kadr grani; szczyt grani pod nagłówkiem: kadr zsunięty o 0,2 wysokości warstwy (przesuniecie
+  /* Przegląd rynku (strona główna ma własny kadr, niżej); szczyt grani pod nagłówkiem: kadr zsunięty o 0,2 wysokości warstwy (przesuniecie
      w PLYTY_PANORAMY); góra kadru jest czarna (0, 0, 0), więc odsłonięty pas jest bez szwu */
   background-color: #000;
   background-image: url("/kino/panorama.webp");
