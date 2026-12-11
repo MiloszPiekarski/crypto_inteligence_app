@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import {
   BTC,
@@ -11,6 +11,7 @@ import {
   test,
   udzialTekstuNaZrzucie,
   WIDOKI,
+  zapiszTekst,
 } from "./pomoc";
 
 test.afterAll(async () => scenariusz("dane"));
@@ -108,6 +109,28 @@ test("krzyżyk zwija baner na sesję; tekst zostaje w stopce; nowa sesja zaczyna
   await strona.goto("/rynek");
   await expect(strona.getByTestId("baner-porady")).toBeVisible();
   await nowa.close();
+});
+
+test("kontrola języka: kopia porady w stopce pominięta tylko przy dokładnej treści", async ({
+  page,
+}) => {
+  // jak obejść wyjątek? dopisać coś pod znacznikiem `data-porada`: wtedy cała kopia wraca do
+  // sprawdzania (zapis tekstu zawiera i dopisek, i słowa porady)
+  await scenariusz("dane");
+  await page.goto("/rynek");
+  const kopia = page.locator("[data-porada]");
+  await expect(kopia).toHaveCount(1);
+  await zapiszTekst(page, "proba-porada-czysta");
+  const plik = (n: string) =>
+    readFileSync(path.join(__dirname, ".out", "teksty", `${n}.txt`), "utf-8");
+  expect(plik("proba-porada-czysta")).not.toContain("porada inwestycyjna");
+  await kopia.evaluate((el) => el.append(" Kupuj teraz."));
+  await zapiszTekst(page, "proba-porada-dopisek");
+  expect(plik("proba-porada-dopisek")).toContain("Kupuj teraz.");
+  expect(plik("proba-porada-dopisek")).toContain("porada inwestycyjna");
+  // pliki próbne nie trafiają do kontroli języka (`web_text_check.py` czyta cały katalog)
+  for (const n of ["proba-porada-czysta", "proba-porada-dopisek"])
+    rmSync(path.join(__dirname, ".out", "teksty", `${n}.txt`));
 });
 
 test("porada zostaje po wyniku backtestu i przy ładowaniu", async ({ page }) => {

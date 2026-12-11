@@ -248,8 +248,9 @@ export async function zapiszTekst(page: Page, nazwa: string): Promise<void> {
     }
     const kopia = document.body.cloneNode(true) as HTMLElement;
     const usun = `script, style, template, .baner-porady, [data-testid='baner-porady'], [data-tekst-uzytkownika], ${STEROWANIE}`;
-    for (const el of kopia.querySelectorAll(usun)) el.remove();
+    // kopia porady sprawdzana przed usunięciem odnośników (jej treść obejmuje „Trafność modeli”)
     for (const el of kopia.querySelectorAll("[data-porada]")) if (kopiaPorady(el)) el.remove();
+    for (const el of kopia.querySelectorAll(usun)) el.remove();
     const bloki =
       "p, li, td, th, dt, dd, h1, h2, h3, h4, div, figcaption, caption, text, tspan, title, span";
     for (const el of kopia.querySelectorAll(bloki)) el.append("\n");
