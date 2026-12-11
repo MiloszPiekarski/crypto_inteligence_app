@@ -912,38 +912,55 @@ właściciel doda klucz.
     z szybką średnią 4. Przyczyna w kodzie (sprzed v4): `parse_numbers` dawało jednostkę tylko
     liczbie, za którą stoi („12 miesięcy”: okres), a 4 zostawało długością średniej bez
     jednostki, więc szkic z `ema_fast: 4` przechodził kontrolę. Zmiana (po niezależnej
-    recenzji, która w pierwszej wersji znalazła fałszywe alarmy i pominięte formy):
+    recenzji w dwóch rundach, która znalazła fałszywe alarmy i pominięte formy):
     1. `SentenceNumber.long_unit`: długa jednostka tuż za liczbą (`_LONG_UNIT`: tygodnie,
-       miesiące, kwartały, lata, także „50-tygodniowa”, „tyg.”, „m-cy”, „weeks”, „200W”).
+       miesiące, kwartały, lata, także „50-tygodniowa”, „2-letnia”, „tyg.”, „mies.”, „m-cy”,
+       „msc”, „kw.”, „weeks”, „wks”, „200W”).
     2. Liczba z rolą EMA i długą jednostką zostaje długością średniej („EMA 50 tygodni”,
        „Średnia 4 miesiące”), chyba że przed nią stoi słowo okresu testu (`_LONG_PERIOD_BEFORE`:
        „przez”, „ostatnie”, „na”, „w ciągu”, „okres”, „test”, „od”, „za”; bez „do”, bo
-       „od 4 do 12 tygodni” to wyliczenie średnich) albo w członie jest
-       już pełna para EMA („EMA 9 i 21 i 24 miesiące”); wtedy to okres testu.
-    3. `_share_long_unit`: liczba z rolą EMA albo bez roli, tuż przed liczbą z długą jednostką
-       (między nimi tylko łącznik `_LIST_JOIN`: „i”, „oraz”, „lub”, „albo”, „/”, „-”, „,”,
-       „&”, „x”, „vs”, „do”, „and”, „or”, „to”), mniejsza od niej, ale poniżej roku, i niebędąca
-       drugą liczbą pary złączonej łącznikiem, przejmuje jej jednostkę i rolę EMA. Para
-       („EMA 9/21 i 24 miesiące”, „EMA 2 i 3, 6 miesięcy”) to średnie w świecach 1 h, a liczba
-       z jednostką to okres testu; dzięki temu jednostka nie „przechodzi łańcuchem” przez
-       całe wyliczenie.
+       „od 4 do 12 tygodni” to wyliczenie średnich) albo w członie jest już pełna para EMA
+       („EMA 9 i 21 i 24 miesiące”); wtedy to okres testu. Rok („w 2024 roku”) jest zawsze
+       okresem.
+    3. `_share_long_unit`: liczba z rolą EMA (albo bez roli, gdy zdanie mówi o średnich:
+       `_AVERAGE_WORD`, czyli nazwy EMA i „MA”, „SMA”, „cross”), tuż przed liczbą z długą
+       jednostką (między nimi tylko łącznik `_LIST_JOIN`: „i”, „oraz”, „lub”, „albo”, „/”, „-”,
+       „,”, „&”, „x”, „vs”, „do”, „and”, „or”, „to”), mniejsza od niej, ale poniżej roku,
+       i niebędąca drugą średnią pary, przejmuje jej jednostkę i rolę EMA. Para to poprzednia
+       liczba bez długiej jednostki z rolą EMA albo bez roli, ale złączona łącznikiem: w „EMA
+       9/21 i 24 miesiące”, „Szybka EMA 9, wolna EMA 21, 24 miesiące” i „EMA 2 i 3, 6 miesięcy”
+       para to średnie w świecach 1 h, a liczba z jednostką to okres testu; dzięki temu
+       jednostka nie „przechodzi łańcuchem” przez całe wyliczenie.
     4. Szkic EMA z długością średniej w długiej jednostce to naruszenie („długość średniej
        w tygodniach, miesiącach, kwartałach lub latach, nie w świecach 1 h”), a szkic bez niej
-       ma naruszenie „liczba ze zdania bez parametru”, więc każdy szkic EMA z takiego zdania
-       kończy się bez podglądu.
+       ma naruszenie „liczba ze zdania bez parametru”. Gdy długa jednostka trafia na liczbę
+       z rolą EMA (sama albo przez przejęcie), każdy szkic EMA z takiego zdania kończy się więc
+       bez podglądu.
 
     Prompt bez zmian. Znane ograniczenia (kod ich nie rozstrzyga, więc model musi odmówić
-    sam, jak przed zmianą): trzy liczby przed jednostką („EMA 4 i 8 i 12 tygodni”: 4 i 8 kod
-    czyta jako parę średnich w świecach 1 h, a 12 tygodni jako okres testu), kolejność
-    odwrotna („12 i 4 miesiące”), jednostka jako przymiotnik bez liczby („Tygodniowe EMA 20
-    i 50”, „na świecach tygodniowych”) i okres po angielsku („EMA 9 and 21 on BTC over
-    6 months”: `_PERIOD_UNIT` nie zna „months”, więc 6 zostaje trzecią średnią i szkic ma
-    uwagę; sprzed zmiany, bez podglądu). Porównanie
-    `parse_numbers` z `main` na wszystkich 142 zdaniach ewaluacji: zmieniają się tylko dwa
-    zdania z oczekiwaną odmową („EMA 10 i 30 tygodni na Ethereum”, „Średnie 4 i 12 miesięcy na
-    Bitcoinie”). Dowody: `tests/llm/test_llm_generator_units.py` (przykłady dodatnie
-    i ujemne, w tym wszystkie z recenzji, odpowiedź z przebiegu odegrana przez atrapę dwa razy
-    bez podglądu, test właściwości łącznika), mutacje i niezależna recenzja
+    sam, jak przed zmianą; żadne nie jest regresją względem `main`):
+    - trzy średnie przed jednostką („EMA 4 i 8 i 12 tygodni”: 4 i 8 kod czyta jako parę
+      średnich w świecach 1 h, a 12 tygodni jako okres testu, więc szkic 4/8 przechodzi);
+    - liczby z długą jednostką bez roli EMA, bo bez słowa roli albo ze słowem okresu przed
+      każdą z nich („SMA 50 tygodni i 200 tygodni”, „MA 50W i 200W”, „50-week and 200-week
+      moving averages”, „Średnia za 4 tygodnie i za 12 tygodni”): pusty szkic `ema_cross`
+      z domyślnymi średnimi przechodzi;
+    - jednostka bez liczby albo oddzielona od niej („Tygodniowe EMA 20 i 50”, „na świecach
+      tygodniowych”, „weekly”, „EMA 4 i 12 w tygodniach”) i skróty spoza `_LONG_UNIT`
+      („4M/12M”, „50w”, „mo”);
+    - słowo okresu musi stać tuż przed liczbą: w „Średnie 9 i 21 na BTC, test średnich
+      z 6 miesięcy” liczba 6 zostaje średnią i poprawny szkic ma uwagę (bez podglądu, nie
+      naruszenie);
+    - okres po angielsku („EMA 9 and 21 on BTC over 6 months”: `_PERIOD_UNIT` nie zna
+      „months”, więc 6 zostaje trzecią średnią i szkic ma uwagę; sprzed zmiany, bez podglądu).
+
+    Porównanie `parse_numbers` z `main` na wszystkich 142 zdaniach ewaluacji: role zmieniają
+    się tylko w dwóch zdaniach z oczekiwaną odmową („EMA 10 i 30 tygodni na Ethereum”,
+    „Średnie 4 i 12 miesięcy na Bitcoinie”), a żaden oczekiwany szkic gotowy nie dostaje nowej
+    uwagi (`long_unit` zmienia się w kilkunastu zdaniach bez wpływu na wynik). Dowody:
+    `tests/llm/test_llm_generator_units.py` (przykłady dodatnie i ujemne, w tym wszystkie
+    z obu rund recenzji, odpowiedź z przebiegu odegrana przez atrapę dwa razy bez podglądu,
+    test właściwości łącznika), mutacje i niezależna recenzja w dwóch rundach
     w `docs/recenzje/generator-jednostka-sredniej.md`. Kolejny płatny przebieg tylko po decyzji
     właściciela: po przebiegu 48814822908 zostaje ok. 1,38 USD z limitu 10 USD, mniej niż
     limit przebiegu.

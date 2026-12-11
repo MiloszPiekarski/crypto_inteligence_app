@@ -373,7 +373,8 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
             and _LONG_PERIOD_BEFORE.search(norm, 0, f.start) is None
             and not _ema_pair_before(norm, f.start, out, starts)
         )
-        if not ema_long and (days or _PERIOD_UNIT.match(after) or _is_year(values, norm, f)):
+        # rok („EMA 50 na BTC w 2024 roku”) zawsze jest okresem, także przy słowie EMA w członie
+        if _is_year(values, norm, f) or (not ema_long and (days or _PERIOD_UNIT.match(after))):
             role = "period"
         elif role is None and _CURRENCY.match(rest):
             role = "capital"
@@ -396,11 +397,12 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
 
 
 # Długa jednostka tuż za liczbą (ADR-0009 (44)): tygodnie, miesiące, kwartały, lata, także
-# z łącznikiem („50-tygodniowa”), skrótem („tyg.”, „m-cy”), po angielsku („12 weeks”) i jako
+# z łącznikiem („50-tygodniowa”, „2-letnia”), skrótem („tyg.”, „m-cy”, „msc”, „kw.”), po
+# angielsku („12 weeks”) i jako
 # doklejone „W” („200W”, jak „50D” przy dniach).
 _LONG_UNIT = re.compile(
-    r"\s?-?\s?(?:mies\w*|m-c\w*|rok\w*|lat\b|lata\b|kwarta\w*|tydz\w*|tygodni\w*|tyg\b\.?"
-    r"|weeks?\b|months?\b|years?\b|quarters?\b)|-?(?-i:W)\b",
+    r"\s?-?\s?(?:mies\w*|m-c\w*|msc\b|mc\b|rok\w*|lat\w*|letni\w*|kwarta\w*|kw\b\.?|tydz\w*"
+    r"|tygodni\w*|tyg\b\.?|weeks?\b|wks?\b|months?\b|years?\b|quarters?\b)|-?(?-i:W)\b",
     re.IGNORECASE,
 )
 # Słowo okresu testu tuż przed liczbą z długą jednostką („przez 3 miesiące”, „ostatnie
@@ -426,22 +428,33 @@ def _share_long_unit(
     """Jednostka zapisana raz za wyliczeniem obejmuje też wcześniejszą długość średniej:
     w „Średnie 4 i 12 miesięcy” średnia 4 też ma miesiące, choć jednostka stoi tylko za 12
     (przebieg 48814822908: szkic EMA 4 przeszedł kontrolę). Jednostkę i rolę EMA przejmuje
-    liczba z rolą EMA albo bez roli, jeśli stoi tuż przed liczbą z długą jednostką (między
-    nimi sam łącznik), jest od niej mniejsza (szybka średnia jest pierwsza) i nie jest drugą
-    liczbą pary złączonej łącznikiem. W „EMA 9/21 i 24 miesiące”, „EMA 12/26 i 6 miesięcy”
-    i „EMA 2 i 3, 6 miesięcy” para to średnie w świecach 1 h, a liczba z jednostką to okres
-    testu (recenzja `docs/recenzje/generator-jednostka-sredniej.md`). Ceną jest „EMA 4 i 8
-    i 12 tygodni” (trzy liczby przed jednostką), którego kod nie rozstrzyga (ADR-0009 (44))."""
+    liczba z rolą EMA (albo bez roli, gdy zdanie mówi o średnich), jeśli stoi tuż przed liczbą
+    z długą jednostką (między nimi sam łącznik), jest od niej mniejsza (szybka średnia jest
+    pierwsza) i nie jest drugą średnią pary. Para to poprzednia liczba bez długiej jednostki
+    z rolą EMA albo bez roli, ale złączona łącznikiem: w „EMA 9/21 i 24 miesiące”, „Szybka
+    EMA 9, wolna EMA 21, 24 miesiące” i „EMA 2 i 3, 6 miesięcy” para to średnie w świecach 1 h,
+    a liczba z jednostką to okres testu (recenzja `docs/recenzje/generator-jednostka-sredniej.md`).
+    Ceną są trzy średnie przed jednostką („EMA 4 i 8 i 12 tygodni”), których kod nie
+    rozstrzyga (ADR-0009 (44))."""
 
     def joined(k: int) -> bool:
         return _LIST_JOIN.fullmatch(norm, ends[k], starts[k + 1]) is not None
 
     out = list(numbers)
+    averages = _AVERAGE_WORD.search(norm) is not None
     for k in range(len(out) - 1):
         cur, nxt = out[k], out[k + 1]
-        paired = k > 0 and out[k - 1].role in _AVERAGE_ROLES and joined(k - 1)
+        prev = out[k - 1] if k > 0 else None
+        # para: poprzednia liczba to średnia bez długiej jednostki, z rolą EMA („Szybka EMA 9,
+        # wolna EMA 21, 24 miesiące”) albo bez roli, ale złączona łącznikiem („MA 9 i 21,
+        # 24 miesiące”); recenzja rundy 2, B1
+        paired = (
+            prev is not None
+            and not prev.long_unit
+            and (prev.role == "ema" or (prev.role is None and joined(k - 1)))
+        )
         if (
-            cur.role in _AVERAGE_ROLES
+            (cur.role == "ema" or (cur.role is None and averages))
             and not cur.long_unit
             and nxt.long_unit
             and not paired
@@ -559,6 +572,10 @@ _STRATEGY_WORDS: tuple[tuple[StrategyType, re.Pattern[str]], ...] = (
         re.compile(r"trzyma\w*|odniesieni\w*|\bhold\b|\bhodl\w*", re.IGNORECASE),
     ),
 )
+# Słowo średniej w zdaniu (nazwa EMA z `_STRATEGY_WORDS` albo skrót „MA”, „SMA”): liczba bez
+# roli przejmuje długą jednostkę tylko wtedy („MA 50 i 200 tygodni”, „Golden cross 50/200
+# tygodni”), nie w „Trzymaj BTC od 1 do 2 lat” (ADR-0009 (44), recenzja rundy 2, D1).
+_AVERAGE_WORD = re.compile(_STRATEGY_WORDS[0][1].pattern + r"|(?-i:\b[SEW]?MA\b)", re.IGNORECASE)
 
 
 def named_strategies(sentence: str) -> set[str]:

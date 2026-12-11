@@ -48,8 +48,24 @@ LONG_AVERAGES = [
     ("Golden cross 50/200 tygodni na BTC", 50, 200),
     ("Przecięcie średnich na BTC: 4 i 12 miesięcy", 4, 12),
     ("EMA 20 i 50 tygodni przez 2 lata na BTC", 20, 50),
-    # liczba przed wyliczeniem bez roli średniej (kapitał) nie tworzy pary z 4
-    ("Kapitał 1000, 4 i 12 tygodni na BTC", 4, 12),
+    # liczba przed wyliczeniem z rolą inną niż średnia (kapitał) nie tworzy pary z 4
+    ("Średnie kroczące na BTC, kapitał 1000, 4 i 12 tygodni", 4, 12),
+    # skróty i odmiany jednostek (recenzja rundy 2, D3 i mutacje R2, R3, R5, R13)
+    ("EMA 4 i 12 tyg na BTC", 4, 12),
+    ("EMA 4 i 12 mies. na BTC", 4, 12),
+    ("EMA 4 i 12 msc na BTC", 4, 12),
+    ("EMA 4 i 12 mc na BTC", 4, 12),
+    ("EMA 2 i 4 kw. na BTC", 2, 4),
+    ("EMA 4 and 12 wks on BTC", 4, 12),
+    ("EMA 1 i 2-letnia na BTC", 1, 2),
+    ("EMA 1 i 2 latach na BTC", 1, 2),
+    ("EMA 1 and 2 years on BTC", 1, 2),
+    ("EMA 2 and 4 quarters on BTC", 2, 4),
+    ("EMA 4 to 12 weeks on BTC", 4, 12),
+    # liczba przed wyliczeniem nie tworzy pary: bez roli i bez łącznika (numer wariantu)
+    # albo średnia, która ma już długą jednostkę
+    ("Golden cross 2 średnich na BTC: 4 i 12 miesięcy", 4, 12),
+    ("EMA 50 tygodni, 4 i 12 miesięcy na BTC", 4, 12),
 ]
 
 # zdanie, szybka, wolna, okres: poprawny szkic bez uwag (okres testu za średnimi w świecach)
@@ -77,6 +93,16 @@ HOUR_AVERAGES = [
     ("BTC: EMA 5/10 – 12 miesięcy", 5, 10, "1y"),
     ("EMA 9 i 21 na BTC w ostatnim roku", 9, 21, "1y"),
     ("EMA 12/26 przez 30 dni na BTC", 12, 26, "1m"),
+    # średnie nazwane osobno, okres po przecinku (recenzja rundy 2, B1)
+    ("Szybka EMA 9, wolna EMA 21, 24 miesiące na BTC", 9, 21, "2y"),
+    ("Szybka EMA 12, wolna 26, 36 miesięcy na BTC", 12, 26, "3y"),
+    ("EMA 9 i EMA 21, 24 miesiące na BTC", 9, 21, "2y"),
+    ("EMA9 i EMA21, 24 miesiące na BTC", 9, 21, "2y"),
+    ("EMA 9 a EMA 21, 24 miesiące na BTC", 9, 21, "2y"),
+    ("Szybka średnia 9, wolna średnia 21, 24 miesiące na BTC", 9, 21, "2y"),
+    ("EMA fast 9, slow 21, 24 miesiące, BTC", 9, 21, "2y"),
+    ("Bitcoin, EMA szybka 3 i wolna 8, 12 miesięcy", 3, 8, "1y"),
+    ("MA 9 i 21, 24 miesiące na BTC", 9, 21, "2y"),
 ]
 
 
@@ -236,3 +262,29 @@ def test_range_of_averages_keeps_both_as_averages() -> None:
     okresu, więc obie liczby mają rolę EMA i długą jednostkę (ADR-0009 (44))."""
     numbers = parse_numbers("EMA od 4 do 12 tygodni na BTC")
     assert [(n.role, n.long_unit) for n in numbers] == [("ema", True), ("ema", True)]
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "EMA 50 na BTC w 2024 roku",
+        "EMA 50 na BTC 2024 rok",
+        "Przecięcie EMA w 2024 roku na BTC, 9 i 21",
+        "EMA w 2023 roku: 9 i 21 na BTC",
+    ],
+)
+def test_year_is_a_period_even_next_to_ema(sentence: str) -> None:
+    """Rok jest okresem także w członie ze słowem EMA (recenzja rundy 2, Z1)."""
+    years = [n for n in parse_numbers(sentence) if min(n.values) >= 2000]
+    assert years
+    assert all(n.role == "period" for n in years)
+
+
+@pytest.mark.parametrize(
+    "sentence", ["Trzymaj BTC od 1 do 2 lat", "Kup i trzymaj BTC przez 1 albo 2 lata"]
+)
+def test_unit_is_not_shared_without_average_words(sentence: str) -> None:
+    """Bez słowa średniej liczba bez roli nie przejmuje jednostki ani roli EMA, więc szkic
+    „kup i trzymaj” nie ma uwag (recenzja rundy 2, D1)."""
+    hold = draft("buy_and_hold", asset="BTC", asset_text="BTC", period="2y")
+    assert problems(hold, sentence) == []

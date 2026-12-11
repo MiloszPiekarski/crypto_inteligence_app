@@ -36,7 +36,7 @@ alarmy, pominięte formy, 6 z 10 mutacji przeżyło).
 | Pierwsza liczba bez roli EMA („MA 50 i 200 tygodni”, „Golden cross 50/200 tygodni”, „Przecięcie średnich na BTC: 4 i 12 miesięcy”) daje podgląd                                              | zalecane | naprawione: przejmuje też liczba bez roli i dostaje rolę EMA (inaczej pusty szkic `ema_cross` przechodził, co znalazł nowy test)                                                                                 |
 | ADR (44) przesadza („każdy szkic EMA … bez podglądu”, „okres za średnimi nie jest ich jednostką”)                                                                                            | zalecane | ADR (44) przepisany: opis reguły w czterech punktach i lista ograniczeń                                                                                                                                          |
 | Mutacje M1, M3, M4, M5, M6, M7 przeżyły                                                                                                                                                      | zalecane | testy dopisane (łańcuch trzech liczb, „and”, półpauza, wolna średnia w długiej jednostce, `long_unit` zamiast roli okresu); M3 zob. mutacje rundy 2                                                              |
-| Odwrotna kolejność „12 i 4 miesiące”, przymiotnik bez liczby („Tygodniowe EMA 20 i 50”)                                                                                                      | drobne   | bez zmian w kodzie, zapisane w ADR (44) jako ograniczenie (odmowę daje model, jak przed zmianą)                                                                                                                  |
+| Odwrotna kolejność „12 i 4 miesiące”, przymiotnik bez liczby („Tygodniowe EMA 20 i 50”)                                                                                                      | drobne   | odwrotna kolejność po przepracowaniu daje naruszenie (4 ma rolę EMA i długą jednostkę); przymiotnik bez liczby zapisany w ADR (44) jako ograniczenie                                                             |
 | Komunikat „w tygodniach lub miesiącach” obejmuje też kwartały i lata                                                                                                                         | drobne   | naprawione: „w tygodniach, miesiącach, kwartałach lub latach”                                                                                                                                                    |
 | G10p.md wymienia 4 przyczyny braków `chat_v2`, a braków jest 5 (pytanie 16)                                                                                                                  | drobne   | naprawione                                                                                                                                                                                                       |
 
@@ -73,6 +73,35 @@ zabite. Wyniki: `tests/llm` i `tests/api/test_api_generator.py` 1422 passed; ruf
 bez uwag; porównanie `parse_numbers` z `main` na 142 zdaniach ewaluacji bez zmian
 (dwa zdania z oczekiwaną odmową).
 
-## Niezależna recenzja, runda 2
+## Niezależna recenzja, runda 2 (`d828400`)
+
+Osobny agent, bez płatnych wywołań. **Werdykt: do poprawy.** Ustalenia rundy 1 naprawione
+(sprawdzone przykładami i porównaniem z `main` na 142 zdaniach ewaluacji: role zmieniają się
+tylko w dwóch zdaniach z oczekiwaną odmową, żaden szkic gotowy nie dostaje nowej uwagi).
+
+| ustalenie                                                                                                                                                                                                                                           | waga      | obsługa                                                                                                                                                                                            |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1: fałszywy alarm, gdy średnie są nazwane osobno, a okres stoi po przecinku za wolną średnią („Szybka EMA 9, wolna EMA 21, 24 miesiące”, „EMA 9 i EMA 21, 24 miesiące”, „Szybka średnia 9, wolna średnia 21, 24 miesiące”): para wymagała łącznika | blokujące | naprawione: para to poprzednia średnia bez długiej jednostki z rolą EMA (bez wymogu łącznika) albo bez roli, ale złączona łącznikiem; przykłady w `HOUR_AVERAGES` bez uwag                         |
+| Z1: `ema_long` wyłączało rozpoznanie roku („EMA 50 na BTC w 2024 roku”: 2024 jako średnia)                                                                                                                                                          | zalecane  | naprawione: rok zawsze jest okresem; `test_year_is_a_period_even_next_to_ema`                                                                                                                      |
+| Z2: ADR (44) pkt 4 przesadza: pusty szkic przechodzi, gdy liczby z długą jednostką nie mają roli EMA („SMA 50 tygodni i 200 tygodni”, „MA 50W i 200W”, „Średnia za 4 tygodnie i za 12 tygodni”)                                                     | zalecane  | ADR (44) pkt 4 zawężony do liczb z rolą EMA, przypadki wpisane jako ograniczenie (nie regresja)                                                                                                    |
+| D1: przejęcie nadawało rolę EMA w zdaniach bez średnich („Trzymaj BTC od 1 do 2 lat”)                                                                                                                                                               | drobne    | naprawione: liczba bez roli przejmuje jednostkę tylko przy słowie średniej w zdaniu (`_AVERAGE_WORD`: nazwy EMA z `_STRATEGY_WORDS`, „MA”, „SMA”); `test_unit_is_not_shared_without_average_words` |
+| D2: słowo okresu musi stać tuż przed liczbą („test średnich z 6 miesięcy”)                                                                                                                                                                          | drobne    | wybór projektowy, zapisany w ADR (44) jako ograniczenie (poprawny szkic bez podglądu, nie naruszenie)                                                                                              |
+| D3: skróty spoza `_LONG_UNIT` („msc”, „mc”, „kw.”, „wks”, „2-letnia”, „latach”)                                                                                                                                                                     | drobne    | dodane do `_LONG_UNIT` z testami; „4M”, „50w”, „mo”, jednostka oddzielona od liczby: ograniczenie w ADR (44) („M” to też milion, „w” to przyimek)                                                  |
+| D4: „zmieniają się tylko dwa zdania” nieprecyzyjne (zmieniają się role; `long_unit` w kilkunastu)                                                                                                                                                   | drobne    | sformułowanie poprawione w ADR (44)                                                                                                                                                                |
+| Mutacje R2, R3, R5, R13 (formy bez testu), R10, R17 przeżyły                                                                                                                                                                                        | zalecane  | testy dopisane („tyg”, „mies.”, „years”, „quarters”, „to”, B1, Z1); R7, R19 prawie równoważne, R20 („21w”) celowo bez zmian                                                                        |
+
+Weryfikacja ograniczeń przed zapisem w ADR: „EMA 50 na BTC, średnie 4 i 12 miesięcy” i „12
+i 4 miesiące” zawsze dają naruszenie (nie są ograniczeniami), pozostałe wpisy sprawdzone
+sondą wszystkich kształtów szkicu EMA.
+
+## Mutacje autora, runda 3
+
+Siedemnaście mutacji poprawek rundy 2 (warunki pary, rok przed `ema_long`, słowo średniej,
+nowe formy `_LONG_UNIT`, „to” w łączniku) przeciw tym samym trzem plikom testów: wszystkie
+zabite po dopisaniu dwóch przykładów (para z liczbą bez roli bez łącznika: „Golden cross 2
+średnich na BTC: 4 i 12 miesięcy”; poprzednia średnia z długą jednostką: „EMA 50 tygodni, 4
+i 12 miesięcy na BTC”).
+
+## Niezależna recenzja, runda 3
 
 (wynik niżej)
