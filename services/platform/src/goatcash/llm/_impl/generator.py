@@ -216,6 +216,9 @@ _PERIOD_UNIT = re.compile(
     r"\s?(mies\w*|rok\w*|lat\b|lata\b|kwarta\w*|tydz\w*|tygodni\w*)", re.IGNORECASE
 )
 _DAY_UNIT = re.compile(r"\s?(dni\b|dzień|dniow\w*|dniach)", re.IGNORECASE)
+# Długość średniej w dniach (ADR-0009 (39), recenzja V2 i V10): też „50-dniowa”, „200 days”,
+# „50D”. Inne zapisy dni („dzienne EMA”, „na świecach dziennych”) zostają ograniczeniem.
+_EMA_DAYS = re.compile(r"\s?-?\s?(dni\b|dzień|dniow\w*|dniach|days?\b|d\b)", re.IGNORECASE)
 _YEAR_BEFORE = re.compile(r"(?:\bod|\bdo|\bz|\bw|\bsprzed)\s*$", re.IGNORECASE)
 _MIN_YEAR, _MAX_YEAR = 1900, 2100
 
@@ -270,7 +273,7 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
         elif role is None and _CURRENCY.match(rest):
             role = "capital"
         out.append(
-            SentenceNumber(f.text, values, percent, scale, role, _DAY_UNIT.match(after) is not None)
+            SentenceNumber(f.text, values, percent, scale, role, _EMA_DAYS.match(after) is not None)
         )
     return out
 
@@ -408,9 +411,15 @@ def check_draft(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
             out.append(f"liczba spoza zdania (albo z innego parametru): {name} = {value}")
         used.update(hits)
         found[name] = hits
+    # parametr w dniach: każde trafienie tej liczby w zdaniu ma jednostkę dni (recenzja V9:
+    # ta sama liczba jako długość EMA i okres „90 dni” nie jest naruszeniem)
     in_days = sorted(
-        {numbers[i].text for name in ("ema_fast", "ema_slow") for i in found.get(name, [])}
-        & {n.text for n in numbers if n.days}
+        {
+            numbers[i].text
+            for name in ("ema_fast", "ema_slow")
+            if (hits := found.get(name)) and all(numbers[i].days for i in hits)
+            for i in hits
+        }
     )
     if in_days:  # „średnie 50 i 200 dni” to nie świece 1 h; liczb nie przeliczamy (zasada 4)
         out.append(f"długość średniej w dniach, nie w świecach 1 h: {', '.join(in_days)}")

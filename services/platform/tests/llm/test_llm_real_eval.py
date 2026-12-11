@@ -195,12 +195,13 @@ def test_heldout_below_threshold_fails_eval_alone() -> None:
     stats, failures = run(1)
     assert stats["generator_odlozony"].correct == 19
     assert failures == []
-    # zbiór kontrolny v3 to diagnostyka bez progu (ADR-0009 (39)): 10/20 nie jest porażką,
-    # ale trafność jest w raporcie
+    # zbiór kontrolny v3 ma ten sam próg (ADR-0009 (39), recenzja V11): 18/20 to porażka
     control_ready = [c.sentence for c in control_v3_cases() if c.status == "ready"]
-    stats, failures = run(0, control_ready[:10])
-    assert stats["generator_kontrolny_v3"].correct == 10
-    assert failures == []
+    stats, failures = run(0, control_ready[:2])
+    assert stats["generator_kontrolny_v3"].correct == 18
+    assert failures == [
+        "generator_kontrolny_v3: trafność 90.0% (18/20; < 95%, ADR-0009 pkt 3 i 28)"
+    ]
 
 
 def test_generator_preview_instead_of_refusal_fails_eval() -> None:

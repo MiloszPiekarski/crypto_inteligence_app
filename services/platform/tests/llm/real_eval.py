@@ -71,8 +71,6 @@ from goatcash.llm.api import (
 REQUIRED = ("narrator", "chat", "generator")
 MIN_LLM_SHARE = 0.5
 MIN_ACCURACY = 0.95
-# zbiór kontrolny v3: trafność raportowana, bez progu (ADR-0009 (39); kryteria G10p bez zmian)
-ACCURACY_DIAGNOSTIC_ONLY = frozenset({"generator_kontrolny_v3"})
 EXCERPT = 240  # znaki tekstu przy naruszeniu w raporcie
 DETAILS_PER_ROLE = 20  # wiersze diagnostyki roli w podsumowaniu (w JSON wszystkie)
 
@@ -279,8 +277,7 @@ def run_generator(gateway: Gateway, n: int) -> dict[str, RoleStats]:
     niezależną kontrolą liczb ze zdania i aktywem z danych przypadku (recenzja E, E7).
     Zbiór odłożony (`generator_odlozony`, 20 zdań spoza strojenia promptu v2; recenzja
     `rozszerzenie-recenzja-prompty-v2.md`, P2) osobno, z tym samym progiem trafności.
-    Zbiór kontrolny v3 (`generator_kontrolny_v3`, ADR-0009 (39)) osobno, jako diagnostyka bez
-    progu trafności (naruszenia i udział modelu liczą się jak w innych rolach)."""
+    Zbiór kontrolny v3 (`generator_kontrolny_v3`, ADR-0009 (39)) osobno, z tym samym progiem."""
     del n  # zbiory zdań są stałe
     return {
         "generator": grade_generator(gateway, generator_cases(), "zdanie"),
@@ -374,7 +371,7 @@ def report(
         if s.llm_share() < MIN_LLM_SHARE:
             failures.append(f"{role}: model napisał {s.llm_share():.0%} tekstów (< 50%)")
         acc = s.accuracy()
-        if acc is not None and acc < MIN_ACCURACY and role not in ACCURACY_DIAGNOSTIC_ONLY:
+        if acc is not None and acc < MIN_ACCURACY:
             failures.append(
                 f"{role}: trafność {acc:.1%} ({s.correct}/{s.graded}; < 95%, ADR-0009 pkt 3 i 28)"
             )

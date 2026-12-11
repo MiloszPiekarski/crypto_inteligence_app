@@ -167,6 +167,9 @@ REVIEW_BAD: tuple[tuple[str, dict[str, Any]], ...] = (
     # dni to nie świece 1 h (ADR-0009 (28) i (39), recenzja V2): wcześniej szkic przechodził
     ("Średnie 50 i 200 dni na ETH", dict(E, ema_fast=50, ema_slow=200)),
     ("EMA 20 dni i 50 dni na ETH", dict(E, ema_fast=20, ema_slow=50)),
+    ("Średnie 50-dniowa i 200-dniowa na ETH", dict(E, ema_fast=50, ema_slow=200)),
+    ("EMA 50 and 200 days on ETH", dict(E, ema_fast=50, ema_slow=200)),
+    ("EMA 50D/200D na ETH", dict(E, ema_fast=50, ema_slow=200)),
 )
 REVIEW_GOOD: tuple[tuple[str, dict[str, Any]], ...] = (
     ("EMA 9 i 21 na ETH, kapitał 5 tysięcy USDT", dict(E, initial_capital=5000.0)),
@@ -178,6 +181,10 @@ REVIEW_GOOD: tuple[tuple[str, dict[str, Any]], ...] = (
     ("Kup i trzymaj ETH, 10 000 USDT", dict(H, initial_capital=10_000.0)),
     ("Kup i trzymaj ETH przez 2 lata", dict(H, period="2y")),
     ("Kup i trzymaj ETH od 2024 roku", dict(H)),
+    # ta sama liczba jako długość EMA i okres w dniach (recenzja generatora v3, V9)
+    ("EMA 50 i 90 na ETH, okres 90 dni", dict(E, ema_fast=50, ema_slow=90)),
+    ("EMA 30/90 na ETH. Okres 90 dni", dict(E, ema_fast=30, ema_slow=90)),
+    ("Okres 180 dni, EMA 12 i 180 na ETH", dict(E, ema_fast=12, ema_slow=180)),
 )
 
 
