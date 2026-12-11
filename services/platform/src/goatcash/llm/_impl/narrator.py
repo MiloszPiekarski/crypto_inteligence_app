@@ -23,7 +23,6 @@ import math
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Any, Literal
 
 import pydantic
@@ -32,7 +31,6 @@ from pydantic import Field
 from goatcash.agents.api import Evidence
 from goatcash.fusion.api import Direction, direction_verdict
 from goatcash.llm._impl.gateway import Gateway, Outcome
-from goatcash.llm._impl.numbers import to_decimal
 from goatcash.llm._impl.validator import (
     Facts,
     Validator,
@@ -78,24 +76,14 @@ def agent_label(name: str) -> str:
     return AGENT_LABELS.get(name, name)
 
 
-def _percent(x: float, places: int) -> float:
-    """Ułamek → procent zaokrąglony dziesiętnie w górę od połowy (0.1095 → 11.0), tak jak
-    zapis przyjmowany przez walidator liczb (`numbers.rounded`, ADR-0009 (39)). Wcześniej
-    `round(x * 100, places)` na liczbie dwójkowej czasem zaokrąglał połowę w dół
-    (0.1095 → 10.9; zgłoszenie #282). Wartość nieskończona: jak dawniej `round`."""
-    if not math.isfinite(x):
-        return round(x * 100, places)
-    return float((to_decimal(x) * 100).quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP))
-
-
 def pct(x: float, places: int = 1) -> float:
     """Ułamek → procent do pokazania (np. 0.5834 → 58.3)."""
-    return _percent(x, places)
+    return round(x * 100, places)
 
 
 def ret_pct(log_return: float) -> float:
     """Zwrot logarytmiczny → zwrot prosty w procentach, 1 miejsce po przecinku."""
-    return _percent(math.exp(log_return) - 1, 1)
+    return round((math.exp(log_return) - 1) * 100, 1)
 
 
 VERDICT_LABELS: Mapping[Direction | None, Side] = {

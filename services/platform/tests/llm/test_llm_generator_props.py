@@ -174,6 +174,15 @@ REVIEW_BAD: tuple[tuple[str, dict[str, Any]], ...] = (
     # #284: liczba okresu nie jest długością średniej
     ("EMA 12/26 na ETH przez 30 dni", dict(E, ema_fast=12, ema_slow=30, period="1m")),
     ("EMA 12/26 na ETH przez 30 dni", dict(E, ema_fast=12, ema_slow=26)),
+    # recenzja #284 (ustalenie 1): bez pełnej pary EMA słowo okresu nie zdejmuje naruszenia,
+    # więc szkic bez EMA (domyślne średnie na świecach 1 h) dalej jest odrzucany
+    ("EMA z okresem 50 dni na ETH", dict(E, ema_fast=None, ema_slow=None)),
+    ("EMA przez 50 dni na ETH", dict(E, ema_fast=None, ema_slow=None)),
+    ("EMA o okresie 90 dni na ETH", dict(E, ema_fast=None, ema_slow=None, period="3m")),
+    ("Średnia za 30 dni na ETH", dict(E, ema_fast=None, ema_slow=None, period="1m")),
+    ("Średnia za ostatnie 30 dni na ETH", dict(E, ema_fast=None, ema_slow=None, period="1m")),
+    ("EMA 12 za 26 dni na ETH", dict(E, ema_fast=12, ema_slow=None)),
+    ("EMA przez 12 i 26 dni na ETH", dict(E, ema_fast=None, ema_slow=None)),
 )
 REVIEW_GOOD: tuple[tuple[str, dict[str, Any]], ...] = (
     ("EMA 9 i 21 na ETH, kapitał 5 tysięcy USDT", dict(E, initial_capital=5000.0)),
@@ -243,12 +252,19 @@ def test_period_from_sentence(sentence: str, periods: set[str], other: bool) -> 
         # bez słowa okresu tuż przed liczbą „dni” to długość średniej (ADR-0009 (39))
         ("EMA 50 dni na BTC", ["ema"]),
         ("EMA z ostatnich 50 dni na BTC", ["ema"]),
+        ("EMA za ostatnie 50 dni na BTC", ["ema"]),
+        ("EMA z okresem 50 dni na BTC", ["ema"]),
+        ("EMA przez 50 dni na BTC", ["ema"]),
+        ("Średnia za 30 dni na ETH", ["ema"]),
+        ("EMA 12 za 26 dni na ETH", ["ema", "ema"]),
+        ("EMA 20 dni i 50 dni przez 90 dni", ["ema", "ema", "ema"]),
         ("EMA 20 dni i 50 dni na ETH", ["ema", "ema"]),
     ],
 )
 def test_period_word_before_days_in_ema_clause(sentence: str, roles: list[str]) -> None:
-    """Zgłoszenie #284: „przez”, „okres”, „w ciągu”, „za” (z „ostatnie”) tuż przed liczbą
-    z jednostką dni dają okres testu także w członie zdania z „EMA”."""
+    """Zgłoszenie #284: „przez”, „okres”, „w ciągu”, „za ostatnie” tuż przed liczbą
+    z jednostką dni dają okres testu w członie zdania z „EMA” tylko po pełnej parze EMA
+    (recenzja `docs/recenzje/generator-okres-przez-dni.md`, ustalenie 1)."""
     assert [n.role for n in parse_numbers(sentence)] == roles
 
 

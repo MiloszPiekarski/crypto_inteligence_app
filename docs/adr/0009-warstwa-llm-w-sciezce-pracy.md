@@ -701,6 +701,26 @@ właściciel doda klucz.
     `OPEN_S`), 0 tekstów modelu w każdej roli. Kod czatu v5 ma tylko dowody offline (cele
     G10p w CI); kolejny przebieg po wyjaśnieniu przez właściciela stanu konta dostawcy
     (`docs/gates/G10p.md`, sekcja „Po czacie v5”).
+  - **(41) Okres w dniach po pełnej parze EMA (#284) i zasady zaokrąglenia procentów (#282)
+    (11.12.2026; decyzja asystenta, zgoda ogólna właściciela 10.12.2026, polecenie „robimy na
+    tip top nie pomijamy”):** (1) w `parse_numbers` liczba z jednostką dni po słowie
+    „przez”, „okres”, „w okresie”, „w ciągu” (z opcjonalnym „ostatni…”) albo „za ostatni…”
+    jest okresem testu także w członie zdania z „EMA”, ale tylko gdy w tym członie są już
+    dwie liczby EMA bez jednostki dni („EMA 12/26 przez 30 dni” → okres 1m; wcześniej 30
+    dostawało rolę EMA i żaden szkic nie przechodził). Bez pełnej pary liczba zostaje
+    długością średniej („EMA przez 50 dni”, „Średnia za ostatnie 30 dni”, „EMA z okresem
+    50 dni”), więc kontrola szkicu nie przepuszcza szkicu bez EMA (recenzja
+    `docs/recenzje/generator-okres-przez-dni.md`, ustalenie 1: pierwsza wersja reguły
+    patrzyła tylko na słowo przed liczbą i zdejmowała to naruszenie). (2) `pct` i `ret_pct`
+    narratora zostają przy `round(x * 100, 1)` na liczbie dwójkowej: tak samo zaokrągla
+    karta oceny w panelu (`apps/web/lib/format.ts`) i komunikaty fuzji, więc liczba
+    w tekście modelu i na karcie jest ta sama (recenzja, ustalenie 2: zapis dziesiętny
+    w górę od połowy różniłby się od karty w 9825 z 200 000 wartości o 4 miejscach).
+    Walidator zaokrągla zapis dziesiętny (39), ale dostaje w danych wartości `pct`, więc tekst
+    z wartością karty przechodzi; zgodności z surowym ułamkiem nic nie wymaga (#282 zamknięte).
+    Znane ograniczenia: okres spoza listy („przez 1 dzień”) daje szkic z okresem domyślnym
+    (prompt v3, zasada 3), zdania angielskie („over 30 days”) mają błąd #284 (zgłoszenie
+    `tech-debt` #291).
 
 ## Rozważane alternatywy
 
