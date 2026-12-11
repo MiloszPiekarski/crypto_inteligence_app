@@ -70,10 +70,17 @@ def test_validator_uses_shared_e9_dictionary() -> None:
 
 def test_chat_prompt_examples_pass_schema_and_validator() -> None:
     """Przykłady czatu: dane = pytanie i wyniki narzędzi; fakty tylko z wyników (jak w
-    `ChatTools.facts`), odmowa z `declined: true` i pustym `evidence`."""
+    `ChatTools.facts`), odmowa z `declined: true` i pustym `evidence`. Przykład wiedzy
+    ogólnej (`source: general`) na faktach bez liczb (jak `ChatTools.general_facts`), także
+    po walidacji po zdaniach bez usuwania (każde zdanie przykładu przechodzi osobno)."""
+    from llm_chat_data import SYMBOLS  # noqa: PLC0415
+
+    from goatcash.llm.api import GENERAL_TERMS, sentences  # noqa: PLC0415
+
     prompt = load_prompt("chat", load_config().role("chat").prompt_version)
     assert len(prompt.examples) >= 2
     declined = 0
+    general = 0
     for ex in prompt.examples:
         data: dict[str, Any] = ex["data"]
         value = ChatReply.model_validate(ex["output"])
@@ -81,14 +88,23 @@ def test_chat_prompt_examples_pass_schema_and_validator() -> None:
         refs = {d["id"] for r in results for d in r.get("dowody", [])}
         assets = {r["aktywo"]["symbol"] for r in results if "aktywo" in r}
         assets |= {r["aktywo"]["kwotowanie"] for r in results if "aktywo" in r}
+        # przegląd rynku: aktywa z listy i kwotowanie (jak `ChatTools._market`)
+        assets |= {a["symbol"] for r in results for a in r.get("aktywa", [])}
+        assets |= {r["kwotowanie"] for r in results if "aktywa" in r}
         facts = facts_of({"wyniki": results}, assets, refs)
         if value.declined:
             declined += 1
             assert value.evidence == []
             continue
+        if value.source == "general":
+            general += 1
+            facts = Facts((), frozenset({*SYMBOLS, "USDT"}), names=GENERAL_TERMS)
+            assert value.evidence == []
         assert V.all_problems(value.texts(), facts) == []
+        assert [p for t in sentences(value.answer) for p in V.problems(t, facts)] == []
         assert set(value.evidence) <= refs
     assert declined >= 1
+    assert general >= (1 if prompt.version >= 5 else 0)
 
 
 def test_generator_prompt_examples_pass_schema_and_check() -> None:
@@ -104,6 +120,11 @@ def test_generator_prompt_examples_pass_schema_and_check() -> None:
         symbols = [a["symbol"] for a in data["obserwowane_aktywa"]]
         ctx = DraftContext(data["zdanie"], symbols, V.assets)
         assert check_draft(value, ctx) == []
+        if value.refusal == "aktywo_spoza_listy":
+            # `check_draft` nic nie sprawdza przy odmowie (recenzja generatora v3, V5): zdanie
+            # nie może wymieniać aktywa z listy przykładu ani z uniwersum platformy
+            assert not ctx.mentioned()
+            assert not V.assets.mentioned(data["zdanie"])
         declined += value.declined
     assert declined >= 1
 
@@ -155,13 +176,15 @@ def test_prompt_does_not_contain_evaluation_sentences(role: str) -> None:
     generatora (zbiór główny i odłożony) nie występuje w instrukcji, ponowieniu ani
     przykładach, także z inną interpunkcją. Wtedy trafność mierzy zachowanie modelu,
     a nie pamięć promptu."""
-    from llm_chat_data import chat_cases  # noqa: PLC0415
+    from llm_chat_data import chat_cases, chat_cases_v2  # noqa: PLC0415
     from llm_generator_data import cases as generator_cases  # noqa: PLC0415
-    from llm_generator_data import heldout_cases  # noqa: PLC0415
+    from llm_generator_data import control_v3_cases, heldout_cases  # noqa: PLC0415
 
     prompt = load_prompt(role, load_config().role(role).prompt_version)
     sentences = [c.question for c in chat_cases()]
-    sentences += [c.sentence for c in (*generator_cases(), *heldout_cases())]
+    sentences += [c.case.question for c in chat_cases_v2()]  # zbiór 60 pytań (40)
+    sentences += [c.general for c in chat_cases_v2() if c.general is not None]
+    sentences += [c.sentence for c in (*generator_cases(), *heldout_cases(), *control_v3_cases())]
     assert _leaks(prompt.system + "\n" + prompt.retry, sentences) == {}
 
 

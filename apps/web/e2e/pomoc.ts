@@ -93,10 +93,11 @@ export type Widok = {
 };
 
 export const WIDOKI: Record<string, Widok> = {
-  // Frontend kinowy (E12d, ADR-0010): strona startowa bez intro (intro zakrywa treść; intro
-  // sprawdza e2e/kino.spec.ts); pozostałe adresy jak przed zamianą
-  "page.tsx": {
-    adres: "/?intro=0",
+  // Strona główna (poprawki interfejsu 10.12.2026) bez intro (intro zakrywa treść; intro
+  // sprawdza e2e/kino.spec.ts); Przegląd rynku pod /rynek ze wszystkimi stanami danych
+  "page.tsx": { adres: "/?intro=0", scenariusze: ["dane", "blad"] },
+  "rynek/page.tsx": {
+    adres: "/rynek",
     scenariusze: ["dane", "braki", "pusto", "blad", "ocena-stara"],
   },
   "aktywa/[id]/page.tsx": {
@@ -112,9 +113,17 @@ export const WIDOKI: Record<string, Widok> = {
   // audyt końcowy rozszerzenia (K1): polityka prywatności, zakładka na tle Konta
   "prywatnosc/page.tsx": { adres: "/prywatnosc", scenariusze: ["dane"] },
   // drugi audyt E12b, U9: strona błędu aplikacji i stan ładowania w tych samych kontrolach
-  "error.tsx": { adres: "/?intro=0", scenariusze: ["awaria-widoku"] },
+  "error.tsx": { adres: "/rynek", scenariusze: ["awaria-widoku"] },
   "loading.tsx": {
     adres: "/",
+    scenariusze: ["wolno"],
+    ladowanieZ: {
+      start: "/metody",
+      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Strona główna$/ }),
+    },
+  },
+  "rynek/loading.tsx": {
+    adres: "/rynek",
     scenariusze: ["wolno"],
     ladowanieZ: {
       start: "/metody",
@@ -126,23 +135,23 @@ export const WIDOKI: Record<string, Widok> = {
     adres: "/laboratorium",
     scenariusze: ["wolno"],
     ladowanieZ: {
-      start: "/?intro=0",
-      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Laboratorium$/ }),
+      start: "/rynek",
+      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Laboratorium strategii$/ }),
     },
   },
   "metody/loading.tsx": {
     adres: "/metody",
     scenariusze: ["wolno"],
     ladowanieZ: {
-      start: "/?intro=0",
-      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Metody i wiarygodność$/ }),
+      start: "/rynek",
+      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Trafność modeli$/ }),
     },
   },
   "aktywa/[id]/loading.tsx": {
     adres: `/aktywa/${BTC}`,
     scenariusze: ["wolno"],
     ladowanieZ: {
-      start: "/?intro=0",
+      start: "/rynek",
       odnosnik: (page) => page.getByTestId("tabela-przegladu").getByRole("link", { name: /^BTC/ }),
     },
   },
@@ -364,6 +373,8 @@ export async function naMiejscu(page: Page, adres: RegExp, h1: string | RegExp):
 
 export const OIDC = "http://127.0.0.1:4020";
 export const BEZ_LOGOWANIA = "http://127.0.0.1:3211";
+/** Panel z logowaniem Google bez poczty (rejestracja e-mailem wyłączona). */
+export const BEZ_POCZTY = "http://127.0.0.1:3212";
 export type Osoba = { sub: string; email: string; name: string; picture?: string };
 export const KOZA: Osoba = { sub: "1001", email: "koza.testowa@example.com", name: "Koza Testowa" };
 

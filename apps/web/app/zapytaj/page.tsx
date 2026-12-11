@@ -26,9 +26,10 @@ export default async function ZapytajKino() {
           Pytania o rynek (czat)
         </h1>
         <p className="kino-drugorzedny">
-          Czat odpowiada na pytania o aktywa z obserwowanej listy na podstawie ocen, dowodów agentów
-          i metryk platformy. Każda odpowiedź pokazuje, z których danych korzystał i do których
-          dowodów prowadzi.
+          Czat odpowiada na pytania o rynek i ceny aktywów, o to, jak działa platforma, oraz o
+          pojęcia ze świata kryptowalut. Odpowiedź z danych platformy pokazuje, z których danych
+          korzystał i do których dowodów prowadzi; odpowiedź z wiedzy ogólnej ma etykietę „Wiedza
+          ogólna” i nie zawiera liczb z danych platformy. Porad finansowych czat nie daje.
         </p>
       </header>
       <section

@@ -17,7 +17,10 @@ kontrola jest napisana osobno, bez kodu `goatcash.llm` i ostrzej:
   tylko jako okres z tą samą liczbą i jednostką (godziny, dni, tygodnie; także w odmianie
   i z łącznikiem: „1 dnia”, „24-godzinne”, „7-dniowy”), a nie jako procent (recenzja
   werdyktu 09.12.2026, R1: „spadek o 30%” dzięki „30 dni”; trzecie `llm-eval`, 09.12.2026:
-  „horyzoncie 1 dnia” przy „1 dzień” w danych był liczbą spoza danych).
+  „horyzoncie 1 dnia” przy „1 dzień” w danych był liczbą spoza danych);
+- zapis z nawiasem ze spacją przed nawiasem („ADX (14)”) jest tym samym zapisem co „ADX(14)”:
+  przechodzi tylko wtedy, gdy „ADX(14)” jest w tekście danych (ADR-0009 „Zmiany” (40); ta
+  sama zamknięta lista form co walidator platformy, test w `test_llm_chat_prune.py`).
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ from typing import Any
 
 _NUM = re.compile(r"(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?")
 _WORD = re.compile(r"[\w\-()]+")
+_SPACED_PAREN = re.compile(r"(?<![\w])([A-Za-z][A-Za-z_]*) \((?=\s*\d)")
 # zapis modelu z nawiasem w tekście danych („GARCH(1,1)”): jego cyfry nie są wartościami
 _MODEL = re.compile(r"(?<![\w])[A-Za-z][A-Za-z_]*\(\s*\d+(?:\s*[,.]\s*\d+)*\s*\)")
 # Zamknięta lista form jednostki, bez zer wiodących, bez cyfry ze spacją przed liczbą
@@ -123,6 +127,7 @@ def strict_problems(text: str, data: Any) -> list[str]:
     values, names = allowed(data)
     known = periods(data)
     masked = _PERIOD.sub(lambda m: " " if _period(m) in known else m.group(0), text)
+    masked = _SPACED_PAREN.sub(r"\1(", masked)
     # Nazwa z danych jest szukana jako całe słowo (granice `\w`), a nie jako ciąg `_WORD`
     # tekstu: `_WORD` łapie też nawiasy, więc „(corr_btc_168h)” nie równało się kluczowi
     # `corr_btc_168h` i cyfry nazwy liczyły się jako liczba (pierwsze `llm-eval`, 07.12.2026).

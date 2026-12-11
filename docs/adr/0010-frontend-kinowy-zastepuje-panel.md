@@ -71,6 +71,20 @@ i dwa zestawy testów.
   (wcześniej obrót kończył się stroną ▲), a strona monety wynika z werdyktu API, nie z `p_up`
   w panelu. Werdykt ma znak, słowo i kolor ze wspólnych klas `kierunek-*`.
 
+- **10.12.2026 (przegląd właściciela `app.goatcash.app`, poprawki interfejsu, etykieta
+  E12d):** najpierw prosty język, potem szczegóły (`spojnosc.md`, zasada 12): wniosek
+  zwykłymi słowami na górze, liczby z podpisem, nazwy techniczne w nawiasie albo
+  w „Szczegółach dla zaawansowanych”; bez metafor sceny w tekstach; zakładki Strona główna,
+  Przegląd rynku (pod `/rynek`, dawne adresy przekierowane), Aktywo, Laboratorium strategii,
+  Trafność modeli, Zapytaj rynek, Moje konto. Nowa strona główna `/` (miejsce sceny `start`
+  na tle Panoramy). **Decyzja właściciela 10.12.2026:** jedna złota koza z `logo.png` na
+  szczycie grani (z cząstek i ostry obraz 1:1), bez innych maskotek; zastępuje „bez kóz”
+  z 07.12.2026. Ruch sceny (decyzja asystenta, zgoda ogólna właściciela 10.12.2026):
+  falowanie grani o 3 px, paralaksa, przejście zakładek przez widok mapy z wirem cząstek
+  (ok. 1,55 s); „ogranicz ruch” = przenikanie, bez WebGL scena statyczna. Wykresy na całą
+  szerokość kolumny, wysokość `clamp(320px, 55vh, 720px)`. Komunikaty oceny z API (szablony
+  v2, `fusion/config/messages.yaml`) prostym językiem, z tą samą kontrolą języka G9p.
+
 ## Rozważane alternatywy
 
 | Opcja                                       | Za                                              | Przeciw                                                                        |

@@ -52,7 +52,7 @@ bot handlowy w trybach o rosnącej autonomii.
 > porada inwestycyjna” na każdym widoku; sprawdzony testami Vitest, Playwright (4 zadania
 > kluczowe i backtest), axe oraz kontrolą banera i języka. Test z 3 osobami przeniesiony do
 > ścieżki produktu (decyzja właściciela 05.12.2026). Etapy 1–9 z tabeli „Kolejność prac”
-> są zakończone; od 07.12.2026 trwa **rozszerzenie ścieżki pracy** o AI na pokaz i logowanie
+> są zakończone; 07.12–10.12.2026 trwało **rozszerzenie ścieżki pracy** o AI na pokaz i logowanie
 > (ADR-0008 „Zmiany”, ADR-0009): SHAP „Dlaczego?”, logowanie Google, Narrator i Adwokat
 > diabła, czat „Zapytaj rynek”, generator strategii (bramki G8p2, G6p2, G10p, G12p2). SHAP
 > „Dlaczego?”, logowanie Google z kontem i nowe widoki panelu są gotowe (G8p2, G6p2 i G12p2
@@ -63,7 +63,9 @@ bot handlowy w trybach o rosnącej autonomii.
 > G12p2 i G6p2 przechodzą ponownie na nowych trasach. G10p
 > (Narrator, Adwokat diabła, czat i generator strategii) zaliczona 08.12.2026 dowodem
 > mieszanym: nagrane odpowiedzi w CI i jedna ewaluacja na prawdziwym modelu (koszt 0,55 USD,
-> `docs/gates/G10p.md`). Kolejność prac: **ścieżka pracy zakończona** (wszystkie wiersze ✅);
+> `docs/gates/G10p.md`); po audycie końcowym rozszerzenia (10.12.2026,
+> `docs/recenzje/rozszerzenie-audyt-koncowy.md`) zbiór odłożony generatora jest poniżej 95%
+> (16/20), co jest znanym ograniczeniem z decyzji właściciela (ADR-0009 (37)). Kolejność prac: **ścieżka pracy zakończona** (wszystkie wiersze ✅, wiersze 12–13 z ⚠️ jak wyżej);
 > reszta roadmapy w ścieżce produktu (ADR-0008). Każdy etap kończy się
 > bramką jakości sprawdzaną automatycznie. Bieżący stan: `docs/stan-pracy.md`.
 

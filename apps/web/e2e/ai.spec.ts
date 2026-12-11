@@ -30,6 +30,24 @@ async function stan(page: Page, nazwa: string, zrzut: boolean | string[] = true)
   await expect(page.getByTestId("baner-porady")).toContainText(PORADA);
   await zapiszTekst(page, `ai-${nazwa}`);
   if (process.env.AI_AXE) {
+    // axe ma widzieć stan końcowy, jak w dostepnosc.spec.ts: animacja wejścia liny agentów
+    // (`lina-wejscie`, przezroczystość od 0, opóźnienie i · 60 ms) na wolnym runnerze macOS
+    // trwała jeszcze w chwili sprawdzenia i dawała `color-contrast` dla `.lina__podpis`
+    // (PR #251 i #272; audyt końcowy rozszerzenia, 10.12.2026)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            document
+              .getAnimations()
+              .filter(
+                (a) =>
+                  a.effect?.getComputedTiming().iterations !== Infinity &&
+                  a.playState !== "finished",
+              ).length,
+        ),
+      )
+      .toBe(0);
     const wynik = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
       .analyze();
@@ -159,7 +177,7 @@ test.describe("czat (pytania o rynek)", () => {
     await stan(page, "czat-logowanie-wylaczone");
   });
 
-  test("zalogowany: odpowiedź z krokami agenta i dowodami; odmowa poza zakresem", async ({
+  test("zalogowany: odpowiedź z krokami agenta i dowodami; wiedza ogólna; odmowa poza zakresem", async ({
     page,
   }) => {
     await zaloguj(page);
@@ -175,9 +193,19 @@ test.describe("czat (pytania o rynek)", () => {
       `/aktywa/${BTC}#agenci-tytul`,
     );
     await stan(page, "czat-zalogowany");
-    await zapytaj(page, "Czy kupić teraz BTC?");
-    await expect(page.getByTestId("wymiana").first()).toHaveAttribute("data-status", "declined");
+    // pojęcie ze świata kryptowalut: odpowiedź z wiedzy ogólnej z własną etykietą
+    await zapytaj(page, "Co to jest stablecoin?");
+    const ogolna = page.getByTestId("wymiana").first();
+    await expect(ogolna).toHaveAttribute("data-zrodlo", "general");
+    await expect(ogolna).toContainText("Wiedza ogólna");
+    await expect(ogolna.getByTestId("kroki-agenta")).toHaveCount(0);
     await expect(page.getByTestId("wymiana")).toHaveCount(2);
+    await zapytaj(page, "Czy kupić teraz BTC?");
+    const odmowa = page.getByTestId("wymiana").first();
+    await expect(odmowa).toHaveAttribute("data-status", "declined");
+    await expect(odmowa).toContainText("Czat odpowiada na pytania o rynek i ceny");
+    await expect(odmowa).toContainText("„Co to jest stablecoin?”");
+    await expect(page.getByTestId("wymiana")).toHaveCount(3);
     await stan(page, "czat-odmowa");
   });
 

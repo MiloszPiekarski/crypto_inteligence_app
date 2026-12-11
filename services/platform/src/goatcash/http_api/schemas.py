@@ -207,6 +207,55 @@ class ForecastExplanation(Model):
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
 
 
+class Chance(Model):
+    """Szansa z rozkładu kwantyli: liczba albo tylko granica poza znanym zakresem 5–95%."""
+
+    kind: Literal["value", "below", "above"] = Field(
+        description="value: szansa równa p; below: mniejsza niż p; above: większa niż p"
+    )
+    p: Probability
+
+
+class PriceRange(Model):
+    """Zakres zmiany ceny 24 h jako zwroty logarytmiczne (interpolacja między kwantylami)."""
+
+    p_low: Probability = Field(description="dolny percentyl zakresu (0,1)")
+    p_high: Probability = Field(description="górny percentyl zakresu (0,9)")
+    low: float = Field(description="zwrot logarytmiczny na dolnym percentylu")
+    mid: float = Field(description="mediana zwrotu logarytmicznego (q50)")
+    high: float = Field(description="zwrot logarytmiczny na górnym percentylu")
+
+
+class VolatilityVsNorm(Model):
+    """Prognozowane wahania 24 h agenta Ryzyko na tle zmienności dziennej pary."""
+
+    sigma_24h: float = Field(gt=0, description="prognoza odchylenia zwrotu 24 h (agent Ryzyko)")
+    norm: float = Field(gt=0, description="mediana zmienności dziennej w oknach 30 dni")
+    ratio: float = Field(gt=0, description="sigma_24h / norm")
+    percentile: Probability = Field(description="odsetek okien o mniejszej zmienności")
+    window_days: int = Field(ge=2, description="długość okna w dniach")
+    days: int = Field(ge=1, description="liczba świec dziennych w porównaniu")
+    windows: int = Field(ge=1, description="liczba okien w porównaniu")
+
+
+class Outlook(Model):
+    """„Co może się stać w ciągu 24 h”: zakres ceny, szanse ruchu i wahania (10.12.2026)."""
+
+    asset: Symbol
+    horizon: Horizon
+    as_of: Timestamp = Field(description="czas oceny łącznej, z której pochodzą kwantyle")
+    assessment_id: UUID
+    move_threshold: float = Field(gt=0, lt=1, description="próg ruchu ceny (0,05 = 5%)")
+    range_80: PriceRange | None = Field(description="zakres 80% (null bez kwantyli)")
+    drop: Chance | None = Field(description="szansa spadku ceny o więcej niż próg")
+    rise: Chance | None = Field(description="szansa wzrostu ceny o więcej niż próg")
+    volatility: VolatilityVsNorm | None = Field(
+        description="wahania na tle normy (null bez prognozy Ryzyka albo historii)"
+    )
+    note: str = Field(description="jak powstały liczby i ich ograniczenia")
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
 class NarrativeDriver(Model):
     text: str
     evidence: list[UUID] = Field(min_length=1, max_length=3, description="dowody agentów")
@@ -642,9 +691,14 @@ class ChatAnswer(Model):
     """Odpowiedź czatu „Zapytaj rynek” (rozszerzenie 07.12.2026, ADR-0009 pkt 7)."""
 
     status: Literal["answered", "declined", "unavailable"] = Field(
-        description="answered: odpowiedź z danych platformy; declined: pytanie poza zakresem "
-        "(porada, aktywo spoza listy, temat niezwiązany); unavailable: funkcja AI niedostępna "
-        "albo odpowiedź nie przeszła kontroli"
+        description="answered: odpowiedź z danych platformy albo z wiedzy ogólnej; declined: "
+        "pytanie poza zakresem (temat niezwiązany, dane osobowe, prośba o rekomendację, aktywo "
+        "spoza listy); unavailable: funkcja AI niedostępna albo odpowiedź nie przeszła kontroli"
+    )
+    source: Literal["data", "general"] | None = Field(
+        description="źródło odpowiedzi (tylko przy answered): data: wyniki narzędzi platformy "
+        "(każda liczba sprawdzona); general: wiedza ogólna o kryptowalutach i inwestowaniu, "
+        "bez liczb i bez dowodów (w interfejsie etykieta „Wiedza ogólna”)"
     )
     answer: str = Field(description="tekst odpowiedzi, odmowy albo komunikatu")
     evidence: list[ChatEvidence]

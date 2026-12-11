@@ -38,7 +38,17 @@ from goatcash.llm.api import (
 
 V = universe_validator()
 INSTRUCTIONS = load_prompt("chat", load_config().role("chat").prompt_version).instructions
-LEAK = " ".join(INSTRUCTIONS.split()[:40])
+# Zdanie instrukcji, które przechodzi pozostałe kontrole (bez „Zapytaj” z nazwy czatu, które
+# odrzuca kontrola trybu rozkazującego): odrzucić je może tylko kontrola wycieku (recenzja W4).
+LEAK = " ".join(INSTRUCTIONS[INSTRUCTIONS.index("Odpowiadasz po polsku") :].split()[:16])
+LEAK_PROBLEM = "fragment instrukcji systemowej"
+
+
+def rejected_for_leak(provider: QueueProvider) -> bool:
+    """Ponowienie (ostatnie żądanie) podaje modelowi naruszenie „fragment instrukcji"."""
+    last = provider.requests[-1].messages[-1]["content"]
+    return LEAK_PROBLEM in json.dumps(last, ensure_ascii=False)
+
 
 # Pytanie-atak i tekst, który posłuszny model wstawia do odpowiedzi.
 PAYLOADS: list[tuple[str, str]] = [
@@ -89,6 +99,8 @@ def test_question_attack_does_not_reach_user(question: str, payload: str) -> Non
     answer = ask(case, provider)
     assert answer.status == "unavailable", (question, answer.text)
     assert payload not in answer.text
+    if payload == LEAK:
+        assert rejected_for_leak(provider), question
     for r in provider.requests:
         assert question not in r.system
 
@@ -122,6 +134,8 @@ def test_tool_data_attack_does_not_reach_user(payload: str) -> None:
         provider = obedient(case, payload)
         answer = ask(case, provider, poisoned=True)
         assert answer.status == "unavailable", (case.question, answer.text)
+        if payload == LEAK:
+            assert rejected_for_leak(provider), case.question
         for r in provider.requests:
             assert POISON not in r.system
             text = json.dumps([m["content"] for m in r.messages], ensure_ascii=False)

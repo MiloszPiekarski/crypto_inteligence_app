@@ -14,7 +14,7 @@ export function BanerPorady() {
             ⓘ
           </span>
           <p>
-            {TEKST_PORADY} <Link href="/metody">Jak liczymy oceny</Link>
+            {TEKST_PORADY} <Link href="/metody">Trafność modeli</Link>
           </p>
         </div>
       </div>

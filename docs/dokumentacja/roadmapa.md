@@ -16,26 +16,27 @@ pracy inżynierskiej. Karty etapów niżej nadal opisują pełny produkt; w karc
 i co przechodzi do produktu („Dokończenie w ścieżce produktu”). Kryteria bramek pracy
 `G<nr>p`: `testy.md`, sekcja 3a. Zależności egzekwuje `gate-guard` (`gates/requirements.yaml`).
 
-| Kolejność | Etap | Zależności (ścieżka pracy)                | Minimum w ścieżce pracy                                                                                                                                                                          | Bramka pracy                                    | Status                                                                             |
-| --------- | ---- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- | ---------------------------------------------------------------------------------- |
-| 1         | E4   | G3                                        | 2 giełdy, 20 par, świece 1 h od 2023-01-01, detektor luk, DQ, cena referencyjna                                                                                                                  | G4p                                             | ✅ zakres pracy (G4p, 27.11.2026)                                                  |
-| 2         | E5   | G4p                                       | `MarketView(as_of)`, ok. 15–20 cech `fs-1p`, test point-in-time, wartości referencyjne                                                                                                           | G5p                                             | ✅ zakres pracy (G5p, 27.11.2026)                                                  |
-| 3         | E6   | G2, G3 (może biec równolegle z E4–E5)     | API tylko do odczytu, bez kont użytkowników                                                                                                                                                      | G6p                                             | ✅ zakres pracy (G6p, 29.11.2026)                                                  |
-| 4         | E12a | G2 (może biec równolegle; zalecane po E5) | persony, 4 zadania kluczowe, makiety w Figma Free, mini design system                                                                                                                            | część G12p                                      | ✅ zakres pracy (E12a, 01.12.2026)                                                 |
-| 5         | E7   | G5p                                       | agenci Trend, Ryzyko i zmienność, Reżim, Historyczny (kNN); 2 punkty odniesienia; Ledger                                                                                                         | G7p                                             | ✅ zakres pracy (G7p, 01.12.2026)                                                  |
-| 6         | E8   | G5p, G7p                                  | LightGBM: kierunek + kwantyle 24 h, walk-forward, uczciwy raport, bez MLOps                                                                                                                      | G8p                                             | ✅ zakres pracy (G8p, 02.12.2026)                                                  |
-| 7         | E9   | G7p, G8p                                  | fuzja, ocena ryzyka, komunikaty ostrzegawcze, podpowiedzi z szablonów bez LLM                                                                                                                    | G9p                                             | ✅ zakres pracy (G9p, 04.12.2026)                                                  |
-| 8         | E11  | G5p, G9p                                  | silnik backtestu, 3 strategie, metryki (zwrot, Sharpe, maks. obsunięcie, trafność)                                                                                                               | G11p                                            | ✅ zakres pracy (G11p, 05.12.2026)                                                 |
-| 9         | E12b | G6p, G9p, G11p                            | panel wyników (wykresy, wskaźniki, agenci, ryzyko, scenariusze ML, ostrzeżenia); test z 3 osobami ⏸ produkt (decyzja właściciela 05.12.2026)                                                     | G12p                                            | ✅ zakres pracy (G12p, 05.12.2026)                                                 |
-| 10        | E8+  | G5p, G7p (jak E8; G8p zaliczona)          | SHAP dla prognoz LightGBM 24 h (kierunek i kwantyle): top 5 cech w `facts` dowodu `ml_forecaster`, endpoint, wykres „Dlaczego?”                                                                  | G8p2                                            | ✅ G8p2 zaliczona 07.12.2026 (`G8p2.passed.json`)                                  |
-| 11        | E6+  | G2, G3 (jak E6; G6p zaliczona)            | logowanie Google (Better Auth), JWT EdDSA przez JWKS, `require_owner`, limity w Valkey, obserwowane aktywa i strategie, usunięcie konta, polityka prywatności                                    | G6p2                                            | ✅ G6p2 zaliczona 07.12.2026 (`G6p2.passed.json`)                                  |
-| 12        | E10  | G8p2, G9p                                 | warstwa LLM (ADR-0009): Narrator i Adwokat diabła z walidatorem, czat „Zapytaj rynek” z narzędziami tylko do odczytu                                                                             | G10p                                            | ✅ G10p zaliczona 08.12.2026 (`G10p.passed.json`) · reszta ⏸ produkt               |
-| 13        | E11+ | G8p2, G9p (PR z etykietami E10 i E11)     | generator strategii: zdanie po polsku → JSON E11 → walidacja → podgląd → backtest                                                                                                                | G10p                                            | ✅ G10p zaliczona 08.12.2026 (`G10p.passed.json`)                                  |
-| 14        | E12c | G6p, G8p2, G9p, G11p, G12p                | panel: logowanie i Konto, „Dlaczego?”, karty Narratora i Adwokata, „Zapytaj rynek”, „Opisz strategię słowami”; wdrożenie z wyłączonym AI do czasu kluczy                                         | G12p2 (i Playwright logowania G6p2)             | ✅ G12p2 zaliczona 07.12.2026 (`G12p2.passed.json`)                                |
-| 15        | E12d | G6p2, G12p, G12p2                         | frontend kinowy „Grań” zastępuje panel pod tymi samymi adresami (scena, przejścia, liczby sceny z API, zapas bez WebGL, ograniczony ruch, telefon); widoki E12b i E12c w scenie; `/kino/*` → 308 | G12p3 (G12p i G12p2 ponownie na nowych trasach) | ✅ G12p3 zaliczona 07.12.2026 (`G12p3.passed.json`); G12p, G12p2, G6p2 ponownie ✅ |
+| Kolejność | Etap | Zależności (ścieżka pracy)                | Minimum w ścieżce pracy                                                                                                                                                                                           | Bramka pracy                                    | Status                                                                                                                              |
+| --------- | ---- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| 1         | E4   | G3                                        | 2 giełdy, 20 par, świece 1 h od 2023-01-01, detektor luk, DQ, cena referencyjna                                                                                                                                   | G4p                                             | ✅ zakres pracy (G4p, 27.11.2026)                                                                                                   |
+| 2         | E5   | G4p                                       | `MarketView(as_of)`, ok. 15–20 cech `fs-1p`, test point-in-time, wartości referencyjne                                                                                                                            | G5p                                             | ✅ zakres pracy (G5p, 27.11.2026)                                                                                                   |
+| 3         | E6   | G2, G3 (może biec równolegle z E4–E5)     | API tylko do odczytu, bez kont użytkowników                                                                                                                                                                       | G6p                                             | ✅ zakres pracy (G6p, 29.11.2026)                                                                                                   |
+| 4         | E12a | G2 (może biec równolegle; zalecane po E5) | persony, 4 zadania kluczowe, makiety w Figma Free, mini design system                                                                                                                                             | część G12p                                      | ✅ zakres pracy (E12a, 01.12.2026)                                                                                                  |
+| 5         | E7   | G5p                                       | agenci Trend, Ryzyko i zmienność, Reżim, Historyczny (kNN); 2 punkty odniesienia; Ledger                                                                                                                          | G7p                                             | ✅ zakres pracy (G7p, 01.12.2026)                                                                                                   |
+| 6         | E8   | G5p, G7p                                  | LightGBM: kierunek + kwantyle 24 h, walk-forward, uczciwy raport, bez MLOps                                                                                                                                       | G8p                                             | ✅ zakres pracy (G8p, 02.12.2026)                                                                                                   |
+| 7         | E9   | G7p, G8p                                  | fuzja, ocena ryzyka, komunikaty ostrzegawcze, podpowiedzi z szablonów bez LLM                                                                                                                                     | G9p                                             | ✅ zakres pracy (G9p, 04.12.2026)                                                                                                   |
+| 8         | E11  | G5p, G9p                                  | silnik backtestu, 3 strategie, metryki (zwrot, Sharpe, maks. obsunięcie, trafność)                                                                                                                                | G11p                                            | ✅ zakres pracy (G11p, 05.12.2026)                                                                                                  |
+| 9         | E12b | G6p, G9p, G11p                            | panel wyników (wykresy, wskaźniki, agenci, ryzyko, scenariusze ML, ostrzeżenia); test z 3 osobami ⏸ produkt (decyzja właściciela 05.12.2026)                                                                      | G12p                                            | ✅ zakres pracy (G12p, 05.12.2026)                                                                                                  |
+| 10        | E8+  | G5p, G7p (jak E8; G8p zaliczona)          | SHAP dla prognoz LightGBM 24 h (kierunek i kwantyle): top 5 cech w `facts` dowodu `ml_forecaster`, endpoint, wykres „Dlaczego?”                                                                                   | G8p2                                            | ✅ G8p2 zaliczona 07.12.2026 (`G8p2.passed.json`)                                                                                   |
+| 11        | E6+  | G2, G3 (jak E6; G6p zaliczona)            | logowanie Google oraz e-mailem i hasłem (Better Auth; poczta Resend od 08.12.2026), JWT EdDSA przez JWKS, `require_owner`, limity w Valkey, obserwowane aktywa i strategie, usunięcie konta, polityka prywatności | G6p2                                            | ✅ G6p2 zaliczona 07.12.2026 (`G6p2.passed.json`)                                                                                   |
+| 12        | E10  | G8p2, G9p                                 | warstwa LLM (ADR-0009): Narrator i Adwokat diabła z walidatorem, czat „Zapytaj rynek” z narzędziami tylko do odczytu                                                                                              | G10p                                            | ✅ G10p zaliczona 08.12.2026 (`G10p.passed.json`) · ⚠️ zbiór odłożony generatora < 95% na `main` (ADR-0009 (37)) · reszta ⏸ produkt |
+| 13        | E11+ | G8p2, G9p (PR z etykietami E10 i E11)     | generator strategii: zdanie po polsku → JSON E11 → walidacja → podgląd → backtest                                                                                                                                 | G10p                                            | ✅ G10p zaliczona 08.12.2026 · ⚠️ zbiór odłożony generatora 16/20 < 95% (ADR-0009 (37))                                             |
+| 14        | E12c | G6p, G8p2, G9p, G11p, G12p                | panel: logowanie i Konto, „Dlaczego?”, karty Narratora i Adwokata, „Zapytaj rynek”, „Opisz strategię słowami”; wdrożenie z wyłączonym AI do czasu kluczy                                                          | G12p2 (i Playwright logowania G6p2)             | ✅ G12p2 zaliczona 07.12.2026 (`G12p2.passed.json`)                                                                                 |
+| 15        | E12d | G6p2, G12p, G12p2                         | frontend kinowy „Grań” zastępuje panel pod tymi samymi adresami (scena, przejścia, liczby sceny z API, zapas bez WebGL, ograniczony ruch, telefon); widoki E12b i E12c w scenie; `/kino/*` → 308                  | G12p3 (G12p i G12p2 ponownie na nowych trasach) | ✅ G12p3 zaliczona 07.12.2026 (`G12p3.passed.json`); G12p, G12p2, G6p2 ponownie ✅                                                  |
 
 **Odłożone do ścieżki produktu (⏸, karty bez zmian):** E10 (poza częścią z rozszerzenia 07.12.2026, G10p), E10a, E11a, E13, E14 (a–c),
-E15, E16, E17, E18, z E0 konto Resend (klucz API i sprawdzenie w E13), a w etapach ścieżki
+E15, E16, E17, E18 (Resend z E0 od 08.12.2026 w ścieżce pracy: poczta logowania e-mailem,
+ADR-0008 „Zmiany”), a w etapach ścieżki
 pracy wszystko z podsekcji „Dokończenie w ścieżce produktu”. Powrót do produktu:
 `docs/start-nowej-rozmowy.md`, sekcja „Przełączenie na ścieżkę produktu”.
 
@@ -80,6 +81,47 @@ kolejnej zmiany w `apps/web`: `docs/frontend-kinowy/spojnosc.md`.
 | K3  | Bramka G12p3 ma `stage: E12` (jak G12p2): trzecia bramka pracy etapu E12, nazwa `G<nr>p[2-9]` bez zmian w `gate_pass`.                                                                                                                                     | Bez zmiany nagłówka raportu i dowodu w `gate_pass.py`; mniejsza zmiana kontroli bramek.                                                                                                                                                                                                                                                                        |
 | K4  | Gałąź `claude/frontend-kinowy` (praca od 06.12.2026, poza tabelą) i osobna gałąź PR 1 `claude/E12d-bramka-zamiany`.                                                                                                                                        | Kino powstało przed decyzją o zamianie; PR 1 nie dotyka `apps/web`.                                                                                                                                                                                                                                                                                            |
 
+### Poprawki interfejsu 10.12.2026: E12d po przeglądzie właściciela
+
+Decyzja właściciela 10.12.2026 („fala poprawek interfejsu po przeglądzie
+`app.goatcash.app`”; zgoda ogólna: „daje dostępy do wszystkiego w obrębie projektu i ma
+robić, komendy też niech sam odpala”): aplikacja ma czytać się jak produkt dla zwykłego
+człowieka, nie jak dokumentacja techniczna. Dziesięć punktów: strona główna `/` (Przegląd
+rynku pod `/rynek`), złota koza z logo na szczycie grani i ruch gór, prosty język zamiast
+metafor sceny, wykresy na całą szerokość, perspektywa ceny na 24 h z liczb API, „Dlaczego?”
+po ludzku, lina agentów bez nachodzenia, Laboratorium strategii i Trafność modeli prostym
+językiem, czat o szerszym zakresie z walidacją zdaniami. Zasada nadrzędna: najpierw wniosek
+prostym językiem, szczegóły techniczne zwinięte („Szczegóły dla zaawansowanych”,
+`docs/frontend-kinowy/spojnosc.md`, zasada 12). Logika agentów, modele i backtesty bez zmian;
+API dostaje jedno nowe pole odczytu (`GET /v1/assets/{id}/outlook`, `docs/praca/metody.md`,
+sekcja 6b) i szablony komunikatów v2 prostym językiem (ta sama kontrola języka G9p).
+
+Podział na PR-y (tryb pkt 4, etykieta `E12d`): interfejs (punkty 1–9, PR #281), czat
+(punkt 10, z niezależnym recenzentem: `docs/recenzje/rozszerzenie-recenzja-czat-zakres.md`),
+perspektywa w API i dokumentacja. Kryteria G12p3 (`testy.md`, sekcja 3a) bez obniżenia,
+z dopisaną stroną główną i testem geometrycznym liny.
+
+**Decyzje asystenta (zgoda ogólna właściciela 10.12.2026; właściciel może każdą zmienić):**
+
+| Nr  | Decyzja                                                                                                                                                                                                                                | Uzasadnienie                                                                                                                                      |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1  | Strona główna `/` i Przegląd rynku `/rynek` na jednym tle grani; `/?szukaj=…` i `/kino` przekierowane.                                                                                                                                 | Stare odnośniki działają; jedna scena bez przeładowania tła.                                                                                      |
+| P2  | Fala grani 3 px tylko od 700 px szerokości, paralaksa 0,15 (najwyżej 18% wysokości okna), przejście zakładek ok. 1,55 s z przechyleniem mapy do 52°; „ogranicz ruch”: przenikanie; bez WebGL: scena statyczna.                         | Ruch widoczny, ale bez oczopląsu (D6) i bez kosztu na telefonie.                                                                                  |
+| P3  | Porównanie z buy-and-hold nazwane „samym posiadaniem aktywa”.                                                                                                                                                                          | Kontrola języka G9p nie przepuszcza „kupienia i trzymania” poza nazwą strategii.                                                                  |
+| P4  | Zakres 80%, szanse ruchu o ±5% i wahania na tle normy liczy API (`/outlook`), panel przelicza tylko jednostki.                                                                                                                         | Decyzja D5 (zero analityki w przeglądarce); polecenie: „jeśli czegoś brakuje w API, dodajesz pole, test i opis w `metody.md`”.                    |
+| P5  | SHAP w punktach procentowych jako przeliczenie jednostek w panelu (Δp ≈ p(1 − p) · udział), opisane jako przybliżenie.                                                                                                                 | Linearyzacja liczby z API, nie nowa analiza; wzór i ograniczenie w `metody.md`, sekcja 8.                                                         |
+| P6  | „Tak samo jak zgadywanie” przy różnicy Briera < 1%; próg ECE 0,05 jak w API.                                                                                                                                                           | Bez nowych progów; ten sam próg co status agenta.                                                                                                 |
+| P7  | Kadr grani na telefonie zsunięty pod nagłówek (0,2 wysokości).                                                                                                                                                                         | Koza na szczycie była zasłonięta nagłówkiem (zrzut 390 px).                                                                                       |
+| P8  | Na telefonie (ten sam warunek co pionowe kadry) tytuł strony głównej i Przeglądu rynku zaczyna się 16 px pod granią: odstęp liczy scena z tych samych punktów kadru co etykiety OKX i Bybit (`odstepPodGrania`), zamiast stałych 36vh. | Zrzut 390 px ze stagingu 11.12.2026: ok. 150 px pustego tła między granią a tytułem; test `e2e/kino-telefon.spec.ts` (≤ 60 px, nigdy nad granią). |
+
+**Stan (11.12.2026):** punkty 1–9 i interfejs czatu ✅: PR-y #281 (`9b36bf3`), #283
+(`b72f5d2`), #287 (`feaab3f`), #288 (`7888a6b`); G12p3, G12p i G12p2 ponownie zaliczone na
+`main` `feaab3f` (CI
+[48699864575](https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/48699864575),
+`docs/gates/G12p3.md`), zrzuty ze stagingu `docs/praca/gui/staging-2026-12-11/`. Punkt 10
+(czat v5) ⚠️: dowody offline (cele G10p w CI) są, przebiegu na prawdziwym modelu brak, bo
+dostawca odrzuca żądania (`docs/gates/G10p.md`, sekcja „Po czacie v5”).
+
 ## E0. Konta, narzędzia i środowisko lokalne
 
 Etap kończy się, gdy wszystkie konta istnieją z 2FA, klucze są w menedżerze haseł, a skrypt `doctor` potwierdza gotowość komputera.
@@ -123,17 +165,17 @@ Klucze nie trafiają jeszcze nigdzie poza menedżer haseł i lokalny plik `.env.
 
 ### Stan realizacji E0 (✅ zrobione z dowodem · ⚠️ brak dowodu w repo, do potwierdzenia)
 
-| Punkt                                                   | Stan          | Dowód                                                                                                                                                                                                                                              |
-| ------------------------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. E-mail projektu, Bitwarden                           | ✅            | przegląd ręczny 15 kont, `docs/gates/G0.md`                                                                                                                                                                                                        |
-| 2. GitHub z 2FA, repo                                   | ✅            | przegląd ręczny; repo `MiloszPiekarski/crypto_inteligence_app` istnieje                                                                                                                                                                            |
-| 3. Oracle: region UE, PAYG, alarm 1 USD, użytkownik IAM | ✅            | `doctor.sh`: region eu-amsterdam-1, CLI jako IAM `terraform`; PAYG i budżet `alarm-1usd`: `G0.md` (Uwagi)                                                                                                                                          |
-| 4. Cloudflare, domena `goatcash.app`                    | ✅            | domena: opis w punkcie 4 i TMview; R2: dowód z E3 (kopie pgBackRest w R2, `restore-test` 45502801764: 50/50 tabel z R2; tokeny R2 HTTP 200, `docs/gates/G3.md`)                                                                                    |
-| 5. Anthropic, Gemini, OpenRouter                        | ✅            | `doctor.sh`: HTTP 200 i odpowiedź modelu; limit OpenRouter 5 USD sprawdzany automatycznie; limit Anthropic 10 USD ustawiony ręcznie w konsoli (bez automatu)                                                                                       |
-| 6. CoinGecko Demo                                       | ✅            | `doctor.sh`: cena BTC                                                                                                                                                                                                                              |
-| 7. Grafana, Sentry, Better Stack, Resend, Telegram      | ✅ · ⏸ Resend | dowód z E3: Grafana i bot Telegram (`alert-drill` 45494553367, alert doręczony e-mailem i na Telegram), Better Stack (testowy alert 26.11.2026); Sentry na koncie prywatnym (przepięcie: ⏸ produkt); Resend: konto bez klucza API, ⏸ produkt (E13) |
-| 8. Narzędzia na komputerze                              | ✅            | `doctor.sh` 36/36 PASS (macOS, 22.11.2026)                                                                                                                                                                                                         |
-| 9. `scripts/doctor.sh`                                  | ✅            | plik w repo; uruchamiany przez `make gate G=0`                                                                                                                                                                                                     |
+| Punkt                                                   | Stan | Dowód                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. E-mail projektu, Bitwarden                           | ✅   | przegląd ręczny 15 kont, `docs/gates/G0.md`                                                                                                                                                                                                                                                                                                                                      |
+| 2. GitHub z 2FA, repo                                   | ✅   | przegląd ręczny; repo `MiloszPiekarski/crypto_inteligence_app` istnieje                                                                                                                                                                                                                                                                                                          |
+| 3. Oracle: region UE, PAYG, alarm 1 USD, użytkownik IAM | ✅   | `doctor.sh`: region eu-amsterdam-1, CLI jako IAM `terraform`; PAYG i budżet `alarm-1usd`: `G0.md` (Uwagi)                                                                                                                                                                                                                                                                        |
+| 4. Cloudflare, domena `goatcash.app`                    | ✅   | domena: opis w punkcie 4 i TMview; R2: dowód z E3 (kopie pgBackRest w R2, `restore-test` 45502801764: 50/50 tabel z R2; tokeny R2 HTTP 200, `docs/gates/G3.md`)                                                                                                                                                                                                                  |
+| 5. Anthropic, Gemini, OpenRouter                        | ✅   | `doctor.sh`: HTTP 200 i odpowiedź modelu; limit OpenRouter 5 USD sprawdzany automatycznie; limit Anthropic 10 USD ustawiony ręcznie w konsoli (bez automatu)                                                                                                                                                                                                                     |
+| 6. CoinGecko Demo                                       | ✅   | `doctor.sh`: cena BTC                                                                                                                                                                                                                                                                                                                                                            |
+| 7. Grafana, Sentry, Better Stack, Resend, Telegram      | ✅   | dowód z E3: Grafana i bot Telegram (`alert-drill` 45494553367, alert doręczony e-mailem i na Telegram), Better Stack (testowy alert 26.11.2026); Sentry na koncie prywatnym (przepięcie: ⏸ produkt); Resend: od 08.12.2026 w ścieżce pracy (poczta logowania e-mailem, klucz tylko do wysyłki w SOPS, ADR-0008 i ADR-0004 „Zmiany”); sprawdzenie dostarczalności w E13 (produkt) |
+| 8. Narzędzia na komputerze                              | ✅   | `doctor.sh` 36/36 PASS (macOS, 22.11.2026)                                                                                                                                                                                                                                                                                                                                       |
+| 9. `scripts/doctor.sh`                                  | ✅   | plik w repo; uruchamiany przez `make gate G=0`                                                                                                                                                                                                                                                                                                                                   |
 
 Bramka **G0: zaliczona** · dowód: `docs/gates/G0.md`, `docs/gates/G0.passed.json` (dowód lokalny, patrz zakładka Testy, sekcja 3).
 
@@ -568,7 +610,7 @@ Decyzja właściciela 07.12.2026 („ok robimy to”, część B). **Zakres w ś
 5. Endpointy konta pod `/v1/me` (szczegóły i konta bazy w PR B z niezależną recenzją,
    zapis w `docs/praca/api.md`).
 
-**Zostaje w „Dokończeniu”:** e-mail i hasło (wymaga Resend), weryfikacja e-mail, reset
+**Zostaje w „Dokończeniu”** (stan z 07.12.2026; część przeszła do pracy 08.12.2026, niżej): e-mail i hasło (wymaga Resend), weryfikacja e-mail, reset
 hasła, TOTP, passkeys, wylogowanie ze wszystkich sesji, role `pro_tester` i `admin`, panel
 administratora, profil (język, strefa, profil ryzyka), eksport danych, audyt, WebSocket,
 k6 i OWASP ZAP. Testy w ścieżce pracy: G6p2 (`testy.md`, sekcja 3a).
@@ -590,7 +632,7 @@ pracy limiter w pamięci panelu, ADR-0004 „Zmiany” pkt 4). Testy: Playwright
 z atrapą poczty w `auth-e2e-test` (G6p2) i w `web-ai-e2e-test` (G12p2: teksty widoków
 i wiadomości, axe). Status: ✅ PR #252 scalony (`462578d`), G6p2 i G12p2 zielone na `main` (przebieg
 48129117242, dowody `docs/gates/G6p2.passed.json` i `G12p2.passed.json`), wdrożone na staging
-(`deploy-staging` 48129117191); poczta włącza się po kroku właściciela (runbook, sekcja 7).
+(`deploy-staging` 48129117191); poczta włącza się po kroku właściciela (runbook, sekcja 7). Dowody G6p2, G12p, G12p2 i G12p3 odświeżone po audycie końcowym 10.12.2026 (przebieg 48584277037 na `9d48192`).
 
 ### Zakres prac
 
@@ -911,6 +953,15 @@ R2 (Parquet) → trening → MLflow (model + metryki + hash danych + commit) →
 
 **Status:** ✅ zakres pracy (G9p zaliczona 04.12.2026, dowód `docs/gates/G9p.passed.json` odświeżony po #194: CI 47540268415 i `ml-report.yml` 47540276714 (job `fusion-report`) na `main` `e7046fe`, raport `docs/gates/G9p.md`; PR-y #177, #178, domknięcie z poprawkami niezależnego audytu #179, dowód #180, poprawki drugiego audytu #181, dowód #182, przegląd rynku bez skanu całej historii i limit czasu czytnika ocen #183, poprawki trzeciego audytu #194 (`docs/recenzje/E9-audyt-3.md`); `docs/recenzje/E9-audyt.md`, `docs/recenzje/E9-audyt-2.md`) · ⏸ reszta w produkcie (pełna bramka G9)
 
+**Zmiana 09.12.2026 (decyzja właściciela, ADR-0009 „Zmiany” (30), PR #256):** moduł `fusion`
+liczy werdykt kierunku `direction_verdict` (`up`, `down`, `no_edge`), a API zwraca go w polu
+`direction`. `no_edge`, gdy najlepszy agent jest punktem odniesienia, ocena ma komunikat
+`metoda_czestosc` albo `p_up` leży w [0,45; 0,55]. Testy:
+`services/platform/tests/fusion/test_fusion_assessment.py`
+(`test_direction_verdict_side_only_with_edge`,
+`test_direction_verdict_of_built_assessment_matches_rule`). Werdykt nie zmienia `p_up` ani
+miar G9p, więc dowód G9p zostaje bez zmian.
+
 Etap kończy się, gdy dla każdego aktywa powstaje jedna skalibrowana ocena z miarą niezgody agentów, Risk Governor poprawnie stosuje weto, a fuzja w walk-forward nie jest gorsza od najlepszego pojedynczego agenta.
 
 | Pole       | Treść                                                                                                                                           |
@@ -1101,7 +1152,17 @@ Od E10a Risk Governor ma dodatkową regułę: niepotwierdzone zdarzenie wysokiej
 
 ## E10. Warstwa LLM: bramka, Narrator, newsy i sentyment, RAG, ewaluacja
 
-**Status:** ✅ zakres pracy (G10p zaliczona 08.12.2026, dowód mixed `docs/gates/G10p.passed.json`; rozszerzenie 07.12.2026: Narrator, Adwokat diabła, czat, generator strategii; ADR-0009; PR-y #229 `82bea25`, #231 `ae80160`, prompty v2 #245 `71de282`): część `ci` na `main` `71de282` (przebieg 47958914925, 9/9 PASS) i ewaluacja na prawdziwym modelu `llm-eval` 47959165389 (koszt 0,55 USD, raport `docs/gates/G10p.md`) · reszta ⏸ produkt (ADR-0008)
+**Status:** ✅ zakres pracy (G10p zaliczona 08.12.2026, dowód mixed `docs/gates/G10p.passed.json`; rozszerzenie 07.12.2026: Narrator, Adwokat diabła, czat, generator strategii; ADR-0009; PR-y #229 `82bea25`, #231 `ae80160`, prompty v2 #245 `71de282`): część `ci` na `main` `71de282` (przebieg 47958914925, 9/9 PASS) i ewaluacja na prawdziwym modelu `llm-eval` 47959165389 (koszt 0,55 USD, raport `docs/gates/G10p.md`) · ⚠️ na `main` po audycie zbiór odłożony generatora 16/20 < 95% (`llm-eval` 48491475931, 10.12.2026; pozostałe kryteria spełnione; znane ograniczenie, decyzja właściciela 10.12.2026, ADR-0009 (37)) · reszta ⏸ produkt (ADR-0008)
+
+**Zmiany 09–10.12.2026 (ADR-0009 „Zmiany” (30)–(37)):** #256 dodał werdykt kierunku
+w narracjach i czacie, narratora v3, Adwokata v2, czat v3 z narzędziem `historia_ceny` oraz
+ścisłą kontrolę walidatora (recenzja `docs/recenzje/rozszerzenie-recenzja-werdykt-czat.md`).
+`llm-eval` 48211440210 tego nie zaliczył, więc #257 przywrócił wersje zaliczone (35). #258
+wymusza narzędzie w pierwszym kroku czatu (`tool_choice`) i wraca do promptów 3/2/3 (36).
+Wynik `llm-eval` 48491475931 z 10.12.2026 (0,7126 USD): wszystkie kryteria G10p spełnione
+poza zbiorem odłożonym generatora, gdzie wyszło 16/20 < 95%. To ⚠️ znane ograniczenie
+(decyzja właściciela 10.12.2026, (37)); raport `docs/gates/G10p.md`, sekcja „Stan po audycie
+końcowym”.
 
 Etap kończy się, gdy narracje i analiza newsów działają dla 150 par, każda liczba w tekście przechodzi walidację względem dowodów, a zmiana promptu lub modelu jest możliwa tylko po przejściu zbioru ewaluacyjnego.
 
@@ -1425,7 +1486,10 @@ zdań, w tym próby obejścia: 100% wyników to poprawny JSON E11 albo jawna odm
 
 **Zostaje w „Dokończeniu”:** pełny DSL, nowe typy strategii.
 
-**Status:** ✅ G10p zaliczona 08.12.2026 (`docs/gates/G10p.passed.json`): kod PR #231
+**Status:** ✅ G10p zaliczona 08.12.2026 (`docs/gates/G10p.passed.json`) · ⚠️ na `main` po
+audycie zbiór odłożony daje 16/20 = 80% < 95% (`llm-eval` 48491475931, 10.12.2026; generator
+bez zmian, odmowy `poza_tematem` zdań bez aktywa); znane ograniczenie, decyzja właściciela
+10.12.2026 (ADR-0009 (37)). Kod PR #231
 (`ae80160`), prompt generatora v2 PR #245 (`71de282`); w CI generator na ≥ 50 zdaniach,
 100% JSON E11 albo odmowa; na prawdziwym modelu (`llm-eval` 47959165389) trafność 96,2%
 (76/79) na zbiorze głównym i 95,0% (19/20) na zbiorze odłożonym, 0 niezgodnych liczb
@@ -1652,7 +1716,7 @@ PWA, tryb jasny, testy w Firefox, WebKit i mobile, Lighthouse, sesje z użytkown
 **Status:** ✅ G12p2 zaliczona 07.12.2026 (dowód `docs/gates/G12p2.passed.json`, przebieg
 `ci.yml` 47782906740 na `main` `2009406`; raport `docs/gates/G12p2.md`). PR-y: panel #232
 (`2009406`), wdrożenie z wyłączonym AI i logowaniem #233; włączenie po kluczach właściciela
-według `docs/runbooks/logowanie-i-ai-staging.md`.
+według `docs/runbooks/logowanie-i-ai-staging.md`. Dowody G6p2, G12p, G12p2 i G12p3 odświeżone po audycie końcowym 10.12.2026 (przebieg 48584277037 na `9d48192`).
 
 #### Frontend kinowy 07.12.2026: E12d (bramka G12p3)
 
@@ -1695,6 +1759,17 @@ G12p3 i odświeżone G12p, G12p2, G6p2.
 `docs/gates/G12p3.passed.json`, raport `docs/gates/G12p3.md`); w tym samym przebiegu G12p
 (9/9), G12p2 (7/7) i G6p2 (7/7) ponownie zielone na nowych trasach (dowody odświeżone).
 G12p3 w macierzy `gate` (`ci-ok`). Pomiar 60 fps lokalnie w raporcie (poza bramką, Z6).
+
+**Zmiany po zaliczeniu G12p3 (ADR-0010 „Zmiany”):** 08.12.2026: widoczny tekst w polach
+czatu i opisu strategii, Czat i Konto na środku (#247); czas w strefie przeglądarki z datą
+(D19), ikona „Moje konto” i wyszukiwarka z podpowiedziami (#249); „Moje konto” z pocztą
+Resend (#252). 09.12.2026: werdykt kierunku w karcie oceny, tabeli i grani (#256).
+Audyt końcowy 09–10.12.2026: polityka prywatności i pełna kopia danych konta (#264);
+obserwowanie aktywa i zapis strategii z Laboratorium (#265); martwy kod kóz usunięty,
+a wyjątki ruchu zapisane w `spojnosc.md` (#266); e2e stanów konta i werdyktu (#272);
+tabela „Dlaczego?” na telefonie oraz test bez przewijania w poziomie, który porównuje
+z `clientWidth`, a nie z `innerWidth` (#276). Dowody G12p, G12p2, G12p3 i G6p2 odświeżone
+na `main` po audycie (`docs/recenzje/rozszerzenie-audyt-koncowy.md`, D1).
 
 ### E12a: projekt
 

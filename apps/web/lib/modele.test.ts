@@ -176,8 +176,12 @@ describe("fakty z dowodu", () => {
       flaga: true,
     });
     expect(f.glowne).toEqual([
-      { klucz: "ema_20_dist", opis: "Cena względem średniej EMA 20", wartosc: "−4,54%" },
-      { klucz: "adx_14", opis: "Siła trendu ADX 14 (0–100)", wartosc: "51,4" },
+      {
+        klucz: "ema_20_dist",
+        opis: "Cena względem średniej z 20 godzin (EMA 20)",
+        wartosc: "−4,54%",
+      },
+      { klucz: "adx_14", opis: "Siła trendu (ADX 14, skala 0–100)", wartosc: "51,4" },
     ]);
     expect(f.techniczne).toEqual([
       { klucz: "flaga", opis: "flaga", wartosc: "tak" },

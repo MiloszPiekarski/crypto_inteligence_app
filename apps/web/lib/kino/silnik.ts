@@ -6,6 +6,11 @@
  * Przejście A → B: każda cząstka leci po krzywej Béziera przez „chmurę” (punkt kontrolny
  * wspólny dla wszystkich, rozrzucony losowo), z opóźnieniem zależnym od cząstki. Widok
  * rozpada się w chmurę, chmura leci, cząstki składają się w nowy widok.
+ *
+ * Poprawki interfejsu 10.12.2026 (pkt 2): w locie chmura kręci się w wir (`uWir`: kąt
+ * punktu kontrolnego rośnie, bardziej przy środku chmury), który zakrywa przelot kamery;
+ * cząstki tła (pył, nurty grani, koza na szczycie) przesuwają się przy przewijaniu wolniej
+ * niż treść (`uParalaksa`, ten sam przesuw co fotografia tła w Scena.tsx).
  */
 import { type Ksztalt, POLA } from "@/lib/kino/uklad";
 
@@ -25,6 +30,8 @@ uniform float uPanelB;
 uniform float uDpr;
 uniform float uSpokoj;
 uniform float uTlo;
+uniform float uParalaksa;
+uniform float uWir;
 out vec4 vKolor;
 out float vBlask;
 
@@ -42,6 +49,7 @@ vec3 polozenie(vec4 tor, vec4 ruch, vec4 cechy, out float krycie) {
   p += d * vec2(sin(uCzas * 0.9 + aLos.w * 31.0 + aLos.x * 7.0),
                 cos(uCzas * 0.7 + aLos.z * 17.0 + aLos.y * 5.0));
   if (cechy.y > 0.5) p.y -= uPrzewiniecie;
+  else p.y -= uParalaksa;
   return vec3(p, ruch.w);
 }
 
@@ -51,7 +59,8 @@ void main() {
   vec3 pb = polozenie(aTorB, aRuchB, aCechyB, kb);
   float e = clamp((uPostep - aLos.x * 0.42) / 0.58, 0.0, 1.0);
   e = e * e * (3.0 - 2.0 * e);
-  float kat = aLos.y * 6.2831853;
+  // wir: środek chmury obraca się szybciej niż brzeg (spirala); w spoczynku uWir = 0
+  float kat = aLos.y * 6.2831853 + uWir * 2.4 / (0.35 + sqrt(aLos.z));
   vec2 c = uChmura + vec2(cos(kat), sin(kat) * 0.6) * uPromien * sqrt(aLos.z);
   float u = 1.0 - e;
   vec2 p = u * u * pa.xy + 2.0 * u * e * c + e * e * pb.xy;
@@ -111,6 +120,10 @@ export type Klatka = {
   spokoj: number;
   /** Krycie cząstek tła (1 = pełne; Panorama przygasza je przy przewijaniu w dół). */
   tlo?: number;
+  /** Przesunięcie cząstek tła w górę przy przewijaniu (px; paralaksa, 0 = bez). */
+  paralaksa?: number;
+  /** Obrót wiru chmury w locie (0 = bez wiru; rośnie w czasie przelotu). */
+  wir?: number;
 };
 
 export type Silnik = {
@@ -193,6 +206,8 @@ export function utworzSilnik(plotno: HTMLCanvasElement, n: number, ziarno: numbe
     tlo: u("uTlo"),
     dpr: u("uDpr"),
     spokoj: u("uSpokoj"),
+    paralaksa: u("uParalaksa"),
+    wir: u("uWir"),
   };
   let szer = 1;
   let wys = 1;
@@ -234,6 +249,8 @@ export function utworzSilnik(plotno: HTMLCanvasElement, n: number, ziarno: numbe
       gl.uniform1f(U.dpr, dpr);
       gl.uniform1f(U.spokoj, k.spokoj);
       gl.uniform1f(U.tlo, k.tlo ?? 1);
+      gl.uniform1f(U.paralaksa, k.paralaksa ?? 0);
+      gl.uniform1f(U.wir, k.wir ?? 0);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.enable(gl.BLEND);

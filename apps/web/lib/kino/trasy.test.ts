@@ -7,6 +7,7 @@ const BAZA = "https://goatcash.app/aktywa/abc";
 describe("trasaKina", () => {
   it("zakładki sceny pod adresami głównymi (ADR-0010)", () => {
     expect(trasaKina("/", BAZA)).toBe("/");
+    expect(trasaKina("/rynek", BAZA)).toBe("/rynek");
     expect(trasaKina(`/aktywa/${ID}`, BAZA)).toBe(`/aktywa/${ID}`);
     expect(trasaKina(`/aktywa/${ID}/`, BAZA)).toBe(`/aktywa/${ID}`);
     expect(trasaKina("/laboratorium", BAZA)).toBe("/laboratorium");
@@ -22,7 +23,7 @@ describe("trasaKina", () => {
   });
 
   it("parametry i kotwica zostają", () => {
-    expect(trasaKina("/?szukaj=eth", BAZA)).toBe("/?szukaj=eth");
+    expect(trasaKina("/rynek?szukaj=eth", BAZA)).toBe("/rynek?szukaj=eth");
     expect(trasaKina(`/aktywa/${ID}?interwal=4h#agenci`, BAZA)).toBe(
       `/aktywa/${ID}?interwal=4h#agenci`,
     );
@@ -45,7 +46,8 @@ describe("trasaKina", () => {
 
 describe("miejsceSciezki", () => {
   it("rozpoznaje zakładki", () => {
-    expect(miejsceSciezki("/")).toBe("panorama");
+    expect(miejsceSciezki("/")).toBe("start");
+    expect(miejsceSciezki("/rynek")).toBe("panorama");
     expect(miejsceSciezki(`/aktywa/${ID}`)).toBe("obserwatorium");
     expect(miejsceSciezki("/laboratorium")).toBe("laboratorium");
     expect(miejsceSciezki("/laboratorium/")).toBe("laboratorium");
@@ -71,7 +73,8 @@ describe("DAWNE_ADRESY_KINA", () => {
       "/kino/konto",
     ]);
     for (const r of DAWNE_ADRESY_KINA) {
-      expect(r.destination).toBe(r.source.replace(/^\/kino/, "") || "/");
+      // dawna Panorama (/kino) to dziś Przegląd rynku pod /rynek (strona główna pod /)
+      expect(r.destination).toBe(r.source.replace(/^\/kino/, "") || "/rynek");
       expect(r.source).not.toContain("*");
     }
   });
@@ -82,6 +85,8 @@ describe("kierunekLotu", () => {
     expect(kierunekLotu("panorama", "obserwatorium")).toBe(1);
     expect(kierunekLotu("obserwatorium", "panorama")).toBe(-1);
     expect(kierunekLotu("intro", "panorama")).toBe(1);
+    expect(kierunekLotu("start", "panorama")).toBe(1);
+    expect(kierunekLotu("panorama", "start")).toBe(-1);
     expect(kierunekLotu("obserwatorium", "obserwatorium")).toBe(1);
     expect(kierunekLotu("laboratorium", "panorama")).toBe(-1);
     expect(kierunekLotu("stacja", "rozmowa")).toBe(1);

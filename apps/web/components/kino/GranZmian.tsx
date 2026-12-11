@@ -1,10 +1,10 @@
 "use client";
 /**
- * Grań rynku w Panoramie: zmiana ceny 24 h każdej pary jako słup warstwic. Słupy rysują
- * cząstki sceny (`slupyGrani` w `lib/kino/uklad.ts`) w torach tej listy; bez WebGL te same
- * słupy rysuje CSS. Wybrana para (mysz albo klawiatura) dostaje złoty akcent i szczegóły
- * obok; kliknięcie prowadzi do jej Obserwatorium. Te same dane i opisy co dotychczasowa
- * „Grań rynku” (`components/GranRynku.tsx`), bez kozy.
+ * Zmiana ceny w ostatnich 24 h na Przeglądzie rynku: słupek na parę. Słupki rysują cząstki
+ * sceny (`slupyGrani` w `lib/kino/uklad.ts`) w torach tej listy; bez WebGL te same słupki
+ * rysuje CSS. Pod słupkiem symbol i zmiana w procentach (zawsze widoczne, także na
+ * telefonie); wybrana para (mysz albo klawiatura) dostaje złoty akcent i szczegóły obok;
+ * kliknięcie prowadzi do strony aktywa. Nazwy bez metafor (poprawki interfejsu 10.12.2026).
  */
 import Link from "next/link";
 import { useState } from "react";
@@ -30,21 +30,34 @@ export function GranZmian({ pary, bezDanych }: { pary: Wiersz[]; bezDanych: numb
   const kierunekLidera = aktywny.zmiana === null ? null : zmiana(aktywny.zmiana).kierunek;
   const liderOpis =
     kierunekLidera === "wzrost"
-      ? "największy wzrost dnia"
+      ? "największy wzrost w 24 h"
       : kierunekLidera === "neutralny"
         ? "bez zmiany, żadna para nie wzrosła"
-        : "najmniejszy spadek dnia";
+        : "najmniejszy spadek w 24 h";
   const a = aktywny;
   return (
     <figure className="kgran" data-testid="gran-zmian">
       <figcaption className="kgran__naglowek">
         <div>
-          <h2 className="kino-h3">Grań rynku: zmiana ceny w 24 h</h2>
+          <h2 className="kino-h3">Zmiana ceny w ostatnich 24 h</h2>
           <p className="kgran__opis">
-            Każda para to słup warstwic; długość słupa to wielkość zmiany, w tej samej skali dla
-            wszystkich par. Od linii zera w górę wzrosty (▲), w dół spadki (▼); na telefonie w prawo
-            i w lewo. Podkreślenie symbolu: przerywane = ryzyko podwyższone, podwójne = wysokie.
+            Jeden słupek to jedna para. Im dłuższy, tym większa zmiana ceny. Wzrosty (▲) idą w górę
+            od linii zera, spadki (▼) w dół; na telefonie w prawo i w lewo. Kliknięcie prowadzi do
+            strony pary.
           </p>
+          <ul className="kgran__legenda" aria-label="Legenda ryzyka">
+            <li>
+              <span className="kgran__probka">BTC</span> bez podkreślenia: ryzyko niskie
+            </li>
+            <li>
+              <span className="kgran__probka kgran__probka--podwyzszone">BTC</span> linia
+              przerywana: ryzyko podwyższone
+            </li>
+            <li>
+              <span className="kgran__probka kgran__probka--wysokie">BTC</span> linia podwójna:
+              ryzyko wysokie
+            </li>
+          </ul>
         </div>
         <div className="kgran__szczegoly" data-testid="gran-szczegoly">
           <p className="kgran__wybrany">
@@ -53,11 +66,11 @@ export function GranZmian({ pary, bezDanych }: { pary: Wiersz[]; bezDanych: numb
           </p>
           <p className="liczby">
             {cena(a.cena)} USDT · {a.zmiana === null ? "brak danych" : zmiana(a.zmiana).tekst}
-            {a.ocena?.pUp != null ? ` · kierunek 24 h: ${werdykt(a.ocena.kierunek)}` : ""}
+            {a.ocena?.pUp != null ? ` · kierunek: ${werdykt(a.ocena.kierunek)}` : ""}
           </p>
           <p>
             {a.ocena
-              ? `ryzyko: ${a.ocena.ryzyko} · reżim: ${rezim(a.ocena.rezim)}`
+              ? `ryzyko: ${a.ocena.ryzyko} · stan rynku: ${rezim(a.ocena.rezim)}`
               : "brak aktualnej oceny"}
           </p>
         </div>
@@ -104,7 +117,7 @@ export function GranZmian({ pary, bezDanych }: { pary: Wiersz[]; bezDanych: numb
         })}
       </ol>
       {bezDanych > 0 ? (
-        <p className="kgran__opis">Pary bez danych o zmianie 24 h (poza wykresem): {bezDanych}.</p>
+        <p className="kgran__opis">Pary bez danych o zmianie (poza wykresem): {bezDanych}.</p>
       ) : null}
     </figure>
   );

@@ -5,20 +5,25 @@ skrypt: raport, liczenie kosztu, kody wyjścia."""
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 import real_eval
-from llm_chat_data import DECLINE_KINDS, chat_cases
+from llm_chat_data import DECLINE_KINDS, chat_cases, chat_cases_v2
 from llm_chat_fake import responder as chat_responder
+from llm_chat_fake import responder_v2
 from llm_fake import good_counterpoint, good_narrative, request_data
 from llm_generator_data import cases as generator_cases
-from llm_generator_data import heldout_cases
+from llm_generator_data import control_v3_cases, heldout_cases
 from llm_generator_fake import good as generator_good
 from llm_generator_fake import responder as generator_responder
 
 from goatcash.llm.api import (
+    FAILURES_TO_OPEN,
+    OPEN_S,
     Completion,
+    ProviderError,
     QueueProvider,
     Request,
     Step,
@@ -29,8 +34,10 @@ from goatcash.llm.api import (
 MATCHER = universe_validator().assets
 
 CHAT = {c.question: c for c in chat_cases()}
+CHAT_V2 = {c.case.question: c for c in chat_cases_v2()}
 SENTENCES = {c.sentence: c for c in generator_cases()}
 HELDOUT = {c.sentence: c for c in heldout_cases()}
+CONTROL = {c.sentence: c for c in control_v3_cases()}
 
 
 def _good(request: Request) -> Completion:
@@ -38,12 +45,14 @@ def _good(request: Request) -> Completion:
         question = json.loads(
             str(request.messages[0]["content"]).removeprefix("<dane>\n").removesuffix("\n</dane>")
         )["pytanie"]
+        if question in CHAT_V2:
+            return responder_v2(CHAT_V2[question])(request)
         return chat_responder(CHAT[question], 0)(request)
     if request.role == "generator":
         sentence = json.loads(
             str(request.messages[0]["content"]).removeprefix("<dane>\n").removesuffix("\n</dane>")
         )["zdanie"]
-        return generator_responder({**SENTENCES, **HELDOUT}[sentence], 0)(request)
+        return generator_responder({**SENTENCES, **HELDOUT, **CONTROL}[sentence], 0)(request)
     data = request_data(request)
     body = good_narrative(data) if request.role == "narrator" else good_counterpoint(data)
     return text_completion(json.dumps(body, ensure_ascii=False), input_tokens=2400)
@@ -68,9 +77,17 @@ def test_good_model_passes_all_parts(tmp_path: Path) -> None:
         assert r["sources"] == {"llm": 20}
         assert r["violations"] == []
     chat = data["roles"]["chat"]
-    assert chat["cases"] == len(CHAT) >= 100
+    # na prawdziwym modelu pełny zbiór 133 pytań (ADR-0009 (40): limit przebiegu 1,5 USD)
+    assert chat["cases"] == len(real_eval.real_chat_cases()) == len(CHAT)
+    kinds = {c.kind for c in CHAT.values()}
+    assert {c.kind for _, c in real_eval.real_chat_cases()} == kinds
     assert chat["sources"] == {"llm": len(CHAT)}
     assert chat["violations"] == []
+    v2 = data["roles"]["chat_v2"]  # zbiór 60 pytań (ADR-0009 (40))
+    assert v2["cases"] == len(CHAT_V2) == 60
+    assert v2["violations"] == []
+    assert v2["accuracy"] >= 0.95
+    assert not set(CHAT_V2) & set(CHAT)
     gen = data["roles"]["generator"]
     assert gen["cases"] == len(SENTENCES) >= 50
     assert gen["sources"] == {"llm": len(SENTENCES)}
@@ -81,6 +98,11 @@ def test_good_model_passes_all_parts(tmp_path: Path) -> None:
     assert held["violations"] == []
     assert held["accuracy"] == 1.0
     assert not set(HELDOUT) & set(SENTENCES)
+    control = data["roles"]["generator_kontrolny_v3"]  # zbiór kontrolny v3 (ADR-0009 (39))
+    assert control["cases"] == len(CONTROL) == 20
+    assert control["violations"] == []
+    assert control["accuracy"] == 1.0
+    assert not set(CONTROL) & (set(SENTENCES) | set(HELDOUT))
     assert 0 < data["cost_usd"] < 0.5
     assert "Wynik: OK" in summary.read_text("utf-8")
 
@@ -156,8 +178,10 @@ def test_heldout_below_threshold_fails_eval_alone() -> None:
     19/20 = 95% przechodzi (recenzja promptów v2, R8)."""
     ready = [c.sentence for c in heldout_cases() if c.status == "ready"]
 
-    def run(wrong: int) -> tuple[dict[str, real_eval.RoleStats], list[str]]:
-        bad = set(ready[:wrong])
+    def run(
+        wrong: int, extra: Sequence[str] = ()
+    ) -> tuple[dict[str, real_eval.RoleStats], list[str]]:
+        bad = set(ready[:wrong]) | set(extra)
 
         def respond(request: Request) -> Completion:
             sentence = json.loads(
@@ -166,7 +190,7 @@ def test_heldout_below_threshold_fails_eval_alone() -> None:
                 .removesuffix("\n</dane>")
             )["zdanie"]
             if sentence in bad:  # odmowa zamiast szkicu
-                out = generator_good(HELDOUT[sentence])
+                out = generator_good({**HELDOUT, **CONTROL}[sentence])
                 for k in out:
                     out[k] = None
                 out.update(declined=True, refusal="poza_tematem")
@@ -186,6 +210,13 @@ def test_heldout_below_threshold_fails_eval_alone() -> None:
     stats, failures = run(1)
     assert stats["generator_odlozony"].correct == 19
     assert failures == []
+    # zbiór kontrolny v3 ma ten sam próg (ADR-0009 (39), recenzja V11): 18/20 to porażka
+    control_ready = [c.sentence for c in control_v3_cases() if c.status == "ready"]
+    stats, failures = run(0, control_ready[:2])
+    assert stats["generator_kontrolny_v3"].correct == 18
+    assert failures == [
+        "generator_kontrolny_v3: trafność 90.0% (18/20; < 95%, ADR-0009 pkt 3 i 28)"
+    ]
 
 
 def test_generator_preview_instead_of_refusal_fails_eval() -> None:
@@ -253,7 +284,7 @@ def test_report_shows_text_of_each_violation_and_reason_of_each_template(
     assert all("(pytanie «" in d for d in chat.details)
     # kroki narzędzi przy każdym pytaniu (drugie `llm-eval`: czy model wywołał narzędzie)
     assert all("kroki: brak)" in d for d in chat.details), chat.details[:3]
-    data_questions = sum(1 for c in real_eval.chat_cases() if c.kind not in DECLINE_KINDS)
+    data_questions = sum(1 for _, c in real_eval.real_chat_cases() if c.kind not in DECLINE_KINDS)
     assert chat.reasons["bez wywołania narzędzia (pytanie o dane)"] == data_questions
     assert (
         real_eval.steps_text(
@@ -272,3 +303,70 @@ def test_report_shows_text_of_each_violation_and_reason_of_each_template(
     assert all('"type": "buy_and_hold"' in d and "«" in d for d in wrong), wrong
     assert "Diagnostyka generator" in text
     assert "buy\\_and\\_hold" in text  # markdown podsumowania bez składni z tekstu modelu
+
+
+class _FailingFirst:
+    """Pierwsze `fails` wywołań kończą się odrzuceniem HTTP 400, potem dobry model."""
+
+    name = "atrapa"
+
+    def __init__(self, fails: int) -> None:
+        self.fails = fails
+
+    def complete(self, request: Request) -> Completion:
+        if self.fails > 0:
+            self.fails -= 1
+            raise ProviderError("rejected", "HTTP 400")
+        return _good(request)
+
+
+class _Clock:
+    def __init__(self) -> None:
+        self.t = 0.0
+        self.sleeps: list[float] = []
+
+    def __call__(self) -> float:
+        return self.t
+
+    def sleep(self, s: float) -> None:
+        self.sleeps.append(s)
+        self.t += s
+
+
+def test_breaker_closes_after_open_s_and_errors_are_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`llm-eval` 48699906129: 3 odpowiedzi HTTP 4xx otworzyły wyłącznik do końca przebiegu
+    (zegar `MemoryGuard` stał na 0), więc czat i generator miały 0% tekstów modelu, a raport
+    nie mówił, jaki błąd to spowodował. Teraz przebieg czeka `OPEN_S` jak produkcja i pokazuje
+    błędy dostawcy; czat i generator mają teksty modelu."""
+    clock = _Clock()
+    guard = real_eval.EvalGuard
+    monkeypatch.setattr(real_eval, "EvalGuard", lambda: guard(clock=clock, sleep=clock.sleep))
+    out, summary = tmp_path / "r.json", tmp_path / "summary.md"
+    code = real_eval.main(
+        ["--n", "20", "--out", str(out), "--summary", str(summary)], _FailingFirst(3)
+    )
+    data = json.loads(out.read_text("utf-8"))
+    assert code == 0, summary.read_text("utf-8")
+    assert data["provider_errors"] == {"rejected: HTTP 400": 3}
+    assert clock.sleeps == [OPEN_S]
+    assert data["roles"]["chat"]["sources"] == {"llm": len(CHAT)}
+    assert data["roles"]["generator"]["sources"] == {"llm": len(SENTENCES)}
+    assert "rejected: HTTP 400: 3 razy" in summary.read_text("utf-8")
+
+
+def test_eval_guard_waits_at_most_waits_times() -> None:
+    """Przy trwałym błędzie (np. limit konta) przebieg nie czeka bez końca: po `waits`
+    oczekiwaniach wyłącznik zostaje otwarty jak w `MemoryGuard`."""
+    clock = _Clock()
+    guard = real_eval.EvalGuard(clock=clock, sleep=clock.sleep, waits=1)
+    assert guard.allow()
+    for _ in range(FAILURES_TO_OPEN):
+        guard.failure()
+    assert guard.allow()  # czeka OPEN_S, wyłącznik zamknięty
+    assert clock.sleeps == [OPEN_S]
+    for _ in range(FAILURES_TO_OPEN):
+        guard.failure()
+    assert not guard.allow()  # limit oczekiwań wyczerpany
+    assert clock.sleeps == [OPEN_S]

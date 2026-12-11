@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import {
   expect,
+  gotowyWidok,
   otworzLaboratorium,
   otworzWidok,
   scenariusz,
@@ -18,7 +19,10 @@ test.afterAll(async () => scenariusz("dane"));
 
 async function bezPrzewijaniaWPoziomie(page: Page, nazwa: string): Promise<void> {
   const { szer, okno, winni } = await page.evaluate(() => {
-    const okno = window.innerWidth;
+    // szerokość ekranu, nie `innerWidth`: przy `isMobile` Chromium poszerza okno układu do
+    // szerokości treści (strona 685 px dawała `innerWidth` 685), więc porównanie z nim
+    // przechodziło zawsze (audyt końcowy rozszerzenia, 10.12.2026)
+    const okno = document.documentElement.clientWidth;
     const winni = [...document.querySelectorAll<HTMLElement>("body *")]
       .filter((e) => {
         const r = e.getBoundingClientRect();
@@ -69,3 +73,56 @@ test("telefon 390 px: wynik testu na historii i zakładki po zalogowaniu", async
   await expect(page.getByTestId("formularz-generatora")).toHaveAttribute("data-gotowy", "tak");
   await bezPrzewijaniaWPoziomie(page, "laboratorium z generatorem");
 });
+
+// audyt końcowy 09.12.2026 (F3): sekcje „Moje konto” po zalogowaniu i otwarta lista
+// podpowiedzi wyszukiwarki w nagłówku
+test("telefon 390 px: sekcje konta i podpowiedzi wyszukiwarki", async ({ page }) => {
+  await scenariusz("dane");
+  await zaloguj(page);
+  for (const sekcja of ["bezpieczenstwo", "dane"]) {
+    await page.goto(`/konto?sekcja=${sekcja}`);
+    await expect(page.locator(`[data-sekcja="${sekcja}"]`)).toBeVisible();
+    await bezPrzewijaniaWPoziomie(page, `konto, sekcja ${sekcja}`);
+  }
+  await page.goto("/rynek");
+  const pole = page.getByRole("combobox", { name: "Szukaj aktywa" });
+  await pole.fill("eth");
+  const lista = page.getByRole("listbox", { name: "Podpowiedzi aktywów" });
+  await expect(lista.getByRole("option")).toHaveText(["ETH Ethereum", "ETC Ethereum Classic"]);
+  await bezPrzewijaniaWPoziomie(page, "podpowiedzi wyszukiwarki");
+  // lista mieści się w oknie (nie wychodzi poza prawy brzeg)
+  const ramka = await lista.boundingBox();
+  expect(ramka && ramka.x >= 0 && ramka.x + ramka.width <= 390).toBe(true);
+});
+
+// poprawki interfejsu 11.12.2026: na zrzucie 390 px ze stagingu tytuł strony głównej
+// i Przeglądu rynku stał ok. 150 px pod granią (pusty pas tła); teraz zaczyna się tuż pod
+// etykietami OKX i Bybit (Scena.tsx, odstepPodGrania), a nigdy nad nimi
+// strona główna bez intro (jak WIDOKI): etykiety grani dostają położenie po intro
+for (const adres of ["/?intro=0", "/rynek"]) {
+  test(`telefon 390 px: tytuł ${adres} tuż pod granią, bez pustego pasa`, async ({ page }) => {
+    await scenariusz("dane");
+    await page.goto(adres);
+    await gotowyWidok(page);
+    const tytul = page.locator(".kino-tytul--scena");
+    await expect(tytul).toHaveCSS("padding-top", /px$/);
+    const { gora, dolGrani, odstep } = await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      const t = document.querySelector<HTMLElement>(".kino-tytul--scena");
+      const etykiety = [
+        ...document.querySelectorAll<HTMLElement>(".kino-etykieta--okx, .kino-etykieta--bybit"),
+      ];
+      const pt = t ? Number.parseFloat(getComputedStyle(t).paddingTop) : Number.NaN;
+      const r = t?.getBoundingClientRect();
+      return {
+        // górna krawędź tekstu tytułu (pod odstępem)
+        gora: r ? r.top + pt : Number.NaN,
+        dolGrani: Math.max(...etykiety.map((e) => e.getBoundingClientRect().bottom)),
+        odstep: t?.style.getPropertyValue("--tytul-odstep") ?? "",
+      };
+    });
+    expect(odstep, "scena ustawia odstęp tytułu na telefonie").toMatch(/^\d+px$/);
+    expect(gora, `tytuł ${gora} nad dołem grani ${dolGrani}`).toBeGreaterThanOrEqual(dolGrani);
+    expect(gora - dolGrani, "pusty pas między granią a tytułem").toBeLessThanOrEqual(60);
+  });
+}

@@ -22,15 +22,28 @@ import {
 test.beforeEach(async () => scenariusz("dane"));
 test.afterAll(async () => scenariusz("dane"));
 
-/** Adres Panoramy (strona startowa) bez parametrów. */
-const START = /:\d+\/$/;
+/** Adres Przeglądu rynku bez parametrów (strona główna jest pod `/`). */
+const START = /\/rynek$/;
 
-test("kino: intro, Panorama, grań, tabela, aktywo", async ({ page }) => {
+test("kino: intro, strona główna, Przegląd rynku, słupki zmian, tabela, aktywo", async ({
+  page,
+}) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Pomiń intro" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Przegląd rynku" })).toBeVisible(
+  // strona główna (poprawki interfejsu 10.12.2026): hero, pasek danych z API, przycisk do rynku
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Zrozum rynek kryptowalut, zanim podejmiesz decyzję",
     PRZEJSCIE,
   );
+  await expect(page.locator(".kino")).toHaveAttribute("data-kino-etap", "spoczynek", PRZEJSCIE);
+  await expect(page.getByTestId("start-BTC")).toContainText("44 119,60 USDT");
+  await expect(page.getByTestId("start-pasek")).toContainText("Stan rynku (BTC)");
+  await zapiszTekst(page, "kino-start");
+  await page
+    .locator(".kino-start__przyciski")
+    .getByRole("link", { name: "Przegląd rynku" })
+    .click();
+  await naMiejscu(page, START, "Przegląd rynku");
   // Scena w spoczynku po intro, nie sama widoczność nagłówka: w przebiegu CI 47924753473
   // (próba 1, macOS) najechanie na słup BTC tuż po odsłonięciu nagłówka nie zmieniło
   // szczegółów grani, choć mysz trafiła w słup (ślad Playwright).
@@ -40,17 +53,16 @@ test("kino: intro, Panorama, grań, tabela, aktywo", async ({ page }) => {
   await expect(page.getByTestId("karta-jakosc")).toContainText("20/20");
   await expect(
     page.getByText(
-      /^Stan na \d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8 \(koniec ostatniej pełnej świecy 1 h, \d{2}:00 GMT-8–\d{2}:00 GMT-8\)$/,
+      /^Dane na \d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8 \(ostatnia pełna godzina, \d{2}:00 GMT-8–\d{2}:00 GMT-8\)$/,
     ),
   ).toBeVisible();
-  await expect(page.locator(".kino-legenda")).toContainText("reżim BTC: wysoka zmienność");
 
   // grań rynku: 20 słupów, lider na start, mysz i klawiatura zmieniają szczegóły
   const gran = page.getByTestId("gran-zmian");
   await expect(gran.locator("a.kgran__para")).toHaveCount(20);
   const szczegoly = page.getByTestId("gran-szczegoly");
   await expect(szczegoly).toContainText("XLM");
-  await expect(szczegoly).toContainText("najmniejszy spadek dnia");
+  await expect(szczegoly).toContainText("najmniejszy spadek w 24 h");
   await gran.getByRole("link", { name: /^BTC, Bitcoin/ }).hover();
   await expect(szczegoly).toContainText("44 119,60 USDT");
   await gran.getByRole("link", { name: /^ETH, Ethereum/ }).focus();
@@ -72,7 +84,7 @@ test("kino: intro, Panorama, grań, tabela, aktywo", async ({ page }) => {
   await gran.getByRole("link", { name: /^BTC, Bitcoin/ }).click();
   await naMiejscu(page, new RegExp(`/aktywa/${BTC}$`), "BTC");
   await expect(page.getByTestId("cena-aktywa")).toHaveText("44 119,60 USDT");
-  await expect(naglowekKina(page).getByRole("link", { name: /Obserwatorium/ })).toHaveAttribute(
+  await expect(naglowekKina(page).getByRole("link", { name: /^Aktywo/ })).toHaveAttribute(
     "aria-current",
     "page",
   );
@@ -97,10 +109,10 @@ test("kino: intro, Panorama, grań, tabela, aktywo", async ({ page }) => {
 test("kino: wyszukiwarka, przełącznik animacji, baner porady prowadzi do Metod w scenie", async ({
   page,
 }) => {
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await page.locator("#kino-szukaj").fill("sol");
   await naglowekKina(page).getByRole("button", { name: "Szukaj" }).click();
-  await expect(page).toHaveURL(/:\d+\/\?szukaj=sol$/);
+  await expect(page).toHaveURL(/\/rynek\?szukaj=sol$/);
   await expect(page.getByTestId("tabela-przegladu").locator("tbody tr")).toHaveCount(1);
 
   const animacje = naglowekKina(page).getByRole("button", { name: /^Animacje/ });
@@ -111,14 +123,14 @@ test("kino: wyszukiwarka, przełącznik animacji, baner porady prowadzi do Metod
 
   // jeden baner porady, nad treścią; jego odnośnik prowadzi do zakładki Metod w scenie
   await expect(page.getByTestId("baner-porady")).toHaveCount(1);
-  await page.getByTestId("baner-porady").getByRole("link", { name: "Jak liczymy oceny" }).click();
-  await naMiejscu(page, /\/metody/, "Metody i wiarygodność");
+  await page.getByTestId("baner-porady").getByRole("link", { name: "Trafność modeli" }).click();
+  await naMiejscu(page, /\/metody/, "Trafność modeli");
 });
 
 // Prośba właściciela 08.12.2026: przy pisaniu lista propozycji, wybór prowadzi od razu na
 // stronę aktywa (przez scenę); zwykłe „Szukaj” dalej filtruje tabelę Panoramy.
 test("kino: podpowiedzi wyszukiwarki prowadzą na stronę aktywa", async ({ page }) => {
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   const pole = page.getByRole("combobox", { name: "Szukaj aktywa" });
   const lista = page.getByRole("listbox", { name: "Podpowiedzi aktywów" });
   await expect(lista).toBeHidden();
@@ -150,7 +162,7 @@ test("kino: podpowiedzi wyszukiwarki prowadzą na stronę aktywa", async ({ page
 });
 
 test("kino: Laboratorium (stół reliefowy) z wynikiem, walidacją i błędem API", async ({ page }) => {
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await naglowekKina(page)
     .getByRole("link", { name: /Laboratorium/ })
     .click();
@@ -173,8 +185,15 @@ test("kino: Laboratorium (stół reliefowy) z wynikiem, walidacją i błędem AP
   const kafle = page.getByTestId("wyniki-testu").getByTestId("kafel-metryki");
   await expect(kafle).toHaveCount(8);
   await expect(kafle.nth(0)).toContainText("−56,8%");
-  await expect(kafle.nth(0)).toContainText("kup i trzymaj: −54,0%");
+  await expect(kafle.nth(0)).toContainText("samo posiadanie aktywa: −54,0%");
   await expect(page.locator(".kino-relief")).toContainText("Strategia: 4 315,44 USDT");
+  // podsumowanie zwykłym językiem: te same liczby z API (kapitał końcowy strategii i odniesienia)
+  await expect(page.getByTestId("wyniki-podsumowanie")).toContainText(
+    "po kosztach byłoby 4 315,44 USDT",
+  );
+  await expect(page.getByTestId("wyniki-podsumowanie")).toContainText(
+    "Samo posiadanie aktywa przez cały okres dałoby 4 601,00 USDT",
+  );
   const zadanie = (await zadaniaApi()).find((z) => z.metoda === "POST");
   expect(zadanie?.cialo).toMatchObject({
     asset_id: BTC,
@@ -192,13 +211,13 @@ test("kino: Laboratorium (stół reliefowy) z wynikiem, walidacją i błędem AP
 });
 
 test("kino: Metody (stacja kalibracji): źródło, agent, tabele, przyrząd", async ({ page }) => {
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await naglowekKina(page)
-    .getByRole("link", { name: /Metody i wiarygodność/ })
+    .getByRole("link", { name: /Trafność modeli/ })
     .click();
-  await naMiejscu(page, /\/metody$/, "Metody i wiarygodność");
+  await naMiejscu(page, /\/metody$/, "Trafność modeli");
   await expect(page.getByTestId("zdanie-odpowiedz")).toContainText(
-    "Agenci z wynikiem Briera lepszym niż prosta częstość z historii: 0 z 4",
+    "przewidywało kierunek 0 z 4 modeli",
   );
   const przyrzad = page.getByTestId("przyrzad-stacji");
   await expect(przyrzad.locator(".stacja__tor")).toHaveCount(5);
@@ -214,12 +233,16 @@ test("kino: Metody (stacja kalibracji): źródło, agent, tabele, przyrząd", as
     .getByRole("link", { name: "Model ML", exact: true })
     .click();
   await expect(page).toHaveURL(/agent=ml_forecaster/);
-  await expect(page.getByRole("heading", { name: "Brier w czasie: Model ML" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      name: "Czy model „Model ML” jest lepszy niż zgadywanie dzień po dniu?",
+    }),
+  ).toBeVisible();
 
-  await page.getByRole("link", { name: "prognozy rozliczone na żywo" }).click();
+  await page.getByRole("link", { name: "prognozy sprawdzone na żywo" }).click();
   await expect(page.getByTestId("zdanie-odpowiedz")).toContainText("2 z 4", PRZEJSCIE);
   await expect(przyrzad.locator(".stacja__wynik--lepszy")).toHaveCount(2);
-  await expect(page.getByRole("heading", { name: "Jak liczymy oceny" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Jak działają modele" })).toBeVisible();
   await zapiszTekst(page, "kino-metody");
 });
 
@@ -227,7 +250,7 @@ test("kino: polityka prywatności w scenie (stopka, tło Konta, powrót do Konta
   page,
 }) => {
   // audyt końcowy rozszerzenia 09.12.2026, K1: roadmapa wiersz 11, E6 pkt 4, E12c pkt 2
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await page.locator(".kino-stopka").getByRole("link", { name: "Polityka prywatności" }).click();
   await naMiejscu(page, /\/prywatnosc$/, "Polityka prywatności");
   const dane = page.getByTestId("tabela-danych");
@@ -251,14 +274,14 @@ test("kino: 404 w scenie i stany braku danych", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Nie ma takiej strony");
   await zapiszTekst(page, "kino-404");
   await scenariusz("braki");
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await expect(page.getByTestId("gran-zmian")).toContainText(
-    "Pary bez danych o zmianie 24 h (poza wykresem): 1.",
+    "Pary bez danych o zmianie (poza wykresem): 1.",
   );
   await expect(page.getByTestId("karta-kierunek")).toContainText("brak danych o zmianie: 1");
   await zapiszTekst(page, "kino-braki-przeglad");
   await scenariusz("blad");
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await expect(page.getByText("Usługa chwilowo niedostępna")).toBeVisible();
   await zapiszTekst(page, "kino-blad");
 });
@@ -286,7 +309,7 @@ test("kino: „Dlaczego?” i ocena słowami w Obserwatorium", async ({ page }) 
 test("kino: niezalogowany widzi zaproszenia; Zapytaj rynek i Konto w nawigacji sceny", async ({
   page,
 }) => {
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await naglowekKina(page)
     .getByRole("link", { name: /Zapytaj rynek/ })
     .click();
@@ -368,8 +391,9 @@ test("kino: dawne adresy /kino/* przekierowane 308, obrazy sceny pod /kino zosta
   request,
 }) => {
   const dawne: [string, string][] = [
-    ["/kino", "/"],
-    ["/kino?intro=0", "/?intro=0"],
+    // dawna Panorama to dziś Przegląd rynku (strona główna jest pod /)
+    ["/kino", "/rynek"],
+    ["/kino?intro=0", "/rynek?intro=0"],
     [`/kino/aktywa/${BTC}?interwal=4h`, `/aktywa/${BTC}?interwal=4h`],
     ["/kino/laboratorium", "/laboratorium"],
     ["/kino/metody", "/metody"],
@@ -399,7 +423,7 @@ test("kino: czas danych w strefie przeglądarki (Polska), jedno odświeżenie", 
     const h = r.headers();
     if (h.rsc === "1" && !h["next-router-prefetch"]) odswiezenia.push(r.url());
   });
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await expect(page.getByTestId("czas-danych")).toHaveText(
     /^Dane do \d{2}\.\d{2}\.\d{4}, \d{2}:00 CET$/,
   );
@@ -446,11 +470,11 @@ test("kino: pierwsza wizyta na stronie 404 przeładowuje ją raz i zapisuje stre
 
 test("kino: podmienione ciasteczko strefy nie psuje strony (serwer: UTC)", async ({ request }) => {
   for (const zla of ["Mars/Olympus", "%3Cscript%3E", "x".repeat(100)]) {
-    const odp = await request.get("/?intro=0", { headers: { cookie: `strefa=${zla}` } });
+    const odp = await request.get("/rynek", { headers: { cookie: `strefa=${zla}` } });
     expect(odp.status(), zla).toBe(200);
-    // nagłówek sceny wypełnia klient; czas danych z serwera stoi w „Stan na …” Panoramy
+    // nagłówek sceny wypełnia klient; czas danych z serwera stoi w „Dane na …” Przeglądu
     expect(await odp.text(), zla).toMatch(
-      /\d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC \(koniec ostatniej pełnej świecy/,
+      /\d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC \(ostatnia pełna godzina/,
     );
   }
 });

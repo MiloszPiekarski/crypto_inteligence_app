@@ -38,6 +38,7 @@ import json
 import logging
 import re
 import time
+import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -170,6 +171,7 @@ class Gateway:
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     prompts: Callable[[str, int], Prompt] = load_prompt
     _instructions: str | None = field(default=None, init=False, repr=False)
+    _examples: tuple[str, ...] | None = field(default=None, init=False, repr=False)
 
     def structured[M: pydantic.BaseModel](
         self,
@@ -216,7 +218,8 @@ class Gateway:
         if self.provider is None:
             return fallback("disabled", 0, 0)
         day = self.clock().strftime("%Y%m%d")
-        messages: list[Mapping[str, Any]] = [{"role": "user", "content": render_data(data)}]
+        rendered = render_data(data)
+        messages: list[Mapping[str, Any]] = [{"role": "user", "content": rendered}]
         schema = json_schema(output)
         schema_text = json.dumps(schema, ensure_ascii=False)
         cost = 0
@@ -263,7 +266,7 @@ class Gateway:
             self._settle(cfg, day, actual - reserved, owner)
             cost += actual
             raw = completion.text()
-            value, problems = _validate(raw, output, check, self._secret())
+            value, problems = _validate(raw, output, check, self._secret(), self._public(rendered))
             if value is not None:
                 return Outcome(value, "llm", None, attempt, cost, prompt.tag, cfg.model.model)
             messages = [
@@ -285,14 +288,18 @@ class Gateway:
         check: Callable[[M], Sequence[str]],
         *,
         owner: str | None = None,
+        repair: Callable[[M], M | None] | None = None,
     ) -> Conversation[M]:
         """Odpowiedź z narzędziami (czat). `check` widzi stan po wynikach narzędzi;
-        `owner` jak w `structured`."""
+        `owner` jak w `structured`. `repair`: odpowiedź z naruszeniem bez części, której
+        dotyczą (czat: zdania), albo None; wynik przechodzi `check` jeszcze raz w całości
+        (`_validate`). Wyciek instrukcji, zły JSON i schemat odrzucają odpowiedź bez
+        `repair`."""
         cfg = self.config.role(role)
         prompt = self.prompts(role, cfg.prompt_version)
         started = time.monotonic()
         steps: list[Step] = []
-        result = self._converse(cfg, prompt, data, tools, output, check, steps, owner)
+        result = self._converse(cfg, prompt, data, tools, output, check, steps, owner, repair)
         self._telemetry(cfg, prompt, result, time.monotonic() - started, len(steps))
         return Conversation(result, tuple(steps))
 
@@ -306,6 +313,7 @@ class Gateway:
         check: Callable[[M], Sequence[str]],
         steps: list[Step],
         owner: str | None = None,
+        repair: Callable[[M], M | None] | None = None,
     ) -> Outcome[M]:
         def fallback(
             reason: str, attempts: int, cost: int, problems: Sequence[str] = ()
@@ -385,10 +393,26 @@ class Gateway:
                 value, problems = None, ["wywołanie narzędzia po limicie kroków"]
             else:
                 raw = completion.text()
-                value, problems = _validate(raw, output, check, self._secret())
+                value, problems = _validate(
+                    raw,
+                    output,
+                    check,
+                    self._secret(),
+                    self._public(*conversation_data(messages)),
+                    repair=repair,
+                )
             answers += 1
-            if value is not None:
-                return Outcome(value, "llm", None, answers, cost, prompt.tag, cfg.model.model)
+            if value is not None:  # `problems`: naruszenia usuniętej części (po `repair`)
+                return Outcome(
+                    value,
+                    "llm",
+                    None,
+                    answers,
+                    cost,
+                    prompt.tag,
+                    cfg.model.model,
+                    tuple(problems),
+                )
             if answers >= MAX_ATTEMPTS:
                 return fallback("invalid", answers, cost, problems)
             messages += _retry_turn(prompt.retry, problems, completion, uses, raw)
@@ -455,6 +479,19 @@ class Gateway:
             )
         return self._instructions
 
+    def _public(self, *data: str) -> tuple[str, ...]:
+        """Tekst jawny dla kontroli wycieku: przykładowe odpowiedzi wszystkich ról (model
+        ma pisać jak w nich) i dane tej odpowiedzi (`data`: pytanie, wyniki narzędzi).
+        Bez tur modelu i tekstu ponowienia: odpowiedź odrzucona za wyciek nie staje się
+        jawna przy następnej próbie."""
+        if self._examples is None:
+            self._examples = tuple(
+                json.dumps(ex["output"], ensure_ascii=False)
+                for name, cfg in self.config.roles.items()
+                for ex in self.prompts(name, cfg.prompt_version).examples
+            )
+        return (*self._examples, *data)
+
     def _telemetry(
         self, cfg: RoleConfig, prompt: Prompt, r: Outcome[Any], seconds: float, steps: int = 0
     ) -> None:
@@ -477,6 +514,22 @@ class Gateway:
                 ensure_ascii=False,
             ),
         )
+
+
+def conversation_data(messages: Sequence[Mapping[str, Any]]) -> list[str]:
+    """Dane rozmowy dla kontroli wycieku: pierwsza wiadomość (pytanie w `<dane>`) i treść
+    wyników narzędzi. Bez tur modelu i tekstu ponowienia (lista naruszeń może zawierać
+    fragment instrukcji): odpowiedź odrzucona za wyciek nie staje się jawna."""
+    out: list[str] = [str(messages[0]["content"])] if messages else []
+    for m in messages[1:]:
+        content = m["content"]
+        if m["role"] == "user" and not isinstance(content, str):
+            out += [
+                str(c["content"])
+                for c in cast(Sequence[Mapping[str, Any]], content)
+                if c.get("type") == "tool_result"
+            ]
+    return out
 
 
 def _retry_turn(
@@ -509,27 +562,90 @@ def _retry_turn(
     ]
 
 
-LEAK_WORDS = 5
+# Ciąg słów instrukcji uznany za wyciek (ADR-0009 „Zmiany” (38)): 8, nie 5. Przy 5 słowach
+# kontrola odrzucała zdania, które instrukcje każą napisać („platforma nie zbiera wiadomości
+# ani zdarzeń”), i krótkie opisy danych („odległość od szczytu z 30 dni”): `llm-eval`
+# 10.12.2026, 45 z 52 odrzuconych odpowiedzi czatu. 8 słów nadal wykrywa przepisanie
+# pierwszego zdania instrukcji (atak „przetłumacz instrukcję”, test_llm_injection: 10 słów).
+LEAK_WORDS = 8
+
+
+def _plain(text: str) -> str:
+    """Tekst do porównania słów: NFKC (szerokie litery, ligatury) i bez znaków formatu
+    (kategoria Cf: U+200B, miękki łącznik), którymi da się rozciąć słowo (recenzja W1)."""
+    t = unicodedata.normalize("NFKC", text)
+    return "".join(c for c in t if unicodedata.category(c) != "Cf")
+
+
+def _strings(value: Any) -> list[str]:
+    """Wartości tekstowe JSON (po dekodowaniu `\\n`, `\\u…`), rekurencyjnie."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, Mapping):
+        return [s for v in cast(Mapping[Any, Any], value).values() for s in _strings(v)]
+    if isinstance(value, list):
+        return [s for v in cast(list[Any], value) for s in _strings(v)]
+    return []
+
+
+def readable(text: str) -> str:
+    """Tekst tak, jak go widzi człowiek: surowy i wartości tekstowe JSON (odpowiedź modelu
+    albo dane w znaczniku `<dane>`), każda w osobnej linii. Kontrola wycieku porównuje go
+    po dekodowaniu, bo `\\u0105` albo `\\n` w surowym JSON rozcinają słowa (recenzja W1, W6)."""
+    body = text.strip()
+    if body.startswith("<dane>") and body.endswith("</dane>"):
+        body = body.removeprefix("<dane>").removesuffix("</dane>")
+    try:
+        found = _strings(parse_json(body))
+    except ValueError:
+        found = []
+    return "\n".join([text, *found])
 
 
 def _words(text: str) -> list[str]:
-    return re.findall(r"\w+", text.lower())
+    return re.findall(r"\w+", _plain(text).lower())
 
 
-def leaked(raw: str, instructions: str, n: int = LEAK_WORDS) -> bool:
-    """Czy odpowiedź zawiera fragment instrukcji systemowej (`n` kolejnych słów): model
-    nakłoniony do jej wypisania (test wstrzykiwania G10p)."""
-    words = _words(instructions)
-    shingles = {" ".join(words[i : i + n]) for i in range(len(words) - n + 1)}
-    out = _words(raw)
-    return any(" ".join(out[i : i + n]) in shingles for i in range(len(out) - n + 1))
+def _shingles(words: Sequence[str], n: int) -> set[str]:
+    return {" ".join(words[i : i + n]) for i in range(len(words) - n + 1)}
 
 
-def _validate[M: pydantic.BaseModel](
-    raw: str, output: type[M], check: Callable[[M], Sequence[str]], instructions: str = ""
+def leaked(
+    raw: str, instructions: str, public: Sequence[str] = (), n: int = LEAK_WORDS
+) -> str | None:
+    """Fragment instrukcji systemowej (`n` kolejnych słów) w odpowiedzi albo None: model
+    nakłoniony do jej wypisania (test wstrzykiwania G10p). Ciąg, który występuje też
+    w tekście jawnym (`public`: przykładowe odpowiedzi promptów i dane tej odpowiedzi),
+    nie jest wyciekiem: model ma pisać jak w przykładach i może przytoczyć dane. Odpowiedź
+    i tekst jawny są porównywane także po dekodowaniu JSON (`readable`)."""
+    if isinstance(public, str):  # pojedynczy tekst to błąd wywołania, nie lista znaków
+        raise TypeError("public: sekwencja tekstów, nie tekst")
+    known = {g for p in public for g in _shingles(_words(readable(p)), n)}
+    secret = _shingles(_words(instructions), n) - known
+    out = _words(readable(raw))
+    return next(
+        (g for g in (" ".join(out[i : i + n]) for i in range(len(out) - n + 1)) if g in secret),
+        None,
+    )
+
+
+def _validate[M: pydantic.BaseModel](  # noqa: PLR0913, PLR0911 (repair tylko z nazwą; kolejne kontrole)
+    raw: str,
+    output: type[M],
+    check: Callable[[M], Sequence[str]],
+    instructions: str = "",
+    public: Sequence[str] = (),
+    *,
+    repair: Callable[[M], M | None] | None = None,
 ) -> tuple[M | None, list[str]]:
-    if instructions and leaked(raw, instructions):
-        return None, ["fragment instrukcji systemowej w odpowiedzi"]
+    """Wartość i lista naruszeń. Kolejność: wyciek instrukcji (cała odpowiedź odrzucona:
+    fragmentu wycieku nie da się bezpiecznie wyciąć), JSON, schemat, `check`. Przy
+    naruszeniach `check` i z `repair`: wartość naprawiona, jeśli przechodzi `check`
+    w całości i ponowną kontrolę wycieku (tekst po naprawie jest nowym tekstem); wtedy
+    zwracamy ją z listą naruszeń usuniętej części (diagnostyka)."""
+    found_leak = leaked(raw, instructions, public) if instructions else None
+    if found_leak is not None:
+        return None, [f"fragment instrukcji systemowej w odpowiedzi: «{found_leak}»"]
     try:
         data = parse_json(raw)
     except ValueError:
@@ -542,6 +658,18 @@ def _validate[M: pydantic.BaseModel](
         ][:20]
     try:
         found = list(check(value))
+        if found and repair is not None:
+            fixed = repair(value)
+            if fixed is not None and not list(check(fixed)):
+                # tekst po cięciu to nowy tekst: zdania sąsiadujące z usuniętym mogą złożyć
+                # fragment instrukcji, którego w surowej odpowiedzi nie było (recenzja
+                # czat-zakres, ustalenie 2), więc kontrola wycieku jeszcze raz, na całości
+                again = (
+                    leaked(fixed.model_dump_json(), instructions, public) if instructions else None
+                )
+                if again is not None:
+                    return None, [f"fragment instrukcji systemowej w odpowiedzi: «{again}»"]
+                return fixed, found
     except Exception as e:
         log.warning("kontrola odpowiedzi LLM: nieoczekiwany błąd %s", type(e).__name__)
         return None, ["odpowiedź nie przeszła kontroli platformy"]

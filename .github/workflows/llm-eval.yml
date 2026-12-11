@@ -3,9 +3,12 @@
 # klucza przez właściciela (sekret środowiska `staging`: ANTHROPIC_API_KEY; runbook
 # docs/runbooks/logowanie-i-ai-staging.md, krok 6). Te same zbiory wzorcowe co w CI (≥ 200 ocen do narracji;
 # czat i generator dochodzą w PR D i E), prawdziwy model zamiast atrapy:
-# services/platform/tests/llm/real_eval.py. Limit kosztu przebiegu 1 USD (wszystkie role
+# services/platform/tests/llm/real_eval.py. Limit kosztu przebiegu 1,5 USD (wszystkie role
 # razem, oddzielnie od budżetów dziennych produkcji); szacunek dla Narratora i Adwokata ok.
 # 0,2 USD (Haiku 5.5, ok. 2,4 tys. tokenów wejścia i 0,4 tys. wyjścia na wywołanie).
+# Od 10.12.2026 (ADR-0009, „Zmiany” 40): limit przebiegu 1,5 USD, bo doszło 60 prawdziwych
+# pytań `chat_v2` i prompt czatu v5 jest dłuższy; zbiory bez zmniejszania (220 ocen, 133
+# pytania czatu).
 # Kod ≠ 0, gdy opublikowany tekst ma naruszenie walidatora, koszt przekroczył limit, model
 # napisał < 50% tekstów roli albo brakuje części ewaluacji, więc zielony przebieg = raport
 # gotowy (gates/G10p.yaml, blok evidence). Tylko ręcznie, bez wejść, kod z main (środowisko
@@ -43,7 +46,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           uv run --no-sync python services/platform/tests/llm/real_eval.py \
-            --cap-usd 1 --n 220 --out "$RUNNER_TEMP/llm-eval.json" \
+            --cap-usd 1.5 --n 220 --out "$RUNNER_TEMP/llm-eval.json" \
             --summary "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

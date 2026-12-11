@@ -68,7 +68,7 @@ body:has(> main .kino) > main.ramka.widok {
     radial-gradient(120% 80% at 50% 70%, #1a2436 0%, #0a0f19 45%, #04060b 100%);
 }
 .kino-tlo--panorama {
-  /* szczyt grani pod nagłówkiem: kadr zsunięty o 0,2 wysokości warstwy (przesuniecie
+  /* strona główna i Przegląd rynku: ten sam kadr grani; szczyt grani pod nagłówkiem: kadr zsunięty o 0,2 wysokości warstwy (przesuniecie
      w PLYTY_PANORAMY); góra kadru jest czarna (0, 0, 0), więc odsłonięty pas jest bez szwu */
   background-color: #000;
   background-image: url("/kino/panorama.webp");
@@ -112,9 +112,9 @@ body:has(> main .kino) > main.ramka.widok {
     background-image: url("/kino/intro-pion.webp"), linear-gradient(#0a0f19, #04060b);
   }
   .kino-tlo--panorama {
-    /* przesuniecie: 0.08 w PLYTY_PANORAMY (0,08 · 108vh) */
+    /* przesuniecie: 0.2 w PLYTY_PANORAMY (0,2 · 108vh): szczyt z kozą pod nagłówkiem */
     background-image: url("/kino/panorama-pion.webp");
-    background-position: center top 8.64vh;
+    background-position: center top 21.6vh;
   }
   .kino-tlo--obserwatorium {
     background-image: url("/kino/obserwatorium-pion.webp"), linear-gradient(#0f1727, #05080e);
@@ -136,6 +136,48 @@ body:has(> main .kino) > main.ramka.widok {
   pointer-events: none;
 }
 
+/* Falowanie grzbietu (lib/kino/fala.ts): płótno pod przyciemnieniem i mgłą kadru (::before,
+   ::after); widoczne dopiero z wczytanym obrazem, do tego czasu tło CSS */
+.kino-fala {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  visibility: hidden;
+}
+/* Koza z logo na szczycie grani (decyzja właściciela 10.12.2026): dół znaku na szczycie,
+   rozmiar `--koza` (wysokość znaku) liczy scena; złota poświata konturu i połysk, którego
+   położenie (`--koza-blysk`) przesuwa scena w rytm czasu sceny (stoi przy ograniczonym ruchu) */
+.kino-koza {
+  position: absolute;
+  left: var(--stacja-x, 50%);
+  top: calc(var(--stacja-y, 33vh) - 4px);
+  width: calc(var(--koza, 80px) * 512 / 263);
+  aspect-ratio: 512 / 341;
+  transform: translate(-49.02%, -86.8%);
+}
+.kino-koza img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 0 3px rgba(255, 214, 120, 0.75))
+    drop-shadow(0 0 14px rgba(214, 160, 60, 0.45));
+}
+.kino-koza__blysk {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    rgba(255, 244, 214, 0) 42%,
+    rgba(255, 244, 214, 0.7) 50%,
+    rgba(255, 244, 214, 0) 58%
+  );
+  background-size: 260% 100%;
+  background-position: var(--koza-blysk, 130%) 0;
+  mask: url("/logo.png") center / 100% 100% no-repeat;
+  mix-blend-mode: screen;
+}
 /* Etykiety strumieni danych na Panoramie (pozycje jak w uklad.ts: strumienie) */
 .kino-etykiety {
   position: fixed;
@@ -167,7 +209,8 @@ body:has(> main .kino) > main.ramka.widok {
 .kino-etykieta--stacja {
   left: var(--stacja-x, 50%);
   top: var(--stacja-y, 33vh);
-  transform: translate(-50%, -190%);
+  /* pod szczytem: nad nim stoi koza z logo */
+  transform: translate(-50%, 70%);
   text-transform: none;
   letter-spacing: 0.02em;
 }
@@ -214,12 +257,6 @@ body:has(> main .kino) > main.ramka.widok {
 .kino-nawigacja a:hover {
   background: rgba(214, 226, 255, 0.06);
 }
-.kino-nawigacja__miejsce {
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--kino-tekst-2);
-}
 .kino-nawigacja__zakladka {
   font-size: 15px;
   font-weight: 500;
@@ -227,9 +264,6 @@ body:has(> main .kino) > main.ramka.widok {
 .kino-nawigacja a[aria-current="page"] {
   border-color: var(--kino-krawedz-mocna);
   background: rgba(214, 226, 255, 0.08);
-}
-.kino-nawigacja a[aria-current="page"] .kino-nawigacja__miejsce {
-  color: var(--kino-zloto);
 }
 .kino-szukaj {
   /* nad przyciskami nagłówka, które na telefonie leżą pod listą podpowiedzi */
@@ -457,6 +491,13 @@ body:has(> main .kino) > .baner-porady {
 .kino-tytul--scena {
   padding-top: clamp(96px, 36vh, 360px);
 }
+/* telefon w pionie: tytuł tuż pod granią; `--tytul-odstep` liczy scena (Scena.tsx,
+   odstepPodGrania) z tych samych punktów kadru co etykiety OKX i Bybit */
+@media (max-aspect-ratio: 4 / 5) {
+  .kino-tytul--scena {
+    padding-top: var(--tytul-odstep, clamp(96px, 36vh, 360px));
+  }
+}
 .kino-kicker {
   font-size: 12px;
   letter-spacing: 0.2em;
@@ -588,10 +629,12 @@ body:has(> main .kino) > .baner-porady {
   display: grid;
   gap: 12px;
 }
+/* Stożek na całą szerokość kolumny, wysokość z okna (poprawki interfejsu 10.12.2026, pkt 4);
+   układ SVG w pikselach (StozekKino mierzy obszar), więc napisy mają stały rozmiar */
 .kino-stozek {
   position: relative;
   width: 100%;
-  aspect-ratio: 1000 / 520;
+  height: clamp(320px, 55vh, 720px);
 }
 .kino-stozek__svg {
   position: absolute;
@@ -883,16 +926,14 @@ body:has(> main .kino) > .baner-porady {
 .stacja__skala span:nth-child(3) {
   justify-self: end;
 }
+/* wykresy Trafności modeli jeden pod drugim, każdy na całą szerokość (pkt 4 poprawek) */
 .kino-metody-wykresy {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   align-items: start;
 }
 @media (max-width: 1100px) {
-  .kino-metody-wykresy {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .stacja__tor,
   .stacja__skala {
     grid-template-columns: 140px minmax(0, 1fr) 170px;
@@ -1084,18 +1125,9 @@ body:has(> main .kino) > .baner-porady {
   .kino-etykieta--stacja {
     display: none;
   }
-  .kino-stozek__podpis {
-    font-size: 22px;
-  }
-  /* oś zgodności agentów ma podpisy w stałych odstępach: na telefonie przewijana w poziomie */
-  .kino .lina {
-    overflow-x: auto;
-  }
-  .kino .lina__tor {
-    min-width: 640px;
-  }
-  .kino-stozek__os {
-    font-size: 20px;
+  /* zgodność agentów: legenda pod osią (podpisy są w legendzie, oś się nie przewija) */
+  .kino .lina__uklad {
+    grid-template-columns: 1fr;
   }
   .kino-relief__stol {
     aspect-ratio: 1000 / 620;
@@ -1114,6 +1146,7 @@ body:has(> main .kino) > .baner-porady {
 }
 
 /* Tło zakładki przed uruchomieniem skryptu (znacznik z MiejsceSceny); potem prowadzi scena */
+.kino:has([data-kino-miejsce="start"]) .kino-tlo--panorama,
 .kino:has([data-kino-miejsce="panorama"]) .kino-tlo--panorama,
 .kino:has([data-kino-miejsce="obserwatorium"]) .kino-tlo--obserwatorium,
 .kino:has([data-kino-miejsce="laboratorium"]) .kino-tlo--laboratorium,
@@ -1362,6 +1395,7 @@ body:has(> main .kino) > .baner-porady {
 
 /* zejście do danych: fotografia grani gaśnie przy przewijaniu (zmienna z Scena.tsx) */
 .kino-tlo--panorama::before {
+  z-index: 1;
   content: "";
   position: absolute;
   inset: 0;
@@ -1371,6 +1405,7 @@ body:has(> main .kino) > .baner-porady {
 /* ── Pogoda w Panoramie = reżim BTC (znacznik `data-kino-pogoda` ze strony; legenda w panelu
    „Jak czytać scenę”). Tylko światło i mgła tła, bez nowych obiektów. ── */
 .kino-tlo--panorama::after {
+  z-index: 1;
   content: "";
   position: absolute;
   inset: 0;
@@ -1401,4 +1436,146 @@ body:has(> main .kino) > .baner-porady {
 }
 .kino:has([data-kino-pogoda="crisis"]) .kino-tlo--panorama {
   filter: brightness(0.58) saturate(0.6);
+}
+
+/* ── Strona aktywa: „Co może się stać w ciągu 24 h” (poprawki interfejsu 10.12.2026, pkt 5):
+   kafle z liczbą i zdaniem; kolory tylko ze zmiennych sceny i klas kierunku ── */
+.kino-perspektywa {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+  margin: 0;
+}
+.kino-perspektywa > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--kino-krawedz);
+  border-radius: 12px;
+}
+.kino-perspektywa dt {
+  font-size: 13px;
+  color: var(--kino-tekst-2);
+}
+.kino-perspektywa dd {
+  margin: 0;
+  font-size: 17px;
+}
+.kino-perspektywa dd.drugorzedny {
+  font-size: 13px;
+}
+.szczegoly-zaawansowane > summary {
+  cursor: pointer;
+  color: var(--kino-tekst-2);
+}
+.kino-trzy {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+/* legenda ryzyka pod tytułem wykresu zmian (te same podkreślenia co symbole par) */
+.kgran__legenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--kino-tekst-2);
+}
+.kgran__probka {
+  font-weight: 600;
+  color: var(--kino-tekst);
+  text-underline-offset: 4px;
+}
+.kgran__probka--podwyzszone,
+.kgran__probka--wysokie {
+  text-decoration-line: underline;
+  text-decoration-color: rgba(214, 226, 255, 0.7);
+}
+.kgran__probka--podwyzszone {
+  text-decoration-style: dashed;
+}
+.kgran__probka--wysokie {
+  text-decoration-style: double;
+}
+
+/* ── Strona główna (poprawki interfejsu 10.12.2026, pkt 1; spojnosc.md „Strona główna”):
+   hero, pasek danych na żywo, kroki, karty funkcji, pytania. Tylko zmienne sceny. ── */
+.kino-start__przyciski {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+}
+.kino-start__dane {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px 24px;
+}
+.kino-start__dana dt {
+  font-size: 13px;
+  color: var(--kino-tekst-2);
+}
+.kino-start__dana dd {
+  font-size: 17px;
+}
+.kino-start__kroki {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 18px 24px;
+}
+.kino-start__krok {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.kino-start__krok h3 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.kino-start__ikona {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--kino-krawedz-mocna);
+  color: var(--kino-zloto);
+  font-size: 18px;
+}
+.kino-start__karty {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+.kino-start__karta {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  color: var(--kino-tekst);
+  text-decoration: none;
+}
+.kino-start__karta:hover,
+.kino-start__karta:focus-visible {
+  border-color: var(--kino-krawedz-mocna);
+}
+.kino-start__faq summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 6px 0;
+}
+.kino-start__faq p {
+  color: var(--kino-tekst-2);
+  padding: 0 0 8px;
+  max-width: 760px;
+}
+.kino-start__stopka {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  font-size: 14px;
 }

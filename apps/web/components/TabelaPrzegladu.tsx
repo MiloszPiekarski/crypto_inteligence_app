@@ -82,7 +82,7 @@ const KOLUMNY: {
     podpowiedz: OPIS_WERDYKTU,
   },
   { id: "ryzyko", nazwa: "Ryzyko", liczba: false },
-  { id: "rezim", nazwa: "Reżim", liczba: false },
+  { id: "rezim", nazwa: "Stan rynku", liczba: false },
   { id: "dane", nazwa: "Dane", liczba: false },
 ];
 

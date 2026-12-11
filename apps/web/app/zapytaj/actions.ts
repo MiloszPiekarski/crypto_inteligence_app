@@ -41,7 +41,7 @@ export async function zapytaj(poprzedni: StanCzatu, dane: FormData): Promise<Sta
   if (pytanie === "" || pytanie.length > MAKS_PYTANIA) {
     const tekst =
       pytanie === ""
-        ? "Pole pytania jest puste (przykład: „Jak wygląda ocena BTC?”)."
+        ? "Pole pytania jest puste (przykład: „Czemu BTC ostatnio spadł?”)."
         : `Pytanie może mieć najwyżej ${MAKS_PYTANIA} znaków.`;
     return { historia, blad: { rodzaj: "pytanie", tekst } };
   }

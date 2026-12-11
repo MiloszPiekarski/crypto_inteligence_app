@@ -32,7 +32,7 @@ function bledyKonsoli(page: Page): string[] {
 
 test("bez WebGL: Panorama, aktywo ze stożkiem ECharts, Laboratorium i Metody", async ({ page }) => {
   const bledy = bledyKonsoli(page);
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   await expect(page.locator(".kino")).toHaveAttribute("data-webgl", "0");
   // grań: słupy rysuje CSS (z WebGL rysują je cząstki, a słup CSS jest ukryty)
   const slup = page.locator("[data-kino-gran] .kgran__slup").first();
@@ -58,9 +58,9 @@ test("bez WebGL: Panorama, aktywo ze stożkiem ECharts, Laboratorium i Metody", 
 
   // Metody: stacja kalibracji z przyrządem CSS
   await naglowekKina(page)
-    .getByRole("link", { name: /Metody i wiarygodność/ })
+    .getByRole("link", { name: /Trafność modeli/ })
     .click();
-  await naMiejscu(page, /\/metody$/, "Metody i wiarygodność");
+  await naMiejscu(page, /\/metody$/, "Trafność modeli");
   await expect(page.locator(".stacja__pas").first()).toBeVisible();
 
   // kontrola ma sens tylko, gdy scena naprawdę nie dostała WebGL

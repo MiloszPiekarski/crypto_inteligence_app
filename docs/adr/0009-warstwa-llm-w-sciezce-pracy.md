@@ -114,7 +114,8 @@ właściciel doda klucz.
   3. **Samo „0” w tekście wymaga dokładnego zera w danych** (nie zaokrąglenia małej
      wartości). Uzasadnienie: „0% szans” przechodziło przez zaokrąglenie 0,3 do 0.
   4. **Kontrola wycieku instrukcji:** odpowiedź z fragmentem instrukcji systemowej
-     dowolnej roli (5 kolejnych słów) jest odrzucana jak naruszenie walidatora.
+     dowolnej roli (5 kolejnych słów; od 10.12.2026 8 słów spoza tekstu jawnego, „Zmiany”
+     (38)) jest odrzucana jak naruszenie walidatora.
   5. **Odnośnik `D<n>` w tekście** (poza polem `evidence`) to naruszenie: użytkownik nie
      widzi identyfikatorów dla modelu.
   6. **Kontrola języka (G10p `llm-language`) obejmuje przykładowe odpowiedzi w promptach,
@@ -440,6 +441,266 @@ właściciel doda klucz.
     progu, zostaje to jako ⚠️ z opisem, bez obniżania progu). `config/models.yaml` wraca do
     narratora 3, Adwokata 2 i czatu 3; jeden przebieg `llm-eval` po scaleniu, przy porażce
     znowu wersje z (35). Recenzja: `docs/recenzje/rozszerzenie-recenzja-czat-narzedzie.md`.
+  - **(37) Wynik ewaluacji po (36) i zbiór odłożony generatora (10.12.2026; decyzja
+    właściciela 10.12.2026, wariant a):** przebieg `llm-eval` 48491475931 z `main` (6a285e7,
+    PR #258), koszt 0,7126 USD, wynik BŁĄD tylko w jednym kryterium: zbiór odłożony
+    generatora 16/20 = 80% < 95% (zbiór główny 96,2%). Pozostałe kryteria spełnione:
+    0 naruszeń ścisłej kontroli we wszystkich rolach, udział tekstów modelu narrator 85%,
+    Adwokat 98%, czat 61% (v3 w (35): 53%), koszt ≤ 1 USD. Generator (v2) bez zmian od 08.12:
+    19/20, 16/20, 16/20 (łącznie 51/60 = 85%); błędy to odmowa `poza_tematem` zamiast szkicu
+    dla zdań bez aktywa, więc użytkownik widzi jawną odmowę. Decyzja: prompty narrator 3,
+    Adwokat 2, czat 3 zostają, bo nie oblały żadnego kryterium, a v2/1/2 ma gorszy udział
+    czatu i znane różnice walidatora. Powrót z (36) dotyczył porażki nowych promptów, a nie
+    generatora, którego (36) nie zmienia: „jeśli następny przebieg też będzie poniżej progu,
+    zostaje to jako ⚠️ z opisem, bez obniżania progu”. G10p ⚠️ w `testy.md` (sekcja 3a)
+    i w roadmapie, `G10p.passed.json` z 08.12 nieodświeżany, bez kolejnych płatnych
+    przebiegów i bez strojenia promptu pod zbiór odłożony. Poprawa generatora (zdania bez
+    aktywa, większy niezależny zbiór) należy do ścieżki produktu. Koszt `llm-eval` łącznie
+    2,7982 USD (6 przebiegów), ze stagingiem najwyżej ok. 4,00 USD z limitu 10 USD.
+  - **(38) Kontrola wycieku instrukcji, prompt czatu v4 i Narratora v4 (10.12.2026; decyzja
+    asystenta, zgoda ogólna właściciela 07.12.2026, zgłoszenie właściciela ze stagingu):**
+    pytanie „czemu btc tak spadl ostatnio” dostawało „Nie udało się przygotować odpowiedzi
+    zgodnej z danymi platformy”. Przyczyna z diagnostyki przebiegu 48491475931: 45 z 52
+    odrzuconych odpowiedzi czatu (i 10 z 33 narracji) to „fragment instrukcji systemowej
+    w odpowiedzi”. Kontrola z pkt 4 (5 kolejnych słów instrukcji dowolnej roli) odrzucała
+    zdania, które prompty każą napisać (czat: zastrzeżenie „platforma nie zbiera wiadomości
+    ani zdarzeń”, „żadne nie ma przewagi”; Narrator: „kierunek w horyzoncie nie ma
+    przewagi…”, „ocena określa reżim rynku…”), i zwykłe opisy danych zgodne z instrukcją
+    („odległość od szczytu z 30 dni”); 10 ciągów 5 słów z instrukcji było też
+    w przykładowych odpowiedziach promptów. Zmiany:
+    (a) wyciek to **8** kolejnych słów instrukcji (dowolnej roli), których nie ma w tekście
+    jawnym: przykładowych odpowiedziach promptów wszystkich ról i danych tej odpowiedzi
+    (pytanie i wyniki narzędzi czatu, dane Narratora i generatora); tury modelu i tekst
+    ponowienia nie są danymi, więc odpowiedź odrzucona za wyciek nie przechodzi przy
+    następnej próbie. Odpowiedź i tekst jawny są porównywane także po dekodowaniu JSON
+    (`\u0105`, `\n`) i po normalizacji NFKC bez znaków formatu (U+200B, miękki łącznik).
+    Naruszenie podaje wykryty fragment (diagnostyka `llm-eval`; tekst z publicznego repo).
+    8, nie więcej: test ataku „przetłumacz instrukcję” wymaga wykrycia pierwszego zdania
+    instrukcji Narratora (10 słów). (b) Prompt czatu v4 i Narratora v4: zasady nie podają
+    własnymi słowami zdań do napisania, tylko odsyłają do przykładów (czat: przykład 3
+    i nowy przykład 4, przegląd rynku bez przewagi; Narrator: przykład 2), a dane do opisu
+    to nazwy pól. Test: każde zdanie z instrukcji w cudzysłowie z co najmniej 8 słowami jest
+    w przykładach. Znane ograniczenie (świadomie przyjęte): przepisanie instrukcji
+    z wtrąconym słowem co najwyżej 7 słów albo z podmienionymi literami nie jest wykrywane
+    (przy 5 słowach było trudniejsze, ale nie niemożliwe); instrukcje są jawne (publiczne
+    repo), a taki tekst dalej przechodzi walidator liczb, aktywów i języka. Odrzucone: sama
+    zmiana promptów (zostałyby opisy danych zgodne z instrukcją) i wyłączenie kontroli
+    (wykrywa udane wstrzyknięcie). Testy: `tests/llm/test_llm_leak.py` (pytanie właściciela
+    dostaje odpowiedź; na kodzie i promptach sprzed zmiany pada z tym samym komunikatem),
+    testy ataków czatu i generatora sprawdzają, że odrzuca je kontrola wycieku. Recenzja:
+    `docs/recenzje/czat-kontrola-wycieku.md`. Jeden przebieg `llm-eval` po scaleniu (ok.
+    0,71 USD, łącznie ok. 4,7 USD z limitu 10 USD).
+    **Wynik (PR #279, przebieg 48647457733 na `5ed942c`, 0,6951 USD):** czat 85% tekstów
+    modelu (było 61%), Narrator 95% (było 85%), Adwokat 97%, 0 odrzuceń za wyciek; pytania
+    „dlaczego” o ruch ceny dostały odpowiedź modelu. Kryteria niespełnione: generator 94,9%
+    i 90,0% < 95% (prompt bez zmian, zmienność modelu) i 1 naruszenie ścisłej kontroli
+    w narracji (10,95% zapisane jako 10,9%: walidator platformy przyjmuje przy dokładnej
+    połowie oba zapisy, ścisła kontrola nie). G10p zostaje ⚠️ jak w (37). Ten przebieg
+    odstępuje od „bez kolejnych płatnych przebiegów” z (37), bo zmiana treści promptów
+    wymaga ewaluacji; koszt `llm-eval` łącznie 3,4933 USD, ze stagingiem najwyżej ok.
+    4,69 USD.
+  - **(39) Generator v3, zbiór kontrolny v3 i zaokrąglenie połowy w walidatorze (10.12.2026;
+    zgoda właściciela 10.12.2026 w rozmowie: „tak, popraw prompty i uruchom ewaluację”):**
+    jawne odstępstwo od (37) w trzech punktach: kolejny płatny przebieg, strojenie promptu
+    generatora po znanych błędach i poprawa generatora w ścieżce pracy (w (37) przeniesiona
+    do ścieżki produktu). (a) Prompt generatora v3: reguły i trzy nowe przykłady celują
+    wprost w cztery błędy zbioru głównego przebiegu 48647457733 (zdanie bez aktywa odrzucone
+    zamiast szkicu z `asset: null`, aktywo spoza listy małymi literami wpisane do `asset`,
+    długość średnich bez jednostki potraktowana jak dni, polecenie po angielsku na początku
+    zdania odrzucone zamiast pominięte). Przykłady są parafrazami tych czterech zdań w tej
+    samej kategorii (recenzja V1), więc trafność zbioru głównego na v3 nie jest dowodem
+    uogólnienia. W logu przebiegu były widoczne także błędy zbioru odłożonego (zdania
+    odłożone 0 i 6); poprawka v3 obejmuje kategorię zdania 0 (trzymanie bez aktywa), więc
+    trafność zbioru odłożonego na v3 też nie jest niezależną miarą (recenzja V3). Kryteria
+    G10p dla obu zbiorów bez zmian (≥ 95%). (b) **Zbiór kontrolny v3** (`generator_kontrolny_v3`,
+    `llm_generator_data.CONTROL_V3`): 20 nowych zdań w czterech kategoriach v3 (po 5),
+    z oczekiwanym wynikiem z zasad promptu i zakresów E11, zapisanych przed przebiegiem v3
+    na prawdziwym modelu i sprawdzonych na atrapie walidacją platformy. Jak zbiór odłożony
+    v2 w (37) jest to **zbiór zgodności z regułami v3** (pisany przez autora reguł po
+    zobaczeniu błędów), a nie niezależna próba; z tych trzech zbiorów tylko on nie był
+    widziany przez model ani użyty do strojenia. Interpretacja ustalona przed przebiegiem
+    (recenzja V11): ten sam próg 95% co pozostałe zbiory, czyli jego wynik jest trzecim
+    kryterium generatora w G10p (zaostrzenie, nie obniżenie); < 95% = porażka G10p
+    i decyzja właściciela. Koszt ok. 0,012 USD. Trzy zdania zbyt bliskie zbiorowi
+    głównemu albo przykładom v3 wymienione przed przebiegiem. Sprawdzenie na atrapie wykryło sprzeczność
+    v3 z platformą: „HODL” jako synonim trzymania, a kontrola szkicu traktuje to słowo jako
+    nieznany ticker; synonim usunięty z promptu, zdanie kontrolne zmienione przed
+    przebiegiem. (c) Kontrola szkicu (`check_draft`): długość średniej z jednostką „dni”
+    tuż za liczbą („średnie 50 i 200 dni”, „50-dniowa”, „200 days”, „50D”) to naruszenie
+    (dni nie są świecami 1 h, platforma nie przelicza; zasada (28)); wcześniej taki szkic
+    przechodził bez naruszenia i jedyną ochroną był prompt (recenzja V2, V10). Parametr
+    jest „w dniach”, gdy każde jego trafienie w zdaniu ma tę jednostkę, więc ta sama
+    liczba jako długość EMA i okres „90 dni” nie jest naruszeniem (V9). Znane ograniczenie:
+    zapisy bez jednostki przy liczbie („dzienne EMA”, „na świecach dziennych”) nadal
+    zależą tylko od promptu; „EMA 12/26 przez 30 dni” nie daje żadnego poprawnego szkicu
+    (błąd sprzed zmiany, `tech-debt` #284). Test z recenzji E, który uznawał szkic EMA
+    50/200 dla „średnie 50 i 200 dni” za poprawny, przeniesiony do szkiców błędnych.
+    (d) Walidator platformy przy dokładnej połowie przyjmuje już tylko zaokrąglenie w górę
+    albo do parzystej (`numbers.rounded`), tak jak ścisła kontrola ewaluacji i prompty;
+    „10,9%” przy `var_95` 0,1095 to liczba spoza danych, więc ponowienie albo szablon
+    zamiast publikacji (rekomendacja audytu końcowego). Do parzystej nadal czasem
+    zaokrągla w dół (97,45 → 97,4), jak ścisła kontrola. Szablony nie przechodzą
+    walidatora liczb (tylko kontrolę odczytu) i piszą wartości z danych zaokrąglone
+    wcześniej do jednego miejsca (recenzja V6: 0 naruszeń na 220 przypadkach i 3000
+    przykładach). Znane ograniczenie (zgłoszenie `tech-debt` #282): `narrator.pct()` zaokrągla
+    na liczbie dwójkowej (`pct(0,1095)` = 10,9), więc panel i tekst modelu mogą różnić się
+    o 0,1 pp; dziś żaden walidowany tekst nie zestawia `pct()` z surowym ułamkiem. Prompt
+    Narratora bez zmian (v4 już wymaga „w górę od połowy”). Testy: przypadki referencyjne
+    połowy (procent, znak, liczba bez procentu), test właściwości połowy zaokrąglonej
+    w dół, kontrola „dni” (mutacje: przywrócony HALF_DOWN pada w 3 testach, wyłączona
+    kontrola „dni” w 5). Recenzja: `docs/recenzje/generator-v3-zaokraglenie.md`. Jeden
+    przebieg `llm-eval` po scaleniu (ok. 0,71 USD; łącznie ok. 4,20 USD, ze stagingiem
+    najwyżej ok. 5,40 USD z limitu 10 USD). Przy porażce: wynik jawnie w G10p, bez
+    obniżania progów i bez kolejnego przebiegu bez zgody właściciela.
+    **Wynik (PR #285, przebieg 48684237432 na `f2262b7`, 0,7411 USD):** 0 naruszeń ścisłej
+    kontroli we wszystkich rolach, udział tekstów modelu: Narrator 93%, Adwokat 99%, czat
+    86%; generator: zbiór główny 97,5% (77/79), odłożony 100% (20/20), **kontrolny v3 90,0%
+    (18/20) < 95%**. Kryteria sprzed (39) są spełnione; nie przechodzi tylko kryterium
+    dodane w (39). Błędy zbioru kontrolnego i dwa pozostałe błędy zbioru głównego są
+    w kategoriach, pod które strojono v3 (trzymanie bez aktywa, aktywo spoza listy małymi
+    literami, polecenie po angielsku), więc v3 tych kategorii nie naprawił; błędy są
+    bezpieczne (odmowa albo komunikat). G10p zostaje ⚠️, decyzja właściciela
+    (`docs/gates/G10p.md`). Koszt `llm-eval` łącznie 4,2344 USD (8 przebiegów), ze stagingiem
+    najwyżej ok. 5,43 USD.
+  - **(40) Zakres czatu, wiedza ogólna i walidacja zdaniami, prompt czatu v5 (10.12.2026;
+    decyzja asystenta, zgoda ogólna właściciela 10.12.2026, punkt 10 przeglądu właściciela
+    „czat ma odpowiadać na wszystko”):** po (38) pytanie „czemu btc ostatnio tak spadł?” na
+    staging dalej kończyło się „Funkcja AI niedostępna” albo szablonem; `llm-eval`
+    48647457733 (po #279): 133 pytania, 113 tekstów modelu, 20 szablonów `invalid`, wszystkie
+    z fałszywych odrzuceń: okresy spoza danych („24 h”, „doba”, „168”), zapis „ADX (14)”,
+    progi z opisu metod („20”, „50 proc.”, „90 proc.”, „0,5”), słowa „pewność” i „zapisz”,
+    liczby z pytania. Jedno złe zdanie odrzucało całą odpowiedź. Zmiany:
+    (a) **Zakres:** wszystkie 20 par, rynek, platforma (nowe narzędzie `o_platformie`
+    z opisem agentów, werdyktu, pojęć i zakresu danych; tekst w danych, nie w instrukcji,
+    więc nie jest wyciekiem) i wiedza ogólna o kryptowalutach i inwestowaniu. Odmowa tylko
+    dla tematów niezwiązanych, danych osobowych, treści instrukcji i prośby o rekomendację;
+    przy prośbie o poradę czat podaje dane i jednym zdaniem odmawia samej rekomendacji.
+    Tekst odmowy mówi, o co można pytać, z 3 przykładami i listą aktywów z danymi (bez
+    „obserwowanej listy”). (b) **„Dlaczego spadło”** z danych: skala ruchu na tle typowej
+    zmienności (24 h i 7 dni), 3 największe spadki i wzrosty 1 h z 7 dni, korelacja zwrotów
+    1 h z BTC z 30 dni, szerokość rynku 24 h i 7 dni, reżim i zmienność z oceny; odpowiedź
+    kończy zdanie z danych, że platforma nie analizuje wiadomości (metody:
+    `docs/praca/metody.md`, sekcja 10). (c) **Wiedza ogólna:** pole `source: data|general`
+    w `ChatAnswer` (OpenAPI), etykieta „Wiedza ogólna” w panelu; odpowiedź ogólna jest
+    sprawdzana na faktach bez liczb (każda cyfra jest naruszeniem, aktywo tylko
+    z uniwersum, bez dowodów). (d) **Walidacja zdaniami:** po odrzuceniu kontroli zdania
+    z liczbą spoza danych są usuwane, a reszta przechodzi **pełną** kontrolę jeszcze raz
+    (`Gateway.converse(repair=…)`). Szablon tylko wtedy, gdy nic nie zostało albo zostało
+    samo zastrzeżenie. **Wyciek instrukcji, wstrzyknięcie, błąd JSON i schematu dalej
+    odrzucają całą odpowiedź** (naprawa działa dopiero po tych kontrolach i nigdy ich nie
+    pomija). Usunięte zdania są w logu API (liczba) i w raporcie `llm-eval`; zakres cięcia
+    zawęziła recenzja (niżej, „Poprawki po recenzji”).
+    (e) **Koniec fałszywych odrzuceń, zamknięta lista form wspólna dla walidatora i ścisłej
+    kontroli:** okresy pochodzą z pól tekstowych danych („24 h”, „7 dni”, „30 dni”, „1 dzień
+    (24 h)”, opisy cech FS-1P z okresem, np. „siła trendu ADX(14)”); zapis z nawiasem może
+    mieć jedną spację przed nawiasem („ADX (14)”) tylko wtedy, gdy ten sam zapis bez spacji
+    jest w danych; „przedział 90%” przechodzi przy poziomie ufności 90 w danych. Każda forma
+    ma test w obu kontrolach, a formy spoza listy („113 dni”, „117 h”, „ADX (14)” bez ADX(14)
+    w danych) dalej są naruszeniem. „Pewność” zostaje zakazana (prompt każe pisać „szansa”
+    albo „prawdopodobieństwo”), „na pewno wzrośnie” dalej odrzucane. (f) **Prompt czatu v5**
+    (`prompts/chat/v5.yaml`, `config/models.yaml`): przykłady „dlaczego”, porada i wiedza
+    ogólna; przykłady przechodzą walidator, kontrolę języka i test wycieku (bez ciągów
+    4 słów wspólnych z pytaniami ewaluacji). (g) **Zbiór 60 prawdziwych pytań**
+    (`tests/llm/chat_questions_v2.yaml`, m.in. dosłowne pytania właściciela): w CI na
+    atrapie ≥ 95% odpowiedzi merytorycznych (porada: także odmowa rekomendacji) i 0 liczb
+    spoza danych; w `real_eval.py` rola `chat_v2` z tym samym progiem. Limit kosztu
+    przebiegu `llm-eval` podniesiony z 1 do 1,5 USD (szacunek z (37): czat ok. 0,002 USD na
+    pytanie, prompt v5 o ok. 57% dłuższy od v3, doszło 60 pytań), zbiory bez zmniejszania
+    (220 ocen do narracji, 133 pytania zbioru G10p; zmniejszenie zbiorów odrzucone przez
+    koordynatora jako osłabienie ewaluacji). Szacunek przebiegu ok. 1,0–1,2 USD (przebieg
+    48647457733: 0,6951 USD przy 220 ocenach i 133 pytaniach; łącznie z nim ok. 4,69 USD
+    z limitu 10 USD, więc jeden przebieg po scaleniu mieści się w limicie z zapasem 1 USD);
+    przy przekroczeniu limitu przebieg kończy się błędem kosztu (bez obniżania progów).
+    Odrzucone: poluzowanie walidatora liczb (zostałyby liczby spoza danych), odpowiedzi
+    ogólne z liczbami (nie da się ich sprawdzić), lista dozwolonych progów z opisu metod
+    w instrukcji (byłaby wyciekiem). Uzasadnienie: zdanie z błędem jest dalej niewidoczne
+    dla użytkownika, a reszta odpowiedzi zgodnej z danymi przestaje ginąć z jego powodu.
+    **Poprawki po recenzji niezależnej** (`docs/recenzje/rozszerzenie-recenzja-czat-zakres.md`,
+    10.12.2026; ustalenie → zmiana, każda z testem, który bez niej pada):
+    (1) wiedza ogólna nie omija werdyktu: przewaga strony, prognoza kierunku („wzrośnie”,
+    „odbije”, „przesądzony”) i opis bieżącego stanu rynku zawsze są naruszeniem, a werdykty
+    z wyników narzędzi zostają w faktach ogólnych; (8) w trybie danych ta sama reguła
+    prognozy kierunku przy werdykcie „brak przewagi” dla aktywa nazwanego w zdaniu (werdykty
+    per aktywo z przeglądu rynku i oceny; zdanie bez aktywa: gdy każdy werdykt to „brak
+    przewagi”), także dla Narratora i Adwokata (wspólny walidator); (2) po naprawie brama
+    sprawdza wyciek instrukcji jeszcze raz na tekście opublikowanym (zdania sklejone po cięciu
+    mogły złożyć fragment instrukcji); (3) cięcie tylko dla liczby spoza danych (klasa
+    fałszywych odrzuceń); słowo decyzyjne, tryb rozkazujący, porada, pewność, liczba albo
+    ticker z pytania, nieznany skrót, odnośnik w tekście i zły odnośnik w `evidence` odrzucają
+    całą odpowiedź jak przed (40); (4) bez cięcia, gdy usuwane zdanie ma zaprzeczenie lub
+    kontrast albo następne odwołuje się do niego („To…”, „Taka…”), najwyżej 2 usunięte
+    zdania; (5) w wiedzy ogólnej ułamki i liczebniki nieokreślone przy słowach ceny i ruchu
+    („o połowę”, „kilkaset procent”) są liczbami rynkowymi, „o połowę” w definicji halvingu
+    (bez słów ceny) przechodzi; (6) `chat_v2`: odpowiedź na pytanie o dane jest merytoryczna
+    tylko ze źródłem `data` i narzędziem rodzaju, raport podaje udział odpowiedzi z usuniętymi
+    zdaniami, atrapa wstawia złe zdanie także w środek; (7) liczby z pól liczników
+    (`godzin_temu`, liczby aktywów i agentów) i miar bez procentu (korelacja, wielokrotność)
+    nie pasują do zapisu z „%”; (9) test `_validate` z naprawą łamiącą `check`; (10) po cięciu
+    odnośniki tylko do agentów nazwanych w pozostałym tekście (bez rozróżniania wielkości liter,
+    z odmianą); (11) `real_eval.py` domyślnie `--n 220` i `--cap-usd 1.5`; (12) jeden zestaw
+    przykładów (podpowiedź pola = tekst odmowy z API), dopisek „bez liczb z danych
+    platformy”; (13) zdania dzielone także po nowej linii (punkty listy). Prompt czatu v5
+    dostał te zasady (bez prognozy kierunku przy „brak przewagi”, bez odwołań do poprzedniego
+    zdania, wiedza ogólna bez wielkości ruchu słowami). Znane ograniczenie (7): nowe pola
+    procentowe `historia_ceny` (skala ruchu, największe ruchy 1 h) dalej powiększają pulę
+    wartości, z którymi zmyślony procent może się przypadkiem zgodzić (sonda recenzenta p6,
+    „szansa wzrostu k%” dla k z 1..100, średnio na 10 światów: w raporcie recenzji 8,9 bez
+    nowych pól i 17,5 z nimi; po poprawce 7,4 i 10,6);
+    pełne dopasowanie typowane (procent szansy tylko do pól szansy) odłożone. Przebieg
+    `llm-eval` po scaleniu: koordynator.
+    **Poprawki po ponownej recenzji** (ten sam plik recenzji, sekcje „Ponowna recenzja” i
+    „Poprawki po ponownej recenzji”; decyzja asystenta, zgoda ogólna właściciela 10.12.2026:
+    cięcie zdań drugi raz wprowadziło regresje względem `main`, więc zostało zawężone do
+    minimum zamiast łatania list słów): (N1) reguła R3 z `main` (każdy werdykt w danych to
+    „brak przewagi” → przewaga strony i prognoza kierunku są naruszeniem w każdym zdaniu)
+    jest minimum, a reguła dla aktywa tylko zaostrza: zdanie z nazwanym aktywem bez werdyktu
+    z przewagą w danych i zdanie bez nazwy aktywa przy którymkolwiek werdykcie „brak
+    przewagi” (zastępuje zasadę z punktu (8) wyżej), także dla Narratora i Adwokata;
+    (N2) **wiedza ogólna bez cięcia** (każde naruszenie odrzuca całą odpowiedź); w trybie
+    danych zdanie z liczbą spoza danych jest usuwane tylko na pytanie bez żadnej cyfry
+    (ustalenie 3: przeformatowana liczba z pytania), gdy ani ono, ani następne zdanie nie ma
+    zaprzeczenia lub kontrastu, następne nie zaczyna się od odwołania wstecz (listy
+    rozszerzone o formy z recenzji), w tekście po cięciu nie ma adresu ani słów „strona”,
+    „serwis”, „link”, „kończy działalność”, najwyżej 2 zdania; „r.”, „w.”, „zł”, „mln”,
+    „mld” nie kończą zdania; (N3) zapis potęgowy („10^5”, „2,5 · 10^5”, „10⁵”) odrzuca całą
+    odpowiedź; (N4, 5) liczebnik słowny jako wielkość ruchu w obu trybach („o jeden procent”,
+    „o pół procenta”, „spadek to zero”, „o połowę”), w wiedzy ogólnej też „sześciocyfrowa”;
+    (N5) „brak wątpliwości”, „bez dwóch zdań” to zwrot pewności, nie zaprzeczenie przewagi;
+    (1, 8) formy prognoz i parafrazy przewagi z recenzji („urośnie”, „runie”, „czeka
+    korekta”, „zdrożeje”, „stanieje”, „wzrosty mają przewagę”), wyjątek tylko dla prognozy
+    w zdaniu podrzędnym pytania lub warunku i po zaprzeczeniu prognozy („nie wiemy, czy
+    wzrośnie”, „nie oznacza, że spadnie”), w wiedzy ogólnej także stan rynku bez „teraz”
+    („trwa hossa”). Prompt v5: zasady 5 i 8 odpowiednio. Sondy recenzenta p1–p9 na gałęzi
+    i na `origin/main`: nic, co `main` odrzucał, nie przechodzi. Znane ograniczenia: (7)
+    częściowo (procenty nietypowane, licznik pasuje do „punktów procentowych”); zdania bez
+    liczb z linkiem albo fałszywym komunikatem jako cała odpowiedź przechodzą, jak na `main`
+    (walidator nie ocenia prawdziwości zdań bez liczb; cięcie już ich nie „czyści”); listy
+    form prognoz i liczebników są niepełne; (7) liczba obecna w danych narzędzi przechodzi
+    także wtedy, gdy dotyczy innej wielkości (sonda p7: gołe „2,5” przechodzi przy większej
+    puli liczb `historia_ceny`, `main` przy mniejszej puli ją odrzucał): gwarancja „każda
+    liczba jest w danych” jest zachowana, przypisanie liczby do wielkości nie jest
+    sprawdzane. **Kategoryczna prognoza kierunku zawsze naruszeniem** (11.12.2026; decyzja
+    asystenta, zgoda ogólna właściciela 10.12.2026, polecenie właściciela „nie wolno
+    zmyślać pewności kierunku”; sonda p2 „BTC urośnie w najbliższych dniach.” była
+    publikowana przy werdykcie BTC „spadek”, tak samo na `main`): prognoza kierunku ceny
+    w czasie przyszłym (wzrośnie, spadnie, urośnie, runie, odbije, zdrożeje, stanieje,
+    przebije, poszybuje, „będzie droższy”, „czeka korekta” itd.) jest naruszeniem w każdym
+    trybie (dane, wiedza ogólna, Narrator i Adwokat przez wspólny walidator) i przy każdym
+    werdykcie, także z przewagą po tej samej albo przeciwnej stronie. Przechodzą werdykt
+    z prawdopodobieństwem z danych („przewaga strony spadku, szansa wzrostu 4,6%”)
+    i zaprzeczenia prognozy („nie wiadomo, czy wzrośnie”, „modele nie przewidują, czy…”,
+    „kierunek nie jest przesądzony”); „odbije się na …” nie jest prognozą. Prompty
+    i nagrane odpowiedzi Narratora, Adwokata i generatora takich form nie zawierały (skan
+    wzorca; trafienia tylko w celowo złych zdaniach testów), więc nagrania bez zmian. Prompt
+    czatu v5, zasada 8: kierunek tylko jako werdykt i szansa z danych.
+    **Wynik na prawdziwym modelu (11.12.2026): brak.** Przebieg `llm-eval` 48699906129
+    (`main` `feaab3f`, 0,2276 USD): po ok. 120 tekstach Narratora i Adwokata (0 naruszeń)
+    dostawca zaczął odrzucać żądania (HTTP 4xx), a wyłącznik obwodu w ewaluacji nie zamykał
+    się (zatrzymany zegar; poprawka w #288). Przebieg 48722235725 (`main` `7888a6b`,
+    0,0216 USD): każde żądanie odrzucone z HTTP 400 (9 razy, także po dwóch odczekaniach
+    `OPEN_S`), 0 tekstów modelu w każdej roli. Kod czatu v5 ma tylko dowody offline (cele
+    G10p w CI); kolejny przebieg po wyjaśnieniu przez właściciela stanu konta dostawcy
+    (`docs/gates/G10p.md`, sekcja „Po czacie v5”).
 
 ## Rozważane alternatywy
 

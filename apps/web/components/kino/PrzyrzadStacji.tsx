@@ -2,13 +2,14 @@
  * Stacja kalibracji (wizja „Grań”): przyrząd zamiast wyścigu kóz. Każdy agent ma tor ze
  * skalą; środek toru to punkt odniesienia (prosta częstość wzrostów z historii), a odczyt
  * agenta to igła na pozycji jego przewagi Briera. Te same dane i ta sama skala co
- * `WyscigKoz` (`zakresToru`, `opisPrzewagi`): igłę rysują cząstki sceny, bez WebGL znacznik
+ * `lib/przewaga.ts` (`zakresToru`, `opisPrzewagi`): igłę rysują cząstki sceny, bez WebGL znacznik
  * z CSS. Wartości są w tekście przy każdym torze, więc igła jest tylko obrazem.
  */
-import { opisPrzewagi, zakresToru } from "@/components/WyscigKoz";
+
 import { agent } from "@/lib/etykiety";
 import { procent } from "@/lib/format";
 import type { WierszMetod } from "@/lib/metody";
+import { opisPrzewagi, przewagaPoLudzku, zakresToru } from "@/lib/przewaga";
 
 export function PrzyrzadStacji({ wiersze }: { wiersze: WierszMetod[] }) {
   const agenci = wiersze.filter((w) => !w.odniesienie);
@@ -16,12 +17,11 @@ export function PrzyrzadStacji({ wiersze }: { wiersze: WierszMetod[] }) {
   return (
     <figure className="stacja" data-testid="przyrzad-stacji">
       <figcaption className="stos-maly">
-        <h2 className="kino-h3">Odczyt względem punktu odniesienia</h2>
+        <h2 className="kino-h3">Czy modele zgadują kierunek lepiej niż przypadek?</h2>
         <p className="kino-drugorzedny">
-          Pionowa linia w środku każdego toru to prosta częstość wzrostów z historii. Igła na prawo
-          od linii: agent przewiduje kierunek lepiej niż ta częstość (niższy Brier); na lewo:
-          gorzej. Odległość igły od linii to wielkość różnicy. Agenci bez oceny kierunku albo bez
-          wystarczającej liczby prognoz nie mają odczytu.
+          Linia w środku każdego paska to „zgadywanie”: zawsze podawać, jak często cena rosła w
+          przeszłości. Znacznik na prawo od linii: model trafia lepiej; na lewo: gorzej. Im dalej od
+          linii, tym większa różnica.
         </p>
       </figcaption>
       <ol className="stacja__tory">
@@ -45,17 +45,20 @@ export function PrzyrzadStacji({ wiersze }: { wiersze: WierszMetod[] }) {
                 {w.przewaga === null
                   ? w.blok
                     ? "bez oceny kierunku"
-                    : `za mało prognoz (${w.n}/${w.minimum})`
-                  : opisPrzewagi(w.przewaga)}
+                    : `za mało prognoz (${w.n} z ${w.minimum})`
+                  : przewagaPoLudzku(w.przewaga)}
+                {w.przewaga === null ? null : (
+                  <span className="tylko-czytnik"> ({opisPrzewagi(w.przewaga)})</span>
+                )}
               </span>
             </li>
           );
         })}
       </ol>
       <p className="stacja__skala" aria-hidden="true">
-        <span>Brier wyższy o {procent(zakres, 0)}</span>
-        <span>punkt odniesienia</span>
-        <span>Brier niższy o {procent(zakres, 0)}</span>
+        <span>gorzej o {procent(zakres, 0)}</span>
+        <span>zgadywanie</span>
+        <span>lepiej o {procent(zakres, 0)}</span>
       </p>
     </figure>
   );

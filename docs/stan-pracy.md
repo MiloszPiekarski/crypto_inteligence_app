@@ -3,35 +3,104 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-09
+**Ostatnia aktualizacja:** 2026-12-11
 
-## Audyt końcowy rozszerzenia 09.12.2026 (w toku)
+## Generator v3 i zaokrąglenie (G10p, 10–11.12.2026)
+
+Zgoda właściciela 10.12.2026 na poprawę promptów i jeden płatny przebieg. PR #285 (`f2262b7`,
+ADR-0009 (39), recenzja `docs/recenzje/generator-v3-zaokraglenie.md`): prompt generatora v3,
+kontrola szkicu odrzucająca długość średniej w dniach, walidator liczb bez zaokrąglenia w dół
+od połowy, zbiór kontrolny v3 (20 zdań, próg 95%). `llm-eval` 48684237432: 0 naruszeń,
+generator 97,5% / 100%, **zbiór kontrolny v3 18/20 < 95%**, więc G10p zostaje ⚠️ i czeka na
+decyzję właściciela (`docs/gates/G10p.md`). **Koszt LLM: `llm-eval` łącznie 4,2344 USD
+(8 przebiegów), ze stagingiem najwyżej ok. 5,43 USD z 10 USD** (stan po przebiegu
+48684237432; nie obejmuje przebiegu 48699906129 z 11.12 po #287, czat v5, który
+w chwili scalenia tego wpisu jeszcze trwał). Zgłoszenia `tech-debt`:
+#282 (`pct()` zaokrągla na liczbie dwójkowej), #284 („EMA 12/26 przez 30 dni”).
+
+## Poprawki interfejsu 10.12.2026
+
+Fala poprawek po przeglądzie właściciela `app.goatcash.app` (10 punktów, etykieta `E12d`,
+gałęzie `claude/ux-<opis>`; autonomia: decyzja właściciela 10.12.2026). Zasada: najpierw
+prosty język, potem szczegóły (`docs/frontend-kinowy/spojnosc.md`, zasada 12).
+
+- **PR-A `claude/ux-czat` (punkt 10, czat), PR #287:** zakres 20 par + rynek + platforma +
+  wiedza ogólna, walidacja zdaniami, zbiór 60 pytań (`chat_v2`), UI odmowy, prompt czatu v5,
+  kategoryczna prognoza kierunku zawsze naruszeniem; ADR-0009 „Zmiany” (40) (numer (39) zajął
+  równoległy #285). Recenzja `docs/recenzje/rozszerzenie-recenzja-czat-zakres.md` (13 ustaleń,
+  ponowna recenzja N1–N5, sondy p1–p9). **Scalony 11.12.2026 (`feaab3f`)**; CI na `main`
+  48699864575 i `deploy-staging` 48699864481 zielone.
+- **PR-B `claude/ux-interfejs` (punkty 1–9), PR #281:** strona główna `/`, Przegląd rynku
+  pod `/rynek`, koza z logo na szczycie, falowanie grani, paralaksa, przejście przez widok
+  mapy, podsumowanie rynku i słupki „Zmiana ceny w ostatnich 24 h”, wykresy na całą
+  szerokość, „Co może stać się z ceną w 24 h”, SHAP w punktach procentowych, lina agentów
+  bez nachodzenia, Laboratorium strategii i Trafność modeli prostym językiem, komunikaty
+  oceny z API v2. **Scalony 11.12.2026 (`9b36bf3`)**.
+- **PR-C `claude/ux-perspektywa`, PR #283:** perspektywa 24 h liczona w API
+  (`GET /v1/assets/{id}/outlook`, decyzja D5), `metody.md` 6b i 8, kryteria G12p3.
+  **Scalony 11.12.2026 (`b72f5d2`)**.
+- **PR #288 `claude/ux-dowody`:** `llm-eval` z prawdziwym zegarem wyłącznika i listą błędów
+  dostawcy, odnośniki „(39)” → „(40)” poza `docs/`. **Scalony 11.12.2026 (`7888a6b`)**.
+- **Dowody:** G12p3, G12p i G12p2 ponownie zaliczone na `main` `feaab3f` (CI 48699864575,
+  `*.passed.json`); zrzuty ze stagingu 1440/2560/390 i klatki przejścia:
+  `docs/praca/gui/staging-2026-12-11/`.
+- **G10p (czat v5 na prawdziwym modelu): ⚠️ brak wyniku.** `llm-eval` 48699906129
+  (0,2276 USD) i 48722235725 (0,0216 USD): dostawca odrzuca każde żądanie (HTTP 400) od
+  ok. 02:46 UTC 11.12; na stagingu Narrator i Adwokat od 03:05 UTC piszą tylko szablonami.
+  Podejrzenie: saldo albo limit wydatków konta dostawcy (niesprawdzone; konsola dostawcy
+  należy do właściciela). Szczegóły: `docs/gates/G10p.md`, sekcja „Po czacie v5”.
+  **Czeka na właściciela:** sprawdzenie Billing / Limits w konsoli dostawcy; potem jeden
+  przebieg `llm-eval` na `main`.
+- **Koszt LLM:** `llm-eval` łącznie 4,4836 USD (10 przebiegów), ze stagingiem najwyżej
+  ok. 5,68 USD z limitu 10 USD (zapas 1 USD).
+- **Niezrobione / do decyzji:** 60 kl./s niemierzalne bez GPU (SwiftShader 16,4 / 12,9 kl./s);
+  Safari i Firefox nietestowane; na telefonie (390 px) między granią a tytułem zostaje
+  ok. 100–150 px pustego tła; komunikaty oceny v2 widać po najbliższej godzinnej fuzji.
+
+## Czat bez odpowiedzi na staging (zgłoszenie właściciela 10.12.2026)
+
+Pytanie „czemu btc tak spadl ostatnio” dostawało „Nie udało się przygotować odpowiedzi
+zgodnej z danymi platformy”. Przyczyna (diagnostyka `llm-eval` 48491475931): kontrola wycieku
+instrukcji (5 słów) odrzucała zdania, które prompt czatu każe napisać; 45 z 52 odrzuconych
+odpowiedzi czatu. Poprawka: kontrola 8 słów spoza tekstu jawnego (przykłady promptów, dane
+odpowiedzi, po dekodowaniu JSON) i prompty czatu v4 i Narratora v4, ADR-0009 „Zmiany” (38), recenzja
+`docs/recenzje/czat-kontrola-wycieku.md`; scalone w #279 (`5ed942c`). `llm-eval`
+48647457733: czat 85% tekstów modelu (było 61%), Narrator 95%, 0 odrzuceń za wyciek; G10p
+zostaje ⚠️ (generator 94,9% / 90,0%, 1 różnica zaokrąglenia w narracji; `docs/gates/G10p.md`).
+Koszt LLM łącznie najwyżej ok. 4,69 USD z 10 USD.
+Rejestracja e-mailem: kod gotowy od 08.12, włącza ją krok 7 runbooka
+`docs/runbooks/logowanie-i-ai-staging.md` (konto Resend, DNS, klucz: tylko właściciel).
+Dependabot: vitest 5.1.2 scalony w #278 (#212 z konfliktem zamknięty); pozostałe według
+reguły 14 dni (codzienny przegląd).
+
+## Audyt końcowy rozszerzenia 09.12.2026 (zakończony 10.12.2026)
 
 Zlecenie właściciela 09.12.2026: pełny audyt rozszerzenia 07.12.2026 i naprawa wszystkiego,
 co nie gra (zgoda ogólna: „daje mu zgodę na wszystko w obrębie projektu. niech nie pyta tylko
 robi”; decyzje zapisywane jako „decyzja asystenta, zgoda ogólna właściciela 09.12.2026”).
-Gałęzie `claude/audyt-rozszerzenia-<opis>`, scalanie squash przez API po zielonym CI.
-Macierz, lista ustaleń (L, K, F, D, G) i dziennik napraw:
+Macierz, ustalenia (L, K, F, D, G, S), PR-y, koszt, werdykt i scenariusz pokazu:
 `docs/recenzje/rozszerzenie-audyt-koncowy.md`.
 
-- **Wznowienie:** najpierw `main`, otwarte PR-y i CI, potem tabela „Ustalenia i naprawy”
-  w pliku audytu (status ⬜/⏳) i plan niżej.
-- **Plan PR-ów i stan (09.12.2026, 04:40 UTC):** (1) #258 poprawki czatu (36) i jeden przebieg
-  `llm-eval` (ok. 0,6 USD; porażka = powrót do wersji 2/1/2 i ⚠️); (2) #259 macierz audytu (ten
-  PR); (3) #262 K2 link zmiany adresu (zastąpił #260); (4) #263 K3+K4 testy kont i linki przy
-  usunięciu konta; (5) #264 K1+F2+K5 polityka prywatności, kopia danych, sprzątanie sesji
-  (zastąpił #261); (6) #265 F1 obserwowanie i zapis strategii; (7) #266 F4 usunięcie martwego
-  kodu kóz i wyjątki ruchu w zasadzie 8; (8) #272 F3 e2e stanów konta i werdyktu; (9) #271
-  dokumentacja K6, K7 i STRIDE (po #262–#264); potem D2, L3, L4, odświeżenie dowodów bramek
-  (D1) i Dependabot według reguły 14 dni (#240). D3 (#267–#270) i D4 (ustalenie błędne)
-  zamknięte.
-- **Blokada:** gitleaks w CI skanuje wszystkie gałęzie. Dwie gałęzie asystenta mają w historii
-  fikcyjny token lub sekret testowy (`claude/audyt-rozszerzenia-link-adresu`,
-  `claude/audyt-rozszerzenia-prywatnosc`), więc każdy PR ma czerwone `gitleaks`. Usunąć je może
-  tylko właściciel (komendy w sekcji 4 pliku audytu). Potem: jednorazowy rerun nieudanych
-  zadań w każdym PR i scalanie w kolejności #258 → `llm-eval` → #259 → #262 → #263 → #264 →
-  #265 → #266 → #272 → #271.
-- **Koszt LLM:** ≤ ok. 2,99 USD z 10 (sekcja 3 pliku audytu).
+- **Scalone (squash, 09–10.12.2026):** #257 (powrót promptów), #258 (czat `tool_choice: any`,
+  prompty 3/2/3, walidator), #259 (macierz), #262 (K2), #263 (K3, K4), #264 (K1, F2, K5),
+  #265 (F1), #266 (F4), #271 (K6, K7), #272 (F3, F6: axe w `ai.spec.ts` po animacjach), #273 (CVE w `libc6`), #274 (dysk staging,
+  limit testów 45 min), #276 (F5: telefon, tabela SHAP) i ten PR dokumentacji (L3, L4, D1,
+  D2). Zależności (G1): właściciel scalił 10.12 #217, #215 i #221; mój zdublowany #275
+  zamknięty; vitest 5.1.2 czeka w #212. Zgłoszenia `tech-debt`
+  #267–#270 (D3).
+- **G10p:** `llm-eval` 48491475931 (10.12, 0,7126 USD): wszystko spełnione poza zbiorem
+  odłożonym generatora (16/20 < 95%). Decyzja właściciela 10.12.2026 (wariant a): znane
+  ograniczenie, ✅ z ⚠️ w `testy.md` i roadmapie, ADR-0009 (37), bez kolejnych przebiegów.
+- **Dowody i staging (D1, 10.12.2026):** G6p2, G12p, G12p2, G12p3 odświeżone na `main`
+  `9d48192` (przebieg `ci.yml` 48584277037, próba 2: w próbie 1 GHCR 503 i serwer narzędzi
+  504, S5); staging wdrożony z `9d48192` (`deploy-staging` 48584276892). Scenariusz pokazu
+  na 5 minut sprawdzony na staging (sekcja 6 pliku audytu; kroki z logowaniem robi
+  właściciel). Werdykt: sekcja 7.
+- **R6 (czyszczenie starych `idToken`):** decyzja właściciela 10.12.2026 „nie ruszamy”.
+- **Koszt LLM od 07.12.2026:** `llm-eval` 2,7982 USD i staging najwyżej 1,20 USD, łącznie
+  najwyżej ok. 4,00 USD z limitu 10 USD.
+- **Dla właściciela:** usunięcie sekretu `ANTHROPIC_API_KEY` ze środowiska `staging`
+  i klucza `goatcash-llm-eval` w konsoli Anthropic (sekcja 4 pliku audytu).
 
 ## Aktualna ścieżka: praca inżynierska (od 26.11.2026, ADR-0008)
 
@@ -39,12 +108,17 @@ Macierz, lista ustaleń (L, K, F, D, G) i dziennik napraw:
   ścieżka produktu. Zakres pracy, tabela „wymóg → etap → dowód” i tabela etapów:
   `docs/dokumentacja/fundamenty.md`, sekcja 0. Mapa rozdziałów pracy: `docs/praca/README.md`.
 - **Kolejność etapów** (tabela „Kolejność prac” na początku `roadmapa.md`):
-  E4 → E5 → E6 → E12a → E7 → E8 → E9 → E11 → E12b. E6 może biec równolegle z E4–E5,
-  E12a równolegle od razu (zalecane po E5).
-- **Bramki pracy:** G4p, G5p, G6p, G7p, G8p, G9p, G11p, G12p (`testy.md`, sekcja 3a).
-  Pełne bramki G4–G18 bez zmian, na ścieżkę produktu.
-- **Odłożone (⏸ produkt):** E10, E10a, E11a, E13, E14 (a–c), E15, E16, E17, E18; z E0 Resend;
-  w etapach ścieżki pracy podsekcje „Dokończenie w ścieżce produktu”.
+  E4 → E5 → E6 → E12a → E7 → E8 → E9 → E11 → E12b, potem rozszerzenie 07.12.2026:
+  E8+ → E6+ → E10 → E11+ → E12c → E12d (wiersze 10–15). E6 mógł biec równolegle z E4–E5,
+  E12a równolegle od razu.
+- **Bramki pracy:** G4p, G5p, G6p, G7p, G8p, G9p, G11p, G12p (`testy.md`, sekcja 3a);
+  rozszerzenie: G8p2, G6p2, G10p, G12p2, G12p3. Pełne bramki G4–G18 bez zmian, na ścieżkę
+  produktu.
+- **Odłożone (⏸ produkt):** E10 (poza częścią z G10p), E10a, E11a, E13, E14 (a–c), E15, E16,
+  E17, E18; Resend: poczta konta (rejestracja, nowe hasło, zmiana adresu) przeszła do
+  ścieżki pracy 08.12.2026 (ADR-0004 „Zmiany”, karta E6 „Zmiana 08.12.2026”), konto
+  i domena to krok właściciela (runbook, sekcja 7), na staging wyłączone; alerty e-mail
+  (E13) ⏸ produkt. W etapach ścieżki pracy podsekcje „Dokończenie w ścieżce produktu”.
 - **Sposób pracy:** `CLAUDE.md`, sekcja „Tryb ścieżki pracy” (sesja w chmurze, 1–3 PR-y
   na etap; od 04.12.2026 asystent sam scala Squash and merge przez API). Start etapu:
   `docs/start-nowej-rozmowy.md`.
@@ -54,7 +128,9 @@ Macierz, lista ustaleń (L, K, F, D, G) i dziennik napraw:
   zaliczona** (dowód mixed: `ci` 47958914925 na `main` `71de282` i `llm-eval` 47959165389
   na prawdziwym modelu, koszt 0,55 USD; `docs/gates/G10p.md`), więc całe rozszerzenie
   ścieżki pracy 07.12.2026 jest zamknięte i **wszystkie wiersze „Kolejności prac” mają ✅**
-  (sekcja „Rozszerzenie 07.12.2026” niżej). Wcześniej: **ścieżka pracy zakończona** (05.12.2026). E12b zakończony, **G12p zaliczona**
+  (sekcja „Rozszerzenie 07.12.2026” niżej). **09–10.12.2026 audyt końcowy rozszerzenia**
+  (sekcja na początku pliku): naprawy scalone, G10p ✅ z ⚠️ (zbiór odłożony generatora).
+  Wcześniej: **ścieżka pracy zakończona** (05.12.2026). E12b zakończony, **G12p zaliczona**
   (`docs/gates/G12p.passed.json`, typ `ci`: przebieg `ci.yml` 47566521898 na `main` `43e2727`,
   odświeżony 06.12.2026 po #208: przebieg 47638110737 na `e4a9f5b`;
   raport `docs/gates/G12p.md`). PR-y E12b: #193 (API dla panelu i panel), #195 (wdrożenie
@@ -80,9 +156,10 @@ Macierz, lista ustaleń (L, K, F, D, G) i dziennik napraw:
   domena i rekordy DNS w Cloudflare robi właściciel; cennika Resend asystent nie sprawdził,
   bo sesja nie ma dostępu do resend.com). #251 i #252 scalone i wdrożone na staging
   (`462578d`, `deploy-staging` 48129117191); G6p2 i G12p2 zielone na `main` (przebieg
-  48129117242, dowody odświeżone). Do zrobienia: sprawdzenie w przeglądarce próśb właściciela
-  (pole czatu, Czat i Konto na środku, ikona konta, wyszukiwarka, czas z datą; sesja asystenta
-  nie ma dostępu do goatcash.app, tylko do api.goatcash.app) i krok Resend (runbook, sekcja 7).
+  48129117242, dowody odświeżone). Prośby właściciela (pole czatu, Czat i Konto na środku,
+  ikona konta, wyszukiwarka, czas z datą) sprawdzone na staging w audycie końcowym 10.12.2026
+  (Playwright na `app.goatcash.app`; plik audytu, sekcja „Scenariusz pokazu”). Otwarte: krok
+  Resend właściciela (runbook, sekcja 7); bez niego rejestracja e-mailem jest wyłączona.
 - **Dependabot (zgoda właściciela 07.12.2026: „scalaj Dependaboty sam według reguły 2 tygodni”):**
   asystent sam scala PR-y `dependabot[bot]` przez API, gdy wersja docelowa ma co najmniej
   14 dni od wydania (PyPI, npm, tag akcji, Docker Hub dla digestu), po przejrzeniu diffu,
@@ -196,12 +273,14 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
   z narracjami potrzebuje 11); poprawka: limit 20, okablowanie `wire_worker` z testem bazy,
   recenzja w `docs/recenzje/rozszerzenie-recenzja-limitu-polaczen-workera.md`. Po wdrożeniu:
   sprawdzić `GET /v1/assets/<BTC>/narrative` po pierwszej pełnej godzinie.
-- **Wznowienie po przerwie:** sprawdzić `main`, otwarte PR-y i CI, potem następny ⬜ z planu.
+- **Wznowienie po przerwie:** sprawdzić `main`, otwarte PR-y i CI; plan rozszerzenia nie ma
+  już ⬜. Dalej: pisanie pracy według `docs/praca/README.md` (⏳/⬜: rozdziały 2, 14, 16)
+  albo przełączenie na produkt (`docs/start-nowej-rozmowy.md`).
 
 ## Gdzie jesteśmy
 
-- **Frontend kinowy „Grań” (poza ścieżką pracy, gałąź `claude/frontend-kinowy`, bez scalania
-  do `main`):** wizja zaakceptowana 06.12.2026 (`docs/frontend-kinowy/wizja.md`). Krok 2
+- **Frontend kinowy „Grań”: historia kroków 1–4 (06–07.12.2026, scalone w E12d #236; wtedy
+  poza ścieżką pracy, gałąź `claude/frontend-kinowy`):** wizja zaakceptowana 06.12.2026 (`docs/frontend-kinowy/wizja.md`). Krok 2
   (prototyp) 06.12.2026: trasa `/kino` (stare widoki bez zmian), silnik cząstek WebGL2, intro
   z kozą z logo, Panorama grani (przegląd rynku z API, nurty OKX/Bybit, wiatr = ryzyko BTC),
   przejście cząstkowe do Obserwatorium BTC (stożek z cząstek, gęstość = kwantyle API, test
@@ -248,8 +327,8 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
   wciągnięty, widoki rozszerzenia w scenie (SHAP, narracje, generator, Zapytaj rynek,
   Konto), zasady spójności frontendu `docs/frontend-kinowy/spojnosc.md` (uwaga właściciela:
   każda nowa rzecz ma pasować do całości) z testem `apps/web/test/spojnosc-kina.test.ts`;
-  e2e 154/154, Vitest 233/233, język tekstów 53/53. **Dalej: PR 1 planu zamiany po
-  domknięciu rozszerzenia (#233 otwarty); do tego czasu gałąź kina wciąga `main`.**
+  e2e 154/154, Vitest 233/233, język tekstów 53/53. Plan zamiany zrealizowany w E12d
+  (#236, sekcja „Frontend kinowy 07.12.2026” wyżej).
 - **E12b (ścieżka pracy): zakres pracy zakończony, G12p zaliczona 05.12.2026.** panel w `apps/web` (Next.js 16, po polsku,
   ciemny motyw) działa pod `https://app.goatcash.app` (#195, `deploy-staging` z weryfikacją
   podpisu obrazów `platform` i `web` i testem panelu z internetu): Przegląd rynku, Strona

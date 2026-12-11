@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { zakresToru } from "@/components/WyscigKoz";
 import {
   Budowa,
   kolejnoscGrani,
@@ -12,6 +11,7 @@ import {
   naReliefie,
   oblok,
   odczyty,
+  odstepPodGrania,
   pozycjeGrani,
   punktPlyty,
   ROLA,
@@ -25,6 +25,7 @@ import {
   wygladz,
   xOdczytu,
 } from "@/lib/kino/uklad";
+import { zakresToru } from "@/lib/przewaga";
 import type { Backtest, Quantiles } from "@/lib/typy";
 
 // Kwantyle z prawdziwej odpowiedzi API (atrapa e2e, zapis staging z 05.12.2026).
@@ -138,6 +139,29 @@ describe("punkty fotografii tła na ekranie", () => {
     const [x, y] = punktPlyty([0.5, 0.25], 0.5, 400, 800, 1, 0, 0.1);
     expect(x).toBe(200);
     expect(y).toBeCloseTo(280, 9);
+  });
+});
+
+describe("odstęp tytułu pod granią na telefonie", () => {
+  it("tytuł zaczyna się margines pod granią", () => {
+    // grań kończy się 560 px od góry, tytuł bez odstępu zaczynałby się na 414 px
+    expect(odstepPodGrania(560, 414)).toBe(162);
+    expect(414 + odstepPodGrania(560, 414)).toBe(560 + 16);
+    expect(odstepPodGrania(560, 414, 0)).toBe(146);
+  });
+  it("nigdy mniej niż minimum, gdy nagłówek sięga poniżej grani", () => {
+    expect(odstepPodGrania(300, 600)).toBe(24);
+    expect(odstepPodGrania(300, 600, 16, 0)).toBe(0);
+  });
+  it("właściwość: tytuł nigdy nie zaczyna się nad granią i odstęp jest całkowity", () => {
+    for (let dol = 0; dol <= 900; dol += 37) {
+      for (let gora = 0; gora <= 900; gora += 41) {
+        const o = odstepPodGrania(dol, gora);
+        expect(Number.isInteger(o)).toBe(true);
+        expect(o).toBeGreaterThanOrEqual(24);
+        expect(gora + o).toBeGreaterThanOrEqual(dol + 16 - 0.5);
+      }
+    }
   });
 });
 

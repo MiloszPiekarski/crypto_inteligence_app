@@ -1,4 +1,4 @@
-import { cenaZLiczby } from "../lib/format";
+import { cenaZLiczby, liczba, procent } from "../lib/format";
 import { ATRAPA, BTC, expect, scenariusz, test } from "./pomoc";
 
 // G12p3, `web-kino-dane`: liczby, które rysuje scena, są liczbami z API. Wartości odniesienia
@@ -33,7 +33,7 @@ test("Panorama: słupy grani = zmiany 24 h z przeglądu, w jednej skali", async 
   const suma = gora + dol;
   const zero = gora / suma;
 
-  await page.goto("/?intro=0");
+  await page.goto("/rynek");
   const lista = page.locator("[data-kino-gran]");
   expect(Number(await lista.evaluate((e) => e.style.getPropertyValue("--zero")))).toBeCloseTo(
     zero,
@@ -72,9 +72,7 @@ test("Panorama: słupy grani = zmiany 24 h z przeglądu, w jednej skali", async 
   expect(sprawdzone).toBeGreaterThan(3);
 });
 
-test("Obserwatorium: stożek scenariuszy = kwantyle oceny z API od ceny zamknięcia", async ({
-  page,
-}) => {
+test("Aktywo: możliwe ceny za 24 h = kwantyle oceny z API od ceny zamknięcia", async ({ page }) => {
   const ocena = await api<Ocena>(`/v1/assets/${BTC}/assessment`);
   const swiece = await api<Swiece>(`/v1/assets/${BTC}/candles?timeframe=1h`);
   // ostatnia świeca godzinowa zamknięta dokładnie w chwili oceny
@@ -92,16 +90,59 @@ test("Obserwatorium: stożek scenariuszy = kwantyle oceny z API od ceny zamknię
   const stozek = page.locator("[data-kino-stozek] svg");
   await expect(stozek).toHaveAttribute(
     "aria-label",
-    `Stożek scenariuszy ceny BTC na 24 h: od ${cena("q05")} (5%) do ${cena("q95")} (95%), mediana ${cena("q50")} USDT.`,
+    `Możliwe ceny BTC za 24 h według modelu: górna granica ${cena("q95")}, środek ${cena("q50")}, dolna granica ${cena("q05")} USDT.`,
   );
+  // podpisy prostym językiem (poprawki interfejsu 10.12.2026, pkt 5): granice 5% i środek;
+  // q25 i q75 to tylko kreski na osi, ich ceny są w opisie pod wykresem
   const podpisy = await stozek.locator(".kino-stozek__podpis").allTextContents();
   for (const [k, nazwa] of [
-    ["q05", "5%"],
-    ["q25", "25%"],
-    ["q50", "mediana"],
-    ["q75", "75%"],
-    ["q95", "95%"],
+    ["q05", "dolna granica"],
+    ["q50", "środek"],
+    ["q95", "górna granica"],
   ] as const) {
-    expect(podpisy, k).toContain(`${nazwa} ${cena(k)}`);
+    expect(podpisy, k).toContain(`${nazwa}: ${cena(k)}`);
   }
+  await expect(page.getByTestId("stozek-opis")).toContainText(
+    `w połowie przypadków między ${cena("q25")} a ${cena("q75")} USDT`,
+  );
+});
+
+type Perspektywa = {
+  assessment_id: string;
+  range_80: { low: number; high: number } | null;
+  drop: { kind: string; p: number } | null;
+  rise: { kind: string; p: number } | null;
+  volatility: { ratio: number; percentile: number; days: number } | null;
+};
+
+test("Aktywo: perspektywa 24 h = liczby z API (/outlook), panel tylko przelicza na ceny", async ({
+  page,
+}) => {
+  // poprawki interfejsu 10.12.2026, pkt 5: zakres, szanse i wahania liczy API (decyzja D5)
+  const ocena = await api<Ocena & { assessment_id: string }>(`/v1/assets/${BTC}/assessment`);
+  const p = await api<Perspektywa>(`/v1/assets/${BTC}/outlook`);
+  const swiece = await api<Swiece>(`/v1/assets/${BTC}/candles?timeframe=1h`);
+  expect(p.assessment_id).toBe(ocena.assessment_id);
+  const koniec = Date.parse(ocena.as_of);
+  const zamkniecie = Number(
+    swiece.items.find((s) => Date.parse(s.ts) + 3_600_000 === koniec)?.close,
+  );
+  expect(
+    p.range_80 && p.drop && p.rise && p.volatility,
+    "pełna perspektywa w atrapie",
+  ).toBeTruthy();
+  if (!(p.range_80 && p.drop && p.rise && p.volatility)) return;
+  expect([p.drop.kind, p.rise.kind]).toEqual(["value", "value"]);
+
+  await page.goto(`/aktywa/${BTC}`);
+  await expect(page.getByTestId("perspektywa-zakres")).toContainText(
+    `między ${cenaZLiczby(zamkniecie * Math.exp(p.range_80.low))} a ${cenaZLiczby(zamkniecie * Math.exp(p.range_80.high))} USDT`,
+  );
+  await expect(page.getByTestId("perspektywa-spadek")).toContainText(procent(p.drop.p, 0));
+  await expect(page.getByTestId("perspektywa-wzrost")).toContainText(procent(p.rise.p, 0));
+  const zm = page.getByTestId("perspektywa-zmiennosc");
+  await expect(zm).toContainText(`${liczba(p.volatility.ratio, 1)} raza większe niż zwykle`);
+  await expect(zm).toContainText(
+    `większe niż w ${procent(p.volatility.percentile, 0)} okresów 30-dniowych z ostatnich ${p.volatility.days} dni`,
+  );
 });

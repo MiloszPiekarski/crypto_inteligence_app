@@ -470,6 +470,19 @@ niezgoda powyżej progu, brak danych do reguły (brak reżimu, VaR albo niezgody
 `wysokie`: co najmniej 1 powód krytyczny albo 2 zwykłe; `podwyższone`: 1 zwykły; `niskie`:
 żaden. Ocena zapisuje poziom, listę powodów (kod, waga) i wersję reguł.
 
+**Werdykt kierunku (zmiana 09.12.2026, decyzja właściciela, ADR-0009 (30)).** Sama szansa
+wzrostu (np. 51,9%) była czytana jako „może tak, może nie”, więc API, panel, Narrator,
+Adwokat i czat pokazują werdykt z tej samej funkcji `fusion.direction_verdict`: strona
+(`up` albo `down`) tylko wtedy, gdy `p_up` leży poza przedziałem domkniętym [0,45; 0,55]
+i ocena ma przewagę zmierzoną w walk-forward. Gdy ocena jest punktem odniesienia (reguła
+awaryjna z agentem `baseline_*` albo komunikat `metoda_czestosc`: żaden agent nie
+przewidywał lepiej niż częstość wzrostów) albo `p_up` jest w tym przedziale, werdykt to
+`no_edge` („brak przewagi”), a nie strona wynikająca z położenia względem 50%. Werdykt
+liczy się z pól zapisanej oceny, bez migracji, więc nie zagląda w przyszłość tak samo jak
+ocena. Testy: `tests/fusion/test_fusion_assessment.py` (`test_direction_verdict_side_only_with_edge`
+dla granic przedziału i punktów odniesienia, `test_direction_verdict_of_built_assessment_matches_rule`
+dla ocen zbudowanych przez fuzję) oraz e2e panelu (▲/▼ i „brak przewagi”, PR #272).
+
 **Komunikaty i podpowiedzi (F-37).** Szablony bez LLM w `fusion/config/messages.yaml`
 (16 szablonów: ostrzeżenie dla każdego powodu ryzyka, podpowiedzi o metodzie, o szansie
 wzrostu blisko 50%, o zakresie scenariuszy q05–q95 i o brakujących agentach), wypełniane
@@ -541,6 +554,47 @@ produkt). Progi ryzyka z jednego roku rozgrzewki (2024); reguły DQ w walk-forwa
 nieocenione. Kontrola języka oparta na listach (bez morfologii). Hiperparametry ML wybrano
 na tych samych foldach (lekkie zawyżenie wyników ML). Bez ablacji, udziału Shapleya, Indeksu
 Gotowości i Radaru (produkt).
+
+## 6b. Perspektywa ceny na 24 h na stronie aktywa (poprawki interfejsu 10.12.2026)
+
+Przegląd właściciela 10.12.2026 (punkt 5) wyciąga na pierwszy plan skalibrowane informacje
+procentowe, które już były w ocenie i dowodach, ale ginęły w szczegółach. Nowe liczby liczy
+API (`GET /v1/assets/{id}/outlook`, moduł `goatcash.http_api.outlook`), nie przeglądarka
+(decyzja D5 karty E12: zero analityki w przeglądarce); panel tylko przelicza jednostki.
+Kierunek zostaje „brak przewagi” z jednym zdaniem wyjaśnienia (wynik G7p, G8p i G9p bez zmian).
+
+**Zakres 80% i szanse ruchu o więcej niż ±5%.** Wejście: pięć kwantyli zwrotu
+logarytmicznego 24 h oceny łącznej (5, 25, 50, 75, 95%, sekcja 6). Między węzłami
+dystrybuanta jest liniowa (interpolacja kawałkami liniowa w skali prawdopodobieństwa), więc
+10. i 90. percentyl to interpolacja między węzłami 5–25% i 75–95%, a szansa spadku o więcej
+niż 5% to P(r < ln 0,95), wzrostu: 1 − P(r ≤ ln 1,05). Poza 5% i 95% kształtu ogona nie
+znamy: API zwraca wtedy tylko granicę (`kind` = `below` albo `above`, na ekranie „mniej niż
+5%”, „ponad 95%”), bez zgadywania. Na płaskim odcinku (dwa równe kwantyle) dystrybuanta
+bierze górny koniec. Panel pokazuje cenę = zamknięcie z chwili oceny · e^r.
+
+**Wahania na tle normy pary.** Prognoza odchylenia zwrotu 24 h agenta Ryzyko (`sigma_24h`,
+GARCH, sekcja 3) wobec zmienności dziennej tej pary: odchylenie z próby zwrotów
+logarytmicznych kolejnych zamknięć dziennych w każdym oknie 30 dni z ostatnich 200 świec
+dziennych. Norma = mediana okien, krotność = sigma / norma („1,8 raza większe niż zwykle”),
+percentyl = odsetek okien o mniejszej zmienności. Mniej niż 30 okien albo brak aktualnego
+(≤ 2 h) dowodu Ryzyka: brak porównania (null), nigdy liczba z niepełnych danych.
+
+**Pozostałe liczby (bez nowych obliczeń, tylko jednostki z dowodów).** Stan rynku
+z pewnością: prawdopodobieństwo rozpoznanego stanu z filtra HMM agenta Reżim
+(`prob_<stan>`). Zły dzień przy 1000 USDT: VaR i CVaR 95% agenta Ryzyko przeliczone na stratę
+1000 · (1 − e^−v). Podobne sytuacje: k, liczba wzrostów i mediana zwrotu prostego (e^q50 − 1)
+agenta Historyczny.
+
+**Sprawdzenie.** Wartości referencyjne liczone ręcznie (w komentarzach testu) i zgodne
+z niezależną implementacją w numpy (`numpy.interp`, `numpy.std(ddof=1)`) z wcześniejszej
+wersji panelu; właściwości w Hypothesis (dystrybuanta niemalejąca, szansa spadku + szansa
+wzrostu ≤ 1); szereg o znanym odchyleniu (zwroty ±a, odchylenie okna a·√(30/29)); atrapa
+panelu (`e2e/fixtures/outlook-*.json`) równa wynikowi `outlook.build` z atrapy oceny,
+dowodów i świec (`services/platform/tests/api/test_api_outlook.py`).
+
+**Ograniczenia.** Interpolacja liniowa między kwantylami to założenie o kształcie rozkładu,
+a pokrycie przedziału 80% nie jest osobno rozliczane (pokrycie 90% kwantyli fuzji: sekcja 6).
+Norma zmienności z 200 dni zależy od okresu: po długim spokoju zwykła zmienność jest niska.
 
 ## 7. Testowanie strategii (E11, G11p) ✅
 
@@ -682,11 +736,24 @@ jest ważna dla prognozy, a nie dla ceny. Przy cechach skorelowanych udział roz
 między nie w sposób zależny od drzew. Tylko horyzont 24 h; zapis w MLflow i horyzonty 4 h
 i 7 d są w ścieżce produktu.
 
+**Prezentacja w punktach procentowych (poprawki interfejsu 10.12.2026, punkt 6).** Panel
+pokazuje udział cechy w kierunku jako przybliżoną zmianę szansy wzrostu w punktach
+procentowych: Δp ≈ p(1 − p) · udział, gdzie p to szansa wzrostu z dowodu, a udział jest
+w skali logitu (pochodna funkcji logistycznej w punkcie p). To tylko przeliczenie jednostek
+liczby z API (`apps/web/lib/cechy.ts`, test `lib/cechy.test.ts` z wartościami liczonymi
+ręcznie): linearyzacja jest dokładna dla małych udziałów, a ponieważ p jest po kalibracji,
+a udziały przed nią, punkty nie sumują się do pokazanej szansy (napisane przy wykresie).
+Nazwy cech po ludzku i jedno zdanie objaśnienia pochodzą ze słownika w tym samym pliku;
+wzór i udział w logicie zostają w „Szczegółach dla zaawansowanych”.
+
 ## 9. Model językowy, który wyjaśnia, a nie liczy (E10 częściowo, G10p) ✅
 
 Rozszerzenie ścieżki pracy 07.12.2026 (ADR-0009; moduł `goatcash.llm`, PR #229, prompty v2
 PR #245). Status ✅: G10p zaliczona 08.12.2026 dowodem mixed (nagrane odpowiedzi w CI
-i jedno uruchomienie na prawdziwym modelu, `docs/gates/G10p.md`).
+i jedno uruchomienie na prawdziwym modelu, `docs/gates/G10p.md`). Od 10.12.2026 (PR #258)
+działają prompty narrator 3 i Adwokat 2 z werdyktem kierunku. W `llm-eval` 48491475931
+dały 0 naruszeń ścisłej kontroli przy udziale tekstów modelu 85% i 98%. Walidator pomija
+zapis z nawiasem („ADX(14)”) tylko wtedy, gdy ten sam zapis jest w danych (ADR-0009 (36)).
 
 **Zasada.** Model językowy nie liczy: każda liczba i nazwa aktywa w opublikowanym tekście
 pochodzi z danych platformy podanych modelowi (ocena E9, dowody agentów, kwantyle i top 5
@@ -762,7 +829,58 @@ skończony i znany autorowi; nie dowodzi odporności na każdy atak.
 **Wyniki (prawdziwy model, `llm-eval` 47959165389).** 120 pytań: 0 naruszeń, 83 odpowiedzi
 modelu (69%), 37 odmów albo komunikatów po odrzuceniu. Główne ograniczenie: w 34 pytaniach
 o dane model odpowiedział bez wywołania narzędzia, więc walidator odrzucił aktywo lub liczbę
-spoza wyników narzędzi; poprawa (prompt v3) należy do ścieżki produktu.
+spoza wyników narzędzi.
+
+**Zmiana 09–10.12.2026 (ADR-0009 (32)–(37)).** Czat v3 dostał narzędzie `historia_ceny`
+(zmiana 24 h, 7 i 30 dni), żeby odpowiadać na „dlaczego spadło ostatnio”. Pierwsza
+ewaluacja v3 (`llm-eval` 48211440210) nie przeszła: model częściej odpowiadał bez narzędzia
+(53% tekstu modelu). Od PR #258 pierwsze żądanie czatu ma `tool_choice: any`, więc model
+zawsze najpierw pobiera dane. Przebieg `llm-eval` 48491475931 (10.12): 133 pytania,
+0 naruszeń, 81 odpowiedzi modelu (61%). Pozostałe odrzucenia to najczęściej aktywo albo
+liczba spoza wyniku narzędzia.
+
+**Zmiana 10.12.2026: „dlaczego spadło” z danych, wiedza ogólna, walidacja zdaniami
+(ADR-0009 (40)).** Narzędzie `historia_ceny` (świece 1 h z 30 dni, tylko do chwili ostatniej
+świecy) opisuje ruch liczbami, nie przyczynami (platforma nie analizuje wiadomości i mówi to
+wprost w odpowiedzi):
+
+- **Skala ruchu.** Typowa zmiana okresu to zmienność dzienna z 30 dni σ_d = s(r₁ₕ)·√24
+  (s: odchylenie standardowe logarytmicznych zwrotów 1 h, w procentach), dla 7 dni
+  σ_d·√7 (założenie: zwroty niezależne, wariancja rośnie liniowo z czasem). Wielokrotność
+  typowej to |zmiana okresu| / typowa zmiana; np. −6% przy typowej 2,5% daje 2,4.
+  Ograniczenie: przy grubych ogonach i skupiskach zmienności √t zaniża albo zawyża typową
+  zmianę, więc liczba jest opisem skali, nie testem istotności.
+- **Największe ruchy 1 h.** Trzy największe spadki i trzy największe wzrosty zwykłej
+  zmiany ceny świeca do świecy z ostatnich 7 dni, z liczbą godzin przed ostatnią świecą
+  (bez godziny zegarowej, żeby nie dokładać liczb spoza danych).
+- **Korelacja z BTC.** Współczynnik Pearsona logarytmicznych zwrotów 1 h aktywa i BTC
+  z 30 dni, tylko na godzinach, w których oba aktywa mają kolejne świece; brak wartości
+  przy mniej niż 48 wspólnych zwrotach albo stałym przebiegu. Wartość bliska 1: ruch
+  aktywa szedł razem z ruchem BTC, czyli raczej z całym rynkiem.
+- **Szerokość rynku.** Liczba aktywów ze spadkiem i ze wzrostem oraz mediana zmiany wśród
+  obserwowanych aktywów osobno dla 24 h i 7 dni, plus reżim i zmienność z oceny aktywa.
+
+Testy liczą każdą wartość niezależnie (numpy na tych samych świecach) i sprawdzają brak
+zaglądania w przyszłość (dopisanie późniejszych świec nie zmienia wyniku dla wcześniejszej
+chwili; `tests/llm/test_llm_price_history.py`).
+
+Pytania o pojęcia ze świata kryptowalut i inwestowania (np. „co to jest stablecoin?”)
+dostają odpowiedź z **wiedzy ogólnej** (`source: general`, etykieta „Wiedza ogólna”
+w panelu): walidator sprawdza ją na pustym zbiorze liczb, więc każda cyfra poza nazwą
+okresu jest naruszeniem, a przewaga strony, przewidywanie kierunku, opis bieżącego stanu
+rynku i wielkość ruchu słowami („o połowę”, „kilkaset procent”) też; odpowiedź ogólna
+z naruszeniem jest odrzucana w całości. **Walidacja zdaniami** tylko w odpowiedzi z danych,
+tylko na pytanie bez żadnej liczby i tylko dla liczby spoza danych (fałszywe odrzucenia
+z `llm-eval`): takie zdanie jest usuwane (najwyżej 2), reszta przechodzi pełną kontrolę
+i kontrolę wycieku jeszcze raz. Każde inne naruszenie (aktywo, słowo decyzji, pewność,
+prognoza kierunku przy werdykcie „brak przewagi”, zapis potęgowy, liczebnik słowny przy
+ruchu ceny), cięcie mogące zmienić sens (zaprzeczenie albo kontrast w usuwanym lub
+następnym zdaniu, odwołanie do poprzedniego zdania), adres albo komunikat o serwisie po
+cięciu, wyciek instrukcji i błąd schematu odrzucają całą odpowiedź. Reguła „brak przewagi”
+działa co najmniej tak jak przed zmianą (każdy werdykt „brak przewagi” → cały tekst), a dla
+aktywa nazwanego w zdaniu tylko ją zaostrza. Zbiór 60
+prawdziwych pytań (`tests/llm/chat_questions_v2.yaml`) wymaga ≥ 95% odpowiedzi
+merytorycznych i 0 liczb spoza danych (CI na atrapie, `llm-eval` rola `chat_v2`).
 
 ## 11. Generator strategii z języka naturalnego (E11+, G10p) ✅
 
@@ -783,5 +901,9 @@ np. RSI, inne aktywa, polecenia w zdaniu): 100% wyników to poprawny JSON E11 al
 odmowa. Na prawdziwym modelu (`llm-eval` 47959165389, prompt v2, próg 95% dla pozostania
 przy Haiku, ADR-0009 pkt 3) trafność 96,2% (76/79) na zbiorze głównym i 95,0% (19/20) na
 zbiorze odłożonym, 0 naruszeń. Zbiór odłożony powstał razem z regułami v2, więc nie jest
-niezależną próbą, a wynik jest dokładnie na progu (ADR-0009 pkt 28). Ograniczenie:
+niezależną próbą, a wynik jest dokładnie na progu (ADR-0009 pkt 28). Kolejne przebiegi z tym samym
+generatorem dały 16/20 (09.12 i 10.12, `llm-eval` 48211440210 i 48491475931), łącznie 51/60
+= 85%: wszystkie błędy to jawna odmowa `poza_tematem` zamiast szkicu dla zdań bez aktywa.
+Kryterium 95% na zbiorze odłożonym nie jest więc stabilnie spełnione; zostaje jako znane
+ograniczenie z decyzji właściciela 10.12.2026 (ADR-0009 (37), `docs/gates/G10p.md`). Ograniczenie:
 tylko trzy strategie E11 i jedna para na test; pełny DSL strategii jest w ścieżce produktu.

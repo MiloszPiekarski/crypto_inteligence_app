@@ -1,9 +1,9 @@
 {
   "gate": "G12p2",
   "type": "ci",
-  "run_id": 48129117242,
-  "commit": "462578d184e28da292bea994c7c22355a6054c6d",
+  "run_id": 48699864575,
+  "commit": "feaab3fd41b01e1d0fa4b827f36850868bbed6d0",
   "job": "8 bramka G12p2 (ubuntu-latest)",
-  "url": "https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/48129117242",
-  "recorded_at": "2026-12-08T19:04:16Z"
+  "url": "https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/48699864575",
+  "recorded_at": "2026-12-11T03:38:34Z"
 }

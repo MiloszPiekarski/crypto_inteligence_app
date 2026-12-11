@@ -35,6 +35,10 @@ export const SCENARIUSZE = [
   // usunięcie konta przy nieświeżej sesji: zegar atrapy 25 h po `sat` (403 jak w API;
   // recenzja logowania panelu, F10)
   "konto-niesweze",
+  // audyt końcowy 09.12.2026 (F3): werdykt ze stroną (BTC ▲, ETH ▼) i konto bez obserwowanych
+  // aktywów i strategii
+  "werdykt",
+  "konto-puste",
 ];
 
 let scenariusz = "dane";
@@ -118,6 +122,17 @@ function przeglad() {
       ],
     };
   }
+  if (scenariusz === "werdykt") {
+    return {
+      ...dane,
+      items: dane.items.map((i) => {
+        const k = KIERUNEK[i.asset.symbol];
+        return k && i.assessment
+          ? { ...i, assessment: { ...i.assessment, direction: k.direction, p_up: k.p_up } }
+          : i;
+      }),
+    };
+  }
   // API nie zwraca oceny starszej niż 2 h: w przeglądzie jest wtedy `assessment: null`
   if (scenariusz === "ocena-stara") {
     return { ...dane, items: dane.items.map((i) => ({ ...i, assessment: null })) };
@@ -144,8 +159,25 @@ function ocena(symbol) {
       ],
     };
   }
+  const k = KIERUNEK[symbol];
+  if (scenariusz === "werdykt" && k) {
+    // przewaga sprawdzona na historii (agent ML, nie częstość): strona wzrostu albo spadku
+    return {
+      ...dane,
+      direction: k.direction,
+      p_up: k.p_up,
+      method: "best_agent",
+      source_agent: "ml_forecaster",
+      messages: dane.messages.filter((m) => m.id !== "metoda_czestosc"),
+    };
+  }
   return dane;
 }
+
+const KIERUNEK = {
+  BTC: { direction: "up", p_up: 0.6123 },
+  ETH: { direction: "down", p_up: 0.3871 },
+};
 
 function dowody(symbol) {
   const dane = plik(`evidence-${symbol}`);
@@ -159,6 +191,17 @@ function dowody(symbol) {
     };
   }
   return dane;
+}
+
+/** Perspektywa 24 h (poprawki interfejsu 10.12.2026): plik policzony przez API
+ * (`goatcash.http_api.outlook.build`) z atrapy oceny, dowodu Ryzyka i świec dziennych; czas
+ * i identyfikator z bieżącej oceny. Bez kwantyli (scenariusz „braki”): bez zakresu i szans. */
+function perspektywa(symbol) {
+  const o = ocena(symbol);
+  if (!o) return null;
+  const dane = plik(`outlook-${symbol}`);
+  const bez = o.quantiles === null ? { range_80: null, drop: null, rise: null } : {};
+  return { ...dane, as_of: o.as_of, assessment_id: o.assessment_id, ...bez };
 }
 
 function swiece(symbol, interwal) {
@@ -364,7 +407,11 @@ const LIMIT = {
 
 function czat(pytanie) {
   if (scenariusz === "ai-niedostepne") return plik("chat-unavailable");
-  return /porad|kupi|sprzeda/i.test(pytanie ?? "") ? plik("chat-declined") : plik("chat-answered");
+  const p = pytanie ?? "";
+  if (/porad|kupi|sprzeda/i.test(p)) return plik("chat-declined");
+  // pojęcia ze świata kryptowalut: odpowiedź z wiedzy ogólnej (source "general")
+  if (/czym jest|co to jest|na czym polega/i.test(p)) return plik("chat-general");
+  return plik("chat-answered");
 }
 
 function szkic(zdanie) {
@@ -416,13 +463,22 @@ function aiAktywa(symbol, rodzaj) {
   return { status: 200, cialo: plik(nazwa) };
 }
 
+/** Scenariusz „konto-puste”: konto bez obserwowanych aktywów i strategii (stany pustych list). */
+async function kontoPuste(metoda, s, naglowki) {
+  if (scenariusz !== "konto-puste" || metoda !== "GET") return null;
+  if (!(await sprawdzToken(naglowki.authorization))) return null;
+  if (s === "/v1/me/watchlist") return { status: 200, cialo: { assets: [] } };
+  if (s === "/v1/me/strategies") return { status: 200, cialo: { items: [] } };
+  return null;
+}
+
 async function trasa(metoda, url, cialo, naglowki) {
   const s = url.pathname;
   if (s === "/v1/health") return { status: 200, cialo: { status: "ok", version: "atrapa" } };
   // lista agentów pochodzi z konfiguracji, nie z bazy: prawdziwe API nie zwraca tu 503
   if (s === "/v1/agents") return { status: 200, cialo: plik("agents") };
   if (s === "/v1/me" || s.startsWith("/v1/me/") || s === "/v1/chat" || s === "/v1/strategy-drafts")
-    return trasaKonta(metoda, s, cialo, naglowki);
+    return (await kontoPuste(metoda, s, naglowki)) ?? trasaKonta(metoda, s, cialo, naglowki);
   if (scenariusz === "blad") return AWARIA;
   if (s === "/v1/market/overview") return { status: 200, cialo: przeglad() };
   if (s === "/v1/assets") return { status: 200, cialo: plik("assets") };
@@ -436,7 +492,7 @@ async function trasa(metoda, url, cialo, naglowki) {
     }
   }
   const a = s.match(
-    /^\/v1\/assets\/([0-9a-f-]{36})(?:\/(assessment|evidence|candles|indicators|explanation|narrative))?$/,
+    /^\/v1\/assets\/([0-9a-f-]{36})(?:\/(assessment|outlook|evidence|candles|indicators|explanation|narrative))?$/,
   );
   if (a) {
     const symbol = SYMBOL[a[1]];
@@ -447,6 +503,10 @@ async function trasa(metoda, url, cialo, naglowki) {
         return { status: 200, cialo: plik(`asset-${symbol}`) };
       case "assessment": {
         const o = ocena(symbol);
+        return o ? { status: 200, cialo: o } : BRAK_OCENY;
+      }
+      case "outlook": {
+        const o = perspektywa(symbol);
         return o ? { status: 200, cialo: o } : BRAK_OCENY;
       }
       case "evidence":

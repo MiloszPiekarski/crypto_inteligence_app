@@ -38,8 +38,9 @@ export function KrzywaKapitalu({
       aria: { enabled: false },
       textStyle: { fontFamily: RODZINA },
       grid: [
-        { left: 16, right: 24, top: 16, height: 220, containLabel: true },
-        { left: 16, right: 24, top: 270, height: 90, containLabel: true },
+        // proporcje zamiast pikseli: wykres rośnie z wysokością ekranu (--wykres-wysokosc)
+        { left: 16, right: 24, top: 16, bottom: "31%", containLabel: true },
+        { left: 16, right: 24, top: "75%", bottom: 8, containLabel: true },
       ],
       axisPointer: { link: [{ xAxisIndex: "all" }] },
       tooltip: { trigger: "axis" },
@@ -82,8 +83,7 @@ export function KrzywaKapitalu({
     <div className="stos-maly">
       <div
         ref={ref}
-        className="wykres"
-        style={{ height: 400 }}
+        className="wykres wykres--duzy"
         role="img"
         aria-label="Krzywa kapitału strategii i punktu odniesienia oraz obsunięcia strategii w czasie. Wartości końcowe są w kaflach metryk, transakcje w tabeli pod wykresem."
         data-testid="krzywa-kapitalu"

@@ -26,6 +26,8 @@ export type Timeframe = S["Indicators"]["timeframe"];
 export type DqStatus = NonNullable<S["OverviewItem"]["dq_status"]>;
 // rozszerzenie 07.12.2026 (E12c): wyjaśnienie SHAP, narracje, czat, generator, konto
 export type ForecastExplanation = S["ForecastExplanation"];
+export type Outlook = S["Outlook"];
+export type Chance = S["Chance"];
 export type ShapPart = S["ShapPart"];
 export type ShapContribution = S["ShapContribution"];
 export type AssetNarrative = S["AssetNarrative"];

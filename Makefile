@@ -302,8 +302,8 @@ llm-validator-test: ## [C] walidator liczb, nazw aktywów i zakazanych sformuło
 llm-narrator-eval-test: ## [C] Narrator i Adwokat na ≥ 200 ocenach (nagrane odpowiedzi; G10p, F-18)
 	uv run pytest --no-cov services/platform/tests/llm/test_llm_narrator_eval.py services/platform/tests/llm/test_llm_job.py services/platform/tests/api/test_api_narrative.py
 
-llm-chat-eval-test: ## [D] czat na ≥ 100 pytaniach (nagrane odpowiedzi) i POST /v1/chat (G10p, F-41)
-	uv run pytest --no-cov services/platform/tests/llm/test_llm_chat_eval.py services/platform/tests/api/test_api_chat.py
+llm-chat-eval-test: ## [D] czat na ≥ 100 pytaniach i 60 prawdziwych (nagrane odpowiedzi), walidacja zdaniami, POST /v1/chat (G10p, F-41, ADR-0009 (40))
+	uv run pytest --no-cov services/platform/tests/llm/test_llm_chat_eval.py services/platform/tests/llm/test_llm_chat_v2.py services/platform/tests/llm/test_llm_chat_prune.py services/platform/tests/llm/test_llm_price_history.py services/platform/tests/api/test_api_chat.py
 
 llm-generator-eval-test: ## [E] generator na ≥ 50 zdaniach (nagrane odpowiedzi), JSON E11, POST /v1/strategy-drafts (G10p, F-42)
 	uv run pytest --no-cov services/platform/tests/llm/test_llm_generator_eval.py services/platform/tests/llm/test_llm_generator_props.py services/platform/tests/api/test_api_generator.py
@@ -328,7 +328,7 @@ web-ai-e2e-test: ## [E12c] Playwright nowych widoków w 4 stanach i stanów „M
 	uv run python scripts/web_ai_fixtures.py --check
 	uv run python scripts/web_fixtures_check.py
 	rm -rf apps/web/e2e/.out/teksty
-	$(PLAYWRIGHT) e2e/ai.spec.ts e2e/konto.spec.ts
+	$(PLAYWRIGHT) e2e/ai.spec.ts e2e/konto.spec.ts e2e/stany-konta.spec.ts
 	uv run python scripts/web_text_check.py --ai
 
 web-ai-a11y-test: ## [E12c] axe nowych widoków (G12p2, NF-06)
@@ -343,9 +343,9 @@ web-ai-mockups-check: ## [E12c] makiety nowych widoków w docs/praca/gui/ (G12p2
 
 # Etap E12d (frontend kinowy „Grań”, ADR-0010): cele bramki G12p3 są czerwone
 # („NIE ZROBIONE”), dopóki PR zamiany (PR 2 E12d) nie zastąpi ich prawdziwym testem.
-web-kino-e2e-test: ## [E12d] Playwright: intro, przejścia, grań, fokus, wstecz, przebudowa stołu i przyrządu (G12p3, F-44)
+web-kino-e2e-test: ## [E12d] Playwright: intro, przejścia, grań, fokus, wstecz, przebudowa stołu i przyrządu, lina agentów bez nachodzenia (G12p3, F-44)
 	rm -rf apps/web/e2e/.out/teksty
-	$(PLAYWRIGHT) e2e/kino.spec.ts
+	$(PLAYWRIGHT) e2e/kino.spec.ts e2e/lina.spec.ts
 	uv run python scripts/web_text_check.py --kino
 
 web-kino-no-webgl-test: ## [E12d] te same zadania bez WebGL (zapas CSS, SVG, ECharts), bez błędów w konsoli (G12p3)
