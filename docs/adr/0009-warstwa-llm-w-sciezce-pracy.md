@@ -548,10 +548,20 @@ właściciel doda klucz.
     Narratora bez zmian (v4 już wymaga „w górę od połowy”). Testy: przypadki referencyjne
     połowy (procent, znak, liczba bez procentu), test właściwości połowy zaokrąglonej
     w dół, kontrola „dni” (mutacje: przywrócony HALF_DOWN pada w 3 testach, wyłączona
-    kontrola „dni” w 2). Recenzja: `docs/recenzje/generator-v3-zaokraglenie.md`. Jeden
+    kontrola „dni” w 5). Recenzja: `docs/recenzje/generator-v3-zaokraglenie.md`. Jeden
     przebieg `llm-eval` po scaleniu (ok. 0,71 USD; łącznie ok. 4,20 USD, ze stagingiem
     najwyżej ok. 5,40 USD z limitu 10 USD). Przy porażce: wynik jawnie w G10p, bez
     obniżania progów i bez kolejnego przebiegu bez zgody właściciela.
+    **Wynik (PR #285, przebieg 48684237432 na `f2262b7`, 0,7411 USD):** 0 naruszeń ścisłej
+    kontroli we wszystkich rolach, udział tekstów modelu: Narrator 93%, Adwokat 99%, czat
+    86%; generator: zbiór główny 97,5% (77/79), odłożony 100% (20/20), **kontrolny v3 90,0%
+    (18/20) < 95%**. Kryteria sprzed (39) są spełnione; nie przechodzi tylko kryterium
+    dodane w (39). Błędy zbioru kontrolnego i dwa pozostałe błędy zbioru głównego są
+    w kategoriach, pod które strojono v3 (trzymanie bez aktywa, aktywo spoza listy małymi
+    literami, polecenie po angielsku), więc v3 tych kategorii nie naprawił; błędy są
+    bezpieczne (odmowa albo komunikat). G10p zostaje ⚠️, decyzja właściciela
+    (`docs/gates/G10p.md`). Koszt `llm-eval` łącznie 4,2344 USD (8 przebiegów), ze stagingiem
+    najwyżej ok. 5,43 USD.
   - **(40) Zakres czatu, wiedza ogólna i walidacja zdaniami, prompt czatu v5 (10.12.2026;
     decyzja asystenta, zgoda ogólna właściciela 10.12.2026, punkt 10 przeglądu właściciela
     „czat ma odpowiadać na wszystko”):** po (38) pytanie „czemu btc ostatnio tak spadł?” na

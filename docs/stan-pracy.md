@@ -3,7 +3,20 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-10
+**Ostatnia aktualizacja:** 2026-12-11
+
+## Generator v3 i zaokrąglenie (G10p, 10–11.12.2026)
+
+Zgoda właściciela 10.12.2026 na poprawę promptów i jeden płatny przebieg. PR #285 (`f2262b7`,
+ADR-0009 (39), recenzja `docs/recenzje/generator-v3-zaokraglenie.md`): prompt generatora v3,
+kontrola szkicu odrzucająca długość średniej w dniach, walidator liczb bez zaokrąglenia w dół
+od połowy, zbiór kontrolny v3 (20 zdań, próg 95%). `llm-eval` 48684237432: 0 naruszeń,
+generator 97,5% / 100%, **zbiór kontrolny v3 18/20 < 95%**, więc G10p zostaje ⚠️ i czeka na
+decyzję właściciela (`docs/gates/G10p.md`). **Koszt LLM: `llm-eval` łącznie 4,2344 USD
+(8 przebiegów), ze stagingiem najwyżej ok. 5,43 USD z 10 USD** (stan po przebiegu
+48684237432; nie obejmuje przebiegu 48699906129 z 11.12 po #287, czat v5, który
+w chwili scalenia tego wpisu jeszcze trwał). Zgłoszenia `tech-debt`:
+#282 (`pct()` zaokrągla na liczbie dwójkowej), #284 („EMA 12/26 przez 30 dni”).
 
 ## Poprawki interfejsu 10.12.2026
 
@@ -30,7 +43,9 @@ prosty język, potem szczegóły (`docs/frontend-kinowy/spojnosc.md`, zasada 12)
   roadmapa (sekcja „Poprawki interfejsu 10.12.2026”), `testy.md` G12p3 (dopisane kryteria),
   `docs/praca/gui/` (zrzuty widoków odświeżone), lekcje. Po scaleniu: dowody bramek
   G12p3/G12p/G12p2 (osobny mały PR), zrzuty ze stagingu.
-- **Koszt LLM:** łącznie ok. 4,69 USD z 10 USD (zapas 1 USD), stan na 10.12.2026 po #280.
+- **Koszt LLM:** łącznie ok. 4,69 USD z 10 USD (zapas 1 USD), stan na 10.12.2026 po #280;
+  po przebiegu 48684237432 (11.12, generator v3) najwyżej ok. 5,43 USD, bez przebiegu
+  48699906129 (czat v5, w toku przy scalaniu #286).
 - **Wznowienie po limicie:** ta sekcja; gałęzie `claude/ux-*` na `origin`.
 
 ## Czat bez odpowiedzi na staging (zgłoszenie właściciela 10.12.2026)
