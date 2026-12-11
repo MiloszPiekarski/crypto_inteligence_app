@@ -832,6 +832,7 @@ def test_single_command_words_do_not_block_the_doubt(sentence: str) -> None:
         ("Kup i trzymaj, kapitał 1500 GBP", "GBP", 1500.0),
         ("Kup i trzymaj, kapitał 1500 funtów", "funtów", 1500.0),
         ("Kup i trzymaj, kapitał 800 dolarów amerykańskich", "dolarów amerykańskich", 800.0),
+        ("Kup i trzymaj z kapitałem 2000, rozliczenie w USDT", "USDT", 2000.0),
     ],
 )
 def test_capital_currency_is_not_an_asset(sentence: str, asset_text: str, capital: float) -> None:
@@ -961,6 +962,8 @@ def test_stablecoin_as_second_asset_blocks_the_doubt(sentence: str) -> None:
         ("Kup i trzymaj Nearpad przez rok", "Nearpad"),
         ("Kup i trzymaj Linkeye przez rok", "Linkeye"),
         ("Kup i trzymaj Aavegotchi przez rok", "Aavegotchi"),
+        ("Kup i trzymaj Chain przez rok", "Chain"),
+        ("Kup i trzymaj Polka przez rok", "Polka"),
     ],
 )
 def test_similar_off_list_names_are_refused(sentence: str, asset_text: str) -> None:
