@@ -112,6 +112,32 @@
   font-weight: var(--waga-pogrubiona);
 }
 
+.baner-porady__tresc p {
+  flex: 1;
+}
+
+.baner-porady__zamknij {
+  align-self: center;
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: none;
+  color: var(--kolor-tekst);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.baner-porady__zamknij:hover,
+.baner-porady__zamknij:focus-visible {
+  border-color: var(--kolor-obramowanie);
+}
+
 .baner-porady a {
   color: var(--kolor-tekst);
   font-weight: var(--waga-srednia);

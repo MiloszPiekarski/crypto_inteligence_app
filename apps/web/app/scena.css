@@ -90,50 +90,64 @@
   color: var(--kolor-scena-tekst);
 }
 
-.lina__uklad {
+/* jeden wiersz na model: nazwa, tor (wspólna skala, linia 50%), liczba (uwaga właściciela
+   11.12.2026: oś z numerami i legendą źle się czytała na telefonie) */
+.lina__wiersze,
+.lina__skala-wiersz {
+  --lina-kolumny: minmax(0, 13em) minmax(0, 1fr) 3.5em;
+}
+.lina__wiersze {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(220px, 1fr);
-  gap: var(--odstep-6);
-  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-/* wysokość toru: pięć pięter znaczników nad osią, romb oceny łącznej i podpisy skali pod nią
-   bez nakładania (test geometryczny e2e/lina.spec.ts, komputer i telefon) */
+.lina__wiersz {
+  display: grid;
+  grid-template-columns: var(--lina-kolumny);
+  gap: 12px;
+  align-items: center;
+  min-height: 34px;
+  padding: 4px 0;
+  font-size: var(--rozmiar-sm);
+}
+
+.lina__wiersz--odniesienie {
+  color: var(--kolor-scena-tekst-drugorzedny);
+}
+
+.lina__wiersz--laczna {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--kolor-scena-linia);
+  color: var(--kolor-scena-zloto);
+  font-weight: var(--waga-pogrubiona);
+}
+
+.lina__wartosc {
+  text-align: right;
+}
+
+/* tor: cienka linia, przerywana linia 50% w środku (wspólna dla wszystkich wierszy) */
 .lina__tor {
   position: relative;
-  height: 190px;
-  margin-inline: 28px;
+  height: 22px;
+  margin-inline: 8px;
+  background:
+    linear-gradient(var(--kolor-scena-tekst-drugorzedny), var(--kolor-scena-tekst-drugorzedny)) 50%
+    0 / 1px 100% no-repeat,
+    linear-gradient(var(--kolor-scena-linia), var(--kolor-scena-linia)) 0 50% / 100% 2px no-repeat;
 }
 
-.lina__os {
+.lina__kropka {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 144px;
-  border-top: 2px solid var(--kolor-scena-linia);
-}
-
-.lina__polowa {
-  position: absolute;
-  left: 50%;
-  top: 12px;
-  height: 144px;
-  border-left: 2px dashed var(--kolor-scena-tekst-drugorzedny);
-}
-
-.lina__rozrzut {
-  position: absolute;
-  top: 141px;
-  height: 8px;
-  border-radius: 4px;
-  background: var(--kolor-scena-zloto);
-  opacity: 0.55;
-}
-
-/* znacznik nad osią; bliskie wartości piętro wyżej (--poziom), bez nakładania */
-.lina__agent {
-  position: absolute;
-  top: calc(106px - var(--poziom) * 24px);
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: var(--kolor-scena-tekst);
   animation: lina-wejscie 0.7s ease-out both;
   animation-delay: calc(var(--i) * 60ms);
 }
@@ -145,81 +159,55 @@
   }
 }
 
-.lina__kropka,
-.lina__numer {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--kolor-scena-tekst);
-  color: var(--kolor-scena-tlo);
-  font-size: var(--rozmiar-xs);
-  font-weight: var(--waga-pogrubiona);
-  line-height: 1;
-}
-
-.lina__kropka {
-  position: absolute;
-  left: -11px;
-}
-
-.lina__agent--odniesienie .lina__kropka,
-.lina__pozycja--odniesienie .lina__numer {
+.lina__wiersz--odniesienie .lina__kropka {
   border: 2px solid var(--kolor-scena-tekst-drugorzedny);
-  border-radius: 4px;
+  border-radius: 3px;
   background: var(--kolor-scena-tlo);
-  color: var(--kolor-scena-tekst);
+}
+
+.lina__rozrzut {
+  position: absolute;
+  top: 50%;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 4px;
+  background: var(--kolor-scena-zloto);
+  opacity: 0.45;
 }
 
 .lina__laczna {
   position: absolute;
-  top: 138px;
+  top: 50%;
   transition: left 0.6s ease-out;
 }
 
 .lina__laczna-znak {
   position: absolute;
   left: -8px;
+  top: -8px;
   width: 16px;
   height: 16px;
   background: var(--kolor-scena-zloto);
   transform: rotate(45deg);
 }
 
-.lina__numer--laczna {
-  background: none;
-  color: var(--kolor-scena-zloto);
-  font-size: var(--rozmiar-md);
-}
-
-.lina__legenda {
+/* podpisy skali pod kolumną torów */
+.lina__skala-wiersz {
   display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--rozmiar-sm);
+  grid-template-columns: var(--lina-kolumny);
+  gap: 12px;
 }
 
-.lina__legenda li {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-
-.lina__pozycja--odniesienie {
-  color: var(--kolor-scena-tekst-drugorzedny);
-}
-
-.lina__pozycja--laczna {
-  color: var(--kolor-scena-zloto);
-  font-weight: var(--waga-pogrubiona);
+.lina__skala-tor {
+  grid-column: 2;
+  position: relative;
+  height: 18px;
+  margin-inline: 8px;
 }
 
 .lina__skala {
   position: absolute;
-  top: 162px;
+  top: 0;
   color: var(--kolor-scena-tekst-drugorzedny);
   font-size: var(--rozmiar-xs);
   white-space: nowrap;
@@ -227,7 +215,6 @@
 
 .lina__skala--lewa {
   left: 0;
-  transform: translateX(-50%);
 }
 
 .lina__skala--srodek {
@@ -237,5 +224,31 @@
 
 .lina__skala--prawa {
   right: 0;
-  transform: translateX(50%);
+}
+
+/* wąski ekran (telefon): nazwa i liczba w jednej linii, tor na całą szerokość pod nimi */
+@media (max-width: 560px) {
+  .lina__wiersz {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "nazwa wartosc"
+      "tor tor";
+    gap: 2px 12px;
+    padding: 6px 0;
+  }
+  .lina__nazwa {
+    grid-area: nazwa;
+  }
+  .lina__wartosc {
+    grid-area: wartosc;
+  }
+  .lina__tor {
+    grid-area: tor;
+  }
+  .lina__skala-wiersz {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lina__skala-tor {
+    grid-column: 1;
+  }
 }
