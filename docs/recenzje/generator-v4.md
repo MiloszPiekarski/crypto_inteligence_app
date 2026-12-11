@@ -69,4 +69,13 @@ mutacji recenzenta: d, at, az, ba, bf, p, r, ah (`test_listed_refusal_with_unkno
 
 ### Mutacje po drugiej rundzie
 
-MUTACJE_WYNIK
+Skrypt autora, 42 mutacje kodu v4 (`gateway.py`, `generator.py`) przeciw
+`test_llm_generator_v4.py` i `test_llm_generator_eval.py`: 39 zabitych w pierwszym
+przebiegu; ocalałe M30 (osobne odjęcie słów polecenia) okazała się równoważna, bo słowo
+polecenia jest też ciągiem jednego słowa, więc ten kod usunięto; M32 (stablecoin kapitału
+w nieznanych skrótach) i M41 (`DOUBT_LISTED` bez warunku nieznanego skrótu) zabite po
+poprawie testów (zdanie bez aktywa z listy, odmowa bez `asset_text`). Wynik: 41 z 41
+nierównoważnych mutacji zabitych. Wcześniej, przed drugą rundą: M21 (minimalna długość
+w `_same_word`) równoważna, kod usunięty. Ocalałe mutacje recenzenta drugiej rundy
+oznaczone przez niego jako równoważne (f, af, ag, aj, aq, bd, bi) i s (`period` jako
+liczba parametru w sygnale strategii; zachowanie celowe, bez testu) nie mają testów.

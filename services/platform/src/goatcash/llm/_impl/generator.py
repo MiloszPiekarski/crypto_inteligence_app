@@ -513,7 +513,7 @@ class DraftContext:
                 runs.append([m.group()])
             last_end = m.end()
         command = {w for run in runs if _COMMAND_WORDS & set(run) for w in run}
-        out = found - command - _COMMAND_WORDS - _NOT_TICKERS
+        out = found - command - _NOT_TICKERS  # słowo polecenia to też ciąg jednego słowa
         if _capital_given(self.sentence):
             out = {t for t in out if not _STABLE.fullmatch(t)}
         return out

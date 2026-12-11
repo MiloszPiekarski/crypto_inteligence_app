@@ -840,12 +840,16 @@ def test_capital_currency_is_not_an_asset(sentence: str, asset_text: str, capita
     assert (result.status, len(provider.requests)) == ("invalid", 1)
 
 
-def test_stablecoin_capital_with_listed_asset_gives_a_preview() -> None:
-    """N13: „kapitał 1000 USDC” przy aktywie z listy to waluta, nie nieznany skrót."""
+def test_stablecoin_capital_is_not_an_unknown_ticker() -> None:
+    """N13: „kapitał 1000 USDC” to waluta, nie nieznany skrót: przy aktywie z listy podgląd,
+    bez aktywa `invalid` z polem aktywa (wcześniej naruszenie i komunikat „niedostępne”)."""
     sentence = "Kup i trzymaj BTC, kapitał 1000 USDC"
     d = draft("buy_and_hold", asset="BTC", asset_text="BTC", initial_capital=1000.0)
     result, provider = run(sentence, [d])
     assert (result.status, len(provider.requests)) == ("ready", 1)
+    d = draft("buy_and_hold", initial_capital=1000.0)
+    result, provider = run("Kup i trzymaj, kapitał 1000 USDC", [d])
+    assert (result.status, len(provider.requests)) == ("invalid", 1)
 
 
 @pytest.mark.parametrize(
@@ -872,7 +876,9 @@ def test_long_asset_text_in_refusal_is_clipped() -> None:
 
 def test_listed_refusal_with_unknown_ticker_is_not_doubted() -> None:
     """Mutacja d: aktywo z listy i nieznany skrót naraz: odmowa bez wątpliwości."""
-    assert problems(refusal("aktywo_spoza_listy", "PEPE"), "Kup i trzymaj BTC i PEPE") == []
+    sentence = "Kup i trzymaj BTC i PEPE"
+    assert problems(refusal("aktywo_spoza_listy"), sentence) == []
+    assert problems(refusal("aktywo_spoza_listy", "PEPE"), sentence) == []
 
 
 def test_listed_refusal_with_invented_asset_text_is_doubted() -> None:
