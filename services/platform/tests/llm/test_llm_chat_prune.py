@@ -551,6 +551,11 @@ GENERAL_FORBIDDEN = [
     "Cena BTC jest sześciocyfrowa.",
     "Spadek ceny był dwucyfrowy.",
     "Kurs BTC był jednocyfrowy.",
+    # ponowna recenzja (A): przedrostek liczebnika z łącznikiem albo spacją
+    "Cena BTC rosła w tempie dwu-cyfrowym.",
+    "Cena BTC rosła w tempie dwu cyfrowym.",
+    "Cena BTC rosła w tempie dwu\u2011cyfrowym.",
+    "Cena BTC bywa wielo-cyfrowa.",
     # ustalenie 5 (p2): ułamki i liczebniki nieokreślone przy słowach ceny i ruchu
     "BTC spadł w tym roku o połowę.",
     "BTC wzrósł w ostatnim roku o kilkaset procent.",

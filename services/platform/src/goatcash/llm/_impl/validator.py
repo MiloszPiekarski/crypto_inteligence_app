@@ -91,6 +91,9 @@ WORD_NUMBERS: tuple[tuple[str, str], ...] = (
         r"wolniejsz\w*|dłuż\w*|krótsz\w*|częściej|rzadziej)",
         "mnożnik",
     ),
+    # cyfra przed „razy”/„raza” („7 razy przekracza”, „1,4 raza ponad normę”): lista słów po
+    # „razy” zawsze będzie niepełna (ponowna recenzja promptu czatu v6, ustalenie B)
+    (r"\d(?:[.,]\d+)?\s*-?\s*ra(?:zy|za)\b", "mnożnik"),
     (r"\d(?:[.,]\d+)?\s?[x×]\b", "mnożnik"),
     (
         r"\b(?:tys|mln|mld|bln)\b\.?|\b(?:tysiąc|tysięc|tysiąc|milion|miliard|bilion)\w*",
@@ -255,9 +258,11 @@ _ONGOING = re.compile(
 # rynkowe bez danych (recenzja czat-zakres, ustalenie 5); „o połowę” w definicji halvingu
 # (nagroda za blok, bez słów ceny i ruchu) przechodzi.
 # „dwucyfrowy”, „kilkucyfrowy”: przedrostek wymagany, bo samo „cyfrowy” („cyfrowy pieniądz”)
-# nie jest wielkością (recenzja promptu czatu v6, ustalenie 11)
+# nie jest wielkością (recenzja promptu czatu v6, ustalenie 11); przedrostek liczebnika
+# oddzielony łącznikiem albo spacją („dwu-cyfrowy”, „dwu cyfrowy”) też (ponowna recenzja, A)
 _GENERAL_AMOUNT = re.compile(
-    r"\b(?:połow\w*|pół\b|\w+cyfrow\w*|ćwierć\w*|(?:jedn|dw|trz|czter|pię)\w*\s+(?:trzeci\w*|czwart\w*|piąt\w*|"
+    r"\b(?:połow\w*|pół\b|\w+cyfrow\w*|(?:jedn|dw|trz|czter|pię|sześ|sied|ośm|dziewię|dziesię|"
+    r"kilk|wiel)\w*[\s\-\u2010-\u2015]+cyfrow\w*|ćwierć\w*|(?:jedn|dw|trz|czter|pię)\w*\s+(?:trzeci\w*|czwart\w*|piąt\w*|"
     r"szóst\w*|ósm\w*|dziesiąt\w*|setn\w*)|\w*dziesiąt(?:a|ej|ą|ych)\b|setn\w*|tysięczn\w*|"
     r"kilk\w*|kilkanaś\w*|kilkunast\w*|kilkadziesiąt|kilkudziesię\w*|kilkaset|kilkuset|"
     r"set(?:ka|ki|kę|ek|kami)|dziesiąt(?:ki|ek|kami))",

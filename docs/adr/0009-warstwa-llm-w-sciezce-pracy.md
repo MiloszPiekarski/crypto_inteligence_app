@@ -770,7 +770,17 @@ właściciel doda klucz.
     (f) **walidator: samo „cyfrowy” nie jest wielkością** w wiedzy ogólnej (reguła
     `\w*cyfrow\w*` odrzucała „Bitcoin to cyfrowy pieniądz o ograniczonej podaży.”; teraz
     `\w+cyfrow\w*`, więc „dwucyfrowy” i „jednocyfrowy” dalej są naruszeniem); znalezione na
-    odpowiedzi atrapy do pytania 40 zbioru 60; (g) test progu: 18/20 pytań kontrolnych to
+    odpowiedzi atrapy do pytania 40 zbioru 60. To **poluzowanie walidatora** (decyzja
+    asystenta, zgoda ogólna właściciela 10.12.2026: „cyfrowy pieniądz” nie jest wielkością,
+    a odrzucenie go to fałszywy alarm); po ponownej recenzji (ustalenie A) przedrostek
+    liczebnika z łącznikiem albo spacją („dwu-cyfrowy”, „dwu cyfrowy”, „wielo-cyfrowa”) dalej
+    jest naruszeniem. Przy odczycie wyniku: ewentualna poprawa na pytaniu 40 może częściowo
+    wynikać z tej zmiany walidatora, a nie z promptu; (f2) walidator: **każda cyfra przed
+    „razy”/„raza”** to mnożnik („7 razy przekracza typową zmianę”, „1,4 raza ponad normę”;
+    ponowna recenzja, ustalenie B), a opis narzędzia `historia_ceny` mówi o skali ruchu
+    „względem typowej zmiany” zamiast „ile razy … przekracza”; zaostrzenie działa też przy
+    odczycie zapisanych narracji, więc narracja z taką formą zapisana wcześniej byłaby ukryta
+    do następnej fuzji (do sprawdzenia w logach stagingu po wdrożeniu); (g) test progu: 18/20 pytań kontrolnych to
     porażka tylko roli `chat_kontrolny_v6`, 19/20 przechodzi, to samo dla `chat_v2`; brak
     roli w raporcie to „NIE ZROBIONE”. Każda poprawka promptu wynika z reguł walidatora albo
     z odrzuceń zbioru 60 pytań, nie z pytań kontrolnych; zbiór kontrolny bez zmian.

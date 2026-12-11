@@ -150,6 +150,13 @@ def test_reference_numbers(text: str, data: tuple[float, ...], ok: bool) -> None
         ("Zmienność jest 2 razy wyższa niż zwykle.", "mnożnik"),
         ("Spadek był 3 razy silniejszy niż na rynku.", "mnożnik"),
         ("Kurs rósł 2 razy szybciej.", "mnożnik"),
+        # ponowna recenzja (B): cyfra przed „razy”/„raza”, każde słowo po nim
+        ("Zmiana 7 dni 7 razy przekracza typową zmianę.", "mnożnik"),
+        ("Zmiana 7 dni przekracza typową zmianę 7 razy.", "mnożnik"),
+        ("Ruch był 7 razy bardziej gwałtowny.", "mnożnik"),
+        ("Spadek był 1,4 raza ponad normę.", "mnożnik"),
+        ("Ruch był 7 razy wiekszy od typowego.", "mnożnik"),
+        ("Zmienność wzrosła 3-razy.", "mnożnik"),
         ("Cena może sięgnąć 5 mln USDT.", "wielkość słownie"),
         ("Cena może sięgnąć miliona.", "wielkość słownie"),
         ("Cena 5k USDT.", "skrót wielkości"),

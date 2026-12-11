@@ -39,4 +39,22 @@ Wszystkie cztery są poprawione w commicie poprawek.
 
 ## Ponowna recenzja
 
-Patrz sekcja niżej (zmiany walidatora z ustaleń 1 i 11 oraz poprawki 2–4, 8, 9).
+Ten sam agent, commit `ff3fe36` (diff `27dabee..ff3fe36`); 379 testów przeszło, walidator
+i `strict_problems` sondowane skryptami poza repo.
+
+| ID  | Waga                           | Problem                                                                                                                                                                                                                        | Co zrobiono                                                                                                                                                                                                                            |
+| --- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A   | ważne (regresja z poluzowania) | `\w+cyfrow\w*` przepuszczało „dwu-cyfrowy”, „dwu cyfrowy”, „dwu‑cyfrowy” (U+2011) i „wielo-cyfrowa”, które stara reguła łapała.                                                                                                | Dodatkowo przedrostek liczebnika (jedn…, dw…, trz…, …, kilk…, wiel…) z łącznikiem (U+2010–U+2015, „-”) albo spacją przed „cyfrow…”; 4 zdania w `GENERAL_FORBIDDEN`. Ogólne `\w+\W+cyfrow` odrzucone, bo łapałoby „Bitcoin to cyfrowy”. |
+| B   | ważne                          | Opis narzędzia `historia_ceny` podsuwał „ile razy … przekracza”; „Zmiana 7 dni 7 razy przekracza typową zmianę.”, „7 razy tyle”, „7 razy bardziej gwałtowny”, „1,4 raza ponad normę”, „7 razy wiekszy” przechodziły walidator. | Reguła: każda cyfra przed „razy”/„raza” to mnożnik (lista słów zostaje dla liczebników słownie); opis narzędzia: „skala ruchu (zmiana 24 h i 7 dni względem typowej zmiany)”; 6 przypadków w `test_reference_problems`.                |
+| C   | drobne                         | Zaostrzenie działa też przy odczycie zapisanych narracji (`text_problems`).                                                                                                                                                    | Zapisane w ADR-0009 (42): do sprawdzenia w logach stagingu po wdrożeniu.                                                                                                                                                               |
+| D   | drobne                         | Poprawka „cyfrowy” to poluzowanie walidatora, a ADR nie nazywał jej tak; poprawa na pytaniu 40 może częściowo wynikać z walidatora.                                                                                            | ADR-0009 (42) pkt (f): „poluzowanie walidatora”, decyzja asystenta z uzasadnieniem, zastrzeżenie do odczytu wyniku.                                                                                                                    |
+| E   | drobne                         | Pusta sekcja „Ponowna recenzja”.                                                                                                                                                                                               | Ta sekcja.                                                                                                                                                                                                                             |
+
+Mutacja: 10 nowych przypadków (A i B) pada na walidatorze z `ff3fe36`; zdania dozwolone
+(`test_multiplier_rule_keeps_ordinary_words`, `GENERAL_ALLOWED`) przechodzą. W tekstach,
+które przechodzą przez walidator LLM, nie ma „cyfra + razy” (recenzent; teksty „ok. 24 razy
+mniejsza niż N” są tylko w raporcie ML i schemacie API, poza walidatorem).
+
+Werdykt ponownej recenzji: „po poprawkach” (A, B, D, E); ponowna pełna recenzja niepotrzebna,
+jeśli nowe przypadki pokazują, że formy z A i B są łapane, a zdania dozwolone przechodzą.
+Oba warunki spełnione; potem scalenie i jeden przebieg `llm-eval`.
