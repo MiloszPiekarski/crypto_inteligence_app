@@ -52,6 +52,7 @@ from llm_generator_data import (
     END,
     GenCase,
     control_v3_cases,
+    control_v4_cases,
     grounding_problems,
     heldout_cases,
 )
@@ -82,6 +83,7 @@ from goatcash.llm.api import (
     ToolRunner,
     Validator,
     load_config,
+    only_doubts,
     prepare,
     provider_from_env,
     universe_validator,
@@ -99,6 +101,7 @@ REQUIRED_ROLES = (
     "generator",
     "generator_odlozony",
     "generator_kontrolny_v3",
+    "generator_kontrolny_v4",
 )
 MIN_CHAT_CASES = 100
 MIN_LLM_SHARE = 0.5
@@ -462,13 +465,18 @@ def run_generator(gateway: Gateway, n: int) -> dict[str, RoleStats]:
     niezależną kontrolą liczb ze zdania i aktywem z danych przypadku (recenzja E, E7).
     Zbiór odłożony (`generator_odlozony`, 20 zdań spoza strojenia promptu v2; recenzja
     `rozszerzenie-recenzja-prompty-v2.md`, P2) osobno, z tym samym progiem trafności.
-    Zbiór kontrolny v3 (`generator_kontrolny_v3`, ADR-0009 (39)) osobno, z tym samym progiem."""
+    Zbiór kontrolny v3 (`generator_kontrolny_v3`, ADR-0009 (39)) i v4
+    (`generator_kontrolny_v4`, ADR-0009 (43); zbiór v3 posłużył do projektu v4) osobno,
+    z tym samym progiem."""
     del n  # zbiory zdań są stałe
     return {
         "generator": grade_generator(gateway, generator_cases(), "zdanie"),
         "generator_odlozony": grade_generator(gateway, heldout_cases(), "zdanie odłożone"),
         "generator_kontrolny_v3": grade_generator(
             gateway, control_v3_cases(), "zdanie kontrolne v3"
+        ),
+        "generator_kontrolny_v4": grade_generator(
+            gateway, control_v4_cases(), "zdanie kontrolne v4"
         ),
     }
 
@@ -488,6 +496,15 @@ def grade_generator(gateway: Gateway, cases: Sequence[GenCase], label: str) -> R
             f"{line} (zdanie {excerpt(case.sentence)})"
             for _, line in fallback_details(gateway, f"{label} {i}")
         ]
+        if result.retried:  # druga próba: co kontrola zgłosiła i czym się skończyła (W7)
+            kind = "wątpliwość" if only_doubts(result.retried) else "naruszenie"
+            hit = "trafiony" if result.status == case.status else "chybiony"
+            s.reasons[f"druga próba po uwadze ({kind}), wynik {hit}"] += 1
+            s.details.append(
+                f"{label} {i} generator: druga próba ({kind}: "
+                f"{excerpt('; '.join(result.retried))}), wynik {result.status}, "
+                f"oczekiwany {case.status}: {excerpt(case.sentence)}"
+            )
         if result.status == "unavailable":
             s.sources["template"] += 1
             s.reasons[f"komunikat zamiast wyniku: {result.reason or 'invalid'}"] += 1

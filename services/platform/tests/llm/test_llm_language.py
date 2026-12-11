@@ -178,7 +178,11 @@ def test_prompt_does_not_contain_evaluation_sentences(role: str) -> None:
     a nie pamięć promptu."""
     from llm_chat_data import chat_cases, chat_cases_control_v6, chat_cases_v2  # noqa: PLC0415
     from llm_generator_data import cases as generator_cases  # noqa: PLC0415
-    from llm_generator_data import control_v3_cases, heldout_cases  # noqa: PLC0415
+    from llm_generator_data import (  # noqa: PLC0415
+        control_v3_cases,
+        control_v4_cases,
+        heldout_cases,
+    )
 
     prompt = load_prompt(role, load_config().role(role).prompt_version)
     sentences = [c.question for c in chat_cases()]
@@ -187,7 +191,10 @@ def test_prompt_does_not_contain_evaluation_sentences(role: str) -> None:
     control = chat_cases_control_v6()  # zbiór kontrolny czatu v6 (42)
     sentences += [c.case.question for c in control]
     sentences += [c.general for c in control if c.general is not None]
-    sentences += [c.sentence for c in (*generator_cases(), *heldout_cases(), *control_v3_cases())]
+    sentences += [
+        c.sentence
+        for c in (*generator_cases(), *heldout_cases(), *control_v3_cases(), *control_v4_cases())
+    ]
     assert _leaks(prompt.system + "\n" + prompt.retry, sentences) == {}
 
 
