@@ -364,14 +364,15 @@ def parse_numbers(sentence: str) -> list[SentenceNumber]:
         )
         long = _LONG_UNIT.match(after) is not None
         # „EMA 50 tygodni”, „Średnia 4 miesiące”: długość średniej w długiej jednostce (zostaje
-        # EMA, więc szkic z nią albo bez niej ma naruszenie); okres testu tylko po słowie okresu
-        # („EMA 12/26 przez 3 miesiące”) albo po pełnej parze EMA w członie („EMA 9 i 21
-        # i 24 miesiące”; ADR-0009 (44))
+        # EMA, więc szkic z nią albo bez niej ma naruszenie); okres testu po słowie okresu
+        # („EMA 12/26 przez 3 miesiące”) albo po pełnej parze EMA we wcześniejszej części zdania
+        # („EMA 9 i 21 i 24 miesiące”, „EMA 9 i 21 na BTC, okres testu EMA 6 miesięcy”;
+        # ADR-0009 (44), recenzja rundy 3)
         ema_long = (
             role == "ema"
             and long
             and _LONG_PERIOD_BEFORE.search(norm, 0, f.start) is None
-            and not _ema_pair_before(norm, f.start, out, starts)
+            and sum(n.role == "ema" and not n.days and not n.long_unit for n in out) < 2  # noqa: PLR2004
         )
         # rok („EMA 50 na BTC w 2024 roku”) zawsze jest okresem, także przy słowie EMA w członie
         if _is_year(values, norm, f) or (not ema_long and (days or _PERIOD_UNIT.match(after))):
@@ -419,7 +420,6 @@ _LIST_JOIN = re.compile(
     r"|\band\b|\bor\b|\bto\b)\s*",
     re.IGNORECASE,
 )
-_AVERAGE_ROLES: frozenset[Role | None] = frozenset({None, "ema"})
 
 
 def _share_long_unit(

@@ -66,6 +66,9 @@ LONG_AVERAGES = [
     # albo średnia, która ma już długą jednostkę
     ("Golden cross 2 średnich na BTC: 4 i 12 miesięcy", 4, 12),
     ("EMA 50 tygodni, 4 i 12 miesięcy na BTC", 4, 12),
+    # skróty średnich pisane wielką literą (recenzja rundy 3, Z2)
+    ("SMA 20 i 50 tygodni na BTC", 20, 50),
+    ("WMA 20 i 50 tygodni na BTC", 20, 50),
 ]
 
 # zdanie, szybka, wolna, okres: poprawny szkic bez uwag (okres testu za średnimi w świecach)
@@ -103,6 +106,14 @@ HOUR_AVERAGES = [
     ("EMA fast 9, slow 21, 24 miesiące, BTC", 9, 21, "2y"),
     ("Bitcoin, EMA szybka 3 i wolna 8, 12 miesięcy", 3, 8, "1y"),
     ("MA 9 i 21, 24 miesiące na BTC", 9, 21, "2y"),
+    # okres w dalszej części zdania ze słowem średniej, po pełnej parze (recenzja rundy 3, B1)
+    ("EMA 9 i 21 na BTC, okres testu EMA 6 miesięcy", 9, 21, "6m"),
+    ("Test EMA 9/21 na BTC, okres EMA 6 miesięcy", 9, 21, "6m"),
+    ("EMA 9 i 21 na BTC, backtest EMA 2 lata", 9, 21, "2y"),
+    ("EMA 9 i 21 na BTC. Test EMA 2 lata.", 9, 21, "2y"),
+    ("EMA 9 i 21 na BTC, średnie liczone 6 miesięcy", 9, 21, "6m"),
+    ("Przecięcie średnich 9 i 21 na BTC, przecięcie z 1 roku", 9, 21, "1y"),
+    ("Średnie 9 i 21 na BTC, test średnich z 6 miesięcy", 9, 21, "6m"),
 ]
 
 
@@ -281,10 +292,33 @@ def test_year_is_a_period_even_next_to_ema(sentence: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "sentence", ["Trzymaj BTC od 1 do 2 lat", "Kup i trzymaj BTC przez 1 albo 2 lata"]
+    "sentence",
+    [
+        "Trzymaj BTC od 1 do 2 lat",
+        "Kup i trzymaj BTC przez 1 albo 2 lata",
+        # „ma” małą literą to czasownik, nie skrót średniej
+        "Kup BTC, który ma 1 albo 2 lata",
+    ],
 )
 def test_unit_is_not_shared_without_average_words(sentence: str) -> None:
     """Bez słowa średniej liczba bez roli nie przejmuje jednostki ani roli EMA, więc szkic
     „kup i trzymaj” nie ma uwag (recenzja rundy 2, D1)."""
     hold = draft("buy_and_hold", asset="BTC", asset_text="BTC", period="2y")
     assert problems(hold, sentence) == []
+
+
+def test_numeral_before_the_averages_is_not_decided() -> None:
+    """Znane ograniczenie (ADR-0009 (44), recenzja rundy 3, Z1): liczebnik z rolą EMA przed
+    wyliczeniem („Przecięcie 2 EMA: 4 i 12 tygodni”) tworzy parę z 4, więc 4 nie przejmuje
+    jednostki; szkice 4/12, 4 i pusty mają naruszenie, przechodzi tylko szkic z 2."""
+    sentence = "Przecięcie 2 EMA: 4 i 12 tygodni na BTC"
+    assert [n.long_unit for n in parse_numbers(sentence)] == [False, False, True]
+    for params in ({"ema_fast": 4, "ema_slow": 12}, {"ema_fast": 4}, {}):
+        assert _violations(_ema("1y", **params), sentence), params
+
+
+def test_long_averages_do_not_form_a_pair() -> None:
+    """Średnie w długiej jednostce nie tworzą pary, która zrobiłaby z następnej średniej okres
+    testu: w „EMA 4 tygodnie, EMA 8 tygodni i EMA 12 tygodni” wszystkie trzy to EMA."""
+    numbers = parse_numbers("EMA 4 tygodnie, EMA 8 tygodni i EMA 12 tygodni na BTC")
+    assert [(n.role, n.long_unit) for n in numbers] == [("ema", True)] * 3
