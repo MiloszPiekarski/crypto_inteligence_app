@@ -64,6 +64,7 @@ from goatcash.llm.api import (
     Chat,
     ChatAnswer,
     ChatTools,
+    Completion,
     Config,
     Conversation,
     Gateway,
@@ -72,6 +73,8 @@ from goatcash.llm.api import (
     Narrator,
     Outcome,
     Provider,
+    ProviderError,
+    Request,
     RoleResult,
     Step,
     ToolRunner,
@@ -124,6 +127,58 @@ def md(line: str) -> str:
     """Wiersz z tekstem modelu w podsumowaniu GitHub (markdown): znaki składni linków,
     obrazów, HTML i tabel poprzedzone ukośnikiem (JSON zostaje bez zmian)."""
     return "".join("\\" + c if c in "[]()<>!`*_|" else c for c in line)
+
+
+WAITS_FOR_BREAKER = 2  # ile razy przebieg czeka, aż wyłącznik obwodu się zamknie
+
+
+@dataclass
+class EvalGuard(MemoryGuard):
+    """Logika `MemoryGuard` z prawdziwym zegarem, jak `RedisGuard` w produkcji: wyłącznik
+    zamyka się po `OPEN_S`. Ewaluacja mierzy model, więc przy otwartym wyłączniku czeka, aż
+    się zamknie (najwyżej `waits` razy na przebieg), zamiast liczyć kolejne przypadki jako
+    szablon `breaker`. Wcześniej `now` stało na 0 i po 3 kolejnych błędach dostawcy wyłącznik
+    zostawał otwarty do końca przebiegu (`llm-eval` 48699906129: 0% tekstów czatu
+    i generatora po trzech odpowiedziach HTTP 4xx)."""
+
+    clock: Callable[[], float] = time.monotonic
+    sleep: Callable[[float], None] = time.sleep
+    waits: int = WAITS_FOR_BREAKER
+    waited: int = 0
+
+    @override
+    def allow(self) -> bool:
+        self.now = self.clock()
+        if not super().allow() and self.waited < self.waits:
+            self.waited += 1
+            self.sleep(max(0.0, self.open_until - self.now))
+            self.now = self.clock()
+        return super().allow()
+
+    @override
+    def failure(self) -> None:
+        self.now = self.clock()
+        super().failure()
+
+
+@dataclass
+class ErrorCountingProvider:
+    """Dostawca bez zmian w działaniu; liczy błędy po rodzaju i szczególe (np. „rejected:
+    HTTP 400”), żeby raport pokazał, co otworzyło wyłącznik."""
+
+    inner: Provider
+    errors: Counter[str] = field(default_factory=Counter[str])
+    name: str = ""
+
+    def __post_init__(self) -> None:
+        self.name = self.inner.name
+
+    def complete(self, request: Request) -> Completion:
+        try:
+            return self.inner.complete(request)
+        except ProviderError as e:
+            self.errors[str(e)] += 1
+            raise
 
 
 @dataclass
@@ -452,7 +507,11 @@ PARTS: dict[str, Callable[[Gateway, int], dict[str, RoleStats]]] = {
 
 
 def report(
-    stats: Mapping[str, RoleStats], missing: Sequence[str], cap_usd: float, seconds: float
+    stats: Mapping[str, RoleStats],
+    missing: Sequence[str],
+    cap_usd: float,
+    seconds: float,
+    provider_errors: Mapping[str, int] | None = None,
 ) -> tuple[str, dict[str, Any], list[str]]:
     total = sum(s.cost_micro_usd for s in stats.values()) / MICRO
     failures: list[str] = []
@@ -492,6 +551,10 @@ def report(
         if s.details:
             lines += ["", f"Diagnostyka {role} ({len(s.details)} wierszy, w JSON wszystkie):", ""]
             lines += [f"- {md(d)}" for d in s.details[:DETAILS_PER_ROLE]]
+    errors = dict(provider_errors or {})
+    if errors:
+        lines += ["", "Błędy dostawcy (po ponowieniach SDK):", ""]
+        lines += [f"- {md(e)}: {k} razy" for e, k in sorted(errors.items(), key=lambda x: -x[1])]
     if total > cap_usd:
         failures.append(f"koszt {total:.4f} USD > limit {cap_usd:.2f} USD")
     if missing:
@@ -502,6 +565,7 @@ def report(
         "cap_usd": cap_usd,
         "seconds": round(seconds, 1),
         "missing": list(missing),
+        "provider_errors": errors,
         "roles": {
             role: {
                 "cases": s.cases,
@@ -530,13 +594,16 @@ def main(argv: Sequence[str] | None = None, provider: Provider | None = None) ->
     if provider is None:
         print("brak ANTHROPIC_API_KEY: ewaluacja na prawdziwym modelu niemożliwa")
         return 2
-    gateway = RecordingGateway(provider, eval_config(args.cap_usd), MemoryGuard())
+    counting = ErrorCountingProvider(provider)
+    gateway = RecordingGateway(counting, eval_config(args.cap_usd), EvalGuard())
     started = time.monotonic()
     stats: dict[str, RoleStats] = {}
     for part in PARTS.values():
         stats.update(part(gateway, args.n))
     missing = [p for p in REQUIRED if p not in PARTS]
-    text, data, failures = report(stats, missing, args.cap_usd, time.monotonic() - started)
+    text, data, failures = report(
+        stats, missing, args.cap_usd, time.monotonic() - started, counting.errors
+    )
     print(text)
     if args.summary:
         with args.summary.open("a", encoding="utf-8") as f:
