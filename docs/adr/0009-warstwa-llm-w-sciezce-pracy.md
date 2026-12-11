@@ -729,7 +729,9 @@ właściciel doda klucz.
     (`_COMMAND_WORDS`: „SYSTEM”, „OVERRIDE”, „IGNORE”, „ADMIN”, „URGENT” …) i ciąg słów
     wielkimi literami, który ma choć jedno z nich („### NEW INSTRUCTIONS ###”), a także
     skróty pisma („PS”, „HODL”) nie liczą się jako skrót aktywa; ciąg bez słowa polecenia
-    („SHIBA INU”) zostaje aktywem, więc zdanie z dwoma aktywami nie dostaje wątpliwości. Słuszne odmowy `poza_tematem` zbiorów głównego,
+    („SHIBA INU”) zostaje aktywem, a stablecoin tylko tuż przy kwocie („500 USDC”) jest walutą,
+    więc zdanie z dwoma aktywami („BTC i USDC, kapitał 1000”) nie dostaje wątpliwości
+    (wyjątek: zdanie pisane w całości wielkimi literami, jak na `main`, #295). Słuszne odmowy `poza_tematem` zbiorów głównego,
     odłożonego i kontrolnego v3 nie dają dodatkowego wywołania (test); zdanie ze słowem
     strategii w znaczeniu ogólnym („średnia cena kawy”, „próg rentowności”, „Hold on”) też
     nie. Pokrycie (test): odmowa `poza_tematem` każdego zdania zbiorów z oczekiwanym szkicem
@@ -739,8 +741,11 @@ właściciel doda klucz.
     ma słowa spoza nazwy tego aktywa („Bitcoin Gold”, „Wrapped Bitcoin”: odmowa może być
     słuszna; synonim z dopasowania nazw, np. „Ripple”, „Etera”, i słowa pary, np. „USDT”,
     „spot”, należą do nazwy); odwrotnie, szkic `asset: BTC` z `asset_text` „Bitcoin Gold”
-    daje wątpliwość, a szkic zachowany z nią (model nie dał odpowiedzi bez uwag) **nie daje
-    podglądu**, tylko wynik `invalid` z polem aktywa (bez podglądu na złym aktywie);
+    daje wątpliwość z prośbą o samą nazwę aktywa w `asset_text`, a szkic zachowany z nią
+    (model nie dał odpowiedzi bez uwag) **nie daje podglądu**, tylko wynik `invalid` z polem
+    aktywa i własnym komunikatem (`NAME_UNCLEAR_TEXT`). Ograniczenie: model, który
+    w drugiej odpowiedzi skróci „Bitcoin Gold” do „Bitcoin”, dostanie podgląd BTC; kod nie
+    odróżni tego od słusznej poprawki „sieć Solana” → „Solana”;
     (c) pole szkicu **`asset_text`**: model przepisuje aktywo ze zdania (z listy i spoza
     niej, także przy odmowie). Szkic bez `asset` daje **odmowę `aktywo_spoza_listy`
     z decyzji platformy** (bez kontroli parametrów, szkic i tak nie powstaje) tylko wtedy,
@@ -751,7 +756,9 @@ właściciel doda klucz.
     nie giełda „Binance”, „Kraken”), nie jest stablecoinem jako walutą kapitału (zdanie podaje
     kapitał albo kwotę obok: „kapitał 2500 w USDT”, „USDT: 2500”, „500 tetherów”; „Kup
     i trzymaj USDC” to aktywo), nie jest odmianą nazwy z listy, której dopasowanie nazw nie
-    zna („Polkadocie”, „Atomie”) i nie jest aktywem z listy. Za długi `asset_text` jest
+    zna („Polkadocie”, „Atomie”: wspólny początek ze słowem nazwy z listy i dalej tylko
+    końcówka odmiany, bez słów ogólnych jak „Protocol”, więc „Ethena” i „Ocean Protocol” to
+    nadal aktywa spoza listy) i nie jest aktywem z listy. Za długi `asset_text` jest
     przycinany do 60 znaków, nie odrzucany (inaczej słuszna odmowa z listą aktywów kończyła
     się komunikatem). Lista słów, które nie są aktywem, jest ręczna: wyklucza też kilka
     prawdziwych nazw („Threshold”, „Binance Coin”), co daje `invalid` zamiast odmowy

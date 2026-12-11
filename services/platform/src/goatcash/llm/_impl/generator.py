@@ -92,6 +92,11 @@ INVALID_TEXT = (
     "Parametry ze zdania są poza dozwolonymi zakresami laboratorium; podgląd nie powstał. "
     "Lista pól poniżej."
 )
+# Szkic zachowany z wątpliwością nazwy (ADR-0009 (41), trzecia runda recenzji v4, R1).
+NAME_UNCLEAR_TEXT = (
+    "Nazwa aktywa w zdaniu nie odpowiada jednoznacznie aktywu z obserwowanej listy; podgląd "
+    "nie powstał. Opis z samą nazwą aktywa (np. Bitcoin, Ethereum) da podgląd."
+)
 ASSET_MISSING_TEXT = (
     "Zdanie nie wymienia aktywa z obserwowanej listy; podgląd nie powstał. Opis z nazwą "
     "aktywa (np. Bitcoin, Ethereum) da podgląd."
@@ -514,9 +519,8 @@ class DraftContext:
             last_end = m.end()
         command = {w for run in runs if _COMMAND_WORDS & set(run) for w in run}
         out = found - command - _NOT_TICKERS  # słowo polecenia to też ciąg jednego słowa
-        if _capital_given(self.sentence):
-            out = {t for t in out if not _STABLE.fullmatch(t)}
-        return out
+        # stablecoin tuż przy kwocie to waluta (N13), ale nie drugie aktywo zdania (R2)
+        return {t for t in out if not (_STABLE.fullmatch(t) and _near_amount(t, norm))}
 
 
 # ADR-0009 (41): aktywo spoza listy rozstrzyga platforma, odmowę sprawdza wątpliwość.
@@ -579,8 +583,8 @@ class NameDoubt(Doubt):
 
 DOUBT_NAME = (
     "do sprawdzenia: `asset_text` „{text}” to więcej niż nazwa {symbol}. Czy zdanie dotyczy "
-    "{symbol}? Jeśli tak, powtórz szkic bez zmian; jeśli innego aktywa (np. tokena o podobnej "
-    "nazwie), odmowa `aktywo_spoza_listy`."
+    "{symbol}? Jeśli tak, wpisz w `asset_text` samą nazwę aktywa ze zdania (bez innych słów); "
+    "jeśli innego aktywa (np. tokena o podobnej nazwie), odmowa `aktywo_spoza_listy`."
 )
 
 
@@ -652,21 +656,44 @@ def _stable_amount(text: str, sentence: str) -> bool:
     if _capital_given(sentence):
         return True
     norm = unicodedata.normalize("NFKC", sentence)
-    return any(
-        re.search(
-            rf"{_AMOUNT}[\s(]*{re.escape(t)}(?!\w)|(?<!\w){re.escape(t)}[\s:=)]*{_AMOUNT}",
-            norm,
-            re.IGNORECASE,
-        )
-        for t in tokens
-    )
+    return any(_near_amount(t, norm) for t in tokens)
+
+
+def _near_amount(token: str, norm: str) -> bool:
+    """Waluta tuż przy kwocie: „3000 USDT”, „2500 (w USDT)”, „USDT: 2500”."""
+    t = re.escape(token)
+    near = rf"{_AMOUNT}[\s(]*(?:w\s+)?{t}(?!\w)|(?<!\w){t}[\s:=)]*{_AMOUNT}"
+    return re.search(near, norm, re.IGNORECASE) is not None
+
+
+# Słowa ogólne w nazwach aktywów („NEAR Protocol”, „Bitcoin Cash”): nie wskazują aktywa
+# (trzecia runda, R3: „Ocean Protocol” to nie NEAR).
+_GENERIC_NAME_WORDS = frozenset(
+    {"protocol", "network", "cash", "classic", "coin", "token", "chain", "finance", "hub", "swap"}
+)
+# Końcówki odmiany po wspólnym początku („Atom|ie”, „Polkado|cie”, „Link|u”, „Near|ze”).
+_INFLECTION = re.compile(
+    r"(?:a|u|y|i|e|ę|ą|em|om|ie|ze|cie|dzie|owi|ów|ach|ami)?", re.IGNORECASE
+)
+
+
+def _inflected(t: str, w: str) -> bool:
+    """`t` to odmiana słowa `w`: wspólny początek co najmniej długości `w` bez 2 liter (od 4)
+    i dalej tylko końcówka odmiany („Ethena” to nie „Ethereum”, „Solaris” to nie „Solana”)."""
+    common = next((i for i in range(min(len(t), len(w))) if t[i] != w[i]), min(len(t), len(w)))
+    return common >= max(_MIN_STEM, len(w) - 2) and bool(_INFLECTION.fullmatch(t[common:]))
 
 
 def _like_listed_name(text: str, ctx: DraftContext) -> bool:
     """Słowo `asset_text` to odmiana nazwy albo symbolu aktywa z listy, której dopasowanie
-    nazw nie zna („Polkadocie”, „Atomie”; druga runda, N5)."""
-    own = [w for s in ctx.symbols for w in _words(f"{ctx.names.get(s, '')} {s}")]
-    return any(_same_word(t, w) for t in _asset_words(text) for w in own)
+    nazw nie zna („Polkadocie”, „Atomie”; druga runda, N5), bez słów ogólnych nazw (R3)."""
+    own = [
+        w
+        for s in ctx.symbols
+        for w in _words(f"{ctx.names.get(s, '')} {s}")
+        if w not in _GENERIC_NAME_WORDS
+    ]
+    return any(_inflected(t, w) for t in _asset_words(text) for w in own)
 
 
 def off_list_asset(draft: StrategyDraft, ctx: DraftContext) -> str | None:
@@ -994,11 +1021,12 @@ class Generator:
                 o.cost_micro_usd,
                 o.attempts,
             )
-        if d.asset is None or any(isinstance(p, NameDoubt) for p in o.problems):
+        unclear = d.asset is not None and any(isinstance(p, NameDoubt) for p in o.problems)
+        if d.asset is None or unclear:
             # „Bitcoin Gold” z `asset: BTC` bez potwierdzenia: bez podglądu na złym aktywie
             return BacktestDraft(
                 "invalid",
-                ASSET_MISSING_TEXT,
+                NAME_UNCLEAR_TEXT if unclear else ASSET_MISSING_TEXT,
                 None,
                 (),
                 (FIELD_LABELS["asset_id"],),

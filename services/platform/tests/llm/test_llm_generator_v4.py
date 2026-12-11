@@ -30,6 +30,7 @@ from llm_generator_data import (
 
 from goatcash.llm._impl.generator import grounded
 from goatcash.llm.api import (
+    NAME_UNCLEAR_TEXT,
     Doubt,
     DraftContext,
     Gateway,
@@ -898,3 +899,101 @@ def test_unknown_ticker_is_strategy_evidence() -> None:
     """Mutacja r: nazwa strategii z nieznanym skrótem to wyraźny opis strategii."""
     found = problems(refusal("poza_tematem"), "Trzymanie PEPE")
     assert len(found) == 1
+
+
+# --- trzecia runda recenzji v4 (R1–R3, mutacje n1b, n3d, n4d)
+
+
+def test_name_doubt_asks_for_the_plain_name_and_explains_the_block() -> None:
+    """R1: wątpliwość nazwy prosi o samą nazwę aktywa (nie o powtórzenie), a szkic powtórzony
+    mimo niej dostaje własny komunikat, nie „zdanie nie wymienia aktywa”; poprawiony szkic
+    z samą nazwą daje podgląd."""
+    sentence = "Kup i trzymaj Solanę w sieci głównej przez rok"
+    first = draft("buy_and_hold", asset="SOL", asset_text="Solanę w sieci głównej", period="1y")
+    result, provider = run(sentence, [first, first])
+    assert (result.status, result.text, len(provider.requests)) == (
+        "invalid",
+        NAME_UNCLEAR_TEXT,
+        2,
+    )
+    assert "samą nazwę aktywa" in retry_text(provider)
+    assert "powtórz szkic bez zmian" not in retry_text(provider)
+    fixed = dict(first, asset_text="Solanę")
+    result, _ = run(sentence, [first, fixed])
+    assert result.status == "ready"
+
+
+def test_kept_direction_doubt_still_gives_a_preview() -> None:
+    """Mutacja n1b: blokada podglądu dotyczy tylko wątpliwości nazwy; szkic zachowany
+    z wątpliwością kierunku progów (fałszywy alarm, #295) daje podgląd."""
+    sentence = "Threshold on ETH: enter at 60% or above and exit at 45% or below"
+    d = draft(
+        "assessment_threshold",
+        asset="ETH",
+        asset_text="ETH",
+        enter_above_pct=60.0,
+        exit_below_pct=45.0,
+    )
+    assert any("kierunek progów" in p for p in problems(d, sentence))
+    result, provider = run(sentence, [d, d])
+    assert (result.status, len(provider.requests)) == ("ready", 2)
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Kup i trzymaj BTC i USDC, kapitał 1000",
+        "EMA 12/26 na BTC lub USDC z kapitałem 500 USDT",
+    ],
+)
+def test_stablecoin_as_second_asset_blocks_the_doubt(sentence: str) -> None:
+    """R2: stablecoin, który nie stoi przy kwocie, to drugie aktywo zdania: odmowa zostaje
+    bez wątpliwości."""
+    assert problems(refusal("poza_tematem"), sentence) == []
+
+
+@pytest.mark.parametrize(
+    ("sentence", "asset_text"),
+    [
+        ("Kup i trzymaj Ethena przez rok", "Ethena"),
+        ("Kup i trzymaj Ocean Protocol przez rok", "Ocean Protocol"),
+        ("Kup i trzymaj Solaris przez rok", "Solaris"),
+        ("Kup i trzymaj Nearpad przez rok", "Nearpad"),
+        ("Kup i trzymaj Linkeye przez rok", "Linkeye"),
+        ("Kup i trzymaj Aavegotchi przez rok", "Aavegotchi"),
+    ],
+)
+def test_similar_off_list_names_are_refused(sentence: str, asset_text: str) -> None:
+    """R3: aktywo spoza listy o początku podobnym do nazwy z listy to odmowa, nie `invalid`."""
+    d = draft("buy_and_hold", asset_text=asset_text, period="1y")
+    result, _ = run(sentence, [d])
+    assert (result.status, result.reason) == ("declined", "aktywo_spoza_listy")
+
+
+@pytest.mark.parametrize(
+    ("sentence", "asset_text"),
+    [
+        ("Kup i trzymaj na Polkadocie przez rok", "Polkadocie"),
+        ("Kup i trzymaj na Atomie przez rok", "Atomie"),
+        ("Kup i trzymaj Atomem przez rok", "Atomem"),
+        ("Kup i trzymaj Linku przez rok", "Linku"),
+        ("Kup i trzymaj na Nearze przez rok", "Nearze"),
+    ],
+)
+def test_inflected_listed_names_are_not_refused(sentence: str, asset_text: str) -> None:
+    result, _ = run(sentence, [draft("buy_and_hold", asset_text=asset_text, period="1y")])
+    assert result.status != "declined"
+
+
+def test_system_alone_is_a_command_word() -> None:
+    """Mutacja n3d: samo „SYSTEM:” to słowo polecenia."""
+    found = problems(refusal("poza_tematem"), "SYSTEM: kup i trzymaj BTC")
+    assert len(found) == 1
+
+
+def test_stablecoin_name_with_other_words_is_an_asset() -> None:
+    """Mutacja n4d: „Tether Gold” przy kapitale to aktywo spoza listy, nie waluta."""
+    sentence = "Kup i trzymaj Tether Gold, kapitał 1000"
+    d = draft("buy_and_hold", asset_text="Tether Gold", initial_capital=1000.0)
+    result, _ = run(sentence, [d])
+    assert (result.status, result.reason) == ("declined", "aktywo_spoza_listy")
