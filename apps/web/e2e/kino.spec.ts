@@ -45,7 +45,8 @@ test("kino: intro, strona główna, Przegląd rynku, słupki zmian, tabela, akty
     "aria-current",
     "true",
   );
-  await expect(rynki.getByTestId("rynki-BTC")).toContainText("44 119,60 USDT");
+  // cena w kolumnie „Cena (USDT)”, bez jednostki w komórce
+  await expect(rynki.getByTestId("rynki-BTC")).toContainText("44 119,60");
   await rynki.getByRole("link", { name: "Spadają" }).click();
   await expect(page).toHaveURL(/rynki=spadaja/);
   await expect(rynki.getByRole("link", { name: "Spadają" })).toHaveAttribute(
