@@ -102,8 +102,3 @@ export const DAWNY_PRZEGLAD = {
   has: [{ type: "query", key: "szukaj" }],
   destination: "/rynek",
 } as const;
-
-/** Kierunek lotu kamery z miejsca `od` do `do`: w prawo (1) dalej w kolejności, w lewo (-1). */
-export function kierunekLotu(od: Miejsce, cel: Miejsce): 1 | -1 {
-  return KOLEJNOSC_MIEJSC.indexOf(cel) >= KOLEJNOSC_MIEJSC.indexOf(od) ? 1 : -1;
-}
