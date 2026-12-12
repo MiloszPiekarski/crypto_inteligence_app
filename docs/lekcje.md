@@ -1063,7 +1063,9 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   wszystkich PR-ów i uruchamiamy na nim pełny zestaw (drzewo ostatniego PR-a po dołączeniu
   `main` porównane z przetestowanym: `git diff --stat` pusty).
 - 12.12.2026, trzecia fala interfejsu (#307): test jednostkowy znaku zakładki trwał lokalnie
-  1,75 s, a na CI przekraczał limit 5 s (dwa przebiegi czerwone, po ponowieniu zielony),
+  1,75 s, a na CI przekraczał limit 5 s (dwa przebiegi czerwone, po ponowieniu zielony;
+  potem wywrócił CI i wstrzymał wdrożenie scalenia innej sesji, #311 `cba9b07`, do czasu
+  poprawki w #308),
   bo w pętli po 140 000 cząstek wołał kilka `expect` na cząstkę → w pętlach po dużych
   zbiorach zbieramy naruszenia i sprawdzamy raz (z kilkoma przykładami w komunikacie),
   a czas testu lokalnie > 1 s traktujemy jak błąd do naprawy, nie do ponowienia.
