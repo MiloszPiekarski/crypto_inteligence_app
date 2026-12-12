@@ -1182,7 +1182,17 @@ export function Scena({
     ustaw();
     window.addEventListener("resize", ustaw);
     void document.fonts?.ready.then(ustaw);
-    return () => window.removeEventListener("resize", ustaw);
+    // układ nad tytułem może zmienić się bez zmiany okna (nagłówek po hydratacji, zegar
+    // z datą łamiący się na telefonie, doczytana treść): bez przeliczenia zostawał pusty
+    // pas pod granią (main 33cfe47, G12p3 na macOS, audyt końcowy 12.12.2026). Własna zmiana
+    // `--tytul-odstep` nie przesuwa `offsetTop` tytułu, więc przeliczenie się nie zapętla.
+    const naUklad = new ResizeObserver(ustaw);
+    naUklad.observe(document.body);
+    if (widok.current) naUklad.observe(widok.current);
+    return () => {
+      window.removeEventListener("resize", ustaw);
+      naUklad.disconnect();
+    };
   }, [obecna]);
 
   // bez WebGL: wykres stożka z ECharts zamiast cząstek (na każdej nowej stronie)
