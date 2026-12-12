@@ -205,3 +205,56 @@ test("telefon 390 px: tytuł strony głównej tuż pod wstęgą, bez pustego pas
   expect(gora, `tytuł ${gora} nad dołem wstęgi ${dolWstegi}`).toBeGreaterThanOrEqual(dolWstegi - 4);
   expect(gora - dolWstegi, "pusty pas między wstęgą a tytułem").toBeLessThanOrEqual(60);
 });
+
+// układ nad tytułem zmienia się po wyliczeniu odstępu, bez zmiany okna (nagłówek po
+// hydratacji, zegar z datą łamiący się w dwie linie): scena przelicza odstęp sama; bez tego
+// G12p3 na macOS dało pusty pas na main 33cfe47 (audyt końcowy 12.12.2026)
+test("telefon 390 px: po zmianie układu nad tytułem odstęp pod granią przeliczony", async ({
+  page,
+}) => {
+  await scenariusz("dane");
+  await page.goto("/rynek");
+  await gotowyWidok(page);
+  // wstawka nad tytułem, odstęp liczony z nią (zdarzenie `resize`, odstęp maleje o wysokość
+  // wstawki), potem wstawka znika bez zmiany okna: tytuł podjeżdża pod grań, a odstęp musi
+  // urosnąć z powrotem (bez przeliczenia tytuł stałby 50 px nad dołem grani)
+  const przed = Number.parseFloat((await polozenieTytulu(page)).odstep);
+  await page.evaluate(() => {
+    const t = document.querySelector<HTMLElement>(".kino-tytul--scena");
+    const d = document.createElement("div");
+    d.id = "wstawka-nad-tytulem";
+    d.style.height = "50px";
+    t?.before(d);
+    window.dispatchEvent(new Event("resize"));
+  });
+  await expect
+    .poll(async () => Number.parseFloat((await polozenieTytulu(page)).odstep), "odstęp z wstawką")
+    .toBeLessThanOrEqual(przed - 49);
+  await page.evaluate(() => document.getElementById("wstawka-nad-tytulem")?.remove());
+  await expect
+    .poll(async () => {
+      const { gora, dolGrani } = await polozenieTytulu(page);
+      return gora >= dolGrani && gora - dolGrani <= 60;
+    }, "po zniknięciu wstawki tytuł nadal tuż pod granią")
+    .toBe(true);
+});
+
+async function polozenieTytulu(
+  page: Page,
+): Promise<{ gora: number; dolGrani: number; odstep: string }> {
+  return page.evaluate(() => {
+    window.scrollTo(0, 0);
+    const t = document.querySelector<HTMLElement>(".kino-tytul--scena");
+    const etykiety = [
+      ...document.querySelectorAll<HTMLElement>(".kino-etykieta--okx, .kino-etykieta--bybit"),
+    ];
+    const pt = t ? Number.parseFloat(getComputedStyle(t).paddingTop) : Number.NaN;
+    const r = t?.getBoundingClientRect();
+    return {
+      // górna krawędź tekstu tytułu (pod odstępem)
+      gora: r ? r.top + pt : Number.NaN,
+      dolGrani: Math.max(...etykiety.map((e) => e.getBoundingClientRect().bottom)),
+      odstep: t?.style.getPropertyValue("--tytul-odstep") ?? "",
+    };
+  });
+}
