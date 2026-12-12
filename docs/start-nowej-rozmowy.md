@@ -169,7 +169,9 @@ Figma), a co Ty w repo; zależności od poprzednich etapów>
 ```
 
 Uwagi do sekcji „Etap teraz” dla kolejnych etapów (od 05.12.2026 wszystkie etapy ścieżki pracy
-zakończone, E12b ostatni; dalej pisanie pracy albo przełączenie na produkt, sekcja niżej):
+zakończone, E12b ostatni; rozszerzenie 07.12.2026, wiersze 10–15, zakończone 08.12.2026,
+audyt końcowy 10.12.2026 w `docs/recenzje/rozszerzenie-audyt-koncowy.md`; dalej pisanie
+pracy albo przełączenie na produkt, sekcja niżej):
 
 - **E12a:** persony, 4 zadania kluczowe, makiety w Figma Free (eksport do `docs/praca/gui/`),
   mini design system, część G12p. Figmę obsługuje właściciel (asystent przygotowuje treści

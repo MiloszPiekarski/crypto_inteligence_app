@@ -39,9 +39,9 @@ import gate_guard
 
 ROOT = Path(__file__).resolve().parent.parent
 HEADER_RE = re.compile(
-    r"Bramka (G\d+[a-c]?p?) \(E\d+[a-c]?\) \| commit ([0-9a-f]{7,40}) \| (\S+) \| local"
+    r"Bramka (G\d+[a-c]?(?:p[2-9]?)?) \(E\d+[a-c]?\) \| commit ([0-9a-f]{7,40}) \| (\S+) \| local"
 )
-SUMMARY_RE = re.compile(r"== (G\d+[a-c]?p?) \(local\): (\d+) PASS, 0 FAIL, 0 SKIP ==")
+SUMMARY_RE = re.compile(r"== (G\d+[a-c]?(?:p[2-9]?)?) \(local\): (\d+) PASS, 0 FAIL, 0 SKIP ==")
 # Właściciel na GitHubie: litery, cyfry, „-”; nazwa repo bez segmentów „.” i „..” (recenzja #162).
 REPO_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/(?!\.\.?$)[A-Za-z0-9_.-]+")
 REMOTE_RE = re.compile(

@@ -1,0 +1,837 @@
+import { randomBytes } from "node:crypto";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import AxeBuilder from "@axe-core/playwright";
+import type { Browser, Page, Request } from "@playwright/test";
+import {
+  ATRAPA,
+  BTC,
+  ETH,
+  expect,
+  gotowyWidok,
+  kliknijGoogle,
+  OIDC,
+  scenariusz,
+  test,
+  zadaniaApi,
+  zaloguj,
+  zapiszTekst,
+} from "./pomoc";
+
+// „Moje konto” i rejestracja e-mailem (prośba właściciela 08.12.2026, ADR-0004 „Zmiany”):
+// panel z atrapą poczty (`GOATCASH_AUTH_TEST_MAIL`, wiadomości w atrapie API `/__poczta`) i atrapą
+// OIDC zamiast Google. Każdy test ma własny adres e-mail i własny adres klienta (nagłówek od
+// Caddy), bo limiter prób panelu jest wspólny dla całego przebiegu.
+
+const PANEL = "http://127.0.0.1:3210";
+const HASLO = "kozia grań 2026 mgła";
+
+/** Stan widoku konta: tekst do kontroli języka E9 (`scripts/web_text_check.py --ai`) i axe
+ * (0 naruszeń critical i serious, NF-06), jak w e2e/ai.spec.ts. */
+async function stanWidoku(page: Page, nazwa: string): Promise<void> {
+  await page.waitForLoadState("networkidle");
+  await zapiszTekst(page, `ai-${nazwa}`);
+  const wynik = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
+    .analyze();
+  const powazne = wynik.violations
+    .filter((v) => v.impact === "critical" || v.impact === "serious")
+    .map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
+  expect(powazne, nazwa).toEqual([]);
+}
+
+type Wiadomosc = { do: string; temat: string; tekst: string; html: string };
+
+async function poczta(): Promise<Wiadomosc[]> {
+  const odp = await fetch(`${ATRAPA}/__poczta`);
+  return (await odp.json()) as Wiadomosc[];
+}
+
+/** Ostatnia wiadomość do adresu z danym tematem (wysyłka jest w tle, więc czekamy). */
+async function wiadomosc(adres: string, temat: RegExp): Promise<Wiadomosc> {
+  let znaleziona: Wiadomosc | undefined;
+  await expect
+    .poll(
+      async () => {
+        znaleziona = (await poczta()).filter((w) => w.do === adres && temat.test(w.temat)).at(-1);
+        return Boolean(znaleziona);
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(true);
+  return znaleziona as Wiadomosc;
+}
+
+function link(w: Wiadomosc): string {
+  const m = w.tekst.match(/http:\/\/127\.0\.0\.1:3210\/konto\?\S+/);
+  expect(m, w.tekst).not.toBeNull();
+  // ten sam link w treści HTML (z encjami) co w tekście
+  expect(w.html).toContain((m?.[0] ?? "").replaceAll("&", "&amp;"));
+  return (m?.[0] ?? "").replace(PANEL, "");
+}
+
+function nowy() {
+  const id = randomBytes(4).toString("hex");
+  const ip = `198.51.100.${(Number.parseInt(id.slice(0, 2), 16) % 250) + 1}`;
+  return { email: `koza.${id}@example.com`, nazwa: `Koza ${id}`, ip };
+}
+
+/** Gość z własnym adresem klienta (Caddy ustawia nagłówek; tu gra go przeglądarka). */
+async function gosc(page: Page, ip: string) {
+  await page.setExtraHTTPHeaders({ "x-goatcash-client-ip": ip });
+}
+
+async function wyslij(
+  page: Page,
+  formularz: string,
+  pola: Record<string, string>,
+  przycisk: string,
+) {
+  const f = page.getByTestId(formularz);
+  for (const [etykieta, wartosc] of Object.entries(pola)) {
+    await f.getByLabel(etykieta, { exact: true }).fill(wartosc);
+  }
+  await f.getByRole("button", { name: przycisk }).click();
+}
+
+async function zarejestrujIPotwierdz(page: Page, kto: ReturnType<typeof nowy>) {
+  await page.goto("/konto?widok=rejestracja");
+  // informacja o danych przy rejestracji (audyt końcowy rozszerzenia, K1)
+  await expect(
+    page.getByTestId("rejestracja").getByRole("link", { name: "polityka prywatności" }),
+  ).toHaveAttribute("href", "/prywatnosc");
+  await wyslij(
+    page,
+    "rejestracja",
+    {
+      "Nazwa (widoczna tylko na koncie)": kto.nazwa,
+      "Adres e-mail": kto.email,
+      Hasło: HASLO,
+      "Hasło jeszcze raz": HASLO,
+    },
+    "Załóż konto",
+  );
+  await expect(page.getByTestId("rejestracja").locator('[data-stan="ok"]')).toContainText(
+    "link potwierdzający",
+  );
+  const w = await wiadomosc(kto.email, /potwierdzenie adresu e-mail/);
+  await page.goto(link(w));
+  // przed odsłonięciem treść jest też w ukrytym fragmencie strumienia (dwa elementy)
+  await gotowyWidok(page);
+  // strona potwierdzenia pokazuje adres z linku (recenzja R5)
+  await expect(page.getByTestId("potwierdzany-adres")).toContainText(kto.email);
+  await page.getByRole("button", { name: "Potwierdź adres e-mail" }).click();
+  await expect(page).toHaveURL(/komunikat=adres-potwierdzony/);
+  await gotowyWidok(page);
+  // potwierdzenie nie loguje (recenzja R5): logowanie hasłem
+  await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
+  await zalogujEmailem(page, kto.email, HASLO);
+  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
+  return w;
+}
+
+async function zalogujEmailem(page: Page, email: string, haslo: string) {
+  await page.goto("/konto");
+  await wyslij(page, "logowanie-email", { "Adres e-mail": email, Hasło: haslo }, "Zaloguj");
+}
+
+// Teksty wysłanych wiadomości do tej samej kontroli języka co widoki (`web_text_check.py
+// --ai`): temat i treść bez linków; linia z linkiem to etykieta przycisku (znacznik
+// sterowania z e2e/pomoc.ts, bez reguły trybu rozkazującego).
+const TEKSTY_POCZTY = path.join(__dirname, ".out", "teksty", "ai-konto-poczta.txt");
+
+test.beforeAll(() => {
+  mkdirSync(path.dirname(TEKSTY_POCZTY), { recursive: true });
+  writeFileSync(TEKSTY_POCZTY, "", "utf-8");
+});
+
+test.beforeEach(async () => {
+  await scenariusz("dane");
+  await fetch(`${ATRAPA}/__poczta`, { method: "DELETE" });
+});
+
+test.afterEach(async () => {
+  const linie = (await poczta()).flatMap((w) => [
+    w.temat,
+    ...w.tekst
+      .split("\n")
+      .filter((l) => l.trim() !== "")
+      .map((l) => (/https?:\/\//.test(l) ? `⟦S⟧ ${l.replace(/:\s*https?:\/\/\S+$/, "")}` : l)),
+  ]);
+  if (linie.length) appendFileSync(TEKSTY_POCZTY, `${linie.join("\n")}\n`, "utf-8");
+});
+
+test("rejestracja e-mailem: link z poczty potwierdza adres, potem logowanie hasłem", async ({
+  page,
+}) => {
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  await page.goto("/konto");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Moje konto");
+  await stanWidoku(page, "konto-logowanie-email");
+  // hasło z listy częstych haseł z wycieków (recenzja R6): odrzucone przed wysyłką
+  await page.goto("/konto?widok=rejestracja");
+  await wyslij(
+    page,
+    "rejestracja",
+    {
+      "Nazwa (widoczna tylko na koncie)": kto.nazwa,
+      "Adres e-mail": kto.email,
+      Hasło: "qwertyuiop",
+      "Hasło jeszcze raz": "qwertyuiop",
+    },
+    "Załóż konto",
+  );
+  await expect(page.getByTestId("rejestracja").locator('[data-stan="blad"]')).toContainText(
+    "zbyt łatwe",
+  );
+  expect(await poczta()).toHaveLength(0);
+  const w = await zarejestrujIPotwierdz(page, kto);
+  const profil = page.locator('[data-sekcja="profil"]');
+  await expect(profil).toContainText(kto.email);
+  await expect(profil).toContainText("(potwierdzony)");
+  await expect(profil).toContainText("e-mail i hasło");
+  await stanWidoku(page, "konto-profil");
+  expect(w.tekst).toContain("ważny przez godzinę");
+  // link z wiadomości użyty drugi raz (po wylogowaniu): bez sesji i bez błędu serwera
+  await page.getByRole("button", { name: "Wyloguj" }).click();
+  await page.goto(link(w));
+  await page.getByRole("button", { name: "Potwierdź adres e-mail" }).click();
+  await gotowyWidok(page);
+  await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
+  await expect(page.locator('[data-stan="blad"]')).toHaveCount(0);
+});
+
+test("bez potwierdzenia adresu (także po otwarciu linku przez skaner) logowanie się nie udaje", async ({
+  page,
+}) => {
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  await page.goto("/konto?widok=rejestracja");
+  await wyslij(
+    page,
+    "rejestracja",
+    {
+      "Nazwa (widoczna tylko na koncie)": kto.nazwa,
+      "Adres e-mail": kto.email,
+      Hasło: HASLO,
+      "Hasło jeszcze raz": HASLO,
+    },
+    "Załóż konto",
+  );
+  const w = await wiadomosc(kto.email, /potwierdzenie adresu e-mail/);
+  // skaner linków w skrzynce (STRIDE): samo otwarcie linku (GET, bez kliknięcia) niczego nie
+  // potwierdza, bo potwierdza dopiero przycisk (POST akcji serwera)
+  for (let i = 0; i < 2; i++) expect((await page.request.get(link(w))).status()).toBe(200);
+  await zalogujEmailem(page, kto.email, HASLO);
+  await expect(page.getByTestId("logowanie-email").locator('[data-stan="blad"]')).toContainText(
+    "nie jest jeszcze potwierdzony",
+  );
+  await expect.poll(async () => (await poczta()).filter((x) => x.do === kto.email).length).toBe(2);
+  await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
+  // kontrola testu: ten sam link potwierdza po kliknięciu przycisku
+  await page.goto(link(w));
+  await gotowyWidok(page);
+  await page.getByRole("button", { name: "Potwierdź adres e-mail" }).click();
+  await expect(page).toHaveURL(/komunikat=adres-potwierdzony/);
+});
+
+test("rejestracja na istniejący adres: ta sama odpowiedź, właściciel adresu dostaje informację", async ({
+  page,
+}) => {
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  await zarejestrujIPotwierdz(page, kto);
+  await page.getByRole("button", { name: "Wyloguj" }).click();
+  await expect(page.locator('[data-stan="gosc"]')).toBeVisible();
+  await page.goto("/konto?widok=rejestracja");
+  await wyslij(
+    page,
+    "rejestracja",
+    {
+      "Nazwa (widoczna tylko na koncie)": "Ktoś inny",
+      "Adres e-mail": kto.email,
+      Hasło: "inne hasło 1234567",
+      "Hasło jeszcze raz": "inne hasło 1234567",
+    },
+    "Załóż konto",
+  );
+  // ten sam komunikat co przy nowym adresie (bez wyliczania kont)
+  await expect(page.getByTestId("rejestracja").locator('[data-stan="ok"]')).toContainText(
+    "Jeśli adres jest poprawny",
+  );
+  const w = await wiadomosc(kto.email, /już istnieje/);
+  expect(w.tekst).toContain("/konto?widok=reset");
+  // stare hasło działa, nowe nie
+  await zalogujEmailem(page, kto.email, "inne hasło 1234567");
+  await expect(page.locator('[data-stan="blad"]')).toContainText("Nieprawidłowy adres e-mail");
+  await zalogujEmailem(page, kto.email, HASLO);
+  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
+});
+
+test("nowe hasło przez e-mail: link jednorazowy, stare hasło przestaje działać", async ({
+  page,
+}) => {
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  await zarejestrujIPotwierdz(page, kto);
+  await page.getByRole("button", { name: "Wyloguj" }).click();
+  await page.goto("/konto?widok=reset");
+  await stanWidoku(page, "konto-reset");
+  await wyslij(page, "reset-hasla", { "Adres e-mail": kto.email }, "Wyślij link");
+  await expect(page.getByTestId("reset-hasla").locator('[data-stan="ok"]')).toContainText(
+    "Jeśli konto z tym adresem istnieje",
+  );
+  // nieistniejący adres: ta sama odpowiedź, bez wiadomości
+  await page.goto("/konto?widok=reset");
+  await wyslij(page, "reset-hasla", { "Adres e-mail": `nikt.${kto.email}` }, "Wyślij link");
+  await expect(page.getByTestId("reset-hasla").locator('[data-stan="ok"]')).toContainText(
+    "Jeśli konto z tym adresem istnieje",
+  );
+  const adres = link(await wiadomosc(kto.email, /nowego hasła/));
+  const nowe = "nowe hasło kozy 2027";
+  await page.goto(adres);
+  await stanWidoku(page, "konto-nowe-haslo");
+  await wyslij(
+    page,
+    "nowe-haslo",
+    { "Nowe hasło": nowe, "Nowe hasło jeszcze raz": nowe },
+    "Ustaw nowe hasło",
+  );
+  await expect(page).toHaveURL(/komunikat=haslo-ustawione/);
+  // drugi raz ten sam link: odrzucony
+  await page.goto(adres);
+  await wyslij(
+    page,
+    "nowe-haslo",
+    { "Nowe hasło": "trzecie hasło kozy", "Nowe hasło jeszcze raz": "trzecie hasło kozy" },
+    "Ustaw nowe hasło",
+  );
+  await expect(page.getByTestId("nowe-haslo").locator('[data-stan="blad"]')).toContainText(
+    "Link wygasł albo został już użyty",
+  );
+  await zalogujEmailem(page, kto.email, HASLO);
+  await expect(page.locator('[data-stan="blad"]')).toContainText("Nieprawidłowy");
+  await zalogujEmailem(page, kto.email, nowe);
+  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
+});
+
+test("profil: zmiana nazwy i adresu e-mail z potwierdzeniem z obu adresów", async ({ page }) => {
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  await zarejestrujIPotwierdz(page, kto);
+  const nazwa = page.getByRole("form", { name: "Zmiana nazwy" });
+  await nazwa.getByLabel("Nazwa", { exact: true }).fill("Koza Górska");
+  await nazwa.getByRole("button", { name: "Zapisz nazwę" }).click();
+  await expect(nazwa.locator('[data-stan="ok"]')).toContainText("Nazwa zapisana");
+  await expect(page.locator(".dane-konta")).toContainText("Koza Górska");
+
+  const nowyAdres = `nowa.${kto.email}`;
+  await wyslij(page, "zmiana-adresu", { "Nowy adres e-mail": nowyAdres }, "Zmień adres");
+  await expect(page.getByTestId("zmiana-adresu").locator('[data-stan="ok"]')).toContainText(
+    "obecny adres",
+  );
+  const w1 = await wiadomosc(kto.email, /potwierdzenie zmiany adresu/);
+  expect(w1.tekst).toContain(nowyAdres);
+  await page.goto(link(w1));
+  await page.getByRole("button", { name: "Potwierdź adres e-mail" }).click();
+  await expect(page).toHaveURL(/komunikat=link-na-nowy-adres/);
+  const w2 = await wiadomosc(nowyAdres, /potwierdzenie nowego adresu/);
+  // audyt końcowy rozszerzenia, K2: ponowne użycie linku ze starego adresu (także z innym
+  // zapisem tego samego podpisu, który weryfikacja JWT przyjmuje: dopisane „=”) nie wysyła
+  // kolejnej wiadomości na nowy adres; liczba wiadomości sprawdzona na końcu testu (wysyłka
+  // jest w tle)
+  const ponownie = link(w1);
+  const wariant = ponownie.replace(/(potwierdz=[^&\s]+)/, (t) => `${t}%3D`);
+  expect(wariant).not.toBe(ponownie);
+  for (const adres of [ponownie, wariant]) {
+    await page.goto(adres);
+    await page.getByRole("button", { name: "Potwierdź adres e-mail" }).click();
+    await expect(
+      page.getByTestId("potwierdzenie-adresu").locator('[data-stan="blad"]'),
+    ).toContainText("został już użyty");
+  }
+  await page.goto(link(w2));
+  await page.getByRole("button", { name: "Potwierdź adres e-mail" }).click();
+  await expect(page).toHaveURL(/komunikat=adres-zmieniony/);
+  await gotowyWidok(page);
+  await expect(page.locator(".dane-konta")).toContainText(nowyAdres);
+  // logowanie nowym adresem
+  await page.getByRole("button", { name: "Wyloguj" }).click();
+  await zalogujEmailem(page, nowyAdres, HASLO);
+  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
+  // K2: na nowy adres poszła dokładnie jedna wiadomość z linkiem potwierdzającym
+  const naNowy = (await poczta()).filter(
+    (w) => w.do === nowyAdres && /potwierdzenie nowego adresu/.test(w.temat),
+  );
+  expect(naNowy).toHaveLength(1);
+});
+
+async function drugieUrzadzenie(browser: Browser, ip: string, email: string) {
+  const kontekst = await browser.newContext({ extraHTTPHeaders: { "x-goatcash-client-ip": ip } });
+  await kontekst.addCookies([{ name: "strefa", value: "Europe/Warsaw", url: PANEL }]);
+  const druga = await kontekst.newPage();
+  await druga.goto(`${PANEL}/konto`);
+  await gotowyWidok(druga);
+  const f = druga.getByTestId("logowanie-email");
+  await f.getByLabel("Adres e-mail", { exact: true }).fill(email);
+  await f.getByLabel("Hasło", { exact: true }).fill(HASLO);
+  await f.getByRole("button", { name: "Zaloguj" }).click();
+  await expect(druga.locator('[data-stan="zalogowany"]')).toBeVisible();
+  return { kontekst, druga };
+}
+
+test("bezpieczeństwo: sesje innych urządzeń i zmiana hasła wylogowują pozostałe", async ({
+  page,
+  browser,
+}) => {
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  await zarejestrujIPotwierdz(page, kto);
+  const { kontekst, druga } = await drugieUrzadzenie(browser, "203.0.113.9", kto.email);
+
+  await page.goto("/konto?sekcja=bezpieczenstwo");
+  const sesje = page.getByTestId("sesje").locator("li");
+  await expect(sesje).toHaveCount(2);
+  await expect(page.getByTestId("sesje")).toContainText("to urządzenie");
+  await expect(page.getByTestId("sesje")).toContainText("203.0.113.9");
+  // strona nie zawiera tokenu sesji (tylko identyfikator)
+  const ciastko = (await page.context().cookies()).find((c) => c.name.endsWith("session_token"));
+  const token = decodeURIComponent(ciastko?.value ?? "").split(".")[0] ?? "";
+  expect(token.length).toBeGreaterThan(10);
+  expect(await page.content()).not.toContain(token);
+  await stanWidoku(page, "konto-bezpieczenstwo");
+
+  // wylogowanie drugiego urządzenia z listy
+  await page.getByRole("button", { name: "Wyloguj tę sesję" }).click();
+  await expect(sesje).toHaveCount(1);
+  await druga.reload();
+  await gotowyWidok(druga);
+  await expect(druga.locator('[data-stan="gosc"]')).toBeVisible();
+
+  // zmiana hasła: złe obecne hasło odrzucone, dobre zmienia i wylogowuje pozostałe
+  const trzecia = await drugieUrzadzenie(browser, "203.0.113.10", kto.email);
+  await page.reload();
+  const nowe = "zmienione hasło kozy 9";
+  await wyslij(
+    page,
+    "zmiana-hasla",
+    { "Obecne hasło": "nie to hasło 123", "Nowe hasło": nowe, "Nowe hasło jeszcze raz": nowe },
+    "Zmień hasło",
+  );
+  await expect(page.getByTestId("zmiana-hasla").locator('[data-stan="blad"]')).toContainText(
+    "Obecne hasło jest nieprawidłowe",
+  );
+  await wyslij(
+    page,
+    "zmiana-hasla",
+    { "Obecne hasło": HASLO, "Nowe hasło": nowe, "Nowe hasło jeszcze raz": nowe },
+    "Zmień hasło",
+  );
+  await expect(page).toHaveURL(/komunikat=haslo-zmienione/);
+  await gotowyWidok(page);
+  await expect(page.locator('[data-stan="komunikat"]')).toContainText("Hasło zmienione");
+  await expect(page.getByTestId("sesje").locator("li")).toHaveCount(1);
+  await trzecia.druga.reload();
+  await gotowyWidok(trzecia.druga);
+  await expect(trzecia.druga.locator('[data-stan="gosc"]')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
+  await kontekst.close();
+  await trzecia.kontekst.close();
+});
+
+test("Google: konto e-mailowe łączy się z Google i odłącza; konto Google ustawia hasło", async ({
+  page,
+}) => {
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  await zarejestrujIPotwierdz(page, kto);
+  await page.goto("/konto?sekcja=bezpieczenstwo");
+  await expect(page.locator('[data-google="brak"]')).toBeVisible();
+  // konto Google z innym adresem niż konto GoatCash (połączenie robi zalogowany użytkownik)
+  const sub = `g-${randomBytes(4).toString("hex")}`;
+  await fetch(`${OIDC}/__uzytkownik`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ sub, email: `google.${kto.email}`, name: "Koza z Google" }),
+  });
+  await page.getByRole("button", { name: "Połącz z Google" }).click();
+  await expect(page).toHaveURL(/komunikat=google-polaczone/, { timeout: 20_000 });
+  await gotowyWidok(page);
+  await expect(page.locator('[data-google="polaczone"]')).toBeVisible();
+  await expect(page.getByTestId("konta-google").locator("li")).toHaveCount(1);
+  // nowy sposób logowania: wiadomość na adres konta (recenzja R2); drugiego Google nie ma jak dodać
+  const info = await wiadomosc(kto.email, /nowy sposób logowania/);
+  expect(info.tekst).toContain("dodano sposób logowania: Google");
+  // kopia danych: identyfikator Google i data połączenia, nic więcej z wiersza konta Google
+  // (tokeny Google są w tym wierszu; recenzja K5, R2)
+  const kopia = (await (await page.request.get("/konto/eksport")).json()) as {
+    konto: { logowanie: { konta_google: Record<string, unknown>[] } };
+  };
+  expect(kopia.konto.logowanie.konta_google).toHaveLength(1);
+  expect(Object.keys(kopia.konto.logowanie.konta_google[0] ?? {}).sort()).toEqual([
+    "identyfikator_google",
+    "polaczone",
+  ]);
+  expect(kopia.konto.logowanie.konta_google[0]?.identyfikator_google).toBe(sub);
+  await expect(page.getByRole("button", { name: "Połącz z Google" })).toHaveCount(0);
+  // logowanie przez Google prowadzi do tego samego konta
+  await page.getByRole("button", { name: "Wyloguj" }).click();
+  await page.goto("/konto");
+  await kliknijGoogle(page);
+  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(".dane-konta")).toContainText(kto.email);
+  await page.goto("/konto?sekcja=bezpieczenstwo");
+  await page.getByRole("button", { name: "Odłącz Google" }).click();
+  await expect(page.locator('[data-google="brak"]')).toBeVisible();
+
+  // konto założone przez Google: bez hasła, z formularzem ustawienia hasła
+  const g = {
+    sub: `g-${randomBytes(4).toString("hex")}`,
+    email: `g.${kto.email}`,
+    name: "G",
+    picture: "https://lh3.googleusercontent.com/a/koza-testowa",
+  };
+  await page.getByRole("button", { name: "Wyloguj" }).click();
+  await zaloguj(page, g);
+  await page.goto("/konto?sekcja=bezpieczenstwo");
+  await expect(page.getByText("Google to jedyny sposób logowania")).toBeVisible();
+  // zdjęcie z profilu Google trafia do kopii danych (audyt K5)
+  const kopiaG = (await (await page.request.get("/konto/eksport")).json()) as {
+    konto: { zdjecie: string | null };
+  };
+  expect(kopiaG.konto.zdjecie).toBe(g.picture);
+  await wyslij(
+    page,
+    "ustawienie-hasla",
+    { "Nowe hasło": HASLO, "Nowe hasło jeszcze raz": HASLO },
+    "Ustaw hasło",
+  );
+  await expect(page.getByTestId("ustawienie-hasla")).toHaveCount(0);
+  await expect(page.getByTestId("zmiana-hasla")).toBeVisible();
+  expect((await wiadomosc(g.email, /nowy sposób logowania/)).tekst).toContain("logowania: hasło");
+  await page.getByRole("button", { name: "Wyloguj" }).click();
+  await zalogujEmailem(page, g.email, HASLO);
+  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible();
+});
+
+test("Google na adres niepotwierdzonego konta e-mailowego: bez przejęcia, komunikat", async ({
+  page,
+}) => {
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  // ktoś zakłada konto na cudzy adres i go nie potwierdza
+  await page.goto("/konto?widok=rejestracja");
+  await wyslij(
+    page,
+    "rejestracja",
+    {
+      "Nazwa (widoczna tylko na koncie)": "Napastnik",
+      "Adres e-mail": kto.email,
+      Hasło: HASLO,
+      "Hasło jeszcze raz": HASLO,
+    },
+    "Załóż konto",
+  );
+  await wiadomosc(kto.email, /potwierdzenie adresu e-mail/);
+  // właściciel adresu loguje się przez Google: brak cichego połączenia z kontem napastnika
+  const sub = `g-${randomBytes(4).toString("hex")}`;
+  await fetch(`${OIDC}/__uzytkownik`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ sub, email: kto.email, name: "Właściciel" }),
+  });
+  await page.goto("/konto");
+  await kliknijGoogle(page);
+  await expect(page).toHaveURL(/error=account_not_linked/, { timeout: 20_000 });
+  await gotowyWidok(page);
+  await expect(page.locator('[data-stan="blad"]')).toContainText("nie jest połączone z Google");
+  // właściciel ustawia nowe hasło z linku: adres potwierdzony, hasło napastnika nie działa,
+  // a logowanie Google łączy się z kontem
+  await page.goto("/konto?widok=reset");
+  await wyslij(page, "reset-hasla", { "Adres e-mail": kto.email }, "Wyślij link");
+  await page.goto(link(await wiadomosc(kto.email, /nowego hasła/)));
+  const nowe = "hasło właściciela 2026";
+  await wyslij(
+    page,
+    "nowe-haslo",
+    { "Nowe hasło": nowe, "Nowe hasło jeszcze raz": nowe },
+    "Ustaw nowe hasło",
+  );
+  await expect(page).toHaveURL(/komunikat=haslo-ustawione/);
+  await zalogujEmailem(page, kto.email, HASLO);
+  await expect(page.locator('[data-stan="blad"]')).toContainText("Nieprawidłowy");
+  await page.goto("/konto");
+  await kliknijGoogle(page);
+  await expect(page.locator('[data-stan="zalogowany"]')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(".dane-konta")).toContainText("(potwierdzony)");
+});
+
+test("dane konta: obserwowane i strategie z API, kopia JSON bez tokenów", async ({
+  page,
+  browser,
+}) => {
+  // drugie konto z własną sesją i adresem: jego e-mail, nazwa i adres nie mogą trafić do kopii
+  // danych pierwszego (audyt końcowy rozszerzenia 12.12.2026, macierz kont, poz. 30)
+  const inny = nowy();
+  const kontekstInnego = await browser.newContext();
+  const stronaInnego = await kontekstInnego.newPage();
+  await gosc(stronaInnego, inny.ip);
+  await zarejestrujIPotwierdz(stronaInnego, inny);
+  await kontekstInnego.close();
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  await zarejestrujIPotwierdz(page, kto);
+  await page.goto("/konto?sekcja=dane");
+  await expect(page.getByTestId("obserwowane")).toContainText("BTC (Bitcoin)");
+  await expect(page.getByTestId("strategie")).toContainText("EMA 20 i 50 na BTC");
+  await expect(
+    page.locator('[data-sekcja="dane"]').getByRole("link", { name: "polityka prywatności" }),
+  ).toHaveAttribute("href", "/prywatnosc");
+  await stanWidoku(page, "konto-dane");
+  const wywolania = (await zadaniaApi()).filter((z) => z.sciezka.startsWith("/v1/me/"));
+  expect(wywolania.map((z) => z.sciezka).sort()).toEqual(["/v1/me/strategies", "/v1/me/watchlist"]);
+  expect(wywolania.every((z) => z.token)).toBe(true);
+  const odp = await page.request.get("/konto/eksport");
+  expect(odp.status()).toBe(200);
+  expect(odp.headers()["content-disposition"]).toContain("attachment");
+  expect(odp.headers()["cache-control"]).toContain("no-store");
+  const tekst = await odp.text();
+  const dane = JSON.parse(tekst) as {
+    konto: {
+      email: string;
+      zdjecie: string | null;
+      logowanie: { konta_google: unknown[] };
+      sesje: {
+        przegladarka: string | null;
+        adres: string | null;
+        wygasa: string;
+        wygasla: boolean;
+        biezaca: boolean;
+      }[];
+    };
+    obserwowane: { assets: string[] };
+  };
+  expect(dane.konto.email).toBe(kto.email);
+  // komplet danych (audyt K5): zdjęcie (konto e-mailowe: brak), konta Google, pełny User-Agent
+  expect(dane.konto.zdjecie).toBeNull();
+  expect(dane.konto.logowanie.konta_google).toEqual([]);
+  expect(dane.konto.sesje[0]?.przegladarka).toContain("Mozilla/5.0");
+  expect(dane.konto.sesje[0]?.adres).toBe(kto.ip);
+  expect(dane.konto.sesje[0]).toMatchObject({ wygasla: false, biezaca: true });
+  expect(Date.parse(dane.konto.sesje[0]?.wygasa ?? "")).toBeGreaterThan(Date.now());
+  expect(dane.obserwowane.assets).toHaveLength(2);
+  // bez kluczy z tokenami i skrótami haseł (sesje i konta Google tylko jako opis)
+  expect(tekst).not.toMatch(/"[a-z_]*(token|password|secret)[a-z_]*"\s*:/i);
+  expect(tekst).not.toContain("accountId");
+  expect(tekst).not.toContain(inny.email);
+  expect(tekst).not.toContain(inny.nazwa);
+  if (inny.ip !== kto.ip) expect(tekst).not.toContain(`"${inny.ip}"`);
+  expect(dane.konto.sesje.every((x) => x.adres === kto.ip)).toBe(true);
+  // bez sesji: 401
+  await page.getByRole("button", { name: "Wyloguj" }).click();
+  expect((await page.request.get("/konto/eksport")).status()).toBe(401);
+});
+
+test("obserwowanie aktywa i zapis strategii trafiają do „Moje konto” (F1)", async ({ page }) => {
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  await zarejestrujIPotwierdz(page, kto);
+  // konto bez zapisu widzi listę z atrapy (BTC i ETH): BTC jest już obserwowane
+  await page.goto(`/aktywa/${BTC}`);
+  const obserwowanie = page.getByTestId("obserwowanie");
+  await obserwowanie.getByRole("button", { name: "Usuń z obserwowanych" }).click();
+  await expect(obserwowanie.locator('[data-stan="ok"]')).toContainText("Usunięte z obserwowanych");
+  await page.goto("/konto?sekcja=dane");
+  await expect(page.getByTestId("obserwowane")).not.toContainText("BTC (Bitcoin)");
+  await expect(page.getByTestId("obserwowane")).toContainText("ETH");
+  await page.goto(`/aktywa/${BTC}`);
+  await obserwowanie.getByRole("button", { name: "Dodaj do obserwowanych" }).click();
+  await expect(obserwowanie.locator('[data-stan="ok"]')).toContainText("Dodane do obserwowanych");
+  const zapisy = (await zadaniaApi()).filter(
+    (z) => z.sciezka === "/v1/me/watchlist" && z.metoda === "PUT",
+  );
+  expect(zapisy.map((z) => z.cialo)).toEqual([{ assets: [ETH] }, { assets: [ETH, BTC] }]);
+  await page.goto("/konto?sekcja=dane");
+  await expect(page.getByTestId("obserwowane")).toContainText("BTC (Bitcoin)");
+
+  // Laboratorium: zapis pojawia się dopiero przy wyniku testu
+  await page.goto("/laboratorium");
+  await expect(page.getByTestId("zapis-strategii")).toHaveCount(0);
+  await page.getByLabel("Przecięcie EMA").check();
+  await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  await expect(page.getByTestId("wyniki-testu")).toBeVisible();
+  const zapis = page.getByTestId("zapis-strategii");
+  await zapis.getByLabel("Nazwa strategii").fill("Moja EMA z laboratorium");
+  await zapis.getByRole("button", { name: "Zapisz strategię na koncie" }).click();
+  await expect(zapis.locator('[data-stan="ok"]')).toContainText("Strategia zapisana");
+  const wyslane = (await zadaniaApi()).filter(
+    (z) => z.sciezka === "/v1/me/strategies" && z.metoda === "POST",
+  );
+  expect(wyslane).toHaveLength(1);
+  expect(wyslane[0]?.cialo).toMatchObject({
+    name: "Moja EMA z laboratorium",
+    strategy: { type: "ema_cross" },
+    costs: {},
+  });
+  await page.goto("/konto?sekcja=dane");
+  await expect(page.getByTestId("strategie")).toContainText("Moja EMA z laboratorium");
+  await expect(page.getByTestId("strategie")).toContainText("Przecięcie EMA");
+
+  // usunięcie zapisanej strategii (polityka prywatności: „do usunięcia przez użytkownika”;
+  // audyt końcowy rozszerzenia 12.12.2026, macierz kont, poz. 35)
+  const moja = page.getByTestId("strategie").getByRole("listitem").filter({
+    hasText: "Moja EMA z laboratorium",
+  });
+  const usunieciaStrategii = async () =>
+    (await zadaniaApi()).filter(
+      (z) => z.metoda === "DELETE" && z.sciezka.startsWith("/v1/me/strategies/"),
+    );
+  // bez potwierdzenia: przeglądarka nie wysyła formularza (pole wymagane) …
+  await moja.getByRole("button", { name: "Usuń strategię" }).click();
+  await expect(page.getByTestId("strategie")).toContainText("Moja EMA z laboratorium");
+  // … a formularz bez `required` odrzuca serwer (zasada 6 w spojnosc.md); żadnego DELETE
+  await moja.getByRole("checkbox").evaluate((pole) => pole.removeAttribute("required"));
+  await moja.getByRole("button", { name: "Usuń strategię" }).click();
+  await expect(moja.getByRole("alert")).toContainText("Zaznacz potwierdzenie");
+  expect(await usunieciaStrategii()).toHaveLength(0);
+  await moja.getByRole("checkbox", { name: /usunięcia strategii nie da się cofnąć/ }).check();
+  await moja.getByRole("button", { name: "Usuń strategię" }).click();
+  await expect(page.getByTestId("strategie")).not.toContainText("Moja EMA z laboratorium");
+  await expect(page.getByTestId("strategie")).toContainText("EMA 20 i 50 na BTC");
+  const usuniecia = await usunieciaStrategii();
+  expect(usuniecia).toHaveLength(1);
+  // identyfikator zapisanej strategii (z odpowiedzi API), nie strategii z danych atrapy
+  expect(usuniecia[0]?.sciezka).toMatch(/^\/v1\/me\/strategies\/[0-9a-f-]{36}$/);
+  expect(usuniecia[0]?.sciezka).not.toContain("6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7");
+  expect(usuniecia[0]?.token).toBe(true);
+
+  // każde ciasteczko zalogowanej przeglądarki jest opisane w polityce prywatności
+  // (recenzja audytu 12.12.2026, „audyt-konto-dane.md”, ust. 2)
+  const nazwy = (await page.context().cookies()).map((c) => c.name.replace(/^__Secure-/, ""));
+  expect(nazwy).toContain("better-auth.session_token");
+  await page.goto("/prywatnosc");
+  const opisane = await page.getByTestId("lista-ciasteczek").locator("code").allTextContents();
+  for (const nazwa of nazwy) expect(opisane).toContain(nazwa);
+});
+
+test("Laboratorium bez logowania: zapis strategii po zalogowaniu", async ({ page }) => {
+  await gosc(page, nowy().ip);
+  await page.goto("/laboratorium");
+  await page.getByLabel("Przecięcie EMA").check();
+  await page.getByRole("button", { name: "Uruchom test na historii" }).click();
+  await expect(page.getByTestId("wyniki-testu")).toBeVisible();
+  await expect(page.locator('[data-stan="zapis-niezalogowany"]')).toBeVisible();
+  await expect(page.getByTestId("zapis-strategii")).toHaveCount(0);
+});
+
+test("limit prób logowania: po 10 pomyłkach na adres kolejna próba czeka", async ({ page }) => {
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  for (let i = 0; i < 10; i++) {
+    await zalogujEmailem(page, kto.email, `złe hasło numer ${i}`);
+    await expect(page.locator('[data-stan="blad"]')).toContainText("Nieprawidłowy");
+  }
+  await zalogujEmailem(page, kto.email, "złe hasło numer 11");
+  await expect(page.locator('[data-stan="blad"]')).toContainText("Za dużo prób");
+});
+
+// Audyt końcowy rozszerzenia 09.12.2026 (K3, STRIDE „CSRF” i „IDOR”): akcja serwera wywołana
+// z obcym nagłówkiem `Origin` niczego nie zmienia; formularz wylogowania sesji z podstawionym
+// identyfikatorem sesji innego użytkownika nie kończy cudzej sesji
+test("akcje konta: obcy Origin odrzucony, cudza sesja nie do wylogowania", async ({
+  page,
+  browser,
+}) => {
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  await zarejestrujIPotwierdz(page, kto);
+  const formularz = page.getByRole("form", { name: "Zmiana nazwy" });
+  const zmien = async (nazwa: string) => {
+    await formularz.getByLabel("Nazwa", { exact: true }).fill(nazwa);
+    await formularz.getByRole("button", { name: "Zapisz nazwę" }).click();
+  };
+  // prawdziwe żądanie akcji serwera (zapis nazwy) jako wzór do odtworzenia
+  let wzor: Request | undefined;
+  page.on("request", (r) => {
+    if (
+      r.method() === "POST" &&
+      new URL(r.url()).pathname === "/konto" &&
+      r.headers()["next-action"]
+    ) {
+      wzor ??= r;
+    }
+  });
+  await zmien("Pierwsza Koza");
+  await expect(formularz.locator('[data-stan="ok"]')).toContainText("Nazwa zapisana");
+  expect(wzor).toBeDefined();
+  const zadanie = wzor as Request;
+  const naglowki = Object.fromEntries(
+    Object.entries(await zadanie.allHeaders()).filter(
+      ([k]) => !k.startsWith(":") && !["content-length", "origin", "cookie"].includes(k),
+    ),
+  );
+  const tresc = (zadanie.postDataBuffer() ?? Buffer.alloc(0)).toString("utf8");
+  expect(tresc).toContain("Pierwsza Koza");
+  // to samo żądanie z ciasteczkiem sesji (page.request dzieli je z kartą), inną nazwą i danym
+  // Origin; Chromium nie pozwala podmienić Origin w żądaniu karty, więc odtwarzamy je wprost
+  const odtworz = (origin: string, nazwa: string) =>
+    page.request.post(zadanie.url(), {
+      headers: { ...naglowki, origin },
+      data: Buffer.from(tresc.replace("Pierwsza Koza", nazwa), "utf8"),
+      maxRedirects: 0,
+    });
+  // obcy Origin: Next.js porównuje Origin z Host i nie wykonuje akcji (CSRF)
+  expect((await odtworz("https://napastnik.example", "Obca Koza")).status()).toBe(500);
+  await page.goto("/konto");
+  await gotowyWidok(page);
+  await expect(page.locator(".dane-konta")).toContainText("Pierwsza Koza");
+  await expect(page.locator(".dane-konta")).not.toContainText("Obca Koza");
+  // kontrola testu: to samo odtworzenie z własnym Origin zmienia nazwę
+  expect((await odtworz(PANEL, "Własna Koza")).status()).toBe(200);
+  await page.goto("/konto");
+  await gotowyWidok(page);
+  await expect(page.locator(".dane-konta")).toContainText("Własna Koza");
+
+  // druga osoba z własną sesją na innym urządzeniu
+  const obcy = nowy();
+  const kontekstB = await browser.newContext({
+    baseURL: PANEL,
+    extraHTTPHeaders: { "x-goatcash-client-ip": obcy.ip },
+  });
+  const b = await kontekstB.newPage();
+  await zarejestrujIPotwierdz(b, obcy);
+  const drugieB = await drugieUrzadzenie(browser, "203.0.113.11", obcy.email);
+  await b.goto(`${PANEL}/konto?sekcja=bezpieczenstwo`);
+  await gotowyWidok(b);
+  const idB = await b
+    .getByTestId("sesje")
+    .locator('input[name="sesja"]')
+    .first()
+    .getAttribute("value");
+  expect(idB).toBeTruthy();
+  // A ma drugie urządzenie (formularz wylogowania), w którym podstawia identyfikator sesji B
+  const drugieA = await drugieUrzadzenie(browser, "203.0.113.12", kto.email);
+  await page.goto("/konto?sekcja=bezpieczenstwo");
+  await gotowyWidok(page);
+  await page
+    .getByTestId("sesje")
+    .locator('input[name="sesja"]')
+    .first()
+    .evaluate((el, id) => {
+      (el as HTMLInputElement).value = id;
+    }, idB ?? "");
+  await page.getByRole("button", { name: "Wyloguj tę sesję" }).first().click();
+  await expect(page.getByTestId("sesje").locator('[data-stan="blad"]')).toContainText(
+    "Tej sesji już nie ma",
+  );
+  // sesja B na drugim urządzeniu trwa, sesja drugiego urządzenia A też
+  await drugieB.druga.reload();
+  await gotowyWidok(drugieB.druga);
+  await expect(drugieB.druga.locator('[data-stan="zalogowany"]')).toBeVisible();
+  await drugieA.druga.reload();
+  await gotowyWidok(drugieA.druga);
+  await expect(drugieA.druga.locator('[data-stan="zalogowany"]')).toBeVisible();
+  await Promise.all([kontekstB.close(), drugieB.kontekst.close(), drugieA.kontekst.close()]);
+});

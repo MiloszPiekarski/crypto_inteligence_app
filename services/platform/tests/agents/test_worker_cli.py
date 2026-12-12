@@ -108,11 +108,29 @@ def test_assessment_job_expects_disabled_agents(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_worker_passes_agent_set_to_assessment_job() -> None:
-    """Okablowanie w `worker_main`: zadanie oceny dostaje cały `AgentSet` (oczekiwani liczeni
+    """Okablowanie w `wire_worker`: zadanie oceny dostaje cały `AgentSet` (oczekiwani liczeni
     z `expected()`), nie listę samych aktywnych agentów (mutacja audytu B02)."""
     source = Path(worker_cli.__file__).read_text("utf-8")
     assert "assessments=assessment_job(url, evidence, agent_set)," in source
     assert "expected_agents=list(agent_set.expected())," in source
+
+
+def test_worker_wires_background_narrations(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Okablowanie narracji (rozszerzenie 07.12.2026): worker zleca narrację przez kolejkę
+    w tle (nie wywołuje modelu w pętli), zamyka ją przy wyjściu; konstrukcja bez klucza LLM
+    nie łączy się z bazą ani z Valkey (szablony)."""
+    source = Path(worker_cli.__file__).read_text("utf-8")
+    assert "narrations=narrations.submit," in source
+    assert "narrations.close()" in source
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    runner = worker_cli.narration_runner(
+        worker_cli.narration_job("postgresql://nikt@127.0.0.1:1/brak", "redis://127.0.0.1:1")
+    )
+    try:
+        assert runner.saved == 0
+        assert runner.errors == 0
+    finally:
+        runner.close()
 
 
 class _Sink:

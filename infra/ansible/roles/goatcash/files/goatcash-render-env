@@ -19,6 +19,10 @@ from pathlib import Path
 ROOT = Path("/srv/goatcash")
 SRC = ROOT / "compose" / "staging.enc.yaml"
 NAME_RE = re.compile(r"[a-z0-9-]+")
+# Sekcje opcjonalne (rozszerzenie 07.12.2026): ich plik włącza nakładkę compose w deploy.sh,
+# więc usunięcie sekcji z SOPS musi usunąć plik, inaczej funkcja zostałaby włączona starym
+# sekretem (recenzja wdrożenia logowania, R2; runbook docs/runbooks/logowanie-i-ai-staging.md).
+OPTIONAL = ("google", "llm", "mail")
 VAR_RE = re.compile(r"[A-Z][A-Z0-9_]*")
 
 
@@ -89,7 +93,16 @@ def main() -> int:
         lines = [f"{k}={v}" for k, v in values.items()]
         write_private(env_fd, f"{name}.env", "\n".join(lines) + "\n", uid, gid)
         written.append(f"env/{name}.env")
+    removed: list[str] = []
+    for name in OPTIONAL:
+        if isinstance(data.get(name), dict):
+            continue
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(f"{name}.env", dir_fd=env_fd)
+            removed.append(f"env/{name}.env")
     print("goatcash-render-env: zapisano " + ", ".join(sorted(written)))
+    if removed:
+        print("goatcash-render-env: usunięto (brak sekcji w SOPS) " + ", ".join(removed))
     return 0
 
 

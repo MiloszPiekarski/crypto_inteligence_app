@@ -202,9 +202,37 @@ Testy: `tests/features/test_indicators.py` (TA-Lib i przykłady liczone ręcznie
 (odpowiedź równa serii liczonej niezależnie, rozgrzewka, 404, 422), schemathesis
 (`listIndicators`), cache (`tests/api/test_api_cache.py`).
 
+## 5d. Konto użytkownika (rozszerzenie 07.12.2026, bramka G6p2)
+
+Logowanie tylko przez Google robi Better Auth w `web` (ADR-0004 „Zmiany”); API nie zna
+ciasteczek ani haseł, tylko **JWT EdDSA** (15 min) wydany przez `web` i sprawdzany kluczami
+z JWKS `web` (`goatcash.users`, `Verifier`): tylko `EdDSA`, `iss`, `aud`, wymagane `exp`,
+`iat`, `sub`, życie tokena ≤ 15 min; JWKS odświeżany co 10 min i przy nieznanym `kid`
+(najwyżej raz na 30 s); pusty JWKS nie kasuje znanych kluczy. Operacje (`/v1/me…`, tag `account`):
+
+- `GET`/`DELETE /v1/me` (profil, usunięcie konta: wymaga sesji utworzonej najwyżej dobę temu, claim `sat`;
+  kaskada w Postgresie; konto z historią bota 409),
+- `GET`/`PUT /v1/me/watchlist` (obserwowane aktywa, najwyżej 20),
+- `GET`/`POST /v1/me/strategies`, `GET`/`PUT`/`DELETE /v1/me/strategies/{id}` (strategie
+  w formacie E11, najwyżej 50 na konto, blokada doradcza przy dodawaniu).
+
+Każdy zasób konta przechodzi przez `require_owner` (właściciel z `sub` tokenu; cudzy zasób
+= 404, nie 403, żeby nie zdradzać istnienia). Limity okna przesuwnego w Valkey (jeden skrypt
+Lua) per użytkownik, per IP i per /48 dla IPv6; odpowiedź 429 z `RateLimit-Policy`,
+`RateLimit` i `Retry-After`. Decyzje po recenzji (liczniki po usunięciu konta, nagłówek
+`X-GoatCash-Client-IP`, limity dzienne czatu i generatora): ADR-0004 „Zmiany” 07.12.2026.
+Konto bazy `goatcash_users` ma tylko tabele konta (bez `UPDATE` na `profiles`).
+
+Testy: `tests/api/test_api_auth_jwt.py` (ataki z ADR-0004, Hypothesis na zmienionych bajtach
+tokena, cache JWKS), `test_api_account.py` (0 IDOR na każdej operacji
+z OpenAPI, mutacje `require_owner`), `test_api_ratelimit.py` (prawdziwy Valkey),
+`test_api_account_db.py` (prawdziwy Postgres: kaskady, konto `goatcash_users`, limit 50
+przy współbieżności), Schemathesis z tokenem świeżego użytkownika na każdy przypadek.
+Recenzja: `docs/recenzje/rozszerzenie-recenzja-kont.md`.
+
 ## 6. Co przechodzi do produktu
 
-Radar okazji (`/v1/radar`) i Indeks Gotowości (`/v1/market/readiness`) z E9; konta użytkowników (Better Auth, JWT/JWKS, role, `require_owner`), limity zapytań
-z nagłówkami `RateLimit-*`, audyt, panel administratora, WebSocket `/v1/stream`, testy
+Radar okazji (`/v1/radar`) i Indeks Gotowości (`/v1/market/readiness`) z E9; role użytkowników i e-mail z hasłem (konto Google, JWT/JWKS, `require_owner` i limity są
+w 5d), audyt, panel administratora, WebSocket `/v1/stream`, testy
 autoryzacji, IDOR, k6, OWASP ZAP (pełna bramka G6); parametr kwotowania i krótsze interwały
 przy szerszym zbieraniu danych.

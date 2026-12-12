@@ -1,11 +1,15 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { BEZ_TRASY, zlyAdresAktywa } from "@/lib/adresy";
 import { contentSecurityPolicy } from "@/lib/csp";
+import { atrapaOidc, GOOGLE_LOGOWANIE } from "@/lib/oidc";
+
+const atrapa = atrapaOidc();
+const FORMULARZE = atrapa ? [GOOGLE_LOGOWANIE, atrapa] : [GOOGLE_LOGOWANIE];
 
 // Nagłówek CSP z jednorazowym nonce na każde żądanie strony (Next.js: plik `proxy.ts`).
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
-  const csp = contentSecurityPolicy(nonce, process.env.NODE_ENV !== "production");
+  const csp = contentSecurityPolicy(nonce, process.env.NODE_ENV !== "production", FORMULARZE);
   const headers = new Headers(request.headers);
   headers.set("x-nonce", nonce);
   headers.set("Content-Security-Policy", csp);

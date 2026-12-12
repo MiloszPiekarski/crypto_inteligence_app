@@ -1,11 +1,12 @@
-/** Model widoku „Metody i wiarygodność”: wiersze porównania agentów z metryk API. */
+/** Model widoku „Trafność modeli”: wiersze porównania agentów z metryk API. */
 import { czyOdniesienie } from "@/lib/etykiety";
-import type { Agent, AgentMetrics, MetricsBlock } from "@/lib/typy";
+import { liczba } from "@/lib/format";
+import type { Agent, AgentMetrics, BrierPoint, MetricsBlock } from "@/lib/typy";
 
 export type Zrodlo = "historia" | "zywo";
 export const ZRODLA: Record<Zrodlo, string> = {
-  historia: "test historyczny (walk-forward)",
-  zywo: "prognozy rozliczone na żywo",
+  historia: "test na historii",
+  zywo: "prognozy sprawdzone na żywo",
 };
 
 export type WierszMetod = {
@@ -65,4 +66,35 @@ export function podsumowanieMetod(w: WierszMetod[]): { lepsi: number; oceniani: 
     lepsi: oceniani.filter((x) => (x.przewaga as number) > 0).length,
     oceniani: oceniani.length,
   };
+}
+
+/** Granica ECE, powyżej której agent jest eksperymentalny (ta sama co w API). */
+export const PROG_ECE = 0.05;
+
+/**
+ * Odpowiedź pod wykresem „Czy podawane szanse się sprawdzają?” (poprawki interfejsu
+ * 10.12.2026, pkt 9): ECE to średni (ważony liczbą prognoz) rozjazd między podaną szansą
+ * wzrostu a częstością wzrostów w koszyku, więc w punktach procentowych to ECE · 100.
+ */
+export function odpowiedzKalibracji(nazwa: string, ece: number | null): string {
+  if (ece === null) return `Za mało prognoz modelu „${nazwa}”, żeby to ocenić.`;
+  const pp = liczba(ece * 100, 1);
+  const ocena =
+    ece <= PROG_ECE
+      ? "To mieści się w granicy 5 pkt proc., którą uznajemy za dobrą zgodność."
+      : "To więcej niż 5 pkt proc., dlatego traktujemy ten model jako eksperymentalny.";
+  return `Szanse podawane przez model „${nazwa}” różniły się od tego, jak często cena naprawdę rosła, średnio o ${pp} pkt proc. ${ocena} Na wykresie: im bliżej przekątnej, tym lepiej.`;
+}
+
+/**
+ * Odpowiedź pod wykresem Briera dzień po dniu: w ilu dniach model miał mniejszy błąd niż
+ * zgadywanie z częstości wzrostów (te same chwile; dni bez punktu odniesienia pominięte).
+ */
+export function odpowiedzBriera(
+  punkty: readonly Pick<BrierPoint, "brier" | "brier_baseline_freq">[],
+): string {
+  const zOdniesieniem = punkty.filter((x) => x.brier_baseline_freq !== null);
+  if (zOdniesieniem.length === 0) return "Dla tych dni nie ma porównania ze zgadywaniem.";
+  const lepsze = zOdniesieniem.filter((x) => x.brier < (x.brier_baseline_freq as number)).length;
+  return `W ${lepsze} z ${zOdniesieniem.length} dni model miał mniejszy błąd niż zgadywanie z częstości wzrostów.`;
 }

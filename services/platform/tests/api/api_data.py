@@ -35,7 +35,17 @@ from goatcash.fusion.api import (
     load_templates,
     payload,
 )
+from goatcash.http_api.limits import MAX_BODY_BYTES, TOO_LARGE
 from goatcash.ledger.api import Forecast, ForecastKey, Settlement, settle
+from goatcash.llm.api import (
+    Gateway,
+    InMemoryNarrativeStore,
+    MemoryGuard,
+    NarrationJob,
+    Narrator,
+    load_config,
+    universe_validator,
+)
 from goatcash.marketdata.api import HOUR_MS, InMemoryReader, RefCandle, asset_public_id
 
 QUOTE = "USDT"
@@ -132,6 +142,7 @@ class Failing:
 
 # Endpointy E7 (od PR 2 E7) i E9 (ocena, od PR 2 E9) działają: Schemathesis sprawdza wszystkie.
 POSITIVE_DATA_ACCEPTANCE = cast(Any, openapi_checks.positive_data_acceptance)  # pyright: ignore[reportUnknownMemberType]
+NEGATIVE_DATA_REJECTION = cast(Any, openapi_checks.negative_data_rejection)  # pyright: ignore[reportUnknownMemberType]
 LATER_STAGES: set[str] = set()
 KNOWN_ASSETS = [str(asset_public_id(s)) for s in sorted(NAMES) if s != QUOTE]
 AGENT_NAMES = ["trend", "risk", "regime", "historical", "baseline_50", "baseline_freq", "nieznany"]
@@ -225,6 +236,13 @@ def stored_assessment(
     asset: str, as_of_ms: int, rng: random.Random, *, params: FusionParams, dq: str | None
 ) -> StoredAssessment:
     """Ocena zbudowana prawdziwym kodem E9 (fuzja, ryzyko, szablony) z dowodów syntetycznych."""
+    return assessment_with_evidence(asset, as_of_ms, rng, params=params, dq=dq)[0]
+
+
+def assessment_with_evidence(
+    asset: str, as_of_ms: int, rng: random.Random, *, params: FusionParams, dq: str | None
+) -> tuple[StoredAssessment, list[Evidence]]:
+    """Ocena (jak `stored_assessment`) i dowody, z których powstała (narracje, G10p)."""
     ev = [_evidence(a, asset, as_of_ms, rng) for a in AGENT_NAMES[:-1]]
     items = [
         EvidenceIn(
@@ -262,7 +280,7 @@ def stored_assessment(
          "threshold": r.threshold}
         for r in a.risk.reasons
     ]  # fmt: skip
-    return StoredAssessment(body, reasons)
+    return StoredAssessment(body, reasons), ev
 
 
 def clock() -> datetime:
@@ -271,18 +289,44 @@ def clock() -> datetime:
     return _dt(START_MS + 9 * DAY_MS + HOUR_MS)
 
 
+def _assessment_cases() -> list[tuple[StoredAssessment, list[Evidence]]]:
+    rng = random.Random(20261203)
+    last = START_MS + 9 * DAY_MS
+    return [
+        assessment_with_evidence("BTC", last - DAY_MS, rng, params=FUSION, dq="ok"),
+        assessment_with_evidence("BTC", last, rng, params=FUSION, dq="ok"),
+        assessment_with_evidence("ETH", last, rng, params=FALLBACK, dq="degraded"),
+    ]
+
+
+def assessment_cases() -> list[tuple[StoredAssessment, list[Evidence]]]:
+    """Oceny z `assessments()` z dowodami, z których powstały (czat, G10p)."""
+    return _assessment_cases()
+
+
 def assessments() -> InMemoryAssessmentReader:
     """Oceny: BTC (fuzja, dwie chwile, ostatnia wygrywa), ETH (reguła awaryjna bez aktualnego
     dowodu najlepszego agenta: brak oceny kierunku), SOL bez oceny."""
-    rng = random.Random(20261203)
-    last = START_MS + 9 * DAY_MS
-    return InMemoryAssessmentReader(
-        [
-            stored_assessment("BTC", last - DAY_MS, rng, params=FUSION, dq="ok"),
-            stored_assessment("BTC", last, rng, params=FUSION, dq="ok"),
-            stored_assessment("ETH", last, rng, params=FALLBACK, dq="degraded"),
-        ]
-    )
+    return InMemoryAssessmentReader([s for s, _ in _assessment_cases()])
+
+
+def narratives() -> InMemoryNarrativeStore:
+    """Narracje (szablony, bez klucza LLM) ostatnich ocen z `assessments()`: BTC i ETH; SOL bez
+    oceny, więc i bez narracji (G10p)."""
+    cases = _assessment_cases()
+    store = InMemoryNarrativeStore()
+    for asset in ("BTC", "ETH"):
+        stored, evidence = cases[1] if asset == "BTC" else cases[2]
+        job = NarrationJob(
+            narrator=Narrator(Gateway(None, load_config(), MemoryGuard()), universe_validator()),
+            store=store,
+            assessments=InMemoryAssessmentReader([stored]),
+            evidence=lambda a, h, ev=evidence: ev,
+            names=NAMES,
+            clock=clock,
+        )
+        assert job.run(asset) == 2
+    return store
 
 
 BACKTEST_STRATEGIES: list[dict[str, object]] = [
@@ -346,8 +390,11 @@ def conformance_schema(app: FastAPI) -> Any:
 
     @schema.hook
     def before_generate_path_parameters(context: Any, strategy: st.SearchStrategy[Any]) -> Any:  # pyright: ignore[reportUnusedFunction]
-        if "{name}" in str(context.operation.path):
+        path = str(context.operation.path)
+        if "{name}" in path:
             return st.one_of(strategy, st.sampled_from(AGENT_NAMES).map(lambda n: {"name": n}))
+        if "{asset_id}" not in path:
+            return strategy
         return st.one_of(strategy, st.sampled_from(KNOWN_ASSETS).map(lambda i: {"asset_id": i}))
 
     return schema
@@ -367,8 +414,26 @@ def validate(case: Any) -> None:
     if response.status_code == 400 and "cursor" in (case.query or {}):
         assert response.json()["detail"] == "Niepoprawny kursor paginacji."
         excluded = [POSITIVE_DATA_ACCEPTANCE]
-    if str(case.path) == "/v1/backtests" and response.status_code in (404, 422):
+    path = str(case.path)
+    if (path == "/v1/backtests" or path.startswith("/v1/me/strategies")) and (
+        response.status_code in (404, 422)
+    ):
         detail = str(response.json().get("detail"))
         if any(rule in detail for rule in BACKTEST_RULES):
             excluded = [POSITIVE_DATA_ACCEPTANCE]
+    if (
+        path == "/v1/me/watchlist"
+        and response.status_code == 422
+        and "nieznane aktywo" in str(response.json().get("detail"))
+    ):
+        # Losowy UUID aktywa pasuje do schematu, ale aktywa nie ma (reguła poza schematem).
+        excluded = [POSITIVE_DATA_ACCEPTANCE]
+    if response.status_code == 413:
+        # Limit ciała (middleware przed aplikacją, udokumentowany 413): treść nie jest
+        # oceniana, więc sprawdzenia „dane przyjęte/odrzucone” nie dotyczą; tylko ciało
+        # naprawdę większe niż limit może dostać 413.
+        assert response.json()["detail"] == TOO_LARGE
+        body = response.request.body or b""
+        assert len(body.encode() if isinstance(body, str) else body) > MAX_BODY_BYTES
+        excluded = [POSITIVE_DATA_ACCEPTANCE, NEGATIVE_DATA_REJECTION]
     case.validate_response(response, excluded_checks=excluded)

@@ -10,8 +10,8 @@ Otwarta platforma analityczna rynku kryptowalut: agenci analityczni, prognozy ro
 w Forecast Ledger, kalibracja i samouczenie z twardymi granicami, a w dalszych etapach
 bot handlowy w trybach o rosnącej autonomii.
 
-> **Status:** etapy **E0–E12** zakończone (bramki G0–G3 i bramki pracy G4p, G5p, G6p, G7p, G8p, G9p, G11p i G12p zaliczone;
-> E10, E10a i E11a odłożone do ścieżki produktu:
+> **Status:** etapy **E0–E12** zakończone (bramki G0–G3 i bramki pracy G4p, G5p, G6p, G7p, G8p, G9p, G11p i G12p zaliczone, bramki rozszerzenia G6p2, G8p2, G12p2 i G12p3 zaliczone, G10p zaliczona na `0ce6e41` i ⚠️ na obecnym `main` (niżej);
+> E10 (poza częścią z rozszerzenia 07.12.2026), E10a i E11a odłożone do ścieżki produktu:
 > konta i narzędzia; repozytorium, CI i sekrety; architektura, model danych i kontrakty;
 > infrastruktura staging odtwarzalna od zera, z kopiami i alertami; dane rynkowe: świece 1 h
 > z OKX i Bybit dla 20 par od 2023-01-01, kontrola jakości, detektor luk i cena
@@ -51,8 +51,22 @@ bot handlowy w trybach o rosnącej autonomii.
 > Brier w czasie, porównanie z punktami odniesienia), po polsku, z informacją „to nie jest
 > porada inwestycyjna” na każdym widoku; sprawdzony testami Vitest, Playwright (4 zadania
 > kluczowe i backtest), axe oraz kontrolą banera i języka. Test z 3 osobami przeniesiony do
-> ścieżki produktu (decyzja właściciela 05.12.2026). Stan: **ścieżka pracy zakończona** (wszystkie
-> etapy z tabeli „Kolejność prac”, ADR-0008). Każdy etap kończy się
+> ścieżki produktu (decyzja właściciela 05.12.2026). Etapy 1–9 z tabeli „Kolejność prac”
+> są zakończone; 07.12–10.12.2026 trwało **rozszerzenie ścieżki pracy** o AI na pokaz i logowanie
+> (ADR-0008 „Zmiany”, ADR-0009): SHAP „Dlaczego?”, logowanie Google, Narrator i Adwokat
+> diabła, czat „Zapytaj rynek”, generator strategii (bramki G8p2, G6p2, G10p, G12p2). SHAP
+> „Dlaczego?”, logowanie Google z kontem i nowe widoki panelu są gotowe (G8p2, G6p2 i G12p2
+> zaliczone 07.12.2026); od 08.12.2026 wdrożenie na staging ma włączone logowanie Google
+> i funkcje AI na modelu (`docs/runbooks/logowanie-i-ai-staging.md`). Od 07.12.2026
+> panel jest kinową sceną „Grań” (ADR-0010, etap E12d, bramka G12p3 zaliczona): te same
+> adresy, dane tylko z API, zapas bez WebGL, ograniczony ruch i układ na telefon; G12p,
+> G12p2 i G6p2 przechodzą ponownie na nowych trasach. G10p
+> (Narrator, Adwokat diabła, czat i generator strategii) zaliczona 08.12.2026 dowodem
+> mieszanym: nagrane odpowiedzi w CI i jedna ewaluacja na prawdziwym modelu (koszt 0,55 USD,
+> `docs/gates/G10p.md`), ponownie 11.12.2026 na `0ce6e41`; po generatorze v4 (`5d3b425`,
+> `llm-eval` 48814822908) ⚠️: czat 90,4% < 95% na zbiorze 60 pytań i jedno naruszenie
+> w szkicu generatora (poprawka ADR-0009 (44)); kolejny przebieg po decyzji właściciela. Kolejność prac: **ścieżka pracy zakończona** (wszystkie wiersze ✅, wiersze 12–13 z ⚠️ jak wyżej);
+> reszta roadmapy w ścieżce produktu (ADR-0008). Każdy etap kończy się
 > bramką jakości sprawdzaną automatycznie. Bieżący stan: `docs/stan-pracy.md`.
 
 ## Struktura

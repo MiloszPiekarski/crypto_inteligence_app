@@ -1,0 +1,43 @@
+# Bramka pracy G12p3 (etap E12d, frontend kinowy „Grań”, ADR-0010): scena zastępuje
+# dotychczasowy panel. Kryteria: docs/dokumentacja/testy.md, sekcja 3a (wiersz G12p3).
+# Uruchomienie: make gate G=12p3.
+#
+# Trzecia bramka pracy etapu E12 (G12p i G12p2 zaliczone; po zamianie przechodzą ponownie na
+# nowych trasach, docs/frontend-kinowy/plan-zamiany.md). Zaliczona 07.12.2026 (PR 3 E12d,
+# docs/gates/G12p3.passed.json); job „8 bramka G12p3” jest w macierzy `gate` (ci-ok).
+gate: G12p3
+stage: E12
+criteria: >-
+  Playwright (Chromium) sceny: intro, przejścia, grań, fokus na h1, wstecz, przebudowa stołu
+  i przyrządu; te same zadania bez WebGL i przy ograniczonym ruchu; telefon 390×844 bez
+  przewijania w poziomie; liczby sceny równe liczbom API; budżet zasobów (obrazy ≤ 1 MB, JS
+  pierwszego wczytania, bez zasobów obcych); tokeny sceny z kontrastem WCAG AA; spójność:
+  każda strona panelu jest zakładką sceny (docs/frontend-kinowy/spojnosc.md); od 10.12.2026
+  także strona główna `/` w kontroli języka i lina agentów bez nachodzenia elementów
+checks:
+  - id: web-kino-e2e
+    name: "[E12d] Playwright (Chromium): intro, przejścia, grań, fokus na h1, wstecz, interwał bez lotu, przebudowa stołu i przyrządu, lina agentów bez nachodzenia (1440 i 390 px) (F-44)"
+    run: make -s web-kino-e2e-test
+  - id: web-kino-bez-webgl
+    name: "[E12d] te same zadania z wyłączonym WebGL (zapas CSS, SVG i ECharts), bez błędów w konsoli"
+    run: make -s web-kino-no-webgl-test
+  - id: web-kino-ruch
+    name: "[E12d] „ogranicz ruch” i przełącznik animacji: bez lotu cząstek, przejście ≤ 1 s, fokus na h1"
+    run: make -s web-kino-motion-test
+  - id: web-kino-telefon
+    name: "[E12d] 390×844: każdy widok i stan bez przewijania w poziomie"
+    run: make -s web-kino-phone-test
+  - id: web-kino-dane
+    name: "[E12d] liczby sceny = liczby API (grań, stożek, stół, przyrząd), wartości referencyjne i testy właściwości (F-44)"
+    run: make -s web-kino-data-test
+  - id: web-kino-zasoby
+    name: "[E12d] obrazy public/kino ≤ 1 MB łącznie, JS pierwszego wczytania w budżecie, brak zasobów spoza własnej domeny"
+    run: make -s web-kino-assets-test
+  - id: web-kino-tokeny
+    name: "[E12d] kolory sceny w źródle tokenów, kontrast WCAG AA (NF-06)"
+    run: make -s web-kino-tokens-check
+  - id: web-kino-spojnosc
+    name: "[E12d] spójność: każda strona panelu jest zakładką sceny, zgłasza się scenie, jest w nawigacji (spojnosc.md)"
+    run: make -s web-kino-consistency-test
+reports:
+  - docs/gates/G12p3.md

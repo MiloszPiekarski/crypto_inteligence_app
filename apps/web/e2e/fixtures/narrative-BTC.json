@@ -1,0 +1,49 @@
+{
+  "asset": "BTC",
+  "horizon": "1d",
+  "assessment_id": "01a245e0-284a-7e10-9377-db875c5c8fdd",
+  "as_of": "2026-12-05T11:00:00Z",
+  "narrative": {
+    "source": "llm",
+    "model": "claude-haiku-4-5",
+    "prompt": "narrator/v1",
+    "generated_at": "2026-12-05T11:03:12Z",
+    "content": {
+      "headline": "BTC: ocena blisko równowagi przy podwyższonym ryzyku",
+      "summary": "Agenci widzą lekką przewagę wzrostu, ale wyraźnie różnią się między sobą, a zmienność jest wysoka.",
+      "drivers": [
+        {
+          "text": "Agent trendu widzi dodatnie nachylenie średnich.",
+          "evidence": [
+            "01a245dc-5f80-738f-afc0-69ea8a976ede"
+          ]
+        },
+        {
+          "text": "Model ML ocenia kierunek blisko równowagi.",
+          "evidence": [
+            "01a245dc-5f80-7d15-ad5c-135c712e42b2"
+          ]
+        }
+      ],
+      "risks": [
+        "Agenci wyraźnie różnią się w ocenie kierunku."
+      ],
+      "invalidation": "Nowa ocena łączna po kolejnej pełnej świecy 1 h.",
+      "confidence_text": "Niska: przewaga jednej strony jest mała."
+    }
+  },
+  "counterpoint": {
+    "source": "llm",
+    "model": "claude-haiku-4-5",
+    "prompt": "adwokat/v1",
+    "generated_at": "2026-12-05T11:03:12Z",
+    "content": {
+      "argument": "Reżim wysokiej zmienności w przeszłości często odwracał krótkie ruchy.",
+      "evidence": [
+        "01a245dc-5f80-71e1-84ef-64a89bb50c59"
+      ]
+    }
+  },
+  "note": "Tekst opisuje ocenę policzoną przez modele platformy. Napisał go model językowy albo szablon platformy (pole `source`); każda liczba i nazwa aktywa w tekście modelu jest sprawdzana z danymi oceny przed publikacją. Odnośniki prowadzą do dowodów agentów.",
+  "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
+}

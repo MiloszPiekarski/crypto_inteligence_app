@@ -1,5 +1,12 @@
 # Architektura informacji (E12a, ścieżka pracy)
 
+> **Stan od 10.12.2026 (poprawki interfejsu po przeglądzie właściciela, E12d):** mapa niżej
+> to projekt E12a. Teraz: Strona główna `/` (hasło, dane na żywo, „Jak to działa”, FAQ),
+> Przegląd rynku `/rynek`, Aktywo `/aktywa/{id}`, Laboratorium strategii `/laboratorium`,
+> Trafność modeli `/metody`, Zapytaj rynek `/zapytaj`, Moje konto `/konto`; nawigacja w tej
+> kolejności, bez nazw miejsc sceny. Zrzuty: [kino/README.md](kino/README.md); zasady:
+> `docs/frontend-kinowy/spojnosc.md` (zasada 12: najpierw prosty język, szczegóły zwinięte).
+
 ## Mapa widoków
 
 ```text
@@ -17,8 +24,8 @@ z wyszukiwarki aktywów w nagłówku (20 par, wyszukiwanie po symbolu i nazwie).
 Na każdym widoku, w tej samej kolejności:
 
 1. nagłówek (logo, nawigacja, wyszukiwarka aktywów, czas ostatniej świecy);
-2. **baner „To nie jest porada inwestycyjna”** (komponent `baner-porady`, nie da się go
-   zamknąć);
+2. **baner „To nie jest porada inwestycyjna”** (komponent `baner-porady`; od 11.12.2026,
+   decyzja P9 w roadmapie E12d, z krzyżykiem, a ten sam tekst stale w stopce widoku);
 3. zdanie-odpowiedź widoku (persona P1), potem treść;
 4. stopka: źródła danych, link do metod, ponownie informacja o braku porady.
 
@@ -34,10 +41,15 @@ Na każdym widoku, w tej samej kolejności:
 - **Czas i źródło przy każdej liczbie analitycznej:** `as_of` oceny i dowodu, status jakości
   danych (`dq_status`).
 - **Kierunek nigdy tylko kolorem:** ▲/▼ i znak +/− (tokeny `kierunek.*`), ryzyko słowem.
-- **Prawdopodobieństwo słowami i liczbą:** „Szansa wzrostu w 24 h: 58%” zamiast samego
-  `p_up = 0.58`; przy 45–55% dopisek „blisko rzutu monetą”.
+- **Prawdopodobieństwo słowami i liczbą:** do 09.12.2026 „Szansa wzrostu w 24 h: 58%”
+  zamiast samego `p_up = 0.58` i przy 45–55% dopisek „blisko rzutu monetą”. Od 09.12.2026
+  zdaniem głównym jest werdykt kierunku z API (strona tylko przy przewadze sprawdzonej na
+  historii, inaczej „brak przewagi” ze zdaniem o powodzie zamiast dopisku), a szansa zostaje
+  liczbą obok, z jednym miejscem po przecinku (55,3% nie wygląda jak granica 55%; ADR-0010
+  „Zmiany”).
 - **Liczby:** format polski (przecinek dziesiętny, spacja tysięcy), cyfry o stałej szerokości,
-  czas w UTC z oznaczeniem strefy.
+  czas w UTC z oznaczeniem strefy (od 08.12.2026: w strefie przeglądarki, z datą i nazwą
+  strefy; dni danych dziennych w UTC; roadmapa E12, D19).
 
 - **Źródła danych i atrybucja:** widoki ścieżki pracy pokazują wyłącznie dane z OKX i Bybit
   (cena referencyjna z E4) i wyniki analiz policzone na nich; stopka każdego widoku podaje

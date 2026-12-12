@@ -1,18 +1,30 @@
-import { expect, test } from "@playwright/test";
-import { BTC, otworzWidok, scenariusz, WIDOKI, type Widok, zadaniaApi, zapiszTekst } from "./pomoc";
+import {
+  BTC,
+  expect,
+  gotowyWidok,
+  naglowekKina,
+  otworzWidok,
+  scenariusz,
+  test,
+  WIDOKI,
+  type Widok,
+  zadaniaApi,
+  zapiszTekst,
+} from "./pomoc";
 
 test.afterAll(async () => scenariusz("dane"));
 
 test("braki części danych: przegląd", async ({ page }) => {
   await scenariusz("braki");
-  await page.goto("/");
+  await page.goto("/rynek");
   const wiersze = page.getByTestId("tabela-przegladu").locator("tbody tr");
   await expect(wiersze.filter({ hasText: "brak danych" })).toHaveCount(1);
   await expect(wiersze.filter({ hasText: "nieaktualne" })).toHaveClass(/wiersz--wyszarzony/);
   await expect(wiersze.filter({ hasText: "Nie ma oceny łącznej z ostatnich 2 h." })).toHaveCount(1);
   await expect(page.getByTestId("karta-jakosc")).toContainText("18/20");
-  await expect(page.getByTestId("gran-rynku")).toContainText(
-    "Pary bez danych o zmianie 24 h (poza wykresem): 1.",
+  // E12d: grań sceny `gran-zmian` zamiast `gran-rynku`
+  await expect(page.getByTestId("gran-zmian")).toContainText(
+    "Pary bez danych o zmianie (poza wykresem): 1.",
   );
   await zapiszTekst(page, "stan-braki-przeglad");
 });
@@ -22,7 +34,7 @@ test("braki części danych: strona aktywa", async ({ page }) => {
   await page.goto(`/aktywa/${BTC}`);
   await expect(page.getByTestId("agent-historical")).toContainText("Brak aktualnego dowodu");
   await expect(page.getByTestId("agent-historical")).toContainText(
-    /Ostatni dowód: \d{2}\.\d{2}\.\d{4}, \d{2}:00 UTC, wygasł\./,
+    /Ostatni dowód: \d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8, wygasł\./,
   );
   await expect(page.getByTestId("agent-historical")).not.toContainText("71%");
   await expect(page.getByTestId("adnotacja-brak-agenta")).toHaveText(
@@ -32,10 +44,10 @@ test("braki części danych: strona aktywa", async ({ page }) => {
   await expect(page.getByTestId("komunikaty")).toContainText(
     "Ocena bez agenta: Historyczny (analogie) (brak dowodu).",
   );
-  await expect(page.getByText("Brak scenariuszy dla tego aktywa")).toBeVisible();
+  await expect(page.getByText("Brak możliwych cen dla tego aktywa")).toBeVisible();
   await expect(page.getByTestId("stozek")).toHaveCount(0);
   await expect(page.getByTestId("luki").getByRole("listitem")).toHaveText(
-    /brak danych .+ UTC – .+ UTC \(szary pas na wykresie, brakujące świece: 3\)/,
+    /brak danych .+ GMT-8 – .+ GMT-8 \(szary pas na wykresie, brakujące świece: 3\)/,
   );
   await expect(page.getByTestId("lina-agentow")).not.toContainText("Historyczny");
   await zapiszTekst(page, "stan-braki-aktywo");
@@ -43,7 +55,7 @@ test("braki części danych: strona aktywa", async ({ page }) => {
 
 test("brak wszystkich danych", async ({ page }) => {
   await scenariusz("pusto");
-  await page.goto("/");
+  await page.goto("/rynek");
   await expect(page.locator('[data-stan="brak-danych"]')).toContainText("Brak danych rynkowych");
   await expect(page.getByTestId("tabela-przegladu")).toHaveCount(0);
   await expect(page.getByTestId("czas-danych")).toHaveText("Dane: brak");
@@ -71,9 +83,10 @@ test("agent z za małą liczbą rozliczonych prognoz", async ({ page }) => {
   await scenariusz("braki");
   await page.goto("/metody?zrodlo=zywo");
   await expect(page.getByTestId("tabela-metod").getByRole("row", { name: /^Trend/ })).toContainText(
-    "za mało rozliczonych prognoz (12/30)",
+    "za mało sprawdzonych prognoz (12 z 30)",
   );
-  await expect(page.getByTestId("wyscig-koz")).toContainText("za mało prognoz (12/30)");
+  // E12d: przyrząd stacji kalibracji zamiast wyścigu
+  await expect(page.getByTestId("przyrzad-stacji")).toContainText("za mało prognoz (12 z 30)");
   await zapiszTekst(page, "stan-braki-metody");
 });
 
@@ -92,7 +105,7 @@ test("ocena starsza niż 2 h nie jest pokazana jako aktualna", async ({ page }) 
   await expect(page.getByTestId("pasek-ryzyka")).toContainText("Brak oceny ryzyka");
   await expect(page.getByTestId("komunikaty")).toHaveCount(0);
   await expect(page.getByTestId("stozek")).toHaveCount(0);
-  await page.goto("/");
+  await page.goto("/rynek");
   await expect(page.getByTestId("karta-ryzyko")).toContainText("brak aktualnych ocen");
   await expect(page.getByTestId("tabela-przegladu").getByText("52%")).toHaveCount(0);
   await zapiszTekst(page, "stan-ocena-stara");
@@ -107,7 +120,7 @@ test("błąd API: komunikat z RFC 9457 w miejscu sekcji i ponowienie", async ({ 
     await expect(blad).toContainText("Dane rynkowe są chwilowo niedostępne.");
   }
   await zapiszTekst(page, "stan-blad");
-  await page.goto("/");
+  await page.goto("/rynek");
   await scenariusz("dane");
   await page.getByRole("button", { name: "Spróbuj ponownie" }).click();
   await expect(page.getByTestId("tabela-przegladu")).toBeVisible();
@@ -117,11 +130,71 @@ test("ładowanie: szkielet z aria-busy, zanim przyjdą dane", async ({ page }) =
   await scenariusz("dane");
   await page.goto("/metody");
   await scenariusz("wolno");
-  await page.getByRole("link", { name: "Przegląd rynku", exact: true }).click();
+  // E12d: zakładka w nawigacji sceny ma nazwę „Panorama grani Przegląd rynku”
+  await naglowekKina(page)
+    .getByRole("link", { name: /Przegląd rynku$/ })
+    .click();
   await expect(page.locator('[data-stan="ladowanie"]').first()).toBeVisible();
   await expect(page.locator('[aria-busy="true"]').first()).toBeAttached();
   await expect(page.getByTestId("baner-porady")).toBeVisible();
+  // E12d (PR 3): atrapa w stanie „wolno” trzyma odpowiedzi do zmiany scenariusza (najdłużej
+  // 12 s każdą); zmiana na „dane” je zwalnia, więc dane przychodzą po szkielecie jak dotąd
+  await scenariusz("dane");
   await expect(page.getByTestId("tabela-przegladu")).toBeVisible({ timeout: 15_000 });
+});
+
+test("ładowanie aktywa przy wolnym API: szkielet po kliknięciu widocznego odnośnika", async ({
+  page,
+}) => {
+  // E12d, PR #238: `generateMetadata` strony aktywa czekało na API, więc przy wolnym API
+  // wstępne pobranie trasy (razem ze szkieletem) wisiało do odpowiedzi API (atrapa: 12 s),
+  // a przejście do aktywa pokazywało scenę bez szkieletu. Tytuł czeka teraz najwyżej 300 ms.
+  // Test sprawdza to, co widzi użytkownik: odnośnik jest na ekranie 4 s przy wolnym API, potem
+  // kliknięcie. Bez poprawki szkieletu nie ma (sprawdzone lokalnie).
+  await scenariusz("dane");
+  await page.goto("/rynek");
+  await scenariusz("wolno");
+  const btc = page.getByTestId("tabela-przegladu").getByRole("link", { name: /^BTC/ });
+  await btc.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(4_000);
+  await btc.click();
+  await expect(page.locator('[data-stan="ladowanie"]').first()).toBeVisible({ timeout: 2_000 });
+  await scenariusz("dane");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("BTC", { timeout: 15_000 });
+});
+
+test("zmiana interwału przy wolnym API: od razu widać, że widok się wczytuje", async ({ page }) => {
+  // Uwaga właściciela 11.12.2026: po kliknięciu interwału (i źródła w Trafności modeli) nic
+  // nie pokazywało, że coś się dzieje, bo przejście w tej samej zakładce zostawia stary widok
+  // do odpowiedzi serwera. Teraz scena pokazuje pasek z napisem „Wczytywanie…”, a kliknięty
+  // odnośnik ma `aria-busy`; po odpowiedzi oba znikają.
+  await scenariusz("dane");
+  await page.goto(`/aktywa/${BTC}`);
+  await expect(page.getByTestId("cena-aktywa")).toBeVisible();
+  const status = page.getByTestId("ladowanie-widoku");
+  await expect(status).toHaveAttribute("data-aktywne", "0");
+  await scenariusz("wolno");
+  const interwal = page.getByRole("link", { name: "4h", exact: true });
+  await interwal.click();
+  await expect(status).toHaveAttribute("data-aktywne", "1", { timeout: 1_000 });
+  await expect(status).toContainText("Wczytywanie…");
+  await expect(interwal).toHaveAttribute("aria-busy", "true");
+  await scenariusz("dane");
+  await expect(page).toHaveURL(/interwal=4h$/, { timeout: 15_000 });
+  await expect(status).toHaveAttribute("data-aktywne", "0", { timeout: 15_000 });
+  await expect(interwal).not.toHaveAttribute("aria-busy", "true");
+  await expect(interwal).toHaveAttribute("aria-current", "true");
+
+  // to samo w Trafności modeli: zmiana źródła wyników
+  await page.goto("/metody");
+  const zrodla = page.locator('a[href*="zrodlo="]');
+  await expect(zrodla.first()).toBeVisible();
+  const inne = page.locator('a[href*="zrodlo="]:not([aria-current="true"])').first();
+  await scenariusz("wolno");
+  await inne.click();
+  await expect(status).toHaveAttribute("data-aktywne", "1", { timeout: 1_000 });
+  await scenariusz("dane");
+  await expect(status).toHaveAttribute("data-aktywne", "0", { timeout: 15_000 });
 });
 
 test("nieistniejące aktywo i zły adres: strona 404 z banerem", async ({ page }) => {
@@ -167,6 +240,8 @@ test("ustawienie systemu „ogranicz ruch” wyłącza animacje domyślnie", asy
   const kontekst = await browser.newContext({ reducedMotion: "reduce" });
   const page = await kontekst.newPage();
   await page.goto(`/aktywa/${BTC}`);
+  // E12d: strona z nowego kontekstu nie przechodzi przez `test` z pomoc.ts
+  await gotowyWidok(page);
   await expect(page.getByRole("button", { name: /^Animacje:/ })).toHaveText("Animacje: wyłączone");
   expect(
     await page.locator(".moneta__krazek").evaluate((el) => getComputedStyle(el).animationName),
@@ -190,10 +265,11 @@ test("tytuły stron: nazwa widoku i marka (WCAG 2.4.2)", async ({ page }) => {
   // drugi audyt E12b, U14: Przegląd miał tytuł bez marki, 404 aktywa „Aktywo · GoatCash”
   await scenariusz("dane");
   for (const [adres, tytul] of [
-    ["/", "Przegląd rynku · GoatCash"],
+    ["/rynek", "Przegląd rynku · GoatCash"],
+    ["/?intro=0", "GoatCash"],
     [`/aktywa/${BTC}`, "BTC · Bitcoin · GoatCash"],
-    ["/metody", "Metody i wiarygodność · GoatCash"],
-    ["/laboratorium", "Laboratorium · GoatCash"],
+    ["/metody", "Trafność modeli · GoatCash"],
+    ["/laboratorium", "Laboratorium strategii · GoatCash"],
   ] as const) {
     await page.goto(adres);
     await expect(page, adres).toHaveTitle(tytul);

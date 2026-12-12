@@ -1,0 +1,37 @@
+{
+  "status": "answered",
+  "source": "data",
+  "answer": "Ocena łączna BTC na dobę daje szansę wzrostu 52% przy podwyższonym ryzyku; agenci wyraźnie różnią się w ocenie kierunku.",
+  "evidence": [
+    {
+      "evidence_id": "01a245dc-5f80-738f-afc0-69ea8a976ede",
+      "agent": "Agent trendu",
+      "asset": "BTC"
+    },
+    {
+      "evidence_id": "01a245dc-5f80-7d65-9ec1-0bdd911f5d55",
+      "agent": "Agent ryzyka",
+      "asset": "BTC"
+    }
+  ],
+  "steps": [
+    {
+      "tool": "ocena_aktywa",
+      "label": "Ocena aktywa",
+      "args": {
+        "symbol": "BTC"
+      },
+      "ok": true
+    },
+    {
+      "tool": "metryki_agenta",
+      "label": "Metryki agenta",
+      "args": {
+        "agent": "trend"
+      },
+      "ok": true
+    }
+  ],
+  "note": "Odpowiedź napisał model językowy na podstawie danych platformy zwróconych przez narzędzia tylko do odczytu (lista `steps`) albo, przy źródle `general`, z wiedzy ogólnej bez żadnych liczb. Każda liczba i nazwa aktywa w odpowiedzi jest sprawdzana z wynikami narzędzi przed pokazaniem, a zdania z liczbą spoza tych wyników są usuwane; odnośniki prowadzą do dowodów agentów. Pytania nie są zapisywane.",
+  "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
+}

@@ -10,8 +10,8 @@ An open crypto market intelligence platform: analytical agents, forecasts settle
 Forecast Ledger, calibration and self-learning within hard limits, and, in later stages, a
 trading bot with gradually increasing autonomy.
 
-> **Status:** stages **E0–E12** are complete (gates G0–G3 and thesis gates G4p, G5p, G6p, G7p, G8p, G9p, G11p and G12p passed;
-> E10, E10a and E11a are deferred to the product track:
+> **Status:** stages **E0–E12** are complete (gates G0–G3 and thesis gates G4p, G5p, G6p, G7p, G8p, G9p, G11p and G12p passed, extension gates G6p2, G8p2, G12p2 and G12p3 passed, G10p passed on `0ce6e41` and ⚠️ on current `main` (see below);
+> E10 (except the part in the 07.12.2026 extension), E10a and E11a are deferred to the product track:
 > accounts and tools; repository, CI and secrets; architecture, data model and contracts;
 > staging infrastructure rebuildable from scratch, with backups and alerts; market data: 1 h
 > candles from OKX and Bybit for 20 pairs since 2023-01-01, data quality checks, gap detector
@@ -51,8 +51,22 @@ trading bot with gradually increasing autonomy.
 > Brier over time, comparison with baselines), in Polish, with the “not investment advice”
 > notice on every view; checked with Vitest, Playwright (4 key tasks and the backtest), axe
 > and checks of the notice and of the wording. The 3-person user test is deferred to the
-> product track (owner decision 05.12.2026). Overall: **thesis track complete** (all stages of the
-> work order, ADR-0008).
+> product track (owner decision 05.12.2026). Stages 1–9 of the work order are complete; on
+> 07–10.12.2026 the thesis track was **extended** with visible AI and sign-in (ADR-0008
+> “Zmiany”, ADR-0009): SHAP “why?”, Google sign-in, Narrator and devil's advocate, the
+> “Ask the market” chat and a strategy generator (gates G8p2, G6p2, G10p, G12p2). SHAP
+> “why?”, Google sign-in with the account and the new dashboard views are done (G8p2, G6p2
+> and G12p2 passed 07.12.2026); since 08.12.2026 the staging deployment has Google sign-in
+> and the AI features on the model enabled (`docs/runbooks/logowanie-i-ai-staging.md`).
+> Since 07.12.2026 the dashboard is the cinematic “Grań” scene (ADR-0010, stage E12d, gate
+> G12p3 passed): the same addresses, data only from the API, a fallback without WebGL,
+> reduced motion and a phone layout; G12p, G12p2 and G6p2 pass again on the new routes.
+> G10p (Narrator, devil's advocate, chat and strategy generator) passed 08.12.2026 with mixed
+> proof: recorded answers in CI and one evaluation on the real model (cost 0.55 USD,
+> `docs/gates/G10p.md`), again on 11.12.2026 on `0ce6e41`; after generator v4 (`5d3b425`,
+> `llm-eval` 48814822908) ⚠️: chat 90.4% < 95% on the 60-question set and one violation
+> in a generator draft (fix ADR-0009 (44)); the next run waits for the owner's decision. Work order: **thesis track complete** (every row ✅, rows 12–13 with the ⚠️ above); the rest of
+> the roadmap follows in the product track (ADR-0008).
 > Every stage ends with
 > a quality gate that is checked automatically. Current state: `docs/stan-pracy.md`.
 

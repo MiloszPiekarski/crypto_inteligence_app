@@ -6,8 +6,14 @@ import type {
   Assessment,
   BacktestRequest,
   Candle,
+  ChatAnswer,
+  ForecastExplanation,
   IndicatorPoint,
+  Me,
+  NarrativeContent,
   OverviewItem,
+  ShapContribution,
+  StrategyDraftAnswer,
   Timeframe,
 } from "@/lib/typy";
 
@@ -21,6 +27,14 @@ sprawdz<Rowne<Candle["close"], string>>();
 sprawdz<Rowne<IndicatorPoint["ema_20"], number | null>>();
 sprawdz<Rowne<Timeframe, "1h" | "4h" | "1d">>();
 sprawdz<Rowne<OverviewItem["change_24h"], number | null>>();
+// E12c (G12p2): wyjaśnienie, narracja, czat, generator i konto też z kontraktu
+sprawdz<Rowne<ForecastExplanation["p_up"], number | null>>();
+sprawdz<Rowne<ShapContribution["value"], number | null>>();
+sprawdz<Rowne<ShapContribution["contribution"], number>>();
+sprawdz<Rowne<ChatAnswer["status"], "answered" | "declined" | "unavailable">>();
+sprawdz<Rowne<StrategyDraftAnswer["status"], "ready" | "declined" | "invalid" | "unavailable">>();
+sprawdz<Rowne<StrategyDraftAnswer["request"], BacktestRequest | null>>();
+sprawdz<Rowne<Me["role"], "user" | "pro_tester" | "admin">>();
 
 // @ts-expect-error pola spoza OpenAPI nie ma w typie oceny
 export type BrakPola = Assessment["rekomendacja"];
@@ -35,3 +49,9 @@ export const zlaStrategia: BacktestRequest = {
   // @ts-expect-error strategia spoza OpenAPI
   strategy: { type: "martingale" },
 };
+// @ts-expect-error konto nie zwraca e-maila (ADR-0004: bez danych osobowych w API)
+export type BrakEmaila = Me["email"];
+// @ts-expect-error narracja nie ma pola z poradą
+export type BrakPorady = NarrativeContent["recommendation"];
+// @ts-expect-error status czatu spoza OpenAPI
+export const zlyStatus: ChatAnswer["status"] = "buy";

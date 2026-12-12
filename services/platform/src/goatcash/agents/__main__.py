@@ -30,6 +30,7 @@ import signal
 import socket
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -69,9 +70,29 @@ def _universe() -> list[Any]:
     return [Pair(b.symbol, u.quote.symbol) for b in u.bases]
 
 
-def worker_main() -> int:
-    import redis  # noqa: PLC0415
+@dataclass
+class WorkerWiring:
+    """Zależności procesu worker zbudowane przez `wire_worker` (bez pętli i bez Valkey)."""
 
+    feature_job: Any
+    agent_worker: Any
+    narration: Any  # NarrationJob: zadanie narracji (test wywołuje je bez wątku)
+    narrations: Any  # BackgroundNarrations: kolejka w tle, którą worker zleca narracje
+    outbox: Any
+
+
+# Połączenia procesu worker z bazą (konto `goatcash_worker`), gdy wszystkie są już otwarte:
+# cechy (zapis i źródło cen), dowody, źródło agentów, Ledger, outbox, status DQ i zapis ocen
+# (8) oraz narracje: odczyt ocen, zapis narracji i odczyt dowodów (3). Limit konta
+# w `ensure-writer-role.sh` ma zapas na raporty tym samym kontem obok działającego workera
+# (`agents-report.yml`, `ml-report.yml`) i na ponowne połączenie po zerwaniu; pilnuje tego
+# test bazy (`test_worker_narrates_within_role_connection_limit`). Lekcje 08.12.2026: przy
+# limicie 10 połączenie odczytu dowodów narracji było 11.
+WORKER_DB_CONNECTIONS = 11
+
+
+def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = None) -> WorkerWiring:
+    """Zależności workera po kolei (start procesu); `now_ms` tylko dla testu bazy."""
     from goatcash.agents._impl.pgstore import PostgresEvidenceStore  # noqa: PLC0415
     from goatcash.agents._impl.registry import (  # noqa: PLC0415
         build_agents,
@@ -81,24 +102,17 @@ def worker_main() -> int:
     )
     from goatcash.agents._impl.worker import AgentWorker, utc_now_ms  # noqa: PLC0415
     from goatcash.common.api import package_version  # noqa: PLC0415
-    from goatcash.features.api import (  # noqa: PLC0415
-        FEATURES_READY,
-        FeatureJob,
-        PostgresFeatureStore,
-        PostgresRefSource,
-        StreamConsumer,
-    )
+    from goatcash.features.api import FeatureJob, PostgresFeatureStore, PostgresRefSource  # noqa: PLC0415
     from goatcash.ledger.api import PostgresLedgerStore  # noqa: PLC0415
-    from goatcash.marketdata.api import PostgresStore, relay_outbox  # noqa: PLC0415
+    from goatcash.marketdata.api import PostgresStore  # noqa: PLC0415
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    version = package_version()
-    producer = f"worker@{version}"
-    url = _env("GOATCASH_DATABASE_URL")
+    clock = now_ms or utc_now_ms
     feature_store = PostgresFeatureStore(_connect(url))
-    job = FeatureJob(feature_store, PostgresRefSource(_connect(url)), code_version=version)
+    job = FeatureJob(
+        feature_store, PostgresRefSource(_connect(url)), code_version=package_version()
+    )
     HEARTBEAT.touch()
-    recompute_missing(job, _connect(url), utc_now_ms())
+    recompute_missing(job, _connect(url), clock())
     specs = load_registry()
     params = load_params()
     universe = _universe()
@@ -110,17 +124,35 @@ def worker_main() -> int:
         print(f"worker: agent {name} wyłączony: {reason}")
     evidence = PostgresEvidenceStore(_connect(url))
     evidence.ensure_agents([s for s in specs if s.name not in agent_set.disabled])
+    narration = narration_job(url, valkey_url, now_ms)
+    narrations = narration_runner(narration)
     agent_worker = AgentWorker(
         source=PostgresRefSource(_connect(url)),
         evidence=evidence,
         ledger=PostgresLedgerStore(_connect(url)),
         agents=agent_set,
         universe=universe,
-        now_ms=utc_now_ms,
+        now_ms=clock,
         assessments=assessment_job(url, evidence, agent_set),
+        narrations=narrations.submit,
     )
     outbox = PostgresStore(_connect(url))
-    client = redis.Redis.from_url(_env("GOATCASH_VALKEY_URL"), decode_responses=True)  # pyright: ignore[reportUnknownMemberType]
+    return WorkerWiring(job, agent_worker, narration, narrations, outbox)
+
+
+def worker_main() -> int:
+    import redis  # noqa: PLC0415
+
+    from goatcash.common.api import package_version  # noqa: PLC0415
+    from goatcash.features.api import FEATURES_READY, StreamConsumer  # noqa: PLC0415
+    from goatcash.marketdata.api import relay_outbox  # noqa: PLC0415
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    producer = f"worker@{package_version()}"
+    valkey_url = _env("GOATCASH_VALKEY_URL")
+    w = wire_worker(_env("GOATCASH_DATABASE_URL"), valkey_url)
+    job, agent_worker, narrations, outbox = w.feature_job, w.agent_worker, w.narrations, w.outbox
+    client = redis.Redis.from_url(valkey_url, decode_responses=True)  # pyright: ignore[reportUnknownMemberType]
     host = socket.gethostname()
     features = StreamConsumer(client, beating(job.on_candle_closed), consumer=host)  # pyright: ignore[reportArgumentType]
     agents = StreamConsumer(
@@ -139,7 +171,9 @@ def worker_main() -> int:
 
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
-    print(f"worker: start {producer}, fs-1p {job.version}, agenci: {len(agent_set.agents)}")
+    print(
+        f"worker: start {producer}, fs-1p {job.version}, agenci: {len(agent_worker.agents.agents)}"
+    )
     last_settle = 0.0
     while not stop["now"]:
         features.step(block_ms=1000)
@@ -156,7 +190,62 @@ def worker_main() -> int:
             print(f"worker: Evaluator: rozliczone {settled}, nierozliczalne {unsettleable}")
             last_settle = time.monotonic()
         HEARTBEAT.touch()
+    narrations.close()
     return 0
+
+
+def narration_job(url: str, valkey_url: str, now_ms: Callable[[], int] | None = None) -> Any:
+    """Narrator i Adwokat diabła po ocenie E9 (rozszerzenie 07.12.2026, ADR-0009 pkt 6).
+
+    Bez `ANTHROPIC_API_KEY` narracje powstają z szablonów platformy (ADR-0009 pkt 13).
+    Budżet dzienny i wyłącznik są w Valkey (wspólne z procesem api). Zapis kontem
+    `goatcash_worker` (`narratives`: SELECT i INSERT), odczyt ocen i dowodów tylko do odczytu:
+    trzy połączenia (`WORKER_DB_CONNECTIONS`). Konstrukcja nie łączy się z bazą (połączenia
+    przy pierwszym użyciu)."""
+    import redis  # noqa: PLC0415
+
+    from goatcash.agents._impl.reader import PostgresAnalysisReader  # noqa: PLC0415
+    from goatcash.fusion.api import PostgresAssessmentReader  # noqa: PLC0415
+    from goatcash.llm.api import (  # noqa: PLC0415
+        Gateway,
+        NarrationJob,
+        Narrator,
+        PostgresNarrativeStore,
+        ValkeyGuard,
+        load_config,
+        provider_from_env,
+        universe_validator,
+    )
+    from goatcash.marketdata.api import load_universe  # noqa: PLC0415
+
+    provider = provider_from_env()
+    print(
+        "worker: narracje "
+        + ("z modelem językowym" if provider is not None else "z szablonów (brak klucza LLM)")
+    )
+    client = redis.Redis.from_url(valkey_url, decode_responses=True)  # pyright: ignore[reportUnknownMemberType]
+    u = load_universe()
+    analysis = PostgresAnalysisReader.from_url(url)
+    job = NarrationJob(
+        narrator=Narrator(
+            Gateway(provider, load_config(), ValkeyGuard(client)),  # pyright: ignore[reportArgumentType]
+            universe_validator(),
+        ),
+        store=PostgresNarrativeStore.from_url(url, read_only=False),
+        assessments=PostgresAssessmentReader.from_url(url),
+        evidence=analysis.latest_evidence,
+        names={a.symbol: a.name for a in u.bases},
+    )
+    if now_ms is not None:
+        job.clock = lambda: datetime.fromtimestamp(now_ms() / 1000, tz=UTC)
+    return job
+
+
+def narration_runner(job: Any) -> Any:
+    """Narracje w tle (jeden wątek): worker nie czeka na model w pętli zdarzeń."""
+    from goatcash.llm.api import BackgroundNarrations  # noqa: PLC0415
+
+    return BackgroundNarrations(job.run)
 
 
 def assessment_job(url: str, evidence: Any, agent_set: AgentSet) -> Any:

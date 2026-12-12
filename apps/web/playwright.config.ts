@@ -1,7 +1,20 @@
+import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 3210;
+const PORT_BEZ_LOGOWANIA = 3211;
+const PORT_BEZ_POCZTY = 3212;
 const ATRAPA = 4010;
+const ATRAPA_OIDC = 4020;
+const PANEL = `http://127.0.0.1:${PORT}`;
+// Sekret sesji tylko na czas przebiegu testów (losowy, nigdzie niezapisany); sesje są
+// w pamięci procesu panelu (tryb atrapy OIDC, lib/auth.ts).
+const SEKRET_TESTOWY = randomBytes(32).toString("hex");
+const WSPOLNE = {
+  HOSTNAME: "127.0.0.1",
+  API_BASE_URL: `http://127.0.0.1:${ATRAPA}`,
+  NEXT_TELEMETRY_DISABLED: "1",
+};
 
 // Testy E2E panelu (G12p): produkcyjna wersja aplikacji (samodzielny serwer, CSP jak na
 // staging) i atrapa API z prawdziwymi odpowiedziami. Jeden proces testów, bo scenariusz
@@ -20,9 +33,13 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     locale: "pl-PL",
-    timezoneId: "America/Los_Angeles", // czasy mają być w UTC niezależnie od strefy przeglądarki
+    // czasy w strefie przeglądarki (decyzja właściciela 08.12.2026); strefa inna niż UTC
+    // i niż strefa maszyny CI, więc test łapie formatowanie w złej strefie
+    timezoneId: "America/Los_Angeles",
     viewport: { width: 1440, height: 900 },
     trace: "off",
+    // zrzut ekranu przy błędzie (do artefaktu bramki w CI razem z error-context.md)
+    screenshot: "only-on-failure",
   },
   projects: [
     {
@@ -34,19 +51,59 @@ export default defineConfig({
     {
       command: "node e2e/atrapa.mjs",
       url: `http://127.0.0.1:${ATRAPA}/v1/health`,
-      env: { ATRAPA_PORT: String(ATRAPA) },
+      env: {
+        ATRAPA_PORT: String(ATRAPA),
+        ATRAPA_JWKS: `${PANEL}/api/auth/jwks`,
+        ATRAPA_ISSUER: PANEL,
+      },
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: "pnpm build && pnpm start",
-      url: `http://127.0.0.1:${PORT}/`,
+      command: "node e2e/atrapa-oidc.mjs",
+      url: `http://127.0.0.1:${ATRAPA_OIDC}/.well-known/openid-configuration`,
       env: {
+        ATRAPA_OIDC_PORT: String(ATRAPA_OIDC),
+        ATRAPA_OIDC_POWROT: `${PANEL}/api/auth/callback/google`,
+      },
+      reuseExistingServer: !process.env.CI,
+    },
+    // panel z logowaniem (atrapa OIDC zamiast Google, G6p2) na tej samej wersji produkcyjnej
+    {
+      command: "pnpm build && pnpm start",
+      url: `${PANEL}/`,
+      env: {
+        ...WSPOLNE,
         PORT: String(PORT),
-        HOSTNAME: "127.0.0.1",
-        API_BASE_URL: `http://127.0.0.1:${ATRAPA}`,
-        NEXT_TELEMETRY_DISABLED: "1",
+        BETTER_AUTH_URL: PANEL,
+        BETTER_AUTH_SECRET: SEKRET_TESTOWY,
+        GOATCASH_AUTH_TEST_OIDC: `http://127.0.0.1:${ATRAPA_OIDC}`,
+        // atrapa poczty w atrapie API (rejestracja e-mailem; wiadomości w `/__poczta`)
+        GOATCASH_AUTH_TEST_MAIL: `http://127.0.0.1:${ATRAPA}`,
       },
       timeout: 240_000,
+      reuseExistingServer: !process.env.CI,
+    },
+    // ten sam build bez konfiguracji logowania: stan „logowanie wyłączone” (brak klienta Google)
+    {
+      command: "pnpm start",
+      url: `http://127.0.0.1:${PORT_BEZ_LOGOWANIA}/`,
+      env: { ...WSPOLNE, PORT: String(PORT_BEZ_LOGOWANIA) },
+      timeout: 60_000,
+      reuseExistingServer: !process.env.CI,
+    },
+    // ten sam build z logowaniem Google bez poczty: stan „rejestracja e-mailem wyłączona”
+    // (audyt końcowy 09.12.2026, F3)
+    {
+      command: "pnpm start",
+      url: `http://127.0.0.1:${PORT_BEZ_POCZTY}/`,
+      env: {
+        ...WSPOLNE,
+        PORT: String(PORT_BEZ_POCZTY),
+        BETTER_AUTH_URL: `http://127.0.0.1:${PORT_BEZ_POCZTY}`,
+        BETTER_AUTH_SECRET: SEKRET_TESTOWY,
+        GOATCASH_AUTH_TEST_OIDC: `http://127.0.0.1:${ATRAPA_OIDC}`,
+      },
+      timeout: 60_000,
       reuseExistingServer: !process.env.CI,
     },
   ],

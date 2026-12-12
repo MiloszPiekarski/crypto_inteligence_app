@@ -2,13 +2,18 @@
 # deploy.sh TAG: wdrożenie staging na serwerze (roadmapa E3, zakres 7; ADR-0007 pkt 5).
 # Uruchamia go deploy-staging.yml przez SSH (Tailscale) w /srv/goatcash/compose.
 #   1. zapamiętuje bieżący tag obrazu (do rollbacku);
-#   2. pobiera nowe obrazy; pusty wolumen bazy + kopia w repozytorium = odtworzenie z kopii;
+#   2. usuwa obrazy bez kontenerów i pobiera nowe; pusty wolumen bazy + kopia w repozytorium
+#      = odtworzenie z kopii;
 #      uruchamia bazę i Valkey, zakłada stanzę pgBackRest (idempotentnie);
-#   0. tworzy hasła kont api, ingest i worker, jeśli ich nie ma (env/api-read.env,
-#      env/ingest-db.env, env/worker-db.env);
+#   0. tworzy hasła kont api, ingest, worker, users i panel, jeśli ich nie ma (env/api-read.env,
+#      env/ingest-db.env, env/worker-db.env, env/users-db.env, env/panel-db.env) i sekret
+#      Better Auth (env/web-auth.env); dołącza nakładki compose.login.yaml, compose.mail.yaml
+#      i compose.ai.yaml tylko przy kompletnych sekretach z SOPS (env/google.env, env/mail.env,
+#      env/llm.env; rozszerzenie 07.12.2026 i „Moje konto” 08.12.2026, runbook
+#      docs/runbooks/logowanie-i-ai-staging.md);
 #   3. uruchamia migracje z nowego obrazu (alembic upgrade head, usługa migrate z api.env)
-#      i zakłada konta api, ingest i worker (ensure-api-role.sh, ensure-writer-role.sh, po
-#      migracjach);
+#      i zakłada konta api, ingest, worker, users i panel (ensure-api-role.sh,
+#      ensure-writer-role.sh, po migracjach);
 #   4. podnosi całość i czeka na healthchecki;
 #   5. test dymny: /v1/health i strona główna panelu (E12b) przez Caddy (TLS, nagłówek Host
 #      jak z Cloudflare);
@@ -55,12 +60,99 @@ db_secret() {
 db_secret env/api-read.env api
 db_secret env/ingest-db.env ingest
 db_secret env/worker-db.env worker
+# Rozszerzenie 07.12.2026 (G6p2): goatcash_users (API, dane kont) i goatcash_panel (panel,
+# tabele Better Auth). Konta powstają przy każdym wdrożeniu, także przy wyłączonym logowaniu
+# (nieużywane konto bez uprawnień poza swoją listą), więc włączenie logowania to tylko sekrety.
+db_secret env/users-db.env users
+db_secret env/panel-db.env panel
+
+# Pliki pochodne (tryb 600, zapis atomowy): API czyta hasło goatcash_users ze zmiennej
+# GOATCASH_USERS_DATABASE_PASSWORD (PGPASSWORD w kontenerze api jest hasłem goatcash_api).
+private_env() {
+  local f="$1" line="$2"
+  rm -f "$f.tmp"
+  (umask 077 && printf '%s\n' "$line" > "$f.tmp" && mv "$f.tmp" "$f")
+}
+USERS_PASS="$(sed -n 's/^PGPASSWORD=//p' env/users-db.env | head -n 1)"
+private_env env/api-users.env "GOATCASH_USERS_DATABASE_PASSWORD=$USERS_PASS"
+unset USERS_PASS
+# Sekret Better Auth (podpis ciasteczek, szyfrowanie tokenów OAuth i klucza JWKS): powstaje na
+# serwerze tylko przy braku pliku (pierwsze wdrożenie, nowy serwer, rotacja: rm pliku) i zostaje.
+# Plik istniejący, ale zły (pusty po awarii, sekcja `web-auth` w SOPS spoza formatu) zatrzymuje
+# wdrożenie zamiast po cichu zmienić sekret (recenzja wdrożenia logowania, R3). Nowy sekret nie
+# odszyfruje kluczy JWKS ani nie zweryfikuje ciasteczek z bazy, więc po migracjach te wiersze
+# są usuwane (NEW_AUTH_SECRET=1: klucze JWKS, sesje, stany OAuth; wszyscy są wylogowani).
+NEW_AUTH_SECRET=0
+if [ ! -f env/web-auth.env ]; then
+  AUTH_SECRET="$(openssl rand -hex 32)"
+  [ "${#AUTH_SECRET}" -eq 64 ] || { echo "sekret Better Auth: openssl nie wygenerował sekretu"; exit 1; }
+  private_env env/web-auth.env "BETTER_AUTH_SECRET=$AUTH_SECRET"
+  unset AUTH_SECRET
+  NEW_AUTH_SECRET=1
+  echo "sekret Better Auth: utworzony (env/web-auth.env)"
+elif ! grep -Eqx 'BETTER_AUTH_SECRET=[0-9a-f]{64}' env/web-auth.env \
+  || [ "$(grep -c . env/web-auth.env)" -ne 1 ]; then
+  echo "env/web-auth.env: oczekiwana jedna linia BETTER_AUTH_SECRET=<64 znaki hex>;"
+  echo "  rotacja: rm env/web-auth.env i ponowne wdrożenie (docs/runbooks/rotacja-sekretow.md)"
+  exit 1
+fi
+
+# Nakładki: tylko gdy plik z SOPS ma zmienną w oczekiwanym formacie (ostatnie wystąpienie, jak
+# w Compose; odczyt bez wykonywania pliku, wartość nie trafia do logu). Same spacje albo zły
+# format = funkcja wyłączona (recenzja wdrożenia logowania, R7).
+has_format() {
+  local f="$1" v="$2" re="$3" val
+  [ -f "$f" ] || return 1
+  val="$(sed -n "s/^$v=//p" "$f" | tail -n 1)"
+  [[ "$val" =~ $re ]]
+}
+FILES=(-f compose.yaml)
+if has_format env/google.env GOOGLE_CLIENT_ID '^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$' \
+  && has_format env/google.env GOOGLE_CLIENT_SECRET '^GOCSPX-[A-Za-z0-9_-]+$'; then
+  FILES+=(-f compose.login.yaml)
+  echo "logowanie Google: włączone (compose.login.yaml)"
+else
+  echo "logowanie Google: wyłączone (brak GOOGLE_CLIENT_ID i GOOGLE_CLIENT_SECRET w formacie Google w env/google.env)"
+fi
+# Poczta konta tylko przy logowaniu (baza kont i sieć web-egress są w compose.login.yaml).
+# Reguły klucza i nadawcy takie same jak w panelu (apps/web/lib/poczta.ts; test zgodności
+# w apps/web/lib/poczta.test.ts).
+if [[ " ${FILES[*]} " == *" compose.login.yaml "* ]] \
+  && has_format env/mail.env RESEND_API_KEY '^re_[A-Za-z0-9_]+$' \
+  && has_format env/mail.env GOATCASH_MAIL_FROM '^([^<>"]{1,64} <[^[:space:]<>@]+@[^[:space:]<>@]+\.[A-Za-z]{2,}>|[^[:space:]<>@]+@[^[:space:]<>@]+\.[A-Za-z]{2,})$'; then
+  FILES+=(-f compose.mail.yaml)
+  echo "konta e-mailem: włączone (compose.mail.yaml)"
+else
+  echo "konta e-mailem: wyłączone (wymaga logowania i env/mail.env z RESEND_API_KEY w formacie re_ oraz GOATCASH_MAIL_FROM)"
+fi
+if has_format env/llm.env ANTHROPIC_API_KEY '^sk-ant-[A-Za-z0-9_-]+$'; then
+  FILES+=(-f compose.ai.yaml)
+  echo "funkcje AI na modelu: włączone (compose.ai.yaml)"
+else
+  echo "funkcje AI na modelu: wyłączone (brak ANTHROPIC_API_KEY w formacie sk-ant- w env/llm.env; szablony i komunikaty)"
+fi
+# Plik lokalny serwera albo testu (G3: repozytorium kopii w teście); na serwerze go nie ma
+# (rsync --delete). Przy jawnym -f Compose sam go nie dołącza (recenzja wdrożenia logowania, R1).
+[ ! -f compose.override.yaml ] || FILES+=(-f compose.override.yaml)
+# Ręczne komendy `docker compose` w tym katalogu (runbooki, ml-report, agents-report) mają
+# widzieć te same pliki co wdrożenie (R8): COMPOSE_FILE w .env, zapis atomowy; rsync go pomija.
+compose_file_env() {
+  local list="" i
+  for ((i = 1; i < ${#FILES[@]}; i += 2)); do list+="${list:+:}${FILES[i]}"; done
+  rm -f .env.tmp
+  printf 'COMPOSE_FILE=%s\n' "$list" > .env.tmp && mv .env.tmp .env
+}
+# Od razu: ensure-*.sh wołają `docker compose exec` bez -f, a .env z poprzedniego wdrożenia
+# mógłby wskazywać nakładkę z usuniętym plikiem env (Compose przerwałby wtedy każdą komendę).
+compose_file_env
 
 # Skrót Caddyfile trafia do etykiety usługi caddy: zmiana pliku odtwarza kontener (Compose nie
 # widzi zmiany treści montowanego pliku, a Caddy ma `admin off`).
 CADDYFILE_SHA="$(openssl dgst -sha256 -r caddy/Caddyfile | cut -c1-64)"
 [ "${#CADDYFILE_SHA}" -eq 64 ] || { echo "skrót Caddyfile: błąd openssl"; exit 1; }
-compose() { GOATCASH_IMAGE_TAG="$1" GOATCASH_CADDYFILE_SHA="$CADDYFILE_SHA" docker compose "${@:2}"; }
+compose() {
+  GOATCASH_IMAGE_TAG="$1" GOATCASH_CADDYFILE_SHA="$CADDYFILE_SHA" docker compose "${FILES[@]}" "${@:2}"
+}
 
 smoke_api() {
   local i body
@@ -145,7 +237,16 @@ wait_primary() {
 
 echo "== wdrożenie $TAG (poprzedni: ${PREV:-brak})"
 # GOATCASH_SKIP_PULL=1 tylko w teście (obraz zbudowany lokalnie, nie w GHCR).
-[ "${GOATCASH_SKIP_PULL:-0}" = 1 ] || compose "$TAG" pull --quiet
+if [ "${GOATCASH_SKIP_PULL:-0}" != 1 ]; then
+  # Przed pobraniem: usunięcie obrazów, których nie używa żaden kontener (stare tagi
+  # z poprzednich wdrożeń). Obrazy działającej wersji ($PREV, cel rollbacku) zostają, bo
+  # używają ich kontenery; usunięte są w GHCR i Docker Hub, więc da się je pobrać ponownie.
+  # Bez tego obrazy każdego wdrożenia zostawały na dysku, aż się zapełnił (deploy-staging
+  # 48509465418, 10.12.2026: „no space left on device”; audyt końcowy rozszerzenia).
+  # Tylko obrazy: wolumeny (baza, kopie) nietknięte.
+  docker image prune --all --force | tail -1
+  compose "$TAG" pull --quiet
+fi
 restore_if_empty "$TAG"
 compose "$TAG" up -d --wait postgres valkey
 wait_primary "$TAG"
@@ -159,6 +260,13 @@ compose "$TAG" run --rm --no-deps -T migrate
 ./ensure-api-role.sh "$TAG"
 ./ensure-writer-role.sh ingest "$TAG"
 ./ensure-writer-role.sh worker "$TAG"
+./ensure-writer-role.sh users "$TAG"
+./ensure-writer-role.sh panel "$TAG"
+if [ "$NEW_AUTH_SECRET" = 1 ]; then
+  compose "$TAG" exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q \
+    -c 'BEGIN; DELETE FROM jwks; DELETE FROM session; DELETE FROM verification; COMMIT;'
+  echo "sekret Better Auth nowy: klucze JWKS, sesje i stany OAuth usunięte (wszyscy wylogowani)"
+fi
 
 if compose "$TAG" up -d --wait --remove-orphans && smoke; then
   echo "$TAG" > .image-tag

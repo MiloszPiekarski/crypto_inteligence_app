@@ -49,6 +49,99 @@ trafi na produkcję.
 6. **Hasła i ochrona kont:** skrót hasła z Better Auth (scrypt), limit prób logowania
    (Valkey, E6), wylogowanie ze wszystkich sesji, 2FA wymagane dla roli `admin`.
 
+## Zmiany
+
+- **07.12.2026 (rozszerzenie ścieżki pracy, ADR-0008 „Zmiany”):** w ścieżce pracy Better
+  Auth działa **tylko z Google OAuth** (wtyczka `jwt`, bez `twoFactor`, `passkey`
+  i logowania e-mailem i hasłem: bez Resend nie ma wysyłki maili). E-mail i hasło, TOTP,
+  passkeys, role `pro_tester` i `admin` (z wymaganym 2FA) oraz panel administratora
+  zostają w produkcie. Decyzje o JWT i JWKS (pkt 2), tabelach z migracji Alembic (pkt 4)
+  i `auth-schema-drift` (pkt 5) bez zmian; tabele `two_factor` i `passkey` z migracji 0001
+  zostają (nieużywane do produktu). Bramka pracy: G6p2 (`testy.md`, sekcja 3a).
+- **07.12.2026 (część B, po recenzji `docs/recenzje/rozszerzenie-recenzja-kont.md`; decyzja
+  asystenta, zgoda ogólna właściciela 07.12.2026, do zmiany przez właściciela):**
+  1. JWT: `sat` (czas utworzenia sesji) tylko w sekundach, w granicach
+     `[2026-01-01, min(teraz, iat) + 30 s]`, inaczej brak świeżości sesji (403 przy usuwaniu
+     konta); `exp - iat` ≤ 15 min + 30 s. Uzasadnienie: token z `sat` w ms albo
+     z przyszłości omijał wymóg świeżej sesji.
+  2. Usunięcie konta **nie kasuje liczników limitów** w Valkey: są pseudonimami (skrót
+     identyfikatora, IP), wygasają z oknem (najdłużej dobę), a ich skasowanie pozwalało
+     odnawiać limit czatu pętlą „limit → usuń konto → nowe konto”. Kryterium G6p2 „usunięcie
+     konta usuwa 100% danych” dotyczy danych w Postgresie.
+  3. Konto z historią bota (tabele `bot.*` bez kaskady) → 409 z opisem, dane bez zmian;
+     o retencji historii zleceń przy usunięciu konta decydujemy w E14 (produkt).
+  4. Limit IP dla IPv6 liczony na /64 i dodatkowo na /48 (4 razy wyższy), bo przydziały
+     operatorów to /56 albo /48; ostateczną ochroną kosztu LLM jest dzienny budżet (ADR-0009).
+  5. Na staging `GOATCASH_REQUIRE_CLIENT_IP=1`: bez nagłówka `X-GoatCash-Client-IP` (Caddy
+     z `CF-Connecting-IP`, przekazany przez `web`) API odpowiada 503, żeby limit IP nie liczył
+     jednego adresu Cloudflare albo kontenera dla wszystkich.
+  6. Zapisy konta mają własny limit `account` (300/h na użytkownika, 600/h na IP, 2400/h na
+     /48); czat 20 i generator 10 zapytań **dziennie** na użytkownika (ADR-0009 pkt 11).
+     Limity backtestu i konta przy awarii Valkey przepuszczają (fail open), czatu
+     i generatora blokują (fail closed: koszt). Fail open dla konta: zapisy nie mają kosztu
+     zewnętrznego, a ich objętość ogranicza twardy limit na konto (20 obserwowanych, 50
+     strategii); test `test_account_writes_fail_open_without_valkey` (audyt końcowy, K3).
+
+- **08.12.2026 („Moje konto” i rejestracja e-mailem, prośba właściciela po sprawdzeniu
+  staging; wybór właściciela: Resend na darmowym planie; szczegóły decyzja asystenta, zgoda
+  ogólna właściciela 07.12.2026, do zmiany przez właściciela):** logowanie e-mailem
+  i hasłem przechodzi z produktu do ścieżki pracy (część zmiany z 07.12.2026 cofnięta jawnie;
+  TOTP, passkeys, role i panel administratora dalej w produkcie). Ustalenia:
+  1. **Poczta:** Resend przez HTTPS (`apps/web/lib/poczta.ts`, bez SDK), klucz tylko do
+     wysyłki i nadawca w SOPS (sekcja `mail`, nakładka `compose.mail.yaml`, tylko razem
+     z logowaniem; runbook `docs/runbooks/logowanie-i-ai-staging.md`). Bez klucza e-mail
+     i hasło są wyłączone (zostaje Google). W testach i CI atrapa `GOATCASH_AUTH_TEST_MAIL`
+     (tylko `http://127.0.0.1`), nigdy razem z prawdziwym kluczem.
+  2. **Rejestracja:** potwierdzenie adresu wymagane przed pierwszym logowaniem
+     (`requireEmailVerification`), link ważny godzinę i bez logowania po kliknięciu (strona
+     potwierdzenia pokazuje adres; logowanie hasłem), hasło 10–128 znaków spoza listy
+     częstych haseł z wycieków (`lib/hasla.ts`; skrót scrypt z Better Auth). Odpowiedź na rejestrację i prośbę o nowe hasło jest taka sama dla
+     istniejącego i nowego adresu (bez wyliczania kont); na istniejący adres idzie wiadomość
+     „konto już istnieje” z linkiem do nowego hasła. Linki z wiadomości otwierają stronę
+     z przyciskiem (POST), więc skanery linków w skrzynkach niczego nie potwierdzają.
+  3. **Łączenie z Google:** tylko z potwierdzonym kontem lokalnym
+     (`requireLocalEmailVerified`); konto założone na cudzy adres i niepotwierdzone nie
+     przejmuje logowania Google tego adresu (Google kończy się `account_not_linked`). Nowe
+     hasło z linku potwierdza adres (właściciel skrzynki przejmuje konto i zmienia hasło
+     napastnika) i wylogowuje wszystkie sesje. Ostatniego sposobu logowania nie da się
+     odłączyć (ani Google przy wyłączonym logowaniu hasłem). Dodanie sposobu logowania
+     (Google, hasło) tylko z sesji młodszej niż 10 minut, najwyżej jedno konto Google,
+     o każdym dodaniu informuje wiadomość na adres konta. `allowDifferentEmails: true`
+     (konto Google może mieć inny adres; uzasadnienie w recenzji).
+  4. **Limity prób** (pkt 6 mówił o Valkey): panel nie ma dostępu do Valkey (sieć `authdb`
+     tylko z Postgresem, recenzja wdrożenia logowania R4), a limiter Better Auth działa tylko
+     na trasach HTTP, które panel zamyka (akcje serwera wołają `auth.api`). Dlatego limiter
+     w pamięci procesu panelu (`apps/web/lib/limity.ts`): logowanie 10 na parę (adres, IP)
+     w 15 min, 50 na adres na godzinę i 30 na IP (/64 dla IPv6) w 15 min; rejestracja 5 na IP
+     na godzinę; wiadomości 3 na parę (adres, IP), 10 na adres i 10 na IP na godzinę oraz
+     80 na dobę dla całego serwera; zmiana i ustawienie hasła 10 na sesję w 15 min, kończenie
+     sesji i odłączanie Google 30 na sesję w 15 min, zmiana nazwy i łączenie z Google 30 na
+     konto w 15 min (audyt końcowy rozszerzenia 12.12.2026, macierz kont, poz. 22; czynności
+     obronne na sesję, nie na konto, żeby ktoś ze skradzioną sesją nie zablokował
+     właścicielowi zmiany hasła, zakończenia cudzej sesji ani odłączenia cudzego Google;
+     ryzyko przyjęte: napastnik z podłączonym własnym Google ma przy każdym logowaniu nowy
+     licznik zgadywania obecnego hasła; obrona przed cudzym Google: najpierw reset hasła
+     albo odłączenie Google i od razu „Wyloguj pozostałe”, bo świeża sesja napastnika może
+     Google podłączyć ponownie, a reset e-mailem podlega limitom poczty; recenzja K22 w `docs/recenzje/audyt-konto-dane.md`,
+     test `apps/web/test/konto-akcje-limity.test.ts`); linki 20 na IP
+     w 15 min; link potwierdzenia zmiany adresu jednorazowy (1 użycie na godzinę na podpisaną
+     część tokenu, liczony też do limitów poczty nowego adresu; audyt końcowy rozszerzenia
+     09.12.2026, K2, recenzja `docs/recenzje/rozszerzenie-recenzja-link-adresu.md`). Klucze
+     to skróty SHA-256, najwyżej 50 000 kluczy (odrzucona próba nie tworzy
+     kluczy). Ograniczenia świadome (także dla jednorazowości linku: po restarcie panelu link
+     ważny jeszcze w swojej godzinie działa raz więcej, przy N instancjach N razy): restart panelu zeruje liczniki, a przy wielu instancjach
+     liczą osobno (staging ma jedną); napastnik z wielu adresów może czasowo wyczerpać limit
+     adresu ofiary albo dzienny limit serwera (opóźnienie, nie przejęcie). Wspólny limiter
+     w Valkey i test człowieka (np. Turnstile) wracają w produkcie (E14).
+  5. **Uprawnienia bazy:** konto `goatcash_panel` dostaje `DELETE` na tabeli `account`
+     (odłączenie Google), pozostałe uprawnienia bez zmian (`ensure-writer-role.sh`,
+     `test_panel_role_db.py`).
+  6. **Sesje:** lista urządzeń w „Moje konto” bez tokenów sesji (identyfikator wiersza
+     i opis przeglądarki); zmiana hasła wylogowuje pozostałe urządzenia; eksport danych
+     konta (JSON) bez haseł i tokenów.
+  7. **Recenzja niezależna** `docs/recenzje/rozszerzenie-recenzja-moje-konto.md` (R1–R11,
+     wszystkie obsłużone w tym samym PR).
+
 ## Rozważane alternatywy
 
 | Opcja                                  | Za                         | Przeciw                                                                              |

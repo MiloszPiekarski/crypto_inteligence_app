@@ -100,7 +100,7 @@ jak tego unikamy.
   z systemd (wolumen z pętli jako `/dev/oracleoci/oraclevdb`), łącznie z drugim przebiegiem
   (`changed=0`).
 - Reguły alertów Grafany bez zapytań `instant` i z błędnym PromQL przeszły `terraform
-  validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na danych przez
+validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na danych przez
   API źródła danych przed zmianą reguł; test pilnuje `instant`.
 - Oracle usuwa wolumeny i dyski startowe asynchronicznie, a przy Always Free (200 GB) każdy
   usuwany dysk blokuje nowy → odtworzenie od zera czeka na usunięcie wszystkich dysków
@@ -344,7 +344,7 @@ jak tego unikamy.
 - Mutacje i rozpoznanie uruchomione równolegle z LightGBM spowolniły rozpoznanie
   kilkukrotnie (nadsubskrypcja wątków OpenMP) → pomiar czasu tylko na wolnej maszynie.
 - Skrypt serwerowy (`install-model.sh`) przeszedł lokalnie, a padł w jobie macOS: `find
-  -printf` i `stat -c` są tylko w GNU → skrypty powłoki testowane na macOS piszemy z
+-printf` i `stat -c` są tylko w GNU → skrypty powłoki testowane na macOS piszemy z
   narzędzi wspólnych dla GNU i BSD (`wc -c`, `find -print0`), a gałąź BSD testujemy też na
   Linuksie przez podmianę narzędzia (atrapa `mv`).
 - W przebiegu mutacji test oznaczony `db` był odznaczony, pytest kończył się kodem 5 („brak
@@ -685,3 +685,478 @@ jak tego unikamy.
   wypchnięciem `gitleaks git --log-opts="origin/main..HEAD"`; fałszywy alarm usuwamy
   przepisaniem kodu i nową gałęzią z jednym commitem (tu #208), nie wyjątkiem w skanerze
   ani przepisywaniem historii wypchniętej gałęzi.
+
+## Rozszerzenie 07.12.2026 (AI na pokaz i logowanie)
+
+- PR-y D (czat) i E (generator) przeszły testy własnego modułu, ale nie pełne
+  `pytest` platformy na swoim drzewie; dopiero #231 pokazał, że testy G11p i G6p
+  (CORS tylko dla `POST /v1/backtests`, Schemathesis bez limitera i bez agentów LLM, cache
+  i baza bez wykluczeń dla nowych operacji) nie znają operacji POST dostępnych tylko po
+  zalogowaniu → przed otwarciem każdego pośredniego PR uruchamiamy `scripts/tests` i pełne
+  `pytest` platformy na dokładnie tym drzewie, nie tylko na końcowym.
+- Nowa operacja tylko dla zalogowanych zmienia założenia testów całego API (CORS,
+  Schemathesis, cache, zapytania do bazy), a nie tylko testów samego modułu → lista
+  `AUTH_ONLY_WRITES`/`AUTH_PATHS` w testach jest jedynym miejscem do dopisania nowej
+  ścieżki i test bezpieczeństwa pada, gdy pojawi się POST spoza listy.
+- Etykieta `E12` na PR #232 zamiast `E12c`: `gate-guard` zna tylko etapy z
+  `gates/requirements.yaml` (`E12a`, `E12b`, `E12c`) → etykietę PR bierzemy z
+  `requirements.yaml`, nie z numeru etapu w roadmapie.
+- Demon Dockera w sesji w chmurze potrafi zniknąć w trakcie testów (`connection refused`)
+  → przed wnioskiem „test bazy pada” sprawdzamy `docker info`, a demon uruchamiamy
+  ponownie (`dockerd` w tle) zamiast pomijać test.
+- G12p2 na #232 padła na kontroli makiet: `pre-commit` (Prettier) wyrównał kolumny tabeli
+  w `docs/praca/gui/ai/README.md` już po lokalnym przebiegu kontroli, a wyrażenie
+  w `web_ai_mockups_check.py` wymagało pojedynczych spacji → kontrole czytające Markdown
+  przyjmują dowolne odstępy w tabelach (test z wierszem wyrównanym przez Prettier),
+  a bramkę uruchamiamy jeszcze raz po `pre-commit run --all-files`, na drzewie, które
+  trafia do PR.
+- PR #233 padł na jobie „2 typy”: pyright strict odrzucił lambdę bez typów w teście
+  `test_render_env.py`, a przed PR sprawdziłem pyright tylko dla wybranych plików → przed
+  otwarciem PR uruchamiamy `uv run pyright` na całym projekcie (jak job „2 typy”), nie na
+  liście plików.
+- PR #234 przeniósł G12p2 i G6p2 z `gate-next` do `gate`, ale krok instalacji Chromium
+  w jobie `gate` miał warunek tylko dla `12p`, więc testy Playwright nie miały przeglądarki
+  → przenosząc bramkę między jobami porównujemy kroki obu jobów (nie tylko macierz), a test
+  `test_gate_jobs_install_chromium_for_every_playwright_gate` wiąże bramki z celami
+  Makefile uruchamiającymi Playwright.
+- `deploy-staging` dla #233 nie wdrożył: `wait-for-ci.sh` czekał na CI najwyżej 45 min,
+  a CI na `main` trwało 45 min 45 s (G1 na macOS czekała 18 min w kolejce runnerów). Limit
+  ustawiony bez zapasu na kolejkę → limit oczekiwania 60 min, test pilnuje, że limit
+  oczekiwania + 10 min na wdrożenie i rollback mieści się w `timeout-minutes` joba; po
+  scaleniu sprawdzamy wynik `deploy-staging`, a nie tylko CI.
+- Pierwszy `llm-eval` pokazał tylko „BŁĄD” z liczbą naruszeń, bez treści tekstów, więc
+  poprawka wymagała drugiego płatnego przebiegu → raport ewaluacji na prawdziwym modelu ma
+  od początku diagnostykę (treść odrzuconych tekstów, powód, kroki czatu), bo każdy
+  przebieg kosztuje (PR #243).
+- Prompty v2 stroiłem na zbiorze, na którym potem mierzymy trafność generatora → reguły
+  promptu sprawdzamy na zbiorze odłożonym (HELDOUT, 20 zdań, PR #245) i test pilnuje, że
+  zdania ewaluacji nie trafiają do promptu (`test_prompt_does_not_contain_evaluation_sentences`);
+  zbiór pisany razem z regułami i tak nie jest niezależną próbą, co zapisujemy jako
+  ograniczenie (`docs/gates/G10p.md`).
+- Właściciel usunął sekret z kluczem kilka sekund po `gh workflow run`; przebieg przeszedł,
+  bo job już wystartował, ale job w kolejce nie dostałby sekretu → w runbooku sekret
+  usuwamy dopiero po `completed` (`docs/runbooks/logowanie-i-ai-staging.md`, krok 6).
+- G6p2 na #245 i G12p2 na macOS na `main` `da96bfa`: `zaloguj()` w e2e sprawdzał adres
+  i gotowy widok, zanim przeglądarka zastąpiła stary dokument po powrocie z OIDC, więc
+  lokatory trafiały w stronę sprzed logowania → po kliknięciu, które przeładowuje dokument,
+  czekamy na znacznik nowego dokumentu (zmienna w `window` ustawiona przed kliknięciem
+  znika), dopiero potem na adres i `gotowyWidok`.
+- CI na `main` `71de282` padło na obrazach: `cosign` dostał od `rekor.sigstore.dev`
+  „temporary error … try again in 30 seconds” (przerwa zewnętrzna, nie nasz kod), więc
+  dowód G10p i wdrożenie czekały na ponowne uruchomienie nieudanych jobów → przy błędzie
+  usługi zewnętrznej najpierw sprawdzamy log (komunikat dostawcy), potem jedno ponowne
+  uruchomienie, bez zmian w kodzie i bez wyjątków w skanerach.
+- Dowód mixed wymaga, żeby commit `llm-eval` nie był starszy niż commit części `ci`
+  (`gate_guard.verify_workflow_run`), więc części `ci` nie da się wziąć z nowszego `main`
+  (np. po #244) → przy dowodzie mixed część `ci` bierzemy z przebiegu na tym samym commicie
+  co uruchomienie na staging albo starszym.
+
+## E12d (frontend kinowy „Grań” zastępuje panel, 07.12.2026)
+
+- Po przeniesieniu stron do wspólnej sceny testy Playwright padały w trybie ścisłym na
+  dwóch kopiach tej samej treści: React 19.2 odsłania strumieniowaną treść z ukrytego
+  `<div hidden id="S:n">` dopiero w `requestAnimationFrame` → `page.goto` w `e2e/pomoc.ts`
+  czeka, aż ukrytych kopii nie ma i scena stoi (`gotowyWidok`); stan sceny jest w
+  `data-kino-etap`, nie zgadujemy go z czasu.
+- Test klawiatury Z1–Z4 przechodził tylko dzięki czasowi: w czasie lotu sceny (ok. 1,4 s)
+  treść jest `inert`, a 250 naciśnięć Tab mijało wtedy tylko nagłówek i stopkę → limit
+  kroków liczymy od chwili, gdy widok stoi (`gotowyWidok` po przejściu klawiszem Enter);
+  test, który przechodzi „czasem”, sprawdzamy kilka razy (`--repeat-each`) przed uznaniem
+  go za zielony.
+- Pełny przebieg e2e uruchomiony równolegle z tsc, Vitest, pytest i pre-commit trwał
+  godzinę zamiast ok. 25 min i dał 3 przekroczenia czasu, których bez obciążenia nie było
+  → ciężkie kontrole lokalne uruchamiamy po kolei, a wynik z obciążonej maszyny
+  powtarzamy przed wnioskiem.
+- W trakcie zamiany usunąłem pliki `loading.tsx` segmentów, choć były na liście widoków
+  `WIDOKI` (axe, CSP, baner porady w stanie „wolno”) → pliku widoku nie usuwamy bez
+  zmiany listy w `e2e/pomoc.ts` i zapisu decyzji; test „lista sprawdzanych widoków = 100%
+  stron aplikacji” pilnuje zgodności, ale nie tego, że widok nadal ma sens.
+- Szkielet ładowania nie miał tytułu dokumentu (Next zdejmuje tytuł starej strony przed
+  wolnym `generateMetadata` nowej) i pokazywał się na starej pozycji przewinięcia (scena
+  przechodzi z `scroll: false`) → przejście między stronami sprawdzamy w stanie „wolno”,
+  nie tylko po załadowaniu (axe `document-title`, baner porady na ekranie).
+- Biome w CI uznał `gl.useProgram` (WebGL) za hook Reacta (`useHookAtTopLevel`), a lokalny
+  przebieg tej samej wersji Biome przeszedł → w kodzie poza Reactem nazwy zaczynające się
+  od `use` oznaczamy wyjątkiem z uzasadnieniem, zanim CI je odrzuci.
+- Pierwsza próba CI na `main` po scaleniu #236 padła tylko na macOS (G12p, G12p2, G12p3,
+  ten sam szkielet ładowania strony aktywa), choć w PR ten sam kod przeszedł na macOS;
+  ponowne uruchomienie przeszło. Log bramki ma tylko skrót błędu, a artefakt tylko log, więc
+  przyczyny nie dało się potwierdzić → przy błędzie bramki CI zapisuje kontekst Playwright
+  i zrzut ekranu (artefakt `gate-G<nr>-<system>-playwright`); zachowanie zależne od klatki
+  `requestAnimationFrame` (przewinięcie przy szkielecie) przenosimy do `useLayoutEffect`;
+  `upload-artifact` pomija ukryte katalogi (`e2e/.out`) bez `include-hidden-files: true`;
+  stan testowy „wolno” trzyma odpowiedź do zmiany scenariusza zamiast stałych 6 s, bo
+  poprawka przewijania sama nie wystarczyła (błąd wrócił w PR #238);
+  po czerwonym `ci-ok` na `main` sprawdzamy i uruchamiamy ponownie `deploy-staging`, który
+  odmówił wdrożenia.
+- Ten sam błąd wrócił na `main` po #238; dopiero ślad Playwright (`--trace
+  retain-on-failure`) pokazał przyczynę: `generateMetadata` strony aktywa czekało na API,
+  a metadane są częścią pobrania trasy z wyprzedzeniem, więc przy wolnym API szkielet
+  `loading.tsx` wisiał razem z nim. Dwie wcześniejsze „poprawki” (przewinięcie, dłuższe
+  „wolno”) leczyły objawy → przy błędzie „czasem” najpierw zbieramy ślad (sieć i DOM
+  w czasie) i odtwarzamy błąd lokalnie, potem poprawiamy; `generateMetadata` nie czeka bez
+  limitu na wolne źródło danych.
+- `gotowyWidok` czekał tylko po `page.goto`; `page.reload()` to też pełne wczytanie strony
+  z ukrytą kopią `<div hidden id="S:n">` i łamało tryb ścisły lokatorów (G6p2 na PR #239:
+  dwa `formularz-czatu` po `page.reload()` w `logowanie.spec.ts`; lokalnie 1 błąd na 64
+  przebiegi, 2 duplikaty na 60 wczytań; powrót z OIDC w `zaloguj` poprawił równolegle #242)
+  → `page.reload` w `test` z `e2e/pomoc.ts` też czeka na gotowy widok; każde nowe pełne
+  wczytanie strony w e2e (nie tylko `goto`) przechodzi przez `gotowyWidok`.
+
+## Sprawdzenie staging przez właściciela (08.12.2026)
+
+- Pole czatu i opisu strategii miało czarny tekst o stałej szerokości na ciemnym szkle sceny
+  (`textarea` poza regułą `font: inherit; color: inherit` w `globals.css`), więc właściciel
+  uznał, że „nie da się pisać”. E2e wpisywał tekst przez `fill()` i sprawdzał wynik, axe nie
+  ocenia kontrastu wpisanego tekstu, a zrzuty stanów robiliśmy przy pustym polu → e2e
+  porównuje kolor i krój pola z jego etykietą (`tekstPolaWidoczny` w `e2e/ai.spec.ts`),
+  a wygląd formularza oglądamy na zrzucie z wpisanym tekstem, nie tylko pustym.
+- Na staging żadne z 20 aktywów nie miało narracji (404), choć bramka G10p była zielona:
+  test bazy uruchamia zadanie narracji wprost, a nie przez wątek `BackgroundNarrations`
+  w działającym workerze, a po wdrożeniu nikt nie sprawdził `GET /v1/assets/<id>/narrative`
+  → po wdrożeniu funkcji działającej w tle sprawdzamy jej wynik w publicznym API, a do logów
+  serwera jest workflow `staging-logs.yml` (tylko do odczytu).
+  Przyczyna (logi z 08.12.2026, przebieg `staging-logs.yml` 48094373913, wszystkie 20 błędów):
+  `psycopg.OperationalError: … FATAL: too many connections for role "goatcash_worker"`.
+  Proces worker trzyma 8 połączeń, narracja dokłada 3 (ocena, ostatnia narracja, dowody),
+  a konto miało `CONNECTION LIMIT 10`: odczyt dowodów był 11. połączeniem. Test G10p
+  budował zadanie z własnych połączeń testu, a nie z okablowania procesu → okablowanie jest
+  w `wire_worker` (`goatcash/agents/__main__.py`), a test bazy uruchamia je kontem
+  z prawdziwego `ensure-writer-role.sh` i sprawdza narrację w wątku, liczbę połączeń
+  (`WORKER_DB_CONNECTIONS`) i zapas na raporty tym samym kontem; worker ma limit 20.
+  Dodając proces albo połączenie, liczymy połączenia konta względem jego limitu.
+- Pierwszy przebieg `staging-logs.yml` (48066969897) był zielony z pustym wynikiem:
+  `docker compose logs` bez `GOATCASH_IMAGE_TAG` kończy się błędem pliku compose, a `2>&1 | grep`
+  odfiltrował komunikat błędu, więc krok przeszedł → polecenie zdalne ustawia tag jak
+  `agents-report.yml`, logi idą najpierw do pliku, a błąd compose oblewa krok (test
+  w `test_workflows.py`, sprawdzenie na atrapie `docker`). Filtr `grep` za poleceniem, które
+  może zawieść, zawsze z kodem wyjścia tego polecenia.
+- Drugi przebieg (14:15 UTC) pokazał ślad wyjątku narracji, ale bez ostatniej linii (klasa
+  i komunikat): `grep -A12` od linii logu „narracja X: błąd” kończy się przed końcem długiego
+  śladu → filtr łapie też samą linię wyjątku (kwalifikowana nazwa klasy albo `…Error:` na
+  początku linii; test w `test_workflows.py`, sprawdzenie na atrapie `docker`). Przy filtrze
+  śladu wyjątku dopasowujemy jego ostatnią linię, a nie liczbę linii kontekstu.
+- #249 (czas w strefie przeglądarki) przeszedł CI w PR, a G12p3 na macOS padła dopiero na
+  następnym PR (#250): przy pierwszym wejściu bez ciasteczka `strefa` widok zapisuje strefę
+  i wywołuje `router.refresh()`, a na stronie 404 Next robi z tego pełne przeładowanie
+  dokumentu (sprawdzone: 2 zdarzenia `load` zamiast 1), które przerwało `page.evaluate`
+  testu telefonu. Bramki na macOS w PR biegną tylko przy zmianie skryptów powłoki, więc
+  wolniejszy runner ujawnił wyścig później → fikstura e2e ustawia ciasteczko strefy jak
+  u powracającego użytkownika, a pierwszą wizytę (także na 404) sprawdzają osobne testy.
+  Zmiana, która dodaje odświeżenie albo przeładowanie po wczytaniu strony, wymaga testu
+  „ile razy strona się wczytuje” na stronie zwykłej i na 404.
+- #251: bramka G1 na ubuntu przerwana po 30 min w kroku pytest (`cancelled`, nie błąd testu).
+  Na `main` ten job trwał w 8 ostatnich przebiegach 18–29 min, czyli już wtedy bez zapasu
+  (lekcja E11: ok. 25%); limit 45 min miał tylko G1 na macOS → G1 na obu systemach 45 min.
+  Czas jobów porównujemy z limitem na każdym systemie, a nie tylko tam, gdzie raz padł.
+- „Moje konto”: zmiana hasła (`changePassword` z `revokeOtherSessions`) wylogowywała także
+  bieżące urządzenie, choć Better Auth ustawia nowe ciasteczko sesji: akcja serwera, która
+  zmienia ciasteczko i potem woła `revalidatePath`, renderuje widok z nagłówkami **starego**
+  żądania (stara, już usunięta sesja) → po zmianie ciasteczka akcja kończy się `redirect`
+  (nowe żądanie z nowym ciasteczkiem), a e2e sprawdza widok po zmianie, nie tylko wynik akcji.
+- `emailVerification.sendOnSignIn: true` wysyłał nowy link przy każdej próbie logowania na
+  niepotwierdzone konto, poza limitem wiadomości panelu → zasypywanie cudzej skrzynki jedną
+  pętlą. Wysyłka przy logowaniu przechodzi przez akcję panelu z limitem na adres i IP; przy
+  każdej opcji biblioteki, która wysyła wiadomość, sprawdzamy, kto może ją wywołać i jak
+  często.
+- Kontrola języka (`web_text_check.py`) odrzuciła etykietę nawigacji „Wejście na konto”
+  („wejście” to słowo decyzyjne z rynku) i zdania „zignoruj tę wiadomość” w e-mailach, które
+  wcześniej nie były sprawdzane → teksty wiadomości z atrapy poczty trafiają do tej samej
+  kontroli co widoki (`ai-konto-poczta`), a etykiety `aria-label` pisze się jak teksty, nie
+  jak polecenia.
+- Niezależna recenzja „Moje konto” znalazła 6 średnich ustaleń w kodzie, który przechodził
+  wszystkie testy: limiter wstawiał klucze także przy odrzuceniu (górny rozmiar działał tylko
+  dla prób udanych), limity „na adres” pozwalały obcemu zablokować właściciela, a domyślne
+  `autoSignInAfterVerification` logowało tego, kto kliknął link → przy limiterze testujemy
+  ścieżkę odrzuconą (zalew przy zablokowanym kluczu), limit na sam identyfikator ofiary
+  zawsze w parze z limitem (identyfikator, klient), a każdą opcję biblioteki, która tworzy
+  sesję albo dodaje sposób logowania, sprawdzamy pytaniem „kto to może wywołać i jak ofiara
+  się o tym dowie”.
+- Po scaleniu #251 CI na `main` padło na gitleaks, choć sam `main` był czysty: zadanie
+  „gitleaks (pełna historia)” pobiera wszystkie gałęzie (`fetch-depth: 0`), a `gitleaks git`
+  przegląda `git log --all`, więc trafił na commit otwartego PR #252 (lista częstych haseł),
+  którego wyjątek w `.gitleaks.toml` był dopiero w tym PR. Wdrożenie staging nie ruszyło
+  (wymaga zielonego CI commitu) i przeszło razem z #252 → wyjątek skanera dla nowego pliku
+  wchodzi na `main` przed plikiem albo razem z nim, a czerwone gitleaks na `main` najpierw
+  sprawdzamy pod kątem commitów z innych gałęzi.
+- #252: G12p3 na ubuntu raz padła na `kino.spec.ts` (dwie `karta-oceny` naraz, tryb ścisły
+  Playwrighta), a #254 tak samo G12p2 na `konto.spec.ts` (dwa `[data-stan="zalogowany"]`).
+  Przyczyna (potwierdzona przy drugim przypadku): ukryta kopia treści React przy pełnym
+  wczytaniu strony, na którą czeka `gotowyWidok`. Obie asercje szły po wczytaniu bez niej:
+  strona z własnego kontekstu przeglądarki (`browser.newContext`, bez `page.goto` z
+  `pomoc.ts`) i powrót z OIDC po samym kliknięciu „Zaloguj przez Google”. Lokalnie 45
+  przebiegów było zielonych, bo szybka maszyna odsłania treść przed asercją → logowanie
+  Google w e2e tylko przez `kliknijGoogle`, a po każdym pełnym wczytaniu poza `page.goto`
+  z `pomoc.ts` jest `gotowyWidok`. „Lokalnie zielone” przy wyścigu nie jest dowodem: szukamy
+  pełnego wczytania strony bez czekania.
+- Po wdrożeniu #251 narracja TRX była zapisana (`narrator=llm`), a API przy każdym odczycie
+  zwracało 404: kontrola przy zapisie dopuszczała skróty wielkimi literami z danych (nazwa
+  „TRON”, `SMA20` z opisu cech modelu ML), a ponowna kontrola przy odczycie (obrona przed
+  przejętym workerem) ich nie znała. Ewaluacja Narratora sprawdzała tylko kontrolę zapisu,
+  a log API nie mówił, które naruszenie → jedna funkcja `stored_problems` dla odczytu
+  i ostatniego kroku zapisu (zapisane = widoczne), ewaluacja sprawdza też odczyt, log
+  podaje naruszenia. Dwie kontrole tej samej treści mają wspólny kod albo test, że to, co
+  przeszło pierwszą, przechodzi drugą.
+- 08.12.2026, test funkcji AI przez właściciela na staging: czat i generator zawsze
+  odpowiadały 503 „Limity zapytań są chwilowo niedostępne”. `create_app` tworzył klienta
+  Valkey cache z `GOATCASH_VALKEY_URL`, a dopiero potem `_accounts_state` budował limiter
+  pod warunkiem `valkey is None` (miało znaczyć „test nie podał atrapy”), więc w procesie
+  api limiter nie powstawał nigdy. Testy limitów podawały `ratelimit=` wprost, e2e używa
+  atrap, a żaden test nie składał aplikacji z samych zmiennych środowiska → dla każdej
+  zależności budowanej z env jest test `create_app()` z ustawionym env (bez połączenia),
+  a warunek „podano atrapę” liczymy przed nadpisaniem parametru.
+- 09.12.2026, ten sam test właściciela: czat na „czemu BTC tak spadł ostatnio” nie odniósł
+  się do spadku (narzędzia dawały tylko bieżącą ocenę, bez historii ceny), a panel
+  i narracje w wielu miejscach pokazywały „szansa wzrostu ok. 50%”, co właściciel czytał
+  jako „może tak, może nie”. Liczba była uczciwa (kierunek 24 h jest zmierzony jako
+  nieprzewidywalny), ale prezentacja nie mówiła, co z niej wynika → pokazujemy stanowczy
+  werdykt („brak przewagi” albo strona tylko przy przewadze sprawdzonej na historii) i to,
+  co oceniamy dobrze (reżim, ryzyko, zakres zwrotu), a narzędzia czatu sprawdzamy na
+  pytaniach, które zadaje człowiek („dlaczego”, „ostatnio”), nie tylko na „jaka jest ocena”.
+  Walidator liczb odrzucał „7 dni” i „30 dni” w odpowiedzi, bo tych liczb nie było
+  w danych → okresy podajemy w danych narzędzia jako tekst.
+
+## Audyt końcowy rozszerzenia (09–10.12.2026)
+
+- 09.12.2026, `llm-eval` po promptach v3 (scalonych przed ewaluacją, bo `llm-eval` działa
+  tylko z `main`): czat odpowiadał bez narzędzia częściej niż v2 (53% tekstu modelu zamiast
+  69%), a ścisła kontrola znalazła 3 teksty, które walidator platformy przepuścił („ADX(14)”,
+  „1 dnia”, „24-godzinne”). Prompt z przykładem pełnego wyniku narzędzia uczył odpowiadać
+  bez wywołania → wymóg zachowania (najpierw dane) wymuszamy w API (`tool_choice: any`
+  w pierwszym żądaniu), a nie przykładem w promptcie. Dwie kontrole tej samej treści
+  (walidator i ścisła kontrola ewaluacji) mają zamkniętą, wspólnie testowaną listę form,
+  inaczej jedna liczy jako błąd to, co druga przepuszcza. Plan przebiegu z góry mówi, co
+  robimy przy porażce (ADR-0009 (34)–(37)).
+- 10.12.2026, zbiór odłożony generatora: 19/20, potem 16/20 i 16/20 bez zmian w generatorze.
+  Próg 95% na 20 zdaniach jest na granicy zmienności modelu (jeden błąd więcej = porażka),
+  a zbiór pisany razem z regułami nie jest niezależną próbą → kryterium na małej próbie
+  podajemy z liczbą przebiegów i wynikiem łącznym, a nie jednym przebiegiem na progu; przy
+  porażce nie stroimy promptu pod zbiór odłożony (przestałby być odłożony), tylko zapisujemy
+  ⚠️ i decyzję właściciela.
+- 10.12.2026, gitleaks w CI czerwienił każdy PR: dwie gałęzie audytu miały w historii
+  fikcyjny token z testu, a skan pełnej historii obejmuje wszystkie gałęzie, nie tylko
+  `main` i bieżący PR. Asystent nie mógł usunąć gałęzi (proxy, zakaz force-push), wyjątek
+  w `.gitleaks.toml` odpadał → gitleaks lokalnie na `origin/main..HEAD` przed każdym pushem;
+  testy budują fikcyjne sekrety z części w czasie działania, nie literałem w pliku.
+- 10.12.2026, `deploy-staging` padł z „no space left on device”: `deploy.sh` przy każdym
+  wdrożeniu pobierał obrazy nowego tagu i nigdy nie usuwał starych, a CI testował wdrożenie
+  z `GOATCASH_SKIP_PULL=1` na świeżej maszynie, więc przyrost dysku był niewidoczny →
+  skrypt wdrożenia, który pobiera, także sprząta (obrazy bez kontenerów, nigdy wolumeny),
+  a raport wdrożenia warto czytać także przy zielonym CI.
+- 10.12.2026, Trivy zatrzymał `main` na nowym CVE w `libc6` (Debian deb13u5 → deb13u6) bez
+  żadnej zmiany w kodzie: obraz bazowy dostaje poprawki później niż Debian → w `web`
+  przypinamy poprawki pakietów `--only-upgrade pakiet=wersja` w Dockerfile, a czerwone
+  `ci-ok` na `main` sprawdzamy przed scalaniem kolejnych PR-ów (deploy czeka na `ci-ok`).
+- 10.12.2026, zadanie CI „3 testy” zostało anulowane po 30 min 01 s, choć wszystkie kroki przeszły.
+  Rozszerzenie dodało testy kont, SHAP i LLM, a przy kilku równoległych PR-ach sam pytest
+  trwał 29 min. Wcześniejsze podniesienie limitu (E11) nie patrzyło na trend → przy
+  domknięciu etapu, który dodaje testy, sprawdzamy czasy zadań z ostatnich przebiegów
+  i zapas do limitu, zanim limit zacznie losowo anulować PR-y.
+- 10.12.2026, bramka G12p2 na macOS zgłosiła `color-contrast` dla podpisu liny agentów
+  (#272, wcześniej #251). Axe w `ai.spec.ts` sprawdzał stronę w trakcie animacji wejścia
+  (przezroczystość od 0), a `dostepnosc.spec.ts` już wcześniej czekał na koniec animacji →
+  każde sprawdzenie axe czeka na koniec animacji skończonych. Błąd, który powtarza się
+  tylko na wolnym runnerze, to wyścig w teście, a nie „niestabilny macOS”.
+- 10.12.2026, na `main` padły dwa zadania bez związku ze zmianą. `deploy-staging` dla
+  0ef2fc4 zwrócił „no signatures found” dla obrazu web, choć podpis był w rejestrze od
+  14:02 (następne wdrożenie przeszło). `playwright install --with-deps` na nowym obrazie
+  runnera (Ubuntu 26.04) nie pobrał list pakietów z archiwum Ubuntu → przed poprawką
+  sprawdzamy w rejestrze lub w logu, czy błąd jest po naszej stronie. Przejściowy błąd
+  usług zewnętrznych uruchamiamy ponownie raz i zapisujemy w raporcie.
+- 10.12.2026, czat na staging nie odpowiadał na „czemu BTC spadł”: kontrola wycieku
+  instrukcji (5 kolejnych słów) odrzucała zdania, które sam prompt każe napisać, a nawet
+  przykładowe odpowiedzi z promptów. Diagnostyka `llm-eval` z 10.12 pokazywała to wprost („fragment
+  instrukcji systemowej” w większości odrzuceń), ale czytaliśmy tylko udział tekstów modelu →
+  każde zabezpieczenie odpowiedzi testujemy też na przykładach z promptów (muszą przejść),
+  a w diagnostyce czytamy powody odrzuceń, nie tylko procent.
+- 10.12.2026, poprawki interfejsu: zmienna wysokości wykresów trafiła ręcznie do
+  `apps/web/app/tokens.css`, a ten plik generuje `scripts/web_tokens.py` (nagłówek „Plik
+  generowany”), więc bramka G12p padła na „tokens.css nieaktualny” → przed edycją pliku
+  czytamy jego nagłówek; plik generowany zmieniamy tylko przez źródło i generator.
+- 10.12.2026, poprawki interfejsu: interpolacja kwantyli i zmienność na tle normy powstały
+  najpierw w przeglądarce (`lib/scenariusze.ts`), choć decyzja D5 karty E12 mówi „zero
+  analityki w przeglądarce”, a polecenie: „jeśli czegoś brakuje w API, dodajesz pole”. Wyszło
+  przy samodzielnym przeglądzie po wypchnięciu → przy każdej nowej liczbie w panelu pytamy,
+  czy to tylko przeliczenie jednostek z API; jeśli nie, liczy ją API (pole, test, `metody.md`).
+- 10.12.2026, poprawki interfejsu: nowy test e2e (`e2e/lina.spec.ts`, geometria liny agentów)
+  nie był w żadnym celu `make` bramki, więc CI by go nigdy nie uruchomił → nowy plik testu
+  od razu dopisujemy do celu bramki (`Makefile`, `gates/G*.yaml`) i sprawdzamy, że CI go
+  wypisuje.
+- 10.12.2026, poprawki interfejsu: po przeniesieniu Przeglądu rynku z `/` pod `/rynek`
+  bramka G3 padła na teście wdrożenia (`scripts/compose_staging_test.sh` szukał na `/`
+  nagłówka „Przegląd rynku”); lokalnie uruchamiałem tylko testy `apps/web` → przy zmianie
+  adresu albo tekstu nagłówka przeszukujemy całe repo (`scripts/`, workflow, testy
+  wdrożenia), nie tylko katalog aplikacji.
+- 11.12.2026, prompt generatora v3 dostał przykłady wzorowane na czterech błędnych zdaniach
+  zbioru głównego, a w następnym przebiegu dwa z tych zdań dalej były błędne; zbiór
+  kontrolny napisany przed przebiegiem pokazał te same słabe kategorie (18/20). Recenzja
+  wykryła też, że opis „ogólne przykłady” był nieprawdziwy, a sprawdzenie zbioru na atrapie
+  znalazło sprzeczność promptu z kontrolą platformy („HODL” jako ticker) → przykład pod
+  konkretne zdanie nie dowodzi poprawy; przed płatnym przebiegiem zapisujemy nowy zbiór
+  kontrolny i sposób odczytania wyniku, a każde zdanie zbioru sprawdzamy na atrapie
+  z walidacją platformy.
+- 11.12.2026, poprawki interfejsu (czat): przebieg `llm-eval` 48699906129 zapłacił 0,2276 USD
+  za połowę wyniku, bo po trzech odrzuceniach dostawcy (HTTP 4xx) wyłącznik obwodu otworzył
+  się na stałe: `MemoryGuard` w ewaluacji miał zatrzymany zegar (`now = 0`), więc
+  `OPEN_S` nigdy nie mijało, a raport nie pokazywał treści błędów dostawcy, tylko powód
+  `breaker` → atrapa strażnika w kodzie produkcyjnym (ewaluacja to kod produkcyjny dla
+  kosztu) dostaje prawdziwy zegar, a raport płatnego przebiegu wypisuje błędy dostawcy
+  (PR #288, `EvalGuard`, `ErrorCountingProvider`).
+- 11.12.2026, poprawki interfejsu (czat): równoległy PR (#285) zajął numer (39) w ADR-0009
+  „Zmiany”, więc czat przeszedł na (40); zamiana numeru objęła tylko przeszukane katalogi
+  (`docs/`, `services/`), a trzy odnośniki „(39)” zostały w `.github/workflows/llm-eval.yml`,
+  `Makefile` i `scripts/web_ai_fixtures.py` (poprawione w #288) → po zmianie numeru
+  decyzji szukamy starego odnośnika w całym repo (`git grep`), nie w wybranych katalogach.
+- 11.12.2026, czat v6 (G10p): po przebiegu z wynikiem poniżej progu zbiór kontrolny zapisany
+  w osobnym commicie przed zmianą promptu, a każda poprawka wynikała z reguł walidatora
+  i z odrzuceń, nie z pytań kontrolnych; jeden płatny przebieg rozstrzygnął (96,2% i 20/20).
+  Recenzja znalazła przy tym prawdziwą lukę: mnożnik z cyfrą („7 razy większy”) przechodził
+  kontrolę liczb przez przypadkowe dopasowanie po zaokrągleniu (7 ≈ 7,1%) → liczby w słowach
+  porównania (razy, krotność) zakazujemy w całości, a nie listą przymiotników; a poluzowanie
+  reguły („cyfrowy”) sprawdzamy na formach z łącznikiem i spacją („dwu-cyfrowy”).
+- 11.12.2026, generator v4: dwie próby z poprawką „w prompcie” (v2, v3) nie zamknęły G10p,
+  bo przyczyna była w kodzie: odmowa modelu nie przechodziła żadnej kontroli, a „brak
+  aktywa” i „aktywo spoza listy” dawały ten sam szkic, więc platforma nie mogła ich
+  odróżnić. Właściciel: „proby za hajs masz robic tylko wtedy gdy kod jest zelazny” → przed
+  płatną próbą: przyczyna z logu poprzedniego przebiegu (zdanie, wynik, oczekiwany),
+  decyzja w kodzie wszędzie, gdzie się da (model wyciąga, platforma rozstrzyga), testy
+  odgrywające zachowanie modelu z logu, mutacje, recenzja, scalenie; prompt zmieniamy tylko
+  o to, czego wymaga kod (`CLAUDE.md`, tryb ścieżki pracy, pkt 11).
+- 11.12.2026, generator v4: nowe zdania zbioru kontrolnego dopisane do testów z atrapą od
+  razu znalazły starą lukę (zamiana progów wejścia i wyjścia przechodziła kontrolę, bo obie
+  liczby miały rolę „próg”), a pierwsza poprawka dawała fałszywy alarm („60% dla wejścia
+  i 45%”) → każdy nowy zbiór zdań uruchamiamy też na atrapie ze scenariuszami błędów,
+  a nową kontrolę heurystyczną sprawdzamy zdaniami ze słowem kluczowym przed i za liczbą.
+- 11.12.2026, generator v4: niezależny recenzent znalazł w pierwszej wersji fałszywe odmowy
+  („asset_text” „EMA” albo „na” przy zdaniu z BTC), słowa polecenia wielkimi literami
+  liczone jako skrót aktywa (więc właśnie zdania z atakiem nie dostawały wątpliwości)
+  i twarde naruszenie z heurystyki słów (kierunek progów, który dawał komunikat
+  „niedostępne” dla poprawnych szkiców) → heurystyka czytająca słowa zdania daje
+  wątpliwość, nie naruszenie; decyzja platformy (odmowa z jej rozstrzygnięcia) ma osobny
+  warunek „czy to w ogóle może być aktywo”; nowa kontrola dostaje test na wszystkich
+  zbiorach (z jawną listą wyjątków), a nie tylko przykłady autora. Druga runda znalazła
+  ścieżkę z wątpliwością do podglądu na złym aktywie („Bitcoin Gold” → BTC) → odpowiedź
+  zachowana z wątpliwością nigdy nie może dać wyniku, którego zakazuje ta wątpliwość;
+  w dokumentacji piszemy liczby mutacji, nie „wszystkie zabite”.
+- 11.12.2026, generator v4 na prawdziwym modelu (`llm-eval` 48814822908): zbiór kontrolny
+  przeszedł (22/23), ale naruszenie wyszło w zbiorze odłożonym, w kodzie sprzed v4
+  („Średnie 4 i 12 miesięcy”: jednostka zapisana raz za wyliczeniem trafiała tylko do
+  ostatniej liczby, a podgląd EMA 4 przechodził kontrolę). Model wcześniej sam odmawiał,
+  więc 20/20 w poprzednich przebiegach ukrywało dziurę w kontroli → przy kontroli liczb
+  sprawdzamy też szkic, który model mógłby dać przy gorszym losowaniu (atrapa odgrywa każdą
+  realistyczną odpowiedź dla zdań zbiorów), a nie tylko odpowiedzi z dotychczasowych
+  przebiegów; łączne kryterium G10p jest kruche (czat 96,2% → 90,4% przy tym samym kodzie),
+  więc przed przebiegiem liczymy budżet na powtórkę.
+- 11.12.2026, druga fala interfejsu (#300): tekst porady dopisany do stopki każdej strony
+  przeszedł lokalnie `porada.spec.ts` i testy jednostkowe, ale nie uruchomiłem pełnego
+  zestawu e2e z kontrolą języka (`web_text_check.py --kino`), więc w CI padły G12p, G12p2
+  i G12p3 (słowa „inwestycyjna/-e” ze stopki) → zmiana tekstu widocznego na każdej stronie
+  (układ, stopka, nagłówek) = pełny zestaw e2e i kontrola języka przed wypchnięciem.
+  Wyjątek w zapisie tekstów dajemy tylko z dokładnym porównaniem treści (`data-porada`),
+  z testem obejścia (dopisek pod znacznikiem wraca do kontroli), a nie po samym znaczniku;
+  pierwsza wersja wyjątku i tak nie działała, bo odnośniki znikały z kopii przed
+  porównaniem → wyjątek sprawdzamy testem, który pada bez niego.
+- 11.12.2026, druga fala interfejsu: trzy równoległe PR-y dopisywały wiersze (P9, P10, P11)
+  do tej samej tabeli decyzji, a wyrównanie kolumn przepisywało całą tabelę, więc każde
+  scalenie dawało konflikt → konflikt rozwiązujemy skryptem (suma wierszy, kolejność
+  według numeru, wspólne wyrównanie), a przed scaleniem składamy lokalnie stan końcowy
+  wszystkich PR-ów i uruchamiamy na nim pełny zestaw (drzewo ostatniego PR-a po dołączeniu
+  `main` porównane z przetestowanym: `git diff --stat` pusty).
+- 12.12.2026, ponowny audyt końcowy rozszerzenia: koszt staging w raporcie z 10.12 był
+  policzony do dnia raportu (0,30 USD × 4 doby), a staging z kluczem dalej wydawał budżet
+  dzienny, więc zapas z limitu 10 USD stopniał poniżej 2 USD bez żadnego nowego przebiegu
+  → koszt usługi działającej stale liczymy razem z jej budżetem do końca pracy (dni ×
+  budżet dzienny), a budżet dzienny ustawiamy tak, żeby zapas wystarczył (#309: narrator
+  0,05 USD/dobę, ADR-0009 (45)).
+- 12.12.2026, scena „Grań” (#310): odstęp tytułu pod granią był liczony tylko przy
+  montażu, przy `resize` i po `document.fonts.ready`; gdy układ nad tytułem zmieniał się
+  bez zmiany okna (nagłówek po hydratacji, zegar łamiący się na telefonie), odstęp zostawał
+  stary, a `main` był czerwony na macOS przy niezmienionym frontendzie (kolejność zdarzeń)
+  → wartość zależna od układu = `ResizeObserver` i test, który zmienia układ po
+  załadowaniu strony bez zmiany okna (pada bez poprawki).
+- 12.12.2026: PR z etykietą „E12” zamiast „E12d” zatrzymał `gate-guard` („E12: etap
+  nieznany”) → etykieta to dokładnie nazwa etapu z `gates/` (E12d, E10, E6), sprawdzana
+  przed otwarciem PR.
+- 12.12.2026, kontrola interwału świec w generatorze (ADR-0009 (46)): pierwsza wersja
+  liczyła okno „dwóch słów” razem z liczbami i łącznikami, więc przepuszczała najczęstszy
+  zapis tradera („EMA 9/21 dzienne”), a test złapał mniej niż połowę mutacji; ADR w trzech
+  miejscach obiecywał więcej, niż robił kod (recenzja, runda 1) → okno liczymy w słowach
+  treści, zdania recenzenta trafiają do testów (z oczekiwanym fragmentem), każda
+  alternatywa wyrażenia ma zdanie, które pada bez niej (mutacje opisane z liczbami
+  w recenzji), a opis w ADR piszemy z kodu po jego ostatniej zmianie, punkt po punkcie.
+- 12.12.2026, ta sama zmiana: rodzaj „długa jednostka za liczbą” w nowej regule kłócił się
+  z decyzją (44) (tygodnie i miesiące za liczbą rozstrzyga reguła liczb: długość średniej
+  albo okres testu), co dało 337 utraconych podglądów na zbiorze roboczym (44), m.in. „EMA
+  12 i 6 miesięcy” → przed dodaniem kontroli porównujemy ją na pełnym zbiorze z rund
+  recenzji poprzedniej reguły (0 nowych podglądów, każdy utracony przejrzany), żeby nowa
+  reguła nie cofała wcześniejszej decyzji po cichu.
+- 12.12.2026, PR konta (#311): powtórzyłem błąd z 11.12 (#300). Nowy punkt listy ciasteczek
+  przeszedł lokalnie `konto.spec.ts` i `kino.spec.ts`, ale uruchomiłem sam Playwright, bez
+  `web_text_check.py --kino`, więc G12p3 padło w CI na „zamknięciu” i „inwestycyjna”
+  → lokalnie uruchamiamy cel z `Makefile` (`web-kino-e2e-test`, `web-ai-e2e-test`) albo
+  po Playwright zawsze oba tryby kontroli języka (`--kino`, `--ai`); sam Playwright nie
+  jest testem tekstu.
+- 12.12.2026, limity konta (K22, #311): pierwsza wersja liczyła `wylogujSesje`
+  i `wylogujInne` na wspólnym liczniku użytkownika z `zmienNazwe`, więc napastnik ze
+  skradzioną sesją mógł bez końca trzymać licznik wyczerpany i zablokować właścicielowi
+  wylogowanie tej sesji (recenzja, K22-R1, blokujące) → akcja, która odbiera dostęp
+  napastnikowi, nigdy nie dzieli limitu z akcją, którą napastnik może wywołać; limity
+  liczymy per sesja, a recenzent dostaje pytanie „kto może wyczerpać ten licznik?”.
+- 12.12.2026: lokalny `pw-lokalny.config.ts` (Playwright bez serwera z CI) leżał w drzewie
+  `apps/web`, a `git add -A apps/web` wciągnąłby go do commita → pliki tylko do
+  lokalnego uruchomienia trzymamy poza repo (scratchpad) albo dodajemy pliki po nazwie.
+- 12.12.2026, mutacje reguły interwału: `pkill -f "rev46/r2/runmut.py"` nie pasował do
+  procesu uruchomionego ze ścieżką względną, więc trzy przebiegi mutacji szły naraz na tym
+  samym drzewie i podmieniały sobie moduł (wyniki niewiarygodne, trzeba było liczyć od
+  nowa) → proces szukamy `pgrep -f` po krótszym wzorcu, sprawdzamy `/proc/<pid>/cwd`,
+  zatrzymujemy po PID, a przed nowym przebiegiem sprawdzamy, że żaden inny nie działa.
+- 12.12.2026: tekst dopisany na koniec pliku `.md` (raport recenzji) bez ponownego
+  `pre-commit` dał czerwone „lint” w CI (biome formatuje też Markdown) → po każdej zmianie
+  dokumentu `pre-commit run --files …` dwa razy (drugi raz musi być czysty) przed commitem.
+- 12.12.2026, mutacje po rundzie 2 recenzji interwału: 34 z 295 mutacji przeżyły; zdanie
+  dobrane do każdej z nich pokazało trzy rodzaje przyczyn: brak testu (spójniki, minuty,
+  kwoty, waluty, separatory części), martwe alternatywy (`minute\w*` obok `minut\w*`,
+  „przed”/„after”/„before”, które są słowami treści) i prawdziwy błąd: waluta dopasowana
+  od początku słowa bez jego końca, więc „15m zlecenia” i „15m europejska sesja” były
+  kwotą (przepuszczenie). Przy okazji sonda walidatora pokazała fałszywe odrzucenie
+  „wczoraj” (końcówka -aj w kontroli języka E9) → każdą przeżytą mutację rozstrzygamy
+  zdaniem (test albo usunięcie martwego kodu), a wyrażenie dopasowujące słowo zawsze
+  kończymy granicą słowa.
+- 12.12.2026, mutacje reguły interwału (czwarta runda recenzji): generator mutacji usuwał
+  tylko alternatywy na najwyższym poziomie wyrażenia, więc lista walut (cała w grupie
+  `(?:…)(?!\w)`) i jednostki kodów z liczbą (w grupie `(…)`) nie były mutowane w trzech
+  rundach, a raport podawał „302 z 302” → narzędzie mutacji sprawdzamy na tym, czego nie
+  mutuje (lista pominiętych elementów), a mutacje obejmują każdą alternatywę w każdej
+  grupie.
+- 12.12.2026: `pyright` uruchomiony na kopii repo (worktree) rozwiązywał `goatcash` przez
+  pakiet zainstalowany w `.venv`, czyli kod z `main`, nie z kopii → na kopii zawsze
+  `extraPaths` na jej `src` (i sprawdzenie „Search paths” w `--verbose`).
+- 12.12.2026: `isdigit()` przepuszcza znaki, które nie są cyframi dziesiętnymi („➄”, cyfry
+  etiopskie), a `int()` ich nie przyjmuje: reguła interwału rzucała `ValueError` na
+  zdaniu z API; fuzz losował tylko słowa z listy, więc tego nie widział → przed `int()`
+  `isdecimal()`, a każda funkcja na tekście użytkownika ma test właściwości „dowolny
+  tekst bez wyjątku” (`st.text()`).
+- 12.12.2026, recenzja interwału (runda 6): na zalecenie recenzenta dopisałem do listy walut
+  „złotego”, „złotym”, „złotymi”, bez sprawdzenia, że to też odmiana przymiotnika „złoty”;
+  „4h złotym krzyżu EMA 50 i 200” (złoty krzyż = golden cross) przestało dawać interwał
+  i wykrył to dopiero kolejny recenzent → każde nowe słowo listy sprawdzamy w zwrotach
+  dziedziny (nazwy sygnałów i wskaźników), zanim trafi do kodu; zalecenie recenzenta to
+  też zmiana, którą trzeba sprawdzić.
+- 12.12.2026, PR dokumentacji audytu (#314): `lint` w CI padł na tabelach w `fundamenty.md`
+  i `docs/praca/README.md` zmienionych we wcześniejszym commicie tej gałęzi; pre-commit
+  uruchamiałem tylko na plikach z ostatniego commitu → przed wypchnięciem pre-commit na
+  wszystkich plikach z `git diff --name-only origin/main...HEAD`.
+- 12.12.2026, trzecia fala interfejsu (#307): test jednostkowy znaku zakładki trwał lokalnie
+  1,75 s, a na CI przekraczał limit 5 s (dwa przebiegi czerwone, po ponowieniu zielony;
+  potem wywrócił CI i wstrzymał wdrożenie scalenia innej sesji, #311 `cba9b07`, do czasu
+  poprawki w #308),
+  bo w pętli po 140 000 cząstek wołał kilka `expect` na cząstkę → w pętlach po dużych
+  zbiorach zbieramy naruszenia i sprawdzamy raz (z kilkoma przykładami w komunikacie),
+  a czas testu lokalnie > 1 s traktujemy jak błąd do naprawy, nie do ponowienia.
+- 12.12.2026, trzecia fala interfejsu: PR-y ułożone jeden na drugim (#306 → #307 → #308)
+  po scaleniu squashem poprzedniego dawały konflikty, a w międzyczasie inna sesja scaliła
+  poprawkę w tym samym pliku (#310, `Scena.tsx`) → następny PR składamy jako `main` +
+  wyłącznie własny commit (cherry-pick w osobnym drzewie, potem to drzewo jako scalenie,
+  bez force-push), sprawdzamy, że cudza zmiana jest w środku, i dopiero na tym drzewie
+  uruchamiamy pełny zestaw. Stan „dirty” tuż po wypchnięciu bywa nieaktualny: przed
+  rozwiązywaniem konfliktu sprawdzamy `mergeable` ponownie.
