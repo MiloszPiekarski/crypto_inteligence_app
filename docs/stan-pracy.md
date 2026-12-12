@@ -14,7 +14,7 @@ Drugi przebieg audytu z 09.12.2026 na `main` po #304 (prompt właściciela, zgod
 - **PR-y (squash na `main`):** #310 (`bf8694c`, odstęp tytułu pod granią; naprawił czerwone
   G12p3 na macOS), #309 (`3257fe3`, budżet narratora i adwokata 0,05 USD/dzień, ADR-0009
   (45)), #311 (`cba9b07`, konto: usuwanie strategii, pełna lista ciasteczek, limity prób
-  w akcjach konta liczone na sesję; niezależna recenzja), #312 (interwał świec inny niż
+  w akcjach konta liczone na sesję; niezależna recenzja), #312 (`350883c`, interwał świec inny niż
   1 h daje odmowę zamiast podglądu EMA w świecach 1 h, pole `published` w `llm-eval`,
   testy mutacji walidatora; ADR-0009 (46), recenzja w sześciu rundach) i PR dokumentacji
   i dowodów (ten wpis).

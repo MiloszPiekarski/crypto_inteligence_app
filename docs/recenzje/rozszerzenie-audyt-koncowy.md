@@ -218,13 +218,13 @@ właściciela 09.12.2026”.
 
 ### 8.2 PR-y (squash na `main`)
 
-| PR   | Commit                          | Co                                                                                                                   |
-| ---- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| #310 | `bf8694c`                       | odstęp tytułu pod granią po zmianie układu (naprawił czerwone G12p3 na macOS)                                        |
-| #309 | `3257fe3`                       | budżet narratora i adwokata 0,05 USD/dzień, ADR-0009 (45)                                                            |
-| #311 | `cba9b07`                       | konto: usuwanie strategii, lista ciasteczek, limity akcji konta, TTL budżetu; niezależna recenzja                    |
-| #312 | (po scaleniu w `stan-pracy.md`) | interwał świec ≠ 1 h → odmowa, pole `published`, testy mutacji walidatora; ADR-0009 (46); recenzja w sześciu rundach |
-| ten  | —                               | dokumentacja audytu, odświeżone dowody, zrzuty staging, lekcje                                                       |
+| PR   | Commit    | Co                                                                                                                   |
+| ---- | --------- | -------------------------------------------------------------------------------------------------------------------- |
+| #310 | `bf8694c` | odstęp tytułu pod granią po zmianie układu (naprawił czerwone G12p3 na macOS)                                        |
+| #309 | `3257fe3` | budżet narratora i adwokata 0,05 USD/dzień, ADR-0009 (45)                                                            |
+| #311 | `cba9b07` | konto: usuwanie strategii, lista ciasteczek, limity akcji konta, TTL budżetu; niezależna recenzja                    |
+| #312 | `350883c` | interwał świec ≠ 1 h → odmowa, pole `published`, testy mutacji walidatora; ADR-0009 (46); recenzja w sześciu rundach |
+| ten  | —         | dokumentacja audytu, odświeżone dowody, zrzuty staging, lekcje                                                       |
 
 `main` `cba9b07` miał czerwone G12p i nieudane wdrożenie: limit 5 s w
 `lib/kino/przedmioty.test.ts` z #307 (inna rozmowa). Naprawił to #308 (`0f98e64`,
