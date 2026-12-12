@@ -153,13 +153,14 @@ body:has(> main .kino) > main.ramka.widok {
 /* Koza z cząstek na szczycie grani (fala 3, 11.12.2026; lib/kino/koza3d.ts, rysuje scena):
    płótno o wysokości 1,35 × `--koza`, kopyta (42% szerokości, 90% wysokości płótna) na
    szczycie; ruch to rysunek kolejnych klatek czasu sceny (stoi przy ograniczonym ruchu) */
+/* znak kozy z cząstek lekko nad szczytem grani (fala 4, `lib/kino/kozaZnak.ts`) */
 .kino-koza {
   position: absolute;
   left: var(--stacja-x, 50%);
-  top: calc(var(--stacja-y, 33vh) - 2px);
-  width: calc(var(--koza, 80px) * 2.1);
-  height: calc(var(--koza, 80px) * 1.35);
-  transform: translate(-42%, -90%);
+  top: var(--stacja-y, 33vh);
+  width: calc(var(--koza, 64px) * 1.25);
+  height: calc(var(--koza, 64px) * 1.5);
+  transform: translate(-50%, calc(-100% - var(--koza, 64px) * 0.14));
 }
 /* Etykiety strumieni danych na Panoramie (pozycje jak w uklad.ts: strumienie) */
 .kino-etykiety {

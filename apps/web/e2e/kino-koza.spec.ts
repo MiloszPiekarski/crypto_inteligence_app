@@ -1,11 +1,11 @@
 import type { Page } from "@playwright/test";
 import { expect, scenariusz, test } from "./pomoc";
 
-// Fala 3 (11.12.2026): koza z cząstek na szczycie grani (`lib/kino/koza3d.ts`) zamiast obrazu
-// logo. Rysuje ją scena na płótnie `.kino-koza` tylko w kadrze Przeglądu rynku: na stronie
-// głównej płótno jest puste. Ruch (obrót, oddech, szarża) idzie czasem sceny, więc przy
-// „ogranicz ruch” koza stoi: dwie klatki w odstępie sekundy są takie same, a przy animacjach
-// się różnią (kontrola rozróżnia).
+// Fala 4 (12.12.2026): znak kozy en face z cząstek (`lib/kino/kozaZnak.ts`) lekko nad szczytem
+// grani, zamiast bryły 3D z fali 3. Rysuje go scena na płótnie `.kino-koza` tylko w kadrze
+// Przeglądu rynku: na stronie głównej płótno jest puste. Ruch (unoszenie, oddech, migotanie)
+// idzie czasem sceny, więc przy „ogranicz ruch” znak stoi: dwie klatki w odstępie sekundy są
+// takie same, a przy animacjach się różnią (kontrola rozróżnia).
 
 test.beforeEach(async () => scenariusz("dane"));
 
@@ -33,9 +33,38 @@ async function kozaNarysowana(page: Page): Promise<void> {
     .toBeGreaterThan(200);
 }
 
-test("koza z cząstek stoi na szczycie Przeglądu rynku i się rusza", async ({ page }) => {
+test("znak kozy z cząstek nad szczytem Przeglądu rynku, bez czerwieni, i się rusza", async ({
+  page,
+}) => {
   await page.goto("/rynek");
   await kozaNarysowana(page);
+  // nad szczytem, nie na nim: najniższy jasny piksel płótna powyżej punktu szczytu; bez
+  // czerwonych oczu: żaden jasny piksel nie ma czerwieni wyraźnie ponad zielenią
+  const m = await page.evaluate(() => {
+    const c = document.querySelector<HTMLCanvasElement>("canvas.kino-koza");
+    const e = document.querySelector<HTMLElement>(".kino-etykiety");
+    if (!c || !e) throw new Error("brak płótna kozy albo etykiet");
+    const d = c.getContext("2d")?.getImageData(0, 0, c.width, c.height).data;
+    if (!d) throw new Error("brak danych płótna");
+    let dol = -1;
+    let czerwone = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const [r = 0, g = 0, , a = 0] = d.subarray(i, i + 4);
+      if (a <= 40) continue;
+      dol = Math.max(dol, Math.floor(i / 4 / c.width));
+      if (r > g * 1.6 + 10) czerwone++;
+    }
+    const rc = c.getBoundingClientRect();
+    const re = e.getBoundingClientRect();
+    return {
+      dolZnaku: rc.top + ((dol + 1) / c.height) * rc.height,
+      szczyt: re.top + Number.parseFloat(e.style.getPropertyValue("--stacja-y")),
+      czerwone,
+    };
+  });
+  expect(m.dolZnaku, `znak ${m.dolZnaku} nad szczytem ${m.szczyt}`).toBeLessThan(m.szczyt);
+  expect(m.szczyt - m.dolZnaku, "znak blisko szczytu").toBeLessThan(60);
+  expect(m.czerwone, "piksele z przewagą czerwieni").toBe(0);
   const a = await stanKozy(page);
   await page.waitForTimeout(1000);
   const b = await stanKozy(page);
