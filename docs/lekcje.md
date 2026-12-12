@@ -1142,6 +1142,10 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   i wykrył to dopiero kolejny recenzent → każde nowe słowo listy sprawdzamy w zwrotach
   dziedziny (nazwy sygnałów i wskaźników), zanim trafi do kodu; zalecenie recenzenta to
   też zmiana, którą trzeba sprawdzić.
+- 12.12.2026, PR dokumentacji audytu (#314): `lint` w CI padł na tabelach w `fundamenty.md`
+  i `docs/praca/README.md` zmienionych we wcześniejszym commicie tej gałęzi; pre-commit
+  uruchamiałem tylko na plikach z ostatniego commitu → przed wypchnięciem pre-commit na
+  wszystkich plikach z `git diff --name-only origin/main...HEAD`.
 - 12.12.2026, trzecia fala interfejsu (#307): test jednostkowy znaku zakładki trwał lokalnie
   1,75 s, a na CI przekraczał limit 5 s (dwa przebiegi czerwone, po ponowieniu zielony;
   potem wywrócił CI i wstrzymał wdrożenie scalenia innej sesji, #311 `cba9b07`, do czasu
