@@ -138,6 +138,12 @@ góry” #301 (`b670b3a`), strona główna #302 (`3713881`), poprawki na telefon
 Vitest 353, Playwright 197, kontrola języka 69 widoków. Koza w ruchu czeka na decyzję
 właściciela (generowanie grafiki jest płatne).
 
+**Trzecia fala (prośby właściciela 11.12.2026):** P13–P15 ✅: tła bez gór i strona główna
+z własnym kadrem #306 (`6518803`), przejście „cząstki rozwiane wiatrem → znak zakładki →
+nowy widok” #307 (`fb66eaa`), koza z cząstek na szczycie #308 (`0f98e64`). Wszystko bez
+płatnych generatorów. Przed scaleniem #308 stan końcowy (z #310 innej sesji) sprawdzony
+lokalnie: Vitest 369, Playwright 201, kontrola języka 69 widoków.
+
 ## E0. Konta, narzędzia i środowisko lokalne
 
 Etap kończy się, gdy wszystkie konta istnieją z 2FA, klucze są w menedżerze haseł, a skrypt `doctor` potwierdza gotowość komputera.
