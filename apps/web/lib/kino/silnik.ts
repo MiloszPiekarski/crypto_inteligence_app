@@ -7,10 +7,15 @@
  * wspólny dla wszystkich, rozrzucony losowo), z opóźnieniem zależnym od cząstki. Widok
  * rozpada się w chmurę, chmura leci, cząstki składają się w nowy widok.
  *
- * Poprawki interfejsu 10.12.2026 (pkt 2): w locie chmura kręci się w wir (`uWir`: kąt
- * punktu kontrolnego rośnie, bardziej przy środku chmury), który zakrywa przelot kamery;
- * cząstki tła (pył, nurty grani, koza na szczycie) przesuwają się przy przewijaniu wolniej
- * niż treść (`uParalaksa`, ten sam przesuw co fotografia tła w Scena.tsx).
+ * Poprawki interfejsu 10.12.2026 (pkt 2): cząstki tła (pył, nurty grani, koza na szczycie)
+ * przesuwają się przy przewijaniu wolniej niż treść (`uParalaksa`, ten sam przesuw co
+ * fotografia tła w Scena.tsx).
+ *
+ * Fala 3 (prośba właściciela 11.12.2026: „nie mają tworzyć żadnych okręgów, mają się rozwiać
+ * po ekranie … jakby wiatr wiał na wszystkie strony”): wir z fali 2 (`uWir`) usunięty.
+ * Przy `uWiatr` = 1 każda cząstka ma własny punkt kontrolny: od środka swojej drogi w losową
+ * stronę, daleko (do `uPromien`), więc cząstki rozlatują się po całym ekranie i dopiero potem
+ * zbiegają do celu; podmuchy to pole zależne od położenia (smugi, nie obrót wokół środka).
  */
 import { type Ksztalt, POLA } from "@/lib/kino/uklad";
 
@@ -31,7 +36,7 @@ uniform float uDpr;
 uniform float uSpokoj;
 uniform float uTlo;
 uniform float uParalaksa;
-uniform float uWir;
+uniform float uWiatr;
 out vec4 vKolor;
 out float vBlask;
 
@@ -59,13 +64,22 @@ void main() {
   vec3 pb = polozenie(aTorB, aRuchB, aCechyB, kb);
   float e = clamp((uPostep - aLos.x * 0.42) / 0.58, 0.0, 1.0);
   e = e * e * (3.0 - 2.0 * e);
-  // wir: środek chmury obraca się szybciej niż brzeg (spirala); w spoczynku uWir = 0
-  float kat = aLos.y * 6.2831853 + uWir * 2.4 / (0.35 + sqrt(aLos.z));
-  vec2 c = uChmura + vec2(cos(kat), sin(kat) * 0.6) * uPromien * sqrt(aLos.z);
+  float kat = aLos.y * 6.2831853;
+  vec2 strona = vec2(cos(kat), sin(kat));
+  // chmura (intro): wspólny punkt kontrolny z rozrzutem; wiatr: punkt kontrolny każdej
+  // cząstki w losowej stronie od środka jej drogi (rozwianie na wszystkie strony)
+  vec2 cChmura = uChmura + vec2(strona.x, strona.y * 0.6) * uPromien * sqrt(aLos.z);
+  vec2 cWiatr = 0.5 * (pa.xy + pb.xy) + strona * uPromien * (0.3 + 0.9 * aLos.z);
+  vec2 c = mix(cChmura, cWiatr, uWiatr);
   float u = 1.0 - e;
   vec2 p = u * u * pa.xy + 2.0 * u * e * c + e * e * pb.xy;
   float s = sin(3.14159265 * e);
   p += s * vec2(sin(uCzas * 2.1 + aLos.w * 40.0), cos(uCzas * 1.7 + aLos.z * 40.0)) * 14.0;
+  // podmuchy: pole zależne od położenia i czasu; sąsiednie cząstki niesie w tę samą stronę
+  vec2 podmuch = vec2(
+    sin(p.y * 0.0061 + uCzas * 1.3 + aLos.w * 2.0) + 0.5 * sin(p.x * 0.013 - uCzas * 2.1),
+    cos(p.x * 0.0057 - uCzas * 1.1 + aLos.z * 2.0) + 0.5 * cos(p.y * 0.011 + uCzas * 1.7));
+  p += uWiatr * s * podmuch * 48.0;
   // rola tło (pył, wiatr, nurty) przygasa przy zejściu do danych (uTlo), panel znika po złożeniu
   float panelA = aCechyA.y > 0.5 && aCechyA.y < 1.5 ? uPanelA : (aCechyA.y < 0.5 ? uTlo : 1.0);
   float panelB = aCechyB.y > 0.5 && aCechyB.y < 1.5 ? uPanelB : (aCechyB.y < 0.5 ? uTlo : 1.0);
@@ -122,8 +136,8 @@ export type Klatka = {
   tlo?: number;
   /** Przesunięcie cząstek tła w górę przy przewijaniu (px; paralaksa, 0 = bez). */
   paralaksa?: number;
-  /** Obrót wiru chmury w locie (0 = bez wiru; rośnie w czasie przelotu). */
-  wir?: number;
+  /** Wiatr w locie (0 = lot przez wspólną chmurę, 1 = rozwianie na wszystkie strony). */
+  wiatr?: number;
 };
 
 export type Silnik = {
@@ -207,7 +221,7 @@ export function utworzSilnik(plotno: HTMLCanvasElement, n: number, ziarno: numbe
     dpr: u("uDpr"),
     spokoj: u("uSpokoj"),
     paralaksa: u("uParalaksa"),
-    wir: u("uWir"),
+    wiatr: u("uWiatr"),
   };
   let szer = 1;
   let wys = 1;
@@ -250,7 +264,7 @@ export function utworzSilnik(plotno: HTMLCanvasElement, n: number, ziarno: numbe
       gl.uniform1f(U.spokoj, k.spokoj);
       gl.uniform1f(U.tlo, k.tlo ?? 1);
       gl.uniform1f(U.paralaksa, k.paralaksa ?? 0);
-      gl.uniform1f(U.wir, k.wir ?? 0);
+      gl.uniform1f(U.wiatr, k.wiatr ?? 0);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.enable(gl.BLEND);
