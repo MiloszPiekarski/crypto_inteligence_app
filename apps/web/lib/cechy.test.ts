@@ -76,6 +76,33 @@ describe("podsumowanie słowami", () => {
     ]);
   });
 
+  it("najmocniejsza cecha obniża: „też” przy obniżających, nie przy podnoszących", () => {
+    const z = podsumowanieShap([
+      { feature: "ret_log_24h", contribution: -0.1324, value: -0.02 },
+      { feature: "vol_realized_24h", contribution: 0.0981, value: 0.03 },
+      { feature: "rsi_14", contribution: -0.0617, value: 42 },
+      { feature: "ema_50_slope_24h", contribution: 0.0402, value: 0.003 },
+    ]);
+    expect(z).toEqual([
+      "Najmocniej na wynik modelu wpływa cecha „Zmiana ceny w 24 h”: obniża szansę wzrostu.",
+      "Szansę wzrostu podnoszą „Wahania ceny w ostatniej dobie” i „Kierunek średniej z 50 godzin”.",
+      "Obniża ją też „Siła ostatnich wzrostów (RSI)”.",
+    ]);
+  });
+
+  it("słowo „też” zawsze w zdaniu o cechach w tę samą stronę co najmocniejsza", () => {
+    for (const znak of [1, -1]) {
+      const z = podsumowanieShap([
+        { feature: "ret_log_24h", contribution: znak * 0.2, value: 0 },
+        { feature: "vol_realized_24h", contribution: 0.05, value: 0 },
+        { feature: "rsi_14", contribution: -0.05, value: 0 },
+      ]);
+      const zTez = z.slice(1).filter((zdanie) => zdanie.includes(" też "));
+      expect(zTez).toHaveLength(1);
+      expect(zTez[0]?.startsWith(znak > 0 ? "Szansę wzrostu podnosi" : "Obniża")).toBe(true);
+    }
+  });
+
   it("puste udziały: bez zdań", () => {
     expect(podsumowanieShap([])).toEqual([]);
   });

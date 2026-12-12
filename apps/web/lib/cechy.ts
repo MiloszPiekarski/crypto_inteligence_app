@@ -174,11 +174,16 @@ export function podsumowanieShap(top: Udzial[]): string[] {
   const zdania = [
     `Najmocniej na wynik modelu wpływa cecha ${opis(glowna)}: ${glowna.contribution > 0 ? "podnosi" : "obniża"} szansę wzrostu.`,
   ];
+  // „też” tylko przy cechach działających w tę samą stronę co najmocniejsza: po „obniża”
+  // zdanie „podnoszą też” sugerowałoby, że najmocniejsza cecha też podnosi szansę.
+  const glownaPodnosi = glowna.contribution > 0;
   if (podnosi.length > 0)
     zdania.push(
-      `Szansę wzrostu ${podnosi.length > 1 ? "podnoszą" : "podnosi"} też ${podnosi.join(" i ")}.`,
+      `Szansę wzrostu ${podnosi.length > 1 ? "podnoszą" : "podnosi"}${glownaPodnosi ? " też" : ""} ${podnosi.join(" i ")}.`,
     );
   if (obniza.length > 0)
-    zdania.push(`${obniza.length > 1 ? "Obniżają" : "Obniża"} ją ${obniza.join(" i ")}.`);
+    zdania.push(
+      `${obniza.length > 1 ? "Obniżają" : "Obniża"} ją${glownaPodnosi ? "" : " też"} ${obniza.join(" i ")}.`,
+    );
   return zdania;
 }
