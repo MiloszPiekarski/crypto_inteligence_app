@@ -28,29 +28,32 @@ describe("znak zakładki w przejściu (fala 3)", () => {
   });
 
   it("zajmuje całą pojemność; cząstki znaku w kwadracie znaku, pył na całym ekranie", () => {
+    // naruszenia zbierane w pętli i sprawdzane raz na zakładkę: 7 × 20 000 cząstek po kilka
+    // `expect` w każdej trwało na CI ponad 5 s (limit testu); warunki bez zmian
     for (const m of ZAKLADKI) {
       const b = zbuduj(m);
       expect(b.wolne).toBe(0);
       let znak = 0;
-      for (let i = 0; i < b.n; i++) {
+      const zle: string[] = [];
+      for (let i = 0; i < b.n && zle.length < 5; i++) {
         const o = i * 4;
         const x = b.tor[o] as number;
         const y = b.tor[o + 1] as number;
-        expect(Number.isFinite(x) && Number.isFinite(y)).toBe(true);
-        expect(b.cechy[o + 1]).toBe(ROLA.tlo);
+        if (!(Number.isFinite(x) && Number.isFinite(y))) zle.push(`${m} #${i}: tor ${x}, ${y}`);
+        if (b.cechy[o + 1] !== ROLA.tlo) zle.push(`${m} #${i}: rola ${b.cechy[o + 1]}`);
         const stoi = b.ruch[o] === 0;
         if (stoi) {
           // znak: kwadrat 400 × 400 wokół (400, 300) z zapasem na poświatę (σ = 0,028 · 200)
           znak++;
-          expect(Math.abs(x - 400)).toBeLessThan(200 + 40);
-          expect(Math.abs(y - 300)).toBeLessThan(200 + 40);
+          if (!(Math.abs(x - 400) < 200 + 40 && Math.abs(y - 300) < 200 + 40))
+            zle.push(`${m} #${i}: znak poza kwadratem (${x}, ${y})`);
         } else {
           // pył: dryf (tor się przesuwa), słabe światło, na ekranie z zapasem 5%
-          expect(x).toBeGreaterThanOrEqual(-40);
-          expect(x).toBeLessThanOrEqual(840);
-          expect(b.kolor[o + 3] as number).toBeLessThan(0.25);
+          const a = b.kolor[o + 3] as number;
+          if (!(x >= -40 && x <= 840 && a < 0.25)) zle.push(`${m} #${i}: pył (${x}, ${a})`);
         }
       }
+      expect(zle).toEqual([]);
       // udział znaku ≈ 0,4 (rozkład dwumianowy, 20 000 prób)
       expect(znak / b.n).toBeGreaterThan(0.37);
       expect(znak / b.n).toBeLessThan(0.43);

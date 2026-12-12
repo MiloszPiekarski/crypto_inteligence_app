@@ -289,6 +289,8 @@ export async function zmienNazwe(_p: StanFormularza, dane: FormData) {
   if (!z) return BEZ_SESJI;
   const nazwa = tekst(dane, "nazwa", 101).trim();
   if (nazwa.length < 1 || nazwa.length > 100) return blad("Nazwa musi mieć od 1 do 100 znaków.");
+  const zaDuzo = limit([[REGULY.kontoUzytkownik, z.s.user.id]]);
+  if (zaDuzo) return zaDuzo;
   try {
     await auth().api.updateUser({ body: { name: nazwa }, headers: z.h });
   } catch (e) {
@@ -332,7 +334,7 @@ export async function zmienHaslo(_p: StanFormularza, dane: FormData) {
   const obecne = tekst(dane, "obecne", HASLO_MAX + 1);
   const h = hasla(dane, z.s.user.email);
   if ("rodzaj" in h) return h;
-  const zaDuzo = limit([[REGULY.hasloUzytkownik, z.s.user.id]]);
+  const zaDuzo = limit([[REGULY.hasloSesja, z.s.session.id]]);
   if (zaDuzo) return zaDuzo;
   try {
     // nowe hasło wylogowuje pozostałe urządzenia (ktoś mógł znać stare)
@@ -355,7 +357,7 @@ export async function ustawHaslo(_p: StanFormularza, dane: FormData) {
   if (!swieza(z.s)) return blad(NIESWIEZA_DODANIE);
   const h = hasla(dane, z.s.user.email);
   if ("rodzaj" in h) return h;
-  const zaDuzo = limit([[REGULY.hasloUzytkownik, z.s.user.id]]);
+  const zaDuzo = limit([[REGULY.hasloSesja, z.s.session.id]]);
   if (zaDuzo) return zaDuzo;
   try {
     await auth().api.setPassword({ body: { newPassword: h.haslo }, headers: z.h });
@@ -371,6 +373,8 @@ export async function wylogujSesje(_p: StanFormularza, dane: FormData) {
   if (!z) return BEZ_SESJI;
   const id = tekst(dane, "sesja", 200);
   if (id === z.s.session.id) return blad("Bieżącą sesję kończy przycisk „Wyloguj”.");
+  const zaDuzo = limit([[REGULY.obronaSesja, z.s.session.id]]);
+  if (zaDuzo) return zaDuzo;
   try {
     // przeglądarka zna tylko identyfikator sesji; token (sekret ciasteczka) zostaje na serwerze
     const ctx = await auth().$context;
@@ -388,6 +392,8 @@ export async function wylogujSesje(_p: StanFormularza, dane: FormData) {
 export async function wylogujInne(_p: StanFormularza, _dane: FormData) {
   const z = await sesja();
   if (!z) return BEZ_SESJI;
+  const zaDuzo = limit([[REGULY.obronaSesja, z.s.session.id]]);
+  if (zaDuzo) return zaDuzo;
   try {
     await auth().api.revokeOtherSessions({ headers: z.h });
   } catch (e) {
@@ -402,6 +408,8 @@ export async function polaczGoogle(_p: StanFormularza, _dane: FormData) {
   const z = await sesja();
   if (!z) return BEZ_SESJI;
   if (!swieza(z.s)) return blad(NIESWIEZA_DODANIE);
+  const zaDuzo = limit([[REGULY.kontoUzytkownik, z.s.user.id]]);
+  if (zaDuzo) return zaDuzo;
   let adres: string | undefined;
   try {
     // drugie konto Google nie jest dodawane (recenzja R2: ukryty dodatkowy sposób logowania)
@@ -429,6 +437,8 @@ export async function odlaczGoogle(_p: StanFormularza, dane: FormData) {
   const z = await sesja();
   if (!z) return BEZ_SESJI;
   const id = tekst(dane, "konto", 200);
+  const zaDuzo = limit([[REGULY.obronaSesja, z.s.session.id]]);
+  if (zaDuzo) return zaDuzo;
   try {
     const konta = await auth().api.listUserAccounts({ headers: z.h });
     // tylko konto Google tego użytkownika, wskazane na liście (lista z sesji, nie z formularza)

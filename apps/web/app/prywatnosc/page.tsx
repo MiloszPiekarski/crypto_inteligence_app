@@ -11,7 +11,7 @@ import { strefaZadania } from "@/lib/strefa-serwer";
 // ADR-0004 „Zmiany” (konta, limity, usunięcie), ADR-0009 pkt 10 (LLM), runbooki kopii.
 export const metadata: Metadata = { title: "Polityka prywatności" };
 
-const AKTUALIZACJA = "9 grudnia 2026";
+const AKTUALIZACJA = "12 grudnia 2026";
 
 export default async function Prywatnosc() {
   const czasDanych = await czasDanychSceny(await strefaZadania());
@@ -202,10 +202,19 @@ export default async function Prywatnosc() {
         aria-labelledby="pr-przegladarka"
       >
         <h2 id="pr-przegladarka">Ciasteczka i pamięć przeglądarki</h2>
-        <ul className="lista">
+        <ul className="lista" data-testid="lista-ciasteczek">
           <li>
-            Ciasteczko sesji (tylko po zalogowaniu): niezbędne do zalogowania, niedostępne dla
-            skryptów strony.
+            Ciasteczko sesji <code>better-auth.session_token</code> (tylko po zalogowaniu):
+            niezbędne do zalogowania, niedostępne dla skryptów strony.
+          </li>
+          <li>
+            Ciasteczko <code>better-auth.state</code> (tylko w czasie logowania kontem Google albo
+            łączenia konta z Google, najwyżej 5 minut): losowa wartość, która chroni powrót od
+            Google przed podszyciem.
+          </li>
+          <li>
+            Ciasteczko <code>porada</code> (do końca sesji przeglądarki): zapamiętuje zwinięcie
+            baneru z zastrzeżeniem; pełny tekst zastrzeżenia zostaje w stopce.
           </li>
           <li>
             Ciasteczko <code>strefa</code>: strefa czasu przeglądarki, żeby godziny na stronie były
@@ -213,6 +222,10 @@ export default async function Prywatnosc() {
           </li>
           <li>Pamięć przeglądarki: ustawienie przełącznika animacji.</li>
         </ul>
+        <p className="drugorzedny">
+          Na stronie z szyfrowanym połączeniem nazwy ciasteczek logowania mają przedrostek{" "}
+          <code>__Secure-</code>, który przeglądarka sprawdza.
+        </p>
         <p className="drugorzedny">
           Wszystkie są niezbędne do działania strony; GoatCash nie używa ciasteczek reklamowych ani
           analitycznych.

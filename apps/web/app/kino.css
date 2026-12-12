@@ -179,37 +179,16 @@ body:has(> main .kino) > main.ramka.widok {
   z-index: 0;
   visibility: hidden;
 }
-/* Koza z logo na szczycie grani (decyzja właściciela 10.12.2026): dół znaku na szczycie,
-   rozmiar `--koza` (wysokość znaku) liczy scena; złota poświata konturu i połysk, którego
-   położenie (`--koza-blysk`) przesuwa scena w rytm czasu sceny (stoi przy ograniczonym ruchu) */
+/* Koza z cząstek na szczycie grani (fala 3, 11.12.2026; lib/kino/koza3d.ts, rysuje scena):
+   płótno o wysokości 1,35 × `--koza`, kopyta (42% szerokości, 90% wysokości płótna) na
+   szczycie; ruch to rysunek kolejnych klatek czasu sceny (stoi przy ograniczonym ruchu) */
 .kino-koza {
   position: absolute;
   left: var(--stacja-x, 50%);
-  top: calc(var(--stacja-y, 33vh) - 4px);
-  width: calc(var(--koza, 80px) * 512 / 263);
-  aspect-ratio: 512 / 341;
-  transform: translate(-49.02%, -86.8%);
-}
-.kino-koza img {
-  display: block;
-  width: 100%;
-  height: auto;
-  filter: drop-shadow(0 0 3px rgba(255, 214, 120, 0.75))
-    drop-shadow(0 0 14px rgba(214, 160, 60, 0.45));
-}
-.kino-koza__blysk {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    105deg,
-    rgba(255, 244, 214, 0) 42%,
-    rgba(255, 244, 214, 0.7) 50%,
-    rgba(255, 244, 214, 0) 58%
-  );
-  background-size: 260% 100%;
-  background-position: var(--koza-blysk, 130%) 0;
-  mask: url("/logo.png") center / 100% 100% no-repeat;
-  mix-blend-mode: screen;
+  top: calc(var(--stacja-y, 33vh) - 2px);
+  width: calc(var(--koza, 80px) * 2.1);
+  height: calc(var(--koza, 80px) * 1.35);
+  transform: translate(-42%, -90%);
 }
 /* Etykiety strumieni danych na Panoramie (pozycje jak w uklad.ts: strumienie) */
 .kino-etykiety {
