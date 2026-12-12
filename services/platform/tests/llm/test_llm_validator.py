@@ -594,3 +594,66 @@ def test_validator_values_are_immutable(obj: object) -> None:
     name = dataclasses.fields(obj)[0].name  # pyright: ignore[reportArgumentType]
     with pytest.raises(dataclasses.FrozenInstanceError):
         setattr(obj, name, None)
+
+
+def _verdict_facts(
+    verdicts: tuple[str, ...] = (),
+    by_asset: tuple[tuple[str, str], ...] = (),
+    *,
+    general: bool = False,
+) -> Facts:
+    return Facts(
+        (),
+        frozenset({"BTC", "ETH", "SOL", "USDT"}),
+        verdicts=frozenset(verdicts),
+        asset_verdicts=frozenset(by_asset),
+        general=general,
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "data", "expected"),
+    [
+        # ETH ma w danych własny „brak przewagi”; werdykt „spadek” bez symbolu go nie luzuje
+        (
+            "ETH ma przewagę wzrostu.",
+            _verdict_facts(
+                ("wzrost", "spadek", "brak przewagi"),
+                (("BTC", "wzrost"), ("ETH", "brak przewagi")),
+            ),
+            ["strona bez przewagi w danych: przewagę wzrostu"],
+        ),
+        # SOL bez własnego werdyktu, a jedyny werdykt z przewagą należy do BTC
+        (
+            "SOL ma przewagę wzrostu.",
+            _verdict_facts(("wzrost", "brak przewagi"), (("BTC", "wzrost"),)),
+            ["strona bez przewagi w danych: przewagę wzrostu"],
+        ),
+        # BTC ma w danych werdykt z przewagą: zdanie o przewadze BTC przechodzi
+        (
+            "BTC ma przewagę wzrostu.",
+            _verdict_facts(("wzrost", "brak przewagi"), (("BTC", "wzrost"),)),
+            [],
+        ),
+        # dane bez żadnego werdyktu: reguła przewagi nie działa
+        ("BTC ma przewagę wzrostu.", _verdict_facts(), []),
+        # stan bieżący tylko w wiedzy ogólnej, także bez słowa „rynek” przy nazwie aktywa
+        ("BTC obecnie rośnie.", _verdict_facts(("brak przewagi",)), []),
+        (
+            "BTC obecnie rośnie.",
+            _verdict_facts(general=True),
+            ["stan bieżący rynku w wiedzy ogólnej: obecnie"],
+        ),
+    ],
+)
+def test_side_rule_applies_per_named_asset(text: str, data: Facts, expected: list[str]) -> None:
+    assert V.direction_problems(text, data) == expected
+
+
+def test_stored_text_names_the_whole_power_and_word_multiplier() -> None:
+    """Komunikat kontroli zapisanego tekstu podaje cały zapis („10⁶”, nie „0⁶”)."""
+    assert V.text_problems("Zmienność wzrosła dwukrotnie, a skala to 10⁶.", {"BTC", "USDT"}) == [
+        "mnożnik: dwukrotnie",
+        "zapis wykładniczy: 10⁶",
+    ]
+    assert V.text_problems("Wolumen był wczoraj niższy.", {"BTC", "USDT"}) == []

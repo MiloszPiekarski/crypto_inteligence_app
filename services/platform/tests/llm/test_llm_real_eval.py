@@ -120,14 +120,16 @@ def _assert_published(roles: dict[str, Any], said: _Said) -> None:
     _assert_published_counts(roles)
     for role, texts in said.texts.items():
         assert [p["texts"] for p in roles[role]["published"]] == texts, role
-    chat_sets = {
+        # dobra atrapa: każdy przypadek ma tekst modelu, więc wpis k to przypadek k
+        assert [p["case"] for p in roles[role]["published"]] == list(range(len(texts))), role
+    chat_sets: dict[str, list[str]] = {
         "chat": [c.question for c in chat_cases()],
         "chat_v2": [c.case.question for c in chat_cases_v2()],
         "chat_kontrolny_v6": [c.case.question for c in chat_cases_control_v6()],
     }
     for role, questions in chat_sets.items():
         for p in roles[role]["published"]:
-            question = questions[p["case"]]  # pytanie przypadku, nie innego
+            question = questions[int(p["case"])]  # pytanie przypadku, nie innego
             assert p["question"] == question, role
             if p["status"] == "declined":  # odmowa: tekst platformy, nie modelu
                 assert p["text"] == declined_text(real_eval.SYMBOLS), (role, question)
@@ -140,6 +142,7 @@ def _assert_published(roles: dict[str, Any], said: _Said) -> None:
                 assert set(kept) < set(_sentences(answer)), (role, question)
     for role, cases in GENERATOR_SETS.items():
         for p in roles[role]["published"]:
+            assert p["sentence"] == list(cases)[p["case"]], role  # zdanie tego przypadku
             assert p == _generator_published(p["case"], cases[p["sentence"]]), role
 
 

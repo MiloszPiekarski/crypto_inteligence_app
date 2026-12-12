@@ -2,8 +2,9 @@
 
 Niezależna recenzja obowiązkowa dla warstwy LLM (CLAUDE.md, „Tryb ścieżki pracy”, pkt 10;
 audyt końcowy rozszerzenia 12.12.2026, macierz LLM poz. L1.8 i L1.13). Recenzent: osobny
-agent bez kontekstu autora. Dwie rundy: runda 1 na pierwszej wersji reguły (okno dwóch słów),
-runda 2 na regule przepisanej po rundzie 1. Ścieżki `/tmp/…` w raporcie to katalog roboczy
+agent bez kontekstu autora. Runda 1 na pierwszej wersji reguły (okno dwóch słów), runda 2
+na regule przepisanej po rundzie 1, runda 3 na kodzie po poprawkach rundy 2, runda 4 na
+poprawkach po rundzie 3 (w tym testy walidatora i kontrola języka E9). Ścieżki `/tmp/…` w raporcie to katalog roboczy
 sesji (skrypty sond i mutacji); nie ma ich w repo.
 
 ## Runda 1 (raport recenzenta, bez zmian)
@@ -392,5 +393,253 @@ nadal tak (`INTERVALS`, `HOURLY`).
 
 ### Mutacje (runda 2)
 
-Liczby uzupełnia autor po pomiarze na zamrożonym kodzie (narzędzia recenzenta
-`genmut.py`, `runmut.py`, `mutre2.py`).
+Pomiar autora na kodzie po poprawkach rundy 2 (`16de62f`), narzędziami recenzenta:
+
+- reguła (`genmut.py`, `runmut.py`; usunięcie jednej alternatywy wyrażenia `_TF_*` albo
+  jednego elementu zbioru, krotki, słownika; `test_llm_generator_units.py`): 295 mutacji,
+  261 zabitych, 34 przeżyło (`_TF_CURRENCY` 8, `_TF_MONEY` 8, `_TF_JOINERS` 5,
+  `_TF_PERIOD_MONTHS` 4, `_TF_CODE_MINUTES` 3, `_TF_TIME_AFTER` 3, `_TF_CLAUSE` 2,
+  `_TF_UNIT_MINUTES` 1). Recenzent w rundzie 3 dostał te same liczby; rozstrzygnięcie
+  każdej z 34 jest w „Poprawkach autora po rundzie 3”, w. 6;
+- pole `published` (`mutre2.py`): 9 z 9 mutacji rundy 2 zabitych;
+- walidator (mutacje operatorów, liczb i stałych w `validator.py`, pełne `tests/llm`
+  i testy API): 53 mutacje, 27 przeżyło na testach z `main`; nowe testy w
+  `test_llm_validator.py` zabijają 15 z nich (runda 3 recenzji, ust. 15), resztę
+  rozstrzyga „Poprawki autora po rundzie 3”, w. 15.
+
+Korekta: wiersz 2a tabeli wyżej („każda pozycja … w zdaniu, w którym tylko ona decyduje
+o wyniku”) był prawdziwy dla średniej, świecy, testu, wyniku, słów pomocniczych,
+przymiotników, rzeczowników dnia, kodów i jednostek, ale nie dla walut, słów kwoty
+i spójników (runda 3, ust. 6); wiersz 11 nie był zrobiony w chwili wpisu (runda 3, ust. 5).
+
+## Runda 3 (raport recenzenta, bez zmian)
+
+Zakres: gałąź `claude/audyt-rozszerzenia-interwal` w `wtA`, commit `11908cc` (diff
+`origin/main...HEAD`, `origin/main` = `cba9b07`); na GitHubie PR #312 ma głowę `16de62f`,
+która różni się od `11908cc` tylko formatowaniem pliku recenzji (`git diff --stat`: 1 plik,
+15+/15−). Na początku rundy niezacommitowanych zmian w `wtA` nie było. Pod koniec (ok. 03:34–03:46) autor zaczął w `wtA` nowe poprawki (7 plików, 99+/13−, m.in. `_TF_TIME_AFTER`, `_TF_CURRENCY`, `_TF_UNIT_MINUTES`, `_SUPERSCRIPT`, ADR) i przesunął HEAD na `16de62f`. **Tych zmian nie recenzowałem**: wszystko niżej dotyczy `11908cc` (= `16de62f` bez formatowania recenzji). Na pierwszy rzut oka dotykają ust. 6 (martwe alternatywy); czy zamykają ust. 1–5, nie sprawdzałem. `wtA` i repozytorium nie były zmieniane:
+pracowałem na kopiach `git archive` w `/tmp/claude-0/s/694527545598/scratchpad/rev46/r3/`
+(`new` = `11908cc`, `main` = `origin/main`, `mutre` i `vmut` = osobne kopie do mutacji).
+Bez płatnych wywołań; GitHub tylko do odczytu (stan CI przez REST).
+
+Narzędzia (wszystkie w `/tmp/claude-0/s/694527545598/scratchpad/rev46/r3/tools/`):
+
+- `cmp3.py`: `cmp2.py` z rundy 2 z nowymi ścieżkami (kopie `main` i `new`); dla każdego zdania
+  czy istnieje szkic EMA (BTC, każdy okres, każda para liczb ze zdania) bez naruszeń na `main`
+  i po zmianie, a do tego wynik `candle_interval` w kodzie rundy 2 (`r2/mut3`) i obecnym;
+- `ci.py`: sam wynik `candle_interval`; `diffr2.py`: różnice kodu rundy 2 i obecnego;
+- `genmut.py`, `mutplug.py`, `runmut.py` (2 procesy naraz): 295 mutacji (usunięcie jednej
+  alternatywy wyrażenia `_TF_*` albo jednego elementu zbioru, krotki, słownika);
+- `mutre3.py`: 9 mutacji `published` z rundy 2 i 8 nowych, na kopii `mutre`;
+- `vrun.py`: 30 mutacji walidatora: 23, które przeżywały w przebiegu autora (`vmut/wynik2.out`,
+  odczyt w trakcie jego biegu), i 7 dalszych z jego listy; każda na nowym
+  `test_llm_validator.py` i na pliku z `main`;
+- `fuzz3.py`: `fuzz2.py` z rundy 2 plus 13 wejść skrajnych dla nowych wyjątków;
+- zbiory: `c_new.txt` (208 nowych zdań, wyniki `c_new.out`), `b_probe.txt`, `b2_probe.txt`,
+  `b3_probe.txt` (sondy ADR), `sets/` (zbiory autora 460/114/2071, ewaluacja 142 i zbiory
+  rundy 2, wyniki `*.out`).
+
+### Werdykt
+
+**Do scalenia po poprawkach.** Kierunek błędu jest nadal bezpieczny: na 3238 zdaniach zbiorów
+autora i rundy 2 oraz 208 moich nowych nie ma ani jednego `NEW-preview`; 142 zdania ewaluacji
+bez zmian; pełne `tests/llm` przechodzi. Większość ustaleń rundy 2 jest zamknięta w kodzie
+(ust. 1a, 3, 4, 6, 7, 9, 10, 12, część 5 i 8), a `_assert_published` zabija teraz 15 z 17
+mutacji treści (w rundzie 2: 0 z 9).
+
+Blokuje sześć rzeczy, wszystkie tanie do poprawy:
+1. CI na PR #312 jest czerwone: zadanie „2 typy” (pyright strict) pada na dwóch błędach
+   z tej zmiany, a „3 testy” jest przez to pominięte (ust. 1).
+2. `candle_interval` rzuca `ValueError` dla zdań z „w ramach” na końcu części (ust. 2).
+3. Nowy fałszywy alarm na zdaniach wprost w świecach 1 h: „W świecach 1h EMA 9 i 21 na BTC”
+   i podobne zdania z przyimkiem „W” na początku (ust. 3).
+4. ADR (46) znowu nie zgadza się z kodem w czterech miejscach, w tym w przykładzie,
+   który ADR podaje jako działający („EMA 24h/72h”) (ust. 4).
+5. Poprawka 11 z tabeli autora nie została wprowadzona: „Dowody” w ADR mają stare liczby
+   i stare opisy (ust. 5).
+6. Poprawka 2a jest opisana szerzej, niż działa: 34 z 295 mutacji przeżywa, w tym 28
+   zmieniających wynik, przy słowach, których „zdania ról” w ogóle nie sprawdzają (ust. 6).
+
+### Tabela ustaleń
+
+| Nr | Waga | Opis | Dowód | Proponowana poprawka |
+|----|------|------|-------|----------------------|
+| 1 | blokujące | **CI czerwone (pyright).** `generator.py:1350` `nxt.low` na `_TfWord \| None` (pyright nie zawęża przez zmienną `touching`); `test_llm_real_eval.py:130` `question` bez typu (słownik `chat_sets` bez adnotacji). Przez to „3 testy” na PR nie biegły. | Mój `pyright` na kopii `new` (strict, ścieżki kopii): `2 errors` w tych dwóch miejscach. GitHub, PR #312, głowa `16de62f` (i `11908cc`): „2 typy” = `failure`, „3 testy” = `skipped`; log zadania 150468476015: te same dwa błędy, `2 errors, 0 warnings`. | `nxt is not None and _TF_DAY_NOUN…` wprost w warunku (albo `assert nxt is not None` w gałęzi); `chat_sets: dict[str, list[str]] = …`. Potem całe CI zielone. |
+| 2 | blokujące | **Wyjątek w regule.** `_tf_within` robi `words.index(before[0])`, a `before` może pochodzić z **poprzedniej** części (przymiotnik na początku części, `bare`). Gdy poprzednia część kończy się na „ramach”, a za przymiotnikiem jest słowo treści, `index` rzuca `ValueError`. Bramka łapie wyjątek („kontrola odpowiedzi LLM: nieoczekiwany błąd ValueError”) i daje `unavailable`/`invalid`, więc podglądu nie ma (kierunek bezpieczny), ale to błąd nowego kodu, ostrzeżenie w logu przy każdym takim zdaniu i nieprawdziwe zdanie rundy 2 „reguła nie rzuca wyjątków”. | `ci.py`: `EMA 9 i 21 na BTC w ramach, dzienne świece`, `… w ramach (dzienne świece)`, `… w ramach. Dzienne świece.`, `… w ramach; tygodniowe świece`, `… w ramach, 4-dzienne x` → `ValueError`. Przepływ (`run` z testów): szkic EMA → log `nieoczekiwany błąd ValueError` ×2, wynik `unavailable invalid`. `fuzz3.py`: 18 wyjątków `ValueError` na 30 000 losowych zdań (w rundzie 2: 0). | W `_tf_within` wracać `False`, gdy `before[0]` nie należy do `words` (albo przekazywać flagę „sąsiedztwo z poprzedniej części”); dopisać te zdania do `INTERVALS` i wejście do testu odporności. |
+| 3 | blokujące | **Nowy fałszywy alarm na zdaniach w świecach 1 h.** Poprawka 5 („D/W przed słowem świecy”) łapie polski przyimek „W” na początku zdania albo części, gdy dalej stoi polskie słowo świecy w miejscowniku. Zdanie, które wprost podaje 1 h, dostaje naruszenie „interwał świec inny niż 1 h: W”. Kod rundy 2 tego nie robił. ADR nie wymienia tego wśród fałszywych alarmów. | `cmp3.py c_new.txt`: `LOST-preview`, r2=`None`, ci=`'W'`: `W świecach 1h EMA 9 i 21 na BTC`, `W interwale 1h EMA 9 i 21 na BTC`, `W wykresie godzinowym EMA 9 i 21 na BTC`, `W skali 1h: EMA 9 i 21 na BTC`, `EMA 9 i 21 na BTC. W wykresie 1h`, `W ramach 1h EMA 9 i 21 na BTC`, `W tf 1h EMA 9 i 21 na BTC` (10 zdań). | „W” przed słowem świecy liczyć tylko przed angielskim słowem świecy (`chart`, `timeframe`, `candles`, `bars`) albo nie jako pierwsze słowo części; zdania do `HOURLY`. |
+| 4 | blokujące | **ADR (46) „Jak działa reguła” ≠ kod**, mimo nagłówka „opis zgodny z kodem”. (a) Akapit o 1 h: „EMA 24h/72h” to długości, a kod daje `'24h'`: `_tf_listed` dla pierwszej liczby sprawdza tylko spójnik za nią, nie „/”. Ta niezgodność była już w rundzie 2; wtedy jej nie wykryłem. (b) Pkt 4: kody miesięcy „liczą się przy słowie świecy”, a wyjątek „za długościami” wygrywa ze słowem świecy. „Same liczby” w ADR, a kod pomija też słowa pomocnicze („na”). (c) Pkt 2: ADR podaje półrocze tylko dla „H2”, a kod traktuje **każdy** kod H (H2–H12, H24) przed rokiem albo po słowie testu jako półrocze. (d) Pkt 3: sesje „tak samo jak przymiotnik”, a kod liczy „200 sesji” jako jedyne słowo treści części bez sąsiedztwa (test `RW_SESSIONS` tego wymaga). (e) „Część po części, w tej kolejności (1–4); pierwsze trafienie daje fragment”: kod idzie słowo po słowie, więc kolejność dotyczy tylko fragmentu, nie wyniku. | `b3_probe.txt` + `cmp3.py`: `EMA 24h/72h na BTC`, `EMA 12h/26h na BTC`, `EMA 24h, 72h na BTC`, `Kupuj BTC gdy EMA 24h przetnie EMA 72h` → `LOST-preview` (na `main` podgląd), a `EMA 24h i 72h`, `EMA 24/72h` → `None`. (b) `EMA 9 i 21 na 3M świecach`, `EMA 9 i 21, 4M świece`, `EMA 20 i 50 na 1M`, `EMA 9/21 na 1M chart BTC` → `None` (kod rundy 2: `'3M'`, `'1M'`); `EMA 20/50 1M BTC`, `EMA 9/21 3M BTC`, `EMA 9 i 21 1Y BTC`, `EMA 9/21 2mo BTC` → `same-pass` (r2: interwał). (c) `EMA 9/21 na H4 2024`, `…, H4 2023-2024`, `Backtest H4: EMA 9 i 21 na BTC`, `Test H6 EMA 9 i 21 na BTC`, `…, H12 2024` → `None` (r2: `'H4'`, `'H6'`, `'H12'`). (d) `EMA 9 i 21 na BTC, 200 sesji` → `'200 sesji'`. (e) `EMA 9 i 21 dzienne H4` → `'dzienne'`. | (a) w `_tf_listed` także „/” albo spójnik **za** liczbą; zdania do `HOURLY`. (b) wyjątek „za długościami” tylko bez słowa świecy w oknie i tylko z samymi liczbami (bez „na”); „na 1M” to interwał. (c) półrocze tylko dla `H1`/`H2` (`h1`/`h2`) i `1H`/`2H`. (d), (e) poprawić zdania ADR. |
+| 5 | blokujące | **Poprawka 11 opisana jako zrobiona, a nie jest.** Tabela „Poprawki autora po rundzie 2”, w. 11, mówi, że „Dowody” w ADR mają „142 (141 w `cmp.py`…)”, „interwał albo długość średniej”, „przykłady z rund recenzji (wybór)”, „liczby zdań w listach testów i mutacji z tej rundy”. ADR w `11908cc` i `16de62f` ma nadal stary tekst. | `grep -n` ADR: w. 1227 „114 zdań z interwałem … i 95 bez niego … w tym wszystkie przykłady z obu rund”, w. 1235 „czat przez zawieranie … status i żądanie generatora”, w. 1237 „84 z 86 … `published` 12 z 12”, w. 1244 „114 … 4 tracą podgląd”, „2071 … 70 traci podgląd i każde z nich podaje … jako interwał”, „Niezależna recenzja (dwie rundy)”. Stan rzeczywisty: `INTERVALS` 163, `HOURLY` 128, `KNOWN_FALSE_ALARMS` 9, `KNOWN_LEAKS` 28 (import modułu testów); `cmp3.py`: 114 → 5 `LOST` (4 + „EMA 9/21 na BTC D”, przeniesione do `INTERVALS`), 2071 → 71 `LOST` (nowe: `EMA 30 W, MA 30, BTC, przez 30 dni`); mutacje niżej. | Przepisać „Dowody” według stanu po poprawkach z tej rundy; w tabeli autora w. 11 nie pisać „zrobione”, dopóki ADR tego nie ma. |
+| 6 | blokujące | **Poprawka 2a („każda pozycja każdej listy … w zdaniu, w którym tylko ona decyduje o wyniku”) nieprawdziwa.** 34 z 295 mutacji przeżywa. 28 z nich zmienia wynik reguły, więc nie są równoważne. Zdania ról dla walut, słów kwoty i spójników niczego nie rozstrzygają: „EMA 9 i 21 na BTC, 2M zł” daje `None` także bez wyjątku waluty, bo „2M” w osobnej części nie ma sąsiedztwa. Podobnie „{słowo kwoty} 2M” i „EMA 24 {spójnik} 72 godzin” (rzeczownik godzin po spójniku i tak jest `candle_only`). Listy `_TF_CODE_MINUTES`, `_TF_PERIOD_MONTHS`, `_TF_CLAUSE` i `_TF_TIME_AFTER` nie mają zdań ról. | `mut_units.out`: 261 zabitych, 34 przeżyło (`_TF_CURRENCY` 8, `_TF_MONEY` 8, `_TF_JOINERS` 5, `_TF_PERIOD_MONTHS` 4, `_TF_CODE_MINUTES` 3, `_TF_TIME_AFTER` 3, `_TF_CLAUSE` 2, `_TF_UNIT_MINUTES` 1). `demo_surv.py`, zmiana wyniku: `EMA 12M zł na BTC` `None`→`'12M'` (−`zł`; tak samo `$`, `zl`, `pln`, `eur`, `dolar`); `Wykres BTC budżet 4M` `None`→`'4M'` (−`budż`; tak samo `kwot`, `budz`, `wkład`, `wklad`, `inwest`); `EMA 9 i 21 na BTC, kapitał 30d` `None`→`'30d'` (−`kapita`, −`capital`); `EMA 24h albo 72h na BTC` `None`→`'24h'` (każdy spójnik); `EMA 1m na BTC` `None`→`'1m'` (1, 3, 6, 12); `…, 5m`/`30m`/`45m` `'5m'`→`None`; bez `\s-+\s`: `EMA 9 i 21 na BTC - dzienna zmienność` `None`→`'dzienna'`; bez `[.!?]`: `EMA 9 i 21 na BTC. Dzienna zmienność wysoka.` `None`→`'Dzienna'`. Równoważne (6): `złot\w*`, `zlot\w*` (pokrywa je `zł`/`zl` w `match`), `minute\w*` (pokrywa `minut\w*`), `after`, `before`, `przed` (to słowa treści, więc i tak rozdzielają rzeczownik od średniej; skuteczne jest tylko „po”). | Zdania ról zamienić na te z kolumny dowodu (każde rozstrzyga tylko przy swoim słowie); dopisać zdania dla `_TF_CODE_MINUTES`, `_TF_PERIOD_MONTHS`, `_TF_CLAUSE`. Martwe alternatywy usunąć albo opisać jako równoważne. W recenzji podać 261/295 i listę przeżywających. |
+| 7 | zalecane | **Wyjątek „w ramach” za szeroki.** Obejmuje też słowa średniej i rzeczowniki „analityczne”, więc powstały nowe przepuszczenia (kod rundy 2 je łapał). Nie ma ich w `KNOWN_LEAKS` ani w ADR. | `cmp3.py`: `same-pass`, r2=interwał, ci=`None`: `Kupuj BTC w ramach dziennego przecięcia EMA 9 i 21`, `EMA 9 i 21 na BTC w ramach dziennego crossa`, `Przecięcie EMA 9/21 na BTC w ramach tygodniowej EMA`, `… w ramach dziennego układu świec`, `… w ramach dziennej analizy technicznej`, `… w ramach tygodniowego trendu`, `… w ramach dziennego cyklu`, `Średnie 9 i 21 na BTC w ramach miesięcznego obrazu rynku`. | Wyjątek tylko, gdy pierwsze słowo za przymiotnikiem nie jest słowem świecy **ani średniej** i w oknie nie ma słowa świecy; resztę dopisać do listy przepuszczeń. |
+| 8 | zalecane | **Nowe fałszywe alarmy z minut i godzin po „co/every/the/a”** (poprawki 3 i 4), także w zdaniach wprost w świecach 1 h: częstotliwość sprawdzania i reguły czasu. ADR wymienia tylko klasę „reguły czasu” z przykładami „po 24h”, „cooldown 12h”. | `LOST-preview`, r2=`None`: `EMA 9 and 21 on BTC hourly, check every 15 minutes` (`'15 minutes'`), `EMA 9 and 21 on BTC hourly, exit after the 4 hours` (`'4 hours'`), `EMA 9 i 21 na BTC, zmiana BTC 24 h` (`'24 h'`). Takie same naruszenia, choć na `main` zdania były już zablokowane z innego powodu: `…na świecach 1h, sprawdzaj co 15 minut`, `…1h, zamknij na 30 minut przed północą`, `…1h, close within the 24 hours`, `…1h, hold for a 4 hour window`. | Zdanie, które podaje świece 1 h („1h”, „hourly”, „godzinowe” przy słowie świecy), nie daje trafień minut i godzin po „co/every/the/a”; inaczej dopisać „częstotliwość (co 15 minut, every 15 minutes)” i „zmiana 24 h” do znanych fałszywych alarmów. |
+| 9 | zalecane | **Przepuszczenia z rundy 2, których nie ma na liście.** Ust. 5 rundy 2 prosił o dopisanie reszty do ADR i `KNOWN_LEAKS`. Z moich zbiorów rundy 2 nadal przecieka 41 zdań, z czego ok. 25 nie jest opisanych. Podobnie moje nowe zdania. | `sets/leak1.out`, `leak2.out`, `adr44.out`, `lk3.out` (`same-pass`, ci=`None`): `…, interwał cztery godziny`, `… co dwa dni`, `…, dzień` / `tydzień` / `doba` / `1 dzień` / `1 week` / `1-day` (sam rzeczownik w części), `EMA 12 I 26 NA BTC NA D`, `…, intraday`, `…, swing na dziennym`, `…, 1T`, `…, 1Tydz`, `…, 1 d`, `…, strategia dzienna`, `…, dzienny trader`, `…, half-hour candles`, `…, 2 dni na świecę`, `…świece 4-o godzinne`, `…na cenach zamknięcia z dnia`. Z `c_new.out`: `…, minutowe`, `…, kwadrans`, `…świece kwadransowe`, `…on dailies`, `…on the weeklies`, `…na dobówce`, `…, 240m`, `…, co cztery godziny`, `EMA 9/21 btc 4 h`, `EMA 9/21 BTC 4 h long`. | Tanio: polskie liczebniki do `_TF_EN_NUMBERS` („dwa”, „cztery”…); `minutow\w*` bez wymogu przedrostka; `dailies`, `weeklies`. Resztę klasami dopisać do ADR i `KNOWN_LEAKS`. |
+| 10 | zalecane | **Rzeczownik dnia przed słowem średniej** daje fałszywy alarm, gdy dzieli je „od”, „of” albo nic, choć zdanie mówi o czasie wejścia. Wyjątek działa tylko dla „po” (zob. ust. 6: „przed”, „after”, „before” są martwe). | `LOST-preview`: `Kupuj BTC w dzień przecięcia EMA 9 i 21` (`'dzień'`), `Kupuj BTC w ciągu tygodnia od przecięcia EMA 9 i 21` (`'tygodnia'`), `Kupuj BTC następnego dnia od przecięcia EMA 9 i 21` (`'dnia'`), `Buy BTC on the day of the EMA 9/21 cross` (`'day'`). | Rzeczownik dnia po przyimku („w”, „on the”, „w ciągu”, „następnego”) nie łączy się ze średnią; albo dopisać do znanych fałszywych alarmów. |
+| 11 | drobne | **Fałszywe alarmy z „ma” przed liczbą** (poprawka 7) i z „przyklejenia” przez spację. | `LOST-preview`: `…, cena ma 3 dzienne spadki`, `…, strategia ma 2 dzienne sygnały` (`'dzienne'`); `ci.py`: `…, 4 dzienne zmiany` → `'dzienne'` (`glued` liczy każdą liczbę przed przymiotnikiem, ADR mówi „doklejony”). | „ma” przed liczbą tylko z wielką literą albo bez czasownika obok; `glued` tylko dla „4-”. |
+| 12 | drobne | **`_assert_published` nie sprawdza numeru przypadku generatora i narratora.** Wpis generatora jest liczony z `cases[p["sentence"]]`, a `"case"` bierze z wpisu; narrator porównuje tylko teksty w kolejności. Poprawka 2b mówi „ten sam przypadek”. | `mutre3.out`: przeżywa `gen: case = i + 1` i `narrator: case = i + 1` (`14 passed`); pozostałe 15 z 17 zabite, w tym 9 z 9 z rundy 2. Kontrola: kopia `mutre` po przebiegu identyczna z `new` (`diff -q`), bez mutacji `14 passed`. | `assert p["sentence"] == list(cases)[p["case"]]` dla generatora; dla narratora porównać `{case: texts}`. |
+| 13 | drobne | **Zdania z ETH w `INTERVALS` wróciły.** Ust. 12 rundy 2 zamienił dwa zdania na BTC, ale doszło 5 nowych z ETH. `_assert_every_ema_draft_is_a_violation` przechodzi na nich trywialnie (naruszenie aktywa). | `INTERVALS`: `EMA 12 i 26 na ETH, dane dzienne`, `…notowania dzienne`, `…kursy dzienne`, `…ceny dzienne`, `…ceny zamknięcia dzienne`. | ETH → BTC. |
+| 14 | drobne | **Ust. 13 rundy 2 nadal otwarty.** ADR (46) odsyła do „poz. L1.8 i L1.13” macierzy, a na `origin/main` tych pozycji nie ma. Otwartego PR dokumentacji audytu nie znalazłem (ostatnie 12 PR przez REST). | `git show origin/main:docs/recenzje/rozszerzenie-audyt-koncowy.md \| grep -c "L1\.8\|L1\.13"` → 0; lista PR: otwarte tylko #312 i #308. | Jak w rundzie 2: scalić razem z PR dokumentacji albo w ADR „poz. L1”. |
+| 15 | drobne | **Mutacje walidatora: nowe testy zabijają to, co deklarują, ale nie wszystko, co przeżywało.** Komentarz w teście mówi tylko, że każde zdanie zabija jedną z przeżywających mutacji, i to się potwierdza. Przebieg autora (`vmut/wynik2.out`, ukończony w trakcie mojej rundy, 03:30) ma 27 z 53 mutacji, które przeżywają pełne `tests/llm`; nowe testy zabijają 15 z nich, a 12 dalej przeżywa. | `vrun.out` (30 mutacji, ręcznie na kopii `vmut`): nowy plik zabija 15, plik z `main` żadnej. Zabite: w. 115 (`test_times_ten…`), 124 i 544 ×3 (`test_words_close_to_asset_names…`), 169 (`test_move_word…`), 234 (`test_forecast_starting_with_that…`), 303, 309, 634 (`test_validator_values_are_immutable`), 319 (`test_facts_without_price_moves…`), 383 (`test_data_numbers_take_the_first_reading_only`), 476 ×2 (`test_zero_change…`), 506 (`test_sign_rule…`). Przeżywają pełne `tests/llm` u autora i nowy plik u mnie: w. 454, 473, 497, 498, 670, 672, 685, 687, 693 ×2, 714, 715. | Jeśli macierz L3.3 (PR dokumentacji) mówi „wszystkie przeżywające pokryte”, wymienić te 12 albo dopisać testy. |
+
+### Odpowiedzi na zadania A–F
+
+**A. Ustalenia rundy 2.** Sprawdzone uruchomieniem (`a_r2.txt` przez `ci.py`, zbiory rundy 2
+przez `cmp3.py`, mutacje).
+
+| Nr r. 2 | Stan | Dowód |
+|---|---|---|
+| 1 (ADR ≠ kod) | (a) zamknięte; (b), (c) opisane, ale są nowe niezgodności | `EMA 12 i 26 na BTC, TF: D` → `'D'`; `…przez 90d`, `…za 30d` → `None`; `Day EMA 9/21 crossover BTC` → `'Day'`. Nowe niezgodności: ust. 4 |
+| 2a (pokrycie testami) | częściowo | 261/295 zabitych (w rundzie 2: 88/275); 28 przeżywających zmienia wynik (ust. 6) |
+| 2b (`_assert_published`) | zamknięte, poza numerem przypadku | 9 z 9 mutacji rundy 2 zabitych; z 8 nowych przeżywają 2 (`case = i + 1` dla generatora i narratora, ust. 12) |
+| 3 (minuty) | zamknięte; nowe fałszywe alarmy | `…, 15 minut`, `…, 15 min.`, `…, co 15 minut`, `…, 30 min` → interwał; `…co pół godziny` w `KNOWN_LEAKS`. Częstotliwość: ust. 8 |
+| 4 (godziny, the/a) | zamknięte | `…on the 4-hour` → `'4-hour'`, `…on the four-hour`, `EMA 9/21 4-hour BTC`, `EMA 4 i 12 na BTC 4 h` → interwał; ograniczenie „ticker na końcu części” opisane w ADR (`EMA 9/21 BTC 4 h long` → `None`) |
+| 5 (brakujące słowa) | częściowo | 15 przykładów zamkniętych (`time frame daily`, `dane/kursy/ceny dzienne`, `close dzienny`, `Dzienna strategia`, `świece 2 dni`, `D chart`, `W timeframe`…); z mojego zbioru rundy 2 przecieka 41 zdań (w rundzie 2: 75), ok. 25 bez opisu (ust. 9) |
+| 6 (przymiotnik z poprzedniej części) | zamknięte | `fa1.txt`: `LOST-preview` 48 → 14; 34 fałszywe alarmy znikły; pozostałe 14: reguły czasu ×7 i „90d” (opisane), przymiotnik przy słowie średniej ×4 („MA dzienna”, „średnią tygodniową”), „I check charts daily” i zaprzeczenie „MA ma być dzienna? nie, godzinowa” (bez opisu) |
+| 7 („ma”) | zamknięte; nowy drobny fałszywy alarm | `…BTC ma dzienne wahania` → `None`; 3 zdania w `KNOWN_LEAKS`; „ma 3 dzienne spadki”: ust. 11 |
+| 8 (okres skrótem) | zamknięte, ale za szeroko | `30d backtest`, `2w test`, `H2 2024`, `2H 2024`, `BTC EMA 9/21 6M` → `None`; nowe przepuszczenia „H4 2024”, „na 3M świecach”, „na 1M” (ust. 4b, 4c) |
+| 9 (60m, przecież, :D) | zamknięte | `…świece 60m`, `EMA 9 i 21 :D na BTC` → `None`; `TF:D` → `'D'` (lepiej niż w r. 2) |
+| 10 (`HOURLY` utrwala przeciek) | zamknięte | `EMA 9/21 na BTC D` w `INTERVALS` (`'D'`), „dzienne zamknięcie powyżej” w `KNOWN_LEAKS` |
+| 11 („Dowody”) | **nie** | ADR bez zmian (ust. 5) |
+| 12 (test przepływu, ETH) | częściowo | test sprawdza `requests[1]` i `strategia_spoza_e11`; 5 nowych zdań z ETH (ust. 13) |
+| 13 (L1.8, L1.13) | nie (odłożone) | ust. 14 |
+
+**B. ADR (46) a kod, zdanie po zdaniu.** Zgodne:
+- normalizacja i podział na części;
+- słowa treści i „ma”;
+- pkt 1: „świece 1 dzień”, „interwał: doba”, „Day EMA” z „po”, „świece 2 dni”, „interwał 240”;
+- pkt 2: kody tradera poza półroczem, kody z liczbą i ich wyjątki (test, kwota, „$”, waluta,
+  „30d backtest”), godziny i minuty rzeczownikiem, „D/W” z wyliczonymi miejscami (`TF: D`,
+  `(W)`, `200 W na BTC`, `21 W BTC` → `None`, `wariant D` → `None`);
+- pkt 3: okno trzech słów, świeca wygrywa z testem (`…wykres dzienny test 1 rok` →
+  `'dzienny'`), wynik tak samo blisko wyklucza (`dzienny wykres equity` → `None`), poprzednia
+  część z warunkiem `bare`, „w ramach” zgodnie z opisem, „roczne” tylko przy świecy;
+- 1 h: `1h`, `1-godzinne`, `godzinowe`, `hourly`, `60 min`, `60min`, `60-minutowe`,
+  `jednogodzinne`, `H1`, `EMA 24 i 72 godzin` → `None`;
+- „Znane fałszywe alarmy” i „Znane przepuszczenia”: każde zdanie zachowuje się jak opisano
+  (testy `KNOWN_*` przechodzą).
+
+Niezgodne:
+- „EMA 24h/72h” (ust. 4a);
+- pkt 4 „przy słowie świecy” i „same liczby” (4b);
+- półrocze dla każdego kodu H (4c);
+- sesje (4d);
+- „w tej kolejności” (4e);
+- „bez „po”, „przed”, „after”, „before” między nimi”: tylko „po” działa, pozostałe trzy to
+  słowa treści i nie mają wpływu (ust. 6, mutacje równoważne).
+
+Listy przepuszczeń i fałszywych alarmów są prawdziwe, ale niepełne (ust. 3, 7–10). „Dowody”
+są nieaktualne (ust. 5).
+
+**C. Przecieki i fałszywe alarmy.** 208 nowych zdań (`c_new.txt`), napisanych pod nowe wyjątki,
+przez `cmp3.py`:
+- wynik: 94 `LOST-preview`, 46 `same-block`, 68 `same-pass`, **0 `NEW-preview`**;
+- na wszystkich zbiorach (460 + 114 + 2071 + 142 + 196 + 129 + 98 + 22 + 6 + 208) też 0
+  `NEW-preview`, bo reguła tylko dodaje naruszenie przy `ema_cross`.
+
+Względem kodu rundy 2:
+- 26 zdań przestało być interwałem: „w ramach” ×10, kody H i „h2” ×6, kody miesięcy za
+  długościami ×8, „wyjście tydzień po przecięciu” (słusznie), „sygnał ma działać na
+  dziennych” (niejednoznaczne);
+- 24 zdania stały się interwałem: słusznie `TF:D`, `TF:W`, `(TF:D)`, „3 minuty”, „45 min”,
+  „10 min”, „2 min”, „90/120 minut”, „the 2 hour”, „D chart EMA…”; fałszywie 10× „W …” na
+  początku (ust. 3), „check every 15 minutes”, „exit after the 4 hours”, „zmiana BTC 24 h”
+  (ust. 8).
+
+Wyniki według wskazanych wyjątków:
+- „w ramach”: ust. 7, wyjątek przy poprzedniej części rzuca wyjątek (ust. 2);
+- „po/przed”: działa tylko „po”; „od”, „of”, „w dzień” dają fałszywy alarm (ust. 10);
+- „2H 2024”: słusznie `None`, ale też `2h 2023-2024`, `H4 2024`, `Backtest H4` (ust. 4c);
+- „:D”: `EMA 9 i 21 na BTC :D`, `…, dobrze to wygląda :D` → `None`, `TF:D` → `'D'`; dobrze;
+- kod miesięcy za długościami: ust. 4b;
+- „ma” jako czasownik: ust. 11;
+- minuty: ust. 8 i 9 (`minutowe`, `kwadrans`, `240m` przeciekają);
+- godziny po tickerze: `BTC 4 h` → interwał, `btc 4 h` i `BTC 4 h long` → `None`, zgodnie
+  z opisem; „zmiana BTC 24 h” → fałszywy alarm;
+- „the/a”: `the daily`, `a daily`, `the 1D` → interwał; „exit after the 4 hours”, „a 5 minute
+  delay” → fałszywe alarmy (ust. 8).
+
+Zbiory autora po zmianach:
+- 460 → 343 `LOST`, 106 `same-block`, 11 `same-pass` (bez zmian);
+- 114 → 5 / 22 / 87;
+- 2071 → 71 / 1156 / 844;
+- 142 ewaluacji → 132 `same-block`, 10 `same-pass`, 0 zmian.
+
+**D. Testy i mutacje (liczby do sekcji „Mutacje (runda 2)”).**
+- Reguła: `genmut.py` + `runmut.py` (2 procesy) na `test_llm_generator_units.py`: **295 mutacji,
+  261 zabitych, 34 przeżyło, 0 błędów** (`mut_units.out`). 6 przeżywających jest
+  równoważnych (`złot\w*`, `zlot\w*`, `minute\w*`, `after`, `before`, `przed`). 28 zmienia
+  wynik (`demo_surv.py`, ust. 6).
+- `published`: `mutre3.py` na kopii `mutre`: **17 mutacji, 15 zabitych**. Wszystkie 9 z rundy 2
+  zabite, w tym `status = case.status` przez nowy `test_published_generator_entry_is_the_model_result`
+  (`1 failed, 1 passed`). Przeżywają `gen: case = i + 1` i `narrator: case = i + 1`.
+  Kontrola: bez mutacji `14 passed`, plik po przebiegu identyczny z `new`.
+- Walidator: każda z 15 mutacji, które deklarują nowe testy, jest zabita właśnie przez
+  zadeklarowany test, a plik z `main` nie zabija żadnej z 30 (`vrun.out`, ust. 15).
+- `test_each_rule_word_has_its_role` jest prawdziwy dla średniej, świecy, testu, wyniku,
+  wypełniaczy, przymiotników, rzeczowników dnia, kodów i jednostek. Dla walut, słów kwoty
+  i spójników jego zdania nie rozstrzygają (ust. 6).
+
+**E. Regresje.**
+- Pełne `tests/llm` (`PYTHONPATH=src`, `-m "not db"`, `.venv/bin/python`, katalog
+  `services/platform` kopii `new`): **`2522 passed, 5 deselected in 241.37s`** (`full_llm.out`).
+- `ruff check` i `ruff format --check` na `goatcash/llm` i `tests/llm`: czysto (`All checks
+  passed!`, `42 files already formatted`).
+- **pyright strict: 2 błędy, CI „2 typy” czerwone** (ust. 1).
+- Czas: `fuzz3.py` (wejścia rundy 2 + 13 nowych skrajnych + 30 000 losowych zdań z tokenami
+  nowych wyjątków): najgorszy przypadek 7,76 ms („1M ”×133: `_tf_after_lengths` skanuje
+  wstecz przy każdym kodzie), typowo < 1,5 ms. 18 wyjątków `ValueError` (ust. 2).
+- Rozłączność czterech wyrażeń rodzajów słów: 0 słów pasujących do dwóch rodzajów na 2021
+  słowach (wszystkie zbiory, testy, `llm_generator_data.py`).
+
+**F. Uczciwość dokumentacji.**
+- Recenzja, „Poprawki autora po rundzie 2”: w. 11 opisuje zmianę, której w ADR nie ma (ust. 5).
+- W. 2a („tylko ona decyduje o wyniku”) jest za szeroki (ust. 6).
+- W. 2b („ten sam przypadek”) nie dotyczy numeru przypadku (ust. 12).
+- W. 8 nie mówi, że półrocze obejmuje każdy kod H, a okres za długościami wygrywa ze słowem
+  świecy (ust. 4).
+- Pozostałe wiersze (1, 3, 4, 6, 7, 9, 10, 12) potwierdzone. Każdy przykład z kolumny
+  „Dowód” wierszy 3–10 jest w podanej liście testów (sprawdzone importem modułu: 28 + 30 + 10
+  przykładów, 0 brakujących).
+- Akapit „Dodatkowo po sondach rundy 2” zgodny z kodem.
+- ADR „Dowody”:
+  - 460/343/106/11 i „142: 0 zmian” prawdziwe;
+  - 114/95, „wszystkie przykłady z obu rund”, „czat przez zawieranie”, „84 z 86”, „12 z 12”,
+    „114: 4”, „2071: 70”, „dwie rundy” nieaktualne (ust. 5).
+- „Opis zgodny z kodem” w nagłówku „Jak działa reguła”: nieprawdziwy w pięciu miejscach
+  (ust. 4, 6).
+- Sekcja „Mutacje (runda 2)” w recenzji nie ma liczb. Moje liczby są w odpowiedzi D.
+
+## Poprawki autora po rundzie 3
+
+Kod po poprawkach porównany z kodem rundy 3 (`16de62f`) na 3268 zdaniach (wszystkie zbiory
+autora i recenzenta, także `c_new.txt` i sondy ADR): 40 zmian, każda zamierzona (lista
+w ust. 2–11 niżej). Fuzz recenzenta (`fuzz3.py`, 30 000 losowych zdań i wejścia skrajne):
+0 wyjątków, najgorszy czas 7,41 ms.
+
+| Nr | Poprawka | Dowód |
+| --- | --- | --- |
+| 1 | `nxt is not None` wprost w warunku (`_tf_noun_hit`); `chat_sets: dict[str, list[str]]` i `int(p["case"])` w `test_llm_real_eval.py`. | `pyright` strict na `goatcash/llm`, `goatcash/fusion`, `tests/llm`, `tests/fusion`: `0 errors` |
+| 2 | `_tf_within` szuka słowa „ramach” w tej części po tożsamości; gdy go tam nie ma (poprzednia część) albo jest pierwsze, nie ma wyjątku. | `INTERVALS`: „…w ramach, dzienne świece”, „…w ramach (dzienne świece)”, „…w ramach. Dzienne świece.”, „…w ramach; tygodniowe świece”; fuzz: 0 wyjątków (było 18) |
+| 3 | „W” przed słowem świecy tylko przed angielskim (`chart`, `timeframe`, `candle`, `bar`, `frame`); „D” przed każdym. | `HOURLY`: „W świecach 1h…”, „W interwale 1h…”, „W wykresie godzinowym…”, „…. W wykresie 1h”, „W tf 1h: …”; zdania ról `RW_EN_CANDLE` („W chart” → `'W'`) i „W wykres/świecach/interwale” → `None` |
+| 4a | `_tf_listed`: liczba z „/” i liczbą za nią to pierwsza z długości. „EMA 24h, 72h” (przecinek) i „gdy EMA 24h przetnie EMA 72h” zostają fałszywymi alarmami, opisane. | `HOURLY`: „EMA 24h/72h na BTC”, „EMA 12h/26h na BTC”; `KNOWN_FALSE_ALARMS` |
+| 4b | Wyjątek „za długościami” tylko bez słowa świecy w oknie i nie po „na”, „on”, „tf”, „wykres…”, „interwał…”, „timeframe”, „chart”; ADR opisuje „liczby i słowa pomocnicze”. | `INTERVALS`: „EMA 20 i 50 na 1M”, „EMA 9 i 21 na 3M świecach BTC”, „EMA 9 i 21, 4M świece” |
+| 4c | Półrocze tylko dla „H2” (i „2H”/„2h” przed rokiem). | `INTERVALS`: „EMA 9/21 na H4 2024”, „Test H6 EMA 9 i 21 na BTC”; `HOURLY`: „H2 2024”, „test H2” bez zmian |
+| 4d, 4e | ADR: sesje jak minuty (jedyne słowo treści części albo jak przymiotnik bez poprzedniej części); „najpierw pkt 1, potem słowa po kolei; kolejność wybiera tylko fragment”. | ADR-0009 (46), „Jak działa reguła”; przykłady z opisu sprawdzone wywołaniem `candle_interval` |
+| 5 | „Dowody” w ADR przepisane według stanu po tej rundzie (listy testów, mutacje, sondy, eval). | ADR-0009 (46), „Dowody” |
+| 6 | Każda z 34 przeżywających mutacji rozstrzygnięta zdaniem: zdania ról dla walut i słów kwoty z sąsiedztwem, w którym wyjątek decyduje („2M {waluta} na wykresie…”, „15m {waluta} na BTC…”, „{kwota} 15m na BTC…”), spójników („EMA 24h {spójnik} 72h”, „EMA 4 {spójnik} 12M”), `_TF_CODE_MINUTES`, `_TF_PERIOD_MONTHS`, separatorów części; martwe alternatywy usunięte (`złot`/`zlot` zostają, bo waluta jest teraz całym słowem; `minute\w*`; „przed”, „after”, „before”). Przy tym wyszło przepuszczenie: waluta dopasowana bez końca słowa, więc „15m zlecenia” i „15m europejska sesja” były kwotą; teraz `(?!\w)`, `usd[tc]?`, `eur`/`euro`. | sekcja „Mutacje i sondy (runda 3)” niżej |
+| 7 | Wyjątek „w ramach” tylko, gdy w oknie trzech słów za przymiotnikiem nie ma słowa świecy ani średniej. „W ramach tygodniowego trendu”, „…dziennej analizy technicznej” zostają przepuszczeniami. | `INTERVALS`: „w ramach dziennego przecięcia EMA”, „…dziennego układu świec”; `KNOWN_LEAKS` |
+| 8 | Bez zmiany kodu: częstotliwość sprawdzania i czas wyjścia przy świecach 1 h oraz „zmiana BTC 24 h” to opisane fałszywe alarmy (bezpieczny kierunek). | `KNOWN_FALSE_ALARMS`: „…hourly, check every 15 minutes”, „…hourly, exit after the 4 hours”, „…zmiana BTC 24 h” |
+| 9 | Polskie liczebniki przy godzinach i minutach („cztery godziny”, „co dwie godziny”; słownik `_TF_WORD_NUMBERS`), „minutowy” bez liczby (poza „60-minutowy”), „dailies”, „weeklies”. Reszta klasami w `KNOWN_LEAKS` i w ADR. | `INTERVALS`; zdania ról `RW_PL_NUMBERS`, `RW_ADJ`; `KNOWN_LEAKS` (16 nowych zdań) |
+| 10 | Rzeczownik dnia nie łączy się ze średnią, gdy między nimi stoi „po”, „od”, „of” albo tuż przed nim „w”, „we”, „the” (`_tf_time_of`). | `HOURLY`: „w dzień przecięcia”, „w ciągu tygodnia od przecięcia”, „następnego dnia od przecięcia”, „on the day of the EMA 9/21 cross”; zdania ról `RW_TIME_OF` |
+| 11 | Przymiotnik z poprzedniej części „doklejony” tylko łącznikiem („4-”). „Cena ma 3 dzienne spadki” zostaje fałszywym alarmem, opisane. | `HOURLY`: „…, 4 dzienne zmiany”; `KNOWN_FALSE_ALARMS` |
+| 12 | `_assert_published` sprawdza numer przypadku: dla generatora zdanie wpisu to zdanie przypadku o tym numerze, a dla narratora i adwokata wpis k to przypadek k. | mutacje `case = i + 1` dla narratora i generatora zabite (`1 failed` każda, plik przywrócony) |
+| 13 | ETH → BTC w pięciu zdaniach `INTERVALS`. | `INTERVALS` |
+| 14 | Pozycje L1.8 i L1.13 dodaje PR dokumentacji audytu, scalany zaraz po tym PR. | PR dokumentacji audytu |
+| 15 | Walidator: test `test_side_rule_applies_per_named_asset` zabija 7 z 7 mutacji stosowalności werdyktu (w. 670, 672, 685, 687, 693 ×2 i odwrócenie `not in edge`); `test_stored_text_names_the_whole_power_and_word_multiplier` zabija w. 714 i 715 (`group(1)` bez grupy). Przy okazji: `_SUPERSCRIPT` łapie całą liczbę („10⁶”, było „0⁶” w komunikacie), a kontrola języka E9 nie uznaje „wczoraj”, „przedwczoraj” za tryb rozkazujący (odrzucało całą odpowiedź czatu). Równoważne: w. 454 (`_str_at` obsługuje nie-słownik), 473 (`f = 0`), 497, 498 (wartości początkowe bez wpływu). | `vmut/side.py`; `test_llm_validator.py`, `test_fusion_messages.py` |
+
+Korekty do tabeli „Poprawki autora po rundzie 2”: w. 11 nie był zrobiony w chwili wpisu
+(zrobiony w tej rundzie, w. 5 wyżej); w. 2a opisywał zdania ról szerzej, niż działały
+(runda 3, ust. 6); w. 8 („H2”–„H12” to półrocze) zawężony w tej rundzie do „H2”.
+
+### Mutacje i sondy (runda 3)
+
+M9_SEKCJA

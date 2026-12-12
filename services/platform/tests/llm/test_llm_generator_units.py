@@ -865,11 +865,11 @@ INTERVALS = [
     ("EMA 9 and 21 on BTC, W timeframe", "W"),
     ("EMA 9 and 21 on BTC, 30 min", "30 min"),
     ("EMA 9 i 21 na BTC, 30 min", "30 min"),
-    ("EMA 12 i 26 na ETH, dane dzienne", "dzienne"),
-    ("EMA 12 i 26 na ETH, notowania dzienne", "dzienne"),
-    ("EMA 12 i 26 na ETH, kursy dzienne", "dzienne"),
-    ("EMA 12 i 26 na ETH, ceny dzienne", "dzienne"),
-    ("EMA 12 i 26 na ETH, ceny zamknięcia dzienne", "dzienne"),
+    ("EMA 12 i 26 na BTC, dane dzienne", "dzienne"),
+    ("EMA 12 i 26 na BTC, notowania dzienne", "dzienne"),
+    ("EMA 12 i 26 na BTC, kursy dzienne", "dzienne"),
+    ("EMA 12 i 26 na BTC, ceny dzienne", "dzienne"),
+    ("EMA 12 i 26 na BTC, ceny zamknięcia dzienne", "dzienne"),
     ("EMA 9 i 21 na BTC, 15 minut", "15 minut"),
     ("EMA 9 i 21 na BTC, 15 min.", "15 min"),
     ("EMA 9 i 21 na BTC (15 min)", "15 min"),
@@ -893,6 +893,25 @@ INTERVALS = [
     ("EMA 12 i 26 na BTC, co 15 minut", "15 minut"),
     ("Dzienna strategia EMA 9 i 21 na BTC", "Dzienna"),
     ("Tygodniowa strategia: przecięcie EMA 9 i 21 na BTC", "Tygodniowa"),
+    # trzecia runda recenzji: „ramach” z poprzedniej części (wcześniej `ValueError`),
+    # „w ramach” przy średniej albo świecach, kod H przed rokiem, kod miesięcy po „na”
+    # i przy świecach, polskie liczebniki, „minutowe”, „dailies”
+    ("EMA 9 i 21 na BTC w ramach, dzienne świece", "dzienne"),
+    ("EMA 9 i 21 na BTC w ramach (dzienne świece)", "dzienne"),
+    ("EMA 9 i 21 na BTC w ramach. Dzienne świece.", "Dzienne"),
+    ("EMA 9 i 21 na BTC w ramach; tygodniowe świece", "tygodniowe"),
+    ("Kupuj BTC w ramach dziennego przecięcia EMA 9 i 21", "dziennego"),
+    ("EMA 9 i 21 na BTC w ramach dziennego układu świec", "dziennego"),
+    ("EMA 9/21 na H4 2024", "H4"),
+    ("Test H6 EMA 9 i 21 na BTC", "H6"),
+    ("EMA 20 i 50 na 1M", "1M"),
+    ("EMA 9 i 21 na 3M świecach BTC", "3M"),
+    ("EMA 9 i 21, 4M świece", "4M"),
+    ("EMA 9 i 21 na BTC, minutowe", "minutowe"),
+    ("EMA 9 i 21 na BTC, interwał cztery godziny", "cztery godziny"),
+    ("EMA 9 i 21 na BTC, co dwie godziny", "dwie godziny"),
+    ("EMA 9 and 21 on BTC on dailies", "dailies"),
+    ("EMA 9 and 21 on BTC on the weeklies", "weeklies"),
 ]
 
 # Świece 1 h, brak interwału, okres testu, kwota, wynik („dzienna prowizja”), długości
@@ -1029,6 +1048,20 @@ HOURLY = [
     "EMA 9 i 21 na BTC, H2 2024",
     "EMA 9 i 21 na BTC w H2 2024",
     "EMA 9 i 21 na BTC, test H2",
+    # trzecia runda recenzji: przyimek „W” przed polskim słowem świecy, długości „24h/72h”,
+    # czas wejścia („w dzień przecięcia”), liczba przed przymiotnikiem bez łącznika
+    "W świecach 1h EMA 9 i 21 na BTC",
+    "W interwale 1h EMA 9 i 21 na BTC",
+    "W wykresie godzinowym EMA 9 i 21 na BTC",
+    "EMA 9 i 21 na BTC. W wykresie 1h",
+    "W tf 1h: EMA 9 i 21 na BTC",
+    "EMA 24h/72h na BTC",
+    "EMA 12h/26h na BTC",
+    "Kupuj BTC w dzień przecięcia EMA 9 i 21",
+    "Kupuj BTC w ciągu tygodnia od przecięcia EMA 9 i 21",
+    "Kupuj BTC następnego dnia od przecięcia EMA 9 i 21",
+    "Buy BTC on the day of the EMA 9/21 cross",
+    "EMA 9 i 21 na BTC, 4 dzienne zmiany",
 ]
 
 # Znane fałszywe alarmy (bezpieczny kierunek: odmowa zamiast podglądu, ADR-0009 (46))
@@ -1044,6 +1077,17 @@ KNOWN_FALSE_ALARMS = [
     "EMA 9 i 21 na BTC, cooldown 12h",
     "EMA 9 i 21 na BTC, przerwa 15m po transakcji",
     "EMA 9 i 21 na BTC, tylko gdy wolumen 24h rośnie",
+    # trzecia runda recenzji: długości w godzinach poza wyliczeniem, częstotliwość
+    # sprawdzania i czas wyjścia przy świecach 1 h, zmiana z liczbą godzin, „ma” przed liczbą
+    "EMA 24h, 72h na BTC",
+    "Kupuj BTC gdy EMA 24h przetnie EMA 72h",
+    "EMA 9 and 21 on BTC hourly, check every 15 minutes",
+    "EMA 9 and 21 on BTC hourly, exit after the 4 hours",
+    "EMA 9 i 21 na BTC, zmiana BTC 24 h",
+    "EMA 9 i 21 na BTC, cena ma 3 dzienne spadki",
+    "EMA 9 i 21 na BTC, dzienna średnia cena",
+    "EMA 9 and 21 on BTC, I check charts daily",
+    "EMA 9 i 21 na BTC, MA ma być dzienna? nie, godzinowa",  # zaprzeczenie
 ]
 
 # Znane przepuszczenia (zdania niejednoznaczne albo rzadkie, ADR-0009 (46), ograniczenia)
@@ -1078,6 +1122,24 @@ KNOWN_LEAKS = [
     "EMA 9 i 21 na BTC, przedział czasowy dzienny",
     "EMA 9 i 21 na BTC, okno dzienne",
     "EMA 9 i 21 na BTC, co pół godziny",
+    # trzecia runda recenzji: „w ramach” z rzeczownikiem spoza świec i średnich, sam
+    # rzeczownik albo skrót w części, wersaliki, żargon, liczba słownie przed „dni”
+    "EMA 9 i 21 na BTC w ramach tygodniowego trendu",
+    "EMA 9 i 21 na BTC w ramach dziennej analizy technicznej",
+    "EMA 9 i 21 na BTC, co dwa dni",
+    "EMA 9 i 21 na BTC, dzień",
+    "EMA 9 i 21 na BTC, 1 week",
+    "EMA 9 i 21 na BTC, 1 d",
+    "EMA 9 i 21 na BTC, 1T",
+    "EMA 12 I 26 NA BTC NA D",
+    "EMA 9 i 21 na BTC, intraday",
+    "EMA 9 i 21 na BTC, half-hour candles",
+    "EMA 9 i 21 na BTC, kwadrans",
+    "EMA 9 i 21 na BTC, 240m",
+    "EMA 9/21 btc 4 h",
+    "EMA 9 i 21 na BTC, 2 dni na świecę",
+    "EMA 9 i 21 na BTC, strategia dzienna",
+    "EMA 9 i 21 na BTC na dobówce",
 ]
 
 
@@ -1227,6 +1289,9 @@ RW_ADJ = [
     "minutowka",
     "minutówce",
     "minutowce",
+    "minutowe",
+    "dailies",
+    "weeklies",
 ]
 RW_ADJ_CANDLE = ["roczne", "kwartalne", "yearly", "quarterly", "annual"]
 RW_HOURS_BEFORE = ["na", "co", "on", "every", "per", "the", "a"]
@@ -1270,13 +1335,25 @@ RW_PLURAL = [
 ]
 RW_UNIT_HOURS = ["h", "hr", "hrs", "godz", "godzin", "godziny", "godzinach", "hour", "hours"]
 RW_UNIT_MIN = ["m", "min", "minut", "minuty", "minute", "minutes"]
+RW_CODE_MINUTES = ["5m", "15m", "30m", "45m"]
+RW_PERIOD_MONTHS = ["1m", "3m", "6m", "12m"]
 RW_CODES = ["H2", "h4", "H12", "H24", "D1", "d1", "W1", "w1", "MN", "MN1", "M1", "M5", "M15", "M30"]
 RW_NUM_CODES = ["4h", "4hr", "4hrs", "4H", "2d", "2D", "2dni", "2w", "2W", "2wk", "5min", "15m"]
 RW_MONTH_CODES = ["4M", "12mo", "2y", "1Y", "4m"]
-RW_CURRENCY = ["USD", "USDT", "zł", "zl", "PLN", "EUR", "euro", "dolarów", "złotych", "zlotych"]
+RW_CURRENCY = [
+    *("USD", "USDT", "$", "zł", "zl", "PLN"),
+    *("EUR", "euro", "dolarów", "złotych", "zlotych"),
+]
 RW_MONEY = ["kapitał", "kwota", "capital", "budżet", "budzet", "wkład", "wklad", "inwestuję", "za"]
+RW_PL_NUMBERS = [
+    *("dwa", "dwie", "trzy", "cztery", "sześć", "szesc", "osiem", "dwanaście"),
+    *("dwanascie", "piętnaście", "pietnascie", "trzydzieści", "trzydziesci"),
+]
+RW_TIME_OF = ["po", "od", "of"]
+RW_EN_CANDLE = ["chart", "charts", "timeframe", "candle", "candles", "bar", "bars", "frame"]
 RW_EN_NUMBERS = ["two", "three", "four", "six", "eight", "twelve", "fifteen", "thirty"]
 RW_SESSIONS = ["sesji", "sesje", "session", "sessions"]
+RW_CLAUSE = [",", ";", " (", ".", "!", "?", " -", " --", " —"]  # separatory części zdania
 RW_INTERVAL_WORD = ["interwał", "interwale", "interval", "tf", "timeframe"]
 RW_FILLER = [
     "i",
@@ -1354,6 +1431,8 @@ def _rule_word_cases() -> list[tuple[str, str | None]]:
     out += [(f"EMA 9 i 21 {w}", None) for w in RW_ADJ_CANDLE]  # tylko przy słowie świecy
     out += [(f"EMA 9 i 21 BTC, {w} 4 h", "4 h") for w in RW_HOURS_BEFORE]
     out += [(f"EMA 24 {w} 72 godzin na BTC", None) for w in RW_JOINERS]  # długości w godzinach
+    out += [(f"EMA 24h {w} 72h na BTC", None) for w in RW_JOINERS]
+    out += [(f"EMA 4 {w} 12M na BTC", "12M") for w in RW_JOINERS]  # kod jest jedną z długości
     out += [(f"EMA 9 i 21, świece 1 {w}", w) for w in RW_DAY_NOUN]
     out += [(f"EMA 9 i 21, świece 2 {w}", f"2 {w}") for w in RW_DAYS]
     out += [(f"EMA 9 i 21 na {w}", w) for w in RW_PLURAL]
@@ -1362,10 +1441,24 @@ def _rule_word_cases() -> list[tuple[str, str | None]]:
     out += [(f"EMA 9 i 21 na BTC, {w}", w) for w in RW_CODES]
     out += [(f"EMA 9 i 21 na BTC, {w}", w) for w in RW_NUM_CODES]
     out += [(f"EMA 9 i 21 na BTC, świece {w}", w) for w in RW_MONTH_CODES]
-    out += [(f"EMA 9 i 21 na BTC, 2M {w}", None) for w in RW_CURRENCY]  # kwota
-    out += [(f"EMA 9 i 21 na BTC, {w} 2M", None) for w in RW_MONEY]
+    out += [(f"Strategia na BTC, {w}", w) for w in RW_CODE_MINUTES]  # minuty bez sąsiedztwa
+    out += [(f"EMA {w} na BTC", None) for w in RW_PERIOD_MONTHS]  # okres testu, nie długość
+    out += [(f"EMA 9 i 21, świece {w}", w) for w in RW_PERIOD_MONTHS]  # przy świecach interwał
+    out += [("2M xyz na wykresie BTC z EMA 9 i 21", "2M"), ("xyz 15m na BTC z EMA 9 i 21", "15m")]
+    out += [(f"2M {w} na wykresie BTC z EMA 9 i 21", None) for w in RW_CURRENCY]  # kwota
+    out += [(f"15m {w} na BTC z EMA 9 i 21", None) for w in RW_CURRENCY]
+    out += [(f"{w} 2M na wykresie BTC z EMA 9 i 21", None) for w in RW_MONEY]
+    out += [(f"{w} 15m na BTC z EMA 9 i 21", None) for w in RW_MONEY]
+    out += [(f"Strategia na BTC, 15m {w} limit", "15m") for w in ("zlecenia", "europejska")]
+    out += [(f"Kup BTC na świecach 1 h{s} dzienny alert", None) for s in RW_CLAUSE]
     out += [(f"EMA 9 and 21 on BTC, every {w} hours", f"{w} hours") for w in RW_EN_NUMBERS]
     out += [(f"EMA 9 i 21 na BTC, 200 {w}", f"200 {w}") for w in RW_SESSIONS]
+    out += [(f"EMA 9 i 21 na BTC, co {w} godziny", f"{w} godziny") for w in RW_PL_NUMBERS]
+    out += [("Kupuj BTC dzień przecięcia EMA 9 i 21", "dzień")]  # bez słowa czasu: interwał
+    out += [(f"Kupuj BTC dzień {w} przecięcia EMA 9 i 21", None) for w in RW_TIME_OF]
+    out += [(f"Kupuj BTC {w} dzień przecięcia EMA 9 i 21", None) for w in ("w", "we", "the")]
+    out += [(f"EMA 9 i 21 na BTC, W {w}", "W") for w in RW_EN_CANDLE]  # „W” przed słowem świecy
+    out += [(f"EMA 9 i 21 na BTC, W {w}", None) for w in ("wykres", "świecach", "interwale")]
     out += [(f"EMA 9 i 21 na BTC, {w} 240", "240") for w in RW_INTERVAL_WORD]
     return out
 
