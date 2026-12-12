@@ -213,8 +213,8 @@ export default async function Prywatnosc() {
             Google przed podszyciem.
           </li>
           <li>
-            Ciasteczko <code>porada</code> (sesyjne, znika po zamknięciu przeglądarki): zwinięty
-            baner „To nie jest porada inwestycyjna”; pełny tekst zostaje w stopce.
+            Ciasteczko <code>porada</code> (do końca sesji przeglądarki): zapamiętuje zwinięcie
+            baneru z zastrzeżeniem; pełny tekst zastrzeżenia zostaje w stopce.
           </li>
           <li>
             Ciasteczko <code>strefa</code>: strefa czasu przeglądarki, żeby godziny na stronie były
