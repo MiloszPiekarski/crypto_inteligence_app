@@ -134,6 +134,23 @@ i `admin` oraz panel administratora zostają w produkcie. Szczegóły i uzasadni
 konta w `e2e/konto.spec.ts`). Zapis w tym ADR dopisany w audycie końcowym rozszerzenia
 09.12.2026 (zmiana była w ADR-0004 i roadmapie, tu brakowało jej jawnego wpisu).
 
+Zmiany właściciela 09–11.12.2026 (zapis dopisany w audycie końcowym rozszerzenia 12.12.2026;
+były w `CLAUDE.md`, roadmapie i ADR-0009, tu brakowało ich jawnego wpisu):
+
+- **09.12.2026 (audyt końcowy rozszerzenia):** „daje mu zgodę na wszystko w obrębie
+  projektu. niech nie pyta tylko robi”. Asystent sam decyduje i scala w obrębie repozytorium,
+  jego CI i stagingu przez istniejące workflow; koszt modeli tylko w granicach limitu 10 USD
+  z zapasem 2 USD. Niezależny recenzent jest obowiązkowy dla logowania, sesji, JWT, e-maili,
+  sekretów, kontroli bramek i warstwy LLM.
+- **10.12.2026 (G10p):** zbiór odłożony generatora poniżej 95% to znane ograniczenie, bez
+  obniżania progu (ADR-0009 (37)).
+- **11.12.2026 (płatne próby):** „proby za hajs masz robic tylko wtedy gdy kod jest zelazny
+  i zrobiony bardzo porzadnie - przemyslany i bardzo dobrze zrobiony. potem proby”
+  (`CLAUDE.md`, tryb ścieżki pracy, pkt 11). Płatny przebieg dopiero po wszystkich
+  darmowych sprawdzeniach i scaleniu.
+- **11.12.2026 (interfejs):** druga i trzecia fala poprawek E12d (roadmapa, decyzje P9–P13,
+  ADR-0010 „Zmiany” 11.12.2026).
+
 ## Rozważane alternatywy
 
 | Opcja                                                            | Za                                                    | Przeciw                                                                                      |

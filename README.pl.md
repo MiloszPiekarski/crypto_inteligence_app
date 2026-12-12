@@ -10,7 +10,7 @@ Otwarta platforma analityczna rynku kryptowalut: agenci analityczni, prognozy ro
 w Forecast Ledger, kalibracja i samouczenie z twardymi granicami, a w dalszych etapach
 bot handlowy w trybach o rosnącej autonomii.
 
-> **Status:** etapy **E0–E12** zakończone (bramki G0–G3 i bramki pracy G4p, G5p, G6p, G7p, G8p, G9p, G11p i G12p zaliczone, bramki rozszerzenia G6p2, G8p2, G10p, G12p2 i G12p3 zaliczone;
+> **Status:** etapy **E0–E12** zakończone (bramki G0–G3 i bramki pracy G4p, G5p, G6p, G7p, G8p, G9p, G11p i G12p zaliczone, bramki rozszerzenia G6p2, G8p2, G12p2 i G12p3 zaliczone, G10p zaliczona na `0ce6e41` i ⚠️ na obecnym `main` (niżej);
 > E10 (poza częścią z rozszerzenia 07.12.2026), E10a i E11a odłożone do ścieżki produktu:
 > konta i narzędzia; repozytorium, CI i sekrety; architektura, model danych i kontrakty;
 > infrastruktura staging odtwarzalna od zera, z kopiami i alertami; dane rynkowe: świece 1 h

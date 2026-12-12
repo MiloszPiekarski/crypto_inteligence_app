@@ -4,7 +4,8 @@ Zlecenie właściciela 09.12.2026 („daje mu zgodę na wszystko w obrębie proj
 pyta tylko robi”): sprawdzić każdy ✅ rozszerzenia na kodzie, testach, przebiegach CI
 i na staging, naprawić wszystko, co nie gra, bez usuwania dodatków właściciela, bez
 obniżania kryteriów. Ten plik jest macierzą zgodności i dziennikiem napraw; aktualizowany
-po każdym scalonym PR.
+po każdym scalonym PR. Drugi przebieg audytu (12.12.2026) jest w sekcji 8 „Audyt ponowny
+12.12.2026”.
 
 Stan wyjściowy: `main` `e7069ad` (#256). Inwentaryzacja w trzech obszarach (konta i
 logowanie; SHAP i warstwa LLM; frontend i spójność dokumentacji), tylko do odczytu; pełne
@@ -183,6 +184,142 @@ odłożony generatora daje 16/20 < 95% na bieżących promptach (`llm-eval` 4849
 Właściciel zdecydował 10.12.2026 (wariant a, ADR-0009 (37)) zostawić to jako znane
 ograniczenie, bez kolejnych przebiegów i bez zmiany kryterium. Koszt LLM łącznie ≤ ok.
 4,00 USD z limitu 10 USD. Zostają kroki właściciela z sekcji 4 i #212 (vitest, Dependabot).
+
+## 8. Audyt ponowny 12.12.2026
+
+Drugi przebieg tego audytu (prompt właściciela z 09.12.2026, zgoda ogólna, bez pytań do
+końca) na `main` `33cfe47` (#304), zakończony na `main` po PR-ach z tabeli niżej. Te same
+trzy obszary i sprawdzenia A–G; robocze macierze były poza repozytorium, a tu jest wynik
+każdej pozycji, która nie była zielona. Decyzje: „decyzja asystenta, zgoda ogólna
+właściciela 09.12.2026”.
+
+### 8.1 Macierz końcowa (pozycje, które nie były zielone)
+
+| Obszar | Pozycja                   | Co było                                                                                                                    | Rozwiązanie                                                                                                     |
+| ------ | ------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| LLM    | 1.7                       | znaczenie „naruszenia w opublikowanym szkicu” w przebiegu 48814822908                                                      | opisane w `G10p.md` („Po generatorze v4”): podgląd E11 pokazany przy oczekiwanej odmowie                        |
+| LLM    | 1.8, 6.8                  | interwał świec inny niż 1 h dawał podgląd EMA liczonej na świecach 1 h                                                     | #312, ADR-0009 (46): odmowa zamiast podglądu; recenzja w sześciu rundach (`generator-interwal-swiec.md`)        |
+| LLM    | 1.10–1.12, 4.6            | nagłówek `G10p.md` pokazywał ✅ bez ⚠️, `G10p.passed.json` nie pokrywa kodu `main`, kryterium kosztu 1 USD zamiast 1,5 USD | `G10p.md`: status ⚠️ na `main` na górze, dowód opisany jako dowód `0ce6e41`, koszt ≤ 1,5 USD z ADR-0009 (40)    |
+| LLM    | 1.13, 6.6                 | obiecany przegląd dwóch odpowiedzi był niemożliwy (raport bez tekstów); `G10p.md` twierdził, że teksty są w artefakcie     | sprostowanie w `G10p.md`; od #312 raport `llm-eval` ma pole `published` z opublikowanymi tekstami               |
+| LLM    | 1.14, 1.15                | CI `main` w kolejce; `stan-pracy.md` „#304 w toku”                                                                         | CI sprawdzone na każdym scalonym commicie (8.2); `stan-pracy.md` aktualny                                       |
+| LLM    | 2.3                       | koszt stagingu liczony tylko do 10.12                                                                                      | #309, ADR-0009 (45): budżet narratora i adwokata 0,05 USD/dzień; rachunek w 8.4                                 |
+| LLM    | 3.3                       | mutacje walidatora tylko gruboziarniste                                                                                    | #312: testy dla przeżyłych mutantów (strona transakcji per aktywo, potęgi „10⁶”, „wczoraj”)                     |
+| Konta  | 12                        | test ciasteczka `__Secure-` tylko z konfiguracji                                                                           | `lib/auth.test.ts`: ciasteczko sesji z Better Auth ma prefiks `__Secure-`, `Secure`, `HttpOnly`, `SameSite=Lax` |
+| Konta  | 22                        | akcje konta bez limitu prób                                                                                                | #311: limity, czynności obronne liczone na sesję; recenzja w trzech rundach                                     |
+| Konta  | 30, 32                    | brak testu z drugim kontem w eksporcie; linki hasła w założonym formacie                                                   | `konto.spec.ts` (drugie konto nie trafia do kopii), `auth-linki.test.ts` (prawdziwe `requestPasswordReset`)     |
+| Konta  | 33, 35, 39                | polityka obiecywała usuwanie strategii i niepełną listę ciasteczek; budżet LLM konta bez TTL                               | #311: usuwanie strategii z potwierdzeniem, pełna lista ciasteczek z testem e2e, TTL klucza budżetu              |
+| Konta  | 43, 44                    | `G6p2.yaml` bez opisu e-maila i konta; dowód sprzed zmian                                                                  | #311: opis kryteriów (progi bez zmian); G6p2 odświeżona (8.3)                                                   |
+| Front  | 10, 11, 46                | kolory tła poza tokenami; tła gór na każdej zakładce wbrew zasadzie 2                                                      | `spojnosc.md`: zasada tła zakładek (P13, decyzja właściciela z #299) i lista kolorów spoza tokenów              |
+| Front  | 13, 14                    | specyfikacja GUI „baneru nie da się zamknąć”; baner wraca po przywróceniu sesji                                            | `komponenty.md`, `architektura-informacji.md` zgodne z P9; ograniczenie przeglądarek zapisane w ADR-0010        |
+| Front  | 17                        | strona główna: „konto tylko przez Google”                                                                                  | już naprawione na `main` (`app/page.tsx`)                                                                       |
+| Front  | 19                        | zrzuty w opisach PR #299–#303                                                                                              | zrzuty staging 1440×900 i 390×844: `docs/praca/gui/staging-2026-12-12-audyt/`                                   |
+| Front  | 22, 23, 25                | dowody G12p, G12p2, G12p3 sprzed zmian; wdrożenie `e8f0f23` czerwone (Docker Hub 500)                                      | dowody odświeżone (8.3); `deploy-staging` zielony na `0f98e64`                                                  |
+| Front  | 26–29, 34, 35, 37, 40, 41 | nieaktualne `stan-pracy.md`, ADR-0008/0010 „Zmiany”, `fundamenty.md` 0.3, `praca/README.md`, `metody.md`                   | poprawione w PR dokumentacji (8.2)                                                                              |
+
+### 8.2 PR-y (squash na `main`)
+
+| PR   | Commit    | Co                                                                                                                   |
+| ---- | --------- | -------------------------------------------------------------------------------------------------------------------- |
+| #310 | `bf8694c` | odstęp tytułu pod granią po zmianie układu (naprawił czerwone G12p3 na macOS)                                        |
+| #309 | `3257fe3` | budżet narratora i adwokata 0,05 USD/dzień, ADR-0009 (45)                                                            |
+| #311 | `cba9b07` | konto: usuwanie strategii, lista ciasteczek, limity akcji konta, TTL budżetu; niezależna recenzja                    |
+| #312 | `350883c` | interwał świec ≠ 1 h → odmowa, pole `published`, testy mutacji walidatora; ADR-0009 (46); recenzja w sześciu rundach |
+| ten  | —         | dokumentacja audytu, odświeżone dowody, zrzuty staging, lekcje                                                       |
+
+`main` `cba9b07` miał czerwone G12p i nieudane wdrożenie: limit 5 s w
+`lib/kino/przedmioty.test.ts` z #307 (inna rozmowa). Naprawił to #308 (`0f98e64`,
+`ci` 48927976693 i `deploy-staging` zielone).
+
+### 8.3 Odświeżone dowody
+
+G6p2, G8p2, G12p, G12p2 i G12p3: `gate_pass.py --run 48927976693` na `0f98e64` (raporty
+`docs/gates/G*.md`, sekcja „Odświeżenie w audycie końcowym rozszerzenia”, i `testy.md` 3a).
+G8p2: kod SHAP bez zmian od dowodu `b29a600`, ale zmieniły się kontrakt OpenAPI i `http_api`,
+więc dowód zapisano dla obecnego `main`. **G10p ⚠️ bez zmian**: przebieg 48814822908 nie spełnił
+`chat_v2` ≥ 95%, a poprawki po nim są sprawdzone bez płatnego przebiegu (testy, mutacje,
+porównanie z `main`, recenzje).
+
+### 8.4 Koszt LLM
+
+W tym audycie: **0 płatnych przebiegów** (0,00 USD). Łącznie `llm-eval` 7,4257 USD
+(13 przebiegów) plus staging od 07.12 najwyżej 0,30 USD/dzień do końca 12.12 (≤ 1,80 USD),
+czyli górna granica ok. 9,23 USD z 10 USD. Od 13.12 staging najwyżej 0,15 USD/dzień (#309),
+więc limit 10 USD wypada najpóźniej ok. 18.12.2026, jeśli klucz zostanie na stagingu.
+Zapas jest mniejszy niż limit jednego przebiegu (1,5 USD) i zapas 2 USD z zasad audytu,
+więc kolejny przebieg to decyzja właściciela (8.6).
+
+### 8.5 Werdykt
+
+Rozszerzenie z 07.12.2026 jest zgodne z dokumentacją, a każda pozycja z 8.1 ma naprawę
+w scalonym PR albo jawny zapis ograniczenia. Dowody G6p2, G8p2, G12p, G12p2 i G12p3
+odpowiadają kodowi na `main`; staging jest wdrożony z `0f98e64`. **Wyjątek: G10p ⚠️**
+(trafność czatu `chat_v2` 90,4% < 95% w ostatnim przebiegu; kryterium bez zmian). Ten audyt
+nie ma dowodu, że po poprawkach kryterium przejdzie, bo nie było płatnego przebiegu.
+
+### 8.6 Dla właściciela (jedna lista)
+
+1. **G10p: zostawić ⚠️ czy płatny przebieg.** Rekomendacja: zostawić ⚠️ jako znane
+   ograniczenie w pracy (jak wariant a z 10.12). Płatny przebieg wymaga podniesienia
+   limitu 10 USD, bo zostało poniżej 1,5 USD. **STOP: napisz „zostaw ⚠️” albo „podnoszę
+   limit do … USD, uruchom llm-eval”.**
+2. **Klucz LLM na stagingu przed ok. 18.12.2026.** Rekomendacja: ustawić miesięczny limit
+   wydatków workspace `goatcash-staging` w konsoli Anthropic (sekcja z limitami workspace),
+   wtedy przekroczenie jest niemożliwe niezależnie od kodu. Oczekiwany wynik: limit widoczny
+   przy workspace. **STOP: napisz „limit ustawiony: … USD” albo „zdejmij AI ze stagingu”**
+   (wtedy asystent ustawia budżety ról na 0 w `models.yaml` przez PR).
+3. **Sekret `ANTHROPIC_API_KEY` w środowisku `staging` i klucz `goatcash-llm-eval`** (lista
+   z 10.12.2026, sekcja 4). Nie da się tego sprawdzić z sesji asystenta (API sekretów
+   odpowiada 403). Usuń tylko, jeśli w punkcie 1 wybierasz „zostaw ⚠️” (bez tego sekretu
+   `llm-eval` nie ruszy):
+
+   ```bash
+   cd ~/Documents/Millosz/crypto_app && gh secret list --env staging
+   ```
+
+   Oczekiwany wynik: nazwy sekretów bez wartości. Jeśli jest `ANTHROPIC_API_KEY`:
+
+   ```bash
+   cd ~/Documents/Millosz/crypto_app && gh secret delete ANTHROPIC_API_KEY --env staging
+   ```
+
+   Oczekiwany wynik: `✓ Deleted secret ANTHROPIC_API_KEY from staging environment`. Potem
+   w konsoli Anthropic usuń klucz `goatcash-llm-eval` (nie klucz serwera staging).
+   **STOP: wklej wynik `gh secret list --env staging` i napisz „klucz usunięty”.**
+
+Bez kroków właściciela: PR-y Dependabota według reguły 14 dni (#216 od 12.12, #218, #222,
+#223 od 18.12) scala asystent. Alert `glob` zostaje przyjętym ryzykiem (sekcja 4).
+
+### 8.7 Scenariusz pokazu (5 minut), sprawdzony 12.12.2026 ok. 06:30 CET
+
+`https://app.goatcash.app` po wdrożeniu `0f98e64`, Playwright (Chromium 1440×900): kroki
+1–5 przeszły, 0 błędów strony i konsoli; zrzuty 7 stron na komputerze i telefonie
+w `docs/praca/gui/staging-2026-12-12-audyt/`. Kroki 6–7 wymagają logowania, więc pokazuje je
+właściciel na swoim koncie.
+
+1. **0:00–0:40, strona główna (`/`).** Scena z granią, „Rynek teraz”, baner „To nie jest
+   porada inwestycyjna”, w nagłówku „Dane do 12.12.2026, 06:00 CET”.
+2. **0:40–1:00, wyszukiwarka.** Wpisz „eth”: podpowiedzi „ETH Ethereum” i „ETC Ethereum
+   Classic”, wybór prowadzi na stronę aktywa.
+3. **1:00–2:15, strona BTC.** „Co może się stać w ciągu 24 h” (zakres 8 na 10 przypadków,
+   szanse ruchu o 5%, wahania, stan rynku, zły dzień przy 1 000 USDT, podobne sytuacje
+   z historii), „Kierunek na 24 h: ■ brak przewagi” z powodem, wykres scenariuszy z „Jak
+   czytać wykres”, Narrator i Adwokat diabła, „Dlaczego model tak ocenia?” z udziałami cech
+   i wartością bazową.
+4. **2:15–3:00, Laboratorium strategii.** „Uruchom test na historii” z ustawieniami
+   domyślnymi (BTC, kup i trzymaj, 12.12.2024–12.12.2026): 10 000,00 → 4 630,41 USDT
+   (−53,7%), krzywa kapitału i podpowiedź „Wynik dotyczy danych historycznych i nie mówi,
+   jak strategia zachowa się w przyszłości”; potem przecięcie EMA dla porównania.
+5. **3:00–3:40, Trafność modeli (`/metody`).** „Lepiej niż zwykłe zgadywanie przewidywało
+   kierunek 0 z 4 modeli”: platforma pokazuje brak przewagi zamiast go ukrywać.
+6. **3:40–4:30, AI po zalogowaniu (właściciel).** Ikona konta → logowanie. „Zapytaj rynek”:
+   „Dlaczego BTC spadł w ostatnich 24 h?”, odpowiedź z krokami i odnośnikami. Laboratorium:
+   „kup BTC, gdy szybka średnia przetnie wolną” → podgląd parametrów i test. Zdanie
+   z interwałem innym niż 1 h („EMA 9/21 na świecach 4h”) po wdrożeniu #312 kończy się
+   odmową zamiast podglądu na świecach 1 h (sprawdzone testami, nie na stagingu). Bez
+   logowania obie funkcje pokazują „dostępny po zalogowaniu” (sprawdzone na stagingu).
+7. **4:30–5:00, Moje konto i telefon.** Obserwowane aktywa, zapisane strategie z usuwaniem
+   (#311), „Pobierz kopię danych (JSON)”; w stopce „Polityka prywatności”. Na telefonie
+   strona główna i BTC bez przewijania w poziomie.
 
 ## Załączniki (inwentaryzacja 09.12.2026, stan `e7069ad`)
 

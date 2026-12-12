@@ -30,6 +30,11 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
 2. **Bez nowych metafor na siłę.** Nowe miejsce w świecie (własne tło, własny kształt
    z cząstek) tylko wtedy, gdy niesie dane z API (jak grań = zmiany 24 h, stożek = kwantyle).
    Pozostałe zakładki (Zapytaj rynek, Konto) stoją na przygaszonym tle Panoramy, same panele.
+   Od trzeciej fali 11.12.2026 (decyzja P13 w roadmapie E12d, prośba właściciela) każda
+   zakładka bez danych ma własne tło bez gór (strona główna: wstęga nici, Laboratorium:
+   nurty, Trafność modeli: konstelacja, Zapytaj rynek: fala głosu, Konto: gwiazdy nad
+   horyzontem); to dekoracja bez danych i bez kształtów z cząstek, więc nie łamie zasady
+   „kształt z cząstek tylko z danymi z API”.
    Jedna koza na szczycie grani Przeglądu rynku: od fali 3 (11.12.2026) bryła kozy z cząstek
    (`lib/kino/koza3d.ts`, obwódka światła, złote rogi, żarzące się oczy, łeb do szarży),
    rysowana przez scenę na płótnie `.kino-koza`; nigdzie indziej kóz ani maskotek (decyzja
@@ -45,6 +50,12 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
    kontrola `scripts/kino_tokens.py` z kontrastem WCAG AA) i tokeny panelu. Złoto to akcent: bieżąca
    zakładka, wybrany element, główna czynność, odnośnik. Nie dekoracja i nie tło dużych
    powierzchni. Wzrost i spadek zawsze kolor **i** znak (▲ ▼), ryzyko także stylem linii.
+   Wyjątek, część silnika sceny (decyzja asystenta, zgoda ogólna właściciela 09.12.2026,
+   audyt 12.12.2026): zapasowe gradienty pod obrazami tła w `app/kino.css` (widać je tylko,
+   zanim obraz się wczyta; bez tekstu na nich) i kolory szczytów mapy przejścia
+   w `lib/kino/mapa.ts` (dekoracja na ok. 2 s, P10; nazwa zakładki i tak stoi w `h1`).
+   Nie są tokenami, więc `kino_tokens.py` ich nie sprawdza; nowe kolory w komponentach
+   nadal tylko ze zmiennych.
 5. **Typografia.** Krój szeryfowy (Fraunces) tylko w `h1` zakładki i `h2` paneli; reszta
    to krój panelu. Etykiety kart: wersaliki z rozstrzeleniem (warstwa spójności).
 6. **Przyciski.** Jedna główna czynność na panel (`przycisk--glowny`, złoty); pozostałe
@@ -79,7 +90,8 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
     `dzienDanych` (UTC). Bez stałego „UTC” w nowym widoku (decyzja właściciela 08.12.2026).
 11. **Teksty i dostępność.** Po polsku, bez słów decyzyjnych i trybu rozkazującego poza
     przyciskami i odnośnikami (`scripts/web_text_check.py`); jeden `h1`, fokus na `h1` po
-    przejściu, axe bez naruszeń krytycznych i poważnych; baner porady na każdym widoku.
+    przejściu, axe bez naruszeń krytycznych i poważnych; informacja o braku porady na każdym
+    widoku: baner z krzyżykiem nad treścią i ten sam tekst stale w stopce (P9, 11.12.2026).
 12. **Najpierw prosty język, potem szczegóły (prośba właściciela 10.12.2026).** Na górze
     widoku i panelu jeden wniosek zwykłymi słowami, pod nim liczby z podpisem „co to
     znaczy”; nazwy techniczne (Brier, ECE, VaR, SHAP, kwantyle, wersje modeli) tylko
@@ -95,6 +107,8 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
 - [ ] widok w `WIDOKI` (`e2e/pomoc.ts`): axe, CSP, baner porady w każdym stanie;
 - [ ] test e2e w scenie (`e2e/kino.spec.ts`): przejście, fokus, stany; tekst do kontroli
       języka (`zapiszTekst`, przedrostek `kino-`);
-- [ ] zrzut komputer 1440×900 i telefon 390×844 w opisie PR (wygląd sprawdzony okiem,
-      nie tylko testem);
+- [ ] zrzut komputer 1440×900 i telefon 390×844 w opisie PR albo, gdy opis PR nie
+      przyjmuje obrazów (PR otwierany przez API), w `docs/praca/gui/<katalog>` z odnośnikiem
+      w opisie PR (wygląd sprawdzony okiem, nie tylko testem); bez zrzutu pole zostaje
+      puste `[ ]` z powodem;
 - [ ] bez nowych kolorów, czcionek i animacji w komponencie.
