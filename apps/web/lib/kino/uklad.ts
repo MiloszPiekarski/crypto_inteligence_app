@@ -9,6 +9,7 @@
  * punktem danych z API. Cząstki dekoracyjne (pył, wiatr, wypełnienie paneli w przejściu) nie
  * udają danych.
  */
+import { cenaZLiczby } from "@/lib/format";
 import type { Quantiles } from "@/lib/typy";
 
 /** Rola cząstki: tło ekranu (nie przewija się), panel (znika po złożeniu widoku), dane. */
@@ -333,6 +334,17 @@ export type UkladStozka = {
 
 /** Węższy obszar niż ten (px) dostaje więcej miejsca na podpisy po prawej (telefon). */
 export const STOZEK_WASKI = 640;
+/** Wąski obszar: podpis granicy to sama cena (13 px, cyfry tabelaryczne); szerokość znaku
+ * z zapasem, odstęp od kreski horyzontu i margines prawej krawędzi (px). */
+export const PODPIS_WASKI = { znak: 7.8, odstep: 12, margines: 6 } as const;
+
+/** Szerokość (px) najdłuższego podpisu ceny granicy na wąskim obszarze. */
+export function szerokoscPodpisow(zamkniecie: number, q: Quantiles): number {
+  const dl = Math.max(
+    ...(["q05", "q50", "q95"] as const).map((k) => cenaZLiczby(zamkniecie * Math.exp(q[k])).length),
+  );
+  return dl * PODPIS_WASKI.znak;
+}
 
 export function ukladStozka(
   zamkniecia: number[],
@@ -347,9 +359,21 @@ export function ukladStozka(
   const zapas = (hi - lo) * 0.08 || zamkniecie * 0.01;
   const min = lo - zapas;
   const max = hi + zapas;
+  // telefon (fala 4, uwaga właściciela 12.12.2026: „chujowo się rozkłada”): horyzont tak
+  // daleko w prawo, jak pozwala najdłuższy podpis ceny (sama cena, nazwy są w liście pod
+  // wykresem), zamiast stałych 0,6 z dwuwierszowymi podpisami, które ściskały wykres
+  const x1Waski = Math.min(
+    0.86,
+    Math.max(
+      0.6,
+      1 -
+        (szerokoscPodpisow(zamkniecie, q) + PODPIS_WASKI.odstep + PODPIS_WASKI.margines) /
+          szerokosc,
+    ),
+  );
   return {
-    x0: waski ? 0.34 : 0.5,
-    x1: waski ? 0.6 : 0.78,
+    x0: waski ? x1Waski * 0.56 : 0.5,
+    x1: waski ? x1Waski : 0.78,
     min,
     max,
     y: (cena: number) => 0.06 + 0.86 * (1 - (cena - min) / (max - min)),

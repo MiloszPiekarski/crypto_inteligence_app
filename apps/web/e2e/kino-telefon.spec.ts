@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import {
+  BTC,
   expect,
   gotowyWidok,
   otworzLaboratorium,
@@ -297,3 +298,43 @@ async function polozenieTytulu(
     };
   });
 }
+
+// Fala 4 (uwaga właściciela 12.12.2026, zrzut z telefonu: wykres „Możliwe ceny za 24 h”
+// „chujowo się rozkłada”, podpisy po prawej ściskały wykres, a „teraz” wchodziło na linię):
+// podpisy granic to jedna linia z ceną, w kadrze, bez nakładania; wachlarz zajmuje większą
+// część szerokości.
+test("telefon 390 px: wykres „Możliwe ceny za 24 h” bez ściśniętych i nachodzących podpisów", async ({
+  page,
+}) => {
+  await scenariusz("dane");
+  await page.goto(`/aktywa/${BTC}`);
+  await gotowyWidok(page);
+  const svg = page.locator("[data-kino-stozek] svg");
+  await svg.scrollIntoViewIfNeeded();
+  const m = await svg.evaluate((s) => {
+    const r = s.getBoundingClientRect();
+    const pudla = [...s.querySelectorAll("text")].map((t) => {
+      const b = t.getBoundingClientRect();
+      return { tekst: t.textContent ?? "", l: b.left, p: b.right, g: b.top, d: b.bottom };
+    });
+    const horyzont = s.querySelector(".kino-stozek__horyzont")?.getBoundingClientRect();
+    return { l: r.left, p: r.right, szer: r.width, pudla, horyzont: horyzont?.left ?? 0 };
+  });
+  for (const b of m.pudla) {
+    expect(b.l, `„${b.tekst}” w kadrze z lewej`).toBeGreaterThanOrEqual(m.l - 1);
+    expect(b.p, `„${b.tekst}” w kadrze z prawej`).toBeLessThanOrEqual(m.p + 1);
+  }
+  for (let i = 0; i < m.pudla.length; i++)
+    for (let j = i + 1; j < m.pudla.length; j++) {
+      const a = m.pudla[i];
+      const b = m.pudla[j];
+      if (!a || !b) continue;
+      const nachodza = a.l < b.p && b.l < a.p && a.g < b.d && b.g < a.d;
+      expect(nachodza, `„${a.tekst}” nachodzi na „${b.tekst}”`).toBe(false);
+    }
+  // bez podpisu „teraz” nad punktem; podpisy granic to same ceny (nazwy w liście pod wykresem)
+  expect(m.pudla.map((b) => b.tekst).join(" ")).not.toContain("teraz");
+  expect((m.horyzont - m.l) / m.szer, "horyzont 24 h dalej w prawo niż dawne 0,6").toBeGreaterThan(
+    0.66,
+  );
+});

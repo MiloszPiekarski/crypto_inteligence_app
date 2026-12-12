@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { cenaZLiczby } from "@/lib/format";
-import { STOZEK_WASKI, ukladStozka } from "@/lib/kino/uklad";
+import { PODPIS_WASKI, STOZEK_WASKI, ukladStozka } from "@/lib/kino/uklad";
 import { cenyScenariuszy } from "@/lib/ocena";
 import type { Quantiles } from "@/lib/typy";
 
@@ -29,6 +29,9 @@ export const PODPISY_STOZKA: readonly {
  * wachlarz (pasmo 5–95% i 25–75%, linia środka) i historię ceny w tym samym układzie co
  * cząstki (bez WebGL wykres też jest czytelny), a na wąskim obszarze podpisy są krótkie (sama
  * cena przy granicy; nazwy z wyjaśnieniem są w liście pod wykresem) i nie wychodzą poza kadr.
+ * Fala 4 (12.12.2026, „chujowo się rozkłada”): na telefonie podpis to jedna linia z ceną
+ * (13 px), horyzont przesunięty w prawo o tyle, ile zajmuje najdłuższa cena (`ukladStozka`),
+ * bez podpisu „teraz” nad punktem, który wchodził na linię historii.
  */
 export function StozekKino({
   zamkniecia,
@@ -63,7 +66,7 @@ export function StozekKino({
   const y0 = u.y(zamkniecie) * H;
   // podpisy granic bez nakładania: co najmniej 40 px odstępu w pionie
   const waski = W < STOZEK_WASKI;
-  const odstep = waski ? 34 : 40;
+  const odstep = waski ? 22 : 40;
   const ys = PODPISY_STOZKA.map(({ k }) => u.y(ceny[k]) * H);
   for (let i = 1; i < ys.length; i++) {
     ys[i] = Math.max(ys[i] as number, (ys[i - 1] as number) + odstep);
@@ -79,13 +82,16 @@ export function StozekKino({
           .map((c, i) => `${((i / (n - 1)) * x0).toFixed(1)},${(u.y(c) * H).toFixed(1)}`)
           .join(" ")
       : null;
-  // podpis ceny oceny: nad punktem, w kadrze (na wąskim obszarze bez słów „przy ocenie”)
-  const podpisOceny = waski
-    ? `teraz ${cenaZLiczby(zamkniecie)}`
-    : `cena przy ocenie ${cenaZLiczby(zamkniecie)}`;
+  // podpis ceny oceny nad punktem tylko na szerokim obszarze: na telefonie (fala 4) wchodził
+  // na linię historii; cenę oceny podaje oś („ocena”) i nagłówek strony aktywa
+  const podpisOceny = waski ? null : `cena przy ocenie ${cenaZLiczby(zamkniecie)}`;
   return (
     <>
-      <div className="kino-stozek" data-kino-stozek ref={ref}>
+      <div
+        className={`kino-stozek${waski ? " kino-stozek--waski" : ""}`}
+        data-kino-stozek
+        ref={ref}
+      >
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="kino-stozek__svg"
@@ -113,24 +119,27 @@ export function StozekKino({
             return (
               <g key={k} className={k === "q50" ? "kino-stozek__mediana" : undefined}>
                 <line x1={x1 - 10} x2={x1} y1={y} y2={y} className="kino-stozek__kreska" />
-                <text x={x1 + 12} y={yp + 2} className="kino-stozek__podpis">
+                <text
+                  x={x1 + (waski ? PODPIS_WASKI.odstep : 12)}
+                  y={yp + (waski ? 5 : 2)}
+                  className="kino-stozek__podpis"
+                >
                   {waski ? cenaZLiczby(ceny[k]) : `${nazwa}: ${cenaZLiczby(ceny[k])}`}
                 </text>
-                <text x={x1 + 12} y={yp + 18} className="kino-stozek__os">
-                  {waski ? nazwa : wyjasnienie}
-                </text>
+                {waski ? null : (
+                  <text x={x1 + 12} y={yp + 18} className="kino-stozek__os">
+                    {wyjasnienie}
+                  </text>
+                )}
               </g>
             );
           })}
           <circle cx={x0} cy={y0} r={4} className="kino-stozek__punkt" />
-          <text
-            x={waski ? Math.max(x0, 64) : x0 - 12}
-            y={y0 - 14}
-            textAnchor={waski ? "middle" : "end"}
-            className="kino-stozek__podpis"
-          >
-            {podpisOceny}
-          </text>
+          {podpisOceny ? (
+            <text x={x0 - 12} y={y0 - 14} textAnchor="end" className="kino-stozek__podpis">
+              {podpisOceny}
+            </text>
+          ) : null}
           <text x={6} y={H - 4} className="kino-stozek__os">
             3 dni temu
           </text>

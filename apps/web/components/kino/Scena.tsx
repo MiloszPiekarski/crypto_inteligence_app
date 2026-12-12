@@ -875,11 +875,19 @@ export function Scena({
 
       if (czekanie.current) czekanie.current.style.opacity = String(krycieCzekania);
       // szkielet ładowania nowej zakładki (`loading.tsx`) nie zasłania rozwiania: w odlocie
-      // niewidoczny, w czekaniu pojawia się razem z napisem „Wczytywanie” (strona się spóźnia)
+      // niewidoczny; w czekaniu ze znakiem zakładki też (fala 4, prośba właściciela 12.12.2026:
+      // „cokolwiek ma się pokazać dopiero po szali”; wcześniej przy wolnej Trafności modeli tytuł
+      // i pusta tabela szkieletu wchodziły na wagę, a potem waga wracała przy przylocie), wtedy
+      // znak z napisem „Wczytywanie zakładki…” mówi, że strona jest w drodze; bez znaku (bez
+      // WebGL, ograniczony ruch) szkielet pojawia się z napisem, gdy strona się spóźnia
       const szkielet = widok.current?.querySelector<HTMLElement>(":scope > .kino-ladowanie");
       if (szkielet)
         szkielet.style.opacity =
-          etap.rodzaj === "odlot" ? "0" : etap.rodzaj === "czekanie" ? String(krycieCzekania) : "";
+          etap.rodzaj === "odlot" || (etap.rodzaj === "czekanie" && lotWiatru())
+            ? "0"
+            : etap.rodzaj === "czekanie"
+              ? String(krycieCzekania)
+              : "";
 
       if (naglowek.current) {
         const k =

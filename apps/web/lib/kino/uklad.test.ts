@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { cenaZLiczby } from "@/lib/format";
 import {
   Budowa,
   kolejnoscGrani,
@@ -11,13 +12,16 @@ import {
   naReliefie,
   odczyty,
   odstepPodGrania,
+  PODPIS_WASKI,
   pozycjeGrani,
   punktPlyty,
   ROLA,
   relief,
+  STOZEK_WASKI,
   silaWiatru,
   slupyGrani,
   stozek,
+  szerokoscPodpisow,
   trasaKapitalu,
   ukladReliefu,
   ukladStozka,
@@ -392,5 +396,38 @@ describe("grań rynku ze zmian 24 h", () => {
       if (y < 75) expect(x).toBeGreaterThanOrEqual(325 - 1e-9);
       else expect(x).toBeLessThanOrEqual(325 + 1e-9);
     }
+  });
+});
+
+describe("stożek na telefonie (fala 4)", () => {
+  // szerokości obszaru wykresu od małego telefonu do granicy wąskiego układu
+  const SZER = [280, 314, 350, 420, 520, STOZEK_WASKI - 1];
+  const CENY = [0.0412, 2.55, 1_399.58, 44_119.6, 100_000];
+
+  it("najdłuższy podpis ceny mieści się między horyzontem a prawą krawędzią", () => {
+    for (const w of SZER)
+      for (const c of CENY) {
+        const u = ukladStozka([c * 0.97, c], c, Q, w);
+        const dl = Math.max(
+          ...(["q05", "q50", "q95"] as const).map((k) => cenaZLiczby(c * Math.exp(Q[k])).length),
+        );
+        const prawa = u.x1 * w + PODPIS_WASKI.odstep + dl * PODPIS_WASKI.znak;
+        // przy bardzo wąskim obszarze horyzont nie schodzi poniżej 0,6 szerokości
+        if (u.x1 > 0.6 + 1e-9) expect(prawa, `${w} px, cena ${c}`).toBeLessThanOrEqual(w);
+        expect(u.x1).toBeGreaterThanOrEqual(0.6);
+        expect(u.x1).toBeLessThanOrEqual(0.86);
+        expect(u.x0).toBeLessThan(u.x1);
+        expect(szerokoscPodpisow(c, Q)).toBe(dl * PODPIS_WASKI.znak);
+      }
+  });
+
+  it("wykres na telefonie szerszy niż dawny stały układ (horyzont 0,6), gdy ceny są krótkie", () => {
+    const u = ukladStozka([2.5, 2.55], 2.55, Q, 350);
+    expect(u.x1).toBeGreaterThan(0.75);
+  });
+
+  it("szeroki obszar bez zmian (0,5 i 0,78)", () => {
+    const u = ukladStozka([2.5, 2.55], 2.55, Q, 1000);
+    expect([u.x0, u.x1]).toEqual([0.5, 0.78]);
   });
 });

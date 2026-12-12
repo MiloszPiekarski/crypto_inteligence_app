@@ -121,3 +121,70 @@ test("kontrola rozróżnia: z animacjami lot cząstek trwa dłużej niż w trybi
   expect(znaki, "znak zakładki docelowej w przejściu").toEqual(["laboratorium"]);
   expect(etapy).toEqual(expect.arrayContaining(["odlot", "czekanie", "przylot", "spoczynek"]));
 });
+
+// Fala 4 (prośba właściciela 12.12.2026, „animacja lekko nie działa dla zakładki Trafność
+// modeli … cokolwiek ma się pokazać dopiero po szali”): przy wolnym API szkielet strony (tytuł
+// i pusta tabela) wchodził na wagę w czasie czekania, a waga wracała przy przylocie. Teraz na
+// każdej klatce, w której scena pokazuje znak zakładki, szkielet i treść nowej strony są
+// niewidoczne; widać tylko napis „Wczytywanie zakładki…”. Kontrola rozróżnia: znak musi się
+// pojawić, a strona po odpowiedzi API musi przyjść.
+test("przejście do Trafności modeli przy wolnym API: nic z nowej strony, póki widać wagę", async ({
+  page,
+}) => {
+  await page.goto("/rynek");
+  await expect(page.locator(".kino")).toHaveAttribute("data-kino-etap", "spoczynek", {
+    timeout: 20_000,
+  });
+  await page.evaluate(() => {
+    const okno = window as unknown as {
+      __kolizje: string[];
+      __znak: number;
+      __napis: number;
+      __szkielet: number;
+    };
+    okno.__kolizje = [];
+    okno.__znak = 0;
+    okno.__napis = 0;
+    okno.__szkielet = 0;
+    const widac = (e: Element | null) =>
+      !!e &&
+      getComputedStyle(e).display !== "none" &&
+      Number(getComputedStyle(e).opacity) > 0.05 &&
+      e.getBoundingClientRect().height > 0;
+    const krok = () => {
+      const kino = document.querySelector<HTMLElement>(".kino");
+      // waga złożona albo składana (odlot, czekanie); w przylocie rozwiewa się w nową stronę
+      const etap = kino?.dataset.kinoEtap;
+      if (kino?.dataset.kinoZnak === "stacja" && (etap === "odlot" || etap === "czekanie")) {
+        okno.__znak++;
+        const szkielet = document.querySelector(".kino-ladowanie");
+        if (szkielet) okno.__szkielet++;
+        if (widac(szkielet)) okno.__kolizje.push("szkielet");
+        const tresc = document.querySelector(".kino-tresc");
+        if (tresc?.querySelector("h1")?.textContent?.includes("Trafność") && widac(tresc))
+          okno.__kolizje.push("treść");
+        if (widac(document.querySelector(".kino-czekanie"))) okno.__napis++;
+      }
+      requestAnimationFrame(krok);
+    };
+    requestAnimationFrame(krok);
+  });
+  await scenariusz("wolno");
+  await naglowekKina(page).getByRole("link", { name: "Trafność modeli" }).click();
+  // znak trzyma się w czasie czekania na wolne API (szkielet już w DOM), potem strona
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __szkielet: number }).__szkielet), {
+      timeout: 6_000,
+    })
+    .toBeGreaterThan(10);
+  await page.waitForTimeout(1_500);
+  await scenariusz("dane");
+  await naMiejscu(page, /\/metody$/, "Trafność modeli");
+  const wynik = await page.evaluate(() => {
+    const o = window as unknown as { __kolizje: string[]; __znak: number; __napis: number };
+    return { kolizje: o.__kolizje, znak: o.__znak, napis: o.__napis };
+  });
+  expect(wynik.napis, "napis „Wczytywanie zakładki…” pod wagą").toBeGreaterThan(0);
+  expect(wynik.znak, "klatki ze znakiem wagi").toBeGreaterThan(10);
+  expect(wynik.kolizje.slice(0, 5), "nowa strona widoczna na wadze").toEqual([]);
+});

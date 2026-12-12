@@ -505,8 +505,9 @@ body:has(> main .kino) > .baner-porady {
   opacity: 0.75;
   box-shadow: inset 0 -2px 0 var(--kino-zloto);
 }
-/* szkielet ładowania zakładki (loading.tsx) zamiast napisu „Wczytywanie zakładki…” */
-.kino:has(.kino-ladowanie) .kino-czekanie {
+/* szkielet ładowania zakładki (loading.tsx) zamiast napisu „Wczytywanie zakładki…”; przy znaku
+   zakładki w przejściu szkielet czeka ukryty, a napis zostaje pod znakiem (fala 4) */
+.kino:not([data-kino-znak]):has(.kino-ladowanie) .kino-czekanie {
   display: none;
 }
 .kino-tresc,
@@ -718,6 +719,9 @@ body:has(> main .kino) > .baner-porady {
   paint-order: stroke;
   stroke: rgba(4, 6, 11, 0.85);
   stroke-width: 4px;
+}
+.kino-stozek--waski .kino-stozek__podpis {
+  font-size: 13px;
 }
 .kino-stozek__mediana .kino-stozek__podpis {
   fill: var(--kino-zloto);

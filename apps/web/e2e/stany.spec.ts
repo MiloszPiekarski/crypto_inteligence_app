@@ -158,7 +158,27 @@ test("ładowanie aktywa przy wolnym API: szkielet po kliknięciu widocznego odno
   await btc.scrollIntoViewIfNeeded();
   await page.waitForTimeout(4_000);
   await btc.click();
-  await expect(page.locator('[data-stan="ladowanie"]').first()).toBeVisible({ timeout: 2_000 });
+  await expect(page.locator('[data-stan="ladowanie"]').first()).toBeAttached({ timeout: 2_000 });
+  // co widzi użytkownik (fala 4, 12.12.2026): przy znaku zakładki w przejściu szkielet czeka
+  // ukryty („cokolwiek ma się pokazać dopiero po szali”), a pod znakiem jest napis
+  // „Wczytywanie zakładki…”; bez znaku widać szkielet. Jedno z dwóch musi być widać od razu.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const kino = document.querySelector<HTMLElement>(".kino");
+          const napis = document.querySelector<HTMLElement>(".kino-czekanie");
+          const szkielet = document.querySelector<HTMLElement>(".kino-ladowanie");
+          const widac = (e: HTMLElement | null) =>
+            !!e &&
+            getComputedStyle(e).display !== "none" &&
+            Number(getComputedStyle(e).opacity) > 0.5;
+          if (kino?.dataset.kinoZnak) return widac(napis) && !widac(szkielet) ? "znak" : "";
+          return widac(szkielet) ? "szkielet" : "";
+        }),
+      { timeout: 3_000 },
+    )
+    .not.toBe("");
   await scenariusz("dane");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("BTC", { timeout: 15_000 });
 });
