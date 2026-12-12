@@ -314,8 +314,9 @@ właściciel na swoim koncie.
 6. **3:40–4:30, AI po zalogowaniu (właściciel).** Ikona konta → logowanie. „Zapytaj rynek”:
    „Dlaczego BTC spadł w ostatnich 24 h?”, odpowiedź z krokami i odnośnikami. Laboratorium:
    „kup BTC, gdy szybka średnia przetnie wolną” → podgląd parametrów i test. Zdanie
-   z interwałem innym niż 1 h („EMA 9/21 na świecach 4h”) daje odmowę z wyjaśnieniem (#312).
-   Bez logowania obie funkcje pokazują „dostępny po zalogowaniu” (sprawdzone).
+   z interwałem innym niż 1 h („EMA 9/21 na świecach 4h”) po wdrożeniu #312 kończy się
+   odmową zamiast podglądu na świecach 1 h (sprawdzone testami, nie na stagingu). Bez
+   logowania obie funkcje pokazują „dostępny po zalogowaniu” (sprawdzone na stagingu).
 7. **4:30–5:00, Moje konto i telefon.** Obserwowane aktywa, zapisane strategie z usuwaniem
    (#311), „Pobierz kopię danych (JSON)”; w stopce „Polityka prywatności”. Na telefonie
    strona główna i BTC bez przewijania w poziomie.
