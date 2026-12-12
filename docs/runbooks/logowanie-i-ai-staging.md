@@ -30,10 +30,12 @@ Zasady:
 - **Google OAuth:** bezpłatny (logowanie przez Google nie ma opłat za użytkownika).
 - **Anthropic API:** płatne za użycie. Kod ma budżety dzienne w
   `services/platform/src/goatcash/llm/config/models.yaml`:
-  - Narrator i Adwokat razem 0,20 USD/dzień;
+  - Narrator i Adwokat razem 0,05 USD/dzień (wcześniej 0,20; od wdrożenia po scaleniu
+    12.12.2026, ADR-0009 (45));
   - czat 0,07 USD/dzień;
   - generator 0,03 USD/dzień;
-  - łącznie 0,30 USD/dzień, ok. 9 USD/mies.
+  - łącznie najwyżej 0,15 USD/dzień; przy zapasie ok. 1 USD z limitu 10 USD to najwyżej
+    ok. 7 dób w najgorszym razie.
 
   Po wyczerpaniu budżetu brama modeli przechodzi na szablony i komunikaty. Twardy limit
   łączny (zasada rozszerzenia: ≤ 10 USD **łącznie**, ADR-0009 „Zmiany”, wdrożenie) ustawia
