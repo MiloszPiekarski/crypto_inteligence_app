@@ -198,7 +198,7 @@ właściciela 09.12.2026”.
 | Obszar | Pozycja                   | Co było                                                                                                                    | Rozwiązanie                                                                                                     |
 | ------ | ------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | LLM    | 1.7                       | znaczenie „naruszenia w opublikowanym szkicu” w przebiegu 48814822908                                                      | opisane w `G10p.md` („Po generatorze v4”): podgląd E11 pokazany przy oczekiwanej odmowie                        |
-| LLM    | 1.8, 6.8                  | interwał świec inny niż 1 h dawał podgląd EMA liczonej na świecach 1 h                                                     | #312, ADR-0009 (46): odmowa zamiast podglądu; recenzja w pięciu rundach (`generator-interwal-swiec.md`)         |
+| LLM    | 1.8, 6.8                  | interwał świec inny niż 1 h dawał podgląd EMA liczonej na świecach 1 h                                                     | #312, ADR-0009 (46): odmowa zamiast podglądu; recenzja w sześciu rundach (`generator-interwal-swiec.md`)        |
 | LLM    | 1.10–1.12, 4.6            | nagłówek `G10p.md` pokazywał ✅ bez ⚠️, `G10p.passed.json` nie pokrywa kodu `main`, kryterium kosztu 1 USD zamiast 1,5 USD | `G10p.md`: status ⚠️ na `main` na górze, dowód opisany jako dowód `0ce6e41`, koszt ≤ 1,5 USD z ADR-0009 (40)    |
 | LLM    | 1.13, 6.6                 | obiecany przegląd dwóch odpowiedzi był niemożliwy (raport bez tekstów); `G10p.md` twierdził, że teksty są w artefakcie     | sprostowanie w `G10p.md`; od #312 raport `llm-eval` ma pole `published` z opublikowanymi tekstami               |
 | LLM    | 1.14, 1.15                | CI `main` w kolejce; `stan-pracy.md` „#304 w toku”                                                                         | CI sprawdzone na każdym scalonym commicie (8.2); `stan-pracy.md` aktualny                                       |
@@ -218,13 +218,13 @@ właściciela 09.12.2026”.
 
 ### 8.2 PR-y (squash na `main`)
 
-| PR   | Commit                          | Co                                                                                                                  |
-| ---- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| #310 | `bf8694c`                       | odstęp tytułu pod granią po zmianie układu (naprawił czerwone G12p3 na macOS)                                       |
-| #309 | `3257fe3`                       | budżet narratora i adwokata 0,05 USD/dzień, ADR-0009 (45)                                                           |
-| #311 | `cba9b07`                       | konto: usuwanie strategii, lista ciasteczek, limity akcji konta, TTL budżetu; niezależna recenzja                   |
-| #312 | (po scaleniu w `stan-pracy.md`) | interwał świec ≠ 1 h → odmowa, pole `published`, testy mutacji walidatora; ADR-0009 (46); recenzja w pięciu rundach |
-| ten  | —                               | dokumentacja audytu, odświeżone dowody, zrzuty staging, lekcje                                                      |
+| PR   | Commit                          | Co                                                                                                                   |
+| ---- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| #310 | `bf8694c`                       | odstęp tytułu pod granią po zmianie układu (naprawił czerwone G12p3 na macOS)                                        |
+| #309 | `3257fe3`                       | budżet narratora i adwokata 0,05 USD/dzień, ADR-0009 (45)                                                            |
+| #311 | `cba9b07`                       | konto: usuwanie strategii, lista ciasteczek, limity akcji konta, TTL budżetu; niezależna recenzja                    |
+| #312 | (po scaleniu w `stan-pracy.md`) | interwał świec ≠ 1 h → odmowa, pole `published`, testy mutacji walidatora; ADR-0009 (46); recenzja w sześciu rundach |
+| ten  | —                               | dokumentacja audytu, odświeżone dowody, zrzuty staging, lekcje                                                       |
 
 `main` `cba9b07` miał czerwone G12p i nieudane wdrożenie: limit 5 s w
 `lib/kino/przedmioty.test.ts` z #307 (inna rozmowa). Naprawił to #308 (`0f98e64`,

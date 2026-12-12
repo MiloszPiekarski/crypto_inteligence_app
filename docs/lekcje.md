@@ -1136,3 +1136,23 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   zdaniu z API; fuzz losował tylko słowa z listy, więc tego nie widział → przed `int()`
   `isdecimal()`, a każda funkcja na tekście użytkownika ma test właściwości „dowolny
   tekst bez wyjątku” (`st.text()`).
+- 12.12.2026, recenzja interwału (runda 6): na zalecenie recenzenta dopisałem do listy walut
+  „złotego”, „złotym”, „złotymi”, bez sprawdzenia, że to też odmiana przymiotnika „złoty”;
+  „4h złotym krzyżu EMA 50 i 200” (złoty krzyż = golden cross) przestało dawać interwał
+  i wykrył to dopiero kolejny recenzent → każde nowe słowo listy sprawdzamy w zwrotach
+  dziedziny (nazwy sygnałów i wskaźników), zanim trafi do kodu; zalecenie recenzenta to
+  też zmiana, którą trzeba sprawdzić.
+- 12.12.2026, trzecia fala interfejsu (#307): test jednostkowy znaku zakładki trwał lokalnie
+  1,75 s, a na CI przekraczał limit 5 s (dwa przebiegi czerwone, po ponowieniu zielony;
+  potem wywrócił CI i wstrzymał wdrożenie scalenia innej sesji, #311 `cba9b07`, do czasu
+  poprawki w #308),
+  bo w pętli po 140 000 cząstek wołał kilka `expect` na cząstkę → w pętlach po dużych
+  zbiorach zbieramy naruszenia i sprawdzamy raz (z kilkoma przykładami w komunikacie),
+  a czas testu lokalnie > 1 s traktujemy jak błąd do naprawy, nie do ponowienia.
+- 12.12.2026, trzecia fala interfejsu: PR-y ułożone jeden na drugim (#306 → #307 → #308)
+  po scaleniu squashem poprzedniego dawały konflikty, a w międzyczasie inna sesja scaliła
+  poprawkę w tym samym pliku (#310, `Scena.tsx`) → następny PR składamy jako `main` +
+  wyłącznie własny commit (cherry-pick w osobnym drzewie, potem to drzewo jako scalenie,
+  bez force-push), sprawdzamy, że cudza zmiana jest w środku, i dopiero na tym drzewie
+  uruchamiamy pełny zestaw. Stan „dirty” tuż po wypchnięciu bywa nieaktualny: przed
+  rozwiązywaniem konfliktu sprawdzamy `mergeable` ponownie.
