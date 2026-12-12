@@ -3,8 +3,10 @@
 #
 # Ceny sprawdzone 07.12.2026 w dokumentacji API Anthropic (lista modeli z 03.11.2026):
 # Claude Haiku 5.5 0,10 USD / 0,50 USD za 1 mln tokenów wejścia / wyjścia (prompt do 100 tys.
-# tokenów). Budżety dzienne per grupa (USD): narrator + adwokat 0,20, czat 0,07,
-# generator 0,03 (razem 0,30 USD/dzień, ok. 9 USD/mies., poniżej limitu 10 USD u dostawcy).
+# tokenów). Budżety dzienne per grupa (USD): narrator + adwokat 0,05, czat 0,07,
+# generator 0,03 (razem 0,15 USD/dzień). Narrator obniżony z 0,20 od wdrożenia po scaleniu
+# 12.12.2026 (ADR-0009 (45)): na stagingu wyczerpał budżet (11.12), a do limitu 10 USD
+# rozszerzenia zostało ok. 1 USD.
 version: 1
 models:
   claude-haiku-5-5:
@@ -13,7 +15,7 @@ models:
     output_usd_per_mtok: 0.50
     max_prompt_tokens: 100000
 budgets_usd_per_day:
-  narrator: 0.20
+  narrator: 0.05
   chat: 0.07
   generator: 0.03
 roles:

@@ -81,7 +81,7 @@ właściciel doda klucz.
     użytkownika; UI prosi, żeby nie wpisywać danych osobowych; pytań nie zapisujemy w bazie
     (tylko liczniki limitów i koszt).
 11. **Budżety i wyłączniki (Valkey):** dzienny budżet kosztu per rola (narrator i adwokat
-    0,20 USD, czat 0,07 USD, generator 0,03 USD, razem ≤ 0,30 USD/dzień, czyli ok. 9 USD
+    0,20 USD, od „Zmian” (45) 0,05 USD; czat 0,07 USD, generator 0,03 USD, razem ≤ 0,30 USD/dzień, czyli ok. 9 USD
     miesięcznie, poniżej limitu 10 USD ustawianego przez właściciela u dostawcy); limity
     per użytkownik (czat 20 pytań, generator 10 zdań dziennie) i per IP; wyłącznik obwodu
     po kolejnych błędach dostawcy. Przekroczenie budżetu albo otwarty wyłącznik → szablon
@@ -1061,6 +1061,27 @@ właściciel doda klucz.
     w `docs/recenzje/generator-jednostka-sredniej.md`. Kolejny płatny przebieg tylko po decyzji
     właściciela: po przebiegu 48814822908 zostaje ok. 1,38 USD z limitu 10 USD, mniej niż
     limit przebiegu.
+  - **(45) Budżet narratora 0,05 USD/dzień (od wdrożenia po scaleniu, 12.12.2026; decyzja
+    asystenta, zgoda ogólna właściciela 09.12.2026, audyt końcowy):** logi stagingu
+    (`staging-logs` 48898615530, 11.12 20:00–23:05) pokazują, że narrator i adwokat
+    wyczerpali dzienny budżet 0,20 USD (`fallback_budget` dla wszystkich aktywów), więc
+    staging kosztuje blisko górnej granicy 0,30 USD/dzień. Wcześniejszy rachunek (`G10p.md`,
+    ADR (44)) liczył tę granicę tylko do 10.12 (4 doby), a staging działał dalej: od
+    włączenia klucza (07.12) do końca 11.12 to do 1,50 USD; razem z 13 przebiegami
+    `llm-eval` (7,4257 USD) wydano do ok. 8,93 USD z limitu 10 USD (pkt 10 trybu
+    w `CLAUDE.md`), więc przy 0,30 USD/dzień limit zostałby przekroczony w ciągu 3–4 dób. Budżet narratora (z adwokatem) spada z 0,20 do
+    0,05 USD/dzień (razem 0,15 USD/dzień, w praktyce mniej, bo czat i generator są używane
+    rzadko); czat i generator bez zmian, żeby działały na pokazie. Skutek: większość narracji
+    na stagingu to szablony po wyczerpaniu budżetu (zachowanie opisane w pkt 11, bez błędu
+    u użytkownika; rezerwacja najgorszego przypadku pary narrator i adwokat to ok. 8 tys.
+    µUSD, więc budżet mieści kilka pełnych narracji dziennie; `real_eval.py` ma własny limit,
+    więc `llm-eval` nie zależy od tego budżetu). Zmiana odsuwa przekroczenie limitu, ale go
+    nie wyklucza: przy 0,15 USD/dzień zapas ok. 1,07 USD starcza w najgorszym razie na ok.
+    7 dób. Wydatki ostatecznie zatrzymują kredyty przedpłacone u dostawcy bez doładowania
+    (konsola właściciela). Odwracalne zmianą `models.yaml`; zdjęcie klucza ze stagingu,
+    podniesienie budżetu albo limitu to decyzja właściciela (lista w raporcie audytu
+    końcowego). Testy: `test_daily_budgets_fit_owner_limit` (suma ≤ 0,15, narrator między
+    0,02 a 0,05: dolna granica, żeby zbyt niski budżet po cichu nie wyłączył narratora).
 
 ## Rozważane alternatywy
 

@@ -173,13 +173,17 @@ def test_reservation_covers_sdk_retries_and_schema() -> None:
 
 
 def test_daily_budgets_fit_owner_limit() -> None:
-    """Budżety dzienne razem ≤ 0,30 USD (ok. 9 USD/mies., ADR-0009 pkt 11)."""
+    """Budżety dzienne razem ≤ 0,15 USD, narrator między 0,02 a 0,05 USD: limit 10 USD
+    rozszerzenia jest prawie wyczerpany, a narrator na stagingu wyczerpał budżet 0,20 USD
+    (ADR-0009 (45)); dolna granica, żeby zbyt niski budżet po cichu nie wyłączył narratora
+    (najgorszy przypadek pary narrator i adwokat to ok. 0,008 USD rezerwacji)."""
     from importlib.resources import files  # noqa: PLC0415
 
     import yaml  # noqa: PLC0415
 
     doc = yaml.safe_load(files("goatcash.llm").joinpath("config/models.yaml").read_text("utf-8"))
-    assert sum(doc["budgets_usd_per_day"].values()) <= 0.30 + 1e-9
+    assert sum(doc["budgets_usd_per_day"].values()) <= 0.15 + 1e-9
+    assert 0.02 <= doc["budgets_usd_per_day"]["narrator"] <= 0.05 + 1e-9
 
 
 @pytest.mark.parametrize("stop", ["refusal", "max_tokens"])
