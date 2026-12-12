@@ -38,13 +38,35 @@ test("kino: intro, strona główna, Przegląd rynku, słupki zmian, tabela, akty
   await expect(page.locator(".kino")).toHaveAttribute("data-kino-etap", "spoczynek", PRZEJSCIE);
   await expect(page.getByTestId("start-BTC")).toContainText("44 119,60 USDT");
   await expect(page.getByTestId("start-pasek")).toContainText("Stan rynku (BTC)");
-  // ruchy rynku (fala 2, 11.12.2026): z atrapy wszystkie pary spadają, więc lista wzrostów
-  // mówi to wprost; największy spadek BCH, wysokie ryzyko z oceny
-  const ruchy = page.getByTestId("start-ruchy");
-  await expect(ruchy).toContainText("Żadna para nie rośnie w ostatnich 24 h.");
-  await expect(ruchy.getByRole("listitem").first()).toContainText("BCH");
-  await expect(ruchy).toContainText("−19,05%");
-  await expect(ruchy).toContainText("wysokie");
+  // fala 4 (12.12.2026): tabela „Odkryj rynki” z zakładkami (adres `?rynki=…`); z atrapy
+  // wszystkie pary spadają, więc „Rosną” mówi to wprost; największy spadek BCH
+  const rynki = page.getByTestId("start-rynki");
+  await expect(rynki.getByRole("link", { name: "Popularne" })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await expect(rynki.getByTestId("rynki-BTC")).toContainText("44 119,60 USDT");
+  await rynki.getByRole("link", { name: "Spadają" }).click();
+  await expect(page).toHaveURL(/rynki=spadaja/);
+  await expect(rynki.getByRole("link", { name: "Spadają" })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await expect(rynki.locator("tbody tr").first()).toContainText("BCH");
+  await expect(rynki.locator("tbody tr").first()).toContainText("−19,05%");
+  await rynki.getByRole("link", { name: "Rosną" }).click();
+  await expect(rynki).toContainText("Żadna para nie rośnie w ostatnich 24 h.");
+  await rynki.getByRole("link", { name: "Najwyższe ryzyko" }).click();
+  await expect(rynki.locator("tbody tr").first()).toContainText("wysokie");
+  // panele zakładek: każdy z jedną główną czynnością prowadzącą do zakładki
+  for (const [nazwa, adres] of [
+    ["Otwórz Przegląd rynku", "/rynek"],
+    ["Otwórz laboratorium", "/laboratorium"],
+    ["Sprawdź trafność", "/metody"],
+    ["Zadaj pytanie", "/zapytaj"],
+  ] as const) {
+    await expect(page.getByRole("link", { name: nazwa })).toHaveAttribute("href", adres);
+  }
   await zapiszTekst(page, "kino-start");
   await page
     .locator(".kino-start__przyciski")

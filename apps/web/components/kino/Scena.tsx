@@ -133,11 +133,11 @@ const plytaMiejsca = (_m: Miejsce, kadr: "poziom" | "pion") => PLYTY_PANORAMY[ka
  * `powiekszenie` razy szerszy od ekranu (środek pasa, motyw większy). `lib/kino/tlo.ts`: ulozPas.
  */
 const PASY: Partial<Record<Miejsce, { gora: number; dol: number }>> = {
-  start: { gora: 0.1, dol: 0.6 },
-  laboratorium: { gora: 0.08, dol: 0.6 },
-  stacja: { gora: 0.1, dol: 0.6 },
-  rozmowa: { gora: 0.1, dol: 0.62 },
-  konto: { gora: 0.05, dol: 0.62 },
+  start: { gora: 0.2, dol: 0.56 },
+  laboratorium: { gora: 0.2, dol: 0.6 },
+  stacja: { gora: 0.2, dol: 0.6 },
+  rozmowa: { gora: 0.24, dol: 0.64 },
+  konto: { gora: 0.3, dol: 0.68 },
 };
 const PROPORCJA_PASA = 2200 / 825;
 const POWIEKSZENIE_PASA_PION = 2.3;

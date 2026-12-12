@@ -186,3 +186,49 @@ export function paryKarty(w: Wiersz[], n: number): Wiersz[] {
   const reszta = w.filter((x) => !(PARY_KARTY as readonly string[]).includes(x.symbol));
   return [...znane, ...reszta].slice(0, n);
 }
+
+/**
+ * Zakładki tabeli „Odkryj rynki” na stronie głównej (fala 4, 12.12.2026, układ dużych giełd):
+ * popularne (kolejność karty, potem API), rosnące, spadające i najwyższe ryzyko, każda z tych
+ * samych reguł co `ruchyRynku` (bez par z nieaktualnymi danymi). Adres `?rynki=<id>`.
+ */
+export const RYNKI = [
+  {
+    id: "popularne",
+    nazwa: "Popularne",
+    opis: "Najbardziej znane pary: cena, zmiana w 24 h i ryzyko.",
+    pusto: "Brak par z danymi.",
+  },
+  {
+    id: "rosna",
+    nazwa: "Rosną",
+    opis: "Pary, które najbardziej rosną w ostatnich 24 h.",
+    pusto: "Żadna para nie rośnie w ostatnich 24 h.",
+  },
+  {
+    id: "spadaja",
+    nazwa: "Spadają",
+    opis: "Pary, które najbardziej spadają w ostatnich 24 h.",
+    pusto: "Żadna para nie spada w ostatnich 24 h.",
+  },
+  {
+    id: "ryzyko",
+    nazwa: "Najwyższe ryzyko",
+    opis: "Pary z najwyższym ryzykiem z ostatniej oceny modeli.",
+    pusto: "Żadna para nie ma teraz podwyższonego ani wysokiego ryzyka.",
+  },
+] as const;
+
+export type ZakladkaRynkow = (typeof RYNKI)[number]["id"];
+
+/** Zakładka z adresu; nieznana albo podana kilka razy: popularne. */
+export function zakladkaRynkow(param: string | string[] | undefined): ZakladkaRynkow {
+  const z = RYNKI.find((r) => r.id === param);
+  return z ? z.id : "popularne";
+}
+
+export function rynkiStrony(w: Wiersz[], z: ZakladkaRynkow, n: number): Wiersz[] {
+  if (z === "popularne") return paryKarty(w, n);
+  const r = ruchyRynku(w, n);
+  return z === "rosna" ? r.wzrosty : z === "spadaja" ? r.spadki : r.ryzyko;
+}

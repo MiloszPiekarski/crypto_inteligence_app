@@ -233,11 +233,14 @@ function rysuj({ w, h, ziarno, motyw, jakosc }) {
   ctx.globalCompositeOperation = "source-over";
 
   // dół pasa gaśnie do czerni (pod nim treść zakładki), boki lekko
-  const dol = ctx.createLinearGradient(0, h * 0.62, 0, h);
+  // (fala 4: gaśnie wyraźnie już od połowy pasa, żeby tytuł pod pasem nie leżał na jasnych
+  // bliskich liniach; czerń od 0,86 wysokości)
+  const dol = ctx.createLinearGradient(0, h * 0.5, 0, h * 0.86);
   dol.addColorStop(0, "rgba(0,0,0,0)");
+  dol.addColorStop(0.45, "rgba(0,0,0,0.7)");
   dol.addColorStop(1, "rgba(0,0,0,1)");
   ctx.fillStyle = dol;
-  ctx.fillRect(0, h * 0.62, w, h * 0.38);
+  ctx.fillRect(0, h * 0.5, w, h * 0.5);
   for (const [x0, x1] of [
     [0, w * 0.06],
     [w, w * 0.94],

@@ -1564,22 +1564,137 @@ body:has(> main .kino) > .baner-porady {
 
 /* ── Strona główna (poprawki interfejsu 10.12.2026, pkt 1; spojnosc.md „Strona główna”):
    hero, pasek danych na żywo, kroki, karty funkcji, pytania. Tylko zmienne sceny. ── */
-/* hero: hasło po lewej, karta „Rynek teraz” po prawej (fala 2, 11.12.2026); na węższych
-   ekranach karta pod hasłem */
-.kino-start__gora {
+/* fala 4 (12.12.2026, układ dużych giełd): hasło na środku, rząd faktów, duże panele zakładek
+   (opis i obraz obok siebie, co drugi odwrotnie), tabela rynków z zakładkami */
+.kino-start__hero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
-  align-items: end;
+  justify-items: center;
+  text-align: center;
+  max-width: 900px;
+  margin-inline: auto;
 }
-@media (min-width: 1080px) {
-  .kino-start__gora {
-    grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
-  }
+.kino-start__hero .kino-h1 {
+  font-size: clamp(38px, 4.6vw, 64px);
 }
-.kino-start__rynek {
+.kino-start__hero .kino-lead {
+  max-width: 680px;
+}
+.kino-start__fakty {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+  max-width: 1000px;
+  width: 100%;
+}
+.kino-start__fakty li {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  text-align: center;
+  padding: 6px 18px;
+}
+.kino-start__fakty li + li {
+  border-left: 1px solid var(--kino-krawedz);
+}
+.kino-start__fakty strong {
+  font-size: 17px;
+}
+.kino-start__fakty span {
+  font-size: 14px;
+}
+.kino-start__produkt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 32px;
+  align-items: center;
+  padding: 40px;
+  border-radius: 28px;
+  min-height: 340px;
+}
+/* obraz panelu: motyw tła zakładki (scripts/tla.mjs) w ramce, bez nowych barw */
+.kino-start__obraz {
+  border-radius: 20px;
+  border: 1px solid var(--kino-krawedz);
+  background-color: var(--kino-tlo);
+  min-height: 280px;
+}
+.kino-start__produkt--odwrotny .kino-start__obraz {
+  order: -1;
+}
+.kino-start__opis {
+  display: grid;
+  gap: 12px;
+  align-content: center;
+}
+.kino-start__opis .kino-h3 {
+  font-size: clamp(26px, 2.6vw, 36px);
+  line-height: 1.15;
+}
+.kino-start__opis p:last-child {
+  margin-top: 6px;
+}
+.kino-start__obraz--dane {
   display: grid;
   gap: 14px;
+  align-content: center;
+  padding: 18px 22px;
+  min-height: 0;
+}
+.kino-start__obraz--laboratorium,
+.kino-start__obraz--stacja,
+.kino-start__obraz--rozmowa {
+  background-repeat: no-repeat;
+  background-size: 230% auto;
+  background-position: center 38%;
+}
+.kino-start__obraz--laboratorium {
+  background-image: url("/kino/laboratorium.webp");
+}
+.kino-start__obraz--stacja {
+  background-image: url("/kino/stacja.webp");
+}
+.kino-start__obraz--rozmowa {
+  background-image: url("/kino/rozmowa.webp");
+}
+.kino-start__tabela td,
+.kino-start__tabela th {
+  white-space: nowrap;
+}
+.kino-start__zakladki {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 860px) {
+  .kino-start__produkt {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 24px 20px;
+    gap: 20px;
+    min-height: 0;
+  }
+  .kino-start__obraz {
+    min-height: 180px;
+  }
+  .kino-start__produkt--odwrotny .kino-start__obraz {
+    order: 0;
+  }
+  .kino-start__obraz--dane {
+    min-height: 0;
+  }
+  .kino-start__fakty {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .kino-start__tabela .kino-start__nazwa {
+    display: none;
+  }
+  .kino-start__fakty li + li {
+    border-left: 0;
+    border-top: 1px solid var(--kino-krawedz);
+    padding-top: 12px;
+  }
 }
 .kino-start__pary {
   display: grid;
@@ -1627,39 +1742,6 @@ body:has(> main .kino) > .baner-porady {
   }
 }
 /* ruchy rynku: trzy kolumny list (rośnie, spada, ryzyko) */
-.kino-start__ruchy {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 18px 28px;
-}
-.kino-start__ruch {
-  display: grid;
-  gap: 8px;
-  align-content: start;
-}
-.kino-start__ruch h3 {
-  font-size: 13px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--kino-tekst-2);
-}
-.kino-start__ruch ol {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.kino-start__ruch li {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--kino-krawedz);
-  font-size: 16px;
-}
-.kino-start__ruch li a {
-  font-weight: 600;
-}
 /* „Uczciwie” obok pytań na szerokim ekranie */
 .kino-start__dwie {
   display: grid;
@@ -1682,6 +1764,9 @@ body:has(> main .kino) > .baner-porady {
   gap: 12px;
   margin-top: 8px;
 }
+.kino-start__przyciski {
+  justify-content: center;
+}
 .kino-start__dane {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -1693,16 +1778,6 @@ body:has(> main .kino) > .baner-porady {
 }
 .kino-start__dana dd {
   font-size: 17px;
-}
-.kino-start__rynek .kino-start__dane {
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 10px 18px;
-}
-.kino-start__rynek .kino-start__dana dd {
-  font-size: 15px;
-}
-.kino-start__rynek .kino-start__dana:last-child {
-  grid-column: 1 / -1;
 }
 .kino-start__kroki {
   margin: 0;
@@ -1727,22 +1802,6 @@ body:has(> main .kino) > .baner-porady {
   font-weight: 300;
   line-height: 1;
   color: var(--kino-tekst-2);
-}
-.kino-start__karty {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 16px;
-}
-.kino-start__karta {
-  display: grid;
-  gap: 8px;
-  align-content: start;
-  color: var(--kino-tekst);
-  text-decoration: none;
-}
-.kino-start__karta:hover,
-.kino-start__karta:focus-visible {
-  border-color: var(--kino-krawedz-mocna);
 }
 .kino-start__faq summary {
   cursor: pointer;

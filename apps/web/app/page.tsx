@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import type { ReactNode } from "react";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { pobierzPrzeglad } from "@/lib/api";
@@ -8,7 +7,16 @@ import { pageTitle } from "@/lib/brand";
 import { rezim, TOKEN_RYZYKA } from "@/lib/etykiety";
 import { cena, czas, koniecSwiecy, zmiana } from "@/lib/format";
 import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
-import { pary, paryKarty, podsumowanie, ruchyRynku, type Wiersz, wiersze } from "@/lib/przeglad";
+import {
+  pary,
+  paryKarty,
+  podsumowanie,
+  RYNKI,
+  rynkiStrony,
+  type Wiersz,
+  wiersze,
+  zakladkaRynkow,
+} from "@/lib/przeglad";
 import { strefaZadania } from "@/lib/strefa-serwer";
 
 // Strona główna (poprawki interfejsu 10.12.2026, punkt 1; docs/frontend-kinowy/spojnosc.md,
@@ -20,6 +28,11 @@ import { strefaZadania } from "@/lib/strefa-serwer";
 // giełdach”): obok hasła karta „Rynek teraz” z cenami par, pod nią ruchy rynku (najwięcej
 // rośnie, spada, najwyższe ryzyko), kroki z numerami, „Uczciwie” obok pytań i panel na koniec.
 // Układ i ton z dużych serwisów, bez cudzej marki; wygląd tylko z klas i zmiennych sceny.
+// Fala 4 (prośba właściciela 12.12.2026: „strona główna ma wyglądać jak strona Kraken”): hasło
+// na środku z dwiema czynnościami, rząd trzech faktów, duże zaokrąglone panele zakładek
+// (etykieta, nagłówek, opis, przycisk, obraz: dla Przeglądu rynku ceny z API, dla pozostałych
+// motyw tła zakładki), tabela „Odkryj rynki” z zakładkami (popularne, rosną, spadają, ryzyko;
+// adres `?rynki=…`, jak przełącznik na stronie Trafność modeli), kroki, „Uczciwie” i pytania.
 
 export const metadata: Metadata = {
   title: { absolute: pageTitle() },
@@ -46,26 +59,31 @@ const KROKI = [
   },
 ] as const;
 
-const KARTY = [
-  {
-    href: "/rynek",
-    tytul: "Przegląd rynku",
-    opis: "Wszystkie pary na jednym ekranie: zmiana ceny w 24 h, ryzyko i stan rynku.",
-  },
-  {
-    href: "/zapytaj",
-    tytul: "Zapytaj rynek",
-    opis: "Zadaj pytanie zwykłymi słowami, np. „dlaczego BTC spadł?”. Odpowiedź tylko z naszych danych.",
-  },
+/** Panele zakładek (układ dużych giełd: etykieta, nagłówek, opis, jedna główna czynność). */
+const PRODUKTY = [
   {
     href: "/laboratorium",
-    tytul: "Laboratorium strategii",
-    opis: "Test prostej strategii na historii cen, w porównaniu z samym posiadaniem aktywa.",
+    etykieta: "Laboratorium strategii",
+    tytul: "Sprawdź strategię na prawdziwej historii cen",
+    opis: "Ustaw prostą strategię i zobacz, ile by zarobiła albo straciła po kosztach giełdy, w porównaniu z samym posiadaniem aktywa.",
+    czynnosc: "Otwórz laboratorium",
+    obraz: "laboratorium",
   },
   {
     href: "/metody",
-    tytul: "Trafność modeli",
-    opis: "Jak często modele miały rację w przeszłości i na żywo. Także wtedy, gdy wypadają słabo.",
+    etykieta: "Trafność modeli",
+    tytul: "Zobacz, jak często modele miały rację",
+    opis: "Każdą prognozę sprawdzamy potem z tym, co naprawdę stało się z ceną: na historii i na żywo. Pokazujemy też, kiedy wypadają słabo.",
+    czynnosc: "Sprawdź trafność",
+    obraz: "stacja",
+  },
+  {
+    href: "/zapytaj",
+    etykieta: "Zapytaj rynek",
+    tytul: "Zapytaj zwykłymi słowami",
+    opis: "Np. „dlaczego BTC spadł?”. Odpowiedź tylko z naszych danych; zdanie z liczbą, której nie ma w danych, nie trafia do Ciebie.",
+    czynnosc: "Zadaj pytanie",
+    obraz: "rozmowa",
   },
 ] as const;
 
@@ -122,52 +140,46 @@ function Para({ w }: { w: Wiersz }) {
   );
 }
 
-/** Kolumna ruchów rynku: najwyżej 3 pary albo zdanie, że takich nie ma. */
-function Ruchy({
-  tytul,
-  pusto,
-  lista,
-  wartosc,
-}: {
-  tytul: string;
-  pusto: string;
-  lista: Wiersz[];
-  wartosc: (w: Wiersz) => ReactNode;
-}) {
+/** Wiersz tabeli „Odkryj rynki”: aktywo, cena, zmiana w 24 h, ryzyko z aktualnej oceny. */
+function WierszRynku({ w }: { w: Wiersz }) {
+  const z = w.zmiana === null ? null : zmiana(w.zmiana);
   return (
-    <div className="kino-start__ruch">
-      <h3>{tytul}</h3>
-      {lista.length > 0 ? (
-        <ol>
-          {lista.map((w) => (
-            <li key={w.id}>
-              <Link href={`/aktywa/${w.id}`}>{w.symbol}</Link>
-              {wartosc(w)}
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <p className="drugorzedny">{pusto}</p>
-      )}
-    </div>
-  );
-}
-
-function ZmianaPary({ w }: { w: Wiersz }) {
-  const z = zmiana(w.zmiana as number);
-  return (
-    <span className={`liczby kierunek-${z.kierunek}`}>
-      {z.tekst} <span className="tylko-czytnik">({z.czytnik}) w 24 h</span>
-    </span>
+    <tr data-testid={`rynki-${w.symbol}`}>
+      <th scope="row">
+        <Link href={`/aktywa/${w.id}`} className="kino-start__para-nazwa">
+          <span className="kino-start__symbol">{w.symbol}</span>{" "}
+          <span className="drugorzedny kino-start__nazwa">{w.nazwa}</span>
+        </Link>
+      </th>
+      <td className={`liczby${w.wyszarzony ? " drugorzedny" : ""}`}>{cena(w.cena)}</td>
+      <td>
+        {z ? (
+          <span className={`liczby kierunek-${z.kierunek}`}>
+            {z.tekst} <span className="tylko-czytnik">({z.czytnik})</span>
+          </span>
+        ) : (
+          <span className="drugorzedny">brak danych</span>
+        )}
+      </td>
+      <td>
+        {w.ocena ? (
+          <span className={`plakietka plakietka--${TOKEN_RYZYKA[w.ocena.ryzyko]}`}>
+            {w.ocena.ryzyko}
+          </span>
+        ) : (
+          <span className="drugorzedny">brak aktualnej oceny</span>
+        )}
+      </td>
+    </tr>
   );
 }
 
 export default async function StronaGlowna({
   searchParams,
 }: {
-  searchParams: Promise<{ intro?: string | string[] }>;
+  searchParams: Promise<{ intro?: string | string[]; rynki?: string | string[] }>;
 }) {
-  const { intro } = await searchParams;
+  const { intro, rynki } = await searchParams;
   const teraz = new Date();
   const strefa = await strefaZadania();
   const przeglad = await pobierzPrzeglad();
@@ -175,38 +187,69 @@ export default async function StronaGlowna({
   const p = w.length > 0 ? podsumowanie(w) : null;
   const ostatniaSwieca = p?.ostatniaSwieca ?? null;
   const czasDanych = czasDanychNaglowka(ostatniaSwieca, strefa);
-  const ruchy = ruchyRynku(w, 3);
+  const zakladka = zakladkaRynkow(rynki);
+  const tabela = rynkiStrony(w, zakladka, 10);
 
   return (
     <>
-      <div className="kino-tresc">
-        <div className="kino-start__gora">
-          <header className="kino-tytul kino-tytul--scena kino-start__hero">
-            <p className="kino-kicker">GoatCash · darmowa analiza rynku kryptowalut</p>
-            <h1 className="kino-h1">Zrozum rynek kryptowalut, zanim podejmiesz decyzję</h1>
-            <p className="kino-lead">
-              Co godzinę sprawdzamy 20 kryptowalut i mówimy zwykłymi słowami, co może się stać z
-              ceną w ciągu doby, jak duże jest ryzyko i jak często nasze modele miały rację.
-            </p>
-            <p className="kino-start__przyciski">
-              <Link href="/rynek" className="przycisk przycisk--glowny">
-                Przegląd rynku
-              </Link>
-              <Link href="/zapytaj" className="przycisk">
-                Zapytaj rynek
-              </Link>
-            </p>
-          </header>
+      <div className="kino-tresc kino-start">
+        <header className="kino-tytul kino-start__hero">
+          <p className="kino-kicker">GoatCash · darmowa analiza rynku kryptowalut</p>
+          <h1 className="kino-h1">Zrozum rynek kryptowalut, zanim podejmiesz decyzję</h1>
+          <p className="kino-lead">
+            Co godzinę sprawdzamy kryptowaluty z giełd OKX i Bybit i mówimy zwykłymi słowami, co
+            może się stać z ceną w ciągu doby, jak duże jest ryzyko i jak często nasze modele miały
+            rację.
+          </p>
+          <p className="kino-start__przyciski">
+            <Link href="/rynek" className="przycisk przycisk--glowny">
+              Przegląd rynku
+            </Link>
+            <Link href="/zapytaj" className="przycisk">
+              Zapytaj rynek
+            </Link>
+          </p>
+        </header>
 
-          <section
-            className="kino-panel kino-start__rynek"
-            data-kino-panel
-            aria-labelledby="start-rynek"
-            data-testid="start-pasek"
-          >
+        <ul className="kino-start__fakty" aria-label="GoatCash w skrócie">
+          <li>
+            <strong>{p ? `${p.pary} ${pary(p.pary)} co godzinę` : "Dane co godzinę"}</strong>
+            <span className="drugorzedny">ceny i obroty z publicznych API OKX i Bybit</span>
+          </li>
+          <li>
+            <strong>Trafność modeli publicznie</strong>
+            <span className="drugorzedny">
+              także prognozy sprawdzone na żywo, nie tylko historia
+            </span>
+          </li>
+          <li>
+            <strong>Za darmo, kod otwarty</strong>
+            <span className="drugorzedny">bez opłat, licencja AGPL-3.0, bez porad</span>
+          </li>
+        </ul>
+
+        <section
+          className="kino-panel kino-start__produkt"
+          data-kino-panel
+          aria-labelledby="start-rynek"
+          data-testid="start-pasek"
+        >
+          <div className="kino-start__opis">
+            <p className="kino-kicker">Przegląd rynku</p>
             <h2 id="start-rynek" className="kino-h3">
-              Rynek teraz
+              Cały rynek na jednym ekranie
             </h2>
+            <p className="drugorzedny">
+              Zmiana ceny w 24 h, ryzyko i stan rynku dla każdej pary, z oceną modeli i zakresem
+              możliwych cen na stronie aktywa.
+            </p>
+            <p>
+              <Link href="/rynek" className="przycisk przycisk--glowny">
+                Otwórz Przegląd rynku
+              </Link>
+            </p>
+          </div>
+          <div className="kino-start__obraz kino-start__obraz--dane">
             {p ? (
               <>
                 <ul className="kino-start__pary">
@@ -238,65 +281,95 @@ export default async function StronaGlowna({
                     </dd>
                   </div>
                 </dl>
-                <p>
-                  <Link href="/rynek">
-                    Wszystkie {p.pary} {pary(p.pary)} w Przeglądzie rynku →
-                  </Link>
-                </p>
               </>
             ) : przeglad.ok ? (
               <StanBrakDanych
                 tytul="Brak danych rynkowych"
-                powod="Karta pokaże ceny, gdy pojawią się pierwsze pełne godziny danych."
+                powod="Ceny pojawią się tu, gdy będą pierwsze pełne godziny danych."
               />
             ) : (
               <StanBledu blad={przeglad.blad} sekcja="Rynek teraz" />
             )}
-          </section>
-        </div>
+          </div>
+        </section>
 
-        {p ? (
+        {PRODUKTY.map((x, i) => (
           <section
-            className="kino-panel stos"
+            key={x.href}
+            className={`kino-panel kino-start__produkt${i % 2 === 0 ? " kino-start__produkt--odwrotny" : ""}`}
             data-kino-panel
-            aria-labelledby="start-ruchy"
-            data-testid="start-ruchy"
+            aria-labelledby={`start-${x.obraz}`}
           >
-            <h2 id="start-ruchy" className="kino-h3">
-              Co się dzieje na rynku
-            </h2>
-            <p className="drugorzedny">
-              Zmiana ceny w ostatnich 24 h i ryzyko z ostatniej oceny modeli. Pary z nieaktualnymi
-              danymi pomijamy.
-            </p>
-            <div className="kino-start__ruchy">
-              <Ruchy
-                tytul="Najbardziej rosną"
-                pusto="Żadna para nie rośnie w ostatnich 24 h."
-                lista={ruchy.wzrosty}
-                wartosc={(x) => <ZmianaPary w={x} />}
-              />
-              <Ruchy
-                tytul="Najbardziej spadają"
-                pusto="Żadna para nie spada w ostatnich 24 h."
-                lista={ruchy.spadki}
-                wartosc={(x) => <ZmianaPary w={x} />}
-              />
-              <Ruchy
-                tytul="Najwyższe ryzyko"
-                pusto="Żadna para nie ma teraz podwyższonego ani wysokiego ryzyka."
-                lista={ruchy.ryzyko}
-                wartosc={(x) =>
-                  x.ocena ? (
-                    <span className={`plakietka plakietka--${TOKEN_RYZYKA[x.ocena.ryzyko]}`}>
-                      {x.ocena.ryzyko}
-                    </span>
-                  ) : null
-                }
-              />
+            <div className="kino-start__opis">
+              <p className="kino-kicker">{x.etykieta}</p>
+              <h2 id={`start-${x.obraz}`} className="kino-h3">
+                {x.tytul}
+              </h2>
+              <p className="drugorzedny">{x.opis}</p>
+              <p>
+                <Link href={x.href} className="przycisk przycisk--glowny">
+                  {x.czynnosc}
+                </Link>
+              </p>
             </div>
+            <div className={`kino-start__obraz kino-start__obraz--${x.obraz}`} aria-hidden="true" />
           </section>
-        ) : null}
+        ))}
+
+        <section
+          className="kino-panel kino-panel--tabela stos"
+          data-kino-panel
+          aria-labelledby="start-rynki"
+          data-testid="start-rynki"
+        >
+          <h2 id="start-rynki" className="kino-h3">
+            Odkryj rynki
+          </h2>
+          <nav className="kino-start__zakladki" aria-label="Którą listę pokazać">
+            {RYNKI.map((r) => (
+              <Link
+                key={r.id}
+                href={r.id === "popularne" ? "/?intro=0" : `/?intro=0&rynki=${r.id}`}
+                scroll={false}
+                className="przycisk przycisk--maly"
+                aria-current={r.id === zakladka ? "true" : undefined}
+              >
+                {r.nazwa}
+              </Link>
+            ))}
+          </nav>
+          {!przeglad.ok ? (
+            <StanBledu blad={przeglad.blad} sekcja="Odkryj rynki" />
+          ) : tabela.length > 0 ? (
+            <table className="kino-start__tabela">
+              <caption className="tylko-czytnik">
+                {RYNKI.find((r) => r.id === zakladka)?.opis}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Aktywo</th>
+                  <th scope="col">Cena (USDT)</th>
+                  <th scope="col">Zmiana 24 h</th>
+                  <th scope="col">Ryzyko</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tabela.map((x) => (
+                  <WierszRynku key={x.id} w={x} />
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="drugorzedny">{RYNKI.find((r) => r.id === zakladka)?.pusto}</p>
+          )}
+          {p ? (
+            <p>
+              <Link href="/rynek">
+                Wszystkie {p.pary} {pary(p.pary)} w Przeglądzie rynku →
+              </Link>
+            </p>
+          ) : null}
+        </section>
 
         <section className="kino-panel stos" data-kino-panel aria-labelledby="start-jak">
           <h2 id="start-jak" className="kino-h3">
@@ -316,20 +389,6 @@ export default async function StronaGlowna({
               </li>
             ))}
           </ol>
-        </section>
-
-        <section aria-label="Funkcje GoatCash" className="kino-start__karty">
-          {KARTY.map((k) => (
-            <Link
-              key={k.href}
-              href={k.href}
-              className="kino-panel kino-start__karta"
-              data-kino-panel
-            >
-              <h2 className="kino-h3">{k.tytul} →</h2>
-              <p className="drugorzedny">{k.opis}</p>
-            </Link>
-          ))}
         </section>
 
         <div className="kino-start__dwie">
