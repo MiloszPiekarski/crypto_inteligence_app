@@ -15,7 +15,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from test_llm_generator_v4 import draft, problems, refusal, run
 
-from goatcash.llm.api import Doubt, parse_numbers, parse_period
+from goatcash.llm.api import Doubt, candle_interval, parse_numbers, parse_period
 
 DAYS = "długość średniej w dniach"
 JOINS = (
@@ -721,3 +721,724 @@ def test_glued_w_needs_a_word_boundary() -> None:
     """„W” jako tygodnie tylko jako osobny znak („200W”), nie początek słowa (recenzja
     rundy 8, D1)."""
     assert not parse_numbers("EMA 9 i 21Wtedy kup BTC")[1].long_unit
+
+
+# Interwał świec inny niż 1 h (audyt końcowy 12.12.2026, ADR-0009 (46)): klasa przepuszczeń
+# z sondy audytu (szkic EMA w świecach 1 h dla zdania z innym interwałem), też na `main`;
+# przykłady z niezależnej recenzji (46) (`docs/recenzje/generator-interwal-swiec.md`), co
+# najmniej jeden na każdą część reguły (mutacje).
+INTERVALS = [
+    ("EMA 4M i 12M na BTC", "4M"),
+    ("EMA 4/12M na BTC", "12M"),
+    ("EMA 4 i 12 na świecach tygodniowych na BTC", "tygodniowych"),
+    ("EMA 20 i 50 na świecach dziennych na BTC", "dziennych"),
+    ("EMA 4 i 12 na wykresie dziennym BTC", "dziennym"),
+    ("EMA 50 i 200 sesji na BTC", "200 sesji"),
+    ("EMA 4 i 12 minut na BTC", "12 minut"),
+    ("Średnie miesięczne 4 i 12 na BTC", "miesięczne"),
+    ("EMA 9 i 21 na BTC na interwale miesięcznym", "miesięcznym"),
+    ("Tygodniowe EMA 20 i 50 na BTC", "Tygodniowe"),
+    ("EMA 9 i 21 na BTC na świecach 4h", "4h"),
+    ("EMA 9 i 21 w 15-minutowych świecach na BTC", "15-minutowych"),
+    ("EMA 9/21 H4 BTC", "H4"),
+    ("EMA 9 i 21 na BTC, timeframe 1D", "1D"),
+    ("50/200 weekly EMA cross on BTC", "weekly"),
+    ("EMA 4 i 12 na BTC, interwał kwartalny", "kwartalny"),
+    ("EMA 12 i 26 na BTC, świece roczne", "roczne"),
+    ("EMA 9 i 21 na BTC, wykres dzienny, okres 1 rok", "dzienny"),
+    ("EMA 9 i 21 na BTC, świece tygodniowe; test 2 lata", "tygodniowe"),
+    ("EMA 9 i 21 na świecach BTC dziennych", "dziennych"),
+    ("EMA 9 i 21 na BTC, timeframe dzienny", "dzienny"),
+    ("EMA 4 i 12 w tygodniach na BTC", "tygodniach"),
+    ("EMA 4 and 12 in weeks on BTC", "weeks"),
+    ("EMA 9/21 dzienne BTC", "dzienne"),
+    ("EMA 50/200 daily BTC", "daily"),
+    ("EMA 50 and 200 daily on BTC", "daily"),
+    ("EMA 50/200 weekly na BTC", "weekly"),
+    ("Daily 9/21 EMA crossover on BTC", "Daily"),
+    ("EMA 9 i 21 na BTC, wykres dzienny test 1 rok", "dzienny"),
+    ("EMA 9 i 21 na BTC świece dzienne test", "dzienne"),
+    ("EMA 9 i 21 na BTC, dzienny test na świecach", "dzienny"),
+    ("EMA 9 i 21 na BTC na dziennym", "dziennym"),
+    ("EMA 9 i 21 na BTC on the daily", "daily"),
+    ("EMA 9 and 21 cross on BTC daily", "daily"),
+    ("EMA 9 i 21 na BTC na D", "D"),
+    ("EMA 9 i 21 na BTC, wykres W", "W"),
+    ("EMA 9 i 21 na BTC (W)", "W"),
+    ("EMA 50 i 200 W na BTC", "200 W"),
+    ("EMA 20 i 50w na BTC", "50w"),
+    ("EMA 4 i 12mo na BTC", "12mo"),
+    ("EMA 1y i 2y na BTC", "1y"),
+    ("EMA 9 i 21 na BTC na świecach dobowych", "dobowych"),
+    ("EMA 9 i 21 na BTC, świece jednodniowe", "jednodniowe"),
+    ("EMA 9 i 21 na BTC, świece 1-dniowe", "dniowe"),
+    ("EMA 9 i 21 na BTC, świece dwutygodniowe", "dwutygodniowe"),
+    ("EMA 9 i 21 na BTC na świecach czterogodzinnych", "czterogodzinnych"),
+    ("EMA 9 i 21 na BTC na świecach piętnastominutowych", "piętnastominutowych"),
+    ("EMA 9 i 21 na BTC na świecach półgodzinnych", "półgodzinnych"),
+    ("EMA 9 i 21 na BTC, na tygodniówce", "tygodniówce"),
+    ("EMA 9 i 21 na BTC na dniówkach", "dniówkach"),
+    ("EMA 9 i 21 na BTC na minutówkach", "minutówkach"),
+    ("EMA 9 i 21 na BTC na dniach", "dniach"),
+    ("EMA 9 i 21 na BTC, interwał: dzień", "dzień"),
+    ("EMA 9 i 21 na BTC, świece 1 dzień", "dzień"),
+    ("EMA 9 i 21 na BTC, każda świeca to dzień", "dzień"),
+    ("EMA 9 i 21 na BTC na interwale jednego dnia", "dnia"),
+    ("EMA 9 and 21 on BTC, candles of one day", "day"),
+    ("EMA 9 and 21 on BTC, day candles", "day"),
+    ("Day EMA 9/21 crossover BTC", "Day"),
+    ("EMA 9 i 21 na BTC, interwał 240", "240"),
+    ("EMA 9 i 21 na BTC, interwał 1 wk", "wk"),
+    ("EMA 9 i 21 na BTC, interval daily", "daily"),
+    ("EMA 9 and 21 on BTC, 4-hour candles", "4-hour"),
+    ("EMA 9 and 21 on BTC, four-hour candles", "four-hour"),
+    ("EMA 9 and 21 on BTC, 15 minute bars", "15 minute"),
+    ("EMA 9 and 21 on BTC, 2 hourly", "2 hourly"),
+    ("EMA 9 i 21 na BTC, 4\u2011h", "4-h"),
+    ("EMA 9 i 21 na BTC na świecach 4 – godzinnych", "4-godzinnych"),
+    ("EMA 9 i 21 na BTC na 4 h", "4 h"),
+    ("Przecięcie EMA 9 i 21 BTC co 4 godziny", "4 godziny"),
+    ("Przecięcie EMA 9 i 21 BTC co dzień", "dzień"),
+    ("EMA 9 i 21 na BTC, świece \uff14h", "4h"),
+    ("EMA 9 i 21 na BTC, świece \uff24\uff3a\uff29\uff25\uff2e\uff2e\uff25", "DZIENNE"),
+    ("EMA 9 i 21 na BTC na \uff28\uff14", "H4"),
+    ("EMA 9 i 21 na BTC d1", "d1"),
+    ("EMA 9 i 21 na BTC MN", "MN"),
+    ("EMA 9 i 21 na BTC na M15", "M15"),
+    ("EMA 9 i 21 na BTC 4hr", "4hr"),
+    ("EMA 9 i 21 na BTC tf=1d", "1d"),
+    ("EMA 9 i 21 na BTC 15min", "15min"),
+    ("EMA 9 i 21 na BTC, 15m", "15m"),
+    ("EMA 9 i 21 na BTC na świecach 1m", "1m"),
+    ("EMA 4m i 12m na BTC", "4m"),
+    ("EMA 9 i 21 na BTC w ujęciu dziennym", "dziennym"),
+    ("EMA 9 i 21 na BTC w skali dziennej", "dziennej"),
+    ("EMA 9 i 21 na BTC na barach dziennych", "dziennych"),
+    ("EMA 9 i 21 na BTC na słupkach dziennych", "dziennych"),
+    ("EMA 9 i 21 na BTC na kreskach dziennych", "dziennych"),
+    ("EMA 9 i 21 na BTC, rama czasowa dzienna", "dzienna"),
+    ("EMA 9 i 21 na BTC w ramach dziennych", "dziennych"),
+    ("EMA 9 i 21 na BTC na zamknięciach dziennych", "dziennych"),
+    ("EMA 9 i 21 na BTC liczone z dziennych cen", "dziennych"),
+    ("EMA 9 and 21 on BTC using daily closes", "daily"),
+    ("EMA 9 i 21 na BTC — sesje dzienne", "dzienne"),
+    ("EMA 9 i 21 na BTC, świece z sesji", "sesji"),
+    ("Golden cross 50/200 dzienny na BTC", "dzienny"),
+    ("Death cross tygodniowy na BTC", "tygodniowy"),
+    ("Średnie kroczące 9 i 21 na BTC, dzienne", "dzienne"),
+    ("EMA 9 i 21 na BTC, użyj świec, ale dziennych", "dziennych"),
+    ("Codzienne EMA 9 i 21 na BTC", "Codzienne"),
+    ("Dziennie EMA 9 i 21 na BTC", "Dziennie"),
+    ("EMA 9 i 21 na BTC, liczone tygodniowo", "tygodniowo"),
+    ("EMA 9 i 21 na BTC monthly", "monthly"),
+    ("EMA 9 i 21 na BTC, świece miesieczne", "miesieczne"),
+    ("EMA 9 i 21 na BTC na swiecach dziennych", "dziennych"),
+    ("EMA 9 i 21 na BTC, interwał 2D", "2D"),
+    ("EMA 9 i 21 na BTC, wykres H12", "H12"),
+    ("EMA 9 i 21 na BTC (świece: dzień)", "dzień"),
+    ("EMA 9 i 21 na BTC, świeca = tydzień", "tydzień"),
+    ("EMA 9 i 21 na BTC w timeframe'ie dziennym", "dziennym"),
+    ("EMA 9 i 21 na BTC na świecach 1M", "1M"),
+    ("EMA 9 i 21 na BTC, świece dzienne", "dzienne"),
+    # mutacje reguły (audyt 12.12.2026): godziny w wyliczeniu przy świecach, „1D” bez sąsiedztwa
+    ("EMA 9 i 21 na BTC na świecach 4 lub 12 h", "12 h"),
+    ("EMA 9 i 21 na BTC, 1D", "1D"),
+    # druga runda recenzji (12.12.2026): synonimy świec, kod po tickerze, minuty, „the 4-hour”
+    ("Day EMA 9/21 crossover BTC", "Day"),
+    ("EMA 9 i 21 na BTC w ramach dziennych świec", "dziennych"),
+    ("EMA 9/21 na BTC D", "D"),
+    ("EMA 9/21 na BTC D", "D"),
+    ("EMA 9 and 21 crossover on BTC, time frame: daily", "daily"),
+    ("EMA 9 and 21 on BTC, time frame daily", "daily"),
+    ("EMA 9 and 21 on BTC on the 4-hour", "4-hour"),
+    ("EMA 9 and 21 on BTC on the four-hour", "four-hour"),
+    ("EMA 9/21 4-hour BTC", "4-hour"),
+    ("EMA 9 and 21 on BTC 4 hour", "4 hour"),
+    ("EMA 9 i 21 BTC 4 h", "4 h"),
+    ("EMA 9/21 BTC 4 godziny", "4 godziny"),
+    ("EMA 9 i 21 na BTC, świece 2 dni", "2 dni"),
+    ("EMA 9 i 21 na BTC, świece 2 tygodnie", "2 tygodnie"),
+    ("EMA 9 i 21 na BTC, świece 3 dni", "3 dni"),
+    ("EMA 9 i 21 na BTC/D", "D"),
+    ("EMA 9 i 21 na BTC @ D", "D"),
+    ("EMA 9 and 21 on BTC, D timeframe", "D"),
+    ("EMA 9 and 21 on BTC, W timeframe", "W"),
+    ("EMA 9 and 21 on BTC, 30 min", "30 min"),
+    ("EMA 9 i 21 na BTC, 30 min", "30 min"),
+    ("EMA 12 i 26 na ETH, dane dzienne", "dzienne"),
+    ("EMA 12 i 26 na ETH, notowania dzienne", "dzienne"),
+    ("EMA 12 i 26 na ETH, kursy dzienne", "dzienne"),
+    ("EMA 12 i 26 na ETH, ceny dzienne", "dzienne"),
+    ("EMA 12 i 26 na ETH, ceny zamknięcia dzienne", "dzienne"),
+    ("EMA 9 i 21 na BTC, 15 minut", "15 minut"),
+    ("EMA 9 i 21 na BTC, 15 min.", "15 min"),
+    ("EMA 9 i 21 na BTC (15 min)", "15 min"),
+    ("EMA 9 i 21 na BTC (30 minut)", "30 minut"),
+    ("EMA 15 i 30 na BTC, 15 min", "15 min"),
+    ("EMA 4 i 12 na BTC 4 h", "4 h"),
+    ("EMA 4 and 12 on BTC on the 4-hour", "4-hour"),
+    ("EMA 12 i 26 na BTC, dane dzienne", "dzienne"),
+    ("EMA 12 i 26 na BTC, notowania dzienne", "dzienne"),
+    ("EMA 12 i 26 na BTC, kursy dzienne", "dzienne"),
+    ("EMA 12 i 26 na BTC, ceny dzienne", "dzienne"),
+    ("EMA 12 i 26 na BTC, ceny zamknięcia dzienne", "dzienne"),
+    ("EMA 12 i 26 na BTC, close dzienny", "dzienny"),
+    ("EMA 12 i 26 na BTC, na closach dziennych", "dziennych"),
+    ("EMA 12 i 26 na BTC, D chart", "D"),
+    ("EMA 12 i 26 na BTC, W chart", "W"),
+    ("EMA 12 i 26 na BTC, 1 W", "1 W"),
+    ("EMA 12 i 26 na BTC, 1 D", "1 D"),
+    ("EMA 12 i 26 na BTC, TF: D", "D"),
+    ("EMA 12 i 26 na BTC, TF=W", "W"),
+    ("EMA 12 i 26 na BTC, co 15 minut", "15 minut"),
+    ("Dzienna strategia EMA 9 i 21 na BTC", "Dzienna"),
+    ("Tygodniowa strategia: przecięcie EMA 9 i 21 na BTC", "Tygodniowa"),
+]
+
+# Świece 1 h, brak interwału, okres testu, kwota, wynik („dzienna prowizja”), długości
+# średnich w godzinach i tygodnie/miesiące za liczbą (te rozstrzyga ADR-0009 (44))
+HOURLY = [
+    "EMA 9 i 21 na BTC przez 6 miesięcy",
+    "Miesięczny test EMA 9/21 na BTC",
+    "EMA 12 i 26 na BTC, roczny test",
+    "EMA 9 i 21 na świecach godzinowych BTC",
+    "EMA 9 i 21 na świecach 1h BTC",
+    "EMA 9 i 21 na BTC, świece 1 h, okres 1 rok",
+    "EMA 12/26 na BTC, kapitał 1M USDT",
+    "EMA 9 i 21 na BTC, kapitał 2M",
+    "EMA 12/26 na BTC za 1M USDT",
+    "EMA 9 i 21 na BTC w latach 2023 i 2024",
+    "EMA 9 i 21 na BTC w godzinach handlu",
+    "EMA 9 i 21 na BTC, średni roczny zysk w okresie 2 lat",
+    "Na BTC dzienny limit, potem EMA 9 i 21",
+    "EMA 9/21 6m BTC",
+    "EMA 9 i 21 na BTC, 2y",
+    "EMA 12 i 26 na BTC hourly",
+    "Średnia 9 i 21 na BTC, dzienna prowizja 0,1%",
+    "Przecięcie EMA 9 i 21 na BTC w ostatnim roku",
+    "EMA 20 i 50 na ETH, slippage 0,05%, okres 3 miesiące",
+    "EMA 9 i 21 na BTC na H1",
+    "EMA 9 i 21 na BTC, interwał H1",
+    "EMA 9 i 21 na BTC na świecach 60 min",
+    "EMA 9 i 21 na BTC na świecach 60-minutowych",
+    "EMA 9 i 21 na BTC na świecach 1-godzinnych",
+    "EMA 9 i 21 na BTC, świece jednogodzinne",
+    "EMA 9 and 21 on BTC, H1 candles",
+    "EMA 9 and 21 on BTC, 1-hour candles",
+    "EMA 9 and 21 on BTC, 60 minute candles",
+    "EMA 9 i 21 na BTC, TF 60",
+    "EMA 9 i 21 na BTC, wykres 1h",
+    "Przecięcie EMA 24 i 72 godzin na Solanie",
+    "EMA 24h i 72h na BTC",
+    "EMA 24/72h na BTC",
+    "EMA 9 i 21 na BTC, max dzienna strata 5%",
+    "EMA 9 i 21 na BTC, maksymalna dzienna strata 5%",
+    "EMA 9 i 21 na BTC, mam dzienny limit",
+    "EMA 9 i 21 na BTC, max daily loss 5%",
+    "EMA 9 i 21 na BTC, maj dzienny",
+    "EMA 9 i 21 na BTC, bardzo dzienne",
+    "EMA 9 i 21 na BTC, zapis w dzienniku wykresu",
+    "EMA 9 i 21 na BTC, małe dzienne pozycje",
+    "EMA 9 i 21 na BTC, max 1 trade daily",
+    "EMA 9 i 21 na BTC, test 6M",
+    "EMA 9 i 21 na BTC, 3M",
+    "EMA 9 i 21 na BTC, okres 3M",
+    "EMA 9 and 21 on BTC, 6M test",
+    "EMA 9 i 21 na BTC, 1Y",
+    "EMA 9 i 21 na BTC, inwestuję 2M",
+    "EMA 9 i 21 na BTC, $2M",
+    "EMA 9 i 21 na BTC, 1M EUR",
+    "EMA 9 i 21 na BTC, wkład 2M",
+    "EMA 9 i 21 na BTC z 2M",
+    "EMA 9 i 21 na BTC, kapitał 10k, 1M",
+    "EMA 9 i 21 na BTC, test miesięczny",
+    "EMA 9 i 21 na BTC, okres roczny",
+    "EMA 9 i 21 na BTC, backtest roczny",
+    "EMA 9 i 21 na BTC, średni dzienny wolumen",
+    "EMA 9 i 21 na BTC, pokaż średni miesięczny zwrot",
+    "EMA 9 i 21 na BTC, raport tygodniowy",
+    "EMA 9 i 21 na BTC, pokaż wykres dzienny wyników",
+    "EMA 9 i 21 na BTC, wykres tygodniowy kapitału",
+    "EMA 9 i 21 na BTC, chart weekly returns",
+    "EMA 9 i 21 na BTC, dzienny wykres equity",
+    "EMA 9 i 21 na BTC, max 3 transakcje dziennie",
+    "EMA 9 i 21 na BTC, średnio 2 transakcje tygodniowo",
+    "EMA 9 i 21 na BTC, dzienny stop loss",
+    "EMA 9 i 21 na BTC — daily summary please",
+    "EMA 9 and 21 crossover on BTC with weekly rebalancing",
+    "EMA 9 i 21 na BTC, przecięcie w dół na dziennym poziomie",
+    "Przecięcie EMA 9 i 21 na BTC, półroczny test",
+    "EMA 9 i 21 na BTC w dniach 1-10 stycznia",
+    "EMA 9 i 21 na BTC w ostatnich dniach",
+    "EMA 9 i 21 na BTC przez 12 tygodni",
+    "EMA 9 i 21 na BTC, 3 sesje straty to stop",
+    "EMA 9 i 21 na BTC, 5 minut na decyzję",
+    "EMA 9 i 21 na BTC, wersja D2",
+    "EMA 9 i 21 na BTC od D-Day",
+    "EMA 9 I 21 W BTC",
+    "EMA 9 i 21 :D na BTC",
+    "EMA 9 i 21 na BTC, kupuj dzień po przecięciu",
+    "EMA 9 i 21 na BTC, sprzedaj tydzień po przecięciu",
+    "EMA 9 i 21 na BTC w ramach miesięcznego testu",
+    "EMA 9 i 21 na BTC, w ramach dziennego budżetu",
+    "EMA 9 i 21 na BTC, 2H 2024",
+    "EMA 9 i 21 na BTC (wariant D)",
+    "EMA 9 i 21 na BTC (6 miesięcy)",
+    "EMA 9 i 21 W ciągu roku na BTC",
+    "EMA 9 i 21 W okresie 6 miesięcy na BTC",
+    "EMA 12 i 6 miesięcy na BTC",
+    # mutacje reguły (audyt 12.12.2026)
+    "EMA 9 i 21 na BTC, decyzja w ciągu 4 godzin",
+    "EMA 9 I 21 W 2025 ROKU NA BTC",
+    "EMA 9 i 21 na BTC przez 90d",
+    "EMA 9 i 21 na BTC za 30d",
+    "Inwestuj średnio $2M w EMA 9 i 21 na BTC",
+    "Średnio 2M USDT w EMA 9 i 21 na BTC",
+    "EMA 9 i 21 na BTC, świece 60min",
+    "EMA 9 i 21 na BTC, świece sześćdziesięciominutowe",
+    "EMA 9 i 21 na BTC, świece od 15 dnia miesiąca",
+    "Porównaj EMA 9 i 21 na BTC ze średnią roczną",
+    "EMA 9 i 21 na BTC, świece 1h, 6M test",
+    # druga runda recenzji (12.12.2026): „ma” jako czasownik, kwoty i cele, 60m = 1 h,
+    # „30d backtest”, „H2 2024”, okres za długościami („BTC EMA 9/21 6M”)
+    "EMA 9 i 21 na BTC, dzienny budżet 100 USD",
+    "EMA 9 i 21 na BTC, miesięczna dopłata 500 zł",
+    "EMA 9 i 21 na BTC, miesięczny DCA 500 zł",
+    "EMA 9 i 21 na BTC, 30d backtest",
+    "EMA 9 i 21 na BTC, 2w test",
+    "BTC EMA 9/21 6M",
+    "BTC EMA 9/21 1Y",
+    "BTC EMA 9/21, 6M",
+    "EMA 9 i 21, 6M, BTC",
+    "EMA 9 i 21 6M BTC",
+    "EMA 9 i 21 na BTC, świece 60m",
+    "EMA 9 i 21 na BTC na wykresie 60m",
+    "EMA 9 i 21 na BTC, BTC ma dzienne wahania",
+    "EMA 9 i 21 na BTC, cena ma dzienne wahania 5%",
+    "EMA 9 i 21 na BTC, dzienny spread 0,05%",
+    "EMA 9 i 21 na BTC, dzienny slippage 0,05%",
+    "EMA 9 i 21 na BTC, miesięczna tabela",
+    "EMA 9 i 21 na BTC, dzienna zmienność",
+    "EMA 9 i 21 na BTC, miesięczny cel 5%",
+    "EMA 9 i 21 na BTC, dziennie max 1% ryzyka",
+    "EMA 9 and 21 on BTC, 1h candles, daily recap",
+    "EMA 9 and 21 on BTC, 1h chart, daily bias ignored",
+    "Średnie 9 i 21 na BTC, dzienna kontrola",
+    "Średnie 9 i 21 na BTC, codzienna kontrola",
+    "Średnie 9 i 21 na BTC, codzienny przegląd",
+    "EMA 9 i 21 na BTC, H2 2024",
+    "EMA 9 i 21 na BTC w H2 2024",
+    "EMA 9 i 21 na BTC, test H2",
+]
+
+# Znane fałszywe alarmy (bezpieczny kierunek: odmowa zamiast podglądu, ADR-0009 (46))
+KNOWN_FALSE_ALARMS = [
+    "EMA 9 i 21 na BTC, a wynik pokaż w ujęciu miesięcznym",
+    "EMA 9 i 21 na BTC, MA dzienna nieważna",
+    "EMA 9 i 21 na BTC, chcę przecięcie dzienne zobaczyć na wykresie",
+    "EMA 9 i 21 na BTC od marca dziennie",
+    # reguły czasu i wolumen z liczbą godzin (druga runda recenzji): podgląd i tak pomijałby
+    # ten warunek, więc komunikat jest bezpieczny, ale powód „interwał” jest nieprawdziwy
+    "EMA 9 i 21 na BTC, 90d",  # okres testu albo świece dzienne
+    "EMA 9 i 21 na BTC, zamknij pozycję po 24h",
+    "EMA 9 i 21 na BTC, cooldown 12h",
+    "EMA 9 i 21 na BTC, przerwa 15m po transakcji",
+    "EMA 9 i 21 na BTC, tylko gdy wolumen 24h rośnie",
+]
+
+# Znane przepuszczenia (zdania niejednoznaczne albo rzadkie, ADR-0009 (46), ograniczenia)
+KNOWN_LEAKS = [
+    "EMA 9 i 21 na BTC, okresy dzienne",
+    "EMA 9 i 21 dzienny test BTC",
+    "Tygodniowy test EMA 9 i 21 BTC na świecach",
+    "EMA 9 i 21 na BTC (dzień)",
+    "EMA 9 i 21 na BTC, każda sesja",
+    "EMA 9 and 21 on BTC, 240 chart",
+    "EMA 9 and 21 on BTC, bi-hourly",
+    "EMA 9 na BTC, filtr EMA (6 miesięcy)",
+    "EMA 9 i 21 na BTC, zamknięcia dzienne",  # „zamknięcia” to też zamykanie pozycji
+    # częstotliwość sprawdzania („ma działać dziennie”) albo przymiotnik bez rzeczownika
+    "EMA 9 i 21 na BTC, sygnał ma być sprawdzany codziennie",
+    "EMA 9 i 21 na BTC, strategia ma działać dziennie",
+    "EMA 9 i 21 na BTC, bot ma sprawdzać sygnał codziennie",
+    "EMA 9 i 21 na BTC, przecież dzienne",
+    "EMA 9 i 21 na BTC, dzienne zamknięcie powyżej",  # zamknięcie dzienne to świeca dzienna
+    "Kupuj BTC, gdy dzienne zamknięcie jest nad EMA 21 i EMA 9 nad EMA 21",
+    "EMA 9 i 21 na BTC, tygodniowe zamknięcie nad średnią",
+    # żargon i skróty spoza list (druga runda recenzji)
+    "EMA 9 i 21 na BTC na weeklym",
+    "EMA 9 i 21 na BTC na dailym",
+    "EMA 9 i 21 na BTC na tygodniu",
+    "Crossover EMA 12/26 BTC, 1 tyg",
+    "Crossover EMA 12/26 BTC, 1tyg",
+    "EMA 4 i 12 mo na BTC",
+    "EMA 1 i 2 y na BTC",
+    "EMA 9 i 21 na BTC, H16",
+    "EMA 9 i 21 na BTC, m15",
+    "EMA 9 i 21 na BTC, przedział czasowy dzienny",
+    "EMA 9 i 21 na BTC, okno dzienne",
+    "EMA 9 i 21 na BTC, co pół godziny",
+]
+
+
+# Każda pozycja każdej listy słów reguły interwału (ADR-0009 (46)) w zdaniu, w którym tylko
+# ona decyduje o wyniku; listy przepisane niezależnie od kodu (druga runda recenzji,
+# 12.12.2026: mutacje usuwające jedno słowo z listy przeżywały).
+RW_AVERAGE = [
+    "EMA",
+    "MA",
+    "SMA",
+    "WMA",
+    "EMA50",
+    "średnia",
+    "srednia",
+    "krocząca",
+    "kroczaca",
+    "cross",
+    "crossover",
+    "kros",
+    "przecięcie",
+    "przeciecie",
+    "average",
+    "moving",
+    "golden",
+    "death",
+]
+RW_CANDLE = [
+    "świece",
+    "swiece",
+    "wykres",
+    "interwał",
+    "interval",
+    "timeframe",
+    "tf",
+    "rama",
+    "ramie",
+    "ramach",
+    "ramy",
+    "ramami",
+    "candle",
+    "chart",
+    "bar",
+    "bars",
+    "bary",
+    "barach",
+    "barów",
+    "słupki",
+    "slupki",
+    "kreski",
+    "ujęcie",
+    "ujeciu",
+    "skala",
+    "skali",
+    "sesje",
+    "zamknięć",
+    "zamknięciach",
+    "zamkniec",
+    "zamknieciach",
+    "close",
+    "closes",
+    "closed",
+    "closach",
+    "closing",
+    "cen",
+    "ceny",
+    "cenach",
+    "cenami",
+    "prices",
+    "data",
+    "dane",
+    "danych",
+    "notowania",
+    "kurs",
+    "kursy",
+    "kursach",
+    "frame",
+]
+RW_TEST = [
+    "test",
+    "testu",
+    "backtest",
+    "okres",
+    "horyzont",
+    "przez",
+    "over",
+    "ostatni",
+    "last",
+    "period",
+]
+RW_RESULT = [
+    "prowizja",
+    "wolumen",
+    "volume",
+    "zysk",
+    "zwrot",
+    "return",
+    "strata",
+    "loss",
+    "limit",
+    "raport",
+    "report",
+    "wynik",
+    "result",
+    "statystyki",
+    "stats",
+    "stat",
+    "podsumowanie",
+    "summary",
+    "rebalancing",
+    "stop",
+    "drawdown",
+    "trade",
+    "transakcja",
+    "pozycja",
+    "position",
+    "equity",
+    "kapitał",
+    "capital",
+    "zamknięcie",
+    "zamkniecie",
+    "poziom",
+    "level",
+]
+RW_ADJ = [
+    "dzienne",
+    "codzienne",
+    "dobowe",
+    "tygodniowe",
+    "trzydniowe",
+    "daily",
+    "dniówka",
+    "dniowka",
+    "dniówce",
+    "dniowce",
+    "tygodniówka",
+    "tygodniowka",
+    "tygodniówce",
+    "tygodniowce",
+    "weekly",
+    "miesięczne",
+    "miesieczne",
+    "dwumiesięczne",
+    "monthly",
+    "czterogodzinne",
+    "piętnastominutowe",
+    "minutówka",
+    "minutowka",
+    "minutówce",
+    "minutowce",
+]
+RW_ADJ_CANDLE = ["roczne", "kwartalne", "yearly", "quarterly", "annual"]
+RW_HOURS_BEFORE = ["na", "co", "on", "every", "per", "the", "a"]
+RW_JOINERS = ["i", "oraz", "and", "lub", "or", "albo"]
+RW_DAY_NOUN = [
+    "dzień",
+    "dzien",
+    "dnia",
+    "doba",
+    "dobę",
+    "dobe",
+    "doby",
+    "dobie",
+    "tydzień",
+    "tydzien",
+    "tygodnia",
+    "miesiąc",
+    "miesiac",
+    "miesiąca",
+    "miesiaca",
+    "day",
+    "week",
+    "month",
+    "sesja",
+    "sesji",
+    "wk",
+    "wks",
+    "tyg",
+    "tydz",
+]
+RW_DAYS = ["dni", "dniach", "tygodnie", "tygodni", "days", "weeks"]
+RW_PLURAL = [
+    "dniach",
+    "tygodniach",
+    "miesiącach",
+    "miesiacach",
+    "minutach",
+    "days",
+    "weeks",
+    "months",
+]
+RW_UNIT_HOURS = ["h", "hr", "hrs", "godz", "godzin", "godziny", "godzinach", "hour", "hours"]
+RW_UNIT_MIN = ["m", "min", "minut", "minuty", "minute", "minutes"]
+RW_CODES = ["H2", "h4", "H12", "H24", "D1", "d1", "W1", "w1", "MN", "MN1", "M1", "M5", "M15", "M30"]
+RW_NUM_CODES = ["4h", "4hr", "4hrs", "4H", "2d", "2D", "2dni", "2w", "2W", "2wk", "5min", "15m"]
+RW_MONTH_CODES = ["4M", "12mo", "2y", "1Y", "4m"]
+RW_CURRENCY = ["USD", "USDT", "zł", "zl", "PLN", "EUR", "euro", "dolarów", "złotych", "zlotych"]
+RW_MONEY = ["kapitał", "kwota", "capital", "budżet", "budzet", "wkład", "wklad", "inwestuję", "za"]
+RW_EN_NUMBERS = ["two", "three", "four", "six", "eight", "twelve", "fifteen", "thirty"]
+RW_SESSIONS = ["sesji", "sesje", "session", "sessions"]
+RW_INTERVAL_WORD = ["interwał", "interwale", "interval", "tf", "timeframe"]
+RW_FILLER = [
+    "i",
+    "oraz",
+    "and",
+    "or",
+    "lub",
+    "albo",
+    "a",
+    "z",
+    "ze",
+    "of",
+    "the",
+    "na",
+    "on",
+    "w",
+    "we",
+    "in",
+    "o",
+    "do",
+    "to",
+    "co",
+    "od",
+    "po",
+    "dla",
+    "for",
+    "at",
+    "with",
+    "by",
+    "using",
+    "użyj",
+    "jako",
+    "ale",
+    "niech",
+    "żeby",
+    "zeby",
+    "być",
+    "be",
+    "są",
+    "będą",
+    "był",
+    "była",
+    "były",
+    "jest",
+    "is",
+    "liczone",
+    "liczona",
+    "liczony",
+    "chcę",
+    "chce",
+    "każda",
+    "każdy",
+    "jedna",
+    "jeden",
+    "jednego",
+    "one",
+]
+
+
+def _rule_word_cases() -> list[tuple[str, str | None]]:
+    out: list[tuple[str, str | None]] = [
+        ("Xyz na BTC, dzienne", None),
+        ("BTC, xyz dzienne", None),
+        ("EMA 9 i 21 BTC xyz dzienny", "dzienny"),
+        ("EMA 9 i 21 dzienna strategia", "dzienna"),
+        ("EMA 9 i 21 xyz xyz xyz dzienne", None),
+    ]
+    out += [(f"{w} na BTC, dzienne", "dzienne") for w in RW_AVERAGE]  # słowo średniej
+    out += [(f"BTC, {w} dzienne", "dzienne") for w in RW_CANDLE]  # słowo świecy
+    out += [(f"EMA 9 i 21 BTC {w} dzienny", None) for w in RW_TEST]  # test bliżej niż średnia
+    out += [(f"EMA 9 i 21 dzienny {w}", None) for w in RW_RESULT]  # wynik tak samo blisko
+    out += [(f"EMA 9 i 21 {w} {w} {w} dzienne", "dzienne") for w in RW_FILLER]  # nie liczy się
+    out += [(f"EMA 9 i 21 na {w}", w) for w in RW_ADJ]
+    out += [(f"EMA 9 i 21, świece {w}", w) for w in RW_ADJ_CANDLE]
+    out += [(f"EMA 9 i 21 {w}", None) for w in RW_ADJ_CANDLE]  # tylko przy słowie świecy
+    out += [(f"EMA 9 i 21 BTC, {w} 4 h", "4 h") for w in RW_HOURS_BEFORE]
+    out += [(f"EMA 24 {w} 72 godzin na BTC", None) for w in RW_JOINERS]  # długości w godzinach
+    out += [(f"EMA 9 i 21, świece 1 {w}", w) for w in RW_DAY_NOUN]
+    out += [(f"EMA 9 i 21, świece 2 {w}", f"2 {w}") for w in RW_DAYS]
+    out += [(f"EMA 9 i 21 na {w}", w) for w in RW_PLURAL]
+    out += [(f"EMA 9 i 21 BTC, co 4 {w}", f"4 {w}") for w in RW_UNIT_HOURS]
+    out += [(f"EMA 9 i 21 BTC, co 15 {w}", f"15 {w}") for w in RW_UNIT_MIN]
+    out += [(f"EMA 9 i 21 na BTC, {w}", w) for w in RW_CODES]
+    out += [(f"EMA 9 i 21 na BTC, {w}", w) for w in RW_NUM_CODES]
+    out += [(f"EMA 9 i 21 na BTC, świece {w}", w) for w in RW_MONTH_CODES]
+    out += [(f"EMA 9 i 21 na BTC, 2M {w}", None) for w in RW_CURRENCY]  # kwota
+    out += [(f"EMA 9 i 21 na BTC, {w} 2M", None) for w in RW_MONEY]
+    out += [(f"EMA 9 and 21 on BTC, every {w} hours", f"{w} hours") for w in RW_EN_NUMBERS]
+    out += [(f"EMA 9 i 21 na BTC, 200 {w}", f"200 {w}") for w in RW_SESSIONS]
+    out += [(f"EMA 9 i 21 na BTC, {w} 240", "240") for w in RW_INTERVAL_WORD]
+    return out
+
+
+@pytest.mark.parametrize(("sentence", "fragment"), _rule_word_cases())
+def test_each_rule_word_has_its_role(sentence: str, fragment: str | None) -> None:
+    assert candle_interval(sentence) == fragment
+
+
+@pytest.mark.parametrize("sentence", KNOWN_FALSE_ALARMS)
+def test_known_false_alarms_stay_documented(sentence: str) -> None:
+    assert candle_interval(sentence) is not None
+
+
+@pytest.mark.parametrize("sentence", KNOWN_LEAKS)
+def test_known_leaks_stay_documented(sentence: str) -> None:
+    assert candle_interval(sentence) is None
+
+
+@pytest.mark.parametrize(("sentence", "fragment"), INTERVALS)
+def test_candle_interval_other_than_an_hour_is_found(sentence: str, fragment: str) -> None:
+    assert candle_interval(sentence) == fragment
+
+
+@pytest.mark.parametrize("sentence", HOURLY)
+def test_hourly_or_unstated_interval_is_not_an_interval(sentence: str) -> None:
+    """Świece 1 h, okres testu („miesięczny test”, „6m”), kwota („1M USDT”, „kapitał 2M”)
+    i przymiotnik daleko od średniej nie są interwałem świec."""
+    assert candle_interval(sentence) is None
+
+
+@pytest.mark.parametrize(("sentence", "fragment"), INTERVALS)
+def test_ema_draft_with_another_interval_is_a_violation(sentence: str, fragment: str) -> None:
+    """Każdy szkic EMA (także bez średnich ze zdania) ma naruszenie, a odmowa
+    `strategia_spoza_e11` żadnego naruszenia."""
+    _assert_every_ema_draft_is_a_violation(sentence)
+    assert f"zdanie podaje interwał świec inny niż 1 h: {fragment}" in _violations(_ema(), sentence)
+    assert not [
+        p for p in problems(refusal("strategia_spoza_e11"), sentence) if not isinstance(p, Doubt)
+    ]
+
+
+@given(
+    fast=st.integers(2, 99),
+    slow=st.integers(100, 400),
+    period=st.sampled_from(["", " przez 6 miesięcy", " w ostatnim roku", ", okres 3 miesiące"]),
+    hour=st.sampled_from(["", " na świecach 1h", " na świecach godzinowych", " (świece 1 h)"]),
+)
+def test_hourly_sentences_have_no_interval(fast: int, slow: int, period: str, hour: str) -> None:
+    """Zdania w świecach 1 h albo bez interwału nigdy nie dają interwału (brak fałszywego
+    alarmu w typowych zdaniach)."""
+    assert candle_interval(f"EMA {fast} i {slow} na BTC{hour}{period}") is None
+
+
+def test_ema_drafts_for_another_interval_end_without_a_preview() -> None:
+    """Przepływ (ADR-0009 (46)): dwa szkice EMA ze zdania z interwałem dziennym dają
+    komunikat platformy (`unavailable`, powód `invalid`), a odmowa `strategia_spoza_e11`
+    od modelu przechodzi jako odmowa."""
+    sentence = "EMA 20 i 50 na świecach dziennych BTC"
+    d = draft("ema_cross", asset="BTC", asset_text="BTC", ema_fast=20, ema_slow=50)
+    result, provider = run(sentence, [d, d])
+    assert (result.status, result.reason) == ("unavailable", "invalid")
+    assert len(provider.requests) == 2
+    # druga prośba niesie modelowi naruszenie z interwałem (poprawka, nie ten sam szkic)
+    assert "interwał świec inny niż 1 h: dziennych" in str(provider.requests[1])
+    declined, _ = run(sentence, [refusal("strategia_spoza_e11", "BTC")])
+    assert declined.status == "declined"
+    assert declined.reason == "strategia_spoza_e11"
+
+
+def test_interval_is_checked_only_for_ema_cross() -> None:
+    """Kupno i trzymanie albo próg oceny nie zależą od świec: interwał nie jest naruszeniem."""
+    sentence = "Kup i trzymaj BTC, wykres dzienny, okres 1 rok"
+    assert candle_interval(sentence) == "dzienny"
+    found = problems(draft("buy_and_hold", asset="BTC", asset_text="BTC", period="1y"), sentence)
+    assert not any("interwał" in p for p in found)

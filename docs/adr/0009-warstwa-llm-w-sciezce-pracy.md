@@ -532,9 +532,11 @@ właściciel doda klucz.
     jest „w dniach”, gdy każde jego trafienie w zdaniu ma tę jednostkę, więc ta sama
     liczba jako długość EMA i okres „90 dni” nie jest naruszeniem (V9). Znane ograniczenie:
     zapisy bez jednostki przy liczbie („dzienne EMA”, „na świecach dziennych”) nadal
-    zależą tylko od promptu; „EMA 12/26 przez 30 dni” nie daje żadnego poprawnego szkicu
-    (błąd sprzed zmiany, `tech-debt` #284). Test z recenzji E, który uznawał szkic EMA
-    50/200 dla „średnie 50 i 200 dni” za poprawny, przeniesiony do szkiców błędnych.
+    zależą tylko od promptu (od „Zmian” (46) w większości takich zdań szkic EMA ma
+    naruszenie, poza przepuszczeniami opisanymi w (46)); „EMA 12/26 przez 30 dni” nie daje
+    żadnego poprawnego szkicu (błąd sprzed zmiany, `tech-debt` #284). Test z recenzji E,
+    który uznawał szkic EMA 50/200 dla „średnie 50 i 200 dni” za poprawny, przeniesiony do
+    szkiców błędnych.
     (d) Walidator platformy przy dokładnej połowie przyjmuje już tylko zaokrąglenie w górę
     albo do parzystej (`numbers.rounded`), tak jak ścisła kontrola ewaluacji i prompty;
     „10,9%” przy `var_95` 0,1095 to liczba spoza danych, więc ponowienie albo szablon
@@ -1045,9 +1047,13 @@ właściciel doda klucz.
       12 miesięcy”, „filtr SMA 6 miesięcy”) także szkic z szybką średnią w świecach 1 h;
     - jednostka bez liczby albo oddzielona od niej („Tygodniowe EMA 20 i 50”, „na świecach
       tygodniowych”, „weekly”, „EMA 4 i 12 w tygodniach”) i skróty spoza `_LONG_UNIT`
-      („4M/12M”, „50w” małą literą, „mo”, „y”, „200 W” ze spacją, „(W)”, „ -W”), słowo spoza listy między słowem średniej
-      a liczbą („EMA 4 i EMA o długości 12 miesięcy” zostaje średnią dzięki innej regule, ale
-      nie każde takie zdanie) i słowo średniej przed nawiasem („filtr EMA (6 miesięcy)”);
+      („4M/12M”, „50w” małą literą, „mo”, „y”, „200 W” ze spacją, „(W)”, „ -W”), słowo
+      spoza listy między słowem średniej a liczbą („EMA 4 i EMA o długości 12 miesięcy”
+      zostaje średnią dzięki innej regule, ale nie każde takie zdanie) i słowo średniej
+      przed nawiasem („filtr EMA (6 miesięcy)”). Od (46) zapisy z przymiotnikiem albo
+      skrótem interwału z tej grupy dają naruszenie każdego szkicu EMA, a „EMA 4 i EMA
+      o długości 12 miesięcy” i „filtr EMA (6 miesięcy)” nadal nie (lista przepuszczeń
+      w (46));
     - okres po angielsku („EMA 9 and 21 on BTC over 6 months”: `_PERIOD_UNIT` nie zna
       „months”, więc 6 zostaje trzecią średnią i szkic ma uwagę; sprzed zmiany, bez podglądu).
 
@@ -1061,6 +1067,166 @@ właściciel doda klucz.
     w `docs/recenzje/generator-jednostka-sredniej.md`. Kolejny płatny przebieg tylko po decyzji
     właściciela: po przebiegu 48814822908 zostaje ok. 1,38 USD z limitu 10 USD, mniej niż
     limit przebiegu.
+  - **(46) Interwał świec inny niż 1 h w zdaniu generatora; teksty opublikowane w artefakcie
+    ewaluacji (12.12.2026; decyzja asystenta, zgoda ogólna właściciela 09.12.2026, audyt
+    końcowy rozszerzenia, `docs/recenzje/rozszerzenie-audyt-koncowy.md`, macierz LLM,
+    poz. L1.8 i L1.13):** (44) nie zamyka klasy „średnia nie w świecach 1 h”. Zdanie
+    z interwałem bez jednostki przy liczbie dawało opublikowany podgląd EMA w świecach 1 h,
+    choć zasada 4 promptu każe odmówić (`strategia_spoza_e11`). Przykłady: „EMA 20 i 50 na
+    świecach dziennych BTC”, „Tygodniowe EMA 20 i 50”, „EMA 12/26 na H4”, „EMA 4M i 12M”,
+    „EMA 4 i 12 w tygodniach”. Te zapisy (c) i (44) wymieniały jako ograniczenia.
+
+    Zmiana: `candle_interval(sentence)` (`generator.py`, eksport w `api.py`) zwraca fragment
+    zdania z interwałem innym niż 1 h albo `None`. `check_draft` dla `ema_cross` dodaje
+    wtedy naruszenie „zdanie podaje interwał świec inny niż 1 h: …”, więc żaden szkic EMA
+    z takiego zdania nie przechodzi. Model dostaje ponowienie z tym naruszeniem; jeśli
+    drugi szkic też je ma, użytkownik dostaje komunikat platformy „Nie udało się zamienić
+    zdania…” (status `unavailable`, powód `invalid`), nie podgląd. Odmowa
+    `strategia_spoza_e11` od modelu przechodzi bez naruszenia (status `declined`). Inne
+    strategie nie mają tej kontroli („Kup i trzymaj BTC, wykres dzienny” to nadal podgląd).
+
+    Jak działa reguła (opis zgodny z kodem `candle_interval` i funkcjami `_tf_*`):
+    - Zdanie: normalizacja NFKC, myślniki ujednolicone, „4 – godzinne” sklejone do
+      „4-godzinne”. Części dzieli przecinek, średnik, nawias, myślnik między spacjami
+      i kropka, „!” albo „?” przed spacją lub końcem zdania. W części liczą się tylko
+      słowa treści: bez liczb, bez słów pomocniczych („i”, „na”, „w”, „the”, „być”, „chcę”
+      itd., lista `_TF_FILLER`) i bez „ma” jako czasownika („sygnał ma być…”); „MA”
+      wielkimi literami albo „ma” przed liczbą to średnia.
+    - Część po części, w tej kolejności; pierwsze trafienie daje fragment:
+    1. Rzeczownik przy słowie świecy albo średniej: „świece 1 dzień”, „interwał: doba”
+       (między nimi tylko liczba 1), „day candles”, „Day EMA” (dzień, tydzień, miesiąc
+       albo sesja przed słowem świecy albo średniej, bez „po”, „przed”, „after”, „before”
+       między nimi: „kupuj dzień po przecięciu” to czas), „świece 2 dni”, „wykres
+       2 tygodnie” (dokładnie jedna liczba między słowem świecy a „dni”, „tygodnie”,
+       „days”, „weeks”), „interwał 240” (pierwsza liczba po słowie interwału, poza 1 i 60).
+    2. Zawsze interwał, bez względu na sąsiedztwo:
+       - kod tradera „H2”–„H12”, „H24”, „D1”, „W1” (także małą literą), „MN”, „MN1”, „M1”,
+         „M5”, „M15”, „M30”; nie półrocze („H2 2024”, „2H 2024”: przed rokiem, „test H2”:
+         po słowie testu);
+       - liczba z doklejonym „d”, „D”, „dni”, „w”, „W”, „wk” („1D”, „50w”), minutami
+         („5min”, „15m”; „m” tylko przy 5, 15, 30 i 45, bez 60) albo godzinami od 2 („4h”,
+         „4H”, „4hr”), z wyjątkiem godzin w wyliczeniu długości po słowie średniej (niżej);
+       - godziny od 2 rzeczownikiem za liczbą („4 h”, „4 godziny”, „4-hour”), gdy przed
+         liczbą stoi „na”, „co”, „on”, „every”, „per”, „the”, „a”, inna liczba („EMA 9/21
+         4-hour”) albo nic, albo gdy przed liczbą stoi ticker wielkimi literami (nie słowo
+         średniej) i rzeczownik kończy część („BTC 4 h”); inaczej tylko przy słowie świecy
+         („4 hour candles”);
+       - minuty rzeczownikiem za liczbą (poza 60) po „na”, „co”, „on”, „every”, „per”,
+         „the”, „a” („co 15 minut”) albo jako jedyne słowo treści części („…, 15 min”);
+         inaczej jak przymiotnik w pkt 3 (bez poprzedniej części);
+       - samo „D” albo „W” (wielka litera) jako cała część („(W)”), a w zdaniu, które ma
+         małe litery, także: po „na”, „on”, „tf”, „wykres…”, „interwał…”, „timeframe”,
+         „chart”; po liczbie na końcu części albo przed słowem pomocniczym lub liczbą („200
+         W na BTC”; „21 W BTC”, „21 W ciągu roku” to przyimek); po tickerze wielkimi
+         literami na końcu części („BTC D”, „BTC/D”; nie po dwukropku: „:D”); przed słowem
+         świecy („D chart”).
+       Kod z liczbą nie jest interwałem po słowie testu albo kwoty („test 6M”, „kapitał
+       2M”, „budżet 2M”, „za 1M”), po „$” albo przed walutą („$2M”, „1M USDT”, „2M zł”),
+       a dni i tygodnie także przed „test”/„backtest” („30d backtest”, „2w test”).
+    3. Przymiotnik interwału („dzienny”, „dobowy”, „tygodniowy”, „miesięczny”, „daily”,
+       „weekly”, „monthly”, „4-godzinny”, „15-minutowy”, „dniówka”, „co dzień”, „na dniach”,
+       „w tygodniach” po liczbie, „4 godzinne” rozdzielnie) liczy się, gdy w oknie trzech
+       słów treści po obu stronach stoi słowo świecy albo słowo średniej bliżej niż słowo
+       testu albo okresu. Słowa świecy: „świeca”, „wykres”, „interwał”, „timeframe”, „TF”,
+       „rama”, „frame”, „candle”, „chart”, „bar”, „słupek”, „kreska”, „ujęcie”, „skala”,
+       „sesja”, „zamknięć”, „close”, „ceny”, „kurs”, „notowania”, „dane”, „data”, „prices”
+       (lista `_TF_CANDLE`). Słowa średniej: „EMA”, „MA”, „SMA”, „WMA”, „średnia”,
+       „krocząca”, „cross”, „przecięcie” (nie „przecież”), „average”, „moving”, „golden”,
+       „death”. Słowa testu: „test”, „backtest”, „okres”, „horyzont”, „przez”, „over”,
+       „ostatni”, „last”, „period”. Słowo wyniku tak samo blisko albo bliżej wyklucza
+       interwał („dzienny wolumen”, „średni dzienny zysk”, „dzienna strata”, „dzienny
+       stop”, „dzienny wykres equity”; nie „strategia”). Gdy przed przymiotnikiem w tej
+       części nie ma słów treści, liczy się koniec poprzedniej części, ale tylko gdy za
+       przymiotnikiem nie ma słów treści, pierwsze z nich jest słowem świecy albo
+       przymiotnik jest doklejony do liczby („EMA 9 i 21 na BTC, dzienne”, „…, dzienne
+       świece”, „EMA 4-, 12-miesięczna”; nie „…, dzienna zmienność”, „…, dzienny budżet”).
+       Po „w ramach” przymiotnik z rzeczownikiem spoza słów świecy opisuje ten rzeczownik
+       („w ramach dziennego budżetu”, „w ramach miesięcznego testu”); „w ramach dziennych”
+       i „w ramach dziennych świec” to interwał. „Kwartalny”, „roczny”, „yearly” liczą się
+       tylko przy słowie świecy. Tak samo jak
+       przymiotnik (bez poprzedniej części) liczą się sesje za liczbą („200 sesji”).
+    4. „4M”, „12mo”, „2y”, „1Y”, „4m” (miesiące, lata) liczą się przy słowie świecy albo
+       tuż obok słowa średniej, nie przed słowem testu („6M test”) i nie za długościami
+       średniej: gdy między słowem średniej a kodem stoją same liczby, a kod nie stoi po
+       spójniku ani po „/”, to okres testu („BTC EMA 9/21 6M”, „EMA 9 i 21, 6M”); „EMA
+       4/12M”, „EMA 4 i 12mo” to interwał. „1m”, „3m”, „6m”, „12m” małą literą liczą się
+       tylko przy słowie świecy (zwykle okres testu).
+
+    1 h nie jest innym interwałem w zapisach: „1h”, „1-godzinne”, „godzinowe”, „hourly”,
+    „60 min”, „60min”, „60-minutowe”, „jednogodzinne”. „H1” też nie daje naruszenia, bo nie
+    pasuje do kodów z pkt 2. Godziny w wyliczeniu długości tuż po słowie średniej („EMA
+    24 i 72 godzin”, „EMA 24h/72h”) to długości średnich w świecach 1 h, nie interwał;
+    tygodnie i miesiące za liczbą („EMA 12 i 6 miesięcy”, „okres 6 miesięcy”) rozstrzyga
+    (44), nie ta reguła.
+
+    Artefakt `llm-eval` (`real_eval.py`) ma teraz pole `published` z tekstami opublikowanymi
+    przez każdą rolę:
+    - narrator i adwokat: teksty z modelu (bez szablonów);
+    - czat: pytanie, status i tekst;
+    - generator: zdanie, status, tekst odmowy i żądanie E11 podglądu.
+
+    Wcześniej JSON miał tylko naruszenia i diagnostykę szablonów. Dlatego ręczny przegląd
+    obiecany w (42) i zdanie „teksty są w artefakcie” w G10p.md nie miały pokrycia.
+    Przebiegi sprzed tej zmiany (do 48814822908 włącznie) tego pola nie mają.
+
+    Ryzyko resztkowe (bez zmiany, macierz LLM, poz. L1.2): uwaga `DOUBT_DIRECTION` przy
+    szkicu, który przejdzie walidację E11, daje podgląd z uwagą, a nie odmowę. Uwaga trafia
+    do użytkownika razem z podglądem, więc nic niesprawdzonego nie jest publikowane bez
+    ostrzeżenia.
+
+    Znane fałszywe alarmy (bezpieczny kierunek: komunikat zamiast podglądu; test
+    `KNOWN_FALSE_ALARMS` pilnuje, że są opisane): „…a wynik pokaż w ujęciu miesięcznym”,
+    „…MA dzienna nieważna”, „…chcę przecięcie dzienne zobaczyć na wykresie”, „…od marca
+    dziennie”, „…, 90d” (okres albo świece dzienne) oraz reguły czasu i wolumen z liczbą
+    godzin („zamknij pozycję po 24h”, „cooldown 12h”, „przerwa 15m po transakcji”, „wolumen
+    24h rośnie”). W tych ostatnich podgląd i tak pominąłby warunek, więc brak podglądu jest
+    bezpieczny, ale powód „interwał” w uwadze dla modelu jest nieprawdziwy.
+
+    Znane przepuszczenia (podgląd w świecach 1 h mimo interwału; test `KNOWN_LEAKS`):
+    - przymiotnik tuż przy słowie testu albo okresu („dzienny test”, „Tygodniowy test … na
+      świecach”, „okresy dzienne”), sam rzeczownik w nawiasie („(dzień)”), „każda sesja”,
+      „240 chart”, „bi-hourly”;
+    - zamknięcie świecy: „zamknięcia dzienne”, „dzienne zamknięcie powyżej”, „gdy dzienne
+      zamknięcie jest nad EMA 21”, „tygodniowe zamknięcie nad średnią” („zamknięcie” znaczy
+      też zamknięcie pozycji, więc jest słowem wyniku);
+    - żargon i skróty spoza list: „na weeklym”, „na dailym”, „na tygodniu”, „1 tyg”,
+      „1tyg”, „12 mo”, „2 y” (ze spacją), „H16”, „m15”, „przedział czasowy dzienny”, „okno
+      dzienne”, „co pół godziny”;
+    - częstotliwość sprawdzania z czasownikiem „ma” („sygnał ma być sprawdzany codziennie”,
+      „strategia ma działać dziennie”; niejednoznaczne, „ma” nie jest tu średnią) i „przecież
+      dzienne”;
+    - słowo średniej przed nawiasem z długością („filtr EMA (6 miesięcy)”);
+    - z (44): długości w tygodniach albo miesiącach bez roli EMA („SMA 50 tygodni i 200
+      tygodni”, „sma 20 i 50 tygodni”, „Szybka średnia 4, wolna 12 tygodni”, „EMA 4 i EMA
+      o długości 12 miesięcy”).
+    Te zdania nadal zależą od promptu (zasada 4).
+
+    Dowody:
+    - `tests/llm/test_llm_generator_units.py`:
+      - 114 zdań z interwałem (z oczekiwanym fragmentem) i 95 bez niego (świece 1 h,
+        okres testu, kwota, wynik, długości w godzinach), w tym wszystkie przykłady
+        z obu rund recenzji;
+      - test właściwości (zdania w świecach 1 h i bez interwału, z okresem i bez);
+      - każdy szkic EMA ze zdania z interwałem jest naruszeniem, a odmowa nie;
+      - przepływ: dwa szkice EMA dają `unavailable`, odmowa `declined`;
+      - kontrola dotyczy tylko `ema_cross`.
+    - `test_llm_real_eval.py`: treść `published` porównana z tym, co zwróciła atrapa modelu
+      (narrator i adwokat dokładnie, czat przez zawieranie, bo platforma dopisuje albo
+      usuwa zdania), status i żądanie generatora, brak wpisu dla szablonu.
+    - Mutacje: reguła 84 z 86 zabitych (dwie przeżywające zamieniają kolejność rozłącznych
+      wyrażeń, są równoważne), pole `published` 12 z 12 zabitych; opis
+      w `docs/recenzje/generator-interwal-swiec.md`.
+    - Zbiory robocze asystenta i recenzenta (nie w repo; liczby do porównania z `main`
+      bf8694c, szkic EMA bez naruszeń dla każdego okresu i każdej pary liczb ze zdania):
+      - 460 zdań z interwałem: 343 tracą podgląd, 106 nie miało go wcześniej, 11 nadal ma
+        podgląd (10 przepuszczeń z listy wyżej i „co godzinę”, czyli świece 1 h);
+      - 114 zdań bez interwału: 4 tracą podgląd (fałszywe alarmy z listy wyżej);
+      - 2071 zdań z rund recenzji (44) i sond audytu: 0 nowych podglądów, 70 traci podgląd
+        i każde z nich podaje tygodnie, miesiące albo dni jako interwał („EMA 50 W i 200
+        W”, „EMA 4M/12M”, „Tygodniowe EMA 20 i 50”, „filtr EMA 30-tygodniowa”).
+    - 142 zdania ewaluacji: 0 zmian, więc wynik płatnego przebiegu 48814822908 się nie
+      zmienia (bez nowego przebiegu; z limitu 10 USD zostaje mniej niż zapas 2 USD).
+    - Niezależna recenzja (dwie rundy): `docs/recenzje/generator-interwal-swiec.md`.
 
 ## Rozważane alternatywy
 

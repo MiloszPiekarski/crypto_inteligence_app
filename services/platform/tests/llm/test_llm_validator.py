@@ -6,6 +6,7 @@ i mutacje (osłabienie walidatora wykrywa przynajmniej jeden test)."""
 
 from __future__ import annotations
 
+import dataclasses
 from decimal import ROUND_HALF_UP, Decimal
 
 import pytest
@@ -526,3 +527,70 @@ def test_period_needs_a_listed_unit_form(text: str) -> None:
 def test_period_forms_from_data_pass(text: str) -> None:
     f = facts_of({"okres": "24 h", "dni": "7 dni"}, ["BTC"])
     assert number_problems(text, f) == [], text
+
+
+# Mutacje walidatora, które przeżywały pełne `tests/llm` (audyt końcowy rozszerzenia,
+# 12.12.2026, macierz LLM poz. L3.3): każde zdanie niżej zmienia wynik przy jednej z nich.
+
+
+def test_times_ten_is_exponent_notation() -> None:
+    assert any("zapis wykładniczy" in p for p in V.problems("Cena 2,5 × 10 USDT.", facts(2.5)))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "To nie dogmat.",  # „doge” (4 litery) bez obcięcia samogłoski: nie „dog…”
+        "Akcje Stellantis nie są tu omawiane.",  # „stellar” bez samogłoski na końcu: całe
+        "Panele solarne nie mają związku z rynkiem.",  # „Solana” traci jedną literę, nie dwie
+        "To eteryczny opis rynku.",  # „eter” + 5 liter to już inne słowo (odmiana do 4)
+    ],
+)
+def test_words_close_to_asset_names_are_not_assets(text: str) -> None:
+    assert V.problems(text, facts()) == []
+
+
+def test_move_word_counts_only_within_eight_words() -> None:
+    """Słowo ruchu dziewięć słów przed „o X%” nie narzuca znaku; osiem słów przed tak."""
+    f = facts_of(HISTORY, {"BTC"})
+    assert number_problems("Spadła ta cena w ostatnim miesiącu na rynku o 31,5% w 30 dni.", f) == []
+    assert number_problems("Spadła cena w ostatnim miesiącu na rynku o 31,5% w 30 dni.", f) != []
+
+
+def test_sign_rule_is_only_for_percent_changes() -> None:
+    f = Facts((5.0,), frozenset({"BTC"}), price_moves=True)
+    assert number_problems("Wskaźnik spadł o 5 punktów.", f) == []
+
+
+def test_zero_change_is_neither_a_fall_nor_a_rise() -> None:
+    f = Facts((0.0,), frozenset({"BTC"}), price_moves=True)
+    assert number_problems("Cena zmieniła się o 0,0%.", f) == []
+    assert number_problems("Cena spadła o 0,0%.", f) != []
+    assert number_problems("Cena wzrosła o 0,0%.", f) != []
+
+
+def test_facts_without_price_moves_by_default() -> None:
+    """Bez danych o ruchu ceny (domyślnie) reguła znaku nie działa."""
+    assert not facts(9.8).price_moves
+    assert number_problems("Spadek o 9,8%.", facts(9.8)) == []
+
+
+def test_forecast_starting_with_that_is_checked() -> None:
+    """„Że …” na początku zdania (jedna część) to nadal prognoza, bez błędu."""
+    found = V.problems("Że BTC wzrośnie.", facts())
+    assert any("prognoza kierunku" in p for p in found)
+
+
+def test_data_numbers_take_the_first_reading_only() -> None:
+    """„1,234” w danych to 1,234 (pierwszy odczyt), nie także 1234."""
+    assert numbers_in({"a": "1,234"}) == [1.234]
+
+
+@pytest.mark.parametrize(
+    "obj",
+    [AssetName("BTC", "Bitcoin"), facts(), V],
+)
+def test_validator_values_are_immutable(obj: object) -> None:
+    name = dataclasses.fields(obj)[0].name  # pyright: ignore[reportArgumentType]
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        setattr(obj, name, None)

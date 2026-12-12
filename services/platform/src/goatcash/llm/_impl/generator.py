@@ -1066,6 +1066,416 @@ def _number_problems(draft: StrategyDraft, numbers: Sequence[SentenceNumber]) ->
     return out
 
 
+# Interwał świec inny niż 1 h (audyt końcowy 12.12.2026, ADR-0009 (46)): `ema_cross` liczy
+# średnie na świecach 1 h, więc zdanie z innym interwałem („na świecach tygodniowych”,
+# „EMA 9/21 dzienne”, „H4”, „EMA 4M i 12M”, „EMA 50 i 200 sesji”) daje odmowę, nie podgląd
+# w świecach 1 h. Reguła patrzy na całe zdanie (jednostkę za liczbą długości sprawdza też
+# `_number_problems`). Zdanie dzieli się na części (przecinek, nawias, średnik, kropka,
+# myślnik), a część na słowa; liczby i słowa pomocnicze („i”, „na”, „the”) nie liczą się do
+# odległości. Słowo interwału („dzienne”, „weekly”, „4 godzinne”) liczy się, gdy w odległości
+# do 3 słów stoi słowo świec albo średniej, a najbliżej nie stoi słowo wyniku („dzienna
+# prowizja”, „wykres tygodniowy kapitału”); słowo testu („miesięczny test”) wygrywa ze
+# średnią, gdy stoi bliżej, ale nie ze słowem świec („wykres dzienny test 1 rok”). Kody
+# tradera („H4”, „1D”, „20w”, „15m”) liczą się bez sąsiedztwa. Godzina w każdym zapisie
+# („1h”, „H1”, „60 min”, „1-godzinne”, „hourly”) nie jest innym interwałem. Przy wątpliwości
+# odmowa: fałszywy alarm daje komunikat, przeciek dawałby podgląd innej strategii.
+_TF_DASHES = str.maketrans(dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-"))
+_TF_GLUE = re.compile(r"(\d)\s*-+\s*(?=[^\W\d_])")  # „4 – godzinne” → „4-godzinne”
+_TF_CLAUSE = re.compile(r"[,;()\[\]]|\s-+\s|[.!?](?=\s|$)")
+_TF_TOKEN = re.compile(r"[^\W_]+")
+_TF_WINDOW = 3
+_TF_FILLER = frozenset(
+    (
+        *("i", "oraz", "and", "or", "lub", "albo", "a", "z", "ze", "of", "the", "na", "on"),
+        *("w", "we", "in", "o", "do", "to", "co", "od", "po", "dla", "for", "at", "with", "by"),
+        *("using", "użyj", "jako", "ale", "niech", "żeby", "zeby", "być", "be", "są", "będą"),
+        *("był", "była", "były", "jest", "is", "liczone", "liczona", "liczony", "chcę", "chce"),
+        *("każda", "każdy", "jedna", "jeden", "jednego", "one"),
+    )
+)
+_TF_MIN_HOURS = 2  # „1h”, „1 godzinne”: świece 1 h
+_TF_HOUR_MINUTES = 60  # „60 min”: świece 1 h
+_TF_CODE_MINUTES = (5, 15, 30, 45)  # „15m” to minuty
+_TF_PERIOD_MONTHS = (1, 3, 6, 12)  # „1m”, „3m”, „6m”, „12m”: zwykle okresy testu z listy
+_TF_CANDLE = re.compile(
+    r"świe[cć]\w*|swie[cć]\w*|wykres\w*|interwa\w*|interva\w*|timeframe\w*|tf|ram(?:a|ie|ach|y|ami)"
+    r"|candle\w*|chart\w*|bar|bars|bary|barach|barów|słup\w*|slup\w*|kresk\w*|ujęci\w*|ujeci\w*"
+    r"|skal[aęi]|sesj\w*|zamknięć|zamknięciach|zamkniec|zamknieciach|close[sd]?|closach|closing"
+    r"|cen|ceny|cenach|cenami|prices|data|dane|danych|notowa\w*|kurs|kursy|kursach|frame"
+)
+_TF_AVERAGE = re.compile(
+    r"(?:[sew]?ma)\d*|średni\w*|sredni\w*|kroczą\w*|krocza\w*|cross\w*|kros\w*|przecię\w*"
+    r"|przecie(?!ż)\w*|average\w*|moving|golden|death"
+)
+_TF_TEST = re.compile(
+    r"test\w*|backtest\w*|okres\w*|horyzont\w*|przez|over|ostatni\w*|last|period\w*"
+)
+_TF_RESULT = re.compile(
+    r"prowizj\w*|wolumen\w*|volume|zysk\w*|zwrot\w*|return\w*|strat(?!eg)\w*|loss\w*|limit\w*|raport\w*"
+    r"|report\w*|wynik\w*|result\w*|statysty\w*|stats?|podsumow\w*|summary|rebalanc\w*|stop\w*"
+    r"|drawdown|trade\w*|transakc\w*|pozycj\w*|position\w*|equity|kapita\w*|capital|zamknięcie"
+    r"|zamkniecie|poziom\w*|level\w*"
+)
+# przymiotniki i przysłówki interwału (bez „godzinne”, „hourly”: to świece 1 h);
+# „tygodniowy”, „dniowka”, „tygodniowce” pasują do „\w*dniow\w*”
+_TF_ADJ = re.compile(
+    r"(?:co)?dzienn(?!ik)\w*|\w*dobow\w*|\w*dniow\w*|daily|dniówk\w*|dniówce"
+    r"|tygodniówk\w*|tygodniówce|weekly|\w*miesięczn\w*|\w*miesieczn\w*|monthly"
+    r"|(?!jedno)\w+godzinn\w*|(?!sześćdziesięcio|szescdziesiecio)\w+minutow\w*|minutówk\w*|minutowk\w*|minutówce|minutowce"
+)
+_TF_ADJ_CANDLE = re.compile(
+    r"\w*roczn\w*|\w*kwartaln\w*|yearly|quarterly|annual\w*"
+)  # tylko przy świecach
+# jednostka za liczbą („4 godzinne”, „15 minut”, „4 hour”): godziny od 2, minuty poza 60
+_TF_UNIT_HOURS = re.compile(r"h|hr|hrs|godz|godzin|godziny|godzinach|hours?")  # rzeczowniki
+_TF_ADJ_HOURS = re.compile(r"godzinn\w*|hourly")  # „4 godzinne”, „2 hourly”
+# „na 4 h”, „co 4 godziny”
+_TF_HOURS_BEFORE = frozenset(("na", "co", "on", "every", "per", "the", "a"))
+_TF_JOINERS = frozenset(("i", "oraz", "and", "lub", "or", "albo"))
+_TF_UNIT_MINUTES = re.compile(r"m|min|minut\w*|minute\w*")
+_TF_DAY_NOUN = re.compile(
+    r"dzień|dzien|dnia|doba|dobę|dobe|doby|dobie|tydzień|tydzien|tygodnia|miesiąc|miesiac|miesiąca"
+    r"|miesiaca|day|week|month|sesja|sesji|wks?|tyg|tydz"
+)
+_TF_EN_NUMBERS = {
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "six": 6,
+    "eight": 8,
+    "twelve": 12,
+    "fifteen": 15,
+    "thirty": 30,
+}
+_TF_TIME_AFTER = frozenset(("po", "przed", "after", "before"))  # „dzień po przecięciu”
+_TF_DAYS = frozenset(("dni", "dniach", "tygodnie", "tygodni", "days", "weeks"))
+_TF_INTERVAL_WORD = re.compile(r"interwa\w*|interva\w*|tf|timeframe\w*")
+_TF_SESSIONS = re.compile(r"sesj\w*|sessions?")
+_TF_PLURAL = re.compile(r"dniach|tygodniach|miesiącach|miesiacach|minutach|days|weeks|months")
+# kody tradera, wielkość liter ma znaczenie („w” to przyimek, „6m” to okres testu)
+_TF_CODE = re.compile(r"[Hh](?:[2-9]|1[0-2]|24)|[Dd]1|[Ww]1|MN1?|M(?:1|5|15|30)")
+_TF_NUM_CODE = re.compile(r"(\d+)(h|hr|hrs|H|d|D|dni|w|W|wk|min|m|M|mo|y|Y)")
+_TF_CURRENCY = re.compile(r"usd\w*|\$|zł|zl|pln|eur\w*|dolar\w*|złot\w*|zlot\w*", re.IGNORECASE)
+_TF_MONEY = re.compile(r"kapita\w*|kwot\w*|capital|budż\w*|budz\w*|wkład\w*|wklad\w*|inwest\w*|za")
+
+
+@dataclass(frozen=True, slots=True)
+class _TfWord:
+    text: str
+    low: str
+    start: int
+    end: int
+
+
+@dataclass(frozen=True, slots=True)
+class _TfNear:
+    """Odległość (w słowach treści) do najbliższego słowa każdego rodzaju, po obu stronach."""
+
+    candle: int | None = None
+    average: int | None = None
+    test: int | None = None
+    result: int | None = None
+
+
+def _tf_kind(low: str) -> str | None:
+    for kind, rx in (
+        ("result", _TF_RESULT),
+        ("candle", _TF_CANDLE),
+        ("average", _TF_AVERAGE),
+        ("test", _TF_TEST),
+    ):
+        if rx.fullmatch(low):
+            return kind
+    return None
+
+
+def _tf_content(words: Sequence[_TfWord]) -> list[_TfWord]:
+    """Słowa treści: bez liczb, słów pomocniczych i czasownika „ma” („sygnał ma być…”);
+    „MA” wielkimi literami albo przed liczbą („ma 50”) to średnia."""
+    return [
+        w
+        for k, w in enumerate(words)
+        if not w.low.isdigit()
+        and w.low not in _TF_FILLER
+        and (w.low != "ma" or w.text == "MA" or (k + 1 < len(words) and words[k + 1].low.isdigit()))
+    ]
+
+
+def _tf_near(before: Sequence[_TfWord], after: Sequence[_TfWord]) -> _TfNear:
+    """`before` w kolejności od słowa w lewo, `after` od słowa w prawo (same słowa treści)."""
+    found: dict[str, int] = {}
+    for side in (before, after):
+        for dist, w in enumerate(side[:_TF_WINDOW], start=1):
+            kind = _tf_kind(w.low)
+            if kind is None:
+                continue
+            if (
+                kind == "candle"
+                and side is after
+                and dist < len(side)
+                and _tf_kind(side[dist].low) == "result"
+            ):  # „dzienny wykres equity”: wykres wyniku, nie świec
+                continue
+            found[kind] = min(found.get(kind, dist), dist)
+    return _TfNear(**found)
+
+
+def _tf_counts(near: _TfNear, *, candle_only: bool = False, average_at: int = _TF_WINDOW) -> bool:
+    """Czy słowo interwału w tym sąsiedztwie opisuje świece (a nie wynik albo okres testu)."""
+    dists = [d for d in (near.candle, near.average, near.test, near.result) if d is not None]
+    if not dists or (near.result is not None and near.result == min(dists)):
+        return False
+    if near.candle is not None:
+        return True
+    if candle_only or near.average is None or near.average > average_at:
+        return False
+    return near.test is None or near.average < near.test
+
+
+def _tf_listed(part: str, words: Sequence[_TfWord], j: int) -> bool:
+    """Czy liczba (albo „24h”) na pozycji `j` należy do wyliczenia długości („EMA 24 i 72
+    godzin”, „EMA 24h/72h”): wtedy godziny to długość średniej w świecach 1 h, nie interwał."""
+    before = words[j - 1] if j else None
+    after = words[j + 2] if j + 2 < len(words) else None
+    if before and before.low[:1].isdigit() and part[before.end : words[j].start].strip() == "/":
+        return True
+    if before and before.low in _TF_JOINERS and j > 1 and words[j - 2].low[:1].isdigit():
+        return True
+    return bool(after and words[j + 1].low in _TF_JOINERS and after.low[:1].isdigit())
+
+
+def _tf_hours(part: str, words: Sequence[_TfWord], j: int, *, noun: bool) -> str | None:
+    """Godziny (od 2) przy liczbie na pozycji `j`: długość średniej, gdy stoją w wyliczeniu
+    przy średniej; inaczej interwał („na 4 h”, „…, 4h”), a sam rzeczownik bez „na”/„co”
+    tylko przy słowie świec („4 hour candles”)."""
+    content_before = [x for x in _tf_content(words[:j]) if not x.low[:1].isdigit()]
+    if (
+        _tf_listed(part, words, j)
+        and content_before
+        and _tf_kind(content_before[-1].low) == "average"
+    ):
+        return None
+    if not noun or j == 0 or words[j - 1].low in _TF_HOURS_BEFORE:
+        return "strong"
+    # „EMA 9/21 4-hour BTC” (za długościami), „…na BTC 4 h” (po tickerze na końcu części)
+    prev = words[j - 1]
+    ticker = prev.text.isupper() and _tf_kind(prev.low) is None  # nie „EMA 90 h”: długość
+    if prev.low.isdigit() or (ticker and j + 2 == len(words)):
+        return "strong"
+    return "candle_only"
+
+
+def _tf_unit(words: Sequence[_TfWord], i: int, part: str) -> str | None:
+    """Rodzaj jednostki za liczbą: godziny (`_tf_hours`, przymiotnik „adj”), „unit” (minuty,
+    sesje). Tygodnie i miesiące za liczbą („EMA 12 i 6 miesięcy”) rozstrzyga
+    `_number_problems` (długość średniej albo okres testu, ADR-0009 (44))."""
+    if i == 0 or not (words[i - 1].low.isdigit() or words[i - 1].low in _TF_EN_NUMBERS):
+        return None
+    prev, low = words[i - 1].low, words[i].low
+    n = int(prev) if prev.isdigit() else _TF_EN_NUMBERS[prev]
+    if n >= _TF_MIN_HOURS and _TF_ADJ_HOURS.fullmatch(low):
+        return "adj"  # „4 godzinne”, „4-godzinnych” (także sama w części zdania)
+    if n >= _TF_MIN_HOURS and _TF_UNIT_HOURS.fullmatch(low):
+        return _tf_hours(part, words, i - 1, noun=True)
+    if _TF_UNIT_MINUTES.fullmatch(low) and n != _TF_HOUR_MINUTES:
+        # „co 15 minut”, „na 15 min” jak „co 4 godziny”; „5 minut na decyzję” liczy sąsiedztwo
+        return "strong" if i > 1 and words[i - 2].low in _TF_HOURS_BEFORE else "unit"
+    return "unit" if _TF_SESSIONS.fullmatch(low) else None  # „EMA 50 i 200 sesji”
+
+
+def _tf_code(words: Sequence[_TfWord], i: int, part: str, *, cased: bool) -> str | None:
+    """Kod tradera: „strong” (bez sąsiedztwa) albo „month” (tylko obok średniej lub świec).
+    `cased`: zdanie ma małe litery (w zdaniu wielkimi literami „W” bywa przyimkiem)."""
+    w, prev = words[i], (words[i - 1].low if i else "")
+    nxt = words[i + 1].low if i + 1 < len(words) else ""
+    if _TF_CODE.fullmatch(w.text):
+        # „H2 2024”, „test H2”: półrocze, nie świece 2 h
+        year = re.fullmatch(r"(?:19|20)\d\d", nxt)
+        half = w.low[:1] == "h" and (year or _TF_TEST.fullmatch(prev))
+        return None if half else "strong"
+    if w.text in ("D", "W"):  # „na D”, „wykres W”, „200 W”, „(W)”, „BTC D”, „D chart”
+        alone = len(words) == 1
+        # po liczbie tylko na końcu części albo przed słowem pomocniczym („200 W na BTC”);
+        # „21 W BTC”, „21 W ciągu roku” to przyimek (ADR-0009 (44))
+        smile = part[w.start - 1 : w.start] == ":"  # „21 :D” to uśmiech („TF: D” niżej)
+        unit = prev.isdigit() and not smile and (not nxt or nxt in _TF_FILLER or nxt[:1].isdigit())
+        # „BTC D”, „BTC/D”: po tickerze na końcu części; „wariant D” to nazwa
+        ticker = not nxt and i > 0 and words[i - 1].text.isupper() and not smile
+        place = unit or _tf_after_word(prev) or ticker or _tf_kind(nxt) == "candle"
+        return "strong" if alone or (cased and place) else None
+    m = _TF_NUM_CODE.fullmatch(w.text)
+    if m is None or _TF_TEST.fullmatch(prev) or _TF_MONEY.fullmatch(prev):
+        return None
+    if m.group(2) in ("d", "D", "dni", "w", "W", "wk") and re.fullmatch(r"(?:back)?test\w*", nxt):
+        return None  # „30d backtest”, „2w test”: okres testu
+    if part[max(0, w.start - 1) : w.start] == "$" or _TF_CURRENCY.match(part[w.end :].lstrip()):
+        return None  # „$2M”, „1M USDT”: kwota
+    return _tf_num_code(part, words, i, int(m.group(1)), m.group(2))
+
+
+def _tf_num_code(part: str, words: Sequence[_TfWord], i: int, n: int, unit: str) -> str | None:
+    nxt = words[i + 1].low if i + 1 < len(words) else ""
+    if unit in ("h", "H") and n == 2 and re.fullmatch(r"(?:19|20)\d\d", nxt):  # noqa: PLR2004
+        return None  # „2H 2024”: drugie półrocze
+    if unit in ("h", "hr", "hrs", "H"):  # „1h”: świece 1 h; „EMA 24h i 72h”: długości
+        return _tf_hours(part, words, i, noun=False) if n >= _TF_MIN_HOURS else None
+    if unit in ("min", "m") and n == _TF_HOUR_MINUTES:
+        return None  # „60m”, „60min”: świece 1 h
+    if unit == "min" or (unit == "m" and n in _TF_CODE_MINUTES):
+        return "strong"
+    if unit == "m" and n in _TF_PERIOD_MONTHS:
+        return "candle_only"  # „6m” to zwykle okres testu; „świece 1m” to interwał
+    # „1D”, „20w”: dni i tygodnie bez sąsiedztwa; „4M”, „12mo”, „2y”, „4m” tylko obok średniej
+    return "strong" if unit in ("d", "D", "dni", "w", "W", "wk") else "month"
+
+
+def _tf_after_word(low: str) -> bool:
+    return low in ("na", "on", "tf") or bool(
+        re.fullmatch(r"wykres\w*|interwa\w*|timeframe|chart", low)
+    )
+
+
+def _tf_noun_hit(content: Sequence[_TfWord], words: Sequence[_TfWord]) -> str | None:
+    """„świece 1 dzień”, „interwał: doba”, „każda świeca to tydzień”, „day candles”,
+    „interwał 240” (minuty)."""
+    for j, w in enumerate(content):
+        nxt = content[j + 1] if j + 1 < len(content) else None
+        # „day candles”, „Day EMA”, „1 miesiąc i średnia”; nie „dzień po przecięciu” (czas)
+        touching = nxt is not None and not any(
+            x.low in _TF_TIME_AFTER for x in _tf_between(words, w, nxt)
+        )
+        if (
+            touching
+            and _TF_DAY_NOUN.fullmatch(w.low)
+            and _tf_kind(nxt.low) in ("candle", "average")
+        ):
+            return w.text
+        if _tf_kind(w.low) != "candle":
+            continue
+        limit = nxt.start if nxt else words[-1].end + 1
+        nums = [x.low for x in words if w.end <= x.start < limit and x.low.isdigit()]
+        if nxt and _TF_DAY_NOUN.fullmatch(nxt.low) and all(n == "1" for n in nums):
+            return nxt.text
+        between = [x for x in words if w.end <= x.start < limit]
+        if nxt and nxt.low in _TF_DAYS and len(between) == 1 and between[0].low.isdigit():
+            return f"{between[0].text} {nxt.text}"  # „świece 2 dni”, „wykres 2 tygodnie”
+        if _TF_INTERVAL_WORD.fullmatch(w.low) and nums and nums[0] not in ("1", "60"):
+            return nums[0]
+    return None
+
+
+def _tf_between(words: Sequence[_TfWord], a: _TfWord, b: _TfWord) -> list[_TfWord]:
+    """Słowa między `a` i `b` (także pomocnicze i liczby)."""
+    return [x for x in words if a.end <= x.start < b.start]
+
+
+def _tf_part_words(part: str) -> list[_TfWord]:
+    return [
+        _TfWord(m.group(0), m.group(0).casefold(), m.start(), m.end())
+        for m in _TF_TOKEN.finditer(part)
+    ]
+
+
+def _tf_candidate(words: Sequence[_TfWord], i: int, part: str, *, cased: bool) -> str | None:
+    """Rodzaj słowa interwału: strong, adj, candle_only, month, unit albo None."""
+    w, prev = words[i], (words[i - 1].low if i else "")
+    after_number = i > 1 and words[i - 2].low.isdigit()
+    if _TF_ADJ_CANDLE.fullmatch(w.low):
+        return "candle_only"
+    adj = (
+        _TF_ADJ.fullmatch(w.low)
+        # „na dniach”, „EMA 4 i 12 w tygodniach”
+        or (
+            _TF_PLURAL.fullmatch(w.low) and (prev == "na" or (prev in ("w", "in") and after_number))
+        )
+        or (prev == "co" and _TF_DAY_NOUN.fullmatch(w.low))  # „co dzień”
+    )
+    code = _tf_code(words, i, part, cased=cased)
+    return code or _tf_unit(words, i, part) or ("adj" if adj else None)
+
+
+def _tf_within(
+    words: Sequence[_TfWord], before: Sequence[_TfWord], after: Sequence[_TfWord]
+) -> bool:
+    """„w ramach X-ego <rzeczownik>”: przymiotnik opisuje rzeczownik, nie ramy (świece);
+    „w ramach dziennych” i „w ramach dziennych świec” to interwał."""
+    if not before or before[0].low != "ramach" or not after:
+        return False
+    k = words.index(before[0])
+    return k > 0 and words[k - 1].low in ("w", "we") and _tf_kind(after[0].low) != "candle"
+
+
+def _tf_after_lengths(
+    part: str, words: Sequence[_TfWord], i: int, *, previous_tail: _TfWord | None
+) -> bool:
+    """Czy kod miesięcy na pozycji `i` stoi za długościami średniej („EMA 9/21 6M”): między
+    najbliższym słowem średniej a kodem są same liczby. `previous_tail`: ostatnie słowo
+    poprzedniej części, gdy sąsiedztwo pochodzi z niej („EMA 9 i 21, 6M”)."""
+    if i > 0 and (
+        words[i - 1].low in _TF_JOINERS or "/" in part[words[i - 1].end : words[i].start]
+    ):
+        return False  # „EMA 4/12M”, „EMA 4 i 12mo”: kod jest jedną z długości, to interwał
+    if previous_tail is not None:
+        return previous_tail.low.isdigit()
+    for k in range(i - 1, -1, -1):
+        if _tf_kind(words[k].low) == "average":
+            between = [x for x in words[k + 1 : i] if x.low not in _TF_FILLER]
+            return bool(between) and all(x.low.isdigit() for x in between)
+    return False
+
+
+def _tf_fragment(part: str, words: Sequence[_TfWord], i: int) -> str:
+    """Słowo interwału, z liczbą przed jednostką („200 sesji”, „4-godzinnych”, „200 W”)."""
+    w = words[i]
+    if _tf_unit(words, i, part) or (i and w.text in ("D", "W") and words[i - 1].low.isdigit()):
+        return part[words[i - 1].start : w.end]
+    return w.text
+
+
+def candle_interval(sentence: str) -> str | None:
+    """Fragment zdania z interwałem świec innym niż 1 h albo None (ADR-0009 (46))."""
+    norm = _TF_GLUE.sub(r"\1-", unicodedata.normalize("NFKC", sentence).translate(_TF_DASHES))
+    parts = [p for p in _TF_CLAUSE.split(norm) if p and p.strip()]
+    previous: list[_TfWord] = []  # słowa treści poprzedniej części, od końca
+    cased = any(c.islower() for c in norm)
+    tail: _TfWord | None = None  # ostatnie słowo poprzedniej części
+    for part in parts:
+        words = _tf_part_words(part)
+        content = _tf_content(words)
+        if hit := _tf_noun_hit(content, words):
+            return hit
+        for i, w in enumerate(words):
+            kind = _tf_candidate(words, i, part, cased=cased)
+            if kind is None:
+                continue
+            if kind == "strong" or (kind == "unit" and [x.low for x in content] == [w.low]):
+                return _tf_fragment(part, words, i)  # „…, 15 min”: sama jednostka w części
+            before = [x for x in reversed(content) if x.end <= w.start]
+            after = [x for x in content if x.start >= w.end]
+            # „…na BTC, dzienne”, „…, dzienne świece”; nie „…, dzienna zmienność”
+            glued = i > 0 and words[i - 1].low.isdigit()  # „EMA 4-, 12-miesięczna”
+            bare = not after or glued or _tf_kind(after[0].low) == "candle"
+            if not before and kind in ("adj", "month") and bare:
+                before = previous
+            if _tf_within(words, before, after):
+                continue  # „w ramach dziennego budżetu”: „w ramach” to „w zakresie”
+            near = _tf_near(before, after)
+            if kind == "month":
+                if after and _TF_TEST.fullmatch(after[0].low):  # „6M test”
+                    continue
+                pulled = tail if before is previous else None
+                if _tf_after_lengths(part, words, i, previous_tail=pulled):
+                    continue  # „BTC EMA 9/21 6M”, „EMA 9 i 21, 6M”: okres testu za długościami
+                ok = _tf_counts(near, average_at=1)
+            else:
+                ok = _tf_counts(near, candle_only=kind == "candle_only")
+            if ok:
+                return _tf_fragment(part, words, i)
+        previous = list(reversed(content))
+        tail = words[-1] if words else None
+    return None
+
+
 def check_draft(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
     """Naruszenia szkicu względem zdania (pusta lista = szkic zgodny ze zdaniem); odmowa
     może dać tylko wątpliwość (`Doubt`), nigdy naruszenie z kategorią."""
@@ -1088,6 +1498,9 @@ def check_draft(draft: StrategyDraft, ctx: DraftContext) -> list[str]:
         out.append(f"okres spoza zdania: {draft.period}")
     if draft.period is None and period.periods:
         out.append(f"zdanie podaje okres: {', '.join(sorted(period.periods))}")
+    interval = candle_interval(ctx.sentence) if draft.strategy == "ema_cross" else None
+    if interval is not None:
+        out.append(f"zdanie podaje interwał świec inny niż 1 h: {interval}")
     named = named_strategies(ctx.sentence)
     if draft.strategy is not None and len(named) == 1 and draft.strategy not in named:
         out.append(f"zdanie opisuje inną strategię: {next(iter(named))}")
