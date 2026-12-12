@@ -212,7 +212,7 @@ właściciela 09.12.2026”.
 | Front  | 10, 11, 46                | kolory tła poza tokenami; tła gór na każdej zakładce wbrew zasadzie 2                                                      | `spojnosc.md`: zasada tła zakładek (P13, decyzja właściciela z #299) i lista kolorów spoza tokenów              |
 | Front  | 13, 14                    | specyfikacja GUI „baneru nie da się zamknąć”; baner wraca po przywróceniu sesji                                            | `komponenty.md`, `architektura-informacji.md` zgodne z P9; ograniczenie przeglądarek zapisane w ADR-0010        |
 | Front  | 17                        | strona główna: „konto tylko przez Google”                                                                                  | już naprawione na `main` (`app/page.tsx`)                                                                       |
-| Front  | 19                        | zrzuty w opisach PR #299–#303                                                                                              | zrzuty staging 1440×900 i 390×844: `docs/praca/gui/staging-2026-12-12/`                                         |
+| Front  | 19                        | zrzuty w opisach PR #299–#303                                                                                              | zrzuty staging 1440×900 i 390×844: `docs/praca/gui/staging-2026-12-12-audyt/`                                   |
 | Front  | 22, 23, 25                | dowody G12p, G12p2, G12p3 sprzed zmian; wdrożenie `e8f0f23` czerwone (Docker Hub 500)                                      | dowody odświeżone (8.3); `deploy-staging` zielony na `0f98e64`                                                  |
 | Front  | 26–29, 34, 35, 37, 40, 41 | nieaktualne `stan-pracy.md`, ADR-0008/0010 „Zmiany”, `fundamenty.md` 0.3, `praca/README.md`, `metody.md`                   | poprawione w PR dokumentacji (8.2)                                                                              |
 
@@ -289,11 +289,11 @@ nie ma dowodu, że po poprawkach kryterium przejdzie, bo nie było płatnego prz
 Bez kroków właściciela: PR-y Dependabota według reguły 14 dni (#216 od 12.12, #218, #222,
 #223 od 18.12) scala asystent. Alert `glob` zostaje przyjętym ryzykiem (sekcja 4).
 
-### 8.7 Scenariusz pokazu (5 minut), sprawdzony 12.12.2026 ok. 07:50 CET
+### 8.7 Scenariusz pokazu (5 minut), sprawdzony 12.12.2026 ok. 06:30 CET
 
 `https://app.goatcash.app` po wdrożeniu `0f98e64`, Playwright (Chromium 1440×900): kroki
 1–5 przeszły, 0 błędów strony i konsoli; zrzuty 7 stron na komputerze i telefonie
-w `docs/praca/gui/staging-2026-12-12/`. Kroki 6–7 wymagają logowania, więc pokazuje je
+w `docs/praca/gui/staging-2026-12-12-audyt/`. Kroki 6–7 wymagają logowania, więc pokazuje je
 właściciel na swoim koncie.
 
 1. **0:00–0:40, strona główna (`/`).** Scena z granią, „Rynek teraz”, baner „To nie jest

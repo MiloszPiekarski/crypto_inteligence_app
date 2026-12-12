@@ -100,7 +100,7 @@ i dwa zestawy testów.
   - audyt 12.12.2026 (decyzja asystenta, zgoda ogólna właściciela 09.12.2026): zapasowe
     gradienty pod obrazami tła i kolory szczytów mapy przejścia są częścią silnika sceny,
     nie tokenami (`spojnosc.md`, zasada 4); zrzuty drugiej fali w
-    `docs/praca/gui/staging-2026-12-12/`, bo opis PR otwierany przez API nie przyjmuje
+    `docs/praca/gui/staging-2026-12-12-audyt/`, bo opis PR otwierany przez API nie przyjmuje
     obrazów (lista kontrolna w `spojnosc.md`).
 - **12.12.2026 (inna rozmowa, E12d; zapis z audytu końcowego):** PR #307 (przejście:
   cząstki rozwiane wiatrem składają się w znak zakładki) i PR #308 (koza z cząstek na
