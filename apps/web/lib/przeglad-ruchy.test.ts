@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { paryKarty, ruchyRynku, type Wiersz } from "@/lib/przeglad";
+import {
+  paryKarty,
+  RYNKI,
+  ruchyRynku,
+  rynkiStrony,
+  type Wiersz,
+  zakladkaRynkow,
+} from "@/lib/przeglad";
 import type { RiskLevel } from "@/lib/typy";
 
 function para(
@@ -72,5 +79,41 @@ describe("pary karty „Rynek teraz”", () => {
     expect(symbole(paryKarty(w, 5))).toEqual(["BTC", "ETH", "XRP", "AAVE", "ADA"]);
     expect(symbole(paryKarty(w, 2))).toEqual(["BTC", "ETH"]);
     expect(paryKarty([], 5)).toEqual([]);
+  });
+});
+
+describe("tabela „Rynki teraz” (fala 4)", () => {
+  const W = [
+    para("ADA", 0.01, "niskie"),
+    para("BTC", -0.031, "podwyższone"),
+    para("ETH", 0.052, "wysokie"),
+    para("XRP", -0.08, "wysokie"),
+    para("TRX", 0.3, "wysokie", true),
+  ];
+
+  it("zakładka z adresu: znana wprost, nieznana, pusta albo podana kilka razy to popularne", () => {
+    for (const r of RYNKI) expect(zakladkaRynkow(r.id)).toBe(r.id);
+    expect(zakladkaRynkow(undefined)).toBe("popularne");
+    expect(zakladkaRynkow("")).toBe("popularne");
+    expect(zakladkaRynkow("RYZYKO")).toBe("popularne");
+    expect(zakladkaRynkow(["rosna", "spadaja"])).toBe("popularne");
+  });
+
+  it("każda zakładka to dokładnie odpowiadająca jej lista (popularne jak karta, reszta jak ruchy)", () => {
+    expect(symbole(rynkiStrony(W, "popularne", 10))).toEqual(symbole(paryKarty(W, 10)));
+    expect(symbole(rynkiStrony(W, "popularne", 10)).slice(0, 3)).toEqual(["BTC", "ETH", "XRP"]);
+    expect(symbole(rynkiStrony(W, "rosna", 10))).toEqual(["ETH", "ADA"]);
+    expect(symbole(rynkiStrony(W, "spadaja", 10))).toEqual(["XRP", "BTC"]);
+    expect(symbole(rynkiStrony(W, "ryzyko", 10))).toEqual(["ETH", "XRP", "BTC"]);
+    expect(rynkiStrony(W, "rosna", 1)).toHaveLength(1);
+  });
+
+  it("identyfikatory zakładek są różne, każda ma nazwę, opis i zdanie dla pustej listy", () => {
+    expect(new Set(RYNKI.map((r) => r.id)).size).toBe(RYNKI.length);
+    for (const r of RYNKI) {
+      expect(r.nazwa.length).toBeGreaterThan(0);
+      expect(r.opis.length).toBeGreaterThan(0);
+      expect(r.pusto.endsWith(".")).toBe(true);
+    }
   });
 });

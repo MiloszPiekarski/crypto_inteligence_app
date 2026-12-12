@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import {
+  BTC,
   expect,
   gotowyWidok,
   otworzLaboratorium,
@@ -148,63 +149,102 @@ test("telefon 390 px: tytuł /rynek tuż pod granią, bez pustego pasa", async (
   expect(gora - dolGrani, "pusty pas między granią a tytułem").toBeLessThanOrEqual(60);
 });
 
-// fala 3 (11.12.2026): strona główna ma własny kadr (wstęga nici, bez etykiet giełd); dolna
-// krawędź wstęgi liczona niezależnie od sceny: najniższy wiersz obrazu tła z jasnym pikselem
-// (jasność > 40/255), przeniesiony na ekran jak w CSS (cover, background-position, skala warstwy)
-test("telefon 390 px: tytuł strony głównej tuż pod wstęgą, bez pustego pasa", async ({ page }) => {
-  await scenariusz("dane");
-  await page.goto("/?intro=0");
-  await gotowyWidok(page);
-  const tytul = page.locator(".kino-tytul--scena");
-  await expect(tytul).toHaveCSS("padding-top", /px$/);
-  const { gora, dolWstegi } = await page.evaluate(async () => {
-    window.scrollTo(0, 0);
-    const warstwa = document.querySelector<HTMLElement>(".kino-tlo--start");
-    if (!warstwa) throw new Error("brak warstwy strony głównej");
-    const st = getComputedStyle(warstwa);
-    const adres = /url\(["']?([^"')]+)["']?\)/.exec(st.backgroundImage)?.[1];
-    if (!adres) throw new Error("brak obrazu tła");
-    const img = new Image();
-    img.src = adres;
-    await img.decode();
-    const c = document.createElement("canvas");
-    c.width = img.naturalWidth;
-    c.height = img.naturalHeight;
-    const ctx = c.getContext("2d");
-    if (!ctx) throw new Error("brak płótna 2D");
-    ctx.drawImage(img, 0, 0);
-    const d = ctx.getImageData(0, 0, c.width, c.height).data;
-    let dol = 0;
-    for (let y = c.height - 1; y >= 0 && dol === 0; y--) {
-      let jasne = 0;
-      for (let x = 0; x < c.width; x++) {
-        const o = (y * c.width + x) * 4;
-        const l = 0.299 * (d[o] ?? 0) + 0.587 * (d[o + 1] ?? 0) + 0.114 * (d[o + 2] ?? 0);
-        if (l > 40) jasne++;
-      }
-      if (jasne > 2) dol = y + 1;
-    }
-    // cover: skala obrazu w warstwie; pozycja pionowa w px (center top <x>)
-    const w = warstwa.offsetWidth;
-    const h = warstwa.offsetHeight;
-    const s = Math.max(w / c.width, h / c.height);
-    const pozY = Number.parseFloat(st.backgroundPositionY);
-    const r = warstwa.getBoundingClientRect();
-    const k = r.height / h;
-    const t = document.querySelector<HTMLElement>(".kino-tytul--scena");
-    const pt = t ? Number.parseFloat(getComputedStyle(t).paddingTop) : Number.NaN;
-    const rt = t?.getBoundingClientRect();
-    return {
-      gora: rt ? rt.top + pt : Number.NaN,
-      dolWstegi: r.top + (pozY + dol * s) * k,
-    };
-  });
-  expect(dolWstegi, "wstęga w górnej części ekranu").toBeGreaterThan(100);
-  expect(dolWstegi).toBeLessThan(600);
-  // tytuł nie wchodzi na wstęgę (tolerancja 4 px na zaokrąglenia kadru)
-  expect(gora, `tytuł ${gora} nad dołem wstęgi ${dolWstegi}`).toBeGreaterThanOrEqual(dolWstegi - 4);
-  expect(gora - dolWstegi, "pusty pas między wstęgą a tytułem").toBeLessThanOrEqual(60);
-});
+// fala 4 (12.12.2026, prośba właściciela: tła nie „ucięte górą”, „odpowiednie odstępy od góry
+// do miejsca, w którym zaczynamy przedstawiać treść”): pas tła każdej zakładki leży pod
+// nagłówkiem, a tytuł pod jaśniejszą częścią pasa. Liczone niezależnie od sceny, z samego obrazu
+// tła: górny wiersz motywu (ponad 2% pikseli o jasności > 40/255) i koniec jasnego pasma (ostatni
+// wiersz o średniej jasności ≥ połowy najjaśniejszego), przeniesione na ekran z obliczonego stylu
+// warstwy (background-size w px, background-position-y, skala warstwy).
+const PASY_TLA = [
+  ["start", "/?intro=0"],
+  ["laboratorium", "/laboratorium"],
+  ["stacja", "/metody"],
+  ["rozmowa", "/zapytaj"],
+  ["konto", "/konto"],
+] as const;
+for (const [kadr, okno] of [
+  ["telefon 390 px", { width: 390, height: 844 }],
+  ["komputer 1440 px", { width: 1440, height: 900 }],
+] as const) {
+  for (const [miejsce, adres] of PASY_TLA) {
+    test(`${kadr}: pas tła „${miejsce}” pod nagłówkiem, tytuł tuż pod nim`, async ({ page }) => {
+      await page.setViewportSize(okno);
+      await scenariusz("dane");
+      await page.goto(adres);
+      await gotowyWidok(page);
+      const tytul = page.locator(".kino-tresc .kino-tytul").first();
+      await expect(tytul).toBeVisible();
+      await expect.poll(() => tytul.evaluate((t) => getComputedStyle(t).paddingTop)).toMatch(/px$/);
+      const m = await page.evaluate(async (nazwa) => {
+        window.scrollTo(0, 0);
+        const warstwa = document.querySelector<HTMLElement>(`.kino-tlo--${nazwa}`);
+        if (!warstwa) throw new Error(`brak warstwy ${nazwa}`);
+        const st = getComputedStyle(warstwa);
+        const adresObrazu = /url\(["']?([^"')]+)["']?\)/.exec(st.backgroundImage)?.[1];
+        if (!adresObrazu) throw new Error("brak obrazu tła");
+        const img = new Image();
+        img.src = adresObrazu;
+        await img.decode();
+        const c = document.createElement("canvas");
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        const ctx = c.getContext("2d");
+        if (!ctx) throw new Error("brak płótna 2D");
+        ctx.drawImage(img, 0, 0);
+        const d = ctx.getImageData(0, 0, c.width, c.height).data;
+        const srednia: number[] = [];
+        let gornyWiersz = -1;
+        for (let y = 0; y < c.height; y++) {
+          let suma = 0;
+          let jasne = 0;
+          for (let x = 0; x < c.width; x++) {
+            const o = (y * c.width + x) * 4;
+            const l = 0.299 * (d[o] ?? 0) + 0.587 * (d[o + 1] ?? 0) + 0.114 * (d[o + 2] ?? 0);
+            suma += l;
+            if (l > 40) jasne++;
+          }
+          srednia.push(suma / c.width);
+          if (gornyWiersz < 0 && jasne > c.width * 0.02) gornyWiersz = y;
+        }
+        const szczyt = Math.max(...srednia);
+        let koniecPasma = 0;
+        srednia.forEach((v, y) => {
+          if (v >= szczyt / 2) koniecPasma = y + 1;
+        });
+        // obraz w warstwie: szerokość z background-size (px), wiersz 0 na background-position-y;
+        // warstwa przeskalowana wokół środka ekranu (getBoundingClientRect uwzględnia skalę)
+        const szer = Number.parseFloat(st.backgroundSize);
+        const s = szer / c.width;
+        const pozY = Number.parseFloat(st.backgroundPositionY);
+        const r = warstwa.getBoundingClientRect();
+        const k = r.height / warstwa.offsetHeight;
+        const naEkran = (wiersz: number) => r.top + (pozY + wiersz * s) * k;
+        const naglowek = document.querySelector<HTMLElement>(".kino-naglowek");
+        const t = document.querySelector<HTMLElement>(".kino-tresc .kino-tytul");
+        const pt = t ? Number.parseFloat(getComputedStyle(t).paddingTop) : Number.NaN;
+        return {
+          rozmiar: st.backgroundSize,
+          naglowekDol: naglowek?.getBoundingClientRect().bottom ?? Number.NaN,
+          gornyMotyw: naEkran(gornyWiersz),
+          koniecPasma: naEkran(koniecPasma),
+          tytul: t ? t.getBoundingClientRect().top + pt : Number.NaN,
+        };
+      }, miejsce);
+      expect(m.rozmiar, "scena ustawia szerokość pasa w px").toMatch(/^\d+(\.\d+)?px/);
+      // motyw nie chowa się pod nagłówkiem („ucięte górą”) i nie odjeżdża daleko w dół
+      expect(
+        m.gornyMotyw,
+        `motyw ${m.gornyMotyw} pod nagłówkiem ${m.naglowekDol}`,
+      ).toBeGreaterThanOrEqual(m.naglowekDol - 2);
+      expect(m.gornyMotyw - m.naglowekDol, "pusty pas nad motywem").toBeLessThanOrEqual(200);
+      // tytuł pod jasnym pasmem (tolerancja 4 px), bez pustego pasa między nimi
+      expect(m.tytul, `tytuł ${m.tytul} na jasnym paśmie ${m.koniecPasma}`).toBeGreaterThanOrEqual(
+        m.koniecPasma - 4,
+      );
+      expect(m.tytul - m.koniecPasma, "pusty pas między pasmem a tytułem").toBeLessThanOrEqual(80);
+    });
+  }
+}
 
 // układ nad tytułem zmienia się po wyliczeniu odstępu, bez zmiany okna (nagłówek po
 // hydratacji, zegar z datą łamiący się w dwie linie): scena przelicza odstęp sama; bez tego
@@ -258,3 +298,43 @@ async function polozenieTytulu(
     };
   });
 }
+
+// Fala 4 (uwaga właściciela 12.12.2026, zrzut z telefonu: wykres „Możliwe ceny za 24 h”
+// „chujowo się rozkłada”, podpisy po prawej ściskały wykres, a „teraz” wchodziło na linię):
+// podpisy granic to jedna linia z ceną, w kadrze, bez nakładania; wachlarz zajmuje większą
+// część szerokości.
+test("telefon 390 px: wykres „Możliwe ceny za 24 h” bez ściśniętych i nachodzących podpisów", async ({
+  page,
+}) => {
+  await scenariusz("dane");
+  await page.goto(`/aktywa/${BTC}`);
+  await gotowyWidok(page);
+  const svg = page.locator("[data-kino-stozek] svg");
+  await svg.scrollIntoViewIfNeeded();
+  const m = await svg.evaluate((s) => {
+    const r = s.getBoundingClientRect();
+    const pudla = [...s.querySelectorAll("text")].map((t) => {
+      const b = t.getBoundingClientRect();
+      return { tekst: t.textContent ?? "", l: b.left, p: b.right, g: b.top, d: b.bottom };
+    });
+    const horyzont = s.querySelector(".kino-stozek__horyzont")?.getBoundingClientRect();
+    return { l: r.left, p: r.right, szer: r.width, pudla, horyzont: horyzont?.left ?? 0 };
+  });
+  for (const b of m.pudla) {
+    expect(b.l, `„${b.tekst}” w kadrze z lewej`).toBeGreaterThanOrEqual(m.l - 1);
+    expect(b.p, `„${b.tekst}” w kadrze z prawej`).toBeLessThanOrEqual(m.p + 1);
+  }
+  for (let i = 0; i < m.pudla.length; i++)
+    for (let j = i + 1; j < m.pudla.length; j++) {
+      const a = m.pudla[i];
+      const b = m.pudla[j];
+      if (!a || !b) continue;
+      const nachodza = a.l < b.p && b.l < a.p && a.g < b.d && b.g < a.d;
+      expect(nachodza, `„${a.tekst}” nachodzi na „${b.tekst}”`).toBe(false);
+    }
+  // bez podpisu „teraz” nad punktem; podpisy granic to same ceny (nazwy w liście pod wykresem)
+  expect(m.pudla.map((b) => b.tekst).join(" ")).not.toContain("teraz");
+  expect((m.horyzont - m.l) / m.szer, "horyzont 24 h dalej w prawo niż dawne 0,6").toBeGreaterThan(
+    0.66,
+  );
+});

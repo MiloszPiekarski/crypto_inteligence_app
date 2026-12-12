@@ -355,6 +355,14 @@ ogólna właściciela 04.12.2026; do zmiany przez właściciela):
   oczy żarzą się na czerwono. Ruch: lekki obrót w obie strony, oddech i co kilka sekund
   pochylenie łba (czas sceny: przy „ogranicz ruch” stoi). Tylko w kadrze Przeglądu rynku
   (strona główna ma od fali 3 własny kadr bez kozy). Bez płatnych generatorów obrazów.
+  **Od fali 4 (12.12.2026, prośba właściciela: „wyjeb tę kozę, bo jest okropna … nie za duża
+  koza, ale nie 3D, tylko tak od przodu narysowana z cząstek, coś jak logo … agresywna, ale
+  bez jakichś czerwonych oczu”):** bryła 3D zastąpiona znakiem en face z linii
+  (`lib/kino/kozaZnak.ts`: szerokie złote rogi z pierścieniami, uszy rozłożone na boki, brwi
+  ścięte w „V” ku środkowi, oczy-szparki w jasnym złocie, grzbiet nosa, spiczasta broda),
+  próbkowanym w ok. 1700 punktów co stałą długość łuku, dokładnie symetrycznym. Unosi się
+  lekko nad szczytem (płótno `.kino-koza` nad punktem szczytu), oddycha i migocze czasem
+  sceny (przy „ogranicz ruch” stoi).
 - **Ruch gór (decyzja asystenta, zgoda ogólna właściciela 10.12.2026):** grań faluje
   o 3 px z okresem kilku sekund (zdjęcie grani przez WebGL2 z przesunięciem pionowym, maska
   na górną część kadru; `lib/kino/fala.ts`), tylko na ekranach od 700 px; tło i cząstki tła

@@ -33,15 +33,23 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
    Od trzeciej fali 11.12.2026 (decyzja P13 w roadmapie E12d, prośba właściciela) każda
    zakładka bez danych ma własne tło bez gór (strona główna: wstęga nici, Laboratorium:
    nurty, Trafność modeli: konstelacja, Zapytaj rynek: fala głosu, Konto: gwiazdy nad
-   horyzontem); to dekoracja bez danych i bez kształtów z cząstek, więc nie łamie zasady
+   horyzontem; od fali 4, 12.12.2026, ostre powierzchnie z linii w perspektywie, P16); to
+   dekoracja bez danych i bez kształtów z cząstek, więc nie łamie zasady
    „kształt z cząstek tylko z danymi z API”.
-   Jedna koza na szczycie grani Przeglądu rynku: od fali 3 (11.12.2026) bryła kozy z cząstek
-   (`lib/kino/koza3d.ts`, obwódka światła, złote rogi, żarzące się oczy, łeb do szarży),
-   rysowana przez scenę na płótnie `.kino-koza`; nigdzie indziej kóz ani maskotek (decyzja
+   Jedna koza nad szczytem grani Przeglądu rynku: od fali 4 (12.12.2026) znak kozy en face
+   z cząstek (`lib/kino/kozaZnak.ts`: złote rogi z pierścieniami, brwi ścięte w „V”, oczy-
+   szparki w jasnym złocie, bez czerwieni, spiczasta broda), lekko nad szczytem, rysowany
+   przez scenę na płótnie `.kino-koza`; nigdzie indziej kóz ani maskotek (decyzja
    właściciela 10.12.2026, zastępuje „bez kóz” z 07.12.2026; logo zostaje w intro
    i w nagłówku).
    Strona główna (`/`, miejsce `start`) ma od fali 3 własny kadr (`kino/start.webp`, inny
    niż Przegląd rynku, decyzja P13); dawne odnośniki `/?szukaj=…` i `/kino` prowadzą do `/rynek`.
+   Od fali 4 (12.12.2026) układ dużych giełd: hasło na środku, rząd trzech faktów, duże
+   zaokrąglone panele zakładek (`kino-start__produkt`, obraz to motyw tła zakładki albo ceny
+   z API), tabela „Rynki teraz” z zakładkami w adresie (`?rynki=…`, jak przełącznik źródła
+   w Trafności modeli), bez nowych barw i animacji. Tła zakładek z pasem (`PASY` w
+   `Scena.tsx`) leżą tuż pod nagłówkiem, tytuł zakładki pod pasem (scena ustawia
+   `--pas-odstep`); nowa zakładka z własnym tłem dostaje wpis w `PASY`.
 3. **Panele i karty.** Jeden temat = jeden panel z nagłówkiem `h2` (scena daje mu krój
    szeryfowy). Karta będąca całą treścią panelu nie ma ramki; karty wewnątrz panelu (lista
    dowodów, odpowiedzi, kafle) dostają ramkę karty wewnętrznej automatycznie. Długi tekst:

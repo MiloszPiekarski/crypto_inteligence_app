@@ -1160,3 +1160,21 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   bez force-push), sprawdzamy, że cudza zmiana jest w środku, i dopiero na tym drzewie
   uruchamiamy pełny zestaw. Stan „dirty” tuż po wypchnięciu bywa nieaktualny: przed
   rozwiązywaniem konfliktu sprawdzamy `mergeable` ponownie.
+- 12.12.2026, czwarta fala interfejsu: tła zakładek wyglądały na rozmazane, choć „pasowały”
+  do budżetu, bo obraz 1600 px z mocną poświatą (rozmycie 7 i 24 px) i przygaszeniem był
+  powiększany do pełnego ekranu, a w kadrze telefonu motyw chował się pod wysokim nagłówkiem
+  → obraz tła sprawdzamy w pełnej rozdzielczości na 1440 i 390 px (wycinek 1:1, nie
+  miniatura), poświatę dajemy lekką, a położenie motywu liczymy od dolnej krawędzi nagłówka
+  (test z pikseli obrazu: motyw pod nagłówkiem, tytuł pod jasnym pasmem), nie od góry okna.
+- 12.12.2026, czwarta fala: przy wolnej odpowiedzi szkielet `loading.tsx` wchodził na znak
+  zakładki w czasie czekania, a znak „wracał” przy przylocie; dotychczasowy test sprawdzał
+  tylko, że szkielet jest „widoczny” (`toBeVisible` przechodzi też przy `opacity: 0`) → przy
+  efektach przejść sprawdzamy klatka po klatce (`requestAnimationFrame`) to, co widać
+  (krycie, `display`), w etapach, w których coś ma być ukryte, i potwierdzamy, że bez
+  poprawki test pada.
+- 12.12.2026, czwarta fala: kontrola języka przeszła lokalnie, a bramka G12p3 w CI padła na
+  nowych tekstach strony głównej („Sprawdź…”, „Odkryj rynki”, „Otwórz…”), bo lokalny
+  `web_text_check.py` czytał stary `e2e/.out/teksty/kino-start.txt`: test strony głównej padł
+  wcześniej, zanim zapisał nowy tekst → przed kontrolą języka usuwamy `e2e/.out/teksty`
+  i uruchamiamy testy, które je zapisują, do zielonego; nagłówki, etykiety i opisy piszemy
+  opisowo (tryb rozkazujący tylko w przyciskach i odnośnikach, „otwórz” nigdy).

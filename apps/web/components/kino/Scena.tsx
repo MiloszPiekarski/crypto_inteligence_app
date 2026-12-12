@@ -38,10 +38,11 @@
  * kolba, waga, dymek, kłódka, kryształ, wachlarz prognozy); znak trwa, aż strona przyjdzie
  * (najmniej 0,35 s), potem wiatr rozwiewa go w nowy widok, a nowe tło składa się z pyłu
  * (ok. 2,5 s). Tylko z WebGL i bez ograniczenia ruchu; inaczej jak wyżej.
- * Koza na szczycie (fala 3, „agresywna, z cząstek”): zamiast obrazu logo bryła kozy
- * (`lib/kino/koza3d.ts`) próbkowana w punkty i rysowana na własnym płótnie z obwódką
- * światła, złotymi rogami i żarzącymi się oczami; lekki obrót, oddech i co kilka sekund
- * pochylenie łba do szarży (czas sceny: stoi przy ograniczonym ruchu).
+ * Znak kozy nad szczytem (fala 4, prośba właściciela 12.12.2026: „od przodu narysowana
+ * z cząstek, coś jak logo … agresywna, ale bez czerwonych oczu”; zastępuje bryłę 3D z fali 3):
+ * głowa en face z linii (`lib/kino/kozaZnak.ts`) próbkowanych w punkty, na własnym płótnie,
+ * lekko nad szczytem grani; unosi się, oddycha i migocze czasem sceny (stoi przy
+ * ograniczonym ruchu).
  */
 import Image from "next/image";
 import Link from "next/link";
@@ -59,7 +60,13 @@ import { Kontekst, type KontekstSceny, type Rejestracja } from "@/components/kin
 import { Wyszukiwarka } from "@/components/kino/Wyszukiwarka";
 import { PrzelacznikAnimacji } from "@/components/PrzelacznikAnimacji";
 import { type Fala, utworzFale } from "@/lib/kino/fala";
-import { type ProbkiKozy, probkujKoze, rysujKoze, rzutujKoze } from "@/lib/kino/koza3d";
+import {
+  type ProbkiZnaku,
+  probkujZnak,
+  RAMKA_ZNAKU,
+  rysujZnak,
+  rzutujZnak,
+} from "@/lib/kino/kozaZnak";
 import { probkujLogo } from "@/lib/kino/logo";
 import { przedmiot } from "@/lib/kino/przedmioty";
 import { type Silnik, utworzSilnik } from "@/lib/kino/silnik";
@@ -72,6 +79,8 @@ import {
   type ProbkiTla,
   pozycja,
   probkujTlo,
+  szerokoscTla,
+  ulozPas,
 } from "@/lib/kino/tlo";
 import { KOLEJNOSC_MIEJSC, type Miejsce, miejsceSciezki, trasaKina } from "@/lib/kino/trasy";
 import {
@@ -121,21 +130,26 @@ const PLYTY_PANORAMY = {
     przesuniecie: 0.2,
   },
 } as const;
+/** Kadr tła Przeglądu rynku (grań). */
+const plytaMiejsca = (_m: Miejsce, kadr: "poziom" | "pion") => PLYTY_PANORAMY[kadr];
 /**
- * Kadry strony głównej (druga fala, prośba właściciela 11.12.2026: „na stronie głównej nie może
- * być to samo co na Przeglądzie rynku”): wstęga nici z `scripts/tla.mjs` (`start`), bez szczytu
- * i bez kozy. `okx` i `bybit`: dolny brzeg wstęgi (odczytany z obrazu), od którego liczy się
- * odstęp tytułu na telefonie. Zsunięcie jak Panorama (kino.css 21,6vh).
+ * Pasy tła zakładek z `scripts/tla.mjs` (fala 4, prośby właściciela 12.12.2026: tła ostre jak
+ * grań Przeglądu rynku i „odpowiednie odstępy od góry … tak aby ta grafika w tle ładnie się
+ * prezentowała”): obraz 2200 × 825 leży tuż pod nagłówkiem (wiersz `gora` obrazu na dolnej
+ * krawędzi nagłówka), tytuł zakładki zaczyna się na wierszu `dol`. Telefon w pionie: pas
+ * `powiekszenie` razy szerszy od ekranu (środek pasa, motyw większy). `lib/kino/tlo.ts`: ulozPas.
  */
-const PLYTY_STARTU = {
-  poziom: { proporcja: 1600 / 905, okx: [0, 0.417], bybit: [1, 0.417], przesuniecie: 0.2 },
-  pion: { proporcja: 720 / 1273, okx: [0, 0.376], bybit: [1, 0.376], przesuniecie: 0.2 },
-} as const;
-/** Kadr tła strony głównej albo Przeglądu rynku (dla innych miejsc: Panorama). */
-const plytaMiejsca = (m: Miejsce, kadr: "poziom" | "pion") =>
-  m === "start" ? PLYTY_STARTU[kadr] : PLYTY_PANORAMY[kadr];
+const PASY: Partial<Record<Miejsce, { gora: number; dol: number }>> = {
+  start: { gora: 0.2, dol: 0.56 },
+  laboratorium: { gora: 0.2, dol: 0.6 },
+  stacja: { gora: 0.2, dol: 0.6 },
+  rozmowa: { gora: 0.24, dol: 0.64 },
+  konto: { gora: 0.3, dol: 0.68 },
+};
+const PROPORCJA_PASA = 2200 / 825;
+const POWIEKSZENIE_PASA_PION = 2.3;
 /** Miejsca z górnym kadrem (paralaksa, przygaszanie przy zjeździe w dół strony). */
-const naKadrzeGrani = (m: Miejsce) => m === "panorama" || m === "start";
+const naKadrzeGrani = (m: Miejsce) => m === "panorama";
 /** Dół etykiet OKX i Bybit pod punktem grzbietu (kino.css: `top: … + 18px`, wysokość ok. 30 px). */
 const ETYKIETA_GRANI_DOL = 18 + 30;
 /** Ten sam warunek co w kino.css: telefon w pionie dostaje pionowe kadry. */
@@ -149,11 +163,13 @@ const KADRY_FALI = {
   poziom: { adres: "/kino/panorama.webp", przesuniecie: 0.216 },
   pion: { adres: "/kino/panorama-pion.webp", przesuniecie: 0.216 },
 } as const;
-/** Koza z cząstek na szczycie (`lib/kino/koza3d.ts`): płótno `--koza` × proporcje, kopyta
- * w tym punkcie płótna (ułamki szerokości i wysokości) stoją na szczycie grani. */
-const KOZA_PLOTNO = { szer: 2.1, wys: 1.35, kopytaX: 0.42, kopytaY: 0.9 } as const;
-/** Liczba punktów powierzchni kozy (próbkowane raz, w wolnej chwili po starcie). */
-const KOZA_PUNKTY = 2600;
+/** Znak kozy (`lib/kino/kozaZnak.ts`) na płótnie `.kino-koza` (kino.css: `--koza` × 1,25 na
+ * `--koza` × 1,5, dół płótna nieco nad szczytem grani): skala jednostek znaku na płótno. */
+const skalaZnaku = (w: number, h: number) =>
+  Math.min(
+    (w * 0.96) / (RAMKA_ZNAKU.xMaks - RAMKA_ZNAKU.xMin),
+    (h * 0.96) / (RAMKA_ZNAKU.yMaks - RAMKA_ZNAKU.yMin),
+  );
 /** Paralaksa tła: ułamek przewinięcia i górna granica (ułamek wysokości ekranu; pod kadrem
  * jest tyle zapasu obrazu). */
 const PARALAKSA = 0.15;
@@ -380,9 +396,9 @@ export function Scena({
           Math.round(n * 0.12),
           los,
         );
-        // koza z cząstek na szczycie (fala 3): własne płótno `.kino-koza` (kino.css) o wysokości
-        // ok. `--koza`, kopyta na szczycie grani; rysuje ją klatka sceny (`rysujKozeNaSzczycie`)
-        const rozmiarKozy = Math.min(110, Math.max(56, Math.min(szer, wys) * 0.075));
+        // znak kozy nad szczytem (fala 4): własne płótno `.kino-koza` (kino.css) o wysokości
+        // `--koza` × 1,5, lekko nad szczytem grani; rysuje go klatka sceny (`rysujKozeNaSzczycie`)
+        const rozmiarKozy = Math.min(84, Math.max(46, Math.min(szer, wys) * 0.06));
         const e = etykiety.current;
         if (e) {
           e.style.setProperty("--koza", `${rozmiarKozy}px`);
@@ -498,6 +514,7 @@ export function Scena({
             pr.wys,
             pozycja(st.backgroundPositionX),
             pozycja(st.backgroundPositionY),
+            szerokoscTla(st.backgroundSize),
           ),
           ekran: { x: lewo, y: gora, skala },
           jasnosc: jasnoscFiltra(st.filter),
@@ -652,10 +669,9 @@ export function Scena({
       }
     };
 
-    // koza z cząstek (fala 3, `lib/kino/koza3d.ts`): lekki obrót w obie strony, oddech,
-    // co kilka sekund gwałtowne pochylenie głowy do szarży, oczy pulsują; czas sceny (stoi
-    // przy ograniczonym ruchu). Rysowana tylko, gdy widać kadr Przeglądu rynku.
-    let probkiKozy: ProbkiKozy | null = null;
+    // znak kozy (fala 4, `lib/kino/kozaZnak.ts`): unoszenie, oddech i migotanie czasem sceny
+    // (stoi przy ograniczonym ruchu). Rysowany tylko, gdy widać kadr Przeglądu rynku.
+    let probkiKozy: ProbkiZnaku | null = null;
     let kozaNarysowana = -1;
     const rysujKozeNaSzczycie = (czas: number, krycie: number) => {
       const c = plotnoKozy.current;
@@ -677,21 +693,15 @@ export function Scena({
       }
       const ctx = c.getContext("2d");
       if (!ctx) return;
-      const szarza = Math.max(0, Math.sin(czas * 0.8)) ** 6;
-      const iskry = rzutujKoze(
-        probkiKozy,
-        0.62 + 0.09 * Math.sin(czas * 0.5),
-        0.012 * Math.sin(czas * 2.3),
-        0.03 + 0.09 * szarza,
-        (h * KOZA_PLOTNO.kopytaY) / 1.95,
-        [w * KOZA_PLOTNO.kopytaX, h * KOZA_PLOTNO.kopytaY],
-      );
+      const sk = skalaZnaku(w, h);
+      const srodekY = h / 2 + ((RAMKA_ZNAKU.yMaks + RAMKA_ZNAKU.yMin) / 2) * sk;
+      const iskry = rzutujZnak(probkiKozy, czas, sk, [w / 2, srodekY]);
       ctx.clearRect(0, 0, c.width, c.height);
-      rysujKoze(ctx, iskry, dprKozy, krycie, 0.7 + 0.3 * Math.sin(czas * 3.1) ** 2);
+      rysujZnak(ctx, iskry, dprKozy, krycie);
       kozaNarysowana = 1;
     };
     const kozaCzeka = window.setTimeout(() => {
-      probkiKozy = probkujKoze(KOZA_PUNKTY);
+      probkiKozy = probkujZnak();
     }, 900);
 
     const klatka = (t: number) => {
@@ -865,11 +875,19 @@ export function Scena({
 
       if (czekanie.current) czekanie.current.style.opacity = String(krycieCzekania);
       // szkielet ładowania nowej zakładki (`loading.tsx`) nie zasłania rozwiania: w odlocie
-      // niewidoczny, w czekaniu pojawia się razem z napisem „Wczytywanie” (strona się spóźnia)
+      // niewidoczny; w czekaniu ze znakiem zakładki też (fala 4, prośba właściciela 12.12.2026:
+      // „cokolwiek ma się pokazać dopiero po szali”; wcześniej przy wolnej Trafności modeli tytuł
+      // i pusta tabela szkieletu wchodziły na wagę, a potem waga wracała przy przylocie), wtedy
+      // znak z napisem „Wczytywanie zakładki…” mówi, że strona jest w drodze; bez znaku (bez
+      // WebGL, ograniczony ruch) szkielet pojawia się z napisem, gdy strona się spóźnia
       const szkielet = widok.current?.querySelector<HTMLElement>(":scope > .kino-ladowanie");
       if (szkielet)
         szkielet.style.opacity =
-          etap.rodzaj === "odlot" ? "0" : etap.rodzaj === "czekanie" ? String(krycieCzekania) : "";
+          etap.rodzaj === "odlot" || (etap.rodzaj === "czekanie" && lotWiatru())
+            ? "0"
+            : etap.rodzaj === "czekanie"
+              ? String(krycieCzekania)
+              : "";
 
       if (naglowek.current) {
         const k =
@@ -1171,9 +1189,7 @@ export function Scena({
       const plyta = plytaMiejsca(obecna.miejsce, "pion");
       const y = (p: readonly [number, number]) =>
         punktPlyty(p, plyta.proporcja, szer, wys, 1.06, 0.04, plyta.przesuniecie)[1];
-      const dolGrani =
-        Math.max(y(plyta.okx), y(plyta.bybit)) +
-        (obecna.miejsce === "start" ? 0 : ETYKIETA_GRANI_DOL);
+      const dolGrani = Math.max(y(plyta.okx), y(plyta.bybit)) + ETYKIETA_GRANI_DOL;
       let gora = 0;
       for (let e: HTMLElement | null = t; e; e = e.offsetParent as HTMLElement | null)
         gora += e.offsetTop;
@@ -1189,6 +1205,59 @@ export function Scena({
     const naUklad = new ResizeObserver(ustaw);
     naUklad.observe(document.body);
     if (widok.current) naUklad.observe(widok.current);
+    return () => {
+      window.removeEventListener("resize", ustaw);
+      naUklad.disconnect();
+    };
+  }, [obecna]);
+
+  // pasy tła zakładek (fala 4): obraz pasa tuż pod nagłówkiem, tytuł zakładki pod motywem
+  // (`ulozPas`); na każdym ekranie, przeliczane przy zmianie okna i układu nad tytułem
+  useEffect(() => {
+    if (!obecna) return;
+    const ustaw = () => {
+      const n = naglowek.current;
+      if (!n) return;
+      const pion = window.matchMedia(PION).matches;
+      const naglowekDol = n.getBoundingClientRect().bottom + window.scrollY;
+      let tytulY: number | null = null;
+      for (const [m, pas] of Object.entries(PASY) as [Miejsce, { gora: number; dol: number }][]) {
+        const el = tla.current[m as Warstwa];
+        if (!el || el.offsetWidth === 0) continue;
+        const p = ulozPas({
+          szerOkna: window.innerWidth,
+          wysOkna: window.innerHeight,
+          szerWarstwy: el.offsetWidth,
+          wysWarstwy: el.offsetHeight,
+          skala: 1.06,
+          naglowekDol: naglowekDol + 4,
+          proporcja: PROPORCJA_PASA,
+          powiekszenie: pion ? POWIEKSZENIE_PASA_PION : 1,
+          gora: pas.gora,
+          dol: pas.dol,
+        });
+        el.style.setProperty("--tlo-szer", `${p.szer.toFixed(1)}px`);
+        el.style.setProperty("--tlo-y", `${p.y.toFixed(1)}px`);
+        if (m === obecna.miejsce) tytulY = p.tytul;
+      }
+      const t = widok.current?.querySelector<HTMLElement>(":scope > .kino-tresc .kino-tytul");
+      if (!t) return;
+      if (tytulY === null) {
+        t.style.removeProperty("--pas-odstep");
+        return;
+      }
+      let gora = 0;
+      for (let e: HTMLElement | null = t; e; e = e.offsetParent as HTMLElement | null)
+        gora += e.offsetTop;
+      // własny odstęp nie wlicza się do `offsetTop` tytułu (padding), więc bez zapętlenia
+      t.style.setProperty("--pas-odstep", `${odstepPodGrania(tytulY, gora, 0, 0)}px`);
+    };
+    ustaw();
+    window.addEventListener("resize", ustaw);
+    void document.fonts?.ready.then(ustaw);
+    const naUklad = new ResizeObserver(ustaw);
+    naUklad.observe(document.body);
+    if (naglowek.current) naUklad.observe(naglowek.current);
     return () => {
       window.removeEventListener("resize", ustaw);
       naUklad.disconnect();
@@ -1317,8 +1386,8 @@ export function Scena({
           <canvas ref={plotno} className="kino-plotno" />
         </div>
         <div className="kino-etykiety" ref={etykiety} aria-hidden="true">
-          {/* koza z cząstek na szczycie grani (fala 3, 11.12.2026: zamiast obrazu logo; jedna
-              koza, bez innych maskotek); dekoracja, czytnik ekranu ją pomija */}
+          {/* znak kozy z cząstek nad szczytem grani (fala 4, 12.12.2026: en face, jak logo;
+              jedna koza, bez innych maskotek); dekoracja, czytnik ekranu ją pomija */}
           <canvas ref={plotnoKozy} className="kino-koza" />
           <span className="kino-etykieta kino-etykieta--okx">OKX</span>
           <span className="kino-etykieta kino-etykieta--bybit">Bybit</span>

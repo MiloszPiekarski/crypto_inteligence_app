@@ -75,15 +75,27 @@ na miejsce, ten sam obraz przy każdym uruchomieniu, poświata z dwóch rozmytyc
 jakość 0,55), bez kosztu. Uruchomienie z katalogu `apps/web`:
 `CHROMIUM=<ścieżka do Chromium> node scripts/tla.mjs` (bez zmiennej: przeglądarka Playwright).
 
-| Plik w `apps/web/public/kino/` (poziom i `-pion`) | Zakładka        | Motyw                                   |
-| ------------------------------------------------- | --------------- | --------------------------------------- |
-| `start.webp`                                      | Strona główna   | Wstęga z 64 równoległych nici, skręcona |
-| `laboratorium.webp`                               | Laboratorium    | Nurty: linie prądu w polu szumu         |
-| `stacja.webp`                                     | Trafność modeli | Konstelacja: punkty połączone w zasięgu |
-| `rozmowa.webp`                                    | Zapytaj rynek   | Fala głosu: sinusoidy pod obwiednią     |
-| `konto.webp`                                      | Konto           | Gwiazdy nad miękkim horyzontem          |
+**Fala 4 (12.12.2026, uwaga właściciela: tła „rozmazane, niewyraźne … to, co jest na Przeglądzie
+rynku lub na stronie aktywa, jest zajebiste i wyraźne”):** dawne motywy miały 1600 px, mocną
+poświatę (rozmycie 7 i 24 px) i przygaszenie `brightness(0.72)`, więc przy powiększeniu na
+dużym ekranie wychodziły miękkie. Teraz skrypt rysuje ostre powierzchnie z linii w perspektywie
+(jak grań: rzędy linii od horyzontu do widza, każdy rząd z czarnym wypełnieniem pod sobą, więc
+bliższe zasłaniają dalsze; jasność z grzbietów i mgły w głębi; tylko lekka poświata 4 px), jako
+jeden pas 2200 × 825 na miejsce (bez osobnego kadru `-pion`). Scena kładzie pas tuż pod
+nagłówkiem i ustawia tytuł zakładki pod jego jasną częścią (`PASY` w `Scena.tsx`,
+`ulozPas` w `lib/kino/tlo.ts`), więc motyw nie jest ucięty górą na telefonie ani na komputerze;
+na telefonie pas jest 2,3 raza szerszy od ekranu (widać jego środek, większy).
 
-Panorama (grań Przeglądu rynku), intro i obserwatorium bez zmian (tabela wyżej). Motyw leży
-w pasie ok. 1/3 wysokości kadru (widok „z oddali”); na stronie głównej dolna krawędź wstęgi
-(`PLYTY_STARTU` w `Scena.tsx`: 0,417 poziom, 0,376 pion) wyznacza odstęp tytułu na telefonie.
-Wszystkie obrazy w `public/kino` razem ok. 0,72 MB (budżet 1 MB, `e2e/kino-zasoby.spec.ts`).
+| Plik w `apps/web/public/kino/` | Zakładka        | Motyw (pas 2200 × 825)                            |
+| ------------------------------ | --------------- | ------------------------------------------------- |
+| `start.webp`                   | Strona główna   | Jedwab: łagodna fala z linii, grzbiety jaśniejsze |
+| `laboratorium.webp`            | Laboratorium    | Nurty: powierzchnia płynąca wzdłuż kadru          |
+| `stacja.webp`                  | Trafność modeli | Pomiary: łagodna powierzchnia z siatką i punktami |
+| `rozmowa.webp`                 | Zapytaj rynek   | Kręgi: fala rozchodząca się od środka kadru       |
+| `konto.webp`                   | Konto           | Toń: spokojna powierzchnia pod gwiazdami          |
+
+Panorama (grań Przeglądu rynku), intro i obserwatorium bez zmian (tabela wyżej). Wszystkie
+obrazy w `public/kino` razem 861746 B (ok. 0.82 MiB; budżet 1 MiB,
+`e2e/kino-zasoby.spec.ts`, bez zmiany progu). Położenie pasa i tytułu sprawdza
+`e2e/kino-telefon.spec.ts` (telefon 390 px i komputer 1440 px, każda zakładka z pasem:
+górny wiersz motywu pod nagłówkiem, tytuł pod jasnym pasmem, bez pustego pasa).

@@ -6,6 +6,8 @@ import {
   naEkranie,
   okladka,
   pozycja,
+  szerokoscTla,
+  ulozPas,
   type WarstwaTla,
   wybierzJasne,
 } from "@/lib/kino/tlo";
@@ -103,5 +105,59 @@ describe("cząstki z jasnych pikseli tła", () => {
       // jasność filtra warstwy przenosi się na kolor
       expect(b.kolor[i * 4] as number).toBeCloseTo(0.55, 6);
     }
+  });
+});
+
+describe("pas tła pod nagłówkiem (fala 4)", () => {
+  it("szerokość z `background-size` w px; cover i inne wartości dają null", () => {
+    expect(szerokoscTla("1555.2px auto")).toBe(1555.2);
+    expect(szerokoscTla("900px")).toBe(900);
+    expect(szerokoscTla("cover")).toBeNull();
+    expect(szerokoscTla("50% auto")).toBeNull();
+  });
+
+  it("obraz o zadanej szerokości: skala z szerokości, wysokość z proporcji", () => {
+    // obraz 2200 × 825 rozciągnięty do 1100 px: skala 0,5, wysokość 412,5
+    const r = okladka(1000, 800, 2200, 825, pozycja("50%"), pozycja("120px"), 1100);
+    expect(r).toEqual({ x: -50, y: 120, w: 1100, h: 412.5 });
+  });
+
+  it("wiersz `gora` obrazu na dolnej krawędzi nagłówka, tytuł na wierszu `dol` (ręcznie)", () => {
+    // ekran 1440 × 900, warstwa 1555,2 × 972 (108%), skala 1,06, nagłówek do 165 px;
+    // obraz 1555,2 × 583,2 (proporcja 8 : 3)
+    const p = ulozPas({
+      szerOkna: 1440,
+      wysOkna: 900,
+      szerWarstwy: 1555.2,
+      wysWarstwy: 972,
+      skala: 1.06,
+      naglowekDol: 165,
+      proporcja: 8 / 3,
+      powiekszenie: 1,
+      gora: 0.1,
+      dol: 0.6,
+    });
+    // ekran 165 → warstwa (165 − 450) / 1,06 + 486 = 217,132…; minus 0,1 · 583,2 = 58,32
+    expect(p.szer).toBeCloseTo(1555.2, 6);
+    expect(p.y).toBeCloseTo((165 - 450) / 1.06 + 486 - 58.32, 6);
+    // tytuł: wiersz 0,6 obrazu = 0,5 wysokości pod wierszem 0,1, na ekranie razy 1,06
+    expect(p.tytul).toBeCloseTo(165 + 0.5 * 583.2 * 1.06, 6);
+  });
+
+  it("telefon: obraz szerszy od warstwy o powiększenie, środek pasa na ekranie", () => {
+    const p = ulozPas({
+      szerOkna: 390,
+      wysOkna: 844,
+      szerWarstwy: 421.2,
+      wysWarstwy: 911.52,
+      skala: 1.06,
+      naglowekDol: 330,
+      proporcja: 8 / 3,
+      powiekszenie: 2.3,
+      gora: 0.1,
+      dol: 0.6,
+    });
+    expect(p.szer).toBeCloseTo(421.2 * 2.3, 6);
+    expect(p.tytul).toBeCloseTo(330 + 0.5 * ((421.2 * 2.3) / (8 / 3)) * 1.06, 6);
   });
 });

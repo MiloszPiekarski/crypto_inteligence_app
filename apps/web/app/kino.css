@@ -74,75 +74,46 @@ body:has(> main .kino) > main.ramka.widok {
   background-image: url("/kino/panorama.webp");
   background-position: center top 21.6vh;
 }
-/* strona główna: własny kadr (wstęga nici z `scripts/tla.mjs`, prośba właściciela 11.12.2026:
-   „na stronie głównej nie może być to samo co na Przeglądzie rynku”), zsunięty pod nagłówek
-   tak jak grań Przeglądu rynku (PLYTY_STARTU w Scena.tsx) */
-.kino-tlo--start {
-  background-color: #000;
-  background-image: url("/kino/start.webp");
-  background-position: center top 21.6vh;
-}
 .kino-tlo--obserwatorium {
   background-image:
     url("/kino/obserwatorium.webp"),
     radial-gradient(120% 90% at 80% 40%, #22314b 0%, #0f1727 45%, #05080e 100%);
 }
-/* Laboratorium, Trafność modeli, Zapytaj rynek, Konto: własne motywy w klimacie fotografii
-   Panoramy, ale bez gór (prośby właściciela 11.12.2026: „na każdej stronie coś, ale na każdej
-   inaczej”, potem „odpuść góry, zrób coś innego w tym klimacie”); obrazy z generatora
-   `scripts/tla.mjs` (cienkie świecące nici i cząstki na czerni). Laboratorium: nurty
-   (linie przepływu); Trafność modeli: konstelacja punktów pomiarów; Zapytaj rynek: fala
-   głosu; Konto: pył gwiazd nad słabą poświatą horyzontu */
-.kino-tlo--laboratorium {
-  background-image:
-    url("/kino/laboratorium.webp"),
-    radial-gradient(140% 90% at 50% 110%, #101a2c 0%, #070b13 55%, #04060b 100%);
-}
-.kino-tlo--stacja {
-  background-image: url("/kino/stacja.webp"), linear-gradient(180deg, #070b13 0%, #04060b 100%);
-}
-.kino-tlo--rozmowa {
-  background-image: url("/kino/rozmowa.webp"), linear-gradient(180deg, #070b13 0%, #04060b 100%);
-}
-.kino-tlo--konto {
-  background-image: url("/kino/konto.webp"), linear-gradient(180deg, #070b13 0%, #04060b 100%);
-}
-/* przygaszone: grzbiety leżą za tytułem i tekstem zakładki (czytelność przed klimatem) */
+/* Strona główna, Laboratorium, Trafność modeli, Zapytaj rynek, Konto (fala 4, prośby
+   właściciela 12.12.2026: tła ostre jak grań Przeglądu rynku, bez gór, i „odpowiednie odstępy
+   od góry”): pasy 2200 × 825 z `scripts/tla.mjs` (setki cienkich linii powierzchni
+   w perspektywie: jedwab, nurty, siatka pomiarów, kręgi, spokojna toń). Pas leży tuż pod
+   nagłówkiem: szerokość i położenie (`--tlo-szer`, `--tlo-y`) liczy scena (Scena.tsx, PASY,
+   `ulozPas`); na telefonie pas jest szerszy od ekranu (środek motywu) */
+.kino-tlo--start,
 .kino-tlo--laboratorium,
 .kino-tlo--stacja,
 .kino-tlo--rozmowa,
 .kino-tlo--konto {
-  filter: brightness(0.72);
-  background-position: center top 8vh;
+  background-color: #000;
+  background-repeat: no-repeat;
+  background-size: var(--tlo-szer, 108vw) auto;
+  background-position: center top var(--tlo-y, 18vh);
+}
+.kino-tlo--start {
+  background-image: url("/kino/start.webp");
+}
+.kino-tlo--laboratorium {
+  background-image: url("/kino/laboratorium.webp");
+}
+.kino-tlo--stacja {
+  background-image: url("/kino/stacja.webp");
+}
+.kino-tlo--rozmowa {
+  background-image: url("/kino/rozmowa.webp");
+}
+.kino-tlo--konto {
+  background-image: url("/kino/konto.webp");
 }
 /* telefon w pionie: kadry pionowe (ten sam warunek co PION w Scena.tsx) */
 @media (max-aspect-ratio: 4 / 5) {
-  .kino-tlo--laboratorium {
-    background-image: url("/kino/laboratorium-pion.webp"), linear-gradient(#070b13, #04060b);
-  }
-  .kino-tlo--stacja {
-    background-image: url("/kino/stacja-pion.webp"), linear-gradient(#070b13, #04060b);
-  }
-  .kino-tlo--rozmowa {
-    background-image: url("/kino/rozmowa-pion.webp"), linear-gradient(#070b13, #04060b);
-  }
-  .kino-tlo--konto {
-    background-image: url("/kino/konto-pion.webp"), linear-gradient(#070b13, #04060b);
-  }
-  /* telefon: nagłówek z nawigacją zajmuje górę ekranu, więc grzbiety zjeżdżają pod niego */
-  .kino-tlo--laboratorium,
-  .kino-tlo--stacja,
-  .kino-tlo--rozmowa,
-  .kino-tlo--konto {
-    background-position: center top 26vh;
-    filter: brightness(0.8);
-  }
   .kino-tlo--intro {
     background-image: url("/kino/intro-pion.webp"), linear-gradient(#0a0f19, #04060b);
-  }
-  .kino-tlo--start {
-    background-image: url("/kino/start-pion.webp");
-    background-position: center top 21.6vh;
   }
   .kino-tlo--panorama {
     /* przesuniecie: 0.2 w PLYTY_PANORAMY (0,2 · 108vh): szczyt z kozą pod nagłówkiem */
@@ -182,13 +153,14 @@ body:has(> main .kino) > main.ramka.widok {
 /* Koza z cząstek na szczycie grani (fala 3, 11.12.2026; lib/kino/koza3d.ts, rysuje scena):
    płótno o wysokości 1,35 × `--koza`, kopyta (42% szerokości, 90% wysokości płótna) na
    szczycie; ruch to rysunek kolejnych klatek czasu sceny (stoi przy ograniczonym ruchu) */
+/* znak kozy z cząstek lekko nad szczytem grani (fala 4, `lib/kino/kozaZnak.ts`) */
 .kino-koza {
   position: absolute;
   left: var(--stacja-x, 50%);
-  top: calc(var(--stacja-y, 33vh) - 2px);
-  width: calc(var(--koza, 80px) * 2.1);
-  height: calc(var(--koza, 80px) * 1.35);
-  transform: translate(-42%, -90%);
+  top: var(--stacja-y, 33vh);
+  width: calc(var(--koza, 64px) * 1.25);
+  height: calc(var(--koza, 64px) * 1.5);
+  transform: translate(-50%, calc(-100% - var(--koza, 64px) * 0.14));
 }
 /* Etykiety strumieni danych na Panoramie (pozycje jak w uklad.ts: strumienie) */
 .kino-etykiety {
@@ -533,8 +505,9 @@ body:has(> main .kino) > .baner-porady {
   opacity: 0.75;
   box-shadow: inset 0 -2px 0 var(--kino-zloto);
 }
-/* szkielet ładowania zakładki (loading.tsx) zamiast napisu „Wczytywanie zakładki…” */
-.kino:has(.kino-ladowanie) .kino-czekanie {
+/* szkielet ładowania zakładki (loading.tsx) zamiast napisu „Wczytywanie zakładki…”; przy znaku
+   zakładki w przejściu szkielet czeka ukryty, a napis zostaje pod znakiem (fala 4) */
+.kino:not([data-kino-znak]):has(.kino-ladowanie) .kino-czekanie {
   display: none;
 }
 .kino-tresc,
@@ -551,6 +524,8 @@ body:has(> main .kino) > .baner-porady {
   display: grid;
   gap: 10px;
   max-width: 980px;
+  /* pod pasem tła zakładki (fala 4): odstęp liczy scena (Scena.tsx, PASY) */
+  padding-top: var(--pas-odstep, 0px);
 }
 /* pierwszy ekran Panoramy: najpierw świat (nurty z dolin do stacji), treść niżej */
 .kino-tytul--scena {
@@ -744,6 +719,9 @@ body:has(> main .kino) > .baner-porady {
   paint-order: stroke;
   stroke: rgba(4, 6, 11, 0.85);
   stroke-width: 4px;
+}
+.kino-stozek--waski .kino-stozek__podpis {
+  font-size: 13px;
 }
 .kino-stozek__mediana .kino-stozek__podpis {
   fill: var(--kino-zloto);
@@ -1591,22 +1569,137 @@ body:has(> main .kino) > .baner-porady {
 
 /* ── Strona główna (poprawki interfejsu 10.12.2026, pkt 1; spojnosc.md „Strona główna”):
    hero, pasek danych na żywo, kroki, karty funkcji, pytania. Tylko zmienne sceny. ── */
-/* hero: hasło po lewej, karta „Rynek teraz” po prawej (fala 2, 11.12.2026); na węższych
-   ekranach karta pod hasłem */
-.kino-start__gora {
+/* fala 4 (12.12.2026, układ dużych giełd): hasło na środku, rząd faktów, duże panele zakładek
+   (opis i obraz obok siebie, co drugi odwrotnie), tabela rynków z zakładkami */
+.kino-start__hero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
-  align-items: end;
+  justify-items: center;
+  text-align: center;
+  max-width: 900px;
+  margin-inline: auto;
 }
-@media (min-width: 1080px) {
-  .kino-start__gora {
-    grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
-  }
+.kino-start__hero .kino-h1 {
+  font-size: clamp(38px, 4.6vw, 64px);
 }
-.kino-start__rynek {
+.kino-start__hero .kino-lead {
+  max-width: 680px;
+}
+.kino-start__fakty {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+  max-width: 1000px;
+  width: 100%;
+}
+.kino-start__fakty li {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  text-align: center;
+  padding: 6px 18px;
+}
+.kino-start__fakty li + li {
+  border-left: 1px solid var(--kino-krawedz);
+}
+.kino-start__fakty strong {
+  font-size: 17px;
+}
+.kino-start__fakty span {
+  font-size: 14px;
+}
+.kino-start__produkt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 32px;
+  align-items: center;
+  padding: 40px;
+  border-radius: 28px;
+  min-height: 340px;
+}
+/* obraz panelu: motyw tła zakładki (scripts/tla.mjs) w ramce, bez nowych barw */
+.kino-start__obraz {
+  border-radius: 20px;
+  border: 1px solid var(--kino-krawedz);
+  background-color: var(--kino-tlo);
+  min-height: 280px;
+}
+.kino-start__produkt--odwrotny .kino-start__obraz {
+  order: -1;
+}
+.kino-start__opis {
+  display: grid;
+  gap: 12px;
+  align-content: center;
+}
+.kino-start__opis .kino-h3 {
+  font-size: clamp(26px, 2.6vw, 36px);
+  line-height: 1.15;
+}
+.kino-start__opis p:last-child {
+  margin-top: 6px;
+}
+.kino-start__obraz--dane {
   display: grid;
   gap: 14px;
+  align-content: center;
+  padding: 18px 22px;
+  min-height: 0;
+}
+.kino-start__obraz--laboratorium,
+.kino-start__obraz--stacja,
+.kino-start__obraz--rozmowa {
+  background-repeat: no-repeat;
+  background-size: 230% auto;
+  background-position: center 38%;
+}
+.kino-start__obraz--laboratorium {
+  background-image: url("/kino/laboratorium.webp");
+}
+.kino-start__obraz--stacja {
+  background-image: url("/kino/stacja.webp");
+}
+.kino-start__obraz--rozmowa {
+  background-image: url("/kino/rozmowa.webp");
+}
+.kino-start__tabela td,
+.kino-start__tabela th {
+  white-space: nowrap;
+}
+.kino-start__zakladki {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 860px) {
+  .kino-start__produkt {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 24px 20px;
+    gap: 20px;
+    min-height: 0;
+  }
+  .kino-start__obraz {
+    min-height: 180px;
+  }
+  .kino-start__produkt--odwrotny .kino-start__obraz {
+    order: 0;
+  }
+  .kino-start__obraz--dane {
+    min-height: 0;
+  }
+  .kino-start__fakty {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .kino-start__tabela .kino-start__nazwa {
+    display: none;
+  }
+  .kino-start__fakty li + li {
+    border-left: 0;
+    border-top: 1px solid var(--kino-krawedz);
+    padding-top: 12px;
+  }
 }
 .kino-start__pary {
   display: grid;
@@ -1654,39 +1747,6 @@ body:has(> main .kino) > .baner-porady {
   }
 }
 /* ruchy rynku: trzy kolumny list (rośnie, spada, ryzyko) */
-.kino-start__ruchy {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 18px 28px;
-}
-.kino-start__ruch {
-  display: grid;
-  gap: 8px;
-  align-content: start;
-}
-.kino-start__ruch h3 {
-  font-size: 13px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--kino-tekst-2);
-}
-.kino-start__ruch ol {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.kino-start__ruch li {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--kino-krawedz);
-  font-size: 16px;
-}
-.kino-start__ruch li a {
-  font-weight: 600;
-}
 /* „Uczciwie” obok pytań na szerokim ekranie */
 .kino-start__dwie {
   display: grid;
@@ -1709,6 +1769,9 @@ body:has(> main .kino) > .baner-porady {
   gap: 12px;
   margin-top: 8px;
 }
+.kino-start__przyciski {
+  justify-content: center;
+}
 .kino-start__dane {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -1720,16 +1783,6 @@ body:has(> main .kino) > .baner-porady {
 }
 .kino-start__dana dd {
   font-size: 17px;
-}
-.kino-start__rynek .kino-start__dane {
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 10px 18px;
-}
-.kino-start__rynek .kino-start__dana dd {
-  font-size: 15px;
-}
-.kino-start__rynek .kino-start__dana:last-child {
-  grid-column: 1 / -1;
 }
 .kino-start__kroki {
   margin: 0;
@@ -1754,22 +1807,6 @@ body:has(> main .kino) > .baner-porady {
   font-weight: 300;
   line-height: 1;
   color: var(--kino-tekst-2);
-}
-.kino-start__karty {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 16px;
-}
-.kino-start__karta {
-  display: grid;
-  gap: 8px;
-  align-content: start;
-  color: var(--kino-tekst);
-  text-decoration: none;
-}
-.kino-start__karta:hover,
-.kino-start__karta:focus-visible {
-  border-color: var(--kino-krawedz-mocna);
 }
 .kino-start__faq summary {
   cursor: pointer;
