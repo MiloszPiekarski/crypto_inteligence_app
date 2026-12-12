@@ -1106,7 +1106,7 @@ właściciel doda klucz.
     `strategia_spoza_e11` od modelu przechodzi bez naruszenia (status `declined`). Inne
     strategie nie mają tej kontroli („Kup i trzymaj BTC, wykres dzienny” to nadal podgląd).
 
-    Jak działa reguła (opis zgodny z kodem `candle_interval` i funkcjami `_tf_*` po trzeciej
+    Jak działa reguła (opis zgodny z kodem `candle_interval` i funkcjami `_tf_*` po czwartej
     rundzie recenzji):
     - Zdanie: normalizacja NFKC, myślniki ujednolicone, „4 – godzinne” sklejone do
       „4-godzinne”. Części dzieli przecinek, średnik, nawias, myślnik między spacjami
@@ -1119,13 +1119,16 @@ właściciel doda klucz.
       więc tylko o tym, który fragment trafi do komunikatu, a nie o tym, czy jest
       naruszenie.
     1. Rzeczownik przy słowie świecy albo średniej:
-       - „świece 1 dzień”, „interwał: doba” (między nimi tylko liczba 1);
+       - „świece 1 dzień”, „interwał: doba” (między nimi tylko liczba 1 i słowa
+         pomocnicze: „świece na 1 dzień”);
        - „day candles”, „Day EMA”: dzień, tydzień, miesiąc albo sesja tuż przed słowem
-         świecy albo średniej. Nie liczy się, gdy między nimi stoi „po”, „od” albo „of”,
-         ani gdy tuż przed rzeczownikiem stoi „w”, „we” albo „the”: „kupuj dzień po
-         przecięciu”, „w ciągu tygodnia od przecięcia”, „w dzień przecięcia”, „on the day
-         of the cross” to czas wejścia. „Przed”, „after”, „before” są słowami treści, więc
-         i tak rozdzielają rzeczownik i średnią;
+         świecy albo średniej. Nie liczy się, gdy między nimi stoi „po”, „od”, „of” albo
+         „the”; przed słowem średniej także wtedy, gdy tuż przed rzeczownikiem stoi „w”,
+         „we” albo „on the”: „kupuj dzień po przecięciu”, „w ciągu tygodnia od
+         przecięcia”, „w dzień przecięcia”, „on the day of the cross”, „the week the EMA
+         9/21 cross happens”, „on the day EMA 9 crosses 21” to czas wejścia. „Use the Day EMA”, „the day chart”, „the week candles”, „w dzień
+         świece” to interwał. „Przed”, „after”, „before” są słowami treści, więc i tak
+         rozdzielają rzeczownik i średnią;
        - „świece 2 dni”, „wykres 2 tygodnie”: dokładnie jedna liczba między słowem świecy
          a „dni”, „tygodnie”, „days”, „weeks”;
        - „interwał 240”: pierwsza liczba po słowie interwału, poza 1 i 60.
@@ -1140,15 +1143,24 @@ właściciel doda klucz.
          (niżej);
        - godziny od 2 rzeczownikiem za liczbą, gdy przed liczbą stoi „na”, „co”, „on”,
          „every”, „per”, „the”, „a”, inna liczba albo nic: „4 h”, „4 godziny”, „4-hour”,
-         „EMA 9/21 4-hour”. Liczba może być cyfrą albo słowem: „two”…„thirty”,
-         „dwa”…„trzydzieści” („interwał cztery godziny”, „co dwie godziny”). Też gdy przed
-         liczbą stoi ticker wielkimi literami (nie słowo średniej), a rzeczownik kończy
-         część („BTC 4 h”). W pozostałych przypadkach godziny liczą się tylko przy słowie
-         świecy („4 hour candles”);
+         „EMA 9/21 4-hour”. Też gdy przed liczbą stoi ticker wielkimi literami (nie słowo
+         średniej), a rzeczownik kończy część („BTC 4 h”). W pozostałych przypadkach
+         godziny liczą się tylko przy słowie świecy („4 hour candles”);
        - minuty rzeczownikiem za liczbą (poza 60) po „na”, „co”, „on”, „every”, „per”,
-         „the”, „a” („co 15 minut”) albo jako jedyne słowo treści części („…, 15 min”).
-         Tak samo sesje za liczbą („…, 200 sesji”). W pozostałych przypadkach jedne i drugie
-         liczą się jak przymiotnik w pkt 3, ale bez poprzedniej części;
+         „the”, „a” („co 15 minut”) albo jako jedyne słowo treści części poza liczebnikiem
+         („…, 15 min”, „…, piętnaście minut”). Tak samo sesje za liczbą („…, 200 sesji”).
+         W pozostałych przypadkach jedne i drugie liczą się jak przymiotnik w pkt 3, ale bez
+         poprzedniej części;
+       - liczba przed godzinami, minutami i sesjami to cyfry dziesiętne albo jedno ze słów
+         (lista `_TF_WORD_NUMBERS`): „two”, „three”, „four”, „five”, „six”, „eight”,
+         „ten”, „twelve”, „fifteen”, „twenty”, „thirty” oraz „dwa”, „dwie”, „dwóch”,
+         „trzy”, „trzech”, „cztery”, „czterech”, „pięć”, „pięciu”, „sześć”, „sześciu”,
+         „osiem”, „ośmiu”, „dziesięć”, „dziesięciu”, „dwanaście”, „dwunastu”,
+         „piętnaście”, „piętnastu”, „dwadzieścia”, „dwudziestu”, „trzydzieści”,
+         „trzydziestu” (także bez polskich znaków): „interwał czterech godzin”, „co pięć
+         minut”, „every ten minutes”. Inne liczebniki („siedem”, „forty”) i znaki, które
+         wyglądają na cyfry, ale nie są cyframi dziesiętnymi („➄”, cyfry etiopskie), liczą
+         się jak brak liczby;
        - samo „D” albo „W” (wielka litera) jako cała część („(W)”). W zdaniu, które ma
          małe litery, także:
          - po „na”, „on”, „tf”, „wykres…”, „interwał…”, „timeframe”, „chart”;
@@ -1161,13 +1173,18 @@ właściciel doda klucz.
 
        Kod z liczbą nie jest interwałem:
        - po słowie testu albo kwoty („test 6M”, „kapitał 2M”, „budżet 2M”, „za 1M”);
-       - po „$” albo przed walutą jako całym słowem („$2M”, „1M USDT”, „2M zł”; „15m
-         zlecenia” i „15m europejska sesja” to minuty);
+       - po „$” albo przed walutą jako całym słowem z listy: „USD”, „USDT”, „USDC”,
+         „$”, „zł”, „PLN”, „EUR”, „euro”, „dolar”, „dolara”, „dolary”, „dolarów”,
+         „dollar”, „dollars”, „złoty”, „złotych”, „złotówka”, „złotówki”, „złotówek” (także
+         bez polskich znaków): „$2M”, „1M USDT”, „2M zł”. „15m zlecenia”, „15m europejska
+         sesja”, „15m złota godzina”, „15m dolarowa para” to minuty;
        - dni i tygodnie przed „test”/„backtest” („30d backtest”, „2w test”).
     3. Przymiotnik interwału liczy się, gdy w oknie trzech słów treści po obu stronach stoi
-       słowo świecy albo słowo średniej bliżej niż słowo testu albo okresu.
+       słowo świecy (wtedy zawsze, także gdy słowo testu stoi bliżej) albo słowo średniej
+       bliżej niż słowo testu albo okresu; słowo wyniku wyklucza (niżej).
        - Przymiotniki: „dzienny”, „dobowy”, „tygodniowy”, „miesięczny”, „daily”,
-         „weekly”, „monthly”, „dailies”, „weeklies”, „4-godzinny”, „15-minutowy”,
+         „weekly”, „monthly”, „dailies”, „weeklies”, „monthlies”, „4-godzinny”,
+         „15-minutowy”,
          „minutowy” (poza „60-minutowy”), „dniówka”, „co dzień”, „na dniach”, „w tygodniach”
          po liczbie, „4 godzinne” rozdzielnie.
        - Słowa świecy: „świeca”, „wykres”, „interwał”, „timeframe”, „TF”, „rama”, „frame”,
@@ -1241,7 +1258,12 @@ właściciel doda klucz.
       24h”, „cooldown 12h”, „przerwa 15m po transakcji”, „wolumen 24h rośnie”, „I check
       charts daily”, „…hourly, check every 15 minutes”, „…hourly, exit after the 4 hours”, „…, zmiana BTC 24 h”;
     - długości w godzinach poza wyliczeniem z „i”, „/” albo spójnikiem: „EMA 24h, 72h”
-      (przecinek dzieli części), „gdy EMA 24h przetnie EMA 72h”.
+      (przecinek dzieli części), „gdy EMA 24h przetnie EMA 72h”;
+    - z czwartej rundy recenzji: „W” na początku zdania przed angielskim słowem świecy
+      w zdaniu w świecach 1 h („W timeframe 1h EMA 9 i 21”), „W ramach dziennego budżetu
+      EMA 9 i 21” (słowo średniej w oknie za rzeczownikiem), kod miesięcy po „na” za
+      długościami („EMA 9/21 na 6M”, może znaczyć „na 6 miesięcy”) i liczebnik słowem
+      w regułach czasu przy świecach 1 h („trzy godziny cooldownu”, jak „cooldown 12h”).
 
     W regułach czasu podgląd i tak pominąłby warunek, więc brak podglądu jest bezpieczny,
     ale powód „interwał” w uwadze dla modelu jest nieprawdziwy.
@@ -1267,20 +1289,24 @@ właściciel doda klucz.
       „strategia ma działać dziennie”; niejednoznaczne, „ma” nie jest tu średnią) i „przecież
       dzienne”;
     - słowo średniej przed nawiasem z długością („filtr EMA (6 miesięcy)”);
+    - z czwartej rundy recenzji: druga długość „1h” po „/” (wyliczenie długości po słowie
+      średniej: „EMA 9/21 4h/1h BTC”), „4-hourlies”, „świece po 1 dniu”;
     - z (44): długości w tygodniach albo miesiącach bez roli EMA („SMA 50 tygodni i 200
       tygodni”, „sma 20 i 50 tygodni”, „Szybka średnia 4, wolna 12 tygodni”, „EMA 4 i EMA
       o długości 12 miesięcy”).
       Te zdania nadal zależą od promptu (zasada 4).
 
-    Dowody (stan po trzeciej rundzie recenzji):
+    Dowody (stan po czwartej rundzie recenzji):
     - `tests/llm/test_llm_generator_units.py`:
-      - 179 zdań z interwałem (z oczekiwanym fragmentem) i 140 bez niego (świece 1 h,
+      - 189 zdań z interwałem (z oczekiwanym fragmentem) i 140 bez niego (świece 1 h,
         okres testu, kwota, wynik, długości w godzinach, czas wejścia, przyimek „W”),
-        w tym przykłady z trzech rund recenzji (wybór);
-      - 18 znanych fałszywych alarmów i 44 znane przepuszczenia (opisane wyżej);
-      - 428 zdań ról: każde słowo każdej listy reguły w zdaniu, w którym o wyniku decyduje
+        w tym przykłady z czterech rund recenzji (wybór);
+      - 22 znane fałszywe alarmy i 47 znanych przepuszczeń (opisane wyżej);
+      - 544 zdania ról: każde słowo każdej listy reguły w zdaniu, w którym o wyniku decyduje
         właśnie ono (listy przepisane w teście niezależnie od kodu);
-      - test właściwości (zdania w świecach 1 h i bez interwału, z okresem i bez);
+      - testy właściwości: zdania w świecach 1 h i bez interwału (z okresem i bez) nie dają
+        interwału; dowolny tekst do 400 znaków nie daje wyjątku (także znaki, które
+        wyglądają na cyfry, a nie są cyframi dziesiętnymi);
       - każdy szkic EMA ze zdania z interwałem jest naruszeniem, a odmowa nie;
       - przepływ: dwa szkice EMA dają `unavailable` (druga prośba niesie naruszenie
         z interwałem), odmowa `strategia_spoza_e11` daje `declined`;
@@ -1291,12 +1317,16 @@ właściciel doda klucz.
       całych zdań (walidator usuwa zdania, nic nie dopisuje), odmowa równa tekstowi
       platformy. Generator: zdanie przypadku o tym numerze i cały wpis równy wpisowi
       policzonemu niezależnie nową bramą; tekst odmowy według kategorii.
-    - Mutacje (usunięcie jednej alternatywy wyrażenia albo elementu zbioru, krotki,
-      słownika reguły): 302 z 302 zabitych (przebieg na 304 mutacjach przed usunięciem dwóch martwych alternatyw `minutowk\w*` i `minutowce`, które obejmuje `\w*minutow\w*`). Pole `published`: 17 z 17 zabitych (runda 3 recenzji
-      i mutacje numeru przypadku po poprawce). Opis: `docs/recenzje/generator-interwal-swiec.md`.
-    - Zbiory robocze asystenta i recenzenta (nie w repo; porównanie z `main` bf8694c:
-      dla każdego zdania, czy istnieje szkic EMA bez naruszeń dla każdego okresu i każdej
-      pary liczb ze zdania). Nigdzie nie ma nowego podglądu (`NEW-preview` 0):
+    - Mutacje (usunięcie jednej alternatywy wyrażenia, także wewnątrz każdej grupy, albo
+      elementu zbioru, krotki, słownika reguły): 383 z 383 zabitych. Do trzeciej rundy
+      narzędzie mutowało tylko alternatywy na najwyższym poziomie wyrażenia, więc lista
+      walut i jednostki kodów z liczbą nie były mutowane (302 z 302). Pole `published`:
+      21 z 21 zabitych (rundy 3 i 4 recenzji). Opis:
+      `docs/recenzje/generator-interwal-swiec.md`.
+    - Zbiory robocze asystenta i recenzenta (nie w repo; porównanie z `main` bf8694c,
+      którego generator i walidator są takie same jak na `main` 0f98e64: dla każdego
+      zdania, czy istnieje szkic EMA bez naruszeń dla każdego okresu i każdej pary liczb
+      ze zdania). Nigdzie nie ma nowego podglądu (`NEW-preview` 0):
       - 460 zdań z interwałem: 343 tracą podgląd, 106 nie miało go wcześniej, 11 nadal ma
         podgląd (10 przepuszczeń z listy wyżej i „co godzinę”, czyli świece 1 h);
       - 114 zdań bez interwału: 5 traci podgląd (4 fałszywe alarmy z listy wyżej i „EMA
@@ -1309,11 +1339,14 @@ właściciel doda klucz.
         przymiotnik przy słowie średniej i zaprzeczenie, opisane wyżej; „cena nad średnią
         tygodniową” i „porównaj z miesięczną średnią” mogą też znaczyć średnią w świecach
         tygodniowych albo miesięcznych);
-      - zbiory trzeciej rundy recenzji: 357 zdań (162 traci podgląd).
+      - zbiory trzeciej rundy recenzji: 357 zdań (162 traci podgląd);
+      - zbiory czwartej rundy recenzji (nowe zdania i przykłady z tego opisu): 424 zdania
+        (227 traci podgląd).
     - 142 zdania ewaluacji (141 w porównaniu, które pomija wiersz komentarza): 0 zmian,
       więc wynik płatnego przebiegu 48814822908 się nie zmienia (bez nowego przebiegu;
       z limitu 10 USD zostaje mniej niż zapas 2 USD).
-    - Niezależna recenzja (trzy rundy i poprawki autora po każdej):
+    - Fuzz recenzenta: 40 000 losowych zdań (także losowe znaki Unicode): 0 wyjątków.
+    - Niezależna recenzja (cztery rundy i poprawki autora po każdej):
       `docs/recenzje/generator-interwal-swiec.md`.
 
 ## Rozważane alternatywy
