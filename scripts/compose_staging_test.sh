@@ -113,7 +113,11 @@ ok "healthchecki: postgres, valkey, api, web, ingest, worker, caddy, otel-collec
 app_get() { curl -sS -k --max-time 15 --resolve "app.goatcash.app:$PORT:127.0.0.1" "$@"; }
 PAGE="$(app_get "https://app.goatcash.app:$PORT/")" || fail "panel: strona główna przez Caddy"
 grep -q "To nie jest porada inwestycyjna" <<<"$PAGE" || fail "panel: brak informacji o braku porady"
-grep -q "<h1[^>]*>Przegląd rynku</h1>" <<<"$PAGE" || fail "panel: brak nagłówka Przegląd rynku"
+grep -q "<h1[^>]*>Zrozum rynek kryptowalut" <<<"$PAGE" || fail "panel: brak nagłówka strony głównej"
+# Przegląd rynku od poprawek interfejsu 10.12.2026 jest pod /rynek (strona główna: /)
+RYNEK="$(app_get "https://app.goatcash.app:$PORT/rynek")" || fail "panel: Przegląd rynku przez Caddy"
+grep -q "To nie jest porada inwestycyjna" <<<"$RYNEK" || fail "panel: /rynek bez informacji o braku porady"
+grep -q "<h1[^>]*>Przegląd rynku</h1>" <<<"$RYNEK" || fail "panel: brak nagłówka Przegląd rynku"
 HEAD="$(app_get -o /dev/null -D - "https://app.goatcash.app:$PORT/" | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
 grep -q "^http/[0-9.]* 200" <<<"$HEAD" || fail "panel: kod inny niż 200"
 grep -Eq "^content-security-policy: .*script-src 'self' 'nonce-[a-z0-9+/=]+' 'strict-dynamic'" <<<"$HEAD" \
@@ -363,6 +367,118 @@ CADDY_BEFORE="$(dc ps -q caddy)"
 "$WORK/compose/deploy.sh" "$GOOD" > "$WORK/deploy1d.log" 2>&1 || { tail -40 "$WORK/deploy1d.log" >&2; fail "deploy.sh bez zmian"; }
 [ "$(dc ps -q caddy)" = "$CADDY_BEFORE" ] || fail "wdrożenie bez zmiany Caddyfile odtworzyło kontener caddy"
 ok "zmiana Caddyfile: kolejne wdrożenie odtwarza caddy i nowa konfiguracja działa; bez zmiany kontener zostaje"
+
+# Rozszerzenie 07.12.2026 (G6p2, G10p): logowanie i AI włączane samymi sekretami z SOPS.
+# Atrapowe sekrety w formatach dostawców (bez połączenia z Google i Anthropic): deploy.sh dołącza
+# compose.login.yaml i compose.ai.yaml, panel łączy się z bazą kontem goatcash_panel (tylko
+# tabele Better Auth) przez sieć authdb (bez Valkey) i zapisuje klucz JWKS, API pobiera go
+# z panelu siecią front i weryfikuje nim tokeny (bez tokena 401, nie 503 jak bez konfiguracji),
+# a dane kont czyta kontem goatcash_users. Usunięcie pliku (tak robi goatcash-render-env po
+# usunięciu sekcji z SOPS) wraca do stanu bez logowania i AI. Recenzja wdrożenia logowania:
+# R1-R4, R7, R9. „Moje konto” (08.12.2026): poczta konta (compose.mail.yaml, klucz Resend
+# w formacie `re_`) tylko razem z logowaniem; klucz tylko w panelu.
+echo "== logowanie i AI włączone (atrapowe sekrety w formatach dostawców)"
+api_code() { curl -sS -k -o /dev/null -w '%{http_code}' --max-time 15 --resolve "api.goatcash.app:$PORT:127.0.0.1" "https://api.goatcash.app:$PORT$1"; }
+nets_of() { docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(dc ps -q "$1")"; }
+env_of() { docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(dc ps -q "$1")" | sed 's/=.*//'; }
+[ "$(api_code /v1/me)" = 503 ] || fail "bez logowania /v1/me powinno dać 503"
+grep -q "logowanie Google: wyłączone" "$WORK/deploy1d.log" || fail "deploy.sh: brak komunikatu o wyłączonym logowaniu"
+grep -q "funkcje AI na modelu: wyłączone" "$WORK/deploy1d.log" || fail "deploy.sh: brak komunikatu o wyłączonym AI"
+for f in users-db panel-db; do
+  F="$WORK/compose/env/$f.env"
+  [ -f "$F" ] && [ "$(stat -c %a "$F")" = 600 ] || fail "deploy.sh nie utworzył env/$f.env (600)"
+  grep -Eq '^PGPASSWORD=[0-9a-f]{48}$' "$F" || fail "env/$f.env: niepoprawny format"
+done
+F="$WORK/compose/env/web-auth.env"
+[ -f "$F" ] && [ "$(stat -c %a "$F")" = 600 ] || fail "deploy.sh nie utworzył env/web-auth.env (600)"
+grep -Eqx 'BETTER_AUTH_SECRET=[0-9a-f]{64}' "$F" || fail "env/web-auth.env: niepoprawny format"
+WA_SUM="$(sha256sum "$F")"
+F="$WORK/compose/env/api-users.env"
+[ "$(stat -c %a "$F")" = 600 ] || fail "env/api-users.env nie ma trybu 600"
+[ "$(sed -n 's/^GOATCASH_USERS_DATABASE_PASSWORD=//p' "$F")" = "$(sed -n 's/^PGPASSWORD=//p' "$WORK/compose/env/users-db.env")" ] \
+  || fail "env/api-users.env: inne hasło niż env/users-db.env"
+grep -qx "COMPOSE_FILE=compose.yaml:compose.override.yaml" "$WORK/compose/.env" || fail "deploy.sh: .env bez COMPOSE_FILE"
+# R7: sama połowa sekretów albo zły format = wyłączone
+GID=123456789012-g3atrapa0123456789.apps.googleusercontent.com
+GSEC=GOCSPX-g3atrapa_0123456789abcdef
+AKEY=sk-ant-api03-g3atrapa_0123456789abcdef
+RKEY=re_atrapa_g3_resend
+(umask 077 && printf 'GOOGLE_CLIENT_ID=%s\nGOOGLE_CLIENT_SECRET=   \n' "$GID" > "$WORK/compose/env/google.env")
+(umask 077 && printf 'ANTHROPIC_API_KEY=nie-klucz\n' > "$WORK/compose/env/llm.env")
+# poczta w dobrym formacie, ale bez logowania: zostaje wyłączona
+(umask 077 && printf 'RESEND_API_KEY=%s\nGOATCASH_MAIL_FROM=GoatCash <konto@goatcash.app>\n' "$RKEY" > "$WORK/compose/env/mail.env")
+"$WORK/compose/deploy.sh" "$GOOD" > "$WORK/deploy1e.log" 2>&1 || { tail -40 "$WORK/deploy1e.log" >&2; fail "deploy.sh z niepełnymi sekretami"; }
+grep -q "logowanie Google: wyłączone" "$WORK/deploy1e.log" || fail "niepełne sekrety Google włączyły logowanie"
+grep -q "funkcje AI na modelu: wyłączone" "$WORK/deploy1e.log" || fail "zły format klucza włączył AI"
+grep -q "konta e-mailem: wyłączone" "$WORK/deploy1e.log" || fail "poczta konta włączona bez logowania"
+ok "niepełne albo źle sformatowane sekrety: logowanie, poczta konta i AI zostają wyłączone"
+(umask 077 && printf 'GOOGLE_CLIENT_ID=%s\nGOOGLE_CLIENT_SECRET=%s\n' "$GID" "$GSEC" > "$WORK/compose/env/google.env")
+(umask 077 && printf 'ANTHROPIC_API_KEY=%s\n' "$AKEY" > "$WORK/compose/env/llm.env")
+"$WORK/compose/deploy.sh" "$GOOD" > "$WORK/deploy1f.log" 2>&1 || { tail -40 "$WORK/deploy1f.log" >&2; fail "deploy.sh z logowaniem i AI"; }
+grep -q "logowanie Google: włączone" "$WORK/deploy1f.log" || fail "deploy.sh nie włączył logowania"
+grep -q "funkcje AI na modelu: włączone" "$WORK/deploy1f.log" || fail "deploy.sh nie włączył AI"
+grep -q "konta e-mailem: włączone" "$WORK/deploy1f.log" || fail "deploy.sh nie włączył poczty konta"
+grep -qx "COMPOSE_FILE=compose.yaml:compose.login.yaml:compose.mail.yaml:compose.ai.yaml:compose.override.yaml" "$WORK/compose/.env" \
+  || fail "deploy.sh: .env bez nakładek ($(cat "$WORK/compose/.env"))"
+[ "$(sha256sum "$WORK/compose/env/web-auth.env")" = "$WA_SUM" ] || fail "kolejne wdrożenie zmieniło sekret Better Auth"
+for log in "$WORK"/deploy*.log; do
+  for secret in "$GSEC" "$AKEY" "$RKEY" "$(sed -n 's/^BETTER_AUTH_SECRET=//p' "$WORK/compose/env/web-auth.env")" \
+    "$(sed -n 's/^PGPASSWORD=//p' "$WORK/compose/env/users-db.env")" "$(sed -n 's/^PGPASSWORD=//p' "$WORK/compose/env/panel-db.env")"; do
+    if grep -qF "$secret" "$log"; then fail "sekret w logu wdrożenia $(basename "$log")"; fi
+  done
+done
+[ "$(nets_of web)" = "${PROJECT}_authdb ${PROJECT}_front ${PROJECT}_web-egress " ] || fail "web z logowaniem: sieci $(nets_of web)"
+[ "$(nets_of api)" = "${PROJECT}_ai-egress ${PROJECT}_backend ${PROJECT}_front " ] || fail "api z AI: sieci $(nets_of api)"
+[ "$(nets_of worker)" = "${PROJECT}_ai-egress ${PROJECT}_backend " ] || fail "worker z AI: sieci $(nets_of worker)"
+# sekrety tylko w swoich usługach
+env_of web | grep -qx ANTHROPIC_API_KEY && fail "web ma ANTHROPIC_API_KEY"
+env_of web | grep -qx RESEND_API_KEY || fail "web z pocztą konta bez RESEND_API_KEY"
+for svc in api worker; do env_of "$svc" | grep -qx RESEND_API_KEY && fail "$svc ma RESEND_API_KEY"; done
+app_get "https://app.goatcash.app:$PORT/konto" | grep -q 'data-testid="logowanie-email"' \
+  || fail "panel z pocztą konta: brak logowania e-mailem na /konto"
+env_of api | grep -Eqx 'BETTER_AUTH_SECRET|GOOGLE_CLIENT_SECRET' && fail "api ma sekret Better Auth albo Google"
+env_of worker | grep -Eqx 'BETTER_AUTH_SECRET|GOOGLE_CLIENT_SECRET|GOATCASH_USERS_DATABASE_PASSWORD' && fail "worker ma sekret logowania"
+env_of api | grep -qx ANTHROPIC_API_KEY || fail "api z AI bez ANTHROPIC_API_KEY"
+env_of worker | grep -qx ANTHROPIC_API_KEY || fail "worker z AI bez ANTHROPIC_API_KEY"
+# R4: panel widzi Postgres (authdb), ale nie Valkey ani kolektor
+for target in valkey:6379 otel-collector:4318; do
+  host="${target%%:*}" port="${target##*:}"
+  dc exec -T web node -e "const s=require('node:net').connect($port,'$host');s.on('connect',()=>process.exit(1));s.on('error',()=>process.exit(0));setTimeout(()=>process.exit(0),3000)" \
+    || fail "web z logowaniem łączy się z $host"
+done
+JWKS="$(app_get "https://app.goatcash.app:$PORT/api/auth/jwks")" || fail "panel: /api/auth/jwks przez Caddy"
+python3 -c 'import json,sys; k=json.load(sys.stdin)["keys"]; assert k and all(x["kty"]=="OKP" and x["crv"]=="Ed25519" and "d" not in x for x in k), k' <<<"$JWKS" \
+  || fail "panel: JWKS bez klucza Ed25519 albo z kluczem prywatnym: $JWKS"
+dc exec -T api python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://web:3000/api/auth/jwks', timeout=5).status == 200 else 1)" \
+  || fail "api nie pobiera JWKS z panelu (http://web:3000/api/auth/jwks)"
+dc exec -T api python -c "import os,psycopg; psycopg.connect(os.environ['GOATCASH_USERS_DATABASE_URL'], password=os.environ['GOATCASH_USERS_DATABASE_PASSWORD']).close()" \
+  || fail "api nie łączy się kontem goatcash_users"
+KEYS="$(dc exec -T postgres psql -U postgres -tAc 'SELECT count(*) FROM jwks')"
+[ "$KEYS" -ge 1 ] || fail "panel nie zapisał klucza JWKS w bazie (konto goatcash_panel)"
+[ "$(api_code /v1/me)" = 401 ] || fail "z logowaniem /v1/me bez tokena powinno dać 401"
+CODE="$(app_get -o /dev/null -w '%{http_code}' -X POST "https://app.goatcash.app:$PORT/api/auth/sign-out")"
+[ "$CODE" = 404 ] || fail "panel: POST /api/auth/sign-out kod $CODE (tylko powrót od Google i JWKS)"
+ok "logowanie, poczta konta i AI: nakładki, panel kontem goatcash_panel bez Valkey, JWKS w bazie, API 401 i konto goatcash_users, sekrety tylko w swoich usługach i nie w logach"
+# R3: rotacja sekretu Better Auth czyści klucze JWKS i sesje; zły plik zatrzymuje wdrożenie
+printf 'BETTER_AUTH_SECRET=zly\n' > "$WORK/compose/env/web-auth.env"
+if "$WORK/compose/deploy.sh" "$GOOD" > "$WORK/deploy1g.log" 2>&1; then fail "deploy.sh przyjął zły sekret Better Auth"; fi
+grep -q "env/web-auth.env: oczekiwana jedna linia" "$WORK/deploy1g.log" || fail "brak komunikatu o złym sekrecie Better Auth"
+rm -f "$WORK/compose/env/web-auth.env"
+"$WORK/compose/deploy.sh" "$GOOD" > "$WORK/deploy1h.log" 2>&1 || { tail -40 "$WORK/deploy1h.log" >&2; fail "deploy.sh po rotacji sekretu Better Auth"; }
+grep -q "sekret Better Auth nowy: klucze JWKS, sesje i stany OAuth usunięte" "$WORK/deploy1h.log" || fail "rotacja sekretu bez czyszczenia JWKS"
+JWKS2="$(app_get "https://app.goatcash.app:$PORT/api/auth/jwks")" || fail "panel: JWKS po rotacji sekretu"
+[ "$JWKS2" != "$JWKS" ] || fail "po rotacji sekretu panel podaje stary klucz JWKS"
+ok "sekret Better Auth: zły plik zatrzymuje wdrożenie, rotacja (rm) daje nowy klucz JWKS i usuwa sesje"
+rm -f "$WORK/compose/env/google.env" "$WORK/compose/env/llm.env" "$WORK/compose/env/mail.env"
+"$WORK/compose/deploy.sh" "$GOOD" > "$WORK/deploy1i.log" 2>&1 || { tail -40 "$WORK/deploy1i.log" >&2; fail "deploy.sh po wyłączeniu logowania i AI"; }
+grep -q "logowanie Google: wyłączone" "$WORK/deploy1i.log" || fail "deploy.sh nie wyłączył logowania"
+grep -q "funkcje AI na modelu: wyłączone" "$WORK/deploy1i.log" || fail "deploy.sh nie wyłączył AI"
+grep -q "konta e-mailem: wyłączone" "$WORK/deploy1i.log" || fail "deploy.sh nie wyłączył poczty konta"
+[ "$(nets_of web)" = "${PROJECT}_front " ] || fail "web bez logowania: sieci $(nets_of web) (tylko front)"
+[ "$(nets_of api)" = "${PROJECT}_backend ${PROJECT}_front " ] || fail "api bez AI: sieci $(nets_of api)"
+env_of api | grep -qx ANTHROPIC_API_KEY && fail "api bez AI ma ANTHROPIC_API_KEY"
+[ "$(api_code /v1/me)" = 503 ] || fail "po wyłączeniu logowania /v1/me powinno dać 503"
+ok "wyłączenie: usunięcie sekretów przywraca panel tylko w sieci front, api bez wyjścia i 503 kont"
 
 echo "== rollback: wdrożenie zepsutego obrazu $BAD"
 if "$WORK/compose/deploy.sh" "$BAD" > "$WORK/deploy2.log" 2>&1; then fail "deploy.sh zepsutego obrazu zakończył się sukcesem"; fi

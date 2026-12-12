@@ -1,7 +1,8 @@
 "use client";
 import { useMemo } from "react";
+import { useStrefa } from "@/components/Strefa";
 import { useWykres } from "@/components/useWykres";
-import { cenaZLiczby, dataUTC, procent } from "@/lib/format";
+import { cenaZLiczby, data, procent } from "@/lib/format";
 import { kolor, RODZINA } from "@/lib/tokeny";
 import type { BacktestRun } from "@/lib/typy";
 
@@ -13,6 +14,7 @@ export function KrzywaKapitalu({
   wynik: BacktestRun;
   odniesienie: BacktestRun;
 }) {
+  const strefa = useStrefa();
   const opcje = useMemo(() => {
     const os = (indeks: number, pokazEtykiety: boolean) => ({
       type: "time",
@@ -21,7 +23,7 @@ export function KrzywaKapitalu({
       axisLabel: {
         show: pokazEtykiety,
         color: kolor("tekst-drugorzedny"),
-        formatter: (v: number) => dataUTC(new Date(v).toISOString()),
+        formatter: (v: number) => data(new Date(v).toISOString(), strefa),
         hideOverlap: true,
       },
     });
@@ -36,8 +38,9 @@ export function KrzywaKapitalu({
       aria: { enabled: false },
       textStyle: { fontFamily: RODZINA },
       grid: [
-        { left: 16, right: 24, top: 16, height: 220, containLabel: true },
-        { left: 16, right: 24, top: 270, height: 90, containLabel: true },
+        // proporcje zamiast pikseli: wykres rośnie z wysokością ekranu (--wykres-wysokosc)
+        { left: 16, right: 24, top: 16, bottom: "31%", containLabel: true },
+        { left: 16, right: 24, top: "75%", bottom: 8, containLabel: true },
       ],
       axisPointer: { link: [{ xAxisIndex: "all" }] },
       tooltip: { trigger: "axis" },
@@ -74,14 +77,13 @@ export function KrzywaKapitalu({
         },
       ],
     };
-  }, [wynik, odniesienie]);
+  }, [wynik, odniesienie, strefa]);
   const ref = useWykres(opcje);
   return (
     <div className="stos-maly">
       <div
         ref={ref}
-        className="wykres"
-        style={{ height: 400 }}
+        className="wykres wykres--duzy"
         role="img"
         aria-label="Krzywa kapitału strategii i punktu odniesienia oraz obsunięcia strategii w czasie. Wartości końcowe są w kaflach metryk, transakcje w tabeli pod wykresem."
         data-testid="krzywa-kapitalu"

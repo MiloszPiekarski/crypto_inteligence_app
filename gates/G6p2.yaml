@@ -1,0 +1,48 @@
+# Bramka pracy G6p2 (E6, rozszerzenie ścieżki pracy 07.12.2026, ADR-0008 „Zmiany”, ADR-0004
+# „Zmiany”): logowanie (Google OAuth; od 08.12.2026 także e-mail i hasło, „Moje konto”) i konto.
+# Kryteria: docs/dokumentacja/testy.md, sekcja 3a (wiersz G6p2). Uruchomienie: make gate G=6p2.
+# Opis wyrównany do wiersza testy.md w audycie końcowym rozszerzenia 12.12.2026 (macierz kont,
+# poz. 43): kryteria i cele bez zmian, `auth-e2e` od 08.12.2026 uruchamia też konto.spec.ts.
+#
+# Druga bramka pracy etapu E6 (G6p zaliczona 29.11.2026, nienaruszona). Część backendowa
+# powstaje w PR B, test Playwright logowania z atrapą dostawcy OIDC razem z panelem (E12c),
+# więc bramka jest w `gate-next` do zamknięcia panelu. Do tego czasu cele są czerwone
+# („NIE ZROBIONE”).
+gate: G6p2
+stage: E6
+criteria: >-
+  auth-schema-drift zielony; testy JWT z ADR-0004 (alg=none, HS256 kluczem publicznym, zły aud,
+  zły iss, wygasły, nieznany kid); 0 IDOR w testach require_owner na każdym endpoincie z danymi
+  użytkownika; limity zwracają 429 z RateLimit-* i Retry-After; usunięcie konta usuwa dane;
+  Playwright logowania z atrapą dostawcy OIDC; od 08.12.2026 („Moje konto”) Playwright
+  e2e/konto.spec.ts z atrapą poczty (rejestracja z potwierdzeniem adresu, ta sama odpowiedź dla
+  istniejącego adresu, jednorazowy link nowego hasła, zmiana adresu w dwóch krokach, sesje i
+  zmiana hasła wylogowująca inne urządzenia, łączenie z Google tylko z potwierdzonym adresem,
+  eksport bez tokenów, limit prób)
+checks:
+  - id: auth-schema-drift
+    name: "getMigrations Better Auth na bazie po alembic upgrade head: brak tabel, kolumn i indeksów do dodania (ADR-0004 pkt 5)"
+    run: make -s auth-schema-drift
+    skip_on_ci_os: [macOS]
+    reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)
+  - id: auth-jwt
+    name: "JWT z ADR-0004: alg=none, HS256 kluczem publicznym, zły aud, zły iss, wygasły, nbf w przyszłości, nieznany kid, brak tokena → 401; poprawny EdDSA → 200 (F-10)"
+    run: make -s auth-jwt-test
+  - id: auth-owner
+    name: "require_owner na 100% endpointów z danymi użytkownika: 0 IDOR (A czyta i zmienia dane B), mutacje require_owner wykryte (F-10)"
+    run: make -s auth-owner-test
+  - id: auth-limits
+    name: "limity sliding window w Valkey (czat, generator, backtest, zapisy konta; per użytkownik, per IP i per /48 dla IPv6): 429 z RateLimit-Policy, RateLimit i Retry-After (F-11)"
+    run: make -s auth-limits-test
+    skip_on_ci_os: [macOS]
+    reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)
+  - id: auth-account-delete
+    name: "usunięcie konta usuwa 100% danych użytkownika w Postgresie (sesje, konta OAuth, obserwowane, strategie, backtesty); liczniki limitów w Valkey zostają do wygaśnięcia okna (ADR-0004 „Zmiany” 07.12.2026 pkt 2) (F-10)"
+    run: make -s auth-account-delete-test
+    skip_on_ci_os: [macOS]
+    reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)
+  - id: auth-e2e
+    name: "Playwright (Chromium) z atrapą dostawcy OIDC: logowanie Google, sesja, wylogowanie, usunięcie konta; bez klienta Google przycisk wyłączony; „Moje konto” z atrapą poczty (e2e/konto.spec.ts: e-mail i hasło, sesje, eksport, limit prób) (F-10)"
+    run: make -s auth-e2e-test
+reports:
+  - docs/gates/G6p2.md

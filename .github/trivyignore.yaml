@@ -1,0 +1,26 @@
+# Wyjątki skanu Trivy w obrazach (ci.yml, job „obraz”, wejście `trivyignores` obu kroków Trivy).
+#
+# Jedyny wyjątek: wbudowana reguła `gcp-service-account` szuka samego napisu
+# `"type": "service_account"`, a SDK Anthropic (od części C, ADR-0009) ma go w docstringach
+# modułu Managed Agents (np. `types/beta/agent_create_params.py`: „sending
+# `{"type": "service_account"}` stores the …”). To dokumentacja pola API, nie klucz.
+# Dowód: przebieg CI PR #229 (commit 8cdd37e), dokładnie te 7 plików; w reszcie
+# site-packages reguła nie ma trafień (recenzja: docs/recenzje/rozszerzenie-recenzja-trivy.md).
+#
+# Wyjątek dotyczy tylko reguły `gcp-service-account` i tylko tych 7 ścieżek (z wiodącym `/`,
+# jak Target w skanie obrazu): inne reguły sekretów w tych plikach i reguła GCP w każdym
+# innym pliku obrazu dalej zatrzymują CI (sprawdzone na Trivy 0.70.0 w recenzji). Podbicie
+# Pythona albo SDK, które przesunie pliki, przywraca alarm (CI czerwone), nie poszerza
+# wyjątku. Pilnuje tego scripts/tests/test_workflows.py (test_trivy_ignore_is_narrow).
+# Decyzja asystenta, zgoda ogólna właściciela 07.12.2026.
+secrets:
+  - id: gcp-service-account
+    paths:
+      - "/app/.venv/lib/python3.12/site-packages/anthropic/resources/beta/agents/__pycache__/agents.cpython-312.pyc"
+      - "/app/.venv/lib/python3.12/site-packages/anthropic/resources/beta/agents/agents.py"
+      - "/app/.venv/lib/python3.12/site-packages/anthropic/types/beta/agent_create_params.py"
+      - "/app/.venv/lib/python3.12/site-packages/anthropic/types/beta/agent_update_params.py"
+      - "/app/.venv/lib/python3.12/site-packages/anthropic/types/beta/beta_managed_agents_agent.py"
+      - "/app/.venv/lib/python3.12/site-packages/anthropic/types/beta/beta_managed_agents_session_agent.py"
+      - "/app/.venv/lib/python3.12/site-packages/anthropic/types/beta/beta_managed_agents_session_thread_agent.py"
+    statement: docstringi SDK Anthropic (Managed Agents) z przykładem pola {"type":"service_account"}

@@ -1,6 +1,17 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Locator, type Page, test } from "@playwright/test";
-import { BTC, otworzLaboratorium, otworzWidok, scenariusz, WIDOKI, zadaniaApi } from "./pomoc";
+import type { Locator, Page } from "@playwright/test";
+import {
+  BTC,
+  expect,
+  gotowyWidok,
+  naglowekKina,
+  otworzLaboratorium,
+  otworzWidok,
+  scenariusz,
+  test,
+  WIDOKI,
+  zadaniaApi,
+} from "./pomoc";
 
 test.afterAll(async () => scenariusz("dane"));
 
@@ -56,7 +67,7 @@ for (const [plik, widok] of Object.entries(WIDOKI)) {
 test("axe: strona aktywa z rozwiniętymi szczegółami i podpowiedzią", async ({ page }) => {
   await scenariusz("dane");
   await page.goto(`/aktywa/${BTC}?interwal=1d`);
-  await page.getByTestId("agent-trend").getByText("Dlaczego?").click();
+  await page.getByTestId("agent-trend").getByText("Na czym opiera się ta ocena").click();
   await page.getByTestId("agent-trend").getByText("Szczegóły techniczne").click();
   await page.getByText("Pokaż dane (ostatnie 24 świece)").click();
   await page.getByRole("button", { name: "Wyjaśnienie" }).first().focus();
@@ -94,7 +105,7 @@ test("klawiatura: pominięcie nawigacji, fokus widoczny, wiersz tabeli dostępny
   page,
 }) => {
   await scenariusz("dane");
-  await page.goto("/");
+  await page.goto("/rynek");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Przejdź do treści" })).toBeFocused();
   await page.keyboard.press("Enter");
@@ -120,7 +131,7 @@ test("klawiatura: zadania Z1–Z4 i backtest bez myszy (U9)", async ({ page }) =
   // drugi audyt E12b, U9: wcześniej klawiatura była sprawdzana tylko na przeglądzie
   test.setTimeout(120_000);
   await scenariusz("dane");
-  await page.goto("/");
+  await page.goto("/rynek");
   await page.waitForLoadState("networkidle");
   // Z1: przegląd → wiersz BTC
   const btc = page.getByTestId("tabela-przegladu").getByRole("link", { name: /^BTC/ });
@@ -128,6 +139,9 @@ test("klawiatura: zadania Z1–Z4 i backtest bez myszy (U9)", async ({ page }) =
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/aktywa/${BTC}$`));
   await page.waitForLoadState("networkidle");
+  // E12d: w czasie lotu sceny (ok. 1,4 s) treść jest `inert`; Tab chodzi wtedy tylko po
+  // nagłówku i stopce, więc limit kroków liczymy od chwili, gdy zakładka stoi
+  await gotowyWidok(page);
   // Z3: interwał wykresu 4h, potem ryzyko i scenariusze na tej samej stronie
   const interwal = page.getByRole("link", { name: "4h", exact: true });
   await tabDo(page, interwal);
@@ -138,15 +152,17 @@ test("klawiatura: zadania Z1–Z4 i backtest bez myszy (U9)", async ({ page }) =
     "true",
   );
   await expect(page.getByTestId("pasek-ryzyka")).toBeVisible();
-  // Z2: „Dlaczego?” agenta Trend rozwijane klawiszem Enter
+  // Z2: „Na czym opiera się ta ocena” agenta Trend rozwijane klawiszem Enter
   const trend = page.getByTestId("agent-trend");
-  await tabDo(page, trend.locator("summary", { hasText: "Dlaczego?" }));
+  await tabDo(page, trend.locator("summary", { hasText: "Na czym opiera się ta ocena" }));
   await page.keyboard.press("Enter");
-  await expect(trend.getByText("Siła trendu ADX 14 (0–100)")).toBeVisible();
+  await expect(trend.getByText("Siła trendu (ADX 14, skala 0–100)")).toBeVisible();
   // Z4: Laboratorium z nawigacji, strategia strzałką, test klawiszem Enter
-  await tabDo(page, page.getByRole("link", { name: "Laboratorium", exact: true }).first());
+  // zakładka w nawigacji sceny: „Laboratorium strategii” (poprawki interfejsu 10.12.2026)
+  await tabDo(page, naglowekKina(page).getByRole("link", { name: /Laboratorium strategii$/ }));
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("formularz-strategii")).toHaveAttribute("data-gotowy", "tak");
+  await gotowyWidok(page);
   await tabDo(page, page.getByLabel("Kup i trzymaj"));
   await page.keyboard.press("ArrowDown");
   await expect(page.getByLabel("Przecięcie EMA")).toBeChecked();

@@ -1,10 +1,10 @@
+import { LadowanieSceny } from "@/components/kino/LadowanieSceny";
 import { StanLadowania } from "@/components/Stany";
 
 export default function Ladowanie() {
   return (
-    <>
-      <h1>Laboratorium: test strategii na historii</h1>
+    <LadowanieSceny kicker="Test strategii na historii cen" tytul="Laboratorium strategii">
       <StanLadowania wiersze={5} wysokosc={48} />
-    </>
+    </LadowanieSceny>
   );
 }

@@ -8,9 +8,16 @@
   bez nakładania i wszystkie godzinowe, z adnotacją) i z raportu walk-forward, z oznaczeniem
   źródła (decyzja właściciela 1.12.2026), porównanie z `baseline_50` i `baseline_freq`;
   dla `ml_forecaster` blok walk-forward z przebiegu `fusion-report` (decyzja 03.12.2026, P10).
+- `GET /v1/assets/{asset_id}/explanation` (rozszerzenie E8, G8p2): „Dlaczego?”: top 5 udziałów
+  SHAP kierunku i mediany z faktów ostatniego dowodu `ml_forecaster` (`explanation.py`).
+- `GET /v1/assets/{asset_id}/narrative` (rozszerzenie 07.12.2026, G10p): Narrator i Adwokat
+  diabła do ostatniej oceny, z tabeli `narratives` (tekst powstaje w workerze, `narrative.py`).
 - `GET /v1/assets/{asset_id}/assessment` (E9): ostatnia ocena aktywa (fuzja albo reguła
   awaryjna, kwantyle, ryzyko z powodami, komunikaty, niezgoda, brakujący agenci); każda
   odpowiedź z oceną zawiera informację o braku porady (F-37).
+- `GET /v1/assets/{asset_id}/outlook` (poprawki interfejsu 10.12.2026): „Co może się stać
+  w ciągu 24 h”: zakres 80%, szanse ruchu o więcej niż ±5% i wahania na tle normy pary,
+  z aktualnej oceny, dowodu agenta Ryzyko i świec dziennych (`outlook.py`).
 """
 
 from __future__ import annotations
@@ -35,6 +42,9 @@ from goatcash.agents.api import (
 )
 from goatcash.fusion.api import AssessmentReader
 from goatcash.http_api import cursor as cursors
+from goatcash.http_api import explanation as explanations
+from goatcash.http_api import narrative as narratives
+from goatcash.http_api import outlook as outlooks
 from goatcash.http_api.assessment import MAX_AGE, checked_assessment
 from goatcash.http_api.errors import responses
 from goatcash.http_api.market import EPOCH, AssetId, Cursor, Reader
@@ -42,11 +52,14 @@ from goatcash.http_api.schemas import (
     Agent,
     AgentMetrics,
     Assessment,
+    AssetNarrative,
     BrierPoint,
     CalibrationBin,
     Evidence,
+    ForecastExplanation,
     Horizon,
     MetricsBlock,
+    Outlook,
     Page,
     RegimeMetrics,
 )
@@ -59,6 +72,7 @@ from goatcash.ledger.api import (
     group_metrics,
     non_overlapping,
 )
+from goatcash.llm.api import EVERY_H, narrated
 
 router = APIRouter(tags=["analysis"])
 Limit = Annotated[int, Query(ge=1, le=200, description="liczba elementów na stronie")]
@@ -114,6 +128,80 @@ def list_evidence(  # noqa: PLR0913, PLR0917 (parametry zapytania i zależności
     )
 
 
+def narrative_reader(request: Request) -> narratives.NarrativeReader:
+    found: narratives.NarrativeReader | None = getattr(request.app.state, "narratives", None)
+    if found is None:
+        raise HTTPException(status_code=503, detail="Narracje nie są skonfigurowane.")
+    return found
+
+
+Narratives = Annotated[narratives.NarrativeReader, Depends(narrative_reader)]
+
+
+@router.get(
+    "/assets/{asset_id}/narrative",
+    summary="Narracja i kontrargument do oceny aktywa",
+    operation_id="getNarrative",
+    responses=responses(404, 422, 503),
+)
+def get_narrative(
+    asset_id: AssetId, store: Reader, data: Narratives, request: Request
+) -> AssetNarrative:
+    """Opis ostatniej oceny aktywa (Narrator) i najmocniejszy kontrargument (Adwokat diabła),
+    z odnośnikami do dowodów agentów. Tekst modelu językowego albo szablonu platformy (pole
+    `source`), sprawdzony walidatorem liczb i nazw aktywów.
+
+    Wyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).
+    """
+    asset = store.get_asset(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Nie ma aktywa o tym identyfikatorze.")
+    now = request.app.state.clock()
+    stored = assessments(request).latest(asset.symbol, narratives.HORIZON, since=now - MAX_AGE)
+    current = None if stored is None else checked_assessment(stored, now)
+    if stored is None or current is None:
+        raise HTTPException(status_code=404, detail="Brak aktualnej narracji tego aktywa.")
+    # Narracja oceny sprzed najwyżej `EVERY_H` godzin (reguła workera `due`), więc okno odczytu
+    # = EVERY_H + MAX_AGE; czy opisuje bieżącą ocenę, rozstrzyga `narratives.current_rows`.
+    rows = data.latest(
+        asset.symbol, narratives.HORIZON, since=now - MAX_AGE - timedelta(hours=EVERY_H)
+    )
+    found = narratives.build(asset.symbol, narratives.current_rows(rows, narrated(stored)))
+    if found is None:
+        raise HTTPException(status_code=404, detail="Brak aktualnej narracji tego aktywa.")
+    return found
+
+
+@router.get(
+    "/assets/{asset_id}/explanation",
+    summary="Wyjaśnienie prognozy modelu ML (SHAP)",
+    operation_id="getExplanation",
+    responses=responses(404, 422, 503),
+)
+def get_explanation(
+    asset_id: AssetId, store: Reader, data: Analysis, request: Request
+) -> ForecastExplanation:
+    """„Dlaczego?”: które cechy najbardziej przesunęły prognozę 24 h modelu `ml_forecaster`
+    (top 5 wartości Shapleya dla kierunku i mediany zwrotu), z aktualnego dowodu.
+
+    Wyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).
+    """
+    asset = store.get_asset(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Nie ma aktywa o tym identyfikatorze.")
+    latest = [
+        e
+        for e in data.latest_evidence(asset.symbol, explanations.HORIZON)
+        if e.agent.name == explanations.ML_AGENT
+    ]
+    found = None if not latest else explanations.build(latest[0], request.app.state.clock())
+    if found is None:
+        raise HTTPException(
+            status_code=404, detail="Brak aktualnego wyjaśnienia prognozy modelu dla tego aktywa."
+        )
+    return found
+
+
 def assessments(request: Request) -> AssessmentReader:
     found: AssessmentReader | None = getattr(request.app.state, "assessments", None)
     if found is None:
@@ -152,6 +240,35 @@ def get_assessment(
             status_code=404, detail="Brak aktualnej oceny tego aktywa dla horyzontu."
         )
     return found
+
+
+@router.get(
+    "/assets/{asset_id}/outlook",
+    summary="Perspektywa ceny na 24 h",
+    operation_id="getOutlook",
+    responses=responses(404, 422, 503),
+)
+def get_outlook(
+    asset_id: AssetId, store: Reader, data: Assessments, analysis: Analysis, request: Request
+) -> Outlook:
+    """„Co może się stać w ciągu 24 h”: zakres zmiany ceny (80%), szanse spadku i wzrostu
+    o więcej niż 5% oraz wahania na tle normy pary (metody: `docs/praca/metody.md`, 6b).
+
+    Wyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).
+    """
+    asset = store.get_asset(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Nie ma aktywa o tym identyfikatorze.")
+    now = request.app.state.clock()
+    stored = data.latest(asset.symbol, "1d", since=now - MAX_AGE)
+    current = None if stored is None else checked_assessment(stored, now)
+    if current is None:
+        raise HTTPException(
+            status_code=404, detail="Brak aktualnej oceny tego aktywa dla horyzontu."
+        )
+    sigma = outlooks.risk_sigma(analysis.latest_evidence(asset.symbol, "1d"), now)
+    bars = [] if sigma is None else store.candles(asset_id, "1d", None, outlooks.DAILY_CANDLES)
+    return outlooks.build(current, sigma, [float(b.close) for b in reversed(bars)])
 
 
 def _status(spec: AgentSpec, params: AgentParams | None, ml: MlConfig) -> str:

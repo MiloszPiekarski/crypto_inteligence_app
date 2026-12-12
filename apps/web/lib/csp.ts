@@ -1,7 +1,12 @@
 /** Polityka CSP panelu. Przeglądarka łączy się tylko z własnym adresem (dane z API pobiera
  * serwer Next.js), więc `connect-src` to `'self'`. Style w atrybutach są dozwolone, bo
- * wykresy (ECharts SVG) i pozycje elementów sceny ustawiają je w atrybucie `style`. */
-export function contentSecurityPolicy(nonce: string, dev: boolean): string {
+ * wykresy (ECharts SVG) i pozycje elementów sceny ustawiają je w atrybucie `style`.
+ * `formularze`: dodatkowe źródła `form-action` (strona logowania Google, w testach atrapa). */
+export function contentSecurityPolicy(
+  nonce: string,
+  dev: boolean,
+  formularze: readonly string[] = [],
+): string {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
@@ -13,7 +18,9 @@ export function contentSecurityPolicy(nonce: string, dev: boolean): string {
     `connect-src 'self'${dev ? " ws:" : ""}`,
     "object-src 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
+    // logowanie: formularz akcji serwera przekierowuje do Google (bez JS przeglądarka
+    // sprawdza `form-action` także dla przekierowania; G12p2, F-37)
+    ["form-action 'self'", ...formularze].join(" "),
     "frame-ancestors 'none'",
   ].join("; ");
 }

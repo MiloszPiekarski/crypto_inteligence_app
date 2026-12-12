@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ensure-writer-role.sh KONTO TAG: konta logowania procesów, które zapisują w bazie
-# (KONTO: ingest albo worker). Jawne uprawnienia do konkretnych tabel, bez członkostwa w rolach
+# (KONTO: ingest, worker albo users). Jawne uprawnienia do konkretnych tabel, bez członkostwa w rolach
 # grupowych (zgłoszenie #155, decyzja właściciela 1.12.2026, E7): goatcash_app i goatcash_readonly
 # widzą dane użytkowników (public."user", profiles, notification_channels) i tabele bota
 # (INSERT do bot.order_intents, UPDATE bot.kill_switches), a ingest parsuje odpowiedzi giełd
@@ -11,9 +11,27 @@
 #   goatcash_worker (proces worker, E7): odczyt cen referencyjnych, zapis cech, rejestr agentów,
 #     dowody, rozliczenia Ledgera, outbox (features.ready, evidence.published i od E9
 #     assessment.updated); od E9 (decyzja właściciela 03.12.2026, P8) zapis ocen
-#     (`assessments`) i odczyt statusu DQ pary do oceny ryzyka (`dq_status` z `instruments`).
+#     (`assessments`) i odczyt statusu DQ pary do oceny ryzyka (`dq_status` z `instruments`);
+#     od rozszerzenia 07.12.2026 (ADR-0009 pkt 6) zapis narracji do ocen (`narratives`).
+#   goatcash_users (proces api, rozszerzenie 07.12.2026, G6p2): dane kont zalogowanych
+#     użytkowników (profil, obserwowane, zapisane strategie) i usunięcie konta (DELETE wiersza
+#     `"user"`; kaskada kluczy obcych działa z prawami właściciela tabel, więc konto nie
+#     potrzebuje praw do sesji i kont OAuth). Osobne konto od `goatcash_api` (tylko odczyt
+#     danych rynkowych): wstrzyknięcie SQL w zapytaniach rynkowych (połączenie goatcash_api)
+#     nie daje dostępu do danych kont. Nie chroni przed przejęciem całego procesu api, który
+#     ma hasła obu kont (recenzja wdrożenia logowania, R11).
+#   goatcash_panel (proces web, logowanie Google przez Better Auth, rozszerzenie 07.12.2026,
+#     G6p2): tylko tabele Better Auth (`user`, `session`, `account`, `verification`, `jwks`),
+#     bez danych rynkowych, profili i strategii. Zastępuje rolę grupową goatcash_auth z v0001
+#     (bez członkostwa, #155). DELETE tylko tam, gdzie Better Auth usuwa wiersze panelu:
+#     sesja (wylogowanie, wygaśnięcie), weryfikacja (stan OAuth po powrocie od Google, token
+#     nowego hasła) i konto logowania (odłączenie Google w „Moje konto”, 08.12.2026);
+#     usunięcie konta robi API kontem goatcash_users. Kolumny Better Auth mają nazwy camelCase
+#     (lista kolumn skryptu ich nie przyjmuje), więc INSERT i UPDATE są na całych tabelach.
+#     Wystarczalność listy sprawdza scripts/auth_schema_drift.py (Better Auth na Postgresie
+#     tym kontem: użytkownik, konto OAuth, sesja, weryfikacja, klucze JWKS, podpis JWT).
 #
-# Lista: `tabela=PRAWO[(kolumna|kolumna)],...`; INSERT i UPDATE tylko na kolumnach, które kod
+# Lista: `tabela=PRAWO[(kolumna|kolumna)],...` (DELETE tylko na całej tabeli, tylko users); INSERT i UPDATE tylko na kolumnach, które kod
 # zapisuje (recenzja #165, M4): przejęty proces nie przepisze zapisanego dowodu razem ze skrótem
 # treści (zapis przed faktem, F-13), nie cofnie `created_at` i nie zmieni treści zdarzeń
 # w outbox (tylko `published_at`). Kolumny z IDENTITY nie wymagają uprawnień do sekwencji.
@@ -34,14 +52,23 @@
 #   - własność obiektu albo uprawnienie do funkcji, bazy, parametru (pg_shdepend, cały klaster);
 #   - brak któregokolwiek uprawnienia z listy.
 #
+# Limit połączeń konta (CONNECTION LIMIT): 10, a goatcash_worker 20. Proces worker trzyma 11
+# połączeń (WORKER_DB_CONNECTIONS w goatcash/agents/__main__.py: 8 i 3 narracji), a obok niego
+# tym samym kontem działają raporty (agents-report.yml: 2, ml-report.yml: 1) i ponowne
+# połączenie po zerwaniu; przy limicie 10 jedenastym połączeniem był odczyt dowodów narracji
+# (lekcje 08.12.2026). Suma limitów kont (api 20, ingest, users, panel po 10, worker 20) jest
+# mniejsza niż max_connections obrazu Postgresa minus połączenia zastrzeżone dla superużytkownika
+# (test bazy test_worker_narrates_within_role_connection_limit, ten sam obraz co staging).
+#
 # Hasło z ./env/<konto>-db.env (PGPASSWORD; tworzy je deploy.sh na serwerze), nie z repo.
 # Plik czytany bez wykonywania (sed, nie `.`), hasło idzie do psql przez stdin (`\set`), nie
 # w argumentach procesu (widocznych w `ps`), a sesja wyłącza zapis tekstu poleceń w logu
 # serwera i w pg_stat_statements (wzorzec ensure-api-role.sh, recenzje E6: W1 i I1).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-KIND="${1:?Użycie: ensure-writer-role.sh ingest|worker sha-<commit>}"
-TAG="${2:?Użycie: ensure-writer-role.sh ingest|worker sha-<commit>}"
+KIND="${1:?Użycie: ensure-writer-role.sh ingest|worker|users|panel sha-<commit>}"
+TAG="${2:?Użycie: ensure-writer-role.sh ingest|worker|users|panel sha-<commit>}"
+CONNLIMIT=10
 OUTBOX="event_outbox=SELECT,INSERT(event_id|type|schema_version|payload|occurred_at|correlation_id),UPDATE(published_at)"
 case "$KIND" in
   ingest)
@@ -55,6 +82,7 @@ case "$KIND" in
     GRANTS+=";$OUTBOX"
     ;;
   worker)
+    CONNLIMIT=20
     GRANTS="assets=SELECT;candles_ref=SELECT;instruments=SELECT;dq_status=SELECT"
     GRANTS+=";feature_sets=SELECT,INSERT(name|version|definition|code_version)"
     GRANTS+=";feature_values=SELECT,INSERT(feature_set_id|asset_id|quote_asset_id|feature|as_of|data_cutoff|value|status),UPDATE(value|status|data_cutoff|ingested_at)"
@@ -64,9 +92,29 @@ case "$KIND" in
     # SELECT na ocenach: INSERT … ON CONFLICT … RETURNING wymaga SELECT na kolumnach celu
     # konfliktu i zwracanej (recenzja kont E9, U4); oceny i tak są publiczne przez API
     GRANTS+=";assessments=SELECT,INSERT(public_id|asset_id|quote_asset_id|horizon|as_of|p_up|quantiles|regime|evidence_ids|fusion_version|method|source_agent|risk_level|risk_reasons|messages|disagreement|missing_agents|rules_version|templates_version)"
+    # Narracje (ADR-0009 pkt 6): zapis bez UPDATE (ON CONFLICT DO NOTHING: tekst raz zapisany
+    # do oceny się nie zmienia), SELECT do decyzji o następnej narracji
+    GRANTS+=";narratives=SELECT,INSERT(assessment_id|language|body|model|prompt_version|validated|role|source|fallback_reason|cost_micro_usd)"
     GRANTS+=";$OUTBOX"
     ;;
-  *) echo "nieznane konto: $KIND (ingest albo worker)"; exit 1 ;;
+  users)
+    # Profil: INSERT … ON CONFLICT DO NOTHING i SELECT, bez UPDATE (profilu i roli nie da się
+    # przepiąć na innego użytkownika, recenzja B, ustalenie 4). Obserwowane: ON CONFLICT …
+    # DO UPDATE wymaga UPDATE kolumny celu; RETURNING i WHERE: SELECT
+    GRANTS="profiles=SELECT,INSERT(user_id|public_id)"
+    GRANTS+=";watchlists=SELECT,INSERT(public_id|user_id|name|asset_ids),UPDATE(asset_ids)"
+    GRANTS+=";strategies=SELECT,INSERT(public_id|user_id|name|definition),UPDATE(name|definition),DELETE"
+    GRANTS+=";user=SELECT(id),DELETE"
+    GRANTS+=";assets=SELECT(asset_id|public_id)"
+    ;;
+  panel)
+    GRANTS="user=SELECT,INSERT,UPDATE"
+    GRANTS+=";account=SELECT,INSERT,UPDATE,DELETE"
+    GRANTS+=";session=SELECT,INSERT,UPDATE,DELETE"
+    GRANTS+=";verification=SELECT,INSERT,UPDATE,DELETE"
+    GRANTS+=";jwks=SELECT,INSERT"
+    ;;
+  *) echo "nieznane konto: $KIND (ingest, worker, users albo panel)"; exit 1 ;;
 esac
 ENV_FILE="./env/$KIND-db.env"
 PASS="$(sed -n 's/^PGPASSWORD=//p' "$ENV_FILE" | head -n 1)"
@@ -76,6 +124,7 @@ esac
 {
   printf '\\set pass %s\n' "$PASS"
   printf '\\set account goatcash_%s\n' "$KIND"
+  printf '\\set connlimit %s\n' "$CONNLIMIT"
   printf '\\set grants %s\n' "$GRANTS"
   cat <<'SQL'
 SET client_min_messages = warning;
@@ -103,20 +152,24 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT FROM writer_grants g
-        WHERE g.spec !~ '^(SELECT|INSERT|UPDATE)(\([a-z0-9_|]+\))?$' OR g.rel !~ '^[a-z_]+$'
+        WHERE (g.spec !~ '^(SELECT|INSERT|UPDATE)(\([a-z0-9_|]+\))?$'
+               AND NOT (g.spec = 'DELETE'
+                        AND current_setting('goatcash.account') IN ('goatcash_users', 'goatcash_panel')))
+           OR g.rel !~ '^[a-z_]+$'
            OR to_regclass(format('public.%I', g.rel)) IS NULL
            OR EXISTS (SELECT FROM unnest(g.cols) AS c (name)
                       WHERE NOT EXISTS (SELECT FROM pg_attribute a
                                         WHERE a.attrelid = format('public.%I', g.rel)::regclass
                                           AND a.attname = c.name AND NOT a.attisdropped))
     ) THEN
-        RAISE EXCEPTION 'lista uprawnień: tylko SELECT, INSERT, UPDATE na istniejących tabelach i kolumnach public';
+        RAISE EXCEPTION 'lista uprawnień: tylko SELECT, INSERT, UPDATE (users i panel także DELETE) na istniejących tabelach i kolumnach public';
     END IF;
 END $$;
 SELECT format('CREATE ROLE %I LOGIN', :'account')
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'account') \gexec
 SELECT format('ALTER ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION '
-              'NOBYPASSRLS INHERIT CONNECTION LIMIT 10 PASSWORD %L', :'account', :'pass') \gexec
+              'NOBYPASSRLS INHERIT CONNECTION LIMIT %s PASSWORD %L', :'account',
+              :'connlimit'::int, :'pass') \gexec
 SELECT format('ALTER ROLE %I IN DATABASE %I RESET ALL', :'account', current_database()) \gexec
 SELECT format('ALTER ROLE %I RESET ALL', :'account') \gexec
 SELECT format('REVOKE ALL ON ALL TABLES IN SCHEMA public, bot FROM %I', :'account') \gexec
@@ -177,7 +230,12 @@ BEGIN
         WHERE n.nspname NOT IN ('information_schema') AND n.nspname NOT LIKE 'pg\_%'
           AND n.nspname NOT LIKE '\_timescaledb%' AND n.nspname NOT LIKE 'timescaledb\_%'
           AND CASE WHEN c.relkind NOT IN ('r', 'p', 'v', 'm', 'f') THEN false
-                   ELSE has_table_privilege(me, c.oid, p.priv) END
+                   ELSE has_table_privilege(me, c.oid, p.priv)
+                        -- DELETE z listy (tylko users i panel) na całej tabeli, bez opcji GRANT
+                        AND NOT (n.nspname = 'public' AND p.priv = 'DELETE'
+                                 AND pg_temp.writer_allowed(c.relname, 'DELETE', NULL)
+                                 AND NOT has_table_privilege(me, c.oid,
+                                                             'DELETE WITH GRANT OPTION')) END
         LIMIT 1;
     END IF;
     IF bad IS NOT NULL THEN

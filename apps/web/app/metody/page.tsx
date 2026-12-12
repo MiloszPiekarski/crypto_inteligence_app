@@ -1,22 +1,35 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { DaneSceny } from "@/components/kino/kontekst";
+import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { PrzyrzadStacji } from "@/components/kino/PrzyrzadStacji";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { WykresBriera, WykresKalibracji } from "@/components/WykresyMetod";
-import { WyscigKoz } from "@/components/WyscigKoz";
-import { pobierzAgentow, pobierzMetryki } from "@/lib/api";
+import { pobierzAgentow, pobierzMetryki, pobierzPrzeglad } from "@/lib/api";
 import { AGENCI, agent, rezim } from "@/lib/etykiety";
 import { liczba, procent } from "@/lib/format";
+import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import {
   bezRozliczen,
   blokZrodla,
+  odpowiedzBriera,
+  odpowiedzKalibracji,
   podsumowanieMetod,
   wierszeMetod,
   ZRODLA,
   type Zrodlo,
 } from "@/lib/metody";
+import { podsumowanie, wiersze as wierszePrzegladu } from "@/lib/przeglad";
+import { zakresToru } from "@/lib/przewaga";
+import { strefaZadania } from "@/lib/strefa-serwer";
 import type { AgentMetrics } from "@/lib/typy";
 
-export const metadata: Metadata = { title: "Metody i wiarygodność" };
+// Trafność modeli (dawniej „Metody i wiarygodność”; wewnętrzna nazwa miejsca sceny: „stacja”).
+// Poprawki interfejsu 10.12.2026, pkt 9: trzy zdania na górze, każdy wykres zatytułowany
+// pytaniem z odpowiedzią pod spodem, wersje i opisy techniczne w „Szczegółach dla
+// zaawansowanych”, tabela stanów rynku z objaśnieniem kolumn. Odpowiedzi liczone wprost
+// z metryk API (`lib/metody.ts`, `odpowiedzKalibracji`, `odpowiedzBriera`).
+export const metadata: Metadata = { title: "Trafność modeli" };
 
 type Props = { searchParams: Promise<{ zrodlo?: string | string[]; agent?: string | string[] }> };
 
@@ -37,16 +50,32 @@ function Wzgledem({ brier, odniesienie }: { brier: number | null; odniesienie: n
   );
 }
 
-export default async function Metody({ searchParams }: Props) {
+function Naglowek({ children }: { children?: React.ReactNode }) {
+  return (
+    <header className="kino-tytul">
+      <p className="kino-kicker">Jak często modele mają rację</p>
+      <h1 className="kino-h1">Trafność modeli</h1>
+      {children}
+    </header>
+  );
+}
+
+export default async function StacjaKalibracji({ searchParams }: Props) {
   const parametry = await searchParams;
   const zrodlo: Zrodlo = parametry.zrodlo === "zywo" ? "zywo" : "historia";
-  const agenci = await pobierzAgentow();
+  const [agenci, przeglad] = await Promise.all([pobierzAgentow(), pobierzPrzeglad()]);
+  const wp = przeglad.ok ? wierszePrzegladu(przeglad.data.items, new Date()) : [];
+  const ostatniaSwieca = wp.length > 0 ? podsumowanie(wp).ostatniaSwieca : null;
+  const czasDanych = czasDanychNaglowka(ostatniaSwieca, await strefaZadania());
   if (!agenci.ok) {
     return (
-      <>
-        <h1>Metody i wiarygodność</h1>
-        <StanBledu blad={agenci.blad} sekcja="Lista agentów" />
-      </>
+      <div className="kino-tresc">
+        <Naglowek />
+        <div className="kino-panel" data-kino-panel>
+          <StanBledu blad={agenci.blad} sekcja="Lista agentów" />
+        </div>
+        <MiejsceSceny miejsce="stacja" dane={bezDanych(czasDanych)} />
+      </div>
     );
   }
   const odpowiedzi = await Promise.all(agenci.data.map((a) => pobierzMetryki(a.name)));
@@ -63,21 +92,29 @@ export default async function Metody({ searchParams }: Props) {
   const pelne = wybrany ? metryki[wybrany.nazwa] : undefined;
   const blok = pelne ? blokZrodla(pelne, zrodlo) : null;
   const link = (z: Zrodlo, a?: string) => `?zrodlo=${z}${a ? `&agent=${a}` : ""}`;
+  // tory przyrządu w tej samej kolejności co w PrzyrzadStacji (agenci bez punktów odniesienia)
+  const przewagi = wiersze.filter((w) => !w.odniesienie).map((w) => w.przewaga);
+  const dane: DaneSceny = {
+    ...bezDanych(czasDanych),
+    wyscig: bezRozliczen(wiersze)
+      ? null
+      : { przewagi, zakres: zakresToru(przewagi.filter((x): x is number => x !== null)) },
+  };
 
   return (
-    <>
-      <div className="stos-maly">
-        <h1>Metody i wiarygodność</h1>
+    <div className="kino-tresc">
+      <Naglowek>
         {bezRozliczen(wiersze) ? null : (
-          <p data-testid="zdanie-odpowiedz">
-            Agenci z wynikiem Briera lepszym niż prosta częstość z historii: {p.lepsi} z{" "}
-            {p.oceniani} (horyzont 24 h, {ZRODLA[zrodlo]}). Pokazujemy to także wtedy, gdy przewagi
-            nie ma.
+          <p className="kino-lead" data-testid="zdanie-odpowiedz">
+            Każdą prognozę na 24 h sprawdzamy potem z tym, co naprawdę stało się z ceną. Lepiej niż
+            zwykłe zgadywanie przewidywało kierunek {p.lepsi} z {p.oceniani} modeli (źródło:{" "}
+            {ZRODLA[zrodlo]}). Pokazujemy to także wtedy, gdy przewagi nie ma, bo na 24 h jest ona
+            zwykle mała.
           </p>
         )}
-      </div>
-      <fieldset className="rzad grupa">
-        <legend className="drugorzedny">Źródło metryk</legend>
+      </Naglowek>
+      <fieldset className="rzad grupa kino-zrodlo">
+        <legend className="drugorzedny">Na czym sprawdzamy</legend>
         {(Object.keys(ZRODLA) as Zrodlo[]).map((z) => (
           <Link
             key={z}
@@ -96,22 +133,48 @@ export default async function Metody({ searchParams }: Props) {
         ) : null}
       </fieldset>
       {pierwszyBlad && !pierwszyBlad.ok ? (
-        <StanBledu blad={pierwszyBlad.blad} sekcja="Metryki części agentów" />
+        <div className="kino-panel" data-kino-panel>
+          <StanBledu blad={pierwszyBlad.blad} sekcja="Metryki części agentów" />
+        </div>
       ) : null}
       {bezRozliczen(wiersze) ? (
-        <StanBrakDanych
-          tytul="Brak rozliczonych prognoz"
-          powod={
-            zrodlo === "zywo"
-              ? "Pierwsze prognozy zostaną rozliczone po 24 h od uruchomienia."
-              : "Wyniki testu historycznego nie są jeszcze dostępne."
-          }
-        />
+        <div className="kino-panel" data-kino-panel>
+          <StanBrakDanych
+            tytul="Brak rozliczonych prognoz"
+            powod={
+              zrodlo === "zywo"
+                ? "Pierwsze prognozy zostaną rozliczone po 24 h od uruchomienia."
+                : "Wyniki testu historycznego nie są jeszcze dostępne."
+            }
+          />
+        </div>
       ) : (
         <>
-          <WyscigKoz wiersze={wiersze} />
-          <section className="stos" aria-labelledby="porownanie-tytul">
-            <h2 id="porownanie-tytul">Porównanie agentów</h2>
+          <div className="kino-panel kino-stacja" data-kino-panel data-kino-wyscig>
+            <PrzyrzadStacji wiersze={wiersze} />
+          </div>
+          <section
+            className="kino-panel kino-panel--tabela stos"
+            data-kino-panel
+            aria-labelledby="porownanie-tytul"
+          >
+            <h2 id="porownanie-tytul" className="kino-h3">
+              Jak wypadają poszczególne modele?
+            </h2>
+            <ul className="lista drugorzedny" data-testid="objasnienie-kolumn">
+              <li>
+                Brier: średni błąd podawanej szansy wzrostu. Niżej znaczy lepiej; 0,25 to poziom
+                rzutu monetą.
+              </li>
+              <li>
+                Pokrycie przedziału 90%: jak często cena trafiała w zakres „9 na 10”. Dobry model ma
+                tu blisko 90%.
+              </li>
+              <li>
+                „Względem…”: czy model ma niższy błąd niż proste zgadywanie (stałe 50% albo częstość
+                wzrostów z historii).
+              </li>
+            </ul>
             <table data-testid="tabela-metod">
               <thead>
                 <tr>
@@ -144,7 +207,7 @@ export default async function Metody({ searchParams }: Props) {
                     </th>
                     {w.blok === null ? (
                       <td colSpan={7} className="drugorzedny">
-                        za mało rozliczonych prognoz ({w.n}/{w.minimum})
+                        za mało sprawdzonych prognoz ({w.n} z {w.minimum})
                       </td>
                     ) : (
                       <>
@@ -182,15 +245,29 @@ export default async function Metody({ searchParams }: Props) {
                 ))}
               </tbody>
             </table>
-            <p className="drugorzedny">
-              Brier i log-loss: niżej = lepiej. ECE powyżej 0,05 oznacza agenta jako
-              eksperymentalnego. Pokrycie 90%: jak często wynik mieścił się w przedziale q05–q95
-              (cel: 90%).
-            </p>
+            <details className="szczegoly-zaawansowane">
+              <summary>Szczegóły dla zaawansowanych</summary>
+              <p className="drugorzedny">
+                Brier i log-loss: niżej = lepiej. ECE (błąd kalibracji) powyżej 0,05 oznacza agenta
+                jako eksperymentalnego. Pokrycie 90%: jak często wynik mieścił się w przedziale
+                q05–q95 (cel: 90%).
+              </p>
+            </details>
           </section>
-          <div className="siatka">
-            <section className="kol-6 stos" aria-labelledby="kalibracja-tytul">
-              <h2 id="kalibracja-tytul">Kalibracja</h2>
+          <div className="kino-metody-wykresy">
+            <section
+              className="kino-panel kino-panel--wykres stos"
+              data-kino-panel
+              aria-labelledby="kalibracja-tytul"
+            >
+              <h2 id="kalibracja-tytul" className="kino-h3">
+                Czy podawane szanse się sprawdzają?
+              </h2>
+              {blok && wybrany ? (
+                <p data-testid="odpowiedz-kalibracji">
+                  {odpowiedzKalibracji(agent(wybrany.nazwa), blok.ece)}
+                </p>
+              ) : null}
               <fieldset className="rzad grupa" data-testid="wybor-agenta">
                 <legend className="tylko-czytnik">Agent na wykresach</legend>
                 {zKierunkiem.map((w) => (
@@ -212,12 +289,14 @@ export default async function Metody({ searchParams }: Props) {
               )}
               {blok && blok.by_regime.length > 0 ? (
                 <table data-testid="tabela-rezimow">
-                  <caption className="tylko-czytnik">
-                    Wynik agenta {wybrany ? agent(wybrany.nazwa) : ""} w poszczególnych reżimach
+                  <caption>
+                    Jak wypada model {wybrany ? agent(wybrany.nazwa) : ""} w różnych stanach rynku.
+                    Prognoz: ile ich było. Brier: średni błąd szansy (niżej lepiej). ECE: średni
+                    rozjazd między podaną szansą a tym, jak często cena rosła (niżej lepiej).
                   </caption>
                   <thead>
                     <tr>
-                      <th scope="col">Reżim rynku</th>
+                      <th scope="col">Stan rynku</th>
                       <th scope="col" className="do-prawej">
                         Prognoz
                       </th>
@@ -244,11 +323,22 @@ export default async function Metody({ searchParams }: Props) {
                 </table>
               ) : null}
             </section>
-            <section className="kol-6 stos" aria-labelledby="brier-tytul">
-              <h2 id="brier-tytul">Brier w czasie{wybrany ? `: ${agent(wybrany.nazwa)}` : ""}</h2>
+            <section
+              className="kino-panel kino-panel--wykres stos"
+              data-kino-panel
+              aria-labelledby="brier-tytul"
+            >
+              <h2 id="brier-tytul" className="kino-h3">
+                {wybrany
+                  ? `Czy model „${agent(wybrany.nazwa)}” jest lepszy niż zgadywanie dzień po dniu?`
+                  : "Czy model jest lepszy niż zgadywanie dzień po dniu?"}
+              </h2>
+              {pelne && pelne.brier_by_day.length >= 2 ? (
+                <p data-testid="odpowiedz-briera">{odpowiedzBriera(pelne.brier_by_day)}</p>
+              ) : null}
               <p className="drugorzedny">
-                Prognozy rozliczone na żywo, dzień po dniu (zawsze z Ledgera, niezależnie od
-                wybranego źródła metryk).
+                Tylko prognozy sprawdzone na żywo, dzień po dniu (bez względu na wybór wyżej). Niżej
+                znaczy lepiej.
               </p>
               {pelne && pelne.brier_by_day.length >= 2 ? (
                 <WykresBriera punkty={pelne.brier_by_day} />
@@ -262,8 +352,10 @@ export default async function Metody({ searchParams }: Props) {
           </div>
         </>
       )}
-      <section className="stos" aria-labelledby="metody-tytul">
-        <h2 id="metody-tytul">Jak liczymy oceny</h2>
+      <section className="kino-panel stos" data-kino-panel aria-labelledby="metody-tytul">
+        <h2 id="metody-tytul" className="kino-h3">
+          Jak działają modele
+        </h2>
         <div className="akapity">
           {agenci.data.map((a) => (
             <div key={a.name} id={`metoda-${a.name}`} className="stos-maly">
@@ -271,34 +363,38 @@ export default async function Metody({ searchParams }: Props) {
               <p>{AGENCI[a.name]?.krotko ?? "metoda opisana niżej"}.</p>
               {/* opis z API jest techniczny (cechy, pliki konfiguracji): na żądanie, nie
                   w pierwszym czytaniu (audyt E12b, nr 19) */}
-              <details>
-                <summary className="przycisk przycisk--maly">Opis techniczny</summary>
+              <details className="szczegoly-zaawansowane">
+                <summary>Szczegóły dla zaawansowanych</summary>
                 <p>{a.description}</p>
+                <p className="drugorzedny mono">
+                  wersja {a.version}
+                  {a.model_version ? ` · model ${a.model_version}` : ""}
+                </p>
               </details>
-              <p className="drugorzedny mono">
-                wersja {a.version}
-                {a.model_version ? ` · model ${a.model_version}` : ""}
-              </p>
             </div>
           ))}
         </div>
         <h3>Zasady</h3>
         <ul className="lista">
           <li>
-            Bez zaglądania w przyszłość: każda ocena używa tylko danych znanych w chwili oceny
-            (zasada „point-in-time”).
+            Bez zaglądania w przyszłość: każda ocena używa tylko danych znanych w chwili oceny.
           </li>
           <li>
-            Każda prognoza jest zapisywana i po 24 h rozliczana z rzeczywistym wynikiem (rejestr
-            prognoz, Forecast Ledger); stąd metryki „na żywo”.
+            Każda prognoza jest zapisywana i po 24 h sprawdzana z tym, co stało się z ceną; stąd
+            wyniki „na żywo”.
           </li>
           <li>
             Wyniki pokazujemy uczciwie, także gdy agent nie ma przewagi nad prostym punktem
             odniesienia.
           </li>
-          <li>Ocena łączna powstaje z agentów, którzy w teście historycznym poprawiają wynik.</li>
+          <li>Ocena łączna powstaje z modeli, które w teście na historii poprawiają wynik.</li>
         </ul>
       </section>
-    </>
+      <MiejsceSceny miejsce="stacja" dane={dane} przebudowa="lot" />
+    </div>
   );
+}
+
+function bezDanych(czasDanych: string | null): DaneSceny {
+  return { ryzyko: null, stozek: null, czasDanych, wyscig: null };
 }

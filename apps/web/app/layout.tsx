@@ -1,12 +1,17 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { BanerPorady } from "@/components/BanerPorady";
-import { Naglowek } from "@/components/Naglowek";
+import { Scena } from "@/components/kino/Scena";
 import { Stopka } from "@/components/Stopka";
+import { StrefaCzasu } from "@/components/Strefa";
+import { pobierzAktywa } from "@/lib/api";
 import { BRAND, pageTitle } from "@/lib/brand";
+import { poradaZwinieta } from "@/lib/porada-serwer";
+import { strefaZadania } from "@/lib/strefa-serwer";
 import "./globals.css";
 import "./komponenty.css";
 import "./scena.css";
+import "./kino.css";
 
 export const metadata: Metadata = {
   title: { default: pageTitle(), template: `%s · ${BRAND.name}` },
@@ -17,19 +22,36 @@ export const metadata: Metadata = {
 // Strony zależą od danych z API i od nagłówka CSP z nonce: zawsze renderowane na żądanie.
 export const dynamic = "force-dynamic";
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+// Frontend kinowy „Grań” (ADR-0010, docs/frontend-kinowy/wizja.md): scena wspólna dla
+// wszystkich zakładek, więc płótno cząstek, tła i nawigacja trwają przy przejściu między
+// stronami; strony zgłaszają scenie, czym są (MiejsceSceny). Baner porady jest jeden, nad
+// <main>, z krzyżykiem (ciasteczko sesyjne `porada`; tekst zostaje w stopce); nagłówek
+// z nawigacją, wyszukiwarką i czasem danych daje scena. Czasy są w strefie przeglądarki
+// (ciasteczko `strefa`, decyzja właściciela 08.12.2026; bez ciasteczka UTC).
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const [strefa, aktywa, zwinieta] = await Promise.all([
+    strefaZadania(),
+    pobierzAktywa(),
+    poradaZwinieta(),
+  ]);
+  // podpowiedzi wyszukiwarki: tylko id, symbol i nazwa (bez reszty odpowiedzi API w HTML)
+  const doSzukania = aktywa.ok
+    ? aktywa.data.items.map(({ id, symbol, name }) => ({ id, symbol, name }))
+    : [];
   return (
     <html lang="pl">
       <body>
         <a href="#tresc" className="pomin">
           Przejdź do treści
         </a>
-        <Naglowek />
-        <BanerPorady />
+        <BanerPorady zwiniety={zwinieta} />
         <main id="tresc" className="ramka widok">
-          {children}
+          <StrefaCzasu strefa={strefa}>
+            <Scena stopka={<Stopka />} aktywa={doSzukania}>
+              {children}
+            </Scena>
+          </StrefaCzasu>
         </main>
-        <Stopka />
       </body>
     </html>
   );

@@ -1,7 +1,7 @@
 /** Model widoku „Przegląd rynku”: wiersze tabeli i podsumowanie z odpowiedzi API. */
 import { zmiana } from "@/lib/format";
 import { czyAktualna } from "@/lib/ocena";
-import type { DqStatus, OverviewItem, Regime, RiskLevel } from "@/lib/typy";
+import type { Direction, DqStatus, OverviewItem, Regime, RiskLevel } from "@/lib/typy";
 
 export type Wiersz = {
   id: string;
@@ -15,7 +15,14 @@ export type Wiersz = {
   /** dane rynkowe nieaktualne albo niedostępne: liczby wyszarzone */
   wyszarzony: boolean;
   /** ocena E9 tylko wtedy, gdy jest i nie jest starsza niż 2 h */
-  ocena: { pUp: number | null; ryzyko: RiskLevel; rezim: Regime | null; asOf: string } | null;
+  ocena: {
+    pUp: number | null;
+    /** werdykt kierunku z API: strona tylko przy przewadze (decyzja właściciela 09.12.2026) */
+    kierunek: Direction | null;
+    ryzyko: RiskLevel;
+    rezim: Regime | null;
+    asOf: string;
+  } | null;
   /** czas ostatniej oceny, gdy jest nieaktualna (do opisu „brak aktualnej oceny”) */
   ocenaWygasla: string | null;
 };
@@ -36,7 +43,13 @@ export function wiersze(items: OverviewItem[], teraz: Date): Wiersz[] {
       wyszarzony: i.dq_status === "stale" || i.dq_status === "down",
       ocena:
         a !== null && aktualna
-          ? { pUp: a.p_up, ryzyko: a.risk_level, rezim: a.regime, asOf: a.as_of }
+          ? {
+              pUp: a.p_up,
+              kierunek: a.direction,
+              ryzyko: a.risk_level,
+              rezim: a.regime,
+              asOf: a.as_of,
+            }
           : null,
       ocenaWygasla: a !== null && !aktualna ? a.as_of : null,
     };
@@ -85,4 +98,91 @@ export function podsumowanie(w: Wiersz[]): Podsumowanie {
 export function pasuje(w: Wiersz, fraza: string): boolean {
   const f = fraza.trim().toLowerCase();
   return f === "" || w.symbol.toLowerCase().includes(f) || w.nazwa.toLowerCase().includes(f);
+}
+
+/** Forma rzeczownika po liczebniku: 1 para, 2–4 pary, 5 par (i 12–14 par). */
+export function pary(n: number): string {
+  if (n === 1) return "para";
+  const d = n % 10;
+  const s = n % 100;
+  return d >= 2 && d <= 4 && (s < 12 || s > 14) ? "pary" : "par";
+}
+
+/**
+ * Podsumowanie rynku zwykłym językiem (poprawki interfejsu 10.12.2026, punkt 3), np. „Dziś
+ * większość par spada: 16 z 20. Wysokie ryzyko mają 2 pary. BTC jest w trendzie spadkowym.”
+ * Liczby z `podsumowanie` (te same co w kaflach i tabeli).
+ */
+export function zdaniaRynku(p: Podsumowanie, rezimBtcSlowo: string | null): string[] {
+  const z: string[] = [];
+  const zDanymi = p.rosnace + p.spadajace + p.bezZmiany;
+  if (zDanymi > 0) {
+    if (p.spadajace > zDanymi / 2)
+      z.push(`W ostatnich 24 h większość par spada: ${p.spadajace} z ${zDanymi}.`);
+    else if (p.rosnace > zDanymi / 2)
+      z.push(`W ostatnich 24 h większość par rośnie: ${p.rosnace} z ${zDanymi}.`);
+    else {
+      // „2 pary rosną”, ale „5 par rośnie” i „1 para rośnie”
+      const cz = (n: number, poj: string, mn: string) => (pary(n) === "pary" ? mn : poj);
+      z.push(
+        `W ostatnich 24 h rynek jest podzielony: ${p.rosnace} ${pary(p.rosnace)} ${cz(p.rosnace, "rośnie", "rosną")}, ${p.spadajace} ${cz(p.spadajace, "spada", "spadają")}.`,
+      );
+    }
+  }
+  const zOcena = p.pary - p.bezOceny;
+  if (zOcena > 0) {
+    const w = p.ryzyko.wysokie;
+    const pw = p.ryzyko.podwyższone;
+    if (w > 0) z.push(`Wysokie ryzyko ${w === 1 ? "ma" : "mają"} ${w} ${pary(w)}.`);
+    else if (pw > 0)
+      z.push(
+        `Żadna para nie ma wysokiego ryzyka; podwyższone ${pw === 1 ? "ma" : "mają"} ${pw} ${pary(pw)}.`,
+      );
+    else z.push("Wszystkie pary z oceną mają niskie ryzyko.");
+  }
+  if (rezimBtcSlowo) z.push(`Stan rynku BTC: ${rezimBtcSlowo}.`);
+  return z;
+}
+
+export type RuchyRynku = { wzrosty: Wiersz[]; spadki: Wiersz[]; ryzyko: Wiersz[] };
+
+const WAGA_RYZYKA: Record<RiskLevel, number> = { wysokie: 2, podwyższone: 1, niskie: 0 };
+
+/**
+ * Ruchy rynku na stronę główną (fala 2, 11.12.2026): najwyżej `n` par, które najbardziej
+ * rosną i najbardziej spadają w 24 h (kierunek po zaokrągleniu, jak w kolumnie „Zmiana 24 h”,
+ * więc para „0,00%” nie trafia do żadnej listy), oraz pary z najwyższym ryzykiem z aktualnej
+ * oceny (wysokie przed podwyższonym, niskie pominięte). Pary z nieaktualnymi danymi
+ * (wyszarzone) pomijamy: ich zmiana nie opisuje rynku teraz. Przy remisie kolejność z API.
+ */
+export function ruchyRynku(w: Wiersz[], n: number): RuchyRynku {
+  const zZmiana = w.filter((x) => !x.wyszarzony && x.zmiana !== null);
+  const kierunek = (x: Wiersz) => zmiana(x.zmiana as number).kierunek;
+  const wzrosty = zZmiana
+    .filter((x) => kierunek(x) === "wzrost")
+    .sort((a, b) => (b.zmiana as number) - (a.zmiana as number))
+    .slice(0, n);
+  const spadki = zZmiana
+    .filter((x) => kierunek(x) === "spadek")
+    .sort((a, b) => (a.zmiana as number) - (b.zmiana as number))
+    .slice(0, n);
+  const ryzyko = w
+    .filter((x) => !x.wyszarzony && x.ocena !== null && x.ocena.ryzyko !== "niskie")
+    .sort(
+      (a, b) =>
+        WAGA_RYZYKA[(b.ocena as NonNullable<Wiersz["ocena"]>).ryzyko] -
+        WAGA_RYZYKA[(a.ocena as NonNullable<Wiersz["ocena"]>).ryzyko],
+    )
+    .slice(0, n);
+  return { wzrosty, spadki, ryzyko };
+}
+
+/** Pary karty „Rynek teraz” na stronie głównej: najpierw najbardziej znane (stała lista
+ * produktu, jak „popularne” na dużych giełdach), potem reszta w kolejności z API. */
+export const PARY_KARTY = ["BTC", "ETH", "SOL", "XRP", "DOGE"] as const;
+
+export function paryKarty(w: Wiersz[], n: number): Wiersz[] {
+  const znane = PARY_KARTY.flatMap((s) => w.filter((x) => x.symbol === s));
+  const reszta = w.filter((x) => !(PARY_KARTY as readonly string[]).includes(x.symbol));
+  return [...znane, ...reszta].slice(0, n);
 }

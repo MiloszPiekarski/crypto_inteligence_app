@@ -1,10 +1,16 @@
 import "server-only";
 import { createApiClient } from "@goatcash/contracts";
 import { cache } from "react";
-import type { BacktestRequest, Timeframe } from "@/lib/typy";
+import type { BacktestRequest, SavedStrategyInput, Timeframe } from "@/lib/typy";
 
 /** Wynik wywołania API: dane albo opis błędu do pokazania (RFC 9457: `title`, `detail`). */
-export type Blad = { status: number; title: string; detail: string | null };
+export type Blad = {
+  status: number;
+  title: string;
+  detail: string | null;
+  /** 429: liczba sekund z nagłówka `Retry-After` (limit zapytań, G6p2) */
+  ponowZa?: number;
+};
 export type Wynik<T> = { ok: true; data: T } | { ok: false; blad: Blad };
 
 const BRAK_POLACZENIA: Blad = {
@@ -25,10 +31,14 @@ type Odpowiedz<T> = { data?: T; error?: unknown; response: Response };
 
 function bladZ(odp: { error?: unknown; response: Response }): Blad {
   const e = odp.error as { title?: unknown; detail?: unknown } | undefined;
+  const ponow = Number.parseInt(odp.response.headers.get("retry-after") ?? "", 10);
   return {
     status: odp.response.status,
     title: typeof e?.title === "string" ? e.title : "Błąd serwera danych",
     detail: typeof e?.detail === "string" ? e.detail : null,
+    ...(odp.response.status === 429 && Number.isFinite(ponow) && ponow >= 0
+      ? { ponowZa: ponow }
+      : {}),
   };
 }
 
@@ -113,10 +123,150 @@ const ZA_DLUGO: Blad = {
   detail: "Serwer nie zdążył policzyć wyniku w 60 s. Krótszy okres testu liczy się szybciej.",
 };
 
-export async function uruchomBacktest(body: BacktestRequest) {
+export async function uruchomBacktest(body: BacktestRequest, ip: string | null = null) {
   const limit = AbortSignal.timeout(LIMIT_TESTU_MS);
+  // limit backtestu jest per IP (G6p2): bez adresu klienta API widziałoby adres panelu
+  const headers = ip ? { "X-GoatCash-Client-IP": ip } : undefined;
   const wynik = await wywolaj(() =>
-    klient().POST("/v1/backtests", { ...bezCache, body, signal: limit }),
+    klient().POST("/v1/backtests", { ...bezCache, body, headers, signal: limit }),
   );
   return !wynik.ok && limit.aborted ? { ok: false as const, blad: ZA_DLUGO } : wynik;
 }
+
+/** Nagłówki wywołania w imieniu zalogowanego (JWT z Better Auth, adres klienta dla limitu). */
+export function naglowkiKonta(dane: { token: string; ip: string | null }): Record<string, string> {
+  return {
+    Authorization: `Bearer ${dane.token}`,
+    ...(dane.ip ? { "X-GoatCash-Client-IP": dane.ip } : {}),
+  };
+}
+
+const LIMIT_AI_MS = 90_000;
+const AI_ZA_DLUGO: Blad = {
+  status: 0,
+  title: "Odpowiedź trwała za długo",
+  detail: "Funkcja AI nie odpowiedziała w 90 s. Ponowna próba jest możliwa później.",
+};
+
+async function zLimitem<T>(ms: number, za: Blad, f: (s: AbortSignal) => Promise<Wynik<T>>) {
+  const limit = AbortSignal.timeout(ms);
+  const wynik = await f(limit);
+  return !wynik.ok && limit.aborted ? { ok: false as const, blad: za } : wynik;
+}
+
+export function zapytajRynek(pytanie: string, konto: { token: string; ip: string | null }) {
+  return zLimitem(LIMIT_AI_MS, AI_ZA_DLUGO, (signal) =>
+    wywolaj(() =>
+      klient().POST("/v1/chat", {
+        ...bezCache,
+        body: { question: pytanie },
+        headers: naglowkiKonta(konto),
+        signal,
+      }),
+    ),
+  );
+}
+
+export function opiszStrategie(zdanie: string, konto: { token: string; ip: string | null }) {
+  return zLimitem(LIMIT_AI_MS, AI_ZA_DLUGO, (signal) =>
+    wywolaj(() =>
+      klient().POST("/v1/strategy-drafts", {
+        ...bezCache,
+        body: { sentence: zdanie },
+        headers: naglowkiKonta(konto),
+        signal,
+      }),
+    ),
+  );
+}
+
+export function pobierzKonto(konto: { token: string; ip: string | null }) {
+  return wywolaj(() => klient().GET("/v1/me", { ...odczyt(), headers: naglowkiKonta(konto) }));
+}
+
+export function pobierzObserwowane(konto: { token: string; ip: string | null }) {
+  return wywolaj(() =>
+    klient().GET("/v1/me/watchlist", { ...odczyt(), headers: naglowkiKonta(konto) }),
+  );
+}
+
+export function pobierzStrategie(konto: { token: string; ip: string | null }) {
+  return wywolaj(() =>
+    klient().GET("/v1/me/strategies", { ...odczyt(), headers: naglowkiKonta(konto) }),
+  );
+}
+
+/** Zapis listy obserwowanych (całej; API zastępuje listę, najwyżej 20 aktywów). */
+export function ustawObserwowane(assets: string[], konto: { token: string; ip: string | null }) {
+  return wywolaj(() =>
+    klient().PUT("/v1/me/watchlist", {
+      ...odczyt(),
+      body: { assets },
+      headers: naglowkiKonta(konto),
+    }),
+  );
+}
+
+/** Zapis strategii na koncie (konfiguracja i koszty jak w zapytaniu backtestu). */
+export function zapiszStrategieApi(
+  body: SavedStrategyInput,
+  konto: { token: string; ip: string | null },
+) {
+  return wywolaj(() =>
+    klient().POST("/v1/me/strategies", { ...odczyt(), body, headers: naglowkiKonta(konto) }),
+  );
+}
+
+/** Usunięcie zapisanej strategii (204); cudza albo nieistniejąca daje 404, jak w API. */
+export async function usunStrategieApi(id: string, konto: { token: string; ip: string | null }) {
+  try {
+    const odp = await klient().DELETE("/v1/me/strategies/{strategy_id}", {
+      ...odczyt(),
+      params: { path: { strategy_id: id } },
+      headers: naglowkiKonta(konto),
+    });
+    return odp.response.status === 204
+      ? { ok: true as const }
+      : { ok: false as const, blad: bladZ(odp) };
+  } catch {
+    return { ok: false as const, blad: BRAK_POLACZENIA };
+  }
+}
+
+export async function usunKontoApi(konto: { token: string; ip: string | null }) {
+  try {
+    const odp = await klient().DELETE("/v1/me", { ...odczyt(), headers: naglowkiKonta(konto) });
+    return odp.response.status === 204
+      ? { ok: true as const }
+      : { ok: false as const, blad: bladZ(odp) };
+  } catch {
+    return { ok: false as const, blad: BRAK_POLACZENIA };
+  }
+}
+
+export const pobierzPerspektywe = cache((id: string) =>
+  wywolaj(() =>
+    klient().GET("/v1/assets/{asset_id}/outlook", {
+      ...odczyt(),
+      params: { path: { asset_id: id } },
+    }),
+  ),
+);
+
+export const pobierzWyjasnienie = cache((id: string) =>
+  wywolaj(() =>
+    klient().GET("/v1/assets/{asset_id}/explanation", {
+      ...odczyt(),
+      params: { path: { asset_id: id } },
+    }),
+  ),
+);
+
+export const pobierzNarracje = cache((id: string) =>
+  wywolaj(() =>
+    klient().GET("/v1/assets/{asset_id}/narrative", {
+      ...odczyt(),
+      params: { path: { asset_id: id } },
+    }),
+  ),
+);

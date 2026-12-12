@@ -11,11 +11,16 @@ operację używaną przez panel i sprawdza odpowiedź schematem z
 from __future__ import annotations
 
 import ast
+import http.server
 import json
+import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -23,7 +28,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
+import jwt
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from jsonschema import Draft202012Validator, FormatChecker
+from jwt.algorithms import OKPAlgorithm
 
 from goatcash.http_api.errors import MESSAGES, TITLES
 
@@ -49,7 +57,15 @@ SCENARIOS = (
     "backtest-bez-transakcji",
     "backtest-brak-danych",
     "backtest-zajety",
+    # E12c: limit wyczerpany i model językowy niedostępny (konto, czat, generator)
+    "ai-limit",
+    "ai-niedostepne",
+    # usunięcie konta przy nieświeżej sesji (403 jak w API), konto zostaje
+    "konto-niesweze",
 )
+# Kody getMe, deleteMe, getMe: token przyjęty, konto usunięte, potem odrzucony; przy
+# nieświeżej sesji usunięcie odrzucone, a konto zostaje.
+ACCOUNT_CODES = {"konto-niesweze": [200, 403, 200]}
 AGENTS = (
     "trend",
     "risk",
@@ -66,6 +82,8 @@ BACKTESTS: tuple[dict[str, Any], ...] = (
 )
 
 Call = tuple[str, str, str, Any]
+NO_CONTENT = 204
+ISSUER = "http://panel.atrapa"
 
 
 def calls() -> list[Call]:
@@ -76,12 +94,16 @@ def calls() -> list[Call]:
         ("listAgents", "GET", "/v1/agents", None),
         ("getAsset", "GET", f"/v1/assets/{UNKNOWN}", None),
         ("getAssessment", "GET", f"/v1/assets/{UNKNOWN}/assessment", None),
+        ("getOutlook", "GET", f"/v1/assets/{UNKNOWN}/outlook", None),
     ]
     for asset in (BTC, ETH):
         out += [
             ("getAsset", "GET", f"/v1/assets/{asset}", None),
             ("getAssessment", "GET", f"/v1/assets/{asset}/assessment", None),
+            ("getOutlook", "GET", f"/v1/assets/{asset}/outlook", None),
             ("listEvidence", "GET", f"/v1/assets/{asset}/evidence", None),
+            ("getExplanation", "GET", f"/v1/assets/{asset}/explanation", None),
+            ("getNarrative", "GET", f"/v1/assets/{asset}/narrative", None),
         ]
         for tf in ("1h", "4h", "1d"):
             out += [
@@ -98,6 +120,63 @@ def calls() -> list[Call]:
         }
         out.append(("runBacktest", "POST", "/v1/backtests", body))
     return out
+
+
+def account_calls() -> list[Call]:
+    """Konto i funkcje AI (E12c) z tokenem; usunięcie konta na końcu (po nim token jest
+    odrzucany do zmiany scenariusza, jak w API po usunięciu wiersza użytkownika)."""
+    return [
+        ("getMe", "GET", "/v1/me", None),
+        ("getWatchlist", "GET", "/v1/me/watchlist", None),
+        ("listStrategies", "GET", "/v1/me/strategies", None),
+        ("askMarket", "POST", "/v1/chat", {"question": "Jak wygląda ocena BTC?"}),
+        ("askMarket", "POST", "/v1/chat", {"question": "Czy kupić BTC?"}),
+        ("draftStrategy", "POST", "/v1/strategy-drafts", {"sentence": "EMA 20 i 50 na ETH"}),
+        ("draftStrategy", "POST", "/v1/strategy-drafts", {"sentence": "EMA 20 i 5000 na BTC"}),
+        ("draftStrategy", "POST", "/v1/strategy-drafts", {"sentence": "Czy kupić BTC?"}),
+        ("deleteMe", "DELETE", "/v1/me", None),
+        ("getMe", "GET", "/v1/me", None),
+    ]
+
+
+class TokenIssuer:
+    """Klucz Ed25519 tylko na czas kontroli i JWKS pod lokalnym adresem: atrapa sprawdza
+    token jak API (podpis, aud, iss, exp, sat), więc kontrola woła ją tokenem jak panel."""
+
+    def __init__(self) -> None:
+        self.key = Ed25519PrivateKey.generate()
+        jwk = json.loads(OKPAlgorithm.to_jwk(self.key.public_key()))
+        self.jwks = json.dumps({"keys": [{**jwk, "kid": "kontrola", "alg": "EdDSA"}]}).encode()
+        doc = self.jwks
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                self.send_response(OK)
+                self.send_header("content-type", "application/json")
+                self.end_headers()
+                self.wfile.write(doc)
+
+            def log_message(self, format: str, *args: Any) -> None:
+                return
+
+        self.server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/jwks"
+
+    def token(self) -> str:
+        now = int(time.time())
+        claims = {
+            "sub": "kontrola",
+            "iss": ISSUER,
+            "aud": "goatcash-api",
+            "iat": now,
+            "exp": now + 600,
+            "sat": now,
+        }
+        return jwt.encode(claims, self.key, algorithm="EdDSA", headers={"kid": "kontrola"})
+
+    def close(self) -> None:
+        self.server.shutdown()
 
 
 def operations(spec: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -117,6 +196,8 @@ def response_errors(spec: dict[str, Any], operation_id: str, status: int, body: 
     described = op["responses"].get(str(status))
     if described is None:
         return [f"{operation_id}: kod {status} nie jest opisany w OpenAPI"]
+    if status == NO_CONTENT:
+        return [] if body is None else [f"{operation_id}: 204 z treścią"]
     content = described.get("content", {})
     media = "application/json" if status < FIRST_ERROR else "application/problem+json"
     if media not in content:
@@ -264,18 +345,27 @@ def _free_port() -> int:
         return int(s.getsockname()[1])
 
 
-def _request(base: str, method: str, path: str, body: Any) -> tuple[int, str, Any]:
+def _request(
+    base: str, method: str, path: str, body: Any, token: str | None = None
+) -> tuple[int, str, Any]:
     data = None if body is None else json.dumps(body).encode()
     headers = {"content-type": "application/json"} if body is not None else {}
+    if token is not None:
+        headers["authorization"] = f"Bearer {token}"
     req = urllib.request.Request(base + path, data=data, method=method, headers=headers)  # noqa: S310
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310
-            return resp.status, resp.headers.get("content-type", ""), json.loads(resp.read())
+            raw = resp.read()
+            return (
+                resp.status,
+                resp.headers.get("content-type", ""),
+                json.loads(raw) if raw else None,
+            )
     except urllib.error.HTTPError as e:
         return e.code, e.headers.get("content-type", ""), json.loads(e.read())
 
 
-def run(base: str, spec: dict[str, Any]) -> tuple[list[str], int, set[int]]:
+def run(base: str, spec: dict[str, Any], issuer: TokenIssuer) -> tuple[list[str], int, set[int]]:
     errors: list[str] = []
     checked = 0
     statuses: set[int] = set()
@@ -285,11 +375,16 @@ def run(base: str, spec: dict[str, Any]) -> tuple[list[str], int, set[int]]:
         if status != OK:
             errors.append(f"scenariusz {scenario}: atrapa odpowiedziała {status}")
             continue
-        for operation_id, method, path, body in calls():
-            status, ctype, payload = _request(base, method, path, body)
+        token = issuer.token()
+        todo = [(c, None) for c in calls()] + [(c, token) for c in account_calls()]
+        me: list[int] = []
+        for (operation_id, method, path, body), bearer in todo:
+            status, ctype, payload = _request(base, method, path, body, bearer)
             statuses.add(status)
+            if operation_id in {"getMe", "deleteMe"}:
+                me.append(status)
             expected = "application/json" if status < FIRST_ERROR else "application/problem+json"
-            if not ctype.startswith(expected):
+            if status != NO_CONTENT and not ctype.startswith(expected):
                 errors.append(f"[{scenario}] {path}: typ treści {ctype}, oczekiwany {expected}")
             errors.extend(
                 f"[{scenario}] {e}" for e in response_errors(spec, operation_id, status, payload)
@@ -303,6 +398,10 @@ def run(base: str, spec: dict[str, Any]) -> tuple[list[str], int, set[int]]:
                 for e in freshness_errors(operation_id, payload, datetime.now(UTC))
             )
             checked += 1
+        # token jak z panelu przyjęty (200, 204), po usunięciu konta odrzucony (401)
+        want = ACCOUNT_CODES.get(scenario, [OK, NO_CONTENT, 401])
+        if me != want:
+            errors.append(f"[{scenario}] konto: kody {me}, oczekiwane {want}")
     return errors, checked, statuses
 
 
@@ -310,9 +409,17 @@ def main() -> int:
     spec = json.loads(SPEC.read_text(encoding="utf-8"))
     port = _free_port()
     base = f"http://127.0.0.1:{port}"
+    issuer = TokenIssuer()
+    saved = tempfile.mkdtemp(prefix="atrapa-jwt-")
     proc = subprocess.Popen(  # noqa: S603
         ["node", str(MOCK)],  # noqa: S607
-        env={"PATH": __import__("os").environ["PATH"], "ATRAPA_PORT": str(port)},
+        env={
+            "PATH": os.environ["PATH"],
+            "ATRAPA_PORT": str(port),
+            "ATRAPA_JWKS": issuer.url,
+            "ATRAPA_ISSUER": ISSUER,
+            "ATRAPA_ZAPIS_JWT": str(Path(saved) / "token.json"),
+        },
         stdout=subprocess.DEVNULL,
     )
     try:
@@ -325,9 +432,11 @@ def main() -> int:
         else:
             print("FAIL atrapa API nie wystartowała")
             return 1
-        errors, checked, statuses = run(base, spec)
+        errors, checked, statuses = run(base, spec, issuer)
     finally:
         proc.terminate()
+        issuer.close()
+        shutil.rmtree(saved, ignore_errors=True)
         proc.wait(timeout=10)
     # Bez odpowiedzi 200, 404 i 503 w przebiegu kontrola niczego nie dowodzi.
     errors.extend(

@@ -1,3 +1,9 @@
+:root {
+  /* wysokość głównych wykresów (cena, kapitał, kalibracja, Brier; poprawki interfejsu
+     10.12.2026, punkt 4): rośnie z oknem, bez przewijania wykresu na telefonie */
+  --wykres-wysokosc: clamp(320px, 55vh, 720px);
+}
+
 /* Nagłówek, baner, stopka */
 .naglowek {
   border-bottom: 1px solid var(--kolor-obramowanie);
@@ -7,7 +13,7 @@
 .naglowek__tresc {
   display: flex;
   align-items: center;
-  gap: var(--odstep-6);
+  gap: var(--odstep-4);
   min-height: 64px;
 }
 
@@ -28,13 +34,14 @@
 
 .nawigacja {
   display: flex;
-  gap: var(--odstep-6);
+  gap: var(--odstep-4);
   padding: 0;
   list-style: none;
 }
 
 .nawigacja a {
   display: inline-block;
+  white-space: nowrap;
   padding: var(--odstep-2) 0;
   color: var(--kolor-tekst);
   font-weight: var(--waga-srednia);
@@ -54,6 +61,11 @@
 .naglowek__szukaj {
   display: flex;
   gap: var(--odstep-2);
+}
+
+/* pięć pozycji nawigacji (E12c) w jednym wierszu ramki 1440 px */
+.naglowek__szukaj input {
+  width: 12rem;
 }
 
 .grupa {
@@ -98,6 +110,32 @@
 .baner-porady__ikona {
   color: var(--kolor-ostrzezenie-tekst);
   font-weight: var(--waga-pogrubiona);
+}
+
+.baner-porady__tresc p {
+  flex: 1;
+}
+
+.baner-porady__zamknij {
+  align-self: center;
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: none;
+  color: var(--kolor-tekst);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.baner-porady__zamknij:hover,
+.baner-porady__zamknij:focus-visible {
+  border-color: var(--kolor-obramowanie);
 }
 
 .baner-porady a {
@@ -335,10 +373,15 @@ tbody tr:hover {
 .wykres {
   width: 100%;
 }
+/* Wykresy na całą szerokość kolumny i wysokość zależną od ekranu (poprawki interfejsu
+   10.12.2026, pkt 4); szerokość śledzi ResizeObserver (useWykres, autoSize w WykresCeny) */
+.wykres--duzy {
+  height: var(--wykres-wysokosc);
+}
 
 .wykres-ceny__plotno {
   position: relative;
-  height: 540px;
+  height: var(--wykres-wysokosc);
   border: 1px solid var(--kolor-obramowanie);
   border-radius: var(--promien-md);
   overflow: hidden;
@@ -364,6 +407,44 @@ tbody tr:hover {
 
 .legenda__probka--przerywana {
   border-top-style: dashed;
+}
+
+/* „Dlaczego?” (SHAP): opisy cech i nagłówki zawijają się (globalnie `th` ma `nowrap`, a opisy
+   mają do ok. 60 znaków, więc na telefonie poszerzały stronę); słupek udziału ma kolor kierunku,
+   a liczba obok niego ma znak ▲/▼ (zasada 4 spójności). Bez animacji (zasada 8). */
+.shap {
+  width: 100%;
+}
+.shap th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.shap__udzial {
+  white-space: nowrap;
+}
+/* słupek nad liczbą, nie obok: kolumna udziału ma szerokość liczby (telefon 390 px) */
+.shap__slupek {
+  display: block;
+  width: 56px;
+  height: 8px;
+  margin-bottom: 4px;
+  overflow: hidden;
+  border: 1px solid var(--kolor-obramowanie-kontrolki);
+  border-radius: 4px;
+  background: var(--kolor-tlo);
+}
+.shap__wypelnienie {
+  display: block;
+  height: 100%;
+}
+.shap__slupek--wzrost .shap__wypelnienie {
+  background: var(--kolor-wzrost);
+}
+.shap__slupek--spadek .shap__wypelnienie {
+  background: var(--kolor-spadek);
+}
+.shap__slupek--neutralny .shap__wypelnienie {
+  background: var(--kolor-neutralny);
 }
 
 .pasek-szansy {
@@ -448,6 +529,15 @@ tbody tr:hover {
   display: grid;
   gap: var(--odstep-2);
   padding-left: var(--odstep-4);
+}
+
+/* lista kart bez punktorów (sesje w „Moje konto”) */
+.lista-kart {
+  display: grid;
+  gap: var(--odstep-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .komunikat {
@@ -604,4 +694,46 @@ tbody tr:hover {
 
 .legenda__probka--kropkowana {
   border-top-style: dotted;
+}
+
+/* Konto */
+.przycisk--niebezpieczny {
+  border-color: var(--kolor-blad);
+  color: var(--kolor-blad);
+}
+
+.potwierdzenie {
+  display: flex;
+  align-items: center;
+  gap: var(--odstep-2);
+  min-height: 32px;
+}
+
+.dane-konta {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--odstep-1) var(--odstep-4);
+  margin: 0;
+}
+
+.dane-konta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* „Dlaczego?” po ludzku (poprawki interfejsu 10.12.2026): objaśnienie cechy pod nazwą */
+.shap__objasnienie {
+  display: block;
+  font-weight: 400;
+  font-size: 0.85em;
+}
+/* opis kafla metryki widoczny pod liczbą (poprawki interfejsu 10.12.2026, pkt 8) */
+.kafel__opis {
+  font-size: var(--rozmiar-xs);
+}
+/* przykłady strategii jednym kliknięciem (Laboratorium, poprawki interfejsu 10.12.2026) */
+.przyklady {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--odstep-2);
 }

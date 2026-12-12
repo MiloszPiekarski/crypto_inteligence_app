@@ -1,27 +1,44 @@
 import { Moneta } from "@/components/Moneta";
 import { Podpowiedz } from "@/components/Podpowiedz";
 import { StanBrakDanych } from "@/components/Stany";
-import { agent, METODA_OCENY, rezim } from "@/lib/etykiety";
-import { czasUTC, szansa } from "@/lib/format";
-import { BRAK_AKTUALNEJ_OCENY, czyAktualna } from "@/lib/ocena";
+import { agent, METODA_OCENY, OPIS_WERDYKTU, rezim, WERDYKT } from "@/lib/etykiety";
+import { czas, procent } from "@/lib/format";
+import { BRAK_AKTUALNEJ_OCENY, czyAktualna, zwrotProsty } from "@/lib/ocena";
 import type { Assessment } from "@/lib/typy";
 
 const OPIS_SZANSY =
-  "Szacowane prawdopodobieństwo, że cena za 24 h będzie wyższa niż w chwili oceny. 50% to brak przewagi żadnego kierunku; ocena opisuje model, nie pewność.";
+  "Szacowane prawdopodobieństwo, że cena za 24 h będzie wyższa niż w chwili oceny. Ocena opisuje model, nie pewność.";
+
+/** Dlaczego ocena nie wskazuje strony (komunikaty oceny E9: metoda albo „blisko rzutu monetą”). */
+function powodBrakuPrzewagi(ocena: Assessment): string {
+  if (
+    ocena.messages.some((m) => m.id === "metoda_czestosc") ||
+    ocena.source_agent?.startsWith("baseline_")
+  ) {
+    return "Sprawdzone na historii: żaden model nie przewiduje kierunku na 24 h lepiej niż częstość wzrostów, więc ocena nie wskazuje strony.";
+  }
+  if (ocena.p_up !== null && ocena.p_up >= 0.45 && ocena.p_up <= 0.55) {
+    return "Szansa wzrostu jest w przedziale 45–55%, więc przewaga żadnej strony jest zbyt mała, żeby ją wskazać.";
+  }
+  // inny powód werdyktu z API niż dwa znane (recenzja werdyktu, R15): bez zgadywania
+  return "Ocena nie ma przewagi kierunku sprawdzonej na historii, więc nie wskazuje strony.";
+}
 
 export function KartaOceny({
   ocena,
   teraz,
   liczbaAgentow,
+  strefa,
 }: {
   ocena: Assessment | null;
   teraz: Date;
   liczbaAgentow: number;
+  strefa?: string;
 }) {
   if (ocena === null) {
     return (
       <section className="karta stos" aria-labelledby="ocena-tytul" data-testid="karta-oceny">
-        <h2 id="ocena-tytul">Ocena łączna</h2>
+        <h2 id="ocena-tytul">Kierunek ceny</h2>
         <StanBrakDanych tytul="Brak aktualnej oceny" powod={BRAK_AKTUALNEJ_OCENY} />
       </section>
     );
@@ -29,7 +46,7 @@ export function KartaOceny({
   if (!czyAktualna(ocena.as_of, teraz)) {
     return (
       <section className="karta stos" aria-labelledby="ocena-tytul" data-testid="karta-oceny">
-        <h2 id="ocena-tytul">Ocena łączna</h2>
+        <h2 id="ocena-tytul">Kierunek ceny</h2>
         <StanBrakDanych
           tytul="Brak aktualnej oceny"
           powod="Ostatnia ocena jest starsza niż 2 h, więc nie pokazujemy jej jako aktualnej."
@@ -38,71 +55,108 @@ export function KartaOceny({
       </section>
     );
   }
-  const blisko = ocena.messages.some((m) => m.id === "blisko_rzutu_moneta");
   const w = liczbaAgentow - ocena.missing_agents.length;
+  const k = ocena.direction;
+  const q = ocena.quantiles;
   return (
     <section className="karta stos" aria-labelledby="ocena-tytul" data-testid="karta-oceny">
-      <h2 id="ocena-tytul">Ocena łączna</h2>
-      {ocena.p_up === null ? (
+      <h2 id="ocena-tytul">Kierunek ceny</h2>
+      {ocena.p_up === null || !k ? (
         <StanBrakDanych
           tytul="Brak oceny kierunku"
           powod="Żaden agent nie podał szansy wzrostu dla tego aktywa."
         />
       ) : (
         <>
-          <div className="karta-oceny__glowne">
-            {/* dokładnie 50%: brak przewagi kierunku, moneta jak przy „blisko rzutu monetą”
-                (drugi audyt E12b, U17: było „spadek”) */}
-            <Moneta
-              stan={blisko || ocena.p_up === 0.5 ? "rzut" : ocena.p_up > 0.5 ? "wzrost" : "spadek"}
-            />
+          <div className="karta-oceny__glowne" data-testid="werdykt-kierunku" data-kierunek={k}>
+            <Moneta stan={k === "up" ? "wzrost" : k === "down" ? "spadek" : "rzut"} />
             <div>
               <p className="karta-oceny__zdanie">
-                Szansa wzrostu w 24 h: <span className="liczby">{szansa(ocena.p_up)}</span>{" "}
-                <Podpowiedz tresc={OPIS_SZANSY} />
+                Kierunek na 24 h:{" "}
+                <strong className={WERDYKT[k].klasa}>
+                  {WERDYKT[k].znak} {WERDYKT[k].tekst}
+                </strong>{" "}
+                <Podpowiedz tresc={OPIS_WERDYKTU} />
               </p>
-              {blisko ? <p className="drugorzedny">blisko rzutu monetą</p> : null}
+              <p className="drugorzedny">
+                {k === "no_edge" ? (
+                  powodBrakuPrzewagi(ocena)
+                ) : (
+                  <>
+                    Szansa wzrostu w 24 h: <span className="liczby">{procent(ocena.p_up, 1)}</span>{" "}
+                    <Podpowiedz tresc={OPIS_SZANSY} />
+                  </>
+                )}
+              </p>
             </div>
           </div>
-          <div>
-            <div className="pasek-szansy" aria-hidden="true">
-              <div
-                className="pasek-szansy__wypelnienie"
-                style={{ width: `${ocena.p_up * 100}%` }}
-              />
-              <div className="pasek-szansy__polowa" />
+          {k !== "no_edge" ? (
+            <div>
+              <div className="pasek-szansy" aria-hidden="true">
+                <div
+                  className="pasek-szansy__wypelnienie"
+                  style={{ width: `${ocena.p_up * 100}%` }}
+                />
+                <div className="pasek-szansy__polowa" />
+              </div>
+              <div className="pasek-szansy__skala" aria-hidden="true">
+                <span>0%</span>
+                <span>50%</span>
+                <span>100%</span>
+              </div>
             </div>
-            <div className="pasek-szansy__skala" aria-hidden="true">
-              <span>0%</span>
-              <span>50%</span>
-              <span>100%</span>
-            </div>
-          </div>
+          ) : null}
         </>
       )}
+      <p data-testid="ocena-konkret">
+        Stan rynku: <strong>{rezim(ocena.regime)}</strong> · ryzyko:{" "}
+        <strong>{ocena.risk.level}</strong>
+        {q ? (
+          <>
+            {" "}
+            · zmiana ceny w 24 h w 9 na 10 przypadków:{" "}
+            <span className="liczby">
+              od {procent(zwrotProsty(q.q05), 1)} do {procent(zwrotProsty(q.q95), 1)}
+            </span>
+          </>
+        ) : null}
+      </p>
       <dl className="fakty">
-        <div>
-          <dt>Reżim</dt>
-          <dd>{rezim(ocena.regime)}</dd>
-        </div>
+        {k === "no_edge" && ocena.p_up !== null ? (
+          <div>
+            <dt>
+              Szansa wzrostu 24 h <Podpowiedz tresc={OPIS_SZANSY} />
+            </dt>
+            <dd className="liczby">{procent(ocena.p_up, 1)}</dd>
+          </div>
+        ) : null}
         <div>
           <dt>Czas oceny</dt>
-          <dd>{czasUTC(ocena.as_of)}</dd>
+          <dd>{czas(ocena.as_of, strefa)}</dd>
         </div>
         <div>
-          <dt>Agenci w ocenie</dt>
+          <dt>Modele w ocenie</dt>
           <dd>
             {w} z {liczbaAgentow}
           </dd>
         </div>
-        <div>
-          <dt>Sposób liczenia</dt>
-          <dd>
-            {METODA_OCENY[ocena.method] ?? ocena.method}
-            {ocena.source_agent ? ` (${agent(ocena.source_agent)})` : ""}
-          </dd>
-        </div>
       </dl>
+      <details className="szczegoly-zaawansowane">
+        <summary>Szczegóły dla zaawansowanych</summary>
+        <dl className="fakty">
+          <div>
+            <dt>Sposób liczenia</dt>
+            <dd>
+              {METODA_OCENY[ocena.method] ?? ocena.method}
+              {ocena.source_agent ? ` (${agent(ocena.source_agent)})` : ""}
+            </dd>
+          </div>
+          <div>
+            <dt>Wersja fuzji</dt>
+            <dd className="mono">{ocena.fusion_version}</dd>
+          </div>
+        </dl>
+      </details>
       {ocena.missing_agents.map((a) => (
         <p key={a} className="plakietka" data-testid="adnotacja-brak-agenta">
           Ocena bez agenta: {agent(a)} (brak dowodu)

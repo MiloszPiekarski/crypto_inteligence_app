@@ -82,8 +82,13 @@ i pozycją na pasku ryzyka; kolor jest dodatkiem.
 ## Liczby i jednostki
 
 - Format polski: `3 280,15 USDT`, `+2,14%`, `58%`. Wolumen w skrócie: `1,2 mln USDT`.
-- Czas: `30.11.2026, 14:00 UTC`; strefa zawsze podana.
-- Prawdopodobieństwo: procent bez miejsc po przecinku i opis słowny.
+- Czas: `30.11.2026, 14:00 UTC`; strefa zawsze podana. Od 08.12.2026 (D19, karta E12)
+  czasy są w strefie przeglądarki, z datą i nazwą strefy („08.12.2026, 13:00 CET”); bez
+  zapisanej strefy UTC.
+- Prawdopodobieństwo: procent bez miejsc po przecinku i opis słowny. Od 09.12.2026
+  (ADR-0010 „Zmiany”) kierunek pokazuje werdykt („▲ przewaga wzrostu”, „▼ przewaga spadku”,
+  „■ brak przewagi”). Szansa wzrostu ma przy nim jedno miejsce po przecinku („51,9%”), żeby
+  0,553 nie wyglądało jak „55%”.
 
 ## Motyw panelu (E12b)
 

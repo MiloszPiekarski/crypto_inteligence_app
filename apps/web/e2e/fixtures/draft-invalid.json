@@ -1,0 +1,11 @@
+{
+  "status": "invalid",
+  "message": "Parametry ze zdania są poza dozwolonymi zakresami laboratorium; podgląd nie powstał. Lista pól poniżej.",
+  "request": null,
+  "defaults": [],
+  "invalid_fields": [
+    "strategy.slow"
+  ],
+  "note": "Konfigurację przygotował model językowy ze zdania użytkownika. Każda liczba pochodzi ze zdania (pozostałe parametry mają wartości domyślne, lista `defaults`), a całość sprawdza ten sam walidator co laboratorium backtestu. Test historyczny rusza dopiero po potwierdzeniu w podglądzie. Zdania nie są zapisywane.",
+  "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
+}

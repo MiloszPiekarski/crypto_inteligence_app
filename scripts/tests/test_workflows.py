@@ -41,7 +41,12 @@ def evidence_rules() -> dict[str, dict[str, object]]:
 
 
 def test_evidence_rules_cover_g3_and_g4p() -> None:
-    assert {"G3:deploy", "G3:restore-test", "G4p:data-report"} <= set(evidence_rules())
+    assert {
+        "G3:deploy",
+        "G3:restore-test",
+        "G4p:data-report",
+        "G10p:llm-eval",
+    } <= set(evidence_rules())
 
 
 def job_by_name(wf: dict[str, object], name: str) -> dict[str, object]:
@@ -81,6 +86,19 @@ def test_deploy_waits_for_ci_and_verifies_signature() -> None:
     assert "--certificate-oidc-issuer https://token.actions.githubusercontent.com" in runs
     assert "printf 'sha-%s\\n' \"$GITHUB_SHA\"" in runs
     assert 'deploy.sh "$tag"' in runs
+
+
+def test_deploy_wait_for_ci_leaves_time_for_deploy_and_rollback() -> None:
+    """Oczekiwanie na CI + 10 min na wdrożenie z rollbackiem mieści się w limicie joba; limit
+    oczekiwania ≥ 55 min, bo CI na main trwało 45 min 45 s przy kolejce macOS (#233)."""
+    script = (ROOT / "scripts" / "ci" / "wait-for-ci.sh").read_text(encoding="utf-8")
+    m = re.search(r"\$\{WAIT_MAX_SECONDS:-(\d+)\}", script)
+    assert m, "brak domyślnego WAIT_MAX_SECONDS"
+    wait_min = int(m.group(1)) / 60
+    job = job_by_name(load_wf("deploy-staging.yml"), "deploy")
+    timeout = int(cast(int, job["timeout-minutes"]))
+    assert wait_min >= 55, wait_min
+    assert wait_min + 10 <= timeout, (wait_min, timeout)
 
 
 def test_ci_signs_images_by_digest_on_main_only() -> None:
@@ -279,6 +297,40 @@ def test_agents_report_is_manual_readonly_one_off_and_fails_on_criteria() -> Non
         assert forbidden not in text
 
 
+def test_staging_logs_is_manual_and_readonly() -> None:
+    """Diagnoza narracji (08.12.2026): tylko ręcznie, bez wejść, środowisko staging, stałe
+    polecenie zdalne `docker compose logs` z filtrem; nic nie zmienia na serwerze."""
+    text = (WF / "staging-logs.yml").read_text(encoding="utf-8")
+    wf = load_wf("staging-logs.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "staging-logs")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    remote = next(str(s["run"]) for s in steps if "docker compose logs" in str(s.get("run", "")))
+    assert "${{" not in remote
+    # compose bez tagu obrazu kończy się błędem; błąd nie może zniknąć w filtrze grep
+    # (pierwszy przebieg 48066969897: zielony z pustym wynikiem)
+    assert 'GOATCASH_IMAGE_TAG="$(cat .image-tag)" docker compose logs' in remote
+    assert "2>&1 |" not in remote
+    assert 'exit "$s"' in remote
+    assert "set -o pipefail" in remote
+    assert "(Error|Exception|Timeout|Canceled): " in remote  # linia wyjątku poza kontekstem -A12
+    for forbidden in (
+        "SOPS_AGE_KEY",
+        "psql",
+        "deploy.sh",
+        "rsync",
+        "docker compose up",
+        "docker compose run",
+        "restart",
+        "exec",
+        "readonly",
+    ):
+        assert forbidden not in text
+
+
 def test_ml_model_installs_only_pinned_verified_artifact() -> None:
     """E8 (lista „Po G7p”, punkt 6; recenzja G8p): tylko ręcznie, bez wejść. Python,
     zależności i artefakt przebiegu tylko w jobie bez sekretów; job ze środowiskiem staging
@@ -454,6 +506,118 @@ def test_web_service_is_isolated_and_hardened() -> None:
     assert _services()["caddy"]["networks"] == ["edge", "front"]
 
 
+def _overlay(name: str) -> dict[str, dict[str, object]]:
+    data = yaml.safe_load((COMPOSE.parent / name).read_text(encoding="utf-8"))
+    assert set(data) == {"services"}, name  # nakładka nie dodaje sieci, wolumenów ani usług
+    return cast(dict[str, dict[str, object]], data["services"])
+
+
+def test_login_overlay_is_minimal() -> None:
+    """Logowanie (G6p2): poszerzenie tylko w nakładce dołączanej przy sekretach Google; panel
+    łączy się kontem goatcash_panel (hasło z pliku, nie w adresie), API weryfikuje JWT kluczem
+    z panelu (sieć front) i czyta dane kont kontem goatcash_users."""
+    o = _overlay("compose.login.yaml")
+    assert set(o) == {"web", "api"}
+    web, api = o["web"], o["api"]
+    assert set(web) == {"env_file", "environment", "depends_on", "networks"}
+    assert web["env_file"] == ["./env/google.env", "./env/web-auth.env", "./env/panel-db.env"]
+    assert web["environment"] == {
+        "BETTER_AUTH_URL": "https://app.goatcash.app",
+        "AUTH_DATABASE_URL": "postgresql://goatcash_panel@postgres:5432/postgres",
+    }
+    # recenzja wdrożenia logowania, R4: authdb (tylko Postgres) i własne wyjście, nie backend
+    # (Valkey, eksportery, kolektor) ani wspólny egress
+    assert web["networks"] == ["front", "authdb", "web-egress"]
+    assert set(api) == {"env_file", "environment"}  # api bez nowych sieci
+    assert api["env_file"] == ["./env/api-users.env"]
+    assert api["environment"] == {
+        "GOATCASH_AUTH_JWKS_URL": "http://web:3000/api/auth/jwks",
+        "GOATCASH_AUTH_ISSUER": "https://app.goatcash.app",
+        "GOATCASH_USERS_DATABASE_URL": "postgresql://goatcash_users@postgres:5432/postgres",
+    }
+    for service in o.values():
+        for url in cast(dict[str, str], service["environment"]).values():
+            if url.startswith("postgresql://"):  # bez hasła w adresie
+                assert ":" not in url.split("@")[0].removeprefix("postgresql://"), url
+
+
+def test_ai_overlay_is_minimal() -> None:
+    o = _overlay("compose.ai.yaml")
+    assert o == {  # recenzja wdrożenia logowania, R5: własna sieć wyjścia, nie wspólny egress
+        "api": {"env_file": ["./env/llm.env"], "networks": ["front", "backend", "ai-egress"]},
+        "worker": {"env_file": ["./env/llm.env"], "networks": ["backend", "ai-egress"]},
+    }
+    # bez nakładki api i worker nie mają wyjścia do internetu
+    for name in ("api", "worker"):
+        nets = cast(list[str], _services()[name]["networks"])
+        assert not {"egress", "ai-egress", "web-egress"} & set(nets), name
+    # nowe sieci: authdb bez wyjścia, tylko Postgres w compose.yaml; sieci wyjścia bez usług
+    compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
+    assert compose["networks"]["authdb"] == {"internal": True}
+    assert compose["networks"]["web-egress"] == {}
+    assert compose["networks"]["ai-egress"] == {}
+    for name, service in _services().items():
+        nets = set(cast(list[str], service["networks"]))
+        assert ("authdb" in nets) == (name == "postgres"), name
+        assert not {"web-egress", "ai-egress"} & nets, name
+    api_env = cast(dict[str, str], _services()["api"]["environment"])
+    assert api_env["GOATCASH_REQUIRE_CLIENT_IP"] == "1"  # recenzja logowania panelu, F7
+
+
+def test_mail_overlay_is_minimal() -> None:
+    """„Moje konto” (08.12.2026): klucz Resend tylko dla web, bez nowych sieci (wysyłka przez
+    web-egress z compose.login.yaml)."""
+    assert _overlay("compose.mail.yaml") == {"web": {"env_file": ["./env/mail.env"]}}
+
+
+def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
+    deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
+    code = "\n".join(ln for ln in deploy.splitlines() if not ln.strip().startswith("#"))
+    assert "FILES=(-f compose.yaml)" in code
+    # recenzja wdrożenia logowania, R7: zmienne w formacie dostawcy, nie tylko niepuste
+    assert (
+        "if has_format env/google.env GOOGLE_CLIENT_ID "
+        "'^[0-9]+-[a-z0-9]+\\.apps\\.googleusercontent\\.com$' \\\n"
+        "  && has_format env/google.env GOOGLE_CLIENT_SECRET '^GOCSPX-[A-Za-z0-9_-]+$'; then\n"
+        "  FILES+=(-f compose.login.yaml)"
+    ) in code
+    # poczta konta tylko razem z logowaniem (baza kont i web-egress są w compose.login.yaml)
+    assert (
+        'if [[ " ${FILES[*]} " == *" compose.login.yaml "* ]] \\\n'
+        "  && has_format env/mail.env RESEND_API_KEY '^re_[A-Za-z0-9_]+$' \\\n"
+        "  && has_format env/mail.env GOATCASH_MAIL_FROM "
+    ) in code
+    assert code.index("FILES+=(-f compose.mail.yaml)") > code.index(
+        "FILES+=(-f compose.login.yaml)"
+    )
+    assert (
+        "if has_format env/llm.env ANTHROPIC_API_KEY '^sk-ant-[A-Za-z0-9_-]+$'; then\n"
+        "  FILES+=(-f compose.ai.yaml)"
+    ) in code
+    # R1: plik lokalny dołączany jawnie (przy -f Compose sam go nie czyta), na końcu
+    assert "[ ! -f compose.override.yaml ] || FILES+=(-f compose.override.yaml)" in code
+    assert code.count("FILES+=") == 4
+    assert code.index("compose.override.yaml") > code.index("FILES+=(-f compose.ai.yaml)")
+    assert 'docker compose "${FILES[@]}"' in code
+    # R8: COMPOSE_FILE w .env zapisany zaraz po ustaleniu listy, przed pierwszym `compose`
+    assert "printf 'COMPOSE_FILE=%s\\n' \"$list\" > .env.tmp && mv .env.tmp .env" in code
+    first_call = code.index("\ncompose_file_env\n")
+    assert first_call < code.index('compose "$TAG"')
+    assert first_call < code.index("./ensure-writer-role.sh")
+    workflow = (ROOT / ".github/workflows/deploy-staging.yml").read_text(encoding="utf-8")
+    assert "--exclude .env" in workflow  # rsync --delete nie usuwa .env serwera
+    # konta users i panel zawsze (także bez logowania), po migracjach
+    for kind in ("users", "panel"):
+        assert f"db_secret env/{kind}-db.env {kind}" in code
+        assert code.index(f'./ensure-writer-role.sh {kind} "$TAG"') > code.index("migrate")
+    # sekret Better Auth tworzony tylko przy braku albo złym formacie, nigdy wypisywany
+    assert "openssl rand -hex 32" in code
+    assert 'echo "$AUTH_SECRET' not in code
+    assert "echo $AUTH_SECRET" not in code
+    # pliki z SOPS czytane bez wykonywania (sed), nie przez `.` ani `source`
+    assert not re.search(r"(^\s*|[;&|]\s*)(\.|source)\s+\.?/?env/", code, re.MULTILINE)
+
+
 def test_caddy_proxies_panel_and_waits_for_it() -> None:
     caddy = _services()["caddy"]
     depends = cast(dict[str, dict[str, str]], caddy["depends_on"])
@@ -462,6 +626,13 @@ def test_caddy_proxies_panel_and_waits_for_it() -> None:
     app = caddyfile.split("app.goatcash.app:443 {", 1)[1]
     assert app.count("reverse_proxy") == 1
     assert "reverse_proxy web:3000" in app
+    # G6p2: adres klienta do limitów per IP zawsze nadpisany z CF-Connecting-IP, dla API
+    # i dla panelu (panel przekazuje go do API), bez dopisywania (`+`) i bez usuwania
+    api = caddyfile.split("api.goatcash.app:443 {", 1)[1].split("\n}", 1)[0]
+    ip = "header_up X-GoatCash-Client-IP {http.request.header.CF-Connecting-IP}"
+    for host in (api, app):
+        assert host.count("X-GoatCash-Client-IP") == 1
+        assert ip in host
     assert "respond" not in app
     assert "max_size 1MB" in app
     assert 'X-Content-Type-Options "nosniff"' in app
@@ -540,6 +711,47 @@ def test_ci_builds_scans_and_signs_web_image() -> None:
         assert "if" not in step
         assert cast(dict[str, str], step["with"])["exit-code"] == "1"
         assert cast(dict[str, str], step["with"])["severity"] == "${{ matrix.severity }}"
+        # inne drogi wyłączenia skanu sekretów (scanners, skip-*, własna konfiguracja) zamknięte
+        assert set(cast(dict[str, str], step["with"])) == {
+            "image-ref",
+            "severity",
+            "ignore-unfixed",
+            "exit-code",
+            "format",
+            "trivyignores",
+        }
+        assert cast(dict[str, str], step["with"])["trivyignores"] == ".github/trivyignore.yaml"
+        assert "env" not in step
+    # Trivy domyślnie wczytuje te pliki z katalogu roboczego (recenzja Trivy, R6)
+    for name in ("trivy.yaml", ".trivyignore", ".trivyignore.yaml", "trivy-secret.yaml"):
+        assert not (ROOT / name).exists(), name
+
+
+# Pliki SDK Anthropic, w których Trivy zgłosił `gcp-service-account` (docstring
+# `{"type": "service_account"}`; CI PR #229, commit 8cdd37e).
+_SDK = "/app/.venv/lib/python3.12/site-packages/anthropic/"
+_FALSE_POSITIVES = [
+    _SDK + "resources/beta/agents/__pycache__/agents.cpython-312.pyc",
+    _SDK + "resources/beta/agents/agents.py",
+    _SDK + "types/beta/agent_create_params.py",
+    _SDK + "types/beta/agent_update_params.py",
+    _SDK + "types/beta/beta_managed_agents_agent.py",
+    _SDK + "types/beta/beta_managed_agents_session_agent.py",
+    _SDK + "types/beta/beta_managed_agents_session_thread_agent.py",
+]
+
+
+def test_trivy_ignore_is_narrow() -> None:
+    """Wyjątek tylko dla reguły GCP i dokładnie 7 plików (recenzja Trivy, R1 i R4)."""
+    cfg = yaml.safe_load((ROOT / ".github" / "trivyignore.yaml").read_text(encoding="utf-8"))
+    assert set(cfg) == {"secrets"}  # bez wyjątków podatności, błędnej konfiguracji i licencji
+    entries = cast(list[dict[str, object]], cfg["secrets"])
+    assert len(entries) == 1
+    assert set(entries[0]) == {"id", "paths", "statement"}
+    assert entries[0]["id"] == "gcp-service-account"
+    paths = cast(list[str], entries[0]["paths"])
+    assert paths == _FALSE_POSITIVES  # dokładne ścieżki: bez wzorców i katalogów
+    assert all("*" not in p and "?" not in p and not p.endswith("/") for p in paths)
 
 
 def test_deploy_verifies_web_signature_and_smokes_panel() -> None:
@@ -594,12 +806,60 @@ def test_deploy_smoke_rejects_cloudflare_script_in_panel_html() -> None:
     assert names.index(str(step["run"])) == smoke + 1
 
 
-def test_gate_timeout_has_margin_for_g1_on_macos() -> None:
+def test_gate_timeout_has_margin_for_g1() -> None:
     """Drugi audyt E12b, U12: G1 na macOS trwał do 23 min przy limicie 30 (zapas 23%), więc
-    temu jobowi 45 min; pozostałe bramki zostają przy 30 min."""
+    temu jobowi 45 min. 08.12.2026 G1 na ubuntu: na main do 29 min, na #251 przerwany po
+    30 min, więc też 45 min. Pozostałe bramki zostają przy 30 min."""
     jobs = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])
     gate = jobs["gate"]
-    expr = "${{ (matrix.gate == '1' && startsWith(matrix.os, 'macos')) && 45 || 30 }}"
+    expr = "${{ matrix.gate == '1' && 45 || 30 }}"
     assert gate["timeout-minutes"] == expr
     matrix = cast(dict[str, object], cast(dict[str, object], gate["strategy"])["matrix"])
     assert "1" in cast(list[str], matrix["gate"])
+
+
+def _playwright_targets() -> set[str]:
+    """Cele Makefile, które uruchamiają Playwright (`$(PLAYWRIGHT)` w przepisie celu)."""
+    targets: set[str] = set()
+    current = ""
+    for line in (ROOT / "Makefile").read_text(encoding="utf-8").splitlines():
+        if m := re.match(r"^([A-Za-z0-9_-]+):", line):
+            current = m.group(1)
+        elif line.startswith("\t") and "$(PLAYWRIGHT)" in line and current:
+            targets.add(current)
+    return targets
+
+
+def _gates_needing_browser() -> set[str]:
+    targets = _playwright_targets()
+    needing: set[str] = set()
+    for path in (ROOT / "gates").glob("G*.yaml"):
+        gate = cast(dict[str, object], yaml.safe_load(path.read_text(encoding="utf-8")))
+        checks = cast(list[dict[str, object]], gate.get("checks") or [])
+        runs = " ".join(str(c.get("run", "")) for c in checks)
+        if any(re.search(rf"\bmake -s {re.escape(t)}\b", runs) for t in targets):
+            needing.add(path.stem.removeprefix("G"))
+    return needing
+
+
+@pytest.mark.parametrize("job_id", ["gate", "gate-next"])
+def test_gate_jobs_install_chromium_for_every_playwright_gate(job_id: str) -> None:
+    """Bramka z testami Playwright w macierzy joba musi mieć krok instalacji Chromium; po
+    przeniesieniu G12p2 i G6p2 z `gate-next` do `gate` warunek kroku został przy `12p`
+    i G12p2 padła na `main` (PR #234, lekcja rozszerzenia 07.12.2026). Joba `gate-next`
+    nie ma, gdy żadna bramka nie jest w toku (po G10p, 08.12.2026); wraca z nowym etapem."""
+    needing = _gates_needing_browser()
+    assert {"12p", "12p2", "12p3", "6p2"} <= needing, needing  # samokontrola wykrywania
+    jobs = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])
+    assert "gate" in jobs, "job `gate` (zaliczone bramki w ci-ok) musi istnieć"
+    if job_id not in jobs:
+        return
+    job = jobs[job_id]
+    matrix = cast(dict[str, object], cast(dict[str, object], job["strategy"])["matrix"])
+    gates = {str(g) for g in cast(list[object], matrix["gate"])}
+    steps = cast(list[dict[str, object]], job["steps"])
+    conditions = " ".join(
+        str(s.get("if", "")) for s in steps if "playwright install" in str(s.get("run", ""))
+    )
+    missing = sorted(g for g in gates & needing if f"matrix.gate == '{g}'" not in conditions)
+    assert not missing, f"{job_id}: bramki z Playwright bez instalacji Chromium: {missing}"

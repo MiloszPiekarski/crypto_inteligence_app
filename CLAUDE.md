@@ -26,6 +26,11 @@ Zasady pracy:
 - Stan realizacji w `docs/dokumentacja/roadmapa.md` i `testy.md` oznaczamy na bieżąco
   (✅ tylko z dowodem: plik, przebieg CI, raport bramki; ⚠️ gdy dowodu brak;
   ⏸ odłożone do ścieżki produktu).
+- **Frontend (`apps/web`): każda nowa albo zmieniona funkcja według
+  `docs/frontend-kinowy/spojnosc.md`** (zakładka lub panel w scenie, wspólne klasy bez
+  własnych kolorów i animacji, stany, telefon, lista kontrolna w opisie PR); pilnuje tego
+  `apps/web/test/spojnosc-kina.test.ts` (cel `web-kino-consistency-test` w G12p3; prośba
+  właściciela 07.12.2026).
 - Sposób współpracy z asystentem: „Tryb ścieżki pracy” (teraz) i „Zasady współpracy”
   (pełne, po powrocie do produktu), sekcje niżej.
 
@@ -90,6 +95,25 @@ produktu (`docs/start-nowej-rozmowy.md`, sekcja „Przełączenie na ścieżkę 
    (Oracle, Cloudflare, Terraform, Grafana); albo właściciel poprosił o audyt z akceptacją
    ustaleń. Bez zmian: sekrety nigdy w czacie ani w repo, bez udawania, ✅ tylko z dowodem,
    odstępstwa od dokumentacji tylko jawnie zapisane.
+10. **Rozszerzenie ścieżki pracy 07.12.2026 (ADR-0008 „Zmiany”, ADR-0009):** SHAP
+    „Dlaczego?” (G8p2), logowanie Google i konto (G6p2), Narrator, Adwokat diabła, czat
+    „Zapytaj rynek” i generator strategii (G10p), widoki panelu (G12p2); wiersze 10–14
+    tabeli „Kolejność prac”. Autonomia jak w pkt 9, rozszerzona przez właściciela
+    07.12.2026 („daje mu zgody na wszystko, scalanie, komendy w terminalu ale w obrębie
+    projektu … byle by nie wychodził poza projekt”): decyzje zapisywane jako „decyzja
+    asystenta, zgoda ogólna właściciela 07.12.2026”; bez kont i logowania do usług
+    zewnętrznych; koszt modeli językowych łącznie ≤ 10 USD (powyżej: stop i pytanie);
+    niezależny recenzent obowiązkowy także dla logowania i JWT, warstwy LLM i obrony przed
+    wstrzykiwaniem poleceń. Bez prawdziwych kluczy w CI (atrapa dostawcy LLM i OIDC).
+11. **Płatne próby dopiero po dopracowaniu (decyzja właściciela 11.12.2026: „proby za hajs
+    masz robic tylko wtedy gdy kod jest zelazny i zrobiony bardzo porzadnie - przemyslany
+    i bardzo dobrze zrobiony. potem proby”):** płatny przebieg (`llm-eval` i każde inne
+    wywołanie prawdziwego modelu) dopiero wtedy, gdy zmiana jest przemyślana i sprawdzona
+    wszystkim, co da się sprawdzić za darmo: analiza przyczyn z logów poprzedniego
+    przebiegu, decyzje w kodzie zamiast w samym prompcie tam, gdzie się da, testy
+    jednostkowe i właściwości, mutacje, niezależny recenzent, zielone CI i scalenie. Próba
+    nie służy do sprawdzania, czy pomysł działa; poprawka „na próbę” w prompcie bez tych
+    kroków jest niedozwolona.
 
 ## Zasady współpracy (pełne; w ścieżce pracy z wyjątkami z trybu powyżej)
 

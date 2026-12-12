@@ -1,0 +1,1789 @@
+/* Kinowy frontend, wizja „Grań” (docs/frontend-kinowy/wizja.md, ADR-0010): cały panel.
+ * Paleta chłodna (grafit, granat, lód), złoto tylko jako akcent. Tekst zawsze na szkle
+ * o kryciu ≥ 0,74, żeby kontrast nie zależał od tła sceny (scripts/kino_tokens.py). */
+@import "@fontsource-variable/fraunces/wght.css";
+
+/* Strony mają nagłówek i stopkę w scenie; z chromu głównego układu zostaje tylko baner
+ * porady (jeden na stronie, nad <main>, w stylu sceny).
+ * Tylko gdy scena jest w <main>: przy 404 ze strumienia Next.js zostawia ukryty układ sceny
+ * poza <main> i wtedy chrom głównego układu ma zostać. */
+body:has(> main .kino) {
+  min-width: 0;
+  background: #04060b;
+}
+body:has(> main .kino) > header.naglowek,
+body:has(> main .kino) > footer.stopka {
+  display: none;
+}
+body:has(> main .kino) > main.ramka.widok {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  display: block;
+}
+
+.kino {
+  /* kolory sceny: źródło apps/web/design/kino-tokens.json (scripts/kino_tokens.py) */
+  --kino-tlo: #04060b;
+  --kino-szklo: rgba(9, 13, 22, 0.74);
+  --kino-szklo-mocne: rgba(7, 10, 17, 0.8);
+  --kino-krawedz: rgba(214, 226, 255, 0.12);
+  --kino-krawedz-mocna: rgba(214, 226, 255, 0.22);
+  --kino-tekst: #f3f5f9;
+  --kino-tekst-2: #b9c3d3;
+  --kino-zloto: #f2b84b;
+  --kino-szeryf: "Fraunces Variable", "Iowan Old Style", Georgia, serif;
+  position: relative;
+  min-height: 100vh;
+  color: var(--kino-tekst);
+  isolation: isolate;
+  /* krótka zakładka (Konto): stopka na dole okna, bez pustego pasa pod nią */
+  display: flex;
+  flex-direction: column;
+}
+.kino-widoki {
+  flex: 1 0 auto;
+}
+
+/* Warstwy sceny: tło (fotografia sceny), cząstki, treść */
+.kino-tla {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  background: #04060b;
+}
+.kino-tlo {
+  position: absolute;
+  inset: -4%;
+  opacity: 0;
+  background-position: center;
+  background-size: cover;
+  will-change: transform, opacity;
+}
+/* Sceny: fotografie z Higgsfield (public/kino/*.webp); gradient pod spodem, zanim się wczytają */
+.kino-tlo--intro {
+  background-image:
+    url("/kino/intro.webp"),
+    radial-gradient(120% 80% at 50% 70%, #1a2436 0%, #0a0f19 45%, #04060b 100%);
+}
+.kino-tlo--panorama {
+  /* Przegląd rynku (strona główna ma własny kadr, niżej); szczyt grani pod nagłówkiem: kadr zsunięty o 0,2 wysokości warstwy (przesuniecie
+     w PLYTY_PANORAMY); góra kadru jest czarna (0, 0, 0), więc odsłonięty pas jest bez szwu */
+  background-color: #000;
+  background-image: url("/kino/panorama.webp");
+  background-position: center top 21.6vh;
+}
+/* strona główna: własny kadr (wstęga nici z `scripts/tla.mjs`, prośba właściciela 11.12.2026:
+   „na stronie głównej nie może być to samo co na Przeglądzie rynku”), zsunięty pod nagłówek
+   tak jak grań Przeglądu rynku (PLYTY_STARTU w Scena.tsx) */
+.kino-tlo--start {
+  background-color: #000;
+  background-image: url("/kino/start.webp");
+  background-position: center top 21.6vh;
+}
+.kino-tlo--obserwatorium {
+  background-image:
+    url("/kino/obserwatorium.webp"),
+    radial-gradient(120% 90% at 80% 40%, #22314b 0%, #0f1727 45%, #05080e 100%);
+}
+/* Laboratorium, Trafność modeli, Zapytaj rynek, Konto: własne motywy w klimacie fotografii
+   Panoramy, ale bez gór (prośby właściciela 11.12.2026: „na każdej stronie coś, ale na każdej
+   inaczej”, potem „odpuść góry, zrób coś innego w tym klimacie”); obrazy z generatora
+   `scripts/tla.mjs` (cienkie świecące nici i cząstki na czerni). Laboratorium: nurty
+   (linie przepływu); Trafność modeli: konstelacja punktów pomiarów; Zapytaj rynek: fala
+   głosu; Konto: pył gwiazd nad słabą poświatą horyzontu */
+.kino-tlo--laboratorium {
+  background-image:
+    url("/kino/laboratorium.webp"),
+    radial-gradient(140% 90% at 50% 110%, #101a2c 0%, #070b13 55%, #04060b 100%);
+}
+.kino-tlo--stacja {
+  background-image: url("/kino/stacja.webp"), linear-gradient(180deg, #070b13 0%, #04060b 100%);
+}
+.kino-tlo--rozmowa {
+  background-image: url("/kino/rozmowa.webp"), linear-gradient(180deg, #070b13 0%, #04060b 100%);
+}
+.kino-tlo--konto {
+  background-image: url("/kino/konto.webp"), linear-gradient(180deg, #070b13 0%, #04060b 100%);
+}
+/* przygaszone: grzbiety leżą za tytułem i tekstem zakładki (czytelność przed klimatem) */
+.kino-tlo--laboratorium,
+.kino-tlo--stacja,
+.kino-tlo--rozmowa,
+.kino-tlo--konto {
+  filter: brightness(0.72);
+  background-position: center top 8vh;
+}
+/* telefon w pionie: kadry pionowe (ten sam warunek co PION w Scena.tsx) */
+@media (max-aspect-ratio: 4 / 5) {
+  .kino-tlo--laboratorium {
+    background-image: url("/kino/laboratorium-pion.webp"), linear-gradient(#070b13, #04060b);
+  }
+  .kino-tlo--stacja {
+    background-image: url("/kino/stacja-pion.webp"), linear-gradient(#070b13, #04060b);
+  }
+  .kino-tlo--rozmowa {
+    background-image: url("/kino/rozmowa-pion.webp"), linear-gradient(#070b13, #04060b);
+  }
+  .kino-tlo--konto {
+    background-image: url("/kino/konto-pion.webp"), linear-gradient(#070b13, #04060b);
+  }
+  /* telefon: nagłówek z nawigacją zajmuje górę ekranu, więc grzbiety zjeżdżają pod niego */
+  .kino-tlo--laboratorium,
+  .kino-tlo--stacja,
+  .kino-tlo--rozmowa,
+  .kino-tlo--konto {
+    background-position: center top 26vh;
+    filter: brightness(0.8);
+  }
+  .kino-tlo--intro {
+    background-image: url("/kino/intro-pion.webp"), linear-gradient(#0a0f19, #04060b);
+  }
+  .kino-tlo--start {
+    background-image: url("/kino/start-pion.webp");
+    background-position: center top 21.6vh;
+  }
+  .kino-tlo--panorama {
+    /* przesuniecie: 0.2 w PLYTY_PANORAMY (0,2 · 108vh): szczyt z kozą pod nagłówkiem */
+    background-image: url("/kino/panorama-pion.webp");
+    background-position: center top 21.6vh;
+  }
+  .kino-tlo--obserwatorium {
+    background-image: url("/kino/obserwatorium-pion.webp"), linear-gradient(#0f1727, #05080e);
+  }
+}
+.kino-winieta {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(4, 6, 11, 0.55) 0%, rgba(4, 6, 11, 0) 22%),
+    radial-gradient(130% 100% at 50% 40%, rgba(0, 0, 0, 0) 55%, rgba(2, 3, 6, 0.7) 100%);
+}
+.kino-plotno {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Falowanie grzbietu (lib/kino/fala.ts): płótno pod przyciemnieniem i mgłą kadru (::before,
+   ::after); widoczne dopiero z wczytanym obrazem, do tego czasu tło CSS */
+.kino-fala {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  visibility: hidden;
+}
+/* Koza z cząstek na szczycie grani (fala 3, 11.12.2026; lib/kino/koza3d.ts, rysuje scena):
+   płótno o wysokości 1,35 × `--koza`, kopyta (42% szerokości, 90% wysokości płótna) na
+   szczycie; ruch to rysunek kolejnych klatek czasu sceny (stoi przy ograniczonym ruchu) */
+.kino-koza {
+  position: absolute;
+  left: var(--stacja-x, 50%);
+  top: calc(var(--stacja-y, 33vh) - 2px);
+  width: calc(var(--koza, 80px) * 2.1);
+  height: calc(var(--koza, 80px) * 1.35);
+  transform: translate(-42%, -90%);
+}
+/* Etykiety strumieni danych na Panoramie (pozycje jak w uklad.ts: strumienie) */
+.kino-etykiety {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  overflow: hidden;
+}
+.kino-etykieta {
+  position: absolute;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--kino-tekst-2);
+  padding: 4px 10px;
+  border: 1px solid var(--kino-krawedz);
+  border-radius: 999px;
+  background: rgba(6, 9, 15, 0.6);
+}
+.kino-etykieta--okx {
+  left: 3%;
+  top: calc(var(--okx-y, 40vh) + 18px);
+}
+.kino-etykieta--bybit {
+  right: 3%;
+  top: calc(var(--bybit-y, 37vh) + 18px);
+}
+.kino-etykieta--stacja {
+  left: var(--stacja-x, 50%);
+  top: var(--stacja-y, 33vh);
+  /* pod szczytem: nad nim stoi koza z logo */
+  transform: translate(-50%, 70%);
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
+/* Nagłówek sceny */
+.kino-naglowek {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 14px clamp(16px, 3vw, 40px);
+  background: linear-gradient(180deg, rgba(4, 6, 11, 0.86), rgba(4, 6, 11, 0.6));
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--kino-krawedz);
+}
+.kino-marka {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--kino-tekst);
+  text-decoration: none;
+  font-family: var(--kino-szeryf);
+  font-size: 22px;
+  font-weight: 560;
+  letter-spacing: 0.01em;
+}
+.kino-nawigacja {
+  display: flex;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+}
+.kino-nawigacja a {
+  display: grid;
+  padding: 6px 12px;
+  white-space: nowrap;
+  border-radius: 10px;
+  color: var(--kino-tekst);
+  text-decoration: none;
+  border: 1px solid transparent;
+}
+.kino-nawigacja a:hover {
+  background: rgba(214, 226, 255, 0.06);
+}
+.kino-nawigacja__zakladka {
+  font-size: 15px;
+  font-weight: 500;
+}
+.kino-nawigacja a[aria-current="page"] {
+  border-color: var(--kino-krawedz-mocna);
+  background: rgba(214, 226, 255, 0.08);
+}
+.kino-szukaj {
+  /* nad przyciskami nagłówka, które na telefonie leżą pod listą podpowiedzi */
+  position: relative;
+  z-index: 1;
+  margin-left: auto;
+}
+.kino-szukaj form {
+  display: flex;
+  gap: 6px;
+}
+.kino-szukaj input {
+  width: 170px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--kino-krawedz-mocna);
+  background: rgba(6, 9, 15, 0.7);
+  color: var(--kino-tekst);
+  font: inherit;
+  font-size: 14px;
+}
+.kino-szukaj input::placeholder {
+  color: var(--kino-tekst-2);
+}
+/* pole z listą podpowiedzi (combobox): lista pod polem, nad treścią sceny */
+.kino-szukaj__pole {
+  position: relative;
+  display: flex;
+}
+.kino-podpowiedzi {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 11;
+  min-width: 100%;
+  width: max-content;
+  max-width: min(340px, calc(100vw - 32px));
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--kino-krawedz-mocna);
+  /* pełne tło: na telefonie lista leży na przycisku animacji (zrzut 390 px, 08.12.2026) */
+  background: var(--kino-tlo);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+.kino-podpowiedzi [role="option"] {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.kino-podpowiedzi [role="option"]:hover {
+  background: rgba(214, 226, 255, 0.08);
+}
+/* wybrana strzałkami: tło i złota ramka (nie sam kolor) */
+.kino-podpowiedzi [aria-selected="true"] {
+  background: rgba(214, 226, 255, 0.12);
+  border-color: var(--kino-zloto);
+}
+.kino-podpowiedzi__symbol {
+  min-width: 4.5em;
+  font-weight: 600;
+}
+.kino-podpowiedzi__nazwa {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--kino-tekst-2);
+}
+.kino-przycisk,
+.kino-animacje .przycisk {
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--kino-krawedz-mocna);
+  background: rgba(214, 226, 255, 0.06);
+  color: var(--kino-tekst);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.kino-przycisk:hover,
+.kino-animacje .przycisk:hover {
+  background: rgba(214, 226, 255, 0.12);
+}
+.kino-animacje .przycisk {
+  white-space: nowrap;
+}
+.kino-czas {
+  color: var(--kino-tekst-2);
+  font-size: 14px;
+  white-space: nowrap;
+}
+/* Moje konto: okrągła ikona w prawym rogu nagłówka; bieżąca zakładka złotą ramką */
+.kino-konto {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--kino-krawedz-mocna);
+  background: rgba(214, 226, 255, 0.06);
+  color: var(--kino-tekst);
+}
+.kino-konto:hover {
+  background: rgba(214, 226, 255, 0.12);
+}
+.kino-konto[aria-current="page"] {
+  border-color: var(--kino-zloto);
+  color: var(--kino-zloto);
+}
+.kino-konto svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+/* Baner porady: zawsze widoczny, czytelny, wtopiony w scenę */
+body:has(> main .kino) > .baner-porady {
+  /* nad sceną: tła i płótno sceny (position: fixed) leżą w jej warstwie, która przykryłaby
+     baner leżący przed nią w dokumencie */
+  position: relative;
+  z-index: 2;
+  background: rgba(51, 41, 15, 0.82);
+  border-bottom: 1px solid rgba(255, 209, 102, 0.25);
+  backdrop-filter: blur(10px);
+}
+
+/* Intro */
+.kino-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.kino-intro[hidden] {
+  display: none;
+}
+.kino-intro__logo {
+  width: min(70vw, 900px);
+  height: auto;
+}
+.kino-intro__napis {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 12vh;
+  text-align: center;
+  opacity: 0;
+}
+.kino-intro__marka {
+  font-family: var(--kino-szeryf);
+  font-size: clamp(40px, 6vw, 84px);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+.kino-intro__haslo {
+  margin-top: 12px;
+  color: var(--kino-tekst-2);
+  font-size: clamp(14px, 1.3vw, 18px);
+  letter-spacing: 0.08em;
+}
+.kino-pomin {
+  position: absolute;
+  right: clamp(16px, 3vw, 40px);
+  bottom: 5vh;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--kino-krawedz-mocna);
+  background: rgba(6, 9, 15, 0.7);
+  color: var(--kino-tekst);
+  cursor: pointer;
+}
+
+.kino .szkielet {
+  background: linear-gradient(
+    90deg,
+    rgba(214, 226, 255, 0.05) 0%,
+    rgba(214, 226, 255, 0.14) 50%,
+    rgba(214, 226, 255, 0.05) 100%
+  );
+  background-size: 200% 100%;
+}
+/* Napis pod chmurą, gdy strona zakładki wczytuje się dłużej */
+.kino-czekanie {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 64vh;
+  z-index: 5;
+  text-align: center;
+  font-size: 13px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--kino-tekst-2);
+  opacity: 0;
+  pointer-events: none;
+}
+/* Stan ładowania po zmianie parametrów w tej samej zakładce (interwał wykresu, źródło
+   w Trafności modeli, wskaźnik na wykresie): pasek u góry ekranu i napis „Wczytywanie…”,
+   a kliknięty element dostaje `aria-busy` (uwaga właściciela 11.12.2026). Bez ruchu
+   (przełącznik „Animacje”, ustawienie systemu) pasek stoi, napis zostaje. */
+.kino-laduje {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  margin: 0;
+  height: 3px;
+  pointer-events: none;
+  font-size: 0;
+}
+.kino-laduje[data-aktywne="1"] {
+  background:
+    linear-gradient(
+      90deg,
+      transparent 0%,
+      var(--kino-zloto) 40%,
+      var(--kino-zloto) 60%,
+      transparent 100%
+    )
+    0 0 / 40% 100% no-repeat;
+  animation: kino-laduje 1.1s ease-in-out infinite;
+}
+.kino-laduje__napis {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--kino-krawedz-mocna);
+  background: rgba(6, 9, 15, 0.86);
+  color: var(--kino-tekst);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+@keyframes kino-laduje {
+  from {
+    background-position: -40% 0;
+  }
+  to {
+    background-position: 140% 0;
+  }
+}
+.kino [aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.75;
+  box-shadow: inset 0 -2px 0 var(--kino-zloto);
+}
+/* szkielet ładowania zakładki (loading.tsx) zamiast napisu „Wczytywanie zakładki…” */
+.kino:has(.kino-ladowanie) .kino-czekanie {
+  display: none;
+}
+.kino-tresc,
+.kino-ladowanie {
+  display: grid;
+  /* kolumna nie rośnie od szerokich tabel (przewijają się w swoich ramkach) */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: clamp(32px, 7vh, 88px) clamp(16px, 3vw, 40px) 48px;
+}
+.kino-tytul {
+  display: grid;
+  gap: 10px;
+  max-width: 980px;
+}
+/* pierwszy ekran Panoramy: najpierw świat (nurty z dolin do stacji), treść niżej */
+.kino-tytul--scena {
+  padding-top: clamp(96px, 36vh, 360px);
+}
+/* telefon w pionie: tytuł tuż pod granią; `--tytul-odstep` liczy scena (Scena.tsx,
+   odstepPodGrania) z tych samych punktów kadru co etykiety OKX i Bybit */
+@media (max-aspect-ratio: 4 / 5) {
+  .kino-tytul--scena {
+    padding-top: var(--tytul-odstep, clamp(96px, 36vh, 360px));
+  }
+}
+.kino-kicker {
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--kino-zloto);
+}
+.kino-h1 {
+  font-family: var(--kino-szeryf);
+  font-size: clamp(40px, 5.4vw, 76px);
+  font-weight: 480;
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  text-shadow: 0 2px 30px rgba(0, 0, 0, 0.6);
+}
+.kino-h1__dopisek {
+  font-size: 0.45em;
+  color: var(--kino-tekst-2);
+  font-weight: 400;
+}
+.kino-h3 {
+  font-family: var(--kino-szeryf);
+  font-size: 22px;
+  font-weight: 520;
+}
+.kino-lead {
+  font-size: clamp(17px, 1.4vw, 20px);
+  max-width: 760px;
+  text-shadow: 0 1px 16px rgba(0, 0, 0, 0.7);
+}
+.kino-drugorzedny {
+  color: var(--kino-tekst-2);
+  font-size: 14px;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.8);
+}
+
+/* Szkło */
+.kino-panel {
+  background: var(--kino-szklo);
+  border: 1px solid var(--kino-krawedz);
+  border-radius: 18px;
+  padding: 20px 22px;
+  backdrop-filter: blur(18px) saturate(1.15);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+/* Karta jako cała treść panelu (ocena łączna, ryzyko): panel jest już szkłem, karta bez ramki.
+   Karta głębiej w panelu (dowody agentów, Narrator i Adwokat, odpowiedzi czatu, kafle wyników):
+   karta wewnętrzna sceny. Reguła ogólna, więc każda nowa karta wspólnych komponentów od razu
+   wygląda jak reszta (docs/frontend-kinowy/spojnosc.md). */
+.kino-panel > .karta {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.kino-panel .karta:where(:not(.kino-panel > .karta)) {
+  background: rgba(214, 226, 255, 0.035);
+  border: 1px solid var(--kino-krawedz);
+  border-radius: 14px;
+  padding: 16px;
+}
+.kino-legenda {
+  max-width: 980px;
+}
+.kino-legenda__lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px 28px;
+  margin-top: 10px;
+}
+.kino-legenda__lista dt {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--kino-zloto);
+}
+.kino-legenda__lista dd {
+  margin: 2px 0 0;
+}
+.kino-statystyki {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+.kino-stat__etykieta {
+  font-size: 13px;
+  color: var(--kino-tekst-2);
+}
+.kino-stat__wartosc {
+  font-family: var(--kino-szeryf);
+  font-size: 40px;
+  font-weight: 460;
+  line-height: 1.1;
+  margin-top: 6px;
+}
+.kino-stat__wartosc--slowo {
+  font-size: 28px;
+}
+.kino-stat__z {
+  font-family: "Inter Variable", var(--rodzina);
+  font-size: 15px;
+  color: var(--kino-tekst-2);
+}
+.kino-panel--tabela {
+  background: var(--kino-szklo-mocne);
+  overflow-x: auto;
+}
+
+/* Obserwatorium */
+.kino-obserwatorium {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.kino-kolumna {
+  display: grid;
+  gap: 20px;
+}
+/* panel stożka bez rozmycia: cząstki scenariuszy pod nim mają być ostre */
+.kino-panel--stozek {
+  backdrop-filter: none;
+  background: linear-gradient(
+    180deg,
+    rgba(9, 13, 22, 0.84),
+    rgba(9, 13, 22, 0.74) 30%,
+    rgba(9, 13, 22, 0.74)
+  );
+  display: grid;
+  gap: 12px;
+}
+/* Stożek na całą szerokość kolumny, wysokość z okna (poprawki interfejsu 10.12.2026, pkt 4);
+   układ SVG w pikselach (StozekKino mierzy obszar), więc napisy mają stały rozmiar */
+.kino-stozek {
+  position: relative;
+  width: 100%;
+  height: clamp(320px, 55vh, 720px);
+}
+.kino-stozek__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.kino-stozek__teraz,
+.kino-stozek__horyzont {
+  stroke: rgba(214, 226, 255, 0.18);
+  stroke-dasharray: 3 5;
+}
+.kino-stozek__kreska {
+  stroke: rgba(214, 226, 255, 0.6);
+}
+/* wachlarz i historia w SVG (czytelne także bez cząstek; uwaga właściciela 11.12.2026) */
+.kino-stozek__pasmo {
+  fill: rgba(150, 190, 255, 0.08);
+  stroke: rgba(150, 190, 255, 0.35);
+  stroke-width: 1;
+}
+.kino-stozek__pasmo--srodek {
+  fill: rgba(150, 190, 255, 0.14);
+  stroke: none;
+}
+.kino-stozek__linia-srodka {
+  stroke: var(--kino-zloto);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+.kino-stozek__historia {
+  fill: none;
+  stroke: rgba(214, 226, 255, 0.75);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.kino-stozek__podpis {
+  fill: var(--kino-tekst);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  stroke: rgba(4, 6, 11, 0.85);
+  stroke-width: 4px;
+}
+.kino-stozek__mediana .kino-stozek__podpis {
+  fill: var(--kino-zloto);
+}
+.kino-stozek__mediana .kino-stozek__kreska {
+  stroke: var(--kino-zloto);
+}
+.kino-stozek__punkt {
+  fill: var(--kino-zloto);
+}
+.kino-stozek__os {
+  fill: var(--kino-tekst-2);
+  font-size: 13px;
+}
+.kino-scenariusze {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+}
+.kino-scenariusze dt {
+  font-size: 12px;
+  color: var(--kino-tekst-2);
+}
+.kino-scenariusze dd {
+  margin: 0;
+  font-size: 16px;
+}
+/* Strona aktywa: okruszki, wykres i agenci w szkle */
+.kino-okruszki {
+  color: var(--kino-tekst-2);
+}
+.kino-okruszki a {
+  color: var(--kino-tekst);
+}
+.kino [id] {
+  scroll-margin-top: 140px;
+}
+.kino-panel--wykres {
+  background: var(--kino-szklo-mocne);
+}
+.kino-agenci {
+  display: grid;
+  gap: 18px;
+}
+/* dotychczasowy panel jest tylko na komputer (5 kolumn); w scenie karty zawijają się */
+.kino .karty-agentow {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+.kino-agenci .karta {
+  background: rgba(214, 226, 255, 0.035);
+  border: 1px solid var(--kino-krawedz);
+  border-radius: 14px;
+  padding: 16px;
+}
+/* Laboratorium: Stół reliefowy nad formularzem testu */
+.kino-relief {
+  /* bez rozmycia: cząstki terenu pod panelem mają być ostre */
+  backdrop-filter: none;
+  background: linear-gradient(180deg, rgba(9, 13, 22, 0.8), rgba(9, 13, 22, 0.5) 40%);
+  display: grid;
+  gap: 10px;
+}
+.kino-relief__naglowek {
+  display: grid;
+  gap: 4px;
+  max-width: 900px;
+}
+.kino-relief__naglowek h2 {
+  font-family: var(--kino-szeryf);
+  font-size: 24px;
+  font-weight: 460;
+  margin: 0;
+}
+.kino-relief__stol {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1000 / 380;
+}
+.kino-relief__zapas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+}
+.kino-relief__linia-terenu {
+  stroke: rgba(214, 226, 255, 0.7);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.kino-relief__linia-trasy {
+  stroke: var(--kino-zloto);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+.kino-relief__podpis {
+  position: absolute;
+  transform: translate(calc(-100% - 10px), -50%);
+  white-space: nowrap;
+  font-size: 14px;
+  color: var(--kino-tekst);
+  text-shadow:
+    0 0 6px rgba(4, 6, 11, 0.95),
+    0 1px 12px rgba(4, 6, 11, 0.9);
+  pointer-events: none;
+}
+@keyframes kino-podpis {
+  from {
+    opacity: 0;
+  }
+}
+.kino-relief__podpis {
+  animation: kino-podpis 0.5s ease 0.9s both;
+}
+/* przełącznik „Animacje” i ustawienie systemu wyłączają to regułą z globals.css */
+.kino-relief__podpis--trasa {
+  color: var(--kino-zloto);
+}
+.kino-relief__podpis--os {
+  transform: translate(10px, -130%);
+  color: var(--kino-tekst-2);
+}
+/* daty pod stołem (osobny wiersz: nie wchodzą w podpisy końców serii) */
+.kino-relief__daty {
+  display: flex;
+  justify-content: space-between;
+  padding-inline: 3%;
+  margin-top: -6px;
+  font-size: 13px;
+  color: var(--kino-tekst-2);
+}
+.kino-laboratorium {
+  background: var(--kino-szklo-mocne);
+}
+/* dotychczasowe Laboratorium jest tylko na komputer (siatka 4 + 8 kolumn); w scenie na
+   węższym ekranie formularz nad wynikiem */
+@media (max-width: 1100px) {
+  .kino-laboratorium .siatka {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* każda kolumna siatki, także przykłady na start (`kol-12`): „span 12” w siatce jednej
+     kolumny tworzył 11 ukrytych kolumn o szerokości 0 i ściskał formularz do ok. 50 px
+     (uwaga właściciela 11.12.2026, zrzuty z telefonu) */
+  .kino-laboratorium .kol-4,
+  .kino-laboratorium .kol-8,
+  .kino-laboratorium .kol-12 {
+    grid-column: 1 / -1;
+  }
+  .kino-laboratorium .formularz {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kino-laboratorium .pary-pol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kino-laboratorium .pole {
+    min-width: 0;
+    width: 100%;
+  }
+  .kino-laboratorium .kafle {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+}
+/* Metody: Stacja kalibracji (wyścig z punktem odniesienia jako przyrząd) */
+.kino-zrodlo {
+  border: 0;
+  padding: 0;
+}
+.kino-stacja {
+  /* bez rozmycia: odczyty z cząstek pod panelem mają być ostre */
+  backdrop-filter: none;
+  background: linear-gradient(180deg, rgba(9, 13, 22, 0.82), rgba(9, 13, 22, 0.6));
+}
+.stacja {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+}
+.stacja__tory {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.stacja__tor,
+.stacja__skala {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) 230px;
+  align-items: center;
+  gap: 18px;
+}
+.stacja__nazwa {
+  font-size: 15px;
+}
+/* tor: cienka skala co 10% szerokości, mocniejsza kreska w środku (punkt odniesienia) */
+.stacja__pas {
+  position: relative;
+  height: 36px;
+  background:
+    linear-gradient(rgba(214, 226, 255, 0.16), rgba(214, 226, 255, 0.16)) center / 100% 1px
+    no-repeat,
+    repeating-linear-gradient(90deg, rgba(214, 226, 255, 0.14) 0 1px, transparent 1px 10%) center /
+    100% 9px no-repeat;
+}
+.stacja__pas::after {
+  /* punkt odniesienia; z WebGL rysuje go południk z cząstek */
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(214, 226, 255, 0.55);
+}
+.stacja__igla {
+  position: absolute;
+  left: var(--x);
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: #dbe7ff;
+  box-shadow: 0 0 10px rgba(180, 205, 255, 0.7);
+  transition: left 1.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.stacja__igla--lepsza {
+  background: var(--kino-zloto);
+  box-shadow: 0 0 12px rgba(242, 184, 75, 0.75);
+}
+/* z WebGL igłę i południk rysują cząstki (ta sama pozycja) */
+.kino[data-webgl="1"] .stacja__igla,
+.kino[data-webgl="1"] .stacja__pas::after {
+  visibility: hidden;
+}
+.stacja__brak {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--kino-tekst-2);
+  background: rgba(9, 13, 22, 0.92);
+}
+.stacja__wynik {
+  font-size: 15px;
+  color: var(--kino-tekst-2);
+}
+.stacja__wynik--lepszy {
+  color: var(--kino-zloto);
+}
+.stacja__skala {
+  margin: 0;
+  font-size: 13px;
+  color: var(--kino-tekst-2);
+}
+.stacja__skala span:nth-child(1),
+.stacja__skala span:nth-child(2),
+.stacja__skala span:nth-child(3) {
+  grid-column: 2;
+  grid-row: 1;
+}
+.stacja__skala span:nth-child(1) {
+  justify-self: start;
+}
+.stacja__skala span:nth-child(2) {
+  justify-self: center;
+}
+.stacja__skala span:nth-child(3) {
+  justify-self: end;
+}
+/* wykresy Trafności modeli jeden pod drugim, każdy na całą szerokość (pkt 4 poprawek) */
+.kino-metody-wykresy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .stacja__tor,
+  .stacja__skala {
+    grid-template-columns: 140px minmax(0, 1fr) 170px;
+  }
+}
+@media (max-width: 860px) {
+  /* telefon: nazwa i wynik nad torem, skala pod torami */
+  .stacja__tor {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+  }
+  .stacja__pas {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .stacja__nazwa,
+  .stacja__wynik {
+    font-size: 14px;
+  }
+  .stacja__skala {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .stacja__skala span {
+    max-width: 33%;
+    text-align: center;
+  }
+  .stacja__skala span:first-child {
+    text-align: left;
+  }
+  .stacja__skala span:last-child {
+    text-align: right;
+  }
+}
+/* wspólne komponenty w wąskich panelach: kolumna stosu i pole grupy nie mogą być szersze niż
+   panel (domyślnie siatka i fieldset rosną do szerokości najszerszej treści) */
+.kino .stos,
+.kino .stos-maly {
+  grid-template-columns: minmax(0, 1fr);
+}
+.kino fieldset {
+  min-inline-size: 0;
+}
+.kino .przyklad-krzywej {
+  max-width: 100%;
+}
+/* tabele pod wykresami (reżimy, „Pokaż dane”) na wąskim ekranie przewijają się w panelu,
+   zamiast poszerzać stronę; przewija sama tabela, żeby nie przycinać obrysu fokusu przycisków */
+@media (max-width: 860px) {
+  .kino-panel--wykres table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
+.kino-dalej a {
+  color: var(--kino-tekst);
+}
+
+.kino-stopka .stopka {
+  border-top: 1px solid var(--kino-krawedz);
+}
+.kino-stopka .stopka,
+.kino-stopka__odnosniki {
+  background: rgba(4, 6, 11, 0.82);
+}
+.kino-stopka__odnosniki {
+  margin: 0;
+  padding: 0 clamp(16px, 3vw, 40px) 16px;
+}
+:where(body:has(> main .kino)) > .baner-porady .ramka,
+.kino-stopka .ramka {
+  max-width: none;
+  padding-inline: clamp(16px, 3vw, 40px);
+}
+
+/* Warstwa spójności (docs/frontend-kinowy/spojnosc.md): wspólne klasy dotychczasowego panelu
+   (nagłówki w panelach, etykiety kart, przyciski, pola, teksty drugorzędne) dostają wygląd
+   sceny bez zmian w komponentach. */
+.kino-panel h2 {
+  font-family: var(--kino-szeryf);
+  font-size: 22px;
+  font-weight: 520;
+}
+.kino-panel h3 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.kino .etykieta-karty {
+  font-size: 11.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--kino-tekst-2);
+}
+.kino .drugorzedny {
+  color: var(--kino-tekst-2);
+}
+.kino :where(.stos, .stos-maly, .formularz) > .przycisk {
+  justify-self: start;
+}
+.kino-panel--czytanie {
+  max-width: 980px;
+}
+/* Zakładka do czytania (Zapytaj rynek, Konto): tytuł i panele w jednej kolumnie na środku
+   strony (decyzja właściciela 08.12.2026); tekst w kolumnie wyrównany do lewej */
+.kino-tresc--czytanie {
+  max-width: 980px;
+  margin-inline: auto;
+}
+/* Konto: usunięcie konta oddzielone od zwykłych czynności */
+.kino-strefa-usuwania {
+  border-top: 1px solid var(--kino-krawedz);
+  padding-top: 16px;
+}
+.kino :where(.kino-panel) textarea {
+  border-radius: 10px;
+}
+
+.kino :focus-visible {
+  outline: 2px solid var(--kino-zloto);
+  outline-offset: 3px;
+}
+
+/* Węższy laptop: nawigacja w drugim rzędzie nagłówka, żeby podpisy się nie łamały */
+@media (max-width: 1560px) {
+  .kino-naglowek {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .kino-naglowek > nav {
+    order: 5;
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+}
+
+/* Telefon: jedna kolumna, nawigacja przewijana w poziomie */
+@media (max-width: 860px) {
+  /* na telefonie nagłówek przewija się ze stroną: nie zabiera ekranu treści */
+  .kino-naglowek {
+    position: relative;
+    flex-wrap: wrap;
+    gap: 10px 12px;
+  }
+  .kino-czas {
+    order: 1;
+    margin-left: auto;
+  }
+  .kino-konto {
+    order: 2;
+  }
+  .kino-szukaj {
+    order: 6;
+    flex: 1 1 200px;
+    margin-left: 0;
+  }
+  .kino-szukaj form,
+  .kino-szukaj__pole {
+    flex: 1;
+    min-width: 0;
+  }
+  .kino-szukaj input {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+  .kino-animacje {
+    order: 7;
+  }
+  .kino-naglowek > nav {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .kino-nawigacja {
+    overflow-x: auto;
+    max-width: 100%;
+    scrollbar-width: none;
+    /* zakładki dalej w prawo: wygaszona krawędź mówi, że pasek się przewija */
+    mask-image: linear-gradient(90deg, transparent, #000 4%, #000 84%, transparent);
+  }
+  .kino-nawigacja a {
+    white-space: nowrap;
+  }
+  .kino-obserwatorium {
+    grid-template-columns: 1fr;
+  }
+  .kino-etykieta--stacja {
+    display: none;
+  }
+  .kino-relief__stol {
+    aspect-ratio: 1000 / 620;
+  }
+  .kino-relief__podpis {
+    font-size: 12px;
+  }
+}
+
+/* Treść zakładki: widoczna od razu (także bez JavaScriptu); scena ukrywa ją na czas
+ * przejścia. Przed intro (strona startowa) ukryta już w HTML, żeby nie mignęła. */
+.kino:has(.kino-intro) .kino-tresc,
+.kino:has(.kino-intro) .kino-naglowek {
+  visibility: hidden;
+  opacity: 0;
+}
+
+/* Tło zakładki przed uruchomieniem skryptu (znacznik z MiejsceSceny); potem prowadzi scena */
+.kino:has([data-kino-miejsce="start"]) .kino-tlo--start,
+.kino:has([data-kino-miejsce="panorama"]) .kino-tlo--panorama,
+.kino:has([data-kino-miejsce="obserwatorium"]) .kino-tlo--obserwatorium,
+.kino:has([data-kino-miejsce="laboratorium"]) .kino-tlo--laboratorium,
+.kino:has([data-kino-miejsce="stacja"]) .kino-tlo--stacja,
+.kino:has([data-kino-miejsce="rozmowa"]) .kino-tlo--rozmowa,
+.kino:has([data-kino-miejsce="konto"]) .kino-tlo--konto,
+.kino:has(.kino-intro) .kino-tlo--intro {
+  opacity: 1;
+}
+.kino:has(.kino-intro) .kino-tlo--panorama {
+  opacity: 0;
+}
+
+/* Po przylocie fokus idzie na nagłówek zakładki (czytnik ekranu zaczyna od niego); to nie jest
+ * element do obsługi, więc bez ramki fokusu */
+.kino-tresc h1[tabindex="-1"]:focus {
+  outline: none;
+}
+
+/* ── Panorama: pełne podsumowanie (te same liczby co karty dotychczasowego przeglądu) ── */
+.kino-licznik {
+  margin-top: 10px;
+  font-size: 15px;
+}
+.kino-stat__brak {
+  margin-top: 10px;
+  color: var(--kino-tekst-2);
+}
+.kino-stat__dopisek {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--kino-tekst-2);
+}
+
+/* ── Grań rynku: słup warstwic na parę (cząstki z WebGL; bez WebGL ten sam słup w CSS) ── */
+.kino-panel--gran {
+  /* bez rozmycia: słupy z cząstek pod panelem mają być ostre */
+  backdrop-filter: none;
+  background: linear-gradient(180deg, rgba(9, 13, 22, 0.82), rgba(9, 13, 22, 0.3) 50%);
+}
+.kgran__naglowek {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
+  gap: 16px 32px;
+  align-items: start;
+}
+.kgran__opis {
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--kino-tekst-2);
+  max-width: 64ch;
+}
+.kgran__szczegoly {
+  display: grid;
+  gap: 4px;
+  min-height: 84px;
+  padding-left: 18px;
+  border-left: 1px solid var(--kino-krawedz-mocna);
+  font-size: 14px;
+}
+.kgran__wybrany strong {
+  color: var(--kino-zloto);
+  font-weight: 600;
+}
+.kgran__lider {
+  color: var(--kino-tekst-2);
+}
+.kgran__slupy {
+  list-style: none;
+  margin: 22px 0 6px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: 6px;
+}
+.kgran__para {
+  display: grid;
+  grid-template-rows: 240px auto auto;
+  justify-items: center;
+  padding: 4px 0;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+.kgran__para:focus-visible {
+  outline: 2px solid var(--kino-zloto);
+  outline-offset: 2px;
+}
+.kgran__tor {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+}
+/* linia zera, ciągła przez wszystkie tory */
+.kgran__tor::before {
+  content: "";
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  top: calc(var(--zero) * 100%);
+  height: 1px;
+  background: rgba(220, 232, 255, 0.34);
+}
+.kgran__slup {
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  top: calc(var(--a) * 100%);
+  height: calc(var(--l) * 100%);
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(220, 234, 255, 0.8) 0 1px,
+    transparent 1px 3.2px
+  );
+}
+.kgran__tor--spadek .kgran__slup {
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(153, 184, 235, 0.55) 0 1px,
+    transparent 1px 3.2px
+  );
+}
+.kino[data-webgl="1"] .kgran__slup {
+  visibility: hidden;
+}
+/* wybrana para: złoty znak na końcu słupa (wartość zmiany) i złoty symbol */
+.kgran__para--wybrana .kgran__tor::after {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: calc(var(--k) * 100%);
+  height: 2px;
+  margin-top: -1px;
+  background: var(--kino-zloto);
+  box-shadow: 0 0 10px rgba(242, 184, 75, 0.8);
+}
+.kgran__symbol {
+  margin-top: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+/* ryzyko pary: podkreślenie symbolu (przerywane: podwyższone, podwójne: wysokie); styl
+   linii, nie sam kolor, jak obrys w dotychczasowej grani */
+.kgran__para--ryzyko-podwyzszone .kgran__symbol,
+.kgran__para--ryzyko-wysokie .kgran__symbol {
+  text-decoration-line: underline;
+  text-decoration-color: rgba(214, 226, 255, 0.7);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.kgran__para--ryzyko-podwyzszone .kgran__symbol {
+  text-decoration-style: dashed;
+}
+.kgran__para--ryzyko-wysokie .kgran__symbol {
+  text-decoration-style: double;
+}
+.kgran__para--wybrana .kgran__symbol {
+  color: var(--kino-zloto);
+}
+.kgran__zmiana {
+  font-size: 11px;
+  color: var(--kino-tekst-2);
+}
+@media (max-width: 1100px) {
+  .kgran__zmiana {
+    font-size: 10px;
+  }
+}
+/* tablet i telefon: słupy poziome (wzrost w prawo), para w wierszu */
+@media (max-width: 860px) {
+  .kgran__naglowek {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kgran__szczegoly {
+    padding-left: 12px;
+  }
+  .kgran__slupy {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .kgran__para {
+    grid-template-columns: 52px minmax(0, 1fr) 66px;
+    grid-template-rows: auto;
+    align-items: center;
+    justify-items: stretch;
+    column-gap: 10px;
+    padding: 3px 4px;
+  }
+  .kgran__tor {
+    grid-column: 2;
+    grid-row: 1;
+    height: 18px;
+  }
+  .kgran__tor::before {
+    left: calc((1 - var(--zero)) * 100%);
+    right: auto;
+    top: -3px;
+    bottom: -3px;
+    width: 1px;
+    height: auto;
+  }
+  .kgran__slup {
+    top: 20%;
+    bottom: 20%;
+    height: auto;
+    left: calc((1 - var(--a) - var(--l)) * 100%);
+    right: auto;
+    width: calc(var(--l) * 100%);
+    background: repeating-linear-gradient(
+      to right,
+      rgba(220, 234, 255, 0.8) 0 1px,
+      transparent 1px 3.2px
+    );
+  }
+  .kgran__tor--spadek .kgran__slup {
+    background: repeating-linear-gradient(
+      to right,
+      rgba(153, 184, 235, 0.55) 0 1px,
+      transparent 1px 3.2px
+    );
+  }
+  .kgran__para--wybrana .kgran__tor::after {
+    left: calc((1 - var(--k)) * 100%);
+    right: auto;
+    top: 6%;
+    bottom: 6%;
+    width: 2px;
+    height: auto;
+    margin: 0 0 0 -1px;
+  }
+  .kgran__symbol {
+    grid-column: 1;
+    grid-row: 1;
+    margin: 0;
+  }
+  .kgran__zmiana {
+    grid-column: 3;
+    grid-row: 1;
+    text-align: right;
+    font-size: 12px;
+  }
+}
+
+/* zejście do danych: fotografia grani gaśnie przy przewijaniu (zmienna z Scena.tsx) */
+.kino-tlo--panorama::before {
+  z-index: 1;
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #04060b;
+  opacity: calc(var(--kino-zjazd, 0) * 0.78);
+}
+/* ── Pogoda w Panoramie = reżim BTC (znacznik `data-kino-pogoda` ze strony; legenda w panelu
+   „Jak czytać scenę”). Tylko światło i mgła tła, bez nowych obiektów. ── */
+.kino-tlo--panorama::after {
+  z-index: 1;
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+.kino:has([data-kino-pogoda="trend_up"]) .kino-tlo--panorama {
+  filter: brightness(1.12) contrast(1.04);
+}
+.kino:has([data-kino-pogoda="trend_down"]) .kino-tlo--panorama {
+  filter: brightness(0.74) saturate(0.85);
+}
+.kino:has([data-kino-pogoda="range"]) .kino-tlo--panorama,
+.kino:has([data-kino-pogoda="high_volatility"]) .kino-tlo--panorama {
+  filter: contrast(0.86) brightness(0.92);
+}
+.kino:has([data-kino-pogoda="range"]) .kino-tlo--panorama::after,
+.kino:has([data-kino-pogoda="high_volatility"]) .kino-tlo--panorama::after {
+  opacity: 1;
+  background:
+    radial-gradient(60% 30% at 30% 62%, rgba(150, 172, 210, 0.16) 0%, rgba(150, 172, 210, 0) 70%),
+    radial-gradient(55% 28% at 72% 56%, rgba(150, 172, 210, 0.14) 0%, rgba(150, 172, 210, 0) 70%),
+    linear-gradient(180deg, rgba(120, 140, 180, 0) 30%, rgba(120, 140, 180, 0.14) 75%);
+  background-size:
+    200% 100%,
+    200% 100%,
+    100% 100%;
+}
+.kino:has([data-kino-pogoda="crisis"]) .kino-tlo--panorama {
+  filter: brightness(0.58) saturate(0.6);
+}
+
+/* ── Strona aktywa: „Co może się stać w ciągu 24 h” (poprawki interfejsu 10.12.2026, pkt 5):
+   kafle z liczbą i zdaniem; kolory tylko ze zmiennych sceny i klas kierunku ── */
+.kino-perspektywa {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+  margin: 0;
+}
+.kino-perspektywa > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--kino-krawedz);
+  border-radius: 12px;
+}
+.kino-perspektywa dt {
+  font-size: 13px;
+  color: var(--kino-tekst-2);
+}
+.kino-perspektywa dd {
+  margin: 0;
+  font-size: 17px;
+}
+.kino-perspektywa dd.drugorzedny {
+  font-size: 13px;
+}
+.szczegoly-zaawansowane > summary {
+  cursor: pointer;
+  color: var(--kino-tekst-2);
+}
+.kino-trzy {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+/* legenda ryzyka pod tytułem wykresu zmian (te same podkreślenia co symbole par) */
+.kgran__legenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--kino-tekst-2);
+}
+.kgran__probka {
+  font-weight: 600;
+  color: var(--kino-tekst);
+  text-underline-offset: 4px;
+}
+.kgran__probka--podwyzszone,
+.kgran__probka--wysokie {
+  text-decoration-line: underline;
+  text-decoration-color: rgba(214, 226, 255, 0.7);
+}
+.kgran__probka--podwyzszone {
+  text-decoration-style: dashed;
+}
+.kgran__probka--wysokie {
+  text-decoration-style: double;
+}
+
+/* ── Strona główna (poprawki interfejsu 10.12.2026, pkt 1; spojnosc.md „Strona główna”):
+   hero, pasek danych na żywo, kroki, karty funkcji, pytania. Tylko zmienne sceny. ── */
+/* hero: hasło po lewej, karta „Rynek teraz” po prawej (fala 2, 11.12.2026); na węższych
+   ekranach karta pod hasłem */
+.kino-start__gora {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  align-items: end;
+}
+@media (min-width: 1080px) {
+  .kino-start__gora {
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
+  }
+}
+.kino-start__rynek {
+  display: grid;
+  gap: 14px;
+}
+.kino-start__pary {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kino-start__para {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(92px, auto);
+  gap: 4px 14px;
+  align-items: baseline;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--kino-krawedz);
+  font-size: 15px;
+}
+.kino-start__para > :last-child {
+  text-align: right;
+}
+.kino-start__para-nazwa {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--kino-tekst);
+  text-decoration: none;
+}
+.kino-start__symbol {
+  font-weight: 600;
+}
+.kino-start__para-nazwa:hover .kino-start__symbol,
+.kino-start__para-nazwa:focus-visible .kino-start__symbol {
+  color: var(--kino-zloto);
+}
+/* telefon: cena i zmiana pod nazwą pary, bez ścisku */
+@media (max-width: 480px) {
+  .kino-start__para {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .kino-start__para-nazwa {
+    grid-column: 1 / -1;
+  }
+  .kino-start__para > :nth-child(2) {
+    text-align: left;
+  }
+}
+/* ruchy rynku: trzy kolumny list (rośnie, spada, ryzyko) */
+.kino-start__ruchy {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 18px 28px;
+}
+.kino-start__ruch {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.kino-start__ruch h3 {
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--kino-tekst-2);
+}
+.kino-start__ruch ol {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kino-start__ruch li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--kino-krawedz);
+  font-size: 16px;
+}
+.kino-start__ruch li a {
+  font-weight: 600;
+}
+/* „Uczciwie” obok pytań na szerokim ekranie */
+.kino-start__dwie {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 24px;
+  align-items: start;
+}
+.kino-start__koniec {
+  justify-items: center;
+  text-align: center;
+  padding-block: 36px;
+}
+.kino-start__koniec .kino-h3 {
+  font-size: clamp(24px, 3vw, 34px);
+}
+.kino-start__przyciski,
+.kino-start__koniec-przyciski {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+}
+.kino-start__dane {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px 24px;
+}
+.kino-start__dana dt {
+  font-size: 13px;
+  color: var(--kino-tekst-2);
+}
+.kino-start__dana dd {
+  font-size: 17px;
+}
+.kino-start__rynek .kino-start__dane {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px 18px;
+}
+.kino-start__rynek .kino-start__dana dd {
+  font-size: 15px;
+}
+.kino-start__rynek .kino-start__dana:last-child {
+  grid-column: 1 / -1;
+}
+.kino-start__kroki {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 18px 24px;
+}
+.kino-start__krok {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.kino-start__krok h3 {
+  font-size: 17px;
+  font-weight: 600;
+}
+/* numer kroku: duża cienka cyfra (złoto zostaje akcentem czynności, spojnosc.md pkt 4) */
+.kino-start__numer {
+  font-size: 34px;
+  font-weight: 300;
+  line-height: 1;
+  color: var(--kino-tekst-2);
+}
+.kino-start__karty {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+.kino-start__karta {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  color: var(--kino-tekst);
+  text-decoration: none;
+}
+.kino-start__karta:hover,
+.kino-start__karta:focus-visible {
+  border-color: var(--kino-krawedz-mocna);
+}
+.kino-start__faq summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 6px 0;
+}
+.kino-start__faq p {
+  color: var(--kino-tekst-2);
+  padding: 0 0 8px;
+  max-width: 760px;
+}
+.kino-start__stopka {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  font-size: 14px;
+}

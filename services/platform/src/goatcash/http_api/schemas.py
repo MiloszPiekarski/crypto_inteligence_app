@@ -70,6 +70,12 @@ class Candle(Model):
 
 RiskLevel = Literal["niskie", "podwyższone", "wysokie"]
 Method = Literal["fusion", "best_agent"]
+Direction = Literal["up", "down", "no_edge"]
+DIRECTION_DESCRIPTION = (
+    "werdykt kierunku w 24 h: `up`/`down` tylko przy przewadze zmierzonej w walk-forward i "
+    "`p_up` poza przedziałem [45%; 55%]; `no_edge`: brak przewagi (ocena równa częstości "
+    "wzrostów albo blisko rzutu monetą); null: brak oceny kierunku"
+)
 Code = Annotated[str, Field(pattern=r"^[a-z][a-z_]{1,40}$")]
 AgentName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")]
 
@@ -79,6 +85,7 @@ class OverviewAssessment(Model):
 
     as_of: Timestamp
     p_up: Probability | None = Field(description="szansa wzrostu w 24 h; null: brak oceny kierunku")
+    direction: Direction | None = Field(description=DIRECTION_DESCRIPTION)
     method: Method
     risk_level: RiskLevel
     regime: Regime | None
@@ -157,6 +164,146 @@ class Evidence(Model):
         if self.data_cutoff > self.as_of:
             raise ValueError("data_cutoff późniejsze niż as_of (zaglądanie w przyszłość)")
         return self
+
+
+FeatureName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")]
+
+
+class ShapContribution(Model):
+    """Udział jednej cechy w wyniku modelu (wartość Shapleya, TreeSHAP)."""
+
+    rank: int = Field(ge=1, le=5, description="miejsce według |udziału| (1 = największy)")
+    feature: FeatureName = Field(description="nazwa cechy fs-1p")
+    description: str = Field(description="wzór cechy z definicji fs-1p")
+    contribution: float = Field(description="udział w przestrzeni wyjaśnienia (`space`)")
+    value: float | None = Field(description="wartość cechy w chwili `as_of`; null = brak")
+
+
+class ShapPart(Model):
+    """Wyjaśnienie jednego wyniku modelu: base + suma `top` + `rest` = `output`."""
+
+    space: Literal["logit", "log_return"] = Field(
+        description="`logit`: logit kierunku przed kalibracją izotoniczną; `log_return`: "
+        "mediana zwrotu logarytmicznego 24 h przed korektą przedziałów"
+    )
+    base: float = Field(description="wartość bazowa (średni wynik modelu na danych uczących)")
+    output: float = Field(description="wynik modelu w przestrzeni `space`")
+    rest: float = Field(description="suma udziałów cech spoza top 5")
+    top: list[ShapContribution] = Field(min_length=1, max_length=5)
+
+
+class ForecastExplanation(Model):
+    """„Dlaczego?”: wyjaśnienie prognozy modelu `ml_forecaster` (SHAP, rozszerzenie E8)."""
+
+    asset: Symbol
+    horizon: Horizon
+    as_of: Timestamp
+    evidence_id: UUID
+    model_version: str | None
+    p_up: Probability | None = Field(description="szansa wzrostu po kalibracji (z dowodu)")
+    direction: ShapPart
+    median: ShapPart
+    note: str = Field(description="jak czytać wyjaśnienie i jego ograniczenia")
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+class Chance(Model):
+    """Szansa z rozkładu kwantyli: liczba albo tylko granica poza znanym zakresem 5–95%."""
+
+    kind: Literal["value", "below", "above"] = Field(
+        description="value: szansa równa p; below: mniejsza niż p; above: większa niż p"
+    )
+    p: Probability
+
+
+class PriceRange(Model):
+    """Zakres zmiany ceny 24 h jako zwroty logarytmiczne (interpolacja między kwantylami)."""
+
+    p_low: Probability = Field(description="dolny percentyl zakresu (0,1)")
+    p_high: Probability = Field(description="górny percentyl zakresu (0,9)")
+    low: float = Field(description="zwrot logarytmiczny na dolnym percentylu")
+    mid: float = Field(description="mediana zwrotu logarytmicznego (q50)")
+    high: float = Field(description="zwrot logarytmiczny na górnym percentylu")
+
+
+class VolatilityVsNorm(Model):
+    """Prognozowane wahania 24 h agenta Ryzyko na tle zmienności dziennej pary."""
+
+    sigma_24h: float = Field(gt=0, description="prognoza odchylenia zwrotu 24 h (agent Ryzyko)")
+    norm: float = Field(gt=0, description="mediana zmienności dziennej w oknach 30 dni")
+    ratio: float = Field(gt=0, description="sigma_24h / norm")
+    percentile: Probability = Field(description="odsetek okien o mniejszej zmienności")
+    window_days: int = Field(ge=2, description="długość okna w dniach")
+    days: int = Field(ge=1, description="liczba świec dziennych w porównaniu")
+    windows: int = Field(ge=1, description="liczba okien w porównaniu")
+
+
+class Outlook(Model):
+    """„Co może się stać w ciągu 24 h”: zakres ceny, szanse ruchu i wahania (10.12.2026)."""
+
+    asset: Symbol
+    horizon: Horizon
+    as_of: Timestamp = Field(description="czas oceny łącznej, z której pochodzą kwantyle")
+    assessment_id: UUID
+    move_threshold: float = Field(gt=0, lt=1, description="próg ruchu ceny (0,05 = 5%)")
+    range_80: PriceRange | None = Field(description="zakres 80% (null bez kwantyli)")
+    drop: Chance | None = Field(description="szansa spadku ceny o więcej niż próg")
+    rise: Chance | None = Field(description="szansa wzrostu ceny o więcej niż próg")
+    volatility: VolatilityVsNorm | None = Field(
+        description="wahania na tle normy (null bez prognozy Ryzyka albo historii)"
+    )
+    note: str = Field(description="jak powstały liczby i ich ograniczenia")
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+class NarrativeDriver(Model):
+    text: str
+    evidence: list[UUID] = Field(min_length=1, max_length=3, description="dowody agentów")
+
+
+class NarrativeContent(Model):
+    headline: str
+    summary: str
+    drivers: list[NarrativeDriver] = Field(min_length=1, max_length=4)
+    risks: list[str] = Field(max_length=3)
+    invalidation: str
+    confidence_text: str
+
+
+class CounterpointContent(Model):
+    argument: str
+    evidence: list[UUID] = Field(min_length=1, max_length=3, description="dowody agentów")
+
+
+class TextSource(Model):
+    source: Literal["llm", "template"] = Field(
+        description="llm: tekst modelu językowego po walidatorze liczb i nazw aktywów; "
+        "template: szablon platformy (model wyłączony, niedostępny albo tekst odrzucony)"
+    )
+    model: str = Field(description="identyfikator modelu albo `szablon`")
+    prompt: str = Field(description="rola i wersja promptu, np. narrator/v1")
+    generated_at: Timestamp
+
+
+class NarrativeBlock(TextSource):
+    content: NarrativeContent
+
+
+class CounterpointBlock(TextSource):
+    content: CounterpointContent
+
+
+class AssetNarrative(Model):
+    """Narrator i Adwokat diabła do oceny aktywa (rozszerzenie 07.12.2026, ADR-0009 pkt 6)."""
+
+    asset: Symbol
+    horizon: Horizon
+    assessment_id: UUID
+    as_of: Timestamp = Field(description="chwila opisanej oceny")
+    narrative: NarrativeBlock
+    counterpoint: CounterpointBlock | None
+    note: str = Field(description="skąd pochodzi tekst i jak jest sprawdzany")
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
 
 
 class Agent(Model):
@@ -300,6 +447,7 @@ class Assessment(Model):
         description="szansa wzrostu w horyzoncie; null, gdy agent potrzebny do oceny łącznej "
         "nie ma aktualnego dowodu"
     )
+    direction: Direction | None = Field(description=DIRECTION_DESCRIPTION)
     method: Method = Field(
         description="`fusion`: łączenie agentów; `best_agent`: reguła awaryjna (w teście na "
         "historii fuzja miała gorszy Brier niż najlepszy agent)"
@@ -460,4 +608,133 @@ class Backtest(Model):
         "te same koszty"
     )
     notes: list[str] = Field(description="uwagi do wyniku (język opisowy)")
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+# --- Konto (rozszerzenie 07.12.2026, G6p2: logowanie Google, dane konta) -------------------
+
+StrategyName = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=80,
+        pattern=r"^[^\x00-\x1f\x7f]+$",
+        description="nazwa strategii (bez znaków sterujących)",
+        examples=["Przecięcie EMA 20/50"],
+    ),
+]
+
+
+class Me(Model):
+    """Konto zalogowanego użytkownika (rola z bazy, nie z tokena; ADR-0004 pkt 3)."""
+
+    role: Literal["user", "pro_tester", "admin"]
+    created_at: Timestamp
+
+
+class Watchlist(Model):
+    """Obserwowane aktywa w kolejności użytkownika (bez powtórzeń)."""
+
+    assets: list[UUID] = Field(
+        max_length=20, description="publiczne identyfikatory aktywów (`/v1/assets`)"
+    )
+
+
+class SavedStrategyInput(Model):
+    """Strategia do zapisania na koncie: konfiguracja i koszty jak w `POST /v1/backtests`."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+
+    name: StrategyName
+    strategy: StrategyConfig
+    costs: Costs = Field(default_factory=Costs)
+
+
+class SavedStrategy(Model):
+    id: UUID
+    name: StrategyName
+    strategy: StrategyConfig
+    costs: Costs
+    created_at: Timestamp
+
+
+class SavedStrategyList(Model):
+    items: list[SavedStrategy] = Field(max_length=50)
+
+
+class ChatQuestion(Model):
+    """Pytanie do czatu „Zapytaj rynek” (bez danych osobowych; pytanie nie jest zapisywane)."""
+
+    question: str = Field(
+        min_length=1, max_length=500, pattern=r"\S", description="pytanie po polsku"
+    )
+
+
+class ChatStep(Model):
+    """Krok agenta czatu: wywołane narzędzie tylko do odczytu i jego argumenty."""
+
+    tool: str = Field(description="nazwa narzędzia, np. ocena_aktywa")
+    label: str = Field(description="nazwa narzędzia do pokazania")
+    args: dict[str, str] = Field(description="argumenty wywołania (np. symbol aktywa)")
+    ok: bool = Field(description="false: narzędzie nie zwróciło danych")
+
+
+class ChatEvidence(Model):
+    """Dowód agenta, na którym opiera się odpowiedź (łącze do dowodów aktywa)."""
+
+    evidence_id: UUID
+    agent: str = Field(description="agent (nazwa do pokazania)")
+    asset: Symbol
+
+
+class ChatAnswer(Model):
+    """Odpowiedź czatu „Zapytaj rynek” (rozszerzenie 07.12.2026, ADR-0009 pkt 7)."""
+
+    status: Literal["answered", "declined", "unavailable"] = Field(
+        description="answered: odpowiedź z danych platformy albo z wiedzy ogólnej; declined: "
+        "pytanie poza zakresem (temat niezwiązany, dane osobowe, prośba o rekomendację, aktywo "
+        "spoza listy); unavailable: funkcja AI niedostępna albo odpowiedź nie przeszła kontroli"
+    )
+    source: Literal["data", "general"] | None = Field(
+        description="źródło odpowiedzi (tylko przy answered): data: wyniki narzędzi platformy "
+        "(każda liczba sprawdzona); general: wiedza ogólna o kryptowalutach i inwestowaniu, "
+        "bez liczb i bez dowodów (w interfejsie etykieta „Wiedza ogólna”)"
+    )
+    answer: str = Field(description="tekst odpowiedzi, odmowy albo komunikatu")
+    evidence: list[ChatEvidence]
+    steps: list[ChatStep] = Field(description="wywołane narzędzia, w kolejności")
+    note: str = Field(description="skąd pochodzi tekst i jak jest sprawdzany")
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+class StrategySentence(Model):
+    """Opis strategii po polsku dla generatora (bez danych osobowych; zdanie nie jest
+    zapisywane)."""
+
+    sentence: str = Field(
+        min_length=1,
+        max_length=400,
+        pattern=r"\S",
+        description="opis strategii, np. „przecięcie EMA 9/21 na ETH ze stop lossem 4%”",
+    )
+
+
+class StrategyDraftAnswer(Model):
+    """Podgląd konfiguracji backtestu z generatora strategii (ADR-0009 pkt 8). Backtest
+    uruchamia dopiero użytkownik: `POST /v1/backtests` z polem `request`."""
+
+    status: Literal["ready", "declined", "invalid", "unavailable"] = Field(
+        description="ready: konfiguracja E11 do podglądu; declined: zdanie poza zakresem "
+        "generatora (porada, inna strategia, aktywo spoza listy); invalid: parametry ze zdania "
+        "poza zakresami E11; unavailable: funkcja AI niedostępna albo szkic nie przeszedł kontroli"
+    )
+    message: str | None = Field(description="stały tekst odmowy albo komunikatu (bez podglądu)")
+    request: BacktestRequest | None = Field(
+        description="konfiguracja backtestu E11 (ciało `POST /v1/backtests`), gdy status ready"
+    )
+    defaults: list[str] = Field(
+        description="pola z wartością domyślną (zdanie ich nie podaje), np. costs.taker_fee"
+    )
+    invalid_fields: list[str] = Field(description="pola poza zakresem (status invalid)")
+    note: str = Field(description="skąd pochodzi konfiguracja i jak jest sprawdzana")
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")

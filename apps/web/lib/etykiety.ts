@@ -1,25 +1,45 @@
 /** Etykiety interfejsu dla nazw technicznych z API (przekazane z E9: mapowanie nazw agentów). */
-import type { DqStatus, RiskLevel } from "@/lib/typy";
+import type { Direction, DqStatus, RiskLevel } from "@/lib/typy";
 
-export type OpisAgenta = { etykieta: string; krotko: string; odniesienie: boolean };
+export type OpisAgenta = {
+  etykieta: string;
+  krotko: string;
+  odniesienie: boolean;
+  /** Co robi agent, po ludzku (poprawki interfejsu 10.12.2026, punkt 7). */
+  poLudzku?: string;
+};
 
 export const AGENCI: Record<string, OpisAgenta> = {
-  trend: { etykieta: "Trend", krotko: "średnie EMA i siła trendu ADX", odniesienie: false },
+  trend: {
+    etykieta: "Trend",
+    krotko: "średnie EMA i siła trendu ADX",
+    odniesienie: false,
+    poLudzku: "Sprawdza, czy cena ostatnio rośnie, czy spada, i jak wyraźny jest ten ruch.",
+  },
   risk: {
     etykieta: "Ryzyko i zmienność",
     krotko: "zmienność (GARCH), VaR i scenariusze",
     odniesienie: false,
+    poLudzku: "Szacuje, jak mocno cena może się wahać i ile można stracić w złym dniu.",
   },
-  regime: { etykieta: "Reżim", krotko: "stan rynku z modelu ukrytych stanów", odniesienie: false },
+  regime: {
+    etykieta: "Stan rynku",
+    krotko: "stan rynku z modelu ukrytych stanów (HMM)",
+    odniesienie: false,
+    poLudzku:
+      "Rozpoznaje stan rynku: trend w górę albo w dół, ruch boczny, duże wahania albo kryzys.",
+  },
   historical: {
     etykieta: "Historyczny (analogie)",
-    krotko: "podobne sytuacje z historii",
+    krotko: "k najbliższych sąsiadów w bibliotece sytuacji z historii",
     odniesienie: false,
+    poLudzku: "Szuka najbardziej podobnych sytuacji w historii i sprawdza, co działo się po nich.",
   },
   ml_forecaster: {
     etykieta: "Model ML",
     krotko: "prognoza przedziału zwrotu (LightGBM)",
     odniesienie: false,
+    poLudzku: "Model uczenia maszynowego: z 19 cech ceny i obrotów ocenia możliwy zakres zmian.",
   },
   baseline_50: {
     etykieta: "Punkt odniesienia: stałe 50%",
@@ -67,6 +87,11 @@ const REZIMY: Record<string, string> = {
   unknown: "nieokreślony",
 };
 
+/** Pierwsza wielka litera (nazwa stanu na początku zdania). */
+export function zWielkiej(t: string): string {
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 export function rezim(kod: string | null | undefined): string {
   if (kod == null) return "brak oceny";
   return REZIMY[kod] ?? `nieznany („${kod}”)`;
@@ -100,6 +125,21 @@ const POWODY_WYJSCIA: Record<string, string> = {
 export function powodWyjscia(kod: string): string {
   return POWODY_WYJSCIA[kod] ?? kod;
 }
+
+/** Werdykt kierunku w 24 h z API (`direction`; decyzja właściciela 09.12.2026): strona tylko
+ * przy przewadze zmierzonej na historii, inaczej „brak przewagi”. Znak jak przy zmianie ceny. */
+export const WERDYKT: Record<Direction, { tekst: string; znak: string; klasa: string }> = {
+  up: { tekst: "przewaga wzrostu", znak: "▲", klasa: "kierunek-wzrost" },
+  down: { tekst: "przewaga spadku", znak: "▼", klasa: "kierunek-spadek" },
+  no_edge: { tekst: "brak przewagi", znak: "■", klasa: "kierunek-neutralny" },
+};
+
+export function werdykt(k: Direction | null | undefined): string {
+  return k ? `${WERDYKT[k].znak} ${WERDYKT[k].tekst}` : "brak oceny kierunku";
+}
+
+export const OPIS_WERDYKTU =
+  "Strona (wzrost albo spadek) pojawia się tylko wtedy, gdy ocena ma przewagę sprawdzoną na historii i szansa wzrostu jest poza przedziałem 45–55%. Gdy żaden model nie przewiduje kierunku na 24 h lepiej niż częstość wzrostów z historii, ocena mówi „brak przewagi” zamiast zgadywać.";
 
 export const METODA_OCENY: Record<string, string> = {
   fusion: "połączenie agentów",

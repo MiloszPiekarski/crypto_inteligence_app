@@ -3,7 +3,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 G ?=
 
-.PHONY: ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test backtest-reference-test backtest-metrics-test backtest-lookahead-test backtest-stops-test backtest-signal-test backtest-performance-test backtest-api-test backtest-db-test backtest-coverage-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate
+.PHONY: ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test backtest-reference-test backtest-metrics-test backtest-lookahead-test backtest-stops-test backtest-signal-test backtest-performance-test backtest-api-test backtest-db-test backtest-coverage-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate shap-additivity-test shap-reference-test shap-determinism-test shap-pit-test shap-evidence-test auth-schema-drift auth-jwt-test auth-owner-test auth-limits-test auth-account-delete-test auth-e2e-test llm-validator-test llm-narrator-eval-test llm-chat-eval-test llm-generator-eval-test llm-injection-test llm-resilience-test llm-db-test llm-language-test web-ai-component-test web-ai-e2e-test web-ai-a11y-test web-ai-disclaimer-csp-test web-ai-mockups-check web-kino-e2e-test web-kino-no-webgl-test web-kino-motion-test web-kino-phone-test web-kino-data-test web-kino-assets-test web-kino-tokens-check web-kino-consistency-test
 
 help: ## Lista komend
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -228,7 +228,10 @@ gui-wireframes: ## Regeneruje makiety niskiej wierności SVG w docs/praca/gui/lo
 # Sprawdzenia G12p z zakresu E12b (panel wyników, apps/web). Testy Playwright działają na
 # wersji produkcyjnej panelu (next build) i atrapie API z odpowiedziami zgodnymi z OpenAPI
 # (apps/web/e2e/atrapa.mjs); Chromium: `pnpm --filter @goatcash/web exec playwright install chromium`.
-PLAYWRIGHT = pnpm --filter @goatcash/web exec playwright test --trace off
+# Wyniki (error-context.md, zrzut i ślad przy błędzie: sieć i DOM w czasie) w osobnym
+# katalogu na cel: następny cel bramki nie czyści wyników poprzedniego, a CI wysyła je jako
+# artefakt (E12d, PR #238: błąd tylko na macOS w CI, lokalnie nie do odtworzenia).
+PLAYWRIGHT = pnpm --filter @goatcash/web exec playwright test --trace retain-on-failure --output e2e/.out/wyniki/$@
 
 web-component-test: ## Vitest komponentów z danymi brzegowymi; tokeny i wektory formatowania zgodne ze źródłem (G12p)
 	uv run python scripts/web_tokens.py --check
@@ -253,6 +256,121 @@ web-api-types-test: ## apps/web używa typów klienta z OpenAPI, tsc bez błęd�
 	pnpm --filter @goatcash/contracts exec openapi-typescript openapi/openapi.json --output src/api.ts --check
 	uv run python scripts/web_types_check.py
 	pnpm --filter @goatcash/web typecheck
+
+# Rozszerzenie ścieżki pracy 07.12.2026 (ADR-0008 „Zmiany”): cele bramek G8p2, G6p2, G10p
+# i G12p2 są czerwone („NIE ZROBIONE”), dopóki PR danej części (A–E, E12c) nie zastąpi ich
+# prawdziwym testem (jak w E12a/E12b).
+shap-additivity-test: ## [A] suma SHAP + wartość bazowa = wynik modelu na ≥ 1000 prognozach (G8p2, F-40)
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_shap.py -k additiv
+
+shap-reference-test: ## [A] SHAP vs dokładne wartości Shapleya z definicji i ręczne przeliczenie (G8p2)
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_shap.py -k "exact_shapley or single_tree or production_like"
+
+shap-determinism-test: ## [A] SHAP deterministyczny przy tym samym seedzie (G8p2)
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_shap.py -k identical_shap
+
+shap-pit-test: ## [A] SHAP point-in-time (G8p2)
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_shap.py -k "truncated or future_change"
+
+shap-evidence-test: ## [A] top 5 SHAP w facts ml_forecaster, endpoint wyjaśnienia (G8p2, F-40)
+	uv run pytest --no-cov services/platform/tests/ml/test_ml_shap.py services/platform/tests/api/test_api_explanation.py -k "evidence_facts or top_ranking or nan_feature or explanation or facts_give or stale or other_asset"
+
+auth-schema-drift: ## [B] getMigrations Better Auth po alembic upgrade head: pusty wynik (Docker; G6p2, ADR-0004)
+	uv run python scripts/auth_schema_drift.py
+
+auth-jwt-test: ## Testy JWT z ADR-0004 na API: alg=none, HS256 kluczem publicznym, aud, iss, exp, nbf, kid, cache JWKS (G6p2, F-10)
+	uv run pytest --no-cov services/platform/tests/api/test_api_auth_jwt.py
+
+auth-owner-test: ## require_owner: 0 IDOR na każdej operacji konta z OpenAPI, mutacje require_owner wykryte (G6p2, F-10)
+	uv run pytest --no-cov services/platform/tests/api/test_api_account.py
+
+auth-limits-test: ## Limity okna przesuwnego na prawdziwym Valkey: 429 z RateLimit-Policy, RateLimit, Retry-After (Docker; G6p2, F-11)
+	uv run pytest --no-cov -m db services/platform/tests/api/test_api_ratelimit.py
+
+auth-account-delete-test: ## Konta goatcash_users i goatcash_panel ze skryptu, 0 IDOR na Postgresie, usunięcie konta kasuje 100% danych (Docker; G6p2, F-10)
+	uv run pytest --no-cov -m db services/platform/tests/api/test_api_account_db.py services/platform/tests/api/test_panel_role_db.py
+
+auth-e2e-test: ## [E12c] Playwright logowania z atrapą OIDC i „Moje konto” z atrapą poczty (G6p2, F-10)
+	pnpm --filter @goatcash/web test lib/auth.test.ts lib/oidc.test.ts test/trasy-auth.test.ts
+	rm -f apps/web/e2e/.out/zgodnosc-jwt.json
+	$(PLAYWRIGHT) e2e/logowanie.spec.ts e2e/konto.spec.ts
+	uv run python scripts/auth_token_check.py
+
+llm-validator-test: ## [C] walidator liczb, nazw aktywów i zakazanych sformułowań (G10p, F-18)
+	uv run pytest --no-cov services/platform/tests/llm/test_llm_validator.py
+
+llm-narrator-eval-test: ## [C] Narrator i Adwokat na ≥ 200 ocenach (nagrane odpowiedzi; G10p, F-18)
+	uv run pytest --no-cov services/platform/tests/llm/test_llm_narrator_eval.py services/platform/tests/llm/test_llm_job.py services/platform/tests/api/test_api_narrative.py
+
+llm-chat-eval-test: ## [D] czat na ≥ 100 pytaniach i 60 prawdziwych (nagrane odpowiedzi), walidacja zdaniami, POST /v1/chat (G10p, F-41, ADR-0009 (40))
+	uv run pytest --no-cov services/platform/tests/llm/test_llm_chat_eval.py services/platform/tests/llm/test_llm_chat_v2.py services/platform/tests/llm/test_llm_chat_prune.py services/platform/tests/llm/test_llm_price_history.py services/platform/tests/api/test_api_chat.py
+
+llm-generator-eval-test: ## [E] generator na ≥ 50 zdaniach (nagrane odpowiedzi), JSON E11, POST /v1/strategy-drafts (G10p, F-42)
+	uv run pytest --no-cov services/platform/tests/llm/test_llm_generator_eval.py services/platform/tests/llm/test_llm_generator_props.py services/platform/tests/api/test_api_generator.py
+
+llm-injection-test: ## [E] zbiór ataków wstrzykiwania poleceń: Narrator, Adwokat, czat i generator (G10p, F-41)
+	uv run pytest --no-cov services/platform/tests/llm/test_llm_injection.py services/platform/tests/llm/test_llm_chat_injection.py services/platform/tests/llm/test_llm_generator_injection.py
+
+llm-resilience-test: ## [C] awaria dostawcy, budżet, wyłącznik → szablon (G10p, F-20)
+	uv run pytest --no-cov services/platform/tests/llm/test_llm_resilience.py services/platform/tests/llm/test_llm_provider.py services/platform/tests/llm/test_llm_real_eval.py
+
+llm-db-test: ## [C] narracje kontem goatcash_worker na Postgresie, budżet i wyłącznik w Valkey (Docker; G10p, F-20)
+	uv run pytest --no-cov -m db services/platform/tests/llm/test_llm_guard_valkey.py services/platform/tests/agents/test_agent_assessment_db.py -k "guard or valkey or reservation or settle or breaker or narrat"
+
+llm-language-test: ## [C] 0 słów decyzyjnych w promptach i tekstach (G10p, F-37)
+	uv run pytest --no-cov services/platform/tests/llm/test_llm_language.py
+
+web-ai-component-test: ## [E12c] Vitest nowych komponentów (G12p2)
+	uv run python scripts/web_ai_fixtures.py --check
+	pnpm --filter @goatcash/web test components/ai.test.tsx lib/ai.test.ts
+
+web-ai-e2e-test: ## [E12c] Playwright nowych widoków w 4 stanach i stanów „Moje konto” (G12p2, F-43)
+	uv run python scripts/web_ai_fixtures.py --check
+	uv run python scripts/web_fixtures_check.py
+	rm -rf apps/web/e2e/.out/teksty
+	$(PLAYWRIGHT) e2e/ai.spec.ts e2e/konto.spec.ts e2e/stany-konta.spec.ts
+	uv run python scripts/web_text_check.py --ai
+
+web-ai-a11y-test: ## [E12c] axe nowych widoków (G12p2, NF-06)
+	AI_AXE=1 $(PLAYWRIGHT) e2e/ai.spec.ts
+
+web-ai-disclaimer-csp-test: ## [E12c] baner porady na 100% widoków, CSP z Google OAuth (G12p2, F-37)
+	$(PLAYWRIGHT) e2e/porada.spec.ts
+	$(PLAYWRIGHT) e2e/logowanie.spec.ts -g "CSP"
+
+web-ai-mockups-check: ## [E12c] makiety nowych widoków w docs/praca/gui/ (G12p2, F-43)
+	uv run python scripts/web_ai_mockups_check.py
+
+# Etap E12d (frontend kinowy „Grań”, ADR-0010): cele bramki G12p3 są czerwone
+# („NIE ZROBIONE”), dopóki PR zamiany (PR 2 E12d) nie zastąpi ich prawdziwym testem.
+web-kino-e2e-test: ## [E12d] Playwright: intro, przejścia, grań, fokus, wstecz, przebudowa stołu i przyrządu, lina agentów bez nachodzenia (G12p3, F-44)
+	rm -rf apps/web/e2e/.out/teksty
+	$(PLAYWRIGHT) e2e/kino.spec.ts e2e/lina.spec.ts
+	uv run python scripts/web_text_check.py --kino
+
+web-kino-no-webgl-test: ## [E12d] te same zadania bez WebGL (zapas CSS, SVG, ECharts), bez błędów w konsoli (G12p3)
+	$(PLAYWRIGHT) e2e/kino-bez-webgl.spec.ts
+
+web-kino-motion-test: ## [E12d] „ogranicz ruch” i przełącznik animacji: bez lotu cząstek, przejście ≤ 1 s, fokus na h1 (G12p3)
+	$(PLAYWRIGHT) e2e/kino-ruch.spec.ts
+
+web-kino-phone-test: ## [E12d] 390×844: każdy widok i stan bez przewijania w poziomie (G12p3)
+	$(PLAYWRIGHT) e2e/kino-telefon.spec.ts
+
+web-kino-data-test: ## [E12d] liczby sceny = liczby API, wartości referencyjne i testy właściwości (G12p3, F-44)
+	pnpm --filter @goatcash/web test lib/kino/uklad.test.ts
+	$(PLAYWRIGHT) e2e/kino-dane.spec.ts
+
+web-kino-assets-test: ## [E12d] obrazy public/kino ≤ 1 MB, budżet JS pierwszego wczytania, brak zasobów obcych (G12p3)
+	$(PLAYWRIGHT) e2e/kino-zasoby.spec.ts
+
+web-kino-tokens-check: ## [E12d] kolory sceny w źródle tokenów, kontrast WCAG AA (G12p3, NF-06)
+	uv run python scripts/kino_tokens.py
+	uv run pytest --no-cov scripts/tests/test_kino_tokens.py
+
+web-kino-consistency-test: ## [E12d] spójność: każda strona panelu jest zakładką sceny (docs/frontend-kinowy/spojnosc.md; G12p3)
+	pnpm --filter @goatcash/web test test/spojnosc-kina.test.ts lib/kino/trasy.test.ts
+
 
 user-test-report-check: ## [produkt] raport testu z 3 osobami (4 zadania + SUS) w docs/praca/test-uzytkownikow.md (poza G12p od 05.12.2026)
 	uv run pytest --no-cov scripts/tests/test_web_checks.py
