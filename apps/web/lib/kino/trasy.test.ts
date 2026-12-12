@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAWNE_ADRESY_KINA, kierunekLotu, miejsceSciezki, trasaKina } from "@/lib/kino/trasy";
+import { DAWNE_ADRESY_KINA, miejsceSciezki, trasaKina } from "@/lib/kino/trasy";
 
 const ID = "0b9f6c1e-2a3d-4e5f-8a9b-0c1d2e3f4a5b";
 const BAZA = "https://goatcash.app/aktywa/abc";
@@ -77,19 +77,5 @@ describe("DAWNE_ADRESY_KINA", () => {
       expect(r.destination).toBe(r.source.replace(/^\/kino/, "") || "/rynek");
       expect(r.source).not.toContain("*");
     }
-  });
-});
-
-describe("kierunekLotu", () => {
-  it("dalej w kolejności zakładek w prawo, wstecz w lewo", () => {
-    expect(kierunekLotu("panorama", "obserwatorium")).toBe(1);
-    expect(kierunekLotu("obserwatorium", "panorama")).toBe(-1);
-    expect(kierunekLotu("intro", "panorama")).toBe(1);
-    expect(kierunekLotu("start", "panorama")).toBe(1);
-    expect(kierunekLotu("panorama", "start")).toBe(-1);
-    expect(kierunekLotu("obserwatorium", "obserwatorium")).toBe(1);
-    expect(kierunekLotu("laboratorium", "panorama")).toBe(-1);
-    expect(kierunekLotu("stacja", "rozmowa")).toBe(1);
-    expect(kierunekLotu("konto", "rozmowa")).toBe(-1);
   });
 });

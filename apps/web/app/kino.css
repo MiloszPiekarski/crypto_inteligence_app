@@ -53,18 +53,6 @@ body:has(> main .kino) > main.ramka.widok {
   overflow: hidden;
   background: #04060b;
 }
-/* Mapa świata w przelocie między zakładkami (fala 2, 11.12.2026; lib/kino/mapa.ts): płótno
-   większe od okna, kamera przesuwa je i skaluje (transform z silnika sceny); poza lotem
-   ukryte. Pod tłami miejsc: odsłaniają ją stare góry wkręcane w wir. */
-.kino-mapa {
-  position: absolute;
-  left: 0;
-  top: 0;
-  opacity: 0;
-  visibility: hidden;
-  transform-origin: 0 0;
-  will-change: transform, opacity;
-}
 .kino-tlo {
   position: absolute;
   inset: -4%;

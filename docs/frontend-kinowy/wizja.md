@@ -352,7 +352,21 @@ ogólna właściciela 04.12.2026; do zmiany przez właściciela):
   na górną część kadru; `lib/kino/fala.ts`), tylko na ekranach od 700 px; tło i cząstki tła
   mają paralaksę przy przewijaniu (współczynnik 0,15, najwyżej 18% wysokości okna) i lekkie
   przesunięcie za myszą.
-- **Przejście między zakładkami (ok. 2,25 s; do 11.12.2026 ok. 1,55 s):** odlot = stare
+- **Przejście między zakładkami od fali 3 (11.12.2026, decyzja P14 w `roadmapa.md`; zastępuje
+  wir i mapę opisane niżej):** prośba właściciela „niech to się rozpada w cząstki, ale nie
+  mają tworzyć żadnych okręgów, mają się rozwiać po ekranie … jakby wiatr wiał na wszystkie
+  strony, i potem utworzyć jakiś przedmiot”. Odlot (1 s): treść i tło rozsypują się
+  w cząstki (tło z jasnych pikseli swojego obrazu, `lib/kino/tlo.ts`, w tym samym miejscu
+  ekranu co obraz CSS), wiatr rozwiewa je po całym ekranie (każda cząstka w swoją losową
+  stronę, podmuchy z pola zależnego od położenia, bez obrotu wokół środka) i składa w znak
+  zakładki docelowej (`lib/kino/przedmioty.ts`): świece (Przegląd rynku), wachlarz
+  prognozy (aktywo), kolba (Laboratorium), waga (Trafność modeli), dymek (Zapytaj rynek),
+  kłódka (Konto), kryształ (strona główna). Znak jest dekoracją: żadna jego liczba nie
+  trafia do użytkownika. Czekanie: znak stoi co najmniej 0,35 s i do przyjścia strony;
+  szkielet `loading.tsx` pojawia się dopiero razem z napisem „Wczytywanie” (0,8 s). Przylot
+  (1,2 s): wiatr rozwiewa znak w nowy widok, nowe tło składa się z pyłu i pod nim pojawia
+  się obraz CSS. „Ogranicz ruch” bez zmian (≤ 1 s, bez znaku); bez WebGL samo przenikanie.
+- **Przejście między zakładkami (fala 2, do fali 3; ok. 2,25 s; do 11.12.2026 ok. 1,55 s):** odlot = stare
   góry wkręcają się w wir razem z chmurą cząstek i odsłaniają mapę poziomicową świata
   (`lib/kino/mapa.ts`: każde miejsce to szczyt w kolorze swojego tła, z podpisem zakładki),
   kamera wznosi się nad nią; czekanie = wir cząstek nad mapą; przylot = przelot kamery po
