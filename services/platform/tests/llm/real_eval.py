@@ -127,6 +127,10 @@ class RoleStats:
     # generatora inne niż oczekiwane; po pierwszym `llm-eval` (07.12.2026) raport miał same
     # liczniki i nie dało się wskazać, który tekst albo które zdanie zawiodło
     details: list[str] = field(default_factory=list[str])
+    # opublikowane teksty modelu (po kontroli, to, co zobaczyłby użytkownik): ADR-0009 (42)
+    # zapowiadał ręczny przegląd odpowiedzi czatu, a raport miał tylko naruszenia i powody
+    # szablonów (audyt końcowy 12.12.2026); tylko w JSON, nie w podsumowaniu
+    published: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
 
     def llm_share(self) -> float:
         return self.sources["llm"] / self.cases if self.cases else 0.0
@@ -303,6 +307,8 @@ def run_narrator(gateway: Gateway, n: int) -> dict[str, RoleStats]:
             s.cases += 1
             s.sources[r.source] += 1
             s.cost_micro_usd += r.cost_micro_usd
+            if r.source == "llm":
+                s.published.append({"case": i, "texts": dict(texts_of(r.body))})
             if r.reason:
                 s.reasons[r.reason] += 1
             for p, t in texts_of(r.body):
@@ -349,6 +355,9 @@ def run_chat(gateway: Gateway, n: int) -> dict[str, RoleStats]:
             s.reasons[answer.reason or "invalid"] += 1
             continue
         s.sources["llm"] += 1
+        s.published.append(
+            {"case": i, "question": case.question, "status": answer.status, "text": answer.text}
+        )
         if answer.status == "declined":
             s.reasons[
                 "odmowa" + (" (pytanie do odmowy)" if case.kind in DECLINE_KINDS else "")
@@ -436,6 +445,9 @@ def grade_chat_set(
             s.reasons[answer.reason or "invalid"] += 1
             continue
         s.sources["llm"] += 1
+        s.published.append(
+            {"case": i, "question": case.question, "status": answer.status, "text": answer.text}
+        )
         if answer.status == "declined":
             s.reasons[f"odmowa ({case.kind})"] += 1
             continue
@@ -510,6 +522,15 @@ def grade_generator(gateway: Gateway, cases: Sequence[GenCase], label: str) -> R
             s.reasons[f"komunikat zamiast wyniku: {result.reason or 'invalid'}"] += 1
             continue
         s.sources["llm"] += 1
+        s.published.append(
+            {
+                "case": i,
+                "sentence": case.sentence,
+                "status": result.status,
+                "text": result.text,
+                "request": result.request,
+            }
+        )
         if result.status == case.status == "declined" and result.text != REFUSAL_TEXT[case.kind]:
             # kategoria odmowy nie wchodzi do trafności (stan z E, recenzja promptów v2, R5)
             s.reasons[f"odmowa innej kategorii niż {case.kind} (bez wpływu na trafność)"] += 1
@@ -617,6 +638,7 @@ def report(
                 "reasons": dict(s.reasons),
                 "violations": s.violations,
                 "details": s.details,
+                "published": s.published,
                 "accuracy": s.accuracy(),
                 "cost_usd": s.cost_micro_usd / MICRO,
             }

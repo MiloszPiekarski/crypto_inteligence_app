@@ -171,6 +171,8 @@ IMPERATIVE_ENDINGS: tuple[str, ...] = (
 # Wyrazy z końcówką -aj/-uj/-ij, które nie są trybem rozkazującym.
 NOT_IMPERATIVE: frozenset[str] = frozenset(
     {"dzisiaj", "tutaj", "zazwyczaj", "rodzaj", "kraj", "zwyczaj", "obyczaj", "skraj", "nadzwyczaj"}
+    # audyt rozszerzenia 12.12.2026: „wczoraj” odrzucało całą odpowiedź czatu
+    | {"wczoraj", "przedwczoraj"}
 )
 _WORD = re.compile(r"[a-ząćęłńóśźż]+")
 _ALLOWED_LETTERS = frozenset("abcdefghijklmnopqrstuvwxyząćęłńóśźż")
