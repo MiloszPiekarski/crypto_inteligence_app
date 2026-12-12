@@ -126,7 +126,8 @@ prosty język, potem szczegóły (`docs/frontend-kinowy/spojnosc.md`, zasada 12)
     5 s: 1751 → 153 ms, warunki bez zmian, mutacja wykryta). Roadmapa P15.
     **Scalony 12.12.2026 (`0f98e64`).** Scalony stan sprawdzony lokalnie na drzewie z #310
     (poprawka innej sesji w `Scena.tsx` zachowana): Vitest 369, Playwright 201, kontrola
-    języka 69 widoków.
+    języka 69 widoków. CI i `deploy-staging` na `main` `0f98e64` zielone; zrzuty stagingu
+    w `docs/praca/gui/staging-2026-12-12/`.
 - **Koszt LLM:** fala 3 bez wywołań modeli. Stan łączny według sekcji „Generator v4”
   (najwyżej ok. 8,62 USD z 10 USD).
 - **Niezrobione / do decyzji:** 60 kl./s niemierzalne bez GPU (SwiftShader 16,4 / 12,9 kl./s);
