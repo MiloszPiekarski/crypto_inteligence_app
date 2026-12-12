@@ -1141,9 +1141,9 @@ właściciel doda klucz.
          W na BTC”; „21 W BTC”, „21 W ciągu roku” to przyimek); po tickerze wielkimi
          literami na końcu części („BTC D”, „BTC/D”; nie po dwukropku: „:D”); przed słowem
          świecy („D chart”).
-       Kod z liczbą nie jest interwałem po słowie testu albo kwoty („test 6M”, „kapitał
-       2M”, „budżet 2M”, „za 1M”), po „$” albo przed walutą („$2M”, „1M USDT”, „2M zł”),
-       a dni i tygodnie także przed „test”/„backtest” („30d backtest”, „2w test”).
+         Kod z liczbą nie jest interwałem po słowie testu albo kwoty („test 6M”, „kapitał
+         2M”, „budżet 2M”, „za 1M”), po „$” albo przed walutą („$2M”, „1M USDT”, „2M zł”),
+         a dni i tygodnie także przed „test”/„backtest” („30d backtest”, „2w test”).
     3. Przymiotnik interwału („dzienny”, „dobowy”, „tygodniowy”, „miesięczny”, „daily”,
        „weekly”, „monthly”, „4-godzinny”, „15-minutowy”, „dniówka”, „co dzień”, „na dniach”,
        „w tygodniach” po liczbie, „4 godzinne” rozdzielnie) liczy się, gdy w oknie trzech
@@ -1220,7 +1220,7 @@ właściciel doda klucz.
     - z (44): długości w tygodniach albo miesiącach bez roli EMA („SMA 50 tygodni i 200
       tygodni”, „sma 20 i 50 tygodni”, „Szybka średnia 4, wolna 12 tygodni”, „EMA 4 i EMA
       o długości 12 miesięcy”).
-    Te zdania nadal zależą od promptu (zasada 4).
+      Te zdania nadal zależą od promptu (zasada 4).
 
     Dowody:
     - `tests/llm/test_llm_generator_units.py`:
