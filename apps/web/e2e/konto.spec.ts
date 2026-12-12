@@ -568,7 +568,18 @@ test("Google na adres niepotwierdzonego konta e-mailowego: bez przejęcia, komun
   await expect(page.locator(".dane-konta")).toContainText("(potwierdzony)");
 });
 
-test("dane konta: obserwowane i strategie z API, kopia JSON bez tokenów", async ({ page }) => {
+test("dane konta: obserwowane i strategie z API, kopia JSON bez tokenów", async ({
+  page,
+  browser,
+}) => {
+  // drugie konto z własną sesją i adresem: jego e-mail, nazwa i adres nie mogą trafić do kopii
+  // danych pierwszego (audyt końcowy rozszerzenia 12.12.2026, macierz kont, poz. 30)
+  const inny = nowy();
+  const kontekstInnego = await browser.newContext();
+  const stronaInnego = await kontekstInnego.newPage();
+  await gosc(stronaInnego, inny.ip);
+  await zarejestrujIPotwierdz(stronaInnego, inny);
+  await kontekstInnego.close();
   const kto = nowy();
   await gosc(page, kto.ip);
   await zarejestrujIPotwierdz(page, kto);
@@ -614,6 +625,10 @@ test("dane konta: obserwowane i strategie z API, kopia JSON bez tokenów", async
   // bez kluczy z tokenami i skrótami haseł (sesje i konta Google tylko jako opis)
   expect(tekst).not.toMatch(/"[a-z_]*(token|password|secret)[a-z_]*"\s*:/i);
   expect(tekst).not.toContain("accountId");
+  expect(tekst).not.toContain(inny.email);
+  expect(tekst).not.toContain(inny.nazwa);
+  if (inny.ip !== kto.ip) expect(tekst).not.toContain(`"${inny.ip}"`);
+  expect(dane.konto.sesje.every((x) => x.adres === kto.ip)).toBe(true);
   // bez sesji: 401
   await page.getByRole("button", { name: "Wyloguj" }).click();
   expect((await page.request.get("/konto/eksport")).status()).toBe(401);
@@ -663,6 +678,42 @@ test("obserwowanie aktywa i zapis strategii trafiają do „Moje konto” (F1)",
   await page.goto("/konto?sekcja=dane");
   await expect(page.getByTestId("strategie")).toContainText("Moja EMA z laboratorium");
   await expect(page.getByTestId("strategie")).toContainText("Przecięcie EMA");
+
+  // usunięcie zapisanej strategii (polityka prywatności: „do usunięcia przez użytkownika”;
+  // audyt końcowy rozszerzenia 12.12.2026, macierz kont, poz. 35)
+  const moja = page.getByTestId("strategie").getByRole("listitem").filter({
+    hasText: "Moja EMA z laboratorium",
+  });
+  const usunieciaStrategii = async () =>
+    (await zadaniaApi()).filter(
+      (z) => z.metoda === "DELETE" && z.sciezka.startsWith("/v1/me/strategies/"),
+    );
+  // bez potwierdzenia: przeglądarka nie wysyła formularza (pole wymagane) …
+  await moja.getByRole("button", { name: "Usuń strategię" }).click();
+  await expect(page.getByTestId("strategie")).toContainText("Moja EMA z laboratorium");
+  // … a formularz bez `required` odrzuca serwer (zasada 6 w spojnosc.md); żadnego DELETE
+  await moja.getByRole("checkbox").evaluate((pole) => pole.removeAttribute("required"));
+  await moja.getByRole("button", { name: "Usuń strategię" }).click();
+  await expect(moja.getByRole("alert")).toContainText("Zaznacz potwierdzenie");
+  expect(await usunieciaStrategii()).toHaveLength(0);
+  await moja.getByRole("checkbox", { name: /usunięcia strategii nie da się cofnąć/ }).check();
+  await moja.getByRole("button", { name: "Usuń strategię" }).click();
+  await expect(page.getByTestId("strategie")).not.toContainText("Moja EMA z laboratorium");
+  await expect(page.getByTestId("strategie")).toContainText("EMA 20 i 50 na BTC");
+  const usuniecia = await usunieciaStrategii();
+  expect(usuniecia).toHaveLength(1);
+  // identyfikator zapisanej strategii (z odpowiedzi API), nie strategii z danych atrapy
+  expect(usuniecia[0]?.sciezka).toMatch(/^\/v1\/me\/strategies\/[0-9a-f-]{36}$/);
+  expect(usuniecia[0]?.sciezka).not.toContain("6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7");
+  expect(usuniecia[0]?.token).toBe(true);
+
+  // każde ciasteczko zalogowanej przeglądarki jest opisane w polityce prywatności
+  // (recenzja audytu 12.12.2026, „audyt-konto-dane.md”, ust. 2)
+  const nazwy = (await page.context().cookies()).map((c) => c.name.replace(/^__Secure-/, ""));
+  expect(nazwy).toContain("better-auth.session_token");
+  await page.goto("/prywatnosc");
+  const opisane = await page.getByTestId("lista-ciasteczek").locator("code").allTextContents();
+  for (const nazwa of nazwy) expect(opisane).toContain(nazwa);
 });
 
 test("Laboratorium bez logowania: zapis strategii po zalogowaniu", async ({ page }) => {

@@ -335,6 +335,8 @@ const usuniete = new Set();
 // dopisywane); konto bez zapisu widzi dane z plików
 const obserwowaneKont = new Map();
 const strategieKont = new Map();
+// usunięte strategie per konto (także z danych atrapy), jak `DELETE /v1/me/strategies/{id}`
+const usunieteStrategie = new Map();
 
 function zapiszObserwowane(sub, cialo) {
   const lista = cialo?.assets;
@@ -342,6 +344,13 @@ function zapiszObserwowane(sub, cialo) {
     return problem(422, "assets: nieznane aktywo albo więcej niż 20 pozycji");
   obserwowaneKont.set(sub, [...new Set(lista)]);
   return { status: 200, cialo: { assets: obserwowaneKont.get(sub) } };
+}
+
+function strategieKonta(sub) {
+  const usuniete = usunieteStrategie.get(sub) ?? new Set();
+  return [...plik("strategies").items, ...(strategieKont.get(sub) ?? [])].filter(
+    (x) => !usuniete.has(x.id),
+  );
 }
 
 function zapiszStrategie(sub, cialo) {
@@ -430,9 +439,15 @@ async function trasaKonta(metoda, s, cialo, naglowki) {
     return { status: 200, cialo: zapis ? { assets: zapis } : plik("watchlist") };
   }
   if (s === "/v1/me/watchlist" && metoda === "PUT") return zapiszObserwowane(c.sub, cialo);
-  if (s === "/v1/me/strategies" && metoda === "GET") {
-    const baza = plik("strategies");
-    return { status: 200, cialo: { items: [...baza.items, ...(strategieKont.get(c.sub) ?? [])] } };
+  if (s === "/v1/me/strategies" && metoda === "GET")
+    return { status: 200, cialo: { items: strategieKonta(c.sub) } };
+  const strategia = /^\/v1\/me\/strategies\/([0-9a-f-]{36})$/.exec(s);
+  if (strategia && metoda === "DELETE") {
+    // jak API: cudza albo już usunięta strategia daje 404
+    if (!strategieKonta(c.sub).some((x) => x.id === strategia[1]))
+      return problem(404, "Nie ma takiej strategii.");
+    usunieteStrategie.set(c.sub, new Set([...(usunieteStrategie.get(c.sub) ?? []), strategia[1]]));
+    return { status: 204, cialo: null };
   }
   if (s === "/v1/me/strategies" && metoda === "POST") return zapiszStrategie(c.sub, cialo);
   if (s === "/v1/me" && metoda === "DELETE") {

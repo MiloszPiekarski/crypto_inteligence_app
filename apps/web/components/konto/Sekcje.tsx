@@ -9,6 +9,7 @@ import {
   zmienHaslo,
   zmienNazwe,
 } from "@/app/konto/konto-akcje";
+import { usunStrategie } from "@/app/konto/strategie-akcje";
 import { FormularzKonta, Pole } from "@/components/FormularzKonta";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { UsunKonto } from "@/components/UsunKonto";
@@ -316,14 +317,28 @@ export async function SekcjaDane({ strefa }: { strefa: string }) {
           Brak zapisanych strategii.
         </p>
       ) : (
-        <ul className="lista" data-testid="strategie">
+        <ul className="lista-kart" data-testid="strategie">
           {strategie.data.items.map((s) => (
-            <li key={s.id}>
-              <strong>{s.name}</strong>{" "}
-              <span className="drugorzedny">
-                ({NAZWA_STRATEGII[s.strategy.type] ?? s.strategy.type}, zapisana{" "}
-                {data(s.created_at, strefa)})
-              </span>
+            <li key={s.id} className="karta stos-maly">
+              <p>
+                <strong>{s.name}</strong>{" "}
+                <span className="drugorzedny">
+                  ({NAZWA_STRATEGII[s.strategy.type] ?? s.strategy.type}, zapisana{" "}
+                  {data(s.created_at, strefa)})
+                </span>
+              </p>
+              <FormularzKonta
+                akcja={usunStrategie}
+                etykieta={`Usunięcie strategii ${s.name}`}
+                przycisk="Usuń strategię"
+                niebezpieczny
+              >
+                <input type="hidden" name="strategia" value={s.id} />
+                <label className="potwierdzenie">
+                  <input type="checkbox" name="potwierdzam" value="tak" required /> Rozumiem, że
+                  usunięcia strategii nie da się cofnąć
+                </label>
+              </FormularzKonta>
             </li>
           ))}
         </ul>

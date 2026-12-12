@@ -4501,6 +4501,16 @@
             },
             "description": "Konflikt"
           },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
           "503": {
             "content": {
               "application/problem+json": {

@@ -88,7 +88,7 @@ const FAQ = [
   {
     pytanie: "Czy muszę zakładać konto?",
     odpowiedz:
-      "Nie. Przegląd rynku, strony aktywów, laboratorium i trafność modeli działają bez konta. Konto (logowanie Google) jest potrzebne tylko do czatu i opisywania strategii słowami.",
+      "Nie. Przegląd rynku, strony aktywów, laboratorium i trafność modeli działają bez konta. Konto jest potrzebne tylko do czatu, opisywania strategii słowami, obserwowania aktywów i zapisu strategii z laboratorium.",
   },
   {
     pytanie: "Ile to kosztuje?",

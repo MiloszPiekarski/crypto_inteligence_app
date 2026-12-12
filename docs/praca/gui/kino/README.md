@@ -29,6 +29,7 @@ zakładek prostym językiem, perspektywa 24 h z API).
 | komputer 1440×900 | Intro sceny (pierwsze wejście)                            | `intro.jpg`                      |
 | komputer 1440×900 | Konto, stan „dane”                                        | `konto-dane.jpg`                 |
 | komputer 1440×900 | Konto po zalogowaniu                                      | `konto-zalogowany.jpg`           |
+| komputer 1440×900 | Moje konto, Dane: zapisane strategie z usuwaniem (¹)      | `konto-strategie.jpg`            |
 | komputer 1440×900 | Laboratorium strategii, stan „blad”                       | `laboratorium-blad.jpg`          |
 | komputer 1440×900 | Laboratorium strategii, stan „dane”                       | `laboratorium-dane.jpg`          |
 | komputer 1440×900 | Laboratorium strategii: szkielet ładowania (stan „wolno”) | `laboratorium-loading-wolno.jpg` |
@@ -53,9 +54,14 @@ zakładek prostym językiem, perspektywa 24 h z API).
 | telefon 390×844   | Zapytaj rynek z odpowiedzią                               | `telefon-czat-odpowiedz.jpg`     |
 | telefon 390×844   | Generator strategii: podgląd szkicu                       | `telefon-generator-podglad.jpg`  |
 | telefon 390×844   | Konto po zalogowaniu                                      | `telefon-konto-zalogowany.jpg`   |
+| telefon 390×844   | Moje konto, Dane: zapisane strategie z usuwaniem (¹)      | `telefon-konto-strategie.jpg`    |
 | telefon 390×844   | Konto                                                     | `telefon-konto.jpg`              |
 | telefon 390×844   | Laboratorium strategii                                    | `telefon-laboratorium.jpg`       |
 | telefon 390×844   | Trafność modeli                                           | `telefon-metody.jpg`             |
 | telefon 390×844   | Strona główna                                             | `telefon-page.jpg`               |
 | telefon 390×844   | Zapytaj rynek                                             | `telefon-zapytaj.jpg`            |
 | komputer 1440×900 | Zapytaj rynek, stan „dane”                                | `zapytaj-dane.jpg`               |
+
+(¹) Zrzut z testu e2e `konto.spec.ts` („obserwowanie aktywa i zapis strategii…”) na atrapie
+API, 12.12.2026 (audyt końcowy rozszerzenia, usuwanie strategii z potwierdzeniem); daty
+zapisu pochodzą z atrapy. `zrzuty-kina.spec.ts` ich nie odświeża.
