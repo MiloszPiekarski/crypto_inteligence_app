@@ -40,8 +40,10 @@ Zasady:
   właściciel w konsoli: **kredyty przedpłacone 10 USD bez automatycznego doładowania**. Po
   ich wyczerpaniu API odrzuca wywołania, a panel przechodzi na szablony i komunikaty. Sam
   miesięczny limit workspace nie wystarcza, bo odnawia się co miesiąc.
-- **`llm-eval`:** jednorazowo, własny limit w kodzie 1 USD (szacunek ok. 0,2 USD), osobny klucz
-  unieważniany po uruchomieniu (krok 6).
+- **`llm-eval`:** każdy przebieg z limitem w kodzie 1,5 USD (`--cap-usd 1.5` w `llm-eval.yml`,
+  ADR-0009 (40)), osobny klucz unieważniany po uruchomieniu (krok 6). Stan 12.12.2026 (audyt końcowy rozszerzenia): z limitu 10 USD
+  zostaje ok. 1 USD, mniej niż limit jednego przebiegu i niż zapas 2 USD, więc kolejny
+  przebieg tylko po decyzji właściciela (dokupienie kredytów albo zmiana limitu).
 - **Wyłączenie w każdej chwili:** unieważnienie klucza w konsoli (od razu) albo usunięcie
   sekcji `llm` z SOPS i wdrożenie (sekcja „Wyłączenie”).
 
@@ -172,8 +174,9 @@ cd ~/Documents/Millosz/crypto_app && gh secret set ANTHROPIC_API_KEY --env stagi
 cd ~/Documents/Millosz/crypto_app && gh workflow run llm-eval.yml --ref main
 ```
 
-Oczekiwany wynik: przebieg `llm-eval` zielony, w podsumowaniu koszt ≤ 1 USD, artefakt
-`llm-eval` (JSON z raportem).
+Oczekiwany wynik: przebieg `llm-eval` zielony, w podsumowaniu koszt ≤ 1,5 USD, artefakt
+`llm-eval` (JSON z raportem i, od ADR-0009 (46), z tekstami opublikowanymi przez każdą rolę
+w polu `published`).
 
 Po przebiegu (dopiero gdy `gh run list --workflow llm-eval.yml` pokazuje `completed`; job,
 który jeszcze nie wystartował, nie dostanie usuniętego sekretu): unieważnij klucz

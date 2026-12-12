@@ -1062,3 +1062,37 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   według numeru, wspólne wyrównanie), a przed scaleniem składamy lokalnie stan końcowy
   wszystkich PR-ów i uruchamiamy na nim pełny zestaw (drzewo ostatniego PR-a po dołączeniu
   `main` porównane z przetestowanym: `git diff --stat` pusty).
+- 12.12.2026, ponowny audyt końcowy rozszerzenia: koszt staging w raporcie z 10.12 był
+  policzony do dnia raportu (0,30 USD × 4 doby), a staging z kluczem dalej wydawał budżet
+  dzienny, więc zapas z limitu 10 USD stopniał poniżej 2 USD bez żadnego nowego przebiegu
+  → koszt usługi działającej stale liczymy razem z jej budżetem do końca pracy (dni ×
+  budżet dzienny), a budżet dzienny ustawiamy tak, żeby zapas wystarczył (#309: narrator
+  0,05 USD/dobę, ADR-0009 (45)).
+- 12.12.2026, scena „Grań” (#310): odstęp tytułu pod granią był liczony tylko przy
+  montażu, przy `resize` i po `document.fonts.ready`; gdy układ nad tytułem zmieniał się
+  bez zmiany okna (nagłówek po hydratacji, zegar łamiący się na telefonie), odstęp zostawał
+  stary, a `main` był czerwony na macOS przy niezmienionym frontendzie (kolejność zdarzeń)
+  → wartość zależna od układu = `ResizeObserver` i test, który zmienia układ po
+  załadowaniu strony bez zmiany okna (pada bez poprawki).
+- 12.12.2026: PR z etykietą „E12” zamiast „E12d” zatrzymał `gate-guard` („E12: etap
+  nieznany”) → etykieta to dokładnie nazwa etapu z `gates/` (E12d, E10, E6), sprawdzana
+  przed otwarciem PR.
+- 12.12.2026, kontrola interwału świec w generatorze (ADR-0009 (46)): pierwsza wersja
+  liczyła okno „dwóch słów” razem z liczbami i łącznikami, więc przepuszczała najczęstszy
+  zapis tradera („EMA 9/21 dzienne”), a test złapał mniej niż połowę mutacji; ADR w trzech
+  miejscach obiecywał więcej, niż robił kod (recenzja, runda 1) → okno liczymy w słowach
+  treści, zdania recenzenta trafiają do testów (z oczekiwanym fragmentem), każda
+  alternatywa wyrażenia ma zdanie, które pada bez niej (mutacje opisane z liczbami
+  w recenzji), a opis w ADR piszemy z kodu po jego ostatniej zmianie, punkt po punkcie.
+- 12.12.2026, ta sama zmiana: rodzaj „długa jednostka za liczbą” w nowej regule kłócił się
+  z decyzją (44) (tygodnie i miesiące za liczbą rozstrzyga reguła liczb: długość średniej
+  albo okres testu), co dało 337 utraconych podglądów na zbiorze roboczym (44), m.in. „EMA
+  12 i 6 miesięcy” → przed dodaniem kontroli porównujemy ją na pełnym zbiorze z rund
+  recenzji poprzedniej reguły (0 nowych podglądów, każdy utracony przejrzany), żeby nowa
+  reguła nie cofała wcześniejszej decyzji po cichu.
+- 12.12.2026, PR konta (#311): powtórzyłem błąd z 11.12 (#300). Nowy punkt listy ciasteczek
+  przeszedł lokalnie `konto.spec.ts` i `kino.spec.ts`, ale uruchomiłem sam Playwright, bez
+  `web_text_check.py --kino`, więc G12p3 padło w CI na „zamknięciu” i „inwestycyjna”
+  → lokalnie uruchamiamy cel z `Makefile` (`web-kino-e2e-test`, `web-ai-e2e-test`) albo
+  po Playwright zawsze oba tryby kontroli języka (`--kino`, `--ai`); sam Playwright nie
+  jest testem tekstu.

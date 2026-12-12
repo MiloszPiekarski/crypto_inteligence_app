@@ -15,8 +15,10 @@ podpowiedzi ⓘ dostępne z klawiatury.
   w `ostrzezenie-tekst`, tekst `tekst` 14 px: „To nie jest porada inwestycyjna. GoatCash
   pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie.”
   Link „Jak liczymy oceny” → `/metody`.
-- **Zachowanie:** nie da się go zamknąć ani przewinąć poza widok na stałe (jest w układzie,
-  nie w okienku). `role="note"`.
+- **Zachowanie:** jest w układzie, nie w okienku. `role="note"`. Zmiana 11.12.2026 (prośba
+  właściciela, roadmapa E12d, decyzja P9): baner ma krzyżyk; zamknięcie zapisuje ciasteczko
+  sesyjne `porada`, a ten sam tekst stoi stale w stopce każdego widoku (F-37). Wcześniej:
+  „nie da się go zamknąć”.
 - **Warianty:** brak (jeden wariant celowo).
 
 ## Nagłówek (`naglowek`)

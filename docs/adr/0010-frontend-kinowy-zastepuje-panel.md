@@ -84,6 +84,24 @@ i dwa zestawy testów.
   (ok. 1,55 s); „ogranicz ruch” = przenikanie, bez WebGL scena statyczna. Wykresy na całą
   szerokość kolumny, wysokość `clamp(320px, 55vh, 720px)`. Komunikaty oceny z API (szablony
   v2, `fusion/config/messages.yaml`) prostym językiem, z tą samą kontrolą języka G9p.
+- **11.12.2026 (druga i trzecia fala poprawek interfejsu, prośby właściciela; roadmapa E12d,
+  decyzje P9–P13; zapis dopisany w audycie końcowym rozszerzenia 12.12.2026):**
+  - baner porady z krzyżykiem i ciasteczkiem sesyjnym `porada`, a ten sam tekst stale
+    w stopce każdego widoku (P9, F-37). Ograniczenie: przeglądarka z przywracaniem
+    poprzedniej sesji zachowuje ciasteczka sesyjne, więc baner może długo nie wracać;
+    informację i tak niesie stopka;
+  - przejście między zakładkami przez mapę poziomicową świata, ok. 2,25 s (P10, zmienia
+    1,55 s z wpisu 10.12.2026); „ogranicz ruch” i scena bez WebGL bez zmian;
+  - strona główna z kartą „Rynek teraz” i panelem „Co się dzieje na rynku” (P11);
+  - układ telefonu dla „Możliwych cen”, zgodności modeli i Laboratorium (P12);
+  - tła zakładek bez gór, własne dla każdej zakładki bez danych (P13, `scripts/tla.mjs`;
+    `spojnosc.md`, zasada 2). Tytuł pierwszego ekranu na telefonie liczy odstęp od grani
+    przy każdej zmianie układu (audyt końcowy, PR #310);
+  - audyt 12.12.2026 (decyzja asystenta, zgoda ogólna właściciela 09.12.2026): zapasowe
+    gradienty pod obrazami tła i kolory szczytów mapy przejścia są częścią silnika sceny,
+    nie tokenami (`spojnosc.md`, zasada 4); zrzuty drugiej fali w
+    `docs/praca/gui/staging-2026-12-12/`, bo opis PR otwierany przez API nie przyjmuje
+    obrazów (lista kontrolna w `spojnosc.md`).
 
 ## Rozważane alternatywy
 
