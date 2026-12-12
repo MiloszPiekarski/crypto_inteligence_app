@@ -270,6 +270,12 @@ test("kino: polityka prywatności w scenie (stopka, tło Konta, powrót do Konta
   for (const odbiorca of ["Oracle Cloud", "Cloudflare", "Google", "Resend", "Anthropic"]) {
     await expect(odbiorcy.getByText(odbiorca, { exact: true })).toBeVisible();
   }
+  // lista ciasteczek zgodna z kodem (audyt końcowy rozszerzenia 12.12.2026, macierz kont,
+  // poz. 39): sesja, stan logowania Google, `strefa` i `porada`
+  const ciasteczka = page.getByTestId("lista-ciasteczek");
+  for (const nazwa of ["state", "strefa", "porada"]) {
+    await expect(ciasteczka.locator("code", { hasText: nazwa })).toHaveCount(1);
+  }
   await expect(page.getByTestId("baner-porady")).toHaveCount(1);
   await zapiszTekst(page, "kino-prywatnosc");
   await page.locator("[data-kino-panel]").getByRole("link", { name: "Moje konto" }).click();

@@ -12,7 +12,8 @@ import { Pool } from "pg";
 import { atrapaOidc } from "@/lib/oidc";
 import { konfiguracjaPoczty, type Poczta, wiadomosc, wyslijWTle } from "@/lib/poczta";
 
-/** Logowanie (ADR-0004 „Zmiany” 07.12.2026, G6p2): Better Auth w panelu, tylko Google OAuth,
+/** Logowanie (ADR-0004 „Zmiany” 07.12.2026, G6p2): Better Auth w panelu, Google OAuth (od
+ * 08.12.2026 także e-mail i hasło, gdy jest poczta: `emailDostepny`),
  * sesja w Postgresie (tabele z migracji Alembic 0001, bez `better-auth migrate`), wtyczka
  * `jwt` wydaje tokeny EdDSA dla API (`aud` = `goatcash-api`, 15 min, `sat` = chwila
  * utworzenia sesji; API sprawdza je przez `/api/auth/jwks`).

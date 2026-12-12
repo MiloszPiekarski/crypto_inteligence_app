@@ -52,7 +52,7 @@ from typing import Any, Literal, Protocol, cast
 import pydantic
 
 from goatcash.llm._impl.config import Config, Prompt, RoleConfig, load_prompt
-from goatcash.llm._impl.guard import Guard
+from goatcash.llm._impl.guard import OWNER_MARK, Guard
 from goatcash.llm._impl.provider import (
     SDK_RETRIES,
     Completion,
@@ -144,7 +144,7 @@ USER_SHARE = 5
 
 def owner_budget(group: str, owner: str) -> str:
     digest = hashlib.sha256(owner.encode()).hexdigest()[:16]
-    return f"{group}:u:{digest}"
+    return f"{group}{OWNER_MARK}{digest}"
 
 
 def visible_step(
