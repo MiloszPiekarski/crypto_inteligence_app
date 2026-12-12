@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-11
+**Ostatnia aktualizacja:** 2026-12-12
 
 ## Generator v4 (G10p, 11.12.2026): scalony, G10p ⚠️, jedna poprawka w toku
 
@@ -103,11 +103,32 @@ prosty język, potem szczegóły (`docs/frontend-kinowy/spojnosc.md`, zasada 12)
     i podpisami bez nachodzenia, „Czy modele się zgadzają” jako wiersz na model, Laboratorium
     na całą szerokość (błąd `kol-12` w siatce jednokolumnowej), stan ładowania po kliknięciu
     interwału, źródła i wskaźnika (roadmapa P12). **Scalony 11.12.2026 (`4eb731a`).**
-  - **Koza w ruchu (prośba „koza fajna, co się lekko rusza”):** trzy wersje odrzucone przez
-    właściciela; czeka na decyzję o doładowaniu Higgsfield (5 kredytów, koszt: tylko
-    właściciel). Pliki robocze poza repo.
-- **Koszt LLM:** `llm-eval` łącznie 6,4113 USD (12 przebiegów), ze stagingiem najwyżej
-  ok. 7,61 USD z limitu 10 USD (zapas 1 USD: dostępne jeszcze ok. 1,39 USD).
+  - **Koza w ruchu:** trzy wersje odrzucone przez właściciela; doładowania Higgsfield nie
+    będzie („masz sam zrobić”), więc koza powstała w fali 3 (#308) bez płatnych narzędzi.
+- **Fala 3 (prośby właściciela 11.12.2026, etykieta `E12d`, gałęzie `claude/ux3-<opis>`):**
+  - **#306 `claude/ux3-tla`:** tła zakładek bez gór („odpuść se góry”); strona główna ma
+    własny kadr (wstęga nici), inny niż grań Przeglądu rynku, bez kozy i etykiet giełd;
+    Laboratorium: nurty, Trafność modeli: konstelacja, Zapytaj rynek: fala głosu, Konto:
+    gwiazdy nad horyzontem; kadry oddalone. Obrazy rysuje `apps/web/scripts/tla.mjs`
+    (płótno 2D, bez płatnych generatorów), budżet 1 MB (ok. 0,72 MB). Test telefonu: tytuł
+    strony głównej tuż pod wstęgą (krawędź liczona z pikseli obrazu). Roadmapa P13.
+    **Scalony 12.12.2026 (`6518803`).**
+  - **#307 `claude/ux3-przejscie`:** przejście bez wiru i mapy: treść i tło (z jasnych
+    pikseli obrazu, `lib/kino/tlo.ts`) rozsypują się w cząstki, wiatr (`uWiatr` w silniku)
+    rozwiewa je na wszystkie strony i składa w znak zakładki docelowej
+    (`lib/kino/przedmioty.ts`: świece, wachlarz, kolba, waga, dymek, kłódka, kryształ),
+    znak trwa ≥ 0,35 s, potem rozwiewa się w nowy widok. Roadmapa P14.
+    **Scalony 12.12.2026 (`fb66eaa`).**
+  - **#308 `claude/ux3-koza`:** koza z cząstek na szczycie zamiast obrazu logo: bryła
+    z pola odległości (`lib/kino/koza3d.ts`), łeb nisko do szarży, złote rogi, czerwone
+    oczy; obrót, oddech i pochylenie łba czasem sceny (stoi przy „ogranicz ruch”); test
+    e2e `kino-koza.spec.ts`. Przy okazji szybszy `przedmioty.test.ts` (na CI przekraczał
+    5 s: 1751 → 153 ms, warunki bez zmian, mutacja wykryta). Roadmapa P15.
+    **Scalony 12.12.2026 (`0f98e64`).** Scalony stan sprawdzony lokalnie na drzewie z #310
+    (poprawka innej sesji w `Scena.tsx` zachowana): Vitest 369, Playwright 201, kontrola
+    języka 69 widoków.
+- **Koszt LLM:** fala 3 bez wywołań modeli. Stan łączny według sekcji „Generator v4”
+  (najwyżej ok. 8,62 USD z 10 USD).
 - **Niezrobione / do decyzji:** 60 kl./s niemierzalne bez GPU (SwiftShader 16,4 / 12,9 kl./s);
   Safari i Firefox nietestowane; komunikaty oceny v2 widać po najbliższej godzinnej fuzji.
   Tylko właściciel: rejestracja e-mailem (Resend, DNS: krok 7 runbooka
