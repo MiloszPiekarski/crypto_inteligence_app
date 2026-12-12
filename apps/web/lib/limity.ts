@@ -36,7 +36,18 @@ export const REGULY = {
   pocztaEmail: { nazwa: "poczta-email", limit: 10, oknoS: 60 * 60 },
   pocztaIp: { nazwa: "poczta-ip", limit: 10, oknoS: 60 * 60 },
   pocztaSerwer: { nazwa: "poczta-serwer", limit: 80, oknoS: 24 * 60 * 60 },
-  hasloUzytkownik: { nazwa: "haslo-uzytkownik", limit: 10, oknoS: 15 * 60 },
+  // Akcje zalogowanego konta (audyt końcowy rozszerzenia 12.12.2026, macierz kont, poz. 22,
+  // recenzja K22 w docs/recenzje/audyt-konto-dane.md). Czynności obronne (hasło, kończenie
+  // sesji, odłączenie Google) liczone na sesję, nie na konto: ktoś ze skradzioną sesją
+  // wyczerpałby licznik konta i właściciel nie mógłby zmienić hasła, zakończyć cudzej sesji
+  // ani odłączyć cudzego Google (K22-R1, R6). Cena (K22-R8, ryzyko przyjęte): napastnik
+  // z podłączonym własnym Google dostaje przy każdym logowaniu nową sesję i nowy licznik
+  // zgadywania obecnego hasła; konto i tak jest wtedy w jego rękach, a obrona to odłączenie
+  // Google i reset hasła, których limit na sesję nie blokuje.
+  hasloSesja: { nazwa: "haslo-sesja", limit: 10, oknoS: 15 * 60 },
+  obronaSesja: { nazwa: "obrona-sesja", limit: 30, oknoS: 15 * 60 },
+  // nazwa i łączenie Google: licznik na konto (zablokowanie to tylko opóźnienie)
+  kontoUzytkownik: { nazwa: "konto-uzytkownik", limit: 30, oknoS: 15 * 60 },
   tokenIp: { nazwa: "token-ip", limit: 20, oknoS: 15 * 60 },
   // link potwierdzenia zmiany adresu działa raz na proces panelu (audyt końcowy rozszerzenia,
   // K2): token Better Auth jest bezstanowy (JWT, godzina), a każde jego użycie wysyła link na

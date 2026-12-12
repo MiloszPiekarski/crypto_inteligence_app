@@ -53,18 +53,6 @@ body:has(> main .kino) > main.ramka.widok {
   overflow: hidden;
   background: #04060b;
 }
-/* Mapa świata w przelocie między zakładkami (fala 2, 11.12.2026; lib/kino/mapa.ts): płótno
-   większe od okna, kamera przesuwa je i skaluje (transform z silnika sceny); poza lotem
-   ukryte. Pod tłami miejsc: odsłaniają ją stare góry wkręcane w wir. */
-.kino-mapa {
-  position: absolute;
-  left: 0;
-  top: 0;
-  opacity: 0;
-  visibility: hidden;
-  transform-origin: 0 0;
-  will-change: transform, opacity;
-}
 .kino-tlo {
   position: absolute;
   inset: -4%;
@@ -80,10 +68,18 @@ body:has(> main .kino) > main.ramka.widok {
     radial-gradient(120% 80% at 50% 70%, #1a2436 0%, #0a0f19 45%, #04060b 100%);
 }
 .kino-tlo--panorama {
-  /* strona główna i Przegląd rynku: ten sam kadr grani; szczyt grani pod nagłówkiem: kadr zsunięty o 0,2 wysokości warstwy (przesuniecie
+  /* Przegląd rynku (strona główna ma własny kadr, niżej); szczyt grani pod nagłówkiem: kadr zsunięty o 0,2 wysokości warstwy (przesuniecie
      w PLYTY_PANORAMY); góra kadru jest czarna (0, 0, 0), więc odsłonięty pas jest bez szwu */
   background-color: #000;
   background-image: url("/kino/panorama.webp");
+  background-position: center top 21.6vh;
+}
+/* strona główna: własny kadr (wstęga nici z `scripts/tla.mjs`, prośba właściciela 11.12.2026:
+   „na stronie głównej nie może być to samo co na Przeglądzie rynku”), zsunięty pod nagłówek
+   tak jak grań Przeglądu rynku (PLYTY_STARTU w Scena.tsx) */
+.kino-tlo--start {
+  background-color: #000;
+  background-image: url("/kino/start.webp");
   background-position: center top 21.6vh;
 }
 .kino-tlo--obserwatorium {
@@ -91,12 +87,12 @@ body:has(> main .kino) > main.ramka.widok {
     url("/kino/obserwatorium.webp"),
     radial-gradient(120% 90% at 80% 40%, #22314b 0%, #0f1727 45%, #05080e 100%);
 }
-/* Laboratorium, Trafność modeli, Zapytaj rynek, Konto: własne góry z linii warstwic
-   (prośba właściciela 11.12.2026: „na każdej stronie coś, ale na każdej inaczej”);
-   obrazy z generatora `scripts/gory.mjs` (teren, kolor i ujęcie inne dla każdego miejsca),
-   gradient pod spodem, zanim się wczytają. Laboratorium: turkusowy płaskowyż z tarasami
-   (stół reliefowy); Trafność modeli: fioletowe turnie; Zapytaj rynek: dwa łagodne szczyty;
-   Konto: niskie, przygaszone wzgórza pod formularzami */
+/* Laboratorium, Trafność modeli, Zapytaj rynek, Konto: własne motywy w klimacie fotografii
+   Panoramy, ale bez gór (prośby właściciela 11.12.2026: „na każdej stronie coś, ale na każdej
+   inaczej”, potem „odpuść góry, zrób coś innego w tym klimacie”); obrazy z generatora
+   `scripts/tla.mjs` (cienkie świecące nici i cząstki na czerni). Laboratorium: nurty
+   (linie przepływu); Trafność modeli: konstelacja punktów pomiarów; Zapytaj rynek: fala
+   głosu; Konto: pył gwiazd nad słabą poświatą horyzontu */
 .kino-tlo--laboratorium {
   background-image:
     url("/kino/laboratorium.webp"),
@@ -116,8 +112,8 @@ body:has(> main .kino) > main.ramka.widok {
 .kino-tlo--stacja,
 .kino-tlo--rozmowa,
 .kino-tlo--konto {
-  filter: brightness(0.5) saturate(0.85);
-  background-position: center top;
+  filter: brightness(0.72);
+  background-position: center top 8vh;
 }
 /* telefon w pionie: kadry pionowe (ten sam warunek co PION w Scena.tsx) */
 @media (max-aspect-ratio: 4 / 5) {
@@ -139,10 +135,14 @@ body:has(> main .kino) > main.ramka.widok {
   .kino-tlo--rozmowa,
   .kino-tlo--konto {
     background-position: center top 26vh;
-    filter: brightness(0.6) saturate(0.85);
+    filter: brightness(0.8);
   }
   .kino-tlo--intro {
     background-image: url("/kino/intro-pion.webp"), linear-gradient(#0a0f19, #04060b);
+  }
+  .kino-tlo--start {
+    background-image: url("/kino/start-pion.webp");
+    background-position: center top 21.6vh;
   }
   .kino-tlo--panorama {
     /* przesuniecie: 0.2 w PLYTY_PANORAMY (0,2 · 108vh): szczyt z kozą pod nagłówkiem */
@@ -1253,7 +1253,7 @@ body:has(> main .kino) > .baner-porady {
 }
 
 /* Tło zakładki przed uruchomieniem skryptu (znacznik z MiejsceSceny); potem prowadzi scena */
-.kino:has([data-kino-miejsce="start"]) .kino-tlo--panorama,
+.kino:has([data-kino-miejsce="start"]) .kino-tlo--start,
 .kino:has([data-kino-miejsce="panorama"]) .kino-tlo--panorama,
 .kino:has([data-kino-miejsce="obserwatorium"]) .kino-tlo--obserwatorium,
 .kino:has([data-kino-miejsce="laboratorium"]) .kino-tlo--laboratorium,

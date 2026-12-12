@@ -122,31 +122,139 @@ test("telefon 390 px: sekcje konta i podpowiedzi wyszukiwarki", async ({ page })
 // poprawki interfejsu 11.12.2026: na zrzucie 390 px ze stagingu tytuł strony głównej
 // i Przeglądu rynku stał ok. 150 px pod granią (pusty pas tła); teraz zaczyna się tuż pod
 // etykietami OKX i Bybit (Scena.tsx, odstepPodGrania), a nigdy nad nimi
-// strona główna bez intro (jak WIDOKI): etykiety grani dostają położenie po intro
-for (const adres of ["/?intro=0", "/rynek"]) {
-  test(`telefon 390 px: tytuł ${adres} tuż pod granią, bez pustego pasa`, async ({ page }) => {
-    await scenariusz("dane");
-    await page.goto(adres);
-    await gotowyWidok(page);
-    const tytul = page.locator(".kino-tytul--scena");
-    await expect(tytul).toHaveCSS("padding-top", /px$/);
-    const { gora, dolGrani, odstep } = await page.evaluate(() => {
-      window.scrollTo(0, 0);
-      const t = document.querySelector<HTMLElement>(".kino-tytul--scena");
-      const etykiety = [
-        ...document.querySelectorAll<HTMLElement>(".kino-etykieta--okx, .kino-etykieta--bybit"),
-      ];
-      const pt = t ? Number.parseFloat(getComputedStyle(t).paddingTop) : Number.NaN;
-      const r = t?.getBoundingClientRect();
-      return {
-        // górna krawędź tekstu tytułu (pod odstępem)
-        gora: r ? r.top + pt : Number.NaN,
-        dolGrani: Math.max(...etykiety.map((e) => e.getBoundingClientRect().bottom)),
-        odstep: t?.style.getPropertyValue("--tytul-odstep") ?? "",
-      };
-    });
-    expect(odstep, "scena ustawia odstęp tytułu na telefonie").toMatch(/^\d+px$/);
-    expect(gora, `tytuł ${gora} nad dołem grani ${dolGrani}`).toBeGreaterThanOrEqual(dolGrani);
-    expect(gora - dolGrani, "pusty pas między granią a tytułem").toBeLessThanOrEqual(60);
+test("telefon 390 px: tytuł /rynek tuż pod granią, bez pustego pasa", async ({ page }) => {
+  await scenariusz("dane");
+  await page.goto("/rynek");
+  await gotowyWidok(page);
+  const tytul = page.locator(".kino-tytul--scena");
+  await expect(tytul).toHaveCSS("padding-top", /px$/);
+  const { gora, dolGrani, odstep } = await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    const t = document.querySelector<HTMLElement>(".kino-tytul--scena");
+    const etykiety = [
+      ...document.querySelectorAll<HTMLElement>(".kino-etykieta--okx, .kino-etykieta--bybit"),
+    ];
+    const pt = t ? Number.parseFloat(getComputedStyle(t).paddingTop) : Number.NaN;
+    const r = t?.getBoundingClientRect();
+    return {
+      // górna krawędź tekstu tytułu (pod odstępem)
+      gora: r ? r.top + pt : Number.NaN,
+      dolGrani: Math.max(...etykiety.map((e) => e.getBoundingClientRect().bottom)),
+      odstep: t?.style.getPropertyValue("--tytul-odstep") ?? "",
+    };
+  });
+  expect(odstep, "scena ustawia odstęp tytułu na telefonie").toMatch(/^\d+px$/);
+  expect(gora, `tytuł ${gora} nad dołem grani ${dolGrani}`).toBeGreaterThanOrEqual(dolGrani);
+  expect(gora - dolGrani, "pusty pas między granią a tytułem").toBeLessThanOrEqual(60);
+});
+
+// fala 3 (11.12.2026): strona główna ma własny kadr (wstęga nici, bez etykiet giełd); dolna
+// krawędź wstęgi liczona niezależnie od sceny: najniższy wiersz obrazu tła z jasnym pikselem
+// (jasność > 40/255), przeniesiony na ekran jak w CSS (cover, background-position, skala warstwy)
+test("telefon 390 px: tytuł strony głównej tuż pod wstęgą, bez pustego pasa", async ({ page }) => {
+  await scenariusz("dane");
+  await page.goto("/?intro=0");
+  await gotowyWidok(page);
+  const tytul = page.locator(".kino-tytul--scena");
+  await expect(tytul).toHaveCSS("padding-top", /px$/);
+  const { gora, dolWstegi } = await page.evaluate(async () => {
+    window.scrollTo(0, 0);
+    const warstwa = document.querySelector<HTMLElement>(".kino-tlo--start");
+    if (!warstwa) throw new Error("brak warstwy strony głównej");
+    const st = getComputedStyle(warstwa);
+    const adres = /url\(["']?([^"')]+)["']?\)/.exec(st.backgroundImage)?.[1];
+    if (!adres) throw new Error("brak obrazu tła");
+    const img = new Image();
+    img.src = adres;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const ctx = c.getContext("2d");
+    if (!ctx) throw new Error("brak płótna 2D");
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let dol = 0;
+    for (let y = c.height - 1; y >= 0 && dol === 0; y--) {
+      let jasne = 0;
+      for (let x = 0; x < c.width; x++) {
+        const o = (y * c.width + x) * 4;
+        const l = 0.299 * (d[o] ?? 0) + 0.587 * (d[o + 1] ?? 0) + 0.114 * (d[o + 2] ?? 0);
+        if (l > 40) jasne++;
+      }
+      if (jasne > 2) dol = y + 1;
+    }
+    // cover: skala obrazu w warstwie; pozycja pionowa w px (center top <x>)
+    const w = warstwa.offsetWidth;
+    const h = warstwa.offsetHeight;
+    const s = Math.max(w / c.width, h / c.height);
+    const pozY = Number.parseFloat(st.backgroundPositionY);
+    const r = warstwa.getBoundingClientRect();
+    const k = r.height / h;
+    const t = document.querySelector<HTMLElement>(".kino-tytul--scena");
+    const pt = t ? Number.parseFloat(getComputedStyle(t).paddingTop) : Number.NaN;
+    const rt = t?.getBoundingClientRect();
+    return {
+      gora: rt ? rt.top + pt : Number.NaN,
+      dolWstegi: r.top + (pozY + dol * s) * k,
+    };
+  });
+  expect(dolWstegi, "wstęga w górnej części ekranu").toBeGreaterThan(100);
+  expect(dolWstegi).toBeLessThan(600);
+  // tytuł nie wchodzi na wstęgę (tolerancja 4 px na zaokrąglenia kadru)
+  expect(gora, `tytuł ${gora} nad dołem wstęgi ${dolWstegi}`).toBeGreaterThanOrEqual(dolWstegi - 4);
+  expect(gora - dolWstegi, "pusty pas między wstęgą a tytułem").toBeLessThanOrEqual(60);
+});
+
+// układ nad tytułem zmienia się po wyliczeniu odstępu, bez zmiany okna (nagłówek po
+// hydratacji, zegar z datą łamiący się w dwie linie): scena przelicza odstęp sama; bez tego
+// G12p3 na macOS dało pusty pas na main 33cfe47 (audyt końcowy 12.12.2026)
+test("telefon 390 px: po zmianie układu nad tytułem odstęp pod granią przeliczony", async ({
+  page,
+}) => {
+  await scenariusz("dane");
+  await page.goto("/rynek");
+  await gotowyWidok(page);
+  // wstawka nad tytułem, odstęp liczony z nią (zdarzenie `resize`, odstęp maleje o wysokość
+  // wstawki), potem wstawka znika bez zmiany okna: tytuł podjeżdża pod grań, a odstęp musi
+  // urosnąć z powrotem (bez przeliczenia tytuł stałby 50 px nad dołem grani)
+  const przed = Number.parseFloat((await polozenieTytulu(page)).odstep);
+  await page.evaluate(() => {
+    const t = document.querySelector<HTMLElement>(".kino-tytul--scena");
+    const d = document.createElement("div");
+    d.id = "wstawka-nad-tytulem";
+    d.style.height = "50px";
+    t?.before(d);
+    window.dispatchEvent(new Event("resize"));
+  });
+  await expect
+    .poll(async () => Number.parseFloat((await polozenieTytulu(page)).odstep), "odstęp z wstawką")
+    .toBeLessThanOrEqual(przed - 49);
+  await page.evaluate(() => document.getElementById("wstawka-nad-tytulem")?.remove());
+  await expect
+    .poll(async () => {
+      const { gora, dolGrani } = await polozenieTytulu(page);
+      return gora >= dolGrani && gora - dolGrani <= 60;
+    }, "po zniknięciu wstawki tytuł nadal tuż pod granią")
+    .toBe(true);
+});
+
+async function polozenieTytulu(
+  page: Page,
+): Promise<{ gora: number; dolGrani: number; odstep: string }> {
+  return page.evaluate(() => {
+    window.scrollTo(0, 0);
+    const t = document.querySelector<HTMLElement>(".kino-tytul--scena");
+    const etykiety = [
+      ...document.querySelectorAll<HTMLElement>(".kino-etykieta--okx, .kino-etykieta--bybit"),
+    ];
+    const pt = t ? Number.parseFloat(getComputedStyle(t).paddingTop) : Number.NaN;
+    const r = t?.getBoundingClientRect();
+    return {
+      // górna krawędź tekstu tytułu (pod odstępem)
+      gora: r ? r.top + pt : Number.NaN,
+      dolGrani: Math.max(...etykiety.map((e) => e.getBoundingClientRect().bottom)),
+      odstep: t?.style.getPropertyValue("--tytul-odstep") ?? "",
+    };
   });
 }
