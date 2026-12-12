@@ -21,7 +21,15 @@ export function pozycja(tekst: string): Pozycja {
   return { procent: m[2] === "%", wartosc: Number(m[1]) };
 }
 
-/** Prostokąt obrazu w warstwie (px warstwy) dla `background-size: cover`. */
+/** Szerokość obrazu z `background-size` po rozwiązaniu przez przeglądarkę („1555.2px auto”);
+ * `null` dla `cover` i wartości bez px (wtedy obraz pokrywa warstwę). */
+export function szerokoscTla(tekst: string): number | null {
+  const m = /^(\d+(?:\.\d+)?)px(?:\s+auto)?$/.exec(tekst.trim().split(",")[0]?.trim() ?? "");
+  return m ? Number(m[1]) : null;
+}
+
+/** Prostokąt obrazu w warstwie (px warstwy): `background-size: cover` albo, gdy podano
+ * `szerokosc`, obraz tej szerokości z zachowaniem proporcji (`<szer>px auto`). */
 export function okladka(
   szerWarstwy: number,
   wysWarstwy: number,
@@ -29,8 +37,12 @@ export function okladka(
   wysObrazu: number,
   x: Pozycja,
   y: Pozycja,
+  szerokosc: number | null = null,
 ): { x: number; y: number; w: number; h: number } {
-  const s = Math.max(szerWarstwy / szerObrazu, wysWarstwy / wysObrazu);
+  const s =
+    szerokosc !== null
+      ? szerokosc / szerObrazu
+      : Math.max(szerWarstwy / szerObrazu, wysWarstwy / wysObrazu);
   const w = szerObrazu * s;
   const h = wysObrazu * s;
   return {
@@ -183,4 +195,37 @@ export function probkujTlo(adres: string, los: () => number): Promise<ProbkiTla 
   });
   pamiec.set(adres, obietnica);
   return obietnica;
+}
+
+/**
+ * Pas tła zakładki (fala 4, prośba właściciela 12.12.2026: „trzeba zachować odpowiednie odstępy
+ * od góry … tak aby ta grafika w tle ładnie się prezentowała”): obraz pasa (proporcja
+ * `proporcja`, `scripts/tla.mjs`) leży tuż pod nagłówkiem, a tytuł zakładki zaczyna się pod
+ * motywem. Warstwa tła wystaje o 4% z każdej strony i w spoczynku ma skalę `skala` wokół środka
+ * ekranu, więc położenie w warstwie (`y`, px warstwy) liczymy wstecz z położenia na ekranie.
+ *
+ * - `szer`: szerokość obrazu w warstwie (px; telefon w pionie: `powiekszenie` razy szerzej,
+ *   środek pasa);
+ * - `y`: górna krawędź obrazu w warstwie (px), tak by wiersz `gora` obrazu (ułamek wysokości)
+ *   wypadł na ekranie na `naglowekDol`;
+ * - `tytul`: położenie na ekranie (px) wiersza `dol` obrazu, czyli miejsce na tytuł.
+ */
+export function ulozPas(o: {
+  szerOkna: number;
+  wysOkna: number;
+  szerWarstwy: number;
+  wysWarstwy: number;
+  skala: number;
+  naglowekDol: number;
+  proporcja: number;
+  powiekszenie: number;
+  gora: number;
+  dol: number;
+}): { szer: number; y: number; tytul: number } {
+  const szer = o.szerWarstwy * o.powiekszenie;
+  const wys = szer / o.proporcja;
+  const doWarstwy = (yEkranu: number) => (yEkranu - o.wysOkna / 2) / o.skala + o.wysWarstwy / 2;
+  const naEkran = (yWarstwy: number) => o.wysOkna / 2 + (yWarstwy - o.wysWarstwy / 2) * o.skala;
+  const y = doWarstwy(o.naglowekDol) - o.gora * wys;
+  return { szer, y, tytul: naEkran(y + o.dol * wys) };
 }

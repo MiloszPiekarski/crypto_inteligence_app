@@ -72,6 +72,8 @@ import {
   type ProbkiTla,
   pozycja,
   probkujTlo,
+  szerokoscTla,
+  ulozPas,
 } from "@/lib/kino/tlo";
 import { KOLEJNOSC_MIEJSC, type Miejsce, miejsceSciezki, trasaKina } from "@/lib/kino/trasy";
 import {
@@ -121,21 +123,26 @@ const PLYTY_PANORAMY = {
     przesuniecie: 0.2,
   },
 } as const;
+/** Kadr tła Przeglądu rynku (grań). */
+const plytaMiejsca = (_m: Miejsce, kadr: "poziom" | "pion") => PLYTY_PANORAMY[kadr];
 /**
- * Kadry strony głównej (druga fala, prośba właściciela 11.12.2026: „na stronie głównej nie może
- * być to samo co na Przeglądzie rynku”): wstęga nici z `scripts/tla.mjs` (`start`), bez szczytu
- * i bez kozy. `okx` i `bybit`: dolny brzeg wstęgi (odczytany z obrazu), od którego liczy się
- * odstęp tytułu na telefonie. Zsunięcie jak Panorama (kino.css 21,6vh).
+ * Pasy tła zakładek z `scripts/tla.mjs` (fala 4, prośby właściciela 12.12.2026: tła ostre jak
+ * grań Przeglądu rynku i „odpowiednie odstępy od góry … tak aby ta grafika w tle ładnie się
+ * prezentowała”): obraz 2200 × 825 leży tuż pod nagłówkiem (wiersz `gora` obrazu na dolnej
+ * krawędzi nagłówka), tytuł zakładki zaczyna się na wierszu `dol`. Telefon w pionie: pas
+ * `powiekszenie` razy szerszy od ekranu (środek pasa, motyw większy). `lib/kino/tlo.ts`: ulozPas.
  */
-const PLYTY_STARTU = {
-  poziom: { proporcja: 1600 / 905, okx: [0, 0.417], bybit: [1, 0.417], przesuniecie: 0.2 },
-  pion: { proporcja: 720 / 1273, okx: [0, 0.376], bybit: [1, 0.376], przesuniecie: 0.2 },
-} as const;
-/** Kadr tła strony głównej albo Przeglądu rynku (dla innych miejsc: Panorama). */
-const plytaMiejsca = (m: Miejsce, kadr: "poziom" | "pion") =>
-  m === "start" ? PLYTY_STARTU[kadr] : PLYTY_PANORAMY[kadr];
+const PASY: Partial<Record<Miejsce, { gora: number; dol: number }>> = {
+  start: { gora: 0.1, dol: 0.6 },
+  laboratorium: { gora: 0.08, dol: 0.6 },
+  stacja: { gora: 0.1, dol: 0.6 },
+  rozmowa: { gora: 0.1, dol: 0.62 },
+  konto: { gora: 0.05, dol: 0.62 },
+};
+const PROPORCJA_PASA = 2200 / 825;
+const POWIEKSZENIE_PASA_PION = 2.3;
 /** Miejsca z górnym kadrem (paralaksa, przygaszanie przy zjeździe w dół strony). */
-const naKadrzeGrani = (m: Miejsce) => m === "panorama" || m === "start";
+const naKadrzeGrani = (m: Miejsce) => m === "panorama";
 /** Dół etykiet OKX i Bybit pod punktem grzbietu (kino.css: `top: … + 18px`, wysokość ok. 30 px). */
 const ETYKIETA_GRANI_DOL = 18 + 30;
 /** Ten sam warunek co w kino.css: telefon w pionie dostaje pionowe kadry. */
@@ -498,6 +505,7 @@ export function Scena({
             pr.wys,
             pozycja(st.backgroundPositionX),
             pozycja(st.backgroundPositionY),
+            szerokoscTla(st.backgroundSize),
           ),
           ekran: { x: lewo, y: gora, skala },
           jasnosc: jasnoscFiltra(st.filter),
@@ -1171,9 +1179,7 @@ export function Scena({
       const plyta = plytaMiejsca(obecna.miejsce, "pion");
       const y = (p: readonly [number, number]) =>
         punktPlyty(p, plyta.proporcja, szer, wys, 1.06, 0.04, plyta.przesuniecie)[1];
-      const dolGrani =
-        Math.max(y(plyta.okx), y(plyta.bybit)) +
-        (obecna.miejsce === "start" ? 0 : ETYKIETA_GRANI_DOL);
+      const dolGrani = Math.max(y(plyta.okx), y(plyta.bybit)) + ETYKIETA_GRANI_DOL;
       let gora = 0;
       for (let e: HTMLElement | null = t; e; e = e.offsetParent as HTMLElement | null)
         gora += e.offsetTop;
@@ -1189,6 +1195,59 @@ export function Scena({
     const naUklad = new ResizeObserver(ustaw);
     naUklad.observe(document.body);
     if (widok.current) naUklad.observe(widok.current);
+    return () => {
+      window.removeEventListener("resize", ustaw);
+      naUklad.disconnect();
+    };
+  }, [obecna]);
+
+  // pasy tła zakładek (fala 4): obraz pasa tuż pod nagłówkiem, tytuł zakładki pod motywem
+  // (`ulozPas`); na każdym ekranie, przeliczane przy zmianie okna i układu nad tytułem
+  useEffect(() => {
+    if (!obecna) return;
+    const ustaw = () => {
+      const n = naglowek.current;
+      if (!n) return;
+      const pion = window.matchMedia(PION).matches;
+      const naglowekDol = n.getBoundingClientRect().bottom + window.scrollY;
+      let tytulY: number | null = null;
+      for (const [m, pas] of Object.entries(PASY) as [Miejsce, { gora: number; dol: number }][]) {
+        const el = tla.current[m as Warstwa];
+        if (!el || el.offsetWidth === 0) continue;
+        const p = ulozPas({
+          szerOkna: window.innerWidth,
+          wysOkna: window.innerHeight,
+          szerWarstwy: el.offsetWidth,
+          wysWarstwy: el.offsetHeight,
+          skala: 1.06,
+          naglowekDol: naglowekDol + 4,
+          proporcja: PROPORCJA_PASA,
+          powiekszenie: pion ? POWIEKSZENIE_PASA_PION : 1,
+          gora: pas.gora,
+          dol: pas.dol,
+        });
+        el.style.setProperty("--tlo-szer", `${p.szer.toFixed(1)}px`);
+        el.style.setProperty("--tlo-y", `${p.y.toFixed(1)}px`);
+        if (m === obecna.miejsce) tytulY = p.tytul;
+      }
+      const t = widok.current?.querySelector<HTMLElement>(":scope > .kino-tresc .kino-tytul");
+      if (!t) return;
+      if (tytulY === null) {
+        t.style.removeProperty("--pas-odstep");
+        return;
+      }
+      let gora = 0;
+      for (let e: HTMLElement | null = t; e; e = e.offsetParent as HTMLElement | null)
+        gora += e.offsetTop;
+      // własny odstęp nie wlicza się do `offsetTop` tytułu (padding), więc bez zapętlenia
+      t.style.setProperty("--pas-odstep", `${odstepPodGrania(tytulY, gora, 0, 0)}px`);
+    };
+    ustaw();
+    window.addEventListener("resize", ustaw);
+    void document.fonts?.ready.then(ustaw);
+    const naUklad = new ResizeObserver(ustaw);
+    naUklad.observe(document.body);
+    if (naglowek.current) naUklad.observe(naglowek.current);
     return () => {
       window.removeEventListener("resize", ustaw);
       naUklad.disconnect();
