@@ -1122,3 +1122,17 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   „wczoraj” (końcówka -aj w kontroli języka E9) → każdą przeżytą mutację rozstrzygamy
   zdaniem (test albo usunięcie martwego kodu), a wyrażenie dopasowujące słowo zawsze
   kończymy granicą słowa.
+- 12.12.2026, mutacje reguły interwału (czwarta runda recenzji): generator mutacji usuwał
+  tylko alternatywy na najwyższym poziomie wyrażenia, więc lista walut (cała w grupie
+  `(?:…)(?!\w)`) i jednostki kodów z liczbą (w grupie `(…)`) nie były mutowane w trzech
+  rundach, a raport podawał „302 z 302” → narzędzie mutacji sprawdzamy na tym, czego nie
+  mutuje (lista pominiętych elementów), a mutacje obejmują każdą alternatywę w każdej
+  grupie.
+- 12.12.2026: `pyright` uruchomiony na kopii repo (worktree) rozwiązywał `goatcash` przez
+  pakiet zainstalowany w `.venv`, czyli kod z `main`, nie z kopii → na kopii zawsze
+  `extraPaths` na jej `src` (i sprawdzenie „Search paths” w `--verbose`).
+- 12.12.2026: `isdigit()` przepuszcza znaki, które nie są cyframi dziesiętnymi („➄”, cyfry
+  etiopskie), a `int()` ich nie przyjmuje: reguła interwału rzucała `ValueError` na
+  zdaniu z API; fuzz losował tylko słowa z listy, więc tego nie widział → przed `int()`
+  `isdecimal()`, a każda funkcja na tekście użytkownika ma test właściwości „dowolny
+  tekst bez wyjątku” (`st.text()`).
