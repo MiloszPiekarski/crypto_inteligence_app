@@ -1096,3 +1096,29 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   → lokalnie uruchamiamy cel z `Makefile` (`web-kino-e2e-test`, `web-ai-e2e-test`) albo
   po Playwright zawsze oba tryby kontroli języka (`--kino`, `--ai`); sam Playwright nie
   jest testem tekstu.
+- 12.12.2026, limity konta (K22, #311): pierwsza wersja liczyła `wylogujSesje`
+  i `wylogujInne` na wspólnym liczniku użytkownika z `zmienNazwe`, więc napastnik ze
+  skradzioną sesją mógł bez końca trzymać licznik wyczerpany i zablokować właścicielowi
+  wylogowanie tej sesji (recenzja, K22-R1, blokujące) → akcja, która odbiera dostęp
+  napastnikowi, nigdy nie dzieli limitu z akcją, którą napastnik może wywołać; limity
+  liczymy per sesja, a recenzent dostaje pytanie „kto może wyczerpać ten licznik?”.
+- 12.12.2026: lokalny `pw-lokalny.config.ts` (Playwright bez serwera z CI) leżał w drzewie
+  `apps/web`, a `git add -A apps/web` wciągnąłby go do commita → pliki tylko do
+  lokalnego uruchomienia trzymamy poza repo (scratchpad) albo dodajemy pliki po nazwie.
+- 12.12.2026, mutacje reguły interwału: `pkill -f "rev46/r2/runmut.py"` nie pasował do
+  procesu uruchomionego ze ścieżką względną, więc trzy przebiegi mutacji szły naraz na tym
+  samym drzewie i podmieniały sobie moduł (wyniki niewiarygodne, trzeba było liczyć od
+  nowa) → proces szukamy `pgrep -f` po krótszym wzorcu, sprawdzamy `/proc/<pid>/cwd`,
+  zatrzymujemy po PID, a przed nowym przebiegiem sprawdzamy, że żaden inny nie działa.
+- 12.12.2026: tekst dopisany na koniec pliku `.md` (raport recenzji) bez ponownego
+  `pre-commit` dał czerwone „lint” w CI (biome formatuje też Markdown) → po każdej zmianie
+  dokumentu `pre-commit run --files …` dwa razy (drugi raz musi być czysty) przed commitem.
+- 12.12.2026, mutacje po rundzie 2 recenzji interwału: 34 z 295 mutacji przeżyły; zdanie
+  dobrane do każdej z nich pokazało trzy rodzaje przyczyn: brak testu (spójniki, minuty,
+  kwoty, waluty, separatory części), martwe alternatywy (`minute\w*` obok `minut\w*`,
+  „przed”/„after”/„before”, które są słowami treści) i prawdziwy błąd: waluta dopasowana
+  od początku słowa bez jego końca, więc „15m zlecenia” i „15m europejska sesja” były
+  kwotą (przepuszczenie). Przy okazji sonda walidatora pokazała fałszywe odrzucenie
+  „wczoraj” (końcówka -aj w kontroli języka E9) → każdą przeżytą mutację rozstrzygamy
+  zdaniem (test albo usunięcie martwego kodu), a wyrażenie dopasowujące słowo zawsze
+  kończymy granicą słowa.

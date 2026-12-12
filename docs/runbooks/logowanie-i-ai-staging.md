@@ -43,9 +43,10 @@ Zasady:
   ich wyczerpaniu API odrzuca wywołania, a panel przechodzi na szablony i komunikaty. Sam
   miesięczny limit workspace nie wystarcza, bo odnawia się co miesiąc.
 - **`llm-eval`:** każdy przebieg z limitem w kodzie 1,5 USD (`--cap-usd 1.5` w `llm-eval.yml`,
-  ADR-0009 (40)), osobny klucz unieważniany po uruchomieniu (krok 6). Stan 12.12.2026 (audyt końcowy rozszerzenia): z limitu 10 USD
-  zostaje ok. 1 USD, mniej niż limit jednego przebiegu i niż zapas 2 USD, więc kolejny
-  przebieg tylko po decyzji właściciela (dokupienie kredytów albo zmiana limitu).
+  ADR-0009 (40)), osobny klucz unieważniany po uruchomieniu (krok 6). Stan 12.12.2026
+  (audyt końcowy rozszerzenia): z limitu 10 USD zostaje ok. 1 USD, mniej niż limit jednego
+  przebiegu i niż zapas 2 USD, więc kolejny przebieg tylko po decyzji właściciela
+  (dokupienie kredytów albo zmiana limitu).
 - **Wyłączenie w każdej chwili:** unieważnienie klucza w konsoli (od razu) albo usunięcie
   sekcji `llm` z SOPS i wdrożenie (sekcja „Wyłączenie”).
 
