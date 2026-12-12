@@ -1158,7 +1158,9 @@ właściciel doda klucz.
          „osiem”, „ośmiu”, „dziesięć”, „dziesięciu”, „dwanaście”, „dwunastu”,
          „piętnaście”, „piętnastu”, „dwadzieścia”, „dwudziestu”, „trzydzieści”,
          „trzydziestu” (także bez polskich znaków): „interwał czterech godzin”, „co pięć
-         minut”, „every ten minutes”. Inne liczebniki („siedem”, „forty”) i znaki, które
+         minut”, „every ten minutes”. „ten” jest liczbą tylko przed angielską jednostką
+         („ten minute candles”), bo polskie „ten godzinny wykres” to zaimek (świece 1 h).
+         Inne liczebniki („siedem”, „forty”, złożone „czterdzieści pięć”) i znaki, które
          wyglądają na cyfry, ale nie są cyframi dziesiętnymi („➄”, cyfry etiopskie), liczą
          się jak brak liczby;
        - samo „D” albo „W” (wielka litera) jako cała część („(W)”). W zdaniu, które ma
@@ -1175,9 +1177,12 @@ właściciel doda klucz.
        - po słowie testu albo kwoty („test 6M”, „kapitał 2M”, „budżet 2M”, „za 1M”);
        - po „$” albo przed walutą jako całym słowem z listy: „USD”, „USDT”, „USDC”,
          „$”, „zł”, „PLN”, „EUR”, „euro”, „dolar”, „dolara”, „dolary”, „dolarów”,
-         „dollar”, „dollars”, „złoty”, „złotych”, „złotówka”, „złotówki”, „złotówek” (także
-         bez polskich znaków): „$2M”, „1M USDT”, „2M zł”. „15m zlecenia”, „15m europejska
-         sesja”, „15m złota godzina”, „15m dolarowa para” to minuty;
+         „dolarami”, „dolarach”, „dolarom”, „dollar”, „dollars”, „złoty”, „złotego”,
+         „złotym”, „złotymi”, „złotych”, „złotówka”, „złotówki”, „złotówek”, „złotówkach”,
+         „złotówkami” (także bez polskich znaków): „$2M”, „1M USDT”, „2M zł”, „15m
+         dolarami”. „15m zlecenia”, „15m europejska sesja”, „15m złota godzina”, „15m
+         dolarowa para” to minuty, a waluta przed „krzyż…” to złoty krzyż (golden cross),
+         nie kwota („na 4h złotym krzyżu EMA 50 i 200” to świece 4 h);
        - dni i tygodnie przed „test”/„backtest” („30d backtest”, „2w test”).
     3. Przymiotnik interwału liczy się, gdy w oknie trzech słów treści po obu stronach stoi
        słowo świecy (wtedy zawsze, także gdy słowo testu stoi bliżej) albo słowo średniej
@@ -1263,7 +1268,9 @@ właściciel doda klucz.
       w zdaniu w świecach 1 h („W timeframe 1h EMA 9 i 21”), „W ramach dziennego budżetu
       EMA 9 i 21” (słowo średniej w oknie za rzeczownikiem), kod miesięcy po „na” za
       długościami („EMA 9/21 na 6M”, może znaczyć „na 6 miesięcy”) i liczebnik słowem
-      w regułach czasu przy świecach 1 h („trzy godziny cooldownu”, jak „cooldown 12h”).
+      w regułach czasu przy świecach 1 h („trzy godziny cooldownu”, jak „cooldown 12h”);
+    - z piątej rundy recenzji: „w dzień” przed słowem świecy („Kupuj BTC w dzień świecy
+      z przecięciem EMA 9 i 21”).
 
     W regułach czasu podgląd i tak pominąłby warunek, więc brak podglądu jest bezpieczny,
     ale powód „interwał” w uwadze dla modelu jest nieprawdziwy.
@@ -1291,22 +1298,32 @@ właściciel doda klucz.
     - słowo średniej przed nawiasem z długością („filtr EMA (6 miesięcy)”);
     - z czwartej rundy recenzji: druga długość „1h” po „/” (wyliczenie długości po słowie
       średniej: „EMA 9/21 4h/1h BTC”), „4-hourlies”, „świece po 1 dniu”;
+    - z piątej rundy recenzji: liczebniki złożone („co czterdzieści pięć minut”, „every
+      forty five minutes”), świece 1 min słowem bez liczby („co minutę”, „every minute”)
+      i „dollar” przed rzeczownikiem („15m dollar pairs”: „dollar” jest na liście walut,
+      więc to kwota; na `main` 0f98e64 to zdanie też miało podgląd);
+    - z szóstej rundy recenzji: „ten” przed samym przymiotnikiem („…, ten minutowy”)
+      i przymiotnik „złoty” w przypadku zależnym po kodzie poza „złotym krzyżem” („4h
+      złotym środku”); na `main` oba zdania też miały podgląd;
     - z (44): długości w tygodniach albo miesiącach bez roli EMA („SMA 50 tygodni i 200
       tygodni”, „sma 20 i 50 tygodni”, „Szybka średnia 4, wolna 12 tygodni”, „EMA 4 i EMA
       o długości 12 miesięcy”).
       Te zdania nadal zależą od promptu (zasada 4).
 
-    Dowody (stan po czwartej rundzie recenzji):
+    Dowody (stan po szóstej rundzie recenzji i poprawkach po niej):
     - `tests/llm/test_llm_generator_units.py`:
       - 189 zdań z interwałem (z oczekiwanym fragmentem) i 140 bez niego (świece 1 h,
         okres testu, kwota, wynik, długości w godzinach, czas wejścia, przyimek „W”),
-        w tym przykłady z czterech rund recenzji (wybór);
-      - 22 znane fałszywe alarmy i 47 znanych przepuszczeń (opisane wyżej);
-      - 544 zdania ról: każde słowo każdej listy reguły w zdaniu, w którym o wyniku decyduje
+        w tym przykłady z sześciu rund recenzji (wybór);
+      - 23 znane fałszywe alarmy i 54 znane przepuszczenia (opisane wyżej);
+      - 570 zdań ról: każde słowo każdej listy reguły w zdaniu, w którym o wyniku decyduje
         właśnie ono (listy przepisane w teście niezależnie od kodu);
       - testy właściwości: zdania w świecach 1 h i bez interwału (z okresem i bez) nie dają
-        interwału; dowolny tekst do 400 znaków nie daje wyjątku (także znaki, które
-        wyglądają na cyfry, a nie są cyframi dziesiętnymi);
+        interwału; dowolny tekst do 400 znaków nie daje wyjątku; każdy znak liczbowy
+        Unicode (kategorie Nd, Nl, No) przed jednostką nie daje wyjątku (ten test pada,
+        gdy w `_tf_unit` wróci `isdigit()`; test na dowolnym tekście sam tego nie łapał);
+      - polskie „ten” przed polskim słowem nie jest liczbą, angielskie przed każdą
+        jednostką z listy jest; „złoty krzyż” w pięciu formach po kodzie to nie kwota;
       - każdy szkic EMA ze zdania z interwałem jest naruszeniem, a odmowa nie;
       - przepływ: dwa szkice EMA dają `unavailable` (druga prośba niesie naruszenie
         z interwałem), odmowa `strategia_spoza_e11` daje `declined`;
@@ -1318,7 +1335,8 @@ właściciel doda klucz.
       platformy. Generator: zdanie przypadku o tym numerze i cały wpis równy wpisowi
       policzonemu niezależnie nową bramą; tekst odmowy według kategorii.
     - Mutacje (usunięcie jednej alternatywy wyrażenia, także wewnątrz każdej grupy, albo
-      elementu zbioru, krotki, słownika reguły): 383 z 383 zabitych. Do trzeciej rundy
+      elementu zbioru, krotki, słownika reguły): 405 z 405 zabitych (po rundzie 6;
+      warunek „krzyż” sprawdzony osobnym mutantem: 5 testów pada). Do trzeciej rundy
       narzędzie mutowało tylko alternatywy na najwyższym poziomie wyrażenia, więc lista
       walut i jednostki kodów z liczbą nie były mutowane (302 z 302). Pole `published`:
       21 z 21 zabitych (rundy 3 i 4 recenzji). Opis:
@@ -1341,12 +1359,14 @@ właściciel doda klucz.
         tygodniowych albo miesięcznych);
       - zbiory trzeciej rundy recenzji: 357 zdań (162 traci podgląd);
       - zbiory czwartej rundy recenzji (nowe zdania i przykłady z tego opisu): 424 zdania
-        (227 traci podgląd).
+        (227 traci podgląd);
+      - zbiory piątej i szóstej rundy recenzji: 285 zdań (122 traci podgląd).
     - 142 zdania ewaluacji (141 w porównaniu, które pomija wiersz komentarza): 0 zmian,
       więc wynik płatnego przebiegu 48814822908 się nie zmienia (bez nowego przebiegu;
       z limitu 10 USD zostaje mniej niż zapas 2 USD).
-    - Fuzz recenzenta: 40 000 losowych zdań (także losowe znaki Unicode): 0 wyjątków.
-    - Niezależna recenzja (cztery rundy i poprawki autora po każdej):
+    - Fuzz recenzenta: 40 000 losowych zdań (także losowe znaki Unicode) i 54 416 zdań
+      z każdym z 1912 znaków liczbowych Unicode przed jednostką: 0 wyjątków.
+    - Niezależna recenzja (sześć rund i poprawki autora po każdej):
       `docs/recenzje/generator-interwal-swiec.md`.
 
 ## Rozważane alternatywy

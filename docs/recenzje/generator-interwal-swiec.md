@@ -5,7 +5,7 @@ audyt końcowy rozszerzenia 12.12.2026, macierz LLM poz. L1.8 i L1.13). Recenzen
 agent bez kontekstu autora. Runda 1 na pierwszej wersji reguły (okno dwóch słów), runda 2
 na regule przepisanej po rundzie 1, runda 3 na kodzie po poprawkach rundy 2, runda 4 na
 poprawkach po rundzie 3 (w tym testy walidatora i kontrola języka E9), runda 5 na
-poprawkach po rundzie 4. Ścieżki `/tmp/…` w raporcie to katalog roboczy
+poprawkach po rundzie 4, runda 6 na poprawkach po rundzie 5. Ścieżki `/tmp/…` w raporcie to katalog roboczy
 sesji (skrypty sond i mutacji); nie ma ich w repo.
 
 ## Runda 1 (raport recenzenta, bez zmian)
@@ -913,3 +913,343 @@ Pomiar autora na kodzie po poprawkach rundy 4:
 
 - `ruff` czysty; `pyright` strict z `extraPaths` na kod gałęzi (bez tego pyright bierze
   `goatcash` z `.venv`, czyli z `main`, uwaga recenzenta): 0 błędów.
+
+## Runda 5 (raport recenzenta, bez zmian)
+
+Zakres: commit `6fb1bc2` względem `6782a90` (`git diff 6782a90 6fb1bc2`: `generator.py`,
+`test_llm_generator_units.py`, ADR-0009 (46), recenzja; 436+/82−) w `wtA`, gałąź
+`claude/audyt-rozszerzenia-interwal`. `wtA` i repozytorium bez zmian (`git status` pusty
+w obu). Kopie `git archive` w `/tmp/claude-0/s/694527545598/scratchpad/rev46/r5/`:
+`new` = `6fb1bc2`, `r4c` = `6782a90`, `main` = `origin/main` `0f98e64`, `gmut` = kopia do
+ręcznych mutacji (plik przywrócony, `diff -q` z `new` pusty). Bez płatnych wywołań; GitHub
+tylko do odczytu (REST). `main` `0f98e64` ma ten sam `generator.py`, `validator.py`
+i `test_llm_generator_v4.py` co `bf8694c` i `cba9b07` (`git diff --stat` pusty).
+
+Narzędzia (`r5/tools/`): `cmp4.py`, `cmp4b.py` (porównanie z `main`, kolumna `r4` = kod
+`6782a90`; `cmp4b` łapie wyjątki kodu rundy 4), `cidiff.py` (różnice `candle_interval`
+`6782a90` → `6fb1bc2`), `exp.py` (wynik z oczekiwaniem), `fuzz3.py`, `fuzz4.py` (z rundy 4),
+nowy `fuzz5.py` (wszystkie 1912 znaków z `isdigit`/`isnumeric`/`isdecimal` w 18 szablonach
+
+- 20 000 liczb z cyfr różnych pism), `genmut2.py` autora + `runmut.py` (2 procesy),
+  `g5src.py` (45 ręcznych mutacji nowego kodu), `g5r4.py` (5 przeżywających mutacji
+  z rundy 4). Zbiory (`r5/sets/`): `c5.txt` (164 zdania z oczekiwaniem), `b5_adr.txt`
+  (162 przykłady z nowych części ADR), `b5_extra.txt` (18 sond), `b5_one.txt` (9 sond);
+  191 różnych nowych zdań poza przykładami ADR, 183 nieobecne w zbiorach rund 1–4. Wyniki:
+  `r5/*.out`, `r5/cmp/`.
+
+### Werdykt
+
+**Do scalenia** (po zielonym `ci-ok`; na `6fb1bc2` „3 testy” i „bramka G1” jeszcze
+w toku, reszta `success`). Blokujących ustaleń nie ma:
+
+- ustalenia rundy 4 (1–8) są zamknięte albo jawnie opisane, z dowodem uruchomienia;
+- `fuzz4.py` 0 wyjątków (było 52), `fuzz5.py` 0 wyjątków na 54 416 zdaniach z cyframi Unicode;
+- ADR (46) zgadza się z kodem: 162 z 162 przykładów, listy liczebników i walut 1:1 z kodem;
+- na 4019 zdaniach starych zbiorów, 164 z `c5`, 162 z ADR i 27 sondach:
+  **0 `NEW-preview`**;
+- 383 z 383 mutacji `genmut2.py` zabitych;
+- `tests/llm` 2838 passed, `ruff` czysty, `pyright` strict 0 błędów.
+
+Zalecane (bezpieczny kierunek albo stan z `main`, ale bez opisu w ADR): ust. 1–3. Są tanie;
+najlepiej przed scaleniem, inaczej jawnie odłożone.
+
+### Tabela ustaleń
+
+| Nr  | Waga     | Opis                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Dowód                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Proponowana poprawka                                                                                                                                                                                                                                                                            |
+| --- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | zalecane | **Nowy fałszywy alarm: polskie „ten” („this”) jako liczebnik 10.** „ten” jest w `_TF_WORD_NUMBERS`, a przed „godzinny” daje „adj” (n = 10 ≥ 2). Zdanie, które wprost mówi o świecach 1 h, dostaje odmowę z powodem „interwał inny niż 1 h: ten godzinny”. W `6782a90` takich zdań nie było; nie ma ich w ADR ani w `KNOWN_FALSE_ALARMS`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `exp.py`/`cidiff.py` na `b5_extra.txt`: `EMA 9 i 21 na BTC, ten godzinny wykres`, `Użyj EMA 9/21 na BTC, ten godzinny wykres wystarczy`, `…, ten godzinny interwał`, `Ten godzinny wykres BTC z EMA 9 i 21` → r4 `None`, nowy `'ten godzinny'`/`'Ten godzinny'`. Do tego `EMA 9 and 21 on BTC, ten hourly candles` → `'ten hourly'` (tak samo jak „10 hourly”, zgodnie z ADR „2 hourly”).                                                              | „ten” liczyć tylko przed angielską jednostką (`hours?`, `minutes?`, `sessions?`), nie przed `godzinn\w*` ani polskimi rzeczownikami; „…, ten godzinny wykres” dopisać do `HOURLY`. Inaczej opisać w ADR i w `KNOWN_FALSE_ALARMS`.                                                               |
+| 2   | zalecane | **Zamknięta lista walut: nowe fałszywe alarmy i jedno nowe przepuszczenie bez opisu.** Lista form nie ma narzędnika i miejscownika („dolarami”, „dolarach”, „złotówkach”, „złotego”…). Zdania z kwotą dają teraz interwał (w r4 `dolar\w*` je łapało). W drugą stronę „dollar” jest nowe na liście, więc „15m dollar pairs” traci interwał (w r4 `'15m'`). Na `main` to zdanie miało podgląd (`same-pass`), więc nie jest to `NEW-preview`, ale to przepuszczenie bez opisu.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `cidiff.py` na `c5`: `EMA 9/21 na BTC, 15m dolarami`, `…, 15m dolarach`, `…, 15m złotówkach`, `…, 15m złotego` → r4 `None`, nowy `'15m'`. `EMA 9 i 21 na BTC, 15m dollar pairs` → r4 `'15m'`, nowy `None` (`cmp`: `same-pass`). ADR wymienia formy dokładnie jak kod (`b5_adr`: 26 form, 0 niezgodności), więc kod zgadza się z ADR. Skutków nie ma ani w „Znanych fałszywych alarmach”, ani w „Znanych przepuszczeniach”.                             | Dopisać formy przypadków: `dolar(?:a                                                                                                                                                                                                                                                            | y   | ów  | ow  | em  | ach | ami | om)?`, `złot(?:y | ego | ych | ymi | ówek | ówki | ówka | ówkach | ówkami)`i ASCII; zdanie ról „15m dolarach” →`None`. „15m dollar pairs” dopisać do `KNOWN_LEAKS` (niejednoznaczne: 15 mln USD albo świece 15 min). |
+| 3   | zalecane | **Przepuszczenia liczebników bez opisu: złożone liczebniki i 1 minuta.** „co czterdzieści pięć minut”, „every forty five minutes” przeciekają, mimo że „pięć” i „five” są na liście. Nieznany liczebnik przed nimi jest słowem treści, więc zasłania „co”/„every” i warunek „jedyne słowo”. ADR mówi tylko, że „siedem” i „forty” liczą się jak brak liczby, a czytelnik zakłada, że „…pięć minut” zadziała. Świece 1 min słowem też przeciekają: „co minutę”, „co jedną minutę”, „every minute”, „every one minute” („one” jest w `_TF_FILLER`); z cyfrą „co 1 minutę” działa. Wszystkie mają podgląd na `main` (stan sprzed zmiany, nie `NEW-preview`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `exp.py` (`c5`, `b5_one`): `EMA 9 i 21 na BTC, co czterdzieści pięć minut`, `EMA 9 and 21 on BTC, every forty five minutes`, `…every forty-five minutes`, `…, co minutę`, `…, co jedną minutę`, `…every minute`, `…every one minute` → `None`; `…, co 45 minut`, `…, co 1 minutę`, `…interwał czterdziestu pięciu minut` → interwał. Brak w `KNOWN_LEAKS` i w „Znanych przepuszczeniach” (`grep` „minutę”, „forty”, „czterdzie”: tylko zdanie reguły). | Dopisać klasy do ADR i `KNOWN_LEAKS`. Tania poprawka: w `_tf_unit` przy minutach szukać „co/every/na” przed ciągiem słów liczebnika (pomijając nieznane słowa kończące się na „-dzieści”, „-ty”); „co minutę”, „every minute” do listy „co dzień” (`prev == "co"`/„every” + rzeczownik minuty). |
+| 4   | drobne   | **Test właściwości nie łapie błędu z rundy 4.** Po przywróceniu `isdigit()` na wejściu `_tf_unit` (`int()` znowu dostaje „፬”) `test_candle_interval_never_raises` przechodzi 3 razy z 3. Błąd łapią tylko 4 zdania `test_digits_that_are_not_decimal_are_not_numbers`. ADR („dowolny tekst do 400 znaków nie daje wyjątku (także znaki, które wyglądają na cyfry…)”) przypisuje ten nawias testowi właściwości.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `gmut`, mutacja `if i == 0 or not (words[i - 1].low.isdigit() or`: `-k never_raises` → `1 passed` ×3; pełny plik → `1 failed` (zdania z „፬”).                                                                                                                                                                                                                                                                                                          | W ADR: „(znaki, które wyglądają na cyfry: osobny test 4 zdań)”. Albo strategia `st.text` z alfabetem: cyfry `isdigit` spoza `isdecimal`, spacje i słowa jednostek.                                                                                                                              |
+| 5   | drobne   | **Warunki bez testu i drobne niespójności.** (a) 18 z 19 pojedynczych zamian `isdecimal` → `isdigit` przeżywa. Różnią się tylko dla znaków spoza cyfr dziesiętnych i nie wołają `int()`, więc są praktycznie równoważne. Zabite: wejście `_tf_unit` (w. 1289). Przeżywa też `int(prev) if prev.isdigit()` (w. 1292), które jest równoważne. (b) `alone` pomija każdy liczebnik w części, nie tylko ten przed jednostką; mutacja „tylko poprzednie słowo” przeżywa (różnica tylko przy dwóch liczebnikach). (c) `k > 1` → `k > 0` w gałęzi „on the” przeżywa: różnica tylko, gdy ostatnie słowo części to „on”, czyli równoważne. (d) Lookahead `szescdziesiecio` (ASCII) bez testu: mutacja przeżywa, stan sprzed tej rundy. (e) Liczebnik słowem jest słowem treści w oknie trzech słów, a cyfra nie: `…na świecach 1h przez dwanaście godzin` → `None`, ale `…przez 12 godzin` → `'12 godzin'`. (f) Nowe albo pozostałe rzadkie przypadki „w/the”: `Kupuj BTC w dzień świecy z przecięciem EMA 9/21` → `'dzień'` (nowe, r4 `None`; „w” wyklucza już tylko przed średnią, zgodnie z ADR); `Trade BTC on the Day EMA 9/21` → `None` (jak w r4, zgodnie z ADR „on the”); `Kupuj BTC w ten dzień przecięcia EMA 9 i 21` → `'dzień'` (jak w r4). | `g5src.out` (45 mutacji: 22 zabite, 23 przeżywa: 18 pojedynczych zamian `isdecimal` → `isdigit` z 19, dwie te same zamiany nazwane osobno (`_tf_content`, w. 1292), „alone”, `k > 0`, `szescdziesiecio`); `b5_extra.txt`, `c5.txt`.                                                                                                                                                                                                                    | (d) zdanie ról „szescdziesieciominutowe świece” → `None`; (f) „on the Day EMA 9/21” do `KNOWN_LEAKS`; reszta bez zmian albo jedno zdanie w ADR.                                                                                                                                                 |
+| 6   | drobne   | **Stan CI i L1.** `6fb1bc2`: wszystkie zadania `success` (także „8 bramka G4p”, CodeQL, `gate-guard`), „3 testy” i „8 bramka G1” w toku; Graphify `neutral`. PR #312 `mergeable_state: blocked` (czeka na wymagane `ci-ok`), gałąź zawiera `main` `0f98e64`. L1.8 i L1.13 nadal nie są na `main` (`git grep` pusty; odłożone jawnie w w. 7 tabeli autora).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | REST `commits/6fb1bc2…/check-runs`, `pulls/312`; `git merge-base --is-ancestor 0f98e64 6fb1bc2`.                                                                                                                                                                                                                                                                                                                                                       | Scalać po zielonym `ci-ok`; PR dokumentacji audytu zaraz po scaleniu (w. 7).                                                                                                                                                                                                                    |
+
+### Odpowiedzi na zadania A–F
+
+**A. Ustalenia rundy 4.**
+
+| Nr r. 4                                 | Stan                                | Dowód                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| --------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 (`ValueError`, cyfry Unicode)         | zamknięte                           | `fuzz4.py`: 0 wyjątków (było 52), najgorszy czas 4,16 ms; `fuzz3.py`: 0 wyjątków, 8,08 ms; `fuzz5.py`: 1912 znaków liczbowych × 18 szablonów + 20 000 liczb z cyfr różnych pism (54 416 zdań), 0 wyjątków. `EMA 9 i 21 na BTC, ➃ godziny`: r4 `EXC ValueError` → `None`. Cyfry dziesiętne innych pism działają jak cyfry: `٤ godziny` → interwał, `٤h` → interwał, `EMA ٢٤ i ٧٢ godzin` → `None`. Nowe testy: `test_digits_that_are_not_decimal_are_not_numbers`, `test_candle_interval_never_raises` (ten drugi sam nie łapie regresji, ust. 4). |
+| 2a (liczebniki)                         | zamknięte; nowe skutki ust. 1, 3    | ADR wymienia dokładne słowa; lista w ADR = `_TF_WORD_NUMBERS` (porównanie programem: 0 różnic poza wariantami bez polskich znaków). Wszystkie 47 słów w dwóch szablonach (`b5_adr`) dają interwał. `…, piętnaście minut` → `'piętnaście minut'`, `…, co pięć minut`, `…every ten minutes`, `…interwał czterech godzin` → interwał. `co siedem minut`, `every forty minutes` → `None`, zgodnie z ADR.                                                                                                                                              |
+| 2b (pkt 3: świeca wygrywa)              | zamknięte                           | `…, dzienny test na wykresie`, `…, dzienny okres wykresu`, `…, test dzienny na świecach` → `'dzienny'`; `…, dzienny test średniej` → `None` (test bliżej niż średnia)                                                                                                                                                                                                                                                                                                                                                                             |
+| 2c (waluta)                             | zamknięte w ADR; nowe skutki ust. 2 | 26 form z ADR + ASCII → `None` („15m {forma}”); `15m złota godzina`, `15m dolarowa para`, `15m zlecenia`, `15m europejska sesja` → `'15m'`                                                                                                                                                                                                                                                                                                                                                                                                        |
+| 3 („w/we/the” przed rzeczownikiem dnia) | zamknięte                           | `cidiff`: `Use the day candles…`, `…, the day chart`, `…on the week chart`, `Use the Day EMA…`, `…, w dzień świece`, `…, the week candles` → interwał (r4 `None`); `Buy BTC on the day EMA 9 crosses 21`, `…the week the EMA 9/21 cross happens`, `Sell BTC the day the EMA 9/21 cross happens`, `Kupuj BTC we dzień przecięcia…` → `None`. Mutacja z rundy 4 („przyimek tylko przed średnią”) jest teraz kodem; 8 mutacji nowych gałęzi `_tf_time_of` zabitych                                                                                   |
+| 4 (fałszywe alarmy)                     | opisane                             | 4 zdania w `KNOWN_FALSE_ALARMS` (22) i w ADR; test listy przechodzi (zdania nadal są alarmami)                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 5 (przepuszczenia)                      | zamknięte, opisane                  | `…on monthlies` → `'monthlies'` (także `Monthlies EMA…`, `…on the monthlies`); `EMA 9/21 4h/1h BTC`, `…the 4-hourlies`, `…świece po 1 dniu` w `KNOWN_LEAKS` (47) i w ADR                                                                                                                                                                                                                                                                                                                                                                          |
+| 6 (warunki bez testu)                   | zamknięte                           | `g5r4.out`: „D tylko przed angielskim”, „„/” bez wymogu liczby”, „okno 2” zabite; „`_tf_within` bez „we””, „`if k is None`” przeżywają i są opisane w w. 6 tabeli autora jako równoważne (sprawdziłem: różnica tylko przy „we ramach” albo przy „ramach” jako pierwszym słowie części i „w” jako ostatnim)                                                                                                                                                                                                                                        |
+| 7 (L1.8, L1.13)                         | odłożone jawnie                     | ust. 6                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 8 (CI)                                  | w toku                              | ust. 6                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+
+**B. Nowe części ADR (46) a kod.** `b5_adr.txt`: 162 przykłady z nowych zdań ADR i każdego
+słowa obu list. Wynik: **162 zgodne, 0 niezgodnych**.
+
+- Liczebniki: każde słowo listy w „co/interwał {w} godzin” i „…, {w} minut”; „siedem”,
+  „forty”, „➄”, „፭” → `None`.
+- Waluta: 26 form (z ASCII) → `None`; cztery przykłady „to minuty” → `'15m'`.
+- „w/we/on the”:
+  - pkt 1, „między nimi tylko liczba 1 i słowa pomocnicze”: `…świece na 1 dzień` → `'dzień'`;
+  - „the” między rzeczownikiem a średnią: `Buy BTC the week the EMA 9/21 cross happens` → `None`;
+  - `…on the day EMA 9 crosses 21` → `None`;
+  - `Use the Day EMA…`, `the day chart`, `the week candles`, `w dzień świece` → interwał.
+- Pkt 3 („słowo świecy wygrywa”): ust. A, w. 2b.
+- Nowe znane fałszywe alarmy (4) i przepuszczenia (3) dają opisany wynik.
+- Przykłady ADR z rundy 4 (`r4/sets/b4_adr.txt`, 190) dalej zgodne. Jak w rundzie 4,
+  różni się tylko zapis fragmentu `EMA 200 W na BTC` → `'200 W'`.
+
+Rozjazdy opisu, bez niezgodności z kodem:
+
+- skutki zamkniętej listy walut (ust. 2);
+- złożone liczebniki (ust. 3);
+- polskie „ten” (ust. 1);
+- nawias o cyfrach przypisany testowi właściwości (ust. 4).
+
+**C. Nowe zdania.** `c5.txt` (164 zdania): liczebniki z interwałem 39, liczebniki 1 h 5,
+liczebniki w zwykłym tekście obok minut/godzin/sesji przy świecach 1 h 37, waluty 30,
+„the/on the/w” 30, „monthlies” 5, cyfry Unicode 18. Do tego `b5_extra` 18 i `b5_one` 9
+(„ten” po polsku, 1 minuta, złożone liczebniki).
+
+- `cmp4b.py` wobec `origin/main` `0f98e64`: `c5` 77 `LOST-preview` / 32 `same-block` /
+  55 `same-pass` / **0 `NEW-preview`**; `b5_adr` 114 / 4 / 44 / **0**; `b5_extra`+`b5_one`
+  13 / 3 / 11 / **0**.
+- `exp.py` na `c5`: 28 niezgodnych z moim oczekiwaniem. Przepuszczenia: 4 złożone
+  liczebniki / „siedem” (ust. 3), „15m dollar pairs” (ust. 2), „on the Day EMA” (ust. 5f),
+  „➃ godziny”, „፬h” (opisane w ADR), „świece ١ dzień” (arabska jedynka ≠ `"1"` w
+  `_tf_noun_hit`; skrajnie rzadkie). Fałszywe alarmy, bezpieczny kierunek:
+  - liczebnik słowem w regułach czasu przy 1 h: `…sprawdzaj co pięć minut`, `…pięć godzin
+    cooldownu`, `…pięć minut przed zamknięciem świecy`, `…dwadzieścia minut po przecięciu
+    wyjdź`, `…alert pięć minut przed przecięciem`, `…dwie transakcje na pięć godzin`,
+    `…, pięć minut`, `…, pięć sesji`. Każdy ma odpowiednik z cyfrą z tym samym wynikiem
+    (`5 minut przed zamknięciem świecy` → `'5 minut'` także w r4), więc to opisana klasa
+    „jak cooldown 12h”;
+  - 4 formy walut (ust. 2).
+- Zmiany względem `6782a90` (`cidiff.py`):
+  - stare zbiory (3588 różnych zdań, w tym `c4`, `b4_adr`, `b4b`): **17 zmian**,
+    dokładnie te z tabeli autora (w. 2a, 2c, 3, 5), 0 wyjątków;
+  - `c5`: 69 zmian. 67 z `None` na interwał: liczebniki 28, w tym 10 fałszywych alarmów
+    z klasy wyżej; waluty 10, w tym 4 fałszywe alarmy (ust. 2); „the/w” 15; „monthlies” 4.
+    Dwie na `None`: `15m dollar pairs` (ust. 2) i `➃ godziny` (r4: `ValueError`);
+  - `b5_extra`: 7 zmian (ust. 1, ust. 5f, „ten minutowy” `'minutowy'` → `'ten minutowy'`).
+
+**D. Mutacje.**
+
+- `genmut2.py` (wygenerowane na kopii `new`; ta sama lista 383 nazw co
+  `m11/muts.json` autora) + `runmut.py`, 2 procesy, `test_llm_generator_units.py`:
+  **383 zabite, 0 przeżywa, 0 błędów** (`r5/mut383.out`). Liczba autora prawdziwa.
+- Ręczne (`g5src.out`, 45 mutacji: 22 zabite, 23 przeżywa):
+  - zabite: 8 z 9 mutacji `_tf_time_of`; „alone bez pomijania liczebników”; wejście
+    `_tf_unit` z `isdigit`; lookahead `sześćdziesięcio`, `(?!jedno)`, `(?!ik)`; waluta bez
+    `(?!\w)` i z `\b`; wartości słownika (`two`=1, `dwie`=1, `pięć`=60, `ten`=60);
+    usunięcie „monthlies”;
+  - przeżywają (ust. 5): 18 z 19 pojedynczych zamian `isdecimal` → `isdigit` (różnica tylko
+    dla znaków spoza cyfr dziesiętnych, bez `int()`; dwie z nich powtórzone pod nazwą
+    `_tf_content` i w. 1292), `alone` „tylko poprzednie słowo”, `k > 0` (równoważna),
+    `szescdziesiecio`.
+- `g5r4.out`: 3 z 5 przeżywających w rundzie 4 zabite, 2 równoważne (A, w. 6).
+
+**E. Regresje.**
+
+- `tests/llm` (`-m "not db"`, `PYTHONPATH=src`, `.venv/bin/python`, kopia `new`):
+  `2838 passed, 5 deselected` (240 s). W rundzie 4 było 2690; przybyły nowe zdania
+  i testy.
+- `test_llm_generator_units.py`: `1506 passed`.
+- `ruff check services/platform` (z `pyproject.toml` repo): `All checks passed!`;
+  `ruff format --check`: `291 files already formatted`.
+- `pyright` strict (`pyrightconfig.json` z `extraPaths` na kopię i `venv` = `.venv`;
+  kolejność ścieżek sprawdzona w `--verbose`: kopia przed `services/platform/src` repo)
+  na `goatcash/llm`, `goatcash/fusion`, `tests/llm`, `tests/fusion`:
+  `0 errors, 0 warnings`. Bez `venv` pyright nie widzi `hypothesis` (438 błędów
+  środowiska).
+- Zmiana nie dotyka `validator.py` ani pola `published`; wyniki rundy 4 (21 z 21, 7 z 7,
+  równoważne 454/473/497/498) zostają.
+
+**F. Uczciwość dokumentacji.**
+
+- Listy (import modułu testu): `INTERVALS` 189, `HOURLY` 140, `KNOWN_FALSE_ALARMS` 22,
+  `KNOWN_LEAKS` 47, zdania ról 544. **Prawdziwe.** `RW_PL_NUMBERS` 36, `RW_EN_NUMBERS` 11,
+  `RW_CURRENCY` 26: prawdziwe.
+- Mutacje 383/383: prawdziwe (D).
+- Sondy 424 → 227 (`cmp4.py`): `c4` 108/24/81, `b4_adr` 106/22/62, `b4b` 13/2/6, razem
+  227 `LOST` / 48 / 149. **Prawdziwe.**
+- Poprzednie zbiory bez zmian liczb, sprawdzone ponownie:
+  - `n_a3` 343/106/11, `n_b3` 5, `n_all3` 71, `leak1` 78, `leak2` 71, `adr44` 17, `lk3` 3,
+    `fa1` 14;
+  - runda 3: 95 + 38 + 8 + 2 + 4 + 15 = 162;
+  - ewaluacja 132 `same-block` + 10 `same-pass`, 0 zmian. Autor liczy 131 + 10 na 141
+    zdaniach bez wiersza komentarza, zgodnie z ADR.
+- Fuzz: „40 000 zdań, 0 wyjątków (było 52)” prawdziwe.
+- „17 zmian na 3604 zdaniach”: u mnie 17 zmian na 3588 różnych zdaniach. Liczba zmian ta
+  sama; różnica w liczbie zdań to inny dobór zbiorów i powtórzenia.
+- ADR „bf8694c … taki sam jak 0f98e64”: prawdziwe (`git diff` pusty).
+- Opisane szerzej, niż sprawdza test: nawias w ADR o cyfrach w teście właściwości (ust. 4).
+- Bez opisu: skutki ust. 1–3.
+
+## Poprawki autora po rundzie 5
+
+| Ustalenie                                    | Decyzja              | Zmiana i dowód                                                                                                                                                                                |
+| -------------------------------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| zal. 1: polskie „ten” jako 10                | naprawione           | `_TF_EN_UNIT`: „ten” jest liczbą tylko przed angielską jednostką; `test_polish_ten_is_a_pronoun` (5 zdań, w tym „ten godzinny wykres” → brak interwału i „ten minute candles” → „ten minute”) |
+| zal. 2: narzędnik i miejscownik walut        | naprawione           | `_TF_CURRENCY`: „dolarami”, „dolarach”, „dolarom”, „złotego”, „złotym”, „złotymi”, „złotówkach”, „złotówkami” i formy ASCII; `RW_CURRENCY` 26 → 39 form (zdania ról 544 → 570)                |
+| zal. 2: „15m dollar pairs”                   | znane przepuszczenie | `KNOWN_LEAKS`, ADR (46); na `main` to zdanie też ma podgląd                                                                                                                                   |
+| zal. 3: liczebniki złożone, „co minutę”      | znane przepuszczenia | `KNOWN_LEAKS` (4 zdania), ADR (46)                                                                                                                                                            |
+| zal. 4: test właściwości nie łapał `isdigit` | naprawione           | `test_any_unicode_number_before_a_unit_never_raises` (kategorie Nd, Nl, No przed jednostką); sprawdzone: z `isdigit()` w `_tf_unit` test pada                                                 |
+| drobne 5: „w dzień świecy”                   | znany fałszywy alarm | `KNOWN_FALSE_ALARMS`, ADR (46); „przez 12 godzin” i „przez dwanaście godzin” dają teraz oba brak interwału                                                                                    |
+| drobne 6: CI                                 | —                    | CI na nowym commicie przed scaleniem                                                                                                                                                          |
+
+## Runda 6 (raport recenzenta, bez zmian)
+
+Recenzent niezależny, 12.12.2026. Stan: niezatwierdzone zmiany w `wtA` (gałąź na 6fb1bc2),
+skopiowane do `rev46/r6/new` (po skopiowaniu `diff -r` z `wtA`: brak różnic w `src`
+i w pliku testu). Skrypty i wyniki: `rev46/r6/` (`ci3.py`, `cmp6.py`, `muts6.py`,
+`p1.txt`–`p4.txt`, `p_ci.out`, `cmp_p.out`, `mut6.out`, `full_llm.out`).
+
+### Werdykt
+
+**Do scalenia po poprawkach** (jedna zalecana poprawka, bez ustaleń blokujących).
+Kryterium „0 NEW-preview względem `main`” spełnione. Poprawki 1, 4 i 5 są poprawne.
+Poprawka 2 ma nowe przepuszczenie dla polskiego terminu „złoty krzyż” (golden cross):
+odmiany przymiotnika „złoty” są teraz brane za walutę. Część winy jest moja: w rundzie 5
+sam zaleciłem dopisanie „złotego”, nie sprawdzając tej kolizji.
+
+### Ustalenia blokujące
+
+Brak.
+
+### Zalecane
+
+**Z1. „Złoty krzyż” w przypadkach zależnych to teraz „kwota”, więc kod interwału przed nim
+ginie (nowe przepuszczenie względem 6fb1bc2).** Nowe formy `złotego|złotym|złotymi`
+(i ASCII `zlotego|zlotym|zlotymi`) są też odmianą przymiotnika „złoty”. „Złoty krzyż” to
+w polskim tradingu standardowa nazwa przecięcia EMA 50/200, czyli dokładnie tej strategii,
+którą obsługuje generator. Kod interwału tuż przed nim (`_tf_code` → `_TF_CURRENCY.match`)
+daje teraz `None`.
+
+| Zdanie                                        | 6fb1bc2 | delta  | `cmp6` (main → nowy)    |
+| --------------------------------------------- | ------- | ------ | ----------------------- |
+| `Kupuj BTC na 4h złotym krzyżu EMA 50 i 200`  | `'4h'`  | `None` | same-pass               |
+| `Kupuj BTC przy 4h złotym krzyżu EMA 50/200`  | `'4h'`  | `None` | same-pass               |
+| `Kupuj BTC na 1D złotym krzyżu EMA 50/200`    | `'1D'`  | `None` | same-pass               |
+| `EMA 50/200 na BTC, sygnał 4h złotego krzyża` | `'4h'`  | `None` | same-pass               |
+| `EMA 50/200 na BTC, 1d złotego krzyża`        | `'1d'`  | `None` | same-pass               |
+| `EMA 50/200 BTC 12h złotymi krzyżami`         | `'12h'` | `None` | same-block (inny powód) |
+| `EMA 50 i 200 na 1d złotym krzyżem kupuj BTC` | `'1d'`  | `None` | same-block (inny powód) |
+
+To nie jest NEW-preview, bo `main` (0f98e64, bez reguły) też dawał podgląd. Wbrew opisowi
+zmiany („tylko kwoty”) to jednak nowe przepuszczenie, którego nie ma w `KNOWN_LEAKS`.
+Mianownik „4h złoty krzyż” przepuszczało już 6fb1bc2 (`złot(?:y|…)` było na liście), więc
+problem jest starszy, a delta go rozszerza. Przy okazji, mniej realne: `EMA 9/21 BTC 4h złotym
+środku` i `EMA 9/21 BTC 15m złotymi zasadami` (`'4h'`/`'15m'` → `None`).
+
+Propozycja (sprawdzona na kopii `r6/fix`): dopisać na końcu wzorca `(?!\s+krzy[żz])`,
+czyli `…owkach|owkami))(?!\w)(?!\s+krzy[żz])`. Efekt: `1544 passed`, a wszystkie zdania
+z tabeli i `EMA 9/21 BTC 4h złoty krzyż` dają interwał (`'4h'`, `'1D'`, `'12h'`). Kwoty
+`2M złotych`, `15m złotymi zasadami` → `None` bez zmian. Do tego zdania ról
+`Kupuj BTC na 4h złotym krzyżu EMA 50 i 200` → `"4h"` i `…, 4h złoty krzyż` → `"4h"`.
+Jeśli autor tego nie poprawi: wpisać oba zdania do `KNOWN_LEAKS` i do ADR (ograniczenia).
+
+### Drobne
+
+**D1. Mutacje `_TF_EN_UNIT` po jednej formie: 8 z 10 przeżywa.** Zabite są tylko „bez
+`hours?`” i „bez `minutes?`” (oraz pusty wzorzec). Przeżywa usunięcie `h`, `hr`, `hrs`,
+`hourly`, `m`, `min`, `mins`, `sessions?`. Wtedy np. `EMA 9/21 on BTC, ten hourly candles`
+(`'ten hourly'`), `…, ten min candles` (`'ten min'`), `…, ten hrs` (`'ten hrs'`) i
+`…, ten sessions` (`'ten sessions'`) dałyby `None`. Propozycja: sparametryzować
+`test_polish_ten_is_a_pronoun` po formach angielskich (`ten {u} candles` → `ten {u}`).
+Forma `mins` jest martwa: `EMA 9/21 on BTC, ten mins` i `…, 15 mins` dają `None`
+(tak samo w 6fb1bc2), bo `_TF_UNIT_MINUTES` nie ma `mins`. To stan sprzed delty; albo dopisać
+`mins` do `_TF_UNIT_MINUTES`, albo usunąć z `_TF_EN_UNIT`.
+
+**D2. Mutacja `fullmatch` → `match` w strażniku „ten” przeżywa.** Różni się tylko dla
+polskiego „ten minut…” (`match` łapie „m”). Bez testu: `EMA 9 i 21 na BTC, ten minutowy
+wykres` → delta `'minutowy'` (tak samo jak bez „ten”), w 6fb1bc2 było `'ten minutowy'`.
+Propozycja: dopisać to zdanie do `test_polish_ten_is_a_pronoun` z oczekiwanym `"minutowy"`.
+
+**D3. Polskie „ten” przed przymiotnikiem bez rzeczownika.** `EMA 9 i 21 na BTC, minutowy`
+→ `'minutowy'`, ale `EMA 9 i 21 na BTC, ten minutowy` → `None` (6fb1bc2: `'ten minutowy'`).
+Strażnik zwraca `None` z `_tf_unit`, a gałąź „adj” w tym położeniu nie wystarcza. Zdanie
+rzadkie; to przepuszczenie, ale `main` też dawał podgląd (same-pass). Wystarczy wpis do
+`KNOWN_LEAKS` albo nic.
+
+**D4. Pozostałe skutki strażnika, zgodne z zamiarem albo bez znaczenia:**
+
+- `EMA 9 i 21 na BTC, ten godzinny wykres`, `Ten godzinny…`, `EMA 9/21 NA BTC, TEN GODZINNY
+  WYKRES` → `None` (dobrze, świece 1 h);
+- angielskie „ten” przed polską jednostką: `EMA 9/21 on BTC, ten godzin`,
+  `…, co ten minut` → `None` (było `'ten godzin'`/`'ten minut'`). Mieszanka języków, bez
+  znaczenia praktycznego;
+- polskie „ten” przed skrótem angielskim: `EMA 9 i 21 na BTC, ten h` / `ten m` / `ten min`
+  → `'ten h'` itd. (fałszywy alarm teoretyczny, tak samo w 6fb1bc2; nienaturalne zdania);
+- `ten 4h wykres`, `ten 15 minutowy wykres`, `ten 4-godzinny wykres` → interwał jak
+  wcześniej. `TEN MINUTE CANDLES`, `ten-minute`, `the ten minute chart` → interwał. `top ten
+  hours of volume` → `None`.
+
+**D5. Liczba testów.** Opis mówi o 1543 testach, a u mnie plik daje `1544 passed` (8 s).
+Najpewniej to skutek przeniesienia zdań „ten” do osobnego `test_polish_ten_is_a_pronoun`
+(5 zdań) po policzeniu. Przy domknięciu zaktualizować liczbę.
+
+### Sprawdzenie poprawek autora
+
+- **Zal. 1 („ten”):** poprawne. Zabija ją usunięcie strażnika
+  (`test_polish_ten_is_a_pronoun[…ten godzinny wykres-None]`) i pusty `_TF_EN_UNIT`. Uwagi
+  w D1–D3.
+- **Zal. 2 (waluty):** formy dopisane zgodnie z zaleceniem. Każde z 13 pojedynczych
+  usunięć nowej formy (`ami`, `ach`, `om`, `ego`, `ym`, `ymi`, `ówkach`, `ówkami` i 5 form
+  ASCII) jest zabite przez zdania ról `2M <forma> na wykresie…`. Cofnięcie całej delty
+  walut też jest zabite. Nowa kolizja w Z1. `dolarami/dolarach/dolarom` nie kolidują
+  (`15m dolarowa para`, `15m dolarowych parach` → `'15m'`, jak wcześniej).
+- **Zal. 3 (`KNOWN_LEAKS`):** 4 zdania liczebników złożonych i „co minutę” oraz
+  `15m dollar pairs` dają `None` w 6fb1bc2 i w delcie. Zapis jest zgodny ze stanem.
+- **Zal. 4 (test właściwości):** sam `-k any_unicode_number` na mutancie `isdigit` na wejściu
+  `_tf_unit` pada za każdym razem (3 z 3 nasion hypothesis + przebieg domyślny). Mutacja
+  `int(prev) if prev.isdigit()` przeżywa, ale jest równoważna, bo wejście przepuszcza tylko
+  `isdecimal`.
+- **Zal. 5:** `Kupuj BTC w dzień świecy z przecięciem EMA 9 i 21` → `'dzień'` (wpis
+  w `KNOWN_FALSE_ALARMS` zgodny). Warianty `we dzień świecy`, `w dzień świecy dziennej`,
+  `w dzień świecy 4h` → `'dzień'`, ta sama klasa.
+
+### Porównanie z `main` (0f98e64)
+
+Kopia `rev46/main` ma `generator.py` identyczny z `origin/main` (`diff` pusty). `cmp6.py`
+to `r2/cmp2.py` ze ścieżkami przestawionymi na `r6`. Wynik na 102 zdaniach
+z `p1.txt`–`p4.txt` (`cmp_p.out`, `cmp_p4.out`): **0 NEW-preview**, 35 LOST-preview,
+33 same-block, 34 same-pass.
+Propozycja z Z1 tylko dokłada interwał, więc nie może dać NEW-preview.
+
+### Mutacje ręczne (`muts6.py`, `mut6.out`, kopie w `r6/mut/<n>`)
+
+29 mutacji: 19 zabitych, 10 przeżywa. Przeżywają: `fullmatch→match` (D2), 8 form
+`_TF_EN_UNIT` (D1) i `int() isdigit` (równoważna).
+
+### Regresje i styl
+
+- `tests/llm/test_llm_generator_units.py` na kopii: `1544 passed`;
+- `ruff check` i `ruff format --check` (konfiguracja repo, `--no-cache`) na obu plikach:
+  bez uwag;
+- pełne `tests/llm -m "not db"` (`PYTHONPATH=src`, `.venv/bin/python`, kopia `r6/new`):
+  `2876 passed, 5 deselected` (238 s, `r6/full_llm.out`);
+- `git status` w `wtA` po recenzji: tylko 4 pliki autora (recenzent niczego tam nie zapisał;
+  `ruff` z `--no-cache`).
+
+## Poprawki autora po rundzie 6
+
+| Ustalenie                                                | Decyzja              | Zmiana i dowód                                                                                                                                                                                                       |
+| -------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Z1: „złoty krzyż” w przypadkach zależnych brany za kwotę | naprawione           | `_TF_CURRENCY` z `(?!\s+krzy[żz])`; `test_golden_cross_after_a_code_is_not_money` (5 form, także bez polskich znaków); „15m złotymi zasadami” i „2M złotych” nadal kwota                                             |
+| D1: formy `_TF_EN_UNIT` bez testu; `mins` martwe         | naprawione           | `test_polish_ten_is_a_pronoun` z każdą formą (h, hr, hrs, m, min, hour, hours, hourly, sessions); `mins` usunięte (bez skutku, bo `_TF_UNIT_MINUTES` go nie zna); przed poprawką 8 mutantów `_TF_EN_UNIT` przeżywało |
+| D2: `fullmatch` → `match`                                | naprawione           | test „ten minutowy wykres” → „minutowy”                                                                                                                                                                              |
+| D3: „ten minutowy” bez rzeczownika                       | znane przepuszczenie | `KNOWN_LEAKS`, ADR (46); na `main` też podgląd                                                                                                                                                                       |
+| (autor) „4h złotym środku”                               | znane przepuszczenie | `KNOWN_LEAKS`, ADR (46); na `main` też podgląd                                                                                                                                                                       |
+| D5: liczba testów                                        | —                    | po poprawkach plik testów: 1561                                                                                                                                                                                      |
+
+### Mutacje i sondy (runda 6)
+
+- Mutacje reguły (`genmut2.py`, także alternatywy wewnątrz grup): 405 z 405 zabitych. Przed
+  poprawkami rundy 6 (po rundzie 5) 398 z 406: przeżywało 8 form `_TF_EN_UNIT` (D1).
+  Usunięcie warunku `(?!\s+krzy[żz])` (osobny mutant): 5 testów pada.
+- Sondy względem `main` 0f98e64: `NEW-preview` 0 na wszystkich zbiorach (rundy 1–6); zbiory
+  rund 5 i 6: 285 zdań, 122 traci podgląd. Różnice względem `6fb1bc2` na 4465 zdaniach:
+  tylko zmiany zamierzone (rundy 5 i 6) i „4h złotym środku” (znane przepuszczenie).
+- Fuzz: `fuzz4.py` 0 wyjątków, `fuzz5.py` (1912 znaków liczbowych Unicode, 54 416 zdań)
+  0 wyjątków.
+- `tests/llm`, `tests/fusion`, testy API narracji, czatu i generatora: 3188 passed; plik
+  testów reguły 1561 passed; `ruff` czysty; `pyright` strict 0 błędów.

@@ -1134,6 +1134,9 @@ _TF_ADJ_HOURS = re.compile(r"godzinn\w*|hourly")  # „4 godzinne”, „2 hourl
 _TF_HOURS_BEFORE = frozenset(("na", "co", "on", "every", "per", "the", "a"))
 _TF_JOINERS = frozenset(("i", "oraz", "and", "lub", "or", "albo"))
 _TF_UNIT_MINUTES = re.compile(r"m|min|minut\w*")  # „minut\w*” obejmuje „minutes”
+# „ten” to liczba tylko przed angielską jednostką („ten minute candles”); polskie „ten godzinny
+# wykres” to zaimek
+_TF_EN_UNIT = re.compile(r"h|hr|hrs|hours?|hourly|m|min|minutes?|sessions?")
 _TF_DAY_NOUN = re.compile(
     r"dzień|dzien|dnia|doba|dobę|dobe|doby|dobie|tydzień|tydzien|tygodnia|miesiąc|miesiac|miesiąca"
     r"|miesiaca|day|week|month|sesja|sesji|wks?|tyg|tydz"
@@ -1164,8 +1167,10 @@ _TF_NUM_CODE = re.compile(r"(\d+)(h|hr|hrs|H|d|D|dni|w|W|wk|min|m|M|mo|y|Y)")
 # całe słowo z listy form: „15m zlecenia”, „15m europejska sesja”, „15m złota godzina”,
 # „15m dolarowa para” to nie kwota
 _TF_CURRENCY = re.compile(
-    r"(?:usd[tc]?|\$|zł|zl|pln|eur|euro|dolar(?:a|y|ów|ow)?|dollars?"
-    r"|złot(?:y|ych|ówek|ówki|ówka)|zlot(?:y|ych|owek|owki|owka))(?!\w)",
+    r"(?:usd[tc]?|\$|zł|zl|pln|eur|euro|dolar(?:a|y|ów|ow|ami|ach|om)?|dollars?"
+    r"|złot(?:y|ych|ego|ym|ymi|ówek|ówki|ówka|ówkach|ówkami)"
+    r"|zlot(?:y|ych|ego|ym|ymi|owek|owki|owka|owkach|owkami))(?!\w)"
+    r"(?!\s+krzy[żz])",  # „4h złotym krzyżu”: złoty krzyż (golden cross), nie kwota
     re.IGNORECASE,
 )
 _TF_MONEY = re.compile(r"kapita\w*|kwot\w*|capital|budż\w*|budz\w*|wkład\w*|wklad\w*|inwest\w*|za")
@@ -1289,6 +1294,8 @@ def _tf_unit(words: Sequence[_TfWord], i: int, part: str) -> str | None:
     if i == 0 or not (words[i - 1].low.isdecimal() or words[i - 1].low in _TF_WORD_NUMBERS):
         return None
     prev, low = words[i - 1].low, words[i].low
+    if prev == "ten" and not _TF_EN_UNIT.fullmatch(low):
+        return None
     n = int(prev) if prev.isdecimal() else _TF_WORD_NUMBERS[prev]
     if n >= _TF_MIN_HOURS and _TF_ADJ_HOURS.fullmatch(low):
         return "adj"  # „4 godzinne”, „4-godzinnych” (także sama w części zdania)

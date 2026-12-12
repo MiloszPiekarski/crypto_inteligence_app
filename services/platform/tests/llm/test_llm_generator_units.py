@@ -1106,6 +1106,8 @@ KNOWN_FALSE_ALARMS = [
     "W ramach dziennego budżetu EMA 9 i 21 na BTC",
     "EMA 9/21 na 6M",
     "EMA 9 i 21 na świecach 1h, trzy godziny cooldownu",
+    # piąta runda recenzji: „w dzień” przed słowem świecy, nie średniej
+    "Kupuj BTC w dzień świecy z przecięciem EMA 9 i 21",
 ]
 
 # Znane przepuszczenia (zdania niejednoznaczne albo rzadkie, ADR-0009 (46), ograniczenia)
@@ -1163,6 +1165,17 @@ KNOWN_LEAKS = [
     "EMA 9/21 4h/1h BTC",
     "EMA 9 and 21 on BTC on the 4-hourlies",
     "EMA 9 i 21 na BTC, świece po 1 dniu",
+    # piąta runda recenzji: liczebniki złożone i świece 1 min słowem (bez liczby), „dollar”
+    # przed rzeczownikiem traktowany jak kwota (na `main` 0f98e64 też podgląd)
+    "EMA 9 i 21 na BTC, co czterdzieści pięć minut",
+    "EMA 9/21 on BTC every forty five minutes",
+    "EMA 9 i 21 na BTC, co minutę",
+    "EMA 9/21 on BTC every minute",
+    "15m dollar pairs EMA 9/21 BTC",
+    # szósta runda recenzji: „ten” przed samym przymiotnikiem (na `main` też podgląd)
+    "EMA 9 i 21 na BTC, ten minutowy",
+    # przymiotnik „złoty” w przypadku zależnym po kodzie (poza „złotym krzyżem”) to kwota
+    "EMA 9/21 BTC 4h złotym środku",
 ]
 
 
@@ -1369,6 +1382,9 @@ RW_CURRENCY = [
     "dolary",
     *("dolarów", "dolarow", "dollar", "dollars", "złoty", "złotych", "złotówek", "złotówki"),
     *("złotówka", "zloty", "zlotych", "zlotowek", "zlotowki", "zlotowka"),
+    # narzędnik i miejscownik (piąta runda recenzji): „15m dolarami” to kwota
+    *("dolarami", "dolarach", "dolarom", "złotego", "złotym", "złotymi", "złotówkach"),
+    *("złotówkami", "zlotego", "zlotym", "zlotymi", "zlotowkach", "zlotowkami"),
 ]
 RW_MONEY = ["kapitał", "kwota", "capital", "budżet", "budzet", "wkład", "wklad", "inwestuję", "za"]
 RW_PL_NUMBERS = [
@@ -1570,6 +1586,49 @@ def test_hourly_sentences_have_no_interval(fast: int, slow: int, period: str, ho
 def test_digits_that_are_not_decimal_are_not_numbers(sentence: str) -> None:
     """Czwarta runda recenzji: takie znaki dochodziły do `int()` i rzucały `ValueError`."""
     assert candle_interval(sentence) is None
+
+
+@pytest.mark.parametrize(
+    "gold",
+    ["złotym krzyżu", "złoty krzyż", "złotego krzyża", "złotymi krzyżami", "zlotym krzyzu"],
+)
+def test_golden_cross_after_a_code_is_not_money(gold: str) -> None:
+    """Szósta runda recenzji: „złoty krzyż” (golden cross) w każdym przypadku to nie kwota,
+    choć „złotym”, „złotego” są na liście walut („15m złotymi” to kwota)."""
+    assert candle_interval(f"Kupuj BTC na 4h {gold} EMA 50 i 200") == "4h"
+
+
+@pytest.mark.parametrize(
+    ("sentence", "expected"),
+    [
+        ("EMA 9 i 21 na BTC, ten godzinny wykres", None),
+        ("Ten godzinny wykres BTC, EMA 9 i 21", None),
+        ("EMA 9 i 21 na BTC, ten wykres godzinowy", None),
+        ("EMA 9/21 on BTC, ten minute candles", "ten minute"),
+        ("EMA 9/21 on BTC every ten minutes", "ten minutes"),
+        # szósta runda recenzji: „ten minut…” po polsku też nie jest liczbą (`fullmatch`)
+        ("EMA 9 i 21 na BTC, ten minutowy wykres", "minutowy"),
+        *((f"EMA 9/21 on BTC, every ten {u}", f"ten {u}") for u in ("h", "hr", "hrs", "m")),
+        *((f"EMA 9/21 on BTC, every ten {u}", f"ten {u}") for u in ("min", "hours", "hour")),
+        ("EMA 9/21 on BTC, ten hourly candles", "ten hourly"),
+        ("EMA 9/21 on BTC, ten sessions", "ten sessions"),
+    ],
+)
+def test_polish_ten_is_a_pronoun(sentence: str, expected: str | None) -> None:
+    """Piąta runda recenzji: polskie „ten” to zaimek, angielskie „ten” przed jednostką to
+    liczba („ten godzinny wykres” prosi o świece 1 h)."""
+    assert candle_interval(sentence) == expected
+
+
+@given(
+    st.characters(categories=("Nd", "Nl", "No")),
+    st.sampled_from(("godziny", "godzin", "minut", "hours", "minutes", "sesji", "godzinne")),
+)
+def test_any_unicode_number_before_a_unit_never_raises(digit: str, unit: str) -> None:
+    """Każdy znak liczbowy Unicode przed jednostką (piąta runda recenzji: test na dowolnym
+    tekście sam nie trafiał w `int()` na znaku spoza `isdecimal()`)."""
+    result = candle_interval(f"EMA 9 i 21 na BTC, co {digit} {unit}")
+    assert result is None or isinstance(result, str)
 
 
 @given(st.text(max_size=400))
