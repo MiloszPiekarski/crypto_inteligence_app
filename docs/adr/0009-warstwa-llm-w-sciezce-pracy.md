@@ -1292,7 +1292,7 @@ właściciel doda klucz.
       platformy. Generator: zdanie przypadku o tym numerze i cały wpis równy wpisowi
       policzonemu niezależnie nową bramą; tekst odmowy według kategorii.
     - Mutacje (usunięcie jednej alternatywy wyrażenia albo elementu zbioru, krotki,
-      słownika reguły): M9_LICZBY. Pole `published`: 17 z 17 zabitych (runda 3 recenzji
+      słownika reguły): 302 z 302 zabitych (przebieg na 304 mutacjach przed usunięciem dwóch martwych alternatyw `minutowk\w*` i `minutowce`, które obejmuje `\w*minutow\w*`). Pole `published`: 17 z 17 zabitych (runda 3 recenzji
       i mutacje numeru przypadku po poprawce). Opis: `docs/recenzje/generator-interwal-swiec.md`.
     - Zbiory robocze asystenta i recenzenta (nie w repo; porównanie z `main` bf8694c:
       dla każdego zdania, czy istnieje szkic EMA bez naruszeń dla każdego okresu i każdej
