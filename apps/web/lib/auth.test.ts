@@ -50,6 +50,18 @@ describe("opcje Better Auth", () => {
     expect(o.account.encryptOAuthTokens).toBe(true);
   });
 
+  it("ciasteczko sesji na produkcji: prefiks __Secure-, Secure, HttpOnly, SameSite=Lax", async () => {
+    // audyt końcowy rozszerzenia 12.12.2026 (macierz kont, poz. 12): test samej opcji nie
+    // pokazywał, jakie ciasteczko Better Auth naprawdę ustawi; e2e działa na http bez Secure
+    const { authCookies } = await betterAuth(opcje(PRODUKCJA)).$context;
+    expect(authCookies.sessionToken.name).toMatch(/^__Secure-/);
+    expect(authCookies.sessionToken.attributes).toMatchObject({
+      secure: true,
+      httpOnly: true,
+      sameSite: "lax",
+    });
+  });
+
   it("zmienna TEST nie wyłącza sprawdzania Origin i CSRF (F3)", async () => {
     vi.stubEnv("TEST", "1");
     vi.stubEnv("NODE_ENV", "test");

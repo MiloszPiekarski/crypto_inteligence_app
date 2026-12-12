@@ -17,6 +17,7 @@ from uuid import UUID, uuid4
 import auth_data as ad
 import pytest
 from fastapi import HTTPException
+from fastapi.routing import APIRoute
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -265,3 +266,25 @@ def test_ratelimit_from_env_when_valkey_from_env(monkeypatch: pytest.MonkeyPatch
     assert create_app().state.ratelimit is not None
     monkeypatch.delenv("GOATCASH_VALKEY_URL")
     assert create_app().state.ratelimit is None
+
+
+def test_every_account_write_has_the_write_limit() -> None:
+    """Audyt końcowy rozszerzenia 12.12.2026 (macierz kont, poz. 22): `DELETE /v1/me` nie miał
+    limitu zapisu konta, choć pozostałe zapisy go mają; każda trasa konta inna niż odczyt
+    (POST, PUT, PATCH, DELETE) ma zależność `WRITE_LIMIT`."""
+    writes = [
+        (r, m)
+        for r in account.router.routes
+        if isinstance(r, APIRoute)
+        for m in r.methods or set()
+        if m in {"POST", "PUT", "PATCH", "DELETE"}
+    ]
+    assert {(r.path, m) for r, m in writes} >= {
+        ("/me", "DELETE"),
+        ("/me/watchlist", "PUT"),
+        ("/me/strategies", "POST"),
+        ("/me/strategies/{strategy_id}", "PUT"),
+        ("/me/strategies/{strategy_id}", "DELETE"),
+    }
+    for r, m in writes:
+        assert account.WRITE_LIMIT[0] in r.dependencies, (r.path, m)
