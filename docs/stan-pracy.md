@@ -128,7 +128,15 @@ prosty język, potem szczegóły (`docs/frontend-kinowy/spojnosc.md`, zasada 12)
     (poprawka innej sesji w `Scena.tsx` zachowana): Vitest 369, Playwright 201, kontrola
     języka 69 widoków. CI i `deploy-staging` na `main` `0f98e64` zielone; zrzuty stagingu
     w `docs/praca/gui/staging-2026-12-12/`.
-- **Koszt LLM:** fala 3 bez wywołań modeli. Stan łączny według sekcji „Generator v4”
+- **Fala 4 (prośby właściciela 12.12.2026, „zrób za jednym zamachem”, etykieta `E12d`, jeden
+  PR z gałęzi `claude/ux4-poprawki`):** ostre tła z linii w perspektywie, jeden pas 2200 × 825
+  na zakładkę, położony tuż pod nagłówkiem, tytuł pod pasem (P16; obrazy razem 861 746 B
+  z budżetu 1 MiB); strona główna w układzie dużych giełd: hasło na środku, trzy fakty, duże
+  panele zakładek, tabela „Odkryj rynki” z zakładkami w adresie (P17); znak kozy en face
+  z cząstek nad szczytem zamiast bryły 3D, bez czerwonych oczu (P18); przy znaku zakładki
+  szkielet ładowania czeka ukryty, więc przy wolnej Trafności modeli nic nie wchodzi na wagę;
+  wykres „Możliwe ceny za 24 h” na telefonie z podpisami w jednej linii (P19). **⏳ PR w toku.**
+- **Koszt LLM:** fale 3 i 4 bez wywołań modeli. Stan łączny według sekcji „Generator v4”
   (najwyżej ok. 8,62 USD z 10 USD).
 - **Niezrobione / do decyzji:** 60 kl./s niemierzalne bez GPU (SwiftShader 16,4 / 12,9 kl./s);
   Safari i Firefox nietestowane; komunikaty oceny v2 widać po najbliższej godzinnej fuzji.

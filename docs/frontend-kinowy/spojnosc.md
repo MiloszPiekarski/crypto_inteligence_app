@@ -30,13 +30,20 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
 2. **Bez nowych metafor na siłę.** Nowe miejsce w świecie (własne tło, własny kształt
    z cząstek) tylko wtedy, gdy niesie dane z API (jak grań = zmiany 24 h, stożek = kwantyle).
    Pozostałe zakładki (Zapytaj rynek, Konto) stoją na przygaszonym tle Panoramy, same panele.
-   Jedna koza na szczycie grani Przeglądu rynku: od fali 3 (11.12.2026) bryła kozy z cząstek
-   (`lib/kino/koza3d.ts`, obwódka światła, złote rogi, żarzące się oczy, łeb do szarży),
-   rysowana przez scenę na płótnie `.kino-koza`; nigdzie indziej kóz ani maskotek (decyzja
+   Jedna koza nad szczytem grani Przeglądu rynku: od fali 4 (12.12.2026) znak kozy en face
+   z cząstek (`lib/kino/kozaZnak.ts`: złote rogi z pierścieniami, brwi ścięte w „V”, oczy-
+   szparki w jasnym złocie, bez czerwieni, spiczasta broda), lekko nad szczytem, rysowany
+   przez scenę na płótnie `.kino-koza`; nigdzie indziej kóz ani maskotek (decyzja
    właściciela 10.12.2026, zastępuje „bez kóz” z 07.12.2026; logo zostaje w intro
    i w nagłówku).
    Strona główna (`/`, miejsce `start`) ma od fali 3 własny kadr (`kino/start.webp`, inny
    niż Przegląd rynku, decyzja P13); dawne odnośniki `/?szukaj=…` i `/kino` prowadzą do `/rynek`.
+   Od fali 4 (12.12.2026) układ dużych giełd: hasło na środku, rząd trzech faktów, duże
+   zaokrąglone panele zakładek (`kino-start__produkt`, obraz to motyw tła zakładki albo ceny
+   z API), tabela „Odkryj rynki” z zakładkami w adresie (`?rynki=…`, jak przełącznik źródła
+   w Trafności modeli), bez nowych barw i animacji. Tła zakładek z pasem (`PASY` w
+   `Scena.tsx`) leżą tuż pod nagłówkiem, tytuł zakładki pod pasem (scena ustawia
+   `--pas-odstep`); nowa zakładka z własnym tłem dostaje wpis w `PASY`.
 3. **Panele i karty.** Jeden temat = jeden panel z nagłówkiem `h2` (scena daje mu krój
    szeryfowy). Karta będąca całą treścią panelu nie ma ramki; karty wewnątrz panelu (lista
    dowodów, odpowiedzi, kafle) dostają ramkę karty wewnętrznej automatycznie. Długi tekst:
