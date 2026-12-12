@@ -24,8 +24,8 @@ z wyszukiwarki aktywów w nagłówku (20 par, wyszukiwanie po symbolu i nazwie).
 Na każdym widoku, w tej samej kolejności:
 
 1. nagłówek (logo, nawigacja, wyszukiwarka aktywów, czas ostatniej świecy);
-2. **baner „To nie jest porada inwestycyjna”** (komponent `baner-porady`, nie da się go
-   zamknąć);
+2. **baner „To nie jest porada inwestycyjna”** (komponent `baner-porady`; od 11.12.2026,
+   decyzja P9 w roadmapie E12d, z krzyżykiem, a ten sam tekst stale w stopce widoku);
 3. zdanie-odpowiedź widoku (persona P1), potem treść;
 4. stopka: źródła danych, link do metod, ponownie informacja o braku porady.
 

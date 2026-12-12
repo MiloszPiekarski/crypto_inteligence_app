@@ -115,7 +115,7 @@ WORD_NUMBERS: tuple[tuple[str, str], ...] = (
     (r"\d\s*\^\s*[-+]?\d|\d\s*\*\*\s*[-+]?\d|[·×*]\s*10\b", "zapis wykładniczy"),
 )
 _WORD_NUMBERS = tuple((re.compile(p, re.IGNORECASE), label) for p, label in WORD_NUMBERS)
-_SUPERSCRIPT = re.compile(r"\d[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+")
+_SUPERSCRIPT = re.compile(r"\d+[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+")  # „10⁶” w całości
 _REF_IN_TEXT = re.compile(r"\bD[0-9]{1,3}\b")
 # Skala: zapis „ułamek → procent” (0,583 → 58,3%) tylko dla wartości ułamkowych 0 < |x| < 1
 # i tylko z procentem w tekście; bez dzielenia przez 100 (recenzja C, C2: „1 dzień” × 100 =

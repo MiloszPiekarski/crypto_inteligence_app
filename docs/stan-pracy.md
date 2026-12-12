@@ -5,7 +5,36 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 
 **Ostatnia aktualizacja:** 2026-12-12
 
-## Generator v4 (G10p, 11.12.2026): scalony, G10p ⚠️, jedna poprawka w toku
+## Audyt końcowy rozszerzenia 09.12.2026 (ponowny, 12.12.2026): zakończony, G10p ⚠️
+
+Drugi przebieg audytu z 09.12.2026 na `main` po #304 (prompt właściciela, zgoda ogólna
+09.12.2026). Raport, macierz, koszt, werdykt, lista dla właściciela i scenariusz pokazu:
+`docs/recenzje/rozszerzenie-audyt-koncowy.md`, sekcja „Audyt ponowny 12.12.2026”.
+
+- **PR-y (squash na `main`):** #310 (`bf8694c`, odstęp tytułu pod granią; naprawił czerwone
+  G12p3 na macOS), #309 (`3257fe3`, budżet narratora i adwokata 0,05 USD/dzień, ADR-0009
+  (45)), #311 (`cba9b07`, konto: usuwanie strategii, pełna lista ciasteczek, limity prób
+  w akcjach konta liczone na sesję; niezależna recenzja), #312 (`350883c`, interwał świec inny niż
+  1 h daje odmowę zamiast podglądu EMA w świecach 1 h, pole `published` w `llm-eval`,
+  testy mutacji walidatora; ADR-0009 (46), recenzja w sześciu rundach) i PR dokumentacji
+  i dowodów (ten wpis).
+- **Dowody odświeżone:** G6p2, G8p2, G12p, G12p2, G12p3 z `ci` 48927976693 na `main` `0f98e64`.
+  G10p ⚠️ bez zmian: `G10p.passed.json` dotyczy `0ce6e41`, a przebieg 48814822908
+  (generator v4) nie spełnił `chat_v2` ≥ 95%; poprawki po nim są sprawdzone bez płatnego
+  przebiegu.
+- **Koszt LLM:** `llm-eval` 7,4257 USD (13 przebiegów, w tym audycie 0 nowych). Staging
+  najwyżej ok. 1,80 USD do końca 12.12 (07–11.12 po 0,30 USD i 12.12 po 0,30 USD), więc
+  górna granica ok. 9,23 USD z 10 USD. Od 13.12 staging najwyżej 0,15 USD/dzień: limit
+  10 USD wypada najpóźniej ok. 18.12.2026, jeśli klucz zostanie na stagingu (decyzja
+  właściciela, lista w raporcie).
+- **`main` `cba9b07` (#311) miał czerwone G12p i wdrożenie:** limit 5 s w
+  `lib/kino/przedmioty.test.ts` z #307 (inna rozmowa); naprawione w #308 (`0f98e64`), które
+  przeszło CI i `deploy-staging`.
+- **Do decyzji właściciela:** płatny przebieg `llm-eval` (G10p) albo zostawienie ⚠️;
+  klucz LLM na stagingu po wyczerpaniu limitu; sekret `ANTHROPIC_API_KEY` w środowisku
+  `staging` i klucz `goatcash-llm-eval` (z listy 10.12.2026, jeśli jeszcze są).
+
+## Generator v4 (G10p, 11.12.2026): scalony, G10p ⚠️, poprawka (44) scalona w #304 (`33cfe47`)
 
 PR #297 (`5d3b425`, ADR-0009 (43)): sprawdzana odmowa (wątpliwość `Doubt`), aktywo spoza listy
 rozstrzygane przez platformę (`asset_text`), kierunek progów, prompt v4, zbiór kontrolny v4
@@ -15,7 +44,7 @@ CI i `deploy-staging` na `main` zielone. Jeden płatny przebieg `llm-eval` 48814
 główny 97,5%, odłożony 19/20, ale wynik BŁĄD: `chat_v2` 90,4% < 95% (rozrzut modelu przy tym
 samym kodzie czatu, który na `0ce6e41` dał 96,2%) i **1 naruszenie w opublikowanym szkicu
 generatora** („Średnie 4 i 12 miesięcy na Bitcoinie” → podgląd EMA 4). Przyczyna w kodzie
-sprzed v4; poprawka ADR-0009 (44) w PR #304 (`claude/E10-generator-jednostka-sredniej`):
+sprzed v4; poprawka ADR-0009 (44) scalona w PR #304 (`33cfe47`):
 długa jednostka za liczbą i wspólna dla wyliczenia średnich; liczba z jednostką jest okresem
 testu po słowie okresu albo gdy daje obsługiwany okres za średnią w świecach (tygodnie nigdy,
 liczba nazwana wprost średnią, także „średnia krocząca 12 miesięcy”, i druga z „Średnie 12
@@ -75,7 +104,8 @@ prosty język, potem szczegóły (`docs/frontend-kinowy/spojnosc.md`, zasada 12)
   ADR-0009 (41), recenzja `docs/recenzje/generator-okres-przez-dni.md`; nowe zgłoszenie
   `tech-debt` #291 (okres spoza listy pomijany po cichu). **Scalony 11.12.2026 (`899e900`)**;
   #282 zamknięte z uzasadnieniem.
-- **G10p po doładowaniu konta (11.12.2026): ✅ ponownie, wszystkie kryteria.** Staging od
+- **G10p po doładowaniu konta (11.12.2026): ✅ ponownie, wszystkie kryteria** (stan przed
+  generatorem v4, #297; aktualny stan G10p w sekcjach na początku pliku). Staging od
   12:03 UTC znowu z tekstami modelu. `llm-eval` 48773395897 (`449088a`, 0,9326 USD): czat na
   zbiorze 60 pytań 90,4% < 95% (5 odpowiedzi odrzuconych przez walidator za zasady, których
   prompt v5 nie nazywał). **PR #296 (`0ce6e41`)**: prompt czatu v6, zbiór kontrolny 20 pytań
@@ -136,8 +166,9 @@ prosty język, potem szczegóły (`docs/frontend-kinowy/spojnosc.md`, zasada 12)
   z cząstek nad szczytem zamiast bryły 3D, bez czerwonych oczu (P18); przy znaku zakładki
   szkielet ładowania czeka ukryty, więc przy wolnej Trafności modeli nic nie wchodzi na wagę;
   wykres „Możliwe ceny za 24 h” na telefonie z podpisami w jednej linii (P19). **⏳ PR w toku.**
-- **Koszt LLM:** fale 3 i 4 bez wywołań modeli. Stan łączny według sekcji „Generator v4”
-  (najwyżej ok. 8,62 USD z 10 USD).
+- **Koszt LLM:** fale 3 i 4 bez wywołań modeli. Stan łączny: sekcja „Audyt końcowy rozszerzenia
+  09.12.2026 (ponowny, 12.12.2026)” na początku pliku (najwyżej ok. 9,23 USD z 10 USD do
+  końca 12.12.2026).
 - **Niezrobione / do decyzji:** 60 kl./s niemierzalne bez GPU (SwiftShader 16,4 / 12,9 kl./s);
   Safari i Firefox nietestowane; komunikaty oceny v2 widać po najbliższej godzinnej fuzji.
   Tylko właściciel: rejestracja e-mailem (Resend, DNS: krok 7 runbooka
@@ -201,15 +232,19 @@ Macierz, ustalenia (L, K, F, D, G, S), PR-y, koszt, werdykt i scenariusz pokazu:
 - **Bramki pracy:** G4p, G5p, G6p, G7p, G8p, G9p, G11p, G12p (`testy.md`, sekcja 3a);
   rozszerzenie: G8p2, G6p2, G10p, G12p2, G12p3. Pełne bramki G4–G18 bez zmian, na ścieżkę
   produktu.
-- **Odłożone (⏸ produkt):** E10 (poza częścią z G10p), E10a, E11a, E13, E14 (a–c), E15, E16,
-  E17, E18; Resend: poczta konta (rejestracja, nowe hasło, zmiana adresu) przeszła do
-  ścieżki pracy 08.12.2026 (ADR-0004 „Zmiany”, karta E6 „Zmiana 08.12.2026”), konto
-  i domena to krok właściciela (runbook, sekcja 7), na staging wyłączone; alerty e-mail
-  (E13) ⏸ produkt. W etapach ścieżki pracy podsekcje „Dokończenie w ścieżce produktu”.
+- **Odłożone (⏸ produkt):** E10 (poza częścią z G10p), E10a, E11a, E13 (w tym alerty
+  e-mail), E14 (a–c), E15, E16, E17, E18. W etapach ścieżki pracy podsekcje „Dokończenie
+  w ścieżce produktu”.
+- **Resend (w ścieżce pracy od 08.12.2026):** poczta konta (rejestracja, nowe hasło, zmiana
+  adresu; ADR-0004 „Zmiany”, karta E6 „Zmiana 08.12.2026”) gotowa w kodzie, na staging
+  wyłączona do kroku właściciela (konto i domena, runbook, sekcja 7).
 - **Sposób pracy:** `CLAUDE.md`, sekcja „Tryb ścieżki pracy” (sesja w chmurze, 1–3 PR-y
   na etap; od 04.12.2026 asystent sam scala Squash and merge przez API). Start etapu:
   `docs/start-nowej-rozmowy.md`.
-- **Teraz: E12d zakończony 07.12.2026, frontend kinowy „Grań” zastąpił panel** (ADR-0010,
+- **Stan:** rozszerzenie zamknięte (wiersze 10–15 „Kolejności prac” ✅, G10p zaliczona na
+  `0ce6e41`, na obecnym `main` ⚠️); od 10.12.2026 poprawki interfejsu E12d (fale 1–3)
+  i audyt końcowy 12.12.2026 (sekcje na początku pliku). Historia:
+  **E12d zakończony 07.12.2026, frontend kinowy „Grań” zastąpił panel** (ADR-0010,
   wiersz 15 tabeli „Kolejność prac”, sekcja „Frontend kinowy 07.12.2026” niżej; G12p3
   zaliczona, G12p, G12p2 i G6p2 ponownie zielone na nowych trasach). **08.12.2026 G10p
   zaliczona** (dowód mixed: `ci` 47958914925 na `main` `71de282` i `llm-eval` 47959165389
