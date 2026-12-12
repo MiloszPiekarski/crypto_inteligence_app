@@ -63,9 +63,9 @@ trading bot with gradually increasing autonomy.
 > reduced motion and a phone layout; G12p, G12p2 and G6p2 pass again on the new routes.
 > G10p (Narrator, devil's advocate, chat and strategy generator) passed 08.12.2026 with mixed
 > proof: recorded answers in CI and one evaluation on the real model (cost 0.55 USD,
-> `docs/gates/G10p.md`); after the final audit of the extension (10.12.2026,
-> `docs/recenzje/rozszerzenie-audyt-koncowy.md`) the generator's held-out set is below 95%
-> (16/20), a known limitation by the owner's decision (ADR-0009 (37)). Work order: **thesis track complete** (every row ✅, rows 12–13 with the ⚠️ above); the rest of
+> `docs/gates/G10p.md`), again on 11.12.2026 on `0ce6e41`; after generator v4 (`5d3b425`,
+> `llm-eval` 48814822908) ⚠️: chat 90.4% < 95% on the 60-question set and one violation
+> in a generator draft (fix ADR-0009 (44)); the next run waits for the owner's decision. Work order: **thesis track complete** (every row ✅, rows 12–13 with the ⚠️ above); the rest of
 > the roadmap follows in the product track (ADR-0008).
 > Every stage ends with
 > a quality gate that is checked automatically. Current state: `docs/stan-pracy.md`.

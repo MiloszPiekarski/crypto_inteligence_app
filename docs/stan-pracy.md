@@ -5,21 +5,28 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 
 **Ostatnia aktualizacja:** 2026-12-11
 
-## Generator v4 (G10p, 11.12.2026, w toku)
+## Generator v4 (G10p, 11.12.2026): scalony, G10p ⚠️, jedna poprawka w toku
 
-Reguła właściciela 11.12.2026 (`CLAUDE.md`, tryb ścieżki pracy, pkt 11): płatna próba
-dopiero po dopracowaniu kodu. Gałąź `claude/E10-generator-v4`, ADR-0009 (43) (numery (41)
-i (42) zajęły równoległe #292 i #296): wątpliwość (`Doubt`) w bramce, sprawdzana odmowa
-generatora, pole `asset_text` i odmowa `aktywo_spoza_listy` z decyzji platformy, angielskie
-nazwy strategii, kierunek progów oceny, prompt v4 (tylko `asset_text` i tekst ponowienia),
-zbiór kontrolny v4 (23 zdania, z sześcioma przypadkami negatywnymi), diagnostyka drugich prób
-w raporcie `llm-eval`. Niezależny recenzent w trzech rundach (`docs/recenzje/generator-v4.md`:
-W1–W11, N1–N13, R1–R5): wszystkie ustalenia blokujące naprawione; W11 sprzed v4 jako
-MiloszPiekarski/crypto_inteligence_app#293, drobne N8, N10–N12 i R4 jako #295. Mutacje
-autora po trzeciej rundzie: 47, wszystkie nierównoważne zabite (M33 i M52 nowymi testami).
-Dalej: PR, scalenie, potem jeden płatny przebieg `llm-eval` (konto doładowane przez
-właściciela 11.12.2026, przebieg 48773395897 bez błędów dostawcy), po zakończeniu przebiegu
-czatu v6 i z kosztem w limicie 10 USD.
+PR #297 (`5d3b425`, ADR-0009 (43)): sprawdzana odmowa (wątpliwość `Doubt`), aktywo spoza listy
+rozstrzygane przez platformę (`asset_text`), kierunek progów, prompt v4, zbiór kontrolny v4
+(23 zdania); recenzja w czterech rundach (`docs/recenzje/generator-v4.md`), mutacje zabite;
+CI i `deploy-staging` na `main` zielone. Jeden płatny przebieg `llm-eval` 48814822908
+(1,0144 USD): **zbiór kontrolny v4 22/23 = 95,7%** (próg przechodzi), kontrolny v3 20/20,
+główny 97,5%, odłożony 19/20, ale wynik BŁĄD: `chat_v2` 90,4% < 95% (rozrzut modelu przy tym
+samym kodzie czatu, który na `0ce6e41` dał 96,2%) i **1 naruszenie w opublikowanym szkicu
+generatora** („Średnie 4 i 12 miesięcy na Bitcoinie” → podgląd EMA 4). Przyczyna w kodzie
+sprzed v4; poprawka ADR-0009 (44) w PR #304 (`claude/E10-generator-jednostka-sredniej`):
+długa jednostka za liczbą i wspólna dla wyliczenia średnich; liczba z jednostką jest okresem
+testu po słowie okresu albo gdy daje obsługiwany okres za średnią w świecach (tygodnie nigdy,
+liczba nazwana wprost średnią, także „średnia krocząca 12 miesięcy”, i druga z „Średnie 12
+i 6 miesięcy” nigdy; dni po średniej w długiej jednostce nie są okresem);
+niezależna recenzja w kolejnych rundach (7. runda: 4 przepuszczenia względem `main`, 8. runda: 32 z jedną
+przyczyną w okresie „N dni”; 9. runda: 0 przepuszczeń sondą na 646 nowych zdaniach
+i 0 naruszeń niezmienników na 120 000 losowych, poprawki dokumentacji i testy dla przeżyłych mutacji) i mutacje (`docs/recenzje/generator-jednostka-sredniej.md`).
+G10p na `main` ⚠️ (`docs/gates/G10p.md`), bez nowego płatnego przebiegu.
+**Koszt LLM: `llm-eval` łącznie 7,4257 USD (13 przebiegów), ze stagingiem najwyżej ok.
+8,62 USD z 10 USD; zostaje ok. 1,38 USD, mniej niż limit przebiegu (1,5 USD), więc kolejny
+przebieg tylko po decyzji właściciela.** Otwarte zgłoszenia: #293, #295.
 
 ## Generator v3 i zaokrąglenie (G10p, 10–11.12.2026)
 

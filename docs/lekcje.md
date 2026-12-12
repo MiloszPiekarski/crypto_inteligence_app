@@ -1038,6 +1038,15 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   ścieżkę z wątpliwością do podglądu na złym aktywie („Bitcoin Gold” → BTC) → odpowiedź
   zachowana z wątpliwością nigdy nie może dać wyniku, którego zakazuje ta wątpliwość;
   w dokumentacji piszemy liczby mutacji, nie „wszystkie zabite”.
+- 11.12.2026, generator v4 na prawdziwym modelu (`llm-eval` 48814822908): zbiór kontrolny
+  przeszedł (22/23), ale naruszenie wyszło w zbiorze odłożonym, w kodzie sprzed v4
+  („Średnie 4 i 12 miesięcy”: jednostka zapisana raz za wyliczeniem trafiała tylko do
+  ostatniej liczby, a podgląd EMA 4 przechodził kontrolę). Model wcześniej sam odmawiał,
+  więc 20/20 w poprzednich przebiegach ukrywało dziurę w kontroli → przy kontroli liczb
+  sprawdzamy też szkic, który model mógłby dać przy gorszym losowaniu (atrapa odgrywa każdą
+  realistyczną odpowiedź dla zdań zbiorów), a nie tylko odpowiedzi z dotychczasowych
+  przebiegów; łączne kryterium G10p jest kruche (czat 96,2% → 90,4% przy tym samym kodzie),
+  więc przed przebiegiem liczymy budżet na powtórkę.
 - 11.12.2026, druga fala interfejsu (#300): tekst porady dopisany do stopki każdej strony
   przeszedł lokalnie `porada.spec.ts` i testy jednostkowe, ale nie uruchomiłem pełnego
   zestawu e2e z kontrolą języka (`web_text_check.py --kino`), więc w CI padły G12p, G12p2
