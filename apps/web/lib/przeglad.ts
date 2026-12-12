@@ -188,7 +188,7 @@ export function paryKarty(w: Wiersz[], n: number): Wiersz[] {
 }
 
 /**
- * Zakładki tabeli „Odkryj rynki” na stronie głównej (fala 4, 12.12.2026, układ dużych giełd):
+ * Zakładki tabeli „Rynki teraz” na stronie głównej (fala 4, 12.12.2026, układ dużych giełd):
  * popularne (kolejność karty, potem API), rosnące, spadające i najwyższe ryzyko, każda z tych
  * samych reguł co `ruchyRynku` (bez par z nieaktualnymi danymi). Adres `?rynki=<id>`.
  */

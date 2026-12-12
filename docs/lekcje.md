@@ -1172,3 +1172,9 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   efektach przejść sprawdzamy klatka po klatce (`requestAnimationFrame`) to, co widać
   (krycie, `display`), w etapach, w których coś ma być ukryte, i potwierdzamy, że bez
   poprawki test pada.
+- 12.12.2026, czwarta fala: kontrola języka przeszła lokalnie, a bramka G12p3 w CI padła na
+  nowych tekstach strony głównej („Sprawdź…”, „Odkryj rynki”, „Otwórz…”), bo lokalny
+  `web_text_check.py` czytał stary `e2e/.out/teksty/kino-start.txt`: test strony głównej padł
+  wcześniej, zanim zapisał nowy tekst → przed kontrolą języka usuwamy `e2e/.out/teksty`
+  i uruchamiamy testy, które je zapisują, do zielonego; nagłówki, etykiety i opisy piszemy
+  opisowo (tryb rozkazujący tylko w przyciskach i odnośnikach, „otwórz” nigdy).

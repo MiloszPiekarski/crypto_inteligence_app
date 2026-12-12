@@ -46,7 +46,7 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
    niż Przegląd rynku, decyzja P13); dawne odnośniki `/?szukaj=…` i `/kino` prowadzą do `/rynek`.
    Od fali 4 (12.12.2026) układ dużych giełd: hasło na środku, rząd trzech faktów, duże
    zaokrąglone panele zakładek (`kino-start__produkt`, obraz to motyw tła zakładki albo ceny
-   z API), tabela „Odkryj rynki” z zakładkami w adresie (`?rynki=…`, jak przełącznik źródła
+   z API), tabela „Rynki teraz” z zakładkami w adresie (`?rynki=…`, jak przełącznik źródła
    w Trafności modeli), bez nowych barw i animacji. Tła zakładek z pasem (`PASY` w
    `Scena.tsx`) leżą tuż pod nagłówkiem, tytuł zakładki pod pasem (scena ustawia
    `--pas-odstep`); nowa zakładka z własnym tłem dostaje wpis w `PASY`.

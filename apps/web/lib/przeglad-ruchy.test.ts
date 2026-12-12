@@ -82,7 +82,7 @@ describe("pary karty „Rynek teraz”", () => {
   });
 });
 
-describe("tabela „Odkryj rynki” (fala 4)", () => {
+describe("tabela „Rynki teraz” (fala 4)", () => {
   const W = [
     para("ADA", 0.01, "niskie"),
     para("BTC", -0.031, "podwyższone"),

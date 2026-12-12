@@ -31,7 +31,7 @@ import { strefaZadania } from "@/lib/strefa-serwer";
 // Fala 4 (prośba właściciela 12.12.2026: „strona główna ma wyglądać jak strona Kraken”): hasło
 // na środku z dwiema czynnościami, rząd trzech faktów, duże zaokrąglone panele zakładek
 // (etykieta, nagłówek, opis, przycisk, obraz: dla Przeglądu rynku ceny z API, dla pozostałych
-// motyw tła zakładki), tabela „Odkryj rynki” z zakładkami (popularne, rosną, spadają, ryzyko;
+// motyw tła zakładki), tabela „Rynki teraz” z zakładkami (popularne, rosną, spadają, ryzyko;
 // adres `?rynki=…`, jak przełącznik na stronie Trafność modeli), kroki, „Uczciwie” i pytania.
 
 export const metadata: Metadata = {
@@ -64,25 +64,25 @@ const PRODUKTY = [
   {
     href: "/laboratorium",
     etykieta: "Laboratorium strategii",
-    tytul: "Sprawdź strategię na prawdziwej historii cen",
-    opis: "Ustaw prostą strategię i zobacz, ile by zarobiła albo straciła po kosztach giełdy, w porównaniu z samym posiadaniem aktywa.",
-    czynnosc: "Otwórz laboratorium",
+    tytul: "Strategia sprawdzona na prawdziwej historii cen",
+    opis: "Prosta strategia na prawdziwych cenach z przeszłości: ile by zarobiła albo straciła po kosztach giełdy, w porównaniu z samym posiadaniem aktywa.",
+    czynnosc: "Przejdź do laboratorium",
     obraz: "laboratorium",
   },
   {
     href: "/metody",
     etykieta: "Trafność modeli",
-    tytul: "Zobacz, jak często modele miały rację",
+    tytul: "Jak często modele miały rację",
     opis: "Każdą prognozę sprawdzamy potem z tym, co naprawdę stało się z ceną: na historii i na żywo. Pokazujemy też, kiedy wypadają słabo.",
-    czynnosc: "Sprawdź trafność",
+    czynnosc: "Przejdź do trafności modeli",
     obraz: "stacja",
   },
   {
     href: "/zapytaj",
-    etykieta: "Zapytaj rynek",
-    tytul: "Zapytaj zwykłymi słowami",
+    etykieta: "Czat o rynku",
+    tytul: "Pytania zwykłymi słowami",
     opis: "Np. „dlaczego BTC spadł?”. Odpowiedź tylko z naszych danych; zdanie z liczbą, której nie ma w danych, nie trafia do Ciebie.",
-    czynnosc: "Zadaj pytanie",
+    czynnosc: "Przejdź do czatu",
     obraz: "rozmowa",
   },
 ] as const;
@@ -140,7 +140,7 @@ function Para({ w }: { w: Wiersz }) {
   );
 }
 
-/** Wiersz tabeli „Odkryj rynki”: aktywo, cena, zmiana w 24 h, ryzyko z aktualnej oceny. */
+/** Wiersz tabeli „Rynki teraz”: aktywo, cena, zmiana w 24 h, ryzyko z aktualnej oceny. */
 function WierszRynku({ w }: { w: Wiersz }) {
   const z = w.zmiana === null ? null : zmiana(w.zmiana);
   return (
@@ -245,7 +245,7 @@ export default async function StronaGlowna({
             </p>
             <p>
               <Link href="/rynek" className="przycisk przycisk--glowny">
-                Otwórz Przegląd rynku
+                Przejdź do Przeglądu rynku
               </Link>
             </p>
           </div>
@@ -323,7 +323,7 @@ export default async function StronaGlowna({
           data-testid="start-rynki"
         >
           <h2 id="start-rynki" className="kino-h3">
-            Odkryj rynki
+            Rynki teraz
           </h2>
           <nav className="kino-start__zakladki" aria-label="Którą listę pokazać">
             {RYNKI.map((r) => (
@@ -339,7 +339,7 @@ export default async function StronaGlowna({
             ))}
           </nav>
           {!przeglad.ok ? (
-            <StanBledu blad={przeglad.blad} sekcja="Odkryj rynki" />
+            <StanBledu blad={przeglad.blad} sekcja="Rynki teraz" />
           ) : tabela.length > 0 ? (
             <table className="kino-start__tabela">
               <caption className="tylko-czytnik">

@@ -38,7 +38,7 @@ test("kino: intro, strona główna, Przegląd rynku, słupki zmian, tabela, akty
   await expect(page.locator(".kino")).toHaveAttribute("data-kino-etap", "spoczynek", PRZEJSCIE);
   await expect(page.getByTestId("start-BTC")).toContainText("44 119,60 USDT");
   await expect(page.getByTestId("start-pasek")).toContainText("Stan rynku (BTC)");
-  // fala 4 (12.12.2026): tabela „Odkryj rynki” z zakładkami (adres `?rynki=…`); z atrapy
+  // fala 4 (12.12.2026): tabela „Rynki teraz” z zakładkami (adres `?rynki=…`); z atrapy
   // wszystkie pary spadają, więc „Rosną” mówi to wprost; największy spadek BCH
   const rynki = page.getByTestId("start-rynki");
   await expect(rynki.getByRole("link", { name: "Popularne" })).toHaveAttribute(
@@ -61,10 +61,10 @@ test("kino: intro, strona główna, Przegląd rynku, słupki zmian, tabela, akty
   await expect(rynki.locator("tbody tr").first()).toContainText("wysokie");
   // panele zakładek: każdy z jedną główną czynnością prowadzącą do zakładki
   for (const [nazwa, adres] of [
-    ["Otwórz Przegląd rynku", "/rynek"],
-    ["Otwórz laboratorium", "/laboratorium"],
-    ["Sprawdź trafność", "/metody"],
-    ["Zadaj pytanie", "/zapytaj"],
+    ["Przejdź do Przeglądu rynku", "/rynek"],
+    ["Przejdź do laboratorium", "/laboratorium"],
+    ["Przejdź do trafności modeli", "/metody"],
+    ["Przejdź do czatu", "/zapytaj"],
   ] as const) {
     await expect(page.getByRole("link", { name: nazwa })).toHaveAttribute("href", adres);
   }

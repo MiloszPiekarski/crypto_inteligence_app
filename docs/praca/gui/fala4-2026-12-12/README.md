@@ -6,7 +6,7 @@ przed scaleniem PR. Zrzuty ze stagingu po wdrożeniu trafią do osobnego katalog
 | Plik                       | Co widać                                                              |
 | -------------------------- | --------------------------------------------------------------------- |
 | `start-1440.jpg`           | Strona główna, pierwszy ekran: hasło na środku, czynności, trzy fakty |
-| `start-1440-cala.jpg`      | Cała strona główna: panele zakładek, tabela „Odkryj rynki”, pytania   |
+| `start-1440-cala.jpg`      | Cała strona główna: panele zakładek, tabela „Rynki teraz”, pytania    |
 | `start-390.jpg`            | Strona główna na telefonie                                            |
 | `rynek-znak-kozy-1440.jpg` | Przegląd rynku: znak kozy en face nad szczytem grani                  |
 | `metody-1440.jpg`          | Trafność modeli: ostre tło z pasem pod nagłówkiem                     |
