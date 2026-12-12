@@ -64,3 +64,26 @@ Punkty z kadrów (`PLYTY_PANORAMY` w `Kino.tsx`): szczyt 0,497 × 0,135 (poziom)
 warstwy, żeby szczyt był pod nagłówkiem (góra kadru jest czarna, bez szwu).
 
 Łączny koszt Higgsfield do 07.12.2026: 18 kredytów (saldo 160 → 142).
+
+## Tła zakładek bez gór (11.12.2026, trzecia fala; decyzja P13 w `roadmapa.md`)
+
+Właściciel odrzucił pasma gór na pozostałych zakładkach („podłużne pasma gór … odpuść se
+góry, zrób coś innego w tym klimacie”) i chciał, żeby strona główna nie powtarzała kadru
+Przeglądu rynku. Higgsfield nie jest doładowywany („masz sam zrobić”), więc obrazy rysuje
+skrypt w repo: `apps/web/scripts/tla.mjs` (płótno 2D w Chromium przez Playwright, ziarno
+na miejsce, ten sam obraz przy każdym uruchomieniu, poświata z dwóch rozmytych kopii, webp
+jakość 0,55), bez kosztu. Uruchomienie z katalogu `apps/web`:
+`CHROMIUM=<ścieżka do Chromium> node scripts/tla.mjs` (bez zmiennej: przeglądarka Playwright).
+
+| Plik w `apps/web/public/kino/` (poziom i `-pion`) | Zakładka        | Motyw                                   |
+| ------------------------------------------------- | --------------- | --------------------------------------- |
+| `start.webp`                                      | Strona główna   | Wstęga z 64 równoległych nici, skręcona |
+| `laboratorium.webp`                               | Laboratorium    | Nurty: linie prądu w polu szumu         |
+| `stacja.webp`                                     | Trafność modeli | Konstelacja: punkty połączone w zasięgu |
+| `rozmowa.webp`                                    | Zapytaj rynek   | Fala głosu: sinusoidy pod obwiednią     |
+| `konto.webp`                                      | Konto           | Gwiazdy nad miękkim horyzontem          |
+
+Panorama (grań Przeglądu rynku), intro i obserwatorium bez zmian (tabela wyżej). Motyw leży
+w pasie ok. 1/3 wysokości kadru (widok „z oddali”); na stronie głównej dolna krawędź wstęgi
+(`PLYTY_STARTU` w `Scena.tsx`: 0,417 poziom, 0,376 pion) wyznacza odstęp tytułu na telefonie.
+Wszystkie obrazy w `public/kino` razem ok. 0,72 MB (budżet 1 MB, `e2e/kino-zasoby.spec.ts`).
