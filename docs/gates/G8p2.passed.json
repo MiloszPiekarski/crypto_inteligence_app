@@ -1,9 +1,9 @@
 {
   "gate": "G8p2",
   "type": "ci",
-  "run_id": 47746580536,
-  "commit": "b29a6004feab5f5f1873c12278f0cb973e50df89",
+  "run_id": 48927976693,
+  "commit": "0f98e649c4955688962de908d45483dcdee70219",
   "job": "8 bramka G8p2 (ubuntu-latest)",
-  "url": "https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/47746580536",
-  "recorded_at": "2026-12-07T04:59:28Z"
+  "url": "https://github.com/MiloszPiekarski/crypto_inteligence_app/actions/runs/48927976693",
+  "recorded_at": "2026-12-12T05:17:03Z"
 }

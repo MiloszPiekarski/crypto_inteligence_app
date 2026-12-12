@@ -3,7 +3,36 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-11
+**Ostatnia aktualizacja:** 2026-12-12
+
+## Audyt końcowy rozszerzenia 09.12.2026 (ponowny, 12.12.2026): zakończony, G10p ⚠️
+
+Drugi przebieg audytu z 09.12.2026 na `main` po #304 (prompt właściciela, zgoda ogólna
+09.12.2026). Raport, macierz, koszt, werdykt, lista dla właściciela i scenariusz pokazu:
+`docs/recenzje/rozszerzenie-audyt-koncowy.md`, sekcja „Audyt ponowny 12.12.2026”.
+
+- **PR-y (squash na `main`):** #310 (`bf8694c`, odstęp tytułu pod granią; naprawił czerwone
+  G12p3 na macOS), #309 (`3257fe3`, budżet narratora i adwokata 0,05 USD/dzień, ADR-0009
+  (45)), #311 (`cba9b07`, konto: usuwanie strategii, pełna lista ciasteczek, limity prób
+  w akcjach konta liczone na sesję; niezależna recenzja), #312 (interwał świec inny niż
+  1 h daje odmowę zamiast podglądu EMA w świecach 1 h, pole `published` w `llm-eval`,
+  testy mutacji walidatora; ADR-0009 (46), recenzja w pięciu rundach) i PR dokumentacji
+  i dowodów (ten wpis).
+- **Dowody odświeżone:** G6p2, G8p2, G12p, G12p2, G12p3 z `ci` 48927976693 na `main` `0f98e64`.
+  G10p ⚠️ bez zmian: `G10p.passed.json` dotyczy `0ce6e41`, a przebieg 48814822908
+  (generator v4) nie spełnił `chat_v2` ≥ 95%; poprawki po nim są sprawdzone bez płatnego
+  przebiegu.
+- **Koszt LLM:** `llm-eval` 7,4257 USD (13 przebiegów, w tym audycie 0 nowych). Staging
+  najwyżej ok. 1,80 USD do końca 12.12 (07–11.12 po 0,30 USD i 12.12 po 0,30 USD), więc
+  górna granica ok. 9,23 USD z 10 USD. Od 13.12 staging najwyżej 0,15 USD/dzień: limit
+  10 USD wypada najpóźniej ok. 18.12.2026, jeśli klucz zostanie na stagingu (decyzja
+  właściciela, lista w raporcie).
+- **`main` `cba9b07` (#311) miał czerwone G12p i wdrożenie:** limit 5 s w
+  `lib/kino/przedmioty.test.ts` z #307 (inna rozmowa); naprawione w #308 (`0f98e64`), które
+  przeszło CI i `deploy-staging`.
+- **Do decyzji właściciela:** płatny przebieg `llm-eval` (G10p) albo zostawienie ⚠️;
+  klucz LLM na stagingu po wyczerpaniu limitu; sekret `ANTHROPIC_API_KEY` w środowisku
+  `staging` i klucz `goatcash-llm-eval` (z listy 10.12.2026, jeśli jeszcze są).
 
 ## Generator v4 (G10p, 11.12.2026): scalony, G10p ⚠️, poprawka (44) scalona w #304 (`33cfe47`)
 
