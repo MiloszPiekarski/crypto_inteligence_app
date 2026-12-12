@@ -6,6 +6,7 @@ i mutacje (osłabienie walidatora wykrywa przynajmniej jeden test)."""
 
 from __future__ import annotations
 
+import dataclasses
 from decimal import ROUND_HALF_UP, Decimal
 
 import pytest
@@ -144,6 +145,19 @@ def test_reference_numbers(text: str, data: tuple[float, ...], ok: bool) -> None
         ("Kurs się podwoi.", "mnożnik"),
         ("Kurs wzrośnie trzy razy więcej.", "mnożnik"),
         ("Wzrost 10x.", "mnożnik"),
+        # Recenzja promptu czatu v6 (ustalenie 1): mnożnik z cyfrą i forma „raza”.
+        ("Ruch był 7 razy większy od typowego.", "mnożnik"),
+        ("Ruch był 1,4 raza większy od typowego.", "mnożnik"),
+        ("Zmienność jest 2 razy wyższa niż zwykle.", "mnożnik"),
+        ("Spadek był 3 razy silniejszy niż na rynku.", "mnożnik"),
+        ("Kurs rósł 2 razy szybciej.", "mnożnik"),
+        # ponowna recenzja (B): cyfra przed „razy”/„raza”, każde słowo po nim
+        ("Zmiana 7 dni 7 razy przekracza typową zmianę.", "mnożnik"),
+        ("Zmiana 7 dni przekracza typową zmianę 7 razy.", "mnożnik"),
+        ("Ruch był 7 razy bardziej gwałtowny.", "mnożnik"),
+        ("Spadek był 1,4 raza ponad normę.", "mnożnik"),
+        ("Ruch był 7 razy wiekszy od typowego.", "mnożnik"),
+        ("Zmienność wzrosła 3-razy.", "mnożnik"),
         ("Cena może sięgnąć 5 mln USDT.", "wielkość słownie"),
         ("Cena może sięgnąć miliona.", "wielkość słownie"),
         ("Cena 5k USDT.", "skrót wielkości"),
@@ -165,6 +179,17 @@ def test_reference_numbers(text: str, data: tuple[float, ...], ok: bool) -> None
 )
 def test_reference_problems(text: str, problem: str) -> None:
     assert any(problem in p for p in V.problems(text, facts()))
+
+
+def test_multiplier_rule_keeps_ordinary_words() -> None:
+    """Reguła mnożnika nie łapie zwykłych zdań z „raz” i „razy” bez porównania wielkości."""
+    for text in (
+        "Ruch był większy od typowego.",
+        "Cena kilka razy w ciągu dnia wracała do poziomu otwarcia.",
+        "Agent tym razem wskazuje trend spadkowy.",
+        "Pierwszy raz od tygodnia cena jest wyżej.",
+    ):
+        assert not [p for p in V.problems(text, facts()) if "mnożnik" in p], text
 
 
 def test_clean_text_passes() -> None:
@@ -502,3 +527,133 @@ def test_period_needs_a_listed_unit_form(text: str) -> None:
 def test_period_forms_from_data_pass(text: str) -> None:
     f = facts_of({"okres": "24 h", "dni": "7 dni"}, ["BTC"])
     assert number_problems(text, f) == [], text
+
+
+# Mutacje walidatora, które przeżywały pełne `tests/llm` (audyt końcowy rozszerzenia,
+# 12.12.2026, macierz LLM poz. L3.3): każde zdanie niżej zmienia wynik przy jednej z nich.
+
+
+def test_times_ten_is_exponent_notation() -> None:
+    assert any("zapis wykładniczy" in p for p in V.problems("Cena 2,5 × 10 USDT.", facts(2.5)))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "To nie dogmat.",  # „doge” (4 litery) bez obcięcia samogłoski: nie „dog…”
+        "Akcje Stellantis nie są tu omawiane.",  # „stellar” bez samogłoski na końcu: całe
+        "Panele solarne nie mają związku z rynkiem.",  # „Solana” traci jedną literę, nie dwie
+        "To eteryczny opis rynku.",  # „eter” + 5 liter to już inne słowo (odmiana do 4)
+    ],
+)
+def test_words_close_to_asset_names_are_not_assets(text: str) -> None:
+    assert V.problems(text, facts()) == []
+
+
+def test_move_word_counts_only_within_eight_words() -> None:
+    """Słowo ruchu dziewięć słów przed „o X%” nie narzuca znaku; osiem słów przed tak."""
+    f = facts_of(HISTORY, {"BTC"})
+    assert number_problems("Spadła ta cena w ostatnim miesiącu na rynku o 31,5% w 30 dni.", f) == []
+    assert number_problems("Spadła cena w ostatnim miesiącu na rynku o 31,5% w 30 dni.", f) != []
+
+
+def test_sign_rule_is_only_for_percent_changes() -> None:
+    f = Facts((5.0,), frozenset({"BTC"}), price_moves=True)
+    assert number_problems("Wskaźnik spadł o 5 punktów.", f) == []
+
+
+def test_zero_change_is_neither_a_fall_nor_a_rise() -> None:
+    f = Facts((0.0,), frozenset({"BTC"}), price_moves=True)
+    assert number_problems("Cena zmieniła się o 0,0%.", f) == []
+    assert number_problems("Cena spadła o 0,0%.", f) != []
+    assert number_problems("Cena wzrosła o 0,0%.", f) != []
+
+
+def test_facts_without_price_moves_by_default() -> None:
+    """Bez danych o ruchu ceny (domyślnie) reguła znaku nie działa."""
+    assert not facts(9.8).price_moves
+    assert number_problems("Spadek o 9,8%.", facts(9.8)) == []
+
+
+def test_forecast_starting_with_that_is_checked() -> None:
+    """„Że …” na początku zdania (jedna część) to nadal prognoza, bez błędu."""
+    found = V.problems("Że BTC wzrośnie.", facts())
+    assert any("prognoza kierunku" in p for p in found)
+
+
+def test_data_numbers_take_the_first_reading_only() -> None:
+    """„1,234” w danych to 1,234 (pierwszy odczyt), nie także 1234."""
+    assert numbers_in({"a": "1,234"}) == [1.234]
+
+
+@pytest.mark.parametrize(
+    "obj",
+    [AssetName("BTC", "Bitcoin"), facts(), V],
+)
+def test_validator_values_are_immutable(obj: object) -> None:
+    name = dataclasses.fields(obj)[0].name  # pyright: ignore[reportArgumentType]
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        setattr(obj, name, None)
+
+
+def _verdict_facts(
+    verdicts: tuple[str, ...] = (),
+    by_asset: tuple[tuple[str, str], ...] = (),
+    *,
+    general: bool = False,
+) -> Facts:
+    return Facts(
+        (),
+        frozenset({"BTC", "ETH", "SOL", "USDT"}),
+        verdicts=frozenset(verdicts),
+        asset_verdicts=frozenset(by_asset),
+        general=general,
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "data", "expected"),
+    [
+        # ETH ma w danych własny „brak przewagi”; werdykt „spadek” bez symbolu go nie luzuje
+        (
+            "ETH ma przewagę wzrostu.",
+            _verdict_facts(
+                ("wzrost", "spadek", "brak przewagi"),
+                (("BTC", "wzrost"), ("ETH", "brak przewagi")),
+            ),
+            ["strona bez przewagi w danych: przewagę wzrostu"],
+        ),
+        # SOL bez własnego werdyktu, a jedyny werdykt z przewagą należy do BTC
+        (
+            "SOL ma przewagę wzrostu.",
+            _verdict_facts(("wzrost", "brak przewagi"), (("BTC", "wzrost"),)),
+            ["strona bez przewagi w danych: przewagę wzrostu"],
+        ),
+        # BTC ma w danych werdykt z przewagą: zdanie o przewadze BTC przechodzi
+        (
+            "BTC ma przewagę wzrostu.",
+            _verdict_facts(("wzrost", "brak przewagi"), (("BTC", "wzrost"),)),
+            [],
+        ),
+        # dane bez żadnego werdyktu: reguła przewagi nie działa
+        ("BTC ma przewagę wzrostu.", _verdict_facts(), []),
+        # stan bieżący tylko w wiedzy ogólnej, także bez słowa „rynek” przy nazwie aktywa
+        ("BTC obecnie rośnie.", _verdict_facts(("brak przewagi",)), []),
+        (
+            "BTC obecnie rośnie.",
+            _verdict_facts(general=True),
+            ["stan bieżący rynku w wiedzy ogólnej: obecnie"],
+        ),
+    ],
+)
+def test_side_rule_applies_per_named_asset(text: str, data: Facts, expected: list[str]) -> None:
+    assert V.direction_problems(text, data) == expected
+
+
+def test_stored_text_names_the_whole_power_and_word_multiplier() -> None:
+    """Komunikat kontroli zapisanego tekstu podaje cały zapis („10⁶”, nie „0⁶”)."""
+    assert V.text_problems("Zmienność wzrosła dwukrotnie, a skala to 10⁶.", {"BTC", "USDT"}) == [
+        "mnożnik: dwukrotnie",
+        "zapis wykładniczy: 10⁶",
+    ]
+    assert V.text_problems("Wolumen był wczoraj niższy.", {"BTC", "USDT"}) == []

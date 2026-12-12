@@ -114,7 +114,16 @@ trafi na produkcję.
      w pamięci procesu panelu (`apps/web/lib/limity.ts`): logowanie 10 na parę (adres, IP)
      w 15 min, 50 na adres na godzinę i 30 na IP (/64 dla IPv6) w 15 min; rejestracja 5 na IP
      na godzinę; wiadomości 3 na parę (adres, IP), 10 na adres i 10 na IP na godzinę oraz
-     80 na dobę dla całego serwera; zmiana hasła 10 na użytkownika w 15 min; linki 20 na IP
+     80 na dobę dla całego serwera; zmiana i ustawienie hasła 10 na sesję w 15 min, kończenie
+     sesji i odłączanie Google 30 na sesję w 15 min, zmiana nazwy i łączenie z Google 30 na
+     konto w 15 min (audyt końcowy rozszerzenia 12.12.2026, macierz kont, poz. 22; czynności
+     obronne na sesję, nie na konto, żeby ktoś ze skradzioną sesją nie zablokował
+     właścicielowi zmiany hasła, zakończenia cudzej sesji ani odłączenia cudzego Google;
+     ryzyko przyjęte: napastnik z podłączonym własnym Google ma przy każdym logowaniu nowy
+     licznik zgadywania obecnego hasła; obrona przed cudzym Google: najpierw reset hasła
+     albo odłączenie Google i od razu „Wyloguj pozostałe”, bo świeża sesja napastnika może
+     Google podłączyć ponownie, a reset e-mailem podlega limitom poczty; recenzja K22 w `docs/recenzje/audyt-konto-dane.md`,
+     test `apps/web/test/konto-akcje-limity.test.ts`); linki 20 na IP
      w 15 min; link potwierdzenia zmiany adresu jednorazowy (1 użycie na godzinę na podpisaną
      część tokenu, liczony też do limitów poczty nowego adresu; audyt końcowy rozszerzenia
      09.12.2026, K2, recenzja `docs/recenzje/rozszerzenie-recenzja-link-adresu.md`). Klucze

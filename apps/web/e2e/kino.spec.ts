@@ -38,6 +38,13 @@ test("kino: intro, strona główna, Przegląd rynku, słupki zmian, tabela, akty
   await expect(page.locator(".kino")).toHaveAttribute("data-kino-etap", "spoczynek", PRZEJSCIE);
   await expect(page.getByTestId("start-BTC")).toContainText("44 119,60 USDT");
   await expect(page.getByTestId("start-pasek")).toContainText("Stan rynku (BTC)");
+  // ruchy rynku (fala 2, 11.12.2026): z atrapy wszystkie pary spadają, więc lista wzrostów
+  // mówi to wprost; największy spadek BCH, wysokie ryzyko z oceny
+  const ruchy = page.getByTestId("start-ruchy");
+  await expect(ruchy).toContainText("Żadna para nie rośnie w ostatnich 24 h.");
+  await expect(ruchy.getByRole("listitem").first()).toContainText("BCH");
+  await expect(ruchy).toContainText("−19,05%");
+  await expect(ruchy).toContainText("wysokie");
   await zapiszTekst(page, "kino-start");
   await page
     .locator(".kino-start__przyciski")
@@ -262,6 +269,12 @@ test("kino: polityka prywatności w scenie (stopka, tło Konta, powrót do Konta
   });
   for (const odbiorca of ["Oracle Cloud", "Cloudflare", "Google", "Resend", "Anthropic"]) {
     await expect(odbiorcy.getByText(odbiorca, { exact: true })).toBeVisible();
+  }
+  // lista ciasteczek zgodna z kodem (audyt końcowy rozszerzenia 12.12.2026, macierz kont,
+  // poz. 39): sesja, stan logowania Google, `strefa` i `porada`
+  const ciasteczka = page.getByTestId("lista-ciasteczek");
+  for (const nazwa of ["state", "strefa", "porada"]) {
+    await expect(ciasteczka.locator("code", { hasText: nazwa })).toHaveCount(1);
   }
   await expect(page.getByTestId("baner-porady")).toHaveCount(1);
   await zapiszTekst(page, "kino-prywatnosc");

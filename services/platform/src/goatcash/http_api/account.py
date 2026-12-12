@@ -102,7 +102,9 @@ def me(user: CurrentUser, accounts: Store) -> Me:
     summary="Usunięcie konta i wszystkich danych użytkownika",
     operation_id="deleteMe",
     status_code=204,
-    responses=responses(401, 403, 409, 503),
+    responses=responses(401, 403, 409, 429, 503),
+    # limit jak inne zapisy konta (audyt końcowy rozszerzenia 12.12.2026, macierz kont, poz. 22)
+    dependencies=WRITE_LIMIT,
 )
 def delete_me(request: Request, user: CurrentUser, accounts: Store) -> Response:
     """Usuwa konto zalogowanego użytkownika razem z sesjami, kontami logowania, obserwowanymi

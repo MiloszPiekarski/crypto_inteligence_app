@@ -236,6 +236,7 @@ def test_language_control_normalizes_nfkc_and_flags_letter_symbols() -> None:
         "Tego rodzaj sygnału model nie rozpoznaje.",
         "Przy takim wzroście ryzyko spadku też rośnie.",
         "Agenci wyraźnie różnią się w ocenie kierunku.",
+        "Wczoraj zmienność była niższa niż przedwczoraj.",
     ],
 )
 def test_language_control_accepts_descriptive_text(text: str) -> None:

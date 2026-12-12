@@ -27,6 +27,7 @@ from llm_generator_data import (
     GenCase,
     cases,
     control_v3_cases,
+    control_v4_cases,
     grounding_problems,
     heldout_cases,
 )
@@ -51,7 +52,8 @@ from goatcash.llm.api import (
     universe_validator,
 )
 
-CASES = cases() + heldout_cases() + control_v3_cases()  # zbiory odłożony i kontrolny v3 też w CI
+# zbiory odłożony i kontrolne v3 i v4 też w CI
+CASES = cases() + heldout_cases() + control_v3_cases() + control_v4_cases()
 MATCHER = universe_validator().assets
 
 

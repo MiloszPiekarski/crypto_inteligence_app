@@ -454,8 +454,8 @@ def _definitions(symbols: Sequence[str], agents: Sequence[str]) -> list[dict[str
             "historia_ceny",
             "Przebieg ceny jednego aktywa z ostatnich 30 dni (świece 1 h ceny referencyjnej): "
             "zmiana 24 h, 7 i 30 dni w procentach, szczyt i dołek 30 dni, odległość od szczytu "
-            "w procentach, dni od szczytu, zmienność dzienna 7 i 30 dni, skala ruchu (ile razy "
-            "zmiana 24 h i 7 dni przekracza typową zmianę), największe spadki i wzrosty 1 h "
+            "w procentach, dni od szczytu, zmienność dzienna 7 i 30 dni, skala ruchu (zmiana "
+            "24 h i 7 dni względem typowej zmiany), największe spadki i wzrosty 1 h "
             "z 7 dni, korelacja zwrotów 1 h z BTC z 30 dni oraz tło rynku: ile obserwowanych "
             "aktywów spadało i rosło w 24 h i 7 dni, mediana ich zmiany i zmiany BTC. Tylko "
             "ceny: bez wiadomości i zdarzeń. Do pytań „dlaczego spadł / wzrósł”.",

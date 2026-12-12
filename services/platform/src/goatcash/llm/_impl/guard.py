@@ -28,6 +28,19 @@ FAILURES_TO_OPEN = 3
 OPEN_S = 300
 FAILURE_WINDOW_S = 600
 DAY_TTL_S = 3 * 24 * 3600
+# Klucz budżetu jednego konta (`owner_budget`: „<grupa>:u:<skrót>”) żyje najwyżej dobę od
+# ostatniej rezerwacji: polityka prywatności obiecuje, że liczniki po usunięciu konta znikają
+# najpóźniej po dobie (audyt końcowy rozszerzenia 12.12.2026, macierz kont, poz. 33). Klucz
+# dnia UTC i tak przestaje być używany o północy, więc doba wystarcza.
+OWNER_MARK = ":u:"
+OWNER_TTL_S = 24 * 3600
+
+
+def budget_ttl(group: str) -> int:
+    """Czas życia klucza budżetu: doba dla konta, trzy doby dla roli."""
+    return OWNER_TTL_S if OWNER_MARK in group else DAY_TTL_S
+
+
 MICRO = 1_000_000
 
 RESERVE = """
@@ -81,7 +94,12 @@ class ValkeyGuard:
     def reserve(self, group: str, day: str, micro_usd: int, limit_micro_usd: int) -> bool:
         try:
             ok = self._r.eval(
-                RESERVE, 1, budget_key(group, day), micro_usd, limit_micro_usd, DAY_TTL_S
+                RESERVE,
+                1,
+                budget_key(group, day),
+                micro_usd,
+                limit_micro_usd,
+                budget_ttl(group),
             )
         except Exception:
             log.warning("budżet LLM: Valkey niedostępny, wywołanie wstrzymane")

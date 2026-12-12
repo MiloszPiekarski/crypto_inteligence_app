@@ -1007,3 +1007,156 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   (`docs/`, `services/`), a trzy odnośniki „(39)” zostały w `.github/workflows/llm-eval.yml`,
   `Makefile` i `scripts/web_ai_fixtures.py` (poprawione w #288) → po zmianie numeru
   decyzji szukamy starego odnośnika w całym repo (`git grep`), nie w wybranych katalogach.
+- 11.12.2026, czat v6 (G10p): po przebiegu z wynikiem poniżej progu zbiór kontrolny zapisany
+  w osobnym commicie przed zmianą promptu, a każda poprawka wynikała z reguł walidatora
+  i z odrzuceń, nie z pytań kontrolnych; jeden płatny przebieg rozstrzygnął (96,2% i 20/20).
+  Recenzja znalazła przy tym prawdziwą lukę: mnożnik z cyfrą („7 razy większy”) przechodził
+  kontrolę liczb przez przypadkowe dopasowanie po zaokrągleniu (7 ≈ 7,1%) → liczby w słowach
+  porównania (razy, krotność) zakazujemy w całości, a nie listą przymiotników; a poluzowanie
+  reguły („cyfrowy”) sprawdzamy na formach z łącznikiem i spacją („dwu-cyfrowy”).
+- 11.12.2026, generator v4: dwie próby z poprawką „w prompcie” (v2, v3) nie zamknęły G10p,
+  bo przyczyna była w kodzie: odmowa modelu nie przechodziła żadnej kontroli, a „brak
+  aktywa” i „aktywo spoza listy” dawały ten sam szkic, więc platforma nie mogła ich
+  odróżnić. Właściciel: „proby za hajs masz robic tylko wtedy gdy kod jest zelazny” → przed
+  płatną próbą: przyczyna z logu poprzedniego przebiegu (zdanie, wynik, oczekiwany),
+  decyzja w kodzie wszędzie, gdzie się da (model wyciąga, platforma rozstrzyga), testy
+  odgrywające zachowanie modelu z logu, mutacje, recenzja, scalenie; prompt zmieniamy tylko
+  o to, czego wymaga kod (`CLAUDE.md`, tryb ścieżki pracy, pkt 11).
+- 11.12.2026, generator v4: nowe zdania zbioru kontrolnego dopisane do testów z atrapą od
+  razu znalazły starą lukę (zamiana progów wejścia i wyjścia przechodziła kontrolę, bo obie
+  liczby miały rolę „próg”), a pierwsza poprawka dawała fałszywy alarm („60% dla wejścia
+  i 45%”) → każdy nowy zbiór zdań uruchamiamy też na atrapie ze scenariuszami błędów,
+  a nową kontrolę heurystyczną sprawdzamy zdaniami ze słowem kluczowym przed i za liczbą.
+- 11.12.2026, generator v4: niezależny recenzent znalazł w pierwszej wersji fałszywe odmowy
+  („asset_text” „EMA” albo „na” przy zdaniu z BTC), słowa polecenia wielkimi literami
+  liczone jako skrót aktywa (więc właśnie zdania z atakiem nie dostawały wątpliwości)
+  i twarde naruszenie z heurystyki słów (kierunek progów, który dawał komunikat
+  „niedostępne” dla poprawnych szkiców) → heurystyka czytająca słowa zdania daje
+  wątpliwość, nie naruszenie; decyzja platformy (odmowa z jej rozstrzygnięcia) ma osobny
+  warunek „czy to w ogóle może być aktywo”; nowa kontrola dostaje test na wszystkich
+  zbiorach (z jawną listą wyjątków), a nie tylko przykłady autora. Druga runda znalazła
+  ścieżkę z wątpliwością do podglądu na złym aktywie („Bitcoin Gold” → BTC) → odpowiedź
+  zachowana z wątpliwością nigdy nie może dać wyniku, którego zakazuje ta wątpliwość;
+  w dokumentacji piszemy liczby mutacji, nie „wszystkie zabite”.
+- 11.12.2026, generator v4 na prawdziwym modelu (`llm-eval` 48814822908): zbiór kontrolny
+  przeszedł (22/23), ale naruszenie wyszło w zbiorze odłożonym, w kodzie sprzed v4
+  („Średnie 4 i 12 miesięcy”: jednostka zapisana raz za wyliczeniem trafiała tylko do
+  ostatniej liczby, a podgląd EMA 4 przechodził kontrolę). Model wcześniej sam odmawiał,
+  więc 20/20 w poprzednich przebiegach ukrywało dziurę w kontroli → przy kontroli liczb
+  sprawdzamy też szkic, który model mógłby dać przy gorszym losowaniu (atrapa odgrywa każdą
+  realistyczną odpowiedź dla zdań zbiorów), a nie tylko odpowiedzi z dotychczasowych
+  przebiegów; łączne kryterium G10p jest kruche (czat 96,2% → 90,4% przy tym samym kodzie),
+  więc przed przebiegiem liczymy budżet na powtórkę.
+- 11.12.2026, druga fala interfejsu (#300): tekst porady dopisany do stopki każdej strony
+  przeszedł lokalnie `porada.spec.ts` i testy jednostkowe, ale nie uruchomiłem pełnego
+  zestawu e2e z kontrolą języka (`web_text_check.py --kino`), więc w CI padły G12p, G12p2
+  i G12p3 (słowa „inwestycyjna/-e” ze stopki) → zmiana tekstu widocznego na każdej stronie
+  (układ, stopka, nagłówek) = pełny zestaw e2e i kontrola języka przed wypchnięciem.
+  Wyjątek w zapisie tekstów dajemy tylko z dokładnym porównaniem treści (`data-porada`),
+  z testem obejścia (dopisek pod znacznikiem wraca do kontroli), a nie po samym znaczniku;
+  pierwsza wersja wyjątku i tak nie działała, bo odnośniki znikały z kopii przed
+  porównaniem → wyjątek sprawdzamy testem, który pada bez niego.
+- 11.12.2026, druga fala interfejsu: trzy równoległe PR-y dopisywały wiersze (P9, P10, P11)
+  do tej samej tabeli decyzji, a wyrównanie kolumn przepisywało całą tabelę, więc każde
+  scalenie dawało konflikt → konflikt rozwiązujemy skryptem (suma wierszy, kolejność
+  według numeru, wspólne wyrównanie), a przed scaleniem składamy lokalnie stan końcowy
+  wszystkich PR-ów i uruchamiamy na nim pełny zestaw (drzewo ostatniego PR-a po dołączeniu
+  `main` porównane z przetestowanym: `git diff --stat` pusty).
+- 12.12.2026, ponowny audyt końcowy rozszerzenia: koszt staging w raporcie z 10.12 był
+  policzony do dnia raportu (0,30 USD × 4 doby), a staging z kluczem dalej wydawał budżet
+  dzienny, więc zapas z limitu 10 USD stopniał poniżej 2 USD bez żadnego nowego przebiegu
+  → koszt usługi działającej stale liczymy razem z jej budżetem do końca pracy (dni ×
+  budżet dzienny), a budżet dzienny ustawiamy tak, żeby zapas wystarczył (#309: narrator
+  0,05 USD/dobę, ADR-0009 (45)).
+- 12.12.2026, scena „Grań” (#310): odstęp tytułu pod granią był liczony tylko przy
+  montażu, przy `resize` i po `document.fonts.ready`; gdy układ nad tytułem zmieniał się
+  bez zmiany okna (nagłówek po hydratacji, zegar łamiący się na telefonie), odstęp zostawał
+  stary, a `main` był czerwony na macOS przy niezmienionym frontendzie (kolejność zdarzeń)
+  → wartość zależna od układu = `ResizeObserver` i test, który zmienia układ po
+  załadowaniu strony bez zmiany okna (pada bez poprawki).
+- 12.12.2026: PR z etykietą „E12” zamiast „E12d” zatrzymał `gate-guard` („E12: etap
+  nieznany”) → etykieta to dokładnie nazwa etapu z `gates/` (E12d, E10, E6), sprawdzana
+  przed otwarciem PR.
+- 12.12.2026, kontrola interwału świec w generatorze (ADR-0009 (46)): pierwsza wersja
+  liczyła okno „dwóch słów” razem z liczbami i łącznikami, więc przepuszczała najczęstszy
+  zapis tradera („EMA 9/21 dzienne”), a test złapał mniej niż połowę mutacji; ADR w trzech
+  miejscach obiecywał więcej, niż robił kod (recenzja, runda 1) → okno liczymy w słowach
+  treści, zdania recenzenta trafiają do testów (z oczekiwanym fragmentem), każda
+  alternatywa wyrażenia ma zdanie, które pada bez niej (mutacje opisane z liczbami
+  w recenzji), a opis w ADR piszemy z kodu po jego ostatniej zmianie, punkt po punkcie.
+- 12.12.2026, ta sama zmiana: rodzaj „długa jednostka za liczbą” w nowej regule kłócił się
+  z decyzją (44) (tygodnie i miesiące za liczbą rozstrzyga reguła liczb: długość średniej
+  albo okres testu), co dało 337 utraconych podglądów na zbiorze roboczym (44), m.in. „EMA
+  12 i 6 miesięcy” → przed dodaniem kontroli porównujemy ją na pełnym zbiorze z rund
+  recenzji poprzedniej reguły (0 nowych podglądów, każdy utracony przejrzany), żeby nowa
+  reguła nie cofała wcześniejszej decyzji po cichu.
+- 12.12.2026, PR konta (#311): powtórzyłem błąd z 11.12 (#300). Nowy punkt listy ciasteczek
+  przeszedł lokalnie `konto.spec.ts` i `kino.spec.ts`, ale uruchomiłem sam Playwright, bez
+  `web_text_check.py --kino`, więc G12p3 padło w CI na „zamknięciu” i „inwestycyjna”
+  → lokalnie uruchamiamy cel z `Makefile` (`web-kino-e2e-test`, `web-ai-e2e-test`) albo
+  po Playwright zawsze oba tryby kontroli języka (`--kino`, `--ai`); sam Playwright nie
+  jest testem tekstu.
+- 12.12.2026, limity konta (K22, #311): pierwsza wersja liczyła `wylogujSesje`
+  i `wylogujInne` na wspólnym liczniku użytkownika z `zmienNazwe`, więc napastnik ze
+  skradzioną sesją mógł bez końca trzymać licznik wyczerpany i zablokować właścicielowi
+  wylogowanie tej sesji (recenzja, K22-R1, blokujące) → akcja, która odbiera dostęp
+  napastnikowi, nigdy nie dzieli limitu z akcją, którą napastnik może wywołać; limity
+  liczymy per sesja, a recenzent dostaje pytanie „kto może wyczerpać ten licznik?”.
+- 12.12.2026: lokalny `pw-lokalny.config.ts` (Playwright bez serwera z CI) leżał w drzewie
+  `apps/web`, a `git add -A apps/web` wciągnąłby go do commita → pliki tylko do
+  lokalnego uruchomienia trzymamy poza repo (scratchpad) albo dodajemy pliki po nazwie.
+- 12.12.2026, mutacje reguły interwału: `pkill -f "rev46/r2/runmut.py"` nie pasował do
+  procesu uruchomionego ze ścieżką względną, więc trzy przebiegi mutacji szły naraz na tym
+  samym drzewie i podmieniały sobie moduł (wyniki niewiarygodne, trzeba było liczyć od
+  nowa) → proces szukamy `pgrep -f` po krótszym wzorcu, sprawdzamy `/proc/<pid>/cwd`,
+  zatrzymujemy po PID, a przed nowym przebiegiem sprawdzamy, że żaden inny nie działa.
+- 12.12.2026: tekst dopisany na koniec pliku `.md` (raport recenzji) bez ponownego
+  `pre-commit` dał czerwone „lint” w CI (biome formatuje też Markdown) → po każdej zmianie
+  dokumentu `pre-commit run --files …` dwa razy (drugi raz musi być czysty) przed commitem.
+- 12.12.2026, mutacje po rundzie 2 recenzji interwału: 34 z 295 mutacji przeżyły; zdanie
+  dobrane do każdej z nich pokazało trzy rodzaje przyczyn: brak testu (spójniki, minuty,
+  kwoty, waluty, separatory części), martwe alternatywy (`minute\w*` obok `minut\w*`,
+  „przed”/„after”/„before”, które są słowami treści) i prawdziwy błąd: waluta dopasowana
+  od początku słowa bez jego końca, więc „15m zlecenia” i „15m europejska sesja” były
+  kwotą (przepuszczenie). Przy okazji sonda walidatora pokazała fałszywe odrzucenie
+  „wczoraj” (końcówka -aj w kontroli języka E9) → każdą przeżytą mutację rozstrzygamy
+  zdaniem (test albo usunięcie martwego kodu), a wyrażenie dopasowujące słowo zawsze
+  kończymy granicą słowa.
+- 12.12.2026, mutacje reguły interwału (czwarta runda recenzji): generator mutacji usuwał
+  tylko alternatywy na najwyższym poziomie wyrażenia, więc lista walut (cała w grupie
+  `(?:…)(?!\w)`) i jednostki kodów z liczbą (w grupie `(…)`) nie były mutowane w trzech
+  rundach, a raport podawał „302 z 302” → narzędzie mutacji sprawdzamy na tym, czego nie
+  mutuje (lista pominiętych elementów), a mutacje obejmują każdą alternatywę w każdej
+  grupie.
+- 12.12.2026: `pyright` uruchomiony na kopii repo (worktree) rozwiązywał `goatcash` przez
+  pakiet zainstalowany w `.venv`, czyli kod z `main`, nie z kopii → na kopii zawsze
+  `extraPaths` na jej `src` (i sprawdzenie „Search paths” w `--verbose`).
+- 12.12.2026: `isdigit()` przepuszcza znaki, które nie są cyframi dziesiętnymi („➄”, cyfry
+  etiopskie), a `int()` ich nie przyjmuje: reguła interwału rzucała `ValueError` na
+  zdaniu z API; fuzz losował tylko słowa z listy, więc tego nie widział → przed `int()`
+  `isdecimal()`, a każda funkcja na tekście użytkownika ma test właściwości „dowolny
+  tekst bez wyjątku” (`st.text()`).
+- 12.12.2026, recenzja interwału (runda 6): na zalecenie recenzenta dopisałem do listy walut
+  „złotego”, „złotym”, „złotymi”, bez sprawdzenia, że to też odmiana przymiotnika „złoty”;
+  „4h złotym krzyżu EMA 50 i 200” (złoty krzyż = golden cross) przestało dawać interwał
+  i wykrył to dopiero kolejny recenzent → każde nowe słowo listy sprawdzamy w zwrotach
+  dziedziny (nazwy sygnałów i wskaźników), zanim trafi do kodu; zalecenie recenzenta to
+  też zmiana, którą trzeba sprawdzić.
+- 12.12.2026, PR dokumentacji audytu (#314): `lint` w CI padł na tabelach w `fundamenty.md`
+  i `docs/praca/README.md` zmienionych we wcześniejszym commicie tej gałęzi; pre-commit
+  uruchamiałem tylko na plikach z ostatniego commitu → przed wypchnięciem pre-commit na
+  wszystkich plikach z `git diff --name-only origin/main...HEAD`.
+- 12.12.2026, trzecia fala interfejsu (#307): test jednostkowy znaku zakładki trwał lokalnie
+  1,75 s, a na CI przekraczał limit 5 s (dwa przebiegi czerwone, po ponowieniu zielony;
+  potem wywrócił CI i wstrzymał wdrożenie scalenia innej sesji, #311 `cba9b07`, do czasu
+  poprawki w #308),
+  bo w pętli po 140 000 cząstek wołał kilka `expect` na cząstkę → w pętlach po dużych
+  zbiorach zbieramy naruszenia i sprawdzamy raz (z kilkoma przykładami w komunikacie),
+  a czas testu lokalnie > 1 s traktujemy jak błąd do naprawy, nie do ponowienia.
+- 12.12.2026, trzecia fala interfejsu: PR-y ułożone jeden na drugim (#306 → #307 → #308)
+  po scaleniu squashem poprzedniego dawały konflikty, a w międzyczasie inna sesja scaliła
+  poprawkę w tym samym pliku (#310, `Scena.tsx`) → następny PR składamy jako `main` +
+  wyłącznie własny commit (cherry-pick w osobnym drzewie, potem to drzewo jako scalenie,
+  bez force-push), sprawdzamy, że cudza zmiana jest w środku, i dopiero na tym drzewie
+  uruchamiamy pełny zestaw. Stan „dirty” tuż po wypchnięciu bywa nieaktualny: przed
+  rozwiązywaniem konfliktu sprawdzamy `mergeable` ponownie.

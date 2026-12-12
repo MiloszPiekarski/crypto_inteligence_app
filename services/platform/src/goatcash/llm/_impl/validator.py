@@ -82,7 +82,18 @@ _CERTAINTY = tuple((re.compile(p, re.IGNORECASE), label) for p, label in CERTAIN
 WORD_NUMBERS: tuple[tuple[str, str], ...] = (
     (r"\w*krotn\w*", "mnożnik"),
     (r"\bpodw[oa][ij]\w*|\bpotr[oa][ij]\w*|\bpoczw[oa]r\w*", "mnożnik"),
-    (r"\brazy\s+(?:więcej|mniej|wyżej|niżej|szybciej|wolniej)", "mnożnik"),
+    # „1,4 raza większy”, „7 razy silniejszy”: mnożnik z cyfrą przechodził kontrolę liczb przez
+    # przypadkowe dopasowanie po zaokrągleniu (7 ≈ 7,1% w danych), choć stosunek to 1,4
+    # (recenzja promptu czatu v6, ustalenie 1)
+    (
+        r"\bra(?:zy|za)\s+(?:więcej|mniej|większ\w*|mniejsz\w*|wyż\w*|niż\w*|silniej|"
+        r"silniejsz\w*|słabiej|słabsz\w*|mocniej|mocniejsz\w*|szybciej|szybsz\w*|wolniej|"
+        r"wolniejsz\w*|dłuż\w*|krótsz\w*|częściej|rzadziej)",
+        "mnożnik",
+    ),
+    # cyfra przed „razy”/„raza” („7 razy przekracza”, „1,4 raza ponad normę”): lista słów po
+    # „razy” zawsze będzie niepełna (ponowna recenzja promptu czatu v6, ustalenie B)
+    (r"\d(?:[.,]\d+)?\s*-?\s*ra(?:zy|za)\b", "mnożnik"),
     (r"\d(?:[.,]\d+)?\s?[x×]\b", "mnożnik"),
     (
         r"\b(?:tys|mln|mld|bln)\b\.?|\b(?:tysiąc|tysięc|tysiąc|milion|miliard|bilion)\w*",
@@ -104,7 +115,7 @@ WORD_NUMBERS: tuple[tuple[str, str], ...] = (
     (r"\d\s*\^\s*[-+]?\d|\d\s*\*\*\s*[-+]?\d|[·×*]\s*10\b", "zapis wykładniczy"),
 )
 _WORD_NUMBERS = tuple((re.compile(p, re.IGNORECASE), label) for p, label in WORD_NUMBERS)
-_SUPERSCRIPT = re.compile(r"\d[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+")
+_SUPERSCRIPT = re.compile(r"\d+[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+")  # „10⁶” w całości
 _REF_IN_TEXT = re.compile(r"\bD[0-9]{1,3}\b")
 # Skala: zapis „ułamek → procent” (0,583 → 58,3%) tylko dla wartości ułamkowych 0 < |x| < 1
 # i tylko z procentem w tekście; bez dzielenia przez 100 (recenzja C, C2: „1 dzień” × 100 =
@@ -246,8 +257,12 @@ _ONGOING = re.compile(
 # Wiedza ogólna: ułamki i liczebniki nieokreślone przy słowach ceny i ruchu to liczby
 # rynkowe bez danych (recenzja czat-zakres, ustalenie 5); „o połowę” w definicji halvingu
 # (nagroda za blok, bez słów ceny i ruchu) przechodzi.
+# „dwucyfrowy”, „kilkucyfrowy”: przedrostek wymagany, bo samo „cyfrowy” („cyfrowy pieniądz”)
+# nie jest wielkością (recenzja promptu czatu v6, ustalenie 11); przedrostek liczebnika
+# oddzielony łącznikiem albo spacją („dwu-cyfrowy”, „dwu cyfrowy”) też (ponowna recenzja, A)
 _GENERAL_AMOUNT = re.compile(
-    r"\b(?:połow\w*|pół\b|\w*cyfrow\w*|ćwierć\w*|(?:jedn|dw|trz|czter|pię)\w*\s+(?:trzeci\w*|czwart\w*|piąt\w*|"
+    r"\b(?:połow\w*|pół\b|\w+cyfrow\w*|(?:jedn|dw|trz|czter|pię|sześ|sied|ośm|dziewię|dziesię|"
+    r"kilk|wiel)\w*[\s\-\u2010-\u2015]+cyfrow\w*|ćwierć\w*|(?:jedn|dw|trz|czter|pię)\w*\s+(?:trzeci\w*|czwart\w*|piąt\w*|"
     r"szóst\w*|ósm\w*|dziesiąt\w*|setn\w*)|\w*dziesiąt(?:a|ej|ą|ych)\b|setn\w*|tysięczn\w*|"
     r"kilk\w*|kilkanaś\w*|kilkunast\w*|kilkadziesiąt|kilkudziesię\w*|kilkaset|kilkuset|"
     r"set(?:ka|ki|kę|ek|kami)|dziesiąt(?:ki|ek|kami))",

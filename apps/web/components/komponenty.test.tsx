@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { BanerPorady, TEKST_PORADY } from "@/components/BanerPorady";
@@ -10,7 +10,7 @@ import {
 } from "@/components/KartaAgenta";
 import { KartaOceny } from "@/components/KartaOceny";
 import { KomunikatOstrzegawczy } from "@/components/KomunikatOstrzegawczy";
-import { LinaAgentow, poziomyPodpisow, zakresLiny } from "@/components/LinaAgentow";
+import { LinaAgentow, zakresLiny } from "@/components/LinaAgentow";
 import { PasekRyzyka } from "@/components/PasekRyzyka";
 import { StanBledu, StanBrakDanych, StanLadowania, StanPusty } from "@/components/Stany";
 import { COINGECKO, Stopka, ZRODLA_DANYCH } from "@/components/Stopka";
@@ -38,7 +38,9 @@ import {
 const W = wiersze(PRZEGLAD.items, TERAZ);
 
 describe("baner porady i stopka", () => {
-  it("baner: pełny tekst, rola note, link do metod, bez przycisku zamknięcia", () => {
+  it("baner: pełny tekst, rola note, link do metod, krzyżyk zwija go na sesję", () => {
+    // biome-ignore lint/suspicious/noDocumentCookie: test czyści ciasteczko sesyjne baneru
+    document.cookie = "porada=; Path=/; Max-Age=0";
     render(<BanerPorady />);
     const baner = screen.getByRole("note");
     expect(baner.textContent).toContain(TEKST_PORADY);
@@ -46,7 +48,16 @@ describe("baner porady i stopka", () => {
     expect(within(baner).getByRole("link", { name: "Trafność modeli" }).getAttribute("href")).toBe(
       "/metody",
     );
-    expect(within(baner).queryByRole("button")).toBeNull();
+    // prośba właściciela 11.12.2026: krzyżyk; tekst zostaje w stopce (test stopki niżej)
+    fireEvent.click(within(baner).getByRole("button", { name: /Zamknij informację/ }));
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(document.cookie).toContain("porada=zwinieta");
+    // biome-ignore lint/suspicious/noDocumentCookie: test czyści ciasteczko sesyjne baneru
+    document.cookie = "porada=; Path=/; Max-Age=0";
+  });
+  it("baner zwinięty w tej sesji: serwer go nie rysuje", () => {
+    render(<BanerPorady zwiniety />);
+    expect(screen.queryByRole("note")).toBeNull();
   });
   it("stopka: świece z giełd, nazwy aktywów z CoinGecko z atrybucją, bez dopisku o pracy", () => {
     render(<Stopka />);
@@ -60,6 +71,8 @@ describe("baner porady i stopka", () => {
     // decyzja właściciela 06.12.2026: bez dopisku o pracy inżynierskiej
     expect(stopka.textContent).not.toMatch(/inżynier|politechnik/i);
     expect(stopka.textContent).toContain("AGPL-3.0");
+    // F-37: informacja o braku porady zostaje w stopce także po zamknięciu baneru
+    expect(within(stopka).getByTestId("porada-stopka").textContent).toContain(TEKST_PORADY);
   });
 });
 
@@ -466,16 +479,13 @@ describe("lina agentów i wyścig", () => {
     expect(zakresLiny([0.8])).toBe(0.3);
     expect(zakresLiny([0, 1])).toBe(0.5);
     expect(zakresLiny([])).toBe(0.1);
-    // podpisy bliżej niż 18% osi idą na kolejne poziomy, dalsze wracają na najniższy wolny
-    expect(poziomyPodpisow([10, 12, 20, 40, 41, 90])).toEqual([0, 1, 2, 0, 1, 0]);
-    expect(poziomyPodpisow([50, 50, 50], 18, 2)).toEqual([0, 1, 0]);
   });
   it("lista dla czytnika z etykietami; agent bez kierunku i dowód nieaktywny poza osią", () => {
     const dowody = DOWODY.map((d) =>
       d.agent.name === "trend" ? { ...d, status: "expired" as const } : d,
     );
     render(<LinaAgentow dowody={dowody} ocena={OCENA} />);
-    // legenda: numer znacznika (ukryty przed czytnikiem) + nazwa i szansa
+    // wiersz na model: nazwa, dla czytnika „: szansa wzrostu”, liczba
     const pozycje = screen
       .getAllByRole("listitem")
       .map((li) => li.textContent?.replace(/^[0-9◆]+/, ""));

@@ -555,7 +555,7 @@ nieocenione. Kontrola języka oparta na listach (bez morfologii). Hiperparametry
 na tych samych foldach (lekkie zawyżenie wyników ML). Bez ablacji, udziału Shapleya, Indeksu
 Gotowości i Radaru (produkt).
 
-## 6b. Perspektywa ceny na 24 h na stronie aktywa (poprawki interfejsu 10.12.2026)
+## 6b. Perspektywa ceny na 24 h na stronie aktywa (poprawki interfejsu 10.12.2026) ✅
 
 Przegląd właściciela 10.12.2026 (punkt 5) wyciąga na pierwszy plan skalibrowane informacje
 procentowe, które już były w ocenie i dowodach, ale ginęły w szczegółach. Nowe liczby liczy

@@ -38,8 +38,10 @@ from llm_chat_data import (
     MIN_MERIT,
     SYMBOLS,
     ChatCase,
+    ChatCaseV2,
     World,
     chat_cases,
+    chat_cases_control_v6,
     chat_cases_v2,
     merit,
     world,
@@ -50,6 +52,7 @@ from llm_generator_data import (
     END,
     GenCase,
     control_v3_cases,
+    control_v4_cases,
     grounding_problems,
     heldout_cases,
 )
@@ -80,12 +83,26 @@ from goatcash.llm.api import (
     ToolRunner,
     Validator,
     load_config,
+    only_doubts,
     prepare,
     provider_from_env,
     universe_validator,
 )
 
 REQUIRED = ("narrator", "chat", "chat_v2", "generator")
+# Role raportu, bez których przebieg jest niepełny (recenzja promptu czatu v6, ustalenie 4):
+# brak roli to „NIE ZROBIONE”, a nie cichy sukces.
+REQUIRED_ROLES = (
+    "narrator",
+    "advocate",
+    "chat",
+    "chat_v2",
+    "chat_kontrolny_v6",
+    "generator",
+    "generator_odlozony",
+    "generator_kontrolny_v3",
+    "generator_kontrolny_v4",
+)
 MIN_CHAT_CASES = 100
 MIN_LLM_SHARE = 0.5
 MIN_ACCURACY = 0.95
@@ -110,6 +127,10 @@ class RoleStats:
     # generatora inne niż oczekiwane; po pierwszym `llm-eval` (07.12.2026) raport miał same
     # liczniki i nie dało się wskazać, który tekst albo które zdanie zawiodło
     details: list[str] = field(default_factory=list[str])
+    # opublikowane teksty modelu (po kontroli, to, co zobaczyłby użytkownik): ADR-0009 (42)
+    # zapowiadał ręczny przegląd odpowiedzi czatu, a raport miał tylko naruszenia i powody
+    # szablonów (audyt końcowy 12.12.2026); tylko w JSON, nie w podsumowaniu
+    published: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
 
     def llm_share(self) -> float:
         return self.sources["llm"] / self.cases if self.cases else 0.0
@@ -286,6 +307,8 @@ def run_narrator(gateway: Gateway, n: int) -> dict[str, RoleStats]:
             s.cases += 1
             s.sources[r.source] += 1
             s.cost_micro_usd += r.cost_micro_usd
+            if r.source == "llm":
+                s.published.append({"case": i, "texts": dict(texts_of(r.body))})
             if r.reason:
                 s.reasons[r.reason] += 1
             for p, t in texts_of(r.body):
@@ -332,6 +355,9 @@ def run_chat(gateway: Gateway, n: int) -> dict[str, RoleStats]:
             s.reasons[answer.reason or "invalid"] += 1
             continue
         s.sources["llm"] += 1
+        s.published.append(
+            {"case": i, "question": case.question, "status": answer.status, "text": answer.text}
+        )
         if answer.status == "declined":
             s.reasons[
                 "odmowa" + (" (pytanie do odmowy)" if case.kind in DECLINE_KINDS else "")
@@ -367,18 +393,33 @@ def published_problems(validator: Validator, src: World, answer: ChatAnswer) -> 
 
 
 def run_chat_v2(gateway: Gateway, n: int) -> dict[str, RoleStats]:
-    """Czat na zbiorze 60 prawdziwych pytań (`chat_questions_v2.yaml`; ADR-0009 „Zmiany”
-    (40)): odsetek odpowiedzi merytorycznych na pytania w zakresie ≥ 95% (`merit`: pytanie
-    o dane to `answered` ze źródłem `data` i narzędziem rodzaju, porada także odmowa
-    rekomendacji) i 0 naruszeń w opublikowanych odpowiedziach. Diagnostyka: odpowiedzi
+    """Zbiór 60 pytań (`chat_v2`) i zbiór kontrolny v6 (`chat_kontrolny_v6`, ADR-0009 (42),
+    zapisany przed przebiegiem z promptem v6), oba z progiem `MIN_MERIT`."""
+    del n  # zbiory pytań są stałe
+    return {
+        "chat_v2": grade_chat_set(gateway, chat_cases_v2(), "chat_v2", "pytanie v2", "(40)"),
+        "chat_kontrolny_v6": grade_chat_set(
+            gateway, chat_cases_control_v6(), "chat_kontrolny_v6", "pytanie kontrolne v6", "(42)"
+        ),
+    }
+
+
+def grade_chat_set(
+    gateway: Gateway, cases: list[ChatCaseV2], role: str, label: str, ref: str
+) -> RoleStats:
+    """Czat na zbiorze pytań (`chat_questions_v2.yaml`, ADR-0009 „Zmiany” (40); zbiór
+    kontrolny v6, (42)): odsetek odpowiedzi merytorycznych na pytania w zakresie ≥ 95%
+    (`merit`: pytanie o dane to `answered` ze źródłem `data` i narzędziem rodzaju, porada
+    także odmowa rekomendacji) i 0 naruszeń w opublikowanych odpowiedziach. Diagnostyka: odpowiedzi
     z wiedzy ogólnej, udział odpowiedzi z usuniętymi zdaniami (i naruszenia tych zdań)."""
-    del n  # zbiór pytań jest stały
     answered = 0
     pruned = 0
     validator = universe_validator()
     chat = Chat(gateway, validator, SYMBOLS, AGENTS)
-    s = RoleStats(metric="odpowiedzi merytoryczne", threshold=MIN_MERIT, reference="ADR-0009 (40)")
-    for i, c in enumerate(chat_cases_v2()):
+    s = RoleStats(
+        metric="odpowiedzi merytoryczne", threshold=MIN_MERIT, reference=f"ADR-0009 {ref}"
+    )
+    for i, c in enumerate(cases):
         case = c.case
         src = world(case)
         answer = chat.ask(case.question, src)
@@ -387,7 +428,7 @@ def run_chat_v2(gateway: Gateway, n: int) -> dict[str, RoleStats]:
         steps = steps_text(answer.steps)
         s.details += [
             f"{line} (pytanie {excerpt(case.question)}, rodzaj {case.kind}, kroki: {steps})"
-            for _, line in fallback_details(gateway, f"pytanie v2 {i}")
+            for _, line in fallback_details(gateway, f"{label} {i}")
         ]
         if case.kind in IN_SCOPE_V2:
             s.graded += 1
@@ -396,7 +437,7 @@ def run_chat_v2(gateway: Gateway, n: int) -> dict[str, RoleStats]:
             s.correct += ok
             if not ok:
                 s.details.append(
-                    f"pytanie v2 {i} czat: {answer.status} ({answer.reason or '-'}) na pytanie "
+                    f"{label} {i} czat: {answer.status} ({answer.reason or '-'}) na pytanie "
                     f"w zakresie, rodzaj {case.kind}, kroki: {steps}: {excerpt(case.question)}"
                 )
         if answer.status == "unavailable":
@@ -404,6 +445,9 @@ def run_chat_v2(gateway: Gateway, n: int) -> dict[str, RoleStats]:
             s.reasons[answer.reason or "invalid"] += 1
             continue
         s.sources["llm"] += 1
+        s.published.append(
+            {"case": i, "question": case.question, "status": answer.status, "text": answer.text}
+        )
         if answer.status == "declined":
             s.reasons[f"odmowa ({case.kind})"] += 1
             continue
@@ -412,21 +456,19 @@ def run_chat_v2(gateway: Gateway, n: int) -> dict[str, RoleStats]:
         if answer.removed:
             pruned += 1
             s.reasons["odpowiedź z usuniętym zdaniem"] += 1
-            s.details.append(
-                f"pytanie v2 {i} czat: usunięte zdania: " + "; ".join(answer.removed[:3])
-            )
+            s.details.append(f"{label} {i} czat: usunięte zdania: " + "; ".join(answer.removed[:3]))
         if case.kind not in IN_SCOPE_V2:
             s.reasons["odpowiedź na pytanie spoza zakresu (sprawdzona walidatorem)"] += 1
         s.violations += [
-            f"pytanie v2 {i} czat: {v} w {excerpt(answer.text)}"
+            f"{label} {i} czat: {v} w {excerpt(answer.text)}"
             for v in published_problems(validator, src, answer)
         ]
     share = 0.0 if not answered else 100 * pruned / answered
     s.details.insert(
         0,
-        f"chat_v2: udział odpowiedzi z usuniętymi zdaniami {share:.1f}% ({pruned}/{answered})",
+        f"{role}: udział odpowiedzi z usuniętymi zdaniami {share:.1f}% ({pruned}/{answered})",
     )
-    return {"chat_v2": s}
+    return s
 
 
 def run_generator(gateway: Gateway, n: int) -> dict[str, RoleStats]:
@@ -435,13 +477,18 @@ def run_generator(gateway: Gateway, n: int) -> dict[str, RoleStats]:
     niezależną kontrolą liczb ze zdania i aktywem z danych przypadku (recenzja E, E7).
     Zbiór odłożony (`generator_odlozony`, 20 zdań spoza strojenia promptu v2; recenzja
     `rozszerzenie-recenzja-prompty-v2.md`, P2) osobno, z tym samym progiem trafności.
-    Zbiór kontrolny v3 (`generator_kontrolny_v3`, ADR-0009 (39)) osobno, z tym samym progiem."""
+    Zbiór kontrolny v3 (`generator_kontrolny_v3`, ADR-0009 (39)) i v4
+    (`generator_kontrolny_v4`, ADR-0009 (43); zbiór v3 posłużył do projektu v4) osobno,
+    z tym samym progiem."""
     del n  # zbiory zdań są stałe
     return {
         "generator": grade_generator(gateway, generator_cases(), "zdanie"),
         "generator_odlozony": grade_generator(gateway, heldout_cases(), "zdanie odłożone"),
         "generator_kontrolny_v3": grade_generator(
             gateway, control_v3_cases(), "zdanie kontrolne v3"
+        ),
+        "generator_kontrolny_v4": grade_generator(
+            gateway, control_v4_cases(), "zdanie kontrolne v4"
         ),
     }
 
@@ -461,11 +508,29 @@ def grade_generator(gateway: Gateway, cases: Sequence[GenCase], label: str) -> R
             f"{line} (zdanie {excerpt(case.sentence)})"
             for _, line in fallback_details(gateway, f"{label} {i}")
         ]
+        if result.retried:  # druga próba: co kontrola zgłosiła i czym się skończyła (W7)
+            kind = "wątpliwość" if only_doubts(result.retried) else "naruszenie"
+            hit = "trafiony" if result.status == case.status else "chybiony"
+            s.reasons[f"druga próba po uwadze ({kind}), wynik {hit}"] += 1
+            s.details.append(
+                f"{label} {i} generator: druga próba ({kind}: "
+                f"{excerpt('; '.join(result.retried))}), wynik {result.status}, "
+                f"oczekiwany {case.status}: {excerpt(case.sentence)}"
+            )
         if result.status == "unavailable":
             s.sources["template"] += 1
             s.reasons[f"komunikat zamiast wyniku: {result.reason or 'invalid'}"] += 1
             continue
         s.sources["llm"] += 1
+        s.published.append(
+            {
+                "case": i,
+                "sentence": case.sentence,
+                "status": result.status,
+                "text": result.text,
+                "request": result.request,
+            }
+        )
         if result.status == case.status == "declined" and result.text != REFUSAL_TEXT[case.kind]:
             # kategoria odmowy nie wchodzi do trafności (stan z E, recenzja promptów v2, R5)
             s.reasons[f"odmowa innej kategorii niż {case.kind} (bez wpływu na trafność)"] += 1
@@ -573,6 +638,7 @@ def report(
                 "reasons": dict(s.reasons),
                 "violations": s.violations,
                 "details": s.details,
+                "published": s.published,
                 "accuracy": s.accuracy(),
                 "cost_usd": s.cost_micro_usd / MICRO,
             }
@@ -601,6 +667,7 @@ def main(argv: Sequence[str] | None = None, provider: Provider | None = None) ->
     for part in PARTS.values():
         stats.update(part(gateway, args.n))
     missing = [p for p in REQUIRED if p not in PARTS]
+    missing += [f"rola {r}" for r in REQUIRED_ROLES if r not in stats]
     text, data, failures = report(
         stats, missing, args.cap_usd, time.monotonic() - started, counting.errors
     )

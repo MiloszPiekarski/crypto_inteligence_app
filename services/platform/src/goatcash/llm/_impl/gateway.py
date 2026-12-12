@@ -11,7 +11,12 @@ Przebieg `Gateway.structured` (wynik w schemacie Pydantic):
    `server`, `connection`, `refusal`, `truncated`, `rejected`) i błąd w wyłączniku;
 4. odpowiedź: JSON → model Pydantic (`extra="forbid"`) → sprawdzenie roli (walidator liczb,
    nazw aktywów i zakazanych sformułowań, odnośniki do dowodów); naruszenie → **jedno**
-   ponowienie z listą naruszeń → drugie naruszenie = `invalid` (szablon albo komunikat).
+   ponowienie z listą naruszeń → drugie naruszenie = `invalid` (szablon albo komunikat);
+5. wątpliwość (`Doubt`, ADR-0009 (43)): uwaga kontroli, której kod nie rozstrzyga sam (np.
+   odmowa generatora przy zdaniu z nazwą strategii). Daje to samo jedno ponowienie, ale nigdy
+   komunikatu zamiast wyniku: wynik to pierwsza odpowiedź bez uwag, a bez niej ostatnia
+   odpowiedź z samymi wątpliwościami (także gdy ponowienie ma naruszenie albo nie powiodło
+   się z powodu dostawcy, wyłącznika lub budżetu).
 
 Przebieg `Gateway.converse` (czat, ADR-0009 pkt 7 i 9): jak wyżej, ale model może najpierw
 wywołać narzędzia tylko do odczytu (`ToolRunner`), najwyżej `MAX_TOOL_STEPS` wywołań na
@@ -47,7 +52,7 @@ from typing import Any, Literal, Protocol, cast
 import pydantic
 
 from goatcash.llm._impl.config import Config, Prompt, RoleConfig, load_prompt
-from goatcash.llm._impl.guard import Guard
+from goatcash.llm._impl.guard import OWNER_MARK, Guard
 from goatcash.llm._impl.provider import (
     SDK_RETRIES,
     Completion,
@@ -93,6 +98,17 @@ def parse_json(text: str) -> Any:
     return json.loads(t)
 
 
+class Doubt(str):
+    """Uwaga kontroli „do sprawdzenia” (ADR-0009 (43)): ponowienie bez kary. Odpowiedź
+    z samymi wątpliwościami jest przyjmowana, gdy ponowienie nie da lepszej."""
+
+    __slots__ = ()
+
+
+def only_doubts(problems: Sequence[str]) -> bool:
+    return bool(problems) and all(isinstance(p, Doubt) for p in problems)
+
+
 @dataclass(frozen=True, slots=True)
 class Outcome[M]:
     """Wynik bramki: wartość z modelu (`llm`) albo brak wartości z powodem (`fallback`)."""
@@ -105,6 +121,9 @@ class Outcome[M]:
     prompt: str
     model: str
     problems: tuple[str, ...] = ()
+    # uwagi kontroli do pierwszej odpowiedzi, gdy była druga próba (diagnostyka ewaluacji,
+    # recenzja generatora v4, W7); pusta krotka: wynik z pierwszej próby albo bez odpowiedzi
+    retried: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,7 +144,7 @@ USER_SHARE = 5
 
 def owner_budget(group: str, owner: str) -> str:
     digest = hashlib.sha256(owner.encode()).hexdigest()[:16]
-    return f"{group}:u:{digest}"
+    return f"{group}{OWNER_MARK}{digest}"
 
 
 def visible_step(
@@ -201,9 +220,26 @@ class Gateway:
         check: Callable[[M], Sequence[str]],
         owner: str | None = None,
     ) -> Outcome[M]:
+        # ostatnia odpowiedź z samymi wątpliwościami: (wartość, jej uwagi)
+        doubted: tuple[M, tuple[str, ...]] | None = None
+        retried: tuple[str, ...] = ()  # uwagi do pierwszej odpowiedzi (W7)
+
         def fallback(
             reason: str, attempts: int, cost: int, problems: Sequence[str] = ()
         ) -> Outcome[M]:
+            if doubted is not None:  # wątpliwość nigdy nie kończy się komunikatem (pkt 5)
+                value, doubts = doubted
+                return Outcome(
+                    value,
+                    "llm",
+                    None,
+                    attempts,
+                    cost,
+                    prompt.tag,
+                    cfg.model.model,
+                    doubts,
+                    retried,
+                )
             return Outcome(
                 None,
                 "fallback",
@@ -213,6 +249,7 @@ class Gateway:
                 prompt.tag,
                 cfg.model.model,
                 tuple(problems),
+                retried,
             )
 
         if self.provider is None:
@@ -268,7 +305,13 @@ class Gateway:
             raw = completion.text()
             value, problems = _validate(raw, output, check, self._secret(), self._public(rendered))
             if value is not None:
-                return Outcome(value, "llm", None, attempt, cost, prompt.tag, cfg.model.model)
+                return Outcome(
+                    value, "llm", None, attempt, cost, prompt.tag, cfg.model.model, (), retried
+                )
+            if attempt == 1:
+                retried = tuple(problems)
+            if only_doubts(problems):  # `_validate` przeszedł JSON i schemat, więc to się uda
+                doubted = (output.model_validate(parse_json(raw)), tuple(problems))
             messages = [
                 messages[0],
                 {"role": "assistant", "content": raw or "(pusta odpowiedź)"},

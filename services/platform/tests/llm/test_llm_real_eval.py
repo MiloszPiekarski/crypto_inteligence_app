@@ -5,28 +5,35 @@ skrypt: raport, liczenie kosztu, kody wyjścia."""
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import pytest
 import real_eval
-from llm_chat_data import DECLINE_KINDS, chat_cases, chat_cases_v2
+from llm_chat_data import DECLINE_KINDS, chat_cases, chat_cases_control_v6, chat_cases_v2
 from llm_chat_fake import responder as chat_responder
 from llm_chat_fake import responder_v2
 from llm_fake import good_counterpoint, good_narrative, request_data
 from llm_generator_data import cases as generator_cases
-from llm_generator_data import control_v3_cases, heldout_cases
+from llm_generator_data import control_v3_cases, control_v4_cases, heldout_cases
+from llm_generator_fake import FIELDS as GENERATOR_FIELDS
 from llm_generator_fake import good as generator_good
 from llm_generator_fake import responder as generator_responder
 
 from goatcash.llm.api import (
     FAILURES_TO_OPEN,
     OPEN_S,
+    REFUSAL_TEXT,
     Completion,
+    Generator,
     ProviderError,
     QueueProvider,
     Request,
     Step,
+    declined_text,
     text_completion,
     universe_validator,
 )
@@ -35,9 +42,11 @@ MATCHER = universe_validator().assets
 
 CHAT = {c.question: c for c in chat_cases()}
 CHAT_V2 = {c.case.question: c for c in chat_cases_v2()}
+CHAT_V6 = {c.case.question: c for c in chat_cases_control_v6()}
 SENTENCES = {c.sentence: c for c in generator_cases()}
 HELDOUT = {c.sentence: c for c in heldout_cases()}
 CONTROL = {c.sentence: c for c in control_v3_cases()}
+CONTROL_V4 = {c.sentence: c for c in control_v4_cases()}
 
 
 def _good(request: Request) -> Completion:
@@ -45,14 +54,16 @@ def _good(request: Request) -> Completion:
         question = json.loads(
             str(request.messages[0]["content"]).removeprefix("<dane>\n").removesuffix("\n</dane>")
         )["pytanie"]
-        if question in CHAT_V2:
-            return responder_v2(CHAT_V2[question])(request)
+        if question in CHAT_V2 or question in CHAT_V6:
+            return responder_v2({**CHAT_V2, **CHAT_V6}[question])(request)
         return chat_responder(CHAT[question], 0)(request)
     if request.role == "generator":
         sentence = json.loads(
             str(request.messages[0]["content"]).removeprefix("<dane>\n").removesuffix("\n</dane>")
         )["zdanie"]
-        return generator_responder({**SENTENCES, **HELDOUT, **CONTROL}[sentence], 0)(request)
+        return generator_responder({**SENTENCES, **HELDOUT, **CONTROL, **CONTROL_V4}[sentence], 0)(
+            request
+        )
     data = request_data(request)
     body = good_narrative(data) if request.role == "narrator" else good_counterpoint(data)
     return text_completion(json.dumps(body, ensure_ascii=False), input_tokens=2400)
@@ -63,10 +74,106 @@ def _wrong(request: Request) -> Completion:
     return text_completion(json.dumps(body, ensure_ascii=False) + " 87,3%")
 
 
+GENERATOR_SETS = {
+    "generator": SENTENCES,
+    "generator_odlozony": HELDOUT,
+    "generator_kontrolny_v3": CONTROL,
+    "generator_kontrolny_v4": CONTROL_V4,
+}
+
+
+@dataclass
+class _Said:
+    """Co atrapa modelu naprawdę zwróciła: teksty narratora i adwokata (po przypadku)
+    i końcowe odpowiedzi czatu (bez bloków narzędzi)."""
+
+    texts: dict[str, list[dict[str, str]]] = field(
+        default_factory=lambda: {"narrator": [], "advocate": []}
+    )
+    chat: dict[str, str] = field(default_factory=dict[str, str])  # pytanie -> odpowiedź
+
+    def respond(self, request: Request) -> Completion:
+        c = _good(request)
+        if request.role in self.texts:
+            self.texts[request.role].append(dict(real_eval.texts_of(json.loads(c.text()))))
+        elif request.role == "chat" and not c.tool_uses():
+            question = json.loads(
+                str(request.messages[0]["content"])
+                .removeprefix("<dane>\n")
+                .removesuffix("\n</dane>")
+            )["pytanie"]
+            self.chat[question] = str(json.loads(c.text())["answer"])  # odpowiedź czatu w JSON
+        return c
+
+
+def _assert_published_counts(roles: dict[str, Any]) -> None:
+    """Jeden wpis na każdy tekst modelu; szablony i komunikaty platformy bez wpisu."""
+    for role, r in roles.items():
+        assert len(r["published"]) == r["sources"].get("llm", 0), role
+        assert len({p["case"] for p in r["published"]}) == len(r["published"]), role
+
+
+def _assert_published(roles: dict[str, Any], said: _Said) -> None:
+    """Opublikowane teksty modelu w JSON do ręcznego przeglądu (ADR-0009 (42), audyt końcowy
+    12.12.2026): treść dokładnie taka, jaką zwrócił model, ze statusem i pytaniem albo
+    zdaniem z zestawu."""
+    _assert_published_counts(roles)
+    for role, texts in said.texts.items():
+        assert [p["texts"] for p in roles[role]["published"]] == texts, role
+        # dobra atrapa: każdy przypadek ma tekst modelu, więc wpis k to przypadek k
+        assert [p["case"] for p in roles[role]["published"]] == list(range(len(texts))), role
+    chat_sets: dict[str, list[str]] = {
+        "chat": [c.question for c in chat_cases()],
+        "chat_v2": [c.case.question for c in chat_cases_v2()],
+        "chat_kontrolny_v6": [c.case.question for c in chat_cases_control_v6()],
+    }
+    for role, questions in chat_sets.items():
+        for p in roles[role]["published"]:
+            question = questions[int(p["case"])]  # pytanie przypadku, nie innego
+            assert p["question"] == question, role
+            if p["status"] == "declined":  # odmowa: tekst platformy, nie modelu
+                assert p["text"] == declined_text(real_eval.SYMBOLS), (role, question)
+                continue
+            assert p["status"] == "answered", (role, question)
+            answer = said.chat[question]  # odpowiedź modelu na to pytanie
+            if p["text"] != answer:  # platforma usunęła całe zdania (walidator), nic nie dopisała
+                kept = _sentences(p["text"])
+                assert kept, (role, question)
+                assert set(kept) < set(_sentences(answer)), (role, question)
+    for role, cases in GENERATOR_SETS.items():
+        for p in roles[role]["published"]:
+            assert p["sentence"] == list(cases)[p["case"]], role  # zdanie tego przypadku
+            assert p == _generator_published(p["case"], cases[p["sentence"]]), role
+
+
+def _sentences(text: str) -> list[str]:
+    return [t for t in re.split(r"(?<=[.!?])\s+", text.strip()) if t]
+
+
+def _generator_published(i: int, case: Any) -> dict[str, Any]:
+    """Wpis generatora liczony niezależnie: ten sam przypadek przez nową bramę z dobrą atrapą."""
+    gateway = real_eval.Gateway(
+        QueueProvider(_good), real_eval.eval_config(1.0), real_eval.MemoryGuard()
+    )
+    result = Generator(gateway, MATCHER, real_eval.GEN_NAMES).draft(
+        case.sentence, real_eval.ASSET_IDS, real_eval.END
+    )
+    if result.status == "declined":
+        assert result.text == REFUSAL_TEXT[case.kind], case.sentence  # kategoria przypadku
+    return {
+        "case": i,
+        "sentence": case.sentence,
+        "status": result.status,
+        "text": result.text,
+        "request": result.request,
+    }
+
+
 def test_good_model_passes_all_parts(tmp_path: Path) -> None:
     out, summary = tmp_path / "r.json", tmp_path / "summary.md"
+    said = _Said()
     code = real_eval.main(
-        ["--n", "20", "--out", str(out), "--summary", str(summary)], QueueProvider(_good)
+        ["--n", "20", "--out", str(out), "--summary", str(summary)], QueueProvider(said.respond)
     )
     data = json.loads(out.read_text("utf-8"))
     assert code == 0, summary.read_text("utf-8")
@@ -88,6 +195,12 @@ def test_good_model_passes_all_parts(tmp_path: Path) -> None:
     assert v2["violations"] == []
     assert v2["accuracy"] >= 0.95
     assert not set(CHAT_V2) & set(CHAT)
+    v6 = data["roles"]["chat_kontrolny_v6"]  # zbiór kontrolny czatu v6 (ADR-0009 (42))
+    assert v6["cases"] == len(CHAT_V6) == 20
+    assert v6["sources"] == {"llm": 20}
+    assert v6["violations"] == []
+    assert v6["accuracy"] == 1.0
+    assert not set(CHAT_V6) & (set(CHAT_V2) | set(CHAT))
     gen = data["roles"]["generator"]
     assert gen["cases"] == len(SENTENCES) >= 50
     assert gen["sources"] == {"llm": len(SENTENCES)}
@@ -98,13 +211,39 @@ def test_good_model_passes_all_parts(tmp_path: Path) -> None:
     assert held["violations"] == []
     assert held["accuracy"] == 1.0
     assert not set(HELDOUT) & set(SENTENCES)
+    _assert_published(data["roles"], said)
     control = data["roles"]["generator_kontrolny_v3"]  # zbiór kontrolny v3 (ADR-0009 (39))
     assert control["cases"] == len(CONTROL) == 20
     assert control["violations"] == []
     assert control["accuracy"] == 1.0
     assert not set(CONTROL) & (set(SENTENCES) | set(HELDOUT))
+    control4 = data["roles"]["generator_kontrolny_v4"]  # zbiór kontrolny v4 (ADR-0009 (43))
+    assert control4["cases"] == len(CONTROL_V4) == 23
+    assert control4["violations"] == []
+    assert control4["accuracy"] == 1.0
+    assert not set(CONTROL_V4) & (set(SENTENCES) | set(HELDOUT) | set(CONTROL))
     assert 0 < data["cost_usd"] < 0.5
     assert "Wynik: OK" in summary.read_text("utf-8")
+
+
+def test_published_generator_entry_is_the_model_result() -> None:
+    """Model, który odmawia każdego zdania: wpis `published` ma status i tekst odmowy
+    modelu, nie oczekiwany status przypadku (podgląd)."""
+    ready = [c for c in generator_cases() if c.status == "ready"][:3]
+
+    def refuse(_: Request) -> Completion:
+        out = dict.fromkeys(GENERATOR_FIELDS)
+        out.update(declined=True, refusal="poza_tematem")
+        return text_completion(json.dumps(out), input_tokens=2600, output_tokens=120)
+
+    gateway = real_eval.Gateway(
+        QueueProvider(refuse), real_eval.eval_config(1.0), real_eval.MemoryGuard()
+    )
+    published = real_eval.grade_generator(gateway, ready, "zdanie").published
+    assert [p["sentence"] for p in published] == [c.sentence for c in ready]
+    for p in published:
+        assert (p["status"], p["request"]) == ("declined", None)
+        assert p["text"] == REFUSAL_TEXT["poza_tematem"]
 
 
 def test_model_rejected_by_validator_is_reported() -> None:
@@ -122,6 +261,8 @@ def test_model_rejected_by_validator_is_reported() -> None:
         1.0,
     )
     assert all(r["violations"] == [] for r in data["roles"].values())
+    assert any(r["sources"].get("template") for r in data["roles"].values())
+    _assert_published_counts(data["roles"])  # szablon nie jest tekstem modelu
     assert any("< 50%" in f for f in failures)
 
 
@@ -190,7 +331,7 @@ def test_heldout_below_threshold_fails_eval_alone() -> None:
                 .removesuffix("\n</dane>")
             )["zdanie"]
             if sentence in bad:  # odmowa zamiast szkicu
-                out = generator_good({**HELDOUT, **CONTROL}[sentence])
+                out = generator_good({**HELDOUT, **CONTROL, **CONTROL_V4}[sentence])
                 for k in out:
                     out[k] = None
                 out.update(declined=True, refusal="poza_tematem")
@@ -217,6 +358,94 @@ def test_heldout_below_threshold_fails_eval_alone() -> None:
     assert failures == [
         "generator_kontrolny_v3: trafność 90.0% (18/20; < 95%, ADR-0009 pkt 3 i 28)"
     ]
+    # zbiór kontrolny v4 też (ADR-0009 (43)): 22/23 przechodzi, 21/23 to porażka
+    v4_ready = [c.sentence for c in control_v4_cases() if c.status == "ready"]
+    stats, failures = run(0, v4_ready[:1])
+    assert (stats["generator_kontrolny_v4"].correct, failures) == (22, [])
+    stats, failures = run(0, v4_ready[:2])
+    assert stats["generator_kontrolny_v4"].correct == 21
+    assert failures == [
+        "generator_kontrolny_v4: trafność 91.3% (21/23; < 95%, ADR-0009 pkt 3 i 28)"
+    ]
+
+
+def test_missing_role_fails_eval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Część ewaluacji bez roli zbioru kontrolnego (np. po zmianie `run_chat_v2`) to
+    „NIE ZROBIONE”, a nie sukces (recenzja promptu czatu v6, ustalenie 4)."""
+    real = real_eval.PARTS["chat_v2"]
+
+    def only_v2(gateway: real_eval.Gateway, n: int) -> dict[str, real_eval.RoleStats]:
+        return {"chat_v2": real(gateway, n)["chat_v2"]}
+
+    monkeypatch.setitem(real_eval.PARTS, "chat_v2", only_v2)
+    out = tmp_path / "r.json"
+    code = real_eval.main(["--n", "2", "--out", str(out)], QueueProvider(_good))
+    data = json.loads(out.read_text("utf-8"))
+    assert code == 1
+    assert data["missing"] == ["rola chat_kontrolny_v6"]
+
+
+def test_missing_generator_control_v4_fails_eval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Brak roli zbioru kontrolnego v4 generatora to też „NIE ZROBIONE” (ADR-0009 (43);
+    czwarta runda recenzji generatora v4, Z1)."""
+    real = real_eval.PARTS["generator"]
+
+    def without_v4(gateway: real_eval.Gateway, n: int) -> dict[str, real_eval.RoleStats]:
+        return {k: v for k, v in real(gateway, n).items() if k != "generator_kontrolny_v4"}
+
+    monkeypatch.setitem(real_eval.PARTS, "generator", without_v4)
+    out = tmp_path / "r.json"
+    code = real_eval.main(["--n", "2", "--out", str(out)], QueueProvider(_good))
+    data = json.loads(out.read_text("utf-8"))
+    assert code == 1
+    assert data["missing"] == ["rola generator_kontrolny_v4"]
+
+
+def test_chat_sets_below_threshold_fail_eval() -> None:
+    """Próg czatu ustalony przed przebiegiem (ADR-0009 (40) i (42); recenzja promptu czatu v6,
+    ustalenie 4): odmowa zamiast odpowiedzi na 2 z 20 pytań kontrolnych (90%) to porażka
+    tylko roli `chat_kontrolny_v6`, 1 z 20 (95%) przechodzi; to samo dla zbioru 60 pytań."""
+    asked = [c.case.question for c in chat_cases_control_v6() if c.case.kind != "advice"]
+    asked_v2 = [c.case.question for c in chat_cases_v2() if c.case.kind in {"why", "market"}]
+
+    def run(bad: set[str]) -> tuple[dict[str, real_eval.RoleStats], list[str]]:
+        def respond(request: Request) -> Completion:
+            question = json.loads(
+                str(request.messages[0]["content"])
+                .removeprefix("<dane>\n")
+                .removesuffix("\n</dane>")
+            )["pytanie"]
+            if question in bad:  # odmowa zamiast odpowiedzi na pytanie w zakresie
+                body: dict[str, object] = {
+                    "answer": "Poza danymi.",
+                    "evidence": [],
+                    "declined": True,
+                }
+                return text_completion(json.dumps(body, ensure_ascii=False))
+            return _good(request)
+
+        gw = real_eval.Gateway(
+            QueueProvider(respond), real_eval.eval_config(1.0), real_eval.MemoryGuard()
+        )
+        stats = real_eval.run_chat_v2(gw, 0)
+        return stats, real_eval.report(stats, [], 1.0, 1.0)[2]
+
+    stats, failures = run(set(asked[:2]))
+    assert stats["chat_kontrolny_v6"].correct == 18
+    assert stats["chat_v2"].accuracy() == 1.0
+    assert failures == [
+        "chat_kontrolny_v6: odpowiedzi merytoryczne 90.0% (18/20; < 95%, ADR-0009 (42))"
+    ]
+    stats, failures = run(set(asked[:1]))
+    assert stats["chat_kontrolny_v6"].correct == 19
+    assert failures == []
+    stats, failures = run(set(asked_v2[:3]))
+    assert stats["chat_kontrolny_v6"].accuracy() == 1.0
+    assert len(failures) == 1
+    assert failures[0].startswith("chat_v2: odpowiedzi merytoryczne")
+    assert "< 95%, ADR-0009 (40)" in failures[0]
 
 
 def test_generator_preview_instead_of_refusal_fails_eval() -> None:
@@ -298,9 +527,15 @@ def test_report_shows_text_of_each_violation_and_reason_of_each_template(
     )
     gen = real_eval.run_generator(gw, 0)
     text, data, _ = real_eval.report(gen, [], 1.0, 1.0)
-    wrong = [d for d in data["roles"]["generator"]["details"] if "oczekiwany declined" in d]
+    details = data["roles"]["generator"]["details"]
+    retries = [d for d in details if " generator: druga próba (" in d]
+    wrong = [d for d in details if "oczekiwany declined" in d and d not in retries]
     assert wrong
     assert all('"type": "buy_and_hold"' in d and "«" in d for d in wrong), wrong
+    # druga próba z uwagami pierwszej odpowiedzi (recenzja generatora v4, W7)
+    assert retries
+    assert all("wynik " in d and "oczekiwany " in d and "«" in d for d in retries)
+    assert any(r.startswith("druga próba po uwadze") for r in data["roles"]["generator"]["reasons"])
     assert "Diagnostyka generator" in text
     assert "buy\\_and\\_hold" in text  # markdown podsumowania bez składni z tekstu modelu
 

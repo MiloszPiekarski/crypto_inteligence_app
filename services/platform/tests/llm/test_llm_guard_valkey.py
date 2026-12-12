@@ -18,7 +18,7 @@ import pytest
 import redis
 from testcontainers.community.redis import RedisContainer
 
-from goatcash.llm.api import FAILURES_TO_OPEN, OPEN_S, ValkeyGuard, budget_key
+from goatcash.llm.api import FAILURES_TO_OPEN, OPEN_S, ValkeyGuard, budget_key, owner_budget
 
 pytestmark = pytest.mark.db
 
@@ -107,3 +107,17 @@ def test_unreachable_valkey_fails_closed() -> None:
     guard.success()
     guard.settle("narrator", DAY, 5)
     guard.count(DAY, "narrator", "llm")
+
+
+def test_owner_budget_key_lives_at_most_a_day(client: redis.Redis) -> None:
+    """Audyt końcowy rozszerzenia 12.12.2026 (macierz kont, poz. 33): klucz budżetu konta
+    (skrót identyfikatora) znika najpóźniej dobę po ostatniej rezerwacji, jak obiecuje polityka
+    prywatności; klucz roli zostaje do trzech dób."""
+    guard = ValkeyGuard(client)  # pyright: ignore[reportArgumentType]
+    owner = owner_budget("chat", "konto-a")
+    assert guard.reserve(owner, DAY, 1_000, 14_000)
+    assert guard.reserve("chat", DAY, 1_000, 70_000)
+    owner_ttl = int(client.ttl(budget_key(owner, DAY)))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+    role_ttl = int(client.ttl(budget_key("chat", DAY)))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+    assert 0 < owner_ttl <= 24 * 3600
+    assert 24 * 3600 < role_ttl <= 3 * 24 * 3600

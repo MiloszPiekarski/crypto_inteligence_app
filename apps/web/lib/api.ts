@@ -217,6 +217,22 @@ export function zapiszStrategieApi(
   );
 }
 
+/** Usunięcie zapisanej strategii (204); cudza albo nieistniejąca daje 404, jak w API. */
+export async function usunStrategieApi(id: string, konto: { token: string; ip: string | null }) {
+  try {
+    const odp = await klient().DELETE("/v1/me/strategies/{strategy_id}", {
+      ...odczyt(),
+      params: { path: { strategy_id: id } },
+      headers: naglowkiKonta(konto),
+    });
+    return odp.response.status === 204
+      ? { ok: true as const }
+      : { ok: false as const, blad: bladZ(odp) };
+  } catch {
+    return { ok: false as const, blad: BRAK_POLACZENIA };
+  }
+}
+
 export async function usunKontoApi(konto: { token: string; ip: string | null }) {
   try {
     const odp = await klient().DELETE("/v1/me", { ...odczyt(), headers: naglowkiKonta(konto) });

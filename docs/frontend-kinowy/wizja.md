@@ -347,19 +347,50 @@ ogólna właściciela 04.12.2026; do zmiany przez właściciela):
   (`koza` z `lib/kino/uklad.ts`, ten sam kształt co intro) i nad nimi ma ostry obraz logo
   1:1 (ostry na ekranach 2x) z jasnym obrysem i przesuwanym połyskiem. Nigdzie indziej kóz
   ani maskotek.
+  **Od fali 3 (11.12.2026, prośba właściciela: „niech ona będzie z cząstek, agresywna … nie
+  taki cringe”):** zamiast obrazu logo bryła kozy opisana polem odległości
+  (`lib/kino/koza3d.ts`: tułów z garbem, gruby kark, łeb nisko do szarży, rogi zakręcone
+  do tyłu z prążkami, broda, nogi zaparte), próbkowana raz w 2600 punktów powierzchni
+  i rzutowana w każdej klatce; światło na obrysie (cząstki brzegu jaśniejsze), rogi złote,
+  oczy żarzą się na czerwono. Ruch: lekki obrót w obie strony, oddech i co kilka sekund
+  pochylenie łba (czas sceny: przy „ogranicz ruch” stoi). Tylko w kadrze Przeglądu rynku
+  (strona główna ma od fali 3 własny kadr bez kozy). Bez płatnych generatorów obrazów.
 - **Ruch gór (decyzja asystenta, zgoda ogólna właściciela 10.12.2026):** grań faluje
   o 3 px z okresem kilku sekund (zdjęcie grani przez WebGL2 z przesunięciem pionowym, maska
   na górną część kadru; `lib/kino/fala.ts`), tylko na ekranach od 700 px; tło i cząstki tła
   mają paralaksę przy przewijaniu (współczynnik 0,15, najwyżej 18% wysokości okna) i lekkie
   przesunięcie za myszą.
-- **Przejście między zakładkami (ok. 1,55 s):** odlot = oddalenie i przechylenie kamery do
-  widoku mapy (do 52°), czekanie = wir cząstek, przylot = zbliżenie i wyprostowanie do
-  nowego miejsca. „Ogranicz ruch” i wyłączone animacje: przenikanie bez lotu; bez WebGL
+- **Przejście między zakładkami od fali 3 (11.12.2026, decyzja P14 w `roadmapa.md`; zastępuje
+  wir i mapę opisane niżej):** prośba właściciela „niech to się rozpada w cząstki, ale nie
+  mają tworzyć żadnych okręgów, mają się rozwiać po ekranie … jakby wiatr wiał na wszystkie
+  strony, i potem utworzyć jakiś przedmiot”. Odlot (1 s): treść i tło rozsypują się
+  w cząstki (tło z jasnych pikseli swojego obrazu, `lib/kino/tlo.ts`, w tym samym miejscu
+  ekranu co obraz CSS), wiatr rozwiewa je po całym ekranie (każda cząstka w swoją losową
+  stronę, podmuchy z pola zależnego od położenia, bez obrotu wokół środka) i składa w znak
+  zakładki docelowej (`lib/kino/przedmioty.ts`): świece (Przegląd rynku), wachlarz
+  prognozy (aktywo), kolba (Laboratorium), waga (Trafność modeli), dymek (Zapytaj rynek),
+  kłódka (Konto), kryształ (strona główna). Znak jest dekoracją: żadna jego liczba nie
+  trafia do użytkownika. Czekanie: znak stoi co najmniej 0,35 s i do przyjścia strony;
+  szkielet `loading.tsx` pojawia się dopiero razem z napisem „Wczytywanie” (0,8 s). Przylot
+  (1,2 s): wiatr rozwiewa znak w nowy widok, nowe tło składa się z pyłu i pod nim pojawia
+  się obraz CSS. „Ogranicz ruch” bez zmian (≤ 1 s, bez znaku); bez WebGL samo przenikanie.
+- **Przejście między zakładkami (fala 2, do fali 3; ok. 2,25 s; do 11.12.2026 ok. 1,55 s):** odlot = stare
+  góry wkręcają się w wir razem z chmurą cząstek i odsłaniają mapę poziomicową świata
+  (`lib/kino/mapa.ts`: każde miejsce to szczyt w kolorze swojego tła, z podpisem zakładki),
+  kamera wznosi się nad nią; czekanie = wir cząstek nad mapą; przylot = przelot kamery po
+  mapie nad miejsce nowej zakładki, zejście w dół i nowe góry rozkręcające się z wiru
+  (prośba właściciela 11.12.2026, decyzja P10 w `roadmapa.md`). Mapa jest rysowana raz na
+  płótnie 2D (bez obrazów, poza budżetem 1 MB), w locie kamera tylko ją przesuwa. „Ogranicz ruch” i wyłączone animacje: przenikanie bez lotu; bez WebGL
   scena statyczna; treść dla czytnika ekranu od razu, fokus na `h1`, kliknięcia nie są
   blokowane.
 - **Strona główna `/`:** hasło, dwa przyciski (Przegląd rynku, Zapytaj rynek), pasek danych
   na żywo z `/v1/overview`, „Jak to działa” w 4 krokach, karty funkcji, „Uczciwie”, pytania
-  i odpowiedzi, stopka. Przegląd rynku przeniesiony pod `/rynek`.
+  i odpowiedzi, stopka. Przegląd rynku przeniesiony pod `/rynek`. Od 11.12.2026 (fala 2,
+  prośba właściciela „taka jak na dużych giełdach”, decyzja P11 w `roadmapa.md`): obok hasła
+  karta „Rynek teraz” (BTC, ETH, SOL, XRP, DOGE z ceną i zmianą 24 h, liczba rosnących
+  i spadających, stan rynku BTC), panel „Co się dzieje na rynku” (najbardziej rosną,
+  spadają, najwyższe ryzyko; `ruchyRynku` w `lib/przeglad.ts`), kroki z numerami,
+  „Uczciwie” obok pytań i panel na koniec. Wszystkie liczby z `/v1/overview`.
 - **Teksty bez metafor sceny:** nazwy miejsc (Panorama grani, Obserwatorium, Stół reliefowy,
   Stacja kalibracji) zostają tylko jako identyfikatory w kodzie i w tym pliku; użytkownik
   widzi zakładki Strona główna, Przegląd rynku, Aktywo, Laboratorium strategii, Trafność

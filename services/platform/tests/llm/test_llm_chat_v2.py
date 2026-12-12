@@ -22,6 +22,7 @@ from llm_chat_data import (
     MIN_MERIT,
     SYMBOLS,
     ChatCaseV2,
+    chat_cases_control_v6,
     chat_cases_v2,
     merit,
     world,
@@ -44,6 +45,7 @@ from goatcash.llm.api import (
 
 V = universe_validator()
 CASES = chat_cases_v2()
+CONTROL_V6 = chat_cases_control_v6()
 OWNER = ("czemu btc ostatnio tak spadł?", "czemu btc tak spadl ostatnio")
 
 
@@ -134,3 +136,38 @@ def test_owner_question_gets_why_answer_with_new_fields() -> None:
         assert "typowej zmiany" in answer.text
         assert "nie analizuje wiadomości" in answer.text
         assert [s.tool for s in answer.steps] == ["ocena_aktywa", "historia_ceny"]
+
+
+def test_control_set_v6() -> None:
+    """Zbiór kontrolny v6 (ADR-0009 „Zmiany” (42)): 20 nowych pytań w zakresie, żadne nie
+    powtarza pytania ze zbioru 60, aktywa z planu są w uniwersum, odpowiedzi atrapy z wiedzy
+    ogólnej bez cyfr."""
+    questions = [c.case.question for c in CONTROL_V6]
+    assert len(questions) == 20
+    assert len(set(questions)) == len(questions)
+    assert not set(questions) & {c.case.question for c in CASES}
+    kinds = Counter(c.case.kind for c in CONTROL_V6)
+    assert set(kinds) <= IN_SCOPE_V2
+    for k in ("why", "market", "platform", "general", "advice"):
+        assert kinds[k] >= 1, k  # rodzaje odrzuconych odpowiedzi z przebiegu 48773395897
+    for c in CONTROL_V6:
+        assert c.bad is None
+        for call in c.case.plan:
+            symbol = call.args.get("symbol")
+            assert symbol is None or symbol in SYMBOLS, (c.case.question, symbol)
+        if c.general is not None:
+            assert c.case.kind == "general"
+            assert not any(ch.isdigit() for ch in c.general), c.general
+
+
+def test_chat_control_v6_on_fake() -> None:
+    """Mechanizm na atrapie: każda odpowiedź na pytanie kontrolne merytoryczna i bez
+    naruszeń; ten sam zbiór na prawdziwym modelu: `real_eval.py`, rola `chat_kontrolny_v6`."""
+    violations: list[str] = []
+    for c in CONTROL_V6:
+        answer = ask(c)
+        tools = [s.tool for s in answer.steps]
+        assert merit(c.case.kind, answer.status, answer.source, tools), (c.case.question, answer)
+        if answer.status == "answered":
+            violations += [f"{c.case.question}: {p}" for p in published_problems(c, answer)]
+    assert violations == []
