@@ -164,8 +164,8 @@ def _doc(**override: Any) -> dict[str, Any]:
         "side": "long",
         "hours": 24,
         "k": 1.0,
-        "walk_forward": {"n": 200, "hit_rate": 0.6, "mean_net": 0.01, "months": 10,
-                         "months_positive": 7},
+        "walk_forward": {"n": 200, "hit_rate": 0.62, "mean_net": 0.01, "months": 10,
+                         "months_positive": 7, "mean_p": 0.64},
         "status": "testowy",
         "model": {"artifact_id": "H24_k1_long_x", "manifest_sha256": "a" * 64},
     }  # fmt: skip
@@ -219,3 +219,19 @@ def test_derivative_features_are_point_in_time(tmp_path: Path) -> None:
     frame(t0 + 50 * 4 * HOUR).write_parquet(path)  # zmiana wartości po chwili wierszy
     x2, _ = derivative_features(path, ["BTC/USDT"], np.zeros(2, dtype=np.int64), as_of)
     np.testing.assert_array_equal(x, x2)
+
+
+def test_report_policy_matches_live_selection() -> None:
+    """Audyt 13.12.2026, ustalenie 10: walk-forward liczy sygnały jak worker (jedna transakcja
+    na parę do wyjścia, najwyżej 3 naraz, pierwszeństwo wyższej pewności)."""
+    from goatcash.signals._impl.report import policy_mask  # noqa: PLC0415
+
+    as_of = np.array([0, 0, 0, 0, 0, HOUR, HOUR, 5 * HOUR], dtype=np.int64)
+    pair = np.array([0, 1, 2, 3, 4, 0, 4, 0], dtype=np.int64)
+    p = np.array([0.9, 0.8, 0.7, 0.65, 0.5, 0.95, 0.99, 0.61])
+    exit_ms = np.array([5 * HOUR, 2 * HOUR, 9 * HOUR, 9 * HOUR, 0, 9, 9 * HOUR, 9 * HOUR])
+    chosen = policy_mask(p, pair, as_of, exit_ms, 0.6)
+    # t=0: trzy najpewniejsze (pary 0, 1, 2); para 3 poza limitem; para 4 poniżej progu
+    # t=1 h: para 0 zajęta, limit 3 pełny (para 1 wychodzi dopiero w 2 h)
+    # t=5 h: para 0 wyszła w 5 h, para 1 w 2 h: wolne miejsce
+    assert chosen.tolist() == [True, True, True, False, False, False, False, True]

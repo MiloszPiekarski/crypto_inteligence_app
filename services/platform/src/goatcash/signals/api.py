@@ -21,6 +21,7 @@ from goatcash.signals._impl.barriers import (
 from goatcash.signals._impl.catalog import ModelPin, SignalType, TypesConfig, load_types, parse
 from goatcash.signals._impl.features import EXTRA, RANK_COLS, cross_section
 from goatcash.signals._impl.governor import (
+    CALIBRATION_TOL,
     CONFIRM_HIT,
     DISABLE_HIT,
     MIN_MONTHS,
@@ -46,9 +47,10 @@ from goatcash.signals._impl.plan import (
     make_plan,
     position_size,
     select,
+    worst_entry,
 )
 from goatcash.signals._impl.predictor import ModelPredictor
-from goatcash.signals._impl.settle import CLOSED, Bar, Position, settle
+from goatcash.signals._impl.settle import CLOSED, STALE_MS, Bar, Position, expire, is_live, settle
 from goatcash.signals._impl.store import (
     MAX_WRITE_LAG_MS,
     InMemorySignalStore,
@@ -63,6 +65,7 @@ from goatcash.signals._impl.store import (
 )
 
 __all__ = [
+    "CALIBRATION_TOL",
     "CLOSED",
     "CONFIRM_HIT",
     "DISABLE_HIT",
@@ -79,6 +82,7 @@ __all__ = [
     "SIDES",
     "SL",
     "SLIPPAGE",
+    "STALE_MS",
     "TAKER_FEE",
     "TIME",
     "TOUCH_GRID",
@@ -118,9 +122,11 @@ __all__ = [
     "calibrate",
     "cross_section",
     "expected_net",
+    "expire",
     "fit",
     "from_plan",
     "hourly_sigma",
+    "is_live",
     "label",
     "load_model",
     "load_types",
@@ -135,4 +141,5 @@ __all__ = [
     "spec_of",
     "status",
     "walk_forward",
+    "worst_entry",
 ]

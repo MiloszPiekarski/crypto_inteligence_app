@@ -775,6 +775,9 @@ class TradeSignal(Model):
     exit_at: Timestamp | None
     exit_price: Price | None
     net: float | None = Field(description="wynik po kosztach (zwrot log), po zamknięciu")
+    recorded_at: Timestamp | None = Field(
+        description="chwila zapisu w dzienniku (najpóźniej godzinę po decyzji, przed wynikiem)"
+    )
 
 
 class SignalTypeInfo(Model):
@@ -815,7 +818,10 @@ class SignalHistory(Model):
     hits: int = Field(ge=0)
     hit_rate: float | None = Field(ge=0, le=1)
     total_net: float = Field(description="suma wyników po kosztach (zwrot log)")
-    mean_net: float | None
+    mean_net: float | None = Field(description="średni wynik na transakcję (zwrot log)")
+    first_settled_at: Timestamp | None = Field(
+        description="chwila decyzji pierwszego rozliczonego sygnału (początek porównań)"
+    )
     types: list[SignalTypeInfo]
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
 

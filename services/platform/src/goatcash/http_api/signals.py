@@ -82,6 +82,10 @@ def next_check(now: datetime) -> datetime:
     return candidate if candidate > now else hour + timedelta(hours=1) + CHECK_DELAY
 
 
+def _ms(dt: datetime) -> int:
+    return round(dt.timestamp() * 1000)
+
+
 def _dt(ms: int | None) -> datetime | None:
     return None if ms is None else datetime.fromtimestamp(ms / 1000, UTC)
 
@@ -112,6 +116,7 @@ def trade_signal(s: StoredSignal) -> TradeSignal:
         exit_at=_dt(s.exit_ms),
         exit_price=s.exit_price,
         net=s.net,
+        recorded_at=_dt(s.created_ms),
     )
 
 
@@ -165,7 +170,7 @@ def list_signals(data: Signals, request: Request) -> SignalsNow:
     infos = type_infos(cfg, data.settled_all())
     return SignalsNow(
         as_of=now,
-        signals=[trade_signal(s) for s in data.current()],
+        signals=[trade_signal(s) for s in data.current() if s.live(_ms(now))],
         types=infos,
         enabled_types=_enabled(infos),
         next_check=next_check(now),
@@ -200,6 +205,9 @@ def signal_history(
         hit_rate=hits / len(results) if results else None,
         total_net=total,
         mean_net=total / len(results) if results else None,
+        first_settled_at=(
+            _dt(min(s.as_of_ms for s in settled if s.settled() is not None)) if results else None
+        ),
         types=type_infos(types_config(request), settled),
         disclaimer=DISCLAIMER,
     )
@@ -223,7 +231,9 @@ def asset_signal(asset_id: AssetId, store: Reader, data: Signals, request: Reque
     cfg = types_config(request)
     infos = type_infos(cfg, data.settled_all())
     enabled = _enabled(infos)
-    current = next((s for s in data.current() if s.asset == asset.symbol), None)
+    current = next(
+        (s for s in data.current() if s.asset == asset.symbol and s.live(_ms(now))), None
+    )
     closed = data.last_closed_for(asset.symbol)
     reason = None if current is not None else (NO_SIGNAL_NOW if enabled else NO_EDGE)
     return AssetSignal(

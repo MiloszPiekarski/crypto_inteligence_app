@@ -44,8 +44,8 @@ def _enabled() -> TypesConfig:
                 "side": side,
                 "hours": 24,
                 "k": 1.0,
-                "walk_forward": {"n": 200, "hit_rate": 0.6, "mean_net": 0.01, "months": 10,
-                                 "months_positive": 7},
+                "walk_forward": {"n": 200, "hit_rate": 0.62, "mean_net": 0.01, "months": 10,
+                                 "months_positive": 7, "mean_p": 0.64},
                 "status": "testowy",
                 "model": {"artifact_id": f"m_{side}", "manifest_sha256": "a" * 64},
             }
@@ -185,3 +185,22 @@ def test_market_from_closes() -> None:
 
 def test_types_model_pin_type() -> None:
     assert _enabled().types[0].model == ModelPin("m_long", "a" * 64)
+
+
+def test_stuck_signal_expires_a_day_after_close_by() -> None:
+    p = make_plan(
+        "BTC/USDT", "long", BarrierSpec(24, 1.0), as_of_ms=T0, price=100.0, sigma_h=0.01,
+        confidence=0.7,
+    )  # fmt: skip
+    assert isinstance(p, Plan)
+    s = from_plan(p, quote="USDT", model_version="m", type_status="testowy", now_ms=T0)
+    store = InMemorySignalStore({("BTC", "USDT"): [Bar(T0, 100.0, 100.0, 99.9, 100.0)]})
+    assert store.insert(s, now_ms=T0)
+    job = SignalJob(store, load_types(), None, quote="USDT")
+    job.run(T0 + 30 * HOUR_MS)  # luka, termin minął, ale mniej niż doba
+    assert next(iter(store.rows.values())).status == "open"
+    res = job.run(s.close_by_ms + 24 * HOUR_MS)
+    (row,) = store.rows.values()
+    assert row.status == "closed_time"
+    assert res.changed == [row]
+    assert store.unsettled() == []  # para i limit kierunku wolne

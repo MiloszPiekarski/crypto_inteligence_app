@@ -224,6 +224,9 @@ services:
       # (owner deploy); gdyby compose wystartował wcześniej, Docker utworzy go jako root,
       # a kolejne ansible-staging poprawi właściciela.
       - ${GOATCASH_MODELS_DIR:-../models}/ml_forecaster:/models/ml_forecaster:ro
+      # E19 (ADR-0011): artefakty modeli sygnałów (/srv/goatcash/models/signals/<id>), tylko do
+      # odczytu; który jest zaufany, mówi goatcash/signals/config/types.json (SHA-256 manifestu).
+      - ${GOATCASH_MODELS_DIR:-../models}/signals:/models/signals:ro
     depends_on:
       postgres:
         condition: service_healthy

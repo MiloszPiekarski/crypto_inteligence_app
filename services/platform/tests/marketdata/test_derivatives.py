@@ -84,8 +84,9 @@ def test_okx_funding_pages_and_oi_snapshot() -> None:
     f = src.funding("ETH", since, NOW)
     assert len(f) == 201
     assert f[0].ts_ms == since
-    assert src.open_interest("ETH", NOW - HOUR_MS, NOW + 30 * 60_000) == [Point(NOW, 123.5)]
-    assert src.open_interest("ETH", NOW + 1, NOW + 30 * 60_000) == []  # ta godzina już zapisana
+    # chwila pomiaru z odpowiedzi giełdy, nie pełna godzina (audyt, ustalenie 17)
+    assert src.open_interest("ETH", NOW - HOUR_MS, NOW + 30 * 60_000) == [Point(NOW + 5, 123.5)]
+    assert src.open_interest("ETH", NOW + 6, NOW + 30 * 60_000) == []  # ten pomiar już zapisany
 
 
 class MemoryStore:
@@ -120,7 +121,9 @@ class FakeSource:
 def test_job_backfills_then_continues_and_isolates_errors() -> None:
     src, store = FakeSource(), MemoryStore()
     job = DerivativesJob([src], store, ["BTC", "BAD", "ETH"])
-    res = job.run(NOW, log=lambda _: None)
+    beats: list[int] = []
+    res = job.run(NOW, log=lambda _: None, on_progress=lambda: beats.append(1))
+    assert len(beats) == 3  # heartbeat po każdej parze
     assert res.written == 5  # BTC i ETH: funding i OI; BAD: tylko OI
     assert set(res.failed) == {"bybit:BAD:funding_rates"}
     assert src.since == [NOW - BACKFILL_DAYS * DAY_MS] * 2

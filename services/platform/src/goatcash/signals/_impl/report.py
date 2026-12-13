@@ -26,6 +26,7 @@ from goatcash.signals._impl.barriers import HOUR_MS, TIME, TP, BarrierSpec, Side
 from goatcash.signals._impl.features import cross_section
 from goatcash.signals._impl.governor import Backtest, status
 from goatcash.signals._impl.model import DAY_MS, walk_forward
+from goatcash.signals._impl.plan import MAX_SAME_SIDE
 
 FloatArray = npt.NDArray[np.float64]
 IntArray = npt.NDArray[np.int64]
@@ -235,9 +236,38 @@ def _auc(p: FloatArray, y: npt.NDArray[np.int8]) -> float | None:
     return float((ranks[y == 1].sum() - pos * (pos + 1) / 2) / (pos * neg))
 
 
-def summary(
-    p: FloatArray, hit: npt.NDArray[np.int8], net: FloatArray, as_of: IntArray
+def policy_mask(
+    p: FloatArray, pair_idx: IntArray, as_of: IntArray, exit_ms: IntArray, threshold: float
+) -> npt.NDArray[np.bool_]:
+    """Sygnały wybrane tą samą polityką co na żywo (S9, S10; audyt 13.12.2026, ustalenie 10):
+    pewność ≥ próg, jedna otwarta transakcja na parę (do chwili wyjścia), najwyżej
+    `MAX_SAME_SIDE` otwartych naraz (jedna strona na przebieg), pierwszeństwo wyższej pewności."""
+    chosen = np.zeros(p.shape[0], dtype=bool)
+    busy: dict[int, int] = {}  # para -> chwila wyjścia
+    cand = np.nonzero(p >= threshold)[0]
+    for t in np.unique(as_of[cand]):
+        busy = {k: v for k, v in busy.items() if v > t}
+        now = cand[as_of[cand] == t]
+        for i in now[np.argsort(-p[now], kind="stable")]:
+            pair = int(pair_idx[i])
+            if pair in busy or len(busy) >= MAX_SAME_SIDE:
+                continue
+            busy[pair] = int(exit_ms[i])
+            chosen[i] = True
+    return chosen
+
+
+def summary(  # noqa: PLR0913 (dane raportu)
+    p: FloatArray,
+    hit: npt.NDArray[np.int8],
+    net: FloatArray,
+    as_of: IntArray,
+    *,
+    pair_idx: IntArray | None = None,
+    exit_ms: IntArray | None = None,
 ) -> dict[str, Any]:
+    """Z `pair_idx` i `exit_ms` tabela progów liczy tylko sygnały wybrane polityką na żywo
+    (`policy_mask`); bez nich każdy kandydat z pewnością ≥ próg (jak raport S0)."""
     base = float(hit.mean()) if hit.shape[0] else math.nan
     res: dict[str, Any] = {
         "n": int(p.shape[0]),
@@ -250,7 +280,11 @@ def summary(
     months = as_of // MONTH_MS
     table: dict[str, Any] = {}
     for th in THRESHOLDS:
-        s = p >= th
+        s = (
+            p >= th
+            if pair_idx is None or exit_ms is None
+            else policy_mask(p, pair_idx, as_of, exit_ms, th)
+        )
         if not s.any():
             table[str(th)] = {"n": 0}
             continue
@@ -274,7 +308,7 @@ def backtest_at_threshold(r: dict[str, Any]) -> Backtest:
     t = r["thresholds"][DECISION_THRESHOLD]
     if t["n"] == 0:
         return Backtest(0, 0.0, 0.0, 0, 0)
-    return Backtest(t["n"], t["hit"], t["mean_net"], t["months"], t["months_pos"])
+    return Backtest(t["n"], t["hit"], t["mean_net"], t["months"], t["months_pos"], t["mean_p"])
 
 
 def run_variants(
@@ -298,7 +332,9 @@ def run_variants(
             hit = (outcome == TP).astype(np.int8)
             p = walk_forward(f.x, hit, f.as_of, known, valid, threads=threads)
             ev = np.isfinite(p) & valid
-            r = summary(p[ev], hit[ev], net[ev], f.as_of[ev])
+            r = summary(
+                p[ev], hit[ev], net[ev], f.as_of[ev], pair_idx=f.pair_idx[ev], exit_ms=known[ev]
+            )
             r["share_time"] = float((outcome[ev] == TIME).mean()) if ev.any() else None
             r["status"] = status(backtest_at_threshold(r), []).value
             out[f"{spec.key}_{side}"] = r
@@ -328,6 +364,7 @@ def types_doc(results: dict[str, dict[str, Any]], version: str, source: str) -> 
                     "mean_net": round(b.mean_net, 8),
                     "months": b.months,
                     "months_positive": b.months_positive,
+                    "mean_p": round(b.mean_p, 6),
                 },
                 "status": status(b, []).value,
                 "model": None,

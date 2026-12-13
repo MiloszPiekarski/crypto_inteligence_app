@@ -146,7 +146,7 @@ def serve(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
             run_cycle(ing, store, publish, log=log, on_progress=beat)
             if derivatives is not None:  # E19c: funding i open interest po świecach
                 try:
-                    cast(Any, derivatives).run(ing.now_ms(), log=log)
+                    cast(Any, derivatives).run(ing.now_ms(), log=log, on_progress=beat)
                 except Exception as exc:  # derywaty nie zatrzymują świec
                     log(f"ingest: derywaty BŁĄD {type(exc).__name__}: {str(exc)[:300]}")
                 beat()

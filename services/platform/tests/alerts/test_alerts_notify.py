@@ -51,17 +51,17 @@ def test_double_event_and_restart_give_one_notification_per_status() -> None:
     store = InMemoryNotificationStore()
     sent: list[str] = []
     assert enqueue_signals(store, [s, s]) == 1  # podwójne zdarzenie
-    assert deliver(store, sent.append) == (1, 0)
+    assert deliver(store, sent.append, T0) == (1, 0)
     assert enqueue_signals(store, [s]) == 0  # ponowne przetworzenie po restarcie workera
-    assert deliver(store, sent.append) == (0, 0)
+    assert deliver(store, sent.append, T0) == (0, 0)
     opened = replace(s, status="open", entry_ms=T0, entry_price=100.0)
     closed = replace(
         opened, status="closed_tp", exit_ms=T0 + HOUR_MS, exit_price=s.target1, net=0.02
     )
     assert enqueue_signals(store, [opened, closed, closed]) == 2
-    deliver(store, sent.append)
+    deliver(store, sent.append, T0)
     assert len(sent) == 3
-    assert sent[0].startswith("KUP BTC/USDT")
+    assert sent[0].startswith("KUP BTC/USDT")  # wszystkie w terminie ważności
     assert "zamknięta na celu" in sent[2]
     assert all(m.endswith(DISCLAIMER) for m in sent)
 
@@ -70,8 +70,57 @@ def test_claimed_but_not_sent_is_never_resent() -> None:
     """Najwyżej raz: wiersz przejęty przed awarią nie wraca do kolejki."""
     store = InMemoryNotificationStore()
     enqueue_signals(store, [_signal()])
-    assert len(store.claim(10)) == 1  # przejęty, proces pada przed wysłaniem
-    assert deliver(store, lambda _: None) == (0, 0)
+    assert len(store.claim(10, T0)) == 1  # przejęty, proces pada przed wysłaniem
+    assert deliver(store, lambda _: None, T0) == (0, 0)
+
+
+def test_transient_errors_retry_then_give_up_and_expired_are_not_sent() -> None:
+    """Audyt 13.12.2026, ustalenie 7: błąd sieci nie gubi alertu (ponowienie, najwyżej 5 prób),
+    a nieaktualny plan (po terminie ważności strefy) nie wychodzi po włączeniu Telegrama."""
+    from goatcash.alerts.api import MAX_ATTEMPTS, TransientSendError  # noqa: PLC0415
+
+    store = InMemoryNotificationStore()
+    s = _signal()
+    enqueue_signals(store, [s])
+    calls: list[str] = []
+
+    def flaky(text: str) -> None:
+        calls.append(text)
+        if len(calls) < 3:
+            raise TransientSendError("Telegram: brak połączenia (URLError)")
+
+    for _ in range(3):
+        deliver(store, flaky, T0)
+    (row,) = store.rows.values()
+    assert row["sent"]
+    assert row["attempts"] == 2
+    always: list[str] = []
+
+    def down(text: str) -> None:
+        always.append(text)
+        raise TransientSendError("Telegram: HTTP 503")
+
+    other = replace(s, public_id="01a24613-4e00-7fe9-9d3a-299511a2fd6f")
+    enqueue_signals(store, [other])
+    for _ in range(MAX_ATTEMPTS + 3):
+        deliver(store, down, T0)
+    assert len(always) == MAX_ATTEMPTS  # potem koniec prób, wiersz z błędem
+    stale = InMemoryNotificationStore()
+    enqueue_signals(stale, [s])
+    assert deliver(stale, calls.append, s.entry_valid_until_ms) == (0, 0)
+
+
+def test_queue_rebuilt_from_database_state_after_crash() -> None:
+    """Awaria między zapisem sygnału a kolejką (ustalenie 7c): worker co godzinę kolejkuje
+    cały bieżący stan; klucz zdarzenia daje jeden wiersz na (sygnał, status)."""
+    from goatcash.signals.api import InMemorySignalStore  # noqa: PLC0415
+
+    db = InMemorySignalStore()
+    s = _signal()
+    assert db.insert(s, now_ms=T0)  # zapisany, proces pada przed kolejką
+    store = InMemoryNotificationStore()
+    assert enqueue_signals(store, db.recent(T0 - 48 * HOUR_MS)) == 1
+    assert enqueue_signals(store, db.recent(T0 - 48 * HOUR_MS)) == 0
 
 
 def test_sender_errors_do_not_leak_token_and_do_not_stop_queue() -> None:
@@ -82,7 +131,7 @@ def test_sender_errors_do_not_leak_token_and_do_not_stop_queue() -> None:
     store = InMemoryNotificationStore()
     s = _signal()
     enqueue_signals(store, [s, replace(s, status="invalidated", exit_ms=T0 + 4 * HOUR_MS)])
-    assert deliver(store, send) == (0, 2)
+    assert deliver(store, send, T0) == (0, 2)
     errors = [str(r["error"]) for r in store.rows.values()]
     assert all("HTTP 401" in e and TOKEN not in e and "AAAA" not in e for e in errors)
 
@@ -145,12 +194,12 @@ def test_postgres_queue_claims_exclusively(db_url: str) -> None:
     assert enqueue_signals(a, [s, s]) == 1
     assert enqueue_signals(b, [s]) == 0
     assert enqueue_brief(a, T0 - T0 % (24 * HOUR_MS) + 7 * HOUR_MS, [s], [])
-    first = a.claim(1)
+    first = a.claim(1, T0)
     assert len(first) == 1
-    rest = b.claim(10)
+    rest = b.claim(10, T0)
     assert len(rest) == 1
     assert first[0].notification_id != rest[0].notification_id
-    assert a.claim(10) == []  # wszystko przejęte: restart nie wyśle drugi raz
+    assert a.claim(10, T0) == []  # wszystko przejęte: restart nie wyśle drugi raz
     a.finish(first[0].notification_id, None)
     b.finish(rest[0].notification_id, "RuntimeError: Telegram: HTTP 500")
     with psycopg.connect(db_url) as conn:
@@ -164,3 +213,23 @@ def test_postgres_queue_claims_exclusively(db_url: str) -> None:
             conn.execute(
                 "INSERT INTO notifications (event_key, channel, body) VALUES ('x', 'telegram', 'y')"
             )
+
+
+def test_signal_schedule_retries_after_failure() -> None:
+    """Ustalenie 19: błąd kroku sygnałów nie oznacza pominięcia godziny (ponowienie za 5 min,
+    najwyżej 3 próby), sukces kończy godzinę."""
+    from goatcash.agents.__main__ import SignalSchedule  # noqa: PLC0415
+
+    h = T0 - T0 % HOUR_MS
+    sch = SignalSchedule()
+    assert not sch.due(h + 60_000)  # przed 5. minutą
+    assert sch.due(h + 6 * 60_000)
+    sch.failed(h + 6 * 60_000)
+    assert not sch.due(h + 8 * 60_000)
+    assert sch.due(h + 11 * 60_000)
+    sch.failed(h + 11 * 60_000)
+    sch.failed(h + 16 * 60_000)
+    assert not sch.due(h + 30 * 60_000)  # trzy próby wyczerpane
+    assert sch.due(h + HOUR_MS + 6 * 60_000)  # następna godzina od nowa
+    sch.done(h + HOUR_MS + 6 * 60_000)
+    assert not sch.due(h + HOUR_MS + 40 * 60_000)

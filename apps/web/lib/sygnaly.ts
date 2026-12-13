@@ -12,6 +12,9 @@ export type Kapital = { kapital: number; ryzyko: number };
 /** Domyślne ryzyko na transakcję (1% kapitału), gdy użytkownik nie ustawił własnego. */
 export const RYZYKO_DOMYSLNE = 0.01;
 export const RYZYKO_MAX = 0.05;
+/** Koszty obu stron transakcji (prowizja 0,1% i poślizg 0,05% na stronę), jak `ROUND_TRIP_COST`
+ * w silniku sygnałów. */
+export const KOSZTY = 2 * (0.001 + 0.0005);
 
 export const STATUSY: Record<TradeSignal["status"], string> = {
   active: "czeka na wejście",
@@ -44,8 +47,9 @@ export function wynikProcent(net: number): number {
 }
 
 /**
- * Ilość waluty przy ryzyku `ryzyko` kapitału na transakcję: kapitał · ryzyko / |wejście − stop|,
- * nie więcej niż kapitał / wejście (bez dźwigni), jak `position_size` w silniku sygnałów.
+ * Ilość waluty, przy której strata na stopie razem z kosztami wynosi ryzyko · kapitał:
+ * kapitał · ryzyko / (|wejście − stop| + wejście · koszty), nie więcej niż kapitał / wejście
+ * (bez dźwigni), jak `position_size` w silniku sygnałów.
  */
 export function wielkoscPozycji(
   kapital: number,
@@ -55,7 +59,16 @@ export function wielkoscPozycji(
 ): number | null {
   if (!(kapital > 0 && ryzyko > 0 && ryzyko <= 1 && wejscie > 0 && stop > 0) || wejscie === stop)
     return null;
-  return Math.min((kapital * ryzyko) / Math.abs(wejscie - stop), kapital / wejscie);
+  return Math.min(
+    (kapital * ryzyko) / (Math.abs(wejscie - stop) + wejscie * KOSZTY),
+    kapital / wejscie,
+  );
+}
+
+/** Najgorsze wejście w strefie (największa strata na stopie): long górna, short dolna granica,
+ * jak `worst_entry` w silniku (audyt 13.12.2026, ustalenie 4). */
+export function najgorszeWejscie(s: TradeSignal): number {
+  return s.side === "long" ? s.entry_high : s.entry_low;
 }
 
 /** Liczba waluty czytelnie: do 6 cyfr znaczących, przecinek dziesiętny. */
@@ -89,10 +102,11 @@ export function krokiPlanu(s: TradeSignal, strefa: string, k: Kapital | null): s
     `Zamknij pozycję najpóźniej ${czas(s.close_by, strefa)}, jeśli wcześniej nie zadziała ani stop, ani cel.`,
   );
   if (k) {
-    const q = wielkoscPozycji(k.kapital, k.ryzyko, s.entry_high, s.stop);
+    const wejscie = najgorszeWejscie(s);
+    const q = wielkoscPozycji(k.kapital, k.ryzyko, wejscie, s.stop);
     if (q !== null) {
       kroki.push(
-        `Ilość przy kapitale ${cenaZLiczby(k.kapital)} ${s.quote} i ryzyku ${procent(k.ryzyko)} na transakcję: ${ilosc(q)} ${s.asset} (wartość ok. ${cenaZLiczby(q * s.entry_high)} ${s.quote}).`,
+        `Ilość przy kapitale ${cenaZLiczby(k.kapital)} ${s.quote} i ryzyku ${procent(k.ryzyko)} na transakcję (strata na stopie z kosztami): ${ilosc(q)} ${s.asset} (wartość ok. ${cenaZLiczby(q * wejscie)} ${s.quote}).`,
       );
     }
   }

@@ -54,6 +54,16 @@ def db_url() -> Iterator[str]:
             conn.execute("INSERT INTO assets (symbol, name) VALUES ('USDT', 'Tether')")
             for b in BASES:
                 conn.execute("INSERT INTO assets (symbol, name) VALUES (%s, %s)", (b, b))
+            # zegar testu: sygnały z chwilą decyzji w przeszłości zapisane „w tej chwili”
+            # (produkcyjnie created_at = now() i CHECK zapisu przed faktem, migracja 0010)
+            conn.execute(
+                "CREATE FUNCTION test_clock() RETURNS trigger LANGUAGE plpgsql AS "
+                "$$ BEGIN NEW.created_at := NEW.as_of; RETURN NEW; END $$"
+            )
+            conn.execute(
+                "CREATE TRIGGER a_test_clock BEFORE INSERT ON signals "
+                "FOR EACH ROW EXECUTE FUNCTION test_clock()"
+            )
         yield url
 
 
@@ -67,17 +77,21 @@ def reference(
     """Niezależne przeliczenie (czysty Python, bez `settle`): wejście w strefie po otwarciu
     przyciętym do strefy, potem stop przed celem, koniec czasu na zamknięciu ostatniej świecy."""
     entry = None
+    first = False
     for ts, o, h, lo, c in bars:
         if entry is None:
             if ts >= s.entry_valid_until_ms:
                 return "invalidated", None
             if lo <= s.entry_high and h >= s.entry_low:
                 entry = min(max(o, s.entry_low), s.entry_high)
+                first = not (s.entry_low <= o <= s.entry_high)  # wejście w trakcie świecy
             else:
                 continue
+        else:
+            first = False
         sign = 1 if s.side == "long" else -1
         stop_hit = lo <= s.stop if s.side == "long" else h >= s.stop
-        tp_hit = h >= s.target1 if s.side == "long" else lo <= s.target1
+        tp_hit = (h >= s.target1 if s.side == "long" else lo <= s.target1) and not first
         if stop_hit:
             return "closed_sl", sign * math.log(s.stop / entry) - ROUND_TRIP_COST
         if tp_hit:

@@ -143,11 +143,20 @@ def make_plan(  # noqa: PLR0913 (dane decyzji)
     )
 
 
+def worst_entry(plan: Plan) -> float:
+    """Krawędź strefy najdalsza od stopu nie jest najgorsza: najgorsze jest wejście najbliżej
+    ceny decyzji po złej stronie, czyli dla long górna, dla short dolna granica strefy (tam
+    strata na stopie jest największa; audyt 13.12.2026, ustalenie 4)."""
+    return plan.entry_high if plan.side == "long" else plan.entry_low
+
+
 def position_size(capital: float, risk: float, entry: float, stop: float) -> float:
-    """Ilość waluty: ryzyko kapitału / odległość do stopu, bez dźwigni (≤ kapitał / wejście)."""
+    """Ilość waluty, przy której strata na stopie razem z kosztami (prowizja i poślizg obu stron)
+    wynosi ryzyko · kapitał; bez dźwigni (≤ kapitał / wejście). `entry`: najgorsze wejście
+    (`worst_entry`)."""
     if not (capital > 0 and 0 < risk <= 1 and entry > 0 and stop > 0 and entry != stop):
         raise ValueError("nieprawidłowe dane pozycji")
-    qty = capital * risk / abs(entry - stop)
+    qty = capital * risk / (abs(entry - stop) + entry * ROUND_TRIP_COST)
     return min(qty, capital / entry)
 
 

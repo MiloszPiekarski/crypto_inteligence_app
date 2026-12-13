@@ -9,7 +9,7 @@ Co godzinę, w cyklu procesu ingest (po świecach), dla każdej pary z listy i o
   rozliczenia (przy pierwszym przebiegu `BACKFILL_DAYS` dni);
 - **open interest** w walucie bazowej: Bybit `GET /v5/market/open-interest` (intervalTime=1h,
   historia od ostatniego zapisu), OKX `GET /api/v5/public/open-interest` (tylko bieżąca
-  wartość `oiCcy`, zapis z chwilą pełnej godziny; historia OKX powstaje od uruchomienia).
+  wartość `oiCcy` z chwilą pomiaru z odpowiedzi; historia OKX powstaje od uruchomienia).
 
 Zapis bez nadpisywania (ON CONFLICT DO NOTHING; wartość z giełdy dla chwili się nie zmienia),
 instrument `perp` w `instruments` (symbol jak spot, `BASE-USDT`). Zamiast co 5 min (karta
@@ -146,10 +146,14 @@ class OkxDerivatives:
         rows = self._data(
             "publicGetPublicOpenInterest", {"instType": "SWAP", "instId": f"{base}-USDT-SWAP"}
         )
-        hour = now_ms // HOUR_MS * HOUR_MS
-        if not rows or hour < since_ms:
+        if not rows:
             return []
-        return [Point(hour, _f(rows[0]["oiCcy"]))]
+        # chwila pomiaru z odpowiedzi giełdy (nie pełna godzina: wartość znana dopiero wtedy;
+        # audyt 13.12.2026, ustalenie 17)
+        ts = int(str(rows[0].get("ts") or now_ms))
+        if ts < since_ms or ts > now_ms + HOUR_MS:
+            return []
+        return [Point(ts, _f(rows[0]["oiCcy"]))]
 
 
 class DerivativesStore(Protocol):
@@ -232,7 +236,12 @@ class DerivativesJob:
         self.store = store
         self.bases = tuple(bases)
 
-    def run(self, now_ms: int, log: Callable[[str], None] = print) -> DerivativesResult:
+    def run(
+        self,
+        now_ms: int,
+        log: Callable[[str], None] = print,
+        on_progress: Callable[[], None] = lambda: None,
+    ) -> DerivativesResult:
         res = DerivativesResult()
         for src in self.sources:
             for base in self.bases:
@@ -249,6 +258,7 @@ class DerivativesJob:
                     except Exception as exc:  # para i giełda wracają w następnym cyklu
                         key = f"{src.exchange}:{base}:{table}"
                         res.failed[key] = f"{type(exc).__name__}: {str(exc)[:200]}"
+                on_progress()  # heartbeat ingestu po każdej parze (ustalenie 18)
         log(f"ingest: derywaty zapisane {res.written}, błędy {len(res.failed)}")
         for key, err in sorted(res.failed.items())[:10]:
             log(f"ingest: derywaty {key} BŁĄD {err}")

@@ -25,7 +25,7 @@ from goatcash.signals._impl.barriers import HOUR_MS, VOL_WINDOW, hourly_sigma
 from goatcash.signals._impl.catalog import SignalType, TypesConfig
 from goatcash.signals._impl.governor import Status
 from goatcash.signals._impl.plan import Plan, make_plan, select
-from goatcash.signals._impl.settle import settle
+from goatcash.signals._impl.settle import CLOSED, STALE_MS, expire, settle
 from goatcash.signals._impl.store import SignalStore, StoredSignal, from_plan
 
 log = logging.getLogger(__name__)
@@ -89,7 +89,10 @@ class SignalJob:
         settled = unchanged = 0
         for s in self.store.unsettled():
             bars = self.store.bars(s.asset, s.quote, s.as_of_ms, now_ms)
-            new = s.with_position(settle(s.initial(), bars))
+            pos = settle(s.initial(), bars)
+            if pos.status not in CLOSED and now_ms >= s.close_by_ms + STALE_MS:
+                pos = expire(pos, bars)  # luka w świecach: rozliczenie z tego, co jest
+            new = s.with_position(pos)
             if new != s:
                 self.store.update(new)
                 settled += 1

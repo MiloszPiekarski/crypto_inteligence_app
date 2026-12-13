@@ -110,6 +110,7 @@ def parse(doc: Mapping[str, Any]) -> TypesConfig:
             mean_net=_float(w.get("mean_net"), "mean_net"),
             months=_int(w.get("months"), "months"),
             months_positive=_int(w.get("months_positive"), "months_positive"),
+            mean_p=_float(w.get("mean_p", 1.0), "mean_p"),
         )
         computed = status(backtest, [])
         if t.get("status") != computed.value:

@@ -449,7 +449,10 @@ def test_worker_mounts_models_read_only() -> None:
     mounts = [
         str(v) for v in cast(list[object], services["worker"]["volumes"]) if "models" in str(v)
     ]
-    assert mounts == ["${GOATCASH_MODELS_DIR:-../models}/ml_forecaster:/models/ml_forecaster:ro"]
+    assert mounts == [
+        "${GOATCASH_MODELS_DIR:-../models}/ml_forecaster:/models/ml_forecaster:ro",
+        "${GOATCASH_MODELS_DIR:-../models}/signals:/models/signals:ro",  # E19 (ADR-0011)
+    ]
     for name, service in services.items():
         if name != "worker":
             assert not any(

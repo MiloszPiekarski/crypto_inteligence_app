@@ -4,7 +4,7 @@ Cechy `fs-1p` każdej pary liczy ten sam kod co w treningu (`features_at` na
 `MarketView(as_of)`, status inny niż `ok` = NaN, jak `build_dataset`), potem
 `cross_section` (rangi i kontekst BTC z tej samej chwili). Kolumny modelu wybierane są po
 nazwach z manifestu artefaktu. Cena i σ 1 h z tych samych świec (`market_from_closes`).
-Za mało cech z wartością (mniej niż połowa) albo brak świec: para pominięta (brak sygnału).
+Za mało cech z wartością (mniej niż 90%) albo brak świec: para pominięta (brak sygnału).
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from goatcash.signals._impl.features import cross_section
 from goatcash.signals._impl.job import Market, market_from_closes
 from goatcash.signals._impl.model import SignalModel
 
-MIN_FEATURE_SHARE = 0.5
+MIN_FEATURE_SHARE = 0.9  # audyt 13.12.2026: prognoza tylko przy prawie pełnych cechach
 BTC = "BTC"
 
 

@@ -6,10 +6,12 @@ Utworzono: 2026-12-13
 
 Tabela `notifications`: jedno powiadomienie na zdarzenie (klucz `event_key`: zmiana statusu
 sygnału `signal:<uuid>:<status>` albo brief dnia `brief:<data>`), treść zapisana razem
-z kluczem (zapis przed wysyłką). Wysyłka „najwyżej raz”: worker przejmuje wiersz
-(`claimed_at`) przed wysłaniem i zapisuje `sent_at` po odpowiedzi Telegrama; restart po
-przejęciu, a przed wysłaniem, gubi powiadomienie (zapisane w `error`), ale nigdy go nie
-dubluje (test „podwójne zdarzenie i restart workera”, testy.md 3b, G19c).
+z kluczem (zapis przed wysyłką) i termin ważności (`expires_at`: nieaktualnego planu nie
+wysyłamy). Worker przejmuje wiersz (`claimed_at`) przed wysłaniem i zapisuje `sent_at` po
+odpowiedzi Telegrama; błąd przejściowy (sieć, 429, 5xx) zwalnia wiersz do ponowienia
+(`attempts`, najwyżej 5 prób). Podwójne zdarzenie i restart workera dają jeden wiersz
+(test „podwójne zdarzenie i restart workera”, testy.md 3b, G19c); restart po przejęciu,
+a przed wysłaniem, zostawia wiersz przejęty bez wysyłki (najwyżej raz, nie dokładnie raz).
 """
 
 from alembic import op
@@ -31,6 +33,8 @@ CREATE TABLE notifications (
     claimed_at timestamptz,
     sent_at timestamptz,
     error text CHECK (length(error) <= 500),
+    attempts integer NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 10),
+    expires_at timestamptz,
     CHECK (sent_at IS NULL OR claimed_at IS NOT NULL)
 );
 CREATE INDEX notifications_pending ON notifications (created_at) WHERE claimed_at IS NULL;

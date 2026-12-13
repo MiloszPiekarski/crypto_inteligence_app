@@ -2098,11 +2098,19 @@ export interface components {
              * @description informacja o braku porady inwestycyjnej (F-37)
              */
             disclaimer: string;
+            /**
+             * First Settled At
+             * @description chwila decyzji pierwszego rozliczonego sygnału (początek porównań)
+             */
+            first_settled_at: string | null;
             /** Hit Rate */
             hit_rate: number | null;
             /** Hits */
             hits: number;
-            /** Mean Net */
+            /**
+             * Mean Net
+             * @description średni wynik na transakcję (zwrot log)
+             */
             mean_net: number | null;
             /** Settled */
             settled: number;
@@ -2323,6 +2331,11 @@ export interface components {
              * @example BTC
              */
             quote: string;
+            /**
+             * Recorded At
+             * @description chwila zapisu w dzienniku (najpóźniej godzinę po decyzji, przed wynikiem)
+             */
+            recorded_at: string | null;
             /**
              * Side
              * @description long: kup; short: sprzedaj

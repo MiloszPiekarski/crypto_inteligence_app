@@ -42,6 +42,11 @@ def test_history_totals_equal_manual_sum() -> None:
     assert body["hit_rate"] == 0.5
     assert abs(body["total_net"] - sum(s.net or 0 for s in closed)) < 1e-12
     assert len(body["signals"]) == 3
+    first = min(s.as_of_ms for s in closed)
+    assert body["first_settled_at"] == datetime.fromtimestamp(
+        first / 1000, UTC
+    ).isoformat().replace("+00:00", "Z")
+    assert body["signals"][0]["recorded_at"] is not None
     assert body["disclaimer"]
 
 
@@ -70,7 +75,7 @@ def test_reason_when_types_enabled_but_no_signal_now() -> None:
             "types": [
                 {
                     "key": "H24_k1", "side": "long", "hours": 24, "k": 1.0,
-                    "walk_forward": {"n": 200, "hit_rate": 0.6, "mean_net": 0.01,
+                    "walk_forward": {"n": 200, "hit_rate": 0.62, "mean_net": 0.01, "mean_p": 0.64,
                                      "months": 10, "months_positive": 7},
                     "status": "testowy",
                     "model": {"artifact_id": "m", "manifest_sha256": "a" * 64},

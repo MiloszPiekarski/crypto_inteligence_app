@@ -6,6 +6,7 @@ import {
   kapitalZCiasteczka,
   krokiPlanu,
   kupITrzymaj,
+  najgorszeWejscie,
   szansaDotkniecia,
   szansaSlowami,
   wielkoscPozycji,
@@ -23,8 +24,8 @@ const SIATKA: TouchChance[] = [
 
 describe("sygnały w panelu", () => {
   it("wielkość pozycji jak position_size w silniku (ręczne przeliczenie)", () => {
-    // 10 000 · 1% / (100 − 95) = 20 sztuk; limit kapitał / wejście = 100
-    expect(wielkoscPozycji(10_000, 0.01, 100, 95)).toBeCloseTo(20, 12);
+    // 10 000 · 1% / (100 − 95 + 100 · 0,003) = 100 / 5,3; strata na stopie z kosztami = 100
+    expect(wielkoscPozycji(10_000, 0.01, 100, 95)).toBeCloseTo(100 / 5.3, 12);
     // stop bardzo blisko: ryzyko dałoby 1000 sztuk, ale bez dźwigni najwyżej 100
     expect(wielkoscPozycji(10_000, 0.01, 100, 99.9)).toBeCloseTo(100, 12);
     expect(wielkoscPozycji(10_000, 0.01, 100, 100)).toBeNull();
@@ -37,12 +38,15 @@ describe("sygnały w panelu", () => {
     expect(kroki[0]).toContain("BTC/USDT");
     expect(kroki[1]).toContain("kupna z limitem");
     expect(kroki.join(" ")).toContain("Zamknij pozycję najpóźniej");
-    const q = wielkoscPozycji(10_000, 0.01, s.entry_high, s.stop) as number;
+    const q = wielkoscPozycji(10_000, 0.01, najgorszeWejscie(s), s.stop) as number;
     expect(kroki.at(-1)).toContain(String(Number(q.toPrecision(6))).replace(".", ","));
     expect(krokiPlanu(s, "UTC", null)).toHaveLength(5);
     expect(krokiPlanu({ ...s, side: "short" }, "UTC", null)[1]).toContain("Jeśli masz BTC");
     expect(czynnosc("long")).toBe("Kup");
     expect(czynnosc("short")).toBe("Sprzedaj");
+    // short: najgorsze wejście to dolna granica strefy (cena decyzji), najbliżej stopu
+    const krotki = { ...s, side: "short" as const, stop: s.price * 1.04 };
+    expect(najgorszeWejscie(krotki)).toBe(s.entry_low);
   });
 
   it("pewność sygnału z atrapy nie jest w okolicy 50% (warunek właściciela)", () => {

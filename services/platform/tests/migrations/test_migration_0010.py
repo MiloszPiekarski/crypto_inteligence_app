@@ -84,6 +84,7 @@ def row(**kw: Any) -> dict[str, Any]:
         "entry_at": None,
         "exit_at": None,
         "net": None,
+        "created_at": None,  # None = chwila decyzji (zapis przed faktem)
     }
     base.update(kw)
     return base
@@ -92,12 +93,14 @@ def row(**kw: Any) -> dict[str, Any]:
 INSERT = """
 INSERT INTO signals (public_id, asset_id, quote_asset_id, side, signal_type, model_version,
     type_status, as_of, price, entry_low, entry_high, stop, target1, target2,
-    entry_valid_until, close_by, confidence, expected_net, status, entry_at, exit_at, net)
+    entry_valid_until, close_by, confidence, expected_net, status, entry_at, exit_at, net,
+    created_at)
 SELECT %(public_id)s, b.asset_id, q.asset_id, %(side)s, %(signal_type)s, 'm-1', 'testowy',
     %(as_of)s::timestamptz, %(price)s, %(entry_low)s, %(entry_high)s, %(stop)s, %(target1)s,
     %(target2)s, %(as_of)s::timestamptz + interval '4 hours',
     %(as_of)s::timestamptz + interval '25 hours', %(confidence)s, %(expected_net)s, %(status)s,
-    %(entry_at)s, %(exit_at)s, %(net)s
+    %(entry_at)s, %(exit_at)s, %(net)s,
+    coalesce(%(created_at)s::timestamptz, %(as_of)s::timestamptz)
 FROM assets b, assets q WHERE b.symbol = 'BTC' AND q.symbol = 'USDT'
 """
 
@@ -123,6 +126,9 @@ def test_valid_signal_inserted_and_duplicate_key_rejected(migrated: str) -> None
         {"status": "closed_tp", "entry_at": "2026-12-13T13:00:00Z"},  # zamknięty bez wyniku
         {"status": "invalidated", "exit_at": "2026-12-13T16:00:00Z", "net": 0.01},
         # recenzja, ustalenie 4: NaN w PostgreSQL jest większe od każdej liczby
+        # audyt 13.12.2026, ustalenie 9: zapis po fakcie (2 h po decyzji) i z przeszłości
+        {"created_at": "2026-12-13T04:00:01Z"},
+        {"created_at": "2026-12-13T01:59:59Z"},
         {"expected_net": float("nan")},
         {"price": float("nan")},
         {"target2": float("inf")},
@@ -167,6 +173,21 @@ def test_settled_states_accepted(migrated: str) -> None:
     )
     execute(migrated, INSERT, short)
     assert execute(migrated, "SELECT count(*) FROM signals")[0][0] == 4
+
+
+def test_closed_signal_is_immutable(migrated: str) -> None:
+    """Ustalenie 9: rozliczenie zamkniętego sygnału nie do przepisania (wyzwalacz), otwarty
+    zamyka się normalnie."""
+    pid = uuid.uuid4()
+    execute(migrated, INSERT, row(public_id=pid, as_of="2026-12-13T07:00:00Z"))
+    execute(
+        migrated,
+        "UPDATE signals SET status = 'closed_sl', entry_at = as_of, exit_at = as_of + "
+        "interval '2 hours', net = -0.05 WHERE public_id = %s",
+        (pid,),
+    )
+    with pytest.raises(psycopg.errors.RaiseException, match="niezmienne"):
+        execute(migrated, "UPDATE signals SET net = 0.5 WHERE public_id = %s", (pid,))
 
 
 def test_down_and_up_again(db_url: str, migrated: str) -> None:

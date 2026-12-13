@@ -14,10 +14,11 @@ Statusy: `active` (czeka na wejście) → `open` (cena weszła w strefę) → `c
 `closed_sl`, `closed_time` albo `invalidated` (bez wejścia w czasie ważności strefy).
 Uprawnienia konta worker (INSERT kolumn planu, UPDATE tylko kolumn rozliczenia) dochodzą
 w `infra/compose/staging/ensure-writer-role.sh` razem z workerem rozliczeń (krok S1); do
-tego czasu worker nie ma dostępu do tabeli. Baza pilnuje spójności pojedynczego wiersza, nie
-przejść statusów (te pilnuje `goatcash.signals` i test rozliczeń). Liczby: NaN i nieskończoność
-są odrzucane jawnie, bo w PostgreSQL NaN jest większe od każdej liczby i przeszłoby
-`x > 0` (recenzja, ustalenie 4).
+tego czasu worker nie ma dostępu do tabeli. Baza pilnuje spójności pojedynczego wiersza,
+zapisu przed faktem (`created_at` najpóźniej godzinę po `as_of`) i niezmienności zamkniętego
+sygnału (wyzwalacz); przejść statusów otwartego sygnału pilnuje `goatcash.signals`.
+Liczby: NaN i nieskończoność są odrzucane jawnie, bo w PostgreSQL NaN jest większe od każdej
+liczby i przeszłoby `x > 0` (recenzja, ustalenie 4).
 """
 
 from alembic import op
@@ -60,6 +61,11 @@ CREATE TABLE signals (
     exit_price double precision CHECK (exit_price > 0 AND exit_price < 'Infinity'),
     net double precision CHECK (net > '-Infinity' AND net < 'Infinity'),
     created_at timestamptz NOT NULL DEFAULT now(),
+    -- zapis przed faktem (audyt 13.12.2026, ustalenie 9): najpóźniej godzinę po decyzji;
+    -- konto worker nie ma INSERT na created_at, więc zawsze jest to chwila zapisu
+    CONSTRAINT signals_written_before CHECK (
+        created_at >= as_of AND created_at <= as_of + interval '1 hour'
+    ),
     CONSTRAINT signals_side_levels CHECK (
         (side = 'long' AND stop < entry_low AND entry_high <= target1 AND target1 < target2)
         OR (side = 'short' AND target2 < target1 AND target1 <= entry_low AND entry_high < stop)
@@ -73,12 +79,23 @@ CREATE TABLE signals (
     )
 );
 CREATE UNIQUE INDEX signals_key ON signals (asset_id, quote_asset_id, signal_type, side, as_of);
+-- dziennik niezmienny po zamknięciu: rozliczenia zamkniętego sygnału nie da się przepisać
+CREATE FUNCTION signals_closed_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.status IN ('closed_tp', 'closed_sl', 'closed_time', 'invalidated') THEN
+        RAISE EXCEPTION 'sygnał % zamknięty: rozliczenie jest niezmienne', OLD.public_id;
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER signals_closed_immutable BEFORE UPDATE ON signals
+    FOR EACH ROW EXECUTE FUNCTION signals_closed_immutable();
 CREATE INDEX signals_status ON signals (status, as_of DESC);
 GRANT SELECT ON signals TO goatcash_readonly;
 """
 
 _DOWN = """
 DROP TABLE signals;
+DROP FUNCTION signals_closed_immutable();
 """
 
 

@@ -95,6 +95,9 @@ class WorkerWiring:
 # powiadomień (13.).
 WORKER_DB_CONNECTIONS = 13
 SIGNALS_DELAY_MS = 5 * 60_000  # sygnały 5 min po pełnej godzinie (świece godziny zapisane)
+SIGNALS_RETRY_MS = 5 * 60_000
+SIGNALS_TRIES = 3
+NOTIFY_LOOKBACK_MS = 48 * HOUR_MS
 
 
 def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = None) -> WorkerWiring:
@@ -178,10 +181,14 @@ def signal_job(url: str, universe: list[Any]) -> Any:
         models: dict[tuple[str, str], Any] = {}
         for t in types.enabled:
             assert t.model is not None  # noqa: S101 (load_types: włączony typ ma model)
-            models[(t.key, t.side)] = load_model(
-                base / t.model.artifact_id, expected_sha256=t.model.manifest_sha256
-            )
-        predictor = ModelPredictor(PostgresRefSource(_connect(url)), universe, models)
+            try:
+                models[(t.key, t.side)] = load_model(
+                    base / t.model.artifact_id, expected_sha256=t.model.manifest_sha256
+                )
+            except (ValueError, OSError) as exc:  # brak albo zmieniony artefakt: tylko ten typ
+                print(f"worker: sygnały: typ {t.key} {t.side} bez modelu ({exc}), bez kandydatów")
+        if models:
+            predictor = ModelPredictor(PostgresRefSource(_connect(url)), universe, models)
     enabled = ", ".join(f"{t.key} {t.side}" for t in types.enabled) or "brak (Brak sygnału)"
     print(f"worker: sygnały {types.version}, włączone typy: {enabled}")
     return SignalJob(store, types, predictor, quote=load_universe().quote.symbol)
@@ -222,7 +229,7 @@ def worker_main() -> int:
         f"worker: start {producer}, fs-1p {job.version}, agenci: {len(agent_worker.agents.agents)}"
     )
     last_settle = 0.0
-    last_signal_hour = -1
+    schedule = SignalSchedule()
     while not stop["now"]:
         features.step(block_ms=1000)
         relay_outbox(outbox, client, producer=producer, types=(FEATURES_READY,))  # pyright: ignore[reportArgumentType]
@@ -238,29 +245,58 @@ def worker_main() -> int:
             print(f"worker: Evaluator: rozliczone {settled}, nierozliczalne {unsettleable}")
             last_settle = time.monotonic()
         now = int(time.time() * 1000)
-        if (
-            w.signals is not None
-            and now // HOUR_MS != last_signal_hour
-            and (now % HOUR_MS >= SIGNALS_DELAY_MS)
-        ):
-            last_signal_hour = now // HOUR_MS
+        if w.signals is not None and schedule.due(now):
             try:
                 res = w.signals.run(now)
                 print(
                     f"worker: sygnały: rozliczone {res.settled}, kandydaci {res.candidates}, "
                     f"zapisane {res.written}"
                 )
-                notify_step(w, res.changed, now)
-            except Exception:
+                notify_step(w, now)
+                schedule.done(now)
+            except Exception:  # ponowienie za 5 min, najwyżej 3 próby w godzinie
+                schedule.failed(now)
                 logging.getLogger("goatcash.signals").exception("worker: krok sygnałów")
         HEARTBEAT.touch()
     narrations.close()
     return 0
 
 
-def notify_step(w: WorkerWiring, changed: list[Any], now_ms: int) -> None:
-    """Powiadomienia E19c: kolejka (zawsze) i wysyłka na Telegram (tylko z tokenem i chat id
-    w środowisku, nakładka compose.telegram.yaml); poranny brief raz dziennie."""
+@dataclass
+class SignalSchedule:
+    """Krok sygnałów raz na godzinę, 5 min po pełnej godzinie; po błędzie ponowienie za 5 min,
+    najwyżej `SIGNALS_TRIES` prób w godzinie (audyt 13.12.2026, ustalenie 19: wcześniej błąd
+    oznaczał pominięcie całej godziny)."""
+
+    last_hour: int = -1
+    tries_hour: int = -1
+    tries: int = 0
+    next_try_ms: int = 0
+
+    def due(self, now_ms: int) -> bool:
+        hour = now_ms // HOUR_MS
+        if hour != self.tries_hour:
+            self.tries_hour, self.tries = hour, 0
+        return (
+            hour != self.last_hour
+            and now_ms % HOUR_MS >= SIGNALS_DELAY_MS
+            and now_ms >= self.next_try_ms
+            and self.tries < SIGNALS_TRIES
+        )
+
+    def done(self, now_ms: int) -> None:
+        self.last_hour = now_ms // HOUR_MS
+
+    def failed(self, now_ms: int) -> None:
+        self.tries += 1
+        self.next_try_ms = now_ms + SIGNALS_RETRY_MS
+
+
+def notify_step(w: WorkerWiring, now_ms: int) -> None:
+    """Powiadomienia E19c: kolejka ze stanu bazy (sygnały nierozliczone i zamknięte w ostatnich
+    48 h; klucz zdarzenia jest idempotentny, więc awaria między zapisem sygnału a kolejką nie
+    gubi zdarzenia) i wysyłka na Telegram (tylko z tokenem i chat id w środowisku, nakładka
+    compose.telegram.yaml); poranny brief raz dziennie."""
     from goatcash.alerts.api import (  # noqa: PLC0415
         deliver,
         enqueue_brief,
@@ -270,10 +306,15 @@ def notify_step(w: WorkerWiring, changed: list[Any], now_ms: int) -> None:
 
     if w.notifications is None:
         return
-    queued = enqueue_signals(w.notifications, changed)
     store = w.signals.store
-    queued += int(enqueue_brief(w.notifications, now_ms, store.unsettled(), store.settled_all()))
-    sent, errors = deliver(w.notifications, sender_from_env())
+    queued = enqueue_signals(w.notifications, store.recent(now_ms - NOTIFY_LOOKBACK_MS))
+    enabled = len(w.signals.types.enabled)
+    queued += int(
+        enqueue_brief(
+            w.notifications, now_ms, store.unsettled(), store.settled_all(), enabled_types=enabled
+        )
+    )
+    sent, errors = deliver(w.notifications, sender_from_env(), now_ms)
     print(f"worker: powiadomienia: w kolejce {queued}, wysłane {sent}, błędy {errors}")
 
 

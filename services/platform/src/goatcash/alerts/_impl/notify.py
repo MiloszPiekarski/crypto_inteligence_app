@@ -4,8 +4,11 @@
   z sygnału, ADR-0011 pkt 5): nowy sygnał (plan), wejście, cel, stop, koniec czasu,
   unieważnienie; brief dnia: sygnały aktywne i otwarte oraz wynik dziennika.
 - Kolejka `notifications` (migracja 0011): `enqueue` zapisuje treść pod kluczem zdarzenia
-  (ON CONFLICT DO NOTHING: podwójne zdarzenie = jeden wiersz), `deliver` przejmuje wiersz
-  przed wysłaniem (najwyżej raz) i zapisuje wynik.
+  z terminem ważności (ON CONFLICT DO NOTHING: podwójne zdarzenie = jeden wiersz), `deliver`
+  przejmuje wiersz przed wysłaniem, przy błędzie przejściowym zwalnia go do ponowienia
+  (najwyżej 5 prób), nieaktualnych nie wysyła. Gwarancja: najwyżej raz na zdarzenie poza
+  rzadkim przypadkiem zerwanego połączenia po przyjęciu wiadomości przez Telegram (ponowienie
+  może dać duplikat).
 - Wysyłka: Bot API Telegrama (`sendMessage`), token i chat id ze zmiennych
   `GOATCASH_TELEGRAM_BOT_TOKEN` i `GOATCASH_TELEGRAM_CHAT_ID` (SOPS, sekcja `telegram`); bez
   nich kolejka się zapełnia, ale nic nie wychodzi. Token nie trafia do logów ani błędów.
@@ -91,7 +94,11 @@ def signal_message(s: StoredSignal) -> str:
 
 
 def brief_message(
-    day: str, current: Sequence[StoredSignal], settled: Sequence[StoredSignal]
+    day: str,
+    current: Sequence[StoredSignal],
+    settled: Sequence[StoredSignal],
+    *,
+    enabled_types: int = 0,
 ) -> str:
     """Poranny brief: sygnały teraz i wynik dziennika (tylko liczby z Ledgera sygnałów)."""
     lines = [f"GoatCash, brief {day}"]
@@ -102,13 +109,18 @@ def brief_message(
             for s in current[:10]
         ]
     else:
-        lines.append("Brak sygnału: żaden typ nie ma teraz przewagi z pewnością co najmniej 60%.")
+        lines.append(
+            "Brak sygnału: model nie widzi teraz żadnej waluty z pewnością co najmniej 60%."
+            if enabled_types
+            else "Brak sygnału: żaden typ sygnału nie ma potwierdzonej przewagi."
+        )
     nets = [s.net for s in settled if s.net is not None]
     if nets:
         hits = sum(1 for s in settled if s.status == "closed_tp")
+        mean = sum(nets) / len(nets)
         lines.append(
             f"Dziennik: {len(nets)} rozliczonych, trafione {round(100 * hits / len(nets))}%, "
-            f"suma po kosztach {_proc(math.exp(sum(nets)) - 1)}"
+            f"średnio na transakcję po kosztach {_proc(math.exp(mean) - 1)}"
         )
     lines.append(DISCLAIMER)
     return "\n".join(lines)
@@ -118,19 +130,30 @@ def brief_message(
 class Pending:
     notification_id: int
     body: str
+    attempts: int = 0
+
+
+class TransientSendError(RuntimeError):
+    """Błąd przed potwierdzeniem dostarczenia (sieć, 429, 5xx): powiadomienie wraca do kolejki."""
+
+
+MAX_ATTEMPTS = 5
+CLOSED_TTL_MS = 24 * 3_600_000  # wynik zamkniętego sygnału ważny dobę
+DAY_MS = 24 * 3_600_000
 
 
 class NotificationStore(Protocol):
-    def enqueue(self, event_key: str, body: str) -> bool: ...
-    def claim(self, limit: int) -> list[Pending]: ...
+    def enqueue(self, event_key: str, body: str, expires_ms: int | None = None) -> bool: ...
+    def claim(self, limit: int, now_ms: int) -> list[Pending]: ...
     def finish(self, notification_id: int, error: str | None) -> None: ...
+    def release(self, notification_id: int, error: str) -> None: ...
 
 
 class InMemoryNotificationStore:
     def __init__(self) -> None:
         self.rows: dict[str, dict[str, Any]] = {}
 
-    def enqueue(self, event_key: str, body: str) -> bool:
+    def enqueue(self, event_key: str, body: str, expires_ms: int | None = None) -> bool:
         if event_key in self.rows:
             return False
         self.rows[event_key] = {
@@ -139,26 +162,38 @@ class InMemoryNotificationStore:
             "claimed": False,
             "sent": False,
             "error": None,
+            "attempts": 0,
+            "expires": expires_ms,
         }
         return True
 
-    def claim(self, limit: int) -> list[Pending]:
+    def claim(self, limit: int, now_ms: int) -> list[Pending]:
         out: list[Pending] = []
         for r in self.rows.values():
-            if not r["claimed"] and len(out) < limit:
+            fresh = r["expires"] is None or r["expires"] > now_ms
+            if not r["claimed"] and fresh and len(out) < limit:
                 r["claimed"] = True
-                out.append(Pending(r["id"], r["body"]))
+                out.append(Pending(r["id"], r["body"], r["attempts"]))
         return out
 
+    def _row(self, notification_id: int) -> dict[str, Any]:
+        return next(r for r in self.rows.values() if r["id"] == notification_id)
+
     def finish(self, notification_id: int, error: str | None) -> None:
-        for r in self.rows.values():
-            if r["id"] == notification_id:
-                r["sent"] = error is None
-                r["error"] = error
+        r = self._row(notification_id)
+        r["sent"] = error is None
+        r["error"] = error
+
+    def release(self, notification_id: int, error: str) -> None:
+        r = self._row(notification_id)
+        r["claimed"] = False
+        r["attempts"] += 1
+        r["error"] = error
 
 
 class PostgresNotificationStore:
-    """Konto `goatcash_worker`: INSERT (klucz, kanał, treść), UPDATE przejęcia i wyniku."""
+    """Konto `goatcash_worker`: INSERT (klucz, kanał, treść, ważność), UPDATE przejęcia, prób
+    i wyniku."""
 
     def __init__(self, connect: Callable[[], psycopg.Connection[Any]]) -> None:
         self._connect = connect
@@ -170,31 +205,35 @@ class PostgresNotificationStore:
             self._conn.autocommit = True
         return self._conn
 
-    def enqueue(self, event_key: str, body: str) -> bool:
+    def enqueue(self, event_key: str, body: str, expires_ms: int | None = None) -> bool:
+        expires = None if expires_ms is None else datetime.fromtimestamp(expires_ms / 1000, UTC)
         row = (
             self._c()
             .execute(
-                "INSERT INTO notifications (event_key, channel, body) VALUES (%s, 'telegram', %s) "
+                "INSERT INTO notifications (event_key, channel, body, expires_at) "
+                "VALUES (%s, 'telegram', %s, %s) "
                 "ON CONFLICT (event_key) DO NOTHING RETURNING notification_id",
-                (event_key, body[:MAX_BODY]),
+                (event_key, body[:MAX_BODY], expires),
             )
             .fetchone()
         )
         return row is not None
 
-    def claim(self, limit: int) -> list[Pending]:
+    def claim(self, limit: int, now_ms: int) -> list[Pending]:
+        now = datetime.fromtimestamp(now_ms / 1000, UTC)
         rows = (
             self._c()
             .execute(
                 "UPDATE notifications SET claimed_at = now() WHERE notification_id IN ("
                 "SELECT notification_id FROM notifications WHERE claimed_at IS NULL "
+                "AND (expires_at IS NULL OR expires_at > %s) "
                 "ORDER BY created_at LIMIT %s FOR UPDATE SKIP LOCKED) "
-                "RETURNING notification_id, body",
-                (limit,),
+                "RETURNING notification_id, body, attempts",
+                (now, limit),
             )
             .fetchall()
         )
-        return [Pending(int(r[0]), str(r[1])) for r in rows]
+        return [Pending(int(r[0]), str(r[1]), int(r[2])) for r in rows]
 
     def finish(self, notification_id: int, error: str | None) -> None:
         self._c().execute(
@@ -203,16 +242,25 @@ class PostgresNotificationStore:
             {"err": None if error is None else error[:500], "id": notification_id},
         )
 
+    def release(self, notification_id: int, error: str) -> None:
+        self._c().execute(
+            "UPDATE notifications SET claimed_at = NULL, attempts = attempts + 1, error = %s "
+            "WHERE notification_id = %s",
+            (error[:500], notification_id),
+        )
+
     def close(self) -> None:
         if self._conn is not None:
             self._conn.close()
 
 
 Sender = Callable[[str], None]
+RETRY_HTTP = {429, 500, 502, 503, 504}
 
 
 def telegram_sender(token: str, chat_id: str, *, opener: Any = None) -> Sender:
-    """Wysyłka `sendMessage`; błąd bez tokenu w treści (adres zapytania zawiera token)."""
+    """Wysyłka `sendMessage`; błąd bez tokenu w treści (adres zapytania zawiera token).
+    Brak połączenia, 429 i 5xx = `TransientSendError` (ponowienie); inne błędy bez ponowienia."""
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     open_ = opener if opener is not None else urllib.request.urlopen
 
@@ -225,9 +273,10 @@ def telegram_sender(token: str, chat_id: str, *, opener: Any = None) -> Sender:
             with open_(req, timeout=TIMEOUT_S) as resp:
                 body = json.loads(resp.read().decode() or "{}")
         except urllib.error.HTTPError as exc:
-            raise RuntimeError(f"Telegram: HTTP {exc.code}") from None
+            kind = TransientSendError if exc.code in RETRY_HTTP else RuntimeError
+            raise kind(f"Telegram: HTTP {exc.code}") from None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            raise RuntimeError(f"Telegram: brak połączenia ({type(exc).__name__})") from None
+            raise TransientSendError(f"Telegram: brak połączenia ({type(exc).__name__})") from None
         if not body.get("ok"):
             raise RuntimeError(f"Telegram: odpowiedź bez ok (kod {body.get('error_code')})")
 
@@ -242,14 +291,25 @@ def sender_from_env(environ: dict[str, str] | None = None) -> Sender | None:
     return telegram_sender(token, chat)
 
 
-def deliver(store: NotificationStore, send: Sender | None, *, limit: int = 20) -> tuple[int, int]:
-    """Wysyła oczekujące (najwyżej raz każde); zwraca (wysłane, błędy). Bez nadawcy nic."""
+def deliver(
+    store: NotificationStore, send: Sender | None, now_ms: int, *, limit: int = 20
+) -> tuple[int, int]:
+    """Wysyła oczekujące i jeszcze ważne; zwraca (wysłane, błędy). Błąd przejściowy zwalnia
+    wiersz do ponowienia (najwyżej `MAX_ATTEMPTS` prób); inny błąd kończy wiersz. Bez nadawcy
+    nic (wiersze czekają w kolejce do terminu ważności)."""
     if send is None:
         return 0, 0
     ok = err = 0
-    for p in store.claim(limit):
+    for p in store.claim(limit, now_ms):
         try:
             send(p.body)
+        except TransientSendError as exc:
+            message = f"{type(exc).__name__}: {exc}"
+            if p.attempts + 1 < MAX_ATTEMPTS:
+                store.release(p.notification_id, message)
+            else:
+                store.finish(p.notification_id, message)
+            err += 1
         except Exception as exc:  # błąd jednego nie zatrzymuje kolejnych
             store.finish(p.notification_id, f"{type(exc).__name__}: {exc}")
             err += 1
@@ -259,10 +319,23 @@ def deliver(store: NotificationStore, send: Sender | None, *, limit: int = 20) -
     return ok, err
 
 
+def expires_ms(s: StoredSignal) -> int:
+    """Termin ważności powiadomienia: plan do końca ważności strefy, otwarta pozycja do
+    `close_by`, wynik zamkniętej (i unieważnienie) dobę po wyjściu."""
+    if s.status == "active":
+        return s.entry_valid_until_ms
+    if s.status == "open":
+        return s.close_by_ms
+    return (s.exit_ms or s.close_by_ms) + CLOSED_TTL_MS
+
+
 def enqueue_signals(store: NotificationStore, signals: Sequence[StoredSignal]) -> int:
-    """Powiadomienie na każdy (sygnał, status); powtórzenie zdarzenia nic nie dodaje."""
+    """Powiadomienie na każdy (sygnał, status); powtórzenie zdarzenia nic nie dodaje, więc
+    worker może co godzinę przejść cały bieżący stan bazy (awaria między zapisem sygnału
+    a kolejką nie gubi zdarzenia; audyt 13.12.2026, ustalenie 7c)."""
     return sum(
-        store.enqueue(f"signal:{s.public_id}:{s.status}", signal_message(s)) for s in signals
+        store.enqueue(f"signal:{s.public_id}:{s.status}", signal_message(s), expires_ms(s))
+        for s in signals
     )
 
 
@@ -271,10 +344,14 @@ def enqueue_brief(
     now_ms: int,
     current: Sequence[StoredSignal],
     settled: Sequence[StoredSignal],
+    *,
+    enabled_types: int = 0,
 ) -> bool:
-    """Brief raz dziennie od `BRIEF_HOUR_UTC` (klucz z datą UTC)."""
+    """Brief raz dziennie od `BRIEF_HOUR_UTC` (klucz z datą UTC, ważny do końca dnia)."""
     now = datetime.fromtimestamp(now_ms / 1000, UTC)
     if now.hour < BRIEF_HOUR_UTC:
         return False
     day = now.strftime("%Y-%m-%d")
-    return store.enqueue(f"brief:{day}", brief_message(day, current, settled))
+    end = now_ms // DAY_MS * DAY_MS + DAY_MS
+    body = brief_message(day, current, settled, enabled_types=enabled_types)
+    return store.enqueue(f"brief:{day}", body, end)

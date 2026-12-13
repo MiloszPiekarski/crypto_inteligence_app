@@ -30,6 +30,7 @@ from goatcash.signals.api import (
     position_size,
     select,
     status,
+    worst_entry,
 )
 
 SPEC = BarrierSpec(24, 1.0)
@@ -115,7 +116,13 @@ def test_never_signal_below_60_or_nonpositive_ev(  # noqa: PLR0913, PLR0917 (Hyp
 
 
 def test_position_size() -> None:
-    assert position_size(10_000, 0.01, 100.0, 95.0) == pytest.approx(20.0)
+    # 100 / (5 + 100 · 0,003) = 18,867…: strata na stopie z kosztami = 1% kapitału
+    q = position_size(10_000, 0.01, 100.0, 95.0)
+    assert q == pytest.approx(100 / 5.3)
+    assert q * (5 + 100 * ROUND_TRIP_COST) == pytest.approx(100.0)
+    short = _plan("X/USDT", "short", 0.7)
+    assert worst_entry(short) == short.entry_low  # cena decyzji, najbliżej stopu
+    assert worst_entry(_plan("X/USDT", "long", 0.7)) == 100.0
     # stop bardzo blisko: ilość obcięta do kapitału (bez dźwigni)
     assert position_size(10_000, 0.01, 100.0, 99.99) == pytest.approx(100.0)
     with pytest.raises(ValueError, match="pozycji"):
@@ -139,30 +146,35 @@ def test_select_one_per_pair_and_side_limit() -> None:
     assert len({c.pair for c in chosen}) == len(chosen)
 
 
-GOOD_WF = Backtest(n=100, hit_rate=0.6, mean_net=0.004, months=10, months_positive=7)
+GOOD_WF = Backtest(n=100, hit_rate=0.62, mean_net=0.004, months=10, months_positive=7, mean_p=0.65)
 
 
-def live(hits: int, n: int, net: float) -> list[Settled]:
-    return [Settled(i < hits, net) for i in range(n)]
+def live(hits: int, n: int, net: float, p: float = 0.62) -> list[Settled]:
+    return [Settled(i < hits, net, p) for i in range(n)]
 
 
 @pytest.mark.parametrize(
     ("wf", "rows", "want"),
     [
-        (Backtest(100, 0.54, 0.01, 10, 7), [], Status.DISABLED),  # walk-forward poniżej 55%
-        (Backtest(100, 0.7, 0.0, 10, 7), [], Status.DISABLED),  # wynik równo 0
-        (Backtest(WINDOW - 1, 0.7, 0.01, 10, 7), [], Status.DISABLED),  # za mało przypadków
+        (Backtest(100, 0.59, 0.01, 10, 7, 0.6), [], Status.DISABLED),  # trafność < 60%
+        (Backtest(100, 0.6, 0.01, 10, 7, 0.65), [], Status.TEST),  # równo 60%, tolerancja 0,05
+        (Backtest(100, 0.7, 0.0, 10, 7, 0.65), [], Status.DISABLED),  # wynik równo 0
+        (Backtest(WINDOW - 1, 0.7, 0.01, 10, 7, 0.65), [], Status.DISABLED),  # za mało przypadków
+        # audyt 13.12.2026, ustalenie 2: pewność 0,82 przy trafności 0,62 = pewność zawyżona
+        (Backtest(376, 0.62, 0.08, 10, 7, 0.82), [], Status.DISABLED),
+        (Backtest(376, 0.62, 0.08, 10, 7), [], Status.DISABLED),  # bez średniej pewności
         (GOOD_WF, [], Status.TEST),
         # stabilność w czasie (uzupełnienie S8 po S0): short 7 dni z derywatami, 6 z 13 miesięcy
-        (Backtest(376, 0.62, 0.08, 13, 6), [], Status.DISABLED),
-        (Backtest(376, 0.62, 0.08, 5, 5), [], Status.DISABLED),  # za mało miesięcy
-        (Backtest(376, 0.62, 0.08, 10, 6), [], Status.TEST),  # równo 60% miesięcy
+        (Backtest(376, 0.62, 0.08, 13, 6, 0.65), [], Status.DISABLED),
+        (Backtest(376, 0.62, 0.08, 5, 5, 0.65), [], Status.DISABLED),  # za mało miesięcy
+        (Backtest(376, 0.62, 0.08, 10, 6, 0.65), [], Status.TEST),  # równo 60% miesięcy
         (GOOD_WF, live(29, 29, 0.01), Status.TEST),  # 29 < 30 na żywo
-        (GOOD_WF, live(17, 30, 0.002), Status.CONFIRMED),  # 56,7% i wynik > 0
-        (GOOD_WF, live(16, 30, 0.002), Status.TEST),  # 53,3%: nie wyłącza, nie potwierdza
-        (GOOD_WF, live(14, 30, 0.002), Status.DISABLED),  # 46,7% < 50%
+        (GOOD_WF, live(19, 30, 0.002), Status.CONFIRMED),  # 63,3%, wynik > 0, pewność 0,62
+        (GOOD_WF, live(18, 30, 0.002), Status.CONFIRMED),  # równo 60%
+        (GOOD_WF, live(17, 30, 0.002, 0.6), Status.TEST),  # 56,7%: nie wyłącza, nie potwierdza
+        (GOOD_WF, live(16, 30, 0.002), Status.DISABLED),  # 53,3% < 55%
+        (GOOD_WF, live(19, 30, 0.002, 0.75), Status.DISABLED),  # 63,3% < 0,75 − 0,05
         (GOOD_WF, live(20, 30, 0.0), Status.DISABLED),  # wynik równo 0
-        (GOOD_WF, live(15, 30, 0.001), Status.TEST),  # równo 50%: nie wyłącza
     ],
 )
 def test_governor_table(wf: Backtest, rows: list[Settled], want: Status) -> None:
@@ -171,7 +183,7 @@ def test_governor_table(wf: Backtest, rows: list[Settled], want: Status) -> None
 
 def test_governor_uses_last_window_for_disable() -> None:
     history = (
-        live(60, 60, 0.01) + [Settled(False, -0.01)] * WINDOW
+        live(60, 60, 0.01) + [Settled(False, -0.01, 0.62)] * WINDOW
     )  # dobra historia, złe ostatnie 30
     assert status(GOOD_WF, history) is Status.DISABLED
 

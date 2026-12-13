@@ -341,8 +341,9 @@ def insert_signals(conn: Any) -> None:
             "INSERT INTO signals (public_id, asset_id, quote_asset_id, side, signal_type, "
             "model_version, type_status, as_of, price, entry_low, entry_high, stop, target1, "
             "target2, entry_valid_until, close_by, confidence, expected_net, status, entry_at, "
-            "entry_price, exit_at, exit_price, net) SELECT %s, a.asset_id, q.asset_id, %s, %s, "
-            "%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s "
+            "entry_price, exit_at, exit_price, net, created_at) SELECT %s, a.asset_id, "
+            "q.asset_id, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
+            "%s, %s, %s, %s "
             "FROM assets a, assets q WHERE a.symbol = %s AND q.symbol = %s",
             (
                 s.public_id, s.side, s.signal_type, s.model_version, s.type_status,
@@ -350,7 +351,7 @@ def insert_signals(conn: Any) -> None:
                 s.target2, _dt(s.entry_valid_until_ms), _dt(s.close_by_ms), s.confidence,
                 s.expected_net, s.status, None if s.entry_ms is None else _dt(s.entry_ms),
                 s.entry_price, None if s.exit_ms is None else _dt(s.exit_ms), s.exit_price,
-                s.net, s.asset, s.quote,
+                s.net, _dt(s.as_of_ms), s.asset, s.quote,
             ),
         )  # fmt: skip
 

@@ -46,6 +46,20 @@ def test_entry_then_target() -> None:
     assert p.net == pytest.approx(math.log(105 / 100) - ROUND_TRIP_COST, abs=1e-12)
 
 
+def test_target_in_entry_bar_with_open_outside_zone_not_counted() -> None:
+    """Audyt 13.12.2026, ustalenie 3: otwarcie 101 nad strefą, szczyt 106 mógł być przed
+    spadkiem do strefy, więc cel w świecy wejścia się nie liczy; stop tak, cel od następnej."""
+    p = settle(long_pos(), [bar(0, 101, 106, 99.5, 100)])
+    assert p.status == "open"
+    assert p.entry_price == 100.0
+    assert settle(long_pos(), [bar(0, 101, 106, 94, 100)]).status == "closed_sl"
+    done = settle(long_pos(), [bar(0, 101, 106, 99.5, 100), bar(1, 100, 105.5, 99.9, 105)])
+    assert done.status == "closed_tp"
+    assert done.exit_ms == T + 2 * HOUR_MS
+    # otwarcie w strefie: wejście na otwarciu, cel w tej samej świecy się liczy
+    assert settle(long_pos(), [bar(0, 99.5, 106, 99.2, 105)]).status == "closed_tp"
+
+
 def test_stop_before_target_in_same_bar() -> None:
     p = settle(long_pos(), [bar(0, 99.5, 107, 94, 100)])
     assert p.status == "closed_sl"
@@ -106,3 +120,24 @@ def test_gap_in_bars_waits_instead_of_skipping() -> None:
     assert settle(opened, [bar(0, 99.5, 100, 99, 99.8), bar(40, 100, 101, 99, 100)]) == opened
     # aktywny bez świecy zaczynającej się w as_of: czeka, nie unieważnia
     assert settle(long_pos(), [bar(10, 103, 104, 102, 103)]).status == "active"
+
+
+def test_expire_resolves_signals_stuck_on_gaps() -> None:
+    """Audyt 13.12.2026, ustalenie 8: trwała luka w świecach nie blokuje pary na zawsze."""
+    from goatcash.signals.api import expire, is_live  # noqa: PLC0415
+
+    assert expire(long_pos(), []).status == "invalidated"
+    opened = settle(long_pos(), [bar(0, 99.5, 100, 99.2, 99.8)])
+    assert opened.status == "open"
+    bars = [bar(0, 99.5, 100, 99.2, 99.8), bar(1, 99.8, 101, 99.6, 100.6)]
+    done = expire(opened, bars)  # dalej luka do close_by
+    assert done.status == "closed_time"
+    assert done.exit_price == 100.6
+    assert done.net == pytest.approx(math.log(100.6 / 99.5) - ROUND_TRIP_COST, abs=1e-12)
+    assert expire(opened, []).net == pytest.approx(-ROUND_TRIP_COST, abs=1e-12)
+    p = long_pos()
+    assert is_live("active", p.entry_valid_until_ms, p.close_by_ms, T)
+    assert not is_live("active", p.entry_valid_until_ms, p.close_by_ms, p.entry_valid_until_ms)
+    assert is_live("open", p.entry_valid_until_ms, p.close_by_ms, p.close_by_ms - 1)
+    assert not is_live("open", p.entry_valid_until_ms, p.close_by_ms, p.close_by_ms)
+    assert not is_live("closed_tp", p.entry_valid_until_ms, p.close_by_ms, T)

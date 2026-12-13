@@ -24,7 +24,7 @@ from goatcash.marketdata.api import uuid7
 from goatcash.signals._impl.barriers import HOUR_MS, BarrierSpec, Side
 from goatcash.signals._impl.governor import Settled
 from goatcash.signals._impl.plan import Plan
-from goatcash.signals._impl.settle import CLOSED, Bar, Position, Status
+from goatcash.signals._impl.settle import CLOSED, Bar, Position, Status, is_live
 
 MAX_WRITE_LAG_MS = HOUR_MS  # zapis przed faktem: do godziny po decyzji (worker co godzinę)
 CONNECT_TIMEOUT_S = 5
@@ -69,10 +69,14 @@ class StoredSignal:
     exit_ms: int | None = None
     exit_price: float | None = None
     net: float | None = None
+    created_ms: int | None = None  # chwila zapisu w Ledgerze (dowód zapisu przed faktem)
 
     @property
     def closed(self) -> bool:
         return self.status in CLOSED
+
+    def live(self, now_ms: int) -> bool:
+        return is_live(self.status, self.entry_valid_until_ms, self.close_by_ms, now_ms)
 
     def initial(self) -> Position:
         """Stan z chwili zapisu (rozliczenie liczy się od nowa ze wszystkich świec)."""
@@ -101,7 +105,7 @@ class StoredSignal:
     def settled(self) -> Settled | None:
         if self.status not in {"closed_tp", "closed_sl", "closed_time"} or self.net is None:
             return None
-        return Settled(hit=self.status == "closed_tp", net=self.net)
+        return Settled(hit=self.status == "closed_tp", net=self.net, confidence=self.confidence)
 
 
 def from_plan(
@@ -131,6 +135,7 @@ def from_plan(
         close_by_ms=plan.close_by_ms,
         confidence=plan.confidence,
         expected_net=plan.expected_net,
+        created_ms=now_ms,
     )
 
 
@@ -140,6 +145,7 @@ class SignalStore(Protocol):
     def update(self, s: StoredSignal) -> None: ...
     def bars(self, asset: str, quote: str, since_ms: int, until_ms: int) -> list[Bar]: ...
     def settled_of(self, signal_type: str, side: str) -> list[Settled]: ...
+    def recent(self, since_ms: int) -> list[StoredSignal]: ...
 
 
 class SignalReader(Protocol):
@@ -191,6 +197,9 @@ class InMemorySignalStore:
         )
         return [x for r in rows if (x := r.settled()) is not None]
 
+    def recent(self, since_ms: int) -> list[StoredSignal]:
+        return [r for r in self.rows.values() if not r.closed or (r.exit_ms or 0) >= since_ms]
+
     # odczyt (API)
     def current(self) -> list[StoredSignal]:
         return sorted((r for r in self.rows.values() if not r.closed), key=lambda r: -r.as_of_ms)
@@ -213,7 +222,7 @@ _COLUMNS = (
     "s.public_id, a.symbol, q.symbol, s.side, s.signal_type, s.model_version, s.type_status, "
     "s.as_of, s.price, s.entry_low, s.entry_high, s.stop, s.target1, s.target2, "
     "s.entry_valid_until, s.close_by, s.confidence, s.expected_net, s.status, s.entry_at, "
-    "s.entry_price, s.exit_at, s.exit_price, s.net"
+    "s.entry_price, s.exit_at, s.exit_price, s.net, s.created_at"
 )
 _FROM = (
     "FROM signals s JOIN assets a ON a.asset_id = s.asset_id "
@@ -247,6 +256,7 @@ def _row(r: Sequence[Any]) -> StoredSignal:
         exit_ms=_ms(r[21]),
         exit_price=None if r[22] is None else float(r[22]),
         net=None if r[23] is None else float(r[23]),
+        created_ms=_ms(r[24]),
     )
 
 
@@ -339,7 +349,14 @@ class PostgresSignalStore:
                     "quote": s.quote,
                 },
             ).fetchone()
-            return row is not None
+            if row is not None:
+                return True
+            known = conn.execute(
+                "SELECT count(*) FROM assets WHERE symbol IN (%s, %s)", (s.asset, s.quote)
+            ).fetchone()
+            if known is None or int(known[0]) < 2:  # noqa: PLR2004
+                raise ValueError(f"brak aktywa {s.asset} albo {s.quote} w assets")
+            return False  # ten sam klucz już zapisany (idempotencja)
 
         return self._db.run(op)
 
@@ -385,6 +402,15 @@ class PostgresSignalStore:
             for r in self._db.run(op)
         ]
 
+    def recent(self, since_ms: int) -> list[StoredSignal]:
+        """Nierozliczone i zamknięte od `since_ms` (kolejka powiadomień ze stanu bazy)."""
+        sql = (
+            f"SELECT {_COLUMNS} {_FROM} WHERE s.status IN ('active', 'open') "
+            "OR s.exit_at >= %s ORDER BY s.as_of"
+        )
+        since = _dt(since_ms)
+        return [_row(r) for r in self._db.run(lambda c: c.execute(sql, (since,)).fetchall())]  # pyright: ignore[reportArgumentType]
+
     def settled_all(self) -> list[StoredSignal]:
         sql = (
             f"SELECT {_COLUMNS} {_FROM} WHERE s.status IN ('closed_tp', 'closed_sl', "
@@ -395,13 +421,16 @@ class PostgresSignalStore:
     def settled_of(self, signal_type: str, side: str) -> list[Settled]:
         def op(conn: psycopg.Connection[Any]) -> list[tuple[Any, ...]]:
             return conn.execute(
-                "SELECT status, net FROM signals WHERE signal_type = %s AND side = %s "
+                "SELECT status, net, confidence FROM signals WHERE signal_type = %s AND side = %s "
                 "AND status IN ('closed_tp', 'closed_sl', 'closed_time') "
                 "ORDER BY exit_at, as_of",
                 (signal_type, side),
             ).fetchall()
 
-        return [Settled(hit=r[0] == "closed_tp", net=float(r[1])) for r in self._db.run(op)]
+        return [
+            Settled(hit=r[0] == "closed_tp", net=float(r[1]), confidence=float(r[2]))
+            for r in self._db.run(op)
+        ]
 
     def close(self) -> None:
         self._db.close()

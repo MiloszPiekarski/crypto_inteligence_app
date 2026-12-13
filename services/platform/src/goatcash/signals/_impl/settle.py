@@ -7,7 +7,8 @@ Brak wejścia do `entry_valid_until` = `invalidated`.
 
 Stan `open`: od świecy wejścia (włącznie, zachowawczo) świece po kolei: dotknięcie stopu
 (także gdy ta sama świeca dotyka celu) = `closed_sl` po cenie stopu, dotknięcie celu 1 =
-`closed_tp` po cenie celu; po świecy kończącej się w `close_by` = `closed_time` po zamknięciu
+`closed_tp` po cenie celu (w świecy wejścia z otwarciem poza strefą cel się nie liczy, bo mógł
+paść przed wejściem); po świecy kończącej się w `close_by` = `closed_time` po zamknięciu
 tej świecy. Wynik netto = zwrot logarytmiczny w kierunku transakcji − koszty (jak etykieta).
 Świece z luką: rozliczenie zatrzymuje się przed luką i czeka (stan po ostatniej świecy
 ciągłej); pierwsza rozpatrywana świeca musi zaczynać się w `as_of` (aktywny) albo zaraz po
@@ -59,20 +60,54 @@ def _net(side: Side, entry: float, exit_: float) -> float:
     return sign * math.log(exit_ / entry) - ROUND_TRIP_COST
 
 
-def _exit(p: Position, bar: Bar) -> tuple[Status, float] | None:
+def _exit(p: Position, bar: Bar, *, target_allowed: bool = True) -> tuple[Status, float] | None:
     if p.side == "long":
         if bar.low <= p.stop:
             return "closed_sl", p.stop
-        if bar.high >= p.target1:
+        if target_allowed and bar.high >= p.target1:
             return "closed_tp", p.target1
     else:
         if bar.high >= p.stop:
             return "closed_sl", p.stop
-        if bar.low <= p.target1:
+        if target_allowed and bar.low <= p.target1:
             return "closed_tp", p.target1
     if bar.ts_ms + HOUR_MS >= p.close_by_ms:
         return "closed_time", bar.close
     return None
+
+
+STALE_MS = 24 * HOUR_MS  # doba po terminie bez kompletu świec: rozliczenie z tego, co jest
+
+
+def expire(p: Position, bars: Sequence[Bar]) -> Position:
+    """Sygnał nierozliczalny (luka w świecach trwa dobę po `close_by`; audyt 13.12.2026,
+    ustalenie 8): bez wejścia = `invalidated`; otwarty = `closed_time` po zamknięciu ostatniej
+    świecy od wejścia do `close_by` (bez niej po cenie wejścia, wynik = −koszty). Zamyka go,
+    żeby nie blokował pary i limitu sygnałów w jednym kierunku."""
+    if p.status in CLOSED:
+        return p
+    if p.status == "active" or p.entry_ms is None or p.entry_price is None:
+        return replace(p, status="invalidated", exit_ms=p.entry_valid_until_ms)
+    entry_ms = p.entry_ms
+    known = [b for b in bars if entry_ms <= b.ts_ms and b.ts_ms + HOUR_MS <= p.close_by_ms]
+    last = max(known, key=lambda b: b.ts_ms) if known else None
+    price = last.close if last is not None else p.entry_price
+    exit_ms = last.ts_ms + HOUR_MS if last is not None else entry_ms + HOUR_MS
+    return replace(
+        p,
+        status="closed_time",
+        exit_ms=exit_ms,
+        exit_price=price,
+        net=_net(p.side, p.entry_price, price),
+    )
+
+
+def is_live(status: str, entry_valid_until_ms: int, close_by_ms: int, now_ms: int) -> bool:
+    """Sygnał do pokazania jako bieżący: aktywny w czasie ważności strefy albo otwarty przed
+    `close_by` (po terminie czeka na rozliczenie i nie jest planem na teraz)."""
+    if status == "active":
+        return now_ms < entry_valid_until_ms
+    return status == "open" and now_ms < close_by_ms
 
 
 def settle(p: Position, bars: Sequence[Bar]) -> Position:
@@ -96,7 +131,11 @@ def settle(p: Position, bars: Sequence[Bar]) -> Position:
                 continue
         if p.entry_ms is not None and bar.ts_ms < p.entry_ms:
             continue
-        done = _exit(p, bar)
+        # Świeca wejścia z otwarciem poza strefą: nie wiadomo, czy cel padł przed wejściem
+        # (szczyt mógł być przed spadkiem do strefy), więc liczy się tylko stop (zachowawczo;
+        # audyt 13.12.2026, ustalenie 3). Przy otwarciu w strefie wejście jest na otwarciu.
+        in_zone = p.entry_low <= bar.open <= p.entry_high
+        done = _exit(p, bar, target_allowed=bar.ts_ms != p.entry_ms or in_zone)
         if done is not None:
             status, price = done
             assert p.entry_price is not None  # noqa: S101 (stan open ma cenę wejścia)
