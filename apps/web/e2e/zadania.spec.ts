@@ -77,14 +77,15 @@ test("Z2: co mówią agenci o tym aktywie i dlaczego", async ({ page }) => {
   await expect(page.getByTestId("cena-aktywa")).toHaveText("44 119,60 USDT");
   const ocena = page.getByTestId("karta-oceny");
   // werdykt kierunku z API (ADR-0010 „Zmiany” 09.12.2026): punkt odniesienia → brak przewagi;
-  // szansa zostaje liczbą w faktach, a zamiast niej konkret: reżim, ryzyko, zakres zwrotu
+  // zamiast szansy (ADR-0011: bez wyników ~50%) konkret: reżim, ryzyko, zakres zwrotu
   await expect(page.getByTestId("werdykt-kierunku")).toHaveAttribute("data-kierunek", "no_edge");
   await expect(ocena).toContainText("Kierunek na 24 h: ■ brak przewagi");
   await expect(page.getByTestId("ocena-konkret")).toHaveText(
     "Stan rynku: wysoka zmienność · ryzyko: podwyższone · zmiana ceny w 24 h w 9 na 10 przypadków: od −9,8% do 11,1%",
   );
-  await expect(ocena).toContainText("Szansa wzrostu 24 h ⓘ");
-  await expect(ocena).toContainText("51,9%");
+  // ADR-0011 pkt 2: przy braku przewagi bez liczby „około 50%”
+  await expect(ocena).not.toContainText("Szansa wzrostu 24 h");
+  await expect(ocena).not.toContainText("51,9%");
   await expect(ocena).toContainText(/Czas oceny\d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8/);
   await expect(ocena).toContainText("5 z 5");
   // pięciu agentów z etykietami, bez nazw technicznych

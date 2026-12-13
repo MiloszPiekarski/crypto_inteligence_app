@@ -102,7 +102,9 @@ describe("tabela przeglądu", () => {
     const btc = within(tabela).getByRole("link", { name: /BTC/ });
     expect(btc.getAttribute("href")).toBe("/aktywa/2aa59170-4043-1bce-2e3f-7dec46717990");
     expect(btc.closest("tr")?.textContent).toContain("44 119,60");
-    expect(btc.closest("tr")?.textContent).toContain("■ brak przewagi (51,9%)");
+    // ADR-0011 pkt 2: brak przewagi bez liczby „około 50%”
+    expect(btc.closest("tr")?.textContent).toContain("■ brak przewagi");
+    expect(btc.closest("tr")?.textContent).not.toContain("51,9%");
   });
   it("wolumen w jednostkach aktywa, bez sortowania między parami (audyt E12b, nr 3)", () => {
     render(<TabelaPrzegladu wiersze={W} />);
@@ -222,7 +224,7 @@ describe("tabela przeglądu", () => {
 });
 
 describe("karta oceny", () => {
-  it("pełna, brak przewagi: werdykt słowem, powód, konkret, szansa tylko w faktach", () => {
+  it("pełna, brak przewagi: werdykt słowem, powód, konkret, bez szansy ~50% (ADR-0011)", () => {
     render(<KartaOceny ocena={OCENA} teraz={TERAZ} liczbaAgentow={5} />);
     const karta = screen.getByTestId("karta-oceny");
     // Fikstura z nagrania staging: najlepszy agent to punkt odniesienia → werdykt no_edge (API)
@@ -238,8 +240,9 @@ describe("karta oceny", () => {
     expect(screen.getByTestId("ocena-konkret").textContent).toBe(
       "Stan rynku: wysoka zmienność · ryzyko: podwyższone · zmiana ceny w 24 h w 9 na 10 przypadków: od −9,8% do 11,1%",
     );
-    expect(karta.textContent).toContain("Szansa wzrostu 24 h");
-    expect(karta.textContent).toContain("51,9%");
+    // ADR-0011 pkt 2: bez liczby „około 50%” przy braku przewagi
+    expect(karta.textContent).not.toContain("Szansa wzrostu 24 h");
+    expect(karta.textContent).not.toContain("51,9%");
     expect(karta.textContent).toContain("05.12.2026, 11:00 UTC");
     expect(karta.textContent).toContain("5 z 5");
     expect(karta.textContent).toContain("Punkt odniesienia: częstość z historii");

@@ -20,6 +20,7 @@ Wariant przekrojowy (`--rank`): czy para wypadnie lepiej niż średnia 20 par w 
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import time
 from pathlib import Path
@@ -31,7 +32,7 @@ from sklearn.isotonic import IsotonicRegression
 from sklearn.metrics import roc_auc_score
 
 from goatcash.ml.api import build_dataset, parquet_source
-from goatcash.signals.api import HOUR_MS, TIME, TP, BarrierSpec, label
+from goatcash.signals.api import HOUR_MS, TIME, TP, BarrierSpec, Side, label
 
 DAY = 86_400_000
 FIRST_FOLD = 1_704_067_200_000  # 2024-01-01
@@ -113,7 +114,7 @@ def derivative_features(
             sel.filter(pl.col("kind") == "oi")
             .sort("ts")
             .with_columns(
-                (pl.col("ts") + HOUR_MS).alias("avail"), pl.col("value").log().alias("loi")
+                (pl.col("ts") + HOUR_MS).alias("avail_oi"), pl.col("value").log().alias("loi")
             )
         )
         oi = oi.with_columns(
@@ -127,7 +128,7 @@ def derivative_features(
         ls = (
             sel.filter(pl.col("kind") == "ls")
             .sort("ts")
-            .with_columns((pl.col("ts") + HOUR_MS).alias("avail"))
+            .with_columns((pl.col("ts") + HOUR_MS).alias("avail_ls"))
         )
         ls = ls.with_columns(
             pl.col("value").alias("ls_buy"),
@@ -137,7 +138,11 @@ def derivative_features(
                 / pl.col("value").rolling_std(42)
             ).alias("ls_z_168h"),
         )
-        fr = sel.filter(pl.col("kind") == "fr").sort("ts").with_columns(pl.col("ts").alias("avail"))
+        fr = (
+            sel.filter(pl.col("kind") == "fr")
+            .sort("ts")
+            .with_columns(pl.col("ts").alias("avail_fr"))
+        )
         fr = fr.with_columns(
             pl.col("value").alias("fr_last"),
             pl.col("value").rolling_mean(3).alias("fr_24h"),
@@ -148,23 +153,23 @@ def derivative_features(
             ).alias("fr_z_30d"),
         )
         j = r.join_asof(
-            oi.select("avail", "oi_chg_4h", "oi_chg_24h", "oi_chg_168h", "oi_z_168h"),
+            oi.select("avail_oi", "oi_chg_4h", "oi_chg_24h", "oi_chg_168h", "oi_z_168h"),
             left_on="as_of",
-            right_on="avail",
+            right_on="avail_oi",
             strategy="backward",
             tolerance=9 * HOUR_MS,
         )
         j = j.join_asof(
-            ls.select("avail", "ls_buy", "ls_chg_24h", "ls_z_168h"),
+            ls.select("avail_ls", "ls_buy", "ls_chg_24h", "ls_z_168h"),
             left_on="as_of",
-            right_on="avail",
+            right_on="avail_ls",
             strategy="backward",
             tolerance=9 * HOUR_MS,
         )
         j = j.join_asof(
-            fr.select("avail", "fr_last", "fr_24h", "fr_7d", "fr_z_30d"),
+            fr.select("avail_fr", "fr_last", "fr_24h", "fr_7d", "fr_z_30d"),
             left_on="as_of",
-            right_on="avail",
+            right_on="avail_fr",
             strategy="backward",
             tolerance=12 * HOUR_MS,
         )
@@ -252,6 +257,31 @@ def summary(
     return res
 
 
+def segmented_label(
+    c: pl.DataFrame, spec: BarrierSpec, side: Side
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Etykiety na ciągłych odcinkach siatki 1 h (luka w świecach dzieli serię; etykieta nie
+    przechodzi przez lukę)."""
+    ts = c["ts"].to_numpy()
+    n = ts.shape[0]
+    outcome = np.full(n, -1, dtype=np.int8)
+    net = np.full(n, np.nan)
+    known = np.full(n, -1, dtype=np.int64)
+    cuts = [0, *(np.nonzero(np.diff(ts) != HOUR_MS)[0] + 1).tolist(), n]
+    for a, b in itertools.pairwise(cuts):
+        lab = label(
+            ts[a:b],
+            c["open"].to_numpy()[a:b],
+            c["high"].to_numpy()[a:b],
+            c["low"].to_numpy()[a:b],
+            c["close"].to_numpy()[a:b],
+            spec=spec,
+            side=side,
+        )
+        outcome[a:b], net[a:b], known[a:b] = lab.outcome, lab.net, lab.known_ms
+    return outcome, net, known
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--candles", type=Path, required=True)
@@ -281,22 +311,14 @@ def main() -> int:
             for pi, pair in enumerate(pairs):
                 c = candles.filter(pl.col("pair") == pair)
                 ts = c["ts"].to_numpy()
-                lab = label(
-                    ts,
-                    c["open"].to_numpy(),
-                    c["high"].to_numpy(),
-                    c["low"].to_numpy(),
-                    c["close"].to_numpy(),
-                    spec=spec,
-                    side=side,
-                )
+                lab = segmented_label(c, spec, side)
                 rows = np.nonzero(pair_idx == pi)[0]
                 idx = np.searchsorted(ts, as_of[rows] - HOUR_MS)  # świeca zamknięta w as_of
                 ok = (idx < ts.shape[0]) & (
                     ts[np.minimum(idx, ts.shape[0] - 1)] == as_of[rows] - HOUR_MS
                 )
                 rr, ii = rows[ok], idx[ok]
-                outcome[rr], net[rr], known[rr] = lab.outcome[ii], lab.net[ii], lab.known_ms[ii]
+                outcome[rr], net[rr], known[rr] = lab[0][ii], lab[1][ii], lab[2][ii]
             valid = step & (outcome >= 0)
             hit = (outcome == TP).astype(np.int8)
             p = walk_forward(x, hit, as_of, known, valid)

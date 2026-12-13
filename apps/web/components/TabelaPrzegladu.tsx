@@ -213,7 +213,10 @@ export function TabelaPrzegladu({ wiersze, szukaj = "" }: { wiersze: Wiersz[]; s
                     >
                       {werdykt(w.ocena.kierunek)}
                     </span>{" "}
-                    <span className="drugorzedny liczby">({procent(w.ocena.pUp, 1)})</span>
+                    {/* ADR-0011 pkt 2: przy braku przewagi bez liczby „około 50%” */}
+                    {w.ocena.kierunek !== "no_edge" ? (
+                      <span className="drugorzedny liczby">({procent(w.ocena.pUp, 1)})</span>
+                    ) : null}
                   </>
                 )}
               </td>

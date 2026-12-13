@@ -122,14 +122,8 @@ export function KartaOceny({
         ) : null}
       </p>
       <dl className="fakty">
-        {k === "no_edge" && ocena.p_up !== null ? (
-          <div>
-            <dt>
-              Szansa wzrostu 24 h <Podpowiedz tresc={OPIS_SZANSY} />
-            </dt>
-            <dd className="liczby">{procent(ocena.p_up, 1)}</dd>
-          </div>
-        ) : null}
+        {/* ADR-0011 pkt 2 (warunek właściciela „bez wyników typu 50% pewności”): przy braku
+            przewagi szansa wzrostu z reguły awaryjnej nie jest pokazywana jako liczba */}
         <div>
           <dt>Czas oceny</dt>
           <dd>{czas(ocena.as_of, strefa)}</dd>
