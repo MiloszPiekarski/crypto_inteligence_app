@@ -69,6 +69,7 @@ EXPECTED_TABLES = {
         "forecast_outcomes",
         "instruments",
         "narratives",
+        "signals",
     },
 }
 
@@ -216,6 +217,12 @@ REWRITES = {
         "UPDATE dq_status SET status = 'ok'",
         "INSERT INTO dq_status (dataset, instrument_id, status) VALUES ('x', 1, 'ok')",
         "UPDATE instruments SET active = false",
+        # Ledger sygnałów (E19a): planu, pewności i chwili decyzji nie da się przepisać
+        "UPDATE signals SET confidence = 0.9",
+        "UPDATE signals SET as_of = as_of",
+        "UPDATE signals SET stop = stop",
+        "INSERT INTO signals (created_at) VALUES (now())",
+        "DELETE FROM signals",
     ],
 }
 

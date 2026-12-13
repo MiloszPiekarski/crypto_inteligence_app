@@ -6,7 +6,7 @@ na bazie testowej (po `alembic upgrade head`) i zapisuje swoje argumenty. Sprawd
 
 - konto `goatcash_api`: LOGIN, bez członkostw, SELECT tylko na `assets`, `instruments`,
   `candles_ref`, `dq_status` (E6), `agents`, `evidence`, `forecast_outcomes` (E7), `assessments`
-  (E9) i `narratives` (rozszerzenie 07.12.2026), sesja tylko
+  (E9), `narratives` (rozszerzenie 07.12.2026) i `signals` (E19a), sesja tylko
   do odczytu, `statement_timeout`, limit połączeń;
 - brak zapisu i eskalacji także po `RESET ROLE` i wyłączeniu trybu tylko do odczytu;
 - drugie uruchomienie nic nie psuje; członkostwo nadane przez innego nadającego i ręczne
@@ -55,6 +55,7 @@ MARKET = {
     "forecast_outcomes",
     "assessments",
     "narratives",
+    "signals",
 }
 # Atrapa `docker compose exec -T postgres psql <opcje> -U postgres -d postgres`: argumenty do
 # pliku; `psql` dostaje opcje skryptu (także -1, ON_ERROR_STOP), ale łączy się z bazą testową.

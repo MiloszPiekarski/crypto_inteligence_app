@@ -171,6 +171,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assets/{asset_id}/future": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Możliwe ścieżki ceny
+         * @description Stożek możliwych cen, przykładowe ścieżki i szanse dotknięcia poziomów (S3).
+         *
+         *     To nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        get: operations["getAssetFuture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/assets/{asset_id}/indicators": {
         parameters: {
             query?: never;
@@ -233,6 +255,28 @@ export interface paths {
          *     Wyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).
          */
         get: operations["getOutlook"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assets/{asset_id}/signal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sygnał waluty
+         * @description Plan transakcji waluty (aktywny albo otwarty sygnał) albo „Brak sygnału” z powodem.
+         *
+         *     To nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        get: operations["getAssetSignal"];
         put?: never;
         post?: never;
         delete?: never;
@@ -429,6 +473,50 @@ export interface paths {
          *     zmienia.
          */
         put: operations["putWatchlist"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sygnały teraz
+         * @description Sygnały aktywne (czekają na wejście) i otwarte oraz typy sygnałów ze statusem.
+         *
+         *     To nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        get: operations["listSignals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/signals/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dziennik sygnałów
+         * @description Sygnały od najnowszego z rozliczeniem i wynik łączny wszystkich rozliczonych.
+         *
+         *     To nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        get: operations["listSignalHistory"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -692,6 +780,38 @@ export interface components {
              * @description skąd pochodzi tekst i jak jest sprawdzany
              */
             note: string;
+        };
+        /**
+         * AssetSignal
+         * @description Bieżący sygnał waluty albo „Brak sygnału” z powodem.
+         */
+        AssetSignal: {
+            /**
+             * Asset
+             * @example BTC
+             */
+            asset: string;
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /** Enabled Types */
+            enabled_types: number;
+            /** @description ostatni zamknięty sygnał waluty */
+            last_closed: components["schemas"]["TradeSignal"] | null;
+            /**
+             * Next Check
+             * Format: date-time
+             */
+            next_check: string;
+            /**
+             * Reason
+             * @description dlaczego brak sygnału (null, gdy sygnał jest)
+             */
+            reason: string | null;
+            /** @description aktywny albo otwarty sygnał; null: brak */
+            signal: components["schemas"]["TradeSignal"] | null;
         };
         /**
          * Backtest
@@ -1340,6 +1460,72 @@ export interface components {
              */
             p_up: number | null;
         };
+        /**
+         * FutureChart
+         * @description Możliwe ścieżki ceny (bootstrap zwrotów 1 h z 30 dni, zmienność EWMA) i szanse
+         *     dotknięcia poziomów (kalkulator stopu). Rozrzut, nie kierunek.
+         */
+        FutureChart: {
+            /**
+             * As Of
+             * Format: date-time
+             * @description koniec ostatniej świecy 1 h
+             */
+            as_of: string;
+            /**
+             * Asset
+             * @example BTC
+             */
+            asset: string;
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /**
+             * Horizon Hours
+             * @enum {integer}
+             */
+            horizon_hours: 24 | 168;
+            /** Note */
+            note: string;
+            /**
+             * Paths
+             * @description przykładowe ścieżki (100)
+             */
+            paths: number[][];
+            /** Price */
+            price: number;
+            /** Quantiles */
+            quantiles: components["schemas"]["FutureLevel"][];
+            /**
+             * Sigma 1H
+             * @description bieżąca zmienność godzinowa (EWMA)
+             */
+            sigma_1h: number;
+            /** Step Hours */
+            step_hours: number;
+            /**
+             * Steps
+             * @description godziny od teraz dla kolejnych punktów
+             */
+            steps: number[];
+            /** Touch */
+            touch: components["schemas"]["TouchChance"][];
+        };
+        /** FutureLevel */
+        FutureLevel: {
+            /**
+             * P
+             * @description poziom kwantyla
+             */
+            p: number;
+            /**
+             * Prices
+             * @description cena kwantyla w każdym kroku
+             */
+            prices: number[];
+        };
         /** Health */
         Health: {
             /**
@@ -1903,6 +2089,104 @@ export interface components {
             top: components["schemas"]["ShapContribution"][];
         };
         /**
+         * SignalHistory
+         * @description Dziennik sygnałów (najnowsze pierwsze) z wynikiem łącznym rozliczonych.
+         */
+        SignalHistory: {
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /** Hit Rate */
+            hit_rate: number | null;
+            /** Hits */
+            hits: number;
+            /** Mean Net */
+            mean_net: number | null;
+            /** Settled */
+            settled: number;
+            /** Signals */
+            signals: components["schemas"]["TradeSignal"][];
+            /**
+             * Total Net
+             * @description suma wyników po kosztach (zwrot log)
+             */
+            total_net: number;
+            /** Types */
+            types: components["schemas"]["SignalTypeInfo"][];
+        };
+        /**
+         * SignalTypeInfo
+         * @description Typ sygnału i status strażnika przewagi (walk-forward i rozliczenia na żywo).
+         */
+        SignalTypeInfo: {
+            /** Horizon Hours */
+            horizon_hours: number;
+            /** K */
+            k: number;
+            /** Live Hit Rate */
+            live_hit_rate: number | null;
+            /** Live Mean Net */
+            live_mean_net: number | null;
+            /** Live Settled */
+            live_settled: number;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "long" | "short";
+            /**
+             * Signal Type
+             * @example H24_k1
+             */
+            signal_type: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "testowy" | "potwierdzony" | "wyłączony";
+            /** Walk Forward Hit Rate */
+            walk_forward_hit_rate: number;
+            /** Walk Forward Mean Net */
+            walk_forward_mean_net: number;
+            /** Walk Forward Months */
+            walk_forward_months: number;
+            /** Walk Forward Months Positive */
+            walk_forward_months_positive: number;
+            /** Walk Forward N */
+            walk_forward_n: number;
+        };
+        /**
+         * SignalsNow
+         * @description Sygnały aktywne (czekają na wejście) i otwarte, typy sygnałów i ich status.
+         */
+        SignalsNow: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /** Enabled Types */
+            enabled_types: number;
+            /**
+             * Next Check
+             * Format: date-time
+             */
+            next_check: string;
+            /** Note */
+            note: string;
+            /** Signals */
+            signals: components["schemas"]["TradeSignal"][];
+            /** Types */
+            types: components["schemas"]["SignalTypeInfo"][];
+        };
+        /**
          * StrategyDraftAnswer
          * @description Podgląd konfiguracji backtestu z generatora strategii (ADR-0009 pkt 8). Backtest
          *     uruchamia dopiero użytkownik: `POST /v1/backtests` z polem `request`.
@@ -1953,6 +2237,124 @@ export interface components {
              * @description opis strategii, np. „przecięcie EMA 9/21 na ETH ze stop lossem 4%”
              */
             sentence: string;
+        };
+        /** TouchChance */
+        TouchChance: {
+            /**
+             * Down
+             * @description szansa, że cena spadnie choć raz o tyle
+             */
+            down: number;
+            /**
+             * Move
+             * @description odległość od ceny (0,05 = 5%)
+             */
+            move: number;
+            /**
+             * Up
+             * @description szansa, że cena wzrośnie choć raz o tyle
+             */
+            up: number;
+        };
+        /**
+         * TradeSignal
+         * @description Plan transakcji zapisany przed faktem i jego rozliczenie (Ledger sygnałów).
+         */
+        TradeSignal: {
+            /**
+             * As Of
+             * Format: date-time
+             * @description chwila decyzji (zamknięcie świecy 1 h)
+             */
+            as_of: string;
+            /**
+             * Asset
+             * @example BTC
+             */
+            asset: string;
+            /**
+             * Close By
+             * Format: date-time
+             * @description zamknij najpóźniej
+             */
+            close_by: string;
+            /**
+             * Confidence
+             * @description skalibrowana szansa celu przed stopem
+             */
+            confidence: number;
+            /** Entry At */
+            entry_at: string | null;
+            /** Entry High */
+            entry_high: number;
+            /** Entry Low */
+            entry_low: number;
+            /** Entry Price */
+            entry_price: number | null;
+            /**
+             * Entry Valid Until
+             * Format: date-time
+             * @description bez wejścia do tej chwili: unieważniony
+             */
+            entry_valid_until: string;
+            /** Exit At */
+            exit_at: string | null;
+            /** Exit Price */
+            exit_price: number | null;
+            /**
+             * Expected Net
+             * @description oczekiwany wynik po kosztach (zwrot log)
+             */
+            expected_net: number;
+            /** Horizon Hours */
+            horizon_hours: number;
+            /**
+             * Net
+             * @description wynik po kosztach (zwrot log), po zamknięciu
+             */
+            net: number | null;
+            /**
+             * Price
+             * @description cena w chwili decyzji
+             */
+            price: number;
+            /**
+             * Quote
+             * @example BTC
+             */
+            quote: string;
+            /**
+             * Side
+             * @description long: kup; short: sprzedaj
+             * @enum {string}
+             */
+            side: "long" | "short";
+            /**
+             * Signal Id
+             * Format: uuid
+             */
+            signal_id: string;
+            /**
+             * Signal Type
+             * @example H24_k1
+             */
+            signal_type: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "open" | "closed_tp" | "closed_sl" | "closed_time" | "invalidated";
+            /** Stop */
+            stop: number;
+            /** Target1 */
+            target1: number;
+            /** Target2 */
+            target2: number;
+            /**
+             * Type Status
+             * @enum {string}
+             */
+            type_status: "testowy" | "potwierdzony";
         };
         /**
          * VolatilityVsNorm
@@ -2422,6 +2824,59 @@ export interface operations {
             };
         };
     };
+    getAssetFuture: {
+        parameters: {
+            query?: {
+                /** @description horyzont */
+                horizon?: "24h" | "7d";
+            };
+            header?: never;
+            path: {
+                /** @description publiczny identyfikator aktywa */
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FutureChart"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listIndicators: {
         parameters: {
             query: {
@@ -2546,6 +3001,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Outlook"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getAssetSignal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description publiczny identyfikator aktywa */
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetSignal"];
                 };
             };
             /** @description Nie znaleziono */
@@ -3327,6 +3832,76 @@ export interface operations {
             };
             /** @description Za dużo zapytań */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listSignals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignalsNow"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listSignalHistory: {
+        parameters: {
+            query?: {
+                /** @description liczba sygnałów */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignalHistory"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

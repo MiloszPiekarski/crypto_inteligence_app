@@ -151,13 +151,18 @@ def position_size(capital: float, risk: float, entry: float, stop: float) -> flo
     return min(qty, capital / entry)
 
 
-def select(plans: Iterable[Plan], busy_pairs: Sequence[str] = ()) -> list[Plan]:
+def select(
+    plans: Iterable[Plan], busy_pairs: Sequence[str] = (), busy_sides: Sequence[str] = ()
+) -> list[Plan]:
     """Wybór sygnałów (S9, S10): jedna transakcja na parę (pary z otwartym sygnałem pominięte),
-    najwyżej `MAX_SAME_SIDE` w tym samym kierunku; pierwszeństwo: wyższa pewność, potem wyższy
-    oczekiwany wynik, potem para (porządek deterministyczny)."""
+    najwyżej `MAX_SAME_SIDE` w tym samym kierunku razem z sygnałami już aktywnymi i otwartymi
+    (`busy_sides`: ich strony); pierwszeństwo: wyższa pewność, potem wyższy oczekiwany wynik,
+    potem para (porządek deterministyczny)."""
     chosen: list[Plan] = []
     taken = set(busy_pairs)
     per_side = {"long": 0, "short": 0}
+    for side in busy_sides:
+        per_side[side] = per_side.get(side, 0) + 1
     for p in sorted(plans, key=lambda x: (-x.confidence, -x.expected_net, x.pair, x.side)):
         if p.pair in taken or per_side[p.side] >= MAX_SAME_SIDE:
             continue

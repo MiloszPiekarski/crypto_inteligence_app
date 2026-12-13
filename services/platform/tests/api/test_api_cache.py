@@ -32,6 +32,7 @@ from api_data import (
     conformance_schema,
     narratives,
     refs,
+    signals,
     validate,
 )
 from fastapi.testclient import TestClient
@@ -196,6 +197,7 @@ class Env:
             assessment_reader=assessments(),
             backtest_data=backtest_data(),
             narrative_reader=narratives(),
+            signal_reader=signals(),
             clock=clock,
             valkey=cast(cache.Valkey, self.valkey),
             invalidator=self.inv,

@@ -1,0 +1,186 @@
+{
+  "version": "s0-2026-12-13",
+  "source": "docs/praca/raport-sygnaly.md (ceny.json, próg 0,60, walk-forward poza próbą)",
+  "types": [
+    {
+      "key": "H12_k0.5",
+      "side": "long",
+      "hours": 12,
+      "k": 0.5,
+      "walk_forward": {
+        "n": 302,
+        "hit_rate": 0.433775,
+        "mean_net": -0.00335003,
+        "months": 18,
+        "months_positive": 5
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H12_k0.5",
+      "side": "short",
+      "hours": 12,
+      "k": 0.5,
+      "walk_forward": {
+        "n": 110,
+        "hit_rate": 0.5,
+        "mean_net": -0.00289657,
+        "months": 12,
+        "months_positive": 6
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H24_k0.5",
+      "side": "long",
+      "hours": 24,
+      "k": 0.5,
+      "walk_forward": {
+        "n": 191,
+        "hit_rate": 0.481675,
+        "mean_net": -0.00252008,
+        "months": 13,
+        "months_positive": 6
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H24_k0.5",
+      "side": "short",
+      "hours": 24,
+      "k": 0.5,
+      "walk_forward": {
+        "n": 147,
+        "hit_rate": 0.380952,
+        "mean_net": -0.005417,
+        "months": 16,
+        "months_positive": 6
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H24_k1",
+      "side": "long",
+      "hours": 24,
+      "k": 1.0,
+      "walk_forward": {
+        "n": 158,
+        "hit_rate": 0.341772,
+        "mean_net": 0.00551125,
+        "months": 11,
+        "months_positive": 4
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H24_k1",
+      "side": "short",
+      "hours": 24,
+      "k": 1.0,
+      "walk_forward": {
+        "n": 13,
+        "hit_rate": 0.846154,
+        "mean_net": 0.02132935,
+        "months": 4,
+        "months_positive": 3
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H48_k1",
+      "side": "long",
+      "hours": 48,
+      "k": 1.0,
+      "walk_forward": {
+        "n": 289,
+        "hit_rate": 0.249135,
+        "mean_net": -0.00647533,
+        "months": 9,
+        "months_positive": 4
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H48_k1",
+      "side": "short",
+      "hours": 48,
+      "k": 1.0,
+      "walk_forward": {
+        "n": 144,
+        "hit_rate": 0.291667,
+        "mean_net": -0.01056018,
+        "months": 11,
+        "months_positive": 5
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H72_k1.25",
+      "side": "long",
+      "hours": 72,
+      "k": 1.25,
+      "walk_forward": {
+        "n": 301,
+        "hit_rate": 0.162791,
+        "mean_net": 0.00380046,
+        "months": 8,
+        "months_positive": 4
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H72_k1.25",
+      "side": "short",
+      "hours": 72,
+      "k": 1.25,
+      "walk_forward": {
+        "n": 6,
+        "hit_rate": 0.333333,
+        "mean_net": 0.02094295,
+        "months": 5,
+        "months_positive": 4
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H168_k1",
+      "side": "long",
+      "hours": 168,
+      "k": 1.0,
+      "walk_forward": {
+        "n": 538,
+        "hit_rate": 0.401487,
+        "mean_net": 0.05013506,
+        "months": 14,
+        "months_positive": 10
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H168_k1",
+      "side": "short",
+      "hours": 168,
+      "k": 1.0,
+      "walk_forward": {
+        "n": 23,
+        "hit_rate": 0.217391,
+        "mean_net": -0.00570395,
+        "months": 10,
+        "months_positive": 5
+      },
+      "status": "wyłączony",
+      "model": null
+    }
+  ]
+}

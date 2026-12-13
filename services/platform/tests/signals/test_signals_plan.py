@@ -188,3 +188,11 @@ def test_plan_object_guards_owner_condition() -> None:
         dataclasses.replace(good, expected_net=float("nan"))
     with pytest.raises(ValueError, match="kolejności"):
         dataclasses.replace(good, stop=good.target2 * 2)
+
+
+def test_select_counts_open_signals_in_side_limit() -> None:
+    """Limit S10 obejmuje sygnały już aktywne i otwarte (błąd znaleziony testem zadania)."""
+    plans = [_plan(f"A{i}/USDT", "long", 0.7 - i / 100) for i in range(3)]
+    assert len(select(plans, busy_sides=["long", "long"])) == 1
+    assert select(plans, busy_sides=["long"] * 3) == []
+    assert len(select(plans, busy_sides=["short"] * 3)) == 3

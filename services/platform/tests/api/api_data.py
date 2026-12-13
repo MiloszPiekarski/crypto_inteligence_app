@@ -47,6 +47,14 @@ from goatcash.llm.api import (
     universe_validator,
 )
 from goatcash.marketdata.api import HOUR_MS, InMemoryReader, RefCandle, asset_public_id
+from goatcash.signals.api import (
+    BarrierSpec,
+    InMemorySignalStore,
+    Plan,
+    StoredSignal,
+    from_plan,
+    make_plan,
+)
 
 QUOTE = "USDT"
 NAMES = {"BTC": "Bitcoin", "ETH": "Ethereum", "SOL": "Solana", "DOGE": "Dogecoin", "USDT": "Tether"}
@@ -281,6 +289,77 @@ def assessment_with_evidence(
         for r in a.risk.reasons
     ]  # fmt: skip
     return StoredAssessment(body, reasons), ev
+
+
+def _signal(pair: str, side: str, as_of_ms: int, confidence: float) -> StoredSignal:
+    plan = make_plan(
+        pair,
+        "long" if side == "long" else "short",
+        BarrierSpec(24, 1.0),
+        as_of_ms=as_of_ms,
+        price=100.0,
+        sigma_h=0.01,
+        confidence=confidence,
+    )
+    assert isinstance(plan, Plan)
+    return from_plan(
+        plan, quote=QUOTE, model_version="test", type_status="testowy", now_ms=as_of_ms
+    )
+
+
+def signal_rows() -> list[StoredSignal]:
+    """Sygnały E19a do testów API: aktywny (BTC), zamknięty na celu (ETH) i na stopie (SOL)."""
+    now = START_MS + 9 * DAY_MS
+    active = _signal("BTC/USDT", "long", now, 0.66)
+    tp = _signal("ETH/USDT", "long", now - 3 * DAY_MS, 0.71)
+    tp = replace(
+        tp,
+        status="closed_tp",
+        entry_ms=tp.as_of_ms,
+        entry_price=tp.entry_high,
+        exit_ms=tp.as_of_ms + 5 * HOUR_MS,
+        exit_price=tp.target1,
+        net=0.045,
+    )
+    sl = _signal("SOL/USDT", "short", now - 2 * DAY_MS, 0.62)
+    sl = replace(
+        sl,
+        status="closed_sl",
+        entry_ms=sl.as_of_ms,
+        entry_price=sl.entry_low,
+        exit_ms=sl.as_of_ms + 7 * HOUR_MS,
+        exit_price=sl.stop,
+        net=-0.052,
+    )
+    return [active, tp, sl]
+
+
+def insert_signals(conn: Any) -> None:
+    """Te same sygnały w tabeli `signals` (test API na Postgresie)."""
+    for s in signal_rows():
+        conn.execute(
+            "INSERT INTO signals (public_id, asset_id, quote_asset_id, side, signal_type, "
+            "model_version, type_status, as_of, price, entry_low, entry_high, stop, target1, "
+            "target2, entry_valid_until, close_by, confidence, expected_net, status, entry_at, "
+            "entry_price, exit_at, exit_price, net) SELECT %s, a.asset_id, q.asset_id, %s, %s, "
+            "%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s "
+            "FROM assets a, assets q WHERE a.symbol = %s AND q.symbol = %s",
+            (
+                s.public_id, s.side, s.signal_type, s.model_version, s.type_status,
+                _dt(s.as_of_ms), s.price, s.entry_low, s.entry_high, s.stop, s.target1,
+                s.target2, _dt(s.entry_valid_until_ms), _dt(s.close_by_ms), s.confidence,
+                s.expected_net, s.status, None if s.entry_ms is None else _dt(s.entry_ms),
+                s.entry_price, None if s.exit_ms is None else _dt(s.exit_ms), s.exit_price,
+                s.net, s.asset, s.quote,
+            ),
+        )  # fmt: skip
+
+
+def signals() -> InMemorySignalStore:
+    store = InMemorySignalStore()
+    for s in signal_rows():
+        store.rows[s.public_id] = s
+    return store
 
 
 def clock() -> datetime:

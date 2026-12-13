@@ -40,6 +40,7 @@ import psycopg
 if TYPE_CHECKING:
     from goatcash.agents._impl.registry import AgentSet
 
+HOUR_MS = 3_600_000
 HEARTBEAT = Path("/tmp/goatcash-worker.heartbeat")  # noqa: S108 (plik zdrowia w kontenerze)
 SETTLE_EVERY_S = 3600
 REQUIRED_AGENTS = {"trend", "risk", "regime", "historical", "baseline_50", "baseline_freq"}
@@ -79,6 +80,7 @@ class WorkerWiring:
     narration: Any  # NarrationJob: zadanie narracji (test wywołuje je bez wątku)
     narrations: Any  # BackgroundNarrations: kolejka w tle, którą worker zleca narracje
     outbox: Any
+    signals: Any = None  # SignalJob (E19a): rozliczenie i nowe sygnały co godzinę
 
 
 # Połączenia procesu worker z bazą (konto `goatcash_worker`), gdy wszystkie są już otwarte:
@@ -87,8 +89,10 @@ class WorkerWiring:
 # w `ensure-writer-role.sh` ma zapas na raporty tym samym kontem obok działającego workera
 # (`agents-report.yml`, `ml-report.yml`) i na ponowne połączenie po zerwaniu; pilnuje tego
 # test bazy (`test_worker_narrates_within_role_connection_limit`). Lekcje 08.12.2026: przy
-# limicie 10 połączenie odczytu dowodów narracji było 11.
-WORKER_DB_CONNECTIONS = 11
+# limicie 10 połączenie odczytu dowodów narracji było 11. Od E19a (ADR-0011) Ledger sygnałów
+# (12.; źródło cen modelu sygnałów dopiero przy włączonym typie: 13.).
+WORKER_DB_CONNECTIONS = 12
+SIGNALS_DELAY_MS = 5 * 60_000  # sygnały 5 min po pełnej godzinie (świece godziny zapisane)
 
 
 def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = None) -> WorkerWiring:
@@ -137,7 +141,38 @@ def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = No
         narrations=narrations.submit,
     )
     outbox = PostgresStore(_connect(url))
-    return WorkerWiring(job, agent_worker, narration, narrations, outbox)
+    return WorkerWiring(job, agent_worker, narration, narrations, outbox, signal_job(url, universe))
+
+
+def signal_job(url: str, universe: list[Any]) -> Any:
+    """Zadanie sygnałów E19a (ADR-0011): typy i statusy z `goatcash/signals/config/types.json`;
+    model typu włączonego z `GOATCASH_SIGNALS_MODEL_DIR/<artifact_id>` (SHA-256 manifestu
+    przypięty w `types.json`). Bez włączonych typów (stan po S0) tylko rozliczenia."""
+    from goatcash.features.api import PostgresRefSource  # noqa: PLC0415
+    from goatcash.marketdata.api import load_universe  # noqa: PLC0415
+    from goatcash.signals.api import (  # noqa: PLC0415
+        ModelPredictor,
+        PostgresSignalStore,
+        SignalJob,
+        load_model,
+        load_types,
+    )
+
+    types = load_types()
+    store = PostgresSignalStore(lambda: _connect(url))
+    predictor = None
+    if types.enabled:
+        base = Path(os.environ.get("GOATCASH_SIGNALS_MODEL_DIR", "/models/signals"))
+        models: dict[tuple[str, str], Any] = {}
+        for t in types.enabled:
+            assert t.model is not None  # noqa: S101 (load_types: włączony typ ma model)
+            models[(t.key, t.side)] = load_model(
+                base / t.model.artifact_id, expected_sha256=t.model.manifest_sha256
+            )
+        predictor = ModelPredictor(PostgresRefSource(_connect(url)), universe, models)
+    enabled = ", ".join(f"{t.key} {t.side}" for t in types.enabled) or "brak (Brak sygnału)"
+    print(f"worker: sygnały {types.version}, włączone typy: {enabled}")
+    return SignalJob(store, types, predictor, quote=load_universe().quote.symbol)
 
 
 def worker_main() -> int:
@@ -175,6 +210,7 @@ def worker_main() -> int:
         f"worker: start {producer}, fs-1p {job.version}, agenci: {len(agent_worker.agents.agents)}"
     )
     last_settle = 0.0
+    last_signal_hour = -1
     while not stop["now"]:
         features.step(block_ms=1000)
         relay_outbox(outbox, client, producer=producer, types=(FEATURES_READY,))  # pyright: ignore[reportArgumentType]
@@ -189,6 +225,21 @@ def worker_main() -> int:
             settled, unsettleable = agent_worker.settle_due()
             print(f"worker: Evaluator: rozliczone {settled}, nierozliczalne {unsettleable}")
             last_settle = time.monotonic()
+        now = int(time.time() * 1000)
+        if (
+            w.signals is not None
+            and now // HOUR_MS != last_signal_hour
+            and (now % HOUR_MS >= SIGNALS_DELAY_MS)
+        ):
+            last_signal_hour = now // HOUR_MS
+            try:
+                res = w.signals.run(now)
+                print(
+                    f"worker: sygnały: rozliczone {res.settled}, kandydaci {res.candidates}, "
+                    f"zapisane {res.written}"
+                )
+            except Exception:
+                logging.getLogger("goatcash.signals").exception("worker: krok sygnałów")
         HEARTBEAT.touch()
     narrations.close()
     return 0
