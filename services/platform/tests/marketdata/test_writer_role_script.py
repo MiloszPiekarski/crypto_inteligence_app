@@ -53,8 +53,10 @@ EXPECTED_TABLES = {
         "dq_events",
         "dq_status",
         "event_outbox",
+        "funding_rates",
         "ingest_checkpoints",
         "instruments",
+        "open_interest",
     },
     "worker": {
         "agents",
@@ -201,6 +203,10 @@ REWRITES = {
         "UPDATE dq_events SET decision = 'x'",
         "UPDATE candles_ref SET asset_id = asset_id",
         "INSERT INTO candles_ref (ingested_at) VALUES (now())",
+        # E19c: zapisany funding i open interest bez nadpisywania
+        "UPDATE funding_rates SET rate = 0",
+        "UPDATE open_interest SET open_interest = 0",
+        "DELETE FROM funding_rates",
     ],
     "worker": [
         "UPDATE evidence SET content_hash = repeat('0', 64)",

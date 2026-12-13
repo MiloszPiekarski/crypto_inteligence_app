@@ -1,0 +1,175 @@
+"""Funding i open interest (E19c, S4): stronicowanie Bybit i OKX na atrapie API, zapis od
+ostatniej wartości, błąd jednej pary nie zatrzymuje reszty, zapis na Postgresie."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Iterator, Sequence
+from pathlib import Path
+from typing import Any
+
+import psycopg
+import pytest
+from alembic import command
+from alembic.config import Config
+from testcontainers.community.postgres import PostgresContainer
+
+from goatcash.marketdata._impl.derivatives import (
+    BACKFILL_DAYS,
+    DAY_MS,
+    HOUR_MS,
+    BybitDerivatives,
+    DerivativesJob,
+    OkxDerivatives,
+    Point,
+    PostgresDerivativesStore,
+)
+
+NOW = 1_765_000_000_000 // HOUR_MS * HOUR_MS
+
+
+def bybit_api(funding: list[tuple[int, str]], oi: list[tuple[int, str]]) -> Any:
+    """Atrapa Bybit: odpowiedzi jak v5 (najnowsze pierwsze, filtr startTime/endTime, limit)."""
+    calls: list[tuple[str, dict[str, str]]] = []
+
+    def call(method: str, p: dict[str, str]) -> dict[str, Any]:
+        calls.append((method, p))
+        start, end, limit = int(p["startTime"]), int(p["endTime"]), int(p["limit"])
+        if method == "publicGetV5MarketFundingHistory":
+            rows = [{"fundingRateTimestamp": str(t), "fundingRate": v} for t, v in funding]
+            key = "fundingRateTimestamp"
+        else:
+            rows = [{"timestamp": str(t), "openInterest": v} for t, v in oi]
+            key = "timestamp"
+        rows = [r for r in rows if start <= int(r[key]) <= end]
+        rows.sort(key=lambda r: -int(r[key]))
+        return {"retCode": 0, "result": {"list": rows[:limit]}}
+
+    call.calls = calls  # type: ignore[attr-defined]
+    return call
+
+
+def test_bybit_pages_back_to_since() -> None:
+    funding = [(NOW - i * 8 * HOUR_MS, f"0.000{i % 9}") for i in range(500)]
+    oi = [(NOW - i * HOUR_MS, str(1000 + i)) for i in range(450)]
+    api = bybit_api(funding, oi)
+    src = BybitDerivatives(api)
+    since = NOW - 300 * 8 * HOUR_MS
+    f = src.funding("BTC", since, NOW)
+    assert [p.ts_ms for p in f] == sorted(t for t, _ in funding if t >= since)
+    assert f[-1] == Point(NOW, 0.0)
+    o = src.open_interest("BTC", NOW - 400 * HOUR_MS, NOW)
+    assert len(o) == 401
+    assert o[0] == Point(NOW - 400 * HOUR_MS, 1400.0)
+    assert all(p["category"] == "linear" and p["symbol"] == "BTCUSDT" for _, p in api.calls)
+
+
+def test_okx_funding_pages_and_oi_snapshot() -> None:
+    hist = [(NOW - i * 8 * HOUR_MS, f"0.0001{i}") for i in range(250)]
+
+    def call(method: str, p: dict[str, str]) -> dict[str, Any]:
+        assert p["instId"] == "ETH-USDT-SWAP"
+        if method == "publicGetPublicOpenInterest":
+            return {"code": "0", "data": [{"oi": "5", "oiCcy": "123.5", "ts": str(NOW + 5)}]}
+        after = int(p.get("after", str(NOW + 1)))
+        rows = [
+            {"fundingTime": str(t), "fundingRate": v, "realizedRate": v}
+            for t, v in hist
+            if t < after
+        ]
+        return {"code": "0", "data": rows[: int(p["limit"])]}
+
+    src = OkxDerivatives(call)
+    since = NOW - 200 * 8 * HOUR_MS
+    f = src.funding("ETH", since, NOW)
+    assert len(f) == 201
+    assert f[0].ts_ms == since
+    assert src.open_interest("ETH", NOW - HOUR_MS, NOW + 30 * 60_000) == [Point(NOW, 123.5)]
+    assert src.open_interest("ETH", NOW + 1, NOW + 30 * 60_000) == []  # ta godzina już zapisana
+
+
+class MemoryStore:
+    def __init__(self) -> None:
+        self.rows: dict[tuple[str, str, str], list[Point]] = {}
+
+    def last_ts(self, exchange: str, base: str, table: str) -> int | None:
+        r = self.rows.get((exchange, base, table))
+        return max(p.ts_ms for p in r) if r else None
+
+    def write(self, exchange: str, base: str, table: str, points: Sequence[Point]) -> int:
+        self.rows.setdefault((exchange, base, table), []).extend(points)
+        return len(points)
+
+
+class FakeSource:
+    exchange = "bybit"
+
+    def __init__(self) -> None:
+        self.since: list[int] = []
+
+    def funding(self, base: str, since_ms: int, now_ms: int) -> list[Point]:
+        if base == "BAD":
+            raise TimeoutError("giełda nie odpowiada")
+        self.since.append(since_ms)
+        return [Point(now_ms - HOUR_MS, 0.0001)]
+
+    def open_interest(self, base: str, since_ms: int, now_ms: int) -> list[Point]:
+        return [Point(now_ms // HOUR_MS * HOUR_MS, 10.0)]
+
+
+def test_job_backfills_then_continues_and_isolates_errors() -> None:
+    src, store = FakeSource(), MemoryStore()
+    job = DerivativesJob([src], store, ["BTC", "BAD", "ETH"])
+    res = job.run(NOW, log=lambda _: None)
+    assert res.written == 5  # BTC i ETH: funding i OI; BAD: tylko OI
+    assert set(res.failed) == {"bybit:BAD:funding_rates"}
+    assert src.since == [NOW - BACKFILL_DAYS * DAY_MS] * 2
+    job.run(NOW + HOUR_MS, log=lambda _: None)
+    assert src.since[-1] == NOW - HOUR_MS + 1  # od ostatniego zapisu
+
+
+PLATFORM = Path(__file__).resolve().parents[2]
+IMAGE = (
+    "timescale/timescaledb-ha:pg17"
+    "@sha256:c72b4cb8aaa0a52c0870c2b0a48173c595ee9bef0f3d8f92c3f546c69fef3567"
+)
+
+
+@pytest.fixture(scope="module")
+def db_url() -> Iterator[str]:
+    with PostgresContainer(IMAGE, driver=None) as pg:
+        url = pg.get_connection_url()
+        os.environ["GOATCASH_DATABASE_URL"] = url.replace("postgresql://", "postgresql+psycopg://")
+        command.upgrade(Config(str(PLATFORM / "alembic.ini")), "head")
+        with psycopg.connect(url, autocommit=True) as conn:
+            conn.execute(
+                "INSERT INTO assets (symbol, name) VALUES ('BTC', 'Bitcoin'), ('USDT', 'Tether')"
+            )
+            conn.execute(
+                "INSERT INTO instruments (exchange, symbol, kind, base_asset_id, quote_asset_id) "
+                "SELECT 'bybit', 'BTC-USDT', 'spot', b.asset_id, q.asset_id FROM assets b, "
+                "assets q WHERE b.symbol = 'BTC' AND q.symbol = 'USDT'"
+            )
+        yield url
+
+
+@pytest.mark.db
+def test_postgres_store_writes_perp_rows_without_overwrite(db_url: str) -> None:
+    store = PostgresDerivativesStore(psycopg.connect(db_url), "USDT")
+    assert store.last_ts("bybit", "BTC", "funding_rates") is None
+    pts = [Point(NOW - 8 * HOUR_MS, 0.0001), Point(NOW, 0.0002)]
+    assert store.write("bybit", "BTC", "funding_rates", pts) == 2
+    store.write("bybit", "BTC", "funding_rates", [Point(NOW, 0.9)])  # bez nadpisania
+    store.write("bybit", "BTC", "open_interest", [Point(NOW, 1234.5)])
+    assert store.last_ts("bybit", "BTC", "funding_rates") == NOW
+    with psycopg.connect(db_url) as conn:
+        kinds = conn.execute(
+            "SELECT kind FROM instruments WHERE exchange = 'bybit' AND symbol = 'BTC-USDT' "
+            "ORDER BY kind"
+        ).fetchall()
+        assert kinds == [("perp",), ("spot",)]
+        rate = conn.execute("SELECT rate FROM funding_rates ORDER BY ts DESC LIMIT 1").fetchone()
+        assert rate is not None
+        assert float(rate[0]) == pytest.approx(0.0002)
+    with pytest.raises(ValueError, match="brak aktywa"):
+        store.write("bybit", "NOPE", "funding_rates", pts)

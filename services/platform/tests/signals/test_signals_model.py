@@ -186,3 +186,36 @@ def test_types_status_cannot_be_switched_by_hand() -> None:
         parse(_doc(model={"artifact_id": "x", "manifest_sha256": "zz"}))
     with pytest.raises(ValueError, match="key"):
         parse(_doc(key="H48_k1"))
+
+
+def test_derivative_features_are_point_in_time(tmp_path: Path) -> None:
+    """OI z chwili ts jest dostępne od ts + 1 h (opóźnienie publikacji); zmiana wartości po
+    chwili wiersza nie zmienia jego cech."""
+    import polars as pl  # noqa: PLC0415
+
+    from goatcash.signals._impl.report import derivative_features  # noqa: PLC0415
+
+    t0 = 1_700_000_000_000 // (4 * HOUR) * (4 * HOUR)
+    raw = [(kind, t0 + i * 4 * HOUR, 100.0 + i) for i in range(60) for kind in ("oi", "ls", "fr")]
+
+    def frame(cut: int | None) -> pl.DataFrame:
+        return pl.DataFrame(
+            {
+                "base": ["BTC"] * len(raw),
+                "kind": [k for k, _, _ in raw],
+                "ts": [t for _, t, _ in raw],
+                "value": [1e9 if cut is not None and t > cut else v for _, t, v in raw],
+            }
+        )
+
+    path = tmp_path / "d.parquet"
+    frame(None).write_parquet(path)
+    as_of = np.array([t0 + 50 * 4 * HOUR, t0 + 50 * 4 * HOUR + HOUR], dtype=np.int64)
+    x, names = derivative_features(path, ["BTC/USDT"], np.zeros(2, dtype=np.int64), as_of)
+    i = names.index("oi_chg_4h")
+    # w chwili ts punkt 50 jeszcze niedostępny (dopiero od ts + 1 h): zmiana 48 → 49
+    assert x[0, i] == pytest.approx(np.log(149) - np.log(148))
+    assert x[1, i] == pytest.approx(np.log(150) - np.log(149))
+    frame(t0 + 50 * 4 * HOUR).write_parquet(path)  # zmiana wartości po chwili wierszy
+    x2, _ = derivative_features(path, ["BTC/USDT"], np.zeros(2, dtype=np.int64), as_of)
+    np.testing.assert_array_equal(x, x2)

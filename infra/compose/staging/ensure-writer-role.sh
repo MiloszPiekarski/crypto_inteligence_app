@@ -7,7 +7,8 @@
 # z internetu. Wcześniej (#141) ingest był członkiem obu ról grupowych.
 #
 #   goatcash_ingest (proces ingest i raport danych data-report.yml): dane rynkowe, DQ, punkty
-#     kontrolne, outbox (zapis świec i publikacja candle.closed).
+#     kontrolne, outbox (zapis świec i publikacja candle.closed); od E19c (ADR-0011) funding
+#     i open interest kontraktów wieczystych (`funding_rates`, `open_interest`).
 #   goatcash_worker (proces worker, E7): odczyt cen referencyjnych, zapis cech, rejestr agentów,
 #     dowody, rozliczenia Ledgera, outbox (features.ready, evidence.published i od E9
 #     assessment.updated); od E9 (decyzja właściciela 03.12.2026, P8) zapis ocen
@@ -81,6 +82,9 @@ case "$KIND" in
     GRANTS+=";dq_events=SELECT,INSERT(instrument_id|dataset|ts|kind|decision|details)"
     GRANTS+=";dq_status=SELECT,INSERT(dataset|instrument_id|status|completeness|last_ts),UPDATE(status|completeness|last_ts|updated_at)"
     GRANTS+=";ingest_checkpoints=SELECT,INSERT(job|pair|cursor_ts),UPDATE(cursor_ts|updated_at)"
+    # E19c (ADR-0011): funding i open interest kontraktów wieczystych, zapis bez nadpisywania
+    GRANTS+=";funding_rates=SELECT,INSERT(instrument_id|ts|rate|source)"
+    GRANTS+=";open_interest=SELECT,INSERT(instrument_id|ts|open_interest|source)"
     GRANTS+=";$OUTBOX"
     ;;
   worker)

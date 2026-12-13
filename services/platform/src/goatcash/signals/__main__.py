@@ -1,6 +1,7 @@
 """`python -m goatcash.signals <polecenie>` (ADR-0011, E19a).
 
-- `report --candles PLIK --out KATALOG [--variants 24:1,168:1] [--threads N]`: raport
+- `report --candles PLIK --out KATALOG [--derivatives PLIK] [--variants 24:1,168:1]
+  [--threads N]`: raport
   przewagi (walk-forward każdego wariantu barier i strony) na świecach z eksportu
   (`goatcash.ml export`, artefakt `ml-candles` przebiegu `ml-report.yml`). Zapisuje
   `KATALOG/wyniki.json` (pełne liczby), `KATALOG/raport.md` (tabela) i
@@ -40,6 +41,8 @@ def report(args: argparse.Namespace) -> int:
 
     t0 = time.time()
     f = rep.dataset_features(args.candles)
+    if args.derivatives is not None:
+        f = rep.with_derivatives(f, args.derivatives)
     _log(f"cechy {f.x.shape} ({time.time() - t0:.0f} s)")
     candles = pl.read_parquet(args.candles).cast({"ts": pl.Int64})
     results = rep.run_variants(candles, f, _variants(args.variants), threads=args.threads, log=_log)
@@ -93,6 +96,7 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("report")
     r.add_argument("--candles", type=Path, required=True)
     r.add_argument("--out", type=Path, required=True)
+    r.add_argument("--derivatives", type=Path, help="funding, OI i long/short (parquet)")
     r.add_argument("--variants", default="12:0.5,24:0.5,24:1,48:1,72:1.25,168:1")
     r.add_argument("--threads", type=int, default=4)
     r.add_argument("--version", default="raport")

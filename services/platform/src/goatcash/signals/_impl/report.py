@@ -1,4 +1,4 @@
-"""Raport przewagi sygnałów (ADR-0011, krok S0 i każdy następny; E19a, pkt 4).
+"""Raport przewagi sygnałów (ADR-0011, krok S0 i każdy następny; E19a, pkt 4; E19c, pkt 2).
 
 Dla każdego wariantu barier (H, k) i strony: etykieta trzech barier (`label`, ta sama funkcja
 co w rozliczeniu), cechy (`features.cross_section` na `fs-1p` z `build_dataset`, opcjonalnie
@@ -65,6 +65,119 @@ def dataset_features(candles: Path) -> Features:
     as_of = data.as_of.astype(np.int64)
     x, names = cross_section(as_of, pair_idx, data.X, data.feature_names, pairs.index("BTC/USDT"))
     return Features(pairs, pair_idx, as_of, x, names)
+
+
+def derivative_features(
+    path: Path, pairs: Sequence[str], pair_idx: IntArray, as_of: IntArray
+) -> tuple[FloatArray, list[str]]:
+    """Cechy derywatów point-in-time (wartość z chwili ts użyta od ts + 1 h; funding od chwili
+    rozliczenia). OI i proporcja long/short co 4 h, funding co 8 h."""
+    d = pl.read_parquet(path)
+    bases: list[str] = [str(pairs[i]).split("/")[0] for i in map(int, pair_idx)]
+    rows = pl.DataFrame(
+        {
+            "row": pl.Series(np.arange(as_of.shape[0], dtype=np.int64)),
+            "base": pl.Series(bases, dtype=pl.String),
+            "as_of": pl.Series(as_of),
+        }
+    )
+    parts: list[pl.DataFrame] = []
+    for base in sorted({str(p).split("/")[0] for p in pairs}):
+        r = rows.filter(pl.col("base") == base).sort("as_of")
+        sel = d.filter(pl.col("base") == base)
+        oi = (
+            sel.filter(pl.col("kind") == "oi")
+            .sort("ts")
+            .with_columns(
+                (pl.col("ts") + HOUR_MS).alias("avail_oi"), pl.col("value").log().alias("loi")
+            )
+        )
+        oi = oi.with_columns(
+            (pl.col("loi") - pl.col("loi").shift(1)).alias("oi_chg_4h"),
+            (pl.col("loi") - pl.col("loi").shift(6)).alias("oi_chg_24h"),
+            (pl.col("loi") - pl.col("loi").shift(42)).alias("oi_chg_168h"),
+            (
+                (pl.col("loi") - pl.col("loi").rolling_mean(42)) / pl.col("loi").rolling_std(42)
+            ).alias("oi_z_168h"),
+        )
+        ls = (
+            sel.filter(pl.col("kind") == "ls")
+            .sort("ts")
+            .with_columns((pl.col("ts") + HOUR_MS).alias("avail_ls"))
+        )
+        ls = ls.with_columns(
+            pl.col("value").alias("ls_buy"),
+            (pl.col("value") - pl.col("value").shift(6)).alias("ls_chg_24h"),
+            (
+                (pl.col("value") - pl.col("value").rolling_mean(42))
+                / pl.col("value").rolling_std(42)
+            ).alias("ls_z_168h"),
+        )
+        fr = (
+            sel.filter(pl.col("kind") == "fr")
+            .sort("ts")
+            .with_columns(pl.col("ts").alias("avail_fr"))
+        )
+        fr = fr.with_columns(
+            pl.col("value").alias("fr_last"),
+            pl.col("value").rolling_mean(3).alias("fr_24h"),
+            pl.col("value").rolling_sum(21).alias("fr_7d"),
+            (
+                (pl.col("value") - pl.col("value").rolling_mean(90))
+                / pl.col("value").rolling_std(90)
+            ).alias("fr_z_30d"),
+        )
+        j = r.join_asof(
+            oi.select("avail_oi", "oi_chg_4h", "oi_chg_24h", "oi_chg_168h", "oi_z_168h"),
+            left_on="as_of",
+            right_on="avail_oi",
+            strategy="backward",
+            tolerance=9 * HOUR_MS,
+        )
+        j = j.join_asof(
+            ls.select("avail_ls", "ls_buy", "ls_chg_24h", "ls_z_168h"),
+            left_on="as_of",
+            right_on="avail_ls",
+            strategy="backward",
+            tolerance=9 * HOUR_MS,
+        )
+        j = j.join_asof(
+            fr.select("avail_fr", "fr_last", "fr_24h", "fr_7d", "fr_z_30d"),
+            left_on="as_of",
+            right_on="avail_fr",
+            strategy="backward",
+            tolerance=12 * HOUR_MS,
+        )
+        parts.append(j.drop([c for c in j.columns if c.startswith("avail")]))
+    allp = pl.concat(parts).sort("row")
+    base_cols = [
+        "oi_chg_4h",
+        "oi_chg_24h",
+        "oi_chg_168h",
+        "oi_z_168h",
+        "ls_buy",
+        "ls_chg_24h",
+        "ls_z_168h",
+        "fr_last",
+        "fr_24h",
+        "fr_7d",
+        "fr_z_30d",
+    ]
+    xs = ("oi_chg_24h", "fr_24h", "ls_buy", "fr_z_30d")
+    allp = allp.with_columns(
+        [
+            (pl.col(c).rank("average").over("as_of") / pl.len().over("as_of")).alias(f"xs_{c}")
+            for c in xs
+        ]
+    )
+    names = base_cols + [f"xs_{c}" for c in xs]
+    return allp.select(names).to_numpy().astype(np.float64), names
+
+
+def with_derivatives(f: Features, path: Path) -> Features:
+    """Cechy derywatów (plik z `ml/sygnaly/derywaty.py`: base, kind fr|oi|ls, ts, value)."""
+    dx, names = derivative_features(path, f.pairs, f.pair_idx, f.as_of)
+    return Features(f.pairs, f.pair_idx, f.as_of, np.hstack([f.x, dx]), (*f.names, *names))
 
 
 def segmented_label(

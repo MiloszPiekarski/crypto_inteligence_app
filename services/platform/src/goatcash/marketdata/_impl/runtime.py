@@ -26,7 +26,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import psycopg
 
@@ -130,6 +130,7 @@ def serve(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
     cycles: int | None = None,
     log: Callable[[str], None] = print,
     paused: bool = False,
+    derivatives: object | None = None,
 ) -> None:
     """Pętla procesu ingest (`cycles` tylko w testach).
 
@@ -143,6 +144,12 @@ def serve(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
     while cycles is None or done < cycles:
         if not paused:
             run_cycle(ing, store, publish, log=log, on_progress=beat)
+            if derivatives is not None:  # E19c: funding i open interest po świecach
+                try:
+                    cast(Any, derivatives).run(ing.now_ms(), log=log)
+                except Exception as exc:  # derywaty nie zatrzymują świec
+                    log(f"ingest: derywaty BŁĄD {type(exc).__name__}: {str(exc)[:300]}")
+                beat()
         done += 1
         if cycles is not None and done >= cycles:
             return
