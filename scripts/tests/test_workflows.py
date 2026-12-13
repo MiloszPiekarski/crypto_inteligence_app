@@ -564,6 +564,18 @@ def test_ai_overlay_is_minimal() -> None:
     assert api_env["GOATCASH_REQUIRE_CLIENT_IP"] == "1"  # recenzja logowania panelu, F7
 
 
+def test_telegram_overlay_is_minimal() -> None:
+    """Powiadomienia o sygnałach (E19c, ADR-0011): token tylko dla workera, własna sieć wyjścia
+    zdefiniowana w compose.yaml bez żadnej usługi (jak ai-egress)."""
+    assert _overlay("compose.telegram.yaml") == {
+        "worker": {"env_file": ["./env/telegram.env"], "networks": ["backend", "telegram-egress"]}
+    }
+    compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
+    assert compose["networks"]["telegram-egress"] == {}
+    for name, service in _services().items():
+        assert "telegram-egress" not in cast(list[str], service["networks"]), name
+
+
 def test_mail_overlay_is_minimal() -> None:
     """„Moje konto” (08.12.2026): klucz Resend tylko dla web, bez nowych sieci (wysyłka przez
     web-egress z compose.login.yaml)."""
@@ -596,7 +608,13 @@ def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
     ) in code
     # R1: plik lokalny dołączany jawnie (przy -f Compose sam go nie czyta), na końcu
     assert "[ ! -f compose.override.yaml ] || FILES+=(-f compose.override.yaml)" in code
-    assert code.count("FILES+=") == 4
+    assert (
+        "if has_format env/telegram.env GOATCASH_TELEGRAM_BOT_TOKEN "
+        "'^[0-9]{5,}:[A-Za-z0-9_-]{30,}$' \\\n"
+        "  && has_format env/telegram.env GOATCASH_TELEGRAM_CHAT_ID '^-?[0-9]{1,20}$'; then\n"
+        "  FILES+=(-f compose.telegram.yaml)"
+    ) in code
+    assert code.count("FILES+=") == 5
     assert code.index("compose.override.yaml") > code.index("FILES+=(-f compose.ai.yaml)")
     assert 'docker compose "${FILES[@]}"' in code
     # R8: COMPOSE_FILE w .env zapisany zaraz po ustaleniu listy, przed pierwszym `compose`

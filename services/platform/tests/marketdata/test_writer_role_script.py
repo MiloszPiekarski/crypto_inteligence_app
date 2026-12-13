@@ -71,6 +71,7 @@ EXPECTED_TABLES = {
         "forecast_outcomes",
         "instruments",
         "narratives",
+        "notifications",
         "signals",
     },
 }
@@ -229,6 +230,8 @@ REWRITES = {
         "UPDATE signals SET stop = stop",
         "INSERT INTO signals (created_at) VALUES (now())",
         "DELETE FROM signals",
+        "UPDATE notifications SET body = 'x'",
+        "UPDATE notifications SET event_key = 'brief:2026-01-01'",
     ],
 }
 

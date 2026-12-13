@@ -26,7 +26,7 @@ from goatcash.signals._impl.catalog import SignalType, TypesConfig
 from goatcash.signals._impl.governor import Status
 from goatcash.signals._impl.plan import Plan, make_plan, select
 from goatcash.signals._impl.settle import settle
-from goatcash.signals._impl.store import SignalStore, from_plan
+from goatcash.signals._impl.store import SignalStore, StoredSignal, from_plan
 
 log = logging.getLogger(__name__)
 
@@ -54,6 +54,8 @@ class RunResult:
     candidates: int = 0
     written: int = 0
     statuses: dict[str, str] = field(default_factory=lambda: {})
+    # sygnały nowe i ze zmienionym stanem (powiadomienia E19c)
+    changed: list[StoredSignal] = field(default_factory=lambda: [])
 
 
 def market_from_closes(closes: Sequence[float]) -> Market | None:
@@ -83,7 +85,7 @@ class SignalJob:
         self.predictor = predictor
         self.quote = quote
 
-    def settle_all(self, now_ms: int) -> tuple[int, int]:
+    def settle_all(self, now_ms: int, changed: list[StoredSignal] | None = None) -> tuple[int, int]:
         settled = unchanged = 0
         for s in self.store.unsettled():
             bars = self.store.bars(s.asset, s.quote, s.as_of_ms, now_ms)
@@ -91,6 +93,8 @@ class SignalJob:
             if new != s:
                 self.store.update(new)
                 settled += 1
+                if changed is not None:
+                    changed.append(new)
             else:
                 unchanged += 1
         return settled, unchanged
@@ -131,7 +135,7 @@ class SignalJob:
         """Krok workera; `now_ms` = teraz. Chwila decyzji = ostatnia pełna godzina."""
         as_of_ms = now_ms // HOUR_MS * HOUR_MS
         res = RunResult()
-        res.settled, res.unchanged = self.settle_all(now_ms)
+        res.settled, res.unchanged = self.settle_all(now_ms, res.changed)
         statuses = self.statuses()
         res.statuses = {f"{k}_{s}": v.value for (k, s), v in statuses.items()}
         plans = self.candidates(as_of_ms, statuses)
@@ -151,4 +155,5 @@ class SignalJob:
             )
             if self.store.insert(stored, now_ms=now_ms):
                 res.written += 1
+                res.changed.append(stored)
         return res

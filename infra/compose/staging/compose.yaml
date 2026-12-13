@@ -344,6 +344,8 @@ networks:
     internal: true
   web-egress: {}
   ai-egress: {}
+  # E19c (ADR-0011): wyjście workera do api.telegram.org (nakładka compose.telegram.yaml)
+  telegram-egress: {}
 
 volumes:
   pgdata: {}

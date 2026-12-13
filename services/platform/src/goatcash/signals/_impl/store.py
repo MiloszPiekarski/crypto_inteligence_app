@@ -385,6 +385,13 @@ class PostgresSignalStore:
             for r in self._db.run(op)
         ]
 
+    def settled_all(self) -> list[StoredSignal]:
+        sql = (
+            f"SELECT {_COLUMNS} {_FROM} WHERE s.status IN ('closed_tp', 'closed_sl', "
+            "'closed_time') ORDER BY s.exit_at, s.as_of"
+        )
+        return [_row(r) for r in self._db.run(lambda c: c.execute(sql).fetchall())]  # pyright: ignore[reportArgumentType]
+
     def settled_of(self, signal_type: str, side: str) -> list[Settled]:
         def op(conn: psycopg.Connection[Any]) -> list[tuple[Any, ...]]:
             return conn.execute(

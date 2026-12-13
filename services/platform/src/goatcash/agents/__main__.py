@@ -81,6 +81,7 @@ class WorkerWiring:
     narrations: Any  # BackgroundNarrations: kolejka w tle, którą worker zleca narracje
     outbox: Any
     signals: Any = None  # SignalJob (E19a): rozliczenie i nowe sygnały co godzinę
+    notifications: Any = None  # PostgresNotificationStore (E19c): kolejka powiadomień
 
 
 # Połączenia procesu worker z bazą (konto `goatcash_worker`), gdy wszystkie są już otwarte:
@@ -90,8 +91,9 @@ class WorkerWiring:
 # (`agents-report.yml`, `ml-report.yml`) i na ponowne połączenie po zerwaniu; pilnuje tego
 # test bazy (`test_worker_narrates_within_role_connection_limit`). Lekcje 08.12.2026: przy
 # limicie 10 połączenie odczytu dowodów narracji było 11. Od E19a (ADR-0011) Ledger sygnałów
-# (12.; źródło cen modelu sygnałów dopiero przy włączonym typie: 13.).
-WORKER_DB_CONNECTIONS = 12
+# (12.; źródło cen modelu sygnałów dopiero przy włączonym typie: 14.) i od E19c kolejka
+# powiadomień (13.).
+WORKER_DB_CONNECTIONS = 13
 SIGNALS_DELAY_MS = 5 * 60_000  # sygnały 5 min po pełnej godzinie (świece godziny zapisane)
 
 
@@ -141,7 +143,17 @@ def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = No
         narrations=narrations.submit,
     )
     outbox = PostgresStore(_connect(url))
-    return WorkerWiring(job, agent_worker, narration, narrations, outbox, signal_job(url, universe))
+    from goatcash.alerts.api import PostgresNotificationStore  # noqa: PLC0415
+
+    return WorkerWiring(
+        job,
+        agent_worker,
+        narration,
+        narrations,
+        outbox,
+        signal_job(url, universe),
+        PostgresNotificationStore(lambda: _connect(url)),
+    )
 
 
 def signal_job(url: str, universe: list[Any]) -> Any:
@@ -238,11 +250,31 @@ def worker_main() -> int:
                     f"worker: sygnały: rozliczone {res.settled}, kandydaci {res.candidates}, "
                     f"zapisane {res.written}"
                 )
+                notify_step(w, res.changed, now)
             except Exception:
                 logging.getLogger("goatcash.signals").exception("worker: krok sygnałów")
         HEARTBEAT.touch()
     narrations.close()
     return 0
+
+
+def notify_step(w: WorkerWiring, changed: list[Any], now_ms: int) -> None:
+    """Powiadomienia E19c: kolejka (zawsze) i wysyłka na Telegram (tylko z tokenem i chat id
+    w środowisku, nakładka compose.telegram.yaml); poranny brief raz dziennie."""
+    from goatcash.alerts.api import (  # noqa: PLC0415
+        deliver,
+        enqueue_brief,
+        enqueue_signals,
+        sender_from_env,
+    )
+
+    if w.notifications is None:
+        return
+    queued = enqueue_signals(w.notifications, changed)
+    store = w.signals.store
+    queued += int(enqueue_brief(w.notifications, now_ms, store.unsettled(), store.settled_all()))
+    sent, errors = deliver(w.notifications, sender_from_env())
+    print(f"worker: powiadomienia: w kolejce {queued}, wysłane {sent}, błędy {errors}")
 
 
 def narration_job(url: str, valkey_url: str, now_ms: Callable[[], int] | None = None) -> Any:

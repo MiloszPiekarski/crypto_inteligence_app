@@ -104,6 +104,9 @@ case "$KIND" in
     # Ledger sygnałów (E19a, ADR-0011): plan zapisany raz (bez UPDATE kolumn planu, pewności
     # i chwili decyzji), UPDATE tylko kolumn rozliczenia; SELECT: lista nierozliczonych
     GRANTS+=";signals=SELECT,INSERT(public_id|asset_id|quote_asset_id|side|signal_type|model_version|type_status|as_of|price|entry_low|entry_high|stop|target1|target2|entry_valid_until|close_by|confidence|expected_net),UPDATE(status|entry_at|entry_price|exit_at|exit_price|net)"
+    # Powiadomienia (E19c): treść zapisana raz (bez UPDATE klucza i treści), UPDATE tylko
+    # przejęcia i wyniku wysyłki
+    GRANTS+=";notifications=SELECT,INSERT(event_key|channel|body),UPDATE(claimed_at|sent_at|error)"
     GRANTS+=";$OUTBOX"
     ;;
   users)

@@ -36,8 +36,9 @@ PUBLIC_TABLES = {
     # Analiza, rozliczanie
     "agents", "evidence", "assessments", "narratives", "forecast_outcomes",
     "agent_metrics_daily", "fusion_weights",
-    # Sygnały transakcyjne (ADR-0011, migracja 0010)
+    # Sygnały transakcyjne i powiadomienia (ADR-0011, migracje 0010 i 0011)
     "signals",
+    "notifications",
     # Teksty
     "news_items", "news_events", "embeddings",
     # Użytkownicy (Better Auth + nasze)
