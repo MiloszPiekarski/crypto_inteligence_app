@@ -12,8 +12,12 @@ sygnału „około 50%”. Klucz idempotencji: (aktyw, kwotowanie, typ, strona, 
 
 Statusy: `active` (czeka na wejście) → `open` (cena weszła w strefę) → `closed_tp`,
 `closed_sl`, `closed_time` albo `invalidated` (bez wejścia w czasie ważności strefy).
-Rozliczenie zmienia tylko kolumny rozliczenia (uprawnienia konta worker:
-`infra/compose/staging/ensure-writer-role.sh`).
+Uprawnienia konta worker (INSERT kolumn planu, UPDATE tylko kolumn rozliczenia) dochodzą
+w `infra/compose/staging/ensure-writer-role.sh` razem z workerem rozliczeń (krok S1); do
+tego czasu worker nie ma dostępu do tabeli. Baza pilnuje spójności pojedynczego wiersza, nie
+przejść statusów (te pilnuje `goatcash.signals` i test rozliczeń). Liczby: NaN i nieskończoność
+są odrzucane jawnie, bo w PostgreSQL NaN jest większe od każdej liczby i przeszłoby
+`x > 0` (recenzja, ustalenie 4).
 """
 
 from alembic import op
@@ -34,25 +38,27 @@ CREATE TABLE signals (
     model_version text NOT NULL,
     type_status text NOT NULL CHECK (type_status IN ('testowy', 'potwierdzony')),
     as_of timestamptz NOT NULL,
-    price double precision NOT NULL CHECK (price > 0),
-    entry_low double precision NOT NULL CHECK (entry_low > 0),
-    entry_high double precision NOT NULL CHECK (entry_high >= entry_low),
-    stop double precision NOT NULL CHECK (stop > 0),
-    target1 double precision NOT NULL CHECK (target1 > 0),
-    target2 double precision NOT NULL CHECK (target2 > 0),
+    price double precision NOT NULL CHECK (price > 0 AND price < 'Infinity'),
+    entry_low double precision NOT NULL CHECK (entry_low > 0 AND entry_low < 'Infinity'),
+    entry_high double precision NOT NULL
+        CHECK (entry_high >= entry_low AND entry_high < 'Infinity'),
+    stop double precision NOT NULL CHECK (stop > 0 AND stop < 'Infinity'),
+    target1 double precision NOT NULL CHECK (target1 > 0 AND target1 < 'Infinity'),
+    target2 double precision NOT NULL CHECK (target2 > 0 AND target2 < 'Infinity'),
     entry_valid_until timestamptz NOT NULL CHECK (entry_valid_until > as_of),
     close_by timestamptz NOT NULL CHECK (close_by > as_of),
     confidence double precision NOT NULL CHECK (confidence >= 0.6 AND confidence <= 1),
-    expected_net double precision NOT NULL CHECK (expected_net > 0),
+    expected_net double precision NOT NULL
+        CHECK (expected_net > 0 AND expected_net < 'Infinity'),
     status text NOT NULL DEFAULT 'active'
         CHECK (status IN (
             'active', 'open', 'closed_tp', 'closed_sl', 'closed_time', 'invalidated'
         )),
     entry_at timestamptz,
-    entry_price double precision CHECK (entry_price > 0),
+    entry_price double precision CHECK (entry_price > 0 AND entry_price < 'Infinity'),
     exit_at timestamptz,
-    exit_price double precision CHECK (exit_price > 0),
-    net double precision,
+    exit_price double precision CHECK (exit_price > 0 AND exit_price < 'Infinity'),
+    net double precision CHECK (net > '-Infinity' AND net < 'Infinity'),
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT signals_side_levels CHECK (
         (side = 'long' AND stop < entry_low AND entry_high <= target1 AND target1 < target2)

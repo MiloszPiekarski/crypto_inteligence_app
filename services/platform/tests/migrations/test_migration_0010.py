@@ -122,6 +122,16 @@ def test_valid_signal_inserted_and_duplicate_key_rejected(migrated: str) -> None
         {"status": "open"},  # otwarty bez wejścia
         {"status": "closed_tp", "entry_at": "2026-12-13T13:00:00Z"},  # zamknięty bez wyniku
         {"status": "invalidated", "exit_at": "2026-12-13T16:00:00Z", "net": 0.01},
+        # recenzja, ustalenie 4: NaN w PostgreSQL jest większe od każdej liczby
+        {"expected_net": float("nan")},
+        {"price": float("nan")},
+        {"target2": float("inf")},
+        {
+            "status": "closed_tp",
+            "entry_at": "2026-12-13T13:00:00Z",
+            "exit_at": "2026-12-13T14:00:00Z",
+            "net": float("nan"),
+        },
     ],
 )
 def test_constraints_reject_bad_signals(migrated: str, bad: dict[str, Any]) -> None:

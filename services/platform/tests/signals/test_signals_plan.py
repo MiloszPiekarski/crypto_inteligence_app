@@ -6,6 +6,7 @@ z pewnością < 0,60 ani z oczekiwanym wynikiem po kosztach ≤ 0.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 
 import pytest
@@ -46,9 +47,10 @@ def test_plan_by_hand_long() -> None:
     assert plan.stop == pytest.approx(3000.0 * math.exp(-d), rel=1e-12)
     assert plan.target2 == pytest.approx(3000.0 * math.exp(1.5 * d), rel=1e-12)
     assert plan.entry_high == 3000.0
-    assert plan.entry_low == pytest.approx(3000.0 * math.exp(-0.25 * 0.01 * 2), rel=1e-12)
+    # w = min(0,25·σ·√4, d/10) = min(0,005, 0,0049) = d/10
+    assert plan.entry_low == pytest.approx(3000.0 * math.exp(-d / 10), rel=1e-12)
     assert plan.expected_net == pytest.approx(0.65 * d - 0.35 * d - ROUND_TRIP_COST, abs=1e-12)
-    assert plan.close_by_ms == T + 25 * HOUR_MS
+    assert plan.close_by_ms == T + 24 * HOUR_MS  # jak etykieta: wyjście na zamknięciu T + H
     assert plan.entry_valid_until_ms == T + 4 * HOUR_MS
 
 
@@ -172,3 +174,17 @@ def test_governor_uses_last_window_for_disable() -> None:
         live(60, 60, 0.01) + [Settled(False, -0.01)] * WINDOW
     )  # dobra historia, złe ostatnie 30
     assert status(GOOD_WF, history) is Status.DISABLED
+
+
+def test_plan_object_guards_owner_condition() -> None:
+    """Recenzja, ustalenie 3: `Plan` nie powstaje z pewnością < 0,60, wynikiem ≤ 0, NaN albo
+    złą kolejnością poziomów, także z pominięciem `make_plan`."""
+    good = _plan("ETH/USDT", "long", 0.7)
+    with pytest.raises(ValueError, match="pewnością"):
+        dataclasses.replace(good, confidence=0.5)
+    with pytest.raises(ValueError, match="pewnością"):
+        dataclasses.replace(good, expected_net=-0.01)
+    with pytest.raises(ValueError, match="NaN"):
+        dataclasses.replace(good, expected_net=float("nan"))
+    with pytest.raises(ValueError, match="kolejności"):
+        dataclasses.replace(good, stop=good.target2 * 2)

@@ -6,9 +6,11 @@ warunek właściciela: bez wyników „około 50%”) i oczekiwany wynik po kosz
 Oczekiwany wynik (zachowawczo: wszystko, co nie jest celem, liczone jak stop):
     EV = p · d − (1 − p) · d − koszty,   d = k · σ · √H (odległość barier w zwrocie log).
 Cel 2 = wejście · e^(±1,5 · d). Strefa wejścia: cena decyzji · e^(∓w) … cena decyzji,
-gdzie w = min(0,25 · σ · √4, d / 2) (long: poniżej ceny; short: powyżej); strefa nigdy
+gdzie w = min(0,25 · σ · √4, d / 10) (long: poniżej ceny; short: powyżej); strefa nigdy
 nie sięga stopu (przypadek znaleziony testem właściwości: krótki horyzont i małe k).
-Sygnał bez wejścia przez 4 h jest unieważniony; „zamknij najpóźniej” = T + 1 h (wejście) + H.
+Sygnał bez wejścia przez 4 h jest unieważniony; „zamknij najpóźniej” = T + H (wejście od
+świecy zaczynającej się w T, jak w etykiecie: wyjście na zamknięciu świecy T + H; recenzja,
+ustalenie 1).
 Wielkość pozycji (tryb początkujący, spot, bez dźwigni): kapitał · ryzyko / (wejście − stop)
 w jednostkach waluty, obcięta do kapitału / wejście.
 """
@@ -31,7 +33,9 @@ OWNER_FLOOR = 0.60  # warunek właściciela 13.12.2026 (ADR-0011 pkt 2): nigdy n
 MIN_CONFIDENCE = OWNER_FLOOR
 TARGET2_MULT = 1.5
 ENTRY_ZONE_SIGMA = 0.25
-ENTRY_ZONE_MAX_SHARE = 0.5  # strefa najwyżej do połowy drogi do stopu
+# Strefa najwyżej 10% drogi do stopu: pewność modelu dotyczy wejścia po cenie decyzji, a im
+# głębiej w strefie, tym bliżej stop i dalej cel (recenzja, ustalenie 6).
+ENTRY_ZONE_MAX_SHARE = 0.1
 ENTRY_VALID_HOURS = 4
 MAX_SAME_SIDE = 3  # decyzja S10
 if MIN_CONFIDENCE < OWNER_FLOOR:  # pragma: no cover (strażnik progu właściciela)
@@ -54,6 +58,29 @@ class Plan:
     close_by_ms: int
     confidence: float
     expected_net: float  # zwrot log po kosztach, zachowawczo
+
+    def __post_init__(self) -> None:
+        """Warunek właściciela i kolejność poziomów pilnowane przez sam obiekt (recenzja,
+        ustalenie 3): żaden `Plan` nie istnieje z pewnością < 0,60 albo wynikiem ≤ 0."""
+        levels = (
+            self.price,
+            self.entry_low,
+            self.entry_high,
+            self.stop,
+            self.target1,
+            self.target2,
+        )
+        numbers = (*levels, self.confidence, self.expected_net)
+        if not all(math.isfinite(x) for x in numbers) or min(levels) <= 0:
+            raise ValueError("plan z wartością nieskończoną, NaN albo ceną ≤ 0")
+        if not (OWNER_FLOOR <= self.confidence <= 1.0) or self.expected_net <= 0:
+            raise ValueError("plan z pewnością < 0,60 albo oczekiwanym wynikiem ≤ 0")
+        if self.side == "long":
+            ordered = self.stop < self.entry_low <= self.entry_high <= self.target1 < self.target2
+        else:
+            ordered = self.target2 < self.target1 <= self.entry_low <= self.entry_high < self.stop
+        if not ordered:
+            raise ValueError("poziomy planu w złej kolejności")
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,7 +137,7 @@ def make_plan(  # noqa: PLR0913 (dane decyzji)
         target1=target1,
         target2=target2,
         entry_valid_until_ms=as_of_ms + ENTRY_VALID_HOURS * HOUR_MS,
-        close_by_ms=as_of_ms + (spec.hours + 1) * HOUR_MS,
+        close_by_ms=as_of_ms + spec.hours * HOUR_MS,
         confidence=confidence,
         expected_net=ev,
     )

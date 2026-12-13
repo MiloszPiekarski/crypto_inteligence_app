@@ -18,7 +18,8 @@ Tekst modelu trafia do użytkownika tylko wtedy, gdy:
    uniwersum, spoza danych i spoza znanych skrótów (`ACRONYMS`) to naruszenie (ticker obcego
    aktywa, np. PEPE); nazwy dłuższe są dopasowywane pierwsze („Bitcoin Cash” to BCH);
 4. **brak sformułowań zakazanych**: słownik i reguły kontroli języka E9
-   (`goatcash.fusion.api.problems`: słowa decyzyjne, porady, tryb rozkazujący, wykrzyknik,
+   (`goatcash.fusion.api.recommendation_problems`, od ADR-0011 nie `problems`, które
+   sprawdza już tylko integralność: słowa decyzyjne, porady, tryb rozkazujący, wykrzyknik,
    znaki niewidoczne i litery spoza alfabetu) oraz zwroty pewności i gwarancji zysku
    (`CERTAINTY`, roadmapa E10 pkt 4: „na pewno”, „zagwarantowany”, „bez wątpienia”).
 

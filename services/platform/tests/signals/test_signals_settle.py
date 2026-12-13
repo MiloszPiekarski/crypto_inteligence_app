@@ -97,3 +97,12 @@ def test_short_mirrors() -> None:
 def test_bars_before_decision_ignored() -> None:
     p = settle(long_pos(), [bar(-2, 99.5, 120, 80, 99.5), bar(0, 103, 104, 102, 103)])
     assert p.status == "active"
+
+
+def test_gap_in_bars_waits_instead_of_skipping() -> None:
+    """Recenzja, ustalenie 2: luka w świecach zatrzymuje rozliczenie (nie pomija stopu w luce)."""
+    opened = settle(long_pos(), [bar(0, 99.5, 100, 99, 99.8)])
+    assert opened.status == "open"
+    assert settle(opened, [bar(0, 99.5, 100, 99, 99.8), bar(40, 100, 101, 99, 100)]) == opened
+    # aktywny bez świecy zaczynającej się w as_of: czeka, nie unieważnia
+    assert settle(long_pos(), [bar(10, 103, 104, 102, 103)]).status == "active"

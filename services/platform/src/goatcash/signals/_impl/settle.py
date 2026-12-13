@@ -9,7 +9,9 @@ Stan `open`: od świecy wejścia (włącznie, zachowawczo) świece po kolei: dot
 (także gdy ta sama świeca dotyka celu) = `closed_sl` po cenie stopu, dotknięcie celu 1 =
 `closed_tp` po cenie celu; po świecy kończącej się w `close_by` = `closed_time` po zamknięciu
 tej świecy. Wynik netto = zwrot logarytmiczny w kierunku transakcji − koszty (jak etykieta).
-Świece niepełne albo z luką: rozliczenie czeka (nic się nie zmienia).
+Świece z luką: rozliczenie zatrzymuje się przed luką i czeka (stan po ostatniej świecy
+ciągłej); pierwsza rozpatrywana świeca musi zaczynać się w `as_of` (aktywny) albo zaraz po
+ostatniej rozliczonej (recenzja, ustalenie 2).
 """
 
 from __future__ import annotations
@@ -77,9 +79,13 @@ def settle(p: Position, bars: Sequence[Bar]) -> Position:
     """Nowy stan sygnału po świecach `bars` (rosnąco, ciągłe 1 h, wszystkie zamknięte)."""
     if p.status in CLOSED:
         return p
+    expected = p.as_of_ms  # początek następnej świecy, której potrzebuje rozliczenie
     for bar in bars:
-        if bar.ts_ms < p.as_of_ms:
+        if bar.ts_ms < expected:
             continue
+        if bar.ts_ms != expected:
+            return p  # luka: czekamy na brakujące świece
+        expected += HOUR_MS
         if p.status == "active":
             if bar.ts_ms >= p.entry_valid_until_ms:
                 return replace(p, status="invalidated", exit_ms=p.entry_valid_until_ms)
