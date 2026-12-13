@@ -173,6 +173,14 @@ poniżej 60% ani z oczekiwanym wynikiem po kosztach ≤ 0.
 | G19b   | E19b | Vitest karty planu w stanach: sygnał, sygnał testowy, brak sygnału, brak danych; Playwright (Chromium): karta na stronie waluty w obu trybach, „Sygnały teraz”, kolumna w przeglądzie, `/sygnaly`, wykresy przyszłości, telefon 390 px; axe: 0 naruszeń krytycznych i poważnych; liczby na karcie = liczby z API; na żadnym widoku pewność < 60% ani szansa wzrostu z reguły awaryjnej; spójność kina (`web-kino-consistency-test`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | CI          |
 | G19c   | E19c | Adaptery funding, OI i likwidacji na nagranych odpowiedziach: 100% zgodności pól; cechy derywatów point-in-time (Hypothesis); ponowny raport sygnałów z cechami derywatów; alert sygnału dostarczony dokładnie raz przy podwójnym zdarzeniu i restarcie workera; walidator Narratora odrzuca opis z kierunkiem albo liczbą niezgodną z sygnałem                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | CI, staging |
 
+**Stan 13.12.2026:** pliki `gates/G19a.yaml`, `G19b.yaml`, `G19c.yaml` i cele `make`
+(`signals-engine-test`, `signals-db-test`, `signals-api-test`, `web-signals-test`,
+`derivatives-test`, `alerts-test`) są w repo i przechodzą lokalnie; ⚠️ raporty i dowody
+`.passed.json` po zielonym CI na `main`. Odstępstwa od kryteriów (decyzje S15–S19 w roadmapie):
+G19b bez Playwrighta w samej bramce (scena sygnałów w `e2e/kino.spec.ts`, cel
+`web-kino-e2e-test` G12p3); G19c bez likwidacji i basis (funding i OI, S18) i bez nagranych
+kaset (atrapa odpowiedzi API giełd w teście).
+
 **Zmiany bramek po ADR-0011 (13.12.2026):** kryterium G9p „0 szablonów z trybem
 rozkazującym albo słowami decyzyjnymi” i kontrola języka w G12p, G12p2 i G12p3 (cel
 `web-text-check`) sprawdzają odtąd tylko integralność tekstu (znaki niewidoczne, litery

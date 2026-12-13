@@ -1199,3 +1199,14 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
 - Polecenie w tle z `| tail` zwracało kod 0 mimo błędu Pythona (`&&` uruchomiło następny krok
   na nieistniejącym pliku) → w łańcuchach sprawdzamy kod programu (`set -o pipefail` albo
   bez potoku), a wynik weryfikujemy po pliku wyjściowym.
+
+- **Moduł `types.py` w pakiecie zasłania moduł standardowy `types`**, gdy skrypt uruchamia się
+  z katalogu pakietu. Nazwy modułów różne od modułów standardowych (`catalog.py`).
+- **Limit „najwyżej N w jednym kierunku” musi liczyć pozycje już otwarte**, nie tylko nowe
+  kandydatury; błąd złapał test zadania workera w drugim przebiegu (czwarty long).
+- **`pkill -n` po nazwie skryptu może trafić w cudzy proces** (osierocona atrapa e2e z innej
+  sesji na tym samym Macu). Zatrzymywać tylko po PID procesu uruchomionego w tej sesji.
+- **Osierocone serwery e2e z innych sesji zajmują porty**: porty atrap w Playwright są
+  opcjonalnie ze zmiennych (`E2E_ATRAPA_PORT`, `E2E_ATRAPA_OIDC_PORT`), domyślnie jak w CI.
+- **Test zależny od kolejności (chunki Timescale z poprzedniego konta)**: porównania uprawnień
+  tylko w schemacie `public`; chunki sprawdza asercja skryptu.

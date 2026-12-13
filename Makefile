@@ -3,7 +3,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 G ?=
 
-.PHONY: ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test backtest-reference-test backtest-metrics-test backtest-lookahead-test backtest-stops-test backtest-signal-test backtest-performance-test backtest-api-test backtest-db-test backtest-coverage-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate shap-additivity-test shap-reference-test shap-determinism-test shap-pit-test shap-evidence-test auth-schema-drift auth-jwt-test auth-owner-test auth-limits-test auth-account-delete-test auth-e2e-test llm-validator-test llm-narrator-eval-test llm-chat-eval-test llm-generator-eval-test llm-injection-test llm-resilience-test llm-db-test llm-language-test web-ai-component-test web-ai-e2e-test web-ai-a11y-test web-ai-disclaimer-csp-test web-ai-mockups-check web-kino-e2e-test web-kino-no-webgl-test web-kino-motion-test web-kino-phone-test web-kino-data-test web-kino-assets-test web-kino-tokens-check web-kino-consistency-test
+.PHONY: signals-engine-test signals-db-test signals-api-test web-signals-test derivatives-test alerts-test ansible-test help install tools dev lint audit fmt typecheck imports test db-migration-test image-migration-test iac-lint compose-staging-test backup-restore-test marketdata-normalization-test marketdata-dq-test marketdata-resilience-test marketdata-logic-test marketdata-db-test features-reference-test features-pit-test features-gaps-test features-determinism-test features-db-test api-schema-test api-security-test api-data-test api-db-test api-cache-test api-migration-test event-schemas-test agents-properties-test agents-contract-test agents-pit-test agents-reference-test ledger-reference-test agents-walkforward-test agents-db-test ml-determinism-test ml-leakage-test ml-signal-noise-test ml-reference-test ml-forecaster-test ml-report-test ml-export-db-test fusion-math-test fusion-properties-test fusion-risk-test fusion-freshness-test fusion-templates-test fusion-walkforward-test fusion-report-test fusion-db-test backtest-reference-test backtest-metrics-test backtest-lookahead-test backtest-stops-test backtest-signal-test backtest-performance-test backtest-api-test backtest-db-test backtest-coverage-test evidence-test gui-tokens-check gui-spec-check gui-mockups-check gui-wireframes web-component-test web-e2e-test web-a11y-test web-disclaimer-test web-api-types-test user-test-report-check openapi-lint openapi requirements-check build secrets-scan doctor gate shap-additivity-test shap-reference-test shap-determinism-test shap-pit-test shap-evidence-test auth-schema-drift auth-jwt-test auth-owner-test auth-limits-test auth-account-delete-test auth-e2e-test llm-validator-test llm-narrator-eval-test llm-chat-eval-test llm-generator-eval-test llm-injection-test llm-resilience-test llm-db-test llm-language-test web-ai-component-test web-ai-e2e-test web-ai-a11y-test web-ai-disclaimer-csp-test web-ai-mockups-check web-kino-e2e-test web-kino-no-webgl-test web-kino-motion-test web-kino-phone-test web-kino-data-test web-kino-assets-test web-kino-tokens-check web-kino-consistency-test
 
 help: ## Lista komend
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -180,6 +180,25 @@ fusion-report-test: ## Raport Brier fuzji vs najlepszy agent, UTC, blok ML, CLI 
 
 fusion-db-test: ## Oceny na Postgresie z Timescale: worker kontem goatcash_worker, assessment.updated v2, tylko dowody z chwili oceny, DQ, odczyt API (plan z dolną granicą czasu) (Docker; G9p)
 	uv run pytest --no-cov -m db services/platform/tests/agents/test_agent_assessment_db.py services/platform/tests/fusion/test_fusion_reader_db.py
+
+signals-engine-test: ## Sygnały: etykieta trzech barier, strateg, strażnik, rozliczenie, model, sygnał i szum, brak zaglądania w przyszłość, ścieżki (G19a)
+	uv run pytest --no-cov services/platform/tests/signals
+
+signals-db-test: ## Sygnały: Ledger na Postgresie (200 rozliczeń, idempotencja, zapis po fakcie), migracja 0010, konta worker i api (G19a)
+	uv run pytest --no-cov -m "db or migration" services/platform/tests/signals/test_signals_store_db.py services/platform/tests/migrations/test_migration_0010.py services/platform/tests/marketdata/test_writer_role_script.py services/platform/tests/api/test_api_role_script.py
+
+signals-api-test: ## Sygnały: API sygnałów i ścieżek przyszłości, Schemathesis, disclaimer (G19a)
+	uv run pytest --no-cov services/platform/tests/api/test_api_signals.py services/platform/tests/api/test_api_future.py services/platform/tests/api/test_api_schemathesis.py
+
+web-signals-test: ## Sygnały w panelu: logika planu i kalkulatora (Vitest), atrapa API zgodna z OpenAPI (G19b)
+	pnpm --filter @goatcash/web exec vitest run lib/sygnaly.test.ts lib/kino/trasy.test.ts test/spojnosc-kina.test.ts
+	uv run python scripts/web_fixtures_check.py
+
+derivatives-test: ## Derywaty: stronicowanie Bybit i OKX, zapis od ostatniej wartości, Postgres, cechy point-in-time (G19c)
+	uv run pytest --no-cov -m "db or not db" services/platform/tests/marketdata/test_derivatives.py services/platform/tests/signals/test_signals_model.py -k "derivative or bybit or okx or job or postgres"
+
+alerts-test: ## Powiadomienia: podwójne zdarzenie i restart = jedno powiadomienie, token poza błędami, kolejka na Postgresie, migracja 0011 (G19c)
+	uv run pytest --no-cov -m "db or migration or not db" services/platform/tests/alerts services/platform/tests/migrations/test_migration_0011.py
 
 backtest-reference-test: ## Backtest: 3 strategie referencyjne = niezależne przeliczenie (TA-Lib, Fraction), EMA = EMA cech (G11p, F-22)
 	uv run pytest --no-cov services/platform/tests/backtest/test_bt_reference.py -k "not touching and not gap_through"

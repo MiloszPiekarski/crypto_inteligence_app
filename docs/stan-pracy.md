@@ -5,6 +5,19 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 
 **Ostatnia aktualizacja:** 2026-12-13
 
+## Ścieżka sygnałów 13.12.2026 (wieczór): S1–S5 zrobione lokalnie, czeka na PR i CI
+
+Gałąź `claude/E19a-silnik` (na `claude/E19-sygnaly`, PR #317 jeszcze niescalony; lokalna
+blokada na tym Macu nie pozwala asystentowi scalać, scala właściciel). Commity: test ról
+(chunki Timescale), silnik S1 (model, raport, Ledger, worker, API sygnałów i ścieżek), strona
+E19b (plan transakcji, `/sygnaly`, kolumna „Sygnał”, ścieżki, kalkulator, kapitał w Koncie),
+derywaty w ingest (S4), powiadomienia Telegram (S5), bramki G19a–G19c. Testy lokalnie: pełny
+pytest jednostkowy, testy bazy sygnałów, ról, migracji, Vitest 419, atrapa zgodna z OpenAPI,
+render stron z atrapą. Nie sprawdzone lokalnie: Playwright (brak przeglądarki Playwrighta na
+Macu; e2e w CI). Do zrobienia przez właściciela: scalenie PR, sekret `telegram` w SOPS
+(`docs/runbooks/sygnaly-telegram.md`). Przewagi nadal brak: wszystkie typy `wyłączone`,
+strona „Brak sygnału”.
+
 ## Ścieżka sygnałów (od 13.12.2026, ADR-0011): S0 zakończony, brak przewagi
 
 Decyzja właściciela 13.12.2026: aplikacja ma dawać konkretny plan transakcji („kup /
