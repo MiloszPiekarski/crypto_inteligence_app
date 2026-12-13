@@ -21,6 +21,8 @@ from goatcash.signals._impl.barriers import (
 from goatcash.signals._impl.governor import (
     CONFIRM_HIT,
     DISABLE_HIT,
+    MIN_MONTHS,
+    MIN_MONTHS_POSITIVE,
     WINDOW,
     Backtest,
     Settled,
@@ -46,6 +48,8 @@ __all__ = [
     "HOUR_MS",
     "MAX_SAME_SIDE",
     "MIN_CONFIDENCE",
+    "MIN_MONTHS",
+    "MIN_MONTHS_POSITIVE",
     "ROUND_TRIP_COST",
     "SIDES",
     "SL",

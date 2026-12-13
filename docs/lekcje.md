@@ -1178,3 +1178,24 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   wcześniej, zanim zapisał nowy tekst → przed kontrolą języka usuwamy `e2e/.out/teksty`
   i uruchamiamy testy, które je zapisują, do zielonego; nagłówki, etykiety i opisy piszemy
   opisowo (tryb rozkazujący tylko w przyciskach i odnośnikach, „otwórz” nigdy).
+
+## E19 (ścieżka sygnałów, ADR-0011, 13.12.2026)
+
+- Test właściwości strategii planu (Hypothesis) znalazł strefę wejścia sięgającą stopu przy
+  krótkim horyzoncie i małym k (strefa liczona ze zmienności 4 h, bariery z k·σ·√H) →
+  każdą wielkość pochodną (strefa, cel 2) ograniczamy względem barier i sprawdzamy kolejność
+  poziomów własnością na losowych parametrach, a ten sam warunek trzymamy w bazie (CHECK
+  `signals_side_levels`).
+- Eksperyment przewagi: „pewność ≥ 60%” z kalibracji izotonicznej nie przenosiła się na
+  kolejne kwartały (sygnały ≥ 0,60 trafiały w 15–50%) → próg pewności oceniamy wyłącznie
+  poza próbą (walk-forward) i raportujemy trafność przy progu obok samego progu; status typu
+  sygnału daje strażnik przewagi z wyników, nie sama liczba modelu.
+- Pobieranie historii derywatów: równoległe zapytania i nowe połączenie TLS na każde
+  zapytanie kończyły się zawieszeniem na uzgadnianiu połączenia (sieć komputera właściciela)
+  → jedno trwałe połączenie keep-alive, zapytania po kolei, zapis per para i wznowienie.
+- Produkcyjna etykieta odrzuciła nieciągłą siatkę świec (1 brakująca świeca FIL w 10.2025),
+  którą skrypt badawczy wcześniej przeszedł po cichu → skrypty badawcze używają tej samej
+  funkcji co produkcja i dzielą serię na ciągłe odcinki zamiast ją sklejać.
+- Polecenie w tle z `| tail` zwracało kod 0 mimo błędu Pythona (`&&` uruchomiło następny krok
+  na nieistniejącym pliku) → w łańcuchach sprawdzamy kod programu (`set -o pipefail` albo
+  bez potoku), a wynik weryfikujemy po pliku wyjściowym.

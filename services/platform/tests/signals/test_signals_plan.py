@@ -137,7 +137,7 @@ def test_select_one_per_pair_and_side_limit() -> None:
     assert len({c.pair for c in chosen}) == len(chosen)
 
 
-GOOD_WF = Backtest(n=100, hit_rate=0.6, mean_net=0.004)
+GOOD_WF = Backtest(n=100, hit_rate=0.6, mean_net=0.004, months=10, months_positive=7)
 
 
 def live(hits: int, n: int, net: float) -> list[Settled]:
@@ -147,10 +147,14 @@ def live(hits: int, n: int, net: float) -> list[Settled]:
 @pytest.mark.parametrize(
     ("wf", "rows", "want"),
     [
-        (Backtest(100, 0.54, 0.01), [], Status.DISABLED),  # walk-forward poniżej 55%
-        (Backtest(100, 0.7, 0.0), [], Status.DISABLED),  # wynik równo 0
-        (Backtest(WINDOW - 1, 0.7, 0.01), [], Status.DISABLED),  # za mało przypadków
+        (Backtest(100, 0.54, 0.01, 10, 7), [], Status.DISABLED),  # walk-forward poniżej 55%
+        (Backtest(100, 0.7, 0.0, 10, 7), [], Status.DISABLED),  # wynik równo 0
+        (Backtest(WINDOW - 1, 0.7, 0.01, 10, 7), [], Status.DISABLED),  # za mało przypadków
         (GOOD_WF, [], Status.TEST),
+        # stabilność w czasie (uzupełnienie S8 po S0): short 7 dni z derywatami, 6 z 13 miesięcy
+        (Backtest(376, 0.62, 0.08, 13, 6), [], Status.DISABLED),
+        (Backtest(376, 0.62, 0.08, 5, 5), [], Status.DISABLED),  # za mało miesięcy
+        (Backtest(376, 0.62, 0.08, 10, 6), [], Status.TEST),  # równo 60% miesięcy
         (GOOD_WF, live(29, 29, 0.01), Status.TEST),  # 29 < 30 na żywo
         (GOOD_WF, live(17, 30, 0.002), Status.CONFIRMED),  # 56,7% i wynik > 0
         (GOOD_WF, live(16, 30, 0.002), Status.TEST),  # 53,3%: nie wyłącza, nie potwierdza

@@ -1,8 +1,10 @@
 """Strażnik przewagi: status typu sygnału (ADR-0011, pkt 4; decyzja S8).
 
 - `wyłączony`: wynik walk-forward przy progu nie spełnia progów potwierdzenia (średni wynik
-  po kosztach > 0 i trafność ≥ 55%) albo na żywo na ostatnich `WINDOW` rozliczonych
-  sygnałach średni wynik ≤ 0 albo trafność < 50%;
+  po kosztach > 0 i trafność ≥ 55%) albo nie jest stabilny w czasie (dodatni w mniej niż
+  60% miesięcy albo mniej niż 6 miesięcy z sygnałami; uzupełnienie po S0, raport sygnałów,
+  sekcja 5) albo na żywo na ostatnich `WINDOW` rozliczonych sygnałach średni wynik ≤ 0
+  albo trafność < 50%;
 - `potwierdzony`: co najmniej `WINDOW` rozliczonych sygnałów na żywo, na całości średni
   wynik > 0 i trafność ≥ 55% (a ostatnie `WINDOW` nie wyłączają);
 - `testowy`: pozostałe (walk-forward spełnia progi, na żywo za mało sygnałów).
@@ -19,6 +21,8 @@ from enum import StrEnum
 WINDOW = 30
 CONFIRM_HIT = 0.55
 DISABLE_HIT = 0.50
+MIN_MONTHS = 6
+MIN_MONTHS_POSITIVE = (3, 5)  # 60% jako ułamek: porównanie na liczbach całkowitych
 
 
 class Status(StrEnum):
@@ -37,9 +41,13 @@ class Settled:
 
 @dataclass(frozen=True, slots=True)
 class Backtest:
+    """Wynik walk-forward typu sygnału przy progu pewności (poza próbą)."""
+
     n: int
     hit_rate: float
     mean_net: float
+    months: int  # miesiące z co najmniej jednym sygnałem
+    months_positive: int  # miesiące z dodatnią sumą wyników
 
 
 def _passes(hit_rate: float, mean_net: float) -> bool:
@@ -48,7 +56,10 @@ def _passes(hit_rate: float, mean_net: float) -> bool:
 
 def status(walk_forward: Backtest, live: Sequence[Settled]) -> Status:
     """`live` w kolejności rozliczenia (najstarszy pierwszy)."""
-    if walk_forward.n < WINDOW or not _passes(walk_forward.hit_rate, walk_forward.mean_net):
+    wf = walk_forward
+    num, den = MIN_MONTHS_POSITIVE
+    stable = wf.months >= MIN_MONTHS and wf.months_positive * den >= num * wf.months
+    if wf.n < WINDOW or not stable or not _passes(wf.hit_rate, wf.mean_net):
         return Status.DISABLED
     if len(live) < WINDOW:
         return Status.TEST

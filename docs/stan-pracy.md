@@ -3,7 +3,32 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-12
+**Ostatnia aktualizacja:** 2026-12-13
+
+## Ścieżka sygnałów (od 13.12.2026, ADR-0011): S0 zakończony, brak przewagi
+
+Decyzja właściciela 13.12.2026: aplikacja ma dawać konkretny plan transakcji („kup /
+sprzedaj, wejście, stop, cele, kiedy zamknąć, ile”) i wykresy przyszłości; zakazy słów
+decyzyjnych zniesione; twardy warunek: **żadnych wyników „około 50% pewności”** (sygnał
+tylko przy skalibrowanej pewności ≥ 0,60 i oczekiwanym wyniku po kosztach > 0). Plan:
+ADR-0011, roadmapa (sekcja „Ścieżka sygnałów” S0–S6, decyzje S1–S12, karta E19),
+`testy.md` 3b (G19a–G19c), `CLAUDE.md` („Tryb ścieżki sygnałów”).
+
+- **PR (gałąź `claude/E19-sygnaly`, etykieta E11, decyzja S3):** dokumentacja planu,
+  `gates/requirements.yaml` (E19a–E19c, niezależna recenzja), kontrola języka tylko jako
+  integralność (pełna kontrola wyłącznie dla tekstów LLM), moduł `goatcash.signals`
+  (etykieta trzech barier, strateg, strażnik przewagi, rozliczenie), migracja 0010
+  `signals` (warunek ≥ 0,60 w bazie), strona bez liczby „około 50%” przy braku przewagi,
+  narzędzia eksperymentu `ml/sygnaly/`.
+- **S0 (eksperyment, `docs/praca/raport-sygnaly.md`):** żaden wariant na samych cenach
+  (12 h – 7 dni) nie daje sygnałów ≥ 0,60 z trafnością i zyskiem; ranking przekrojowy ma
+  istotną, ale za małą po kosztach przewagę; derywaty Bybit (funding, OI, long/short od 2023)
+  nie poprawiają 24–48 h; jedyny trop: short 7 dni z derywatami przy ≥ 0,70 (62% trafności,
+  +8%/transakcję), ale zysk tylko w 6 z 13 miesięcy i transakcje się nakładają → wszystkie
+  typy `wyłączone`, strona „Brak sygnału”.
+- **Następne:** S3 (wykresy przyszłości, kalkulator stopu), badanie short 7 dni bez
+  nakładania transakcji, nowe źródła danych (przepływ zleceń, odblokowania tokenów, newsy,
+  on-chain), potem worker i API sygnałów (S1) przy pierwszym typie, który przejdzie strażnika.
 
 ## Audyt końcowy rozszerzenia 09.12.2026 (ponowny, 12.12.2026): zakończony, G10p ⚠️
 
