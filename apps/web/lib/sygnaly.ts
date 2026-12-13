@@ -1,0 +1,172 @@
+/**
+ * Sygnały transakcyjne w panelu (E19b, ADR-0011): zdania planu dla początkującego, wielkość
+ * pozycji z kapitału i ryzyka, szansa dotknięcia poziomu (kalkulator stopu) i podpisy
+ * statusów. Liczby pochodzą z API (`/v1/assets/{id}/signal`, `/v1/assets/{id}/future`);
+ * tu tylko przeliczenia jednostek i interpolacja, z testami w `sygnaly.test.ts`.
+ */
+import { cenaZLiczby, czas, procent } from "@/lib/format";
+import type { SignalTypeInfo, TouchChance, TradeSignal } from "@/lib/typy";
+
+export type Kapital = { kapital: number; ryzyko: number };
+
+/** Domyślne ryzyko na transakcję (1% kapitału), gdy użytkownik nie ustawił własnego. */
+export const RYZYKO_DOMYSLNE = 0.01;
+export const RYZYKO_MAX = 0.05;
+
+export const STATUSY: Record<TradeSignal["status"], string> = {
+  active: "czeka na wejście",
+  open: "otwarty",
+  closed_tp: "zamknięty na celu",
+  closed_sl: "zamknięty na stopie",
+  closed_time: "zamknięty po czasie",
+  invalidated: "unieważniony (cena nie weszła w strefę)",
+};
+
+export const STATUS_TYPU: Record<SignalTypeInfo["status"], string> = {
+  testowy: "testowy (przewaga z historii, na żywo za mało sygnałów)",
+  potwierdzony: "potwierdzony na żywo",
+  wyłączony: "wyłączony (brak przewagi)",
+};
+
+/** „Kup” albo „Sprzedaj” (tryb rozkazujący dozwolony od ADR-0011, pkt 5). */
+export function czynnosc(side: TradeSignal["side"]): string {
+  return side === "long" ? "Kup" : "Sprzedaj";
+}
+
+/** Zmiana od `od` do `do` jako ułamek (0,05 = 5%). */
+export function zmianaDo(od: number, doCeny: number): number {
+  return doCeny / od - 1;
+}
+
+/** Wynik po kosztach jako zwykły procent z zwrotu logarytmicznego. */
+export function wynikProcent(net: number): number {
+  return Math.exp(net) - 1;
+}
+
+/**
+ * Ilość waluty przy ryzyku `ryzyko` kapitału na transakcję: kapitał · ryzyko / |wejście − stop|,
+ * nie więcej niż kapitał / wejście (bez dźwigni), jak `position_size` w silniku sygnałów.
+ */
+export function wielkoscPozycji(
+  kapital: number,
+  ryzyko: number,
+  wejscie: number,
+  stop: number,
+): number | null {
+  if (!(kapital > 0 && ryzyko > 0 && ryzyko <= 1 && wejscie > 0 && stop > 0) || wejscie === stop)
+    return null;
+  return Math.min((kapital * ryzyko) / Math.abs(wejscie - stop), kapital / wejscie);
+}
+
+/** Liczba waluty czytelnie: do 6 cyfr znaczących, przecinek dziesiętny. */
+export function ilosc(x: number): string {
+  if (!Number.isFinite(x)) return "brak danych";
+  const cyfry = x >= 1 ? 4 : 6;
+  return Number(x.toPrecision(cyfry)).toString().replace(".", ",");
+}
+
+/** Kroki na giełdzie dla początkującego (spot; short jako „sprzedaj, jeśli masz”, S11). */
+export function krokiPlanu(s: TradeSignal, strefa: string, k: Kapital | null): string[] {
+  const para = `${s.asset}/${s.quote}`;
+  const strefaWejscia = `od ${cenaZLiczby(s.entry_low)} do ${cenaZLiczby(s.entry_high)} ${s.quote}`;
+  const doStopu = procent(Math.abs(zmianaDo(s.price, s.stop)));
+  const doCelu = procent(Math.abs(zmianaDo(s.price, s.target1)));
+  const kroki = [`Otwórz giełdę (na przykład OKX albo Bybit) i wybierz parę ${para}.`];
+  if (s.side === "long") {
+    kroki.push(
+      `Złóż zlecenie kupna z limitem w strefie ${strefaWejscia}. Zlecenie jest ważne do ${czas(s.entry_valid_until, strefa)}; gdy cena nie wejdzie w strefę, sygnał przepada.`,
+      `Ustaw zlecenie stop na ${cenaZLiczby(s.stop)} ${s.quote} (${doStopu} poniżej ceny z chwili sygnału).`,
+      `Ustaw zlecenie sprzedaży z limitem na cel ${cenaZLiczby(s.target1)} ${s.quote} (${doCelu} powyżej); dalszy cel to ${cenaZLiczby(s.target2)} ${s.quote}.`,
+    );
+  } else {
+    kroki.push(
+      `Jeśli masz ${s.asset}, sprzedaj zleceniem z limitem w strefie ${strefaWejscia}. Zlecenie jest ważne do ${czas(s.entry_valid_until, strefa)}. Na kontraktach to pozycja krótka.`,
+      `Stop (odkup) na ${cenaZLiczby(s.stop)} ${s.quote} (${doStopu} powyżej ceny z chwili sygnału).`,
+      `Cel (odkup z limitem) na ${cenaZLiczby(s.target1)} ${s.quote} (${doCelu} poniżej); dalszy cel to ${cenaZLiczby(s.target2)} ${s.quote}.`,
+    );
+  }
+  kroki.push(
+    `Zamknij pozycję najpóźniej ${czas(s.close_by, strefa)}, jeśli wcześniej nie zadziała ani stop, ani cel.`,
+  );
+  if (k) {
+    const q = wielkoscPozycji(k.kapital, k.ryzyko, s.entry_high, s.stop);
+    if (q !== null) {
+      kroki.push(
+        `Ilość przy kapitale ${cenaZLiczby(k.kapital)} ${s.quote} i ryzyku ${procent(k.ryzyko)} na transakcję: ${ilosc(q)} ${s.asset} (wartość ok. ${cenaZLiczby(q * s.entry_high)} ${s.quote}).`,
+      );
+    }
+  }
+  return kroki;
+}
+
+/**
+ * Szansa dotknięcia poziomu odległego o `ruch` (ułamek) w dół albo w górę z siatki API,
+ * interpolacja liniowa między punktami siatki. Poza siatką: granica („mniej niż” / „więcej
+ * niż”), bez zgadywania kształtu ogona.
+ */
+export type SzansaDotkniecia =
+  | { rodzaj: "wartosc"; p: number }
+  | { rodzaj: "ponad"; p: number }
+  | { rodzaj: "ponizej"; p: number };
+
+export function szansaDotkniecia(
+  siatka: readonly TouchChance[],
+  ruch: number,
+  kierunek: "down" | "up",
+): SzansaDotkniecia | null {
+  if (!(ruch > 0) || siatka.length === 0) return null;
+  const pkt = [...siatka].sort((a, b) => a.move - b.move);
+  const pierwszy = pkt[0] as TouchChance;
+  const ostatni = pkt.at(-1) as TouchChance;
+  if (ruch < pierwszy.move) return { rodzaj: "ponad", p: pierwszy[kierunek] };
+  if (ruch > ostatni.move) return { rodzaj: "ponizej", p: ostatni[kierunek] };
+  for (let i = 1; i < pkt.length; i++) {
+    const a = pkt[i - 1] as TouchChance;
+    const b = pkt[i] as TouchChance;
+    if (ruch <= b.move) {
+      const t = (ruch - a.move) / (b.move - a.move);
+      return { rodzaj: "wartosc", p: a[kierunek] + t * (b[kierunek] - a[kierunek]) };
+    }
+  }
+  return { rodzaj: "wartosc", p: ostatni[kierunek] };
+}
+
+/** Szansa słowami: „około 34%”, „więcej niż 80%”, „mniej niż 1%”. */
+export function szansaSlowami(s: SzansaDotkniecia): string {
+  const p = procent(s.p, 0);
+  if (s.rodzaj === "ponad") return `co najmniej ${p}`;
+  if (s.rodzaj === "ponizej") return `najwyżej ${p}`;
+  return `około ${p}`;
+}
+
+/** Odczyt ustawień kapitału z ciasteczka `gc_kapital` („kapitał:ryzyko”), z kontrolą zakresów. */
+export function kapitalZCiasteczka(wartosc: string | undefined): Kapital | null {
+  if (!wartosc) return null;
+  const [a, b] = wartosc.split(":");
+  const kapital = Number(a);
+  const ryzyko = Number(b);
+  if (!(Number.isFinite(kapital) && kapital > 0 && kapital <= 1e12)) return null;
+  if (!(Number.isFinite(ryzyko) && ryzyko > 0 && ryzyko <= RYZYKO_MAX)) return null;
+  return { kapital, ryzyko };
+}
+
+/**
+ * „Kup i trzymaj” od chwili `odMs` do ceny `cenaTeraz` (zwykły procent): cena odniesienia to
+ * zamknięcie ostatniej świecy zaczynającej się nie później niż `odMs` (świece rosnąco albo
+ * malejąco; `ts` jako ISO). Brak świecy przed `odMs`: `null`.
+ */
+export function kupITrzymaj(
+  swiece: readonly { ts: string; close: string }[],
+  odMs: number,
+  cenaTeraz: number,
+): number | null {
+  let najlepsza: { t: number; c: number } | null = null;
+  for (const s of swiece) {
+    const t = Date.parse(s.ts);
+    const c = Number(s.close);
+    if (!(t <= odMs) || !(c > 0)) continue;
+    if (najlepsza === null || t > najlepsza.t) najlepsza = { t, c };
+  }
+  if (najlepsza === null || !(cenaTeraz > 0)) return null;
+  return cenaTeraz / najlepsza.c - 1;
+}

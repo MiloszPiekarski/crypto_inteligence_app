@@ -9,9 +9,18 @@ import { cena, czas, procent, wolumen } from "@/lib/format";
 import { BRAK_AKTUALNEJ_OCENY } from "@/lib/ocena";
 import { pasuje, type Wiersz } from "@/lib/przeglad";
 
-type Kolumna = "aktywo" | "cena" | "zmiana" | "wolumen" | "szansa" | "ryzyko" | "rezim" | "dane";
+type Kolumna =
+  | "aktywo"
+  | "sygnal"
+  | "cena"
+  | "zmiana"
+  | "wolumen"
+  | "szansa"
+  | "ryzyko"
+  | "rezim"
+  | "dane";
 /** Kolumny z sortowaniem; wolumen jest w jednostkach różnych aktywów (audyt E12b, nr 3). */
-type Sortowalna = Exclude<Kolumna, "wolumen">;
+type Sortowalna = Exclude<Kolumna, "wolumen" | "sygnal">;
 type Sort = { kolumna: Sortowalna; rosnaco: boolean } | null;
 
 const RYZYKO_RANGA = { niskie: 0, podwyższone: 1, wysokie: 2 } as const;
@@ -63,6 +72,14 @@ const KOLUMNY: {
   bezSortowania?: boolean;
 }[] = [
   { id: "aktywo", nazwa: "Aktywo", liczba: false },
+  {
+    id: "sygnal",
+    nazwa: "Sygnał",
+    liczba: false,
+    bezSortowania: true,
+    podpowiedz:
+      "Kup albo Sprzedaj tylko wtedy, gdy silnik sygnałów ma pewność co najmniej 60% i dodatni oczekiwany wynik po kosztach; inaczej kreska. Plan krok po kroku na stronie waluty.",
+  },
   { id: "cena", nazwa: "Cena (USDT)", liczba: true },
   { id: "zmiana", nazwa: "Zmiana 24 h", liczba: true },
   {
@@ -103,16 +120,26 @@ function BrakOceny({ w }: { w: Wiersz }) {
   );
 }
 
-export function TabelaPrzegladu({ wiersze, szukaj = "" }: { wiersze: Wiersz[]; szukaj?: string }) {
+export function TabelaPrzegladu({
+  wiersze,
+  szukaj = "",
+  sygnaly = {},
+}: {
+  wiersze: Wiersz[];
+  szukaj?: string;
+  /** aktywne i otwarte sygnały (E19b): symbol → strona; brak wpisu = brak sygnału */
+  sygnaly?: Readonly<Record<string, "long" | "short">>;
+}) {
   const [fraza, setFraza] = useState(szukaj);
   const [sort, setSort] = useState<Sort>(null);
+  const [tylkoSygnaly, setTylkoSygnaly] = useState(false);
   const widoczne = useMemo(
     () =>
       posortowane(
-        wiersze.filter((w) => pasuje(w, fraza)),
+        wiersze.filter((w) => pasuje(w, fraza) && (!tylkoSygnaly || w.symbol in sygnaly)),
         sort,
       ),
-    [wiersze, fraza, sort],
+    [wiersze, fraza, sort, tylkoSygnaly, sygnaly],
   );
 
   function sortuj(k: Sortowalna) {
@@ -137,6 +164,15 @@ export function TabelaPrzegladu({ wiersze, szukaj = "" }: { wiersze: Wiersz[]; s
             onChange={(e) => setFraza(e.target.value)}
             placeholder="symbol albo nazwa"
           />
+          <label className="rzad">
+            <input
+              type="checkbox"
+              checked={tylkoSygnaly}
+              onChange={(e) => setTylkoSygnaly(e.target.checked)}
+              data-testid="tylko-sygnaly"
+            />
+            tylko z sygnałem
+          </label>
           <p className="drugorzedny" aria-live="polite">
             Widoczne pary: {widoczne.length} z {wiersze.length}
           </p>
@@ -187,6 +223,17 @@ export function TabelaPrzegladu({ wiersze, szukaj = "" }: { wiersze: Wiersz[]; s
                   <strong>{w.symbol}</strong> <span className="drugorzedny">{w.nazwa}</span>
                 </Link>
               </th>
+              <td data-testid="kolumna-sygnal">
+                {sygnaly[w.symbol] === "long" ? (
+                  <span className="kierunek-wzrost">▲ Kup</span>
+                ) : sygnaly[w.symbol] === "short" ? (
+                  <span className="kierunek-spadek">▼ Sprzedaj</span>
+                ) : (
+                  <span className="drugorzedny" title="brak sygnału">
+                    —
+                  </span>
+                )}
+              </td>
               <td className="do-prawej liczby">{cena(w.cena)}</td>
               <td className="do-prawej">
                 <ZmianaProcentowa wartosc={w.zmiana} />
@@ -242,7 +289,11 @@ export function TabelaPrzegladu({ wiersze, szukaj = "" }: { wiersze: Wiersz[]; s
         </tbody>
       </table>
       {widoczne.length === 0 ? (
-        <p role="status">Żadna para nie pasuje do filtra „{fraza}”.</p>
+        <p role="status">
+          {tylkoSygnaly
+            ? "Teraz żadna para nie ma sygnału (albo nie pasuje do filtra)."
+            : `Żadna para nie pasuje do filtra „${fraza}”.`}
+        </p>
       ) : null}
     </section>
   );

@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
-import { pobierzPrzeglad } from "@/lib/api";
+import { pobierzDziennikSygnalow, pobierzPrzeglad, pobierzSwiece, pobierzSygnaly } from "@/lib/api";
 import { pageTitle } from "@/lib/brand";
 import { rezim, TOKEN_RYZYKA } from "@/lib/etykiety";
-import { cena, czas, koniecSwiecy, zmiana } from "@/lib/format";
+import { cena, cenaZLiczby, czas, koniecSwiecy, procent, zmiana } from "@/lib/format";
 import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import {
   pary,
@@ -18,6 +18,8 @@ import {
   zakladkaRynkow,
 } from "@/lib/przeglad";
 import { strefaZadania } from "@/lib/strefa-serwer";
+import { czynnosc, kupITrzymaj, wynikProcent } from "@/lib/sygnaly";
+import type { SignalHistory, SignalsNow } from "@/lib/typy";
 
 // Strona główna (poprawki interfejsu 10.12.2026, punkt 1; docs/frontend-kinowy/spojnosc.md,
 // „Strona główna”): pierwsze wejście wita intro z kozą (bez intro: `?intro=0`), potem jedno
@@ -91,7 +93,7 @@ const FAQ = [
   {
     pytanie: "Czy GoatCash podpowiada, co zrobić?",
     odpowiedz:
-      "Nie. Pokazujemy, co wynika z danych i jak pewne są modele, bez porad. Decyzja zawsze jest Twoja.",
+      "Tylko wtedy, gdy ma przewagę. Sygnał „kup” albo „sprzedaj” z wejściem, stopem, celem i godziną zamknięcia pojawia się wyłącznie przy pewności modelu co najmniej 60% i dodatnim oczekiwanym wyniku po kosztach; każdy jest zapisany przed faktem i rozliczony publicznie. W pozostałych przypadkach widzisz „Brak sygnału”. To nie jest porada inwestycyjna i decyzja zawsze jest Twoja.",
   },
   {
     pytanie: "Skąd są dane?",
@@ -99,9 +101,9 @@ const FAQ = [
       "Ceny i obroty pochodzą z publicznych API giełd OKX i Bybit, nazwy aktywów z CoinGecko. Dane odświeżamy co godzinę.",
   },
   {
-    pytanie: "Dlaczego szansa wzrostu jest często blisko 50%?",
+    pytanie: "Dlaczego często widzę „Brak sygnału”?",
     odpowiedz:
-      "Bo w ciągu doby ruch ceny kryptowalut jest w dużej mierze przypadkowy i uczciwy model to pokazuje. Dlatego obok szansy podajemy zakres możliwych cen i ryzyko, a w zakładce Trafność modeli to, jak modele sprawdzały się do tej pory.",
+      "Bo w ciągu doby ruch ceny kryptowalut jest w dużej mierze przypadkowy, a wyniku „około 50%” nie pokazujemy jako sygnału. Typ sygnału działa dopiero, gdy na historii trafiał w co najmniej 55% przy pewności od 60% i zarabiał po kosztach w większości miesięcy. Do tego czasu pokazujemy zakres możliwych cen, ryzyko i ścieżki ceny, a w zakładce Sygnały wynik każdego typu.",
   },
   {
     pytanie: "Czy muszę zakładać konto?",
@@ -174,6 +176,70 @@ function WierszRynku({ w }: { w: Wiersz }) {
   );
 }
 
+/** „Sygnały teraz” (E19b, ADR-0011): aktywne sygnały albo „Brak sygnału”, wynik dziennika
+ * obok „kup i trzymaj BTC” od pierwszego sygnału (tylko przy rozliczonych sygnałach). */
+function SygnalyTeraz({
+  sygnaly,
+  dziennik,
+  trzymaj,
+  ids,
+}: {
+  sygnaly: SignalsNow | null;
+  dziennik: SignalHistory | null;
+  trzymaj: number | null;
+  ids: Record<string, string>;
+}) {
+  return (
+    <section
+      className="kino-panel stos"
+      data-kino-panel
+      aria-labelledby="start-sygnaly"
+      data-testid="start-sygnaly"
+    >
+      <h2 id="start-sygnaly" className="kino-h3">
+        Sygnały teraz
+      </h2>
+      {sygnaly === null ? (
+        <p className="drugorzedny">Sygnały są chwilowo niedostępne.</p>
+      ) : sygnaly.signals.length > 0 ? (
+        <ul className="stos">
+          {sygnaly.signals.map((s) => (
+            <li key={s.signal_id}>
+              <strong className={s.side === "long" ? "kierunek-wzrost" : "kierunek-spadek"}>
+                <span aria-hidden="true">{s.side === "long" ? "▲ " : "▼ "}</span>
+                {czynnosc(s.side)} {s.asset}
+              </strong>{" "}
+              w strefie {cenaZLiczby(s.entry_low)}–{cenaZLiczby(s.entry_high)} {s.quote}, pewność{" "}
+              <span className="liczby">{procent(s.confidence, 0)}</span>.{" "}
+              {ids[s.asset] ? (
+                <Link href={`/aktywa/${ids[s.asset]}`}>Plan krok po kroku</Link>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p data-testid="start-sygnaly-brak">
+          {sygnaly.enabled_types === 0
+            ? "Brak sygnału: żaden typ sygnału nie ma teraz potwierdzonej przewagi, więc nie podpowiadamy „kup” ani „sprzedaj”."
+            : "Brak sygnału: model nie widzi teraz żadnej waluty z pewnością co najmniej 60%."}
+        </p>
+      )}
+      {dziennik && dziennik.settled > 0 ? (
+        <p className="drugorzedny" data-testid="start-sygnaly-wynik">
+          Gdybyś wykonywał każdy sygnał: {procent(wynikProcent(dziennik.total_net))} po kosztach (
+          {dziennik.settled} rozliczonych)
+          {trzymaj !== null ? `; kup i trzymaj BTC w tym czasie: ${procent(trzymaj)}` : ""}.
+        </p>
+      ) : null}
+      <p>
+        <Link href="/sygnaly" className="przycisk przycisk--glowny">
+          Przejdź do sygnałów
+        </Link>
+      </p>
+    </section>
+  );
+}
+
 export default async function StronaGlowna({
   searchParams,
 }: {
@@ -182,8 +248,22 @@ export default async function StronaGlowna({
   const { intro, rynki } = await searchParams;
   const teraz = new Date();
   const strefa = await strefaZadania();
-  const przeglad = await pobierzPrzeglad();
+  const [przeglad, sygnaly, dziennik] = await Promise.all([
+    pobierzPrzeglad(),
+    pobierzSygnaly(),
+    pobierzDziennikSygnalow(),
+  ]);
   const w = przeglad.ok ? wiersze(przeglad.data.items, teraz) : [];
+  const btc = w.find((x) => x.symbol === "BTC");
+  const pierwszy = dziennik.ok ? dziennik.data.signals.at(-1) : undefined;
+  const swieceBtc =
+    btc && pierwszy && dziennik.ok && dziennik.data.settled > 0
+      ? await pobierzSwiece(btc.id, "1d")
+      : null;
+  const trzymaj =
+    btc && pierwszy && swieceBtc?.ok
+      ? kupITrzymaj(swieceBtc.data.items, Date.parse(pierwszy.as_of), Number(btc.cena))
+      : null;
   const p = w.length > 0 ? podsumowanie(w) : null;
   const ostatniaSwieca = p?.ostatniaSwieca ?? null;
   const czasDanych = czasDanychNaglowka(ostatniaSwieca, strefa);
@@ -224,9 +304,16 @@ export default async function StronaGlowna({
           </li>
           <li>
             <strong>Za darmo, kod otwarty</strong>
-            <span className="drugorzedny">bez opłat, licencja AGPL-3.0, bez porad</span>
+            <span className="drugorzedny">bez opłat, licencja AGPL-3.0</span>
           </li>
         </ul>
+
+        <SygnalyTeraz
+          sygnaly={sygnaly.ok ? sygnaly.data : null}
+          dziennik={dziennik.ok ? dziennik.data : null}
+          trzymaj={trzymaj}
+          ids={Object.fromEntries(w.map((x) => [x.symbol, x.id]))}
+        />
 
         <section
           className="kino-panel kino-start__produkt"

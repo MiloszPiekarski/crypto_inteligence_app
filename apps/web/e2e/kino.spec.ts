@@ -296,13 +296,50 @@ test("kino: polityka prywatności w scenie (stopka, tło Konta, powrót do Konta
   // lista ciasteczek zgodna z kodem (audyt końcowy rozszerzenia 12.12.2026, macierz kont,
   // poz. 39): sesja, stan logowania Google, `strefa` i `porada`
   const ciasteczka = page.getByTestId("lista-ciasteczek");
-  for (const nazwa of ["state", "strefa", "porada"]) {
+  for (const nazwa of ["state", "strefa", "porada", "gc_kapital"]) {
     await expect(ciasteczka.locator("code", { hasText: nazwa })).toHaveCount(1);
   }
   await expect(page.getByTestId("baner-porady")).toHaveCount(1);
   await zapiszTekst(page, "kino-prywatnosc");
   await page.locator("[data-kino-panel]").getByRole("link", { name: "Moje konto" }).click();
   await naMiejscu(page, /\/konto$/, "Moje konto");
+});
+
+test("kino: sygnały w scenie (zakładka, plan na stronie waluty, ścieżki, kalkulator)", async ({
+  page,
+}) => {
+  // E19b (ADR-0011): zakładka Sygnały na tle Trafności modeli, plan transakcji z atrapy API
+  await page.goto("/rynek");
+  await naglowekKina(page)
+    .getByRole("link", { name: /Sygnały$/ })
+    .click();
+  await naMiejscu(page, /\/sygnaly$/, "Sygnały");
+  await expect(naglowekKina(page).getByRole("link", { name: /Sygnały$/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(
+    naglowekKina(page).getByRole("link", { name: /Trafność modeli$/ }),
+  ).not.toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("karta-sygnalu")).toHaveCount(1);
+  await expect(page.getByTestId("karta-sygnalu")).toContainText("Kup BTC");
+  await expect(page.getByTestId("tabela-dziennika").locator("tbody tr")).toHaveCount(3);
+  await expect(page.getByTestId("tabela-typow")).toContainText("wyłączony");
+  await zapiszTekst(page, "kino-sygnaly");
+  await page.getByRole("link", { name: "Plan krok po kroku: BTC" }).click();
+  await naMiejscu(page, /\/aktywa\//, "BTC");
+  const plan = page.getByTestId("plan-transakcji");
+  await expect(plan.getByTestId("plan-wniosek")).toContainText("Kup BTC");
+  await expect(plan.getByTestId("plan-pewnosc")).toHaveText("66%");
+  await expect(plan.getByTestId("plan-kroki").locator("li")).toHaveCount(5);
+  const przyszlosc = page.getByTestId("przyszlosc");
+  await expect(przyszlosc.getByTestId("przyszlosc-opis")).toContainText("9 na 10 symulacji");
+  await przyszlosc.getByRole("button", { name: "7 dni" }).click();
+  await expect(przyszlosc.getByTestId("przyszlosc-opis")).toContainText("Za 7 dni");
+  const kalkulator = page.getByTestId("kalkulator-stopu");
+  await kalkulator.getByLabel("Stop w procentach od obecnej ceny").fill("5");
+  await expect(kalkulator.getByTestId("kalkulator-wynik")).toContainText("5,0% poniżej");
+  await zapiszTekst(page, "kino-sygnal-aktywa");
 });
 
 test("kino: 404 w scenie i stany braku danych", async ({ page }) => {

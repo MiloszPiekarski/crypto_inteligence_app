@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { przelaczObserwowane } from "@/app/aktywa/[id]/obserwowane-akcje";
@@ -13,10 +14,12 @@ import { StozekKino } from "@/components/kino/StozekKino";
 import { LinaAgentow } from "@/components/LinaAgentow";
 import { PasekRyzyka } from "@/components/PasekRyzyka";
 import { PerspektywaCeny } from "@/components/PerspektywaCeny";
+import { PlanTransakcji } from "@/components/PlanTransakcji";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { OpisStozka, StozekScenariuszy } from "@/components/StozekScenariuszy";
 import { WyjasnienieShap } from "@/components/WyjasnienieShap";
 import { WykresCeny } from "@/components/WykresCeny";
+import { WykresPrzyszlosci } from "@/components/WykresPrzyszlosci";
 import { ZmianaProcentowa } from "@/components/ZmianaProcentowa";
 import { UUID } from "@/lib/adresy";
 import {
@@ -29,7 +32,9 @@ import {
   pobierzOcene,
   pobierzPerspektywe,
   pobierzPrzeglad,
+  pobierzPrzyszlosc,
   pobierzSwiece,
+  pobierzSygnalAktywa,
   pobierzWskazniki,
   pobierzWyjasnienie,
 } from "@/lib/api";
@@ -41,6 +46,7 @@ import { cenyScenariuszy, czyAktualna, historiaDoOceny } from "@/lib/ocena";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
 import { daneDlaApi } from "@/lib/sesja";
 import { strefaZadania } from "@/lib/strefa-serwer";
+import { kapitalZCiasteczka } from "@/lib/sygnaly";
 import type { Timeframe } from "@/lib/typy";
 import { swieceRosnaco } from "@/lib/wykresy";
 
@@ -97,6 +103,9 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
     agenci,
     wyjasnienie,
     narracja,
+    sygnal,
+    przyszloscDzien,
+    przyszloscTydzien,
     ...metryki
   ] = await Promise.all([
     pobierzAktywo(id),
@@ -110,6 +119,9 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
     pobierzAgentow(),
     pobierzWyjasnienie(id),
     pobierzNarracje(id),
+    pobierzSygnalAktywa(id),
+    pobierzPrzyszlosc(id, "24h"),
+    pobierzPrzyszlosc(id, "7d"),
     ...KOLEJNOSC_AGENTOW.map((n) => pobierzMetryki(n)),
   ]);
 
@@ -139,6 +151,8 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
   }
 
   const a = aktywo.data;
+  // kapitał i ryzyko na transakcję z Mojego konta (ciasteczko, E19b S3); bez nich plan bez ilości
+  const kapital = kapitalZCiasteczka((await cookies()).get("gc_kapital")?.value);
   // obserwowanie tylko dla zalogowanych (audyt końcowy, F1); gość nie widzi przycisku
   const konto = logowanieDostepne() ? await daneDlaApi() : null;
   const obserwowane = konto ? await pobierzObserwowane(konto) : null;
@@ -207,6 +221,35 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
             </FormularzKonta>
           ) : null}
         </header>
+
+        {sygnal.ok ? (
+          <PlanTransakcji dane={sygnal.data} strefa={strefa} kapital={kapital} />
+        ) : sygnal.blad.status !== 404 ? (
+          <section className="kino-panel" data-kino-panel aria-labelledby="plan-tytul">
+            <h2 id="plan-tytul" className="kino-h3">
+              Plan transakcji
+            </h2>
+            <StanBledu blad={sygnal.blad} sekcja="Plan transakcji" />
+          </section>
+        ) : null}
+
+        {przyszloscDzien.ok || przyszloscTydzien.ok ? (
+          <section
+            className="kino-panel stos"
+            data-kino-panel
+            aria-labelledby="sciezki-tytul"
+            data-testid="panel-przyszlosc"
+          >
+            <h2 id="sciezki-tytul" className="kino-h3">
+              Możliwe ścieżki ceny i kalkulator stopu
+            </h2>
+            <WykresPrzyszlosci
+              dzien={przyszloscDzien.ok ? przyszloscDzien.data : null}
+              tydzien={przyszloscTydzien.ok ? przyszloscTydzien.data : null}
+              sygnal={sygnal.ok ? (sygnal.data.signal ?? null) : null}
+            />
+          </section>
+        ) : null}
 
         {aktualna ? (
           <PerspektywaCeny

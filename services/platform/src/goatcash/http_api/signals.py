@@ -247,6 +247,11 @@ FUTURE_NOTE = (
 HOUR = timedelta(hours=1)
 
 
+def _r(x: float) -> float:
+    """Cena wykresu: 6 cyfr znaczących (rozmiar odpowiedzi; dokładność rysunku)."""
+    return float(f"{x:.6g}")
+
+
 @router.get(
     "/assets/{asset_id}/future",
     summary="Możliwe ścieżki ceny",
@@ -287,10 +292,10 @@ def asset_future(
         sigma_1h=f.sigma_h,
         steps=list(f.steps),
         quantiles=[
-            FutureLevel(p=p, prices=list(row))
+            FutureLevel(p=p, prices=[_r(v) for v in row])
             for p, row in zip(PATH_LEVELS, f.quantiles, strict=True)
         ],
-        paths=[list(p) for p in f.paths],
+        paths=[[_r(v) for v in p] for p in f.paths],
         touch=[
             TouchChance(move=x, down=d, up=u)
             for x, d, u in zip(TOUCH_GRID, f.touch_down, f.touch_up, strict=True)

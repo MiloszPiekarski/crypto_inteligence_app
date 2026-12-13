@@ -60,7 +60,7 @@ export const test = baza.extend({
   },
 });
 
-export const ATRAPA = "http://127.0.0.1:4010";
+export const ATRAPA = `http://127.0.0.1:${process.env.E2E_ATRAPA_PORT ?? 4010}`;
 export const BTC = "2aa59170-4043-1bce-2e3f-7dec46717990";
 export const ETH = "5748fec5-6da9-cc4a-d82b-e5065796569c";
 export const PORADA =
@@ -106,6 +106,8 @@ export const WIDOKI: Record<string, Widok> = {
   },
   "laboratorium/page.tsx": { adres: "/laboratorium", scenariusze: ["dane", "blad"] },
   "metody/page.tsx": { adres: "/metody", scenariusze: ["dane", "braki", "pusto", "blad"] },
+  // E19b (ADR-0011): sygnały; „pusto” = stan po S0 (wszystkie typy wyłączone, brak sygnału)
+  "sygnaly/page.tsx": { adres: "/sygnaly", scenariusze: ["dane", "pusto", "blad"] },
   "not-found.tsx": { adres: "/nie-ma-takiej-strony", scenariusze: ["dane"] },
   // E12c: strony konta i czatu (stan bez sesji; stany zalogowane w e2e/ai.spec.ts)
   "konto/page.tsx": { adres: "/konto", scenariusze: ["dane"] },
@@ -145,6 +147,14 @@ export const WIDOKI: Record<string, Widok> = {
     ladowanieZ: {
       start: "/rynek",
       odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Trafność modeli$/ }),
+    },
+  },
+  "sygnaly/loading.tsx": {
+    adres: "/sygnaly",
+    scenariusze: ["wolno"],
+    ladowanieZ: {
+      start: "/rynek",
+      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Sygnały$/ }),
     },
   },
   "aktywa/[id]/loading.tsx": {
@@ -380,7 +390,7 @@ export async function naMiejscu(page: Page, adres: RegExp, h1: string | RegExp):
   await expect(naglowek).toBeFocused(PRZEJSCIE);
 }
 
-export const OIDC = "http://127.0.0.1:4020";
+export const OIDC = `http://127.0.0.1:${process.env.E2E_ATRAPA_OIDC_PORT ?? 4020}`;
 export const BEZ_LOGOWANIA = "http://127.0.0.1:3211";
 /** Panel z logowaniem Google bez poczty (rejestracja e-mailem wyłączona). */
 export const BEZ_POCZTY = "http://127.0.0.1:3212";

@@ -4,7 +4,7 @@ import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { Podpowiedz } from "@/components/Podpowiedz";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { TabelaPrzegladu } from "@/components/TabelaPrzegladu";
-import { pobierzOcene, pobierzPrzeglad } from "@/lib/api";
+import { pobierzOcene, pobierzPrzeglad, pobierzSygnaly } from "@/lib/api";
 import { pageTitle } from "@/lib/brand";
 import { rezim } from "@/lib/etykiety";
 import { czas, godzina, koniecSwiecy } from "@/lib/format";
@@ -30,7 +30,11 @@ export default async function PrzegladRynku({
   const fraza = typeof szukaj === "string" ? szukaj.slice(0, 40) : "";
   const teraz = new Date();
   const strefa = await strefaZadania();
-  const przeglad = await pobierzPrzeglad();
+  const [przeglad, sygnalyTeraz] = await Promise.all([pobierzPrzeglad(), pobierzSygnaly()]);
+  // kolumna „Sygnał” (E19b): aktywne i otwarte sygnały; błąd sygnałów = same kreski
+  const sygnaly: Record<string, "long" | "short"> = Object.fromEntries(
+    (sygnalyTeraz.ok ? sygnalyTeraz.data.signals : []).map((s) => [s.asset, s.side]),
+  );
   const w = przeglad.ok ? wiersze(przeglad.data.items, teraz) : [];
   const p = w.length > 0 ? podsumowanie(w) : null;
   const btc = przeglad.ok ? przeglad.data.items.find((i) => i.asset.symbol === "BTC") : undefined;
@@ -182,7 +186,7 @@ export default async function PrzegladRynku({
           <section className="kino-panel kino-panel--tabela" data-kino-panel aria-label="Pary">
             {/* klucz: nowa fraza z wyszukiwarki w nagłówku (ta sama zakładka, bez przeładowania)
                 ustawia filtr tabeli od nowa */}
-            <TabelaPrzegladu key={fraza} wiersze={w} szukaj={fraza} />
+            <TabelaPrzegladu key={fraza} wiersze={w} szukaj={fraza} sygnaly={sygnaly} />
           </section>
         </>
       )}
