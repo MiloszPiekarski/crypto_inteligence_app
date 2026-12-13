@@ -114,7 +114,11 @@ def grants(db_url: str, kind: str) -> dict[str, str]:
         rows = conn.execute(
             "SELECT table_schema || '.' || table_name, "
             "string_agg(privilege_type, ',' ORDER BY privilege_type) "
-            "FROM information_schema.role_table_grants WHERE grantee = %s GROUP BY 1",
+            "FROM information_schema.role_table_grants WHERE grantee = %s "
+            # chunki hypertable (Timescale przenosi na nie GRANT z tabeli) sprawdza asercja
+            # skryptu i test_hypertable_chunks_and_compression_do_not_abort; bez tego filtra
+            # wynik zależał od kolejności testów (chunki z testu poprzedniego konta)
+            "AND table_schema <> '_timescaledb_internal' GROUP BY 1",
             (f"goatcash_{kind}",),
         ).fetchall()
     return {str(r[0]): str(r[1]) for r in rows}
@@ -136,7 +140,8 @@ def column_grants(db_url: str, kind: str) -> dict[tuple[str, str], set[str]]:
         rows = conn.execute(
             "SELECT table_name, privilege_type, column_name "
             "FROM information_schema.column_privileges "
-            "WHERE grantee = %s AND privilege_type IN ('INSERT', 'UPDATE', 'REFERENCES')",
+            "WHERE grantee = %s AND privilege_type IN ('INSERT', 'UPDATE', 'REFERENCES') "
+            "AND table_schema <> '_timescaledb_internal'",  # chunki: jak w grants()
             (f"goatcash_{kind}",),
         ).fetchall()
     out: dict[tuple[str, str], set[str]] = {}
