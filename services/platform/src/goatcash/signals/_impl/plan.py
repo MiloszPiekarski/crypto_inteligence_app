@@ -5,9 +5,10 @@ warunek właściciela: bez wyników „około 50%”) i oczekiwany wynik po kosz
 
 Oczekiwany wynik (zachowawczo: wszystko, co nie jest celem, liczone jak stop):
     EV = p · d − (1 − p) · d − koszty,   d = k · σ · √H (odległość barier w zwrocie log).
-Cel 2 = wejście · e^(±1,5 · d). Strefa wejścia: cena decyzji · e^(∓0,25 · σ · √4) … cena decyzji
-(long: do 0,25·σ_4h poniżej ceny; short: powyżej). Sygnał bez wejścia przez 4 h jest
-unieważniony; „zamknij najpóźniej” = T + 1 h (wejście) + H.
+Cel 2 = wejście · e^(±1,5 · d). Strefa wejścia: cena decyzji · e^(∓w) … cena decyzji,
+gdzie w = min(0,25 · σ · √4, d / 2) (long: poniżej ceny; short: powyżej); strefa nigdy
+nie sięga stopu (przypadek znaleziony testem właściwości: krótki horyzont i małe k).
+Sygnał bez wejścia przez 4 h jest unieważniony; „zamknij najpóźniej” = T + 1 h (wejście) + H.
 Wielkość pozycji (tryb początkujący, spot, bez dźwigni): kapitał · ryzyko / (wejście − stop)
 w jednostkach waluty, obcięta do kapitału / wejście.
 """
@@ -30,6 +31,7 @@ OWNER_FLOOR = 0.60  # warunek właściciela 13.12.2026 (ADR-0011 pkt 2): nigdy n
 MIN_CONFIDENCE = OWNER_FLOOR
 TARGET2_MULT = 1.5
 ENTRY_ZONE_SIGMA = 0.25
+ENTRY_ZONE_MAX_SHARE = 0.5  # strefa najwyżej do połowy drogi do stopu
 ENTRY_VALID_HOURS = 4
 MAX_SAME_SIDE = 3  # decyzja S10
 if MIN_CONFIDENCE < OWNER_FLOOR:  # pragma: no cover (strażnik progu właściciela)
@@ -93,7 +95,8 @@ def make_plan(  # noqa: PLR0913 (dane decyzji)
     target1, stop = barrier_prices(price, sigma_h, spec, side)
     sign = 1.0 if side == "long" else -1.0
     target2 = price * math.exp(sign * TARGET2_MULT * distance)
-    zone = price * math.exp(-sign * ENTRY_ZONE_SIGMA * sigma_h * math.sqrt(4))
+    width = min(ENTRY_ZONE_SIGMA * sigma_h * math.sqrt(4), ENTRY_ZONE_MAX_SHARE * distance)
+    zone = price * math.exp(-sign * width)
     entry_low, entry_high = (zone, price) if side == "long" else (price, zone)
     return Plan(
         pair=pair,

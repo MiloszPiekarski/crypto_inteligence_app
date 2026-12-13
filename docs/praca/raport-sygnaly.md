@@ -1,0 +1,78 @@
+# Raport eksperymentu przewagi sygnałów (ADR-0011, krok S0)
+
+**Stan: wyniki z 13.12.2026, sesja lokalna asystenta, dane staging do 04.12.2026.** Raport
+odpowiada na pytanie z ADR-0011: czy model daje sygnały z pewnością ≥ 60% i dodatnim wynikiem
+po kosztach (warunek właściciela „bez wyników typu 50% pewności”). Wyniki są raportowane
+uczciwie, także gdy przewagi nie ma.
+
+## 1. Dane i metoda
+
+- **Świece:** artefakt `ml-candles` przebiegu `ml-report.yml` 47540276714 (`candles_ref`
+  staging, 20 par z USDT, świece 1 h od 2023-01-01 do 2026-12-04, 688 319 świec).
+- **Derywaty (sekcja 4):** publiczne API Bybit bez klucza (`ml/sygnaly/derywaty.py`): funding
+  co 8 h, open interest i proporcja kont long/short co 4 h, od 2023-01-01.
+- **Etykieta:** trzy bariery (`goatcash.signals.api.label`, ta sama funkcja co w produkcji):
+  wejście na otwarciu świecy po decyzji, cel i stop w odległości k·σ·√H (σ: odchylenie
+  zwrotów 1 h ze 168 h), świeca z obiema barierami = stop, koniec czasu = wyjście na
+  zamknięciu świecy T + H. Koszty: 0,1% prowizji i 0,05% poślizgu na każdą stronę (0,3%
+  na transakcję).
+- **Cechy:** 19 cech `fs-1p` (`MarketView(as_of)`), rangi przekrojowe 20 par (zwrot 24 h
+  i 168 h, z-score, zmienność, wolumen, RSI), kontekst BTC; w sekcji 4 także cechy derywatów.
+- **Model i walidacja:** LightGBM osobno long i short, walk-forward co 91 dni od 2024-01-01
+  (12 foldów), trening tylko na etykietach znanych 24 h przed początkiem walidacji,
+  kalibracja izotoniczna na ostatnich 20% czasu treningu, kandydaci co 4 h. Wszystkie
+  liczby niżej są **poza próbą**.
+- **Odtworzenie:** `ml/sygnaly/eksperyment.py` (opis w nagłówku pliku).
+
+## 2. Wyniki: same ceny i wolumen (trzy bariery)
+
+„Cel pierwszy” = częstość zdarzenia „cel przed stopem” (punkt odniesienia dla pewności).
+Próg 0,60: sygnały z pewnością ≥ 60%; „trafność” = odsetek, w którym cel padł pierwszy;
+„wynik netto” = średni zwrot logarytmiczny transakcji po kosztach.
+
+| Wariant          | Strona | N       | Cel pierwszy | AUC   | Brier / częstość | Próg 0,60: liczba | trafność | wynik netto | miesiące > 0 |
+| ---------------- | ------ | ------- | ------------ | ----- | ---------------- | ----------------- | -------- | ----------- | ------------ |
+| H = 12, k = 0,5  | long   | 128 160 | 43,2%        | 0,501 | 0,2465 / 0,2454  | 428               | 43,2%    | −0,0043     | 4/19         |
+| H = 12, k = 0,5  | short  | 128 160 | 47,1%        | 0,498 | 0,2499 / 0,2491  | 62                | 50,0%    | −0,0025     | 6/11         |
+| H = 24, k = 0,5  | long   | 128 160 | 43,7%        | 0,490 | 0,2477 / 0,2460  | 53                | 47,2%    | −0,0035     | 3/7          |
+| H = 24, k = 0,5  | short  | 128 160 | 48,5%        | 0,492 | 0,2512 / 0,2498  | 109               | 46,8%    | −0,0024     | 4/8          |
+| H = 24, k = 1    | long   | 128 160 | 25,2%        | 0,537 | 0,1896 / 0,1887  | 165               | 34,5%    | +0,0018     | 4/9          |
+| H = 24, k = 1    | short  | 128 160 | 29,0%        | 0,534 | 0,2063 / 0,2058  | 23                | 39,1%    | −0,0042     | 2/5          |
+| H = 48, k = 1    | long   | 128 060 | 25,8%        | 0,518 | 0,1946 / 0,1914  | 693               | 27,4%    | −0,0031     | 4/9          |
+| H = 48, k = 1    | short  | 128 060 | 30,1%        | 0,525 | 0,2118 / 0,2103  | 140               | 30,0%    | −0,0066     | 5/11         |
+| H = 72, k = 1,25 | long   | 127 940 | 18,8%        | 0,525 | 0,1557 / 0,1524  | 190               | 15,3%    | +0,0102     | 4/7          |
+| H = 72, k = 1,25 | short  | 127 940 | 23,1%        | 0,505 | 0,1807 / 0,1775  | 18                | 16,7%    | −0,0127     | 4/8          |
+| H = 168, k = 1   | long   | 127 460 | 26,8%        | 0,469 | 0,2068 / 0,1961  | 172               | 33,1%    | +0,0580     | 8/13         |
+| H = 168, k = 1   | short  | 127 460 | 33,8%        | 0,468 | 0,2331 / 0,2239  | 3                 | 0,0%     | −0,0298     | 0/1          |
+
+**Wniosek (same ceny):** żaden wariant nie spełnia warunku. Brier modelu jest w każdym
+wariancie gorszy od samej częstości (model nie poprawia prognozy), AUC 0,47–0,54. Sygnały
+z pewnością ≥ 60% trafiają w 15–50% przypadków: kalibracja z przeszłości nie przenosi się na
+kolejne kwartały, więc „60%” nie znaczy 60%. Dodatni średni wynik w trzech wariantach
+(H = 24 k = 1, H = 72, H = 168 long) pochodzi z wyjść na koniec czasu w okresach wzrostów, a nie
+z trafności celu, i nie powtarza się w większości miesięcy. Wynik zgodny z E7–E9 (brak
+przewagi w kierunku 24 h).
+
+## 3. Wyniki: ranking przekrojowy (czy para wypadnie lepiej niż średnia 20 par)
+
+| Horyzont | AUC   | Korelacja rang (średnia, t) | Próg 0,65: „lepiej” liczba / trafność / wynik | Próg 0,70: „lepiej” liczba / trafność / wynik |
+| -------- | ----- | --------------------------- | --------------------------------------------- | --------------------------------------------- |
+| 24 h     | 0,522 | 0,040 (t = 11,4)            | 54 / 50,0% / −0,0051                          | 12 / 58,3% / −0,0016                          |
+| 7 dni    | 0,526 | 0,060 (t = 18,2)            | 440 / 63,4% / −0,0022                         | 239 / 64,4% / −0,0004                         |
+
+Wynik = zwrot pary względem średniej 20 par minus koszt jednej transakcji (0,3%).
+
+**Wniosek (ranking):** to jedyna istotna statystycznie przewaga na samych cenach: przy
+progu 0,65–0,70 w horyzoncie 7 dni para „lepsza od rynku” jest nią w 63–64% przypadków. Różnica
+względem średniej jest jednak za mała, żeby po kosztach dawała zysk (wynik ≈ 0 albo lekko
+ujemny), a transakcja względna wymaga dwóch pozycji (para i koszyk albo short). Ranking
+zostaje cechą modelu sygnałów i podpowiedzią „siła względem rynku”, nie samodzielnym
+sygnałem.
+
+## 4. Wyniki z cechami derywatów
+
+W toku (sekcja uzupełniana po pobraniu danych Bybit).
+
+## 5. Decyzja
+
+W toku.

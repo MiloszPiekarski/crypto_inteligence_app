@@ -2181,7 +2181,7 @@ zapisany przed faktem i rozliczony w dzienniku.
    progu 0,60 wśród wariantów z trafnością ≥ 0,55 na walk-forward; gdy żaden nie spełnia,
    status `wyłączony` dla wszystkich typów i „Brak sygnału” na stronie (zapisane w raporcie).
 5. **Strateg (`_impl/plan.py`):** plan transakcji z pewności i zmienności: strefa wejścia
-   (cena zamknięcia ± 0,25·σ_1h·√4), stop i cel 1 z barier, cel 2 = wejście · e^(±1,5·k·σ),
+   (od ceny zamknięcia o w = min(0,25·σ_1h·√4, połowa odległości do stopu) w stronę stopu), stop i cel 1 z barier, cel 2 = wejście · e^(±1,5·k·σ),
    „zamknij najpóźniej” = T + H, unieważnienie (cena poza strefą wejścia po 4 h bez wejścia),
    oczekiwany wynik = p·zysk_celu − (1 − p)·strata_stopu − koszty (koniec czasu liczony jako
    0 przed kosztami, zachowawczo), wielkość pozycji = kapitał · ryzyko / odległość do stopu.

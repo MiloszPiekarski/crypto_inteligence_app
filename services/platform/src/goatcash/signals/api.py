@@ -37,8 +37,10 @@ from goatcash.signals._impl.plan import (
     position_size,
     select,
 )
+from goatcash.signals._impl.settle import CLOSED, Bar, Position, settle
 
 __all__ = [
+    "CLOSED",
     "CONFIRM_HIT",
     "DISABLE_HIT",
     "HOUR_MS",
@@ -55,9 +57,11 @@ __all__ = [
     "VOL_WINDOW",
     "WINDOW",
     "Backtest",
+    "Bar",
     "BarrierSpec",
     "Labels",
     "Plan",
+    "Position",
     "Rejected",
     "Settled",
     "Side",
@@ -69,5 +73,6 @@ __all__ = [
     "make_plan",
     "position_size",
     "select",
+    "settle",
     "status",
 ]
