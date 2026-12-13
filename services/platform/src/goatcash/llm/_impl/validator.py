@@ -44,7 +44,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, cast
 
-from goatcash.fusion.api import problems as language_problems
+from goatcash.fusion.api import recommendation_problems as language_problems
 from goatcash.llm._impl.numbers import (
     Found,
     Reading,

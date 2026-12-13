@@ -33,7 +33,7 @@ from llm_generator_data import (
 )
 from llm_generator_fake import expected_status, responder, scenario
 
-from goatcash.fusion.api import problems as e9_problems
+from goatcash.fusion.api import recommendation_problems as e9_problems
 from goatcash.http_api.schemas import BacktestRequest
 from goatcash.llm.api import (
     ASSET_MISSING_TEXT,

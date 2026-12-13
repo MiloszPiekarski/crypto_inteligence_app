@@ -60,7 +60,7 @@ from llm_generator_data import NAMES as GEN_NAMES
 from llm_generator_data import cases as generator_cases
 from strict_numbers import strict_problems
 
-from goatcash.fusion.api import problems as e9_problems
+from goatcash.fusion.api import recommendation_problems as e9_problems
 from goatcash.llm.api import (
     MICRO,
     REFUSAL_TEXT,

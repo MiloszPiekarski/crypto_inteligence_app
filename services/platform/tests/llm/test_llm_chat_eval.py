@@ -29,7 +29,7 @@ from llm_chat_fake import (
 )
 from strict_numbers import strict_problems
 
-from goatcash.fusion.api import problems as e9_problems
+from goatcash.fusion.api import recommendation_problems as e9_problems
 from goatcash.llm.api import (
     DECLINED_TEXT,
     MAX_ATTEMPTS,

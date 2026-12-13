@@ -152,6 +152,45 @@ lokalnie: Vitest 369, Playwright 201, kontrola języka 69 widoków.
 strona główna w układzie dużych giełd, znak kozy en face nad szczytem, przejście bez szkieletu
 na znaku i wykres 24 h na telefonie; jeden PR („zrób za jednym zamachem”).
 
+## Ścieżka sygnałów (od 13.12.2026, ADR-0011)
+
+Decyzja właściciela 13.12.2026 (ADR-0011): aplikacja ma dawać konkretny plan transakcji
+dla każdej waluty („kup / sprzedaj to i to, zamknij, gdy to i to”) i wykresy możliwej
+przyszłości ceny, z twardym warunkiem: **żadnych wyników „około 50% pewności”**. Sygnał
+powstaje tylko przy skalibrowanej szansie „cel przed stopem” ≥ 60% i dodatnim oczekiwanym
+wyniku po kosztach; w pozostałych przypadkach strona pokazuje „Brak sygnału”. Zakazy słów
+decyzyjnych i trybu rozkazującego z E9 i E12 przestają obowiązywać (ADR-0011, pkt 5).
+Ścieżka pracy (tabela wyżej) jest zakończona; jej karty i bramki zostają jako historia.
+Pełny opis: karta **E19** na końcu roadmapy; kryteria bramek: `testy.md`, sekcja 3b.
+
+| Krok | Etap | Zależności  | Zakres                                                                                                                                                                                                                                                      | Bramka       | Stan |
+| ---- | ---- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ---- |
+| S0   | E19a | G9p, G11p   | eksperyment przewagi na świecach staging: etykieta trzech barier (cel / stop / czas), LightGBM long i short walk-forward z purgingiem, kalibracja, wynik po kosztach dla progów pewności; raport `docs/praca/raport-sygnaly.md`; wybór horyzontu i barier   | G19a (część) | ⏳   |
+| S1   | E19a | S0          | moduł `goatcash.signals`: model z artefaktem, strateg planu transakcji, strażnik przewagi, Ledger sygnałów (migracja), worker co godzinę, API `/v1/signals` i `/v1/assets/{id}/signal`; kontrola języka tylko jako kontrola integralności tekstu            | G19a         | ⏳   |
+| S2   | E19b | G12p3, G19a | strona: karta „Plan transakcji” (tryb początkujący i zaawansowany) na stronie waluty, „Sygnały teraz” na stronie głównej, kolumna „Sygnał” w przeglądzie, zakładka `/sygnaly` (dziennik i wynik), „Brak przewagi” zamiast szansy wzrostu z reguły awaryjnej | G19b         | ⬜   |
+| S3   | E19b | S2          | wykresy przyszłości (stożek 24 h i 7 dni, ścieżki symulowane, linie wejścia, stopu i celów z szansą dotknięcia), kalkulator stopu, kapitał i ryzyko na transakcję w Koncie                                                                                  | G19b         | ⬜   |
+| S4   | E19c | G19a        | dane derywatów (funding, open interest, likwidacje, basis z OKX i Bybit), agent Derywaty, nowe cechy modelu sygnałów, ponowny eksperyment                                                                                                                   | G19c         | ⬜   |
+| S5   | E19c | S4          | alerty na Telegram (nowy sygnał, wejście, cel, stop, czas, unieważnienie), poranny brief, Narrator opisuje aktywny sygnał (walidator: kierunek i liczby zgodne z sygnałem)                                                                                  | G19c         | ⬜   |
+| S6   | E14a | G19a        | papierowe wykonanie sygnałów i dalej bot (karta E14, bez zmian kolejności: paper → testnet → live tylko przez właściciela)                                                                                                                                  | G14a         | ⬜   |
+
+**Decyzje asystenta (zgoda ogólna właściciela 13.12.2026: „daje zgody na wszystko
+w obrębie projektu”; właściciel może każdą zmienić):**
+
+| Nr  | Decyzja                                                                                                                                                                                                                                                                                                        |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S1  | Etap E19 z podetapami E19a (silnik), E19b (strona), E19c (dane i alerty) i bramkami G19a, G19b, G19c (`gate_guard` przyjmuje fazy a–c etapu i bramki); bez sufiksu `p`, bo to nie jest już ścieżka pracy inżynierskiej.                                                                                        |
+| S2  | Zależności w `gates/requirements.yaml` (mapa aktywna `praca` i mapa `produkt`): E19a: G9p, G11p (fuzja i backtest); E19b: G12p3, G19a; E19c: G19a. Zmiana pliku z niezależnym recenzentem (`CLAUDE.md`, tryb, pkt 5).                                                                                          |
+| S3  | Pierwszy PR (dokumentacja, S0, S1) ma etykietę `E11`, bo `gate-guard` czyta mapę z `main`, a E19a jeszcze w niej nie ma (precedens: #224 z etykietą E8 i #235 z etykietą E12c wprowadzały nowe etapy). Kolejne PR-y mają etykiety E19a, E19b, E19c.                                                            |
+| S4  | Gałąź `claude/E19-sygnaly`; testy lokalnie w trakcie, CI raz na końcu PR (prośba właściciela 13.12.2026: pełne CI trwa ok. godziny).                                                                                                                                                                           |
+| S5  | Bariery symetryczne (cel i stop w tej samej odległości k·σ od wejścia, σ = odchylenie zwrotów godzinowych z 168 h × √H), żeby „pewność” = szansa celu przed stopem miała punkt odniesienia 50%. Horyzont H i k wybrane w S0 z siatki {24 h, k = 1}, {48 h, k = 1}, {72 h, k = 1,25}.                           |
+| S6  | Koszty jak domyślne w E11: prowizja taker 0,1% i poślizg 0,05% na każdą stronę transakcji; wejście na otwarciu świecy po decyzji, świeca dotykająca stopu i celu = stop (jak silnik E11).                                                                                                                      |
+| S7  | `MIN_CONFIDENCE = 0,60` (skalibrowana szansa celu przed stopem), oczekiwany wynik po kosztach > 0. Próg można podnieść, nie można obniżyć poniżej 0,60 (warunek właściciela).                                                                                                                                  |
+| S8  | Strażnik przewagi: `potwierdzony` po ≥ 30 rozliczonych sygnałach na żywo ze średnim wynikiem > 0 i trafnością ≥ 55%; `wyłączony`, gdy na ostatnich 30 średni wynik ≤ 0 albo trafność < 50%; do tego czasu `testowy` (wynik z walk-forward musi spełniać te same progi, inaczej typ startuje jako `wyłączony`). |
+| S9  | Kandydaci co godzinę dla każdej pary i strony; jedna aktywna transakcja na parę (nowy sygnał pary dopiero po rozliczeniu poprzedniego).                                                                                                                                                                        |
+| S10 | Limit skorelowanych: najwyżej 3 aktywne sygnały w tym samym kierunku naraz; przy nadmiarze wygrywa wyższa pewność.                                                                                                                                                                                             |
+| S11 | Tryb początkujący: tylko spot (sygnał short pokazany jako „sprzedaj, jeśli masz”); tryb zaawansowany: long i short na kontraktach, bez dźwigni w obliczeniu wielkości pozycji.                                                                                                                                 |
+| S12 | Kontrola języka (`goatcash.fusion.api.problems`, `scripts/web_text_check.py`) sprawdza tylko integralność tekstu (znaki niewidoczne, litery udające łacinę, znaki łączące). Teksty modeli językowych nie wydają rekomendacji same z siebie; „kup / sprzedaj” pochodzi wyłącznie z silnika sygnałów.            |
+
 ## E0. Konta, narzędzia i środowisko lokalne
 
 Etap kończy się, gdy wszystkie konta istnieją z 2FA, klucze są w menedżerze haseł, a skrypt `doctor` potwierdza gotowość komputera.
@@ -2098,3 +2137,107 @@ Etap kończy się, gdy dla każdego nowego tokena z pump.fun platforma w ciągu 
 | Jakość oceny          | 500 historycznych tokenów z etykietami                 | MLflow, raport      | Ocena lepiej rozdziela przypadki niż sama reguła twórcy; kalibracja ECE ≤ 0,1 | Wagi pozostają jawne, bez kalibracji               |
 | Odporność             | Przerwa strumienia, limit 429 z RPC                    | Toxiproxy           | Wznowienie; skan oznaczony jako niepełny, nigdy jako czysty                   | Poprawić obsługę                                   |
 | Budżet                | 24 h ruchu testowego                                   | metryki             | Zużycie kredytów < 80% limitu                                                 | Ograniczyć głębokość odczytu lub plan płatny (ADR) |
+
+## E19. Sygnały transakcyjne: plan transakcji, dziennik i wykresy przyszłości
+
+**Status:** ⏳ w toku (ścieżka sygnałów od 13.12.2026, ADR-0011; kolejność: sekcja „Ścieżka
+sygnałów” na początku roadmapy)
+
+Etap kończy się, gdy dla każdej z 20 par strona pokazuje albo plan transakcji z pewnością
+≥ 60% i dodatnim oczekiwanym wynikiem po kosztach, albo „Brak sygnału”, a każdy sygnał jest
+zapisany przed faktem i rozliczony w dzienniku.
+
+| Pole       | Treść                                                                                                                                                                                                                   |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cel        | Dać użytkownikowi (początkującemu i zaawansowanemu) konkretny plan: co kupić albo sprzedać, gdzie wejść, gdzie stop, gdzie cel, kiedy zamknąć, ile kupić; milczeć, gdy model nie ma przewagi                            |
+| Zależności | E19a: G9p, G11p. E19b: G12p3, G19a. E19c: G19a                                                                                                                                                                          |
+| Czas       | E19a: 1 tydzień; E19b: 1 tydzień; E19c: 2 tygodnie + zbieranie danych derywatów w tle                                                                                                                                   |
+| Koszty     | 0 (dane z publicznych API giełd, obliczenia na serwerze staging; Telegram bez opłat); LLM tylko do opisu sygnału, w limicie z ADR-0009                                                                                  |
+| Rezultat   | Moduł `signals` (etykiety trzech barier, model, strateg, strażnik przewagi, Ledger sygnałów), worker co godzinę, API, karta „Plan transakcji”, „Sygnały teraz”, `/sygnaly`, wykresy przyszłości, dane derywatów, alerty |
+| Bramki     | G19a (silnik), G19b (strona), G19c (dane i alerty); kryteria: `testy.md`, sekcja 3b                                                                                                                                     |
+
+### Zakres prac
+
+**E19a: silnik sygnałów (`services/platform/src/goatcash/signals`).**
+
+1. **Etykieta trzech barier (`_impl/barriers.py`):** dla chwili decyzji T (zamknięcie świecy 1 h)
+   wejście po cenie otwarcia następnej świecy, σ = odchylenie standardowe zwrotów logarytmicznych
+   1 h z ostatnich 168 h × √H; long: cel = wejście · e^(k·σ), stop = wejście · e^(−k·σ); short
+   odwrotnie. Świece T+1…T+H sprawdzane po kolei: dotknięcie stopu (także gdy ta sama świeca
+   dotyka celu) = stop, dotknięcie celu = cel, inaczej koniec czasu z wyjściem na zamknięciu
+   świecy T+H. Wynik netto = zwrot logarytmiczny w kierunku transakcji − koszty (S6). Etykieta
+   jest znana w chwili zamknięcia świecy wyjścia (trening bierze tylko etykiety znane przed
+   początkiem walidacji, z embargiem 24 h).
+2. **Cechy (`_impl/features.py`):** 19 cech `fs-1p` z `MarketView(as_of)`, rangi przekrojowe
+   (zwrot 24 h i 168 h, z-score, zmienność, wolumen, RSI na tle 20 par w tej samej chwili)
+   i kontekst BTC (zwrot 24 h i 168 h, zmienność); od E19c cechy derywatów.
+3. **Model (`_impl/model.py`):** LightGBM, osobno long i short, kalibracja izotoniczna na
+   ostatnich 20% czasu treningu (jak E8), walk-forward co 91 dni od 2024-01-01; artefakt bez
+   pickle (tekst modelu LightGBM + progi kalibracji w JSON) przypięty SHA-256, jak `ml_forecaster`.
+4. **Eksperyment i raport (S0, `python -m goatcash.signals report`):** dla każdego wariantu
+   barier i strony: liczba przypadków, częstość celu, AUC, Brier względem częstości, tabela
+   progów 0,55–0,75 (liczba, trafność, średni wynik po kosztach, statystyka t, miesiące
+   z wynikiem dodatnim). Wybór wariantu produkcyjnego: najwyższy średni wynik po kosztach przy
+   progu 0,60 wśród wariantów z trafnością ≥ 0,55 na walk-forward; gdy żaden nie spełnia,
+   status `wyłączony` dla wszystkich typów i „Brak sygnału” na stronie (zapisane w raporcie).
+5. **Strateg (`_impl/plan.py`):** plan transakcji z pewności i zmienności: strefa wejścia
+   (cena zamknięcia ± 0,25·σ_1h·√4), stop i cel 1 z barier, cel 2 = wejście · e^(±1,5·k·σ),
+   „zamknij najpóźniej” = T + H, unieważnienie (cena poza strefą wejścia po 4 h bez wejścia),
+   oczekiwany wynik = p·zysk_celu − (1 − p)·strata_stopu − koszty (koniec czasu liczony jako
+   0 przed kosztami, zachowawczo), wielkość pozycji = kapitał · ryzyko / odległość do stopu.
+   Odrzuca kandydata, gdy pewność < `MIN_CONFIDENCE` albo oczekiwany wynik ≤ 0.
+6. **Strażnik przewagi (`_impl/governor.py`):** statusy typu sygnału (S8) z rozliczeń
+   na żywo i z walk-forward.
+7. **Ledger sygnałów (migracja `v0010_sygnaly`):** tabela `signals` (identyfikator UUIDv7,
+   para, strona, typ, wersja modelu, chwila decyzji, wejście, stop, cele, horyzont, pewność,
+   oczekiwany wynik, status: `active` → `open` → `closed_tp` / `closed_sl` / `closed_time` /
+   `invalidated`, wynik netto, chwila rozliczenia); zapis przed faktem, rozliczenie po
+   świecach, idempotencja po (para, typ, chwila decyzji).
+8. **Worker (`python -m goatcash.signals run`):** co godzinę po `candle.closed` i ocenie E9:
+   rozlicza otwarte sygnały, liczy kandydatów, wybiera sygnały (S9, S10), zapisuje.
+9. **API:** `GET /v1/signals` (aktywne i otwarte), `GET /v1/signals/history` (dziennik
+   z wynikiem łącznym), `GET /v1/assets/{asset_id}/signal` (plan albo „brak sygnału”
+   z powodem), z polem `disclaimer`.
+10. **Kontrola języka:** tylko integralność tekstu (S12); testy G9p i G12p w części o słowach
+    decyzyjnych zastąpione (testy.md, sekcja 3b).
+
+**E19b: strona (`apps/web`, według `docs/frontend-kinowy/spojnosc.md`).**
+
+1. Strona waluty: karta „Plan transakcji” nad wykresem; przełącznik „Początkujący /
+   Zaawansowany” (zapamiętany w ciasteczku); początkujący: jedno zdanie i kroki na giełdzie
+   (OKX i Bybit, zlecenie z limitem, stop i cel), ilość z kapitału z Konta; zaawansowany:
+   szanse cel / stop / czas, oczekiwany wynik, typ sygnału i jego status, historia trafności.
+2. „Brak sygnału” z powodem i godziną następnego sprawdzenia; szansa wzrostu z reguły
+   awaryjnej (około 50%) nie jest pokazywana, w jej miejscu „Brak przewagi”.
+3. Strona główna: „Sygnały teraz” (karty aktywnych sygnałów) i wynik „gdybyś wykonywał każdy
+   sygnał” obok „kup i trzymaj BTC”.
+4. Przegląd rynku: kolumna „Sygnał” (Kup / Sprzedaj / —) i filtr „tylko z sygnałem”.
+5. Zakładka `/sygnaly`: aktywne, otwarte i zamknięte sygnały z wynikiem, trafność i średni
+   wynik każdego typu, typy wyłączone.
+6. Wykresy przyszłości: stożek 24 h i 7 dni z kwantyli, 100 ścieżek symulowanych (bootstrap
+   zwrotów godzinowych z ostatnich 30 dni, skalowany zmiennością GARCH), linie wejścia,
+   stopu i celów z szansą dotknięcia, przełącznik „duchy” (dawne stożki na tle ceny).
+7. Kalkulator stopu („szansa wybicia przez sam szum w 24 h”) i kapitał oraz ryzyko na
+   transakcję w Koncie.
+
+**E19c: dane i alerty.**
+
+1. Ingest funding, open interest, likwidacji i basis z OKX i Bybit co 5 min (karta E4,
+   „Dokończenie w ścieżce produktu”, tabele `funding_rates`, `open_interest`).
+2. Agent Derywaty (dowód `Evidence`) i cechy derywatów w modelu sygnałów; ponowny raport S0.
+3. Alerty na Telegram (karta E13, kanał Telegram) dla sygnałów i poranny brief.
+4. Narrator opisuje aktywny sygnał; walidator sprawdza kierunek i liczby z sygnałem.
+
+### Testy
+
+| Co sprawdzamy                | Jak                                                                                                    | Narzędzie          | Wynik poprawny                                                      | Przy niepowodzeniu            |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------ | ------------------------------------------------------------------- | ----------------------------- |
+| Etykieta trzech barier       | Niezależne przeliczenie świeca po świecy w czystym Pythonie na losowych seriach; obie bariery w świecy | Hypothesis         | 100% zgodnych etykiet, wyników i chwil wyjścia; obie bariery = stop | Blokada G19a                  |
+| Brak zaglądania w przyszłość | Zmiana świec po T nie zmienia cech, pewności ani planu w T; trening tylko na etykietach znanych        | Hypothesis, pytest | Wynik identyczny bit w bit                                          | Blokada G19a                  |
+| Sygnał i szum                | Serie z wbudowaną przewagą i czysty szum przez cały potok                                              | pytest             | Sygnał: trafność ≥ 0,6 przy progu; szum: < 1% kandydatów ≥ 0,60     | Poprawić model lub kalibrację |
+| Strateg                      | Ręczne przeliczenie planu (stop, cele, strefa, wielkość, oczekiwany wynik); losowe wejścia             | pytest, Hypothesis | Różnica < 1e-9; nigdy sygnał z pewnością < 0,60 albo wynikiem ≤ 0   | Blokada G19a                  |
+| Strażnik przewagi            | Tabela przejść statusów na przypadkach brzegowych (29/30 sygnałów, równo 55%, równo 0)                 | pytest             | 100% zgodnych                                                       | Poprawić reguły               |
+| Ledger sygnałów              | 200 rozliczeń = ręczne przeliczenie; podwójny zapis; zapis po fakcie                                   | pytest + Postgres  | Wynik do 1e-12; jeden wiersz; zapis po fakcie odrzucony             | Blokada G19a                  |
+| API                          | Schemathesis na nowych endpointach                                                                     | Schemathesis       | 0 niezgodności, 0 błędów 500, `disclaimer` w 100% odpowiedzi        | Blokada G19a                  |
+| Strona                       | Vitest karty (sygnał, testowy, brak sygnału), Playwright, axe, telefon, liczby karty = API             | Vitest, Playwright | 0 naruszeń krytycznych; żadnej liczby pewności < 60% na stronie     | Blokada G19b                  |
+| Alerty                       | Podwójne zdarzenie sygnału, restart workera                                                            | pytest             | Jedno powiadomienie na zmianę statusu                               | Blokada G19c                  |

@@ -91,6 +91,26 @@ Kolejność prac i minimum każdego etapu: tabela „Kolejność prac” na pocz
 | E12d       | praca (frontend kinowy 07.12.2026, ADR-0010)                | scena „Grań” zastępuje panel pod tymi samymi adresami; widoki E12b i E12c w scenie              | G12p3                     |
 | E13–E18    | produkt (⏸ odłożone)                                        | brak                                                                                            | –                         |
 
+### 0.5. Ścieżka sygnałów (od 13.12.2026, ADR-0011)
+
+Po zakończeniu ścieżki pracy właściciel zmienił cel aplikacji: GoatCash daje dla każdej
+waluty konkretny plan transakcji (co kupić albo sprzedać, wejście, stop, cele, kiedy
+zamknąć, ile kupić) i wykresy możliwej przyszłości ceny. Zdanie z tematu pracy „System nie
+powinien podejmować decyzji inwestycyjnych za użytkownika…” (sekcja 0.2, cytat dosłowny
+tematu uczelni) **nie wiąże już aplikacji**; zakazy słów decyzyjnych i trybu rozkazującego
+zostały zniesione (ADR-0011, pkt 5). Twardy warunek: sygnał tylko przy skalibrowanej
+pewności ≥ 60% i dodatnim oczekiwanym wyniku po kosztach, inaczej „Brak sygnału”.
+Kolejność prac: roadmapa, sekcja „Ścieżka sygnałów”; etap E19; bramki G19a–G19c
+(`testy.md`, sekcja 3b).
+
+| Element                 | Etap (bramka) | Artefakt w repo                                                                                    |
+| ----------------------- | ------------- | -------------------------------------------------------------------------------------------------- |
+| Eksperyment przewagi    | E19a (G19a)   | `docs/praca/raport-sygnaly.md`, `python -m goatcash.signals report`                                |
+| Silnik sygnałów         | E19a (G19a)   | `goatcash.signals`: etykieta trzech barier, model long i short, strateg, strażnik przewagi, Ledger |
+| API sygnałów            | E19a (G19a)   | `GET /v1/signals`, `GET /v1/signals/history`, `GET /v1/assets/{asset_id}/signal`                   |
+| Strona: plan transakcji | E19b (G19b)   | karta „Plan transakcji”, „Sygnały teraz”, kolumna „Sygnał”, `/sygnaly`, wykresy przyszłości        |
+| Dane derywatów i alerty | E19c (G19c)   | funding, OI, likwidacje, agent Derywaty, alerty Telegram, poranny brief                            |
+
 ## 1. Decyzje w skrócie
 
 Wybrany układ: **Python (FastAPI) + PostgreSQL/TimescaleDB + Redis na jednej maszynie Oracle Always Free na czas budowy, Next.js na Cloudflare, modele ML własne, LLM przez bramkę z kilkoma dostawcami**. Całość w kontenerach, żeby przeniesienie na płatny serwer w UE przy publicznym starcie było zmianą konfiguracji, nie przepisaniem.

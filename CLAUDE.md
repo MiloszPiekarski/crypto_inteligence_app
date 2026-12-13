@@ -8,10 +8,12 @@ wersja w Claude Docs to archiwum). **Na początku każdej rozmowy przeczytaj
 (w ścieżce pracy: przy domknięciu etapu), oraz `docs/lekcje.md` (błędy z poprzednich etapów,
 których nie powtarzamy).
 
-**Teraz obowiązuje ścieżka pracy inżynierskiej** (od 26.11.2026, ADR-0008): kolejność
-etapów i ich minimum w tabeli „Kolejność prac” na początku `docs/dokumentacja/roadmapa.md`,
-bramki pracy `G<nr>p` w `docs/dokumentacja/testy.md` (sekcja 3a), sposób pracy w sekcji
-„Tryb ścieżki pracy” niżej. Wszystko odłożone jest opisane w roadmapie jako
+**Teraz obowiązuje ścieżka sygnałów** (od 13.12.2026, ADR-0011): kolejność kroków S0–S6
+w tabeli „Ścieżka sygnałów” w `docs/dokumentacja/roadmapa.md` (pełny opis: karta E19),
+bramki G19a, G19b, G19c w `docs/dokumentacja/testy.md` (sekcja 3b), sposób pracy w sekcji
+„Tryb ścieżki sygnałów” niżej. Ścieżka pracy inżynierskiej (ADR-0008, tabela „Kolejność
+prac”) jest zakończona; jej sposób pracy („Tryb ścieżki pracy”) obowiązuje dalej tam, gdzie
+tryb sygnałów nie mówi inaczej. Wszystko odłożone jest opisane w roadmapie jako
 „⏸ odłożone (produkt)” albo „Dokończenie w ścieżce produktu”.
 
 Zasady pracy:
@@ -33,6 +35,30 @@ Zasady pracy:
   właściciela 07.12.2026).
 - Sposób współpracy z asystentem: „Tryb ścieżki pracy” (teraz) i „Zasady współpracy”
   (pełne, po powrocie do produktu), sekcje niżej.
+
+## Tryb ścieżki sygnałów (obowiązuje od 13.12.2026)
+
+Decyzja właściciela 13.12.2026, ADR-0011 („robimy … daje zgody na wszystko w obrębie
+projektu”, „nie akceptuję wyników typu 50% pewności”). Aplikacja ma dawać konkretny plan
+transakcji („kup / sprzedaj, zamknij, gdy …”) i wykresy przyszłości; jest na razie tylko dla
+właściciela, a `app.goatcash.app` to środowisko testowe.
+
+1. **Zakres:** kroki S0–S6 z tabeli „Ścieżka sygnałów” w roadmapie, po kolei; karta E19.
+2. **Warunek właściciela:** żaden sygnał ani wynik pokazany jako „pewność” nie może być
+   w okolicy 50%: sygnał tylko przy skalibrowanej pewności ≥ 60% i oczekiwanym wyniku po
+   kosztach > 0, inaczej „Brak sygnału” (ADR-0011, pkt 2; decyzja S7). Liczby z eksperymentów
+   raportujemy uczciwie, także gdy przewagi nie ma.
+3. **Zakazy z tematu pracy nie obowiązują:** słowa „kup”, „sprzedaj”, „zamknij” i tryb
+   rozkazujący są dozwolone w komunikatach i na stronie; kontrola języka sprawdza tylko
+   integralność tekstu (decyzja S12). Informacja „To nie jest porada inwestycyjna” zostaje
+   w stopce i w API. Modele językowe nie wydają rekomendacji same z siebie: „kup / sprzedaj”
+   pochodzi wyłącznie z silnika sygnałów.
+4. **CI raz na końcu PR** (prośba właściciela 13.12.2026: pełne CI trwa ok. godziny): w trakcie
+   pracy testy lokalne (`uv run pytest` właściwych katalogów, `pnpm` w `apps/web`), potem
+   wypchnięcie, PR, poprawki aż do zielonego CI i scalenie (tryb ścieżki pracy, pkt 2).
+5. **Autonomia** jak w trybie ścieżki pracy, pkt 9 i 10 (decyzje zapisywane jako „decyzja
+   asystenta, zgoda ogólna właściciela 13.12.2026”). Prawdziwe zlecenia na giełdzie (bot,
+   E14) uruchamia wyłącznie właściciel.
 
 ## Tryb ścieżki pracy (obowiązuje od 26.11.2026 do powrotu do produktu)
 

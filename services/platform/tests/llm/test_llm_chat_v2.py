@@ -31,7 +31,7 @@ from llm_chat_fake import bad_on_retry, responder_v2
 from strict_numbers import strict_problems
 from test_llm_chat_eval import named_assets
 
-from goatcash.fusion.api import problems as e9_problems
+from goatcash.fusion.api import recommendation_problems as e9_problems
 from goatcash.llm.api import (
     Chat,
     ChatAnswer,

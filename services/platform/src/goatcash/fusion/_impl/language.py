@@ -1,6 +1,14 @@
-"""Kontrola języka komunikatów (roadmapa E9, punkt 5; F-37; decyzja P7 03.12.2026).
+"""Kontrola tekstów: integralność (wszystkie teksty) i rekomendacje (tylko modele językowe).
 
-Komunikaty są wyłącznie opisowe: bez trybu rozkazującego i bez słów decyzyjnych. Bez
+**Od ADR-0011 (13.12.2026, decyzja S12):** `problems` sprawdza wyłącznie integralność tekstu
+(punkt 5 niżej: znaki niewidoczne, znaki łączące, litery spoza alfabetu). Słowa „kup”,
+„sprzedaj”, „zamknij” i tryb rozkazujący są dozwolone w komunikatach, na stronie i w planach
+transakcji z silnika sygnałów. Pełna dawna kontrola (punkty 1–5) zostaje jako
+`recommendation_problems` i działa tylko na tekstach modeli językowych (Narrator, Adwokat,
+czat, generator): model językowy nie wydaje rekomendacji sam z siebie, „kup / sprzedaj”
+pochodzi wyłącznie z silnika sygnałów (ADR-0011, pkt 5).
+
+Dawna kontrola komunikatów (roadmapa E9, punkt 5; F-37; decyzja P7 03.12.2026). Bez
 analizatora morfologicznego (nowa zależność), więc kontrola to zamknięte listy i końcówki:
 
 1. słowa decyzyjne (początki wyrazów, z bezokolicznikami i rzeczownikami): kup…/zakup…/
@@ -209,11 +217,10 @@ def _foreign_letters(text: str) -> list[str]:
     return sorted({c for c in text.lower() if c.isalpha() and c not in _ALLOWED_LETTERS})
 
 
-def problems(text: str) -> list[str]:
-    """Lista naruszeń (pusta = tekst opisowy)."""
+def integrity_problems(text: str) -> list[str]:
+    """Naruszenia integralności tekstu (pusta lista = tekst czysty): znaki niewidoczne,
+    znaki łączące po normalizacji, litery spoza alfabetu łacińskiego z polskimi znakami."""
     found: list[str] = []
-    if "!" in text:
-        found.append("wykrzyknik")
     if any(unicodedata.category(c) == "Cf" for c in text):
         found.append("znak niewidoczny (Unicode Cf)")
     visible = _visible(text)
@@ -222,6 +229,20 @@ def problems(text: str) -> list[str]:
     foreign = sorted(set(_foreign_letters(text)) | set(_foreign_letters(visible)))
     if foreign:
         found.append(f"litery spoza alfabetu: {''.join(foreign)}")
+    return found
+
+
+def problems(text: str) -> list[str]:
+    """Kontrola tekstu komunikatów i strony od ADR-0011: tylko integralność."""
+    return integrity_problems(text)
+
+
+def recommendation_problems(text: str) -> list[str]:
+    """Pełna kontrola tekstów modeli językowych (pusta lista = tekst opisowy): integralność,
+    wykrzyknik, słowa decyzyjne, słowa porady i tryb rozkazujący (ADR-0011, pkt 5)."""
+    found = integrity_problems(text)
+    if "!" in text:
+        found.insert(0, "wykrzyknik")
     for w in words(text):
         f = fold(w)
         if f in _DECISION_WORDS_F or f.startswith(_DECISION_PREFIXES_F):

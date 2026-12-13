@@ -40,7 +40,7 @@ from goatcash.fusion._impl.core import (
     weighted_median,
 )
 from goatcash.fusion._impl.job import AssessmentJob, AssessmentSink, JobStats
-from goatcash.fusion._impl.language import problems
+from goatcash.fusion._impl.language import integrity_problems, problems, recommendation_problems
 from goatcash.fusion._impl.messages import (
     HINTS,
     KINDS,
@@ -185,6 +185,7 @@ __all__ = [
     "fit_pool",
     "fit_weights",
     "fresh_evidence",
+    "integrity_problems",
     "known",
     "level_of",
     "load_params",
@@ -206,6 +207,7 @@ __all__ = [
     "problems",
     "production_params",
     "quantile_weights",
+    "recommendation_problems",
     "render",
     "risk_thresholds",
     "risk_var",

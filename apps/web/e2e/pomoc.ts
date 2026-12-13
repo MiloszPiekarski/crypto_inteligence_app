@@ -234,8 +234,8 @@ export async function zapiszTekst(page: Page, nazwa: string): Promise<void> {
       kopiaPorady(el.closest("[data-porada]"));
     const INTERAKTYWNE = `${STEROWANIE}, input, select, textarea`;
     const linie: string[] = [];
-    // teksty sterowania (etykiety przycisków i pól) oznaczone: kontrola języka nie stosuje do
-    // nich reguły trybu rozkazującego, ale słowa decyzyjne i porady sprawdza tak samo
+    // teksty sterowania (etykiety przycisków i pól) oznaczone znacznikiem; od ADR-0011 kontrola
+    // tekstów sprawdza tylko integralność (decyzja S12)
     for (const el of document.body.querySelectorAll(STEROWANIE)) {
       if (!baner(el)) linie.push(ZNACZNIK + (el.textContent ?? ""));
     }

@@ -20,7 +20,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
-from goatcash.fusion.api import problems as language_problems
+from goatcash.fusion.api import recommendation_problems as language_problems
 from goatcash.http_api import chat as chat_route
 from goatcash.http_api import generator as generator_route
 from goatcash.http_api import narrative as narrative_route

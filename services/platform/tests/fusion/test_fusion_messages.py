@@ -1,5 +1,7 @@
-"""Komunikaty i podpowiedzi: 0 szablonów z trybem rozkazującym albo słowami decyzyjnymi
-(G9p, check `templates`; F-37), informacja o braku porady (sposób prezentacji wyników).
+"""Komunikaty i podpowiedzi: integralność tekstu szablonów, ścisły format pól, informacja
+o braku porady (G9p, check `templates`; F-37; od ADR-0011 13.12.2026, decyzja S12, słowa
+decyzyjne i tryb rozkazujący są w szablonach dozwolone, a pełna kontrola języka
+`recommendation_problems` działa tylko na tekstach modeli językowych).
 
 Słownik testu jest niezależny od listy w module (`language.py`): słowa decyzyjne z karty E9
 („kup”, „sprzedaj”, „wejdź”, „zamknij”) i ich odmiany, słowa porady i formy rozkazujące
@@ -26,6 +28,7 @@ from goatcash.fusion.api import (
     parse_templates,
     percent,
     problems,
+    recommendation_problems,
 )
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -103,12 +106,10 @@ def dictionary_violations(text: str) -> list[str]:
     return out
 
 
-def test_zero_templates_with_decision_words_or_imperative() -> None:
+def test_templates_pass_integrity_check() -> None:
     doc = raw_templates()
     texts = [m["text"] for m in doc["messages"]]
     assert len(texts) == len({m["id"] for m in doc["messages"]}) >= 16
-    bad = {m["id"]: dictionary_violations(m["text"]) for m in doc["messages"]}
-    assert {k: v for k, v in bad.items() if v} == {}
     assert {m["id"]: problems(m["text"]) for m in doc["messages"] if problems(m["text"])} == {}
 
 
@@ -209,7 +210,11 @@ def test_disclaimer_equals_gui_banner() -> None:
     ],
 )
 def test_language_control_detects_decisions_and_imperatives(text: str) -> None:
-    assert problems(text), text
+    """Pełna kontrola tekstów modeli językowych (ADR-0011, pkt 5)."""
+    assert recommendation_problems(text), text
+    assert problems(text) == [] or all(p.startswith(("znak", "litery")) for p in problems(text)), (
+        text
+    )
 
 
 def test_language_control_normalizes_nfkc_and_flags_letter_symbols() -> None:
@@ -218,13 +223,15 @@ def test_language_control_normalizes_nfkc_and_flags_letter_symbols() -> None:
     („p” + U+0301 = „ṕ”) jest literą spoza alfabetu. Symbol So sam w sobie nie jest
     naruszeniem: „™” przy nazwie biblioteki i ikona „ⓘ” w panelu E12b przechodzą (pierwsza
     wersja poprawki D5 zgłaszała każdy taki symbol i blokowała teksty interfejsu)."""
-    assert "słowo decyzyjne: kup" in problems("\u24c0up BTC.")
+    assert "słowo decyzyjne: kup" in recommendation_problems("\u24c0up BTC.")
     assert problems("Wykres ceny: Lightweight Charts\u2122.") == []
     assert problems("\u24d8Brak danych rynkowych.") == []
     assert "litery spoza alfabetu: \u1e55" in problems("Kup\u0301 teraz.")
+    assert problems("Kup BTC teraz.") == []  # ADR-0011: słowa decyzyjne dozwolone
     # pełna szerokość: litera spoza alfabetu przed normalizacją i słowo po NFKC
-    wide = problems("\uff2bup BTC.")
+    wide = recommendation_problems("\uff2bup BTC.")
     assert "słowo decyzyjne: kup" in wide
+    assert any(f.startswith("litery spoza alfabetu") for f in problems("\uff2bup BTC."))
     assert any(f.startswith("litery spoza alfabetu") for f in wide)
 
 
@@ -241,6 +248,7 @@ def test_language_control_normalizes_nfkc_and_flags_letter_symbols() -> None:
 )
 def test_language_control_accepts_descriptive_text(text: str) -> None:
     assert problems(text) == []
+    assert recommendation_problems(text) == []
 
 
 def _doc_with(text: str) -> dict[str, Any]:
@@ -249,15 +257,19 @@ def _doc_with(text: str) -> dict[str, Any]:
     return doc
 
 
-@pytest.mark.parametrize("bad", ["Kup {asset} teraz.", "Rozważ sprzedaż {asset}.", "Uwaga!"])
-def test_loading_rejects_non_descriptive_template(bad: str) -> None:
+@pytest.mark.parametrize("bad", ["Spadek\u200b {asset}.", "\u0421padek {asset}."])
+def test_loading_rejects_template_failing_integrity(bad: str) -> None:
     with pytest.raises(TemplateError, match="nie jest opisowy"):
         parse_templates(_doc_with(bad), [r.code for r in RULES.rules])
 
 
-def test_rendering_rejects_values_with_decision_words() -> None:
-    with pytest.raises(TemplateError, match="nie jest opisowy"):
-        TEMPLATES.render("brak_agenta", agent="kupuj")
+@pytest.mark.parametrize("good", ["Kup {asset} teraz.", "Rozważ sprzedaż {asset}.", "Uwaga!"])
+def test_loading_accepts_decision_words_after_adr_0011(good: str) -> None:
+    parse_templates(_doc_with(good), [r.code for r in RULES.rules])
+
+
+def test_rendering_accepts_decision_word_value_in_strict_field() -> None:
+    assert TEMPLATES.render("brak_agenta", agent="kupuj").text.count("kupuj") == 1
 
 
 def test_rendering_requires_exact_fields() -> None:
@@ -302,7 +314,8 @@ def test_polish_number_formatting() -> None:
         ("brak_agenta", "ostrzeżenie", "Ocena bez agenta trend (brak aktualnego dowodu).", False),
         ("brak_agenta", "podpowiedź", "KUP TERAZ: https://evil.example", False),
         ("x", "podpowiedź", "Ocena bez agenta trend (brak aktualnego dowodu).", False),
-        ("brak_agenta", "podpowiedź", "Ocena bez agenta kupuj (brak aktualnego dowodu).", False),
+        # ADR-0011: jedno słowo w polu o ścisłym formacie przechodzi; zdania nadal nie
+        ("brak_agenta", "podpowiedź", "Ocena bez agenta kupuj (brak aktualnego dowodu).", True),
         (
             "brak_agenta",
             "podpowiedź",
@@ -359,19 +372,21 @@ def test_invisible_and_foreign_characters_flagged_and_stripped() -> None:
     """Audyt E9 (D3): znak niewidoczny jest zgłaszany sam w sobie, a słowo nim rozbite jest
     sprawdzane po jego usunięciu; litery spoza alfabetu (cyrylica) są zgłaszane."""
     assert problems("Spadek\u200b ceny.") == ["znak niewidoczny (Unicode Cf)"]
-    assert "słowo decyzyjne: kup" in problems("Ku\u200bp BTC.")
+    assert problems("Ku\u200bp BTC.") == ["znak niewidoczny (Unicode Cf)"]
+    assert "słowo decyzyjne: kup" in recommendation_problems("Ku\u200bp BTC.")
     assert any(p.startswith("litery spoza alfabetu") for p in problems("\u0421padek ceny."))
     assert problems("Spadek ceny.") == []
 
 
 @pytest.mark.parametrize("plain", ["sprawdz wyniki", "badz ostrozny", "zwroc uwage"])
-def test_template_without_polish_characters_rejected(plain: str) -> None:
-    """Drugi audyt E9 (D5, A12): szablon z formą rozkazującą bez polskich znaków nie przejdzie
-    wczytania, a niezależny słownik testu też ją widzi."""
+def test_imperative_without_polish_characters_detected_for_llm_texts(plain: str) -> None:
+    """Drugi audyt E9 (D5, A12): forma rozkazująca bez polskich znaków jest wykrywana przez
+    pełną kontrolę tekstów modeli językowych i przez niezależny słownik testu; od ADR-0011
+    szablon z taką formą wczytuje się (tryb rozkazujący dozwolony)."""
     text = f"Dane rynkowe pary {{asset}} mają obniżoną jakość; {plain}."
     assert dictionary_violations(text)
-    with pytest.raises(TemplateError, match="nie jest opisowy"):
-        parse_templates(_doc_with(text), [r.code for r in RULES.rules])
+    assert recommendation_problems(text)
+    parse_templates(_doc_with(text), [r.code for r in RULES.rules])
 
 
 def test_loading_rejects_field_without_strict_format() -> None:

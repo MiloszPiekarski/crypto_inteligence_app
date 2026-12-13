@@ -16,6 +16,12 @@
 # - `produkt`: pełna roadmapa, pełne bramki (bez G<nr>p: gate-guard odrzuca bramkę pracy
 #   w tej mapie). Powrót do produktu = PR właściciela ze zmianą `sciezka: produkt`
 #   (docs/start-nowej-rozmowy.md, sekcja „Przełączenie na ścieżkę produktu”).
+#
+# Ścieżka sygnałów (ADR-0011, 13.12.2026, roadmapa „Ścieżka sygnałów”, decyzje S1 i S2):
+# etap E19 w trzech podetapach w obu mapach: E19a (silnik) wymaga G9p i G11p (fuzja
+# i backtest), E19b (strona) G12p3 i G19a, E19c (dane i alerty) G19a. Bramki G19a–G19c
+# nie mają sufiksu `p`; w mapie `produkt` (bez bramek pracy) odpowiedniki pełne: E19a: G9, G11;
+# E19b: G12, G19a; E19c: G19a.
 sciezka: praca
 
 praca:
@@ -35,6 +41,9 @@ praca:
   E12b: [G6p, G9p, G11p]
   E12c: [G6p, G8p2, G9p, G11p, G12p]
   E12d: [G6p2, G12p, G12p2]
+  E19a: [G9p, G11p]
+  E19b: [G12p3, G19a]
+  E19c: [G19a]
 
 produkt:
   E0: []
@@ -67,3 +76,6 @@ produkt:
   E16: [G15]
   E17: [G16]
   E18: [G16, G13, G11a]
+  E19a: [G9, G11]
+  E19b: [G12, G19a]
+  E19c: [G19a]
