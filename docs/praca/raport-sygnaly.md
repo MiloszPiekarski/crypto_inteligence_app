@@ -23,9 +23,8 @@ uczciwie, także gdy przewagi nie ma.
   kalibracja izotoniczna na ostatnich 20% czasu treningu, kandydaci co 4 h. Wszystkie
   liczby niżej są **poza próbą**.
 - **Odtworzenie:** `ml/sygnaly/eksperyment.py` (opis w nagłówku pliku). Surowe wyniki
-  (JSON): `docs/praca/raport-sygnaly/` (`ceny-a.json`, `ceny-b.json`: sekcja 2, pierwsza
-  wersja skryptu z tymi samymi definicjami; `ranking*.json`: sekcja 3; `derywaty.json`:
-  sekcja 4, skrypt z repo).
+  (JSON): `docs/praca/raport-sygnaly/` (`ceny.json`: sekcja 2; `ranking*.json`: sekcja 3,
+  skrypt badawczy z tymi samymi cechami; `derywaty.json`: sekcja 4).
 
 ## 2. Wyniki: same ceny i wolumen (trzy bariery)
 
@@ -50,10 +49,68 @@ Próg 0,60: sygnały z pewnością ≥ 60%; „trafność” = odsetek, w który
 
 **Wniosek (same ceny):** żaden wariant nie spełnia warunku. Brier modelu jest w każdym
 wariancie gorszy od samej częstości (model nie poprawia prognozy), AUC 0,47–0,54. Sygnały
-z pewnością ≥ 60% trafiają w 15–50% przypadków: kalibracja z przeszłości nie przenosi się na
-kolejne kwartały, więc „60%” nie znaczy 60%. Dodatni średni wynik w trzech wariantach
-(H = 24 k = 1, H = 72, H = 168 long) pochodzi z wyjść na koniec czasu w okresach wzrostów, a nie
-z trafności celu, i nie powtarza się w większości miesięcy. Wynik zgodny z E7–E9 (brak
+z pewnością ≥ 60% trafiają zwykle w 16–50% przypadków: kalibracja z przeszłości nie przenosi
+się na kolejne kwartały, więc „60%” nie znaczy 60%. Jedyna wysoka trafność (short 24 h:
+85% na 13 sygnałach z 4 miesięcy) to kilkanaście przypadków, które w pierwszym przebiegu
+wyglądały zupełnie inaczej. Dodatni średni wynik w kilku wariantach (H = 24 k = 1 long,
+H = 72, H = 168 long) pochodzi z wyjść na koniec czasu w okresach wzrostów, a nie z trafności
+celu. Wynik zgodny z E7–E9 (brak
+przewagi w kierunku 24 h).
+
+## 3. Wyniki: ranking przekrojowy (czy para wypadnie lepiej niż średnia 20 par)
+
+| Horyzont | AUC   | Korelacja rang (średnia, t) | Próg 0,65: „lepiej” liczba / trafność / wynik | Próg 0,70: „lepiej” liczba / trafność / wynik |
+| -------- | ----- | --------------------------- | --------------------------------------------- | --------------------------------------------- |
+| 24 h     | 0,522 | 0,040 (t = 11,4)            | 54 / 50,0% / −0,0051                          | 12 / 58,3% / −0,0016                          |
+| 7 dni    | 0,526 | 0,060 (t = 18,2)            | 440 / 63,4% / −0,0022                         | 239 / 64,4% / −0,0004                         |
+
+Wynik = zwrot pary względem średniej 20 par minus koszt jednej transakcji (0,3%).
+
+**Wniosek (ranking):** to jedyna istotna statystycznie przewaga na samych cenach: przy
+progu 0,65–0,70 w horyzoncie 7 dni para „lepsza od rynku” jest nią w 63–64% przypadków. Różnica
+względem średniej jest jednak za mała, żeby po kosztach dawała zysk (wynik ≈ 0 albo lekko
+ujemny), a transakcja względna wymaga dwóch pozycji (para i koszyk albo short). Ranking
+zostaje cechą modelu sygnałów i podpowiedzią „siła względem rynku”, nie samodzielnym
+sygnałem.
+
+## 4. Wyniki z cechami derywatów (funding, open interest, proporcja long/short z Bybit)
+
+Te same warianty, cechy z sekcji 2 i 15 cech derywatów (zmiana OI w 4 h, 24 h i 7 dni,
+z-score OI, proporcja kont long, jej zmiana i z-score, ostatni funding, średni z 24 h,
+suma z 7 dni, z-score z 30 dni, rangi przekrojowe), point-in-time: wartość z chwili ts użyta
+od ts + 1 h, funding od chwili rozliczenia; pokrycie cech 97,6–100%. Komórka:
+liczba / trafność / średni wynik netto / miesiące z wynikiem > 0.
+
+| Wariant          | Strona | N       | Cel pierwszy | AUC   | Brier / częstość | Próg 0,60: liczba | trafność | wynik netto | miesiące > 0 |
+| ---------------- | ------ | ------- | ------------ | ----- | ---------------- | ----------------- | -------- | ----------- | ------------ |
+| H = 12, k = 0,5  | long   | 128 135 | 43,2%        | 0,501 | 0,2465 / 0,2454  | 302               | 43,4%    | −0,0034     | 5/18         |
+| H = 12, k = 0,5  | short  | 128 135 | 47,1%        | 0,499 | 0,2498 / 0,2491  | 110               | 50,0%    | −0,0029     | 6/12         |
+| H = 24, k = 0,5  | long   | 128 132 | 43,7%        | 0,492 | 0,2476 / 0,2460  | 191               | 48,2%    | −0,0025     | 6/13         |
+| H = 24, k = 0,5  | short  | 128 132 | 48,5%        | 0,492 | 0,2513 / 0,2498  | 147               | 38,1%    | −0,0054     | 6/16         |
+| H = 24, k = 1    | long   | 128 132 | 25,2%        | 0,538 | 0,1897 / 0,1887  | 158               | 34,2%    | +0,0055     | 4/11         |
+| H = 24, k = 1    | short  | 128 132 | 29,0%        | 0,535 | 0,2062 / 0,2059  | 13                | 84,6%    | +0,0213     | 3/4          |
+| H = 48, k = 1    | long   | 128 006 | 25,8%        | 0,519 | 0,1944 / 0,1914  | 289               | 24,9%    | −0,0065     | 4/9          |
+| H = 48, k = 1    | short  | 128 006 | 30,1%        | 0,525 | 0,2117 / 0,2103  | 144               | 29,2%    | −0,0106     | 5/11         |
+| H = 72, k = 1,25 | long   | 127 880 | 18,8%        | 0,527 | 0,1558 / 0,1524  | 301               | 16,3%    | +0,0038     | 4/8          |
+| H = 72, k = 1,25 | short  | 127 880 | 23,1%        | 0,502 | 0,1808 / 0,1775  | 6                 | 33,3%    | +0,0209     | 4/5          |
+| H = 168, k = 1   | long   | 127 376 | 26,8%        | 0,468 | 0,2067 / 0,1962  | 538               | 40,1%    | +0,0501     | 10/14        |
+| H = 168, k = 1   | short  | 127 376 | 33,8%        | 0,469 | 0,2331 / 0,2239  | 23                | 21,7%    | −0,0057     | 5/10         |
+
+Liczby ze skryptu z repo (`docs/praca/raport-sygnaly/ceny.json`, seed LightGBM 20261213).
+Pierwszy przebieg tymi samymi definicjami (bez stałego seedu, z jedną luką FIL nierozdzieloną;
+`ceny-pierwszy-przebieg-*.json`) dał te same AUC i Brier do trzeciego miejsca, ale inne
+liczebności i trafności powyżej progu 0,60 (np. short 24 h, k = 1: 23 sygnały i 39,1% zamiast
+13 i 84,6%). Ogon prognoz ≥ 0,60 zależy więc od losowości treningu: to kolejny znak, że
+wysoka „pewność” nie jest tu stabilna.
+
+**Wniosek (same ceny):** żaden wariant nie spełnia warunku. Brier modelu jest w każdym
+wariancie gorszy od samej częstości (model nie poprawia prognozy), AUC 0,47–0,54. Sygnały
+z pewnością ≥ 60% trafiają zwykle w 16–50% przypadków: kalibracja z przeszłości nie przenosi
+się na kolejne kwartały, więc „60%” nie znaczy 60%. Jedyna wysoka trafność (short 24 h:
+85% na 13 sygnałach z 4 miesięcy) to kilkanaście przypadków, które w pierwszym przebiegu
+wyglądały zupełnie inaczej. Dodatni średni wynik w kilku wariantach (H = 24 k = 1 long,
+H = 72, H = 168 long) pochodzi z wyjść na koniec czasu w okresach wzrostów, a nie z trafności
+celu. Wynik zgodny z E7–E9 (brak
 przewagi w kierunku 24 h).
 
 ## 3. Wyniki: ranking przekrojowy (czy para wypadnie lepiej niż średnia 20 par)
