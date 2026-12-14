@@ -1,6 +1,7 @@
 # Bramka G19a (E19a, ścieżka sygnałów, ADR-0011). Kryteria: docs/dokumentacja/testy.md, sekcja 3b
-# (wiersz G19a). Uruchomienie: make gate G=19a. Do zamknięcia podetapu bramka nie jest
-# w macierzy CI; raport docs/gates/G19a.md i dowód z gate_pass.py po zielonym CI na main.
+# (wiersz G19a). Uruchomienie: make gate G=19a. Od 14.12.2026 bramka jest w macierzy CI
+# (ci.yml, job „8 bramka”); raport docs/gates/G19a.md i dowód z gate_pass.py po zielonym CI
+# na main.
 gate: G19a
 stage: E19a
 criteria: >-
