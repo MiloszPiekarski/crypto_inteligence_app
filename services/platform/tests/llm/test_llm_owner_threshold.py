@@ -127,7 +127,10 @@ def test_validator_rejects_any_near_half_chance_from_data() -> None:
 def test_up_counts_hidden_near_half() -> None:
     """Audyt 14.12.2026, W3: liczba wzrostów wśród analogii (`n_up` z `k`) albo okien 24 h
     (`n_up` z `n_windows`) to ukryta częstość; bliżej 50% model jej nie dostaje."""
-    from goatcash.llm._impl.narrator import _plain_facts, up_share  # noqa: PLC0415
+    from goatcash.llm._impl.narrator import (  # noqa: PLC0415
+        _plain_facts,  # pyright: ignore[reportPrivateUsage]
+        up_share,
+    )
 
     assert up_share({"k": 20, "n_up": 11}) == pytest.approx(12 / 22)
     assert "n_up" not in _plain_facts({"k": 20, "n_up": 11, "library_size": 900})
