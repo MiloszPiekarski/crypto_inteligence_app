@@ -11,7 +11,11 @@ Symulacja ścieżek ceny na H godzin (24 h albo 168 h) z historii pary, bez mode
 - `N_SIMS` = 2000 ścieżek bootstrapem (losowanie godzin ze zwracaniem, stałe ziarno z chwili
   ostatniej świecy, więc wynik jest powtarzalny); kwantyle ceny w każdym kroku (5, 25, 50,
   75, 95%), `N_SHOWN` = 100 ścieżek do rysowania, szansa dotknięcia poziomów (najniższa cena
-  w horyzoncie ≤ cena · (1 − x) albo najwyższa ≥ cena · (1 + x)) dla siatki `TOUCH_GRID`.
+  w horyzoncie ≤ cena · (1 − x) albo najwyższa ≥ cena · (1 + x)) dla siatki `TOUCH_GRID`;
+- z `highs` i `lows` każda wylosowana godzina niesie też swój knot (najwyższą i najniższą cenę
+  względem poprzedniego zamknięcia, przeskalowane tak samo), więc dotknięcie liczy się
+  z knotów, jak stop na giełdzie; bez nich tylko z zamknięć, co zaniża szansę o 4–7 pkt proc.
+  (audyt 14.12.2026, W2).
 
 Funkcja jest czysta (wejście: zamknięcia rosnąco), wartości referencyjne liczy test.
 """
@@ -56,41 +60,83 @@ def ewma_sigma(returns: np.ndarray, lam: float = EWMA_LAMBDA) -> float:
     return math.sqrt(v)
 
 
-def simulate(
-    closes: Sequence[float], hours: int, *, seed: int, ts_ms: Sequence[int] | None = None
+def _hour_moves(
+    arr: np.ndarray,
+    ts_ms: Sequence[int] | None,
+    highs: Sequence[float] | None,
+    lows: Sequence[float] | None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Zwroty zamknięć 1 h oraz knot w górę i w dół względem poprzedniego zamknięcia (bez
+    knotów: część dodatnia i ujemna zwrotu); bez godzin po luce, gdy podano `ts_ms`."""
+    log_c = np.log(arr)
+    r_all = np.diff(log_c)
+    if highs is not None and lows is not None:
+        hi = np.asarray(highs, dtype=np.float64)
+        lo = np.asarray(lows, dtype=np.float64)
+        if hi.shape != arr.shape or lo.shape != arr.shape:
+            raise ValueError("highs, lows i closes różnej długości")
+        if not (np.all(np.isfinite(hi)) and np.all(np.isfinite(lo)) and np.all(lo > 0)):
+            raise ValueError("knot nieskończony albo ≤ 0")
+        # knot godziny względem poprzedniego zamknięcia, nie mniej niż sam zwrot zamknięcia
+        u_all = np.maximum(np.log(hi[1:]) - log_c[:-1], np.maximum(r_all, 0.0))
+        d_all = np.minimum(np.log(lo[1:]) - log_c[:-1], np.minimum(r_all, 0.0))
+    else:
+        u_all = np.maximum(r_all, 0.0)
+        d_all = np.minimum(r_all, 0.0)
+    if ts_ms is not None:
+        ts = np.asarray(ts_ms, dtype=np.int64)
+        if ts.shape[0] != arr.shape[0]:
+            raise ValueError("ts_ms i closes różnej długości")
+        keep = np.diff(ts) == HOUR_MS
+        r_all, u_all, d_all = r_all[keep], u_all[keep], d_all[keep]
+    return r_all, u_all, d_all
+
+
+def simulate(  # noqa: PLR0913 (kolumny świec)
+    closes: Sequence[float],
+    hours: int,
+    *,
+    seed: int,
+    ts_ms: Sequence[int] | None = None,
+    highs: Sequence[float] | None = None,
+    lows: Sequence[float] | None = None,
 ) -> FuturePaths:
     """Ścieżki z zamknięć 1 h rosnąco (ostatnie = cena teraz). Z `ts_ms` (początki świec)
-    zwroty tylko między kolejnymi godzinami (zwrot przez lukę pominięty)."""
+    zwroty tylko między kolejnymi godzinami (zwrot przez lukę pominięty); z `highs` i `lows`
+    dotknięcie poziomów z knotów świec."""
     if hours not in (24, 168):
         raise ValueError("horyzont 24 h albo 168 h")
     arr = np.asarray(closes, dtype=np.float64)
     if not np.all(np.isfinite(arr)) or np.any(arr <= 0):
         raise ValueError("cena nieskończona albo ≤ 0")
-    r_all = np.diff(np.log(arr))
-    if ts_ms is not None:
-        ts = np.asarray(ts_ms, dtype=np.int64)
-        if ts.shape[0] != arr.shape[0]:
-            raise ValueError("ts_ms i closes różnej długości")
-        r_all = r_all[np.diff(ts) == HOUR_MS]
+    r_all, u_all, d_all = _hour_moves(arr, ts_ms, highs, lows)
     if r_all.shape[0] < WINDOW_H:
         raise ValueError("za mało świec (30 dni)")
     window = r_all[-WINDOW_H:]
-    window = window - window.mean()
+    mean = window.mean()
+    window = window - mean
     sd = float(window.std(ddof=1))
     if not sd > 0:
         raise ValueError("zerowa zmienność")
     sigma = ewma_sigma(r_all)
-    scaled = window * (sigma / sd)
+    scale = sigma / sd
+    scaled = window * scale
+    up_w = (u_all[-WINDOW_H:] - mean) * scale
+    down_w = (d_all[-WINDOW_H:] - mean) * scale
     rng = np.random.default_rng(seed)
-    draws = scaled[rng.integers(0, scaled.shape[0], size=(N_SIMS, hours))]
-    log_paths = np.concatenate([np.zeros((N_SIMS, 1)), np.cumsum(draws, axis=1)], axis=1)
+    pick = rng.integers(0, scaled.shape[0], size=(N_SIMS, hours))
+    draws = scaled[pick]
+    cum = np.cumsum(draws, axis=1)
+    log_paths = np.concatenate([np.zeros((N_SIMS, 1)), cum], axis=1)
     price = float(arr[-1])
     prices = price * np.exp(log_paths)
     step = 1 if hours == 24 else 4  # noqa: PLR2004
     idx = np.arange(0, hours + 1, step)
     q = np.quantile(prices[:, idx], LEVELS, axis=0)
-    low = prices.min(axis=1)
-    high = prices.max(axis=1)
+    # najniższa i najwyższa cena w godzinie = poprzednie zamknięcie ścieżki + knot tej godziny
+    before = log_paths[:, :-1]
+    low = price * np.exp(np.minimum((before + down_w[pick]).min(axis=1), 0.0))
+    high = price * np.exp(np.maximum((before + up_w[pick]).max(axis=1), 0.0))
     down = tuple(float((low <= price * (1 - x)).mean()) for x in TOUCH_GRID)
     up = tuple(float((high >= price * (1 + x)).mean()) for x in TOUCH_GRID)
     shown = prices[:N_SHOWN][:, idx]

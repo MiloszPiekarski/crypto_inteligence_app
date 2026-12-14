@@ -323,6 +323,8 @@ def asset_future(
             hours,
             seed=bars[-1].ts_ms // 3_600_000 if bars else 0,
             ts_ms=[b.ts_ms for b in bars],
+            highs=[float(b.high) for b in bars],
+            lows=[float(b.low) for b in bars],
         )
     except ValueError as exc:
         raise HTTPException(
