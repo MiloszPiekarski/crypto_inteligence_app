@@ -54,7 +54,7 @@ def report(args: argparse.Namespace) -> int:
     table = rep.markdown(results)
     (args.out / "raport.md").write_text(table, "utf-8")
     first = datetime.fromtimestamp(FIRST_FOLD_MS / 1000, UTC).date()
-    last = datetime.fromtimestamp(int(f.as_of.max()) / 1000, UTC).date()
+    last = datetime.fromtimestamp((int(f.as_of.max()) - 1) / 1000, UTC).date()  # ostatnia świeca
     types = rep.types_doc(
         results,
         args.version,

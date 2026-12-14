@@ -6,6 +6,7 @@ sygnał i szum, brak zaglądania w przyszłość (cechy przekrojowe i walk-forwa
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -260,3 +261,21 @@ def test_reasons_match_status_on_every_boundary() -> None:
         wf = Backtest(**(base | override))  # type: ignore[arg-type]
         assert reasons(wf) == want, override
         assert (status(wf, []) is Status.DISABLED) == bool(want), override
+
+
+def test_types_json_equals_production_policy_report() -> None:
+    """Audyt 14.12.2026, B1: liczby typów na stronie = raport `python -m goatcash.signals
+    report` z polityką z produkcji zapisany w repo, nie wklejone z innego przebiegu."""
+    root = Path(__file__).resolve().parents[4] / "docs/praca/raport-sygnaly/polityka"
+    results = json.loads((root / "wyniki.json").read_text("utf-8"))["results"]
+    cfg = load_types()
+    assert (cfg.period_from, cfg.period_to) == (date(2024, 1, 1), date(2026, 12, 4))
+    assert len(cfg.types) == len(results)
+    for t in cfg.types:
+        r = results[f"{t.key}_{t.side}"]["thresholds"]["0.6"]
+        wf = t.walk_forward
+        assert wf.n == r["n"], t.key
+        assert wf.hit_rate == pytest.approx(r["hit"], abs=1e-6)
+        assert wf.mean_net == pytest.approx(r["mean_net"], abs=1e-8)
+        assert (wf.months, wf.months_positive) == (r["months"], r["months_pos"])
+        assert wf.mean_p == pytest.approx(r["mean_p"], abs=1e-6)
