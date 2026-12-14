@@ -77,9 +77,9 @@ w produkcji także przy kilku kandydatach w tej samej godzinie (pierwszeństwo w
 miesiące kalendarzowe UTC, luka przez stop = wyjście po otwarciu. Wniosek się nie zmienił.
 
 **Optuna + Chronos** (`optuna.json`, próg 0,60 z dolną granicą Wilsona) nie zmienia obrazu: trzy bariery 24 h long AUC 0,568
-(51 sygnałów, 45% / 68%, +0,27%, 3 z 5 miesięcy), short 0,559 (176 sygnałów, 23% / 72%,
-−0,97%), przegrzanie 48 h 0,569 (54 sygnały, 41% / 65%), ranking long 0,533, short 0,542
-(74 sygnały, 58% / 69%, −1,41%).
+(52 sygnały, 44% / 68%, +0,19%, 2 z 4 miesięcy), short 0,559 (172 sygnały, 24% / 73%,
+−0,88%), przegrzanie 48 h 0,569 (55 sygnałów, 40% / 65%, −0,30%), ranking long 0,533 (45, 49% /
+66%), short 0,542 (74 sygnały, 58% / 69%, −1,41%).
 
 **Reguły bez modelu** (każde zdarzenie, polityka z produkcji) mają ujemny średni wynik we
 wszystkich rodzinach poza „wyprzedanie → long 7 dni” (+0,21%, 23 z 41 miesięcy, trafność 36%)

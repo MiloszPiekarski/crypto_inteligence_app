@@ -16,6 +16,10 @@ szansa dotknięcia stopu z knotów i sprawdzona na prawdziwych cenach (pod wykre
 pasm, zaniżenie w dół, rzadkie ruchy), liczniki analogii bez ukrytych ~50%, luka przez stop,
 miesiące kalendarzowe, poprawki workera i powiadomień. Bramki G19a–G19c w macierzy CI (PR
 #332). Gałąź `claude/E19-audyt-strona`; ⚠️ dowody `G19*.passed.json` po zielonym CI na `main`.
+Przy okazji: `restore-test` (cotygodniowy test kopii) padał od 07.12.2026, bo suma kontrolna
+sklejała całą tabelę `feature_values` w jeden tekst (> 1 GB); suma skrótów wierszy w
+`scripts/pg_checksums.py` i w sondzie serwera (`goatcash-probe`), wdrożenie sondy przez
+`ansible-staging.yml` po scaleniu.
 
 ## Krok S7 „przewaga 2” (14.12.2026): brak przewagi, strona bez zmian
 

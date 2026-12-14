@@ -192,3 +192,18 @@ edytowany ręcznie. Liczby się zgadzają (test B1). `wyniki.json` nie ma okresu
   `derivatives-alerts-unit-test` bez `-m`, więc `addopts` odrzuca testy `db` (2 deselected),
   testy w pamięci działają bez Dockera; `signals-engine-test` bez testów z kontenerem; macierz
   `ci.yml` z 19a–19c; `gates/requirements.yaml` przypisuje G19a etapom E19.
+
+---
+
+## Poprawki (14.12.2026, ta sama gałąź)
+
+| Ustalenie | Poprawka                                                                                                                                                                                                                                                                                           |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| W1        | S7 przeliczony z kodem po poprawkach (`bazowy.json`, `chronos.json`, `optuna.json`), tabela i akapit Optuny w raporcie zaktualizowane; carry 30 dni także na kapitał obu nóg (D9 audytu)                                                                                                           |
+| W2        | `kalibracja_przyszlosci.py`: błąd ze znakiem w dół i w górę na poziomach do 5%, krzywa kalibracji według szansy danego dnia, rzadkie ruchy; API `checked` (zaniżenie w dół, rzadkie ruchy), zdanie pod wykresem i zastrzeżenie „dolna granica” przy kalkulatorze stopu; `metody.md` z pełną tabelą |
+| W3        | `min_signals` także w `AssetSignal`; karta planu, dziennik na `/sygnaly` i strona główna bez trafności i średniego wyniku poniżej 30 rozliczonych                                                                                                                                                  |
+| D1        | powody statusu przy n < 30: tylko „za mało sygnałów do oceny (6 z 30)”                                                                                                                                                                                                                             |
+| D2        | `n_up` ukryty, gdy częstości nie da się policzyć (LLM i panel)                                                                                                                                                                                                                                     |
+| D3        | podpis tabeli: limit 3 otwarte naraz, w teście liczony dla każdego typu osobno                                                                                                                                                                                                                     |
+| D4        | `types.json`, `wyniki.json` i `raport.md` z `python -m goatcash.signals report` bez ręcznych zmian (okres, świece i polityka zapisywane przez kod)                                                                                                                                                 |
+| D5        | nazwa sprawdzenia G19b, fixture'y typów z prawdziwego `types.json`, wpis w `stan-pracy.md`, lekcje, liczba par z danych                                                                                                                                                                            |
