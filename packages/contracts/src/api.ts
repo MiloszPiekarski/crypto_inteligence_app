@@ -2114,6 +2114,11 @@ export interface components {
              * @description średni wynik na transakcję (zwrot log)
              */
             mean_net: number | null;
+            /**
+             * Min Signals
+             * @description najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)
+             */
+            min_signals: number;
             /** Settled */
             settled: number;
             /** Signals */
@@ -2125,12 +2130,29 @@ export interface components {
             total_net: number;
             /** Types */
             types: components["schemas"]["SignalTypeInfo"][];
+            /**
+             * Walk Forward From
+             * Format: date
+             * @description pierwszy dzień wyniku walk-forward poza próbą
+             */
+            walk_forward_from: string;
+            /**
+             * Walk Forward To
+             * Format: date
+             * @description ostatni dzień danych walk-forward
+             */
+            walk_forward_to: string;
         };
         /**
          * SignalTypeInfo
          * @description Typ sygnału i status strażnika przewagi (walk-forward i rozliczenia na żywo).
          */
         SignalTypeInfo: {
+            /**
+             * Disabled Reasons
+             * @description warunki strażnika (walk-forward), których typ nie spełnia; pusta = spełnia
+             */
+            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni")[];
             /** Horizon Hours */
             horizon_hours: number;
             /** K */
@@ -2160,6 +2182,11 @@ export interface components {
             walk_forward_hit_rate: number;
             /** Walk Forward Mean Net */
             walk_forward_mean_net: number;
+            /**
+             * Walk Forward Mean P
+             * @description średnia skalibrowana pewność wybranych sygnałów (co obiecywał model)
+             */
+            walk_forward_mean_p: number;
             /** Walk Forward Months */
             walk_forward_months: number;
             /** Walk Forward Months Positive */
@@ -2185,6 +2212,11 @@ export interface components {
             /** Enabled Types */
             enabled_types: number;
             /**
+             * Min Signals
+             * @description najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)
+             */
+            min_signals: number;
+            /**
              * Next Check
              * Format: date-time
              */
@@ -2195,6 +2227,18 @@ export interface components {
             signals: components["schemas"]["TradeSignal"][];
             /** Types */
             types: components["schemas"]["SignalTypeInfo"][];
+            /**
+             * Walk Forward From
+             * Format: date
+             * @description pierwszy dzień wyniku walk-forward poza próbą
+             */
+            walk_forward_from: string;
+            /**
+             * Walk Forward To
+             * Format: date
+             * @description ostatni dzień danych walk-forward
+             */
+            walk_forward_to: string;
         };
         /**
          * StrategyDraftAnswer

@@ -18,6 +18,7 @@ import argparse
 import json
 import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -38,6 +39,7 @@ def _variants(text: str) -> list[tuple[int, float]]:
 
 def report(args: argparse.Namespace) -> int:
     from goatcash.signals._impl import report as rep  # noqa: PLC0415 (ciężkie importy)
+    from goatcash.signals._impl.model import FIRST_FOLD_MS  # noqa: PLC0415
 
     t0 = time.time()
     f = rep.dataset_features(args.candles)
@@ -51,8 +53,13 @@ def report(args: argparse.Namespace) -> int:
     (args.out / "wyniki.json").write_text(json.dumps(doc, indent=1), "utf-8")
     table = rep.markdown(results)
     (args.out / "raport.md").write_text(table, "utf-8")
+    first = datetime.fromtimestamp(FIRST_FOLD_MS / 1000, UTC).date()
+    last = datetime.fromtimestamp(int(f.as_of.max()) / 1000, UTC).date()
     types = rep.types_doc(
-        results, args.version, f"python -m goatcash.signals report ({args.candles.name})"
+        results,
+        args.version,
+        f"python -m goatcash.signals report ({args.candles.name})",
+        (first.isoformat(), last.isoformat()),
     )
     (args.out / "types.json").write_text(
         json.dumps(types, ensure_ascii=False, indent=1) + "\n", "utf-8"

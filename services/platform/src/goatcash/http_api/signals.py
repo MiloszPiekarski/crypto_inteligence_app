@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -34,22 +34,36 @@ from goatcash.http_api.schemas import (
 from goatcash.signals.api import (
     PATH_LEVELS,
     TOUCH_GRID,
+    WINDOW,
     SignalReader,
     StoredSignal,
     TypesConfig,
     load_types,
+    reasons,
     simulate,
     spec_of,
 )
 
 router = APIRouter(tags=["signals"])
 CHECK_DELAY = timedelta(minutes=5)  # worker liczy sygnały 5 min po pełnej godzinie
-NO_EDGE = (
-    "Brak sygnału: żaden typ sygnału nie przeszedł strażnika przewagi. W teście na danych "
-    "od 2023 r. (walk-forward, po kosztach) sygnały z pewnością modelu co najmniej 60% nie "
-    "trafiały w co najmniej 60% przypadków albo nie dawały zysku stabilnie w czasie. Nie "
-    "pokazujemy prognoz w okolicy 50%."
-)
+
+
+def no_edge(cfg: TypesConfig) -> str:
+    """Powód „Brak sygnału” z okresem testu z `types.json` (nie wpisanym na sztywno; audyt B1)."""
+    period = (
+        f"poza próbą od {cfg.period_from:%d.%m.%Y} do {cfg.period_to:%d.%m.%Y}"
+        if cfg.period_from is not None and cfg.period_to is not None
+        else "poza próbą"
+    )
+    return (
+        "Brak sygnału: żaden typ sygnału nie przeszedł strażnika przewagi. W teście "
+        f"{period} (walk-forward, po kosztach, jedna transakcja na parę jak na żywo) sygnały "
+        "z pewnością modelu co najmniej 60% nie trafiały w co najmniej 60% przypadków, "
+        "trafiały rzadziej, niż obiecywał model, albo nie dawały zysku stabilnie w czasie. "
+        "Nie pokazujemy prognoz w okolicy 50%."
+    )
+
+
 NO_SIGNAL_NOW = (
     "Brak sygnału: model nie widzi teraz dla tej waluty pewności co najmniej 60% "
     "z dodatnim oczekiwanym wynikiem po kosztach."
@@ -142,12 +156,24 @@ def type_infos(cfg: TypesConfig, settled: Sequence[StoredSignal]) -> list[Signal
                 walk_forward_mean_net=wf.mean_net,
                 walk_forward_months=wf.months,
                 walk_forward_months_positive=wf.months_positive,
+                walk_forward_mean_p=min(max(wf.mean_p, 0.0), 1.0),
+                disabled_reasons=list(reasons(wf)),
                 live_settled=len(live),
                 live_hit_rate=sum(x.hit for x in live) / len(live) if live else None,
                 live_mean_net=sum(x.net for x in live) / len(live) if live else None,
             )
         )
     return out
+
+
+def _period(cfg: TypesConfig) -> dict[str, Any]:
+    if cfg.period_from is None or cfg.period_to is None:
+        raise HTTPException(status_code=503, detail="Brak okresu testu w konfiguracji typów.")
+    return {
+        "walk_forward_from": cfg.period_from,
+        "walk_forward_to": cfg.period_to,
+        "min_signals": WINDOW,
+    }
 
 
 def _enabled(infos: Sequence[SignalTypeInfo]) -> int:
@@ -174,7 +200,8 @@ def list_signals(data: Signals, request: Request) -> SignalsNow:
         types=infos,
         enabled_types=_enabled(infos),
         next_check=next_check(now),
-        note=NOTE if _enabled(infos) else NO_EDGE,
+        note=NOTE if _enabled(infos) else no_edge(cfg),
+        **_period(cfg),
         disclaimer=DISCLAIMER,
     )
 
@@ -194,6 +221,7 @@ def signal_history(
 
     To nie jest porada inwestycyjna (pole `disclaimer`).
     """
+    cfg = types_config(request)
     settled = data.settled_all()
     results = [x for s in settled if (x := s.settled()) is not None]
     hits = sum(1 for x in results if x.hit)
@@ -208,7 +236,8 @@ def signal_history(
         first_settled_at=(
             _dt(min(s.as_of_ms for s in settled if s.settled() is not None)) if results else None
         ),
-        types=type_infos(types_config(request), settled),
+        types=type_infos(cfg, settled),
+        **_period(cfg),
         disclaimer=DISCLAIMER,
     )
 
@@ -235,7 +264,7 @@ def asset_signal(asset_id: AssetId, store: Reader, data: Signals, request: Reque
         (s for s in data.current() if s.asset == asset.symbol and s.live(_ms(now))), None
     )
     closed = data.last_closed_for(asset.symbol)
-    reason = None if current is not None else (NO_SIGNAL_NOW if enabled else NO_EDGE)
+    reason = None if current is not None else (NO_SIGNAL_NOW if enabled else no_edge(cfg))
     return AssetSignal(
         asset=asset.symbol,
         signal=None if current is None else trade_signal(current),

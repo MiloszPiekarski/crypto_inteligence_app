@@ -3391,6 +3391,12 @@
             "description": "średni wynik na transakcję (zwrot log)",
             "title": "Mean Net"
           },
+          "min_signals": {
+            "description": "najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)",
+            "minimum": 1.0,
+            "title": "Min Signals",
+            "type": "integer"
+          },
           "settled": {
             "minimum": 0.0,
             "title": "Settled",
@@ -3414,6 +3420,18 @@
             },
             "title": "Types",
             "type": "array"
+          },
+          "walk_forward_from": {
+            "description": "pierwszy dzień wyniku walk-forward poza próbą",
+            "format": "date",
+            "title": "Walk Forward From",
+            "type": "string"
+          },
+          "walk_forward_to": {
+            "description": "ostatni dzień danych walk-forward",
+            "format": "date",
+            "title": "Walk Forward To",
+            "type": "string"
           }
         },
         "required": [
@@ -3425,6 +3443,9 @@
           "mean_net",
           "first_settled_at",
           "types",
+          "walk_forward_from",
+          "walk_forward_to",
+          "min_signals",
           "disclaimer"
         ],
         "title": "SignalHistory",
@@ -3434,6 +3455,22 @@
         "additionalProperties": false,
         "description": "Typ sygnału i status strażnika przewagi (walk-forward i rozliczenia na żywo).",
         "properties": {
+          "disabled_reasons": {
+            "description": "warunki strażnika (walk-forward), których typ nie spełnia; pusta = spełnia",
+            "items": {
+              "enum": [
+                "za_malo_sygnalow",
+                "za_malo_miesiecy",
+                "za_malo_miesiecy_z_zyskiem",
+                "trafnosc_ponizej_progu",
+                "pewnosc_zawyzona",
+                "wynik_niedodatni"
+              ],
+              "type": "string"
+            },
+            "title": "Disabled Reasons",
+            "type": "array"
+          },
           "horizon_hours": {
             "minimum": 1.0,
             "title": "Horizon Hours",
@@ -3508,6 +3545,13 @@
             "title": "Walk Forward Mean Net",
             "type": "number"
           },
+          "walk_forward_mean_p": {
+            "description": "średnia skalibrowana pewność wybranych sygnałów (co obiecywał model)",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Walk Forward Mean P",
+            "type": "number"
+          },
           "walk_forward_months": {
             "minimum": 0.0,
             "title": "Walk Forward Months",
@@ -3535,6 +3579,8 @@
           "walk_forward_mean_net",
           "walk_forward_months",
           "walk_forward_months_positive",
+          "walk_forward_mean_p",
+          "disabled_reasons",
           "live_settled",
           "live_hit_rate",
           "live_mean_net"
@@ -3561,6 +3607,12 @@
             "title": "Enabled Types",
             "type": "integer"
           },
+          "min_signals": {
+            "description": "najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)",
+            "minimum": 1.0,
+            "title": "Min Signals",
+            "type": "integer"
+          },
           "next_check": {
             "format": "date-time",
             "title": "Next Check",
@@ -3583,6 +3635,18 @@
             },
             "title": "Types",
             "type": "array"
+          },
+          "walk_forward_from": {
+            "description": "pierwszy dzień wyniku walk-forward poza próbą",
+            "format": "date",
+            "title": "Walk Forward From",
+            "type": "string"
+          },
+          "walk_forward_to": {
+            "description": "ostatni dzień danych walk-forward",
+            "format": "date",
+            "title": "Walk Forward To",
+            "type": "string"
           }
         },
         "required": [
@@ -3590,6 +3654,9 @@
           "signals",
           "types",
           "enabled_types",
+          "walk_forward_from",
+          "walk_forward_to",
+          "min_signals",
           "next_check",
           "note",
           "disclaimer"

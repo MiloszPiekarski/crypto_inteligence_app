@@ -1,6 +1,10 @@
 {
   "version": "s0-2026-12-13",
   "source": "docs/praca/raport-sygnaly.md (ceny.json, próg 0,60, walk-forward poza próbą)",
+  "period": {
+    "from": "2024-01-01",
+    "to": "2026-12-04"
+  },
   "types": [
     {
       "key": "H12_k0.5",

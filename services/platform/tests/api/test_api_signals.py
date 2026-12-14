@@ -10,9 +10,9 @@ from fastapi.testclient import TestClient
 from httpx import Response
 
 from goatcash.http_api.app import create_app
-from goatcash.http_api.signals import NO_EDGE, NO_SIGNAL_NOW, next_check
+from goatcash.http_api.signals import NO_SIGNAL_NOW, next_check, no_edge
 from goatcash.marketdata.api import asset_public_id
-from goatcash.signals.api import parse
+from goatcash.signals.api import load_types, parse
 
 CLIENT = TestClient(create_app(reader(), signal_reader=signals(), clock=clock))
 
@@ -28,8 +28,14 @@ def test_signals_now_lists_active_and_types_after_s0() -> None:
     assert [s["asset"] for s in body["signals"]] == ["BTC"]
     assert body["signals"][0]["confidence"] >= 0.6
     assert body["enabled_types"] == 0  # stan po S0: wszystkie typy wyłączone
-    assert body["note"] == NO_EDGE
+    assert body["note"] == no_edge(load_types())
+    assert "od 01.01.2024 do 04.12.2026" in body["note"]  # okres z types.json, nie „od 2023 r.”
+    assert (body["walk_forward_from"], body["walk_forward_to"]) == ("2024-01-01", "2026-12-04")
+    assert body["min_signals"] == 30
     assert {t["status"] for t in body["types"]} == {"wyłączony"}
+    # każdy typ wyłączony ma co najmniej jeden powód ze strażnika i średnią pewność
+    assert all(t["disabled_reasons"] for t in body["types"])
+    assert all(0.6 <= t["walk_forward_mean_p"] <= 1 for t in body["types"])
     assert "porad" in body["disclaimer"]
 
 
@@ -62,7 +68,7 @@ def test_asset_signal_plan_and_no_signal_reason() -> None:
     code, eth = get(f"/v1/assets/{asset_public_id('ETH')}/signal")
     assert code == 200
     assert eth["signal"] is None
-    assert eth["reason"] == NO_EDGE
+    assert eth["reason"] == no_edge(load_types())
     assert eth["last_closed"]["status"] == "closed_tp"
     code, _ = get(f"/v1/assets/{asset_public_id('NOPE')}/signal")
     assert code == 404
@@ -74,6 +80,7 @@ def test_reason_when_types_enabled_but_no_signal_now() -> None:
         {
             "version": "t",
             "source": "t",
+            "period": {"from": "2024-01-01", "to": "2026-12-04"},
             "types": [
                 {
                     "key": "H24_k1", "side": "long", "hours": 24, "k": 1.0,

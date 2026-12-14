@@ -29,8 +29,10 @@ from goatcash.signals._impl.governor import (
     MIN_MONTHS_POSITIVE,
     WINDOW,
     Backtest,
+    Reason,
     Settled,
     Status,
+    reasons,
     status,
 )
 from goatcash.signals._impl.job import Market, Predictor, RunResult, SignalJob, market_from_closes
@@ -107,6 +109,7 @@ __all__ = [
     "PostgresSignalReader",
     "PostgresSignalStore",
     "Predictor",
+    "Reason",
     "Rejected",
     "RunResult",
     "Settled",
@@ -136,6 +139,7 @@ __all__ = [
     "market_from_closes",
     "parse",
     "position_size",
+    "reasons",
     "save_model",
     "select",
     "settle",

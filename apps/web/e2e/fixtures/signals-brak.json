@@ -13,6 +13,13 @@
       "walk_forward_mean_net": -0.00335003,
       "walk_forward_months": 18,
       "walk_forward_months_positive": 5,
+      "walk_forward_mean_p": 0.66,
+      "disabled_reasons": [
+        "za_malo_miesiecy_z_zyskiem",
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona",
+        "wynik_niedodatni"
+      ],
       "live_settled": 0,
       "live_hit_rate": null,
       "live_mean_net": null
@@ -28,6 +35,13 @@
       "walk_forward_mean_net": -0.00289657,
       "walk_forward_months": 12,
       "walk_forward_months_positive": 6,
+      "walk_forward_mean_p": 0.66,
+      "disabled_reasons": [
+        "za_malo_miesiecy_z_zyskiem",
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona",
+        "wynik_niedodatni"
+      ],
       "live_settled": 0,
       "live_hit_rate": null,
       "live_mean_net": null
@@ -43,6 +57,13 @@
       "walk_forward_mean_net": -0.00252008,
       "walk_forward_months": 13,
       "walk_forward_months_positive": 6,
+      "walk_forward_mean_p": 0.66,
+      "disabled_reasons": [
+        "za_malo_miesiecy_z_zyskiem",
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona",
+        "wynik_niedodatni"
+      ],
       "live_settled": 0,
       "live_hit_rate": null,
       "live_mean_net": null
@@ -58,6 +79,13 @@
       "walk_forward_mean_net": -0.005417,
       "walk_forward_months": 16,
       "walk_forward_months_positive": 6,
+      "walk_forward_mean_p": 0.66,
+      "disabled_reasons": [
+        "za_malo_miesiecy_z_zyskiem",
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona",
+        "wynik_niedodatni"
+      ],
       "live_settled": 0,
       "live_hit_rate": null,
       "live_mean_net": null
@@ -73,6 +101,12 @@
       "walk_forward_mean_net": 0.00551125,
       "walk_forward_months": 11,
       "walk_forward_months_positive": 4,
+      "walk_forward_mean_p": 0.66,
+      "disabled_reasons": [
+        "za_malo_miesiecy_z_zyskiem",
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona"
+      ],
       "live_settled": 0,
       "live_hit_rate": null,
       "live_mean_net": null
@@ -88,6 +122,11 @@
       "walk_forward_mean_net": 0.02132935,
       "walk_forward_months": 4,
       "walk_forward_months_positive": 3,
+      "walk_forward_mean_p": 0.66,
+      "disabled_reasons": [
+        "za_malo_sygnalow",
+        "za_malo_miesiecy"
+      ],
       "live_settled": 0,
       "live_hit_rate": null,
       "live_mean_net": null
@@ -103,6 +142,13 @@
       "walk_forward_mean_net": -0.00647533,
       "walk_forward_months": 9,
       "walk_forward_months_positive": 4,
+      "walk_forward_mean_p": 0.66,
+      "disabled_reasons": [
+        "za_malo_miesiecy_z_zyskiem",
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona",
+        "wynik_niedodatni"
+      ],
       "live_settled": 0,
       "live_hit_rate": null,
       "live_mean_net": null
@@ -118,6 +164,13 @@
       "walk_forward_mean_net": -0.01056018,
       "walk_forward_months": 11,
       "walk_forward_months_positive": 5,
+      "walk_forward_mean_p": 0.66,
+      "disabled_reasons": [
+        "za_malo_miesiecy_z_zyskiem",
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona",
+        "wynik_niedodatni"
+      ],
       "live_settled": 0,
       "live_hit_rate": null,
       "live_mean_net": null
@@ -133,6 +186,12 @@
       "walk_forward_mean_net": 0.00380046,
       "walk_forward_months": 8,
       "walk_forward_months_positive": 4,
+      "walk_forward_mean_p": 0.66,
+      "disabled_reasons": [
+        "za_malo_miesiecy_z_zyskiem",
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona"
+      ],
       "live_settled": 0,
       "live_hit_rate": null,
       "live_mean_net": null
@@ -148,6 +207,13 @@
       "walk_forward_mean_net": 0.02094295,
       "walk_forward_months": 5,
       "walk_forward_months_positive": 4,
+      "walk_forward_mean_p": 0.66,
+      "disabled_reasons": [
+        "za_malo_sygnalow",
+        "za_malo_miesiecy",
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona"
+      ],
       "live_settled": 0,
       "live_hit_rate": null,
       "live_mean_net": null
@@ -163,6 +229,11 @@
       "walk_forward_mean_net": 0.05013506,
       "walk_forward_months": 14,
       "walk_forward_months_positive": 10,
+      "walk_forward_mean_p": 0.66,
+      "disabled_reasons": [
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona"
+      ],
       "live_settled": 0,
       "live_hit_rate": null,
       "live_mean_net": null
@@ -178,13 +249,24 @@
       "walk_forward_mean_net": -0.00570395,
       "walk_forward_months": 10,
       "walk_forward_months_positive": 5,
+      "walk_forward_mean_p": 0.66,
+      "disabled_reasons": [
+        "za_malo_sygnalow",
+        "za_malo_miesiecy_z_zyskiem",
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona",
+        "wynik_niedodatni"
+      ],
       "live_settled": 0,
       "live_hit_rate": null,
       "live_mean_net": null
     }
   ],
   "enabled_types": 0,
+  "walk_forward_from": "2024-01-01",
+  "walk_forward_to": "2026-12-04",
+  "min_signals": 30,
   "next_check": "2026-12-05T12:05:00Z",
-  "note": "Brak sygnału: żaden typ sygnału nie przeszedł strażnika przewagi. W teście na danych od 2023 r. (walk-forward, po kosztach) sygnały z pewnością modelu co najmniej 60% nie trafiały w co najmniej 55% albo nie dawały zysku stabilnie w czasie. Nie pokazujemy prognoz w okolicy 50%.",
+  "note": "Brak sygnału: żaden typ sygnału nie przeszedł strażnika przewagi. W teście poza próbą od 01.01.2024 do 04.12.2026 (walk-forward, po kosztach, jedna transakcja na parę jak na żywo) sygnały z pewnością modelu co najmniej 60% nie trafiały w co najmniej 60% przypadków, trafiały rzadziej, niż obiecywał model, albo nie dawały zysku stabilnie w czasie. Nie pokazujemy prognoz w okolicy 50%.",
   "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
 }

@@ -38,6 +38,7 @@ def _enabled() -> TypesConfig:
     doc = {
         "version": "t",
         "source": "t",
+        "period": {"from": "2024-01-01", "to": "2026-12-04"},
         "types": [
             {
                 "key": "H24_k1",

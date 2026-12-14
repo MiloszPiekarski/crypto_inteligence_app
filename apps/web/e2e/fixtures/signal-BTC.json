@@ -38,6 +38,8 @@
     "walk_forward_mean_net": 0.006,
     "walk_forward_months": 12,
     "walk_forward_months_positive": 8,
+    "walk_forward_mean_p": 0.66,
+    "disabled_reasons": [],
     "live_settled": 1,
     "live_hit_rate": 1.0,
     "live_mean_net": 0.05088877434122982

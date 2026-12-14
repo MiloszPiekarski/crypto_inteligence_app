@@ -22,6 +22,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Literal
 
 WINDOW = 30
 CONFIRM_HIT = 0.60  # próg właściciela: trafność, nie tylko pewność modelu
@@ -61,6 +62,36 @@ class Backtest:
 
 def _passes(hit_rate: float, mean_net: float, mean_p: float) -> bool:
     return mean_net > 0 and hit_rate >= CONFIRM_HIT and hit_rate >= mean_p - CALIBRATION_TOL
+
+
+Reason = Literal[
+    "za_malo_sygnalow",
+    "za_malo_miesiecy",
+    "za_malo_miesiecy_z_zyskiem",
+    "trafnosc_ponizej_progu",
+    "pewnosc_zawyzona",
+    "wynik_niedodatni",
+]
+
+
+def reasons(wf: Backtest) -> tuple[Reason, ...]:
+    """Warunki walk-forward, których typ nie spełnia (pusta krotka = przechodzi); te same progi
+    co `status`, żeby strona pokazywała prawdziwy powód wyłączenia (audyt 14.12.2026, W1)."""
+    num, den = MIN_MONTHS_POSITIVE
+    out: list[Reason] = []
+    if wf.n < WINDOW:
+        out.append("za_malo_sygnalow")
+    if wf.months < MIN_MONTHS:
+        out.append("za_malo_miesiecy")
+    if wf.months_positive * den < num * wf.months:
+        out.append("za_malo_miesiecy_z_zyskiem")
+    if wf.hit_rate < CONFIRM_HIT:
+        out.append("trafnosc_ponizej_progu")
+    if wf.hit_rate < wf.mean_p - CALIBRATION_TOL:
+        out.append("pewnosc_zawyzona")
+    if wf.mean_net <= 0:
+        out.append("wynik_niedodatni")
+    return tuple(out)
 
 
 def status(walk_forward: Backtest, live: Sequence[Settled]) -> Status:

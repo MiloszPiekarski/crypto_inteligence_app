@@ -350,7 +350,9 @@ def run_variants(
     return out
 
 
-def types_doc(results: dict[str, dict[str, Any]], version: str, source: str) -> dict[str, Any]:
+def types_doc(
+    results: dict[str, dict[str, Any]], version: str, source: str, period: tuple[str, str]
+) -> dict[str, Any]:
     """Propozycja `types.json` (status z wyniku przy progu 0,60; model do przypięcia ręcznie)."""
     types: list[dict[str, Any]] = []
     for name, r in results.items():
@@ -377,7 +379,14 @@ def types_doc(results: dict[str, dict[str, Any]], version: str, source: str) -> 
                 "model": None,
             }
         )
-    return {"version": version, "source": source, "types": types}
+    return {
+        "version": version,
+        "source": source,
+        "period": {"from": period[0], "to": period[1]},
+        "policy": "jedna transakcja na parę naraz, najwyżej 3 naraz, pierwszeństwo wyższej "
+        "pewności (policy_mask, jak na żywo); próg 0,60; koszty 0,3% na transakcję",
+        "types": types,
+    }
 
 
 def markdown(results: dict[str, dict[str, Any]]) -> str:
