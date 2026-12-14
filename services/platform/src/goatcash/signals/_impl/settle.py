@@ -60,15 +60,19 @@ def _net(side: Side, entry: float, exit_: float) -> float:
     return sign * math.log(exit_ / entry) - ROUND_TRIP_COST
 
 
-def _exit(p: Position, bar: Bar, *, target_allowed: bool = True) -> tuple[Status, float] | None:
+def _exit(
+    p: Position, bar: Bar, *, target_allowed: bool = True, gap_open: bool = True
+) -> tuple[Status, float] | None:
+    # Luka przez stop (otwarcie za stopem): wyjście po otwarciu, jak etykieta (audyt D8); nie
+    # w świecy wejścia, bo jej otwarcie było przed wejściem (`gap_open=False`).
     if p.side == "long":
         if bar.low <= p.stop:
-            return "closed_sl", p.stop
+            return "closed_sl", min(bar.open, p.stop) if gap_open else p.stop
         if target_allowed and bar.high >= p.target1:
             return "closed_tp", p.target1
     else:
         if bar.high >= p.stop:
-            return "closed_sl", p.stop
+            return "closed_sl", max(bar.open, p.stop) if gap_open else p.stop
         if target_allowed and bar.low <= p.target1:
             return "closed_tp", p.target1
     if bar.ts_ms + HOUR_MS >= p.close_by_ms:
@@ -135,7 +139,8 @@ def settle(p: Position, bars: Sequence[Bar]) -> Position:
         # (szczyt mógł być przed spadkiem do strefy), więc liczy się tylko stop (zachowawczo;
         # audyt 13.12.2026, ustalenie 3). Przy otwarciu w strefie wejście jest na otwarciu.
         in_zone = p.entry_low <= bar.open <= p.entry_high
-        done = _exit(p, bar, target_allowed=bar.ts_ms != p.entry_ms or in_zone)
+        first = bar.ts_ms == p.entry_ms
+        done = _exit(p, bar, target_allowed=not first or in_zone, gap_open=not first)
         if done is not None:
             status, price = done
             assert p.entry_price is not None  # noqa: S101 (stan open ma cenę wejścia)

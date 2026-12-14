@@ -44,7 +44,7 @@ import polars as pl
 from sklearn.isotonic import IsotonicRegression
 from sklearn.metrics import roc_auc_score
 
-from goatcash.signals.api import HOUR_MS, TP, BarrierSpec, Side, label
+from goatcash.signals.api import HOUR_MS, TP, BarrierSpec, Side, calendar_month, label
 
 DAY = 86_400_000
 FIRST_FOLD = 1_672_531_200_000  # 2023-01-01
@@ -469,8 +469,9 @@ def walk_forward(
 def simulate(
     base: np.ndarray, as_of: np.ndarray, p: np.ndarray, known: np.ndarray, th: float
 ) -> np.ndarray:
-    """Polityka z produkcji: jedna transakcja na parę naraz, najwyżej MAX_PER_SIDE naraz."""
-    order = np.argsort(as_of, kind="stable")
+    """Polityka z produkcji (`policy_mask`): jedna transakcja na parę naraz, najwyżej
+    MAX_PER_SIDE naraz, w tej samej chwili pierwszeństwo wyższej pewności (audyt W4)."""
+    order = np.lexsort((-p, as_of))
     busy: dict[str, int] = {}
     taken = np.zeros(as_of.shape[0], dtype=bool)
     for i in order:
@@ -491,7 +492,7 @@ def gate_stats(
     n = int(sel.sum())
     if n == 0:
         return {"n": 0, "pass": False}
-    months = (as_of[sel] // (30 * DAY)).astype(np.int64)
+    months = calendar_month(as_of[sel])  # miesiące kalendarzowe UTC (audyt D3)
     by = pl.DataFrame({"m": months, "r": net[sel]}).group_by("m").agg(pl.col("r").sum())
     hr, mp, mn = float(hit[sel].mean()), float(p[sel].mean()), float(net[sel].mean())
     mpos = int((by["r"] > 0).sum())

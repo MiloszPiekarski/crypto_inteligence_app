@@ -15,6 +15,7 @@ from goatcash.signals._impl.barriers import (
     Labels,
     Side,
     barrier_prices,
+    calendar_month,
     hourly_sigma,
     label,
 )
@@ -119,6 +120,7 @@ __all__ = [
     "StoredSignal",
     "TypesConfig",
     "barrier_prices",
+    "calendar_month",
     "calibrate",
     "cross_section",
     "expected_net",

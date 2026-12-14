@@ -25,6 +25,7 @@ from goatcash.signals.api import (
     VOL_WINDOW,
     BarrierSpec,
     Side,
+    calendar_month,
     hourly_sigma,
     label,
 )
@@ -49,11 +50,13 @@ def reference(
         tp, sl = entry * math.exp(sign * d), entry * math.exp(-sign * d)
         result: tuple[int, float, int] | None = None
         for j in range(i + 1, i + spec.hours + 1):
-            _, hi, lo, _ = ohlc[j]
+            op, hi, lo, _ = ohlc[j]
             hit_sl = lo <= sl if side == "long" else hi >= sl
             hit_tp = hi >= tp if side == "long" else lo <= tp
             if hit_sl:
-                result = (SL, sl, j)
+                # luka przez stop: wyjście po otwarciu, jeśli jest gorsze niż stop
+                px = min(op, sl) if side == "long" else max(op, sl)
+                result = (SL, px, j)
                 break
             if hit_tp:
                 result = (TP, tp, j)
@@ -175,3 +178,29 @@ def test_spec_validation() -> None:
     with pytest.raises(ValueError, match="horyzont"):
         BarrierSpec(4, 0.0)
     assert BarrierSpec(24, 0.5).key == "H24_k0.5"
+
+
+@pytest.mark.parametrize("side", ["long", "short"])
+def test_gap_through_stop_exits_at_open(side: Side) -> None:
+    """Świeca otwierająca się za stopem: wyjście po otwarciu (gorzej niż stop; audyt D8)."""
+    rows: list[Ohlc] = [(100.0, 100.2, 99.8, 100.0 * math.exp(0.001 * (-1) ** i))
+                        for i in range(VOL_WINDOW + 1)]  # fmt: skip
+    gap = 0.9 if side == "long" else 1.1
+    rows += [(100.0, 100.1, 99.9, 100.0), (100.0 * gap, 100.0 * gap, 100.0 * gap, 100.0 * gap)]
+    rows += [(100.0, 100.1, 99.9, 100.0)] * 3
+    ts, o, h, lo, c = arrays(rows)
+    got = label(ts, o, h, lo, c, spec=BarrierSpec(4, 1.0), side=side)
+    i = VOL_WINDOW
+    sign = 1 if side == "long" else -1
+    assert got.outcome[i] == SL
+    assert got.exit_idx[i] == i + 2
+    assert got.net[i] == pytest.approx(sign * math.log(gap) - ROUND_TRIP_COST, abs=1e-12)
+
+
+def test_calendar_month_groups_by_utc_calendar() -> None:
+    """Audyt D3: miesiące kalendarzowe UTC, nie przedziały 30-dniowe od epoki."""
+    jan31 = 1_738_281_600_000  # 2025-01-31 00:00 UTC
+    feb1 = jan31 + 24 * HOUR_MS  # 2025-02-01
+    feb28 = feb1 + 27 * 24 * HOUR_MS + 23 * HOUR_MS  # 2025-02-28 23:00
+    m = calendar_month(np.array([jan31, feb1, feb28], dtype=np.int64))
+    assert m.tolist() == [(2025 - 1970) * 12, (2025 - 1970) * 12 + 1, (2025 - 1970) * 12 + 1]

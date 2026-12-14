@@ -141,3 +141,18 @@ def test_expire_resolves_signals_stuck_on_gaps() -> None:
     assert is_live("open", p.entry_valid_until_ms, p.close_by_ms, p.close_by_ms - 1)
     assert not is_live("open", p.entry_valid_until_ms, p.close_by_ms, p.close_by_ms)
     assert not is_live("closed_tp", p.entry_valid_until_ms, p.close_by_ms, T)
+
+
+def test_gap_through_stop_after_entry_exits_at_open() -> None:
+    """Audyt 14.12.2026, D8: świeca po wejściu otwiera się pod stopem → wyjście po otwarciu."""
+    p = settle(long_pos(), [bar(0, 99.5, 100, 99.2, 99.6), bar(1, 93, 94, 92, 93.5)])
+    assert p.status == "closed_sl"
+    assert p.exit_price == 93
+    assert p.net == pytest.approx(math.log(93 / 99.5) - ROUND_TRIP_COST, abs=1e-12)
+
+
+def test_stop_in_entry_bar_ignores_gap_before_entry() -> None:
+    """Otwarcie świecy wejścia pod stopem było przed wejściem: stop po cenie stopu."""
+    p = settle(long_pos(), [bar(0, 94, 99.5, 93, 94.5)])
+    assert p.status == "closed_sl"
+    assert p.exit_price == 95.0
