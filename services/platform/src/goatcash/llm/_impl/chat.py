@@ -55,7 +55,7 @@ from typing import Annotated, Any, Literal, Protocol
 import pydantic
 from pydantic import Field
 
-from goatcash.fusion.api import Direction
+from goatcash.fusion.api import Direction, edge_shown
 from goatcash.llm._impl.gateway import Gateway, Step
 from goatcash.llm._impl.narrator import (
     VERDICT_LABELS,
@@ -146,7 +146,8 @@ PLATFORM_INFO: Mapping[str, Any] = {
         "wzrost": "modele przewidują wzrost lepiej niż częstość wzrostów z historii",
         "spadek": "modele przewidują spadek lepiej niż częstość wzrostów z historii",
         "brak przewagi": "żaden model nie przewiduje kierunku lepiej niż częstość wzrostów "
-        "z historii, więc kierunek na najbliższą dobę jest nieprzewidywalny",
+        "z historii albo szansa jest poniżej 60% w każdą stronę, więc kierunek na najbliższą "
+        "dobę nie ma przewagi i platforma nie podaje wtedy liczby szansy",
         "brak oceny kierunku": "brakuje danych albo agentów do oceny kierunku",
     },
     "pojęcia": {
@@ -533,7 +534,10 @@ class ChatTools:
                     "cena": _sig(r.close),
                     "zmiana_24h_proc": None if r.change_24h is None else pct(r.change_24h),
                     "kierunek": None if r.p_up is None else VERDICT_LABELS[r.direction],
-                    "szansa_wzrostu_24h_proc": None if r.p_up is None else pct(r.p_up),
+                    # decyzja S21: liczba tylko przy kierunku (od 60% i z przewagą)
+                    "szansa_wzrostu_24h_proc": pct(r.p_up)
+                    if r.p_up is not None and edge_shown(r.p_up) and r.direction in {"up", "down"}
+                    else None,
                     "poziom_ryzyka": r.risk_level,
                 }
                 for r in rows

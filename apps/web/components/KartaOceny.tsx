@@ -18,8 +18,9 @@ function powodBrakuPrzewagi(ocena: Assessment): string {
   ) {
     return "Sprawdzone na historii: żaden model nie przewiduje kierunku na 24 h lepiej niż częstość wzrostów, więc ocena nie wskazuje strony.";
   }
-  if (ocena.p_up !== null && ocena.p_up >= 0.45 && ocena.p_up <= 0.55) {
-    return "Szansa wzrostu jest w przedziale 45–55%, więc przewaga żadnej strony jest zbyt mała, żeby ją wskazać.";
+  // decyzja S21 (14.12.2026): strona dopiero od 60% w którąś stronę
+  if (ocena.p_up !== null && !szansaDoPokazania(ocena.p_up)) {
+    return "Szansa wzrostu i spadku jest poniżej 60%, więc przewaga żadnej strony jest zbyt mała, żeby ją wskazać.";
   }
   // inny powód werdyktu z API niż dwa znane (recenzja werdyktu, R15): bez zgadywania
   return "Ocena nie ma przewagi kierunku sprawdzonej na historii, więc nie wskazuje strony.";

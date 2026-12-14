@@ -34,9 +34,12 @@ async function sprawdzLine(page: Page): Promise<void> {
   await page.goto(`/aktywa/${BTC}`);
   const lina = page.getByTestId("lina-agentow");
   await lina.scrollIntoViewIfNeeded();
-  // tyle kropek, ilu agentów ma ocenę kierunku w fiksturze (wiersze: agenci + ocena łączna)
-  const agenci = (await page.getByTestId("lina-legenda").getByRole("listitem").count()) - 1;
-  expect(agenci).toBeGreaterThanOrEqual(5);
+  // tyle kropek, ilu agentów ma szansę co najmniej 60% w którąś stronę (decyzja S21:
+  // w fiksturze Historyczny 71% i Model ML 60%; ocena łączna 52% bez wiersza i liczby)
+  const laczne = await lina.locator(".lina__wiersz--laczna").count();
+  const agenci = (await page.getByTestId("lina-legenda").getByRole("listitem").count()) - laczne;
+  expect(agenci).toBeGreaterThanOrEqual(2);
+  await expect(lina.getByTestId("lina-bez-przewagi")).toContainText("Trend");
   await expect(lina.locator(".lina__kropka")).toHaveCount(agenci);
   // animacja wejścia znaczników (lina-wejscie) musi się skończyć, zanim zmierzymy położenia
   await page.waitForFunction(() =>
@@ -55,7 +58,7 @@ async function sprawdzLine(page: Page): Promise<void> {
     ...(await prostokaty(lina.locator(".lina__nazwa"), "nazwa")),
     ...(await prostokaty(lina.locator(".lina__wartosc"), "liczba")),
   ];
-  expect(elementy.length).toBe(agenci + 1 + 3 + 2 * (agenci + 1));
+  expect(elementy.length).toBe(agenci + laczne + 3 + 2 * (agenci + laczne));
   const kolizje: string[] = [];
   for (let i = 0; i < elementy.length; i++) {
     for (let j = i + 1; j < elementy.length; j++) {

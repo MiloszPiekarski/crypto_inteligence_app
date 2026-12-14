@@ -103,7 +103,7 @@ const FAQ = [
   {
     pytanie: "Dlaczego często widzę „Brak sygnału”?",
     odpowiedz:
-      "Bo w ciągu doby ruch ceny kryptowalut jest w dużej mierze przypadkowy, a wyniku „około 50%” nie pokazujemy jako sygnału. Typ sygnału działa dopiero, gdy na historii trafiał w co najmniej 55% przy pewności od 60% i zarabiał po kosztach w większości miesięcy. Do tego czasu pokazujemy zakres możliwych cen, ryzyko i ścieżki ceny, a w zakładce Sygnały wynik każdego typu.",
+      "Bo w ciągu doby ruch ceny kryptowalut jest w dużej mierze przypadkowy, a wyniku „około 50%” nie pokazujemy jako sygnału. Typ sygnału działa dopiero, gdy na historii trafiał w co najmniej 60% przypadków przy pewności od 60%, nie rzadziej, niż obiecywała pewność, i zarabiał po kosztach w większości miesięcy. Do tego czasu pokazujemy zakres możliwych cen, ryzyko i ścieżki ceny, a w zakładce Sygnały wynik każdego typu.",
   },
   {
     pytanie: "Czy muszę zakładać konto?",

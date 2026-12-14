@@ -1210,3 +1210,13 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   opcjonalnie ze zmiennych (`E2E_ATRAPA_PORT`, `E2E_ATRAPA_OIDC_PORT`), domyślnie jak w CI.
 - **Test zależny od kolejności (chunki Timescale z poprzedniego konta)**: porównania uprawnień
   tylko w schemacie `public`; chunki sprawdza asercja skryptu.
+- **Ukrycie liczby w polu to za mało, gdy model językowy widzi inne pola** (decyzja S21,
+  14.12.2026): szansa ~50% wracała przez fakty agenta Reżim, a walidator liczb przyjmował
+  każdą liczbę z danych jako „szansę”. Reguła progowa potrzebuje trzech miejsc naraz: jednej
+  funkcji progu (Python i TS), danych dla modelu bez liczb poniżej progu i reguły walidatora
+  wiążącej liczbę przy słowie „szansa” z polem szansy. Lukę znalazł niezależny recenzent.
+- **Test „pre-commit przechodzi” dopiero po drugim przebiegu**: biome poprawia pliki
+  i kończy się „Failed”; `biome-ignore` działa tylko na jednoliniowym elemencie JSX.
+- **Axe w CI łapie to, czego nie złapie Vitest**: gołe `<input>` bez wspólnej klasy (kontrast
+  na ciemnej scenie) i przewijana tabela bez `tabIndex`; nowe widoki sprawdzać
+  `make web-a11y-test` lokalnie przed wypchnięciem.

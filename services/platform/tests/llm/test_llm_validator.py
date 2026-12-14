@@ -193,8 +193,49 @@ def test_multiplier_rule_keeps_ordinary_words() -> None:
 
 
 def test_clean_text_passes() -> None:
-    text = "Bitcoina (BTC) opisuje szansa wzrostu 58,3%, przedział od −3,2% do 3,4%."
-    assert V.problems(text, facts(0.583, -3.2, 3.4)) == []
+    text = "Bitcoina (BTC) opisuje szansa wzrostu 63,8%, przedział od −3,2% do 3,4%."
+    f = Facts((0.638, -3.2, 3.4), frozenset({"BTC", "USDT"}), chances=(63.8,))
+    assert V.problems(text, f) == []
+
+
+def _chance_facts(*chances: float, numbers: tuple[float, ...] = ()) -> Facts:
+    return Facts((*numbers, *chances), frozenset({"BTC", "USDT"}), chances=chances)
+
+
+@pytest.mark.parametrize(
+    ("text", "f", "bad"),
+    [
+        # decyzja S21: szansa z przedziału (40%; 60%) zawsze naruszeniem, także z danych
+        ("Szansa wzrostu BTC wynosi 52,4%.", _chance_facts(52.4), "okolicy 50%"),
+        ("Prawdopodobieństwo wzrostu to 41%.", _chance_facts(41.0), "okolicy 50%"),
+        ("Pewność modelu sięga 59,9%.", _chance_facts(59.9), "okolicy 50%"),
+        # liczba z innego pola danych (np. RSI 48,7) nie jest szansą (recenzja S21, B2)
+        ("Szansa wzrostu w 24 h wynosi 48,7%.", _chance_facts(numbers=(48.7,)), "okolicy 50%"),
+        ("Szansa wzrostu w 24 h wynosi 71,2%.", _chance_facts(numbers=(71.2,)), "spoza pól"),
+        # zmyślone „60%” z komunikatu o progu (recenzja S21, W1)
+        ("Szansa wzrostu BTC w 24 h wynosi 60%.", _chance_facts(numbers=(60.0,)), "spoza pól"),
+        ("Szansa wzrostu jest poniżej progu 55%.", _chance_facts(), "inna niż próg"),
+    ],
+)
+def test_chance_rule_rejects(text: str, f: Facts, bad: str) -> None:
+    assert any(bad in p for p in V.problems(text, f)), V.problems(text, f)
+
+
+@pytest.mark.parametrize(
+    ("text", "f"),
+    [
+        ("Szansa wzrostu BTC wynosi 64,2%.", _chance_facts(64.2)),
+        ("Szansa wzrostu BTC wynosi 64%.", _chance_facts(64.2)),
+        ("Szansa wzrostu tylko 37,5%.", _chance_facts(37.5)),
+        ("Szansa wzrostu w 24 h jest poniżej progu 60% w każdą stronę.", _chance_facts()),
+        (
+            "Kierunek bez przewagi, przedział 90% zwrotu od −3,2% do 3,4%.",
+            _chance_facts(numbers=(-3.2, 3.4)),
+        ),
+    ],
+)
+def test_chance_rule_allows(text: str, f: Facts) -> None:
+    assert [p for p in V.problems(text, f) if "szansa" in p] == []
 
 
 def test_bitcoin_cash_is_not_bitcoin() -> None:
@@ -394,6 +435,20 @@ def test_stored_problems_checks_texts_and_evidence_of_the_assessment() -> None:
     assert stored_problems(V, body, {"TRX", "USDT"}, ["e1", "e2"]) == []
     assert stored_problems(V, body, {"TRX", "USDT"}, ["e2"]) == ["odnośnik spoza oceny: e1"]
     assert stored_problems(V, body, {"BTC", "USDT"}, ["e1"]) == ["aktywo spoza danych: TRX"]
+
+
+def test_stored_narrative_with_near_half_chance_is_hidden() -> None:
+    """Recenzja S21 (W3): narracja zapisana przed decyzją S21 z szansą ~50% nie jest pokazywana;
+    szansa od 60% i zdanie o progu przechodzą."""
+    old = {"headline": "BTC: przewaga wzrostu (szansa wzrostu 56,4%), ryzyko niskie"}
+    assert stored_problems(V, old, {"BTC", "USDT"}, []) == [
+        "szansa w okolicy 50% (decyzja S21): 56,4%"
+    ]
+    new = {
+        "headline": "BTC: szansa wzrostu 64,2% w horyzoncie 1 dnia",
+        "summary": "Szansa wzrostu w 24 h jest poniżej progu 60% w każdą stronę: brak przewagi.",
+    }
+    assert stored_problems(V, new, {"BTC", "USDT"}, []) == []
 
 
 def test_safe_log_escapes_line_breaks_and_control_characters() -> None:

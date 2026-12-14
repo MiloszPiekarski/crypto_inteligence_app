@@ -73,8 +73,8 @@ Method = Literal["fusion", "best_agent"]
 Direction = Literal["up", "down", "no_edge"]
 DIRECTION_DESCRIPTION = (
     "werdykt kierunku w 24 h: `up`/`down` tylko przy przewadze zmierzonej w walk-forward i "
-    "`p_up` poza przedziałem [45%; 55%]; `no_edge`: brak przewagi (ocena równa częstości "
-    "wzrostów albo blisko rzutu monetą); null: brak oceny kierunku"
+    "`p_up` ≥ 60% albo ≤ 40% (decyzja S21); `no_edge`: brak przewagi (ocena równa "
+    "częstości wzrostów albo szansa poniżej 60% w każdą stronę); null: brak oceny kierunku"
 )
 Code = Annotated[str, Field(pattern=r"^[a-z][a-z_]{1,40}$")]
 AgentName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")]

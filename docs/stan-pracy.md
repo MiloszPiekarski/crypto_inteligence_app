@@ -22,8 +22,9 @@ strona „Brak sygnału”.
 i 12 ważnych ustaleń, wszystkie poprawione albo zapisane jako decyzja: strażnik z kalibracją
 (S20), rozliczenie świecy wejścia, pozycja z kosztami, zaległe sygnały, zapis przed faktem
 i niezmienność w bazie, powiadomienia z ponowieniem i ważnością, worker odporny na brak
-modelu, raport S0 naprawiony. **Otwarte do decyzji właściciela (S21):** surowa szansa
-wzrostu modeli (~50%) w narracjach, czacie, kartach agentów i SHAP.
+modelu, raport S0 naprawiony. **Decyzja S21 (właściciel 14.12.2026):** próg 60% w całej
+aplikacji: werdykt oceny ze stroną dopiero od 60%, liczba szansy tylko od 60% (panel, narrator,
+Adwokat, czat, „Dlaczego?”), bliżej 50% „brak przewagi” bez liczby (roadmapa, decyzja S21).
 
 ## Ścieżka sygnałów (od 13.12.2026, ADR-0011): S0 zakończony, brak przewagi
 

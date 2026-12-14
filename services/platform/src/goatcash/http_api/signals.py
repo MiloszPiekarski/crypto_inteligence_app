@@ -47,8 +47,8 @@ CHECK_DELAY = timedelta(minutes=5)  # worker liczy sygnały 5 min po pełnej god
 NO_EDGE = (
     "Brak sygnału: żaden typ sygnału nie przeszedł strażnika przewagi. W teście na danych "
     "od 2023 r. (walk-forward, po kosztach) sygnały z pewnością modelu co najmniej 60% nie "
-    "trafiały w co najmniej 55% albo nie dawały zysku stabilnie w czasie. Nie pokazujemy "
-    "prognoz w okolicy 50%."
+    "trafiały w co najmniej 60% przypadków albo nie dawały zysku stabilnie w czasie. Nie "
+    "pokazujemy prognoz w okolicy 50%."
 )
 NO_SIGNAL_NOW = (
     "Brak sygnału: model nie widzi teraz dla tej waluty pewności co najmniej 60% "

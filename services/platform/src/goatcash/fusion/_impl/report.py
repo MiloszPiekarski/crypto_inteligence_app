@@ -183,7 +183,7 @@ def _decision(result: FusionResult) -> list[str]:
 def _calibration(result: FusionResult) -> list[str]:
     m = result.metrics(FUSION)
     lo, hi = COIN_FLIP
-    near = [s for s in result.scored if s.fused is not None and lo <= s.fused <= hi]
+    near = [s for s in result.scored if s.fused is not None and lo < s.fused < hi]
     total = sum(1 for s in result.scored if s.fused is not None)
     status = (
         "–"
@@ -192,8 +192,8 @@ def _calibration(result: FusionResult) -> list[str]:
     )
     lines = [
         f"Ocena łączna (fuzja) poza próbą: N = {m.n}, Brier {f(m.brier)}, log-loss"
-        f" {f(m.log_loss)}, ECE {f(m.ece)} ({status}). Ocen w przedziale 45–55% (blisko rzutu"
-        f" monetą): {len(near)} z {total} ({pct(len(near) / total if total else None)}).",
+        f" {f(m.log_loss)}, ECE {f(m.ece)} ({status}). Ocen w przedziale 40–60% (poniżej progu"
+        f" 60%, decyzja S21): {len(near)} z {total} ({pct(len(near) / total if total else None)}).",
         "",
         "| Koszyk p | N | średnie p | częstość wzrostów |",
         "| --- | --- | --- | --- |",

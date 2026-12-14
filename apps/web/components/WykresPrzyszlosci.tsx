@@ -135,10 +135,11 @@ function Kalkulator({ f }: { f: FutureChart }) {
   return (
     <div className="stos" data-testid="kalkulator-stopu">
       <h3 className="etykieta-karty">Kalkulator stopu</h3>
-      <div className="formularz">
+      <div className="pole-formularza">
         <label htmlFor={id}>Stop w procentach od obecnej ceny</label>
         <input
           id={id}
+          className="pole"
           inputMode="decimal"
           value={stop}
           onChange={(e) => setStop(e.target.value)}

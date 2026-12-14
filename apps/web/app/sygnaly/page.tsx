@@ -68,7 +68,8 @@ function KartaSygnalu({
 
 function TabelaTypow({ typy }: { typy: SignalTypeInfo[] }) {
   return (
-    <div className="przewijanie">
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
+    <section className="przewijanie" tabIndex={0} aria-label="Tabela typów sygnałów, przewijana">
       <table data-testid="tabela-typow">
         <caption>
           Typ: horyzont i odległość celu i stopu (H24_k1 = 24 h, cel i stop o jedną typową zmianę
@@ -110,7 +111,7 @@ function TabelaTypow({ typy }: { typy: SignalTypeInfo[] }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </section>
   );
 }
 
@@ -200,7 +201,8 @@ export default async function Sygnaly() {
             </p>
           )}
           {d && d.signals.length > 0 ? (
-            <div className="przewijanie">
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
+            <section className="przewijanie" tabIndex={0} aria-label="Dziennik, przewijany">
               <table data-testid="tabela-dziennika">
                 <caption>Sygnały od najnowszego; wynik po prowizji i poślizgu.</caption>
                 <thead>
@@ -228,7 +230,7 @@ export default async function Sygnaly() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </section>
           ) : null}
         </section>
 
@@ -241,10 +243,11 @@ export default async function Sygnaly() {
             Typy sygnałów i strażnik przewagi
           </h2>
           <p className="drugorzedny">
-            Typ działa tylko, gdy w teście historycznym trafiał w co najmniej 55% przy pewności od
-            60%, dawał zysk po kosztach i był na plusie w co najmniej 60% miesięcy. Na żywo wyłącza
-            się, gdy ostatnie 30 sygnałów ma trafność poniżej 50% albo wynik nie większy od zera.
-            Szczegóły: <Link href="/metody">Trafność modeli</Link>.
+            Typ działa tylko, gdy w teście historycznym trafiał w co najmniej 60% przypadków przy
+            pewności od 60% (i nie rzadziej, niż obiecywała pewność), dawał zysk po kosztach i był
+            na plusie w co najmniej 60% miesięcy. Na żywo wyłącza się, gdy ostatnie 30 sygnałów ma
+            trafność poniżej 55%, niższą od pewności o więcej niż 5 pkt proc. albo wynik nie większy
+            od zera. Szczegóły: <Link href="/metody">Trafność modeli</Link>.
           </p>
           <TabelaTypow typy={t.types} />
         </section>

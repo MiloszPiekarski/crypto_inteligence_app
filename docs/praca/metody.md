@@ -474,6 +474,7 @@ niezgoda powyżej progu, brak danych do reguły (brak reżimu, VaR albo niezgody
 wzrostu (np. 51,9%) była czytana jako „może tak, może nie”, więc API, panel, Narrator,
 Adwokat i czat pokazują werdykt z tej samej funkcji `fusion.direction_verdict`: strona
 (`up` albo `down`) tylko wtedy, gdy `p_up` leży poza przedziałem domkniętym [0,45; 0,55]
+(od decyzji S21 z 14.12.2026: `p_up` ≥ 0,60 albo ≤ 0,40, `fusion.edge_shown`)
 i ocena ma przewagę zmierzoną w walk-forward. Gdy ocena jest punktem odniesienia (reguła
 awaryjna z agentem `baseline_*` albo komunikat `metoda_czestosc`: żaden agent nie
 przewidywał lepiej niż częstość wzrostów) albo `p_up` jest w tym przedziale, werdykt to

@@ -331,16 +331,17 @@ def test_polish_number_formatting() -> None:
             False,
         ),
         ("metoda_fuzja", "podpowiedź", "Ocena łączna łączy agentów: ml_forecaster, trend.", True),
+        # decyzja S21: szablon bez liczby; stary tekst z liczbą ~50% z bazy nie jest pokazywany
         (
             "blisko_rzutu_moneta",
             "podpowiedź",
-            "Szansa wzrostu w 24 h (51%) jest blisko rzutu monetą.",
+            "Szansa wzrostu w 24 h jest poniżej progu 60% w każdą stronę: brak przewagi.",
             True,
         ),
         (
             "blisko_rzutu_moneta",
             "podpowiedź",
-            "Szansa wzrostu w 24 h (dużo) jest blisko rzutu monetą.",
+            "Szansa wzrostu w 24 h (51%) jest blisko rzutu monetą.",
             False,
         ),
         (

@@ -23,6 +23,7 @@ from llm_data import Case, cases
 from llm_fake import expected_source, responder, scenario
 from strict_numbers import strict_problems
 
+from goatcash.fusion.api import edge_shown
 from goatcash.llm.api import (
     Counterpoint,
     Gateway,
@@ -212,11 +213,11 @@ def test_no_edge_assessment_is_described_without_side() -> None:
 
 
 def test_side_with_edge_follows_p_up() -> None:
-    """Przy przewadze (fuzja agentów) strona zgodna z p_up poza [45%; 55%]."""
+    """Przy przewadze (fuzja agentów) strona zgodna z p_up od 60% w którąś stronę (S21)."""
     for c in CASES:
         b = c.stored.body
         p = b["p_up"]
-        if b["method"] != "fusion" or p is None or 0.45 <= p <= 0.55:
+        if b["method"] != "fusion" or p is None or not edge_shown(p):
             continue
         side = prepare(c.input()).data["ocena"]["strona"]
         assert side == ("wzrost" if p > 0.5 else "spadek"), (p, side)

@@ -48,10 +48,12 @@ def test_due_rules() -> None:
     assert due(n("b", 9, p=0.4), last)  # zmiana werdyktu: przewaga wzrostu → spadku
     assert due(n("b", 9, p=None), last)  # brak oceny kierunku
     assert due(n("b", 9, p=0.5), last)  # brak przewagi
-    assert not due(n("b", 9, p=0.58), last)  # ten sam werdykt
-    # werdykt, nie położenie względem 50% (recenzja werdyktu, R5): 0,56 → 0,54 to zmiana
-    # z przewagi wzrostu na brak przewagi, a punkt odniesienia 0,499 → 0,501 to bez zmiany
-    assert due(n("b", 9, p=0.54), n("a", 8, p=0.56))
+    assert not due(n("b", 9, p=0.65), last)  # ten sam werdykt
+    # werdykt, nie położenie względem 50% (recenzja werdyktu, R5; próg 60%, decyzja S21):
+    # 0,61 → 0,58 to zmiana z przewagi wzrostu na brak przewagi, a punkt odniesienia
+    # 0,499 → 0,501 to bez zmiany
+    assert due(n("b", 9, p=0.58), n("a", 8, p=0.61))
+    assert not due(n("b", 9, p=0.58), n("a", 8, p=0.45))  # oba „brak przewagi”
     assert not due(n("b", 9, p=0.501, method="best_agent"), n("a", 8, p=0.499, method="best_agent"))
     assert not due(n("b", 9, p=0.62, method="best_agent"), n("a", 8, p=0.38, method="best_agent"))
 

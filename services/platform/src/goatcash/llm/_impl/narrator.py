@@ -23,13 +23,21 @@ import math
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cache
 from typing import Annotated, Any, Literal
 
 import pydantic
 from pydantic import Field
 
 from goatcash.agents.api import Evidence
-from goatcash.fusion.api import Direction, direction_verdict
+from goatcash.fusion.api import (
+    Direction,
+    Templates,
+    direction_verdict,
+    edge_shown,
+    load_rules,
+    load_templates,
+)
 from goatcash.llm._impl.gateway import Gateway, Outcome
 from goatcash.llm._impl.validator import (
     Facts,
@@ -85,6 +93,8 @@ def ret_pct(log_return: float) -> float:
     """Zwrot logarytmiczny → zwrot prosty w procentach, 1 miejsce po przecinku."""
     return round((math.exp(log_return) - 1) * 100, 1)
 
+
+SIDES: frozenset[Side] = frozenset({"wzrost", "spadek"})
 
 VERDICT_LABELS: Mapping[Direction | None, Side] = {
     "up": "wzrost",
@@ -195,6 +205,7 @@ def _shap(facts: Mapping[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+CHANCE_FACT_PREFIXES = ("p_up_state_", "prob_")
 _IDENT = re.compile(r"^[a-z][a-z0-9_.-]{0,39}$")
 
 
@@ -208,6 +219,14 @@ def _plain_facts(facts: Mapping[str, Any]) -> dict[str, Any]:
     for key, value in facts.items():
         if key.startswith(("shap_", "probe")):
             continue
+        # decyzja S21: szansa wzrostu w stanie rynku i szansa stanu tylko od 60% w którąś
+        # stronę (ta sama reguła co panel, `lib/fakty.ts`); bliżej 50% model nie dostaje liczby
+        if (
+            key.startswith(CHANCE_FACT_PREFIXES)
+            and isinstance(value, int | float)
+            and not edge_shown(float(value))
+        ):
+            continue
         if isinstance(value, float):
             out[key] = round(value, 4)
         elif (isinstance(value, int) and not isinstance(value, bool)) or (
@@ -215,6 +234,11 @@ def _plain_facts(facts: Mapping[str, Any]) -> dict[str, Any]:
         ):
             out[key] = value
     return out
+
+
+@cache
+def _templates() -> Templates:
+    return load_templates(r.code for r in load_rules().rules)
 
 
 def build_data(inp: NarrationInput, start: int = 1) -> tuple[dict[str, Any], dict[str, str]]:
@@ -241,8 +265,14 @@ def build_data(inp: NarrationInput, start: int = 1) -> tuple[dict[str, Any], dic
         ref = f"D{i}"
         refs[ref] = str(e.evidence_id)
         item: dict[str, Any] = {"id": ref, "agent": agent_label(e.agent.name)}
-        if e.p_up is not None:
+        # decyzja S21 (ADR-0011 pkt 2): liczba szansy tylko od 60% w którąś stronę; bliżej
+        # 50% agent nie ma przewagi i model językowy nie dostaje liczby do zacytowania
+        if e.p_up is not None and edge_shown(e.p_up):
             item["szansa_wzrostu_proc"] = pct(e.p_up)
+        elif e.p_up is not None:
+            # agent ma ocenę kierunku, ale poniżej progu: „bez przewagi”, nie „bez oceny”
+            # (recenzja S21, D4); klucz spoza `VERDICT_KEYS`, bo to nie werdykt platformy
+            item["ocena_kierunku"] = "bez przewagi"
         if e.quantiles is not None:
             item["przedział_90_proc"] = _interval(e.quantiles.model_dump())
         if e.regime_view is not None:
@@ -253,12 +283,14 @@ def build_data(inp: NarrationInput, start: int = 1) -> tuple[dict[str, Any], dic
         dowody.append(item)
         if e.agent.name == "ml_forecaster":
             shap = [{**s, "dowód": ref} for s in _shap(e.facts)]
+    side = verdict_of(b)
     ocena: dict[str, Any] = {
         "metoda": "fuzja agentów"
         if b.get("method") == "fusion"
         else f"reguła awaryjna: {agent_label(str(b.get('source_agent')))}",
-        "strona": verdict_of(b),
-        "szansa_wzrostu_proc": None if p is None else pct(p),
+        "strona": side,
+        # decyzja S21: liczba tylko przy stronie (wzrost/spadek), czyli od 60% i z przewagą
+        "szansa_wzrostu_proc": pct(p) if p is not None and side in SIDES else None,
         "mediana_zwrotu_proc": None if q is None else ret_pct(float(q["q50"])),
         "przedział_90_proc": _interval(q),
         "poziom_ufności_przedziałów_proc": 90,
@@ -284,7 +316,13 @@ def build_data(inp: NarrationInput, start: int = 1) -> tuple[dict[str, Any], dic
         "aktywo": {"symbol": b["asset"], "nazwa": inp.asset_name, "kwotowanie": b["quote"]},
         "horyzont": HORIZON_LABELS.get(str(b["horizon"]), str(b["horizon"])),
         "ocena": ocena,
-        "komunikaty": [str(m["text"]) for m in b.get("messages", ())],
+        # tylko komunikaty zgodne z bieżącymi szablonami (jak API, `http_api.assessment`):
+        # ocena zapisana przed decyzją S21 ma komunikat z liczbą ~50% (recenzja S21, D1)
+        "komunikaty": [
+            str(m["text"])
+            for m in b.get("messages", ())
+            if _templates().conforms(str(m.get("id")), str(m.get("kind")), str(m.get("text")))
+        ],
         "dowody": dowody,
         "wyjaśnienie_modelu_ml": shap,
     }
@@ -349,6 +387,8 @@ def _driver_text(item: Mapping[str, Any]) -> str:
     if item.get("przedział_90_proc"):
         r = item["przedział_90_proc"]
         parts.append(f"przedział 90% zwrotu od {_num(r['od'])}% do {_num(r['do'])}%")
+    if item.get("ocena_kierunku") == "bez przewagi":
+        parts.insert(0, "kierunek bez przewagi")
     body = ", ".join(parts) if parts else "dowód bez oceny kierunku"
     return f"{item['agent']}: {body}."
 
@@ -370,10 +410,10 @@ def template_narrative(data: Mapping[str, Any]) -> Narrative | None:
     name = a["symbol"] if a["nazwa"] == a["symbol"] else f"{a['nazwa']} ({a['symbol']})"
     r90 = o["przedział_90_proc"]
     span = "" if not r90 else f", zakres 24 h od {_num(r90['od'])}% do {_num(r90['do'])}%"
-    if p is None:
-        headline = f"{name}: brak oceny kierunku, ryzyko {o['poziom_ryzyka']}"
-    elif o["strona"] == "brak przewagi":
+    if o["strona"] == "brak przewagi":
         headline = f"{name}: kierunek bez przewagi{span}, ryzyko {o['poziom_ryzyka']}"
+    elif p is None:
+        headline = f"{name}: brak oceny kierunku, ryzyko {o['poziom_ryzyka']}"
     else:
         side = "wzrostu" if o["strona"] == "wzrost" else "spadku"
         headline = (

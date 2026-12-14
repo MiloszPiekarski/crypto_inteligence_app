@@ -189,6 +189,9 @@ export function kupITrzymaj(
  * kierunku (szansa wzrostu ≥ 60% albo ≤ 40%); bliżej 50% panel pokazuje sam werdykt. */
 export const PROG_WLASCICIELA = 0.6;
 
+/** Tekst zamiast liczby szansy poniżej progu właściciela (decyzja S21, 14.12.2026). */
+export const BEZ_PRZEWAGI = "brak przewagi (szansa poniżej 60% w każdą stronę)";
+
 export function szansaDoPokazania(p: number | null | undefined): boolean {
   return typeof p === "number" && Number.isFinite(p) && Math.max(p, 1 - p) >= PROG_WLASCICIELA;
 }

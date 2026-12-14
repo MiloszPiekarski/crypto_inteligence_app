@@ -646,7 +646,7 @@ export interface components {
             asset: string;
             /**
              * Direction
-             * @description werdykt kierunku w 24 h: `up`/`down` tylko przy przewadze zmierzonej w walk-forward i `p_up` poza przedziałem [45%; 55%]; `no_edge`: brak przewagi (ocena równa częstości wzrostów albo blisko rzutu monetą); null: brak oceny kierunku
+             * @description werdykt kierunku w 24 h: `up`/`down` tylko przy przewadze zmierzonej w walk-forward i `p_up` ≥ 60% albo ≤ 40% (decyzja S21); `no_edge`: brak przewagi (ocena równa częstości wzrostów albo szansa poniżej 60% w każdą stronę); null: brak oceny kierunku
              */
             direction: ("up" | "down" | "no_edge") | null;
             /** @description null przy mniej niż 2 agentach */
@@ -1804,7 +1804,7 @@ export interface components {
             as_of: string;
             /**
              * Direction
-             * @description werdykt kierunku w 24 h: `up`/`down` tylko przy przewadze zmierzonej w walk-forward i `p_up` poza przedziałem [45%; 55%]; `no_edge`: brak przewagi (ocena równa częstości wzrostów albo blisko rzutu monetą); null: brak oceny kierunku
+             * @description werdykt kierunku w 24 h: `up`/`down` tylko przy przewadze zmierzonej w walk-forward i `p_up` ≥ 60% albo ≤ 40% (decyzja S21); `no_edge`: brak przewagi (ocena równa częstości wzrostów albo szansa poniżej 60% w każdą stronę); null: brak oceny kierunku
              */
             direction: ("up" | "down" | "no_edge") | null;
             /**

@@ -139,7 +139,7 @@ export function werdykt(k: Direction | null | undefined): string {
 }
 
 export const OPIS_WERDYKTU =
-  "Strona (wzrost albo spadek) pojawia się tylko wtedy, gdy ocena ma przewagę sprawdzoną na historii i szansa wzrostu jest poza przedziałem 45–55%. Gdy żaden model nie przewiduje kierunku na 24 h lepiej niż częstość wzrostów z historii, ocena mówi „brak przewagi” zamiast zgadywać.";
+  "Strona (wzrost albo spadek) pojawia się tylko wtedy, gdy ocena ma przewagę sprawdzoną na historii i szansa wynosi co najmniej 60% w którąś stronę (wzrost albo spadek); bliżej 50% panel nie pokazuje liczby. Gdy żaden model nie przewiduje kierunku na 24 h lepiej niż częstość wzrostów z historii, ocena mówi „brak przewagi” zamiast zgadywać.";
 
 export const METODA_OCENY: Record<string, string> = {
   fusion: "połączenie agentów",

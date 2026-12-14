@@ -123,12 +123,12 @@ def narrative(source: str) -> dict[str, Any]:
     content = {
         "headline": "BTC: ocena blisko równowagi przy podwyższonym ryzyku"
         if llm
-        else "BTC: szansa wzrostu w ciągu doby 52%",
+        else "BTC: kierunek bez przewagi, ryzyko podwyższone",
         "summary": (
-            "Agenci widzą lekką przewagę wzrostu, ale wyraźnie różnią się między sobą, "
+            "Większość agentów nie widzi przewagi kierunku, wyraźnie różnią się między sobą, "
             "a zmienność jest wysoka."
             if llm
-            else "Ocena łączna platformy: szansa wzrostu 52%, ryzyko podwyższone."
+            else "Ocena łączna platformy: brak przewagi kierunku, ryzyko podwyższone."
         ),
         "drivers": [
             {"text": "Agent trendu widzi dodatnie nachylenie średnich.", "evidence": [ev("trend")]},
@@ -166,7 +166,7 @@ def chat(status: str) -> dict[str, Any]:
     evidence: list[dict[str, Any]] = []
     if status == "answered":
         answer = (
-            "Ocena łączna BTC na dobę daje szansę wzrostu 52% przy podwyższonym ryzyku; "
+            "Ocena łączna BTC na dobę: brak przewagi kierunku przy podwyższonym ryzyku; "
             "agenci wyraźnie różnią się w ocenie kierunku."
         )
         steps = [

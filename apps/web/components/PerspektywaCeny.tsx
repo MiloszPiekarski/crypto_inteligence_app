@@ -2,6 +2,7 @@ import { Podpowiedz } from "@/components/Podpowiedz";
 import { OPIS_WERDYKTU, rezim, WERDYKT } from "@/lib/etykiety";
 import { cenaZLiczby, liczba, procent, szansa } from "@/lib/format";
 import { analogie, rezimZPewnoscia, ryzykoKwotowo, zakresCeny } from "@/lib/scenariusze";
+import { PROG_WLASCICIELA } from "@/lib/sygnaly";
 import type { Assessment, Chance, Evidence, Outlook } from "@/lib/typy";
 
 /** Szansa z API: liczba albo granica poza znanym zakresem rozkładu (5–95%). */
@@ -105,9 +106,14 @@ export function PerspektywaCeny({
           <div data-testid="perspektywa-rezim">
             <dt>Stan rynku</dt>
             <dd>{rezim(rz.rezim).replace(/^./, (c) => c.toUpperCase())}</dd>
-            <dd className="drugorzedny">
-              pewność modelu <span className="liczby">{procent(rz.pewnosc, 0)}</span>
-            </dd>
+            {/* decyzja S21: pewność tylko od 60%; bliżej 50% stan rynku bez liczby */}
+            {rz.pewnosc >= PROG_WLASCICIELA ? (
+              <dd className="drugorzedny">
+                pewność modelu <span className="liczby">{procent(rz.pewnosc, 0)}</span>
+              </dd>
+            ) : (
+              <dd className="drugorzedny">pewność modelu poniżej 60%</dd>
+            )}
           </div>
         ) : null}
         {kw ? (

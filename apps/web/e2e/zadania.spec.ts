@@ -105,7 +105,9 @@ test("Z2: co mówią agenci o tym aktywie i dlaczego", async ({ page }) => {
   );
   // „Na czym opiera się ta ocena” rozwija fakty, warunek unieważnienia i czasy
   const trend = page.getByTestId("agent-trend");
-  await expect(trend).toContainText("Szansa wzrostu w 24 h: 53%.");
+  // decyzja S21: szansa 53% to brak przewagi, bez liczby
+  await expect(trend).toContainText("Kierunek w 24 h: brak przewagi");
+  await expect(trend).not.toContainText("53%");
   await expect(trend).toContainText(
     "Trafność w historii (test historyczny, n = 21 277): Brier 0,250",
   );
@@ -121,7 +123,8 @@ test("Z2: co mówią agenci o tym aktywie i dlaczego", async ({ page }) => {
   await expect(page.getByTestId("lina-agentow")).toContainText(
     "odchylenie standardowe szans agentów): 8,2 pkt proc.",
   );
-  await expect(page.getByTestId("lina-agentow")).toContainText("Ocena łączna: 52%");
+  await expect(page.getByTestId("lina-agentow")).toContainText("Ocena łączna: brak przewagi");
+  await expect(page.getByTestId("lina-agentow")).not.toContainText("52%");
   // wykres ceny: narysowany, przełącznik interwału, wskaźniki, dane w tabeli
   await expect(page.getByTestId("wykres-ceny").locator("canvas").first()).toBeVisible();
   await page.getByRole("link", { name: "4h" }).click();
@@ -154,7 +157,7 @@ test("Z3: jakie jest ryzyko i jakie są scenariusze", async ({ page }) => {
     "Ostrzeżenie: Agenci wyraźnie różnią się",
   );
   await expect(page.getByTestId("komunikaty")).toContainText(
-    "Podpowiedź: Szansa wzrostu w 24 h (52%) jest blisko rzutu monetą.",
+    "Podpowiedź: Szansa wzrostu w 24 h jest poniżej progu 60% w każdą stronę: brak przewagi.",
   );
   await expect(page.getByTestId("moneta")).toHaveAttribute("data-stan", "rzut");
   // stożek: wykres i te same liczby słowami (cena = zamknięcie · exp(kwantyl))
