@@ -863,6 +863,9 @@ class AssetSignal(Model):
     reason: str | None = Field(description="dlaczego brak sygnału (null, gdy sygnał jest)")
     last_closed: TradeSignal | None = Field(description="ostatni zamknięty sygnał waluty")
     enabled_types: int = Field(ge=0)
+    min_signals: int = Field(
+        ge=1, description="najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)"
+    )
     next_check: Timestamp
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
 
@@ -879,16 +882,21 @@ class TouchChance(Model):
 
 
 class FutureCheck(Model):
-    """Sprawdzenie symulacji na prawdziwych świecach 20 par (poza próbą): jak często cena
-    po horyzoncie była w pasmach i o ile szanse dotknięcia różniły się od rzeczywistych."""
+    """Sprawdzenie symulacji na prawdziwych świecach (poza próbą): jak często cena po
+    horyzoncie była w pasmach, o ile szanse dotknięcia poziomów do 5% różniły się od
+    rzeczywistych, największe ich zaniżenie w dół i w górę oraz rzadkie ruchy (< 10%)."""
 
     period_from: date
     period_to: date
     cases: int = Field(ge=1)
+    pairs: int = Field(ge=1)
     coverage_90: float = Field(ge=0, le=1, description="cena po H między kwantylami 5 i 95%")
     coverage_50: float = Field(ge=0, le=1, description="cena po H między kwantylami 25 i 75%")
-    touch_mean_abs_error: float = Field(ge=0, le=1)
-    touch_max_abs_error: float = Field(ge=0, le=1)
+    touch_mean_abs_error: float = Field(ge=0, le=1, description="poziomy do 5%")
+    down_underestimate_max: float = Field(ge=0, le=1, description="zrealizowana − przewidziana")
+    up_underestimate_max: float = Field(ge=0, le=1)
+    rare_predicted: float = Field(ge=0, le=1, description="przewidziana szansa < 10%: średnia")
+    rare_realized: float = Field(ge=0, le=1, description="… i odsetek dotknięć w rzeczywistości")
 
 
 class FutureChart(Model):

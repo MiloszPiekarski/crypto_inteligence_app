@@ -29,8 +29,15 @@ def test_signals_now_lists_active_and_types_after_s0() -> None:
     assert body["signals"][0]["confidence"] >= 0.6
     assert body["enabled_types"] == 0  # stan po S0: wszystkie typy wyłączone
     assert body["note"] == no_edge(load_types())
-    assert "od 01.01.2024 do 04.12.2026" in body["note"]  # okres z types.json, nie „od 2023 r.”
-    assert (body["walk_forward_from"], body["walk_forward_to"]) == ("2024-01-01", "2026-12-04")
+    cfg = load_types()
+    assert cfg.period_from is not None
+    assert cfg.period_to is not None
+    # okres z types.json (raport z polityką z produkcji), nie „od 2023 r.” wpisane na sztywno
+    assert f"od 01.01.2024 do {cfg.period_to:%d.%m.%Y}" in body["note"]
+    assert (body["walk_forward_from"], body["walk_forward_to"]) == (
+        cfg.period_from.isoformat(),
+        cfg.period_to.isoformat(),
+    )
     assert body["min_signals"] == 30
     assert {t["status"] for t in body["types"]} == {"wyłączony"}
     # każdy typ wyłączony ma co najmniej jeden powód ze strażnika i średnią pewność

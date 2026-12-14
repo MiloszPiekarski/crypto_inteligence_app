@@ -3,7 +3,12 @@ import { useId, useMemo, useState } from "react";
 import { useStrefa } from "@/components/Strefa";
 import { useWykres } from "@/components/useWykres";
 import { cenaZLiczby, czas, liczba, procent } from "@/lib/format";
-import { sprawdzenieSlowami, szansaDotkniecia, szansaSlowami } from "@/lib/sygnaly";
+import {
+  sprawdzenieSlowami,
+  szansaDotkniecia,
+  szansaSlowami,
+  zastrzezenieStopu,
+} from "@/lib/sygnaly";
 import { kolor, RODZINA } from "@/lib/tokeny";
 import type { FutureChart, TradeSignal } from "@/lib/typy";
 
@@ -155,7 +160,7 @@ function Kalkulator({ f }: { f: FutureChart }) {
             Przez {f.horizon_hours} h sam zwykły ruch ceny dotknie stopu {procent(ruch)} poniżej
             ceny z szansą <strong>{szansaSlowami(dol)}</strong>, a stopu {procent(ruch)} powyżej
             (pozycja krótka) z szansą <strong>{szansaSlowami(gora)}</strong>. Stop bliżej niż ten
-            szum wybije pozycję przypadkiem.
+            szum wybije pozycję przypadkiem. {zastrzezenieStopu(f.checked)}
           </>
         ) : (
           "Wpisz liczbę większą od 0 i mniejszą od 100."

@@ -55,22 +55,26 @@ carry 30 dni), `optuna.json` (Optuna + Chronos, 5 najlepszych wariantów). W tab
 próbą i najlepszy próg (największy średni wynik netto przy n ≥ 30) w przebiegu z Chronos;
 „trafność / pewność” to odsetek sukcesów i średnia skalibrowana pewność wybranych sygnałów.
 
-| Rodzina i wariant                                | AUC           | Sygnały   | Trafność / pewność   | Wynik netto na transakcję    | Miesiące > 0 | Strażnik |
-| ------------------------------------------------ | ------------- | --------- | -------------------- | ---------------------------- | ------------ | -------- |
-| Trzy bariery 24 h, k = 1, long                   | 0,561         | 34        | 47% / 99%            | +0,41%                       | 5/6          | ❌       |
-| Trzy bariery 24 h, k = 1, short                  | 0,541         | < 30      | —                    | —                            | —            | ❌       |
-| Trzy bariery 48 h, long / short                  | 0,540 / 0,521 | 34 / 176  | 29% / 74%, 35% / 76% | −0,69%, −0,31%               | 3/7, 8/17    | ❌       |
-| Trzy bariery 7 dni, long / short                 | 0,499 / 0,531 | 108 / 34  | 34% / 77%, 41% / 74% | −0,45%, +0,20%               | 9/18, 5/7    | ❌       |
-| Trzy bariery 24 h, k = 0,5, long / short         | 0,504 / 0,502 | 291 / 368 | 49% / 72%, 53% / 76% | −0,28%, −0,09%               | 8/19, 7/13   | ❌       |
-| Kaskada likwidacji → odbicie long (24 h – 7 dni) | 0,49–0,54     | 36–426    | 37–48% / 65–87%      | −2,0% … −0,3%                | ≤ 9/23       | ❌       |
-| Kaskada shortów → cofnięcie short                | 0,48–0,51     | ≤ 30      | —                    | ujemny                       | —            | ❌       |
-| Przegrzanie kontraktów → short 24 h              | 0,566         | 296       | 44% / 70%            | +0,34%                       | 9/15         | ❌       |
-| Przegrzanie kontraktów → short 48 h              | 0,570         | 70        | 49% / 76%            | +0,64%                       | 7/9          | ❌       |
-| Wyprzedanie → long 7 dni                         | 0,563         | 41        | 41% / 78%            | +0,31%                       | 11/19        | ❌       |
-| Carry 7 dni (kup spot, sprzedaj kontrakt)        | 0,811         | < 30      | —                    | koszty > funding w 97% okien | —            | ❌       |
-| **Carry 30 dni**                                 | **0,754**     | 67        | 57% / 86%            | +0,27%                       | 12/23        | ❌       |
-| Ranking 7 dni, „lepsza od rynku”                 | 0,526         | 32        | 50% / 82%            | +1,60%                       | 7/12         | ❌       |
-| Ranking 7 dni, „gorsza od rynku”                 | 0,539         | 176       | **61%** / 66%        | −0,28%                       | 17/36        | ❌       |
+| Rodzina i wariant                                | AUC           | Sygnały   | Trafność / pewność   | Wynik netto na transakcję                                     | Miesiące > 0 | Strażnik |
+| ------------------------------------------------ | ------------- | --------- | -------------------- | ------------------------------------------------------------- | ------------ | -------- |
+| Trzy bariery 24 h, k = 1, long                   | 0,561         | 34        | 47% / 99%            | +0,42%                                                        | 4/5          | ❌       |
+| Trzy bariery 24 h, k = 1, short                  | 0,541         | < 30      | —                    | —                                                             | —            | ❌       |
+| Trzy bariery 48 h, long / short                  | 0,540 / 0,521 | 142 / 175 | 25% / 64%, 35% / 77% | −0,85%, −0,30%                                                | 1/9, 7/19    | ❌       |
+| Trzy bariery 7 dni, long / short                 | 0,499 / 0,531 | 108 / 34  | 32% / 83%, 41% / 75% | −0,48%, +0,02%                                                | 10/17, 4/7   | ❌       |
+| Trzy bariery 24 h, k = 0,5, long / short         | 0,504 / 0,502 | 293 / 369 | 49% / 74%, 53% / 80% | −0,28%, −0,06%                                                | 7/16, 6/12   | ❌       |
+| Kaskada likwidacji → odbicie long (24 h – 7 dni) | 0,49–0,54     | 37–422    | 37–50% / 67–90%      | −1,3% … −0,3%                                                 | ≤ 10/22      | ❌       |
+| Kaskada shortów → cofnięcie short                | 0,48–0,51     | ≤ 30      | —                    | ujemny                                                        | —            | ❌       |
+| Przegrzanie kontraktów → short 24 h              | 0,566         | 293       | 44% / 71%            | +0,36%                                                        | 11/14        | ❌       |
+| Przegrzanie kontraktów → short 48 h              | 0,570         | 70        | 49% / 77%            | +0,65%                                                        | 8/11         | ❌       |
+| Wyprzedanie → long 7 dni                         | 0,563         | 41        | 41% / 78%            | +0,31%                                                        | 10/18        | ❌       |
+| Carry 7 dni (kup spot, sprzedaj kontrakt)        | 0,811         | < 30      | —                    | koszty > funding w 97% okien                                  | —            | ❌       |
+| **Carry 30 dni**                                 | **0,754**     | 67        | 58% / 89%            | +0,27% na nominał jednej nogi (ok. +0,14% na kapitał obu nóg) | 13/23        | ❌       |
+| Ranking 7 dni, „lepsza od rynku”                 | 0,526         | 32        | 50% / 82%            | +1,60%                                                        | 7/11         | ❌       |
+| Ranking 7 dni, „gorsza od rynku”                 | 0,539         | 173       | **63%** / 67%        | −0,17%                                                        | 16/32        | ❌       |
+
+Liczby z przebiegu po poprawkach z audytu 14.12.2026 (decyzja S24): wybór sygnałów jak
+w produkcji także przy kilku kandydatach w tej samej godzinie (pierwszeństwo wyższej pewności),
+miesiące kalendarzowe UTC, luka przez stop = wyjście po otwarciu. Wniosek się nie zmienił.
 
 **Optuna + Chronos** (`optuna.json`, próg 0,60 z dolną granicą Wilsona) nie zmienia obrazu: trzy bariery 24 h long AUC 0,568
 (51 sygnałów, 45% / 68%, +0,27%, 3 z 5 miesięcy), short 0,559 (176 sygnałów, 23% / 72%,
@@ -78,8 +82,8 @@ próbą i najlepszy próg (największy średni wynik netto przy n ≥ 30) w prze
 (74 sygnały, 58% / 69%, −1,41%).
 
 **Reguły bez modelu** (każde zdarzenie, polityka z produkcji) mają ujemny średni wynik we
-wszystkich rodzinach poza „wyprzedanie → long 7 dni” (+0,21%, 21 z 40 miesięcy, trafność 36%)
-i trzema barierami short 7 dni (+0,13%, 27 z 48 miesięcy, trafność 34%); oba daleko od 60%.
+wszystkich rodzinach poza „wyprzedanie → long 7 dni” (+0,21%, 23 z 41 miesięcy, trafność 36%)
+i trzema barierami short 7 dni (+0,13%, 26 z 47 miesięcy, trafność 34%); oba daleko od 60%.
 
 ## 4. Wnioski
 
@@ -92,14 +96,17 @@ i trzema barierami short 7 dni (+0,13%, 27 z 48 miesięcy, trafność 34%); oba 
    reżimu rynku. Strażnik (trafność ≥ pewność − 5 pp) słusznie wyłącza takie typy.
 3. **Jedyny trwały sygnał to przewidywalność fundingu** (AUC carry 0,75–0,81): model dobrze
    wie, kiedy funding będzie wysoki. Przy kosztach z S6 (0,15% na stronę, cztery strony)
-   zysk z carry jest jednak mały: 30 dni → +0,27% średnio, 57% trafności, 12 z 23 miesięcy.
+   zysk z carry jest jednak mały: 30 dni → +0,27% średnio na nominał jednej nogi (kapitał to
+   spot i depozyt kontraktu, czyli ok. +0,14% na zaangażowany kapitał), 58% trafności przy
+   pewności 89%, 13 z 23 miesięcy.
    Carry z kosztami zleceń z limitem (maker) mógłby przejść, ale to zmiana założenia S6
    i nowy typ zlecenia (dwie nogi: spot i kontrakt), więc wymaga decyzji właściciela i
    osobnego eksperymentu z modelem wykonania zleceń z limitem; nie liczono go tutaj, żeby nie
    dopasowywać kosztów do wyniku.
-4. **Ranking „gorsza od rynku” 7 dni ma 61% trafności przy pewności 66%** (176 sygnałów),
-   ale po kosztach czterech stron wynik jest ujemny (−0,28%): przewaga względna jest mniejsza
-   niż koszt zabezpieczenia koszykiem.
+4. **Ranking „gorsza od rynku” 7 dni ma 63% trafności przy pewności 67%** (173 sygnały, jedyny
+   wariant z kalibracją w granicy 5 pkt proc.), ale po kosztach czterech stron wynik jest
+   ujemny (−0,17%) i dodatni tylko w 16 z 32 miesięcy: przewaga względna jest mniejsza niż
+   koszt zabezpieczenia koszykiem.
 
 ## 5. Decyzja (decyzja asystenta, zgoda ogólna właściciela 13.12.2026; decyzja S23)
 

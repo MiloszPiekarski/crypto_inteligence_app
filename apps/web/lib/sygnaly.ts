@@ -189,7 +189,12 @@ export const POWODY: Record<SignalTypeInfo["disabled_reasons"][number], string> 
   wynik_niedodatni: "brak zysku po kosztach",
 };
 
-export function powodyTypu(t: SignalTypeInfo): string {
+/** Powody statusu słowami; przy mniej niż `minimum` sygnałach tylko „za mało sygnałów”, bo
+ * pozostałe warunki liczone na kilku sygnałach nic nie mówią (recenzja S24, D1). */
+export function powodyTypu(t: SignalTypeInfo, minimum: number): string {
+  if (t.walk_forward_n < minimum) {
+    return `${POWODY.za_malo_sygnalow} (${t.walk_forward_n} z ${minimum})`;
+  }
   return t.disabled_reasons.length === 0
     ? "spełnia warunki testu"
     : t.disabled_reasons.map((r) => POWODY[r]).join("; ");
@@ -215,7 +220,7 @@ export function trafnoscTypu(t: SignalTypeInfo, minimum: number): string {
 export function naZywoTypu(t: SignalTypeInfo, minimum: number): string {
   if (t.live_settled === 0) return "brak";
   if (!ocenialny(t.live_settled, minimum)) {
-    return `${t.live_settled} rozliczonych (za mało do oceny, potrzeba ${minimum})`;
+    return `rozliczone: ${t.live_settled} (za mało do oceny, potrzeba ${minimum})`;
   }
   return `${t.live_settled}, trafność ${procent(t.live_hit_rate ?? 0, 0)}`;
 }
@@ -234,11 +239,24 @@ export function dataDnia(iso: string): string {
 export function sprawdzenieSlowami(c: FutureChart["checked"], godziny: number): string {
   const okres = `${dataDnia(c.period_from)}–${dataDnia(c.period_to)}`;
   const h = godziny === 24 ? "24 godzinach" : "7 dniach";
+  const pkt = (x: number) => `${liczba(100 * x, 1)} pkt proc.`;
   return (
-    `Sprawdzone na prawdziwych cenach 20 par (${okres}, ${liczba(c.cases, 0, true)} przypadków): ` +
-    `cena po ${h} była w szerokim paśmie w ${procent(c.coverage_90, 0)} przypadków (cel 90%), ` +
-    `a w wąskim w ${procent(c.coverage_50, 0)} (cel 50%). Szanse dotknięcia poziomów różniły się ` +
-    `od rzeczywistych średnio o ${liczba(100 * c.touch_mean_abs_error, 1)} pkt proc., najwyżej o ` +
-    `${liczba(100 * c.touch_max_abs_error, 1)} pkt proc.`
+    `Sprawdzone na prawdziwych cenach ${c.pairs} par (${okres}, ` +
+    `${liczba(c.cases, 0, true)} przypadków): cena po ${h} była w szerokim paśmie ` +
+    `w ${procent(c.coverage_90, 0)} przypadków (cel 90%), a w wąskim w ` +
+    `${procent(c.coverage_50, 0)} (cel 50%). Szanse dotknięcia poziomów do 5% różniły się od ` +
+    `rzeczywistych średnio o ${pkt(c.touch_mean_abs_error)}; ruch w dół bywał niedoszacowany ` +
+    `nawet o ${pkt(c.down_underestimate_max)}, w górę o ${pkt(c.up_underestimate_max)}. ` +
+    `Rzadkie ruchy (szansa poniżej 10%) zdarzały się w ${procent(c.rare_realized, 1)} ` +
+    `przypadków, a symulacja podawała średnio ${procent(c.rare_predicted, 1)}.`
+  );
+}
+
+/** Zastrzeżenie przy kalkulatorze stopu: szansa wybicia stopu pod ceną bywała w teście
+ * zaniżona (recenzja S24, W2), więc to dolna granica. */
+export function zastrzezenieStopu(c: FutureChart["checked"]): string {
+  return (
+    `W teście na prawdziwych cenach szansa dotknięcia poziomu pod ceną była zaniżona nawet o ` +
+    `${liczba(100 * c.down_underestimate_max, 1)} pkt proc., więc traktuj ją jako dolną granicę.`
   );
 }

@@ -280,6 +280,7 @@ def asset_signal(asset_id: AssetId, store: Reader, data: Signals, request: Reque
         reason=reason,
         last_closed=None if closed is None else trade_signal(closed),
         enabled_types=enabled,
+        min_signals=WINDOW,
         next_check=next_check(now),
         disclaimer=DISCLAIMER,
     )

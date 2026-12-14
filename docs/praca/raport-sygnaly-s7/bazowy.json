@@ -146,8 +146,8 @@
       "mean_p": 0.251,
       "mean_net": -0.00421,
       "t": -54.15,
-      "months": 48,
-      "months_pos": 5,
+      "months": 47,
+      "months_pos": 4,
       "pass": false
     },
     "rule_policy": {
@@ -156,49 +156,49 @@
       "mean_p": 0.0,
       "mean_net": -0.00422,
       "t": -8.67,
-      "months": 48,
-      "months_pos": 9,
+      "months": 47,
+      "months_pos": 6,
       "pass": false
     },
     "iso": {
       "0.6": {
         "n": 113,
-        "hit": 0.3274,
-        "mean_p": 0.7127,
-        "mean_net": -0.00539,
-        "t": -1.98,
-        "months": 14,
-        "months_pos": 5,
+        "hit": 0.3451,
+        "mean_p": 0.7178,
+        "mean_net": -0.00481,
+        "t": -1.72,
+        "months": 13,
+        "months_pos": 4,
         "pass": false
       },
       "0.65": {
         "n": 48,
-        "hit": 0.3125,
-        "mean_p": 0.833,
-        "mean_net": -0.00474,
-        "t": -0.98,
-        "months": 7,
-        "months_pos": 4,
+        "hit": 0.3333,
+        "mean_p": 0.8351,
+        "mean_net": -0.00471,
+        "t": -0.97,
+        "months": 6,
+        "months_pos": 2,
         "pass": false
       },
       "0.7": {
         "n": 46,
-        "hit": 0.2826,
-        "mean_p": 0.8402,
-        "mean_net": -0.00584,
-        "t": -1.18,
-        "months": 7,
-        "months_pos": 4,
+        "hit": 0.3043,
+        "mean_p": 0.8424,
+        "mean_net": -0.0058,
+        "t": -1.16,
+        "months": 6,
+        "months_pos": 2,
         "pass": false
       },
       "0.75": {
         "n": 46,
-        "hit": 0.2826,
-        "mean_p": 0.8402,
-        "mean_net": -0.00584,
-        "t": -1.18,
-        "months": 7,
-        "months_pos": 4,
+        "hit": 0.3043,
+        "mean_p": 0.8424,
+        "mean_net": -0.0058,
+        "t": -1.16,
+        "months": 6,
+        "months_pos": 2,
         "pass": false
       }
     },
@@ -209,8 +209,8 @@
         "mean_p": 0.81,
         "mean_net": -0.0166,
         "t": -1.25,
-        "months": 4,
-        "months_pos": 2,
+        "months": 3,
+        "months_pos": 1,
         "pass": false
       },
       "0.65": {
@@ -219,8 +219,8 @@
         "mean_p": 0.8236,
         "mean_net": -0.01885,
         "t": -1.32,
-        "months": 3,
-        "months_pos": 1,
+        "months": 2,
+        "months_pos": 0,
         "pass": false
       },
       "0.7": {
@@ -229,8 +229,8 @@
         "mean_p": 0.8236,
         "mean_net": -0.01885,
         "t": -1.32,
-        "months": 3,
-        "months_pos": 1,
+        "months": 2,
+        "months_pos": 0,
         "pass": false
       },
       "0.75": {
@@ -239,8 +239,8 @@
         "mean_p": 0.8589,
         "mean_net": -0.01914,
         "t": -1.01,
-        "months": 2,
-        "months_pos": 1,
+        "months": 1,
+        "months_pos": 0,
         "pass": false
       }
     }
@@ -258,8 +258,8 @@
       "mean_p": 0.3122,
       "mean_net": -0.00316,
       "t": -10.59,
-      "months": 48,
-      "months_pos": 19,
+      "months": 47,
+      "months_pos": 18,
       "pass": false
     },
     "rule_policy": {
@@ -268,29 +268,29 @@
       "mean_p": 0.0,
       "mean_net": -0.00413,
       "t": -5.79,
-      "months": 48,
-      "months_pos": 16,
+      "months": 47,
+      "months_pos": 13,
       "pass": false
     },
     "iso": {
       "0.6": {
-        "n": 61,
-        "hit": 0.4098,
-        "mean_p": 0.6692,
-        "mean_net": -0.00698,
-        "t": -1.18,
-        "months": 12,
-        "months_pos": 5,
+        "n": 62,
+        "hit": 0.4355,
+        "mean_p": 0.6762,
+        "mean_net": -0.00378,
+        "t": -0.6,
+        "months": 8,
+        "months_pos": 4,
         "pass": false
       },
       "0.65": {
         "n": 38,
         "hit": 0.5263,
-        "mean_p": 0.7105,
-        "mean_net": 0.00243,
-        "t": 0.27,
-        "months": 8,
-        "months_pos": 5,
+        "mean_p": 0.7116,
+        "mean_net": 0.00184,
+        "t": 0.2,
+        "months": 7,
+        "months_pos": 4,
         "pass": false
       },
       "0.7": {
@@ -299,8 +299,8 @@
         "mean_p": 0.7933,
         "mean_net": -0.02365,
         "t": -1.89,
-        "months": 3,
-        "months_pos": 1,
+        "months": 2,
+        "months_pos": 0,
         "pass": false
       },
       "0.75": {
@@ -309,8 +309,8 @@
         "mean_p": 0.8,
         "mean_net": -0.02401,
         "t": -1.77,
-        "months": 2,
-        "months_pos": 1,
+        "months": 1,
+        "months_pos": 0,
         "pass": false
       }
     },
@@ -321,8 +321,8 @@
         "mean_p": 0.6055,
         "mean_net": -0.01262,
         "t": -0.89,
-        "months": 4,
-        "months_pos": 2,
+        "months": 3,
+        "months_pos": 1,
         "pass": false
       },
       "0.65": {
@@ -352,8 +352,8 @@
       "mean_p": 0.3093,
       "mean_net": -0.00196,
       "t": -4.7,
-      "months": 40,
-      "months_pos": 20,
+      "months": 41,
+      "months_pos": 19,
       "pass": false
     },
     "rule_policy": {
@@ -362,8 +362,8 @@
       "mean_p": 0.0,
       "mean_net": -0.00177,
       "t": -1.31,
-      "months": 40,
-      "months_pos": 19,
+      "months": 41,
+      "months_pos": 17,
       "pass": false
     },
     "iso": {
@@ -464,8 +464,8 @@
       "mean_p": 0.2949,
       "mean_net": -0.0018,
       "t": -23.15,
-      "months": 48,
-      "months_pos": 15,
+      "months": 47,
+      "months_pos": 14,
       "pass": false
     },
     "rule_policy": {
@@ -474,8 +474,8 @@
       "mean_p": 0.0,
       "mean_net": -0.00181,
       "t": -3.71,
-      "months": 48,
-      "months_pos": 14,
+      "months": 47,
+      "months_pos": 16,
       "pass": false
     },
     "iso": {
@@ -558,8 +558,8 @@
       "mean_p": 0.4011,
       "mean_net": -0.01094,
       "t": -3.94,
-      "months": 36,
-      "months_pos": 14,
+      "months": 34,
+      "months_pos": 13,
       "pass": false
     },
     "rule_policy": {
@@ -568,8 +568,8 @@
       "mean_p": 0.0,
       "mean_net": -0.01109,
       "t": -3.47,
-      "months": 36,
-      "months_pos": 12,
+      "months": 34,
+      "months_pos": 11,
       "pass": false
     },
     "iso": {
@@ -681,60 +681,60 @@
       "mean_net": -0.00315,
       "t": -2.69,
       "months": 44,
-      "months_pos": 18,
+      "months_pos": 19,
       "pass": false
     },
     "iso": {
       "0.6": {
-        "n": 255,
-        "hit": 0.4,
-        "mean_p": 0.7311,
-        "mean_net": 0.00087,
-        "t": 0.3,
-        "months": 14,
-        "months_pos": 8,
+        "n": 254,
+        "hit": 0.4094,
+        "mean_p": 0.7365,
+        "mean_net": 0.0013,
+        "t": 0.43,
+        "months": 13,
+        "months_pos": 7,
         "pass": false
       },
       "0.65": {
-        "n": 98,
-        "hit": 0.3469,
-        "mean_p": 0.9187,
-        "mean_net": -0.00284,
-        "t": -0.61,
-        "months": 11,
-        "months_pos": 6,
+        "n": 99,
+        "hit": 0.3636,
+        "mean_p": 0.9223,
+        "mean_net": -0.0016,
+        "t": -0.34,
+        "months": 10,
+        "months_pos": 5,
         "pass": false
       },
       "0.7": {
-        "n": 92,
-        "hit": 0.337,
-        "mean_p": 0.9465,
-        "mean_net": -0.00262,
-        "t": -0.56,
-        "months": 11,
-        "months_pos": 6,
+        "n": 93,
+        "hit": 0.3548,
+        "mean_p": 0.95,
+        "mean_net": -0.0013,
+        "t": -0.27,
+        "months": 10,
+        "months_pos": 5,
         "pass": false
       },
       "0.75": {
-        "n": 91,
-        "hit": 0.3297,
-        "mean_p": 0.9489,
-        "mean_net": -0.0024,
-        "t": -0.51,
-        "months": 11,
-        "months_pos": 6,
+        "n": 92,
+        "hit": 0.3478,
+        "mean_p": 0.9525,
+        "mean_net": -0.00107,
+        "t": -0.22,
+        "months": 10,
+        "months_pos": 5,
         "pass": false
       }
     },
     "wilson": {
       "0.6": {
-        "n": 213,
-        "hit": 0.3756,
-        "mean_p": 0.6587,
-        "mean_net": -0.00034,
-        "t": -0.1,
+        "n": 212,
+        "hit": 0.3774,
+        "mean_p": 0.6589,
+        "mean_net": 0.00017,
+        "t": 0.05,
         "months": 12,
-        "months_pos": 7,
+        "months_pos": 6,
         "pass": false
       },
       "0.65": {
@@ -744,7 +744,7 @@
         "mean_net": -0.00591,
         "t": -0.99,
         "months": 5,
-        "months_pos": 2,
+        "months_pos": 1,
         "pass": false
       },
       "0.7": {
@@ -754,7 +754,7 @@
         "mean_net": -0.00615,
         "t": -0.99,
         "months": 4,
-        "months_pos": 2,
+        "months_pos": 1,
         "pass": false
       },
       "0.75": {
@@ -764,7 +764,7 @@
         "mean_net": -0.00615,
         "t": -0.99,
         "months": 4,
-        "months_pos": 2,
+        "months_pos": 1,
         "pass": false
       }
     }
@@ -782,7 +782,7 @@
       "mean_p": 0.2586,
       "mean_net": -0.00472,
       "t": -43.0,
-      "months": 48,
+      "months": 47,
       "months_pos": 10,
       "pass": false
     },
@@ -792,49 +792,49 @@
       "mean_p": 0.0,
       "mean_net": -0.00461,
       "t": -4.88,
-      "months": 48,
-      "months_pos": 14,
+      "months": 47,
+      "months_pos": 10,
       "pass": false
     },
     "iso": {
       "0.6": {
-        "n": 183,
-        "hit": 0.2623,
-        "mean_p": 0.629,
-        "mean_net": -0.01117,
-        "t": -4.1,
-        "months": 11,
-        "months_pos": 3,
+        "n": 178,
+        "hit": 0.2472,
+        "mean_p": 0.6528,
+        "mean_net": -0.01194,
+        "t": -4.44,
+        "months": 9,
+        "months_pos": 1,
         "pass": false
       },
       "0.65": {
         "n": 30,
         "hit": 0.2333,
-        "mean_p": 0.8433,
-        "mean_net": -0.01793,
-        "t": -2.56,
-        "months": 6,
-        "months_pos": 2,
+        "mean_p": 0.8684,
+        "mean_net": -0.01598,
+        "t": -2.24,
+        "months": 5,
+        "months_pos": 1,
         "pass": false
       },
       "0.7": {
         "n": 27,
         "hit": 0.2222,
-        "mean_p": 0.8635,
-        "mean_net": -0.01892,
-        "t": -2.63,
-        "months": 4,
-        "months_pos": 1,
+        "mean_p": 0.8914,
+        "mean_net": -0.01675,
+        "t": -2.27,
+        "months": 3,
+        "months_pos": 0,
         "pass": false
       },
       "0.75": {
         "n": 27,
         "hit": 0.2222,
-        "mean_p": 0.8635,
-        "mean_net": -0.01892,
-        "t": -2.63,
-        "months": 4,
-        "months_pos": 1,
+        "mean_p": 0.8914,
+        "mean_net": -0.01675,
+        "t": -2.27,
+        "months": 3,
+        "months_pos": 0,
         "pass": false
       }
     },
@@ -842,21 +842,21 @@
       "0.6": {
         "n": 128,
         "hit": 0.2656,
-        "mean_p": 0.6382,
-        "mean_net": -0.00899,
-        "t": -2.9,
-        "months": 8,
-        "months_pos": 3,
+        "mean_p": 0.6452,
+        "mean_net": -0.00854,
+        "t": -2.74,
+        "months": 6,
+        "months_pos": 0,
         "pass": false
       },
       "0.65": {
         "n": 27,
         "hit": 0.2222,
-        "mean_p": 0.7579,
-        "mean_net": -0.01892,
-        "t": -2.63,
-        "months": 4,
-        "months_pos": 1,
+        "mean_p": 0.791,
+        "mean_net": -0.01675,
+        "t": -2.27,
+        "months": 3,
+        "months_pos": 0,
         "pass": false
       },
       "0.7": {
@@ -865,7 +865,7 @@
         "mean_p": 0.8705,
         "mean_net": -0.00739,
         "t": -0.88,
-        "months": 4,
+        "months": 3,
         "months_pos": 1,
         "pass": false
       },
@@ -875,7 +875,7 @@
         "mean_p": 0.8705,
         "mean_net": -0.00739,
         "t": -0.88,
-        "months": 4,
+        "months": 3,
         "months_pos": 1,
         "pass": false
       }
@@ -894,8 +894,8 @@
       "mean_p": 0.3051,
       "mean_net": -0.00258,
       "t": -6.32,
-      "months": 48,
-      "months_pos": 24,
+      "months": 47,
+      "months_pos": 23,
       "pass": false
     },
     "rule_policy": {
@@ -904,91 +904,91 @@
       "mean_p": 0.0,
       "mean_net": -0.00445,
       "t": -3.8,
-      "months": 48,
-      "months_pos": 16,
+      "months": 47,
+      "months_pos": 17,
       "pass": false
     },
     "iso": {
       "0.6": {
-        "n": 66,
-        "hit": 0.3788,
-        "mean_p": 0.7633,
-        "mean_net": 0.00056,
-        "t": 0.08,
-        "months": 16,
-        "months_pos": 10,
+        "n": 65,
+        "hit": 0.3846,
+        "mean_p": 0.8119,
+        "mean_net": 0.00015,
+        "t": 0.02,
+        "months": 13,
+        "months_pos": 8,
         "pass": false
       },
       "0.65": {
         "n": 52,
-        "hit": 0.3269,
-        "mean_p": 0.8459,
-        "mean_net": -0.00612,
-        "t": -0.91,
-        "months": 16,
-        "months_pos": 10,
+        "hit": 0.3846,
+        "mean_p": 0.8808,
+        "mean_net": -0.00162,
+        "t": -0.22,
+        "months": 13,
+        "months_pos": 7,
         "pass": false
       },
       "0.7": {
         "n": 48,
-        "hit": 0.3333,
-        "mean_p": 0.8643,
-        "mean_net": -0.00491,
-        "t": -0.65,
-        "months": 15,
-        "months_pos": 9,
+        "hit": 0.375,
+        "mean_p": 0.8981,
+        "mean_net": -0.00171,
+        "t": -0.21,
+        "months": 13,
+        "months_pos": 8,
         "pass": false
       },
       "0.75": {
         "n": 38,
         "hit": 0.4211,
-        "mean_p": 0.9343,
-        "mean_net": -0.00292,
-        "t": -0.31,
-        "months": 14,
-        "months_pos": 9,
+        "mean_p": 0.947,
+        "mean_net": -0.00203,
+        "t": -0.21,
+        "months": 12,
+        "months_pos": 7,
         "pass": false
       }
     },
     "wilson": {
       "0.6": {
         "n": 33,
-        "hit": 0.3939,
-        "mean_p": 0.7462,
-        "mean_net": -0.00411,
-        "t": -0.4,
-        "months": 11,
-        "months_pos": 6,
+        "hit": 0.4242,
+        "mean_p": 0.7564,
+        "mean_net": -0.0021,
+        "t": -0.19,
+        "months": 9,
+        "months_pos": 5,
         "pass": false
       },
       "0.65": {
         "n": 23,
-        "hit": 0.2609,
-        "mean_p": 0.8004,
-        "mean_net": -0.01131,
-        "t": -0.9,
-        "months": 8,
-        "months_pos": 4,
-        "pass": false
-      },
-      "0.7": {
-        "n": 20,
-        "hit": 0.2,
-        "mean_p": 0.8162,
-        "mean_net": -0.02167,
-        "t": -1.84,
+        "hit": 0.3043,
+        "mean_p": 0.8121,
+        "mean_net": -0.01068,
+        "t": -0.84,
         "months": 7,
         "months_pos": 3,
         "pass": false
       },
+      "0.7": {
+        "n": 20,
+        "hit": 0.25,
+        "mean_p": 0.8296,
+        "mean_net": -0.02095,
+        "t": -1.74,
+        "months": 5,
+        "months_pos": 1,
+        "pass": false
+      },
       "0.75": {
         "n": 13,
-        "hit": 0.2308,
-        "mean_p": 0.8693,
-        "mean_net": -0.0219,
-        "t": -1.24,
-        "months": 4,
-        "months_pos": 2,
+        "hit": 0.3077,
+        "mean_p": 0.8899,
+        "mean_net": -0.02079,
+        "t": -1.14,
+        "months": 3,
+        "months_pos": 1,
         "pass": false
       }
     }
@@ -1006,7 +1006,7 @@
       "mean_p": 0.3328,
       "mean_net": -0.00211,
       "t": -3.77,
-      "months": 40,
+      "months": 41,
       "months_pos": 17,
       "pass": false
     },
@@ -1016,7 +1016,7 @@
       "mean_p": 0.0,
       "mean_net": -0.00378,
       "t": -1.68,
-      "months": 40,
+      "months": 41,
       "months_pos": 17,
       "pass": false
     },
@@ -1118,8 +1118,8 @@
       "mean_p": 0.3065,
       "mean_net": -0.0013,
       "t": -11.84,
-      "months": 48,
-      "months_pos": 18,
+      "months": 47,
+      "months_pos": 20,
       "pass": false
     },
     "rule_policy": {
@@ -1128,29 +1128,29 @@
       "mean_p": 0.0,
       "mean_net": -0.00139,
       "t": -1.47,
-      "months": 48,
-      "months_pos": 25,
+      "months": 47,
+      "months_pos": 20,
       "pass": false
     },
     "iso": {
       "0.6": {
-        "n": 196,
-        "hit": 0.3163,
-        "mean_p": 0.6567,
-        "mean_net": -0.00274,
-        "t": -0.8,
-        "months": 12,
-        "months_pos": 6,
+        "n": 197,
+        "hit": 0.3147,
+        "mean_p": 0.6605,
+        "mean_net": -0.00309,
+        "t": -0.91,
+        "months": 16,
+        "months_pos": 8,
         "pass": false
       },
       "0.65": {
         "n": 136,
         "hit": 0.3088,
-        "mean_p": 0.6829,
-        "mean_net": -0.0008,
-        "t": -0.2,
-        "months": 8,
-        "months_pos": 4,
+        "mean_p": 0.6879,
+        "mean_net": -0.00091,
+        "t": -0.23,
+        "months": 10,
+        "months_pos": 6,
         "pass": false
       },
       "0.7": {
@@ -1159,8 +1159,8 @@
         "mean_p": 0.9881,
         "mean_net": -0.00715,
         "t": -0.4,
-        "months": 3,
-        "months_pos": 1,
+        "months": 4,
+        "months_pos": 2,
         "pass": false
       },
       "0.75": {
@@ -1169,8 +1169,8 @@
         "mean_p": 0.9881,
         "mean_net": -0.00715,
         "t": -0.4,
-        "months": 3,
-        "months_pos": 1,
+        "months": 4,
+        "months_pos": 2,
         "pass": false
       }
     },
@@ -1181,8 +1181,8 @@
         "mean_p": 0.6858,
         "mean_net": -0.00715,
         "t": -0.4,
-        "months": 3,
-        "months_pos": 1,
+        "months": 4,
+        "months_pos": 2,
         "pass": false
       },
       "0.65": {
@@ -1230,8 +1230,8 @@
       "mean_p": 0.385,
       "mean_net": -0.01798,
       "t": -4.91,
-      "months": 36,
-      "months_pos": 15,
+      "months": 34,
+      "months_pos": 12,
       "pass": false
     },
     "rule_policy": {
@@ -1240,8 +1240,8 @@
       "mean_p": 0.0,
       "mean_net": -0.01364,
       "t": -2.96,
-      "months": 36,
-      "months_pos": 17,
+      "months": 34,
+      "months_pos": 11,
       "pass": false
     },
     "iso": {
@@ -1251,8 +1251,8 @@
         "mean_p": 0.8181,
         "mean_net": -0.02975,
         "t": -1.25,
-        "months": 7,
-        "months_pos": 3,
+        "months": 6,
+        "months_pos": 2,
         "pass": false
       },
       "0.65": {
@@ -1319,7 +1319,7 @@
       "mean_net": -0.0014,
       "t": -3.08,
       "months": 44,
-      "months_pos": 25,
+      "months_pos": 26,
       "pass": false
     },
     "rule_policy": {
@@ -1329,38 +1329,38 @@
       "mean_net": -0.00555,
       "t": -2.73,
       "months": 44,
-      "months_pos": 20,
+      "months_pos": 21,
       "pass": false
     },
     "iso": {
       "0.6": {
-        "n": 190,
-        "hit": 0.4211,
-        "mean_p": 0.7256,
-        "mean_net": 0.00158,
-        "t": 0.34,
-        "months": 14,
+        "n": 192,
+        "hit": 0.4167,
+        "mean_p": 0.7328,
+        "mean_net": 0.00066,
+        "t": 0.14,
+        "months": 15,
         "months_pos": 10,
         "pass": false
       },
       "0.65": {
-        "n": 157,
-        "hit": 0.4013,
-        "mean_p": 0.7584,
-        "mean_net": -0.00108,
-        "t": -0.22,
-        "months": 13,
-        "months_pos": 7,
+        "n": 160,
+        "hit": 0.3937,
+        "mean_p": 0.7673,
+        "mean_net": -0.00192,
+        "t": -0.39,
+        "months": 14,
+        "months_pos": 9,
         "pass": false
       },
       "0.7": {
-        "n": 115,
-        "hit": 0.4174,
-        "mean_p": 0.7957,
-        "mean_net": 0.00167,
-        "t": 0.32,
-        "months": 10,
-        "months_pos": 5,
+        "n": 118,
+        "hit": 0.4068,
+        "mean_p": 0.8068,
+        "mean_net": 0.00047,
+        "t": 0.09,
+        "months": 11,
+        "months_pos": 7,
         "pass": false
       },
       "0.75": {
@@ -1369,20 +1369,20 @@
         "mean_p": 0.88,
         "mean_net": 0.00341,
         "t": 0.53,
-        "months": 6,
-        "months_pos": 4,
+        "months": 7,
+        "months_pos": 5,
         "pass": false
       }
     },
     "wilson": {
       "0.6": {
-        "n": 103,
-        "hit": 0.4175,
-        "mean_p": 0.716,
-        "mean_net": 0.00124,
-        "t": 0.22,
-        "months": 9,
-        "months_pos": 5,
+        "n": 102,
+        "hit": 0.4118,
+        "mean_p": 0.7205,
+        "mean_net": 0.00095,
+        "t": 0.16,
+        "months": 10,
+        "months_pos": 6,
         "pass": false
       },
       "0.65": {
@@ -1391,8 +1391,8 @@
         "mean_p": 0.7386,
         "mean_net": -0.00033,
         "t": -0.06,
-        "months": 9,
-        "months_pos": 5,
+        "months": 10,
+        "months_pos": 6,
         "pass": false
       },
       "0.7": {
@@ -1411,8 +1411,8 @@
         "mean_p": 0.7554,
         "mean_net": -0.0013,
         "t": -0.17,
-        "months": 4,
-        "months_pos": 2,
+        "months": 5,
+        "months_pos": 3,
         "pass": false
       }
     }
@@ -1430,8 +1430,8 @@
       "mean_p": 0.3014,
       "mean_net": -0.00808,
       "t": -38.97,
-      "months": 48,
-      "months_pos": 23,
+      "months": 47,
+      "months_pos": 17,
       "pass": false
     },
     "rule_policy": {
@@ -1440,91 +1440,91 @@
       "mean_p": 0.0,
       "mean_net": -0.00729,
       "t": -2.29,
-      "months": 48,
-      "months_pos": 19,
+      "months": 47,
+      "months_pos": 14,
       "pass": false
     },
     "iso": {
       "0.6": {
-        "n": 140,
-        "hit": 0.3357,
-        "mean_p": 0.7867,
-        "mean_net": -0.00798,
-        "t": -1.31,
-        "months": 22,
+        "n": 145,
+        "hit": 0.3448,
+        "mean_p": 0.8056,
+        "mean_net": -0.00785,
+        "t": -1.33,
+        "months": 21,
         "months_pos": 11,
         "pass": false
       },
       "0.65": {
-        "n": 128,
-        "hit": 0.3438,
-        "mean_p": 0.8107,
-        "mean_net": -0.00656,
-        "t": -1.03,
-        "months": 19,
+        "n": 130,
+        "hit": 0.3385,
+        "mean_p": 0.8358,
+        "mean_net": -0.00785,
+        "t": -1.26,
+        "months": 17,
         "months_pos": 10,
         "pass": false
       },
       "0.7": {
-        "n": 120,
-        "hit": 0.3333,
-        "mean_p": 0.832,
-        "mean_net": -0.00635,
-        "t": -0.98,
-        "months": 17,
-        "months_pos": 9,
+        "n": 121,
+        "hit": 0.3388,
+        "mean_p": 0.857,
+        "mean_net": -0.00741,
+        "t": -1.17,
+        "months": 16,
+        "months_pos": 10,
         "pass": false
       },
       "0.75": {
-        "n": 93,
-        "hit": 0.3333,
-        "mean_p": 0.9205,
-        "mean_net": -0.00823,
-        "t": -1.08,
-        "months": 15,
-        "months_pos": 6,
+        "n": 96,
+        "hit": 0.3438,
+        "mean_p": 0.9368,
+        "mean_net": -0.0072,
+        "t": -0.96,
+        "months": 13,
+        "months_pos": 8,
         "pass": false
       }
     },
     "wilson": {
       "0.6": {
-        "n": 89,
-        "hit": 0.3034,
-        "mean_p": 0.8081,
-        "mean_net": -0.0107,
-        "t": -1.35,
-        "months": 12,
-        "months_pos": 4,
+        "n": 91,
+        "hit": 0.3187,
+        "mean_p": 0.8435,
+        "mean_net": -0.01075,
+        "t": -1.4,
+        "months": 10,
+        "months_pos": 6,
         "pass": false
       },
       "0.65": {
-        "n": 89,
-        "hit": 0.3034,
-        "mean_p": 0.8156,
-        "mean_net": -0.01014,
-        "t": -1.28,
-        "months": 12,
-        "months_pos": 4,
+        "n": 90,
+        "hit": 0.3111,
+        "mean_p": 0.849,
+        "mean_net": -0.01152,
+        "t": -1.5,
+        "months": 10,
+        "months_pos": 6,
         "pass": false
       },
       "0.7": {
-        "n": 83,
-        "hit": 0.3133,
-        "mean_p": 0.847,
-        "mean_net": -0.01124,
-        "t": -1.38,
-        "months": 12,
-        "months_pos": 4,
+        "n": 86,
+        "hit": 0.3256,
+        "mean_p": 0.8698,
+        "mean_net": -0.00999,
+        "t": -1.25,
+        "months": 10,
+        "months_pos": 6,
         "pass": false
       },
       "0.75": {
-        "n": 74,
-        "hit": 0.2568,
-        "mean_p": 0.8672,
-        "mean_net": -0.01767,
-        "t": -2.25,
-        "months": 10,
-        "months_pos": 3,
+        "n": 76,
+        "hit": 0.25,
+        "mean_p": 0.8965,
+        "mean_net": -0.01798,
+        "t": -2.32,
+        "months": 8,
+        "months_pos": 4,
         "pass": false
       }
     }
@@ -1542,8 +1542,8 @@
       "mean_p": 0.3076,
       "mean_net": -0.00571,
       "t": -7.74,
-      "months": 48,
-      "months_pos": 21,
+      "months": 47,
+      "months_pos": 24,
       "pass": false
     },
     "rule_policy": {
@@ -1552,70 +1552,70 @@
       "mean_p": 0.0,
       "mean_net": -0.00585,
       "t": -1.83,
-      "months": 48,
-      "months_pos": 20,
+      "months": 47,
+      "months_pos": 19,
       "pass": false
     },
     "iso": {
       "0.6": {
         "n": 54,
-        "hit": 0.3333,
-        "mean_p": 0.7907,
-        "mean_net": -0.01797,
-        "t": -1.44,
-        "months": 16,
-        "months_pos": 10,
+        "hit": 0.3519,
+        "mean_p": 0.8016,
+        "mean_net": -0.01709,
+        "t": -1.38,
+        "months": 13,
+        "months_pos": 9,
         "pass": false
       },
       "0.65": {
         "n": 47,
-        "hit": 0.3191,
-        "mean_p": 0.8172,
-        "mean_net": -0.02466,
-        "t": -1.78,
-        "months": 12,
-        "months_pos": 6,
+        "hit": 0.3404,
+        "mean_p": 0.8297,
+        "mean_net": -0.02364,
+        "t": -1.72,
+        "months": 9,
+        "months_pos": 5,
         "pass": false
       },
       "0.7": {
-        "n": 40,
-        "hit": 0.4,
-        "mean_p": 0.8524,
-        "mean_net": -0.01771,
-        "t": -1.15,
-        "months": 10,
+        "n": 39,
+        "hit": 0.4103,
+        "mean_p": 0.8654,
+        "mean_net": -0.01854,
+        "t": -1.18,
+        "months": 8,
         "months_pos": 5,
         "pass": false
       },
       "0.75": {
         "n": 39,
-        "hit": 0.3846,
-        "mean_p": 0.8552,
-        "mean_net": -0.01943,
-        "t": -1.24,
-        "months": 10,
+        "hit": 0.4103,
+        "mean_p": 0.8654,
+        "mean_net": -0.01854,
+        "t": -1.18,
+        "months": 8,
         "months_pos": 5,
         "pass": false
       }
     },
     "wilson": {
       "0.6": {
-        "n": 37,
-        "hit": 0.3514,
-        "mean_p": 0.7256,
-        "mean_net": -0.02612,
-        "t": -1.66,
-        "months": 8,
+        "n": 36,
+        "hit": 0.3611,
+        "mean_p": 0.7378,
+        "mean_net": -0.02726,
+        "t": -1.7,
+        "months": 6,
         "months_pos": 3,
         "pass": false
       },
       "0.65": {
         "n": 26,
-        "hit": 0.3077,
-        "mean_p": 0.7639,
-        "mean_net": -0.03782,
-        "t": -1.92,
-        "months": 6,
+        "hit": 0.3462,
+        "mean_p": 0.7766,
+        "mean_net": -0.03649,
+        "t": -1.85,
+        "months": 4,
         "months_pos": 2,
         "pass": false
       },
@@ -1626,7 +1626,7 @@
         "mean_net": -0.04379,
         "t": -1.89,
         "months": 4,
-        "months_pos": 2,
+        "months_pos": 1,
         "pass": false
       },
       "0.75": {
@@ -1636,7 +1636,7 @@
         "mean_net": -0.04379,
         "t": -1.89,
         "months": 4,
-        "months_pos": 2,
+        "months_pos": 1,
         "pass": false
       }
     }
@@ -1654,8 +1654,8 @@
       "mean_p": 0.4097,
       "mean_net": 0.00248,
       "t": 2.36,
-      "months": 40,
-      "months_pos": 23,
+      "months": 41,
+      "months_pos": 21,
       "pass": false
     },
     "rule_policy": {
@@ -1664,8 +1664,8 @@
       "mean_p": 0.0,
       "mean_net": 0.00205,
       "t": 0.34,
-      "months": 40,
-      "months_pos": 21,
+      "months": 41,
+      "months_pos": 23,
       "pass": false
     },
     "iso": {
@@ -1686,7 +1686,7 @@
         "mean_net": 0.00053,
         "t": 0.05,
         "months": 16,
-        "months_pos": 9,
+        "months_pos": 10,
         "pass": false
       },
       "0.7": {
@@ -1695,7 +1695,7 @@
         "mean_p": 0.7921,
         "mean_net": 0.00165,
         "t": 0.14,
-        "months": 15,
+        "months": 14,
         "months_pos": 9,
         "pass": false
       },
@@ -1705,7 +1705,7 @@
         "mean_p": 0.8233,
         "mean_net": -0.00563,
         "t": -0.45,
-        "months": 13,
+        "months": 12,
         "months_pos": 8,
         "pass": false
       }
@@ -1717,8 +1717,8 @@
         "mean_p": 0.7145,
         "mean_net": -0.00108,
         "t": -0.09,
-        "months": 16,
-        "months_pos": 10,
+        "months": 15,
+        "months_pos": 9,
         "pass": false
       },
       "0.65": {
@@ -1727,7 +1727,7 @@
         "mean_p": 0.74,
         "mean_net": 0.00165,
         "t": 0.14,
-        "months": 15,
+        "months": 14,
         "months_pos": 9,
         "pass": false
       },
@@ -1737,7 +1737,7 @@
         "mean_p": 0.7579,
         "mean_net": -0.00564,
         "t": -0.45,
-        "months": 13,
+        "months": 12,
         "months_pos": 8,
         "pass": false
       },
@@ -1747,8 +1747,8 @@
         "mean_p": 0.8009,
         "mean_net": -0.01424,
         "t": -0.97,
-        "months": 8,
-        "months_pos": 5,
+        "months": 10,
+        "months_pos": 6,
         "pass": false
       }
     }
@@ -1766,8 +1766,8 @@
       "mean_p": 0.3368,
       "mean_net": 0.00208,
       "t": 10.04,
-      "months": 48,
-      "months_pos": 23,
+      "months": 47,
+      "months_pos": 27,
       "pass": false
     },
     "rule_policy": {
@@ -1776,80 +1776,80 @@
       "mean_p": 0.0,
       "mean_net": 0.00129,
       "t": 0.4,
-      "months": 48,
-      "months_pos": 27,
+      "months": 47,
+      "months_pos": 26,
       "pass": false
     },
     "iso": {
       "0.6": {
-        "n": 183,
-        "hit": 0.3333,
-        "mean_p": 0.7334,
-        "mean_net": -0.01267,
-        "t": -2.09,
-        "months": 25,
-        "months_pos": 12,
+        "n": 179,
+        "hit": 0.3352,
+        "mean_p": 0.7526,
+        "mean_net": -0.01223,
+        "t": -2.04,
+        "months": 24,
+        "months_pos": 13,
         "pass": false
       },
       "0.65": {
-        "n": 152,
-        "hit": 0.3092,
-        "mean_p": 0.7681,
-        "mean_net": -0.01439,
-        "t": -2.17,
-        "months": 23,
+        "n": 154,
+        "hit": 0.3117,
+        "mean_p": 0.78,
+        "mean_net": -0.0131,
+        "t": -2.02,
+        "months": 21,
         "months_pos": 12,
         "pass": false
       },
       "0.7": {
-        "n": 111,
-        "hit": 0.2162,
-        "mean_p": 0.8559,
-        "mean_net": -0.02507,
-        "t": -3.36,
-        "months": 16,
-        "months_pos": 9,
+        "n": 110,
+        "hit": 0.2091,
+        "mean_p": 0.8678,
+        "mean_net": -0.02657,
+        "t": -3.71,
+        "months": 15,
+        "months_pos": 5,
         "pass": false
       },
       "0.75": {
-        "n": 104,
-        "hit": 0.2212,
-        "mean_p": 0.8805,
-        "mean_net": -0.02539,
-        "t": -3.22,
+        "n": 103,
+        "hit": 0.2136,
+        "mean_p": 0.8924,
+        "mean_net": -0.02815,
+        "t": -3.72,
         "months": 15,
-        "months_pos": 8,
+        "months_pos": 5,
         "pass": false
       }
     },
     "wilson": {
       "0.6": {
-        "n": 90,
-        "hit": 0.3111,
-        "mean_p": 0.6443,
-        "mean_net": -0.01112,
-        "t": -1.67,
-        "months": 15,
-        "months_pos": 8,
+        "n": 92,
+        "hit": 0.3043,
+        "mean_p": 0.664,
+        "mean_net": -0.01135,
+        "t": -1.72,
+        "months": 12,
+        "months_pos": 7,
         "pass": false
       },
       "0.65": {
-        "n": 64,
-        "hit": 0.2656,
-        "mean_p": 0.6881,
-        "mean_net": -0.01246,
-        "t": -1.58,
-        "months": 12,
-        "months_pos": 6,
+        "n": 66,
+        "hit": 0.2424,
+        "mean_p": 0.7037,
+        "mean_net": -0.01877,
+        "t": -2.51,
+        "months": 11,
+        "months_pos": 5,
         "pass": false
       },
       "0.7": {
         "n": 56,
         "hit": 0.25,
-        "mean_p": 0.7538,
-        "mean_net": -0.01532,
-        "t": -1.9,
-        "months": 9,
+        "mean_p": 0.7623,
+        "mean_net": -0.01972,
+        "t": -2.53,
+        "months": 10,
         "months_pos": 2,
         "pass": false
       },
@@ -1857,8 +1857,8 @@
         "n": 30,
         "hit": 0.2667,
         "mean_p": 0.8248,
-        "mean_net": -0.01524,
-        "t": -1.39,
+        "mean_net": -0.01825,
+        "t": -1.66,
         "months": 6,
         "months_pos": 3,
         "pass": false
@@ -1878,8 +1878,8 @@
       "mean_p": 0.2712,
       "mean_net": -0.00575,
       "t": -1.08,
-      "months": 36,
-      "months_pos": 16,
+      "months": 34,
+      "months_pos": 14,
       "pass": false
     },
     "rule_policy": {
@@ -1888,8 +1888,8 @@
       "mean_p": 0.0,
       "mean_net": -0.01056,
       "t": -1.43,
-      "months": 36,
-      "months_pos": 16,
+      "months": 34,
+      "months_pos": 12,
       "pass": false
     },
     "iso": {
@@ -1973,7 +1973,7 @@
       "mean_net": -0.00067,
       "t": -0.79,
       "months": 44,
-      "months_pos": 28,
+      "months_pos": 34,
       "pass": false
     },
     "rule_policy": {
@@ -1982,61 +1982,61 @@
       "mean_p": 0.0,
       "mean_net": -0.00712,
       "t": -1.3,
-      "months": 44,
-      "months_pos": 22,
+      "months": 43,
+      "months_pos": 23,
       "pass": false
     },
     "iso": {
       "0.6": {
-        "n": 107,
-        "hit": 0.2897,
-        "mean_p": 0.7154,
-        "mean_net": -0.01188,
-        "t": -1.33,
-        "months": 15,
-        "months_pos": 5,
+        "n": 113,
+        "hit": 0.2832,
+        "mean_p": 0.7337,
+        "mean_net": -0.01822,
+        "t": -2.09,
+        "months": 16,
+        "months_pos": 7,
         "pass": false
       },
       "0.65": {
-        "n": 106,
-        "hit": 0.2925,
-        "mean_p": 0.753,
-        "mean_net": -0.01664,
-        "t": -1.82,
+        "n": 107,
+        "hit": 0.2991,
+        "mean_p": 0.7678,
+        "mean_net": -0.0164,
+        "t": -1.77,
         "months": 14,
-        "months_pos": 4,
+        "months_pos": 5,
         "pass": false
       },
       "0.7": {
         "n": 78,
         "hit": 0.3718,
-        "mean_p": 0.8549,
-        "mean_net": -0.00044,
-        "t": -0.04,
+        "mean_p": 0.8603,
+        "mean_net": -0.00138,
+        "t": -0.12,
         "months": 12,
-        "months_pos": 3,
+        "months_pos": 6,
         "pass": false
       },
       "0.75": {
-        "n": 77,
-        "hit": 0.3636,
-        "mean_p": 0.8612,
-        "mean_net": -0.00098,
-        "t": -0.09,
+        "n": 78,
+        "hit": 0.3718,
+        "mean_p": 0.8684,
+        "mean_net": -0.00137,
+        "t": -0.12,
         "months": 12,
-        "months_pos": 3,
+        "months_pos": 6,
         "pass": false
       }
     },
     "wilson": {
       "0.6": {
         "n": 93,
-        "hit": 0.3118,
-        "mean_p": 0.6888,
-        "mean_net": -0.01295,
-        "t": -1.32,
+        "hit": 0.3011,
+        "mean_p": 0.6937,
+        "mean_net": -0.01548,
+        "t": -1.52,
         "months": 13,
-        "months_pos": 5,
+        "months_pos": 6,
         "pass": false
       },
       "0.65": {
@@ -2046,7 +2046,7 @@
         "mean_net": -0.00887,
         "t": -0.8,
         "months": 12,
-        "months_pos": 4,
+        "months_pos": 5,
         "pass": false
       },
       "0.7": {
@@ -2056,7 +2056,7 @@
         "mean_net": -0.00546,
         "t": -0.44,
         "months": 11,
-        "months_pos": 5,
+        "months_pos": 6,
         "pass": false
       },
       "0.75": {
@@ -2065,7 +2065,7 @@
         "mean_p": 0.8397,
         "mean_net": -0.00674,
         "t": -0.53,
-        "months": 10,
+        "months": 9,
         "months_pos": 4,
         "pass": false
       }
@@ -2084,8 +2084,8 @@
       "mean_p": 0.4312,
       "mean_net": -0.00404,
       "t": -80.99,
-      "months": 48,
-      "months_pos": 0,
+      "months": 47,
+      "months_pos": 1,
       "pass": false
     },
     "rule_policy": {
@@ -2094,47 +2094,47 @@
       "mean_p": 0.0,
       "mean_net": -0.00396,
       "t": -18.36,
-      "months": 48,
-      "months_pos": 1,
+      "months": 47,
+      "months_pos": 0,
       "pass": false
     },
     "iso": {
       "0.6": {
         "n": 330,
-        "hit": 0.503,
-        "mean_p": 0.7142,
-        "mean_net": -0.00256,
-        "t": -2.45,
+        "hit": 0.5091,
+        "mean_p": 0.7377,
+        "mean_net": -0.00223,
+        "t": -2.17,
         "months": 16,
-        "months_pos": 6,
+        "months_pos": 7,
         "pass": false
       },
       "0.65": {
         "n": 290,
-        "hit": 0.5138,
-        "mean_p": 0.7289,
-        "mean_net": -0.00184,
-        "t": -1.65,
+        "hit": 0.5207,
+        "mean_p": 0.7539,
+        "mean_net": -0.00164,
+        "t": -1.51,
         "months": 15,
-        "months_pos": 6,
+        "months_pos": 7,
         "pass": false
       },
       "0.7": {
-        "n": 164,
-        "hit": 0.4634,
-        "mean_p": 0.8003,
-        "mean_net": -0.00416,
-        "t": -2.68,
+        "n": 165,
+        "hit": 0.4788,
+        "mean_p": 0.8288,
+        "mean_net": -0.00347,
+        "t": -2.25,
         "months": 11,
-        "months_pos": 3,
+        "months_pos": 5,
         "pass": false
       },
       "0.75": {
         "n": 72,
-        "hit": 0.4306,
-        "mean_p": 0.9514,
-        "mean_net": -0.00609,
-        "t": -2.45,
+        "hit": 0.4444,
+        "mean_p": 0.963,
+        "mean_net": -0.00541,
+        "t": -2.18,
         "months": 8,
         "months_pos": 3,
         "pass": false
@@ -2142,41 +2142,41 @@
     },
     "wilson": {
       "0.6": {
-        "n": 163,
-        "hit": 0.4601,
-        "mean_p": 0.7231,
-        "mean_net": -0.00437,
-        "t": -2.82,
+        "n": 164,
+        "hit": 0.4756,
+        "mean_p": 0.7389,
+        "mean_net": -0.00367,
+        "t": -2.39,
         "months": 10,
-        "months_pos": 2,
+        "months_pos": 4,
         "pass": false
       },
       "0.65": {
-        "n": 161,
-        "hit": 0.472,
-        "mean_p": 0.7261,
-        "mean_net": -0.0038,
-        "t": -2.43,
+        "n": 162,
+        "hit": 0.4815,
+        "mean_p": 0.7402,
+        "mean_net": -0.00341,
+        "t": -2.21,
         "months": 10,
-        "months_pos": 3,
+        "months_pos": 4,
         "pass": false
       },
       "0.7": {
         "n": 70,
-        "hit": 0.4286,
-        "mean_p": 0.8228,
-        "mean_net": -0.00618,
-        "t": -2.43,
+        "hit": 0.4429,
+        "mean_p": 0.8264,
+        "mean_net": -0.00552,
+        "t": -2.17,
         "months": 8,
         "months_pos": 3,
         "pass": false
       },
       "0.75": {
         "n": 68,
-        "hit": 0.4412,
-        "mean_p": 0.8263,
-        "mean_net": -0.00585,
-        "t": -2.24,
+        "hit": 0.4559,
+        "mean_p": 0.8288,
+        "mean_net": -0.00524,
+        "t": -2.01,
         "months": 8,
         "months_pos": 3,
         "pass": false
@@ -2196,8 +2196,8 @@
       "mean_p": 0.4732,
       "mean_net": -0.00347,
       "t": -20.41,
-      "months": 48,
-      "months_pos": 14,
+      "months": 47,
+      "months_pos": 11,
       "pass": false
     },
     "rule_policy": {
@@ -2206,91 +2206,91 @@
       "mean_p": 0.0,
       "mean_net": -0.00354,
       "t": -10.22,
-      "months": 48,
+      "months": 47,
       "months_pos": 8,
       "pass": false
     },
     "iso": {
       "0.6": {
-        "n": 280,
-        "hit": 0.5107,
-        "mean_p": 0.6984,
-        "mean_net": -0.00277,
-        "t": -2.41,
-        "months": 22,
-        "months_pos": 9,
+        "n": 282,
+        "hit": 0.5142,
+        "mean_p": 0.7258,
+        "mean_net": -0.00272,
+        "t": -2.39,
+        "months": 19,
+        "months_pos": 11,
         "pass": false
       },
       "0.65": {
-        "n": 167,
-        "hit": 0.479,
-        "mean_p": 0.7679,
+        "n": 172,
+        "hit": 0.4826,
+        "mean_p": 0.8004,
         "mean_net": -0.00366,
-        "t": -2.43,
-        "months": 13,
-        "months_pos": 1,
+        "t": -2.53,
+        "months": 12,
+        "months_pos": 4,
         "pass": false
       },
       "0.7": {
-        "n": 111,
-        "hit": 0.4595,
-        "mean_p": 0.8494,
-        "mean_net": -0.0041,
-        "t": -2.31,
+        "n": 116,
+        "hit": 0.4569,
+        "mean_p": 0.8746,
+        "mean_net": -0.00459,
+        "t": -2.69,
         "months": 8,
-        "months_pos": 0,
+        "months_pos": 2,
         "pass": false
       },
       "0.75": {
-        "n": 111,
-        "hit": 0.4595,
-        "mean_p": 0.8494,
-        "mean_net": -0.0041,
-        "t": -2.31,
+        "n": 116,
+        "hit": 0.4569,
+        "mean_p": 0.8746,
+        "mean_net": -0.00459,
+        "t": -2.69,
         "months": 8,
-        "months_pos": 0,
+        "months_pos": 2,
         "pass": false
       }
     },
     "wilson": {
       "0.6": {
-        "n": 146,
-        "hit": 0.4932,
-        "mean_p": 0.6724,
-        "mean_net": -0.0031,
-        "t": -1.97,
+        "n": 151,
+        "hit": 0.4967,
+        "mean_p": 0.6979,
+        "mean_net": -0.00314,
+        "t": -2.08,
         "months": 6,
-        "months_pos": 0,
+        "months_pos": 2,
         "pass": false
       },
       "0.65": {
-        "n": 106,
-        "hit": 0.4623,
-        "mean_p": 0.7221,
-        "mean_net": -0.00393,
-        "t": -2.14,
+        "n": 111,
+        "hit": 0.4595,
+        "mean_p": 0.7407,
+        "mean_net": -0.00446,
+        "t": -2.52,
         "months": 5,
-        "months_pos": 0,
+        "months_pos": 2,
         "pass": false
       },
       "0.7": {
-        "n": 73,
-        "hit": 0.4247,
-        "mean_p": 0.7575,
-        "mean_net": -0.00539,
-        "t": -2.38,
+        "n": 77,
+        "hit": 0.4416,
+        "mean_p": 0.7742,
+        "mean_net": -0.00507,
+        "t": -2.32,
         "months": 5,
-        "months_pos": 0,
+        "months_pos": 2,
         "pass": false
       },
       "0.75": {
-        "n": 44,
-        "hit": 0.2955,
-        "mean_p": 0.8178,
-        "mean_net": -0.01114,
-        "t": -4.16,
+        "n": 46,
+        "hit": 0.3261,
+        "mean_p": 0.8221,
+        "mean_net": -0.01031,
+        "t": -3.87,
         "months": 5,
-        "months_pos": 0,
+        "months_pos": 1,
         "pass": false
       }
     }
@@ -2308,8 +2308,8 @@
       "mean_p": 0.5075,
       "mean_net": -0.00214,
       "t": -7.93,
-      "months": 40,
-      "months_pos": 10,
+      "months": 41,
+      "months_pos": 14,
       "pass": false
     },
     "rule_policy": {
@@ -2318,8 +2318,8 @@
       "mean_p": 0.0,
       "mean_net": -0.00248,
       "t": -4.11,
-      "months": 40,
-      "months_pos": 12,
+      "months": 41,
+      "months_pos": 14,
       "pass": false
     },
     "iso": {
@@ -2329,8 +2329,8 @@
         "mean_p": 0.6436,
         "mean_net": -0.00029,
         "t": -0.24,
-        "months": 11,
-        "months_pos": 6,
+        "months": 10,
+        "months_pos": 7,
         "pass": false
       },
       "0.65": {
@@ -2339,7 +2339,7 @@
         "mean_p": 0.6705,
         "mean_net": -0.00202,
         "t": -1.15,
-        "months": 7,
+        "months": 6,
         "months_pos": 4,
         "pass": false
       },
@@ -2402,8 +2402,8 @@
       "mean_p": 0.4906,
       "mean_net": -0.00204,
       "t": -40.83,
-      "months": 48,
-      "months_pos": 9,
+      "months": 47,
+      "months_pos": 6,
       "pass": false
     },
     "rule_policy": {
@@ -2412,61 +2412,61 @@
       "mean_p": 0.0,
       "mean_net": -0.00216,
       "t": -10.02,
-      "months": 48,
-      "months_pos": 8,
+      "months": 47,
+      "months_pos": 5,
       "pass": false
     },
     "iso": {
       "0.6": {
-        "n": 514,
-        "hit": 0.4728,
-        "mean_p": 0.7675,
-        "mean_net": -0.0025,
-        "t": -2.4,
-        "months": 20,
-        "months_pos": 6,
+        "n": 511,
+        "hit": 0.4873,
+        "mean_p": 0.8153,
+        "mean_net": -0.0023,
+        "t": -2.26,
+        "months": 19,
+        "months_pos": 5,
         "pass": false
       },
       "0.65": {
         "n": 460,
-        "hit": 0.487,
-        "mean_p": 0.7927,
-        "mean_net": -0.00205,
-        "t": -1.85,
-        "months": 19,
-        "months_pos": 6,
+        "hit": 0.5022,
+        "mean_p": 0.8387,
+        "mean_net": -0.00184,
+        "t": -1.68,
+        "months": 18,
+        "months_pos": 5,
         "pass": false
       },
       "0.7": {
-        "n": 379,
-        "hit": 0.496,
-        "mean_p": 0.8517,
-        "mean_net": -0.00201,
-        "t": -1.63,
+        "n": 381,
+        "hit": 0.5039,
+        "mean_p": 0.8801,
+        "mean_net": -0.00172,
+        "t": -1.42,
         "months": 11,
         "months_pos": 4,
         "pass": false
       },
       "0.75": {
-        "n": 295,
-        "hit": 0.5186,
-        "mean_p": 0.892,
-        "mean_net": -0.00093,
-        "t": -0.65,
-        "months": 9,
-        "months_pos": 4,
+        "n": 298,
+        "hit": 0.5168,
+        "mean_p": 0.923,
+        "mean_net": -0.00071,
+        "t": -0.5,
+        "months": 8,
+        "months_pos": 3,
         "pass": false
       }
     },
     "wilson": {
       "0.6": {
         "n": 344,
-        "hit": 0.5029,
-        "mean_p": 0.6425,
-        "mean_net": -0.00118,
-        "t": -0.93,
-        "months": 13,
-        "months_pos": 5,
+        "hit": 0.5058,
+        "mean_p": 0.6431,
+        "mean_net": -0.00133,
+        "t": -1.06,
+        "months": 12,
+        "months_pos": 3,
         "pass": false
       },
       "0.65": {
@@ -2475,8 +2475,8 @@
         "mean_p": 0.6668,
         "mean_net": -0.00846,
         "t": -2.9,
-        "months": 4,
-        "months_pos": 0,
+        "months": 5,
+        "months_pos": 1,
         "pass": false
       },
       "0.7": {
@@ -2502,8 +2502,8 @@
       "mean_p": 0.558,
       "mean_net": -0.00268,
       "t": -1.62,
-      "months": 36,
-      "months_pos": 18,
+      "months": 34,
+      "months_pos": 12,
       "pass": false
     },
     "rule_policy": {
@@ -2512,8 +2512,8 @@
       "mean_p": 0.0,
       "mean_net": -0.00217,
       "t": -1.14,
-      "months": 36,
-      "months_pos": 17,
+      "months": 34,
+      "months_pos": 13,
       "pass": false
     },
     "iso": {
@@ -2609,7 +2609,7 @@
       "mean_net": -0.0015,
       "t": -7.86,
       "months": 44,
-      "months_pos": 19,
+      "months_pos": 18,
       "pass": false
     },
     "rule_policy": {
@@ -2619,90 +2619,90 @@
       "mean_net": -0.00254,
       "t": -5.4,
       "months": 44,
-      "months_pos": 12,
+      "months_pos": 13,
       "pass": false
     },
     "iso": {
       "0.6": {
-        "n": 767,
-        "hit": 0.5072,
-        "mean_p": 0.7259,
-        "mean_net": -0.00173,
-        "t": -1.8,
-        "months": 22,
-        "months_pos": 9,
-        "pass": false
-      },
-      "0.65": {
-        "n": 558,
-        "hit": 0.5466,
-        "mean_p": 0.7957,
-        "mean_net": -0.00034,
-        "t": -0.31,
-        "months": 22,
+        "n": 792,
+        "hit": 0.5025,
+        "mean_p": 0.7433,
+        "mean_net": -0.00205,
+        "t": -2.15,
+        "months": 21,
         "months_pos": 8,
         "pass": false
       },
+      "0.65": {
+        "n": 576,
+        "hit": 0.5382,
+        "mean_p": 0.8058,
+        "mean_net": -0.00077,
+        "t": -0.71,
+        "months": 21,
+        "months_pos": 9,
+        "pass": false
+      },
       "0.7": {
-        "n": 449,
-        "hit": 0.5546,
-        "mean_p": 0.8392,
-        "mean_net": -0.00026,
-        "t": -0.2,
-        "months": 14,
-        "months_pos": 5,
+        "n": 461,
+        "hit": 0.5488,
+        "mean_p": 0.8479,
+        "mean_net": -0.00035,
+        "t": -0.28,
+        "months": 13,
+        "months_pos": 6,
         "pass": false
       },
       "0.75": {
-        "n": 347,
-        "hit": 0.536,
-        "mean_p": 0.8849,
-        "mean_net": -0.00074,
-        "t": -0.51,
-        "months": 12,
-        "months_pos": 5,
+        "n": 356,
+        "hit": 0.5281,
+        "mean_p": 0.8931,
+        "mean_net": -0.00105,
+        "t": -0.74,
+        "months": 11,
+        "months_pos": 4,
         "pass": false
       }
     },
     "wilson": {
       "0.6": {
-        "n": 406,
-        "hit": 0.5468,
-        "mean_p": 0.7241,
-        "mean_net": -0.00071,
-        "t": -0.54,
+        "n": 416,
+        "hit": 0.5409,
+        "mean_p": 0.7314,
+        "mean_net": -0.00076,
+        "t": -0.59,
         "months": 15,
-        "months_pos": 5,
+        "months_pos": 6,
         "pass": false
       },
       "0.65": {
-        "n": 319,
-        "hit": 0.5298,
-        "mean_p": 0.7907,
-        "mean_net": -0.00122,
-        "t": -0.81,
-        "months": 12,
-        "months_pos": 5,
+        "n": 323,
+        "hit": 0.5263,
+        "mean_p": 0.7917,
+        "mean_net": -0.00125,
+        "t": -0.83,
+        "months": 11,
+        "months_pos": 4,
         "pass": false
       },
       "0.7": {
-        "n": 252,
-        "hit": 0.5317,
-        "mean_p": 0.8247,
-        "mean_net": -0.00147,
-        "t": -0.89,
-        "months": 9,
-        "months_pos": 3,
+        "n": 256,
+        "hit": 0.5273,
+        "mean_p": 0.8254,
+        "mean_net": -0.00159,
+        "t": -0.98,
+        "months": 8,
+        "months_pos": 2,
         "pass": false
       },
       "0.75": {
-        "n": 250,
-        "hit": 0.532,
-        "mean_p": 0.826,
-        "mean_net": -0.00148,
-        "t": -0.9,
-        "months": 9,
-        "months_pos": 3,
+        "n": 255,
+        "hit": 0.5255,
+        "mean_p": 0.8263,
+        "mean_net": -0.00174,
+        "t": -1.07,
+        "months": 8,
+        "months_pos": 2,
         "pass": false
       }
     }
@@ -2720,7 +2720,7 @@
       "mean_p": 0.0205,
       "mean_net": -0.00505,
       "t": -585.53,
-      "months": 48,
+      "months": 47,
       "months_pos": 1,
       "pass": false
     },
@@ -2730,7 +2730,7 @@
       "mean_p": 0.0,
       "mean_net": -0.00507,
       "t": -41.23,
-      "months": 48,
+      "months": 47,
       "months_pos": 1,
       "pass": false
     },
@@ -2738,9 +2738,9 @@
       "0.6": {
         "n": 10,
         "hit": 0.3,
-        "mean_p": 0.7355,
-        "mean_net": -0.00105,
-        "t": -1.74,
+        "mean_p": 0.8304,
+        "mean_net": -0.00078,
+        "t": -1.56,
         "months": 2,
         "months_pos": 0,
         "pass": false
@@ -2748,9 +2748,9 @@
       "0.65": {
         "n": 10,
         "hit": 0.3,
-        "mean_p": 0.8012,
-        "mean_net": -0.00087,
-        "t": -1.62,
+        "mean_p": 0.8304,
+        "mean_net": -0.00078,
+        "t": -1.56,
         "months": 2,
         "months_pos": 0,
         "pass": false
@@ -2758,9 +2758,9 @@
       "0.7": {
         "n": 10,
         "hit": 0.3,
-        "mean_p": 0.8012,
-        "mean_net": -0.00087,
-        "t": -1.62,
+        "mean_p": 0.8304,
+        "mean_net": -0.00078,
+        "t": -1.56,
         "months": 2,
         "months_pos": 0,
         "pass": false
@@ -2768,9 +2768,9 @@
       "0.75": {
         "n": 8,
         "hit": 0.5,
-        "mean_p": 0.8796,
-        "mean_net": -0.00024,
-        "t": -0.28,
+        "mean_p": 0.9177,
+        "mean_net": -0.00043,
+        "t": -0.63,
         "months": 2,
         "months_pos": 1,
         "pass": false
@@ -2780,9 +2780,9 @@
       "0.6": {
         "n": 10,
         "hit": 0.3,
-        "mean_p": 0.703,
-        "mean_net": -0.00087,
-        "t": -1.62,
+        "mean_p": 0.7181,
+        "mean_net": -0.00078,
+        "t": -1.56,
         "months": 2,
         "months_pos": 0,
         "pass": false
@@ -2790,9 +2790,9 @@
       "0.65": {
         "n": 8,
         "hit": 0.5,
-        "mean_p": 0.7602,
-        "mean_net": -0.00024,
-        "t": -0.28,
+        "mean_p": 0.7768,
+        "mean_net": -0.0004,
+        "t": -0.6,
         "months": 2,
         "months_pos": 1,
         "pass": false
@@ -2815,6 +2815,118 @@
         "t": -0.59,
         "months": 2,
         "months_pos": 1,
+        "pass": false
+      }
+    }
+  },
+  "carry_720h": {
+    "n_candidates": 104596,
+    "n_oos": 83766,
+    "base_rate": 0.3261,
+    "auc": 0.7527,
+    "brier": 0.19917,
+    "brier_base": 0.21978,
+    "all_oos": {
+      "n": 83766,
+      "hit": 0.3261,
+      "mean_p": 0.3685,
+      "mean_net": -0.00186,
+      "t": -61.08,
+      "months": 46,
+      "months_pos": 11,
+      "pass": false
+    },
+    "rule_policy": {
+      "n": 141,
+      "hit": 0.3617,
+      "mean_p": 0.0,
+      "mean_net": -0.00193,
+      "t": -2.09,
+      "months": 45,
+      "months_pos": 14,
+      "pass": false
+    },
+    "iso": {
+      "0.6": {
+        "n": 86,
+        "hit": 0.5233,
+        "mean_p": 0.8027,
+        "mean_net": 0.00203,
+        "t": 2.69,
+        "months": 30,
+        "months_pos": 14,
+        "pass": false
+      },
+      "0.65": {
+        "n": 83,
+        "hit": 0.5663,
+        "mean_p": 0.8174,
+        "mean_net": 0.00201,
+        "t": 2.51,
+        "months": 28,
+        "months_pos": 13,
+        "pass": false
+      },
+      "0.7": {
+        "n": 81,
+        "hit": 0.5926,
+        "mean_p": 0.8473,
+        "mean_net": 0.00234,
+        "t": 2.95,
+        "months": 28,
+        "months_pos": 16,
+        "pass": false
+      },
+      "0.75": {
+        "n": 76,
+        "hit": 0.6053,
+        "mean_p": 0.8754,
+        "mean_net": 0.00249,
+        "t": 2.9,
+        "months": 27,
+        "months_pos": 16,
+        "pass": false
+      }
+    },
+    "wilson": {
+      "0.6": {
+        "n": 84,
+        "hit": 0.5357,
+        "mean_p": 0.7881,
+        "mean_net": 0.00198,
+        "t": 2.51,
+        "months": 28,
+        "months_pos": 13,
+        "pass": false
+      },
+      "0.65": {
+        "n": 81,
+        "hit": 0.5556,
+        "mean_p": 0.8072,
+        "mean_net": 0.00208,
+        "t": 2.57,
+        "months": 30,
+        "months_pos": 15,
+        "pass": false
+      },
+      "0.7": {
+        "n": 77,
+        "hit": 0.5974,
+        "mean_p": 0.8365,
+        "mean_net": 0.00242,
+        "t": 2.86,
+        "months": 28,
+        "months_pos": 16,
+        "pass": false
+      },
+      "0.75": {
+        "n": 70,
+        "hit": 0.6,
+        "mean_p": 0.8853,
+        "mean_net": 0.00248,
+        "t": 2.79,
+        "months": 27,
+        "months_pos": 16,
         "pass": false
       }
     }
@@ -2832,7 +2944,7 @@
       "mean_p": 0.395,
       "mean_net": -0.006,
       "t": -14.91,
-      "months": 48,
+      "months": 47,
       "months_pos": 0,
       "pass": false
     },
@@ -2842,18 +2954,18 @@
       "mean_p": 0.0,
       "mean_net": -0.00922,
       "t": -3.15,
-      "months": 48,
-      "months_pos": 11,
+      "months": 47,
+      "months_pos": 9,
       "pass": false
     },
     "iso": {
       "0.6": {
         "n": 106,
-        "hit": 0.5,
-        "mean_p": 0.7533,
-        "mean_net": -0.00405,
-        "t": -0.65,
-        "months": 27,
+        "hit": 0.4811,
+        "mean_p": 0.7616,
+        "mean_net": -0.00438,
+        "t": -0.7,
+        "months": 25,
         "months_pos": 11,
         "pass": false
       },
@@ -2863,8 +2975,8 @@
         "mean_p": 0.8541,
         "mean_net": 0.00242,
         "t": 0.36,
-        "months": 20,
-        "months_pos": 9,
+        "months": 18,
+        "months_pos": 10,
         "pass": false
       },
       "0.7": {
@@ -2873,8 +2985,8 @@
         "mean_p": 0.8571,
         "mean_net": 0.00303,
         "t": 0.45,
-        "months": 20,
-        "months_pos": 9,
+        "months": 18,
+        "months_pos": 10,
         "pass": false
       },
       "0.75": {
@@ -2883,8 +2995,8 @@
         "mean_p": 0.8628,
         "mean_net": 0.00166,
         "t": 0.24,
-        "months": 20,
-        "months_pos": 8,
+        "months": 18,
+        "months_pos": 9,
         "pass": false
       }
     },
@@ -2895,7 +3007,7 @@
         "mean_p": 0.6636,
         "mean_net": 0.00012,
         "t": 0.02,
-        "months": 12,
+        "months": 11,
         "months_pos": 5,
         "pass": false
       },
@@ -2905,8 +3017,8 @@
         "mean_p": 0.6888,
         "mean_net": -0.00321,
         "t": -0.43,
-        "months": 8,
-        "months_pos": 3,
+        "months": 7,
+        "months_pos": 2,
         "pass": false
       },
       "0.7": {
@@ -2915,8 +3027,8 @@
         "mean_p": 0.7375,
         "mean_net": -0.00479,
         "t": -0.65,
-        "months": 7,
-        "months_pos": 4,
+        "months": 5,
+        "months_pos": 2,
         "pass": false
       },
       "0.75": {
@@ -2925,8 +3037,8 @@
         "mean_p": 0.7851,
         "mean_net": 0.00415,
         "t": 0.81,
-        "months": 2,
-        "months_pos": 2,
+        "months": 1,
+        "months_pos": 1,
         "pass": false
       }
     }
@@ -2944,7 +3056,7 @@
       "mean_p": 0.5011,
       "mean_net": -0.006,
       "t": -14.91,
-      "months": 48,
+      "months": 47,
       "months_pos": 0,
       "pass": false
     },
@@ -2954,39 +3066,39 @@
       "mean_p": 0.0,
       "mean_net": -0.00278,
       "t": -0.95,
-      "months": 48,
-      "months_pos": 20,
+      "months": 47,
+      "months_pos": 22,
       "pass": false
     },
     "iso": {
       "0.6": {
         "n": 194,
-        "hit": 0.5412,
-        "mean_p": 0.6721,
-        "mean_net": -0.0068,
-        "t": -1.09,
-        "months": 39,
-        "months_pos": 19,
+        "hit": 0.5464,
+        "mean_p": 0.6827,
+        "mean_net": -0.00416,
+        "t": -0.68,
+        "months": 38,
+        "months_pos": 20,
         "pass": false
       },
       "0.65": {
         "n": 122,
         "hit": 0.5574,
-        "mean_p": 0.7312,
-        "mean_net": -0.00867,
-        "t": -1.01,
-        "months": 30,
+        "mean_p": 0.7337,
+        "mean_net": -0.0087,
+        "t": -1.02,
+        "months": 29,
         "months_pos": 15,
         "pass": false
       },
       "0.7": {
         "n": 82,
         "hit": 0.5488,
-        "mean_p": 0.7671,
-        "mean_net": -0.01141,
-        "t": -1.04,
-        "months": 23,
-        "months_pos": 13,
+        "mean_p": 0.7705,
+        "mean_net": -0.01109,
+        "t": -1.01,
+        "months": 22,
+        "months_pos": 12,
         "pass": false
       },
       "0.75": {
@@ -2995,8 +3107,8 @@
         "mean_p": 0.8208,
         "mean_net": -0.0056,
         "t": -0.41,
-        "months": 16,
-        "months_pos": 7,
+        "months": 17,
+        "months_pos": 9,
         "pass": false
       }
     },
@@ -3008,7 +3120,7 @@
         "mean_net": -0.01528,
         "t": -1.57,
         "months": 19,
-        "months_pos": 8,
+        "months_pos": 9,
         "pass": false
       },
       "0.65": {
@@ -3017,7 +3129,7 @@
         "mean_p": 0.708,
         "mean_net": -0.00155,
         "t": -0.1,
-        "months": 9,
+        "months": 8,
         "months_pos": 4,
         "pass": false
       },
@@ -3027,8 +3139,8 @@
         "mean_p": 0.7421,
         "mean_net": -0.01436,
         "t": -0.42,
-        "months": 6,
-        "months_pos": 3,
+        "months": 5,
+        "months_pos": 2,
         "pass": false
       },
       "0.75": {
@@ -3037,8 +3149,8 @@
         "mean_p": 0.767,
         "mean_net": -0.02982,
         "t": -0.5,
-        "months": 3,
-        "months_pos": 2,
+        "months": 2,
+        "months_pos": 1,
         "pass": false
       }
     }

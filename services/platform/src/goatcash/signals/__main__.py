@@ -49,17 +49,25 @@ def report(args: argparse.Namespace) -> int:
     candles = pl.read_parquet(args.candles).cast({"ts": pl.Int64})
     results = rep.run_variants(candles, f, _variants(args.variants), threads=args.threads, log=_log)
     args.out.mkdir(parents=True, exist_ok=True)
-    doc = {"features": list(f.names), "results": results}
+    first = datetime.fromtimestamp(FIRST_FOLD_MS / 1000, UTC).date()
+    last = datetime.fromtimestamp((int(f.as_of.max()) - 1) / 1000, UTC).date()  # ostatnia świeca
+    period = (first.isoformat(), last.isoformat())
+    doc = {
+        "candles": args.candles.name,
+        "period": {"from": period[0], "to": period[1]},
+        "policy": rep.POLICY,
+        "features": list(f.names),
+        "results": results,
+    }
     (args.out / "wyniki.json").write_text(json.dumps(doc, indent=1), "utf-8")
     table = rep.markdown(results)
     (args.out / "raport.md").write_text(table, "utf-8")
-    first = datetime.fromtimestamp(FIRST_FOLD_MS / 1000, UTC).date()
-    last = datetime.fromtimestamp((int(f.as_of.max()) - 1) / 1000, UTC).date()  # ostatnia świeca
     types = rep.types_doc(
         results,
         args.version,
-        f"python -m goatcash.signals report ({args.candles.name})",
-        (first.isoformat(), last.isoformat()),
+        f"python -m goatcash.signals report (świece {args.candles.name} do {period[1]}; "
+        "pełny wynik: wyniki.json, raport.md)",
+        period,
     )
     (args.out / "types.json").write_text(
         json.dumps(types, ensure_ascii=False, indent=1) + "\n", "utf-8"

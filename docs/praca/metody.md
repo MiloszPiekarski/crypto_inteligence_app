@@ -929,11 +929,15 @@ poziomu liczy się z knotów, jak stop na giełdzie. **Sprawdzenie na prawdziwyc
 (`ml/sygnaly/kalibracja_przyszlosci.py`, 20 par, decyzja co dobę od 2024-01-01 do 2026-12-04,
 ponad 21 tys. przypadków na horyzont, wynik: `docs/praca/raport-sygnaly/kalibracja-przyszlosci.json`):
 
-| Horyzont | Pasmo 5–95% (cel 90%) | Pasmo 25–75% (cel 50%) | Szansa dotknięcia: średni / największy błąd |
-| -------- | --------------------- | ---------------------- | ------------------------------------------- |
-| 24 h     | 87,0%                 | 52,9%                  | 0,8 / 3,2 pkt proc.                         |
-| 7 dni    | 84,9%                 | 50,7%                  | 1,8 / 5,8 pkt proc.                         |
+| Horyzont | Pasmo 5–95% (cel 90%) | Pasmo 25–75% (cel 50%) | Błąd szans dotknięcia do 5% | Największe zaniżenie w dół / w górę | Rzadkie ruchy (przewidziane < 10%) |
+| -------- | --------------------- | ---------------------- | --------------------------- | ----------------------------------- | ---------------------------------- |
+| 24 h     | 87,0%                 | 52,9%                  | 1,4 pkt proc.               | 3,2 / 0,9 pkt proc.                 | 2,6% zamiast 1,3%                  |
+| 7 dni    | 84,9%                 | 50,7%                  | 1,7 pkt proc.               | 5,8 / 0,2 pkt proc.                 | 7,6% zamiast 2,2%                  |
 
-Szerokie pasmo jest trochę za wąskie (grubsze ogony niż w 30 dniach historii), a na 7 dni
-spadki o 2–10% zdarzały się o 3–6 pkt proc. częściej, niż podaje symulacja (okres z kilkoma
-silnymi spadkami). Te liczby są pokazywane pod wykresem (pole `checked` w API).
+Krzywa kalibracji (przypadki według szansy przewidzianej danego dnia, poziomy i strony
+razem) trzyma się w 1–2 pkt proc. dla szans 30–100%; słabsza jest dla rzadkich ruchów, które
+zdarzały się 2–3 razy częściej, niż podaje symulacja (grubsze ogony niż w 30 dniach historii),
+a ruch w dół na 7 dni był niedoszacowany o 3–6 pkt proc. (okres z kilkoma silnymi spadkami).
+Nie dopasowujemy symulacji do tego okresu (to byłoby dopasowanie do testu); te liczby są
+pokazywane pod wykresem, a przy kalkulatorze stopu zastrzeżenie, że szansa wybicia stopu pod
+ceną to dolna granica (pole `checked` w API, recenzja S24).

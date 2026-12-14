@@ -1,9 +1,9 @@
 {
   "version": "s0-polityka-2026-12-14",
-  "source": "python -m goatcash.signals report (świece staging ml-candles do 2026-12-04; docs/praca/raport-sygnaly/polityka/)",
+  "source": "python -m goatcash.signals report (świece candles.parquet do 2026-12-03; pełny wynik: wyniki.json, raport.md)",
   "period": {
     "from": "2024-01-01",
-    "to": "2026-12-04"
+    "to": "2026-12-03"
   },
   "policy": "jedna transakcja na parę naraz, najwyżej 3 naraz, pierwszeństwo wyższej pewności (policy_mask, jak na żywo); próg 0,60; koszty 0,3% na transakcję; miesiące kalendarzowe UTC",
   "types": [

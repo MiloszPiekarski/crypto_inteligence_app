@@ -350,6 +350,12 @@ def run_variants(
     return out
 
 
+POLICY = (
+    "jedna transakcja na parę naraz, najwyżej 3 naraz, pierwszeństwo wyższej pewności "
+    "(policy_mask, jak na żywo); próg 0,60; koszty 0,3% na transakcję; miesiące kalendarzowe UTC"
+)
+
+
 def types_doc(
     results: dict[str, dict[str, Any]], version: str, source: str, period: tuple[str, str]
 ) -> dict[str, Any]:
@@ -383,8 +389,7 @@ def types_doc(
         "version": version,
         "source": source,
         "period": {"from": period[0], "to": period[1]},
-        "policy": "jedna transakcja na parę naraz, najwyżej 3 naraz, pierwszeństwo wyższej "
-        "pewności (policy_mask, jak na żywo); próg 0,60; koszty 0,3% na transakcję",
+        "policy": POLICY,
         "types": types,
     }
 

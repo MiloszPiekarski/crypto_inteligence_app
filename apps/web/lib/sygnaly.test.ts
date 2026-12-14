@@ -18,6 +18,7 @@ import {
   trafnoscTypu,
   wielkoscPozycji,
   wynikProcent,
+  zastrzezenieStopu,
   zmianaDo,
 } from "@/lib/sygnaly";
 import type { FutureChart, SignalsNow, SignalTypeInfo, TouchChance, TradeSignal } from "@/lib/typy";
@@ -108,9 +109,20 @@ describe("tabela typów: tylko liczby z dość dużej próby (audyt 14.12.2026, 
   });
 
   it("powody wyłączenia z API słowami, bez wymyślania", () => {
-    const t = typ({ disabled_reasons: ["za_malo_sygnalow", "pewnosc_zawyzona"] });
-    expect(powodyTypu(t)).toBe("za mało sygnałów do oceny; trafia rzadziej, niż obiecuje model");
-    expect(powodyTypu(typ({ disabled_reasons: [] }))).toBe("spełnia warunki testu");
+    const t = typ({
+      walk_forward_n: 40,
+      disabled_reasons: ["pewnosc_zawyzona", "wynik_niedodatni"],
+    });
+    expect(powodyTypu(t, 30)).toBe("trafia rzadziej, niż obiecuje model; brak zysku po kosztach");
+    expect(powodyTypu(typ({ walk_forward_n: 40, disabled_reasons: [] }), 30)).toBe(
+      "spełnia warunki testu",
+    );
+    // przy n < 30 tylko „za mało sygnałów”: inne warunki z 6 sygnałów nic nie mówią (D1)
+    const malo = typ({
+      walk_forward_n: 6,
+      disabled_reasons: ["za_malo_sygnalow", "trafnosc_ponizej_progu"],
+    });
+    expect(powodyTypu(malo, 30)).toBe("za mało sygnałów do oceny (6 z 30)");
     for (const t2 of teraz.types) {
       expect(t2.status === "wyłączony").toBe(t2.disabled_reasons.length > 0);
     }
@@ -119,7 +131,7 @@ describe("tabela typów: tylko liczby z dość dużej próby (audyt 14.12.2026, 
   it("na żywo: bez trafności poniżej progu", () => {
     expect(naZywoTypu(typ({ live_settled: 0 }), 30)).toBe("brak");
     expect(naZywoTypu(typ({ live_settled: 2, live_hit_rate: 0.5 }), 30)).toBe(
-      "2 rozliczonych (za mało do oceny, potrzeba 30)",
+      "rozliczone: 2 (za mało do oceny, potrzeba 30)",
     );
     expect(naZywoTypu(typ({ live_settled: 31, live_hit_rate: 0.61 }), 30)).toBe("31, trafność 61%");
   });
@@ -138,5 +150,8 @@ describe("wykres przyszłości: wynik sprawdzenia na danych z API (audyt W2)", (
     expect(t).toContain(`w ${procent(f.checked.coverage_90, 0)} przypadków (cel 90%)`);
     expect(t).toContain(`w wąskim w ${procent(f.checked.coverage_50, 0)}`);
     expect(t).toContain("po 24 godzinach");
+    expect(t).toContain(`${f.checked.pairs} par`);
+    expect(t).toContain("niedoszacowany");
+    expect(zastrzezenieStopu(f.checked)).toContain("dolną granicę");
   });
 });

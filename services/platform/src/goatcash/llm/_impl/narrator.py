@@ -220,8 +220,10 @@ def up_share(facts: Mapping[str, Any]) -> float | None:
 
 
 def _up_share_shown(facts: Mapping[str, Any]) -> bool:
+    """`n_up` tylko przy częstości z przewagą; bez dającej się policzyć częstości (inny typ,
+    brak `k` i `n_windows`) ukryty, w razie wątpliwości nie pokazujemy (recenzja S24, D2)."""
     share = up_share(facts)
-    return share is None or edge_shown(share)
+    return share is not None and edge_shown(share)
 
 
 def _plain_facts(facts: Mapping[str, Any]) -> dict[str, Any]:

@@ -135,6 +135,8 @@ def test_up_counts_hidden_near_half() -> None:
     assert "n_up" not in _plain_facts({"method": "laplace", "n_windows": 26000, "n_up": 13200})
     assert _plain_facts({"k": 20, "n_up": 16})["n_up"] == 16  # 17/22 = 77%: przewaga
     assert _plain_facts({"k": 20, "n_up": 3})["n_up"] == 3  # 4/22 = 18%: przewaga spadku
+    assert "n_up" not in _plain_facts({"n_up": 11})  # bez liczebności: w razie wątpliwości nie
+    assert "n_up" not in _plain_facts({"k": 20, "n_up": 11.0})  # nie liczba całkowita
     for c in CASES:  # każdy `n_up`, który trafia do modelu, oznacza przewagę
         for item in prepare(c.input()).data["dowody"]:
             facts = item.get("fakty", {})

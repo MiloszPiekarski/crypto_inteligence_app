@@ -4850,10 +4850,14 @@
     "period_from": "2024-01-01",
     "period_to": "2026-12-04",
     "cases": 21233,
+    "pairs": 20,
     "coverage_90": 0.8494,
     "coverage_50": 0.5068,
-    "touch_mean_abs_error": 0.0179,
-    "touch_max_abs_error": 0.0581
+    "touch_mean_abs_error": 0.0172,
+    "down_underestimate_max": 0.0581,
+    "up_underestimate_max": 0.002,
+    "rare_predicted": 0.0222,
+    "rare_realized": 0.076
   },
   "note": "Możliwe ścieżki ceny z historii tej pary: zwroty godzinowe z ostatnich 30 dni losowane na nowo (2000 symulacji), przeskalowane do bieżącej zmienności. To rozrzut możliwych cen, nie prognoza kierunku; środek wykresu to obecna cena, a nie oczekiwanie wzrostu ani spadku. Szansa dotknięcia: jak często w symulacjach cena choć raz doszła do poziomu.",
   "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."

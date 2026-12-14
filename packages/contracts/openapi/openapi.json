@@ -550,6 +550,12 @@
             ],
             "description": "ostatni zamknięty sygnał waluty"
           },
+          "min_signals": {
+            "description": "najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)",
+            "minimum": 1.0,
+            "title": "Min Signals",
+            "type": "integer"
+          },
           "next_check": {
             "format": "date-time",
             "title": "Next Check",
@@ -597,6 +603,7 @@
           "reason",
           "last_closed",
           "enabled_types",
+          "min_signals",
           "next_check",
           "disclaimer"
         ],
@@ -1984,7 +1991,7 @@
       },
       "FutureCheck": {
         "additionalProperties": false,
-        "description": "Sprawdzenie symulacji na prawdziwych świecach 20 par (poza próbą): jak często cena\npo horyzoncie była w pasmach i o ile szanse dotknięcia różniły się od rzeczywistych.",
+        "description": "Sprawdzenie symulacji na prawdziwych świecach (poza próbą): jak często cena po\nhoryzoncie była w pasmach, o ile szanse dotknięcia poziomów do 5% różniły się od\nrzeczywistych, największe ich zaniżenie w dół i w górę oraz rzadkie ruchy (< 10%).",
         "properties": {
           "cases": {
             "minimum": 1.0,
@@ -2005,6 +2012,18 @@
             "title": "Coverage 90",
             "type": "number"
           },
+          "down_underestimate_max": {
+            "description": "zrealizowana − przewidziana",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Down Underestimate Max",
+            "type": "number"
+          },
+          "pairs": {
+            "minimum": 1.0,
+            "title": "Pairs",
+            "type": "integer"
+          },
           "period_from": {
             "format": "date",
             "title": "Period From",
@@ -2015,16 +2034,31 @@
             "title": "Period To",
             "type": "string"
           },
-          "touch_max_abs_error": {
+          "rare_predicted": {
+            "description": "przewidziana szansa < 10%: średnia",
             "maximum": 1.0,
             "minimum": 0.0,
-            "title": "Touch Max Abs Error",
+            "title": "Rare Predicted",
+            "type": "number"
+          },
+          "rare_realized": {
+            "description": "… i odsetek dotknięć w rzeczywistości",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Rare Realized",
             "type": "number"
           },
           "touch_mean_abs_error": {
+            "description": "poziomy do 5%",
             "maximum": 1.0,
             "minimum": 0.0,
             "title": "Touch Mean Abs Error",
+            "type": "number"
+          },
+          "up_underestimate_max": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Up Underestimate Max",
             "type": "number"
           }
         },
@@ -2032,10 +2066,14 @@
           "period_from",
           "period_to",
           "cases",
+          "pairs",
           "coverage_90",
           "coverage_50",
           "touch_mean_abs_error",
-          "touch_max_abs_error"
+          "down_underestimate_max",
+          "up_underestimate_max",
+          "rare_predicted",
+          "rare_realized"
         ],
         "title": "FutureCheck",
         "type": "object"

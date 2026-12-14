@@ -102,11 +102,13 @@ export function opisaneFakty(
   // audyt 14.12.2026, W3: liczba wzrostów wśród analogii (`n_up` z `k`) albo okien 24 h
   // (`n_up` z `n_windows`) to częstość; bliżej 50% bez licznika, jak `_plain_facts` w LLM
   const proba = facts.k ?? facts.n_windows;
-  const wzrostyUkryte =
+  // w razie wątpliwości (brak liczebności próby) bez licznika, jak w LLM (recenzja S24, D2)
+  const wzrostyUkryte = !(
     typeof facts.n_up === "number" &&
     typeof proba === "number" &&
     proba > 0 &&
-    !szansaDoPokazania(udzialWzrostow(facts.n_up, proba));
+    szansaDoPokazania(udzialWzrostow(facts.n_up, proba))
+  );
   for (const [klucz, [opis, rodzaj]] of Object.entries(OPISY)) {
     const w = facts[klucz];
     if (w === undefined) continue;

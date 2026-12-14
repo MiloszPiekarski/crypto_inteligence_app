@@ -267,9 +267,12 @@ def test_types_json_equals_production_policy_report() -> None:
     """Audyt 14.12.2026, B1: liczby typów na stronie = raport `python -m goatcash.signals
     report` z polityką z produkcji zapisany w repo, nie wklejone z innego przebiegu."""
     root = Path(__file__).resolve().parents[4] / "docs/praca/raport-sygnaly/polityka"
-    results = json.loads((root / "wyniki.json").read_text("utf-8"))["results"]
+    doc = json.loads((root / "wyniki.json").read_text("utf-8"))
+    results = doc["results"]
     cfg = load_types()
-    assert (cfg.period_from, cfg.period_to) == (date(2024, 1, 1), date(2026, 12, 4))
+    period = (date.fromisoformat(doc["period"]["from"]), date.fromisoformat(doc["period"]["to"]))
+    assert (cfg.period_from, cfg.period_to) == period
+    assert cfg.period_from == date(2024, 1, 1)  # pierwszy fold walk-forward
     assert len(cfg.types) == len(results)
     for t in cfg.types:
         r = results[f"{t.key}_{t.side}"]["thresholds"]["0.6"]

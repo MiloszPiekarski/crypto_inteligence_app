@@ -1231,3 +1231,12 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   i najmocniejszy to policzenie cech z danych obciętych w chwili `t` i porównanie z pełnymi
   (`tests/signals/test_signals_s7_research.py`); opcjonalny import (optuna) przed
   sprawdzeniem, czy jest potrzebny, wywrócił jeden przebieg.
+- **Liczba na stronie musi wskazywać swoje źródło i metodę** (audyt 14.12.2026, S24): tabela
+  typów pokazywała przebieg S0 z nakładaniem transakcji jako „wynik testu”, z podpisem „od
+  2023 r.”. Konfigurację z liczbami dla użytkownika generuje polecenie z repo, a test sprawdza
+  zgodność z zapisanym raportem; okres i próg n idą z API, nie z tekstu na sztywno. Przy małej
+  próbie (n < 30) nie pokazujemy procentu, tylko „za mało sygnałów”.
+- **Średni błąd kalibracji ukrywa błąd tam, gdzie jest ważny** (recenzja S24): średnia po
+  wszystkich poziomach dotknięcia wyglądała dobrze, bo poziomy 10–30% mają szanse bliskie zera;
+  właściwa miara to błąd ze znakiem w dół i w górę na poziomach stopu oraz krzywa kalibracji
+  według przewidzianej szansy danego dnia.

@@ -223,7 +223,7 @@ function SygnalyTeraz({
             : "Brak sygnału: model nie widzi teraz żadnej waluty z pewnością co najmniej 60%."}
         </p>
       )}
-      {dziennik && dziennik.settled > 0 ? (
+      {dziennik && dziennik.settled >= dziennik.min_signals ? (
         <p className="drugorzedny" data-testid="start-sygnaly-wynik">
           Średni wynik jednego sygnału po kosztach: {procent(wynikProcent(dziennik.mean_net ?? 0))}{" "}
           ({dziennik.settled} rozliczonych).

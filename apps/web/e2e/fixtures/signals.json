@@ -87,7 +87,7 @@
   ],
   "enabled_types": 2,
   "walk_forward_from": "2024-01-01",
-  "walk_forward_to": "2026-12-04",
+  "walk_forward_to": "2026-12-03",
   "min_signals": 30,
   "next_check": "2026-12-05T12:05:00Z",
   "note": "Sygnał powstaje tylko przy skalibrowanej szansie „cel przed stopem” co najmniej 60% i dodatnim oczekiwanym wyniku po kosztach (prowizja i poślizg). Każdy sygnał jest zapisany przed faktem i rozliczony po świecach; typ bez przewagi jest wyłączany.",

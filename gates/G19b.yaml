@@ -11,5 +11,5 @@ criteria: >-
   pewności < 60% na stronie
 checks:
   - id: web
-    name: "logika planu, wielkości pozycji, szansy dotknięcia i kup i trzymaj (Vitest), trasa /sygnaly, spójność sceny, atrapa API zgodna z OpenAPI"
+    name: "logika planu, wielkości pozycji, szansy dotknięcia, tabeli typów (n < 30 bez procentu) i sprawdzenia wykresu (Vitest), trasa /sygnaly, spójność sceny, atrapa API zgodna z OpenAPI"
     run: make -s web-signals-test

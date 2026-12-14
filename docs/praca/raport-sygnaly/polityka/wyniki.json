@@ -1,4 +1,10 @@
 {
+  "candles": "candles.parquet",
+  "period": {
+    "from": "2024-01-01",
+    "to": "2026-12-03"
+  },
+  "policy": "jedna transakcja na par\u0119 naraz, najwy\u017cej 3 naraz, pierwsze\u0144stwo wy\u017cszej pewno\u015bci (policy_mask, jak na \u017cywo); pr\u00f3g 0,60; koszty 0,3% na transakcj\u0119; miesi\u0105ce kalendarzowe UTC",
   "features": [
     "ret_log_1h",
     "ret_log_4h",

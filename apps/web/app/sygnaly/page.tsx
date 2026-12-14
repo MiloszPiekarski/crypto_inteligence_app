@@ -86,9 +86,10 @@ function TabelaTypow({ t }: { t: SignalsNow }) {
           Typ: horyzont i odległość celu i stopu (H24_k1 = 24 h, cel i stop o jedną typową zmianę
           ceny). Test: wynik poza próbą od {dataDnia(t.walk_forward_from)} do{" "}
           {dataDnia(t.walk_forward_to)}, sygnały z pewnością co najmniej 60% wybrane jak na żywo
-          (jedna transakcja na parę, najwyżej 3 naraz), po kosztach 0,3% na transakcję; miesiące
-          kalendarzowe. Przy mniej niż {min} sygnałach trafność i wynik nic nie mówią, więc ich nie
-          pokazujemy. Na żywo: rozliczone sygnały.
+          (jedna transakcja na parę, najwyżej 3 otwarte naraz; w teście liczone dla każdego typu
+          osobno), po kosztach 0,3% na transakcję; miesiące kalendarzowe. Przy mniej niż {min}{" "}
+          sygnałach trafność i wynik nic nie mówią, więc ich nie pokazujemy. Na żywo: rozliczone
+          sygnały.
         </caption>
         <thead>
           <tr>
@@ -121,7 +122,7 @@ function TabelaTypow({ t }: { t: SignalsNow }) {
                     <Brak />
                   )}
                 </td>
-                <td>{powodyTypu(x)}</td>
+                <td>{powodyTypu(x, min)}</td>
                 <td className="liczby">{naZywoTypu(x, min)}</td>
               </tr>
             );
@@ -209,11 +210,17 @@ export default async function Sygnaly() {
           </h2>
           {!dziennik.ok ? (
             <StanBledu blad={dziennik.blad} sekcja="Dziennik sygnałów" />
-          ) : d && d.settled > 0 ? (
+          ) : d && d.settled >= d.min_signals ? (
             <p data-testid="sygnaly-wynik">
               Rozliczonych sygnałów: <span className="liczby">{d.settled}</span>, trafione (cel
               przed stopem): <span className="liczby">{procent(d.hit_rate ?? 0, 0)}</span>. Średni
               wynik jednej transakcji po kosztach (prowizja i poślizg): <Wynik net={d.mean_net} />.
+            </p>
+          ) : d && d.settled > 0 ? (
+            <p data-testid="sygnaly-wynik">
+              Rozliczonych sygnałów: <span className="liczby">{d.settled}</span>. Trafność i średni
+              wynik pokażemy od {d.min_signals} rozliczonych: przy mniejszej liczbie nic nie mówią.
+              Wynik każdego sygnału jest w tabeli niżej.
             </p>
           ) : (
             <p className="drugorzedny" data-testid="sygnaly-wynik">

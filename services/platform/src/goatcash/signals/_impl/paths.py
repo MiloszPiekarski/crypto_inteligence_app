@@ -160,28 +160,37 @@ def simulate(  # noqa: PLR0913 (kolumny świec)
 @dataclass(frozen=True, slots=True)
 class FutureCheck:
     """Sprawdzenie symulacji na prawdziwych świecach (`ml/sygnaly/kalibracja_przyszlosci.py`,
-    audyt 14.12.2026, W2): pokrycie pasm i błąd szans dotknięcia poza próbą."""
+    audyt 14.12.2026, W2; recenzja S24): pokrycie pasm, błąd szans dotknięcia na poziomach do
+    5% (tam stoi stop), największe zaniżenie szansy w dół i w górę oraz rzadkie ruchy."""
 
     period_from: date
     period_to: date
     cases: int
+    pairs: int
     coverage_90: float  # odsetek, w którym cena po H była między kwantylami 5 i 95%
     coverage_50: float  # między kwantylami 25 i 75%
-    touch_mean_abs_error: float  # średni |przewidziana − zrealizowana| szansa dotknięcia
-    touch_max_abs_error: float
+    touch_mean_abs_error: float  # średni |przewidziana − zrealizowana| na poziomach do 5%
+    down_underestimate_max: float  # największe (zrealizowana − przewidziana), ruch w dół
+    up_underestimate_max: float
+    rare_predicted: float  # przypadki z przewidzianą szansą < 10%: średnia przewidziana
+    rare_realized: float  # … i odsetek, w którym poziom naprawdę został dotknięty
 
 
 def load_future_check(hours: int) -> FutureCheck:
     text = files("goatcash.signals").joinpath("config/future_check.json").read_text("utf-8")
     doc = cast(dict[str, Any], json.loads(text))
     h = cast(dict[str, Any], doc["horizons"][str(hours)])
-    per = cast(dict[str, str], doc["period"])
+    per = cast(dict[str, str], h["period"])
     return FutureCheck(
         period_from=date.fromisoformat(per["from"]),
         period_to=date.fromisoformat(per["to"]),
         cases=int(h["cases"]),
+        pairs=int(h["pairs"]),
         coverage_90=float(h["coverage_90"]),
         coverage_50=float(h["coverage_50"]),
         touch_mean_abs_error=float(h["touch_mean_abs_error"]),
-        touch_max_abs_error=float(h["touch_max_abs_error"]),
+        down_underestimate_max=float(h["down_underestimate_max"]),
+        up_underestimate_max=float(h["up_underestimate_max"]),
+        rare_predicted=float(h["rare_predicted"]),
+        rare_realized=float(h["rare_realized"]),
     )

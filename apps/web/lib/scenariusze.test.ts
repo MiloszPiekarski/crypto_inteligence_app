@@ -91,5 +91,6 @@ describe("ryzyko, reżim i analogie z faktów dowodów", () => {
     expect(glowne({ k: 20, n_up: 11 }).k).toBe("20");
     expect(glowne({ method: "laplace", n_windows: 26000, n_up: 13200 }).n_up).toBe(BEZ_PRZEWAGI);
     expect(glowne({ k: 20, n_up: 16 }).n_up).toBe("16");
+    expect(glowne({ n_up: 16 }).n_up).toBe(BEZ_PRZEWAGI); // bez liczebności próby: ukryte
   });
 });

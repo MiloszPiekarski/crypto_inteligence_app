@@ -801,6 +801,11 @@ export interface components {
             /** @description ostatni zamknięty sygnał waluty */
             last_closed: components["schemas"]["TradeSignal"] | null;
             /**
+             * Min Signals
+             * @description najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)
+             */
+            min_signals: number;
+            /**
              * Next Check
              * Format: date-time
              */
@@ -1518,8 +1523,9 @@ export interface components {
         };
         /**
          * FutureCheck
-         * @description Sprawdzenie symulacji na prawdziwych świecach 20 par (poza próbą): jak często cena
-         *     po horyzoncie była w pasmach i o ile szanse dotknięcia różniły się od rzeczywistych.
+         * @description Sprawdzenie symulacji na prawdziwych świecach (poza próbą): jak często cena po
+         *     horyzoncie była w pasmach, o ile szanse dotknięcia poziomów do 5% różniły się od
+         *     rzeczywistych, największe ich zaniżenie w dół i w górę oraz rzadkie ruchy (< 10%).
          */
         FutureCheck: {
             /** Cases */
@@ -1535,6 +1541,13 @@ export interface components {
              */
             coverage_90: number;
             /**
+             * Down Underestimate Max
+             * @description zrealizowana − przewidziana
+             */
+            down_underestimate_max: number;
+            /** Pairs */
+            pairs: number;
+            /**
              * Period From
              * Format: date
              */
@@ -1544,10 +1557,23 @@ export interface components {
              * Format: date
              */
             period_to: string;
-            /** Touch Max Abs Error */
-            touch_max_abs_error: number;
-            /** Touch Mean Abs Error */
+            /**
+             * Rare Predicted
+             * @description przewidziana szansa < 10%: średnia
+             */
+            rare_predicted: number;
+            /**
+             * Rare Realized
+             * @description … i odsetek dotknięć w rzeczywistości
+             */
+            rare_realized: number;
+            /**
+             * Touch Mean Abs Error
+             * @description poziomy do 5%
+             */
             touch_mean_abs_error: number;
+            /** Up Underestimate Max */
+            up_underestimate_max: number;
         };
         /** FutureLevel */
         FutureLevel: {
