@@ -313,6 +313,8 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(needs.zmiany.outputs.systemy) }}
+        # 19a–19c: ścieżka sygnałów (ADR-0011, testy.md 3b), od zamknięcia E19 w macierzy, żeby
+        # dowód `G19<faza>.passed.json` miał zielony job bramki na `main` (gate_pass.py).
         gate:
           [
             "1",
@@ -331,6 +333,9 @@ jobs:
             "12p",
             "12p2",
             "12p3",
+            "19a",
+            "19b",
+            "19c",
           ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

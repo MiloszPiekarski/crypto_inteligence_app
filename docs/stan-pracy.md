@@ -3,7 +3,19 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-13
+**Ostatnia aktualizacja:** 2026-12-14
+
+## Krok S7 „przewaga 2” (14.12.2026): brak przewagi, strona bez zmian
+
+PR #317 scalony 14.12.2026, wdrożony na `app.goatcash.app` (decyzja S21: próg 60% w całej
+aplikacji). Właściciel poprosił o „najpotężniejsze narzędzia” (decyzja S22), więc S7
+sprawdził nowe darmowe dane (Binance: przepływ zleceń, basis, funding, open interest
+i proporcje long/short co 5 min; Deribit: DVOL), 4 rodziny strategii (trzy bariery, zdarzenia
+z meta-modelem, carry, ranking), Optunę w foldzie i model bazowy Chronos, na 4 latach poza
+próbą. **Żaden z 28 wariantów nie przechodzi strażnika** (`docs/praca/raport-sygnaly-s7.md`,
+decyzja S23): typy zostają `wyłączone`, strona „Brak sygnału”. Gałąź `claude/E19-S7-przewaga`.
+Dalsze kroki tylko z decyzją właściciela: carry z kosztem zleceń z limitem, płatne dane
+on-chain lub newsy, dłuższe horyzonty.
 
 ## Ścieżka sygnałów 13.12.2026 (wieczór): S1–S5 zrobione lokalnie, czeka na PR i CI
 
