@@ -213,7 +213,7 @@
                 "type": "null"
               }
             ],
-            "description": "werdykt kierunku w 24 h: `up`/`down` tylko przy przewadze zmierzonej w walk-forward i `p_up` poza przedziałem [45%; 55%]; `no_edge`: brak przewagi (ocena równa częstości wzrostów albo blisko rzutu monetą); null: brak oceny kierunku",
+            "description": "werdykt kierunku w 24 h: `up`/`down` tylko przy przewadze zmierzonej w walk-forward i `p_up` ≥ 60% albo ≤ 40% (decyzja S21); `no_edge`: brak przewagi (ocena równa częstości wzrostów albo szansa poniżej 60% w każdą stronę); null: brak oceny kierunku",
             "title": "Direction"
           },
           "disagreement": {
@@ -515,6 +515,92 @@
           "disclaimer"
         ],
         "title": "AssetNarrative",
+        "type": "object"
+      },
+      "AssetSignal": {
+        "additionalProperties": false,
+        "description": "Bieżący sygnał waluty albo „Brak sygnału” z powodem.",
+        "properties": {
+          "asset": {
+            "examples": [
+              "BTC"
+            ],
+            "pattern": "^[A-Z0-9]{2,15}$",
+            "title": "Asset",
+            "type": "string"
+          },
+          "disclaimer": {
+            "description": "informacja o braku porady inwestycyjnej (F-37)",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "enabled_types": {
+            "minimum": 0.0,
+            "title": "Enabled Types",
+            "type": "integer"
+          },
+          "last_closed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TradeSignal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ostatni zamknięty sygnał waluty"
+          },
+          "next_check": {
+            "format": "date-time",
+            "title": "Next Check",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "dlaczego brak sygnału (null, gdy sygnał jest)",
+            "title": "Reason"
+          },
+          "signal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TradeSignal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "aktywny albo otwarty sygnał; null: brak"
+          },
+          "signal_type_info": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignalTypeInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "typ sygnału z trafnością w teście i na żywo (null bez sygnału)"
+          }
+        },
+        "required": [
+          "asset",
+          "signal",
+          "signal_type_info",
+          "reason",
+          "last_closed",
+          "enabled_types",
+          "next_check",
+          "disclaimer"
+        ],
+        "title": "AssetSignal",
         "type": "object"
       },
       "Backtest": {
@@ -1789,6 +1875,136 @@
         "title": "ForecastExplanation",
         "type": "object"
       },
+      "FutureChart": {
+        "additionalProperties": false,
+        "description": "Możliwe ścieżki ceny (bootstrap zwrotów 1 h z 30 dni, zmienność EWMA) i szanse\ndotknięcia poziomów (kalkulator stopu). Rozrzut, nie kierunek.",
+        "properties": {
+          "as_of": {
+            "description": "koniec ostatniej świecy 1 h",
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "asset": {
+            "examples": [
+              "BTC"
+            ],
+            "pattern": "^[A-Z0-9]{2,15}$",
+            "title": "Asset",
+            "type": "string"
+          },
+          "disclaimer": {
+            "description": "informacja o braku porady inwestycyjnej (F-37)",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "horizon_hours": {
+            "enum": [
+              24,
+              168
+            ],
+            "title": "Horizon Hours",
+            "type": "integer"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "paths": {
+            "description": "przykładowe ścieżki (100)",
+            "items": {
+              "items": {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Paths",
+            "type": "array"
+          },
+          "price": {
+            "exclusiveMinimum": 0.0,
+            "title": "Price",
+            "type": "number"
+          },
+          "quantiles": {
+            "items": {
+              "$ref": "#/components/schemas/FutureLevel"
+            },
+            "title": "Quantiles",
+            "type": "array"
+          },
+          "sigma_1h": {
+            "description": "bieżąca zmienność godzinowa (EWMA)",
+            "exclusiveMinimum": 0.0,
+            "title": "Sigma 1H",
+            "type": "number"
+          },
+          "step_hours": {
+            "minimum": 1.0,
+            "title": "Step Hours",
+            "type": "integer"
+          },
+          "steps": {
+            "description": "godziny od teraz dla kolejnych punktów",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "touch": {
+            "items": {
+              "$ref": "#/components/schemas/TouchChance"
+            },
+            "title": "Touch",
+            "type": "array"
+          }
+        },
+        "required": [
+          "asset",
+          "horizon_hours",
+          "as_of",
+          "step_hours",
+          "price",
+          "sigma_1h",
+          "steps",
+          "quantiles",
+          "paths",
+          "touch",
+          "note",
+          "disclaimer"
+        ],
+        "title": "FutureChart",
+        "type": "object"
+      },
+      "FutureLevel": {
+        "additionalProperties": false,
+        "properties": {
+          "p": {
+            "description": "poziom kwantyla",
+            "exclusiveMaximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "P",
+            "type": "number"
+          },
+          "prices": {
+            "description": "cena kwantyla w każdym kroku",
+            "items": {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            "title": "Prices",
+            "type": "array"
+          }
+        },
+        "required": [
+          "p",
+          "prices"
+        ],
+        "title": "FutureLevel",
+        "type": "object"
+      },
       "Health": {
         "additionalProperties": false,
         "properties": {
@@ -2418,7 +2634,7 @@
                 "type": "null"
               }
             ],
-            "description": "werdykt kierunku w 24 h: `up`/`down` tylko przy przewadze zmierzonej w walk-forward i `p_up` poza przedziałem [45%; 55%]; `no_edge`: brak przewagi (ocena równa częstości wzrostów albo blisko rzutu monetą); null: brak oceny kierunku",
+            "description": "werdykt kierunku w 24 h: `up`/`down` tylko przy przewadze zmierzonej w walk-forward i `p_up` ≥ 60% albo ≤ 40% (decyzja S21); `no_edge`: brak przewagi (ocena równa częstości wzrostów albo szansa poniżej 60% w każdą stronę); null: brak oceny kierunku",
             "title": "Direction"
           },
           "method": {
@@ -3123,6 +3339,264 @@
         "title": "ShapPart",
         "type": "object"
       },
+      "SignalHistory": {
+        "additionalProperties": false,
+        "description": "Dziennik sygnałów (najnowsze pierwsze) z wynikiem łącznym rozliczonych.",
+        "properties": {
+          "disclaimer": {
+            "description": "informacja o braku porady inwestycyjnej (F-37)",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "first_settled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "chwila decyzji pierwszego rozliczonego sygnału (początek porównań)",
+            "title": "First Settled At"
+          },
+          "hit_rate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hit Rate"
+          },
+          "hits": {
+            "minimum": 0.0,
+            "title": "Hits",
+            "type": "integer"
+          },
+          "mean_net": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "średni wynik na transakcję (zwrot log)",
+            "title": "Mean Net"
+          },
+          "settled": {
+            "minimum": 0.0,
+            "title": "Settled",
+            "type": "integer"
+          },
+          "signals": {
+            "items": {
+              "$ref": "#/components/schemas/TradeSignal"
+            },
+            "title": "Signals",
+            "type": "array"
+          },
+          "total_net": {
+            "description": "suma wyników po kosztach (zwrot log)",
+            "title": "Total Net",
+            "type": "number"
+          },
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/SignalTypeInfo"
+            },
+            "title": "Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "signals",
+          "settled",
+          "hits",
+          "hit_rate",
+          "total_net",
+          "mean_net",
+          "first_settled_at",
+          "types",
+          "disclaimer"
+        ],
+        "title": "SignalHistory",
+        "type": "object"
+      },
+      "SignalTypeInfo": {
+        "additionalProperties": false,
+        "description": "Typ sygnału i status strażnika przewagi (walk-forward i rozliczenia na żywo).",
+        "properties": {
+          "horizon_hours": {
+            "minimum": 1.0,
+            "title": "Horizon Hours",
+            "type": "integer"
+          },
+          "k": {
+            "exclusiveMinimum": 0.0,
+            "title": "K",
+            "type": "number"
+          },
+          "live_hit_rate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Hit Rate"
+          },
+          "live_mean_net": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Mean Net"
+          },
+          "live_settled": {
+            "minimum": 0.0,
+            "title": "Live Settled",
+            "type": "integer"
+          },
+          "side": {
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "signal_type": {
+            "examples": [
+              "H24_k1"
+            ],
+            "pattern": "^H[0-9]+_k[0-9.]+$",
+            "title": "Signal Type",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "testowy",
+              "potwierdzony",
+              "wyłączony"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "walk_forward_hit_rate": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Walk Forward Hit Rate",
+            "type": "number"
+          },
+          "walk_forward_mean_net": {
+            "title": "Walk Forward Mean Net",
+            "type": "number"
+          },
+          "walk_forward_months": {
+            "minimum": 0.0,
+            "title": "Walk Forward Months",
+            "type": "integer"
+          },
+          "walk_forward_months_positive": {
+            "minimum": 0.0,
+            "title": "Walk Forward Months Positive",
+            "type": "integer"
+          },
+          "walk_forward_n": {
+            "minimum": 0.0,
+            "title": "Walk Forward N",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "signal_type",
+          "side",
+          "horizon_hours",
+          "k",
+          "status",
+          "walk_forward_n",
+          "walk_forward_hit_rate",
+          "walk_forward_mean_net",
+          "walk_forward_months",
+          "walk_forward_months_positive",
+          "live_settled",
+          "live_hit_rate",
+          "live_mean_net"
+        ],
+        "title": "SignalTypeInfo",
+        "type": "object"
+      },
+      "SignalsNow": {
+        "additionalProperties": false,
+        "description": "Sygnały aktywne (czekają na wejście) i otwarte, typy sygnałów i ich status.",
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "disclaimer": {
+            "description": "informacja o braku porady inwestycyjnej (F-37)",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "enabled_types": {
+            "minimum": 0.0,
+            "title": "Enabled Types",
+            "type": "integer"
+          },
+          "next_check": {
+            "format": "date-time",
+            "title": "Next Check",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "signals": {
+            "items": {
+              "$ref": "#/components/schemas/TradeSignal"
+            },
+            "title": "Signals",
+            "type": "array"
+          },
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/SignalTypeInfo"
+            },
+            "title": "Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "as_of",
+          "signals",
+          "types",
+          "enabled_types",
+          "next_check",
+          "note",
+          "disclaimer"
+        ],
+        "title": "SignalsNow",
+        "type": "object"
+      },
       "StrategyDraftAnswer": {
         "additionalProperties": false,
         "description": "Podgląd konfiguracji backtestu z generatora strategii (ADR-0009 pkt 8). Backtest\nuruchamia dopiero użytkownik: `POST /v1/backtests` z polem `request`.",
@@ -3217,6 +3691,272 @@
           "sentence"
         ],
         "title": "StrategySentence",
+        "type": "object"
+      },
+      "TouchChance": {
+        "additionalProperties": false,
+        "properties": {
+          "down": {
+            "description": "szansa, że cena spadnie choć raz o tyle",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Down",
+            "type": "number"
+          },
+          "move": {
+            "description": "odległość od ceny (0,05 = 5%)",
+            "exclusiveMaximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Move",
+            "type": "number"
+          },
+          "up": {
+            "description": "szansa, że cena wzrośnie choć raz o tyle",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Up",
+            "type": "number"
+          }
+        },
+        "required": [
+          "move",
+          "down",
+          "up"
+        ],
+        "title": "TouchChance",
+        "type": "object"
+      },
+      "TradeSignal": {
+        "additionalProperties": false,
+        "description": "Plan transakcji zapisany przed faktem i jego rozliczenie (Ledger sygnałów).",
+        "properties": {
+          "as_of": {
+            "description": "chwila decyzji (zamknięcie świecy 1 h)",
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "asset": {
+            "examples": [
+              "BTC"
+            ],
+            "pattern": "^[A-Z0-9]{2,15}$",
+            "title": "Asset",
+            "type": "string"
+          },
+          "close_by": {
+            "description": "zamknij najpóźniej",
+            "format": "date-time",
+            "title": "Close By",
+            "type": "string"
+          },
+          "confidence": {
+            "description": "skalibrowana szansa celu przed stopem",
+            "maximum": 1.0,
+            "minimum": 0.6,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "entry_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry At"
+          },
+          "entry_high": {
+            "exclusiveMinimum": 0.0,
+            "title": "Entry High",
+            "type": "number"
+          },
+          "entry_low": {
+            "exclusiveMinimum": 0.0,
+            "title": "Entry Low",
+            "type": "number"
+          },
+          "entry_price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Price"
+          },
+          "entry_valid_until": {
+            "description": "bez wejścia do tej chwili: unieważniony",
+            "format": "date-time",
+            "title": "Entry Valid Until",
+            "type": "string"
+          },
+          "exit_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit At"
+          },
+          "exit_price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Price"
+          },
+          "expected_net": {
+            "description": "oczekiwany wynik po kosztach (zwrot log)",
+            "exclusiveMinimum": 0.0,
+            "title": "Expected Net",
+            "type": "number"
+          },
+          "horizon_hours": {
+            "minimum": 1.0,
+            "title": "Horizon Hours",
+            "type": "integer"
+          },
+          "net": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wynik po kosztach (zwrot log), po zamknięciu",
+            "title": "Net"
+          },
+          "price": {
+            "description": "cena w chwili decyzji",
+            "exclusiveMinimum": 0.0,
+            "title": "Price",
+            "type": "number"
+          },
+          "quote": {
+            "examples": [
+              "BTC"
+            ],
+            "pattern": "^[A-Z0-9]{2,15}$",
+            "title": "Quote",
+            "type": "string"
+          },
+          "recorded_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "chwila zapisu w dzienniku (najpóźniej godzinę po decyzji, przed wynikiem)",
+            "title": "Recorded At"
+          },
+          "side": {
+            "description": "long: kup; short: sprzedaj",
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "signal_id": {
+            "format": "uuid",
+            "title": "Signal Id",
+            "type": "string"
+          },
+          "signal_type": {
+            "examples": [
+              "H24_k1"
+            ],
+            "pattern": "^H[0-9]+_k[0-9.]+$",
+            "title": "Signal Type",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "open",
+              "closed_tp",
+              "closed_sl",
+              "closed_time",
+              "invalidated"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "stop": {
+            "exclusiveMinimum": 0.0,
+            "title": "Stop",
+            "type": "number"
+          },
+          "target1": {
+            "exclusiveMinimum": 0.0,
+            "title": "Target1",
+            "type": "number"
+          },
+          "target2": {
+            "exclusiveMinimum": 0.0,
+            "title": "Target2",
+            "type": "number"
+          },
+          "type_status": {
+            "enum": [
+              "testowy",
+              "potwierdzony"
+            ],
+            "title": "Type Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signal_id",
+          "asset",
+          "quote",
+          "side",
+          "signal_type",
+          "horizon_hours",
+          "type_status",
+          "as_of",
+          "price",
+          "entry_low",
+          "entry_high",
+          "stop",
+          "target1",
+          "target2",
+          "entry_valid_until",
+          "close_by",
+          "confidence",
+          "expected_net",
+          "status",
+          "entry_at",
+          "entry_price",
+          "exit_at",
+          "exit_price",
+          "net",
+          "recorded_at"
+        ],
+        "title": "TradeSignal",
         "type": "object"
       },
       "VolatilityVsNorm": {
@@ -3988,6 +4728,91 @@
         ]
       }
     },
+    "/v1/assets/{asset_id}/future": {
+      "get": {
+        "description": "Stożek możliwych cen, przykładowe ścieżki i szanse dotknięcia poziomów (S3).\n\nTo nie jest porada inwestycyjna (pole `disclaimer`).",
+        "operationId": "getAssetFuture",
+        "parameters": [
+          {
+            "description": "publiczny identyfikator aktywa",
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "description": "publiczny identyfikator aktywa",
+              "examples": [
+                "2aa59170-4043-1bce-2e3f-7dec46717990"
+              ],
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "horyzont",
+            "in": "query",
+            "name": "horizon",
+            "required": false,
+            "schema": {
+              "default": "24h",
+              "description": "horyzont",
+              "enum": [
+                "24h",
+                "7d"
+              ],
+              "title": "Horizon",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FutureChart"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Możliwe ścieżki ceny",
+        "tags": [
+          "signals"
+        ]
+      }
+    },
     "/v1/assets/{asset_id}/indicators": {
       "get": {
         "description": "EMA 20 i 50, wstęgi Bollingera (20, 2) i RSI 14 dla ostatnich świec, od najnowszej.\n\nTe same wzory co cechy `fs-1p` (E5), liczone na świecach wybranego interwału; po luce\nw świecach wskaźniki startują od nowa, a wartość przed końcem okna to null.",
@@ -4222,6 +5047,75 @@
         "summary": "Perspektywa ceny na 24 h",
         "tags": [
           "analysis"
+        ]
+      }
+    },
+    "/v1/assets/{asset_id}/signal": {
+      "get": {
+        "description": "Plan transakcji waluty (aktywny albo otwarty sygnał) albo „Brak sygnału” z powodem.\n\nTo nie jest porada inwestycyjna (pole `disclaimer`).",
+        "operationId": "getAssetSignal",
+        "parameters": [
+          {
+            "description": "publiczny identyfikator aktywa",
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "description": "publiczny identyfikator aktywa",
+              "examples": [
+                "2aa59170-4043-1bce-2e3f-7dec46717990"
+              ],
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetSignal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Sygnał waluty",
+        "tags": [
+          "signals"
         ]
       }
     },
@@ -5113,6 +6007,96 @@
         ]
       }
     },
+    "/v1/signals": {
+      "get": {
+        "description": "Sygnały aktywne (czekają na wejście) i otwarte oraz typy sygnałów ze statusem.\n\nTo nie jest porada inwestycyjna (pole `disclaimer`).",
+        "operationId": "listSignals",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalsNow"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Sygnały teraz",
+        "tags": [
+          "signals"
+        ]
+      }
+    },
+    "/v1/signals/history": {
+      "get": {
+        "description": "Sygnały od najnowszego z rozliczeniem i wynik łączny wszystkich rozliczonych.\n\nTo nie jest porada inwestycyjna (pole `disclaimer`).",
+        "operationId": "listSignalHistory",
+        "parameters": [
+          {
+            "description": "liczba sygnałów",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "description": "liczba sygnałów",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalHistory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Dziennik sygnałów",
+        "tags": [
+          "signals"
+        ]
+      }
+    },
     "/v1/strategy-drafts": {
       "post": {
         "description": "Zdanie po polsku → konfiguracja backtestu E11 do podglądu (tylko dla zalogowanych,\nz limitem dziennym). Backtest nie jest uruchamiany: uruchamia go użytkownik przez\n`POST /v1/backtests` z polem `request`. Nie wpisuj danych osobowych.\n\nWyniki w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).",
@@ -5226,6 +6210,10 @@
     {
       "description": "Czat „Zapytaj rynek” dla zalogowanych (G10p)",
       "name": "chat"
+    },
+    {
+      "description": "Sygnały transakcyjne i ich dziennik (E19a)",
+      "name": "signals"
     }
   ]
 }

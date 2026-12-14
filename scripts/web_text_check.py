@@ -1,11 +1,11 @@
-"""Język tekstów panelu (E12b, G12p): teksty zebrane z widoków przez Playwright
-(`apps/web/e2e/.out/teksty/*.txt`) przechodzą tę samą kontrolę co komunikaty E9
-(`goatcash.fusion.api.problems`): bez słów decyzyjnych, słów porady i trybu rozkazującego.
+"""Teksty panelu (E12b, G12p; E12c, G12p2; E12d, G12p3): teksty zebrane z widoków przez
+Playwright (`apps/web/e2e/.out/teksty/*.txt`) przechodzą kontrolę integralności tekstu
+(`goatcash.fusion.api.problems`: znaki niewidoczne, znaki łączące, litery udające łacinę),
+a każdy wymagany widok i stan musi być zebrany.
 
-Wyjątki są nazwami własnymi z metodologii, nie zwrotami do użytkownika, i są zapisane tutaj
-jawnie: „kup i trzymaj” jako nazwa strategii odniesienia (F-25; cała linia, przed dwukropkiem
-albo nawiasem, w cudzysłowie) oraz „zbiór zamknięty” (nazwa zbioru testowego modelu ML
-w opisie agenta z API).
+Od ADR-0011 (13.12.2026, decyzja S12) słowa „kup”, „sprzedaj”, „zamknij” i tryb
+rozkazujący są na stronie dozwolone (plan transakcji z silnika sygnałów); dawna kontrola
+słów decyzyjnych i porady nie dotyczy już tekstów strony.
 
     uv run python scripts/web_text_check.py        # widoki E12b (G12p)
     uv run python scripts/web_text_check.py --ai   # widoki AI i konta E12c (G12p2)
@@ -14,7 +14,6 @@ w opisie agenta z API).
 
 from __future__ import annotations
 
-import re
 import sys
 from pathlib import Path
 
@@ -104,32 +103,14 @@ REQUIRED_KINO = tuple(
     )
 )
 MIN_LINES = 3
-# „kup i trzymaj” tylko jako nazwa strategii: cała linia, przed dwukropkiem, nawiasem albo
-# w cudzysłowie; „Kup i trzymaj BTC.” jako zdanie nie przechodzi (audyt E12b, nr 6).
-ALLOWED_PHRASES = (
-    re.compile(r"^kup i trzymaj$", re.IGNORECASE),
-    re.compile(r"\bkup i trzymaj(?=\s*[:(])", re.IGNORECASE),
-    re.compile(r"„kup i trzymaj”", re.IGNORECASE),
-    re.compile(r"\bzbi(?:ór|oru|orze) zamknięt(?:y|ego|ym)\b", re.IGNORECASE),
-)
-
-
-# Linie z tekstem sterowania (przyciski, odnośniki, etykiety pól; znacznik z e2e/pomoc.ts):
-# etykieta przycisku w trybie rozkazującym („Pokaż dane”, „Szukaj”) nie jest poradą, więc
-# ta jedna reguła ich nie dotyczy; słowa decyzyjne i porady tak („Kupuj BTC” nie przejdzie).
+# Linie z tekstem sterowania (przyciski, odnośniki, etykiety pól) mają znacznik z e2e/pomoc.ts.
 CONTROL_MARK = "⟦S⟧ "
 
 
 def line_problems(line: str) -> list[str]:
-    control = line.startswith(CONTROL_MARK)
-    if control:
+    if line.startswith(CONTROL_MARK):
         line = line[len(CONTROL_MARK) :]
-    for phrase in ALLOWED_PHRASES:
-        line = phrase.sub(" ", line)
-    found = problems(line)
-    if control:
-        found = [p for p in found if not p.startswith("tryb rozkazujący")]
-    return found
+    return problems(line)
 
 
 def check(texts: Path, required: tuple[str, ...] = REQUIRED) -> list[str]:
@@ -161,7 +142,7 @@ def main() -> int:
     if errors:
         return 1
     count = len(list(TEXTS.glob("*.txt")))
-    print(f"PASS język tekstów panelu: {count} widoków i stanów bez słów decyzyjnych i porady")
+    print(f"PASS teksty panelu: {count} widoków i stanów, integralność tekstu bez naruszeń")
     return 0
 
 

@@ -1,0 +1,10 @@
+# Nakładka: powiadomienia o sygnałach na Telegram (ADR-0011, E19c, pkt 3; runbook
+# docs/runbooks/sygnaly-telegram.md). deploy.sh dołącza ją (`-f compose.telegram.yaml`) tylko
+# wtedy, gdy env/telegram.env (z SOPS, sekcja `telegram`) ma GOATCASH_TELEGRAM_BOT_TOKEN
+# i GOATCASH_TELEGRAM_CHAT_ID w oczekiwanym formacie. Worker dostaje własną sieć wyjścia
+# telegram-egress (api.telegram.org), bez widoczności usług ze wspólnej sieci egress; wyjście
+# nie jest ograniczone do jednego hosta (proxy z listą: ścieżka produktu), jak ai-egress.
+services:
+  worker:
+    env_file: [./env/telegram.env]
+    networks: [backend, telegram-egress]

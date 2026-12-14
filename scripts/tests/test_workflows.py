@@ -90,14 +90,15 @@ def test_deploy_waits_for_ci_and_verifies_signature() -> None:
 
 def test_deploy_wait_for_ci_leaves_time_for_deploy_and_rollback() -> None:
     """Oczekiwanie na CI + 10 min na wdrożenie z rollbackiem mieści się w limicie joba; limit
-    oczekiwania ≥ 55 min, bo CI na main trwało 45 min 45 s przy kolejce macOS (#233)."""
+    oczekiwania ≥ 70 min, bo CI na main trwało 45 min 45 s przy kolejce macOS (#233), a od
+    14.12.2026 do 67 min przy limicie G1 60 min (#317)."""
     script = (ROOT / "scripts" / "ci" / "wait-for-ci.sh").read_text(encoding="utf-8")
     m = re.search(r"\$\{WAIT_MAX_SECONDS:-(\d+)\}", script)
     assert m, "brak domyślnego WAIT_MAX_SECONDS"
     wait_min = int(m.group(1)) / 60
     job = job_by_name(load_wf("deploy-staging.yml"), "deploy")
     timeout = int(cast(int, job["timeout-minutes"]))
-    assert wait_min >= 55, wait_min
+    assert wait_min >= 70, wait_min
     assert wait_min + 10 <= timeout, (wait_min, timeout)
 
 
@@ -449,7 +450,10 @@ def test_worker_mounts_models_read_only() -> None:
     mounts = [
         str(v) for v in cast(list[object], services["worker"]["volumes"]) if "models" in str(v)
     ]
-    assert mounts == ["${GOATCASH_MODELS_DIR:-../models}/ml_forecaster:/models/ml_forecaster:ro"]
+    assert mounts == [
+        "${GOATCASH_MODELS_DIR:-../models}/ml_forecaster:/models/ml_forecaster:ro",
+        "${GOATCASH_MODELS_DIR:-../models}/signals:/models/signals:ro",  # E19 (ADR-0011)
+    ]
     for name, service in services.items():
         if name != "worker":
             assert not any(
@@ -564,6 +568,18 @@ def test_ai_overlay_is_minimal() -> None:
     assert api_env["GOATCASH_REQUIRE_CLIENT_IP"] == "1"  # recenzja logowania panelu, F7
 
 
+def test_telegram_overlay_is_minimal() -> None:
+    """Powiadomienia o sygnałach (E19c, ADR-0011): token tylko dla workera, własna sieć wyjścia
+    zdefiniowana w compose.yaml bez żadnej usługi (jak ai-egress)."""
+    assert _overlay("compose.telegram.yaml") == {
+        "worker": {"env_file": ["./env/telegram.env"], "networks": ["backend", "telegram-egress"]}
+    }
+    compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
+    assert compose["networks"]["telegram-egress"] == {}
+    for name, service in _services().items():
+        assert "telegram-egress" not in cast(list[str], service["networks"]), name
+
+
 def test_mail_overlay_is_minimal() -> None:
     """„Moje konto” (08.12.2026): klucz Resend tylko dla web, bez nowych sieci (wysyłka przez
     web-egress z compose.login.yaml)."""
@@ -596,7 +612,13 @@ def test_deploy_enables_overlays_only_with_complete_secrets() -> None:
     ) in code
     # R1: plik lokalny dołączany jawnie (przy -f Compose sam go nie czyta), na końcu
     assert "[ ! -f compose.override.yaml ] || FILES+=(-f compose.override.yaml)" in code
-    assert code.count("FILES+=") == 4
+    assert (
+        "if has_format env/telegram.env GOATCASH_TELEGRAM_BOT_TOKEN "
+        "'^[0-9]{5,}:[A-Za-z0-9_-]{30,}$' \\\n"
+        "  && has_format env/telegram.env GOATCASH_TELEGRAM_CHAT_ID '^-?[0-9]{1,20}$'; then\n"
+        "  FILES+=(-f compose.telegram.yaml)"
+    ) in code
+    assert code.count("FILES+=") == 5
     assert code.index("compose.override.yaml") > code.index("FILES+=(-f compose.ai.yaml)")
     assert 'docker compose "${FILES[@]}"' in code
     # R8: COMPOSE_FILE w .env zapisany zaraz po ustaleniu listy, przed pierwszym `compose`
@@ -809,10 +831,11 @@ def test_deploy_smoke_rejects_cloudflare_script_in_panel_html() -> None:
 def test_gate_timeout_has_margin_for_g1() -> None:
     """Drugi audyt E12b, U12: G1 na macOS trwał do 23 min przy limicie 30 (zapas 23%), więc
     temu jobowi 45 min. 08.12.2026 G1 na ubuntu: na main do 29 min, na #251 przerwany po
-    30 min, więc też 45 min. Pozostałe bramki zostają przy 30 min."""
+    30 min, więc też 45 min. 14.12.2026 (#317) G1 na macOS 40–41 min i przerwany po 45 min,
+    więc 60 min. Pozostałe bramki zostają przy 30 min."""
     jobs = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])
     gate = jobs["gate"]
-    expr = "${{ matrix.gate == '1' && 45 || 30 }}"
+    expr = "${{ matrix.gate == '1' && 60 || 30 }}"
     assert gate["timeout-minutes"] == expr
     matrix = cast(dict[str, object], cast(dict[str, object], gate["strategy"])["matrix"])
     assert "1" in cast(list[str], matrix["gate"])

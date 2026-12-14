@@ -39,7 +39,10 @@ BASELINES: tuple[str, ...] = ("baseline_50", "baseline_freq")
 REFERENCE = "baseline_freq"
 RISK_AGENT = "risk"
 REGIME_AGENT = "regime"
-COIN_FLIP = (0.45, 0.55)
+# Próg właściciela (ADR-0011 pkt 2, decyzja S21 z 14.12.2026): ocena kierunku i liczba szansy
+# tylko przy co najmniej 60% w którąś stronę; bliżej 50% jest „brak przewagi” bez liczby.
+SHOW_MIN = 0.60
+COIN_FLIP = (round(1 - SHOW_MIN, 10), SHOW_MIN)  # przedział otwarty (40%, 60%)
 NO_EDGE_HINT = "metoda_czestosc"
 Method = Literal["fusion", "best_agent"]
 Direction = Literal["up", "down", "no_edge"]
@@ -206,6 +209,13 @@ def _direction(
     return p[best], best, []
 
 
+def edge_shown(p_up: float | None) -> bool:
+    """Czy szansę wzrostu wolno pokazać liczbą (decyzja S21, ADR-0011 pkt 2): co najmniej 60%
+    w którąś stronę (`p_up` ≥ 0,6 albo ≤ 0,4). Ta sama reguła co `szansaDoPokazania`
+    w `apps/web/lib/sygnaly.ts`; NaN i brak oceny: nie."""
+    return p_up is not None and math.isfinite(p_up) and max(p_up, 1.0 - p_up) >= SHOW_MIN
+
+
 def direction_verdict(
     p_up: float | None, method: str, source_agent: str | None, message_ids: Iterable[str]
 ) -> Direction | None:
@@ -217,17 +227,18 @@ def direction_verdict(
     - None: brak oceny kierunku (`p_up` null);
     - `no_edge`: ocena równa punktowi odniesienia (reguła awaryjna z `baseline_*` albo
       komunikat `metoda_czestosc`: żaden agent nie przewidywał lepiej niż częstość wzrostów)
-      albo `p_up` w przedziale domkniętym `COIN_FLIP` (komunikat „blisko rzutu monetą”);
-    - `up`/`down`: `p_up` powyżej/poniżej przedziału `COIN_FLIP`.
+      albo `p_up` w przedziale otwartym `COIN_FLIP` (komunikat „blisko rzutu monetą”;
+      decyzja S21: poniżej 60% w każdą stronę);
+    - `up`/`down`: `p_up` ≥ 60% / ≤ 40% (`edge_shown`).
     Liczone z pól zapisanej oceny (bez migracji): API, Narrator, Adwokat i czat używają tej
     samej reguły.
     """
     if p_up is None:
         return None
     baseline = method == "best_agent" and source_agent in BASELINES
-    if baseline or NO_EDGE_HINT in set(message_ids) or COIN_FLIP[0] <= p_up <= COIN_FLIP[1]:
+    if baseline or NO_EDGE_HINT in set(message_ids) or not edge_shown(p_up):
         return "no_edge"
-    return "up" if p_up > COIN_FLIP[1] else "down"
+    return "up" if p_up > 0.5 else "down"  # noqa: PLR2004
 
 
 def _quantiles(params: FusionParams, fresh: Mapping[str, EvidenceIn]) -> Quantiles5 | None:
@@ -293,8 +304,8 @@ def build_assessment(  # noqa: PLR0913 (wejścia oceny jawnie)
     }
     messages = [_warning(templates, r.code, fill) for r in risk.reasons]
     messages.append(_method_hint(params, templates, source))
-    if p_up is not None and COIN_FLIP[0] <= p_up <= COIN_FLIP[1]:
-        messages.append(templates.render("blisko_rzutu_moneta", p_up=percent(p_up, 0)))
+    if p_up is not None and not edge_shown(p_up):
+        messages.append(templates.render("blisko_rzutu_moneta"))
     if quantiles is not None:
         messages.append(
             templates.render(

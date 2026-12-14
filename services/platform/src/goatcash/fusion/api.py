@@ -8,6 +8,7 @@ from goatcash.fusion._impl.assessment import (
     REFERENCE,
     REGIME_AGENT,
     RISK_AGENT,
+    SHOW_MIN,
     Assessment,
     Direction,
     EvidenceIn,
@@ -16,6 +17,7 @@ from goatcash.fusion._impl.assessment import (
     agents_disagreement,
     build_assessment,
     direction_verdict,
+    edge_shown,
     fresh_evidence,
     risk_var,
 )
@@ -40,7 +42,7 @@ from goatcash.fusion._impl.core import (
     weighted_median,
 )
 from goatcash.fusion._impl.job import AssessmentJob, AssessmentSink, JobStats
-from goatcash.fusion._impl.language import problems
+from goatcash.fusion._impl.language import integrity_problems, problems, recommendation_problems
 from goatcash.fusion._impl.messages import (
     HINTS,
     KINDS,
@@ -132,6 +134,7 @@ __all__ = [
     "REGIME_AGENT",
     "RISK_AGENT",
     "SECTIONS",
+    "SHOW_MIN",
     "W_MAX",
     "AgentStat",
     "Assessment",
@@ -180,11 +183,13 @@ __all__ = [
     "decide",
     "direction_verdict",
     "disagreement",
+    "edge_shown",
     "fit_at",
     "fit_calibration",
     "fit_pool",
     "fit_weights",
     "fresh_evidence",
+    "integrity_problems",
     "known",
     "level_of",
     "load_params",
@@ -206,6 +211,7 @@ __all__ = [
     "problems",
     "production_params",
     "quantile_weights",
+    "recommendation_problems",
     "render",
     "risk_thresholds",
     "risk_var",

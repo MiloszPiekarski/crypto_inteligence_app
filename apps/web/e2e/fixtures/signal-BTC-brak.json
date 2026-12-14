@@ -1,0 +1,10 @@
+{
+  "asset": "BTC",
+  "signal": null,
+  "signal_type_info": null,
+  "reason": "Brak sygnału: żaden typ sygnału nie przeszedł strażnika przewagi. W teście na danych od 2023 r. (walk-forward, po kosztach) sygnały z pewnością modelu co najmniej 60% nie trafiały w co najmniej 55% albo nie dawały zysku stabilnie w czasie. Nie pokazujemy prognoz w okolicy 50%.",
+  "last_closed": null,
+  "enabled_types": 0,
+  "next_check": "2026-12-05T12:05:00Z",
+  "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
+}

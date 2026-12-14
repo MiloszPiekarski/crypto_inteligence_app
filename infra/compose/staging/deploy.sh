@@ -131,6 +131,16 @@ if has_format env/llm.env ANTHROPIC_API_KEY '^sk-ant-[A-Za-z0-9_-]+$'; then
 else
   echo "funkcje AI na modelu: wyłączone (brak ANTHROPIC_API_KEY w formacie sk-ant- w env/llm.env; szablony i komunikaty)"
 fi
+# Powiadomienia o sygnałach na Telegram (E19c, ADR-0011): token bota i chat id z SOPS (sekcja
+# `telegram`, runbook docs/runbooks/sygnaly-telegram.md); bez nich kolejka powiadomień
+# zapełnia się w bazie, ale worker nie ma wyjścia do internetu i nic nie wysyła.
+if has_format env/telegram.env GOATCASH_TELEGRAM_BOT_TOKEN '^[0-9]{5,}:[A-Za-z0-9_-]{30,}$' \
+  && has_format env/telegram.env GOATCASH_TELEGRAM_CHAT_ID '^-?[0-9]{1,20}$'; then
+  FILES+=(-f compose.telegram.yaml)
+  echo "powiadomienia Telegram: włączone (compose.telegram.yaml)"
+else
+  echo "powiadomienia Telegram: wyłączone (brak GOATCASH_TELEGRAM_BOT_TOKEN i GOATCASH_TELEGRAM_CHAT_ID w env/telegram.env)"
+fi
 # Plik lokalny serwera albo testu (G3: repozytorium kopii w teście); na serwerze go nie ma
 # (rsync --delete). Przy jawnym -f Compose sam go nie dołącza (recenzja wdrożenia logowania, R1).
 [ ! -f compose.override.yaml ] || FILES+=(-f compose.override.yaml)

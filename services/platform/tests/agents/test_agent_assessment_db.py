@@ -694,6 +694,8 @@ def test_worker_narrates_within_role_connection_limit(
         job = w.agent_worker.assessments
         assert job.dq_status("BTC", "USDT") == "down"  # leniwe połączenie statusu DQ
         job.store.db.run(_ping)  # leniwe połączenie zapisu ocen
+        assert w.signals.store.unsettled() == []  # leniwe połączenie Ledgera sygnałów (E19a)
+        assert w.notifications.claim(1, t + H) == []  # leniwe połączenie kolejki (E19c)
         assert w.narrations.submit("BTC")
         deadline = time.monotonic() + 60
         while w.narrations.saved + w.narrations.errors == 0 and time.monotonic() < deadline:

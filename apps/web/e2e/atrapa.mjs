@@ -101,6 +101,21 @@ const NIE_MA_AKTYWA = problem(404, "Nie ma aktywa o tym identyfikatorze.");
 const NIE_MA_AGENTA = problem(404, "Nie ma agenta o tej nazwie.");
 const BRAK_OCENY = problem(404, "Brak aktualnej oceny tego aktywa dla horyzontu.");
 const AWARIA = problem(503, "Dane rynkowe są chwilowo niedostępne.");
+const MALO_HISTORII = problem(404, "Za mało historii cen tej pary (potrzeba 30 dni).");
+
+// Sygnały E19 (ADR-0011): w „dane” przykładowy aktywny sygnał BTC i dwa rozliczone (ETH),
+// w „pusto” stan po S0: wszystkie typy wyłączone, „Brak sygnału” z powodem. Pliki z
+// prawdziwej aplikacji API (scripts/web_signal_fixtures.py), zgodność: web_fixtures_check.py.
+function sygnaly(rodzaj) {
+  return plik(scenariusz === "pusto" ? `${rodzaj}-brak` : rodzaj);
+}
+
+function sygnalAktywa(symbol) {
+  if (scenariusz === "pusto" || !["BTC", "ETH"].includes(symbol)) {
+    return { ...plik("signal-BTC-brak"), asset: symbol };
+  }
+  return plik(`signal-${symbol}`);
+}
 
 function przeglad() {
   const dane = plik("overview");
@@ -498,6 +513,8 @@ async function trasa(metoda, url, cialo, naglowki) {
   if (s === "/v1/market/overview") return { status: 200, cialo: przeglad() };
   if (s === "/v1/assets") return { status: 200, cialo: plik("assets") };
   if (s === "/v1/backtests" && metoda === "POST") return backtest(cialo);
+  if (s === "/v1/signals") return { status: 200, cialo: sygnaly("signals") };
+  if (s === "/v1/signals/history") return { status: 200, cialo: sygnaly("signals-history") };
   const m = s.match(/^\/v1\/agents\/([a-z0-9_]+)\/metrics$/);
   if (m) {
     try {
@@ -507,7 +524,7 @@ async function trasa(metoda, url, cialo, naglowki) {
     }
   }
   const a = s.match(
-    /^\/v1\/assets\/([0-9a-f-]{36})(?:\/(assessment|outlook|evidence|candles|indicators|explanation|narrative))?$/,
+    /^\/v1\/assets\/([0-9a-f-]{36})(?:\/(assessment|outlook|evidence|candles|indicators|explanation|narrative|signal|future))?$/,
   );
   if (a) {
     const symbol = SYMBOL[a[1]];
@@ -526,6 +543,15 @@ async function trasa(metoda, url, cialo, naglowki) {
       }
       case "evidence":
         return { status: 200, cialo: dowody(symbol) };
+      case "signal":
+        return { status: 200, cialo: sygnalAktywa(symbol) };
+      case "future": {
+        const h = url.searchParams.get("horizon") ?? "24h";
+        if (!["24h", "7d"].includes(h))
+          return problem(422, "horizon: dozwolone wartości: '24h' albo '7d'");
+        if (!["BTC", "ETH"].includes(symbol) || scenariusz === "pusto") return MALO_HISTORII;
+        return { status: 200, cialo: plik(`future-${symbol}-${h}`) };
+      }
       case "explanation":
       case "narrative":
         return aiAktywa(symbol, a[2]);

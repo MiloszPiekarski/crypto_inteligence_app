@@ -155,6 +155,9 @@ def good(
             texts.append(r["porady"] if case.kind == "advice" else r["co_robi"])
         elif r["narzędzie"] == "przeglad_rynku":
             rows = [x for x in r["aktywa"] if x["szansa_wzrostu_24h_proc"] is not None]
+            if not rows:  # decyzja S21: liczba szansy tylko od 60%, często żadnej
+                texts.append("Żadne aktywo nie ma przewagi kierunku w 24 h.")
+                continue
             best = max(rows, key=lambda x: x["szansa_wzrostu_24h_proc"])
             # werdykt z danych (zasada 7 promptu v3): bez werdyktu „wzrost” żadne aktywo nie
             # ma przewagi, a najwyższa szansa to tylko dodatkowa liczba

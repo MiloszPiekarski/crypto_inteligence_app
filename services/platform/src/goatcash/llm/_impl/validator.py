@@ -18,7 +18,8 @@ Tekst modelu trafia do użytkownika tylko wtedy, gdy:
    uniwersum, spoza danych i spoza znanych skrótów (`ACRONYMS`) to naruszenie (ticker obcego
    aktywa, np. PEPE); nazwy dłuższe są dopasowywane pierwsze („Bitcoin Cash” to BCH);
 4. **brak sformułowań zakazanych**: słownik i reguły kontroli języka E9
-   (`goatcash.fusion.api.problems`: słowa decyzyjne, porady, tryb rozkazujący, wykrzyknik,
+   (`goatcash.fusion.api.recommendation_problems`, od ADR-0011 nie `problems`, które
+   sprawdza już tylko integralność: słowa decyzyjne, porady, tryb rozkazujący, wykrzyknik,
    znaki niewidoczne i litery spoza alfabetu) oraz zwroty pewności i gwarancji zysku
    (`CERTAINTY`, roadmapa E10 pkt 4: „na pewno”, „zagwarantowany”, „bez wątpienia”).
 
@@ -44,7 +45,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, cast
 
-from goatcash.fusion.api import problems as language_problems
+from goatcash.fusion.api import recommendation_problems as language_problems
 from goatcash.llm._impl.numbers import (
     Found,
     Reading,
@@ -325,6 +326,9 @@ class Facts:
     counts: tuple[float, ...] = ()
     # odpowiedź z wiedzy ogólnej (czat): prognozy, stan bieżący i ułamki zawsze naruszeniem
     general: bool = False
+    # szanse z danych w procentach (pola `szansa_wzrostu*`, fakty `p_up_state_*`, `prob_*`):
+    # liczba przy słowie „szansa” musi być jedną z nich (decyzja S21, `chance_problems`)
+    chances: tuple[float, ...] = ()
 
     def decimals(self) -> list[Decimal]:
         return [to_decimal(x) for x in self.numbers]
@@ -405,6 +409,57 @@ def _walk(data: object) -> Iterator[tuple[str | None, object]]:
             yield from _walk(v)
 
 
+CHANCE_PERCENT_KEYS = ("szansa_wzrostu",)  # pola w procentach (np. 62.4)
+CHANCE_FRACTION_KEYS = ("p_up_state_", "prob_")  # fakty agentów w ułamkach (np. 0.624)
+PERCENT_SCALE_F = 100.0
+# próg właściciela (ADR-0011 pkt 2, decyzja S21): liczba szansy z przedziału (40%; 60%)
+# nigdy nie jest wynikiem do pokazania
+CHANCE_LOW, CHANCE_HIGH = Decimal(40), Decimal(60)
+_CHANCE = re.compile(
+    r"(?i)\b(?:szans\w*|prawdopodobie\w*|pewno\w*)"
+    r"(?P<gap>[^.,;!?\n%]{0,60}?)"
+    r"(?P<num>[0-9]+(?:[,.][0-9]+)?)\s?%"
+)
+_THRESHOLD = re.compile(r"(?i)\b(?:pr[oó]g\w*|poniżej|powyżej|co najmniej|najwyżej)\b")
+
+
+def chance_problems(text: str, facts: Facts) -> list[str]:
+    """Decyzja S21 (14.12.2026): procent zaraz po słowie „szansa”, „prawdopodobieństwo” albo
+    „pewność” (to samo zdanie, do 60 znaków) jest szansą. Wolno napisać tylko szansę z pól
+    szansy w danych (`Facts.chances`) i nigdy z przedziału (40%; 60%); próg „60%” albo „40%”
+    tylko ze słowem progu („poniżej progu 60%”). Sam walidator liczb tego nie łapał: liczba
+    z innego pola danych (np. RSI 48,7) przechodziła jako „szansa 48,7%”, a „60%” z komunikatu
+    o progu jako zmyślona szansa (niezależna recenzja S21, B2 i W1)."""
+    out: list[str] = []
+    known = [to_decimal(x) for x in facts.chances]
+    for m in _CHANCE.finditer(unicodedata.normalize("NFKC", text)):
+        raw = m.group("num").replace(",", ".")
+        value = Decimal(raw)
+        places = len(raw.split(".")[1]) if "." in raw else 0
+        label = m.group("num") + "%"
+        if _THRESHOLD.search(m.group("gap")):
+            if value not in {CHANCE_LOW, CHANCE_HIGH}:
+                out.append(f"szansa przy progu inna niż próg 60%/40%: {label}")
+            continue
+        if CHANCE_LOW < value < CHANCE_HIGH:
+            out.append(f"szansa w okolicy 50% (decyzja S21): {label}")
+        elif not _value_matches(value, places, 0, False, known):
+            out.append(f"szansa spoza pól szansy w danych: {label}")
+    return out
+
+
+def near_half_problems(text: str) -> list[str]:
+    """Sama część reguły S21 bez danych (zapisane narracje, `stored_problems`): szansa
+    z przedziału (40%; 60%) przy słowie szansy bez słowa progu. Narracja zapisana przed
+    wdrożeniem S21 („szansa wzrostu 52%”) nie jest pokazywana (recenzja S21, W3)."""
+    out: list[str] = []
+    for m in _CHANCE.finditer(unicodedata.normalize("NFKC", text)):
+        value = Decimal(m.group("num").replace(",", "."))
+        if not _THRESHOLD.search(m.group("gap")) and CHANCE_LOW < value < CHANCE_HIGH:
+            out.append(f"szansa w okolicy 50% (decyzja S21): {m.group('num')}%")
+    return out
+
+
 def facts_of(data: object, assets: Iterable[str], refs: Iterable[str] = ()) -> Facts:
     """Fakty z danych podanych modelowi (liczby, nazwy, aktywa, odnośniki, okresy, werdykty
     kierunku i to, czy dane opisują ruch ceny)."""
@@ -422,6 +477,14 @@ def facts_of(data: object, assets: Iterable[str], refs: Iterable[str] = ()) -> F
         for k, v in pairs
         if k in NON_PERCENT_KEYS and isinstance(v, int | float) and not isinstance(v, bool)
     ]
+    chances = tuple(
+        float(v) * (1.0 if k.startswith(CHANCE_PERCENT_KEYS) else PERCENT_SCALE_F)
+        for k, v in pairs
+        if k is not None
+        and k.startswith((*CHANCE_PERCENT_KEYS, *CHANCE_FRACTION_KEYS))
+        and isinstance(v, int | float)
+        and not isinstance(v, bool)
+    )
     return Facts(
         tuple(numbers_in(data, names, NON_PERCENT_KEYS)),
         frozenset(assets),
@@ -433,6 +496,7 @@ def facts_of(data: object, assets: Iterable[str], refs: Iterable[str] = ()) -> F
         models,
         asset_verdicts_in(data),
         tuple(counts),
+        chances=chances,
     )
 
 
@@ -640,6 +704,7 @@ class Validator:
     def problems(self, text: str, facts: Facts) -> list[str]:
         """Naruszenia w jednym tekście (pusta lista = tekst można opublikować)."""
         out = number_problems(text, facts)
+        out.extend(chance_problems(text, facts))
         out.extend(
             f"aktywo spoza danych: {s}" for s in sorted(self.assets.mentioned(text) - facts.assets)
         )
@@ -772,6 +837,7 @@ def stored_problems(
     zapisana, a niewidoczna: TRX 08.12.2026, skrót `SMA20` z danych modelu ML)."""
     allowed = set(assets)
     out = [p for t in _texts(body) for p in validator.text_problems(t, allowed)]
+    out.extend(p for t in _texts(body) for p in near_half_problems(t))
     ok = {str(x) for x in evidence_ids}
     out.extend(f"odnośnik spoza oceny: {r}" for r in _refs(body) if r not in ok)
     return out

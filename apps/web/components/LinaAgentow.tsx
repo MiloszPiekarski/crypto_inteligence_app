@@ -1,5 +1,6 @@
 import { agent, czyOdniesienie } from "@/lib/etykiety";
 import { liczba, szansa } from "@/lib/format";
+import { BEZ_PRZEWAGI, szansaDoPokazania } from "@/lib/sygnaly";
 import type { Assessment, Evidence } from "@/lib/typy";
 
 /** Zakres osi: symetryczny wokół 50%, co najmniej ±10 pkt proc., zaokrąglony do 10. */
@@ -15,17 +16,37 @@ export function zakresLiny(wartosci: number[]): number {
  * i liczba. Wszystkie tory mają tę samą skalę i wspólną linię 50%, więc rozrzut widać od razu,
  * a podpisy nie mogą na siebie nachodzić (test geometryczny w `e2e/lina.spec.ts`). Ostatni
  * wiersz to ocena łączna: złoty romb, a złoty pas to rozrzut agentów (bez punktów odniesienia).
+ * Decyzja S21 (14.12.2026, ADR-0011 pkt 2): na linie trafiają tylko szanse co najmniej 60%
+ * w którąś stronę; modele bliżej 50% są wymienione jako „brak przewagi”, bez liczby i kropki.
  */
 export function LinaAgentow({ dowody, ocena }: { dowody: Evidence[]; ocena: Assessment | null }) {
-  const zKierunkiem = dowody.filter((d) => d.status === "active" && d.p_up !== null);
-  if (zKierunkiem.length === 0) return null;
+  const aktywne = dowody.filter((d) => d.status === "active" && d.p_up !== null);
+  if (aktywne.length === 0) return null;
+  const zKierunkiem = aktywne.filter((d) => szansaDoPokazania(d.p_up));
+  const bezPrzewagi = aktywne.filter((d) => !szansaDoPokazania(d.p_up));
+  // ocena łączna z liczbą tylko przy werdykcie strony (reguła awaryjna z częstością: bez liczby)
+  const zeStrona = ocena?.direction === "up" || ocena?.direction === "down";
+  const laczna = zeStrona && szansaDoPokazania(ocena?.p_up) ? (ocena?.p_up as number) : null;
+  if (zKierunkiem.length === 0 && laczna === null) {
+    return (
+      <figure className="lina" data-testid="lina-agentow">
+        <figcaption className="stos-maly">
+          <p className="gran__tytul">Czy modele widzą kierunek? Szansa wzrostu w 24 h</p>
+          <p className="gran__opis" data-testid="lina-bez-przewagi">
+            Żaden model nie ma teraz przewagi: każdy ocenia wzrost i spadek w 24 h poniżej 60%, więc
+            nie pokazujemy ich liczb (to byłby rzut monetą).
+          </p>
+        </figcaption>
+      </figure>
+    );
+  }
   const wartosci = zKierunkiem.map((d) => d.p_up as number);
-  const laczna = ocena?.p_up ?? null;
   const zakres = zakresLiny(laczna === null ? wartosci : [...wartosci, laczna]);
   const procentOsi = (p: number) => ((p - (0.5 - zakres)) / (2 * zakres)) * 100;
   const pozycja = (p: number) => `${procentOsi(p)}%`;
   const agenci = zKierunkiem.filter((d) => !czyOdniesienie(d.agent.name));
   const min = Math.min(...agenci.map((d) => d.p_up as number));
+  const nazwyBez = bezPrzewagi.map((d) => agent(d.agent.name)).join(", ");
   const maks = Math.max(...agenci.map((d) => d.p_up as number));
   // najpierw agenci od najniższej szansy, potem punkty odniesienia
   const wgSzansy = (a: Evidence, b: Evidence) => (a.p_up as number) - (b.p_up as number);
@@ -64,7 +85,9 @@ export function LinaAgentow({ dowody, ocena }: { dowody: Evidence[]; ocena: Asse
             <span className="lina__nazwa">Ocena łączna</span>
             <span className="tylko-czytnik">: </span>
             <span className="lina__tor" aria-hidden="true">
-              {agenci.length > 1 ? (
+              {/* pas rozrzutu tylko, gdy żaden agent nie jest ukryty (S21, recenzja D9):
+                  z części agentów pokazywałby mniejszą niezgodę niż prawdziwa */}
+              {agenci.length > 1 && !bezPrzewagi.some((d) => !czyOdniesienie(d.agent.name)) ? (
                 <span
                   className="lina__rozrzut"
                   style={{
@@ -88,6 +111,14 @@ export function LinaAgentow({ dowody, ocena }: { dowody: Evidence[]; ocena: Asse
           <span className="lina__skala lina__skala--prawa">{szansa(0.5 + zakres)}</span>
         </span>
       </div>
+      {bezPrzewagi.length > 0 ? (
+        <p className="drugorzedny" data-testid="lina-bez-przewagi">
+          Bez przewagi (szansa poniżej 60% w każdą stronę, bez liczby): {nazwyBez}.
+        </p>
+      ) : null}
+      {laczna === null && ocena?.p_up != null ? (
+        <p className="drugorzedny">Ocena łączna: {BEZ_PRZEWAGI}.</p>
+      ) : null}
       {ocena?.disagreement ? (
         <details className="szczegoly-zaawansowane">
           <summary>Szczegóły dla zaawansowanych</summary>

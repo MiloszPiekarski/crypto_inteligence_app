@@ -220,6 +220,11 @@ export default async function Prywatnosc() {
             Ciasteczko <code>strefa</code>: strefa czasu przeglądarki, żeby godziny na stronie były
             lokalne (rok).
           </li>
+          <li>
+            Ciasteczko <code>gc_kapital</code> (tylko po zapisaniu w „Moim koncie”, rok): kapitał i
+            ryzyko na transakcję, z których plan transakcji liczy ilość waluty; bez konta i bez
+            zapisu na serwerze.
+          </li>
           <li>Pamięć przeglądarki: ustawienie przełącznika animacji.</li>
         </ul>
         <p className="drugorzedny">

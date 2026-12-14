@@ -3,6 +3,7 @@
 import { rezim } from "@/lib/etykiety";
 import { czas, liczba, procent } from "@/lib/format";
 import { strataProsta, zwrotProsty } from "@/lib/ocena";
+import { BEZ_PRZEWAGI, szansaDoPokazania } from "@/lib/sygnaly";
 
 type Wartosc = number | string | boolean;
 type Rodzaj =
@@ -99,12 +100,23 @@ export function opisaneFakty(
   const techniczne: Fakt[] = [];
   for (const [klucz, [opis, rodzaj]] of Object.entries(OPISY)) {
     const w = facts[klucz];
-    if (w !== undefined) glowne.push({ klucz, opis, wartosc: sformatuj(w, rodzaj, strefa) });
+    if (w === undefined) continue;
+    // decyzja S21: szansa stanu rynku (`prob_*`) tylko od 60% w którąś stronę, jak w danych
+    // dla modelu językowego (`llm/_impl/narrator.py`, `_plain_facts`)
+    const ukryta = klucz.startsWith("prob_") && typeof w === "number" && !szansaDoPokazania(w);
+    glowne.push({ klucz, opis, wartosc: ukryta ? BEZ_PRZEWAGI : sformatuj(w, rodzaj, strefa) });
   }
   for (const [klucz, w] of Object.entries(facts).sort(([a], [b]) => a.localeCompare(b))) {
     if (klucz in OPISY) continue;
+    // decyzja S21: szansa wzrostu w stanie rynku tylko od 60% w którąś stronę
     const wartosc =
-      typeof w === "number" ? liczba(w, Number.isInteger(w) ? 0 : 4) : sformatuj(w, "tekst");
+      typeof w === "number" && klucz.startsWith(P_UP_REZIMU)
+        ? szansaDoPokazania(w)
+          ? procent(w, 1)
+          : BEZ_PRZEWAGI
+        : typeof w === "number"
+          ? liczba(w, Number.isInteger(w) ? 0 : 4)
+          : sformatuj(w, "tekst");
     techniczne.push({ klucz, opis: opisTechniczny(klucz), wartosc });
   }
   return { glowne, techniczne };

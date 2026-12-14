@@ -156,6 +156,43 @@ właściciela ze zmianą `sciezka: produkt` (`docs/start-nowej-rozmowy.md`, sekc
 `gate_pass` i `gate`: osobny PR z niezależnym recenzentem (zgoda właściciela 26.11.2026),
 przed pierwszym PR-em E4.
 
+## 3b. Bramki ścieżki sygnałów (od 13.12.2026, ADR-0011)
+
+Etap E19 (sygnały transakcyjne) kończą bramki G19a, G19b i G19c: plik `gates/G19<faza>.yaml`
+(dodaje go pierwszy PR podetapu, razem z celem `make`), raport `docs/gates/G19<faza>.md`
+i dowód `docs/gates/G19<faza>.passed.json` z `scripts/gate_pass.py`, sprawdzany przez
+`gate-guard` (zależności: `gates/requirements.yaml`, roadmapa, decyzja S2). Testy
+obowiązkowe jak w ścieżce pracy: wartości referencyjne liczone niezależnie, testy
+właściwości, brak zaglądania w przyszłość, sposób prezentacji wyników. Twardy warunek
+właściciela we wszystkich trzech bramkach: na stronie i w API nie ma sygnału z pewnością
+poniżej 60% ani z oczekiwanym wynikiem po kosztach ≤ 0.
+
+| Bramka | Etap | Kryteria                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Gdzie       |
+| ------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| G19a   | E19a | Etykieta trzech barier = niezależne przeliczenie świeca po świecy na losowych seriach (Hypothesis): 100% zgodnych wyników, zwrotów netto i chwil wyjścia, świeca z obiema barierami = stop; zmiana świec po T nie zmienia cech, pewności ani planu w T; trening tylko na etykietach znanych przed walidacją (pułapka z etykietą znaną za późno odrzucona); potok na serii z wbudowaną przewagą daje trafność ≥ 0,6 przy progu 0,60, na szumie < 1% kandydatów ≥ 0,60; plan transakcji = ręczne przeliczenie do 1e-9 i nigdy sygnał z pewnością < 0,60 albo oczekiwanym wynikiem ≤ 0 (Hypothesis); tabela przejść strażnika przewagi 100% zgodna; Ledger sygnałów: 200 rozliczeń = ręczne przeliczenie do 1e-12, idempotencja, zapis po fakcie odrzucony; Schemathesis nowych endpointów: 0 niezgodności i 0 błędów 500, `disclaimer` w 100% odpowiedzi; raport walk-forward `docs/praca/raport-sygnaly.md` kompletny (każdy wariant, obie strony, tabela progów) i uczciwy (wynik raportowany niezależnie od znaku) | CI          |
+| G19b   | E19b | Vitest karty planu w stanach: sygnał, sygnał testowy, brak sygnału, brak danych; Playwright (Chromium): karta na stronie waluty w obu trybach, „Sygnały teraz”, kolumna w przeglądzie, `/sygnaly`, wykresy przyszłości, telefon 390 px; axe: 0 naruszeń krytycznych i poważnych; liczby na karcie = liczby z API; na żadnym widoku pewność < 60% ani szansa wzrostu z reguły awaryjnej; spójność kina (`web-kino-consistency-test`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | CI          |
+| G19c   | E19c | Adaptery funding, OI i likwidacji na nagranych odpowiedziach: 100% zgodności pól; cechy derywatów point-in-time (Hypothesis); ponowny raport sygnałów z cechami derywatów; alert sygnału: jeden wiersz kolejki na zmianę statusu przy podwójnym zdarzeniu i restarcie workera, wysyłka najwyżej raz (ponowienie tylko po błędzie przejściowym), bez nieaktualnych; walidator Narratora odrzuca opis z kierunkiem albo liczbą niezgodną z sygnałem                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | CI, staging |
+
+**Stan 13.12.2026:** pliki `gates/G19a.yaml`, `G19b.yaml`, `G19c.yaml` i cele `make`
+(`signals-engine-test`, `signals-db-test`, `signals-api-test`, `web-signals-test`,
+`derivatives-test`, `alerts-test`) są w repo i przechodzą lokalnie; ⚠️ raporty i dowody
+`.passed.json` po zielonym CI na `main`. Odstępstwa od kryteriów (decyzje S15–S19 w roadmapie):
+G19b bez Playwrighta w samej bramce (scena sygnałów w `e2e/kino.spec.ts`, cel
+`web-kino-e2e-test` G12p3); G19c bez likwidacji i basis (funding i OI, S18) i bez nagranych
+kaset (atrapa odpowiedzi API giełd w teście). Po audycie 13.12.2026 (ustalenie 12): „sygnał
+i szum przez cały potok” jest sprawdzany na walk-forward z cechami syntetycznymi, bez
+etykiety ze świec i planu (te mają osobne testy); „restart workera” na kolejce w pamięci
+i na Postgresie (`test_alerts_notify.py`), bez uruchamiania całego procesu worker; „zmiana
+świec po T” dla ścieżki na żywo w `test_signals_predictor.py`.
+
+**Zmiany bramek po ADR-0011 (13.12.2026):** kryterium G9p „0 szablonów z trybem
+rozkazującym albo słowami decyzyjnymi” i kontrola języka w G12p, G12p2 i G12p3 (cel
+`web-text-check`) sprawdzają odtąd tylko integralność tekstu (znaki niewidoczne, litery
+udające łacinę, znaki łączące); słowa „kup”, „sprzedaj”, „zamknij” i tryb rozkazujący są
+dozwolone. Informacja „To nie jest porada inwestycyjna” zostaje w stopce i w polu
+`disclaimer` API i jest sprawdzana jak dotąd. Dowody G9p, G12p, G12p2 i G12p3 sprzed
+13.12.2026 zostają ważne dla stanu, który opisują.
+
 ## 4. Pipeline CI/CD
 
 | Krok                            | Wyzwalacz                                         | Zawartość                                                                                                                                                                                      | Czas docelowy         | Przy niepowodzeniu                           |

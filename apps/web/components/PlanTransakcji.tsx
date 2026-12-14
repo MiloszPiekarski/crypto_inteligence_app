@@ -1,0 +1,132 @@
+import Link from "next/link";
+import { Podpowiedz } from "@/components/Podpowiedz";
+import { cenaZLiczby, czas, procent } from "@/lib/format";
+import { czynnosc, type Kapital, krokiPlanu, STATUSY, wynikProcent, zmianaDo } from "@/lib/sygnaly";
+import type { AssetSignal } from "@/lib/typy";
+
+/**
+ * „Plan transakcji” na stronie waluty (E19b, ADR-0011): sygnał z silnika (pewność ≥ 60%,
+ * oczekiwany wynik po kosztach > 0) jako kroki na giełdzie dla początkującego i szczegóły dla
+ * zaawansowanego, albo „Brak sygnału” z powodem z API i godziną następnego sprawdzenia.
+ * Liczby wyłącznie z `GET /v1/assets/{id}/signal`; panel przelicza tylko procenty i ilość.
+ */
+export function PlanTransakcji({
+  dane,
+  strefa,
+  kapital,
+}: {
+  dane: AssetSignal;
+  strefa: string;
+  kapital: Kapital | null;
+}) {
+  const s = dane.signal;
+  const typ = dane.signal_type_info ?? null;
+  const ostatni = dane.last_closed;
+  return (
+    <section
+      className="kino-panel stos"
+      data-kino-panel
+      aria-labelledby="plan-tytul"
+      data-testid="plan-transakcji"
+    >
+      <h2 id="plan-tytul" className="kino-h3">
+        Plan transakcji
+      </h2>
+      {s ? (
+        <>
+          <p className="kino-lead" data-testid="plan-wniosek">
+            <strong className={s.side === "long" ? "kierunek-wzrost" : "kierunek-spadek"}>
+              <span aria-hidden="true">{s.side === "long" ? "▲ " : "▼ "}</span>
+              {czynnosc(s.side)} {s.asset}
+            </strong>{" "}
+            w strefie {cenaZLiczby(s.entry_low)}–{cenaZLiczby(s.entry_high)} {s.quote}, stop{" "}
+            {cenaZLiczby(s.stop)}, cel {cenaZLiczby(s.target1)}, zamknij najpóźniej{" "}
+            {czas(s.close_by, strefa)}.
+          </p>
+          <p className="kino-drugorzedny">
+            Szansa, że cel padnie przed stopem:{" "}
+            <strong className="liczby" data-testid="plan-pewnosc">
+              {procent(s.confidence, 0)}
+            </strong>{" "}
+            (model skalibrowany na historii; sygnał powstaje dopiero od 60%).
+            {typ ? (
+              <span data-testid="plan-trafnosc">
+                {" "}
+                W teście poza próbą ten typ trafiał w {procent(typ.walk_forward_hit_rate, 0)} z{" "}
+                {typ.walk_forward_n} sygnałów
+                {typ.live_settled > 0 && typ.live_hit_rate !== null
+                  ? `, na żywo w ${procent(typ.live_hit_rate, 0)} z ${typ.live_settled}`
+                  : ""}
+                .
+              </span>
+            ) : null}{" "}
+            Stan sygnału: {STATUSY[s.status]}.{" "}
+            <Podpowiedz tresc="Sygnał jest zapisany w dzienniku przed faktem i rozliczony po świecach. Typ sygnału jest wyłączany, gdy przestaje mieć przewagę." />
+          </p>
+          <ol className="stos" data-testid="plan-kroki">
+            {krokiPlanu(s, strefa, kapital).map((krok) => (
+              <li key={krok}>{krok}</li>
+            ))}
+          </ol>
+          {kapital ? null : (
+            <p className="drugorzedny">
+              Ilość do kupienia policzymy po ustawieniu kapitału i ryzyka w{" "}
+              <Link href="/konto">Moim koncie</Link>.
+            </p>
+          )}
+          <details className="szczegoly-zaawansowane">
+            <summary>Szczegóły dla zaawansowanych</summary>
+            <dl className="kino-perspektywa">
+              <div>
+                <dt>Typ sygnału</dt>
+                <dd>
+                  {s.signal_type} ({s.horizon_hours} h), {s.type_status}
+                </dd>
+              </div>
+              <div>
+                <dt>Oczekiwany wynik po kosztach</dt>
+                <dd className="liczby">{procent(wynikProcent(s.expected_net))}</dd>
+              </div>
+              <div>
+                <dt>Do stopu / do celu</dt>
+                <dd className="liczby">
+                  {procent(Math.abs(zmianaDo(s.price, s.stop)))} /{" "}
+                  {procent(Math.abs(zmianaDo(s.price, s.target1)))}
+                </dd>
+              </div>
+              <div>
+                <dt>Chwila decyzji</dt>
+                <dd>
+                  {czas(s.as_of, strefa)}, cena {cenaZLiczby(s.price)} {s.quote}
+                </dd>
+              </div>
+            </dl>
+          </details>
+        </>
+      ) : (
+        <>
+          <p className="kino-lead" data-testid="plan-brak">
+            Brak sygnału dla {dane.asset}.
+          </p>
+          <p className="kino-drugorzedny" data-testid="plan-powod">
+            {dane.reason}
+          </p>
+          <p className="drugorzedny">
+            Następne sprawdzenie: {czas(dane.next_check, strefa)}. Wszystkie sygnały i ich wyniki:{" "}
+            <Link href="/sygnaly">Sygnały</Link>.
+          </p>
+        </>
+      )}
+      {ostatni ? (
+        <p className="drugorzedny" data-testid="plan-ostatni">
+          Ostatni sygnał {dane.asset}: {czynnosc(ostatni.side).toLowerCase()} z{" "}
+          {czas(ostatni.as_of, strefa)}, {STATUSY[ostatni.status]}
+          {ostatni.net !== null && ostatni.net !== undefined
+            ? `, wynik po kosztach ${procent(wynikProcent(ostatni.net))}`
+            : ""}
+          .
+        </p>
+      ) : null}
+    </section>
+  );
+}

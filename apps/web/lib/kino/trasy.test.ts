@@ -57,6 +57,7 @@ describe("miejsceSciezki", () => {
     expect(miejsceSciezki("/kino")).toBeNull();
     expect(miejsceSciezki("/toString")).toBeNull();
     expect(miejsceSciezki("/prywatnosc")).toBe("konto");
+    expect(miejsceSciezki("/sygnaly")).toBe("stacja");
     expect(miejsceSciezki("/regulamin")).toBeNull();
   });
 });

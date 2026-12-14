@@ -12,6 +12,7 @@ import {
   zwrotProsty,
 } from "@/lib/ocena";
 import { pasuje, podsumowanie, wiersze } from "@/lib/przeglad";
+import { BEZ_PRZEWAGI } from "@/lib/sygnaly";
 import { brakujaceCzasy, KROK_MS, luki, seriaWskaznika, swieceRosnaco } from "@/lib/wykresy";
 import {
   AGENCI,
@@ -187,6 +188,20 @@ describe("fakty z dowodu", () => {
       { klucz: "flaga", opis: "flaga", wartosc: "tak" },
       { klucz: "nowy_klucz", opis: "nowy_klucz", wartosc: "1,2346" },
     ]);
+  });
+  it("decyzja S21: szanse stanu rynku 40–60% bez liczby, poza tym przedziałem z liczbą", () => {
+    const f = opisaneFakty({
+      p_up_state_trend_up: 0.49,
+      p_up_state_crisis: 0.31,
+      prob_trend_up: 0.52,
+      prob_crisis: 0.12,
+    });
+    const wartosc = (k: string) =>
+      [...f.glowne, ...f.techniczne].find((x) => x.klucz === k)?.wartosc;
+    expect(wartosc("p_up_state_trend_up")).toBe(BEZ_PRZEWAGI);
+    expect(wartosc("prob_trend_up")).toBe(BEZ_PRZEWAGI);
+    expect(wartosc("p_up_state_crisis")).toBe("31,0%");
+    expect(wartosc("prob_crisis")).toBe("12,0%");
   });
   it("prawdziwy dowód agenta Reżim: reżim słowem", () => {
     const f = opisaneFakty(dowod("regime").facts);

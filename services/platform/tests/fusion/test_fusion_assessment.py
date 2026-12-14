@@ -26,6 +26,7 @@ from goatcash.fusion.api import (
     Row,
     build_assessment,
     direction_verdict,
+    edge_shown,
     fresh_evidence,
     load_templates,
     percent,
@@ -301,10 +302,22 @@ def test_live_disagreement_ignores_baselines_and_matches_walk_forward() -> None:
 
 
 @pytest.mark.parametrize(
-    ("p", "near"), [(0.45, True), (0.55, True), (0.5, True), (0.4499, False), (0.5501, False)]
+    ("p", "near"),
+    [
+        (0.45, True),
+        (0.55, True),
+        (0.5, True),
+        (0.4001, True),
+        (0.5999, True),
+        (0.4, False),
+        (0.6, False),
+        (0.3999, False),
+        (0.6001, False),
+    ],
 )
-def test_coin_flip_hint_on_closed_interval(p: float, near: bool) -> None:
-    """Podpowiedź „blisko rzutu monetą” dla p_up w przedziale domkniętym [45%; 55%]."""
+def test_coin_flip_hint_below_owner_threshold(p: float, near: bool) -> None:
+    """Podpowiedź „blisko rzutu monetą” dla p_up w przedziale otwartym (40%; 60%): decyzja
+    S21 (14.12.2026), wcześniej przedział domknięty [45%; 55%]."""
     ev = [e for e in full_evidence(NOW) if e.agent != "baseline_freq"]
     a = assess(
         [*ev, evidence("baseline_freq", NOW, p=p)],
@@ -323,11 +336,17 @@ def test_coin_flip_hint_on_closed_interval(p: float, near: bool) -> None:
         (0.80, "best_agent", "baseline_50", [], "no_edge"),
         # fuzja bez wag (komunikat `metoda_czestosc`): brak przewagi
         (0.70, "fusion", None, ["metoda_czestosc"], "no_edge"),
-        # przedział domknięty [45%; 55%]: brak przewagi także przy przewadze agenta
+        # decyzja S21: przedział otwarty (40%; 60%) to brak przewagi także przy przewadze
+        # agenta; strona dopiero od 60% w którąś stronę (granice włącznie)
         (0.45, "fusion", None, [], "no_edge"),
         (0.55, "best_agent", "trend", [], "no_edge"),
-        (0.5501, "fusion", None, [], "up"),
-        (0.4499, "best_agent", "trend", [], "down"),
+        (0.5999, "fusion", None, [], "no_edge"),
+        (0.4001, "best_agent", "trend", [], "no_edge"),
+        (0.6, "fusion", None, [], "up"),
+        (0.4, "best_agent", "trend", [], "down"),
+        (0.6001, "fusion", None, [], "up"),
+        (0.3999, "best_agent", "trend", [], "down"),
+        (float("nan"), "fusion", None, [], "no_edge"),
         (0.90, "fusion", None, ["scenariusze"], "up"),
     ],
 )
@@ -354,7 +373,7 @@ def test_direction_verdict_of_built_assessment_matches_rule(
     got = direction_verdict(a.p_up, a.method, a.source_agent, [m.id for m in a.messages])
     if a.p_up is None:
         assert got is None
-    elif (a.method == "best_agent" and best.startswith("baseline_")) or 0.45 <= a.p_up <= 0.55:
+    elif (a.method == "best_agent" and best.startswith("baseline_")) or not edge_shown(a.p_up):
         assert got == "no_edge"
     else:
         assert got == ("up" if a.p_up > 0.5 else "down")

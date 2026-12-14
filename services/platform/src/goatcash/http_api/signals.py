@@ -1,0 +1,321 @@
+"""Sygnały transakcyjne (E19a, pkt 9; ADR-0011): plan „kup / sprzedaj, wejście, stop, cele,
+zamknij najpóźniej” albo „Brak sygnału”.
+
+- `GET /v1/signals`: sygnały aktywne i otwarte, typy sygnałów ze statusem strażnika;
+- `GET /v1/signals/history`: dziennik (najnowsze pierwsze) i wynik łączny rozliczonych;
+- `GET /v1/assets/{asset_id}/signal`: sygnał waluty albo powód braku.
+
+Sygnał w API ma zawsze pewność ≥ 0,60 i oczekiwany wynik > 0 (warunek właściciela; ten sam
+warunek jest w bazie i w schemacie odpowiedzi). Odczyt kontem `goatcash_api` (tylko odczyt).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+
+from goatcash.http_api.assessment import DISCLAIMER
+from goatcash.http_api.errors import responses
+from goatcash.http_api.market import AssetId, Reader
+from goatcash.http_api.schemas import (
+    AssetSignal,
+    FutureChart,
+    FutureLevel,
+    SignalHistory,
+    SignalsNow,
+    SignalTypeInfo,
+    TouchChance,
+    TradeSignal,
+)
+from goatcash.signals.api import (
+    PATH_LEVELS,
+    TOUCH_GRID,
+    SignalReader,
+    StoredSignal,
+    TypesConfig,
+    load_types,
+    simulate,
+    spec_of,
+)
+
+router = APIRouter(tags=["signals"])
+CHECK_DELAY = timedelta(minutes=5)  # worker liczy sygnały 5 min po pełnej godzinie
+NO_EDGE = (
+    "Brak sygnału: żaden typ sygnału nie przeszedł strażnika przewagi. W teście na danych "
+    "od 2023 r. (walk-forward, po kosztach) sygnały z pewnością modelu co najmniej 60% nie "
+    "trafiały w co najmniej 60% przypadków albo nie dawały zysku stabilnie w czasie. Nie "
+    "pokazujemy prognoz w okolicy 50%."
+)
+NO_SIGNAL_NOW = (
+    "Brak sygnału: model nie widzi teraz dla tej waluty pewności co najmniej 60% "
+    "z dodatnim oczekiwanym wynikiem po kosztach."
+)
+NOTE = (
+    "Sygnał powstaje tylko przy skalibrowanej szansie „cel przed stopem” co najmniej 60% "
+    "i dodatnim oczekiwanym wyniku po kosztach (prowizja i poślizg). Każdy sygnał jest "
+    "zapisany przed faktem i rozliczony po świecach; typ bez przewagi jest wyłączany."
+)
+
+
+def reader(request: Request) -> SignalReader:
+    found: SignalReader | None = getattr(request.app.state, "signals", None)
+    if found is None:
+        raise HTTPException(status_code=503, detail="Sygnały nie są skonfigurowane.")
+    return found
+
+
+Signals = Annotated[SignalReader, Depends(reader)]
+
+
+def types_config(request: Request) -> TypesConfig:
+    cfg: TypesConfig | None = getattr(request.app.state, "signal_types", None)
+    return cfg if cfg is not None else load_types()
+
+
+def next_check(now: datetime) -> datetime:
+    hour = now.replace(minute=0, second=0, microsecond=0)
+    candidate = hour + CHECK_DELAY
+    return candidate if candidate > now else hour + timedelta(hours=1) + CHECK_DELAY
+
+
+def _ms(dt: datetime) -> int:
+    return round(dt.timestamp() * 1000)
+
+
+def _dt(ms: int | None) -> datetime | None:
+    return None if ms is None else datetime.fromtimestamp(ms / 1000, UTC)
+
+
+def trade_signal(s: StoredSignal) -> TradeSignal:
+    return TradeSignal(
+        signal_id=UUID(s.public_id),
+        asset=s.asset,
+        quote=s.quote,
+        side=s.side,
+        signal_type=s.signal_type,
+        horizon_hours=spec_of(s.signal_type).hours,
+        type_status="potwierdzony" if s.type_status == "potwierdzony" else "testowy",
+        as_of=datetime.fromtimestamp(s.as_of_ms / 1000, UTC),
+        price=s.price,
+        entry_low=s.entry_low,
+        entry_high=s.entry_high,
+        stop=s.stop,
+        target1=s.target1,
+        target2=s.target2,
+        entry_valid_until=datetime.fromtimestamp(s.entry_valid_until_ms / 1000, UTC),
+        close_by=datetime.fromtimestamp(s.close_by_ms / 1000, UTC),
+        confidence=s.confidence,
+        expected_net=s.expected_net,
+        status=s.status,
+        entry_at=_dt(s.entry_ms),
+        entry_price=s.entry_price,
+        exit_at=_dt(s.exit_ms),
+        exit_price=s.exit_price,
+        net=s.net,
+        recorded_at=_dt(s.created_ms),
+    )
+
+
+def type_infos(cfg: TypesConfig, settled: Sequence[StoredSignal]) -> list[SignalTypeInfo]:
+    out: list[SignalTypeInfo] = []
+    for t in cfg.types:
+        live = [
+            x
+            for s in settled
+            if s.signal_type == t.key and s.side == t.side
+            if (x := s.settled()) is not None
+        ]
+        wf = t.walk_forward
+        out.append(
+            SignalTypeInfo(
+                signal_type=t.key,
+                side=t.side,
+                horizon_hours=t.spec.hours,
+                k=t.spec.k,
+                status=t.live_status(live).value,
+                walk_forward_n=wf.n,
+                walk_forward_hit_rate=min(max(wf.hit_rate, 0.0), 1.0),
+                walk_forward_mean_net=wf.mean_net,
+                walk_forward_months=wf.months,
+                walk_forward_months_positive=wf.months_positive,
+                live_settled=len(live),
+                live_hit_rate=sum(x.hit for x in live) / len(live) if live else None,
+                live_mean_net=sum(x.net for x in live) / len(live) if live else None,
+            )
+        )
+    return out
+
+
+def _enabled(infos: Sequence[SignalTypeInfo]) -> int:
+    return sum(1 for i in infos if i.status != "wyłączony")
+
+
+@router.get(
+    "/signals",
+    summary="Sygnały teraz",
+    operation_id="listSignals",
+    responses=responses(503),
+)
+def list_signals(data: Signals, request: Request) -> SignalsNow:
+    """Sygnały aktywne (czekają na wejście) i otwarte oraz typy sygnałów ze statusem.
+
+    To nie jest porada inwestycyjna (pole `disclaimer`).
+    """
+    now: datetime = request.app.state.clock()
+    cfg = types_config(request)
+    infos = type_infos(cfg, data.settled_all())
+    return SignalsNow(
+        as_of=now,
+        signals=[trade_signal(s) for s in data.current() if s.live(_ms(now))],
+        types=infos,
+        enabled_types=_enabled(infos),
+        next_check=next_check(now),
+        note=NOTE if _enabled(infos) else NO_EDGE,
+        disclaimer=DISCLAIMER,
+    )
+
+
+@router.get(
+    "/signals/history",
+    summary="Dziennik sygnałów",
+    operation_id="listSignalHistory",
+    responses=responses(422, 503),
+)
+def signal_history(
+    data: Signals,
+    request: Request,
+    limit: Annotated[int, Query(ge=1, le=500, description="liczba sygnałów")] = 100,
+) -> SignalHistory:
+    """Sygnały od najnowszego z rozliczeniem i wynik łączny wszystkich rozliczonych.
+
+    To nie jest porada inwestycyjna (pole `disclaimer`).
+    """
+    settled = data.settled_all()
+    results = [x for s in settled if (x := s.settled()) is not None]
+    hits = sum(1 for x in results if x.hit)
+    total = sum(x.net for x in results)
+    return SignalHistory(
+        signals=[trade_signal(s) for s in data.history(limit)],
+        settled=len(results),
+        hits=hits,
+        hit_rate=hits / len(results) if results else None,
+        total_net=total,
+        mean_net=total / len(results) if results else None,
+        first_settled_at=(
+            _dt(min(s.as_of_ms for s in settled if s.settled() is not None)) if results else None
+        ),
+        types=type_infos(types_config(request), settled),
+        disclaimer=DISCLAIMER,
+    )
+
+
+@router.get(
+    "/assets/{asset_id}/signal",
+    summary="Sygnał waluty",
+    operation_id="getAssetSignal",
+    responses=responses(404, 422, 503),
+)
+def asset_signal(asset_id: AssetId, store: Reader, data: Signals, request: Request) -> AssetSignal:
+    """Plan transakcji waluty (aktywny albo otwarty sygnał) albo „Brak sygnału” z powodem.
+
+    To nie jest porada inwestycyjna (pole `disclaimer`).
+    """
+    asset = store.get_asset(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Nie ma aktywa o tym identyfikatorze.")
+    now: datetime = request.app.state.clock()
+    cfg = types_config(request)
+    infos = type_infos(cfg, data.settled_all())
+    enabled = _enabled(infos)
+    current = next(
+        (s for s in data.current() if s.asset == asset.symbol and s.live(_ms(now))), None
+    )
+    closed = data.last_closed_for(asset.symbol)
+    reason = None if current is not None else (NO_SIGNAL_NOW if enabled else NO_EDGE)
+    return AssetSignal(
+        asset=asset.symbol,
+        signal=None if current is None else trade_signal(current),
+        signal_type_info=None
+        if current is None
+        else next(
+            (i for i in infos if i.signal_type == current.signal_type and i.side == current.side),
+            None,
+        ),
+        reason=reason,
+        last_closed=None if closed is None else trade_signal(closed),
+        enabled_types=enabled,
+        next_check=next_check(now),
+        disclaimer=DISCLAIMER,
+    )
+
+
+FUTURE_CANDLES = 2000
+FUTURE_NOTE = (
+    "Możliwe ścieżki ceny z historii tej pary: zwroty godzinowe z ostatnich 30 dni losowane "
+    "na nowo (2000 symulacji), przeskalowane do bieżącej zmienności. To rozrzut możliwych "
+    "cen, nie prognoza kierunku; środek wykresu to obecna cena, a nie oczekiwanie wzrostu "
+    "ani spadku. Szansa dotknięcia: jak często w symulacjach cena choć raz doszła do poziomu."
+)
+HOUR = timedelta(hours=1)
+
+
+def _r(x: float) -> float:
+    """Cena wykresu: 6 cyfr znaczących (rozmiar odpowiedzi; dokładność rysunku)."""
+    return float(f"{x:.6g}")
+
+
+@router.get(
+    "/assets/{asset_id}/future",
+    summary="Możliwe ścieżki ceny",
+    operation_id="getAssetFuture",
+    responses=responses(404, 422, 503),
+)
+def asset_future(
+    asset_id: AssetId,
+    store: Reader,
+    horizon: Annotated[Literal["24h", "7d"], Query(description="horyzont")] = "24h",
+) -> FutureChart:
+    """Stożek możliwych cen, przykładowe ścieżki i szanse dotknięcia poziomów (S3).
+
+    To nie jest porada inwestycyjna (pole `disclaimer`).
+    """
+    asset = store.get_asset(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Nie ma aktywa o tym identyfikatorze.")
+    bars = list(reversed(store.candles(asset_id, "1h", None, FUTURE_CANDLES)))
+    hours = 24 if horizon == "24h" else 168
+    try:
+        f = simulate(
+            [float(b.close) for b in bars],
+            hours,
+            seed=bars[-1].ts_ms // 3_600_000 if bars else 0,
+            ts_ms=[b.ts_ms for b in bars],
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=404, detail="Za mało historii cen tej pary (potrzeba 30 dni)."
+        ) from exc
+    return FutureChart(
+        asset=asset.symbol,
+        horizon_hours=24 if hours == 24 else 168,  # noqa: PLR2004
+        as_of=datetime.fromtimestamp(bars[-1].ts_ms / 1000, UTC) + HOUR,
+        step_hours=f.step_hours,
+        price=f.price,
+        sigma_1h=f.sigma_h,
+        steps=list(f.steps),
+        quantiles=[
+            FutureLevel(p=p, prices=[_r(v) for v in row])
+            for p, row in zip(PATH_LEVELS, f.quantiles, strict=True)
+        ],
+        paths=[[_r(v) for v in p] for p in f.paths],
+        touch=[
+            TouchChance(move=x, down=d, up=u)
+            for x, d, u in zip(TOUCH_GRID, f.touch_down, f.touch_up, strict=True)
+        ],
+        note=FUTURE_NOTE,
+        disclaimer=DISCLAIMER,
+    )

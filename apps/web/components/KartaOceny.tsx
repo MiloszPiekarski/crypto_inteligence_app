@@ -4,6 +4,7 @@ import { StanBrakDanych } from "@/components/Stany";
 import { agent, METODA_OCENY, OPIS_WERDYKTU, rezim, WERDYKT } from "@/lib/etykiety";
 import { czas, procent } from "@/lib/format";
 import { BRAK_AKTUALNEJ_OCENY, czyAktualna, zwrotProsty } from "@/lib/ocena";
+import { szansaDoPokazania } from "@/lib/sygnaly";
 import type { Assessment } from "@/lib/typy";
 
 const OPIS_SZANSY =
@@ -17,8 +18,9 @@ function powodBrakuPrzewagi(ocena: Assessment): string {
   ) {
     return "Sprawdzone na historii: żaden model nie przewiduje kierunku na 24 h lepiej niż częstość wzrostów, więc ocena nie wskazuje strony.";
   }
-  if (ocena.p_up !== null && ocena.p_up >= 0.45 && ocena.p_up <= 0.55) {
-    return "Szansa wzrostu jest w przedziale 45–55%, więc przewaga żadnej strony jest zbyt mała, żeby ją wskazać.";
+  // decyzja S21 (14.12.2026): strona dopiero od 60% w którąś stronę
+  if (ocena.p_up !== null && !szansaDoPokazania(ocena.p_up)) {
+    return "Szansa wzrostu i spadku jest poniżej 60%, więc przewaga żadnej strony jest zbyt mała, żeby ją wskazać.";
   }
   // inny powód werdyktu z API niż dwa znane (recenzja werdyktu, R15): bez zgadywania
   return "Ocena nie ma przewagi kierunku sprawdzonej na historii, więc nie wskazuje strony.";
@@ -81,6 +83,9 @@ export function KartaOceny({
               <p className="drugorzedny">
                 {k === "no_edge" ? (
                   powodBrakuPrzewagi(ocena)
+                ) : !szansaDoPokazania(ocena.p_up) ? (
+                  // ADR-0011 pkt 2: bez liczby poniżej 60% (audyt 13.12.2026, ustalenie 5)
+                  "Przewaga jest słaba: szansa w stronę kierunku poniżej 60%, więc nie podajemy liczby."
                 ) : (
                   <>
                     Szansa wzrostu w 24 h: <span className="liczby">{procent(ocena.p_up, 1)}</span>{" "}
@@ -90,7 +95,7 @@ export function KartaOceny({
               </p>
             </div>
           </div>
-          {k !== "no_edge" ? (
+          {k !== "no_edge" && szansaDoPokazania(ocena.p_up) ? (
             <div>
               <div className="pasek-szansy" aria-hidden="true">
                 <div
@@ -122,14 +127,8 @@ export function KartaOceny({
         ) : null}
       </p>
       <dl className="fakty">
-        {k === "no_edge" && ocena.p_up !== null ? (
-          <div>
-            <dt>
-              Szansa wzrostu 24 h <Podpowiedz tresc={OPIS_SZANSY} />
-            </dt>
-            <dd className="liczby">{procent(ocena.p_up, 1)}</dd>
-          </div>
-        ) : null}
+        {/* ADR-0011 pkt 2 (warunek właściciela „bez wyników typu 50% pewności”): przy braku
+            przewagi szansa wzrostu z reguły awaryjnej nie jest pokazywana jako liczba */}
         <div>
           <dt>Czas oceny</dt>
           <dd>{czas(ocena.as_of, strefa)}</dd>

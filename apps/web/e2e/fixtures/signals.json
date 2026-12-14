@@ -1,0 +1,83 @@
+{
+  "as_of": "2026-12-05T11:10:00Z",
+  "signals": [
+    {
+      "signal_id": "01a245dc-5f80-7404-844b-df3b5fee0d86",
+      "asset": "BTC",
+      "quote": "USDT",
+      "side": "long",
+      "signal_type": "H24_k1",
+      "horizon_hours": 24,
+      "type_status": "testowy",
+      "as_of": "2026-12-05T11:00:00Z",
+      "price": 43470.15,
+      "entry_low": 43300.115916570605,
+      "entry_high": 43470.15,
+      "stop": 41799.42818973957,
+      "target1": 45207.65050767728,
+      "target2": 46102.27276179998,
+      "entry_valid_until": "2026-12-05T15:00:00Z",
+      "close_by": "2026-12-06T11:00:00Z",
+      "confidence": 0.66,
+      "expected_net": 0.009541387483049873,
+      "status": "active",
+      "entry_at": null,
+      "entry_price": null,
+      "exit_at": null,
+      "exit_price": null,
+      "net": null,
+      "recorded_at": "2026-12-05T11:00:00Z"
+    }
+  ],
+  "types": [
+    {
+      "signal_type": "H24_k1",
+      "side": "long",
+      "horizon_hours": 24,
+      "k": 1.0,
+      "status": "testowy",
+      "walk_forward_n": 180,
+      "walk_forward_hit_rate": 0.61,
+      "walk_forward_mean_net": 0.006,
+      "walk_forward_months": 12,
+      "walk_forward_months_positive": 8,
+      "live_settled": 1,
+      "live_hit_rate": 1.0,
+      "live_mean_net": 0.05088877434122982
+    },
+    {
+      "signal_type": "H24_k1",
+      "side": "short",
+      "horizon_hours": 24,
+      "k": 1.0,
+      "status": "testowy",
+      "walk_forward_n": 180,
+      "walk_forward_hit_rate": 0.61,
+      "walk_forward_mean_net": 0.006,
+      "walk_forward_months": 12,
+      "walk_forward_months_positive": 8,
+      "live_settled": 1,
+      "live_hit_rate": 0.0,
+      "live_mean_net": -0.056888774341229825
+    },
+    {
+      "signal_type": "H168_k1",
+      "side": "long",
+      "horizon_hours": 168,
+      "k": 1.0,
+      "status": "wyłączony",
+      "walk_forward_n": 538,
+      "walk_forward_hit_rate": 0.401487,
+      "walk_forward_mean_net": 0.05013506,
+      "walk_forward_months": 14,
+      "walk_forward_months_positive": 10,
+      "live_settled": 0,
+      "live_hit_rate": null,
+      "live_mean_net": null
+    }
+  ],
+  "enabled_types": 2,
+  "next_check": "2026-12-05T12:05:00Z",
+  "note": "Sygnał powstaje tylko przy skalibrowanej szansie „cel przed stopem” co najmniej 60% i dodatnim oczekiwanym wyniku po kosztach (prowizja i poślizg). Każdy sygnał jest zapisany przed faktem i rozliczony po świecach; typ bez przewagi jest wyłączany.",
+  "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
+}

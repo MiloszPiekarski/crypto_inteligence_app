@@ -270,3 +270,30 @@ export const pobierzNarracje = cache((id: string) =>
     }),
   ),
 );
+
+// Sygnały transakcyjne (E19, ADR-0011): plan albo „Brak sygnału”, dziennik, ścieżki ceny
+export const pobierzSygnaly = cache(() => wywolaj(() => klient().GET("/v1/signals", odczyt())));
+
+export const pobierzDziennikSygnalow = cache(() =>
+  wywolaj(() =>
+    klient().GET("/v1/signals/history", { ...odczyt(), params: { query: { limit: 100 } } }),
+  ),
+);
+
+export const pobierzSygnalAktywa = cache((id: string) =>
+  wywolaj(() =>
+    klient().GET("/v1/assets/{asset_id}/signal", {
+      ...odczyt(),
+      params: { path: { asset_id: id } },
+    }),
+  ),
+);
+
+export const pobierzPrzyszlosc = cache((id: string, horyzont: "24h" | "7d") =>
+  wywolaj(() =>
+    klient().GET("/v1/assets/{asset_id}/future", {
+      ...odczyt(),
+      params: { path: { asset_id: id }, query: { horizon: horyzont } },
+    }),
+  ),
+);

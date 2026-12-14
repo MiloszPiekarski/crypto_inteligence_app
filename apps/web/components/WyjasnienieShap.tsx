@@ -1,5 +1,6 @@
 import { CECHY, nazwaCechy, podsumowanieShap, punktyProcentowe, wartoscCechy } from "@/lib/cechy";
 import { liczba, szansa } from "@/lib/format";
+import { BEZ_PRZEWAGI, szansaDoPokazania } from "@/lib/sygnaly";
 import type { ForecastExplanation, ShapPart } from "@/lib/typy";
 
 /** „Dlaczego?” dla prognozy modelu ML (E8, G8p2, F-15), w dwóch warstwach (poprawki
@@ -171,7 +172,9 @@ export function WyjasnienieShap({ wyjasnienie }: { wyjasnienie: ForecastExplanat
       <p data-testid="shap-podsumowanie">
         {p === null
           ? "Model ML nie podał w tej godzinie szansy wzrostu."
-          : `Model ML ocenia szansę wzrostu w 24 h na ${szansa(p)}.`}{" "}
+          : szansaDoPokazania(p)
+            ? `Model ML ocenia szansę wzrostu w 24 h na ${szansa(p)}.`
+            : `Model ML: ${BEZ_PRZEWAGI}.`}{" "}
         {zdania.join(" ")}
       </p>
       <Kierunek czesc={wyjasnienie.direction} p={p} />

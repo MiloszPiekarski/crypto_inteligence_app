@@ -7,12 +7,14 @@
 # z internetu. Wcześniej (#141) ingest był członkiem obu ról grupowych.
 #
 #   goatcash_ingest (proces ingest i raport danych data-report.yml): dane rynkowe, DQ, punkty
-#     kontrolne, outbox (zapis świec i publikacja candle.closed).
+#     kontrolne, outbox (zapis świec i publikacja candle.closed); od E19c (ADR-0011) funding
+#     i open interest kontraktów wieczystych (`funding_rates`, `open_interest`).
 #   goatcash_worker (proces worker, E7): odczyt cen referencyjnych, zapis cech, rejestr agentów,
 #     dowody, rozliczenia Ledgera, outbox (features.ready, evidence.published i od E9
 #     assessment.updated); od E9 (decyzja właściciela 03.12.2026, P8) zapis ocen
 #     (`assessments`) i odczyt statusu DQ pary do oceny ryzyka (`dq_status` z `instruments`);
-#     od rozszerzenia 07.12.2026 (ADR-0009 pkt 6) zapis narracji do ocen (`narratives`).
+#     od rozszerzenia 07.12.2026 (ADR-0009 pkt 6) zapis narracji do ocen (`narratives`);
+#     od E19a (ADR-0011) Ledger sygnałów (`signals`: zapis planu, rozliczenie).
 #   goatcash_users (proces api, rozszerzenie 07.12.2026, G6p2): dane kont zalogowanych
 #     użytkowników (profil, obserwowane, zapisane strategie) i usunięcie konta (DELETE wiersza
 #     `"user"`; kaskada kluczy obcych działa z prawami właściciela tabel, więc konto nie
@@ -52,8 +54,9 @@
 #   - własność obiektu albo uprawnienie do funkcji, bazy, parametru (pg_shdepend, cały klaster);
 #   - brak któregokolwiek uprawnienia z listy.
 #
-# Limit połączeń konta (CONNECTION LIMIT): 10, a goatcash_worker 20. Proces worker trzyma 11
-# połączeń (WORKER_DB_CONNECTIONS w goatcash/agents/__main__.py: 8 i 3 narracji), a obok niego
+# Limit połączeń konta (CONNECTION LIMIT): 10, a goatcash_worker 20. Proces worker trzyma 13
+# połączeń (WORKER_DB_CONNECTIONS w goatcash/agents/__main__.py: 8, 3 narracji, Ledger
+# sygnałów i kolejka powiadomień; 14 ze źródłem cen modelu sygnałów przy włączonym typie), a obok niego
 # tym samym kontem działają raporty (agents-report.yml: 2, ml-report.yml: 1) i ponowne
 # połączenie po zerwaniu; przy limicie 10 jedenastym połączeniem był odczyt dowodów narracji
 # (lekcje 08.12.2026). Suma limitów kont (api 20, ingest, users, panel po 10, worker 20) jest
@@ -79,6 +82,9 @@ case "$KIND" in
     GRANTS+=";dq_events=SELECT,INSERT(instrument_id|dataset|ts|kind|decision|details)"
     GRANTS+=";dq_status=SELECT,INSERT(dataset|instrument_id|status|completeness|last_ts),UPDATE(status|completeness|last_ts|updated_at)"
     GRANTS+=";ingest_checkpoints=SELECT,INSERT(job|pair|cursor_ts),UPDATE(cursor_ts|updated_at)"
+    # E19c (ADR-0011): funding i open interest kontraktów wieczystych, zapis bez nadpisywania
+    GRANTS+=";funding_rates=SELECT,INSERT(instrument_id|ts|rate|source)"
+    GRANTS+=";open_interest=SELECT,INSERT(instrument_id|ts|open_interest|source)"
     GRANTS+=";$OUTBOX"
     ;;
   worker)
@@ -95,6 +101,12 @@ case "$KIND" in
     # Narracje (ADR-0009 pkt 6): zapis bez UPDATE (ON CONFLICT DO NOTHING: tekst raz zapisany
     # do oceny się nie zmienia), SELECT do decyzji o następnej narracji
     GRANTS+=";narratives=SELECT,INSERT(assessment_id|language|body|model|prompt_version|validated|role|source|fallback_reason|cost_micro_usd)"
+    # Ledger sygnałów (E19a, ADR-0011): plan zapisany raz (bez UPDATE kolumn planu, pewności
+    # i chwili decyzji), UPDATE tylko kolumn rozliczenia; SELECT: lista nierozliczonych
+    GRANTS+=";signals=SELECT,INSERT(public_id|asset_id|quote_asset_id|side|signal_type|model_version|type_status|as_of|price|entry_low|entry_high|stop|target1|target2|entry_valid_until|close_by|confidence|expected_net),UPDATE(status|entry_at|entry_price|exit_at|exit_price|net)"
+    # Powiadomienia (E19c): treść zapisana raz (bez UPDATE klucza i treści), UPDATE tylko
+    # przejęcia i wyniku wysyłki
+    GRANTS+=";notifications=SELECT,INSERT(event_key|channel|body|expires_at),UPDATE(claimed_at|sent_at|error|attempts)"
     GRANTS+=";$OUTBOX"
     ;;
   users)

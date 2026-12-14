@@ -73,8 +73,8 @@ Method = Literal["fusion", "best_agent"]
 Direction = Literal["up", "down", "no_edge"]
 DIRECTION_DESCRIPTION = (
     "werdykt kierunku w 24 h: `up`/`down` tylko przy przewadze zmierzonej w walk-forward i "
-    "`p_up` poza przedziałem [45%; 55%]; `no_edge`: brak przewagi (ocena równa częstości "
-    "wzrostów albo blisko rzutu monetą); null: brak oceny kierunku"
+    "`p_up` ≥ 60% albo ≤ 40% (decyzja S21); `no_edge`: brak przewagi (ocena równa "
+    "częstości wzrostów albo szansa poniżej 60% w każdą stronę); null: brak oceny kierunku"
 )
 Code = Annotated[str, Field(pattern=r"^[a-z][a-z_]{1,40}$")]
 AgentName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")]
@@ -737,4 +737,134 @@ class StrategyDraftAnswer(Model):
     )
     invalid_fields: list[str] = Field(description="pola poza zakresem (status invalid)")
     note: str = Field(description="skąd pochodzi konfiguracja i jak jest sprawdzana")
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+# Sygnały transakcyjne (E19a, ADR-0011): plan transakcji z pewnością ≥ 0,60 albo brak sygnału.
+SignalSide = Literal["long", "short"]
+SignalState = Literal["active", "open", "closed_tp", "closed_sl", "closed_time", "invalidated"]
+SignalTypeStatus = Literal["testowy", "potwierdzony", "wyłączony"]
+SignalTypeKey = Annotated[str, Field(pattern=r"^H[0-9]+_k[0-9.]+$", examples=["H24_k1"])]
+Price = Annotated[float, Field(gt=0)]
+
+
+class TradeSignal(Model):
+    """Plan transakcji zapisany przed faktem i jego rozliczenie (Ledger sygnałów)."""
+
+    signal_id: UUID
+    asset: Symbol
+    quote: Symbol
+    side: SignalSide = Field(description="long: kup; short: sprzedaj")
+    signal_type: SignalTypeKey
+    horizon_hours: int = Field(ge=1)
+    type_status: Literal["testowy", "potwierdzony"]
+    as_of: Timestamp = Field(description="chwila decyzji (zamknięcie świecy 1 h)")
+    price: Price = Field(description="cena w chwili decyzji")
+    entry_low: Price
+    entry_high: Price
+    stop: Price
+    target1: Price
+    target2: Price
+    entry_valid_until: Timestamp = Field(description="bez wejścia do tej chwili: unieważniony")
+    close_by: Timestamp = Field(description="zamknij najpóźniej")
+    confidence: float = Field(ge=0.6, le=1, description="skalibrowana szansa celu przed stopem")
+    expected_net: float = Field(gt=0, description="oczekiwany wynik po kosztach (zwrot log)")
+    status: SignalState
+    entry_at: Timestamp | None
+    entry_price: Price | None
+    exit_at: Timestamp | None
+    exit_price: Price | None
+    net: float | None = Field(description="wynik po kosztach (zwrot log), po zamknięciu")
+    recorded_at: Timestamp | None = Field(
+        description="chwila zapisu w dzienniku (najpóźniej godzinę po decyzji, przed wynikiem)"
+    )
+
+
+class SignalTypeInfo(Model):
+    """Typ sygnału i status strażnika przewagi (walk-forward i rozliczenia na żywo)."""
+
+    signal_type: SignalTypeKey
+    side: SignalSide
+    horizon_hours: int = Field(ge=1)
+    k: float = Field(gt=0)
+    status: SignalTypeStatus
+    walk_forward_n: int = Field(ge=0)
+    walk_forward_hit_rate: float = Field(ge=0, le=1)
+    walk_forward_mean_net: float
+    walk_forward_months: int = Field(ge=0)
+    walk_forward_months_positive: int = Field(ge=0)
+    live_settled: int = Field(ge=0)
+    live_hit_rate: float | None = Field(ge=0, le=1)
+    live_mean_net: float | None
+
+
+class SignalsNow(Model):
+    """Sygnały aktywne (czekają na wejście) i otwarte, typy sygnałów i ich status."""
+
+    as_of: Timestamp
+    signals: list[TradeSignal]
+    types: list[SignalTypeInfo]
+    enabled_types: int = Field(ge=0)
+    next_check: Timestamp
+    note: str
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+class SignalHistory(Model):
+    """Dziennik sygnałów (najnowsze pierwsze) z wynikiem łącznym rozliczonych."""
+
+    signals: list[TradeSignal]
+    settled: int = Field(ge=0)
+    hits: int = Field(ge=0)
+    hit_rate: float | None = Field(ge=0, le=1)
+    total_net: float = Field(description="suma wyników po kosztach (zwrot log)")
+    mean_net: float | None = Field(description="średni wynik na transakcję (zwrot log)")
+    first_settled_at: Timestamp | None = Field(
+        description="chwila decyzji pierwszego rozliczonego sygnału (początek porównań)"
+    )
+    types: list[SignalTypeInfo]
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+class AssetSignal(Model):
+    """Bieżący sygnał waluty albo „Brak sygnału” z powodem."""
+
+    asset: Symbol
+    signal: TradeSignal | None = Field(description="aktywny albo otwarty sygnał; null: brak")
+    signal_type_info: SignalTypeInfo | None = Field(
+        description="typ sygnału z trafnością w teście i na żywo (null bez sygnału)"
+    )
+    reason: str | None = Field(description="dlaczego brak sygnału (null, gdy sygnał jest)")
+    last_closed: TradeSignal | None = Field(description="ostatni zamknięty sygnał waluty")
+    enabled_types: int = Field(ge=0)
+    next_check: Timestamp
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+class FutureLevel(Model):
+    p: float = Field(gt=0, lt=1, description="poziom kwantyla")
+    prices: list[Price] = Field(description="cena kwantyla w każdym kroku")
+
+
+class TouchChance(Model):
+    move: float = Field(gt=0, lt=1, description="odległość od ceny (0,05 = 5%)")
+    down: float = Field(ge=0, le=1, description="szansa, że cena spadnie choć raz o tyle")
+    up: float = Field(ge=0, le=1, description="szansa, że cena wzrośnie choć raz o tyle")
+
+
+class FutureChart(Model):
+    """Możliwe ścieżki ceny (bootstrap zwrotów 1 h z 30 dni, zmienność EWMA) i szanse
+    dotknięcia poziomów (kalkulator stopu). Rozrzut, nie kierunek."""
+
+    asset: Symbol
+    horizon_hours: Literal[24, 168]
+    as_of: Timestamp = Field(description="koniec ostatniej świecy 1 h")
+    step_hours: int = Field(ge=1)
+    price: Price
+    sigma_1h: float = Field(gt=0, description="bieżąca zmienność godzinowa (EWMA)")
+    steps: list[int] = Field(description="godziny od teraz dla kolejnych punktów")
+    quantiles: list[FutureLevel]
+    paths: list[list[Price]] = Field(description="przykładowe ścieżki (100)")
+    touch: list[TouchChance]
+    note: str
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")

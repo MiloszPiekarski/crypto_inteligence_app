@@ -35,8 +35,37 @@ def ingest_main() -> int:
     ing = Ingest(store=store, sources=sources, universe=universe, producer=producer)
     print(f"ingest: start {producer}, {len(universe.symbols)} par, giełdy {universe.exchanges}")
     paused = os.environ.get("GOATCASH_INGEST_PAUSED", "0") == "1"
-    serve(ing, store, outbox_publisher(store, env("GOATCASH_VALKEY_URL"), producer), paused=paused)
+    serve(
+        ing,
+        store,
+        outbox_publisher(store, env("GOATCASH_VALKEY_URL"), producer),
+        paused=paused,
+        derivatives=derivatives_job(universe),
+    )
     return 0
+
+
+def derivatives_job(universe: object) -> object:
+    """Funding i open interest (E19c, S4) z OKX i Bybit tym samym kontem ingest."""
+    import ccxt  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
+    from goatcash.marketdata._impl.derivatives import (  # noqa: PLC0415
+        BybitDerivatives,
+        DerivativesJob,
+        OkxDerivatives,
+        PostgresDerivativesStore,
+        ccxt_call,
+    )
+    from goatcash.marketdata._impl.runtime import connect, env  # noqa: PLC0415
+    from goatcash.marketdata._impl.universe import Universe  # noqa: PLC0415
+
+    assert isinstance(universe, Universe)  # noqa: S101
+    sources = [
+        OkxDerivatives(ccxt_call(ccxt.okx({"enableRateLimit": True}))),
+        BybitDerivatives(ccxt_call(ccxt.bybit({"enableRateLimit": True}))),
+    ]
+    store = PostgresDerivativesStore(connect(env("GOATCASH_DATABASE_URL")), universe.quote.symbol)
+    return DerivativesJob(sources, store, [b.symbol for b in universe.bases])
 
 
 def report_main() -> int:

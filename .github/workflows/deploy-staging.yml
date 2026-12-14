@@ -29,7 +29,7 @@ jobs:
   deploy:
     name: deploy
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 90 # oczekiwanie na CI do 75 min + wdrożenie z rollbackiem (test_workflows)
     environment: staging
     permissions:
       contents: read

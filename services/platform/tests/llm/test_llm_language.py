@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 from llm_data import cases
 
-from goatcash.fusion.api import problems as e9_problems
+from goatcash.fusion.api import recommendation_problems as e9_problems
 from goatcash.llm.api import (
     DECLINED_TEXT,
     UNAVAILABLE_DEFAULT,

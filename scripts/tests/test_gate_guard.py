@@ -195,6 +195,8 @@ def test_requirements_cover_every_stage_label() -> None:
 WORK_STAGES = {
     *("E0", "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9", "E10", "E11"),
     *("E12a", "E12b", "E12c", "E12d"),
+    # Ścieżka sygnałów (ADR-0011, 13.12.2026, roadmapa S1 i S2).
+    *("E19a", "E19b", "E19c"),
 }
 
 
@@ -218,6 +220,11 @@ def test_repo_requirements_follow_adr_0008() -> None:
     assert reqs.maps["produkt"]["E12d"] == ["G6", "G9", "G10", "G11"]
     assert reqs.maps["praca"]["E8"] == ["G5p", "G7p"]
     assert reqs.maps["praca"]["E6"] == ["G2", "G3"]
+    # Ścieżka sygnałów (ADR-0011): silnik po fuzji i backteście, strona po scenie kinowej.
+    assert reqs.maps["praca"]["E19a"] == ["G9p", "G11p"]
+    assert reqs.maps["praca"]["E19b"] == ["G12p3", "G19a"]
+    assert reqs.maps["praca"]["E19c"] == ["G19a"]
+    assert reqs.maps["produkt"]["E19a"] == ["G9", "G11"]
     for gates in reqs.maps["produkt"].values():
         assert not any(gate_guard.WORK_GATE_RE.fullmatch(g) for g in gates), gates
 
