@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
-import { pobierzDziennikSygnalow, pobierzPrzeglad, pobierzSwiece, pobierzSygnaly } from "@/lib/api";
+import { pobierzDziennikSygnalow, pobierzPrzeglad, pobierzSygnaly } from "@/lib/api";
 import { pageTitle } from "@/lib/brand";
 import { rezim, TOKEN_RYZYKA } from "@/lib/etykiety";
 import { cena, cenaZLiczby, czas, koniecSwiecy, procent, zmiana } from "@/lib/format";
@@ -18,7 +18,7 @@ import {
   zakladkaRynkow,
 } from "@/lib/przeglad";
 import { strefaZadania } from "@/lib/strefa-serwer";
-import { czynnosc, kupITrzymaj, wynikProcent } from "@/lib/sygnaly";
+import { czynnosc, wynikProcent } from "@/lib/sygnaly";
 import type { SignalHistory, SignalsNow } from "@/lib/typy";
 
 // Strona główna (poprawki interfejsu 10.12.2026, punkt 1; docs/frontend-kinowy/spojnosc.md,
@@ -176,17 +176,16 @@ function WierszRynku({ w }: { w: Wiersz }) {
   );
 }
 
-/** „Sygnały teraz” (E19b, ADR-0011): aktywne sygnały albo „Brak sygnału”, wynik dziennika
- * obok „kup i trzymaj BTC” od pierwszego sygnału (tylko przy rozliczonych sygnałach). */
+/** „Sygnały teraz” (E19b, ADR-0011): aktywne sygnały albo „Brak sygnału” i średni wynik
+ * rozliczonych sygnałów. Bez zestawienia z „kup i trzymaj BTC”: średni wynik jednej transakcji
+ * i wynik całego okresu to różne jednostki (audyt 14.12.2026, D2; decyzja S24). */
 function SygnalyTeraz({
   sygnaly,
   dziennik,
-  trzymaj,
   ids,
 }: {
   sygnaly: SignalsNow | null;
   dziennik: SignalHistory | null;
-  trzymaj: number | null;
   ids: Record<string, string>;
 }) {
   return (
@@ -227,11 +226,7 @@ function SygnalyTeraz({
       {dziennik && dziennik.settled > 0 ? (
         <p className="drugorzedny" data-testid="start-sygnaly-wynik">
           Średni wynik jednego sygnału po kosztach: {procent(wynikProcent(dziennik.mean_net ?? 0))}{" "}
-          ({dziennik.settled} rozliczonych)
-          {trzymaj !== null
-            ? `; kup i trzymaj BTC od pierwszego rozliczonego sygnału: ${procent(trzymaj)}`
-            : ""}
-          .
+          ({dziennik.settled} rozliczonych).
         </p>
       ) : null}
       <p>
@@ -257,17 +252,6 @@ export default async function StronaGlowna({
     pobierzDziennikSygnalow(),
   ]);
   const w = przeglad.ok ? wiersze(przeglad.data.items, teraz) : [];
-  const btc = w.find((x) => x.symbol === "BTC");
-  // początek porównania: pierwszy rozliczony sygnał z API (nie najstarszy z ostatnich 100)
-  const pierwszy = dziennik.ok ? (dziennik.data.first_settled_at ?? undefined) : undefined;
-  const swieceBtc =
-    btc && pierwszy && dziennik.ok && dziennik.data.settled > 0
-      ? await pobierzSwiece(btc.id, "1d")
-      : null;
-  const trzymaj =
-    btc && pierwszy && swieceBtc?.ok
-      ? kupITrzymaj(swieceBtc.data.items, Date.parse(pierwszy), Number(btc.cena))
-      : null;
   const p = w.length > 0 ? podsumowanie(w) : null;
   const ostatniaSwieca = p?.ostatniaSwieca ?? null;
   const czasDanych = czasDanychNaglowka(ostatniaSwieca, strefa);
@@ -315,7 +299,6 @@ export default async function StronaGlowna({
         <SygnalyTeraz
           sygnaly={sygnaly.ok ? sygnaly.data : null}
           dziennik={dziennik.ok ? dziennik.data : null}
-          trzymaj={trzymaj}
           ids={Object.fromEntries(w.map((x) => [x.symbol, x.id]))}
         />
 

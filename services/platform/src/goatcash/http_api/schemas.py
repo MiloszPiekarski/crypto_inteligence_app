@@ -878,6 +878,19 @@ class TouchChance(Model):
     up: float = Field(ge=0, le=1, description="szansa, że cena wzrośnie choć raz o tyle")
 
 
+class FutureCheck(Model):
+    """Sprawdzenie symulacji na prawdziwych świecach 20 par (poza próbą): jak często cena
+    po horyzoncie była w pasmach i o ile szanse dotknięcia różniły się od rzeczywistych."""
+
+    period_from: date
+    period_to: date
+    cases: int = Field(ge=1)
+    coverage_90: float = Field(ge=0, le=1, description="cena po H między kwantylami 5 i 95%")
+    coverage_50: float = Field(ge=0, le=1, description="cena po H między kwantylami 25 i 75%")
+    touch_mean_abs_error: float = Field(ge=0, le=1)
+    touch_max_abs_error: float = Field(ge=0, le=1)
+
+
 class FutureChart(Model):
     """Możliwe ścieżki ceny (bootstrap zwrotów 1 h z 30 dni, zmienność EWMA) i szanse
     dotknięcia poziomów (kalkulator stopu). Rozrzut, nie kierunek."""
@@ -892,5 +905,6 @@ class FutureChart(Model):
     quantiles: list[FutureLevel]
     paths: list[list[Price]] = Field(description="przykładowe ścieżki (100)")
     touch: list[TouchChance]
+    checked: FutureCheck
     note: str
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")

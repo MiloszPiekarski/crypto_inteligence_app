@@ -2,16 +2,17 @@ import { describe, expect, it } from "vitest";
 import przyszlosc from "@/e2e/fixtures/future-BTC-24h.json";
 import sygnal from "@/e2e/fixtures/signal-BTC.json";
 import sygnalyBrak from "@/e2e/fixtures/signals-brak.json";
+import { procent } from "@/lib/format";
 import {
   czynnosc,
   dataDnia,
   kapitalZCiasteczka,
   krokiPlanu,
-  kupITrzymaj,
   najgorszeWejscie,
   naZywoTypu,
   ocenialny,
   powodyTypu,
+  sprawdzenieSlowami,
   szansaDotkniecia,
   szansaSlowami,
   trafnoscTypu,
@@ -19,7 +20,7 @@ import {
   wynikProcent,
   zmianaDo,
 } from "@/lib/sygnaly";
-import type { SignalsNow, SignalTypeInfo, TouchChance, TradeSignal } from "@/lib/typy";
+import type { FutureChart, SignalsNow, SignalTypeInfo, TouchChance, TradeSignal } from "@/lib/typy";
 
 const s = sygnal.signal as TradeSignal;
 const SIATKA: TouchChance[] = [
@@ -87,20 +88,6 @@ describe("sygnały w panelu", () => {
     expect(kapitalZCiasteczka("abc")).toBeNull();
     expect(kapitalZCiasteczka(undefined)).toBeNull();
   });
-
-  it("kup i trzymaj od chwili pierwszego sygnału (ręczne przeliczenie)", () => {
-    const sw = [
-      { ts: "2026-12-01T00:00:00Z", close: "100" },
-      { ts: "2026-12-02T00:00:00Z", close: "110" },
-      { ts: "2026-12-03T00:00:00Z", close: "90" },
-    ];
-    expect(kupITrzymaj(sw, Date.parse("2026-12-02T12:00:00Z"), 121)).toBeCloseTo(0.1, 12);
-    expect(kupITrzymaj([...sw].reverse(), Date.parse("2026-12-03T00:00:00Z"), 99)).toBeCloseTo(
-      0.1,
-      12,
-    );
-    expect(kupITrzymaj(sw, Date.parse("2026-11-30T00:00:00Z"), 121)).toBeNull();
-  });
 });
 
 describe("tabela typów: tylko liczby z dość dużej próby (audyt 14.12.2026, B1, W1)", () => {
@@ -140,5 +127,16 @@ describe("tabela typów: tylko liczby z dość dużej próby (audyt 14.12.2026, 
   it("okres testu z API po polsku", () => {
     expect(dataDnia(teraz.walk_forward_from)).toBe("01.01.2024");
     expect(dataDnia("2026-12-04")).toBe("04.12.2026");
+  });
+});
+
+describe("wykres przyszłości: wynik sprawdzenia na danych z API (audyt W2)", () => {
+  it("podaje zmierzone pokrycie i błąd szans, nie ogólne „9 na 10”", () => {
+    const f = przyszlosc as unknown as FutureChart;
+    const t = sprawdzenieSlowami(f.checked, 24);
+    expect(t).toContain("01.01.2024–04.12.2026");
+    expect(t).toContain(`w ${procent(f.checked.coverage_90, 0)} przypadków (cel 90%)`);
+    expect(t).toContain(`w wąskim w ${procent(f.checked.coverage_50, 0)}`);
+    expect(t).toContain("po 24 godzinach");
   });
 });

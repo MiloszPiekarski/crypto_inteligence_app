@@ -1479,6 +1479,7 @@ export interface components {
              * @example BTC
              */
             asset: string;
+            checked: components["schemas"]["FutureCheck"];
             /**
              * Disclaimer
              * @description informacja o braku porady inwestycyjnej (F-37)
@@ -1514,6 +1515,39 @@ export interface components {
             steps: number[];
             /** Touch */
             touch: components["schemas"]["TouchChance"][];
+        };
+        /**
+         * FutureCheck
+         * @description Sprawdzenie symulacji na prawdziwych świecach 20 par (poza próbą): jak często cena
+         *     po horyzoncie była w pasmach i o ile szanse dotknięcia różniły się od rzeczywistych.
+         */
+        FutureCheck: {
+            /** Cases */
+            cases: number;
+            /**
+             * Coverage 50
+             * @description cena po H między kwantylami 25 i 75%
+             */
+            coverage_50: number;
+            /**
+             * Coverage 90
+             * @description cena po H między kwantylami 5 i 95%
+             */
+            coverage_90: number;
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+            /** Touch Max Abs Error */
+            touch_max_abs_error: number;
+            /** Touch Mean Abs Error */
+            touch_mean_abs_error: number;
         };
         /** FutureLevel */
         FutureLevel: {

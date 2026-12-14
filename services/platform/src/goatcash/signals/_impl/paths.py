@@ -22,9 +22,13 @@ Funkcja jest czysta (wejście: zamknięcia rosnąco), wartości referencyjne lic
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
+from importlib.resources import files
+from typing import Any, cast
 
 import numpy as np
 
@@ -150,4 +154,34 @@ def simulate(  # noqa: PLR0913 (kolumny świec)
         paths=tuple(tuple(float(v) for v in row) for row in shown),
         touch_down=down,
         touch_up=up,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class FutureCheck:
+    """Sprawdzenie symulacji na prawdziwych świecach (`ml/sygnaly/kalibracja_przyszlosci.py`,
+    audyt 14.12.2026, W2): pokrycie pasm i błąd szans dotknięcia poza próbą."""
+
+    period_from: date
+    period_to: date
+    cases: int
+    coverage_90: float  # odsetek, w którym cena po H była między kwantylami 5 i 95%
+    coverage_50: float  # między kwantylami 25 i 75%
+    touch_mean_abs_error: float  # średni |przewidziana − zrealizowana| szansa dotknięcia
+    touch_max_abs_error: float
+
+
+def load_future_check(hours: int) -> FutureCheck:
+    text = files("goatcash.signals").joinpath("config/future_check.json").read_text("utf-8")
+    doc = cast(dict[str, Any], json.loads(text))
+    h = cast(dict[str, Any], doc["horizons"][str(hours)])
+    per = cast(dict[str, str], doc["period"])
+    return FutureCheck(
+        period_from=date.fromisoformat(per["from"]),
+        period_to=date.fromisoformat(per["to"]),
+        cases=int(h["cases"]),
+        coverage_90=float(h["coverage_90"]),
+        coverage_50=float(h["coverage_50"]),
+        touch_mean_abs_error=float(h["touch_mean_abs_error"]),
+        touch_max_abs_error=float(h["touch_max_abs_error"]),
     )

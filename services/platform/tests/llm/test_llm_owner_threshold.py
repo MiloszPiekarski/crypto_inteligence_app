@@ -122,3 +122,23 @@ def test_validator_rejects_any_near_half_chance_from_data() -> None:
             assert v.problems(text, prep.facts) != [], (c.name, text)
             checked += 1
     assert checked > 50
+
+
+def test_up_counts_hidden_near_half() -> None:
+    """Audyt 14.12.2026, W3: liczba wzrostów wśród analogii (`n_up` z `k`) albo okien 24 h
+    (`n_up` z `n_windows`) to ukryta częstość; bliżej 50% model jej nie dostaje."""
+    from goatcash.llm._impl.narrator import _plain_facts, up_share  # noqa: PLC0415
+
+    assert up_share({"k": 20, "n_up": 11}) == pytest.approx(12 / 22)
+    assert "n_up" not in _plain_facts({"k": 20, "n_up": 11, "library_size": 900})
+    assert _plain_facts({"k": 20, "n_up": 11})["k"] == 20  # liczebność próby zostaje
+    assert "n_up" not in _plain_facts({"method": "laplace", "n_windows": 26000, "n_up": 13200})
+    assert _plain_facts({"k": 20, "n_up": 16})["n_up"] == 16  # 17/22 = 77%: przewaga
+    assert _plain_facts({"k": 20, "n_up": 3})["n_up"] == 3  # 4/22 = 18%: przewaga spadku
+    for c in CASES:  # każdy `n_up`, który trafia do modelu, oznacza przewagę
+        for item in prepare(c.input()).data["dowody"]:
+            facts = item.get("fakty", {})
+            if "n_up" in facts:
+                share = up_share(facts)
+                assert share is not None
+                assert edge_shown(share), (c.name, facts)

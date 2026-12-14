@@ -40,7 +40,13 @@ from goatcash.signals._impl.model import ArtifactError, SignalModel, calibrate, 
 from goatcash.signals._impl.model import load as load_model
 from goatcash.signals._impl.model import save as save_model
 from goatcash.signals._impl.paths import LEVELS as PATH_LEVELS
-from goatcash.signals._impl.paths import TOUCH_GRID, FuturePaths, simulate
+from goatcash.signals._impl.paths import (
+    TOUCH_GRID,
+    FutureCheck,
+    FuturePaths,
+    load_future_check,
+    simulate,
+)
 from goatcash.signals._impl.plan import (
     MAX_SAME_SIDE,
     MIN_CONFIDENCE,
@@ -97,6 +103,7 @@ __all__ = [
     "Backtest",
     "Bar",
     "BarrierSpec",
+    "FutureCheck",
     "FuturePaths",
     "InMemorySignalStore",
     "Labels",
@@ -133,6 +140,7 @@ __all__ = [
     "hourly_sigma",
     "is_live",
     "label",
+    "load_future_check",
     "load_model",
     "load_types",
     "make_plan",

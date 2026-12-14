@@ -4,8 +4,8 @@
  * statusów. Liczby pochodzą z API (`/v1/assets/{id}/signal`, `/v1/assets/{id}/future`);
  * tu tylko przeliczenia jednostek i interpolacja, z testami w `sygnaly.test.ts`.
  */
-import { cenaZLiczby, czas, procent } from "@/lib/format";
-import type { SignalTypeInfo, TouchChance, TradeSignal } from "@/lib/typy";
+import { cenaZLiczby, czas, liczba, procent } from "@/lib/format";
+import type { FutureChart, SignalTypeInfo, TouchChance, TradeSignal } from "@/lib/typy";
 
 export type Kapital = { kapital: number; ryzyko: number };
 
@@ -164,27 +164,6 @@ export function kapitalZCiasteczka(wartosc: string | undefined): Kapital | null 
   return { kapital, ryzyko };
 }
 
-/**
- * „Kup i trzymaj” od chwili `odMs` do ceny `cenaTeraz` (zwykły procent): cena odniesienia to
- * zamknięcie ostatniej świecy zaczynającej się nie później niż `odMs` (świece rosnąco albo
- * malejąco; `ts` jako ISO). Brak świecy przed `odMs`: `null`.
- */
-export function kupITrzymaj(
-  swiece: readonly { ts: string; close: string }[],
-  odMs: number,
-  cenaTeraz: number,
-): number | null {
-  let najlepsza: { t: number; c: number } | null = null;
-  for (const s of swiece) {
-    const t = Date.parse(s.ts);
-    const c = Number(s.close);
-    if (!(t <= odMs) || !(c > 0)) continue;
-    if (najlepsza === null || t > najlepsza.t) najlepsza = { t, c };
-  }
-  if (najlepsza === null || !(cenaTeraz > 0)) return null;
-  return cenaTeraz / najlepsza.c - 1;
-}
-
 /** Próg właściciela (ADR-0011, pkt 2): liczba pewności pokazywana tylko od 60% w stronę
  * kierunku (szansa wzrostu ≥ 60% albo ≤ 40%); bliżej 50% panel pokazuje sam werdykt. */
 export const PROG_WLASCICIELA = 0.6;
@@ -245,4 +224,21 @@ export function naZywoTypu(t: SignalTypeInfo, minimum: number): string {
 export function dataDnia(iso: string): string {
   const [r, m, d] = iso.split("-");
   return `${d}.${m}.${r}`;
+}
+
+/**
+ * Wynik sprawdzenia wykresu przyszłości na prawdziwych świecach (pole `checked` z API, skrypt
+ * `ml/sygnaly/kalibracja_przyszlosci.py`; audyt 14.12.2026, W2): zamiast ogólnego „9 na 10”
+ * podajemy, jak często pasma i szanse dotknięcia zgadzały się z tym, co potem się stało.
+ */
+export function sprawdzenieSlowami(c: FutureChart["checked"], godziny: number): string {
+  const okres = `${dataDnia(c.period_from)}–${dataDnia(c.period_to)}`;
+  const h = godziny === 24 ? "24 godzinach" : "7 dniach";
+  return (
+    `Sprawdzone na prawdziwych cenach 20 par (${okres}, ${liczba(c.cases, 0, true)} przypadków): ` +
+    `cena po ${h} była w szerokim paśmie w ${procent(c.coverage_90, 0)} przypadków (cel 90%), ` +
+    `a w wąskim w ${procent(c.coverage_50, 0)} (cel 50%). Szanse dotknięcia poziomów różniły się ` +
+    `od rzeczywistych średnio o ${liczba(100 * c.touch_mean_abs_error, 1)} pkt proc., najwyżej o ` +
+    `${liczba(100 * c.touch_max_abs_error, 1)} pkt proc.`
+  );
 }

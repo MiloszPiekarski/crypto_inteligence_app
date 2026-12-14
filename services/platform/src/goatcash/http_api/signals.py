@@ -12,6 +12,7 @@ warunek jest w bazie i w schemacie odpowiedzi). Odczyt kontem `goatcash_api` (ty
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -24,6 +25,7 @@ from goatcash.http_api.market import AssetId, Reader
 from goatcash.http_api.schemas import (
     AssetSignal,
     FutureChart,
+    FutureCheck,
     FutureLevel,
     SignalHistory,
     SignalsNow,
@@ -38,6 +40,7 @@ from goatcash.signals.api import (
     SignalReader,
     StoredSignal,
     TypesConfig,
+    load_future_check,
     load_types,
     reasons,
     simulate,
@@ -347,6 +350,7 @@ def asset_future(
             TouchChance(move=x, down=d, up=u)
             for x, d, u in zip(TOUCH_GRID, f.touch_down, f.touch_up, strict=True)
         ],
+        checked=FutureCheck(**asdict(load_future_check(hours))),
         note=FUTURE_NOTE,
         disclaimer=DISCLAIMER,
     )

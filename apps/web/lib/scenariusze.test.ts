@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { opisaneFakty } from "@/lib/fakty";
 import {
   analogie,
   rezimZPewnoscia,
   ryzykoKwotowo,
   strataNaKapitale,
+  udzialWzrostow,
   zakresCeny,
 } from "@/lib/scenariusze";
+import { BEZ_PRZEWAGI } from "@/lib/sygnaly";
 import type { Evidence } from "@/lib/typy";
 
 const dowod = (facts: Record<string, unknown>, extra: Partial<Evidence> = {}) =>
@@ -69,8 +72,24 @@ describe("ryzyko, reżim i analogie z faktów dowodów", () => {
       wzrosty: 36,
       spadki: 14,
       mediana: expect.closeTo(Math.expm1(0.04786149401574969), 15),
+      przewaga: true, // 37/52 = 71%
     });
     expect(analogie(dowod({ k: 50, n_up: 60 }))).toBeNull();
     expect(analogie(dowod({ k: 50, n_up: 10 }))?.mediana).toBeNull();
+  });
+
+  it("analogie bliżej 50%: bez przewagi, jak próg 60% (audyt W3)", () => {
+    expect(udzialWzrostow(11, 20)).toBeCloseTo(12 / 22, 12);
+    expect(analogie(dowod({ k: 20, n_up: 11 }))?.przewaga).toBe(false); // 55%
+    expect(analogie(dowod({ k: 20, n_up: 3 }))?.przewaga).toBe(true); // 18%: przewaga spadku
+  });
+
+  it("fakty: liczba wzrostów ukryta przy częstości bliżej 50% (audyt W3)", () => {
+    const glowne = (f: Record<string, number | string>) =>
+      Object.fromEntries(opisaneFakty(f).glowne.map((x) => [x.klucz, x.wartosc]));
+    expect(glowne({ k: 20, n_up: 11 }).n_up).toBe(BEZ_PRZEWAGI);
+    expect(glowne({ k: 20, n_up: 11 }).k).toBe("20");
+    expect(glowne({ method: "laplace", n_windows: 26000, n_up: 13200 }).n_up).toBe(BEZ_PRZEWAGI);
+    expect(glowne({ k: 20, n_up: 16 }).n_up).toBe("16");
   });
 });

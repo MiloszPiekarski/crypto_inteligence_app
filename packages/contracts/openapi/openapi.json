@@ -1893,6 +1893,9 @@
             "title": "Asset",
             "type": "string"
           },
+          "checked": {
+            "$ref": "#/components/schemas/FutureCheck"
+          },
           "disclaimer": {
             "description": "informacja o braku porady inwestycyjnej (F-37)",
             "title": "Disclaimer",
@@ -1972,10 +1975,69 @@
           "quantiles",
           "paths",
           "touch",
+          "checked",
           "note",
           "disclaimer"
         ],
         "title": "FutureChart",
+        "type": "object"
+      },
+      "FutureCheck": {
+        "additionalProperties": false,
+        "description": "Sprawdzenie symulacji na prawdziwych świecach 20 par (poza próbą): jak często cena\npo horyzoncie była w pasmach i o ile szanse dotknięcia różniły się od rzeczywistych.",
+        "properties": {
+          "cases": {
+            "minimum": 1.0,
+            "title": "Cases",
+            "type": "integer"
+          },
+          "coverage_50": {
+            "description": "cena po H między kwantylami 25 i 75%",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Coverage 50",
+            "type": "number"
+          },
+          "coverage_90": {
+            "description": "cena po H między kwantylami 5 i 95%",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Coverage 90",
+            "type": "number"
+          },
+          "period_from": {
+            "format": "date",
+            "title": "Period From",
+            "type": "string"
+          },
+          "period_to": {
+            "format": "date",
+            "title": "Period To",
+            "type": "string"
+          },
+          "touch_max_abs_error": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Touch Max Abs Error",
+            "type": "number"
+          },
+          "touch_mean_abs_error": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Touch Mean Abs Error",
+            "type": "number"
+          }
+        },
+        "required": [
+          "period_from",
+          "period_to",
+          "cases",
+          "coverage_90",
+          "coverage_50",
+          "touch_mean_abs_error",
+          "touch_max_abs_error"
+        ],
+        "title": "FutureCheck",
         "type": "object"
       },
       "FutureLevel": {

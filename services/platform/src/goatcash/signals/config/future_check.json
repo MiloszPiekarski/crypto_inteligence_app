@@ -1,0 +1,23 @@
+{
+  "source": "ml/sygnaly/kalibracja_przyszlosci.py (świece staging, 20 par, decyzja co dobę o 00:00 UTC)",
+  "period": {
+    "from": "2024-01-01",
+    "to": "2026-12-04"
+  },
+  "horizons": {
+    "24": {
+      "cases": 21359,
+      "coverage_90": 0.8704,
+      "coverage_50": 0.5289,
+      "touch_mean_abs_error": 0.0075,
+      "touch_max_abs_error": 0.0315
+    },
+    "168": {
+      "cases": 21233,
+      "coverage_90": 0.8494,
+      "coverage_50": 0.5068,
+      "touch_mean_abs_error": 0.0179,
+      "touch_max_abs_error": 0.0581
+    }
+  }
+}
