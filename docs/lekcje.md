@@ -1220,3 +1220,14 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
 - **Axe w CI łapie to, czego nie złapie Vitest**: gołe `<input>` bez wspólnej klasy (kontrast
   na ciemnej scenie) i przewijana tabela bez `tabIndex`; nowe widoki sprawdzać
   `make web-a11y-test` lokalnie przed wypchnięciem.
+- **Mocniejsze narzędzia nie tworzą przewagi, której nie ma w danych** (S7, 14.12.2026):
+  Optuna i model bazowy Chronos zmieniły AUC o ±0,01; nowe źródła informacji (przepływ zleceń,
+  open interest, basis, DVOL) dały 1–3 punkty. Przed dokładaniem metod sprawdzać, czy nowe
+  dane w ogóle niosą informację (AUC poza próbą, reguła bez modelu).
+- **Skalibrowana pewność psuje się przy zmianie reżimu, nie przy małej próbie** (S7):
+  dolna granica Wilsona bloków kalibracji nie pomogła (47% trafności przy 99% pewności
+  w kolejnym kwartale). Strażnik musi porównywać trafność z pewnością poza próbą (S20).
+- **Eksperyment badawczy też potrzebuje testu braku zaglądania w przyszłość**: najprostszy
+  i najmocniejszy to policzenie cech z danych obciętych w chwili `t` i porównanie z pełnymi
+  (`tests/signals/test_signals_s7_research.py`); opcjonalny import (optuna) przed
+  sprawdzeniem, czy jest potrzebny, wywrócił jeden przebieg.
