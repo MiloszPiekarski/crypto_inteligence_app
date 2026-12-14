@@ -18,6 +18,13 @@ Macu; e2e w CI). Do zrobienia przez właściciela: scalenie PR, sekret `telegram
 (`docs/runbooks/sygnaly-telegram.md`). Przewagi nadal brak: wszystkie typy `wyłączone`,
 strona „Brak sygnału”.
 
+**Niezależny audyt 13.12.2026** (`docs/recenzje/sygnaly-e19-s1-s5.md`): 1 blokujące
+i 12 ważnych ustaleń, wszystkie poprawione albo zapisane jako decyzja: strażnik z kalibracją
+(S20), rozliczenie świecy wejścia, pozycja z kosztami, zaległe sygnały, zapis przed faktem
+i niezmienność w bazie, powiadomienia z ponowieniem i ważnością, worker odporny na brak
+modelu, raport S0 naprawiony. **Otwarte do decyzji właściciela (S21):** surowa szansa
+wzrostu modeli (~50%) w narracjach, czacie, kartach agentów i SHAP.
+
 ## Ścieżka sygnałów (od 13.12.2026, ADR-0011): S0 zakończony, brak przewagi
 
 Decyzja właściciela 13.12.2026: aplikacja ma dawać konkretny plan transakcji („kup /
