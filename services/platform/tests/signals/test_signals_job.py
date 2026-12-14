@@ -182,6 +182,13 @@ def test_market_from_closes() -> None:
     assert m.price == closes[-1]
     assert m.sigma_h > 0
     assert market_from_closes([*closes[:-1], math.nan]) is None
+    hour = 3_600_000
+    ts = [i * hour for i in range(200)]
+    assert market_from_closes(closes, ts) == m  # ciągłe świece: jak bez czasu
+    gap = [*ts[:150], *(t + 5 * hour for t in ts[150:])]  # luka 5 h w oknie σ (audyt D6)
+    assert market_from_closes(closes, gap) is None
+    old_gap = [*ts[:20], *(t + 5 * hour for t in ts[20:])]  # luka przed oknem 168 zwrotów
+    assert market_from_closes(closes, old_gap) == m
 
 
 def test_types_model_pin_type() -> None:

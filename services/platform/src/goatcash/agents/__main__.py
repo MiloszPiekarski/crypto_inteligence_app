@@ -188,10 +188,42 @@ def signal_job(url: str, universe: list[Any]) -> Any:
             except (ValueError, OSError) as exc:  # brak albo zmieniony artefakt: tylko ten typ
                 print(f"worker: sygnały: typ {t.key} {t.side} bez modelu ({exc}), bez kandydatów")
         if models:
-            predictor = ModelPredictor(PostgresRefSource(_connect(url)), universe, models)
+            predictor = ModelPredictor(
+                ReconnectingRefSource(lambda: PostgresRefSource(_connect(url))), universe, models
+            )
     enabled = ", ".join(f"{t.key} {t.side}" for t in types.enabled) or "brak (Brak sygnału)"
     print(f"worker: sygnały {types.version}, włączone typy: {enabled}")
     return SignalJob(store, types, predictor, quote=load_universe().quote.symbol)
+
+
+class ReconnectingRefSource:
+    """Źródło świec odtwarzane raz po zerwaniu połączenia z bazą (restart Postgresa): bez tego
+    predyktor sygnałów po restarcie bazy rzucał wyjątek w każdym kroku aż do restartu workera,
+    a rozliczenia działały dalej (audyt 14.12.2026, D5)."""
+
+    def __init__(self, make: Callable[[], Any]) -> None:
+        self._make = make
+        self._source: Any = None
+
+    def _run[R](self, op: Callable[[Any], R]) -> R:
+        for attempt in (1, 2):
+            try:
+                if self._source is None:
+                    self._source = self._make()
+                return op(self._source)
+            except (psycopg.OperationalError, psycopg.InterfaceError):
+                self._source = None
+                if attempt == 2:  # noqa: PLR2004
+                    raise
+        raise RuntimeError("nieosiągalne")  # pragma: no cover
+
+    def pairs(self) -> Sequence[Any]:
+        return self._run(lambda s: s.pairs())
+
+    def ref_bars(self, pair: Any, *, close_until_ms: int, known_at_ms: int | None) -> Sequence[Any]:
+        return self._run(
+            lambda s: s.ref_bars(pair, close_until_ms=close_until_ms, known_at_ms=known_at_ms)
+        )
 
 
 def worker_main() -> int:

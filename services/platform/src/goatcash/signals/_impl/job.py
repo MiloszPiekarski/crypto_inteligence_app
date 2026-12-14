@@ -58,10 +58,18 @@ class RunResult:
     changed: list[StoredSignal] = field(default_factory=lambda: [])
 
 
-def market_from_closes(closes: Sequence[float]) -> Market | None:
-    """Ostatnie zamknięcie i σ zwrotów 1 h z `VOL_WINDOW` ostatnich zwrotów (jak etykieta)."""
+def market_from_closes(
+    closes: Sequence[float], ts_ms: Sequence[int] | None = None
+) -> Market | None:
+    """Ostatnie zamknięcie i σ zwrotów 1 h z `VOL_WINDOW` ostatnich zwrotów (jak etykieta).
+    Z `ts_ms` (początki świec): luka w oknie σ = brak rynku, bo zwrot przez lukę to kilka godzin
+    liczonych jako jedna, a etykieta i trening liczą σ tylko na ciągłych świecach (audyt D6)."""
     if len(closes) < VOL_WINDOW + 1:
         return None
+    if ts_ms is not None:
+        ts = np.asarray(ts_ms[-(VOL_WINDOW + 1) :], dtype=np.int64)
+        if len(ts_ms) != len(closes) or not np.all(np.diff(ts) == HOUR_MS):
+            return None
     arr = np.asarray(closes[-(VOL_WINDOW + 1) :], dtype=np.float64)
     if not np.all(np.isfinite(arr)) or np.any(arr <= 0):
         return None

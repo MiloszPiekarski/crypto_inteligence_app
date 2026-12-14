@@ -167,7 +167,14 @@ def test_brief_once_a_day_after_six_utc() -> None:
     body = brief_message("2026-12-13", [], [])
     assert "Brak sygnału" in body
     assert "KUP BTC" in brief_message("2026-12-13", [_signal()], [])
-    assert signal_message(_signal()).count("\n") == 5
+    assert signal_message(_signal()).count("\n") == 6  # + dopisek o typie testowym (audyt D7)
+    assert "Typ testowy" in signal_message(_signal())
+    assert "Typ testowy" not in signal_message(replace(_signal(), type_status="potwierdzony"))
+    closed = replace(
+        _signal(), status="closed_tp", entry_price=100.0, entry_ms=_signal().as_of_ms + HOUR_MS,
+        exit_price=105.0, net=0.046,
+    )  # fmt: skip
+    assert "wejście po 100,00" in signal_message(closed)  # zamknięcie niesie też wejście
 
 
 PLATFORM = Path(__file__).resolve().parents[2]
