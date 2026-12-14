@@ -20,6 +20,7 @@ export function PlanTransakcji({
   kapital: Kapital | null;
 }) {
   const s = dane.signal;
+  const typ = dane.signal_type_info ?? null;
   const ostatni = dane.last_closed;
   return (
     <section
@@ -47,8 +48,19 @@ export function PlanTransakcji({
             <strong className="liczby" data-testid="plan-pewnosc">
               {procent(s.confidence, 0)}
             </strong>{" "}
-            (model skalibrowany na historii; sygnał powstaje dopiero od 60%). Stan sygnału:{" "}
-            {STATUSY[s.status]}.{" "}
+            (model skalibrowany na historii; sygnał powstaje dopiero od 60%).
+            {typ ? (
+              <span data-testid="plan-trafnosc">
+                {" "}
+                W teście poza próbą ten typ trafiał w {procent(typ.walk_forward_hit_rate, 0)} z{" "}
+                {typ.walk_forward_n} sygnałów
+                {typ.live_settled > 0 && typ.live_hit_rate !== null
+                  ? `, na żywo w ${procent(typ.live_hit_rate, 0)} z ${typ.live_settled}`
+                  : ""}
+                .
+              </span>
+            ) : null}{" "}
+            Stan sygnału: {STATUSY[s.status]}.{" "}
             <Podpowiedz tresc="Sygnał jest zapisany w dzienniku przed faktem i rozliczony po świecach. Typ sygnału jest wyłączany, gdy przestaje mieć przewagę." />
           </p>
           <ol className="stos" data-testid="plan-kroki">

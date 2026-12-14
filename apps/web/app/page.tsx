@@ -226,9 +226,12 @@ function SygnalyTeraz({
       )}
       {dziennik && dziennik.settled > 0 ? (
         <p className="drugorzedny" data-testid="start-sygnaly-wynik">
-          Gdybyś wykonywał każdy sygnał: {procent(wynikProcent(dziennik.total_net))} po kosztach (
-          {dziennik.settled} rozliczonych)
-          {trzymaj !== null ? `; kup i trzymaj BTC w tym czasie: ${procent(trzymaj)}` : ""}.
+          Średni wynik jednego sygnału po kosztach: {procent(wynikProcent(dziennik.mean_net ?? 0))}{" "}
+          ({dziennik.settled} rozliczonych)
+          {trzymaj !== null
+            ? `; kup i trzymaj BTC od pierwszego rozliczonego sygnału: ${procent(trzymaj)}`
+            : ""}
+          .
         </p>
       ) : null}
       <p>
@@ -255,14 +258,15 @@ export default async function StronaGlowna({
   ]);
   const w = przeglad.ok ? wiersze(przeglad.data.items, teraz) : [];
   const btc = w.find((x) => x.symbol === "BTC");
-  const pierwszy = dziennik.ok ? dziennik.data.signals.at(-1) : undefined;
+  // początek porównania: pierwszy rozliczony sygnał z API (nie najstarszy z ostatnich 100)
+  const pierwszy = dziennik.ok ? (dziennik.data.first_settled_at ?? undefined) : undefined;
   const swieceBtc =
     btc && pierwszy && dziennik.ok && dziennik.data.settled > 0
       ? await pobierzSwiece(btc.id, "1d")
       : null;
   const trzymaj =
     btc && pierwszy && swieceBtc?.ok
-      ? kupITrzymaj(swieceBtc.data.items, Date.parse(pierwszy.as_of), Number(btc.cena))
+      ? kupITrzymaj(swieceBtc.data.items, Date.parse(pierwszy), Number(btc.cena))
       : null;
   const p = w.length > 0 ? podsumowanie(w) : null;
   const ostatniaSwieca = p?.ostatniaSwieca ?? null;

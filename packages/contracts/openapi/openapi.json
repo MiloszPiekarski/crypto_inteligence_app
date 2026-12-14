@@ -577,11 +577,23 @@
               }
             ],
             "description": "aktywny albo otwarty sygnał; null: brak"
+          },
+          "signal_type_info": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignalTypeInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "typ sygnału z trafnością w teście i na żywo (null bez sygnału)"
           }
         },
         "required": [
           "asset",
           "signal",
+          "signal_type_info",
           "reason",
           "last_closed",
           "enabled_types",

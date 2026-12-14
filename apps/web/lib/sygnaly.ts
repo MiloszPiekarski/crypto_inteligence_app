@@ -184,3 +184,11 @@ export function kupITrzymaj(
   if (najlepsza === null || !(cenaTeraz > 0)) return null;
   return cenaTeraz / najlepsza.c - 1;
 }
+
+/** Próg właściciela (ADR-0011, pkt 2): liczba pewności pokazywana tylko od 60% w stronę
+ * kierunku (szansa wzrostu ≥ 60% albo ≤ 40%); bliżej 50% panel pokazuje sam werdykt. */
+export const PROG_WLASCICIELA = 0.6;
+
+export function szansaDoPokazania(p: number | null | undefined): boolean {
+  return typeof p === "number" && Number.isFinite(p) && Math.max(p, 1 - p) >= PROG_WLASCICIELA;
+}

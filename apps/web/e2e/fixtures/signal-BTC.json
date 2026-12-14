@@ -1,7 +1,7 @@
 {
   "asset": "BTC",
   "signal": {
-    "signal_id": "01a245dc-5f80-7881-bba0-0d99d0ea390c",
+    "signal_id": "01a245dc-5f80-7404-844b-df3b5fee0d86",
     "asset": "BTC",
     "quote": "USDT",
     "side": "long",
@@ -24,7 +24,23 @@
     "entry_price": null,
     "exit_at": null,
     "exit_price": null,
-    "net": null
+    "net": null,
+    "recorded_at": "2026-12-05T11:00:00Z"
+  },
+  "signal_type_info": {
+    "signal_type": "H24_k1",
+    "side": "long",
+    "horizon_hours": 24,
+    "k": 1.0,
+    "status": "testowy",
+    "walk_forward_n": 180,
+    "walk_forward_hit_rate": 0.61,
+    "walk_forward_mean_net": 0.006,
+    "walk_forward_months": 12,
+    "walk_forward_months_positive": 8,
+    "live_settled": 1,
+    "live_hit_rate": 1.0,
+    "live_mean_net": 0.05088877434122982
   },
   "reason": null,
   "last_closed": null,

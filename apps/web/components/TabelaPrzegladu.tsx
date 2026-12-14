@@ -8,6 +8,7 @@ import { jakoscDanych, OPIS_WERDYKTU, rezim, TOKEN_RYZYKA, WERDYKT, werdykt } fr
 import { cena, czas, procent, wolumen } from "@/lib/format";
 import { BRAK_AKTUALNEJ_OCENY } from "@/lib/ocena";
 import { pasuje, type Wiersz } from "@/lib/przeglad";
+import { szansaDoPokazania } from "@/lib/sygnaly";
 
 type Kolumna =
   | "aktywo"
@@ -261,7 +262,7 @@ export function TabelaPrzegladu({
                       {werdykt(w.ocena.kierunek)}
                     </span>{" "}
                     {/* ADR-0011 pkt 2: przy braku przewagi bez liczby „około 50%” */}
-                    {w.ocena.kierunek !== "no_edge" ? (
+                    {w.ocena.kierunek !== "no_edge" && szansaDoPokazania(w.ocena.pUp) ? (
                       <span className="drugorzedny liczby">({procent(w.ocena.pUp, 1)})</span>
                     ) : null}
                   </>

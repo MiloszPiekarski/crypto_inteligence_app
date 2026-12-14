@@ -190,9 +190,8 @@ export default async function Sygnaly() {
           ) : d && d.settled > 0 ? (
             <p data-testid="sygnaly-wynik">
               Rozliczonych sygnałów: <span className="liczby">{d.settled}</span>, trafione (cel
-              przed stopem): <span className="liczby">{procent(d.hit_rate ?? 0, 0)}</span>. Gdybyś
-              wykonał każdy po kolei, suma wyników po kosztach wyniosłaby{" "}
-              <Wynik net={d.total_net} />.
+              przed stopem): <span className="liczby">{procent(d.hit_rate ?? 0, 0)}</span>. Średni
+              wynik jednej transakcji po kosztach (prowizja i poślizg): <Wynik net={d.mean_net} />.
             </p>
           ) : (
             <p className="drugorzedny" data-testid="sygnaly-wynik">

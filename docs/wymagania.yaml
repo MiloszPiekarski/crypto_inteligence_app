@@ -470,8 +470,8 @@ functional:
   - id: F-47
     stage: E19
     title: Dane derywatów w modelu sygnałów i alerty sygnałów na Telegram
-    measure: adaptery na nagranych odpowiedziach, test point-in-time cech derywatów, test dostarczenia alertu przy podwójnym zdarzeniu i restarcie
-    target: 100% zgodności pól adapterów; 0 naruszeń point-in-time; dokładnie 1 alert na zmianę statusu sygnału
+    measure: adaptery na atrapie odpowiedzi API giełd, test point-in-time cech derywatów, test kolejki alertów przy podwójnym zdarzeniu, restarcie, błędzie sieci i przeterminowaniu
+    target: 100% zgodności pól adapterów; 0 naruszeń point-in-time; 1 wiersz kolejki na zmianę statusu sygnału, wysyłka najwyżej raz poza ponowieniem po błędzie przejściowym
     gate: G19c
     track: produkt
     source: doprecyzowanie

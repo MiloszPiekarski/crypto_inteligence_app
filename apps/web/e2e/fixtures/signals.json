@@ -2,7 +2,7 @@
   "as_of": "2026-12-05T11:10:00Z",
   "signals": [
     {
-      "signal_id": "01a245dc-5f80-7881-bba0-0d99d0ea390c",
+      "signal_id": "01a245dc-5f80-7404-844b-df3b5fee0d86",
       "asset": "BTC",
       "quote": "USDT",
       "side": "long",
@@ -25,7 +25,8 @@
       "entry_price": null,
       "exit_at": null,
       "exit_price": null,
-      "net": null
+      "net": null,
+      "recorded_at": "2026-12-05T11:00:00Z"
     }
   ],
   "types": [

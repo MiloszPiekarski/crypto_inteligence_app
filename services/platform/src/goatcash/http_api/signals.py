@@ -239,6 +239,12 @@ def asset_signal(asset_id: AssetId, store: Reader, data: Signals, request: Reque
     return AssetSignal(
         asset=asset.symbol,
         signal=None if current is None else trade_signal(current),
+        signal_type_info=None
+        if current is None
+        else next(
+            (i for i in infos if i.signal_type == current.signal_type and i.side == current.side),
+            None,
+        ),
         reason=reason,
         last_closed=None if closed is None else trade_signal(closed),
         enabled_types=enabled,

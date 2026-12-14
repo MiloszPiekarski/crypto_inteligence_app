@@ -109,7 +109,7 @@ Kolejność prac: roadmapa, sekcja „Ścieżka sygnałów”; etap E19; bramki 
 | Silnik sygnałów         | E19a (G19a)   | `goatcash.signals`: etykieta trzech barier, model long i short, strateg, strażnik przewagi, Ledger |
 | API sygnałów            | E19a (G19a)   | `GET /v1/signals`, `GET /v1/signals/history`, `GET /v1/assets/{asset_id}/signal`                   |
 | Strona: plan transakcji | E19b (G19b)   | karta „Plan transakcji”, „Sygnały teraz”, kolumna „Sygnał”, `/sygnaly`, wykresy przyszłości        |
-| Dane derywatów i alerty | E19c (G19c)   | funding, OI, likwidacje, agent Derywaty, alerty Telegram, poranny brief                            |
+| Dane derywatów i alerty | E19c (G19c)   | funding i OI (likwidacje i agent Derywaty odłożone, decyzja S18), alerty Telegram, poranny brief   |
 
 ## 1. Decyzje w skrócie
 

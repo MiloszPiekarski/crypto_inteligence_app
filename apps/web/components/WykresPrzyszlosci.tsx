@@ -1,28 +1,25 @@
 "use client";
 import { useId, useMemo, useState } from "react";
+import { useStrefa } from "@/components/Strefa";
 import { useWykres } from "@/components/useWykres";
-import { cenaZLiczby, liczba, procent } from "@/lib/format";
-import { szansaDotkniecia, szansaSlowami, zmianaDo } from "@/lib/sygnaly";
+import { cenaZLiczby, czas, liczba, procent } from "@/lib/format";
+import { szansaDotkniecia, szansaSlowami } from "@/lib/sygnaly";
 import { kolor, RODZINA } from "@/lib/tokeny";
 import type { FutureChart, TradeSignal } from "@/lib/typy";
 
 type Poziom = { nazwa: string; cena: number };
 
-/** Poziomy planu (wejście, stop, cele) z szansą dotknięcia w horyzoncie wykresu. */
+/** Poziomy planu (cena sygnału, stop, cele) jako linie na wykresie. Bez szans dotknięcia
+ * z symulacji: symulacja nie ma kierunku i liczy inny horyzont niż sygnał, więc jej liczby
+ * przeczyłyby pewności planu (audyt 13.12.2026, ustalenie 5). */
 function poziomy(s: TradeSignal | null): Poziom[] {
   if (!s) return [];
   return [
-    { nazwa: "wejście", cena: s.entry_high },
+    { nazwa: "cena sygnału", cena: s.price },
     { nazwa: "stop", cena: s.stop },
     { nazwa: "cel", cena: s.target1 },
     { nazwa: "cel 2", cena: s.target2 },
   ];
-}
-
-function szansaPoziomu(f: FutureChart, cena: number): string {
-  const ruch = zmianaDo(f.price, cena);
-  const sz = szansaDotkniecia(f.touch, Math.abs(ruch), ruch < 0 ? "down" : "up");
-  return sz ? szansaSlowami(sz) : "nie dotyczy";
 }
 
 function Wykres({ f, sygnal }: { f: FutureChart; sygnal: TradeSignal | null }) {
@@ -62,10 +59,7 @@ function Wykres({ f, sygnal }: { f: FutureChart; sygnal: TradeSignal | null }) {
       yAxis: p.cena,
       name: p.nazwa,
       label: {
-        formatter:
-          p.nazwa === "wejście"
-            ? `${p.nazwa} ${cenaZLiczby(p.cena)}`
-            : `${p.nazwa} ${cenaZLiczby(p.cena)} (dotknięcie ${szansaPoziomu(f, p.cena)})`,
+        formatter: `${p.nazwa} ${cenaZLiczby(p.cena)}`,
         color: kolor("tekst"),
         fontFamily: RODZINA,
         position: "insideEndTop",
@@ -151,6 +145,9 @@ function Kalkulator({ f }: { f: FutureChart }) {
           aria-describedby={`${id}-wynik`}
         />
       </div>
+      <p className="drugorzedny">
+        Kalkulator mierzy zwykły szum ceny, a nie kierunek: to nie jest sygnał ani prognoza.
+      </p>
       <p id={`${id}-wynik`} aria-live="polite" data-testid="kalkulator-wynik">
         {dol && gora ? (
           <>
@@ -181,6 +178,7 @@ export function WykresPrzyszlosci({
   tydzien: FutureChart | null;
   sygnal: TradeSignal | null;
 }) {
+  const strefa = useStrefa();
   const [horyzont, setHoryzont] = useState<"24h" | "7d">(dzien ? "24h" : "7d");
   const f = horyzont === "24h" ? dzien : tydzien;
   if (!f) return null;
@@ -215,20 +213,18 @@ export function WykresPrzyszlosci({
         mieściła się między <span className="liczby">{cenaZLiczby(koniec(0))}</span> a{" "}
         <span className="liczby">{cenaZLiczby(koniec(4))}</span> USDT, a w połowie między{" "}
         <span className="liczby">{cenaZLiczby(koniec(1))}</span> a{" "}
-        <span className="liczby">{cenaZLiczby(koniec(3))}</span> USDT (cena teraz{" "}
-        {cenaZLiczby(f.price)}). {f.note}
+        <span className="liczby">{cenaZLiczby(koniec(3))}</span> USDT (start: cena{" "}
+        {cenaZLiczby(f.price)} z {czas(f.as_of, strefa)}). {f.note}
       </p>
       {sygnal ? (
-        <ul className="stos" data-testid="przyszlosc-poziomy">
-          {poziomy(sygnal).map((p) => (
-            <li key={p.nazwa}>
-              {p.nazwa}: {cenaZLiczby(p.cena)} USDT
-              {p.nazwa === "wejście"
-                ? " (cena z chwili sygnału)"
-                : `, szansa dotknięcia w tym horyzoncie ${szansaPoziomu(f, p.cena)}`}
-            </li>
-          ))}
-        </ul>
+        <p className="drugorzedny" data-testid="przyszlosc-poziomy">
+          Linie planu (
+          {poziomy(sygnal)
+            .map((p) => `${p.nazwa} ${cenaZLiczby(p.cena)}`)
+            .join(", ")}
+          ) pokazują, gdzie leżą poziomy na tle zwykłych wahań. Szansę planu podaje karta „Plan
+          transakcji”; symulacja nie zna kierunku, więc nie liczymy z niej szans celu ani stopu.
+        </p>
       ) : null}
       <Kalkulator f={f} />
     </div>

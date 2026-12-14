@@ -191,7 +191,7 @@ signals-api-test: ## Sygnały: API sygnałów i ścieżek przyszłości, Schemat
 	uv run pytest --no-cov services/platform/tests/api/test_api_signals.py services/platform/tests/api/test_api_future.py services/platform/tests/api/test_api_schemathesis.py
 
 web-signals-test: ## Sygnały w panelu: logika planu i kalkulatora (Vitest), atrapa API zgodna z OpenAPI (G19b)
-	pnpm --filter @goatcash/web exec vitest run lib/sygnaly.test.ts lib/kino/trasy.test.ts test/spojnosc-kina.test.ts
+	pnpm --filter @goatcash/web exec vitest run lib/sygnaly.test.ts components/PlanTransakcji.test.tsx lib/kino/trasy.test.ts test/spojnosc-kina.test.ts
 	uv run python scripts/web_fixtures_check.py
 
 derivatives-test: ## Derywaty: stronicowanie Bybit i OKX, zapis od ostatniej wartości, Postgres, cechy point-in-time (G19c)

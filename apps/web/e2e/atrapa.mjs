@@ -105,7 +105,7 @@ const MALO_HISTORII = problem(404, "Za mało historii cen tej pary (potrzeba 30 
 
 // Sygnały E19 (ADR-0011): w „dane” przykładowy aktywny sygnał BTC i dwa rozliczone (ETH),
 // w „pusto” stan po S0: wszystkie typy wyłączone, „Brak sygnału” z powodem. Pliki z
-// prawdziwej aplikacji API (generator w opisie PR E19b), zgodność: web_fixtures_check.py.
+// prawdziwej aplikacji API (scripts/web_signal_fixtures.py), zgodność: web_fixtures_check.py.
 function sygnaly(rodzaj) {
   return plik(scenariusz === "pusto" ? `${rodzaj}-brak` : rodzaj);
 }

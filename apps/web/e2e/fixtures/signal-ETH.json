@@ -1,9 +1,10 @@
 {
   "asset": "ETH",
   "signal": null,
+  "signal_type_info": null,
   "reason": "Brak sygnału: model nie widzi teraz dla tej waluty pewności co najmniej 60% z dodatnim oczekiwanym wynikiem po kosztach.",
   "last_closed": {
-    "signal_id": "01a23b8f-a780-7c5a-81e4-dbd40158dcb4",
+    "signal_id": "01a23b8f-a780-7f38-8178-f6ad60d0845e",
     "asset": "ETH",
     "quote": "USDT",
     "side": "short",
@@ -26,7 +27,8 @@
     "entry_price": 2290.0,
     "exit_at": "2026-12-04T01:00:00Z",
     "exit_price": 2416.79091482373,
-    "net": -0.056888774341229825
+    "net": -0.056888774341229825,
+    "recorded_at": "2026-12-03T11:00:00Z"
   },
   "enabled_types": 2,
   "next_check": "2026-12-05T12:05:00Z",

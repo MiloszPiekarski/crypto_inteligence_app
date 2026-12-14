@@ -812,6 +812,8 @@ export interface components {
             reason: string | null;
             /** @description aktywny albo otwarty sygnał; null: brak */
             signal: components["schemas"]["TradeSignal"] | null;
+            /** @description typ sygnału z trafnością w teście i na żywo (null bez sygnału) */
+            signal_type_info: components["schemas"]["SignalTypeInfo"] | null;
         };
         /**
          * Backtest

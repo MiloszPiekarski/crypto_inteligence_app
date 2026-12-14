@@ -831,6 +831,9 @@ class AssetSignal(Model):
 
     asset: Symbol
     signal: TradeSignal | None = Field(description="aktywny albo otwarty sygnał; null: brak")
+    signal_type_info: SignalTypeInfo | None = Field(
+        description="typ sygnału z trafnością w teście i na żywo (null bez sygnału)"
+    )
     reason: str | None = Field(description="dlaczego brak sygnału (null, gdy sygnał jest)")
     last_closed: TradeSignal | None = Field(description="ostatni zamknięty sygnał waluty")
     enabled_types: int = Field(ge=0)

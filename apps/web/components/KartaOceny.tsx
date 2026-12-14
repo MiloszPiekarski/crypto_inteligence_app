@@ -4,6 +4,7 @@ import { StanBrakDanych } from "@/components/Stany";
 import { agent, METODA_OCENY, OPIS_WERDYKTU, rezim, WERDYKT } from "@/lib/etykiety";
 import { czas, procent } from "@/lib/format";
 import { BRAK_AKTUALNEJ_OCENY, czyAktualna, zwrotProsty } from "@/lib/ocena";
+import { szansaDoPokazania } from "@/lib/sygnaly";
 import type { Assessment } from "@/lib/typy";
 
 const OPIS_SZANSY =
@@ -81,6 +82,9 @@ export function KartaOceny({
               <p className="drugorzedny">
                 {k === "no_edge" ? (
                   powodBrakuPrzewagi(ocena)
+                ) : !szansaDoPokazania(ocena.p_up) ? (
+                  // ADR-0011 pkt 2: bez liczby poniżej 60% (audyt 13.12.2026, ustalenie 5)
+                  "Przewaga jest słaba: szansa w stronę kierunku poniżej 60%, więc nie podajemy liczby."
                 ) : (
                   <>
                     Szansa wzrostu w 24 h: <span className="liczby">{procent(ocena.p_up, 1)}</span>{" "}
@@ -90,7 +94,7 @@ export function KartaOceny({
               </p>
             </div>
           </div>
-          {k !== "no_edge" ? (
+          {k !== "no_edge" && szansaDoPokazania(ocena.p_up) ? (
             <div>
               <div className="pasek-szansy" aria-hidden="true">
                 <div

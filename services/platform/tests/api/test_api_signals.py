@@ -55,6 +55,8 @@ def test_asset_signal_plan_and_no_signal_reason() -> None:
     assert code == 200
     assert btc["signal"]["side"] == "long"
     assert btc["reason"] is None
+    info = btc["signal_type_info"]  # typ sygnału z types.json (S0): wynik testu i status
+    assert (info["signal_type"], info["side"], info["status"]) == ("H24_k1", "long", "wyłączony")
     s = btc["signal"]
     assert s["stop"] < s["entry_low"] <= s["entry_high"] <= s["target1"] < s["target2"]
     code, eth = get(f"/v1/assets/{asset_public_id('ETH')}/signal")

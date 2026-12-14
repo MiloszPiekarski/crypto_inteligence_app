@@ -34,55 +34,6 @@ Próg 0,60: sygnały z pewnością ≥ 60%; „trafność” = odsetek, w który
 
 | Wariant          | Strona | N       | Cel pierwszy | AUC   | Brier / częstość | Próg 0,60: liczba | trafność | wynik netto | miesiące > 0 |
 | ---------------- | ------ | ------- | ------------ | ----- | ---------------- | ----------------- | -------- | ----------- | ------------ |
-| H = 12, k = 0,5  | long   | 128 160 | 43,2%        | 0,501 | 0,2465 / 0,2454  | 428               | 43,2%    | −0,0043     | 4/19         |
-| H = 12, k = 0,5  | short  | 128 160 | 47,1%        | 0,498 | 0,2499 / 0,2491  | 62                | 50,0%    | −0,0025     | 6/11         |
-| H = 24, k = 0,5  | long   | 128 160 | 43,7%        | 0,490 | 0,2477 / 0,2460  | 53                | 47,2%    | −0,0035     | 3/7          |
-| H = 24, k = 0,5  | short  | 128 160 | 48,5%        | 0,492 | 0,2512 / 0,2498  | 109               | 46,8%    | −0,0024     | 4/8          |
-| H = 24, k = 1    | long   | 128 160 | 25,2%        | 0,537 | 0,1896 / 0,1887  | 165               | 34,5%    | +0,0018     | 4/9          |
-| H = 24, k = 1    | short  | 128 160 | 29,0%        | 0,534 | 0,2063 / 0,2058  | 23                | 39,1%    | −0,0042     | 2/5          |
-| H = 48, k = 1    | long   | 128 060 | 25,8%        | 0,518 | 0,1946 / 0,1914  | 693               | 27,4%    | −0,0031     | 4/9          |
-| H = 48, k = 1    | short  | 128 060 | 30,1%        | 0,525 | 0,2118 / 0,2103  | 140               | 30,0%    | −0,0066     | 5/11         |
-| H = 72, k = 1,25 | long   | 127 940 | 18,8%        | 0,525 | 0,1557 / 0,1524  | 190               | 15,3%    | +0,0102     | 4/7          |
-| H = 72, k = 1,25 | short  | 127 940 | 23,1%        | 0,505 | 0,1807 / 0,1775  | 18                | 16,7%    | −0,0127     | 4/8          |
-| H = 168, k = 1   | long   | 127 460 | 26,8%        | 0,469 | 0,2068 / 0,1961  | 172               | 33,1%    | +0,0580     | 8/13         |
-| H = 168, k = 1   | short  | 127 460 | 33,8%        | 0,468 | 0,2331 / 0,2239  | 3                 | 0,0%     | −0,0298     | 0/1          |
-
-**Wniosek (same ceny):** żaden wariant nie spełnia warunku. Brier modelu jest w każdym
-wariancie gorszy od samej częstości (model nie poprawia prognozy), AUC 0,47–0,54. Sygnały
-z pewnością ≥ 60% trafiają zwykle w 16–50% przypadków: kalibracja z przeszłości nie przenosi
-się na kolejne kwartały, więc „60%” nie znaczy 60%. Jedyna wysoka trafność (short 24 h:
-85% na 13 sygnałach z 4 miesięcy) to kilkanaście przypadków, które w pierwszym przebiegu
-wyglądały zupełnie inaczej. Dodatni średni wynik w kilku wariantach (H = 24 k = 1 long,
-H = 72, H = 168 long) pochodzi z wyjść na koniec czasu w okresach wzrostów, a nie z trafności
-celu. Wynik zgodny z E7–E9 (brak
-przewagi w kierunku 24 h).
-
-## 3. Wyniki: ranking przekrojowy (czy para wypadnie lepiej niż średnia 20 par)
-
-| Horyzont | AUC   | Korelacja rang (średnia, t) | Próg 0,65: „lepiej” liczba / trafność / wynik | Próg 0,70: „lepiej” liczba / trafność / wynik |
-| -------- | ----- | --------------------------- | --------------------------------------------- | --------------------------------------------- |
-| 24 h     | 0,522 | 0,040 (t = 11,4)            | 54 / 50,0% / −0,0051                          | 12 / 58,3% / −0,0016                          |
-| 7 dni    | 0,526 | 0,060 (t = 18,2)            | 440 / 63,4% / −0,0022                         | 239 / 64,4% / −0,0004                         |
-
-Wynik = zwrot pary względem średniej 20 par minus koszt jednej transakcji (0,3%).
-
-**Wniosek (ranking):** to jedyna istotna statystycznie przewaga na samych cenach: przy
-progu 0,65–0,70 w horyzoncie 7 dni para „lepsza od rynku” jest nią w 63–64% przypadków. Różnica
-względem średniej jest jednak za mała, żeby po kosztach dawała zysk (wynik ≈ 0 albo lekko
-ujemny), a transakcja względna wymaga dwóch pozycji (para i koszyk albo short). Ranking
-zostaje cechą modelu sygnałów i podpowiedzią „siła względem rynku”, nie samodzielnym
-sygnałem.
-
-## 4. Wyniki z cechami derywatów (funding, open interest, proporcja long/short z Bybit)
-
-Te same warianty, cechy z sekcji 2 i 15 cech derywatów (zmiana OI w 4 h, 24 h i 7 dni,
-z-score OI, proporcja kont long, jej zmiana i z-score, ostatni funding, średni z 24 h,
-suma z 7 dni, z-score z 30 dni, rangi przekrojowe), point-in-time: wartość z chwili ts użyta
-od ts + 1 h, funding od chwili rozliczenia; pokrycie cech 97,6–100%. Komórka:
-liczba / trafność / średni wynik netto / miesiące z wynikiem > 0.
-
-| Wariant          | Strona | N       | Cel pierwszy | AUC   | Brier / częstość | Próg 0,60: liczba | trafność | wynik netto | miesiące > 0 |
-| ---------------- | ------ | ------- | ------------ | ----- | ---------------- | ----------------- | -------- | ----------- | ------------ |
 | H = 12, k = 0,5  | long   | 128 135 | 43,2%        | 0,501 | 0,2465 / 0,2454  | 302               | 43,4%    | −0,0034     | 5/18         |
 | H = 12, k = 0,5  | short  | 128 135 | 47,1%        | 0,499 | 0,2498 / 0,2491  | 110               | 50,0%    | −0,0029     | 6/12         |
 | H = 24, k = 0,5  | long   | 128 132 | 43,7%        | 0,492 | 0,2476 / 0,2460  | 191               | 48,2%    | −0,0025     | 6/13         |
@@ -96,13 +47,6 @@ liczba / trafność / średni wynik netto / miesiące z wynikiem > 0.
 | H = 168, k = 1   | long   | 127 376 | 26,8%        | 0,468 | 0,2067 / 0,1962  | 538               | 40,1%    | +0,0501     | 10/14        |
 | H = 168, k = 1   | short  | 127 376 | 33,8%        | 0,469 | 0,2331 / 0,2239  | 23                | 21,7%    | −0,0057     | 5/10         |
 
-Liczby ze skryptu z repo (`docs/praca/raport-sygnaly/ceny.json`, seed LightGBM 20261213).
-Pierwszy przebieg tymi samymi definicjami (bez stałego seedu, z jedną luką FIL nierozdzieloną;
-`ceny-pierwszy-przebieg-*.json`) dał te same AUC i Brier do trzeciego miejsca, ale inne
-liczebności i trafności powyżej progu 0,60 (np. short 24 h, k = 1: 23 sygnały i 39,1% zamiast
-13 i 84,6%). Ogon prognoz ≥ 0,60 zależy więc od losowości treningu: to kolejny znak, że
-wysoka „pewność” nie jest tu stabilna.
-
 **Wniosek (same ceny):** żaden wariant nie spełnia warunku. Brier modelu jest w każdym
 wariancie gorszy od samej częstości (model nie poprawia prognozy), AUC 0,47–0,54. Sygnały
 z pewnością ≥ 60% trafiają zwykle w 16–50% przypadków: kalibracja z przeszłości nie przenosi
@@ -112,6 +56,13 @@ wyglądały zupełnie inaczej. Dodatni średni wynik w kilku wariantach (H = 24 
 H = 72, H = 168 long) pochodzi z wyjść na koniec czasu w okresach wzrostów, a nie z trafności
 celu. Wynik zgodny z E7–E9 (brak
 przewagi w kierunku 24 h).
+
+Liczby w tabeli pochodzą ze skryptu z repo z ustalonym ziarnem (`ceny.json`; z nich są
+wyniki typów w `goatcash/signals/config/types.json`). Pierwszy przebieg tego samego
+eksperymentu (`ceny-pierwszy-przebieg-a.json`, `-b.json`, inny generator losowy) dał w ogonie
+inne liczby (np. short 24 h, k = 1: 23 sygnały i 39% trafności zamiast 13 i 85%): sygnałów
+z pewnością ≥ 0,60 jest mało, więc ich trafność jest niestabilna i nie może być podstawą
+włączenia typu.
 
 ## 3. Wyniki: ranking przekrojowy (czy para wypadnie lepiej niż średnia 20 par)
 
@@ -174,5 +125,16 @@ dalszych badań (krótka sprzedaż przy przegrzaniu rynku kontraktów), nie goto
    skalibrowanej zmienności, która działa (pokrycie przedziałów 89–90%); (b) badanie
    short 7 dni z derywatami na transakcjach bez nakładania (jedna naraz na parę) i z dłuższą
    historią; (c) nowe źródła informacji spoza cen i derywatów (przepływ zleceń 1 min,
-   kalendarz odblokowań tokenów, newsy, przepływy on-chain). Silnik, Ledger sygnałów
-   i rozliczenie są gotowe, żeby włączyć typ sygnału, gdy przejdzie strażnika.
+   kalendarz odblokowań tokenów, newsy, przepływy on-chain). Ledger sygnałów, rozliczenie,
+   strona i powiadomienia są gotowe (S1–S5). Model sygnałów na samych cenach można wytrenować
+   (`python -m goatcash.signals train`) i obsłużyć w workerze; modelu z cechami derywatów
+   jeszcze nie (worker nie liczy cech derywatów, ingest nie zbiera proporcji long/short),
+   więc trop short 7 dni wymaga najpierw tej ścieżki i danych z ingestu (audyt 13.12.2026,
+   ustalenie 6c).
+
+**Uzupełnienie po audycie (13.12.2026):** strażnik wymaga od 13.12.2026 trafności ≥ 60%
+i trafności nie niższej niż średnia pewność − 0,05 (decyzja S20), a raport walk-forward
+liczy sygnały polityką z produkcji (jedna transakcja na parę, najwyżej 3 w jednym kierunku;
+`python -m goatcash.signals report`). Liczby w tym raporcie (bez tej polityki, kandydaci co
+4 h z nakładaniem) zawyżają liczbę sygnałów i miesięcy; żaden typ nie przechodził nawet
+łagodniejszego warunku, więc decyzja „wszystkie wyłączone” się nie zmienia.
