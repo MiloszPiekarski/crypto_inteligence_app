@@ -9,9 +9,16 @@ criteria: >-
   ostatniej wartości bez nadpisywania; cechy derywatów point-in-time; powiadomienia: podwójne
   zdarzenie i restart workera = jedno powiadomienie na zmianę statusu, token poza błędami
 checks:
+  - id: unit
+    name: "adaptery funding i OI na atrapie API, cechy point-in-time, kolejka powiadomień w pamięci (bez bazy; działa też na macOS)"
+    run: make -s derivatives-alerts-unit-test
   - id: derivatives
     name: "funding i open interest: stronicowanie, zapis od ostatniej wartości, Postgres, cechy point-in-time"
     run: make -s derivatives-test
+    skip_on_ci_os: [macOS]
+    reason: "runnery macOS w GitHub Actions nie mają Dockera (testcontainers); sprawdzenie działa na ubuntu-latest (źródło dowodu), testy bez bazy: sprawdzenie unit"
   - id: alerts
     name: "kolejka powiadomień: jedno na zmianę statusu, najwyżej raz, Telegram, migracja 0011"
     run: make -s alerts-test
+    skip_on_ci_os: [macOS]
+    reason: "runnery macOS w GitHub Actions nie mają Dockera (testcontainers); sprawdzenie działa na ubuntu-latest (źródło dowodu), testy bez bazy: sprawdzenie unit"

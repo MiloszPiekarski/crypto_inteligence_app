@@ -17,6 +17,8 @@ checks:
   - id: db
     name: "Ledger na Postgresie, migracja 0010, uprawnienia goatcash_worker i goatcash_api"
     run: make -s signals-db-test
+    skip_on_ci_os: [macOS]
+    reason: "runnery macOS w GitHub Actions nie mają Dockera (testcontainers); sprawdzenie działa na ubuntu-latest (źródło dowodu)"
   - id: api
     name: "GET /v1/signals, /v1/signals/history, /v1/assets/{id}/signal i /future: znaczenie odpowiedzi, Schemathesis, disclaimer"
     run: make -s signals-api-test
