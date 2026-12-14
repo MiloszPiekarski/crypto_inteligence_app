@@ -303,7 +303,10 @@ jobs:
     # ok. 50% zapasu tylko temu jobowi (zawieszony job innej bramki nadal kończy się po 30 min).
     # G1 na ubuntu (08.12.2026): na main 18–29 min (8 przebiegów 14cca38…1ae2135), krok testów
     # 1269–1609 s; na #251 przerwany po 30 min w pytest. Też 45 min (zapas ok. 35%).
-    timeout-minutes: ${{ matrix.gate == '1' && 45 || 30 }}
+    # G1 na macOS (14.12.2026, #317): 40–41 min na main i w PR (12–14.12), przerwany po 45 min
+    # przy rosnącym zbiorze testów (krok `make gate G=1`, bez błędu testu). 60 min: zapas
+    # ok. 45%; oczekiwanie wdrożenia na CI (`wait-for-ci.sh`) podniesione razem z nim.
+    timeout-minutes: ${{ matrix.gate == '1' && 60 || 30 }}
     env:
       GATE: ${{ matrix.gate }}
     strategy:

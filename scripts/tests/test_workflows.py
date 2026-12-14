@@ -90,14 +90,15 @@ def test_deploy_waits_for_ci_and_verifies_signature() -> None:
 
 def test_deploy_wait_for_ci_leaves_time_for_deploy_and_rollback() -> None:
     """Oczekiwanie na CI + 10 min na wdrożenie z rollbackiem mieści się w limicie joba; limit
-    oczekiwania ≥ 55 min, bo CI na main trwało 45 min 45 s przy kolejce macOS (#233)."""
+    oczekiwania ≥ 70 min, bo CI na main trwało 45 min 45 s przy kolejce macOS (#233), a od
+    14.12.2026 do 67 min przy limicie G1 60 min (#317)."""
     script = (ROOT / "scripts" / "ci" / "wait-for-ci.sh").read_text(encoding="utf-8")
     m = re.search(r"\$\{WAIT_MAX_SECONDS:-(\d+)\}", script)
     assert m, "brak domyślnego WAIT_MAX_SECONDS"
     wait_min = int(m.group(1)) / 60
     job = job_by_name(load_wf("deploy-staging.yml"), "deploy")
     timeout = int(cast(int, job["timeout-minutes"]))
-    assert wait_min >= 55, wait_min
+    assert wait_min >= 70, wait_min
     assert wait_min + 10 <= timeout, (wait_min, timeout)
 
 
@@ -830,10 +831,11 @@ def test_deploy_smoke_rejects_cloudflare_script_in_panel_html() -> None:
 def test_gate_timeout_has_margin_for_g1() -> None:
     """Drugi audyt E12b, U12: G1 na macOS trwał do 23 min przy limicie 30 (zapas 23%), więc
     temu jobowi 45 min. 08.12.2026 G1 na ubuntu: na main do 29 min, na #251 przerwany po
-    30 min, więc też 45 min. Pozostałe bramki zostają przy 30 min."""
+    30 min, więc też 45 min. 14.12.2026 (#317) G1 na macOS 40–41 min i przerwany po 45 min,
+    więc 60 min. Pozostałe bramki zostają przy 30 min."""
     jobs = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])
     gate = jobs["gate"]
-    expr = "${{ matrix.gate == '1' && 45 || 30 }}"
+    expr = "${{ matrix.gate == '1' && 60 || 30 }}"
     assert gate["timeout-minutes"] == expr
     matrix = cast(dict[str, object], cast(dict[str, object], gate["strategy"])["matrix"])
     assert "1" in cast(list[str], matrix["gate"])
