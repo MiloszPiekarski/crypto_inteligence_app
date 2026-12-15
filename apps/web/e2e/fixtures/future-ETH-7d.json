@@ -4859,6 +4859,68 @@
     "rare_predicted": 0.0222,
     "rare_realized": 0.076
   },
+  "confident": {
+    "bands": [
+      {
+        "level": 0.8,
+        "low": 1832.3449176696663,
+        "high": 2937.4297152203253,
+        "measured": 0.8027,
+        "cases": 21233
+      },
+      {
+        "level": 0.9,
+        "low": 1667.0001952763128,
+        "high": 3312.4628460638364,
+        "measured": 0.9048,
+        "cases": 21233
+      },
+      {
+        "level": 0.95,
+        "low": 1508.3174378153926,
+        "high": 3749.7696886199387,
+        "measured": 0.9512,
+        "cases": 21233
+      }
+    ],
+    "floors": [
+      {
+        "level": 0.9,
+        "low": 1832.3449176696663,
+        "high": null,
+        "measured": 0.8919,
+        "cases": 21233
+      },
+      {
+        "level": 0.95,
+        "low": 1667.0001952763128,
+        "high": null,
+        "measured": 0.9483,
+        "cases": 21233
+      }
+    ],
+    "ceilings": [
+      {
+        "level": 0.9,
+        "low": null,
+        "high": 2937.4297152203253,
+        "measured": 0.9108,
+        "cases": 21233
+      },
+      {
+        "level": 0.95,
+        "low": null,
+        "high": 3312.4628460638364,
+        "measured": 0.9565,
+        "cases": 21233
+      }
+    ],
+    "volatility_higher": null,
+    "volatility_accuracy": null,
+    "volatility_cases": null,
+    "period_from": "2024-01-01",
+    "period_to": "2026-12-04"
+  },
   "note": "Możliwe ścieżki ceny z historii tej pary: zwroty godzinowe z ostatnich 30 dni losowane na nowo (2000 symulacji), przeskalowane do bieżącej zmienności. To rozrzut możliwych cen, nie prognoza kierunku; środek wykresu to obecna cena, a nie oczekiwanie wzrostu ani spadku. Szansa dotknięcia: jak często w symulacjach cena choć raz doszła do poziomu.",
   "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
 }

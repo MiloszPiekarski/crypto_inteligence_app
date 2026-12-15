@@ -1240,3 +1240,11 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   wszystkich poziomach dotknięcia wyglądała dobrze, bo poziomy 10–30% mają szanse bliskie zera;
   właściwa miara to błąd ze znakiem w dół i w górę na poziomach stopu oraz krzywa kalibracji
   według przewidzianej szansy danego dnia.
+- **Wysoka pewność jest tam, gdzie jest przyczyna ekonomiczna, nie tam, gdzie mocniejszy
+  model** (S8, 15.12.2026): kierunek ceny przez 4 lata i 28 wariantów bez przewagi, a carry
+  (funding jest trwały) od razu 85–88% trafności przy zgodnej pewności. Najpierw pytanie „skąd
+  ma się brać przewaga”, potem model. Reguła bez modelu jest punktem odniesienia: carry
+  zawsze na 7 dni traci, przewagę daje wybór chwili.
+- **Pewność można uczciwie podnieść, zmieniając pytanie**: „czy cena wzrośnie” ma ~50%, ale
+  „czy cena zostanie w paśmie” ma 90% z pokryciem 89,7% (conformal). Wysoka liczba na stronie
+  jest prawdziwa tylko z liczbą „w teście trafiało w …” obok.

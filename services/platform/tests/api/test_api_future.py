@@ -75,3 +75,24 @@ def test_future_check_equals_measured_report() -> None:
         assert c["rare_realized"] == r["reliability"][0]["realized"]
         assert (c["period_from"], c["period_to"]) == ("2024-01-01", "2026-12-04")
         assert c["pairs"] == 20
+
+
+def test_confident_forecast_equals_walk_forward_report() -> None:
+    """S8: zmierzone pokrycie pasm w API = sprawdzenie walk-forward zapisane w repo."""
+    raw = json.loads(
+        (
+            Path(__file__).resolve().parents[4] / "docs/praca/raport-sygnaly/pasma-conformal.json"
+        ).read_text("utf-8")
+    )
+    client = _client()
+    for horizon, hours in (("24h", "24h"), ("7d", "168h")):
+        code, body = _get(client, f"/v1/assets/{asset_public_id('BTC')}/future", horizon=horizon)
+        assert code == 200
+        c, wf = body["confident"], raw[hours]["walk_forward"]
+        for b in c["bands"]:
+            assert b["measured"] == wf[f"dwustronne_{b['level']}"]["coverage"]
+            assert b["low"] < body["price"] < b["high"]
+            assert abs(b["measured"] - b["level"]) < 0.02  # pewność prawdziwa: ±2 pkt proc.
+        for b in c["floors"]:
+            assert b["measured"] == wf[f"nie_ponizej_{b['level']}"]["coverage"]
+            assert b["low"] < body["price"]

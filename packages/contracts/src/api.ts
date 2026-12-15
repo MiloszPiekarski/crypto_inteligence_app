@@ -1247,6 +1247,72 @@ export interface components {
             tool: string;
         };
         /**
+         * ConfidenceBand
+         * @description Prognoza z pewnością sprawdzoną poza próbą: cena między `low` i `high` (null: bez tej
+         *     granicy, prognoza jednostronna) z obiecaną pewnością `level` i zmierzonym pokryciem.
+         */
+        ConfidenceBand: {
+            /** Cases */
+            cases: number;
+            /** High */
+            high: number | null;
+            /**
+             * Level
+             * @description obiecana pewność (0,9 = 90%)
+             */
+            level: number;
+            /** Low */
+            low: number | null;
+            /**
+             * Measured
+             * @description pokrycie w sprawdzeniu walk-forward
+             */
+            measured: number;
+        };
+        /**
+         * ConfidentForecast
+         * @description Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25).
+         */
+        ConfidentForecast: {
+            /**
+             * Bands
+             * @description dwustronne 80, 90 i 95%
+             */
+            bands: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Ceilings
+             * @description „nie wzrośnie powyżej” 90 i 95%
+             */
+            ceilings: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Floors
+             * @description „nie spadnie poniżej” 90 i 95%
+             */
+            floors: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+            /**
+             * Volatility Accuracy
+             * @description trafność tej prognozy
+             */
+            volatility_accuracy: number | null;
+            /** Volatility Cases */
+            volatility_cases: number | null;
+            /**
+             * Volatility Higher
+             * @description wahania w kolejnej dobie wyższe niż zwykle (null: horyzont bez prognozy)
+             */
+            volatility_higher: boolean | null;
+        };
+        /**
          * Costs
          * @description Model kosztów ścieżki pracy: prowizja taker i stały poślizg, na każde wypełnienie.
          */
@@ -1485,6 +1551,7 @@ export interface components {
              */
             asset: string;
             checked: components["schemas"]["FutureCheck"];
+            confident: components["schemas"]["ConfidentForecast"];
             /**
              * Disclaimer
              * @description informacja o braku porady inwestycyjnej (F-37)

@@ -52,6 +52,7 @@ class FuturePaths:
     paths: tuple[tuple[float, ...], ...]  # [ścieżka][krok], ceny
     touch_down: tuple[float, ...]  # P(min ≤ cena·(1−x)) dla TOUCH_GRID
     touch_up: tuple[float, ...]  # P(max ≥ cena·(1+x))
+    vol_daily_median_30d: float = math.nan  # mediana σ 1 h z 30 kolejnych dób (prognoza wahań)
 
 
 def ewma_sigma(returns: np.ndarray, lam: float = EWMA_LAMBDA) -> float:
@@ -117,6 +118,7 @@ def simulate(  # noqa: PLR0913 (kolumny świec)
     if r_all.shape[0] < WINDOW_H:
         raise ValueError("za mało świec (30 dni)")
     window = r_all[-WINDOW_H:]
+    vol_median = float(np.median(window.reshape(-1, 24).std(axis=1, ddof=1)))
     mean = window.mean()
     window = window - mean
     sd = float(window.std(ddof=1))
@@ -154,6 +156,7 @@ def simulate(  # noqa: PLR0913 (kolumny świec)
         paths=tuple(tuple(float(v) for v in row) for row in shown),
         touch_down=down,
         touch_up=up,
+        vol_daily_median_30d=vol_median,
     )
 
 
@@ -193,4 +196,76 @@ def load_future_check(hours: int) -> FutureCheck:
         up_underestimate_max=float(h["up_underestimate_max"]),
         rare_predicted=float(h["rare_predicted"]),
         rare_realized=float(h["rare_realized"]),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Band:
+    level: float  # obiecana pewność (0,9 = 90%)
+    low: float | None  # cena; None = bez dolnej granicy (prognoza jednostronna „nie powyżej”)
+    high: float | None
+    measured: float  # pokrycie w sprawdzeniu walk-forward (poza próbą)
+    cases: int
+
+
+@dataclass(frozen=True, slots=True)
+class ConfidentView:
+    """Prognozy z wysoką i prawdziwą pewnością (krok S8, decyzja S25): pasma conformal
+    (cena · e^(q · σ_EWMA · √H), kwantyle q zwrotu standaryzowanego z przeszłości wszystkich
+    par, `ml/sygnaly/pasma_conformal.py`) z pokryciem zmierzonym poza próbą, oraz prognoza
+    wahań na dobę (σ_EWMA wobec mediany σ dobowej z 30 dni) z jej trafnością."""
+
+    bands: tuple[Band, ...]  # dwustronne 80, 90, 95%
+    floors: tuple[Band, ...]  # „nie spadnie poniżej” 90 i 95%
+    ceilings: tuple[Band, ...]  # „nie wzrośnie powyżej” 90 i 95%
+    vol_higher: bool | None  # None: horyzont bez prognozy wahań (tylko 24 h)
+    vol_accuracy: float | None
+    vol_cases: int | None
+    period_from: date
+    period_to: date
+
+
+def _conformal_doc() -> dict[str, Any]:
+    text = files("goatcash.signals").joinpath("config/conformal.json").read_text("utf-8")
+    return cast(dict[str, Any], json.loads(text))
+
+
+def confident(f: FuturePaths) -> ConfidentView:
+    doc = _conformal_doc()
+    h = cast(dict[str, Any], doc["horizons"][str(f.hours)])
+    q = {float(k): float(v) for k, v in cast(dict[str, Any], h["quantiles_z"]).items()}
+    wf = cast(dict[str, dict[str, Any]], h["walk_forward"])
+    scale = f.sigma_h * math.sqrt(f.hours)
+
+    def px(p: float) -> float:
+        return f.price * math.exp(q[round(p, 4)] * scale)
+
+    def measured(key: str) -> tuple[float, int]:
+        return float(wf[key]["coverage"]), int(wf[key]["cases"])
+
+    bands = tuple(
+        Band(a, px((1 - a) / 2), px(1 - (1 - a) / 2), *measured(f"dwustronne_{a}"))
+        for a in (0.8, 0.9, 0.95)
+    )
+    floors = tuple(Band(a, px(1 - a), None, *measured(f"nie_ponizej_{a}")) for a in (0.9, 0.95))
+    ceilings = tuple(Band(a, None, px(a), *measured(f"nie_powyzej_{a}")) for a in (0.9, 0.95))
+    vol = cast(dict[str, Any] | None, h.get("volatility"))
+    higher = (
+        None
+        if vol is None or not math.isfinite(f.vol_daily_median_30d)
+        else f.sigma_h > f.vol_daily_median_30d
+    )
+    acc = None
+    if vol is not None and higher is not None:
+        acc = float(vol["when_high_predicted"] if higher else vol["when_low_predicted"])
+    per = cast(dict[str, str], doc["period"])
+    return ConfidentView(
+        bands=bands,
+        floors=floors,
+        ceilings=ceilings,
+        vol_higher=higher,
+        vol_accuracy=acc,
+        vol_cases=None if vol is None else int(vol["cases"]),
+        period_from=date.fromisoformat(per["from"]),
+        period_to=date.fromisoformat(per["to"]),
     )

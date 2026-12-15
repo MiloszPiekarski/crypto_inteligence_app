@@ -129,3 +129,38 @@ def test_wick_touch_close_to_continuous_brownian_reference() -> None:
     z = math.log(1 / 0.98) / (f.sigma_h * math.sqrt(24))
     ref = 2 * 0.5 * math.erfc(z / math.sqrt(2))
     assert f.touch_down[x] == pytest.approx(ref, abs=0.05)
+
+
+def test_confident_bands_reference_and_nesting() -> None:
+    """S8 (decyzja S25): pasma conformal = cena · e^(q · σ_EWMA · √H) z kwantyli w
+    `config/conformal.json`; 80% ⊂ 90% ⊂ 95%; „nie poniżej” pod ceną, „nie powyżej” nad nią;
+    zmierzone pokrycie z konfiguracji."""
+    import json  # noqa: PLC0415
+    from importlib.resources import files  # noqa: PLC0415
+
+    from goatcash.signals.api import confident  # noqa: PLC0415
+
+    doc = json.loads(files("goatcash.signals").joinpath("config/conformal.json").read_text("utf-8"))
+    closes = _closes(1500, 9, 0.01)
+    for hours in (24, 168):
+        f = simulate(closes, hours, seed=4)
+        v = confident(f)
+        q = doc["horizons"][str(hours)]["quantiles_z"]
+        s = f.sigma_h * math.sqrt(hours)
+        b90 = next(b for b in v.bands if b.level == 0.9)
+        assert b90.low == pytest.approx(f.price * math.exp(q["0.05"] * s), rel=1e-12)
+        assert b90.high == pytest.approx(f.price * math.exp(q["0.95"] * s), rel=1e-12)
+        lows = [b.low for b in v.bands]
+        highs = [b.high for b in v.bands]
+        assert all(x is not None for x in lows + highs)
+        assert lows == sorted(lows, reverse=True)  # type: ignore[type-var]
+        assert highs == sorted(highs)  # type: ignore[type-var]
+        assert all(b.low is not None and b.low < f.price and b.high is None for b in v.floors)
+        assert all(b.high is not None and b.high > f.price and b.low is None for b in v.ceilings)
+        wf = doc["horizons"][str(hours)]["walk_forward"]
+        assert b90.measured == wf["dwustronne_0.9"]["coverage"]
+        assert (v.vol_higher is None) == (hours == 168)
+        if v.vol_higher is not None:
+            assert v.vol_higher == (f.sigma_h > f.vol_daily_median_30d)
+            assert v.vol_accuracy is not None
+            assert v.vol_accuracy > 0.6  # prognoza wahań pokazywana tylko z trafnością > 60%

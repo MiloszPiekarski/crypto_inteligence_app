@@ -11,6 +11,7 @@ import {
   najgorszeWejscie,
   naZywoTypu,
   ocenialny,
+  pewnePrognozy,
   powodyTypu,
   sprawdzenieSlowami,
   szansaDotkniecia,
@@ -154,5 +155,21 @@ describe("wykres przyszłości: wynik sprawdzenia na danych z API (audyt W2)", (
     expect(t).toContain("niedoszacowany");
     expect(t).not.toContain(".."); // skrót „pkt proc.” kończy zdanie, bez drugiej kropki
     expect(zastrzezenieStopu(f.checked)).toContain("dolną granicę");
+  });
+});
+
+describe("prognozy z wysoką i prawdziwą pewnością (S8, conformal)", () => {
+  it("pasmo 90%, dno i sufit 95% oraz wahania z pokryciem z API", () => {
+    const f = przyszlosc as unknown as FutureChart;
+    const t = pewnePrognozy(f.confident, "BTC", 24);
+    const b90 = f.confident.bands.find((b) => b.level === 0.9);
+    expect(t[0]).toContain("Z 90% pewnością cena BTC za 24 godziny będzie między");
+    expect(t[0]).toContain(`trafiało w ${procent(b90?.measured ?? 0, 1)} przypadków`);
+    expect(t.some((x) => x.startsWith("Z 95% pewnością nie spadnie poniżej"))).toBe(true);
+    expect(t.some((x) => x.startsWith("Wahania w najbliższej dobie"))).toBe(true);
+    // zmierzone pokrycie każdej prognozy blisko obiecanej pewności (nie zmyślona)
+    for (const b of [...f.confident.bands, ...f.confident.floors, ...f.confident.ceilings]) {
+      expect(Math.abs(b.measured - b.level)).toBeLessThan(0.02);
+    }
   });
 });
