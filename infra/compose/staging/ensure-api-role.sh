@@ -6,7 +6,7 @@
 # instruments, candles_ref, dq_status; E6) i analizy (agents, evidence, forecast_outcomes;
 # E7, dowody i metryki Ledgera; assessments: E9, oceny aktywów, decyzja właściciela
 # 03.12.2026, P8; narratives: narracje ocen, rozszerzenie 07.12.2026, ADR-0009 pkt 6;
-# signals: Ledger sygnałów, E19a, ADR-0011);
+# signals: Ledger sygnałów, E19a, ADR-0011; carry_signals: dziennik carry, S9, decyzja S25);
 # recenzja E6: goatcash_readonly widzi też tabele z user_id.
 # Bez atrybutów uprzywilejowanych, sesja tylko do odczytu, limit połączeń.
 # Po migracjach (tabele muszą istnieć; migracja tworząca tabelę od nowa zgubiłaby
@@ -54,7 +54,7 @@ REVOKE ALL ON ALL SEQUENCES IN SCHEMA public, bot FROM goatcash_api;
 REVOKE ALL ON SCHEMA bot FROM goatcash_api;
 GRANT SELECT ON public.assets, public.instruments, public.candles_ref, public.dq_status,
     public.agents, public.evidence, public.forecast_outcomes, public.assessments,
-    public.narratives, public.signals TO goatcash_api;
+    public.narratives, public.signals, public.carry_signals TO goatcash_api;
 SELECT format('REVOKE %I FROM goatcash_api GRANTED BY %I', r.rolname, g.rolname)
 FROM pg_auth_members m
 JOIN pg_roles r ON r.oid = m.roleid
@@ -65,7 +65,7 @@ DO $$
 DECLARE
     market CONSTANT text[] := ARRAY['assets', 'instruments', 'candles_ref', 'dq_status',
                                     'agents', 'evidence', 'forecast_outcomes', 'assessments',
-                                    'narratives', 'signals'];
+                                    'narratives', 'signals', 'carry_signals'];
 BEGIN
     IF EXISTS (
         SELECT FROM pg_roles r

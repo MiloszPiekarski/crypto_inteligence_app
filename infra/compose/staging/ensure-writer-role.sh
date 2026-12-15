@@ -85,6 +85,8 @@ case "$KIND" in
     # E19c (ADR-0011): funding i open interest kontraktów wieczystych, zapis bez nadpisywania
     GRANTS+=";funding_rates=SELECT,INSERT(instrument_id|ts|rate|source)"
     GRANTS+=";open_interest=SELECT,INSERT(instrument_id|ts|open_interest|source)"
+    # S9 (decyzja S25): premia kontraktów (basis) do carry, zapis bez nadpisywania
+    GRANTS+=";premium_index=SELECT,INSERT(instrument_id|ts|premium|source)"
     GRANTS+=";$OUTBOX"
     ;;
   worker)
@@ -107,6 +109,10 @@ case "$KIND" in
     # Powiadomienia (E19c): treść zapisana raz (bez UPDATE klucza i treści), UPDATE tylko
     # przejęcia i wyniku wysyłki
     GRANTS+=";notifications=SELECT,INSERT(event_key|channel|body|expires_at),UPDATE(claimed_at|sent_at|error|attempts)"
+    # Carry (S9, decyzja S25): odczyt fundingu i premii do cech i rozliczenia; dziennik carry
+    # jak Ledger: plan zapisany raz, UPDATE tylko kolumn rozliczenia
+    GRANTS+=";funding_rates=SELECT;premium_index=SELECT"
+    GRANTS+=";carry_signals=SELECT,INSERT(public_id|asset_id|quote_asset_id|exchange|model_version|type_status|as_of|hours|close_by|confidence|expected_net|price|premium_entry),UPDATE(status|funding_sum|premium_exit|net|closed_at)"
     GRANTS+=";$OUTBOX"
     ;;
   users)
