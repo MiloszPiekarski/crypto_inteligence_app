@@ -19,6 +19,30 @@ from goatcash.signals._impl.barriers import (
     hourly_sigma,
     label,
 )
+from goatcash.signals._impl.carry import (
+    CARRY_COST,
+    CARRY_HOURS,
+    carry_labels,
+    carry_panel,
+    settle_carry,
+)
+from goatcash.signals._impl.carry import FEATURES as CARRY_FEATURES
+from goatcash.signals._impl.carry_job import ENTER_WINDOW_MS as CARRY_ENTER_WINDOW_MS
+from goatcash.signals._impl.carry_job import (
+    CarryConfig,
+    CarryJob,
+    CarryRun,
+    StaleCarryDataError,
+    load_carry,
+)
+from goatcash.signals._impl.carry_store import (
+    CarryData,
+    CarryStore,
+    InMemoryCarryStore,
+    PostgresCarryData,
+    PostgresCarryStore,
+    StoredCarry,
+)
 from goatcash.signals._impl.catalog import ModelPin, SignalType, TypesConfig, load_types, parse
 from goatcash.signals._impl.features import EXTRA, RANK_COLS, cross_section
 from goatcash.signals._impl.governor import (
@@ -78,6 +102,10 @@ from goatcash.signals._impl.store import (
 
 __all__ = [
     "CALIBRATION_TOL",
+    "CARRY_COST",
+    "CARRY_ENTER_WINDOW_MS",
+    "CARRY_FEATURES",
+    "CARRY_HOURS",
     "CLOSED",
     "CONFIRM_HIT",
     "DISABLE_HIT",
@@ -107,9 +135,15 @@ __all__ = [
     "Band",
     "Bar",
     "BarrierSpec",
+    "CarryConfig",
+    "CarryData",
+    "CarryJob",
+    "CarryRun",
+    "CarryStore",
     "ConfidentView",
     "FutureCheck",
     "FuturePaths",
+    "InMemoryCarryStore",
     "InMemorySignalStore",
     "Labels",
     "LateWriteError",
@@ -118,6 +152,8 @@ __all__ = [
     "ModelPredictor",
     "Plan",
     "Position",
+    "PostgresCarryData",
+    "PostgresCarryStore",
     "PostgresSignalReader",
     "PostgresSignalStore",
     "Predictor",
@@ -131,12 +167,16 @@ __all__ = [
     "SignalReader",
     "SignalStore",
     "SignalType",
+    "StaleCarryDataError",
     "Status",
+    "StoredCarry",
     "StoredSignal",
     "TypesConfig",
     "barrier_prices",
     "calendar_month",
     "calibrate",
+    "carry_labels",
+    "carry_panel",
     "confident",
     "cross_section",
     "expected_net",
@@ -146,6 +186,7 @@ __all__ = [
     "hourly_sigma",
     "is_live",
     "label",
+    "load_carry",
     "load_future_check",
     "load_model",
     "load_types",
@@ -157,6 +198,7 @@ __all__ = [
     "save_model",
     "select",
     "settle",
+    "settle_carry",
     "simulate",
     "spec_of",
     "status",

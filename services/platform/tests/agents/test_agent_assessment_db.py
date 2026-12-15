@@ -696,6 +696,9 @@ def test_worker_narrates_within_role_connection_limit(
         job.store.db.run(_ping)  # leniwe połączenie zapisu ocen
         assert w.signals.store.unsettled() == []  # leniwe połączenie Ledgera sygnałów (E19a)
         assert w.notifications.claim(1, t + H) == []  # leniwe połączenie kolejki (E19c)
+        assert w.carry is not None
+        w.carry.store.open()  # leniwe połączenie dziennika carry (S9)
+        w.carry.data.series("funding", ["BTC"], 0, 1)  # leniwe połączenie danych carry (S9)
         assert w.narrations.submit("BTC")
         deadline = time.monotonic() + 60
         while w.narrations.saved + w.narrations.errors == 0 and time.monotonic() < deadline:

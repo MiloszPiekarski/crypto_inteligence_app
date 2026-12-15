@@ -791,6 +791,8 @@ export interface components {
              * @example BTC
              */
             asset: string;
+            /** @description otwarty sygnał carry tej waluty */
+            carry: components["schemas"]["CarrySignal"] | null;
             /**
              * Disclaimer
              * @description informacja o braku porady inwestycyjnej (F-37)
@@ -1132,6 +1134,180 @@ export interface components {
              * @description liczba dziesiętna jako tekst
              */
             volume: string;
+        };
+        /**
+         * CarrySignal
+         * @description Sygnał carry (S9, decyzja S25): kup spot i sprzedaj kontrakt wieczysty na tę samą
+         *     ilość, zleceniami z limitem, do `enter_until`; zamknij obie nogi po `close_by`.
+         */
+        CarrySignal: {
+            /**
+             * As Of
+             * Format: date-time
+             * @description chwila decyzji
+             */
+            as_of: string;
+            /**
+             * Asset
+             * @example BTC
+             */
+            asset: string;
+            /**
+             * Close By
+             * Format: date-time
+             * @description zamknięcie obu nóg po tej chwili (po rozliczeniu)
+             */
+            close_by: string;
+            /** Closed At */
+            closed_at: string | null;
+            /**
+             * Confidence
+             * @description szansa wyniku po kosztach > 0
+             */
+            confidence: number;
+            /**
+             * Enter Until
+             * Format: date-time
+             * @description otwarcie tylko do tej chwili (pewność dotyczy wejścia przy decyzji)
+             */
+            enter_until: string;
+            /**
+             * Exchange
+             * @enum {string}
+             */
+            exchange: "bybit" | "okx";
+            /**
+             * Expected Net
+             * @description średni wynik po kosztach sygnałów w teście (nominał jednej nogi)
+             */
+            expected_net: number;
+            /** Funding Sum */
+            funding_sum: number | null;
+            /**
+             * Hours
+             * @description horyzont trzymania
+             */
+            hours: number;
+            /**
+             * Net
+             * @description wynik po kosztach: funding + spadek premii − koszty (nominał jednej nogi)
+             */
+            net: number | null;
+            /**
+             * Premium Entry
+             * @description premia kontraktu przy wejściu
+             */
+            premium_entry: number;
+            /** Premium Exit */
+            premium_exit: number | null;
+            /**
+             * Price
+             * @description cena spot przy decyzji
+             */
+            price: number;
+            /**
+             * Quote
+             * @example BTC
+             */
+            quote: string;
+            /**
+             * Recorded At
+             * @description chwila zapisu (najpóźniej godzinę po decyzji)
+             */
+            recorded_at: string | null;
+            /**
+             * Signal Id
+             * Format: uuid
+             */
+            signal_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "closed" | "invalidated";
+            /**
+             * Type Status
+             * @enum {string}
+             */
+            type_status: "testowy" | "potwierdzony";
+        };
+        /**
+         * CarryTypeInfo
+         * @description Typ carry: wynik walk-forward (polityka jak na żywo) i rozliczenia na żywo.
+         */
+        CarryTypeInfo: {
+            /**
+             * By Year
+             * @description wynik testu w kolejnych latach
+             */
+            by_year: components["schemas"]["CarryYear"][];
+            /**
+             * Cost
+             * @description koszt czterech stron zleceniami z limitem
+             */
+            cost: number;
+            /** Disabled Reasons */
+            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni" | "brak_przewagi_w_ostatnim_roku")[];
+            /**
+             * Exchange
+             * @enum {string}
+             */
+            exchange: "bybit" | "okx";
+            /** Hours */
+            hours: number;
+            /** Live Hit Rate */
+            live_hit_rate: number | null;
+            /** Live Mean Net */
+            live_mean_net: number | null;
+            /** Live Settled */
+            live_settled: number;
+            /** Recent Hit Rate */
+            recent_hit_rate: number;
+            /** Recent Mean Net */
+            recent_mean_net: number;
+            /**
+             * Recent N
+             * @description sygnały w ostatnich 365 dniach testu
+             */
+            recent_n: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "testowy" | "potwierdzony" | "wyłączony";
+            /**
+             * Walk Forward From
+             * Format: date
+             */
+            walk_forward_from: string;
+            /** Walk Forward Hit Rate */
+            walk_forward_hit_rate: number;
+            /** Walk Forward Mean Net */
+            walk_forward_mean_net: number;
+            /** Walk Forward Mean P */
+            walk_forward_mean_p: number;
+            /** Walk Forward Months */
+            walk_forward_months: number;
+            /** Walk Forward Months Positive */
+            walk_forward_months_positive: number;
+            /** Walk Forward N */
+            walk_forward_n: number;
+            /**
+             * Walk Forward To
+             * Format: date
+             */
+            walk_forward_to: string;
+        };
+        /** CarryYear */
+        CarryYear: {
+            /** Hit Rate */
+            hit_rate: number;
+            /** Mean Net */
+            mean_net: number;
+            /** N */
+            n: number;
+            /** Year */
+            year: number;
         };
         /**
          * Chance
@@ -2223,6 +2399,11 @@ export interface components {
          */
         SignalHistory: {
             /**
+             * Carry
+             * @description dziennik carry od najnowszego
+             */
+            carry: components["schemas"]["CarrySignal"][];
+            /**
              * Disclaimer
              * @description informacja o braku porady inwestycyjnej (F-37)
              */
@@ -2279,7 +2460,7 @@ export interface components {
              * Disabled Reasons
              * @description warunki strażnika (walk-forward), których typ nie spełnia; pusta = spełnia
              */
-            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni")[];
+            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni" | "brak_przewagi_w_ostatnim_roku")[];
             /** Horizon Hours */
             horizon_hours: number;
             /** K */
@@ -2331,6 +2512,13 @@ export interface components {
              * Format: date-time
              */
             as_of: string;
+            /**
+             * Carry
+             * @description otwarte sygnały carry
+             */
+            carry: components["schemas"]["CarrySignal"][];
+            /** @description typ carry (null: niedostępny) */
+            carry_type: components["schemas"]["CarryTypeInfo"] | null;
             /**
              * Disclaimer
              * @description informacja o braku porady inwestycyjnej (F-37)

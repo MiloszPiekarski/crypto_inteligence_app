@@ -53,7 +53,7 @@ from goatcash.http_api.schemas import Health
 from goatcash.http_api.telemetry import setup_tracing
 from goatcash.llm.api import Chat, Generator, PostgresNarrativeStore
 from goatcash.marketdata.api import MarketReader, PostgresReader, load_universe
-from goatcash.signals.api import PostgresSignalReader, SignalReader
+from goatcash.signals.api import CarryStore, PostgresCarryStore, PostgresSignalReader, SignalReader
 from goatcash.users.api import (
     AccountStore,
     Jwks,
@@ -127,6 +127,24 @@ def signals_from_env() -> SignalReader | None:
     return PostgresSignalReader.from_url(url)
 
 
+def carry_from_env() -> CarryStore | None:
+    """Dziennik carry tylko do odczytu (konto goatcash_api: SELECT na carry_signals)."""
+    url = os.environ.get("GOATCASH_DATABASE_URL")
+    if not url:
+        return None
+    return PostgresCarryStore.from_url(url, read_only=True)
+
+
+def _signals_state(
+    app: FastAPI, *, from_env: bool, signals: SignalReader | None, carry: CarryStore | None
+) -> None:
+    """Ledger sygnałów i dziennik carry: atrapy w testach, z env w procesie api."""
+    app.state.signals = (
+        signals if signals is not None else (signals_from_env() if from_env else None)
+    )
+    app.state.carry = carry if carry is not None else (carry_from_env() if from_env else None)
+
+
 def verifier_from_env() -> Verifier | None:
     jwks_url = os.environ.get("GOATCASH_AUTH_JWKS_URL")
     issuer = os.environ.get("GOATCASH_AUTH_ISSUER")
@@ -193,6 +211,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     chat_agent: Chat | None = None,
     generator_agent: Generator | None = None,
     signal_reader: SignalReader | None = None,
+    carry_reader: CarryStore | None = None,
 ) -> FastAPI:
     """`valkey` i `invalidator` podają testy; bez nich konfiguracja z `GOATCASH_VALKEY_URL`
     (słuchacz w osobnym wątku startuje i kończy się razem z aplikacją)."""
@@ -220,6 +239,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
             app.state.accounts,
             app.state.narratives,
             app.state.signals,
+            app.state.carry,
         ):
             close = getattr(state, "close", None)
             if callable(close):
@@ -271,10 +291,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
         app.state.backtests = backtest_data
     else:
         app.state.backtests = backtests_from_env() if reader is None else None
-    if signal_reader is not None:
-        app.state.signals = signal_reader
-    else:
-        app.state.signals = signals_from_env() if reader is None else None
+    _signals_state(app, from_env=reader is None, signals=signal_reader, carry=carry_reader)
     app.state.backtest_slots = threading.BoundedSemaphore(backtests.MAX_CONCURRENT)
     # Konta: atrapy w testach; w procesie api z env tylko wtedy, gdy dane rynkowe są z bazy.
     _accounts_state(

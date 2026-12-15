@@ -1248,3 +1248,8 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
 - **Pewność można uczciwie podnieść, zmieniając pytanie**: „czy cena wzrośnie” ma ~50%, ale
   „czy cena zostanie w paśmie” ma 90% z pokryciem 89,7% (conformal). Wysoka liczba na stronie
   jest prawdziwa tylko z liczbą „w teście trafiało w …” obok.
+- **Dobry wynik całego testu nie znaczy, że przewaga trwa** (S9, 15.12.2026): carry miał
+  54 sygnały i 85% trafności, ale prawie wszystkie z 2024 r.; w ostatnich 12 miesiącach żadnego,
+  a model z całych danych nie sięgał 60% pewności. Strażnik sprawdza teraz także ostatni rok,
+  a raport podaje wynik według lat. Ten sam błąd groził stroną, która obiecywała, że sygnał
+  „czeka na moment”, który nie mógł nadejść: tekst statusu bierzemy z API, nie z założenia.

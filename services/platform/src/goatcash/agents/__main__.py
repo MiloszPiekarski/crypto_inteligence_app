@@ -82,6 +82,7 @@ class WorkerWiring:
     outbox: Any
     signals: Any = None  # SignalJob (E19a): rozliczenie i nowe sygnały co godzinę
     notifications: Any = None  # PostgresNotificationStore (E19c): kolejka powiadomień
+    carry: Any = None  # CarryJob (S9, decyzja S25): carry co godzinę, decyzja co 8 h
 
 
 # Połączenia procesu worker z bazą (konto `goatcash_worker`), gdy wszystkie są już otwarte:
@@ -92,8 +93,8 @@ class WorkerWiring:
 # test bazy (`test_worker_narrates_within_role_connection_limit`). Lekcje 08.12.2026: przy
 # limicie 10 połączenie odczytu dowodów narracji było 11. Od E19a (ADR-0011) Ledger sygnałów
 # (12.; źródło cen modelu sygnałów dopiero przy włączonym typie: 14.) i od E19c kolejka
-# powiadomień (13.).
-WORKER_DB_CONNECTIONS = 13
+# powiadomień (13.), od S9 dziennik carry i odczyt danych carry (14. i 15.).
+WORKER_DB_CONNECTIONS = 15
 SIGNALS_DELAY_MS = 5 * 60_000  # sygnały 5 min po pełnej godzinie (świece godziny zapisane)
 SIGNALS_RETRY_MS = 5 * 60_000
 SIGNALS_TRIES = 3
@@ -156,7 +157,32 @@ def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = No
         outbox,
         signal_job(url, universe),
         PostgresNotificationStore(lambda: _connect(url)),
+        carry_job(url, universe),
     )
+
+
+def carry_job(url: str, universe: list[Any]) -> Any:
+    """Carry (S9, decyzja S25): model i wynik walk-forward z pakietu (`config/carry`), dane
+    z bazy (funding i premia giełdy z konfiguracji, ceny `candles_ref`); typ `wyłączony` nie
+    daje sygnałów, ale rozliczenia trwają."""
+    from goatcash.marketdata.api import load_universe  # noqa: PLC0415
+    from goatcash.signals.api import (  # noqa: PLC0415
+        CarryJob,
+        PostgresCarryData,
+        PostgresCarryStore,
+        load_carry,
+    )
+
+    try:
+        cfg, model = load_carry()
+    except Exception:  # recenzja S9, W7: zły artefakt carry nie zatrzymuje workera
+        logging.getLogger("goatcash.signals").exception("worker: carry wyłączone (konfiguracja)")
+        return None
+    quote = load_universe().quote.symbol
+    store = PostgresCarryStore(lambda: _connect(url))
+    data = PostgresCarryData(lambda: _connect(url), exchange=cfg.exchange, quote=quote)
+    print(f"worker: carry {cfg.version} na {cfg.exchange}, model {cfg.artifact_id}")
+    return CarryJob(store, data, cfg, model, [p.base for p in universe], quote=quote)
 
 
 def signal_job(url: str, universe: list[Any]) -> Any:
@@ -284,14 +310,35 @@ def worker_main() -> int:
                     f"worker: sygnały: rozliczone {res.settled}, kandydaci {res.candidates}, "
                     f"zapisane {res.written}"
                 )
+                carry_ok = carry_step(w, now)
                 notify_step(w, now)
-                schedule.done(now)
+                if carry_ok:
+                    schedule.done(now)
+                else:
+                    schedule.failed(now)
             except Exception:  # ponowienie za 5 min, najwyżej 3 próby w godzinie
                 schedule.failed(now)
                 logging.getLogger("goatcash.signals").exception("worker: krok sygnałów")
         HEARTBEAT.touch()
     narrations.close()
     return 0
+
+
+def carry_step(w: WorkerWiring, now: int) -> bool:
+    """Krok carry (S9). Recenzja S9, W7: błąd carry nie blokuje powiadomień sygnałów barier;
+    przy błędzie krok jest ponawiany (sygnały i powiadomienia są idempotentne)."""
+    if w.carry is None:
+        return True
+    try:
+        rc = w.carry.run(now)
+    except Exception:
+        logging.getLogger("goatcash.signals").exception("worker: krok carry")
+        return False
+    print(f"worker: carry: rozliczone {rc.settled}, zapisane {rc.written}")
+    if rc.stale is not None:  # recenzja S9, W6: dane nie dotarły, decyzja przy ponowieniu
+        logging.getLogger("goatcash.signals").warning("worker: %s", rc.stale)
+        return False
+    return True
 
 
 @dataclass
@@ -332,6 +379,7 @@ def notify_step(w: WorkerWiring, now_ms: int) -> None:
     from goatcash.alerts.api import (  # noqa: PLC0415
         deliver,
         enqueue_brief,
+        enqueue_carry,
         enqueue_signals,
         sender_from_env,
     )
@@ -340,6 +388,13 @@ def notify_step(w: WorkerWiring, now_ms: int) -> None:
         return
     store = w.signals.store
     queued = enqueue_signals(w.notifications, store.recent(now_ms - NOTIFY_LOOKBACK_MS))
+    if w.carry is not None:
+        recent = [
+            c
+            for c in w.carry.store.history(100)
+            if max(c.as_of_ms, c.closed_ms or 0) >= now_ms - NOTIFY_LOOKBACK_MS
+        ]
+        queued += enqueue_carry(w.notifications, recent)
     enabled = len(w.signals.types.enabled)
     queued += int(
         enqueue_brief(

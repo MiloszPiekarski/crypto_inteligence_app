@@ -57,21 +57,25 @@ EXPECTED_TABLES = {
         "ingest_checkpoints",
         "instruments",
         "open_interest",
+        "premium_index",
     },
     "worker": {
         "agents",
         "assessments",
         "assets",
         "candles_ref",
+        "carry_signals",
         "dq_status",
         "event_outbox",
         "evidence",
         "feature_sets",
         "feature_values",
         "forecast_outcomes",
+        "funding_rates",
         "instruments",
         "narratives",
         "notifications",
+        "premium_index",
         "signals",
     },
 }
@@ -208,6 +212,9 @@ REWRITES = {
         "UPDATE funding_rates SET rate = 0",
         "UPDATE open_interest SET open_interest = 0",
         "DELETE FROM funding_rates",
+        # S9: zapisana premia bez nadpisywania
+        "UPDATE premium_index SET premium = 0",
+        "DELETE FROM premium_index",
     ],
     "worker": [
         "UPDATE evidence SET content_hash = repeat('0', 64)",
@@ -232,6 +239,14 @@ REWRITES = {
         "DELETE FROM signals",
         "UPDATE notifications SET body = 'x'",
         "UPDATE notifications SET event_key = 'brief:2026-01-01'",
+        # Dziennik carry (S9): planu, pewności i chwili decyzji nie da się przepisać
+        "UPDATE carry_signals SET confidence = 0.9",
+        "UPDATE carry_signals SET as_of = as_of",
+        "UPDATE carry_signals SET premium_entry = 0",
+        "INSERT INTO carry_signals (created_at) VALUES (now())",
+        "DELETE FROM carry_signals",
+        "INSERT INTO funding_rates (instrument_id, ts, rate, source) VALUES (1, now(), 0, 'x')",
+        "INSERT INTO premium_index (instrument_id, ts, premium, source) VALUES (1, now(), 0, 'x')",
     ],
 }
 

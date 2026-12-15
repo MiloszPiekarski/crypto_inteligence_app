@@ -89,3 +89,53 @@ pokryciem (pole `confident` w `GET /v1/assets/{id}/future`).
    właściciel (E14).
 2. Pasma conformal i prognoza wahań na stronie aktywa od S8.
 3. Kierunek ceny (trzy bariery, ranking) bez zmian: wyłączony.
+
+## 5. Krok S9: carry jako typ sygnału (potok produkcyjny)
+
+Model produkcyjny powstaje poleceniem `python -m goatcash.signals carry` (funding i premia
+Bybit, świece staging), tymi samymi funkcjami cech i etykiety co worker
+(`goatcash.signals._impl.carry`), z polityką jak na żywo (decyzja co 8 h, jedna transakcja na
+parę, najwyżej 3 naraz) i walk-forward od 2024-01-01 z embargiem. Różnice wobec badania
+(sekcja 1): krótszy okres oceny (2024–2026 zamiast 2023–2026, mniej okresów wysokiego
+fundingu) i kalibracja: zwykła izotoniczna obiecywała ok. 9 pkt proc. za dużo (77% trafności
+przy 86% pewności; strażnik: `pewnosc_zawyzona`), więc carry używa ostrożnej kalibracji
+(dolna granica Wilsona każdego bloku, ta sama metoda co w S7) i mniejszego modelu (150 drzew,
+15 liści; artefakt 268 KB w repo, SHA-256 przypięty w `config/carry/carry.json`):
+
+| Próg       | Sygnały | Trafność  | Pewność | Wynik na transakcję | Miesiące > 0 |
+| ---------- | ------- | --------- | ------- | ------------------- | ------------ |
+| 0,60 (typ) | 54      | **85,2%** | 81,7%   | +0,13%              | 12/14        |
+| 0,70       | 45      | 88,9%     | 87,2%   | +0,18%              | 10/12        |
+
+AUC 0,973; pełny wynik: `docs/praca/raport-sygnaly-s8/carry-produkcja.json`. Strażnik: status
+`testowy` (warunki walk-forward spełnione; `potwierdzony` dopiero po 30 rozliczonych na żywo
+z trafnością ≥ 60% i nie niższą niż pewność − 5 pp).
+
+### Świeżość przewagi (recenzja S9, B1): typ wyłączony
+
+Niezależna recenzja (`docs/recenzje/sygnaly-e19-recenzja-s9.md`, B1) pokazała, że model
+produkcyjny (dopasowany na całych danych, kalibrowany na ostatnich 20% czasu) ma najwyższą
+pewność po kalibracji **3,7%**: nigdy nie da sygnału ≥ 60%, choć strona pisała, że carry
+„czeka na moment”. Przyczyna jest w danych, nie w kodzie: wynik walk-forward (polityka jak na
+żywo, próg 0,60) według lat:
+
+| Rok                        | Sygnały | Trafność | Wynik na transakcję |
+| -------------------------- | ------- | -------- | ------------------- |
+| 2024                       | 36      | 91,7%    | +0,19%              |
+| 2025                       | 18      | 72,2%    | +0,02%              |
+| ostatnie 12 miesięcy testu | 0       | —        | —                   |
+
+Funding na Bybit od 2025 r. jest bliski zera, więc okna carry przestały się opłacać po
+kosztach; wynik 54 / 85% pochodzi głównie z 2024 r. Strażnik dostał kryterium świeżości
+(decyzja S26): typ carry działa tylko, gdy także w ostatnich 365 dniach testu miał co najmniej
+10 sygnałów z trafnością ≥ 60% i wynikiem po kosztach > 0. Teraz tak nie jest, więc typ jest
+**`wyłączony`** z powodem `brak_przewagi_w_ostatnim_roku`, worker nie wydaje sygnałów carry,
+a strona pokazuje status, powód i wynik według lat (bez obietnicy, że sygnał „czeka”). Typ
+wróci dopiero po ponownym treningu (`python -m goatcash.signals carry`), który pokaże przewagę
+w ostatnim roku.
+
+Przed ewentualnym włączeniem zostaje do sprawdzenia (recenzja S9, W3): wariant z wejściem
+opóźnionym o godzinę i z basis liczonym z cen Bybit kontrakt / spot zamiast indeksu premii,
+żeby wykluczyć przewagę pozorną z krótkich skoków premii w chwili decyzji. Zmiana rang
+przekrojowych przy brakach danych (D6) wejdzie razem z tym treningiem, bo zmienia cechy
+względem przypiętego modelu.
