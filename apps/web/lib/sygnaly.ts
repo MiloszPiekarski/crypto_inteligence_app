@@ -246,7 +246,7 @@ export function sprawdzenieSlowami(c: FutureChart["checked"], godziny: number): 
     `w ${procent(c.coverage_90, 0)} przypadków (cel 90%), a w wąskim w ` +
     `${procent(c.coverage_50, 0)} (cel 50%). Szanse dotknięcia poziomów do 5% różniły się od ` +
     `rzeczywistych średnio o ${pkt(c.touch_mean_abs_error)}; ruch w dół bywał niedoszacowany ` +
-    `nawet o ${pkt(c.down_underestimate_max)}, w górę o ${pkt(c.up_underestimate_max)}. ` +
+    `nawet o ${pkt(c.down_underestimate_max)}, w górę o ${pkt(c.up_underestimate_max)} ` +
     `Rzadkie ruchy (szansa poniżej 10%) zdarzały się w ${procent(c.rare_realized, 1)} ` +
     `przypadków, a symulacja podawała średnio ${procent(c.rare_predicted, 1)}.`
   );

@@ -931,7 +931,7 @@ ponad 21 tys. przypadków na horyzont, wynik: `docs/praca/raport-sygnaly/kalibra
 
 | Horyzont | Pasmo 5–95% (cel 90%) | Pasmo 25–75% (cel 50%) | Błąd szans dotknięcia do 5% | Największe zaniżenie w dół / w górę | Rzadkie ruchy (przewidziane < 10%) |
 | -------- | --------------------- | ---------------------- | --------------------------- | ----------------------------------- | ---------------------------------- |
-| 24 h     | 87,0%                 | 52,9%                  | 1,4 pkt proc.               | 3,2 / 0,9 pkt proc.                 | 2,6% zamiast 1,3%                  |
+| 24 h     | 87,0%                 | 52,9%                  | 1,4 pkt proc.               | 3,1 / 0,9 pkt proc.                 | 2,6% zamiast 1,3%                  |
 | 7 dni    | 84,9%                 | 50,7%                  | 1,7 pkt proc.               | 5,8 / 0,2 pkt proc.                 | 7,6% zamiast 2,2%                  |
 
 Krzywa kalibracji (przypadki według szansy przewidzianej danego dnia, poziomy i strony
