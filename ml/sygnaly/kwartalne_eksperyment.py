@@ -1,0 +1,125 @@
+"""Kup spot, sprzedaj kontrakt kwartalny i trzymaj do wygaśnięcia (krok S12a, decyzja S27).
+
+W dniu wygaśnięcia (08:00 UTC) kontrakt rozlicza się po cenie indeksu spot, więc zysk z premii
+jest znany w chwili wejścia: premia b = F_t / S_t − 1 minus koszty. Ruch ceny znosi się
+(1 BTC spot kupiony, 1 BTC kontraktu sprzedany). Eksperyment sprawdza na historii Binance
+(2021–2026, BTC i ETH), czy zysk „zamknięty” przy wejściu się realizował:
+
+- wejście codziennie o 00:00 UTC w kontrakt z 14–120 dniami do wygaśnięcia;
+- wynik zrealizowany = (S_wyjście − S_t + F_t − R) / S_t − koszty, gdzie R to oficjalna cena
+  rozliczenia Binance, a S_wyjście to średnia minutowych zamknięć spot z 07:30–08:00 UTC
+  (sprzedaż spotu w równych częściach w oknie, z którego liczy się rozliczenie);
+- koszty jak w carry S8/S9 (zlecenia z limitem: spot 0,1% × 2, kontrakt 0,02% × 2 = 0,24%);
+- premia w skali roku = (b − koszty) · 365 / dni do wygaśnięcia;
+- najgorszy ruch kontraktu przeciw krótkiej nodze w trakcie (depozyt potrzebny bez liczenia
+  spotu jako zabezpieczenia).
+
+Użycie: `uv run python ml/sygnaly/kwartalne_eksperyment.py --dir katalog_z_danymi --out wynik.json`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+import polars as pl
+
+H = 3_600_000
+DAY = 24 * H
+COST = 0.0024
+MIN_DAYS, MAX_DAYS = 14, 120
+THRESHOLDS = (0.0, 0.03, 0.05, 0.08, 0.10)  # premia po kosztach w skali roku
+
+
+def cases(fut: pl.DataFrame, spot: pl.DataFrame, settle: pl.DataFrame) -> pl.DataFrame:
+    s = spot.rename({"close": "spot"})
+    st = {(r["base"], r["expiry_ms"]): r for r in settle.iter_rows(named=True)}
+    rows = []
+    for (contract,), raw in fut.group_by("contract", maintain_order=True):
+        g = raw.sort("ts").join(s, on=["base", "ts"], how="inner")
+        expiry = int(g["expiry_ms"][0])
+        r = st.get((g["base"][0], expiry))
+        if r is None or r["spot_twap30"] is None:
+            continue  # kontrakt jeszcze nie wygasł albo brak minut spot w oknie rozliczenia
+        delivery, s_exit = float(r["delivery"]), float(r["spot_twap30"])
+        ts, f, sp = g["ts"].to_numpy(), g["close"].to_numpy(), g["spot"].to_numpy()
+        for i in np.flatnonzero(ts % DAY == 0):
+            days = (expiry - ts[i]) / DAY
+            if not MIN_DAYS <= days <= MAX_DAYS:
+                continue
+            b = f[i] / sp[i] - 1
+            path = f[i:][ts[i:] < expiry]
+            worst = float((path.max() - f[i]) / sp[i])  # strata krótkiej nogi w szczycie
+            realized = (s_exit - sp[i] + f[i] - delivery) / sp[i] - COST
+            rows.append((g["base"][0], contract, int(ts[i]), days, b, b - COST, realized,
+                         (delivery / s_exit - 1), worst))  # fmt: skip
+    return pl.DataFrame(
+        rows,
+        schema=["base", "contract", "t", "days", "basis", "locked", "realized", "conv_gap",
+                "worst_short"],
+        orient="row",
+    )  # fmt: skip
+
+
+def summary(df: pl.DataFrame) -> dict[str, object]:
+    d = df.with_columns(
+        (pl.col("locked") * 365 / pl.col("days")).alias("annual"),
+        (pl.col("realized") - pl.col("locked")).alias("err"),
+        pl.from_epoch("t", time_unit="ms").dt.year().alias("year"),
+    )
+    pos = d.filter(pl.col("locked") > 0)
+    out: dict[str, object] = {
+        "entries": d.height,
+        "contracts": d["contract"].n_unique(),
+        "locked_positive": pos.height,
+        "realized_positive_when_locked_positive": round(
+            float((pos["realized"] > 0).mean()) if pos.height else 0.0, 4
+        ),
+        "err_mean": round(float(d["err"].mean()), 6),
+        "err_p01": round(float(d["err"].quantile(0.01)), 6),
+        "err_p99": round(float(d["err"].quantile(0.99)), 6),
+        "conv_gap_abs_max": round(float(d["conv_gap"].abs().max()), 6),
+        "worst_short_p99": round(float(d["worst_short"].quantile(0.99)), 4),
+        "worst_short_max": round(float(d["worst_short"].max()), 4),
+        "by_threshold": {},
+        "by_year": {},
+    }
+    for th in THRESHOLDS:
+        sel = d.filter(pl.col("annual") >= th)
+        out["by_threshold"][str(th)] = {  # type: ignore[index]
+            "entries": sel.height,
+            "share_of_days": round(sel["t"].n_unique() / d["t"].n_unique(), 4),
+            "realized_positive": round(float((sel["realized"] > 0).mean()), 4)
+            if sel.height
+            else None,
+            "realized_mean": round(float(sel["realized"].mean()), 6) if sel.height else None,
+            "realized_min": round(float(sel["realized"].min()), 6) if sel.height else None,
+        }
+    for (y,), g in d.group_by("year", maintain_order=True):
+        out["by_year"][str(y)] = {  # type: ignore[index]
+            "entries": g.height,
+            "annual_median": round(float(g["annual"].median()), 4),
+            "share_annual_ge_5pct": round(float((g["annual"] >= THRESHOLDS[2]).mean()), 4),
+            "share_annual_ge_10pct": round(float((g["annual"] >= THRESHOLDS[4]).mean()), 4),
+        }
+    return out
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dir", type=Path, required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    a = ap.parse_args()
+    fut = pl.read_parquet(a.dir / "kwartalne.parquet")
+    spot = pl.read_parquet(a.dir / "spot.parquet")
+    df = cases(fut, spot, pl.read_parquet(a.dir / "rozliczenia.parquet"))
+    res = {b: summary(df.filter(pl.col("base") == b)) for b in sorted(set(df["base"]))}
+    res["razem"] = summary(df)
+    a.out.write_text(json.dumps(res, ensure_ascii=False, indent=1) + "\n", "utf-8")
+    print(json.dumps(res["razem"], ensure_ascii=False, indent=1))
+
+
+if __name__ == "__main__":
+    main()
