@@ -6,6 +6,7 @@ import { cenaZLiczby, czas, liczba, procent } from "@/lib/format";
 import {
   pewneNaMiesiac,
   pewnePrognozy,
+  prognozaFundingu,
   sprawdzenieSlowami,
   szansaDotkniecia,
   szansaSlowami,
@@ -235,6 +236,12 @@ export function WykresPrzyszlosci({
           </ul>
         </>
       ) : null}
+      <p className="drugorzedny">Funding (kontrakt wieczysty):</p>
+      <ul className="stos-maly" data-testid="przyszlosc-funding">
+        {prognozaFundingu(f.funding, f.asset, strefa).map((t) => (
+          <li key={t}>{t}</li>
+        ))}
+      </ul>
       <Wykres f={f} sygnal={sygnal} />
       <p data-testid="przyszlosc-opis">
         Za {f.horizon_hours === 24 ? "24 godziny" : "7 dni"} cena {f.asset} w 9 na 10 symulacji

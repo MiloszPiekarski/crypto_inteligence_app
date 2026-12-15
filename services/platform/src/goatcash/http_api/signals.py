@@ -12,6 +12,7 @@ warunek jest w bazie i w schemacie odpowiedzi). Odczyt kontem `goatcash_api` (ty
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
@@ -31,6 +32,9 @@ from goatcash.http_api.schemas import (
     ConfidenceBand,
     ConfidentForecast,
     ConfidentMonth,
+    FundingBandOut,
+    FundingForecast,
+    FundingSignOut,
     FutureChart,
     FutureCheck,
     FutureLevel,
@@ -50,6 +54,9 @@ from goatcash.signals.api import (
     Band,
     CarryConfig,
     CarryStore,
+    FundingReader,
+    FundingService,
+    FundingView,
     FuturePaths,
     QuarterlyReader,
     QuarterlyView,
@@ -60,6 +67,7 @@ from goatcash.signals.api import (
     TypesConfig,
     confident,
     load_carry,
+    load_funding,
     load_future_check,
     load_quarterly,
     load_types,
@@ -288,6 +296,49 @@ def _quarterly(cfg: Any, v: QuarterlyView) -> QuarterlyPlan:
         test_from=cfg.period_from,
         test_to=cfg.period_to,
     )
+
+
+def funding_out(v: FundingView) -> FundingForecast:
+    return FundingForecast(
+        exchange="bybit",
+        last_rate=v.last_rate,
+        last_at=_ms_dt(v.last_ms),
+        next_at=_ms_dt(v.next_ms),
+        interval_hours=8,  # funding_forecast daje widok tylko dla 8 h (recenzja S10b, W1)
+        regime=cast(Literal["ujemny", "niski", "bazowy", "wysoki"], v.regime),
+        bands=[FundingBandOut(**asdict(b)) for b in v.bands],
+        sign=None if v.sign is None else FundingSignOut(**asdict(v.sign)),
+        sign_omitted=v.sign_omitted,
+        omitted=v.omitted,
+        period_from=v.period_from,
+        period_to=v.period_to,
+    )
+
+
+_FUNDING_INIT = threading.Lock()
+
+
+def asset_funding(request: Request, symbol: str) -> FundingForecast | None:
+    """Prognoza fundingu (S10b) albo None: bez czytnika, danych, świeżości, 90 dni historii albo
+    pomiaru. Każdy błąd (odczyt, kalibracja, schemat) nie psuje wykresu przyszłości: log, None
+    (recenzja S10b, W3)."""
+    try:
+        service: FundingService | None = getattr(request.app.state, "funding_service", None)
+        if service is None:
+            reader: FundingReader | None = getattr(request.app.state, "funding", None)
+            if reader is None:
+                return None
+            with _FUNDING_INIT:  # jedna usługa przy równoczesnych pierwszych żądaniach (D6')
+                service = getattr(request.app.state, "funding_service", None)
+                if service is None:
+                    service = FundingService(reader, load_funding(), load_universe().quote.symbol)
+                    request.app.state.funding_service = service
+        now: datetime = request.app.state.clock()
+        v = service.forecast(symbol, int(now.timestamp() * 1000))
+        return None if v is None else funding_out(v)
+    except Exception:
+        logging.getLogger("goatcash.http_api").exception("funding: prognoza nieudana")
+        return None
 
 
 def _period(cfg: TypesConfig) -> dict[str, Any]:
@@ -546,6 +597,7 @@ def _r(x: float) -> float:
 def asset_future(
     asset_id: AssetId,
     store: Reader,
+    request: Request,
     horizon: Annotated[Literal["24h", "7d"], Query(description="horyzont")] = "24h",
 ) -> FutureChart:
     """Stożek możliwych cen, przykładowe ścieżki i szanse dotknięcia poziomów (S3).
@@ -589,6 +641,7 @@ def asset_future(
         ],
         checked=FutureCheck(**asdict(load_future_check(hours))),
         confident=_confident(f),
+        funding=asset_funding(request, asset.symbol),
         note=FUTURE_NOTE,
         disclaimer=DISCLAIMER,
     )

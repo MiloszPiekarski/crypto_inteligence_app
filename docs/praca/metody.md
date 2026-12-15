@@ -968,6 +968,10 @@ koszyku trafiały najwyżej 1 pkt proc. rzadziej, niż obiecują, w każdym roku
 proc. rzadziej, z dolną granicą 95% przedziału z bootstrapu bloków 3 miesięcy najwyżej
 2 pkt proc. poniżej obietnicy; każda z pokryciem i najgorszym rokiem, liczba pominiętych
 wprost. Wyniki: `docs/praca/raport-sygnaly-s10.md` (30 dni: żadna prognoza nie przechodzi).
+Funding (S10b): przedział następnej stawki = stawka ostatnia + kwantyle zmiany z ostatnich
+90 dni w koszyku stawki (ujemna, niska, bazowa 0,01%, wysoka); znak z częstości dodatniej
+stawki w koszyku, pokazywany tylko przy obietnicy ≥ 60% trzymanej w teście na tym samym
+poziomie obietnicy; ta sama reguła pokazywania.
 
 **Kontrakty kwartalne (S12a, decyzja S28):** zysk znany przy wejściu = premia kontraktu
 z datą wygaśnięcia (F / S − 1) minus koszty 0,27% (z opłatą za rozliczenie); rozliczenie po

@@ -134,3 +134,85 @@ def test_confident_forecast_equals_walk_forward_report() -> None:
     for regime in ("bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie"):
         wm = raw["720h"]["walk_forward"][regime]
         assert not any(_rule(float(k.rsplit("_", 1)[1]), e) for k, e in wm.items())
+
+
+class _BrokenFunding:
+    def since(self, quote: str, exchange: str, since_ms: int) -> dict[str, list[tuple[int, float]]]:
+        raise RuntimeError("baza niedostępna")
+
+
+def _funding_rows(last: int) -> dict[tuple[str, str, str], list[tuple[int, float]]]:
+    """100 dni rozliczeń co 8 h dla 8 par (kalibracja na żywo) i BTC ze stawką niską na końcu."""
+    import numpy as np  # noqa: PLC0415
+
+    rng = np.random.default_rng(4)
+    out: dict[tuple[str, str, str], list[tuple[int, float]]] = {}
+    for k, base in enumerate(["BTC", "P1", "P2", "P3", "P4", "P5", "P6", "P7"]):
+        ts = [last - i * 8 * HOUR_MS for i in range(300)][::-1]
+        kind = rng.choice(3, len(ts), p=[0.2, 0.35, 0.45])
+        rates = [
+            float(rng.uniform(-2e-4, -1e-6))
+            if c == 0
+            else 1e-4
+            if c == 2
+            else float(rng.uniform(1e-6, 9.9e-5))
+            for c in kind
+        ]
+        if k == 0:
+            rates[-1], rates[-2] = 5e-5, 1e-4
+        out[(base, QUOTE, "bybit")] = list(zip(ts, rates, strict=True))
+    return out
+
+
+def test_future_funding_forecast() -> None:
+    """S10b: pole `funding` = prognoza usługi z kalibracją na żywo (ta sama procedura co test),
+    z czytnika rozliczeń i zegara aplikacji; null bez czytnika, po minięciu rozliczenia i przy
+    błędzie odczytu (wykres działa)."""
+    from datetime import UTC, datetime  # noqa: PLC0415
+
+    from goatcash.signals.api import (  # noqa: PLC0415
+        FundingService,
+        InMemoryFundingReader,
+        load_funding,
+    )
+
+    rng = random.Random(5)
+    start = T0 - 45 * 24 * HOUR_MS
+    refs = _series("BTC", start, 45 * 24, rng)
+    last = T0 - T0 % (8 * HOUR_MS)
+    rows = _funding_rows(last)
+    now = datetime.fromtimestamp((last + HOUR_MS) / 1000, UTC)
+    url = f"/v1/assets/{asset_public_id('BTC')}/future"
+
+    def client(funding: Any, at: datetime = now) -> TestClient:
+        reader = InMemoryReader(QUOTE, NAMES, refs, {})
+        return TestClient(create_app(reader, funding_reader=funding, clock=lambda: at))
+
+    code, body = _get(client(InMemoryFundingReader(rows)), url)
+    assert code == 200
+    f = body["funding"]
+    want = FundingService(InMemoryFundingReader(rows), load_funding(), QUOTE).forecast(
+        "BTC", last + HOUR_MS
+    )
+    assert want is not None
+    assert f is not None
+    assert f["regime"] == "niski"
+    assert f["last_rate"] == 5e-5
+    assert f["interval_hours"] == 8
+    assert f["next_at"].startswith(
+        datetime.fromtimestamp((last + 8 * HOUR_MS) / 1000, UTC).strftime("%Y-%m-%dT%H:%M")
+    )
+    assert [(b["level"], b["low"], b["high"]) for b in f["bands"]] == [
+        (b.level, b.low, b.high) for b in want.bands
+    ]
+    assert f["bands"]
+    assert (f["sign"] is None) == (want.sign is None)
+    assert f["sign_omitted"] == want.sign_omitted
+    assert f["omitted"] == want.omitted
+    # bez czytnika, rozliczenie minęło, błąd bazy: null, a wykres nadal działa
+    assert _get(client(None), url)[1]["funding"] is None
+    late = datetime.fromtimestamp((last + 8 * HOUR_MS + 60_000) / 1000, UTC)
+    assert _get(client(InMemoryFundingReader(rows), late), url)[1]["funding"] is None
+    code, body = _get(client(_BrokenFunding()), url)
+    assert code == 200
+    assert body["funding"] is None
