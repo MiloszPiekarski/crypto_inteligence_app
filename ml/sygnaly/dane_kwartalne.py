@@ -3,13 +3,12 @@ z datą wygaśnięcia (`BTCUSDT_YYMMDD`, `ETHUSDT_YYMMDD`) i spot z publicznego 
 data.binance.vision (bez klucza).
 
 Wynik: `kwartalne.parquet` (base, contract, expiry_ms, ts, close), `spot.parquet` (base, ts,
-close) i `rozliczenia.parquet` (base, expiry_ms, delivery, spot_twap30): oficjalna cena
-rozliczenia (`GET /futures/data/delivery-price`; pole `deliveryTime` to data dnia, nie godzina)
-i średnia minutowych zamknięć spot z 07:30–08:00 UTC (sprzedaż spotu w równych częściach
-w oknie, z którego liczy się rozliczenie; sprawdzone: przy oknie kończącym się o 08:00 średnia
-różnica od ceny rozliczenia 0,14%, przy innych godzinach 0,4–1,6%). `ts` = początek świecy
-w ms UTC. Kontrakt wygasa o 08:00 UTC w dniu z nazwy; ostatnie zamknięcie świecy kontraktu to
-ostatnia transakcja, nie cena rozliczenia.
+close) i `rozliczenia.parquet` (base, expiry_ms, delivery, source, index_twap, spot_exit,
+window_min): cena rozliczenia (oficjalna albo zastępcza z indeksu, `settlements`), średnia
+indeksu i średnia minutowych zamknięć spot z okna rozliczenia (60 min do IX 2024, 30 min od
+XII 2024; sprzedaż spotu w równych częściach w tym oknie). `ts` = początek świecy w ms UTC.
+Kontrakt wygasa o 08:00 UTC w dniu z nazwy; ostatnie zamknięcie świecy kontraktu to ostatnia
+transakcja, nie cena rozliczenia.
 
 Użycie: `uv run python ml/sygnaly/dane_kwartalne.py --out katalog [--bases BTC ETH]`.
 """
@@ -102,20 +101,57 @@ def contract(base: str, sym: str) -> pl.DataFrame:
     )
 
 
-def settlements(base: str) -> pl.DataFrame:
+# Okno ceny rozliczenia Binance (niezależna recenzja S12a, B1): średnia indeksu z 60 min
+# (07:00–08:00 UTC) do kontraktów IX 2024, z 30 min (07:30–08:00) od XII 2024; sprawdzone
+# na `indexPriceKlines`: właściwe okno różni się od oficjalnej ceny o ≤ 0,07%, drugie o 0,1–0,66%.
+CUTOVER_MS = 1_733_011_200_000  # 2024-12-01 00:00 UTC
+
+
+def window_min(expiry_ms: int) -> int:
+    return 30 if expiry_ms >= CUTOVER_MS else 60
+
+
+def _index_twap(base: str, start: int, end: int) -> float | None:
+    import json  # noqa: PLC0415
+
+    raw = _get(
+        "https://fapi.binance.com/fapi/v1/indexPriceKlines?"
+        f"pair={base}USDT&interval=1m&startTime={start}&endTime={end - 1}&limit=60"
+    )
+    closes = [float(k[4]) for k in json.loads(raw or b"[]")]
+    return sum(closes) / len(closes) if len(closes) == (end - start) // 60_000 else None
+
+
+def settlements(base: str, expiries: list[int]) -> pl.DataFrame:
+    """Rozliczenia kontraktów `expiries` (ms, 08:00 UTC): cena oficjalna z
+    `/futures/data/delivery-price` (pole `deliveryTime` to data dnia, nie godzina; API zwraca
+    tylko ostatnie 18 rozliczeń), a dla starszych cena zastępcza = średnia indeksu z okna
+    rozliczenia; wyjście ze spotu = średnia minutowych zamknięć spot Binance z tego okna."""
     import json  # noqa: PLC0415
 
     raw = _get(f"https://fapi.binance.com/futures/data/delivery-price?pair={base}USDT")
-    rows = []
+    official: dict[int, float] = {}
     for d in json.loads(raw or b"[]"):
         day = dt.datetime.fromtimestamp(int(d["deliveryTime"]) / 1000, dt.UTC).date()
-        expiry = dt.datetime(day.year, day.month, day.day, 8, tzinfo=dt.UTC)
-        ms = int(expiry.timestamp() * 1000)
-        minutes = _minutes(base, day.isoformat())
-        cl = [minutes[t] for t in range(ms - 30 * 60_000, ms, 60_000) if t in minutes]
-        twap = sum(cl) / len(cl) if len(cl) == 30 else None  # noqa: PLR2004
-        rows.append((base, ms, float(d["deliveryPrice"]), twap))
-    return pl.DataFrame(rows, schema=["base", "expiry_ms", "delivery", "spot_twap30"], orient="row")
+        ms = int(dt.datetime(day.year, day.month, day.day, 8, tzinfo=dt.UTC).timestamp() * 1000)
+        official[ms] = float(d["deliveryPrice"])
+    rows = []
+    for ms in sorted(set(expiries)):
+        w = window_min(ms)
+        start = ms - w * 60_000
+        idx = _index_twap(base, start, ms)
+        day = dt.datetime.fromtimestamp(ms / 1000, dt.UTC).date().isoformat()
+        minutes = _minutes(base, day)
+        cl = [minutes[t] for t in range(start, ms, 60_000) if t in minutes]
+        spot = sum(cl) / len(cl) if len(cl) == w else None
+        delivery = official.get(ms, idx)
+        source = "oficjalna" if ms in official else "indeks"
+        rows.append((base, ms, delivery, source, idx, spot, w))
+    return pl.DataFrame(
+        rows,
+        schema=["base", "expiry_ms", "delivery", "source", "index_twap", "spot_exit", "window_min"],
+        orient="row",
+    )
 
 
 def _minutes(base: str, day: str) -> dict[int, float]:
@@ -161,9 +197,12 @@ def main() -> None:
         )
         print(b, "spot", len(rows), flush=True)
     pl.concat(spot).unique(["base", "ts"]).sort("base", "ts").write_parquet(a.out / "spot.parquet")
-    pl.concat([settlements(b) for b in a.bases]).sort("base", "expiry_ms").write_parquet(
-        a.out / "rozliczenia.parquet"
-    )
+    now_ms = int(time.time() * 1000)
+    fut = pl.read_parquet(a.out / "kwartalne.parquet")
+    exp = {b: fut.filter(pl.col("base") == b)["expiry_ms"].unique().to_list() for b in a.bases}
+    pl.concat([settlements(b, [e for e in exp[b] if e < now_ms]) for b in a.bases]).sort(
+        "base", "expiry_ms"
+    ).write_parquet(a.out / "rozliczenia.parquet")
 
 
 if __name__ == "__main__":

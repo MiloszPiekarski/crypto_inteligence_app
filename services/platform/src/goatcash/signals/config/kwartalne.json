@@ -1,26 +1,25 @@
 {
   "source": "ml/sygnaly/kwartalne_eksperyment.py (archiwum Binance; pełny wynik: docs/praca/raport-sygnaly-s12/kwartalne-wynik.json)",
   "exchange": "binance",
-  "bases": [
-    "BTC",
-    "ETH"
-  ],
-  "cost": 0.0024,
+  "bases": ["BTC", "ETH"],
+  "cost": 0.0027,
   "threshold_annual": 0.05,
   "min_days": 14,
   "max_days": 120,
-  "exit_window": "07:30–08:00 UTC w dniu wygaśnięcia",
+  "exit_window": "okno rozliczenia (30 min do 08:00 UTC; do IX 2024 60 min)",
   "period": {
-    "from": "2021-12-25",
-    "to": "2026-06-12"
+    "from": "2021-02-04",
+    "to": "2026-09-11"
   },
   "test": {
-    "entries": 1368,
-    "share_of_days": 0.4306,
+    "entries": 1764,
+    "share_of_days": 0.4562,
     "realized_positive": 1.0,
-    "realized_mean": 0.01869,
-    "realized_min": 0.000209,
-    "contracts": 26,
-    "err_p01": -0.007866
+    "realized_mean": 0.02299,
+    "realized_min": 0.001989,
+    "contracts": 34,
+    "err_p01": -0.000275,
+    "worst_short_max": 1.7584,
+    "worst_short_p99": 1.151
   }
 }

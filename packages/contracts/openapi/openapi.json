@@ -3841,7 +3841,7 @@
             "type": "string"
           },
           "expiry": {
-            "description": "wygaśnięcie (rozliczenie: średnia spot 07:30–08:00)",
+            "description": "wygaśnięcie 08:00 UTC (rozliczenie: średnia indeksu z 07:30–08:00)",
             "format": "date-time",
             "title": "Expiry",
             "type": "string"
@@ -3855,6 +3855,18 @@
             "description": "zysk do wygaśnięcia po kosztach (nominał jednej nogi)",
             "title": "Locked",
             "type": "number"
+          },
+          "max_days": {
+            "description": "najwięcej dni do wygaśnięcia przy sygnale",
+            "minimum": 1.0,
+            "title": "Max Days",
+            "type": "integer"
+          },
+          "min_days": {
+            "description": "najmniej dni do wygaśnięcia przy sygnale",
+            "minimum": 1.0,
+            "title": "Min Days",
+            "type": "integer"
           },
           "no_signal": {
             "anyOf": [
@@ -3923,6 +3935,12 @@
             "title": "Test To",
             "type": "string"
           },
+          "test_worst_short": {
+            "description": "najgorszy ruch przeciw krótkiej nodze w teście (zamknięcia godzinowe, dolne oszacowanie): tyle depozytu potrzeba bez zabezpieczenia spotem",
+            "minimum": 0.0,
+            "title": "Test Worst Short",
+            "type": "number"
+          },
           "threshold_annual": {
             "description": "próg sygnału w skali roku",
             "exclusiveMinimum": 0.0,
@@ -3945,12 +3963,15 @@
           "signal",
           "no_signal",
           "threshold_annual",
+          "min_days",
+          "max_days",
           "cost",
           "test_entries",
           "test_contracts",
           "test_positive",
           "test_mean",
           "test_min",
+          "test_worst_short",
           "test_from",
           "test_to"
         ],

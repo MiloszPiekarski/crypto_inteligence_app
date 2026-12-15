@@ -888,7 +888,9 @@ class QuarterlyPlan(Model):
     asset: Symbol
     exchange: Literal["binance"]
     contract: str = Field(description="kontrakt kwartalny USDT-M, np. BTCUSDT_270326")
-    expiry: Timestamp = Field(description="wygaśnięcie (rozliczenie: średnia spot 07:30–08:00)")
+    expiry: Timestamp = Field(
+        description="wygaśnięcie 08:00 UTC (rozliczenie: średnia indeksu z 07:30–08:00)"
+    )
     as_of: Timestamp = Field(description="zamknięcie świecy 1 h, z której są ceny")
     spot: Price
     future: Price
@@ -899,12 +901,19 @@ class QuarterlyPlan(Model):
     signal: bool
     no_signal: Literal["ponizej_progu", "za_krotko", "za_dlugo"] | None
     threshold_annual: float = Field(gt=0, description="próg sygnału w skali roku")
+    min_days: int = Field(ge=1, description="najmniej dni do wygaśnięcia przy sygnale")
+    max_days: int = Field(ge=1, description="najwięcej dni do wygaśnięcia przy sygnale")
     cost: float = Field(ge=0, description="koszty czterech stron zleceniami z limitem")
     test_entries: int = Field(ge=1, description="wejścia z premią ≥ progu w teście")
     test_contracts: int = Field(ge=1)
     test_positive: float = Field(ge=0, le=1, description="odsetek wejść z zyskiem w teście")
     test_mean: float
     test_min: float = Field(description="najgorszy wynik w teście")
+    test_worst_short: float = Field(
+        ge=0,
+        description="najgorszy ruch przeciw krótkiej nodze w teście (zamknięcia godzinowe, "
+        "dolne oszacowanie): tyle depozytu potrzeba bez zabezpieczenia spotem",
+    )
     test_from: date
     test_to: date
 

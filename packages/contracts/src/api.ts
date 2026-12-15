@@ -2378,7 +2378,7 @@ export interface components {
             /**
              * Expiry
              * Format: date-time
-             * @description wygaśnięcie (rozliczenie: średnia spot 07:30–08:00)
+             * @description wygaśnięcie 08:00 UTC (rozliczenie: średnia indeksu z 07:30–08:00)
              */
             expiry: string;
             /** Future */
@@ -2388,6 +2388,16 @@ export interface components {
              * @description zysk do wygaśnięcia po kosztach (nominał jednej nogi)
              */
             locked: number;
+            /**
+             * Max Days
+             * @description najwięcej dni do wygaśnięcia przy sygnale
+             */
+            max_days: number;
+            /**
+             * Min Days
+             * @description najmniej dni do wygaśnięcia przy sygnale
+             */
+            min_days: number;
             /** No Signal */
             no_signal: ("ponizej_progu" | "za_krotko" | "za_dlugo") | null;
             /**
@@ -2428,6 +2438,11 @@ export interface components {
              * Format: date
              */
             test_to: string;
+            /**
+             * Test Worst Short
+             * @description najgorszy ruch przeciw krótkiej nodze w teście (zamknięcia godzinowe, dolne oszacowanie): tyle depozytu potrzeba bez zabezpieczenia spotem
+             */
+            test_worst_short: number;
             /**
              * Threshold Annual
              * @description próg sygnału w skali roku

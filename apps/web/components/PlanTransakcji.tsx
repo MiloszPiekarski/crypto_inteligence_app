@@ -126,6 +126,11 @@ export function PlanTransakcji({
           </p>
         </>
       )}
+      {dane.quarterly.length === 0 && (dane.asset === "BTC" || dane.asset === "ETH") ? (
+        <p className="drugorzedny" data-testid="plan-kwartalny-brak-danych">
+          Kontrakty kwartalne {dane.asset}: brak świeżych cen z Binance.
+        </p>
+      ) : null}
       {dane.quarterly.map((q) =>
         q.signal ? (
           <div key={q.contract} className="stos-maly" data-testid="plan-kwartalny">

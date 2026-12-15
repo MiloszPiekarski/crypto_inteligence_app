@@ -58,7 +58,6 @@ EXPECTED_TABLES = {
         "instruments",
         "open_interest",
         "premium_index",
-        "futures_basis",
     },
     "worker": {
         "agents",
@@ -220,6 +219,7 @@ REWRITES = {
         "UPDATE futures_basis SET future = 0",
         "DELETE FROM futures_basis",
         "INSERT INTO futures_basis (ingested_at) VALUES (now())",
+        "SELECT count(*) FROM futures_basis",
     ],
     "worker": [
         "UPDATE evidence SET content_hash = repeat('0', 64)",

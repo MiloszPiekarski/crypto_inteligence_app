@@ -6,10 +6,12 @@ jest znany w chwili wejścia: premia b = F_t / S_t − 1 minus koszty. Ruch ceny
 (2021–2026, BTC i ETH), czy zysk „zamknięty” przy wejściu się realizował:
 
 - wejście codziennie o 00:00 UTC w kontrakt z 14–120 dniami do wygaśnięcia;
-- wynik zrealizowany = (S_wyjście − S_t + F_t − R) / S_t − koszty, gdzie R to oficjalna cena
-  rozliczenia Binance, a S_wyjście to średnia minutowych zamknięć spot z 07:30–08:00 UTC
-  (sprzedaż spotu w równych częściach w oknie, z którego liczy się rozliczenie);
-- koszty jak w carry S8/S9 (zlecenia z limitem: spot 0,1% × 2, kontrakt 0,02% × 2 = 0,24%);
+- wynik zrealizowany = (S_wyjście − S_t + F_t − R) / S_t − koszty, gdzie R to cena rozliczenia
+  (oficjalna Binance, a dla kontraktów spoza API zastępcza: średnia indeksu z okna rozliczenia)
+  i S_wyjście to średnia minutowych zamknięć spot z tego okna (60 min do IX 2024, 30 min od
+  XII 2024; sprzedaż spotu w równych częściach w oknie);
+- koszty: spot 0,1% × 2 i kontrakt 0,02% (zlecenie z limitem) + 0,05% opłaty za rozliczenie
+  (pobierana jak taker; niezależna recenzja S12a, B2) = 0,27%;
 - premia w skali roku = (b − koszty) · 365 / dni do wygaśnięcia;
 - najgorszy ruch kontraktu przeciw krótkiej nodze w trakcie (depozyt potrzebny bez liczenia
   spotu jako zabezpieczenia).
@@ -28,10 +30,11 @@ import polars as pl
 
 H = 3_600_000
 DAY = 24 * H
-COST = 0.0024
+COST = 0.0027  # spot 0,1% × 2, kontrakt 0,02% + opłata za rozliczenie 0,05% (recenzja B2)
 MIN_DAYS, MAX_DAYS = 14, 120
 THRESHOLDS = (0.0, 0.03, 0.05, 0.08, 0.10)  # premia po kosztach w skali roku
-SIGNAL_THRESHOLD = 0.05  # próg sygnału (decyzja S28): w teście zysk w 100% wejść
+# próg sygnału (decyzja S28), ustalony na tych samych danych, na których go mierzymy (W4)
+SIGNAL_THRESHOLD = 0.05
 
 
 def _date(ms: int) -> str:
@@ -48,9 +51,9 @@ def cases(fut: pl.DataFrame, spot: pl.DataFrame, settle: pl.DataFrame) -> pl.Dat
         g = raw.sort("ts").join(s, on=["base", "ts"], how="inner")
         expiry = int(g["expiry_ms"][0])
         r = st.get((g["base"][0], expiry))
-        if r is None or r["spot_twap30"] is None:
+        if r is None or r["spot_exit"] is None or r["delivery"] is None:
             continue  # kontrakt jeszcze nie wygasł albo brak minut spot w oknie rozliczenia
-        delivery, s_exit = float(r["delivery"]), float(r["spot_twap30"])
+        delivery, s_exit = float(r["delivery"]), float(r["spot_exit"])
         ts, f, sp = g["ts"].to_numpy(), g["close"].to_numpy(), g["spot"].to_numpy()
         for i in np.flatnonzero(ts % DAY == 0):
             days = (expiry - ts[i]) / DAY
@@ -129,6 +132,7 @@ def main() -> None:
     if a.config is not None:
         th = str(SIGNAL_THRESHOLD)
         days = sorted(df["t"].unique().to_list())
+        sig = df.filter(pl.col("locked") * 365 / pl.col("days") >= SIGNAL_THRESHOLD)
         cfg = {
             "source": "ml/sygnaly/kwartalne_eksperyment.py (archiwum Binance; pełny wynik: "
             "docs/praca/raport-sygnaly-s12/kwartalne-wynik.json)",
@@ -138,17 +142,19 @@ def main() -> None:
             "threshold_annual": SIGNAL_THRESHOLD,
             "min_days": MIN_DAYS,
             "max_days": MAX_DAYS,
-            "exit_window": "07:30–08:00 UTC w dniu wygaśnięcia",
+            "exit_window": "okno rozliczenia (30 min do 08:00 UTC; do IX 2024 60 min)",
             "period": {
                 "from": _date(int(days[0])),
                 "to": _date(int(days[-1])),
             },
             "test": {
                 **res["razem"]["by_threshold"][th],  # type: ignore[index]
-                "contracts": df.filter(pl.col("locked") * 365 / pl.col("days") >= SIGNAL_THRESHOLD)[
-                    "contract"
-                ].n_unique(),
+                "contracts": sig["contract"].n_unique(),
                 "err_p01": res["razem"]["err_p01"],  # type: ignore[index]
+                # dolne oszacowanie (zamknięcia godzinowe ostatniej transakcji, nie cena
+                # znacznikowa ani szczyty): ruch przeciw krótkiej nodze w trakcie (recenzja B3)
+                "worst_short_max": round(float(sig["worst_short"].max()), 4),
+                "worst_short_p99": round(float(sig["worst_short"].quantile(0.99)), 4),
             },
         }
         a.config.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", "utf-8")

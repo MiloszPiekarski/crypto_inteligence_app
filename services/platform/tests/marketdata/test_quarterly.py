@@ -45,13 +45,16 @@ PRICE = {"BTCUSDT": 90_000.0, "ETHUSDT": 3_000.0, "BTCUSDT_270326": 90_600.0,
 
 
 class FakeBinance:
-    def __init__(self, broken: bool = False) -> None:
+    def __init__(self, broken: bool = False, broken_symbol: str | None = None) -> None:
         self.calls: list[tuple[str, dict[str, str]]] = []
         self.broken = broken
+        self.broken_symbol = broken_symbol
 
     def __call__(self, method: str, params: dict[str, str]) -> Any:
         self.calls.append((method, params))
-        if self.broken:
+        if self.broken or (
+            self.broken_symbol is not None and params.get("symbol") == self.broken_symbol
+        ):
             raise TimeoutError("giełda nie odpowiada")
         if method == "fapiPublicGetExchangeInfo":
             return {"symbols": SYMBOLS}
@@ -92,6 +95,12 @@ def test_job_writes_and_isolates_errors() -> None:
     assert res.written == 0
     assert "binance" in res.failed
     assert any("BŁĄD" in x for x in logs)
+    # błąd jednego kontraktu nie zatrzymuje drugiego (recenzja S12a, D1)
+    one = FakeBinance(broken_symbol="BTCUSDT_270326")
+    store2 = MemStore()
+    res = QuarterlyJob(BinanceQuarterly(one, one), store2).run(NOW, log=logs.append)
+    assert [r.contract for r in store2.rows] == ["ETHUSDT_270326"]
+    assert set(res.failed) == {"BTCUSDT_270326"}
 
 
 PLATFORM = Path(__file__).resolve().parents[2]
@@ -120,7 +129,8 @@ def test_postgres_store_writes_without_overwrite(db_url: str) -> None:
     store = PostgresQuarterlyStore(psycopg.connect(db_url), "USDT")
     row = BasisRow("BTC", "BTCUSDT_270326", EXP, OPEN, 90_000.0, 90_600.0)
     assert store.write("binance", [row]) == 1
-    store.write("binance", [BasisRow("BTC", "BTCUSDT_270326", EXP, OPEN, 1.0, 1.0)])
+    # konflikt: nic nie wstawiono i licznik to mówi (recenzja D3)
+    assert store.write("binance", [BasisRow("BTC", "BTCUSDT_270326", EXP, OPEN, 1.0, 1.0)]) == 0
     with psycopg.connect(db_url) as conn:
         got = conn.execute(
             "SELECT contract, spot, future, extract(epoch FROM expiry) * 1000 FROM futures_basis"

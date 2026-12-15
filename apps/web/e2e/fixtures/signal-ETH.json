@@ -46,19 +46,22 @@
       "future": 3006.0,
       "days": 110.875,
       "premium": 0.0020000000000000018,
-      "locked": -0.000399999999999998,
-      "annual": -0.001316798196166848,
+      "locked": -0.0006999999999999984,
+      "annual": -0.00230439684329199,
       "signal": false,
       "no_signal": "ponizej_progu",
       "threshold_annual": 0.05,
-      "cost": 0.0024,
-      "test_entries": 1368,
-      "test_contracts": 26,
+      "min_days": 14,
+      "max_days": 120,
+      "cost": 0.0027,
+      "test_entries": 1764,
+      "test_contracts": 34,
       "test_positive": 1.0,
-      "test_mean": 0.01869,
-      "test_min": 0.000209,
-      "test_from": "2021-12-25",
-      "test_to": "2026-06-12"
+      "test_mean": 0.02299,
+      "test_min": 0.001989,
+      "test_worst_short": 1.7584,
+      "test_from": "2021-02-04",
+      "test_to": "2026-09-11"
     }
   ]
 }

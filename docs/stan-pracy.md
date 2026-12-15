@@ -11,9 +11,11 @@ Kolejność zmieniona na prośbę właściciela („Tak, najpierw S12”); S11 (
 carry) później, a jego eksperyment W3 jest na gałęzi `claude/E19-S11-carry-powrot` (przewaga
 carry z 2024 r. prawdziwa także na cenach Bybit i przy wejściu +1 h, od 2025 r. brak;
 `docs/praca/raport-sygnaly-s11.md`). S12a (gałąź `claude/E19-S12-kwartalne`): kup spot,
-sprzedaj kontrakt kwartalny Binance, trzymaj do wygaśnięcia; przy premii po kosztach ≥ 5%
-rocznie w teście 2021–2026 zysk w 100% z 1368 wejść (26 kontraktów). Dziś premia ok. 1,4%
-rocznie, więc strona pokaże „brak sygnału”. Migracja 0013, ingest Binance, uprawnienia,
+sprzedaj kontrakt kwartalny Binance, trzymaj do wygaśnięcia; po niezależnej recenzji (model
+rozliczenia 60/30 min, koszty 0,27% z opłatą za rozliczenie, depozyt ≥ 2× albo konto
+portfelowe) przy premii po kosztach ≥ 5% rocznie zysk w 100% z 1764 wejść (34 kontrakty,
+najgorszy +0,20%). Dziś premia ok. 1,4% rocznie, więc strona pokaże „brak sygnału”. Po
+wdrożeniu sprawdzić dostęp serwera do Binance (`quarterly` w `GET /v1/signals`). Migracja 0013, ingest Binance, uprawnienia,
 API, panel w `/sygnaly` i plan na stronie BTC/ETH. Raport `docs/praca/raport-sygnaly-s12.md`.
 PR-y: #339 (S9) i #340 (S10a) scalone; #341 (S10b) czeka na CI.
 

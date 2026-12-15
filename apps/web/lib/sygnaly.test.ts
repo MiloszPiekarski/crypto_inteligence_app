@@ -257,11 +257,16 @@ describe("kontrakty kwartalne (S12a)", () => {
     const k = krokiKwartalne(q, "UTC");
     expect(k[0]).toContain(`kup ${q.asset} na rynku spot`);
     expect(k[1]).toContain(`Sprzedaj kontrakt kwartalny ${q.contract}`);
-    expect(k[1]).toContain("depozytu bez dźwigni");
-    expect(k[2]).toContain("tylko jedna noga");
-    expect(k[4]).toContain("sprzedaj spot w równych częściach między");
+    expect(k[0]).toContain("ceny z");
+    expect(k[2]).toContain("co najmniej 2× jego wartości");
+    expect(k[2]).toContain(`traciła nawet ${procent(q.test_worst_short, 0)}`);
+    expect(k.join(" ")).not.toContain("bez dźwigni");
+    expect(k[3]).toContain("tylko jedna noga");
+    expect(k[4]).toContain("średniej indeksu (kilka giełd)");
+    expect(k[5]).toContain("sprzedaj spot w równych częściach między");
     const t = kwartalnySlowami(q, "UTC");
-    expect(t).toContain(`Zysk znany przy wejściu: ${procent(q.locked, 2)}`);
+    expect(t).toContain(`Zysk znany przy wejściu: ${procent(q.locked, 2)} wartości jednej nogi`);
+    expect(t).toContain("nie od całego zaangażowanego kapitału");
     expect(t).toContain(`${q.test_entries} takich wejść`);
     expect(t).toContain(`zysk w ${procent(q.test_positive, 0)}`);
     expect(q.annual).toBeGreaterThanOrEqual(q.threshold_annual);
@@ -275,7 +280,9 @@ describe("kontrakty kwartalne (S12a)", () => {
     }
     const q = brak.quarterly[0];
     if (!q) throw new Error("brak atrapy");
-    expect(kwartalnyBrak({ ...q, no_signal: "za_krotko", days: 9.6 })).toContain("zostało 10 dni");
+    expect(kwartalnyBrak({ ...q, no_signal: "za_krotko", days: 9.6 })).toContain(
+      `zostało 10 dni (najmniej ${q.min_days})`,
+    );
     expect(kwartalnyBrak({ ...q, no_signal: "za_dlugo", days: 150 })).toContain("ponad 120 dni");
   });
 });

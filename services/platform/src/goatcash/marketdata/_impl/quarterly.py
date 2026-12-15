@@ -4,7 +4,8 @@ zamknięta świeca 1 h spot i każdego notowanego kontraktu kwartalnego USDT-M B
 
 Publiczne API Binance bez klucza (ccxt, metody niejawne): `fapiPublicGetExchangeInfo`
 (kontrakty i chwila wygaśnięcia `deliveryDate`), `fapiPublicGetKlines` (kontrakt) i
-`publicGetKlines` (spot). Błąd jednej pary nie zatrzymuje reszty ani świec.
+`publicGetKlines` (spot). Błąd jednego kontraktu nie zatrzymuje pozostałych, a błąd całego
+zadania nie zatrzymuje świec ani derywatów.
 """
 
 from __future__ import annotations
@@ -36,7 +37,9 @@ class BasisRow:
 class QuarterlySource(Protocol):
     exchange: str
 
-    def rows(self, bases: Sequence[str], now_ms: int) -> list[BasisRow]: ...
+    def rows(
+        self, bases: Sequence[str], now_ms: int, failed: dict[str, str] | None = None
+    ) -> list[BasisRow]: ...
 
 
 def _close(klines: Any, open_ms: int) -> float | None:
@@ -70,25 +73,29 @@ class BinanceQuarterly:
                 out.append((str(s["baseAsset"]), str(s["symbol"]), int(s["deliveryDate"])))
         return out
 
-    def rows(self, bases: Sequence[str], now_ms: int) -> list[BasisRow]:
+    def rows(
+        self, bases: Sequence[str], now_ms: int, failed: dict[str, str] | None = None
+    ) -> list[BasisRow]:
+        """Wiersze kontraktów; błąd jednego kontraktu trafia do `failed` i nie przerywa reszty
+        (niezależna recenzja S12a, D1)."""
         open_ms = now_ms // HOUR_MS * HOUR_MS - HOUR_MS  # ostatnia zamknięta świeca
         end = str(open_ms + HOUR_MS - 1)  # okno jednej świecy (bez `limit`: ccxt Binance chce int)
+        window = {"interval": "1h", "startTime": str(open_ms), "endTime": end}
         spot: dict[str, float | None] = {}
         out: list[BasisRow] = []
         for base, contract, expiry in self.contracts(bases):
             if expiry <= open_ms + HOUR_MS:
                 continue
-            if base not in spot:
-                params = {"symbol": f"{base}USDT", "interval": "1h"}
-                k = self._spot(
-                    "publicGetKlines", {**params, "startTime": str(open_ms), "endTime": end}
-                )
-                spot[base] = _close(k, open_ms)
-            k = self._futures(
-                "fapiPublicGetKlines",
-                {"symbol": contract, "interval": "1h", "startTime": str(open_ms), "endTime": end},
-            )
-            f, s = _close(k, open_ms), spot[base]
+            try:
+                if base not in spot:
+                    k = self._spot("publicGetKlines", {"symbol": f"{base}USDT", **window})
+                    spot[base] = _close(k, open_ms)
+                k = self._futures("fapiPublicGetKlines", {"symbol": contract, **window})
+            except Exception as exc:
+                if failed is not None:
+                    failed[contract] = f"{type(exc).__name__}: {str(exc)[:200]}"
+                continue
+            f, s = _close(k, open_ms), spot.get(base)
             if f is not None and s is not None:
                 out.append(BasisRow(base, contract, expiry, open_ms, s, f))
         return out
@@ -127,7 +134,7 @@ class PostgresQuarterlyStore:
                     for r in rows
                 ],
             )  # fmt: skip
-        return len(rows)
+            return max(cur.rowcount, 0)  # faktycznie wstawione, bez konfliktów (recenzja D3)
 
 
 @dataclass
@@ -147,9 +154,8 @@ class QuarterlyJob:
     def run(self, now_ms: int, log: Callable[[str], None] = print) -> QuarterlyResult:
         res = QuarterlyResult()
         try:
-            res.written = self.store.write(
-                self.source.exchange, self.source.rows(self.bases, now_ms)
-            )
+            rows = self.source.rows(self.bases, now_ms, res.failed)
+            res.written = self.store.write(self.source.exchange, rows)
         except Exception as exc:  # wraca w następnym cyklu; świece i derywaty działają dalej
             res.failed[self.source.exchange] = f"{type(exc).__name__}: {str(exc)[:200]}"
         log(f"ingest: kontrakty kwartalne zapisane {res.written}, błędy {len(res.failed)}")

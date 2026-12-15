@@ -1,11 +1,13 @@
 """Plan „kup spot, sprzedaj kontrakt kwartalny, trzymaj do wygaśnięcia” (krok S12a, decyzja S28).
 
-Zysk jest znany przy wejściu: premia kontraktu F / S − 1 minus koszty (0,24% za cztery strony
-zleceniami z limitem), bo w dniu wygaśnięcia kontrakt rozlicza się po średniej ceny spot
-z 07:30–08:00 UTC, a w tym oknie sprzedajesz spot. Sygnał tylko przy premii po kosztach co
-najmniej 5% w skali roku i 14–120 dniach do wygaśnięcia: w teście na archiwum Binance
-(`ml/sygnaly/kwartalne_eksperyment.py`, wynik w `config/kwartalne.json`) taki plan dał zysk
-w 100% wejść. Bez świeżych cen (starszych niż 2 h od zamknięcia świecy) planu nie ma.
+Zysk jest znany przy wejściu: premia kontraktu F / S − 1 minus koszty (0,27%: spot 0,1% × 2,
+kontrakt 0,02% zleceniem z limitem i 0,05% opłaty za rozliczenie), bo w dniu wygaśnięcia
+kontrakt rozlicza się po średniej indeksu (kilka giełd) z 07:30–08:00 UTC, a w tym oknie
+sprzedajesz spot (w teście różnica od ceny rozliczenia najwyżej 0,08%). Sygnał tylko przy
+premii po kosztach co najmniej 5% w skali roku i 14–120 dniach do wygaśnięcia: w teście na
+archiwum Binance (`ml/sygnaly/kwartalne_eksperyment.py`, wynik w `config/kwartalne.json`) taki
+plan dał zysk w 100% wejść (próg ustalony na tych samych danych). Bez świeżych cen (starszych
+niż 2 h od zamknięcia świecy) planu nie ma.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ class QuarterlyConfig:
     test_positive: float
     test_mean: float
     test_min: float
+    test_worst_short: float  # najgorszy ruch przeciw krótkiej nodze w teście (dolne oszacowanie)
     period_from: date
     period_to: date
 
@@ -58,6 +61,7 @@ def load_quarterly() -> QuarterlyConfig:
         test_positive=float(t["realized_positive"]),
         test_mean=float(t["realized_mean"]),
         test_min=float(t["realized_min"]),
+        test_worst_short=float(t["worst_short_max"]),
         period_from=date.fromisoformat(per["from"]),
         period_to=date.fromisoformat(per["to"]),
     )

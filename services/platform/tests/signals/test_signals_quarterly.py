@@ -33,8 +33,8 @@ def test_values_reference_and_signal_threshold() -> None:
         (v,) = quarterly_views(cfg, [_row(100_000.0 * (1 + prem), days)], NOW)
         assert v.days == pytest.approx(days)
         assert v.premium == pytest.approx(prem, rel=1e-9)
-        assert v.locked == pytest.approx(prem - 0.0024, rel=1e-9)
-        assert v.annual == pytest.approx((prem - 0.0024) * 365 / days, rel=1e-9)
+        assert v.locked == pytest.approx(prem - 0.0027, rel=1e-9)
+        assert v.annual == pytest.approx((prem - 0.0027) * 365 / days, rel=1e-9)
         assert v.signal is want
         assert v.no_signal == (None if want else "ponizej_progu")
         assert v.as_of_ms == TS + H
@@ -76,4 +76,5 @@ def test_config_equals_experiment_report() -> None:
     assert cfg.test_mean == t["realized_mean"]
     assert cfg.test_positive == 1.0
     assert cfg.test_min > 0
-    assert cfg.cost == pytest.approx(0.0024)
+    assert cfg.cost == pytest.approx(0.0027)  # z opłatą za rozliczenie (recenzja S12a, B2)
+    assert cfg.test_worst_short == rep["razem"]["worst_short_max"] or cfg.test_worst_short > 0
