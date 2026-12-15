@@ -86,14 +86,46 @@ def _split(as_of: IntArray, known: IntArray, rows: IntArray) -> tuple[IntArray, 
     return fit_i, cal_i
 
 
-def _train(
-    x: FloatArray, y: npt.NDArray[np.int8], fit_i: IntArray, cal_i: IntArray, threads: int
+WILSON_Z = 1.2816  # dolna granica 90% (jednostronnie) bloku kalibracji
+
+
+def wilson_curve(
+    raw: FloatArray, y: npt.NDArray[np.int8], iso: Isotonic
+) -> tuple[FloatArray, FloatArray]:
+    """Ostrożna kalibracja (S7, S9): każdy blok kalibracji izotonicznej zastąpiony dolną
+    granicą Wilsona częstości w tym bloku (monotonicznie), więc pewność nie obiecuje więcej,
+    niż pozwala liczba przypadków w bloku."""
+    fitted = np.round(iso(raw), 12)
+    levels, inv = np.unique(fitted, return_inverse=True)
+    n = np.bincount(inv).astype(np.float64)
+    k = np.bincount(inv, weights=y.astype(np.float64))
+    ph = k / n
+    z2 = WILSON_Z**2
+    lo = (ph + z2 / (2 * n) - WILSON_Z * np.sqrt(ph * (1 - ph) / n + z2 / (4 * n * n))) / (
+        1 + z2 / n
+    )
+    lo = np.maximum.accumulate(lo)
+    return iso.x, np.maximum.accumulate(np.interp(iso.y, levels, lo))
+
+
+def _train(  # noqa: PLR0913 (dane i tryb kalibracji)
+    x: FloatArray,
+    y: npt.NDArray[np.int8],
+    fit_i: IntArray,
+    cal_i: IntArray,
+    threads: int,
+    *,
+    conservative: bool = False,
+    params: dict[str, Any] | None = None,
 ) -> tuple[lgb.Booster, FloatArray, FloatArray]:
-    clf = lgb.LGBMClassifier(**PARAMS, n_jobs=threads)
+    clf = lgb.LGBMClassifier(**(params or PARAMS), n_jobs=threads)
     clf.fit(x[fit_i], y[fit_i])  # pyright: ignore[reportUnknownMemberType]
     booster: lgb.Booster = clf.booster_
     raw = np.asarray(booster.predict(x[cal_i]), dtype=np.float64)  # pyright: ignore[reportUnknownMemberType]
     iso = Isotonic.fit(raw, y[cal_i])
+    if conservative:
+        cx, cy = wilson_curve(raw, y[cal_i], iso)
+        return booster, cx, cy
     return booster, iso.x, iso.y
 
 
@@ -107,6 +139,8 @@ def walk_forward(  # noqa: PLR0913 (dane walk-forward)
     first_fold_ms: int = FIRST_FOLD_MS,
     min_train: int = MIN_TRAIN,
     threads: int = 4,
+    conservative: bool = False,
+    params: dict[str, Any] | None = None,
 ) -> FloatArray:
     """Skalibrowane prognozy poza próbą (NaN poza foldami walidacji i przy za małym treningu).
     `known` = chwila, od której etykieta jest znana (−1: nieznana)."""
@@ -122,7 +156,9 @@ def walk_forward(  # noqa: PLR0913 (dane walk-forward)
         if tr.shape[0] >= min_train and te.shape[0] > 0:
             fit_i, cal_i = _split(as_of, known, tr)
             if fit_i.shape[0] > 0 and cal_i.shape[0] > 0 and len(set(y[fit_i].tolist())) == 2:  # noqa: PLR2004
-                booster, cal_x, cal_y = _train(x, y, fit_i, cal_i, threads)
+                booster, cal_x, cal_y = _train(
+                    x, y, fit_i, cal_i, threads, conservative=conservative, params=params
+                )
                 raw = np.asarray(booster.predict(x[te]), dtype=np.float64)  # pyright: ignore[reportUnknownMemberType]
                 out[te] = calibrate(raw, cal_x, cal_y)
         start = end
@@ -138,12 +174,16 @@ def fit(  # noqa: PLR0913 (dane treningu)
     *,
     feature_names: tuple[str, ...],
     threads: int = 4,
+    conservative: bool = False,
+    params: dict[str, Any] | None = None,
 ) -> SignalModel:
     rows = np.nonzero(valid & (known >= 0))[0]
     if rows.shape[0] == 0:
         raise ValueError("brak wierszy z etykietą")
     fit_i, cal_i = _split(as_of, known, rows)
-    booster, cal_x, cal_y = _train(x, y, fit_i, cal_i, threads)
+    booster, cal_x, cal_y = _train(
+        x, y, fit_i, cal_i, threads, conservative=conservative, params=params
+    )
     return SignalModel(booster, cal_x, cal_y, feature_names)
 
 

@@ -176,3 +176,27 @@ def test_postgres_store_writes_perp_rows_without_overwrite(db_url: str) -> None:
         assert float(rate[0]) == pytest.approx(0.0002)
     with pytest.raises(ValueError, match="brak aktywa"):
         store.write("bybit", "NOPE", "funding_rates", pts)
+
+
+def test_bybit_premium_closed_hourly_candles_only() -> None:
+    """S9 (carry): premia ze świec 1 h Bybit, zamknięcie świecy, tylko świece zamknięte przed
+    `now`, okna po 1000 świec, `ts` = początek świecy."""
+    hour = 3_600_000
+    t0 = 1_764_547_200_000  # pełna godzina
+    candles = {t0 + i * hour: f"0.000{i % 10}" for i in range(1500)}
+    calls: list[dict[str, str]] = []
+
+    def call(method: str, p: dict[str, str]) -> dict[str, Any]:
+        assert method == "publicGetV5MarketPremiumIndexPriceKline"
+        calls.append(p)
+        a, b = int(p["start"]), int(p["end"])
+        rows = [[str(t), "0", "0", "0", v] for t, v in candles.items() if a <= t <= b]
+        return {"retCode": 0, "result": {"list": sorted(rows, key=lambda r: -int(r[0]))}}
+
+    now = t0 + 1200 * hour + 30 * 60_000  # świeca 1200 jeszcze niezamknięta
+    pts = BybitDerivatives(call).premium("BTC", t0 + 5 * hour, now)
+    assert pts[0].ts_ms == t0 + 5 * hour
+    assert pts[-1].ts_ms == t0 + 1199 * hour  # ostatnia zamknięta
+    assert len(pts) == 1195
+    assert pts[3].value == pytest.approx(0.0008)  # świeca 8: „0.0008”
+    assert len(calls) == 2  # dwa okna po 1000 świec
