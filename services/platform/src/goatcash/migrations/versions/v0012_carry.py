@@ -35,6 +35,10 @@ CREATE TABLE premium_index (
     PRIMARY KEY (instrument_id, ts)
 );
 SELECT create_hypertable('public.premium_index', by_range('ts', INTERVAL '30 days'));
+-- kompresja jak funding_rates w 0001 (ADR-0002, punkt 6: dane starsze niż 90 dni)
+ALTER TABLE public.premium_index SET (timescaledb.compress,
+    timescaledb.compress_segmentby = 'instrument_id', timescaledb.compress_orderby = 'ts DESC');
+SELECT add_compression_policy('public.premium_index', INTERVAL '90 days');
 GRANT SELECT ON premium_index TO goatcash_readonly;
 
 CREATE TABLE carry_signals (
@@ -96,6 +100,7 @@ ALTER TABLE notifications ADD CONSTRAINT notifications_event_key_check CHECK (
 );
 DROP TABLE carry_signals;
 DROP FUNCTION carry_closed_immutable();
+SELECT remove_compression_policy('public.premium_index', if_exists => true);
 DROP TABLE premium_index;
 """
 

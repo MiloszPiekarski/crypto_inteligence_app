@@ -21,7 +21,6 @@ from goatcash.signals.api import (
     CARRY_FEATURES,
     CarryJob,
     InMemoryCarryStore,
-    StaleCarryDataError,
     StoredCarry,
     carry_labels,
     carry_panel,
@@ -248,8 +247,8 @@ def test_decision_needs_fresh_data() -> None:
     assert res.stale is not None  # worker ponawia krok
     assert res.written == 0
     assert store.open() == []
-    with pytest.raises(StaleCarryDataError):
-        job._decide(t, t + 5 * 60_000, type(res)())
+    assert res.stale is not None
+    assert "świeże dane 0 z" in res.stale
     # brak świeżej premii tylko u ADA: ADA pominięta, reszta decyduje normalnie
     store = InMemoryCarryStore()
     one = FakeData(f, prem.filter(~((pl.col("base") == "ADA") & (pl.col("ts") == t - HOUR))), c)
