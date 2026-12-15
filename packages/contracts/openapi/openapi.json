@@ -1865,10 +1865,23 @@
             "title": "Low"
           },
           "measured": {
-            "description": "pokrycie w sprawdzeniu walk-forward",
+            "description": "pokrycie w sprawdzeniu walk-forward (przy wahaniach jak teraz)",
             "maximum": 1.0,
             "minimum": 0.0,
             "title": "Measured",
+            "type": "number"
+          },
+          "months": {
+            "description": "miesiące testu (przypadki w miesiącu są zależne)",
+            "minimum": 1.0,
+            "title": "Months",
+            "type": "integer"
+          },
+          "worst_year": {
+            "description": "najniższe pokrycie w jednym roku testu",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Worst Year",
             "type": "number"
           }
         },
@@ -1877,14 +1890,16 @@
           "low",
           "high",
           "measured",
-          "cases"
+          "cases",
+          "worst_year",
+          "months"
         ],
         "title": "ConfidenceBand",
         "type": "object"
       },
       "ConfidentForecast": {
         "additionalProperties": false,
-        "description": "Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25), granice\ndotknięcia i 30 dni (S10, S27). Tylko prognozy, które w teście poza próbą trafiały najwyżej\n1 pkt proc. rzadziej, niż obiecują (w każdym roku najwyżej 5 pkt proc.).",
+        "description": "Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25), granice\ndotknięcia i 30 dni (S10, S27). Kalibracja i pokrycie w koszyku wahań takim jak teraz. Tylko\nprognozy, które w teście poza próbą trafiały najwyżej 1 pkt proc. rzadziej, niż obiecują,\nw każdym roku najwyżej 5 pkt proc., z dolną granicą przedziału najwyżej 2 pkt proc. niżej.",
         "properties": {
           "bands": {
             "description": "dwustronne 80, 90 i 95%",
@@ -1920,6 +1935,12 @@
               }
             ],
             "description": "prognozy na 30 dni"
+          },
+          "omitted": {
+            "description": "prognozy pominięte: w teście nie trzymały pewności",
+            "minimum": 0.0,
+            "title": "Omitted",
+            "type": "integer"
           },
           "period_from": {
             "format": "date",
@@ -1984,6 +2005,23 @@
             ],
             "description": "wahania w kolejnej dobie wyższe niż zwykle (null: horyzont bez prognozy)",
             "title": "Volatility Higher"
+          },
+          "volatility_regime": {
+            "anyOf": [
+              {
+                "enum": [
+                  "niskie",
+                  "zwykle",
+                  "wysokie"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wahania teraz wobec ostatnich 30 dni (kalibracja i pokrycie tego koszyka); null: nieznane, bez prognoz",
+            "title": "Volatility Regime"
           }
         },
         "required": [
@@ -1992,6 +2030,8 @@
           "ceilings",
           "touch_floors",
           "touch_ceilings",
+          "omitted",
+          "volatility_regime",
           "month",
           "volatility_higher",
           "volatility_accuracy",
@@ -2035,6 +2075,12 @@
             "title": "Horizon Hours",
             "type": "integer"
           },
+          "omitted": {
+            "description": "prognozy pominięte: w teście nie trzymały pewności",
+            "minimum": 0.0,
+            "title": "Omitted",
+            "type": "integer"
+          },
           "touch_ceilings": {
             "description": "„ani razu nie wzrośnie powyżej”",
             "items": {
@@ -2058,7 +2104,8 @@
           "floors",
           "ceilings",
           "touch_floors",
-          "touch_ceilings"
+          "touch_ceilings",
+          "omitted"
         ],
         "title": "ConfidentMonth",
         "type": "object"

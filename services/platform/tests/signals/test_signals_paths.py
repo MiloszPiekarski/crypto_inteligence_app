@@ -131,64 +131,114 @@ def test_wick_touch_close_to_continuous_brownian_reference() -> None:
     assert f.touch_down[x] == pytest.approx(ref, abs=0.05)
 
 
-def test_confident_bands_reference_and_nesting() -> None:
-    """S8 (decyzja S25): pasma conformal = cena · e^(q · σ_EWMA · √H) z kwantyli w
-    `config/conformal.json`; 80% ⊂ 90% ⊂ 95%; „nie poniżej” pod ceną, „nie powyżej” nad nią;
-    zmierzone pokrycie z konfiguracji."""
+def _kinds() -> tuple[tuple[str, str, str], ...]:
+    # (pole widoku, klucz pomiaru, kolumna kwantyli)
+    return (
+        ("bands", "dwustronne", "z"), ("floors", "nie_ponizej", "z"),
+        ("ceilings", "nie_powyzej", "z"), ("touch_floors", "nie_dotknie_ponizej", "zmin"),
+        ("touch_ceilings", "nie_dotknie_powyzej", "zmax"),
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("regime", ["niskie", "zwykle", "wysokie"])
+def test_confident_set_reference_rule_and_nesting(regime: str) -> None:
+    """S8 i S10 (decyzje S25, S27; recenzja S10a): granica = cena · e^(q · σ_EWMA · √H)
+    z kwantyli koszyka zmienności w `config/conformal.json`; pokazane dokładnie te prognozy,
+    które spełniają `reliable` w tym koszyku, z pokryciem, najgorszym rokiem i liczbą miesięcy
+    z konfiguracji; pozostałe policzone w `omitted`; pasma zagnieżdżone, dna pod ceną,
+    granice dotknięcia dalej od ceny niż granice zamknięcia."""
     import json  # noqa: PLC0415
     from importlib.resources import files  # noqa: PLC0415
 
+    from goatcash.signals.api import confident_set, reliable  # noqa: PLC0415
+
+    doc = json.loads(files("goatcash.signals").joinpath("config/conformal.json").read_text("utf-8"))
+    price, sigma = 50_000.0, 0.006
+    for hours in (24, 168, 720):
+        per = doc["horizons"][str(hours)]["by_bucket"][regime]
+        v = confident_set(doc, hours, price, sigma, regime)
+        scale = sigma * math.sqrt(hours)
+        shown = 0
+        for kind, key, col in _kinds():
+            q = per[f"quantiles_{col}"]
+            got = {b.level: b for b in getattr(v, kind)}
+            levels = (0.8, 0.9, 0.95) if kind == "bands" else (0.9, 0.95)
+            for lvl in levels:
+                e = per["walk_forward"][f"{key}_{lvl}"]
+                assert (lvl in got) == reliable(lvl, e), (hours, kind, lvl)
+                if lvl not in got:
+                    continue
+                shown += 1
+                b = got[lvl]
+                assert b.measured == e["coverage"]
+                assert b.worst_year == min(e["by_year"].values())
+                assert b.months == e["months"]
+                lo_q = {"bands": (1 - lvl) / 2, "floors": 1 - lvl, "touch_floors": 1 - lvl}
+                hi_q = {"bands": 1 - (1 - lvl) / 2, "ceilings": lvl, "touch_ceilings": lvl}
+                if kind in lo_q:
+                    want = price * math.exp(q[str(round(lo_q[kind], 4))] * scale)
+                    assert b.low == pytest.approx(want, rel=1e-12)
+                    assert b.low is not None
+                    assert b.low < price
+                if kind in hi_q:
+                    want = price * math.exp(q[str(round(hi_q[kind], 4))] * scale)
+                    assert b.high == pytest.approx(want, rel=1e-12)
+                    assert b.high is not None
+                    assert b.high > price
+        assert v.omitted == 11 - shown
+        lows = [b.low for b in v.bands]
+        assert lows == sorted(lows, reverse=True)  # type: ignore[type-var]
+        for lvl in (0.9, 0.95):
+            t = next((b for b in v.touch_floors if b.level == lvl), None)
+            f = next((b for b in v.floors if b.level == lvl), None)
+            if t is not None and f is not None:
+                assert t.low is not None
+                assert f.low is not None
+                assert t.low < f.low
+
+
+def test_confident_view_picks_bucket_from_volatility_now() -> None:
+    """Recenzja S10a, B2: koszyk z r = σ_EWMA / mediana σ dobowej z 30 dni w chwili prognozy;
+    bez mediany (r nieznane) żadna prognoza."""
+    import json  # noqa: PLC0415
+    from dataclasses import replace  # noqa: PLC0415
+    from importlib.resources import files  # noqa: PLC0415
+
+    from goatcash.signals._impl.paths import bucket_of  # noqa: PLC0415
     from goatcash.signals.api import confident  # noqa: PLC0415
 
     doc = json.loads(files("goatcash.signals").joinpath("config/conformal.json").read_text("utf-8"))
-    closes = _closes(1500, 9, 0.01)
-    for hours in (24, 168):
-        f = simulate(closes, hours, seed=4)
-        v = confident(f)
-        q = doc["horizons"][str(hours)]["quantiles_z"]
-        s = f.sigma_h * math.sqrt(hours)
-        b90 = next(b for b in v.bands if b.level == 0.9)
-        assert b90.low == pytest.approx(f.price * math.exp(q["0.05"] * s), rel=1e-12)
-        assert b90.high == pytest.approx(f.price * math.exp(q["0.95"] * s), rel=1e-12)
-        lows = [b.low for b in v.bands]
-        highs = [b.high for b in v.bands]
-        assert all(x is not None for x in lows + highs)
-        assert lows == sorted(lows, reverse=True)  # type: ignore[type-var]
-        assert highs == sorted(highs)  # type: ignore[type-var]
-        assert all(b.low is not None and b.low < f.price and b.high is None for b in v.floors)
-        assert all(b.high is not None and b.high > f.price and b.low is None for b in v.ceilings)
-        wf = doc["horizons"][str(hours)]["walk_forward"]
-        assert b90.measured == wf["dwustronne_0.9"]["coverage"]
-        # S10: granica dotknięcia = cena · e^(q_min · σ · √H); niżej niż granica zamknięcia
-        qmin = doc["horizons"][str(hours)]["quantiles_zmin"]
-        t95 = next(b for b in v.touch_floors if b.level == 0.95)
-        assert t95.low == pytest.approx(f.price * math.exp(qmin["0.05"] * s), rel=1e-12)
-        f95 = next(b for b in v.floors if b.level == 0.95)
-        assert t95.low is not None
-        assert f95.low is not None
-        assert t95.low < f95.low
-        assert v.month is not None
-        assert v.month.hours == 720
-        if v.month.bands:
-            m95 = next(b for b in v.month.bands if b.level == 0.95)
-            assert m95.low is not None
-            assert b90.low is not None
-            assert m95.low < b90.low
-        assert (v.vol_higher is None) == (hours == 168)
-        if v.vol_higher is not None:
-            assert v.vol_higher == (f.sigma_h > f.vol_daily_median_30d)
-            assert v.vol_accuracy is not None
-            assert v.vol_accuracy > 0.6  # prognoza wahań pokazywana tylko z trafnością > 60%
+    edges = doc["bucket_edges"]
+    assert edges == [0.9, 1.15]
+    assert bucket_of(0.89, 1.0, edges) == "niskie"
+    assert bucket_of(0.9, 1.0, edges) == "zwykle"
+    assert bucket_of(1.15, 1.0, edges) == "wysokie"
+    assert bucket_of(1.0, math.nan, edges) is None
+    f = simulate(_closes(1500, 9, 0.01), 24, seed=4)
+    v = confident(f)
+    assert v.regime == bucket_of(f.sigma_h, f.vol_daily_median_30d, edges)
+    none = confident(replace(f, vol_daily_median_30d=math.nan))
+    assert none.regime is None
+    assert none.bands == none.floors == none.touch_floors == ()
+    assert none.omitted == 11
+    assert v.month is not None
+    assert v.month.hours == 720
+    assert (v.vol_higher is None) is False
+    assert v.vol_accuracy is not None
+    assert v.vol_accuracy > 0.6  # prognoza wahań pokazywana tylko z trafnością > 60%
 
 
-def test_reliable_rule_overall_and_each_year() -> None:
-    """S10 (decyzja S27): prognoza tylko przy pokryciu ≥ poziom − 1 pkt proc. w całym teście
-    i ≥ poziom − 5 pkt proc. w każdym roku."""
+def test_reliable_rule_overall_each_year_and_interval() -> None:
+    """S10 (decyzja S27; recenzja S10a, D1 i W2): pokrycie ≥ poziom − 1 pkt proc., każdy rok
+    ≥ poziom − 5 pkt proc., dolna granica przedziału ≥ poziom − 2 pkt proc.; brak pomiaru: nie."""
     from goatcash.signals.api import reliable  # noqa: PLC0415
 
-    assert reliable(0.9, {"coverage": 0.891, "by_year": {"2024": 0.86, "2025": 0.92}})
-    assert not reliable(0.9, {"coverage": 0.889, "by_year": {"2024": 0.9}})
-    assert not reliable(0.9, {"coverage": 0.95, "by_year": {"2024": 0.849, "2025": 0.99}})
-    assert reliable(0.95, {"coverage": 0.96})  # bez podziału na lata: tylko całość
-    assert reliable(0.9, {"coverage": 0.89, "by_year": {"2024": 0.85}})  # granice włącznie
-    assert not reliable(0.95, {"coverage": 0.9399})
+    ok = {"coverage": 0.891, "by_year": {"2024": 0.86, "2025": 0.92}, "ci_low": 0.881}
+    assert reliable(0.9, ok)
+    assert reliable(0.9, {**ok, "coverage": 0.89, "by_year": {"2024": 0.85}, "ci_low": 0.88})
+    assert not reliable(0.9, {**ok, "coverage": 0.889})
+    assert not reliable(0.9, {**ok, "by_year": {"2024": 0.849, "2025": 0.99}})
+    assert not reliable(0.9, {**ok, "ci_low": 0.879})
+    assert not reliable(0.95, {"coverage": 0.96})  # bez lat i przedziału: nie pokazujemy
+    assert not reliable(0.95, {"coverage": 0.96, "by_year": {"2024": 0.96}})
+    assert not reliable(0.95, {**ok, "coverage": 0.9399, "ci_low": 0.94, "by_year": {"x": 1.0}})

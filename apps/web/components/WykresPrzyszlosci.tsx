@@ -215,6 +215,10 @@ export function WykresPrzyszlosci({
           ) : null,
         )}
       </fieldset>
+      <p className="drugorzedny" data-testid="przyszlosc-pewne-od">
+        Prognozy liczone od {czas(f.as_of, strefa)} (zamknięcie ostatniej świecy 1 h); „ani razu”
+        sprawdzamy na dołkach i szczytach świec 1 h, także krótkich knotach.
+      </p>
       <ul className="stos-maly" data-testid="przyszlosc-pewne">
         {pewnePrognozy(f.confident, f.asset, f.horizon_hours).map((t) => (
           <li key={t}>{t}</li>
@@ -222,7 +226,7 @@ export function WykresPrzyszlosci({
       </ul>
       {f.confident.month ? (
         <>
-          <p className="drugorzedny">Na 30 dni, tylko prognozy, które trzymały pewność w teście:</p>
+          <p className="drugorzedny">Na 30 dni:</p>
           <ul className="stos-maly" data-testid="przyszlosc-miesiac">
             {pewneNaMiesiac(f.confident.month, f.asset).map((t) => (
               <li key={t}>{t}</li>

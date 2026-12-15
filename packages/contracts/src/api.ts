@@ -1441,15 +1441,26 @@ export interface components {
             low: number | null;
             /**
              * Measured
-             * @description pokrycie w sprawdzeniu walk-forward
+             * @description pokrycie w sprawdzeniu walk-forward (przy wahaniach jak teraz)
              */
             measured: number;
+            /**
+             * Months
+             * @description miesiące testu (przypadki w miesiącu są zależne)
+             */
+            months: number;
+            /**
+             * Worst Year
+             * @description najniższe pokrycie w jednym roku testu
+             */
+            worst_year: number;
         };
         /**
          * ConfidentForecast
          * @description Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25), granice
-         *     dotknięcia i 30 dni (S10, S27). Tylko prognozy, które w teście poza próbą trafiały najwyżej
-         *     1 pkt proc. rzadziej, niż obiecują (w każdym roku najwyżej 5 pkt proc.).
+         *     dotknięcia i 30 dni (S10, S27). Kalibracja i pokrycie w koszyku wahań takim jak teraz. Tylko
+         *     prognozy, które w teście poza próbą trafiały najwyżej 1 pkt proc. rzadziej, niż obiecują,
+         *     w każdym roku najwyżej 5 pkt proc., z dolną granicą przedziału najwyżej 2 pkt proc. niżej.
          */
         ConfidentForecast: {
             /**
@@ -1469,6 +1480,11 @@ export interface components {
             floors: components["schemas"]["ConfidenceBand"][];
             /** @description prognozy na 30 dni */
             month: components["schemas"]["ConfidentMonth"] | null;
+            /**
+             * Omitted
+             * @description prognozy pominięte: w teście nie trzymały pewności
+             */
+            omitted: number;
             /**
              * Period From
              * Format: date
@@ -1501,6 +1517,11 @@ export interface components {
              * @description wahania w kolejnej dobie wyższe niż zwykle (null: horyzont bez prognozy)
              */
             volatility_higher: boolean | null;
+            /**
+             * Volatility Regime
+             * @description wahania teraz wobec ostatnich 30 dni (kalibracja i pokrycie tego koszyka); null: nieznane, bez prognoz
+             */
+            volatility_regime: ("niskie" | "zwykle" | "wysokie") | null;
         };
         /**
          * ConfidentMonth
@@ -1527,6 +1548,11 @@ export interface components {
              * @constant
              */
             horizon_hours: 720;
+            /**
+             * Omitted
+             * @description prognozy pominięte: w teście nie trzymały pewności
+             */
+            omitted: number;
             /**
              * Touch Ceilings
              * @description „ani razu nie wzrośnie powyżej”

@@ -5,6 +5,18 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 
 **Ostatnia aktualizacja:** 2026-12-15
 
+## Krok S10a (15.12.2026, decyzja S27): granice dotknięcia, 30 dni, pewność zależna od wahań
+
+Właściciel: „co dalej po S9, jak podnieść pewność?”, „Tak, zaczynaj S10”. Plan S10–S13
+w roadmapie (decyzja S27). S10a (gałąź `claude/E19-S10-pewne-prognozy`, na S9): granice
+„w ciągu H ani razu nie spadnie poniżej X / nie wzrośnie powyżej Y” i prognozy na 30 dni.
+Niezależna recenzja (`docs/recenzje/sygnaly-e19-recenzja-s10a.md`) znalazła 2 blokery, także
+w pasmach z S8: kwantyle z niepełnego wycinka danych i pewność nieprawdziwa przy wahaniach
+niższych niż zwykle. Po poprawkach: kalibracja w trzech koszykach wahań, decyzje co 6 h,
+reguła z najgorszym rokiem i przedziałem blokowym. Wynik: 24 h 7–11 z 11 prognoz zależnie od
+wahań, 7 dni 2–8, 30 dni żadna (strona mówi to wprost). Raport `docs/praca/raport-sygnaly-s10.md`.
+Następne: PR S10a, potem S10b (funding).
+
 ## Krok S8 (15.12.2026, decyzja S25): pierwsza prawdziwa przewaga (carry), pewne prognozy
 
 Carry zleceniami z limitem przechodzi strażnika na Bybit (7 dni: 88% trafności przy pewności

@@ -30,12 +30,15 @@ def _load() -> Any:
 pc = _load()
 
 
-def _frame(z: np.ndarray, t: np.ndarray, known: np.ndarray) -> pl.DataFrame:
+def _frame(
+    z: np.ndarray, t: np.ndarray, known: np.ndarray, bucket: np.ndarray | None = None
+) -> pl.DataFrame:
     n = z.shape[0]
     return pl.DataFrame({
         "base": ["X"] * n, "t": t, "known": known, "sigma": np.ones(n), "z": z,
         "zmin": np.minimum(z, 0.0) - 0.5, "zmax": np.maximum(z, 0.0) + 0.5,
         "vol_median_30d": np.ones(n), "vol_next_24h": np.ones(n),
+        "bucket": np.zeros(n, dtype=np.int64) if bucket is None else bucket,
     })  # fmt: skip
 
 
@@ -54,15 +57,58 @@ def test_coverage_close_to_level_for_iid_data() -> None:
     start = pc.START - 800 * DAY
     t = np.repeat(start + np.arange(1300) * DAY, 20)
     z = rng.standard_t(4, t.shape[0])  # grube ogony
-    out = pc.walk_forward(_frame(z, t, t + DAY))
+    out = pc.walk_forward(_frame(z, t, t + DAY))["wszystkie"]
     for level in (0.8, 0.9, 0.95):
         assert abs(out[f"dwustronne_{level}"]["coverage"] - level) < 0.02
     assert abs(out["nie_ponizej_0.95"]["coverage"] - 0.95) < 0.02
     # S10: granice dotknięcia na danych niezależnych też trzymają poziom
     for level in (0.9, 0.95):
-        assert abs(out[f"nie_dotknie_ponizej_{level}"]["coverage"] - level) < 0.02
+        e = out[f"nie_dotknie_ponizej_{level}"]
+        assert abs(e["coverage"] - level) < 0.02
         assert abs(out[f"nie_dotknie_powyzej_{level}"]["coverage"] - level) < 0.02
-        assert set(out[f"nie_dotknie_ponizej_{level}"]["by_year"]) >= {"2024", "2025"}
+        assert set(e["by_year"]) >= {"2024", "2025"}
+        assert e["ci_low"] <= e["coverage"]
+        assert e["months"] == len({(y, m) for y, m in _months(t[t >= pc.START])})
+
+
+def _months(t: np.ndarray) -> list[tuple[int, int]]:
+    d = t.astype("datetime64[ms]").astype("datetime64[M]").astype(int)
+    return [(int(x) // 12, int(x) % 12) for x in d]
+
+
+def test_buckets_calibrate_separately() -> None:
+    """Recenzja S10a, B2: koszyk niskich wahań ma węższe z niż koszyk wysokich; wspólna
+    kalibracja dałaby za wąskie pasma w jednym i za szerokie w drugim, osobna trzyma poziom
+    w obu."""
+    rng = np.random.default_rng(7)
+    start = pc.START - 800 * DAY
+    t = np.repeat(start + np.arange(1300) * DAY, 20)
+    bucket = np.tile(np.array([0, 2] * 10), 1300)
+    z = rng.standard_normal(t.shape[0]) * np.where(bucket == 0, 0.6, 1.6)
+    out = pc.walk_forward(_frame(z, t, t + DAY, bucket))
+    for name in ("niskie", "wysokie"):
+        assert abs(out[name]["dwustronne_0.9"]["coverage"] - 0.9) < 0.02
+    assert "zwykle" not in out
+
+
+def test_final_quantiles_equal_walk_forward_procedure_at_end() -> None:
+    """Recenzja S10a, B1: kwantyle w konfiguracji = kwantyle z `calibration_mask` w chwili
+    końca danych (wszystkie pary, ten sam koszyk), nie ogon ramki ułożonej według par."""
+    rng = np.random.default_rng(11)
+    start = pc.START - 1500 * DAY
+    days = start + np.arange(1500) * DAY
+    t = np.concatenate([days, days])  # dwie pary, ramka ułożona para po parze
+    z = np.concatenate([rng.normal(0, 1, 1500), rng.normal(0, 3, 1500)])
+    df = _frame(z, t, t + DAY)
+    now = int(days[-1]) + DAY
+    got = pc.final_quantiles(df, now)["niskie"]["quantiles_z"]
+    m = pc.calibration_mask(t, t + DAY, now)
+    assert m.sum() == 2 * 730
+    for q, v in got.items():
+        assert v == pytest.approx(round(float(np.quantile(z[m], float(q))), 4))
+    # ogon ramki (sposób sprzed recenzji) to głównie druga para: inne kwantyle
+    tail = z[-730 * 2 :]
+    assert abs(float(np.quantile(tail, 0.95)) - got["0.95"]) > 0.3
 
 
 def test_path_min_and_max_from_candle_wicks_after_decision() -> None:

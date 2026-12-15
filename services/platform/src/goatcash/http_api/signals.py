@@ -15,7 +15,7 @@ import logging
 from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -193,6 +193,8 @@ def _band(b: Band) -> ConfidenceBand:
         high=b.high,
         measured=b.measured,
         cases=b.cases,
+        worst_year=b.worst_year,
+        months=b.months,
     )
 
 
@@ -213,7 +215,10 @@ def _confident(f: FuturePaths) -> ConfidentForecast:
             ceilings=[_band(b) for b in v.month.ceilings],
             touch_floors=[_band(b) for b in v.month.touch_floors],
             touch_ceilings=[_band(b) for b in v.month.touch_ceilings],
+            omitted=v.month.omitted,
         ),
+        omitted=v.omitted,
+        volatility_regime=cast(Literal["niskie", "zwykle", "wysokie"] | None, v.regime),
         volatility_higher=v.vol_higher,
         volatility_accuracy=v.vol_accuracy,
         volatility_cases=v.vol_cases,
