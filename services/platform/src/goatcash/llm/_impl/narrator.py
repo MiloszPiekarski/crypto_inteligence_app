@@ -209,6 +209,23 @@ CHANCE_FACT_PREFIXES = ("p_up_state_", "prob_")
 _IDENT = re.compile(r"^[a-z][a-z0-9_.-]{0,39}$")
 
 
+def up_share(facts: Mapping[str, Any]) -> float | None:
+    """Częstość wzrostów z faktów agenta (Historyczny: `n_up` z `k` analogii, częstość:
+    `n_up` z `n_windows` okien), z poprawką Laplace'a jak `p_up` agenta; None bez liczników."""
+    n_up = facts.get("n_up")
+    total = facts.get("k", facts.get("n_windows"))
+    if not isinstance(n_up, int) or not isinstance(total, int) or total <= 0:
+        return None
+    return (n_up + 1) / (total + 2)
+
+
+def _up_share_shown(facts: Mapping[str, Any]) -> bool:
+    """`n_up` tylko przy częstości z przewagą; bez dającej się policzyć częstości (inny typ,
+    brak `k` i `n_windows`) ukryty, w razie wątpliwości nie pokazujemy (recenzja S24, D2)."""
+    share = up_share(facts)
+    return share is not None and edge_shown(share)
+
+
 def _plain_facts(facts: Mapping[str, Any]) -> dict[str, Any]:
     """Fakty dowodu bez kluczy SHAP (osobna sekcja), liczby zaokrąglone do 4 miejsc.
 
@@ -216,8 +233,13 @@ def _plain_facts(facts: Mapping[str, Any]) -> dict[str, Any]:
     metody): dowolny tekst mógłby nieść polecenie dla modelu albo liczby, które walidator
     uznałby za „liczby z danych” (test wstrzykiwania G10p)."""
     out: dict[str, Any] = {}
+    hidden_up = not _up_share_shown(facts)
     for key, value in facts.items():
         if key.startswith(("shap_", "probe")):
+            continue
+        # audyt 14.12.2026, W3: liczba wzrostów wśród analogii albo okien 24 h to ukryta
+        # częstość (n_up / k); bliżej 50% model jej nie dostaje (tylko liczebność próby)
+        if key == "n_up" and hidden_up:
             continue
         # decyzja S21: szansa wzrostu w stanie rynku i szansa stanu tylko od 60% w którąś
         # stronę (ta sama reguła co panel, `lib/fakty.ts`); bliżej 50% model nie dostaje liczby

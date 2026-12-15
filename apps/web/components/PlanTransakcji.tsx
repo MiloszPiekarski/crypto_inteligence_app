@@ -1,7 +1,16 @@
 import Link from "next/link";
 import { Podpowiedz } from "@/components/Podpowiedz";
 import { cenaZLiczby, czas, procent } from "@/lib/format";
-import { czynnosc, type Kapital, krokiPlanu, STATUSY, wynikProcent, zmianaDo } from "@/lib/sygnaly";
+import {
+  czynnosc,
+  type Kapital,
+  krokiPlanu,
+  naZywoTypu,
+  STATUSY,
+  trafnoscTypu,
+  wynikProcent,
+  zmianaDo,
+} from "@/lib/sygnaly";
 import type { AssetSignal } from "@/lib/typy";
 
 /**
@@ -52,12 +61,8 @@ export function PlanTransakcji({
             {typ ? (
               <span data-testid="plan-trafnosc">
                 {" "}
-                W teście poza próbą ten typ trafiał w {procent(typ.walk_forward_hit_rate, 0)} z{" "}
-                {typ.walk_forward_n} sygnałów
-                {typ.live_settled > 0 && typ.live_hit_rate !== null
-                  ? `, na żywo w ${procent(typ.live_hit_rate, 0)} z ${typ.live_settled}`
-                  : ""}
-                .
+                W teście poza próbą ten typ: {trafnoscTypu(typ, dane.min_signals)}; na żywo:{" "}
+                {naZywoTypu(typ, dane.min_signals)}.
               </span>
             ) : null}{" "}
             Stan sygnału: {STATUSY[s.status]}.{" "}

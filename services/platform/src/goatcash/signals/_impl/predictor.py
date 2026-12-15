@@ -49,8 +49,9 @@ class ModelPredictor:
             rows.append(
                 [fv.values[n] if fv.statuses[n] == "ok" else math.nan for n in FEATURE_NAMES]
             )
-            closes = [float(c) for c in view.bars(pair)["close"].to_list()]
-            m = market_from_closes(closes)
+            bars = view.bars(pair)
+            closes = [float(c) for c in bars["close"].to_list()]
+            m = market_from_closes(closes, [int(t) for t in bars["ts"].to_list()])
             if m is not None:
                 markets[str(pair)] = m
         x = np.asarray(rows, dtype=np.float64)

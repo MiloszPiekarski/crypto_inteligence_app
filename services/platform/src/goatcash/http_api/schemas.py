@@ -4,7 +4,7 @@
 (test `test_openapi.py` sprawdza to na przykładach kontraktu).
 """
 
-from datetime import UTC, timedelta
+from datetime import UTC, date, timedelta
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
@@ -745,6 +745,14 @@ SignalSide = Literal["long", "short"]
 SignalState = Literal["active", "open", "closed_tp", "closed_sl", "closed_time", "invalidated"]
 SignalTypeStatus = Literal["testowy", "potwierdzony", "wyłączony"]
 SignalTypeKey = Annotated[str, Field(pattern=r"^H[0-9]+_k[0-9.]+$", examples=["H24_k1"])]
+DisabledReason = Literal[
+    "za_malo_sygnalow",
+    "za_malo_miesiecy",
+    "za_malo_miesiecy_z_zyskiem",
+    "trafnosc_ponizej_progu",
+    "pewnosc_zawyzona",
+    "wynik_niedodatni",
+]
 Price = Annotated[float, Field(gt=0)]
 
 
@@ -793,6 +801,14 @@ class SignalTypeInfo(Model):
     walk_forward_mean_net: float
     walk_forward_months: int = Field(ge=0)
     walk_forward_months_positive: int = Field(ge=0)
+    walk_forward_mean_p: float = Field(
+        ge=0,
+        le=1,
+        description="średnia skalibrowana pewność wybranych sygnałów (co obiecywał model)",
+    )
+    disabled_reasons: list[DisabledReason] = Field(
+        description="warunki strażnika (walk-forward), których typ nie spełnia; pusta = spełnia"
+    )
     live_settled: int = Field(ge=0)
     live_hit_rate: float | None = Field(ge=0, le=1)
     live_mean_net: float | None
@@ -805,6 +821,11 @@ class SignalsNow(Model):
     signals: list[TradeSignal]
     types: list[SignalTypeInfo]
     enabled_types: int = Field(ge=0)
+    walk_forward_from: date = Field(description="pierwszy dzień wyniku walk-forward poza próbą")
+    walk_forward_to: date = Field(description="ostatni dzień danych walk-forward")
+    min_signals: int = Field(
+        ge=1, description="najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)"
+    )
     next_check: Timestamp
     note: str
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
@@ -823,6 +844,11 @@ class SignalHistory(Model):
         description="chwila decyzji pierwszego rozliczonego sygnału (początek porównań)"
     )
     types: list[SignalTypeInfo]
+    walk_forward_from: date = Field(description="pierwszy dzień wyniku walk-forward poza próbą")
+    walk_forward_to: date = Field(description="ostatni dzień danych walk-forward")
+    min_signals: int = Field(
+        ge=1, description="najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)"
+    )
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
 
 
@@ -837,6 +863,9 @@ class AssetSignal(Model):
     reason: str | None = Field(description="dlaczego brak sygnału (null, gdy sygnał jest)")
     last_closed: TradeSignal | None = Field(description="ostatni zamknięty sygnał waluty")
     enabled_types: int = Field(ge=0)
+    min_signals: int = Field(
+        ge=1, description="najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)"
+    )
     next_check: Timestamp
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
 
@@ -850,6 +879,24 @@ class TouchChance(Model):
     move: float = Field(gt=0, lt=1, description="odległość od ceny (0,05 = 5%)")
     down: float = Field(ge=0, le=1, description="szansa, że cena spadnie choć raz o tyle")
     up: float = Field(ge=0, le=1, description="szansa, że cena wzrośnie choć raz o tyle")
+
+
+class FutureCheck(Model):
+    """Sprawdzenie symulacji na prawdziwych świecach (poza próbą): jak często cena po
+    horyzoncie była w pasmach, o ile szanse dotknięcia poziomów do 5% różniły się od
+    rzeczywistych, największe ich zaniżenie w dół i w górę oraz rzadkie ruchy (< 10%)."""
+
+    period_from: date
+    period_to: date
+    cases: int = Field(ge=1)
+    pairs: int = Field(ge=1)
+    coverage_90: float = Field(ge=0, le=1, description="cena po H między kwantylami 5 i 95%")
+    coverage_50: float = Field(ge=0, le=1, description="cena po H między kwantylami 25 i 75%")
+    touch_mean_abs_error: float = Field(ge=0, le=1, description="poziomy do 5%")
+    down_underestimate_max: float = Field(ge=0, le=1, description="zrealizowana − przewidziana")
+    up_underestimate_max: float = Field(ge=0, le=1)
+    rare_predicted: float = Field(ge=0, le=1, description="przewidziana szansa < 10%: średnia")
+    rare_realized: float = Field(ge=0, le=1, description="… i odsetek dotknięć w rzeczywistości")
 
 
 class FutureChart(Model):
@@ -866,5 +913,6 @@ class FutureChart(Model):
     quantiles: list[FutureLevel]
     paths: list[list[Price]] = Field(description="przykładowe ścieżki (100)")
     touch: list[TouchChance]
+    checked: FutureCheck
     note: str
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")

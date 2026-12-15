@@ -1,0 +1,35 @@
+{
+  "source": "ml/sygnaly/kalibracja_przyszlosci.py (świece staging, decyzja co dobę o 00:00 UTC; pełny wynik: docs/praca/raport-sygnaly/kalibracja-przyszlosci.json)",
+  "horizons": {
+    "24": {
+      "cases": 21359,
+      "pairs": 20,
+      "coverage_90": 0.8704,
+      "coverage_50": 0.5289,
+      "touch_mean_abs_error": 0.014,
+      "down_underestimate_max": 0.0315,
+      "up_underestimate_max": 0.0087,
+      "rare_predicted": 0.0128,
+      "rare_realized": 0.0257,
+      "period": {
+        "from": "2024-01-01",
+        "to": "2026-12-04"
+      }
+    },
+    "168": {
+      "cases": 21233,
+      "pairs": 20,
+      "coverage_90": 0.8494,
+      "coverage_50": 0.5068,
+      "touch_mean_abs_error": 0.0172,
+      "down_underestimate_max": 0.0581,
+      "up_underestimate_max": 0.002,
+      "rare_predicted": 0.0222,
+      "rare_realized": 0.076,
+      "period": {
+        "from": "2024-01-01",
+        "to": "2026-12-04"
+      }
+    }
+  }
+}

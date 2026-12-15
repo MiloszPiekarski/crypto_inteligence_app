@@ -908,3 +908,36 @@ generatorem dały 16/20 (09.12 i 10.12, `llm-eval` 48211440210 i 48491475931), �
 Kryterium 95% na zbiorze odłożonym nie jest więc stabilnie spełnione; zostaje jako znane
 ograniczenie z decyzji właściciela 10.12.2026 (ADR-0009 (37), `docs/gates/G10p.md`). Ograniczenie:
 tylko trzy strategie E11 i jedna para na test; pełny DSL strategii jest w ścieżce produktu.
+
+## 12. Sygnały transakcyjne i wykresy przyszłości (E19, G19a–G19c) ⏳
+
+**Sygnał** (ADR-0011): etykieta trzech barier (cel i stop w odległości k·σ·√H, σ z 168 zwrotów
+1 h, wejście na otwarciu świecy po decyzji, świeca z obiema barierami = stop, luka przez stop
+= wyjście po otwarciu), LightGBM osobno long i short, walk-forward co 91 dni od 2024-01-01
+z embargiem 24 h, kalibracja izotoniczna. Sygnał powstaje tylko przy skalibrowanej pewności
+≥ 0,60 i dodatnim oczekiwanym wyniku po kosztach (0,3% na transakcję), a typ sygnału działa
+tylko po przejściu strażnika (n ≥ 30, trafność ≥ 60% i ≥ średnia pewność − 5 pp, wynik > 0,
+≥ 6 miesięcy kalendarzowych z sygnałami, zysk w ≥ 60% z nich). Wynik walk-forward liczony
+polityką z produkcji (jedna transakcja na parę, najwyżej 3 naraz, pierwszeństwo wyższej
+pewności): żaden typ nie przechodzi (`docs/praca/raport-sygnaly/polityka/`), także po S7 z nowymi
+danymi, Optuną i Chronos (`docs/praca/raport-sygnaly-s7.md`).
+
+**Wykres przyszłości i kalkulator stopu:** bootstrap zwrotów 1 h z 30 dni (wycentrowanych,
+przeskalowanych do zmienności EWMA, λ = 0,94), 2000 ścieżek; każda wylosowana godzina niesie
+swój knot (najwyższą i najniższą cenę względem poprzedniego zamknięcia), więc szansa dotknięcia
+poziomu liczy się z knotów, jak stop na giełdzie. **Sprawdzenie na prawdziwych świecach**
+(`ml/sygnaly/kalibracja_przyszlosci.py`, 20 par, decyzja co dobę od 2024-01-01 do 2026-12-04,
+ponad 21 tys. przypadków na horyzont, wynik: `docs/praca/raport-sygnaly/kalibracja-przyszlosci.json`):
+
+| Horyzont | Pasmo 5–95% (cel 90%) | Pasmo 25–75% (cel 50%) | Błąd szans dotknięcia do 5% | Największe zaniżenie w dół / w górę | Rzadkie ruchy (przewidziane < 10%) |
+| -------- | --------------------- | ---------------------- | --------------------------- | ----------------------------------- | ---------------------------------- |
+| 24 h     | 87,0%                 | 52,9%                  | 1,4 pkt proc.               | 3,2 / 0,9 pkt proc.                 | 2,6% zamiast 1,3%                  |
+| 7 dni    | 84,9%                 | 50,7%                  | 1,7 pkt proc.               | 5,8 / 0,2 pkt proc.                 | 7,6% zamiast 2,2%                  |
+
+Krzywa kalibracji (przypadki według szansy przewidzianej danego dnia, poziomy i strony
+razem) trzyma się w 1–2 pkt proc. dla szans 30–100%; słabsza jest dla rzadkich ruchów, które
+zdarzały się 2–3 razy częściej, niż podaje symulacja (grubsze ogony niż w 30 dniach historii),
+a ruch w dół na 7 dni był niedoszacowany o 3–6 pkt proc. (okres z kilkoma silnymi spadkami).
+Nie dopasowujemy symulacji do tego okresu (to byłoby dopasowanie do testu); te liczby są
+pokazywane pod wykresem, a przy kalkulatorze stopu zastrzeżenie, że szansa wybicia stopu pod
+ceną to dolna granica (pole `checked` w API, recenzja S24).

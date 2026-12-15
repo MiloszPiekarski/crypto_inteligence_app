@@ -131,11 +131,18 @@ export function PerspektywaCeny({
         {an ? (
           <div data-testid="perspektywa-analogie">
             <dt>{an.k} najbardziej podobnych sytuacji z historii</dt>
-            <dd>
-              po 24 h wzrost w <span className="liczby">{liczba(an.wzrosty, 0)}</span>, spadek w{" "}
-              <span className="liczby">{liczba(an.spadki, 0)}</span>
-            </dd>
-            {an.mediana !== null ? (
+            {an.przewaga ? (
+              <dd>
+                po 24 h wzrost w <span className="liczby">{liczba(an.wzrosty, 0)}</span>, spadek w{" "}
+                <span className="liczby">{liczba(an.spadki, 0)}</span>
+              </dd>
+            ) : (
+              <dd data-testid="analogie-bez-przewagi">
+                po 24 h kończyły się podobnie często wzrostem i spadkiem: brak przewagi (poniżej 60%
+                w każdą stronę)
+              </dd>
+            )}
+            {an.przewaga && an.mediana !== null ? (
               <dd className="drugorzedny">
                 typowa zmiana (mediana):{" "}
                 <span className="liczby">

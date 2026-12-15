@@ -75,6 +75,8 @@ def signal_message(s: StoredSignal) -> str:
             f"Stop: {_cena(s.stop)}\nCel: {_cena(s.target1)} (dalszy {_cena(s.target2)})\n"
             f"Zamknij najpóźniej: {_czas(s.close_by_ms)}"
         )
+        if s.type_status != "potwierdzony":  # ADR-0011 pkt 4 (audyt D7)
+            body += "\nTyp testowy: przewaga z historii, jeszcze bez potwierdzenia na żywo."
     elif s.status == "open":
         body = (
             f"{para}: wejście po {_cena(s.entry_price)} ({_czas(s.entry_ms)}). "
@@ -89,7 +91,14 @@ def signal_message(s: StoredSignal) -> str:
             s.status
         ]
         wynik = "" if s.net is None else f", wynik po kosztach {_proc(math.exp(s.net) - 1)}"
-        body = f"{para}: pozycja zamknięta {powod} po {_cena(s.exit_price)}{wynik}."
+        # zamknięcie bez wcześniejszego powiadomienia o wejściu (np. po przerwie workera
+        # wejście i wyjście w jednym kroku): wejście w treści zamknięcia (audyt D7)
+        wejscie = (
+            ""
+            if s.entry_price is None
+            else f" (wejście po {_cena(s.entry_price)}, {_czas(s.entry_ms)})"
+        )
+        body = f"{para}: pozycja zamknięta {powod} po {_cena(s.exit_price)}{wejscie}{wynik}."
     return f"{body}\n{DISCLAIMER}"
 
 

@@ -7,8 +7,18 @@ import { cenaZLiczby, czas, procent } from "@/lib/format";
 import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
 import { strefaZadania } from "@/lib/strefa-serwer";
-import { czynnosc, STATUS_TYPU, STATUSY, wynikProcent } from "@/lib/sygnaly";
-import type { SignalTypeInfo, TradeSignal } from "@/lib/typy";
+import {
+  czynnosc,
+  dataDnia,
+  naZywoTypu,
+  ocenialny,
+  powodyTypu,
+  STATUS_TYPU,
+  STATUSY,
+  trafnoscTypu,
+  wynikProcent,
+} from "@/lib/sygnaly";
+import type { SignalsNow, TradeSignal } from "@/lib/typy";
 
 // Sygnały (E19b, ADR-0011; zakładka na tle Trafności modeli): sygnały aktywne i otwarte,
 // dziennik z wynikiem (każdy sygnał zapisany przed faktem), typy sygnałów ze statusem
@@ -66,53 +76,65 @@ function KartaSygnalu({
   );
 }
 
-function TabelaTypow({ typy }: { typy: SignalTypeInfo[] }) {
+function TabelaTypow({ t }: { t: SignalsNow }) {
+  const min = t.min_signals;
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
     <section className="przewijanie" tabIndex={0} aria-label="Tabela typów sygnałów, przewijana">
       <table data-testid="tabela-typow">
         <caption>
           Typ: horyzont i odległość celu i stopu (H24_k1 = 24 h, cel i stop o jedną typową zmianę
-          ceny). Historia: wynik testu na danych od 2023 r. przy pewności co najmniej 60% (poza
-          próbą, po kosztach). Na żywo: rozliczone sygnały.
+          ceny). Test: wynik poza próbą od {dataDnia(t.walk_forward_from)} do{" "}
+          {dataDnia(t.walk_forward_to)}, sygnały z pewnością co najmniej 60% wybrane jak na żywo
+          (jedna transakcja na parę, najwyżej 3 otwarte naraz; w teście liczone dla każdego typu
+          osobno), po kosztach 0,3% na transakcję; miesiące kalendarzowe. Przy mniej niż {min}{" "}
+          sygnałach trafność i wynik nic nie mówią, więc ich nie pokazujemy. Na żywo: rozliczone
+          sygnały.
         </caption>
         <thead>
           <tr>
             <th scope="col">Typ</th>
             <th scope="col">Strona</th>
             <th scope="col">Status</th>
-            <th scope="col">Historia: sygnałów</th>
-            <th scope="col">Historia: trafność</th>
-            <th scope="col">Historia: średni wynik</th>
+            <th scope="col">Test: sygnałów</th>
+            <th scope="col">Test: trafność</th>
+            <th scope="col">Test: średni wynik</th>
             <th scope="col">Miesiące z zyskiem</th>
+            <th scope="col">Dlaczego taki status</th>
             <th scope="col">Na żywo</th>
           </tr>
         </thead>
         <tbody>
-          {typy.map((t) => (
-            <tr key={`${t.signal_type}-${t.side}`}>
-              <th scope="row">{t.signal_type}</th>
-              <td>{t.side === "long" ? "kupno" : "sprzedaż"}</td>
-              <td>{STATUS_TYPU[t.status]}</td>
-              <td className="liczby">{t.walk_forward_n}</td>
-              <td className="liczby">{procent(t.walk_forward_hit_rate, 0)}</td>
-              <td>
-                <Wynik net={t.walk_forward_mean_net} />
-              </td>
-              <td className="liczby">
-                {t.walk_forward_months_positive} z {t.walk_forward_months}
-              </td>
-              <td className="liczby">
-                {t.live_settled === 0
-                  ? "brak"
-                  : `${t.live_settled}, trafność ${procent(t.live_hit_rate ?? 0, 0)}`}
-              </td>
-            </tr>
-          ))}
+          {t.types.map((x) => {
+            const ocena = ocenialny(x.walk_forward_n, min);
+            return (
+              <tr key={`${x.signal_type}-${x.side}`} data-testid="wiersz-typu">
+                <th scope="row">{x.signal_type}</th>
+                <td>{x.side === "long" ? "kupno" : "sprzedaż"}</td>
+                <td>{STATUS_TYPU[x.status]}</td>
+                <td className="liczby">{x.walk_forward_n}</td>
+                <td className="liczby">{trafnoscTypu(x, min)}</td>
+                <td>{ocena ? <Wynik net={x.walk_forward_mean_net} /> : <Brak />}</td>
+                <td className="liczby">
+                  {ocena ? (
+                    `${x.walk_forward_months_positive} z ${x.walk_forward_months}`
+                  ) : (
+                    <Brak />
+                  )}
+                </td>
+                <td>{powodyTypu(x, min)}</td>
+                <td className="liczby">{naZywoTypu(x, min)}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </section>
   );
+}
+
+function Brak() {
+  return <span className="drugorzedny">—</span>;
 }
 
 export default async function Sygnaly() {
@@ -188,11 +210,17 @@ export default async function Sygnaly() {
           </h2>
           {!dziennik.ok ? (
             <StanBledu blad={dziennik.blad} sekcja="Dziennik sygnałów" />
-          ) : d && d.settled > 0 ? (
+          ) : d && d.settled >= d.min_signals ? (
             <p data-testid="sygnaly-wynik">
               Rozliczonych sygnałów: <span className="liczby">{d.settled}</span>, trafione (cel
               przed stopem): <span className="liczby">{procent(d.hit_rate ?? 0, 0)}</span>. Średni
               wynik jednej transakcji po kosztach (prowizja i poślizg): <Wynik net={d.mean_net} />.
+            </p>
+          ) : d && d.settled > 0 ? (
+            <p data-testid="sygnaly-wynik">
+              Rozliczonych sygnałów: <span className="liczby">{d.settled}</span>. Trafność i średni
+              wynik pokażemy od {d.min_signals} rozliczonych: przy mniejszej liczbie nic nie mówią.
+              Wynik każdego sygnału jest w tabeli niżej.
             </p>
           ) : (
             <p className="drugorzedny" data-testid="sygnaly-wynik">
@@ -242,14 +270,16 @@ export default async function Sygnaly() {
           <h2 id="typy-tytul" className="kino-h3">
             Typy sygnałów i strażnik przewagi
           </h2>
-          <p className="drugorzedny">
-            Typ działa tylko, gdy w teście historycznym trafiał w co najmniej 60% przypadków przy
-            pewności od 60% (i nie rzadziej, niż obiecywała pewność), dawał zysk po kosztach i był
-            na plusie w co najmniej 60% miesięcy. Na żywo wyłącza się, gdy ostatnie 30 sygnałów ma
-            trafność poniżej 55%, niższą od pewności o więcej niż 5 pkt proc. albo wynik nie większy
-            od zera. Szczegóły: <Link href="/metody">Trafność modeli</Link>.
+          <p className="drugorzedny" data-testid="warunki-straznika">
+            Typ działa tylko, gdy w teście poza próbą miał co najmniej {t.min_signals} sygnałów z
+            pewnością od 60%, trafiał w co najmniej 60% przypadków i nie rzadziej, niż obiecywał
+            model (najwyżej 5 pkt proc. mniej), dawał zysk po kosztach, miał sygnały w co najmniej 6
+            miesiącach i był na plusie w co najmniej 60% z nich. Na żywo wyłącza się, gdy ostatnie{" "}
+            {t.min_signals} sygnałów ma trafność poniżej 55%, niższą od pewności o więcej niż 5 pkt
+            proc. albo wynik nie większy od zera. Szczegóły:{" "}
+            <Link href="/metody">Trafność modeli</Link>.
           </p>
-          <TabelaTypow typy={t.types} />
+          <TabelaTypow t={t} />
         </section>
       </div>
       {scena}

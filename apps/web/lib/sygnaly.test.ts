@@ -1,19 +1,27 @@
 import { describe, expect, it } from "vitest";
 import przyszlosc from "@/e2e/fixtures/future-BTC-24h.json";
 import sygnal from "@/e2e/fixtures/signal-BTC.json";
+import sygnalyBrak from "@/e2e/fixtures/signals-brak.json";
+import { procent } from "@/lib/format";
 import {
   czynnosc,
+  dataDnia,
   kapitalZCiasteczka,
   krokiPlanu,
-  kupITrzymaj,
   najgorszeWejscie,
+  naZywoTypu,
+  ocenialny,
+  powodyTypu,
+  sprawdzenieSlowami,
   szansaDotkniecia,
   szansaSlowami,
+  trafnoscTypu,
   wielkoscPozycji,
   wynikProcent,
+  zastrzezenieStopu,
   zmianaDo,
 } from "@/lib/sygnaly";
-import type { TouchChance, TradeSignal } from "@/lib/typy";
+import type { FutureChart, SignalsNow, SignalTypeInfo, TouchChance, TradeSignal } from "@/lib/typy";
 
 const s = sygnal.signal as TradeSignal;
 const SIATKA: TouchChance[] = [
@@ -81,18 +89,69 @@ describe("sygnały w panelu", () => {
     expect(kapitalZCiasteczka("abc")).toBeNull();
     expect(kapitalZCiasteczka(undefined)).toBeNull();
   });
+});
 
-  it("kup i trzymaj od chwili pierwszego sygnału (ręczne przeliczenie)", () => {
-    const sw = [
-      { ts: "2026-12-01T00:00:00Z", close: "100" },
-      { ts: "2026-12-02T00:00:00Z", close: "110" },
-      { ts: "2026-12-03T00:00:00Z", close: "90" },
-    ];
-    expect(kupITrzymaj(sw, Date.parse("2026-12-02T12:00:00Z"), 121)).toBeCloseTo(0.1, 12);
-    expect(kupITrzymaj([...sw].reverse(), Date.parse("2026-12-03T00:00:00Z"), 99)).toBeCloseTo(
-      0.1,
-      12,
+describe("tabela typów: tylko liczby z dość dużej próby (audyt 14.12.2026, B1, W1)", () => {
+  const teraz = sygnalyBrak as unknown as SignalsNow;
+  const pierwszy = teraz.types[0] as SignalTypeInfo;
+  const typ = (o: Partial<SignalTypeInfo>): SignalTypeInfo => ({ ...pierwszy, ...o });
+
+  it("przy mniej niż 30 sygnałach zamiast trafności pisze „za mało sygnałów”", () => {
+    const t = typ({ walk_forward_n: 13, walk_forward_hit_rate: 0.846, walk_forward_mean_p: 0.95 });
+    expect(trafnoscTypu(t, 30)).toBe("za mało sygnałów (13 z 30)");
+    expect(trafnoscTypu(t, 30)).not.toContain("%");
+    expect(ocenialny(13, 30)).toBe(false);
+  });
+
+  it("od 30 sygnałów: trafność i to, co obiecywał model", () => {
+    const t = typ({ walk_forward_n: 48, walk_forward_hit_rate: 0.3125, walk_forward_mean_p: 0.83 });
+    expect(trafnoscTypu(t, 30)).toBe("31% (model obiecywał 83%)");
+  });
+
+  it("powody wyłączenia z API słowami, bez wymyślania", () => {
+    const t = typ({
+      walk_forward_n: 40,
+      disabled_reasons: ["pewnosc_zawyzona", "wynik_niedodatni"],
+    });
+    expect(powodyTypu(t, 30)).toBe("trafia rzadziej, niż obiecuje model; brak zysku po kosztach");
+    expect(powodyTypu(typ({ walk_forward_n: 40, disabled_reasons: [] }), 30)).toBe(
+      "spełnia warunki testu",
     );
-    expect(kupITrzymaj(sw, Date.parse("2026-11-30T00:00:00Z"), 121)).toBeNull();
+    // przy n < 30 tylko „za mało sygnałów”: inne warunki z 6 sygnałów nic nie mówią (D1)
+    const malo = typ({
+      walk_forward_n: 6,
+      disabled_reasons: ["za_malo_sygnalow", "trafnosc_ponizej_progu"],
+    });
+    expect(powodyTypu(malo, 30)).toBe("za mało sygnałów do oceny (6 z 30)");
+    for (const t2 of teraz.types) {
+      expect(t2.status === "wyłączony").toBe(t2.disabled_reasons.length > 0);
+    }
+  });
+
+  it("na żywo: bez trafności poniżej progu", () => {
+    expect(naZywoTypu(typ({ live_settled: 0 }), 30)).toBe("brak");
+    expect(naZywoTypu(typ({ live_settled: 2, live_hit_rate: 0.5 }), 30)).toBe(
+      "rozliczone: 2 (za mało do oceny, potrzeba 30)",
+    );
+    expect(naZywoTypu(typ({ live_settled: 31, live_hit_rate: 0.61 }), 30)).toBe("31, trafność 61%");
+  });
+
+  it("okres testu z API po polsku", () => {
+    expect(dataDnia(teraz.walk_forward_from)).toBe("01.01.2024");
+    expect(dataDnia("2026-12-04")).toBe("04.12.2026");
+  });
+});
+
+describe("wykres przyszłości: wynik sprawdzenia na danych z API (audyt W2)", () => {
+  it("podaje zmierzone pokrycie i błąd szans, nie ogólne „9 na 10”", () => {
+    const f = przyszlosc as unknown as FutureChart;
+    const t = sprawdzenieSlowami(f.checked, 24);
+    expect(t).toContain("01.01.2024–04.12.2026");
+    expect(t).toContain(`w ${procent(f.checked.coverage_90, 0)} przypadków (cel 90%)`);
+    expect(t).toContain(`w wąskim w ${procent(f.checked.coverage_50, 0)}`);
+    expect(t).toContain("po 24 godzinach");
+    expect(t).toContain(`${f.checked.pairs} par`);
+    expect(t).toContain("niedoszacowany");
+    expect(zastrzezenieStopu(f.checked)).toContain("dolną granicę");
   });
 });

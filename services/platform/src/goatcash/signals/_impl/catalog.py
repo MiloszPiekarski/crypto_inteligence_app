@@ -17,6 +17,7 @@ import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from importlib.resources import files
 from typing import Any, cast
 
@@ -53,6 +54,8 @@ class TypesConfig:
     version: str
     source: str
     types: tuple[SignalType, ...]
+    period_from: date | None = None  # pierwszy dzień wyniku poza próbą (pierwszy fold)
+    period_to: date | None = None  # ostatni dzień danych walk-forward
 
     @property
     def enabled(self) -> tuple[SignalType, ...]:
@@ -125,8 +128,16 @@ def parse(doc: Mapping[str, Any]) -> TypesConfig:
         if computed is not Status.DISABLED and model is None:
             raise ValueError(f"{spec.key} {side}: typ włączony bez przypiętego modelu")
         out.append(SignalType(spec, side, backtest, computed, model))
-    config = TypesConfig(str(doc.get("version", "")), str(doc.get("source", "")), tuple(out))
-    return config
+    period = doc.get("period")
+    if not isinstance(period, dict):
+        raise ValueError("period: obiekt {from, to} (okres wyniku poza próbą; audyt B1)")
+    per = cast(dict[str, Any], period)
+    start, end = date.fromisoformat(str(per.get("from"))), date.fromisoformat(str(per.get("to")))
+    if start >= end:
+        raise ValueError("period: from < to")
+    return TypesConfig(
+        str(doc.get("version", "")), str(doc.get("source", "")), tuple(out), start, end
+    )
 
 
 def load_types() -> TypesConfig:

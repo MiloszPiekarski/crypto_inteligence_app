@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import random
+from pathlib import Path
 from typing import Any, cast
 
 from api_data import NAMES, QUOTE, _series  # pyright: ignore[reportPrivateUsage]
@@ -45,3 +47,31 @@ def test_future_endpoint() -> None:
     assert code == 404  # 10 dni historii: za mało
     code, _ = _get(client, f"/v1/assets/{asset_public_id('BTC')}/future", horizon="2d")
     assert code == 422
+
+
+def test_future_check_equals_measured_report() -> None:
+    """Audyt W2 i recenzja S24: liczby „sprawdzone na danych” przy wykresie = wynik skryptu
+    `ml/sygnaly/kalibracja_przyszlosci.py` zapisany w repo, nie wpisane ręcznie."""
+    raw = json.loads(
+        (
+            Path(__file__).resolve().parents[4]
+            / "docs/praca/raport-sygnaly/kalibracja-przyszlosci.json"
+        ).read_text("utf-8")
+    )
+    client = _client()
+    for horizon, hours in (("24h", "24h"), ("7d", "168h")):
+        code, body = _get(client, f"/v1/assets/{asset_public_id('BTC')}/future", horizon=horizon)
+        assert code == 200
+        c, r = body["checked"], raw[hours]
+        assert c["cases"] == r["n"]
+        assert c["coverage_90"] == r["coverage_90"]
+        assert c["coverage_50"] == r["coverage_50"]
+        stop = [t for t in r["touch"] if t["level"] <= 0.05]
+        errs = [abs(t[f"{s}_predicted"] - t[f"{s}_realized"]) for t in stop for s in ("down", "up")]
+        assert abs(c["touch_mean_abs_error"] - sum(errs) / len(errs)) < 1e-4
+        down = max(t["down_realized"] - t["down_predicted"] for t in stop)
+        assert abs(c["down_underestimate_max"] - max(down, 0.0)) < 1e-4
+        assert c["rare_predicted"] == r["reliability"][0]["predicted"]
+        assert c["rare_realized"] == r["reliability"][0]["realized"]
+        assert (c["period_from"], c["period_to"]) == ("2024-01-01", "2026-12-04")
+        assert c["pairs"] == 20

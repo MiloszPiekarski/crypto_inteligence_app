@@ -440,7 +440,7 @@ describe("karta agenta", () => {
       "W historii w jego zakresie „9 na 10” mieściło się 89% wyników (cel: ok. 90%). W prognozach sprawdzonych na żywo w jego zakresie „9 na 10” mieściło się 62% wyników",
     );
     expect(ryzyko).toContain("Strata w złym dniu, raz na 20 dni (VaR 95%)9,63%");
-    expect(ryzyko).toContain("CStrata w złym dniu, raz na 20 dni (VaR 95%)14,02%");
+    expect(ryzyko).toContain("Średnia strata w 1 z 20 najgorszych dni (CVaR 95%)14,02%");
     expect(ryzyko).toContain("w przedziale 90% mieściło się 89,1% wyników");
     expect(ryzyko).not.toContain("Szansa wzrostu");
   });

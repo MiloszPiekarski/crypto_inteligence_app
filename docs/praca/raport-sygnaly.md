@@ -138,3 +138,12 @@ liczy sygnały polityką z produkcji (jedna transakcja na parę, najwyżej 3 w j
 `python -m goatcash.signals report`). Liczby w tym raporcie (bez tej polityki, kandydaci co
 4 h z nakładaniem) zawyżają liczbę sygnałów i miesięcy; żaden typ nie przechodził nawet
 łagodniejszego warunku, więc decyzja „wszystkie wyłączone” się nie zmienia.
+
+**Uzupełnienie po drugim audycie (14.12.2026, decyzja S24):** tabela typów na stronie
+`/sygnaly` i `goatcash/signals/config/types.json` pochodzą odtąd z `python -m goatcash.signals
+report` (te same świece staging, polityka z produkcji: jedna transakcja na parę, najwyżej 3
+naraz, pierwszeństwo wyższej pewności; miesiące kalendarzowe; luka przez stop = wyjście po
+otwarciu): `docs/praca/raport-sygnaly/polityka/` (`raport.md`, `wyniki.json`, `types.json`).
+Przy progu 0,60 żaden typ nie przechodzi strażnika (np. H24_k1 short: 8 sygnałów, 75%, przy
+średniej pewności 95%; H24_k1 long: 48, 31%). Liczby w sekcjach 2–4 tego raportu zostają jako
+wynik przebiegu S0 (kandydaci z nakładaniem) i nie są pokazywane na stronie.

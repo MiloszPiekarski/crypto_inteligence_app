@@ -26,8 +26,9 @@ describe("PlanTransakcji (E19b, G19b)", () => {
     const pewnosc = screen.getByTestId("plan-pewnosc").textContent ?? "";
     expect(procenty(pewnosc)[0]).toBeGreaterThanOrEqual(0.6);
     expect(screen.getByTestId("plan-trafnosc").textContent).toContain(
-      "W teście poza próbą ten typ trafiał w 61%",
+      "W teście poza próbą ten typ: 61% (model obiecywał 66%); na żywo: rozliczone: 1 (za mało",
     );
+    expect(screen.getByTestId("plan-trafnosc").textContent).not.toContain("100%"); // 1 z 1 na żywo
     const kroki = screen.getByTestId("plan-kroki").querySelectorAll("li");
     expect(kroki).toHaveLength(6);
     expect(kroki[5]?.textContent).toContain("Ilość przy kapitale 1 000,00 USDT i ryzyku 1,0%");

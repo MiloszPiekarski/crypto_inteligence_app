@@ -4,8 +4,8 @@
  * statusów. Liczby pochodzą z API (`/v1/assets/{id}/signal`, `/v1/assets/{id}/future`);
  * tu tylko przeliczenia jednostek i interpolacja, z testami w `sygnaly.test.ts`.
  */
-import { cenaZLiczby, czas, procent } from "@/lib/format";
-import type { SignalTypeInfo, TouchChance, TradeSignal } from "@/lib/typy";
+import { cenaZLiczby, czas, liczba, procent } from "@/lib/format";
+import type { FutureChart, SignalTypeInfo, TouchChance, TradeSignal } from "@/lib/typy";
 
 export type Kapital = { kapital: number; ryzyko: number };
 
@@ -164,27 +164,6 @@ export function kapitalZCiasteczka(wartosc: string | undefined): Kapital | null 
   return { kapital, ryzyko };
 }
 
-/**
- * „Kup i trzymaj” od chwili `odMs` do ceny `cenaTeraz` (zwykły procent): cena odniesienia to
- * zamknięcie ostatniej świecy zaczynającej się nie później niż `odMs` (świece rosnąco albo
- * malejąco; `ts` jako ISO). Brak świecy przed `odMs`: `null`.
- */
-export function kupITrzymaj(
-  swiece: readonly { ts: string; close: string }[],
-  odMs: number,
-  cenaTeraz: number,
-): number | null {
-  let najlepsza: { t: number; c: number } | null = null;
-  for (const s of swiece) {
-    const t = Date.parse(s.ts);
-    const c = Number(s.close);
-    if (!(t <= odMs) || !(c > 0)) continue;
-    if (najlepsza === null || t > najlepsza.t) najlepsza = { t, c };
-  }
-  if (najlepsza === null || !(cenaTeraz > 0)) return null;
-  return cenaTeraz / najlepsza.c - 1;
-}
-
 /** Próg właściciela (ADR-0011, pkt 2): liczba pewności pokazywana tylko od 60% w stronę
  * kierunku (szansa wzrostu ≥ 60% albo ≤ 40%); bliżej 50% panel pokazuje sam werdykt. */
 export const PROG_WLASCICIELA = 0.6;
@@ -194,4 +173,90 @@ export const BEZ_PRZEWAGI = "brak przewagi (szansa poniżej 60% w każdą stron�
 
 export function szansaDoPokazania(p: number | null | undefined): boolean {
   return typeof p === "number" && Number.isFinite(p) && Math.max(p, 1 - p) >= PROG_WLASCICIELA;
+}
+
+/**
+ * Powody wyłączenia typu ze strażnika przewagi (pole `disabled_reasons` z API, te same progi
+ * co `governor.reasons`; audyt 14.12.2026, W1): strona pokazuje prawdziwy powód zamiast
+ * samego „wyłączony”.
+ */
+export const POWODY: Record<SignalTypeInfo["disabled_reasons"][number], string> = {
+  za_malo_sygnalow: "za mało sygnałów do oceny",
+  za_malo_miesiecy: "sygnały w mniej niż 6 miesiącach",
+  za_malo_miesiecy_z_zyskiem: "zysk w mniej niż 60% miesięcy",
+  trafnosc_ponizej_progu: "trafność poniżej 60%",
+  pewnosc_zawyzona: "trafia rzadziej, niż obiecuje model",
+  wynik_niedodatni: "brak zysku po kosztach",
+};
+
+/** Powody statusu słowami; przy mniej niż `minimum` sygnałach tylko „za mało sygnałów”, bo
+ * pozostałe warunki liczone na kilku sygnałach nic nie mówią (recenzja S24, D1). */
+export function powodyTypu(t: SignalTypeInfo, minimum: number): string {
+  if (t.walk_forward_n < minimum) {
+    return `${POWODY.za_malo_sygnalow} (${t.walk_forward_n} z ${minimum})`;
+  }
+  return t.disabled_reasons.length === 0
+    ? "spełnia warunki testu"
+    : t.disabled_reasons.map((r) => POWODY[r]).join("; ");
+}
+
+/** Czy wynik testu typu ma dość sygnałów, żeby pokazywać trafność i wynik (próg S8). */
+export function ocenialny(n: number, minimum: number): boolean {
+  return n >= minimum;
+}
+
+/**
+ * Trafność typu w teście: przy mniej niż `minimum` sygnałów bez procentu („za mało sygnałów
+ * (13 z 30)”), bo taka liczba nic nie mówi; inaczej trafność i to, co obiecywał model.
+ */
+export function trafnoscTypu(t: SignalTypeInfo, minimum: number): string {
+  if (!ocenialny(t.walk_forward_n, minimum)) {
+    return `za mało sygnałów (${t.walk_forward_n} z ${minimum})`;
+  }
+  return `${procent(t.walk_forward_hit_rate, 0)} (model obiecywał ${procent(t.walk_forward_mean_p, 0)})`;
+}
+
+/** Rozliczone na żywo: bez trafności, dopóki jest ich mniej niż `minimum`. */
+export function naZywoTypu(t: SignalTypeInfo, minimum: number): string {
+  if (t.live_settled === 0) return "brak";
+  if (!ocenialny(t.live_settled, minimum)) {
+    return `rozliczone: ${t.live_settled} (za mało do oceny, potrzeba ${minimum})`;
+  }
+  return `${t.live_settled}, trafność ${procent(t.live_hit_rate ?? 0, 0)}`;
+}
+
+/** Data dnia z API (`2024-01-01`) po polsku (`01.01.2024`). */
+export function dataDnia(iso: string): string {
+  const [r, m, d] = iso.split("-");
+  return `${d}.${m}.${r}`;
+}
+
+/**
+ * Wynik sprawdzenia wykresu przyszłości na prawdziwych świecach (pole `checked` z API, skrypt
+ * `ml/sygnaly/kalibracja_przyszlosci.py`; audyt 14.12.2026, W2): zamiast ogólnego „9 na 10”
+ * podajemy, jak często pasma i szanse dotknięcia zgadzały się z tym, co potem się stało.
+ */
+export function sprawdzenieSlowami(c: FutureChart["checked"], godziny: number): string {
+  const okres = `${dataDnia(c.period_from)}–${dataDnia(c.period_to)}`;
+  const h = godziny === 24 ? "24 godzinach" : "7 dniach";
+  const pkt = (x: number) => `${liczba(100 * x, 1)} pkt proc.`;
+  return (
+    `Sprawdzone na prawdziwych cenach ${c.pairs} par (${okres}, ` +
+    `${liczba(c.cases, 0, true)} przypadków): cena po ${h} była w szerokim paśmie ` +
+    `w ${procent(c.coverage_90, 0)} przypadków (cel 90%), a w wąskim w ` +
+    `${procent(c.coverage_50, 0)} (cel 50%). Szanse dotknięcia poziomów do 5% różniły się od ` +
+    `rzeczywistych średnio o ${pkt(c.touch_mean_abs_error)}; ruch w dół bywał niedoszacowany ` +
+    `nawet o ${pkt(c.down_underestimate_max)}, w górę o ${pkt(c.up_underestimate_max)}. ` +
+    `Rzadkie ruchy (szansa poniżej 10%) zdarzały się w ${procent(c.rare_realized, 1)} ` +
+    `przypadków, a symulacja podawała średnio ${procent(c.rare_predicted, 1)}.`
+  );
+}
+
+/** Zastrzeżenie przy kalkulatorze stopu: szansa wybicia stopu pod ceną bywała w teście
+ * zaniżona (recenzja S24, W2), więc to dolna granica. */
+export function zastrzezenieStopu(c: FutureChart["checked"]): string {
+  return (
+    `W teście na prawdziwych cenach szansa dotknięcia poziomu pod ceną była zaniżona nawet o ` +
+    `${liczba(100 * c.down_underestimate_max, 1)} pkt proc., więc traktuj ją jako dolną granicę.`
+  );
 }

@@ -30,7 +30,8 @@ WHERE table_type = 'BASE TABLE'
 ORDER BY 1, 2
 """
 ROW_SUM = (
-    "SELECT count(*), coalesce(md5(string_agg(t::text, E'\\n' ORDER BY t::text)), '') FROM {} AS t"
+    "SELECT count(*), coalesce(sum(('x' || left(md5(t::text), 16))::bit(64)::bigint::numeric), 0)"
+    "::text FROM {} AS t"
 )
 IDENT_RE = re.compile(r"[a-z_][a-z0-9_]*")
 

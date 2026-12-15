@@ -195,6 +195,15 @@ def test_simulate_production_policy() -> None:
     assert taken.tolist() == [True, False, True, True, False, True, False]
 
 
+def test_simulate_prefers_higher_confidence_at_same_time() -> None:
+    """Audyt W4: przy kandydatach z tej samej chwili wygrywa wyższa pewność, nie alfabet."""
+    base = np.array(["A", "B", "C", "D"])
+    as_of = np.zeros(4, dtype=np.int64)
+    p = np.array([0.61, 0.62, 0.63, 0.95])
+    taken = s7.simulate(base, as_of, p, as_of + 10 * HOUR, 0.6)
+    assert taken.tolist() == [False, True, True, True]
+
+
 def test_gate_requires_all_conditions() -> None:
     n = 60
     as_of = np.repeat(np.arange(8) * 30 * 86_400_000, n // 8 + 1)[:n]

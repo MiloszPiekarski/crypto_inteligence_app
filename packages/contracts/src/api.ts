@@ -801,6 +801,11 @@ export interface components {
             /** @description ostatni zamknięty sygnał waluty */
             last_closed: components["schemas"]["TradeSignal"] | null;
             /**
+             * Min Signals
+             * @description najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)
+             */
+            min_signals: number;
+            /**
              * Next Check
              * Format: date-time
              */
@@ -1479,6 +1484,7 @@ export interface components {
              * @example BTC
              */
             asset: string;
+            checked: components["schemas"]["FutureCheck"];
             /**
              * Disclaimer
              * @description informacja o braku porady inwestycyjnej (F-37)
@@ -1514,6 +1520,60 @@ export interface components {
             steps: number[];
             /** Touch */
             touch: components["schemas"]["TouchChance"][];
+        };
+        /**
+         * FutureCheck
+         * @description Sprawdzenie symulacji na prawdziwych świecach (poza próbą): jak często cena po
+         *     horyzoncie była w pasmach, o ile szanse dotknięcia poziomów do 5% różniły się od
+         *     rzeczywistych, największe ich zaniżenie w dół i w górę oraz rzadkie ruchy (< 10%).
+         */
+        FutureCheck: {
+            /** Cases */
+            cases: number;
+            /**
+             * Coverage 50
+             * @description cena po H między kwantylami 25 i 75%
+             */
+            coverage_50: number;
+            /**
+             * Coverage 90
+             * @description cena po H między kwantylami 5 i 95%
+             */
+            coverage_90: number;
+            /**
+             * Down Underestimate Max
+             * @description zrealizowana − przewidziana
+             */
+            down_underestimate_max: number;
+            /** Pairs */
+            pairs: number;
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+            /**
+             * Rare Predicted
+             * @description przewidziana szansa < 10%: średnia
+             */
+            rare_predicted: number;
+            /**
+             * Rare Realized
+             * @description … i odsetek dotknięć w rzeczywistości
+             */
+            rare_realized: number;
+            /**
+             * Touch Mean Abs Error
+             * @description poziomy do 5%
+             */
+            touch_mean_abs_error: number;
+            /** Up Underestimate Max */
+            up_underestimate_max: number;
         };
         /** FutureLevel */
         FutureLevel: {
@@ -2114,6 +2174,11 @@ export interface components {
              * @description średni wynik na transakcję (zwrot log)
              */
             mean_net: number | null;
+            /**
+             * Min Signals
+             * @description najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)
+             */
+            min_signals: number;
             /** Settled */
             settled: number;
             /** Signals */
@@ -2125,12 +2190,29 @@ export interface components {
             total_net: number;
             /** Types */
             types: components["schemas"]["SignalTypeInfo"][];
+            /**
+             * Walk Forward From
+             * Format: date
+             * @description pierwszy dzień wyniku walk-forward poza próbą
+             */
+            walk_forward_from: string;
+            /**
+             * Walk Forward To
+             * Format: date
+             * @description ostatni dzień danych walk-forward
+             */
+            walk_forward_to: string;
         };
         /**
          * SignalTypeInfo
          * @description Typ sygnału i status strażnika przewagi (walk-forward i rozliczenia na żywo).
          */
         SignalTypeInfo: {
+            /**
+             * Disabled Reasons
+             * @description warunki strażnika (walk-forward), których typ nie spełnia; pusta = spełnia
+             */
+            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni")[];
             /** Horizon Hours */
             horizon_hours: number;
             /** K */
@@ -2160,6 +2242,11 @@ export interface components {
             walk_forward_hit_rate: number;
             /** Walk Forward Mean Net */
             walk_forward_mean_net: number;
+            /**
+             * Walk Forward Mean P
+             * @description średnia skalibrowana pewność wybranych sygnałów (co obiecywał model)
+             */
+            walk_forward_mean_p: number;
             /** Walk Forward Months */
             walk_forward_months: number;
             /** Walk Forward Months Positive */
@@ -2185,6 +2272,11 @@ export interface components {
             /** Enabled Types */
             enabled_types: number;
             /**
+             * Min Signals
+             * @description najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)
+             */
+            min_signals: number;
+            /**
              * Next Check
              * Format: date-time
              */
@@ -2195,6 +2287,18 @@ export interface components {
             signals: components["schemas"]["TradeSignal"][];
             /** Types */
             types: components["schemas"]["SignalTypeInfo"][];
+            /**
+             * Walk Forward From
+             * Format: date
+             * @description pierwszy dzień wyniku walk-forward poza próbą
+             */
+            walk_forward_from: string;
+            /**
+             * Walk Forward To
+             * Format: date
+             * @description ostatni dzień danych walk-forward
+             */
+            walk_forward_to: string;
         };
         /**
          * StrategyDraftAnswer

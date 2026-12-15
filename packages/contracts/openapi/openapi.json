@@ -550,6 +550,12 @@
             ],
             "description": "ostatni zamknięty sygnał waluty"
           },
+          "min_signals": {
+            "description": "najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)",
+            "minimum": 1.0,
+            "title": "Min Signals",
+            "type": "integer"
+          },
           "next_check": {
             "format": "date-time",
             "title": "Next Check",
@@ -597,6 +603,7 @@
           "reason",
           "last_closed",
           "enabled_types",
+          "min_signals",
           "next_check",
           "disclaimer"
         ],
@@ -1893,6 +1900,9 @@
             "title": "Asset",
             "type": "string"
           },
+          "checked": {
+            "$ref": "#/components/schemas/FutureCheck"
+          },
           "disclaimer": {
             "description": "informacja o braku porady inwestycyjnej (F-37)",
             "title": "Disclaimer",
@@ -1972,10 +1982,100 @@
           "quantiles",
           "paths",
           "touch",
+          "checked",
           "note",
           "disclaimer"
         ],
         "title": "FutureChart",
+        "type": "object"
+      },
+      "FutureCheck": {
+        "additionalProperties": false,
+        "description": "Sprawdzenie symulacji na prawdziwych świecach (poza próbą): jak często cena po\nhoryzoncie była w pasmach, o ile szanse dotknięcia poziomów do 5% różniły się od\nrzeczywistych, największe ich zaniżenie w dół i w górę oraz rzadkie ruchy (< 10%).",
+        "properties": {
+          "cases": {
+            "minimum": 1.0,
+            "title": "Cases",
+            "type": "integer"
+          },
+          "coverage_50": {
+            "description": "cena po H między kwantylami 25 i 75%",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Coverage 50",
+            "type": "number"
+          },
+          "coverage_90": {
+            "description": "cena po H między kwantylami 5 i 95%",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Coverage 90",
+            "type": "number"
+          },
+          "down_underestimate_max": {
+            "description": "zrealizowana − przewidziana",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Down Underestimate Max",
+            "type": "number"
+          },
+          "pairs": {
+            "minimum": 1.0,
+            "title": "Pairs",
+            "type": "integer"
+          },
+          "period_from": {
+            "format": "date",
+            "title": "Period From",
+            "type": "string"
+          },
+          "period_to": {
+            "format": "date",
+            "title": "Period To",
+            "type": "string"
+          },
+          "rare_predicted": {
+            "description": "przewidziana szansa < 10%: średnia",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Rare Predicted",
+            "type": "number"
+          },
+          "rare_realized": {
+            "description": "… i odsetek dotknięć w rzeczywistości",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Rare Realized",
+            "type": "number"
+          },
+          "touch_mean_abs_error": {
+            "description": "poziomy do 5%",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Touch Mean Abs Error",
+            "type": "number"
+          },
+          "up_underestimate_max": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Up Underestimate Max",
+            "type": "number"
+          }
+        },
+        "required": [
+          "period_from",
+          "period_to",
+          "cases",
+          "pairs",
+          "coverage_90",
+          "coverage_50",
+          "touch_mean_abs_error",
+          "down_underestimate_max",
+          "up_underestimate_max",
+          "rare_predicted",
+          "rare_realized"
+        ],
+        "title": "FutureCheck",
         "type": "object"
       },
       "FutureLevel": {
@@ -3391,6 +3491,12 @@
             "description": "średni wynik na transakcję (zwrot log)",
             "title": "Mean Net"
           },
+          "min_signals": {
+            "description": "najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)",
+            "minimum": 1.0,
+            "title": "Min Signals",
+            "type": "integer"
+          },
           "settled": {
             "minimum": 0.0,
             "title": "Settled",
@@ -3414,6 +3520,18 @@
             },
             "title": "Types",
             "type": "array"
+          },
+          "walk_forward_from": {
+            "description": "pierwszy dzień wyniku walk-forward poza próbą",
+            "format": "date",
+            "title": "Walk Forward From",
+            "type": "string"
+          },
+          "walk_forward_to": {
+            "description": "ostatni dzień danych walk-forward",
+            "format": "date",
+            "title": "Walk Forward To",
+            "type": "string"
           }
         },
         "required": [
@@ -3425,6 +3543,9 @@
           "mean_net",
           "first_settled_at",
           "types",
+          "walk_forward_from",
+          "walk_forward_to",
+          "min_signals",
           "disclaimer"
         ],
         "title": "SignalHistory",
@@ -3434,6 +3555,22 @@
         "additionalProperties": false,
         "description": "Typ sygnału i status strażnika przewagi (walk-forward i rozliczenia na żywo).",
         "properties": {
+          "disabled_reasons": {
+            "description": "warunki strażnika (walk-forward), których typ nie spełnia; pusta = spełnia",
+            "items": {
+              "enum": [
+                "za_malo_sygnalow",
+                "za_malo_miesiecy",
+                "za_malo_miesiecy_z_zyskiem",
+                "trafnosc_ponizej_progu",
+                "pewnosc_zawyzona",
+                "wynik_niedodatni"
+              ],
+              "type": "string"
+            },
+            "title": "Disabled Reasons",
+            "type": "array"
+          },
           "horizon_hours": {
             "minimum": 1.0,
             "title": "Horizon Hours",
@@ -3508,6 +3645,13 @@
             "title": "Walk Forward Mean Net",
             "type": "number"
           },
+          "walk_forward_mean_p": {
+            "description": "średnia skalibrowana pewność wybranych sygnałów (co obiecywał model)",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Walk Forward Mean P",
+            "type": "number"
+          },
           "walk_forward_months": {
             "minimum": 0.0,
             "title": "Walk Forward Months",
@@ -3535,6 +3679,8 @@
           "walk_forward_mean_net",
           "walk_forward_months",
           "walk_forward_months_positive",
+          "walk_forward_mean_p",
+          "disabled_reasons",
           "live_settled",
           "live_hit_rate",
           "live_mean_net"
@@ -3561,6 +3707,12 @@
             "title": "Enabled Types",
             "type": "integer"
           },
+          "min_signals": {
+            "description": "najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)",
+            "minimum": 1.0,
+            "title": "Min Signals",
+            "type": "integer"
+          },
           "next_check": {
             "format": "date-time",
             "title": "Next Check",
@@ -3583,6 +3735,18 @@
             },
             "title": "Types",
             "type": "array"
+          },
+          "walk_forward_from": {
+            "description": "pierwszy dzień wyniku walk-forward poza próbą",
+            "format": "date",
+            "title": "Walk Forward From",
+            "type": "string"
+          },
+          "walk_forward_to": {
+            "description": "ostatni dzień danych walk-forward",
+            "format": "date",
+            "title": "Walk Forward To",
+            "type": "string"
           }
         },
         "required": [
@@ -3590,6 +3754,9 @@
           "signals",
           "types",
           "enabled_types",
+          "walk_forward_from",
+          "walk_forward_to",
+          "min_signals",
           "next_check",
           "note",
           "disclaimer"

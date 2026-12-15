@@ -5,6 +5,22 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 
 **Ostatnia aktualizacja:** 2026-12-14
 
+## Audyt i poprawki strony sygnałów (14.12.2026, decyzja S24)
+
+Właściciel: „nic na tej stronie nie może być fałszywe”. Niezależny audyt
+(`docs/recenzje/sygnaly-e19-audyt-2.md`) i recenzja poprawek
+(`docs/recenzje/sygnaly-e19-recenzja-s24.md`): typy sygnałów z raportu z polityką z produkcji
+(nie z przebiegu S0 z nakładaniem), okres testu z danych, bez procentów przy mniej niż 30
+sygnałach (tabela, karta planu, dziennik, strona główna), powody wyłączenia ze strażnika,
+szansa dotknięcia stopu z knotów i sprawdzona na prawdziwych cenach (pod wykresem: pokrycie
+pasm, zaniżenie w dół, rzadkie ruchy), liczniki analogii bez ukrytych ~50%, luka przez stop,
+miesiące kalendarzowe, poprawki workera i powiadomień. Bramki G19a–G19c w macierzy CI (PR
+#332). Gałąź `claude/E19-audyt-strona`; ⚠️ dowody `G19*.passed.json` po zielonym CI na `main`.
+Przy okazji: `restore-test` (cotygodniowy test kopii) padał od 07.12.2026, bo suma kontrolna
+sklejała całą tabelę `feature_values` w jeden tekst (> 1 GB); suma skrótów wierszy w
+`scripts/pg_checksums.py` i w sondzie serwera (`goatcash-probe`), wdrożenie sondy przez
+`ansible-staging.yml` po scaleniu.
+
 ## Krok S7 „przewaga 2” (14.12.2026): brak przewagi, strona bez zmian
 
 PR #317 scalony 14.12.2026, wdrożony na `app.goatcash.app` (decyzja S21: próg 60% w całej

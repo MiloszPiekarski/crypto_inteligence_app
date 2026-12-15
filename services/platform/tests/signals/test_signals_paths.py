@@ -83,3 +83,49 @@ def test_gaps_and_errors() -> None:
     with pytest.raises(ValueError, match="≤ 0"):
         simulate([*closes[:-1], 0.0], 24, seed=1)
     assert simulate(closes, 24, seed=1, ts_ms=ts).sigma_h == simulate(closes, 24, seed=1).sigma_h
+
+
+def _wicks(closes: list[float], seed: int, vol: float) -> tuple[list[float], list[float]]:
+    rng = random.Random(seed)
+    prev = [closes[0], *closes[:-1]]
+    highs = [
+        max(p, c) * math.exp(abs(rng.gauss(0, vol))) for p, c in zip(prev, closes, strict=True)
+    ]
+    lows = [
+        min(p, c) * math.exp(-abs(rng.gauss(0, vol))) for p, c in zip(prev, closes, strict=True)
+    ]
+    return highs, lows
+
+
+def test_wicks_never_lower_touch_chance_and_flat_wicks_equal_closes() -> None:
+    """Audyt W2: knoty świec tylko podnoszą szansę dotknięcia (te same losowania); knot równy
+    zamknięciu daje dokładnie wynik z samych zamknięć. Kwantyle ceny bez zmian."""
+    closes = _closes(1500, 3, 0.008)
+    highs, lows = _wicks(closes, 4, 0.006)
+    base = simulate(closes, 24, seed=11)
+    wick = simulate(closes, 24, seed=11, highs=highs, lows=lows)
+    assert wick.quantiles == base.quantiles
+    assert all(w >= b for w, b in zip(wick.touch_down, base.touch_down, strict=True))
+    assert all(w >= b for w, b in zip(wick.touch_up, base.touch_up, strict=True))
+    assert wick.touch_down[2] > base.touch_down[2] + 0.02  # stop 2%: realnie wyraźnie więcej
+    flat = simulate(closes, 24, seed=11, highs=closes, lows=closes)
+    assert flat.touch_down == base.touch_down
+    assert flat.touch_up == base.touch_up
+
+
+def test_wick_touch_close_to_continuous_brownian_reference() -> None:
+    """Ruch Browna z 60 krokami na godzinę: knoty z tych samych kroków; szansa dotknięcia 2%
+    w 24 h blisko wzoru odbicia 2·Φ(−x/(σ√H)) (bez zaniżenia o 4–7 pkt proc. z zamknięć)."""
+    rng = np.random.default_rng(5)
+    sigma_h, sub = 0.008, 60
+    steps = rng.normal(0, sigma_h / math.sqrt(sub), size=(1500, sub))
+    path = np.log(100.0) + np.cumsum(steps.ravel())
+    hourly = path.reshape(1500, sub)
+    closes = np.exp(hourly[:, -1]).tolist()
+    highs = np.exp(hourly.max(axis=1)).tolist()
+    lows = np.exp(hourly.min(axis=1)).tolist()
+    f = simulate(closes, 24, seed=1, highs=highs, lows=lows)
+    x = TOUCH_GRID.index(0.02)
+    z = math.log(1 / 0.98) / (f.sigma_h * math.sqrt(24))
+    ref = 2 * 0.5 * math.erfc(z / math.sqrt(2))
+    assert f.touch_down[x] == pytest.approx(ref, abs=0.05)

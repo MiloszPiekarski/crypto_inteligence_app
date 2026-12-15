@@ -22,7 +22,15 @@ import numpy as np
 import numpy.typing as npt
 import polars as pl
 
-from goatcash.signals._impl.barriers import HOUR_MS, TIME, TP, BarrierSpec, Side, label
+from goatcash.signals._impl.barriers import (
+    HOUR_MS,
+    TIME,
+    TP,
+    BarrierSpec,
+    Side,
+    calendar_month,
+    label,
+)
 from goatcash.signals._impl.features import cross_section
 from goatcash.signals._impl.governor import Backtest, status
 from goatcash.signals._impl.model import DAY_MS, walk_forward
@@ -43,7 +51,6 @@ VARIANTS: tuple[tuple[int, float], ...] = (
     (72, 1.25),
     (168, 1.0),
 )
-MONTH_MS = 30 * DAY_MS
 
 
 @dataclass(frozen=True, slots=True)
@@ -277,7 +284,7 @@ def summary(  # noqa: PLR0913 (dane raportu)
         "brier_base": float(np.mean((base - hit) ** 2)) if p.shape[0] else None,
         "mean_net_all": float(net.mean()) if p.shape[0] else None,
     }
-    months = as_of // MONTH_MS
+    months = calendar_month(as_of)
     table: dict[str, Any] = {}
     for th in THRESHOLDS:
         s = (
@@ -343,7 +350,15 @@ def run_variants(
     return out
 
 
-def types_doc(results: dict[str, dict[str, Any]], version: str, source: str) -> dict[str, Any]:
+POLICY = (
+    "jedna transakcja na parę naraz, najwyżej 3 naraz, pierwszeństwo wyższej pewności "
+    "(policy_mask, jak na żywo); próg 0,60; koszty 0,3% na transakcję; miesiące kalendarzowe UTC"
+)
+
+
+def types_doc(
+    results: dict[str, dict[str, Any]], version: str, source: str, period: tuple[str, str]
+) -> dict[str, Any]:
     """Propozycja `types.json` (status z wyniku przy progu 0,60; model do przypięcia ręcznie)."""
     types: list[dict[str, Any]] = []
     for name, r in results.items():
@@ -370,7 +385,13 @@ def types_doc(results: dict[str, dict[str, Any]], version: str, source: str) -> 
                 "model": None,
             }
         )
-    return {"version": version, "source": source, "types": types}
+    return {
+        "version": version,
+        "source": source,
+        "period": {"from": period[0], "to": period[1]},
+        "policy": POLICY,
+        "types": types,
+    }
 
 
 def markdown(results: dict[str, dict[str, Any]]) -> str:

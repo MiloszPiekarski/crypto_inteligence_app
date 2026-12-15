@@ -5,6 +5,7 @@
  * w przeglądarce). Tu tylko przeliczenia jednostek z liczb API (cena = zamknięcie · e^x,
  * strata na kapitale z VaR) i odczyt faktów dowodów agentów.
  */
+import { szansaDoPokazania } from "@/lib/sygnaly";
 import type { Evidence, Outlook } from "@/lib/typy";
 
 export type ZakresCeny = { od: number; srodek: number; do: number };
@@ -55,7 +56,20 @@ export function rezimZPewnoscia(
   return p === null || p < 0 || p > 1 ? null : { rezim: r, pewnosc: p };
 }
 
-export type Analogie = { k: number; wzrosty: number; spadki: number; mediana: number | null };
+export type Analogie = {
+  k: number;
+  wzrosty: number;
+  spadki: number;
+  mediana: number | null;
+  /** Czy częstość wzrostów (z poprawką Laplace'a jak `p_up` agenta) ma przewagę ≥ 60% w którąś
+   * stronę; inaczej liczniki „wzrost w 11, spadek w 9” to ukryte ~50% (audyt 14.12.2026, W3). */
+  przewaga: boolean;
+};
+
+/** Częstość wzrostów z liczników (n_up z n), jak `p_up` agentów Historyczny i Częstość. */
+export function udzialWzrostow(wzrosty: number, n: number): number {
+  return (wzrosty + 1) / (n + 2);
+}
 
 /** Podobne sytuacje z historii (agent Historyczny): ile z k analogii skończyło się wzrostem po
  * 24 h, ile spadkiem lub bez zmiany, i mediana zwrotu prostego analogii (kwantyl q50). */
@@ -69,5 +83,6 @@ export function analogie(dowodHistoryczny: Evidence | undefined): Analogie | nul
     wzrosty: up,
     spadki: k - up,
     mediana: typeof q50 === "number" && Number.isFinite(q50) ? Math.expm1(q50) : null,
+    przewaga: szansaDoPokazania(udzialWzrostow(up, k)),
   };
 }

@@ -31,6 +31,7 @@
     "recorded_at": "2026-12-03T11:00:00Z"
   },
   "enabled_types": 2,
+  "min_signals": 30,
   "next_check": "2026-12-05T12:05:00Z",
   "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
 }

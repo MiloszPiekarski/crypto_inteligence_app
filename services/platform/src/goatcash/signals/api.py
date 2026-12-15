@@ -15,6 +15,7 @@ from goatcash.signals._impl.barriers import (
     Labels,
     Side,
     barrier_prices,
+    calendar_month,
     hourly_sigma,
     label,
 )
@@ -28,8 +29,10 @@ from goatcash.signals._impl.governor import (
     MIN_MONTHS_POSITIVE,
     WINDOW,
     Backtest,
+    Reason,
     Settled,
     Status,
+    reasons,
     status,
 )
 from goatcash.signals._impl.job import Market, Predictor, RunResult, SignalJob, market_from_closes
@@ -37,7 +40,13 @@ from goatcash.signals._impl.model import ArtifactError, SignalModel, calibrate, 
 from goatcash.signals._impl.model import load as load_model
 from goatcash.signals._impl.model import save as save_model
 from goatcash.signals._impl.paths import LEVELS as PATH_LEVELS
-from goatcash.signals._impl.paths import TOUCH_GRID, FuturePaths, simulate
+from goatcash.signals._impl.paths import (
+    TOUCH_GRID,
+    FutureCheck,
+    FuturePaths,
+    load_future_check,
+    simulate,
+)
 from goatcash.signals._impl.plan import (
     MAX_SAME_SIDE,
     MIN_CONFIDENCE,
@@ -94,6 +103,7 @@ __all__ = [
     "Backtest",
     "Bar",
     "BarrierSpec",
+    "FutureCheck",
     "FuturePaths",
     "InMemorySignalStore",
     "Labels",
@@ -106,6 +116,7 @@ __all__ = [
     "PostgresSignalReader",
     "PostgresSignalStore",
     "Predictor",
+    "Reason",
     "Rejected",
     "RunResult",
     "Settled",
@@ -119,6 +130,7 @@ __all__ = [
     "StoredSignal",
     "TypesConfig",
     "barrier_prices",
+    "calendar_month",
     "calibrate",
     "cross_section",
     "expected_net",
@@ -128,12 +140,14 @@ __all__ = [
     "hourly_sigma",
     "is_live",
     "label",
+    "load_future_check",
     "load_model",
     "load_types",
     "make_plan",
     "market_from_closes",
     "parse",
     "position_size",
+    "reasons",
     "save_model",
     "select",
     "settle",

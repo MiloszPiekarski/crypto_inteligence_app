@@ -7,6 +7,7 @@ do horyzontu: σ_H = σ · √H. Bariery symetryczne (decyzja S5): long: cel = w
 stop = wejście · e^(−k·σ_H); short odwrotnie. Świece `i + 1 … i + H` po kolei: dotknięcie stopu
 (także gdy ta sama świeca dotyka celu) = stop, dotknięcie celu = cel; inaczej koniec czasu
 z wyjściem na zamknięciu świecy `i + H` (decyzja S6, jak silnik E11: stop przed celem).
+Świeca otwierająca się za stopem (luka) = wyjście po cenie otwarcia, nie stopu (audyt D8).
 
 Wynik netto = zwrot logarytmiczny w kierunku transakcji − koszty dwóch stron transakcji
 (prowizja taker 0,1% i poślizg 0,05% na stronę). Etykieta jest znana w chwili zamknięcia świecy
@@ -61,6 +62,12 @@ class Labels:
     net: FloatArray  # wynik netto (NaN, gdy nieznany)
     exit_idx: IntArray  # indeks świecy wyjścia (−1, gdy nieznany)
     known_ms: IntArray  # chwila, od której etykieta jest znana (−1, gdy nieznana)
+
+
+def calendar_month(ms: IntArray) -> IntArray:
+    """Miesiąc kalendarzowy UTC (liczba miesięcy od 1970-01) chwili w ms; kryterium „miesiące
+    z zyskiem” strażnika liczy miesiące kalendarzowe, nie przedziały 30-dniowe (audyt D3)."""
+    return ms.astype("datetime64[ms]").astype("datetime64[M]").astype(np.int64)
 
 
 def hourly_sigma(close: FloatArray, window: int = VOL_WINDOW) -> FloatArray:
@@ -130,7 +137,10 @@ def label(  # noqa: PLR0913 (kolumny świec)
             hit_sl, hit_tp = high[b] >= sl, low[b] <= tp
         m_sl = pending & hit_sl
         m_tp = pending & ~hit_sl & hit_tp
-        res[m_sl], exit_px[m_sl], ex[m_sl] = SL, sl[m_sl], b[m_sl]
+        # Luka przez stop (świeca otwiera się za stopem): wyjście po otwarciu, gorzej niż stop
+        # (audyt 14.12.2026, D8). Cel bez zmian (zlecenie z limitem nie daje lepszej ceny).
+        gap_px = np.minimum(open_[b], sl) if side == "long" else np.maximum(open_[b], sl)
+        res[m_sl], exit_px[m_sl], ex[m_sl] = SL, gap_px[m_sl], b[m_sl]
         res[m_tp], exit_px[m_tp], ex[m_tp] = TP, tp[m_tp], b[m_tp]
     timeout = res == UNKNOWN
     res[timeout] = TIME

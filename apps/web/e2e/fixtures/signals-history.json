@@ -100,6 +100,8 @@
       "walk_forward_mean_net": 0.006,
       "walk_forward_months": 12,
       "walk_forward_months_positive": 8,
+      "walk_forward_mean_p": 0.66,
+      "disabled_reasons": [],
       "live_settled": 1,
       "live_hit_rate": 1.0,
       "live_mean_net": 0.05088877434122982
@@ -115,6 +117,8 @@
       "walk_forward_mean_net": 0.006,
       "walk_forward_months": 12,
       "walk_forward_months_positive": 8,
+      "walk_forward_mean_p": 0.66,
+      "disabled_reasons": [],
       "live_settled": 1,
       "live_hit_rate": 0.0,
       "live_mean_net": -0.056888774341229825
@@ -130,10 +134,18 @@
       "walk_forward_mean_net": 0.05013506,
       "walk_forward_months": 14,
       "walk_forward_months_positive": 10,
+      "walk_forward_mean_p": 0.66,
+      "disabled_reasons": [
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona"
+      ],
       "live_settled": 0,
       "live_hit_rate": null,
       "live_mean_net": null
     }
   ],
+  "walk_forward_from": "2024-01-01",
+  "walk_forward_to": "2026-12-03",
+  "min_signals": 30,
   "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
 }

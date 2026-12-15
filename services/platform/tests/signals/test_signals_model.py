@@ -6,6 +6,7 @@ sygnał i szum, brak zaglądania w przyszłość (cechy przekrojowe i walk-forwa
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ from goatcash.signals.api import (
     EXTRA,
     RANK_COLS,
     ArtifactError,
+    Backtest,
     Status,
     calibrate,
     cross_section,
@@ -26,7 +28,9 @@ from goatcash.signals.api import (
     load_model,
     load_types,
     parse,
+    reasons,
     save_model,
+    status,
     walk_forward,
 )
 
@@ -170,7 +174,8 @@ def _doc(**override: Any) -> dict[str, Any]:
         "model": {"artifact_id": "H24_k1_long_x", "manifest_sha256": "a" * 64},
     }  # fmt: skip
     t.update(override)
-    return {"version": "t", "source": "t", "types": [t]}
+    period = {"from": "2024-01-01", "to": "2026-12-04"}
+    return {"version": "t", "source": "t", "period": period, "types": [t]}
 
 
 def test_types_status_cannot_be_switched_by_hand() -> None:
@@ -235,3 +240,45 @@ def test_report_policy_matches_live_selection() -> None:
     # t=1 h: para 0 zajęta, limit 3 pełny (para 1 wychodzi dopiero w 2 h)
     # t=5 h: para 0 wyszła w 5 h, para 1 w 2 h: wolne miejsce
     assert chosen.tolist() == [True, True, True, False, False, False, False, True]
+
+
+def test_reasons_match_status_on_every_boundary() -> None:
+    """Audyt W1: powody wyłączenia = te same progi co strażnik (pusta krotka ⇔ nie wyłączony)."""
+    base = {"n": 30, "hit_rate": 0.6, "mean_net": 1e-6, "months": 6, "months_positive": 4,
+            "mean_p": 0.64}  # fmt: skip
+    cases = [
+        ({}, ()),
+        ({"n": 29}, ("za_malo_sygnalow",)),
+        ({"months": 5, "months_positive": 3}, ("za_malo_miesiecy",)),
+        ({"months_positive": 3}, ("za_malo_miesiecy_z_zyskiem",)),
+        ({"hit_rate": 0.59}, ("trafnosc_ponizej_progu",)),
+        ({"mean_p": 0.66}, ("pewnosc_zawyzona",)),
+        ({"mean_net": 0.0}, ("wynik_niedodatni",)),
+        ({"n": 13, "hit_rate": 0.846, "mean_p": 0.95, "months": 4, "months_positive": 3},
+         ("za_malo_sygnalow", "za_malo_miesiecy", "pewnosc_zawyzona")),
+    ]  # fmt: skip
+    for override, want in cases:
+        wf = Backtest(**(base | override))  # type: ignore[arg-type]
+        assert reasons(wf) == want, override
+        assert (status(wf, []) is Status.DISABLED) == bool(want), override
+
+
+def test_types_json_equals_production_policy_report() -> None:
+    """Audyt 14.12.2026, B1: liczby typów na stronie = raport `python -m goatcash.signals
+    report` z polityką z produkcji zapisany w repo, nie wklejone z innego przebiegu."""
+    root = Path(__file__).resolve().parents[4] / "docs/praca/raport-sygnaly/polityka"
+    doc = json.loads((root / "wyniki.json").read_text("utf-8"))
+    results = doc["results"]
+    cfg = load_types()
+    period = (date.fromisoformat(doc["period"]["from"]), date.fromisoformat(doc["period"]["to"]))
+    assert (cfg.period_from, cfg.period_to) == period
+    assert cfg.period_from == date(2024, 1, 1)  # pierwszy fold walk-forward
+    assert len(cfg.types) == len(results)
+    for t in cfg.types:
+        r = results[f"{t.key}_{t.side}"]["thresholds"]["0.6"]
+        wf = t.walk_forward
+        assert wf.n == r["n"], t.key
+        assert wf.hit_rate == pytest.approx(r["hit"], abs=1e-6)
+        assert wf.mean_net == pytest.approx(r["mean_net"], abs=1e-8)
+        assert (wf.months, wf.months_positive) == (r["months"], r["months_pos"])
+        assert wf.mean_p == pytest.approx(r["mean_p"], abs=1e-6)
