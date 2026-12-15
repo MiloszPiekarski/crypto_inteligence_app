@@ -45,5 +45,6 @@ export type SignalHistory = S["SignalHistory"];
 export type AssetSignal = S["AssetSignal"];
 export type FutureChart = S["FutureChart"];
 export type TouchChance = S["TouchChance"];
+export type ConfidenceBand = S["ConfidenceBand"];
 export type CarrySignal = S["CarrySignal"];
 export type CarryTypeInfo = S["CarryTypeInfo"];

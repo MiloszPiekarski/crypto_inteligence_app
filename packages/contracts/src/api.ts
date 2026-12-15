@@ -1441,13 +1441,26 @@ export interface components {
             low: number | null;
             /**
              * Measured
-             * @description pokrycie w sprawdzeniu walk-forward
+             * @description pokrycie w sprawdzeniu walk-forward (przy wahaniach jak teraz)
              */
             measured: number;
+            /**
+             * Months
+             * @description miesiące testu (przypadki w miesiącu są zależne)
+             */
+            months: number;
+            /**
+             * Worst Year
+             * @description najniższe pokrycie w jednym roku testu
+             */
+            worst_year: number;
         };
         /**
          * ConfidentForecast
-         * @description Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25).
+         * @description Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25), granice
+         *     dotknięcia i 30 dni (S10, S27). Kalibracja i pokrycie w koszyku wahań takim jak teraz. Tylko
+         *     prognozy, które w teście poza próbą trafiały najwyżej 1 pkt proc. rzadziej, niż obiecują,
+         *     w każdym roku najwyżej 5 pkt proc., z dolną granicą przedziału najwyżej 2 pkt proc. niżej.
          */
         ConfidentForecast: {
             /**
@@ -1465,6 +1478,13 @@ export interface components {
              * @description „nie spadnie poniżej” 90 i 95%
              */
             floors: components["schemas"]["ConfidenceBand"][];
+            /** @description prognozy na 30 dni (null: koszyk wahań nieznany albo bez pomiaru) */
+            month: components["schemas"]["ConfidentMonth"] | null;
+            /**
+             * Omitted
+             * @description prognozy pominięte: w teście nie trzymały pewności
+             */
+            omitted: number;
             /**
              * Period From
              * Format: date
@@ -1475,6 +1495,16 @@ export interface components {
              * Format: date
              */
             period_to: string;
+            /**
+             * Touch Ceilings
+             * @description „w ciągu horyzontu ani razu nie wzrośnie powyżej” 90 i 95% (szczyty świec)
+             */
+            touch_ceilings: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Touch Floors
+             * @description „w ciągu horyzontu ani razu nie spadnie poniżej” 90 i 95% (dołki świec)
+             */
+            touch_floors: components["schemas"]["ConfidenceBand"][];
             /**
              * Volatility Accuracy
              * @description trafność tej prognozy
@@ -1487,6 +1517,57 @@ export interface components {
              * @description wahania w kolejnej dobie wyższe niż zwykle (null: horyzont bez prognozy)
              */
             volatility_higher: boolean | null;
+            /**
+             * Volatility Regime
+             * @description wahania teraz wobec ostatnich 30 dni (kalibracja i pokrycie tego koszyka); null: nieznane, bez prognoz
+             */
+            volatility_regime: ("bardzo_niskie" | "niskie" | "zwykle" | "wysokie" | "bardzo_wysokie") | null;
+        };
+        /**
+         * ConfidentMonth
+         * @description Prognozy conformal na 30 dni (S10, decyzja S27); tylko te, które trzymały pewność.
+         */
+        ConfidentMonth: {
+            /**
+             * Bands
+             * @description dwustronne (tylko sprawdzone)
+             */
+            bands: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Ceilings
+             * @description „za 30 dni nie wyżej niż” (sprawdzone)
+             */
+            ceilings: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Floors
+             * @description „za 30 dni nie niżej niż” (sprawdzone)
+             */
+            floors: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Horizon Hours
+             * @constant
+             */
+            horizon_hours: 720;
+            /**
+             * Months
+             * @description miesiące testu w bieżącym koszyku wahań
+             */
+            months: number;
+            /**
+             * Omitted
+             * @description prognozy pominięte: w teście nie trzymały pewności
+             */
+            omitted: number;
+            /**
+             * Touch Ceilings
+             * @description „ani razu nie wzrośnie powyżej”
+             */
+            touch_ceilings: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Touch Floors
+             * @description „ani razu nie spadnie poniżej”
+             */
+            touch_floors: components["schemas"]["ConfidenceBand"][];
         };
         /**
          * Costs

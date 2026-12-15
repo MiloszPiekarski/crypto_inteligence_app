@@ -976,16 +976,52 @@ class ConfidenceBand(Model):
     level: float = Field(gt=0, lt=1, description="obiecana pewność (0,9 = 90%)")
     low: Price | None
     high: Price | None
-    measured: float = Field(ge=0, le=1, description="pokrycie w sprawdzeniu walk-forward")
+    measured: float = Field(
+        ge=0, le=1, description="pokrycie w sprawdzeniu walk-forward (przy wahaniach jak teraz)"
+    )
     cases: int = Field(ge=1)
+    worst_year: float = Field(ge=0, le=1, description="najniższe pokrycie w jednym roku testu")
+    months: int = Field(ge=1, description="miesiące testu (przypadki w miesiącu są zależne)")
+
+
+class ConfidentMonth(Model):
+    """Prognozy conformal na 30 dni (S10, decyzja S27); tylko te, które trzymały pewność."""
+
+    horizon_hours: Literal[720]
+    bands: list[ConfidenceBand] = Field(description="dwustronne (tylko sprawdzone)")
+    floors: list[ConfidenceBand] = Field(description="„za 30 dni nie niżej niż” (sprawdzone)")
+    ceilings: list[ConfidenceBand] = Field(description="„za 30 dni nie wyżej niż” (sprawdzone)")
+    touch_floors: list[ConfidenceBand] = Field(description="„ani razu nie spadnie poniżej”")
+    touch_ceilings: list[ConfidenceBand] = Field(description="„ani razu nie wzrośnie powyżej”")
+    omitted: int = Field(ge=0, description="prognozy pominięte: w teście nie trzymały pewności")
+    months: int = Field(ge=1, description="miesiące testu w bieżącym koszyku wahań")
 
 
 class ConfidentForecast(Model):
-    """Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25)."""
+    """Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25), granice
+    dotknięcia i 30 dni (S10, S27). Kalibracja i pokrycie w koszyku wahań takim jak teraz. Tylko
+    prognozy, które w teście poza próbą trafiały najwyżej 1 pkt proc. rzadziej, niż obiecują,
+    w każdym roku najwyżej 5 pkt proc., z dolną granicą przedziału najwyżej 2 pkt proc. niżej."""
 
     bands: list[ConfidenceBand] = Field(description="dwustronne 80, 90 i 95%")
     floors: list[ConfidenceBand] = Field(description="„nie spadnie poniżej” 90 i 95%")
     ceilings: list[ConfidenceBand] = Field(description="„nie wzrośnie powyżej” 90 i 95%")
+    touch_floors: list[ConfidenceBand] = Field(
+        description="„w ciągu horyzontu ani razu nie spadnie poniżej” 90 i 95% (dołki świec)"
+    )
+    touch_ceilings: list[ConfidenceBand] = Field(
+        description="„w ciągu horyzontu ani razu nie wzrośnie powyżej” 90 i 95% (szczyty świec)"
+    )
+    omitted: int = Field(ge=0, description="prognozy pominięte: w teście nie trzymały pewności")
+    volatility_regime: (
+        Literal["bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie"] | None
+    ) = Field(
+        description="wahania teraz wobec ostatnich 30 dni (kalibracja i pokrycie tego koszyka); "
+        "null: nieznane, bez prognoz"
+    )
+    month: ConfidentMonth | None = Field(
+        description="prognozy na 30 dni (null: koszyk wahań nieznany albo bez pomiaru)"
+    )
     volatility_higher: bool | None = Field(
         description="wahania w kolejnej dobie wyższe niż zwykle (null: horyzont bez prognozy)"
     )

@@ -8,6 +8,7 @@ import { cenaZLiczby, czas, liczba, procent } from "@/lib/format";
 import type {
   CarrySignal,
   CarryTypeInfo,
+  ConfidenceBand,
   FutureChart,
   SignalTypeInfo,
   TouchChance,
@@ -269,9 +270,90 @@ export function zastrzezenieStopu(c: FutureChart["checked"]): string {
   );
 }
 
+/** Prognoza z najwyższą obiecaną pewnością spośród pokazanych (API daje tylko sprawdzone). */
+function najwyzszy(bs: ConfidenceBand[]): ConfidenceBand | undefined {
+  return [...bs].sort((a, b) => b.level - a.level)[0];
+}
+
+/** Wynik testu prognozy: pokrycie przy wahaniach jak teraz i najgorszy rok (recenzja S10a). */
+function trafialo(b: ConfidenceBand): string {
+  return (
+    `w teście przy podobnych wahaniach trafiało w ${procent(b.measured, 1)} przypadków, ` +
+    `w najgorszym roku w ${procent(b.worst_year, 1)}`
+  );
+}
+
+/** Zdania prognoz jednego horyzontu; `kiedy` = „za 24 godziny”, `okres` = „24 godzin”. */
+function zdaniaHoryzontu(
+  c: {
+    bands: ConfidenceBand[];
+    floors: ConfidenceBand[];
+    ceilings: ConfidenceBand[];
+    touch_floors: ConfidenceBand[];
+    touch_ceilings: ConfidenceBand[];
+  },
+  asset: string,
+  kiedy: string,
+  okres: string,
+  quote: string,
+): string[] {
+  const out: string[] = [];
+  const b = c.bands.find((x) => x.level === 0.9) ?? najwyzszy(c.bands);
+  if (b?.low != null && b.high != null) {
+    out.push(
+      `Z ${procent(b.level, 0)} pewnością cena ${asset} ${kiedy} będzie między ` +
+        `${cenaZLiczby(b.low)} a ${cenaZLiczby(b.high)} ${quote} (${trafialo(b)}).`,
+    );
+  }
+  const f = najwyzszy(c.floors);
+  if (f?.low != null) {
+    out.push(
+      `Z ${procent(f.level, 0)} pewnością ${kiedy} nie będzie niżej niż ` +
+        `${cenaZLiczby(f.low)} ${quote} (${trafialo(f)}).`,
+    );
+  }
+  const g = najwyzszy(c.ceilings);
+  if (g?.high != null) {
+    out.push(
+      `Z ${procent(g.level, 0)} pewnością ${kiedy} nie będzie wyżej niż ` +
+        `${cenaZLiczby(g.high)} ${quote} (${trafialo(g)}).`,
+    );
+  }
+  const tf = najwyzszy(c.touch_floors);
+  if (tf?.low != null) {
+    out.push(
+      `W ciągu ${okres} z ${procent(tf.level, 0)} pewnością cena ani razu nie spadnie poniżej ` +
+        `${cenaZLiczby(tf.low)} ${quote} (${trafialo(tf)}).`,
+    );
+  }
+  const tc = najwyzszy(c.touch_ceilings);
+  if (tc?.high != null) {
+    out.push(
+      `W ciągu ${okres} z ${procent(tc.level, 0)} pewnością cena ani razu nie wzrośnie powyżej ` +
+        `${cenaZLiczby(tc.high)} ${quote} (${trafialo(tc)}).`,
+    );
+  }
+  return out;
+}
+
+/** Koszyk wahań słowami (pole `volatility_regime` z API, r = σ teraz / mediana σ z 30 dni). */
+export const WAHANIA: Record<NonNullable<FutureChart["confident"]["volatility_regime"]>, string> = {
+  bardzo_niskie: "dużo niższe niż zwykle (poniżej 0,75 mediany z ostatnich 30 dni)",
+  niskie: "niższe niż zwykle (0,75–0,9 mediany z ostatnich 30 dni)",
+  zwykle: "takie jak zwykle (0,9–1,15 mediany z ostatnich 30 dni)",
+  wysokie: "wyższe niż zwykle (1,15–1,5 mediany z ostatnich 30 dni)",
+  bardzo_wysokie: "dużo wyższe niż zwykle (powyżej 1,5 mediany z ostatnich 30 dni)",
+};
+
+/** Powód pominięcia prognozy: dokładnie warunki reguły S27 (recenzja S10a, W2). */
+const WARUNEK = "pokrycie w całym teście, w każdym roku i w dolnej granicy przedziału niepewności";
+
 /**
- * Prognozy z wysoką i prawdziwą pewnością (krok S8, decyzja S25): pasma conformal z API
- * (`confident`) słowami, każda z pokryciem zmierzonym poza próbą, żeby „90%” znaczyło 90%.
+ * Prognozy z wysoką i prawdziwą pewnością (krok S8, decyzja S25; S10, decyzja S27): pasma
+ * conformal i granice dotknięcia z API (`confident`) słowami. API daje tylko prognozy, które
+ * w teście poza próbą trzymały pewność przy wahaniach takich jak teraz; najpierw te wahania,
+ * potem każda prognoza z pokryciem i najgorszym rokiem, na końcu liczba pominiętych i powód
+ * (recenzja S10a: B2, W1, W2, D2).
  */
 export function pewnePrognozy(
   c: FutureChart["confident"],
@@ -279,34 +361,57 @@ export function pewnePrognozy(
   godziny: number,
   quote = "USDT",
 ): string[] {
+  if (c.volatility_regime === null) {
+    return [
+      "Bez prognoz z pewnością: brak pełnych 30 dni danych o wahaniach tej waluty albo pomiaru " +
+        "w teście dla takich wahań.",
+    ];
+  }
   const kiedy = godziny === 24 ? "za 24 godziny" : "za 7 dni";
-  const trafialo = (m: number) => `w teście trafiało w ${procent(m, 1)} przypadków`;
-  const out: string[] = [];
-  const b90 = c.bands.find((b) => b.level === 0.9);
-  if (b90?.low != null && b90.high != null) {
-    out.push(
-      `Z 90% pewnością cena ${asset} ${kiedy} będzie między ${cenaZLiczby(b90.low)} a ` +
-        `${cenaZLiczby(b90.high)} ${quote} (${trafialo(b90.measured)}).`,
-    );
-  }
-  const f95 = c.floors.find((b) => b.level === 0.95);
-  if (f95?.low != null) {
-    out.push(
-      `Z 95% pewnością nie spadnie poniżej ${cenaZLiczby(f95.low)} ${quote} ` +
-        `(${trafialo(f95.measured)}).`,
-    );
-  }
-  const c95 = c.ceilings.find((b) => b.level === 0.95);
-  if (c95?.high != null) {
-    out.push(
-      `Z 95% pewnością nie wzrośnie powyżej ${cenaZLiczby(c95.high)} ${quote} ` +
-        `(${trafialo(c95.measured)}).`,
-    );
-  }
+  const okres = godziny === 24 ? "24 godzin" : "7 dni";
+  const out = [
+    `Wahania teraz: ${WAHANIA[c.volatility_regime]}; poniższe liczby zmierzono w teście przy ` +
+      "takich wahaniach.",
+    ...zdaniaHoryzontu(c, asset, kiedy, okres, quote),
+  ];
   if (c.volatility_higher !== null && c.volatility_accuracy !== null) {
     out.push(
-      `Wahania w najbliższej dobie: ${c.volatility_higher ? "większe" : "mniejsze"} niż zwykle ` +
-        `w ostatnim miesiącu (ta prognoza trafiała w ${procent(c.volatility_accuracy, 0)} przypadków).`,
+      `W najbliższej dobie wahania będą ${c.volatility_higher ? "większe" : "mniejsze"} niż ` +
+        `mediana z ostatnich 30 dni (ta prognoza trafiała w ${procent(c.volatility_accuracy, 0)} ` +
+        "przypadków).",
+    );
+  }
+  if (c.omitted > 0) {
+    out.push(
+      `Pozostałe prognozy na ten horyzont (${c.omitted}) pomijamy: przy takich wahaniach ` +
+        `w teście nie spełniły warunku pewności (${WARUNEK}).`,
+    );
+  }
+  return out;
+}
+
+/**
+ * Prognozy na 30 dni (krok S10, decyzja S27): tylko te, które w teście trzymały pewność przy
+ * wahaniach takich jak teraz; gdy żadna nie przeszła, mówimy to wprost z liczbą miesięcy testu
+ * z API (recenzja S10a, W2).
+ */
+export function pewneNaMiesiac(
+  m: FutureChart["confident"]["month"],
+  asset: string,
+  quote = "USDT",
+): string[] {
+  if (!m) return [];
+  const out = zdaniaHoryzontu(m, asset, "za 30 dni", "30 dni", quote);
+  if (out.length === 0) {
+    return [
+      `Na 30 dni nie pokazujemy żadnej prognozy z pewnością: w teście (${m.months} miesięcy ` +
+        `przy takich wahaniach) żadna nie spełniła warunku pewności (${WARUNEK}).`,
+    ];
+  }
+  if (m.omitted > 0) {
+    out.push(
+      `Pozostałe prognozy na 30 dni (${m.omitted}) pomijamy: w teście nie spełniły warunku ` +
+        `pewności (${WARUNEK}).`,
     );
   }
   return out;

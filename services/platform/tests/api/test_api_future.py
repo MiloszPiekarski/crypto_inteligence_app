@@ -77,8 +77,27 @@ def test_future_check_equals_measured_report() -> None:
         assert c["pairs"] == 20
 
 
+def _shown(c: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    kinds = (
+        ("bands", "dwustronne"), ("floors", "nie_ponizej"), ("ceilings", "nie_powyzej"),
+        ("touch_floors", "nie_dotknie_ponizej"), ("touch_ceilings", "nie_dotknie_powyzej"),
+    )  # fmt: skip
+    return {f"{k}_{b['level']}": b for kind, k in kinds for b in c[kind]}
+
+
+def _rule(level: float, e: dict[str, Any]) -> bool:
+    # reguła S27 liczona niezależnie od kodu (`reliable`): całość, lata, przedział
+    return (
+        round(level - e["coverage"], 9) <= 0.01
+        and round(level - min(e["by_year"].values()), 9) <= 0.05
+        and round(level - e["ci_low"], 9) <= 0.02
+    )
+
+
 def test_confident_forecast_equals_walk_forward_report() -> None:
-    """S8: zmierzone pokrycie pasm w API = sprawdzenie walk-forward zapisane w repo."""
+    """S8 i S10 (recenzja S10a): pokazane prognozy w API = te, które w sprawdzeniu walk-forward
+    zapisanym w repo trzymały pewność w bieżącym koszyku wahań; pokrycie, najgorszy rok i liczba
+    miesięcy z raportu; pozostałe policzone w `omitted`; 30 dni w tym samym koszyku."""
     raw = json.loads(
         (
             Path(__file__).resolve().parents[4] / "docs/praca/raport-sygnaly/pasma-conformal.json"
@@ -88,11 +107,30 @@ def test_confident_forecast_equals_walk_forward_report() -> None:
     for horizon, hours in (("24h", "24h"), ("7d", "168h")):
         code, body = _get(client, f"/v1/assets/{asset_public_id('BTC')}/future", horizon=horizon)
         assert code == 200
-        c, wf = body["confident"], raw[hours]["walk_forward"]
+        c = body["confident"]
+        regime = c["volatility_regime"]
+        assert regime in ("bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie")
+        for part, key in ((c, hours), (c["month"], "720h")):
+            wf = raw[key]["walk_forward"][regime]
+            shown = _shown(part)
+            for k, e in wf.items():
+                level = float(k.rsplit("_", 1)[1])
+                assert (k in shown) == _rule(level, e), (key, k)
+                if k in shown:
+                    b = shown[k]
+                    assert b["measured"] == e["coverage"]
+                    assert b["worst_year"] == min(e["by_year"].values())
+                    assert b["months"] == e["months"]
+            assert part["omitted"] == 11 - len(shown)
+            if key == "720h":
+                assert part["months"] == max(e["months"] for e in wf.values())
         for b in c["bands"]:
-            assert b["measured"] == wf[f"dwustronne_{b['level']}"]["coverage"]
             assert b["low"] < body["price"] < b["high"]
-            assert abs(b["measured"] - b["level"]) < 0.02  # pewność prawdziwa: ±2 pkt proc.
-        for b in c["floors"]:
-            assert b["measured"] == wf[f"nie_ponizej_{b['level']}"]["coverage"]
+        for b in c["floors"] + c["touch_floors"]:
             assert b["low"] < body["price"]
+        for b in c["ceilings"] + c["touch_ceilings"]:
+            assert body["price"] < b["high"]
+    # 30 dni: w żadnym koszyku nic nie przechodzi reguły (raport S10a)
+    for regime in ("bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie"):
+        wm = raw["720h"]["walk_forward"][regime]
+        assert not any(_rule(float(k.rsplit("_", 1)[1]), e) for k, e in wm.items())

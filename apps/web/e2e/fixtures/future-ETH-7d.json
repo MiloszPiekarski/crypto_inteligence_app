@@ -4860,61 +4860,61 @@
     "rare_realized": 0.076
   },
   "confident": {
-    "bands": [
-      {
-        "level": 0.8,
-        "low": 1832.3449176696663,
-        "high": 2937.4297152203253,
-        "measured": 0.8027,
-        "cases": 21233
-      },
-      {
-        "level": 0.9,
-        "low": 1667.0001952763128,
-        "high": 3312.4628460638364,
-        "measured": 0.9048,
-        "cases": 21233
-      },
-      {
-        "level": 0.95,
-        "low": 1508.3174378153926,
-        "high": 3749.7696886199387,
-        "measured": 0.9512,
-        "cases": 21233
-      }
-    ],
-    "floors": [
-      {
-        "level": 0.9,
-        "low": 1832.3449176696663,
-        "high": null,
-        "measured": 0.8919,
-        "cases": 21233
-      },
-      {
-        "level": 0.95,
-        "low": 1667.0001952763128,
-        "high": null,
-        "measured": 0.9483,
-        "cases": 21233
-      }
-    ],
+    "bands": [],
+    "floors": [],
     "ceilings": [
       {
         "level": 0.9,
         "low": null,
-        "high": 2937.4297152203253,
-        "measured": 0.9108,
-        "cases": 21233
+        "high": 2684.5382608483246,
+        "measured": 0.9232,
+        "cases": 16656,
+        "worst_year": 0.8889,
+        "months": 35
       },
       {
         "level": 0.95,
         "low": null,
-        "high": 3312.4628460638364,
-        "measured": 0.9565,
-        "cases": 21233
+        "high": 2878.901796831053,
+        "measured": 0.9603,
+        "cases": 16656,
+        "worst_year": 0.9429,
+        "months": 35
       }
     ],
+    "touch_floors": [],
+    "touch_ceilings": [
+      {
+        "level": 0.9,
+        "low": null,
+        "high": 2929.3724548195914,
+        "measured": 0.921,
+        "cases": 16656,
+        "worst_year": 0.9043,
+        "months": 35
+      },
+      {
+        "level": 0.95,
+        "low": null,
+        "high": 3198.1859262604994,
+        "measured": 0.9604,
+        "cases": 16656,
+        "worst_year": 0.9466,
+        "months": 35
+      }
+    ],
+    "omitted": 7,
+    "volatility_regime": "wysokie",
+    "month": {
+      "horizon_hours": 720,
+      "bands": [],
+      "floors": [],
+      "ceilings": [],
+      "touch_floors": [],
+      "touch_ceilings": [],
+      "omitted": 11,
+      "months": 35
+    },
     "volatility_higher": null,
     "volatility_accuracy": null,
     "volatility_cases": null,

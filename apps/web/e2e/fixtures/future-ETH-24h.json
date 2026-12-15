@@ -2955,61 +2955,89 @@
     "bands": [
       {
         "level": 0.8,
-        "low": 2128.7422621324663,
-        "high": 2505.5094112602033,
-        "measured": 0.7962,
-        "cases": 21359
+        "low": 2147.873815262427,
+        "high": 2457.3295302234587,
+        "measured": 0.8035,
+        "cases": 16705,
+        "worst_year": 0.7918,
+        "months": 36
       },
       {
         "level": 0.9,
-        "low": 2056.2583598248557,
-        "high": 2597.4715393531224,
-        "measured": 0.8972,
-        "cases": 21359
+        "low": 2091.4099091850017,
+        "high": 2524.5301360504272,
+        "measured": 0.9006,
+        "cases": 16705,
+        "worst_year": 0.8922,
+        "months": 36
       },
       {
         "level": 0.95,
-        "low": 1985.5553106182429,
-        "high": 2686.2939038380205,
-        "measured": 0.9488,
-        "cases": 21359
+        "low": 2021.1761555448388,
+        "high": 2595.315147643185,
+        "measured": 0.9489,
+        "cases": 16705,
+        "worst_year": 0.9467,
+        "months": 36
       }
     ],
-    "floors": [
-      {
-        "level": 0.9,
-        "low": 2128.7422621324663,
-        "high": null,
-        "measured": 0.895,
-        "cases": 21359
-      },
-      {
-        "level": 0.95,
-        "low": 2056.2583598248557,
-        "high": null,
-        "measured": 0.9472,
-        "cases": 21359
-      }
-    ],
+    "floors": [],
     "ceilings": [
       {
         "level": 0.9,
         "low": null,
-        "high": 2505.5094112602033,
-        "measured": 0.9012,
-        "cases": 21359
+        "high": 2457.3295302234587,
+        "measured": 0.9133,
+        "cases": 16705,
+        "worst_year": 0.9068,
+        "months": 36
       },
       {
         "level": 0.95,
         "low": null,
-        "high": 2597.4715393531224,
-        "measured": 0.95,
-        "cases": 21359
+        "high": 2524.5301360504272,
+        "measured": 0.9584,
+        "cases": 16705,
+        "worst_year": 0.9566,
+        "months": 36
       }
     ],
+    "touch_floors": [],
+    "touch_ceilings": [
+      {
+        "level": 0.9,
+        "low": null,
+        "high": 2534.317809343682,
+        "measured": 0.9155,
+        "cases": 16705,
+        "worst_year": 0.899,
+        "months": 36
+      },
+      {
+        "level": 0.95,
+        "low": null,
+        "high": 2611.5318247341775,
+        "measured": 0.9597,
+        "cases": 16705,
+        "worst_year": 0.9501,
+        "months": 36
+      }
+    ],
+    "omitted": 4,
+    "volatility_regime": "wysokie",
+    "month": {
+      "horizon_hours": 720,
+      "bands": [],
+      "floors": [],
+      "ceilings": [],
+      "touch_floors": [],
+      "touch_ceilings": [],
+      "omitted": 11,
+      "months": 35
+    },
     "volatility_higher": true,
-    "volatility_accuracy": 0.6222,
-    "volatility_cases": 21359,
+    "volatility_accuracy": 0.6354,
+    "volatility_cases": 85436,
     "period_from": "2024-01-01",
     "period_to": "2026-12-04"
   },

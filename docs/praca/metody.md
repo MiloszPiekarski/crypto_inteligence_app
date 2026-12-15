@@ -956,3 +956,15 @@ w 2024 r. (36 sygnałów, 92%); w 2025 r. 18 sygnałów i wynik bliski zera, w o
 `wyłączony`. Sygnał carry jest ważny do wejścia przez godzinę po decyzji, a obie nogi
 zamyka się po rozliczeniu fundingu w terminie. Reguła bez modelu („zawsze carry”) traci:
 przewagę daje wybór chwili.
+
+**Pewne prognozy ceny (S8, S10a, decyzje S25 i S27):** pasma conformal na zwrocie
+standaryzowanym z = ln(C_(t+H) / C_t) / (σ_EWMA · √H) oraz granice dotknięcia z dołków
+i szczytów świec 1 h w (t, t + H]; granica = cena · e^(q · σ_EWMA · √H), kwantyle q
+z przypadków wszystkich par z ostatnich 730 dni o wyniku znanym przed chwilą prognozy, osobno
+w pięciu koszykach wahań r = σ_EWMA / mediana σ dobowej z 30 dni (< 0,75; 0,75–0,9;
+0,9–1,15; 1,15–1,5; ≥ 1,5).
+Decyzje co 6 h; walk-forward od 2024-01-01. Na stronie tylko prognozy, które w bieżącym
+koszyku trafiały najwyżej 1 pkt proc. rzadziej, niż obiecują, w każdym roku najwyżej 5 pkt
+proc. rzadziej, z dolną granicą 95% przedziału z bootstrapu bloków 3 miesięcy najwyżej
+2 pkt proc. poniżej obietnicy; każda z pokryciem i najgorszym rokiem, liczba pominiętych
+wprost. Wyniki: `docs/praca/raport-sygnaly-s10.md` (30 dni: żadna prognoza nie przechodzi).

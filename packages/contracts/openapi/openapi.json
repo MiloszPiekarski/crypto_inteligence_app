@@ -1865,10 +1865,23 @@
             "title": "Low"
           },
           "measured": {
-            "description": "pokrycie w sprawdzeniu walk-forward",
+            "description": "pokrycie w sprawdzeniu walk-forward (przy wahaniach jak teraz)",
             "maximum": 1.0,
             "minimum": 0.0,
             "title": "Measured",
+            "type": "number"
+          },
+          "months": {
+            "description": "miesiące testu (przypadki w miesiącu są zależne)",
+            "minimum": 1.0,
+            "title": "Months",
+            "type": "integer"
+          },
+          "worst_year": {
+            "description": "najniższe pokrycie w jednym roku testu",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Worst Year",
             "type": "number"
           }
         },
@@ -1877,14 +1890,16 @@
           "low",
           "high",
           "measured",
-          "cases"
+          "cases",
+          "worst_year",
+          "months"
         ],
         "title": "ConfidenceBand",
         "type": "object"
       },
       "ConfidentForecast": {
         "additionalProperties": false,
-        "description": "Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25).",
+        "description": "Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25), granice\ndotknięcia i 30 dni (S10, S27). Kalibracja i pokrycie w koszyku wahań takim jak teraz. Tylko\nprognozy, które w teście poza próbą trafiały najwyżej 1 pkt proc. rzadziej, niż obiecują,\nw każdym roku najwyżej 5 pkt proc., z dolną granicą przedziału najwyżej 2 pkt proc. niżej.",
         "properties": {
           "bands": {
             "description": "dwustronne 80, 90 i 95%",
@@ -1910,6 +1925,23 @@
             "title": "Floors",
             "type": "array"
           },
+          "month": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfidentMonth"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "prognozy na 30 dni (null: koszyk wahań nieznany albo bez pomiaru)"
+          },
+          "omitted": {
+            "description": "prognozy pominięte: w teście nie trzymały pewności",
+            "minimum": 0.0,
+            "title": "Omitted",
+            "type": "integer"
+          },
           "period_from": {
             "format": "date",
             "title": "Period From",
@@ -1919,6 +1951,22 @@
             "format": "date",
             "title": "Period To",
             "type": "string"
+          },
+          "touch_ceilings": {
+            "description": "„w ciągu horyzontu ani razu nie wzrośnie powyżej” 90 i 95% (szczyty świec)",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Touch Ceilings",
+            "type": "array"
+          },
+          "touch_floors": {
+            "description": "„w ciągu horyzontu ani razu nie spadnie poniżej” 90 i 95% (dołki świec)",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Touch Floors",
+            "type": "array"
           },
           "volatility_accuracy": {
             "anyOf": [
@@ -1957,12 +2005,36 @@
             ],
             "description": "wahania w kolejnej dobie wyższe niż zwykle (null: horyzont bez prognozy)",
             "title": "Volatility Higher"
+          },
+          "volatility_regime": {
+            "anyOf": [
+              {
+                "enum": [
+                  "bardzo_niskie",
+                  "niskie",
+                  "zwykle",
+                  "wysokie",
+                  "bardzo_wysokie"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wahania teraz wobec ostatnich 30 dni (kalibracja i pokrycie tego koszyka); null: nieznane, bez prognoz",
+            "title": "Volatility Regime"
           }
         },
         "required": [
           "bands",
           "floors",
           "ceilings",
+          "touch_floors",
+          "touch_ceilings",
+          "omitted",
+          "volatility_regime",
+          "month",
           "volatility_higher",
           "volatility_accuracy",
           "volatility_cases",
@@ -1970,6 +2042,81 @@
           "period_to"
         ],
         "title": "ConfidentForecast",
+        "type": "object"
+      },
+      "ConfidentMonth": {
+        "additionalProperties": false,
+        "description": "Prognozy conformal na 30 dni (S10, decyzja S27); tylko te, które trzymały pewność.",
+        "properties": {
+          "bands": {
+            "description": "dwustronne (tylko sprawdzone)",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Bands",
+            "type": "array"
+          },
+          "ceilings": {
+            "description": "„za 30 dni nie wyżej niż” (sprawdzone)",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Ceilings",
+            "type": "array"
+          },
+          "floors": {
+            "description": "„za 30 dni nie niżej niż” (sprawdzone)",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Floors",
+            "type": "array"
+          },
+          "horizon_hours": {
+            "const": 720,
+            "title": "Horizon Hours",
+            "type": "integer"
+          },
+          "months": {
+            "description": "miesiące testu w bieżącym koszyku wahań",
+            "minimum": 1.0,
+            "title": "Months",
+            "type": "integer"
+          },
+          "omitted": {
+            "description": "prognozy pominięte: w teście nie trzymały pewności",
+            "minimum": 0.0,
+            "title": "Omitted",
+            "type": "integer"
+          },
+          "touch_ceilings": {
+            "description": "„ani razu nie wzrośnie powyżej”",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Touch Ceilings",
+            "type": "array"
+          },
+          "touch_floors": {
+            "description": "„ani razu nie spadnie poniżej”",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Touch Floors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "horizon_hours",
+          "bands",
+          "floors",
+          "ceilings",
+          "touch_floors",
+          "touch_ceilings",
+          "omitted",
+          "months"
+        ],
+        "title": "ConfidentMonth",
         "type": "object"
       },
       "Costs": {

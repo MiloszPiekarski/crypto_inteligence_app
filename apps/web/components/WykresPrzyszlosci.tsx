@@ -4,6 +4,7 @@ import { useStrefa } from "@/components/Strefa";
 import { useWykres } from "@/components/useWykres";
 import { cenaZLiczby, czas, liczba, procent } from "@/lib/format";
 import {
+  pewneNaMiesiac,
   pewnePrognozy,
   sprawdzenieSlowami,
   szansaDotkniecia,
@@ -214,11 +215,26 @@ export function WykresPrzyszlosci({
           ) : null,
         )}
       </fieldset>
+      <p className="drugorzedny" data-testid="przyszlosc-pewne-od">
+        Prognozy liczone od {czas(f.as_of, strefa)} (zamknięcie ostatniej świecy 1 h); „ani razu”
+        sprawdzamy na dołkach i szczytach świec 1 h ceny referencyjnej (mediana giełd, jak na
+        wykresie), także krótkich knotach.
+      </p>
       <ul className="stos-maly" data-testid="przyszlosc-pewne">
         {pewnePrognozy(f.confident, f.asset, f.horizon_hours).map((t) => (
           <li key={t}>{t}</li>
         ))}
       </ul>
+      {f.confident.month ? (
+        <>
+          <p className="drugorzedny">Na 30 dni:</p>
+          <ul className="stos-maly" data-testid="przyszlosc-miesiac">
+            {pewneNaMiesiac(f.confident.month, f.asset).map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       <Wykres f={f} sygnal={sygnal} />
       <p data-testid="przyszlosc-opis">
         Za {f.horizon_hours === 24 ? "24 godziny" : "7 dni"} cena {f.asset} w 9 na 10 symulacji

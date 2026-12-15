@@ -15,7 +15,7 @@ import logging
 from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -30,6 +30,7 @@ from goatcash.http_api.schemas import (
     CarryYear,
     ConfidenceBand,
     ConfidentForecast,
+    ConfidentMonth,
     FutureChart,
     FutureCheck,
     FutureLevel,
@@ -192,6 +193,8 @@ def _band(b: Band) -> ConfidenceBand:
         high=b.high,
         measured=b.measured,
         cases=b.cases,
+        worst_year=b.worst_year,
+        months=b.months,
     )
 
 
@@ -201,6 +204,25 @@ def _confident(f: FuturePaths) -> ConfidentForecast:
         bands=[_band(b) for b in v.bands],
         floors=[_band(b) for b in v.floors],
         ceilings=[_band(b) for b in v.ceilings],
+        touch_floors=[_band(b) for b in v.touch_floors],
+        touch_ceilings=[_band(b) for b in v.touch_ceilings],
+        month=None
+        if v.month is None
+        else ConfidentMonth(
+            horizon_hours=720,
+            bands=[_band(b) for b in v.month.bands],
+            floors=[_band(b) for b in v.month.floors],
+            ceilings=[_band(b) for b in v.month.ceilings],
+            touch_floors=[_band(b) for b in v.month.touch_floors],
+            touch_ceilings=[_band(b) for b in v.month.touch_ceilings],
+            omitted=v.month.omitted,
+            months=v.month.months,
+        ),
+        omitted=v.omitted,
+        volatility_regime=cast(
+            Literal["bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie"] | None,
+            v.regime,
+        ),
         volatility_higher=v.vol_higher,
         volatility_accuracy=v.vol_accuracy,
         volatility_cases=v.vol_cases,
