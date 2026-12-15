@@ -272,7 +272,10 @@ prosty język, potem szczegóły (`docs/frontend-kinowy/spojnosc.md`, zasada 12)
   panele zakładek, tabela „Rynki teraz” z zakładkami w adresie (P17); znak kozy en face
   z cząstek nad szczytem zamiast bryły 3D, bez czerwonych oczu (P18); przy znaku zakładki
   szkielet ładowania czeka ukryty, więc przy wolnej Trafności modeli nic nie wchodzi na wagę;
-  wykres „Możliwe ceny za 24 h” na telefonie z podpisami w jednej linii (P19). **⏳ PR w toku.**
+  wykres „Możliwe ceny za 24 h” na telefonie z podpisami w jednej linii (P19). **Scalony
+  12.12.2026 #315 (`82c89d2`)**; przed scaleniem lokalnie: Vitest 404, Playwright 212
+  (jeden proces), kontrola języka 69 widoków. CI 48993867142 i `deploy-staging` 48993867144
+  na `main` `82c89d2` zielone; zrzuty stagingu w `docs/praca/gui/staging-2026-12-15-fala4/`.
 - **Koszt LLM:** fale 3 i 4 bez wywołań modeli. Stan łączny: sekcja „Audyt końcowy rozszerzenia
   09.12.2026 (ponowny, 12.12.2026)” na początku pliku (najwyżej ok. 9,23 USD z 10 USD do
   końca 12.12.2026).

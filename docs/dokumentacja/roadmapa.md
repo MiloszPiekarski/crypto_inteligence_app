@@ -148,9 +148,11 @@ nowy widok” #307 (`fb66eaa`), koza z cząstek na szczycie #308 (`0f98e64`). Ws
 płatnych generatorów. Przed scaleniem #308 stan końcowy (z #310 innej sesji) sprawdzony
 lokalnie: Vitest 369, Playwright 201, kontrola języka 69 widoków.
 
-**Czwarta fala (prośby właściciela 12.12.2026):** P16–P19 ⏳: ostre tła z pasem pod nagłówkiem,
+**Czwarta fala (prośby właściciela 12.12.2026):** P16–P19 ✅: ostre tła z pasem pod nagłówkiem,
 strona główna w układzie dużych giełd, znak kozy en face nad szczytem, przejście bez szkieletu
-na znaku i wykres 24 h na telefonie; jeden PR („zrób za jednym zamachem”).
+na znaku i wykres 24 h na telefonie; jeden PR („zrób za jednym zamachem”) #315 (`82c89d2`).
+CI 48993867142 i `deploy-staging` 48993867144 na `main` zielone; zrzuty stagingu
+`docs/praca/gui/staging-2026-12-15-fala4/`.
 
 ## Ścieżka sygnałów (od 13.12.2026, ADR-0011)
 
