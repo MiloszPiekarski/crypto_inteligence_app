@@ -183,10 +183,12 @@ function SygnalyTeraz({
   sygnaly,
   dziennik,
   ids,
+  strefa,
 }: {
   sygnaly: SignalsNow | null;
   dziennik: SignalHistory | null;
   ids: Record<string, string>;
+  strefa: string;
 }) {
   return (
     <section
@@ -216,13 +218,25 @@ function SygnalyTeraz({
             </li>
           ))}
         </ul>
-      ) : (
+      ) : sygnaly.carry.length === 0 ? (
         <p data-testid="start-sygnaly-brak">
           {sygnaly.enabled_types === 0
             ? "Brak sygnału: żaden typ sygnału nie ma teraz potwierdzonej przewagi, więc nie podpowiadamy „kup” ani „sprzedaj”."
-            : "Brak sygnału: model nie widzi teraz żadnej waluty z pewnością co najmniej 60%."}
+            : "Brak sygnału kierunku (kup albo sprzedaj). Carry ma przewagę w teście; teraz model nie widzi pary z pewnością co najmniej 60%."}
         </p>
-      )}
+      ) : null}
+      {sygnaly && sygnaly.carry.length > 0 ? (
+        <ul className="stos" data-testid="start-carry">
+          {sygnaly.carry.map((c) => (
+            <li key={c.signal_id}>
+              <strong>Carry {c.asset}</strong>: kup na spot i sprzedaj kontrakt za tę samą kwotę,
+              zamknij {czas(c.close_by, strefa)}; pewność{" "}
+              <span className="liczby">{procent(c.confidence, 0)}</span>.{" "}
+              <Link href="/sygnaly">Plan krok po kroku</Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {dziennik && dziennik.settled >= dziennik.min_signals ? (
         <p className="drugorzedny" data-testid="start-sygnaly-wynik">
           Średni wynik jednego sygnału po kosztach: {procent(wynikProcent(dziennik.mean_net ?? 0))}{" "}
@@ -300,6 +314,7 @@ export default async function StronaGlowna({
           sygnaly={sygnaly.ok ? sygnaly.data : null}
           dziennik={dziennik.ok ? dziennik.data : null}
           ids={Object.fromEntries(w.map((x) => [x.symbol, x.id]))}
+          strefa={strefa}
         />
 
         <section

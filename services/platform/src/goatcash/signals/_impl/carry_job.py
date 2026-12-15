@@ -140,7 +140,7 @@ class CarryJob:
             done = settle_carry(s.as_of_ms, s.hours, s.premium_entry, funding, premium)
             if done is not None:
                 fsum, p_out, net = done
-                res.changed.append(self.store.close(s.public_id, fsum, p_out, net, now_ms))
+                res.changed.append(self.store.settle(s.public_id, fsum, p_out, net, now_ms))
                 res.settled += 1
             elif now_ms >= s.close_by_ms + STALE_MS:
                 res.changed.append(self.store.invalidate(s.public_id, now_ms))

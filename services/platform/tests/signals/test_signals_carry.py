@@ -193,7 +193,7 @@ def test_store_rejects_late_low_confidence_and_closed_changes() -> None:
         store.insert(replace(c, confidence=0.55), now_ms=T0)
     assert store.insert(c, now_ms=T0 + 60_000)
     assert not store.insert(replace(c, public_id="b"), now_ms=T0 + 60_000)  # ten sam klucz
-    store.close("a", 0.001, 0.0, 0.0008, T0 + 168 * HOUR)
+    store.settle("a", 0.001, 0.0, 0.0008, T0 + 168 * HOUR)
     with pytest.raises(ValueError, match="niezmienne"):
         store.invalidate("a", T0 + 200 * HOUR)
 

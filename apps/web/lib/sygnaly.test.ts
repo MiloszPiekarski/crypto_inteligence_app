@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import przyszlosc from "@/e2e/fixtures/future-BTC-24h.json";
 import sygnal from "@/e2e/fixtures/signal-BTC.json";
+import sygnalyTeraz from "@/e2e/fixtures/signals.json";
 import sygnalyBrak from "@/e2e/fixtures/signals-brak.json";
 import { procent } from "@/lib/format";
 import {
+  carryTypSlowami,
   czynnosc,
   dataDnia,
   kapitalZCiasteczka,
+  krokiCarry,
   krokiPlanu,
   najgorszeWejscie,
   naZywoTypu,
@@ -171,5 +174,36 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, conformal)", () => {
     for (const b of [...f.confident.bands, ...f.confident.floors, ...f.confident.ceilings]) {
       expect(Math.abs(b.measured - b.level)).toBeLessThan(0.02);
     }
+  });
+});
+
+describe("carry (S9): plan dwóch nóg i wynik testu typu z API", () => {
+  const teraz = sygnalyTeraz as unknown as SignalsNow;
+
+  it("kroki: kup spot, sprzedaj kontrakt za tę samą kwotę, zamknij obie nogi w terminie", () => {
+    const c = teraz.carry[0];
+    expect(c).toBeDefined();
+    if (!c) return;
+    const k = krokiCarry(c, "UTC");
+    expect(k[0]).toContain(`kup ${c.asset} na rynku spot`);
+    expect(k[1]).toContain(`sprzedaj kontrakt wieczysty ${c.asset}${c.quote}`);
+    expect(k[1]).toContain("bez dźwigni");
+    expect(k[3]).toContain("Zamknij obie nogi");
+    expect(k[3]).toContain("po 7 dniach");
+    expect(c.confidence).toBeGreaterThanOrEqual(0.6);
+  });
+
+  it("wynik testu: liczby z API, przy małej próbie bez procentów", () => {
+    const t = teraz.carry_type;
+    expect(t).not.toBeNull();
+    if (!t) return;
+    const tekst = carryTypSlowami(t, teraz.min_signals);
+    expect(tekst).toContain(`${t.walk_forward_n} sygnałów`);
+    expect(tekst).toContain(`trafność ${procent(t.walk_forward_hit_rate, 0)}`);
+    expect(tekst).toContain(`model obiecywał ${procent(t.walk_forward_mean_p, 0)}`);
+    expect(carryTypSlowami({ ...t, walk_forward_n: 12 }, 30)).toContain(
+      "za mało sygnałów (12 z 30)",
+    );
+    expect(carryTypSlowami({ ...t, walk_forward_n: 12 }, 30)).not.toContain("trafność");
   });
 });

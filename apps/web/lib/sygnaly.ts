@@ -5,7 +5,14 @@
  * tu tylko przeliczenia jednostek i interpolacja, z testami w `sygnaly.test.ts`.
  */
 import { cenaZLiczby, czas, liczba, procent } from "@/lib/format";
-import type { FutureChart, SignalTypeInfo, TouchChance, TradeSignal } from "@/lib/typy";
+import type {
+  CarrySignal,
+  CarryTypeInfo,
+  FutureChart,
+  SignalTypeInfo,
+  TouchChance,
+  TradeSignal,
+} from "@/lib/typy";
 
 export type Kapital = { kapital: number; ryzyko: number };
 
@@ -302,4 +309,34 @@ export function pewnePrognozy(
     );
   }
   return out;
+}
+
+/**
+ * Carry (krok S9, decyzja S25): plan dwóch nóg słowami. Kup walutę na spot i sprzedaj
+ * kontrakt wieczysty za tę samą kwotę (ruch ceny się znosi), zleceniami z limitem; zarabia
+ * funding, który płacą kupujący kontrakt; zamknij obie nogi w terminie.
+ */
+export function krokiCarry(c: CarrySignal, strefa: string): string[] {
+  const gielda = c.exchange === "okx" ? "OKX" : "Bybit";
+  return [
+    `Na ${gielda} kup ${c.asset} na rynku spot (zlecenie z limitem, około ${cenaZLiczby(c.price)} ${c.quote}).`,
+    `Za tę samą kwotę sprzedaj kontrakt wieczysty ${c.asset}${c.quote} (zlecenie z limitem, bez dźwigni).`,
+    "Ruch ceny się znosi: zysk na jednej nodze to strata na drugiej. Zarabiasz funding, który co kilka godzin płacą kupujący kontrakt.",
+    `Zamknij obie nogi ${czas(c.close_by, strefa)} (po ${c.hours / 24} dniach), też zleceniami z limitem.`,
+  ];
+}
+
+/** Wynik testu typu carry słowami, z regułą małej próby (n < minimum: bez procentów). */
+export function carryTypSlowami(t: CarryTypeInfo, minimum: number): string {
+  const okres = `${dataDnia(t.walk_forward_from)}–${dataDnia(t.walk_forward_to)}`;
+  if (t.walk_forward_n < minimum) {
+    return `Test poza próbą (${okres}): za mało sygnałów (${t.walk_forward_n} z ${minimum}).`;
+  }
+  return (
+    `Test poza próbą (${okres}, jak na żywo, po kosztach zleceń z limitem ` +
+    `${procent(t.cost, 2)}): ${t.walk_forward_n} sygnałów, trafność ${procent(t.walk_forward_hit_rate, 0)} ` +
+    `(model obiecywał ${procent(t.walk_forward_mean_p, 0)}), średnio ` +
+    `${procent(wynikProcent(t.walk_forward_mean_net), 2)} na transakcję (na nominał jednej nogi), ` +
+    `zysk w ${t.walk_forward_months_positive} z ${t.walk_forward_months} miesięcy.`
+  );
 }

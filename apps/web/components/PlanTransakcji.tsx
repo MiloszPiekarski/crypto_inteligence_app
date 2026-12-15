@@ -4,6 +4,7 @@ import { cenaZLiczby, czas, procent } from "@/lib/format";
 import {
   czynnosc,
   type Kapital,
+  krokiCarry,
   krokiPlanu,
   naZywoTypu,
   STATUSY,
@@ -122,6 +123,23 @@ export function PlanTransakcji({
           </p>
         </>
       )}
+      {dane.carry ? (
+        <div className="stos-maly" data-testid="plan-carry">
+          <p className="kino-lead">
+            Carry {dane.asset}: szansa wyniku po kosztach powyżej zera{" "}
+            <strong className="liczby">{procent(dane.carry.confidence, 0)}</strong>
+            {dane.carry.type_status === "testowy"
+              ? " (typ testowy: przewaga z historii, na żywo jeszcze bez potwierdzenia)"
+              : ""}
+            .
+          </p>
+          <ol className="stos-maly">
+            {krokiCarry(dane.carry, strefa).map((k) => (
+              <li key={k}>{k}</li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
       {ostatni ? (
         <p className="drugorzedny" data-testid="plan-ostatni">
           Ostatni sygnał {dane.asset}: {czynnosc(ostatni.side).toLowerCase()} z{" "}

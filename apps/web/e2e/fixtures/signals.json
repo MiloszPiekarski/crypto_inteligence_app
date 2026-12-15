@@ -29,6 +29,46 @@
       "recorded_at": "2026-12-05T11:00:00Z"
     }
   ],
+  "carry": [
+    {
+      "signal_id": "01a24613-4e00-7fe9-9d3a-299511a2fd71",
+      "asset": "ETH",
+      "quote": "USDT",
+      "exchange": "bybit",
+      "type_status": "testowy",
+      "as_of": "2026-12-05T11:00:00Z",
+      "hours": 168,
+      "close_by": "2026-12-12T11:00:00Z",
+      "confidence": 0.84,
+      "expected_net": 0.00133844,
+      "price": 3200.0,
+      "premium_entry": 0.00021,
+      "status": "open",
+      "funding_sum": null,
+      "premium_exit": null,
+      "net": null,
+      "closed_at": null,
+      "recorded_at": "2026-12-05T11:05:00Z"
+    }
+  ],
+  "carry_type": {
+    "exchange": "bybit",
+    "hours": 168,
+    "cost": 0.0024000000000000002,
+    "status": "testowy",
+    "walk_forward_n": 54,
+    "walk_forward_hit_rate": 0.851852,
+    "walk_forward_mean_net": 0.00133844,
+    "walk_forward_months": 14,
+    "walk_forward_months_positive": 12,
+    "walk_forward_mean_p": 0.817073,
+    "disabled_reasons": [],
+    "walk_forward_from": "2024-01-01",
+    "walk_forward_to": "2026-12-04",
+    "live_settled": 0,
+    "live_hit_rate": null,
+    "live_mean_net": null
+  },
   "types": [
     {
       "signal_type": "H24_k1",
@@ -85,11 +125,11 @@
       "live_mean_net": null
     }
   ],
-  "enabled_types": 2,
+  "enabled_types": 3,
   "walk_forward_from": "2024-01-01",
   "walk_forward_to": "2026-12-03",
   "min_signals": 30,
   "next_check": "2026-12-05T12:05:00Z",
-  "note": "Sygnał powstaje tylko przy skalibrowanej szansie „cel przed stopem” co najmniej 60% i dodatnim oczekiwanym wyniku po kosztach (prowizja i poślizg). Każdy sygnał jest zapisany przed faktem i rozliczony po świecach; typ bez przewagi jest wyłączany.",
+  "note": "Sygnał powstaje tylko przy skalibrowanej szansie „cel przed stopem” co najmniej 60% i dodatnim oczekiwanym wyniku po kosztach (prowizja i poślizg). Każdy sygnał jest zapisany przed faktem i rozliczony po świecach; typ bez przewagi jest wyłączany. Carry: kup walutę na spot i sprzedaj kontrakt wieczysty za tę samą kwotę (ruch ceny się znosi), zarabia funding; sygnał tylko przy skalibrowanej szansie wyniku po kosztach > 0 co najmniej 60%.",
   "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
 }

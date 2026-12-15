@@ -6,6 +6,7 @@
   "total_net": 0.0,
   "mean_net": null,
   "first_settled_at": null,
+  "carry": [],
   "types": [
     {
       "signal_type": "H12_k0.5",

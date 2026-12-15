@@ -76,7 +76,7 @@ class CarryStore(Protocol):
 
     def open(self) -> list[StoredCarry]: ...
 
-    def close(self, public_id: str, funding_sum: float, premium_exit: float, net: float,
+    def settle(self, public_id: str, funding_sum: float, premium_exit: float, net: float,
               closed_ms: int) -> StoredCarry: ...  # fmt: skip
 
     def invalidate(self, public_id: str, closed_ms: int) -> StoredCarry: ...
@@ -112,7 +112,7 @@ class InMemoryCarryStore:
         self.rows[public_id] = new = replace(old, **kw)
         return new
 
-    def close(self, public_id: str, funding_sum: float, premium_exit: float, net: float,
+    def settle(self, public_id: str, funding_sum: float, premium_exit: float, net: float,
               closed_ms: int) -> StoredCarry:  # fmt: skip
         return self._update(public_id, status="closed", funding_sum=funding_sum,
                             premium_exit=premium_exit, net=net, closed_ms=closed_ms)  # fmt: skip
@@ -161,6 +161,10 @@ class PostgresCarryStore:
     @classmethod
     def from_url(cls, url: str, *, read_only: bool = False) -> PostgresCarryStore:
         return cls(make_connector(url, read_only=read_only))
+
+    def close(self) -> None:
+        """Zamknięcie połączenia (koniec procesu api; rozliczenie sygnału to `settle`)."""
+        self._db.close()
 
     def insert(self, c: StoredCarry, *, now_ms: int) -> bool:
         _check(c, now_ms)
@@ -227,7 +231,7 @@ class PostgresCarryStore:
             raise ValueError(f"brak sygnału carry {public_id}")
         return rows[0]
 
-    def close(self, public_id: str, funding_sum: float, premium_exit: float, net: float,
+    def settle(self, public_id: str, funding_sum: float, premium_exit: float, net: float,
               closed_ms: int) -> StoredCarry:  # fmt: skip
         return self._update(
             "UPDATE carry_signals SET status = 'closed', funding_sum = %(f)s, "

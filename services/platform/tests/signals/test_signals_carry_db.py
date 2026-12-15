@@ -64,7 +64,7 @@ def test_store_roundtrip_settlement_and_immutability(db_url: str) -> None:
     opened = store.open()
     assert [s.asset for s in opened] == ["BTC"]
     assert opened[0].confidence == pytest.approx(0.82)
-    closed = store.close(c.public_id, 0.002, 0.0001, 0.0007, c.close_by_ms)
+    closed = store.settle(c.public_id, 0.002, 0.0001, 0.0007, c.close_by_ms)
     assert (closed.status, closed.net) == ("closed", pytest.approx(0.0007))
     assert [s.public_id for s in store.settled_all()] == [c.public_id]
     with pytest.raises(psycopg.errors.RaiseException):

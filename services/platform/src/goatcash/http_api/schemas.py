@@ -814,11 +814,60 @@ class SignalTypeInfo(Model):
     live_mean_net: float | None
 
 
+class CarrySignal(Model):
+    """Sygnał carry (S9, decyzja S25): kup spot i sprzedaj kontrakt wieczysty za tę samą
+    kwotę, zleceniami z limitem; zamknij obie nogi w `close_by`. Zarabia funding."""
+
+    signal_id: UUID
+    asset: Symbol
+    quote: Symbol
+    exchange: Literal["bybit", "okx"]
+    type_status: Literal["testowy", "potwierdzony"]
+    as_of: Timestamp = Field(description="chwila decyzji")
+    hours: int = Field(ge=8, description="horyzont trzymania")
+    close_by: Timestamp
+    confidence: float = Field(ge=0.6, le=1, description="szansa wyniku po kosztach > 0")
+    expected_net: float = Field(gt=0, description="oczekiwany wynik po kosztach (nominał nogi)")
+    price: Price = Field(description="cena spot przy decyzji")
+    premium_entry: float = Field(description="premia kontraktu przy wejściu")
+    status: Literal["open", "closed", "invalidated"]
+    funding_sum: float | None
+    premium_exit: float | None
+    net: float | None = Field(description="wynik po kosztach (zwrot log, nominał jednej nogi)")
+    closed_at: Timestamp | None
+    recorded_at: Timestamp | None = Field(
+        description="chwila zapisu (najpóźniej godzinę po decyzji)"
+    )
+
+
+class CarryTypeInfo(Model):
+    """Typ carry: wynik walk-forward (polityka jak na żywo) i rozliczenia na żywo."""
+
+    exchange: Literal["bybit", "okx"]
+    hours: int = Field(ge=8)
+    cost: float = Field(gt=0, description="koszt czterech stron zleceniami z limitem")
+    status: SignalTypeStatus
+    walk_forward_n: int = Field(ge=0)
+    walk_forward_hit_rate: float = Field(ge=0, le=1)
+    walk_forward_mean_net: float
+    walk_forward_months: int = Field(ge=0)
+    walk_forward_months_positive: int = Field(ge=0)
+    walk_forward_mean_p: float = Field(ge=0, le=1)
+    disabled_reasons: list[DisabledReason]
+    walk_forward_from: date
+    walk_forward_to: date
+    live_settled: int = Field(ge=0)
+    live_hit_rate: float | None = Field(ge=0, le=1)
+    live_mean_net: float | None
+
+
 class SignalsNow(Model):
     """Sygnały aktywne (czekają na wejście) i otwarte, typy sygnałów i ich status."""
 
     as_of: Timestamp
     signals: list[TradeSignal]
+    carry: list[CarrySignal] = Field(description="otwarte sygnały carry")
+    carry_type: CarryTypeInfo | None = Field(description="typ carry (null: niedostępny)")
     types: list[SignalTypeInfo]
     enabled_types: int = Field(ge=0)
     walk_forward_from: date = Field(description="pierwszy dzień wyniku walk-forward poza próbą")
@@ -843,6 +892,7 @@ class SignalHistory(Model):
     first_settled_at: Timestamp | None = Field(
         description="chwila decyzji pierwszego rozliczonego sygnału (początek porównań)"
     )
+    carry: list[CarrySignal] = Field(description="dziennik carry od najnowszego")
     types: list[SignalTypeInfo]
     walk_forward_from: date = Field(description="pierwszy dzień wyniku walk-forward poza próbą")
     walk_forward_to: date = Field(description="ostatni dzień danych walk-forward")
@@ -862,6 +912,7 @@ class AssetSignal(Model):
     )
     reason: str | None = Field(description="dlaczego brak sygnału (null, gdy sygnał jest)")
     last_closed: TradeSignal | None = Field(description="ostatni zamknięty sygnał waluty")
+    carry: CarrySignal | None = Field(description="otwarty sygnał carry tej waluty")
     enabled_types: int = Field(ge=0)
     min_signals: int = Field(
         ge=1, description="najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)"

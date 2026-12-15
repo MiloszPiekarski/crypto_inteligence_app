@@ -1,6 +1,25 @@
 {
   "as_of": "2026-12-05T11:10:00Z",
   "signals": [],
+  "carry": [],
+  "carry_type": {
+    "exchange": "bybit",
+    "hours": 168,
+    "cost": 0.0024000000000000002,
+    "status": "testowy",
+    "walk_forward_n": 54,
+    "walk_forward_hit_rate": 0.851852,
+    "walk_forward_mean_net": 0.00133844,
+    "walk_forward_months": 14,
+    "walk_forward_months_positive": 12,
+    "walk_forward_mean_p": 0.817073,
+    "disabled_reasons": [],
+    "walk_forward_from": "2024-01-01",
+    "walk_forward_to": "2026-12-04",
+    "live_settled": 0,
+    "live_hit_rate": null,
+    "live_mean_net": null
+  },
   "types": [
     {
       "signal_type": "H12_k0.5",
@@ -264,11 +283,11 @@
       "live_mean_net": null
     }
   ],
-  "enabled_types": 0,
+  "enabled_types": 1,
   "walk_forward_from": "2024-01-01",
   "walk_forward_to": "2026-12-03",
   "min_signals": 30,
   "next_check": "2026-12-05T12:05:00Z",
-  "note": "Brak sygnału: żaden typ sygnału nie przeszedł strażnika przewagi. W teście poza próbą od 01.01.2024 do 03.12.2026 (walk-forward, po kosztach, jedna transakcja na parę jak na żywo) sygnały z pewnością modelu co najmniej 60% nie trafiały w co najmniej 60% przypadków, trafiały rzadziej, niż obiecywał model, albo nie dawały zysku stabilnie w czasie. Nie pokazujemy prognoz w okolicy 50%.",
+  "note": "Brak sygnału: żaden typ sygnału nie przeszedł strażnika przewagi. W teście poza próbą od 01.01.2024 do 03.12.2026 (walk-forward, po kosztach, jedna transakcja na parę jak na żywo) sygnały z pewnością modelu co najmniej 60% nie trafiały w co najmniej 60% przypadków, trafiały rzadziej, niż obiecywał model, albo nie dawały zysku stabilnie w czasie. Nie pokazujemy prognoz w okolicy 50%. Carry: kup walutę na spot i sprzedaj kontrakt wieczysty za tę samą kwotę (ruch ceny się znosi), zarabia funding; sygnał tylko przy skalibrowanej szansie wyniku po kosztach > 0 co najmniej 60%.",
   "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
 }

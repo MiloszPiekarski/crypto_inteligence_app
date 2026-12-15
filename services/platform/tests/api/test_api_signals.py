@@ -117,3 +117,40 @@ def test_next_check_is_five_minutes_after_the_hour() -> None:
     assert next_check(datetime(2026, 12, 13, 10, 5, tzinfo=UTC)) == datetime(
         2026, 12, 13, 11, 5, tzinfo=UTC
     )
+
+
+def test_carry_signal_type_and_asset_plan() -> None:
+    """S9 (decyzja S25): otwarty sygnał carry w `/signals`, w sygnale waluty i w dzienniku;
+    typ carry z wynikiem walk-forward i statusem strażnika (testowy)."""
+    from goatcash.http_api.signals import CARRY_NOTE  # noqa: PLC0415
+    from goatcash.signals.api import InMemoryCarryStore, StoredCarry, load_carry  # noqa: PLC0415
+
+    now_ms = int(clock().timestamp() * 1000) // 3_600_000 * 3_600_000
+    store = InMemoryCarryStore()
+    c = StoredCarry(public_id="01a24613-4e00-7fe9-9d3a-299511a2fd6f", asset="BTC", quote="USDT",
+                    exchange="bybit", model_version="carry_168h_x", type_status="testowy",
+                    as_of_ms=now_ms, hours=168, confidence=0.84, expected_net=0.0013,
+                    price=100_000.0, premium_entry=0.0002)  # fmt: skip
+    assert store.insert(c, now_ms=now_ms + 60_000)
+    client = TestClient(
+        create_app(reader(), signal_reader=signals(), carry_reader=store, clock=clock)
+    )
+    code, body = get("/v1/signals", client)
+    assert code == 200
+    assert [x["asset"] for x in body["carry"]] == ["BTC"]
+    assert body["carry"][0]["confidence"] >= 0.6
+    t = body["carry_type"]
+    cfg, _ = load_carry()
+    assert t["status"] == "testowy"
+    assert t["walk_forward_n"] == cfg.walk_forward.n
+    assert t["walk_forward_hit_rate"] >= 0.6
+    assert t["disabled_reasons"] == []
+    assert body["enabled_types"] == 1  # carry; typy kierunku wyłączone
+    assert CARRY_NOTE in body["note"]
+    assert "Brak sygnału kierunku" in body["note"]
+    code, btc = get(f"/v1/assets/{asset_public_id('BTC')}/signal", client)
+    assert btc["carry"]["signal_id"] == c.public_id
+    code, eth = get(f"/v1/assets/{asset_public_id('ETH')}/signal", client)
+    assert eth["carry"] is None
+    code, hist = get("/v1/signals/history", client, limit=10)
+    assert [x["status"] for x in hist["carry"]] == ["open"]

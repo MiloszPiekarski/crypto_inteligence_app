@@ -88,6 +88,7 @@
   "total_net": -0.006000000000000005,
   "mean_net": -0.0030000000000000027,
   "first_settled_at": "2026-12-02T11:00:00Z",
+  "carry": [],
   "types": [
     {
       "signal_type": "H24_k1",
