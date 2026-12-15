@@ -435,8 +435,9 @@ export function prognozaFundingu(
 ): string[] {
   if (!f) {
     return [
-      "Prognozy fundingu teraz nie ma: brak świeżego rozliczenia z Bybit albo pomiaru w teście " +
-        "dla stawki w takim stanie.",
+      "Prognozy fundingu teraz nie ma: brak świeżego rozliczenia z Bybit co 8 h, za krótka " +
+        "historia w bazie (kalibracja potrzebuje 90 dni) albo brak pomiaru w teście dla stawki " +
+        "w takim stanie.",
     ];
   }
   const traf = (m: number, w: number) =>
@@ -448,21 +449,32 @@ export function prognozaFundingu(
   ];
   for (const b of f.bands) {
     out.push(
-      `Z ${procent(b.level, 0)} pewnością stawka wyniesie od ${stawkaFundingu(b.low)} do ` +
-        `${stawkaFundingu(b.high)} (${traf(b.measured, b.worst_year)}).`,
+      `Z ${procent(b.level, 0)} pewnością stawka w kolejnym rozliczeniu wyniesie od ` +
+        `${stawkaFundingu(b.low)} do ${stawkaFundingu(b.high)} (${traf(b.measured, b.worst_year)}).`,
     );
   }
   if (f.sign) {
     out.push(
-      `Z ${procent(f.sign.level, 0)} pewnością stawka będzie ` +
+      `Z ${procent(f.sign.level, 0)} pewnością stawka w kolejnym rozliczeniu będzie ` +
         `${f.sign.positive ? "dodatnia: płacą kupujący kontrakt" : "zerowa albo ujemna: kupujący kontrakt nie płacą"} ` +
         `(${traf(f.sign.measured, f.sign.worst_year)}).`,
     );
-  }
-  if (f.omitted > 0) {
+  } else if (f.sign_omitted === "ponizej_60") {
     out.push(
-      `Pozostałe prognozy fundingu (${f.omitted}) pomijamy: przy stawce w takim stanie w teście ` +
-        `nie spełniły warunku pewności (${WARUNEK}${f.sign ? "" : "; znak także poniżej 60%"}).`,
+      "Znaku kolejnej stawki nie podajemy: przy stawce w takim stanie szansa jest poniżej 60%, " +
+        "czyli blisko rzutu monetą.",
+    );
+  } else if (f.sign_omitted === "nie_przeszedl_testu") {
+    out.push(
+      "Znaku kolejnej stawki nie podajemy: obietnica na tym poziomie nie spełniła w teście " +
+        `warunku pewności (${WARUNEK}).`,
+    );
+  }
+  const przedzialy = 2 - f.bands.length;
+  if (przedzialy > 0) {
+    out.push(
+      `Pozostałe przedziały (${przedzialy}) pomijamy: przy stawce w takim stanie w teście nie ` +
+        `spełniły warunku pewności (${WARUNEK}).`,
     );
   }
   return out;

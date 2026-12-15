@@ -265,6 +265,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
             app.state.signals,
             app.state.carry,
             app.state.funding,
+            getattr(app.state, "funding_service", None),
         ):
             close = getattr(state, "close", None)
             if callable(close):

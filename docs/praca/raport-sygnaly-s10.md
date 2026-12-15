@@ -134,7 +134,7 @@ odczytu `funding_rates` przez konto api (zmiana uprawnień, niezależna recenzja
 przedział „z 90 / 95% pewnością następna stawka od A do B” (conformal na zmianie stawki)
 i znak („dodatnia: płacą kupujący kontrakt”), osobno w koszykach stawki ostatniej: `ujemny`
 (< 0), `niski` (0 – 0,01%), `bazowy` (= 0,01%, stawka bazowa Bybit), `wysoki` (> 0,01%).
-Walk-forward od 2024-01-01 według rozliczeń; kalibracja z ostatnich 90 dni; reguła S27 jak
+Walk-forward od 2024-01-01 według rozliczeń (tylko odstępy 8 h); kalibracja z ostatnich 90 dni; reguła S27 jak
 w S10a (pokrycie −1 pkt proc., każdy rok −5, dolna granica przedziału −2); znak tylko przy
 obietnicy ≥ 60% i według pomiaru dokładnie tego poziomu obietnicy (średnia trafność ukrywała,
 że wyższe obietnice trafiały rzadziej: przy stawce bazowej obietnica 85% → 79%, 90% → 87%
@@ -168,13 +168,33 @@ z oknem 730 dni).
 | wysoki      | znak, obietnica 95%  | 99,9     | 99,9          | 99,9          | 1747      | ✓      |
 | wysoki      | znak, obietnica 100% | 100,0    | 100,0         | 99,9          | 1957      | ✓      |
 
-Obecne obietnice znaku (koniec danych): ujemny: 55%, niski: 65%, bazowy: 80%. Na stronie: przedziały 90 i 95% w stanach
-ujemny, niski i bazowy; znak dziś tylko w stanie niskim (65%, w teście 68,2%); stan wysoki
-bez prognozy (za mało przypadków w ostatnich 90 dniach). Bez świeżego rozliczenia (dłużej niż
-interwał + 2 h) prognozy nie ma.
+Stan na koniec danych (tylko raport; produkcja liczy kalibrację na żywo, zob. niżej): znak
+w stanie niskim 65%, bazowym 80%, ujemnym 55%.
 
-**Ograniczenia:** okno kalibracji 90 dni wybrane spośród 90, 180, 365 i 730 dni na tym samym
-teście (najwięcej prognoz spełniających regułę); prognoza tylko w chwili ostatniego
+**Po niezależnej recenzji (`docs/recenzje/sygnaly-e19-recenzja-s10b.md`):**
+
+- **Kalibracja na żywo (B1).** Zamrożone kwantyle z 15.12.2026 traciły pewność po 1–3
+  miesiącach (symulacja recenzenta: przy stawce bazowej przedział 95% → 93,0% po 30–90 dniach,
+  91,4% po pół roku). API liczy więc kwantyle zmiany i częstość dodatniej stawki z
+  `funding_rates` z ostatnich 90 dni wszystkich par, dokładnie procedurą testu (test: wynik
+  produkcji = `final_config` skryptu na tych samych danych), co 10 min; z konfiguracji bierze
+  tylko pomiar procedury. Bez pełnych 90 dni rozliczeń w bazie prognozy nie ma; ingest raz na
+  uruchomienie uzupełnia funding wstecz do 120 dni (wcześniej przy pierwszym przebiegu 30 dni).
+- **Tylko interwał 8 h (W1):** w danych testu od 2024 r. wszystkie rozliczenia są co 8 h; przy
+  1, 2 i 4 h (inna stawka bazowa) prognozy nie ma. Kalibracja też tylko z odstępów 8 h.
+- **Powód braku znaku (W2):** `sign_omitted` = obietnica poniżej 60% albo poziom obietnicy,
+  który nie trzymał pewności w teście; strona mówi, który.
+- **Obietnica najwyżej 95% (W3):** „100% pewności” nie podajemy; błąd prognozy fundingu nie
+  psuje wykresu przyszłości.
+- **Wybór okna (W4):** na samym 2023 r. (przed okresem testu) okna 90 i 180 dni dają tyle samo
+  prognoz spełniających regułę (11), 365 dni mniej (9); zostaje 90 dni. Liczba na stronie
+  zawiera jednak optymizm wyboru prognoz na tym samym teście (jak w S10a).
+- **Po minięciu rozliczenia (D1)** prognozy nie ma, dopóki nowe rozliczenie nie trafi do bazy.
+
+Na stronie: przedziały 90 i 95% w stanach ujemny, niski i bazowy; znak tylko na poziomie
+obietnicy, który w teście trzymał pewność (np. w stanie bazowym 75% → 77,5%, 95% → 96,2%;
+80% odpada przez rok 2025: 62,3%); stan wysoki bez prognozy (za mało przypadków w oknie).
+**Ograniczenia:** prognoza tylko w chwili ostatniego
 rozliczenia, bez bieżącej premii w trakcie interwału (dokładniejsza prognoza przed samym
 rozliczeniem wymaga odczytu `premium_index` przez api, poza S10b); dane produkcyjne z ingestu
 Bybit (`funding_rates`), sprawdzenie na historii z publicznego API.

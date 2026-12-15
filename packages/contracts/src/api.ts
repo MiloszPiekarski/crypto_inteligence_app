@@ -1835,8 +1835,12 @@ export interface components {
              * @constant
              */
             exchange: "bybit";
-            /** Interval Hours */
-            interval_hours: number;
+            /**
+             * Interval Hours
+             * @description interwał rozliczeń (pomiar tylko dla 8 h)
+             * @constant
+             */
+            interval_hours: 8;
             /**
              * Last At
              * Format: date-time
@@ -1873,8 +1877,13 @@ export interface components {
              * @enum {string}
              */
             regime: "ujemny" | "niski" | "bazowy" | "wysoki";
-            /** @description znak (null: nie trzymał pewności ≥ 60%) */
+            /** @description znak (null: zob. `sign_omitted`) */
             sign: components["schemas"]["FundingSignOut"] | null;
+            /**
+             * Sign Omitted
+             * @description powód braku znaku: obietnica poniżej 60% albo ten poziom obietnicy nie trzymał pewności w teście; null: znak pokazany
+             */
+            sign_omitted: ("ponizej_60" | "nie_przeszedl_testu") | null;
         };
         /**
          * FundingSignOut
@@ -1885,7 +1894,7 @@ export interface components {
             cases: number;
             /**
              * Level
-             * @description obiecana pewność (≥ 60%)
+             * @description obiecana pewność (60–95%)
              */
             level: number;
             /**

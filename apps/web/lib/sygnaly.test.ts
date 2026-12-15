@@ -255,7 +255,7 @@ describe("prognoza fundingu (S10b)", () => {
     expect(stawkaFundingu(-0.00002)).toBe("−0,0020%"); // minus typograficzny (format.ts)
   });
 
-  it("przedziały i znak z API, z pokryciem i najgorszym rokiem", () => {
+  it("BTC: przedziały z API, znak pominięty z powodem z testu", () => {
     const f = btc.funding;
     expect(f).not.toBeNull();
     if (!f) return;
@@ -264,26 +264,32 @@ describe("prognoza fundingu (S10b)", () => {
     expect(t[0]).toContain("co 8 h");
     const b95 = f.bands.find((b) => b.level === 0.95);
     expect(b95).toBeDefined();
-    expect(t.some((x) => x.startsWith("Z 95% pewnością stawka wyniesie od"))).toBe(true);
+    expect(
+      t.some((x) => x.startsWith("Z 95% pewnością stawka w kolejnym rozliczeniu wyniesie od")),
+    ).toBe(true);
     expect(t.join(" ")).toContain(`trafiało w ${procent(b95?.measured ?? 0, 1)} przypadków`);
-    expect(f.sign?.level).toBeGreaterThanOrEqual(0.6);
-    expect(t.some((x) => x.includes("pewnością stawka będzie dodatnia: płacą kupujący"))).toBe(
-      true,
-    );
+    expect(f.sign).toBeNull();
+    expect(f.sign_omitted).toBe("nie_przeszedl_testu");
+    expect(t.some((x) => x.includes("nie spełniła w teście warunku pewności"))).toBe(true);
+    expect(t.some((x) => x.includes("poniżej 60%"))).toBe(false);
     for (const b of f.bands) {
       expect(b.measured).toBeGreaterThanOrEqual(b.level - 0.01 - 1e-9);
       expect(b.low).toBeLessThanOrEqual(b.high);
     }
   });
 
-  it("bez znaku: liczba pominiętych i powód; bez prognozy: tekst wprost", () => {
+  it("ETH: znak z obietnicą ≥ 60% i jej pomiarem; powód „poniżej 60%”; brak prognozy", () => {
     const f = eth.funding;
     expect(f).not.toBeNull();
     if (!f) return;
-    expect(f.sign).toBeNull();
+    expect(f.sign?.level).toBeGreaterThanOrEqual(0.6);
+    expect(f.sign?.level).toBeLessThanOrEqual(0.95);
     const t = prognozaFundingu(f, "ETH", "UTC");
-    expect(t.at(-1)).toContain(`Pozostałe prognozy fundingu (${f.omitted}) pomijamy`);
-    expect(t.at(-1)).toContain("znak także poniżej 60%");
+    expect(
+      t.some((x) => x.includes("pewnością stawka w kolejnym rozliczeniu będzie dodatnia")),
+    ).toBe(true);
+    const niska = prognozaFundingu({ ...f, sign: null, sign_omitted: "ponizej_60" }, "ETH", "UTC");
+    expect(niska.some((x) => x.includes("szansa jest poniżej 60%"))).toBe(true);
     expect(prognozaFundingu(null, "ETH", "UTC")).toEqual([
       expect.stringContaining("Prognozy fundingu teraz nie ma"),
     ]);

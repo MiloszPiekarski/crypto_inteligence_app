@@ -53,6 +53,7 @@ from goatcash.signals.api import (
     CarryConfig,
     CarryStore,
     FundingReader,
+    FundingService,
     FundingView,
     FuturePaths,
     Settled,
@@ -61,7 +62,6 @@ from goatcash.signals.api import (
     StoredSignal,
     TypesConfig,
     confident,
-    funding_forecast,
     load_carry,
     load_funding,
     load_future_check,
@@ -249,32 +249,35 @@ def funding_out(v: FundingView) -> FundingForecast:
         last_rate=v.last_rate,
         last_at=_ms_dt(v.last_ms),
         next_at=_ms_dt(v.next_ms),
-        interval_hours=v.interval_h,
+        interval_hours=8,  # funding_forecast daje widok tylko dla 8 h (recenzja S10b, W1)
         regime=cast(Literal["ujemny", "niski", "bazowy", "wysoki"], v.regime),
         bands=[FundingBandOut(**asdict(b)) for b in v.bands],
         sign=None if v.sign is None else FundingSignOut(**asdict(v.sign)),
+        sign_omitted=v.sign_omitted,
         omitted=v.omitted,
         period_from=v.period_from,
         period_to=v.period_to,
     )
 
 
-def asset_funding(request: Request, symbol: str, quote: str) -> FundingForecast | None:
-    """Prognoza fundingu (S10b) albo None: bez czytnika, danych, świeżości albo pomiaru. Błąd
-    odczytu nie psuje wykresu przyszłości (log, None)."""
-    reader: FundingReader | None = getattr(request.app.state, "funding", None)
-    if reader is None:
-        return None
+def asset_funding(request: Request, symbol: str) -> FundingForecast | None:
+    """Prognoza fundingu (S10b) albo None: bez czytnika, danych, świeżości, 90 dni historii albo
+    pomiaru. Każdy błąd (odczyt, kalibracja, schemat) nie psuje wykresu przyszłości: log, None
+    (recenzja S10b, W3)."""
     try:
-        cfg = getattr(request.app.state, "funding_cfg", None) or load_funding()
-        request.app.state.funding_cfg = cfg
-        rows = reader.last(symbol, quote, cfg.exchange, FUNDING_HISTORY)
+        service: FundingService | None = getattr(request.app.state, "funding_service", None)
+        if service is None:
+            reader: FundingReader | None = getattr(request.app.state, "funding", None)
+            if reader is None:
+                return None
+            service = FundingService(reader, load_funding(), load_universe().quote.symbol)
+            request.app.state.funding_service = service
+        now: datetime = request.app.state.clock()
+        v = service.forecast(symbol, int(now.timestamp() * 1000))
+        return None if v is None else funding_out(v)
     except Exception:
-        logging.getLogger("goatcash.http_api").exception("funding: odczyt nieudany")
+        logging.getLogger("goatcash.http_api").exception("funding: prognoza nieudana")
         return None
-    now: datetime = request.app.state.clock()
-    v = funding_forecast(cfg, rows, int(now.timestamp() * 1000))
-    return None if v is None else funding_out(v)
 
 
 def _period(cfg: TypesConfig) -> dict[str, Any]:
@@ -508,7 +511,6 @@ def asset_signal(asset_id: AssetId, store: Reader, data: Signals, request: Reque
 
 
 FUTURE_CANDLES = 2000
-FUNDING_HISTORY = 4  # ostatnie rozliczenia (interwał z dwóch ostatnich)
 FUTURE_NOTE = (
     "Możliwe ścieżki ceny z historii tej pary: zwroty godzinowe z ostatnich 30 dni losowane "
     "na nowo (2000 symulacji), przeskalowane do bieżącej zmienności. To rozrzut możliwych "
@@ -576,7 +578,7 @@ def asset_future(
         ],
         checked=FutureCheck(**asdict(load_future_check(hours))),
         confident=_confident(f),
-        funding=asset_funding(request, asset.symbol, load_universe().quote.symbol),
+        funding=asset_funding(request, asset.symbol),
         note=FUTURE_NOTE,
         disclaimer=DISCLAIMER,
     )

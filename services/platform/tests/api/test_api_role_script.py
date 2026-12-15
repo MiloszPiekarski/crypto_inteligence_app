@@ -619,11 +619,12 @@ def test_funding_rates_readable_by_api_in_compressed_chunks(applied: str, deploy
         assert result.returncode == 0, result.stderr
         reader = PostgresFundingReader.from_url(api_url(applied))
         try:
-            rows = reader.last("S10A", "S10Q", "bybit", 2)
+            got = reader.since("S10Q", "bybit", 0)
         finally:
             reader.close()
-        assert [r for _, r in rows] == pytest.approx([0.0002, 0.0003])
-        assert rows[0][0] < rows[1][0]
+        rows = got["S10A"]
+        assert [r for _, r in rows] == pytest.approx([0.0, 0.0001, 0.0002, 0.0003])
+        assert [t for t, _ in rows] == sorted(t for t, _ in rows)
     finally:
         with psycopg.connect(applied, autocommit=True) as conn:
             if timescale:

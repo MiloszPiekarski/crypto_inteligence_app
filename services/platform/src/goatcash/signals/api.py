@@ -46,13 +46,16 @@ from goatcash.signals._impl.carry_store import (
 from goatcash.signals._impl.catalog import ModelPin, SignalType, TypesConfig, load_types, parse
 from goatcash.signals._impl.features import EXTRA, RANK_COLS, cross_section
 from goatcash.signals._impl.funding import (
+    Calibration,
     FundingBand,
     FundingConfig,
     FundingReader,
+    FundingService,
     FundingSign,
     FundingView,
     InMemoryFundingReader,
     PostgresFundingReader,
+    calibrate_funding,
     funding_forecast,
     load_funding,
 )
@@ -149,6 +152,7 @@ __all__ = [
     "Band",
     "Bar",
     "BarrierSpec",
+    "Calibration",
     "CarryConfig",
     "CarryData",
     "CarryJob",
@@ -159,6 +163,7 @@ __all__ = [
     "FundingBand",
     "FundingConfig",
     "FundingReader",
+    "FundingService",
     "FundingSign",
     "FundingView",
     "FutureCheck",
@@ -197,6 +202,7 @@ __all__ = [
     "barrier_prices",
     "calendar_month",
     "calibrate",
+    "calibrate_funding",
     "carry_labels",
     "carry_panel",
     "confident",

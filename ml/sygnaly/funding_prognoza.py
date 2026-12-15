@@ -53,12 +53,13 @@ def bucket_of(f: np.ndarray) -> np.ndarray:
 
 def cases(f: pl.DataFrame) -> pl.DataFrame:
     """Przypadki (para, rozliczenie i): stawka f_i, następna f_(i+1), chwila wyniku (rozliczenie
-    i + 1), koszyk f_i. Kolejne rozliczenia według historii pary (interwał 8 h albo krótszy)."""
+    i + 1), koszyk f_i. Tylko kolejne rozliczenia odległe o 8 h (jak w produkcji)."""
     d = f.sort("base", "ts").with_columns(
         pl.col("funding").shift(-1).over("base").alias("next"),
         pl.col("ts").shift(-1).over("base").alias("known"),
     )
     d = d.drop_nulls(["next", "known"]).rename({"ts": "t", "funding": "last"})
+    d = d.filter(pl.col("known") - pl.col("t") == INTERVAL_MS)
     b = bucket_of(d["last"].to_numpy())
     return d.select("base", "t", "known", "last", "next").with_columns(pl.Series("bucket", b))
 
@@ -68,9 +69,13 @@ def calibration_mask(t: np.ndarray, known: np.ndarray, now: int) -> np.ndarray:
     return (known <= now) & (t >= now - CAL_DAYS * DAY)
 
 
+MAX_SIGN_LEVEL = 0.95  # „100% pewności” nie obiecujemy (recenzja S10b, W3)
+INTERVAL_MS = 8 * 3_600_000  # tylko rozliczenia co 8 h (produkcja też; recenzja S10b, W1)
+
+
 def sign_level(p: float) -> float:
-    """Obiecana pewność prognozy znaku: max(p, 1 − p) w dół do 5 pkt proc."""
-    return math.floor(max(p, 1 - p) * 20 + 1e-9) / 20
+    """Obiecana pewność prognozy znaku: max(p, 1 − p) w dół do 5 pkt proc., najwyżej 95%."""
+    return min(math.floor(max(p, 1 - p) * 20 + 1e-9) / 20, MAX_SIGN_LEVEL)
 
 
 def block_bootstrap_low(hits: np.ndarray, months: np.ndarray) -> float:
@@ -203,7 +208,15 @@ def main() -> None:
             "exchange": "bybit",
             "period": {"from": "2024-01-01", "to": last},
             "calibration_days": CAL_DAYS,
+            "min_calibration_cases": MIN_CAL,
+            "interval_hours": INTERVAL_MS // 3_600_000,
+            "max_sign_level": MAX_SIGN_LEVEL,
             "base_rate": BASE_RATE,
+            "note": (
+                "quantiles_change, p_positive i sign_level w koszykach to stan na koniec "
+                "danych (raport); produkcja liczy je na żywo z funding_rates tą samą procedurą "
+                "(recenzja S10b, B1), a z konfiguracji bierze tylko pomiar walk-forward procedury."
+            ),
             "buckets": list(BUCKETS),
             "by_bucket": {
                 n: {**fc[n], "walk_forward": wf[n]} for n in BUCKETS if n in fc and n in wf

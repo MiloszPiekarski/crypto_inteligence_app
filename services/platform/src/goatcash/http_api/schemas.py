@@ -1047,7 +1047,7 @@ class FundingSignOut(Model):
     """Znak stawki w kolejnym rozliczeniu (dodatni: płacą kupujący kontrakt)."""
 
     positive: bool
-    level: float = Field(ge=0.6, lt=1, description="obiecana pewność (≥ 60%)")
+    level: float = Field(ge=0.6, le=0.95, description="obiecana pewność (60–95%)")
     measured: float = Field(ge=0, le=1, description="trafność prognoz z tą obietnicą w teście")
     cases: int = Field(ge=1)
     worst_year: float = Field(ge=0, le=1)
@@ -1062,10 +1062,14 @@ class FundingForecast(Model):
     last_rate: float = Field(description="ostatnia rozliczona stawka")
     last_at: Timestamp
     next_at: Timestamp = Field(description="kolejne rozliczenie (interwał z ostatnich dwóch)")
-    interval_hours: int = Field(ge=1, le=8)
+    interval_hours: Literal[8] = Field(description="interwał rozliczeń (pomiar tylko dla 8 h)")
     regime: Literal["ujemny", "niski", "bazowy", "wysoki"]
     bands: list[FundingBandOut] = Field(description="przedziały 90 i 95% (tylko sprawdzone)")
-    sign: FundingSignOut | None = Field(description="znak (null: nie trzymał pewności ≥ 60%)")
+    sign: FundingSignOut | None = Field(description="znak (null: zob. `sign_omitted`)")
+    sign_omitted: Literal["ponizej_60", "nie_przeszedl_testu"] | None = Field(
+        description="powód braku znaku: obietnica poniżej 60% albo ten poziom obietnicy nie "
+        "trzymał pewności w teście; null: znak pokazany"
+    )
     omitted: int = Field(ge=0, description="prognozy pominięte: w teście nie trzymały pewności")
     period_from: date
     period_to: date

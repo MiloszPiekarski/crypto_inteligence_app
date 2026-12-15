@@ -17,6 +17,7 @@ from testcontainers.community.postgres import PostgresContainer
 from goatcash.marketdata._impl.derivatives import (
     BACKFILL_DAYS,
     DAY_MS,
+    FUNDING_HISTORY_DAYS,
     HOUR_MS,
     BybitDerivatives,
     DerivativesJob,
@@ -97,6 +98,10 @@ class MemoryStore:
         r = self.rows.get((exchange, base, table))
         return max(p.ts_ms for p in r) if r else None
 
+    def first_ts(self, exchange: str, base: str, table: str) -> int | None:
+        r = self.rows.get((exchange, base, table))
+        return min(p.ts_ms for p in r) if r else None
+
     def write(self, exchange: str, base: str, table: str, points: Sequence[Point]) -> int:
         self.rows.setdefault((exchange, base, table), []).extend(points)
         return len(points)
@@ -107,11 +112,13 @@ class FakeSource:
 
     def __init__(self) -> None:
         self.since: list[int] = []
+        self.until: list[int] = []
 
     def funding(self, base: str, since_ms: int, now_ms: int) -> list[Point]:
         if base == "BAD":
             raise TimeoutError("giełda nie odpowiada")
         self.since.append(since_ms)
+        self.until.append(now_ms)
         return [Point(now_ms - HOUR_MS, 0.0001)]
 
     def open_interest(self, base: str, since_ms: int, now_ms: int) -> list[Point]:
@@ -126,9 +133,31 @@ def test_job_backfills_then_continues_and_isolates_errors() -> None:
     assert len(beats) == 3  # heartbeat po każdej parze
     assert res.written == 5  # BTC i ETH: funding i OI; BAD: tylko OI
     assert set(res.failed) == {"bybit:BAD:funding_rates"}
-    assert src.since == [NOW - BACKFILL_DAYS * DAY_MS] * 2
+    assert src.since == [NOW - FUNDING_HISTORY_DAYS * DAY_MS] * 2  # funding: 120 dni (S10b)
     job.run(NOW + HOUR_MS, log=lambda _: None)
     assert src.since[-1] == NOW - HOUR_MS + 1  # od ostatniego zapisu
+
+
+def test_job_extends_short_funding_history_once_per_process() -> None:
+    """S10b: baza zaczęta z 30 dniami fundingu (S4) dostaje raz starsze rozliczenia do
+    `FUNDING_HISTORY_DAYS`; kolejne przebiegi tylko od ostatniego zapisu."""
+    src, store = FakeSource(), MemoryStore()
+    first = NOW - BACKFILL_DAYS * DAY_MS
+    store.write(
+        "bybit", "BTC", "funding_rates", [Point(first, 1e-4), Point(NOW - 8 * HOUR_MS, 1e-4)]
+    )
+    job = DerivativesJob([src], store, ["BTC"])
+    job.run(NOW, log=lambda _: None)
+    # najpierw od ostatniego zapisu, potem wstecz: od granicy 120 dni do najstarszego − 1 ms
+    assert src.since == [NOW - 8 * HOUR_MS + 1, NOW - FUNDING_HISTORY_DAYS * DAY_MS]
+    assert src.until == [NOW, first - 1]
+    job.run(NOW + HOUR_MS, log=lambda _: None)
+    assert len(src.since) == 3  # bez drugiego uzupełnienia w tym procesie
+    # historia wystarczająca: bez uzupełniania
+    src2, full = FakeSource(), MemoryStore()
+    full.write("bybit", "BTC", "funding_rates", [Point(NOW - FUNDING_HISTORY_DAYS * DAY_MS, 1e-4)])
+    DerivativesJob([src2], full, ["BTC"]).run(NOW, log=lambda _: None)
+    assert len(src2.since) == 1
 
 
 PLATFORM = Path(__file__).resolve().parents[2]
@@ -165,6 +194,7 @@ def test_postgres_store_writes_perp_rows_without_overwrite(db_url: str) -> None:
     store.write("bybit", "BTC", "funding_rates", [Point(NOW, 0.9)])  # bez nadpisania
     store.write("bybit", "BTC", "open_interest", [Point(NOW, 1234.5)])
     assert store.last_ts("bybit", "BTC", "funding_rates") == NOW
+    assert store.first_ts("bybit", "BTC", "funding_rates") == NOW - 8 * HOUR_MS
     with psycopg.connect(db_url) as conn:
         kinds = conn.execute(
             "SELECT kind FROM instruments WHERE exchange = 'bybit' AND symbol = 'BTC-USDT' "

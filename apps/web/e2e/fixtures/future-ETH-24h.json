@@ -3053,7 +3053,7 @@
     "bands": [
       {
         "level": 0.9,
-        "low": -8.475799999999998e-05,
+        "low": -0.00015000303349254078,
         "high": 0.0001,
         "measured": 0.9228,
         "cases": 24346,
@@ -3062,7 +3062,7 @@
       },
       {
         "level": 0.95,
-        "low": -0.00013061700000000003,
+        "low": -0.00017734277547891344,
         "high": 0.0001,
         "measured": 0.9567,
         "cases": 24346,
@@ -3070,8 +3070,16 @@
         "months": 36
       }
     ],
-    "sign": null,
-    "omitted": 1,
+    "sign": {
+      "positive": true,
+      "level": 0.75,
+      "measured": 0.7746,
+      "cases": 2320,
+      "worst_year": 0.7735,
+      "months": 9
+    },
+    "sign_omitted": null,
+    "omitted": 0,
     "period_from": "2024-01-01",
     "period_to": "2026-12-15"
   }

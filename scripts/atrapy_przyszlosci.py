@@ -11,11 +11,19 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import random
 from pathlib import Path
 from typing import Any
 
+from goatcash.http_api.signals import funding_out
 from goatcash.signals._impl.paths import _conformal_doc  # pyright: ignore[reportPrivateUsage]
-from goatcash.signals.api import Band, confident_set, funding_forecast, load_funding
+from goatcash.signals.api import (
+    Band,
+    FundingService,
+    InMemoryFundingReader,
+    confident_set,
+    load_funding,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "apps" / "web" / "e2e" / "fixtures"
@@ -25,6 +33,7 @@ REGIME = {"BTC": "bardzo_niskie", "ETH": "wysokie"}
 # Funding: BTC ze stawką niską (przedziały i znak), ETH ze stawką bazową (tylko przedziały).
 FUNDING_LAST = {"BTC": 5e-5, "ETH": 1e-4}
 H = 3_600_000
+SHARE_NEGATIVE, SHARE_BASE = 0.2, 0.45  # udział stawek ujemnych i bazowych w atrapie
 KINDS = ("bands", "floors", "ceilings", "touch_floors", "touch_ceilings")
 
 
@@ -36,50 +45,31 @@ def band(b: Band) -> dict[str, Any]:
 
 
 def funding(d: dict[str, Any]) -> dict[str, Any] | None:
-    """Pole `funding` jak w API: rozliczenia co 8 h, ostatnie przed `as_of` atrapy."""
+    """Pole `funding` tą samą drogą co API (`FundingService` + `funding_out`; recenzja S10b,
+    D2): 100 dni rozliczeń co 8 h dla 8 par (kalibracja na żywo), ostatnie przed `as_of`."""
     as_of = int(dt.datetime.fromisoformat(d["as_of"].replace("Z", "+00:00")).timestamp() * 1000)
     last = as_of - as_of % (8 * H)
-    rate = FUNDING_LAST[d["asset"]]
-    v = funding_forecast(load_funding(), [(last - 8 * H, 1e-4), (last, rate)], as_of)
-    if v is None:
-        return None
-
-    def iso(ms: int) -> str:
-        return dt.datetime.fromtimestamp(ms / 1000, dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-    return {
-        "exchange": "bybit",
-        "last_rate": v.last_rate,
-        "last_at": iso(v.last_ms),
-        "next_at": iso(v.next_ms),
-        "interval_hours": v.interval_h,
-        "regime": v.regime,
-        "bands": [
-            {
-                "level": b.level,
-                "low": b.low,
-                "high": b.high,
-                "measured": b.measured,
-                "cases": b.cases,
-                "worst_year": b.worst_year,
-                "months": b.months,
-            }
-            for b in v.bands
-        ],
-        "sign": None
-        if v.sign is None
-        else {
-            "positive": v.sign.positive,
-            "level": v.sign.level,
-            "measured": v.sign.measured,
-            "cases": v.sign.cases,
-            "worst_year": v.sign.worst_year,
-            "months": v.sign.months,
-        },
-        "omitted": v.omitted,
-        "period_from": v.period_from.isoformat(),
-        "period_to": v.period_to.isoformat(),
-    }
+    rng = random.Random(4)  # noqa: S311 (atrapa, nie kryptografia)
+    rows: dict[tuple[str, str, str], list[tuple[int, float]]] = {}
+    for base in ("BTC", "ETH", "P1", "P2", "P3", "P4", "P5", "P6"):
+        series: list[tuple[int, float]] = []
+        for i in range(299, -1, -1):
+            u = rng.random()
+            if u < SHARE_NEGATIVE:
+                r = rng.uniform(-2e-4, -1e-6)
+            elif u < SHARE_NEGATIVE + SHARE_BASE:
+                r = 1e-4
+            else:
+                r = rng.uniform(1e-6, 9.9e-5)
+            series.append((last - i * 8 * H, r))
+        if base in FUNDING_LAST:
+            series[-2] = (series[-2][0], 1e-4)
+            series[-1] = (series[-1][0], FUNDING_LAST[base])
+        rows[(base, "USDT", "bybit")] = series
+    v = FundingService(InMemoryFundingReader(rows), load_funding(), "USDT").forecast(
+        d["asset"], as_of
+    )
+    return None if v is None else funding_out(v).model_dump(mode="json")
 
 
 def main() -> None:
