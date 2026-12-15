@@ -240,3 +240,26 @@ def test_signal_schedule_retries_after_failure() -> None:
     assert sch.due(h + HOUR_MS + 6 * 60_000)  # następna godzina od nowa
     sch.done(h + HOUR_MS + 6 * 60_000)
     assert not sch.due(h + HOUR_MS + 40 * 60_000)
+
+
+def test_carry_messages_and_idempotent_queue() -> None:
+    """S9: plan carry (dwie nogi, termin, typ testowy) i wynik zamknięcia; jedno
+    powiadomienie na (sygnał carry, status)."""
+    from goatcash.alerts.api import carry_message, enqueue_carry  # noqa: PLC0415
+    from goatcash.signals.api import StoredCarry  # noqa: PLC0415
+
+    c = StoredCarry(public_id="01a24613-4e00-7fe9-9d3a-299511a2fd6f", asset="ETH", quote="USDT",
+                    exchange="bybit", model_version="m", type_status="testowy",
+                    as_of_ms=1_765_000_800_000, hours=168, confidence=0.83, expected_net=0.0013,
+                    price=3000.0, premium_entry=0.0002)  # fmt: skip
+    text = carry_message(c)
+    assert "KUP ETH na spot i SPRZEDAJ kontrakt wieczysty ETHUSDT" in text
+    assert "pewność 83%" in text
+    assert "Typ testowy" in text
+    assert "porad" in text
+    closed = replace(c, status="closed", net=0.0012, funding_sum=0.002, premium_exit=0.0001,
+                     closed_ms=c.close_by_ms)  # fmt: skip
+    assert "+0,1%" in carry_message(closed)
+    store = InMemoryNotificationStore()
+    assert enqueue_carry(store, [c, closed]) == 2
+    assert enqueue_carry(store, [c, closed]) == 0

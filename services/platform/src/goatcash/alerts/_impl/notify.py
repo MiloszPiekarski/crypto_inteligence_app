@@ -28,7 +28,7 @@ from typing import Any, Protocol
 
 import psycopg
 
-from goatcash.signals.api import StoredSignal
+from goatcash.signals.api import StoredCarry, StoredSignal
 
 DISCLAIMER = "To nie jest porada inwestycyjna."
 TOKEN_ENV = "GOATCASH_TELEGRAM_BOT_TOKEN"  # noqa: S105 (nazwa zmiennej, nie wartość)
@@ -345,6 +345,40 @@ def enqueue_signals(store: NotificationStore, signals: Sequence[StoredSignal]) -
     return sum(
         store.enqueue(f"signal:{s.public_id}:{s.status}", signal_message(s), expires_ms(s))
         for s in signals
+    )
+
+
+def carry_message(c: StoredCarry) -> str:
+    """Treść powiadomienia carry (S9, decyzja S25): plan dwóch nóg albo wynik zamknięcia."""
+    para = f"{c.asset}/{c.quote}"
+    gielda = c.exchange.upper() if c.exchange == "okx" else c.exchange.capitalize()
+    if c.status == "open":
+        pewnosc = round(100 * c.confidence)
+        body = (
+            f"CARRY {para} na {gielda} (pewność {pewnosc}%): KUP {c.asset} na spot i SPRZEDAJ "
+            f"kontrakt wieczysty {c.asset}USDT za tę samą kwotę, zleceniami z limitem.\n"
+            f"Zarabia funding (płacą go kupujący kontrakt), ruch ceny się znosi.\n"
+            f"Zamknij obie nogi: {_czas(c.close_by_ms)} (po 7 dniach)."
+        )
+        if c.type_status != "potwierdzony":
+            body += "\nTyp testowy: przewaga z historii, jeszcze bez potwierdzenia na żywo."
+    elif c.status == "closed":
+        wynik = "" if c.net is None else f", wynik po kosztach {_proc(math.exp(c.net) - 1)}"
+        body = f"CARRY {para}: zamknięte po 7 dniach{wynik} (na nominał jednej nogi)."
+    else:
+        body = f"CARRY {para}: nierozliczony (brak danych fundingu albo premii)."
+    return f"{body}\n{DISCLAIMER}"
+
+
+def enqueue_carry(store: NotificationStore, carries: Sequence[StoredCarry]) -> int:
+    """Powiadomienie na każdy (sygnał carry, status), idempotentnie jak `enqueue_signals`."""
+    return sum(
+        store.enqueue(
+            f"carry:{c.public_id}:{c.status}",
+            carry_message(c),
+            c.close_by_ms if c.status == "open" else (c.closed_ms or c.close_by_ms) + CLOSED_TTL_MS,
+        )
+        for c in carries
     )
 
 
