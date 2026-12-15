@@ -132,9 +132,15 @@ class FakeModel:
         return np.array([self.p[b] for b in self.order])
 
 
+def _fresh() -> Any:
+    """Konfiguracja z przewagą także w ostatnim roku (testy polityki; prawdziwa jest wyłączona)."""
+    cfg, _ = load_carry()
+    return replace(cfg, recent={"n": 20, "hit_rate": 0.8, "mean_net": 0.001})
+
+
 def _job(p: dict[str, float]) -> tuple[CarryJob, InMemoryCarryStore, Any]:
     f, prem, c = _data(60)
-    cfg, _ = load_carry()
+    cfg = _fresh()
     model = FakeModel(p)
     model.order = sorted(BASES)  # carry_panel: kolejność par z listy wejściowej
     store = InMemoryCarryStore()
@@ -201,9 +207,25 @@ def test_store_rejects_late_low_confidence_and_closed_changes() -> None:
 def test_config_pins_model_and_status_from_governor() -> None:
     cfg, model = load_carry()
     assert cfg.walk_forward.n >= 30
-    assert cfg.live_status([]).value == "testowy"
     assert tuple(model.feature_names) == CARRY_FEATURES
     text = files("goatcash.signals").joinpath("config/carry/carry.json").read_text("utf-8")
     raw = json.loads(text)
     assert raw["model"]["manifest_sha256"] == cfg.manifest_sha256
     assert raw["cost"] == pytest.approx(CARRY_COST)
+    # Recenzja S9, B1: funding w 2025–2026 bliski zera, w ostatnim roku testu 0 sygnałów;
+    # typ wyłączony mimo dobrego wyniku całego testu (świeżość przewagi)
+    assert cfg.recent["n"] < 10
+    assert not cfg.fresh
+    assert cfg.live_status([]).value == "wyłączony"
+    assert raw["status"] == "wyłączony"
+    assert _fresh().live_status([]).value == "testowy"
+
+
+def test_disabled_type_writes_nothing() -> None:
+    f, prem, c = _data(60)
+    cfg, _ = load_carry()
+    model = FakeModel({b: 0.99 for b in BASES})
+    model.order = sorted(BASES)
+    store = InMemoryCarryStore()
+    job = CarryJob(store, FakeData(f, prem, c), cfg, model, sorted(BASES), quote="USDT")  # type: ignore[arg-type]
+    assert job.run(T0 + 40 * DAY + 60_000).written == 0

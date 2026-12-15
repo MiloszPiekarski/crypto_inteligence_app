@@ -26,6 +26,7 @@ from goatcash.http_api.schemas import (
     AssetSignal,
     CarrySignal,
     CarryTypeInfo,
+    CarryYear,
     ConfidenceBand,
     ConfidentForecast,
     FutureChart,
@@ -279,9 +280,24 @@ def carry_type_info(cfg: CarryConfig, store: CarryStore) -> CarryTypeInfo:
         walk_forward_months=wf.months,
         walk_forward_months_positive=wf.months_positive,
         walk_forward_mean_p=min(max(wf.mean_p, 0.0), 1.0),
-        disabled_reasons=list(reasons(wf)),
+        disabled_reasons=[
+            *reasons(wf),
+            *([] if cfg.fresh else ["brak_przewagi_w_ostatnim_roku"]),
+        ],
         walk_forward_from=cfg.period_from,
         walk_forward_to=cfg.period_to,
+        recent_n=int(cfg.recent["n"]),
+        recent_hit_rate=float(cfg.recent["hit_rate"]),
+        recent_mean_net=float(cfg.recent["mean_net"]),
+        by_year=[
+            CarryYear(
+                year=int(y),
+                n=int(v["n"]),
+                hit_rate=float(v["hit_rate"]),
+                mean_net=float(v["mean_net"]),
+            )
+            for y, v in sorted(cfg.by_year.items())
+        ],  # fmt: skip
         live_settled=len(live),
         live_hit_rate=sum(x.hit for x in live) / len(live) if live else None,
         live_mean_net=sum(x.net for x in live) / len(live) if live else None,

@@ -39,6 +39,22 @@ PARAMS: dict[str, object] = {
     "verbose": -1,
     "random_state": 20261215,
 }
+# Świeżość przewagi (recenzja S9, B1): carry zależy od poziomu fundingu (2023–2024 wysoki,
+# 2025–2026 bliski zera), więc typ działa tylko, gdy także w ostatnich 12 miesiącach testu
+# miał co najmniej RECENT_MIN_N sygnałów z trafnością ≥ 60% i wynikiem po kosztach > 0.
+RECENT_DAYS = 365
+RECENT_MIN_N = 10
+RECENT_MIN_HIT = 0.60
+
+
+def recent_ok(recent: dict[str, float | int]) -> bool:
+    return (
+        int(recent.get("n", 0)) >= RECENT_MIN_N
+        and float(recent.get("hit_rate", 0.0)) >= RECENT_MIN_HIT
+        and float(recent.get("mean_net", 0.0)) > 0
+    )
+
+
 POLICY = (
     "jedna transakcja carry na parę naraz, najwyżej 3 naraz, pierwszeństwo wyższej pewności "
     "(jak na żywo); decyzja co 8 h; próg 0,60; koszty zleceń z limitem 0,24% za cztery strony; "

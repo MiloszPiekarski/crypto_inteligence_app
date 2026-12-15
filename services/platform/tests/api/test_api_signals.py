@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -132,15 +133,23 @@ def test_carry_signal_type_and_asset_plan() -> None:
                     as_of_ms=now_ms, hours=168, confidence=0.84, expected_net=0.0013,
                     price=100_000.0, premium_entry=0.0002)  # fmt: skip
     assert store.insert(c, now_ms=now_ms + 60_000)
-    client = TestClient(
-        create_app(reader(), signal_reader=signals(), carry_reader=store, clock=clock)
-    )
+    app = create_app(reader(), signal_reader=signals(), carry_reader=store, clock=clock)
+    cfg, _ = load_carry()
+    # prawdziwa konfiguracja: wyłączona (brak przewagi w ostatnim roku) z powodem
+    code, off = get("/v1/signals", TestClient(app))
+    assert off["carry_type"]["status"] == "wyłączony"
+    assert "brak_przewagi_w_ostatnim_roku" in off["carry_type"]["disabled_reasons"]
+    assert off["enabled_types"] == 0
+    assert CARRY_NOTE not in off["note"]
+    assert [y["year"] for y in off["carry_type"]["by_year"]] == sorted(int(y) for y in cfg.by_year)
+    # konfiguracja ze świeżą przewagą (sprawdzenie ścieżki z włączonym typem)
+    app.state.carry_cfg = replace(cfg, recent={"n": 20, "hit_rate": 0.8, "mean_net": 0.001})
+    client = TestClient(app)
     code, body = get("/v1/signals", client)
     assert code == 200
     assert [x["asset"] for x in body["carry"]] == ["BTC"]
     assert body["carry"][0]["confidence"] >= 0.6
     t = body["carry_type"]
-    cfg, _ = load_carry()
     assert t["status"] == "testowy"
     assert t["walk_forward_n"] == cfg.walk_forward.n
     assert t["walk_forward_hit_rate"] >= 0.6

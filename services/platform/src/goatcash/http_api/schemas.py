@@ -752,6 +752,7 @@ DisabledReason = Literal[
     "trafnosc_ponizej_progu",
     "pewnosc_zawyzona",
     "wynik_niedodatni",
+    "brak_przewagi_w_ostatnim_roku",
 ]
 Price = Annotated[float, Field(gt=0)]
 
@@ -840,6 +841,13 @@ class CarrySignal(Model):
     )
 
 
+class CarryYear(Model):
+    year: int = Field(ge=2000)
+    n: int = Field(ge=0)
+    hit_rate: float = Field(ge=0, le=1)
+    mean_net: float
+
+
 class CarryTypeInfo(Model):
     """Typ carry: wynik walk-forward (polityka jak na żywo) i rozliczenia na żywo."""
 
@@ -856,6 +864,10 @@ class CarryTypeInfo(Model):
     disabled_reasons: list[DisabledReason]
     walk_forward_from: date
     walk_forward_to: date
+    recent_n: int = Field(ge=0, description="sygnały w ostatnich 365 dniach testu")
+    recent_hit_rate: float = Field(ge=0, le=1)
+    recent_mean_net: float
+    by_year: list[CarryYear] = Field(description="wynik testu w kolejnych latach")
     live_settled: int = Field(ge=0)
     live_hit_rate: float | None = Field(ge=0, le=1)
     live_mean_net: float | None

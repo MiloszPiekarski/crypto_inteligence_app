@@ -941,3 +941,14 @@ a ruch w dół na 7 dni był niedoszacowany o 3–6 pkt proc. (okres z kilkoma s
 Nie dopasowujemy symulacji do tego okresu (to byłoby dopasowanie do testu); te liczby są
 pokazywane pod wykresem, a przy kalkulatorze stopu zastrzeżenie, że szansa wybicia stopu pod
 ceną to dolna granica (pole `checked` w API, recenzja S24).
+
+**Carry (S8, S9, decyzja S25):** kup walutę na spot i sprzedaj kontrakt wieczysty za tę samą
+kwotę na Bybit (zlecenia z limitem, koszt 0,24% za cztery strony); wynik = funding rozliczony
+w czasie trzymania (7 dni) + spadek premii kontraktu − koszty. Cechy: funding (ostatni, doba,
+tydzień, z-score), premia (bieżąca, doba, z-score, zmiana), rangi przekrojowe, funding BTC,
+zwroty i zmienność, liczone jedną funkcją przy treningu i na żywo, bez danych spoza chwili
+decyzji. LightGBM, walk-forward od 2024-01-01 z embargiem, ostrożna kalibracja (dolna granica
+Wilsona bloku izotonicznego). Wynik poza próbą polityką jak na żywo: 54 sygnały, trafność 85%
+przy pewności 82%, +0,13% na transakcję, zysk w 12 z 14 miesięcy; typ `testowy` do 30
+rozliczonych na żywo. Reguła bez modelu („zawsze carry”) traci: przewagę daje wybór chwili.
+

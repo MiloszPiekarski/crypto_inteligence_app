@@ -135,6 +135,20 @@ def carry(args: argparse.Namespace) -> int:
     ev = np.isfinite(p) & known_lab
     res = rep.summary(p[ev], y[ev], net[ev], as_of[ev], pair_idx=pair_idx[ev], exit_ms=exit_ms[ev])
     b = rep.backtest_at_threshold(res)
+    sel = rep.policy_mask(p[ev], pair_idx[ev], as_of[ev], exit_ms[ev], 0.6)
+    a_ev, n_ev, y_ev = as_of[ev][sel], net[ev][sel], y[ev][sel]
+    years = (a_ev.astype("datetime64[ms]").astype("datetime64[Y]").astype(int) + 1970).tolist()
+
+    def stats(m: np.ndarray) -> dict[str, float | int]:
+        k = int(m.sum())
+        return {
+            "n": k,
+            "hit_rate": round(float(y_ev[m].mean()), 6) if k else 0.0,
+            "mean_net": round(float(n_ev[m].mean()), 8) if k else 0.0,
+        }
+
+    by_year = {str(yr): stats(np.array(years) == yr) for yr in sorted(set(years))}
+    recent = stats(a_ev >= int(as_of[ev].max()) - cr.RECENT_DAYS * cr.DAY_MS)
     period = (
         datetime.fromtimestamp(FIRST_FOLD_MS / 1000, UTC).date().isoformat(),
         datetime.fromtimestamp((int(as_of[ev].max()) - 1) / 1000, UTC).date().isoformat(),
@@ -169,7 +183,9 @@ def carry(args: argparse.Namespace) -> int:
             "months_positive": b.months_positive,
             "mean_p": round(b.mean_p, 6),
         },
-        "status": status(b, []).value,
+        "recent_365d": recent,
+        "by_year": by_year,
+        "status": status(b, []).value if cr.recent_ok(recent) else "wyłączony",
         "model": {"artifact_id": f"carry_168h_{sha[:12]}", "manifest_sha256": sha},
     }
     (args.out / "carry.json").write_text(

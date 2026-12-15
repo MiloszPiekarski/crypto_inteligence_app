@@ -27,6 +27,7 @@ import numpy as np
 from goatcash.marketdata.api import uuid7
 from goatcash.signals._impl.carry import (
     CARRY_HOURS,
+    recent_ok,
     DAY_MS,
     DECISION_EVERY_H,
     FEATURES,
@@ -56,9 +57,17 @@ class CarryConfig:
     walk_forward: Backtest
     artifact_id: str
     manifest_sha256: str
+    recent: dict[str, float | int]  # ostatnie 365 dni testu (świeżość przewagi)
+    by_year: dict[str, dict[str, float | int]]
+
+    @property
+    def fresh(self) -> bool:
+        return recent_ok(self.recent)
 
     def live_status(self, live: Sequence[Settled]) -> Status:
-        return status(self.walk_forward, live)
+        """Strażnik S8/S20 i świeżość: bez przewagi w ostatnim roku testu typ jest wyłączony
+        (recenzja S9, B1: carry zależy od poziomu fundingu)."""
+        return status(self.walk_forward, live) if self.fresh else Status.DISABLED
 
 
 def load_carry() -> tuple[CarryConfig, SignalModel]:
@@ -73,8 +82,10 @@ def load_carry() -> tuple[CarryConfig, SignalModel]:
         months_positive=int(w["months_positive"]),
         mean_p=float(w["mean_p"]),
     )
-    if status(wf, []).value != doc["status"]:
-        raise ValueError("carry.json: status ≠ wynik strażnika")
+    recent = cast(dict[str, float | int], doc["recent_365d"])
+    expected = status(wf, []).value if recent_ok(recent) else Status.DISABLED.value
+    if expected != doc["status"]:
+        raise ValueError("carry.json: status ≠ wynik strażnika i świeżości")
     model_pin = cast(dict[str, str], doc["model"])
     per = cast(dict[str, str], doc["period"])
     cfg = CarryConfig(
@@ -87,6 +98,8 @@ def load_carry() -> tuple[CarryConfig, SignalModel]:
         walk_forward=wf,
         artifact_id=model_pin["artifact_id"],
         manifest_sha256=model_pin["manifest_sha256"],
+        recent=recent,
+        by_year=cast(dict[str, dict[str, float | int]], doc["by_year"]),
     )
     if cfg.hours != CARRY_HOURS:
         raise ValueError("carry.json: horyzont inny niż w kodzie cech i etykiet")

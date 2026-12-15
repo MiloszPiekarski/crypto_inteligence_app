@@ -17,7 +17,24 @@
     "months_positive": 12,
     "mean_p": 0.817073
   },
-  "status": "testowy",
+  "recent_365d": {
+    "n": 0,
+    "hit_rate": 0.0,
+    "mean_net": 0.0
+  },
+  "by_year": {
+    "2024": {
+      "n": 36,
+      "hit_rate": 0.916667,
+      "mean_net": 0.00190014
+    },
+    "2025": {
+      "n": 18,
+      "hit_rate": 0.722222,
+      "mean_net": 0.00021504
+    }
+  },
+  "status": "wyłączony",
   "model": {
     "artifact_id": "carry_168h_d79b729087d3",
     "manifest_sha256": "d79b729087d30583b223f6410ecaa1808509f0a6e454eacfdd139a3ee39db858"
