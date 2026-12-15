@@ -91,14 +91,14 @@ def test_deploy_waits_for_ci_and_verifies_signature() -> None:
 def test_deploy_wait_for_ci_leaves_time_for_deploy_and_rollback() -> None:
     """Oczekiwanie na CI + 10 min na wdrożenie z rollbackiem mieści się w limicie joba; limit
     oczekiwania ≥ 70 min, bo CI na main trwało 45 min 45 s przy kolejce macOS (#233), a od
-    14.12.2026 do 67 min przy limicie G1 60 min (#317)."""
+    14.12.2026 do 67 min przy limicie G1 60 min (#317), a z bramkami G19 76 min (#332)."""
     script = (ROOT / "scripts" / "ci" / "wait-for-ci.sh").read_text(encoding="utf-8")
     m = re.search(r"\$\{WAIT_MAX_SECONDS:-(\d+)\}", script)
     assert m, "brak domyślnego WAIT_MAX_SECONDS"
     wait_min = int(m.group(1)) / 60
     job = job_by_name(load_wf("deploy-staging.yml"), "deploy")
     timeout = int(cast(int, job["timeout-minutes"]))
-    assert wait_min >= 70, wait_min
+    assert wait_min >= 110, wait_min
     assert wait_min + 10 <= timeout, (wait_min, timeout)
 
 
