@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { wyloguj, zaloguj } from "@/app/konto/actions";
+import { ustawKapital } from "@/app/konto/kapital-akcje";
 import {
   potwierdzEmail,
   ustawNoweHaslo,
@@ -19,9 +21,11 @@ import {
   HASLO_MIN,
   logowanieDostepne,
 } from "@/lib/auth";
+import { cenaZLiczby, procent } from "@/lib/format";
 import { czasDanychSceny } from "@/lib/kino/czas";
 import { pobierzKontoPanelu } from "@/lib/konto";
 import { strefaZadania } from "@/lib/strefa-serwer";
+import { kapitalZCiasteczka } from "@/lib/sygnaly";
 
 // „Moje konto” w kinowym frontendzie (prośba właściciela 08.12.2026, ADR-0004 „Zmiany”):
 // logowanie Google i e-mailem, rejestracja, nowe hasło, potwierdzenie adresu, a po zalogowaniu
@@ -88,6 +92,7 @@ export default async function Konto({ searchParams }: Props) {
   const email = dostepne && emailDostepny();
   const google = dostepne && googleDostepne();
   const strefa = await strefaZadania();
+  const kapital = kapitalZCiasteczka((await cookies()).get("gc_kapital")?.value);
   const [konto, czasDanych] = await Promise.all([
     dostepne ? pobierzKontoPanelu() : Promise.resolve(null),
     czasDanychSceny(strefa),
@@ -118,6 +123,41 @@ export default async function Konto({ searchParams }: Props) {
           Przegląd rynku, strony aktywów, laboratorium i metody działają bez logowania.
         </p>
       </header>
+      <section
+        className="kino-panel kino-panel--czytanie stos"
+        data-kino-panel
+        aria-labelledby="kapital-tytul"
+        data-testid="kapital"
+      >
+        <h2 id="kapital-tytul" className="kino-h3">
+          Kapitał i ryzyko na transakcję
+        </h2>
+        <p className="drugorzedny">
+          Z tych liczb plan transakcji na stronie waluty liczy, ile waluty kupić albo sprzedać:
+          strata na stopie to ryzyko razy kapitał (bez dźwigni). Zapis tylko w tej przeglądarce, bez
+          konta.
+          {kapital
+            ? ` Teraz: ${cenaZLiczby(kapital.kapital)} USDT, ryzyko ${procent(kapital.ryzyko)}.`
+            : ""}
+        </p>
+        <FormularzKonta akcja={ustawKapital} etykieta="Kapitał i ryzyko" przycisk="Zapisz">
+          <Pole
+            formularz="kapital"
+            nazwa="kapital"
+            etykieta="Kapitał (USDT)"
+            autouzupelnianie="off"
+            wartosc={kapital ? String(kapital.kapital) : "1000"}
+          />
+          <Pole
+            formularz="kapital"
+            nazwa="ryzyko"
+            etykieta="Ryzyko na transakcję (%)"
+            autouzupelnianie="off"
+            wartosc={kapital ? String(kapital.ryzyko * 100) : "1"}
+            opis="Typowo 0,5–2%; najwyżej 5%."
+          />
+        </FormularzKonta>
+      </section>
       {jeden(p.usuniete) ? (
         <p className="stan stan--pusty" role="status" data-stan="usuniete">
           Konto zostało usunięte razem z danymi.

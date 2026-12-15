@@ -69,6 +69,12 @@ bot handlowy w trybach o rosnącej autonomii.
 > reszta roadmapy w ścieżce produktu (ADR-0008). Każdy etap kończy się
 > bramką jakości sprawdzaną automatycznie. Bieżący stan: `docs/stan-pracy.md`.
 
+> **Ścieżka sygnałów (od 13.12.2026, ADR-0011):** aplikacja ma dawać konkretny plan
+> transakcji dla każdej waluty (kup / sprzedaj, wejście, stop, cele, kiedy zamknąć, ile)
+> i wykresy przyszłości ceny, ale tylko przy skalibrowanej pewności ≥ 60% i dodatnim wyniku
+> po kosztach; inaczej „Brak sygnału”. Etap E19 (bramki G19a–G19c), kolejność w roadmapie
+> (sekcja „Ścieżka sygnałów”), wyniki eksperymentu przewagi: `docs/praca/raport-sygnaly.md`.
+
 ## Struktura
 
 ```

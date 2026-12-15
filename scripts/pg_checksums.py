@@ -1,8 +1,11 @@
 """Sumy kontrolne wszystkich tabel bazy (F-02: „100% tabel ze zgodną liczbą wierszy i sumą").
 
 Dla każdej tabeli użytkownika (bez schematów systemowych i wewnętrznych TimescaleDB; hypertable
-liczona przez tabelę nadrzędną, czyli razem z chunkami): liczba wierszy i MD5 wierszy
-posortowanych tekstowo. Wynik: JSON {"schemat.tabela": [liczba, md5]} na stdout.
+liczona przez tabelę nadrzędną, czyli razem z chunkami): liczba wierszy i suma 64-bitowych
+skrótów MD5 każdego wiersza (niezależna od kolejności, stała pamięć). Wcześniej MD5 całej
+tabeli sklejonej w jeden tekst: od ok. 1 GB tekstu (`feature_values`, grudzień 2026) Postgres
+odmawia (limit długości wartości), więc `restore-test` padał od 07.12.2026.
+Wynik: JSON {"schemat.tabela": [liczba, suma]} na stdout.
 Użycie: python scripts/pg_checksums.py DSN  (np. postgresql://postgres:x@127.0.0.1:5432/postgres)
 Porównanie: python scripts/pg_checksums.py --compare A.json B.json (kod 1 przy różnicy).
 """
@@ -27,7 +30,8 @@ ORDER BY 1, 2
 """
 # Ta sama treść w sondzie serwera (infra/ansible/roles/base/files/goatcash-probe).
 ROW_SUM = (
-    "SELECT count(*), coalesce(md5(string_agg(t::text, E'\\n' ORDER BY t::text)), '') FROM {} AS t"
+    "SELECT count(*), coalesce(sum(('x' || left(md5(t::text), 16))::bit(64)::bigint::numeric), 0)"
+    "::text FROM {} AS t"
 )
 
 

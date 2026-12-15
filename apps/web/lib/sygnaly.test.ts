@@ -1,0 +1,311 @@
+import { describe, expect, it } from "vitest";
+import przyszlosc7 from "@/e2e/fixtures/future-BTC-7d.json";
+import przyszlosc from "@/e2e/fixtures/future-BTC-24h.json";
+import sygnal from "@/e2e/fixtures/signal-BTC.json";
+import sygnalyTeraz from "@/e2e/fixtures/signals.json";
+import sygnalyBrak from "@/e2e/fixtures/signals-brak.json";
+import { procent } from "@/lib/format";
+import {
+  carryLataSlowami,
+  carryNaZywo,
+  carryTypSlowami,
+  czynnosc,
+  dataDnia,
+  kapitalZCiasteczka,
+  krokiCarry,
+  krokiPlanu,
+  najgorszeWejscie,
+  naZywoTypu,
+  ocenialny,
+  pewneNaMiesiac,
+  pewnePrognozy,
+  powodyTypu,
+  sprawdzenieSlowami,
+  szansaDotkniecia,
+  szansaSlowami,
+  trafnoscTypu,
+  wielkoscPozycji,
+  wynikProcent,
+  zastrzezenieStopu,
+  zmianaDo,
+} from "@/lib/sygnaly";
+import type { FutureChart, SignalsNow, SignalTypeInfo, TouchChance, TradeSignal } from "@/lib/typy";
+
+const s = sygnal.signal as TradeSignal;
+const SIATKA: TouchChance[] = [
+  { move: 0.01, down: 0.6, up: 0.62 },
+  { move: 0.02, down: 0.3, up: 0.33 },
+  { move: 0.05, down: 0.05, up: 0.06 },
+];
+
+describe("sygnały w panelu", () => {
+  it("wielkość pozycji jak position_size w silniku (ręczne przeliczenie)", () => {
+    // 10 000 · 1% / (100 − 95 + 100 · 0,003) = 100 / 5,3; strata na stopie z kosztami = 100
+    expect(wielkoscPozycji(10_000, 0.01, 100, 95)).toBeCloseTo(100 / 5.3, 12);
+    // stop bardzo blisko: ryzyko dałoby 1000 sztuk, ale bez dźwigni najwyżej 100
+    expect(wielkoscPozycji(10_000, 0.01, 100, 99.9)).toBeCloseTo(100, 12);
+    expect(wielkoscPozycji(10_000, 0.01, 100, 100)).toBeNull();
+    expect(wielkoscPozycji(0, 0.01, 100, 95)).toBeNull();
+    expect(wielkoscPozycji(10_000, 2, 100, 95)).toBeNull();
+  });
+
+  it("kroki planu z liczbami z API, ilość z kapitału", () => {
+    const kroki = krokiPlanu(s, "UTC", { kapital: 10_000, ryzyko: 0.01 });
+    expect(kroki[0]).toContain("BTC/USDT");
+    expect(kroki[1]).toContain("kupna z limitem");
+    expect(kroki.join(" ")).toContain("Zamknij pozycję najpóźniej");
+    const q = wielkoscPozycji(10_000, 0.01, najgorszeWejscie(s), s.stop) as number;
+    expect(kroki.at(-1)).toContain(String(Number(q.toPrecision(6))).replace(".", ","));
+    expect(krokiPlanu(s, "UTC", null)).toHaveLength(5);
+    expect(krokiPlanu({ ...s, side: "short" }, "UTC", null)[1]).toContain("Jeśli masz BTC");
+    expect(czynnosc("long")).toBe("Kup");
+    expect(czynnosc("short")).toBe("Sprzedaj");
+    // short: najgorsze wejście to dolna granica strefy (cena decyzji), najbliżej stopu
+    const krotki = { ...s, side: "short" as const, stop: s.price * 1.04 };
+    expect(najgorszeWejscie(krotki)).toBe(s.entry_low);
+  });
+
+  it("pewność sygnału z atrapy nie jest w okolicy 50% (warunek właściciela)", () => {
+    expect(s.confidence).toBeGreaterThanOrEqual(0.6);
+    expect(s.expected_net).toBeGreaterThan(0);
+  });
+
+  it("szansa dotknięcia: interpolacja w siatce i granice poza nią", () => {
+    expect(szansaDotkniecia(SIATKA, 0.015, "down")).toEqual({ rodzaj: "wartosc", p: 0.45 });
+    expect(szansaDotkniecia(SIATKA, 0.02, "up")).toEqual({ rodzaj: "wartosc", p: 0.33 });
+    expect(szansaDotkniecia(SIATKA, 0.005, "down")).toEqual({ rodzaj: "ponad", p: 0.6 });
+    expect(szansaDotkniecia(SIATKA, 0.2, "down")).toEqual({ rodzaj: "ponizej", p: 0.05 });
+    expect(szansaDotkniecia(SIATKA, 0, "down")).toBeNull();
+    expect(szansaSlowami({ rodzaj: "wartosc", p: 0.346 })).toBe("około 35%");
+    expect(szansaSlowami({ rodzaj: "ponad", p: 0.6 })).toBe("co najmniej 60%");
+    expect(szansaSlowami({ rodzaj: "ponizej", p: 0.05 })).toBe("najwyżej 5%");
+  });
+
+  it("siatka z API maleje z odległością (atrapa z prawdziwej symulacji)", () => {
+    const t = przyszlosc.touch as TouchChance[];
+    for (let i = 1; i < t.length; i++) {
+      expect((t[i] as TouchChance).down).toBeLessThanOrEqual((t[i - 1] as TouchChance).down);
+    }
+  });
+
+  it("procenty i ciasteczko kapitału", () => {
+    expect(zmianaDo(100, 105)).toBeCloseTo(0.05, 12);
+    expect(wynikProcent(Math.log(1.1))).toBeCloseTo(0.1, 12);
+    expect(kapitalZCiasteczka("5000:0.02")).toEqual({ kapital: 5000, ryzyko: 0.02 });
+    expect(kapitalZCiasteczka("5000:0.5")).toBeNull();
+    expect(kapitalZCiasteczka("-1:0.01")).toBeNull();
+    expect(kapitalZCiasteczka("abc")).toBeNull();
+    expect(kapitalZCiasteczka(undefined)).toBeNull();
+  });
+});
+
+describe("tabela typów: tylko liczby z dość dużej próby (audyt 14.12.2026, B1, W1)", () => {
+  const teraz = sygnalyBrak as unknown as SignalsNow;
+  const pierwszy = teraz.types[0] as SignalTypeInfo;
+  const typ = (o: Partial<SignalTypeInfo>): SignalTypeInfo => ({ ...pierwszy, ...o });
+
+  it("przy mniej niż 30 sygnałach zamiast trafności pisze „za mało sygnałów”", () => {
+    const t = typ({ walk_forward_n: 13, walk_forward_hit_rate: 0.846, walk_forward_mean_p: 0.95 });
+    expect(trafnoscTypu(t, 30)).toBe("za mało sygnałów (13 z 30)");
+    expect(trafnoscTypu(t, 30)).not.toContain("%");
+    expect(ocenialny(13, 30)).toBe(false);
+  });
+
+  it("od 30 sygnałów: trafność i to, co obiecywał model", () => {
+    const t = typ({ walk_forward_n: 48, walk_forward_hit_rate: 0.3125, walk_forward_mean_p: 0.83 });
+    expect(trafnoscTypu(t, 30)).toBe("31% (model obiecywał 83%)");
+  });
+
+  it("powody wyłączenia z API słowami, bez wymyślania", () => {
+    const t = typ({
+      walk_forward_n: 40,
+      disabled_reasons: ["pewnosc_zawyzona", "wynik_niedodatni"],
+    });
+    expect(powodyTypu(t, 30)).toBe("trafia rzadziej, niż obiecuje model; brak zysku po kosztach");
+    expect(powodyTypu(typ({ walk_forward_n: 40, disabled_reasons: [] }), 30)).toBe(
+      "spełnia warunki testu",
+    );
+    // przy n < 30 tylko „za mało sygnałów”: inne warunki z 6 sygnałów nic nie mówią (D1)
+    const malo = typ({
+      walk_forward_n: 6,
+      disabled_reasons: ["za_malo_sygnalow", "trafnosc_ponizej_progu"],
+    });
+    expect(powodyTypu(malo, 30)).toBe("za mało sygnałów do oceny (6 z 30)");
+    for (const t2 of teraz.types) {
+      expect(t2.status === "wyłączony").toBe(t2.disabled_reasons.length > 0);
+    }
+  });
+
+  it("na żywo: bez trafności poniżej progu", () => {
+    expect(naZywoTypu(typ({ live_settled: 0 }), 30)).toBe("brak");
+    expect(naZywoTypu(typ({ live_settled: 2, live_hit_rate: 0.5 }), 30)).toBe(
+      "rozliczone: 2 (za mało do oceny, potrzeba 30)",
+    );
+    expect(naZywoTypu(typ({ live_settled: 31, live_hit_rate: 0.61 }), 30)).toBe("31, trafność 61%");
+  });
+
+  it("okres testu z API po polsku", () => {
+    expect(dataDnia(teraz.walk_forward_from)).toBe("01.01.2024");
+    expect(dataDnia("2026-12-04")).toBe("04.12.2026");
+  });
+});
+
+describe("wykres przyszłości: wynik sprawdzenia na danych z API (audyt W2)", () => {
+  it("podaje zmierzone pokrycie i błąd szans, nie ogólne „9 na 10”", () => {
+    const f = przyszlosc as unknown as FutureChart;
+    const t = sprawdzenieSlowami(f.checked, 24);
+    expect(t).toContain("01.01.2024–04.12.2026");
+    expect(t).toContain(`w ${procent(f.checked.coverage_90, 0)} przypadków (cel 90%)`);
+    expect(t).toContain(`w wąskim w ${procent(f.checked.coverage_50, 0)}`);
+    expect(t).toContain("po 24 godzinach");
+    expect(t).toContain(`${f.checked.pairs} par`);
+    expect(t).toContain("niedoszacowany");
+    expect(t).not.toContain(".."); // skrót „pkt proc.” kończy zdanie, bez drugiej kropki
+    expect(zastrzezenieStopu(f.checked)).toContain("dolną granicę");
+  });
+});
+
+describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () => {
+  const f24 = przyszlosc as unknown as FutureChart;
+  const f7 = przyszlosc7 as unknown as FutureChart;
+
+  it("pasmo, granice i wahania z pokryciem i najgorszym rokiem z API", () => {
+    const t = pewnePrognozy(f24.confident, "BTC", 24);
+    const b90 = f24.confident.bands.find((b) => b.level === 0.9);
+    expect(b90).toBeDefined();
+    expect(t[0]).toContain("Wahania teraz: dużo niższe niż zwykle (poniżej 0,75 mediany");
+    expect(t[1]).toContain("Z 90% pewnością cena BTC za 24 godziny będzie między");
+    expect(t[1]).toContain(`trafiało w ${procent(b90?.measured ?? 0, 1)} przypadków`);
+    expect(t[1]).toContain(`w najgorszym roku w ${procent(b90?.worst_year ?? 0, 1)}`);
+    expect(
+      t.some((x) => x.startsWith("W najbliższej dobie wahania będą mniejsze niż mediana")),
+    ).toBe(true);
+    // każda pokazana prognoza trzymała pewność (reguła S27 liczona w API)
+    const c = f24.confident;
+    for (const b of [
+      ...c.bands,
+      ...c.floors,
+      ...c.ceilings,
+      ...c.touch_floors,
+      ...c.touch_ceilings,
+    ]) {
+      expect(b.measured).toBeGreaterThanOrEqual(b.level - 0.01 - 1e-9);
+      expect(b.worst_year).toBeGreaterThanOrEqual(b.level - 0.05 - 1e-9);
+    }
+  });
+
+  it("recenzja S10a, W1: dno i sufit mówią o cenie za H, dotknięcie o całej drodze", () => {
+    const t = pewnePrognozy(f7.confident, "BTC", 168);
+    expect(t.some((x) => /^Z 95% pewnością za 7 dni nie będzie niżej niż/.test(x))).toBe(true);
+    expect(
+      t.some((x) => x.startsWith("W ciągu 7 dni z 95% pewnością cena ani razu nie spadnie")),
+    ).toBe(true);
+    expect(t.some((x) => x.includes("Z 95% pewnością nie spadnie poniżej"))).toBe(false);
+  });
+
+  it("recenzja S10a, D2: liczba pominiętych z API, koszyk wahań słowami", () => {
+    const c = f24.confident;
+    const t = pewnePrognozy(c, "BTC", 24);
+    expect(c.omitted).toBeGreaterThan(0);
+    expect(t.at(-1)).toContain(`Pozostałe prognozy na ten horyzont (${c.omitted}) pomijamy`);
+    expect(t.at(-1)).toContain("dolnej granicy przedziału niepewności");
+    expect(pewnePrognozy({ ...c, omitted: 0 }, "BTC", 24).some((x) => x.includes("pomijamy"))).toBe(
+      false,
+    );
+    expect(pewnePrognozy({ ...c, volatility_regime: null }, "BTC", 24)).toEqual([
+      "Bez prognoz z pewnością: brak pełnych 30 dni danych o wahaniach tej waluty albo pomiaru " +
+        "w teście dla takich wahań.",
+    ]);
+  });
+
+  it("30 dni: gdy nic nie trzymało pewności, mówimy to wprost; inaczej tylko sprawdzone", () => {
+    const m = f24.confident.month;
+    expect(m).not.toBeNull();
+    if (!m) return;
+    expect(m.omitted).toBe(11);
+    expect(pewneNaMiesiac(m, "BTC")).toEqual([
+      expect.stringContaining("Na 30 dni nie pokazujemy żadnej prognozy z pewnością"),
+    ]);
+    expect(pewneNaMiesiac(m, "BTC")[0]).toContain(`w teście (${m.months} miesięcy`);
+    const b = {
+      level: 0.95,
+      low: null,
+      high: 120_000,
+      measured: 0.96,
+      cases: 9000,
+      worst_year: 0.93,
+      months: 35,
+    };
+    const z = pewneNaMiesiac({ ...m, ceilings: [b], omitted: 10 }, "BTC");
+    expect(z[0]).toContain("Z 95% pewnością za 30 dni nie będzie wyżej niż");
+    expect(z[1]).toContain("Pozostałe prognozy na 30 dni (10) pomijamy");
+    expect(pewneNaMiesiac(null, "BTC")).toEqual([]);
+  });
+});
+
+describe("carry (S9): plan dwóch nóg i wynik testu typu z API", () => {
+  const teraz = sygnalyTeraz as unknown as SignalsNow;
+
+  it("kroki w oknie wejścia: kup spot, sprzedaj kontrakt na tę samą ilość, jedna noga, zamknij po rozliczeniu", () => {
+    const c = teraz.carry[0];
+    expect(c).toBeDefined();
+    if (!c) return;
+    const k = krokiCarry(c, "UTC", c.as_of);
+    expect(k[0]).toContain(`kup ${c.asset} na rynku spot`);
+    expect(k[0]).toContain("najpóźniej do");
+    expect(k[1]).toContain(
+      `sprzedaj kontrakt wieczysty ${c.asset}${c.quote}`.replace("sprzedaj", "Sprzedaj"),
+    );
+    expect(k[1]).toContain(`na tę samą ilość ${c.asset}`);
+    expect(k[1]).toContain("bez dźwigni");
+    expect(k[2]).toContain("tylko jedna noga");
+    expect(k[3]).toContain("przy ujemnym płacisz ty");
+    expect(k[4]).toContain("Zamknij obie nogi po");
+    expect(k[4]).toContain("po rozliczeniu fundingu");
+    expect(k[4]).toContain("po 7 dniach");
+    expect(c.confidence).toBeGreaterThanOrEqual(0.6);
+    expect(new Date(c.enter_until).getTime() - new Date(c.as_of).getTime()).toBe(3_600_000);
+  });
+
+  it("po oknie wejścia: nie otwieraj, tylko zamknięcie (recenzja S9, W1)", () => {
+    const c = teraz.carry[0];
+    if (!c) throw new Error("brak carry w atrapie");
+    const k = krokiCarry(c, "UTC", new Date(new Date(c.enter_until).getTime() + 1));
+    expect(k[0]).toContain("nie otwieraj teraz");
+    expect(k.join(" ")).not.toContain("kup ");
+    expect(k[1]).toContain("po rozliczeniu fundingu");
+  });
+
+  it("typ wyłączony: powód i wynik według lat z API (recenzja S9, B1)", () => {
+    const t = (sygnalyBrak as unknown as SignalsNow).carry_type;
+    if (!t) throw new Error("brak carry_type w atrapie");
+    expect(t.status).toBe("wyłączony");
+    expect(t.disabled_reasons).toContain("brak_przewagi_w_ostatnim_roku");
+    const lata = carryLataSlowami(t, 30);
+    expect(lata).toContain(`2024: 36 sygnałów, trafność ${procent(0.916667, 0)}`);
+    expect(lata).toContain("2025: 18 sygnałów (za mało do procentów)");
+    expect(lata).toContain("w ostatnich 12 miesiącach testu żadnego sygnału");
+    expect(
+      carryLataSlowami(
+        { ...t, by_year: [{ year: 2024, n: 40, hit_rate: 0.9, mean_net: 0.002 }] },
+        30,
+      ),
+    ).toContain(`2024: 40 sygnałów, trafność ${procent(0.9, 0)}`);
+    expect(carryNaZywo(t, 30)).toContain("jeszcze nic");
+    expect(carryNaZywo({ ...t, live_settled: 5, live_hit_rate: 0.8 }, 30)).not.toContain("%");
+  });
+
+  it("wynik testu: liczby z API, przy małej próbie bez procentów", () => {
+    const t = teraz.carry_type;
+    expect(t).not.toBeNull();
+    if (!t) return;
+    const tekst = carryTypSlowami(t, teraz.min_signals);
+    expect(tekst).toContain(`${t.walk_forward_n} sygnałów`);
+    expect(tekst).toContain(`trafność ${procent(t.walk_forward_hit_rate, 0)}`);
+    expect(tekst).toContain(`model obiecywał ${procent(t.walk_forward_mean_p, 0)}`);
+    expect(carryTypSlowami({ ...t, walk_forward_n: 12 }, 30)).toContain(
+      "za mało sygnałów (12 z 30)",
+    );
+    expect(carryTypSlowami({ ...t, walk_forward_n: 12 }, 30)).not.toContain("trafność");
+  });
+});

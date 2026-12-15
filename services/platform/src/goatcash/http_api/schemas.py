@@ -4,7 +4,7 @@
 (test `test_openapi.py` sprawdza to na przykładach kontraktu).
 """
 
-from datetime import UTC, timedelta
+from datetime import UTC, date, timedelta
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
@@ -73,8 +73,8 @@ Method = Literal["fusion", "best_agent"]
 Direction = Literal["up", "down", "no_edge"]
 DIRECTION_DESCRIPTION = (
     "werdykt kierunku w 24 h: `up`/`down` tylko przy przewadze zmierzonej w walk-forward i "
-    "`p_up` poza przedziałem [45%; 55%]; `no_edge`: brak przewagi (ocena równa częstości "
-    "wzrostów albo blisko rzutu monetą); null: brak oceny kierunku"
+    "`p_up` ≥ 60% albo ≤ 40% (decyzja S21); `no_edge`: brak przewagi (ocena równa "
+    "częstości wzrostów albo szansa poniżej 60% w każdą stronę); null: brak oceny kierunku"
 )
 Code = Annotated[str, Field(pattern=r"^[a-z][a-z_]{1,40}$")]
 AgentName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")]
@@ -737,4 +737,315 @@ class StrategyDraftAnswer(Model):
     )
     invalid_fields: list[str] = Field(description="pola poza zakresem (status invalid)")
     note: str = Field(description="skąd pochodzi konfiguracja i jak jest sprawdzana")
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+# Sygnały transakcyjne (E19a, ADR-0011): plan transakcji z pewnością ≥ 0,60 albo brak sygnału.
+SignalSide = Literal["long", "short"]
+SignalState = Literal["active", "open", "closed_tp", "closed_sl", "closed_time", "invalidated"]
+SignalTypeStatus = Literal["testowy", "potwierdzony", "wyłączony"]
+SignalTypeKey = Annotated[str, Field(pattern=r"^H[0-9]+_k[0-9.]+$", examples=["H24_k1"])]
+DisabledReason = Literal[
+    "za_malo_sygnalow",
+    "za_malo_miesiecy",
+    "za_malo_miesiecy_z_zyskiem",
+    "trafnosc_ponizej_progu",
+    "pewnosc_zawyzona",
+    "wynik_niedodatni",
+    "brak_przewagi_w_ostatnim_roku",
+]
+Price = Annotated[float, Field(gt=0)]
+
+
+class TradeSignal(Model):
+    """Plan transakcji zapisany przed faktem i jego rozliczenie (Ledger sygnałów)."""
+
+    signal_id: UUID
+    asset: Symbol
+    quote: Symbol
+    side: SignalSide = Field(description="long: kup; short: sprzedaj")
+    signal_type: SignalTypeKey
+    horizon_hours: int = Field(ge=1)
+    type_status: Literal["testowy", "potwierdzony"]
+    as_of: Timestamp = Field(description="chwila decyzji (zamknięcie świecy 1 h)")
+    price: Price = Field(description="cena w chwili decyzji")
+    entry_low: Price
+    entry_high: Price
+    stop: Price
+    target1: Price
+    target2: Price
+    entry_valid_until: Timestamp = Field(description="bez wejścia do tej chwili: unieważniony")
+    close_by: Timestamp = Field(description="zamknij najpóźniej")
+    confidence: float = Field(ge=0.6, le=1, description="skalibrowana szansa celu przed stopem")
+    expected_net: float = Field(gt=0, description="oczekiwany wynik po kosztach (zwrot log)")
+    status: SignalState
+    entry_at: Timestamp | None
+    entry_price: Price | None
+    exit_at: Timestamp | None
+    exit_price: Price | None
+    net: float | None = Field(description="wynik po kosztach (zwrot log), po zamknięciu")
+    recorded_at: Timestamp | None = Field(
+        description="chwila zapisu w dzienniku (najpóźniej godzinę po decyzji, przed wynikiem)"
+    )
+
+
+class SignalTypeInfo(Model):
+    """Typ sygnału i status strażnika przewagi (walk-forward i rozliczenia na żywo)."""
+
+    signal_type: SignalTypeKey
+    side: SignalSide
+    horizon_hours: int = Field(ge=1)
+    k: float = Field(gt=0)
+    status: SignalTypeStatus
+    walk_forward_n: int = Field(ge=0)
+    walk_forward_hit_rate: float = Field(ge=0, le=1)
+    walk_forward_mean_net: float
+    walk_forward_months: int = Field(ge=0)
+    walk_forward_months_positive: int = Field(ge=0)
+    walk_forward_mean_p: float = Field(
+        ge=0,
+        le=1,
+        description="średnia skalibrowana pewność wybranych sygnałów (co obiecywał model)",
+    )
+    disabled_reasons: list[DisabledReason] = Field(
+        description="warunki strażnika (walk-forward), których typ nie spełnia; pusta = spełnia"
+    )
+    live_settled: int = Field(ge=0)
+    live_hit_rate: float | None = Field(ge=0, le=1)
+    live_mean_net: float | None
+
+
+class CarrySignal(Model):
+    """Sygnał carry (S9, decyzja S25): kup spot i sprzedaj kontrakt wieczysty na tę samą
+    ilość, zleceniami z limitem, do `enter_until`; zamknij obie nogi po `close_by`."""
+
+    signal_id: UUID
+    asset: Symbol
+    quote: Symbol
+    exchange: Literal["bybit", "okx"]
+    type_status: Literal["testowy", "potwierdzony"]
+    as_of: Timestamp = Field(description="chwila decyzji")
+    hours: int = Field(ge=8, description="horyzont trzymania")
+    enter_until: Timestamp = Field(
+        description="otwarcie tylko do tej chwili (pewność dotyczy wejścia przy decyzji)"
+    )
+    close_by: Timestamp = Field(description="zamknięcie obu nóg po tej chwili (po rozliczeniu)")
+    confidence: float = Field(ge=0.6, le=1, description="szansa wyniku po kosztach > 0")
+    expected_net: float = Field(
+        gt=0, description="średni wynik po kosztach sygnałów w teście (nominał jednej nogi)"
+    )
+    price: Price = Field(description="cena spot przy decyzji")
+    premium_entry: float = Field(description="premia kontraktu przy wejściu")
+    status: Literal["open", "closed", "invalidated"]
+    funding_sum: float | None
+    premium_exit: float | None
+    net: float | None = Field(
+        description="wynik po kosztach: funding + spadek premii − koszty (nominał jednej nogi)"
+    )
+    closed_at: Timestamp | None
+    recorded_at: Timestamp | None = Field(
+        description="chwila zapisu (najpóźniej godzinę po decyzji)"
+    )
+
+
+class CarryYear(Model):
+    year: int = Field(ge=2000)
+    n: int = Field(ge=0)
+    hit_rate: float = Field(ge=0, le=1)
+    mean_net: float
+
+
+class CarryTypeInfo(Model):
+    """Typ carry: wynik walk-forward (polityka jak na żywo) i rozliczenia na żywo."""
+
+    exchange: Literal["bybit", "okx"]
+    hours: int = Field(ge=8)
+    cost: float = Field(gt=0, description="koszt czterech stron zleceniami z limitem")
+    status: SignalTypeStatus
+    walk_forward_n: int = Field(ge=0)
+    walk_forward_hit_rate: float = Field(ge=0, le=1)
+    walk_forward_mean_net: float
+    walk_forward_months: int = Field(ge=0)
+    walk_forward_months_positive: int = Field(ge=0)
+    walk_forward_mean_p: float = Field(ge=0, le=1)
+    disabled_reasons: list[DisabledReason]
+    walk_forward_from: date
+    walk_forward_to: date
+    recent_n: int = Field(ge=0, description="sygnały w ostatnich 365 dniach testu")
+    recent_hit_rate: float = Field(ge=0, le=1)
+    recent_mean_net: float
+    by_year: list[CarryYear] = Field(description="wynik testu w kolejnych latach")
+    live_settled: int = Field(ge=0)
+    live_hit_rate: float | None = Field(ge=0, le=1)
+    live_mean_net: float | None
+
+
+class SignalsNow(Model):
+    """Sygnały aktywne (czekają na wejście) i otwarte, typy sygnałów i ich status."""
+
+    as_of: Timestamp
+    signals: list[TradeSignal]
+    carry: list[CarrySignal] = Field(description="otwarte sygnały carry")
+    carry_type: CarryTypeInfo | None = Field(description="typ carry (null: niedostępny)")
+    types: list[SignalTypeInfo]
+    enabled_types: int = Field(ge=0)
+    walk_forward_from: date = Field(description="pierwszy dzień wyniku walk-forward poza próbą")
+    walk_forward_to: date = Field(description="ostatni dzień danych walk-forward")
+    min_signals: int = Field(
+        ge=1, description="najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)"
+    )
+    next_check: Timestamp
+    note: str
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+class SignalHistory(Model):
+    """Dziennik sygnałów (najnowsze pierwsze) z wynikiem łącznym rozliczonych."""
+
+    signals: list[TradeSignal]
+    settled: int = Field(ge=0)
+    hits: int = Field(ge=0)
+    hit_rate: float | None = Field(ge=0, le=1)
+    total_net: float = Field(description="suma wyników po kosztach (zwrot log)")
+    mean_net: float | None = Field(description="średni wynik na transakcję (zwrot log)")
+    first_settled_at: Timestamp | None = Field(
+        description="chwila decyzji pierwszego rozliczonego sygnału (początek porównań)"
+    )
+    carry: list[CarrySignal] = Field(description="dziennik carry od najnowszego")
+    types: list[SignalTypeInfo]
+    walk_forward_from: date = Field(description="pierwszy dzień wyniku walk-forward poza próbą")
+    walk_forward_to: date = Field(description="ostatni dzień danych walk-forward")
+    min_signals: int = Field(
+        ge=1, description="najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)"
+    )
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+class AssetSignal(Model):
+    """Bieżący sygnał waluty albo „Brak sygnału” z powodem."""
+
+    asset: Symbol
+    signal: TradeSignal | None = Field(description="aktywny albo otwarty sygnał; null: brak")
+    signal_type_info: SignalTypeInfo | None = Field(
+        description="typ sygnału z trafnością w teście i na żywo (null bez sygnału)"
+    )
+    reason: str | None = Field(description="dlaczego brak sygnału (null, gdy sygnał jest)")
+    last_closed: TradeSignal | None = Field(description="ostatni zamknięty sygnał waluty")
+    carry: CarrySignal | None = Field(description="otwarty sygnał carry tej waluty")
+    enabled_types: int = Field(ge=0)
+    min_signals: int = Field(
+        ge=1, description="najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)"
+    )
+    next_check: Timestamp
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+class FutureLevel(Model):
+    p: float = Field(gt=0, lt=1, description="poziom kwantyla")
+    prices: list[Price] = Field(description="cena kwantyla w każdym kroku")
+
+
+class TouchChance(Model):
+    move: float = Field(gt=0, lt=1, description="odległość od ceny (0,05 = 5%)")
+    down: float = Field(ge=0, le=1, description="szansa, że cena spadnie choć raz o tyle")
+    up: float = Field(ge=0, le=1, description="szansa, że cena wzrośnie choć raz o tyle")
+
+
+class FutureCheck(Model):
+    """Sprawdzenie symulacji na prawdziwych świecach (poza próbą): jak często cena po
+    horyzoncie była w pasmach, o ile szanse dotknięcia poziomów do 5% różniły się od
+    rzeczywistych, największe ich zaniżenie w dół i w górę oraz rzadkie ruchy (< 10%)."""
+
+    period_from: date
+    period_to: date
+    cases: int = Field(ge=1)
+    pairs: int = Field(ge=1)
+    coverage_90: float = Field(ge=0, le=1, description="cena po H między kwantylami 5 i 95%")
+    coverage_50: float = Field(ge=0, le=1, description="cena po H między kwantylami 25 i 75%")
+    touch_mean_abs_error: float = Field(ge=0, le=1, description="poziomy do 5%")
+    down_underestimate_max: float = Field(ge=0, le=1, description="zrealizowana − przewidziana")
+    up_underestimate_max: float = Field(ge=0, le=1)
+    rare_predicted: float = Field(ge=0, le=1, description="przewidziana szansa < 10%: średnia")
+    rare_realized: float = Field(ge=0, le=1, description="… i odsetek dotknięć w rzeczywistości")
+
+
+class ConfidenceBand(Model):
+    """Prognoza z pewnością sprawdzoną poza próbą: cena między `low` i `high` (null: bez tej
+    granicy, prognoza jednostronna) z obiecaną pewnością `level` i zmierzonym pokryciem."""
+
+    level: float = Field(gt=0, lt=1, description="obiecana pewność (0,9 = 90%)")
+    low: Price | None
+    high: Price | None
+    measured: float = Field(
+        ge=0, le=1, description="pokrycie w sprawdzeniu walk-forward (przy wahaniach jak teraz)"
+    )
+    cases: int = Field(ge=1)
+    worst_year: float = Field(ge=0, le=1, description="najniższe pokrycie w jednym roku testu")
+    months: int = Field(ge=1, description="miesiące testu (przypadki w miesiącu są zależne)")
+
+
+class ConfidentMonth(Model):
+    """Prognozy conformal na 30 dni (S10, decyzja S27); tylko te, które trzymały pewność."""
+
+    horizon_hours: Literal[720]
+    bands: list[ConfidenceBand] = Field(description="dwustronne (tylko sprawdzone)")
+    floors: list[ConfidenceBand] = Field(description="„za 30 dni nie niżej niż” (sprawdzone)")
+    ceilings: list[ConfidenceBand] = Field(description="„za 30 dni nie wyżej niż” (sprawdzone)")
+    touch_floors: list[ConfidenceBand] = Field(description="„ani razu nie spadnie poniżej”")
+    touch_ceilings: list[ConfidenceBand] = Field(description="„ani razu nie wzrośnie powyżej”")
+    omitted: int = Field(ge=0, description="prognozy pominięte: w teście nie trzymały pewności")
+    months: int = Field(ge=1, description="miesiące testu w bieżącym koszyku wahań")
+
+
+class ConfidentForecast(Model):
+    """Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25), granice
+    dotknięcia i 30 dni (S10, S27). Kalibracja i pokrycie w koszyku wahań takim jak teraz. Tylko
+    prognozy, które w teście poza próbą trafiały najwyżej 1 pkt proc. rzadziej, niż obiecują,
+    w każdym roku najwyżej 5 pkt proc., z dolną granicą przedziału najwyżej 2 pkt proc. niżej."""
+
+    bands: list[ConfidenceBand] = Field(description="dwustronne 80, 90 i 95%")
+    floors: list[ConfidenceBand] = Field(description="„nie spadnie poniżej” 90 i 95%")
+    ceilings: list[ConfidenceBand] = Field(description="„nie wzrośnie powyżej” 90 i 95%")
+    touch_floors: list[ConfidenceBand] = Field(
+        description="„w ciągu horyzontu ani razu nie spadnie poniżej” 90 i 95% (dołki świec)"
+    )
+    touch_ceilings: list[ConfidenceBand] = Field(
+        description="„w ciągu horyzontu ani razu nie wzrośnie powyżej” 90 i 95% (szczyty świec)"
+    )
+    omitted: int = Field(ge=0, description="prognozy pominięte: w teście nie trzymały pewności")
+    volatility_regime: (
+        Literal["bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie"] | None
+    ) = Field(
+        description="wahania teraz wobec ostatnich 30 dni (kalibracja i pokrycie tego koszyka); "
+        "null: nieznane, bez prognoz"
+    )
+    month: ConfidentMonth | None = Field(
+        description="prognozy na 30 dni (null: koszyk wahań nieznany albo bez pomiaru)"
+    )
+    volatility_higher: bool | None = Field(
+        description="wahania w kolejnej dobie wyższe niż zwykle (null: horyzont bez prognozy)"
+    )
+    volatility_accuracy: float | None = Field(ge=0, le=1, description="trafność tej prognozy")
+    volatility_cases: int | None = Field(ge=1)
+    period_from: date
+    period_to: date
+
+
+class FutureChart(Model):
+    """Możliwe ścieżki ceny (bootstrap zwrotów 1 h z 30 dni, zmienność EWMA) i szanse
+    dotknięcia poziomów (kalkulator stopu). Rozrzut, nie kierunek."""
+
+    asset: Symbol
+    horizon_hours: Literal[24, 168]
+    as_of: Timestamp = Field(description="koniec ostatniej świecy 1 h")
+    step_hours: int = Field(ge=1)
+    price: Price
+    sigma_1h: float = Field(gt=0, description="bieżąca zmienność godzinowa (EWMA)")
+    steps: list[int] = Field(description="godziny od teraz dla kolejnych punktów")
+    quantiles: list[FutureLevel]
+    paths: list[list[Price]] = Field(description="przykładowe ścieżki (100)")
+    touch: list[TouchChance]
+    checked: FutureCheck
+    confident: ConfidentForecast
+    note: str
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")

@@ -1,3 +1,50 @@
-"""Publiczny interfejs modułu alerts (wypełniany w kolejnych etapach roadmapy)."""
+"""Publiczny interfejs modułu alerts: powiadomienia o sygnałach na Telegram i poranny brief
+(ADR-0011, etap E19c, pkt 3)."""
 
-__all__: list[str] = []
+from goatcash.alerts._impl.notify import (
+    BRIEF_HOUR_UTC,
+    CHAT_ENV,
+    DISCLAIMER,
+    MAX_ATTEMPTS,
+    TOKEN_ENV,
+    InMemoryNotificationStore,
+    NotificationStore,
+    Pending,
+    PostgresNotificationStore,
+    Sender,
+    TransientSendError,
+    brief_message,
+    carry_message,
+    deliver,
+    enqueue_brief,
+    enqueue_carry,
+    enqueue_signals,
+    expires_ms,
+    sender_from_env,
+    signal_message,
+    telegram_sender,
+)
+
+__all__ = [
+    "BRIEF_HOUR_UTC",
+    "CHAT_ENV",
+    "DISCLAIMER",
+    "MAX_ATTEMPTS",
+    "TOKEN_ENV",
+    "InMemoryNotificationStore",
+    "NotificationStore",
+    "Pending",
+    "PostgresNotificationStore",
+    "Sender",
+    "TransientSendError",
+    "brief_message",
+    "carry_message",
+    "deliver",
+    "enqueue_brief",
+    "enqueue_carry",
+    "enqueue_signals",
+    "expires_ms",
+    "sender_from_env",
+    "signal_message",
+    "telegram_sender",
+]

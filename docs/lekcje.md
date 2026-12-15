@@ -1178,3 +1178,87 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   wcześniej, zanim zapisał nowy tekst → przed kontrolą języka usuwamy `e2e/.out/teksty`
   i uruchamiamy testy, które je zapisują, do zielonego; nagłówki, etykiety i opisy piszemy
   opisowo (tryb rozkazujący tylko w przyciskach i odnośnikach, „otwórz” nigdy).
+
+## E19 (ścieżka sygnałów, ADR-0011, 13.12.2026)
+
+- Test właściwości strategii planu (Hypothesis) znalazł strefę wejścia sięgającą stopu przy
+  krótkim horyzoncie i małym k (strefa liczona ze zmienności 4 h, bariery z k·σ·√H) →
+  każdą wielkość pochodną (strefa, cel 2) ograniczamy względem barier i sprawdzamy kolejność
+  poziomów własnością na losowych parametrach, a ten sam warunek trzymamy w bazie (CHECK
+  `signals_side_levels`).
+- Eksperyment przewagi: „pewność ≥ 60%” z kalibracji izotonicznej nie przenosiła się na
+  kolejne kwartały (sygnały ≥ 0,60 trafiały w 15–50%) → próg pewności oceniamy wyłącznie
+  poza próbą (walk-forward) i raportujemy trafność przy progu obok samego progu; status typu
+  sygnału daje strażnik przewagi z wyników, nie sama liczba modelu.
+- Pobieranie historii derywatów: równoległe zapytania i nowe połączenie TLS na każde
+  zapytanie kończyły się zawieszeniem na uzgadnianiu połączenia (sieć komputera właściciela)
+  → jedno trwałe połączenie keep-alive, zapytania po kolei, zapis per para i wznowienie.
+- Produkcyjna etykieta odrzuciła nieciągłą siatkę świec (1 brakująca świeca FIL w 10.2025),
+  którą skrypt badawczy wcześniej przeszedł po cichu → skrypty badawcze używają tej samej
+  funkcji co produkcja i dzielą serię na ciągłe odcinki zamiast ją sklejać.
+- Polecenie w tle z `| tail` zwracało kod 0 mimo błędu Pythona (`&&` uruchomiło następny krok
+  na nieistniejącym pliku) → w łańcuchach sprawdzamy kod programu (`set -o pipefail` albo
+  bez potoku), a wynik weryfikujemy po pliku wyjściowym.
+
+- **Moduł `types.py` w pakiecie zasłania moduł standardowy `types`**, gdy skrypt uruchamia się
+  z katalogu pakietu. Nazwy modułów różne od modułów standardowych (`catalog.py`).
+- **Limit „najwyżej N w jednym kierunku” musi liczyć pozycje już otwarte**, nie tylko nowe
+  kandydatury; błąd złapał test zadania workera w drugim przebiegu (czwarty long).
+- **`pkill -n` po nazwie skryptu może trafić w cudzy proces** (osierocona atrapa e2e z innej
+  sesji na tym samym Macu). Zatrzymywać tylko po PID procesu uruchomionego w tej sesji.
+- **Osierocone serwery e2e z innych sesji zajmują porty**: porty atrap w Playwright są
+  opcjonalnie ze zmiennych (`E2E_ATRAPA_PORT`, `E2E_ATRAPA_OIDC_PORT`), domyślnie jak w CI.
+- **Test zależny od kolejności (chunki Timescale z poprzedniego konta)**: porównania uprawnień
+  tylko w schemacie `public`; chunki sprawdza asercja skryptu.
+- **Ukrycie liczby w polu to za mało, gdy model językowy widzi inne pola** (decyzja S21,
+  14.12.2026): szansa ~50% wracała przez fakty agenta Reżim, a walidator liczb przyjmował
+  każdą liczbę z danych jako „szansę”. Reguła progowa potrzebuje trzech miejsc naraz: jednej
+  funkcji progu (Python i TS), danych dla modelu bez liczb poniżej progu i reguły walidatora
+  wiążącej liczbę przy słowie „szansa” z polem szansy. Lukę znalazł niezależny recenzent.
+- **Test „pre-commit przechodzi” dopiero po drugim przebiegu**: biome poprawia pliki
+  i kończy się „Failed”; `biome-ignore` działa tylko na jednoliniowym elemencie JSX.
+- **Axe w CI łapie to, czego nie złapie Vitest**: gołe `<input>` bez wspólnej klasy (kontrast
+  na ciemnej scenie) i przewijana tabela bez `tabIndex`; nowe widoki sprawdzać
+  `make web-a11y-test` lokalnie przed wypchnięciem.
+- **Mocniejsze narzędzia nie tworzą przewagi, której nie ma w danych** (S7, 14.12.2026):
+  Optuna i model bazowy Chronos zmieniły AUC o ±0,01; nowe źródła informacji (przepływ zleceń,
+  open interest, basis, DVOL) dały 1–3 punkty. Przed dokładaniem metod sprawdzać, czy nowe
+  dane w ogóle niosą informację (AUC poza próbą, reguła bez modelu).
+- **Skalibrowana pewność psuje się przy zmianie reżimu, nie przy małej próbie** (S7):
+  dolna granica Wilsona bloków kalibracji nie pomogła (47% trafności przy 99% pewności
+  w kolejnym kwartale). Strażnik musi porównywać trafność z pewnością poza próbą (S20).
+- **Eksperyment badawczy też potrzebuje testu braku zaglądania w przyszłość**: najprostszy
+  i najmocniejszy to policzenie cech z danych obciętych w chwili `t` i porównanie z pełnymi
+  (`tests/signals/test_signals_s7_research.py`); opcjonalny import (optuna) przed
+  sprawdzeniem, czy jest potrzebny, wywrócił jeden przebieg.
+- **Liczba na stronie musi wskazywać swoje źródło i metodę** (audyt 14.12.2026, S24): tabela
+  typów pokazywała przebieg S0 z nakładaniem transakcji jako „wynik testu”, z podpisem „od
+  2023 r.”. Konfigurację z liczbami dla użytkownika generuje polecenie z repo, a test sprawdza
+  zgodność z zapisanym raportem; okres i próg n idą z API, nie z tekstu na sztywno. Przy małej
+  próbie (n < 30) nie pokazujemy procentu, tylko „za mało sygnałów”.
+- **Średni błąd kalibracji ukrywa błąd tam, gdzie jest ważny** (recenzja S24): średnia po
+  wszystkich poziomach dotknięcia wyglądała dobrze, bo poziomy 10–30% mają szanse bliskie zera;
+  właściwa miara to błąd ze znakiem w dół i w górę na poziomach stopu oraz krzywa kalibracji
+  według przewidzianej szansy danego dnia.
+- **Wysoka pewność jest tam, gdzie jest przyczyna ekonomiczna, nie tam, gdzie mocniejszy
+  model** (S8, 15.12.2026): kierunek ceny przez 4 lata i 28 wariantów bez przewagi, a carry
+  (funding jest trwały) od razu 85–88% trafności przy zgodnej pewności. Najpierw pytanie „skąd
+  ma się brać przewaga”, potem model. Reguła bez modelu jest punktem odniesienia: carry
+  zawsze na 7 dni traci, przewagę daje wybór chwili.
+- **Pewność można uczciwie podnieść, zmieniając pytanie**: „czy cena wzrośnie” ma ~50%, ale
+  „czy cena zostanie w paśmie” ma 90% z pokryciem 89,7% (conformal). Wysoka liczba na stronie
+  jest prawdziwa tylko z liczbą „w teście trafiało w …” obok.
+- **Dobry wynik całego testu nie znaczy, że przewaga trwa** (S9, 15.12.2026): carry miał
+  54 sygnały i 85% trafności, ale prawie wszystkie z 2024 r.; w ostatnich 12 miesiącach żadnego,
+  a model z całych danych nie sięgał 60% pewności. Strażnik sprawdza teraz także ostatni rok,
+  a raport podaje wynik według lat. Ten sam błąd groził stroną, która obiecywała, że sygnał
+  „czeka na moment”, który nie mógł nadejść: tekst statusu bierzemy z API, nie z założenia.
+- **Pewność trzeba sprawdzać w stanie, w jakim się ją pokazuje, i według lat** (S10a,
+  15.12.2026): pasmo 90% na 24 h trafiało średnio w 89,7%, ale przy wahaniach niższych niż
+  zwykle w 85%, a strona obok pisała „wahania mniejsze niż zwykle”. Średnia z testu nie jest
+  pewnością w danej chwili; kalibracja warunkowa (koszyki wahań) to naprawia. Na 30 dni
+  ~20 000 „przypadków” to w praktyce 35 miesięcy, więc liczy się najgorszy rok i przedział
+  blokowy, nie sama średnia.
+- **Kwantyle do produkcji liczymy tą samą funkcją co w teście** (S10a, B1): „ostatnie N wierszy”
+  ramki ułożonej według par to nie „ostatnie N dni wszystkich par”; błąd siedział w S8
+  niezauważony, bo test sprawdzał walk-forward, a nie liczby w konfiguracji.

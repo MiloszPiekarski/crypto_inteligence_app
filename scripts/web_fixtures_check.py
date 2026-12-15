@@ -95,6 +95,11 @@ def calls() -> list[Call]:
         ("getAsset", "GET", f"/v1/assets/{UNKNOWN}", None),
         ("getAssessment", "GET", f"/v1/assets/{UNKNOWN}/assessment", None),
         ("getOutlook", "GET", f"/v1/assets/{UNKNOWN}/outlook", None),
+        # E19 (ADR-0011): sygnały, dziennik, sygnał waluty i ścieżki przyszłości
+        ("listSignals", "GET", "/v1/signals", None),
+        ("listSignalHistory", "GET", "/v1/signals/history", None),
+        ("getAssetSignal", "GET", f"/v1/assets/{UNKNOWN}/signal", None),
+        ("getAssetFuture", "GET", f"/v1/assets/{UNKNOWN}/future", None),
     ]
     for asset in (BTC, ETH):
         out += [
@@ -104,6 +109,9 @@ def calls() -> list[Call]:
             ("listEvidence", "GET", f"/v1/assets/{asset}/evidence", None),
             ("getExplanation", "GET", f"/v1/assets/{asset}/explanation", None),
             ("getNarrative", "GET", f"/v1/assets/{asset}/narrative", None),
+            ("getAssetSignal", "GET", f"/v1/assets/{asset}/signal", None),
+            ("getAssetFuture", "GET", f"/v1/assets/{asset}/future?horizon=24h", None),
+            ("getAssetFuture", "GET", f"/v1/assets/{asset}/future?horizon=7d", None),
         ]
         for tf in ("1h", "4h", "1d"):
             out += [

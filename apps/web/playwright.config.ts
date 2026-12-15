@@ -4,8 +4,9 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = 3210;
 const PORT_BEZ_LOGOWANIA = 3211;
 const PORT_BEZ_POCZTY = 3212;
-const ATRAPA = 4010;
-const ATRAPA_OIDC = 4020;
+// port atrapy API: zmienna tylko do lokalnego przebiegu obok zajętego portu (CI: 4010)
+const ATRAPA = Number(process.env.E2E_ATRAPA_PORT ?? 4010);
+const ATRAPA_OIDC = Number(process.env.E2E_ATRAPA_OIDC_PORT ?? 4020);
 const PANEL = `http://127.0.0.1:${PORT}`;
 // Sekret sesji tylko na czas przebiegu testów (losowy, nigdzie niezapisany); sesje są
 // w pamięci procesu panelu (tryb atrapy OIDC, lib/auth.ts).

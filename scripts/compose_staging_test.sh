@@ -26,7 +26,7 @@ ok() { echo "  PASS $*"; }
 
 cp -R infra/compose/staging "$WORK/compose"
 mkdir -p "$WORK/tls" "$WORK/metrics" "$WORK/compose/env" "$WORK/repo" "$WORK/containers" \
-  "$WORK/models/ml_forecaster"
+  "$WORK/models/ml_forecaster" "$WORK/models/signals"
 chmod 0777 "$WORK/metrics" "$WORK/repo"
 # Repozytorium kopii poza wolumenem bazy (na serwerze: R2), żeby przeżyło usunięcie wolumenu.
 printf 'services:\n  postgres:\n    volumes:\n      - %s:/test-repo\n' "$WORK/repo" > "$WORK/compose/compose.override.yaml"

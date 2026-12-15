@@ -447,6 +447,36 @@ functional:
     source: doprecyzowanie
     accepted: 2026-12-07
     note: roadmapa E12 nie ma warstwy kinowej; zakres z decyzji właściciela 07.12.2026 (plan zamiany Z1–Z6, ADR-0010, etap E12d)
+  - id: F-45
+    stage: E19
+    title: Silnik sygnałów transakcyjnych (trzy bariery, model, strateg, strażnik przewagi, Ledger sygnałów)
+    measure: testy G19a (niezależne przeliczenie etykiet i planu, point-in-time, sygnał i szum, Ledger), raport walk-forward
+    target: 0 sygnałów z pewnością < 60% albo oczekiwanym wynikiem po kosztach ≤ 0; etykiety i plan = przeliczenie niezależne (1e-9); 100% sygnałów zapisanych przed faktem i rozliczonych
+    gate: G19a
+    track: produkt
+    source: doprecyzowanie
+    accepted: 2026-12-13
+    note: nowy etap ścieżki sygnałów (ADR-0011, decyzja właściciela 13.12.2026); próg 60% to warunek właściciela „bez wyników typu 50% pewności”
+  - id: F-46
+    stage: E19
+    title: Plan transakcji, dziennik sygnałów i wykresy przyszłości na stronie
+    measure: Vitest i Playwright karty planu, „Sygnały teraz”, `/sygnaly` i wykresów przyszłości; axe; porównanie liczb karty z API
+    target: 100% scenariuszy zielonych; 0 naruszeń axe critical i serious; 0 rozbieżności liczb karty i API; 0 widoków z pewnością < 60%
+    gate: G19b
+    track: produkt
+    source: doprecyzowanie
+    accepted: 2026-12-13
+    note: nowy etap ścieżki sygnałów (ADR-0011, decyzja właściciela 13.12.2026)
+  - id: F-47
+    stage: E19
+    title: Dane derywatów w modelu sygnałów i alerty sygnałów na Telegram
+    measure: adaptery na atrapie odpowiedzi API giełd, test point-in-time cech derywatów, test kolejki alertów przy podwójnym zdarzeniu, restarcie, błędzie sieci i przeterminowaniu
+    target: 100% zgodności pól adapterów; 0 naruszeń point-in-time; 1 wiersz kolejki na zmianę statusu sygnału, wysyłka najwyżej raz poza ponowieniem po błędzie przejściowym
+    gate: G19c
+    track: produkt
+    source: doprecyzowanie
+    accepted: 2026-12-13
+    note: nowy etap ścieżki sygnałów (ADR-0011); dane derywatów z karty E4 („Dokończenie w ścieżce produktu”), alerty z karty E13
 
 # Przepisane z tabeli „Wymagania niefunkcjonalne (wyciąg)” roadmapy E2.
 non_functional:

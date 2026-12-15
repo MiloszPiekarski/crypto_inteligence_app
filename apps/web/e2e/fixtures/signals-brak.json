@@ -1,0 +1,312 @@
+{
+  "as_of": "2026-12-05T11:10:00Z",
+  "signals": [],
+  "carry": [],
+  "carry_type": {
+    "exchange": "bybit",
+    "hours": 168,
+    "cost": 0.0024000000000000002,
+    "status": "wyłączony",
+    "walk_forward_n": 54,
+    "walk_forward_hit_rate": 0.851852,
+    "walk_forward_mean_net": 0.00133844,
+    "walk_forward_months": 14,
+    "walk_forward_months_positive": 12,
+    "walk_forward_mean_p": 0.817073,
+    "disabled_reasons": [
+      "brak_przewagi_w_ostatnim_roku"
+    ],
+    "walk_forward_from": "2024-01-01",
+    "walk_forward_to": "2026-12-04",
+    "recent_n": 0,
+    "recent_hit_rate": 0.0,
+    "recent_mean_net": 0.0,
+    "by_year": [
+      {
+        "year": 2024,
+        "n": 36,
+        "hit_rate": 0.916667,
+        "mean_net": 0.00190014
+      },
+      {
+        "year": 2025,
+        "n": 18,
+        "hit_rate": 0.722222,
+        "mean_net": 0.00021504
+      }
+    ],
+    "live_settled": 0,
+    "live_hit_rate": null,
+    "live_mean_net": null
+  },
+  "types": [
+    {
+      "signal_type": "H12_k0.5",
+      "side": "long",
+      "horizon_hours": 12,
+      "k": 0.5,
+      "status": "wyłączony",
+      "walk_forward_n": 200,
+      "walk_forward_hit_rate": 0.425,
+      "walk_forward_mean_net": -0.00347944,
+      "walk_forward_months": 15,
+      "walk_forward_months_positive": 3,
+      "walk_forward_mean_p": 0.677117,
+      "disabled_reasons": [
+        "za_malo_miesiecy_z_zyskiem",
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona",
+        "wynik_niedodatni"
+      ],
+      "live_settled": 0,
+      "live_hit_rate": null,
+      "live_mean_net": null
+    },
+    {
+      "signal_type": "H12_k0.5",
+      "side": "short",
+      "horizon_hours": 12,
+      "k": 0.5,
+      "status": "wyłączony",
+      "walk_forward_n": 52,
+      "walk_forward_hit_rate": 0.557692,
+      "walk_forward_mean_net": -0.00130241,
+      "walk_forward_months": 12,
+      "walk_forward_months_positive": 6,
+      "walk_forward_mean_p": 0.659008,
+      "disabled_reasons": [
+        "za_malo_miesiecy_z_zyskiem",
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona",
+        "wynik_niedodatni"
+      ],
+      "live_settled": 0,
+      "live_hit_rate": null,
+      "live_mean_net": null
+    },
+    {
+      "signal_type": "H24_k0.5",
+      "side": "long",
+      "horizon_hours": 24,
+      "k": 0.5,
+      "status": "wyłączony",
+      "walk_forward_n": 105,
+      "walk_forward_hit_rate": 0.47619,
+      "walk_forward_mean_net": -0.00159615,
+      "walk_forward_months": 10,
+      "walk_forward_months_positive": 6,
+      "walk_forward_mean_p": 0.680276,
+      "disabled_reasons": [
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona",
+        "wynik_niedodatni"
+      ],
+      "live_settled": 0,
+      "live_hit_rate": null,
+      "live_mean_net": null
+    },
+    {
+      "signal_type": "H24_k0.5",
+      "side": "short",
+      "horizon_hours": 24,
+      "k": 0.5,
+      "status": "wyłączony",
+      "walk_forward_n": 97,
+      "walk_forward_hit_rate": 0.42268,
+      "walk_forward_mean_net": -0.00374614,
+      "walk_forward_months": 15,
+      "walk_forward_months_positive": 4,
+      "walk_forward_mean_p": 0.676533,
+      "disabled_reasons": [
+        "za_malo_miesiecy_z_zyskiem",
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona",
+        "wynik_niedodatni"
+      ],
+      "live_settled": 0,
+      "live_hit_rate": null,
+      "live_mean_net": null
+    },
+    {
+      "signal_type": "H24_k1",
+      "side": "long",
+      "horizon_hours": 24,
+      "k": 1.0,
+      "status": "wyłączony",
+      "walk_forward_n": 48,
+      "walk_forward_hit_rate": 0.3125,
+      "walk_forward_mean_net": -0.00234487,
+      "walk_forward_months": 9,
+      "walk_forward_months_positive": 4,
+      "walk_forward_mean_p": 0.8386,
+      "disabled_reasons": [
+        "za_malo_miesiecy_z_zyskiem",
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona",
+        "wynik_niedodatni"
+      ],
+      "live_settled": 0,
+      "live_hit_rate": null,
+      "live_mean_net": null
+    },
+    {
+      "signal_type": "H24_k1",
+      "side": "short",
+      "horizon_hours": 24,
+      "k": 1.0,
+      "status": "wyłączony",
+      "walk_forward_n": 8,
+      "walk_forward_hit_rate": 0.75,
+      "walk_forward_mean_net": 0.01933665,
+      "walk_forward_months": 5,
+      "walk_forward_months_positive": 3,
+      "walk_forward_mean_p": 0.954143,
+      "disabled_reasons": [
+        "za_malo_sygnalow",
+        "za_malo_miesiecy",
+        "pewnosc_zawyzona"
+      ],
+      "live_settled": 0,
+      "live_hit_rate": null,
+      "live_mean_net": null
+    },
+    {
+      "signal_type": "H48_k1",
+      "side": "long",
+      "horizon_hours": 48,
+      "k": 1.0,
+      "status": "wyłączony",
+      "walk_forward_n": 85,
+      "walk_forward_hit_rate": 0.235294,
+      "walk_forward_mean_net": -0.00839649,
+      "walk_forward_months": 8,
+      "walk_forward_months_positive": 1,
+      "walk_forward_mean_p": 0.745582,
+      "disabled_reasons": [
+        "za_malo_miesiecy_z_zyskiem",
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona",
+        "wynik_niedodatni"
+      ],
+      "live_settled": 0,
+      "live_hit_rate": null,
+      "live_mean_net": null
+    },
+    {
+      "signal_type": "H48_k1",
+      "side": "short",
+      "horizon_hours": 48,
+      "k": 1.0,
+      "status": "wyłączony",
+      "walk_forward_n": 70,
+      "walk_forward_hit_rate": 0.342857,
+      "walk_forward_mean_net": -0.00358577,
+      "walk_forward_months": 10,
+      "walk_forward_months_positive": 5,
+      "walk_forward_mean_p": 0.668226,
+      "disabled_reasons": [
+        "za_malo_miesiecy_z_zyskiem",
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona",
+        "wynik_niedodatni"
+      ],
+      "live_settled": 0,
+      "live_hit_rate": null,
+      "live_mean_net": null
+    },
+    {
+      "signal_type": "H72_k1.25",
+      "side": "long",
+      "horizon_hours": 72,
+      "k": 1.25,
+      "status": "wyłączony",
+      "walk_forward_n": 56,
+      "walk_forward_hit_rate": 0.25,
+      "walk_forward_mean_net": -0.00958553,
+      "walk_forward_months": 8,
+      "walk_forward_months_positive": 3,
+      "walk_forward_mean_p": 0.732323,
+      "disabled_reasons": [
+        "za_malo_miesiecy_z_zyskiem",
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona",
+        "wynik_niedodatni"
+      ],
+      "live_settled": 0,
+      "live_hit_rate": null,
+      "live_mean_net": null
+    },
+    {
+      "signal_type": "H72_k1.25",
+      "side": "short",
+      "horizon_hours": 72,
+      "k": 1.25,
+      "status": "wyłączony",
+      "walk_forward_n": 6,
+      "walk_forward_hit_rate": 0.333333,
+      "walk_forward_mean_net": 0.02094295,
+      "walk_forward_months": 5,
+      "walk_forward_months_positive": 4,
+      "walk_forward_mean_p": 0.781754,
+      "disabled_reasons": [
+        "za_malo_sygnalow",
+        "za_malo_miesiecy",
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona"
+      ],
+      "live_settled": 0,
+      "live_hit_rate": null,
+      "live_mean_net": null
+    },
+    {
+      "signal_type": "H168_k1",
+      "side": "long",
+      "horizon_hours": 168,
+      "k": 1.0,
+      "status": "wyłączony",
+      "walk_forward_n": 65,
+      "walk_forward_hit_rate": 0.384615,
+      "walk_forward_mean_net": 0.01068747,
+      "walk_forward_months": 13,
+      "walk_forward_months_positive": 8,
+      "walk_forward_mean_p": 0.683088,
+      "disabled_reasons": [
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona"
+      ],
+      "live_settled": 0,
+      "live_hit_rate": null,
+      "live_mean_net": null
+    },
+    {
+      "signal_type": "H168_k1",
+      "side": "short",
+      "horizon_hours": 168,
+      "k": 1.0,
+      "status": "wyłączony",
+      "walk_forward_n": 19,
+      "walk_forward_hit_rate": 0.210526,
+      "walk_forward_mean_net": -0.00126105,
+      "walk_forward_months": 10,
+      "walk_forward_months_positive": 5,
+      "walk_forward_mean_p": 0.700017,
+      "disabled_reasons": [
+        "za_malo_sygnalow",
+        "za_malo_miesiecy_z_zyskiem",
+        "trafnosc_ponizej_progu",
+        "pewnosc_zawyzona",
+        "wynik_niedodatni"
+      ],
+      "live_settled": 0,
+      "live_hit_rate": null,
+      "live_mean_net": null
+    }
+  ],
+  "enabled_types": 0,
+  "walk_forward_from": "2024-01-01",
+  "walk_forward_to": "2026-12-03",
+  "min_signals": 30,
+  "next_check": "2026-12-05T12:05:00Z",
+  "note": "Brak sygnału: żaden typ sygnału nie przeszedł strażnika przewagi. W teście poza próbą od 01.01.2024 do 03.12.2026 (walk-forward, po kosztach, jedna transakcja na parę jak na żywo) sygnały z pewnością modelu co najmniej 60% nie trafiały w co najmniej 60% przypadków, trafiały rzadziej, niż obiecywał model, albo nie dawały zysku stabilnie w czasie. Nie pokazujemy prognoz w okolicy 50%. Carry: kup walutę na spot i sprzedaj kontrakt wieczysty za tę samą kwotę (ruch ceny się znosi), zarabia funding; sygnał tylko przy skalibrowanej szansie wyniku po kosztach > 0 co najmniej 60%.",
+  "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
+}

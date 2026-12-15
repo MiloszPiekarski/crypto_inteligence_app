@@ -1,0 +1,244 @@
+{
+  "24h": {
+    "reliability": [
+      {
+        "from": 0.0,
+        "to": 0.1,
+        "cases": 215990,
+        "predicted": 0.0128,
+        "realized": 0.0257
+      },
+      {
+        "from": 0.1,
+        "to": 0.3,
+        "cases": 48370,
+        "predicted": 0.1911,
+        "realized": 0.2059
+      },
+      {
+        "from": 0.3,
+        "to": 0.5,
+        "cases": 39436,
+        "predicted": 0.4005,
+        "realized": 0.3893
+      },
+      {
+        "from": 0.5,
+        "to": 0.7,
+        "cases": 42644,
+        "predicted": 0.6026,
+        "realized": 0.5817
+      },
+      {
+        "from": 0.7,
+        "to": 0.9,
+        "cases": 64103,
+        "predicted": 0.811,
+        "realized": 0.8079
+      },
+      {
+        "from": 0.9,
+        "to": 1.0,
+        "cases": 16637,
+        "predicted": 0.9251,
+        "realized": 0.9165
+      }
+    ],
+    "n": 21359,
+    "coverage_90": 0.8704,
+    "coverage_50": 0.5289,
+    "touch": [
+      {
+        "level": 0.005,
+        "down_predicted": 0.8634,
+        "down_realized": 0.8762,
+        "up_predicted": 0.8583,
+        "up_realized": 0.867
+      },
+      {
+        "level": 0.01,
+        "down_predicted": 0.7389,
+        "down_realized": 0.7535,
+        "up_predicted": 0.7314,
+        "up_realized": 0.7329
+      },
+      {
+        "level": 0.02,
+        "down_predicted": 0.5309,
+        "down_realized": 0.5559,
+        "up_predicted": 0.5244,
+        "up_realized": 0.515
+      },
+      {
+        "level": 0.03,
+        "down_predicted": 0.3762,
+        "down_realized": 0.4077,
+        "up_predicted": 0.3731,
+        "up_realized": 0.3613
+      },
+      {
+        "level": 0.05,
+        "down_predicted": 0.1877,
+        "down_realized": 0.2036,
+        "up_predicted": 0.1902,
+        "up_realized": 0.1818
+      },
+      {
+        "level": 0.075,
+        "down_predicted": 0.0822,
+        "down_realized": 0.085,
+        "up_predicted": 0.0863,
+        "up_realized": 0.0846
+      },
+      {
+        "level": 0.1,
+        "down_predicted": 0.0388,
+        "down_realized": 0.0407,
+        "up_predicted": 0.0424,
+        "up_realized": 0.0412
+      },
+      {
+        "level": 0.15,
+        "down_predicted": 0.0109,
+        "down_realized": 0.0118,
+        "up_predicted": 0.0128,
+        "up_realized": 0.013
+      },
+      {
+        "level": 0.2,
+        "down_predicted": 0.004,
+        "down_realized": 0.0059,
+        "up_predicted": 0.005,
+        "up_realized": 0.0053
+      },
+      {
+        "level": 0.3,
+        "down_predicted": 0.0012,
+        "down_realized": 0.001,
+        "up_predicted": 0.0012,
+        "up_realized": 0.0015
+      }
+    ]
+  },
+  "168h": {
+    "reliability": [
+      {
+        "from": 0.0,
+        "to": 0.1,
+        "cases": 101989,
+        "predicted": 0.0222,
+        "realized": 0.076
+      },
+      {
+        "from": 0.1,
+        "to": 0.3,
+        "cases": 54866,
+        "predicted": 0.1954,
+        "realized": 0.2381
+      },
+      {
+        "from": 0.3,
+        "to": 0.5,
+        "cases": 49249,
+        "predicted": 0.4008,
+        "realized": 0.4024
+      },
+      {
+        "from": 0.5,
+        "to": 0.7,
+        "cases": 55296,
+        "predicted": 0.6045,
+        "realized": 0.5864
+      },
+      {
+        "from": 0.7,
+        "to": 0.9,
+        "cases": 89496,
+        "predicted": 0.8107,
+        "realized": 0.7967
+      },
+      {
+        "from": 0.9,
+        "to": 1.0,
+        "cases": 73764,
+        "predicted": 0.9438,
+        "realized": 0.9406
+      }
+    ],
+    "n": 21233,
+    "coverage_90": 0.8494,
+    "coverage_50": 0.5068,
+    "touch": [
+      {
+        "level": 0.005,
+        "down_predicted": 0.9504,
+        "down_realized": 0.956,
+        "up_predicted": 0.9473,
+        "up_realized": 0.9493
+      },
+      {
+        "level": 0.01,
+        "down_predicted": 0.9021,
+        "down_realized": 0.9117,
+        "up_predicted": 0.897,
+        "up_realized": 0.8962
+      },
+      {
+        "level": 0.02,
+        "down_predicted": 0.8075,
+        "down_realized": 0.8351,
+        "up_predicted": 0.8015,
+        "up_realized": 0.7974
+      },
+      {
+        "level": 0.03,
+        "down_predicted": 0.7182,
+        "down_realized": 0.7622,
+        "up_predicted": 0.7139,
+        "up_realized": 0.705
+      },
+      {
+        "level": 0.05,
+        "down_predicted": 0.5603,
+        "down_realized": 0.6184,
+        "up_predicted": 0.5628,
+        "up_realized": 0.5512
+      },
+      {
+        "level": 0.075,
+        "down_predicted": 0.4028,
+        "down_realized": 0.4606,
+        "up_predicted": 0.4157,
+        "up_realized": 0.4072
+      },
+      {
+        "level": 0.1,
+        "down_predicted": 0.2854,
+        "down_realized": 0.3372,
+        "up_predicted": 0.3071,
+        "up_realized": 0.2994
+      },
+      {
+        "level": 0.15,
+        "down_predicted": 0.1405,
+        "down_realized": 0.1677,
+        "up_predicted": 0.1711,
+        "up_realized": 0.1638
+      },
+      {
+        "level": 0.2,
+        "down_predicted": 0.07,
+        "down_realized": 0.0871,
+        "up_predicted": 0.0994,
+        "up_realized": 0.0972
+      },
+      {
+        "level": 0.3,
+        "down_predicted": 0.0197,
+        "down_realized": 0.0236,
+        "up_predicted": 0.0386,
+        "up_realized": 0.0408
+      }
+    ]
+  }
+}

@@ -474,6 +474,7 @@ niezgoda powyżej progu, brak danych do reguły (brak reżimu, VaR albo niezgody
 wzrostu (np. 51,9%) była czytana jako „może tak, może nie”, więc API, panel, Narrator,
 Adwokat i czat pokazują werdykt z tej samej funkcji `fusion.direction_verdict`: strona
 (`up` albo `down`) tylko wtedy, gdy `p_up` leży poza przedziałem domkniętym [0,45; 0,55]
+(od decyzji S21 z 14.12.2026: `p_up` ≥ 0,60 albo ≤ 0,40, `fusion.edge_shown`)
 i ocena ma przewagę zmierzoną w walk-forward. Gdy ocena jest punktem odniesienia (reguła
 awaryjna z agentem `baseline_*` albo komunikat `metoda_czestosc`: żaden agent nie
 przewidywał lepiej niż częstość wzrostów) albo `p_up` jest w tym przedziale, werdykt to
@@ -907,3 +908,63 @@ generatorem dały 16/20 (09.12 i 10.12, `llm-eval` 48211440210 i 48491475931), �
 Kryterium 95% na zbiorze odłożonym nie jest więc stabilnie spełnione; zostaje jako znane
 ograniczenie z decyzji właściciela 10.12.2026 (ADR-0009 (37), `docs/gates/G10p.md`). Ograniczenie:
 tylko trzy strategie E11 i jedna para na test; pełny DSL strategii jest w ścieżce produktu.
+
+## 12. Sygnały transakcyjne i wykresy przyszłości (E19, G19a–G19c) ⏳
+
+**Sygnał** (ADR-0011): etykieta trzech barier (cel i stop w odległości k·σ·√H, σ z 168 zwrotów
+1 h, wejście na otwarciu świecy po decyzji, świeca z obiema barierami = stop, luka przez stop
+= wyjście po otwarciu), LightGBM osobno long i short, walk-forward co 91 dni od 2024-01-01
+z embargiem 24 h, kalibracja izotoniczna. Sygnał powstaje tylko przy skalibrowanej pewności
+≥ 0,60 i dodatnim oczekiwanym wyniku po kosztach (0,3% na transakcję), a typ sygnału działa
+tylko po przejściu strażnika (n ≥ 30, trafność ≥ 60% i ≥ średnia pewność − 5 pp, wynik > 0,
+≥ 6 miesięcy kalendarzowych z sygnałami, zysk w ≥ 60% z nich). Wynik walk-forward liczony
+polityką z produkcji (jedna transakcja na parę, najwyżej 3 naraz, pierwszeństwo wyższej
+pewności): żaden typ nie przechodzi (`docs/praca/raport-sygnaly/polityka/`), także po S7 z nowymi
+danymi, Optuną i Chronos (`docs/praca/raport-sygnaly-s7.md`).
+
+**Wykres przyszłości i kalkulator stopu:** bootstrap zwrotów 1 h z 30 dni (wycentrowanych,
+przeskalowanych do zmienności EWMA, λ = 0,94), 2000 ścieżek; każda wylosowana godzina niesie
+swój knot (najwyższą i najniższą cenę względem poprzedniego zamknięcia), więc szansa dotknięcia
+poziomu liczy się z knotów, jak stop na giełdzie. **Sprawdzenie na prawdziwych świecach**
+(`ml/sygnaly/kalibracja_przyszlosci.py`, 20 par, decyzja co dobę od 2024-01-01 do 2026-12-04,
+ponad 21 tys. przypadków na horyzont, wynik: `docs/praca/raport-sygnaly/kalibracja-przyszlosci.json`):
+
+| Horyzont | Pasmo 5–95% (cel 90%) | Pasmo 25–75% (cel 50%) | Błąd szans dotknięcia do 5% | Największe zaniżenie w dół / w górę | Rzadkie ruchy (przewidziane < 10%) |
+| -------- | --------------------- | ---------------------- | --------------------------- | ----------------------------------- | ---------------------------------- |
+| 24 h     | 87,0%                 | 52,9%                  | 1,4 pkt proc.               | 3,1 / 0,9 pkt proc.                 | 2,6% zamiast 1,3%                  |
+| 7 dni    | 84,9%                 | 50,7%                  | 1,7 pkt proc.               | 5,8 / 0,2 pkt proc.                 | 7,6% zamiast 2,2%                  |
+
+Krzywa kalibracji (przypadki według szansy przewidzianej danego dnia, poziomy i strony
+razem) trzyma się w 1–2 pkt proc. dla szans 30–100%; słabsza jest dla rzadkich ruchów, które
+zdarzały się 2–3 razy częściej, niż podaje symulacja (grubsze ogony niż w 30 dniach historii),
+a ruch w dół na 7 dni był niedoszacowany o 3–6 pkt proc. (okres z kilkoma silnymi spadkami).
+Nie dopasowujemy symulacji do tego okresu (to byłoby dopasowanie do testu); te liczby są
+pokazywane pod wykresem, a przy kalkulatorze stopu zastrzeżenie, że szansa wybicia stopu pod
+ceną to dolna granica (pole `checked` w API, recenzja S24).
+
+**Carry (S8, S9, decyzja S25):** kup walutę na spot i sprzedaj kontrakt wieczysty na tę samą
+ilość na Bybit (zlecenia z limitem, koszt 0,24% za cztery strony); wynik = funding rozliczony
+w czasie trzymania (7 dni) + spadek premii kontraktu − koszty. Cechy: funding (ostatni, doba,
+tydzień, z-score), premia (bieżąca, doba, z-score, zmiana), rangi przekrojowe, funding BTC,
+zwroty i zmienność, liczone jedną funkcją przy treningu i na żywo, bez danych spoza chwili
+decyzji. LightGBM, walk-forward od 2024-01-01 z embargiem, ostrożna kalibracja (dolna granica
+Wilsona bloku izotonicznego). Wynik poza próbą polityką jak na żywo: 54 sygnały, trafność 85%
+przy pewności 82%, +0,13% na transakcję, zysk w 12 z 14 miesięcy, ale prawie wyłącznie
+w 2024 r. (36 sygnałów, 92%); w 2025 r. 18 sygnałów i wynik bliski zera, w ostatnich
+12 miesiącach testu żadnego. Strażnik ma więc kryterium świeżości (decyzja S26: w ostatnich
+365 dniach testu co najmniej 10 sygnałów, trafność ≥ 60%, wynik > 0) i typ jest
+`wyłączony`. Sygnał carry jest ważny do wejścia przez godzinę po decyzji, a obie nogi
+zamyka się po rozliczeniu fundingu w terminie. Reguła bez modelu („zawsze carry”) traci:
+przewagę daje wybór chwili.
+
+**Pewne prognozy ceny (S8, S10a, decyzje S25 i S27):** pasma conformal na zwrocie
+standaryzowanym z = ln(C_(t+H) / C_t) / (σ_EWMA · √H) oraz granice dotknięcia z dołków
+i szczytów świec 1 h w (t, t + H]; granica = cena · e^(q · σ_EWMA · √H), kwantyle q
+z przypadków wszystkich par z ostatnich 730 dni o wyniku znanym przed chwilą prognozy, osobno
+w pięciu koszykach wahań r = σ_EWMA / mediana σ dobowej z 30 dni (< 0,75; 0,75–0,9;
+0,9–1,15; 1,15–1,5; ≥ 1,5).
+Decyzje co 6 h; walk-forward od 2024-01-01. Na stronie tylko prognozy, które w bieżącym
+koszyku trafiały najwyżej 1 pkt proc. rzadziej, niż obiecują, w każdym roku najwyżej 5 pkt
+proc. rzadziej, z dolną granicą 95% przedziału z bootstrapu bloków 3 miesięcy najwyżej
+2 pkt proc. poniżej obietnicy; każda z pokryciem i najgorszym rokiem, liczba pominiętych
+wprost. Wyniki: `docs/praca/raport-sygnaly-s10.md` (30 dni: żadna prognoza nie przechodzi).

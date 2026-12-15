@@ -96,8 +96,10 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
 10. **Czas.** Chwile w strefie użytkownika (`czas(iso, strefa)` z `lib/format.ts`;
     na serwerze `strefaZadania()`, w kliencie `useStrefa()`), dni danych dziennych
     `dzienDanych` (UTC). Bez stałego „UTC” w nowym widoku (decyzja właściciela 08.12.2026).
-11. **Teksty i dostępność.** Po polsku, bez słów decyzyjnych i trybu rozkazującego poza
-    przyciskami i odnośnikami (`scripts/web_text_check.py`); jeden `h1`, fokus na `h1` po
+11. **Teksty i dostępność.** Po polsku; od ADR-0011 (13.12.2026) słowa „kup”, „sprzedaj”,
+    „zamknij” i tryb rozkazujący są dozwolone, a `scripts/web_text_check.py` sprawdza tylko
+    integralność tekstu (znaki niewidoczne, litery udające łacinę); „kup / sprzedaj” pochodzi
+    wyłącznie z silnika sygnałów, nie z tekstów modeli językowych; jeden `h1`, fokus na `h1` po
     przejściu, axe bez naruszeń krytycznych i poważnych; informacja o braku porady na każdym
     widoku: baner z krzyżykiem nad treścią i ten sam tekst stale w stopce (P9, 11.12.2026).
 12. **Najpierw prosty język, potem szczegóły (prośba właściciela 10.12.2026).** Na górze

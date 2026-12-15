@@ -53,22 +53,30 @@ EXPECTED_TABLES = {
         "dq_events",
         "dq_status",
         "event_outbox",
+        "funding_rates",
         "ingest_checkpoints",
         "instruments",
+        "open_interest",
+        "premium_index",
     },
     "worker": {
         "agents",
         "assessments",
         "assets",
         "candles_ref",
+        "carry_signals",
         "dq_status",
         "event_outbox",
         "evidence",
         "feature_sets",
         "feature_values",
         "forecast_outcomes",
+        "funding_rates",
         "instruments",
         "narratives",
+        "notifications",
+        "premium_index",
+        "signals",
     },
 }
 
@@ -114,7 +122,11 @@ def grants(db_url: str, kind: str) -> dict[str, str]:
         rows = conn.execute(
             "SELECT table_schema || '.' || table_name, "
             "string_agg(privilege_type, ',' ORDER BY privilege_type) "
-            "FROM information_schema.role_table_grants WHERE grantee = %s GROUP BY 1",
+            "FROM information_schema.role_table_grants WHERE grantee = %s "
+            # chunki hypertable (Timescale przenosi na nie GRANT z tabeli) sprawdza asercja
+            # skryptu i test_hypertable_chunks_and_compression_do_not_abort; bez tego filtra
+            # wynik zależał od kolejności testów (chunki z testu poprzedniego konta)
+            "AND table_schema <> '_timescaledb_internal' GROUP BY 1",
             (f"goatcash_{kind}",),
         ).fetchall()
     return {str(r[0]): str(r[1]) for r in rows}
@@ -136,7 +148,8 @@ def column_grants(db_url: str, kind: str) -> dict[tuple[str, str], set[str]]:
         rows = conn.execute(
             "SELECT table_name, privilege_type, column_name "
             "FROM information_schema.column_privileges "
-            "WHERE grantee = %s AND privilege_type IN ('INSERT', 'UPDATE', 'REFERENCES')",
+            "WHERE grantee = %s AND privilege_type IN ('INSERT', 'UPDATE', 'REFERENCES') "
+            "AND table_schema <> '_timescaledb_internal'",  # chunki: jak w grants()
             (f"goatcash_{kind}",),
         ).fetchall()
     out: dict[tuple[str, str], set[str]] = {}
@@ -195,6 +208,13 @@ REWRITES = {
         "UPDATE dq_events SET decision = 'x'",
         "UPDATE candles_ref SET asset_id = asset_id",
         "INSERT INTO candles_ref (ingested_at) VALUES (now())",
+        # E19c: zapisany funding i open interest bez nadpisywania
+        "UPDATE funding_rates SET rate = 0",
+        "UPDATE open_interest SET open_interest = 0",
+        "DELETE FROM funding_rates",
+        # S9: zapisana premia bez nadpisywania
+        "UPDATE premium_index SET premium = 0",
+        "DELETE FROM premium_index",
     ],
     "worker": [
         "UPDATE evidence SET content_hash = repeat('0', 64)",
@@ -211,6 +231,22 @@ REWRITES = {
         "UPDATE dq_status SET status = 'ok'",
         "INSERT INTO dq_status (dataset, instrument_id, status) VALUES ('x', 1, 'ok')",
         "UPDATE instruments SET active = false",
+        # Ledger sygnałów (E19a): planu, pewności i chwili decyzji nie da się przepisać
+        "UPDATE signals SET confidence = 0.9",
+        "UPDATE signals SET as_of = as_of",
+        "UPDATE signals SET stop = stop",
+        "INSERT INTO signals (created_at) VALUES (now())",
+        "DELETE FROM signals",
+        "UPDATE notifications SET body = 'x'",
+        "UPDATE notifications SET event_key = 'brief:2026-01-01'",
+        # Dziennik carry (S9): planu, pewności i chwili decyzji nie da się przepisać
+        "UPDATE carry_signals SET confidence = 0.9",
+        "UPDATE carry_signals SET as_of = as_of",
+        "UPDATE carry_signals SET premium_entry = 0",
+        "INSERT INTO carry_signals (created_at) VALUES (now())",
+        "DELETE FROM carry_signals",
+        "INSERT INTO funding_rates (instrument_id, ts, rate, source) VALUES (1, now(), 0, 'x')",
+        "INSERT INTO premium_index (instrument_id, ts, premium, source) VALUES (1, now(), 0, 'x')",
     ],
 }
 

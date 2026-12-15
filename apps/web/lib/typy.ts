@@ -37,3 +37,14 @@ export type ChatAnswer = S["ChatAnswer"];
 export type ChatStep = S["ChatStep"];
 export type StrategyDraftAnswer = S["StrategyDraftAnswer"];
 export type Me = S["Me"];
+// E19 (ADR-0011): sygnały transakcyjne, dziennik i ścieżki przyszłości
+export type TradeSignal = S["TradeSignal"];
+export type SignalTypeInfo = S["SignalTypeInfo"];
+export type SignalsNow = S["SignalsNow"];
+export type SignalHistory = S["SignalHistory"];
+export type AssetSignal = S["AssetSignal"];
+export type FutureChart = S["FutureChart"];
+export type TouchChance = S["TouchChance"];
+export type ConfidenceBand = S["ConfidenceBand"];
+export type CarrySignal = S["CarrySignal"];
+export type CarryTypeInfo = S["CarryTypeInfo"];

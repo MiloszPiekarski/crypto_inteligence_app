@@ -303,13 +303,18 @@ jobs:
     # ok. 50% zapasu tylko temu jobowi (zawieszony job innej bramki nadal kończy się po 30 min).
     # G1 na ubuntu (08.12.2026): na main 18–29 min (8 przebiegów 14cca38…1ae2135), krok testów
     # 1269–1609 s; na #251 przerwany po 30 min w pytest. Też 45 min (zapas ok. 35%).
-    timeout-minutes: ${{ matrix.gate == '1' && 45 || 30 }}
+    # G1 na macOS (14.12.2026, #317): 40–41 min na main i w PR (12–14.12), przerwany po 45 min
+    # przy rosnącym zbiorze testów (krok `make gate G=1`, bez błędu testu). 60 min: zapas
+    # ok. 45%; oczekiwanie wdrożenia na CI (`wait-for-ci.sh`) podniesione razem z nim.
+    timeout-minutes: ${{ matrix.gate == '1' && 60 || 30 }}
     env:
       GATE: ${{ matrix.gate }}
     strategy:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(needs.zmiany.outputs.systemy) }}
+        # 19a–19c: ścieżka sygnałów (ADR-0011, testy.md 3b), od zamknięcia E19 w macierzy, żeby
+        # dowód `G19<faza>.passed.json` miał zielony job bramki na `main` (gate_pass.py).
         gate:
           [
             "1",
@@ -328,6 +333,9 @@ jobs:
             "12p",
             "12p2",
             "12p3",
+            "19a",
+            "19b",
+            "19c",
           ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

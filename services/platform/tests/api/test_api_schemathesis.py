@@ -30,6 +30,7 @@ from api_data import (
     conformance_schema,
     narratives,
     reader,
+    signals,
     validate,
 )
 from hypothesis import HealthCheck, settings
@@ -48,6 +49,7 @@ APP = create_app(
     assessment_reader=assessments(),
     backtest_data=backtest_data(),
     narrative_reader=narratives(),
+    signal_reader=signals(),
     clock=clock,
     verifier=ad.verifier(ad.JwksSource([KEYS])),
     accounts=ACCOUNTS,
@@ -82,6 +84,8 @@ E6_ACCOUNT = {
 }
 # Rozszerzenie 07.12.2026 (G10p): narracja i kontrargument do oceny.
 E10_EXTENSION = {"getNarrative", "askMarket", "draftStrategy"}
+# E19a (ADR-0011): sygnały transakcyjne i dziennik.
+E19A_OPERATIONS = {"listSignals", "listSignalHistory", "getAssetSignal", "getAssetFuture"}
 # Ścieżki tylko dla zalogowanych (token świeżego użytkownika w każdym przypadku).
 AUTH_PATHS = ("/v1/me", "/v1/chat", "/v1/strategy-drafts")
 ALL = (
@@ -94,6 +98,7 @@ ALL = (
     | E8_EXTENSION
     | E6_ACCOUNT
     | E10_EXTENSION
+    | E19A_OPERATIONS
 )
 schema = conformance_schema(APP)
 

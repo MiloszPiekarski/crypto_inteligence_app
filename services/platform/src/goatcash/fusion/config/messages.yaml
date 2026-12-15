@@ -4,7 +4,8 @@
 # wypełnia ocena (liczby po polsku, z przecinkiem). Kody ostrzeżeń = kody reguł ryzyka
 # (`risk.yaml`). Informacja o braku porady (`disclaimer`) jest w każdej odpowiedzi z oceną;
 # tekst jak baner `baner-porady` z makiet E12a (`docs/praca/gui/ekrany.md`).
-version: 2
+# wersja 3 (14.12.2026, decyzja S21): `blisko_rzutu_moneta` bez liczby, próg 60%
+version: 3
 disclaimer: "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
 messages:
   - id: dq_niedostepne
@@ -45,7 +46,7 @@ messages:
     text: "Żaden agent nie przewidywał kierunku w 24 h lepiej niż zwykła częstość wzrostów z historii, więc ocena łączna jest równa tej częstości."
   - id: blisko_rzutu_moneta
     kind: podpowiedź
-    text: "Szansa wzrostu w 24 h ({p_up}) jest blisko rzutu monetą."
+    text: "Szansa wzrostu w 24 h jest poniżej progu 60% w każdą stronę: brak przewagi."
   - id: brak_agenta
     kind: podpowiedź
     text: "Ocena bez agenta {agent} (brak aktualnego dowodu)."

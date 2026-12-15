@@ -66,6 +66,15 @@ describe("WyjasnienieShap", () => {
     );
   });
 
+  it("decyzja S21: szansa modelu 53% bez liczby, „brak przewagi”", () => {
+    const bliskoPolowy = structuredClone(WYJ);
+    bliskoPolowy.p_up = 0.53;
+    render(<WyjasnienieShap wyjasnienie={bliskoPolowy} />);
+    const zdanie = screen.getByTestId("shap-podsumowanie").textContent ?? "";
+    expect(zdanie).toContain("Model ML: brak przewagi");
+    expect(zdanie).not.toContain("53%");
+  });
+
   it("brak szansy wzrostu i wartości cechy: napisane wprost", () => {
     const bez = structuredClone(WYJ);
     bez.p_up = null;

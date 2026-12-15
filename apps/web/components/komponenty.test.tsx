@@ -102,7 +102,9 @@ describe("tabela przeglądu", () => {
     const btc = within(tabela).getByRole("link", { name: /BTC/ });
     expect(btc.getAttribute("href")).toBe("/aktywa/2aa59170-4043-1bce-2e3f-7dec46717990");
     expect(btc.closest("tr")?.textContent).toContain("44 119,60");
-    expect(btc.closest("tr")?.textContent).toContain("■ brak przewagi (51,9%)");
+    // ADR-0011 pkt 2: brak przewagi bez liczby „około 50%”
+    expect(btc.closest("tr")?.textContent).toContain("■ brak przewagi");
+    expect(btc.closest("tr")?.textContent).not.toContain("51,9%");
   });
   it("wolumen w jednostkach aktywa, bez sortowania między parami (audyt E12b, nr 3)", () => {
     render(<TabelaPrzegladu wiersze={W} />);
@@ -222,7 +224,7 @@ describe("tabela przeglądu", () => {
 });
 
 describe("karta oceny", () => {
-  it("pełna, brak przewagi: werdykt słowem, powód, konkret, szansa tylko w faktach", () => {
+  it("pełna, brak przewagi: werdykt słowem, powód, konkret, bez szansy ~50% (ADR-0011)", () => {
     render(<KartaOceny ocena={OCENA} teraz={TERAZ} liczbaAgentow={5} />);
     const karta = screen.getByTestId("karta-oceny");
     // Fikstura z nagrania staging: najlepszy agent to punkt odniesienia → werdykt no_edge (API)
@@ -238,8 +240,9 @@ describe("karta oceny", () => {
     expect(screen.getByTestId("ocena-konkret").textContent).toBe(
       "Stan rynku: wysoka zmienność · ryzyko: podwyższone · zmiana ceny w 24 h w 9 na 10 przypadków: od −9,8% do 11,1%",
     );
-    expect(karta.textContent).toContain("Szansa wzrostu 24 h");
-    expect(karta.textContent).toContain("51,9%");
+    // ADR-0011 pkt 2: bez liczby „około 50%” przy braku przewagi
+    expect(karta.textContent).not.toContain("Szansa wzrostu 24 h");
+    expect(karta.textContent).not.toContain("51,9%");
     expect(karta.textContent).toContain("05.12.2026, 11:00 UTC");
     expect(karta.textContent).toContain("5 z 5");
     expect(karta.textContent).toContain("Punkt odniesienia: częstość z historii");
@@ -297,19 +300,21 @@ describe("karta oceny", () => {
     expect(tekst).toContain("Ostatnie dane: 05.12.2026, 11:00 UTC");
     expect(tekst).not.toContain("51,9%");
   });
-  it("brak przewagi przy szansie w 45–55% bez metody częstości: powód z przedziału (U17)", () => {
+  it("brak przewagi przy szansie poniżej 60% bez metody częstości: powód z progu (U17, S21)", () => {
     // Werdykt liczy API (direction_verdict); karta nie zgaduje strony z p_up (U17: 50% ≠ „spadek”)
     const ocena = { ...OCENA, source_agent: "trend", messages: [], direction: "no_edge" as const };
     const { rerender } = render(
       <KartaOceny ocena={{ ...ocena, p_up: 0.5 }} teraz={TERAZ} liczbaAgentow={5} />,
     );
     expect(screen.getByTestId("moneta").dataset.stan).toBe("rzut");
-    expect(screen.getByTestId("karta-oceny").textContent).toContain(
-      "Szansa wzrostu jest w przedziale 45–55%",
-    );
-    rerender(<KartaOceny ocena={{ ...ocena, p_up: 0.51 }} teraz={TERAZ} liczbaAgentow={5} />);
+    const powod = "Szansa wzrostu i spadku jest poniżej 60%";
+    expect(screen.getByTestId("karta-oceny").textContent).toContain(powod);
+    // 0,57: dawniej strona „wzrost”, od decyzji S21 brak przewagi z tym samym powodem
+    rerender(<KartaOceny ocena={{ ...ocena, p_up: 0.57 }} teraz={TERAZ} liczbaAgentow={5} />);
     expect(screen.getByTestId("moneta").dataset.stan).toBe("rzut");
+    expect(screen.getByTestId("karta-oceny").textContent).toContain(powod);
     expect(screen.getByTestId("karta-oceny").textContent).not.toContain("przewaga wzrostu");
+    expect(screen.getByTestId("karta-oceny").textContent).not.toContain("57%");
   });
   it("brak oceny i ocena bez kierunku", () => {
     const { rerender } = render(<KartaOceny ocena={null} teraz={TERAZ} liczbaAgentow={5} />);
@@ -366,7 +371,9 @@ describe("karta agenta", () => {
       <KartaAgenta nazwa="trend" opis={trend} dowod={dowod("trend")} metryki={METRYKI_TREND} />,
     );
     const karta = screen.getByTestId("agent-trend");
-    expect(karta.textContent).toContain("Szansa wzrostu w 24 h: 53%.");
+    // decyzja S21: 53% to brak przewagi, bez liczby
+    expect(karta.textContent).toContain("Kierunek w 24 h: brak przewagi");
+    expect(karta.textContent).not.toContain("53%");
     // wierzch po ludzku (poprawki interfejsu 10.12.2026, pkt 7): różnica 0,2% < 1% = „tak samo”
     // na żywo (Ledger) różnica 4,9% → „gorzej”
     expect(screen.getByTestId("trafnosc-po-ludzku").textContent).toBe(
@@ -433,7 +440,7 @@ describe("karta agenta", () => {
       "W historii w jego zakresie „9 na 10” mieściło się 89% wyników (cel: ok. 90%). W prognozach sprawdzonych na żywo w jego zakresie „9 na 10” mieściło się 62% wyników",
     );
     expect(ryzyko).toContain("Strata w złym dniu, raz na 20 dni (VaR 95%)9,63%");
-    expect(ryzyko).toContain("CStrata w złym dniu, raz na 20 dni (VaR 95%)14,02%");
+    expect(ryzyko).toContain("Średnia strata w 1 z 20 najgorszych dni (CVaR 95%)14,02%");
     expect(ryzyko).toContain("w przedziale 90% mieściło się 89,1% wyników");
     expect(ryzyko).not.toContain("Szansa wzrostu");
   });
@@ -490,12 +497,28 @@ describe("lina agentów i wyścig", () => {
       .getAllByRole("listitem")
       .map((li) => li.textContent?.replace(/^[0-9◆]+/, ""));
     expect(pozycje).toContain("Model ML: szansa wzrostu 60%");
-    expect(pozycje).toContain("Ocena łączna: 52%");
+    // decyzja S21: ocena łączna 52% i agenci bliżej 50% bez liczby i bez kropki
+    expect(pozycje.some((p) => p?.startsWith("Ocena łączna"))).toBe(false);
+    const lina = screen.getByTestId("lina-agentow").textContent ?? "";
+    expect(lina).toContain("Ocena łączna: brak przewagi");
+    // linia 50% osi zostaje; liczby szans agentów 41–59% nie
+    expect(lina).not.toMatch(/\b(4[1-9]|5[1-9])(,[0-9])?%/);
     expect(pozycje.some((p) => p?.startsWith("Trend"))).toBe(false);
     expect(pozycje.some((p) => p?.startsWith("Ryzyko"))).toBe(false);
     expect(screen.getByTestId("lina-agentow").textContent).toContain(
       "odchylenie standardowe szans agentów): 8,2 pkt proc.",
     );
+  });
+  it("decyzja S21: wszyscy agenci i ocena poniżej 60% → zdanie zamiast osi, bez liczb", () => {
+    const bliskoPolowy = DOWODY.map((d) => (d.p_up === null ? d : { ...d, p_up: 0.53 }));
+    render(<LinaAgentow dowody={bliskoPolowy} ocena={{ ...OCENA, p_up: 0.52 }} />);
+    const lina = screen.getByTestId("lina-agentow");
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(within(lina).getByTestId("lina-bez-przewagi").textContent).toContain(
+      "Żaden model nie ma teraz przewagi",
+    );
+    // jedyna liczba to próg 60% w zdaniu
+    expect(lina.textContent?.match(/[0-9]+(,[0-9])?%/g)).toEqual(["60%"]);
   });
   it("bez dowodów z kierunkiem nie ma osi", () => {
     const { container } = render(<LinaAgentow dowody={[dowod("risk")]} ocena={null} />);

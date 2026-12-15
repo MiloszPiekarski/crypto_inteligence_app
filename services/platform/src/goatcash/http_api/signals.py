@@ -1,0 +1,533 @@
+"""Sygnały transakcyjne (E19a, pkt 9; ADR-0011): plan „kup / sprzedaj, wejście, stop, cele,
+zamknij najpóźniej” albo „Brak sygnału”.
+
+- `GET /v1/signals`: sygnały aktywne i otwarte, typy sygnałów ze statusem strażnika;
+- `GET /v1/signals/history`: dziennik (najnowsze pierwsze) i wynik łączny rozliczonych;
+- `GET /v1/assets/{asset_id}/signal`: sygnał waluty albo powód braku.
+
+Sygnał w API ma zawsze pewność ≥ 0,60 i oczekiwany wynik > 0 (warunek właściciela; ten sam
+warunek jest w bazie i w schemacie odpowiedzi). Odczyt kontem `goatcash_api` (tylko odczyt).
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Sequence
+from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Any, Literal, cast
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+
+from goatcash.http_api.assessment import DISCLAIMER
+from goatcash.http_api.errors import responses
+from goatcash.http_api.market import AssetId, Reader
+from goatcash.http_api.schemas import (
+    AssetSignal,
+    CarrySignal,
+    CarryTypeInfo,
+    CarryYear,
+    ConfidenceBand,
+    ConfidentForecast,
+    ConfidentMonth,
+    FutureChart,
+    FutureCheck,
+    FutureLevel,
+    SignalHistory,
+    SignalsNow,
+    SignalTypeInfo,
+    TouchChance,
+    TradeSignal,
+)
+from goatcash.signals.api import (
+    CARRY_ENTER_WINDOW_MS,
+    PATH_LEVELS,
+    TOUCH_GRID,
+    WINDOW,
+    Band,
+    CarryConfig,
+    CarryStore,
+    FuturePaths,
+    Settled,
+    SignalReader,
+    StoredCarry,
+    StoredSignal,
+    TypesConfig,
+    confident,
+    load_carry,
+    load_future_check,
+    load_types,
+    reasons,
+    simulate,
+    spec_of,
+)
+
+router = APIRouter(tags=["signals"])
+CHECK_DELAY = timedelta(minutes=5)  # worker liczy sygnały 5 min po pełnej godzinie
+
+
+def no_edge(cfg: TypesConfig) -> str:
+    """Powód „Brak sygnału” z okresem testu z `types.json` (nie wpisanym na sztywno; audyt B1)."""
+    period = (
+        f"poza próbą od {cfg.period_from:%d.%m.%Y} do {cfg.period_to:%d.%m.%Y}"
+        if cfg.period_from is not None and cfg.period_to is not None
+        else "poza próbą"
+    )
+    return (
+        "Brak sygnału kierunku: żaden typ sygnału „kup” albo „sprzedaj” nie przeszedł "
+        "strażnika przewagi. W teście "
+        f"{period} (walk-forward, po kosztach, jedna transakcja na parę jak na żywo) sygnały "
+        "z pewnością modelu co najmniej 60% nie trafiały w co najmniej 60% przypadków, "
+        "trafiały rzadziej, niż obiecywał model, albo nie dawały zysku stabilnie w czasie. "
+        "Nie pokazujemy prognoz w okolicy 50%."
+    )
+
+
+NO_SIGNAL_NOW = (
+    "Brak sygnału: model nie widzi teraz dla tej waluty pewności co najmniej 60% "
+    "z dodatnim oczekiwanym wynikiem po kosztach."
+)
+NOTE = (
+    "Sygnał powstaje tylko przy skalibrowanej szansie „cel przed stopem” co najmniej 60% "
+    "i dodatnim oczekiwanym wyniku po kosztach (prowizja i poślizg). Każdy sygnał jest "
+    "zapisany przed faktem i rozliczony po świecach; typ bez przewagi jest wyłączany."
+)
+
+
+def reader(request: Request) -> SignalReader:
+    found: SignalReader | None = getattr(request.app.state, "signals", None)
+    if found is None:
+        raise HTTPException(status_code=503, detail="Sygnały nie są skonfigurowane.")
+    return found
+
+
+Signals = Annotated[SignalReader, Depends(reader)]
+
+
+def types_config(request: Request) -> TypesConfig:
+    cfg: TypesConfig | None = getattr(request.app.state, "signal_types", None)
+    return cfg if cfg is not None else load_types()
+
+
+def next_check(now: datetime) -> datetime:
+    hour = now.replace(minute=0, second=0, microsecond=0)
+    candidate = hour + CHECK_DELAY
+    return candidate if candidate > now else hour + timedelta(hours=1) + CHECK_DELAY
+
+
+def _ms(dt: datetime) -> int:
+    return round(dt.timestamp() * 1000)
+
+
+def _dt(ms: int | None) -> datetime | None:
+    return None if ms is None else datetime.fromtimestamp(ms / 1000, UTC)
+
+
+def trade_signal(s: StoredSignal) -> TradeSignal:
+    return TradeSignal(
+        signal_id=UUID(s.public_id),
+        asset=s.asset,
+        quote=s.quote,
+        side=s.side,
+        signal_type=s.signal_type,
+        horizon_hours=spec_of(s.signal_type).hours,
+        type_status="potwierdzony" if s.type_status == "potwierdzony" else "testowy",
+        as_of=datetime.fromtimestamp(s.as_of_ms / 1000, UTC),
+        price=s.price,
+        entry_low=s.entry_low,
+        entry_high=s.entry_high,
+        stop=s.stop,
+        target1=s.target1,
+        target2=s.target2,
+        entry_valid_until=datetime.fromtimestamp(s.entry_valid_until_ms / 1000, UTC),
+        close_by=datetime.fromtimestamp(s.close_by_ms / 1000, UTC),
+        confidence=s.confidence,
+        expected_net=s.expected_net,
+        status=s.status,
+        entry_at=_dt(s.entry_ms),
+        entry_price=s.entry_price,
+        exit_at=_dt(s.exit_ms),
+        exit_price=s.exit_price,
+        net=s.net,
+        recorded_at=_dt(s.created_ms),
+    )
+
+
+def type_infos(cfg: TypesConfig, settled: Sequence[StoredSignal]) -> list[SignalTypeInfo]:
+    out: list[SignalTypeInfo] = []
+    for t in cfg.types:
+        live = [
+            x
+            for s in settled
+            if s.signal_type == t.key and s.side == t.side
+            if (x := s.settled()) is not None
+        ]
+        wf = t.walk_forward
+        out.append(
+            SignalTypeInfo(
+                signal_type=t.key,
+                side=t.side,
+                horizon_hours=t.spec.hours,
+                k=t.spec.k,
+                status=t.live_status(live).value,
+                walk_forward_n=wf.n,
+                walk_forward_hit_rate=min(max(wf.hit_rate, 0.0), 1.0),
+                walk_forward_mean_net=wf.mean_net,
+                walk_forward_months=wf.months,
+                walk_forward_months_positive=wf.months_positive,
+                walk_forward_mean_p=min(max(wf.mean_p, 0.0), 1.0),
+                disabled_reasons=list(reasons(wf)),
+                live_settled=len(live),
+                live_hit_rate=sum(x.hit for x in live) / len(live) if live else None,
+                live_mean_net=sum(x.net for x in live) / len(live) if live else None,
+            )
+        )
+    return out
+
+
+def _band(b: Band) -> ConfidenceBand:
+    return ConfidenceBand(
+        level=b.level,
+        low=b.low,
+        high=b.high,
+        measured=b.measured,
+        cases=b.cases,
+        worst_year=b.worst_year,
+        months=b.months,
+    )
+
+
+def _confident(f: FuturePaths) -> ConfidentForecast:
+    v = confident(f)
+    return ConfidentForecast(
+        bands=[_band(b) for b in v.bands],
+        floors=[_band(b) for b in v.floors],
+        ceilings=[_band(b) for b in v.ceilings],
+        touch_floors=[_band(b) for b in v.touch_floors],
+        touch_ceilings=[_band(b) for b in v.touch_ceilings],
+        month=None
+        if v.month is None
+        else ConfidentMonth(
+            horizon_hours=720,
+            bands=[_band(b) for b in v.month.bands],
+            floors=[_band(b) for b in v.month.floors],
+            ceilings=[_band(b) for b in v.month.ceilings],
+            touch_floors=[_band(b) for b in v.month.touch_floors],
+            touch_ceilings=[_band(b) for b in v.month.touch_ceilings],
+            omitted=v.month.omitted,
+            months=v.month.months,
+        ),
+        omitted=v.omitted,
+        volatility_regime=cast(
+            Literal["bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie"] | None,
+            v.regime,
+        ),
+        volatility_higher=v.vol_higher,
+        volatility_accuracy=v.vol_accuracy,
+        volatility_cases=v.vol_cases,
+        period_from=v.period_from,
+        period_to=v.period_to,
+    )
+
+
+def _period(cfg: TypesConfig) -> dict[str, Any]:
+    if cfg.period_from is None or cfg.period_to is None:
+        raise HTTPException(status_code=503, detail="Brak okresu testu w konfiguracji typów.")
+    return {
+        "walk_forward_from": cfg.period_from,
+        "walk_forward_to": cfg.period_to,
+        "min_signals": WINDOW,
+    }
+
+
+def _enabled(infos: Sequence[SignalTypeInfo]) -> int:
+    return sum(1 for i in infos if i.status != "wyłączony")
+
+
+CARRY_NOTE = (
+    "Carry: kup walutę na spot i sprzedaj kontrakt wieczysty na tę samą ilość (ruch ceny "
+    "się znosi), zarabia dodatni funding; sygnał tylko przy skalibrowanej szansie wyniku po "
+    "kosztach > 0 co najmniej 60%."
+)
+
+
+def carry_state(request: Request) -> tuple[CarryConfig | None, CarryStore | None]:
+    """Konfiguracja carry (raz na proces) i dziennik; bez dziennika albo modelu: (None, None)."""
+    store: CarryStore | None = getattr(request.app.state, "carry", None)
+    if store is None:
+        return None, None
+    cfg: CarryConfig | Literal[False] | None = getattr(request.app.state, "carry_cfg", None)
+    if cfg is None:
+        try:
+            cfg, _ = load_carry()
+        except Exception:  # recenzja S9, W7: zła konfiguracja carry nie psuje /v1/signals
+            logging.getLogger("goatcash.http_api").exception("carry: konfiguracja nie wczytana")
+            cfg = False
+        request.app.state.carry_cfg = cfg
+    if cfg is False:
+        return None, None
+    return cfg, store
+
+
+def carry_signal(c: StoredCarry) -> CarrySignal:
+    return CarrySignal(
+        signal_id=UUID(c.public_id),
+        asset=c.asset,
+        quote=c.quote,
+        exchange="okx" if c.exchange == "okx" else "bybit",
+        type_status="potwierdzony" if c.type_status == "potwierdzony" else "testowy",
+        as_of=datetime.fromtimestamp(c.as_of_ms / 1000, UTC),
+        hours=c.hours,
+        enter_until=datetime.fromtimestamp((c.as_of_ms + CARRY_ENTER_WINDOW_MS) / 1000, UTC),
+        close_by=datetime.fromtimestamp(c.close_by_ms / 1000, UTC),
+        confidence=c.confidence,
+        expected_net=c.expected_net,
+        price=c.price,
+        premium_entry=c.premium_entry,
+        status=c.status,
+        funding_sum=c.funding_sum,
+        premium_exit=c.premium_exit,
+        net=c.net,
+        closed_at=_dt(c.closed_ms),
+        recorded_at=_dt(c.created_ms),
+    )
+
+
+def carry_type_info(cfg: CarryConfig, store: CarryStore) -> CarryTypeInfo:
+    live = [
+        Settled(hit=(c.net or 0) > 0, net=float(c.net or 0), confidence=c.confidence)
+        for c in store.settled_all()
+    ]
+    wf = cfg.walk_forward
+    return CarryTypeInfo(
+        exchange="okx" if cfg.exchange == "okx" else "bybit",
+        hours=cfg.hours,
+        cost=cfg.cost,
+        status=cfg.live_status(live).value,
+        walk_forward_n=wf.n,
+        walk_forward_hit_rate=min(max(wf.hit_rate, 0.0), 1.0),
+        walk_forward_mean_net=wf.mean_net,
+        walk_forward_months=wf.months,
+        walk_forward_months_positive=wf.months_positive,
+        walk_forward_mean_p=min(max(wf.mean_p, 0.0), 1.0),
+        disabled_reasons=[
+            *reasons(wf),
+            *([] if cfg.fresh else ["brak_przewagi_w_ostatnim_roku"]),
+        ],
+        walk_forward_from=cfg.period_from,
+        walk_forward_to=cfg.period_to,
+        recent_n=int(cfg.recent["n"]),
+        recent_hit_rate=float(cfg.recent["hit_rate"]),
+        recent_mean_net=float(cfg.recent["mean_net"]),
+        by_year=[
+            CarryYear(
+                year=int(y),
+                n=int(v["n"]),
+                hit_rate=float(v["hit_rate"]),
+                mean_net=float(v["mean_net"]),
+            )
+            for y, v in sorted(cfg.by_year.items())
+        ],
+        live_settled=len(live),
+        live_hit_rate=sum(x.hit for x in live) / len(live) if live else None,
+        live_mean_net=sum(x.net for x in live) / len(live) if live else None,
+    )
+
+
+def _carry_enabled(info: CarryTypeInfo | None) -> int:
+    return 0 if info is None or info.status == "wyłączony" else 1
+
+
+def _note(cfg: TypesConfig, infos: Sequence[SignalTypeInfo], carry: CarryTypeInfo | None) -> str:
+    base = NOTE if _enabled(infos) else no_edge(cfg)
+    return f"{base} {CARRY_NOTE}" if _carry_enabled(carry) else base
+
+
+@router.get(
+    "/signals",
+    summary="Sygnały teraz",
+    operation_id="listSignals",
+    responses=responses(503),
+)
+def list_signals(data: Signals, request: Request) -> SignalsNow:
+    """Sygnały aktywne (czekają na wejście) i otwarte oraz typy sygnałów ze statusem.
+
+    To nie jest porada inwestycyjna (pole `disclaimer`).
+    """
+    now: datetime = request.app.state.clock()
+    cfg = types_config(request)
+    infos = type_infos(cfg, data.settled_all())
+    ccfg, cstore = carry_state(request)
+    ctype = None if ccfg is None or cstore is None else carry_type_info(ccfg, cstore)
+    return SignalsNow(
+        as_of=now,
+        signals=[trade_signal(s) for s in data.current() if s.live(_ms(now))],
+        carry=[] if cstore is None else [carry_signal(c) for c in cstore.open()],
+        carry_type=ctype,
+        types=infos,
+        enabled_types=_enabled(infos) + _carry_enabled(ctype),
+        next_check=next_check(now),
+        note=_note(cfg, infos, ctype),
+        **_period(cfg),
+        disclaimer=DISCLAIMER,
+    )
+
+
+@router.get(
+    "/signals/history",
+    summary="Dziennik sygnałów",
+    operation_id="listSignalHistory",
+    responses=responses(422, 503),
+)
+def signal_history(
+    data: Signals,
+    request: Request,
+    limit: Annotated[int, Query(ge=1, le=500, description="liczba sygnałów")] = 100,
+) -> SignalHistory:
+    """Sygnały od najnowszego z rozliczeniem i wynik łączny wszystkich rozliczonych.
+
+    To nie jest porada inwestycyjna (pole `disclaimer`).
+    """
+    cfg = types_config(request)
+    _, cstore = carry_state(request)
+    settled = data.settled_all()
+    results = [x for s in settled if (x := s.settled()) is not None]
+    hits = sum(1 for x in results if x.hit)
+    total = sum(x.net for x in results)
+    return SignalHistory(
+        signals=[trade_signal(s) for s in data.history(limit)],
+        settled=len(results),
+        hits=hits,
+        hit_rate=hits / len(results) if results else None,
+        total_net=total,
+        mean_net=total / len(results) if results else None,
+        first_settled_at=(
+            _dt(min(s.as_of_ms for s in settled if s.settled() is not None)) if results else None
+        ),
+        carry=[] if cstore is None else [carry_signal(c) for c in cstore.history(limit)],
+        types=type_infos(cfg, settled),
+        **_period(cfg),
+        disclaimer=DISCLAIMER,
+    )
+
+
+@router.get(
+    "/assets/{asset_id}/signal",
+    summary="Sygnał waluty",
+    operation_id="getAssetSignal",
+    responses=responses(404, 422, 503),
+)
+def asset_signal(asset_id: AssetId, store: Reader, data: Signals, request: Request) -> AssetSignal:
+    """Plan transakcji waluty (aktywny albo otwarty sygnał) albo „Brak sygnału” z powodem.
+
+    To nie jest porada inwestycyjna (pole `disclaimer`).
+    """
+    asset = store.get_asset(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Nie ma aktywa o tym identyfikatorze.")
+    now: datetime = request.app.state.clock()
+    cfg = types_config(request)
+    infos = type_infos(cfg, data.settled_all())
+    enabled = _enabled(infos)
+    ccfg, cstore = carry_state(request)
+    ctype = None if ccfg is None or cstore is None else carry_type_info(ccfg, cstore)
+    carry_now = (
+        None
+        if cstore is None
+        else next((c for c in cstore.open() if c.asset == asset.symbol), None)
+    )
+    current = next(
+        (s for s in data.current() if s.asset == asset.symbol and s.live(_ms(now))), None
+    )
+    closed = data.last_closed_for(asset.symbol)
+    reason = None if current is not None else (NO_SIGNAL_NOW if enabled else no_edge(cfg))
+    return AssetSignal(
+        asset=asset.symbol,
+        signal=None if current is None else trade_signal(current),
+        signal_type_info=None
+        if current is None
+        else next(
+            (i for i in infos if i.signal_type == current.signal_type and i.side == current.side),
+            None,
+        ),
+        reason=reason,
+        last_closed=None if closed is None else trade_signal(closed),
+        carry=None if carry_now is None else carry_signal(carry_now),
+        enabled_types=enabled + _carry_enabled(ctype),
+        min_signals=WINDOW,
+        next_check=next_check(now),
+        disclaimer=DISCLAIMER,
+    )
+
+
+FUTURE_CANDLES = 2000
+FUTURE_NOTE = (
+    "Możliwe ścieżki ceny z historii tej pary: zwroty godzinowe z ostatnich 30 dni losowane "
+    "na nowo (2000 symulacji), przeskalowane do bieżącej zmienności. To rozrzut możliwych "
+    "cen, nie prognoza kierunku; środek wykresu to obecna cena, a nie oczekiwanie wzrostu "
+    "ani spadku. Szansa dotknięcia: jak często w symulacjach cena choć raz doszła do poziomu."
+)
+HOUR = timedelta(hours=1)
+
+
+def _r(x: float) -> float:
+    """Cena wykresu: 6 cyfr znaczących (rozmiar odpowiedzi; dokładność rysunku)."""
+    return float(f"{x:.6g}")
+
+
+@router.get(
+    "/assets/{asset_id}/future",
+    summary="Możliwe ścieżki ceny",
+    operation_id="getAssetFuture",
+    responses=responses(404, 422, 503),
+)
+def asset_future(
+    asset_id: AssetId,
+    store: Reader,
+    horizon: Annotated[Literal["24h", "7d"], Query(description="horyzont")] = "24h",
+) -> FutureChart:
+    """Stożek możliwych cen, przykładowe ścieżki i szanse dotknięcia poziomów (S3).
+
+    To nie jest porada inwestycyjna (pole `disclaimer`).
+    """
+    asset = store.get_asset(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Nie ma aktywa o tym identyfikatorze.")
+    bars = list(reversed(store.candles(asset_id, "1h", None, FUTURE_CANDLES)))
+    hours = 24 if horizon == "24h" else 168
+    try:
+        f = simulate(
+            [float(b.close) for b in bars],
+            hours,
+            seed=bars[-1].ts_ms // 3_600_000 if bars else 0,
+            ts_ms=[b.ts_ms for b in bars],
+            highs=[float(b.high) for b in bars],
+            lows=[float(b.low) for b in bars],
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=404, detail="Za mało historii cen tej pary (potrzeba 30 dni)."
+        ) from exc
+    return FutureChart(
+        asset=asset.symbol,
+        horizon_hours=24 if hours == 24 else 168,  # noqa: PLR2004
+        as_of=datetime.fromtimestamp(bars[-1].ts_ms / 1000, UTC) + HOUR,
+        step_hours=f.step_hours,
+        price=f.price,
+        sigma_1h=f.sigma_h,
+        steps=list(f.steps),
+        quantiles=[
+            FutureLevel(p=p, prices=[_r(v) for v in row])
+            for p, row in zip(PATH_LEVELS, f.quantiles, strict=True)
+        ],
+        paths=[[_r(v) for v in p] for p in f.paths],
+        touch=[
+            TouchChance(move=x, down=d, up=u)
+            for x, d, u in zip(TOUCH_GRID, f.touch_down, f.touch_up, strict=True)
+        ],
+        checked=FutureCheck(**asdict(load_future_check(hours))),
+        confident=_confident(f),
+        note=FUTURE_NOTE,
+        disclaimer=DISCLAIMER,
+    )

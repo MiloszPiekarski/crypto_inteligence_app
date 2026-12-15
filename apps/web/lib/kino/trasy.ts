@@ -38,6 +38,8 @@ const ZAKLADKI: Readonly<Record<string, Exclude<Miejsce, "intro" | "obserwatoriu
   "/rynek": "panorama",
   "/laboratorium": "laboratorium",
   "/metody": "stacja",
+  // Sygnały (E19b, ADR-0011): panele na tle Trafności modeli
+  "/sygnaly": "stacja",
   "/zapytaj": "rozmowa",
   "/konto": "konto",
   // Polityka prywatności: panele na tle Konta (audyt końcowy rozszerzenia, K1)

@@ -35,6 +35,7 @@ from api_data import (
     backtest_data,
     clock,
     conformance_schema,
+    insert_signals,
     reader,
     refs,
     validate,
@@ -51,6 +52,7 @@ from goatcash.fusion.api import PostgresAssessmentReader
 from goatcash.http_api.app import create_app
 from goatcash.llm.api import PostgresNarrativeStore
 from goatcash.marketdata.api import PostgresReader, asset_public_id
+from goatcash.signals.api import PostgresSignalReader
 
 pytestmark = pytest.mark.db
 
@@ -124,6 +126,8 @@ def api_url(db_url: str) -> str:
                     "instrument_id, %s FROM instruments WHERE exchange = %s AND symbol = %s",
                     (status, exchange, f"{symbol}-{QUOTE}"),
                 )
+        if admin.execute("SELECT count(*) FROM signals").fetchone() == (0,):
+            insert_signals(admin)  # sygnały E19a (te same co w teście w pamięci)
         # Powtórne uruchomienie na tej samej bazie: rola ma już uprawnienia (DROP OWNED je odbiera).
         if admin.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (API_ROLE,)).fetchone():
             admin.execute(f"DROP OWNED BY {API_ROLE}")
@@ -136,7 +140,7 @@ def api_url(db_url: str) -> str:
         )
         admin.execute(
             "GRANT SELECT ON assets, instruments, candles_ref, dq_status, agents, evidence, "
-            f"forecast_outcomes, assessments TO {API_ROLE}"
+            f"forecast_outcomes, assessments, signals TO {API_ROLE}"
         )
         admin.execute(f"ALTER ROLE {API_ROLE} SET default_transaction_read_only = on")
     params = conninfo_to_dict(db_url.replace("postgresql+psycopg://", "postgresql://"))
@@ -272,6 +276,7 @@ def pg_schema(api_url: str) -> Any:
             assessment_reader=PostgresAssessmentReader.from_url(api_url),
             narrative_reader=PostgresNarrativeStore.from_url(api_url, read_only=True),
             backtest_data=PostgresBacktestData.from_url(api_url),
+            signal_reader=PostgresSignalReader.from_url(api_url),
             clock=clock,
         )
     )

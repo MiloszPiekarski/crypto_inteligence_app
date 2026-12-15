@@ -40,6 +40,7 @@ import psycopg
 if TYPE_CHECKING:
     from goatcash.agents._impl.registry import AgentSet
 
+HOUR_MS = 3_600_000
 HEARTBEAT = Path("/tmp/goatcash-worker.heartbeat")  # noqa: S108 (plik zdrowia w kontenerze)
 SETTLE_EVERY_S = 3600
 REQUIRED_AGENTS = {"trend", "risk", "regime", "historical", "baseline_50", "baseline_freq"}
@@ -79,6 +80,9 @@ class WorkerWiring:
     narration: Any  # NarrationJob: zadanie narracji (test wywołuje je bez wątku)
     narrations: Any  # BackgroundNarrations: kolejka w tle, którą worker zleca narracje
     outbox: Any
+    signals: Any = None  # SignalJob (E19a): rozliczenie i nowe sygnały co godzinę
+    notifications: Any = None  # PostgresNotificationStore (E19c): kolejka powiadomień
+    carry: Any = None  # CarryJob (S9, decyzja S25): carry co godzinę, decyzja co 8 h
 
 
 # Połączenia procesu worker z bazą (konto `goatcash_worker`), gdy wszystkie są już otwarte:
@@ -87,8 +91,14 @@ class WorkerWiring:
 # w `ensure-writer-role.sh` ma zapas na raporty tym samym kontem obok działającego workera
 # (`agents-report.yml`, `ml-report.yml`) i na ponowne połączenie po zerwaniu; pilnuje tego
 # test bazy (`test_worker_narrates_within_role_connection_limit`). Lekcje 08.12.2026: przy
-# limicie 10 połączenie odczytu dowodów narracji było 11.
-WORKER_DB_CONNECTIONS = 11
+# limicie 10 połączenie odczytu dowodów narracji było 11. Od E19a (ADR-0011) Ledger sygnałów
+# (12.; źródło cen modelu sygnałów dopiero przy włączonym typie: 14.) i od E19c kolejka
+# powiadomień (13.), od S9 dziennik carry i odczyt danych carry (14. i 15.).
+WORKER_DB_CONNECTIONS = 15
+SIGNALS_DELAY_MS = 5 * 60_000  # sygnały 5 min po pełnej godzinie (świece godziny zapisane)
+SIGNALS_RETRY_MS = 5 * 60_000
+SIGNALS_TRIES = 3
+NOTIFY_LOOKBACK_MS = 48 * HOUR_MS
 
 
 def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = None) -> WorkerWiring:
@@ -137,7 +147,109 @@ def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = No
         narrations=narrations.submit,
     )
     outbox = PostgresStore(_connect(url))
-    return WorkerWiring(job, agent_worker, narration, narrations, outbox)
+    from goatcash.alerts.api import PostgresNotificationStore  # noqa: PLC0415
+
+    return WorkerWiring(
+        job,
+        agent_worker,
+        narration,
+        narrations,
+        outbox,
+        signal_job(url, universe),
+        PostgresNotificationStore(lambda: _connect(url)),
+        carry_job(url, universe),
+    )
+
+
+def carry_job(url: str, universe: list[Any]) -> Any:
+    """Carry (S9, decyzja S25): model i wynik walk-forward z pakietu (`config/carry`), dane
+    z bazy (funding i premia giełdy z konfiguracji, ceny `candles_ref`); typ `wyłączony` nie
+    daje sygnałów, ale rozliczenia trwają."""
+    from goatcash.marketdata.api import load_universe  # noqa: PLC0415
+    from goatcash.signals.api import (  # noqa: PLC0415
+        CarryJob,
+        PostgresCarryData,
+        PostgresCarryStore,
+        load_carry,
+    )
+
+    try:
+        cfg, model = load_carry()
+    except Exception:  # recenzja S9, W7: zły artefakt carry nie zatrzymuje workera
+        logging.getLogger("goatcash.signals").exception("worker: carry wyłączone (konfiguracja)")
+        return None
+    quote = load_universe().quote.symbol
+    store = PostgresCarryStore(lambda: _connect(url))
+    data = PostgresCarryData(lambda: _connect(url), exchange=cfg.exchange, quote=quote)
+    print(f"worker: carry {cfg.version} na {cfg.exchange}, model {cfg.artifact_id}")
+    return CarryJob(store, data, cfg, model, [p.base for p in universe], quote=quote)
+
+
+def signal_job(url: str, universe: list[Any]) -> Any:
+    """Zadanie sygnałów E19a (ADR-0011): typy i statusy z `goatcash/signals/config/types.json`;
+    model typu włączonego z `GOATCASH_SIGNALS_MODEL_DIR/<artifact_id>` (SHA-256 manifestu
+    przypięty w `types.json`). Bez włączonych typów (stan po S0) tylko rozliczenia."""
+    from goatcash.features.api import PostgresRefSource  # noqa: PLC0415
+    from goatcash.marketdata.api import load_universe  # noqa: PLC0415
+    from goatcash.signals.api import (  # noqa: PLC0415
+        ModelPredictor,
+        PostgresSignalStore,
+        SignalJob,
+        load_model,
+        load_types,
+    )
+
+    types = load_types()
+    store = PostgresSignalStore(lambda: _connect(url))
+    predictor = None
+    if types.enabled:
+        base = Path(os.environ.get("GOATCASH_SIGNALS_MODEL_DIR", "/models/signals"))
+        models: dict[tuple[str, str], Any] = {}
+        for t in types.enabled:
+            assert t.model is not None  # noqa: S101 (load_types: włączony typ ma model)
+            try:
+                models[(t.key, t.side)] = load_model(
+                    base / t.model.artifact_id, expected_sha256=t.model.manifest_sha256
+                )
+            except (ValueError, OSError) as exc:  # brak albo zmieniony artefakt: tylko ten typ
+                print(f"worker: sygnały: typ {t.key} {t.side} bez modelu ({exc}), bez kandydatów")
+        if models:
+            predictor = ModelPredictor(
+                ReconnectingRefSource(lambda: PostgresRefSource(_connect(url))), universe, models
+            )
+    enabled = ", ".join(f"{t.key} {t.side}" for t in types.enabled) or "brak (Brak sygnału)"
+    print(f"worker: sygnały {types.version}, włączone typy: {enabled}")
+    return SignalJob(store, types, predictor, quote=load_universe().quote.symbol)
+
+
+class ReconnectingRefSource:
+    """Źródło świec odtwarzane raz po zerwaniu połączenia z bazą (restart Postgresa): bez tego
+    predyktor sygnałów po restarcie bazy rzucał wyjątek w każdym kroku aż do restartu workera,
+    a rozliczenia działały dalej (audyt 14.12.2026, D5)."""
+
+    def __init__(self, make: Callable[[], Any]) -> None:
+        self._make = make
+        self._source: Any = None
+
+    def _run[R](self, op: Callable[[Any], R]) -> R:
+        for attempt in (1, 2):
+            try:
+                if self._source is None:
+                    self._source = self._make()
+                return op(self._source)
+            except (psycopg.OperationalError, psycopg.InterfaceError):
+                self._source = None
+                if attempt == 2:  # noqa: PLR2004
+                    raise
+        raise RuntimeError("nieosiągalne")  # pragma: no cover
+
+    def pairs(self) -> Sequence[Any]:
+        return self._run(lambda s: s.pairs())
+
+    def ref_bars(self, pair: Any, *, close_until_ms: int, known_at_ms: int | None) -> Sequence[Any]:
+        return self._run(
+            lambda s: s.ref_bars(pair, close_until_ms=close_until_ms, known_at_ms=known_at_ms)
+        )
 
 
 def worker_main() -> int:
@@ -175,6 +287,7 @@ def worker_main() -> int:
         f"worker: start {producer}, fs-1p {job.version}, agenci: {len(agent_worker.agents.agents)}"
     )
     last_settle = 0.0
+    schedule = SignalSchedule()
     while not stop["now"]:
         features.step(block_ms=1000)
         relay_outbox(outbox, client, producer=producer, types=(FEATURES_READY,))  # pyright: ignore[reportArgumentType]
@@ -189,9 +302,107 @@ def worker_main() -> int:
             settled, unsettleable = agent_worker.settle_due()
             print(f"worker: Evaluator: rozliczone {settled}, nierozliczalne {unsettleable}")
             last_settle = time.monotonic()
+        now = int(time.time() * 1000)
+        if w.signals is not None and schedule.due(now):
+            try:
+                res = w.signals.run(now)
+                print(
+                    f"worker: sygnały: rozliczone {res.settled}, kandydaci {res.candidates}, "
+                    f"zapisane {res.written}"
+                )
+                carry_ok = carry_step(w, now)
+                notify_step(w, now)
+                if carry_ok:
+                    schedule.done(now)
+                else:
+                    schedule.failed(now)
+            except Exception:  # ponowienie za 5 min, najwyżej 3 próby w godzinie
+                schedule.failed(now)
+                logging.getLogger("goatcash.signals").exception("worker: krok sygnałów")
         HEARTBEAT.touch()
     narrations.close()
     return 0
+
+
+def carry_step(w: WorkerWiring, now: int) -> bool:
+    """Krok carry (S9). Recenzja S9, W7: błąd carry nie blokuje powiadomień sygnałów barier;
+    przy błędzie krok jest ponawiany (sygnały i powiadomienia są idempotentne)."""
+    if w.carry is None:
+        return True
+    try:
+        rc = w.carry.run(now)
+    except Exception:
+        logging.getLogger("goatcash.signals").exception("worker: krok carry")
+        return False
+    print(f"worker: carry: rozliczone {rc.settled}, zapisane {rc.written}")
+    if rc.stale is not None:  # recenzja S9, W6: dane nie dotarły, decyzja przy ponowieniu
+        logging.getLogger("goatcash.signals").warning("worker: %s", rc.stale)
+        return False
+    return True
+
+
+@dataclass
+class SignalSchedule:
+    """Krok sygnałów raz na godzinę, 5 min po pełnej godzinie; po błędzie ponowienie za 5 min,
+    najwyżej `SIGNALS_TRIES` prób w godzinie (audyt 13.12.2026, ustalenie 19: wcześniej błąd
+    oznaczał pominięcie całej godziny)."""
+
+    last_hour: int = -1
+    tries_hour: int = -1
+    tries: int = 0
+    next_try_ms: int = 0
+
+    def due(self, now_ms: int) -> bool:
+        hour = now_ms // HOUR_MS
+        if hour != self.tries_hour:
+            self.tries_hour, self.tries = hour, 0
+        return (
+            hour != self.last_hour
+            and now_ms % HOUR_MS >= SIGNALS_DELAY_MS
+            and now_ms >= self.next_try_ms
+            and self.tries < SIGNALS_TRIES
+        )
+
+    def done(self, now_ms: int) -> None:
+        self.last_hour = now_ms // HOUR_MS
+
+    def failed(self, now_ms: int) -> None:
+        self.tries += 1
+        self.next_try_ms = now_ms + SIGNALS_RETRY_MS
+
+
+def notify_step(w: WorkerWiring, now_ms: int) -> None:
+    """Powiadomienia E19c: kolejka ze stanu bazy (sygnały nierozliczone i zamknięte w ostatnich
+    48 h; klucz zdarzenia jest idempotentny, więc awaria między zapisem sygnału a kolejką nie
+    gubi zdarzenia) i wysyłka na Telegram (tylko z tokenem i chat id w środowisku, nakładka
+    compose.telegram.yaml); poranny brief raz dziennie."""
+    from goatcash.alerts.api import (  # noqa: PLC0415
+        deliver,
+        enqueue_brief,
+        enqueue_carry,
+        enqueue_signals,
+        sender_from_env,
+    )
+
+    if w.notifications is None:
+        return
+    store = w.signals.store
+    queued = enqueue_signals(w.notifications, store.recent(now_ms - NOTIFY_LOOKBACK_MS))
+    if w.carry is not None:
+        recent = [
+            c
+            for c in w.carry.store.history(100)
+            if max(c.as_of_ms, c.closed_ms or 0) >= now_ms - NOTIFY_LOOKBACK_MS
+        ]
+        queued += enqueue_carry(w.notifications, recent)
+    enabled = len(w.signals.types.enabled)
+    queued += int(
+        enqueue_brief(
+            w.notifications, now_ms, store.unsettled(), store.settled_all(), enabled_types=enabled
+        )
+    )
+    sent, errors = deliver(w.notifications, sender_from_env(), now_ms)
+    print(f"worker: powiadomienia: w kolejce {queued}, wysłane {sent}, błędy {errors}")
 
 
 def narration_job(url: str, valkey_url: str, now_ms: Callable[[], int] | None = None) -> Any:

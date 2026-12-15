@@ -2,6 +2,7 @@ import { Podpowiedz } from "@/components/Podpowiedz";
 import { OPIS_WERDYKTU, rezim, WERDYKT } from "@/lib/etykiety";
 import { cenaZLiczby, liczba, procent, szansa } from "@/lib/format";
 import { analogie, rezimZPewnoscia, ryzykoKwotowo, zakresCeny } from "@/lib/scenariusze";
+import { PROG_WLASCICIELA } from "@/lib/sygnaly";
 import type { Assessment, Chance, Evidence, Outlook } from "@/lib/typy";
 
 /** Szansa z API: liczba albo granica poza znanym zakresem rozkładu (5–95%). */
@@ -105,9 +106,14 @@ export function PerspektywaCeny({
           <div data-testid="perspektywa-rezim">
             <dt>Stan rynku</dt>
             <dd>{rezim(rz.rezim).replace(/^./, (c) => c.toUpperCase())}</dd>
-            <dd className="drugorzedny">
-              pewność modelu <span className="liczby">{procent(rz.pewnosc, 0)}</span>
-            </dd>
+            {/* decyzja S21: pewność tylko od 60%; bliżej 50% stan rynku bez liczby */}
+            {rz.pewnosc >= PROG_WLASCICIELA ? (
+              <dd className="drugorzedny">
+                pewność modelu <span className="liczby">{procent(rz.pewnosc, 0)}</span>
+              </dd>
+            ) : (
+              <dd className="drugorzedny">pewność modelu poniżej 60%</dd>
+            )}
           </div>
         ) : null}
         {kw ? (
@@ -125,11 +131,18 @@ export function PerspektywaCeny({
         {an ? (
           <div data-testid="perspektywa-analogie">
             <dt>{an.k} najbardziej podobnych sytuacji z historii</dt>
-            <dd>
-              po 24 h wzrost w <span className="liczby">{liczba(an.wzrosty, 0)}</span>, spadek w{" "}
-              <span className="liczby">{liczba(an.spadki, 0)}</span>
-            </dd>
-            {an.mediana !== null ? (
+            {an.przewaga ? (
+              <dd>
+                po 24 h wzrost w <span className="liczby">{liczba(an.wzrosty, 0)}</span>, spadek w{" "}
+                <span className="liczby">{liczba(an.spadki, 0)}</span>
+              </dd>
+            ) : (
+              <dd data-testid="analogie-bez-przewagi">
+                po 24 h kończyły się podobnie często wzrostem i spadkiem: brak przewagi (poniżej 60%
+                w każdą stronę)
+              </dd>
+            )}
+            {an.przewaga && an.mediana !== null ? (
               <dd className="drugorzedny">
                 typowa zmiana (mediana):{" "}
                 <span className="liczby">

@@ -3,6 +3,8 @@
 import { rezim } from "@/lib/etykiety";
 import { czas, liczba, procent } from "@/lib/format";
 import { strataProsta, zwrotProsty } from "@/lib/ocena";
+import { udzialWzrostow } from "@/lib/scenariusze";
+import { BEZ_PRZEWAGI, szansaDoPokazania } from "@/lib/sygnaly";
 
 type Wartosc = number | string | boolean;
 type Rodzaj =
@@ -28,7 +30,7 @@ const OPISY: Record<string, [string, Rodzaj]> = {
   vol_realized_24h: ["Wahania ceny w ostatnich 24 h", "procent2"],
   sigma_24h: ["Przewidywane wahania ceny w 24 h", "procent2"],
   var_95: ["Strata w złym dniu, raz na 20 dni (VaR 95%)", "strata"],
-  cvar_95: ["CStrata w złym dniu, raz na 20 dni (VaR 95%)", "strata"],
+  cvar_95: ["Średnia strata w 1 z 20 najgorszych dni (CVaR 95%)", "strata"],
   garch_persistence: ["Jak długo utrzymują się duże wahania (GARCH)", "liczba3"],
   model: ["Model wahań ceny", "tekst"],
   regime: ["Rozpoznany stan rynku", "rezim"],
@@ -97,14 +99,37 @@ export function opisaneFakty(
 } {
   const glowne: Fakt[] = [];
   const techniczne: Fakt[] = [];
+  // audyt 14.12.2026, W3: liczba wzrostów wśród analogii (`n_up` z `k`) albo okien 24 h
+  // (`n_up` z `n_windows`) to częstość; bliżej 50% bez licznika, jak `_plain_facts` w LLM
+  const proba = facts.k ?? facts.n_windows;
+  // w razie wątpliwości (brak liczebności próby) bez licznika, jak w LLM (recenzja S24, D2)
+  const wzrostyUkryte = !(
+    typeof facts.n_up === "number" &&
+    typeof proba === "number" &&
+    proba > 0 &&
+    szansaDoPokazania(udzialWzrostow(facts.n_up, proba))
+  );
   for (const [klucz, [opis, rodzaj]] of Object.entries(OPISY)) {
     const w = facts[klucz];
-    if (w !== undefined) glowne.push({ klucz, opis, wartosc: sformatuj(w, rodzaj, strefa) });
+    if (w === undefined) continue;
+    // decyzja S21: szansa stanu rynku (`prob_*`) tylko od 60% w którąś stronę, jak w danych
+    // dla modelu językowego (`llm/_impl/narrator.py`, `_plain_facts`)
+    const ukryta =
+      (klucz.startsWith("prob_") && typeof w === "number" && !szansaDoPokazania(w)) ||
+      (klucz === "n_up" && wzrostyUkryte);
+    glowne.push({ klucz, opis, wartosc: ukryta ? BEZ_PRZEWAGI : sformatuj(w, rodzaj, strefa) });
   }
   for (const [klucz, w] of Object.entries(facts).sort(([a], [b]) => a.localeCompare(b))) {
     if (klucz in OPISY) continue;
+    // decyzja S21: szansa wzrostu w stanie rynku tylko od 60% w którąś stronę
     const wartosc =
-      typeof w === "number" ? liczba(w, Number.isInteger(w) ? 0 : 4) : sformatuj(w, "tekst");
+      typeof w === "number" && klucz.startsWith(P_UP_REZIMU)
+        ? szansaDoPokazania(w)
+          ? procent(w, 1)
+          : BEZ_PRZEWAGI
+        : typeof w === "number"
+          ? liczba(w, Number.isInteger(w) ? 0 : 4)
+          : sformatuj(w, "tekst");
     techniczne.push({ klucz, opis: opisTechniczny(klucz), wartosc });
   }
   return { glowne, techniczne };

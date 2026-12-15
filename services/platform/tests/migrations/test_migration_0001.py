@@ -36,6 +36,11 @@ PUBLIC_TABLES = {
     # Analiza, rozliczanie
     "agents", "evidence", "assessments", "narratives", "forecast_outcomes",
     "agent_metrics_daily", "fusion_weights",
+    # Sygnały transakcyjne i powiadomienia (ADR-0011, migracje 0010 i 0011), carry (0012, S9)
+    "signals",
+    "notifications",
+    "premium_index",
+    "carry_signals",
     # Teksty
     "news_items", "news_events", "embeddings",
     # Użytkownicy (Better Auth + nasze)
@@ -155,7 +160,8 @@ def test_hypertables_with_compression_policy(migrated: str) -> None:
             "SELECT hypertable_name, compression_enabled FROM timescaledb_information.hypertables",
         )
     }
-    expected = set(load_migration().HYPERTABLES)
+    # hypertable z 0001 i premia kontraktów z 0012 (S9), wszystkie z polityką kompresji
+    expected = set(load_migration().HYPERTABLES) | {"premium_index"}
     assert set(hypertables) == expected
     assert all(hypertables.values())
     policies = {

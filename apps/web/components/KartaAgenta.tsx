@@ -3,6 +3,7 @@ import { AGENCI, agent as etykietaAgenta, rezim } from "@/lib/etykiety";
 import { opisaneFakty } from "@/lib/fakty";
 import { czas, liczba, procent, szansa } from "@/lib/format";
 import { zwrotProsty } from "@/lib/ocena";
+import { BEZ_PRZEWAGI, szansaDoPokazania } from "@/lib/sygnaly";
 import type { Agent, AgentMetrics, Evidence, MetricsBlock } from "@/lib/typy";
 
 /** Blok metryk do plakietki „eksperymentalny”: test historyczny (walk-forward, duża próba),
@@ -125,10 +126,13 @@ function Trafnosc({ metryki }: { metryki: AgentMetrics | null }) {
 function Wniosek({ d }: { d: Evidence }) {
   return (
     <div className="stos-maly">
-      {d.p_up !== null ? (
+      {d.p_up !== null && szansaDoPokazania(d.p_up) ? (
         <p>
           Szansa wzrostu w 24 h: <strong className="liczby">{szansa(d.p_up)}</strong>.
         </p>
+      ) : null}
+      {d.p_up !== null && !szansaDoPokazania(d.p_up) ? (
+        <p data-testid="agent-bez-przewagi">Kierunek w 24 h: {BEZ_PRZEWAGI}.</p>
       ) : null}
       {d.quantiles ? (
         <p>

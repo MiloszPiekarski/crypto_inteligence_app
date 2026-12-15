@@ -1,0 +1,203 @@
+{
+  "version": "s0-polityka-2026-12-14",
+  "source": "python -m goatcash.signals report (świece candles.parquet do 2026-12-03; pełny wynik: wyniki.json, raport.md)",
+  "period": {
+    "from": "2024-01-01",
+    "to": "2026-12-03"
+  },
+  "policy": "jedna transakcja na parę naraz, najwyżej 3 naraz, pierwszeństwo wyższej pewności (policy_mask, jak na żywo); próg 0,60; koszty 0,3% na transakcję; miesiące kalendarzowe UTC",
+  "types": [
+    {
+      "key": "H12_k0.5",
+      "side": "long",
+      "hours": 12,
+      "k": 0.5,
+      "walk_forward": {
+        "n": 200,
+        "hit_rate": 0.425,
+        "mean_net": -0.00347944,
+        "months": 15,
+        "months_positive": 3,
+        "mean_p": 0.677117
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H12_k0.5",
+      "side": "short",
+      "hours": 12,
+      "k": 0.5,
+      "walk_forward": {
+        "n": 52,
+        "hit_rate": 0.557692,
+        "mean_net": -0.00130241,
+        "months": 12,
+        "months_positive": 6,
+        "mean_p": 0.659008
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H24_k0.5",
+      "side": "long",
+      "hours": 24,
+      "k": 0.5,
+      "walk_forward": {
+        "n": 105,
+        "hit_rate": 0.47619,
+        "mean_net": -0.00159615,
+        "months": 10,
+        "months_positive": 6,
+        "mean_p": 0.680276
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H24_k0.5",
+      "side": "short",
+      "hours": 24,
+      "k": 0.5,
+      "walk_forward": {
+        "n": 97,
+        "hit_rate": 0.42268,
+        "mean_net": -0.00374614,
+        "months": 15,
+        "months_positive": 4,
+        "mean_p": 0.676533
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H24_k1",
+      "side": "long",
+      "hours": 24,
+      "k": 1.0,
+      "walk_forward": {
+        "n": 48,
+        "hit_rate": 0.3125,
+        "mean_net": -0.00234487,
+        "months": 9,
+        "months_positive": 4,
+        "mean_p": 0.8386
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H24_k1",
+      "side": "short",
+      "hours": 24,
+      "k": 1.0,
+      "walk_forward": {
+        "n": 8,
+        "hit_rate": 0.75,
+        "mean_net": 0.01933665,
+        "months": 5,
+        "months_positive": 3,
+        "mean_p": 0.954143
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H48_k1",
+      "side": "long",
+      "hours": 48,
+      "k": 1.0,
+      "walk_forward": {
+        "n": 85,
+        "hit_rate": 0.235294,
+        "mean_net": -0.00839649,
+        "months": 8,
+        "months_positive": 1,
+        "mean_p": 0.745582
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H48_k1",
+      "side": "short",
+      "hours": 48,
+      "k": 1.0,
+      "walk_forward": {
+        "n": 70,
+        "hit_rate": 0.342857,
+        "mean_net": -0.00358577,
+        "months": 10,
+        "months_positive": 5,
+        "mean_p": 0.668226
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H72_k1.25",
+      "side": "long",
+      "hours": 72,
+      "k": 1.25,
+      "walk_forward": {
+        "n": 56,
+        "hit_rate": 0.25,
+        "mean_net": -0.00958553,
+        "months": 8,
+        "months_positive": 3,
+        "mean_p": 0.732323
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H72_k1.25",
+      "side": "short",
+      "hours": 72,
+      "k": 1.25,
+      "walk_forward": {
+        "n": 6,
+        "hit_rate": 0.333333,
+        "mean_net": 0.02094295,
+        "months": 5,
+        "months_positive": 4,
+        "mean_p": 0.781754
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H168_k1",
+      "side": "long",
+      "hours": 168,
+      "k": 1.0,
+      "walk_forward": {
+        "n": 65,
+        "hit_rate": 0.384615,
+        "mean_net": 0.01068747,
+        "months": 13,
+        "months_positive": 8,
+        "mean_p": 0.683088
+      },
+      "status": "wyłączony",
+      "model": null
+    },
+    {
+      "key": "H168_k1",
+      "side": "short",
+      "hours": 168,
+      "k": 1.0,
+      "walk_forward": {
+        "n": 19,
+        "hit_rate": 0.210526,
+        "mean_net": -0.00126105,
+        "months": 10,
+        "months_positive": 5,
+        "mean_p": 0.700017
+      },
+      "status": "wyłączony",
+      "model": null
+    }
+  ]
+}

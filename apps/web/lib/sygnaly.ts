@@ -1,0 +1,497 @@
+/**
+ * Sygnały transakcyjne w panelu (E19b, ADR-0011): zdania planu dla początkującego, wielkość
+ * pozycji z kapitału i ryzyka, szansa dotknięcia poziomu (kalkulator stopu) i podpisy
+ * statusów. Liczby pochodzą z API (`/v1/assets/{id}/signal`, `/v1/assets/{id}/future`);
+ * tu tylko przeliczenia jednostek i interpolacja, z testami w `sygnaly.test.ts`.
+ */
+import { cenaZLiczby, czas, liczba, procent } from "@/lib/format";
+import type {
+  CarrySignal,
+  CarryTypeInfo,
+  ConfidenceBand,
+  FutureChart,
+  SignalTypeInfo,
+  TouchChance,
+  TradeSignal,
+} from "@/lib/typy";
+
+export type Kapital = { kapital: number; ryzyko: number };
+
+/** Domyślne ryzyko na transakcję (1% kapitału), gdy użytkownik nie ustawił własnego. */
+export const RYZYKO_DOMYSLNE = 0.01;
+export const RYZYKO_MAX = 0.05;
+/** Koszty obu stron transakcji (prowizja 0,1% i poślizg 0,05% na stronę), jak `ROUND_TRIP_COST`
+ * w silniku sygnałów. */
+export const KOSZTY = 2 * (0.001 + 0.0005);
+
+export const STATUSY: Record<TradeSignal["status"], string> = {
+  active: "czeka na wejście",
+  open: "otwarty",
+  closed_tp: "zamknięty na celu",
+  closed_sl: "zamknięty na stopie",
+  closed_time: "zamknięty po czasie",
+  invalidated: "unieważniony (cena nie weszła w strefę)",
+};
+
+export const STATUS_TYPU: Record<SignalTypeInfo["status"], string> = {
+  testowy: "testowy (przewaga z historii, na żywo za mało sygnałów)",
+  potwierdzony: "potwierdzony na żywo",
+  wyłączony: "wyłączony (brak przewagi)",
+};
+
+/** „Kup” albo „Sprzedaj” (tryb rozkazujący dozwolony od ADR-0011, pkt 5). */
+export function czynnosc(side: TradeSignal["side"]): string {
+  return side === "long" ? "Kup" : "Sprzedaj";
+}
+
+/** Zmiana od `od` do `do` jako ułamek (0,05 = 5%). */
+export function zmianaDo(od: number, doCeny: number): number {
+  return doCeny / od - 1;
+}
+
+/** Wynik po kosztach jako zwykły procent z zwrotu logarytmicznego. */
+export function wynikProcent(net: number): number {
+  return Math.exp(net) - 1;
+}
+
+/**
+ * Ilość waluty, przy której strata na stopie razem z kosztami wynosi ryzyko · kapitał:
+ * kapitał · ryzyko / (|wejście − stop| + wejście · koszty), nie więcej niż kapitał / wejście
+ * (bez dźwigni), jak `position_size` w silniku sygnałów.
+ */
+export function wielkoscPozycji(
+  kapital: number,
+  ryzyko: number,
+  wejscie: number,
+  stop: number,
+): number | null {
+  if (!(kapital > 0 && ryzyko > 0 && ryzyko <= 1 && wejscie > 0 && stop > 0) || wejscie === stop)
+    return null;
+  return Math.min(
+    (kapital * ryzyko) / (Math.abs(wejscie - stop) + wejscie * KOSZTY),
+    kapital / wejscie,
+  );
+}
+
+/** Najgorsze wejście w strefie (największa strata na stopie): long górna, short dolna granica,
+ * jak `worst_entry` w silniku (audyt 13.12.2026, ustalenie 4). */
+export function najgorszeWejscie(s: TradeSignal): number {
+  return s.side === "long" ? s.entry_high : s.entry_low;
+}
+
+/** Liczba waluty czytelnie: do 6 cyfr znaczących, przecinek dziesiętny. */
+export function ilosc(x: number): string {
+  if (!Number.isFinite(x)) return "brak danych";
+  const cyfry = x >= 1 ? 4 : 6;
+  return Number(x.toPrecision(cyfry)).toString().replace(".", ",");
+}
+
+/** Kroki na giełdzie dla początkującego (spot; short jako „sprzedaj, jeśli masz”, S11). */
+export function krokiPlanu(s: TradeSignal, strefa: string, k: Kapital | null): string[] {
+  const para = `${s.asset}/${s.quote}`;
+  const strefaWejscia = `od ${cenaZLiczby(s.entry_low)} do ${cenaZLiczby(s.entry_high)} ${s.quote}`;
+  const doStopu = procent(Math.abs(zmianaDo(s.price, s.stop)));
+  const doCelu = procent(Math.abs(zmianaDo(s.price, s.target1)));
+  const kroki = [`Otwórz giełdę (na przykład OKX albo Bybit) i wybierz parę ${para}.`];
+  if (s.side === "long") {
+    kroki.push(
+      `Złóż zlecenie kupna z limitem w strefie ${strefaWejscia}. Zlecenie jest ważne do ${czas(s.entry_valid_until, strefa)}; gdy cena nie wejdzie w strefę, sygnał przepada.`,
+      `Ustaw zlecenie stop na ${cenaZLiczby(s.stop)} ${s.quote} (${doStopu} poniżej ceny z chwili sygnału).`,
+      `Ustaw zlecenie sprzedaży z limitem na cel ${cenaZLiczby(s.target1)} ${s.quote} (${doCelu} powyżej); dalszy cel to ${cenaZLiczby(s.target2)} ${s.quote}.`,
+    );
+  } else {
+    kroki.push(
+      `Jeśli masz ${s.asset}, sprzedaj zleceniem z limitem w strefie ${strefaWejscia}. Zlecenie jest ważne do ${czas(s.entry_valid_until, strefa)}. Na kontraktach to pozycja krótka.`,
+      `Stop (odkup) na ${cenaZLiczby(s.stop)} ${s.quote} (${doStopu} powyżej ceny z chwili sygnału).`,
+      `Cel (odkup z limitem) na ${cenaZLiczby(s.target1)} ${s.quote} (${doCelu} poniżej); dalszy cel to ${cenaZLiczby(s.target2)} ${s.quote}.`,
+    );
+  }
+  kroki.push(
+    `Zamknij pozycję najpóźniej ${czas(s.close_by, strefa)}, jeśli wcześniej nie zadziała ani stop, ani cel.`,
+  );
+  if (k) {
+    const wejscie = najgorszeWejscie(s);
+    const q = wielkoscPozycji(k.kapital, k.ryzyko, wejscie, s.stop);
+    if (q !== null) {
+      kroki.push(
+        `Ilość przy kapitale ${cenaZLiczby(k.kapital)} ${s.quote} i ryzyku ${procent(k.ryzyko)} na transakcję (strata na stopie z kosztami): ${ilosc(q)} ${s.asset} (wartość ok. ${cenaZLiczby(q * wejscie)} ${s.quote}).`,
+      );
+    }
+  }
+  return kroki;
+}
+
+/**
+ * Szansa dotknięcia poziomu odległego o `ruch` (ułamek) w dół albo w górę z siatki API,
+ * interpolacja liniowa między punktami siatki. Poza siatką: granica („mniej niż” / „więcej
+ * niż”), bez zgadywania kształtu ogona.
+ */
+export type SzansaDotkniecia =
+  | { rodzaj: "wartosc"; p: number }
+  | { rodzaj: "ponad"; p: number }
+  | { rodzaj: "ponizej"; p: number };
+
+export function szansaDotkniecia(
+  siatka: readonly TouchChance[],
+  ruch: number,
+  kierunek: "down" | "up",
+): SzansaDotkniecia | null {
+  if (!(ruch > 0) || siatka.length === 0) return null;
+  const pkt = [...siatka].sort((a, b) => a.move - b.move);
+  const pierwszy = pkt[0] as TouchChance;
+  const ostatni = pkt.at(-1) as TouchChance;
+  if (ruch < pierwszy.move) return { rodzaj: "ponad", p: pierwszy[kierunek] };
+  if (ruch > ostatni.move) return { rodzaj: "ponizej", p: ostatni[kierunek] };
+  for (let i = 1; i < pkt.length; i++) {
+    const a = pkt[i - 1] as TouchChance;
+    const b = pkt[i] as TouchChance;
+    if (ruch <= b.move) {
+      const t = (ruch - a.move) / (b.move - a.move);
+      return { rodzaj: "wartosc", p: a[kierunek] + t * (b[kierunek] - a[kierunek]) };
+    }
+  }
+  return { rodzaj: "wartosc", p: ostatni[kierunek] };
+}
+
+/** Szansa słowami: „około 34%”, „więcej niż 80%”, „mniej niż 1%”. */
+export function szansaSlowami(s: SzansaDotkniecia): string {
+  const p = procent(s.p, 0);
+  if (s.rodzaj === "ponad") return `co najmniej ${p}`;
+  if (s.rodzaj === "ponizej") return `najwyżej ${p}`;
+  return `około ${p}`;
+}
+
+/** Odczyt ustawień kapitału z ciasteczka `gc_kapital` („kapitał:ryzyko”), z kontrolą zakresów. */
+export function kapitalZCiasteczka(wartosc: string | undefined): Kapital | null {
+  if (!wartosc) return null;
+  const [a, b] = wartosc.split(":");
+  const kapital = Number(a);
+  const ryzyko = Number(b);
+  if (!(Number.isFinite(kapital) && kapital > 0 && kapital <= 1e12)) return null;
+  if (!(Number.isFinite(ryzyko) && ryzyko > 0 && ryzyko <= RYZYKO_MAX)) return null;
+  return { kapital, ryzyko };
+}
+
+/** Próg właściciela (ADR-0011, pkt 2): liczba pewności pokazywana tylko od 60% w stronę
+ * kierunku (szansa wzrostu ≥ 60% albo ≤ 40%); bliżej 50% panel pokazuje sam werdykt. */
+export const PROG_WLASCICIELA = 0.6;
+
+/** Tekst zamiast liczby szansy poniżej progu właściciela (decyzja S21, 14.12.2026). */
+export const BEZ_PRZEWAGI = "brak przewagi (szansa poniżej 60% w każdą stronę)";
+
+export function szansaDoPokazania(p: number | null | undefined): boolean {
+  return typeof p === "number" && Number.isFinite(p) && Math.max(p, 1 - p) >= PROG_WLASCICIELA;
+}
+
+/**
+ * Powody wyłączenia typu ze strażnika przewagi (pole `disabled_reasons` z API, te same progi
+ * co `governor.reasons`; audyt 14.12.2026, W1): strona pokazuje prawdziwy powód zamiast
+ * samego „wyłączony”.
+ */
+export const POWODY: Record<SignalTypeInfo["disabled_reasons"][number], string> = {
+  za_malo_sygnalow: "za mało sygnałów do oceny",
+  za_malo_miesiecy: "sygnały w mniej niż 6 miesiącach",
+  za_malo_miesiecy_z_zyskiem: "zysk w mniej niż 60% miesięcy",
+  trafnosc_ponizej_progu: "trafność poniżej 60%",
+  pewnosc_zawyzona: "trafia rzadziej, niż obiecuje model",
+  wynik_niedodatni: "brak zysku po kosztach",
+  brak_przewagi_w_ostatnim_roku: "brak przewagi w ostatnich 12 miesiącach testu",
+};
+
+/** Powody statusu słowami; przy mniej niż `minimum` sygnałach tylko „za mało sygnałów”, bo
+ * pozostałe warunki liczone na kilku sygnałach nic nie mówią (recenzja S24, D1). */
+export function powodyTypu(t: SignalTypeInfo, minimum: number): string {
+  if (t.walk_forward_n < minimum) {
+    return `${POWODY.za_malo_sygnalow} (${t.walk_forward_n} z ${minimum})`;
+  }
+  return t.disabled_reasons.length === 0
+    ? "spełnia warunki testu"
+    : t.disabled_reasons.map((r) => POWODY[r]).join("; ");
+}
+
+/** Czy wynik testu typu ma dość sygnałów, żeby pokazywać trafność i wynik (próg S8). */
+export function ocenialny(n: number, minimum: number): boolean {
+  return n >= minimum;
+}
+
+/**
+ * Trafność typu w teście: przy mniej niż `minimum` sygnałów bez procentu („za mało sygnałów
+ * (13 z 30)”), bo taka liczba nic nie mówi; inaczej trafność i to, co obiecywał model.
+ */
+export function trafnoscTypu(t: SignalTypeInfo, minimum: number): string {
+  if (!ocenialny(t.walk_forward_n, minimum)) {
+    return `za mało sygnałów (${t.walk_forward_n} z ${minimum})`;
+  }
+  return `${procent(t.walk_forward_hit_rate, 0)} (model obiecywał ${procent(t.walk_forward_mean_p, 0)})`;
+}
+
+/** Rozliczone na żywo: bez trafności, dopóki jest ich mniej niż `minimum`. */
+export function naZywoTypu(t: SignalTypeInfo, minimum: number): string {
+  if (t.live_settled === 0) return "brak";
+  if (!ocenialny(t.live_settled, minimum)) {
+    return `rozliczone: ${t.live_settled} (za mało do oceny, potrzeba ${minimum})`;
+  }
+  return `${t.live_settled}, trafność ${procent(t.live_hit_rate ?? 0, 0)}`;
+}
+
+/** Data dnia z API (`2024-01-01`) po polsku (`01.01.2024`). */
+export function dataDnia(iso: string): string {
+  const [r, m, d] = iso.split("-");
+  return `${d}.${m}.${r}`;
+}
+
+/**
+ * Wynik sprawdzenia wykresu przyszłości na prawdziwych świecach (pole `checked` z API, skrypt
+ * `ml/sygnaly/kalibracja_przyszlosci.py`; audyt 14.12.2026, W2): zamiast ogólnego „9 na 10”
+ * podajemy, jak często pasma i szanse dotknięcia zgadzały się z tym, co potem się stało.
+ */
+export function sprawdzenieSlowami(c: FutureChart["checked"], godziny: number): string {
+  const okres = `${dataDnia(c.period_from)}–${dataDnia(c.period_to)}`;
+  const h = godziny === 24 ? "24 godzinach" : "7 dniach";
+  const pkt = (x: number) => `${liczba(100 * x, 1)} pkt proc.`;
+  return (
+    `Sprawdzone na prawdziwych cenach ${c.pairs} par (${okres}, ` +
+    `${liczba(c.cases, 0, true)} przypadków): cena po ${h} była w szerokim paśmie ` +
+    `w ${procent(c.coverage_90, 0)} przypadków (cel 90%), a w wąskim w ` +
+    `${procent(c.coverage_50, 0)} (cel 50%). Szanse dotknięcia poziomów do 5% różniły się od ` +
+    `rzeczywistych średnio o ${pkt(c.touch_mean_abs_error)}; ruch w dół bywał niedoszacowany ` +
+    `nawet o ${pkt(c.down_underestimate_max)}, w górę o ${pkt(c.up_underestimate_max)} ` +
+    `Rzadkie ruchy (szansa poniżej 10%) zdarzały się w ${procent(c.rare_realized, 1)} ` +
+    `przypadków, a symulacja podawała średnio ${procent(c.rare_predicted, 1)}.`
+  );
+}
+
+/** Zastrzeżenie przy kalkulatorze stopu: szansa wybicia stopu pod ceną bywała w teście
+ * zaniżona (recenzja S24, W2), więc to dolna granica. */
+export function zastrzezenieStopu(c: FutureChart["checked"]): string {
+  return (
+    `W teście na prawdziwych cenach szansa dotknięcia poziomu pod ceną była zaniżona nawet o ` +
+    `${liczba(100 * c.down_underestimate_max, 1)} pkt proc., więc traktuj ją jako dolną granicę.`
+  );
+}
+
+/** Prognoza z najwyższą obiecaną pewnością spośród pokazanych (API daje tylko sprawdzone). */
+function najwyzszy(bs: ConfidenceBand[]): ConfidenceBand | undefined {
+  return [...bs].sort((a, b) => b.level - a.level)[0];
+}
+
+/** Wynik testu prognozy: pokrycie przy wahaniach jak teraz i najgorszy rok (recenzja S10a). */
+function trafialo(b: ConfidenceBand): string {
+  return (
+    `w teście przy podobnych wahaniach trafiało w ${procent(b.measured, 1)} przypadków, ` +
+    `w najgorszym roku w ${procent(b.worst_year, 1)}`
+  );
+}
+
+/** Zdania prognoz jednego horyzontu; `kiedy` = „za 24 godziny”, `okres` = „24 godzin”. */
+function zdaniaHoryzontu(
+  c: {
+    bands: ConfidenceBand[];
+    floors: ConfidenceBand[];
+    ceilings: ConfidenceBand[];
+    touch_floors: ConfidenceBand[];
+    touch_ceilings: ConfidenceBand[];
+  },
+  asset: string,
+  kiedy: string,
+  okres: string,
+  quote: string,
+): string[] {
+  const out: string[] = [];
+  const b = c.bands.find((x) => x.level === 0.9) ?? najwyzszy(c.bands);
+  if (b?.low != null && b.high != null) {
+    out.push(
+      `Z ${procent(b.level, 0)} pewnością cena ${asset} ${kiedy} będzie między ` +
+        `${cenaZLiczby(b.low)} a ${cenaZLiczby(b.high)} ${quote} (${trafialo(b)}).`,
+    );
+  }
+  const f = najwyzszy(c.floors);
+  if (f?.low != null) {
+    out.push(
+      `Z ${procent(f.level, 0)} pewnością ${kiedy} nie będzie niżej niż ` +
+        `${cenaZLiczby(f.low)} ${quote} (${trafialo(f)}).`,
+    );
+  }
+  const g = najwyzszy(c.ceilings);
+  if (g?.high != null) {
+    out.push(
+      `Z ${procent(g.level, 0)} pewnością ${kiedy} nie będzie wyżej niż ` +
+        `${cenaZLiczby(g.high)} ${quote} (${trafialo(g)}).`,
+    );
+  }
+  const tf = najwyzszy(c.touch_floors);
+  if (tf?.low != null) {
+    out.push(
+      `W ciągu ${okres} z ${procent(tf.level, 0)} pewnością cena ani razu nie spadnie poniżej ` +
+        `${cenaZLiczby(tf.low)} ${quote} (${trafialo(tf)}).`,
+    );
+  }
+  const tc = najwyzszy(c.touch_ceilings);
+  if (tc?.high != null) {
+    out.push(
+      `W ciągu ${okres} z ${procent(tc.level, 0)} pewnością cena ani razu nie wzrośnie powyżej ` +
+        `${cenaZLiczby(tc.high)} ${quote} (${trafialo(tc)}).`,
+    );
+  }
+  return out;
+}
+
+/** Koszyk wahań słowami (pole `volatility_regime` z API, r = σ teraz / mediana σ z 30 dni). */
+export const WAHANIA: Record<NonNullable<FutureChart["confident"]["volatility_regime"]>, string> = {
+  bardzo_niskie: "dużo niższe niż zwykle (poniżej 0,75 mediany z ostatnich 30 dni)",
+  niskie: "niższe niż zwykle (0,75–0,9 mediany z ostatnich 30 dni)",
+  zwykle: "takie jak zwykle (0,9–1,15 mediany z ostatnich 30 dni)",
+  wysokie: "wyższe niż zwykle (1,15–1,5 mediany z ostatnich 30 dni)",
+  bardzo_wysokie: "dużo wyższe niż zwykle (powyżej 1,5 mediany z ostatnich 30 dni)",
+};
+
+/** Powód pominięcia prognozy: dokładnie warunki reguły S27 (recenzja S10a, W2). */
+const WARUNEK = "pokrycie w całym teście, w każdym roku i w dolnej granicy przedziału niepewności";
+
+/**
+ * Prognozy z wysoką i prawdziwą pewnością (krok S8, decyzja S25; S10, decyzja S27): pasma
+ * conformal i granice dotknięcia z API (`confident`) słowami. API daje tylko prognozy, które
+ * w teście poza próbą trzymały pewność przy wahaniach takich jak teraz; najpierw te wahania,
+ * potem każda prognoza z pokryciem i najgorszym rokiem, na końcu liczba pominiętych i powód
+ * (recenzja S10a: B2, W1, W2, D2).
+ */
+export function pewnePrognozy(
+  c: FutureChart["confident"],
+  asset: string,
+  godziny: number,
+  quote = "USDT",
+): string[] {
+  if (c.volatility_regime === null) {
+    return [
+      "Bez prognoz z pewnością: brak pełnych 30 dni danych o wahaniach tej waluty albo pomiaru " +
+        "w teście dla takich wahań.",
+    ];
+  }
+  const kiedy = godziny === 24 ? "za 24 godziny" : "za 7 dni";
+  const okres = godziny === 24 ? "24 godzin" : "7 dni";
+  const out = [
+    `Wahania teraz: ${WAHANIA[c.volatility_regime]}; poniższe liczby zmierzono w teście przy ` +
+      "takich wahaniach.",
+    ...zdaniaHoryzontu(c, asset, kiedy, okres, quote),
+  ];
+  if (c.volatility_higher !== null && c.volatility_accuracy !== null) {
+    out.push(
+      `W najbliższej dobie wahania będą ${c.volatility_higher ? "większe" : "mniejsze"} niż ` +
+        `mediana z ostatnich 30 dni (ta prognoza trafiała w ${procent(c.volatility_accuracy, 0)} ` +
+        "przypadków).",
+    );
+  }
+  if (c.omitted > 0) {
+    out.push(
+      `Pozostałe prognozy na ten horyzont (${c.omitted}) pomijamy: przy takich wahaniach ` +
+        `w teście nie spełniły warunku pewności (${WARUNEK}).`,
+    );
+  }
+  return out;
+}
+
+/**
+ * Prognozy na 30 dni (krok S10, decyzja S27): tylko te, które w teście trzymały pewność przy
+ * wahaniach takich jak teraz; gdy żadna nie przeszła, mówimy to wprost z liczbą miesięcy testu
+ * z API (recenzja S10a, W2).
+ */
+export function pewneNaMiesiac(
+  m: FutureChart["confident"]["month"],
+  asset: string,
+  quote = "USDT",
+): string[] {
+  if (!m) return [];
+  const out = zdaniaHoryzontu(m, asset, "za 30 dni", "30 dni", quote);
+  if (out.length === 0) {
+    return [
+      `Na 30 dni nie pokazujemy żadnej prognozy z pewnością: w teście (${m.months} miesięcy ` +
+        `przy takich wahaniach) żadna nie spełniła warunku pewności (${WARUNEK}).`,
+    ];
+  }
+  if (m.omitted > 0) {
+    out.push(
+      `Pozostałe prognozy na 30 dni (${m.omitted}) pomijamy: w teście nie spełniły warunku ` +
+        `pewności (${WARUNEK}).`,
+    );
+  }
+  return out;
+}
+
+/**
+ * Carry (krok S9, decyzja S25): plan dwóch nóg słowami. Kup walutę na spot i sprzedaj
+ * kontrakt wieczysty na tę samą ilość (ruch ceny się znosi), zleceniami z limitem, tylko do
+ * `enter_until` (pewność dotyczy wejścia przy decyzji; recenzja S9, W1); jeśli wypełni się
+ * jedna noga, nie zostawiać jej samej (W5); zamknąć obie nogi po rozliczeniu fundingu (W2).
+ */
+export function krokiCarry(c: CarrySignal, strefa: string, teraz: string | Date): string[] {
+  const gielda = c.exchange === "okx" ? "OKX" : "Bybit";
+  const zamknij =
+    `Zamknij obie nogi po ${czas(c.close_by, strefa)} (po ${c.hours / 24} dniach), po ` +
+    "rozliczeniu fundingu, najlepiej w ciągu godziny, też zleceniami z limitem.";
+  if (new Date(teraz).getTime() > new Date(c.enter_until).getTime()) {
+    return [
+      `Okno wejścia minęło ${czas(c.enter_until, strefa)}: nie otwieraj teraz tej transakcji ` +
+        "(pewność dotyczy wejścia w chwili decyzji, później funding i premia są inne).",
+      `Jeśli otworzyłeś obie nogi na czas: ${zamknij.charAt(0).toLowerCase()}${zamknij.slice(1)}`,
+    ];
+  }
+  return [
+    `Na ${gielda} kup ${c.asset} na rynku spot (zlecenie z limitem, około ${cenaZLiczby(c.price)} ${c.quote}), najpóźniej do ${czas(c.enter_until, strefa)}.`,
+    `Sprzedaj kontrakt wieczysty ${c.asset}${c.quote} na tę samą ilość ${c.asset} (zlecenie z limitem, bez dźwigni).`,
+    "Jeśli w tym czasie wypełni się tylko jedna noga, anuluj drugą i zamknij pierwszą: nie zostawiaj jednej nogi.",
+    "Ruch ceny się znosi: zysk na jednej nodze to strata na drugiej. Zarabiasz funding, gdy jest dodatni (zwykle; płacą go kupujący kontrakt), przy ujemnym płacisz ty.",
+    zamknij,
+  ];
+}
+
+/**
+ * Wynik testu typu carry słowami, z regułą małej próby (n < minimum: bez procentów). `net`
+ * carry to zwykły zwrot (funding + spadek premii − koszty), bez przeliczania z logarytmu
+ * (recenzja S9, D1); wynik na nominał jednej nogi to mniej więcej połowa na cały kapitał (D2).
+ */
+export function carryTypSlowami(t: CarryTypeInfo, minimum: number): string {
+  const okres = `${dataDnia(t.walk_forward_from)}–${dataDnia(t.walk_forward_to)}`;
+  if (t.walk_forward_n < minimum) {
+    return `Test poza próbą (${okres}): za mało sygnałów (${t.walk_forward_n} z ${minimum}).`;
+  }
+  return (
+    `Test poza próbą (${okres}, jak na żywo, po kosztach zleceń z limitem ` +
+    `${procent(t.cost, 2)}): ${t.walk_forward_n} sygnałów, trafność ${procent(t.walk_forward_hit_rate, 0)} ` +
+    `(model obiecywał ${procent(t.walk_forward_mean_p, 0)}), średnio ` +
+    `${procent(t.walk_forward_mean_net, 2)} na transakcję na nominał jednej nogi (około połowa ` +
+    `tego na cały zaangażowany kapitał), zysk w ${t.walk_forward_months_positive} z ` +
+    `${t.walk_forward_months} miesięcy.`
+  );
+}
+
+/** Wynik testu carry w kolejnych latach i w ostatnich 12 miesiącach (recenzja S9, B1):
+ * przewaga carry zależy od poziomu fundingu, więc liczy się też to, czy trwa teraz. */
+export function carryLataSlowami(t: CarryTypeInfo, minimum: number): string {
+  const lata = t.by_year
+    .map((y) =>
+      ocenialny(y.n, minimum)
+        ? `${y.year}: ${y.n} sygnałów, trafność ${procent(y.hit_rate, 0)}, średnio ${procent(y.mean_net, 2)}`
+        : `${y.year}: ${y.n} sygnałów (za mało do procentów)`,
+    )
+    .join("; ");
+  const ostatni =
+    t.recent_n === 0
+      ? "w ostatnich 12 miesiącach testu żadnego sygnału (funding spadł prawie do zera)"
+      : `w ostatnich 12 miesiącach testu ${t.recent_n} sygnałów` +
+        (ocenialny(t.recent_n, minimum)
+          ? `, trafność ${procent(t.recent_hit_rate, 0)}, średnio ${procent(t.recent_mean_net, 2)}`
+          : "");
+  return `${lata ? `Według lat: ${lata}; ` : ""}${ostatni}.`;
+}
+
+/** Rozliczone na żywo carry, z tą samą regułą małej próby co typy kierunku (W4). */
+export function carryNaZywo(t: CarryTypeInfo, minimum: number): string {
+  if (t.live_settled === 0) return "Na żywo: jeszcze nic nie rozliczono.";
+  if (!ocenialny(t.live_settled, minimum)) {
+    return `Na żywo: rozliczone ${t.live_settled} (za mało do oceny, potrzeba ${minimum}).`;
+  }
+  return (
+    `Na żywo: rozliczone ${t.live_settled}, trafność ${procent(t.live_hit_rate ?? 0, 0)}, ` +
+    `średnio ${procent(t.live_mean_net ?? 0, 2)} na transakcję.`
+  );
+}

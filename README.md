@@ -70,6 +70,12 @@ trading bot with gradually increasing autonomy.
 > Every stage ends with
 > a quality gate that is checked automatically. Current state: `docs/stan-pracy.md`.
 
+> **Signals track (since 2026-12-13, ADR-0011):** the app is to give a concrete trade plan
+> per coin (buy / sell, entry, stop, targets, when to close, size) and future price charts,
+> but only with calibrated confidence ≥ 60% and a positive expected result after costs;
+> otherwise "No signal". Stage E19 (gates G19a–G19c), order in the roadmap (section
+> "Ścieżka sygnałów"), edge experiment results: `docs/praca/raport-sygnaly.md`.
+
 ## Layout
 
 ```

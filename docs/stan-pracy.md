@@ -3,7 +3,114 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-12
+**Ostatnia aktualizacja:** 2026-12-15
+
+## Krok S10a (15.12.2026, decyzja S27): granice dotknięcia, 30 dni, pewność zależna od wahań
+
+Właściciel: „co dalej po S9, jak podnieść pewność?”, „Tak, zaczynaj S10”. Plan S10–S13
+w roadmapie (decyzja S27). S10a (gałąź `claude/E19-S10-pewne-prognozy`, na S9): granice
+„w ciągu H ani razu nie spadnie poniżej X / nie wzrośnie powyżej Y” i prognozy na 30 dni.
+Niezależna recenzja w dwóch rundach (`docs/recenzje/sygnaly-e19-recenzja-s10a.md`) znalazła
+2 blokery, także w pasmach z S8: kwantyle z niepełnego wycinka danych i pewność nieprawdziwa
+przy wahaniach niższych niż zwykle. Po poprawkach: kalibracja w pięciu koszykach wahań,
+decyzje co 6 h, reguła z najgorszym rokiem i przedziałem blokowym. Wynik: 24 h 4–11 z 11
+prognoz zależnie od wahań, 7 dni 0–8, 30 dni żadna (strona mówi to wprost). Raport `docs/praca/raport-sygnaly-s10.md`.
+Następne: PR S10a, potem S10b (funding).
+
+## Krok S8 (15.12.2026, decyzja S25): pierwsza prawdziwa przewaga (carry), pewne prognozy
+
+Carry zleceniami z limitem przechodzi strażnika na Bybit (7 dni: 88% trafności przy pewności
+84%, +0,19% na transakcję, 24 z 27 miesięcy; `docs/praca/raport-sygnaly-s8.md`). Strona aktywa
+pokazuje pasma ceny conformal z pewnością sprawdzoną poza próbą (90% → 89,7%) i prognozę
+wahań. Kierunek ceny nadal bez przewagi. PR #337 (S8) scalony 15.12.2026 (`3113887`).
+
+**S9 (carry jako sygnał), gałąź `claude/E19-S9-carry`:** migracja 0012 (`premium_index`,
+`carry_signals`), ingest premii Bybit, model z potoku produkcyjnego z ostrożną kalibracją,
+decyzja co 8 h w workerze, rozliczenie z fundingu i premii, API, panel („Carry teraz”, plan na
+stronie waluty, dziennik carry), powiadomienia. Niezależna recenzja
+(`docs/recenzje/sygnaly-e19-recenzja-s9.md`): 3 blokery i 7 ostrzeżeń, poprawione albo
+zapisane (sekcja „Poprawki”). **Najważniejsze (B1, decyzja S26):** przewaga carry pochodzi
+z 2024 r. (36 sygnałów, 92%); w 2025 r. wynik bliski zera, w ostatnich 12 miesiącach żadnego
+sygnału, bo funding spadł prawie do zera. Typ carry jest więc `wyłączony` z powodem, strona
+pokazuje to wprost; „Brak sygnału” zostaje. Sesja z 15.12 rano przerwała się w trakcie
+poprawek; dokończone w kolejnej rozmowie (ten sam dzień). PR #339: CI, scalenie przez
+właściciela (lokalna blokada na tym Macu nie pozwala asystentowi scalać), wdrożenie. Prawdziwe zlecenia składa wyłącznie właściciel.
+
+## Audyt i poprawki strony sygnałów (14.12.2026, decyzja S24)
+
+Właściciel: „nic na tej stronie nie może być fałszywe”. Niezależny audyt
+(`docs/recenzje/sygnaly-e19-audyt-2.md`) i recenzja poprawek
+(`docs/recenzje/sygnaly-e19-recenzja-s24.md`): typy sygnałów z raportu z polityką z produkcji
+(nie z przebiegu S0 z nakładaniem), okres testu z danych, bez procentów przy mniej niż 30
+sygnałach (tabela, karta planu, dziennik, strona główna), powody wyłączenia ze strażnika,
+szansa dotknięcia stopu z knotów i sprawdzona na prawdziwych cenach (pod wykresem: pokrycie
+pasm, zaniżenie w dół, rzadkie ruchy), liczniki analogii bez ukrytych ~50%, luka przez stop,
+miesiące kalendarzowe, poprawki workera i powiadomień. Bramki G19a–G19c w macierzy CI (PR
+#332). Scalone w #333 i wdrożone 15.12.2026; **G19a–G19c zaliczone** na `main` `06e1e3a`
+(ci 49427360278, `docs/gates/G19*.md`). Po drodze: wdrożenie czeka na CI do 120 min (#334) i na
+blokadę nocnej kopii pgBackRest (#335).
+Przy okazji: `restore-test` (cotygodniowy test kopii) padał od 07.12.2026, bo suma kontrolna
+sklejała całą tabelę `feature_values` w jeden tekst (> 1 GB); suma skrótów wierszy w
+`scripts/pg_checksums.py` i w sondzie serwera (`goatcash-probe`), wdrożenie sondy przez
+`ansible-staging.yml` (49427642639), `restore-test` ponownie zielony (49428332874).
+
+## Krok S7 „przewaga 2” (14.12.2026): brak przewagi, strona bez zmian
+
+PR #317 scalony 14.12.2026, wdrożony na `app.goatcash.app` (decyzja S21: próg 60% w całej
+aplikacji). Właściciel poprosił o „najpotężniejsze narzędzia” (decyzja S22), więc S7
+sprawdził nowe darmowe dane (Binance: przepływ zleceń, basis, funding, open interest
+i proporcje long/short co 5 min; Deribit: DVOL), 4 rodziny strategii (trzy bariery, zdarzenia
+z meta-modelem, carry, ranking), Optunę w foldzie i model bazowy Chronos, na 4 latach poza
+próbą. **Żaden z 28 wariantów nie przechodzi strażnika** (`docs/praca/raport-sygnaly-s7.md`,
+decyzja S23): typy zostają `wyłączone`, strona „Brak sygnału”. Gałąź `claude/E19-S7-przewaga`.
+Dalsze kroki tylko z decyzją właściciela: carry z kosztem zleceń z limitem, płatne dane
+on-chain lub newsy, dłuższe horyzonty.
+
+## Ścieżka sygnałów 13.12.2026 (wieczór): S1–S5 zrobione lokalnie, czeka na PR i CI
+
+Gałąź `claude/E19a-silnik` (na `claude/E19-sygnaly`, PR #317 jeszcze niescalony; lokalna
+blokada na tym Macu nie pozwala asystentowi scalać, scala właściciel). Commity: test ról
+(chunki Timescale), silnik S1 (model, raport, Ledger, worker, API sygnałów i ścieżek), strona
+E19b (plan transakcji, `/sygnaly`, kolumna „Sygnał”, ścieżki, kalkulator, kapitał w Koncie),
+derywaty w ingest (S4), powiadomienia Telegram (S5), bramki G19a–G19c. Testy lokalnie: pełny
+pytest jednostkowy, testy bazy sygnałów, ról, migracji, Vitest 419, atrapa zgodna z OpenAPI,
+render stron z atrapą. Nie sprawdzone lokalnie: Playwright (brak przeglądarki Playwrighta na
+Macu; e2e w CI). Do zrobienia przez właściciela: scalenie PR, sekret `telegram` w SOPS
+(`docs/runbooks/sygnaly-telegram.md`). Przewagi nadal brak: wszystkie typy `wyłączone`,
+strona „Brak sygnału”.
+
+**Niezależny audyt 13.12.2026** (`docs/recenzje/sygnaly-e19-s1-s5.md`): 1 blokujące
+i 12 ważnych ustaleń, wszystkie poprawione albo zapisane jako decyzja: strażnik z kalibracją
+(S20), rozliczenie świecy wejścia, pozycja z kosztami, zaległe sygnały, zapis przed faktem
+i niezmienność w bazie, powiadomienia z ponowieniem i ważnością, worker odporny na brak
+modelu, raport S0 naprawiony. **Decyzja S21 (właściciel 14.12.2026):** próg 60% w całej
+aplikacji: werdykt oceny ze stroną dopiero od 60%, liczba szansy tylko od 60% (panel, narrator,
+Adwokat, czat, „Dlaczego?”), bliżej 50% „brak przewagi” bez liczby (roadmapa, decyzja S21).
+
+## Ścieżka sygnałów (od 13.12.2026, ADR-0011): S0 zakończony, brak przewagi
+
+Decyzja właściciela 13.12.2026: aplikacja ma dawać konkretny plan transakcji („kup /
+sprzedaj, wejście, stop, cele, kiedy zamknąć, ile”) i wykresy przyszłości; zakazy słów
+decyzyjnych zniesione; twardy warunek: **żadnych wyników „około 50% pewności”** (sygnał
+tylko przy skalibrowanej pewności ≥ 0,60 i oczekiwanym wyniku po kosztach > 0). Plan:
+ADR-0011, roadmapa (sekcja „Ścieżka sygnałów” S0–S6, decyzje S1–S12, karta E19),
+`testy.md` 3b (G19a–G19c), `CLAUDE.md` („Tryb ścieżki sygnałów”).
+
+- **PR (gałąź `claude/E19-sygnaly`, etykieta E11, decyzja S3):** dokumentacja planu,
+  `gates/requirements.yaml` (E19a–E19c, niezależna recenzja), kontrola języka tylko jako
+  integralność (pełna kontrola wyłącznie dla tekstów LLM), moduł `goatcash.signals`
+  (etykieta trzech barier, strateg, strażnik przewagi, rozliczenie), migracja 0010
+  `signals` (warunek ≥ 0,60 w bazie), strona bez liczby „około 50%” przy braku przewagi,
+  narzędzia eksperymentu `ml/sygnaly/`.
+- **S0 (eksperyment, `docs/praca/raport-sygnaly.md`):** żaden wariant na samych cenach
+  (12 h – 7 dni) nie daje sygnałów ≥ 0,60 z trafnością i zyskiem; ranking przekrojowy ma
+  istotną, ale za małą po kosztach przewagę; derywaty Bybit (funding, OI, long/short od 2023)
+  nie poprawiają 24–48 h; jedyny trop: short 7 dni z derywatami przy ≥ 0,70 (62% trafności,
+  +8%/transakcję), ale zysk tylko w 6 z 13 miesięcy i transakcje się nakładają → wszystkie
+  typy `wyłączone`, strona „Brak sygnału”.
+- **Następne:** S3 (wykresy przyszłości, kalkulator stopu), badanie short 7 dni bez
+  nakładania transakcji, nowe źródła danych (przepływ zleceń, odblokowania tokenów, newsy,
+  on-chain), potem worker i API sygnałów (S1) przy pierwszym typie, który przejdzie strażnika.
 
 ## Audyt końcowy rozszerzenia 09.12.2026 (ponowny, 12.12.2026): zakończony, G10p ⚠️
 
@@ -165,7 +272,10 @@ prosty język, potem szczegóły (`docs/frontend-kinowy/spojnosc.md`, zasada 12)
   panele zakładek, tabela „Rynki teraz” z zakładkami w adresie (P17); znak kozy en face
   z cząstek nad szczytem zamiast bryły 3D, bez czerwonych oczu (P18); przy znaku zakładki
   szkielet ładowania czeka ukryty, więc przy wolnej Trafności modeli nic nie wchodzi na wagę;
-  wykres „Możliwe ceny za 24 h” na telefonie z podpisami w jednej linii (P19). **⏳ PR w toku.**
+  wykres „Możliwe ceny za 24 h” na telefonie z podpisami w jednej linii (P19). **Scalony
+  12.12.2026 #315 (`82c89d2`)**; przed scaleniem lokalnie: Vitest 404, Playwright 212
+  (jeden proces), kontrola języka 69 widoków. CI 48993867142 i `deploy-staging` 48993867144
+  na `main` `82c89d2` zielone; zrzuty stagingu w `docs/praca/gui/staging-2026-12-15-fala4/`.
 - **Koszt LLM:** fale 3 i 4 bez wywołań modeli. Stan łączny: sekcja „Audyt końcowy rozszerzenia
   09.12.2026 (ponowny, 12.12.2026)” na początku pliku (najwyżej ok. 9,23 USD z 10 USD do
   końca 12.12.2026).

@@ -1,0 +1,249 @@
+"""Wykresy przyszłości i kalkulator stopu (E19b, pkt 6 i 7; S3): EWMA z niezależnego
+przeliczenia, właściwości kwantyli i szans dotknięcia, powtarzalność, luki w świecach, API."""
+
+from __future__ import annotations
+
+import itertools
+import math
+import random
+
+import numpy as np
+import pytest
+
+from goatcash.marketdata.api import HOUR_MS
+from goatcash.signals.api import PATH_LEVELS, TOUCH_GRID, simulate
+
+T0 = 1_760_000_000_000 // HOUR_MS * HOUR_MS
+
+
+def _closes(n: int, seed: int, vol: float = 0.01) -> list[float]:
+    rng = random.Random(seed)
+    price, out = 100.0, list[float]()
+    for _ in range(n):
+        price *= math.exp(rng.gauss(0, vol))
+        out.append(price)
+    return out
+
+
+def _ewma_reference(closes: list[float]) -> float:
+    """Niezależnie: wariancja z próby 24 pierwszych zwrotów, potem rekurencja RiskMetrics."""
+    r = [math.log(b / a) for a, b in itertools.pairwise(closes)]
+    m = sum(r[:24]) / 24
+    v = sum((x - m) ** 2 for x in r[:24]) / 23
+    for x in r[24:]:
+        v = 0.94 * v + 0.06 * x * x
+    return math.sqrt(v)
+
+
+def test_paths_reference_and_properties() -> None:
+    closes = _closes(1500, 1)
+    f = simulate(closes, 24, seed=7)
+    assert f.price == closes[-1]
+    assert f.sigma_h == pytest.approx(_ewma_reference(closes), rel=1e-12)
+    assert f.steps == tuple(range(25))
+    assert len(f.paths) == 100
+    assert all(len(p) == 25 and p[0] == pytest.approx(f.price) for p in f.paths)
+    q = np.asarray(f.quantiles)
+    assert q.shape == (len(PATH_LEVELS), 25)
+    assert np.allclose(q[:, 0], f.price)
+    assert np.all(np.diff(q, axis=0) >= 0)  # kwantyle niemalejące w poziomie
+    assert q[-1, -1] - q[0, -1] > q[-1, 1] - q[0, 1]  # rozrzut rośnie z czasem
+    # szansa dotknięcia maleje z odległością i leży w [0, 1]
+    for touch in (f.touch_down, f.touch_up):
+        assert all(0 <= x <= 1 for x in touch)
+        assert all(a >= b for a, b in itertools.pairwise(touch))
+    assert simulate(closes, 24, seed=7) == f  # powtarzalne przy tym samym ziarnie
+
+
+def test_touch_chance_close_to_brownian_reference() -> None:
+    """Przy stałej zmienności szansa dotknięcia −x w H godzinach ≈ 2·Φ(−x/(σ√H)) (zasada
+    odbicia; dyskretne kroki dają trochę mniej). Sprawdzenie rzędu wielkości, nie dokładności."""
+    closes = _closes(3000, 2, vol=0.01)
+    f = simulate(closes, 168, seed=3)
+    sigma = f.sigma_h * math.sqrt(168)
+    for x, p in zip(TOUCH_GRID, f.touch_down, strict=True):
+        ref = 2 * 0.5 * math.erfc(-math.log(1 - x) / sigma / math.sqrt(2))
+        ref = min(ref, 1.0)
+        assert p <= ref + 0.05
+        assert p >= ref * 0.6 - 0.03
+
+
+def test_gaps_and_errors() -> None:
+    closes = _closes(800, 4)
+    ts = [T0 + i * HOUR_MS for i in range(800)]
+    short, ts_short = closes[:721], ts[:721]  # 720 zwrotów: dokładnie 30 dni
+    assert simulate(short, 24, seed=1, ts_ms=ts_short).price == short[-1]
+    gap = ts_short[:300] + [t + HOUR_MS for t in ts_short[300:]]
+    with pytest.raises(ValueError, match="30 dni"):  # zwrot przez lukę pominięty: 719
+        simulate(short, 24, seed=1, ts_ms=gap)
+    with pytest.raises(ValueError, match="30 dni"):
+        simulate(closes[:700], 24, seed=1)
+    with pytest.raises(ValueError, match="horyzont"):
+        simulate(closes, 48, seed=1)
+    with pytest.raises(ValueError, match="≤ 0"):
+        simulate([*closes[:-1], 0.0], 24, seed=1)
+    assert simulate(closes, 24, seed=1, ts_ms=ts).sigma_h == simulate(closes, 24, seed=1).sigma_h
+
+
+def _wicks(closes: list[float], seed: int, vol: float) -> tuple[list[float], list[float]]:
+    rng = random.Random(seed)
+    prev = [closes[0], *closes[:-1]]
+    highs = [
+        max(p, c) * math.exp(abs(rng.gauss(0, vol))) for p, c in zip(prev, closes, strict=True)
+    ]
+    lows = [
+        min(p, c) * math.exp(-abs(rng.gauss(0, vol))) for p, c in zip(prev, closes, strict=True)
+    ]
+    return highs, lows
+
+
+def test_wicks_never_lower_touch_chance_and_flat_wicks_equal_closes() -> None:
+    """Audyt W2: knoty świec tylko podnoszą szansę dotknięcia (te same losowania); knot równy
+    zamknięciu daje dokładnie wynik z samych zamknięć. Kwantyle ceny bez zmian."""
+    closes = _closes(1500, 3, 0.008)
+    highs, lows = _wicks(closes, 4, 0.006)
+    base = simulate(closes, 24, seed=11)
+    wick = simulate(closes, 24, seed=11, highs=highs, lows=lows)
+    assert wick.quantiles == base.quantiles
+    assert all(w >= b for w, b in zip(wick.touch_down, base.touch_down, strict=True))
+    assert all(w >= b for w, b in zip(wick.touch_up, base.touch_up, strict=True))
+    assert wick.touch_down[2] > base.touch_down[2] + 0.02  # stop 2%: realnie wyraźnie więcej
+    flat = simulate(closes, 24, seed=11, highs=closes, lows=closes)
+    assert flat.touch_down == base.touch_down
+    assert flat.touch_up == base.touch_up
+
+
+def test_wick_touch_close_to_continuous_brownian_reference() -> None:
+    """Ruch Browna z 60 krokami na godzinę: knoty z tych samych kroków; szansa dotknięcia 2%
+    w 24 h blisko wzoru odbicia 2·Φ(−x/(σ√H)) (bez zaniżenia o 4–7 pkt proc. z zamknięć)."""
+    rng = np.random.default_rng(5)
+    sigma_h, sub = 0.008, 60
+    steps = rng.normal(0, sigma_h / math.sqrt(sub), size=(1500, sub))
+    path = np.log(100.0) + np.cumsum(steps.ravel())
+    hourly = path.reshape(1500, sub)
+    closes = np.exp(hourly[:, -1]).tolist()
+    highs = np.exp(hourly.max(axis=1)).tolist()
+    lows = np.exp(hourly.min(axis=1)).tolist()
+    f = simulate(closes, 24, seed=1, highs=highs, lows=lows)
+    x = TOUCH_GRID.index(0.02)
+    z = math.log(1 / 0.98) / (f.sigma_h * math.sqrt(24))
+    ref = 2 * 0.5 * math.erfc(z / math.sqrt(2))
+    assert f.touch_down[x] == pytest.approx(ref, abs=0.05)
+
+
+def _kinds() -> tuple[tuple[str, str, str], ...]:
+    # (pole widoku, klucz pomiaru, kolumna kwantyli)
+    return (
+        ("bands", "dwustronne", "z"), ("floors", "nie_ponizej", "z"),
+        ("ceilings", "nie_powyzej", "z"), ("touch_floors", "nie_dotknie_ponizej", "zmin"),
+        ("touch_ceilings", "nie_dotknie_powyzej", "zmax"),
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "regime", ["bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie"]
+)
+def test_confident_set_reference_rule_and_nesting(regime: str) -> None:
+    """S8 i S10 (decyzje S25, S27; recenzja S10a): granica = cena · e^(q · σ_EWMA · √H)
+    z kwantyli koszyka zmienności w `config/conformal.json`; pokazane dokładnie te prognozy,
+    które spełniają `reliable` w tym koszyku, z pokryciem, najgorszym rokiem i liczbą miesięcy
+    z konfiguracji; pozostałe policzone w `omitted`; pasma zagnieżdżone, dna pod ceną,
+    granice dotknięcia dalej od ceny niż granice zamknięcia."""
+    import json  # noqa: PLC0415
+    from importlib.resources import files  # noqa: PLC0415
+
+    from goatcash.signals.api import confident_set, reliable  # noqa: PLC0415
+
+    doc = json.loads(files("goatcash.signals").joinpath("config/conformal.json").read_text("utf-8"))
+    price, sigma = 50_000.0, 0.006
+    for hours in (24, 168, 720):
+        per = doc["horizons"][str(hours)]["by_bucket"][regime]
+        v = confident_set(doc, hours, price, sigma, regime)
+        scale = sigma * math.sqrt(hours)
+        shown = 0
+        for kind, key, col in _kinds():
+            q = per[f"quantiles_{col}"]
+            got = {b.level: b for b in getattr(v, kind)}
+            levels = (0.8, 0.9, 0.95) if kind == "bands" else (0.9, 0.95)
+            for lvl in levels:
+                e = per["walk_forward"][f"{key}_{lvl}"]
+                assert (lvl in got) == reliable(lvl, e), (hours, kind, lvl)
+                if lvl not in got:
+                    continue
+                shown += 1
+                b = got[lvl]
+                assert b.measured == e["coverage"]
+                assert b.worst_year == min(e["by_year"].values())
+                assert b.months == e["months"]
+                lo_q = {"bands": (1 - lvl) / 2, "floors": 1 - lvl, "touch_floors": 1 - lvl}
+                hi_q = {"bands": 1 - (1 - lvl) / 2, "ceilings": lvl, "touch_ceilings": lvl}
+                if kind in lo_q:
+                    want = price * math.exp(q[str(round(lo_q[kind], 4))] * scale)
+                    assert b.low == pytest.approx(want, rel=1e-12)
+                    assert b.low is not None
+                    assert b.low < price
+                if kind in hi_q:
+                    want = price * math.exp(q[str(round(hi_q[kind], 4))] * scale)
+                    assert b.high == pytest.approx(want, rel=1e-12)
+                    assert b.high is not None
+                    assert b.high > price
+        assert v.omitted == 11 - shown
+        lows = [b.low for b in v.bands]
+        assert lows == sorted(lows, reverse=True)  # type: ignore[type-var]
+        for lvl in (0.9, 0.95):
+            t = next((b for b in v.touch_floors if b.level == lvl), None)
+            f = next((b for b in v.floors if b.level == lvl), None)
+            if t is not None and f is not None:
+                assert t.low is not None
+                assert f.low is not None
+                assert t.low < f.low
+
+
+def test_confident_view_picks_bucket_from_volatility_now() -> None:
+    """Recenzja S10a, B2: koszyk z r = σ_EWMA / mediana σ dobowej z 30 dni w chwili prognozy;
+    bez mediany (r nieznane) żadna prognoza."""
+    import json  # noqa: PLC0415
+    from dataclasses import replace  # noqa: PLC0415
+    from importlib.resources import files  # noqa: PLC0415
+
+    from goatcash.signals._impl.paths import bucket_of  # noqa: PLC0415
+    from goatcash.signals.api import confident  # noqa: PLC0415
+
+    doc = json.loads(files("goatcash.signals").joinpath("config/conformal.json").read_text("utf-8"))
+    edges = doc["bucket_edges"]
+    assert edges == [0.75, 0.9, 1.15, 1.5]
+    assert bucket_of(0.74, 1.0, edges) == "bardzo_niskie"
+    assert bucket_of(0.75, 1.0, edges) == "niskie"
+    assert bucket_of(0.89, 1.0, edges) == "niskie"
+    assert bucket_of(0.9, 1.0, edges) == "zwykle"
+    assert bucket_of(1.15, 1.0, edges) == "wysokie"
+    assert bucket_of(1.5, 1.0, edges) == "bardzo_wysokie"
+    assert bucket_of(1.0, math.nan, edges) is None
+    f = simulate(_closes(1500, 9, 0.01), 24, seed=4)
+    v = confident(f)
+    assert v.regime == bucket_of(f.sigma_h, f.vol_daily_median_30d, edges)
+    none = confident(replace(f, vol_daily_median_30d=math.nan))
+    assert none.regime is None
+    assert none.bands == none.floors == none.touch_floors == ()
+    assert none.omitted == 11
+    assert v.month is not None
+    assert v.month.hours == 720
+    assert (v.vol_higher is None) is False
+    assert v.vol_accuracy is not None
+    assert v.vol_accuracy > 0.6  # prognoza wahań pokazywana tylko z trafnością > 60%
+
+
+def test_reliable_rule_overall_each_year_and_interval() -> None:
+    """S10 (decyzja S27; recenzja S10a, D1 i W2): pokrycie ≥ poziom − 1 pkt proc., każdy rok
+    ≥ poziom − 5 pkt proc., dolna granica przedziału ≥ poziom − 2 pkt proc.; brak pomiaru: nie."""
+    from goatcash.signals.api import reliable  # noqa: PLC0415
+
+    ok = {"coverage": 0.891, "by_year": {"2024": 0.86, "2025": 0.92}, "ci_low": 0.881}
+    assert reliable(0.9, ok)
+    assert reliable(0.9, {**ok, "coverage": 0.89, "by_year": {"2024": 0.85}, "ci_low": 0.88})
+    assert not reliable(0.9, {**ok, "coverage": 0.889})
+    assert not reliable(0.9, {**ok, "by_year": {"2024": 0.849, "2025": 0.99}})
+    assert not reliable(0.9, {**ok, "ci_low": 0.879})
+    assert not reliable(0.95, {"coverage": 0.96})  # bez lat i przedziału: nie pokazujemy
+    assert not reliable(0.95, {"coverage": 0.96, "by_year": {"2024": 0.96}})
+    assert not reliable(0.95, {**ok, "coverage": 0.9399, "ci_low": 0.94, "by_year": {"x": 1.0}})

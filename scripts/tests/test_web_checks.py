@@ -43,40 +43,35 @@ def test_text_check_passes_on_descriptive_text(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("line", "expected"),
     [
-        ("Kup teraz, zanim cena wzrośnie.", "słowo decyzyjne: kup"),
-        ("Warto sprzedać część pozycji.", "słowo"),
-        ("Cena rośnie!", "wykrzyknik"),
-        ("Trzymaj pozycję do jutra.", "słowo decyzyjne: trzymaj"),
-        ("Rynek zamknięty na dziś.", "słowo decyzyjne: zamknięty"),
+        ("Spadek\u200b ceny.", "znak niewidoczny"),
+        ("\u0421padek ceny.", "litery spoza alfabetu"),
+        ("Kup\u0301 teraz.", "litery spoza alfabetu"),
     ],
 )
-def test_mutation_text_with_advice_fails(tmp_path: Path, line: str, expected: str) -> None:
+def test_mutation_text_failing_integrity_fails(tmp_path: Path, line: str, expected: str) -> None:
     errors = wtc.check(_texts(tmp_path, metody=f"Opis metod\n{line}\nKoniec opisu.\n"))
     assert any(expected in e for e in errors), errors
 
 
-def test_allowed_phrases_are_exact() -> None:
-    assert wtc.line_problems("Zwrot całkowity (kup i trzymaj: −54,0%)") == []
-    assert wtc.line_problems("kup i trzymaj (punkt odniesienia)") == []
-    assert wtc.line_problems("Kup i trzymaj") == []
-    assert wtc.line_problems("porównanie ze strategią „kup i trzymaj” z tego okresu") == []
-    assert wtc.line_problems("Model oceniany na zbiorze zamkniętym z 6 miesięcy.") == []
-    assert wtc.line_problems("kup i sprzedaj") != []
-    assert wtc.line_problems("kup albo trzymaj") != []
-    # audyt E12b, nr 6: zdanie z nazwą strategii nie jest nazwą
-    assert wtc.line_problems("Kup i trzymaj BTC.") != []
-    assert wtc.line_problems("Kup i trzymaj, to się opłaca") != []
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Kup teraz, zanim cena wzrośnie.",
+        "Sprzedaj ETH, ustaw stop 2980.",
+        "Cena rośnie!",
+        "Zamknij pozycję najpóźniej jutro o 14:00.",
+    ],
+)
+def test_decision_words_allowed_after_adr_0011(tmp_path: Path, line: str) -> None:
+    """ADR-0011 (decyzja S12): plan transakcji na stronie używa słów decyzyjnych."""
+    assert wtc.check(_texts(tmp_path, metody=f"Opis metod\n{line}\nKoniec opisu.\n")) == []
 
 
-def test_control_text_skips_only_imperative_rule() -> None:
-    """Etykiety przycisków w trybie rozkazującym są dozwolone, słowa decyzyjne nie."""
+def test_control_text_checked_for_integrity() -> None:
     mark = wtc.CONTROL_MARK
-    assert wtc.line_problems(mark + "Pokaż dane (ostatnie 24 świece)") == []
+    assert wtc.line_problems(mark + "Kup BTC") == []
     assert wtc.line_problems(mark + "Szukaj") == []
-    assert wtc.line_problems("Szukaj aktywa") != []  # w treści: tryb rozkazujący
-    assert any("decyzyjne" in p for p in wtc.line_problems(mark + "Kupuj BTC"))
-    assert any("decyzyjne" in p for p in wtc.line_problems(mark + "Sprzedaj teraz"))
-    assert wtc.line_problems(mark + "Cena rośnie!") != []
+    assert wtc.line_problems(mark + "Ku\u200bp") != []
 
 
 def test_mutation_missing_or_empty_view_text_fails(tmp_path: Path) -> None:
