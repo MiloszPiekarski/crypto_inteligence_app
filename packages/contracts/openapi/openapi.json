@@ -1429,6 +1429,154 @@
         "title": "ChatStep",
         "type": "object"
       },
+      "ConfidenceBand": {
+        "additionalProperties": false,
+        "description": "Prognoza z pewnością sprawdzoną poza próbą: cena między `low` i `high` (null: bez tej\ngranicy, prognoza jednostronna) z obiecaną pewnością `level` i zmierzonym pokryciem.",
+        "properties": {
+          "cases": {
+            "minimum": 1.0,
+            "title": "Cases",
+            "type": "integer"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "level": {
+            "description": "obiecana pewność (0,9 = 90%)",
+            "exclusiveMaximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Level",
+            "type": "number"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "measured": {
+            "description": "pokrycie w sprawdzeniu walk-forward",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Measured",
+            "type": "number"
+          }
+        },
+        "required": [
+          "level",
+          "low",
+          "high",
+          "measured",
+          "cases"
+        ],
+        "title": "ConfidenceBand",
+        "type": "object"
+      },
+      "ConfidentForecast": {
+        "additionalProperties": false,
+        "description": "Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25).",
+        "properties": {
+          "bands": {
+            "description": "dwustronne 80, 90 i 95%",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Bands",
+            "type": "array"
+          },
+          "ceilings": {
+            "description": "„nie wzrośnie powyżej” 90 i 95%",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Ceilings",
+            "type": "array"
+          },
+          "floors": {
+            "description": "„nie spadnie poniżej” 90 i 95%",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Floors",
+            "type": "array"
+          },
+          "period_from": {
+            "format": "date",
+            "title": "Period From",
+            "type": "string"
+          },
+          "period_to": {
+            "format": "date",
+            "title": "Period To",
+            "type": "string"
+          },
+          "volatility_accuracy": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "trafność tej prognozy",
+            "title": "Volatility Accuracy"
+          },
+          "volatility_cases": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volatility Cases"
+          },
+          "volatility_higher": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wahania w kolejnej dobie wyższe niż zwykle (null: horyzont bez prognozy)",
+            "title": "Volatility Higher"
+          }
+        },
+        "required": [
+          "bands",
+          "floors",
+          "ceilings",
+          "volatility_higher",
+          "volatility_accuracy",
+          "volatility_cases",
+          "period_from",
+          "period_to"
+        ],
+        "title": "ConfidentForecast",
+        "type": "object"
+      },
       "Costs": {
         "additionalProperties": false,
         "description": "Model kosztów ścieżki pracy: prowizja taker i stały poślizg, na każde wypełnienie.",
@@ -1903,6 +2051,9 @@
           "checked": {
             "$ref": "#/components/schemas/FutureCheck"
           },
+          "confident": {
+            "$ref": "#/components/schemas/ConfidentForecast"
+          },
           "disclaimer": {
             "description": "informacja o braku porady inwestycyjnej (F-37)",
             "title": "Disclaimer",
@@ -1983,6 +2134,7 @@
           "paths",
           "touch",
           "checked",
+          "confident",
           "note",
           "disclaimer"
         ],

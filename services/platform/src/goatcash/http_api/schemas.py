@@ -899,6 +899,32 @@ class FutureCheck(Model):
     rare_realized: float = Field(ge=0, le=1, description="… i odsetek dotknięć w rzeczywistości")
 
 
+class ConfidenceBand(Model):
+    """Prognoza z pewnością sprawdzoną poza próbą: cena między `low` i `high` (null: bez tej
+    granicy, prognoza jednostronna) z obiecaną pewnością `level` i zmierzonym pokryciem."""
+
+    level: float = Field(gt=0, lt=1, description="obiecana pewność (0,9 = 90%)")
+    low: Price | None
+    high: Price | None
+    measured: float = Field(ge=0, le=1, description="pokrycie w sprawdzeniu walk-forward")
+    cases: int = Field(ge=1)
+
+
+class ConfidentForecast(Model):
+    """Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25)."""
+
+    bands: list[ConfidenceBand] = Field(description="dwustronne 80, 90 i 95%")
+    floors: list[ConfidenceBand] = Field(description="„nie spadnie poniżej” 90 i 95%")
+    ceilings: list[ConfidenceBand] = Field(description="„nie wzrośnie powyżej” 90 i 95%")
+    volatility_higher: bool | None = Field(
+        description="wahania w kolejnej dobie wyższe niż zwykle (null: horyzont bez prognozy)"
+    )
+    volatility_accuracy: float | None = Field(ge=0, le=1, description="trafność tej prognozy")
+    volatility_cases: int | None = Field(ge=1)
+    period_from: date
+    period_to: date
+
+
 class FutureChart(Model):
     """Możliwe ścieżki ceny (bootstrap zwrotów 1 h z 30 dni, zmienność EWMA) i szanse
     dotknięcia poziomów (kalkulator stopu). Rozrzut, nie kierunek."""
@@ -914,5 +940,6 @@ class FutureChart(Model):
     paths: list[list[Price]] = Field(description="przykładowe ścieżki (100)")
     touch: list[TouchChance]
     checked: FutureCheck
+    confident: ConfidentForecast
     note: str
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")

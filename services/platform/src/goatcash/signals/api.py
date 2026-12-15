@@ -42,8 +42,11 @@ from goatcash.signals._impl.model import save as save_model
 from goatcash.signals._impl.paths import LEVELS as PATH_LEVELS
 from goatcash.signals._impl.paths import (
     TOUCH_GRID,
+    Band,
+    ConfidentView,
     FutureCheck,
     FuturePaths,
+    confident,
     load_future_check,
     simulate,
 )
@@ -101,8 +104,10 @@ __all__ = [
     "WINDOW",
     "ArtifactError",
     "Backtest",
+    "Band",
     "Bar",
     "BarrierSpec",
+    "ConfidentView",
     "FutureCheck",
     "FuturePaths",
     "InMemorySignalStore",
@@ -132,6 +137,7 @@ __all__ = [
     "barrier_prices",
     "calendar_month",
     "calibrate",
+    "confident",
     "cross_section",
     "expected_net",
     "expire",

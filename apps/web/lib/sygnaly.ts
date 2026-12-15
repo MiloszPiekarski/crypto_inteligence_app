@@ -260,3 +260,46 @@ export function zastrzezenieStopu(c: FutureChart["checked"]): string {
     `${liczba(100 * c.down_underestimate_max, 1)} pkt proc., więc traktuj ją jako dolną granicę.`
   );
 }
+
+/**
+ * Prognozy z wysoką i prawdziwą pewnością (krok S8, decyzja S25): pasma conformal z API
+ * (`confident`) słowami, każda z pokryciem zmierzonym poza próbą, żeby „90%” znaczyło 90%.
+ */
+export function pewnePrognozy(
+  c: FutureChart["confident"],
+  asset: string,
+  godziny: number,
+  quote = "USDT",
+): string[] {
+  const kiedy = godziny === 24 ? "za 24 godziny" : "za 7 dni";
+  const trafialo = (m: number) => `w teście trafiało w ${procent(m, 1)} przypadków`;
+  const out: string[] = [];
+  const b90 = c.bands.find((b) => b.level === 0.9);
+  if (b90?.low != null && b90.high != null) {
+    out.push(
+      `Z 90% pewnością cena ${asset} ${kiedy} będzie między ${cenaZLiczby(b90.low)} a ` +
+        `${cenaZLiczby(b90.high)} ${quote} (${trafialo(b90.measured)}).`,
+    );
+  }
+  const f95 = c.floors.find((b) => b.level === 0.95);
+  if (f95?.low != null) {
+    out.push(
+      `Z 95% pewnością nie spadnie poniżej ${cenaZLiczby(f95.low)} ${quote} ` +
+        `(${trafialo(f95.measured)}).`,
+    );
+  }
+  const c95 = c.ceilings.find((b) => b.level === 0.95);
+  if (c95?.high != null) {
+    out.push(
+      `Z 95% pewnością nie wzrośnie powyżej ${cenaZLiczby(c95.high)} ${quote} ` +
+        `(${trafialo(c95.measured)}).`,
+    );
+  }
+  if (c.volatility_higher !== null && c.volatility_accuracy !== null) {
+    out.push(
+      `Wahania w najbliższej dobie: ${c.volatility_higher ? "większe" : "mniejsze"} niż zwykle ` +
+        `w ostatnim miesiącu (ta prognoza trafiała w ${procent(c.volatility_accuracy, 0)} przypadków).`,
+    );
+  }
+  return out;
+}

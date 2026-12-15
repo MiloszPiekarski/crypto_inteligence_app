@@ -1,0 +1,110 @@
+{
+  "source": "ml/sygnaly/pasma_conformal.py (świece staging; sprawdzenie walk-forward: docs/praca/raport-sygnaly/pasma-conformal.json)",
+  "period": {
+    "from": "2024-01-01",
+    "to": "2026-12-04"
+  },
+  "horizons": {
+    "24": {
+      "quantiles_z": {
+        "0.025": -2.4082,
+        "0.05": -1.8521,
+        "0.1": -1.3015,
+        "0.9": 1.2885,
+        "0.95": 1.8614,
+        "0.975": 2.3958
+      },
+      "walk_forward": {
+        "dwustronne_0.8": {
+          "cases": 21359,
+          "coverage": 0.7962,
+          "mean_width_z": 2.556
+        },
+        "dwustronne_0.9": {
+          "cases": 21359,
+          "coverage": 0.8972,
+          "mean_width_z": 3.644
+        },
+        "dwustronne_0.95": {
+          "cases": 21359,
+          "coverage": 0.9488,
+          "mean_width_z": 4.739
+        },
+        "nie_ponizej_0.9": {
+          "cases": 21359,
+          "coverage": 0.895,
+          "mean_width_z": null
+        },
+        "nie_powyzej_0.9": {
+          "cases": 21359,
+          "coverage": 0.9012,
+          "mean_width_z": null
+        },
+        "nie_ponizej_0.95": {
+          "cases": 21359,
+          "coverage": 0.9472,
+          "mean_width_z": null
+        },
+        "nie_powyzej_0.95": {
+          "cases": 21359,
+          "coverage": 0.95,
+          "mean_width_z": null
+        }
+      },
+      "volatility": {
+        "cases": 21359,
+        "accuracy": 0.6361,
+        "when_high_predicted": 0.6222,
+        "when_low_predicted": 0.6513,
+        "base_rate_high": 0.4912
+      }
+    },
+    "168": {
+      "quantiles_z": {
+        "0.025": -2.5616,
+        "0.05": -1.9607,
+        "0.1": -1.3926,
+        "0.9": 1.4424,
+        "0.95": 2.1642,
+        "0.975": 2.9091
+      },
+      "walk_forward": {
+        "dwustronne_0.8": {
+          "cases": 21233,
+          "coverage": 0.8027,
+          "mean_width_z": 2.865
+        },
+        "dwustronne_0.9": {
+          "cases": 21233,
+          "coverage": 0.9048,
+          "mean_width_z": 4.153
+        },
+        "dwustronne_0.95": {
+          "cases": 21233,
+          "coverage": 0.9512,
+          "mean_width_z": 5.492
+        },
+        "nie_ponizej_0.9": {
+          "cases": 21233,
+          "coverage": 0.8919,
+          "mean_width_z": null
+        },
+        "nie_powyzej_0.9": {
+          "cases": 21233,
+          "coverage": 0.9108,
+          "mean_width_z": null
+        },
+        "nie_ponizej_0.95": {
+          "cases": 21233,
+          "coverage": 0.9483,
+          "mean_width_z": null
+        },
+        "nie_powyzej_0.95": {
+          "cases": 21233,
+          "coverage": 0.9565,
+          "mean_width_z": null
+        }
+      }
+    }
+  }
+}

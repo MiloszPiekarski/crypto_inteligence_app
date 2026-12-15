@@ -4,6 +4,7 @@ import { useStrefa } from "@/components/Strefa";
 import { useWykres } from "@/components/useWykres";
 import { cenaZLiczby, czas, liczba, procent } from "@/lib/format";
 import {
+  pewnePrognozy,
   sprawdzenieSlowami,
   szansaDotkniecia,
   szansaSlowami,
@@ -213,6 +214,11 @@ export function WykresPrzyszlosci({
           ) : null,
         )}
       </fieldset>
+      <ul className="stos-maly" data-testid="przyszlosc-pewne">
+        {pewnePrognozy(f.confident, f.asset, f.horizon_hours).map((t) => (
+          <li key={t}>{t}</li>
+        ))}
+      </ul>
       <Wykres f={f} sygnal={sygnal} />
       <p data-testid="przyszlosc-opis">
         Za {f.horizon_hours === 24 ? "24 godziny" : "7 dni"} cena {f.asset} w 9 na 10 symulacji

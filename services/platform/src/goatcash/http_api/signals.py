@@ -24,6 +24,8 @@ from goatcash.http_api.errors import responses
 from goatcash.http_api.market import AssetId, Reader
 from goatcash.http_api.schemas import (
     AssetSignal,
+    ConfidenceBand,
+    ConfidentForecast,
     FutureChart,
     FutureCheck,
     FutureLevel,
@@ -37,9 +39,12 @@ from goatcash.signals.api import (
     PATH_LEVELS,
     TOUCH_GRID,
     WINDOW,
+    Band,
+    FuturePaths,
     SignalReader,
     StoredSignal,
     TypesConfig,
+    confident,
     load_future_check,
     load_types,
     reasons,
@@ -167,6 +172,30 @@ def type_infos(cfg: TypesConfig, settled: Sequence[StoredSignal]) -> list[Signal
             )
         )
     return out
+
+
+def _band(b: Band) -> ConfidenceBand:
+    return ConfidenceBand(
+        level=b.level,
+        low=b.low,
+        high=b.high,
+        measured=b.measured,
+        cases=b.cases,
+    )
+
+
+def _confident(f: FuturePaths) -> ConfidentForecast:
+    v = confident(f)
+    return ConfidentForecast(
+        bands=[_band(b) for b in v.bands],
+        floors=[_band(b) for b in v.floors],
+        ceilings=[_band(b) for b in v.ceilings],
+        volatility_higher=v.vol_higher,
+        volatility_accuracy=v.vol_accuracy,
+        volatility_cases=v.vol_cases,
+        period_from=v.period_from,
+        period_to=v.period_to,
+    )
 
 
 def _period(cfg: TypesConfig) -> dict[str, Any]:
@@ -352,6 +381,7 @@ def asset_future(
             for x, d, u in zip(TOUCH_GRID, f.touch_down, f.touch_up, strict=True)
         ],
         checked=FutureCheck(**asdict(load_future_check(hours))),
+        confident=_confident(f),
         note=FUTURE_NOTE,
         disclaimer=DISCLAIMER,
     )
