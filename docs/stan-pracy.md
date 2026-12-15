@@ -15,11 +15,13 @@ sygnałach (tabela, karta planu, dziennik, strona główna), powody wyłączenia
 szansa dotknięcia stopu z knotów i sprawdzona na prawdziwych cenach (pod wykresem: pokrycie
 pasm, zaniżenie w dół, rzadkie ruchy), liczniki analogii bez ukrytych ~50%, luka przez stop,
 miesiące kalendarzowe, poprawki workera i powiadomień. Bramki G19a–G19c w macierzy CI (PR
-#332). Gałąź `claude/E19-audyt-strona`; ⚠️ dowody `G19*.passed.json` po zielonym CI na `main`.
+#332). Scalone w #333 i wdrożone 15.12.2026; **G19a–G19c zaliczone** na `main` `06e1e3a`
+(ci 49427360278, `docs/gates/G19*.md`). Po drodze: wdrożenie czeka na CI do 120 min (#334) i na
+blokadę nocnej kopii pgBackRest (#335).
 Przy okazji: `restore-test` (cotygodniowy test kopii) padał od 07.12.2026, bo suma kontrolna
 sklejała całą tabelę `feature_values` w jeden tekst (> 1 GB); suma skrótów wierszy w
 `scripts/pg_checksums.py` i w sondzie serwera (`goatcash-probe`), wdrożenie sondy przez
-`ansible-staging.yml` po scaleniu.
+`ansible-staging.yml` (49427642639), `restore-test` ponownie zielony (49428332874).
 
 ## Krok S7 „przewaga 2” (14.12.2026): brak przewagi, strona bez zmian
 
