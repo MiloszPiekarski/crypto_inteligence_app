@@ -30,6 +30,7 @@ from goatcash.http_api.schemas import (
     CarryYear,
     ConfidenceBand,
     ConfidentForecast,
+    ConfidentMonth,
     FutureChart,
     FutureCheck,
     FutureLevel,
@@ -201,6 +202,18 @@ def _confident(f: FuturePaths) -> ConfidentForecast:
         bands=[_band(b) for b in v.bands],
         floors=[_band(b) for b in v.floors],
         ceilings=[_band(b) for b in v.ceilings],
+        touch_floors=[_band(b) for b in v.touch_floors],
+        touch_ceilings=[_band(b) for b in v.touch_ceilings],
+        month=None
+        if v.month is None
+        else ConfidentMonth(
+            horizon_hours=720,
+            bands=[_band(b) for b in v.month.bands],
+            floors=[_band(b) for b in v.month.floors],
+            ceilings=[_band(b) for b in v.month.ceilings],
+            touch_floors=[_band(b) for b in v.month.touch_floors],
+            touch_ceilings=[_band(b) for b in v.month.touch_ceilings],
+        ),
         volatility_higher=v.vol_higher,
         volatility_accuracy=v.vol_accuracy,
         volatility_cases=v.vol_cases,

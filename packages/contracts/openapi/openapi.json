@@ -1884,7 +1884,7 @@
       },
       "ConfidentForecast": {
         "additionalProperties": false,
-        "description": "Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25).",
+        "description": "Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25), granice\ndotknięcia i 30 dni (S10, S27). Tylko prognozy, które w teście poza próbą trafiały najwyżej\n1 pkt proc. rzadziej, niż obiecują (w każdym roku najwyżej 5 pkt proc.).",
         "properties": {
           "bands": {
             "description": "dwustronne 80, 90 i 95%",
@@ -1910,6 +1910,17 @@
             "title": "Floors",
             "type": "array"
           },
+          "month": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfidentMonth"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "prognozy na 30 dni"
+          },
           "period_from": {
             "format": "date",
             "title": "Period From",
@@ -1919,6 +1930,22 @@
             "format": "date",
             "title": "Period To",
             "type": "string"
+          },
+          "touch_ceilings": {
+            "description": "„w ciągu horyzontu ani razu nie wzrośnie powyżej” 90 i 95% (szczyty świec)",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Touch Ceilings",
+            "type": "array"
+          },
+          "touch_floors": {
+            "description": "„w ciągu horyzontu ani razu nie spadnie poniżej” 90 i 95% (dołki świec)",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Touch Floors",
+            "type": "array"
           },
           "volatility_accuracy": {
             "anyOf": [
@@ -1963,6 +1990,9 @@
           "bands",
           "floors",
           "ceilings",
+          "touch_floors",
+          "touch_ceilings",
+          "month",
           "volatility_higher",
           "volatility_accuracy",
           "volatility_cases",
@@ -1970,6 +2000,67 @@
           "period_to"
         ],
         "title": "ConfidentForecast",
+        "type": "object"
+      },
+      "ConfidentMonth": {
+        "additionalProperties": false,
+        "description": "Prognozy conformal na 30 dni (S10, decyzja S27); tylko te, które trzymały pewność.",
+        "properties": {
+          "bands": {
+            "description": "dwustronne (tylko sprawdzone)",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Bands",
+            "type": "array"
+          },
+          "ceilings": {
+            "description": "„za 30 dni nie wyżej niż” (sprawdzone)",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Ceilings",
+            "type": "array"
+          },
+          "floors": {
+            "description": "„za 30 dni nie niżej niż” (sprawdzone)",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Floors",
+            "type": "array"
+          },
+          "horizon_hours": {
+            "const": 720,
+            "title": "Horizon Hours",
+            "type": "integer"
+          },
+          "touch_ceilings": {
+            "description": "„ani razu nie wzrośnie powyżej”",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Touch Ceilings",
+            "type": "array"
+          },
+          "touch_floors": {
+            "description": "„ani razu nie spadnie poniżej”",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Touch Floors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "horizon_hours",
+          "bands",
+          "floors",
+          "ceilings",
+          "touch_floors",
+          "touch_ceilings"
+        ],
+        "title": "ConfidentMonth",
         "type": "object"
       },
       "Costs": {

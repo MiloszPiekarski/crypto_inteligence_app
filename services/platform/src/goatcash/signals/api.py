@@ -67,11 +67,14 @@ from goatcash.signals._impl.paths import LEVELS as PATH_LEVELS
 from goatcash.signals._impl.paths import (
     TOUCH_GRID,
     Band,
+    ConfidentSet,
     ConfidentView,
     FutureCheck,
     FuturePaths,
     confident,
+    confident_set,
     load_future_check,
+    reliable,
     simulate,
 )
 from goatcash.signals._impl.plan import (
@@ -140,6 +143,7 @@ __all__ = [
     "CarryJob",
     "CarryRun",
     "CarryStore",
+    "ConfidentSet",
     "ConfidentView",
     "FutureCheck",
     "FuturePaths",
@@ -178,6 +182,7 @@ __all__ = [
     "carry_labels",
     "carry_panel",
     "confident",
+    "confident_set",
     "cross_section",
     "expected_net",
     "expire",
@@ -195,6 +200,7 @@ __all__ = [
     "parse",
     "position_size",
     "reasons",
+    "reliable",
     "save_model",
     "select",
     "settle",

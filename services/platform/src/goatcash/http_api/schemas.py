@@ -980,12 +980,32 @@ class ConfidenceBand(Model):
     cases: int = Field(ge=1)
 
 
+class ConfidentMonth(Model):
+    """Prognozy conformal na 30 dni (S10, decyzja S27); tylko te, które trzymały pewność."""
+
+    horizon_hours: Literal[720]
+    bands: list[ConfidenceBand] = Field(description="dwustronne (tylko sprawdzone)")
+    floors: list[ConfidenceBand] = Field(description="„za 30 dni nie niżej niż” (sprawdzone)")
+    ceilings: list[ConfidenceBand] = Field(description="„za 30 dni nie wyżej niż” (sprawdzone)")
+    touch_floors: list[ConfidenceBand] = Field(description="„ani razu nie spadnie poniżej”")
+    touch_ceilings: list[ConfidenceBand] = Field(description="„ani razu nie wzrośnie powyżej”")
+
+
 class ConfidentForecast(Model):
-    """Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25)."""
+    """Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25), granice
+    dotknięcia i 30 dni (S10, S27). Tylko prognozy, które w teście poza próbą trafiały najwyżej
+    1 pkt proc. rzadziej, niż obiecują (w każdym roku najwyżej 5 pkt proc.)."""
 
     bands: list[ConfidenceBand] = Field(description="dwustronne 80, 90 i 95%")
     floors: list[ConfidenceBand] = Field(description="„nie spadnie poniżej” 90 i 95%")
     ceilings: list[ConfidenceBand] = Field(description="„nie wzrośnie powyżej” 90 i 95%")
+    touch_floors: list[ConfidenceBand] = Field(
+        description="„w ciągu horyzontu ani razu nie spadnie poniżej” 90 i 95% (dołki świec)"
+    )
+    touch_ceilings: list[ConfidenceBand] = Field(
+        description="„w ciągu horyzontu ani razu nie wzrośnie powyżej” 90 i 95% (szczyty świec)"
+    )
+    month: ConfidentMonth | None = Field(description="prognozy na 30 dni")
     volatility_higher: bool | None = Field(
         description="wahania w kolejnej dobie wyższe niż zwykle (null: horyzont bez prognozy)"
     )

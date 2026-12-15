@@ -208,16 +208,53 @@ class Band:
     cases: int
 
 
+# Reguła pokazywania prognoz (krok S10, decyzja S27): prognoza trafia na stronę tylko wtedy, gdy
+# w sprawdzeniu walk-forward trafiała najwyżej 1 pkt proc. rzadziej, niż obiecuje, a w każdym
+# roku najwyżej 5 pkt proc. rzadziej. Na 30 dni część pasm tego nie spełnia i jest pomijana.
+RELIABLE_TOL = 0.01
+RELIABLE_YEAR_TOL = 0.05
+MONTH_HOURS = 720
+
+
+def reliable(level: float, entry: dict[str, Any]) -> bool:
+    """Czy prognoza z obiecaną pewnością `level` trzymała ją w teście (całość i każdy rok)."""
+    years = cast(dict[str, float], entry.get("by_year") or {})
+
+    def short(x: float) -> float:  # niedobór w pkt proc., bez szumu zmiennoprzecinkowego
+        return round(level - float(x), 9)
+
+    return short(entry["coverage"]) <= RELIABLE_TOL and all(
+        short(v) <= RELIABLE_YEAR_TOL for v in years.values()
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class ConfidentSet:
+    """Prognozy conformal jednego horyzontu, tylko te, które trzymały pewność w teście."""
+
+    hours: int
+    bands: tuple[Band, ...]  # dwustronne 80, 90, 95%
+    floors: tuple[Band, ...]  # „za H nie będzie niżej niż” 90 i 95%
+    ceilings: tuple[Band, ...]  # „za H nie będzie wyżej niż” 90 i 95%
+    touch_floors: tuple[Band, ...]  # „w ciągu H ani razu nie spadnie poniżej” 90 i 95% (S10)
+    touch_ceilings: tuple[Band, ...]  # „w ciągu H ani razu nie wzrośnie powyżej” 90 i 95%
+
+
 @dataclass(frozen=True, slots=True)
 class ConfidentView:
-    """Prognozy z wysoką i prawdziwą pewnością (krok S8, decyzja S25): pasma conformal
-    (cena · e^(q · σ_EWMA · √H), kwantyle q zwrotu standaryzowanego z przeszłości wszystkich
-    par, `ml/sygnaly/pasma_conformal.py`) z pokryciem zmierzonym poza próbą, oraz prognoza
-    wahań na dobę (σ_EWMA wobec mediany σ dobowej z 30 dni) z jej trafnością."""
+    """Prognozy z wysoką i prawdziwą pewnością (krok S8, decyzja S25; S10, decyzja S27): pasma
+    conformal (cena · e^(q · σ_EWMA · √H), kwantyle q zwrotu standaryzowanego z przeszłości
+    wszystkich par, `ml/sygnaly/pasma_conformal.py`) z pokryciem zmierzonym poza próbą, granice
+    dotknięcia z minimum i maksimum ścieżki (dołki i szczyty świec), sekcja na 30 dni oraz
+    prognoza wahań na dobę (σ_EWMA wobec mediany σ dobowej z 30 dni) z jej trafnością. Tylko
+    prognozy spełniające `reliable`."""
 
-    bands: tuple[Band, ...]  # dwustronne 80, 90, 95%
-    floors: tuple[Band, ...]  # „nie spadnie poniżej” 90 i 95%
-    ceilings: tuple[Band, ...]  # „nie wzrośnie powyżej” 90 i 95%
+    bands: tuple[Band, ...]
+    floors: tuple[Band, ...]
+    ceilings: tuple[Band, ...]
+    touch_floors: tuple[Band, ...]
+    touch_ceilings: tuple[Band, ...]
+    month: ConfidentSet | None  # 30 dni (te same σ i cena), None: brak w konfiguracji
     vol_higher: bool | None  # None: horyzont bez prognozy wahań (tylko 24 h)
     vol_accuracy: float | None
     vol_cases: int | None
@@ -230,25 +267,53 @@ def _conformal_doc() -> dict[str, Any]:
     return cast(dict[str, Any], json.loads(text))
 
 
+def _quantiles(h: dict[str, Any], key: str) -> dict[float, float]:
+    return {float(k): float(v) for k, v in cast(dict[str, Any], h[key]).items()}
+
+
+def confident_set(doc: dict[str, Any], hours: int, price: float, sigma_h: float) -> ConfidentSet:
+    """Prognozy horyzontu `hours` dla ceny `price` i zmienności godzinowej `sigma_h`."""
+    h = cast(dict[str, Any], doc["horizons"][str(hours)])
+    q, qmin, qmax = (_quantiles(h, k) for k in ("quantiles_z", "quantiles_zmin", "quantiles_zmax"))
+    wf = cast(dict[str, dict[str, Any]], h["walk_forward"])
+    scale = sigma_h * math.sqrt(hours)
+
+    def px(qs: dict[float, float], p: float) -> float:
+        return price * math.exp(qs[round(p, 4)] * scale)
+
+    def band(key: str, level: float, low: float | None, high: float | None) -> list[Band]:
+        e = wf[key]
+        ok = reliable(level, e)
+        return [Band(level, low, high, float(e["coverage"]), int(e["cases"]))] if ok else []
+
+    two, one = (0.8, 0.9, 0.95), (0.9, 0.95)
+    return ConfidentSet(
+        hours=hours,
+        bands=tuple(
+            b
+            for a in two
+            for b in band(f"dwustronne_{a}", a, px(q, (1 - a) / 2), px(q, 1 - (1 - a) / 2))
+        ),
+        floors=tuple(b for a in one for b in band(f"nie_ponizej_{a}", a, px(q, 1 - a), None)),
+        ceilings=tuple(b for a in one for b in band(f"nie_powyzej_{a}", a, None, px(q, a))),
+        touch_floors=tuple(
+            b for a in one for b in band(f"nie_dotknie_ponizej_{a}", a, px(qmin, 1 - a), None)
+        ),
+        touch_ceilings=tuple(
+            b for a in one for b in band(f"nie_dotknie_powyzej_{a}", a, None, px(qmax, a))
+        ),
+    )
+
+
 def confident(f: FuturePaths) -> ConfidentView:
     doc = _conformal_doc()
     h = cast(dict[str, Any], doc["horizons"][str(f.hours)])
-    q = {float(k): float(v) for k, v in cast(dict[str, Any], h["quantiles_z"]).items()}
-    wf = cast(dict[str, dict[str, Any]], h["walk_forward"])
-    scale = f.sigma_h * math.sqrt(f.hours)
-
-    def px(p: float) -> float:
-        return f.price * math.exp(q[round(p, 4)] * scale)
-
-    def measured(key: str) -> tuple[float, int]:
-        return float(wf[key]["coverage"]), int(wf[key]["cases"])
-
-    bands = tuple(
-        Band(a, px((1 - a) / 2), px(1 - (1 - a) / 2), *measured(f"dwustronne_{a}"))
-        for a in (0.8, 0.9, 0.95)
+    main = confident_set(doc, f.hours, f.price, f.sigma_h)
+    month = (
+        confident_set(doc, MONTH_HOURS, f.price, f.sigma_h)
+        if str(MONTH_HOURS) in doc["horizons"]
+        else None
     )
-    floors = tuple(Band(a, px(1 - a), None, *measured(f"nie_ponizej_{a}")) for a in (0.9, 0.95))
-    ceilings = tuple(Band(a, None, px(a), *measured(f"nie_powyzej_{a}")) for a in (0.9, 0.95))
     vol = cast(dict[str, Any] | None, h.get("volatility"))
     higher = (
         None
@@ -260,9 +325,12 @@ def confident(f: FuturePaths) -> ConfidentView:
         acc = float(vol["when_high_predicted"] if higher else vol["when_low_predicted"])
     per = cast(dict[str, str], doc["period"])
     return ConfidentView(
-        bands=bands,
-        floors=floors,
-        ceilings=ceilings,
+        bands=main.bands,
+        floors=main.floors,
+        ceilings=main.ceilings,
+        touch_floors=main.touch_floors,
+        touch_ceilings=main.touch_ceilings,
+        month=month,
         vol_higher=higher,
         vol_accuracy=acc,
         vol_cases=None if vol is None else int(vol["cases"]),

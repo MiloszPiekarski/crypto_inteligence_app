@@ -1,91 +1,355 @@
 {
-  "period": {
-    "from": "2024-01-01",
-    "to": "2026-12-04"
-  },
-  "24h": {
-    "walk_forward": {
-      "dwustronne_0.8": {
-        "cases": 21359,
-        "coverage": 0.7962,
-        "mean_width_z": 2.556
-      },
-      "dwustronne_0.9": {
-        "cases": 21359,
-        "coverage": 0.8972,
-        "mean_width_z": 3.644
-      },
-      "dwustronne_0.95": {
-        "cases": 21359,
-        "coverage": 0.9488,
-        "mean_width_z": 4.739
-      },
-      "nie_ponizej_0.9": {
-        "cases": 21359,
-        "coverage": 0.895,
-        "mean_width_z": null
-      },
-      "nie_powyzej_0.9": {
-        "cases": 21359,
-        "coverage": 0.9012,
-        "mean_width_z": null
-      },
-      "nie_ponizej_0.95": {
-        "cases": 21359,
-        "coverage": 0.9472,
-        "mean_width_z": null
-      },
-      "nie_powyzej_0.95": {
-        "cases": 21359,
-        "coverage": 0.95,
-        "mean_width_z": null
-      }
-    },
-    "volatility": {
-      "cases": 21359,
-      "accuracy": 0.6361,
-      "when_high_predicted": 0.6222,
-      "when_low_predicted": 0.6513,
-      "base_rate_high": 0.4912
+ "period": {
+  "from": "2024-01-01",
+  "to": "2026-12-04"
+ },
+ "24h": {
+  "walk_forward": {
+   "dwustronne_0.8": {
+    "cases": 21359,
+    "coverage": 0.7962,
+    "mean_width_z": 2.556,
+    "by_year": {
+     "2024": 0.7844,
+     "2025": 0.7981,
+     "2026": 0.807
     }
-  },
-  "168h": {
-    "walk_forward": {
-      "dwustronne_0.8": {
-        "cases": 21233,
-        "coverage": 0.8027,
-        "mean_width_z": 2.865
-      },
-      "dwustronne_0.9": {
-        "cases": 21233,
-        "coverage": 0.9048,
-        "mean_width_z": 4.153
-      },
-      "dwustronne_0.95": {
-        "cases": 21233,
-        "coverage": 0.9512,
-        "mean_width_z": 5.492
-      },
-      "nie_ponizej_0.9": {
-        "cases": 21233,
-        "coverage": 0.8919,
-        "mean_width_z": null
-      },
-      "nie_powyzej_0.9": {
-        "cases": 21233,
-        "coverage": 0.9108,
-        "mean_width_z": null
-      },
-      "nie_ponizej_0.95": {
-        "cases": 21233,
-        "coverage": 0.9483,
-        "mean_width_z": null
-      },
-      "nie_powyzej_0.95": {
-        "cases": 21233,
-        "coverage": 0.9565,
-        "mean_width_z": null
-      }
+   },
+   "dwustronne_0.9": {
+    "cases": 21359,
+    "coverage": 0.8972,
+    "mean_width_z": 3.644,
+    "by_year": {
+     "2024": 0.8929,
+     "2025": 0.899,
+     "2026": 0.8999
     }
+   },
+   "dwustronne_0.95": {
+    "cases": 21359,
+    "coverage": 0.9488,
+    "mean_width_z": 4.739,
+    "by_year": {
+     "2024": 0.95,
+     "2025": 0.9497,
+     "2026": 0.9464
+    }
+   },
+   "nie_ponizej_0.9": {
+    "cases": 21359,
+    "coverage": 0.895,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.8937,
+     "2025": 0.8922,
+     "2026": 0.8994
+    }
+   },
+   "nie_powyzej_0.9": {
+    "cases": 21359,
+    "coverage": 0.9012,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.8907,
+     "2025": 0.9059,
+     "2026": 0.9076
+    }
+   },
+   "nie_ponizej_0.95": {
+    "cases": 21359,
+    "coverage": 0.9472,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.9478,
+     "2025": 0.9463,
+     "2026": 0.9476
+    }
+   },
+   "nie_powyzej_0.95": {
+    "cases": 21359,
+    "coverage": 0.95,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.9451,
+     "2025": 0.9527,
+     "2026": 0.9522
+    }
+   },
+   "nie_dotknie_ponizej_0.9": {
+    "cases": 21359,
+    "coverage": 0.9011,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.8984,
+     "2025": 0.9072,
+     "2026": 0.8975
+    }
+   },
+   "nie_dotknie_powyzej_0.9": {
+    "cases": 21359,
+    "coverage": 0.9014,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.902,
+     "2025": 0.9081,
+     "2026": 0.8933
+    }
+   },
+   "nie_dotknie_ponizej_0.95": {
+    "cases": 21359,
+    "coverage": 0.9526,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.9551,
+     "2025": 0.9579,
+     "2026": 0.9441
+    }
+   },
+   "nie_dotknie_powyzej_0.95": {
+    "cases": 21359,
+    "coverage": 0.9512,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.9536,
+     "2025": 0.9571,
+     "2026": 0.9423
+    }
+   }
+  },
+  "volatility": {
+   "cases": 21359,
+   "accuracy": 0.6361,
+   "when_high_predicted": 0.6222,
+   "when_low_predicted": 0.6513,
+   "base_rate_high": 0.4912
   }
+ },
+ "168h": {
+  "walk_forward": {
+   "dwustronne_0.8": {
+    "cases": 21233,
+    "coverage": 0.8027,
+    "mean_width_z": 2.865,
+    "by_year": {
+     "2024": 0.7798,
+     "2025": 0.8197,
+     "2026": 0.8092
+    }
+   },
+   "dwustronne_0.9": {
+    "cases": 21233,
+    "coverage": 0.9048,
+    "mean_width_z": 4.153,
+    "by_year": {
+     "2024": 0.8986,
+     "2025": 0.9184,
+     "2026": 0.8965
+    }
+   },
+   "dwustronne_0.95": {
+    "cases": 21233,
+    "coverage": 0.9512,
+    "mean_width_z": 5.492,
+    "by_year": {
+     "2024": 0.9495,
+     "2025": 0.9638,
+     "2026": 0.9391
+    }
+   },
+   "nie_ponizej_0.9": {
+    "cases": 21233,
+    "coverage": 0.8919,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.8842,
+     "2025": 0.895,
+     "2026": 0.897
+    }
+   },
+   "nie_powyzej_0.9": {
+    "cases": 21233,
+    "coverage": 0.9108,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.8956,
+     "2025": 0.9247,
+     "2026": 0.9122
+    }
+   },
+   "nie_ponizej_0.95": {
+    "cases": 21233,
+    "coverage": 0.9483,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.9473,
+     "2025": 0.9541,
+     "2026": 0.9431
+    }
+   },
+   "nie_powyzej_0.95": {
+    "cases": 21233,
+    "coverage": 0.9565,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.9514,
+     "2025": 0.9643,
+     "2026": 0.9535
+    }
+   },
+   "nie_dotknie_ponizej_0.9": {
+    "cases": 21233,
+    "coverage": 0.903,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.8873,
+     "2025": 0.9085,
+     "2026": 0.9144
+    }
+   },
+   "nie_dotknie_powyzej_0.9": {
+    "cases": 21233,
+    "coverage": 0.9137,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.9102,
+     "2025": 0.9284,
+     "2026": 0.9012
+    }
+   },
+   "nie_dotknie_ponizej_0.95": {
+    "cases": 21233,
+    "coverage": 0.953,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.947,
+     "2025": 0.9549,
+     "2026": 0.9574
+    }
+   },
+   "nie_dotknie_powyzej_0.95": {
+    "cases": 21233,
+    "coverage": 0.9587,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.9597,
+     "2025": 0.9682,
+     "2026": 0.9471
+    }
+   }
+  }
+ },
+ "720h": {
+  "walk_forward": {
+   "dwustronne_0.8": {
+    "cases": 20750,
+    "coverage": 0.7844,
+    "mean_width_z": 3.174,
+    "by_year": {
+     "2024": 0.7962,
+     "2025": 0.8395,
+     "2026": 0.7055
+    }
+   },
+   "dwustronne_0.9": {
+    "cases": 20750,
+    "coverage": 0.8836,
+    "mean_width_z": 4.675,
+    "by_year": {
+     "2024": 0.8984,
+     "2025": 0.9186,
+     "2026": 0.8248
+    }
+   },
+   "dwustronne_0.95": {
+    "cases": 20750,
+    "coverage": 0.9399,
+    "mean_width_z": 6.283,
+    "by_year": {
+     "2024": 0.9489,
+     "2025": 0.9583,
+     "2026": 0.9073
+    }
+   },
+   "nie_ponizej_0.9": {
+    "cases": 20750,
+    "coverage": 0.8673,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.9157,
+     "2025": 0.866,
+     "2026": 0.8112
+    }
+   },
+   "nie_powyzej_0.9": {
+    "cases": 20750,
+    "coverage": 0.9172,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.8805,
+     "2025": 0.9735,
+     "2026": 0.8943
+    }
+   },
+   "nie_ponizej_0.95": {
+    "cases": 20750,
+    "coverage": 0.9269,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.9622,
+     "2025": 0.9265,
+     "2026": 0.8854
+    }
+   },
+   "nie_powyzej_0.95": {
+    "cases": 20750,
+    "coverage": 0.9567,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.9362,
+     "2025": 0.992,
+     "2026": 0.9394
+    }
+   },
+   "nie_dotknie_ponizej_0.9": {
+    "cases": 20750,
+    "coverage": 0.8887,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.9171,
+     "2025": 0.8791,
+     "2026": 0.8662
+    }
+   },
+   "nie_dotknie_powyzej_0.9": {
+    "cases": 20750,
+    "coverage": 0.9118,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.8911,
+     "2025": 0.9618,
+     "2026": 0.8773
+    }
+   },
+   "nie_dotknie_ponizej_0.95": {
+    "cases": 20750,
+    "coverage": 0.9466,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.9723,
+     "2025": 0.9199,
+     "2026": 0.9474
+    }
+   },
+   "nie_dotknie_powyzej_0.95": {
+    "cases": 20750,
+    "coverage": 0.955,
+    "mean_width_z": null,
+    "by_year": {
+     "2024": 0.9426,
+     "2025": 0.9889,
+     "2026": 0.9297
+    }
+   }
+  }
+ }
 }

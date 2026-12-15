@@ -8,6 +8,7 @@ import { cenaZLiczby, czas, liczba, procent } from "@/lib/format";
 import type {
   CarrySignal,
   CarryTypeInfo,
+  ConfidenceBand,
   FutureChart,
   SignalTypeInfo,
   TouchChance,
@@ -303,10 +304,95 @@ export function pewnePrognozy(
         `(${trafialo(c95.measured)}).`,
     );
   }
+  const okres = godziny === 24 ? "24 godzin" : "7 dni";
+  const tf = najwyzszy(c.touch_floors);
+  if (tf?.low != null) {
+    out.push(
+      `W ciągu ${okres} z ${procent(tf.level, 0)} pewnością cena ani razu nie spadnie poniżej ` +
+        `${cenaZLiczby(tf.low)} ${quote} (${trafialo(tf.measured)}).`,
+    );
+  }
+  const tc = najwyzszy(c.touch_ceilings);
+  if (tc?.high != null) {
+    out.push(
+      `W ciągu ${okres} z ${procent(tc.level, 0)} pewnością cena ani razu nie wzrośnie powyżej ` +
+        `${cenaZLiczby(tc.high)} ${quote} (${trafialo(tc.measured)}).`,
+    );
+  }
   if (c.volatility_higher !== null && c.volatility_accuracy !== null) {
     out.push(
       `Wahania w najbliższej dobie: ${c.volatility_higher ? "większe" : "mniejsze"} niż zwykle ` +
         `w ostatnim miesiącu (ta prognoza trafiała w ${procent(c.volatility_accuracy, 0)} przypadków).`,
+    );
+  }
+  return out;
+}
+
+/** Prognoza z najwyższą obiecaną pewnością spośród pokazanych (API daje tylko sprawdzone). */
+function najwyzszy(bs: ConfidenceBand[]): ConfidenceBand | undefined {
+  return [...bs].sort((a, b) => b.level - a.level)[0];
+}
+
+/** Liczba prognoz na 30 dni, które API może pokazać (pasma 80/90/95, po dwie pozostałe). */
+const PROGNOZ_MIESIAC = 11;
+
+/**
+ * Prognozy na 30 dni (krok S10, decyzja S27): tylko te, które w teście trzymały pewność (API
+ * pomija resztę); gdy czegoś brakuje, mówimy wprost, że to przez wynik testu.
+ */
+export function pewneNaMiesiac(
+  m: FutureChart["confident"]["month"],
+  asset: string,
+  quote = "USDT",
+): string[] {
+  if (!m) return [];
+  const trafialo = (x: number) => `w teście trafiało w ${procent(x, 1)} przypadków`;
+  const out: string[] = [];
+  const b = najwyzszy(m.bands);
+  if (b?.low != null && b.high != null) {
+    out.push(
+      `Z ${procent(b.level, 0)} pewnością cena ${asset} za 30 dni będzie między ` +
+        `${cenaZLiczby(b.low)} a ${cenaZLiczby(b.high)} ${quote} (${trafialo(b.measured)}).`,
+    );
+  }
+  const f = najwyzszy(m.floors);
+  if (f?.low != null) {
+    out.push(
+      `Z ${procent(f.level, 0)} pewnością za 30 dni nie będzie niżej niż ${cenaZLiczby(f.low)} ` +
+        `${quote} (${trafialo(f.measured)}).`,
+    );
+  }
+  const g = najwyzszy(m.ceilings);
+  if (g?.high != null) {
+    out.push(
+      `Z ${procent(g.level, 0)} pewnością za 30 dni nie będzie wyżej niż ${cenaZLiczby(g.high)} ` +
+        `${quote} (${trafialo(g.measured)}).`,
+    );
+  }
+  const tf = najwyzszy(m.touch_floors);
+  if (tf?.low != null) {
+    out.push(
+      `W ciągu 30 dni z ${procent(tf.level, 0)} pewnością ani razu nie spadnie poniżej ` +
+        `${cenaZLiczby(tf.low)} ${quote} (${trafialo(tf.measured)}).`,
+    );
+  }
+  const tc = najwyzszy(m.touch_ceilings);
+  if (tc?.high != null) {
+    out.push(
+      `W ciągu 30 dni z ${procent(tc.level, 0)} pewnością ani razu nie wzrośnie powyżej ` +
+        `${cenaZLiczby(tc.high)} ${quote} (${trafialo(tc.measured)}).`,
+    );
+  }
+  const pokazane =
+    m.bands.length +
+    m.floors.length +
+    m.ceilings.length +
+    m.touch_floors.length +
+    m.touch_ceilings.length;
+  if (pokazane < PROGNOZ_MIESIAC) {
+    out.push(
+      "Pozostałe prognozy na 30 dni pomijamy: w teście trafiały rzadziej, niż obiecywały " +
+        "(w całym teście albo w którymś roku).",
     );
   }
   return out;

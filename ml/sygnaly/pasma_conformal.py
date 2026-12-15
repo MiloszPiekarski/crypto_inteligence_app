@@ -13,6 +13,11 @@ potem pokrycie zrealizowanej ceny. Poziomy: dwustronne 80, 90, 95% i jednostronn
 poniżej” i „nie wzrośnie powyżej” 90 i 95%. Do tego trafność prognozy wahań: „wahania w kolejnej
 dobie wyższe niż zwykle”, gdy σ_EWMA > mediana σ dobowej z 30 dni.
 
+Krok S10 (decyzja S27): granice dotknięcia „w ciągu H ani razu nie spadnie poniżej X / nie
+wzrośnie powyżej Y” z minimum dołków i maksimum szczytów świec w (t, t + H] (ten sam zwrot
+standaryzowany, kwantyle z_min i z_max z przeszłości) oraz horyzont 30 dni (720 h). Przypadki
+na 7 i 30 dni nakładają się (decyzja co dobę), więc pokrycie podajemy też według lat.
+
 Użycie: `uv run python ml/sygnaly/pasma_conformal.py --candles candles.parquet --out wynik.json
 [--config services/platform/src/goatcash/signals/config/conformal.json]`.
 """
@@ -36,7 +41,8 @@ MIN_CAL = 2000
 LAMBDA = 0.94
 TWO_SIDED = (0.8, 0.9, 0.95)
 ONE_SIDED = (0.9, 0.95)
-HORIZONS = (24, 168)
+HORIZONS = (24, 168, 720)
+TOUCH = (0.9, 0.95)
 
 
 def ewma_sigma_series(r: np.ndarray) -> np.ndarray:
@@ -53,12 +59,15 @@ def ewma_sigma_series(r: np.ndarray) -> np.ndarray:
 
 
 def cases(c: pl.DataFrame, hours: int) -> pl.DataFrame:
-    """Przypadki (para, decyzja o 00:00 UTC): σ_EWMA w chwili decyzji, z zrealizowane, wynik
-    znany w chwili t + H, wahania: σ zrealizowana w kolejnej dobie i mediana z 30 dni."""
+    """Przypadki (para, decyzja o 00:00 UTC): σ_EWMA w chwili decyzji, z zrealizowane, z_min
+    i z_max (dołki i szczyty świec w (t, t + H]), wynik znany w chwili t + H, wahania: σ
+    zrealizowana w kolejnej dobie i mediana z 30 dni."""
     rows = []
     for (base,), g in c.group_by("base", maintain_order=True):
         ts = g["ts"].to_numpy()
         cl = g["close"].to_numpy()
+        lo_ = g["low"].to_numpy()
+        hi_ = g["high"].to_numpy()
         r = np.diff(np.log(cl))
         r[np.diff(ts) != HOUR_MS] = 0.0  # zwrot przez lukę nie wchodzi do σ
         sig = ewma_sigma_series(r)  # sig[i] po zwrocie r[i] = do świecy i + 1
@@ -73,53 +82,89 @@ def cases(c: pl.DataFrame, hours: int) -> pl.DataFrame:
             s = sig[last - 1]
             if not np.isfinite(s) or s <= 0:
                 continue
-            z = float(np.log(cl[end] / cl[last]) / (s * np.sqrt(hours)))
+            scale = s * np.sqrt(hours)
+            z = float(np.log(cl[end] / cl[last]) / scale)
+            zmin = float(np.log(lo_[last + 1 : end + 1].min() / cl[last]) / scale)
+            zmax = float(np.log(hi_[last + 1 : end + 1].max() / cl[last]) / scale)
             past = r[last - 720 : last]
             daily = np.array([past[i : i + 24].std(ddof=1) for i in range(0, 720, 24)])
             nxt = r[last : last + 24].std(ddof=1) if last + 24 <= r.shape[0] else np.nan
-            rows.append((base, t, t + hours * HOUR_MS, s, z, float(np.median(daily)), nxt))
+            rows.append(
+                (base, t, t + hours * HOUR_MS, s, z, zmin, zmax, float(np.median(daily)), nxt)
+            )
     return pl.DataFrame(
         rows,
-        schema=["base", "t", "known", "sigma", "z", "vol_median_30d", "vol_next_24h"],
+        schema=[
+            "base",
+            "t",
+            "known",
+            "sigma",
+            "z",
+            "zmin",
+            "zmax",
+            "vol_median_30d",
+            "vol_next_24h",
+        ],
         orient="row",
     )
 
 
-def calibration_set(z: np.ndarray, t: np.ndarray, known: np.ndarray, day: int) -> np.ndarray:
+def calibration_mask(t: np.ndarray, known: np.ndarray, day: int) -> np.ndarray:
     """Przypadki do kalibracji doby `day`: wynik znany najpóźniej w chwili decyzji, z ostatnich
     `CAL_DAYS` dni (bez zaglądania w przyszłość)."""
-    return z[(known <= day) & (t >= day - CAL_DAYS * DAY)]
+    return (known <= day) & (t >= day - CAL_DAYS * DAY)
+
+
+def calibration_set(z: np.ndarray, t: np.ndarray, known: np.ndarray, day: int) -> np.ndarray:
+    return z[calibration_mask(t, known, day)]
 
 
 def walk_forward(df: pl.DataFrame) -> dict[str, object]:
     t = df["t"].to_numpy()
     known = df["known"].to_numpy()
     z = df["z"].to_numpy()
+    zmin = df["zmin"].to_numpy()
+    zmax = df["zmax"].to_numpy()
+    years = (t.astype("datetime64[ms]").astype("datetime64[Y]").astype(int) + 1970).astype(str)
     days = np.unique(t[t >= START])
     hits: dict[str, list[bool]] = {}
+    hit_years: dict[str, list[str]] = {}
     widths: dict[str, list[float]] = {}
+
+    def add(key: str, ok: np.ndarray, yrs: np.ndarray) -> None:
+        hits.setdefault(key, []).extend(ok.tolist())
+        hit_years.setdefault(key, []).extend(yrs.tolist())
+
     for day in days:
-        cal = calibration_set(z, t, known, int(day))
+        m = calibration_mask(t, known, int(day))
+        cal, cal_min, cal_max = z[m], zmin[m], zmax[m]
         if cal.shape[0] < MIN_CAL:
             continue
-        test = z[t == day]
+        sel = t == day
+        test, tmin, tmax, ty = z[sel], zmin[sel], zmax[sel], years[sel]
         for a in TWO_SIDED:
             lo, hi = np.quantile(cal, [(1 - a) / 2, 1 - (1 - a) / 2])
-            hits.setdefault(f"dwustronne_{a}", []).extend(((test >= lo) & (test <= hi)).tolist())
+            add(f"dwustronne_{a}", (test >= lo) & (test <= hi), ty)
             widths.setdefault(f"dwustronne_{a}", []).append(float(hi - lo))
         for a in ONE_SIDED:
-            lo = np.quantile(cal, 1 - a)
-            hi = np.quantile(cal, a)
-            hits.setdefault(f"nie_ponizej_{a}", []).extend((test >= lo).tolist())
-            hits.setdefault(f"nie_powyzej_{a}", []).extend((test <= hi).tolist())
-    return {
-        k: {
+            add(f"nie_ponizej_{a}", test >= np.quantile(cal, 1 - a), ty)
+            add(f"nie_powyzej_{a}", test <= np.quantile(cal, a), ty)
+        for a in TOUCH:
+            add(f"nie_dotknie_ponizej_{a}", tmin >= np.quantile(cal_min, 1 - a), ty)
+            add(f"nie_dotknie_powyzej_{a}", tmax <= np.quantile(cal_max, a), ty)
+    out: dict[str, object] = {}
+    for k, v in hits.items():
+        arr = np.array(v)
+        yrs = np.array(hit_years[k])
+        out[k] = {
             "cases": len(v),
-            "coverage": round(float(np.mean(v)), 4),
+            "coverage": round(float(arr.mean()), 4),
             "mean_width_z": round(float(np.mean(widths[k])), 3) if k in widths else None,
+            "by_year": {
+                y: round(float(arr[yrs == y].mean()), 4) for y in sorted(set(yrs.tolist()))
+            },
         }
-        for k, v in hits.items()
-    }
+    return out
 
 
 def vol_check(df: pl.DataFrame) -> dict[str, object]:
@@ -163,8 +208,15 @@ def main() -> None:
             {round((1 - x) / 2, 4) for x in TWO_SIDED} | {round(1 - x, 4) for x in ONE_SIDED}
         )
         qs = sorted(set(qs) | {round(1 - q, 4) for q in qs})
+        known_now = df.filter(pl.col("known") <= int(c["ts"].max()) + HOUR_MS)
+        cmin = known_now["zmin"].to_numpy()[-min(known_now.height, CAL_DAYS * 20) :]
+        cmax = known_now["zmax"].to_numpy()[-min(known_now.height, CAL_DAYS * 20) :]
         cfg["horizons"][str(h)] = {  # type: ignore[index]
             "quantiles_z": {str(q): round(float(np.quantile(cal, q)), 4) for q in qs},
+            "quantiles_zmin": {
+                str(round(1 - a, 4)): round(float(np.quantile(cmin, 1 - a)), 4) for a in TOUCH
+            },
+            "quantiles_zmax": {str(a): round(float(np.quantile(cmax, a)), 4) for a in TOUCH},
             "walk_forward": res["walk_forward"],
             **({"volatility": res["volatility"]} if "volatility" in res else {}),
         }

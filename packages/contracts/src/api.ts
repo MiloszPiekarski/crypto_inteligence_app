@@ -1447,7 +1447,9 @@ export interface components {
         };
         /**
          * ConfidentForecast
-         * @description Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25).
+         * @description Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25), granice
+         *     dotknięcia i 30 dni (S10, S27). Tylko prognozy, które w teście poza próbą trafiały najwyżej
+         *     1 pkt proc. rzadziej, niż obiecują (w każdym roku najwyżej 5 pkt proc.).
          */
         ConfidentForecast: {
             /**
@@ -1465,6 +1467,8 @@ export interface components {
              * @description „nie spadnie poniżej” 90 i 95%
              */
             floors: components["schemas"]["ConfidenceBand"][];
+            /** @description prognozy na 30 dni */
+            month: components["schemas"]["ConfidentMonth"] | null;
             /**
              * Period From
              * Format: date
@@ -1475,6 +1479,16 @@ export interface components {
              * Format: date
              */
             period_to: string;
+            /**
+             * Touch Ceilings
+             * @description „w ciągu horyzontu ani razu nie wzrośnie powyżej” 90 i 95% (szczyty świec)
+             */
+            touch_ceilings: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Touch Floors
+             * @description „w ciągu horyzontu ani razu nie spadnie poniżej” 90 i 95% (dołki świec)
+             */
+            touch_floors: components["schemas"]["ConfidenceBand"][];
             /**
              * Volatility Accuracy
              * @description trafność tej prognozy
@@ -1487,6 +1501,42 @@ export interface components {
              * @description wahania w kolejnej dobie wyższe niż zwykle (null: horyzont bez prognozy)
              */
             volatility_higher: boolean | null;
+        };
+        /**
+         * ConfidentMonth
+         * @description Prognozy conformal na 30 dni (S10, decyzja S27); tylko te, które trzymały pewność.
+         */
+        ConfidentMonth: {
+            /**
+             * Bands
+             * @description dwustronne (tylko sprawdzone)
+             */
+            bands: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Ceilings
+             * @description „za 30 dni nie wyżej niż” (sprawdzone)
+             */
+            ceilings: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Floors
+             * @description „za 30 dni nie niżej niż” (sprawdzone)
+             */
+            floors: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Horizon Hours
+             * @constant
+             */
+            horizon_hours: 720;
+            /**
+             * Touch Ceilings
+             * @description „ani razu nie wzrośnie powyżej”
+             */
+            touch_ceilings: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Touch Floors
+             * @description „ani razu nie spadnie poniżej”
+             */
+            touch_floors: components["schemas"]["ConfidenceBand"][];
         };
         /**
          * Costs

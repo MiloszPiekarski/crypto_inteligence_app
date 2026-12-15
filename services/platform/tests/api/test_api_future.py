@@ -96,3 +96,32 @@ def test_confident_forecast_equals_walk_forward_report() -> None:
         for b in c["floors"]:
             assert b["measured"] == wf[f"nie_ponizej_{b['level']}"]["coverage"]
             assert b["low"] < body["price"]
+        # S10: granice dotknięcia leżą dalej od ceny niż granice zamknięcia (ten sam poziom)
+        for b in c["touch_floors"]:
+            assert b["measured"] == wf[f"nie_dotknie_ponizej_{b['level']}"]["coverage"]
+            f = next(x for x in c["floors"] if x["level"] == b["level"])
+            assert b["low"] < f["low"] < body["price"]
+        for b in c["touch_ceilings"]:
+            assert b["measured"] == wf[f"nie_dotknie_powyzej_{b['level']}"]["coverage"]
+            g = next(x for x in c["ceilings"] if x["level"] == b["level"])
+            assert body["price"] < g["high"] < b["high"]
+        assert len(c["touch_floors"]) == len(c["touch_ceilings"]) == 2
+        # 30 dni: tylko prognozy, które trzymały pewność (reguła S27), zgodne z raportem
+        m, wm = c["month"], raw["720h"]["walk_forward"]
+        assert m is not None
+        assert m["horizon_hours"] == 720
+        shown = {
+            f"{k}_{b['level']}"
+            for kind, k in (
+                ("bands", "dwustronne"), ("floors", "nie_ponizej"), ("ceilings", "nie_powyzej"),
+                ("touch_floors", "nie_dotknie_ponizej"), ("touch_ceilings", "nie_dotknie_powyzej"),
+            )
+            for b in m[kind]
+        }  # fmt: skip
+        for key, e in wm.items():
+            level = float(key.rsplit("_", 1)[1])
+            ok = e["coverage"] >= level - 0.01 and min(e["by_year"].values()) >= level - 0.05
+            assert (key in shown) == ok, key
+        assert "nie_dotknie_ponizej_0.95" in shown
+        assert "nie_ponizej_0.9" not in shown  # 86,7% przy obietnicy 90%: niepokazywana
+        assert "dwustronne_0.95" not in shown  # 93,99% przy obietnicy 95%: o włos za mało

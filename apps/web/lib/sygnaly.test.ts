@@ -16,6 +16,7 @@ import {
   najgorszeWejscie,
   naZywoTypu,
   ocenialny,
+  pewneNaMiesiac,
   pewnePrognozy,
   powodyTypu,
   sprawdzenieSlowami,
@@ -176,6 +177,36 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, conformal)", () => {
     for (const b of [...f.confident.bands, ...f.confident.floors, ...f.confident.ceilings]) {
       expect(Math.abs(b.measured - b.level)).toBeLessThan(0.02);
     }
+  });
+
+  it("S10: granice dotknięcia w horyzoncie wykresu, z pokryciem z API", () => {
+    const f = przyszlosc as unknown as FutureChart;
+    const t = pewnePrognozy(f.confident, "BTC", 24);
+    const tf = f.confident.touch_floors.find((b) => b.level === 0.95);
+    expect(tf).toBeDefined();
+    const linia = t.find((x) => x.includes("ani razu nie spadnie poniżej"));
+    expect(linia).toContain("W ciągu 24 godzin z 95% pewnością");
+    expect(linia).toContain(`trafiało w ${procent(tf?.measured ?? 0, 1)} przypadków`);
+    expect(t.some((x) => x.includes("ani razu nie wzrośnie powyżej"))).toBe(true);
+    for (const b of [...f.confident.touch_floors, ...f.confident.touch_ceilings]) {
+      expect(b.measured).toBeGreaterThanOrEqual(b.level - 0.01);
+    }
+  });
+
+  it("S10: 30 dni tylko ze sprawdzonych prognoz i jawna informacja o pominiętych", () => {
+    const f = przyszlosc as unknown as FutureChart;
+    const m = f.confident.month;
+    expect(m).not.toBeNull();
+    const t = pewneNaMiesiac(m, "BTC");
+    // atrapa z prawdziwej konfiguracji: pasma i dna na 30 dni nie trzymały pewności
+    expect(m?.bands).toHaveLength(0);
+    expect(t.some((x) => x.includes("będzie między"))).toBe(false);
+    expect(t.some((x) => x.includes("za 30 dni nie będzie wyżej niż"))).toBe(true);
+    expect(t.some((x) => x.includes("W ciągu 30 dni z 95% pewnością ani razu nie spadnie"))).toBe(
+      true,
+    );
+    expect(t.at(-1)).toContain("Pozostałe prognozy na 30 dni pomijamy");
+    expect(pewneNaMiesiac(null, "BTC")).toEqual([]);
   });
 });
 

@@ -159,8 +159,36 @@ def test_confident_bands_reference_and_nesting() -> None:
         assert all(b.high is not None and b.high > f.price and b.low is None for b in v.ceilings)
         wf = doc["horizons"][str(hours)]["walk_forward"]
         assert b90.measured == wf["dwustronne_0.9"]["coverage"]
+        # S10: granica dotknięcia = cena · e^(q_min · σ · √H); niżej niż granica zamknięcia
+        qmin = doc["horizons"][str(hours)]["quantiles_zmin"]
+        t95 = next(b for b in v.touch_floors if b.level == 0.95)
+        assert t95.low == pytest.approx(f.price * math.exp(qmin["0.05"] * s), rel=1e-12)
+        f95 = next(b for b in v.floors if b.level == 0.95)
+        assert t95.low is not None
+        assert f95.low is not None
+        assert t95.low < f95.low
+        assert v.month is not None
+        assert v.month.hours == 720
+        if v.month.bands:
+            m95 = next(b for b in v.month.bands if b.level == 0.95)
+            assert m95.low is not None
+            assert b90.low is not None
+            assert m95.low < b90.low
         assert (v.vol_higher is None) == (hours == 168)
         if v.vol_higher is not None:
             assert v.vol_higher == (f.sigma_h > f.vol_daily_median_30d)
             assert v.vol_accuracy is not None
             assert v.vol_accuracy > 0.6  # prognoza wahań pokazywana tylko z trafnością > 60%
+
+
+def test_reliable_rule_overall_and_each_year() -> None:
+    """S10 (decyzja S27): prognoza tylko przy pokryciu ≥ poziom − 1 pkt proc. w całym teście
+    i ≥ poziom − 5 pkt proc. w każdym roku."""
+    from goatcash.signals.api import reliable  # noqa: PLC0415
+
+    assert reliable(0.9, {"coverage": 0.891, "by_year": {"2024": 0.86, "2025": 0.92}})
+    assert not reliable(0.9, {"coverage": 0.889, "by_year": {"2024": 0.9}})
+    assert not reliable(0.9, {"coverage": 0.95, "by_year": {"2024": 0.849, "2025": 0.99}})
+    assert reliable(0.95, {"coverage": 0.96})  # bez podziału na lata: tylko całość
+    assert reliable(0.9, {"coverage": 0.89, "by_year": {"2024": 0.85}})  # granice włącznie
+    assert not reliable(0.95, {"coverage": 0.9399})
