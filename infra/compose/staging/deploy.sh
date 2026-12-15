@@ -260,8 +260,27 @@ fi
 restore_if_empty "$TAG"
 compose "$TAG" up -d --wait postgres valkey
 wait_primary "$TAG"
-compose "$TAG" exec -T postgres pgbackrest --stanza=goatcash stanza-create
-compose "$TAG" exec -T postgres pgbackrest --stanza=goatcash check
+# Nocna kopia (pgBackRest) trzyma blokadę stanzy; wdrożenie w tej samej chwili kończyło się
+# „[050] unable to acquire lock” (wdrożenie 49438027426, 15.12.2026). Przy zajętej blokadzie
+# czekamy do 15 min (30 × 30 s); każdy inny błąd kończy wdrożenie od razu.
+pgbr_wait_lock() {
+  local i out
+  for i in $(seq 1 30); do
+    if out=$(compose "$TAG" exec -T postgres pgbackrest --stanza=goatcash "$@" 2>&1); then
+      printf '%s\n' "$out"
+      return 0
+    fi
+    printf '%s\n' "$out"
+    case "$out" in
+      *"[050]"*) echo "pgBackRest zajęty (nocna kopia?), czekam 30 s ($i/30)" ;;
+      *) return 1 ;;
+    esac
+    sleep 30
+  done
+  return 1
+}
+pgbr_wait_lock stanza-create
+pgbr_wait_lock check
 ./ensure-roles.sh "$TAG"
 # Migracje jednorazową usługą migrate (api.env, konto postgres, profil tools); api, ingest
 # i worker mają własne konta bez uprawnień superużytkownika i bez ról grupowych (E6, #141,
