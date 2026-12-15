@@ -152,6 +152,7 @@ describe("wykres przyszłości: wynik sprawdzenia na danych z API (audyt W2)", (
     expect(t).toContain("po 24 godzinach");
     expect(t).toContain(`${f.checked.pairs} par`);
     expect(t).toContain("niedoszacowany");
+    expect(t).not.toContain(".."); // skrót „pkt proc.” kończy zdanie, bez drugiej kropki
     expect(zastrzezenieStopu(f.checked)).toContain("dolną granicę");
   });
 });
