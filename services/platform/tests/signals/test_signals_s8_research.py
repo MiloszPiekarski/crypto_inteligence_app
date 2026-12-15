@@ -83,12 +83,13 @@ def test_buckets_calibrate_separately() -> None:
     rng = np.random.default_rng(7)
     start = pc.START - 800 * DAY
     t = np.repeat(start + np.arange(1300) * DAY, 20)
-    bucket = np.tile(np.array([0, 2] * 10), 1300)
-    z = rng.standard_normal(t.shape[0]) * np.where(bucket == 0, 0.6, 1.6)
+    bucket = np.tile(np.array([1, 3] * 10), 1300)
+    z = rng.standard_normal(t.shape[0]) * np.where(bucket == 1, 0.6, 1.6)
     out = pc.walk_forward(_frame(z, t, t + DAY, bucket))
     for name in ("niskie", "wysokie"):
         assert abs(out[name]["dwustronne_0.9"]["coverage"] - 0.9) < 0.02
     assert "zwykle" not in out
+    assert "bardzo_niskie" not in out
 
 
 def test_final_quantiles_equal_walk_forward_procedure_at_end() -> None:
@@ -101,7 +102,7 @@ def test_final_quantiles_equal_walk_forward_procedure_at_end() -> None:
     z = np.concatenate([rng.normal(0, 1, 1500), rng.normal(0, 3, 1500)])
     df = _frame(z, t, t + DAY)
     now = int(days[-1]) + DAY
-    got = pc.final_quantiles(df, now)["niskie"]["quantiles_z"]
+    got = pc.final_quantiles(df, now)["bardzo_niskie"]["quantiles_z"]
     m = pc.calibration_mask(t, t + DAY, now)
     assert m.sum() == 2 * 730
     for q, v in got.items():

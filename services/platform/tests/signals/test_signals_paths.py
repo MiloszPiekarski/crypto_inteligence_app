@@ -140,7 +140,9 @@ def _kinds() -> tuple[tuple[str, str, str], ...]:
     )  # fmt: skip
 
 
-@pytest.mark.parametrize("regime", ["niskie", "zwykle", "wysokie"])
+@pytest.mark.parametrize(
+    "regime", ["bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie"]
+)
 def test_confident_set_reference_rule_and_nesting(regime: str) -> None:
     """S8 i S10 (decyzje S25, S27; recenzja S10a): granica = cena · e^(q · σ_EWMA · √H)
     z kwantyli koszyka zmienności w `config/conformal.json`; pokazane dokładnie te prognozy,
@@ -209,10 +211,13 @@ def test_confident_view_picks_bucket_from_volatility_now() -> None:
 
     doc = json.loads(files("goatcash.signals").joinpath("config/conformal.json").read_text("utf-8"))
     edges = doc["bucket_edges"]
-    assert edges == [0.9, 1.15]
+    assert edges == [0.75, 0.9, 1.15, 1.5]
+    assert bucket_of(0.74, 1.0, edges) == "bardzo_niskie"
+    assert bucket_of(0.75, 1.0, edges) == "niskie"
     assert bucket_of(0.89, 1.0, edges) == "niskie"
     assert bucket_of(0.9, 1.0, edges) == "zwykle"
     assert bucket_of(1.15, 1.0, edges) == "wysokie"
+    assert bucket_of(1.5, 1.0, edges) == "bardzo_wysokie"
     assert bucket_of(1.0, math.nan, edges) is None
     f = simulate(_closes(1500, 9, 0.01), 24, seed=4)
     v = confident(f)

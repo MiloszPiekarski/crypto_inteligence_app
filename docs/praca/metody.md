@@ -961,7 +961,8 @@ przewagę daje wybór chwili.
 standaryzowanym z = ln(C_(t+H) / C_t) / (σ_EWMA · √H) oraz granice dotknięcia z dołków
 i szczytów świec 1 h w (t, t + H]; granica = cena · e^(q · σ_EWMA · √H), kwantyle q
 z przypadków wszystkich par z ostatnich 730 dni o wyniku znanym przed chwilą prognozy, osobno
-w trzech koszykach wahań r = σ_EWMA / mediana σ dobowej z 30 dni (< 0,9; 0,9–1,15; ≥ 1,15).
+w pięciu koszykach wahań r = σ_EWMA / mediana σ dobowej z 30 dni (< 0,75; 0,75–0,9;
+0,9–1,15; 1,15–1,5; ≥ 1,5).
 Decyzje co 6 h; walk-forward od 2024-01-01. Na stronie tylko prognozy, które w bieżącym
 koszyku trafiały najwyżej 1 pkt proc. rzadziej, niż obiecują, w każdym roku najwyżej 5 pkt
 proc. rzadziej, z dolną granicą 95% przedziału z bootstrapu bloków 3 miesięcy najwyżej

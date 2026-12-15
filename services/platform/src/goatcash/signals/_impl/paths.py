@@ -219,7 +219,7 @@ RELIABLE_TOL = 0.01
 RELIABLE_YEAR_TOL = 0.05
 RELIABLE_CI_TOL = 0.02
 MONTH_HOURS = 720
-BUCKETS = ("niskie", "zwykle", "wysokie")
+BUCKETS = ("bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie")
 
 
 def reliable(level: float, entry: dict[str, Any]) -> bool:
@@ -260,6 +260,7 @@ class ConfidentSet:
     touch_floors: tuple[Band, ...]  # „w ciągu H ani razu nie spadnie poniżej” 90 i 95% (S10)
     touch_ceilings: tuple[Band, ...]  # „w ciągu H ani razu nie wzrośnie powyżej” 90 i 95%
     omitted: int  # prognozy pominięte, bo w teście nie trzymały pewności
+    months: int  # miesiące testu w tym koszyku (0: koszyk bez pomiaru)
 
 
 @dataclass(frozen=True, slots=True)
@@ -308,7 +309,7 @@ def confident_set(
     h = cast(dict[str, Any], doc["horizons"][str(hours)])
     per = cast(dict[str, Any], h["by_bucket"]).get(regime) if regime is not None else None
     if per is None:
-        return ConfidentSet(hours, (), (), (), (), (), total)
+        return ConfidentSet(hours, (), (), (), (), (), total, 0)
     q, qmin, qmax = (
         _quantiles(per, k) for k in ("quantiles_z", "quantiles_zmin", "quantiles_zmax")
     )
@@ -346,6 +347,7 @@ def confident_set(
             b for a in _ONE for b in band(f"nie_dotknie_powyzej_{a}", a, None, px(qmax, a))
         ),
         omitted=0,
+        months=max(int(e["months"]) for e in wf.values()),
     )
     shown = sum(
         len(x) for x in (out.bands, out.floors, out.ceilings, out.touch_floors, out.touch_ceilings)
@@ -357,10 +359,13 @@ def confident(f: FuturePaths) -> ConfidentView:
     doc = _conformal_doc()
     h = cast(dict[str, Any], doc["horizons"][str(f.hours)])
     regime = bucket_of(f.sigma_h, f.vol_daily_median_30d, cast(list[float], doc["bucket_edges"]))
+    if regime is not None and regime not in h["by_bucket"]:
+        regime = None  # koszyk bez pomiaru w konfiguracji: bez prognoz, nie „nie przeszły testu”
     main = confident_set(doc, f.hours, f.price, f.sigma_h, regime)
+    month_doc = cast(dict[str, Any] | None, doc["horizons"].get(str(MONTH_HOURS)))
     month = (
         confident_set(doc, MONTH_HOURS, f.price, f.sigma_h, regime)
-        if str(MONTH_HOURS) in doc["horizons"]
+        if month_doc is not None and regime is not None and regime in month_doc["by_bucket"]
         else None
     )
     vol = cast(dict[str, Any] | None, h.get("volatility"))

@@ -1934,7 +1934,7 @@
                 "type": "null"
               }
             ],
-            "description": "prognozy na 30 dni"
+            "description": "prognozy na 30 dni (null: koszyk wahań nieznany albo bez pomiaru)"
           },
           "omitted": {
             "description": "prognozy pominięte: w teście nie trzymały pewności",
@@ -2010,9 +2010,11 @@
             "anyOf": [
               {
                 "enum": [
+                  "bardzo_niskie",
                   "niskie",
                   "zwykle",
-                  "wysokie"
+                  "wysokie",
+                  "bardzo_wysokie"
                 ],
                 "type": "string"
               },
@@ -2075,6 +2077,12 @@
             "title": "Horizon Hours",
             "type": "integer"
           },
+          "months": {
+            "description": "miesiące testu w bieżącym koszyku wahań",
+            "minimum": 1.0,
+            "title": "Months",
+            "type": "integer"
+          },
           "omitted": {
             "description": "prognozy pominięte: w teście nie trzymały pewności",
             "minimum": 0.0,
@@ -2105,7 +2113,8 @@
           "ceilings",
           "touch_floors",
           "touch_ceilings",
-          "omitted"
+          "omitted",
+          "months"
         ],
         "title": "ConfidentMonth",
         "type": "object"

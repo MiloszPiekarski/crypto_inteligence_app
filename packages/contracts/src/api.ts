@@ -1478,7 +1478,7 @@ export interface components {
              * @description „nie spadnie poniżej” 90 i 95%
              */
             floors: components["schemas"]["ConfidenceBand"][];
-            /** @description prognozy na 30 dni */
+            /** @description prognozy na 30 dni (null: koszyk wahań nieznany albo bez pomiaru) */
             month: components["schemas"]["ConfidentMonth"] | null;
             /**
              * Omitted
@@ -1521,7 +1521,7 @@ export interface components {
              * Volatility Regime
              * @description wahania teraz wobec ostatnich 30 dni (kalibracja i pokrycie tego koszyka); null: nieznane, bez prognoz
              */
-            volatility_regime: ("niskie" | "zwykle" | "wysokie") | null;
+            volatility_regime: ("bardzo_niskie" | "niskie" | "zwykle" | "wysokie" | "bardzo_wysokie") | null;
         };
         /**
          * ConfidentMonth
@@ -1548,6 +1548,11 @@ export interface components {
              * @constant
              */
             horizon_hours: 720;
+            /**
+             * Months
+             * @description miesiące testu w bieżącym koszyku wahań
+             */
+            months: number;
             /**
              * Omitted
              * @description prognozy pominięte: w teście nie trzymały pewności

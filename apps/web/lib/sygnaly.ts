@@ -336,18 +336,24 @@ function zdaniaHoryzontu(
   return out;
 }
 
-/** Koszyk wahań słowami (pole `volatility_regime` z API). */
-export const WAHANIA: Record<"niskie" | "zwykle" | "wysokie", string> = {
-  niskie: "niższe niż zwykle w ostatnich 30 dniach",
-  zwykle: "takie jak zwykle w ostatnich 30 dniach",
-  wysokie: "wyższe niż zwykle w ostatnich 30 dniach",
+/** Koszyk wahań słowami (pole `volatility_regime` z API, r = σ teraz / mediana σ z 30 dni). */
+export const WAHANIA: Record<NonNullable<FutureChart["confident"]["volatility_regime"]>, string> = {
+  bardzo_niskie: "dużo niższe niż zwykle (poniżej 0,75 mediany z ostatnich 30 dni)",
+  niskie: "niższe niż zwykle (0,75–0,9 mediany z ostatnich 30 dni)",
+  zwykle: "takie jak zwykle (0,9–1,15 mediany z ostatnich 30 dni)",
+  wysokie: "wyższe niż zwykle (1,15–1,5 mediany z ostatnich 30 dni)",
+  bardzo_wysokie: "dużo wyższe niż zwykle (powyżej 1,5 mediany z ostatnich 30 dni)",
 };
+
+/** Powód pominięcia prognozy: dokładnie warunki reguły S27 (recenzja S10a, W2). */
+const WARUNEK = "pokrycie w całym teście, w każdym roku i w dolnej granicy przedziału niepewności";
 
 /**
  * Prognozy z wysoką i prawdziwą pewnością (krok S8, decyzja S25; S10, decyzja S27): pasma
  * conformal i granice dotknięcia z API (`confident`) słowami. API daje tylko prognozy, które
- * w teście poza próbą trzymały pewność przy wahaniach takich jak teraz; każda z pokryciem
- * i najgorszym rokiem, a liczba pominiętych wprost (recenzja S10a: B2, W1, D2).
+ * w teście poza próbą trzymały pewność przy wahaniach takich jak teraz; najpierw te wahania,
+ * potem każda prognoza z pokryciem i najgorszym rokiem, na końcu liczba pominiętych i powód
+ * (recenzja S10a: B2, W1, W2, D2).
  */
 export function pewnePrognozy(
   c: FutureChart["confident"],
@@ -356,21 +362,29 @@ export function pewnePrognozy(
   quote = "USDT",
 ): string[] {
   if (c.volatility_regime === null) {
-    return ["Bez prognoz z pewnością: brak pełnych 30 dni danych o wahaniach tej waluty."];
+    return [
+      "Bez prognoz z pewnością: brak pełnych 30 dni danych o wahaniach tej waluty albo pomiaru " +
+        "w teście dla takich wahań.",
+    ];
   }
   const kiedy = godziny === 24 ? "za 24 godziny" : "za 7 dni";
   const okres = godziny === 24 ? "24 godzin" : "7 dni";
-  const out = zdaniaHoryzontu(c, asset, kiedy, okres, quote);
+  const out = [
+    `Wahania teraz: ${WAHANIA[c.volatility_regime]}; poniższe liczby zmierzono w teście przy ` +
+      "takich wahaniach.",
+    ...zdaniaHoryzontu(c, asset, kiedy, okres, quote),
+  ];
   if (c.volatility_higher !== null && c.volatility_accuracy !== null) {
     out.push(
-      `Wahania w najbliższej dobie: ${c.volatility_higher ? "większe" : "mniejsze"} niż zwykle ` +
-        `w ostatnim miesiącu (ta prognoza trafiała w ${procent(c.volatility_accuracy, 0)} przypadków).`,
+      `W najbliższej dobie wahania będą ${c.volatility_higher ? "większe" : "mniejsze"} niż ` +
+        `mediana z ostatnich 30 dni (ta prognoza trafiała w ${procent(c.volatility_accuracy, 0)} ` +
+        "przypadków).",
     );
   }
   if (c.omitted > 0) {
     out.push(
-      `Pozostałe prognozy na ten horyzont (${c.omitted}) pomijamy: przy wahaniach ` +
-        `${WAHANIA[c.volatility_regime]} w teście trafiały rzadziej, niż obiecywały.`,
+      `Pozostałe prognozy na ten horyzont (${c.omitted}) pomijamy: przy takich wahaniach ` +
+        `w teście nie spełniły warunku pewności (${WARUNEK}).`,
     );
   }
   return out;
@@ -378,7 +392,8 @@ export function pewnePrognozy(
 
 /**
  * Prognozy na 30 dni (krok S10, decyzja S27): tylko te, które w teście trzymały pewność przy
- * wahaniach takich jak teraz; gdy żadna nie przeszła, mówimy to wprost (recenzja S10a, W2).
+ * wahaniach takich jak teraz; gdy żadna nie przeszła, mówimy to wprost z liczbą miesięcy testu
+ * z API (recenzja S10a, W2).
  */
 export function pewneNaMiesiac(
   m: FutureChart["confident"]["month"],
@@ -389,14 +404,14 @@ export function pewneNaMiesiac(
   const out = zdaniaHoryzontu(m, asset, "za 30 dni", "30 dni", quote);
   if (out.length === 0) {
     return [
-      "Na 30 dni nie pokazujemy żadnej prognozy z pewnością: w teście (ok. 35 miesięcy, " +
-        "przypadki w miesiącu są zależne) żadna nie trzymała obiecanej pewności w każdym roku.",
+      `Na 30 dni nie pokazujemy żadnej prognozy z pewnością: w teście (${m.months} miesięcy ` +
+        `przy takich wahaniach) żadna nie spełniła warunku pewności (${WARUNEK}).`,
     ];
   }
   if (m.omitted > 0) {
     out.push(
-      `Pozostałe prognozy na 30 dni (${m.omitted}) pomijamy: w teście trafiały rzadziej, niż ` +
-        "obiecywały (w całym teście albo w którymś roku).",
+      `Pozostałe prognozy na 30 dni (${m.omitted}) pomijamy: w teście nie spełniły warunku ` +
+        `pewności (${WARUNEK}).`,
     );
   }
   return out;

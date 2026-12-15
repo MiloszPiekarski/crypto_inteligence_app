@@ -13,10 +13,11 @@ a pewność jest mierzona osobno dla wahań niższych, zwykłych i wyższych ni�
   godzinie), z = ln(C_(t+H) / C_t) / (σ_EWMA · √H), z_min i z_max z dołków i szczytów świec
   1 h w (t, t + H] w tej samej skali. σ_EWMA jak w `simulate` (λ = 0,94, zwroty przez lukę
   pominięte).
-- Koszyk wahań r = σ_EWMA / mediana σ dobowej z 30 dni (znane w chwili decyzji): `niskie`
-  r < 0,9, `zwykłe` 0,9–1,15, `wysokie` ≥ 1,15. σ_EWMA wraca do średniej, więc bez koszyków
+- Koszyk wahań r = σ_EWMA / mediana σ dobowej z 30 dni (znane w chwili decyzji): pięć koszyków
+  < 0,75; 0,75–0,9; 0,9–1,15; 1,15–1,5; ≥ 1,5. σ_EWMA wraca do średniej, więc bez koszyków
   pasmo 90% na 24 h trafiało w 85% przy wahaniach niższych niż zwykle i w 94% przy wyższych
-  (recenzja, B2): średnia z całego testu nie była prawdziwa w danej chwili.
+  (recenzja, B2): średnia z całego testu nie była prawdziwa w danej chwili. Przy trzech
+  koszykach na skrajach nadal spadało (r < 0,75: 87%; ponowna recenzja, W1), więc pięć.
 - Walk-forward od 2024-01-01: kwantyle dla chwili t tylko z przypadków tego samego koszyka,
   których wynik był znany przed t (ostatnie 730 dni). Kwantyle produkcyjne tą samą procedurą
   w chwili końca danych (recenzja, B1: wcześniej, także w S8, brane z ogona ramki ułożonej
@@ -33,83 +34,88 @@ API podaje wprost, strona też.
 
 ## Wyniki (świece 20 par do 04.12.2026, test od 2024-01-01)
 
-**24 godziny** (pokrycie / najgorszy rok / dolna granica przedziału; ✓ = pokazywane)
+**24 godziny** (pokrycie / najgorszy rok / dolna granica przedziału; ✓ = pokazywane; kolumny: r = σ teraz / mediana σ z 30 dni)
 
-| Prognoza | niskie wahania | zwykłe | wysokie |
-| --- | --- | --- | --- |
-| pasmo 80% | 79,1 / 78,0 / 77,6 ✗ | 79,5 / 78,9 / 78,5 ✓ | 79,8 / 78,8 / 78,9 ✓ |
-| pasmo 90% | 89,7 / 88,9 / 88,8 ✓ | 89,6 / 88,9 / 88,9 ✓ | 89,8 / 89,0 / 89,1 ✓ |
-| pasmo 95% | 95,1 / 94,5 / 94,5 ✓ | 95,0 / 94,4 / 94,5 ✓ | 94,8 / 94,5 / 94,2 ✓ |
-| za H nie niżej niż 90% | 89,6 / 89,1 / 88,2 ✓ | 89,1 / 88,0 / 88,2 ✓ | 88,9 / 87,7 / 87,4 ✗ |
-| za H nie niżej niż 95% | 95,0 / 94,3 / 93,9 ✓ | 94,6 / 93,9 / 93,8 ✓ | 94,2 / 93,3 / 93,0 ✗ |
-| za H nie wyżej niż 90% | 89,5 / 88,9 / 88,0 ✗ | 90,4 / 89,9 / 89,2 ✓ | 90,8 / 89,2 / 88,8 ✓ |
-| za H nie wyżej niż 95% | 94,7 / 94,5 / 94,0 ✓ | 95,0 / 94,9 / 94,2 ✓ | 95,5 / 94,8 / 94,2 ✓ |
-| ani razu poniżej 90% | 90,4 / 89,5 / 88,7 ✓ | 90,2 / 89,9 / 88,8 ✓ | 89,6 / 88,9 / 87,8 ✗ |
-| ani razu poniżej 95% | 95,6 / 95,5 / 94,5 ✓ | 95,3 / 95,1 / 94,4 ✓ | 94,6 / 93,8 / 92,9 ✗ |
-| ani razu powyżej 90% | 89,7 / 89,2 / 88,5 ✓ | 90,3 / 88,5 / 89,0 ✓ | 91,1 / 90,2 / 89,1 ✓ |
-| ani razu powyżej 95% | 95,1 / 94,4 / 94,2 ✓ | 95,1 / 93,9 / 94,1 ✓ | 95,7 / 95,1 / 94,4 ✓ |
+| Prognoza               | r < 0,75             | r 0,75–0,9           | r 0,9–1,15           | r 1,15–1,5           | r ≥ 1,5              |
+| ---------------------- | -------------------- | -------------------- | -------------------- | -------------------- | -------------------- |
+| pasmo 80%              | 78,2 / 77,3 / 76,4 ✗ | 79,4 / 78,5 / 78,0 ✓ | 79,5 / 78,9 / 78,5 ✓ | 80,3 / 79,2 / 79,4 ✓ | 79,0 / 76,7 / 76,9 ✗ |
+| pasmo 90%              | 89,5 / 88,6 / 88,1 ✓ | 89,6 / 89,2 / 89,1 ✓ | 89,6 / 88,9 / 88,9 ✓ | 90,1 / 89,2 / 89,1 ✓ | 89,4 / 88,2 / 88,0 ✓ |
+| pasmo 95%              | 94,8 / 94,0 / 93,8 ✓ | 95,2 / 94,8 / 94,9 ✓ | 95,0 / 94,4 / 94,5 ✓ | 94,9 / 94,7 / 94,0 ✓ | 94,7 / 93,8 / 93,8 ✓ |
+| za H nie niżej niż 90% | 89,3 / 88,9 / 87,4 ✗ | 89,5 / 89,2 / 88,5 ✓ | 89,1 / 88,0 / 88,2 ✓ | 89,0 / 88,1 / 87,3 ✗ | 89,1 / 86,5 / 86,7 ✗ |
+| za H nie niżej niż 95% | 95,0 / 93,8 / 93,6 ✓ | 94,8 / 94,5 / 94,0 ✓ | 94,6 / 93,9 / 93,8 ✓ | 94,2 / 93,4 / 92,6 ✗ | 94,4 / 92,7 / 92,7 ✗ |
+| za H nie wyżej niż 90% | 88,9 / 88,4 / 87,5 ✗ | 89,9 / 89,3 / 88,2 ✓ | 90,4 / 89,9 / 89,2 ✓ | 91,3 / 90,7 / 90,0 ✓ | 90,0 / 86,9 / 86,8 ✗ |
+| za H nie wyżej niż 95% | 94,6 / 94,4 / 93,8 ✓ | 94,8 / 94,5 / 93,8 ✓ | 95,0 / 94,9 / 94,2 ✓ | 95,8 / 95,7 / 94,9 ✓ | 95,0 / 93,5 / 93,2 ✓ |
+| ani razu poniżej 90%   | 90,2 / 89,7 / 88,2 ✓ | 90,3 / 89,7 / 88,9 ✓ | 90,2 / 89,9 / 88,8 ✓ | 89,9 / 89,1 / 87,6 ✗ | 89,2 / 88,5 / 87,1 ✗ |
+| ani razu poniżej 95%   | 95,5 / 94,8 / 94,2 ✓ | 95,4 / 94,7 / 94,4 ✓ | 95,3 / 95,1 / 94,4 ✓ | 94,6 / 93,2 / 92,5 ✗ | 94,4 / 93,2 / 92,7 ✗ |
+| ani razu powyżej 90%   | 89,5 / 89,1 / 88,0 ✓ | 90,0 / 89,1 / 88,7 ✓ | 90,3 / 88,5 / 89,0 ✓ | 91,5 / 89,9 / 90,1 ✓ | 90,5 / 88,0 / 87,2 ✗ |
+| ani razu powyżej 95%   | 94,9 / 94,1 / 94,0 ✓ | 95,0 / 94,4 / 94,1 ✓ | 95,1 / 93,9 / 94,1 ✓ | 96,0 / 95,0 / 95,0 ✓ | 95,2 / 93,9 / 93,2 ✓ |
 
-Przypadki: niskie 30921, zwykłe 24948, wysokie 29567; 36 miesięcy testu.
+Przypadki: r < 0,75: 15159, r 0,75–0,9: 15762, r 0,9–1,15: 24948, r 1,15–1,5: 16705, r ≥ 1,5: 12862; 36 miesięcy testu.
 
-**7 dni** (pokrycie / najgorszy rok / dolna granica przedziału; ✓ = pokazywane)
+**7 dni** (pokrycie / najgorszy rok / dolna granica przedziału; ✓ = pokazywane; kolumny: r = σ teraz / mediana σ z 30 dni)
 
-| Prognoza | niskie wahania | zwykłe | wysokie |
-| --- | --- | --- | --- |
-| pasmo 80% | 81,5 / 80,4 / 79,0 ✓ | 80,2 / 78,2 / 78,2 ✓ | 78,8 / 78,3 / 76,7 ✗ |
-| pasmo 90% | 91,2 / 88,8 / 89,6 ✓ | 90,0 / 89,2 / 88,1 ✓ | 88,9 / 87,8 / 86,9 ✗ |
-| pasmo 95% | 95,7 / 92,8 / 94,3 ✓ | 94,6 / 93,9 / 93,2 ✓ | 94,1 / 93,4 / 92,5 ✗ |
-| za H nie niżej niż 90% | 90,8 / 89,3 / 87,1 ✗ | 88,3 / 87,0 / 85,0 ✗ | 86,9 / 84,5 / 82,6 ✗ |
-| za H nie niżej niż 95% | 95,9 / 94,4 / 94,0 ✓ | 93,9 / 93,2 / 91,5 ✗ | 93,0 / 91,2 / 89,9 ✗ |
-| za H nie wyżej niż 90% | 90,8 / 90,0 / 87,8 ✗ | 91,9 / 90,2 / 88,5 ✓ | 91,9 / 87,5 / 88,0 ✗ |
-| za H nie wyżej niż 95% | 95,3 / 94,4 / 93,2 ✓ | 96,1 / 94,3 / 93,6 ✓ | 95,9 / 93,6 / 93,4 ✓ |
-| ani razu poniżej 90% | 91,4 / 89,0 / 87,4 ✗ | 89,0 / 86,5 / 85,7 ✗ | 87,7 / 86,2 / 83,4 ✗ |
-| ani razu poniżej 95% | 96,2 / 95,3 / 94,1 ✓ | 94,0 / 92,5 / 91,6 ✗ | 93,8 / 92,2 / 90,8 ✗ |
-| ani razu powyżej 90% | 91,4 / 90,1 / 88,6 ✓ | 92,0 / 88,6 / 88,4 ✓ | 91,8 / 88,9 / 87,7 ✗ |
-| ani razu powyżej 95% | 95,5 / 93,7 / 93,5 ✓ | 96,1 / 93,4 / 93,4 ✓ | 95,7 / 93,5 / 93,0 ✓ |
+| Prognoza               | r < 0,75             | r 0,75–0,9           | r 0,9–1,15           | r 1,15–1,5           | r ≥ 1,5              |
+| ---------------------- | -------------------- | -------------------- | -------------------- | -------------------- | -------------------- |
+| pasmo 80%              | 81,8 / 79,2 / 78,1 ✓ | 80,4 / 77,4 / 78,2 ✓ | 80,2 / 78,2 / 78,2 ✓ | 78,7 / 77,9 / 76,2 ✗ | 79,3 / 76,9 / 76,6 ✗ |
+| pasmo 90%              | 91,4 / 87,2 / 89,2 ✓ | 90,4 / 89,7 / 88,8 ✓ | 90,0 / 89,2 / 88,1 ✓ | 88,7 / 87,2 / 86,4 ✗ | 89,0 / 86,9 / 86,6 ✗ |
+| pasmo 95%              | 95,6 / 92,1 / 94,0 ✓ | 95,1 / 93,7 / 93,7 ✓ | 94,6 / 93,9 / 93,2 ✓ | 93,9 / 93,1 / 92,2 ✗ | 94,4 / 93,0 / 92,5 ✗ |
+| za H nie niżej niż 90% | 91,2 / 87,6 / 86,8 ✗ | 90,1 / 87,5 / 87,1 ✗ | 88,3 / 87,0 / 85,0 ✗ | 86,4 / 84,0 / 81,8 ✗ | 87,5 / 82,2 / 83,0 ✗ |
+| za H nie niżej niż 95% | 96,2 / 93,1 / 94,1 ✓ | 95,2 / 93,8 / 93,2 ✓ | 93,9 / 93,2 / 91,5 ✗ | 92,7 / 91,2 / 89,3 ✗ | 93,4 / 89,3 / 90,1 ✗ |
+| za H nie wyżej niż 90% | 90,6 / 89,1 / 87,1 ✗ | 90,3 / 89,9 / 87,2 ✗ | 91,9 / 90,2 / 88,5 ✓ | 92,3 / 88,9 / 88,5 ✓ | 91,8 / 86,2 / 87,2 ✗ |
+| za H nie wyżej niż 95% | 95,2 / 94,1 / 93,1 ✓ | 95,2 / 94,2 / 92,7 ✗ | 96,1 / 94,3 / 93,6 ✓ | 96,0 / 94,3 / 93,6 ✓ | 95,6 / 91,9 / 92,5 ✗ |
+| ani razu poniżej 90%   | 92,1 / 89,6 / 87,7 ✗ | 90,4 / 86,3 / 87,0 ✗ | 89,0 / 86,5 / 85,7 ✗ | 87,5 / 87,0 / 83,1 ✗ | 88,6 / 84,2 / 83,8 ✗ |
+| ani razu poniżej 95%   | 96,7 / 93,9 / 94,6 ✓ | 95,3 / 92,8 / 92,8 ✗ | 94,0 / 92,5 / 91,6 ✗ | 93,5 / 93,0 / 90,5 ✗ | 94,6 / 90,4 / 90,6 ✗ |
+| ani razu powyżej 90%   | 91,3 / 90,3 / 88,4 ✓ | 91,2 / 89,3 / 88,1 ✓ | 92,0 / 88,6 / 88,4 ✓ | 92,1 / 90,4 / 88,1 ✓ | 91,5 / 86,8 / 86,5 ✗ |
+| ani razu powyżej 95%   | 95,4 / 93,7 / 93,5 ✓ | 95,7 / 93,4 / 93,0 ✓ | 96,1 / 93,4 / 93,4 ✓ | 96,0 / 94,7 / 93,5 ✓ | 95,3 / 91,9 / 92,0 ✗ |
 
-Przypadki: niskie 30698, zwykłe 24765, wysokie 29469; 35 miesięcy testu.
+Przypadki: r < 0,75: 15075, r 0,75–0,9: 15623, r 0,9–1,15: 24765, r 1,15–1,5: 16656, r ≥ 1,5: 12813; 35 miesięcy testu.
 
-**30 dni** (pokrycie / najgorszy rok / dolna granica przedziału; ✓ = pokazywane)
+**30 dni** (pokrycie / najgorszy rok / dolna granica przedziału; ✓ = pokazywane; kolumny: r = σ teraz / mediana σ z 30 dni)
 
-| Prognoza | niskie wahania | zwykłe | wysokie |
-| --- | --- | --- | --- |
-| pasmo 80% | 79,7 / 68,2 / 73,2 ✗ | 76,3 / 69,1 / 71,7 ✗ | 73,8 / 69,6 / 70,4 ✗ |
-| pasmo 90% | 88,7 / 80,6 / 85,0 ✗ | 86,0 / 80,2 / 82,1 ✗ | 84,6 / 81,2 / 81,2 ✗ |
-| pasmo 95% | 94,2 / 89,5 / 91,9 ✗ | 92,0 / 88,4 / 88,7 ✗ | 90,9 / 88,4 / 87,8 ✗ |
-| za H nie niżej niż 90% | 88,3 / 81,4 / 81,3 ✗ | 84,1 / 79,5 / 77,3 ✗ | 82,6 / 78,7 / 75,7 ✗ |
-| za H nie niżej niż 95% | 93,5 / 89,0 / 90,0 ✗ | 90,1 / 85,6 / 85,1 ✗ | 89,2 / 84,9 / 84,2 ✗ |
-| za H nie wyżej niż 90% | 91,4 / 86,8 / 85,2 ✗ | 92,2 / 88,5 / 86,2 ✗ | 91,2 / 86,2 / 84,4 ✗ |
-| za H nie wyżej niż 95% | 95,2 / 91,6 / 90,9 ✗ | 95,9 / 93,5 / 91,9 ✗ | 95,4 / 91,3 / 90,8 ✗ |
-| ani razu poniżej 90% | 90,7 / 87,0 / 85,9 ✗ | 86,3 / 83,7 / 81,0 ✗ | 83,9 / 81,8 / 77,0 ✗ |
-| ani razu poniżej 95% | 95,3 / 93,2 / 92,0 ✗ | 92,9 / 91,4 / 89,1 ✗ | 90,9 / 90,1 / 86,5 ✗ |
-| ani razu powyżej 90% | 90,8 / 84,9 / 84,4 ✗ | 91,6 / 87,6 / 84,9 ✗ | 91,0 / 86,0 / 84,4 ✗ |
-| ani razu powyżej 95% | 95,0 / 90,3 / 90,2 ✗ | 95,7 / 93,1 / 91,6 ✗ | 95,2 / 91,4 / 91,3 ✗ |
+| Prognoza               | r < 0,75             | r 0,75–0,9           | r 0,9–1,15           | r 1,15–1,5           | r ≥ 1,5              |
+| ---------------------- | -------------------- | -------------------- | -------------------- | -------------------- | -------------------- |
+| pasmo 80%              | 79,8 / 67,5 / 73,4 ✗ | 78,5 / 68,4 / 72,4 ✗ | 76,3 / 69,1 / 71,7 ✗ | 73,4 / 67,0 / 69,0 ✗ | 74,4 / 72,2 / 70,9 ✗ |
+| pasmo 90%              | 89,4 / 80,5 / 85,4 ✗ | 87,4 / 79,7 / 83,5 ✗ | 86,0 / 80,2 / 82,1 ✗ | 84,1 / 79,6 / 79,8 ✗ | 85,2 / 82,4 / 82,1 ✗ |
+| pasmo 95%              | 94,2 / 88,6 / 91,3 ✗ | 92,5 / 88,1 / 89,9 ✗ | 92,0 / 88,4 / 88,7 ✗ | 90,5 / 87,9 / 86,4 ✗ | 91,3 / 88,5 / 88,7 ✗ |
+| za H nie niżej niż 90% | 89,2 / 81,9 / 82,3 ✗ | 86,6 / 80,6 / 79,3 ✗ | 84,1 / 79,5 / 77,3 ✗ | 82,0 / 76,7 / 74,4 ✗ | 82,9 / 79,9 / 76,2 ✗ |
+| za H nie niżej niż 95% | 94,5 / 89,6 / 91,1 ✗ | 92,0 / 87,4 / 87,7 ✗ | 90,1 / 85,6 / 85,1 ✗ | 88,7 / 83,1 / 83,0 ✗ | 89,7 / 85,5 / 84,9 ✗ |
+| za H nie wyżej niż 90% | 90,7 / 85,6 / 84,2 ✗ | 91,8 / 87,8 / 85,9 ✗ | 92,2 / 88,5 / 86,2 ✗ | 91,4 / 86,0 / 84,6 ✗ | 91,5 / 86,6 / 84,3 ✗ |
+| za H nie wyżej niż 95% | 94,9 / 90,8 / 90,5 ✗ | 95,4 / 92,3 / 91,0 ✗ | 95,9 / 93,5 / 91,9 ✗ | 95,4 / 90,6 / 90,4 ✗ | 95,5 / 91,6 / 90,9 ✗ |
+| ani razu poniżej 90%   | 91,5 / 88,0 / 87,0 ✗ | 88,9 / 84,5 / 83,8 ✗ | 86,3 / 83,7 / 81,0 ✗ | 83,3 / 81,2 / 76,3 ✗ | 84,4 / 81,1 / 77,2 ✗ |
+| ani razu poniżej 95%   | 95,6 / 93,9 / 92,0 ✗ | 94,4 / 92,8 / 90,9 ✗ | 92,9 / 91,4 / 89,1 ✗ | 90,7 / 90,0 / 86,2 ✗ | 91,3 / 87,7 / 86,2 ✗ |
+| ani razu powyżej 90%   | 90,5 / 83,9 / 83,9 ✗ | 90,9 / 85,2 / 83,8 ✗ | 91,6 / 87,6 / 84,9 ✗ | 90,9 / 86,0 / 83,8 ✗ | 90,7 / 84,7 / 83,1 ✗ |
+| ani razu powyżej 95%   | 94,6 / 89,2 / 89,4 ✗ | 95,2 / 90,8 / 90,1 ✗ | 95,7 / 93,1 / 91,6 ✗ | 95,2 / 91,1 / 90,9 ✗ | 95,2 / 91,0 / 90,5 ✗ |
 
-Przypadki: niskie 30384, zwykłe 24252, wysokie 28364; 35 miesięcy testu.
+Przypadki: r < 0,75: 14942, r 0,75–0,9: 15442, r 0,9–1,15: 24252, r 1,15–1,5: 16030, r ≥ 1,5: 12334; 35 miesięcy testu.
 
 ## Wnioski
 
-- **24 godziny:** przechodzi 9 z 11 prognoz przy wahaniach niskich, 11 przy zwykłych
-  i 7 przy wysokich; przy wysokich odpadają dna i granice dotknięcia w dół (spadki po
-  okresach dużych wahań są głębsze).
-- **7 dni:** 8 z 11 przy niskich wahaniach, 7 przy zwykłych (pasma i granice w górę) i 2
-  przy wysokich (tylko granice w górę 95%).
+- **24 godziny:** przechodzi 8, 11, 11, 7 i 4 z 11 prognoz (od wahań dużo niższych do
+  dużo wyższych niż zwykle); przy wysokich wahaniach odpadają dna i granice dotknięcia w dół
+  (spadki po okresach dużych wahań są głębsze).
+- **7 dni:** 8, 6, 7, 4 i 0 z 11; przy wahaniach dużo wyższych niż zwykle żadna prognoza
+  na 7 dni nie trzymała pewności.
 - **30 dni:** nie przechodzi nic. Najgorszy rok jest 5–20 pkt proc. poniżej obietnicy
   (2026: rynek spadkowy), a 35 miesięcy testu to za mało niezależnych przypadków, żeby
   obiecywać 90–95% na miesiąc. Strona mówi to wprost zamiast pokazywać liczby.
 - **Pasma z S8 były częściowo zbyt pewne siebie:** w pojedynczym stanie wahań (np. 7 dni przy
-  wysokich wahaniach pasmo 90% → 88,9%) i przez kwantyle z niepełnego wycinka danych (B1).
+  wahaniach 1,15–1,5 mediany pasmo 90% → 88,7%) i przez kwantyle z niepełnego wycinka danych (B1).
   Po S10a pokazujemy mniej liczb, ale każda trzymała pewność w warunkach takich jak teraz.
 
 **Warianty sprawdzone dla 30 dni przed recenzją (bez poprawy):** σ z odchylenia zwrotów z 30
 i 90 dni zamiast σ_EWMA, okno kalibracji 365 zamiast 730 dni; najgorszy rok pasma 90% spadał
 we wszystkich wariantach (77,8–81,4% wobec 82,5%).
 
+**Ograniczenie (ponowna recenzja, D3):** prognozy do pokazania wybieramy na tym samym teście,
+którego pokrycie podajemy, a granice koszyków dobrano po obejrzeniu danych. Dolna granica
+przedziału i warunek każdego roku ograniczają ten efekt, ale go nie usuwają; pełne
+rozwiązanie to sprawdzenie na nowych miesiącach (dziennik na żywo).
+
 ## Co widzi użytkownik
 
-Na stronie waluty nad wykresem przyszłości (24 h albo 7 dni): „Prognozy liczone od …”, potem
-tylko sprawdzone prognozy, np. „Z 95% pewnością za 24 godziny nie będzie niżej niż X (w teście
-przy podobnych wahaniach trafiało w 95,0% przypadków, w najgorszym roku w 94,3%)” i „W ciągu
+Na stronie waluty nad wykresem przyszłości (24 h albo 7 dni): „Prognozy liczone od …”, opis wahań
+teraz („Wahania teraz: … mediany z ostatnich 30 dni”), potem tylko sprawdzone prognozy, np. „Z 95% pewnością za 24 godziny nie będzie niżej niż X (w teście
+przy podobnych wahaniach trafiało w …%, w najgorszym roku w …%)” i „W ciągu
 24 godzin z 95% pewnością cena ani razu nie spadnie poniżej Y (…)”, prognoza wahań i zdanie
 „Pozostałe prognozy na ten horyzont (N) pomijamy: przy wahaniach … w teście trafiały rzadziej,
 niż obiecywały”. Pod spodem „Na 30 dni”: obecnie zdanie, że żadna prognoza nie trzymała

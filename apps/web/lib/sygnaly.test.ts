@@ -173,10 +173,13 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
     const t = pewnePrognozy(f24.confident, "BTC", 24);
     const b90 = f24.confident.bands.find((b) => b.level === 0.9);
     expect(b90).toBeDefined();
-    expect(t[0]).toContain("Z 90% pewnością cena BTC za 24 godziny będzie między");
-    expect(t[0]).toContain(`trafiało w ${procent(b90?.measured ?? 0, 1)} przypadków`);
-    expect(t[0]).toContain(`w najgorszym roku w ${procent(b90?.worst_year ?? 0, 1)}`);
-    expect(t.some((x) => x.startsWith("Wahania w najbliższej dobie"))).toBe(true);
+    expect(t[0]).toContain("Wahania teraz: dużo niższe niż zwykle (poniżej 0,75 mediany");
+    expect(t[1]).toContain("Z 90% pewnością cena BTC za 24 godziny będzie między");
+    expect(t[1]).toContain(`trafiało w ${procent(b90?.measured ?? 0, 1)} przypadków`);
+    expect(t[1]).toContain(`w najgorszym roku w ${procent(b90?.worst_year ?? 0, 1)}`);
+    expect(
+      t.some((x) => x.startsWith("W najbliższej dobie wahania będą mniejsze niż mediana")),
+    ).toBe(true);
     // każda pokazana prognoza trzymała pewność (reguła S27 liczona w API)
     const c = f24.confident;
     for (const b of [
@@ -205,12 +208,13 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
     const t = pewnePrognozy(c, "BTC", 24);
     expect(c.omitted).toBeGreaterThan(0);
     expect(t.at(-1)).toContain(`Pozostałe prognozy na ten horyzont (${c.omitted}) pomijamy`);
-    expect(t.at(-1)).toContain("wyższe niż zwykle");
+    expect(t.at(-1)).toContain("dolnej granicy przedziału niepewności");
     expect(pewnePrognozy({ ...c, omitted: 0 }, "BTC", 24).some((x) => x.includes("pomijamy"))).toBe(
       false,
     );
     expect(pewnePrognozy({ ...c, volatility_regime: null }, "BTC", 24)).toEqual([
-      "Bez prognoz z pewnością: brak pełnych 30 dni danych o wahaniach tej waluty.",
+      "Bez prognoz z pewnością: brak pełnych 30 dni danych o wahaniach tej waluty albo pomiaru " +
+        "w teście dla takich wahań.",
     ]);
   });
 
@@ -222,6 +226,7 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
     expect(pewneNaMiesiac(m, "BTC")).toEqual([
       expect.stringContaining("Na 30 dni nie pokazujemy żadnej prognozy z pewnością"),
     ]);
+    expect(pewneNaMiesiac(m, "BTC")[0]).toContain(`w teście (${m.months} miesięcy`);
     const b = {
       level: 0.95,
       low: null,

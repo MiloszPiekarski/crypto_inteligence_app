@@ -994,6 +994,7 @@ class ConfidentMonth(Model):
     touch_floors: list[ConfidenceBand] = Field(description="„ani razu nie spadnie poniżej”")
     touch_ceilings: list[ConfidenceBand] = Field(description="„ani razu nie wzrośnie powyżej”")
     omitted: int = Field(ge=0, description="prognozy pominięte: w teście nie trzymały pewności")
+    months: int = Field(ge=1, description="miesiące testu w bieżącym koszyku wahań")
 
 
 class ConfidentForecast(Model):
@@ -1012,11 +1013,15 @@ class ConfidentForecast(Model):
         description="„w ciągu horyzontu ani razu nie wzrośnie powyżej” 90 i 95% (szczyty świec)"
     )
     omitted: int = Field(ge=0, description="prognozy pominięte: w teście nie trzymały pewności")
-    volatility_regime: Literal["niskie", "zwykle", "wysokie"] | None = Field(
+    volatility_regime: (
+        Literal["bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie"] | None
+    ) = Field(
         description="wahania teraz wobec ostatnich 30 dni (kalibracja i pokrycie tego koszyka); "
         "null: nieznane, bez prognoz"
     )
-    month: ConfidentMonth | None = Field(description="prognozy na 30 dni")
+    month: ConfidentMonth | None = Field(
+        description="prognozy na 30 dni (null: koszyk wahań nieznany albo bez pomiaru)"
+    )
     volatility_higher: bool | None = Field(
         description="wahania w kolejnej dobie wyższe niż zwykle (null: horyzont bez prognozy)"
     )

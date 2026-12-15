@@ -12,7 +12,9 @@ Po niezależnej recenzji S10a (`docs/recenzje/sygnaly-e19-recenzja-s10a.md`):
 - **koszyki zmienności (B2):** σ_EWMA wraca do średniej, więc przy wahaniach niższych niż
   zwykle pasma z jednego zestawu kwantyli były za wąskie (pasmo 90% na 24 h: 85%). Kalibracja
   i pomiar osobno w trzech koszykach r = σ_EWMA / mediana σ dobowej z 30 dni (znane w chwili
-  decyzji): `niskie` r < 0,9, `zwykle` 0,9 ≤ r < 1,15, `wysokie` r ≥ 1,15;
+  decyzji): `bardzo_niskie` r < 0,75, `niskie` 0,75–0,9, `zwykle` 0,9–1,15, `wysokie`
+  1,15–1,5, `bardzo_wysokie` ≥ 1,5 (pięć koszyków po ponownej recenzji, W1: na skrajach
+  trzech koszyków pewność nadal spadała, np. pasmo 90% na 24 h przy r < 0,75: 87%);
 - **decyzje co 6 h (W3):** produkcja liczy o dowolnej godzinie, więc przypadki o 00, 06, 12
   i 18 UTC, nie tylko o północy;
 - **te same kwantyle w produkcji co w teście (B1):** konfiguracja z przypadków o wyniku
@@ -50,8 +52,8 @@ ONE_SIDED = (0.9, 0.95)
 TOUCH = (0.9, 0.95)
 HORIZONS = (24, 168, 720)
 STEP_H = 6  # decyzje o 00, 06, 12 i 18 UTC
-BUCKET_EDGES = (0.9, 1.15)  # r = σ_EWMA / mediana σ dobowej z 30 dni
-BUCKETS = ("niskie", "zwykle", "wysokie")
+BUCKET_EDGES = (0.75, 0.9, 1.15, 1.5)  # r = σ_EWMA / mediana σ dobowej z 30 dni
+BUCKETS = ("bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie")
 BOOT_BLOCK_MONTHS = 3
 BOOT_REPS = 2000
 BOOT_SEED = 20261215
@@ -71,7 +73,7 @@ def ewma_sigma_series(r: np.ndarray) -> np.ndarray:
 
 
 def bucket_of(ratio: np.ndarray) -> np.ndarray:
-    """Koszyk zmienności 0, 1, 2 (`BUCKETS`); −1, gdy r nieznane."""
+    """Koszyk zmienności 0–4 (`BUCKETS`); −1, gdy r nieznane."""
     b = np.digitize(ratio, BUCKET_EDGES)
     return np.where(np.isfinite(ratio) & (ratio > 0), b, -1)
 
@@ -200,12 +202,14 @@ def walk_forward(df: pl.DataFrame) -> dict[str, object]:
     months = stamp.astype("datetime64[M]").astype(int)
     keys = _keys()
     levels = quantile_levels()
-    got: dict[int, dict[str, list[np.ndarray]]] = {b: {k[0]: [] for k in keys} for b in range(3)}
-    idx: dict[int, list[np.ndarray]] = {b: [] for b in range(3)}
+    got: dict[int, dict[str, list[np.ndarray]]] = {
+        b: {k[0]: [] for k in keys} for b in range(len(BUCKETS))
+    }
+    idx: dict[int, list[np.ndarray]] = {b: [] for b in range(len(BUCKETS))}
     for day in np.unique(t[t >= START]):
         m = calibration_mask(t, known, int(day))
         sel = t == day
-        for b in range(3):
+        for b in range(len(BUCKETS)):
             cal_m = m & (bucket == b)
             test_m = sel & (bucket == b)
             if not test_m.any() or cal_m.sum() < MIN_CAL:

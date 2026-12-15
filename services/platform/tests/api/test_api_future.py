@@ -109,7 +109,7 @@ def test_confident_forecast_equals_walk_forward_report() -> None:
         assert code == 200
         c = body["confident"]
         regime = c["volatility_regime"]
-        assert regime in ("niskie", "zwykle", "wysokie")
+        assert regime in ("bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie")
         for part, key in ((c, hours), (c["month"], "720h")):
             wf = raw[key]["walk_forward"][regime]
             shown = _shown(part)
@@ -122,6 +122,8 @@ def test_confident_forecast_equals_walk_forward_report() -> None:
                     assert b["worst_year"] == min(e["by_year"].values())
                     assert b["months"] == e["months"]
             assert part["omitted"] == 11 - len(shown)
+            if key == "720h":
+                assert part["months"] == max(e["months"] for e in wf.values())
         for b in c["bands"]:
             assert b["low"] < body["price"] < b["high"]
         for b in c["floors"] + c["touch_floors"]:
@@ -129,6 +131,6 @@ def test_confident_forecast_equals_walk_forward_report() -> None:
         for b in c["ceilings"] + c["touch_ceilings"]:
             assert body["price"] < b["high"]
     # 30 dni: w żadnym koszyku nic nie przechodzi reguły (raport S10a)
-    for regime in ("niskie", "zwykle", "wysokie"):
+    for regime in ("bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie"):
         wm = raw["720h"]["walk_forward"][regime]
         assert not any(_rule(float(k.rsplit("_", 1)[1]), e) for k, e in wm.items())

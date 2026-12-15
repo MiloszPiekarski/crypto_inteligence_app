@@ -217,7 +217,8 @@ export function WykresPrzyszlosci({
       </fieldset>
       <p className="drugorzedny" data-testid="przyszlosc-pewne-od">
         Prognozy liczone od {czas(f.as_of, strefa)} (zamknięcie ostatniej świecy 1 h); „ani razu”
-        sprawdzamy na dołkach i szczytach świec 1 h, także krótkich knotach.
+        sprawdzamy na dołkach i szczytach świec 1 h ceny referencyjnej (mediana giełd, jak na
+        wykresie), także krótkich knotach.
       </p>
       <ul className="stos-maly" data-testid="przyszlosc-pewne">
         {pewnePrognozy(f.confident, f.asset, f.horizon_hours).map((t) => (

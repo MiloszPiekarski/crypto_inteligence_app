@@ -2955,29 +2955,29 @@
     "bands": [
       {
         "level": 0.8,
-        "low": 2163.1448950531817,
-        "high": 2454.517179952729,
-        "measured": 0.798,
-        "cases": 29567,
-        "worst_year": 0.7885,
+        "low": 2147.873815262427,
+        "high": 2457.3295302234587,
+        "measured": 0.8035,
+        "cases": 16705,
+        "worst_year": 0.7918,
         "months": 36
       },
       {
         "level": 0.9,
-        "low": 2109.7943922926797,
-        "high": 2520.2292008132868,
-        "measured": 0.8976,
-        "cases": 29567,
-        "worst_year": 0.8902,
+        "low": 2091.4099091850017,
+        "high": 2524.5301360504272,
+        "measured": 0.9006,
+        "cases": 16705,
+        "worst_year": 0.8922,
         "months": 36
       },
       {
         "level": 0.95,
-        "low": 2046.307460133702,
-        "high": 2588.0423918470983,
-        "measured": 0.9485,
-        "cases": 29567,
-        "worst_year": 0.9449,
+        "low": 2021.1761555448388,
+        "high": 2595.315147643185,
+        "measured": 0.9489,
+        "cases": 16705,
+        "worst_year": 0.9467,
         "months": 36
       }
     ],
@@ -2986,19 +2986,19 @@
       {
         "level": 0.9,
         "low": null,
-        "high": 2454.517179952729,
-        "measured": 0.9085,
-        "cases": 29567,
-        "worst_year": 0.8916,
+        "high": 2457.3295302234587,
+        "measured": 0.9133,
+        "cases": 16705,
+        "worst_year": 0.9068,
         "months": 36
       },
       {
         "level": 0.95,
         "low": null,
-        "high": 2520.2292008132868,
-        "measured": 0.955,
-        "cases": 29567,
-        "worst_year": 0.9478,
+        "high": 2524.5301360504272,
+        "measured": 0.9584,
+        "cases": 16705,
+        "worst_year": 0.9566,
         "months": 36
       }
     ],
@@ -3007,19 +3007,19 @@
       {
         "level": 0.9,
         "low": null,
-        "high": 2526.341578060362,
-        "measured": 0.9113,
-        "cases": 29567,
-        "worst_year": 0.9023,
+        "high": 2534.317809343682,
+        "measured": 0.9155,
+        "cases": 16705,
+        "worst_year": 0.899,
         "months": 36
       },
       {
         "level": 0.95,
         "low": null,
-        "high": 2602.264480076156,
-        "measured": 0.9565,
-        "cases": 29567,
-        "worst_year": 0.9506,
+        "high": 2611.5318247341775,
+        "measured": 0.9597,
+        "cases": 16705,
+        "worst_year": 0.9501,
         "months": 36
       }
     ],
@@ -3032,11 +3032,12 @@
       "ceilings": [],
       "touch_floors": [],
       "touch_ceilings": [],
-      "omitted": 11
+      "omitted": 11,
+      "months": 35
     },
     "volatility_higher": true,
-    "volatility_accuracy": 0.6222,
-    "volatility_cases": 21359,
+    "volatility_accuracy": 0.6354,
+    "volatility_cases": 85436,
     "period_from": "2024-01-01",
     "period_to": "2026-12-04"
   },
