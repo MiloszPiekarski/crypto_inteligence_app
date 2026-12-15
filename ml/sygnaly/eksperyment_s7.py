@@ -593,6 +593,12 @@ def events(kind: str) -> pl.Expr:
     raise ValueError(kind)
 
 
+CARRY_FEATURES = (
+    "fr_last", "fr_1d", "fr_7d", "fr_z_30d", "prem", "prem_24h", "prem_z_30d", "prem_chg_24h",
+    "xs_fr_7d", "xs_prem", "btc_fr_7d", "vol_24h", "vol_168h", "ret_24h", "ret_168h",
+)  # fmt: skip
+
+
 def run_s8(panel: pl.DataFrame, data: Path, run: Callable[..., None]) -> None:
     """Krok S8 (decyzja S25): carry zleceniami rynkowymi i z limitem (7, 14, 30 dni), ranking
     i trzy bariery na 14 i 30 dni (decyzja raz na dobę)."""
@@ -617,6 +623,11 @@ def main() -> int:
     ap.add_argument("--chronos", type=Path, help="cechy z chronos_s7.py (base, as_of, chr_*)")
     ap.add_argument("--optuna", type=int, default=0, help="liczba prób strojenia w foldzie")
     ap.add_argument("--s8", action="store_true", help="krok S8: carry z limitem, 14–30 dni")
+    ap.add_argument(
+        "--carry-only-features",
+        action="store_true",
+        help="S8: model carry tylko na fundingu i basis (dane dostępne na żywo z jednej giełdy)",
+    )
     a = ap.parse_args()
     TUNE["trials"] = a.optuna
     t0 = time.time()
@@ -626,6 +637,8 @@ def main() -> int:
         chr_ = pl.read_parquet(a.chronos)
         panel = panel.join(chr_, on=["base", "as_of"], how="left")
         feats += [c for c in chr_.columns if c.startswith("chr_")]
+    if a.carry_only_features:
+        feats = [*CARRY_FEATURES]
     cov = {c: round(float(panel[c].is_not_null().mean()), 3) for c in feats}
     print(f"panel {panel.shape} ({time.time() - t0:.0f} s)", flush=True)
     results: dict[str, object] = {"features": feats, "coverage": cov}

@@ -5,6 +5,13 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 
 **Ostatnia aktualizacja:** 2026-12-14
 
+## Krok S8 (15.12.2026, decyzja S25): pierwsza prawdziwa przewaga (carry), pewne prognozy
+
+Carry zleceniami z limitem przechodzi strażnika na Bybit (7 dni: 88% trafności przy pewności
+84%, +0,19% na transakcję, 24 z 27 miesięcy; `docs/praca/raport-sygnaly-s8.md`). Strona aktywa
+pokazuje pasma ceny conformal z pewnością sprawdzoną poza próbą (90% → 89,7%) i prognozę
+wahań. Kierunek ceny nadal bez przewagi. Następny krok S9: carry jako działający typ sygnału.
+
 ## Audyt i poprawki strony sygnałów (14.12.2026, decyzja S24)
 
 Właściciel: „nic na tej stronie nie może być fałszywe”. Niezależny audyt

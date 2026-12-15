@@ -1,0 +1,708 @@
+{
+  "features": [
+    "fr_last",
+    "fr_1d",
+    "fr_7d",
+    "fr_z_30d",
+    "prem",
+    "prem_24h",
+    "prem_z_30d",
+    "prem_chg_24h",
+    "xs_fr_7d",
+    "xs_prem",
+    "btc_fr_7d",
+    "vol_24h",
+    "vol_168h",
+    "ret_24h",
+    "ret_168h"
+  ],
+  "coverage": {
+    "fr_last": 1.0,
+    "fr_1d": 1.0,
+    "fr_7d": 1.0,
+    "fr_z_30d": 0.995,
+    "prem": 0.999,
+    "prem_24h": 0.998,
+    "prem_z_30d": 0.99,
+    "prem_chg_24h": 0.997,
+    "xs_fr_7d": 1.0,
+    "xs_prem": 0.999,
+    "btc_fr_7d": 1.0,
+    "vol_24h": 0.999,
+    "vol_168h": 0.998,
+    "ret_24h": 0.998,
+    "ret_168h": 0.994
+  },
+  "carry_taker_168h": {
+    "n_candidates": 105976,
+    "n_oos": 85146,
+    "base_rate": 0.03,
+    "auc": 0.8765,
+    "brier": 0.03178,
+    "brier_base": 0.02913,
+    "all_oos": {
+      "n": 85146,
+      "hit": 0.03,
+      "mean_p": 0.0207,
+      "mean_net": -0.00505,
+      "t": -585.53,
+      "months": 47,
+      "months_pos": 1,
+      "pass": false
+    },
+    "rule_policy": {
+      "n": 612,
+      "hit": 0.0327,
+      "mean_p": 0.0,
+      "mean_net": -0.00507,
+      "t": -41.23,
+      "months": 47,
+      "months_pos": 1,
+      "pass": false
+    },
+    "iso": {
+      "0.6": {
+        "n": 11,
+        "hit": 0.2727,
+        "mean_p": 0.7626,
+        "mean_net": -0.00194,
+        "t": -2.24,
+        "months": 4,
+        "months_pos": 1,
+        "pass": false
+      },
+      "0.65": {
+        "n": 11,
+        "hit": 0.2727,
+        "mean_p": 0.7626,
+        "mean_net": -0.00194,
+        "t": -2.24,
+        "months": 4,
+        "months_pos": 1,
+        "pass": false
+      },
+      "0.7": {
+        "n": 7,
+        "hit": 0.4286,
+        "mean_p": 0.9184,
+        "mean_net": -0.00214,
+        "t": -1.98,
+        "months": 3,
+        "months_pos": 1,
+        "pass": false
+      },
+      "0.75": {
+        "n": 7,
+        "hit": 0.4286,
+        "mean_p": 0.9184,
+        "mean_net": -0.00214,
+        "t": -1.98,
+        "months": 3,
+        "months_pos": 1,
+        "pass": false
+      }
+    },
+    "wilson": {
+      "0.6": {
+        "n": 7,
+        "hit": 0.4286,
+        "mean_p": 0.6782,
+        "mean_net": -0.00214,
+        "t": -1.98,
+        "months": 3,
+        "months_pos": 1,
+        "pass": false
+      },
+      "0.65": {
+        "n": 3,
+        "hit": 1.0,
+        "mean_p": 0.7527,
+        "mean_net": 0.00089,
+        "t": 4.13,
+        "months": 1,
+        "months_pos": 1,
+        "pass": false
+      },
+      "0.7": {
+        "n": 3,
+        "hit": 1.0,
+        "mean_p": 0.7527,
+        "mean_net": 0.00089,
+        "t": 4.13,
+        "months": 1,
+        "months_pos": 1,
+        "pass": false
+      },
+      "0.75": {
+        "n": 3,
+        "hit": 1.0,
+        "mean_p": 0.7527,
+        "mean_net": 0.00089,
+        "t": 4.13,
+        "months": 1,
+        "months_pos": 1,
+        "pass": false
+      }
+    }
+  },
+  "carry_maker_168h": {
+    "n_candidates": 105976,
+    "n_oos": 85146,
+    "base_rate": 0.1329,
+    "auc": 0.9686,
+    "brier": 0.04136,
+    "brier_base": 0.1152,
+    "all_oos": {
+      "n": 85146,
+      "hit": 0.1329,
+      "mean_p": 0.1261,
+      "mean_net": -0.00145,
+      "t": -167.77,
+      "months": 47,
+      "months_pos": 6,
+      "pass": false
+    },
+    "rule_policy": {
+      "n": 612,
+      "hit": 0.1356,
+      "mean_p": 0.0,
+      "mean_net": -0.00147,
+      "t": -11.97,
+      "months": 47,
+      "months_pos": 5,
+      "pass": false
+    },
+    "iso": {
+      "0.6": {
+        "n": 186,
+        "hit": 0.8118,
+        "mean_p": 0.8453,
+        "mean_net": 0.00157,
+        "t": 8.17,
+        "months": 32,
+        "months_pos": 26,
+        "pass": true
+      },
+      "0.65": {
+        "n": 176,
+        "hit": 0.8409,
+        "mean_p": 0.8788,
+        "mean_net": 0.00166,
+        "t": 8.35,
+        "months": 30,
+        "months_pos": 26,
+        "pass": true
+      },
+      "0.7": {
+        "n": 164,
+        "hit": 0.872,
+        "mean_p": 0.9018,
+        "mean_net": 0.0018,
+        "t": 8.65,
+        "months": 26,
+        "months_pos": 24,
+        "pass": true
+      },
+      "0.75": {
+        "n": 152,
+        "hit": 0.875,
+        "mean_p": 0.9245,
+        "mean_net": 0.00191,
+        "t": 8.41,
+        "months": 25,
+        "months_pos": 23,
+        "pass": true
+      }
+    },
+    "wilson": {
+      "0.6": {
+        "n": 156,
+        "hit": 0.8526,
+        "mean_p": 0.8071,
+        "mean_net": 0.0018,
+        "t": 8.44,
+        "months": 25,
+        "months_pos": 22,
+        "pass": true
+      },
+      "0.65": {
+        "n": 145,
+        "hit": 0.869,
+        "mean_p": 0.8264,
+        "mean_net": 0.0019,
+        "t": 8.67,
+        "months": 23,
+        "months_pos": 21,
+        "pass": true
+      },
+      "0.7": {
+        "n": 133,
+        "hit": 0.8647,
+        "mean_p": 0.851,
+        "mean_net": 0.00198,
+        "t": 8.48,
+        "months": 22,
+        "months_pos": 19,
+        "pass": true
+      },
+      "0.75": {
+        "n": 101,
+        "hit": 0.8515,
+        "mean_p": 0.9011,
+        "mean_net": 0.00211,
+        "t": 7.07,
+        "months": 17,
+        "months_pos": 15,
+        "pass": true
+      }
+    }
+  },
+  "carry_taker_336h": {
+    "n_candidates": 105556,
+    "n_oos": 84726,
+    "base_rate": 0.0864,
+    "auc": 0.9063,
+    "brier": 0.05646,
+    "brier_base": 0.0789,
+    "all_oos": {
+      "n": 84726,
+      "hit": 0.0864,
+      "mean_p": 0.071,
+      "mean_net": -0.00408,
+      "t": -260.96,
+      "months": 47,
+      "months_pos": 4,
+      "pass": false
+    },
+    "rule_policy": {
+      "n": 306,
+      "hit": 0.0948,
+      "mean_p": 0.0,
+      "mean_net": -0.00414,
+      "t": -12.88,
+      "months": 47,
+      "months_pos": 5,
+      "pass": false
+    },
+    "iso": {
+      "0.6": {
+        "n": 47,
+        "hit": 0.4894,
+        "mean_p": 0.7226,
+        "mean_net": 0.0023,
+        "t": 2.42,
+        "months": 11,
+        "months_pos": 4,
+        "pass": false
+      },
+      "0.65": {
+        "n": 43,
+        "hit": 0.5349,
+        "mean_p": 0.7461,
+        "mean_net": 0.00275,
+        "t": 2.75,
+        "months": 11,
+        "months_pos": 5,
+        "pass": false
+      },
+      "0.7": {
+        "n": 37,
+        "hit": 0.6486,
+        "mean_p": 0.807,
+        "mean_net": 0.00352,
+        "t": 3.23,
+        "months": 10,
+        "months_pos": 5,
+        "pass": false
+      },
+      "0.75": {
+        "n": 35,
+        "hit": 0.6857,
+        "mean_p": 0.819,
+        "mean_net": 0.00385,
+        "t": 3.44,
+        "months": 10,
+        "months_pos": 6,
+        "pass": false
+      }
+    },
+    "wilson": {
+      "0.6": {
+        "n": 44,
+        "hit": 0.5227,
+        "mean_p": 0.6821,
+        "mean_net": 0.00263,
+        "t": 2.65,
+        "months": 12,
+        "months_pos": 5,
+        "pass": false
+      },
+      "0.65": {
+        "n": 38,
+        "hit": 0.5789,
+        "mean_p": 0.7236,
+        "mean_net": 0.00307,
+        "t": 2.83,
+        "months": 11,
+        "months_pos": 6,
+        "pass": false
+      },
+      "0.7": {
+        "n": 30,
+        "hit": 0.5667,
+        "mean_p": 0.7805,
+        "mean_net": 0.00205,
+        "t": 1.89,
+        "months": 10,
+        "months_pos": 5,
+        "pass": false
+      },
+      "0.75": {
+        "n": 26,
+        "hit": 0.6923,
+        "mean_p": 0.8009,
+        "mean_net": 0.00283,
+        "t": 2.39,
+        "months": 10,
+        "months_pos": 6,
+        "pass": false
+      }
+    }
+  },
+  "carry_maker_336h": {
+    "n_candidates": 105556,
+    "n_oos": 84726,
+    "base_rate": 0.4146,
+    "auc": 0.8736,
+    "brier": 0.1414,
+    "brier_base": 0.24271,
+    "all_oos": {
+      "n": 84726,
+      "hit": 0.4146,
+      "mean_p": 0.4267,
+      "mean_net": -0.00048,
+      "t": -30.49,
+      "months": 47,
+      "months_pos": 13,
+      "pass": false
+    },
+    "rule_policy": {
+      "n": 306,
+      "hit": 0.4346,
+      "mean_p": 0.0,
+      "mean_net": -0.00054,
+      "t": -1.69,
+      "months": 47,
+      "months_pos": 16,
+      "pass": false
+    },
+    "iso": {
+      "0.6": {
+        "n": 245,
+        "hit": 0.7306,
+        "mean_p": 0.7859,
+        "mean_net": 0.00153,
+        "t": 6.26,
+        "months": 43,
+        "months_pos": 29,
+        "pass": false
+      },
+      "0.65": {
+        "n": 208,
+        "hit": 0.7404,
+        "mean_p": 0.8388,
+        "mean_net": 0.00175,
+        "t": 6.64,
+        "months": 38,
+        "months_pos": 24,
+        "pass": false
+      },
+      "0.7": {
+        "n": 189,
+        "hit": 0.7831,
+        "mean_p": 0.866,
+        "mean_net": 0.00196,
+        "t": 6.9,
+        "months": 37,
+        "months_pos": 25,
+        "pass": false
+      },
+      "0.75": {
+        "n": 176,
+        "hit": 0.8125,
+        "mean_p": 0.8883,
+        "mean_net": 0.00216,
+        "t": 7.13,
+        "months": 35,
+        "months_pos": 25,
+        "pass": false
+      }
+    },
+    "wilson": {
+      "0.6": {
+        "n": 210,
+        "hit": 0.7333,
+        "mean_p": 0.8063,
+        "mean_net": 0.00171,
+        "t": 6.55,
+        "months": 38,
+        "months_pos": 26,
+        "pass": false
+      },
+      "0.65": {
+        "n": 200,
+        "hit": 0.78,
+        "mean_p": 0.8245,
+        "mean_net": 0.00185,
+        "t": 6.76,
+        "months": 37,
+        "months_pos": 26,
+        "pass": true
+      },
+      "0.7": {
+        "n": 177,
+        "hit": 0.8079,
+        "mean_p": 0.8552,
+        "mean_net": 0.00215,
+        "t": 7.1,
+        "months": 36,
+        "months_pos": 26,
+        "pass": true
+      },
+      "0.75": {
+        "n": 162,
+        "hit": 0.8333,
+        "mean_p": 0.8832,
+        "mean_net": 0.00228,
+        "t": 7.04,
+        "months": 34,
+        "months_pos": 26,
+        "pass": true
+      }
+    }
+  },
+  "carry_taker_720h": {
+    "n_candidates": 104596,
+    "n_oos": 83766,
+    "base_rate": 0.3261,
+    "auc": 0.8224,
+    "brier": 0.15863,
+    "brier_base": 0.21978,
+    "all_oos": {
+      "n": 83766,
+      "hit": 0.3261,
+      "mean_p": 0.3517,
+      "mean_net": -0.00186,
+      "t": -61.08,
+      "months": 46,
+      "months_pos": 11,
+      "pass": false
+    },
+    "rule_policy": {
+      "n": 141,
+      "hit": 0.3617,
+      "mean_p": 0.0,
+      "mean_net": -0.00193,
+      "t": -2.09,
+      "months": 45,
+      "months_pos": 14,
+      "pass": false
+    },
+    "iso": {
+      "0.6": {
+        "n": 91,
+        "hit": 0.5714,
+        "mean_p": 0.7495,
+        "mean_net": 0.0022,
+        "t": 2.73,
+        "months": 34,
+        "months_pos": 17,
+        "pass": false
+      },
+      "0.65": {
+        "n": 82,
+        "hit": 0.5488,
+        "mean_p": 0.8003,
+        "mean_net": 0.00223,
+        "t": 2.75,
+        "months": 32,
+        "months_pos": 16,
+        "pass": false
+      },
+      "0.7": {
+        "n": 75,
+        "hit": 0.5867,
+        "mean_p": 0.8329,
+        "mean_net": 0.00244,
+        "t": 2.76,
+        "months": 28,
+        "months_pos": 14,
+        "pass": false
+      },
+      "0.75": {
+        "n": 69,
+        "hit": 0.6087,
+        "mean_p": 0.8523,
+        "mean_net": 0.0028,
+        "t": 2.97,
+        "months": 25,
+        "months_pos": 14,
+        "pass": false
+      }
+    },
+    "wilson": {
+      "0.6": {
+        "n": 80,
+        "hit": 0.575,
+        "mean_p": 0.77,
+        "mean_net": 0.00221,
+        "t": 2.67,
+        "months": 31,
+        "months_pos": 15,
+        "pass": false
+      },
+      "0.65": {
+        "n": 75,
+        "hit": 0.6,
+        "mean_p": 0.8055,
+        "mean_net": 0.00241,
+        "t": 2.71,
+        "months": 28,
+        "months_pos": 14,
+        "pass": false
+      },
+      "0.7": {
+        "n": 68,
+        "hit": 0.6176,
+        "mean_p": 0.8257,
+        "mean_net": 0.00287,
+        "t": 2.98,
+        "months": 24,
+        "months_pos": 14,
+        "pass": false
+      },
+      "0.75": {
+        "n": 58,
+        "hit": 0.7414,
+        "mean_p": 0.8819,
+        "mean_net": 0.00367,
+        "t": 3.36,
+        "months": 22,
+        "months_pos": 16,
+        "pass": false
+      }
+    }
+  },
+  "carry_maker_720h": {
+    "n_candidates": 104596,
+    "n_oos": 83766,
+    "base_rate": 0.6482,
+    "auc": 0.8085,
+    "brier": 0.16798,
+    "brier_base": 0.22805,
+    "all_oos": {
+      "n": 83766,
+      "hit": 0.6482,
+      "mean_p": 0.6646,
+      "mean_net": 0.00174,
+      "t": 57.1,
+      "months": 46,
+      "months_pos": 24,
+      "pass": false
+    },
+    "rule_policy": {
+      "n": 141,
+      "hit": 0.6667,
+      "mean_p": 0.0,
+      "mean_net": 0.00167,
+      "t": 1.81,
+      "months": 45,
+      "months_pos": 27,
+      "pass": true
+    },
+    "iso": {
+      "0.6": {
+        "n": 141,
+        "hit": 0.8227,
+        "mean_p": 0.8847,
+        "mean_net": 0.00392,
+        "t": 6.61,
+        "months": 45,
+        "months_pos": 35,
+        "pass": false
+      },
+      "0.65": {
+        "n": 141,
+        "hit": 0.8298,
+        "mean_p": 0.8909,
+        "mean_net": 0.00394,
+        "t": 6.64,
+        "months": 45,
+        "months_pos": 35,
+        "pass": false
+      },
+      "0.7": {
+        "n": 139,
+        "hit": 0.8345,
+        "mean_p": 0.906,
+        "mean_net": 0.00395,
+        "t": 6.7,
+        "months": 45,
+        "months_pos": 36,
+        "pass": false
+      },
+      "0.75": {
+        "n": 139,
+        "hit": 0.8058,
+        "mean_p": 0.9092,
+        "mean_net": 0.00396,
+        "t": 6.31,
+        "months": 45,
+        "months_pos": 34,
+        "pass": false
+      }
+    },
+    "wilson": {
+      "0.6": {
+        "n": 141,
+        "hit": 0.8227,
+        "mean_p": 0.8625,
+        "mean_net": 0.00393,
+        "t": 6.63,
+        "months": 45,
+        "months_pos": 35,
+        "pass": true
+      },
+      "0.65": {
+        "n": 140,
+        "hit": 0.8214,
+        "mean_p": 0.8725,
+        "mean_net": 0.00413,
+        "t": 7.53,
+        "months": 45,
+        "months_pos": 37,
+        "pass": false
+      },
+      "0.7": {
+        "n": 139,
+        "hit": 0.8058,
+        "mean_p": 0.881,
+        "mean_net": 0.00393,
+        "t": 6.23,
+        "months": 45,
+        "months_pos": 34,
+        "pass": false
+      },
+      "0.75": {
+        "n": 138,
+        "hit": 0.8188,
+        "mean_p": 0.896,
+        "mean_net": 0.0045,
+        "t": 7.82,
+        "months": 46,
+        "months_pos": 37,
+        "pass": false
+      }
+    }
+  }
+}
