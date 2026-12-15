@@ -298,3 +298,70 @@ describe("prognoza fundingu (S10b)", () => {
     ]);
   });
 });
+
+describe("carry (S9): plan dwóch nóg i wynik testu typu z API", () => {
+  const teraz = sygnalyTeraz as unknown as SignalsNow;
+
+  it("kroki w oknie wejścia: kup spot, sprzedaj kontrakt na tę samą ilość, jedna noga, zamknij po rozliczeniu", () => {
+    const c = teraz.carry[0];
+    expect(c).toBeDefined();
+    if (!c) return;
+    const k = krokiCarry(c, "UTC", c.as_of);
+    expect(k[0]).toContain(`kup ${c.asset} na rynku spot`);
+    expect(k[0]).toContain("najpóźniej do");
+    expect(k[1]).toContain(
+      `sprzedaj kontrakt wieczysty ${c.asset}${c.quote}`.replace("sprzedaj", "Sprzedaj"),
+    );
+    expect(k[1]).toContain(`na tę samą ilość ${c.asset}`);
+    expect(k[1]).toContain("bez dźwigni");
+    expect(k[2]).toContain("tylko jedna noga");
+    expect(k[3]).toContain("przy ujemnym płacisz ty");
+    expect(k[4]).toContain("Zamknij obie nogi po");
+    expect(k[4]).toContain("po rozliczeniu fundingu");
+    expect(k[4]).toContain("po 7 dniach");
+    expect(c.confidence).toBeGreaterThanOrEqual(0.6);
+    expect(new Date(c.enter_until).getTime() - new Date(c.as_of).getTime()).toBe(3_600_000);
+  });
+
+  it("po oknie wejścia: nie otwieraj, tylko zamknięcie (recenzja S9, W1)", () => {
+    const c = teraz.carry[0];
+    if (!c) throw new Error("brak carry w atrapie");
+    const k = krokiCarry(c, "UTC", new Date(new Date(c.enter_until).getTime() + 1));
+    expect(k[0]).toContain("nie otwieraj teraz");
+    expect(k.join(" ")).not.toContain("kup ");
+    expect(k[1]).toContain("po rozliczeniu fundingu");
+  });
+
+  it("typ wyłączony: powód i wynik według lat z API (recenzja S9, B1)", () => {
+    const t = (sygnalyBrak as unknown as SignalsNow).carry_type;
+    if (!t) throw new Error("brak carry_type w atrapie");
+    expect(t.status).toBe("wyłączony");
+    expect(t.disabled_reasons).toContain("brak_przewagi_w_ostatnim_roku");
+    const lata = carryLataSlowami(t, 30);
+    expect(lata).toContain(`2024: 36 sygnałów, trafność ${procent(0.916667, 0)}`);
+    expect(lata).toContain("2025: 18 sygnałów (za mało do procentów)");
+    expect(lata).toContain("w ostatnich 12 miesiącach testu żadnego sygnału");
+    expect(
+      carryLataSlowami(
+        { ...t, by_year: [{ year: 2024, n: 40, hit_rate: 0.9, mean_net: 0.002 }] },
+        30,
+      ),
+    ).toContain(`2024: 40 sygnałów, trafność ${procent(0.9, 0)}`);
+    expect(carryNaZywo(t, 30)).toContain("jeszcze nic");
+    expect(carryNaZywo({ ...t, live_settled: 5, live_hit_rate: 0.8 }, 30)).not.toContain("%");
+  });
+
+  it("wynik testu: liczby z API, przy małej próbie bez procentów", () => {
+    const t = teraz.carry_type;
+    expect(t).not.toBeNull();
+    if (!t) return;
+    const tekst = carryTypSlowami(t, teraz.min_signals);
+    expect(tekst).toContain(`${t.walk_forward_n} sygnałów`);
+    expect(tekst).toContain(`trafność ${procent(t.walk_forward_hit_rate, 0)}`);
+    expect(tekst).toContain(`model obiecywał ${procent(t.walk_forward_mean_p, 0)}`);
+    expect(carryTypSlowami({ ...t, walk_forward_n: 12 }, 30)).toContain(
+      "za mało sygnałów (12 z 30)",
+    );
+    expect(carryTypSlowami({ ...t, walk_forward_n: 12 }, 30)).not.toContain("trafność");
+  });
+});
