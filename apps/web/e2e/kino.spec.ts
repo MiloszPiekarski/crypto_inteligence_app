@@ -341,6 +341,11 @@ test("kino: sygnały w scenie (zakładka, plan na stronie waluty, ścieżki, kal
   await expect(przyszlosc.getByTestId("przyszlosc-miesiac")).toContainText(
     "Na 30 dni nie pokazujemy żadnej prognozy",
   );
+  // S10b: funding w kolejnym rozliczeniu z atrapy (stawka niska: przedziały i znak)
+  await expect(przyszlosc.getByTestId("przyszlosc-funding")).toContainText(
+    "Kolejne rozliczenie fundingu BTCUSDT na Bybit",
+  );
+  await expect(przyszlosc.getByTestId("przyszlosc-funding")).toContainText("stawka wyniesie od");
   await przyszlosc.getByRole("button", { name: "7 dni" }).click();
   await expect(przyszlosc.getByTestId("przyszlosc-opis")).toContainText("Za 7 dni");
   await expect(przyszlosc.getByTestId("przyszlosc-pewne")).toContainText("ani razu nie spadnie");

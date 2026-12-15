@@ -134,3 +134,57 @@ def test_confident_forecast_equals_walk_forward_report() -> None:
     for regime in ("bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie"):
         wm = raw["720h"]["walk_forward"][regime]
         assert not any(_rule(float(k.rsplit("_", 1)[1]), e) for k, e in wm.items())
+
+
+class _BrokenFunding:
+    def last(self, asset: str, quote: str, exchange: str, n: int) -> list[tuple[int, float]]:
+        raise RuntimeError("baza niedostępna")
+
+
+def test_future_funding_forecast() -> None:
+    """S10b: pole `funding` = `funding_forecast` z czytnika (ostatnie rozliczenia Bybit) i zegara
+    aplikacji; null bez czytnika, bez świeżych danych i przy błędzie odczytu (wykres działa)."""
+    from datetime import UTC, datetime  # noqa: PLC0415
+
+    from goatcash.signals.api import (  # noqa: PLC0415
+        InMemoryFundingReader,
+        funding_forecast,
+        load_funding,
+    )
+
+    rng = random.Random(5)
+    start = T0 - 45 * 24 * HOUR_MS
+    refs = _series("BTC", start, 45 * 24, rng)
+    last = T0 - T0 % (8 * HOUR_MS)
+    rows = [(last - 16 * HOUR_MS, 1e-4), (last - 8 * HOUR_MS, 1e-4), (last, 5e-5)]
+    now = datetime.fromtimestamp((last + HOUR_MS) / 1000, UTC)
+    url = f"/v1/assets/{asset_public_id('BTC')}/future"
+
+    def client(funding: Any, at: datetime = now) -> TestClient:
+        reader = InMemoryReader(QUOTE, NAMES, refs, {})
+        return TestClient(create_app(reader, funding_reader=funding, clock=lambda: at))
+
+    code, body = _get(client(InMemoryFundingReader({("BTC", QUOTE, "bybit"): rows})), url)
+    assert code == 200
+    f = body["funding"]
+    want = funding_forecast(load_funding(), rows, last + HOUR_MS)
+    assert want is not None
+    assert f["regime"] == "niski"
+    assert f["last_rate"] == 5e-5
+    assert f["interval_hours"] == 8
+    assert f["next_at"].startswith(
+        datetime.fromtimestamp((last + 8 * HOUR_MS) / 1000, UTC).strftime("%Y-%m-%dT%H:%M")
+    )
+    assert [(b["level"], b["low"], b["high"]) for b in f["bands"]] == [
+        (b.level, b.low, b.high) for b in want.bands
+    ]
+    assert (f["sign"] is None) == (want.sign is None)
+    assert f["omitted"] == want.omitted
+    # bez czytnika, nieświeże dane, błąd bazy: null, a wykres nadal działa
+    assert _get(client(None), url)[1]["funding"] is None
+    late = datetime.fromtimestamp((last + 11 * HOUR_MS) / 1000, UTC)
+    stale = client(InMemoryFundingReader({("BTC", QUOTE, "bybit"): rows}), late)
+    assert _get(stale, url)[1]["funding"] is None
+    code, body = _get(client(_BrokenFunding()), url)
+    assert code == 200
+    assert body["funding"] is None

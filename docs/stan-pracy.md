@@ -15,7 +15,10 @@ Niezależna recenzja w dwóch rundach (`docs/recenzje/sygnaly-e19-recenzja-s10a.
 przy wahaniach niższych niż zwykle. Po poprawkach: kalibracja w pięciu koszykach wahań,
 decyzje co 6 h, reguła z najgorszym rokiem i przedziałem blokowym. Wynik: 24 h 4–11 z 11
 prognoz zależnie od wahań, 7 dni 0–8, 30 dni żadna (strona mówi to wprost). Raport `docs/praca/raport-sygnaly-s10.md`.
-Następne: PR S10a, potem S10b (funding).
+PR #340 (S10a). **S10b** (gałąź `claude/E19-S10b-funding`, na S10a): prognoza fundingu Bybit
+w kolejnym rozliczeniu na stronie waluty (przedziały 90 i 95% trzymają pewność w stanach
+ujemny, niski i bazowy; znak tylko przy ≥ 60% i po pomiarze tego poziomu obietnicy), SELECT na
+`funding_rates` dla konta api; raport w `docs/praca/raport-sygnaly-s10.md` (część S10b).
 
 ## Krok S8 (15.12.2026, decyzja S25): pierwsza prawdziwa przewaga (carry), pewne prognozy
 

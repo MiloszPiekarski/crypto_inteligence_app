@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import przyszlosc7 from "@/e2e/fixtures/future-BTC-7d.json";
 import przyszlosc from "@/e2e/fixtures/future-BTC-24h.json";
+import przyszloscEth from "@/e2e/fixtures/future-ETH-24h.json";
 import sygnal from "@/e2e/fixtures/signal-BTC.json";
 import sygnalyTeraz from "@/e2e/fixtures/signals.json";
 import sygnalyBrak from "@/e2e/fixtures/signals-brak.json";
@@ -20,7 +21,9 @@ import {
   pewneNaMiesiac,
   pewnePrognozy,
   powodyTypu,
+  prognozaFundingu,
   sprawdzenieSlowami,
+  stawkaFundingu,
   szansaDotkniecia,
   szansaSlowami,
   trafnoscTypu,
@@ -240,6 +243,50 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
     expect(z[0]).toContain("Z 95% pewnością za 30 dni nie będzie wyżej niż");
     expect(z[1]).toContain("Pozostałe prognozy na 30 dni (10) pomijamy");
     expect(pewneNaMiesiac(null, "BTC")).toEqual([]);
+  });
+});
+
+describe("prognoza fundingu (S10b)", () => {
+  const btc = przyszlosc as unknown as FutureChart;
+  const eth = przyszloscEth as unknown as FutureChart;
+
+  it("stawka w procentach z 4 miejscami", () => {
+    expect(stawkaFundingu(0.0001)).toBe("0,0100%");
+    expect(stawkaFundingu(-0.00002)).toBe("−0,0020%"); // minus typograficzny (format.ts)
+  });
+
+  it("przedziały i znak z API, z pokryciem i najgorszym rokiem", () => {
+    const f = btc.funding;
+    expect(f).not.toBeNull();
+    if (!f) return;
+    const t = prognozaFundingu(f, "BTC", "UTC");
+    expect(t[0]).toContain("Kolejne rozliczenie fundingu BTCUSDT na Bybit");
+    expect(t[0]).toContain("co 8 h");
+    const b95 = f.bands.find((b) => b.level === 0.95);
+    expect(b95).toBeDefined();
+    expect(t.some((x) => x.startsWith("Z 95% pewnością stawka wyniesie od"))).toBe(true);
+    expect(t.join(" ")).toContain(`trafiało w ${procent(b95?.measured ?? 0, 1)} przypadków`);
+    expect(f.sign?.level).toBeGreaterThanOrEqual(0.6);
+    expect(t.some((x) => x.includes("pewnością stawka będzie dodatnia: płacą kupujący"))).toBe(
+      true,
+    );
+    for (const b of f.bands) {
+      expect(b.measured).toBeGreaterThanOrEqual(b.level - 0.01 - 1e-9);
+      expect(b.low).toBeLessThanOrEqual(b.high);
+    }
+  });
+
+  it("bez znaku: liczba pominiętych i powód; bez prognozy: tekst wprost", () => {
+    const f = eth.funding;
+    expect(f).not.toBeNull();
+    if (!f) return;
+    expect(f.sign).toBeNull();
+    const t = prognozaFundingu(f, "ETH", "UTC");
+    expect(t.at(-1)).toContain(`Pozostałe prognozy fundingu (${f.omitted}) pomijamy`);
+    expect(t.at(-1)).toContain("znak także poniżej 60%");
+    expect(prognozaFundingu(null, "ETH", "UTC")).toEqual([
+      expect.stringContaining("Prognozy fundingu teraz nie ma"),
+    ]);
   });
 });
 

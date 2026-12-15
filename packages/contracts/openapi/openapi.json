@@ -2572,6 +2572,205 @@
         "title": "ForecastExplanation",
         "type": "object"
       },
+      "FundingBandOut": {
+        "additionalProperties": false,
+        "description": "Przedział stawki fundingu w kolejnym rozliczeniu z pewnością sprawdzoną poza próbą.",
+        "properties": {
+          "cases": {
+            "minimum": 1.0,
+            "title": "Cases",
+            "type": "integer"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "level": {
+            "description": "obiecana pewność (0,9 = 90%)",
+            "exclusiveMaximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Level",
+            "type": "number"
+          },
+          "low": {
+            "description": "stawka na jedno rozliczenie (0,0001 = 0,01%)",
+            "title": "Low",
+            "type": "number"
+          },
+          "measured": {
+            "description": "pokrycie w teście (stan stawki jak teraz)",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Measured",
+            "type": "number"
+          },
+          "months": {
+            "minimum": 1.0,
+            "title": "Months",
+            "type": "integer"
+          },
+          "worst_year": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Worst Year",
+            "type": "number"
+          }
+        },
+        "required": [
+          "level",
+          "low",
+          "high",
+          "measured",
+          "cases",
+          "worst_year",
+          "months"
+        ],
+        "title": "FundingBandOut",
+        "type": "object"
+      },
+      "FundingForecast": {
+        "additionalProperties": false,
+        "description": "Prognoza fundingu kontraktu wieczystego w kolejnym rozliczeniu (S10b, decyzja S27): tylko\nprognozy, które w teście trzymały pewność przy stawce w takim stanie jak teraz.",
+        "properties": {
+          "bands": {
+            "description": "przedziały 90 i 95% (tylko sprawdzone)",
+            "items": {
+              "$ref": "#/components/schemas/FundingBandOut"
+            },
+            "title": "Bands",
+            "type": "array"
+          },
+          "exchange": {
+            "const": "bybit",
+            "title": "Exchange",
+            "type": "string"
+          },
+          "interval_hours": {
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Interval Hours",
+            "type": "integer"
+          },
+          "last_at": {
+            "format": "date-time",
+            "title": "Last At",
+            "type": "string"
+          },
+          "last_rate": {
+            "description": "ostatnia rozliczona stawka",
+            "title": "Last Rate",
+            "type": "number"
+          },
+          "next_at": {
+            "description": "kolejne rozliczenie (interwał z ostatnich dwóch)",
+            "format": "date-time",
+            "title": "Next At",
+            "type": "string"
+          },
+          "omitted": {
+            "description": "prognozy pominięte: w teście nie trzymały pewności",
+            "minimum": 0.0,
+            "title": "Omitted",
+            "type": "integer"
+          },
+          "period_from": {
+            "format": "date",
+            "title": "Period From",
+            "type": "string"
+          },
+          "period_to": {
+            "format": "date",
+            "title": "Period To",
+            "type": "string"
+          },
+          "regime": {
+            "enum": [
+              "ujemny",
+              "niski",
+              "bazowy",
+              "wysoki"
+            ],
+            "title": "Regime",
+            "type": "string"
+          },
+          "sign": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundingSignOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "znak (null: nie trzymał pewności ≥ 60%)"
+          }
+        },
+        "required": [
+          "exchange",
+          "last_rate",
+          "last_at",
+          "next_at",
+          "interval_hours",
+          "regime",
+          "bands",
+          "sign",
+          "omitted",
+          "period_from",
+          "period_to"
+        ],
+        "title": "FundingForecast",
+        "type": "object"
+      },
+      "FundingSignOut": {
+        "additionalProperties": false,
+        "description": "Znak stawki w kolejnym rozliczeniu (dodatni: płacą kupujący kontrakt).",
+        "properties": {
+          "cases": {
+            "minimum": 1.0,
+            "title": "Cases",
+            "type": "integer"
+          },
+          "level": {
+            "description": "obiecana pewność (≥ 60%)",
+            "exclusiveMaximum": 1.0,
+            "minimum": 0.6,
+            "title": "Level",
+            "type": "number"
+          },
+          "measured": {
+            "description": "trafność prognoz z tą obietnicą w teście",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Measured",
+            "type": "number"
+          },
+          "months": {
+            "minimum": 1.0,
+            "title": "Months",
+            "type": "integer"
+          },
+          "positive": {
+            "title": "Positive",
+            "type": "boolean"
+          },
+          "worst_year": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Worst Year",
+            "type": "number"
+          }
+        },
+        "required": [
+          "positive",
+          "level",
+          "measured",
+          "cases",
+          "worst_year",
+          "months"
+        ],
+        "title": "FundingSignOut",
+        "type": "object"
+      },
       "FutureChart": {
         "additionalProperties": false,
         "description": "Możliwe ścieżki ceny (bootstrap zwrotów 1 h z 30 dni, zmienność EWMA) i szanse\ndotknięcia poziomów (kalkulator stopu). Rozrzut, nie kierunek.",
@@ -2600,6 +2799,17 @@
             "description": "informacja o braku porady inwestycyjnej (F-37)",
             "title": "Disclaimer",
             "type": "string"
+          },
+          "funding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundingForecast"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "funding w kolejnym rozliczeniu (null: brak świeżych danych albo pomiaru)"
           },
           "horizon_hours": {
             "enum": [
@@ -2677,6 +2887,7 @@
           "touch",
           "checked",
           "confident",
+          "funding",
           "note",
           "disclaimer"
         ],

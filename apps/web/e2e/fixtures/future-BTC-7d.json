@@ -4961,5 +4961,44 @@
     "period_to": "2026-12-04"
   },
   "note": "Możliwe ścieżki ceny z historii tej pary: zwroty godzinowe z ostatnich 30 dni losowane na nowo (2000 symulacji), przeskalowane do bieżącej zmienności. To rozrzut możliwych cen, nie prognoza kierunku; środek wykresu to obecna cena, a nie oczekiwanie wzrostu ani spadku. Szansa dotknięcia: jak często w symulacjach cena choć raz doszła do poziomu.",
-  "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
+  "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie.",
+  "funding": {
+    "exchange": "bybit",
+    "last_rate": 5e-05,
+    "last_at": "2026-12-05T08:00:00Z",
+    "next_at": "2026-12-05T16:00:00Z",
+    "interval_hours": 8,
+    "regime": "niski",
+    "bands": [
+      {
+        "level": 0.9,
+        "low": -0.00010742100000000001,
+        "high": 0.00012444099999999998,
+        "measured": 0.9,
+        "cases": 18768,
+        "worst_year": 0.8934,
+        "months": 34
+      },
+      {
+        "level": 0.95,
+        "low": -0.00014681475,
+        "high": 0.00013534925,
+        "measured": 0.9491,
+        "cases": 18768,
+        "worst_year": 0.9442,
+        "months": 34
+      }
+    ],
+    "sign": {
+      "positive": true,
+      "level": 0.65,
+      "measured": 0.6824,
+      "cases": 2220,
+      "worst_year": 0.638,
+      "months": 9
+    },
+    "omitted": 0,
+    "period_from": "2024-01-01",
+    "period_to": "2026-12-15"
+  }
 }
