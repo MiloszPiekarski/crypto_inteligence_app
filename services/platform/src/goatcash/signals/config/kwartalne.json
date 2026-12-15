@@ -1,0 +1,26 @@
+{
+  "source": "ml/sygnaly/kwartalne_eksperyment.py (archiwum Binance; pełny wynik: docs/praca/raport-sygnaly-s12/kwartalne-wynik.json)",
+  "exchange": "binance",
+  "bases": [
+    "BTC",
+    "ETH"
+  ],
+  "cost": 0.0024,
+  "threshold_annual": 0.05,
+  "min_days": 14,
+  "max_days": 120,
+  "exit_window": "07:30–08:00 UTC w dniu wygaśnięcia",
+  "period": {
+    "from": "2021-12-25",
+    "to": "2026-06-12"
+  },
+  "test": {
+    "entries": 1368,
+    "share_of_days": 0.4306,
+    "realized_positive": 1.0,
+    "realized_mean": 0.01869,
+    "realized_min": 0.000209,
+    "contracts": 26,
+    "err_p01": -0.007866
+  }
+}

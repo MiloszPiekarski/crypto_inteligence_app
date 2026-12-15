@@ -25,7 +25,7 @@ from goatcash.marketdata._impl.quarterly import (
 H = 3_600_000
 NOW = 1_797_336_000_000 + 25 * 60_000  # 10:25 UTC
 OPEN = NOW // H * H - H  # świeca 09:00–10:00
-EXP = 1_805_011_200_000  # 2027-03-26 08:00 UTC
+EXP = 1_806_048_000_000  # 2027-03-26 08:00 UTC
 SYMBOLS = [
     {"symbol": "BTCUSDT_270326", "contractType": "NEXT_QUARTER", "status": "TRADING",
      "quoteAsset": "USDT", "baseAsset": "BTC", "deliveryDate": EXP},

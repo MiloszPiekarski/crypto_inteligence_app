@@ -5,6 +5,18 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 
 **Ostatnia aktualizacja:** 2026-12-15
 
+## Krok S12a (15.12.2026, decyzja S28): kontrakty kwartalne
+
+Kolejność zmieniona na prośbę właściciela („Tak, najpierw S12”); S11 (automatyczny trening
+carry) później, a jego eksperyment W3 jest na gałęzi `claude/E19-S11-carry-powrot` (przewaga
+carry z 2024 r. prawdziwa także na cenach Bybit i przy wejściu +1 h, od 2025 r. brak;
+`docs/praca/raport-sygnaly-s11.md`). S12a (gałąź `claude/E19-S12-kwartalne`): kup spot,
+sprzedaj kontrakt kwartalny Binance, trzymaj do wygaśnięcia; przy premii po kosztach ≥ 5%
+rocznie w teście 2021–2026 zysk w 100% z 1368 wejść (26 kontraktów). Dziś premia ok. 1,4%
+rocznie, więc strona pokaże „brak sygnału”. Migracja 0013, ingest Binance, uprawnienia,
+API, panel w `/sygnaly` i plan na stronie BTC/ETH. Raport `docs/praca/raport-sygnaly-s12.md`.
+PR-y: #339 (S9) i #340 (S10a) scalone; #341 (S10b) czeka na CI.
+
 ## Krok S10a (15.12.2026, decyzja S27): granice dotknięcia, 30 dni, pewność zależna od wahań
 
 Właściciel: „co dalej po S9, jak podnieść pewność?”, „Tak, zaczynaj S10”. Plan S10–S13

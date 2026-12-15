@@ -31,6 +31,13 @@ DAY = 24 * H
 COST = 0.0024
 MIN_DAYS, MAX_DAYS = 14, 120
 THRESHOLDS = (0.0, 0.03, 0.05, 0.08, 0.10)  # premia po kosztach w skali roku
+SIGNAL_THRESHOLD = 0.05  # próg sygnału (decyzja S28): w teście zysk w 100% wejść
+
+
+def _date(ms: int) -> str:
+    import datetime as dt  # noqa: PLC0415
+
+    return dt.datetime.fromtimestamp(ms / 1000, dt.UTC).date().isoformat()
 
 
 def cases(fut: pl.DataFrame, spot: pl.DataFrame, settle: pl.DataFrame) -> pl.DataFrame:
@@ -111,6 +118,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--config", type=Path)
     a = ap.parse_args()
     fut = pl.read_parquet(a.dir / "kwartalne.parquet")
     spot = pl.read_parquet(a.dir / "spot.parquet")
@@ -118,6 +126,32 @@ def main() -> None:
     res = {b: summary(df.filter(pl.col("base") == b)) for b in sorted(set(df["base"]))}
     res["razem"] = summary(df)
     a.out.write_text(json.dumps(res, ensure_ascii=False, indent=1) + "\n", "utf-8")
+    if a.config is not None:
+        th = str(SIGNAL_THRESHOLD)
+        days = sorted(df["t"].unique().to_list())
+        cfg = {
+            "source": "ml/sygnaly/kwartalne_eksperyment.py (archiwum Binance; pełny wynik: "
+            "docs/praca/raport-sygnaly-s12/kwartalne-wynik.json)",
+            "exchange": "binance",
+            "bases": sorted(set(df["base"])),
+            "cost": COST,
+            "threshold_annual": SIGNAL_THRESHOLD,
+            "min_days": MIN_DAYS,
+            "max_days": MAX_DAYS,
+            "exit_window": "07:30–08:00 UTC w dniu wygaśnięcia",
+            "period": {
+                "from": _date(int(days[0])),
+                "to": _date(int(days[-1])),
+            },
+            "test": {
+                **res["razem"]["by_threshold"][th],  # type: ignore[index]
+                "contracts": df.filter(pl.col("locked") * 365 / pl.col("days") >= SIGNAL_THRESHOLD)[
+                    "contract"
+                ].n_unique(),
+                "err_p01": res["razem"]["err_p01"],  # type: ignore[index]
+            },
+        }
+        a.config.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", "utf-8")
     print(json.dumps(res["razem"], ensure_ascii=False, indent=1))
 
 

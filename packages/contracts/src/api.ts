@@ -813,6 +813,11 @@ export interface components {
              */
             next_check: string;
             /**
+             * Quarterly
+             * @description kontrakty kwartalne tej waluty (S12a)
+             */
+            quarterly: components["schemas"]["QuarterlyPlan"][];
+            /**
              * Reason
              * @description dlaczego brak sygnału (null, gdy sygnał jest)
              */
@@ -2327,6 +2332,108 @@ export interface components {
             /** Q95 */
             q95: number;
         };
+        /**
+         * QuarterlyPlan
+         * @description Kup spot, sprzedaj kontrakt kwartalny, trzymaj do wygaśnięcia (S12a, decyzja S28): zysk
+         *     znany przy wejściu; sygnał tylko przy premii po kosztach ≥ progu w skali roku i 14–120 dniach
+         *     do wygaśnięcia (w teście zysk w 100% takich wejść).
+         */
+        QuarterlyPlan: {
+            /**
+             * Annual
+             * @description `locked` w skali roku
+             */
+            annual: number;
+            /**
+             * As Of
+             * Format: date-time
+             * @description zamknięcie świecy 1 h, z której są ceny
+             */
+            as_of: string;
+            /**
+             * Asset
+             * @example BTC
+             */
+            asset: string;
+            /**
+             * Contract
+             * @description kontrakt kwartalny USDT-M, np. BTCUSDT_270326
+             */
+            contract: string;
+            /**
+             * Cost
+             * @description koszty czterech stron zleceniami z limitem
+             */
+            cost: number;
+            /**
+             * Days
+             * @description dni do wygaśnięcia
+             */
+            days: number;
+            /**
+             * Exchange
+             * @constant
+             */
+            exchange: "binance";
+            /**
+             * Expiry
+             * Format: date-time
+             * @description wygaśnięcie (rozliczenie: średnia spot 07:30–08:00)
+             */
+            expiry: string;
+            /** Future */
+            future: number;
+            /**
+             * Locked
+             * @description zysk do wygaśnięcia po kosztach (nominał jednej nogi)
+             */
+            locked: number;
+            /** No Signal */
+            no_signal: ("ponizej_progu" | "za_krotko" | "za_dlugo") | null;
+            /**
+             * Premium
+             * @description cena kontraktu / spot − 1
+             */
+            premium: number;
+            /** Signal */
+            signal: boolean;
+            /** Spot */
+            spot: number;
+            /** Test Contracts */
+            test_contracts: number;
+            /**
+             * Test Entries
+             * @description wejścia z premią ≥ progu w teście
+             */
+            test_entries: number;
+            /**
+             * Test From
+             * Format: date
+             */
+            test_from: string;
+            /** Test Mean */
+            test_mean: number;
+            /**
+             * Test Min
+             * @description najgorszy wynik w teście
+             */
+            test_min: number;
+            /**
+             * Test Positive
+             * @description odsetek wejść z zyskiem w teście
+             */
+            test_positive: number;
+            /**
+             * Test To
+             * Format: date
+             */
+            test_to: string;
+            /**
+             * Threshold Annual
+             * @description próg sygnału w skali roku
+             */
+            threshold_annual: number;
+        };
         /** RegimeMetrics */
         RegimeMetrics: {
             /** Brier */
@@ -2619,6 +2726,11 @@ export interface components {
             next_check: string;
             /** Note */
             note: string;
+            /**
+             * Quarterly
+             * @description kontrakty kwartalne (S12a): plan albo brak sygnału z powodem; pusto bez świeżych cen
+             */
+            quarterly: components["schemas"]["QuarterlyPlan"][];
             /** Signals */
             signals: components["schemas"]["TradeSignal"][];
             /** Types */

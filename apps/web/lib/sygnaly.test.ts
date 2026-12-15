@@ -13,7 +13,10 @@ import {
   dataDnia,
   kapitalZCiasteczka,
   krokiCarry,
+  krokiKwartalne,
   krokiPlanu,
+  kwartalnyBrak,
+  kwartalnySlowami,
   najgorszeWejscie,
   naZywoTypu,
   ocenialny,
@@ -240,6 +243,40 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
     expect(z[0]).toContain("Z 95% pewnością za 30 dni nie będzie wyżej niż");
     expect(z[1]).toContain("Pozostałe prognozy na 30 dni (10) pomijamy");
     expect(pewneNaMiesiac(null, "BTC")).toEqual([]);
+  });
+});
+
+describe("kontrakty kwartalne (S12a)", () => {
+  const teraz = sygnalyTeraz as unknown as SignalsNow;
+  const brak = sygnalyBrak as unknown as SignalsNow;
+
+  it("plan: kup spot, sprzedaj kontrakt, rozliczenie, sprzedaż spotu w oknie 30 min", () => {
+    const q = teraz.quarterly.find((x) => x.signal);
+    expect(q).toBeDefined();
+    if (!q) return;
+    const k = krokiKwartalne(q, "UTC");
+    expect(k[0]).toContain(`kup ${q.asset} na rynku spot`);
+    expect(k[1]).toContain(`Sprzedaj kontrakt kwartalny ${q.contract}`);
+    expect(k[1]).toContain("depozytu bez dźwigni");
+    expect(k[2]).toContain("tylko jedna noga");
+    expect(k[4]).toContain("sprzedaj spot w równych częściach między");
+    const t = kwartalnySlowami(q, "UTC");
+    expect(t).toContain(`Zysk znany przy wejściu: ${procent(q.locked, 2)}`);
+    expect(t).toContain(`${q.test_entries} takich wejść`);
+    expect(t).toContain(`zysk w ${procent(q.test_positive, 0)}`);
+    expect(q.annual).toBeGreaterThanOrEqual(q.threshold_annual);
+  });
+
+  it("brak sygnału: powód i aktualna premia", () => {
+    for (const q of brak.quarterly) {
+      expect(q.signal).toBe(false);
+      expect(kwartalnyBrak(q)).toContain("brak sygnału");
+      expect(kwartalnyBrak(q)).toContain("(próg 5%)");
+    }
+    const q = brak.quarterly[0];
+    if (!q) throw new Error("brak atrapy");
+    expect(kwartalnyBrak({ ...q, no_signal: "za_krotko", days: 9.6 })).toContain("zostało 10 dni");
+    expect(kwartalnyBrak({ ...q, no_signal: "za_dlugo", days: 150 })).toContain("ponad 120 dni");
   });
 });
 

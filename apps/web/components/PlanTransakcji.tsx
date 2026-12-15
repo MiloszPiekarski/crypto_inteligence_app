@@ -5,7 +5,10 @@ import {
   czynnosc,
   type Kapital,
   krokiCarry,
+  krokiKwartalne,
   krokiPlanu,
+  kwartalnyBrak,
+  kwartalnySlowami,
   naZywoTypu,
   STATUSY,
   trafnoscTypu,
@@ -122,6 +125,25 @@ export function PlanTransakcji({
             <Link href="/sygnaly">Sygnały</Link>.
           </p>
         </>
+      )}
+      {dane.quarterly.map((q) =>
+        q.signal ? (
+          <div key={q.contract} className="stos-maly" data-testid="plan-kwartalny">
+            <p className="kino-lead">
+              {q.asset}: kup spot i sprzedaj kontrakt kwartalny {q.contract} (Binance).{" "}
+              {kwartalnySlowami(q, strefa)}
+            </p>
+            <ol className="stos-maly">
+              {krokiKwartalne(q, strefa).map((k) => (
+                <li key={k}>{k}</li>
+              ))}
+            </ol>
+          </div>
+        ) : (
+          <p key={q.contract} className="drugorzedny" data-testid="plan-kwartalny-brak">
+            {kwartalnyBrak(q)}
+          </p>
+        ),
       )}
       {dane.carry ? (
         <div className="stos-maly" data-testid="plan-carry">

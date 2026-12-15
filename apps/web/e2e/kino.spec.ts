@@ -325,6 +325,9 @@ test("kino: sygnały w scenie (zakładka, plan na stronie waluty, ścieżki, kal
   await expect(page.getByTestId("karta-sygnalu")).toContainText("Kup BTC");
   await expect(page.getByTestId("tabela-dziennika").locator("tbody tr")).toHaveCount(3);
   await expect(page.getByTestId("tabela-typow")).toContainText("wyłączony");
+  // S12a: kontrakt kwartalny z planem (BTC) i brakiem sygnału z powodem (ETH)
+  await expect(page.getByTestId("karta-kwartalna")).toContainText("Zysk znany przy wejściu");
+  await expect(page.getByTestId("kwartalny-brak")).toContainText("brak sygnału");
   await zapiszTekst(page, "kino-sygnaly");
   await page.getByRole("link", { name: "Plan krok po kroku: BTC" }).click();
   await naMiejscu(page, /\/aktywa\//, "BTC");

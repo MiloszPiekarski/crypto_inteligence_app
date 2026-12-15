@@ -89,6 +89,16 @@ from goatcash.signals._impl.plan import (
     worst_entry,
 )
 from goatcash.signals._impl.predictor import ModelPredictor
+from goatcash.signals._impl.quarterly import (
+    InMemoryQuarterlyReader,
+    PostgresQuarterlyReader,
+    QuarterlyConfig,
+    QuarterlyReader,
+    QuarterlyRow,
+    QuarterlyView,
+    load_quarterly,
+    quarterly_views,
+)
 from goatcash.signals._impl.settle import CLOSED, STALE_MS, Bar, Position, expire, is_live, settle
 from goatcash.signals._impl.store import (
     MAX_WRITE_LAG_MS,
@@ -148,6 +158,7 @@ __all__ = [
     "FutureCheck",
     "FuturePaths",
     "InMemoryCarryStore",
+    "InMemoryQuarterlyReader",
     "InMemorySignalStore",
     "Labels",
     "LateWriteError",
@@ -158,9 +169,14 @@ __all__ = [
     "Position",
     "PostgresCarryData",
     "PostgresCarryStore",
+    "PostgresQuarterlyReader",
     "PostgresSignalReader",
     "PostgresSignalStore",
     "Predictor",
+    "QuarterlyConfig",
+    "QuarterlyReader",
+    "QuarterlyRow",
+    "QuarterlyView",
     "Reason",
     "Rejected",
     "RunResult",
@@ -194,11 +210,13 @@ __all__ = [
     "load_carry",
     "load_future_check",
     "load_model",
+    "load_quarterly",
     "load_types",
     "make_plan",
     "market_from_closes",
     "parse",
     "position_size",
+    "quarterly_views",
     "reasons",
     "reliable",
     "save_model",

@@ -62,3 +62,19 @@ depozytu na kontrakcie bez dźwigni; inaczej grozi likwidacja krótkiej nogi prz
 - **Decyzja (S28):** typ „kontrakt kwartalny” z progiem 5% rocznie po kosztach i 14–120 dniami
   do wygaśnięcia, tylko Binance (jedyna giełda sprawdzona na historii), BTC i ETH; plan
   wskazuje sprzedaż spotu w równych częściach 07:30–08:00 UTC w dniu wygaśnięcia.
+
+## Wdrożenie (S12a)
+
+- **Dane na żywo:** migracja 0013 (`futures_basis`: giełda, kontrakt, wygaśnięcie, świeca 1 h,
+  spot, kontrakt), ingest co godzinę po derywatach (`marketdata/_impl/quarterly.py`):
+  `exchangeInfo` (kontrakty `CURRENT_QUARTER` i `NEXT_QUARTER` BTC i ETH, `deliveryDate`),
+  ostatnia zamknięta świeca 1 h kontraktu i spot; zapis bez nadpisywania; błąd Binance nie
+  zatrzymuje świec ani derywatów. Uprawnienia: ingest INSERT kolumn, api SELECT.
+- **Plan:** `signals/_impl/quarterly.py` (`quarterly_views`, konfiguracja `config/kwartalne.json`
+  generowana przez `kwartalne_eksperyment.py --config`), pole `quarterly` w `GET /v1/signals`
+  i `GET /v1/assets/{id}/signal`; panel „Kontrakty kwartalne” w `/sygnaly` i plan na stronie
+  waluty: kroki (kup spot, sprzedaj kontrakt, jedna noga, nic do wygaśnięcia, sprzedaż spotu
+  07:30–08:00 UTC), zysk znany przy wejściu i wynik testu; poniżej progu „brak sygnału”
+  z aktualną premią i powodem. Bez świeżych cen (starszych niż 2 h) planu nie ma.
+- **Poza zakresem S12a:** zapis sygnałów kwartalnych w dzienniku i powiadomienia (wynik jest
+  wyznaczony przy wejściu; dziennik do rozważenia razem z S12b).

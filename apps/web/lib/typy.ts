@@ -48,3 +48,4 @@ export type TouchChance = S["TouchChance"];
 export type ConfidenceBand = S["ConfidenceBand"];
 export type CarrySignal = S["CarrySignal"];
 export type CarryTypeInfo = S["CarryTypeInfo"];
+export type QuarterlyPlan = S["QuarterlyPlan"];

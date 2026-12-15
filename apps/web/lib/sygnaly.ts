@@ -10,6 +10,7 @@ import type {
   CarryTypeInfo,
   ConfidenceBand,
   FutureChart,
+  QuarterlyPlan,
   SignalTypeInfo,
   TouchChance,
   TradeSignal,
@@ -415,6 +416,50 @@ export function pewneNaMiesiac(
     );
   }
   return out;
+}
+
+/**
+ * Kontrakt kwartalny (krok S12a, decyzja S28): kup spot, sprzedaj kontrakt z datą wygaśnięcia
+ * na tę samą ilość i trzymaj do rozliczenia; zysk znany przy wejściu. Spot sprzedajesz
+ * w równych częściach w ostatnich 30 minutach przed rozliczeniem (z nich liczy się cena
+ * rozliczenia), inaczej zysk różni się od wyliczonego o dziesiąte części procenta.
+ */
+export function krokiKwartalne(q: QuarterlyPlan, strefa: string): string[] {
+  const okno = new Date(new Date(q.expiry).getTime() - 30 * 60_000).toISOString();
+  return [
+    `Na Binance kup ${q.asset} na rynku spot (zlecenie z limitem, około ${cenaZLiczby(q.spot)} USDT).`,
+    `Sprzedaj kontrakt kwartalny ${q.contract} (USDⓈ-M) na tę samą ilość ${q.asset}, zlecenie ` +
+      `z limitem, około ${cenaZLiczby(q.future)} USDT. Użyj konta, w którym spot zabezpiecza ` +
+      "kontrakt, albo depozytu bez dźwigni: inaczej silny wzrost może zlikwidować krótką nogę.",
+    "Jeśli wypełni się tylko jedna noga, anuluj drugą i zamknij pierwszą: nie zostawiaj jednej nogi.",
+    `Do ${czas(q.expiry, strefa)} nic nie rób: ruch ceny się znosi, a kontrakt rozliczy się sam ` +
+      "po średniej cenie spot z ostatnich 30 minut.",
+    `W dniu wygaśnięcia sprzedaj spot w równych częściach między ${czas(okno, strefa)} a ` +
+      `${czas(q.expiry, strefa)}: wtedy zysk zgadza się z wyliczonym przy wejściu.`,
+  ];
+}
+
+/** Zysk znany przy wejściu i wynik testu słowami (liczby z API i z raportu S12a). */
+export function kwartalnySlowami(q: QuarterlyPlan, strefa: string): string {
+  return (
+    `Zysk znany przy wejściu: ${procent(q.locked, 2)} do ${czas(q.expiry, strefa)} (po kosztach ` +
+    `${procent(q.cost, 2)}; ${procent(q.annual, 1)} w skali roku). W teście ` +
+    `(${dataDnia(q.test_from)}–${dataDnia(q.test_to)}) ${q.test_entries} takich wejść z ` +
+    `${q.test_contracts} kontraktów: zysk w ${procent(q.test_positive, 0)}, średnio ` +
+    `${procent(q.test_mean, 2)}, najgorszy ${procent(q.test_min, 2)}.`
+  );
+}
+
+/** Brak sygnału kontraktu kwartalnego z powodem i aktualną premią. */
+export function kwartalnyBrak(q: QuarterlyPlan): string {
+  const premia = `premia po kosztach ${procent(q.annual, 1)} w skali roku`;
+  if (q.no_signal === "za_krotko") {
+    return `${q.contract}: brak sygnału, do wygaśnięcia zostało ${liczba(q.days, 0)} dni (najmniej 14).`;
+  }
+  if (q.no_signal === "za_dlugo") {
+    return `${q.contract}: brak sygnału, do wygaśnięcia ponad 120 dni (${liczba(q.days, 0)}); ${premia}.`;
+  }
+  return `${q.contract}: brak sygnału, ${premia} (próg ${procent(q.threshold_annual, 0)}).`;
 }
 
 /**

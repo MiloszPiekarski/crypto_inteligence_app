@@ -14,6 +14,9 @@ import {
   czynnosc,
   dataDnia,
   krokiCarry,
+  krokiKwartalne,
+  kwartalnyBrak,
+  kwartalnySlowami,
   naZywoTypu,
   ocenialny,
   POWODY,
@@ -220,6 +223,46 @@ export default async function Sygnaly() {
             <p className="drugorzedny" data-testid="sygnaly-brak">
               Brak aktywnych i otwartych sygnałów.
             </p>
+          )}
+        </section>
+
+        <section className="kino-panel stos" data-kino-panel aria-labelledby="kwartalne-tytul">
+          <h2 id="kwartalne-tytul" className="kino-h3">
+            Kontrakty kwartalne
+          </h2>
+          <p className="drugorzedny">
+            Kupujesz walutę na spot i sprzedajesz kontrakt z datą wygaśnięcia na tę samą ilość. Ruch
+            ceny się znosi, a w dniu wygaśnięcia kontrakt rozlicza się po cenie spot, więc zysk z
+            premii jest znany przy wejściu. Sygnał tylko przy premii po kosztach co najmniej 5% w
+            skali roku.
+          </p>
+          {t.quarterly.length === 0 ? (
+            <p className="drugorzedny" data-testid="kwartalne-brak-danych">
+              Brak świeżych cen kontraktów kwartalnych z Binance.
+            </p>
+          ) : (
+            <ul className="stos" data-testid="kwartalne-teraz">
+              {t.quarterly.map((q) =>
+                q.signal ? (
+                  <li key={q.contract} className="karta stos-maly" data-testid="karta-kwartalna">
+                    <p className="etykieta-karty">
+                      {q.asset}: kup spot, sprzedaj {q.contract} · zysk{" "}
+                      <span className="liczby">{procent(q.locked, 2)}</span>
+                    </p>
+                    <p>{kwartalnySlowami(q, strefa)}</p>
+                    <ol className="stos-maly">
+                      {krokiKwartalne(q, strefa).map((k) => (
+                        <li key={k}>{k}</li>
+                      ))}
+                    </ol>
+                  </li>
+                ) : (
+                  <li key={q.contract} className="drugorzedny" data-testid="kwartalny-brak">
+                    {kwartalnyBrak(q)}
+                  </li>
+                ),
+              )}
+            </ul>
           )}
         </section>
 

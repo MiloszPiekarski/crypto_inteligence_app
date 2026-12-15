@@ -584,6 +584,41 @@ def test_hypertable_chunks_do_not_abort(applied: str, deploy_dir: Path) -> None:
             conn.execute("DELETE FROM assets WHERE symbol IN ('E6A', 'E6Q')")
 
 
+def test_futures_basis_readable_by_api(applied: str, deploy_dir: Path) -> None:
+    """S12a: konto api czyta najnowsze ceny kontraktów kwartalnych zapytaniem
+    `PostgresQuarterlyReader` (najnowsza obserwacja każdego kontraktu); skrypt nie przerywa."""
+    from goatcash.signals.api import PostgresQuarterlyReader  # noqa: PLC0415
+
+    ins = (
+        "INSERT INTO futures_basis (exchange, contract, asset_id, quote_asset_id, expiry, ts, "
+        "spot, future, source) SELECT 'binance', 'S12AUSDT_270326', a.asset_id, q.asset_id, "
+        "TIMESTAMPTZ '2027-03-26 08:00+00', %s, 100, %s, 'binance' FROM assets a, assets q "
+        "WHERE a.symbol = 'S12A' AND q.symbol = 'S12Q'"
+    )
+    with psycopg.connect(applied, autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO assets (symbol, name) VALUES ('S12A', 'a'), ('S12Q', 'q') "
+            "ON CONFLICT (symbol) DO NOTHING"
+        )
+        conn.execute(ins, ("2026-12-15 08:00+00", 101.0))
+        conn.execute(ins, ("2026-12-15 09:00+00", 102.0))
+    try:
+        result = run_script(applied, deploy_dir)
+        assert result.returncode == 0, result.stderr
+        reader = PostgresQuarterlyReader.from_url(api_url(applied))
+        try:
+            rows = reader.latest("S12Q", "binance", 0)
+        finally:
+            reader.close()
+        assert [(r.base, r.contract, r.future) for r in rows] == [
+            ("S12A", "S12AUSDT_270326", 102.0)
+        ]
+    finally:
+        with psycopg.connect(applied, autocommit=True) as conn:
+            conn.execute("DELETE FROM futures_basis WHERE contract = 'S12AUSDT_270326'")
+            conn.execute("DELETE FROM assets WHERE symbol IN ('S12A', 'S12Q')")
+
+
 def test_compressed_data_of_listed_table_does_not_abort(applied: str, deploy_dir: Path) -> None:
     """Audyt E7 (P3), druga strona: dane kompresji (X_compressed) chunka tabeli z listy konta
     api z SELECT (także od innego nadającego, którego skrypt nie odbierze) nie przerywają."""
