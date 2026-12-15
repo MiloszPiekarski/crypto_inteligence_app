@@ -313,6 +313,53 @@
           }
         }
       }
+    },
+    "wysoki": {
+      "walk_forward": {
+        "przedzial_0.9": {
+          "cases": 3704,
+          "coverage": 0.882,
+          "by_year": {
+            "2024": 0.8827,
+            "2025": 0.7143
+          },
+          "months": 9,
+          "ci_low": 0.8388
+        },
+        "przedzial_0.95": {
+          "cases": 3704,
+          "coverage": 0.9341,
+          "by_year": {
+            "2024": 0.9347,
+            "2025": 0.7857
+          },
+          "months": 9,
+          "ci_low": 0.9148
+        },
+        "znak": {
+          "cases": 3704,
+          "coverage": 0.9995,
+          "by_year": {
+            "2024": 0.9995,
+            "2025": 1.0
+          },
+          "months": 9,
+          "ci_low": 0.9982,
+          "promised_mean": 0.95,
+          "by_level": {
+            "0.95": {
+              "cases": 3704,
+              "coverage": 0.9995,
+              "by_year": {
+                "2024": 0.9995,
+                "2025": 1.0
+              },
+              "months": 9,
+              "ci_low": 0.9982
+            }
+          }
+        }
+      }
     }
   }
 }

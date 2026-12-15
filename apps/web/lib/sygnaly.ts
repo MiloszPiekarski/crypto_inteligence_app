@@ -464,6 +464,11 @@ export function prognozaFundingu(
       "Znaku kolejnej stawki nie podajemy: przy stawce w takim stanie szansa jest poniżej 60%, " +
         "czyli blisko rzutu monetą.",
     );
+  } else if (f.sign_omitted === "brak_pomiaru") {
+    out.push(
+      "Znaku kolejnej stawki nie podajemy: obietnica na tym poziomie nie została sprawdzona " +
+        "w teście (za mało takich przypadków).",
+    );
   } else if (f.sign_omitted === "nie_przeszedl_testu") {
     out.push(
       "Znaku kolejnej stawki nie podajemy: obietnica na tym poziomie nie spełniła w teście " +

@@ -193,7 +193,9 @@ w stanie niskim 65%, bazowym 80%, ujemnym 55%.
 
 Na stronie: przedziały 90 i 95% w stanach ujemny, niski i bazowy; znak tylko na poziomie
 obietnicy, który w teście trzymał pewność (np. w stanie bazowym 75% → 77,5%, 95% → 96,2%;
-80% odpada przez rok 2025: 62,3%); stan wysoki bez prognozy (za mało przypadków w oknie).
+80% odpada przez rok 2025: 62,3%); w stanie wysokim przedziały nie trzymały pewności (88,2%
+i 93,4%), a znak 95% tak (99,95%). Kalibracja jest zakotwiczona w chwili ostatniego
+rozliczenia (jak w teście) i wymaga pełnych 90 dni dla każdej pary.
 **Ograniczenia:** prognoza tylko w chwili ostatniego
 rozliczenia, bez bieżącej premii w trakcie interwału (dokładniejsza prognoza przed samym
 rozliczeniem wymaga odczytu `premium_index` przez api, poza S10b); dane produkcyjne z ingestu

@@ -12,6 +12,7 @@ warunek jest w bazie i w schemacie odpowiedzi). Odczyt kontem `goatcash_api` (ty
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
@@ -260,6 +261,9 @@ def funding_out(v: FundingView) -> FundingForecast:
     )
 
 
+_FUNDING_INIT = threading.Lock()
+
+
 def asset_funding(request: Request, symbol: str) -> FundingForecast | None:
     """Prognoza fundingu (S10b) albo None: bez czytnika, danych, świeżości, 90 dni historii albo
     pomiaru. Każdy błąd (odczyt, kalibracja, schemat) nie psuje wykresu przyszłości: log, None
@@ -270,8 +274,11 @@ def asset_funding(request: Request, symbol: str) -> FundingForecast | None:
             reader: FundingReader | None = getattr(request.app.state, "funding", None)
             if reader is None:
                 return None
-            service = FundingService(reader, load_funding(), load_universe().quote.symbol)
-            request.app.state.funding_service = service
+            with _FUNDING_INIT:  # jedna usługa przy równoczesnych pierwszych żądaniach (D6')
+                service = getattr(request.app.state, "funding_service", None)
+                if service is None:
+                    service = FundingService(reader, load_funding(), load_universe().quote.symbol)
+                    request.app.state.funding_service = service
         now: datetime = request.app.state.clock()
         v = service.forecast(symbol, int(now.timestamp() * 1000))
         return None if v is None else funding_out(v)

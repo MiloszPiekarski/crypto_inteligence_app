@@ -285,18 +285,20 @@ class DerivativesJob:
         fetch: Callable[[str, int, int], list[Point]],
         now_ms: int,
     ) -> int:
-        """Raz na proces: gdy najstarsze rozliczenie jest młodsze niż `FUNDING_HISTORY_DAYS`
-        (baza zaczęta z 30 dniami), dociągnięcie starszych rozliczeń (giełda podaje tyle, ile ma;
-        OKX ok. 3 miesiące). Zapis bez nadpisywania, więc ponowienie niczego nie psuje."""
+        """Raz na proces (po udanym zapisie), tylko Bybit: gdy najstarsze rozliczenie jest młodsze
+        niż `FUNDING_HISTORY_DAYS` (baza zaczęta z 30 dniami), dociągnięcie starszych rozliczeń.
+        Zapis bez nadpisywania, więc ponowienie po błędzie niczego nie psuje."""
         key = (exchange, base)
-        if key in self._extended:
+        if key in self._extended or exchange != "bybit":  # prognoza S10b: tylko Bybit (D5')
             return 0
-        self._extended.add(key)
         first = self.store.first_ts(exchange, base, "funding_rates")
         target = now_ms - FUNDING_HISTORY_DAYS * DAY_MS
         if first is None or first <= target + DAY_MS:
+            self._extended.add(key)
             return 0
-        return self.store.write(exchange, base, "funding_rates", fetch(base, target, first - 1))
+        written = self.store.write(exchange, base, "funding_rates", fetch(base, target, first - 1))
+        self._extended.add(key)  # dopiero po udanym zapisie: błąd = ponowienie w kolejnym cyklu
+        return written
 
     def run(
         self,

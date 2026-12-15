@@ -230,3 +230,38 @@ def test_bybit_premium_closed_hourly_candles_only() -> None:
     assert len(pts) == 1195
     assert pts[3].value == pytest.approx(0.0008)  # świeca 8: „0.0008”
     assert len(calls) == 2  # dwa okna po 1000 świec
+
+
+class _FlakySource(FakeSource):
+    """Uzupełnianie wstecz pada raz (limit zapytań), potem działa; giełda inna niż Bybit."""
+
+    def __init__(self, exchange: str = "bybit") -> None:
+        super().__init__()
+        self.exchange = exchange
+        self.fail_back = True
+
+    def funding(self, base: str, since_ms: int, now_ms: int) -> list[Point]:
+        if now_ms < NOW - 8 * HOUR_MS and self.fail_back:  # zapytanie wstecz
+            self.fail_back = False
+            raise TimeoutError("limit zapytań")
+        return super().funding(base, since_ms, now_ms)
+
+
+def test_failed_extension_is_retried_and_only_for_bybit() -> None:
+    """Recenzja S10b, W1' i D5': nieudane uzupełnienie wstecz wraca w kolejnym cyklu; giełdy
+    inne niż Bybit (OKX ma ok. 3 miesiące) nie są uzupełniane."""
+    first = NOW - BACKFILL_DAYS * DAY_MS
+    for exchange, back_calls in (("bybit", 2), ("okx", 0)):
+        src, store = _FlakySource(exchange), MemoryStore()
+        store.write(
+            exchange, "BTC", "funding_rates", [Point(first, 1e-4), Point(NOW - 8 * HOUR_MS, 1e-4)]
+        )
+        job = DerivativesJob([src], store, ["BTC"])
+        res = job.run(NOW, log=lambda _: None)
+        job.run(NOW + HOUR_MS, log=lambda _: None)
+        job.run(NOW + 2 * HOUR_MS, log=lambda _: None)
+        back = [u for u in src.until if u == first - 1]
+        assert len(back) == max(back_calls - 1, 0), exchange  # udane wywołania wstecz
+        if exchange == "bybit":
+            assert any("funding_rates" in k for k in res.failed)
+            assert not src.fail_back

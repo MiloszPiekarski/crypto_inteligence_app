@@ -1066,9 +1066,9 @@ class FundingForecast(Model):
     regime: Literal["ujemny", "niski", "bazowy", "wysoki"]
     bands: list[FundingBandOut] = Field(description="przedziały 90 i 95% (tylko sprawdzone)")
     sign: FundingSignOut | None = Field(description="znak (null: zob. `sign_omitted`)")
-    sign_omitted: Literal["ponizej_60", "nie_przeszedl_testu"] | None = Field(
-        description="powód braku znaku: obietnica poniżej 60% albo ten poziom obietnicy nie "
-        "trzymał pewności w teście; null: znak pokazany"
+    sign_omitted: Literal["ponizej_60", "nie_przeszedl_testu", "brak_pomiaru"] | None = Field(
+        description="powód braku znaku: obietnica poniżej 60%, ten poziom obietnicy nie trzymał "
+        "pewności w teście albo nie został w nim zmierzony; null: znak pokazany"
     )
     omitted: int = Field(ge=0, description="prognozy pominięte: w teście nie trzymały pewności")
     period_from: date

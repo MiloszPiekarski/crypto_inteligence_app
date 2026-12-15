@@ -2709,7 +2709,8 @@
               {
                 "enum": [
                   "ponizej_60",
-                  "nie_przeszedl_testu"
+                  "nie_przeszedl_testu",
+                  "brak_pomiaru"
                 ],
                 "type": "string"
               },
@@ -2717,7 +2718,7 @@
                 "type": "null"
               }
             ],
-            "description": "powód braku znaku: obietnica poniżej 60% albo ten poziom obietnicy nie trzymał pewności w teście; null: znak pokazany",
+            "description": "powód braku znaku: obietnica poniżej 60%, ten poziom obietnicy nie trzymał pewności w teście albo nie został w nim zmierzony; null: znak pokazany",
             "title": "Sign Omitted"
           }
         },

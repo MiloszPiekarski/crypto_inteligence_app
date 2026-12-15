@@ -103,6 +103,29 @@ def test_live_calibration_equals_script_procedure() -> None:
             assert c.quantiles[float(q)] == pytest.approx(v, abs=1e-15)
 
 
+def test_calibration_anchored_at_last_settlement() -> None:
+    """Recenzja D1': w dowolnej chwili między rozliczeniami kalibracja = kalibracja w chwili
+    ostatniego rozliczenia (jak w teście), nie okno przesunięte o godziny od niego."""
+    cfg = load_funding()
+    series = _series(8, 120, T)
+    at = calibrate_funding(cfg, series, T)
+    later = calibrate_funding(cfg, series, T + 5 * H)
+    assert at is not None
+    assert later is not None
+    assert {b: (c.cases, c.p_positive) for b, c in at.items()} == {
+        b: (c.cases, c.p_positive) for b, c in later.items()
+    }
+
+
+def test_no_calibration_when_any_pair_is_short() -> None:
+    """Recenzja W1': jedna para z pełnymi 90 dniami i reszta z 30 dniami to nie procedura
+    testu (20 par po 90 dni): brak kalibracji."""
+    cfg = load_funding()
+    series = _series(6, 120, T)
+    series["P5"] = [r for r in series["P5"] if r[0] >= T - 30 * DAY]
+    assert calibrate_funding(cfg, series, T) is None
+
+
 def test_no_calibration_without_full_window_or_cases() -> None:
     cfg = load_funding()
     assert calibrate_funding(cfg, _series(8, 60, T), T) is None  # baza krótsza niż 90 dni
@@ -144,7 +167,8 @@ def test_forecast_rule_and_values(last: float, regime: str) -> None:
     assert (v.sign is not None) == (e is not None and _rule(0.65, e))
     assert (v.sign_omitted is None) == (v.sign is not None)
     if v.sign is None:
-        assert v.sign_omitted == "nie_przeszedl_testu"
+        # poziom bez pomiaru (< 300 przypadków) to inny powód niż nieudany test (recenzja D3')
+        assert v.sign_omitted == ("brak_pomiaru" if e is None else "nie_przeszedl_testu")
     else:
         assert v.sign.positive
         assert v.sign.level == 0.65
@@ -183,9 +207,15 @@ def test_no_forecast_for_other_interval_passed_settlement_or_missing_calibration
     assert funding_forecast(cfg, {}, rows, T + H) is None  # koszyk bez kalibracji
     nan = [(T - 8 * H, 1e-4), (T, float("nan"))]
     assert funding_forecast(cfg, calib, nan, T + H) is None
-    # koszyk bez pomiaru w konfiguracji (stan wysoki): nic nie obiecujemy
-    assert "wysoki" not in _doc()["by_bucket"]
-    assert funding_forecast(cfg, calib, [(T - 8 * H, 1e-4), (T, 5e-4)], T + H) is None
+    # stan wysoki: pomiar jest (recenzja D4'), przedziały nie trzymały pewności, znak 95% tak
+    hi = funding_forecast(cfg, _calib(0.99), [(T - 8 * H, 1e-4), (T, 5e-4)], T + H)
+    assert hi is not None
+    assert hi.bands == ()
+    wf = _doc()["by_bucket"]["wysoki"]["walk_forward"]
+    assert (hi.sign is not None) == _rule(0.95, wf["znak"]["by_level"]["0.95"])
+    # koszyk bez pomiaru w konfiguracji: nic nie obiecujemy
+    no_cfg = replace(cfg, by_bucket={k: v for k, v in cfg.by_bucket.items() if k != "wysoki"})
+    assert funding_forecast(no_cfg, calib, [(T - 8 * H, 1e-4), (T, 5e-4)], T + H) is None
 
 
 class _CountingReader(InMemoryFundingReader):
@@ -249,3 +279,25 @@ def test_script_cases_and_calibration_without_lookahead() -> None:
     assert fp.sign_level(0.07) == pytest.approx(0.9)
     assert fp.sign_level(1.0) == pytest.approx(0.95)  # W3: najwyżej 95%
     assert fp.sign_level(0.5) == pytest.approx(0.5)
+
+
+class _FailingReader:
+    calls = 0
+
+    def since(self, quote: str, exchange: str, since_ms: int) -> dict[str, list[tuple[int, float]]]:
+        self.calls += 1
+        raise RuntimeError("baza niedostępna")
+
+
+def test_service_remembers_failure_until_next_window() -> None:
+    """Recenzja D2': awaria bazy nie powoduje zapytania przy każdym żądaniu."""
+    reader = _FailingReader()
+    svc = FundingService(reader, load_funding(), "USDT")
+    with pytest.raises(RuntimeError):  # pierwszy błąd: API zaloguje i zwróci null
+        svc.forecast("BTC", T + 60_000)
+    for m in (2, 5, 9):  # w tym samym oknie 10 min bez ponawiania zapytania
+        assert svc.forecast("BTC", T + m * 60_000) is None
+    assert reader.calls == 1
+    with pytest.raises(RuntimeError):
+        svc.forecast("BTC", T + 10 * 60_000)
+    assert reader.calls == 2

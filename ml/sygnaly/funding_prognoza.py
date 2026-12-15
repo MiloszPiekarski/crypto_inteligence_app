@@ -218,9 +218,8 @@ def main() -> None:
                 "(recenzja S10b, B1), a z konfiguracji bierze tylko pomiar walk-forward procedury."
             ),
             "buckets": list(BUCKETS),
-            "by_bucket": {
-                n: {**fc[n], "walk_forward": wf[n]} for n in BUCKETS if n in fc and n in wf
-            },
+            # pomiar wszystkich stanów (recenzja S10b, D4'); kalibracja końcowa tylko do raportu
+            "by_bucket": {n: {**fc.get(n, {}), "walk_forward": wf[n]} for n in BUCKETS if n in wf},
         }
         a.config.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", "utf-8")
 

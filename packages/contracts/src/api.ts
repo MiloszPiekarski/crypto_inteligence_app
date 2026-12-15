@@ -1881,9 +1881,9 @@ export interface components {
             sign: components["schemas"]["FundingSignOut"] | null;
             /**
              * Sign Omitted
-             * @description powód braku znaku: obietnica poniżej 60% albo ten poziom obietnicy nie trzymał pewności w teście; null: znak pokazany
+             * @description powód braku znaku: obietnica poniżej 60%, ten poziom obietnicy nie trzymał pewności w teście albo nie został w nim zmierzony; null: znak pokazany
              */
-            sign_omitted: ("ponizej_60" | "nie_przeszedl_testu") | null;
+            sign_omitted: ("ponizej_60" | "nie_przeszedl_testu" | "brak_pomiaru") | null;
         };
         /**
          * FundingSignOut

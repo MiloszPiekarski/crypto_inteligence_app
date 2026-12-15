@@ -290,6 +290,9 @@ describe("prognoza fundingu (S10b)", () => {
     ).toBe(true);
     const niska = prognozaFundingu({ ...f, sign: null, sign_omitted: "ponizej_60" }, "ETH", "UTC");
     expect(niska.some((x) => x.includes("szansa jest poniżej 60%"))).toBe(true);
+    const bez = prognozaFundingu({ ...f, sign: null, sign_omitted: "brak_pomiaru" }, "ETH", "UTC");
+    expect(bez.some((x) => x.includes("nie została sprawdzona w teście"))).toBe(true);
+    expect(bez.some((x) => x.includes("nie spełniła"))).toBe(false);
     expect(prognozaFundingu(null, "ETH", "UTC")).toEqual([
       expect.stringContaining("Prognozy fundingu teraz nie ma"),
     ]);

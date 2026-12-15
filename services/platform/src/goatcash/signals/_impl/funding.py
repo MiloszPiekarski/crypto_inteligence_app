@@ -36,7 +36,7 @@ from goatcash.signals._impl.store import ReconnectingConnection, make_connector
 BUCKETS = ("ujemny", "niski", "bazowy", "wysoki")
 LEVELS = (0.9, 0.95)
 MIN_SIGN_LEVEL = 0.60  # warunek właściciela (ADR-0011): żadnej „pewności” w okolicy 50%
-SignOmitted = Literal["ponizej_60", "nie_przeszedl_testu"]
+SignOmitted = Literal["ponizej_60", "nie_przeszedl_testu", "brak_pomiaru"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,18 +98,21 @@ def calibrate_funding(
     cfg: FundingConfig, series: Mapping[str, Sequence[tuple[int, float]]], now_ms: int
 ) -> dict[str, Calibration] | None:
     """Kwantyle zmiany i częstość dodatniej stawki w koszykach z rozliczeń wszystkich par
-    o wyniku znanym najpóźniej w `now_ms`, z ostatnich `calibration_days` dni, tylko kolejne
-    rozliczenia odległe o `interval_h`. None, gdy dane nie obejmują całego okna (baza krótsza
-    niż 90 dni: kalibracja inna niż w teście)."""
-    start = now_ms - cfg.calibration_days * DAY_MS
+    o wyniku znanym najpóźniej w chwili ostatniego rozliczenia przed `now_ms`, z ostatnich
+    `calibration_days` dni, tylko kolejne rozliczenia odległe o `interval_h` (ta sama procedura
+    co `final_config` skryptu). None, gdy któraś para nie obejmuje całego okna (kalibracja
+    byłaby inna niż w teście)."""
     gap = cfg.interval_h * HOUR_MS
-    first = min((rows[0][0] for rows in series.values() if rows), default=None)
-    if first is None or first > start + gap:
+    anchor = now_ms - now_ms % gap  # chwila ostatniego rozliczenia, jak w teście (recenzja D1')
+    start = anchor - cfg.calibration_days * DAY_MS
+    firsts = [rows[0][0] for rows in series.values() if rows]
+    # każda para musi obejmować całe okno: test mierzył 20 par po 90 dni (recenzja W1')
+    if not firsts or max(firsts) > start + gap:
         return None
     by: dict[str, tuple[list[float], list[bool]]] = {b: ([], []) for b in BUCKETS}
     for rows in series.values():
         for (t0, f0), (t1, f1) in pairwise(rows):
-            if t1 - t0 != gap or t1 > now_ms or t0 < start:
+            if t1 - t0 != gap or t1 > anchor or t0 < start:
                 continue
             if not (math.isfinite(f0) and math.isfinite(f1)):
                 continue
@@ -209,7 +212,9 @@ def funding_forecast(
     omitted_sign: SignOmitted | None = None
     if level < MIN_SIGN_LEVEL:
         omitted_sign = "ponizej_60"
-    elif e is None or not reliable(level, e):
+    elif e is None:
+        omitted_sign = "brak_pomiaru"  # ten poziom obietnicy miał w teście < 300 przypadków
+    elif not reliable(level, e):
         omitted_sign = "nie_przeszedl_testu"
     else:
         sign = FundingSign(c.p_positive >= 0.5, level, *_measured(e))  # noqa: PLR2004
@@ -311,10 +316,11 @@ class FundingService:
         slot = now_ms // REFRESH_MS
         with self._lock:
             if slot != self._slot:
+                self._slot = slot  # także po błędzie: bez ponawiania do następnego okna (D2')
+                self._series, self._calib = {}, None
                 since = now_ms - (self.cfg.calibration_days + 2) * DAY_MS
                 self._series = self.reader.since(self.quote, self.cfg.exchange, since)
                 self._calib = calibrate_funding(self.cfg, self._series, now_ms)
-                self._slot = slot
             rows = self._series.get(asset, [])
             calib = self._calib
         return funding_forecast(self.cfg, calib, [r for r in rows if r[0] <= now_ms], now_ms)
