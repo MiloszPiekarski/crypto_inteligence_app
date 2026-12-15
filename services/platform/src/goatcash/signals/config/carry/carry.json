@@ -1,7 +1,7 @@
 {
   "version": "carry-bybit-2026-12-15",
   "source": "python -m goatcash.signals carry (funding i premia bybit, świece candles.parquet; pełny wynik: carry-raport.json)",
-  "trained_at": "2026-12-15T19:14:23+00:00",
+  "trained_at": "2026-12-15T19:39:59+00:00",
   "exchange": "bybit",
   "hours": 168,
   "features_version": "2026-12-15",
@@ -38,12 +38,12 @@
   },
   "entry_1h": {
     "walk_forward": {
-      "n": 35,
-      "hit_rate": 0.914286,
-      "mean_net": 0.00210928,
-      "months": 7,
-      "months_positive": 6,
-      "mean_p": 0.827425
+      "n": 54,
+      "hit_rate": 0.740741,
+      "mean_net": 0.00106134,
+      "months": 14,
+      "months_positive": 8,
+      "mean_p": 0.817073
     },
     "recent_365d": {
       "n": 0,
@@ -52,14 +52,14 @@
     },
     "by_year": {
       "2024": {
-        "n": 31,
-        "hit_rate": 0.935484,
-        "mean_net": 0.00219871
+        "n": 36,
+        "hit_rate": 0.833333,
+        "mean_net": 0.00174601
       },
       "2025": {
-        "n": 4,
-        "hit_rate": 0.75,
-        "mean_net": 0.00141621
+        "n": 18,
+        "hit_rate": 0.555556,
+        "mean_net": -0.00030802
       }
     }
   },

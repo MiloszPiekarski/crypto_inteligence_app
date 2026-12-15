@@ -29,9 +29,12 @@ CREATE TABLE carry_models (
     files           jsonb NOT NULL,
     created_at      timestamptz NOT NULL DEFAULT now(),
     CHECK (artifact_id = 'carry_168h_' || left(manifest_sha256, 12)),
-    CHECK (config -> 'model' ->> 'manifest_sha256' = manifest_sha256),
-    CHECK (config -> 'model' ->> 'artifact_id' = artifact_id),
-    CHECK (config ->> 'status' IN ('testowy', 'potwierdzony', 'wyłączony')),
+    -- COALESCE: brak klucza daje NULL, a CHECK z NULL przechodzi (recenzja S11, D1)
+    CHECK (COALESCE(config -> 'model' ->> 'manifest_sha256' = manifest_sha256, false)),
+    CHECK (COALESCE(config -> 'model' ->> 'artifact_id' = artifact_id, false)),
+    CHECK (COALESCE(config ->> 'status' IN ('testowy', 'potwierdzony', 'wyłączony'), false)),
+    CHECK (config ?& ARRAY['trained_at', 'walk_forward', 'recent_365d', 'entry_1h',
+                           'features_version']),
     CHECK (jsonb_typeof(files) = 'object'
            AND files ?& ARRAY['manifest.json', 'model.txt', 'calibration.json']),
     -- zapis zaraz po treningu (bez dat z przyszłości i bez dopisywania starych wyników)

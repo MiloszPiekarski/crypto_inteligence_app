@@ -957,8 +957,10 @@ w 2024 r. (36 sygnałów, 92%); w 2025 r. 18 sygnałów i wynik bliski zera, w o
 zamyka się po rozliczeniu fundingu w terminie. Reguła bez modelu („zawsze carry”) traci:
 przewagę daje wybór chwili.
 Od S11 (decyzja S30) worker trenuje model od nowa raz w tygodniu na danych z bazy tą samą
-procedurą, a świeżość musi zachodzić także przy wejściu godzinę po decyzji (przy takim wejściu
-cały test: 35 sygnałów, 91%); bez udanego treningu przez 14 dni typ się wyłącza. Typ włącza
+procedurą, a przewaga musi zachodzić także dla tych samych sygnałów otwartych godzinę po
+decyzji (dziś: 54 sygnały, trafność 74%, zysk w 8 z 14 miesięcy, w 2025 r. 56%, więc część
+przewagi brała się ze skoków premii w chwili decyzji); bez udanego treningu przez 14 dni typ
+się wyłącza. Typ włącza
 się więc sam, gdy funding wróci, bez ręcznej zmiany (`docs/praca/raport-sygnaly-s11.md`).
 
 **Pewne prognozy ceny (S8, S10a, decyzje S25 i S27):** pasma conformal na zwrocie

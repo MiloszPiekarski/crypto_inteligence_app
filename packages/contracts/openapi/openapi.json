@@ -1538,6 +1538,12 @@
             "title": "Live Settled",
             "type": "integer"
           },
+          "max_model_age_days": {
+            "description": "po tylu dniach od ostatniego udanego treningu typ się wyłącza",
+            "minimum": 1.0,
+            "title": "Max Model Age Days",
+            "type": "integer"
+          },
           "recent_hit_rate": {
             "maximum": 1.0,
             "minimum": 0.0,
@@ -1547,6 +1553,12 @@
           "recent_mean_net": {
             "title": "Recent Mean Net",
             "type": "number"
+          },
+          "recent_min_n": {
+            "description": "najmniej sygnałów w ostatnich 365 dniach testu, żeby typ działał",
+            "minimum": 1.0,
+            "title": "Recent Min N",
+            "type": "integer"
           },
           "recent_n": {
             "description": "sygnały w ostatnich 365 dniach testu",
@@ -1639,6 +1651,8 @@
           "entry_1h_recent_mean_net",
           "trained_at",
           "retrain_days",
+          "max_model_age_days",
+          "recent_min_n",
           "by_year",
           "live_settled",
           "live_hit_rate",

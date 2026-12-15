@@ -150,7 +150,7 @@ def test_job_extends_short_funding_history_once_per_process() -> None:
     job.run(NOW, log=lambda _: None)
     # najpierw od ostatniego zapisu, potem wstecz: od granicy 120 dni do najstarszego − 1 ms
     assert src.since == [NOW - 8 * HOUR_MS + 1, NOW - FUNDING_HISTORY_DAYS * DAY_MS]
-    assert src.until == [NOW, first - 1]
+    assert src.until == [NOW, first]
     job.run(NOW + HOUR_MS, log=lambda _: None)
     assert len(src.since) == 3  # bez drugiego uzupełnienia w tym procesie
     # historia wystarczająca: bez uzupełniania
@@ -181,9 +181,7 @@ def test_job_extends_bybit_funding_and_premium_to_history_start() -> None:
     job.run(NOW, log=lambda _: None)
     # pierwszy przebieg: funding 120 dni i premia 30 dni, potem wstecz do początku historii
     assert src.since == [NOW - FUNDING_HISTORY_DAYS * DAY_MS, start]
-    assert (
-        src.until[1] == min(p.ts_ms for p in store.rows[("bybit", "BTC", "funding_rates")][:1]) - 1
-    )
+    assert src.until[1] == NOW - HOUR_MS  # najstarszy zapis po pierwszym pobraniu, włącznie
     assert src.premium_calls[0][0] == NOW - BACKFILL_DAYS * DAY_MS
     assert src.premium_calls[1][0] == start
     job.run(NOW + HOUR_MS, log=lambda _: None)
@@ -201,6 +199,27 @@ def test_job_extends_bybit_funding_and_premium_to_history_start() -> None:
     DerivativesJob([okx], mem, ["BTC"], history_from_ms=start).run(NOW, log=lambda _: None)
     assert len(okx.since) == 1
     assert len(okx.premium_calls) == 1
+
+
+def test_premium_extension_leaves_no_gap_with_real_bybit_source() -> None:
+    """Recenzja S11, W3: uzupełnienie premii wstecz do najstarszego zapisu włącznie; świeca
+    tuż przed najstarszą (zamknięta w chwili najstarszej) nie może wypaść."""
+    start = NOW - 60 * DAY_MS
+
+    def call(method: str, p: dict[str, str]) -> dict[str, Any]:
+        if method == "publicGetV5MarketPremiumIndexPriceKline":
+            a, b = int(p["start"]), int(p["end"])
+            rows = [[str(t), "0", "0", "0", "0.0001"] for t in range(a, b + 1, HOUR_MS)]
+            return {"retCode": 0, "result": {"list": rows[::-1]}}
+        return {"retCode": 0, "result": {"list": []}}
+
+    store = MemoryStore()
+    job = DerivativesJob([BybitDerivatives(call)], store, ["BTC"], history_from_ms=start)
+    job.run(NOW, log=lambda _: None)
+    ts = sorted({p.ts_ms for p in store.rows[("bybit", "BTC", "premium_index")]})
+    assert ts[0] == start
+    assert ts[-1] == NOW - HOUR_MS
+    assert ts == list(range(start, NOW, HOUR_MS))  # bez dziur, także na styku
 
 
 PLATFORM = Path(__file__).resolve().parents[2]
@@ -303,7 +322,7 @@ def test_failed_extension_is_retried_and_only_for_bybit() -> None:
         res = job.run(NOW, log=lambda _: None)
         job.run(NOW + HOUR_MS, log=lambda _: None)
         job.run(NOW + 2 * HOUR_MS, log=lambda _: None)
-        back = [u for u in src.until if u == first - 1]
+        back = [u for u in src.until if u == first]  # do najstarszego włącznie (recenzja S11, W3)
         assert len(back) == max(back_calls - 1, 0), exchange  # udane wywołania wstecz
         if exchange == "bybit":
             assert any("funding_rates" in k for k in res.failed)

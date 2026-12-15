@@ -35,13 +35,17 @@ INSERT = (
     "INSERT INTO carry_models (artifact_id, manifest_sha256, trained_at, config, files) "
     "VALUES (%(id)s, %(sha)s, now() - %(ago)s::interval, %(config)s::jsonb, %(files)s::jsonb)"
 )
+KEYS = ("trained_at", "walk_forward", "recent_365d", "entry_1h", "features_version")
 FILES = {"manifest.json": "{}", "model.txt": "tree", "calibration.json": "{}"}
 
 
 def row(**kw: Any) -> dict[str, Any]:
     sha = kw.pop("sha", SHA)
-    config = {"status": "wyłączony", "model": {"artifact_id": f"carry_168h_{sha[:12]}",
-                                               "manifest_sha256": sha}}  # fmt: skip
+    config: dict[str, Any] = {
+        "status": "wyłączony",
+        "model": {"artifact_id": f"carry_168h_{sha[:12]}", "manifest_sha256": sha},
+        **dict.fromkeys(KEYS, 0),
+    }
     config.update(kw.pop("config", {}))
     out = {
         "id": f"carry_168h_{sha[:12]}",
@@ -96,6 +100,11 @@ def test_row_checks_key_and_immutability(migrated: str) -> None:
         row(sha=other, ago="2 days"),  # stary wynik dopisany po fakcie
         row(sha="AB" * 32),
     ]
+    # bez kluczy: NULL w CHECK nie może przepuścić wiersza (recenzja S11, D1)
+    no_status = json.loads(row(sha=other)["config"])
+    del no_status["status"]
+    for config in ("{}", json.dumps(no_status)):
+        bad.append({**row(sha=other), "config": config})
     for params in bad:
         with pytest.raises(psycopg.errors.CheckViolation):
             execute(migrated, INSERT, params)

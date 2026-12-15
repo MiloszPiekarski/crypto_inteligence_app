@@ -11,11 +11,14 @@ Worker trenuje carry raz w tygodniu na danych z bazy (funding i premia Bybit od 
 uzupełniane wstecz przez ingest; świece `candles_ref`) tą samą procedurą co polecenie
 `python -m goatcash.signals carry`; wynik i artefakt w `carry_models` (migracja 0014),
 worker i api biorą najnowszy poprawny. Typ włącza się sam, gdy w ostatnim roku testu ma
-przewagę także przy wejściu godzinę po decyzji (W3), wyłącza się, gdy przewaga znika albo
-trening nie udaje się 2 tygodnie. Dziś `wyłączony` (0 sygnałów w ostatnim roku). Gałąź
+przewagę także dla tych samych sygnałów otwartych godzinę po decyzji (W3; dziś przy takim
+wejściu 74% zamiast 85%, zysk w 8 z 14 miesięcy), wyłącza się, gdy przewaga znika albo od
+ostatniego udanego treningu minie 14 dni. Dziś `wyłączony` (0 sygnałów w ostatnim roku).
+Niezależna recenzja: `docs/recenzje/sygnaly-e19-recenzja-s11.md` (B1 i W1–W4 poprawione). Gałąź
 `claude/E19-S11-trening-carry` (na S12b z dołączonym S10b; scalanie po #341, #342, #343).
 Po wdrożeniu: sprawdzić w logach workera „carry: trening … model …” po uzupełnieniu
-historii przez ingest (pierwsza godzina po starcie) i `trained_at` w `GET /v1/signals`.
+historii przez ingest (do ok. 6 h po starcie: pierwsza próba zwykle trafia na niepełną
+historię, ponowienie co 6 h) i `trained_at` w `GET /v1/signals`.
 Następne: S13 (kierunek z przyczyną), gdy właściciel zdecyduje.
 
 ## Krok S12b (15.12.2026, decyzja S29): różnica fundingu między giełdami — brak przewagi

@@ -198,7 +198,7 @@ export const POWODY: Record<SignalTypeInfo["disabled_reasons"][number], string> 
   wynik_niedodatni: "brak zysku po kosztach",
   brak_przewagi_w_ostatnim_roku: "brak przewagi w ostatnich 12 miesiącach testu",
   brak_przewagi_przy_wejsciu_po_1h: "brak przewagi przy wejściu godzinę po sygnale",
-  model_nieaktualny: "model bez udanego treningu od ponad 2 tygodni",
+  model_nieaktualny: "model bez udanego treningu od ponad 14 dni",
 };
 
 /** Powody statusu słowami; przy mniej niż `minimum` sygnałach tylko „za mało sygnałów”, bo
@@ -627,10 +627,11 @@ export function carryTreningSlowami(t: CarryTypeInfo, minimum: number): string {
         : `${n} sygnałów (za mało do procentów)`;
   return (
     `Model trenuje się sam co ${t.retrain_days} dni na nowych danych (ostatni trening ` +
-    `${dataDnia(t.trained_at.slice(0, 10))}). Typ włącza się bez ręcznej zmiany, gdy w ostatnich ` +
-    "12 miesiącach testu znów trafia w co najmniej 60% z zyskiem po kosztach, także przy wejściu " +
-    `godzinę po sygnale (teraz przy takim wejściu: ${po1h}), i wyłącza się, gdy przewaga znika ` +
-    "albo trening nie udaje się przez 2 tygodnie."
+    `${dataDnia(t.trained_at.slice(0, 10))}). Typ włącza się bez ręcznej zmiany, gdy cały test ` +
+    `spełnia warunki przewagi, a w ostatnich 12 miesiącach testu ma co najmniej ${t.recent_min_n} ` +
+    "sygnałów z trafnością co najmniej 60% i zyskiem po kosztach, także gdy te same sygnały " +
+    `otworzyć godzinę później (teraz przy takim wejściu: ${po1h}). Wyłącza się, gdy przewaga ` +
+    `znika albo od ostatniego udanego treningu minie ponad ${t.max_model_age_days} dni.`
   );
 }
 

@@ -158,6 +158,9 @@ def test_worker_trains_weekly_saves_and_reloads(
     )
     assert not job.train_due(NOW + TRAIN_EVERY_MS - 1)
     assert job.train_due(NOW + TRAIN_EVERY_MS)
+    # recenzja S11, B1: wejście po godzinie ocenia te same sygnały modelu produkcyjnego
+    assert row.config["entry_1h"]["walk_forward"]["n"] == row.config["walk_forward"]["n"]
+    assert row.config["entry_1h"]["walk_forward"]["mean_p"] == row.config["walk_forward"]["mean_p"]
     # ten sam wynik co polecenie `python -m goatcash.signals carry` na tych samych danych
     f, p, c = history
     cli = train_carry(f, p, c, version="x", source="y", exchange="bybit",
@@ -167,15 +170,56 @@ def test_worker_trains_weekly_saves_and_reloads(
     assert cli.doc["entry_1h"] == row.config["entry_1h"]
     # drugi proces (restart workera) z modelem z pakietu wczytuje nowszy model z bazy
     other = _job(FakeData(*history), store)
-    assert other.reload() == artifact
+    assert other.reload(NOW) == artifact
     assert other.config == job.config
     x = np.zeros((3, len(other.model.feature_names)))
     assert other.model.predict(x) == pytest.approx(job.model.predict(x))
-    assert other.reload() is None  # już wczytany
+    assert other.reload(NOW) is None  # już wczytany
     # te same dane = ten sam model: nic nowego w bazie
     again = _job(FakeData(*history), store)
     assert again.train(NOW + 60_000, log=lambda _: None) is None
     assert len(store.models) == 1
+
+
+def test_first_deploy_trains_at_once_and_transient_errors_are_retried(
+    history: tuple[pl.DataFrame, pl.DataFrame, pl.DataFrame],
+) -> None:
+    """Recenzja S11, W1: pusta tabela `carry_models` = trening od razu (model z pakietu ma
+    mniej niż 7 dni). W2: błąd odczytu bazy w `reload` nie odrzuca modelu na stałe."""
+    cfg, model = load_carry()
+    fresh_pkg = replace(cfg, trained_at=datetime.fromtimestamp((NOW - DAY) / 1000, UTC))
+    store = InMemoryCarryStore()
+    job = CarryJob(store, FakeData(*history), fresh_pkg, model, BASES, quote="USDT")  # type: ignore[arg-type]
+    assert job.train_due(NOW)
+    src = _job(FakeData(*history), InMemoryCarryStore())
+    assert src.train(NOW, log=lambda _: None) is not None
+    store.models.extend(src.store.models)  # type: ignore[attr-defined]
+    job2 = CarryJob(store, FakeData(*history), fresh_pkg, model, BASES, quote="USDT")  # type: ignore[arg-type]
+    assert not job2.train_due(NOW)  # w bazie już jest model: tydzień od treningu pakietu
+
+    class Flaky(InMemoryCarryStore):
+        fail = True
+
+        def model_files(self, artifact_id: str) -> dict[str, str] | None:
+            if self.fail:
+                self.fail = False
+                raise RuntimeError("połączenie zerwane")
+            return super().model_files(artifact_id)
+
+    flaky = Flaky()
+    flaky.models.extend(store.models)
+    j = _job(FakeData(*history), flaky)
+    with pytest.raises(RuntimeError):
+        j.reload(NOW)
+    assert j.reload(NOW) == store.models[0][0].artifact_id  # w kolejnym kroku się udaje
+
+
+def test_future_training_date_is_stale() -> None:
+    """Recenzja S11, D5: data treningu z przyszłości nie może trzymać typu włączonego."""
+    cfg, _ = load_carry()
+    fresh = replace(cfg, recent=GOOD, entry_1h_recent=GOOD, entry_1h=WF)
+    assert fresh.stale(fresh.trained_ms - 6 * 60_000)
+    assert not fresh.stale(fresh.trained_ms - 4 * 60_000)
 
 
 def test_incomplete_history_postpones_training(
@@ -221,14 +265,14 @@ def test_reload_rejects_tampered_foreign_or_older_models(
     j = fresh_job(good, tampered)
     before = j.config
     with pytest.raises(ValueError, match="SHA-256"):
-        j.reload()
+        j.reload(NOW)
     assert j.config == before
-    assert j.reload() is None  # odrzucony zapamiętany: bez ponownej próby co godzinę
+    assert j.reload(NOW) is None  # odrzucony zapamiętany: bez ponownej próby co godzinę
     # model z innego kodu cech
     doc = copy.deepcopy(good.config)
     doc["features_version"] = "2026-01-01"
     with pytest.raises(ValueError, match="innego kodu cech"):
-        fresh_job(replace(good, config=doc), files).reload()
+        fresh_job(replace(good, config=doc), files).reload(NOW)
     # status w zapisie inny niż wynik testu
     doc = copy.deepcopy(good.config)
     doc["status"] = "testowy" if doc["status"] == "wyłączony" else "wyłączony"
@@ -237,7 +281,7 @@ def test_reload_rejects_tampered_foreign_or_older_models(
     # starszy niż bieżący: zostaje bieżący
     j = fresh_job(good, files)
     j.config = replace(j.config, trained_at=datetime.fromtimestamp(NOW / 1000 + 60, UTC))
-    assert j.reload() is None
+    assert j.reload(NOW) is None
     # pliki niepełne
     with pytest.raises(ValueError, match="niepełna"):
         model_from_files({k: v for k, v in files.items() if k != "calibration.json"}, "0" * 64)

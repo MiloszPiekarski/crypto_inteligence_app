@@ -716,7 +716,9 @@ def test_carry_models_readable_by_api(applied: str, deploy_dir: Path) -> None:
     sha = "a1" * 32
     artifact = f"carry_168h_{sha[:12]}"
     cfg: dict[str, Any] = {"status": "wyłączony",
-                           "model": {"artifact_id": artifact, "manifest_sha256": sha}}  # fmt: skip
+                           "model": {"artifact_id": artifact, "manifest_sha256": sha},
+                           **dict.fromkeys(("trained_at", "walk_forward", "recent_365d",
+                                            "entry_1h", "features_version"), 0)}  # fmt: skip
     files = {"manifest.json": "{}", "model.txt": "tree", "calibration.json": "{}"}
     trained = int(time.time()) - 60
     with psycopg.connect(applied, autocommit=True) as conn:

@@ -803,7 +803,9 @@ def test_worker_account_saves_and_reads_carry_model(db_url: str, work: Path) -> 
     sha = "ef" * 32
     trained = (int(time.time()) - 60) * 1000
     cfg = {"status": "wyłączony", "model": {"artifact_id": f"carry_168h_{sha[:12]}",
-                                            "manifest_sha256": sha}}  # fmt: skip
+                                            "manifest_sha256": sha},
+           **dict.fromkeys(("trained_at", "walk_forward", "recent_365d", "entry_1h",
+                            "features_version"), 0)}  # fmt: skip
     files = {"manifest.json": "{}", "model.txt": "tree", "calibration.json": "{}"}
     m = StoredCarryModel(f"carry_168h_{sha[:12]}", sha, trained, cfg)
     store = PostgresCarryStore.from_url(account_url(db_url, "worker", PASSWORD))

@@ -329,7 +329,7 @@ def carry_step(w: WorkerWiring, now: int) -> bool:
     przy błędzie krok jest ponawiany (sygnały i powiadomienia są idempotentne)."""
     if w.carry is None:
         return True
-    carry_reload(w)
+    carry_reload(w, now)
     try:
         rc = w.carry.run(now)
     except Exception:
@@ -343,10 +343,10 @@ def carry_step(w: WorkerWiring, now: int) -> bool:
     return True
 
 
-def carry_reload(w: WorkerWiring) -> None:
+def carry_reload(w: WorkerWiring, now: int) -> None:
     """Najnowszy model carry z bazy (S11): błąd odczytu albo kontroli zostawia bieżący model."""
     try:
-        loaded = w.carry.reload()
+        loaded = w.carry.reload(now)
     except Exception:
         logging.getLogger("goatcash.signals").exception("worker: carry: model z bazy odrzucony")
         return
@@ -374,9 +374,14 @@ def carry_train(w: WorkerWiring, now: int) -> None:
         log.exception("worker: trening carry")
         return
     HEARTBEAT.touch()
+    try:  # status czyta rozliczenia z bazy; błąd nie psuje kroku (recenzja S11, D3)
+        status = w.carry.status(now).value
+    except Exception:
+        log.exception("worker: carry: status po treningu")
+        status = "nieznany"
     print(
         f"worker: carry: trening {time.monotonic() - t0:.0f} s, model "
-        f"{trained or 'bez zmian (te same dane)'}, status {w.carry.status(now).value}"
+        f"{trained or 'bez zmian (te same dane)'}, status {status}"
     )
 
 

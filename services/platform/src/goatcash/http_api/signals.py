@@ -50,6 +50,9 @@ from goatcash.http_api.schemas import (
 from goatcash.marketdata.api import load_universe
 from goatcash.signals.api import (
     CARRY_ENTER_WINDOW_MS,
+    CARRY_RECENT_MIN_N,
+    FUTURE_SLACK_MS,
+    MAX_MODEL_AGE_MS,
     PATH_LEVELS,
     TOUCH_GRID,
     TRAIN_EVERY_MS,
@@ -409,6 +412,9 @@ def carry_state(request: Request) -> tuple[CarryConfig | None, CarryStore | None
     if cached is not None and time.monotonic() - cached[0] < CARRY_REFRESH_S:
         return (cached[1], store) if cached[1] is not None else (None, None)
     options = [c for c in (_carry_package(request), _carry_latest(request, store)) if c]
+    # data treningu z przyszłości nie wygrywa z poprawnym modelem (recenzja S11, D5)
+    limit = _now_ms(request) + FUTURE_SLACK_MS
+    options = [c for c in options if c.trained_ms <= limit] or options
     cfg = max(options, key=lambda c: c.trained_ms) if options else None
     request.app.state.carry_live = (time.monotonic(), cfg)
     return (cfg, store) if cfg is not None else (None, None)
@@ -473,6 +479,8 @@ def carry_type_info(cfg: CarryConfig, store: CarryStore, now_ms: int) -> CarryTy
         entry_1h_recent_mean_net=float(cfg.entry_1h_recent["mean_net"]),
         trained_at=cfg.trained_at,
         retrain_days=TRAIN_EVERY_MS // 86_400_000,
+        max_model_age_days=MAX_MODEL_AGE_MS // 86_400_000,
+        recent_min_n=CARRY_RECENT_MIN_N,
         by_year=[
             CarryYear(
                 year=int(y),

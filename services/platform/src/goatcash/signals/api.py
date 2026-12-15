@@ -27,8 +27,10 @@ from goatcash.signals._impl.carry import (
     settle_carry,
 )
 from goatcash.signals._impl.carry import FEATURES as CARRY_FEATURES
+from goatcash.signals._impl.carry import RECENT_MIN_N as CARRY_RECENT_MIN_N
 from goatcash.signals._impl.carry_job import ENTER_WINDOW_MS as CARRY_ENTER_WINDOW_MS
 from goatcash.signals._impl.carry_job import (
+    FUTURE_SLACK_MS,
     HISTORY_FROM_MS,
     MAX_MODEL_AGE_MS,
     TRAIN_EVERY_MS,
@@ -143,10 +145,12 @@ __all__ = [
     "CARRY_ENTER_WINDOW_MS",
     "CARRY_FEATURES",
     "CARRY_HOURS",
+    "CARRY_RECENT_MIN_N",
     "CLOSED",
     "CONFIRM_HIT",
     "DISABLE_HIT",
     "EXTRA",
+    "FUTURE_SLACK_MS",
     "HISTORY_FROM_MS",
     "HOUR_MS",
     "MAX_MODEL_AGE_MS",

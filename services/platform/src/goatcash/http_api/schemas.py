@@ -883,6 +883,12 @@ class CarryTypeInfo(Model):
     entry_1h_recent_mean_net: float
     trained_at: Timestamp = Field(description="ostatni trening modelu (worker, raz w tygodniu)")
     retrain_days: int = Field(ge=1, description="co ile dni model trenuje się od nowa")
+    max_model_age_days: int = Field(
+        ge=1, description="po tylu dniach od ostatniego udanego treningu typ się wyłącza"
+    )
+    recent_min_n: int = Field(
+        ge=1, description="najmniej sygnałów w ostatnich 365 dniach testu, żeby typ działał"
+    )
     by_year: list[CarryYear] = Field(description="wynik testu w kolejnych latach")
     live_settled: int = Field(ge=0)
     live_hit_rate: float | None = Field(ge=0, le=1)

@@ -1275,10 +1275,20 @@ export interface components {
             live_mean_net: number | null;
             /** Live Settled */
             live_settled: number;
+            /**
+             * Max Model Age Days
+             * @description po tylu dniach od ostatniego udanego treningu typ się wyłącza
+             */
+            max_model_age_days: number;
             /** Recent Hit Rate */
             recent_hit_rate: number;
             /** Recent Mean Net */
             recent_mean_net: number;
+            /**
+             * Recent Min N
+             * @description najmniej sygnałów w ostatnich 365 dniach testu, żeby typ działał
+             */
+            recent_min_n: number;
             /**
              * Recent N
              * @description sygnały w ostatnich 365 dniach testu

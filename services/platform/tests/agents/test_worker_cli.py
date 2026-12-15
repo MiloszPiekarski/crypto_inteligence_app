@@ -199,7 +199,7 @@ class _Carry:
         self.train_error = train_error
         self.run_result = CarryRun()
 
-    def reload(self) -> str | None:
+    def reload(self, now: int) -> str | None:
         self.calls.append("reload")
         if self.reload_error:
             raise ValueError("SHA-256 manifestu inny niż przypięty")

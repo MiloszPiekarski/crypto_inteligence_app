@@ -5,11 +5,12 @@ cotygodniowego treningu w workerze (krok S11, decyzja S30): cechy `carry_panel`,
 `carry_labels`, walk-forward z ostrożną kalibracją, polityka jak na żywo, strażnik S8/S20,
 kryterium świeżości S26 (ostatnie 365 dni testu).
 
-Recenzja S9, W3 (raport S11): ten sam walk-forward liczony drugi raz z wejściem godzinę po
-decyzji (premia przy wejściu ze świecy zamkniętej w `as_of + 1 h`, funding w (wejście,
-wyjście], wyjście 168 h po wejściu). Typ włącza się tylko, gdy przewaga w ostatnim roku jest
-także przy takim wejściu; inaczej mogłaby pochodzić z krótkich skoków premii w chwili decyzji,
-których nie da się wykonać.
+Recenzja S9, W3 (raport S11): te same sygnały modelu produkcyjnego (te same prognozy
+walk-forward i ten sam wybór polityką) ocenione drugi raz przy wejściu godzinę po decyzji
+(premia przy wejściu ze świecy zamkniętej w `as_of + 1 h`, funding w (wejście, wyjście],
+wyjście 168 h po wejściu). Typ włącza się tylko, gdy przewaga w ostatnim roku jest także przy
+takim wejściu; inaczej mogłaby pochodzić z krótkich skoków premii w chwili decyzji, których
+nie da się wykonać.
 """
 
 from __future__ import annotations
@@ -95,34 +96,35 @@ def _years(as_of: np.ndarray) -> list[int]:
     return (as_of.astype("datetime64[ms]").astype("datetime64[Y]").astype(int) + 1970).tolist()
 
 
-def evaluate(  # noqa: PLR0913 (dane i wariant wejścia)
-    panel: pl.DataFrame,
-    bases: list[str],
-    as_ofs: list[int],
-    funding: pl.DataFrame,
-    premium: pl.DataFrame,
-    *,
+def labels_at(
+    bases: list[str], as_ofs: list[int], funding: pl.DataFrame, premium: pl.DataFrame,
     delay_h: int,
-    threads: int,
-) -> tuple[Evaluation, dict[str, np.ndarray]]:
-    """Walk-forward z etykietą dla wejścia `delay_h` godzin po decyzji (cechy w `as_of`)."""
+) -> pl.DataFrame:  # fmt: skip
+    """Etykieta dla wejścia `delay_h` godzin po decyzji (premia przy wejściu ze świecy
+    zamkniętej w chwili wejścia, funding w (wejście, wyjście], wyjście 168 h po wejściu),
+    przypisana do chwili decyzji; `known` = chwila wyjścia."""
     shift = delay_h * HOUR_MS
     lab = carry_labels(bases, [t + shift for t in as_ofs], funding, premium)
-    lab = lab.with_columns((pl.col("as_of") - shift).alias("as_of"))  # do chwili decyzji
-    df = panel.join(lab, on=["base", "as_of"], how="left").sort("as_of", "base")
-    x = df.select(FEATURES).to_numpy().astype(np.float64)
-    net = df["net"].to_numpy().astype(np.float64)
-    known_lab = np.isfinite(net)
-    y = (np.nan_to_num(net, nan=-1.0) > 0).astype(np.int8)
-    as_of = df["as_of"].to_numpy().astype(np.int64)
-    known = np.where(known_lab, df["known"].to_numpy(), -1).astype(np.int64)
-    pair_idx = np.array([bases.index(b) for b in df["base"].to_list()], dtype=np.int64)
-    exit_ms = (as_of + shift + CARRY_HOURS * HOUR_MS).astype(np.int64)
-    valid = np.ones(as_of.shape[0], dtype=bool)
-    p = walk_forward(x, y, as_of, known, valid, threads=threads, conservative=True, params=PARAMS)
-    ev = np.isfinite(p) & known_lab
+    return lab.with_columns((pl.col("as_of") - shift).alias("as_of"))
+
+
+def evaluate(  # noqa: PLR0913 (prognozy i wynik jednego wariantu wejścia)
+    p: np.ndarray,
+    net: np.ndarray,
+    as_of: np.ndarray,
+    pair_idx: np.ndarray,
+    exit_ms: np.ndarray,
+    *,
+    mask: np.ndarray,
+) -> Evaluation:
+    """Wynik sygnałów z prognoz `p` (walk-forward modelu produkcyjnego) polityką jak na żywo,
+    przy wyniku transakcji `net` (wejście w chwili decyzji albo później). Wybór sygnałów
+    zależy tylko od `p`, `as_of`, `pair_idx` i `exit_ms`, więc przy tych samych argumentach
+    oba warianty wejścia oceniają te same sygnały (recenzja S11, B1)."""
+    ev = np.isfinite(p) & mask & np.isfinite(net)
     if not ev.any():
         raise ValueError("carry: walk-forward bez żadnego wyniku (za krótka historia)")
+    y = (net > 0).astype(np.int8)
     res = rep.summary(p[ev], y[ev], net[ev], as_of[ev], pair_idx=pair_idx[ev], exit_ms=exit_ms[ev])
     b = rep.backtest_at_threshold(res)
     sel = rep.policy_mask(p[ev], pair_idx[ev], as_of[ev], exit_ms[ev], 0.6)
@@ -138,14 +140,13 @@ def evaluate(  # noqa: PLR0913 (dane i wariant wejścia)
         }
 
     last = int(as_of[ev].max())
-    out = Evaluation(
+    return Evaluation(
         backtest=b,
         by_year={str(yr): stats(years == yr) for yr in sorted(set(years.tolist()))},
         recent=stats(a_ev >= last - RECENT_DAYS * DAY_MS),
         report=res,
         last_as_of=last,
     )
-    return out, {"x": x, "y": y, "as_of": as_of, "known": known, "valid": valid}
 
 
 def _wf(b: Backtest) -> dict[str, float | int]:
@@ -182,19 +183,35 @@ def train_carry(  # noqa: PLR0913 (dane i opis wyniku)
     as_ofs = decision_times(closes)
     panel = carry_panel(bases, as_ofs, funding, premium, closes)
     log(f"carry: {panel.height} wierszy, {len(bases)} par")
-    e0, data = evaluate(panel, bases, as_ofs, funding, premium, delay_h=0, threads=threads)
-    e1, _ = evaluate(panel, bases, as_ofs, funding, premium, delay_h=ENTRY_CHECK_H, threads=threads)
-    model = fit(
-        data["x"],
-        data["y"],
-        data["as_of"],
-        data["known"],
-        data["valid"],
-        feature_names=FEATURES,
-        threads=threads,
-        conservative=True,
-        params=PARAMS,
+    lab0 = labels_at(bases, as_ofs, funding, premium, 0)
+    lab1 = labels_at(bases, as_ofs, funding, premium, ENTRY_CHECK_H).select(
+        "base", "as_of", pl.col("net").alias("net_1h")
     )
+    df = (
+        panel.join(lab0, on=["base", "as_of"], how="left")
+        .join(lab1, on=["base", "as_of"], how="left")
+        .sort("as_of", "base")
+    )
+    x = df.select(FEATURES).to_numpy().astype(np.float64)
+    net = df["net"].to_numpy().astype(np.float64)
+    net_1h = df["net_1h"].to_numpy().astype(np.float64)
+    known_lab = np.isfinite(net)
+    y = (np.nan_to_num(net, nan=-1.0) > 0).astype(np.int8)
+    as_of = df["as_of"].to_numpy().astype(np.int64)
+    known = np.where(known_lab, df["known"].to_numpy(), -1).astype(np.int64)
+    pair_idx = np.array([bases.index(b) for b in df["base"].to_list()], dtype=np.int64)
+    exit_ms = (as_of + CARRY_HOURS * HOUR_MS).astype(np.int64)
+    valid = np.ones(as_of.shape[0], dtype=bool)
+    p = walk_forward(x, y, as_of, known, valid, threads=threads, conservative=True, params=PARAMS)
+    # Recenzja S9, W3 (S11, recenzja B1): te same prognozy i ten sam wybór sygnałów, wynik
+    # przy wejściu godzinę później; wiersze z oboma wynikami znanymi
+    both = known_lab & np.isfinite(net_1h)
+    e0 = evaluate(p, net, as_of, pair_idx, exit_ms, mask=both)
+    e1 = evaluate(p, net_1h, as_of, pair_idx, exit_ms, mask=both)
+    model = fit(
+        x, y, as_of, known, valid, feature_names=FEATURES, threads=threads, conservative=True,
+        params=PARAMS,
+    )  # fmt: skip
     with tempfile.TemporaryDirectory() as tmp:
         sha = save_model(model, Path(tmp), meta={"type": "carry_168h", "exchange": exchange})
         files = {n: (Path(tmp) / n).read_bytes().decode("utf-8") for n in ARTIFACT_FILES}

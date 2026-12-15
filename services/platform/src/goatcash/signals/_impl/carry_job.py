@@ -27,6 +27,7 @@ import polars as pl
 
 from goatcash.marketdata.api import uuid7
 from goatcash.signals._impl.carry import (
+    BTC,
     CARRY_HOURS,
     DAY_MS,
     DECISION_EVERY_H,
@@ -77,6 +78,7 @@ def fresh_bases(
 
 
 MAX_MODEL_AGE_MS = 14 * DAY_MS  # S11: bez udanego treningu przez 2 tygodnie typ się wyłącza
+FUTURE_SLACK_MS = 5 * 60_000  # trained_at z przyszłości (zegar, błąd) = model nieaktualny
 TRAIN_EVERY_MS = 7 * DAY_MS  # S11: trening raz w tygodniu
 TRAIN_RETRY_MS = 6 * HOUR_MS  # po błędzie albo bez pełnej historii: ponowienie
 HISTORY_FROM_MS = 1_672_531_200_000  # 2023-01-01: początek świec (universe.toml) i historii
@@ -156,7 +158,10 @@ class CarryConfig:
         return recent_ok(self.entry_1h_recent) and status(self.entry_1h, []) is not Status.DISABLED
 
     def stale(self, now_ms: int) -> bool:
-        return now_ms - self.trained_ms > MAX_MODEL_AGE_MS
+        """Bez udanego treningu przez 14 dni albo z datą treningu z przyszłości (recenzja S11,
+        D5: taki model nigdy by się nie zestarzał)."""
+        age = now_ms - self.trained_ms
+        return age > MAX_MODEL_AGE_MS or age < -FUTURE_SLACK_MS
 
     def extra_reasons(self, now_ms: int) -> list[str]:
         """Powody wyłączenia poza strażnikiem walk-forward (S26, W3, wiek modelu)."""
@@ -179,7 +184,15 @@ class CarryConfig:
 
 def config_from_doc(doc: dict[str, Any]) -> CarryConfig:
     """`carry.json` (z pakietu albo z bazy) z kontrolą: status w pliku równy wynikowi
-    strażnika i świeżości liczonemu tutaj, horyzont jak w kodzie cech i etykiet."""
+    strażnika i świeżości liczonemu tutaj, horyzont i wersja cech jak w kodzie. Każda
+    niezgodność, także brak pola, to `ValueError`."""
+    try:
+        return _config_from_doc(doc)
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise ValueError(f"carry.json: brak albo zły typ pola ({exc!r})") from exc
+
+
+def _config_from_doc(doc: dict[str, Any]) -> CarryConfig:
     wf = _backtest(cast(dict[str, Any], doc["walk_forward"]))
     recent = cast(dict[str, float | int], doc["recent_365d"])
     e1 = cast(dict[str, Any], doc["entry_1h"])
@@ -273,6 +286,7 @@ class CarryJob:
         self.threads = threads
         self._last_train_try_ms: int | None = None
         self._rejected: set[str] = set()  # zapisy z bazy, których nie da się wczytać
+        self._from_package = True  # model z pakietu, jeszcze nic z bazy
 
     def status(self, now_ms: int) -> Status:
         live = [
@@ -281,32 +295,43 @@ class CarryJob:
         ]
         return self.config.live_status(live, now_ms=now_ms)
 
-    def reload(self) -> str | None:
-        """Najnowszy model z bazy, jeśli jest nowszy niż bieżący i przechodzi kontrolę (status
-        z wyniku testu, SHA-256 artefaktu, cechy jak w kodzie); inaczej bieżący zostaje.
-        Zwraca identyfikator wczytanego modelu."""
+    def reload(self, now_ms: int) -> str | None:
+        """Najnowszy model z bazy, jeśli jest nowszy niż bieżący (i nie z przyszłości)
+        i przechodzi kontrolę (status z wyniku testu, wersja cech, SHA-256 artefaktu, cechy jak
+        w kodzie); inaczej bieżący zostaje. Zapis, który nie przechodzi kontroli, jest
+        zapamiętany jako odrzucony; błąd odczytu bazy nie (recenzja S11, W2: ponowienie w
+        następnym kroku). Zwraca identyfikator wczytanego modelu."""
         m = self.store.latest_model()
         if m is None or m.artifact_id in self._rejected:
             return None
-        if m.artifact_id == self.config.artifact_id or m.trained_ms <= self.config.trained_ms:
+        current_future = self.config.trained_ms > now_ms + FUTURE_SLACK_MS
+        if m.artifact_id == self.config.artifact_id:
             return None
+        if m.trained_ms <= self.config.trained_ms and not current_future:
+            return None
+        if m.trained_ms > now_ms + FUTURE_SLACK_MS:
+            return None
+        stored = self.store.model_files(m.artifact_id)
         try:
             cfg = stored_config(m)
-            stored = self.store.model_files(m.artifact_id)
             if stored is None:
                 raise ValueError("carry_models: brak plików artefaktu")
             model = _check_model(model_from_files(stored, cfg.manifest_sha256))
-        except Exception:
+        except ValueError:
             self._rejected.add(m.artifact_id)
             raise
-        self.config, self.model = cfg, model
+        self.config, self.model, self._from_package = cfg, model, False
         return cfg.artifact_id
 
     def train_due(self, now_ms: int) -> bool:
-        if now_ms - self.config.trained_ms < TRAIN_EVERY_MS:
-            return False
+        """Raz w tygodniu od ostatniego treningu; od razu, gdy w bazie nie ma jeszcze żadnego
+        modelu (pierwsze wdrożenie, recenzja S11, W1). Po błędzie: za `TRAIN_RETRY_MS`."""
         last = self._last_train_try_ms
-        return last is None or now_ms - last >= TRAIN_RETRY_MS
+        if last is not None and now_ms - last < TRAIN_RETRY_MS:
+            return False
+        if now_ms - self.config.trained_ms >= TRAIN_EVERY_MS or self.config.stale(now_ms):
+            return True
+        return self._from_package and self.store.latest_model() is None
 
     def train(self, now_ms: int, log: Callable[[str], None] = print) -> str | None:
         """Cotygodniowy trening (S11, decyzja S30) na danych z bazy od `HISTORY_FROM_MS`: ta sama
@@ -320,6 +345,8 @@ class CarryJob:
         premium = self.data.series("premium", self.bases, HISTORY_FROM_MS, now_ms)
         closes = self.data.series("closes", self.bases, HISTORY_FROM_MS, now_ms)
         ok = complete_bases(self.bases, funding, premium, closes, now_ms=now_ms)
+        if BTC in self.bases and BTC not in ok:  # recenzja S11, D2: cecha `btc_fr_7d`
+            raise IncompleteHistoryError("carry: niepełna historia BTC")
         if len(ok) < MIN_COMPLETE_SHARE * len(self.bases):
             raise IncompleteHistoryError(
                 f"carry: pełna historia od 2023-01-01 u {len(ok)} z {len(self.bases)} par"
@@ -345,11 +372,11 @@ class CarryJob:
             config=t.doc,
         )
         if not self.store.insert_model(row, t.files):
+            self.reload(now_ms)  # ten sam model już w bazie (recenzja S11, D4)
             return None
-        self.config, self.model = (
-            stored_config(row),
-            _check_model(model_from_files(t.files, row.manifest_sha256)),
-        )
+        self.config = stored_config(row)
+        self.model = _check_model(model_from_files(t.files, row.manifest_sha256))
+        self._from_package = False
         return row.artifact_id
 
     def _settle(self, now_ms: int, res: CarryRun) -> None:

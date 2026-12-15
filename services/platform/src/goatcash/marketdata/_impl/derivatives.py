@@ -320,7 +320,9 @@ class DerivativesJob:
         if first is None or first <= target + DAY_MS:
             self._extended.add(key)
             return 0
-        written = self.store.write(exchange, base, table, fetch(base, target, first - 1))
+        # do `first` włącznie (zapis bez nadpisywania): premia bierze tylko świece zamknięte
+        # przed końcem zakresu, więc `first - 1` gubiło świecę przed najstarszą (recenzja S11, W3)
+        written = self.store.write(exchange, base, table, fetch(base, target, first))
         self._extended.add(key)  # dopiero po udanym zapisie: błąd = ponowienie w kolejnym cyklu
         return written
 

@@ -74,6 +74,8 @@
     "entry_1h_recent_mean_net": 0.001,
     "trained_at": "2026-12-05T08:00:00Z",
     "retrain_days": 7,
+    "max_model_age_days": 14,
+    "recent_min_n": 10,
     "by_year": [
       {
         "year": 2024,

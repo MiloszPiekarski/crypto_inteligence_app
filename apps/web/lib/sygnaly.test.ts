@@ -356,7 +356,7 @@ describe("carry (S9): plan dwóch nóg i wynik testu typu z API", () => {
     const z = carryTreningSlowami(t, 30);
     expect(z).toContain(`co ${t.retrain_days} dni`);
     expect(z).toContain("ostatni trening 05.12.2026");
-    expect(z).toContain("godzinę po sygnale");
+    expect(z).toContain("godzinę później");
     expect(z).toContain(`${t.entry_1h_recent_n} sygnałów (za mało do procentów)`);
     expect(carryTreningSlowami({ ...t, entry_1h_recent_n: 40 }, 30)).toContain(
       `40 sygnałów, trafność ${procent(t.entry_1h_recent_hit_rate, 0)}`,
@@ -365,7 +365,10 @@ describe("carry (S9): plan dwóch nóg i wynik testu typu z API", () => {
     const brak = (sygnalyBrak as unknown as SignalsNow).carry_type;
     if (!brak) throw new Error("brak carry_type w atrapie");
     expect(brak.disabled_reasons.map((r) => POWODY[r]).join("; ")).not.toContain("undefined");
-    expect(POWODY.model_nieaktualny).toContain("2 tygodni");
+    expect(POWODY.model_nieaktualny).toContain("14 dni");
+    expect(z).toContain(`co najmniej ${t.recent_min_n} sygnałów`);
+    expect(z).toContain(`ponad ${t.max_model_age_days} dni`);
+    expect(z).toContain("te same sygnały otworzyć godzinę później");
     expect(POWODY.brak_przewagi_przy_wejsciu_po_1h).toContain("godzinę po sygnale");
   });
 
