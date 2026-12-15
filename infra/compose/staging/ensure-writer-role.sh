@@ -88,6 +88,8 @@ case "$KIND" in
     GRANTS+=";open_interest=SELECT,INSERT(instrument_id|ts|open_interest|source)"
     # S9 (decyzja S25): premia kontraktów (basis) do carry, zapis bez nadpisywania
     GRANTS+=";premium_index=SELECT,INSERT(instrument_id|ts|premium|source)"
+    # S12a (decyzja S28): premia kontraktów kwartalnych Binance, zapis bez nadpisywania
+    GRANTS+=";futures_basis=SELECT,INSERT(exchange|contract|asset_id|quote_asset_id|expiry|ts|spot|future|source)"
     GRANTS+=";$OUTBOX"
     ;;
   worker)

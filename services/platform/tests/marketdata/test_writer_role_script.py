@@ -58,6 +58,7 @@ EXPECTED_TABLES = {
         "instruments",
         "open_interest",
         "premium_index",
+        "futures_basis",
     },
     "worker": {
         "agents",
@@ -215,6 +216,10 @@ REWRITES = {
         # S9: zapisana premia bez nadpisywania
         "UPDATE premium_index SET premium = 0",
         "DELETE FROM premium_index",
+        # S12a: zapisana premia kontraktów kwartalnych bez nadpisywania
+        "UPDATE futures_basis SET future = 0",
+        "DELETE FROM futures_basis",
+        "INSERT INTO futures_basis (ingested_at) VALUES (now())",
     ],
     "worker": [
         "UPDATE evidence SET content_hash = repeat('0', 64)",
