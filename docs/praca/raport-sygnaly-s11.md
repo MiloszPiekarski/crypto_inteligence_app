@@ -32,3 +32,21 @@ Pełne wyniki: `docs/praca/raport-sygnaly-s11/`.
 - **Wniosek dla S11:** carry nie ma przewagi dziś, ale miał ją w okresie wysokiego fundingu.
   Sens ma więc mechanizm, który sam sprawdza świeżość przewagi na nowych danych i włącza typ,
   gdy wróci, zamiast ręcznego treningu: cotygodniowy trening tą samą procedurą.
+
+## Mechanizm (decyzja S30)
+
+- **Trening co tydzień w workerze** na danych z bazy: funding i premia Bybit od 2023-01-01
+  (ingest uzupełnia je wstecz raz na uruchomienie procesu), świece 1 h `candles_ref`. Ta sama
+  funkcja co polecenie w repo (`goatcash.signals._impl.carry_train.train_carry`; test
+  `test_worker_trains_weekly_saves_and_reloads` porównuje oba wyniki). Wynik walk-forward
+  i artefakt modelu trafiają do tabeli `carry_models`; wiersz się nie zmienia.
+- **Warunek włączenia:** strażnik S8/S20 na całym teście, a w ostatnich 365 dniach testu co
+  najmniej 10 sygnałów, trafność ≥ 60% i wynik po kosztach > 0 przy wejściu w chwili decyzji
+  i godzinę po niej (W3), plus strażnik testu z wejściem po godzinie. Model bez udanego
+  treningu przez 14 dni wyłącza typ.
+- **Rangi przy brakach (D6):** para bez danych w chwili decyzji nie przesuwa rang
+  przekrojowych pozostałych. Na pełnych danych staging wynik się nie zmienia (54 sygnały,
+  85,2%, przy wejściu po godzinie 35 sygnałów, 91,4%; ostatni rok: 0 sygnałów), więc typ
+  pozostaje `wyłączony`.
+- **Basis z cen Bybit** (tabela wyżej) zostaje w badaniu: na żywo cechy i rozliczenie liczą się
+  z indeksu premii, tak jak trening; wynik na cenach Bybit był podobny w 2024 r.

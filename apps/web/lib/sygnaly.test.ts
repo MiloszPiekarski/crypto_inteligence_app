@@ -9,6 +9,7 @@ import { procent } from "@/lib/format";
 import {
   carryLataSlowami,
   carryNaZywo,
+  carryTreningSlowami,
   carryTypSlowami,
   czynnosc,
   dataDnia,
@@ -21,6 +22,7 @@ import {
   najgorszeWejscie,
   naZywoTypu,
   ocenialny,
+  POWODY,
   pewneNaMiesiac,
   pewnePrognozy,
   powodyTypu,
@@ -347,6 +349,25 @@ describe("prognoza fundingu (S10b)", () => {
 
 describe("carry (S9): plan dwóch nóg i wynik testu typu z API", () => {
   const teraz = sygnalyTeraz as unknown as SignalsNow;
+
+  it("trening co tydzień (S11): data ostatniego treningu, warunek wejścia po godzinie, mała próba", () => {
+    const t = teraz.carry_type;
+    if (!t) throw new Error("brak carry_type w atrapie");
+    const z = carryTreningSlowami(t, 30);
+    expect(z).toContain(`co ${t.retrain_days} dni`);
+    expect(z).toContain("ostatni trening 05.12.2026");
+    expect(z).toContain("godzinę po sygnale");
+    expect(z).toContain(`${t.entry_1h_recent_n} sygnałów (za mało do procentów)`);
+    expect(carryTreningSlowami({ ...t, entry_1h_recent_n: 40 }, 30)).toContain(
+      `40 sygnałów, trafność ${procent(t.entry_1h_recent_hit_rate, 0)}`,
+    );
+    expect(carryTreningSlowami({ ...t, entry_1h_recent_n: 0 }, 30)).toContain("żadnego sygnału");
+    const brak = (sygnalyBrak as unknown as SignalsNow).carry_type;
+    if (!brak) throw new Error("brak carry_type w atrapie");
+    expect(brak.disabled_reasons.map((r) => POWODY[r]).join("; ")).not.toContain("undefined");
+    expect(POWODY.model_nieaktualny).toContain("2 tygodni");
+    expect(POWODY.brak_przewagi_przy_wejsciu_po_1h).toContain("godzinę po sygnale");
+  });
 
   it("kroki w oknie wejścia: kup spot, sprzedaj kontrakt na tę samą ilość, jedna noga, zamknij po rozliczeniu", () => {
     const c = teraz.carry[0];

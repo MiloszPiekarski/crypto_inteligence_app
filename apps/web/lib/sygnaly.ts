@@ -197,6 +197,8 @@ export const POWODY: Record<SignalTypeInfo["disabled_reasons"][number], string> 
   pewnosc_zawyzona: "trafia rzadziej, niż obiecuje model",
   wynik_niedodatni: "brak zysku po kosztach",
   brak_przewagi_w_ostatnim_roku: "brak przewagi w ostatnich 12 miesiącach testu",
+  brak_przewagi_przy_wejsciu_po_1h: "brak przewagi przy wejściu godzinę po sygnale",
+  model_nieaktualny: "model bez udanego treningu od ponad 2 tygodni",
 };
 
 /** Powody statusu słowami; przy mniej niż `minimum` sygnałach tylko „za mało sygnałów”, bo
@@ -608,6 +610,28 @@ export function carryLataSlowami(t: CarryTypeInfo, minimum: number): string {
           ? `, trafność ${procent(t.recent_hit_rate, 0)}, średnio ${procent(t.recent_mean_net, 2)}`
           : "");
   return `${lata ? `Według lat: ${lata}; ` : ""}${ostatni}.`;
+}
+
+/**
+ * Cotygodniowy trening carry (S11, decyzja S30): kiedy model trenował się ostatnio i kiedy typ
+ * sam się włącza. Wynik przy wejściu godzinę po sygnale (recenzja S9, W3) z tą samą regułą
+ * małej próby co reszta.
+ */
+export function carryTreningSlowami(t: CarryTypeInfo, minimum: number): string {
+  const n = t.entry_1h_recent_n;
+  const po1h =
+    n === 0
+      ? "żadnego sygnału"
+      : ocenialny(n, minimum)
+        ? `${n} sygnałów, trafność ${procent(t.entry_1h_recent_hit_rate, 0)}, średnio ${procent(t.entry_1h_recent_mean_net, 2)}`
+        : `${n} sygnałów (za mało do procentów)`;
+  return (
+    `Model trenuje się sam co ${t.retrain_days} dni na nowych danych (ostatni trening ` +
+    `${dataDnia(t.trained_at.slice(0, 10))}). Typ włącza się bez ręcznej zmiany, gdy w ostatnich ` +
+    "12 miesiącach testu znów trafia w co najmniej 60% z zyskiem po kosztach, także przy wejściu " +
+    `godzinę po sygnale (teraz przy takim wejściu: ${po1h}), i wyłącza się, gdy przewaga znika ` +
+    "albo trening nie udaje się przez 2 tygodnie."
+  );
 }
 
 /** Rozliczone na żywo carry, z tą samą regułą małej próby co typy kierunku (W4). */

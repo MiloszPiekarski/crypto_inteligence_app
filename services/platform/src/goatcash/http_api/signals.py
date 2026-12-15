@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
@@ -32,6 +33,7 @@ from goatcash.http_api.schemas import (
     ConfidenceBand,
     ConfidentForecast,
     ConfidentMonth,
+    DisabledReason,
     FundingBandOut,
     FundingForecast,
     FundingSignOut,
@@ -50,6 +52,7 @@ from goatcash.signals.api import (
     CARRY_ENTER_WINDOW_MS,
     PATH_LEVELS,
     TOUCH_GRID,
+    TRAIN_EVERY_MS,
     WINDOW,
     Band,
     CarryConfig,
@@ -75,6 +78,7 @@ from goatcash.signals.api import (
     reasons,
     simulate,
     spec_of,
+    stored_config,
 )
 
 router = APIRouter(tags=["signals"])
@@ -362,22 +366,56 @@ CARRY_NOTE = (
 )
 
 
-def carry_state(request: Request) -> tuple[CarryConfig | None, CarryStore | None]:
-    """Konfiguracja carry (raz na proces) i dziennik; bez dziennika albo modelu: (None, None)."""
-    store: CarryStore | None = getattr(request.app.state, "carry", None)
-    if store is None:
-        return None, None
-    cfg: CarryConfig | Literal[False] | None = getattr(request.app.state, "carry_cfg", None)
+CARRY_REFRESH_S = 600.0  # S11: nowy trening z bazy widać najpóźniej po 10 min
+
+
+def _carry_package(request: Request) -> CarryConfig | None:
+    """Konfiguracja z pakietu (raz na proces); zła = None (recenzja S9, W7)."""
+    cfg: CarryConfig | Literal[False] | None = getattr(request.app.state, "carry_pkg", None)
     if cfg is None:
         try:
             cfg, _ = load_carry()
-        except Exception:  # recenzja S9, W7: zła konfiguracja carry nie psuje /v1/signals
+        except Exception:
             logging.getLogger("goatcash.http_api").exception("carry: konfiguracja nie wczytana")
             cfg = False
-        request.app.state.carry_cfg = cfg
-    if cfg is False:
+        request.app.state.carry_pkg = cfg
+    return cfg or None
+
+
+def _carry_latest(request: Request, store: CarryStore) -> CarryConfig | None:
+    """Najnowszy trening z bazy (S11, decyzja S30), sprawdzany jak w workerze (status z wyniku
+    testu, wersja cech); błąd odczytu albo kontroli = None (strona działa dalej)."""
+    try:
+        m = store.latest_model()
+        return None if m is None else stored_config(m)
+    except Exception:
+        logging.getLogger("goatcash.http_api").exception("carry: trening z bazy nie wczytany")
+        return None
+
+
+def carry_state(request: Request) -> tuple[CarryConfig | None, CarryStore | None]:
+    """Konfiguracja carry: nowszy z pakietu i z ostatniego treningu w bazie (odświeżana co
+    `CARRY_REFRESH_S`; test może ją podać w `app.state.carry_cfg`) i dziennik; bez dziennika
+    albo konfiguracji: (None, None)."""
+    store: CarryStore | None = getattr(request.app.state, "carry", None)
+    if store is None:
         return None, None
-    return cfg, store
+    fixed: CarryConfig | None = getattr(request.app.state, "carry_cfg", None)
+    if fixed is not None:
+        return fixed, store
+    cached = cast(
+        tuple[float, CarryConfig | None] | None, getattr(request.app.state, "carry_live", None)
+    )
+    if cached is not None and time.monotonic() - cached[0] < CARRY_REFRESH_S:
+        return (cached[1], store) if cached[1] is not None else (None, None)
+    options = [c for c in (_carry_package(request), _carry_latest(request, store)) if c]
+    cfg = max(options, key=lambda c: c.trained_ms) if options else None
+    request.app.state.carry_live = (time.monotonic(), cfg)
+    return (cfg, store) if cfg is not None else (None, None)
+
+
+def _now_ms(request: Request) -> int:
+    return int(request.app.state.clock().timestamp() * 1000)
 
 
 def carry_signal(c: StoredCarry) -> CarrySignal:
@@ -404,7 +442,7 @@ def carry_signal(c: StoredCarry) -> CarrySignal:
     )
 
 
-def carry_type_info(cfg: CarryConfig, store: CarryStore) -> CarryTypeInfo:
+def carry_type_info(cfg: CarryConfig, store: CarryStore, now_ms: int) -> CarryTypeInfo:
     live = [
         Settled(hit=(c.net or 0) > 0, net=float(c.net or 0), confidence=c.confidence)
         for c in store.settled_all()
@@ -414,7 +452,7 @@ def carry_type_info(cfg: CarryConfig, store: CarryStore) -> CarryTypeInfo:
         exchange="okx" if cfg.exchange == "okx" else "bybit",
         hours=cfg.hours,
         cost=cfg.cost,
-        status=cfg.live_status(live).value,
+        status=cfg.live_status(live, now_ms=now_ms).value,
         walk_forward_n=wf.n,
         walk_forward_hit_rate=min(max(wf.hit_rate, 0.0), 1.0),
         walk_forward_mean_net=wf.mean_net,
@@ -423,13 +461,18 @@ def carry_type_info(cfg: CarryConfig, store: CarryStore) -> CarryTypeInfo:
         walk_forward_mean_p=min(max(wf.mean_p, 0.0), 1.0),
         disabled_reasons=[
             *reasons(wf),
-            *([] if cfg.fresh else ["brak_przewagi_w_ostatnim_roku"]),
+            *cast(list[DisabledReason], cfg.extra_reasons(now_ms)),
         ],
         walk_forward_from=cfg.period_from,
         walk_forward_to=cfg.period_to,
         recent_n=int(cfg.recent["n"]),
         recent_hit_rate=float(cfg.recent["hit_rate"]),
         recent_mean_net=float(cfg.recent["mean_net"]),
+        entry_1h_recent_n=int(cfg.entry_1h_recent["n"]),
+        entry_1h_recent_hit_rate=min(max(float(cfg.entry_1h_recent["hit_rate"]), 0.0), 1.0),
+        entry_1h_recent_mean_net=float(cfg.entry_1h_recent["mean_net"]),
+        trained_at=cfg.trained_at,
+        retrain_days=TRAIN_EVERY_MS // 86_400_000,
         by_year=[
             CarryYear(
                 year=int(y),
@@ -469,7 +512,9 @@ def list_signals(data: Signals, request: Request) -> SignalsNow:
     cfg = types_config(request)
     infos = type_infos(cfg, data.settled_all())
     ccfg, cstore = carry_state(request)
-    ctype = None if ccfg is None or cstore is None else carry_type_info(ccfg, cstore)
+    ctype = (
+        None if ccfg is None or cstore is None else carry_type_info(ccfg, cstore, _now_ms(request))
+    )
     return SignalsNow(
         as_of=now,
         signals=[trade_signal(s) for s in data.current() if s.live(_ms(now))],
@@ -542,7 +587,9 @@ def asset_signal(asset_id: AssetId, store: Reader, data: Signals, request: Reque
     infos = type_infos(cfg, data.settled_all())
     enabled = _enabled(infos)
     ccfg, cstore = carry_state(request)
-    ctype = None if ccfg is None or cstore is None else carry_type_info(ccfg, cstore)
+    ctype = (
+        None if ccfg is None or cstore is None else carry_type_info(ccfg, cstore, _now_ms(request))
+    )
     carry_now = (
         None
         if cstore is None

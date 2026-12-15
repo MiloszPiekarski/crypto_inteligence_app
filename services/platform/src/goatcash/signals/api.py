@@ -29,11 +29,19 @@ from goatcash.signals._impl.carry import (
 from goatcash.signals._impl.carry import FEATURES as CARRY_FEATURES
 from goatcash.signals._impl.carry_job import ENTER_WINDOW_MS as CARRY_ENTER_WINDOW_MS
 from goatcash.signals._impl.carry_job import (
+    HISTORY_FROM_MS,
+    MAX_MODEL_AGE_MS,
+    TRAIN_EVERY_MS,
+    TRAIN_RETRY_MS,
     CarryConfig,
     CarryJob,
     CarryRun,
+    IncompleteHistoryError,
     StaleCarryDataError,
+    complete_bases,
+    config_from_doc,
     load_carry,
+    stored_config,
 )
 from goatcash.signals._impl.carry_store import (
     CarryData,
@@ -42,7 +50,9 @@ from goatcash.signals._impl.carry_store import (
     PostgresCarryData,
     PostgresCarryStore,
     StoredCarry,
+    StoredCarryModel,
 )
+from goatcash.signals._impl.carry_train import TrainedCarry, train_carry
 from goatcash.signals._impl.catalog import ModelPin, SignalType, TypesConfig, load_types, parse
 from goatcash.signals._impl.features import EXTRA, RANK_COLS, cross_section
 from goatcash.signals._impl.funding import (
@@ -137,7 +147,9 @@ __all__ = [
     "CONFIRM_HIT",
     "DISABLE_HIT",
     "EXTRA",
+    "HISTORY_FROM_MS",
     "HOUR_MS",
+    "MAX_MODEL_AGE_MS",
     "MAX_SAME_SIDE",
     "MAX_WRITE_LAG_MS",
     "MIN_CONFIDENCE",
@@ -154,6 +166,8 @@ __all__ = [
     "TIME",
     "TOUCH_GRID",
     "TP",
+    "TRAIN_EVERY_MS",
+    "TRAIN_RETRY_MS",
     "UNKNOWN",
     "VOL_WINDOW",
     "WINDOW",
@@ -182,6 +196,7 @@ __all__ = [
     "InMemoryFundingReader",
     "InMemoryQuarterlyReader",
     "InMemorySignalStore",
+    "IncompleteHistoryError",
     "Labels",
     "LateWriteError",
     "Market",
@@ -213,7 +228,9 @@ __all__ = [
     "StaleCarryDataError",
     "Status",
     "StoredCarry",
+    "StoredCarryModel",
     "StoredSignal",
+    "TrainedCarry",
     "TypesConfig",
     "barrier_prices",
     "calendar_month",
@@ -221,8 +238,10 @@ __all__ = [
     "calibrate_funding",
     "carry_labels",
     "carry_panel",
+    "complete_bases",
     "confident",
     "confident_set",
+    "config_from_doc",
     "cross_section",
     "expected_net",
     "expire",
@@ -252,6 +271,8 @@ __all__ = [
     "simulate",
     "spec_of",
     "status",
+    "stored_config",
+    "train_carry",
     "walk_forward",
     "worst_entry",
 ]

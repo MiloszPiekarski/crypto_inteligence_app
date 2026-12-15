@@ -1471,12 +1471,30 @@
                 "trafnosc_ponizej_progu",
                 "pewnosc_zawyzona",
                 "wynik_niedodatni",
-                "brak_przewagi_w_ostatnim_roku"
+                "brak_przewagi_w_ostatnim_roku",
+                "brak_przewagi_przy_wejsciu_po_1h",
+                "model_nieaktualny"
               ],
               "type": "string"
             },
             "title": "Disabled Reasons",
             "type": "array"
+          },
+          "entry_1h_recent_hit_rate": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Entry 1H Recent Hit Rate",
+            "type": "number"
+          },
+          "entry_1h_recent_mean_net": {
+            "title": "Entry 1H Recent Mean Net",
+            "type": "number"
+          },
+          "entry_1h_recent_n": {
+            "description": "sygnały w ostatnich 365 dniach testu przy wejściu godzinę po decyzji",
+            "minimum": 0.0,
+            "title": "Entry 1H Recent N",
+            "type": "integer"
           },
           "exchange": {
             "enum": [
@@ -1536,6 +1554,12 @@
             "title": "Recent N",
             "type": "integer"
           },
+          "retrain_days": {
+            "description": "co ile dni model trenuje się od nowa",
+            "minimum": 1.0,
+            "title": "Retrain Days",
+            "type": "integer"
+          },
           "status": {
             "enum": [
               "testowy",
@@ -1543,6 +1567,12 @@
               "wyłączony"
             ],
             "title": "Status",
+            "type": "string"
+          },
+          "trained_at": {
+            "description": "ostatni trening modelu (worker, raz w tygodniu)",
+            "format": "date-time",
+            "title": "Trained At",
             "type": "string"
           },
           "walk_forward_from": {
@@ -1604,6 +1634,11 @@
           "recent_n",
           "recent_hit_rate",
           "recent_mean_net",
+          "entry_1h_recent_n",
+          "entry_1h_recent_hit_rate",
+          "entry_1h_recent_mean_net",
+          "trained_at",
+          "retrain_days",
           "by_year",
           "live_settled",
           "live_hit_rate",
@@ -4696,7 +4731,9 @@
                 "trafnosc_ponizej_progu",
                 "pewnosc_zawyzona",
                 "wynik_niedodatni",
-                "brak_przewagi_w_ostatnim_roku"
+                "brak_przewagi_w_ostatnim_roku",
+                "brak_przewagi_przy_wejsciu_po_1h",
+                "model_nieaktualny"
               ],
               "type": "string"
             },

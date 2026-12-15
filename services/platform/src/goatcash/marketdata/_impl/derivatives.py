@@ -8,7 +8,8 @@ Co godzinę, w cyklu procesu ingest (po świecach), dla każdej pary z listy i o
   (instId `BASE-USDT-SWAP`, do 100 na stronę, ok. 3 miesiące wstecz); od ostatniego zapisanego
   rozliczenia (przy pierwszym przebiegu `FUNDING_HISTORY_DAYS` dni, a gdy historia w bazie jest
   krótsza, raz na uruchomienie procesu uzupełnienie wstecz do tej granicy: prognoza fundingu
-  S10b kalibruje się na 90 dniach rozliczeń);
+  S10b kalibruje się na 90 dniach rozliczeń; od S11 Bybit wstecz do początku historii świec,
+  razem z premią, do cotygodniowego treningu carry);
 - **open interest** w walucie bazowej: Bybit `GET /v5/market/open-interest` (intervalTime=1h,
   historia od ostatniego zapisu), OKX `GET /api/v5/public/open-interest` (tylko bieżąca
   wartość `oiCcy` z chwilą pomiaru z odpowiedzi; historia OKX powstaje od uruchomienia).
@@ -195,9 +196,12 @@ _LAST: dict[str, LiteralString] = {
     "premium_index": "SELECT extract(epoch FROM max(ts)) * 1000 FROM premium_index "
     "WHERE instrument_id = %s",
 }
-_FIRST: LiteralString = (
-    "SELECT extract(epoch FROM min(ts)) * 1000 FROM funding_rates WHERE instrument_id = %s"
-)
+_FIRST: dict[str, LiteralString] = {
+    "funding_rates": "SELECT extract(epoch FROM min(ts)) * 1000 FROM funding_rates "
+    "WHERE instrument_id = %s",
+    "premium_index": "SELECT extract(epoch FROM min(ts)) * 1000 FROM premium_index "
+    "WHERE instrument_id = %s",
+}
 _INSERT: dict[str, LiteralString] = {
     "funding_rates": "INSERT INTO funding_rates (instrument_id, ts, rate, source) "
     "VALUES (%s, to_timestamp(%s / 1000.0), %s, %s) ON CONFLICT DO NOTHING",
@@ -247,11 +251,11 @@ class PostgresDerivativesStore:
         return None if row is None or row[0] is None else int(row[0])
 
     def first_ts(self, exchange: str, base: str, table: str) -> int | None:
-        """Najstarszy zapis (tylko funding: uzupełnianie historii wstecz, S10b)."""
-        if table != "funding_rates":
+        """Najstarszy zapis (funding i premia: uzupełnianie historii wstecz, S10b i S11)."""
+        if table not in _FIRST:
             raise ValueError(table)
         iid = self._instrument(exchange, base)
-        row = self._conn.execute(_FIRST, (iid,)).fetchone()
+        row = self._conn.execute(_FIRST[table], (iid,)).fetchone()
         return None if row is None or row[0] is None else int(row[0])
 
     def write(self, exchange: str, base: str, table: str, points: Sequence[Point]) -> int:
@@ -271,32 +275,52 @@ class DerivativesResult:
 
 class DerivativesJob:
     def __init__(
-        self, sources: Sequence[DerivativesSource], store: DerivativesStore, bases: Sequence[str]
+        self,
+        sources: Sequence[DerivativesSource],
+        store: DerivativesStore,
+        bases: Sequence[str],
+        *,
+        history_from_ms: int | None = None,
     ) -> None:
         self.sources = tuple(sources)
         self.store = store
         self.bases = tuple(bases)
-        self._extended: set[tuple[str, str]] = set()  # funding uzupełniony wstecz w tym procesie
+        # S11 (decyzja S30): funding i premia Bybit od początku historii świec (universe.toml),
+        # do cotygodniowego treningu carry w workerze; None = tylko `FUNDING_HISTORY_DAYS`
+        self.history_from_ms = history_from_ms
+        self._extended: set[tuple[str, str, str]] = set()  # uzupełnione wstecz w tym procesie
 
-    def _extend_funding(
+    def _target(self, table: str, now_ms: int) -> int | None:
+        """Początek historii, do którego seria jest uzupełniana wstecz (tylko Bybit: prognoza
+        fundingu S10b, D5', i carry S9/S11 liczą się z Bybit)."""
+        recent = now_ms - FUNDING_HISTORY_DAYS * DAY_MS
+        if table == "funding_rates":
+            return recent if self.history_from_ms is None else min(recent, self.history_from_ms)
+        if table == "premium_index":
+            return self.history_from_ms
+        return None
+
+    def _extend(
         self,
         exchange: str,
         base: str,
+        table: str,
         fetch: Callable[[str, int, int], list[Point]],
         now_ms: int,
     ) -> int:
-        """Raz na proces (po udanym zapisie), tylko Bybit: gdy najstarsze rozliczenie jest młodsze
-        niż `FUNDING_HISTORY_DAYS` (baza zaczęta z 30 dniami), dociągnięcie starszych rozliczeń.
-        Zapis bez nadpisywania, więc ponowienie po błędzie niczego nie psuje."""
-        key = (exchange, base)
-        if key in self._extended or exchange != "bybit":  # prognoza S10b: tylko Bybit (D5')
+        """Raz na proces (po udanym zapisie), tylko Bybit: gdy najstarszy zapis jest młodszy niż
+        początek historii (`_target`), dociągnięcie starszych. Zapis bez nadpisywania, więc
+        ponowienie po błędzie niczego nie psuje; giełda bez starszych danych = jedno zapytanie
+        na proces."""
+        key = (exchange, base, table)
+        target = self._target(table, now_ms)
+        if key in self._extended or exchange != "bybit" or target is None:
             return 0
-        first = self.store.first_ts(exchange, base, "funding_rates")
-        target = now_ms - FUNDING_HISTORY_DAYS * DAY_MS
+        first = self.store.first_ts(exchange, base, table)
         if first is None or first <= target + DAY_MS:
             self._extended.add(key)
             return 0
-        written = self.store.write(exchange, base, "funding_rates", fetch(base, target, first - 1))
+        written = self.store.write(exchange, base, table, fetch(base, target, first - 1))
         self._extended.add(key)  # dopiero po udanym zapisie: błąd = ponowienie w kolejnym cyklu
         return written
 
@@ -326,10 +350,12 @@ class DerivativesJob:
                         res.written += self.store.write(
                             src.exchange, base, table, fetch(base, since, now_ms)
                         )
-                        if table == "funding_rates" and last is None:
-                            self._extended.add((src.exchange, base))  # pobrane od razu 120 dni
-                        elif table == "funding_rates":
-                            res.written += self._extend_funding(src.exchange, base, fetch, now_ms)
+                        if table in ("funding_rates", "premium_index"):
+                            target = self._target(table, now_ms)
+                            if last is None and target is not None and since <= target:
+                                # pierwszy przebieg pobrał już całą historię (funding: 120 dni)
+                                self._extended.add((src.exchange, base, table))
+                            res.written += self._extend(src.exchange, base, table, fetch, now_ms)
                     except Exception as exc:  # para i giełda wracają w następnym cyklu
                         key = f"{src.exchange}:{base}:{table}"
                         res.failed[key] = f"{type(exc).__name__}: {str(exc)[:200]}"

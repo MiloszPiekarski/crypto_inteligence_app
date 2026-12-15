@@ -135,7 +135,8 @@ class FakeModel:
 def _fresh() -> Any:
     """Konfiguracja z przewagą także w ostatnim roku (testy polityki; prawdziwa jest wyłączona)."""
     cfg, _ = load_carry()
-    return replace(cfg, recent={"n": 20, "hit_rate": 0.8, "mean_net": 0.001})
+    good = {"n": 20, "hit_rate": 0.8, "mean_net": 0.001}
+    return replace(cfg, recent=good, entry_1h_recent=good)
 
 
 def _job(p: dict[str, float]) -> tuple[CarryJob, InMemoryCarryStore, Any]:
@@ -216,9 +217,13 @@ def test_config_pins_model_and_status_from_governor() -> None:
     # typ wyłączony mimo dobrego wyniku całego testu (świeżość przewagi)
     assert cfg.recent["n"] < 10
     assert not cfg.fresh
-    assert cfg.live_status([]).value == "wyłączony"
+    assert cfg.live_status([], now_ms=cfg.trained_ms).value == "wyłączony"
     assert raw["status"] == "wyłączony"
-    assert _fresh().live_status([]).value == "testowy"
+    assert _fresh().live_status([], now_ms=cfg.trained_ms).value == "testowy"
+    # S11 (recenzja S9, W3): ten sam test przy wejściu godzinę po decyzji (raport S11)
+    assert cfg.entry_1h.n >= 30
+    assert cfg.entry_1h.hit_rate >= 0.9
+    assert raw["features_version"] == "2026-12-15"
 
 
 def test_disabled_type_writes_nothing() -> None:
@@ -264,4 +269,4 @@ def test_deployed_model_can_reach_threshold_or_type_is_disabled() -> None:
     cal = json.loads(
         files("goatcash.signals").joinpath("config/carry/model/calibration.json").read_text("utf-8")
     )
-    assert max(cal["y"]) >= 0.6 or cfg.live_status([]).value == "wyłączony"
+    assert max(cal["y"]) >= 0.6 or cfg.live_status([], now_ms=cfg.trained_ms).value == "wyłączony"

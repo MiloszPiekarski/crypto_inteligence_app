@@ -144,7 +144,8 @@ def test_carry_signal_type_and_asset_plan() -> None:
     assert CARRY_NOTE not in off["note"]
     assert [y["year"] for y in off["carry_type"]["by_year"]] == sorted(int(y) for y in cfg.by_year)
     # konfiguracja ze świeżą przewagą (sprawdzenie ścieżki z włączonym typem)
-    app.state.carry_cfg = replace(cfg, recent={"n": 20, "hit_rate": 0.8, "mean_net": 0.001})
+    good = {"n": 20, "hit_rate": 0.8, "mean_net": 0.001}
+    app.state.carry_cfg = replace(cfg, recent=good, entry_1h_recent=good)
     client = TestClient(app)
     code, body = get("/v1/signals", client)
     assert code == 200
@@ -217,3 +218,59 @@ def test_quarterly_plans_in_signals_and_asset() -> None:
     assert body["quarterly"] == []
     code, body = get("/v1/signals")
     assert body["quarterly"] == []
+
+
+def test_carry_type_from_latest_weekly_training() -> None:
+    """S11 (decyzja S30): typ carry z nowszego z modeli (pakiet albo ostatni trening w bazie),
+    z datą treningu; bez treningu przez 2 tygodnie wyłączony z powodem; błąd odczytu bazy =
+    konfiguracja z pakietu."""
+    import copy  # noqa: PLC0415
+    import json  # noqa: PLC0415
+    from importlib.resources import files  # noqa: PLC0415
+
+    from goatcash.signals._impl.carry_train import carry_status  # noqa: PLC0415
+    from goatcash.signals._impl.governor import Backtest  # noqa: PLC0415
+    from goatcash.signals.api import InMemoryCarryStore, StoredCarryModel  # noqa: PLC0415
+
+    raw = files("goatcash.signals").joinpath("config/carry/carry.json").read_text("utf-8")
+    doc = copy.deepcopy(json.loads(raw))
+    good = {"n": 20, "hit_rate": 0.8, "mean_net": 0.001}
+    doc["trained_at"] = "2026-12-16T00:00:00+00:00"
+    doc["recent_365d"] = good
+    doc["entry_1h"]["recent_365d"] = good
+    wf = Backtest(**doc["walk_forward"])
+    wf1 = Backtest(**doc["entry_1h"]["walk_forward"])
+    doc["status"] = carry_status(wf, good, wf1, good).value
+    assert doc["status"] == "testowy"
+    store = InMemoryCarryStore()
+    store.models.append(
+        (StoredCarryModel(doc["model"]["artifact_id"], doc["model"]["manifest_sha256"],
+                          int(datetime(2026, 12, 16, tzinfo=UTC).timestamp() * 1000), doc), {})
+    )  # fmt: skip
+    app = create_app(reader(), signal_reader=signals(), carry_reader=store, clock=clock)
+    code, body = get("/v1/signals", TestClient(app))
+    assert code == 200
+    t = body["carry_type"]
+    assert t["status"] == "testowy"
+    assert t["trained_at"].startswith("2026-12-16T00:00:00")
+    assert t["retrain_days"] == 7
+    assert t["entry_1h_recent_n"] == 20
+    assert t["disabled_reasons"] == []
+
+    def later() -> datetime:
+        return datetime(2026, 12, 30, 0, 1, tzinfo=UTC)  # 14 dni i minuta po treningu
+
+    stale = create_app(reader(), signal_reader=signals(), carry_reader=store, clock=later)
+    code, body = get("/v1/signals", TestClient(stale))
+    assert body["carry_type"]["status"] == "wyłączony"
+    assert body["carry_type"]["disabled_reasons"] == ["model_nieaktualny"]
+
+    class Broken(InMemoryCarryStore):
+        def latest_model(self) -> Any:
+            raise RuntimeError("baza niedostępna")
+
+    broken = create_app(reader(), signal_reader=signals(), carry_reader=Broken(), clock=clock)
+    code, body = get("/v1/signals", TestClient(broken))
+    assert code == 200
+    assert body["carry_type"]["status"] == "wyłączony"
+    assert "brak_przewagi_w_ostatnim_roku" in body["carry_type"]["disabled_reasons"]

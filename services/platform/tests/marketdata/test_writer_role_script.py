@@ -20,6 +20,7 @@ from __future__ import annotations
 import os
 import re
 import secrets
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -64,6 +65,7 @@ EXPECTED_TABLES = {
         "assessments",
         "assets",
         "candles_ref",
+        "carry_models",
         "carry_signals",
         "dq_status",
         "event_outbox",
@@ -250,6 +252,10 @@ REWRITES = {
         "UPDATE carry_signals SET premium_entry = 0",
         "INSERT INTO carry_signals (created_at) VALUES (now())",
         "DELETE FROM carry_signals",
+        # Modele carry (S11): zapisany wynik treningu się nie zmienia i nie znika
+        "UPDATE carry_models SET config = config",
+        "DELETE FROM carry_models",
+        "INSERT INTO carry_models (created_at) VALUES (now())",
         "INSERT INTO funding_rates (instrument_id, ts, rate, source) VALUES (1, now(), 0, 'x')",
         "INSERT INTO premium_index (instrument_id, ts, premium, source) VALUES (1, now(), 0, 'x')",
     ],
@@ -785,3 +791,28 @@ def test_ingest_account_writes_futures_basis_with_production_query(db_url: str, 
     finally:
         admin(db_url, "DELETE FROM futures_basis WHERE contract = 'S12BUSDT_270326'")
         admin(db_url, "DELETE FROM assets WHERE symbol IN ('S12B', 'S12U')")
+
+
+def test_worker_account_saves_and_reads_carry_model(db_url: str, work: Path) -> None:
+    """S11 (decyzja S30): konto worker zapisuje wynik cotygodniowego treningu zapytaniem
+    `PostgresCarryStore` i czyta najnowszy z plikami artefaktu; ten sam artefakt drugi raz
+    nic nie zapisuje."""
+    from goatcash.signals.api import PostgresCarryStore, StoredCarryModel  # noqa: PLC0415
+
+    run(db_url, work, "worker")
+    sha = "ef" * 32
+    trained = (int(time.time()) - 60) * 1000
+    cfg = {"status": "wyłączony", "model": {"artifact_id": f"carry_168h_{sha[:12]}",
+                                            "manifest_sha256": sha}}  # fmt: skip
+    files = {"manifest.json": "{}", "model.txt": "tree", "calibration.json": "{}"}
+    m = StoredCarryModel(f"carry_168h_{sha[:12]}", sha, trained, cfg)
+    store = PostgresCarryStore.from_url(account_url(db_url, "worker", PASSWORD))
+    try:
+        assert store.insert_model(m, files)
+        assert not store.insert_model(m, files)
+        assert store.latest_model() == m
+        assert store.model_files(m.artifact_id) == files
+        assert store.model_files("carry_168h_000000000000") is None
+    finally:
+        store.close()
+        admin(db_url, "DELETE FROM carry_models")

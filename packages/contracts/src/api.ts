@@ -1252,7 +1252,16 @@ export interface components {
              */
             cost: number;
             /** Disabled Reasons */
-            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni" | "brak_przewagi_w_ostatnim_roku")[];
+            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni" | "brak_przewagi_w_ostatnim_roku" | "brak_przewagi_przy_wejsciu_po_1h" | "model_nieaktualny")[];
+            /** Entry 1H Recent Hit Rate */
+            entry_1h_recent_hit_rate: number;
+            /** Entry 1H Recent Mean Net */
+            entry_1h_recent_mean_net: number;
+            /**
+             * Entry 1H Recent N
+             * @description sygnały w ostatnich 365 dniach testu przy wejściu godzinę po decyzji
+             */
+            entry_1h_recent_n: number;
             /**
              * Exchange
              * @enum {string}
@@ -1276,10 +1285,21 @@ export interface components {
              */
             recent_n: number;
             /**
+             * Retrain Days
+             * @description co ile dni model trenuje się od nowa
+             */
+            retrain_days: number;
+            /**
              * Status
              * @enum {string}
              */
             status: "testowy" | "potwierdzony" | "wyłączony";
+            /**
+             * Trained At
+             * Format: date-time
+             * @description ostatni trening modelu (worker, raz w tygodniu)
+             */
+            trained_at: string;
             /**
              * Walk Forward From
              * Format: date
@@ -2789,7 +2809,7 @@ export interface components {
              * Disabled Reasons
              * @description warunki strażnika (walk-forward), których typ nie spełnia; pusta = spełnia
              */
-            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni" | "brak_przewagi_w_ostatnim_roku")[];
+            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni" | "brak_przewagi_w_ostatnim_roku" | "brak_przewagi_przy_wejsciu_po_1h" | "model_nieaktualny")[];
             /** Horizon Hours */
             horizon_hours: number;
             /** K */

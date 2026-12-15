@@ -160,6 +160,49 @@ def test_job_extends_short_funding_history_once_per_process() -> None:
     assert len(src2.since) == 1
 
 
+class PremiumSource(FakeSource):
+    def __init__(self, exchange: str = "bybit") -> None:
+        super().__init__()
+        self.exchange = exchange
+        self.premium_calls: list[tuple[int, int]] = []
+
+    def premium(self, base: str, since_ms: int, now_ms: int) -> list[Point]:
+        self.premium_calls.append((since_ms, now_ms))
+        return [Point(max(since_ms, now_ms - 2 * HOUR_MS) // HOUR_MS * HOUR_MS, 1e-4)]
+
+
+def test_job_extends_bybit_funding_and_premium_to_history_start() -> None:
+    """S11 (decyzja S30): z `history_from_ms` funding i premia Bybit dociągane wstecz do
+    początku historii świec (trening carry), raz na proces, po zapisie bieżących danych; OKX
+    bez uzupełniania; giełda bez starszych danych = jedno zapytanie na proces."""
+    start = NOW - 700 * DAY_MS
+    src, store = PremiumSource(), MemoryStore()
+    job = DerivativesJob([src], store, ["BTC"], history_from_ms=start)
+    job.run(NOW, log=lambda _: None)
+    # pierwszy przebieg: funding 120 dni i premia 30 dni, potem wstecz do początku historii
+    assert src.since == [NOW - FUNDING_HISTORY_DAYS * DAY_MS, start]
+    assert (
+        src.until[1] == min(p.ts_ms for p in store.rows[("bybit", "BTC", "funding_rates")][:1]) - 1
+    )
+    assert src.premium_calls[0][0] == NOW - BACKFILL_DAYS * DAY_MS
+    assert src.premium_calls[1][0] == start
+    job.run(NOW + HOUR_MS, log=lambda _: None)
+    assert len(src.since) == 3  # bez drugiego uzupełnienia w tym procesie
+    assert len(src.premium_calls) == 3
+    # nowy proces: najstarszy zapis już przy początku historii, tylko bieżące dane
+    store.write("bybit", "BTC", "funding_rates", [Point(start, 1e-4)])
+    store.write("bybit", "BTC", "premium_index", [Point(start, 1e-4)])
+    src2 = PremiumSource()
+    DerivativesJob([src2], store, ["BTC"], history_from_ms=start).run(NOW, log=lambda _: None)
+    assert len(src2.since) == 1
+    assert len(src2.premium_calls) == 1
+    # OKX: bez uzupełniania wstecz (prognoza fundingu i carry liczą się z Bybit)
+    okx, mem = PremiumSource("okx"), MemoryStore()
+    DerivativesJob([okx], mem, ["BTC"], history_from_ms=start).run(NOW, log=lambda _: None)
+    assert len(okx.since) == 1
+    assert len(okx.premium_calls) == 1
+
+
 PLATFORM = Path(__file__).resolve().parents[2]
 IMAGE = (
     "timescale/timescaledb-ha:pg17"

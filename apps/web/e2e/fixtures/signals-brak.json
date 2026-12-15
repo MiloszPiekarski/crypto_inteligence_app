@@ -21,6 +21,11 @@
     "recent_n": 0,
     "recent_hit_rate": 0.0,
     "recent_mean_net": 0.0,
+    "entry_1h_recent_n": 0,
+    "entry_1h_recent_hit_rate": 0.0,
+    "entry_1h_recent_mean_net": 0.0,
+    "trained_at": "2026-12-05T08:00:00Z",
+    "retrain_days": 7,
     "by_year": [
       {
         "year": 2024,

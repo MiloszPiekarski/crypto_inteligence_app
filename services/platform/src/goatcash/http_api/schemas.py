@@ -753,6 +753,8 @@ DisabledReason = Literal[
     "pewnosc_zawyzona",
     "wynik_niedodatni",
     "brak_przewagi_w_ostatnim_roku",
+    "brak_przewagi_przy_wejsciu_po_1h",
+    "model_nieaktualny",
 ]
 Price = Annotated[float, Field(gt=0)]
 
@@ -874,6 +876,13 @@ class CarryTypeInfo(Model):
     recent_n: int = Field(ge=0, description="sygnały w ostatnich 365 dniach testu")
     recent_hit_rate: float = Field(ge=0, le=1)
     recent_mean_net: float
+    entry_1h_recent_n: int = Field(
+        ge=0, description="sygnały w ostatnich 365 dniach testu przy wejściu godzinę po decyzji"
+    )
+    entry_1h_recent_hit_rate: float = Field(ge=0, le=1)
+    entry_1h_recent_mean_net: float
+    trained_at: Timestamp = Field(description="ostatni trening modelu (worker, raz w tygodniu)")
+    retrain_days: int = Field(ge=1, description="co ile dni model trenuje się od nowa")
     by_year: list[CarryYear] = Field(description="wynik testu w kolejnych latach")
     live_settled: int = Field(ge=0)
     live_hit_rate: float | None = Field(ge=0, le=1)

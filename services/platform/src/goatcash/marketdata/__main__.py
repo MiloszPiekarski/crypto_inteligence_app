@@ -66,7 +66,10 @@ def derivatives_job(universe: object) -> object:
         BybitDerivatives(ccxt_call(ccxt.bybit({"enableRateLimit": True}))),
     ]
     store = PostgresDerivativesStore(connect(env("GOATCASH_DATABASE_URL")), universe.quote.symbol)
-    return DerivativesJob(sources, store, [b.symbol for b in universe.bases])
+    # S11 (decyzja S30): historia fundingu i premii Bybit od początku świec (trening carry)
+    return DerivativesJob(
+        sources, store, [b.symbol for b in universe.bases], history_from_ms=universe.start_ms
+    )
 
 
 def quarterly_job(universe: object) -> object:
