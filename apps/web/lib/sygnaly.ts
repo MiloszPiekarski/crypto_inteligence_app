@@ -194,6 +194,7 @@ export const POWODY: Record<SignalTypeInfo["disabled_reasons"][number], string> 
   trafnosc_ponizej_progu: "trafność poniżej 60%",
   pewnosc_zawyzona: "trafia rzadziej, niż obiecuje model",
   wynik_niedodatni: "brak zysku po kosztach",
+  brak_przewagi_w_ostatnim_roku: "brak przewagi w ostatnich 12 miesiącach testu",
 };
 
 /** Powody statusu słowami; przy mniej niż `minimum` sygnałach tylko „za mało sygnałów”, bo
@@ -313,20 +314,36 @@ export function pewnePrognozy(
 
 /**
  * Carry (krok S9, decyzja S25): plan dwóch nóg słowami. Kup walutę na spot i sprzedaj
- * kontrakt wieczysty za tę samą kwotę (ruch ceny się znosi), zleceniami z limitem; zarabia
- * funding, który płacą kupujący kontrakt; zamknij obie nogi w terminie.
+ * kontrakt wieczysty na tę samą ilość (ruch ceny się znosi), zleceniami z limitem, tylko do
+ * `enter_until` (pewność dotyczy wejścia przy decyzji; recenzja S9, W1); jeśli wypełni się
+ * jedna noga, nie zostawiać jej samej (W5); zamknąć obie nogi po rozliczeniu fundingu (W2).
  */
-export function krokiCarry(c: CarrySignal, strefa: string): string[] {
+export function krokiCarry(c: CarrySignal, strefa: string, teraz: string | Date): string[] {
   const gielda = c.exchange === "okx" ? "OKX" : "Bybit";
+  const zamknij =
+    `Zamknij obie nogi po ${czas(c.close_by, strefa)} (po ${c.hours / 24} dniach), po ` +
+    "rozliczeniu fundingu, najlepiej w ciągu godziny, też zleceniami z limitem.";
+  if (new Date(teraz).getTime() > new Date(c.enter_until).getTime()) {
+    return [
+      `Okno wejścia minęło ${czas(c.enter_until, strefa)}: nie otwieraj teraz tej transakcji ` +
+        "(pewność dotyczy wejścia w chwili decyzji, później funding i premia są inne).",
+      `Jeśli otworzyłeś obie nogi na czas: ${zamknij.charAt(0).toLowerCase()}${zamknij.slice(1)}`,
+    ];
+  }
   return [
-    `Na ${gielda} kup ${c.asset} na rynku spot (zlecenie z limitem, około ${cenaZLiczby(c.price)} ${c.quote}).`,
-    `Za tę samą kwotę sprzedaj kontrakt wieczysty ${c.asset}${c.quote} (zlecenie z limitem, bez dźwigni).`,
-    "Ruch ceny się znosi: zysk na jednej nodze to strata na drugiej. Zarabiasz funding, który co kilka godzin płacą kupujący kontrakt.",
-    `Zamknij obie nogi ${czas(c.close_by, strefa)} (po ${c.hours / 24} dniach), też zleceniami z limitem.`,
+    `Na ${gielda} kup ${c.asset} na rynku spot (zlecenie z limitem, około ${cenaZLiczby(c.price)} ${c.quote}), najpóźniej do ${czas(c.enter_until, strefa)}.`,
+    `Sprzedaj kontrakt wieczysty ${c.asset}${c.quote} na tę samą ilość ${c.asset} (zlecenie z limitem, bez dźwigni).`,
+    "Jeśli w tym czasie wypełni się tylko jedna noga, anuluj drugą i zamknij pierwszą: nie zostawiaj jednej nogi.",
+    "Ruch ceny się znosi: zysk na jednej nodze to strata na drugiej. Zarabiasz funding, gdy jest dodatni (zwykle; płacą go kupujący kontrakt), przy ujemnym płacisz ty.",
+    zamknij,
   ];
 }
 
-/** Wynik testu typu carry słowami, z regułą małej próby (n < minimum: bez procentów). */
+/**
+ * Wynik testu typu carry słowami, z regułą małej próby (n < minimum: bez procentów). `net`
+ * carry to zwykły zwrot (funding + spadek premii − koszty), bez przeliczania z logarytmu
+ * (recenzja S9, D1); wynik na nominał jednej nogi to mniej więcej połowa na cały kapitał (D2).
+ */
 export function carryTypSlowami(t: CarryTypeInfo, minimum: number): string {
   const okres = `${dataDnia(t.walk_forward_from)}–${dataDnia(t.walk_forward_to)}`;
   if (t.walk_forward_n < minimum) {
@@ -336,7 +353,40 @@ export function carryTypSlowami(t: CarryTypeInfo, minimum: number): string {
     `Test poza próbą (${okres}, jak na żywo, po kosztach zleceń z limitem ` +
     `${procent(t.cost, 2)}): ${t.walk_forward_n} sygnałów, trafność ${procent(t.walk_forward_hit_rate, 0)} ` +
     `(model obiecywał ${procent(t.walk_forward_mean_p, 0)}), średnio ` +
-    `${procent(wynikProcent(t.walk_forward_mean_net), 2)} na transakcję (na nominał jednej nogi), ` +
-    `zysk w ${t.walk_forward_months_positive} z ${t.walk_forward_months} miesięcy.`
+    `${procent(t.walk_forward_mean_net, 2)} na transakcję na nominał jednej nogi (około połowa ` +
+    `tego na cały zaangażowany kapitał), zysk w ${t.walk_forward_months_positive} z ` +
+    `${t.walk_forward_months} miesięcy.`
+  );
+}
+
+/** Wynik testu carry w kolejnych latach i w ostatnich 12 miesiącach (recenzja S9, B1):
+ * przewaga carry zależy od poziomu fundingu, więc liczy się też to, czy trwa teraz. */
+export function carryLataSlowami(t: CarryTypeInfo, minimum: number): string {
+  const lata = t.by_year
+    .map((y) =>
+      ocenialny(y.n, minimum)
+        ? `${y.year}: ${y.n} sygnałów, trafność ${procent(y.hit_rate, 0)}, średnio ${procent(y.mean_net, 2)}`
+        : `${y.year}: ${y.n} sygnałów (za mało do procentów)`,
+    )
+    .join("; ");
+  const ostatni =
+    t.recent_n === 0
+      ? "w ostatnich 12 miesiącach testu żadnego sygnału (funding spadł prawie do zera)"
+      : `w ostatnich 12 miesiącach testu ${t.recent_n} sygnałów` +
+        (ocenialny(t.recent_n, minimum)
+          ? `, trafność ${procent(t.recent_hit_rate, 0)}, średnio ${procent(t.recent_mean_net, 2)}`
+          : "");
+  return `${lata ? `Według lat: ${lata}; ` : ""}${ostatni}.`;
+}
+
+/** Rozliczone na żywo carry, z tą samą regułą małej próby co typy kierunku (W4). */
+export function carryNaZywo(t: CarryTypeInfo, minimum: number): string {
+  if (t.live_settled === 0) return "Na żywo: jeszcze nic nie rozliczono.";
+  if (!ocenialny(t.live_settled, minimum)) {
+    return `Na żywo: rozliczone ${t.live_settled} (za mało do oceny, potrzeba ${minimum}).`;
+  }
+  return (
+    `Na żywo: rozliczone ${t.live_settled}, trafność ${procent(t.live_hit_rate ?? 0, 0)}, ` +
+    `średnio ${procent(t.live_mean_net ?? 0, 2)} na transakcję.`
   );
 }

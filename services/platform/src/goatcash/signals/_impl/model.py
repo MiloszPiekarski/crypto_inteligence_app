@@ -94,7 +94,9 @@ def wilson_curve(
 ) -> tuple[FloatArray, FloatArray]:
     """Ostrożna kalibracja (S7, S9): każdy blok kalibracji izotonicznej zastąpiony dolną
     granicą Wilsona częstości w tym bloku (monotonicznie), więc pewność nie obiecuje więcej,
-    niż pozwala liczba przypadków w bloku."""
+    niż pozwala liczba przypadków w bloku. Narastające maksimum utrzymuje monotoniczność:
+    mały, wyższy blok dostaje granicę niższego, dużego bloku, jeśli jego własna jest niższa
+    (to nie jest czysta dolna granica tego bloku; recenzja S9, D9)."""
     fitted = np.round(iso(raw), 12)
     levels, inv = np.unique(fitted, return_inverse=True)
     n = np.bincount(inv).astype(np.float64)
@@ -104,7 +106,7 @@ def wilson_curve(
     lo = (ph + z2 / (2 * n) - WILSON_Z * np.sqrt(ph * (1 - ph) / n + z2 / (4 * n * n))) / (
         1 + z2 / n
     )
-    lo = np.maximum.accumulate(lo)
+    lo = np.maximum.accumulate(np.clip(lo, 0.0, 1.0))  # szum zmiennoprzecinkowy przy p̂ = 0 (D8)
     return iso.x, np.maximum.accumulate(np.interp(iso.y, levels, lo))
 
 

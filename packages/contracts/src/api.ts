@@ -1137,8 +1137,8 @@ export interface components {
         };
         /**
          * CarrySignal
-         * @description Sygnał carry (S9, decyzja S25): kup spot i sprzedaj kontrakt wieczysty za tę samą
-         *     kwotę, zleceniami z limitem; zamknij obie nogi w `close_by`. Zarabia funding.
+         * @description Sygnał carry (S9, decyzja S25): kup spot i sprzedaj kontrakt wieczysty na tę samą
+         *     ilość, zleceniami z limitem, do `enter_until`; zamknij obie nogi po `close_by`.
          */
         CarrySignal: {
             /**
@@ -1155,6 +1155,7 @@ export interface components {
             /**
              * Close By
              * Format: date-time
+             * @description zamknięcie obu nóg po tej chwili (po rozliczeniu)
              */
             close_by: string;
             /** Closed At */
@@ -1165,13 +1166,19 @@ export interface components {
              */
             confidence: number;
             /**
+             * Enter Until
+             * Format: date-time
+             * @description otwarcie tylko do tej chwili (pewność dotyczy wejścia przy decyzji)
+             */
+            enter_until: string;
+            /**
              * Exchange
              * @enum {string}
              */
             exchange: "bybit" | "okx";
             /**
              * Expected Net
-             * @description oczekiwany wynik po kosztach (nominał nogi)
+             * @description średni wynik po kosztach sygnałów w teście (nominał jednej nogi)
              */
             expected_net: number;
             /** Funding Sum */
@@ -1183,7 +1190,7 @@ export interface components {
             hours: number;
             /**
              * Net
-             * @description wynik po kosztach (zwrot log, nominał jednej nogi)
+             * @description wynik po kosztach: funding + spadek premii − koszty (nominał jednej nogi)
              */
             net: number | null;
             /**
@@ -1230,12 +1237,17 @@ export interface components {
          */
         CarryTypeInfo: {
             /**
+             * By Year
+             * @description wynik testu w kolejnych latach
+             */
+            by_year: components["schemas"]["CarryYear"][];
+            /**
              * Cost
              * @description koszt czterech stron zleceniami z limitem
              */
             cost: number;
             /** Disabled Reasons */
-            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni")[];
+            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni" | "brak_przewagi_w_ostatnim_roku")[];
             /**
              * Exchange
              * @enum {string}
@@ -1249,6 +1261,15 @@ export interface components {
             live_mean_net: number | null;
             /** Live Settled */
             live_settled: number;
+            /** Recent Hit Rate */
+            recent_hit_rate: number;
+            /** Recent Mean Net */
+            recent_mean_net: number;
+            /**
+             * Recent N
+             * @description sygnały w ostatnich 365 dniach testu
+             */
+            recent_n: number;
             /**
              * Status
              * @enum {string}
@@ -1276,6 +1297,17 @@ export interface components {
              * Format: date
              */
             walk_forward_to: string;
+        };
+        /** CarryYear */
+        CarryYear: {
+            /** Hit Rate */
+            hit_rate: number;
+            /** Mean Net */
+            mean_net: number;
+            /** N */
+            n: number;
+            /** Year */
+            year: number;
         };
         /**
          * Chance
@@ -2428,7 +2460,7 @@ export interface components {
              * Disabled Reasons
              * @description warunki strażnika (walk-forward), których typ nie spełnia; pusta = spełnia
              */
-            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni")[];
+            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni" | "brak_przewagi_w_ostatnim_roku")[];
             /** Horizon Hours */
             horizon_hours: number;
             /** K */

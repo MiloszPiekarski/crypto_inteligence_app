@@ -8,12 +8,15 @@ import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
 import { strefaZadania } from "@/lib/strefa-serwer";
 import {
+  carryLataSlowami,
+  carryNaZywo,
   carryTypSlowami,
   czynnosc,
   dataDnia,
   krokiCarry,
   naZywoTypu,
   ocenialny,
+  POWODY,
   powodyTypu,
   STATUS_TYPU,
   STATUSY,
@@ -151,6 +154,12 @@ function wniosekSygnalow(t: SignalsNow): string {
     : "Teraz nie ma sygnałów: model nie widzi dziś żadnej waluty z pewnością co najmniej 60%.";
 }
 
+const STAN_CARRY = {
+  open: "otwarty",
+  closed: "zamknięty po 7 dniach",
+  invalidated: "nierozliczony (brak danych)",
+} as const;
+
 function Brak() {
   return <span className="drugorzedny">—</span>;
 }
@@ -220,14 +229,24 @@ export default async function Sygnaly() {
           </h2>
           <p className="drugorzedny">
             Carry nie zgaduje kierunku ceny: kupujesz walutę na spot i sprzedajesz kontrakt
-            wieczysty za tę samą kwotę, więc ruch ceny się znosi, a zarabiasz funding, który płacą
-            kupujący kontrakt. Model wskazuje chwile, gdy po kosztach wychodzi na plus.
+            wieczysty na tę samą ilość, więc ruch ceny się znosi, a zarabiasz funding, gdy jest
+            dodatni (płacą go wtedy kupujący kontrakt). Model wskazuje chwile, gdy po kosztach
+            wychodzi na plus.
           </p>
           {t.carry_type ? (
-            <p data-testid="carry-typ">
-              Status: {STATUS_TYPU[t.carry_type.status]}.{" "}
-              {carryTypSlowami(t.carry_type, t.min_signals)}
-            </p>
+            <>
+              <p data-testid="carry-typ">
+                Status: {STATUS_TYPU[t.carry_type.status]}
+                {t.carry_type.status === "wyłączony"
+                  ? ` (${t.carry_type.disabled_reasons.map((r) => POWODY[r]).join("; ")})`
+                  : ""}
+                . {carryTypSlowami(t.carry_type, t.min_signals)}
+              </p>
+              <p className="drugorzedny" data-testid="carry-lata">
+                {carryLataSlowami(t.carry_type, t.min_signals)}{" "}
+                {carryNaZywo(t.carry_type, t.min_signals)}
+              </p>
+            </>
           ) : null}
           {t.carry.length > 0 ? (
             <ul className="stos" data-testid="carry-teraz">
@@ -238,7 +257,7 @@ export default async function Sygnaly() {
                     <span className="liczby">{procent(c.confidence, 0)}</span>
                   </p>
                   <ol className="stos-maly">
-                    {krokiCarry(c, strefa).map((k) => (
+                    {krokiCarry(c, strefa, t.as_of).map((k) => (
                       <li key={k}>{k}</li>
                     ))}
                   </ol>
@@ -250,8 +269,9 @@ export default async function Sygnaly() {
             </ul>
           ) : (
             <p className="drugorzedny" data-testid="carry-brak">
-              Brak otwartych sygnałów carry. Model sprawdza to co 8 godzin (00:00, 08:00 i 16:00
-              UTC).
+              {t.carry_type?.status === "wyłączony"
+                ? "Brak sygnałów carry: typ jest wyłączony, więc model nie wydaje sygnałów, dopóki przewaga nie wróci w nowym teście."
+                : "Brak otwartych sygnałów carry. Model sprawdza to co 8 godzin (00:00, 08:00 i 16:00 UTC)."}
             </p>
           )}
         </section>
@@ -309,6 +329,39 @@ export default async function Sygnaly() {
                       <td>{STATUSY[s.status]}</td>
                       <td>
                         <Wynik net={s.net} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          ) : null}
+          {d && d.carry.length > 0 ? (
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
+            <section className="przewijanie" tabIndex={0} aria-label="Dziennik carry, przewijany">
+              <table data-testid="tabela-carry">
+                <caption>
+                  Sygnały carry od najnowszego; wynik po kosztach zleceń z limitem, na nominał
+                  jednej nogi.
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Chwila</th>
+                    <th scope="col">Waluta</th>
+                    <th scope="col">Pewność</th>
+                    <th scope="col">Stan</th>
+                    <th scope="col">Wynik</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.carry.map((c) => (
+                    <tr key={c.signal_id}>
+                      <td>{czas(c.as_of, strefa)}</td>
+                      <th scope="row">{c.asset}</th>
+                      <td className="liczby">{procent(c.confidence, 0)}</td>
+                      <td>{STAN_CARRY[c.status]}</td>
+                      <td className="liczby">
+                        {c.net === null || c.net === undefined ? <Brak /> : procent(c.net, 2)}
                       </td>
                     </tr>
                   ))}

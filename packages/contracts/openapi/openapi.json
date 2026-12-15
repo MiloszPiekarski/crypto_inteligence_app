@@ -1255,7 +1255,7 @@
       },
       "CarrySignal": {
         "additionalProperties": false,
-        "description": "Sygnał carry (S9, decyzja S25): kup spot i sprzedaj kontrakt wieczysty za tę samą\nkwotę, zleceniami z limitem; zamknij obie nogi w `close_by`. Zarabia funding.",
+        "description": "Sygnał carry (S9, decyzja S25): kup spot i sprzedaj kontrakt wieczysty na tę samą\nilość, zleceniami z limitem, do `enter_until`; zamknij obie nogi po `close_by`.",
         "properties": {
           "as_of": {
             "description": "chwila decyzji",
@@ -1272,6 +1272,7 @@
             "type": "string"
           },
           "close_by": {
+            "description": "zamknięcie obu nóg po tej chwili (po rozliczeniu)",
             "format": "date-time",
             "title": "Close By",
             "type": "string"
@@ -1295,6 +1296,12 @@
             "title": "Confidence",
             "type": "number"
           },
+          "enter_until": {
+            "description": "otwarcie tylko do tej chwili (pewność dotyczy wejścia przy decyzji)",
+            "format": "date-time",
+            "title": "Enter Until",
+            "type": "string"
+          },
           "exchange": {
             "enum": [
               "bybit",
@@ -1304,7 +1311,7 @@
             "type": "string"
           },
           "expected_net": {
-            "description": "oczekiwany wynik po kosztach (nominał nogi)",
+            "description": "średni wynik po kosztach sygnałów w teście (nominał jednej nogi)",
             "exclusiveMinimum": 0.0,
             "title": "Expected Net",
             "type": "number"
@@ -1335,7 +1342,7 @@
                 "type": "null"
               }
             ],
-            "description": "wynik po kosztach (zwrot log, nominał jednej nogi)",
+            "description": "wynik po kosztach: funding + spadek premii − koszty (nominał jednej nogi)",
             "title": "Net"
           },
           "premium_entry": {
@@ -1412,6 +1419,7 @@
           "type_status",
           "as_of",
           "hours",
+          "enter_until",
           "close_by",
           "confidence",
           "expected_net",
@@ -1431,6 +1439,14 @@
         "additionalProperties": false,
         "description": "Typ carry: wynik walk-forward (polityka jak na żywo) i rozliczenia na żywo.",
         "properties": {
+          "by_year": {
+            "description": "wynik testu w kolejnych latach",
+            "items": {
+              "$ref": "#/components/schemas/CarryYear"
+            },
+            "title": "By Year",
+            "type": "array"
+          },
           "cost": {
             "description": "koszt czterech stron zleceniami z limitem",
             "exclusiveMinimum": 0.0,
@@ -1445,7 +1461,8 @@
                 "za_malo_miesiecy_z_zyskiem",
                 "trafnosc_ponizej_progu",
                 "pewnosc_zawyzona",
-                "wynik_niedodatni"
+                "wynik_niedodatni",
+                "brak_przewagi_w_ostatnim_roku"
               ],
               "type": "string"
             },
@@ -1492,6 +1509,22 @@
           "live_settled": {
             "minimum": 0.0,
             "title": "Live Settled",
+            "type": "integer"
+          },
+          "recent_hit_rate": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Recent Hit Rate",
+            "type": "number"
+          },
+          "recent_mean_net": {
+            "title": "Recent Mean Net",
+            "type": "number"
+          },
+          "recent_n": {
+            "description": "sygnały w ostatnich 365 dniach testu",
+            "minimum": 0.0,
+            "title": "Recent N",
             "type": "integer"
           },
           "status": {
@@ -1559,11 +1592,48 @@
           "disabled_reasons",
           "walk_forward_from",
           "walk_forward_to",
+          "recent_n",
+          "recent_hit_rate",
+          "recent_mean_net",
+          "by_year",
           "live_settled",
           "live_hit_rate",
           "live_mean_net"
         ],
         "title": "CarryTypeInfo",
+        "type": "object"
+      },
+      "CarryYear": {
+        "additionalProperties": false,
+        "properties": {
+          "hit_rate": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Hit Rate",
+            "type": "number"
+          },
+          "mean_net": {
+            "title": "Mean Net",
+            "type": "number"
+          },
+          "n": {
+            "minimum": 0.0,
+            "title": "N",
+            "type": "integer"
+          },
+          "year": {
+            "minimum": 2000.0,
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "n",
+          "hit_rate",
+          "mean_net"
+        ],
+        "title": "CarryYear",
         "type": "object"
       },
       "Chance": {
@@ -4050,7 +4120,8 @@
                 "za_malo_miesiecy_z_zyskiem",
                 "trafnosc_ponizej_progu",
                 "pewnosc_zawyzona",
-                "wynik_niedodatni"
+                "wynik_niedodatni",
+                "brak_przewagi_w_ostatnim_roku"
               ],
               "type": "string"
             },

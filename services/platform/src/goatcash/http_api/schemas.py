@@ -816,8 +816,8 @@ class SignalTypeInfo(Model):
 
 
 class CarrySignal(Model):
-    """Sygnał carry (S9, decyzja S25): kup spot i sprzedaj kontrakt wieczysty za tę samą
-    kwotę, zleceniami z limitem; zamknij obie nogi w `close_by`. Zarabia funding."""
+    """Sygnał carry (S9, decyzja S25): kup spot i sprzedaj kontrakt wieczysty na tę samą
+    ilość, zleceniami z limitem, do `enter_until`; zamknij obie nogi po `close_by`."""
 
     signal_id: UUID
     asset: Symbol
@@ -826,15 +826,22 @@ class CarrySignal(Model):
     type_status: Literal["testowy", "potwierdzony"]
     as_of: Timestamp = Field(description="chwila decyzji")
     hours: int = Field(ge=8, description="horyzont trzymania")
-    close_by: Timestamp
+    enter_until: Timestamp = Field(
+        description="otwarcie tylko do tej chwili (pewność dotyczy wejścia przy decyzji)"
+    )
+    close_by: Timestamp = Field(description="zamknięcie obu nóg po tej chwili (po rozliczeniu)")
     confidence: float = Field(ge=0.6, le=1, description="szansa wyniku po kosztach > 0")
-    expected_net: float = Field(gt=0, description="oczekiwany wynik po kosztach (nominał nogi)")
+    expected_net: float = Field(
+        gt=0, description="średni wynik po kosztach sygnałów w teście (nominał jednej nogi)"
+    )
     price: Price = Field(description="cena spot przy decyzji")
     premium_entry: float = Field(description="premia kontraktu przy wejściu")
     status: Literal["open", "closed", "invalidated"]
     funding_sum: float | None
     premium_exit: float | None
-    net: float | None = Field(description="wynik po kosztach (zwrot log, nominał jednej nogi)")
+    net: float | None = Field(
+        description="wynik po kosztach: funding + spadek premii − koszty (nominał jednej nogi)"
+    )
     closed_at: Timestamp | None
     recorded_at: Timestamp | None = Field(
         description="chwila zapisu (najpóźniej godzinę po decyzji)"

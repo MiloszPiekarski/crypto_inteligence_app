@@ -11,6 +11,7 @@ warunek jest w bazie i w schemacie odpowiedzi). Odczyt kontem `goatcash_api` (ty
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
@@ -39,6 +40,7 @@ from goatcash.http_api.schemas import (
     TradeSignal,
 )
 from goatcash.signals.api import (
+    CARRY_ENTER_WINDOW_MS,
     PATH_LEVELS,
     TOUCH_GRID,
     WINDOW,
@@ -222,9 +224,9 @@ def _enabled(infos: Sequence[SignalTypeInfo]) -> int:
 
 
 CARRY_NOTE = (
-    "Carry: kup walutę na spot i sprzedaj kontrakt wieczysty za tę samą kwotę (ruch ceny się "
-    "znosi), zarabia funding; sygnał tylko przy skalibrowanej szansie wyniku po kosztach > 0 "
-    "co najmniej 60%."
+    "Carry: kup walutę na spot i sprzedaj kontrakt wieczysty na tę samą ilość (ruch ceny "
+    "się znosi), zarabia dodatni funding; sygnał tylko przy skalibrowanej szansie wyniku po "
+    "kosztach > 0 co najmniej 60%."
 )
 
 
@@ -233,10 +235,16 @@ def carry_state(request: Request) -> tuple[CarryConfig | None, CarryStore | None
     store: CarryStore | None = getattr(request.app.state, "carry", None)
     if store is None:
         return None, None
-    cfg: CarryConfig | None = getattr(request.app.state, "carry_cfg", None)
+    cfg: CarryConfig | Literal[False] | None = getattr(request.app.state, "carry_cfg", None)
     if cfg is None:
-        cfg, _ = load_carry()
+        try:
+            cfg, _ = load_carry()
+        except Exception:  # recenzja S9, W7: zła konfiguracja carry nie psuje /v1/signals
+            logging.getLogger("goatcash.http_api").exception("carry: konfiguracja nie wczytana")
+            cfg = False
         request.app.state.carry_cfg = cfg
+    if cfg is False:
+        return None, None
     return cfg, store
 
 
@@ -249,6 +257,7 @@ def carry_signal(c: StoredCarry) -> CarrySignal:
         type_status="potwierdzony" if c.type_status == "potwierdzony" else "testowy",
         as_of=datetime.fromtimestamp(c.as_of_ms / 1000, UTC),
         hours=c.hours,
+        enter_until=datetime.fromtimestamp((c.as_of_ms + CARRY_ENTER_WINDOW_MS) / 1000, UTC),
         close_by=datetime.fromtimestamp(c.close_by_ms / 1000, UTC),
         confidence=c.confidence,
         expected_net=c.expected_net,
@@ -297,7 +306,7 @@ def carry_type_info(cfg: CarryConfig, store: CarryStore) -> CarryTypeInfo:
                 mean_net=float(v["mean_net"]),
             )
             for y, v in sorted(cfg.by_year.items())
-        ],  # fmt: skip
+        ],
         live_settled=len(live),
         live_hit_rate=sum(x.hit for x in live) / len(live) if live else None,
         live_mean_net=sum(x.net for x in live) / len(live) if live else None,

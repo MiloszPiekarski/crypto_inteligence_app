@@ -38,6 +38,7 @@
       "type_status": "testowy",
       "as_of": "2026-12-05T11:00:00Z",
       "hours": 168,
+      "enter_until": "2026-12-05T12:00:00Z",
       "close_by": "2026-12-12T11:00:00Z",
       "confidence": 0.84,
       "expected_net": 0.00133844,
@@ -65,6 +66,23 @@
     "disabled_reasons": [],
     "walk_forward_from": "2024-01-01",
     "walk_forward_to": "2026-12-04",
+    "recent_n": 20,
+    "recent_hit_rate": 0.8,
+    "recent_mean_net": 0.001,
+    "by_year": [
+      {
+        "year": 2024,
+        "n": 36,
+        "hit_rate": 0.916667,
+        "mean_net": 0.00190014
+      },
+      {
+        "year": 2025,
+        "n": 18,
+        "hit_rate": 0.722222,
+        "mean_net": 0.00021504
+      }
+    ],
     "live_settled": 0,
     "live_hit_rate": null,
     "live_mean_net": null

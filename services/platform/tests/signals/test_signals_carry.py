@@ -21,6 +21,7 @@ from goatcash.signals.api import (
     CARRY_FEATURES,
     CarryJob,
     InMemoryCarryStore,
+    StaleCarryDataError,
     StoredCarry,
     carry_labels,
     carry_panel,
@@ -224,8 +225,44 @@ def test_config_pins_model_and_status_from_governor() -> None:
 def test_disabled_type_writes_nothing() -> None:
     f, prem, c = _data(60)
     cfg, _ = load_carry()
-    model = FakeModel({b: 0.99 for b in BASES})
+    model = FakeModel(dict.fromkeys(BASES, 0.99))
     model.order = sorted(BASES)
     store = InMemoryCarryStore()
     job = CarryJob(store, FakeData(f, prem, c), cfg, model, sorted(BASES), quote="USDT")  # type: ignore[arg-type]
     assert job.run(T0 + 40 * DAY + 60_000).written == 0
+
+
+def test_decision_needs_fresh_data() -> None:
+    """Recenzja S9, W6: w godzinie decyzji funding z rozliczenia w chwili decyzji i świece
+    zamknięte w `as_of`; bez nich u większości par błąd (ponowienie kroku), u pojedynczej
+    pary pominięcie zamiast cech z poprzedniego rozliczenia."""
+    t = T0 + 40 * DAY  # 00:00 UTC, rozliczenie fundingu
+    f, prem, c = _data(60)
+    model = FakeModel(dict.fromkeys(BASES, 0.9))
+    model.order = sorted(BASES)
+    # funding z chwili decyzji jeszcze niezapisany u wszystkich par: wyjątek, nic nie zapisane
+    store = InMemoryCarryStore()
+    stale = FakeData(f.filter(pl.col("ts") < t), prem, c)
+    job = CarryJob(store, stale, _fresh(), model, sorted(BASES), quote="USDT")  # type: ignore[arg-type]
+    res = job.run(t + 5 * 60_000)
+    assert res.stale is not None  # worker ponawia krok
+    assert res.written == 0
+    assert store.open() == []
+    with pytest.raises(StaleCarryDataError):
+        job._decide(t, t + 5 * 60_000, type(res)())
+    # brak świeżej premii tylko u ADA: ADA pominięta, reszta decyduje normalnie
+    store = InMemoryCarryStore()
+    one = FakeData(f, prem.filter(~((pl.col("base") == "ADA") & (pl.col("ts") == t - HOUR))), c)
+    job = CarryJob(store, one, _fresh(), model, sorted(BASES), quote="USDT")  # type: ignore[arg-type]
+    assert job.run(t + 5 * 60_000).written == 3
+    assert "ADA" not in {s.asset for s in store.open()}
+
+
+def test_deployed_model_can_reach_threshold_or_type_is_disabled() -> None:
+    """Recenzja S9, B1: model, którego kalibracja nie sięga 60%, nigdy nie da sygnału; wtedy typ
+    musi być wyłączony (strona nie może obiecywać, że sygnał „czeka”)."""
+    cfg, _ = load_carry()
+    cal = json.loads(
+        files("goatcash.signals").joinpath("config/carry/model/calibration.json").read_text("utf-8")
+    )
+    assert max(cal["y"]) >= 0.6 or cfg.live_status([]).value == "wyłączony"

@@ -13,7 +13,7 @@
 # uprawnienie, więc są nadawane przy każdym wdrożeniu). Idempotentne, w jednej transakcji
 # (psql -1: błąd asercji cofa też zmianę hasła i REVOKE). Na końcu asercja: członkostwo,
 # atrybut uprzywilejowany, jakiekolwiek uprawnienie (także do kolumn, TRUNCATE, sekwencji,
-# schematu bot) poza SELECT na tych 10 tabelach, opcja GRANT, MAINTAIN, wpis ACL konta
+# schematu bot) poza SELECT na tych 11 tabelach, opcja GRANT, MAINTAIN, wpis ACL konta
 # w _timescaledb_internal poza SELECT na chunkach tych tabel i funkcja SECURITY DEFINER spoza
 # rozszerzeń (recenzja #165) = błąd i wdrożenie się przerywa.
 #
@@ -161,7 +161,7 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'goatcash_api: nadmiarowe uprawnienia (funkcja SECURITY DEFINER)';
     END IF;
-    -- pg_shdepend (cały klaster): poza SELECT na 10 tabelach z listy żadnej własności obiektu
+    -- pg_shdepend (cały klaster): poza SELECT na 11 tabelach z listy żadnej własności obiektu
     -- ani uprawnienia do funkcji, bazy, parametrów, uprawnień domyślnych (recenzja #141, W2)
     IF EXISTS (
         SELECT FROM pg_shdepend d
@@ -174,7 +174,8 @@ BEGIN
                                     'public.forecast_outcomes'::regclass,
                                     'public.assessments'::regclass,
                                     'public.narratives'::regclass,
-                                    'public.signals'::regclass)
+                                    'public.signals'::regclass,
+                                    'public.carry_signals'::regclass)
                         -- chunki hypertable: Timescale przenosi GRANT z candles_ref na chunki
                         -- w _timescaledb_internal (sprawdza je kontrola wyżej); nie katalog ani
                         -- konfiguracja Timescale (_timescaledb_config: zadania w tle)

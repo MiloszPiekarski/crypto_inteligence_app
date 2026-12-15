@@ -27,7 +27,14 @@ from goatcash.signals._impl.carry import (
     settle_carry,
 )
 from goatcash.signals._impl.carry import FEATURES as CARRY_FEATURES
-from goatcash.signals._impl.carry_job import CarryConfig, CarryJob, CarryRun, load_carry
+from goatcash.signals._impl.carry_job import ENTER_WINDOW_MS as CARRY_ENTER_WINDOW_MS
+from goatcash.signals._impl.carry_job import (
+    CarryConfig,
+    CarryJob,
+    CarryRun,
+    StaleCarryDataError,
+    load_carry,
+)
 from goatcash.signals._impl.carry_store import (
     CarryData,
     CarryStore,
@@ -96,6 +103,7 @@ from goatcash.signals._impl.store import (
 __all__ = [
     "CALIBRATION_TOL",
     "CARRY_COST",
+    "CARRY_ENTER_WINDOW_MS",
     "CARRY_FEATURES",
     "CARRY_HOURS",
     "CLOSED",
@@ -159,6 +167,7 @@ __all__ = [
     "SignalReader",
     "SignalStore",
     "SignalType",
+    "StaleCarryDataError",
     "Status",
     "StoredCarry",
     "StoredSignal",

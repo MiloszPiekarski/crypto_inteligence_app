@@ -173,7 +173,11 @@ def carry_job(url: str, universe: list[Any]) -> Any:
         load_carry,
     )
 
-    cfg, model = load_carry()
+    try:
+        cfg, model = load_carry()
+    except Exception:  # recenzja S9, W7: zły artefakt carry nie zatrzymuje workera
+        logging.getLogger("goatcash.signals").exception("worker: carry wyłączone (konfiguracja)")
+        return None
     quote = load_universe().quote.symbol
     store = PostgresCarryStore(lambda: _connect(url))
     data = PostgresCarryData(lambda: _connect(url), exchange=cfg.exchange, quote=quote)
@@ -306,17 +310,35 @@ def worker_main() -> int:
                     f"worker: sygnały: rozliczone {res.settled}, kandydaci {res.candidates}, "
                     f"zapisane {res.written}"
                 )
-                if w.carry is not None:
-                    rc = w.carry.run(now)
-                    print(f"worker: carry: rozliczone {rc.settled}, zapisane {rc.written}")
+                carry_ok = carry_step(w, now)
                 notify_step(w, now)
-                schedule.done(now)
+                if carry_ok:
+                    schedule.done(now)
+                else:
+                    schedule.failed(now)
             except Exception:  # ponowienie za 5 min, najwyżej 3 próby w godzinie
                 schedule.failed(now)
                 logging.getLogger("goatcash.signals").exception("worker: krok sygnałów")
         HEARTBEAT.touch()
     narrations.close()
     return 0
+
+
+def carry_step(w: WorkerWiring, now: int) -> bool:
+    """Krok carry (S9). Recenzja S9, W7: błąd carry nie blokuje powiadomień sygnałów barier;
+    przy błędzie krok jest ponawiany (sygnały i powiadomienia są idempotentne)."""
+    if w.carry is None:
+        return True
+    try:
+        rc = w.carry.run(now)
+    except Exception:
+        logging.getLogger("goatcash.signals").exception("worker: krok carry")
+        return False
+    print(f"worker: carry: rozliczone {rc.settled}, zapisane {rc.written}")
+    if rc.stale is not None:  # recenzja S9, W6: dane nie dotarły, decyzja przy ponowieniu
+        logging.getLogger("goatcash.signals").warning("worker: %s", rc.stale)
+        return False
+    return True
 
 
 @dataclass

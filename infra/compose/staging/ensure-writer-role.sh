@@ -54,9 +54,10 @@
 #   - własność obiektu albo uprawnienie do funkcji, bazy, parametru (pg_shdepend, cały klaster);
 #   - brak któregokolwiek uprawnienia z listy.
 #
-# Limit połączeń konta (CONNECTION LIMIT): 10, a goatcash_worker 20. Proces worker trzyma 13
+# Limit połączeń konta (CONNECTION LIMIT): 10, a goatcash_worker 20. Proces worker trzyma 15
 # połączeń (WORKER_DB_CONNECTIONS w goatcash/agents/__main__.py: 8, 3 narracji, Ledger
-# sygnałów i kolejka powiadomień; 14 ze źródłem cen modelu sygnałów przy włączonym typie), a obok niego
+# sygnałów, kolejka powiadomień, dziennik carry i odczyt danych carry; 16 ze źródłem cen
+# modelu sygnałów przy włączonym typie), a obok niego
 # tym samym kontem działają raporty (agents-report.yml: 2, ml-report.yml: 1) i ponowne
 # połączenie po zerwaniu; przy limicie 10 jedenastym połączeniem był odczyt dowodów narracji
 # (lekcje 08.12.2026). Suma limitów kont (api 20, ingest, users, panel po 10, worker 20) jest

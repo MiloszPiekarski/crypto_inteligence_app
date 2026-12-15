@@ -134,7 +134,7 @@ export function PlanTransakcji({
             .
           </p>
           <ol className="stos-maly">
-            {krokiCarry(dane.carry, strefa).map((k) => (
+            {krokiCarry(dane.carry, strefa, new Date()).map((k) => (
               <li key={k}>{k}</li>
             ))}
           </ol>

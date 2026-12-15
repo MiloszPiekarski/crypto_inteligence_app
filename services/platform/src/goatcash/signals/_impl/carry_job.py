@@ -27,12 +27,12 @@ import numpy as np
 from goatcash.marketdata.api import uuid7
 from goatcash.signals._impl.carry import (
     CARRY_HOURS,
-    recent_ok,
     DAY_MS,
     DECISION_EVERY_H,
     FEATURES,
     HOUR_MS,
     carry_panel,
+    recent_ok,
     settle_carry,
 )
 from goatcash.signals._impl.carry_store import CarryData, CarryStore, StoredCarry
@@ -44,6 +44,28 @@ MIN_CONFIDENCE = 0.60
 MAX_OPEN = 3
 HISTORY_DAYS = 40  # dane do cech: 30 dni z-score + zapas
 STALE_MS = DAY_MS  # bez danych dobę po terminie: sygnał unieważniony
+ENTER_WINDOW_MS = HOUR_MS  # wejście w ciągu godziny po decyzji (założenie badania S8; W1)
+MIN_FRESH_SHARE = 0.5  # recenzja S9, W6: mniej świeżych par = dane nie dotarły, ponowienie
+
+
+class StaleCarryDataError(RuntimeError):
+    """W godzinie decyzji brakuje świeżych danych u większości par (ponowienie kroku)."""
+
+
+def fresh_bases(
+    bases: Sequence[str], as_of: int, funding: Any, premium: Any, closes: Any
+) -> set[str]:
+    """Pary z danymi jak w treningu (recenzja S9, W6): rozliczenie fundingu w chwili decyzji
+    (00, 08 i 16 UTC to rozliczenia przy interwale 1, 4 i 8 h), świeca premii i ceny zamknięta
+    w `as_of`. Bez tego cechy liczyłyby się z poprzedniego rozliczenia (rozjazd z treningiem)."""
+    out: set[str] = set()
+    for base in bases:
+        f = funding.filter(funding["base"] == base)["ts"]
+        p = premium.filter((premium["base"] == base) & (premium["ts"] == as_of - HOUR_MS))
+        c = closes.filter((closes["base"] == base) & (closes["ts"] == as_of - HOUR_MS))
+        if f.len() and int(f.max()) >= as_of and p.height and c.height:
+            out.add(base)
+    return out
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,6 +137,7 @@ class CarryRun:
     written: int = 0
     settled: int = 0
     changed: list[StoredCarry] = field(default_factory=lambda: [])
+    stale: str | None = None  # decyzja pominięta: brak świeżych danych (krok do ponowienia)
 
 
 class CarryJob:
@@ -167,6 +190,14 @@ class CarryJob:
         funding = self.data.series("funding", self.bases, since, as_of)
         premium = self.data.series("premium", self.bases, since, as_of)
         closes = self.data.series("closes", self.bases, since, as_of)
+        if len(self.store.open()) >= MAX_OPEN:
+            return  # brak wolnych miejsc: nic do decyzji, świeżość bez znaczenia
+        fresh = fresh_bases(self.bases, as_of, funding, premium, closes)
+        if len(fresh) < MIN_FRESH_SHARE * len(self.bases):
+            raise StaleCarryDataError(f"carry: świeże dane {len(fresh)} z {len(self.bases)} par")
+        if len(fresh) < len(self.bases):
+            skipped = len(self.bases) - len(fresh)
+            print(f"worker: carry: pominięte pary bez świeżych danych: {skipped}")
         panel = carry_panel(self.bases, [as_of], funding, premium, closes)
         x = panel.select(FEATURES).to_numpy().astype(np.float64)
         p = self.model.predict(x)
@@ -180,7 +211,9 @@ class CarryJob:
             base = str(panel["base"][i])
             if slots <= 0 or not (p[i] >= MIN_CONFIDENCE):
                 break
-            if base in busy or not (math.isfinite(prem[i]) and math.isfinite(fr[i])):
+            if base in busy or base not in fresh:
+                continue
+            if not (math.isfinite(prem[i]) and math.isfinite(fr[i])):
                 continue
             last = closes.filter((closes["base"] == base) & (closes["ts"] == as_of - HOUR_MS))
             if last.height == 0:
@@ -210,5 +243,8 @@ class CarryJob:
         as_of = now_ms // HOUR_MS * HOUR_MS
         self._settle(now_ms, res)
         if (as_of // HOUR_MS) % DECISION_EVERY_H == 0 and now_ms - as_of < HOUR_MS:
-            self._decide(as_of, now_ms, res)
+            try:
+                self._decide(as_of, now_ms, res)
+            except StaleCarryDataError as e:  # rozliczenia z tego kroku zostają w wyniku
+                res.stale = str(e)
         return res

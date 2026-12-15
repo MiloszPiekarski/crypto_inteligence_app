@@ -3,19 +3,27 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-14
+**Ostatnia aktualizacja:** 2026-12-15
 
 ## Krok S8 (15.12.2026, decyzja S25): pierwsza prawdziwa przewaga (carry), pewne prognozy
 
 Carry zleceniami z limitem przechodzi strażnika na Bybit (7 dni: 88% trafności przy pewności
 84%, +0,19% na transakcję, 24 z 27 miesięcy; `docs/praca/raport-sygnaly-s8.md`). Strona aktywa
 pokazuje pasma ceny conformal z pewnością sprawdzoną poza próbą (90% → 89,7%) i prognozę
-wahań. Kierunek ceny nadal bez przewagi. **S9 (carry jako sygnał):** model z potoku
-produkcyjnego (Bybit, ostrożna kalibracja: 54 sygnały, 85% trafności przy pewności 82%,
-+0,13% na transakcję), migracja 0012 (`premium_index`, `carry_signals`), ingest premii Bybit,
-decyzja co 8 h w workerze, rozliczenie z fundingu i premii, API i panel („Carry teraz”, plan na
-stronie waluty), powiadomienia. Gałąź `claude/E19-S9-carry`. Prawdziwe zlecenia składa
-wyłącznie właściciel.
+wahań. Kierunek ceny nadal bez przewagi. PR #337 (S8): całe CI zielone, czeka na scalenie
+przez właściciela (lokalna blokada na tym Macu nie pozwala asystentowi scalać).
+
+**S9 (carry jako sygnał), gałąź `claude/E19-S9-carry`:** migracja 0012 (`premium_index`,
+`carry_signals`), ingest premii Bybit, model z potoku produkcyjnego z ostrożną kalibracją,
+decyzja co 8 h w workerze, rozliczenie z fundingu i premii, API, panel („Carry teraz”, plan na
+stronie waluty, dziennik carry), powiadomienia. Niezależna recenzja
+(`docs/recenzje/sygnaly-e19-recenzja-s9.md`): 3 blokery i 7 ostrzeżeń, poprawione albo
+zapisane (sekcja „Poprawki”). **Najważniejsze (B1, decyzja S26):** przewaga carry pochodzi
+z 2024 r. (36 sygnałów, 92%); w 2025 r. wynik bliski zera, w ostatnich 12 miesiącach żadnego
+sygnału, bo funding spadł prawie do zera. Typ carry jest więc `wyłączony` z powodem, strona
+pokazuje to wprost; „Brak sygnału” zostaje. Sesja z 15.12 rano przerwała się w trakcie
+poprawek; dokończone w kolejnej rozmowie (ten sam dzień). Po scaleniu #337: PR S9, CI,
+scalenie przez właściciela, wdrożenie. Prawdziwe zlecenia składa wyłącznie właściciel.
 
 ## Audyt i poprawki strony sygnałów (14.12.2026, decyzja S24)
 

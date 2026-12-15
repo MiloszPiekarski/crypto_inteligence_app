@@ -28,7 +28,7 @@ from typing import Any, Protocol
 
 import psycopg
 
-from goatcash.signals.api import StoredCarry, StoredSignal
+from goatcash.signals.api import CARRY_ENTER_WINDOW_MS, StoredCarry, StoredSignal
 
 DISCLAIMER = "To nie jest porada inwestycyjna."
 TOKEN_ENV = "GOATCASH_TELEGRAM_BOT_TOKEN"  # noqa: S105 (nazwa zmiennej, nie wartość)
@@ -356,14 +356,18 @@ def carry_message(c: StoredCarry) -> str:
         pewnosc = round(100 * c.confidence)
         body = (
             f"CARRY {para} na {gielda} (pewność {pewnosc}%): KUP {c.asset} na spot i SPRZEDAJ "
-            f"kontrakt wieczysty {c.asset}USDT za tę samą kwotę, zleceniami z limitem.\n"
-            f"Zarabia funding (płacą go kupujący kontrakt), ruch ceny się znosi.\n"
-            f"Zamknij obie nogi: {_czas(c.close_by_ms)} (po 7 dniach)."
+            f"kontrakt wieczysty {c.asset}USDT na tę samą ilość {c.asset}, zleceniami z limitem, "
+            f"do {_czas(c.as_of_ms + CARRY_ENTER_WINDOW_MS)}; później nie otwieraj.\n"
+            f"Jeśli w tym czasie wypełni się tylko jedna noga, anuluj drugą i zamknij pierwszą.\n"
+            f"Zarabia funding, gdy jest dodatni (płacą go kupujący kontrakt; przy ujemnym płacisz "
+            f"ty); ruch ceny się znosi.\n"
+            f"Zamknij obie nogi po {_czas(c.close_by_ms)}, po rozliczeniu fundingu (najlepiej "
+            f"w ciągu godziny)."
         )
         if c.type_status != "potwierdzony":
             body += "\nTyp testowy: przewaga z historii, jeszcze bez potwierdzenia na żywo."
     elif c.status == "closed":
-        wynik = "" if c.net is None else f", wynik po kosztach {_proc(math.exp(c.net) - 1)}"
+        wynik = "" if c.net is None else f", wynik po kosztach {_proc(c.net)}"
         body = f"CARRY {para}: zamknięte po 7 dniach{wynik} (na nominał jednej nogi)."
     else:
         body = f"CARRY {para}: nierozliczony (brak danych fundingu albo premii)."
@@ -376,7 +380,10 @@ def enqueue_carry(store: NotificationStore, carries: Sequence[StoredCarry]) -> i
         store.enqueue(
             f"carry:{c.public_id}:{c.status}",
             carry_message(c),
-            c.close_by_ms if c.status == "open" else (c.closed_ms or c.close_by_ms) + CLOSED_TTL_MS,
+            # recenzja S9, W1: plan otwarcia ważny tylko w oknie wejścia (później nie otwierać)
+            c.as_of_ms + CARRY_ENTER_WINDOW_MS
+            if c.status == "open"
+            else (c.closed_ms or c.close_by_ms) + CLOSED_TTL_MS,
         )
         for c in carries
     )

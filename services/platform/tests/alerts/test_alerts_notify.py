@@ -259,7 +259,16 @@ def test_carry_messages_and_idempotent_queue() -> None:
     assert "porad" in text
     closed = replace(c, status="closed", net=0.0012, funding_sum=0.002, premium_exit=0.0001,
                      closed_ms=c.close_by_ms)  # fmt: skip
-    assert "+0,1%" in carry_message(closed)
+    # recenzja S9: okno wejścia (W1), jedna noga (W5), zamknięcie po rozliczeniu (W2),
+    # ujemny funding (D3), wynik bez przeliczania z logarytmu (D1)
+    assert "później nie otwieraj" in text
+    assert "tylko jedna noga" in text
+    assert "po rozliczeniu fundingu" in text
+    assert "przy ujemnym płacisz ty" in text
+    assert "na tę samą ilość ETH" in text
+    assert "+0,12%" in carry_message(closed) or "+0,1%" in carry_message(closed)
     store = InMemoryNotificationStore()
     assert enqueue_carry(store, [c, closed]) == 2
     assert enqueue_carry(store, [c, closed]) == 0
+    # plan otwarcia wygasa z oknem wejścia (godzina po decyzji), nie w dniu zamknięcia
+    assert store.rows[f"carry:{c.public_id}:open"]["expires"] == c.as_of_ms + 3_600_000

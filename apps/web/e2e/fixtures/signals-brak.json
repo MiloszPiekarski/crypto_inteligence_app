@@ -6,16 +6,35 @@
     "exchange": "bybit",
     "hours": 168,
     "cost": 0.0024000000000000002,
-    "status": "testowy",
+    "status": "wyłączony",
     "walk_forward_n": 54,
     "walk_forward_hit_rate": 0.851852,
     "walk_forward_mean_net": 0.00133844,
     "walk_forward_months": 14,
     "walk_forward_months_positive": 12,
     "walk_forward_mean_p": 0.817073,
-    "disabled_reasons": [],
+    "disabled_reasons": [
+      "brak_przewagi_w_ostatnim_roku"
+    ],
     "walk_forward_from": "2024-01-01",
     "walk_forward_to": "2026-12-04",
+    "recent_n": 0,
+    "recent_hit_rate": 0.0,
+    "recent_mean_net": 0.0,
+    "by_year": [
+      {
+        "year": 2024,
+        "n": 36,
+        "hit_rate": 0.916667,
+        "mean_net": 0.00190014
+      },
+      {
+        "year": 2025,
+        "n": 18,
+        "hit_rate": 0.722222,
+        "mean_net": 0.00021504
+      }
+    ],
     "live_settled": 0,
     "live_hit_rate": null,
     "live_mean_net": null
@@ -283,7 +302,7 @@
       "live_mean_net": null
     }
   ],
-  "enabled_types": 1,
+  "enabled_types": 0,
   "walk_forward_from": "2024-01-01",
   "walk_forward_to": "2026-12-03",
   "min_signals": 30,
