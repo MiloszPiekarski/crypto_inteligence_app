@@ -914,6 +914,9 @@ class QuarterlyPlan(Model):
         description="najgorszy ruch przeciw krótkiej nodze w teście (zamknięcia godzinowe, "
         "dolne oszacowanie): tyle depozytu potrzeba bez zabezpieczenia spotem",
     )
+    test_exit_gap: float = Field(
+        ge=0, description="najwięcej: sprzedaż spotu w oknie rozliczenia vs cena rozliczenia"
+    )
     test_from: date
     test_to: date
 

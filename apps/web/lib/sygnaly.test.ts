@@ -258,7 +258,9 @@ describe("kontrakty kwartalne (S12a)", () => {
     expect(k[0]).toContain(`kup ${q.asset} na rynku spot`);
     expect(k[1]).toContain(`Sprzedaj kontrakt kwartalny ${q.contract}`);
     expect(k[0]).toContain("ceny z");
-    expect(k[2]).toContain("co najmniej 2× jego wartości");
+    expect(k[2]).toContain("co najmniej 2,5× jego wartości");
+    expect(k[2]).toContain("strata krótkiej nogi przekroczy 100%");
+    expect(k[5]).toContain(`najwyżej o ${procent(q.test_exit_gap, 2)}`);
     expect(k[2]).toContain(`traciła nawet ${procent(q.test_worst_short, 0)}`);
     expect(k.join(" ")).not.toContain("bez dźwigni");
     expect(k[3]).toContain("tylko jedna noga");

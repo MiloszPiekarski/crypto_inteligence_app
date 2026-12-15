@@ -334,6 +334,7 @@
       "test_mean": 0.02299,
       "test_min": 0.001989,
       "test_worst_short": 1.7584,
+      "test_exit_gap": 0.000778,
       "test_from": "2021-02-04",
       "test_to": "2026-09-11"
     },
@@ -361,6 +362,7 @@
       "test_mean": 0.02299,
       "test_min": 0.001989,
       "test_worst_short": 1.7584,
+      "test_exit_gap": 0.000778,
       "test_from": "2021-02-04",
       "test_to": "2026-09-11"
     }

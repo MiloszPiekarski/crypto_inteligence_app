@@ -422,9 +422,9 @@ export function pewneNaMiesiac(
  * Kontrakt kwartalny (krok S12a, decyzja S28): kup spot, sprzedaj kontrakt z datą wygaśnięcia
  * na tę samą ilość i trzymaj do rozliczenia; zysk znany przy wejściu. Kontrakt rozlicza się po
  * średniej indeksu (kilka giełd) z ostatnich 30 minut; sprzedaż spotu Binance w tym oknie
- * różniła się od niej w teście najwyżej o 0,08%. Depozyt: krótka noga traciła w trakcie nawet
- * ponad 100% wartości wejścia, więc tylko konto, w którym spot zabezpiecza kontrakt, albo
- * depozyt co najmniej 2× wartości kontraktu z dopłatą (niezależna recenzja S12a, B3, W2).
+ * różniła się od niej w teście najwyżej o `test_exit_gap`. Depozyt: krótka noga traciła
+ * w trakcie nawet ponad 170% wartości wejścia, więc konto, w którym spot zabezpiecza kontrakt,
+ * albo depozyt co najmniej 2,5× wartości kontraktu z regułą dopłaty (recenzja S12a, B3, W2, D9).
  */
 export function krokiKwartalne(q: QuarterlyPlan, strefa: string): string[] {
   const okno = new Date(new Date(q.expiry).getTime() - 30 * 60_000).toISOString();
@@ -433,16 +433,17 @@ export function krokiKwartalne(q: QuarterlyPlan, strefa: string): string[] {
       `ceny z ${czas(q.as_of, strefa)}).`,
     `Sprzedaj kontrakt kwartalny ${q.contract} (USDⓈ-M) na tę samą ilość ${q.asset}, zlecenie ` +
       `z limitem, około ${cenaZLiczby(q.future)} USDT.`,
-    "Depozyt: tylko konto, w którym spot zabezpiecza kontrakt (Portfolio Margin), albo depozyt " +
-      "na kontrakcie co najmniej 2× jego wartości i dopłata, gdy cena mocno rośnie. W teście " +
-      `krótka noga w trakcie traciła nawet ${procent(q.test_worst_short, 0)} wartości wejścia ` +
-      "(zysk spotu to równoważy, ale bez zabezpieczenia giełda zlikwiduje kontrakt).",
+    "Depozyt: konto, w którym spot zabezpiecza kontrakt (Portfolio Margin, jeśli twoje konto je " +
+      "ma), albo depozyt na kontrakcie co najmniej 2,5× jego wartości i dopłata, gdy strata " +
+      "krótkiej nogi przekroczy 100% wartości wejścia. W teście krótka noga w trakcie traciła " +
+      `nawet ${procent(q.test_worst_short, 0)} wartości wejścia (zysk spotu to równoważy, ale bez ` +
+      "zabezpieczenia giełda zlikwiduje kontrakt).",
     "Jeśli wypełni się tylko jedna noga, anuluj drugą i zamknij pierwszą: nie zostawiaj jednej nogi.",
     `Do ${czas(q.expiry, strefa)} nic nie rób: ruch ceny się znosi, a kontrakt rozliczy się sam ` +
       "po średniej indeksu (kilka giełd) z ostatnich 30 minut.",
     `W dniu wygaśnięcia sprzedaj spot w równych częściach między ${czas(okno, strefa)} a ` +
       `${czas(q.expiry, strefa)}: w teście tak sprzedany spot różnił się od ceny rozliczenia ` +
-      "najwyżej o 0,08%, więc zysk zgadzał się z wyliczonym przy wejściu.",
+      `najwyżej o ${procent(q.test_exit_gap, 2)}, więc zysk zgadzał się z wyliczonym przy wejściu.`,
   ];
 }
 

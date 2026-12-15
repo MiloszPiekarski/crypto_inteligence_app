@@ -17,9 +17,10 @@
     "realized_positive": 1.0,
     "realized_mean": 0.02299,
     "realized_min": 0.001989,
+    "worst_short_max": 1.7584,
     "contracts": 34,
     "err_p01": -0.000275,
-    "worst_short_max": 1.7584,
-    "worst_short_p99": 1.151
+    "worst_short_p99": 1.151,
+    "exit_gap_max": 0.000778
   }
 }

@@ -284,6 +284,7 @@ def _quarterly(cfg: Any, v: QuarterlyView) -> QuarterlyPlan:
         test_mean=cfg.test_mean,
         test_min=cfg.test_min,
         test_worst_short=cfg.test_worst_short,
+        test_exit_gap=cfg.test_exit_gap,
         test_from=cfg.period_from,
         test_to=cfg.period_to,
     )

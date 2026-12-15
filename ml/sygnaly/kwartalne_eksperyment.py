@@ -106,6 +106,7 @@ def summary(df: pl.DataFrame) -> dict[str, object]:
             else None,
             "realized_mean": round(float(sel["realized"].mean()), 6) if sel.height else None,
             "realized_min": round(float(sel["realized"].min()), 6) if sel.height else None,
+            "worst_short_max": round(float(sel["worst_short"].max()), 4) if sel.height else None,
         }
     for (y,), g in d.group_by("year", maintain_order=True):
         out["by_year"][str(y)] = {  # type: ignore[index]
@@ -155,6 +156,8 @@ def main() -> None:
                 # znacznikowa ani szczyty): ruch przeciw krótkiej nodze w trakcie (recenzja B3)
                 "worst_short_max": round(float(sig["worst_short"].max()), 4),
                 "worst_short_p99": round(float(sig["worst_short"].quantile(0.99)), 4),
+                # różnica sprzedaży spotu w oknie rozliczenia od ceny rozliczenia (najwyżej)
+                "exit_gap_max": res["razem"]["conv_gap_abs_max"],  # type: ignore[index]
             },
         }
         a.config.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", "utf-8")

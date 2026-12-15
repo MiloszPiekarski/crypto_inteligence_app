@@ -77,4 +77,7 @@ def test_config_equals_experiment_report() -> None:
     assert cfg.test_positive == 1.0
     assert cfg.test_min > 0
     assert cfg.cost == pytest.approx(0.0027)  # z opłatą za rozliczenie (recenzja S12a, B2)
-    assert cfg.test_worst_short == rep["razem"]["worst_short_max"] or cfg.test_worst_short > 0
+    # najgorszy ruch krótkiej nogi i różnica wyjścia: dokładnie wartości z raportu (recenzja D10)
+    assert cfg.test_worst_short == t["worst_short_max"]
+    assert cfg.test_exit_gap == rep["razem"]["conv_gap_abs_max"]
+    assert cfg.test_exit_gap < 0.001

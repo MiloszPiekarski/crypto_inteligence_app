@@ -41,6 +41,7 @@ class QuarterlyConfig:
     test_mean: float
     test_min: float
     test_worst_short: float  # najgorszy ruch przeciw krótkiej nodze w teście (dolne oszacowanie)
+    test_exit_gap: float  # najwięcej: sprzedaż spotu w oknie rozliczenia vs cena rozliczenia
     period_from: date
     period_to: date
 
@@ -62,6 +63,7 @@ def load_quarterly() -> QuarterlyConfig:
         test_mean=float(t["realized_mean"]),
         test_min=float(t["realized_min"]),
         test_worst_short=float(t["worst_short_max"]),
+        test_exit_gap=float(t["exit_gap_max"]),
         period_from=date.fromisoformat(per["from"]),
         period_to=date.fromisoformat(per["to"]),
     )

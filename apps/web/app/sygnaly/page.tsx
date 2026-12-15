@@ -233,8 +233,8 @@ export default async function Sygnaly() {
           <p className="drugorzedny">
             Kupujesz walutę na spot i sprzedajesz kontrakt z datą wygaśnięcia na tę samą ilość. Ruch
             ceny się znosi, a w dniu wygaśnięcia kontrakt rozlicza się po średniej indeksu (kilka
-            giełd), po której sprzedajesz spot, więc zysk z premii jest znany przy wejściu. Sygnał
-            tylko przy premii po kosztach co najmniej 5% w skali roku.
+            giełd) z ostatnich 30 minut; w tym oknie sprzedajesz spot, więc zysk z premii jest znany
+            przy wejściu. Sygnał tylko przy premii po kosztach co najmniej 5% w skali roku.
           </p>
           {t.quarterly.length === 0 ? (
             <p className="drugorzedny" data-testid="kwartalne-brak-danych">

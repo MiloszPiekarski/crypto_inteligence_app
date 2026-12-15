@@ -2417,6 +2417,11 @@ export interface components {
              */
             test_entries: number;
             /**
+             * Test Exit Gap
+             * @description najwięcej: sprzedaż spotu w oknie rozliczenia vs cena rozliczenia
+             */
+            test_exit_gap: number;
+            /**
              * Test From
              * Format: date
              */

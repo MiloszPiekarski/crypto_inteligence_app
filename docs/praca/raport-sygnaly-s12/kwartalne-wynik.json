@@ -16,35 +16,40 @@
         "share_of_days": 0.8955,
         "realized_positive": 0.9963,
         "realized_mean": 0.013336,
-        "realized_min": -0.000208
+        "realized_min": -0.000208,
+        "worst_short_max": 0.9972
       },
       "0.03": {
         "entries": 1318,
         "share_of_days": 0.6386,
         "realized_positive": 1.0,
         "realized_mean": 0.017828,
-        "realized_min": 0.001256
+        "realized_min": 0.001256,
+        "worst_short_max": 0.9972
       },
       "0.05": {
         "entries": 930,
         "share_of_days": 0.4455,
         "realized_positive": 1.0,
         "realized_mean": 0.022137,
-        "realized_min": 0.001989
+        "realized_min": 0.001989,
+        "worst_short_max": 0.9972
       },
       "0.08": {
         "entries": 551,
         "share_of_days": 0.2615,
         "realized_positive": 1.0,
         "realized_mean": 0.029056,
-        "realized_min": 0.004291
+        "realized_min": 0.004291,
+        "worst_short_max": 0.9564
       },
       "0.1": {
         "entries": 411,
         "share_of_days": 0.1942,
         "realized_positive": 1.0,
         "realized_mean": 0.033568,
-        "realized_min": 0.004385
+        "realized_min": 0.004385,
+        "worst_short_max": 0.7733
       }
     },
     "by_year": {
@@ -103,35 +108,40 @@
         "share_of_days": 0.8154,
         "realized_positive": 0.99,
         "realized_mean": 0.014077,
-        "realized_min": -0.000165
+        "realized_min": -0.000165,
+        "worst_short_max": 1.7584
       },
       "0.03": {
         "entries": 1156,
         "share_of_days": 0.5579,
         "realized_positive": 1.0,
         "realized_mean": 0.019371,
-        "realized_min": 0.001669
+        "realized_min": 0.001669,
+        "worst_short_max": 1.7584
       },
       "0.05": {
         "entries": 834,
         "share_of_days": 0.3988,
         "realized_positive": 1.0,
         "realized_mean": 0.023941,
-        "realized_min": 0.002537
+        "realized_min": 0.002537,
+        "worst_short_max": 1.7584
       },
       "0.08": {
         "entries": 525,
         "share_of_days": 0.2473,
         "realized_positive": 1.0,
         "realized_mean": 0.030886,
-        "realized_min": 0.004336
+        "realized_min": 0.004336,
+        "worst_short_max": 1.7584
       },
       "0.1": {
         "entries": 415,
         "share_of_days": 0.1953,
         "realized_positive": 1.0,
         "realized_mean": 0.035045,
-        "realized_min": 0.004336
+        "realized_min": 0.004336,
+        "worst_short_max": 1.7584
       }
     },
     "by_year": {
@@ -190,35 +200,40 @@
         "share_of_days": 0.9037,
         "realized_positive": 0.9933,
         "realized_mean": 0.013689,
-        "realized_min": -0.000208
+        "realized_min": -0.000208,
+        "worst_short_max": 1.7584
       },
       "0.03": {
         "entries": 2474,
         "share_of_days": 0.6509,
         "realized_positive": 1.0,
         "realized_mean": 0.018549,
-        "realized_min": 0.001256
+        "realized_min": 0.001256,
+        "worst_short_max": 1.7584
       },
       "0.05": {
         "entries": 1764,
         "share_of_days": 0.4562,
         "realized_positive": 1.0,
         "realized_mean": 0.02299,
-        "realized_min": 0.001989
+        "realized_min": 0.001989,
+        "worst_short_max": 1.7584
       },
       "0.08": {
         "entries": 1076,
         "share_of_days": 0.2737,
         "realized_positive": 1.0,
         "realized_mean": 0.029949,
-        "realized_min": 0.004291
+        "realized_min": 0.004291,
+        "worst_short_max": 1.7584
       },
       "0.1": {
         "entries": 826,
         "share_of_days": 0.2085,
         "realized_positive": 1.0,
         "realized_mean": 0.03431,
-        "realized_min": 0.004336
+        "realized_min": 0.004336,
+        "worst_short_max": 1.7584
       }
     },
     "by_year": {

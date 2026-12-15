@@ -3909,6 +3909,12 @@
             "title": "Test Entries",
             "type": "integer"
           },
+          "test_exit_gap": {
+            "description": "najwięcej: sprzedaż spotu w oknie rozliczenia vs cena rozliczenia",
+            "minimum": 0.0,
+            "title": "Test Exit Gap",
+            "type": "number"
+          },
           "test_from": {
             "format": "date",
             "title": "Test From",
@@ -3972,6 +3978,7 @@
           "test_mean",
           "test_min",
           "test_worst_short",
+          "test_exit_gap",
           "test_from",
           "test_to"
         ],

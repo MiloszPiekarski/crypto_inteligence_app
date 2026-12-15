@@ -58,8 +58,8 @@ mierzymy (przebiegu poza próbą nie ma; przy progu 3% także 100%).
 176% wartości wejścia (99. percentyl 115%; dolne
 oszacowanie z zamknięć godzinowych, likwidacja liczy się od ceny znacznikowej i szczytów).
 Depozyt 1× nie chroni przed likwidacją. Plan wymaga konta, w którym spot zabezpiecza kontrakt
-(Portfolio Margin), albo depozytu co najmniej 2× wartości kontraktu z dopłatą przy silnym
-wzroście. Zysk w skali roku jest liczony od wartości jednej nogi, nie od całego kapitału.
+(Portfolio Margin, jeśli konto je ma), albo depozytu co najmniej 2,5× wartości kontraktu
+z dopłatą, gdy strata krótkiej nogi przekroczy 100% wartości wejścia. Zysk w skali roku jest liczony od wartości jednej nogi, nie od całego kapitału.
 
 ## Wnioski
 
