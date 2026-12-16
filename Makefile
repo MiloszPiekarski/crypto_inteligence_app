@@ -184,8 +184,8 @@ fusion-db-test: ## Oceny na Postgresie z Timescale: worker kontem goatcash_worke
 signals-engine-test: ## Sygnały: etykieta trzech barier, strateg, strażnik, rozliczenie, model, sygnał i szum, brak zaglądania w przyszłość, ścieżki (G19a)
 	uv run pytest --no-cov services/platform/tests/signals
 
-signals-db-test: ## Sygnały: Ledger na Postgresie (200 rozliczeń, idempotencja, zapis po fakcie), migracja 0010, konta worker i api (G19a)
-	uv run pytest --no-cov -m "db or migration" services/platform/tests/signals/test_signals_store_db.py services/platform/tests/migrations/test_migration_0010.py services/platform/tests/marketdata/test_writer_role_script.py services/platform/tests/api/test_api_role_script.py
+signals-db-test: ## Sygnały: Ledger na Postgresie (200 rozliczeń, idempotencja, zapis po fakcie), dziennik carry (S9), migracje 0010 i 0012, konta worker i api (G19a)
+	uv run pytest --no-cov -m "db or migration" services/platform/tests/signals/test_signals_store_db.py services/platform/tests/signals/test_signals_carry_db.py services/platform/tests/migrations/test_migration_0012.py services/platform/tests/migrations/test_migration_0010.py services/platform/tests/marketdata/test_writer_role_script.py services/platform/tests/api/test_api_role_script.py
 
 signals-api-test: ## Sygnały: API sygnałów i ścieżek przyszłości, Schemathesis, disclaimer (G19a)
 	uv run pytest --no-cov services/platform/tests/api/test_api_signals.py services/platform/tests/api/test_api_future.py services/platform/tests/api/test_api_schemathesis.py

@@ -110,6 +110,27 @@ class BybitDerivatives:
             end = min(ts) - 1
         return [Point(t, v) for t, v in sorted(out.items())]
 
+    def premium(self, base: str, since_ms: int, now_ms: int) -> list[Point]:
+        """Premia kontraktu względem indeksu ze świec 1 h (zamknięcie świecy, `ts` = początek
+        świecy); tylko świece zamknięte (`ts + 1 h ≤ now`). Carry (S9, decyzja S25)."""
+        out: dict[int, float] = {}
+        start = since_ms // HOUR_MS * HOUR_MS
+        for _ in range(60):  # okna po 1000 świec, najwyżej ok. 7 lat
+            if start >= now_ms:
+                break
+            end = min(now_ms, start + 1000 * HOUR_MS)
+            rows = self._list(
+                "publicGetV5MarketPremiumIndexPriceKline",
+                {"category": "linear", "symbol": f"{base}USDT", "interval": "60",
+                 "start": str(start), "end": str(end - 1), "limit": "1000"},
+            )  # fmt: skip
+            for r in cast(list[list[object]], rows):
+                t = int(str(r[0]))
+                if since_ms <= t and t + HOUR_MS <= now_ms and t % HOUR_MS == 0:
+                    out[t] = _f(r[4])
+            start = end
+        return [Point(t, v) for t, v in sorted(out.items())]
+
 
 class OkxDerivatives:
     exchange = "okx"
@@ -161,11 +182,13 @@ class DerivativesStore(Protocol):
     def write(self, exchange: str, base: str, table: str, points: Sequence[Point]) -> int: ...
 
 
-TABLES = ("funding_rates", "open_interest")
+TABLES = ("funding_rates", "open_interest", "premium_index")
 _LAST: dict[str, LiteralString] = {
     "funding_rates": "SELECT extract(epoch FROM max(ts)) * 1000 FROM funding_rates "
     "WHERE instrument_id = %s",
     "open_interest": "SELECT extract(epoch FROM max(ts)) * 1000 FROM open_interest "
+    "WHERE instrument_id = %s",
+    "premium_index": "SELECT extract(epoch FROM max(ts)) * 1000 FROM premium_index "
     "WHERE instrument_id = %s",
 }
 _INSERT: dict[str, LiteralString] = {
@@ -173,11 +196,14 @@ _INSERT: dict[str, LiteralString] = {
     "VALUES (%s, to_timestamp(%s / 1000.0), %s, %s) ON CONFLICT DO NOTHING",
     "open_interest": "INSERT INTO open_interest (instrument_id, ts, open_interest, source) "
     "VALUES (%s, to_timestamp(%s / 1000.0), %s, %s) ON CONFLICT DO NOTHING",
+    "premium_index": "INSERT INTO premium_index (instrument_id, ts, premium, source) "
+    "VALUES (%s, to_timestamp(%s / 1000.0), %s, %s) ON CONFLICT DO NOTHING",
 }
 
 
 class PostgresDerivativesStore:
-    """Zapis kontem procesu ingest (INSERT na `funding_rates`, `open_interest`, `instruments`)."""
+    """Zapis kontem procesu ingest (INSERT na `funding_rates`, `open_interest`, `premium_index`,
+    `instruments`)."""
 
     def __init__(self, conn: psycopg.Connection[Any], quote: str) -> None:
         conn.autocommit = True
@@ -245,10 +271,16 @@ class DerivativesJob:
         res = DerivativesResult()
         for src in self.sources:
             for base in self.bases:
-                for table, fetch in (
+                fetches: list[tuple[str, Callable[[str, int, int], list[Point]]]] = [
                     ("funding_rates", src.funding),
                     ("open_interest", src.open_interest),
-                ):
+                ]
+                premium = getattr(src, "premium", None)  # premia: tylko giełdy, które ją mają
+                if callable(premium):
+                    fetches.append(
+                        ("premium_index", cast(Callable[[str, int, int], list[Point]], premium))
+                    )
+                for table, fetch in fetches:
                     try:
                         last = self.store.last_ts(src.exchange, base, table)
                         since = now_ms - BACKFILL_DAYS * DAY_MS if last is None else last + 1

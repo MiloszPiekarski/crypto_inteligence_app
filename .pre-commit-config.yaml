@@ -19,11 +19,12 @@ repos:
       - id: detect-private-key
       # Raporty lokalne bramek (docs/gates/G*/*.log) muszą zostać bajt w bajt takie, jak je
       # zapisał skrypt: ich SHA-256 jest w dowodzie bramki. Kontrole bezpieczeństwa (klucze,
-      # gitleaks) nadal je sprawdzają; wyłączone są tylko poprawki formatu.
+      # gitleaks) nadal je sprawdzają; wyłączone są tylko poprawki formatu. To samo dla
+      # artefaktu modelu carry (S9): SHA-256 plików jest w manifeście, a manifestu w carry.json.
       - id: end-of-file-fixer
-        exclude: '^docs/gates/G[^/]+/[^/]+\.log$'
+        exclude: '^(docs/gates/G[^/]+/[^/]+\.log|services/platform/src/goatcash/signals/config/carry/model/.*)$'
       - id: trailing-whitespace
-        exclude: '^docs/gates/G[^/]+/[^/]+\.log$'
+        exclude: '^(docs/gates/G[^/]+/[^/]+\.log|services/platform/src/goatcash/signals/config/carry/model/.*)$'
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6
     hooks:

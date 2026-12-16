@@ -2951,6 +2951,96 @@
     "rare_predicted": 0.0128,
     "rare_realized": 0.0257
   },
+  "confident": {
+    "bands": [
+      {
+        "level": 0.8,
+        "low": 2147.873815262427,
+        "high": 2457.3295302234587,
+        "measured": 0.8035,
+        "cases": 16705,
+        "worst_year": 0.7918,
+        "months": 36
+      },
+      {
+        "level": 0.9,
+        "low": 2091.4099091850017,
+        "high": 2524.5301360504272,
+        "measured": 0.9006,
+        "cases": 16705,
+        "worst_year": 0.8922,
+        "months": 36
+      },
+      {
+        "level": 0.95,
+        "low": 2021.1761555448388,
+        "high": 2595.315147643185,
+        "measured": 0.9489,
+        "cases": 16705,
+        "worst_year": 0.9467,
+        "months": 36
+      }
+    ],
+    "floors": [],
+    "ceilings": [
+      {
+        "level": 0.9,
+        "low": null,
+        "high": 2457.3295302234587,
+        "measured": 0.9133,
+        "cases": 16705,
+        "worst_year": 0.9068,
+        "months": 36
+      },
+      {
+        "level": 0.95,
+        "low": null,
+        "high": 2524.5301360504272,
+        "measured": 0.9584,
+        "cases": 16705,
+        "worst_year": 0.9566,
+        "months": 36
+      }
+    ],
+    "touch_floors": [],
+    "touch_ceilings": [
+      {
+        "level": 0.9,
+        "low": null,
+        "high": 2534.317809343682,
+        "measured": 0.9155,
+        "cases": 16705,
+        "worst_year": 0.899,
+        "months": 36
+      },
+      {
+        "level": 0.95,
+        "low": null,
+        "high": 2611.5318247341775,
+        "measured": 0.9597,
+        "cases": 16705,
+        "worst_year": 0.9501,
+        "months": 36
+      }
+    ],
+    "omitted": 4,
+    "volatility_regime": "wysokie",
+    "month": {
+      "horizon_hours": 720,
+      "bands": [],
+      "floors": [],
+      "ceilings": [],
+      "touch_floors": [],
+      "touch_ceilings": [],
+      "omitted": 11,
+      "months": 35
+    },
+    "volatility_higher": true,
+    "volatility_accuracy": 0.6354,
+    "volatility_cases": 85436,
+    "period_from": "2024-01-01",
+    "period_to": "2026-12-04"
+  },
   "note": "Możliwe ścieżki ceny z historii tej pary: zwroty godzinowe z ostatnich 30 dni losowane na nowo (2000 symulacji), przeskalowane do bieżącej zmienności. To rozrzut możliwych cen, nie prognoza kierunku; środek wykresu to obecna cena, a nie oczekiwanie wzrostu ani spadku. Szansa dotknięcia: jak często w symulacjach cena choć raz doszła do poziomu.",
   "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
 }

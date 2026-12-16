@@ -56,6 +56,7 @@ MARKET = {
     "assessments",
     "narratives",
     "signals",
+    "carry_signals",
 }
 # Atrapa `docker compose exec -T postgres psql <opcje> -U postgres -d postgres`: argumenty do
 # pliku; `psql` dostaje opcje skryptu (także -1, ON_ERROR_STOP), ale łączy się z bazą testową.

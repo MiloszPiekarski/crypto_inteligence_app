@@ -1240,3 +1240,25 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   wszystkich poziomach dotknięcia wyglądała dobrze, bo poziomy 10–30% mają szanse bliskie zera;
   właściwa miara to błąd ze znakiem w dół i w górę na poziomach stopu oraz krzywa kalibracji
   według przewidzianej szansy danego dnia.
+- **Wysoka pewność jest tam, gdzie jest przyczyna ekonomiczna, nie tam, gdzie mocniejszy
+  model** (S8, 15.12.2026): kierunek ceny przez 4 lata i 28 wariantów bez przewagi, a carry
+  (funding jest trwały) od razu 85–88% trafności przy zgodnej pewności. Najpierw pytanie „skąd
+  ma się brać przewaga”, potem model. Reguła bez modelu jest punktem odniesienia: carry
+  zawsze na 7 dni traci, przewagę daje wybór chwili.
+- **Pewność można uczciwie podnieść, zmieniając pytanie**: „czy cena wzrośnie” ma ~50%, ale
+  „czy cena zostanie w paśmie” ma 90% z pokryciem 89,7% (conformal). Wysoka liczba na stronie
+  jest prawdziwa tylko z liczbą „w teście trafiało w …” obok.
+- **Dobry wynik całego testu nie znaczy, że przewaga trwa** (S9, 15.12.2026): carry miał
+  54 sygnały i 85% trafności, ale prawie wszystkie z 2024 r.; w ostatnich 12 miesiącach żadnego,
+  a model z całych danych nie sięgał 60% pewności. Strażnik sprawdza teraz także ostatni rok,
+  a raport podaje wynik według lat. Ten sam błąd groził stroną, która obiecywała, że sygnał
+  „czeka na moment”, który nie mógł nadejść: tekst statusu bierzemy z API, nie z założenia.
+- **Pewność trzeba sprawdzać w stanie, w jakim się ją pokazuje, i według lat** (S10a,
+  15.12.2026): pasmo 90% na 24 h trafiało średnio w 89,7%, ale przy wahaniach niższych niż
+  zwykle w 85%, a strona obok pisała „wahania mniejsze niż zwykle”. Średnia z testu nie jest
+  pewnością w danej chwili; kalibracja warunkowa (koszyki wahań) to naprawia. Na 30 dni
+  ~20 000 „przypadków” to w praktyce 35 miesięcy, więc liczy się najgorszy rok i przedział
+  blokowy, nie sama średnia.
+- **Kwantyle do produkcji liczymy tą samą funkcją co w teście** (S10a, B1): „ostatnie N wierszy”
+  ramki ułożonej według par to nie „ostatnie N dni wszystkich par”; błąd siedział w S8
+  niezauważony, bo test sprawdzał walk-forward, a nie liczby w konfiguracji.

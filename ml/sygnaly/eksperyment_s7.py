@@ -35,6 +35,7 @@ import argparse
 import itertools
 import json
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -76,6 +77,12 @@ OVERSOLD_OI_Z = 0.5  # --optuna N: strojenie wewnątrz foldu treningowego
 CARRY_H = 168
 CARRY_LONG_H = 720  # 30 dni: koszt czterech stron rozłożony na dłuższy funding
 RANK_H = 168
+# S8 (decyzja S25): carry zleceniami z limitem (maker): spot 0,1% i kontrakt 0,02% na stronę,
+# bez poślizgu (zlecenie czeka w arkuszu); wejście i wyjście w ciągu godziny po decyzji.
+MAKER_SPOT = 0.001
+MAKER_PERP = 0.0002
+CARRY_COST_TAKER = 4 * COST_SIDE
+CARRY_COST_MAKER = 2 * MAKER_SPOT + 2 * MAKER_PERP
 
 
 def params(n: int) -> dict[str, object]:
@@ -356,7 +363,9 @@ def barrier_labels(k: pl.DataFrame, spec: BarrierSpec, side: Side) -> pl.DataFra
     return pl.concat(out)
 
 
-def carry_labels(k: pl.DataFrame, data: Path, hours: int = CARRY_H) -> pl.DataFrame:
+def carry_labels(
+    k: pl.DataFrame, data: Path, hours: int = CARRY_H, cost: float = CARRY_COST_TAKER
+) -> pl.DataFrame:
     """Kup spot i sprzedaj kontrakt na `hours` godzin od otwarcia świecy po decyzji:
     suma fundingu rozliczonego w (wejście, wyjście] + (premia przy wejściu − premia przy
     wyjściu) − koszty czterech stron (spot i kontrakt, wejście i wyjście)."""
@@ -377,7 +386,7 @@ def carry_labels(k: pl.DataFrame, data: Path, hours: int = CARRY_H) -> pl.DataFr
         ok = (j < ts.shape[0]) & (ts[np.minimum(j, ts.shape[0] - 1)] == exit_ - HOUR_MS)
         prem_exit = np.where(ok, g["prem"].to_numpy()[np.minimum(j, ts.shape[0] - 1)], np.nan)
         prem_entry = g["prem"].to_numpy()  # premia na zamknięciu świecy decyzji ≈ wejście
-        net = fsum + (prem_entry - prem_exit) - 4 * COST_SIDE
+        net = fsum + (prem_entry - prem_exit) - cost
         valid = ok & np.isfinite(net) & (exit_ <= (ft[-1] if ft.shape[0] else 0))
         out.append(
             pl.DataFrame({
@@ -390,13 +399,13 @@ def carry_labels(k: pl.DataFrame, data: Path, hours: int = CARRY_H) -> pl.DataFr
     return pl.concat(out)
 
 
-def rank_labels(k: pl.DataFrame, side: Side) -> pl.DataFrame:
+def rank_labels(k: pl.DataFrame, side: Side, hours: int = RANK_H) -> pl.DataFrame:
     """Zwrot pary względem średniej par w RANK_H godzin (od otwarcia po decyzji) minus koszt
     dwóch transakcji (para i koszyk zabezpieczający, cztery strony); long: para lepsza od
     średniej, short: gorsza."""
     g = k.select("base", "ts", "open").sort("base", "ts")
     g = g.with_columns(
-        (pl.col("open").shift(-(RANK_H + 1)).log() - pl.col("open").shift(-1).log())
+        (pl.col("open").shift(-(hours + 1)).log() - pl.col("open").shift(-1).log())
         .over("base")
         .alias("fwd")
     )
@@ -410,7 +419,7 @@ def rank_labels(k: pl.DataFrame, side: Side) -> pl.DataFrame:
         .cast(pl.Int8).alias("outcome"),
         net.alias("net"),
         pl.when(pl.col("rel").is_null()).then(-1)
-        .otherwise(pl.col("ts") + (RANK_H + 1) * HOUR_MS).alias("known"),
+        .otherwise(pl.col("ts") + (hours + 1) * HOUR_MS).alias("known"),
     )  # fmt: skip
 
 
@@ -584,6 +593,28 @@ def events(kind: str) -> pl.Expr:
     raise ValueError(kind)
 
 
+CARRY_FEATURES = (
+    "fr_last", "fr_1d", "fr_7d", "fr_z_30d", "prem", "prem_24h", "prem_z_30d", "prem_chg_24h",
+    "xs_fr_7d", "xs_prem", "btc_fr_7d", "vol_24h", "vol_168h", "ret_24h", "ret_168h",
+)  # fmt: skip
+
+
+def run_s8(panel: pl.DataFrame, data: Path, run: Callable[..., None]) -> None:
+    """Krok S8 (decyzja S25): carry zleceniami rynkowymi i z limitem (7, 14, 30 dni), ranking
+    i trzy bariery na 14 i 30 dni (decyzja raz na dobę)."""
+    for hours in (CARRY_H, 336, CARRY_LONG_H):
+        for kind, cost in (("taker", CARRY_COST_TAKER), ("maker", CARRY_COST_MAKER)):
+            lab = carry_labels(panel, data, hours, cost)
+            run(f"carry_{kind}_{hours}h", lab, decision_every=8, barrier=False)
+    for hours in (336, 720):
+        for side in ("long", "short"):
+            lab = rank_labels(panel, side, hours)
+            run(f"ranking_{hours}h_{side}", lab, decision_every=24, barrier=False)
+        spec = BarrierSpec(hours, 1.0)
+        for side in ("long", "short"):
+            run(f"bariery_{spec.key}_{side}", barrier_labels(panel, spec, side), decision_every=24)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--data", type=Path, required=True)
@@ -591,6 +622,12 @@ def main() -> int:
     ap.add_argument("--only", default="")
     ap.add_argument("--chronos", type=Path, help="cechy z chronos_s7.py (base, as_of, chr_*)")
     ap.add_argument("--optuna", type=int, default=0, help="liczba prób strojenia w foldzie")
+    ap.add_argument("--s8", action="store_true", help="krok S8: carry z limitem, 14–30 dni")
+    ap.add_argument(
+        "--carry-only-features",
+        action="store_true",
+        help="S8: model carry tylko na fundingu i basis (dane dostępne na żywo z jednej giełdy)",
+    )
     a = ap.parse_args()
     TUNE["trials"] = a.optuna
     t0 = time.time()
@@ -600,6 +637,8 @@ def main() -> int:
         chr_ = pl.read_parquet(a.chronos)
         panel = panel.join(chr_, on=["base", "as_of"], how="left")
         feats += [c for c in chr_.columns if c.startswith("chr_")]
+    if a.carry_only_features:
+        feats = [*CARRY_FEATURES]
     cov = {c: round(float(panel[c].is_not_null().mean()), 3) for c in feats}
     print(f"panel {panel.shape} ({time.time() - t0:.0f} s)", flush=True)
     results: dict[str, object] = {"features": feats, "coverage": cov}
@@ -617,6 +656,10 @@ def main() -> int:
               f"({time.time() - t0:.0f} s)", flush=True)  # fmt: skip
         a.out.write_text(json.dumps(results, indent=1), encoding="utf-8")
 
+    if a.s8:
+        run_s8(panel, a.data, run)
+        print(f"koniec ({time.time() - t0:.0f} s)", flush=True)
+        return 0
     for h, kk in VARIANTS:
         spec = BarrierSpec(h, kk)
         for side in ("long", "short"):
