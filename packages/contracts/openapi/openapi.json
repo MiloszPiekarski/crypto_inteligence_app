@@ -1471,12 +1471,30 @@
                 "trafnosc_ponizej_progu",
                 "pewnosc_zawyzona",
                 "wynik_niedodatni",
-                "brak_przewagi_w_ostatnim_roku"
+                "brak_przewagi_w_ostatnim_roku",
+                "brak_przewagi_przy_wejsciu_po_1h",
+                "model_nieaktualny"
               ],
               "type": "string"
             },
             "title": "Disabled Reasons",
             "type": "array"
+          },
+          "entry_1h_recent_hit_rate": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Entry 1H Recent Hit Rate",
+            "type": "number"
+          },
+          "entry_1h_recent_mean_net": {
+            "title": "Entry 1H Recent Mean Net",
+            "type": "number"
+          },
+          "entry_1h_recent_n": {
+            "description": "sygnały w ostatnich 365 dniach testu przy wejściu godzinę po decyzji",
+            "minimum": 0.0,
+            "title": "Entry 1H Recent N",
+            "type": "integer"
           },
           "exchange": {
             "enum": [
@@ -1520,6 +1538,12 @@
             "title": "Live Settled",
             "type": "integer"
           },
+          "max_model_age_days": {
+            "description": "po tylu dniach od ostatniego udanego treningu typ się wyłącza",
+            "minimum": 1.0,
+            "title": "Max Model Age Days",
+            "type": "integer"
+          },
           "recent_hit_rate": {
             "maximum": 1.0,
             "minimum": 0.0,
@@ -1530,10 +1554,22 @@
             "title": "Recent Mean Net",
             "type": "number"
           },
+          "recent_min_n": {
+            "description": "najmniej sygnałów w ostatnich 365 dniach testu, żeby typ działał",
+            "minimum": 1.0,
+            "title": "Recent Min N",
+            "type": "integer"
+          },
           "recent_n": {
             "description": "sygnały w ostatnich 365 dniach testu",
             "minimum": 0.0,
             "title": "Recent N",
+            "type": "integer"
+          },
+          "retrain_days": {
+            "description": "co ile dni model trenuje się od nowa",
+            "minimum": 1.0,
+            "title": "Retrain Days",
             "type": "integer"
           },
           "status": {
@@ -1543,6 +1579,12 @@
               "wyłączony"
             ],
             "title": "Status",
+            "type": "string"
+          },
+          "trained_at": {
+            "description": "ostatni trening modelu (worker, raz w tygodniu)",
+            "format": "date-time",
+            "title": "Trained At",
             "type": "string"
           },
           "walk_forward_from": {
@@ -1604,6 +1646,13 @@
           "recent_n",
           "recent_hit_rate",
           "recent_mean_net",
+          "entry_1h_recent_n",
+          "entry_1h_recent_hit_rate",
+          "entry_1h_recent_mean_net",
+          "trained_at",
+          "retrain_days",
+          "max_model_age_days",
+          "recent_min_n",
           "by_year",
           "live_settled",
           "live_hit_rate",
@@ -1934,6 +1983,28 @@
             "title": "Floors",
             "type": "array"
           },
+          "macro_event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MacroEventOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "pierwsza publikacja makro w horyzoncie (null: brak w znanym kalendarzu)"
+          },
+          "macro_omitted": {
+            "description": "część `omitted`: prognozy pominięte, bo w dni z publikacją w horyzoncie w teście nie trzymały pewności (krok S13)",
+            "minimum": 0.0,
+            "title": "Macro Omitted",
+            "type": "integer"
+          },
+          "macro_unknown": {
+            "description": "horyzont poza znanym kalendarzem publikacji (traktowany jak z publikacją)",
+            "title": "Macro Unknown",
+            "type": "boolean"
+          },
           "month": {
             "anyOf": [
               {
@@ -2048,7 +2119,10 @@
           "volatility_accuracy",
           "volatility_cases",
           "period_from",
-          "period_to"
+          "period_to",
+          "macro_event",
+          "macro_unknown",
+          "macro_omitted"
         ],
         "title": "ConfidentForecast",
         "type": "object"
@@ -3184,6 +3258,31 @@
           "items"
         ],
         "title": "Indicators",
+        "type": "object"
+      },
+      "MacroEventOut": {
+        "additionalProperties": false,
+        "description": "Publikacja makro w horyzoncie prognozy (krok S13, decyzja S31): decyzja Fed (FOMC,\nkomunikat 14:00 czasu Nowego Jorku) albo dane o inflacji w USA (CPI, 8:30).",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "FOMC",
+              "CPI"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "at"
+        ],
+        "title": "MacroEventOut",
         "type": "object"
       },
       "MarketOverview": {
@@ -4696,7 +4795,9 @@
                 "trafnosc_ponizej_progu",
                 "pewnosc_zawyzona",
                 "wynik_niedodatni",
-                "brak_przewagi_w_ostatnim_roku"
+                "brak_przewagi_w_ostatnim_roku",
+                "brak_przewagi_przy_wejsciu_po_1h",
+                "model_nieaktualny"
               ],
               "type": "string"
             },
