@@ -974,6 +974,15 @@ koszyku trafiały najwyżej 1 pkt proc. rzadziej, niż obiecują, w każdym roku
 proc. rzadziej, z dolną granicą 95% przedziału z bootstrapu bloków 3 miesięcy najwyżej
 2 pkt proc. poniżej obietnicy; każda z pokryciem i najgorszym rokiem, liczba pominiętych
 wprost. Wyniki: `docs/praca/raport-sygnaly-s10.md` (30 dni: żadna prognoza nie przechodzi).
+
+**Kontrakty kwartalne (S12a, decyzja S28):** zysk znany przy wejściu = premia kontraktu
+z datą wygaśnięcia (F / S − 1) minus koszty 0,27% (z opłatą za rozliczenie); rozliczenie po
+średniej indeksu z okna 60 min (do IX 2024) albo 30 min (od XII 2024) przed 08:00 UTC, więc plan
+każe sprzedać spot w równych częściach w tym oknie. Sygnał przy premii po kosztach ≥ 5% w skali
+roku i 14–120 dniach do wygaśnięcia; test na 46 kontraktach Binance z cenami rozliczenia
+oficjalnymi albo zastępczymi z indeksu: zysk w 100% z 1764 wejść
+(`docs/praca/raport-sygnaly-s12.md`).
+
 Funding (S10b): przedział następnej stawki = stawka ostatnia + kwantyle zmiany z ostatnich
 90 dni w koszyku stawki (ujemna, niska, bazowa 0,01%, wysoka); znak z częstości dodatniej
 stawki w koszyku, pokazywany tylko przy obietnicy ≥ 60% trzymanej w teście na tym samym

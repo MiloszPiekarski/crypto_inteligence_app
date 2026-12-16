@@ -60,6 +60,31 @@ recenzji (`docs/recenzje/sygnaly-e19-recenzja-s10b.md`) kalibracja liczona na ż
 90 dni `funding_rates`; do czasu, aż baza ma 90 dni rozliczeń (ingest po wdrożeniu uzupełnia
 historię do 120 dni), strona mówi, że prognozy nie ma. SELECT na `funding_rates` dla api.
 
+## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
+
+Właściciel przekazał specyfikację „Mózg AI do tradingu krypto” (PDF z 13.12.2026) z prośbą:
+najpierw wszystko do dokumentacji w odpowiednie miejsca, plan działania w tych dokumentach,
+potem sposób testowania. Zrobione w gałęzi `claude/tender-ptolemy-9g3dfb` (tylko
+dokumentacja): specyfikacja wiernie w `docs/dokumentacja/mozg-ai.md`, ADR-0012 (decyzje
+M1–M10, otwarte sprawy właściciela W1–W5), roadmapa (sekcja „Ścieżka Mózgu AI” z krokami
+M0–M7, karty E20 i E21 z mapą „moduł specyfikacji → kod”, zakresem, podziałem na PR-y
+i decyzjami M11–M14), `testy.md` sekcja 3c (zasady testów mózgu, bramki G20a–G20c
+i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta bez pytania”),
+`fundamenty.md` 0.6 i moduły `brain`, `news`, strażnik w `bot_core`, wymagania F-48–F-53,
+`CLAUDE.md`. Ta praca biegnie równolegle do S10b–S13 (druga rozmowa) i nie dotyka jej plików.
+
+- **Decyzje właściciela (ADR-0012):** W1, W2, W5 rozstrzygnięte 16.12.2026 („zrób tak,
+  żeby było jak najlepiej, ma być OGIEŃ”): pewność przewagi ≥ 95% zamiast trafności ≥ 60%
+  w kartach mózgu, tylko darmowe dane do czasu dowodu potrzeby, 20 par z rozszerzeniem do
+  30 po pomiarze. Czekają na „tak” z kwotą: W3 (budżet LLM), W4 (serwer).
+- **Niezależna recenzja planu** (`docs/recenzje/mozg-ai-plan.md`): 4 blokery i 16 uwag
+  (m.in. zamrożony okres zjadał własne dane, dolna granica zawyżona, PSR w paper
+  niezaliczalny, ścisła kolejność blokowała strażnika); wszystkie poprawione w decyzjach
+  M15–M24, `testy.md` 3c i ADR-0012.
+- **Następne:** PR dokumentacji (CI, scalenie), potem M1 / E20a (dane na żywo z WebSocket;
+  pierwszy PR kodu dodaje `gates/G20a.yaml` i wpis w `gates/requirements.yaml`
+  z niezależnym recenzentem).
+
 ## Krok S8 (15.12.2026, decyzja S25): pierwsza prawdziwa przewaga (carry), pewne prognozy
 
 Carry zleceniami z limitem przechodzi strażnika na Bybit (7 dni: 88% trafności przy pewności
