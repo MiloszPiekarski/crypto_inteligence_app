@@ -222,7 +222,7 @@ export function WykresPrzyszlosci({
         wykresie), także krótkich knotach.
       </p>
       <ul className="stos-maly" data-testid="przyszlosc-pewne">
-        {pewnePrognozy(f.confident, f.asset, f.horizon_hours).map((t) => (
+        {pewnePrognozy(f.confident, f.asset, f.horizon_hours, "USDT", strefa).map((t) => (
           <li key={t}>{t}</li>
         ))}
       </ul>

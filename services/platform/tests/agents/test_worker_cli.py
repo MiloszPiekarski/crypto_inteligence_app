@@ -185,3 +185,69 @@ def test_assessment_with_disabled_ml_agent_has_annotation(
     assert a.missing_agents == ("ml_forecaster",)
     notes = [m.text for m in a.messages if m.id == "brak_agenta"]
     assert notes == ["Ocena bez agenta ml_forecaster (brak aktualnego dowodu)."]
+
+
+class _Carry:
+    """Atrapa CarryJob do kroku workera (S11): przeładowanie, krok i trening."""
+
+    def __init__(self, *, reload_error: bool = False, train_error: Exception | None = None) -> None:
+        from goatcash.signals.api import CarryRun, load_carry  # noqa: PLC0415
+
+        self.config, _ = load_carry()
+        self.calls: list[str] = []
+        self.reload_error = reload_error
+        self.train_error = train_error
+        self.run_result = CarryRun()
+
+    def reload(self, now: int) -> str | None:
+        self.calls.append("reload")
+        if self.reload_error:
+            raise ValueError("SHA-256 manifestu inny niż przypięty")
+        return None
+
+    def run(self, now: int) -> Any:
+        self.calls.append("run")
+        return self.run_result
+
+    def train_due(self, now: int) -> bool:
+        return True
+
+    def train(self, now: int) -> str | None:
+        self.calls.append("train")
+        if self.train_error is not None:
+            raise self.train_error
+        return "carry_168h_000000000000"
+
+    def status(self, now: int) -> Any:
+        return self.config.live_status([], now_ms=now)
+
+
+@pytest.mark.parametrize(
+    "carry",
+    [
+        _Carry(),
+        _Carry(reload_error=True),
+        _Carry(train_error=RuntimeError("baza niedostępna")),
+    ],
+)
+def test_carry_step_reloads_runs_then_trains_and_errors_do_not_fail_step(
+    carry: _Carry, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """S11: przeładowanie przed krokiem, trening po nim (decyzje tej godziny zapisane
+    wcześniej); zły model z bazy albo nieudany trening nie psują kroku carry."""
+    monkeypatch.setattr(worker_cli, "HEARTBEAT", tmp_path / "hb")
+    w = worker_cli.WorkerWiring(None, None, None, None, None, carry=carry)
+    assert worker_cli.carry_step(w, 1_797_321_600_000)
+    assert carry.calls == ["reload", "run", "train"]
+
+
+def test_carry_step_postpones_training_without_full_history(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from goatcash.signals.api import IncompleteHistoryError  # noqa: PLC0415
+
+    monkeypatch.setattr(worker_cli, "HEARTBEAT", tmp_path / "hb")
+    carry = _Carry(train_error=IncompleteHistoryError("carry: pełna historia u 3 z 20 par"))
+    w = worker_cli.WorkerWiring(None, None, None, None, None, carry=carry)
+    assert worker_cli.carry_step(w, 1_797_321_600_000)
+    assert carry.calls == ["reload", "run", "train"]

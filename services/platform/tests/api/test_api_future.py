@@ -216,3 +216,59 @@ def test_future_funding_forecast() -> None:
     code, body = _get(client(_BrokenFunding()), url)
     assert code == 200
     assert body["funding"] is None
+
+
+def test_confident_forecast_on_fomc_day_uses_macro_filter() -> None:
+    """Krok S13 (decyzja S31, recenzja S13): ostatnia świeca 6 h przed decyzją Fed (29.10.2025,
+    18:00 UTC): 24 h i 7 dni pokazują tylko prognozy, które przechodzą regułę S27 w swoim
+    koszyku i w dni z publikacją w tym samym koszyku (pomiar z raportu S13), z pokryciem
+    i najgorszym rokiem z dni z publikacją; `macro_event` = FOMC."""
+    root = Path(__file__).resolve().parents[4]
+    raw = json.loads((root / "docs/praca/raport-sygnaly/pasma-conformal.json").read_text("utf-8"))
+    s13 = json.loads((root / "docs/praca/raport-sygnaly-s13/przyczyny-s13.json").read_text("utf-8"))
+    fomc = 1_761_760_800_000  # 2025-10-29T18:00:00Z
+    end = fomc - 6 * HOUR_MS
+    rng = random.Random(7)
+    refs = _series("BTC", end - 45 * 24 * HOUR_MS, 45 * 24, rng)
+    client = TestClient(create_app(InMemoryReader(QUOTE, NAMES, refs, {})))
+    for horizon, hours in (("24h", "24h"), ("7d", "168h")):
+        code, body = _get(client, f"/v1/assets/{asset_public_id('BTC')}/future", horizon=horizon)
+        assert code == 200
+        c = body["confident"]
+        assert c["macro_event"] == {"kind": "FOMC", "at": "2025-10-29T18:00:00Z"}
+        assert c["macro_unknown"] is False
+        regime = c["volatility_regime"]
+        wf = raw[hours]["walk_forward"][regime]
+        event = s13["makro"]["pasma"][hours]["by_bucket"][regime]
+        shown = _shown(c)
+        hidden_by_event = 0
+        for k, e in wf.items():
+            level = float(k.rsplit("_", 1)[1])
+            me: dict[str, Any] | None = event.get(k, {}).get("z_publikacja")
+            ok = _rule(level, e) and me is not None and _rule(level, me)
+            hidden_by_event += _rule(level, e) and not ok
+            assert (k in shown) == ok, (hours, k)
+            if ok:
+                assert me is not None
+                assert shown[k]["measured"] == me["coverage"]
+                assert shown[k]["worst_year"] == min(me["by_year"].values())
+        assert c["omitted"] == 11 - len(shown)
+        assert c["macro_omitted"] == hidden_by_event
+
+
+def test_macro_config_equals_s13_report() -> None:
+    """Pomiar dni z publikacją w konfiguracji pakietu (24 h i 7 dni, każdy koszyk) = wynik
+    skryptu S13 zapisany w repo."""
+    from importlib.resources import files  # noqa: PLC0415
+
+    root = Path(__file__).resolve().parents[4]
+    s13 = json.loads((root / "docs/praca/raport-sygnaly-s13/przyczyny-s13.json").read_text("utf-8"))
+    cfg = json.loads(files("goatcash.signals").joinpath("config/conformal.json").read_text("utf-8"))
+    for hours in ("24", "168"):
+        got = cfg["horizons"][hours]["macro"]["by_bucket"]
+        want = s13["makro"]["pasma"][f"{hours}h"]["by_bucket"]
+        assert set(got) == set(want)
+        for regime, per in want.items():
+            assert got[regime]["walk_forward"] == {
+                k: v["z_publikacja"] for k, v in per.items() if "z_publikacja" in v
+            }
