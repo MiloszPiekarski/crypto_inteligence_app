@@ -1190,6 +1190,11 @@ rozmowa dopisuje na końcu pliku).
   zielony. Proces czeka na pierwsze zakończone zadanie, kończy się kodem ≠ 0 (restart
   Dockera), a heartbeat mierzy przepływ danych, nie życie pętli. Pliki dopisywane członami
   gzip: nowy plik na każde uruchomienie, bo człon ucięty przez awarię psuje odczyt reszty.
+- **Docker Hub anonimowo z runnerów GitHuba to loteria** (PR #350, 16.12.2026): trzy przebiegi
+  z rzędu z 13 bramkami czerwonymi przed testami (429, potem 401 z `auth.docker.io`).
+  Ponawianie nie pomaga, gdy limit dotyczy całej puli adresów; demon Dockera w bramkach
+  na Linuksie korzysta teraz z darmowej kopii `mirror.gcr.io` (bez konta, z powrotem do
+  Docker Hub, gdy obrazu w kopii brak).
 - **Próg w bramce trzeba przeliczyć, zanim się go zapisze** (recenzja planu M0): „PSR ≥ 95%”
   po 4–8 tygodniach paper wymagałby rocznego Sharpe 4–6, a „pokrycie 77–83%” przy n = 300
   odrzuca poprawny przedział w 19% przypadków. Dla każdego progu statystycznego liczymy

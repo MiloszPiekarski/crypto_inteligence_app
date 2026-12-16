@@ -359,6 +359,22 @@ jobs:
       - name: libomp dla LightGBM (macOS; E8, CONTRIBUTING.md)
         if: runner.os == 'macOS'
         run: brew list libomp >/dev/null 2>&1 || brew install libomp
+      - name: kopia Docker Hub dla demona Dockera (Linux; mirror.gcr.io)
+        # 16.12.2026 (PR #350): obrazy z Docker Hub (testcontainers/ryuk, python, postgres)
+        # pobierane anonimowo z adresów runnerów GitHuba dostają 429 i 401, a bramki padają
+        # przed testami. Kopia Google (mirror.gcr.io) jest darmowa i bez konta; gdy obrazu
+        # w niej nie ma, demon pobiera go z Docker Hub jak dotąd. Dotyczy pobrań demona
+        # (testcontainers, compose, docker build), nie zmienia obrazów ani ich wersji.
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          cfg=/etc/docker/daemon.json
+          sudo mkdir -p /etc/docker
+          if [ -s "$cfg" ]; then current=$(sudo cat "$cfg"); else current='{}'; fi
+          printf '%s' "$current" | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' | sudo tee "$cfg.new" >/dev/null
+          sudo mv "$cfg.new" "$cfg"
+          sudo systemctl restart docker
+          docker info --format 'kopie rejestru: {{json .RegistryConfig.Mirrors}}'
       - run: uv sync --frozen
       - run: pnpm install --frozen-lockfile
       - name: Chromium dla Playwright (G12p, G12p2, G12p3, G6p2; wersja przypięta przez @playwright/test w pnpm-lock)
