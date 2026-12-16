@@ -153,9 +153,44 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   (m.in. zamrożony okres zjadał własne dane, dolna granica zawyżona, PSR w paper
   niezaliczalny, ścisła kolejność blokowała strażnika); wszystkie poprawione w decyzjach
   M15–M24, `testy.md` 3c i ADR-0012.
-- **Następne:** PR dokumentacji (CI, scalenie), potem M1 / E20a (dane na żywo z WebSocket;
-  pierwszy PR kodu dodaje `gates/G20a.yaml` i wpis w `gates/requirements.yaml`
-  z niezależnym recenzentem).
+- **M0 scalony** 16.12.2026 (#347, `e98d6b4`).
+- **M1 / E20a, PR (a1)** (właściciel: „Zaczynaj M1”; decyzje M25–M28): moduł
+  `goatcash.stream` (parsery OKX i Bybit, lokalny arkusz z kontrolą ciągłości, agregaty
+  minutowe, kontrola jakości świec 1 min i świeżości, transport z ponownym łączeniem,
+  rejestrator kaset, `python -m goatcash.stream record`), workflow `stream-record.yml`,
+  40 testów (Hypothesis: arkusz = niezależne odtworzenie, minuty = grupowanie, brak zaglądania
+  w przyszłość). OKX wycofał sumę kontrolną arkusza (M25). Niezależna recenzja
+  (`docs/recenzje/mozg-ai-m1-a1.md`): 2 blokery (arkusz po luce nie wracał, błędy aiohttp
+  kończyły połączenie) i 15 uwag, wszystkie poprawione z testami (M29). WebSockety nie przechodzą przez
+  proxy sesji asystenta, więc kasety nagrywa `stream-record.yml` na serwerze (M28): pierwsze
+  uruchomienie czeka na zgodę właściciela.
+- **Bramki macOS w PR tylko z etykietą `macos`** (decyzja właściciela 16.12.2026: „zrób
+  bramki macOS tylko na main”): 17 zadań macOS w każdym PR obu rozmów blokowało kolejkę
+  runnerów; wdrożenia staging `764c5cb` (S10b) i `e98d6b4` (#347) padły przez limit 120 min
+  czekania na CI, nie przez kod. Zmiana w `scripts/ci/zmiany.sh` i `ci.yml` (w PR #350).
+- **Poprawka testu Ansible (G3)** (właściciel: „zrób poprawkę testu ansible od razu”):
+  G3 padało na #350 przez lustra Ubuntu w trakcie synchronizacji i przez wyścig list
+  pakietów (drugi przebieg doinstalowywał poprawki wydane w trakcie pierwszego). Rola docker
+  nie odświeża już list przy każdym przebiegu i kończy się aktualizacją na ostatnich listach;
+  obraz testowy pobiera z ponowieniami (lekcja E20).
+- **Zgoda właściciela 16.12.2026** („tak, uruchom po scaleniu”) na pierwsze uruchomienie
+  `stream-record.yml` po scaleniu #350 i udanym wdrożeniu.
+- **Zbieranie od razu (decyzja M30, właściciel: „zbieraj dane jak najszybciej”):** usługa
+  `stream` w Compose zapisuje surowe dane (arkusz jako migawka 20 poziomów co 1 s) do
+  archiwum gzip na wolumenie `streamdata`, bez bazy i bez sekretów; tabele w a2 odtworzymy
+  z archiwum. Rusza przy pierwszym wdrożeniu po scaleniu #350.
+  Niezależna recenzja (`docs/recenzje/mozg-ai-m1-a2-0.md`): 5 ważnych, 6 drobnych, wszystkie
+  poprawione z testami (57 testów modułu).
+- **Historia 1 min od 01.2020 (decyzja M32, PR b1 w #350):** usługa `stream-history` pobiera
+  świece 1 min OKX i Bybit (spot i kontrakty wieczyste, 20 par) do Parquet na wolumenie
+  `streamdata`, od najnowszych miesięcy; braki liczone w manifeście, bez uzupełniania.
+- **Droga do przewagi (decyzja M31, prośba właściciela „NIE MA, ŻE SIĘ NIE DA”):** własne dane
+  od teraz, rodziny z przyczyną ekonomiczną, fabryka z korektą na liczbę prób, portfel kilku
+  nieskorelowanych przewag, płatne dane tylko z dowodem i kwotą; bez pokazywania liczb, których
+  nie ma.
+- **Następne:** PR (a2) po scaleniu #342–#345 drugiej rozmowy (migracja, rola bazy, usługa
+  `stream`, `gates/G20a.yaml` i wpis w `gates/requirements.yaml` z niezależnym recenzentem,
+  testy na kasetach).
 
 ## Krok S8 (15.12.2026, decyzja S25): pierwsza prawdziwa przewaga (carry), pewne prognozy
 
