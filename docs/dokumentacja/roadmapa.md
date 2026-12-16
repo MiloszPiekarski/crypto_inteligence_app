@@ -1,4 +1,4 @@
-# Roadmapa etapów E0–E18
+# Roadmapa etapów E0–E21
 
 Każdy etap ma tę samą kartę: cel, zależności, czas, koszty, rezultat i bramkę, a pod nią zakres prac, konfigurację z architekturą i przepływem danych oraz tabelę testów. Czasy zakładają pracę jednej osoby równolegle ze studiami.
 
@@ -153,6 +153,29 @@ strona główna w układzie dużych giełd, znak kozy en face nad szczytem, prze
 na znaku i wykres 24 h na telefonie; jeden PR („zrób za jednym zamachem”) #315 (`82c89d2`).
 CI 48993867142 i `deploy-staging` 48993867144 na `main` zielone; zrzuty stagingu
 `docs/praca/gui/staging-2026-12-15-fala4/`.
+
+## Ścieżka Mózgu AI (od 16.12.2026, ADR-0012)
+
+Specyfikacja właściciela „Mózg AI do tradingu krypto” (13.12.2026,
+[`mozg-ai.md`](mozg-ai.md)) jest planem docelowym aplikacji: 12 modułów, które z danych na
+żywo robią kartę decyzji z klasą A, B albo Obserwacja, a strażnik ryzyka (zwykłe reguły, nie
+AI) ma nad nią prawo weta. Realizujemy ją jako etapy **E20** (kroki M1–M3) i **E21** (M4–M6), a krok M7 (bot) to istniejący etap **E14** (b, c), w kolejności ze specyfikacji
+(„Jak to zbudować: kolejność”): każdy krok kończy się bramką z dowodem, a następny zaczyna
+się dopiero po niej. Ścieżka sygnałów (tabela niżej, kroki S10b–S13) biegnie dalej w drugiej
+rozmowie; do scalenia S13 kod E20 powstaje tylko w nowych plikach i modułach (ADR-0012,
+decyzja M6). Pełny opis kroków, mapa „moduł specyfikacji → kod”, podział na PR-y i testy:
+karty **E20** i **E21** na końcu roadmapy; kryteria bramek G20a–G20c i G21a–G21c: `testy.md`, sekcja 3c; wymagania F-48–F-53.
+
+| Krok | Etap | Zależności                                 | Zakres (moduły specyfikacji)                                                                                                                                                                                                                                                           | Test kończący krok (specyfikacja) i bramka                                                                                                                                                      | Status |
+| ---- | ---- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| M0   | E20  | —                                          | dokumentacja: specyfikacja w repo, ADR-0012, ta sekcja, karty E20 i E21, `testy.md` 3c, wymagania F-48–F-53, `fundamenty.md` 0.6                                                                                                                                                       | dokumentacja scalona na `main`; `make requirements-check` i testy dokumentów zielone                                                                                                            | ⏳     |
+| M1   | E20a | G19a, M0                                   | **Dane (moduł 1):** WebSockety OKX i Bybit (świece 1 min, transakcje, arkusz 20 poziomów, funding, OI, likwidacje), dwa znaczniki czasu, kontrola jakości (dziury, duplikaty, absurdalne ceny, opóźnienia), archiwum Parquet, historia 3–5 lat świec 1 min i derywatów, pomiar miejsca | tydzień bez dziur w danych; historia i dane na żywo dają identyczne cechy → **G20a**                                                                                                            | ⬜     |
+| M2   | E20b | G20a                                       | **Laboratorium (moduły 2, 9):** silnik cech minutowych point-in-time (5 min, 1 h, 4 h, 1 dzień; 150–300 cech), backtester zdarzeniowy minutowy z kosztami, arkuszem, fundingiem i opóźnieniem, rejestr prób, Monte Carlo, dwie strategie bez ML jako punkt odniesienia                 | backtester odtwarza ręcznie policzone transakcje co do grosza → **G20b**                                                                                                                        | ⬜     |
+| M3   | E20c | G20b                                       | **Modele i ocena okazji (moduły 4, 5):** skanery pięciu rodzin setupów, etykiety potrójnej bariery w R, zespół 20 modeli rozkładowych, kalibracja, conformal (ACI/EnbPI), detektor nowości, dowód historyczny z shrinkage i bootstrapem, meta-labeling, klasy A i B, zamrożony okres   | strategia z ML bije wersję bez ML na zamrożonym okresie, pokrycie przedziałów 80% w 77–83% → **G20c** (część techniczna zalicza bramkę; ekonomiczna dopuszcza rodzinę do kart A/B, decyzja M16) | ⬜     |
+| M4   | E21a | G20c (część techniczna)                    | **Reżim, decyzja, ryzyko (moduły 3, 7, 8):** detektor reżimu (HMM, 5 stanów z pewnością), silnik decyzji (klasa, wybór przy braku miejsc, wejście, SL, TP, czas), strażnik ryzyka z tabeli specyfikacji, ¼ Kelly, karta decyzji JSON, dziennik decyzji z odtwarzaniem                  | historyczne krachy (03.2020, 05.2021, Luna 05.2022, FTX 11.2022, 08.2024) nie łamią limitów → **G21a**                                                                                          | ⬜     |
+| M5   | E21b | G21a                                       | **Analityk LLM i panel (moduły 6, 11):** newsy (RSS, darmowe źródła), katalog zdarzeń z reakcją cen 1 h / 24 h / 7 dni, rekord zdarzenia z LLM (5 przebiegów), ekrany panelu, karta decyzji na stronie, czat na dzienniku, alerty Telegram, raport tygodniowy                          | każdą kartę decyzji właściciel rozumie bez pytania (protokół w `testy.md` 3c) → **G21b**                                                                                                        | ⬜     |
+| M6   | E21c | G21b + rodzina po części ekonomicznej G20c | **Paper trading na żywo i uczenie ciągłe (moduł 10):** cały system w trybie Paper, cotygodniowe douczanie (mistrz i pretendent), dryf, PSR i CUSUM, kalibracja na żywo, automatyczne zmniejszanie i wyłączanie strategii                                                               | wszystkie progi z sekcji „Oczekiwany wynik” specyfikacji, do 100 transakcji (najwyżej 12 tygodni) → **G21c**                                                                                    | ⬜     |
+| M7   | E14  | G21c                                       | **Bot i mały kapitał (moduł 12, karta E14):** executor wykonuje kartę decyzji (Półautomat, potem Automat), stop-loss na giełdzie, uzgadnianie pozycji; włącza wyłącznie właściciel                                                                                                     | 2–3 miesiące zgodności z testami, zanim kapitał wzrośnie → **G14b, G14c** (+ kryterium M7 w `testy.md` 3c)                                                                                      | ⬜     |
 
 ## Ścieżka sygnałów (od 13.12.2026, ADR-0011)
 
@@ -1970,6 +1993,12 @@ Bot powstaje w trzech podetapach z osobnymi bramkami, bo każdy kolejny dotyka p
 - **Silnik ryzyka (w `bot_core`, uruchamiany dwukrotnie: przy tworzeniu intencji i w executorze tuż przed wysłaniem):** ryzyko na transakcję (domyślnie 0,5%, maks. 2%), ekspozycja całkowita, korelacja z otwartymi pozycjami, dzienny limit straty, maks. obsunięcie, seria strat, świeżość danych ≤ 2 min, weto Risk Governora, status DQ, minimalna płynność.
 - **Kill switch:** użytkownika (anuluj zlecenia, opcjonalnie zamknij pozycje), globalny administratora, automatyczny (bezpieczniki z silnika ryzyka, błędy giełdy, utrata danych).
 
+**Ścieżka Mózgu AI (ADR-0012, decyzja M20, 16.12.2026):** bot wykonuje kartę decyzji
+mózgu (krok M7). Na tej ścieżce kryterium G14a („paper = backtest”) jest częścią G21c,
+E14b zależy od G21c i G3, E14c od G14b i G15, a przed wzrostem kapitału obowiązują co
+najmniej 2 miesiące zgodności z testami (specyfikacja: 2–3). Prawdziwe zlecenia włącza
+wyłącznie właściciel.
+
 ### E14a: paper i tryb cienia
 
 1. Polityka użytkownika (DSL z E11 + parametry ryzyka) → intencje zleceń w trybie 0 (propozycje) i 0,5 (wirtualne wykonanie z modelem kosztów z E11).
@@ -2288,3 +2317,303 @@ transakcji, nowe źródła danych.
 | API                          | Schemathesis na nowych endpointach                                                                     | Schemathesis       | 0 niezgodności, 0 błędów 500, `disclaimer` w 100% odpowiedzi                                                       | Blokada G19a                  |
 | Strona                       | Vitest karty (sygnał, testowy, brak sygnału), Playwright, axe, telefon, liczby karty = API             | Vitest, Playwright | 0 naruszeń krytycznych; żadnej liczby pewności < 60% na stronie                                                    | Blokada G19b                  |
 | Alerty                       | Podwójne zdarzenie sygnału, restart workera, błąd sieci, przeterminowanie                              | pytest             | Jeden wiersz na zmianę statusu, wysyłka najwyżej raz (ponowienie tylko po błędzie przejściowym), bez nieaktualnych | Blokada G19c                  |
+
+## E20. Mózg AI, część 1: dane na żywo, laboratorium, modele i ocena okazji
+
+**Status:** ⏳ M0 (dokumentacja i plan, 16.12.2026); M1–M7 ⬜. Plan docelowy: specyfikacja
+właściciela [`mozg-ai.md`](mozg-ai.md), decyzja [ADR-0012](../adr/0012-mozg-ai.md); kolejność:
+sekcja „Ścieżka Mózgu AI” na początku roadmapy. Specyfikacja jest podzielona na dwa etapy:
+E20 (kroki M1–M3, bramki G20a–G20c) i E21 (M4–M6, bramki G21a–G21c); krok M7 (bot) to
+istniejący etap E14 (G14b, G14c). Kryteria: `testy.md`, sekcja 3c; wymagania F-48–F-53. **Zasada pewności (W1, decyzja właściciela 16.12.2026, ADR-0012):** karta A/B tylko przy
+dolnej granicy oczekiwanego wyniku po kosztach > 0 (5. percentyl bootstrapu blokowego poza
+treningiem; jedyna „pewność” na karcie to pewność przewagi ≥ 95%), trafność transakcji
+tylko jako fakt historyczny. W2 i W5 rozstrzygnięte według rekomendacji; W3 (budżet LLM)
+i W4 (serwer) czekają na „tak” właściciela z kwotą albo liczbami.
+
+Etap kończy się, gdy dane minutowe i arkusz zleceń zapisują się bez dziur, laboratorium
+odtwarza transakcje co do grosza tym samym kodem co na żywo, a ocena okazji (klasy A, B,
+Obserwacja) przechodzi część techniczną G20c i ma raport z zamrożonego okresu dla każdej
+rodziny setupów. Część ekonomiczna G20c decyduje osobno o każdej rodzinie: tylko rodzina,
+w której strategia z ML bije wersję bez ML (dolna granica z korektą na liczbę prób)
+przy prawdziwym pokryciu przedziałów, wydaje karty A/B; pozostałe zostają w Obserwacji,
+a raport mówi to wprost (decyzja M16).
+
+| Pole       | Treść                                                                                                                                                                                                                                                                                                                                         |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cel        | System na żywo wybiera tylko okazje ze zmierzoną przewagą i dla każdej daje kartę decyzji: plan (wejście, SL, cele, czas), pięć parametrów jakości (EV w R i jego dolna granica, przedział conformal, zgodność 20 modeli, znana sytuacja, dowód historyczny), klasę A, B albo Obserwacja i powody                                             |
+| Zależności | E20a: G19a i M0. E20b: G20a. E20c: G20b                                                                                                                                                                                                                                                                                                       |
+| Czas       | M1: 2 tygodnie + tydzień pomiaru w tle; M2: 2 tygodnie; M3: 3 tygodnie                                                                                                                                                                                                                                                                        |
+| Koszty     | 0 do decyzji W2–W4: publiczne WebSockety i REST giełd, RSS, serwer staging (Always Free), GitHub Actions; płatne dane, LLM na żywo i większy serwer tylko po decyzji właściciela z kwotą                                                                                                                                                      |
+| Rezultat   | `marketdata` (proces `stream`, WebSockety, dwa znaczniki czasu, archiwum Parquet, historia 1 min), `features` (zbiór minutowy), `backtest` (silnik minutowy, rejestr prób, Monte Carlo, strategie odniesienia), `brain` (skanery, etykiety w R, zespół 20 modeli, conformal, nowość, dowód historyczny, klasy A/B), raport zamrożonego okresu |
+| Bramki     | G20a (dane), G20b (laboratorium), G20c (modele i ocena okazji); kryteria: `testy.md`, sekcja 3c                                                                                                                                                                                                                                               |
+
+### Mapa: moduł specyfikacji → kod (stan 16.12.2026)
+
+| Nr  | Moduł specyfikacji         | Jest w repo (do rozbudowy)                                                                                                                          | Brakuje (zakres E20)                                                                                                                     | Krok   |
+| --- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 1   | Zbieranie danych na żywo   | `marketdata`: REST co 1 h (OKX, Bybit, 20 par), funding, OI, premia, `dq.py`, `gaps.py`; puste tabele `trades_agg_1m`, `orderbook_top` (v0001)      | WebSockety, świece 1 min, transakcje, arkusz 20 poziomów, likwidacje, `exchange_ts` + `received_at`, opóźnienie, Parquet, historia 1 min | M1     |
+| 2   | Silnik cech                | `features`: `fs-1p` (19 cech 1 h), `MarketView(known_at)`, ten sam kod w treningu i na żywo                                                         | zbiór minutowy 150–300 cech (okna 5 min, 1 h, 4 h, 1 dzień): arkusz i przepływ, derywaty, kontekst; on-chain i sentyment później         | M2     |
+| 3   | Detektor reżimu            | `agents/_impl/hmm.py` (własny Gaussian HMM, agent Reżim)                                                                                            | 5 nazwanych stanów z pewnością, co godzinę, lista reżimów dozwolonych dla strategii                                                      | M4     |
+| 4   | Skanery okazji             | carry (`signals/_impl/carry*.py`), bariery i katalog typów E19                                                                                      | skanery co minutę: wybicie, powrót do średniej, squeeze, carry, zdarzenia                                                                | M3     |
+| 5   | Modele ML                  | LightGBM trzech barier z kalibracją (`signals`), kwantyle z CQR i SHAP (`ml`), walk-forward z purgingiem i embargiem (`ml/_impl/splits.py`)         | zespół 20 modeli rozkładowych w R na rodzinę, ACI/EnbPI, zgodność, detektor nowości, meta-labeling, dowód historyczny                    | M3     |
+| 6   | Analityk LLM               | brama LLM, Narrator, Adwokat, czat, walidator liczb (`llm`); pusta tabela `news_items`; projekt Agenta Zdarzeń (karta E10a, `fundamenty.md` 1b i 3) | ingest newsów, rekord zdarzenia, 5 przebiegów, katalog zdarzeń z reakcją cen, pomiar trafności według typu                               | M5     |
+| 7   | Silnik decyzji             | strateg planu E19 (`signals/_impl/plan.py`), limit 3 w jednym kierunku                                                                              | klasy A/B/Obserwacja, zgodność z reżimem, wybór przy braku miejsc, cele częściowe, karta decyzji JSON                                    | M4     |
+| 8   | Strażnik ryzyka            | reguły oceny ryzyka (`fusion/_impl/risk.py`), schemat `bot.kill_switches`                                                                           | cała tabela specyfikacji (kapitał, dzienny limit, obsunięcie, ekspozycja, dźwignia, wyłącznik, świeżość, zmiana limitów po 24 h)         | M4     |
+| 9   | Laboratorium               | backtester 1 h tylko long (`backtest`), walk-forward w raportach                                                                                    | silnik minutowy long i short z arkuszem, fundingiem i opóźnieniem, Monte Carlo, krachy, rejestr prób, DSR, PBO                           | M2     |
+| 10  | Uczenie ciągłe, monitoring | Ledger i Evaluator, strażnik przewagi, workflow `ml-model.yml`, OTel, Prometheus, Grafana                                                           | douczanie co tydzień (mistrz i pretendent), dryf (PSI, KS), PSR, CUSUM, rekalibracja co tydzień, spadek klasy                            | M6     |
+| 11  | Panel                      | Next.js: plan transakcji, `/sygnaly`, wykresy przyszłości, SHAP, `/metody`                                                                          | stan systemu, pogoda rynkowa, okazje na żywo z odrzuconymi, pozycje, zdrowie strategii, dziennik decyzji, czat „dlaczego”                | M5     |
+| 12  | Bot wykonawczy             | schemat `bot.*` (paper, testnet, live), ADR-0006; executor pusty                                                                                    | wykonanie karty decyzji, Paper, Półautomat, Automat, uzgadnianie pozycji, stop-loss na giełdzie                                          | M6, M7 |
+
+### Zakres prac
+
+**M1 / E20a: dane na żywo i historia** (moduł 1; PR-y: (a) adaptery WebSocket, zapis
+i kontrola jakości; (b) historia 1 min i archiwum Parquet; (c) raport tygodnia i pomiar
+miejsca z dowodem G20a).
+
+1. Adaptery WebSocket OKX i Bybit w `marketdata` (implementacja metod, które dziś zgłaszają
+   `NotImplementedError`): świece 1 min, transakcje (agregat minutowy: wolumen kupujących
+   i sprzedających, liczba, największa transakcja), arkusz 20 poziomów, funding, OI,
+   likwidacje, ceny stablecoinów (USDT, USDC, DAI; wejście wyłącznika depeg) i status
+   giełdy (komunikaty o awariach i przerwach; wejście „problemu giełdy”). Arkusz: żadna
+   z giełd nie ma publicznego kanału z dokładnie 20 poziomami, więc proces utrzymuje
+   lokalny arkusz z kanału pełnego z sumami kontrolnymi (OKX `books`, Bybit
+   `orderbook.50`; nazwy kanałów i limity sprawdzone w dokumentacji giełd przed PR (a))
+   i z niego tnie 20 poziomów: migawka co 1 s w pamięci, agregat minutowy do
+   `orderbook_top` (spread, głębokość ±0,5% i ±1%, nierównowaga, zlecenia znikające przed
+   realizacją). Sprawdzić, czy kanał likwidacji nie jest próbkowany. Ponowne łączenie
+   z wykładniczym opóźnieniem, uzupełnianie dziur z REST, sygnał „żyję” co 10 s.
+2. Każda wiadomość ma `exchange_ts` i `received_at`; opóźnienie = różnica, histogram w OTel.
+3. Kontrola jakości rozszerzona na dane minutowe: dziury, duplikaty, absurdalne ceny
+   (istniejące reguły `dq.py`), opóźnienie > 30 s jako stan „brak świeżych danych”
+   (wejście strażnika ryzyka w M4).
+4. Nowy proces `stream` w Compose (osobny kontener), publikacja `candle.closed` 1 min na
+   magistrali (ADR-0003); worker godzinowy E19 bez zmian.
+   4a. **Newsy od pierwszego dnia, bez LLM** (specyfikacja: „od pierwszego kroku dane na żywo
+   zapisują się bez przerwy”): ingest RSS giełd i projektów oraz pozostałych darmowych
+   źródeł z karty E10a do `news_items` z `received_at`; analityk LLM dochodzi dopiero
+   w M5, ale historia newsów zbiera się od M1. Darmowe dane on-chain (podaż stablecoinów
+   z DefiLlama) tak samo; płatne on-chain według W2.
+5. Historia: świece 1 min, funding i OI z darmowych API i archiwów giełd za 3–5 lat dla
+   20 par; źródło, zakres i luki każdej serii w raporcie kroku. Daty krachów potrzebne
+   w M4 (03.2020, 05.2021, 05.2022, 11.2022, 08.2024) sprawdzone osobno (decyzja M13).
+6. Archiwum surowych migawek w Parquet (zstd) z retencją (decyzja M22): surowe migawki co
+   1 s przez 30 dni, potem migawki co 10 s, a po roku tylko agregaty minutowe. Szacunek
+   przed pomiarem: 20 poziomów co 1 s dla 30 par na 2 giełdach to ok. 3 GB dziennie bez
+   kompresji i 0,4–0,8 GB po zstd, czyli 150–300 GB rocznie bez retencji (więcej niż
+   wolumen 100 GB). Pomiar przyrostu, CPU i RAM przez tydzień (decyzja M5 w ADR-0012);
+   lista par: 20, rozszerzenie do 30 po pomiarze (W5).
+
+**M2 / E20b: laboratorium** (moduły 2 i 9; PR-y: (a) cechy minutowe; (b) silnik minutowy,
+rejestr prób, strategie odniesienia, Monte Carlo).
+
+1. Zbiór cech minutowych (wersja = hash definicji, jak `fs-1p`) z `MarketView(known_at)`
+   liczonym po `received_at`: trend i momentum, zmienność (ATR, realizowana, zawężanie
+   zakresu), arkusz i przepływ, derywaty (funding, zmiana OI, likwidacje, basis), kontekst
+   (siła względem BTC, korelacje), jakość coina (wiek notowania, wiarygodność wolumenu:
+   zgodność między giełdami i z transakcjami, znikające zlecenia jako wskaźnik spoofingu).
+   Cechy z innych źródeł (Nasdaq, dolar, on-chain, sentyment) dopisuje się, gdy jest
+   darmowe źródło (W2). Każda cecha ma znacznik **archiwalna** (jest historia z archiwów:
+   świece 1 min, funding, OI, premia i basis, metryki 5 min Binance, transakcje
+   z archiwów) albo **tylko od M1** (arkusz, likwidacje, agregaty z własnego WebSocketu);
+   decyzja M15.
+2. Backtester zdarzeniowy minutowy w `backtest` (long i short, zlecenia limit i market,
+   wypełnienie z arkusza i poślizg z głębokości, prowizje maker/taker giełdy, funding co 8 h,
+   opóźnienie decyzji, luka przez stop), wołający **ten sam kod strategii co na żywo**
+   (strategia dostaje zdarzenia, nie ramkę danych). Luka przez stop wypełnia się po gorszej
+   z cen (otwarcie albo stop); w oknach krachów poślizg ×10 (decyzja M13).
+3. Rejestr prób: każdy przebieg (parametry, okres, wynik, hash kodu) w tabeli; korekta za
+   liczbę prób (Deflated Sharpe Ratio, PBO). Przebieg bez wpisu do rejestru jest błędem.
+4. Dwie strategie bez ML jako punkt odniesienia (wybicie z konsolidacji zgodne z trendem
+   i powrót do średniej) oraz Monte Carlo (losowanie kolejności i bloków transakcji).
+
+**M3 / E20c: modele i ocena okazji** (moduły 4 i 5; PR-y: (a) skanery i etykiety w R;
+(b) zespół, kalibracja, conformal, nowość, dowód historyczny; (c) klasy, krzywa
+ryzyko–pokrycie, raport zamrożonego okresu).
+
+1. Skanery co minutę dla pięciu rodzin setupów (wybicie, powrót do średniej, squeeze,
+   carry, zdarzenia; zdarzenia po M5); skaner zgłasza kandydata z ceną, stopem i celem
+   rodziny, nie decyduje.
+2. Etykieta potrójnej bariery w R: stop = 1R, cele rodziny (asymetryczne), limit czasu,
+   koszty w R; uogólnienie `signals/_impl/barriers.py` w nowym pliku (bez zmiany pliku E19
+   do scalenia S13), ta sama zasada „świeca z obiema barierami = stop”.
+3. Zespół 20 modeli LightGBM w regresji kwantylowej (bootstrap okresów i próbek) na
+   rodzinę, z osobnym modelem średniej i naprawą krzyżujących się kwantyli (sortowanie);
+   zgodność = liczba modeli, których prognozowany wynik po kosztach jest > 0, oraz rozrzut
+   prognoz poniżej progu z walidacji (decyzja M23). Modele M3 używają **tylko cech
+   archiwalnych** (decyzja M15).
+4. Trzy rozłączne okna z embargiem (decyzja M17): trening → kalibracja (izotoniczna albo
+   Venn-Abers, przedział conformal ACI albo EnbPI, wybór progu z krzywej ryzyko–pokrycie)
+   → dowód (dowód historyczny: podobne sygnały, shrinkage bayesowski, dolna granica
+   z bootstrapu stacjonarnego z korektą Holma). ACI aktualizuje się tylko na rozliczonych
+   wynikach. Do tego detektor nowości (Isolation Forest na cechach), meta-labeling, SHAP
+   z `pred_contrib`.
+   4a. Epizody zamiast minut (decyzja M18): jeden kandydat na epizod (para × rodzina, do
+   wyjścia albo limitu czasu); „podobne sygnały” = ta sama rodzina, reżim i kwintyl
+   prognozowanego wyniku; liczności zawsze jako n efektywne.
+5. Klasy A, B i Obserwacja z tabeli specyfikacji (progi w konfiguracji), selekcja z krzywej
+   ryzyko–pokrycie, alarm „trafność > 80% w backteście”.
+6. Zamrożony okres (ostatnie 6 miesięcy **archiwów** w chwili startu M3, ADR-0012 decyzja
+   M8): jedna próba; porównanie z wersją bez ML (strategie odniesienia z M2); ≥ 300
+   zdeduplikowanych sygnałów rodziny na walk-forward przed nim i ≥ 100 na nim. Cechy
+   „tylko od M1” wchodzą później, jako pretendent w cotygodniowym douczaniu (M6), oceniany
+   na danych po zamrożonym okresie (decyzja M15).
+
+### Decyzje asystenta E20 (zgoda ogólna właściciela 13.12.2026; właściciel może każdą zmienić)
+
+Decyzje M1–M10 są w ADR-0012. Dalsze:
+
+| Nr  | Decyzja                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M11 | Specyfikacja ma 7 kroków, a kontrola bramek (`scripts/gate_guard.py`, `scripts/check_requirements.py`) przyjmuje fazy etapu a–c. Zamiast zmieniać kontrolę bramek: dwa etapy, E20 (M1–M3: G20a–G20c) i E21 (M4–M6: G21a–G21c), a M7 to istniejący etap bota E14 (G14b, G14c), bo specyfikacja i karta E14 opisują ten sam executor. Wpis zależności do `gates/requirements.yaml` i plik `gates/G20a.yaml` dodaje pierwszy PR kodu M1, z niezależnym recenzentem (zmiana kontroli bramek, „Tryb ścieżki pracy”, pkt 5). Ten PR (M0) zmienia tylko dokumentację.                                                 |
+| M12 | Koszty w R liczone w każdej decyzji: prowizja maker albo taker giełdy (z konfiguracji), poślizg z głębokości arkusza w chwili decyzji, funding do końca limitu czasu, spread; dla danych bez arkusza (historia sprzed M1) koszty jak S6 (0,1% + 0,05% na stronę) i adnotacja w raporcie.                                                                                                                                                                                                                                                                                                                       |
+| M13 | Testy krachów: dane 1 min z darmowych archiwów giełd dla dat ze specyfikacji; gdy dla daty nie ma danych 1 min ani arkusza, test idzie na najdrobniejszych dostępnych świecach i raport mówi to wprost (bez udawania, że to test minutowy).                                                                                                                                                                                                                                                                                                                                                                    |
+| M14 | Zasada pewności W1 (ADR-0012) jest jedną funkcją progu w Pythonie i TypeScript, sprawdzaną w API, na stronie i w danych dla modeli językowych (lekcja S21: reguła progowa potrzebuje trzech miejsc naraz).                                                                                                                                                                                                                                                                                                                                                                                                     |
+| M15 | **Po recenzji planu (16.12.2026, `docs/recenzje/mozg-ai-plan.md`, B1):** zamrożone 6 miesięcy pochłonęłyby wszystkie własne dane z WebSocketu. Dlatego modele M3 używają tylko cech archiwalnych (historia z archiwów giełd), a cechy „tylko od M1” (arkusz, likwidacje, agregaty z własnego WebSocketu) wchodzą jako pretendent w cotygodniowym douczaniu w M6, oceniany na danych po zamrożonym okresie, gdy zbierze się ≥ 6 miesięcy zapisu.                                                                                                                                                                |
+| M16 | **Jawne odstępstwo od ścisłej kolejności specyfikacji (recenzja, W5):** G20c ma część techniczną, która zalicza bramkę i odblokowuje M4–M5 (strażnik ryzyka, dziennik i panel mają wartość także bez przewagi), i część ekonomiczną, która osobno dla każdej rodziny decyduje o kartach A/B, a M6 i M7 startują dopiero, gdy przeszła ją co najmniej jedna rodzina. Powód: przy wynikach S0–S13 ścisła kolejność najpewniej zatrzymałaby budowę strażnika i panelu na stałe, choć to one chronią przed stratą. Zasada „brak przewagi = brak transakcji” zostaje. Właściciel może wrócić do ścisłej kolejności. |
+| M17 | Trzy rozłączne okna z embargiem: trening → kalibracja i wybór progu → dowód. Dolna granica liczona na tych samych danych, na których wybrano próg, byłaby zawyżona (recenzja, B2). Korekta Holma na liczbę podzbiorów (rodzina × reżim × koszyk) z rejestru prób.                                                                                                                                                                                                                                                                                                                                              |
+| M18 | Jeden kandydat na epizod setupu (para × rodzina, do wyjścia albo limitu czasu); „podobne sygnały” = ta sama rodzina, reżim i kwintyl prognozowanego wyniku; liczności jako n efektywne (recenzja, B3; lekcja S24 o nakładaniu).                                                                                                                                                                                                                                                                                                                                                                                |
+| M19 | Szum w teście „sygnał i szum” to prawdziwe zwroty z blokowo przetasowanymi etykietami i serie GARCH z rozkładem t; kryterium 0 przebiegów z kartą na ≥ 300 (górna granica fałszywych alarmów ≤ 1%); przewaga wbudowana +0,3R na n = 500 wykryta w ≥ 80% (recenzja, W9).                                                                                                                                                                                                                                                                                                                                        |
+| M20 | Krok M7 a karta E14: na ścieżce Mózgu kryterium G14a („paper = backtest, < 1% różnicy”) jest częścią G21c, E14b zależy od G21c i G3 (zamiast G14a), E14c od G14b i G15, a czas zgodności przed wzrostem kapitału to co najmniej 2 miesiące (specyfikacja: 2–3; dłuższy z wymogów). Wpis do `gates/requirements.yaml` przy starcie M7, z niezależnym recenzentem (recenzja, W15).                                                                                                                                                                                                                               |
+| M21 | Strażnik gwarantuje niezmienniki przed transakcją (planowane ryzyko ≤ limit, zero nowego ryzyka po przekroczeniu limitu dziennego albo progu obsunięcia); strata zrealizowana przy luce przez stop jest miarą raportową (recenzja, W13).                                                                                                                                                                                                                                                                                                                                                                       |
+| M22 | Retencja surowych migawek arkusza: 30 dni co 1 s, potem co 10 s, po roku tylko agregaty minutowe; kryterium CPU w G20a (recenzja, W14).                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| M23 | Zgodność zespołu = liczba modeli z prognozowanym wynikiem po kosztach > 0 i rozrzut prognoz poniżej progu z walidacji (sam znak prawie zawsze się zgadza przy bootstrapie); osobny model średniej i naprawa krzyżowania kwantyli (recenzja, D17–D18).                                                                                                                                                                                                                                                                                                                                                          |
+| M24 | Paper trading (G21c): do 100 transakcji, najwyżej 12 tygodni, mistrz zamrożony na czas pomiaru; PSR liczony na wynikach transakcji w R, Sharpe roczny tylko informacyjnie (PSR ≥ 95% z dziennych zmian po 4–8 tygodniach wymagałby rocznego Sharpe 4,2–6,0, recenzja, B4).                                                                                                                                                                                                                                                                                                                                     |
+
+### Testy
+
+| Co sprawdzamy           | Jak                                                                                                       | Narzędzie             | Wynik poprawny                                                    | Przy niepowodzeniu         |
+| ----------------------- | --------------------------------------------------------------------------------------------------------- | --------------------- | ----------------------------------------------------------------- | -------------------------- |
+| Adaptery WebSocket      | Nagrane wiadomości giełd (kasety) → rekordy; zerwanie połączenia i powrót                                 | pytest                | 100% zgodnych pól; dziura uzupełniona z REST                      | Blokada G20a               |
+| Historia a dane na żywo | Widok na chwilę t z REST i z WebSocket tej samej giełdy → świece i cechy                                  | pytest + Postgres     | Identyczne świece; cechy do 1e-9                                  | Blokada G20a               |
+| Tydzień na stagingu     | Raport z bazy: dziury, opóźnienie, CPU, przyrost miejsca                                                  | skrypt raportu        | 0 nieuzupełnionych dziur; p99 < 5 s; CPU p95 < 60%; miejsce ≤ 70% | Blokada G20a               |
+| Backtester              | ≥ 20 scenariuszy policzonych ręcznie (limit, częściowe wypełnienie, funding, luka przez stop, opóźnienie) | pytest, Hypothesis    | Wynik co do grosza (Decimal)                                      | Blokada G20b               |
+| Jeden kod               | Strategia na odtworzonym strumieniu i w backteście                                                        | pytest                | Identyczne decyzje i zlecenia                                     | Blokada G20b               |
+| Komponenty oceny okazji | Wartości referencyjne liczone niezależnie (MAPIE, crepes, wzory zamknięte) na danych syntetycznych        | pytest, Hypothesis    | Zgodność w tolerancji z `testy.md` 3c                             | Blokada G20c               |
+| Sygnał i szum           | Potok na przetasowanych etykietach, GARCH-t i serii z przewagą +0,3R (nocny workflow)                     | pytest                | 0 kart A/B na ≥ 300 przebiegów szumu; przewaga wykryta w ≥ 80%    | Blokada G20c               |
+| Zamrożony okres         | Jedna próba na rodzinę, ML kontra bez ML, pokrycie, korekta Holma                                         | raport + rejestr prób | Dolna granica różnicy > 0; pokrycie według zasady 7 `testy.md` 3c | Rodzina w Obserwacji (M16) |
+
+### Ryzyka i uczciwe oczekiwania
+
+- Na świecach 1 h kierunek nie miał przewagi (S0, S7). Dane minutowe i arkusz to nowe
+  źródło informacji, ale S7 pokazał, że przepływ zleceń 5 min dawał 1–3 punkty AUC; zanim
+  dokładamy modele, raport M3 sprawdza, czy nowe dane w ogóle niosą informację (lekcja S7).
+- Przewaga, jeśli jest, najpewniej przyjdzie z rodzin z przyczyną ekonomiczną (carry,
+  squeeze na likwidacjach, zdarzenia), a nie z czystego kierunku (lekcja S8).
+- Przewaga z jednego roku nie jest przewagą (lekcja S9): raporty podają wynik według lat
+  i reżimów, a dowód historyczny używa najgorszego roku i bootstrapu blokowego.
+- Serwer 2 OCPU / 12 GB: trening zespołów w GitHub Actions (jak `ml-model.yml`), na
+  serwerze tylko predykcja; pomiar CPU i RAM w raporcie M1 i M3 (W4).
+
+## E21. Mózg AI, część 2: reżim, decyzja, strażnik ryzyka, analityk LLM, panel i paper trading
+
+**Status:** ⬜ (zależy od części technicznej G20c, decyzja M16). Plan: specyfikacja
+[`mozg-ai.md`](mozg-ai.md), [ADR-0012](../adr/0012-mozg-ai.md), mapa modułów, decyzje
+M1–M24 i ryzyka w karcie E20;
+kryteria bramek: `testy.md`, sekcja 3c; wymagania F-51–F-53.
+
+Etap kończy się, gdy cały mózg działa na żywo w trybie Paper: strażnik ryzyka ma ostatnie
+słowo nad każdą kartą decyzji, każda decyzja (także Obserwacja i weto) jest w dzienniku
+i da się ją odtworzyć, a po 100 transakcjach paper (najwyżej 12 tygodni) raport pokazuje
+progi z sekcji „Oczekiwany wynik” specyfikacji: spełnione albo nie, bez upiększania. M6
+startuje tylko wtedy, gdy co najmniej jedna rodzina przeszła część ekonomiczną G20c;
+inaczej etap kończy się na M4–M5 (strażnik, dziennik, panel), a mózg zostaje w Obserwacji.
+Prawdziwy kapitał (M7) to etap E14 i włącza go wyłącznie właściciel.
+
+| Pole       | Treść                                                                                                                                                                                                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cel        | Z ocenionych okazji zrobić kartę decyzji z planem, klasą, powodami i weto strażnika, pokazać ją człowiekowi w panelu i sprawdzić cały system w trybie Paper na żywo                                                                                                                   |
+| Zależności | E21a: G20c (część techniczna). E21b: G21a. E21c: G21b i co najmniej jedna rodzina po części ekonomicznej G20c. Potem E14b i E14c (M7): G21c (decyzja M20)                                                                                                                             |
+| Czas       | M4: 2 tygodnie; M5: 2 tygodnie; M6: 2 tygodnie pracy + do 12 tygodni paper w tle (do 100 transakcji)                                                                                                                                                                                  |
+| Koszty     | 0 do decyzji W3 (analityk LLM na stagingu) i W4 (serwer); atrapa LLM w CI                                                                                                                                                                                                             |
+| Rezultat   | `bot_core` (strażnik ryzyka z tabeli specyfikacji, wyłącznik), detektor reżimu, silnik decyzji, karta decyzji JSON i tekst, dziennik z odtwarzaniem, `news` (newsy, katalog zdarzeń, analityk LLM), ekrany panelu, alerty, raport tygodniowy, tryb Paper, uczenie ciągłe i monitoring |
+| Bramki     | G21a (reżim, decyzja, ryzyko), G21b (analityk LLM i panel), G21c (paper trading i uczenie ciągłe); kryteria: `testy.md`, sekcja 3c                                                                                                                                                    |
+
+### Zakres prac
+
+**M4 / E21a: reżim, silnik decyzji, strażnik ryzyka** (moduły 3, 7, 8; PR-y: (a) strażnik
+ryzyka i wyłącznik; (b) reżim, silnik decyzji, karta JSON, dziennik i odtwarzanie;
+(c) raport krachów).
+
+1. `goatcash.bot_core` (dziś pusty; w `fundamenty.md` „silnik ryzyka przed transakcją”): każda reguła z tabeli „Strażnik ryzyka” specyfikacji jako czysta
+   funkcja z konfiguracją; weto z powodem; ryzyko na transakcję 0,5%, dzienny limit 2%,
+   obsunięcie 10% (połowa ryzyka) i 15% (Obserwacja i czekanie na właściciela), ekspozycja
+   20% na coin i 100% beta do BTC, limit na grupy skorelowanych coinów, dźwignia ≤ 2x,
+   ≤ 5 pozycji, płynność ≥ 20 mln USD i filtr jakości coina (wiek notowania, wiarygodny
+   wolumen, zakaz mikro-coinów), wyłącznik anomalii (BTC > 5% w 15 min, depeg stablecoina
+   z cen z M1, problem giełdy ze statusu giełdy i anomalii danych), świeżość danych 30 s,
+   zwiększenie limitów po 24 h i zmniejszenie od razu („zmniejsz ryzyko / zatrzymaj”
+   jednym kliknięciem w panelu, M5). Strażnik gwarantuje niezmienniki przed transakcją;
+   strata zrealizowana przy luce przez stop jest miarą raportową (decyzja M21). Kontrakt
+   import-linter: `bot_core` nie importuje modułów AI (ADR-0012, decyzja M2).
+2. Detektor reżimu: HMM (z `agents`) na zmienności, trendzie, korelacjach i fundingu,
+   5 nazwanych stanów, pewność stanu, co godzinę; każda strategia ma listę dozwolonych
+   reżimów, przy niepewnym reżimie ryzyko spada.
+3. Silnik decyzji: klasa, zgodność z reżimem, wybór najlepszych przy braku miejsc, strefa
+   wejścia, typ zlecenia, stop z dala od oczywistych poziomów, cele częściowe, czas;
+   wielkość z ¼ Kelly z dolnej granicy EV i rozrzutu, przycięta przez strażnika.
+4. Karta decyzji: schemat JSON (coin, kierunek, strefa wejścia, typ zlecenia, SL, TP,
+   wielkość, ważność, pięć parametrów, powody, unieważnienie) w `docs/` i w OpenAPI;
+   tekst „po ludzku” z tych samych pól.
+5. Dziennik decyzji (każda decyzja, także Obserwacja i weto) z hashem wejścia i wersjami;
+   `python -m goatcash.brain replay <id>`.
+6. Testy krachów na danych z M1 (decyzja M13): cały potok oraz osobno strażnik z wymuszonym
+   strumieniem kart (5 pozycji otwartych na początku krachu), poślizg ×10 w oknach krachu,
+   lista par dostępnych dla każdej daty.
+
+**M5 / E21b: analityk LLM i panel** (moduły 6 i 11; PR-y: (a) newsy, katalog zdarzeń,
+analityk na atrapie; (b) ekrany panelu i karta decyzji na stronie; (c) czat, alerty,
+raport tygodniowy).
+
+1. `goatcash.news` według projektu Agenta Zdarzeń (karta E10a, `fundamenty.md` sekcje 1b
+   i 3, „Zdarzenia i newsy”): ingest darmowych źródeł (RSS giełd i projektów, plan darmowy
+   CryptoPanic, GDELT, DefiLlama, kalendarz Fed i danych makro), deduplikacja, `news_items`;
+   katalog zdarzeń z reakcją cen po 1 h, 24 h i 7 dniach liczoną z danych M1.
+2. Analityk LLM przez bramę LLM: rekord zdarzenia ze ścisłym schematem (typ, coiny,
+   kierunek, siła, wiarygodność, pilność), 5 przebiegów i zgodność jako cecha, pomiar
+   trafności według typu; liczby pewności z LLM nie są używane. Pilny i potwierdzony news =
+   natychmiastowe przeliczenie; groźny niepotwierdzony = wstrzymanie nowych pozycji na
+   coinie. Na stagingu dopiero po W3.
+3. Panel według `docs/frontend-kinowy/spojnosc.md`: stan systemu (światła modułów),
+   pogoda rynkowa, okazje na żywo z odrzuconymi i powodem, pozycje i wykorzystanie limitów,
+   zdrowie strategii (wynik na żywo na tle backtestu, wykres kalibracji, Brier i log loss,
+   pokrycie, wynik każdej klasy), dziennik decyzji z wyszukiwaniem, przycisk „zatrzymaj /
+   zmniejsz ryzyko” (działa od razu; zwiększenie limitów po 24 h), karta decyzji zamiast
+   planu E19 po S13, ale **tylko dla rodzin po części ekonomicznej G20c**; dla pozostałych
+   par zostaje plan E19 (ADR-0012, decyzja M6).
+4. Czat „dlaczego” na dzienniku i danych (istniejący czat z walidatorem liczb), alerty
+   Telegram (nowa okazja, otwarcie, zamknięcie, wyłącznik, awaria), raport tygodniowy.
+
+**M6 / E21c: paper trading i uczenie ciągłe** (moduł 10 i tryb Paper; PR-y: (a) tryb Paper
+w executorze lub workerze, pozycje i wynik; (b) douczanie, dryf, PSR, CUSUM, kalibracja
+na żywo; potem do 100 transakcji paper (najwyżej 12 tygodni) w tle i raport z dowodem
+G21c).
+
+1. Tryb Paper: karty A/B wykonywane wirtualnie na prawdziwych cenach przez ten sam kod co
+   backtest (wypełnienia z arkusza), pozycje i wynik w bazie (`bot.*`, tryb `paper`).
+2. Douczanie co tydzień (mistrz i pretendent na danych, których żaden nie widział),
+   rekalibracja co tydzień, dryf (PSI, KS na cechach), zdrowie strategii (PSR, CUSUM na
+   ostatnich 50 transakcjach), spadek klasy przy błędzie kalibracji > 3 pkt proc.,
+   automatyczne zmniejszanie i wyłączanie strategii. Fabryka strategii: co tydzień
+   pretendenci (nowe warianty rodzin i cechy „tylko od M1”, decyzja M15) trafiają do
+   rejestru prób i wchodzą tylko po wygranej z mistrzem na danych, których żaden nie
+   widział. Na czas pomiaru G21c mistrz jest zamrożony (porównanie według wersji).
+3. Raport po 100 transakcjach paper (najwyżej 12 tygodni; przy n < 100 „za mała próba”,
+   M7 nie startuje): tabela progów specyfikacji w wersji „paper” (`testy.md` 3c, decyzja
+   M24) i kryterium G14a „paper = backtest”.
+
+**M7 / E14b, E14c: bot i mały kapitał** (moduł 12; zakres i bramki w karcie E14;
+dodatkowe kryterium M7 w `testy.md` 3c). Executor wykonuje kartę decyzji (testnet, potem Półautomat: zatwierdzenie jednym kliknięciem, potem Automat w granicach
+strażnika), stop-loss złożony na giełdzie, uzgadnianie pozycji, osobne subkonto, klucze
+bez wypłat z listą IP, 2FA na giełdzie. Zależności E14 na tej ścieżce: decyzja M20.
+Uruchamia wyłącznie właściciel.
+
+### Testy
+
+| Co sprawdzamy        | Jak                                                                                              | Narzędzie                         | Wynik poprawny                                                     | Przy niepowodzeniu |
+| -------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------- | ------------------------------------------------------------------ | ------------------ |
+| Strażnik ryzyka      | Każda reguła na przypadkach brzegowych; losowe ciągi decyzji (Hypothesis); kontrakt importów     | pytest, Hypothesis, import-linter | 0 naruszeń niezmienników; 0 importów AI w `bot_core`               | Blokada G21a       |
+| Krachy               | 5 dat: cały potok i strażnik z wymuszonymi kartami, poślizg ×10                                  | pytest (raport)                   | 0 naruszeń niezmienników; obsunięcie raportowane (cel ≤ 15%)       | Blokada G21a       |
+| Dziennik decyzji     | 100 losowych decyzji odtworzonych z dziennika                                                    | pytest + Postgres                 | Ta sama decyzja i klasa; liczby do 1e-9                            | Blokada G21a       |
+| Analityk LLM i panel | Atrapa LLM, schemat rekordu, Vitest, Playwright, axe, liczby = API, protokół „karta bez pytania” | pytest, Vitest, Playwright        | 100% rekordów zgodnych ze schematem; 0 naruszeń axe; protokół 100% | Blokada G21b       |
+| Paper trading        | Do 100 transakcji, najwyżej 12 tygodni; mistrz zamrożony; progi w wersji „paper”                 | raport                            | Wszystkie progi z `testy.md` 3c; G14a „paper = backtest”           | Mózg w Obserwacji  |
+| Uczenie ciągłe       | Gorszy pretendent nie zastępuje mistrza; sztuczny dryf i spadek wyniku wykryte                   | pytest                            | Mistrz zostaje; dryf i CUSUM wykryte w zadanym oknie               | Blokada G21c       |
