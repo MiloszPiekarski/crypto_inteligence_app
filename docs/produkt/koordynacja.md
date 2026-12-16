@@ -116,8 +116,9 @@ po G20a; jeśli wtedy E19 już się skończy, 03 i 02 mogą biec razem z Mózgie
 
 Dotąd (E19, Mózg AI): numer kolejny po `main`, a przy łańcuchu PR-ów (S12a → S13) kolejne
 numery w gałęziach ułożonych jedna na drugiej; Mózg AI ustala numer „na aktualnym `main`
-w chwili PR” (ADR-0012, decyzja M6). Stan 16.12.2026: `main` kończy się na **0012**; **0013**
-i **0014** zajmują otwarte PR-y E19 (#342–#345). Pierwszy wolny numer: **0015**.
+w chwili PR” (ADR-0012, decyzja M6). Numery zmieniają się z każdym scaleniem (16.12.2026
+wieczorem `main` kończył się na 0014, a 0015 rezerwował otwarty PR #349), więc ten plik nie
+podaje stałego „pierwszego wolnego numeru”: ustalasz go zawsze według zasady 2.
 
 Zasady:
 
