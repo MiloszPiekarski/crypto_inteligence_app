@@ -375,6 +375,7 @@ i tabela testów karty) i dodaje job do macierzy `ci.yml` (`gate-next`).
 | G18    | odczyt zgodny z eksploratorem na 50 tokenach, kalibracja, kredyty < 80%                 | całe E18; klucz Helius                                                                                                                 | po G16, G13, G11a                   |
 
 `docs/wymagania.yaml`: pola `target` i `gate` (pełne progi) są wypełnione dla wszystkich
-54 wymagań obu ścieżek (`make requirements-check`: 47 F, 7 NF, 0 błędów, 16.12.2026). Jedyne
-`gate: null` to F-34 (E17, etap bez jednej bramki), zgodnie z regułą „etap bez bramki: null”.
-Wymagania Mózgu AI (F-48–F-53) dodaje PR #347.
+54 wymagań obu ścieżek sprzed Mózgu AI (`make requirements-check`: 47 F, 7 NF, 0 błędów,
+16.12.2026). Jedyne `gate: null` to F-34 (E17, etap bez jednej bramki), zgodnie z regułą
+„etap bez bramki: null”. Wymagania Mózgu AI (F-48–F-53) dodał scalony PR #347; razem 53 F,
+7 NF, 0 błędów.
