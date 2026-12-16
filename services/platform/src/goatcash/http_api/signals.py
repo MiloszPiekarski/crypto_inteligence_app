@@ -38,6 +38,7 @@ from goatcash.http_api.schemas import (
     FutureChart,
     FutureCheck,
     FutureLevel,
+    QuarterlyPlan,
     SignalHistory,
     SignalsNow,
     SignalTypeInfo,
@@ -57,6 +58,8 @@ from goatcash.signals.api import (
     FundingService,
     FundingView,
     FuturePaths,
+    QuarterlyReader,
+    QuarterlyView,
     Settled,
     SignalReader,
     StoredCarry,
@@ -66,7 +69,9 @@ from goatcash.signals.api import (
     load_carry,
     load_funding,
     load_future_check,
+    load_quarterly,
     load_types,
+    quarterly_views,
     reasons,
     simulate,
     spec_of,
@@ -242,6 +247,55 @@ def _confident(f: FuturePaths) -> ConfidentForecast:
 
 def _ms_dt(ms: int) -> datetime:
     return datetime.fromtimestamp(ms / 1000, UTC)
+
+
+def quarterly_plans(request: Request, base: str | None = None) -> list[QuarterlyPlan]:
+    """Plany kontraktów kwartalnych (S12a) z najnowszych cen w bazie; pusto bez czytnika, bez
+    świeżych cen albo przy błędzie odczytu (log: reszta odpowiedzi działa)."""
+    reader: QuarterlyReader | None = getattr(request.app.state, "quarterly", None)
+    if reader is None:
+        return []
+    try:
+        cfg = getattr(request.app.state, "quarterly_cfg", None) or load_quarterly()
+        request.app.state.quarterly_cfg = cfg
+        now_ms = int(request.app.state.clock().timestamp() * 1000)
+        rows = reader.latest(load_universe().quote.symbol, cfg.exchange, now_ms - 6 * 3_600_000)
+        views = quarterly_views(cfg, rows, now_ms)
+        return [_quarterly(cfg, v) for v in views if base is None or v.base == base]
+    except Exception:
+        logging.getLogger("goatcash.http_api").exception("kontrakty kwartalne: odczyt nieudany")
+        return []
+
+
+def _quarterly(cfg: Any, v: QuarterlyView) -> QuarterlyPlan:
+    return QuarterlyPlan(
+        asset=v.base,
+        exchange="binance",
+        contract=v.contract,
+        expiry=_ms_dt(v.expiry_ms),
+        as_of=_ms_dt(v.as_of_ms),
+        spot=v.spot,
+        future=v.future,
+        days=v.days,
+        premium=v.premium,
+        locked=v.locked,
+        annual=v.annual,
+        signal=v.signal,
+        no_signal=v.no_signal,
+        threshold_annual=cfg.threshold_annual,
+        min_days=cfg.min_days,
+        max_days=cfg.max_days,
+        cost=cfg.cost,
+        test_entries=cfg.test_entries,
+        test_contracts=cfg.test_contracts,
+        test_positive=cfg.test_positive,
+        test_mean=cfg.test_mean,
+        test_min=cfg.test_min,
+        test_worst_short=cfg.test_worst_short,
+        test_exit_gap=cfg.test_exit_gap,
+        test_from=cfg.period_from,
+        test_to=cfg.period_to,
+    )
 
 
 def funding_out(v: FundingView) -> FundingForecast:
@@ -421,6 +475,7 @@ def list_signals(data: Signals, request: Request) -> SignalsNow:
         signals=[trade_signal(s) for s in data.current() if s.live(_ms(now))],
         carry=[] if cstore is None else [carry_signal(c) for c in cstore.open()],
         carry_type=ctype,
+        quarterly=quarterly_plans(request),
         types=infos,
         enabled_types=_enabled(infos) + _carry_enabled(ctype),
         next_check=next_check(now),
@@ -510,6 +565,7 @@ def asset_signal(asset_id: AssetId, store: Reader, data: Signals, request: Reque
         reason=reason,
         last_closed=None if closed is None else trade_signal(closed),
         carry=None if carry_now is None else carry_signal(carry_now),
+        quarterly=quarterly_plans(request, asset.symbol),
         enabled_types=enabled + _carry_enabled(ctype),
         min_signals=WINDOW,
         next_check=next_check(now),

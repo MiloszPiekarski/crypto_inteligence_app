@@ -41,6 +41,8 @@ PUBLIC_TABLES = {
     "notifications",
     "premium_index",
     "carry_signals",
+    # Kontrakty kwartalne (0013, S12a)
+    "futures_basis",
     # Teksty
     "news_items", "news_events", "embeddings",
     # Użytkownicy (Better Auth + nasze)

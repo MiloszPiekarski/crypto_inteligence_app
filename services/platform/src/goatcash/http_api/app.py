@@ -58,7 +58,9 @@ from goatcash.signals.api import (
     FundingReader,
     PostgresCarryStore,
     PostgresFundingReader,
+    PostgresQuarterlyReader,
     PostgresSignalReader,
+    QuarterlyReader,
     SignalReader,
 )
 from goatcash.users.api import (
@@ -142,6 +144,14 @@ def carry_from_env() -> CarryStore | None:
     return PostgresCarryStore.from_url(url, read_only=True)
 
 
+def quarterly_from_env() -> QuarterlyReader | None:
+    """Premia kontraktów kwartalnych tylko do odczytu (S12a; konto goatcash_api: SELECT)."""
+    url = os.environ.get("GOATCASH_DATABASE_URL")
+    if not url:
+        return None
+    return PostgresQuarterlyReader.from_url(url)
+
+
 def funding_from_env() -> FundingReader | None:
     """Funding tylko do odczytu (S10b; konto goatcash_api: SELECT na funding_rates)."""
     url = os.environ.get("GOATCASH_DATABASE_URL")
@@ -150,19 +160,24 @@ def funding_from_env() -> FundingReader | None:
     return PostgresFundingReader.from_url(url)
 
 
-def _signals_state(
+def _signals_state(  # noqa: PLR0913 (czytniki sygnałów, carry, kwartalnych, fundingu)
     app: FastAPI,
     *,
     from_env: bool,
     signals: SignalReader | None,
     carry: CarryStore | None,
+    quarterly: QuarterlyReader | None,
     funding: FundingReader | None,
 ) -> None:
-    """Ledger sygnałów, dziennik carry i funding: atrapy w testach, z env w procesie api."""
+    """Ledger sygnałów, dziennik carry, kontrakty kwartalne i funding: atrapy w testach, z env
+    w procesie api."""
     app.state.signals = (
         signals if signals is not None else (signals_from_env() if from_env else None)
     )
     app.state.carry = carry if carry is not None else (carry_from_env() if from_env else None)
+    app.state.quarterly = (
+        quarterly if quarterly is not None else (quarterly_from_env() if from_env else None)
+    )
     app.state.funding = (
         funding if funding is not None else (funding_from_env() if from_env else None)
     )
@@ -235,6 +250,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     generator_agent: Generator | None = None,
     signal_reader: SignalReader | None = None,
     carry_reader: CarryStore | None = None,
+    quarterly_reader: QuarterlyReader | None = None,
     funding_reader: FundingReader | None = None,
 ) -> FastAPI:
     """`valkey` i `invalidator` podają testy; bez nich konfiguracja z `GOATCASH_VALKEY_URL`
@@ -264,6 +280,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
             app.state.narratives,
             app.state.signals,
             app.state.carry,
+            app.state.quarterly,
             app.state.funding,
             getattr(app.state, "funding_service", None),
         ):
@@ -322,6 +339,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
         from_env=reader is None,
         signals=signal_reader,
         carry=carry_reader,
+        quarterly=quarterly_reader,
         funding=funding_reader,
     )
     app.state.backtest_slots = threading.BoundedSemaphore(backtests.MAX_CONCURRENT)

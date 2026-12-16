@@ -572,6 +572,14 @@
             "title": "Next Check",
             "type": "string"
           },
+          "quarterly": {
+            "description": "kontrakty kwartalne tej waluty (S12a)",
+            "items": {
+              "$ref": "#/components/schemas/QuarterlyPlan"
+            },
+            "title": "Quarterly",
+            "type": "array"
+          },
           "reason": {
             "anyOf": [
               {
@@ -614,6 +622,7 @@
           "reason",
           "last_closed",
           "carry",
+          "quarterly",
           "enabled_types",
           "min_signals",
           "next_check",
@@ -4015,6 +4024,196 @@
         "title": "Quantiles",
         "type": "object"
       },
+      "QuarterlyPlan": {
+        "additionalProperties": false,
+        "description": "Kup spot, sprzedaj kontrakt kwartalny, trzymaj do wygaśnięcia (S12a, decyzja S28): zysk\nznany przy wejściu; sygnał tylko przy premii po kosztach ≥ progu w skali roku i 14–120 dniach\ndo wygaśnięcia (w teście zysk w 100% takich wejść).",
+        "properties": {
+          "annual": {
+            "description": "`locked` w skali roku",
+            "title": "Annual",
+            "type": "number"
+          },
+          "as_of": {
+            "description": "zamknięcie świecy 1 h, z której są ceny",
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "asset": {
+            "examples": [
+              "BTC"
+            ],
+            "pattern": "^[A-Z0-9]{2,15}$",
+            "title": "Asset",
+            "type": "string"
+          },
+          "contract": {
+            "description": "kontrakt kwartalny USDT-M, np. BTCUSDT_270326",
+            "title": "Contract",
+            "type": "string"
+          },
+          "cost": {
+            "description": "koszty czterech stron zleceniami z limitem",
+            "minimum": 0.0,
+            "title": "Cost",
+            "type": "number"
+          },
+          "days": {
+            "description": "dni do wygaśnięcia",
+            "exclusiveMinimum": 0.0,
+            "title": "Days",
+            "type": "number"
+          },
+          "exchange": {
+            "const": "binance",
+            "title": "Exchange",
+            "type": "string"
+          },
+          "expiry": {
+            "description": "wygaśnięcie 08:00 UTC (rozliczenie: średnia indeksu z 07:30–08:00)",
+            "format": "date-time",
+            "title": "Expiry",
+            "type": "string"
+          },
+          "future": {
+            "exclusiveMinimum": 0.0,
+            "title": "Future",
+            "type": "number"
+          },
+          "locked": {
+            "description": "zysk do wygaśnięcia po kosztach (nominał jednej nogi)",
+            "title": "Locked",
+            "type": "number"
+          },
+          "max_days": {
+            "description": "najwięcej dni do wygaśnięcia przy sygnale",
+            "minimum": 1.0,
+            "title": "Max Days",
+            "type": "integer"
+          },
+          "min_days": {
+            "description": "najmniej dni do wygaśnięcia przy sygnale",
+            "minimum": 1.0,
+            "title": "Min Days",
+            "type": "integer"
+          },
+          "no_signal": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ponizej_progu",
+                  "za_krotko",
+                  "za_dlugo"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Signal"
+          },
+          "premium": {
+            "description": "cena kontraktu / spot − 1",
+            "title": "Premium",
+            "type": "number"
+          },
+          "signal": {
+            "title": "Signal",
+            "type": "boolean"
+          },
+          "spot": {
+            "exclusiveMinimum": 0.0,
+            "title": "Spot",
+            "type": "number"
+          },
+          "test_contracts": {
+            "minimum": 1.0,
+            "title": "Test Contracts",
+            "type": "integer"
+          },
+          "test_entries": {
+            "description": "wejścia z premią ≥ progu w teście",
+            "minimum": 1.0,
+            "title": "Test Entries",
+            "type": "integer"
+          },
+          "test_exit_gap": {
+            "description": "najwięcej: sprzedaż spotu w oknie rozliczenia vs cena rozliczenia",
+            "minimum": 0.0,
+            "title": "Test Exit Gap",
+            "type": "number"
+          },
+          "test_from": {
+            "format": "date",
+            "title": "Test From",
+            "type": "string"
+          },
+          "test_mean": {
+            "title": "Test Mean",
+            "type": "number"
+          },
+          "test_min": {
+            "description": "najgorszy wynik w teście",
+            "title": "Test Min",
+            "type": "number"
+          },
+          "test_positive": {
+            "description": "odsetek wejść z zyskiem w teście",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Test Positive",
+            "type": "number"
+          },
+          "test_to": {
+            "format": "date",
+            "title": "Test To",
+            "type": "string"
+          },
+          "test_worst_short": {
+            "description": "najgorszy ruch przeciw krótkiej nodze w teście (zamknięcia godzinowe, dolne oszacowanie): tyle depozytu potrzeba bez zabezpieczenia spotem",
+            "minimum": 0.0,
+            "title": "Test Worst Short",
+            "type": "number"
+          },
+          "threshold_annual": {
+            "description": "próg sygnału w skali roku",
+            "exclusiveMinimum": 0.0,
+            "title": "Threshold Annual",
+            "type": "number"
+          }
+        },
+        "required": [
+          "asset",
+          "exchange",
+          "contract",
+          "expiry",
+          "as_of",
+          "spot",
+          "future",
+          "days",
+          "premium",
+          "locked",
+          "annual",
+          "signal",
+          "no_signal",
+          "threshold_annual",
+          "min_days",
+          "max_days",
+          "cost",
+          "test_entries",
+          "test_contracts",
+          "test_positive",
+          "test_mean",
+          "test_min",
+          "test_worst_short",
+          "test_exit_gap",
+          "test_from",
+          "test_to"
+        ],
+        "title": "QuarterlyPlan",
+        "type": "object"
+      },
       "RegimeMetrics": {
         "additionalProperties": false,
         "properties": {
@@ -4674,6 +4873,14 @@
             "title": "Note",
             "type": "string"
           },
+          "quarterly": {
+            "description": "kontrakty kwartalne (S12a): plan albo brak sygnału z powodem; pusto bez świeżych cen",
+            "items": {
+              "$ref": "#/components/schemas/QuarterlyPlan"
+            },
+            "title": "Quarterly",
+            "type": "array"
+          },
           "signals": {
             "items": {
               "$ref": "#/components/schemas/TradeSignal"
@@ -4706,6 +4913,7 @@
           "signals",
           "carry",
           "carry_type",
+          "quarterly",
           "types",
           "enabled_types",
           "walk_forward_from",
