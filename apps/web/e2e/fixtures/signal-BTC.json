@@ -50,5 +50,35 @@
   "enabled_types": 3,
   "min_signals": 30,
   "next_check": "2026-12-05T12:05:00Z",
-  "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
+  "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie.",
+  "quarterly": [
+    {
+      "asset": "BTC",
+      "exchange": "binance",
+      "contract": "BTCUSDT_270326",
+      "expiry": "2027-03-26T08:00:00Z",
+      "as_of": "2026-12-05T11:00:00Z",
+      "spot": 90000.0,
+      "future": 92500.0,
+      "days": 110.875,
+      "premium": 0.02777777777777768,
+      "locked": 0.025077777777777678,
+      "annual": 0.08255593135412718,
+      "signal": true,
+      "no_signal": null,
+      "threshold_annual": 0.05,
+      "min_days": 14,
+      "max_days": 120,
+      "cost": 0.0027,
+      "test_entries": 1764,
+      "test_contracts": 34,
+      "test_positive": 1.0,
+      "test_mean": 0.02299,
+      "test_min": 0.001989,
+      "test_worst_short": 1.7584,
+      "test_exit_gap": 0.000778,
+      "test_from": "2021-02-04",
+      "test_to": "2026-09-11"
+    }
+  ]
 }

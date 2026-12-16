@@ -1,0 +1,278 @@
+{
+  "BTC": {
+    "entries": 2142,
+    "contracts": 23,
+    "locked_positive": 1871,
+    "realized_positive_when_locked_positive": 0.9963,
+    "err_mean": -4e-6,
+    "err_p01": -0.000286,
+    "err_p99": 0.000905,
+    "conv_gap_abs_max": 0.000567,
+    "worst_short_p99": 0.8223,
+    "worst_short_max": 0.9972,
+    "by_threshold": {
+      "0.0": {
+        "entries": 1871,
+        "share_of_days": 0.8955,
+        "realized_positive": 0.9963,
+        "realized_mean": 0.013336,
+        "realized_min": -0.000208,
+        "worst_short_max": 0.9972
+      },
+      "0.03": {
+        "entries": 1318,
+        "share_of_days": 0.6386,
+        "realized_positive": 1.0,
+        "realized_mean": 0.017828,
+        "realized_min": 0.001256,
+        "worst_short_max": 0.9972
+      },
+      "0.05": {
+        "entries": 930,
+        "share_of_days": 0.4455,
+        "realized_positive": 1.0,
+        "realized_mean": 0.022137,
+        "realized_min": 0.001989,
+        "worst_short_max": 0.9972
+      },
+      "0.08": {
+        "entries": 551,
+        "share_of_days": 0.2615,
+        "realized_positive": 1.0,
+        "realized_mean": 0.029056,
+        "realized_min": 0.004291,
+        "worst_short_max": 0.9564
+      },
+      "0.1": {
+        "entries": 411,
+        "share_of_days": 0.1942,
+        "realized_positive": 1.0,
+        "realized_mean": 0.033568,
+        "realized_min": 0.004385,
+        "worst_short_max": 0.7733
+      }
+    },
+    "by_year": {
+      "2021": {
+        "entries": 301,
+        "annual_median": 0.1081,
+        "share_annual_ge_5pct": 0.7442,
+        "share_annual_ge_10pct": 0.5282
+      },
+      "2022": {
+        "entries": 330,
+        "annual_median": 0.0059,
+        "share_annual_ge_5pct": 0.0636,
+        "share_annual_ge_10pct": 0.0
+      },
+      "2023": {
+        "entries": 376,
+        "annual_median": 0.0398,
+        "share_annual_ge_5pct": 0.3537,
+        "share_annual_ge_10pct": 0.0479
+      },
+      "2024": {
+        "entries": 426,
+        "annual_median": 0.0992,
+        "share_annual_ge_5pct": 0.9296,
+        "share_annual_ge_10pct": 0.4953
+      },
+      "2025": {
+        "entries": 425,
+        "annual_median": 0.0408,
+        "share_annual_ge_5pct": 0.3671,
+        "share_annual_ge_10pct": 0.0541
+      },
+      "2026": {
+        "entries": 284,
+        "annual_median": 0.0137,
+        "share_annual_ge_5pct": 0.0,
+        "share_annual_ge_10pct": 0.0
+      }
+    }
+  },
+  "ETH": {
+    "entries": 2141,
+    "contracts": 23,
+    "locked_positive": 1699,
+    "realized_positive_when_locked_positive": 0.99,
+    "err_mean": 2.7e-5,
+    "err_p01": -0.000272,
+    "err_p99": 0.001136,
+    "conv_gap_abs_max": 0.000778,
+    "worst_short_p99": 1.1801,
+    "worst_short_max": 1.7584,
+    "by_threshold": {
+      "0.0": {
+        "entries": 1699,
+        "share_of_days": 0.8154,
+        "realized_positive": 0.99,
+        "realized_mean": 0.014077,
+        "realized_min": -0.000165,
+        "worst_short_max": 1.7584
+      },
+      "0.03": {
+        "entries": 1156,
+        "share_of_days": 0.5579,
+        "realized_positive": 1.0,
+        "realized_mean": 0.019371,
+        "realized_min": 0.001669,
+        "worst_short_max": 1.7584
+      },
+      "0.05": {
+        "entries": 834,
+        "share_of_days": 0.3988,
+        "realized_positive": 1.0,
+        "realized_mean": 0.023941,
+        "realized_min": 0.002537,
+        "worst_short_max": 1.7584
+      },
+      "0.08": {
+        "entries": 525,
+        "share_of_days": 0.2473,
+        "realized_positive": 1.0,
+        "realized_mean": 0.030886,
+        "realized_min": 0.004336,
+        "worst_short_max": 1.7584
+      },
+      "0.1": {
+        "entries": 415,
+        "share_of_days": 0.1953,
+        "realized_positive": 1.0,
+        "realized_mean": 0.035045,
+        "realized_min": 0.004336,
+        "worst_short_max": 1.7584
+      }
+    },
+    "by_year": {
+      "2021": {
+        "entries": 300,
+        "annual_median": 0.1275,
+        "share_annual_ge_5pct": 0.7533,
+        "share_annual_ge_10pct": 0.5767
+      },
+      "2022": {
+        "entries": 330,
+        "annual_median": -0.0126,
+        "share_annual_ge_5pct": 0.0788,
+        "share_annual_ge_10pct": 0.0
+      },
+      "2023": {
+        "entries": 376,
+        "annual_median": 0.0306,
+        "share_annual_ge_5pct": 0.1915,
+        "share_annual_ge_10pct": 0.0266
+      },
+      "2024": {
+        "entries": 426,
+        "annual_median": 0.1016,
+        "share_annual_ge_5pct": 0.8944,
+        "share_annual_ge_10pct": 0.5094
+      },
+      "2025": {
+        "entries": 425,
+        "annual_median": 0.0341,
+        "share_annual_ge_5pct": 0.3035,
+        "share_annual_ge_10pct": 0.0353
+      },
+      "2026": {
+        "entries": 284,
+        "annual_median": 0.0008,
+        "share_annual_ge_5pct": 0.0,
+        "share_annual_ge_10pct": 0.0
+      }
+    }
+  },
+  "razem": {
+    "entries": 4283,
+    "contracts": 46,
+    "locked_positive": 3570,
+    "realized_positive_when_locked_positive": 0.9933,
+    "err_mean": 1.1e-5,
+    "err_p01": -0.000275,
+    "err_p99": 0.001112,
+    "conv_gap_abs_max": 0.000778,
+    "worst_short_p99": 1.0312,
+    "worst_short_max": 1.7584,
+    "by_threshold": {
+      "0.0": {
+        "entries": 3570,
+        "share_of_days": 0.9037,
+        "realized_positive": 0.9933,
+        "realized_mean": 0.013689,
+        "realized_min": -0.000208,
+        "worst_short_max": 1.7584
+      },
+      "0.03": {
+        "entries": 2474,
+        "share_of_days": 0.6509,
+        "realized_positive": 1.0,
+        "realized_mean": 0.018549,
+        "realized_min": 0.001256,
+        "worst_short_max": 1.7584
+      },
+      "0.05": {
+        "entries": 1764,
+        "share_of_days": 0.4562,
+        "realized_positive": 1.0,
+        "realized_mean": 0.02299,
+        "realized_min": 0.001989,
+        "worst_short_max": 1.7584
+      },
+      "0.08": {
+        "entries": 1076,
+        "share_of_days": 0.2737,
+        "realized_positive": 1.0,
+        "realized_mean": 0.029949,
+        "realized_min": 0.004291,
+        "worst_short_max": 1.7584
+      },
+      "0.1": {
+        "entries": 826,
+        "share_of_days": 0.2085,
+        "realized_positive": 1.0,
+        "realized_mean": 0.03431,
+        "realized_min": 0.004336,
+        "worst_short_max": 1.7584
+      }
+    },
+    "by_year": {
+      "2021": {
+        "entries": 601,
+        "annual_median": 0.1202,
+        "share_annual_ge_5pct": 0.7488,
+        "share_annual_ge_10pct": 0.5524
+      },
+      "2022": {
+        "entries": 660,
+        "annual_median": -0.0029,
+        "share_annual_ge_5pct": 0.0712,
+        "share_annual_ge_10pct": 0.0
+      },
+      "2023": {
+        "entries": 752,
+        "annual_median": 0.0352,
+        "share_annual_ge_5pct": 0.2726,
+        "share_annual_ge_10pct": 0.0372
+      },
+      "2024": {
+        "entries": 852,
+        "annual_median": 0.1001,
+        "share_annual_ge_5pct": 0.912,
+        "share_annual_ge_10pct": 0.5023
+      },
+      "2025": {
+        "entries": 850,
+        "annual_median": 0.0378,
+        "share_annual_ge_5pct": 0.3353,
+        "share_annual_ge_10pct": 0.0447
+      },
+      "2026": {
+        "entries": 568,
+        "annual_median": 0.005,
+        "share_annual_ge_5pct": 0.0,
+        "share_annual_ge_10pct": 0.0
+      }
+    }
+  }
+}

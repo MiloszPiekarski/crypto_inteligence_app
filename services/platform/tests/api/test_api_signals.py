@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, cast
 
+import pytest
 from api_data import clock, reader, signal_rows, signals
 from fastapi.testclient import TestClient
 from httpx import Response
@@ -163,3 +164,56 @@ def test_carry_signal_type_and_asset_plan() -> None:
     assert eth["carry"] is None
     code, hist = get("/v1/signals/history", client, limit=10)
     assert [x["status"] for x in hist["carry"]] == ["open"]
+
+
+class _BrokenQuarterly:
+    def latest(self, quote: str, exchange: str, since_ms: int) -> list[Any]:
+        raise RuntimeError("baza niedostępna")
+
+
+def test_quarterly_plans_in_signals_and_asset() -> None:
+    """S12a: plany kontraktów kwartalnych w `/v1/signals` i na stronie waluty (tylko jej
+    kontrakty), wyliczone `quarterly_views` z najnowszych cen; błąd odczytu: pusta lista, reszta
+    odpowiedzi działa; bez czytnika: pusta lista."""
+    from goatcash.signals.api import (  # noqa: PLC0415
+        InMemoryQuarterlyReader,
+        QuarterlyRow,
+        load_quarterly,
+        quarterly_views,
+    )
+
+    now = clock()
+    now_ms = int(now.timestamp() * 1000)
+    h = 3_600_000
+    ts = now_ms // h * h - h
+    rows = [
+        QuarterlyRow("BTC", "BTCUSDT_270326", ts + h + 90 * 86_400_000, ts, 100_000.0, 102_000.0),
+        QuarterlyRow("ETH", "ETHUSDT_270326", ts + h + 90 * 86_400_000, ts, 3_000.0, 3_003.0),
+    ]
+    app = create_app(
+        reader(), signal_reader=signals(), quarterly_reader=InMemoryQuarterlyReader(rows),
+        clock=clock,
+    )  # fmt: skip
+    client = TestClient(app)
+    code, body = get("/v1/signals", client)
+    assert code == 200
+    q = {x["contract"]: x for x in body["quarterly"]}
+    want = {v.contract: v for v in quarterly_views(load_quarterly(), rows, now_ms)}
+    assert set(q) == set(want) == {"BTCUSDT_270326", "ETHUSDT_270326"}
+    assert q["BTCUSDT_270326"]["signal"] is True  # 2% na 90 dni po kosztach: ok. 7% rocznie
+    assert q["ETHUSDT_270326"]["signal"] is False
+    assert q["ETHUSDT_270326"]["no_signal"] == "ponizej_progu"
+    for c, v in want.items():
+        assert q[c]["annual"] == pytest.approx(v.annual)
+        assert q[c]["test_positive"] == 1.0
+    code, body = get(f"/v1/assets/{asset_public_id('BTC')}/signal", client)
+    assert code == 200
+    assert [x["contract"] for x in body["quarterly"]] == ["BTCUSDT_270326"]
+    broken = create_app(
+        reader(), signal_reader=signals(), quarterly_reader=_BrokenQuarterly(), clock=clock
+    )
+    code, body = get("/v1/signals", TestClient(broken))
+    assert code == 200
+    assert body["quarterly"] == []
+    code, body = get("/v1/signals")
+    assert body["quarterly"] == []
