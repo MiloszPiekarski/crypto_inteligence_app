@@ -114,6 +114,7 @@ async def run_connection(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
     *,
     outbox: asyncio.Queue[str] | None = None,
     on_connect: Callable[[], None] | None = None,
+    on_disconnect: Callable[[], None] | None = None,
     clock_ms: Callable[[], int] = wall_clock_ms,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     backoff: Backoff | None = None,
@@ -126,6 +127,7 @@ async def run_connection(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
     klienta i protokołu kończą połączenie i są liczone w `stats.errors`; potem ponowne łączenie
     z opóźnieniem. `on_message` nie powinna zgłaszać wyjątków (`Pipeline` zamienia błędy
     wiadomości na zdarzenia kontroli jakości); wyjątek spoza `RECONNECT_ERRORS` kończy zadanie.
+    `on_disconnect` po każdym zerwaniu (np. arkusze przestają być aktualne do nowej migawki).
     """
     backoff = backoff or Backoff()
     stats = stats or ConnectionStats()
@@ -151,6 +153,8 @@ async def run_connection(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
             stats.errors += 1
             LOG.warning("%s: połączenie przerwane (%s: %s)", conn.url, type(exc).__name__, exc)
         stats.disconnects += 1
+        if on_disconnect is not None:
+            on_disconnect()
         if stop.is_set():
             break
         if (clock_ms() - started) / 1000 >= backoff.stable_after_s:

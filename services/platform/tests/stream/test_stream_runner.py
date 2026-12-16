@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+import gzip
 import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from goatcash.stream._impl.archive import DiskUsage
-from goatcash.stream._impl.runner import is_book_message, percentile
+import pytest
+
+from goatcash.stream import __main__ as cli
+from goatcash.stream._impl.archive import ArchiveWriteError, DiskUsage
+from goatcash.stream._impl.runner import FLOW_MS, Collector, is_book_message, percentile
+from goatcash.stream._impl.transport import Connector
 from goatcash.stream.api import Feed, RawArchive, iter_archive, run
 
 OKX_PUB = "wss://ws.okx.com:8443/ws/v5/public"
@@ -21,21 +26,27 @@ def plenty(_: Path) -> DiskUsage:
     return DiskUsage(100, 10, 90)
 
 
+def only(directory: Path) -> Path:
+    (path,) = directory.glob("*.jsonl.gz")
+    return path
+
+
 def test_archive_rotates_by_exchange_and_hour_and_reads_back(tmp_path: Path) -> None:
-    arch = RawArchive(tmp_path, disk_usage=plenty)
+    arch = RawArchive(tmp_path, disk_usage=plenty, run_id="7")
     arch.add("okx", OKX_BIZ, 1_000, '{"a":1}')
     arch.add("okx", OKX_BIZ, HOUR + 5, '{"a":2}')
     arch.add("bybit", "wss://b", 2_000, '{"b":1}')
     arch.flush(10_000, force=True)
     arch.add("okx", OKX_BIZ, 3_000, '{"a":3}')  # drugi człon gzip w tym samym pliku
     arch.flush(30_000, force=True)
-    first = tmp_path / "okx" / "1970-01-01" / "00.jsonl.gz"
+    first = tmp_path / "okx" / "1970-01-01" / "00.7.jsonl.gz"
     assert [r[2] for r in iter_archive(first)] == ['{"a":1}', '{"a":3}']
-    assert [r[1] for r in iter_archive(tmp_path / "okx" / "1970-01-01" / "01.jsonl.gz")] == [
+    assert [r[1] for r in iter_archive(tmp_path / "okx" / "1970-01-01" / "01.7.jsonl.gz")] == [
         HOUR + 5
     ]
     assert (
-        next(iter(iter_archive(tmp_path / "bybit" / "1970-01-01" / "00.jsonl.gz")))[0] == "wss://b"
+        next(iter(iter_archive(tmp_path / "bybit" / "1970-01-01" / "00.7.jsonl.gz")))[0]
+        == "wss://b"
     )
     assert arch.stats.records == 4
     assert arch.stats.bytes_written > 0
@@ -47,9 +58,52 @@ def test_archive_flush_interval(tmp_path: Path) -> None:
     arch.flush(1_000)
     arch.add("okx", OKX_BIZ, 2_000, "y")
     arch.flush(5_000)  # przed upływem 10 s: bez zapisu
-    assert len(list(iter_archive(tmp_path / "okx" / "1970-01-01" / "00.jsonl.gz"))) == 1
+    assert len(list(iter_archive(only(tmp_path / "okx" / "1970-01-01")))) == 1
     arch.flush(11_001)
-    assert len(list(iter_archive(tmp_path / "okx" / "1970-01-01" / "00.jsonl.gz"))) == 2
+    assert len(list(iter_archive(only(tmp_path / "okx" / "1970-01-01")))) == 2
+
+
+def test_new_process_writes_new_file_and_reader_skips_truncated_tail(tmp_path: Path) -> None:
+    """Awaria w trakcie zapisu zostawia ucięty człon: odczyt zwraca wszystko przed nim,
+    a proces po restarcie pisze do nowego pliku (nie dopisuje za uszkodzeniem)."""
+    first = RawArchive(tmp_path, disk_usage=plenty, run_id="1")
+    first.add("okx", OKX_BIZ, 1_000, "a")
+    first.flush(1_000, force=True)
+    path = tmp_path / "okx" / "1970-01-01" / "00.1.jsonl.gz"
+    member = gzip.compress(b'{"url":"u","received_at_ms":2,"raw":"b"}\n')
+    with path.open("ab") as handle:
+        handle.write(member[: len(member) // 2])  # ucięty człon
+    assert [r[2] for r in iter_archive(path)] == ["a"]
+    path.write_bytes(path.read_bytes() + member)  # ktoś dopisał za uszkodzeniem
+    assert [r[2] for r in iter_archive(path)] == ["a"]  # bez wyjątku, bez śmieci
+    second = RawArchive(tmp_path, disk_usage=plenty, run_id="2")
+    second.add("okx", OKX_BIZ, 3_000, "c")
+    second.flush(3_000, force=True)
+    assert [r[2] for r in iter_archive(tmp_path / "okx" / "1970-01-01" / "00.2.jsonl.gz")] == ["c"]
+
+
+def test_failed_write_keeps_only_that_buffer_and_retries(tmp_path: Path) -> None:
+    arch = RawArchive(tmp_path, disk_usage=plenty, run_id="1")
+    (tmp_path / "bybit").write_text("plik zamiast katalogu")  # zapis bybit się nie uda
+    arch.add("okx", OKX_BIZ, 1_000, "o")
+    arch.add("bybit", "wss://b", 1_000, "b")
+    with pytest.raises(ArchiveWriteError):
+        arch.flush(1_000, force=True)
+    assert [r[2] for r in iter_archive(only(tmp_path / "okx" / "1970-01-01"))] == ["o"]
+    assert arch.stats.write_errors == 1
+    assert arch.stats.buffered_bytes > 0
+    (tmp_path / "bybit").unlink()
+    arch.flush(2_000, force=True)
+    assert [r[2] for r in iter_archive(only(tmp_path / "bybit" / "1970-01-01"))] == ["b"]
+    assert arch.stats.buffered_bytes == 0
+
+
+def test_buffer_limit_drops_instead_of_growing(tmp_path: Path) -> None:
+    arch = RawArchive(tmp_path, disk_usage=plenty, max_buffer_bytes=200)
+    for i in range(20):
+        arch.add("okx", OKX_BIZ, i, "x" * 50)
+    assert arch.stats.dropped_backlog > 0
+    assert arch.stats.buffered_bytes < 200 + 120
 
 
 def test_disk_guard_drops_books_then_everything(tmp_path: Path) -> None:
@@ -69,6 +123,8 @@ def test_book_message_detection_and_percentile() -> None:
     assert is_book_message('{"arg":{"channel":"books","instId":"BTC-USDT"},"action":"update"}')
     assert is_book_message('{"topic":"orderbook.50.BTCUSDT","type":"delta"}')
     assert not is_book_message('{"arg":{"channel":"trades-all"}}')
+    # potwierdzenie subskrypcji arkusza zostaje w archiwum
+    assert not is_book_message('{"event":"subscribe","arg":{"channel":"books","instId":"X"}}')
     assert percentile([], 0.5) is None
     assert percentile([5, 1, 3, 2, 4], 0.5) == 3
 
@@ -194,3 +250,107 @@ def test_run_paused_keeps_heartbeat_without_connections(tmp_path: Path) -> None:
     asyncio.run(main())
     assert calls == []
     assert (tmp_path / "hb").exists()
+
+
+def test_flowing_requires_recent_data_from_every_exchange(tmp_path: Path) -> None:
+    clock = {"t": 0}
+    collector = Collector(
+        Feed(symbols=("BTC-USDT",)), RawArchive(tmp_path, disk_usage=plenty), lambda: clock["t"]
+    )
+    assert collector.flowing(FLOW_MS - 1)  # start: czas na pierwsze połączenia
+    assert not collector.flowing(FLOW_MS + 1)  # nic nie przyszło
+    collector.on_message(OKX_BIZ)("{}", FLOW_MS)
+    assert not collector.flowing(FLOW_MS + 1)  # bybit milczy
+    collector.on_message("wss://stream.bybit.com/v5/public/linear")("{}", FLOW_MS)
+    assert collector.flowing(FLOW_MS + 1)
+    assert not collector.flowing(2 * FLOW_MS + 1)
+
+
+def run_until_done(tmp_path: Path, connector: Connector, archive: RawArchive) -> Collector:
+    async def main() -> Collector:
+        return await asyncio.wait_for(
+            run(
+                Feed(symbols=("BTC-USDT",), exchanges=("okx",)),
+                archive,
+                connector,
+                heartbeat=tmp_path / "hb",
+                tick_s=0.001,
+            ),
+            timeout=5,
+        )
+
+    return asyncio.run(main())
+
+
+def test_unexpected_connection_error_ends_process_with_failure(tmp_path: Path) -> None:
+    """Błąd spoza błędów sieci kończy zadanie połączenia: proces nie może trwać bez danych."""
+
+    @asynccontextmanager
+    async def connector(url: str) -> AsyncGenerator[FakeWs]:
+        if url == OKX_BIZ:
+            raise RuntimeError("błąd w kodzie")
+        yield FakeWs([], [])
+
+    archive = RawArchive(tmp_path / "arch", disk_usage=plenty)
+    archive.add("okx", OKX_BIZ, 1, "przed awarią")
+    collector = run_until_done(tmp_path, connector, archive)
+    assert collector.failed is not None
+    assert "RuntimeError" in collector.failed
+    rows = [r for p in (tmp_path / "arch").rglob("*.jsonl.gz") for r in iter_archive(p)]
+    assert [r[2] for r in rows] == ["przed awarią"]  # bufor zapisany przy wyjściu
+
+
+def test_repeated_archive_failures_end_process(tmp_path: Path) -> None:
+    @asynccontextmanager
+    async def connector(url: str) -> AsyncGenerator[FakeWs]:
+        yield FakeWs([], [])
+
+    (tmp_path / "arch").write_text("plik zamiast katalogu")
+    archive = RawArchive(tmp_path / "arch", disk_usage=plenty, flush_s=0)
+    collector = run_until_done(tmp_path, connector, archive)
+    assert collector.failed is not None
+    assert archive.stats.write_errors >= 6
+
+
+def test_disconnect_invalidates_books_and_connect_drops_stale_requests(tmp_path: Path) -> None:
+    collector = Collector(
+        Feed(symbols=("BTC-USDT",), exchanges=("okx",)),
+        RawArchive(tmp_path, disk_usage=plenty),
+        lambda: 0,
+    )
+    collector.on_message(OKX_PUB)(book("snapshot", 1, -1, 1_000), 1_000)
+    assert collector.pipeline.book_ready("okx", "BTC-USDT")
+    on_disconnect = collector.on_disconnect(OKX_PUB)
+    assert on_disconnect is not None
+    assert collector.on_disconnect(OKX_BIZ) is None
+    on_disconnect()
+    assert not collector.pipeline.book_ready("okx", "BTC-USDT")
+    assert collector.pipeline.top_books() == []
+    collector.outboxes.setdefault(OKX_PUB, asyncio.Queue()).put_nowait("stara prośba")
+    on_connect = collector.on_connect(OKX_PUB)
+    assert on_connect is not None
+    on_connect()
+    assert collector.outboxes[OKX_PUB].empty()
+
+
+@pytest.mark.parametrize(
+    ("stream", "ingest", "paused"),
+    [(None, None, False), ("1", None, True), (None, "1", True), ("0", "0", False)],
+)
+def test_cli_run_paused_flags(
+    monkeypatch: pytest.MonkeyPatch, stream: str | None, ingest: str | None, paused: bool
+) -> None:
+    seen: list[bool] = []
+    for name, value in (("GOATCASH_STREAM_PAUSED", stream), ("GOATCASH_INGEST_PAUSED", ingest)):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+
+    def fake_run(_out: Path, _pairs: int | None, p: bool) -> int:
+        seen.append(p)
+        return 0
+
+    monkeypatch.setattr(cli, "run_from_args", fake_run)
+    assert cli.main(["run", "--out", "/tmp/x"]) == 0  # noqa: S108
+    assert seen == [paused]

@@ -1184,6 +1184,12 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
 Wpis umieszczony przed sekcją E19, żeby nie kolidować z równoległą pracą nad S10b–S13 (druga
 rozmowa dopisuje na końcu pliku).
 
+- **Proces całodobowy: „żyje, ale nic nie zbiera” to najgorsza awaria** (recenzja M1 a2-0):
+  `asyncio` przechowuje wyjątek zadania do chwili, gdy ktoś go odczyta, więc `await stop.wait()`
+  przy martwym zadaniu połączenia trwa w nieskończoność, a heartbeat z osobnej pętli jest
+  zielony. Proces czeka na pierwsze zakończone zadanie, kończy się kodem ≠ 0 (restart
+  Dockera), a heartbeat mierzy przepływ danych, nie życie pętli. Pliki dopisywane członami
+  gzip: nowy plik na każde uruchomienie, bo człon ucięty przez awarię psuje odczyt reszty.
 - **Próg w bramce trzeba przeliczyć, zanim się go zapisze** (recenzja planu M0): „PSR ≥ 95%”
   po 4–8 tygodniach paper wymagałby rocznego Sharpe 4–6, a „pokrycie 77–83%” przy n = 300
   odrzuca poprawny przedział w 19% przypadków. Dla każdego progu statystycznego liczymy

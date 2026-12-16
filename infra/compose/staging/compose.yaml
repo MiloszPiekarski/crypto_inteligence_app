@@ -217,12 +217,17 @@ services:
       - streamdata:/data/stream
     networks: [stream-egress]
     read_only: true
-    tmpfs: [/tmp]
+    tmpfs: ["/tmp:size=16m"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 768m
+    pids_limit: 64
+    # SIGTERM: proces kończy połączenia i zapisuje bufory archiwum (do kilku sekund).
+    stop_grace_period: 30s
     healthcheck:
-      # Heartbeat co 10 s z pętli procesu; zawieszony proces > 2 min = unhealthy.
+      # Heartbeat co 1 s tylko wtedy, gdy każda giełda przysłała dane w ostatnich 90 s:
+      # zawieszony proces albo brak danych > 2 min = unhealthy. Awaria zadania kończy proces
+      # kodem 1 i restart: unless-stopped uruchamia go od nowa.
       test:
         [
           "CMD",

@@ -8,7 +8,17 @@ Każda wiadomość:
 Prośby `Pipeline` o ponowną subskrypcję arkusza idą do kolejek wysyłki połączeń. Co minutę
 w logu jeden wiersz JSON ze statystykami (wiadomości na adres, luki arkusza, błędy, opóźnienie
 p50 i p99, strumienie nieświeże, zapisane bajty, wolne miejsce): to są liczby do raportu
-tygodnia G20a. Heartbeat w /tmp co 10 s dla healthchecka Compose.
+tygodnia G20a.
+
+Odporność na pracę bez nadzoru (recenzja `docs/recenzje/mozg-ai-m1-a2-0.md`):
+- heartbeat w /tmp (healthcheck Compose) jest odświeżany tylko wtedy, gdy każda giełda
+  przysłała coś w ostatnich `FLOW_MS`, więc „żyje, ale nic nie zbiera” jest widoczne jako
+  `unhealthy`;
+- gdy którekolwiek zadanie (połączenie albo zegar) skończy się przed `stop`, proces zapisuje
+  bufory i kończy się kodem 1, a Docker (`restart: unless-stopped`) uruchamia go od nowa;
+  zapis archiwum nieudany `FLUSH_FAILURES_FATAL` razy z rzędu kończy proces tak samo;
+- po zerwaniu połączenia arkusze giełdy są unieważniane od razu (bez migawek zamrożonego
+  arkusza z bieżącym czasem odbioru), a stare prośby o ponowną subskrypcję są odrzucane.
 
 `paused` (zmienna `GOATCASH_STREAM_PAUSED=1` albo `GOATCASH_INGEST_PAUSED=1`): proces żyje
 i odświeża heartbeat, ale nie łączy się z giełdami (test Compose w CI, awaryjne wstrzymanie).
@@ -25,7 +35,7 @@ from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
-from goatcash.stream._impl.archive import RawArchive
+from goatcash.stream._impl.archive import ArchiveWriteError, RawArchive
 from goatcash.stream._impl.feed import Feed
 from goatcash.stream._impl.parse import BYBIT_SPOT_URL, OKX_PUBLIC_URL
 from goatcash.stream._impl.replay import Pipeline
@@ -36,6 +46,9 @@ HEARTBEAT = Path("/tmp/goatcash-stream.heartbeat")  # noqa: S108 (tmpfs kontener
 BOOK_URLS = {OKX_PUBLIC_URL: "okx", BYBIT_SPOT_URL: "bybit"}
 BOOK_SNAPSHOT_MS = 1_000
 STATS_MS = 60_000
+FLOW_MS = 90_000
+FLUSH_FAILURES_FATAL = 6
+SHUTDOWN_S = 2.0  # potem anulujemy: odebrane wiadomości są już w buforze archiwum
 
 
 def exchange_of(url: str) -> str:
@@ -43,8 +56,14 @@ def exchange_of(url: str) -> str:
 
 
 def is_book_message(raw: str) -> bool:
-    """Wiadomość kanału arkusza (OKX `books`, Bybit `orderbook.50`) bez parsowania JSON."""
-    return '"channel":"books"' in raw.replace(" ", "") or '"topic":"orderbook.' in raw
+    """Dane kanału arkusza (OKX `books`, Bybit `orderbook.50`) bez parsowania JSON.
+
+    Potwierdzenia i błędy subskrypcji arkusza (bez `action`) zostają w archiwum.
+    """
+    compact = raw.replace(" ", "")
+    if '"channel":"books"' in compact:
+        return '"action":' in compact
+    return '"topic":"orderbook.' in compact
 
 
 def percentile(values: list[int], q: float) -> int | None:
@@ -64,6 +83,9 @@ class Collector:
         self.pipeline = Pipeline(feed, start_ms=clock_ms())
         self.outboxes: dict[str, asyncio.Queue[str]] = {}
         self.messages: Counter[str] = Counter()
+        self.started_ms = clock_ms()
+        self.last_message_ms: dict[str, int] = {}
+        self.failed: str | None = None
         self._last_book_ms = 0
 
     def on_message(self, url: str) -> Callable[[str, int], None]:
@@ -71,6 +93,7 @@ class Collector:
 
         def handle(raw: str, received_at_ms: int) -> None:
             self.messages[url] += 1
+            self.last_message_ms[exchange] = received_at_ms
             if not is_book_message(raw):
                 self.archive.add(exchange, url, received_at_ms, raw)
             self.pipeline.handle(url, raw, received_at_ms)
@@ -82,10 +105,32 @@ class Collector:
         return handle
 
     def on_connect(self, url: str) -> Callable[[], None] | None:
+        """Nowe połączenie z arkuszem: stare prośby o ponowną subskrypcję są nieaktualne."""
+        if url not in BOOK_URLS:
+            return None  # połączenie bez arkusza: nie ruszamy arkuszy giełdy
+        outbox = self.outboxes.setdefault(url, asyncio.Queue())
+
+        def connected() -> None:
+            while not outbox.empty():
+                outbox.get_nowait()
+
+        return connected
+
+    def on_disconnect(self, url: str) -> Callable[[], None] | None:
+        """Zerwane połączenie z arkuszem: arkusze giełdy nieważne do nowej migawki."""
         exchange = BOOK_URLS.get(url)
         if exchange is None:
-            return None  # połączenie bez arkusza: nie ruszamy arkuszy giełdy
+            return None
         return lambda: self.pipeline.reset_books(exchange)
+
+    def flowing(self, now_ms: int) -> bool:
+        """Czy każda giełda przysłała coś w ostatnich `FLOW_MS` (albo proces dopiero ruszył)."""
+        if now_ms - self.started_ms < FLOW_MS:
+            return True
+        return all(
+            now_ms - self.last_message_ms.get(ex, -FLOW_MS - 1) <= FLOW_MS
+            for ex in self.feed.exchanges
+        )
 
     def snapshot_books(self, now_ms: int) -> None:
         """Migawki górnych 20 poziomów gotowych arkuszy do archiwum (co sekundę)."""
@@ -124,6 +169,9 @@ class Collector:
             "archive_bytes_written": self.archive.stats.bytes_written,
             "archive_dropped_book": self.archive.stats.dropped_book,
             "archive_dropped_all": self.archive.stats.dropped_all,
+            "archive_dropped_backlog": self.archive.stats.dropped_backlog,
+            "archive_write_errors": self.archive.stats.write_errors,
+            "archive_buffered_bytes": self.archive.stats.buffered_bytes,
             "disk_free": round(self.archive.stats.free_fraction, 4),
         }
         self.messages.clear()
@@ -134,12 +182,21 @@ async def _ticker(
     collector: Collector, stop: asyncio.Event, heartbeat: Path, tick_s: float
 ) -> None:
     last_stats = collector.clock_ms()
+    flush_failures = 0
     while not stop.is_set():
         now = collector.clock_ms()
-        heartbeat.touch()
+        if collector.flowing(now):
+            heartbeat.touch()
         collector.snapshot_books(now)
         collector.pipeline.flush(now)
-        collector.archive.flush(now)
+        try:
+            collector.archive.flush(now)
+            flush_failures = 0
+        except ArchiveWriteError as exc:
+            flush_failures += 1
+            LOG.error("stream: zapis archiwum nieudany (%d z rzędu): %s", flush_failures, exc)
+            if flush_failures >= FLUSH_FAILURES_FATAL:
+                raise
         if now - last_stats >= STATS_MS:
             last_stats = now
             stats = collector.minute_stats(now)
@@ -148,7 +205,6 @@ async def _ticker(
                 LOG.error("stream: mało miejsca na dysku (%.1f%% wolnego)", stats["disk_free"])
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), timeout=tick_s)
-    collector.archive.flush(collector.clock_ms(), force=True)
 
 
 async def run(  # noqa: PLR0913
@@ -180,7 +236,7 @@ async def run(  # noqa: PLR0913
     tasks: list[asyncio.Task[object]] = [
         asyncio.create_task(_ticker(collector, stop, heartbeat, tick_s))
     ]
-    for conn in feed.connections():
+    for conn in feed.connections(feed.exchanges):
         tasks.append(
             asyncio.create_task(
                 run_connection(
@@ -190,17 +246,30 @@ async def run(  # noqa: PLR0913
                     connector,
                     outbox=collector.outboxes.setdefault(conn.url, asyncio.Queue()),
                     on_connect=collector.on_connect(conn.url),
+                    on_disconnect=collector.on_disconnect(conn.url),
                     clock_ms=clock_ms,
                 )
             )
         )
-    await stop.wait()
-    done, pending = await asyncio.wait(tasks, timeout=40)
+    stopped = asyncio.create_task(stop.wait())
+    done, _ = await asyncio.wait([*tasks, stopped], return_when=asyncio.FIRST_COMPLETED)
+    early = [task for task in done if task is not stopped]
+    if early:
+        task = early[0]
+        error = None if task.cancelled() else task.exception()
+        collector.failed = f"zadanie zakończone przed stop: {error!r}"
+        LOG.error("stream: %s; koniec procesu (Docker uruchomi go ponownie)", collector.failed)
+        stop.set()
+    await stopped
+    _, pending = await asyncio.wait(tasks, timeout=SHUTDOWN_S)
     for task in pending:
         task.cancel()
-    for task in done:
-        if task.exception() is not None:
-            LOG.error("stream: zadanie zakończone wyjątkiem %r", task.exception())
+    await asyncio.gather(*tasks, return_exceptions=True)
+    try:
+        collector.archive.flush(collector.clock_ms(), force=True)
+    except ArchiveWriteError as exc:
+        collector.failed = collector.failed or f"ostatni zapis archiwum: {exc}"
+        LOG.error("stream: %s", collector.failed)
     return collector
 
 
@@ -209,5 +278,5 @@ def run_from_args(out: Path, pairs: int | None, paused: bool) -> int:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     feed = Feed.from_universe(limit=pairs)
-    asyncio.run(run(feed, RawArchive(out), aiohttp_connector(), paused=paused))
-    return 0
+    collector = asyncio.run(run(feed, RawArchive(out), aiohttp_connector(), paused=paused))
+    return 1 if collector.failed else 0

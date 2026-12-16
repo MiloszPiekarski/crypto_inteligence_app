@@ -91,6 +91,12 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   `stream` w Compose zapisuje surowe dane (arkusz jako migawka 20 poziomów co 1 s) do
   archiwum gzip na wolumenie `streamdata`, bez bazy i bez sekretów; tabele w a2 odtworzymy
   z archiwum. Rusza przy pierwszym wdrożeniu po scaleniu #350.
+  Niezależna recenzja (`docs/recenzje/mozg-ai-m1-a2-0.md`): 5 ważnych, 6 drobnych, wszystkie
+  poprawione z testami (57 testów modułu).
+- **Droga do przewagi (decyzja M31, prośba właściciela „NIE MA, ŻE SIĘ NIE DA”):** własne dane
+  od teraz, rodziny z przyczyną ekonomiczną, fabryka z korektą na liczbę prób, portfel kilku
+  nieskorelowanych przewag, płatne dane tylko z dowodem i kwotą; bez pokazywania liczb, których
+  nie ma.
 - **Następne:** PR (a2) po scaleniu #342–#345 drugiej rozmowy (migracja, rola bazy, usługa
   `stream`, `gates/G20a.yaml` i wpis w `gates/requirements.yaml` z niezależnym recenzentem,
   testy na kasetach).

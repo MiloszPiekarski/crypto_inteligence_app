@@ -526,6 +526,9 @@ def test_stream_service_is_isolated_and_hardened() -> None:
     assert svc["security_opt"] == ["no-new-privileges:true"]
     assert svc["volumes"] == ["streamdata:/data/stream"]
     assert svc["command"] == ["python", "-m", "goatcash.stream", "run", "--out", "/data/stream"]
+    assert svc["pids_limit"] == 64
+    assert svc["stop_grace_period"] == "30s"
+    assert svc["tmpfs"] == ["/tmp:size=16m"]  # noqa: S108  (tmpfs w kontenerze)
     env = cast(dict[str, str], svc["environment"])
     assert (
         env["GOATCASH_STREAM_PAUSED"] == "${GOATCASH_STREAM_PAUSED:-${GOATCASH_INGEST_PAUSED:-0}}"
