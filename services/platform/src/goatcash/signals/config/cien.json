@@ -1,0 +1,34 @@
+{
+  "version": "cien-2026-12-16",
+  "preregistered": "2026-12-16",
+  "document": "docs/praca/preregistracja-s16.md",
+  "family": 2,
+  "sprt": { "p0": 0.5, "p1": 0.6, "alpha": 0.025, "beta": 0.05 },
+  "hypotheses": [
+    {
+      "hypothesis": "momentum_ranking_7d",
+      "kind": "ranking",
+      "decision": { "weekday": "monday", "hour_utc": 0 },
+      "lookback_hours": 504,
+      "hold_hours": 168,
+      "long": 4,
+      "short": 4,
+      "cost_per_leg": 0.003,
+      "hit": "portfolio_net_gt_0",
+      "active": true
+    },
+    {
+      "hypothesis": "short_24h_s15",
+      "kind": "model",
+      "decision": { "hour_utc": 6 },
+      "hold_hours": 24,
+      "side": "short",
+      "threshold": 0.55,
+      "features": "wszystko",
+      "cost_per_leg": 0.003,
+      "hit": "day_mean_net_gt_0",
+      "active": false,
+      "requires": "S17: ingest Coin Metrics, DefiLlama, strach i chciwość, Coinbase"
+    }
+  ]
+}
