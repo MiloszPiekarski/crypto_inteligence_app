@@ -4621,6 +4621,320 @@
         "title": "SavedStrategyList",
         "type": "object"
       },
+      "ShadowHypothesis": {
+        "additionalProperties": false,
+        "description": "Hipoteza kierunkowa w trybie cienia: wynik obserwacji na żywo i stan testu SPRT.",
+        "properties": {
+          "active": {
+            "description": "worker zapisuje decyzje (false: czeka na dane)",
+            "title": "Active",
+            "type": "boolean"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "decyzja, przy której test przekroczył granicę (null: test trwa)",
+            "title": "Decided At"
+          },
+          "hits": {
+            "minimum": 0.0,
+            "title": "Hits",
+            "type": "integer"
+          },
+          "hypothesis": {
+            "title": "Hypothesis",
+            "type": "string"
+          },
+          "llr": {
+            "description": "suma logarytmów ilorazu wiarygodności testu SPRT",
+            "title": "Llr",
+            "type": "number"
+          },
+          "lower": {
+            "description": "granica odrzucenia",
+            "title": "Lower",
+            "type": "number"
+          },
+          "open": {
+            "description": "decyzje w toku",
+            "minimum": 0.0,
+            "title": "Open",
+            "type": "integer"
+          },
+          "recent": {
+            "description": "ostatnie rozliczone decyzje, najnowsze pierwsze",
+            "items": {
+              "$ref": "#/components/schemas/ShadowWeek"
+            },
+            "title": "Recent",
+            "type": "array"
+          },
+          "requires": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "czego brakuje do uruchomienia (null: działa)",
+            "title": "Requires"
+          },
+          "settled": {
+            "description": "rozliczone decyzje (brak danych liczony jak pudło)",
+            "minimum": 0.0,
+            "title": "Settled",
+            "type": "integer"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "pierwsza zapisana decyzja (null: brak)",
+            "title": "Since"
+          },
+          "status": {
+            "enum": [
+              "obserwacja",
+              "potwierdzona",
+              "odrzucona",
+              "nieuruchomiona"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "upper": {
+            "description": "granica potwierdzenia",
+            "title": "Upper",
+            "type": "number"
+          },
+          "void": {
+            "description": "decyzje bez pełnych świec (w teście jak pudło)",
+            "minimum": 0.0,
+            "title": "Void",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hypothesis",
+          "title",
+          "active",
+          "requires",
+          "status",
+          "since",
+          "settled",
+          "hits",
+          "void",
+          "open",
+          "llr",
+          "upper",
+          "lower",
+          "decided_at",
+          "recent"
+        ],
+        "title": "ShadowHypothesis",
+        "type": "object"
+      },
+      "ShadowLeg": {
+        "additionalProperties": false,
+        "description": "Noga rozliczonej decyzji w trybie cienia.",
+        "properties": {
+          "asset": {
+            "examples": [
+              "BTC"
+            ],
+            "pattern": "^[A-Z0-9]{2,15}$",
+            "title": "Asset",
+            "type": "string"
+          },
+          "ret": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "zwrot nogi w okresie trzymania (null: brak świec)",
+            "title": "Ret"
+          },
+          "score": {
+            "description": "wynik rankingu w chwili decyzji (zwrot z okna)",
+            "title": "Score",
+            "type": "number"
+          },
+          "side": {
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset",
+          "side",
+          "score",
+          "ret"
+        ],
+        "title": "ShadowLeg",
+        "type": "object"
+      },
+      "ShadowMode": {
+        "additionalProperties": false,
+        "description": "Tryb cienia (S16): preregistrowane hipotezy kierunkowe obserwowane na żywo, bez\nsygnałów „kup / sprzedaj”. Potwierdzenie w teście nie włącza sygnałów (decyzja właściciela\ni niezależna recenzja).",
+        "properties": {
+          "alpha": {
+            "title": "Alpha",
+            "type": "number"
+          },
+          "available": {
+            "description": "false: dziennik chwilowo niedostępny",
+            "title": "Available",
+            "type": "boolean"
+          },
+          "beta": {
+            "title": "Beta",
+            "type": "number"
+          },
+          "disclaimer": {
+            "description": "informacja o braku porady inwestycyjnej (F-37)",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "document": {
+            "description": "plik preregistracji w repozytorium",
+            "title": "Document",
+            "type": "string"
+          },
+          "family": {
+            "description": "liczba hipotez (poprawka Bonferroniego)",
+            "minimum": 1.0,
+            "title": "Family",
+            "type": "integer"
+          },
+          "hypotheses": {
+            "items": {
+              "$ref": "#/components/schemas/ShadowHypothesis"
+            },
+            "title": "Hypotheses",
+            "type": "array"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "p0": {
+            "title": "P0",
+            "type": "number"
+          },
+          "p1": {
+            "title": "P1",
+            "type": "number"
+          },
+          "preregistered": {
+            "format": "date",
+            "title": "Preregistered",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "version",
+          "preregistered",
+          "document",
+          "family",
+          "p0",
+          "p1",
+          "alpha",
+          "beta",
+          "hypotheses",
+          "note",
+          "disclaimer"
+        ],
+        "title": "ShadowMode",
+        "type": "object"
+      },
+      "ShadowWeek": {
+        "additionalProperties": false,
+        "description": "Rozliczona decyzja hipotezy (decyzje w toku nie są pokazywane: to nie są sygnały).",
+        "properties": {
+          "due_at": {
+            "description": "koniec trzymania",
+            "format": "date-time",
+            "title": "Due At",
+            "type": "string"
+          },
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/ShadowLeg"
+            },
+            "title": "Legs",
+            "type": "array"
+          },
+          "made_at": {
+            "description": "chwila decyzji",
+            "format": "date-time",
+            "title": "Made At",
+            "type": "string"
+          },
+          "net": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wynik portfela po kosztach (null: brak danych)",
+            "title": "Net"
+          },
+          "status": {
+            "description": "trafienie (wynik po kosztach > 0), pudło albo brak danych (liczony jak pudło)",
+            "enum": [
+              "hit",
+              "miss",
+              "void"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "made_at",
+          "due_at",
+          "status",
+          "net",
+          "legs"
+        ],
+        "title": "ShadowWeek",
+        "type": "object"
+      },
       "ShapContribution": {
         "additionalProperties": false,
         "description": "Udział jednej cechy w wyniku modelu (wartość Shapleya, TreeSHAP).",
@@ -7581,6 +7895,38 @@
           }
         },
         "summary": "Dziennik sygnałów",
+        "tags": [
+          "signals"
+        ]
+      }
+    },
+    "/v1/signals/shadow": {
+      "get": {
+        "description": "Preregistrowane hipotezy kierunkowe obserwowane na żywo bez sygnałów (S16): wynik\nobserwacji, stan testu sekwencyjnego i ostatnie rozliczone decyzje.\n\nTo nie jest porada inwestycyjna (pole `disclaimer`).",
+        "operationId": "getShadowMode",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShadowMode"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Tryb cienia",
         "tags": [
           "signals"
         ]

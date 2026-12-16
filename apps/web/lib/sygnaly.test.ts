@@ -11,6 +11,7 @@ import {
   carryNaZywo,
   carryTreningSlowami,
   carryTypSlowami,
+  cienSlowami,
   czynnosc,
   dataDnia,
   kapitalZCiasteczka,
@@ -30,6 +31,7 @@ import {
   prognozaFundingu,
   prognozOdmiana,
   publikacjaMakro,
+  STAN_CIENIA,
   sprawdzenieSlowami,
   stawkaFundingu,
   szansaDotkniecia,
@@ -40,7 +42,14 @@ import {
   zastrzezenieStopu,
   zmianaDo,
 } from "@/lib/sygnaly";
-import type { FutureChart, SignalsNow, SignalTypeInfo, TouchChance, TradeSignal } from "@/lib/typy";
+import type {
+  FutureChart,
+  ShadowHypothesis,
+  SignalsNow,
+  SignalTypeInfo,
+  TouchChance,
+  TradeSignal,
+} from "@/lib/typy";
 
 const s = sygnal.signal as TradeSignal;
 const SIATKA: TouchChance[] = [
@@ -516,5 +525,53 @@ describe("carry (S9): plan dwóch nóg i wynik testu typu z API", () => {
       "za mało sygnałów (12 z 30)",
     );
     expect(carryTypSlowami({ ...t, walk_forward_n: 12 }, 30)).not.toContain("trafność");
+  });
+});
+
+describe("tryb cienia (S16)", () => {
+  const h: ShadowHypothesis = {
+    hypothesis: "momentum_ranking_7d",
+    title: "Ranking",
+    active: true,
+    requires: null,
+    status: "obserwacja",
+    since: "2026-12-21T00:00:00Z",
+    settled: 5,
+    hits: 3,
+    void: 1,
+    open: 1,
+    llr: -0.08,
+    upper: 3.638,
+    lower: -2.97,
+    decided_at: null,
+    recent: [],
+  };
+
+  it("liczby z API bez procentów, brak danych jak pudło", () => {
+    const t = cienSlowami(h, "UTC");
+    expect(t).toContain("trafione 3 z 5 decyzji");
+    expect(t).toContain("1 bez pełnych danych (liczone jak pudło)");
+    expect(t).toContain("Test sekwencyjny trwa");
+    expect(t).not.toContain("%");
+  });
+
+  it("stany: przed pierwszą decyzją, bez rozliczeń, potwierdzona, odrzucona, nieuruchomiona", () => {
+    expect(cienSlowami({ ...h, since: null, settled: 0 }, "UTC")).toContain(
+      "najbliższy poniedziałek",
+    );
+    expect(cienSlowami({ ...h, settled: 0, hits: 0, void: 0 }, "UTC")).toContain(
+      "jeszcze nic nie rozliczono",
+    );
+    const ok = cienSlowami({ ...h, status: "potwierdzona" }, "UTC");
+    expect(ok).toContain("To nie włącza sygnałów");
+    const nie = cienSlowami(
+      { ...h, status: "odrzucona", decided_at: "2027-03-01T00:00:00Z" },
+      "UTC",
+    );
+    expect(nie).toContain("koniec obserwacji");
+    expect(
+      cienSlowami({ ...h, status: "nieuruchomiona", since: null, requires: "S17: ingest" }, "UTC"),
+    ).toContain("jeszcze nie działa: S17: ingest");
+    expect(STAN_CIENIA.void).toContain("jak pudło");
   });
 });

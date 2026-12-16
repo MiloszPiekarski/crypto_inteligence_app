@@ -16,7 +16,7 @@ import threading
 import time
 from collections.abc import Sequence
 from dataclasses import asdict
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal, cast
 from uuid import UUID
 
@@ -42,6 +42,10 @@ from goatcash.http_api.schemas import (
     FutureLevel,
     MacroEventOut,
     QuarterlyPlan,
+    ShadowHypothesis,
+    ShadowLeg,
+    ShadowMode,
+    ShadowWeek,
     SignalHistory,
     SignalsNow,
     SignalTypeInfo,
@@ -70,8 +74,10 @@ from goatcash.signals.api import (
     QuarterlyReader,
     QuarterlyView,
     Settled,
+    ShadowConfig,
     SignalReader,
     StoredCarry,
+    StoredDecision,
     StoredSignal,
     TypesConfig,
     confident,
@@ -79,12 +85,15 @@ from goatcash.signals.api import (
     load_funding,
     load_future_check,
     load_quarterly,
+    load_shadow,
     load_types,
     quarterly_views,
     read_guard,
     reasons,
+    shadow_decisions,
     simulate,
     spec_of,
+    sprt_state,
     stored_config,
 )
 
@@ -716,6 +725,115 @@ FUTURE_NOTE = (
     "ani spadku. Szansa dotknięcia: jak często w symulacjach cena choć raz doszła do poziomu."
 )
 HOUR = timedelta(hours=1)
+
+
+SHADOW_TITLES = {
+    "momentum_ranking_7d": "Ranking momentum na tydzień: kup 4 pary z najwyższym zwrotem "
+    "z 21 dni, sprzedaj 4 z najniższym",
+    "short_24h_s15": "Short na 24 h z modelu S15",
+}
+SHADOW_RECENT = 12
+SHADOW_NOTE = (
+    "Tryb cienia: hipotezy zapisane przed testem (preregistracja) i obserwowane na żywo. "
+    "To nie są sygnały: decyzje w toku nie są pokazywane, a wynik obserwacji nie jest "
+    "obietnicą. Potwierdzenie w teście sekwencyjnym nie włącza sygnałów bez decyzji "
+    "właściciela i niezależnej recenzji. Brak danych liczy się jak pudło."
+)
+
+
+def _shadow_rows(request: Request, hypothesis: str) -> list[StoredDecision] | None:
+    """Decyzje z dziennika trybu cienia (S16); None: dziennik niedostępny."""
+    src = getattr(request.app.state, "signals", None)
+    conn = getattr(src, "connection", None)
+    fn = getattr(src, "shadow_decisions", None)
+    try:
+        if conn is not None:
+            return shadow_decisions(conn, hypothesis)
+        if fn is not None:
+            return cast(list[StoredDecision], fn(hypothesis))
+    except Exception as exc:
+        _log.warning("api: dziennik trybu cienia niedostępny: %s", type(exc).__name__)
+    return None
+
+
+def _shadow_week(x: StoredDecision) -> ShadowWeek:
+    d = x.decision
+    ret = {(g.asset, g.side): g.ret for g in x.legs}
+    return ShadowWeek(
+        made_at=_ms_dt(d.made_ms),
+        due_at=_ms_dt(d.due_ms),
+        status=cast(Literal["hit", "miss", "void"], x.status),
+        net=x.net,
+        legs=[
+            ShadowLeg(
+                asset=p.asset,
+                side=cast(Literal["long", "short"], p.side),
+                score=p.score,
+                ret=ret.get((p.asset, p.side)),
+            )
+            for p in d.picks
+        ],
+    )
+
+
+def _shadow_hypothesis(
+    cfg: ShadowConfig, name: str, rows: Sequence[StoredDecision], requires: str | None
+) -> ShadowHypothesis:
+    st = sprt_state(cfg.sprt, rows)
+    settled = [x for x in rows if x.status != "open"]
+    return ShadowHypothesis(
+        hypothesis=name,
+        title=SHADOW_TITLES.get(name, name),
+        active=requires is None,
+        requires=requires,
+        status="nieuruchomiona" if requires is not None else st.status,  # pyright: ignore[reportArgumentType]
+        since=_ms_dt(rows[0].decision.made_ms) if rows else None,
+        settled=st.weeks,
+        hits=st.hits,
+        void=st.void,
+        open=len(rows) - len(settled),
+        llr=st.llr,
+        upper=cfg.sprt.upper,
+        lower=cfg.sprt.lower,
+        decided_at=None if st.decided_ms is None else _ms_dt(st.decided_ms),
+        recent=[_shadow_week(x) for x in reversed(settled[-SHADOW_RECENT:])],
+    )
+
+
+@router.get(
+    "/signals/shadow",
+    summary="Tryb cienia",
+    operation_id="getShadowMode",
+    responses=responses(503),
+)
+def shadow_mode(request: Request) -> ShadowMode:
+    """Preregistrowane hipotezy kierunkowe obserwowane na żywo bez sygnałów (S16): wynik
+    obserwacji, stan testu sekwencyjnego i ostatnie rozliczone decyzje.
+
+    To nie jest porada inwestycyjna (pole `disclaimer`).
+    """
+    cfg = load_shadow()
+    available = True
+    hyps: list[ShadowHypothesis] = []
+    if cfg.ranking is not None:
+        rows = _shadow_rows(request, cfg.ranking.hypothesis)
+        available = rows is not None
+        hyps.append(_shadow_hypothesis(cfg, cfg.ranking.hypothesis, rows or [], None))
+    hyps += [_shadow_hypothesis(cfg, p.hypothesis, [], p.requires) for p in cfg.pending]
+    return ShadowMode(
+        available=available,
+        version=cfg.version,
+        preregistered=date.fromisoformat(cfg.preregistered),
+        document=cfg.document,
+        family=cfg.family,
+        p0=cfg.sprt.p0,
+        p1=cfg.sprt.p1,
+        alpha=cfg.sprt.alpha,
+        beta=cfg.sprt.beta,
+        hypotheses=hyps,
+        note=SHADOW_NOTE,
+        disclaimer=DISCLAIMER,
+    )
 
 
 def _r(x: float) -> float:

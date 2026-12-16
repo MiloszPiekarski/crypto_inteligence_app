@@ -46,6 +46,8 @@ PUBLIC_TABLES = {
     "carry_models",
     # Dziennik prognoz na żywo i stan strażnika (0015, S14)
     "forecast_ledger", "forecast_guard",
+    # Tryb cienia hipotez kierunkowych (0016, S16)
+    "shadow_ledger",
     # Teksty
     "news_items", "news_events", "embeddings",
     # Użytkownicy (Better Auth + nasze)

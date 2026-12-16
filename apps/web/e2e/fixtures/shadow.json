@@ -1,0 +1,274 @@
+{
+  "available": true,
+  "version": "cien-2026-12-16",
+  "preregistered": "2026-12-16",
+  "document": "docs/praca/preregistracja-s16.md",
+  "family": 2,
+  "p0": 0.5,
+  "p1": 0.6,
+  "alpha": 0.025,
+  "beta": 0.05,
+  "hypotheses": [
+    {
+      "hypothesis": "momentum_ranking_7d",
+      "title": "Ranking momentum na tydzień: kup 4 pary z najwyższym zwrotem z 21 dni, sprzedaj 4 z najniższym",
+      "active": true,
+      "requires": null,
+      "status": "obserwacja",
+      "since": "2026-11-02T00:00:00Z",
+      "settled": 4,
+      "hits": 4,
+      "void": 0,
+      "open": 1,
+      "llr": 0.7292862271758184,
+      "upper": 3.6375861597263857,
+      "lower": -2.970414465569701,
+      "decided_at": null,
+      "recent": [
+        {
+          "made_at": "2026-11-23T00:00:00Z",
+          "due_at": "2026-11-30T00:00:00Z",
+          "status": "hit",
+          "net": 0.13608761161397015,
+          "legs": [
+            {
+              "asset": "LINK",
+              "side": "long",
+              "score": 0.003486063786436233,
+              "ret": -0.001845784340811507
+            },
+            {
+              "asset": "BTC",
+              "side": "long",
+              "score": 0.002481573232094414,
+              "ret": -0.0038281801748611954
+            },
+            {
+              "asset": "ADA",
+              "side": "long",
+              "score": -0.0005248760344699344,
+              "ret": 0.0011626806293807412
+            },
+            {
+              "asset": "TRX",
+              "side": "long",
+              "score": -0.0015283530608335427,
+              "ret": -0.0008256662929526648
+            },
+            {
+              "asset": "DOT",
+              "side": "short",
+              "score": -0.9200473807442594,
+              "ret": -0.5691981443920089
+            },
+            {
+              "asset": "DOGE",
+              "side": "short",
+              "score": -0.009470436944790439,
+              "ret": 0.005173372413920685
+            },
+            {
+              "asset": "ETH",
+              "side": "short",
+              "score": -0.006500821422084524,
+              "ret": 0.00016251811126855031
+            },
+            {
+              "asset": "AVAX",
+              "side": "short",
+              "score": -0.00551227685266098,
+              "ret": 0.002174857231694416
+            }
+          ]
+        },
+        {
+          "made_at": "2026-11-16T00:00:00Z",
+          "due_at": "2026-11-23T00:00:00Z",
+          "status": "hit",
+          "net": 0.1330872964173808,
+          "legs": [
+            {
+              "asset": "TRX",
+              "side": "long",
+              "score": 0.004492569366963517,
+              "ret": -0.009791290535113517
+            },
+            {
+              "asset": "XRP",
+              "side": "long",
+              "score": 0.00047861304581697794,
+              "ret": -0.0018338421972328156
+            },
+            {
+              "asset": "BTC",
+              "side": "long",
+              "score": -0.0015263541145957848,
+              "ret": 0.0021668558356280343
+            },
+            {
+              "asset": "ADA",
+              "side": "long",
+              "score": -0.0025228347991119726,
+              "ret": 0.004167192861953772
+            },
+            {
+              "asset": "DOT",
+              "side": "short",
+              "score": -0.9200473807442595,
+              "ret": -0.5691981443920089
+            },
+            {
+              "asset": "AVAX",
+              "side": "short",
+              "score": -0.011443603405058567,
+              "ret": 0.011212458068134978
+            },
+            {
+              "asset": "LINK",
+              "side": "short",
+              "score": -0.008483853714654876,
+              "ret": 0.0051783782823389135
+            },
+            {
+              "asset": "SOL",
+              "side": "short",
+              "score": -0.007489377818678533,
+              "ret": 0.0031670383372472966
+            }
+          ]
+        },
+        {
+          "made_at": "2026-11-09T00:00:00Z",
+          "due_at": "2026-11-16T00:00:00Z",
+          "status": "hit",
+          "net": 0.12988823050924578,
+          "legs": [
+            {
+              "asset": "AVAX",
+              "side": "long",
+              "score": 0.004492569366963961,
+              "ret": -0.012767869822082
+            },
+            {
+              "asset": "LINK",
+              "side": "long",
+              "score": 0.0014760751646614167,
+              "ret": -0.009794279068534584
+            },
+            {
+              "asset": "SOL",
+              "side": "long",
+              "score": 0.0004786130458187543,
+              "ret": -0.008807058868510076
+            },
+            {
+              "asset": "DOGE",
+              "side": "long",
+              "score": -0.0015263541145956738,
+              "ret": -0.006816711597162017
+            },
+            {
+              "asset": "DOT",
+              "side": "short",
+              "score": -0.9200473807442596,
+              "ret": -0.5691981443920086
+            },
+            {
+              "asset": "TRX",
+              "side": "short",
+              "score": -0.011443603405060898,
+              "ret": 0.0031469549130553887
+            },
+            {
+              "asset": "XRP",
+              "side": "short",
+              "score": -0.007489377818678755,
+              "ret": -0.0008496465009409926
+            },
+            {
+              "asset": "BTC",
+              "side": "short",
+              "score": -0.005510293826293422,
+              "ret": -0.0028380054133776422
+            }
+          ]
+        },
+        {
+          "made_at": "2026-11-02T00:00:00Z",
+          "due_at": "2026-11-09T00:00:00Z",
+          "status": "hit",
+          "net": 0.13608784941769958,
+          "legs": [
+            {
+              "asset": "DOGE",
+              "side": "long",
+              "score": 0.002481573232094636,
+              "ret": -0.0018398132690220503
+            },
+            {
+              "asset": "ETH",
+              "side": "long",
+              "score": -0.0005248760344715997,
+              "ret": 0.0021598546140706443
+            },
+            {
+              "asset": "AVAX",
+              "side": "long",
+              "score": -0.0015283530608327656,
+              "ret": -0.003820194765600804
+            },
+            {
+              "asset": "SOL",
+              "side": "long",
+              "score": -0.002517847368397219,
+              "ret": 0.0011646729849943416
+            },
+            {
+              "asset": "DOT",
+              "side": "short",
+              "score": -0.9200473807442596,
+              "ret": -0.5691981443920087
+            },
+            {
+              "asset": "LINK",
+              "side": "short",
+              "score": -0.010458003807256255,
+              "ret": 0.008190906898608574
+            },
+            {
+              "asset": "BTC",
+              "side": "short",
+              "score": -0.009470436944790883,
+              "ret": 0.003161013309988858
+            },
+            {
+              "asset": "ADA",
+              "side": "short",
+              "score": -0.006500821422085745,
+              "ret": -0.0008406539229449672
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "hypothesis": "short_24h_s15",
+      "title": "Short na 24 h z modelu S15",
+      "active": false,
+      "requires": "S17: ingest Coin Metrics, DefiLlama, strach i chciwość, Coinbase",
+      "status": "nieuruchomiona",
+      "since": null,
+      "settled": 0,
+      "hits": 0,
+      "void": 0,
+      "open": 0,
+      "llr": 0.0,
+      "upper": 3.6375861597263857,
+      "lower": -2.970414465569701,
+      "decided_at": null,
+      "recent": []
+    }
+  ],
+  "note": "Tryb cienia: hipotezy zapisane przed testem (preregistracja) i obserwowane na żywo. To nie są sygnały: decyzje w toku nie są pokazywane, a wynik obserwacji nie jest obietnicą. Potwierdzenie w teście sekwencyjnym nie włącza sygnałów bez decyzji właściciela i niezależnej recenzji. Brak danych liczy się jak pudło.",
+  "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
+}

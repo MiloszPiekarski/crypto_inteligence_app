@@ -84,6 +84,7 @@ class WorkerWiring:
     notifications: Any = None  # PostgresNotificationStore (E19c): kolejka powiadomień
     carry: Any = None  # CarryJob (S9, decyzja S25): carry co godzinę, decyzja co 8 h
     forecasts: Any = None  # ForecastJob (S14, decyzja S32): dziennik prognoz i strażnik
+    shadow: Any = None  # ShadowJob (S16, decyzja S34): tryb cienia hipotez kierunkowych
 
 
 # Połączenia procesu worker z bazą (konto `goatcash_worker`), gdy wszystkie są już otwarte:
@@ -161,6 +162,7 @@ def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = No
         PostgresNotificationStore(lambda: _connect(url)),
         carry_job(url, universe),
         forecast_job(signals, universe),
+        shadow_job(signals, universe),
     )
 
 
@@ -176,6 +178,47 @@ def forecast_job(signals: Any, universe: list[Any]) -> Any:
         store,
         [p.base for p in universe],
         quote=load_universe().quote.symbol,
+    )
+
+
+def shadow_job(signals: Any, universe: list[Any]) -> Any:
+    """Tryb cienia (S16, decyzja S34) na połączeniu dziennika sygnałów: decyzja H1
+    w poniedziałek 00:00 UTC, rozliczenie co godzinę. Zła konfiguracja preregistracji
+    wyłącza tylko tryb cienia (bez zatrzymania workera)."""
+    from goatcash.marketdata.api import load_universe  # noqa: PLC0415
+    from goatcash.signals.api import PostgresShadowStore, ShadowJob, load_shadow  # noqa: PLC0415
+
+    try:
+        cfg = load_shadow()
+    except Exception:
+        logging.getLogger("goatcash.signals").exception("worker: tryb cienia wyłączony")
+        return None
+    store = signals.store
+    return ShadowJob(
+        cfg,
+        PostgresShadowStore(store.connection),
+        store,
+        [p.base for p in universe],
+        quote=load_universe().quote.symbol,
+    )
+
+
+def shadow_step(w: WorkerWiring, now: int) -> None:
+    """Tryb cienia (S16): błąd nie blokuje sygnałów ani powiadomień; zapis decyzji jest
+    idempotentny, a rozliczenie wraca w następnej godzinie."""
+    if w.shadow is None:
+        return
+    try:
+        r = w.shadow.run(now)
+    except Exception:
+        logging.getLogger("goatcash.signals").exception("worker: tryb cienia")
+        return
+    st = r.state
+    test = "brak" if st is None else f"{st.status} ({st.hits} z {st.weeks}, LLR {st.llr:.3f})"
+    skipped = ", ".join(r.skipped or []) or "brak"
+    print(
+        f"worker: tryb cienia: rozliczone {r.settled} (bez danych {r.void}), decyzja "
+        f"{'zapisana' if r.recorded else 'nie'}, test {test}, pary bez świec: {skipped}"
     )
 
 
@@ -331,6 +374,7 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
                 carry_ok = carry_step(w, now)
                 # świeży czas: carry (z cotygodniowym treningiem) mógł trwać długo (S14, W6)
                 forecast_step(w, int(time.time() * 1000))
+                shadow_step(w, int(time.time() * 1000))
                 notify_step(w, now)
                 if carry_ok:
                     schedule.done(now)
@@ -339,8 +383,11 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
             except Exception:  # ponowienie za 5 min, najwyżej 3 próby w godzinie
                 schedule.failed(now)
                 logging.getLogger("goatcash.signals").exception("worker: krok sygnałów")
-        elif w.forecasts is not None and w.forecasts.retry_due(now):
-            forecast_step(w, now)  # pary bez świecy decyzji: ponowienie w tej godzinie (S14, W3)
+        else:
+            if w.forecasts is not None and w.forecasts.retry_due(now):
+                forecast_step(w, now)  # pary bez świecy decyzji: ponowienie (S14, W3)
+            if w.shadow is not None and w.shadow.retry_due(now):
+                shadow_step(w, now)  # za mało par ze świecami: ponowienie w godzinie decyzji
         HEARTBEAT.touch()
     narrations.close()
     return 0

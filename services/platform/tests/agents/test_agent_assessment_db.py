@@ -699,6 +699,8 @@ def test_worker_narrates_within_role_connection_limit(
         assert w.carry is not None
         w.carry.store.open()  # leniwe połączenie dziennika carry (S9)
         w.carry.data.series("funding", ["BTC"], 0, 1)  # leniwe połączenie danych carry (S9)
+        assert w.shadow is not None  # tryb cienia (S16) na połączeniu dziennika sygnałów
+        assert w.shadow.store.decisions("momentum_ranking_7d") == []
         assert w.narrations.submit("BTC")
         deadline = time.monotonic() + 60
         while w.narrations.saved + w.narrations.errors == 0 and time.monotonic() < deadline:

@@ -11,6 +11,8 @@ import type {
   ConfidenceBand,
   FutureChart,
   QuarterlyPlan,
+  ShadowHypothesis,
+  ShadowWeek,
   SignalTypeInfo,
   TouchChance,
   TradeSignal,
@@ -730,4 +732,45 @@ export function carryNaZywo(t: CarryTypeInfo, minimum: number): string {
     `Na żywo: rozliczone ${t.live_settled}, trafność ${procent(t.live_hit_rate ?? 0, 0)}, ` +
     `średnio ${procent(t.live_mean_net ?? 0, 2)} na transakcję.`
   );
+}
+
+/** Stan rozliczonej decyzji trybu cienia (S16). */
+export const STAN_CIENIA: Record<ShadowWeek["status"], string> = {
+  hit: "trafienie",
+  miss: "pudło",
+  void: "brak danych (jak pudło)",
+};
+
+function tygodni(n: number): string {
+  if (n === 1) return "1 decyzji";
+  return `${n} decyzji`;
+}
+
+/**
+ * Wynik obserwacji hipotezy w trybie cienia (S16, decyzja S34) słowami: same liczby z API,
+ * bez procentów (to nie jest pewność sygnału, a przy kilku tygodniach procent nic nie mówi).
+ */
+export function cienSlowami(h: ShadowHypothesis, strefa: string): string {
+  if (h.status === "nieuruchomiona") {
+    return `Zapisana przed testem, jeszcze nie działa: ${h.requires ?? "czeka na dane"}.`;
+  }
+  if (h.since === null || h.since === undefined) {
+    return "Pierwsza decyzja w najbliższy poniedziałek o 00:00 UTC; wynik pojawi się tydzień później.";
+  }
+  const od = `W trybie cienia od ${czas(h.since, strefa)}`;
+  if (h.settled === 0) {
+    return `${od}; jeszcze nic nie rozliczono (decyzji w toku: ${h.open}).`;
+  }
+  const brak = h.void > 0 ? `, w tym ${h.void} bez pełnych danych (liczone jak pudło)` : "";
+  const wynik = `${od}: trafione ${h.hits} z ${tygodni(h.settled)}${brak}.`;
+  const suma = liczba(h.llr, 2);
+  const granice = `potwierdzenie od ${liczba(h.upper, 2)}, odrzucenie od ${liczba(h.lower, 2)}`;
+  if (h.status === "potwierdzona") {
+    return `${wynik} Test sekwencyjny potwierdził hipotezę (${granice}). To nie włącza sygnałów: potrzebna jest decyzja właściciela i niezależna recenzja.`;
+  }
+  if (h.status === "odrzucona") {
+    const kiedy = h.decided_at ? ` przy decyzji z ${czas(h.decided_at, strefa)}` : "";
+    return `${wynik} Test sekwencyjny odrzucił hipotezę${kiedy}: koniec obserwacji, bez sygnałów.`;
+  }
+  return `${wynik} Test sekwencyjny trwa: suma ${suma} (${granice}).`;
 }

@@ -274,6 +274,11 @@ export const pobierzNarracje = cache((id: string) =>
 // Sygnały transakcyjne (E19, ADR-0011): plan albo „Brak sygnału”, dziennik, ścieżki ceny
 export const pobierzSygnaly = cache(() => wywolaj(() => klient().GET("/v1/signals", odczyt())));
 
+// Tryb cienia (S16, decyzja S34): hipotezy kierunkowe w obserwacji, bez sygnałów
+export const pobierzTrybCienia = cache(() =>
+  wywolaj(() => klient().GET("/v1/signals/shadow", odczyt())),
+);
+
 export const pobierzDziennikSygnalow = cache(() =>
   wywolaj(() =>
     klient().GET("/v1/signals/history", { ...odczyt(), params: { query: { limit: 100 } } }),

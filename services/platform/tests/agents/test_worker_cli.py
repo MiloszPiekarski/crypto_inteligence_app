@@ -251,3 +251,31 @@ def test_carry_step_postpones_training_without_full_history(
     w = worker_cli.WorkerWiring(None, None, None, None, None, carry=carry)
     assert worker_cli.carry_step(w, 1_797_321_600_000)
     assert carry.calls == ["reload", "run", "train"]
+
+
+class _Shadow:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        self.calls = 0
+
+    def run(self, now: int) -> Any:
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        from goatcash.signals.api import ShadowRun  # noqa: PLC0415
+
+        return ShadowRun(settled=1, recorded=True)
+
+
+def test_shadow_step_logs_and_errors_do_not_fail(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """S16: krok trybu cienia wypisuje wynik, a błąd (np. baza) nie przerywa kroku sygnałów."""
+    monkeypatch.setattr(worker_cli, "HEARTBEAT", tmp_path / "hb")
+    ok = _Shadow()
+    worker_cli.shadow_step(worker_cli.WorkerWiring(None, None, None, None, None, shadow=ok), 0)
+    assert "tryb cienia: rozliczone 1" in capsys.readouterr().out
+    bad = _Shadow(RuntimeError("baza niedostępna"))
+    worker_cli.shadow_step(worker_cli.WorkerWiring(None, None, None, None, None, shadow=bad), 0)
+    assert bad.calls == 1
+    worker_cli.shadow_step(worker_cli.WorkerWiring(None, None, None, None, None), 0)

@@ -524,6 +524,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/signals/shadow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tryb cienia
+         * @description Preregistrowane hipotezy kierunkowe obserwowane na żywo bez sygnałów (S16): wynik
+         *     obserwacji, stan testu sekwencyjnego i ostatnie rozliczone decyzje.
+         *
+         *     To nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        get: operations["getShadowMode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/strategy-drafts": {
         parameters: {
             query?: never;
@@ -2755,6 +2778,182 @@ export interface components {
             items: components["schemas"]["SavedStrategy"][];
         };
         /**
+         * ShadowHypothesis
+         * @description Hipoteza kierunkowa w trybie cienia: wynik obserwacji na żywo i stan testu SPRT.
+         */
+        ShadowHypothesis: {
+            /**
+             * Active
+             * @description worker zapisuje decyzje (false: czeka na dane)
+             */
+            active: boolean;
+            /**
+             * Decided At
+             * @description decyzja, przy której test przekroczył granicę (null: test trwa)
+             */
+            decided_at: string | null;
+            /** Hits */
+            hits: number;
+            /** Hypothesis */
+            hypothesis: string;
+            /**
+             * Llr
+             * @description suma logarytmów ilorazu wiarygodności testu SPRT
+             */
+            llr: number;
+            /**
+             * Lower
+             * @description granica odrzucenia
+             */
+            lower: number;
+            /**
+             * Open
+             * @description decyzje w toku
+             */
+            open: number;
+            /**
+             * Recent
+             * @description ostatnie rozliczone decyzje, najnowsze pierwsze
+             */
+            recent: components["schemas"]["ShadowWeek"][];
+            /**
+             * Requires
+             * @description czego brakuje do uruchomienia (null: działa)
+             */
+            requires: string | null;
+            /**
+             * Settled
+             * @description rozliczone decyzje (brak danych liczony jak pudło)
+             */
+            settled: number;
+            /**
+             * Since
+             * @description pierwsza zapisana decyzja (null: brak)
+             */
+            since: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "obserwacja" | "potwierdzona" | "odrzucona" | "nieuruchomiona";
+            /** Title */
+            title: string;
+            /**
+             * Upper
+             * @description granica potwierdzenia
+             */
+            upper: number;
+            /**
+             * Void
+             * @description decyzje bez pełnych świec (w teście jak pudło)
+             */
+            void: number;
+        };
+        /**
+         * ShadowLeg
+         * @description Noga rozliczonej decyzji w trybie cienia.
+         */
+        ShadowLeg: {
+            /**
+             * Asset
+             * @example BTC
+             */
+            asset: string;
+            /**
+             * Ret
+             * @description zwrot nogi w okresie trzymania (null: brak świec)
+             */
+            ret: number | null;
+            /**
+             * Score
+             * @description wynik rankingu w chwili decyzji (zwrot z okna)
+             */
+            score: number;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "long" | "short";
+        };
+        /**
+         * ShadowMode
+         * @description Tryb cienia (S16): preregistrowane hipotezy kierunkowe obserwowane na żywo, bez
+         *     sygnałów „kup / sprzedaj”. Potwierdzenie w teście nie włącza sygnałów (decyzja właściciela
+         *     i niezależna recenzja).
+         */
+        ShadowMode: {
+            /** Alpha */
+            alpha: number;
+            /**
+             * Available
+             * @description false: dziennik chwilowo niedostępny
+             */
+            available: boolean;
+            /** Beta */
+            beta: number;
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /**
+             * Document
+             * @description plik preregistracji w repozytorium
+             */
+            document: string;
+            /**
+             * Family
+             * @description liczba hipotez (poprawka Bonferroniego)
+             */
+            family: number;
+            /** Hypotheses */
+            hypotheses: components["schemas"]["ShadowHypothesis"][];
+            /** Note */
+            note: string;
+            /** P0 */
+            p0: number;
+            /** P1 */
+            p1: number;
+            /**
+             * Preregistered
+             * Format: date
+             */
+            preregistered: string;
+            /** Version */
+            version: string;
+        };
+        /**
+         * ShadowWeek
+         * @description Rozliczona decyzja hipotezy (decyzje w toku nie są pokazywane: to nie są sygnały).
+         */
+        ShadowWeek: {
+            /**
+             * Due At
+             * Format: date-time
+             * @description koniec trzymania
+             */
+            due_at: string;
+            /** Legs */
+            legs: components["schemas"]["ShadowLeg"][];
+            /**
+             * Made At
+             * Format: date-time
+             * @description chwila decyzji
+             */
+            made_at: string;
+            /**
+             * Net
+             * @description wynik portfela po kosztach (null: brak danych)
+             */
+            net: number | null;
+            /**
+             * Status
+             * @description trafienie (wynik po kosztach > 0), pudło albo brak danych (liczony jak pudło)
+             * @enum {string}
+             */
+            status: "hit" | "miss" | "void";
+        };
+        /**
          * ShapContribution
          * @description Udział jednej cechy w wyniku modelu (wartość Shapleya, TreeSHAP).
          */
@@ -4707,6 +4906,35 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getShadowMode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShadowMode"];
                 };
             };
             /** @description Usługa chwilowo niedostępna */

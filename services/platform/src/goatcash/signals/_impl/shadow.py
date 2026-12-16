@@ -1,0 +1,403 @@
+"""Tryb cienia dla preregistrowanych hipotez kierunkowych (krok S16, decyzja S34).
+
+Hipotezy z `config/cien.json` (opis i uzasadnienie: `docs/praca/preregistracja-s16.md`,
+zapisane przed testem) działają bez pokazywania sygnałów „kup / sprzedaj”: worker zapisuje
+decyzję przed faktem (w godzinie decyzji; baza nie przyjmie zapisu wstecz), rozlicza ją po
+czasie na prawdziwych świecach, a strona pokazuje tylko wynik obserwacji i stan testu
+sekwencyjnego. Parametry są czytane z pliku preregistracji, a nie wpisane w kod, żeby kod
+nie mógł się od niej po cichu różnić.
+
+H1 (`momentum_ranking_7d`, ranking momentum z literatury):
+
+- decyzja w poniedziałek 00:00 UTC; uniwersum: pary z pełnymi świecami 1 h z ostatnich
+  `lookback_hours` + 1 godzin przed decyzją (świeca odniesienia i każda kolejna);
+- wynik pary = zamknięcie ostatniej świecy przed decyzją / zamknięcie `lookback_hours`
+  wcześniej − 1; równe wyniki rozstrzyga symbol (kolejność zawsze ta sama);
+- kup `long` par z najwyższym wynikiem, sprzedaj (short) `short` par z najniższym; bez
+  decyzji, gdy pełne świece ma mniej niż `long + short` par (decyzja zapada przed wynikiem,
+  więc pominięcie tygodnia nie zależy od wyniku);
+- rozliczenie po `hold_hours`: zwrot nogi = zamknięcie ostatniej świecy okna / otwarcie
+  pierwszej − 1 (wejście po otwarciu świecy 00:00, wyjście po zamknięciu świecy niedziela
+  23:00); wynik = średni zwrot nóg long − średni zwrot nóg short − `cost_per_leg` (wzór
+  z preregistracji, bez zmian); trafienie: wynik > 0;
+- brak pełnych świec którejkolwiek nogi dobę po terminie = `void`, liczony w teście jak
+  pudło (brak danych nie może poprawić wyniku; jak w dzienniku prognoz S14).
+
+Test sekwencyjny (SPRT Walda, parametry z `sprt` w preregistracji): trafienie dodaje
+ln(p1/p0), pudło ln((1 − p1)/(1 − p0)); suma ≥ ln((1 − β)/α) = potwierdzenie, suma
+≤ ln(β/(1 − α)) = odrzucenie. Pierwsze przekroczenie granicy jest ostateczne. Po odrzuceniu
+worker przestaje zapisywać nowe decyzje tej hipotezy (koniec obserwacji); po potwierdzeniu
+zapisuje dalej (więcej danych dla właściciela), ale stan testu się nie zmienia. Potwierdzenie
+nie włącza sygnałów: to wymaga decyzji właściciela i niezależnej recenzji (preregistracja).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from importlib.resources import files
+from typing import Any, Protocol, cast
+
+from goatcash.signals._impl.paths import HOUR_MS
+from goatcash.signals._impl.settle import Bar
+
+DAY_MS = 24 * HOUR_MS
+WEEK_MS = 7 * DAY_MS
+MONDAY_OFFSET_MS = 4 * DAY_MS  # 1970-01-01 to czwartek: poniedziałki to 4 dni po nim
+VOID_AFTER_MS = DAY_MS
+RETRY_EVERY_MS = 5 * 60_000
+RETRY_UNTIL_MS = 50 * 60_000  # zapis w godzinie decyzji (CHECK w bazie)
+RANKING = "momentum_ranking_7d"
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+
+@dataclass(frozen=True, slots=True)
+class Sprt:
+    p0: float
+    p1: float
+    alpha: float
+    beta: float
+
+    @property
+    def upper(self) -> float:
+        return math.log((1 - self.beta) / self.alpha)
+
+    @property
+    def lower(self) -> float:
+        return math.log(self.beta / (1 - self.alpha))
+
+    @property
+    def hit_step(self) -> float:
+        return math.log(self.p1 / self.p0)
+
+    @property
+    def miss_step(self) -> float:
+        return math.log((1 - self.p1) / (1 - self.p0))
+
+
+@dataclass(frozen=True, slots=True)
+class RankingConfig:
+    hypothesis: str
+    weekday: int  # 0 = poniedziałek
+    hour_utc: int
+    lookback_h: int
+    hold_h: int
+    long: int
+    short: int
+    cost: float
+
+
+@dataclass(frozen=True, slots=True)
+class Pending:
+    """Hipoteza zapisana, ale nieuruchomiona (czeka na dane, np. H2 na krok S17)."""
+
+    hypothesis: str
+    requires: str
+
+
+@dataclass(frozen=True, slots=True)
+class ShadowConfig:
+    version: str
+    preregistered: str
+    document: str
+    family: int
+    sprt: Sprt
+    ranking: RankingConfig | None
+    pending: tuple[Pending, ...]
+
+
+def parse_shadow(doc: Mapping[str, Any]) -> ShadowConfig:
+    """Konfiguracja z preregistracji; nieznana albo niepełna hipoteza = błąd (bez zgadywania)."""
+    s = cast(dict[str, Any], doc["sprt"])
+    sprt = Sprt(float(s["p0"]), float(s["p1"]), float(s["alpha"]), float(s["beta"]))
+    if not (0 < sprt.p0 < sprt.p1 < 1 and 0 < sprt.alpha < 1 and 0 < sprt.beta < 1):
+        raise ValueError("cien.json: niepoprawne parametry SPRT")
+    hyps = cast(list[dict[str, Any]], doc["hypotheses"])
+    if int(doc["family"]) != len(hyps):
+        raise ValueError("cien.json: rodzina różna od liczby hipotez")
+    ranking: RankingConfig | None = None
+    pending: list[Pending] = []
+    for h in hyps:
+        name = str(h["hypothesis"])
+        if not bool(h["active"]):
+            pending.append(Pending(name, str(h.get("requires", ""))))
+            continue
+        if str(h["kind"]) != "ranking" or name != RANKING or str(h["hit"]) != "portfolio_net_gt_0":
+            raise ValueError(f"cien.json: aktywna hipoteza {name!r} bez implementacji")
+        d = cast(dict[str, Any], h["decision"])
+        ranking = RankingConfig(
+            hypothesis=name,
+            weekday=WEEKDAYS.index(str(d["weekday"])),
+            hour_utc=int(d["hour_utc"]),
+            lookback_h=int(h["lookback_hours"]),
+            hold_h=int(h["hold_hours"]),
+            long=int(h["long"]),
+            short=int(h["short"]),
+            cost=float(h["cost_per_leg"]),
+        )
+        if ranking.long < 1 or ranking.short < 1 or ranking.lookback_h < 1:
+            raise ValueError("cien.json: niepoprawny ranking")
+    return ShadowConfig(
+        version=str(doc["version"]),
+        preregistered=str(doc["preregistered"]),
+        document=str(doc["document"]),
+        family=int(doc["family"]),
+        sprt=sprt,
+        ranking=ranking,
+        pending=tuple(pending),
+    )
+
+
+def load_shadow() -> ShadowConfig:
+    text = files("goatcash.signals").joinpath("config/cien.json").read_text("utf-8")
+    return parse_shadow(cast(dict[str, Any], json.loads(text)))
+
+
+def is_decision(cfg: RankingConfig, made_ms: int) -> bool:
+    """Czy pełna godzina `made_ms` jest chwilą decyzji (dzień tygodnia i godzina UTC)."""
+    at = cfg.weekday * DAY_MS + cfg.hour_utc * HOUR_MS
+    return (made_ms - MONDAY_OFFSET_MS - at) % WEEK_MS == 0
+
+
+@dataclass(frozen=True, slots=True)
+class Pick:
+    asset: str
+    side: str  # long | short
+    score: float  # zwrot z okna `lookback_h`
+
+
+@dataclass(frozen=True, slots=True)
+class ShadowDecision:
+    hypothesis: str
+    version: str
+    made_ms: int
+    hold_h: int
+    cost: float
+    picks: tuple[Pick, ...]
+
+    @property
+    def due_ms(self) -> int:
+        return self.made_ms + self.hold_h * HOUR_MS
+
+
+@dataclass(frozen=True, slots=True)
+class Leg:
+    asset: str
+    side: str
+    entry: float  # otwarcie pierwszej świecy okna
+    exit: float  # zamknięcie ostatniej świecy okna
+    ret: float
+
+
+@dataclass(frozen=True, slots=True)
+class StoredDecision:
+    decision: ShadowDecision
+    decision_id: int
+    status: str  # open | hit | miss | void
+    net: float | None
+    legs: tuple[Leg, ...] = ()
+
+
+def _full(bars: Sequence[Bar], start_ms: int, n: int) -> list[Bar] | None:
+    """`n` kolejnych świec 1 h od `start_ms` (bez dziur) albo None."""
+    window = [b for b in bars if start_ms <= b.ts_ms < start_ms + n * HOUR_MS]
+    if len(window) != n or any(b.ts_ms != start_ms + i * HOUR_MS for i, b in enumerate(window)):
+        return None
+    return window
+
+
+def score(cfg: RankingConfig, bars: Sequence[Bar], made_ms: int) -> float | None:
+    """Zwrot z `lookback_h` godzin przed decyzją; None bez pełnych świec."""
+    w = _full(bars, made_ms - (cfg.lookback_h + 1) * HOUR_MS, cfg.lookback_h + 1)
+    if w is None or w[0].close <= 0:
+        return None
+    return w[-1].close / w[0].close - 1
+
+
+def rank(
+    cfg: RankingConfig, version: str, made_ms: int, bars: Mapping[str, Sequence[Bar]]
+) -> ShadowDecision | None:
+    """Decyzja H1 w chwili `made_ms` ze świec sprzed decyzji (świece od `made_ms` są
+    ignorowane, więc nie ma zaglądania w przyszłość)."""
+    if not is_decision(cfg, made_ms):
+        raise ValueError("to nie jest chwila decyzji")
+    past = {a: [b for b in bs if b.ts_ms + HOUR_MS <= made_ms] for a, bs in bars.items()}
+    scores = {a: s for a, bs in past.items() if (s := score(cfg, bs, made_ms)) is not None}
+    if len(scores) < cfg.long + cfg.short:
+        return None
+    order = sorted(scores, key=lambda a: (-scores[a], a))
+    longs = order[: cfg.long]
+    shorts = order[::-1][: cfg.short]  # ta sama kolejność od końca: nogi zawsze rozłączne
+    picks = tuple(Pick(a, "long", scores[a]) for a in longs) + tuple(
+        Pick(a, "short", scores[a]) for a in shorts
+    )
+    return ShadowDecision(cfg.hypothesis, version, made_ms, cfg.hold_h, cfg.cost, picks)
+
+
+def settle(
+    d: ShadowDecision, bars: Mapping[str, Sequence[Bar]], now_ms: int
+) -> tuple[str, float | None, tuple[Leg, ...]]:
+    """`open` (za wcześnie albo czeka na świece), `void` (brak pełnych świec dobę po terminie)
+    albo `hit` / `miss` z wynikiem po kosztach i zwrotami nóg."""
+    legs: list[Leg] = []
+    for p in d.picks:
+        w = _full(bars.get(p.asset, ()), d.made_ms, d.hold_h)
+        if w is None or w[0].open <= 0:
+            return ("void", None, ()) if now_ms >= d.due_ms + VOID_AFTER_MS else ("open", None, ())
+        legs.append(Leg(p.asset, p.side, w[0].open, w[-1].close, w[-1].close / w[0].open - 1))
+    longs = [x.ret for x in legs if x.side == "long"]
+    shorts = [x.ret for x in legs if x.side == "short"]
+    net = sum(longs) / len(longs) - sum(shorts) / len(shorts) - d.cost
+    return ("hit" if net > 0 else "miss"), net, tuple(legs)
+
+
+@dataclass(frozen=True, slots=True)
+class SprtState:
+    status: str  # obserwacja | potwierdzona | odrzucona
+    llr: float
+    weeks: int  # rozliczone decyzje (void liczony jak pudło)
+    hits: int
+    void: int
+    decided_ms: int | None  # decyzja, przy której test przekroczył granicę
+
+
+def sprt_state(sprt: Sprt, settled: Sequence[StoredDecision]) -> SprtState:
+    """Stan testu z rozliczonych decyzji w kolejności chwil decyzji; pierwsze przekroczenie
+    granicy jest ostateczne (dalsze decyzje są liczone w `weeks`, ale nie zmieniają stanu)."""
+    s = 0.0
+    status = "obserwacja"
+    decided: int | None = None
+    weeks = hits = void = 0
+    for x in sorted(settled, key=lambda x: x.decision.made_ms):
+        if x.status == "open":
+            continue
+        weeks += 1
+        hits += x.status == "hit"
+        void += x.status == "void"
+        if status != "obserwacja":
+            continue
+        s += sprt.hit_step if x.status == "hit" else sprt.miss_step
+        if s >= sprt.upper:
+            status, decided = "potwierdzona", x.decision.made_ms
+        elif s <= sprt.lower:
+            status, decided = "odrzucona", x.decision.made_ms
+    return SprtState(status, s, weeks, hits, void, decided)
+
+
+class ShadowStore(Protocol):
+    def insert_decision(self, d: ShadowDecision, *, now_ms: int) -> bool: ...
+    def decisions(self, hypothesis: str) -> list[StoredDecision]: ...
+    def settle_decision(
+        self, decision_id: int, status: str, net: float | None, legs: Sequence[Leg]
+    ) -> None: ...
+
+
+class BarSource(Protocol):
+    def bars(self, asset: str, quote: str, since_ms: int, until_ms: int) -> list[Bar]: ...
+
+
+@dataclass
+class ShadowRun:
+    settled: int = 0
+    void: int = 0
+    recorded: bool = False
+    skipped: list[str] = field(default_factory=lambda: [])  # pary bez pełnych świec
+    state: SprtState | None = None
+
+
+class ShadowJob:
+    """Krok workera co godzinę: rozliczenie decyzji po terminie i zapis decyzji H1
+    w godzinie decyzji (z ponowieniem w tej godzinie, gdy za mało par ma pełne świece)."""
+
+    def __init__(
+        self, cfg: ShadowConfig, store: ShadowStore, source: BarSource,
+        assets: Sequence[str], *, quote: str,
+    ) -> None:  # fmt: skip
+        self.cfg = cfg
+        self.store = store
+        self.source = source
+        self.assets = list(assets)
+        self.quote = quote
+        self._retry: tuple[int, int] | None = None  # (chwila decyzji, ostatnia próba)
+
+    def retry_due(self, now_ms: int) -> bool:
+        if self._retry is None:
+            return False
+        made, last = self._retry
+        return now_ms - made < RETRY_UNTIL_MS and now_ms - last >= RETRY_EVERY_MS
+
+    def _bars(self, since_ms: int, until_ms: int) -> dict[str, list[Bar]]:
+        return {a: self.source.bars(a, self.quote, since_ms, until_ms) for a in self.assets}
+
+    def run(self, now_ms: int) -> ShadowRun:
+        out = ShadowRun()
+        r = self.cfg.ranking
+        if r is None:
+            return out
+        rows = self.store.decisions(r.hypothesis)
+        for x in rows:
+            d = x.decision
+            if x.status != "open" or now_ms < d.due_ms:
+                continue
+            bars = {p.asset: self.source.bars(p.asset, self.quote, d.made_ms, d.due_ms)
+                    for p in d.picks}  # fmt: skip
+            status, net, legs = settle(d, bars, now_ms)
+            if status == "open":
+                continue
+            self.store.settle_decision(x.decision_id, status, net, legs)
+            if status == "void":
+                out.void += 1
+            else:
+                out.settled += 1
+        rows = self.store.decisions(r.hypothesis)
+        out.state = sprt_state(self.cfg.sprt, rows)
+        made = now_ms // HOUR_MS * HOUR_MS
+        if not is_decision(r, made) or now_ms - made >= RETRY_UNTIL_MS:
+            self._retry = None
+            return out
+        if out.state.status == "odrzucona" or any(x.decision.made_ms == made for x in rows):
+            self._retry = None
+            return out
+        bars = self._bars(made - (r.lookback_h + 1) * HOUR_MS, made)
+        out.skipped = [a for a in self.assets if score(r, bars[a], made) is None]
+        d = rank(r, self.cfg.version, made, bars)
+        if d is None:
+            self._retry = (made, now_ms)  # za mało par z pełnymi świecami: ponowienie
+            return out
+        out.recorded = self.store.insert_decision(d, now_ms=now_ms)
+        self._retry = None
+        return out
+
+
+class InMemoryShadowStore:
+    """Dziennik cienia w pamięci (testy): ten sam kontrakt co tabela `shadow_ledger`."""
+
+    def __init__(self) -> None:
+        self.rows: list[StoredDecision] = []
+
+    def insert_decision(self, d: ShadowDecision, *, now_ms: int) -> bool:
+        if not (d.made_ms <= now_ms < d.made_ms + HOUR_MS):
+            raise ValueError("zapis poza godziną decyzji")
+        if any(
+            x.decision.hypothesis == d.hypothesis and x.decision.made_ms == d.made_ms
+            for x in self.rows
+        ):
+            return False
+        self.rows.append(StoredDecision(d, len(self.rows) + 1, "open", None))
+        return True
+
+    def decisions(self, hypothesis: str) -> list[StoredDecision]:
+        return sorted(
+            (x for x in self.rows if x.decision.hypothesis == hypothesis),
+            key=lambda x: x.decision.made_ms,
+        )
+
+    def settle_decision(
+        self, decision_id: int, status: str, net: float | None, legs: Sequence[Leg]
+    ) -> None:
+        i = decision_id - 1
+        if self.rows[i].status != "open":
+            raise ValueError("decyzja już rozliczona")
+        self.rows[i] = replace(self.rows[i], status=status, net=net, legs=tuple(legs))

@@ -26,6 +26,7 @@ from goatcash.signals._impl.governor import Settled
 from goatcash.signals._impl.paths import LiveStat
 from goatcash.signals._impl.plan import Plan
 from goatcash.signals._impl.settle import CLOSED, Bar, Position, Status, is_live
+from goatcash.signals._impl.shadow import StoredDecision
 
 MAX_WRITE_LAG_MS = HOUR_MS  # zapis przed faktem: do godziny po decyzji (worker co godzinę)
 CONNECT_TIMEOUT_S = 5
@@ -169,6 +170,8 @@ class InMemorySignalStore:
         self.candles = candles if candles is not None else {}
         # stan strażnika prognoz (S14) dla testów API: (horyzont, klucz) → LiveStat
         self.guard: dict[tuple[int, str], LiveStat] = {}
+        # dziennik trybu cienia (S16) dla testów API
+        self.shadow: list[StoredDecision] = []
 
     def insert(self, s: StoredSignal, *, now_ms: int) -> bool:
         _check_lag(s, now_ms)
@@ -196,6 +199,11 @@ class InMemorySignalStore:
     def forecast_guard(self) -> dict[tuple[int, str], LiveStat]:
         """Stan strażnika prognoz (S14), jak `read_guard` dla bazy."""
         return dict(self.guard)
+
+    def shadow_decisions(self, hypothesis: str) -> list[StoredDecision]:
+        """Decyzje trybu cienia (S16), jak `shadow_decisions` dla bazy."""
+        rows = (x for x in self.shadow if x.decision.hypothesis == hypothesis)
+        return sorted(rows, key=lambda x: x.decision.made_ms)
 
     def last_bars(self, asset: str, quote: str, until_ms: int, limit: int) -> list[Bar]:
         """Ostatnie `limit` zamkniętych świec 1 h przed `until_ms`, rosnąco (jak API)."""

@@ -1,0 +1,49 @@
+{
+  "available": true,
+  "version": "cien-2026-12-16",
+  "preregistered": "2026-12-16",
+  "document": "docs/praca/preregistracja-s16.md",
+  "family": 2,
+  "p0": 0.5,
+  "p1": 0.6,
+  "alpha": 0.025,
+  "beta": 0.05,
+  "hypotheses": [
+    {
+      "hypothesis": "momentum_ranking_7d",
+      "title": "Ranking momentum na tydzień: kup 4 pary z najwyższym zwrotem z 21 dni, sprzedaj 4 z najniższym",
+      "active": true,
+      "requires": null,
+      "status": "obserwacja",
+      "since": null,
+      "settled": 0,
+      "hits": 0,
+      "void": 0,
+      "open": 0,
+      "llr": 0.0,
+      "upper": 3.6375861597263857,
+      "lower": -2.970414465569701,
+      "decided_at": null,
+      "recent": []
+    },
+    {
+      "hypothesis": "short_24h_s15",
+      "title": "Short na 24 h z modelu S15",
+      "active": false,
+      "requires": "S17: ingest Coin Metrics, DefiLlama, strach i chciwość, Coinbase",
+      "status": "nieuruchomiona",
+      "since": null,
+      "settled": 0,
+      "hits": 0,
+      "void": 0,
+      "open": 0,
+      "llr": 0.0,
+      "upper": 3.6375861597263857,
+      "lower": -2.970414465569701,
+      "decided_at": null,
+      "recent": []
+    }
+  ],
+  "note": "Tryb cienia: hipotezy zapisane przed testem (preregistracja) i obserwowane na żywo. To nie są sygnały: decyzje w toku nie są pokazywane, a wynik obserwacji nie jest obietnicą. Potwierdzenie w teście sekwencyjnym nie włącza sygnałów bez decyzji właściciela i niezależnej recenzji. Brak danych liczy się jak pudło.",
+  "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
+}

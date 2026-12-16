@@ -16,7 +16,8 @@
 #     od rozszerzenia 07.12.2026 (ADR-0009 pkt 6) zapis narracji do ocen (`narratives`);
 #     od E19a (ADR-0011) Ledger sygnałów (`signals`: zapis planu, rozliczenie); od S14
 #     (decyzja S32) dziennik prognoz (`forecast_ledger`: zapis, rozliczenie) i stan strażnika
-#     (`forecast_guard`).
+#     (`forecast_guard`); od S16 (decyzja S34) dziennik trybu cienia (`shadow_ledger`: zapis
+#     decyzji, rozliczenie).
 #   goatcash_users (proces api, rozszerzenie 07.12.2026, G6p2): dane kont zalogowanych
 #     użytkowników (profil, obserwowane, zapisane strategie) i usunięcie konta (DELETE wiersza
 #     `"user"`; kaskada kluczy obcych działa z prawami właściciela tabel, więc konto nie
@@ -128,6 +129,10 @@ case "$KIND" in
     # stan strażnika: INSERT … ON CONFLICT DO UPDATE kolumn wyniku (klucz bez UPDATE)
     GRANTS+=";forecast_ledger=SELECT,INSERT(asset_id|quote_asset_id|horizon_h|forecast_key|level|made_at|price|low|high|regime|macro|shown),UPDATE(status|observed)"
     GRANTS+=";forecast_guard=SELECT,INSERT(horizon_h|forecast_key|cases|hits|days|first_made_at|off|updated_at),UPDATE(cases|hits|days|first_made_at|off|updated_at)"
+    # Tryb cienia (S16, decyzja S34): decyzja zapisana raz (bez created_at: chwila zapisu
+    # z bazy, CHECK w godzinie decyzji; bez status, net, legs i settled_at przy zapisie),
+    # UPDATE tylko wyniku rozliczenia (raz; settled_at i niezmienność treści: wyzwalacz)
+    GRANTS+=";shadow_ledger=SELECT,INSERT(hypothesis|config_version|made_at|hold_h|cost|picks),UPDATE(status|net|legs)"
     GRANTS+=";$OUTBOX"
     ;;
   users)

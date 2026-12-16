@@ -1206,3 +1206,65 @@ class FutureChart(Model):
     )
     note: str
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+class ShadowLeg(Model):
+    """Noga rozliczonej decyzji w trybie cienia."""
+
+    asset: Symbol
+    side: Literal["long", "short"]
+    score: float = Field(description="wynik rankingu w chwili decyzji (zwrot z okna)")
+    ret: float | None = Field(description="zwrot nogi w okresie trzymania (null: brak świec)")
+
+
+class ShadowWeek(Model):
+    """Rozliczona decyzja hipotezy (decyzje w toku nie są pokazywane: to nie są sygnały)."""
+
+    made_at: Timestamp = Field(description="chwila decyzji")
+    due_at: Timestamp = Field(description="koniec trzymania")
+    status: Literal["hit", "miss", "void"] = Field(
+        description="trafienie (wynik po kosztach > 0), pudło albo brak danych (liczony jak pudło)"
+    )
+    net: float | None = Field(description="wynik portfela po kosztach (null: brak danych)")
+    legs: list[ShadowLeg]
+
+
+class ShadowHypothesis(Model):
+    """Hipoteza kierunkowa w trybie cienia: wynik obserwacji na żywo i stan testu SPRT."""
+
+    hypothesis: str
+    title: str
+    active: bool = Field(description="worker zapisuje decyzje (false: czeka na dane)")
+    requires: str | None = Field(description="czego brakuje do uruchomienia (null: działa)")
+    status: Literal["obserwacja", "potwierdzona", "odrzucona", "nieuruchomiona"]
+    since: Timestamp | None = Field(description="pierwsza zapisana decyzja (null: brak)")
+    settled: int = Field(ge=0, description="rozliczone decyzje (brak danych liczony jak pudło)")
+    hits: int = Field(ge=0)
+    void: int = Field(ge=0, description="decyzje bez pełnych świec (w teście jak pudło)")
+    open: int = Field(ge=0, description="decyzje w toku")
+    llr: float = Field(description="suma logarytmów ilorazu wiarygodności testu SPRT")
+    upper: float = Field(description="granica potwierdzenia")
+    lower: float = Field(description="granica odrzucenia")
+    decided_at: Timestamp | None = Field(
+        description="decyzja, przy której test przekroczył granicę (null: test trwa)"
+    )
+    recent: list[ShadowWeek] = Field(description="ostatnie rozliczone decyzje, najnowsze pierwsze")
+
+
+class ShadowMode(Model):
+    """Tryb cienia (S16): preregistrowane hipotezy kierunkowe obserwowane na żywo, bez
+    sygnałów „kup / sprzedaj”. Potwierdzenie w teście nie włącza sygnałów (decyzja właściciela
+    i niezależna recenzja)."""
+
+    available: bool = Field(description="false: dziennik chwilowo niedostępny")
+    version: str
+    preregistered: date
+    document: str = Field(description="plik preregistracji w repozytorium")
+    family: int = Field(ge=1, description="liczba hipotez (poprawka Bonferroniego)")
+    p0: float
+    p1: float
+    alpha: float
+    beta: float
+    hypotheses: list[ShadowHypothesis]
+    note: str
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")

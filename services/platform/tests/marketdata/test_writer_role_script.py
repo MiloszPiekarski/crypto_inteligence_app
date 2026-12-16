@@ -80,6 +80,7 @@ EXPECTED_TABLES = {
         "narratives",
         "notifications",
         "premium_index",
+        "shadow_ledger",
         "signals",
     },
 }
@@ -274,6 +275,15 @@ REWRITES = {
         "DELETE FROM forecast_ledger",
         "UPDATE forecast_guard SET forecast_key = forecast_key",
         "DELETE FROM forecast_guard",
+        # Tryb cienia (S16): treści decyzji i chwili zapisu nie da się przepisać ani podać,
+        # rozliczenia nie da się wpisać przy zapisie, decyzji nie da się usunąć
+        "UPDATE shadow_ledger SET picks = picks",
+        "UPDATE shadow_ledger SET made_at = made_at",
+        "UPDATE shadow_ledger SET cost = 0",
+        "UPDATE shadow_ledger SET settled_at = now()",
+        "INSERT INTO shadow_ledger (created_at) VALUES (now())",
+        "INSERT INTO shadow_ledger (status) VALUES ('hit')",
+        "DELETE FROM shadow_ledger",
         "INSERT INTO funding_rates (instrument_id, ts, rate, source) VALUES (1, now(), 0, 'x')",
         "INSERT INTO premium_index (instrument_id, ts, premium, source) VALUES (1, now(), 0, 'x')",
     ],
@@ -950,3 +960,66 @@ def test_worker_account_writes_and_settles_forecasts(db_url: str, work: Path) ->
         signals.close()
         admin(db_url, "DELETE FROM forecast_guard")
         admin(db_url, "DELETE FROM forecast_ledger")
+
+
+def test_worker_account_records_and_settles_shadow_decisions(db_url: str, work: Path) -> None:
+    """S16 (decyzja S34): konto worker zapisuje decyzję trybu cienia zapytaniami
+    `PostgresShadowStore` w godzinie decyzji (poza nią CHECK odrzuca zapis), czyta ją
+    z powrotem bez zmian i rozlicza raz; chwilę rozliczenia ustawia baza."""
+    from goatcash.signals._impl.shadow import Leg, Pick  # noqa: PLC0415
+    from goatcash.signals.api import (  # noqa: PLC0415
+        PostgresShadowStore,
+        PostgresSignalStore,
+        ShadowDecision,
+    )
+
+    run(db_url, work, "worker")
+    now = int(time.time() * 1000)
+    week = 7 * 86_400_000
+    monday = (now - 4 * 86_400_000) // week * week + 4 * 86_400_000
+    picks = (Pick("BTC", "long", 0.12), Pick("ETH", "short", -0.08))
+    d = ShadowDecision("momentum_ranking_7d", "cien-2026-12-16", monday, 168, 0.003, picks)
+    signals = PostgresSignalStore.from_url(account_url(db_url, "worker", PASSWORD))
+    store = PostgresShadowStore(signals.connection)
+    try:
+        if now - monday < 3_600_000:
+            assert store.insert_decision(d, now_ms=now)
+            assert not store.insert_decision(d, now_ms=now)
+        else:  # zapis poza godziną decyzji: CHECK w bazie
+            with pytest.raises(psycopg.errors.CheckViolation):
+                store.insert_decision(d, now_ms=now)
+        old = ShadowDecision(d.hypothesis, d.version, monday - 2 * week, 168, 0.003, picks)
+        admin(
+            db_url,
+            "INSERT INTO shadow_ledger (hypothesis, config_version, made_at, hold_h, cost, "  # noqa: S608 (liczby z testu)
+            "picks, created_at) VALUES ('momentum_ranking_7d', 'cien-2026-12-16', "
+            f"to_timestamp({old.made_ms} / 1000.0), 168, 0.003, "
+            """'[{"asset": "BTC", "side": "long", "score": 0.12}, """
+            """{"asset": "ETH", "side": "short", "score": -0.08}]'::jsonb, """
+            f"to_timestamp({old.made_ms} / 1000.0))",
+        )
+        rows = store.decisions("momentum_ranking_7d")
+        assert rows[0].decision == old
+        assert rows[0].status == "open"
+        legs = (Leg("BTC", "long", 100.0, 103.0, 0.03), Leg("ETH", "short", 10.0, 9.9, -0.01))
+        store.settle_decision(rows[0].decision_id, "hit", 0.037, legs)
+        got = store.decisions("momentum_ranking_7d")[0]
+        assert (got.status, got.net, got.legs) == ("hit", 0.037, legs)
+        with psycopg.connect(db_url, autocommit=True) as conn:
+            lag = conn.execute(
+                "SELECT extract(epoch FROM now() - settled_at) FROM shadow_ledger "
+                "WHERE status = 'hit'"
+            ).fetchone()
+        assert lag is not None
+        assert 0 <= float(lag[0]) < 60
+        # drugie rozliczenie nic nie zmienia (WHERE status = 'open'), a wprost: wyzwalacz
+        store.settle_decision(rows[0].decision_id, "miss", -0.01, legs)
+        assert store.decisions("momentum_ranking_7d")[0].status == "hit"
+        with (
+            psycopg.connect(account_url(db_url, "worker", PASSWORD), autocommit=True) as conn,
+            pytest.raises(psycopg.errors.RaiseException, match="nie zmienia"),
+        ):
+            conn.execute("UPDATE shadow_ledger SET status = 'miss' WHERE status = 'hit'")
+    finally:
+        signals.close()
+        admin(db_url, "DELETE FROM shadow_ledger")
