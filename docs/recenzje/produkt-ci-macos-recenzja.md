@@ -15,7 +15,7 @@ commicie tej gałęzi.
 - Obejście `ci-ok`: pominięcie `gate-macos` tylko przy `MACOS == "false"` i zielonym `zmiany`;
   pusty output, `cancelled`, `failure` dowolnej grupy i pominięcie przez czerwony `lint` dają
   czerwone; uzasadnienie pominięcia obrazów nie przenosi się na macOS i odwrotnie. Zakres reguły
-  `zmiany.sh` bez zmian (`systemy` i `macos` z tej samej zmiennej).
+  `zmiany.sh` bez zmian (`systemy` i `macos` z tej samej zmiennej; stan `ed98945`, wyjście `macos` usunięte w `23ffef1`).
 - Mutacje: `zbedne.get → True`, `|| true` w pętli, inny warunek kroku Chromium, `always()` w `if`
   joba, zawężenie reguły w `zmiany.sh`: wyłapane przez testy.
 - Zakres na macOS: te same 19 bramek, każda raz; ten sam `PATH`; libomp; Chromium dla grupy
@@ -56,7 +56,25 @@ dokładnym `["ubuntu-latest"]`, "true" przy `macos-15`, inaczej "" = czerwone). 
 `test_systemy_output_matches_ci_ok_expression` wiąże format wyjścia skryptu z wyrażeniem
 w `ci-ok`. Obie zmiany się uzupełniają: #350 zdejmuje macOS z PR-ów, ta skraca przebieg macOS
 na `main` z 19 jobów do 4 (wdrożenie staging czeka na CI do 120 min). actionlint (z shellcheck)
-i zizmor z `make tools`: bez uwag. Recenzent sprawdził tę zmianę osobno (niżej).
+i zizmor z `make tools`: bez uwag.
+
+## Runda 2 recenzji (`a69f70d`, `23ffef1`): OK
+
+- Wyrażenie `MACOS` w `ci-ok` i `if` joba `gate-macos` sprawdzone dla wszystkich wartości
+  `systemy`: `["ubuntu-latest"]` → "false" (pominięcie tylko przy zielonym `zmiany`);
+  z `macos-15` → "true" (pominięcie = czerwone); pusty (czerwony lub anulowany `zmiany`) → ""
+  (czerwone z dwóch powodów); każdy inny format → "" (czerwone). Porównanie bez rozróżniania
+  wielkości liter przepuszcza tylko „sam Linux” wielkimi literami, czego skrypt nie wypisuje.
+  Mutacje „`MACOS: 'false'` na stałe” i „`contains(…, 'macos')`” wyłapane.
+- Próbne scalenie z #350 bez konfliktów; na scalonym drzewie 84 testy zielone, actionlint
+  bez błędów; reguły spójne: PR bez etykiety `macos` → `gate-macos` pominięty z uzasadnieniem,
+  z etykietą i na `main` → 4 grupy.
+- Wszystkie 6 uwag rundy 1 zaadresowane poprawnie (mutacje „bez strażnika”, „bez `export`”,
+  „panel 60 min” padają); `pytest scripts/tests`: 554 zielone.
+- Uwaga do #350 (nie do tej zmiany): `on.pull_request` bez typu `labeled`, więc etykieta
+  `macos` działa od następnego pushu; to tylko mniej sprawdzeń w PR, zgodnie z decyzją
+  właściciela.
+- Rekomendacja: przed scaleniem zielone 4 grupy w CI tego PR (pierwszy prawdziwy przebieg).
 
 ## Czego recenzent nie sprawdził
 
