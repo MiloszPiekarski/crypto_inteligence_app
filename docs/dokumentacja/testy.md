@@ -378,7 +378,23 @@ budują się w PR tylko przy zmianie `Dockerfile`, `.dockerignore`, `pyproject.t
 albo `ci.yml`; bramki na macOS (bash 3.2, narzędzia BSD) tylko przy zmianie `*.sh`,
 `Makefile`, `scripts/`, `gates/`, `infra/` albo `ci.yml`. Na `main` i przy ręcznym
 uruchomieniu zawsze działa wszystko, a wdrożenie staging czeka na zielone `ci-ok` na `main`.
-`ci-ok` akceptuje pominięcie (`skipped`) tylko dla joba obrazów; job `zmiany` musi być
-zielony. Raport pokrycia zależy od testów, nie od obrazów.
+`ci-ok` akceptuje pominięcie (`skipped`) tylko dla joba obrazów i joba bramek na macOS,
+każde tylko z uzasadnieniem z joba `zmiany`, który musi być zielony. Raport pokrycia zależy
+od testów, nie od obrazów.
+
+**Bramki na macOS w 4 grupach (16.12.2026, ADR-0013, rozmowa koordynacyjna; decyzja
+asystenta, zgoda ogólna właściciela 16.12.2026):** każda bramka biegnie na Linuksie w osobnym
+jobie „8 bramka G<nr> (ubuntu-latest)” (dowód bramki dla `gate_pass.py`, niezależność bramek
+na czystym runnerze), a te same bramki na macOS (bash 3.2, narzędzia BSD, GNU make 3.81)
+w jobie `gate-macos` w 4 grupach ze wspólnym przygotowaniem runnera: G1; panel z Playwright
+(G6p2, G12p, G12p2, G12p3); dane i infrastruktura (G2, G3, G4p, G5p, G6p, G7p, G11p, G19b,
+G19c); modele i sygnały (G8p, G8p2, G9p, G10p, G19a). Grupa uruchamia wszystkie swoje bramki
+i pada z listą niezaliczonych. Powód: konto (plan Free) ma 5 równoległych runnerów macOS,
+a 19 jobów macOS na przebieg czekało w kolejce do 207 min przy ok. 2 h pracy (`main`,
+przebieg 49809441621), więc wymagana aktualność gałęzi względem `main` (ruleset) zaczynała
+czekanie od nowa przy każdym scaleniu innej rozmowy, a wdrożenie staging (czeka na CI do
+120 min) nie doczekiwało się wyniku. Zakres sprawdzeń na macOS się nie zmienia; pilnują tego
+testy w `scripts/tests/test_workflows.py` (każda bramka joba `gate` dokładnie raz na macOS,
+Chromium dla grup z Playwright, pełna lista niezaliczonych) i `test_ci_zmiany.py` (`ci-ok`).
 
 **Zasada niezmiennych artefaktów:** na produkcję trafia dokładnie ten obraz (ten sam skrót SHA), który przeszedł testy na staging. Konfiguracja różni się tylko zaszyfrowanymi sekretami i zmiennymi środowiska.

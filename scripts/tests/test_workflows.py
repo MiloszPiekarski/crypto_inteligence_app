@@ -7,7 +7,10 @@ from __future__ import annotations
 import importlib.machinery
 import importlib.util
 import json
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 from types import ModuleType
 from typing import cast
@@ -886,3 +889,95 @@ def test_gate_jobs_install_chromium_for_every_playwright_gate(job_id: str) -> No
     )
     missing = sorted(g for g in gates & needing if f"matrix.gate == '{g}'" not in conditions)
     assert not missing, f"{job_id}: bramki z Playwright bez instalacji Chromium: {missing}"
+
+
+def _gate_macos() -> dict[str, object]:
+    jobs = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])
+    return jobs["gate-macos"]
+
+
+def _macos_groups() -> list[dict[str, object]]:
+    strategy = cast(dict[str, dict[str, object]], _gate_macos()["strategy"])
+    return cast(list[dict[str, object]], strategy["matrix"]["include"])
+
+
+def test_gate_macos_runs_every_gate_of_gate_job_exactly_once() -> None:
+    """16.12.2026 (ADR-0013, koordynacja): 19 jobów macOS na przebieg przy 5 równoległych
+    runnerach macOS konta czekało w kolejce do 207 min, więc na macOS bramki biegną w 4 grupach.
+    Każda bramka z joba `gate` (Linux, dowód) musi być na macOS dokładnie raz: nowa bramka
+    dodana tylko do `gate` cicho straciłaby sprawdzenie przenośności."""
+    jobs = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])
+    matrix = cast(dict[str, object], cast(dict[str, object], jobs["gate"]["strategy"])["matrix"])
+    linux = [str(g) for g in cast(list[object], matrix["gate"])]
+    macos = [str(g) for grp in _macos_groups() for g in cast(list[object], grp["bramki"])]
+    assert sorted(macos) == sorted(linux), (sorted(macos), sorted(linux))
+    assert len(macos) == len(set(macos))
+    names = [str(grp["grupa"]) for grp in _macos_groups()]
+    assert len(names) == len(set(names))
+    # Mniej grup niż limit równoległych runnerów macOS konta (plan Free: 5).
+    assert len(names) <= 4
+
+
+def test_gate_macos_uses_system_tools_and_timeout() -> None:
+    job = _gate_macos()
+    assert job["runs-on"] == "macos-15"
+    assert job["timeout-minutes"] == 60
+    strategy = cast(dict[str, object], job["strategy"])
+    assert strategy["fail-fast"] is False
+    steps = cast(list[dict[str, object]], job["steps"])
+    run = next(str(s["run"]) for s in steps if "make gate G=" in str(s.get("run", "")))
+    assert 'export PATH="/bin:/usr/bin:$PATH"' in run
+    # Grupa z G1 (najdłuższa bramka) jest osobno, bez innych bramek.
+    g1 = next(grp for grp in _macos_groups() if "1" in cast(list[object], grp["bramki"]))
+    assert g1["bramki"] == ["1"]
+
+
+def test_gate_macos_installs_chromium_for_playwright_groups() -> None:
+    needing = _gates_needing_browser()
+    assert {"12p", "12p2", "12p3", "6p2"} <= needing, needing  # samokontrola wykrywania
+    for grp in _macos_groups():
+        gates = {str(g) for g in cast(list[object], grp["bramki"])}
+        assert grp["przegladarka"] is bool(gates & needing), grp
+    steps = cast(list[dict[str, object]], _gate_macos()["steps"])
+    install = [s for s in steps if "playwright install" in str(s.get("run", ""))]
+    assert len(install) == 1
+    assert install[0]["if"] == "matrix.przegladarka"
+
+
+def _run_macos_gate_step(tmp_path: Path, fail: set[str]) -> tuple[int, list[str], str]:
+    """Krok joba `gate-macos` z atrapą `make` (zapisuje wywołania, pada dla `fail`)."""
+    tmp_path.mkdir()
+    steps = cast(list[dict[str, object]], _gate_macos()["steps"])
+    script = next(str(s["run"]) for s in steps if "make gate G=" in str(s.get("run", "")))
+    calls = tmp_path / "calls.txt"
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    failing = " ".join(f"G={g}" for g in sorted(fail))
+    (fake / "make").write_text(
+        "#!/bin/sh\n"
+        '[ "$1" = "--version" ] && { echo "GNU Make 3.81"; exit 0; }\n'
+        f'echo "$2" >> "{calls}"\n'
+        f'for f in {failing}; do [ "$2" = "$f" ] && exit 2; done\n'
+        "exit 0\n"
+    )
+    (fake / "make").chmod(0o755)
+    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}", "BRAMKI": "1 8p 9p"}
+    env.pop("RUNNER_OS", None)
+    bash = shutil.which("bash") or "bash"
+    res = subprocess.run(  # noqa: S603  # skrypt z ci.yml w repo, atrapa make
+        [bash, "-e", "-c", script], env=env, capture_output=True, text=True, check=False
+    )
+    done = calls.read_text().split() if calls.exists() else []
+    return res.returncode, done, res.stdout
+
+
+def test_gate_macos_step_runs_all_gates_and_fails_on_any(tmp_path: Path) -> None:
+    """Błąd jednej bramki nie zatrzymuje kolejnych (pełny obraz w jednym przebiegu), a krok
+    kończy się błędem z listą niezaliczonych (`bash -e`, jak `shell: bash` w Actions)."""
+    code, done, _ = _run_macos_gate_step(tmp_path / "ok", set())
+    assert code == 0
+    assert done == ["G=1", "G=8p", "G=9p"]
+    code, done, out = _run_macos_gate_step(tmp_path / "blad", {"8p"})
+    assert code != 0
+    assert done == ["G=1", "G=8p", "G=9p"]
+    assert "niezaliczone na macOS: G8p" in out

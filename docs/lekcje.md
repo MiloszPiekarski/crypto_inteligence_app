@@ -1281,3 +1281,18 @@ rozmowa dopisuje na końcu pliku).
 - **Kwantyle do produkcji liczymy tą samą funkcją co w teście** (S10a, B1): „ostatnie N wierszy”
   ramki ułożonej według par to nie „ostatnie N dni wszystkich par”; błąd siedział w S8
   niezauważony, bo test sprawdzał walk-forward, a nie liczby w konfiguracji.
+
+## Kolejka runnerów macOS (16.12.2026, rozmowa koordynacyjna ścieżki produktu)
+
+- PR #348 (dokumentacja i mapa bramek) trzy razy przegrał wyścig z `main`: ruleset wymaga
+  gałęzi aktualnej, a każde scalenie innej rozmowy zaczynało od nowa 19 jobów macOS, które
+  przy limicie 5 równoległych runnerów macOS konta czekały w kolejce do 3,5 h (pomiar:
+  kolejka do 207 min przy 1–31 min pracy na job). Przyczyną nie były testy, tylko liczba
+  jobów → bramki na macOS w 4 grupach ze wspólnym przygotowaniem (`gate-macos`), te same
+  bramki co na Linuksie. Przy pracy kilku rozmów naraz liczba jobów na wolnym zasobie
+  (macOS, limit konta) jest ograniczeniem przepustowości; sprawdzamy kolejkę (`created_at`
+  → `started_at` jobów), zanim uznamy, że CI „po prostu jest wolne”.
+- Przy okazji: skrót w `CLAUDE.md` („bramka na macOS tylko przy zmianach skryptów
+  powłoki”) był węższy niż dokładna reguła w `testy.md` (sekcja 4: także `scripts/`,
+  `gates/`, `infra/`, `ci.yml`). Przed propozycją zmiany reguły czytamy jej dokładny zapis,
+  a nie skrót.

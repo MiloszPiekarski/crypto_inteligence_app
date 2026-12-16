@@ -1,8 +1,8 @@
 """Szybsze CI w ścieżce pracy (ADR-0008, punkt 7): `scripts/ci/zmiany.sh` i ci-ok.
 
-Obrazy i bramki na macOS mogą zostać pominięte tylko w PR i tylko przy zmianach, które ich
-nie dotyczą; na main i przy ręcznym uruchomieniu działa wszystko, a ci-ok nie przepuszcza
-pominięcia żadnego innego joba.
+Obrazy i bramki na macOS (job `gate-macos`) mogą zostać pominięte tylko w PR i tylko przy
+zmianach, które ich nie dotyczą; na main i przy ręcznym uruchomieniu działa wszystko, a ci-ok
+nie przepuszcza pominięcia żadnego innego joba.
 """
 
 from __future__ import annotations
@@ -91,6 +91,7 @@ def test_pull_request_selects_jobs_by_changed_files(
     out = run(repo, "pull_request", base)
     assert out["obrazy"] == images
     assert json.loads(out["systemy"]) == systems
+    assert out["macos"] == ("true" if systems == BOTH else "false")
 
 
 @pytest.mark.parametrize("event", ["push", "workflow_dispatch"])
@@ -99,6 +100,7 @@ def test_main_and_manual_run_everything(repo: Path, event: str) -> None:
     out = run(repo, event, base)
     assert out["obrazy"] == "true"
     assert json.loads(out["systemy"]) == BOTH
+    assert out["macos"] == "true"
 
 
 def test_pull_request_without_base_fails(repo: Path) -> None:
@@ -117,7 +119,12 @@ def test_ci_wires_change_detection() -> None:
     assert jobs["images"]["if"] == "needs.zmiany.outputs.obrazy == 'true'"
     assert "zmiany" in cast(list[str], jobs["images"]["needs"])
     strategy = cast(dict[str, dict[str, object]], jobs["gate"]["strategy"])
-    assert strategy["matrix"]["os"] == "${{ fromJSON(needs.zmiany.outputs.systemy) }}"
+    # Bramki na Linuksie zawsze (dowód bramki), te same na macOS w `gate-macos` według zmian.
+    assert strategy["matrix"]["os"] == ["ubuntu-latest"]
+    assert jobs["gate-macos"]["if"] == "needs.zmiany.outputs.macos == 'true'"
+    assert {"zmiany", "lint"} <= set(cast(list[str], jobs["gate-macos"]["needs"]))
+    outputs = cast(dict[str, str], jobs["zmiany"]["outputs"])
+    assert outputs["macos"] == "${{ steps.wybor.outputs.macos }}"
     assert jobs["coverage"]["needs"] == "test"
     needs = cast(list[str], jobs["ci-ok"]["needs"])
     # Wyjątek: `gate-next` (bramka etapu w toku) jest z założenia poza ci-ok, z
@@ -137,16 +144,22 @@ def test_ci_wires_change_detection() -> None:
         assert all((ROOT / "gates" / f"G{g}.yaml").is_file() for g in done | pending)
 
 
-def ci_ok_verdict(results: dict[str, str], obrazy: str) -> int:
+def ci_ok_verdict(results: dict[str, str], obrazy: str, macos: str = "true") -> int:
     steps = cast(list[dict[str, object]], ci_jobs()["ci-ok"]["steps"])
     script = str(steps[0]["run"])
+    env_map = cast(dict[str, str], steps[0]["env"])
+    assert env_map["MACOS"] == "${{ needs.zmiany.outputs.macos }}"
     needs = {k: {"result": v} for k, v in results.items()}
-    env = {**os.environ, "NEEDS": json.dumps(needs), "OBRAZY": obrazy}
+    env = {**os.environ, "NEEDS": json.dumps(needs), "OBRAZY": obrazy, "MACOS": macos}
     return sh([BASH, "-c", script], env=env, check=False).returncode
 
 
-JOBS = ["zmiany", "lint", "types", "test", "gitleaks", "images", "coverage", "gate"]
+JOBS = ["zmiany", "lint", "types", "test", "gitleaks", "images", "coverage", "gate", "gate-macos"]
 ALL_OK = dict.fromkeys(JOBS, "success")
+
+
+def test_ci_ok_jobs_match_workflow() -> None:
+    assert set(cast(list[str], ci_jobs()["ci-ok"]["needs"])) == set(JOBS)
 
 
 def test_ci_ok_accepts_only_justified_skip_of_images() -> None:
@@ -157,6 +170,26 @@ def test_ci_ok_accepts_only_justified_skip_of_images() -> None:
     # Job `zmiany` nie zielony: pominięcie obrazów nie jest uzasadnione.
     failed = {**ALL_OK, "zmiany": "failure", "images": "skipped"}
     assert ci_ok_verdict(failed, "") != 0
-    for job in ["lint", "types", "test", "gitleaks", "coverage", "gate"]:
+    for job in ["lint", "types", "test", "gitleaks", "coverage", "gate", "gate-macos"]:
         assert ci_ok_verdict({**ALL_OK, job: "skipped"}, "false") != 0, job
         assert ci_ok_verdict({**ALL_OK, job: "failure"}, "false") != 0, job
+        assert ci_ok_verdict({**ALL_OK, job: "cancelled"}, "false") != 0, job
+
+
+def test_ci_ok_accepts_only_justified_skip_of_macos_gates() -> None:
+    """Bramki na macOS (job `gate-macos`) wolno pominąć tylko, gdy `zmiany` (zielony) uznał
+    je za zbędne (PR bez zmian skryptów, bramek, infrastruktury i CI)."""
+    skipped = {**ALL_OK, "gate-macos": "skipped"}
+    assert ci_ok_verdict(skipped, "true", macos="false") == 0
+    # Zmiany wymagały macOS (np. job przerwany przez czerwony lint): czerwone.
+    assert ci_ok_verdict(skipped, "true", macos="true") != 0
+    # Brak wyniku `zmiany` (pusty output) albo czerwony `zmiany`: czerwone.
+    assert ci_ok_verdict(skipped, "true", macos="") != 0
+    assert ci_ok_verdict({**skipped, "zmiany": "failure"}, "true", macos="false") != 0
+    # Uzasadnienie pominięcia obrazów nie przenosi się na macOS i odwrotnie.
+    both = {**ALL_OK, "gate-macos": "skipped", "images": "skipped"}
+    assert ci_ok_verdict(both, "false", macos="false") == 0
+    assert ci_ok_verdict(both, "true", macos="false") != 0
+    assert ci_ok_verdict(both, "false", macos="true") != 0
+    for result in ["failure", "cancelled"]:
+        assert ci_ok_verdict({**ALL_OK, "gate-macos": result}, "true", macos="false") != 0
