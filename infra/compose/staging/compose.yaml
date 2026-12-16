@@ -241,6 +241,41 @@ services:
       start_period: 30s
     logging: *logging
 
+  stream-history:
+    # E20a (Mózg AI, krok M1, PR b1, decyzja M32): świece 1 min z REST OKX i Bybit (spot
+    # i kontrakty wieczyste, 20 par) od 01.2020 do Parquet na wolumenie streamdata
+    # (/data/stream/history), miesiące od najnowszego, potem odświeżanie co 6 h. Limit zapytań
+    # poniżej limitów giełd; bez bazy, bez sekretów, tylko wyjście do internetu.
+    image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
+    restart: unless-stopped
+    command: ["python", "-m", "goatcash.stream", "history", "--out", "/data/stream/history"]
+    environment:
+      GOATCASH_STREAM_PAUSED: ${GOATCASH_STREAM_PAUSED:-${GOATCASH_INGEST_PAUSED:-0}}
+    volumes:
+      - streamdata:/data/stream
+    networks: [stream-egress]
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 64
+    stop_grace_period: 30s
+    healthcheck:
+      # Heartbeat przy każdym zapytaniu i co 30 s przerwy między przebiegami.
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os,sys,time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/goatcash-history.heartbeat') < 300 else 1)",
+        ]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging: *logging
+
   worker:
     # E7 (ścieżka pracy): cechy po candle.closed (E5), dowody agentów po features.ready,
     # Evaluator co godzinę, przekaźnik outbox (features.ready, evidence.published). Przy

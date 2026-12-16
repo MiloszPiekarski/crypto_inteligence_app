@@ -1,5 +1,6 @@
 """Polecenia modułu stream (krok M1): `run` (proces zbierania na żywo do archiwum, usługa
-`stream` w Compose) i `record` (kasety do testów).
+`stream` w Compose), `history` (świece 1 min z REST od 2020 r. do Parquet, usługa
+`stream-history`) i `record` (kasety do testów).
 
 `record --seconds N --out PLIK` nagrywa wiadomości ze wszystkich połączeń; `--out -` wypisuje
 kasetę jako gzip w base64 z sumą SHA-256 (do logu workflow, jak `marketdata probe`), bez
@@ -14,10 +15,17 @@ import base64
 import gzip
 import hashlib
 import os
+import re
 import sys
 from pathlib import Path
 
-from goatcash.stream.api import Feed, aiohttp_connector, record, run_from_args
+from goatcash.stream.api import (
+    Feed,
+    aiohttp_connector,
+    record,
+    run_from_args,
+    run_history_from_args,
+)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -31,13 +39,21 @@ def main(argv: list[str] | None = None) -> int:
     run = sub.add_parser("run", help="zbieraj dane na żywo do archiwum (proces stream)")
     run.add_argument("--out", required=True, help="katalog archiwum (wolumen danych)")
     run.add_argument("--pairs", type=int, default=None, help="limit par (domyślnie wszystkie)")
+    hist = sub.add_parser("history", help="świece 1 min z REST do Parquet (usługa stream-history)")
+    hist.add_argument("--out", required=True, help="katalog historii (wolumen danych)")
+    hist.add_argument("--pairs", type=int, default=None, help="limit par (domyślnie wszystkie)")
+    hist.add_argument("--since", default="2020-01", help="najstarszy miesiąc RRRR-MM")
     args = parser.parse_args(argv)
+    paused = "1" in (
+        os.environ.get("GOATCASH_STREAM_PAUSED", "0"),
+        os.environ.get("GOATCASH_INGEST_PAUSED", "0"),
+    )
     if args.command == "run":
-        paused = "1" in (
-            os.environ.get("GOATCASH_STREAM_PAUSED", "0"),
-            os.environ.get("GOATCASH_INGEST_PAUSED", "0"),
-        )
         return run_from_args(Path(args.out), args.pairs, paused)
+    if args.command == "history":
+        if not re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", args.since):
+            parser.error("--since w formacie RRRR-MM (od 2000 r.)")
+        return run_history_from_args(Path(args.out), args.pairs, args.since, paused)
     if not 0 < args.seconds <= 300:  # noqa: PLR2004
         parser.error("--seconds w przedziale (0, 300]")
     try:

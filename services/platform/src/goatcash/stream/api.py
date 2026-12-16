@@ -10,6 +10,13 @@ from goatcash.stream._impl.book import (
 )
 from goatcash.stream._impl.dq import FreshnessTracker, KlineChecker, StreamDqConfig
 from goatcash.stream._impl.feed import STABLES, Feed
+from goatcash.stream._impl.history import (
+    History,
+    Series,
+    read_months,
+    run_history_from_args,
+    series_for,
+)
 from goatcash.stream._impl.minute import BookMinute, TradeMinute, TradeMinuteAggregator
 from goatcash.stream._impl.record import Cassette, Recorded, RecordResult, record
 from goatcash.stream._impl.replay import Output, Pipeline
@@ -48,6 +55,7 @@ __all__ = [
     "ExchangeError",
     "Feed",
     "FreshnessTracker",
+    "History",
     "Kline",
     "KlineChecker",
     "Liquidation",
@@ -58,6 +66,7 @@ __all__ = [
     "RawArchive",
     "RecordResult",
     "Recorded",
+    "Series",
     "StreamDqConfig",
     "Ticker",
     "Trade",
@@ -66,8 +75,11 @@ __all__ = [
     "aiohttp_connector",
     "book_metrics",
     "iter_archive",
+    "read_months",
     "record",
     "run",
     "run_connection",
     "run_from_args",
+    "run_history_from_args",
+    "series_for",
 ]

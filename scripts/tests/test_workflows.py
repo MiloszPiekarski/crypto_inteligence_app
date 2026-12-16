@@ -537,6 +537,26 @@ def test_stream_service_is_isolated_and_hardened() -> None:
     assert "internal" not in (compose["networks"]["stream-egress"] or {})
 
 
+def test_stream_history_service_is_isolated_and_hardened() -> None:
+    """E20a (decyzja M32): historia 1 min jak proces stream: tylko wyjście do internetu,
+    bez sekretów, tylko do odczytu poza wolumenem, wstrzymanie w CI."""
+    compose = yaml.safe_load((ROOT / "infra/compose/staging/compose.yaml").read_text("utf-8"))
+    svc = cast(dict[str, object], compose["services"]["stream-history"])
+    stream = cast(dict[str, object], compose["services"]["stream"])
+    for key in ("networks", "read_only", "cap_drop", "security_opt", "volumes", "environment"):
+        assert svc[key] == stream[key], key
+    assert "env_file" not in svc
+    assert svc["command"] == [
+        "python",
+        "-m",
+        "goatcash.stream",
+        "history",
+        "--out",
+        "/data/stream/history",
+    ]
+    assert svc["pids_limit"] == 64
+
+
 def test_web_service_is_isolated_and_hardened() -> None:
     """Panel jest wystawiony do internetu: tylko wewnętrzna sieć front (bez bazy, Valkey
     i wyjścia do internetu), bez sekretów i wolumenów, system plików tylko do odczytu, bez

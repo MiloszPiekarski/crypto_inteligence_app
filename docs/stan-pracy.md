@@ -93,6 +93,9 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   z archiwum. Rusza przy pierwszym wdrożeniu po scaleniu #350.
   Niezależna recenzja (`docs/recenzje/mozg-ai-m1-a2-0.md`): 5 ważnych, 6 drobnych, wszystkie
   poprawione z testami (57 testów modułu).
+- **Historia 1 min od 01.2020 (decyzja M32, PR b1 w #350):** usługa `stream-history` pobiera
+  świece 1 min OKX i Bybit (spot i kontrakty wieczyste, 20 par) do Parquet na wolumenie
+  `streamdata`, od najnowszych miesięcy; braki liczone w manifeście, bez uzupełniania.
 - **Droga do przewagi (decyzja M31, prośba właściciela „NIE MA, ŻE SIĘ NIE DA”):** własne dane
   od teraz, rodziny z przyczyną ekonomiczną, fabryka z korektą na liczbę prób, portfel kilku
   nieskorelowanych przewag, płatne dane tylko z dowodem i kwotą; bez pokazywania liczb, których
