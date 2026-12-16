@@ -1058,6 +1058,14 @@ class ConfidentMonth(Model):
     months: int = Field(ge=1, description="miesiące testu w bieżącym koszyku wahań")
 
 
+class MacroEventOut(Model):
+    """Publikacja makro w horyzoncie prognozy (krok S13, decyzja S31): decyzja Fed (FOMC,
+    komunikat 14:00 czasu Nowego Jorku) albo dane o inflacji w USA (CPI, 8:30)."""
+
+    kind: Literal["FOMC", "CPI"]
+    at: Timestamp
+
+
 class ConfidentForecast(Model):
     """Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25), granice
     dotknięcia i 30 dni (S10, S27). Kalibracja i pokrycie w koszyku wahań takim jak teraz. Tylko
@@ -1090,6 +1098,17 @@ class ConfidentForecast(Model):
     volatility_cases: int | None = Field(ge=1)
     period_from: date
     period_to: date
+    macro_event: MacroEventOut | None = Field(
+        description="pierwsza publikacja makro w horyzoncie (null: brak w znanym kalendarzu)"
+    )
+    macro_unknown: bool = Field(
+        description="horyzont poza znanym kalendarzem publikacji (traktowany jak z publikacją)"
+    )
+    macro_omitted: int = Field(
+        ge=0,
+        description="część `omitted`: prognozy pominięte, bo w dni z publikacją w horyzoncie "
+        "w teście nie trzymały pewności (krok S13)",
+    )
 
 
 class FundingBandOut(Model):

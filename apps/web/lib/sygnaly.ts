@@ -363,6 +363,7 @@ export function pewnePrognozy(
   asset: string,
   godziny: number,
   quote = "USDT",
+  strefa?: string,
 ): string[] {
   if (c.volatility_regime === null) {
     return [
@@ -384,10 +385,56 @@ export function pewnePrognozy(
         "przypadków).",
     );
   }
-  if (c.omitted > 0) {
+  out.push(...publikacjaMakro(c, okres, strefa));
+  const reszta = c.omitted - c.macro_omitted;
+  if (reszta > 0) {
     out.push(
-      `Pozostałe prognozy na ten horyzont (${c.omitted}) pomijamy: przy takich wahaniach ` +
+      `Pozostałe prognozy na ten horyzont (${reszta}) pomijamy: przy takich wahaniach ` +
         `w teście nie spełniły warunku pewności (${WARUNEK}).`,
+    );
+  }
+  return out;
+}
+
+/** „1 prognozę”, „2–4 prognozy”, „5 prognoz” (biernik, jak w „pomijamy …”). */
+export function prognozOdmiana(n: number): string {
+  if (n === 1) return "prognozę";
+  const d = n % 10;
+  const s = n % 100;
+  return d >= 2 && d <= 4 && (s < 12 || s > 14) ? "prognozy" : "prognoz";
+}
+
+/** Publikacje makro z kalendarza API (krok S13, decyzja S31). */
+export const PUBLIKACJA: Record<"FOMC" | "CPI", string> = {
+  FOMC: "decyzja Fed w sprawie stóp procentowych (FOMC)",
+  CPI: "dane o inflacji w USA (CPI)",
+};
+
+/**
+ * Publikacja makro w horyzoncie prognozy (krok S13, decyzja S31): kiedy, i ile prognoz API
+ * pominęło, bo w dni z publikacją w teście nie trzymały pewności. Bez publikacji: nic.
+ */
+export function publikacjaMakro(
+  c: FutureChart["confident"],
+  okres: string,
+  strefa?: string,
+): string[] {
+  const out: string[] = [];
+  if (c.macro_event) {
+    out.push(
+      `W ciągu ${okres}: ${PUBLIKACJA[c.macro_event.kind]}, ${czas(c.macro_event.at, strefa)}.`,
+    );
+  } else if (c.macro_unknown) {
+    out.push(
+      `Kalendarz decyzji Fed i danych o inflacji nie sięga końca tych ${okres}, więc ` +
+        "traktujemy je jak okres z publikacją.",
+    );
+  }
+  if (c.macro_omitted > 0) {
+    out.push(
+      `${c.macro_omitted} ${prognozOdmiana(c.macro_omitted)} pomijamy z powodu ` +
+        "publikacji: w teście, gdy w ciągu doby była decyzja Fed albo dane o inflacji, " +
+        `nie spełniły warunku pewności (${WARUNEK}).`,
     );
   }
   return out;

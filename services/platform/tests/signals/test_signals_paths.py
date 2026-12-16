@@ -6,6 +6,7 @@ from __future__ import annotations
 import itertools
 import math
 import random
+from typing import Any
 
 import numpy as np
 import pytest
@@ -14,6 +15,10 @@ from goatcash.marketdata.api import HOUR_MS
 from goatcash.signals.api import PATH_LEVELS, TOUCH_GRID, simulate
 
 T0 = 1_760_000_000_000 // HOUR_MS * HOUR_MS
+
+
+# 2025-10-09 08:00 UTC: w kolejnych 7 dniach żadnej publikacji makro (CPI 24.10, FOMC 29.10)
+QUIET_MS = 1_759_996_800_000
 
 
 def _closes(n: int, seed: int, vol: float = 0.01) -> list[float]:
@@ -220,9 +225,12 @@ def test_confident_view_picks_bucket_from_volatility_now() -> None:
     assert bucket_of(1.5, 1.0, edges) == "bardzo_wysokie"
     assert bucket_of(1.0, math.nan, edges) is None
     f = simulate(_closes(1500, 9, 0.01), 24, seed=4)
-    v = confident(f)
+    v = confident(f, QUIET_MS)
     assert v.regime == bucket_of(f.sigma_h, f.vol_daily_median_30d, edges)
-    none = confident(replace(f, vol_daily_median_30d=math.nan))
+    assert v.macro_event is None
+    assert not v.macro_unknown
+    assert v.macro_omitted == 0
+    none = confident(replace(f, vol_daily_median_30d=math.nan), QUIET_MS)
     assert none.regime is None
     assert none.bands == none.floors == none.touch_floors == ()
     assert none.omitted == 11
@@ -247,3 +255,142 @@ def test_reliable_rule_overall_each_year_and_interval() -> None:
     assert not reliable(0.95, {"coverage": 0.96})  # bez lat i przedziału: nie pokazujemy
     assert not reliable(0.95, {"coverage": 0.96, "by_year": {"2024": 0.96}})
     assert not reliable(0.95, {**ok, "coverage": 0.9399, "ci_low": 0.94, "by_year": {"x": 1.0}})
+
+
+# --- krok S13 (decyzja S31): kalendarz makro jako filtr prognoz -------------------------------
+
+
+def _ms(iso: str) -> int:
+    from datetime import datetime  # noqa: PLC0415
+
+    return int(datetime.fromisoformat(iso).timestamp() * 1000)
+
+
+def test_macro_calendar_is_complete_and_in_new_york_hours() -> None:
+    """Kalendarz z pakietu: FOMC o 14:00 i CPI o 8:30 czasu Nowego Jorku (czas letni i zimowy
+    przeliczone niezależnie), co najmniej 8 decyzji Fed i 11 publikacji CPI w każdym roku
+    2023–2027, bez przerwy CPI dłuższej niż 60 dni (październik 2025 nie opublikowany)."""
+    from datetime import UTC, datetime  # noqa: PLC0415
+    from zoneinfo import ZoneInfo  # noqa: PLC0415
+
+    from goatcash.signals.api import macro_calendar  # noqa: PLC0415
+
+    events, valid_until = macro_calendar()
+    ny = ZoneInfo("America/New_York")
+    assert [e.at_ms for e in events] == sorted(e.at_ms for e in events)
+    for e in events:
+        local = datetime.fromtimestamp(e.at_ms / 1000, UTC).astimezone(ny)
+        want = (14, 0) if e.kind == "FOMC" else (8, 30)
+        assert (local.hour, local.minute) == want, e
+        assert local.weekday() < 5
+    for year in range(2023, 2028):
+        n = {k: sum(1 for e in events if e.kind == k and datetime.fromtimestamp(
+            e.at_ms / 1000, UTC).year == year) for k in ("FOMC", "CPI")}  # fmt: skip
+        assert n["FOMC"] >= 8, (year, n)
+        assert n["CPI"] >= 11, (year, n)
+    cpi = [e.at_ms for e in events if e.kind == "CPI"]
+    assert max(b - a for a, b in itertools.pairwise(cpi)) <= 60 * 24 * HOUR_MS
+    assert valid_until == _ms("2027-12-01T00:00:00+00:00")
+    assert _ms("2024-12-18T19:00:00+00:00") in {e.at_ms for e in events}  # FOMC, zima
+    assert _ms("2025-06-11T12:30:00+00:00") in {e.at_ms for e in events}  # CPI, lato
+
+
+def test_macro_event_in_matches_brute_force() -> None:
+    """Publikacja w [teraz, teraz + H): na granicach i losowo = przeliczenie wprost po liście;
+    horyzont za końcem kalendarza = nieznany (fail-closed)."""
+    from goatcash.signals.api import macro_calendar, macro_event_in  # noqa: PLC0415
+
+    events, valid_until = macro_calendar()
+    fomc = _ms("2025-10-29T18:00:00+00:00")
+    for hours in (24, 168):
+        assert macro_event_in(fomc, hours)[0] is not None  # publikacja w chwili prognozy: w H
+        e, _ = macro_event_in(fomc - hours * HOUR_MS, hours)  # dokładnie H przed: poza
+        assert e is None or e.at_ms != fomc
+        e, _ = macro_event_in(fomc - hours * HOUR_MS + HOUR_MS, hours)
+        assert e is not None
+        assert e.at_ms <= fomc  # pierwsza w horyzoncie (w 7 dniach wcześniej CPI 24.10)
+        assert (e.at_ms == fomc) == (hours == 24)
+    rng = random.Random(13)
+    lo, hi = _ms("2023-01-01T00:00:00+00:00"), valid_until + 30 * 24 * HOUR_MS
+    for _ in range(3000):
+        now = rng.randrange(lo, hi) // HOUR_MS * HOUR_MS
+        hours = rng.choice((24, 168))
+        got, unknown = macro_event_in(now, hours)
+        inside = [x for x in events if now <= x.at_ms < now + hours * HOUR_MS]
+        assert got == (inside[0] if inside else None)
+        assert unknown == (now + hours * HOUR_MS > valid_until)
+
+
+def _conformal() -> dict[str, Any]:
+    import json  # noqa: PLC0415
+    from importlib.resources import files  # noqa: PLC0415
+
+    return json.loads(
+        files("goatcash.signals").joinpath("config/conformal.json").read_text("utf-8")
+    )
+
+
+@pytest.mark.parametrize(
+    "regime", ["bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie"]
+)
+def test_confident_set_with_macro_shows_only_forecasts_reliable_on_event_days(regime: str) -> None:
+    """Z publikacją w horyzoncie prognoza 24 h jest pokazana dokładnie wtedy, gdy przechodzi
+    regułę w swoim koszyku i w pomiarze dni z publikacją (`macro`); reszta w `omitted`.
+    Brak pomiaru dla klucza = nie pokazujemy (fail-closed)."""
+    from goatcash.signals.api import confident_set, reliable  # noqa: PLC0415
+
+    doc = _conformal()
+    h = doc["horizons"]["24"]
+    per, macro = h["by_bucket"][regime], h["macro"]["walk_forward"]
+    v = confident_set(doc, 24, 50_000.0, 0.006, regime, macro=macro)
+    got = {f"{k}_{b.level}" for kind, k, _ in _kinds() for b in getattr(v, kind)}
+    for key, e in per["walk_forward"].items():
+        level = float(key.rsplit("_", 1)[1])
+        assert (key in got) == (reliable(level, e) and reliable(level, macro[key])), key
+    assert v.omitted == 11 - len(got)
+    empty = confident_set(doc, 24, 50_000.0, 0.006, regime, macro={})
+    assert empty.omitted == 11
+
+
+def test_macro_filter_hides_upside_forecasts_on_event_days() -> None:
+    """Wynik S13 zapisany w konfiguracji: w dni z publikacją w ciągu 24 h prognozy wzrostu
+    („nie powyżej”, „ani razu powyżej”) i pasma dwustronne nie trzymały pewności (np. 90%
+    → 83%), więc nie są pokazywane; zostają tylko ostrożne prognozy w dół. Dla 7 i 30 dni
+    pomiaru dni z publikacją w konfiguracji nie ma (różnica ≤ 2 pkt proc. i już w pomiarze)."""
+    from goatcash.signals.api import reliable  # noqa: PLC0415
+
+    doc = _conformal()
+    macro = doc["horizons"]["24"]["macro"]["walk_forward"]
+    ok = {k for k, e in macro.items() if reliable(float(k.rsplit("_", 1)[1]), e)}
+    assert ok == {"nie_ponizej_0.95", "nie_dotknie_ponizej_0.9", "nie_dotknie_ponizej_0.95"}
+    assert macro["nie_powyzej_0.9"]["coverage"] < 0.85
+    assert "macro" not in doc["horizons"]["168"]
+    assert "macro" not in doc["horizons"]["720"]
+
+
+def test_confident_view_applies_macro_filter_only_with_event_or_unknown_calendar() -> None:
+    """`confident`: bez publikacji w 24 h prognozy jak dotąd; z publikacją (FOMC 29.10.2025)
+    i za końcem kalendarza mniej albo tyle samo, różnica w `macro_omitted`; 7 dni: publikacja
+    podana, prognozy bez zmian (brak pomiaru `macro`)."""
+    from goatcash.signals.api import confident, macro_calendar  # noqa: PLC0415
+
+    fomc = _ms("2025-10-29T18:00:00+00:00")
+    _, valid_until = macro_calendar()
+    for seed in range(6):
+        for hours in (24, 168):
+            f = simulate(_closes(1500, 20 + seed, 0.005 + 0.002 * seed), hours, seed=seed)
+            quiet = confident(f, QUIET_MS)
+            for now in (fomc - 6 * HOUR_MS, valid_until):
+                v = confident(f, now)
+                assert v.macro_unknown == (now == valid_until)
+                if now != valid_until:
+                    assert v.macro_event is not None
+                    assert (v.macro_event.kind, v.macro_event.at_ms) == ("FOMC", fomc)
+                if hours == 168:
+                    assert v.omitted == quiet.omitted
+                    assert v.macro_omitted == 0
+                    continue
+                assert v.omitted == quiet.omitted + v.macro_omitted
+                for kind in ("bands", "floors", "ceilings", "touch_floors", "touch_ceilings"):
+                    assert set(getattr(v, kind)) <= set(getattr(quiet, kind))
+                assert v.ceilings == v.touch_ceilings == v.bands == ()

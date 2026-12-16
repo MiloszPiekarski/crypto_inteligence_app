@@ -1513,6 +1513,18 @@ export interface components {
              * @description „nie spadnie poniżej” 90 i 95%
              */
             floors: components["schemas"]["ConfidenceBand"][];
+            /** @description pierwsza publikacja makro w horyzoncie (null: brak w znanym kalendarzu) */
+            macro_event: components["schemas"]["MacroEventOut"] | null;
+            /**
+             * Macro Omitted
+             * @description część `omitted`: prognozy pominięte, bo w dni z publikacją w horyzoncie w teście nie trzymały pewności (krok S13)
+             */
+            macro_omitted: number;
+            /**
+             * Macro Unknown
+             * @description horyzont poza znanym kalendarzem publikacji (traktowany jak z publikacją)
+             */
+            macro_unknown: boolean;
             /** @description prognozy na 30 dni (null: koszyk wahań nieznany albo bez pomiaru) */
             month: components["schemas"]["ConfidentMonth"] | null;
             /**
@@ -2137,6 +2149,23 @@ export interface components {
              * @description liczba świec przed pierwszą zwróconą, użytych do rozgrzewki
              */
             warmup: number;
+        };
+        /**
+         * MacroEventOut
+         * @description Publikacja makro w horyzoncie prognozy (krok S13, decyzja S31): decyzja Fed (FOMC,
+         *     komunikat 14:00 czasu Nowego Jorku) albo dane o inflacji w USA (CPI, 8:30).
+         */
+        MacroEventOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "FOMC" | "CPI";
         };
         /** MarketOverview */
         MarketOverview: {

@@ -3,7 +3,18 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-15
+**Ostatnia aktualizacja:** 2026-12-16
+
+## Krok S13 (16.12.2026, decyzja S31): kierunek tylko z przyczyną
+
+Kalendarz makro (FOMC, CPI), odblokowania tokenów (DefiLlama, APT i AVAX) i przepływy ETF BTC
+(Farside) nie dają kierunku z trafnością ≥ 60% (najlepsze reguły w teście 55%, nie bije
+częstości bazowej, 46%; `docs/praca/raport-sygnaly-s13.md`). Kalendarz makro znalazł fałsz
+w pasmach z S10a: gdy w ciągu 24 h jest decyzja Fed albo CPI, „nie wyżej niż” 90% trafiało
+w 83,1%, pasmo 80% w 73,5%. API pokazuje wtedy tylko prognozy, które trzymały pewność także
+w takie dni (`macro_event`, `macro_omitted`), strona mówi to wprost. Kalendarz
+`config/macro_calendar.json` ważny do 01.12.2027 (odnowić przed; po tej dacie fail-closed).
+Gałąź `claude/E19-S13-przyczyny` (na S11; scalanie po #341, #342, #343, #344).
 
 ## Krok S11 (15.12.2026, decyzja S30): carry, który sam wraca
 
