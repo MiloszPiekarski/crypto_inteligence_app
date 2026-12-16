@@ -5,6 +5,31 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 
 **Ostatnia aktualizacja:** 2026-12-16
 
+## Kroki S14–S16 (16.12.2026, decyzje S32–S34): dziennik na żywo, badanie AI, tryb cienia
+
+Prośby właściciela: „dalej, rób S14”, „„kup / sprzedaj” … ma być wysoka pewność”, „zrób
+research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszystko zaimplementuj”.
+
+- **S14 (decyzja S32):** dziennik prognoz na żywo. Każda prognoza z pewnością (pasma,
+  granice dotknięcia), która przeszła test, jest zapisywana przed faktem co 6 h, rozliczana na
+  świecach, a strażnik (CUSUM z przyrostami SPRT, obserwacja = dzień) ukrywa ją, gdy na żywo
+  traci obiecaną pewność; strona pokazuje przy prognozie „na żywo w ostatnich 90 dniach
+  trafiło X z N”. Migracja 0015, uprawnienia kont worker i api. Niezależna recenzja
+  (`docs/recenzje/sygnaly-e19-recenzja-s14.md`): B1–B2, W1–W6 poprawione. Po wdrożeniu:
+  w logach workera „prognozy: … zapisane N” o 00, 06, 12 i 18 UTC, po dobie rozliczenia,
+  `live_cases` w `GET /v1/assets/{id}/future`.
+- **S15 (decyzja S33):** badanie literatury 2024–2026 (`docs/praca/badanie-kierunek-ai.md`) i
+  eksperyment na nowych darmowych źródłach (on-chain Coin Metrics, stablecoiny, strach
+  i chciwość, premia Coinbase, 20 par od 2019 r.; LightGBM, Chronos-2): brak sygnału kierunku
+  spełniającego warunek (`docs/praca/raport-sygnaly-s15.md`). Modele bazowe i agenci LLM nie
+  biją prostych baz w niezależnych testach; TabPFN 2.5+ wymaga konta i licencji (decyzja
+  właściciela).
+- **S16 (decyzja S34):** preregistracja dwóch hipotez kierunkowych przed testem
+  (`docs/praca/preregistracja-s16.md`, commit 5573e40); dalej: dziennik cienia dla H1
+  (ranking momentum), H2 po ingeście nowych źródeł (S17).
+
+Gałąź `claude/E19-S14-prognozy-na-zywo` (na S13). Scalanie po #342, #343, #344, #345.
+
 ## Krok S13 (16.12.2026, decyzja S31): kierunek tylko z przyczyną
 
 Kalendarz makro (FOMC, CPI), odblokowania tokenów (DefiLlama, APT i AVAX) i przepływy ETF BTC

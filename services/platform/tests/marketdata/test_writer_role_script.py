@@ -193,7 +193,8 @@ def test_grants_are_exactly_the_list(db_url: str, kind: str) -> None:
         assert ("dq_status", "UPDATE") not in cols
         assert ("instruments", "INSERT") not in cols
         # S14: dziennik prognoz bez chwili zapisu w INSERT, UPDATE tylko rozliczenia
-        assert cols[("forecast_ledger", "UPDATE")] == {"status", "observed", "settled_at"}
+        assert cols[("forecast_ledger", "UPDATE")] == {"status", "observed"}
+        assert "on_grid" not in cols[("forecast_ledger", "INSERT")]
         assert "created_at" not in cols[("forecast_ledger", "INSERT")]
         assert "forecast_id" not in cols[("forecast_ledger", "INSERT")]
     else:
@@ -267,6 +268,8 @@ REWRITES = {
         "UPDATE forecast_ledger SET low = 1",
         "UPDATE forecast_ledger SET shown = false",
         "UPDATE forecast_ledger SET made_at = made_at",
+        "UPDATE forecast_ledger SET settled_at = now()",
+        "UPDATE forecast_ledger SET on_grid = true",
         "INSERT INTO forecast_ledger (created_at) VALUES (now())",
         "DELETE FROM forecast_ledger",
         "UPDATE forecast_guard SET forecast_key = forecast_key",
@@ -835,10 +838,13 @@ def test_worker_account_saves_and_reads_carry_model(db_url: str, work: Path) -> 
         admin(db_url, "DELETE FROM carry_models")
 
 
-def test_worker_account_writes_and_settles_forecasts(db_url: str, work: Path) -> None:
+def test_worker_account_writes_and_settles_forecasts(db_url: str, work: Path) -> None:  # noqa: PLR0915
     """S14 (decyzja S32): konto worker zapisuje prognozy zapytaniami `PostgresForecastStore`
     w godzinie decyzji, rozlicza je po terminie i zapisuje stan strażnika; drugi zapis tej
     samej prognozy nic nie dodaje."""
+    from dataclasses import replace  # noqa: PLC0415
+
+    from goatcash.signals._impl.forecast_ledger import WindowAgg  # noqa: PLC0415
     from goatcash.signals.api import (  # noqa: PLC0415
         ForecastRecord,
         LiveStat,
@@ -883,12 +889,32 @@ def test_worker_account_writes_and_settles_forecasts(db_url: str, work: Path) ->
                       "created_at = created_at - interval '2 days'")  # fmt: skip
         (s,) = store.open_forecasts(due)
         store.settle_forecast(s.forecast_id, "hit", 101.0)
-        (done,) = store.settled_forecasts(0)
-        assert (done.status, done.observed) == ("hit", 101.0)
+        assert store.open_forecasts(due + 10 * 86_400_000) == []
+        made2 = made - 2 * 86_400_000
+        assert store.guard_inputs(0).window == {
+            (24, "dwustronne_0.9"): WindowAgg(cases=1, hits=1, days=1, first_ms=made2)
+        }
+        # chwilę rozliczenia ustawia baza (recenzja S14, W2)
+        with psycopg.connect(db_url, autocommit=True) as conn:
+            lag = conn.execute(
+                "SELECT extract(epoch FROM now() - settled_at) FROM forecast_ledger"
+            ).fetchone()
+        assert lag is not None
+        assert 0 <= float(lag[0]) < 60
         stat = LiveStat(cases=1, hits=1, days=1, first_ms=made, off=False)
         store.save_guard({(24, "dwustronne_0.9"): stat}, now_ms=now)
         store.save_guard({(24, "dwustronne_0.9"): stat}, now_ms=now)
-        assert read_guard(signals.connection) == {(24, "dwustronne_0.9"): stat}
+        assert read_guard(signals.connection, now) == {(24, "dwustronne_0.9"): stat}
+        # klucz spoza nowego wyniku: wyzerowany, bez starych liczb (recenzja S14, B2)
+        store.save_guard({}, now_ms=now + 1000)
+        assert read_guard(signals.connection, now) == {
+            (24, "dwustronne_0.9"): LiveStat(0, 0, 0, 0, off=False)
+        }
+        # stan sprzed ponad 3 h (worker stoi): bez liczb, flaga zostaje
+        store.save_guard({(24, "dwustronne_0.9"): replace(stat, off=True)}, now_ms=now)
+        assert read_guard(signals.connection, now + 4 * 3_600_000) == {
+            (24, "dwustronne_0.9"): LiveStat(0, 0, 0, 0, off=True)
+        }
         # siatka strażnika w SQL = `on_grid` w Pythonie (rozliczone zapisy sprzed okna)
         from goatcash.signals._impl.forecast_ledger import on_grid  # noqa: PLC0415
 
@@ -912,9 +938,11 @@ def test_worker_account_writes_and_settles_forecasts(db_url: str, work: Path) ->
             if on_grid(h, base + i * 6 * 3_600_000)
         }
         got = {
-            (x.record.horizon_h, x.record.made_ms)
-            for x in store.settled_forecasts(made + day)
-            if x.record.key == "nie_ponizej_0.9"
+            (h, d)
+            for (h, k), lst in store.guard_inputs(made + day).grid.items()
+            if k == "nie_ponizej_0.9"
+            for d, n, hits in lst
+            if (n, hits) == (1, 0)
         }
         assert got == want
         assert len({m for h, m in want if h == 24}) == 400

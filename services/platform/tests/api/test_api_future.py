@@ -310,3 +310,73 @@ def test_live_guard_hides_forecast_and_shows_live_results() -> None:
         assert (now[k]["live_cases"], now[k]["live_hits"], now[k]["live_days"]) == (200, 185, 70)
         assert now[k]["low"] == shown[k]["low"]
         assert now[k]["high"] == shown[k]["high"]
+
+
+class _BrokenGuard:
+    """Czytnik sygnałów, którego stan strażnika prognoz nie da się odczytać (baza)."""
+
+    calls = 0
+
+    def forecast_guard(self) -> dict[Any, Any]:
+        _BrokenGuard.calls += 1
+        raise RuntimeError("baza niedostępna")
+
+
+def test_unreadable_live_guard_hides_confident_forecasts() -> None:
+    """Recenzja S14, W1: bez stanu strażnika (błąd odczytu, nic w pamięci) API nie pokazuje
+    żadnej prognozy z pewnością, bo mogłaby to być prognoza wyłączona; flaga mówi dlaczego,
+    a kolejne żądania nie pytają bazy przez minutę."""
+    rng = random.Random(5)
+    start = T0 - 45 * 24 * HOUR_MS
+    refs = _series("BTC", start, 45 * 24, rng) + _series("ETH", start, 10 * 24, rng)
+    plain = TestClient(create_app(InMemoryReader(QUOTE, NAMES, refs, {})))
+    _, before = _get(plain, f"/v1/assets/{asset_public_id('BTC')}/future")
+    shown = len(_shown(before["confident"]))
+    assert shown > 0
+    assert before["confident"]["live_unavailable"] is False
+    app = create_app(
+        InMemoryReader(QUOTE, NAMES, refs, {}), signal_reader=cast(Any, _BrokenGuard())
+    )
+    client = TestClient(app)
+    _BrokenGuard.calls = 0
+    for _ in range(3):
+        code, body = _get(client, f"/v1/assets/{asset_public_id('BTC')}/future")
+        assert code == 200
+        c = body["confident"]
+        assert c["live_unavailable"] is True
+        assert _shown(c) == {}
+        assert c["omitted"] == before["confident"]["omitted"] + shown
+    assert _BrokenGuard.calls == 1
+
+
+def test_ledger_records_equal_api_response() -> None:
+    """Recenzja S14, D6: zapisy dziennika z godziny decyzji = prognozy z odpowiedzi API
+    (`GET /assets/{id}/future`, 24 h i 7 dni, z sekcją 30 dni) dla tych samych świec,
+    porównane z JSON-em odpowiedzi, a nie przez wspólne funkcje."""
+    from goatcash.signals.api import (  # noqa: PLC0415
+        Bar,
+        ForecastJob,
+        InMemoryForecastStore,
+        InMemorySignalStore,
+    )
+
+    made = 1_760_011_200_000  # 2025-10-09 12:00 UTC, siatka 6 h
+    rng = random.Random(5)
+    refs = _series("BTC", made - 45 * 24 * HOUR_MS, 45 * 24, rng)
+    client = TestClient(create_app(InMemoryReader(QUOTE, NAMES, refs, {})))
+    bars = [Bar(r.ts_ms, float(r.open), float(r.high), float(r.low), float(r.close)) for r in refs]
+    ledger = InMemoryForecastStore()
+    job = ForecastJob(ledger, InMemorySignalStore({("BTC", QUOTE): bars}), ["BTC"], quote=QUOTE)
+    job.run(made + 5 * 60_000)
+    got = {(s.record.horizon_h, s.record.key): (s.record.low, s.record.high) for s in ledger.rows}
+    want: dict[tuple[int, str], tuple[float | None, float | None]] = {}
+    for horizon, hours in (("24h", 24), ("7d", 168)):
+        code, body = _get(client, f"/v1/assets/{asset_public_id('BTC')}/future", horizon=horizon)
+        assert code == 200
+        c = body["confident"]
+        parts = [(hours, c)] + ([(720, c["month"])] if hours == 24 and c["month"] else [])
+        for h, part in parts:
+            for k, b in _shown(part).items():
+                want[(h, k)] = (b["low"], b["high"])
+    assert want
+    assert got == want

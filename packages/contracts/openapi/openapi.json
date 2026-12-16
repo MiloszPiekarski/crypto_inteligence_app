@@ -2029,6 +2029,12 @@
             "title": "Live Omitted",
             "type": "integer"
           },
+          "live_unavailable": {
+            "default": false,
+            "description": "stan strażnika prognoz na żywo chwilowo nieznany (błąd odczytu): prognozy z pewnością ukryte, żeby nie pokazać wyłączonej (krok S14, recenzja W1)",
+            "title": "Live Unavailable",
+            "type": "boolean"
+          },
           "macro_event": {
             "anyOf": [
               {
@@ -2063,7 +2069,7 @@
             "description": "prognozy na 30 dni (null: koszyk wahań nieznany albo bez pomiaru)"
           },
           "omitted": {
-            "description": "prognozy pominięte: w teście nie trzymały pewności",
+            "description": "prognozy pominięte: w teście (także w dni z publikacją, S13) albo na żywo (S14)",
             "minimum": 0.0,
             "title": "Omitted",
             "type": "integer"
@@ -2220,7 +2226,7 @@
             "type": "integer"
           },
           "omitted": {
-            "description": "prognozy pominięte: w teście nie trzymały pewności",
+            "description": "prognozy pominięte: w teście nie trzymały pewności albo na żywo (S14)",
             "minimum": 0.0,
             "title": "Omitted",
             "type": "integer"

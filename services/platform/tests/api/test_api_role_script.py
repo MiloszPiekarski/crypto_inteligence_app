@@ -753,6 +753,8 @@ def test_carry_models_readable_by_api(applied: str, deploy_dir: Path) -> None:
 def test_forecast_guard_readable_by_api_but_not_the_ledger(applied: str, deploy_dir: Path) -> None:
     """S14 (decyzja S32): konto api czyta stan strażnika prognoz zapytaniem `read_guard`
     (połączenie czytnika sygnałów), bez prawa zapisu i bez dostępu do samego dziennika."""
+    import time  # noqa: PLC0415
+
     from goatcash.signals.api import LiveStat, PostgresSignalReader, read_guard  # noqa: PLC0415
 
     with psycopg.connect(applied, autocommit=True) as conn:
@@ -766,7 +768,7 @@ def test_forecast_guard_readable_by_api_but_not_the_ledger(applied: str, deploy_
         assert result.returncode == 0, result.stderr
         reader = PostgresSignalReader.from_url(api_url(applied))
         try:
-            got = read_guard(reader.connection)
+            got = read_guard(reader.connection, int(time.time() * 1000))
         finally:
             reader.close()
         assert got == {

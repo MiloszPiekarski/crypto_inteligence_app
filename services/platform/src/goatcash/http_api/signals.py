@@ -215,33 +215,45 @@ GUARD_TTL_S = 300.0  # stan strażnika prognoz liczy worker co godzinę (S14)
 _log = logging.getLogger("goatcash.signals")
 
 
+GUARD_RETRY_S = 60.0  # po błędzie odczytu kolejna próba najwcześniej po minucie (W1)
+UNAVAILABLE: dict[tuple[int, str], LiveStat] = {}  # znacznik: stan strażnika nieznany
+
+
 def forecast_live(request: Request) -> dict[tuple[int, str], LiveStat] | None:
     """Stan strażnika prognoz z dziennika (S14, decyzja S32; tabela `forecast_guard`), w pamięci
     przez `GUARD_TTL_S`; bez dziennika (testy bez bazy) None: prognozy tylko z testu. Błąd
-    odczytu: ostatni znany stan, żeby ukryta prognoza nie wróciła na stronę przy awarii."""
+    odczytu: ostatni znany stan, a bez niego `UNAVAILABLE` (prognozy z pewnością ukryte, żeby
+    prognoza wyłączona przez strażnika nie wróciła przy awarii; recenzja S14, W1); po błędzie
+    kolejna próba najwcześniej po `GUARD_RETRY_S`."""
     src = getattr(request.app.state, "signals", None)
     if src is None:
         return None
+    conn = getattr(src, "connection", None)
+    fn = getattr(src, "forecast_guard", None)
+    if conn is None and fn is None:
+        return None
+    state = request.app.state
     cache = cast(
         tuple[float, dict[tuple[int, str], LiveStat]] | None,
-        getattr(request.app.state, "forecast_guard_cache", None),
+        getattr(state, "forecast_guard_cache", None),
     )
+    failed = cast(float | None, getattr(state, "forecast_guard_failed", None))
     now = time.monotonic()
     if cache is not None and now - cache[0] < GUARD_TTL_S:
         return cache[1]
+    if failed is not None and now - failed < GUARD_RETRY_S:
+        return UNAVAILABLE if cache is None else cache[1]
     try:
-        conn = getattr(src, "connection", None)
         if conn is not None:
-            value = read_guard(conn)
+            value = read_guard(conn, int(state.clock().timestamp() * 1000))
         else:
-            fn = getattr(src, "forecast_guard", None)
-            if fn is None:
-                return None
-            value = cast(dict[tuple[int, str], LiveStat], fn())
-    except Exception:
-        _log.exception("api: stan strażnika prognoz")
-        return None if cache is None else cache[1]
-    request.app.state.forecast_guard_cache = (now, value)
+            value = cast(dict[tuple[int, str], LiveStat], fn())  # pyright: ignore[reportOptionalCall]
+    except Exception as exc:
+        _log.warning("api: stan strażnika prognoz niedostępny: %s", type(exc).__name__)
+        state.forecast_guard_failed = now
+        return UNAVAILABLE if cache is None else cache[1]
+    state.forecast_guard_cache = (now, value)
+    state.forecast_guard_failed = None
     return value
 
 
@@ -261,9 +273,25 @@ def _band(b: Band) -> ConfidenceBand:
     )
 
 
+def _hidden(c: ConfidentForecast) -> ConfidentForecast:
+    """Bez stanu strażnika (W1): żadnej prognozy z pewnością, z powodem na stronie."""
+    lists = ("bands", "floors", "ceilings", "touch_floors", "touch_ceilings")
+    shown = sum(len(getattr(c, k)) for k in lists)
+    empty: dict[str, object] = {k: [] for k in lists}
+    month = c.month
+    if month is not None:
+        m_shown = sum(len(getattr(month, k)) for k in lists)
+        month = month.model_copy(update={**empty, "omitted": month.omitted + m_shown})
+    return c.model_copy(
+        update={**empty, "omitted": c.omitted + shown, "month": month, "live_unavailable": True}
+    )
+
+
 def _confident(
     f: FuturePaths, now_ms: int, live: dict[tuple[int, str], LiveStat] | None = None
 ) -> ConfidentForecast:
+    if live is UNAVAILABLE:
+        return _hidden(_confident(f, now_ms, None))
     v = confident(f, now_ms, live)
     return ConfidentForecast(
         bands=[_band(b) for b in v.bands],

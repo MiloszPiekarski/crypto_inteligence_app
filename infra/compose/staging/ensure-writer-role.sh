@@ -123,9 +123,10 @@ case "$KIND" in
     # w bazie), SELECT: najnowszy model i ON CONFLICT (artifact_id) DO NOTHING RETURNING
     GRANTS+=";carry_models=SELECT,INSERT(artifact_id|manifest_sha256|trained_at|config|files)"
     # Dziennik prognoz (S14, decyzja S32): zapis prognozy raz (bez created_at: chwila zapisu
-    # z bazy, CHECK w godzinie decyzji), UPDATE tylko kolumn rozliczenia (raz: wyzwalacz);
+    # z bazy, CHECK w godzinie decyzji; bez on_grid: ustawia wyzwalacz), UPDATE tylko wyniku
+    # rozliczenia (raz; settled_at ustawia wyzwalacz, recenzja S14, W2);
     # stan strażnika: INSERT … ON CONFLICT DO UPDATE kolumn wyniku (klucz bez UPDATE)
-    GRANTS+=";forecast_ledger=SELECT,INSERT(asset_id|quote_asset_id|horizon_h|forecast_key|level|made_at|price|low|high|regime|macro|shown),UPDATE(status|observed|settled_at)"
+    GRANTS+=";forecast_ledger=SELECT,INSERT(asset_id|quote_asset_id|horizon_h|forecast_key|level|made_at|price|low|high|regime|macro|shown),UPDATE(status|observed)"
     GRANTS+=";forecast_guard=SELECT,INSERT(horizon_h|forecast_key|cases|hits|days|first_made_at|off|updated_at),UPDATE(cases|hits|days|first_made_at|off|updated_at)"
     GRANTS+=";$OUTBOX"
     ;;

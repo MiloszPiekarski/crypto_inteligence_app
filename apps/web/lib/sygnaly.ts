@@ -295,8 +295,8 @@ export function naZywo(b: ConfidenceBand): string {
   const dni = b.live_days ?? 0;
   return (
     `; na żywo w ostatnich 90 dniach trafiło ${b.live_hits} z ${n} rozliczonych ` +
-    `(${procent(b.live_hits / n, 1)}, wszystkie pary, ${dni} ${dni === 1 ? "dzień" : "dni"} ` +
-    "decyzji)"
+    `(${procent(b.live_hits / n, 1)}; wszystkie pary i wahania, ${dni} ` +
+    `${dni === 1 ? "dzień" : "dni"} decyzji, brak danych liczony jak pudło)`
   );
 }
 
@@ -394,6 +394,12 @@ export function pewnePrognozy(
     return [
       "Bez prognoz z pewnością: brak pełnych 30 dni danych o wahaniach tej waluty albo pomiaru " +
         "w teście dla takich wahań.",
+    ];
+  }
+  if (c.live_unavailable) {
+    return [
+      "Prognozy z pewnością chwilowo ukryte: nie udało się odczytać ich wyniku na żywo, więc " +
+        "nie wiemy, które z nich strażnik wyłączył. Wrócą, gdy odczyt się powiedzie.",
     ];
   }
   const kiedy = godziny === 24 ? "za 24 godziny" : "za 7 dni";

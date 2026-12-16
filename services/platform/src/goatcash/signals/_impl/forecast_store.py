@@ -1,11 +1,14 @@
 """Dziennik prognoz w PostgreSQL (krok S14, decyzja S32; migracja 0015).
 
 Worker korzysta z połączenia dziennika sygnałów (`PostgresSignalStore.connection`), więc
-liczba połączeń konta worker się nie zmienia; api czyta tylko `forecast_guard`.
+liczba połączeń konta worker się nie zmienia; api czyta tylko `forecast_guard`. Agregaty
+strażnika liczy baza (okno z indeksu po `made_at`, dni z siatki z indeksu częściowego),
+a nie Python na wszystkich wierszach (recenzja S14, W4).
 """
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
@@ -13,13 +16,15 @@ from typing import Any
 import psycopg
 
 from goatcash.signals._impl.forecast_ledger import (
-    DAY_MS,
-    THIN_DAYS,
     ForecastRecord,
+    GuardInputs,
     StoredForecast,
+    WindowAgg,
 )
-from goatcash.signals._impl.paths import LiveStat
+from goatcash.signals._impl.paths import HOUR_MS, LiveStat
 from goatcash.signals._impl.store import ReconnectingConnection
+
+GUARD_STALE_MS = 3 * HOUR_MS  # starszy stan strażnika: bez liczb na żywo na stronie
 
 
 def _dt(ms: int) -> datetime:
@@ -58,13 +63,8 @@ def _row(r: Sequence[Any]) -> StoredForecast:
     return StoredForecast(rec, int(r[0]), str(r[13]), None if r[14] is None else float(r[14]))
 
 
-# Siatka strażnika w SQL (jak `on_grid`): decyzja o 00:00 UTC i numer dnia od 1970-01-01
-# podzielny przez krok siatki horyzontu.
-_GRID = " OR ".join(  # `%%`: modulo w zapytaniu z parametrami psycopg
-    f"(f.horizon_h = {h} AND extract(epoch FROM f.made_at)::bigint %% {DAY_MS // 1000} = 0 "
-    f"AND (extract(epoch FROM f.made_at)::bigint / {DAY_MS // 1000}) %% {d} = 0)"
-    for h, d in THIN_DAYS.items()
-)
+# Siatka strażnika: kolumna `on_grid` ustawiana przez wyzwalacz przy zapisie (jak `on_grid`
+# w kodzie, CHECK w migracji 0015), z indeksem częściowym `forecast_ledger_grid`.
 
 
 class PostgresForecastStore:
@@ -117,25 +117,56 @@ class PostgresForecastStore:
         return [_row(r) for r in rows]
 
     def settle_forecast(self, forecast_id: int, status: str, observed: float | None) -> None:
+        """Rozliczenie: chwilę (`settled_at`) ustawia wyzwalacz w bazie (recenzja S14, W2)."""
+
         def op(conn: psycopg.Connection[Any]) -> None:
             conn.execute(
-                "UPDATE forecast_ledger SET status = %s, observed = %s, settled_at = now() "
+                "UPDATE forecast_ledger SET status = %s, observed = %s "
                 "WHERE forecast_id = %s AND status = 'open'",
                 (status, observed, forecast_id),
             )
 
         self._db.run(op)
 
-    def settled_forecasts(self, since_ms: int) -> list[StoredForecast]:
-        sql = (
-            f"SELECT {_COLS} {_FROM} WHERE f.status <> 'open' "
-            f"AND (f.made_at >= %s OR {_GRID}) ORDER BY f.made_at"
+    def guard_inputs(self, since_ms: int) -> GuardInputs:
+        """Okno `LIVE_DAYS` dni (rozliczone, `void` jak pudło) i dni z siatki strażnika."""
+        win_sql = (
+            "SELECT f.horizon_h, f.forecast_key, count(*), "
+            "count(*) FILTER (WHERE f.status = 'hit'), "
+            "count(DISTINCT (extract(epoch FROM f.made_at)::bigint / 86400)), min(f.made_at) "
+            "FROM forecast_ledger f WHERE f.status <> 'open' AND f.made_at >= %s "
+            "GROUP BY f.horizon_h, f.forecast_key"
+        )
+        grid_sql = (
+            "SELECT f.horizon_h, f.forecast_key, f.made_at, count(*), "
+            "count(*) FILTER (WHERE f.status = 'hit') FROM forecast_ledger f "
+            "WHERE f.status <> 'open' AND f.on_grid "
+            "GROUP BY f.horizon_h, f.forecast_key, f.made_at ORDER BY f.made_at"
         )
         since = _dt(since_ms)
-        rows = self._db.run(lambda c: c.execute(sql, (since,)).fetchall())  # pyright: ignore[reportArgumentType]
-        return [_row(r) for r in rows]
+
+        def op(conn: psycopg.Connection[Any]) -> tuple[list[Any], list[Any]]:
+            return (
+                conn.execute(win_sql, (since,)).fetchall(),
+                conn.execute(grid_sql, ()).fetchall(),
+            )
+
+        win, grid = self._db.run(op)
+        days: dict[tuple[int, str], list[tuple[int, int, int]]] = defaultdict(list)
+        for r in grid:
+            days[(int(r[0]), str(r[1]))].append((_ms(r[2]), int(r[3]), int(r[4])))
+        return GuardInputs(
+            window={
+                (int(r[0]), str(r[1])): WindowAgg(int(r[2]), int(r[3]), int(r[4]), _ms(r[5]))
+                for r in win
+            },
+            grid=dict(days),
+        )
 
     def save_guard(self, stats: Mapping[tuple[int, str], LiveStat], *, now_ms: int) -> None:
+        """Stan strażnika dla API: wiersze z wyniku i zerowanie pozostałych kluczy (bez liczb,
+        które nie wynikają z dziennika; recenzja S14, B2), w jednej transakcji."""
+
         def op(conn: psycopg.Connection[Any]) -> None:
             with conn.transaction():
                 for (h, k), s in stats.items():
@@ -149,25 +180,33 @@ class PostgresForecastStore:
                         (h, k, s.cases, s.hits, s.days, _dt(s.first_ms) if s.cases else None,
                          s.off, _dt(now_ms)),
                     )  # fmt: skip
+                conn.execute(
+                    "UPDATE forecast_guard SET cases = 0, hits = 0, days = 0, "
+                    "first_made_at = NULL, off = false, updated_at = %s "
+                    "WHERE updated_at < %s",
+                    (_dt(now_ms), _dt(now_ms)),
+                )
 
         self._db.run(op)
 
 
-def read_guard(db: ReconnectingConnection) -> dict[tuple[int, str], LiveStat]:
-    """Stan strażnika dla API (`forecast_guard`)."""
+def read_guard(db: ReconnectingConnection, now_ms: int) -> dict[tuple[int, str], LiveStat]:
+    """Stan strażnika dla API (`forecast_guard`); stan starszy niż `GUARD_STALE_MS` (worker
+    stoi) bez liczb na żywo, z zachowaną flagą wyłączenia (recenzja S14, B2)."""
     rows = db.run(
         lambda c: c.execute(
-            "SELECT horizon_h, forecast_key, cases, hits, days, first_made_at, off "
+            "SELECT horizon_h, forecast_key, cases, hits, days, first_made_at, off, updated_at "
             "FROM forecast_guard"
         ).fetchall()
     )
-    return {
-        (int(r[0]), str(r[1])): LiveStat(
-            cases=int(r[2]),
-            hits=int(r[3]),
-            days=int(r[4]),
-            first_ms=0 if r[5] is None else _ms(r[5]),
+    out: dict[tuple[int, str], LiveStat] = {}
+    for r in rows:
+        fresh = now_ms - _ms(r[7]) <= GUARD_STALE_MS
+        out[(int(r[0]), str(r[1]))] = LiveStat(
+            cases=int(r[2]) if fresh else 0,
+            hits=int(r[3]) if fresh else 0,
+            days=int(r[4]) if fresh else 0,
+            first_ms=0 if r[5] is None or not fresh else _ms(r[5]),
             off=bool(r[6]),
         )
-        for r in rows
-    }
+    return out

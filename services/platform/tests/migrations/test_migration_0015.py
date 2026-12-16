@@ -30,7 +30,7 @@ IMAGE = (
     "timescale/timescaledb-ha:pg17"
     "@sha256:c72b4cb8aaa0a52c0870c2b0a48173c595ee9bef0f3d8f92c3f546c69fef3567"
 )
-MADE = "2026-12-16 12:00:00+00"
+MADE = "2026-01-05 00:00:00+00"  # dawno: rozliczenie teraz jest po terminie
 INSERT = (
     "INSERT INTO forecast_ledger (asset_id, quote_asset_id, horizon_h, forecast_key, level, "
     "made_at, price, low, high, regime, macro, shown, created_at) "
@@ -105,23 +105,49 @@ def test_ledger_checks(migrated: str) -> None:
     for params in bad:
         with pytest.raises(psycopg.errors.CheckViolation):
             execute(migrated, INSERT, params)
-    # rozliczenie: nie przed terminem, z wartością, raz
-    fid = execute(migrated, "SELECT forecast_id FROM forecast_ledger")[0][0]
+    # siatka strażnika ustawiana przez bazę (05.01.2026 = dzień 20458, podzielny przez 1, nie 7)
+    assert execute(migrated, "SELECT on_grid FROM forecast_ledger") == [(True,)]
+    execute(migrated, INSERT, row(h=168))
+    assert execute(migrated, "SELECT on_grid FROM forecast_ledger WHERE horizon_h = 168") == [
+        (False,)
+    ]
+    with pytest.raises(psycopg.errors.CheckViolation):  # niespójna siatka podana ręcznie
+        execute(migrated, "UPDATE forecast_ledger SET on_grid = false WHERE horizon_h = 24")
+    # rozliczenie: z wartością, raz; chwilę ustawia baza (W2), nie zapis
+    fid = execute(migrated, "SELECT forecast_id FROM forecast_ledger WHERE horizon_h = 24")[0][0]
     with pytest.raises(psycopg.errors.CheckViolation):
-        execute(migrated, "UPDATE forecast_ledger SET status = 'hit', observed = 100, "
-                          "settled_at = made_at + interval '23 hours' WHERE forecast_id = %s",
-                (fid,))  # fmt: skip
-    with pytest.raises(psycopg.errors.CheckViolation):
-        execute(migrated, "UPDATE forecast_ledger SET status = 'hit', "
-                          "settled_at = made_at + interval '25 hours' WHERE forecast_id = %s",
+        execute(migrated, "UPDATE forecast_ledger SET status = 'hit' WHERE forecast_id = %s",
                 (fid,))  # fmt: skip
     execute(migrated, "UPDATE forecast_ledger SET status = 'hit', observed = 101, "
-                      "settled_at = made_at + interval '25 hours' WHERE forecast_id = %s",
-            (fid,))  # fmt: skip
+                      "settled_at = made_at WHERE forecast_id = %s", (fid,))  # fmt: skip
+    got = execute(
+        migrated,
+        "SELECT status, observed, now() - settled_at < interval '1 minute' "
+        "FROM forecast_ledger WHERE forecast_id = %s",
+        (fid,),
+    )
+    assert got == [("hit", 101.0, True)]
     with pytest.raises(psycopg.errors.RaiseException, match="nie zmienia"):
         execute(migrated, "UPDATE forecast_ledger SET status = 'miss' WHERE forecast_id = %s",
                 (fid,))  # fmt: skip
-    assert execute(migrated, "SELECT status, observed FROM forecast_ledger") == [("hit", 101.0)]
+    # przed terminem nie da się rozliczyć, `void` najwcześniej dobę po terminie
+    now_grid = "date_trunc('day', now()) + interval '6 hours' * floor(extract(hour FROM now()) / 6)"
+
+    def at(made: str, **kw: Any) -> int:
+        sql = INSERT.replace(
+            "%(m)s::timestamptz + %(lag)s::interval", f"({made}) + interval '1 minute'"
+        ).replace("%(m)s::timestamptz", f"({made})")
+        return int(execute(migrated, sql + " RETURNING forecast_id", row(**kw))[0][0])
+
+    fresh = at(now_grid, k="nie_ponizej_0.9")
+    for status, obs in (("hit", 100), ("void", None)):
+        with pytest.raises(psycopg.errors.CheckViolation):
+            execute(migrated, "UPDATE forecast_ledger SET status = %s, observed = %s "
+                              "WHERE forecast_id = %s", (status, obs, fresh))  # fmt: skip
+    old_void = at(f"({now_grid}) - interval '24 hours'", k="nie_powyzej_0.9", lo=None)
+    with pytest.raises(psycopg.errors.CheckViolation):  # termin minął, ale nie doba po nim
+        execute(migrated, "UPDATE forecast_ledger SET status = 'void' WHERE forecast_id = %s",
+                (old_void,))  # fmt: skip
 
 
 def test_guard_checks(migrated: str) -> None:

@@ -12,6 +12,7 @@ import math
 import random
 import sys
 from pathlib import Path
+from statistics import NormalDist
 from typing import Any
 
 import numpy as np
@@ -25,10 +26,12 @@ from goatcash.signals._impl.forecast_ledger import (
     ForecastRecord,
     InMemoryForecastStore,
     StoredForecast,
+    aggregate,
+    day_llr,
     guard,
     kind_of,
+    level_of,
     live_stats,
-    llr,
     observe,
     on_grid,
     records,
@@ -129,31 +132,58 @@ def test_observe_hit_miss_open_void() -> None:
 
 
 def test_guard_counts_from_sprt_increments() -> None:
-    """Dla 90%: pudło +ln(0,15/0,10) ≈ 0,405, trafienie ln(0,85/0,90) ≈ −0,057; granica
-    ln(0,95/0,05) ≈ 2,944. Wyłączenie po 8 pudłach z rzędu (7 · 0,405 = 2,84), powrót po
-    52 trafieniach z rzędu (51 · 0,0572 = 2,92)."""
-    assert llr(0.9, hit=False) == pytest.approx(math.log(0.15 / 0.10))
-    assert llr(0.9, hit=True) == pytest.approx(math.log(0.85 / 0.90))
+    """Dzień = jedna obserwacja z odsetkiem trafionych par (B1). Dla 90%: dzień bez trafień
+    +ln(0,15/0,10) ≈ 0,405, dzień w pełni trafiony ln(0,85/0,90) ≈ −0,057; granica
+    ln(0,95/0,05) ≈ 2,944. Wyłączenie po 8 całych dniach pudeł (7 · 0,405 = 2,84), powrót
+    dopiero po dowodzie 2 · 2,944: 104 dniach w pełni trafionych (103 · 0,0572 = 5,89)."""
+    assert day_llr(0.9, 20, 0) == pytest.approx(math.log(0.15 / 0.10))
+    assert day_llr(0.9, 20, 20) == pytest.approx(math.log(0.85 / 0.90))
+    assert day_llr(0.9, 20, 10) == pytest.approx(
+        0.5 * math.log(0.85 / 0.9) + 0.5 * math.log(0.15 / 0.1)
+    )
+    assert day_llr(0.9, 0, 0) == 0.0
     assert pytest.approx(math.log(19)) == GUARD_LIMIT
-    assert not guard(0.9, [False] * 7)
-    assert guard(0.9, [False] * 8)
-    assert guard(0.9, [False] * 8 + [True] * 51)
-    assert not guard(0.9, [False] * 8 + [True] * 52)
-    assert not guard(0.9, [True] * 10_000)
-    # trafienie między pudłami cofa sumę (CUSUM), ale nie do zera
-    assert guard(0.9, [False] * 7 + [True] + [False])
+    miss, hit = (20, 0), (20, 20)
+    assert not guard(0.9, [miss] * 7)
+    assert guard(0.9, [miss] * 8)
+    assert guard(0.9, [miss] * 8 + [hit] * 103)
+    assert not guard(0.9, [miss] * 8 + [hit] * 104)
+    assert not guard(0.9, [hit] * 10_000)
+    # 20 pudeł jednego dnia to jedna obserwacja, nie 20 (B1)
+    assert not guard(0.9, [(20, 0)] * 7 + [(20, 20)])
 
 
-def test_guard_rates_by_simulation() -> None:
-    """Prognoza trzymająca obiecane 90% rzadko jest wyłączana; trzymająca 80% prawie zawsze."""
-    rng = np.random.default_rng(7)
-    held = sum(guard(0.9, (rng.random(400) < 0.9).tolist()) for _ in range(300))
-    broken = sum(guard(0.9, (rng.random(400) < 0.8).tolist()) for _ in range(300))
-    assert held / 300 < 0.1
-    assert broken / 300 > 0.95
+def _correlated_days(
+    rng: np.random.Generator, p: float, rho: float, n: int
+) -> list[tuple[int, int]]:
+    """Dni z 20 parami o wspólnym czynniku rynku: trafienie pary, gdy
+    sqrt(rho)·Z + sqrt(1 − rho)·e < próg (marginalnie p), jak symulacja recenzji S14 (B1)."""
+    thr = NormalDist().inv_cdf(p)
+    z = rng.standard_normal((n, 1))
+    e = rng.standard_normal((n, 20))
+    hit = (math.sqrt(rho) * z + math.sqrt(1 - rho) * e) < thr
+    return [(20, int(h)) for h in hit.sum(axis=1)]
 
 
-def test_on_grid_and_live_stats() -> None:
+@pytest.mark.parametrize("rho", [0.0, 0.5, 0.7])
+def test_guard_with_correlated_pairs(rho: float) -> None:
+    """Recenzja S14, B1: przy parach skorelowanych jak rynek strażnik po dniach rzadko
+    wyłącza prognozę trzymającą obiecane 90% i prawie zawsze wyłącza tę, która trzyma 80%
+    (2 lata dziennych decyzji, 200 powtórzeń)."""
+    rng = np.random.default_rng(11)
+    held = sum(guard(0.9, _correlated_days(rng, 0.9, rho, 730)) for _ in range(200))
+    broken = sum(guard(0.9, _correlated_days(rng, 0.8, rho, 730)) for _ in range(200))
+    assert held / 200 < 0.05
+    assert broken / 200 > 0.9
+
+
+def _settled(key: str, h: int, made: int, status: str, asset: str = "BTC") -> StoredForecast:
+    r = ForecastRecord(asset, "USDT", h, key, level_of(key), made, 1.0, 0.5, None, "zwykle",
+                       macro=False, shown=True)  # fmt: skip
+    return StoredForecast(r, 0, status, None if status == "void" else 1.0)
+
+
+def test_on_grid_aggregate_and_live_stats() -> None:
     day = 20_000 * DAY_MS  # dzień 20000 od 1970-01-01 (20000 = 7 · 2857 + 1)
     assert on_grid(24, day)
     assert not on_grid(24, day + 6 * HOUR_MS)
@@ -161,20 +191,42 @@ def test_on_grid_and_live_stats() -> None:
     assert not on_grid(168, (7 * 2857 + 1) * DAY_MS)
     assert on_grid(720, 30 * 600 * DAY_MS)
     now = day + 100 * DAY_MS
+    key = "nie_ponizej_0.9"
     rows: list[StoredForecast] = []
     for i in range(200):
-        made = day - 200 * DAY_MS + i * DAY_MS  # o północy: wszystkie z siatki 24 h
-        r = ForecastRecord("BTC", "USDT", 24, "nie_ponizej_0.9", 0.9, made, 1.0, 0.5, None,
-                           "zwykle", macro=False, shown=True)  # fmt: skip
-        rows.append(StoredForecast(r, i + 1, "miss" if i % 3 == 0 else "hit", 1.0))
-    rows.append(StoredForecast(rows[0].record, 999, "void", None))
-    st = live_stats(rows, now)[(24, "nie_ponizej_0.9")]
-    recent = [s for s in rows[:200] if s.record.made_ms >= now - 90 * DAY_MS]
-    assert st.cases == len(recent)
-    assert st.hits == sum(1 for s in recent if s.status == "hit")
-    assert st.days == len(recent)
-    assert st.off == guard(0.9, [s.status == "hit" for s in rows[:200]])
-    assert st.off  # co trzecie pudło: 67% zamiast 90%
+        made = day - 100 * DAY_MS + i * DAY_MS
+        for a in ("BTC", "ETH"):
+            st = "miss" if i % 3 == 0 else "hit"
+            rows.append(_settled(key, 24, made, st, a))
+        rows.append(_settled(key, 24, made + 6 * HOUR_MS, "hit"))  # poza siatką
+    rows.append(_settled(key, 24, day + 50 * DAY_MS, "void"))  # void = pudło (W3)
+    rows.append(_settled(key, 24, day + 51 * DAY_MS, "open"))
+    since = now - 90 * DAY_MS
+    inp = aggregate(rows, since)
+    win = [r for r in rows if r.status != "open" and r.record.made_ms >= since]
+    w = inp.window[(24, key)]
+    assert w.cases == len(win)
+    assert w.hits == sum(1 for r in win if r.status == "hit")
+    assert w.days == len({r.record.made_ms // DAY_MS for r in win})
+    grid = inp.grid[(24, key)]
+    assert all(d % DAY_MS == 0 for d, _, _ in grid)
+    # dzień 150 ma też zapis `void` (pudło): 3 przypadki, 0 trafień
+    assert [(n, h) for _, n, h in grid] == [
+        (3, 0) if i == 150 else (2, 0 if i % 3 == 0 else 2) for i in range(200)
+    ]
+    st = live_stats(inp)[(24, key)]
+    assert (st.cases, st.hits, st.days) == (w.cases, w.hits, w.days)
+    assert st.off == guard(0.9, [(n, h) for _, n, h in grid])
+    assert st.off  # co trzeci dzień bez trafień: 67% zamiast 90%
+
+
+def test_in_memory_guard_zeroes_keys_missing_from_result() -> None:
+    """B2: klucz, którego nie ma w nowym wyniku, traci stare liczby (jak w bazie)."""
+    ledger = InMemoryForecastStore()
+    k = (24, "dwustronne_0.9")
+    ledger.save_guard({k: LiveStat(10, 9, 5, MADE, off=True)}, now_ms=MADE)
+    ledger.save_guard({}, now_ms=MADE + HOUR_MS)
+    assert ledger.guard == {k: LiveStat(0, 0, 0, 0, off=False)}
 
 
 def _store(made: int, assets: tuple[str, ...] = ("BTC", "ETH")) -> InMemorySignalStore:
@@ -252,3 +304,28 @@ def test_insert_only_in_the_decision_hour() -> None:
     ledger.settle_forecast(1, "hit", 100.0)
     with pytest.raises(ValueError, match="rozliczony"):
         ledger.settle_forecast(1, "miss", 100.0)
+
+
+def test_job_retries_pairs_without_decision_candle_in_the_same_hour() -> None:
+    """W3: para bez świecy decyzji o :05 jest ponawiana co 5 min do :50 tej godziny; potem
+    już nie (zapis po godzinie decyzji odrzuca baza)."""
+    sig = _store(MADE, ("BTC",))
+    late = _walk(2100 + 24 * 40, MADE - 2100 * HOUR_MS, seed=9, price=50.0)
+    sig.candles[("ETH", "USDT")] = [b for b in late if b.ts_ms < MADE - HOUR_MS]  # bez 11:00
+    ledger = InMemoryForecastStore()
+    job = ForecastJob(ledger, sig, ["BTC", "ETH"], quote="USDT")
+    assert job.run(MADE + 5 * 60_000).skipped == ["ETH"]
+    assert not job.retry_due(MADE + 7 * 60_000)  # za wcześnie
+    assert job.retry_due(MADE + 10 * 60_000)
+    sig.candles[("ETH", "USDT")] = late  # świeca dociągnięta
+    r = job.run(MADE + 10 * 60_000)
+    assert r.skipped == []
+    assert r.recorded > 0
+    assert {s.record.asset for s in ledger.rows} == {"BTC", "ETH"}
+    assert not job.retry_due(MADE + 20 * 60_000)  # nic do ponowienia
+    # brak świecy do końca okna: bez ponowień po :50
+    sig2 = _store(MADE, ("BTC",))
+    job2 = ForecastJob(InMemoryForecastStore(), sig2, ["BTC", "XRP"], quote="USDT")
+    job2.run(MADE + 5 * 60_000)
+    assert job2.retry_due(MADE + 45 * 60_000)
+    assert not job2.retry_due(MADE + 51 * 60_000)

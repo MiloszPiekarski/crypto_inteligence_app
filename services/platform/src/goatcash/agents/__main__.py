@@ -270,7 +270,7 @@ class ReconnectingRefSource:
         )
 
 
-def worker_main() -> int:
+def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
     import redis  # noqa: PLC0415
 
     from goatcash.common.api import package_version  # noqa: PLC0415
@@ -329,7 +329,8 @@ def worker_main() -> int:
                     f"zapisane {res.written}"
                 )
                 carry_ok = carry_step(w, now)
-                forecast_step(w, now)
+                # świeży czas: carry (z cotygodniowym treningiem) mógł trwać długo (S14, W6)
+                forecast_step(w, int(time.time() * 1000))
                 notify_step(w, now)
                 if carry_ok:
                     schedule.done(now)
@@ -338,6 +339,8 @@ def worker_main() -> int:
             except Exception:  # ponowienie za 5 min, najwyżej 3 próby w godzinie
                 schedule.failed(now)
                 logging.getLogger("goatcash.signals").exception("worker: krok sygnałów")
+        elif w.forecasts is not None and w.forecasts.retry_due(now):
+            forecast_step(w, now)  # pary bez świecy decyzji: ponowienie w tej godzinie (S14, W3)
         HEARTBEAT.touch()
     narrations.close()
     return 0

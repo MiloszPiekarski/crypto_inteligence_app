@@ -282,8 +282,8 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
     if (!b0) return;
     expect(naZywo({ ...b0, live_cases: 0, live_hits: 0, live_days: 0 })).toBe("");
     expect(naZywo({ ...b0, live_cases: 200, live_hits: 185, live_days: 70 })).toBe(
-      "; na żywo w ostatnich 90 dniach trafiło 185 z 200 rozliczonych (92,5%, wszystkie pary, " +
-        "70 dni decyzji)",
+      "; na żywo w ostatnich 90 dniach trafiło 185 z 200 rozliczonych (92,5%; wszystkie pary " +
+        "i wahania, 70 dni decyzji, brak danych liczony jak pudło)",
     );
     expect(naZywo({ ...b0, live_cases: 3, live_hits: 2, live_days: 1 })).toContain("1 dzień");
     const z = { ...c, live_omitted: 2, omitted: c.omitted + 2 };
@@ -297,6 +297,9 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
     const reszta = t.filter((x) => x.startsWith("Pozostałe prognozy"));
     expect(reszta.join()).toContain(c.omitted > 0 ? `(${c.omitted})` : "");
     if (c.omitted === 0) expect(reszta).toEqual([]);
+    expect(pewnePrognozy({ ...c, live_unavailable: true }, "BTC", 24)).toEqual([
+      expect.stringContaining("Prognozy z pewnością chwilowo ukryte"),
+    ]);
     // 30 dni: wszystkie ukryte na żywo to nie „żadna nie spełniła warunku”
     const m = c.month;
     if (!m) return;

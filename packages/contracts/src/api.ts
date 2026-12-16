@@ -1534,6 +1534,12 @@ export interface components {
              * @default 0
              */
             live_omitted: number;
+            /**
+             * Live Unavailable
+             * @description stan strażnika prognoz na żywo chwilowo nieznany (błąd odczytu): prognozy z pewnością ukryte, żeby nie pokazać wyłączonej (krok S14, recenzja W1)
+             * @default false
+             */
+            live_unavailable: boolean;
             /** @description pierwsza publikacja makro w horyzoncie (null: brak w znanym kalendarzu) */
             macro_event: components["schemas"]["MacroEventOut"] | null;
             /**
@@ -1550,7 +1556,7 @@ export interface components {
             month: components["schemas"]["ConfidentMonth"] | null;
             /**
              * Omitted
-             * @description prognozy pominięte: w teście nie trzymały pewności
+             * @description prognozy pominięte: w teście (także w dni z publikacją, S13) albo na żywo (S14)
              */
             omitted: number;
             /**
@@ -1629,7 +1635,7 @@ export interface components {
             months: number;
             /**
              * Omitted
-             * @description prognozy pominięte: w teście nie trzymały pewności
+             * @description prognozy pominięte: w teście nie trzymały pewności albo na żywo (S14)
              */
             omitted: number;
             /**

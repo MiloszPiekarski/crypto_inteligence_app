@@ -6,23 +6,28 @@ zmierzone w teście. Dziennik zapisuje je przed faktem i rozlicza po czasie na p
 
 - zapis co 6 h (00, 06, 12 i 18 UTC, jak decyzje w teście `ml/sygnaly/pasma_conformal.py`)
   dla każdej pary i horyzontu 24 h i 7 dni (oraz 30 dni z wykresu 24 h): każda prognoza,
-  która przeszła test (także w dni z publikacją makro), z flagą `shown` (czy strona ją
-  pokazała, czy ukrył ją strażnik); te same świece i ta sama funkcja co API
-  (`simulate`, `confident`), więc granice są dokładnie te, które widział użytkownik;
+  która przeszła test (także w dni z publikacją makro), z flagą `shown` (czy strażnik
+  pozwalał ją pokazać w chwili zapisu); te same świece i ta sama funkcja co API (`simulate`,
+  `confident`), więc granice są dokładnie te, które widział użytkownik; para bez świecy
+  decyzji jest ponawiana w tej samej godzinie (recenzja S14, W3);
 - rozliczenie, gdy minie horyzont: świece od chwili decyzji przez H godzin (H kolejnych),
   `close` = zamknięcie ostatniej (pasma i prognozy „za H nie niżej / nie wyżej”), `touch` =
   najniższy dołek albo najwyższy szczyt (granice dotknięcia), jak w teście; brak pełnych
-  świec dobę po terminie = `void` (bez wyniku, liczone osobno);
+  świec dobę po terminie = `void`, liczone jak pudło (brak danych nie może poprawić wyniku;
+  recenzja S14, W3); chwilę rozliczenia ustawia baza (wyzwalacz, recenzja S14, W2);
 - strażnik (CUSUM Page'a z przyrostami testu SPRT Walda, α = β = 0,05): hipoteza zerowa
-  „prognoza trzyma obiecaną pewność a”, alternatywa „trzyma a − 5 pkt proc.”; przyrost
-  ln(b/a) za trafienie i ln((1 − b)/(1 − a)) za pudło (b = a − 0,05), alarm przy sumie
-  > ln((1 − β)/α) ≈ 2,944 wyłącza prognozę, ten sam test z odwrotnym znakiem włącza ją
-  z powrotem. Obserwacje bez nakładania w obrębie pary (24 h: decyzje o 00:00, 7 dni:
-  co 7. dzień, 30 dni: co 30. dzień, licząc dni od 1970-01-01), wszystkie pary razem
-  w kolejności terminu. Pary są ze sobą skorelowane, więc alarm przychodzi szybciej, niż
-  wynikałoby z niezależnych obserwacji: to błąd w stronę ukrycia, nie pokazania prognozy;
-- strona pokazuje przy prognozie wynik na żywo z ostatnich `LIVE_DAYS` dni (wszystkie
-  rozliczone zapisy) i ile prognoz ukrył strażnik.
+  „prognoza trzyma obiecaną pewność a”, alternatywa „trzyma a − 5 pkt proc.”. Pary są ze
+  sobą silnie skorelowane (recenzja S14, B1: przy 20 parach liczonych osobno strażnik
+  wyłączał dobrą prognozę przez 31% dni, a złą pokazywał przez 22%), więc obserwacją jest
+  **dzień decyzji**, nie para: przyrost = x · ln(b/a) + (1 − x) · ln((1 − b)/(1 − a)), gdzie
+  x = odsetek par trafionych tego dnia (b = a − 0,05). Dni z siatki bez nakładania
+  (24 h: decyzje o 00:00, 7 dni: co 7. dzień, 30 dni: co 30. dzień od 1970-01-01). Alarm
+  przy sumie > ln((1 − β)/α) ≈ 2,944 wyłącza prognozę; powrót wymaga dowodu dwa razy
+  silniejszego (suma > 2 · 2,944), żeby prognoza nie migała. Strażnik łączy pary, koszyki
+  wahań i dni z publikacją (wynik na żywo tak samo; strona to mówi); spadku o mniej niż ok.
+  2,5 pkt proc. nie wykrywa (decyzja S32, recenzja S14, W5);
+- strona pokazuje przy prognozie wynik na żywo z ostatnich `LIVE_DAYS` dni i ile prognoz
+  ukrył strażnik.
 """
 
 from __future__ import annotations
@@ -30,7 +35,7 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Protocol
 
 from goatcash.signals._impl.paths import (
@@ -49,6 +54,8 @@ from goatcash.signals._impl.settle import Bar
 
 DAY_MS = 24 * HOUR_MS
 RECORD_EVERY_H = 6
+RETRY_EVERY_MS = 5 * 60_000  # ponowienie par bez świecy decyzji w tej samej godzinie
+RETRY_UNTIL_MS = 50 * 60_000  # zapis musi się zmieścić w godzinie decyzji (CHECK w bazie)
 FUTURE_CANDLES = 2000  # świece wykresu przyszłości (API: `GET /assets/{id}/future`)
 HORIZONS = (24, 168)
 VOID_AFTER_MS = DAY_MS  # brak pełnych świec dobę po terminie: zapis bez wyniku
@@ -56,6 +63,7 @@ GUARD_DROP = 0.05  # alternatywa: pewność niższa o 5 pkt proc.
 GUARD_ALPHA = 0.05
 GUARD_BETA = 0.05
 GUARD_LIMIT = math.log((1 - GUARD_BETA) / GUARD_ALPHA)  # ≈ 2,944
+GUARD_REENTRY = 2.0  # powrót wymaga dowodu tyle razy silniejszego niż wyłączenie
 THIN_DAYS = {24: 1, 168: 7, MONTH_HOURS: 30}  # siatka obserwacji strażnika (dni)
 
 PREFIXES = (
@@ -72,6 +80,12 @@ def kind_of(key: str) -> str:
     if not key.startswith(PREFIXES):
         raise ValueError(f"nieznany klucz prognozy {key!r}")
     return "touch" if key.startswith("nie_dotknie_") else "close"
+
+
+def level_of(key: str) -> float:
+    """Obiecana pewność z klucza (`dwustronne_0.9` → 0,9)."""
+    kind_of(key)
+    return float(key.rsplit("_", 1)[1])
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,7 +134,7 @@ def _from_band(  # noqa: PLR0913, PLR0917 (pola zapisu)
         high=b.high,
         regime=regime,
         macro=macro,
-        shown=not live_off(b.level, live.get((hours, b.key))),
+        shown=not live_off(live.get((hours, b.key))),
     )
 
 
@@ -181,22 +195,27 @@ def observe(rec: ForecastRecord, bars: Sequence[Bar], now_ms: int) -> tuple[str,
     return ("hit" if ok else "miss"), x
 
 
-def llr(level: float, hit: bool) -> float:
-    """Przyrost logarytmu ilorazu wiarygodności (alternatywa a − 5 pkt proc. wobec a)."""
+def day_llr(level: float, cases: int, hits: int) -> float:
+    """Przyrost logarytmu ilorazu wiarygodności za jeden dzień (alternatywa a − 5 pkt proc.):
+    jedna obserwacja z odsetkiem trafionych par x (pary tego dnia jako jedna obserwacja;
+    recenzja S14, B1)."""
+    if cases <= 0:
+        return 0.0
     b = level - GUARD_DROP
-    return math.log(b / level) if hit else math.log((1 - b) / (1 - level))
+    x = hits / cases
+    return x * math.log(b / level) + (1 - x) * math.log((1 - b) / (1 - level))
 
 
-def guard(level: float, outcomes: Iterable[bool]) -> bool:
-    """Stan strażnika po obserwacjach (True: wyłączona). CUSUM z przyrostami SPRT: suma
-    dowodów za alternatywą powyżej `GUARD_LIMIT` wyłącza, suma dowodów za hipotezą zerową
-    powyżej tej samej granicy włącza z powrotem."""
+def guard(level: float, days: Iterable[tuple[int, int]]) -> bool:
+    """Stan strażnika po dniach (przypadki, trafienia) w kolejności (True: wyłączona). CUSUM
+    z przyrostami SPRT: dowód za alternatywą > `GUARD_LIMIT` wyłącza, dowód za hipotezą
+    zerową > `GUARD_REENTRY` · `GUARD_LIMIT` włącza z powrotem."""
     off = False
     s = 0.0
-    for o in outcomes:
-        x = llr(level, o)
+    for cases, hits in days:
+        x = day_llr(level, cases, hits)
         s = max(0.0, s + (-x if off else x))
-        if s > GUARD_LIMIT:
+        if s > GUARD_LIMIT * (GUARD_REENTRY if off else 1.0):
             off = not off
             s = 0.0
     return off
@@ -209,33 +228,64 @@ def on_grid(horizon_h: int, made_ms: int) -> bool:
     return (made_ms // DAY_MS) % THIN_DAYS[horizon_h] == 0
 
 
-def live_stats(settled: Iterable[StoredForecast], now_ms: int) -> dict[tuple[int, str], LiveStat]:
-    """Wynik na żywo każdego klucza: okno `LIVE_DAYS` dni (wszystkie rozliczone) i strażnik
-    z całej historii (obserwacje z siatki, w kolejności terminu)."""
-    since = now_ms - LIVE_DAYS * DAY_MS
+@dataclass(frozen=True, slots=True)
+class WindowAgg:
+    """Rozliczone zapisy jednego klucza w oknie `LIVE_DAYS` dni (`void` jak pudło)."""
+
+    cases: int
+    hits: int
+    days: int
+    first_ms: int
+
+
+@dataclass(frozen=True, slots=True)
+class GuardInputs:
+    window: dict[tuple[int, str], WindowAgg] = field(default_factory=lambda: {})
+    # dni z siatki w kolejności: (dzień ms, przypadki, trafienia)
+    grid: dict[tuple[int, str], list[tuple[int, int, int]]] = field(default_factory=lambda: {})
+
+
+def aggregate(settled: Iterable[StoredForecast], since_ms: int) -> GuardInputs:
+    """Agregaty dla strażnika z rozliczonych zapisów (to samo liczy SQL w bazie)."""
     win: dict[tuple[int, str], list[StoredForecast]] = defaultdict(list)
-    grid: dict[tuple[int, str], list[StoredForecast]] = defaultdict(list)
-    levels: dict[tuple[int, str], float] = {}
+    grid: dict[tuple[int, str], dict[int, list[int]]] = defaultdict(dict)
     for s in settled:
-        if s.status not in ("hit", "miss"):
+        if s.status == "open":
             continue
         r = s.record
         k = (r.horizon_h, r.key)
-        levels[k] = r.level
-        if r.made_ms >= since:
+        if r.made_ms >= since_ms:
             win[k].append(s)
         if on_grid(r.horizon_h, r.made_ms):
-            grid[k].append(s)
+            cell = grid[k].setdefault(r.made_ms, [0, 0])
+            cell[0] += 1
+            cell[1] += int(s.status == "hit")
+    return GuardInputs(
+        window={
+            k: WindowAgg(
+                cases=len(v),
+                hits=sum(1 for s in v if s.status == "hit"),
+                days=len({s.record.made_ms // DAY_MS for s in v}),
+                first_ms=min(s.record.made_ms for s in v),
+            )
+            for k, v in win.items()
+        },
+        grid={k: [(d, c[0], c[1]) for d, c in sorted(v.items())] for k, v in grid.items()},
+    )
+
+
+def live_stats(inputs: GuardInputs) -> dict[tuple[int, str], LiveStat]:
+    """Wynik na żywo każdego klucza: okno `LIVE_DAYS` dni i strażnik z całej historii dni."""
     out: dict[tuple[int, str], LiveStat] = {}
-    for k, level in levels.items():
-        g = sorted(grid[k], key=lambda s: (s.record.due_ms, s.record.asset))
-        w = win[k]
+    for k in sorted(set(inputs.window) | set(inputs.grid)):
+        w = inputs.window.get(k, WindowAgg(0, 0, 0, 0))
+        days = [(c, h) for _, c, h in inputs.grid.get(k, [])]
         out[k] = LiveStat(
-            cases=len(w),
-            hits=sum(1 for s in w if s.status == "hit"),
-            days=len({s.record.made_ms // DAY_MS for s in w}),
-            first_ms=min((s.record.made_ms for s in w), default=0),
-            off=guard(level, (s.status == "hit" for s in g)),
+            cases=w.cases,
+            hits=w.hits,
+            days=w.days,
+            first_ms=w.first_ms,
+            off=guard(level_of(k[1]), days),
         )
     return out
 
@@ -244,10 +294,7 @@ class ForecastStore(Protocol):
     def insert_forecasts(self, rs: Sequence[ForecastRecord], *, now_ms: int) -> int: ...
     def open_forecasts(self, due_before_ms: int) -> list[StoredForecast]: ...
     def settle_forecast(self, forecast_id: int, status: str, observed: float | None) -> None: ...
-    def settled_forecasts(self, since_ms: int) -> list[StoredForecast]:
-        """Rozliczone zapisy z decyzją od `since_ms` oraz wszystkie z siatki strażnika."""
-        ...
-
+    def guard_inputs(self, since_ms: int) -> GuardInputs: ...
     def save_guard(self, stats: Mapping[tuple[int, str], LiveStat], *, now_ms: int) -> None: ...
 
 
@@ -261,12 +308,13 @@ class ForecastRun:
     settled: int = 0
     void: int = 0
     recorded: int = 0
-    skipped: list[str] | None = None  # pary bez świecy decyzji albo bez historii
+    skipped: list[str] = field(default_factory=lambda: [])  # pary bez świecy decyzji
     hidden: int = 0  # zapisy ukryte przez strażnika
 
 
 class ForecastJob:
-    """Krok workera co godzinę: rozliczenie, zapis co 6 h i stan strażnika."""
+    """Krok workera co godzinę: rozliczenie, zapis co 6 h (z ponowieniem par bez świecy
+    decyzji w tej godzinie) i stan strażnika."""
 
     def __init__(
         self,
@@ -282,11 +330,16 @@ class ForecastJob:
         self.assets = list(assets)
         self.quote = quote
         self._view = view
+        self._pending: tuple[int, list[str], int] | None = None  # (decyzja, pary, próba)
 
     def settle(self, now_ms: int, run: ForecastRun) -> None:
+        cache: dict[tuple[str, str, int, int], list[Bar]] = {}
         for s in self.store.open_forecasts(now_ms):
             r = s.record
-            status, x = observe(r, self.source.bars(r.asset, r.quote, r.made_ms, r.due_ms), now_ms)
+            key = (r.asset, r.quote, r.made_ms, r.due_ms)
+            if key not in cache:
+                cache[key] = self.source.bars(r.asset, r.quote, r.made_ms, r.due_ms)
+            status, x = observe(r, cache[key], now_ms)
             if status == "open":
                 continue
             self.store.settle_forecast(s.forecast_id, status, x)
@@ -296,14 +349,17 @@ class ForecastJob:
                 run.settled += 1
 
     def record(
-        self, made_ms: int, live: Mapping[tuple[int, str], LiveStat], run: ForecastRun
+        self,
+        made_ms: int,
+        live: Mapping[tuple[int, str], LiveStat],
+        run: ForecastRun,
+        assets: Sequence[str],
     ) -> list[ForecastRecord]:
         out: list[ForecastRecord] = []
-        skipped: list[str] = []
-        for asset in self.assets:
+        for asset in assets:
             bars = self.source.last_bars(asset, self.quote, made_ms, FUTURE_CANDLES)
             if not bars or bars[-1].ts_ms != made_ms - HOUR_MS:
-                skipped.append(asset)  # bez świecy decyzji: API pokazywało starszą chwilę
+                run.skipped.append(asset)  # bez świecy decyzji: ponowienie w tej godzinie
                 continue
             for hours in HORIZONS:
                 try:
@@ -316,29 +372,45 @@ class ForecastJob:
                         lows=[b.low for b in bars],
                     )
                 except ValueError:
-                    skipped.append(asset)
-                    break
+                    break  # za mało historii: API też nie pokazuje wykresu
                 out += records(asset, self.quote, self._view(f, made_ms), hours, made_ms,
                                f.price, live)  # fmt: skip
-        run.skipped = skipped
         return out
 
+    def retry_due(self, now_ms: int) -> bool:
+        """Czy ponowić zapis par, którym w tej godzinie decyzji brakowało świecy."""
+        if self._pending is None:
+            return False
+        made, pairs, last = self._pending
+        return bool(pairs) and now_ms - made < RETRY_UNTIL_MS and now_ms - last >= RETRY_EVERY_MS
+
     def run(self, now_ms: int) -> ForecastRun:
+        """Pełny krok (rozliczenie, zapis w godzinie decyzji, strażnik) albo, gdy `retry_due`,
+        tylko ponowiony zapis par bez świecy decyzji."""
         run = ForecastRun()
-        self.settle(now_ms, run)
         made_ms = now_ms // HOUR_MS * HOUR_MS
-        settled = self.store.settled_forecasts(made_ms - LIVE_DAYS * DAY_MS)
-        live = live_stats(settled, made_ms)
-        if made_ms % (RECORD_EVERY_H * HOUR_MS) == 0:
-            rs = self.record(made_ms, live, run)
+        retry = self.retry_due(now_ms)
+        if not retry:
+            self.settle(now_ms, run)
+        live = live_stats(self.store.guard_inputs(made_ms - LIVE_DAYS * DAY_MS))
+        due = made_ms % (RECORD_EVERY_H * HOUR_MS) == 0 and now_ms - made_ms < RETRY_UNTIL_MS
+        if due:
+            pending = self._pending
+            assets = pending[1] if retry and pending is not None else self.assets
+            rs = self.record(made_ms, live, run, assets)
             run.recorded = self.store.insert_forecasts(rs, now_ms=now_ms)
             run.hidden = sum(1 for r in rs if not r.shown)
-        self.store.save_guard(live, now_ms=now_ms)
+            self._pending = (made_ms, list(run.skipped), now_ms)
+        else:
+            self._pending = None
+        if not retry:
+            self.store.save_guard(live, now_ms=now_ms)
         return run
 
 
 class InMemoryForecastStore:
-    """Dziennik w pamięci (testy): ten sam kontrakt co tabela `forecast_ledger`."""
+    """Dziennik w pamięci (testy): ten sam kontrakt co tabele `forecast_ledger` i
+    `forecast_guard` (także zerowanie kluczy spoza wyniku, recenzja S14, B2)."""
 
     def __init__(self) -> None:
         self.rows: list[StoredForecast] = []
@@ -370,13 +442,9 @@ class InMemoryForecastStore:
             raise ValueError("zapis już rozliczony")
         self.rows[i] = replace(self.rows[i], status=status, observed=observed)
 
-    def settled_forecasts(self, since_ms: int) -> list[StoredForecast]:
-        return [
-            s
-            for s in self.rows
-            if s.status != "open"
-            and (s.record.made_ms >= since_ms or on_grid(s.record.horizon_h, s.record.made_ms))
-        ]
+    def guard_inputs(self, since_ms: int) -> GuardInputs:
+        return aggregate(self.rows, since_ms)
 
     def save_guard(self, stats: Mapping[tuple[int, str], LiveStat], *, now_ms: int) -> None:
-        self.guard = dict(stats)
+        zero = {k: LiveStat(0, 0, 0, 0, off=False) for k in self.guard if k not in stats}
+        self.guard = {**zero, **stats}

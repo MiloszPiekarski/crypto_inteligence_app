@@ -987,6 +987,15 @@ Funding (S10b): przedział następnej stawki = stawka ostatnia + kwantyle zmiany
 stawki w koszyku, pokazywany tylko przy obietnicy ≥ 60% trzymanej w teście na tym samym
 poziomie obietnicy; ta sama reguła pokazywania.
 
+Dziennik prognoz na żywo (S14, decyzja S32): każda prognoza z pewnością zapisana przed faktem
+co 6 h z tych samych świec i funkcji co API, rozliczana na świecach jak w teście (brak danych
+dobę po terminie liczony jak pudło). Strażnik: CUSUM Page'a z przyrostami testu SPRT
+(H0: obiecane a, H1: a − 5 pkt proc., α = β = 0,05), obserwacja = dzień decyzji z odsetkiem
+trafionych par (pary są skorelowane), wyłączenie przy sumie > ln(19) ≈ 2,944, powrót przy
+dowodzie dwa razy silniejszym. Kierunek (S15, S16): ocena tylko sygnałów bez nakładania i po
+dniach decyzji, z poprawką Bonferroniego na liczbę wariantów; hipotezy trybu cienia zapisane
+przed testem (rodzina 2, α = 0,025 na każdą).
+
 **Kontrakty kwartalne (S12a, decyzja S28):** zysk znany przy wejściu = premia kontraktu
 z datą wygaśnięcia (F / S − 1) minus koszty 0,27% (z opłatą za rozliczenie); rozliczenie po
 średniej indeksu z okna 60 min (do IX 2024) albo 30 min (od XII 2024) przed 08:00 UTC, więc plan

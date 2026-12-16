@@ -1064,7 +1064,9 @@ class ConfidentMonth(Model):
     ceilings: list[ConfidenceBand] = Field(description="„za 30 dni nie wyżej niż” (sprawdzone)")
     touch_floors: list[ConfidenceBand] = Field(description="„ani razu nie spadnie poniżej”")
     touch_ceilings: list[ConfidenceBand] = Field(description="„ani razu nie wzrośnie powyżej”")
-    omitted: int = Field(ge=0, description="prognozy pominięte: w teście nie trzymały pewności")
+    omitted: int = Field(
+        ge=0, description="prognozy pominięte: w teście nie trzymały pewności albo na żywo (S14)"
+    )
     live_omitted: int = Field(
         default=0, ge=0, description="część `omitted`: na żywo trafiały za rzadko (krok S14)"
     )
@@ -1094,7 +1096,11 @@ class ConfidentForecast(Model):
     touch_ceilings: list[ConfidenceBand] = Field(
         description="„w ciągu horyzontu ani razu nie wzrośnie powyżej” 90 i 95% (szczyty świec)"
     )
-    omitted: int = Field(ge=0, description="prognozy pominięte: w teście nie trzymały pewności")
+    omitted: int = Field(
+        ge=0,
+        description="prognozy pominięte: w teście (także w dni z publikacją, S13) "
+        "albo na żywo (S14)",
+    )
     volatility_regime: (
         Literal["bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie"] | None
     ) = Field(
@@ -1127,6 +1133,11 @@ class ConfidentForecast(Model):
         ge=0,
         description="część `omitted`: prognozy, które przeszły test, ale na żywo trafiają "
         "rzadziej, niż obiecują (strażnik dziennika prognoz, krok S14)",
+    )
+    live_unavailable: bool = Field(
+        default=False,
+        description="stan strażnika prognoz na żywo chwilowo nieznany (błąd odczytu): prognozy "
+        "z pewnością ukryte, żeby nie pokazać wyłączonej (krok S14, recenzja W1)",
     )
 
 

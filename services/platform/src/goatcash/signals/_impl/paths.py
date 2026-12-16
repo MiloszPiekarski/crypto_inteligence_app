@@ -229,7 +229,7 @@ class LiveStat:
 LIVE_DAYS = 90
 
 
-def live_off(level: float, stat: LiveStat | None) -> bool:
+def live_off(stat: LiveStat | None) -> bool:
     """Czy prognoza przestała trzymać obiecaną pewność na żywo (stan strażnika dziennika)."""
     return stat is not None and stat.off
 
@@ -413,7 +413,7 @@ def confident_set(  # noqa: PLR0913 (macro tylko nazwany)
                 return []
             e = me  # liczby na stronie z dni z publikacją, nie ze wszystkich dni koszyka
         stat = None if live is None else live.get(key)
-        if live_off(level, stat):
+        if live_off(stat):
             dropped["live"] += 1
             return []
         years = cast(dict[str, float], e["by_year"])
