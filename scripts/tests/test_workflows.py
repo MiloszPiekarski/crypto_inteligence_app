@@ -203,6 +203,35 @@ def test_marketdata_probe_is_manual_fixed_and_leaves_nothing() -> None:
         assert forbidden not in text
 
 
+def test_stream_record_is_manual_fixed_and_leaves_nothing() -> None:
+    """Kasety WebSocket (E20a, krok M1): jak sonda E4, tylko ręcznie, bez wejść, środowisko
+    staging, stałe polecenie zdalne z jednorazowym kontenerem, klucz usuwany na końcu."""
+    text = (WF / "stream-record.yml").read_text(encoding="utf-8")
+    wf = load_wf("stream-record.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "record")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    runs = "\n".join(str(s.get("run", "")) for s in steps)
+    assert "docker run --rm" in runs
+    assert "goatcash.stream record --seconds 120 --pairs 3 --out -" in runs
+    assert "${{" not in runs  # żadnych wyrażeń w poleceniach (wstrzyknięcie)
+    cleanup = steps[-1]
+    assert cleanup.get("if") == "always()"
+    assert "rm -f ~/.ssh/id_ed25519" in str(cleanup.get("run"))
+    for forbidden in (
+        "SOPS_AGE_KEY",
+        "psql",
+        "compose exec",
+        "deploy.sh",
+        "rsync",
+        "upload-artifact",
+    ):
+        assert forbidden not in text
+
+
 def test_data_report_is_manual_readonly_and_fails_on_criteria() -> None:
     """Dowód G4p: tylko ręcznie, bez wejść, raport w kontenerze ingest (sesja tylko do
     odczytu w kodzie), kod raportu przechodzi przez pipefail, bez zmian na serwerze."""

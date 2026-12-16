@@ -1194,6 +1194,13 @@ rozmowa dopisuje na końcu pliku).
 - **Zamrożony okres a nowe źródło danych**: „ostatnie 6 miesięcy zamrożone” zjada całe
   dane, których zapis dopiero się zaczął. Przy planowaniu testu poza próbą trzeba sprawdzić,
   od kiedy istnieje każda cecha.
+- **Dokumentacja giełdy zmienia się szybciej niż recenzja planu** (M1, 16.12.2026): plan
+  i recenzja zakładały sumę kontrolną arkusza OKX, a OKX oznaczył ją jako przestarzałą
+  (zawsze 0). Przed pierwszą linią adaptera czytamy aktualną dokumentację kanałów (Context7
+  albo strona giełdy) i zapisujemy datę odczytu w docstringu parsera.
+- **Proxy sesji w chmurze nie przepuszcza WebSocketów ani portów ≠ 443** (`/root/.ccr/README.md`,
+  „Not supported through the proxy”): dopuszczenie hosta w środowisku nie pomaga. Nagrania
+  z prawdziwych strumieni robimy na serwerze staging workflow-em (jak kasety REST w E4).
 - **`biome check` formatuje też tabele w Markdown**: zmiana dokumentacji bez
   `pre-commit run` kończy się czerwonym lintem w CI (PR #347); po każdej edycji
   dokumentów uruchamiać hook `biome-check` na zmienionych plikach.

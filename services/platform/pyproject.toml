@@ -10,6 +10,9 @@ dependencies = [
     # dostawcy (`goatcash.llm`); wersja 2.12.0 z 20.11.2026 (2.13.0 i nowsze są młodsze niż
     # 2 tygodnie w chwili dodania). Górna granica: zmiana SDK to świadoma zmiana z testem.
     "anthropic>=2.12.0,<2.13",
+    # E20a (Mózg AI, krok M1): WebSockety giełd w `goatcash.stream`; aiohttp było już w obrazie
+    # jako zależność ccxt (3.14.5 w uv.lock), teraz zależność jawna, bo używamy jej wprost.
+    "aiohttp>=3.14.5,<4",
     # E4: adaptery giełd (OKX, Bybit) przez ccxt; wersja z 4.11.2026, przypięta dokładnie,
     # bo ccxt wydaje kilka wersji w tygodniu, a adaptery zależą od jego API niejawnego.
     "ccxt==4.5.94",
