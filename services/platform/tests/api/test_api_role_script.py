@@ -6,7 +6,8 @@ na bazie testowej (po `alembic upgrade head`) i zapisuje swoje argumenty. Sprawd
 
 - konto `goatcash_api`: LOGIN, bez członkostw, SELECT tylko na `assets`, `instruments`,
   `candles_ref`, `dq_status` (E6), `agents`, `evidence`, `forecast_outcomes` (E7), `assessments`
-  (E9), `narratives` (rozszerzenie 07.12.2026) i `signals` (E19a), sesja tylko
+  (E9), `narratives` (rozszerzenie 07.12.2026), `signals` (E19a), `carry_signals` (S9)
+  i `funding_rates` (S10b), sesja tylko
   do odczytu, `statement_timeout`, limit połączeń;
 - brak zapisu i eskalacji także po `RESET ROLE` i wyłączeniu trybu tylko do odczytu;
 - drugie uruchomienie nic nie psuje; członkostwo nadane przez innego nadającego i ręczne
@@ -57,6 +58,7 @@ MARKET = {
     "narratives",
     "signals",
     "carry_signals",
+    "funding_rates",
 }
 # Atrapa `docker compose exec -T postgres psql <opcje> -U postgres -d postgres`: argumenty do
 # pliku; `psql` dostaje opcje skryptu (także -1, ON_ERROR_STOP), ale łączy się z bazą testową.
@@ -581,6 +583,61 @@ def test_hypertable_chunks_do_not_abort(applied: str, deploy_dir: Path) -> None:
                 "(SELECT asset_id FROM assets WHERE symbol IN ('E6A', 'E6Q'))"
             )
             conn.execute("DELETE FROM assets WHERE symbol IN ('E6A', 'E6Q')")
+
+
+def test_funding_rates_readable_by_api_in_compressed_chunks(applied: str, deploy_dir: Path) -> None:
+    """S10b: konto api czyta `funding_rates` (prognoza fundingu) zapytaniem
+    `PostgresFundingReader`, także ze skompresowanych chunków; skrypt nie przerywa."""
+    from goatcash.signals.api import PostgresFundingReader  # noqa: PLC0415
+
+    with psycopg.connect(applied, autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO assets (symbol, name) VALUES ('S10A', 'a'), ('S10Q', 'q') "
+            "ON CONFLICT (symbol) DO NOTHING"
+        )
+        conn.execute(
+            "INSERT INTO instruments (exchange, symbol, kind, base_asset_id, quote_asset_id) "
+            "SELECT 'bybit', 'S10AS10Q', 'perp', a.asset_id, q.asset_id FROM assets a, assets q "
+            "WHERE a.symbol = 'S10A' AND q.symbol = 'S10Q' ON CONFLICT DO NOTHING"
+        )
+        conn.execute(
+            "INSERT INTO funding_rates (instrument_id, ts, rate, source) SELECT i.instrument_id, "
+            "TIMESTAMPTZ '2026-01-01 00:00+00' + g * INTERVAL '40 days', 0.0001 * g, 'bybit' "
+            "FROM instruments i, generate_series(0, 3) g WHERE i.symbol = 'S10AS10Q' "
+            "ON CONFLICT DO NOTHING"
+        )
+        timescale = conn.execute(
+            "SELECT 1 FROM pg_extension WHERE extname = 'timescaledb'"
+        ).fetchone()
+        if timescale:
+            conn.execute(
+                "SELECT compress_chunk(c, if_not_compressed => true) "
+                "FROM show_chunks('public.funding_rates'::regclass) c"
+            )
+    try:
+        result = run_script(applied, deploy_dir)
+        assert result.returncode == 0, result.stderr
+        reader = PostgresFundingReader.from_url(api_url(applied))
+        try:
+            got = reader.since("S10Q", "bybit", 0)
+        finally:
+            reader.close()
+        rows = got["S10A"]
+        assert [r for _, r in rows] == pytest.approx([0.0, 0.0001, 0.0002, 0.0003])
+        assert [t for t, _ in rows] == sorted(t for t, _ in rows)
+    finally:
+        with psycopg.connect(applied, autocommit=True) as conn:
+            if timescale:
+                conn.execute(
+                    "SELECT decompress_chunk(c, if_compressed => true) "
+                    "FROM show_chunks('public.funding_rates'::regclass) c"
+                )
+            conn.execute(
+                "DELETE FROM funding_rates WHERE instrument_id IN "
+                "(SELECT instrument_id FROM instruments WHERE symbol = 'S10AS10Q')"
+            )
+            conn.execute("DELETE FROM instruments WHERE symbol = 'S10AS10Q'")
+            conn.execute("DELETE FROM assets WHERE symbol IN ('S10A', 'S10Q')")
 
 
 def test_compressed_data_of_listed_table_does_not_abort(applied: str, deploy_dir: Path) -> None:
