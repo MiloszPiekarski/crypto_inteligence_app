@@ -3,7 +3,58 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-15
+**Ostatnia aktualizacja:** 2026-12-16
+
+## Krok S13 (16.12.2026, decyzja S31): kierunek tylko z przyczyną
+
+Kalendarz makro (FOMC, CPI), odblokowania tokenów (DefiLlama, APT i AVAX) i przepływy ETF BTC
+(Farside) nie dają kierunku z trafnością ≥ 60% (najlepsze reguły w teście 55%, nie bije
+częstości bazowej, 46%; `docs/praca/raport-sygnaly-s13.md`). Kalendarz makro znalazł fałsz
+w pasmach z S10a: gdy w ciągu 24 h jest decyzja Fed albo CPI, „nie wyżej niż” 90% trafiało
+w 83,1%, pasmo 80% w 73,5% (w koszykach wahań za rzadko także prognozy na 7 dni). API pokazuje
+wtedy tylko prognozy, które w takie dni w tym samym koszyku trzymały pewność (24 h: 0–4 z 11,
+7 dni: 0–2; `macro_event`, `macro_omitted`), strona mówi to wprost. Niezależna recenzja:
+`docs/recenzje/sygnaly-e19-recenzja-s13.md` (B1 pomiar w koszykach, W2–W4 poprawione). Kalendarz
+`config/macro_calendar.json` ważny do 01.12.2027 (odnowić przed; po tej dacie fail-closed).
+Gałąź `claude/E19-S13-przyczyny` (na S11; scalanie po #341, #342, #343, #344).
+
+## Krok S11 (15.12.2026, decyzja S30): carry, który sam wraca
+
+Worker trenuje carry raz w tygodniu na danych z bazy (funding i premia Bybit od 2023-01-01,
+uzupełniane wstecz przez ingest; świece `candles_ref`) tą samą procedurą co polecenie
+`python -m goatcash.signals carry`; wynik i artefakt w `carry_models` (migracja 0014),
+worker i api biorą najnowszy poprawny. Typ włącza się sam, gdy w ostatnim roku testu ma
+przewagę także dla tych samych sygnałów otwartych godzinę po decyzji (W3; dziś przy takim
+wejściu 74% zamiast 85%, zysk w 8 z 14 miesięcy), wyłącza się, gdy przewaga znika albo od
+ostatniego udanego treningu minie 14 dni. Dziś `wyłączony` (0 sygnałów w ostatnim roku).
+Niezależna recenzja: `docs/recenzje/sygnaly-e19-recenzja-s11.md` (B1 i W1–W4 poprawione). Gałąź
+`claude/E19-S11-trening-carry` (na S12b z dołączonym S10b; scalanie po #341, #342, #343).
+Po wdrożeniu: sprawdzić w logach workera „carry: trening … model …” po uzupełnieniu
+historii przez ingest (do ok. 6 h po starcie: pierwsza próba zwykle trafia na niepełną
+historię, ponowienie co 6 h) i `trained_at` w `GET /v1/signals`.
+Następne: S13 (kierunek z przyczyną), gdy właściciel zdecyduje.
+
+## Krok S12b (15.12.2026, decyzja S29): różnica fundingu między giełdami — brak przewagi
+
+Bybit − Binance, 20 par, od 2024 r.: reguła i model nie dają przewagi po kosztach 0,08%
+(trafność 38–61%, wynik bliski zera; `docs/praca/raport-sygnaly-s12b.md`). Typ nie trafia na
+stronę. OKX bez historii do testu. Gałąź `claude/E19-S12b-funding-gield` (na S12a, tylko
+skrypty i dokumentacja). Następne: S11 (automatyczny trening carry) albo S13 (kierunek
+z przyczyną: odblokowania tokenów, kalendarz makro).
+
+## Krok S12a (15.12.2026, decyzja S28): kontrakty kwartalne
+
+Kolejność zmieniona na prośbę właściciela („Tak, najpierw S12”); S11 (automatyczny trening
+carry) później, a jego eksperyment W3 jest na gałęzi `claude/E19-S11-carry-powrot` (przewaga
+carry z 2024 r. prawdziwa także na cenach Bybit i przy wejściu +1 h, od 2025 r. brak;
+`docs/praca/raport-sygnaly-s11.md`). S12a (gałąź `claude/E19-S12-kwartalne`): kup spot,
+sprzedaj kontrakt kwartalny Binance, trzymaj do wygaśnięcia; po niezależnej recenzji (model
+rozliczenia 60/30 min, koszty 0,27% z opłatą za rozliczenie, depozyt ≥ 2,5× albo konto
+portfelowe) przy premii po kosztach ≥ 5% rocznie zysk w 100% z 1764 wejść (34 kontrakty,
+najgorszy +0,20%). Dziś premia ok. 1,4% rocznie, więc strona pokaże „brak sygnału”. Po
+wdrożeniu sprawdzić dostęp serwera do Binance (`quarterly` w `GET /v1/signals`). Migracja 0013, ingest Binance, uprawnienia,
+API, panel w `/sygnaly` i plan na stronie BTC/ETH. Raport `docs/praca/raport-sygnaly-s12.md`.
+PR-y: #339 (S9) i #340 (S10a) scalone; #341 (S10b) czeka na CI.
 
 ## Krok S11 (15.12.2026, decyzja S30): carry, który sam wraca
 

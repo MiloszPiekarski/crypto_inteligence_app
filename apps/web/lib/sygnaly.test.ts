@@ -27,6 +27,8 @@ import {
   pewnePrognozy,
   powodyTypu,
   prognozaFundingu,
+  prognozOdmiana,
+  publikacjaMakro,
   sprawdzenieSlowami,
   stawkaFundingu,
   szansaDotkniecia,
@@ -223,6 +225,49 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
     expect(pewnePrognozy({ ...c, volatility_regime: null }, "BTC", 24)).toEqual([
       "Bez prognoz z pewnością: brak pełnych 30 dni danych o wahaniach tej waluty albo pomiaru " +
         "w teście dla takich wahań.",
+    ]);
+  });
+
+  it("S13: publikacja makro w horyzoncie, pominięte z jej powodu osobno od reszty", () => {
+    const c = f24.confident;
+    expect(c.macro_event).toBeNull();
+    expect(pewnePrognozy(c, "BTC", 24).some((x) => x.includes("Fed"))).toBe(false);
+    const z = {
+      ...c,
+      macro_event: { kind: "FOMC" as const, at: "2025-10-29T18:00:00Z" },
+      macro_omitted: 2,
+      omitted: c.omitted + 2,
+    };
+    const t = pewnePrognozy(z, "BTC", 24, "USDT", "UTC");
+    expect(t).toContain(
+      "W ciągu 24 godzin: decyzja Fed w sprawie stóp procentowych (FOMC), 29.10.2025, 18:00 UTC.",
+    );
+    expect(t[0]).toContain("gdy w horyzoncie była decyzja Fed albo dane o inflacji w USA.");
+    expect(t[1]).toBe(
+      "W ciągu 24 godzin: decyzja Fed w sprawie stóp procentowych (FOMC), 29.10.2025, 18:00 UTC.",
+    );
+    expect(t[2]).toContain("2 prognozy pomijamy z powodu publikacji: w teście, gdy w ciągu 24");
+    expect(
+      publikacjaMakro({ ...c, macro_unknown: true, macro_omitted: 1 }, "7 dni").at(-1),
+    ).toContain("1 prognozę pomijamy z powodu nieznanego kalendarza: w teście, gdy w ciągu 7 dni");
+    expect(t.at(-1)).toContain(`Pozostałe prognozy na ten horyzont (${c.omitted}) pomijamy`);
+    const cpi = publikacjaMakro(
+      { ...c, macro_event: { kind: "CPI", at: "2026-01-13T13:30:00Z" } },
+      "24 godzin",
+      "UTC",
+    );
+    expect(cpi).toEqual(["W ciągu 24 godzin: dane o inflacji w USA (CPI), 13.01.2026, 13:30 UTC."]);
+    expect(publikacjaMakro({ ...c, macro_unknown: true }, "7 dni")[0]).toContain(
+      "nie sięga końca tych 7 dni",
+    );
+    expect([1, 2, 4, 5, 11, 12, 22].map(prognozOdmiana)).toEqual([
+      "prognozę",
+      "prognozy",
+      "prognozy",
+      "prognoz",
+      "prognoz",
+      "prognoz",
+      "prognozy",
     ]);
   });
 

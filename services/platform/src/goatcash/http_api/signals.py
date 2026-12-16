@@ -40,6 +40,7 @@ from goatcash.http_api.schemas import (
     FutureChart,
     FutureCheck,
     FutureLevel,
+    MacroEventOut,
     QuarterlyPlan,
     SignalHistory,
     SignalsNow,
@@ -219,8 +220,8 @@ def _band(b: Band) -> ConfidenceBand:
     )
 
 
-def _confident(f: FuturePaths) -> ConfidentForecast:
-    v = confident(f)
+def _confident(f: FuturePaths, now_ms: int) -> ConfidentForecast:
+    v = confident(f, now_ms)
     return ConfidentForecast(
         bands=[_band(b) for b in v.bands],
         floors=[_band(b) for b in v.floors],
@@ -249,6 +250,13 @@ def _confident(f: FuturePaths) -> ConfidentForecast:
         volatility_cases=v.vol_cases,
         period_from=v.period_from,
         period_to=v.period_to,
+        macro_event=None
+        if v.macro_event is None
+        else MacroEventOut(
+            kind=cast(Literal["FOMC", "CPI"], v.macro_event.kind), at=_ms_dt(v.macro_event.at_ms)
+        ),
+        macro_unknown=v.macro_unknown,
+        macro_omitted=v.macro_omitted,
     )
 
 
@@ -695,7 +703,7 @@ def asset_future(
             for x, d, u in zip(TOUCH_GRID, f.touch_down, f.touch_up, strict=True)
         ],
         checked=FutureCheck(**asdict(load_future_check(hours))),
-        confident=_confident(f),
+        confident=_confident(f, bars[-1].ts_ms + 3_600_000),
         funding=asset_funding(request, asset.symbol),
         note=FUTURE_NOTE,
         disclaimer=DISCLAIMER,

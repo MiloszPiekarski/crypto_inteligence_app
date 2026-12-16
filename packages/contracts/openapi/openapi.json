@@ -1983,6 +1983,28 @@
             "title": "Floors",
             "type": "array"
           },
+          "macro_event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MacroEventOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "pierwsza publikacja makro w horyzoncie (null: brak w znanym kalendarzu)"
+          },
+          "macro_omitted": {
+            "description": "część `omitted`: prognozy pominięte, bo w dni z publikacją w horyzoncie w teście nie trzymały pewności (krok S13)",
+            "minimum": 0.0,
+            "title": "Macro Omitted",
+            "type": "integer"
+          },
+          "macro_unknown": {
+            "description": "horyzont poza znanym kalendarzem publikacji (traktowany jak z publikacją)",
+            "title": "Macro Unknown",
+            "type": "boolean"
+          },
           "month": {
             "anyOf": [
               {
@@ -2097,7 +2119,10 @@
           "volatility_accuracy",
           "volatility_cases",
           "period_from",
-          "period_to"
+          "period_to",
+          "macro_event",
+          "macro_unknown",
+          "macro_omitted"
         ],
         "title": "ConfidentForecast",
         "type": "object"
@@ -3233,6 +3258,31 @@
           "items"
         ],
         "title": "Indicators",
+        "type": "object"
+      },
+      "MacroEventOut": {
+        "additionalProperties": false,
+        "description": "Publikacja makro w horyzoncie prognozy (krok S13, decyzja S31): decyzja Fed (FOMC,\nkomunikat 14:00 czasu Nowego Jorku) albo dane o inflacji w USA (CPI, 8:30).",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "FOMC",
+              "CPI"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "at"
+        ],
+        "title": "MacroEventOut",
         "type": "object"
       },
       "MarketOverview": {
