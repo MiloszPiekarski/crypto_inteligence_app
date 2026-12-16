@@ -417,6 +417,74 @@ export function pewneNaMiesiac(
   return out;
 }
 
+/** Stawka fundingu na jedno rozliczenie w procentach (0,0001 → „0,0100%”). */
+export function stawkaFundingu(x: number): string {
+  return `${liczba(100 * x, 4)}%`;
+}
+
+/**
+ * Prognoza fundingu w kolejnym rozliczeniu (krok S10b, decyzja S27): tylko przedziały i znak,
+ * które w teście trzymały pewność przy stawce w takim stanie jak teraz; bez prognozy mówimy to
+ * wprost.
+ */
+export function prognozaFundingu(
+  f: FutureChart["funding"],
+  asset: string,
+  strefa: string,
+  quote = "USDT",
+): string[] {
+  if (!f) {
+    return [
+      "Prognozy fundingu teraz nie ma: brak świeżego rozliczenia z Bybit co 8 h, za krótka " +
+        "historia w bazie (kalibracja potrzebuje 90 dni) albo brak pomiaru w teście dla stawki " +
+        "w takim stanie.",
+    ];
+  }
+  const traf = (m: number, w: number) =>
+    `w teście przy podobnej stawce trafiało w ${procent(m, 1)} przypadków, w najgorszym roku w ${procent(w, 1)}`;
+  const out = [
+    `Kolejne rozliczenie fundingu ${asset}${quote} na Bybit: ${czas(f.next_at, strefa)} (co ` +
+      `${f.interval_hours} h). Ostatnia stawka: ${stawkaFundingu(f.last_rate)} ` +
+      `(${czas(f.last_at, strefa)}). Dodatnia stawka: płacą kupujący kontrakt, dostają sprzedający.`,
+  ];
+  for (const b of f.bands) {
+    out.push(
+      `Z ${procent(b.level, 0)} pewnością stawka w kolejnym rozliczeniu wyniesie od ` +
+        `${stawkaFundingu(b.low)} do ${stawkaFundingu(b.high)} (${traf(b.measured, b.worst_year)}).`,
+    );
+  }
+  if (f.sign) {
+    out.push(
+      `Z ${procent(f.sign.level, 0)} pewnością stawka w kolejnym rozliczeniu będzie ` +
+        `${f.sign.positive ? "dodatnia: płacą kupujący kontrakt" : "zerowa albo ujemna: kupujący kontrakt nie płacą"} ` +
+        `(${traf(f.sign.measured, f.sign.worst_year)}).`,
+    );
+  } else if (f.sign_omitted === "ponizej_60") {
+    out.push(
+      "Znaku kolejnej stawki nie podajemy: przy stawce w takim stanie szansa jest poniżej 60%, " +
+        "czyli blisko rzutu monetą.",
+    );
+  } else if (f.sign_omitted === "brak_pomiaru") {
+    out.push(
+      "Znaku kolejnej stawki nie podajemy: obietnica na tym poziomie nie została sprawdzona " +
+        "w teście (za mało takich przypadków).",
+    );
+  } else if (f.sign_omitted === "nie_przeszedl_testu") {
+    out.push(
+      "Znaku kolejnej stawki nie podajemy: obietnica na tym poziomie nie spełniła w teście " +
+        `warunku pewności (${WARUNEK}).`,
+    );
+  }
+  const przedzialy = 2 - f.bands.length;
+  if (przedzialy > 0) {
+    out.push(
+      `Pozostałe przedziały (${przedzialy}) pomijamy: przy stawce w takim stanie w teście nie ` +
+        `spełniły warunku pewności (${WARUNEK}).`,
+    );
+  }
+  return out;
+}
+
 /**
  * Carry (krok S9, decyzja S25): plan dwóch nóg słowami. Kup walutę na spot i sprzedaj
  * kontrakt wieczysty na tę samą ilość (ruch ceny się znosi), zleceniami z limitem, tylko do
