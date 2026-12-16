@@ -292,16 +292,16 @@ jawną decyzją zapisaną w roadmapie, nigdy po wyniku na zamrożonym okresie.
 
 ### Wartości referencyjne komponentów oceny okazji (G20c)
 
-| Komponent                           | Referencja                                                                    | Tolerancja                                                             |
-| ----------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Regresja kwantylowa (zespół)        | pinball loss na danych z znanym rozkładem; kwantyle teoretyczne               | pokrycie kwantyla w przedziale dwumianowym 99,9%                       |
-| Conformal ACI / EnbPI               | MAPIE (EnbPI) i crepes na tych samych danych; dane wymienialne i z dryfem     | pokrycie 80% w przedziale dwumianowym 99,9%; szerokość ± 5% referencji |
-| Kalibracja izotoniczna / Venn-Abers | scikit-learn `IsotonicRegression`, pakiet venn-abers                          | do 1e-9 (izotoniczna); przedziały Venn-Abers identyczne                |
-| Detektor nowości                    | Isolation Forest scikit-learn; dane spoza rozkładu (przesunięcie o 5σ)        | wykrycie ≥ 95% spoza rozkładu, ≤ 5% fałszywych w rozkładzie            |
-| Zgodność zespołu                    | ręczne przeliczenie znaków 20 prognoz                                         | identycznie                                                            |
-| Dowód historyczny                   | shrinkage: wzór zamknięty (beta-dwumianowy / normalny); bootstrap: `arch`     | do 1e-9 (wzór); 5. percentyl ± 0,01R (bootstrap, stałe ziarno)         |
-| Meta-labeling                       | dane z wbudowaną regułą „ufaj, gdy…”                                          | AUC ≥ 0,8 na danych z regułą, ≤ 0,55 na szumie                         |
-| Klasy A/B/Obserwacja                | tabela przypadków brzegowych (16/17 i 17/17 modeli, 199/200 sygnałów, EV = 0) | 100% zgodnych; zasada pewności W1 (ADR-0012): A/B tylko przy 5. percentylu EV > 0             |
+| Komponent                           | Referencja                                                                    | Tolerancja                                                                        |
+| ----------------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Regresja kwantylowa (zespół)        | pinball loss na danych z znanym rozkładem; kwantyle teoretyczne               | pokrycie kwantyla w przedziale dwumianowym 99,9%                                  |
+| Conformal ACI / EnbPI               | MAPIE (EnbPI) i crepes na tych samych danych; dane wymienialne i z dryfem     | pokrycie 80% w przedziale dwumianowym 99,9%; szerokość ± 5% referencji            |
+| Kalibracja izotoniczna / Venn-Abers | scikit-learn `IsotonicRegression`, pakiet venn-abers                          | do 1e-9 (izotoniczna); przedziały Venn-Abers identyczne                           |
+| Detektor nowości                    | Isolation Forest scikit-learn; dane spoza rozkładu (przesunięcie o 5σ)        | wykrycie ≥ 95% spoza rozkładu, ≤ 5% fałszywych w rozkładzie                       |
+| Zgodność zespołu                    | ręczne przeliczenie znaków 20 prognoz                                         | identycznie                                                                       |
+| Dowód historyczny                   | shrinkage: wzór zamknięty (beta-dwumianowy / normalny); bootstrap: `arch`     | do 1e-9 (wzór); 5. percentyl ± 0,01R (bootstrap, stałe ziarno)                    |
+| Meta-labeling                       | dane z wbudowaną regułą „ufaj, gdy…”                                          | AUC ≥ 0,8 na danych z regułą, ≤ 0,55 na szumie                                    |
+| Klasy A/B/Obserwacja                | tabela przypadków brzegowych (16/17 i 17/17 modeli, 199/200 sygnałów, EV = 0) | 100% zgodnych; zasada pewności W1 (ADR-0012): A/B tylko przy 5. percentylu EV > 0 |
 
 ### Protokół „karta decyzji bez pytania” (G21b)
 
