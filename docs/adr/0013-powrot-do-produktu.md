@@ -48,7 +48,7 @@ w `docs/produkt/koordynacja.md`).
    w `docs/produkt/rozmowy/`. Rozmowa 01 (ta decyzja) jest koordynacyjna i prowadzi
    inwentaryzację i koordynację.
 4. **Przełącznik i reguła przejściowa.** `gates/requirements.yaml`: `sciezka: produkt`
-   (osobny PR z niezależnym recenzentem). Mapa `produkt` dla E4–E18 zostaje pełna, z dwoma
+   (w PR #348 razem z dokumentacją, osobnym commitem, z niezależnym recenzentem). Mapa `produkt` dla E4–E18 zostaje pełna, z dwoma
    wyjątkami niżej (`E11` i podetap `E12d`). Mapa `produkt` nie przyjmuje bramek pracy
    (`gate_guard`), a trwające rozmowy mają otwarte PR-y z etykietą `E11` (ścieżka sygnałów
    #341–#345, Mózg AI #347, wbrew decyzji S3 o etykietach `E19a/b/c`), kolejne PR-y ścieżki

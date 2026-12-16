@@ -351,7 +351,8 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   (`services/platform/tests/migrations/test_migration_heads.py`).
 - **Wersja z pracy inżynierskiej:** `main` `4564d2e`. Tag `praca-inzynierska` tworzy
   właściciel (push tagu z sesji w chmurze odrzucony 403; komenda w `koordynacja.md`).
-- **PR-y:** #348 (dokumentacja) i PR przełącznika (`sciezka: produkt`, po #348) z regułą
+- **PR:** #348 (dokumentacja i przełącznik `sciezka: produkt`, połączone, żeby nie puszczać
+  dwa razy godzinnego CI) z regułą
   przejściową (`E11`, `E19a` → G19a; `E19b` → G19a, G19b; `E12d` → G19b, tylko poprawki
   rozmowy interfejsu) i niezależną recenzją `docs/recenzje/produkt-przelacznik-recenzja.md`
   (DO POPRAWY bez blokera; 6 ustaleń poprawionych, 1 ryzyko przyjęte, 1 odrzucone: zmiana
