@@ -215,6 +215,11 @@ REWRITES = {
         # S9: zapisana premia bez nadpisywania
         "UPDATE premium_index SET premium = 0",
         "DELETE FROM premium_index",
+        # S12a: zapisana premia kontraktów kwartalnych bez nadpisywania
+        "UPDATE futures_basis SET future = 0",
+        "DELETE FROM futures_basis",
+        "INSERT INTO futures_basis (ingested_at) VALUES (now())",
+        "SELECT count(*) FROM futures_basis",
     ],
     "worker": [
         "UPDATE evidence SET content_hash = repeat('0', 64)",
@@ -751,3 +756,32 @@ def test_hypertable_chunks_and_compression_do_not_abort(db_url: str, work: Path,
                 "(SELECT asset_id FROM assets WHERE symbol IN ('E7A', 'E7Q'))"
             )
             conn.execute("DELETE FROM assets WHERE symbol IN ('E7A', 'E7Q')")
+
+
+def test_ingest_account_writes_futures_basis_with_production_query(db_url: str, work: Path) -> None:
+    """S12a (recenzja D11): konto ingest bez SELECT na `futures_basis` zapisuje premię zapytaniem
+    `PostgresQuarterlyStore` (INSERT … ON CONFLICT DO NOTHING), konflikt nic nie nadpisuje."""
+    from goatcash.marketdata._impl.quarterly import BasisRow, PostgresQuarterlyStore  # noqa: PLC0415
+
+    run(db_url, work, "ingest")
+    admin(
+        db_url,
+        "INSERT INTO assets (symbol, name) VALUES ('S12B', 'b'), ('S12U', 'u') "
+        "ON CONFLICT (symbol) DO NOTHING",
+    )
+    row = BasisRow("S12B", "S12BUSDT_270326", 1_806_048_000_000, 1_797_336_000_000, 100.0, 102.0)
+    try:
+        store = PostgresQuarterlyStore(
+            psycopg.connect(account_url(db_url, "ingest", PASSWORD)), "S12U"
+        )
+        assert store.write("binance", [row]) == 1
+        changed = BasisRow(row.base, row.contract, row.expiry_ms, row.ts_ms, row.spot, 1.0)
+        assert store.write("binance", [changed]) == 0
+        with psycopg.connect(db_url) as conn:
+            got = conn.execute(
+                "SELECT future FROM futures_basis WHERE contract = 'S12BUSDT_270326'"
+            ).fetchall()
+        assert got == [(102.0,)]
+    finally:
+        admin(db_url, "DELETE FROM futures_basis WHERE contract = 'S12BUSDT_270326'")
+        admin(db_url, "DELETE FROM assets WHERE symbol IN ('S12B', 'S12U')")

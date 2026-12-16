@@ -880,6 +880,47 @@ class CarryTypeInfo(Model):
     live_mean_net: float | None
 
 
+class QuarterlyPlan(Model):
+    """Kup spot, sprzedaj kontrakt kwartalny, trzymaj do wygaśnięcia (S12a, decyzja S28): zysk
+    znany przy wejściu; sygnał tylko przy premii po kosztach ≥ progu w skali roku i 14–120 dniach
+    do wygaśnięcia (w teście zysk w 100% takich wejść)."""
+
+    asset: Symbol
+    exchange: Literal["binance"]
+    contract: str = Field(description="kontrakt kwartalny USDT-M, np. BTCUSDT_270326")
+    expiry: Timestamp = Field(
+        description="wygaśnięcie 08:00 UTC (rozliczenie: średnia indeksu z 07:30–08:00)"
+    )
+    as_of: Timestamp = Field(description="zamknięcie świecy 1 h, z której są ceny")
+    spot: Price
+    future: Price
+    days: float = Field(gt=0, description="dni do wygaśnięcia")
+    premium: float = Field(description="cena kontraktu / spot − 1")
+    locked: float = Field(description="zysk do wygaśnięcia po kosztach (nominał jednej nogi)")
+    annual: float = Field(description="`locked` w skali roku")
+    signal: bool
+    no_signal: Literal["ponizej_progu", "za_krotko", "za_dlugo"] | None
+    threshold_annual: float = Field(gt=0, description="próg sygnału w skali roku")
+    min_days: int = Field(ge=1, description="najmniej dni do wygaśnięcia przy sygnale")
+    max_days: int = Field(ge=1, description="najwięcej dni do wygaśnięcia przy sygnale")
+    cost: float = Field(ge=0, description="koszty czterech stron zleceniami z limitem")
+    test_entries: int = Field(ge=1, description="wejścia z premią ≥ progu w teście")
+    test_contracts: int = Field(ge=1)
+    test_positive: float = Field(ge=0, le=1, description="odsetek wejść z zyskiem w teście")
+    test_mean: float
+    test_min: float = Field(description="najgorszy wynik w teście")
+    test_worst_short: float = Field(
+        ge=0,
+        description="najgorszy ruch przeciw krótkiej nodze w teście (zamknięcia godzinowe, "
+        "dolne oszacowanie): tyle depozytu potrzeba bez zabezpieczenia spotem",
+    )
+    test_exit_gap: float = Field(
+        ge=0, description="najwięcej: sprzedaż spotu w oknie rozliczenia vs cena rozliczenia"
+    )
+    test_from: date
+    test_to: date
+
+
 class SignalsNow(Model):
     """Sygnały aktywne (czekają na wejście) i otwarte, typy sygnałów i ich status."""
 
@@ -887,6 +928,10 @@ class SignalsNow(Model):
     signals: list[TradeSignal]
     carry: list[CarrySignal] = Field(description="otwarte sygnały carry")
     carry_type: CarryTypeInfo | None = Field(description="typ carry (null: niedostępny)")
+    quarterly: list[QuarterlyPlan] = Field(
+        description="kontrakty kwartalne (S12a): plan albo brak sygnału z powodem; pusto bez "
+        "świeżych cen"
+    )
     types: list[SignalTypeInfo]
     enabled_types: int = Field(ge=0)
     walk_forward_from: date = Field(description="pierwszy dzień wyniku walk-forward poza próbą")
@@ -932,6 +977,7 @@ class AssetSignal(Model):
     reason: str | None = Field(description="dlaczego brak sygnału (null, gdy sygnał jest)")
     last_closed: TradeSignal | None = Field(description="ostatni zamknięty sygnał waluty")
     carry: CarrySignal | None = Field(description="otwarty sygnał carry tej waluty")
+    quarterly: list[QuarterlyPlan] = Field(description="kontrakty kwartalne tej waluty (S12a)")
     enabled_types: int = Field(ge=0)
     min_signals: int = Field(
         ge=1, description="najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)"
