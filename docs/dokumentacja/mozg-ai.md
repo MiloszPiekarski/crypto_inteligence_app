@@ -201,11 +201,11 @@ tej strategii spada automatycznie.
 
 Progi to wartości startowe do ustawienia w konfiguracji.
 
-| Klasa      | Warunki                                                                                                                        | Co robi system                                                |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| A          | dolna granica EV ≥ +0,15R · co najmniej 17 z 20 modeli zgodnych · sytuacja znana · co najmniej 200 podobnych sygnałów · strategia zdrowa | Pełna wielkość pozycji                                        |
-| B          | dolna granica EV > 0 · co najmniej 14 z 20 modeli zgodnych · sytuacja znana · co najmniej 100 podobnych sygnałów                 | Połowa pozycji                                                |
-| Obserwacja | któryś warunek niespełniony                                                                                                    | Brak transakcji; okazja widoczna w panelu z powodem odrzucenia |
+| Klasa      | Warunki                                                                                                                                  | Co robi system                                                 |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| A          | dolna granica EV ≥ +0,15R · co najmniej 17 z 20 modeli zgodnych · sytuacja znana · co najmniej 200 podobnych sygnałów · strategia zdrowa | Pełna wielkość pozycji                                         |
+| B          | dolna granica EV > 0 · co najmniej 14 z 20 modeli zgodnych · sytuacja znana · co najmniej 100 podobnych sygnałów                         | Połowa pozycji                                                 |
+| Obserwacja | któryś warunek niespełniony                                                                                                              | Brak transakcji; okazja widoczna w panelu z powodem odrzucenia |
 
 Panel pokazuje wynik na żywo każdej klasy osobno, więc „klasa A” zawsze oznacza konkretną,
 zmierzoną liczbę.
@@ -252,15 +252,15 @@ spełnić progi z tabeli na danych, których nie widział.
 - **Raport tygodniowy (LLM):** co się działo na rynku, co zadziałało, co system zmniejszył
   lub wyłączył.
 
-| Miara                                     | Próg                                | Co to znaczy po ludzku                                   |
-| ----------------------------------------- | ----------------------------------- | -------------------------------------------------------- |
+| Miara                                     | Próg                                     | Co to znaczy po ludzku                                        |
+| ----------------------------------------- | ---------------------------------------- | ------------------------------------------------------------- |
 | Oczekiwany wynik po kosztach              | ≥ +0,2R na transakcję, dolna granica > 0 | Średnio zarabiasz 1/5 tego, co ryzykujesz w jednej transakcji |
-| Sharpe po kosztach (poza treningiem)      | ≥ 1,5                               | Zysk jest duży w stosunku do wahań kapitału              |
-| Probabilistic Sharpe Ratio                | ≥ 95%                               | Wynik prawie na pewno nie jest dziełem przypadku         |
-| Maksymalne obsunięcie (backtest i krachy) | ≤ 15%                               | Najgorszy spadek kapitału od szczytu                     |
-| Pokrycie przedziałów 80%                  | 77–83%                              | Przedziały na kartach mówią prawdę                       |
-| Paper trading a backtest                  | wynik w przedziale 80% z backtestu  | Na żywo działa tak jak w testach                         |
-| Liczba transakcji w teście                | ≥ 300                               | Dość danych, żeby wynikowi wierzyć                       |
+| Sharpe po kosztach (poza treningiem)      | ≥ 1,5                                    | Zysk jest duży w stosunku do wahań kapitału                   |
+| Probabilistic Sharpe Ratio                | ≥ 95%                                    | Wynik prawie na pewno nie jest dziełem przypadku              |
+| Maksymalne obsunięcie (backtest i krachy) | ≤ 15%                                    | Najgorszy spadek kapitału od szczytu                          |
+| Pokrycie przedziałów 80%                  | 77–83%                                   | Przedziały na kartach mówią prawdę                            |
+| Paper trading a backtest                  | wynik w przedziale 80% z backtestu       | Na żywo działa tak jak w testach                              |
+| Liczba transakcji w teście                | ≥ 300                                    | Dość danych, żeby wynikowi wierzyć                            |
 
 Przykład arytmetyki: 10 transakcji tygodniowo po średnio +0,2R, przy 1R = 0,5% kapitału,
 daje średnio ok. +1% kapitału tygodniowo. To średnia z dużymi wahaniami między tygodniami
@@ -271,22 +271,22 @@ i obowiązuje tylko wtedy, gdy progi utrzymają się na żywo.
 Każdy z tych problemów zabija typowe boty. Każdemu odpowiada konkretny element systemu
 z sekcji Architektura i Strażnik ryzyka.
 
-| Problem                         | Co się dzieje w praktyce                                         | Rozwiązanie w systemie                                                                                                                                       |
-| ------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Szum zamiast sygnału            | Większość ruchów cen jest przypadkowa, a bot gra na losowe wahania | Model przewiduje rozkład wyniku, a nie cenę. Transakcja tylko w klasie A lub B, czyli gdy dolna granica zysku po kosztach jest dodatnia. Domyślny stan to „nic nie rób” |
-| Backtest kłamie (przeuczenie)   | Strategia świetna na historii, na żywo traci                     | Walidacja walk-forward z czyszczeniem danych (purged CV), zamrożony okres testowy, rejestr wszystkich prób, korekta za liczbę prób, obowiązkowy paper trading |
-| Wyciek przyszłości (look-ahead) | Model w testach „widzi” dane, których wtedy nie było             | Magazyn cech point-in-time: każda dana ma czas, w którym system ją otrzymał. Ten sam kod liczy cechy w testach i na żywo                                      |
-| Zmiana charakteru rynku (reżimu) | Strategia trendowa traci w rynku bocznym i odwrotnie            | Detektor reżimu. Każda strategia ma listę reżimów, w których wolno jej grać. Przy niepewnym reżimie ryzyko jest automatycznie obniżane                      |
-| Zanik przewagi                  | To, co działało, przestaje działać, bo inni to odkryli           | Stały pomiar wyników na żywo względem oczekiwań. Strategia, która odstaje, jest automatycznie zmniejszana, a potem wyłączana. Fabryka strategii stale testuje nowe |
-| Koszty i poślizg                | Prowizje, spread i funding zjadają mały zysk                     | Model kosztów w każdej decyzji. Zlecenia limit tam, gdzie się da. Pozycja nie większa niż ułamek płynności w arkuszu zleceń                                  |
-| Krach, czarny łabędź            | Spadek o 30% w godzinę, depeg stablecoina, upadek giełdy         | Twarde limity strat, stop-lossy złożone na giełdzie (działają nawet przy awarii systemu), wyłącznik awaryjny przy anomaliach, monitoring giełd i stablecoinów, niska dźwignia |
-| Kaskady likwidacji              | Ceny „przebijają” poziomy, wybijając stopy, i wracają            | Mapa skupisk likwidacji i stopów. Stopy nie stoją na oczywistych poziomach. Setup „squeeze” zarabia na tym zjawisku                                          |
-| Manipulacje                     | Pump & dump, fałszywe zlecenia (spoofing), sztuczny wolumen      | Filtr jakości coinów (płynność, wiek, wiarygodny wolumen). Wykrywanie zleceń, które znikają przed realizacją. Zakaz gry na mikro-coinach                     |
-| Fałszywe newsy i szum w social mediach | Bot reaguje na plotkę lub zhakowane konto                 | LLM ocenia wiarygodność źródła i szuka potwierdzenia w kilku źródłach. News sam w sobie nie otwiera transakcji, tylko wzmacnia lub wstrzymuje sygnał       |
-| Wszystko spada razem z BTC      | 10 „różnych” pozycji to w praktyce jeden zakład                  | Limit łącznej ekspozycji na rynek (beta do BTC) i na grupy skorelowanych coinów                                                                              |
-| Awarie techniczne               | API giełdy padło, dane się rozjechały, opóźnienia                | Kontrola jakości danych, sygnał „żyję” każdego modułu, uzgadnianie pozycji z giełdą. Brak pewnych danych oznacza brak nowych pozycji                        |
-| Emocje człowieka                | Ręczne „ratowanie” pozycji i łamanie reguł                       | Jednym kliknięciem możesz tylko zmniejszyć ryzyko. Zwiększenie limitów działa dopiero po 24 godzinach                                                        |
-| Czarna skrzynka                 | Nie wiesz, dlaczego system coś robi                              | Karta decyzji z powodami, wpływ każdej cechy (SHAP), dziennik decyzji i czat, w którym pytasz system „dlaczego”                                              |
+| Problem                                | Co się dzieje w praktyce                                           | Rozwiązanie w systemie                                                                                                                                                        |
+| -------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Szum zamiast sygnału                   | Większość ruchów cen jest przypadkowa, a bot gra na losowe wahania | Model przewiduje rozkład wyniku, a nie cenę. Transakcja tylko w klasie A lub B, czyli gdy dolna granica zysku po kosztach jest dodatnia. Domyślny stan to „nic nie rób”       |
+| Backtest kłamie (przeuczenie)          | Strategia świetna na historii, na żywo traci                       | Walidacja walk-forward z czyszczeniem danych (purged CV), zamrożony okres testowy, rejestr wszystkich prób, korekta za liczbę prób, obowiązkowy paper trading                 |
+| Wyciek przyszłości (look-ahead)        | Model w testach „widzi” dane, których wtedy nie było               | Magazyn cech point-in-time: każda dana ma czas, w którym system ją otrzymał. Ten sam kod liczy cechy w testach i na żywo                                                      |
+| Zmiana charakteru rynku (reżimu)       | Strategia trendowa traci w rynku bocznym i odwrotnie               | Detektor reżimu. Każda strategia ma listę reżimów, w których wolno jej grać. Przy niepewnym reżimie ryzyko jest automatycznie obniżane                                        |
+| Zanik przewagi                         | To, co działało, przestaje działać, bo inni to odkryli             | Stały pomiar wyników na żywo względem oczekiwań. Strategia, która odstaje, jest automatycznie zmniejszana, a potem wyłączana. Fabryka strategii stale testuje nowe            |
+| Koszty i poślizg                       | Prowizje, spread i funding zjadają mały zysk                       | Model kosztów w każdej decyzji. Zlecenia limit tam, gdzie się da. Pozycja nie większa niż ułamek płynności w arkuszu zleceń                                                   |
+| Krach, czarny łabędź                   | Spadek o 30% w godzinę, depeg stablecoina, upadek giełdy           | Twarde limity strat, stop-lossy złożone na giełdzie (działają nawet przy awarii systemu), wyłącznik awaryjny przy anomaliach, monitoring giełd i stablecoinów, niska dźwignia |
+| Kaskady likwidacji                     | Ceny „przebijają” poziomy, wybijając stopy, i wracają              | Mapa skupisk likwidacji i stopów. Stopy nie stoją na oczywistych poziomach. Setup „squeeze” zarabia na tym zjawisku                                                           |
+| Manipulacje                            | Pump & dump, fałszywe zlecenia (spoofing), sztuczny wolumen        | Filtr jakości coinów (płynność, wiek, wiarygodny wolumen). Wykrywanie zleceń, które znikają przed realizacją. Zakaz gry na mikro-coinach                                      |
+| Fałszywe newsy i szum w social mediach | Bot reaguje na plotkę lub zhakowane konto                          | LLM ocenia wiarygodność źródła i szuka potwierdzenia w kilku źródłach. News sam w sobie nie otwiera transakcji, tylko wzmacnia lub wstrzymuje sygnał                          |
+| Wszystko spada razem z BTC             | 10 „różnych” pozycji to w praktyce jeden zakład                    | Limit łącznej ekspozycji na rynek (beta do BTC) i na grupy skorelowanych coinów                                                                                               |
+| Awarie techniczne                      | API giełdy padło, dane się rozjechały, opóźnienia                  | Kontrola jakości danych, sygnał „żyję” każdego modułu, uzgadnianie pozycji z giełdą. Brak pewnych danych oznacza brak nowych pozycji                                          |
+| Emocje człowieka                       | Ręczne „ratowanie” pozycji i łamanie reguł                         | Jednym kliknięciem możesz tylko zmniejszyć ryzyko. Zwiększenie limitów działa dopiero po 24 godzinach                                                                         |
+| Czarna skrzynka                        | Nie wiesz, dlaczego system coś robi                                | Karta decyzji z powodami, wpływ każdej cechy (SHAP), dziennik decyzji i czat, w którym pytasz system „dlaczego”                                                               |
 
 ## Jak AI się uczy: proces krok po kroku
 
@@ -352,20 +352,20 @@ Strażnik to zwykły kod z regułami, a nie model AI. Ma prawo weta wobec każde
 i działa nawet wtedy, gdy reszta systemu się myli. Wartości poniżej to punkt startowy do
 ustawienia w konfiguracji.
 
-| Reguła                       | Wartość startowa                                  | Co robi                                                                                       |
-| ---------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Ryzyko na transakcję         | 0,5% kapitału                                     | Wielkość pozycji liczona tak, by uderzenie w stop-loss kosztowało najwyżej tyle               |
-| Dzienny limit straty         | 2% kapitału                                       | Po przekroczeniu: zero nowych pozycji do następnego dnia                                      |
-| Maksymalne obsunięcie        | 10% od szczytu                                    | Ryzyko o połowę mniejsze; przy 15% system przechodzi w tryb Obserwacja i czeka na Twoją decyzję |
-| Ekspozycja na jeden coin     | 20% kapitału                                      | Brak koncentracji w jednym aktywie                                                            |
-| Łączna ekspozycja na rynek   | 100% kapitału (beta do BTC)                       | Ogranicza zakład „wszystko w górę”                                                            |
-| Dźwignia                     | maks. 2x                                          | Chroni przed likwidacją przy gwałtownym ruchu                                                 |
-| Liczba otwartych pozycji     | maks. 5                                           | Kontrolowalność i ograniczenie korelacji                                                      |
-| Filtr płynności              | min. 20 mln USD wolumenu dziennie                 | Tylko coiny, na których da się wejść i wyjść bez poślizgu                                     |
-| Stop-loss                    | zawsze złożony na giełdzie                        | Działa nawet przy awarii systemu lub internetu                                                |
-| Wyłącznik anomalii           | ruch BTC > 5% w 15 min, depeg stablecoina, problem giełdy | Wstrzymanie nowych pozycji, zacieśnienie stopów                                       |
-| Jakość danych                | brak świeżych danych > 30 s                       | Brak nowych pozycji, alert do Ciebie                                                          |
-| Zmiana limitów               | zwiększenie po 24 h, zmniejszenie od razu         | Chroni przed decyzjami pod wpływem emocji                                                     |
+| Reguła                     | Wartość startowa                                          | Co robi                                                                                         |
+| -------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Ryzyko na transakcję       | 0,5% kapitału                                             | Wielkość pozycji liczona tak, by uderzenie w stop-loss kosztowało najwyżej tyle                 |
+| Dzienny limit straty       | 2% kapitału                                               | Po przekroczeniu: zero nowych pozycji do następnego dnia                                        |
+| Maksymalne obsunięcie      | 10% od szczytu                                            | Ryzyko o połowę mniejsze; przy 15% system przechodzi w tryb Obserwacja i czeka na Twoją decyzję |
+| Ekspozycja na jeden coin   | 20% kapitału                                              | Brak koncentracji w jednym aktywie                                                              |
+| Łączna ekspozycja na rynek | 100% kapitału (beta do BTC)                               | Ogranicza zakład „wszystko w górę”                                                              |
+| Dźwignia                   | maks. 2x                                                  | Chroni przed likwidacją przy gwałtownym ruchu                                                   |
+| Liczba otwartych pozycji   | maks. 5                                                   | Kontrolowalność i ograniczenie korelacji                                                        |
+| Filtr płynności            | min. 20 mln USD wolumenu dziennie                         | Tylko coiny, na których da się wejść i wyjść bez poślizgu                                       |
+| Stop-loss                  | zawsze złożony na giełdzie                                | Działa nawet przy awarii systemu lub internetu                                                  |
+| Wyłącznik anomalii         | ruch BTC > 5% w 15 min, depeg stablecoina, problem giełdy | Wstrzymanie nowych pozycji, zacieśnienie stopów                                                 |
+| Jakość danych              | brak świeżych danych > 30 s                               | Brak nowych pozycji, alert do Ciebie                                                            |
+| Zmiana limitów             | zwiększenie po 24 h, zmniejszenie od razu                 | Chroni przed decyzjami pod wpływem emocji                                                       |
 
 ## Panel kontrolny i karta decyzji: czytelność dla człowieka
 
@@ -422,39 +422,39 @@ widzi, co planuje i dlaczego, a Ty w każdej chwili możesz go zatrzymać.
 
 ### Tryby pracy
 
-| Tryb        | Co robi system                                         | Kiedy                                     |
-| ----------- | ------------------------------------------------------ | ----------------------------------------- |
-| Obserwacja  | Analizuje i pokazuje okazje, niczego nie handluje      | Start projektu, po dużych stratach        |
-| Paper       | Handluje wirtualnymi pieniędzmi na prawdziwych cenach  | Test każdej nowej strategii               |
-| Półautomat  | Bot przygotowuje zlecenie, Ty zatwierdzasz jednym kliknięciem | Pierwsze tygodnie z prawdziwym kapitałem |
-| Automat     | Bot sam otwiera i zamyka w granicach limitów strażnika | Gdy wyniki na żywo zgadzają się z testami |
+| Tryb       | Co robi system                                                | Kiedy                                     |
+| ---------- | ------------------------------------------------------------- | ----------------------------------------- |
+| Obserwacja | Analizuje i pokazuje okazje, niczego nie handluje             | Start projektu, po dużych stratach        |
+| Paper      | Handluje wirtualnymi pieniędzmi na prawdziwych cenach         | Test każdej nowej strategii               |
+| Półautomat | Bot przygotowuje zlecenie, Ty zatwierdzasz jednym kliknięciem | Pierwsze tygodnie z prawdziwym kapitałem  |
+| Automat    | Bot sam otwiera i zamyka w granicach limitów strażnika        | Gdy wyniki na żywo zgadzają się z testami |
 
 ## Stack technologiczny
 
 Całość da się zbudować w Pythonie na jednym serwerze (VPS z 8–16 GB RAM) i skalować
 dopiero, gdy będzie trzeba.
 
-| Warstwa                    | Narzędzia                                                                                | Uwagi                                                       |
-| -------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Język i asynchroniczność   | Python 3.12, asyncio                                                                     | Jeden język dla danych, modeli i panelu                     |
-| Dane z giełd na żywo       | WebSockety giełd, ccxt / ccxt.pro, cryptofeed                                            | Świece, transakcje, arkusz zleceń, funding, likwidacje      |
-| Dane historyczne           | Tardis.dev, API giełd                                                                    | Arkusz zleceń i transakcje z przeszłości                    |
-| On-chain                   | Glassnode lub CryptoQuant, Whale Alert, Dune                                             | Przepływy na giełdy, stablecoiny, duże portfele             |
-| Newsy i social             | CryptoPanic, X API, Telegram (Telethon), RSS giełd i projektów                           | Wejście dla analityka LLM                                   |
-| Kolejka zdarzeń            | Redis Streams na start, Redpanda/Kafka później                                           | Łączy moduły, zapisuje każde zdarzenie                      |
-| Bazy danych                | ClickHouse lub TimescaleDB (szeregi czasowe), Redis (stan bieżący), Parquet (surowe archiwum) | Point-in-time z czasem otrzymania                      |
-| Obliczenia cech            | Polars, NumPy, Numba                                                                     | Ten sam kod w testach i na żywo                             |
-| Modele                     | LightGBM, scikit-learn, hmmlearn, PyTorch (opcjonalnie), Chronos/TimesFM (opcjonalnie)   | Gradient boosting jako fundament                            |
-| Strojenie i wyjaśnianie    | Optuna, SHAP                                                                             | Licznik wszystkich prób, wpływ cech na decyzję              |
-| Backtest                   | Własny silnik zdarzeniowy; vectorbt do szybkich badań                                    | Realistyczne wypełnienia zleceń i koszty                    |
-| Śledzenie modeli           | MLflow                                                                                   | Wersje modeli, porównania, powrót do poprzedniej wersji     |
-| LLM                        | Claude API (structured outputs, tool use), baza wektorowa pgvector lub Qdrant            | Analityk newsów, narrator, czat                             |
-| Panel                      | Streamlit na start, później Next.js + FastAPI                                            | Wykresy: Plotly lub TradingView Lightweight Charts          |
-| Monitoring i alerty        | Grafana, Prometheus, bot Telegram                                                        | Stan modułów, opóźnienia, alarmy                            |
-| Uruchamianie               | Docker Compose, cron / Prefect                                                           | Każdy moduł w osobnym kontenerze                            |
-| Niepewność i kalibracja    | MAPIE (conformal, EnbPI), crepes, NGBoost, venn-abers, scikit-learn (IsotonicRegression) | Przedziały z gwarancją pokrycia, korekta prognoz            |
-| Nowość sytuacji i dryf     | scikit-learn (IsolationForest), Evidently AI                                             | Wykrywa nieznane warunki rynku i zmianę danych              |
-| Statystyka wyników         | SciPy, arch (bootstrap), własne funkcje PSR i CUSUM                                      | Dolne granice wyniku, zdrowie strategii na żywo             |
+| Warstwa                  | Narzędzia                                                                                     | Uwagi                                                   |
+| ------------------------ | --------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Język i asynchroniczność | Python 3.12, asyncio                                                                          | Jeden język dla danych, modeli i panelu                 |
+| Dane z giełd na żywo     | WebSockety giełd, ccxt / ccxt.pro, cryptofeed                                                 | Świece, transakcje, arkusz zleceń, funding, likwidacje  |
+| Dane historyczne         | Tardis.dev, API giełd                                                                         | Arkusz zleceń i transakcje z przeszłości                |
+| On-chain                 | Glassnode lub CryptoQuant, Whale Alert, Dune                                                  | Przepływy na giełdy, stablecoiny, duże portfele         |
+| Newsy i social           | CryptoPanic, X API, Telegram (Telethon), RSS giełd i projektów                                | Wejście dla analityka LLM                               |
+| Kolejka zdarzeń          | Redis Streams na start, Redpanda/Kafka później                                                | Łączy moduły, zapisuje każde zdarzenie                  |
+| Bazy danych              | ClickHouse lub TimescaleDB (szeregi czasowe), Redis (stan bieżący), Parquet (surowe archiwum) | Point-in-time z czasem otrzymania                       |
+| Obliczenia cech          | Polars, NumPy, Numba                                                                          | Ten sam kod w testach i na żywo                         |
+| Modele                   | LightGBM, scikit-learn, hmmlearn, PyTorch (opcjonalnie), Chronos/TimesFM (opcjonalnie)        | Gradient boosting jako fundament                        |
+| Strojenie i wyjaśnianie  | Optuna, SHAP                                                                                  | Licznik wszystkich prób, wpływ cech na decyzję          |
+| Backtest                 | Własny silnik zdarzeniowy; vectorbt do szybkich badań                                         | Realistyczne wypełnienia zleceń i koszty                |
+| Śledzenie modeli         | MLflow                                                                                        | Wersje modeli, porównania, powrót do poprzedniej wersji |
+| LLM                      | Claude API (structured outputs, tool use), baza wektorowa pgvector lub Qdrant                 | Analityk newsów, narrator, czat                         |
+| Panel                    | Streamlit na start, później Next.js + FastAPI                                                 | Wykresy: Plotly lub TradingView Lightweight Charts      |
+| Monitoring i alerty      | Grafana, Prometheus, bot Telegram                                                             | Stan modułów, opóźnienia, alarmy                        |
+| Uruchamianie             | Docker Compose, cron / Prefect                                                                | Każdy moduł w osobnym kontenerze                        |
+| Niepewność i kalibracja  | MAPIE (conformal, EnbPI), crepes, NGBoost, venn-abers, scikit-learn (IsotonicRegression)      | Przedziały z gwarancją pokrycia, korekta prognoz        |
+| Nowość sytuacji i dryf   | scikit-learn (IsolationForest), Evidently AI                                                  | Wykrywa nieznane warunki rynku i zmianę danych          |
+| Statystyka wyników       | SciPy, arch (bootstrap), własne funkcje PSR i CUSUM                                           | Dolne granice wyniku, zdrowie strategii na żywo         |
 
 ## Jak to zbudować: kolejność
 

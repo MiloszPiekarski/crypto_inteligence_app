@@ -123,15 +123,15 @@ decyzja, strażnik, analityk LLM, panel, paper trading); bramki G20a–G20c i G2
 (`testy.md`, sekcja 3c). Do decyzji właściciela W1 (ADR-0012) obowiązuje warunek z sekcji
 0.5 (szansa ≥ 60% i dodatni oczekiwany wynik po kosztach) łącznie z warunkami klasy A/B.
 
-| Element (moduł specyfikacji)                   | Etap (bramka) | Artefakt w repo                                                                                         |
-| ---------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------- |
-| Dane na żywo (1)                               | E20a (G20a)   | `goatcash.marketdata`: proces `stream` (WebSocket), dwa znaczniki czasu, kontrola jakości, archiwum Parquet |
-| Silnik cech i laboratorium (2, 9)              | E20b (G20b)   | `goatcash.features` (zbiór minutowy), `goatcash.backtest` (silnik minutowy, rejestr prób, Monte Carlo)    |
-| Skanery i modele, ocena okazji (4, 5)          | E20c (G20c)   | `goatcash.brain`: skanery, etykiety w R, zespół 20 modeli, conformal, nowość, dowód historyczny, klasy    |
-| Reżim, silnik decyzji, strażnik ryzyka (3, 7, 8) | E21a (G21a) | `goatcash.brain` (reżim, decyzja, karta JSON, dziennik), `goatcash.bot_core` (strażnik ryzyka)            |
-| Analityk LLM i panel (6, 11)                   | E21b (G21b)   | `goatcash.news` (newsy, katalog zdarzeń, analityk przez bramę LLM), ekrany panelu w `apps/web`           |
-| Paper trading i uczenie ciągłe (10)            | E21c (G21c)   | tryb Paper, douczanie (mistrz i pretendent), dryf, PSR, CUSUM, kalibracja na żywo                       |
-| Bot wykonawczy (12)                            | E14b, E14c    | executor wykonuje kartę decyzji; włącza wyłącznie właściciel                                            |
+| Element (moduł specyfikacji)                     | Etap (bramka) | Artefakt w repo                                                                                             |
+| ------------------------------------------------ | ------------- | ----------------------------------------------------------------------------------------------------------- |
+| Dane na żywo (1)                                 | E20a (G20a)   | `goatcash.marketdata`: proces `stream` (WebSocket), dwa znaczniki czasu, kontrola jakości, archiwum Parquet |
+| Silnik cech i laboratorium (2, 9)                | E20b (G20b)   | `goatcash.features` (zbiór minutowy), `goatcash.backtest` (silnik minutowy, rejestr prób, Monte Carlo)      |
+| Skanery i modele, ocena okazji (4, 5)            | E20c (G20c)   | `goatcash.brain`: skanery, etykiety w R, zespół 20 modeli, conformal, nowość, dowód historyczny, klasy      |
+| Reżim, silnik decyzji, strażnik ryzyka (3, 7, 8) | E21a (G21a)   | `goatcash.brain` (reżim, decyzja, karta JSON, dziennik), `goatcash.bot_core` (strażnik ryzyka)              |
+| Analityk LLM i panel (6, 11)                     | E21b (G21b)   | `goatcash.news` (newsy, katalog zdarzeń, analityk przez bramę LLM), ekrany panelu w `apps/web`              |
+| Paper trading i uczenie ciągłe (10)              | E21c (G21c)   | tryb Paper, douczanie (mistrz i pretendent), dryf, PSR, CUSUM, kalibracja na żywo                           |
+| Bot wykonawczy (12)                              | E14b, E14c    | executor wykonuje kartę decyzji; włącza wyłącznie właściciel                                                |
 
 ## 1. Decyzje w skrócie
 
