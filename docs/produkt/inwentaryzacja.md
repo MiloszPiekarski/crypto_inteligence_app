@@ -325,7 +325,7 @@ przejęta przez Mózg AI i część do zrobienia):
 Mniej więcej pracy: ok. 123 punkty ⬜ to rząd **4–6 miesięcy** pracy rozmów przy obecnym tempie
 (roadmapa szacowała E4–E18 na „kilka miesięcy jednej osoby”, ADR-0008), z czego najdłużej trwają
 nie kod, tylko czas na żywo: 72 h (G4), 7 dni (G5), 14 dni dowodów (G7), 14 dni cienia (G8),
-30 dni testnetu (G14b, Mózg AI), 30 dni bety (G16). Ok. 35 punktów (i części kolejnych 15 z dwoma statusami) zrobi Mózg AI w krokach M1–M7.
+30 dni testnetu (G14b, Mózg AI), 30 dni bety (G16). Ok. 35 punktów (i części 4 kolejnych, oznaczonych dwoma statusami) zrobi Mózg AI albo E19.
 
 ## Przypisanie do rozmów
 

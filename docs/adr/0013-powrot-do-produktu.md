@@ -48,26 +48,34 @@ w `docs/produkt/koordynacja.md`).
    w `docs/produkt/rozmowy/`. Rozmowa 01 (ta decyzja) jest koordynacyjna i prowadzi
    inwentaryzację i koordynację.
 4. **Przełącznik i reguła przejściowa.** `gates/requirements.yaml`: `sciezka: produkt`
-   (osobny PR z niezależnym recenzentem). Mapa `produkt` dla E4–E18 zostaje pełna, z jednym
-   wyjątkiem niżej. Ponieważ mapa `produkt` nie przyjmuje bramek pracy (`gate_guard`), a trwające
-   rozmowy mają otwarte PR-y z etykietami `E11` (E19 i Mózg AI, decyzja S3), `E12d` i `E19a–c`,
-   do czasu zaliczenia pełnych bramek te etykiety wymagają **pełnej bramki, która już jest
-   zaliczona i przechodnio poświadcza bramki pracy z mapy `praca`**:
-   - `E11`: G19a (G19a wymagała G9p i G11p, a G11p: G5p i G9p); pełne: G5, G9;
+   (osobny PR z niezależnym recenzentem). Mapa `produkt` dla E4–E18 zostaje pełna, z dwoma
+   wyjątkami niżej (`E11` i podetap `E12d`). Mapa `produkt` nie przyjmuje bramek pracy
+   (`gate_guard`), a trwające rozmowy mają otwarte PR-y z etykietą `E11` (ścieżka sygnałów
+   #341–#345, Mózg AI #347, wbrew decyzji S3 o etykietach `E19a/b/c`), kolejne PR-y ścieżki
+   sygnałów mają mieć `E19a–c`, a trwająca rozmowa interfejsu używa `E12d`. Do czasu zaliczenia
+   pełnych bramek te etykiety wymagają **pełnej bramki, która już ma dowód na `main`
+   i została zaliczona po bramkach pracy etapu z mapy `praca`** (dowody i ich kolejność
+   sprawdził niezależny recenzent; test `test_transitional_gate_followed_the_work_gates_of_its_stage`):
+   - `E11`: G19a (zaliczona po G5p, G9p, G11p); pełne: G5, G9;
    - `E19a`: G19a; pełne: G9, G11;
-   - `E19b`: G19a, G19b (G19b wymagała G12p3 i G19a); pełne: G12, G19a;
-   - `E12d`: G19b (G19b wymagała G12p3, a G12p3 wymagała G6p2, G12p, G12p2); pełne: G6, G9,
-     G10, G11;
+   - `E19b`: G19a, G19b (G19b zaliczona po G12p3); pełne: G12, G19a;
+   - `E12d`: G19b (po G12p3, a ta po G6p2, G12p, G12p2); pełne: G6, G9, G10, G11; **tylko dla
+     poprawek trwającej rozmowy interfejsu** — praca pełnego E12 (rozmowa 07) zaczyna się po
+     G6, G9, G10, G11, pod etykietami `E12b`/`E12c`;
    - `E19c`: bez zmian (G19a).
 
    Kryteria bramek w `testy.md` się nie zmieniają; zmienia się tylko, która zaliczona bramka
    wpuszcza PR z daną etykietą. Wpis wraca do pełnego, gdy jego pełne bramki mają dowód albo
    gdy rozmowa produktu przejmuje etap: `E11` w pierwszym PR rozmowy 06 (warunek jej startu:
-   brak otwartych PR-ów E19 i Mózgu AI z etykietą `E11`), `E12d` w PR rozmowy 07, który zaczyna
-   widoki (wtedy G6, G9, G10, G11 mają już dowód; część A rozmowy 07 pracuje pod `E12d`),
+   brak otwartych PR-ów E19 i Mózgu AI z etykietą `E11`), `E12d` w pierwszym PR rozmowy 07
+   (startuje po G6, G9, G10, G11; test `test_transitional_entries_end_when_targets_pass` pada,
+   gdy pełne bramki wpisu mają dowód, a wpis nadal jest przejściowy),
    `E19a`/`E19b` po zakończeniu ścieżki sygnałów albo zaliczeniu G9, G11, G12. Każdy powrót
    to zmiana kontroli bramek: symulacja `gate_guard` dla otwartych PR-ów i niezależny
-   recenzent. Nowe PR-y ścieżki sygnałów mają etykiety `E19a`, `E19b`, `E19c` (decyzja S3),
+   recenzent. Zmiana etykiet otwartych PR-ów innych rozmów na `E19a–c` (propozycja recenzenta,
+   która pozwoliłaby od razu przywrócić `E11`) jest poza zakresem tej rozmowy (nie ruszamy cudzych
+   PR-ów); zalecenie zapisane dla rozmów E19 i Mózgu AI w `koordynacja.md`. Nowe PR-y ścieżki
+   sygnałów mają etykiety `E19a`, `E19b`, `E19c` (decyzja S3),
    Mózgu AI `E20a`… po wpisie z kroku M1, poprawki utrzymaniowe: zasada w `koordynacja.md`.
    Wpisy E20a–E21c dodaje pierwszy PR kodu M1 (ADR-0012, decyzja M11) w obu mapach;
    `requirements.yaml` opisuje to miejsce w komentarzu.
@@ -100,13 +108,13 @@ w `docs/produkt/koordynacja.md`).
 
 ## Rozważane alternatywy
 
-| Opcja                                                                                   | Za                                                               | Przeciw                                                                                                                          |
-| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Przełącznik bez reguły przejściowej (`sciezka: produkt`, pełna mapa)                    | najprostsze; mapa od razu docelowa                               | 6 otwartych PR-ów E19 i Mózgu AI (`E11`) i każdy PR `E12d` czerwone przy kolejnym pushu; zatrzymuje dwie rozmowy w trakcie pracy |
-| Zostać przy `sciezka: praca` i dopisywać etapy produktu do mapy `praca`                 | zero ryzyka dla trwających PR-ów                                 | etapy produktu z bramkami pracy; sprzeczne z ADR-0008 (pełne bramki w produkcie); przełącznik traci sens                         |
-| Zmiana `gate_guard`: osobna sekcja przejściowa z bramkami pracy w trybie `produkt`      | wpisy przejściowe wprost z bramkami pracy                        | zmiana kodu kontroli bramek (testy, recenzja) dla stanu tymczasowego; luzuje regułę „mapa produkt bez bramek pracy”              |
-| **Przełącznik + reguła przejściowa na zaliczonych pełnych bramkach (G19a, G19b)**       | bez zmiany kodu; trwające PR-y zielone (symulacja); E4–E18 pełne | etykieta `E11` do czasu powrotu wpuszcza PR także bez G5, G9 (pilnuje tego `koordynacja.md` i warunek startu rozmowy 06)         |
-| Powrót pełnych „Zasad współpracy” (szkice, łatki, jedna rzecz na PR, podpisy, Graphify) | zgodne z dawną procedurą                                         | właściciel chce pracować szybko i autonomicznie; tryb pracy sprawdził się przez E4–E19                                           |
+| Opcja                                                                                   | Za                                                               | Przeciw                                                                                                                                                     |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Przełącznik bez reguły przejściowej (`sciezka: produkt`, pełna mapa)                    | najprostsze; mapa od razu docelowa                               | 6 otwartych PR-ów E19 i Mózgu AI (`E11`) i każdy PR `E12d` czerwone przy kolejnym pushu; zatrzymuje dwie rozmowy w trakcie pracy                            |
+| Zostać przy `sciezka: praca` i dopisywać etapy produktu do mapy `praca`                 | zero ryzyka dla trwających PR-ów                                 | etapy produktu z bramkami pracy; sprzeczne z ADR-0008 (pełne bramki w produkcie); przełącznik traci sens                                                    |
+| Zmiana `gate_guard`: osobna sekcja przejściowa z bramkami pracy w trybie `produkt`      | wpisy przejściowe wprost z bramkami pracy                        | zmiana kodu kontroli bramek (testy, recenzja) dla stanu tymczasowego; luzuje regułę „mapa produkt bez bramek pracy”                                         |
+| **Przełącznik + reguła przejściowa na zaliczonych pełnych bramkach (G19a, G19b)**       | bez zmiany kodu; trwające PR-y zielone (symulacja); E4–E18 pełne | etykiety `E11` i `E12d` do czasu powrotu wpuszczają PR bez pełnych bramek (pilnują tego `koordynacja.md`, warunki startu rozmów 06 i 07, test końca reguły) |
+| Powrót pełnych „Zasad współpracy” (szkice, łatki, jedna rzecz na PR, podpisy, Graphify) | zgodne z dawną procedurą                                         | właściciel chce pracować szybko i autonomicznie; tryb pracy sprawdził się przez E4–E19                                                                      |
 
 ## Konsekwencje
 
@@ -117,9 +125,11 @@ w `docs/produkt/koordynacja.md`).
   newsów, M6–M7 dla bota); pełne bramki wymagają czasu na żywo (72 h, 7, 14 i 30 dni), więc
   etapy trwają dłużej niż w ścieżce pracy. Od E16 pojawia się koszt serwera produkcyjnego
   (60–140 USD/mies., decyzja właściciela).
-- **Ryzyko:** reguła przejściowa luzuje `E11` i `E12d`; ograniczenie: wpisy opisane w ADR
-  i komentarzu mapy, warunki powrotu w promptach rozmów 06 i 07, symulacja przy każdej
-  zmianie. Ryzyko konfliktów między rozmowami (migracje, pliki wspólne): zasady
+- **Ryzyko:** reguła przejściowa luzuje `E11` i `E12d` (wpis przejściowy sprawdza tylko dowód
+  G19a albo G19b, a nie każdej bramki pracy osobno; usunięcie dowodu wymaga PR do `main`);
+  ograniczenie: wpisy opisane w ADR i komentarzu mapy, warunki powrotu w promptach rozmów 06
+  i 07, test końca reguły, symulacja przy każdej zmianie. Recenzja:
+  `docs/recenzje/produkt-przelacznik-recenzja.md`. Ryzyko konfliktów między rozmowami (migracje, pliki wspólne): zasady
   w `koordynacja.md` i test jednej głowy migracji
   (`services/platform/tests/migrations/test_migration_heads.py`).
 - **Ryzyko:** wiele autonomicznych rozmów naraz zwiększa ruch w CI i kolejkę wdrożeń; limit
