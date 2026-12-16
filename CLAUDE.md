@@ -16,6 +16,18 @@ prac”) jest zakończona; jej sposób pracy („Tryb ścieżki pracy”) obowi�
 tryb sygnałów nie mówi inaczej. Wszystko odłożone jest opisane w roadmapie jako
 „⏸ odłożone (produkt)” albo „Dokończenie w ścieżce produktu”.
 
+**Plan docelowy: Mózg AI** (od 16.12.2026, ADR-0012): specyfikacja właściciela
+`docs/dokumentacja/mozg-ai.md`, kroki M0–M7 w tabeli „Ścieżka Mózgu AI” w roadmapie (karty
+E20 i E21; krok M7 = bot E14), bramki G20a–G20c i G21a–G21c w `testy.md` (sekcja 3c).
+Każdy krok zaczyna się dopiero po bramce poprzedniego. Sposób pracy jak w „Tryb ścieżki
+sygnałów”. Do scalenia S13 (druga rozmowa właściciela) kod E20 powstaje tylko w nowych
+plikach i modułach (ADR-0012, decyzja M6). **Zasada pewności w Mózgu AI (W1, decyzja
+właściciela 16.12.2026):** karta A/B tylko przy dolnej granicy oczekiwanego wyniku po
+kosztach > 0 (5. percentyl bootstrapu, czyli pewność przewagi ≥ 95%); jedyna liczba
+nazywana „pewnością” to pewność przewagi; trafność transakcji tylko jako fakt historyczny
+ze średnią wygraną i stratą (ADR-0012). Sygnały E19 bez zmian (pkt 2 niżej). W3 (budżet
+LLM) i W4 (serwer) czekają na „tak” właściciela z kwotą albo liczbami.
+
 Zasady pracy:
 
 - Działamy dokładnie według roadmapy: bez pomijania, bez podmieniania, bez udawania, że coś
@@ -46,7 +58,8 @@ właściciela, a `app.goatcash.app` to środowisko testowe.
 1. **Zakres:** kroki S0–S6 z tabeli „Ścieżka sygnałów” w roadmapie, po kolei; karta E19.
 2. **Warunek właściciela:** żaden sygnał ani wynik pokazany jako „pewność” nie może być
    w okolicy 50%: sygnał tylko przy skalibrowanej pewności ≥ 60% i oczekiwanym wyniku po
-   kosztach > 0, inaczej „Brak sygnału” (ADR-0011, pkt 2; decyzja S7). Liczby z eksperymentów
+   kosztach > 0, inaczej „Brak sygnału” (ADR-0011, pkt 2; decyzja S7). W Mózgu AI
+   (E20–E21) ten warunek realizuje zasada pewności przewagi ≥ 95% (ADR-0012, W1). Liczby z eksperymentów
    raportujemy uczciwie, także gdy przewagi nie ma.
 3. **Zakazy z tematu pracy nie obowiązują:** słowa „kup”, „sprzedaj”, „zamknij” i tryb
    rozkazujący są dozwolone w komunikatach i na stronie; kontrola języka sprawdza tylko

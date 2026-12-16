@@ -791,6 +791,8 @@ export interface components {
              * @example BTC
              */
             asset: string;
+            /** @description otwarty sygnał carry tej waluty */
+            carry: components["schemas"]["CarrySignal"] | null;
             /**
              * Disclaimer
              * @description informacja o braku porady inwestycyjnej (F-37)
@@ -1134,6 +1136,180 @@ export interface components {
             volume: string;
         };
         /**
+         * CarrySignal
+         * @description Sygnał carry (S9, decyzja S25): kup spot i sprzedaj kontrakt wieczysty na tę samą
+         *     ilość, zleceniami z limitem, do `enter_until`; zamknij obie nogi po `close_by`.
+         */
+        CarrySignal: {
+            /**
+             * As Of
+             * Format: date-time
+             * @description chwila decyzji
+             */
+            as_of: string;
+            /**
+             * Asset
+             * @example BTC
+             */
+            asset: string;
+            /**
+             * Close By
+             * Format: date-time
+             * @description zamknięcie obu nóg po tej chwili (po rozliczeniu)
+             */
+            close_by: string;
+            /** Closed At */
+            closed_at: string | null;
+            /**
+             * Confidence
+             * @description szansa wyniku po kosztach > 0
+             */
+            confidence: number;
+            /**
+             * Enter Until
+             * Format: date-time
+             * @description otwarcie tylko do tej chwili (pewność dotyczy wejścia przy decyzji)
+             */
+            enter_until: string;
+            /**
+             * Exchange
+             * @enum {string}
+             */
+            exchange: "bybit" | "okx";
+            /**
+             * Expected Net
+             * @description średni wynik po kosztach sygnałów w teście (nominał jednej nogi)
+             */
+            expected_net: number;
+            /** Funding Sum */
+            funding_sum: number | null;
+            /**
+             * Hours
+             * @description horyzont trzymania
+             */
+            hours: number;
+            /**
+             * Net
+             * @description wynik po kosztach: funding + spadek premii − koszty (nominał jednej nogi)
+             */
+            net: number | null;
+            /**
+             * Premium Entry
+             * @description premia kontraktu przy wejściu
+             */
+            premium_entry: number;
+            /** Premium Exit */
+            premium_exit: number | null;
+            /**
+             * Price
+             * @description cena spot przy decyzji
+             */
+            price: number;
+            /**
+             * Quote
+             * @example BTC
+             */
+            quote: string;
+            /**
+             * Recorded At
+             * @description chwila zapisu (najpóźniej godzinę po decyzji)
+             */
+            recorded_at: string | null;
+            /**
+             * Signal Id
+             * Format: uuid
+             */
+            signal_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "closed" | "invalidated";
+            /**
+             * Type Status
+             * @enum {string}
+             */
+            type_status: "testowy" | "potwierdzony";
+        };
+        /**
+         * CarryTypeInfo
+         * @description Typ carry: wynik walk-forward (polityka jak na żywo) i rozliczenia na żywo.
+         */
+        CarryTypeInfo: {
+            /**
+             * By Year
+             * @description wynik testu w kolejnych latach
+             */
+            by_year: components["schemas"]["CarryYear"][];
+            /**
+             * Cost
+             * @description koszt czterech stron zleceniami z limitem
+             */
+            cost: number;
+            /** Disabled Reasons */
+            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni" | "brak_przewagi_w_ostatnim_roku")[];
+            /**
+             * Exchange
+             * @enum {string}
+             */
+            exchange: "bybit" | "okx";
+            /** Hours */
+            hours: number;
+            /** Live Hit Rate */
+            live_hit_rate: number | null;
+            /** Live Mean Net */
+            live_mean_net: number | null;
+            /** Live Settled */
+            live_settled: number;
+            /** Recent Hit Rate */
+            recent_hit_rate: number;
+            /** Recent Mean Net */
+            recent_mean_net: number;
+            /**
+             * Recent N
+             * @description sygnały w ostatnich 365 dniach testu
+             */
+            recent_n: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "testowy" | "potwierdzony" | "wyłączony";
+            /**
+             * Walk Forward From
+             * Format: date
+             */
+            walk_forward_from: string;
+            /** Walk Forward Hit Rate */
+            walk_forward_hit_rate: number;
+            /** Walk Forward Mean Net */
+            walk_forward_mean_net: number;
+            /** Walk Forward Mean P */
+            walk_forward_mean_p: number;
+            /** Walk Forward Months */
+            walk_forward_months: number;
+            /** Walk Forward Months Positive */
+            walk_forward_months_positive: number;
+            /** Walk Forward N */
+            walk_forward_n: number;
+            /**
+             * Walk Forward To
+             * Format: date
+             */
+            walk_forward_to: string;
+        };
+        /** CarryYear */
+        CarryYear: {
+            /** Hit Rate */
+            hit_rate: number;
+            /** Mean Net */
+            mean_net: number;
+            /** N */
+            n: number;
+            /** Year */
+            year: number;
+        };
+        /**
          * Chance
          * @description Szansa z rozkładu kwantyli: liczba albo tylko granica poza znanym zakresem 5–95%.
          */
@@ -1245,6 +1421,153 @@ export interface components {
              * @description nazwa narzędzia, np. ocena_aktywa
              */
             tool: string;
+        };
+        /**
+         * ConfidenceBand
+         * @description Prognoza z pewnością sprawdzoną poza próbą: cena między `low` i `high` (null: bez tej
+         *     granicy, prognoza jednostronna) z obiecaną pewnością `level` i zmierzonym pokryciem.
+         */
+        ConfidenceBand: {
+            /** Cases */
+            cases: number;
+            /** High */
+            high: number | null;
+            /**
+             * Level
+             * @description obiecana pewność (0,9 = 90%)
+             */
+            level: number;
+            /** Low */
+            low: number | null;
+            /**
+             * Measured
+             * @description pokrycie w sprawdzeniu walk-forward (przy wahaniach jak teraz)
+             */
+            measured: number;
+            /**
+             * Months
+             * @description miesiące testu (przypadki w miesiącu są zależne)
+             */
+            months: number;
+            /**
+             * Worst Year
+             * @description najniższe pokrycie w jednym roku testu
+             */
+            worst_year: number;
+        };
+        /**
+         * ConfidentForecast
+         * @description Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25), granice
+         *     dotknięcia i 30 dni (S10, S27). Kalibracja i pokrycie w koszyku wahań takim jak teraz. Tylko
+         *     prognozy, które w teście poza próbą trafiały najwyżej 1 pkt proc. rzadziej, niż obiecują,
+         *     w każdym roku najwyżej 5 pkt proc., z dolną granicą przedziału najwyżej 2 pkt proc. niżej.
+         */
+        ConfidentForecast: {
+            /**
+             * Bands
+             * @description dwustronne 80, 90 i 95%
+             */
+            bands: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Ceilings
+             * @description „nie wzrośnie powyżej” 90 i 95%
+             */
+            ceilings: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Floors
+             * @description „nie spadnie poniżej” 90 i 95%
+             */
+            floors: components["schemas"]["ConfidenceBand"][];
+            /** @description prognozy na 30 dni (null: koszyk wahań nieznany albo bez pomiaru) */
+            month: components["schemas"]["ConfidentMonth"] | null;
+            /**
+             * Omitted
+             * @description prognozy pominięte: w teście nie trzymały pewności
+             */
+            omitted: number;
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+            /**
+             * Touch Ceilings
+             * @description „w ciągu horyzontu ani razu nie wzrośnie powyżej” 90 i 95% (szczyty świec)
+             */
+            touch_ceilings: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Touch Floors
+             * @description „w ciągu horyzontu ani razu nie spadnie poniżej” 90 i 95% (dołki świec)
+             */
+            touch_floors: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Volatility Accuracy
+             * @description trafność tej prognozy
+             */
+            volatility_accuracy: number | null;
+            /** Volatility Cases */
+            volatility_cases: number | null;
+            /**
+             * Volatility Higher
+             * @description wahania w kolejnej dobie wyższe niż zwykle (null: horyzont bez prognozy)
+             */
+            volatility_higher: boolean | null;
+            /**
+             * Volatility Regime
+             * @description wahania teraz wobec ostatnich 30 dni (kalibracja i pokrycie tego koszyka); null: nieznane, bez prognoz
+             */
+            volatility_regime: ("bardzo_niskie" | "niskie" | "zwykle" | "wysokie" | "bardzo_wysokie") | null;
+        };
+        /**
+         * ConfidentMonth
+         * @description Prognozy conformal na 30 dni (S10, decyzja S27); tylko te, które trzymały pewność.
+         */
+        ConfidentMonth: {
+            /**
+             * Bands
+             * @description dwustronne (tylko sprawdzone)
+             */
+            bands: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Ceilings
+             * @description „za 30 dni nie wyżej niż” (sprawdzone)
+             */
+            ceilings: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Floors
+             * @description „za 30 dni nie niżej niż” (sprawdzone)
+             */
+            floors: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Horizon Hours
+             * @constant
+             */
+            horizon_hours: 720;
+            /**
+             * Months
+             * @description miesiące testu w bieżącym koszyku wahań
+             */
+            months: number;
+            /**
+             * Omitted
+             * @description prognozy pominięte: w teście nie trzymały pewności
+             */
+            omitted: number;
+            /**
+             * Touch Ceilings
+             * @description „ani razu nie wzrośnie powyżej”
+             */
+            touch_ceilings: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Touch Floors
+             * @description „ani razu nie spadnie poniżej”
+             */
+            touch_floors: components["schemas"]["ConfidenceBand"][];
         };
         /**
          * Costs
@@ -1468,6 +1791,125 @@ export interface components {
             p_up: number | null;
         };
         /**
+         * FundingBandOut
+         * @description Przedział stawki fundingu w kolejnym rozliczeniu z pewnością sprawdzoną poza próbą.
+         */
+        FundingBandOut: {
+            /** Cases */
+            cases: number;
+            /** High */
+            high: number;
+            /**
+             * Level
+             * @description obiecana pewność (0,9 = 90%)
+             */
+            level: number;
+            /**
+             * Low
+             * @description stawka na jedno rozliczenie (0,0001 = 0,01%)
+             */
+            low: number;
+            /**
+             * Measured
+             * @description pokrycie w teście (stan stawki jak teraz)
+             */
+            measured: number;
+            /** Months */
+            months: number;
+            /** Worst Year */
+            worst_year: number;
+        };
+        /**
+         * FundingForecast
+         * @description Prognoza fundingu kontraktu wieczystego w kolejnym rozliczeniu (S10b, decyzja S27): tylko
+         *     prognozy, które w teście trzymały pewność przy stawce w takim stanie jak teraz.
+         */
+        FundingForecast: {
+            /**
+             * Bands
+             * @description przedziały 90 i 95% (tylko sprawdzone)
+             */
+            bands: components["schemas"]["FundingBandOut"][];
+            /**
+             * Exchange
+             * @constant
+             */
+            exchange: "bybit";
+            /**
+             * Interval Hours
+             * @description interwał rozliczeń (pomiar tylko dla 8 h)
+             * @constant
+             */
+            interval_hours: 8;
+            /**
+             * Last At
+             * Format: date-time
+             */
+            last_at: string;
+            /**
+             * Last Rate
+             * @description ostatnia rozliczona stawka
+             */
+            last_rate: number;
+            /**
+             * Next At
+             * Format: date-time
+             * @description kolejne rozliczenie (interwał z ostatnich dwóch)
+             */
+            next_at: string;
+            /**
+             * Omitted
+             * @description prognozy pominięte: w teście nie trzymały pewności
+             */
+            omitted: number;
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+            /**
+             * Regime
+             * @enum {string}
+             */
+            regime: "ujemny" | "niski" | "bazowy" | "wysoki";
+            /** @description znak (null: zob. `sign_omitted`) */
+            sign: components["schemas"]["FundingSignOut"] | null;
+            /**
+             * Sign Omitted
+             * @description powód braku znaku: obietnica poniżej 60%, ten poziom obietnicy nie trzymał pewności w teście albo nie został w nim zmierzony; null: znak pokazany
+             */
+            sign_omitted: ("ponizej_60" | "nie_przeszedl_testu" | "brak_pomiaru") | null;
+        };
+        /**
+         * FundingSignOut
+         * @description Znak stawki w kolejnym rozliczeniu (dodatni: płacą kupujący kontrakt).
+         */
+        FundingSignOut: {
+            /** Cases */
+            cases: number;
+            /**
+             * Level
+             * @description obiecana pewność (60–95%)
+             */
+            level: number;
+            /**
+             * Measured
+             * @description trafność prognoz z tą obietnicą w teście
+             */
+            measured: number;
+            /** Months */
+            months: number;
+            /** Positive */
+            positive: boolean;
+            /** Worst Year */
+            worst_year: number;
+        };
+        /**
          * FutureChart
          * @description Możliwe ścieżki ceny (bootstrap zwrotów 1 h z 30 dni, zmienność EWMA) i szanse
          *     dotknięcia poziomów (kalkulator stopu). Rozrzut, nie kierunek.
@@ -1485,11 +1927,14 @@ export interface components {
              */
             asset: string;
             checked: components["schemas"]["FutureCheck"];
+            confident: components["schemas"]["ConfidentForecast"];
             /**
              * Disclaimer
              * @description informacja o braku porady inwestycyjnej (F-37)
              */
             disclaimer: string;
+            /** @description funding w kolejnym rozliczeniu (null: brak świeżych danych albo pomiaru) */
+            funding: components["schemas"]["FundingForecast"] | null;
             /**
              * Horizon Hours
              * @enum {integer}
@@ -2156,6 +2601,11 @@ export interface components {
          */
         SignalHistory: {
             /**
+             * Carry
+             * @description dziennik carry od najnowszego
+             */
+            carry: components["schemas"]["CarrySignal"][];
+            /**
              * Disclaimer
              * @description informacja o braku porady inwestycyjnej (F-37)
              */
@@ -2212,7 +2662,7 @@ export interface components {
              * Disabled Reasons
              * @description warunki strażnika (walk-forward), których typ nie spełnia; pusta = spełnia
              */
-            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni")[];
+            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni" | "brak_przewagi_w_ostatnim_roku")[];
             /** Horizon Hours */
             horizon_hours: number;
             /** K */
@@ -2264,6 +2714,13 @@ export interface components {
              * Format: date-time
              */
             as_of: string;
+            /**
+             * Carry
+             * @description otwarte sygnały carry
+             */
+            carry: components["schemas"]["CarrySignal"][];
+            /** @description typ carry (null: niedostępny) */
+            carry_type: components["schemas"]["CarryTypeInfo"] | null;
             /**
              * Disclaimer
              * @description informacja o braku porady inwestycyjnej (F-37)

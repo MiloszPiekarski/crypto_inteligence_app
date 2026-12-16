@@ -529,6 +529,17 @@
             "title": "Asset",
             "type": "string"
           },
+          "carry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CarrySignal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "otwarty sygnał carry tej waluty"
+          },
           "disclaimer": {
             "description": "informacja o braku porady inwestycyjnej (F-37)",
             "title": "Disclaimer",
@@ -602,6 +613,7 @@
           "signal_type_info",
           "reason",
           "last_closed",
+          "carry",
           "enabled_types",
           "min_signals",
           "next_check",
@@ -1241,6 +1253,389 @@
         "title": "Candle",
         "type": "object"
       },
+      "CarrySignal": {
+        "additionalProperties": false,
+        "description": "Sygnał carry (S9, decyzja S25): kup spot i sprzedaj kontrakt wieczysty na tę samą\nilość, zleceniami z limitem, do `enter_until`; zamknij obie nogi po `close_by`.",
+        "properties": {
+          "as_of": {
+            "description": "chwila decyzji",
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "asset": {
+            "examples": [
+              "BTC"
+            ],
+            "pattern": "^[A-Z0-9]{2,15}$",
+            "title": "Asset",
+            "type": "string"
+          },
+          "close_by": {
+            "description": "zamknięcie obu nóg po tej chwili (po rozliczeniu)",
+            "format": "date-time",
+            "title": "Close By",
+            "type": "string"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "confidence": {
+            "description": "szansa wyniku po kosztach > 0",
+            "maximum": 1.0,
+            "minimum": 0.6,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "enter_until": {
+            "description": "otwarcie tylko do tej chwili (pewność dotyczy wejścia przy decyzji)",
+            "format": "date-time",
+            "title": "Enter Until",
+            "type": "string"
+          },
+          "exchange": {
+            "enum": [
+              "bybit",
+              "okx"
+            ],
+            "title": "Exchange",
+            "type": "string"
+          },
+          "expected_net": {
+            "description": "średni wynik po kosztach sygnałów w teście (nominał jednej nogi)",
+            "exclusiveMinimum": 0.0,
+            "title": "Expected Net",
+            "type": "number"
+          },
+          "funding_sum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Funding Sum"
+          },
+          "hours": {
+            "description": "horyzont trzymania",
+            "minimum": 8.0,
+            "title": "Hours",
+            "type": "integer"
+          },
+          "net": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wynik po kosztach: funding + spadek premii − koszty (nominał jednej nogi)",
+            "title": "Net"
+          },
+          "premium_entry": {
+            "description": "premia kontraktu przy wejściu",
+            "title": "Premium Entry",
+            "type": "number"
+          },
+          "premium_exit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premium Exit"
+          },
+          "price": {
+            "description": "cena spot przy decyzji",
+            "exclusiveMinimum": 0.0,
+            "title": "Price",
+            "type": "number"
+          },
+          "quote": {
+            "examples": [
+              "BTC"
+            ],
+            "pattern": "^[A-Z0-9]{2,15}$",
+            "title": "Quote",
+            "type": "string"
+          },
+          "recorded_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "chwila zapisu (najpóźniej godzinę po decyzji)",
+            "title": "Recorded At"
+          },
+          "signal_id": {
+            "format": "uuid",
+            "title": "Signal Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "closed",
+              "invalidated"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "type_status": {
+            "enum": [
+              "testowy",
+              "potwierdzony"
+            ],
+            "title": "Type Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signal_id",
+          "asset",
+          "quote",
+          "exchange",
+          "type_status",
+          "as_of",
+          "hours",
+          "enter_until",
+          "close_by",
+          "confidence",
+          "expected_net",
+          "price",
+          "premium_entry",
+          "status",
+          "funding_sum",
+          "premium_exit",
+          "net",
+          "closed_at",
+          "recorded_at"
+        ],
+        "title": "CarrySignal",
+        "type": "object"
+      },
+      "CarryTypeInfo": {
+        "additionalProperties": false,
+        "description": "Typ carry: wynik walk-forward (polityka jak na żywo) i rozliczenia na żywo.",
+        "properties": {
+          "by_year": {
+            "description": "wynik testu w kolejnych latach",
+            "items": {
+              "$ref": "#/components/schemas/CarryYear"
+            },
+            "title": "By Year",
+            "type": "array"
+          },
+          "cost": {
+            "description": "koszt czterech stron zleceniami z limitem",
+            "exclusiveMinimum": 0.0,
+            "title": "Cost",
+            "type": "number"
+          },
+          "disabled_reasons": {
+            "items": {
+              "enum": [
+                "za_malo_sygnalow",
+                "za_malo_miesiecy",
+                "za_malo_miesiecy_z_zyskiem",
+                "trafnosc_ponizej_progu",
+                "pewnosc_zawyzona",
+                "wynik_niedodatni",
+                "brak_przewagi_w_ostatnim_roku"
+              ],
+              "type": "string"
+            },
+            "title": "Disabled Reasons",
+            "type": "array"
+          },
+          "exchange": {
+            "enum": [
+              "bybit",
+              "okx"
+            ],
+            "title": "Exchange",
+            "type": "string"
+          },
+          "hours": {
+            "minimum": 8.0,
+            "title": "Hours",
+            "type": "integer"
+          },
+          "live_hit_rate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Hit Rate"
+          },
+          "live_mean_net": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Mean Net"
+          },
+          "live_settled": {
+            "minimum": 0.0,
+            "title": "Live Settled",
+            "type": "integer"
+          },
+          "recent_hit_rate": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Recent Hit Rate",
+            "type": "number"
+          },
+          "recent_mean_net": {
+            "title": "Recent Mean Net",
+            "type": "number"
+          },
+          "recent_n": {
+            "description": "sygnały w ostatnich 365 dniach testu",
+            "minimum": 0.0,
+            "title": "Recent N",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "testowy",
+              "potwierdzony",
+              "wyłączony"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "walk_forward_from": {
+            "format": "date",
+            "title": "Walk Forward From",
+            "type": "string"
+          },
+          "walk_forward_hit_rate": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Walk Forward Hit Rate",
+            "type": "number"
+          },
+          "walk_forward_mean_net": {
+            "title": "Walk Forward Mean Net",
+            "type": "number"
+          },
+          "walk_forward_mean_p": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Walk Forward Mean P",
+            "type": "number"
+          },
+          "walk_forward_months": {
+            "minimum": 0.0,
+            "title": "Walk Forward Months",
+            "type": "integer"
+          },
+          "walk_forward_months_positive": {
+            "minimum": 0.0,
+            "title": "Walk Forward Months Positive",
+            "type": "integer"
+          },
+          "walk_forward_n": {
+            "minimum": 0.0,
+            "title": "Walk Forward N",
+            "type": "integer"
+          },
+          "walk_forward_to": {
+            "format": "date",
+            "title": "Walk Forward To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "exchange",
+          "hours",
+          "cost",
+          "status",
+          "walk_forward_n",
+          "walk_forward_hit_rate",
+          "walk_forward_mean_net",
+          "walk_forward_months",
+          "walk_forward_months_positive",
+          "walk_forward_mean_p",
+          "disabled_reasons",
+          "walk_forward_from",
+          "walk_forward_to",
+          "recent_n",
+          "recent_hit_rate",
+          "recent_mean_net",
+          "by_year",
+          "live_settled",
+          "live_hit_rate",
+          "live_mean_net"
+        ],
+        "title": "CarryTypeInfo",
+        "type": "object"
+      },
+      "CarryYear": {
+        "additionalProperties": false,
+        "properties": {
+          "hit_rate": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Hit Rate",
+            "type": "number"
+          },
+          "mean_net": {
+            "title": "Mean Net",
+            "type": "number"
+          },
+          "n": {
+            "minimum": 0.0,
+            "title": "N",
+            "type": "integer"
+          },
+          "year": {
+            "minimum": 2000.0,
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "n",
+          "hit_rate",
+          "mean_net"
+        ],
+        "title": "CarryYear",
+        "type": "object"
+      },
       "Chance": {
         "additionalProperties": false,
         "description": "Szansa z rozkładu kwantyli: liczba albo tylko granica poza znanym zakresem 5–95%.",
@@ -1427,6 +1822,301 @@
           "ok"
         ],
         "title": "ChatStep",
+        "type": "object"
+      },
+      "ConfidenceBand": {
+        "additionalProperties": false,
+        "description": "Prognoza z pewnością sprawdzoną poza próbą: cena między `low` i `high` (null: bez tej\ngranicy, prognoza jednostronna) z obiecaną pewnością `level` i zmierzonym pokryciem.",
+        "properties": {
+          "cases": {
+            "minimum": 1.0,
+            "title": "Cases",
+            "type": "integer"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "level": {
+            "description": "obiecana pewność (0,9 = 90%)",
+            "exclusiveMaximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Level",
+            "type": "number"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "measured": {
+            "description": "pokrycie w sprawdzeniu walk-forward (przy wahaniach jak teraz)",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Measured",
+            "type": "number"
+          },
+          "months": {
+            "description": "miesiące testu (przypadki w miesiącu są zależne)",
+            "minimum": 1.0,
+            "title": "Months",
+            "type": "integer"
+          },
+          "worst_year": {
+            "description": "najniższe pokrycie w jednym roku testu",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Worst Year",
+            "type": "number"
+          }
+        },
+        "required": [
+          "level",
+          "low",
+          "high",
+          "measured",
+          "cases",
+          "worst_year",
+          "months"
+        ],
+        "title": "ConfidenceBand",
+        "type": "object"
+      },
+      "ConfidentForecast": {
+        "additionalProperties": false,
+        "description": "Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25), granice\ndotknięcia i 30 dni (S10, S27). Kalibracja i pokrycie w koszyku wahań takim jak teraz. Tylko\nprognozy, które w teście poza próbą trafiały najwyżej 1 pkt proc. rzadziej, niż obiecują,\nw każdym roku najwyżej 5 pkt proc., z dolną granicą przedziału najwyżej 2 pkt proc. niżej.",
+        "properties": {
+          "bands": {
+            "description": "dwustronne 80, 90 i 95%",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Bands",
+            "type": "array"
+          },
+          "ceilings": {
+            "description": "„nie wzrośnie powyżej” 90 i 95%",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Ceilings",
+            "type": "array"
+          },
+          "floors": {
+            "description": "„nie spadnie poniżej” 90 i 95%",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Floors",
+            "type": "array"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfidentMonth"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "prognozy na 30 dni (null: koszyk wahań nieznany albo bez pomiaru)"
+          },
+          "omitted": {
+            "description": "prognozy pominięte: w teście nie trzymały pewności",
+            "minimum": 0.0,
+            "title": "Omitted",
+            "type": "integer"
+          },
+          "period_from": {
+            "format": "date",
+            "title": "Period From",
+            "type": "string"
+          },
+          "period_to": {
+            "format": "date",
+            "title": "Period To",
+            "type": "string"
+          },
+          "touch_ceilings": {
+            "description": "„w ciągu horyzontu ani razu nie wzrośnie powyżej” 90 i 95% (szczyty świec)",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Touch Ceilings",
+            "type": "array"
+          },
+          "touch_floors": {
+            "description": "„w ciągu horyzontu ani razu nie spadnie poniżej” 90 i 95% (dołki świec)",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Touch Floors",
+            "type": "array"
+          },
+          "volatility_accuracy": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "trafność tej prognozy",
+            "title": "Volatility Accuracy"
+          },
+          "volatility_cases": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volatility Cases"
+          },
+          "volatility_higher": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wahania w kolejnej dobie wyższe niż zwykle (null: horyzont bez prognozy)",
+            "title": "Volatility Higher"
+          },
+          "volatility_regime": {
+            "anyOf": [
+              {
+                "enum": [
+                  "bardzo_niskie",
+                  "niskie",
+                  "zwykle",
+                  "wysokie",
+                  "bardzo_wysokie"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wahania teraz wobec ostatnich 30 dni (kalibracja i pokrycie tego koszyka); null: nieznane, bez prognoz",
+            "title": "Volatility Regime"
+          }
+        },
+        "required": [
+          "bands",
+          "floors",
+          "ceilings",
+          "touch_floors",
+          "touch_ceilings",
+          "omitted",
+          "volatility_regime",
+          "month",
+          "volatility_higher",
+          "volatility_accuracy",
+          "volatility_cases",
+          "period_from",
+          "period_to"
+        ],
+        "title": "ConfidentForecast",
+        "type": "object"
+      },
+      "ConfidentMonth": {
+        "additionalProperties": false,
+        "description": "Prognozy conformal na 30 dni (S10, decyzja S27); tylko te, które trzymały pewność.",
+        "properties": {
+          "bands": {
+            "description": "dwustronne (tylko sprawdzone)",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Bands",
+            "type": "array"
+          },
+          "ceilings": {
+            "description": "„za 30 dni nie wyżej niż” (sprawdzone)",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Ceilings",
+            "type": "array"
+          },
+          "floors": {
+            "description": "„za 30 dni nie niżej niż” (sprawdzone)",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Floors",
+            "type": "array"
+          },
+          "horizon_hours": {
+            "const": 720,
+            "title": "Horizon Hours",
+            "type": "integer"
+          },
+          "months": {
+            "description": "miesiące testu w bieżącym koszyku wahań",
+            "minimum": 1.0,
+            "title": "Months",
+            "type": "integer"
+          },
+          "omitted": {
+            "description": "prognozy pominięte: w teście nie trzymały pewności",
+            "minimum": 0.0,
+            "title": "Omitted",
+            "type": "integer"
+          },
+          "touch_ceilings": {
+            "description": "„ani razu nie wzrośnie powyżej”",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Touch Ceilings",
+            "type": "array"
+          },
+          "touch_floors": {
+            "description": "„ani razu nie spadnie poniżej”",
+            "items": {
+              "$ref": "#/components/schemas/ConfidenceBand"
+            },
+            "title": "Touch Floors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "horizon_hours",
+          "bands",
+          "floors",
+          "ceilings",
+          "touch_floors",
+          "touch_ceilings",
+          "omitted",
+          "months"
+        ],
+        "title": "ConfidentMonth",
         "type": "object"
       },
       "Costs": {
@@ -1882,6 +2572,223 @@
         "title": "ForecastExplanation",
         "type": "object"
       },
+      "FundingBandOut": {
+        "additionalProperties": false,
+        "description": "Przedział stawki fundingu w kolejnym rozliczeniu z pewnością sprawdzoną poza próbą.",
+        "properties": {
+          "cases": {
+            "minimum": 1.0,
+            "title": "Cases",
+            "type": "integer"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "level": {
+            "description": "obiecana pewność (0,9 = 90%)",
+            "exclusiveMaximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Level",
+            "type": "number"
+          },
+          "low": {
+            "description": "stawka na jedno rozliczenie (0,0001 = 0,01%)",
+            "title": "Low",
+            "type": "number"
+          },
+          "measured": {
+            "description": "pokrycie w teście (stan stawki jak teraz)",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Measured",
+            "type": "number"
+          },
+          "months": {
+            "minimum": 1.0,
+            "title": "Months",
+            "type": "integer"
+          },
+          "worst_year": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Worst Year",
+            "type": "number"
+          }
+        },
+        "required": [
+          "level",
+          "low",
+          "high",
+          "measured",
+          "cases",
+          "worst_year",
+          "months"
+        ],
+        "title": "FundingBandOut",
+        "type": "object"
+      },
+      "FundingForecast": {
+        "additionalProperties": false,
+        "description": "Prognoza fundingu kontraktu wieczystego w kolejnym rozliczeniu (S10b, decyzja S27): tylko\nprognozy, które w teście trzymały pewność przy stawce w takim stanie jak teraz.",
+        "properties": {
+          "bands": {
+            "description": "przedziały 90 i 95% (tylko sprawdzone)",
+            "items": {
+              "$ref": "#/components/schemas/FundingBandOut"
+            },
+            "title": "Bands",
+            "type": "array"
+          },
+          "exchange": {
+            "const": "bybit",
+            "title": "Exchange",
+            "type": "string"
+          },
+          "interval_hours": {
+            "const": 8,
+            "description": "interwał rozliczeń (pomiar tylko dla 8 h)",
+            "title": "Interval Hours",
+            "type": "integer"
+          },
+          "last_at": {
+            "format": "date-time",
+            "title": "Last At",
+            "type": "string"
+          },
+          "last_rate": {
+            "description": "ostatnia rozliczona stawka",
+            "title": "Last Rate",
+            "type": "number"
+          },
+          "next_at": {
+            "description": "kolejne rozliczenie (interwał z ostatnich dwóch)",
+            "format": "date-time",
+            "title": "Next At",
+            "type": "string"
+          },
+          "omitted": {
+            "description": "prognozy pominięte: w teście nie trzymały pewności",
+            "minimum": 0.0,
+            "title": "Omitted",
+            "type": "integer"
+          },
+          "period_from": {
+            "format": "date",
+            "title": "Period From",
+            "type": "string"
+          },
+          "period_to": {
+            "format": "date",
+            "title": "Period To",
+            "type": "string"
+          },
+          "regime": {
+            "enum": [
+              "ujemny",
+              "niski",
+              "bazowy",
+              "wysoki"
+            ],
+            "title": "Regime",
+            "type": "string"
+          },
+          "sign": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundingSignOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "znak (null: zob. `sign_omitted`)"
+          },
+          "sign_omitted": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ponizej_60",
+                  "nie_przeszedl_testu",
+                  "brak_pomiaru"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "powód braku znaku: obietnica poniżej 60%, ten poziom obietnicy nie trzymał pewności w teście albo nie został w nim zmierzony; null: znak pokazany",
+            "title": "Sign Omitted"
+          }
+        },
+        "required": [
+          "exchange",
+          "last_rate",
+          "last_at",
+          "next_at",
+          "interval_hours",
+          "regime",
+          "bands",
+          "sign",
+          "sign_omitted",
+          "omitted",
+          "period_from",
+          "period_to"
+        ],
+        "title": "FundingForecast",
+        "type": "object"
+      },
+      "FundingSignOut": {
+        "additionalProperties": false,
+        "description": "Znak stawki w kolejnym rozliczeniu (dodatni: płacą kupujący kontrakt).",
+        "properties": {
+          "cases": {
+            "minimum": 1.0,
+            "title": "Cases",
+            "type": "integer"
+          },
+          "level": {
+            "description": "obiecana pewność (60–95%)",
+            "maximum": 0.95,
+            "minimum": 0.6,
+            "title": "Level",
+            "type": "number"
+          },
+          "measured": {
+            "description": "trafność prognoz z tą obietnicą w teście",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Measured",
+            "type": "number"
+          },
+          "months": {
+            "minimum": 1.0,
+            "title": "Months",
+            "type": "integer"
+          },
+          "positive": {
+            "title": "Positive",
+            "type": "boolean"
+          },
+          "worst_year": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Worst Year",
+            "type": "number"
+          }
+        },
+        "required": [
+          "positive",
+          "level",
+          "measured",
+          "cases",
+          "worst_year",
+          "months"
+        ],
+        "title": "FundingSignOut",
+        "type": "object"
+      },
       "FutureChart": {
         "additionalProperties": false,
         "description": "Możliwe ścieżki ceny (bootstrap zwrotów 1 h z 30 dni, zmienność EWMA) i szanse\ndotknięcia poziomów (kalkulator stopu). Rozrzut, nie kierunek.",
@@ -1903,10 +2810,24 @@
           "checked": {
             "$ref": "#/components/schemas/FutureCheck"
           },
+          "confident": {
+            "$ref": "#/components/schemas/ConfidentForecast"
+          },
           "disclaimer": {
             "description": "informacja o braku porady inwestycyjnej (F-37)",
             "title": "Disclaimer",
             "type": "string"
+          },
+          "funding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundingForecast"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "funding w kolejnym rozliczeniu (null: brak świeżych danych albo pomiaru)"
           },
           "horizon_hours": {
             "enum": [
@@ -1983,6 +2904,8 @@
           "paths",
           "touch",
           "checked",
+          "confident",
+          "funding",
           "note",
           "disclaimer"
         ],
@@ -3443,6 +4366,14 @@
         "additionalProperties": false,
         "description": "Dziennik sygnałów (najnowsze pierwsze) z wynikiem łącznym rozliczonych.",
         "properties": {
+          "carry": {
+            "description": "dziennik carry od najnowszego",
+            "items": {
+              "$ref": "#/components/schemas/CarrySignal"
+            },
+            "title": "Carry",
+            "type": "array"
+          },
           "disclaimer": {
             "description": "informacja o braku porady inwestycyjnej (F-37)",
             "title": "Disclaimer",
@@ -3542,6 +4473,7 @@
           "total_net",
           "mean_net",
           "first_settled_at",
+          "carry",
           "types",
           "walk_forward_from",
           "walk_forward_to",
@@ -3564,7 +4496,8 @@
                 "za_malo_miesiecy_z_zyskiem",
                 "trafnosc_ponizej_progu",
                 "pewnosc_zawyzona",
-                "wynik_niedodatni"
+                "wynik_niedodatni",
+                "brak_przewagi_w_ostatnim_roku"
               ],
               "type": "string"
             },
@@ -3697,6 +4630,25 @@
             "title": "As Of",
             "type": "string"
           },
+          "carry": {
+            "description": "otwarte sygnały carry",
+            "items": {
+              "$ref": "#/components/schemas/CarrySignal"
+            },
+            "title": "Carry",
+            "type": "array"
+          },
+          "carry_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CarryTypeInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "typ carry (null: niedostępny)"
+          },
           "disclaimer": {
             "description": "informacja o braku porady inwestycyjnej (F-37)",
             "title": "Disclaimer",
@@ -3752,6 +4704,8 @@
         "required": [
           "as_of",
           "signals",
+          "carry",
+          "carry_type",
           "types",
           "enabled_types",
           "walk_forward_from",

@@ -476,3 +476,8 @@ class PostgresSignalReader:
 def spec_of(key: str) -> BarrierSpec:
     h, k = key[1:].split("_k")
     return BarrierSpec(int(h), float(k))
+
+
+# Wspólne połączenie i konektor dla dziennika carry (`carry_store`, krok S9).
+ReconnectingConnection = _Connection
+make_connector = _connector

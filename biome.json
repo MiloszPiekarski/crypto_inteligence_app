@@ -20,6 +20,7 @@
       "!apps/web/app/tokens.css",
       "!apps/web/lib/format.wektory.json",
       "!packages/contracts/openapi/openapi.json",
+      "!services/platform/src/goatcash/signals/config/carry/model",
       "!packages/contracts/src/api.ts"
     ]
   },

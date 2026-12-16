@@ -54,9 +54,10 @@
 #   - własność obiektu albo uprawnienie do funkcji, bazy, parametru (pg_shdepend, cały klaster);
 #   - brak któregokolwiek uprawnienia z listy.
 #
-# Limit połączeń konta (CONNECTION LIMIT): 10, a goatcash_worker 20. Proces worker trzyma 13
+# Limit połączeń konta (CONNECTION LIMIT): 10, a goatcash_worker 20. Proces worker trzyma 15
 # połączeń (WORKER_DB_CONNECTIONS w goatcash/agents/__main__.py: 8, 3 narracji, Ledger
-# sygnałów i kolejka powiadomień; 14 ze źródłem cen modelu sygnałów przy włączonym typie), a obok niego
+# sygnałów, kolejka powiadomień, dziennik carry i odczyt danych carry; 16 ze źródłem cen
+# modelu sygnałów przy włączonym typie), a obok niego
 # tym samym kontem działają raporty (agents-report.yml: 2, ml-report.yml: 1) i ponowne
 # połączenie po zerwaniu; przy limicie 10 jedenastym połączeniem był odczyt dowodów narracji
 # (lekcje 08.12.2026). Suma limitów kont (api 20, ingest, users, panel po 10, worker 20) jest
@@ -85,6 +86,8 @@ case "$KIND" in
     # E19c (ADR-0011): funding i open interest kontraktów wieczystych, zapis bez nadpisywania
     GRANTS+=";funding_rates=SELECT,INSERT(instrument_id|ts|rate|source)"
     GRANTS+=";open_interest=SELECT,INSERT(instrument_id|ts|open_interest|source)"
+    # S9 (decyzja S25): premia kontraktów (basis) do carry, zapis bez nadpisywania
+    GRANTS+=";premium_index=SELECT,INSERT(instrument_id|ts|premium|source)"
     GRANTS+=";$OUTBOX"
     ;;
   worker)
@@ -107,6 +110,10 @@ case "$KIND" in
     # Powiadomienia (E19c): treść zapisana raz (bez UPDATE klucza i treści), UPDATE tylko
     # przejęcia i wyniku wysyłki
     GRANTS+=";notifications=SELECT,INSERT(event_key|channel|body|expires_at),UPDATE(claimed_at|sent_at|error|attempts)"
+    # Carry (S9, decyzja S25): odczyt fundingu i premii do cech i rozliczenia; dziennik carry
+    # jak Ledger: plan zapisany raz, UPDATE tylko kolumn rozliczenia
+    GRANTS+=";funding_rates=SELECT;premium_index=SELECT"
+    GRANTS+=";carry_signals=SELECT,INSERT(public_id|asset_id|quote_asset_id|exchange|model_version|type_status|as_of|hours|close_by|confidence|expected_net|price|premium_entry),UPDATE(status|funding_sum|premium_exit|net|closed_at)"
     GRANTS+=";$OUTBOX"
     ;;
   users)

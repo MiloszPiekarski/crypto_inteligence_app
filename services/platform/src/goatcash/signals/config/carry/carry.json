@@ -1,0 +1,42 @@
+{
+  "version": "carry-bybit-2026-12-15",
+  "source": "python -m goatcash.signals carry (funding i premia bybit, świece candles.parquet; pełny wynik: carry-raport.json)",
+  "exchange": "bybit",
+  "hours": 168,
+  "cost": 0.0024000000000000002,
+  "period": {
+    "from": "2024-01-01",
+    "to": "2026-12-04"
+  },
+  "policy": "jedna transakcja carry na parę naraz, najwyżej 3 naraz, pierwszeństwo wyższej pewności (jak na żywo); decyzja co 8 h; próg 0,60; koszty zleceń z limitem 0,24% za cztery strony; ostrożna kalibracja (dolna granica Wilsona); miesiące kalendarzowe UTC",
+  "walk_forward": {
+    "n": 54,
+    "hit_rate": 0.851852,
+    "mean_net": 0.00133844,
+    "months": 14,
+    "months_positive": 12,
+    "mean_p": 0.817073
+  },
+  "recent_365d": {
+    "n": 0,
+    "hit_rate": 0.0,
+    "mean_net": 0.0
+  },
+  "by_year": {
+    "2024": {
+      "n": 36,
+      "hit_rate": 0.916667,
+      "mean_net": 0.00190014
+    },
+    "2025": {
+      "n": 18,
+      "hit_rate": 0.722222,
+      "mean_net": 0.00021504
+    }
+  },
+  "status": "wyłączony",
+  "model": {
+    "artifact_id": "carry_168h_d79b729087d3",
+    "manifest_sha256": "d79b729087d30583b223f6410ecaa1808509f0a6e454eacfdd139a3ee39db858"
+  }
+}

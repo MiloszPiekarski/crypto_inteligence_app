@@ -8,10 +8,15 @@ import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
 import { strefaZadania } from "@/lib/strefa-serwer";
 import {
+  carryLataSlowami,
+  carryNaZywo,
+  carryTypSlowami,
   czynnosc,
   dataDnia,
+  krokiCarry,
   naZywoTypu,
   ocenialny,
+  POWODY,
   powodyTypu,
   STATUS_TYPU,
   STATUSY,
@@ -133,6 +138,28 @@ function TabelaTypow({ t }: { t: SignalsNow }) {
   );
 }
 
+function wniosekSygnalow(t: SignalsNow): string {
+  const kierunek =
+    t.signals.length === 1 ? "1 sygnał kierunku" : `${t.signals.length} sygnały kierunku`;
+  const carry = t.carry.length === 1 ? "1 sygnał carry" : `${t.carry.length} sygnały carry`;
+  if (t.signals.length > 0 || t.carry.length > 0) {
+    const czesci = [t.signals.length > 0 ? kierunek : null, t.carry.length > 0 ? carry : null];
+    return `Teraz: ${czesci.filter(Boolean).join(" i ")}. Każdy ma pewność co najmniej 60% i dodatni oczekiwany wynik po kosztach.`;
+  }
+  if (t.carry_type && t.carry_type.status !== "wyłączony") {
+    return "Teraz nie ma otwartych sygnałów. Sygnały kierunku (kup albo sprzedaj) nie mają przewagi; carry ma przewagę w teście i czeka na moment z pewnością co najmniej 60%.";
+  }
+  return t.enabled_types === 0
+    ? "Teraz nie ma sygnałów: żaden typ sygnału nie ma potwierdzonej przewagi, więc aplikacja milczy zamiast zgadywać."
+    : "Teraz nie ma sygnałów: model nie widzi dziś żadnej waluty z pewnością co najmniej 60%.";
+}
+
+const STAN_CARRY = {
+  open: "otwarty",
+  closed: "zamknięty po 7 dniach",
+  invalidated: "nierozliczony (brak danych)",
+} as const;
+
 function Brak() {
   return <span className="drugorzedny">—</span>;
 }
@@ -172,11 +199,7 @@ export default async function Sygnaly() {
       <div className="kino-tresc">
         <Naglowek>
           <p className="kino-lead" data-testid="sygnaly-wniosek">
-            {t.signals.length > 0
-              ? `Teraz ${t.signals.length === 1 ? "jest 1 sygnał" : `są sygnały: ${t.signals.length}`}. Każdy ma pewność co najmniej 60% i dodatni oczekiwany wynik po kosztach.`
-              : t.enabled_types === 0
-                ? "Teraz nie ma sygnałów: żaden typ sygnału nie ma potwierdzonej przewagi, więc aplikacja milczy zamiast zgadywać."
-                : "Teraz nie ma sygnałów: model nie widzi dziś żadnej waluty z pewnością co najmniej 60%."}
+            {wniosekSygnalow(t)}
           </p>
           <p className="kino-drugorzedny">
             Następne sprawdzenie: {czas(t.next_check, strefa)}. {t.note}
@@ -196,6 +219,59 @@ export default async function Sygnaly() {
           ) : (
             <p className="drugorzedny" data-testid="sygnaly-brak">
               Brak aktywnych i otwartych sygnałów.
+            </p>
+          )}
+        </section>
+
+        <section className="kino-panel stos" data-kino-panel aria-labelledby="carry-tytul">
+          <h2 id="carry-tytul" className="kino-h3">
+            Carry teraz
+          </h2>
+          <p className="drugorzedny">
+            Carry nie zgaduje kierunku ceny: kupujesz walutę na spot i sprzedajesz kontrakt
+            wieczysty na tę samą ilość, więc ruch ceny się znosi, a zarabiasz funding, gdy jest
+            dodatni (płacą go wtedy kupujący kontrakt). Model wskazuje chwile, gdy po kosztach
+            wychodzi na plus.
+          </p>
+          {t.carry_type ? (
+            <>
+              <p data-testid="carry-typ">
+                Status: {STATUS_TYPU[t.carry_type.status]}
+                {t.carry_type.status === "wyłączony"
+                  ? ` (${t.carry_type.disabled_reasons.map((r) => POWODY[r]).join("; ")})`
+                  : ""}
+                . {carryTypSlowami(t.carry_type, t.min_signals)}
+              </p>
+              <p className="drugorzedny" data-testid="carry-lata">
+                {carryLataSlowami(t.carry_type, t.min_signals)}{" "}
+                {carryNaZywo(t.carry_type, t.min_signals)}
+              </p>
+            </>
+          ) : null}
+          {t.carry.length > 0 ? (
+            <ul className="stos" data-testid="carry-teraz">
+              {t.carry.map((c) => (
+                <li key={c.signal_id} className="karta stos-maly" data-testid="karta-carry">
+                  <p className="etykieta-karty">
+                    Carry {c.asset} · pewność{" "}
+                    <span className="liczby">{procent(c.confidence, 0)}</span>
+                  </p>
+                  <ol className="stos-maly">
+                    {krokiCarry(c, strefa, t.as_of).map((k) => (
+                      <li key={k}>{k}</li>
+                    ))}
+                  </ol>
+                  {idAktywa.get(c.asset) ? (
+                    <Link href={`/aktywa/${idAktywa.get(c.asset)}`}>Strona {c.asset}</Link>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="drugorzedny" data-testid="carry-brak">
+              {t.carry_type?.status === "wyłączony"
+                ? "Brak sygnałów carry: typ jest wyłączony, więc model nie wydaje sygnałów, dopóki przewaga nie wróci w nowym teście."
+                : "Brak otwartych sygnałów carry. Model sprawdza to co 8 godzin (00:00, 08:00 i 16:00 UTC)."}
             </p>
           )}
         </section>
@@ -253,6 +329,39 @@ export default async function Sygnaly() {
                       <td>{STATUSY[s.status]}</td>
                       <td>
                         <Wynik net={s.net} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          ) : null}
+          {d && d.carry.length > 0 ? (
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
+            <section className="przewijanie" tabIndex={0} aria-label="Dziennik carry, przewijany">
+              <table data-testid="tabela-carry">
+                <caption>
+                  Sygnały carry od najnowszego; wynik po kosztach zleceń z limitem, na nominał
+                  jednej nogi.
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Chwila</th>
+                    <th scope="col">Waluta</th>
+                    <th scope="col">Pewność</th>
+                    <th scope="col">Stan</th>
+                    <th scope="col">Wynik</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.carry.map((c) => (
+                    <tr key={c.signal_id}>
+                      <td>{czas(c.as_of, strefa)}</td>
+                      <th scope="row">{c.asset}</th>
+                      <td className="liczby">{procent(c.confidence, 0)}</td>
+                      <td>{STAN_CARRY[c.status]}</td>
+                      <td className="liczby">
+                        {c.net === null || c.net === undefined ? <Brak /> : procent(c.net, 2)}
                       </td>
                     </tr>
                   ))}

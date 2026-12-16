@@ -334,8 +334,23 @@ test("kino: sygnały w scenie (zakładka, plan na stronie waluty, ścieżki, kal
   await expect(plan.getByTestId("plan-kroki").locator("li")).toHaveCount(5);
   const przyszlosc = page.getByTestId("przyszlosc");
   await expect(przyszlosc.getByTestId("przyszlosc-opis")).toContainText("9 na 10 symulacji");
+  // S10a: pewne prognozy z najgorszym rokiem i pominiętymi, 30 dni wprost bez prognoz
+  await expect(przyszlosc.getByTestId("przyszlosc-pewne")).toContainText("w najgorszym roku");
+  await expect(przyszlosc.getByTestId("przyszlosc-pewne")).toContainText("pomijamy");
+  await expect(przyszlosc.getByTestId("przyszlosc-pewne-od")).toContainText("Prognozy liczone od");
+  await expect(przyszlosc.getByTestId("przyszlosc-miesiac")).toContainText(
+    "Na 30 dni nie pokazujemy żadnej prognozy",
+  );
+  // S10b: funding w kolejnym rozliczeniu z atrapy (stawka niska: przedziały i znak)
+  await expect(przyszlosc.getByTestId("przyszlosc-funding")).toContainText(
+    "Kolejne rozliczenie fundingu BTCUSDT na Bybit",
+  );
+  await expect(przyszlosc.getByTestId("przyszlosc-funding")).toContainText(
+    "stawka w kolejnym rozliczeniu wyniesie od",
+  );
   await przyszlosc.getByRole("button", { name: "7 dni" }).click();
   await expect(przyszlosc.getByTestId("przyszlosc-opis")).toContainText("Za 7 dni");
+  await expect(przyszlosc.getByTestId("przyszlosc-pewne")).toContainText("ani razu nie spadnie");
   const kalkulator = page.getByTestId("kalkulator-stopu");
   await kalkulator.getByLabel("Stop w procentach od obecnej ceny").fill("5");
   await expect(kalkulator.getByTestId("kalkulator-wynik")).toContainText("5,0% poniżej");

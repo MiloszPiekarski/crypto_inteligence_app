@@ -3,7 +3,68 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-14
+**Ostatnia aktualizacja:** 2026-12-15
+
+## Krok S10a (15.12.2026, decyzja S27): granice dotknięcia, 30 dni, pewność zależna od wahań
+
+Właściciel: „co dalej po S9, jak podnieść pewność?”, „Tak, zaczynaj S10”. Plan S10–S13
+w roadmapie (decyzja S27). S10a (gałąź `claude/E19-S10-pewne-prognozy`, na S9): granice
+„w ciągu H ani razu nie spadnie poniżej X / nie wzrośnie powyżej Y” i prognozy na 30 dni.
+Niezależna recenzja w dwóch rundach (`docs/recenzje/sygnaly-e19-recenzja-s10a.md`) znalazła
+2 blokery, także w pasmach z S8: kwantyle z niepełnego wycinka danych i pewność nieprawdziwa
+przy wahaniach niższych niż zwykle. Po poprawkach: kalibracja w pięciu koszykach wahań,
+decyzje co 6 h, reguła z najgorszym rokiem i przedziałem blokowym. Wynik: 24 h 4–11 z 11
+prognoz zależnie od wahań, 7 dni 0–8, 30 dni żadna (strona mówi to wprost). Raport `docs/praca/raport-sygnaly-s10.md`.
+PR #340 (S10a). **S10b** (gałąź `claude/E19-S10b-funding`, na S10a): prognoza fundingu Bybit
+w kolejnym rozliczeniu na stronie waluty: przedziały 90 i 95% (stany ujemny, niski, bazowy)
+i znak tylko na poziomie obietnicy ≥ 60%, który trzymał pewność w teście. Po niezależnej
+recenzji (`docs/recenzje/sygnaly-e19-recenzja-s10b.md`) kalibracja liczona na żywo z ostatnich
+90 dni `funding_rates`; do czasu, aż baza ma 90 dni rozliczeń (ingest po wdrożeniu uzupełnia
+historię do 120 dni), strona mówi, że prognozy nie ma. SELECT na `funding_rates` dla api.
+
+## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
+
+Właściciel przekazał specyfikację „Mózg AI do tradingu krypto” (PDF z 13.12.2026) z prośbą:
+najpierw wszystko do dokumentacji w odpowiednie miejsca, plan działania w tych dokumentach,
+potem sposób testowania. Zrobione w gałęzi `claude/tender-ptolemy-9g3dfb` (tylko
+dokumentacja): specyfikacja wiernie w `docs/dokumentacja/mozg-ai.md`, ADR-0012 (decyzje
+M1–M10, otwarte sprawy właściciela W1–W5), roadmapa (sekcja „Ścieżka Mózgu AI” z krokami
+M0–M7, karty E20 i E21 z mapą „moduł specyfikacji → kod”, zakresem, podziałem na PR-y
+i decyzjami M11–M14), `testy.md` sekcja 3c (zasady testów mózgu, bramki G20a–G20c
+i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta bez pytania”),
+`fundamenty.md` 0.6 i moduły `brain`, `news`, strażnik w `bot_core`, wymagania F-48–F-53,
+`CLAUDE.md`. Ta praca biegnie równolegle do S10b–S13 (druga rozmowa) i nie dotyka jej plików.
+
+- **Decyzje właściciela (ADR-0012):** W1, W2, W5 rozstrzygnięte 16.12.2026 („zrób tak,
+  żeby było jak najlepiej, ma być OGIEŃ”): pewność przewagi ≥ 95% zamiast trafności ≥ 60%
+  w kartach mózgu, tylko darmowe dane do czasu dowodu potrzeby, 20 par z rozszerzeniem do
+  30 po pomiarze. Czekają na „tak” z kwotą: W3 (budżet LLM), W4 (serwer).
+- **Niezależna recenzja planu** (`docs/recenzje/mozg-ai-plan.md`): 4 blokery i 16 uwag
+  (m.in. zamrożony okres zjadał własne dane, dolna granica zawyżona, PSR w paper
+  niezaliczalny, ścisła kolejność blokowała strażnika); wszystkie poprawione w decyzjach
+  M15–M24, `testy.md` 3c i ADR-0012.
+- **Następne:** PR dokumentacji (CI, scalenie), potem M1 / E20a (dane na żywo z WebSocket;
+  pierwszy PR kodu dodaje `gates/G20a.yaml` i wpis w `gates/requirements.yaml`
+  z niezależnym recenzentem).
+
+## Krok S8 (15.12.2026, decyzja S25): pierwsza prawdziwa przewaga (carry), pewne prognozy
+
+Carry zleceniami z limitem przechodzi strażnika na Bybit (7 dni: 88% trafności przy pewności
+84%, +0,19% na transakcję, 24 z 27 miesięcy; `docs/praca/raport-sygnaly-s8.md`). Strona aktywa
+pokazuje pasma ceny conformal z pewnością sprawdzoną poza próbą (90% → 89,7%) i prognozę
+wahań. Kierunek ceny nadal bez przewagi. PR #337 (S8) scalony 15.12.2026 (`3113887`).
+
+**S9 (carry jako sygnał), gałąź `claude/E19-S9-carry`:** migracja 0012 (`premium_index`,
+`carry_signals`), ingest premii Bybit, model z potoku produkcyjnego z ostrożną kalibracją,
+decyzja co 8 h w workerze, rozliczenie z fundingu i premii, API, panel („Carry teraz”, plan na
+stronie waluty, dziennik carry), powiadomienia. Niezależna recenzja
+(`docs/recenzje/sygnaly-e19-recenzja-s9.md`): 3 blokery i 7 ostrzeżeń, poprawione albo
+zapisane (sekcja „Poprawki”). **Najważniejsze (B1, decyzja S26):** przewaga carry pochodzi
+z 2024 r. (36 sygnałów, 92%); w 2025 r. wynik bliski zera, w ostatnich 12 miesiącach żadnego
+sygnału, bo funding spadł prawie do zera. Typ carry jest więc `wyłączony` z powodem, strona
+pokazuje to wprost; „Brak sygnału” zostaje. Sesja z 15.12 rano przerwała się w trakcie
+poprawek; dokończone w kolejnej rozmowie (ten sam dzień). PR #339: CI, scalenie przez
+właściciela (lokalna blokada na tym Macu nie pozwala asystentowi scalać), wdrożenie. Prawdziwe zlecenia składa wyłącznie właściciel.
 
 ## Audyt i poprawki strony sygnałów (14.12.2026, decyzja S24)
 
@@ -241,7 +302,10 @@ prosty język, potem szczegóły (`docs/frontend-kinowy/spojnosc.md`, zasada 12)
   panele zakładek, tabela „Rynki teraz” z zakładkami w adresie (P17); znak kozy en face
   z cząstek nad szczytem zamiast bryły 3D, bez czerwonych oczu (P18); przy znaku zakładki
   szkielet ładowania czeka ukryty, więc przy wolnej Trafności modeli nic nie wchodzi na wagę;
-  wykres „Możliwe ceny za 24 h” na telefonie z podpisami w jednej linii (P19). **⏳ PR w toku.**
+  wykres „Możliwe ceny za 24 h” na telefonie z podpisami w jednej linii (P19). **Scalony
+  12.12.2026 #315 (`82c89d2`)**; przed scaleniem lokalnie: Vitest 404, Playwright 212
+  (jeden proces), kontrola języka 69 widoków. CI 48993867142 i `deploy-staging` 48993867144
+  na `main` `82c89d2` zielone; zrzuty stagingu w `docs/praca/gui/staging-2026-12-15-fala4/`.
 - **Koszt LLM:** fale 3 i 4 bez wywołań modeli. Stan łączny: sekcja „Audyt końcowy rozszerzenia
   09.12.2026 (ponowny, 12.12.2026)” na początku pliku (najwyżej ok. 9,23 USD z 10 USD do
   końca 12.12.2026).

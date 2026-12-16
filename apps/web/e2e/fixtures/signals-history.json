@@ -88,6 +88,29 @@
   "total_net": -0.006000000000000005,
   "mean_net": -0.0030000000000000027,
   "first_settled_at": "2026-12-02T11:00:00Z",
+  "carry": [
+    {
+      "signal_id": "01a1f2a0-4e00-7fe9-9d3a-299511a2fd70",
+      "asset": "BTC",
+      "quote": "USDT",
+      "exchange": "bybit",
+      "type_status": "testowy",
+      "as_of": "2026-11-20T08:00:00Z",
+      "hours": 168,
+      "enter_until": "2026-11-20T09:00:00Z",
+      "close_by": "2026-11-27T08:00:00Z",
+      "confidence": 0.82,
+      "expected_net": 0.00133844,
+      "price": 97000.0,
+      "premium_entry": 0.00034,
+      "status": "closed",
+      "funding_sum": 0.0029,
+      "premium_exit": 0.00012,
+      "net": 0.00072,
+      "closed_at": "2026-11-27T09:05:00Z",
+      "recorded_at": "2026-11-20T08:05:00Z"
+    }
+  ],
   "types": [
     {
       "signal_type": "H24_k1",

@@ -941,3 +941,34 @@ a ruch w dół na 7 dni był niedoszacowany o 3–6 pkt proc. (okres z kilkoma s
 Nie dopasowujemy symulacji do tego okresu (to byłoby dopasowanie do testu); te liczby są
 pokazywane pod wykresem, a przy kalkulatorze stopu zastrzeżenie, że szansa wybicia stopu pod
 ceną to dolna granica (pole `checked` w API, recenzja S24).
+
+**Carry (S8, S9, decyzja S25):** kup walutę na spot i sprzedaj kontrakt wieczysty na tę samą
+ilość na Bybit (zlecenia z limitem, koszt 0,24% za cztery strony); wynik = funding rozliczony
+w czasie trzymania (7 dni) + spadek premii kontraktu − koszty. Cechy: funding (ostatni, doba,
+tydzień, z-score), premia (bieżąca, doba, z-score, zmiana), rangi przekrojowe, funding BTC,
+zwroty i zmienność, liczone jedną funkcją przy treningu i na żywo, bez danych spoza chwili
+decyzji. LightGBM, walk-forward od 2024-01-01 z embargiem, ostrożna kalibracja (dolna granica
+Wilsona bloku izotonicznego). Wynik poza próbą polityką jak na żywo: 54 sygnały, trafność 85%
+przy pewności 82%, +0,13% na transakcję, zysk w 12 z 14 miesięcy, ale prawie wyłącznie
+w 2024 r. (36 sygnałów, 92%); w 2025 r. 18 sygnałów i wynik bliski zera, w ostatnich
+12 miesiącach testu żadnego. Strażnik ma więc kryterium świeżości (decyzja S26: w ostatnich
+365 dniach testu co najmniej 10 sygnałów, trafność ≥ 60%, wynik > 0) i typ jest
+`wyłączony`. Sygnał carry jest ważny do wejścia przez godzinę po decyzji, a obie nogi
+zamyka się po rozliczeniu fundingu w terminie. Reguła bez modelu („zawsze carry”) traci:
+przewagę daje wybór chwili.
+
+**Pewne prognozy ceny (S8, S10a, decyzje S25 i S27):** pasma conformal na zwrocie
+standaryzowanym z = ln(C_(t+H) / C_t) / (σ_EWMA · √H) oraz granice dotknięcia z dołków
+i szczytów świec 1 h w (t, t + H]; granica = cena · e^(q · σ_EWMA · √H), kwantyle q
+z przypadków wszystkich par z ostatnich 730 dni o wyniku znanym przed chwilą prognozy, osobno
+w pięciu koszykach wahań r = σ_EWMA / mediana σ dobowej z 30 dni (< 0,75; 0,75–0,9;
+0,9–1,15; 1,15–1,5; ≥ 1,5).
+Decyzje co 6 h; walk-forward od 2024-01-01. Na stronie tylko prognozy, które w bieżącym
+koszyku trafiały najwyżej 1 pkt proc. rzadziej, niż obiecują, w każdym roku najwyżej 5 pkt
+proc. rzadziej, z dolną granicą 95% przedziału z bootstrapu bloków 3 miesięcy najwyżej
+2 pkt proc. poniżej obietnicy; każda z pokryciem i najgorszym rokiem, liczba pominiętych
+wprost. Wyniki: `docs/praca/raport-sygnaly-s10.md` (30 dni: żadna prognoza nie przechodzi).
+Funding (S10b): przedział następnej stawki = stawka ostatnia + kwantyle zmiany z ostatnich
+90 dni w koszyku stawki (ujemna, niska, bazowa 0,01%, wysoka); znak z częstości dodatniej
+stawki w koszyku, pokazywany tylko przy obietnicy ≥ 60% trzymanej w teście na tym samym
+poziomie obietnicy; ta sama reguła pokazywania.
