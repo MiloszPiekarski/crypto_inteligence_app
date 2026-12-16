@@ -1,0 +1,38 @@
+baza short 24h: wybór 0.4512 test 0.4784 śr. wynik test wszystkie -0.00191
+sygnały 313 różne dni 53 trafność po dniach 0.568 dni z zyskiem 0.566 śr. wynik dnia 0.00149
+par na dzień: mediana 3.0 max 18
+  2026-01 50 0.56 -0.0006 dni 5
+  2026-05 10 0.6 0.0042 dni 4
+  2026-06 48 0.708 0.0209 dni 6
+  2026-07 42 0.714 0.0132 dni 12
+  2026-08 14 0.857 0.003 dni 4
+  2026-09 38 0.605 -0.0079 dni 11
+  2026-10 93 0.57 0.0001 dni 9
+  2026-11 1 1.0 0.0943 dni 1
+  2026-12 17 1.0 0.1296 dni 1
+  AAVE 24 0.667
+  ADA 19 0.737
+  APT 17 0.647
+  ATOM 16 0.688
+  AVAX 18 0.778
+  BCH 15 0.6
+  BTC 1 1.0
+  DOGE 15 0.667
+  DOT 20 0.55
+  ETC 14 0.714
+  ETH 4 0.5
+  FIL 23 0.696
+  LINK 13 0.615
+  LTC 12 0.667
+  NEAR 30 0.533
+  SOL 13 0.769
+  TRX 2 0.5
+  UNI 27 0.519
+  XLM 19 0.684
+  XRP 11 0.818
+wybór: sygnały 104 trafność 0.5096 wynik 0.00662 dni 15
+test próg 0.5 1842 0.5385
+test próg 0.55 313 0.6518
+test próg 0.6 119 0.6723
+test próg 0.65 85 0.6588
+test próg 0.7 79 0.6709
