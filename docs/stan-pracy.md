@@ -93,6 +93,20 @@ wdrożeniu sprawdzić dostęp serwera do Binance (`quarterly` w `GET /v1/signals
 API, panel w `/sygnaly` i plan na stronie BTC/ETH. Raport `docs/praca/raport-sygnaly-s12.md`.
 PR-y: #339 (S9) i #340 (S10a) scalone; #341 (S10b) czeka na CI.
 
+## Krok S12a (15.12.2026, decyzja S28): kontrakty kwartalne
+
+Kolejność zmieniona na prośbę właściciela („Tak, najpierw S12”); S11 (automatyczny trening
+carry) później, a jego eksperyment W3 jest na gałęzi `claude/E19-S11-carry-powrot` (przewaga
+carry z 2024 r. prawdziwa także na cenach Bybit i przy wejściu +1 h, od 2025 r. brak;
+`docs/praca/raport-sygnaly-s11.md`). S12a (gałąź `claude/E19-S12-kwartalne`): kup spot,
+sprzedaj kontrakt kwartalny Binance, trzymaj do wygaśnięcia; po niezależnej recenzji (model
+rozliczenia 60/30 min, koszty 0,27% z opłatą za rozliczenie, depozyt ≥ 2,5× albo konto
+portfelowe) przy premii po kosztach ≥ 5% rocznie zysk w 100% z 1764 wejść (34 kontrakty,
+najgorszy +0,20%). Dziś premia ok. 1,4% rocznie, więc strona pokaże „brak sygnału”. Po
+wdrożeniu sprawdzić dostęp serwera do Binance (`quarterly` w `GET /v1/signals`). Migracja 0013, ingest Binance, uprawnienia,
+API, panel w `/sygnaly` i plan na stronie BTC/ETH. Raport `docs/praca/raport-sygnaly-s12.md`.
+PR-y: #339 (S9) i #340 (S10a) scalone; #341 (S10b) czeka na CI.
+
 ## Krok S10a (15.12.2026, decyzja S27): granice dotknięcia, 30 dni, pewność zależna od wahań
 
 Właściciel: „co dalej po S9, jak podnieść pewność?”, „Tak, zaczynaj S10”. Plan S10–S13
@@ -109,6 +123,31 @@ i znak tylko na poziomie obietnicy ≥ 60%, który trzymał pewność w teście.
 recenzji (`docs/recenzje/sygnaly-e19-recenzja-s10b.md`) kalibracja liczona na żywo z ostatnich
 90 dni `funding_rates`; do czasu, aż baza ma 90 dni rozliczeń (ingest po wdrożeniu uzupełnia
 historię do 120 dni), strona mówi, że prognozy nie ma. SELECT na `funding_rates` dla api.
+
+## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
+
+Właściciel przekazał specyfikację „Mózg AI do tradingu krypto” (PDF z 13.12.2026) z prośbą:
+najpierw wszystko do dokumentacji w odpowiednie miejsca, plan działania w tych dokumentach,
+potem sposób testowania. Zrobione w gałęzi `claude/tender-ptolemy-9g3dfb` (tylko
+dokumentacja): specyfikacja wiernie w `docs/dokumentacja/mozg-ai.md`, ADR-0012 (decyzje
+M1–M10, otwarte sprawy właściciela W1–W5), roadmapa (sekcja „Ścieżka Mózgu AI” z krokami
+M0–M7, karty E20 i E21 z mapą „moduł specyfikacji → kod”, zakresem, podziałem na PR-y
+i decyzjami M11–M14), `testy.md` sekcja 3c (zasady testów mózgu, bramki G20a–G20c
+i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta bez pytania”),
+`fundamenty.md` 0.6 i moduły `brain`, `news`, strażnik w `bot_core`, wymagania F-48–F-53,
+`CLAUDE.md`. Ta praca biegnie równolegle do S10b–S13 (druga rozmowa) i nie dotyka jej plików.
+
+- **Decyzje właściciela (ADR-0012):** W1, W2, W5 rozstrzygnięte 16.12.2026 („zrób tak,
+  żeby było jak najlepiej, ma być OGIEŃ”): pewność przewagi ≥ 95% zamiast trafności ≥ 60%
+  w kartach mózgu, tylko darmowe dane do czasu dowodu potrzeby, 20 par z rozszerzeniem do
+  30 po pomiarze. Czekają na „tak” z kwotą: W3 (budżet LLM), W4 (serwer).
+- **Niezależna recenzja planu** (`docs/recenzje/mozg-ai-plan.md`): 4 blokery i 16 uwag
+  (m.in. zamrożony okres zjadał własne dane, dolna granica zawyżona, PSR w paper
+  niezaliczalny, ścisła kolejność blokowała strażnika); wszystkie poprawione w decyzjach
+  M15–M24, `testy.md` 3c i ADR-0012.
+- **Następne:** PR dokumentacji (CI, scalenie), potem M1 / E20a (dane na żywo z WebSocket;
+  pierwszy PR kodu dodaje `gates/G20a.yaml` i wpis w `gates/requirements.yaml`
+  z niezależnym recenzentem).
 
 ## Krok S8 (15.12.2026, decyzja S25): pierwsza prawdziwa przewaga (carry), pewne prognozy
 
