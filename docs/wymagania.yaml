@@ -477,6 +477,54 @@ functional:
     source: doprecyzowanie
     accepted: 2026-12-13
     note: nowy etap ścieżki sygnałów (ADR-0011); dane derywatów z karty E4 („Dokończenie w ścieżce produktu”), alerty z karty E13
+  - id: F-48
+    stage: E20
+    title: Dane na żywo z WebSocket (świece 1 min, transakcje, arkusz 20 poziomów, funding, OI, likwidacje) z dwoma znacznikami czasu i kontrolą jakości
+    measure: testy G20a (kasety wiadomości, wstrzyknięte awarie, porównanie REST i WebSocket), raport 7 dni ze stagingu
+    target: 100% zgodnych pól i rekordów z exchange_ts i received_at; 0 nieuzupełnionych dziur w świecach 1 min przez 7 dni; opóźnienie p99 < 5 s; CPU procesu stream p95 < 60% rdzenia; cechy z historii i na żywo zgodne do 1e-9 (ta sama giełda, widok na chwilę t)
+    gate: G20a
+    track: produkt
+    source: roadmapa
+  - id: F-49
+    stage: E20
+    title: Laboratorium (cechy minutowe point-in-time, backtester zdarzeniowy minutowy z kosztami, rejestr prób)
+    measure: testy G20b (≥ 20 scenariuszy policzonych ręcznie, test odtworzenia strumienia, brak zaglądania w przyszłość)
+    target: wynik transakcji co do 0,01 USDT; identyczne zlecenia w backteście i na odtworzonym strumieniu; 100% przebiegów w rejestrze prób
+    gate: G20b
+    track: produkt
+    source: roadmapa
+  - id: F-50
+    stage: E20
+    title: Ocena okazji (skanery, zespół 20 modeli rozkładowych w R, conformal, detektor nowości, dowód historyczny, klasy A/B/Obserwacja)
+    measure: testy G20c (wartości referencyjne komponentów, sygnał i szum, brak zaglądania w przyszłość), raport zamrożonego okresu z rejestrem prób
+    target: część techniczna (zalicza bramkę) — komponenty = wartości referencyjne, 0 kart A/B na ≥ 300 przebiegów szumu, przewaga +0,3R wykryta w ≥ 80%, trzy rozłączne okna, deduplikacja epizodów; część ekonomiczna (dopuszcza rodzinę do kart A/B) — ≥ 300 zdeduplikowanych sygnałów na walk-forward, ≥ 100 na zamrożonym okresie, dolna granica różnicy z ML i bez ML > 0 z korektą Holma, pokrycie 80% w 77–83% przy n ≥ 700 albo w dwumianowym przedziale 99%
+    gate: G20c
+    track: produkt
+    source: roadmapa
+  - id: F-51
+    stage: E21
+    title: Strażnik ryzyka z twardymi regułami, detektor reżimu, silnik decyzji, karta decyzji JSON i dziennik decyzji z odtwarzaniem
+    measure: testy G21a (przypadki brzegowe reguł, Hypothesis, import-linter, odtworzenie krachów 03.2020, 05.2021, 05.2022, 11.2022, 08.2024, odtworzenie decyzji z dziennika)
+    target: 0 naruszeń niezmienników strażnika przed transakcją (także w 5 krachach z wymuszonymi kartami i poślizgiem ×10); 0 importów modułów AI w goatcash.bot_core; 100 losowych decyzji odtworzonych (ta sama decyzja, liczby do 1e-9)
+    gate: G21a
+    track: produkt
+    source: roadmapa
+  - id: F-52
+    stage: E21
+    title: Analityk newsów LLM, katalog zdarzeń i panel mózgu (stan systemu, pogoda rynkowa, okazje, pozycje, zdrowie strategii, dziennik, karta decyzji)
+    measure: testy G21b (atrapa LLM i schemat rekordu, walidator kierunku i liczb, Vitest, Playwright, axe, liczby = API), protokół „karta decyzji bez pytania”
+    target: 100% rekordów zgodnych ze schematem; 0 naruszeń axe critical i serious; 0 rozbieżności liczb ekranu i API; 100% poprawnych odpowiedzi w protokole
+    gate: G21b
+    track: produkt
+    source: roadmapa
+  - id: F-53
+    stage: E21
+    title: Paper trading całego mózgu na żywo i uczenie ciągłe (douczanie, dryf, PSR, CUSUM, kalibracja)
+    measure: testy G21c (mistrz i pretendent, sztuczny dryf, CUSUM, kalibracja), raport paper tradingu
+    target: 100 transakcji paper w najwyżej 12 tygodni; wynik po kosztach ≥ +0,2R z dolną granicą > 0; PSR ≥ 95% na wynikach transakcji w R; obsunięcie ≤ 15%; pokrycie 80% w dwumianowym przedziale 99%; wynik w przedziale 80% z backtestu; paper = backtest (< 1% różnicy, G14a)
+    gate: G21c
+    track: produkt
+    source: roadmapa
 
 # Przepisane z tabeli „Wymagania niefunkcjonalne (wyciąg)” roadmapy E2.
 non_functional:
