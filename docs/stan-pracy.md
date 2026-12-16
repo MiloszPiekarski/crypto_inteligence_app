@@ -34,6 +34,10 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   żeby było jak najlepiej, ma być OGIEŃ”): pewność przewagi ≥ 95% zamiast trafności ≥ 60%
   w kartach mózgu, tylko darmowe dane do czasu dowodu potrzeby, 20 par z rozszerzeniem do
   30 po pomiarze. Czekają na „tak” z kwotą: W3 (budżet LLM), W4 (serwer).
+- **Niezależna recenzja planu** (`docs/recenzje/mozg-ai-plan.md`): 4 blokery i 16 uwag
+  (m.in. zamrożony okres zjadał własne dane, dolna granica zawyżona, PSR w paper
+  niezaliczalny, ścisła kolejność blokowała strażnika); wszystkie poprawione w decyzjach
+  M15–M24, `testy.md` 3c i ADR-0012.
 - **Następne:** PR dokumentacji (CI, scalenie), potem M1 / E20a (dane na żywo z WebSocket;
   pierwszy PR kodu dodaje `gates/G20a.yaml` i wpis w `gates/requirements.yaml`
   z niezależnym recenzentem).

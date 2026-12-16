@@ -16,6 +16,16 @@
 - **Pierwszeństwo:** gdy ten plik i ADR-0012 mówią co innego, obowiązuje ADR-0012
   (odstępstwa są tam zapisane jawnie, z powodem). Progi z tabel są „wartościami
   startowymi do ustawienia w konfiguracji” (tak mówi sama specyfikacja).
+- **Jawne odstępstwa od tego pliku (16.12.2026):** (1) jedna liczba „pewności” na karcie:
+  poziom ufności 95% dolnej granicy wyniku, z korektą na liczbę prób (W1, decyzja
+  właściciela; ADR-0012), wbrew zdaniu „system nie pokazuje jednej liczby pewności”;
+  trafność transakcji tylko jako fakt historyczny; (2) test kroku 3 ma część techniczną,
+  która odblokowuje kroki 4–5, i ekonomiczną, która dopuszcza rodzinę do kart A/B
+  i odblokowuje paper i bota (decyzja M16); (3) paper trading do 100 transakcji, najwyżej
+  12 tygodni, PSR na wynikach transakcji (decyzja M24); (4) „≥ 300 transakcji w teście”
+  liczone jako zdeduplikowane sygnały na walk-forward, ≥ 100 na zamrożonym okresie
+  (decyzje M18, M16); (5) krok 7 korzysta z etapu bota E14 (decyzja M20). Szczegóły:
+  roadmapa, karta E20, decyzje M15–M24.
 
 ## Cel
 

@@ -115,8 +115,10 @@ Stan repozytorium 16.12.2026 (odczyt kodu, nie założenia):
    w raporcie kroku); historyczny arkusz zleceń tylko z własnego zapisu (płatny Tardis:
    W2).
 6. **Miejsce na dysku mierzone przed włączeniem** (decyzja M5). Pełny arkusz 20 poziomów
-   co sekundę dla 30 par to rząd 1–2 GB dziennie bez kompresji, więcej niż zniesie wolumen
-   100 GB w rok. Dlatego: w bazie tylko agregaty minutowe (`orderbook_top`,
+   co sekundę dla 30 par na 2 giełdach to ok. 3 GB dziennie bez kompresji i 0,4–0,8 GB po
+   zstd, czyli 150–300 GB rocznie bez retencji, więcej niż wolumen 100 GB (poprawka po
+   recenzji planu). Dlatego: retencja (decyzja M22: 30 dni co 1 s, potem co 10 s, po roku
+   tylko agregaty), w bazie tylko agregaty minutowe (`orderbook_top`,
    `trades_agg_1m`, cechy), surowe migawki w Parquet z kompresją i retencją; krok M1
    mierzy przez tydzień rzeczywisty przyrost (GB/dzień) i zapisuje prognozę na 12
    miesięcy. Przekroczenie 70% wolumenu w prognozie = pytanie do właściciela (W4), nie
@@ -128,14 +130,17 @@ Stan repozytorium 16.12.2026 (odczyt kodu, nie założenia):
    w tabeli S roadmapy i bez nowych migracji o numerach zajętych przez otwarte PR-y
    (numer migracji E20 ustalany na aktualnym `main` w chwili PR). Po scaleniu S13
    karta decyzji klasy A/B zastępuje plan transakcji E19 na stronie waluty (z tym samym
-   Ledgerem: każda karta A/B jest sygnałem zapisanym przed faktem), a S6 (papierowe
-   wykonanie) i E14 wchodzą w kroki M6 i M7.
+   Ledgerem: każda karta A/B jest sygnałem zapisanym przed faktem), ale tylko dla rodzin
+   setupów, które przeszły część ekonomiczną G20c; dla pozostałych par zostaje plan E19
+   (po recenzji planu: inaczej strona mogłaby stracić jedyne działające sygnały). S6
+   (papierowe wykonanie) i E14 wchodzą w kroki M6 i M7 (decyzja M20 w karcie E20).
 8. **Każda decyzja w dzienniku** (decyzja M7). Dziennik decyzji zapisuje każdą decyzję
    mózgu, także Obserwację i weto strażnika, z hashem danych wejściowych, wersjami cech,
    modeli i konfiguracji; polecenie `python -m goatcash.brain replay <id>` odtwarza
    decyzję bit w bit (bramka G21a).
 9. **Zamrożony okres i rejestr prób** (decyzja M8). Ostatnie 6 miesięcy historii
-   w chwili startu M3 są zamrożone: granica zapisana w repo z hashem, kod treningu
+   z archiwów w chwili startu M3 są zamrożone (modele M3 używają tylko cech
+   archiwalnych; cechy z własnego WebSocketu wchodzą w M6 jako pretendent, decyzja M15): granica zapisana w repo z hashem, kod treningu
    i badań odmawia czytania danych za granicą, a jedyne użycie zamrożonego okresu jest
    wpisem w rejestrze prób (druga próba na tym samym okresie = błąd testu). Każdy przebieg
    strategii (także nieudany) trafia do rejestru prób; wynik raportujemy z korektą za
@@ -170,8 +175,13 @@ i W5 jest historyczna.
    klasy ze specyfikacji (zgodność modeli, znana sytuacja, liczba podobnych sygnałów,
    zdrowa strategia) oraz weto strażnika ryzyka nie zostało użyte. Inaczej: Obserwacja.
 2. **Jedyna liczba nazywana „pewnością”** na karcie mózgu, na stronie, w API i w tekstach
-   modeli językowych to pewność, że przewaga istnieje: P(EV > 0) z tego samego bootstrapu.
-   Dla kart A/B wynosi z definicji co najmniej 95%. Warunek właściciela z ADR-0011
+   modeli językowych to poziom ufności dolnej granicy: „przewaga potwierdzona na poziomie
+   95% (z korektą na N prób): dolna granica wyniku +0,18R”. Liczy się ją w oknie dowodu,
+   rozłącznym z treningiem i z oknem, w którym wybrano próg (decyzja M17), z korektą Holma
+   na liczbę podzbiorów z rejestru prób; bez tego dolna granica byłaby zawyżona (recenzja
+   planu, B2). To jest poziom ufności, a nie prawdopodobieństwo; karta nie pokazuje
+   liczby „P(EV > 0)”, bo dla kart A/B wychodzi ona 95–100% z samej konstrukcji i nic nie
+   mówi. Informację niesie dolna granica w R. Warunek właściciela z ADR-0011
    („żadnych wyników w okolicy 50% pewności”) jest więc zachowany i zaostrzony: próg
    z 60% rośnie do 95%, tylko dotyczy pewności przewagi, a nie pojedynczej transakcji.
 3. **Trafność pojedynczych transakcji** (np. „wygrywa 47%”) jest faktem historycznym, nie
@@ -193,6 +203,17 @@ i W5 jest historyczna.
 | W3  | Budżet LLM dla analityka newsów (każdy news analizowany 5 razy) i raportu tygodniowego; limit 10 USD z ADR-0009 jest prawie wyczerpany.                                                                                                                                                                                                                                                                | Najpierw atrapa w CI i tani model przez bramę LLM z dziennym limitem kosztu; kwota miesięczna do decyzji przed włączeniem na stagingu, z pomiarem liczby newsów dziennie z M5.                                                                                                                                                                                                                            | Analityk działa tylko na atrapie; na stagingu wyłączony.                                                                                                  |
 | W4  | Zasoby serwera: 2 OCPU / 12 GB i 100 GB dysku; Always Free pozwala na 4 OCPU / 24 GB A1 i 200 GB wolumenów łącznie.                                                                                                                                                                                                                                                                                    | Zmiana dopiero po pomiarze z M1 (miejsce, CPU, RAM przez tydzień); `terraform plan` z liczbami uruchamia właściciel.                                                                                                                                                                                                                                                                                      | Bez zmian; retencja surowych danych dobrana do 100 GB.                                                                                                    |
 | W5  | Lista coinów: specyfikacja mówi „np. 30 najpłynniejszych” z filtrem płynności ≥ 20 mln USD dziennie; dziś 20 par.                                                                                                                                                                                                                                                                                      | Start z 20 obecnymi parami; rozszerzenie do 30 w M1, jeśli pomiar miejsca na to pozwala i pary przechodzą filtr płynności (decyzja asystenta w raporcie M1).                                                                                                                                                                                                                                              | 20 par.                                                                                                                                                   |
+
+### Niezależna recenzja planu (16.12.2026)
+
+Recenzja (osobny agent, `docs/recenzje/mozg-ai-plan.md`) znalazła 4 blokery i 16 uwag:
+zamrożony okres zjadał własne dane, dolna granica zawyżona przez wybór progu i wiele
+podzbiorów, brak deduplikacji podobnych sygnałów, PSR ≥ 95% w paper wymagałby rocznego
+Sharpe 4–6, ścisła kolejność blokowała strażnika ryzyka, ≥ 300 transakcji na 6 miesiącach,
+migoczące pokrycie 77–83%, słaby test szumu, `received_at` archiwów, okna conformal,
+pusty test krachów, niezmienniki strażnika przy lukach, rozmiar arkusza i kanały giełd,
+zależności E14, pominięte rzeczy ze specyfikacji. Wszystkie poprawione w decyzjach
+M15–M24 (karta E20), w `testy.md` 3c i tutaj (punkty 6, 7, 9 i zasada pewności W1).
 
 ## Rozważane alternatywy
 

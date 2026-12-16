@@ -481,7 +481,7 @@ functional:
     stage: E20
     title: Dane na żywo z WebSocket (świece 1 min, transakcje, arkusz 20 poziomów, funding, OI, likwidacje) z dwoma znacznikami czasu i kontrolą jakości
     measure: testy G20a (kasety wiadomości, wstrzyknięte awarie, porównanie REST i WebSocket), raport 7 dni ze stagingu
-    target: 100% zgodnych pól i rekordów z exchange_ts i received_at; 0 nieuzupełnionych dziur w świecach 1 min przez 7 dni; opóźnienie p99 < 5 s; identyczne cechy z historii i na żywo
+    target: 100% zgodnych pól i rekordów z exchange_ts i received_at; 0 nieuzupełnionych dziur w świecach 1 min przez 7 dni; opóźnienie p99 < 5 s; CPU procesu stream p95 < 60% rdzenia; cechy z historii i na żywo zgodne do 1e-9 (ta sama giełda, widok na chwilę t)
     gate: G20a
     track: produkt
     source: roadmapa
@@ -497,7 +497,7 @@ functional:
     stage: E20
     title: Ocena okazji (skanery, zespół 20 modeli rozkładowych w R, conformal, detektor nowości, dowód historyczny, klasy A/B/Obserwacja)
     measure: testy G20c (wartości referencyjne komponentów, sygnał i szum, brak zaglądania w przyszłość), raport zamrożonego okresu z rejestrem prób
-    target: dolna granica różnicy wyniku po kosztach z ML i bez ML > 0 na zamrożonym okresie; pokrycie przedziałów 80% w 77–83%; ≥ 300 transakcji w teście; 0 kart A/B na szumie w ≥ 99% przebiegów
+    target: część techniczna (zalicza bramkę) — komponenty = wartości referencyjne, 0 kart A/B na ≥ 300 przebiegów szumu, przewaga +0,3R wykryta w ≥ 80%, trzy rozłączne okna, deduplikacja epizodów; część ekonomiczna (dopuszcza rodzinę do kart A/B) — ≥ 300 zdeduplikowanych sygnałów na walk-forward, ≥ 100 na zamrożonym okresie, dolna granica różnicy z ML i bez ML > 0 z korektą Holma, pokrycie 80% w 77–83% przy n ≥ 700 albo w dwumianowym przedziale 99%
     gate: G20c
     track: produkt
     source: roadmapa
@@ -505,7 +505,7 @@ functional:
     stage: E21
     title: Strażnik ryzyka z twardymi regułami, detektor reżimu, silnik decyzji, karta decyzji JSON i dziennik decyzji z odtwarzaniem
     measure: testy G21a (przypadki brzegowe reguł, Hypothesis, import-linter, odtworzenie krachów 03.2020, 05.2021, 05.2022, 11.2022, 08.2024, odtworzenie decyzji z dziennika)
-    target: 0 naruszeń limitów strażnika; obsunięcie ≤ 15% w krachach; 0 importów modułów AI w goatcash.bot_core; 100 losowych decyzji odtworzonych bit w bit
+    target: 0 naruszeń niezmienników strażnika przed transakcją (także w 5 krachach z wymuszonymi kartami i poślizgiem ×10); 0 importów modułów AI w goatcash.bot_core; 100 losowych decyzji odtworzonych (ta sama decyzja, liczby do 1e-9)
     gate: G21a
     track: produkt
     source: roadmapa
@@ -521,7 +521,7 @@ functional:
     stage: E21
     title: Paper trading całego mózgu na żywo i uczenie ciągłe (douczanie, dryf, PSR, CUSUM, kalibracja)
     measure: testy G21c (mistrz i pretendent, sztuczny dryf, CUSUM, kalibracja), raport paper tradingu
-    target: ≥ 4 tygodnie i ≥ 100 transakcji paper; wynik po kosztach ≥ +0,2R z dolną granicą > 0; Sharpe ≥ 1,5; PSR ≥ 95%; obsunięcie ≤ 15%; pokrycie 77–83%; wynik w przedziale 80% z backtestu
+    target: 100 transakcji paper w najwyżej 12 tygodni; wynik po kosztach ≥ +0,2R z dolną granicą > 0; PSR ≥ 95% na wynikach transakcji w R; obsunięcie ≤ 15%; pokrycie 80% w dwumianowym przedziale 99%; wynik w przedziale 80% z backtestu; paper = backtest (< 1% różnicy, G14a)
     gate: G21c
     track: produkt
     source: roadmapa
