@@ -9,6 +9,7 @@ import json
 import math
 from collections.abc import Sequence
 from dataclasses import replace
+from datetime import UTC, datetime
 from importlib.resources import files
 from typing import Any
 
@@ -135,7 +136,10 @@ class FakeModel:
 def _fresh() -> Any:
     """Konfiguracja z przewagą także w ostatnim roku (testy polityki; prawdziwa jest wyłączona)."""
     cfg, _ = load_carry()
-    return replace(cfg, recent={"n": 20, "hit_rate": 0.8, "mean_net": 0.001})
+    good = {"n": 20, "hit_rate": 0.8, "mean_net": 0.001}
+    trained = datetime.fromtimestamp((T0 + 30 * DAY) / 1000, UTC)  # świeży w chwilach testów
+    return replace(cfg, recent=good, entry_1h_recent=good, entry_1h=cfg.walk_forward,
+                   trained_at=trained)  # fmt: skip
 
 
 def _job(p: dict[str, float]) -> tuple[CarryJob, InMemoryCarryStore, Any]:
@@ -216,9 +220,16 @@ def test_config_pins_model_and_status_from_governor() -> None:
     # typ wyłączony mimo dobrego wyniku całego testu (świeżość przewagi)
     assert cfg.recent["n"] < 10
     assert not cfg.fresh
-    assert cfg.live_status([]).value == "wyłączony"
+    assert cfg.live_status([], now_ms=cfg.trained_ms).value == "wyłączony"
     assert raw["status"] == "wyłączony"
-    assert _fresh().live_status([]).value == "testowy"
+    fresh = _fresh()
+    assert fresh.live_status([], now_ms=fresh.trained_ms).value == "testowy"
+    # S11 (recenzja S9, W3; recenzja S11, B1): te same sygnały przy wejściu godzinę po
+    # decyzji: słabsze (raport S11), strażnik tego wariantu też by typ wyłączył
+    assert cfg.entry_1h.n == cfg.walk_forward.n
+    assert cfg.entry_1h.hit_rate < cfg.walk_forward.hit_rate
+    assert not cfg.fresh_1h
+    assert raw["features_version"] == "2026-12-15"
 
 
 def test_disabled_type_writes_nothing() -> None:
@@ -264,4 +275,4 @@ def test_deployed_model_can_reach_threshold_or_type_is_disabled() -> None:
     cal = json.loads(
         files("goatcash.signals").joinpath("config/carry/model/calibration.json").read_text("utf-8")
     )
-    assert max(cal["y"]) >= 0.6 or cfg.live_status([]).value == "wyłączony"
+    assert max(cal["y"]) >= 0.6 or cfg.live_status([], now_ms=cfg.trained_ms).value == "wyłączony"

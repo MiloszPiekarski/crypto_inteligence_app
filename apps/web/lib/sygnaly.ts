@@ -197,6 +197,8 @@ export const POWODY: Record<SignalTypeInfo["disabled_reasons"][number], string> 
   pewnosc_zawyzona: "trafia rzadziej, niż obiecuje model",
   wynik_niedodatni: "brak zysku po kosztach",
   brak_przewagi_w_ostatnim_roku: "brak przewagi w ostatnich 12 miesiącach testu",
+  brak_przewagi_przy_wejsciu_po_1h: "brak przewagi przy wejściu godzinę po sygnale",
+  model_nieaktualny: "model bez udanego treningu od ponad 14 dni",
 };
 
 /** Powody statusu słowami; przy mniej niż `minimum` sygnałach tylko „za mało sygnałów”, bo
@@ -361,6 +363,7 @@ export function pewnePrognozy(
   asset: string,
   godziny: number,
   quote = "USDT",
+  strefa?: string,
 ): string[] {
   if (c.volatility_regime === null) {
     return [
@@ -370,9 +373,13 @@ export function pewnePrognozy(
   }
   const kiedy = godziny === 24 ? "za 24 godziny" : "za 7 dni";
   const okres = godziny === 24 ? "24 godzin" : "7 dni";
+  const makro = c.macro_event !== null || c.macro_unknown;
   const out = [
     `Wahania teraz: ${WAHANIA[c.volatility_regime]}; poniższe liczby zmierzono w teście przy ` +
-      "takich wahaniach.",
+      (makro
+        ? "takich wahaniach, gdy w horyzoncie była decyzja Fed albo dane o inflacji w USA."
+        : "takich wahaniach."),
+    ...publikacjaMakro(c, okres, strefa),
     ...zdaniaHoryzontu(c, asset, kiedy, okres, quote),
   ];
   if (c.volatility_higher !== null && c.volatility_accuracy !== null) {
@@ -382,10 +389,56 @@ export function pewnePrognozy(
         "przypadków).",
     );
   }
-  if (c.omitted > 0) {
+  const reszta = c.omitted - c.macro_omitted;
+  if (reszta > 0) {
     out.push(
-      `Pozostałe prognozy na ten horyzont (${c.omitted}) pomijamy: przy takich wahaniach ` +
+      `Pozostałe prognozy na ten horyzont (${reszta}) pomijamy: przy takich wahaniach ` +
         `w teście nie spełniły warunku pewności (${WARUNEK}).`,
+    );
+  }
+  return out;
+}
+
+/** „1 prognozę”, „2–4 prognozy”, „5 prognoz” (biernik, jak w „pomijamy …”). */
+export function prognozOdmiana(n: number): string {
+  if (n === 1) return "prognozę";
+  const d = n % 10;
+  const s = n % 100;
+  return d >= 2 && d <= 4 && (s < 12 || s > 14) ? "prognozy" : "prognoz";
+}
+
+/** Publikacje makro z kalendarza API (krok S13, decyzja S31). */
+export const PUBLIKACJA: Record<"FOMC" | "CPI", string> = {
+  FOMC: "decyzja Fed w sprawie stóp procentowych (FOMC)",
+  CPI: "dane o inflacji w USA (CPI)",
+};
+
+/**
+ * Publikacja makro w horyzoncie prognozy (krok S13, decyzja S31): kiedy, i ile prognoz API
+ * pominęło, bo w dni z publikacją w teście nie trzymały pewności. Bez publikacji: nic.
+ */
+export function publikacjaMakro(
+  c: FutureChart["confident"],
+  okres: string,
+  strefa?: string,
+): string[] {
+  const out: string[] = [];
+  if (c.macro_event) {
+    out.push(
+      `W ciągu ${okres}: ${PUBLIKACJA[c.macro_event.kind]}, ${czas(c.macro_event.at, strefa)}.`,
+    );
+  } else if (c.macro_unknown) {
+    out.push(
+      `Kalendarz decyzji Fed i danych o inflacji nie sięga końca tych ${okres}, więc ` +
+        "traktujemy je jak okres z publikacją.",
+    );
+  }
+  if (c.macro_omitted > 0) {
+    out.push(
+      `${c.macro_omitted} ${prognozOdmiana(c.macro_omitted)} pomijamy z powodu ` +
+        `${c.macro_event ? "publikacji" : "nieznanego kalendarza"}: w teście, gdy w ciągu ` +
+        `${okres} była decyzja Fed albo dane o inflacji, przy takich wahaniach nie spełniły ` +
+        `warunku pewności (${WARUNEK}).`,
     );
   }
   return out;
@@ -608,6 +661,29 @@ export function carryLataSlowami(t: CarryTypeInfo, minimum: number): string {
           ? `, trafność ${procent(t.recent_hit_rate, 0)}, średnio ${procent(t.recent_mean_net, 2)}`
           : "");
   return `${lata ? `Według lat: ${lata}; ` : ""}${ostatni}.`;
+}
+
+/**
+ * Cotygodniowy trening carry (S11, decyzja S30): kiedy model trenował się ostatnio i kiedy typ
+ * sam się włącza. Wynik przy wejściu godzinę po sygnale (recenzja S9, W3) z tą samą regułą
+ * małej próby co reszta.
+ */
+export function carryTreningSlowami(t: CarryTypeInfo, minimum: number): string {
+  const n = t.entry_1h_recent_n;
+  const po1h =
+    n === 0
+      ? "żadnego sygnału"
+      : ocenialny(n, minimum)
+        ? `${n} sygnałów, trafność ${procent(t.entry_1h_recent_hit_rate, 0)}, średnio ${procent(t.entry_1h_recent_mean_net, 2)}`
+        : `${n} sygnałów (za mało do procentów)`;
+  return (
+    `Model trenuje się sam co ${t.retrain_days} dni na nowych danych (ostatni trening ` +
+    `${dataDnia(t.trained_at.slice(0, 10))}). Typ włącza się bez ręcznej zmiany, gdy cały test ` +
+    `spełnia warunki przewagi, a w ostatnich 12 miesiącach testu ma co najmniej ${t.recent_min_n} ` +
+    "sygnałów z trafnością co najmniej 60% i zyskiem po kosztach, także gdy te same sygnały " +
+    `otworzyć godzinę później (teraz przy takim wejściu: ${po1h}). Wyłącza się, gdy przewaga ` +
+    `znika albo od ostatniego udanego treningu minie ponad ${t.max_model_age_days} dni.`
+  );
 }
 
 /** Rozliczone na żywo carry, z tą samą regułą małej próby co typy kierunku (W4). */

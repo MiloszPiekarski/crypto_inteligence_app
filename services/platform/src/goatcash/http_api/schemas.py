@@ -753,6 +753,8 @@ DisabledReason = Literal[
     "pewnosc_zawyzona",
     "wynik_niedodatni",
     "brak_przewagi_w_ostatnim_roku",
+    "brak_przewagi_przy_wejsciu_po_1h",
+    "model_nieaktualny",
 ]
 Price = Annotated[float, Field(gt=0)]
 
@@ -874,6 +876,19 @@ class CarryTypeInfo(Model):
     recent_n: int = Field(ge=0, description="sygnały w ostatnich 365 dniach testu")
     recent_hit_rate: float = Field(ge=0, le=1)
     recent_mean_net: float
+    entry_1h_recent_n: int = Field(
+        ge=0, description="sygnały w ostatnich 365 dniach testu przy wejściu godzinę po decyzji"
+    )
+    entry_1h_recent_hit_rate: float = Field(ge=0, le=1)
+    entry_1h_recent_mean_net: float
+    trained_at: Timestamp = Field(description="ostatni trening modelu (worker, raz w tygodniu)")
+    retrain_days: int = Field(ge=1, description="co ile dni model trenuje się od nowa")
+    max_model_age_days: int = Field(
+        ge=1, description="po tylu dniach od ostatniego udanego treningu typ się wyłącza"
+    )
+    recent_min_n: int = Field(
+        ge=1, description="najmniej sygnałów w ostatnich 365 dniach testu, żeby typ działał"
+    )
     by_year: list[CarryYear] = Field(description="wynik testu w kolejnych latach")
     live_settled: int = Field(ge=0)
     live_hit_rate: float | None = Field(ge=0, le=1)
@@ -1043,6 +1058,14 @@ class ConfidentMonth(Model):
     months: int = Field(ge=1, description="miesiące testu w bieżącym koszyku wahań")
 
 
+class MacroEventOut(Model):
+    """Publikacja makro w horyzoncie prognozy (krok S13, decyzja S31): decyzja Fed (FOMC,
+    komunikat 14:00 czasu Nowego Jorku) albo dane o inflacji w USA (CPI, 8:30)."""
+
+    kind: Literal["FOMC", "CPI"]
+    at: Timestamp
+
+
 class ConfidentForecast(Model):
     """Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25), granice
     dotknięcia i 30 dni (S10, S27). Kalibracja i pokrycie w koszyku wahań takim jak teraz. Tylko
@@ -1075,6 +1098,17 @@ class ConfidentForecast(Model):
     volatility_cases: int | None = Field(ge=1)
     period_from: date
     period_to: date
+    macro_event: MacroEventOut | None = Field(
+        description="pierwsza publikacja makro w horyzoncie (null: brak w znanym kalendarzu)"
+    )
+    macro_unknown: bool = Field(
+        description="horyzont poza znanym kalendarzem publikacji (traktowany jak z publikacją)"
+    )
+    macro_omitted: int = Field(
+        ge=0,
+        description="część `omitted`: prognozy pominięte, bo w dni z publikacją w horyzoncie "
+        "w teście nie trzymały pewności (krok S13)",
+    )
 
 
 class FundingBandOut(Model):
