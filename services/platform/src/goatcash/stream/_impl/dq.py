@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import math
 from collections import deque
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Literal
@@ -48,6 +49,9 @@ class StreamDqConfig:
     window: int = 1440  # stóp zwrotu (doba świec 1 min)
     min_window: int = 120
     min_sigma: float = 1e-5
+    # Skok tylko przy ruchu co najmniej 0,2% w minutę: na stablecoinach większość minut ma
+    # zwrot 0, więc ruch o jeden krok ceny (0,01%) byłby „ponad 8σ” (recenzja M1 a1, uwaga 6).
+    min_abs_return: float = 0.002
     level_shift_after: int = 3
     max_latency_ms: int = 30_000
     max_silence_ms: int = 30_000
@@ -71,6 +75,7 @@ class KlineChecker:
         self.config = config or StreamDqConfig()
         self._last: Kline | None = None  # ostatnia przyjęta świeca (czas, duplikaty, dziury)
         self._ref_close: Decimal | None = None  # cena odniesienia skoku (bez oznaczonych)
+        self._ref_ts: int | None = None
         self._spikes_in_row = 0
         self._returns: deque[float] = deque(maxlen=self.config.window)
 
@@ -117,31 +122,35 @@ class KlineChecker:
 
     def _spike(self, kline: Kline, events: list[DqEvent]) -> bool:
         """Reguła skoku; po `level_shift_after` skokach z rzędu przyjmuje nowy poziom ceny."""
-        if self._ref_close is None:
-            self._ref_close = kline.close
+        if self._ref_close is None or self._ref_ts is None:
+            self._ref_close, self._ref_ts = kline.close, kline.ts_ms
             return False
         ret = math.log(float(kline.close) / float(self._ref_close))
+        # Po dziurze (albo po oznaczonych świecach) zwrot obejmuje kilka minut: próg rośnie jak
+        # pierwiastek z liczby minut, a do historii trafiają tylko zwroty jednominutowe.
+        minutes = max(1, (kline.ts_ms - self._ref_ts) // MINUTE_MS)
         flagged = False
         if len(self._returns) >= self.config.min_window:
             mean = sum(self._returns) / len(self._returns)
             var = sum((r - mean) ** 2 for r in self._returns) / (len(self._returns) - 1)
-            sigma = max(math.sqrt(var), self.config.min_sigma)
-            if abs(ret - mean) > self.config.spike_sigmas * sigma:
+            sigma = max(math.sqrt(var), self.config.min_sigma) * math.sqrt(minutes)
+            move = abs(ret - mean * minutes)
+            if move > self.config.spike_sigmas * sigma and abs(ret) >= self.config.min_abs_return:
                 flagged = True
                 events.append(
-                    self._event(
-                        kline.ts_ms, PRICE_SPIKE, "flagged", sigmas=f"{abs(ret - mean) / sigma:.2f}"
-                    )
+                    self._event(kline.ts_ms, PRICE_SPIKE, "flagged", sigmas=f"{move / sigma:.2f}")
                 )
         if flagged:
             self._spikes_in_row += 1
             if self._spikes_in_row >= self.config.level_shift_after:
-                self._ref_close = kline.close  # nowy poziom; świeca zostaje oznaczona
+                # nowy poziom; świeca zostaje oznaczona
+                self._ref_close, self._ref_ts = kline.close, kline.ts_ms
                 self._spikes_in_row = 0
             return True
         self._spikes_in_row = 0
-        self._returns.append(ret)
-        self._ref_close = kline.close
+        if minutes == 1:
+            self._returns.append(ret)
+        self._ref_close, self._ref_ts = kline.close, kline.ts_ms
         return False
 
 
@@ -162,20 +171,30 @@ def _same_values(a: Kline, b: Kline) -> bool:
 
 
 class FreshnessTracker:
-    """Świeżość strumienia: kiedy ostatnio przyszła wiadomość dla (giełda, para)."""
+    """Świeżość strumienia: kiedy ostatnio przyszła wiadomość dla (giełda, para, rynek).
+
+    Oczekiwane strumienie (`expect`) dostają czas startu, więc para, która nigdy nic nie
+    przysłała (odrzucona subskrypcja, blokada od startu), też staje się nieświeża po
+    `max_silence_ms` (recenzja M1 a1, uwaga 7). Rynek w kluczu: likwidacja z kontraktu nie
+    świadczy o świeżości rynku spot.
+    """
 
     def __init__(self, config: StreamDqConfig | None = None) -> None:
         self.config = config or StreamDqConfig()
-        self._last: dict[tuple[str, str], int] = {}
+        self._last: dict[tuple[str, str, str], int] = {}
 
-    def seen(self, exchange: str, symbol: str, received_at_ms: int) -> None:
-        key = (exchange, symbol)
+    def expect(self, keys: Iterable[tuple[str, str, str]], start_ms: int) -> None:
+        for key in keys:
+            self._last.setdefault(key, start_ms)
+
+    def seen(self, exchange: str, symbol: str, market: str, received_at_ms: int) -> None:
+        key = (exchange, symbol, market)
         self._last[key] = max(self._last.get(key, received_at_ms), received_at_ms)
 
-    def stale(self, now_ms: int) -> list[tuple[str, str]]:
-        """Pary bez wiadomości dłużej niż `max_silence_ms`, posortowane."""
+    def stale(self, now_ms: int) -> list[tuple[str, str, str]]:
+        """Strumienie bez wiadomości dłużej niż `max_silence_ms`, posortowane."""
         return sorted(k for k, t in self._last.items() if now_ms - t > self.config.max_silence_ms)
 
-    def is_fresh(self, exchange: str, symbol: str, now_ms: int) -> bool:
-        last = self._last.get((exchange, symbol))
+    def is_fresh(self, exchange: str, symbol: str, market: str, now_ms: int) -> bool:
+        last = self._last.get((exchange, symbol, market))
         return last is not None and now_ms - last <= self.config.max_silence_ms

@@ -95,12 +95,24 @@ def wall_clock_ms() -> int:
     return int(time.time() * 1000)
 
 
+# Błędy, po których łączymy się ponownie: sieć i system (OSError), czas (TimeoutError), błędy
+# klienta aiohttp (odmowa uzgodnienia WebSocket, np. 403 przy blokadzie geograficznej albo 503
+# w przerwie technicznej, zerwanie przez serwer, błąd proxy) i protokołu WebSocket.
+RECONNECT_ERRORS: tuple[type[BaseException], ...] = (
+    OSError,
+    TimeoutError,
+    aiohttp.ClientError,
+    aiohttp.WebSocketError,
+)
+
+
 async def run_connection(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
     conn: Connection,
     on_message: Callable[[str, int], None],
     stop: asyncio.Event,
     connector: Connector,
     *,
+    outbox: asyncio.Queue[str] | None = None,
     on_connect: Callable[[], None] | None = None,
     clock_ms: Callable[[], int] = wall_clock_ms,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
@@ -109,8 +121,11 @@ async def run_connection(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
 ) -> ConnectionStats:
     """Utrzymuj połączenie do `stop`; każdą wiadomość przekaż do `on_message(raw, received_at)`.
 
-    Wyjątek z `on_message` (np. `ExchangeError` po odrzuconej subskrypcji) przerywa połączenie
-    i jest liczony w `stats.errors`; potem ponowne łączenie z opóźnieniem.
+    `outbox`: wiadomości do wysłania w trakcie połączenia (np. ponowna subskrypcja arkusza po
+    utracie ciągłości, `Pipeline.requests`); wysyłane przed kolejnym odbiorem. Błędy sieci,
+    klienta i protokołu kończą połączenie i są liczone w `stats.errors`; potem ponowne łączenie
+    z opóźnieniem. `on_message` nie powinna zgłaszać wyjątków (`Pipeline` zamienia błędy
+    wiadomości na zdarzenia kontroli jakości); wyjątek spoza `RECONNECT_ERRORS` kończy zadanie.
     """
     backoff = backoff or Backoff()
     stats = stats or ConnectionStats()
@@ -130,8 +145,9 @@ async def run_connection(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
                     stop=stop,
                     clock_ms=clock_ms,
                     stats=stats,
+                    outbox=outbox,
                 )
-        except (OSError, TimeoutError, RuntimeError, ValueError) as exc:
+        except RECONNECT_ERRORS as exc:
             stats.errors += 1
             LOG.warning("%s: połączenie przerwane (%s: %s)", conn.url, type(exc).__name__, exc)
         stats.disconnects += 1
@@ -151,9 +167,18 @@ async def _pump(  # noqa: PLR0913
     stop: asyncio.Event,
     clock_ms: Callable[[], int],
     stats: ConnectionStats,
+    outbox: asyncio.Queue[str] | None,
 ) -> None:
-    last_rx = clock_ms()
+    """Odbiór z pingiem na stałym zegarze (Bybit zaleca co 20 s bez względu na ruch)."""
+    last_rx = last_ping = clock_ms()
     while not stop.is_set():
+        while outbox is not None and not outbox.empty():
+            await ws.send(outbox.get_nowait())
+        now = clock_ms()
+        if (now - last_ping) / 1000 >= conn.ping_interval_s:
+            await ws.send(conn.ping_text)
+            stats.pings += 1
+            last_ping = now
         try:
             raw = await ws.recv(conn.ping_interval_s)
         except TimeoutError:
@@ -161,8 +186,6 @@ async def _pump(  # noqa: PLR0913
                 stats.idle_timeouts += 1
                 LOG.warning("%s: cisza ponad %.0f s, ponowne łączenie", conn.url, conn.max_idle_s)
                 return
-            await ws.send(conn.ping_text)
-            stats.pings += 1
             continue
         if raw is None:
             return

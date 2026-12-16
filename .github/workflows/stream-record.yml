@@ -5,7 +5,9 @@
 #   1. Tailscale (OIDC, tag goatcash-ci: tylko tcp:22) i klucz wdrożeń;
 #   2. na serwerze jednorazowy kontener z obrazu, który jest właśnie wdrożony (`.image-tag`):
 #      `python -m goatcash.stream record` (publiczne WebSockety giełd, bez kluczy, bez bazy,
-#      `--rm`: nic nie zostaje na serwerze), 120 s, 3 pierwsze pary uniwersum i USDC-USDT;
+#      `--rm`: nic nie zostaje na serwerze), 60 s, 2 pierwsze pary uniwersum i USDC-USDT;
+#      kontener ograniczony (512 MB, 1 CPU, bez uprawnień jądra, bez nowych uprawnień,
+#      system plików tylko do odczytu); kod ≠ 0, gdy któryś adres nie dał danych;
 #   3. kaseta jako gzip w base64 z SHA-256 w logu przebiegu (asystent zapisuje ją w repo PR-em
 #      z testami na kasetach, PR a2 kroku M1).
 # Tylko ręcznie (workflow_dispatch), bez wejść; środowisko `staging` (tylko main). Pierwsze
@@ -48,9 +50,8 @@ jobs:
       - name: nagranie kasety WebSocket z serwera
         run: |
           # Polecenie zdalne jest stałe (bez rozwijania zmiennych runnera); obraz = wdrożony tag.
-          set -o pipefail
           ssh goatcash-staging \
-            'tag="$(cat /srv/goatcash/compose/.image-tag)" && echo "obraz: $tag" && docker run --rm "ghcr.io/miloszpiekarski/goatcash-platform:${tag}" python -m goatcash.stream record --seconds 120 --pairs 3 --out -'
+            'tag="$(cat /srv/goatcash/compose/.image-tag)" && echo "obraz: $tag" && docker run --rm --memory 512m --cpus 1 --cap-drop ALL --security-opt no-new-privileges --read-only "ghcr.io/miloszpiekarski/goatcash-platform:${tag}" python -m goatcash.stream record --seconds 60 --pairs 2 --out -'
       - name: usunięcie klucza SSH
         if: always()
         run: rm -f ~/.ssh/id_ed25519

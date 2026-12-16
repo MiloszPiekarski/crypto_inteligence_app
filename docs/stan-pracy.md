@@ -48,8 +48,10 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   `goatcash.stream` (parsery OKX i Bybit, lokalny arkusz z kontrolą ciągłości, agregaty
   minutowe, kontrola jakości świec 1 min i świeżości, transport z ponownym łączeniem,
   rejestrator kaset, `python -m goatcash.stream record`), workflow `stream-record.yml`,
-  33 testy (Hypothesis: arkusz = niezależne odtworzenie, minuty = grupowanie, brak zaglądania
-  w przyszłość). OKX wycofał sumę kontrolną arkusza (M25). WebSockety nie przechodzą przez
+  40 testów (Hypothesis: arkusz = niezależne odtworzenie, minuty = grupowanie, brak zaglądania
+  w przyszłość). OKX wycofał sumę kontrolną arkusza (M25). Niezależna recenzja
+  (`docs/recenzje/mozg-ai-m1-a1.md`): 2 blokery (arkusz po luce nie wracał, błędy aiohttp
+  kończyły połączenie) i 15 uwag, wszystkie poprawione z testami (M29). WebSockety nie przechodzą przez
   proxy sesji asystenta, więc kasety nagrywa `stream-record.yml` na serwerze (M28): pierwsze
   uruchomienie czeka na zgodę właściciela.
 - **Następne:** PR (a2) po scaleniu #342–#345 drugiej rozmowy (migracja, rola bazy, usługa

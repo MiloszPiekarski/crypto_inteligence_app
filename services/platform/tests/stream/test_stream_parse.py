@@ -18,8 +18,10 @@ from goatcash.stream._impl.parse import (
     BYBIT_SPOT_URL,
     OKX_BUSINESS_URL,
     OKX_PUBLIC_URL,
+    bybit_book_resubscribe,
     bybit_subscriptions,
     bybit_symbols,
+    okx_book_resubscribe,
     okx_subscriptions,
     okx_symbol,
     parse_bybit,
@@ -76,7 +78,7 @@ def test_okx_candle_closed_and_open() -> None:
 
 def test_okx_trade() -> None:
     raw = okx(
-        "trades",
+        "trades-all",
         [
             {
                 "instId": "BTC-USDT",
@@ -205,7 +207,7 @@ def test_okx_ticker_control_and_unknown() -> None:
     assert (
         parse_okx(json.dumps({"event": "subscribe", "arg": {}, "connId": "x"}), RX, SYMBOLS) == []
     )
-    assert parse_okx(okx("trades", [], "DOGE-USDT"), RX, SYMBOLS) == []  # para spoza listy
+    assert parse_okx(okx("trades-all", [], "DOGE-USDT"), RX, SYMBOLS) == []  # para spoza listy
     with pytest.raises(ExchangeError):
         parse_okx(json.dumps({"event": "error", "code": "60012", "msg": "zły"}), RX, SYMBOLS)
     with pytest.raises(ParseError):
@@ -216,9 +218,9 @@ def test_okx_ticker_control_and_unknown() -> None:
     "raw",
     [
         "nie json",
-        okx("trades", [{"tradeId": "1", "px": "NaN", "sz": "1", "side": "buy", "ts": "1"}]),
-        okx("trades", [{"tradeId": "1", "px": 1.5, "sz": "1", "side": "buy", "ts": "1"}]),
-        okx("trades", [{"tradeId": "1", "px": "1", "sz": "1", "side": "hold", "ts": "1"}]),
+        okx("trades-all", [{"tradeId": "1", "px": "NaN", "sz": "1", "side": "buy", "ts": "1"}]),
+        okx("trades-all", [{"tradeId": "1", "px": 1.5, "sz": "1", "side": "buy", "ts": "1"}]),
+        okx("trades-all", [{"tradeId": "1", "px": "1", "sz": "1", "side": "hold", "ts": "1"}]),
         okx("candle1m", [["1", "1", "1", "1", "1", "1", "1", "1", "2"]]),
         okx(
             "books",
@@ -249,12 +251,26 @@ def test_okx_subscriptions_cover_all_channels() -> None:
     public = json.loads(subs[OKX_PUBLIC_URL][0])["args"]
     business = json.loads(subs[OKX_BUSINESS_URL][0])["args"]
     assert {(a["channel"], a.get("instId")) for a in public} == {
-        ("trades", "BTC-USDT"),
         ("books", "BTC-USDT"),
         ("tickers", "USDC-USDT"),
         ("liquidation-orders", None),
     }
-    assert {a["instId"] for a in business} == {"BTC-USDT", "USDC-USDT"}
+    # trades-all (jedna transakcja na wiadomość) i świece są na adresie business
+    assert {(a["channel"], a["instId"]) for a in business} == {
+        ("candle1m", "BTC-USDT"),
+        ("candle1m", "USDC-USDT"),
+        ("trades-all", "BTC-USDT"),
+    }
+
+
+def test_book_resubscribe_messages() -> None:
+    url, texts = okx_book_resubscribe("BTC-USDT")
+    assert url == OKX_PUBLIC_URL
+    assert [json.loads(t)["op"] for t in texts] == ["unsubscribe", "subscribe"]
+    assert json.loads(texts[1])["args"] == [{"channel": "books", "instId": "BTC-USDT"}]
+    url, texts = bybit_book_resubscribe("BTC-USDT")
+    assert url == BYBIT_SPOT_URL
+    assert json.loads(texts[1]) == {"op": "subscribe", "args": ["orderbook.50.BTCUSDT"]}
 
 
 # --- Bybit ---

@@ -24,16 +24,19 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m goatcash.stream")
     sub = parser.add_subparsers(dest="command", required=True)
     rec = sub.add_parser("record", help="nagraj kasetę wiadomości WebSocket")
-    rec.add_argument("--seconds", type=float, default=90.0)
-    rec.add_argument("--pairs", type=int, default=3, help="ile pierwszych par z uniwersum")
+    rec.add_argument("--seconds", type=float, default=60.0)
+    rec.add_argument("--pairs", type=int, default=2, help="ile pierwszych par z uniwersum (1–20)")
     rec.add_argument("--exchanges", default="okx,bybit")
     rec.add_argument("--out", required=True, help="plik albo '-' (gzip+base64 na stdout)")
     args = parser.parse_args(argv)
-    if args.seconds <= 0 or args.seconds > 600:  # noqa: PLR2004
-        parser.error("--seconds w przedziale (0, 600]")
-    feed = Feed.from_universe(limit=args.pairs)
+    if not 0 < args.seconds <= 300:  # noqa: PLR2004
+        parser.error("--seconds w przedziale (0, 300]")
+    try:
+        feed = Feed.from_universe(limit=args.pairs)
+    except ValueError as exc:
+        parser.error(str(exc))
     connector = aiohttp_connector(proxy=os.environ.get("GOATCASH_WS_PROXY") or None)
-    cassette = asyncio.run(
+    result = asyncio.run(
         record(
             feed,
             args.seconds,
@@ -42,20 +45,29 @@ def main(argv: list[str] | None = None) -> int:
             note=f"python -m goatcash.stream record --seconds {args.seconds} --pairs {args.pairs}",
         )
     )
-    text = cassette.dumps()
+    for url, count in sorted(result.data_messages.items()):
+        print(f"{url}: {count} wiadomości z danymi", file=sys.stderr)
+    for url, error in sorted(result.errors.items()):
+        print(f"{url}: {error}", file=sys.stderr)
+    text = result.cassette.dumps()
     if args.out == "-":
-        packed = gzip.compress(text.encode("utf-8"), mtime=0)
+        raw = text.encode("utf-8")
+        packed = gzip.compress(raw, mtime=0)
+        digest = hashlib.sha256(packed).hexdigest()
         print(
-            f"kaseta: {len(cassette.messages)} wiadomości, sha256 "
-            f"{hashlib.sha256(packed).hexdigest()}"
+            f"kaseta: {len(result.cassette.messages)} wiadomości, {len(raw)} B,"
+            f" gzip {len(packed)} B, sha256 {digest}"
         )
         print("---BEGIN-CASSETTE---")
-        print(base64.b64encode(packed).decode("ascii"))
+        encoded = base64.b64encode(packed).decode("ascii")
+        # Linie po 76 znaków (jak MIME): log przebiegu nie tnie bardzo długich wierszy.
+        for i in range(0, len(encoded), 76):
+            print(encoded[i : i + 76])
         print("---END-CASSETTE---")
     else:
         Path(args.out).write_text(text, encoding="utf-8")
-        print(f"kaseta: {len(cassette.messages)} wiadomości → {args.out}", file=sys.stderr)
-    return 0 if cassette.messages else 1
+        print(f"kaseta: {len(result.cassette.messages)} wiadomości → {args.out}", file=sys.stderr)
+    return 0 if result.complete else 1
 
 
 if __name__ == "__main__":

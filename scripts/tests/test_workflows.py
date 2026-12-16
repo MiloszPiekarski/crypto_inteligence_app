@@ -215,8 +215,21 @@ def test_stream_record_is_manual_fixed_and_leaves_nothing() -> None:
     assert job["permissions"] == {"id-token": "write"}
     steps = cast(list[dict[str, object]], job["steps"])
     runs = "\n".join(str(s.get("run", "")) for s in steps)
-    assert "docker run --rm" in runs
-    assert "goatcash.stream record --seconds 120 --pairs 3 --out -" in runs
+    for flag in (
+        "--rm",
+        "--memory 512m",
+        "--cpus 1",
+        "--cap-drop ALL",
+        "--security-opt no-new-privileges",
+        "--read-only",
+    ):
+        assert flag in runs
+    assert "goatcash.stream record --seconds 60 --pairs 2 --out -" in runs
+    # klucz tylko przez `env` kroku, nigdy w treści polecenia
+    key_steps = [s for s in steps if "STAGING_SSH_KEY" in yaml.safe_dump(s)]
+    assert len(key_steps) == 1
+    assert key_steps[0]["env"] == {"SSH_KEY": "${{ secrets.STAGING_SSH_KEY }}"}
+    assert "secrets." not in str(key_steps[0]["run"])
     assert "${{" not in runs  # żadnych wyrażeń w poleceniach (wstrzyknięcie)
     cleanup = steps[-1]
     assert cleanup.get("if") == "always()"

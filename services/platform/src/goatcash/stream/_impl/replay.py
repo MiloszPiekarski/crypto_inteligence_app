@@ -10,11 +10,12 @@ Próbki arkusza: co `sample_ms` według czasu giełdy z wiadomości arkusza (nie
 
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from dataclasses import dataclass, field
 
 from goatcash.marketdata.api import DqEvent
-from goatcash.stream._impl.book import BookGapError, LocalBook
+from goatcash.stream._impl.book import BookGapError, BookNotReadyError, LocalBook
 from goatcash.stream._impl.dq import FreshnessTracker, KlineChecker
 from goatcash.stream._impl.feed import Feed
 from goatcash.stream._impl.minute import (
@@ -23,9 +24,19 @@ from goatcash.stream._impl.minute import (
     TradeMinute,
     TradeMinuteAggregator,
 )
-from goatcash.stream._impl.types import BookMessage, Kline, Liquidation, Ticker, Trade
+from goatcash.stream._impl.parse import bybit_book_resubscribe, okx_book_resubscribe
+from goatcash.stream._impl.types import (
+    BookMessage,
+    ExchangeError,
+    Kline,
+    Liquidation,
+    ParseError,
+    Ticker,
+    Trade,
+)
 
 DEFAULT_SAMPLE_MS = 1_000
+LOG = logging.getLogger("goatcash.stream")
 
 
 @dataclass(slots=True)
@@ -40,20 +51,42 @@ class Output:
     tickers: list[Ticker] = field(default_factory=list[Ticker])
     dq_events: list[DqEvent] = field(default_factory=list[DqEvent])
     book_gaps: Counter[tuple[str, str]] = field(default_factory=Counter[tuple[str, str]])
+    book_dropped: Counter[tuple[str, str]] = field(default_factory=Counter[tuple[str, str]])
+    parse_errors: Counter[str] = field(default_factory=Counter[str])
+    exchange_errors: list[str] = field(default_factory=list[str])
     latencies_ms: list[int] = field(default_factory=list[int])
 
 
 class Pipeline:
-    def __init__(self, feed: Feed, sample_ms: int = DEFAULT_SAMPLE_MS) -> None:
+    """Parsery → arkusze, agregaty, kontrola jakości; prośby o ponowną subskrypcję w `requests`.
+
+    Błąd formatu wiadomości (`ParseError`) i błąd giełdy (`ExchangeError`, np. odrzucona
+    subskrypcja pary, której nie ma na giełdzie) nie przerywają połączenia: są liczone
+    i logowane, a reszta strumienia płynie dalej (recenzja M1 a1, uwaga 3).
+    """
+
+    def __init__(
+        self, feed: Feed, sample_ms: int = DEFAULT_SAMPLE_MS, start_ms: int | None = None
+    ) -> None:
         self.feed = feed
         self.sample_ms = sample_ms
         self.out = Output()
         self.freshness = FreshnessTracker()
+        if start_ms is not None:
+            self.freshness.expect(
+                ((ex, sym, "spot") for ex in feed.exchanges for sym in feed.all_symbols), start_ms
+            )
+        self.requests: list[tuple[str, str]] = []  # (adres, tekst) do wysłania przez transport
         self._books: dict[tuple[str, str], LocalBook] = {}
         self._samplers: dict[tuple[str, str], BookMinuteSampler] = {}
         self._last_sample: dict[tuple[str, str], int] = {}
         self._trades: dict[tuple[str, str], TradeMinuteAggregator] = {}
         self._checkers: dict[tuple[str, str], KlineChecker] = {}
+
+    def book_ready(self, exchange: str, symbol: str) -> bool:
+        """Czy arkusz pary ma migawkę i ciągłość (wejście strażnika ryzyka, krok M4)."""
+        book = self._books.get((exchange, symbol))
+        return book is not None and book.ready
 
     def reset_books(self, exchange: str) -> None:
         """Po ponownym połączeniu: arkusze giełdy czekają na nową migawkę."""
@@ -62,8 +95,19 @@ class Pipeline:
                 book.reset()
 
     def handle(self, url: str, raw: str, received_at_ms: int) -> None:
-        for event in self.feed.parse(url, raw, received_at_ms):
-            self.freshness.seen(event.exchange, event.symbol, received_at_ms)
+        try:
+            events = self.feed.parse(url, raw, received_at_ms)
+        except ParseError as exc:
+            self.out.parse_errors[url] += 1
+            LOG.warning("%s: wiadomość odrzucona (%s)", url, exc)
+            events = []
+        except ExchangeError as exc:
+            self.out.exchange_errors.append(f"{url}: {exc}")
+            LOG.warning("%s: błąd giełdy (%s)", url, exc)
+            events = []
+        for event in events:
+            market = "perp" if isinstance(event, Liquidation) else event.market
+            self.freshness.seen(event.exchange, event.symbol, market, received_at_ms)
             if event.exchange_ts_ms is not None:
                 self.out.latencies_ms.append(received_at_ms - event.exchange_ts_ms)
             if isinstance(event, Kline):
@@ -76,8 +120,14 @@ class Pipeline:
                 self.out.liquidations.append(event)
             else:
                 self.out.tickers.append(event)
+        self.flush(received_at_ms)
+
+    def flush(self, now_received_ms: int) -> None:
+        """Zamknij minuty, których czas minął (wołane po każdej wiadomości i z zegara)."""
         for agg in self._trades.values():
-            self.out.trade_minutes.extend(agg.flush(received_at_ms))
+            self.out.trade_minutes.extend(agg.flush(now_received_ms))
+        for sampler in self._samplers.values():
+            self.out.book_minutes.extend(sampler.flush(now_received_ms))
 
     def _kline(self, kline: Kline) -> None:
         if not kline.closed:
@@ -101,8 +151,18 @@ class Pipeline:
         book = self._books.setdefault(key, LocalBook(*key))
         try:
             book.apply(msg)
-        except BookGapError:
+        except BookNotReadyError:
+            self.out.book_dropped[key] += 1
+            return
+        except BookGapError as exc:
             self.out.book_gaps[key] += 1
+            LOG.warning("%s", exc)
+            url, texts = (
+                okx_book_resubscribe(msg.symbol)
+                if msg.exchange == "okx"
+                else bybit_book_resubscribe(msg.symbol)
+            )
+            self.requests.extend((url, text) for text in texts)
             return
         last = self._last_sample.get(key)
         if last is not None and msg.exchange_ts_ms - last < self.sample_ms:

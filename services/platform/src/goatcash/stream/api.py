@@ -1,10 +1,16 @@
 """Publiczny interfejs modułu stream (Mózg AI, krok M1, etap E20a; ADR-0012)."""
 
-from goatcash.stream._impl.book import BookGapError, BookMetrics, LocalBook, book_metrics
+from goatcash.stream._impl.book import (
+    BookGapError,
+    BookMetrics,
+    BookNotReadyError,
+    LocalBook,
+    book_metrics,
+)
 from goatcash.stream._impl.dq import FreshnessTracker, KlineChecker, StreamDqConfig
 from goatcash.stream._impl.feed import STABLES, Feed
 from goatcash.stream._impl.minute import BookMinute, TradeMinute, TradeMinuteAggregator
-from goatcash.stream._impl.record import Cassette, Recorded, record
+from goatcash.stream._impl.record import Cassette, Recorded, RecordResult, record
 from goatcash.stream._impl.replay import Output, Pipeline
 from goatcash.stream._impl.transport import (
     Backoff,
@@ -31,6 +37,7 @@ __all__ = [
     "BookMessage",
     "BookMetrics",
     "BookMinute",
+    "BookNotReadyError",
     "Cassette",
     "Connection",
     "ConnectionStats",
@@ -45,6 +52,7 @@ __all__ = [
     "Output",
     "ParseError",
     "Pipeline",
+    "RecordResult",
     "Recorded",
     "StreamDqConfig",
     "Ticker",

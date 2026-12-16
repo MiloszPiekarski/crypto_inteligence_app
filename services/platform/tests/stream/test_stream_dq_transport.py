@@ -13,9 +13,12 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from decimal import Decimal
 
+import aiohttp
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from multidict import CIMultiDict, CIMultiDictProxy
+from yarl import URL
 
 from goatcash.stream import __main__ as cli
 from goatcash.stream.api import (
@@ -28,6 +31,7 @@ from goatcash.stream.api import (
     KlineChecker,
     Pipeline,
     Recorded,
+    RecordResult,
     StreamDqConfig,
     run_connection,
 )
@@ -94,7 +98,7 @@ def test_latency_flag() -> None:
 
 
 def test_spike_and_level_shift() -> None:
-    cfg = StreamDqConfig(min_window=20)
+    cfg = StreamDqConfig(min_window=20)  # ruch 5% > progu 0,2% i > 8σ
     c = KlineChecker("bybit", "BTC-USDT", cfg)
     price = 100.0
     for i in range(30):
@@ -131,14 +135,39 @@ def test_no_lookahead_prefix_gives_same_verdicts(steps: list[tuple[int, float]],
     assert run(klines[:cut]) == full[:cut]
 
 
-def test_freshness() -> None:
+def test_freshness_includes_never_seen_and_market() -> None:
     f = FreshnessTracker()
-    f.seen("okx", "BTC-USDT", 1_000)
-    f.seen("okx", "ETH-USDT", 20_000)
-    f.seen("okx", "BTC-USDT", 500)  # starsza wiadomość nie cofa czasu
-    assert f.stale(31_001) == [("okx", "BTC-USDT")]
-    assert f.is_fresh("okx", "ETH-USDT", 31_001)
-    assert not f.is_fresh("bybit", "BTC-USDT", 0)
+    f.expect([("bybit", "SOL-USDT", "spot")], start_ms=0)
+    f.seen("okx", "BTC-USDT", "spot", 1_000)
+    f.seen("okx", "ETH-USDT", "spot", 20_000)
+    f.seen("okx", "BTC-USDT", "spot", 500)  # starsza wiadomość nie cofa czasu
+    f.seen("okx", "BTC-USDT", "perp", 31_000)  # likwidacja z kontraktu nie odświeża spot
+    assert f.stale(31_001) == [("bybit", "SOL-USDT", "spot"), ("okx", "BTC-USDT", "spot")]
+    assert f.is_fresh("okx", "ETH-USDT", "spot", 31_001)
+    assert not f.is_fresh("bybit", "BTC-USDT", "spot", 0)
+
+
+def test_stablecoin_tick_moves_are_not_spikes() -> None:
+    """USDC-USDT: zwrot 0 w większości minut, ruch o jeden krok ceny nie jest skokiem."""
+    c = KlineChecker("bybit", "USDC-USDT")
+    flagged = 0
+    for i in range(3_000):
+        close = "1.0001" if (i // 100) % 2 else "1.0000"
+        flagged += c.check(k(i * M, close)).flagged
+    assert flagged == 0
+    assert kinds(c, k(3_000 * M, "0.9900")) == ["price_spike"]  # depeg 1% w minutę: oznaczony
+
+
+def test_spike_after_gap_scales_with_minutes() -> None:
+    cfg = StreamDqConfig(min_window=20, min_abs_return=0.0)
+    c = KlineChecker("bybit", "BTC-USDT", cfg)
+    price = 100.0
+    for i in range(40):
+        price *= 1.001 if i % 2 else 0.999
+        c.check(k(i * M, f"{price:.6f}"))
+    # ruch 0,9% po 100 minutach dziury mieści się w √100 · 8σ (σ ≈ 0,1%), więc to nie skok
+    verdict = c.check(k(140 * M, f"{price * 1.009:.6f}"))
+    assert [e.kind for e in verdict.events] == ["gap_stream"]
 
 
 # --- transport ---
@@ -219,6 +248,7 @@ def test_backoff_grows_caps_and_resets() -> None:
 
 def test_cassette_roundtrip_and_pipeline() -> None:
     okx_pub = "wss://ws.okx.com:8443/ws/v5/public"
+    okx_biz = "wss://ws.okx.com:8443/ws/v5/business"
     bybit_spot = "wss://stream.bybit.com/v5/public/spot"
 
     def book(  # noqa: PLR0913, PLR0917
@@ -240,21 +270,21 @@ def test_cassette_roundtrip_and_pipeline() -> None:
         Recorded(okx_pub, 61_500, book("update", [], [["100.5", "1"]], 3, 2, 61_000)),
         Recorded(okx_pub, 62_000, book("update", [], [], 9, 7, 61_900)),  # luka
         Recorded(
-            okx_pub,
+            okx_biz,
             62_100,
             json.dumps(
                 {
-                    "arg": {"channel": "trades", "instId": "BTC-USDT"},
+                    "arg": {"channel": "trades-all", "instId": "BTC-USDT"},
                     "data": [{"tradeId": "1", "px": "100", "sz": "2", "side": "buy", "ts": "10"}],
                 }
             ),
         ),
         Recorded(
-            okx_pub,
+            okx_biz,
             130_000,
             json.dumps(
                 {
-                    "arg": {"channel": "trades", "instId": "BTC-USDT"},
+                    "arg": {"channel": "trades-all", "instId": "BTC-USDT"},
                     "data": [
                         {"tradeId": "2", "px": "101", "sz": "1", "side": "sell", "ts": "125000"}
                     ],
@@ -292,8 +322,10 @@ def test_cassette_roundtrip_and_pipeline() -> None:
         pipe.handle(m.url, m.raw, m.received_at_ms)
     out = pipe.out
     assert [(m.ts_ms, m.trades, m.buy_volume) for m in out.trade_minutes] == [(0, 1, Decimal(2))]
-    assert [(b.ts_ms, b.samples) for b in out.book_minutes] == [(0, 2)]
+    # minuta 0: dwie próbki; minuta 60 s wydana przez `flush` (arkusz martwy po luce)
+    assert [(b.ts_ms, b.samples) for b in out.book_minutes] == [(0, 2), (60_000, 1)]
     assert out.book_gaps[("okx", "BTC-USDT")] == 1
+    assert [json.loads(t)["op"] for _, t in pipe.requests] == ["unsubscribe", "subscribe"]
     assert [(c.exchange, c.ts_ms) for c in out.candles] == [("bybit", 60_000)]
     assert out.latencies_ms
     assert min(out.latencies_ms) >= 0
@@ -309,15 +341,118 @@ def test_cli_record_prints_gzip_base64_with_digest(
 ) -> None:
 
     fake = Cassette("t", "n", ("BTC-USDT",), (Recorded("wss://x", 1, "{}"),))
+    results = [
+        RecordResult(fake, {"wss://x": 1, "wss://y": 3}, {}),
+        RecordResult(fake, {"wss://x": 1, "wss://y": 0}, {"wss://y": "WSServerHandshakeError"}),
+    ]
 
-    async def fake_record(*_: object, **__: object) -> Cassette:
-        return fake
+    async def fake_record(*_: object, **__: object) -> RecordResult:
+        return results.pop(0)
 
     monkeypatch.setattr(cli, "record", fake_record)
     assert cli.main(["record", "--seconds", "1", "--pairs", "1", "--out", "-"]) == 0
     out = capsys.readouterr().out.splitlines()
-    packed = base64.b64decode(out[out.index("---BEGIN-CASSETTE---") + 1])
+    begin, end = out.index("---BEGIN-CASSETTE---"), out.index("---END-CASSETTE---")
+    assert all(len(line) <= 76 for line in out[begin + 1 : end])
+    packed = base64.b64decode("".join(out[begin + 1 : end]))
     assert hashlib.sha256(packed).hexdigest() in out[0]
     assert Cassette.loads(gzip.decompress(packed).decode()) == fake
-    with pytest.raises(SystemExit):
-        cli.main(["record", "--seconds", "700", "--out", "-"])
+    # adres bez żadnej wiadomości z danymi = kaseta niekompletna, kod ≠ 0
+    assert cli.main(["record", "--seconds", "1", "--pairs", "1", "--out", "-"]) == 1
+    for bad in (["--seconds", "700"], ["--pairs", "0"], ["--pairs", "21"]):
+        with pytest.raises(SystemExit):
+            cli.main(["record", *bad, "--out", "-"])
+
+
+def test_gap_then_deltas_counts_one_gap_and_recovers() -> None:
+    """Luka, 100 odrzuconych zmian, nowa migawka: jedna luka, jedna prośba, arkusz gotowy."""
+    url = "wss://ws.okx.com:8443/ws/v5/public"
+
+    def book(action: str, seq: int, prev: int) -> str:
+        return json.dumps(
+            {
+                "arg": {"channel": "books", "instId": "BTC-USDT"},
+                "action": action,
+                "data": [
+                    {
+                        "bids": [["99", "1"]],
+                        "asks": [["101", "1"]],
+                        "ts": str(seq),
+                        "seqId": seq,
+                        "prevSeqId": prev,
+                    }
+                ],
+            }
+        )
+
+    pipe = Pipeline(Feed(symbols=("BTC-USDT",)))
+    pipe.handle(url, book("snapshot", 1, -1), 1)
+    pipe.handle(url, book("update", 5, 3), 2)  # luka
+    for n in range(100):
+        pipe.handle(url, book("update", 6 + n, 5 + n), 3 + n)
+    pipe.handle(url, book("snapshot", 200, -1), 200)
+    pipe.handle(url, book("update", 201, 200), 201)
+    key = ("okx", "BTC-USDT")
+    assert pipe.out.book_gaps[key] == 1
+    assert pipe.out.book_dropped[key] == 100
+    assert len(pipe.requests) == 2
+    assert pipe.book_ready(*key)
+
+
+def test_bad_message_and_exchange_error_do_not_stop_pipeline() -> None:
+    url = "wss://ws.okx.com:8443/ws/v5/business"
+    pipe = Pipeline(Feed(symbols=("BTC-USDT",)), start_ms=0)
+    pipe.handle(url, "nie json", 1)
+    pipe.handle(url, json.dumps({"event": "error", "code": "60018", "msg": "brak instrumentu"}), 2)
+    pipe.handle(
+        url,
+        json.dumps(
+            {
+                "arg": {"channel": "trades-all", "instId": "BTC-USDT"},
+                "data": [{"tradeId": "1", "px": "1", "sz": "1", "side": "buy", "ts": "3"}],
+            }
+        ),
+        3,
+    )
+    assert pipe.out.parse_errors[url] == 1
+    assert len(pipe.out.exchange_errors) == 1
+    assert ("okx", "USDC-USDT", "spot") in pipe.freshness.stale(40_000)
+
+
+def test_handshake_error_reconnects_and_outbox_is_sent() -> None:
+    sent: list[str] = []
+    attempts: list[int] = []
+    stop = asyncio.Event()
+    outbox: asyncio.Queue[str] = asyncio.Queue()
+
+    @asynccontextmanager
+    async def connector(url: str) -> AsyncGenerator[FakeWs]:
+        attempts.append(1)
+        if len(attempts) == 1:
+            info = aiohttp.RequestInfo(
+                URL("wss://x"), "GET", CIMultiDictProxy(CIMultiDict[str]()), URL("wss://x")
+            )
+            raise aiohttp.WSServerHandshakeError(
+                request_info=info, history=(), status=403, message="geo"
+            )
+        outbox.put_nowait("RESUB")
+        stop.set() if len(attempts) >= 2 else None
+        yield FakeWs(["x"], sent)
+
+    async def no_sleep(_: float) -> None:
+        return None
+
+    stats = asyncio.run(
+        run_connection(
+            Connection("wss://x", ("SUB",), "PING"),
+            lambda raw, rx: None,
+            stop,
+            connector,
+            outbox=outbox,
+            sleep=no_sleep,
+            backoff=Backoff(base_s=0),
+        )
+    )
+    assert stats.errors == 1
+    assert len(attempts) == 2
+    assert sent.count("SUB") == 1

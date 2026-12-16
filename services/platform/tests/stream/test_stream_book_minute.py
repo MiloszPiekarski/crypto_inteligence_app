@@ -14,6 +14,7 @@ from hypothesis import strategies as st
 from goatcash.stream.api import (
     BookGapError,
     BookMessage,
+    BookNotReadyError,
     LocalBook,
     Trade,
     TradeMinuteAggregator,
@@ -81,8 +82,8 @@ def test_book_matches_reference_rebuild(
 
 def test_okx_continuity_rules() -> None:
     book = LocalBook("okx", "BTC-USDT")
-    with pytest.raises(BookGapError):
-        book.apply(msg("delta", [], [], 2, 1))  # zmiana przed migawką
+    with pytest.raises(BookNotReadyError):
+        book.apply(msg("delta", [], [], 2, 1))  # zmiana przed migawką: odrzucona, nie luka
     book.apply(msg("snapshot", [(Decimal(99), Decimal(1))], [(Decimal(101), Decimal(1))], 10, -1))
     book.apply(msg("delta", [], [], 10, 10))  # „nic się nie zmieniło”: prevSeqId == seqId
     book.apply(msg("delta", [], [], 3, 10))  # reset numeracji: seqId < prevSeqId, prev zgodny
@@ -205,3 +206,13 @@ def test_late_trade_does_not_change_closed_minute() -> None:
     assert agg.flush(61_000 + 60_000) == []  # przed końcem okna łaski
     (second,) = agg.flush(120_000 + 2_000)
     assert (second.ts_ms, second.sell_volume) == (60_000, Decimal(2))
+
+
+def test_unsorted_trade_from_older_open_minute_is_late() -> None:
+    """Transakcja ze starszej minuty, gdy otwarta jest nowsza, nie trafia do nowszej."""
+    agg = TradeMinuteAggregator("okx", "BTC-USDT")
+    agg.add(trade(5 * 60_000 + 1, "a", "buy", "10", "1"))
+    assert agg.add(trade(4 * 60_000 + 1, "b", "buy", "10", "7")) == []
+    assert agg.late == 1
+    (minute,) = agg.flush(10**12)
+    assert (minute.ts_ms, minute.trades, minute.buy_volume) == (5 * 60_000, 1, Decimal(1))

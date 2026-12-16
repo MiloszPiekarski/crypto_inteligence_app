@@ -69,7 +69,9 @@ class TradeMinuteAggregator:
         if trade.exchange != self.exchange or trade.symbol != self.symbol:
             raise ValueError("transakcja innej pary albo giełdy")
         minute = minute_of(trade.exchange_ts_ms)
-        if minute < self._closed_until:
+        # Spóźniona: starsza niż minuta otwarta albo niż już zamknięte (także minuta bez
+        # transakcji między zamkniętą a otwartą; recenzja M1 a1, uwaga 5).
+        if minute < (self._open.ts_ms if self._open is not None else self._closed_until):
             self.late += 1
             return []
         closed: list[TradeMinute] = []
@@ -137,9 +139,10 @@ class BookMinute:
 class BookMinuteSampler:
     """Zbiera próbki metryk arkusza (co sekundę) i wydaje minutę po jej końcu."""
 
-    def __init__(self, exchange: str, symbol: str) -> None:
+    def __init__(self, exchange: str, symbol: str, grace_ms: int = DEFAULT_GRACE_MS) -> None:
         self.exchange = exchange
         self.symbol = symbol
+        self.grace_ms = grace_ms
         self._minute: int | None = None
         self._samples: list[BookMetrics] = []
 
@@ -155,6 +158,13 @@ class BookMinuteSampler:
             self._minute = minute
         self._samples.append(metrics)
         return closed
+
+    def flush(self, now_received_ms: int) -> list[BookMinute]:
+        """Wydaj minutę, gdy minęło `grace_ms` od jej końca, a nowa próbka nie przyszła
+        (martwy arkusz albo cisza): ostatnia minuta nie ginie (recenzja M1 a1)."""
+        if self._minute is not None and now_received_ms >= self._minute + MINUTE_MS + self.grace_ms:
+            return [self._close()]
+        return []
 
     def _close(self) -> BookMinute:
         assert self._minute is not None  # noqa: S101

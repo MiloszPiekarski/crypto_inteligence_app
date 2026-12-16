@@ -35,11 +35,14 @@ class Feed:
 
     symbols: tuple[str, ...]
     stables: tuple[str, ...] = STABLES
+    exchanges: tuple[str, ...] = EXCHANGES
 
     @classmethod
     def from_universe(cls, limit: int | None = None) -> Feed:
         universe = load_universe()
-        symbols = universe.symbols[:limit] if limit else universe.symbols
+        if limit is not None and not 1 <= limit <= len(universe.symbols):
+            raise ValueError(f"limit par poza zakresem 1–{len(universe.symbols)}: {limit}")
+        symbols = universe.symbols if limit is None else universe.symbols[:limit]
         return cls(symbols=symbols)
 
     @property

@@ -15,7 +15,8 @@ Ciągłość (decyzja M25; OKX oznaczył `checksum` jako przestarzały, zawsze 0
   potwierdzić kaseta z prawdziwego strumienia (PR a2); do tego czasu sprawdzamy tylko
   monotoniczność, a „luka” Bybit oznacza cofnięcie numeru.
 Naruszenie ciągłości albo skrzyżowany arkusz (najlepszy bid ≥ najlepszy ask) unieważnia
-arkusz: `BookGapError`, a proces czeka na nową migawkę (ponowna subskrypcja).
+arkusz: `BookGapError` (raz), a `Pipeline` prosi o ponowną subskrypcję kanału arkusza tej pary;
+do nowej migawki kolejne zmiany są odrzucane (`BookNotReadyError`, osobny licznik).
 """
 
 from __future__ import annotations
@@ -29,7 +30,12 @@ TOP_LEVELS = 20
 
 
 class BookGapError(RuntimeError):
-    """Arkusz stracił ciągłość albo jest niespójny: potrzebna nowa migawka."""
+    """Arkusz stracił ciągłość albo jest niespójny: potrzebna nowa migawka (zgłaszane raz,
+    przy przejściu ze stanu „gotowy” do „niegotowy”)."""
+
+
+class BookNotReadyError(RuntimeError):
+    """Zmiana przyszła, gdy arkusz czeka na migawkę: zmiana odrzucona (nie nowa luka)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,7 +93,7 @@ class LocalBook:
             self._check_crossed()
             return
         if self._seq is None:
-            raise BookGapError(f"{self.exchange} {self.symbol}: zmiana przed migawką")
+            raise BookNotReadyError(f"{self.exchange} {self.symbol}: zmiana przed migawką")
         self._check_continuity(msg)
         for side, levels in ((self._bids, msg.bids), (self._asks, msg.asks)):
             for price, size in levels:

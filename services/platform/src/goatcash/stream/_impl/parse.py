@@ -1,11 +1,21 @@
 """Parsery wiadomości WebSocket OKX i Bybit (krok M1, karta E20, punkt 1).
 
-Format wiadomości według dokumentacji giełd (OKX API v5, kanały `candle1m`, `trades`,
+Format wiadomości według dokumentacji giełd (OKX API v5, kanały `candle1m`, `trades-all`,
 `books`, `liquidation-orders`, `tickers`; Bybit API v5, tematy `kline.1`, `publicTrade`,
-`orderbook.50`, `allLiquidation`, `tickers`), sprawdzonej 16.12.2026. Parser jest czystą
-funkcją: surowy tekst wiadomości i czas odbioru → lista zdarzeń. Wiadomości sterujące
-(potwierdzenie subskrypcji, pong) dają pustą listę; błąd giełdy zgłasza `ExchangeError`,
-a wiadomość niezgodna z formatem `ParseError`, żeby żaden zły rekord nie przeszedł po cichu.
+`orderbook.50`, `allLiquidation`, `tickers`), sprawdzonej 16.12.2026.
+
+Różnice między giełdami, które trzeba znać przy porównaniach:
+- OKX `trades` łączy dopasowania jednego zlecenia agresywnego w jedną wiadomość (pole
+  `count`), więc używamy `trades-all` (adres business: jedna transakcja na wiadomość), jak
+  `publicTrade` Bybit (recenzja M1 a1, uwaga 8).
+- OKX `liquidation-orders` wysyła najwyżej jedno zlecenie likwidacyjne na kontrakt na sekundę
+  (próbka, nie wszystkie likwidacje), a rozmiar w kontraktach; Bybit `allLiquidation` podaje
+  ilość w walucie bazowej. Sumy likwidacji z obu giełd nie są więc porównywalne wprost.
+
+Parser jest czystą funkcją: surowy tekst wiadomości i czas odbioru → lista zdarzeń.
+Wiadomości sterujące (potwierdzenie subskrypcji, pong) dają pustą listę; błąd giełdy zgłasza
+`ExchangeError`, a wiadomość niezgodna z formatem `ParseError`, żeby żaden zły rekord nie
+przeszedł po cichu.
 """
 
 from __future__ import annotations
@@ -108,17 +118,33 @@ def okx_symbol(inst_id: str) -> tuple[str, Market]:
 
 def okx_subscriptions(symbols: Sequence[str], stables: Sequence[str]) -> dict[str, list[str]]:
     """Wiadomości subskrypcji OKX: adres → lista tekstów JSON (po jednej na paczkę kanałów)."""
-    public: list[dict[str, str]] = []
-    for symbol in symbols:
-        public.append({"channel": "trades", "instId": symbol})
-        public.append({"channel": "books", "instId": symbol})
+    public: list[dict[str, str]] = [{"channel": "books", "instId": s} for s in symbols]
     public.extend({"channel": "tickers", "instId": s} for s in stables)
     public.append({"channel": "liquidation-orders", "instType": "SWAP"})
     business = [{"channel": "candle1m", "instId": s} for s in [*symbols, *stables]]
+    business.extend({"channel": "trades-all", "instId": s} for s in symbols)
     return {
         OKX_PUBLIC_URL: [json.dumps({"op": "subscribe", "args": public})],
         OKX_BUSINESS_URL: [json.dumps({"op": "subscribe", "args": business})],
     }
+
+
+def okx_book_resubscribe(symbol: str) -> tuple[str, list[str]]:
+    """Ponowna subskrypcja arkusza jednej pary (nowa migawka po utracie ciągłości)."""
+    arg = [{"channel": "books", "instId": symbol}]
+    return OKX_PUBLIC_URL, [
+        json.dumps({"op": "unsubscribe", "args": arg}),
+        json.dumps({"op": "subscribe", "args": arg}),
+    ]
+
+
+def bybit_book_resubscribe(symbol: str) -> tuple[str, list[str]]:
+    """Jak `okx_book_resubscribe`, dla tematu `orderbook.50` Bybit."""
+    topic = [f"orderbook.50.{symbol.replace('-', '')}"]
+    return BYBIT_SPOT_URL, [
+        json.dumps({"op": "unsubscribe", "args": topic}),
+        json.dumps({"op": "subscribe", "args": topic}),
+    ]
 
 
 def parse_okx(  # noqa: PLR0911 (rozdział po kanałach)
@@ -142,7 +168,7 @@ def parse_okx(  # noqa: PLR0911 (rozdział po kanałach)
         return []
     if channel == "candle1m":
         return [_okx_kline(_list(row, "candle"), symbol, market, received_at_ms) for row in data]
-    if channel == "trades":
+    if channel == "trades-all":
         return [_okx_trade(_obj(row, "trade"), symbol, market, received_at_ms) for row in data]
     if channel == "books":
         action = msg.get("action")
