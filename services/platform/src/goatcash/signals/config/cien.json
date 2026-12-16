@@ -20,16 +20,20 @@
     },
     {
       "hypothesis": "short_24h_s15",
+      "version": "cien-2026-12-16c",
       "kind": "model",
       "decision": { "hour_utc": 6 },
+      "entry_delay_hours": 1,
       "hold_hours": 24,
       "side": "short",
       "threshold": 0.55,
       "features": "wszystko",
+      "retrain": "monthly",
       "cost_per_leg": 0.003,
+      "cost_note": "erratum 2 (16.12.2026, przed pierwszą decyzją H2): koszt całej pozycji (wejście i wyjście, 2 × 0,15%) jak w S15; wynik dnia = −średni zwrot nóg − cost_per_leg",
+      "entry_note": "erratum 2: decyzja z danych zamkniętych do 06:00 UTC, zapis do 06:50, wejście po otwarciu świecy Binance 07:00, wyjście po zamknięciu świecy 06:00 dnia następnego",
       "hit": "day_mean_net_gt_0",
-      "active": false,
-      "requires": "S17: ingest Coin Metrics, DefiLlama, strach i chciwość, Coinbase"
+      "active": true
     }
   ]
 }

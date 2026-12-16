@@ -73,7 +73,13 @@ def test_config_matches_preregistration() -> None:
     assert (r.long, r.short, r.cost) == (4, 4, 0.003)
     assert cfg.family == 2
     assert cfg.version == doc["version"]
-    assert [p.hypothesis for p in cfg.pending] == ["short_24h_s15"]
+    assert cfg.pending == ()  # H2 uruchomiona w S18 (erratum 2)
+    m = cfg.model
+    assert m is not None
+    assert (m.hypothesis, m.version) == ("short_24h_s15", "cien-2026-12-16c")
+    assert (m.hour_utc, m.delay_h, m.hold_h, m.threshold, m.cost) == (6, 1, 24, 0.55, 0.003)
+    assert cfg.version_of("short_24h_s15") == "cien-2026-12-16c"
+    assert cfg.version_of("momentum_ranking_7d") == "cien-2026-12-16b"  # H1 bez zmian
     # granice z preregistracji: ln(0,95/0,025) ≈ 3,638 i ln(0,05/0,975) ≈ −2,970
     assert cfg.sprt.upper == pytest.approx(3.638, abs=1e-3)
     assert cfg.sprt.lower == pytest.approx(-2.970, abs=1e-3)
@@ -85,7 +91,14 @@ def test_parse_rejects_unknown_active_hypothesis() -> None:
     doc: dict[str, Any] = json.loads(
         files("goatcash.signals").joinpath("config/cien.json").read_text("utf-8")
     )
-    doc["hypotheses"][1]["active"] = True  # H2 bez implementacji (S17)
+    doc["hypotheses"][1]["side"] = "long"  # H2 tylko jako short (preregistracja)
+    with pytest.raises(ValueError, match="bez implementacji"):
+        parse_shadow(doc)
+    doc["hypotheses"][1]["side"] = "short"
+    doc["hypotheses"][1]["entry_delay_hours"] = 0  # wejście przed zapisem decyzji
+    with pytest.raises(ValueError, match="niezgodna z implementacją"):
+        parse_shadow(doc)
+    doc["hypotheses"][0]["kind"] = "momentum"
     with pytest.raises(ValueError, match="bez implementacji"):
         parse_shadow(doc)
     doc["hypotheses"][1]["active"] = False

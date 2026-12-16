@@ -731,7 +731,8 @@ HOUR = timedelta(hours=1)
 SHADOW_TITLES = {
     "momentum_ranking_7d": "Ranking momentum na tydzień: kup 4 pary z najwyższym zwrotem "
     "z 21 dni, sprzedaj 4 z najniższym",
-    "short_24h_s15": "Short na 24 h z modelu S15",
+    "short_24h_s15": "Short na 24 h z modelu: codziennie o 06:00 UTC sprzedaj pary, którym "
+    "model daje co najmniej 55% szans zysku po kosztach",
 }
 SHADOW_RECENT = 12
 SHADOW_NOTE = (
@@ -740,7 +741,9 @@ SHADOW_NOTE = (
     "obietnicą. Potwierdzenie w teście sekwencyjnym nie włącza sygnałów bez decyzji "
     "właściciela i niezależnej recenzji. Brak danych liczy się jak pudło. Przy jednej "
     "decyzji na tydzień test zwykle trwa 2–3 lata (symulacja: mediana 141 tygodni, gdy "
-    "hipoteza trafia w 60% tygodni, 112 tygodni do odrzucenia, gdy w 50%)."
+    "hipoteza trafia w 60% tygodni, 112 tygodni do odrzucenia, gdy w 50%). Hipoteza dzienna "
+    "(short na 24 h) liczy tylko dni z sygnałem, więc jej test trwa zależnie od tego, jak "
+    "często model jest pewny."
 )
 
 
@@ -783,8 +786,9 @@ def _shadow_hypothesis(
     cfg: ShadowConfig, name: str, rows: Sequence[StoredDecision], requires: str | None,
     now_ms: int,
 ) -> ShadowHypothesis:  # fmt: skip
-    rows = [x for x in rows if x.decision.version == cfg.version]  # inna wersja: inna hipoteza
-    st = sprt_state(cfg.sprt, rows, now_ms=now_ms, version=cfg.version)
+    version = cfg.version_of(name)
+    rows = [x for x in rows if x.decision.version == version]  # inna wersja: inna hipoteza
+    st = sprt_state(cfg.sprt, rows, now_ms=now_ms, version=version)
     settled = [x for x in rows if shadow_outcome(x, now_ms) != "open"]
     return ShadowHypothesis(
         hypothesis=name,
@@ -821,11 +825,12 @@ def shadow_mode(request: Request) -> ShadowMode:
     now = _now_ms(request)
     available = True
     hyps: list[ShadowHypothesis] = []
-    if cfg.ranking is not None:
-        rows = _shadow_rows(request, cfg.ranking.hypothesis)
-        available = rows is not None
+    active = [r.hypothesis for r in (cfg.ranking, cfg.model) if r is not None]
+    for name in active:
+        rows = _shadow_rows(request, name)
+        available = available and rows is not None
         if rows is not None:  # bez dziennika bez zer udających stan (recenzja S16, W5)
-            hyps.append(_shadow_hypothesis(cfg, cfg.ranking.hypothesis, rows, None, now))
+            hyps.append(_shadow_hypothesis(cfg, name, rows, None, now))
     hyps += [_shadow_hypothesis(cfg, p.hypothesis, [], p.requires, now) for p in cfg.pending]
     return ShadowMode(
         available=available,

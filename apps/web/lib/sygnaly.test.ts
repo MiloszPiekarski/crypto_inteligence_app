@@ -559,6 +559,11 @@ describe("tryb cienia (S16)", () => {
     expect(cienSlowami({ ...h, since: null, settled: 0 }, "UTC")).toContain(
       "najbliższy poniedziałek",
     );
+    // H2 (S18): decyzja dzienna, tylko gdy model jest pewny (bez obietnicy poniedziałku)
+    const h2 = cienSlowami({ ...h, hypothesis: "short_24h_s15", since: null, settled: 0 }, "UTC");
+    expect(h2).toContain("codziennie o 06:00 UTC");
+    expect(h2).toContain("co najmniej 55%");
+    expect(h2).not.toContain("poniedziałek");
     expect(cienSlowami({ ...h, settled: 0, hits: 0, void: 0 }, "UTC")).toContain(
       "jeszcze nic nie rozliczono",
     );

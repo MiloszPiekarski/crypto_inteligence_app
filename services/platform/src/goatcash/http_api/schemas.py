@@ -1213,7 +1213,10 @@ class ShadowLeg(Model):
 
     asset: Symbol
     side: Literal["long", "short"]
-    score: float = Field(description="wynik rankingu w chwili decyzji (zwrot z okna)")
+    score: float = Field(
+        description="w chwili decyzji: wynik rankingu (zwrot z okna, H1) albo skalibrowana "
+        "pewność modelu (H2)"
+    )
     ret: float | None = Field(description="zwrot nogi w okresie trzymania (null: brak świec)")
 
 

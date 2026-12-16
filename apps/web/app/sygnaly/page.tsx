@@ -186,6 +186,11 @@ function Brak() {
   return <span className="drugorzedny">—</span>;
 }
 
+/** Hipoteza z nogami long (H1); H2 (S18) to same shorty, więc bez pustej kolumny. */
+function maLong(h: ShadowMode["hypotheses"][number]): boolean {
+  return h.recent.some((w) => w.legs.some((g) => g.side === "long"));
+}
+
 function TrybCienia({ c, strefa }: { c: ShadowMode; strefa: string }) {
   return (
     <>
@@ -214,8 +219,8 @@ function TrybCienia({ c, strefa }: { c: ShadowMode; strefa: string }) {
                   <thead>
                     <tr>
                       <th scope="col">Decyzja</th>
-                      <th scope="col">Noga long</th>
-                      <th scope="col">Noga short</th>
+                      {maLong(h) ? <th scope="col">Noga long</th> : null}
+                      <th scope="col">{maLong(h) ? "Noga short" : "Short"}</th>
                       <th scope="col">Stan</th>
                       <th scope="col">Wynik</th>
                     </tr>
@@ -224,12 +229,14 @@ function TrybCienia({ c, strefa }: { c: ShadowMode; strefa: string }) {
                     {h.recent.map((w) => (
                       <tr key={w.made_at}>
                         <th scope="row">{czas(w.made_at, strefa)}</th>
-                        <td>
-                          {w.legs
-                            .filter((g) => g.side === "long")
-                            .map((g) => g.asset)
-                            .join(", ")}
-                        </td>
+                        {maLong(h) ? (
+                          <td>
+                            {w.legs
+                              .filter((g) => g.side === "long")
+                              .map((g) => g.asset)
+                              .join(", ")}
+                          </td>
+                        ) : null}
                         <td>
                           {w.legs
                             .filter((g) => g.side === "short")

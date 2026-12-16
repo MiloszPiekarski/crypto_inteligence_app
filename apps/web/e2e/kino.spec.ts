@@ -328,10 +328,13 @@ test("kino: sygnały w scenie (zakładka, plan na stronie waluty, ścieżki, kal
   // S12a: kontrakt kwartalny z planem (BTC) i brakiem sygnału z powodem (ETH)
   await expect(page.getByTestId("karta-kwartalna")).toContainText("Zysk znany przy wejściu");
   await expect(page.getByTestId("kwartalny-brak")).toContainText("brak sygnału");
-  // S16: tryb cienia bez sygnałów (rozliczone decyzje, H2 czeka na dane)
-  await expect(page.getByTestId("tabela-cienia").locator("tbody tr")).toHaveCount(4);
+  // S16, S18: tryb cienia bez sygnałów (rozliczone decyzje H1 i H2)
+  await expect(page.getByTestId("tabela-cienia")).toHaveCount(2);
+  await expect(page.getByTestId("tabela-cienia").first().locator("tbody tr")).toHaveCount(4);
+  await expect(page.getByTestId("tabela-cienia").nth(1).locator("tbody tr")).toHaveCount(3);
   await expect(page.getByTestId("cien-hipotezy")).toContainText("trafione 4 z 4 decyzji");
-  await expect(page.getByTestId("cien-hipotezy")).toContainText("jeszcze nie działa");
+  await expect(page.getByTestId("cien-hipotezy")).toContainText("trafione 2 z 3 decyzji");
+  await expect(page.getByTestId("cien-hipotezy")).not.toContainText("jeszcze nie działa");
   await zapiszTekst(page, "kino-sygnaly");
   await page.getByRole("link", { name: "Plan krok po kroku: BTC" }).click();
   await naMiejscu(page, /\/aktywa\//, "BTC");

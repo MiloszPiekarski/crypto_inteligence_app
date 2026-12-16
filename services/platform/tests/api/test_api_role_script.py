@@ -793,12 +793,23 @@ def test_shadow_ledger_readable_by_api_without_write(applied: str, deploy_dir: P
     from goatcash.signals.api import PostgresSignalReader, shadow_decisions  # noqa: PLC0415
 
     with psycopg.connect(applied, autocommit=True) as conn:
+        # H2 (S18): decyzja z modelem swojego miesiąca (migracja 0018)
+        row = conn.execute(
+            "INSERT INTO shadow_models (hypothesis, config_version, month, features, model, "
+            "calibration, n_fit, n_cal, sha256, created_at) VALUES ('short_24h_s15', "
+            """'cien-2026-12-16c', '2026-01-01', '["r1"]'::jsonb, repeat('x', 200), """
+            """'{"x": [0, 1], "y": [0, 1]}'::jsonb, 10, 3, repeat('a', 64), """
+            "'2026-01-02 00:00:00+00') ON CONFLICT (hypothesis, config_version, month) "
+            "DO UPDATE SET hypothesis = EXCLUDED.hypothesis RETURNING model_id"
+        ).fetchone()
+        assert row is not None
         conn.execute(
             "INSERT INTO shadow_ledger (hypothesis, config_version, made_at, hold_h, cost, picks, "
-            "created_at) VALUES ('short_24h_s15', 'cien-2026-12-16b', "
+            "model_id, created_at) VALUES ('short_24h_s15', 'cien-2026-12-16c', "
             "'2026-01-05 06:00:00+00', 24, 0.003, "
-            """'[{"asset": "BTC", "side": "short", "score": 0.7}]'::jsonb, """
-            "'2026-01-05 06:01:00+00')"
+            """'[{"asset": "BTC", "side": "short", "score": 0.7}]'::jsonb, %s, """
+            "'2026-01-05 06:01:00+00')",
+            (row[0],),
         )
     try:
         result = run_script(applied, deploy_dir)
@@ -810,6 +821,7 @@ def test_shadow_ledger_readable_by_api_without_write(applied: str, deploy_dir: P
             reader.close()
         assert [(p.asset, p.side) for p in got.decision.picks] == [("BTC", "short")]
         assert got.status == "open"
+        assert (got.decision.delay_h, got.decision.model_id) == (1, row[0])
         with psycopg.connect(applied, autocommit=True) as conn:
             rights = conn.execute(
                 "SELECT has_table_privilege('goatcash_api', 'shadow_ledger', "

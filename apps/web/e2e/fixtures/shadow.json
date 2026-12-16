@@ -253,22 +253,83 @@
     },
     {
       "hypothesis": "short_24h_s15",
-      "title": "Short na 24 h z modelu S15",
-      "active": false,
-      "requires": "S17: ingest Coin Metrics, DefiLlama, strach i chciwość, Coinbase",
-      "status": "nieuruchomiona",
-      "since": null,
-      "settled": 0,
-      "hits": 0,
+      "title": "Short na 24 h z modelu: codziennie o 06:00 UTC sprzedaj pary, którym model daje co najmniej 55% szans zysku po kosztach",
+      "active": true,
+      "requires": null,
+      "status": "obserwacja",
+      "since": "2026-11-22T06:00:00Z",
+      "settled": 3,
+      "hits": 2,
       "void": 0,
       "open": 0,
-      "llr": 0.0,
+      "llr": 0.14149956227369948,
       "upper": 3.6375861597263857,
       "lower": -2.970414465569701,
       "decided_at": null,
-      "recent": []
+      "recent": [
+        {
+          "made_at": "2026-11-25T06:00:00Z",
+          "due_at": "2026-11-26T07:00:00Z",
+          "status": "hit",
+          "net": 0.008666666666666715,
+          "legs": [
+            {
+              "asset": "ETH",
+              "side": "short",
+              "score": 0.61,
+              "ret": -0.010000000000000009
+            },
+            {
+              "asset": "SOL",
+              "side": "short",
+              "score": 0.6,
+              "ret": -0.030000000000000027
+            },
+            {
+              "asset": "TRX",
+              "side": "short",
+              "score": 0.59,
+              "ret": 0.004999999999999893
+            }
+          ]
+        },
+        {
+          "made_at": "2026-11-23T06:00:00Z",
+          "due_at": "2026-11-24T07:00:00Z",
+          "status": "miss",
+          "net": -0.01500000000000001,
+          "legs": [
+            {
+              "asset": "DOGE",
+              "side": "short",
+              "score": 0.61,
+              "ret": 0.01200000000000001
+            }
+          ]
+        },
+        {
+          "made_at": "2026-11-22T06:00:00Z",
+          "due_at": "2026-11-23T07:00:00Z",
+          "status": "hit",
+          "net": 0.009500000000000067,
+          "legs": [
+            {
+              "asset": "XRP",
+              "side": "short",
+              "score": 0.61,
+              "ret": -0.02100000000000013
+            },
+            {
+              "asset": "AVAX",
+              "side": "short",
+              "score": 0.6,
+              "ret": -0.0040000000000000036
+            }
+          ]
+        }
+      ]
     }
   ],
-  "note": "Tryb cienia: hipotezy zapisane przed testem (preregistracja) i obserwowane na żywo. To nie są sygnały: decyzje w toku nie są pokazywane, a wynik obserwacji nie jest obietnicą. Potwierdzenie w teście sekwencyjnym nie włącza sygnałów bez decyzji właściciela i niezależnej recenzji. Brak danych liczy się jak pudło. Przy jednej decyzji na tydzień test zwykle trwa 2–3 lata (symulacja: mediana 141 tygodni, gdy hipoteza trafia w 60% tygodni, 112 tygodni do odrzucenia, gdy w 50%).",
+  "note": "Tryb cienia: hipotezy zapisane przed testem (preregistracja) i obserwowane na żywo. To nie są sygnały: decyzje w toku nie są pokazywane, a wynik obserwacji nie jest obietnicą. Potwierdzenie w teście sekwencyjnym nie włącza sygnałów bez decyzji właściciela i niezależnej recenzji. Brak danych liczy się jak pudło. Przy jednej decyzji na tydzień test zwykle trwa 2–3 lata (symulacja: mediana 141 tygodni, gdy hipoteza trafia w 60% tygodni, 112 tygodni do odrzucenia, gdy w 50%). Hipoteza dzienna (short na 24 h) liczy tylko dni z sygnałem, więc jej test trwa zależnie od tego, jak często model jest pewny.",
   "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
 }

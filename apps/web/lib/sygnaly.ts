@@ -755,6 +755,10 @@ export function cienSlowami(h: ShadowHypothesis, strefa: string): string {
     return `Zapisana przed testem, jeszcze nie działa: ${h.requires ?? "czeka na dane"}.`;
   }
   if (h.since === null || h.since === undefined) {
+    if (h.hypothesis === "short_24h_s15") {
+      // H2 (S18): decyzja codziennie o 06:00 UTC, ale tylko w dni, w których model jest pewny
+      return "Decyzja codziennie o 06:00 UTC, gdy model daje którejś parze co najmniej 55% szans zysku po kosztach (pierwsza po uzupełnieniu historii nowych źródeł); wynik dobę później.";
+    }
     return "Pierwsza decyzja w najbliższy poniedziałek o 00:00 UTC; wynik pojawi się tydzień później.";
   }
   const od = `W trybie cienia od ${czas(h.since, strefa)}`;

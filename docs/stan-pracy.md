@@ -5,7 +5,7 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 
 **Ostatnia aktualizacja:** 2026-12-16
 
-## Kroki S14–S16 (16.12.2026, decyzje S32–S34): dziennik na żywo, badanie AI, tryb cienia
+## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 
 Prośby właściciela: „dalej, rób S14”, „„kup / sprzedaj” … ma być wysoka pewność”, „zrób
 research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszystko zaimplementuj”.
@@ -47,9 +47,21 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   historii; dostęp serwera do pięciu źródeł do sprawdzenia w logu. Dalej S18: H2 w trybie
   cienia (model w workerze, decyzja 06:00 UTC).
 
+- **S18 (decyzja S36):** H2 w trybie cienia. Worker co miesiąc trenuje model (LightGBM
+  z kalibracją izotoniczną, cechy tym samym przepisem co S15: 1 855 964 porównane wartości,
+  0 różnic) na danych z bazy i zapisuje go raz (`shadow_models`, migracja 0018), a codziennie
+  o 06:00 UTC zapisuje short par z pewnością ≥ 0,55 (wejście 07:00, wyjście po 24 h, wynik
+  dnia −średni zwrot − 0,30%). Dane dzienne do decyzji tylko zobaczone przed 06:00. Erratum
+  2 preregistracji (wersja H2 `cien-2026-12-16c`) przed pierwszą decyzją. Przebieg kontrolny
+  na danych S15 (informacja): test 2025–2026 56,5% dni trafionych (46 dni), wybór 2023–2024
+  30,4% (23 dni); rozstrzygnie dziennik na żywo. Uprawnienia worker: odczyt `ext_*`, zapis
+  modelu raz. Panel „Tryb cienia” pokazuje H2. Po wdrożeniu: log workera „tryb cienia H2:
+  … model N” po uzupełnieniu historii (S17), potem „decyzja zapisana (K par)” w dni z sygnałem.
+
 Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
-`claude/E19-S16-tryb-cienia` (dziennik cienia, na S14, PR #351) i `claude/E19-S17-nowe-zrodla`
-(na S16). Scalanie po kolei: #343, #344, #345, #349, #351, potem S17.
+`claude/E19-S16-tryb-cienia` (dziennik cienia, na S14, PR #351), `claude/E19-S17-nowe-zrodla`
+(na S16, PR #352) i `claude/E19-S18-h2-cien` (na S17). Scalanie po kolei: #344, #345, #349,
+#351, #352, potem S18.
 
 ## Krok S13 (16.12.2026, decyzja S31): kierunek tylko z przyczyną
 

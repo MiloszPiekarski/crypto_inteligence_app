@@ -57,6 +57,8 @@ RETRY_EVERY_MS = 5 * 60_000
 RETRY_UNTIL_MS = 50 * 60_000  # zapis w godzinie decyzji (CHECK w bazie)
 FINAL_AFTER_MS = 40 * 60_000  # potem decyzja bez par, których świece się spóźniają
 RANKING = "momentum_ranking_7d"
+MODEL_H2 = "short_24h_s15"
+ENTRY_DELAY_H = {MODEL_H2: 1}  # H2: wejście godzinę po decyzji (erratum 2, S18)
 _log = logging.getLogger("goatcash.signals")
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
@@ -98,6 +100,21 @@ class RankingConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class ModelConfig:
+    """H2 (S18): decyzja codziennie o `hour_utc` z modelu miesiąca, short par z pewnością
+    ≥ `threshold`, wejście `delay_h` godzin po decyzji, trzymanie `hold_h`; `cost` to koszt
+    całej pozycji (wejście i wyjście); wynik dnia = −średni zwrot nóg − `cost`."""
+
+    hypothesis: str
+    version: str
+    hour_utc: int
+    delay_h: int
+    hold_h: int
+    threshold: float
+    cost: float
+
+
+@dataclass(frozen=True, slots=True)
 class Pending:
     """Hipoteza zapisana, ale nieuruchomiona (czeka na dane, np. H2 na krok S17)."""
 
@@ -114,6 +131,13 @@ class ShadowConfig:
     sprt: Sprt
     ranking: RankingConfig | None
     pending: tuple[Pending, ...]
+    model: ModelConfig | None = None
+
+    def version_of(self, hypothesis: str) -> str:
+        """Wersja preregistracji hipotezy (H2 ma własną: erratum 2 bez zmiany H1)."""
+        if self.model is not None and hypothesis == self.model.hypothesis:
+            return self.model.version
+        return self.version
 
 
 def parse_shadow(doc: Mapping[str, Any]) -> ShadowConfig:
@@ -126,11 +150,15 @@ def parse_shadow(doc: Mapping[str, Any]) -> ShadowConfig:
     if int(doc["family"]) != len(hyps):
         raise ValueError("cien.json: rodzina różna od liczby hipotez")
     ranking: RankingConfig | None = None
+    model: ModelConfig | None = None
     pending: list[Pending] = []
     for h in hyps:
         name = str(h["hypothesis"])
         if not bool(h["active"]):
             pending.append(Pending(name, str(h.get("requires", ""))))
+            continue
+        if str(h["kind"]) == "model":
+            model = _model_config(h, str(doc["version"]))
             continue
         if str(h["kind"]) != "ranking" or name != RANKING or str(h["hit"]) != "portfolio_net_gt_0":
             raise ValueError(f"cien.json: aktywna hipoteza {name!r} bez implementacji")
@@ -155,7 +183,37 @@ def parse_shadow(doc: Mapping[str, Any]) -> ShadowConfig:
         sprt=sprt,
         ranking=ranking,
         pending=tuple(pending),
+        model=model,
     )
+
+
+def _model_config(h: Mapping[str, Any], default_version: str) -> ModelConfig:
+    """H2 z preregistracji; inna strona, cechy, trafienie albo trening = błąd (kod realizuje
+    tylko to, co zapisano przed testem)."""
+    name = str(h["hypothesis"])
+    if (
+        name != MODEL_H2
+        or str(h["side"]) != "short"
+        or str(h["features"]) != "wszystko"
+        or str(h["hit"]) != "day_mean_net_gt_0"
+        or str(h.get("retrain")) != "monthly"
+    ):
+        raise ValueError(f"cien.json: aktywna hipoteza {name!r} bez implementacji")
+    d = cast(dict[str, Any], h["decision"])
+    m = ModelConfig(
+        hypothesis=name,
+        version=str(h.get("version", default_version)),
+        hour_utc=int(d["hour_utc"]),
+        delay_h=int(h["entry_delay_hours"]),
+        hold_h=int(h["hold_hours"]),
+        threshold=float(h["threshold"]),
+        cost=float(h["cost_per_leg"]),
+    )
+    if (m.hour_utc, m.delay_h, m.hold_h) != (6, ENTRY_DELAY_H[MODEL_H2], 24) or not (
+        0.5 < m.threshold < 1  # noqa: PLR2004 (pewność powyżej połowy)
+    ):
+        raise ValueError("cien.json: H2 niezgodna z implementacją (06:00, +1 h, 24 h)")
+    return m
 
 
 def load_shadow() -> ShadowConfig:
@@ -185,10 +243,16 @@ class ShadowDecision:
     cost: float  # koszt na stronę portfela (`cost_per_leg`)
     picks: tuple[Pick, ...]
     excluded: tuple[str, ...] = ()  # pary uniwersum bez pełnych świec w chwili decyzji
+    delay_h: int = 0  # wejście po otwarciu świecy `delay_h` godzin po decyzji (H2: 1)
+    model_id: int | None = None  # model miesiąca (H2, tabela `shadow_models`)
+
+    @property
+    def entry_ms(self) -> int:
+        return self.made_ms + self.delay_h * HOUR_MS
 
     @property
     def due_ms(self) -> int:
-        return self.made_ms + self.hold_h * HOUR_MS
+        return self.entry_ms + self.hold_h * HOUR_MS
 
 
 @dataclass(frozen=True, slots=True)

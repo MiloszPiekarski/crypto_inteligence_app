@@ -1,7 +1,8 @@
 """Tryb cienia w API (S16, decyzja S34): wynik obserwacji bez sygnałów.
 
 - decyzje w toku nie są pokazywane (to nie są sygnały), rozliczone tak, jak zapisał je worker;
-- stan testu SPRT ten sam co w workerze (`sprt_state`), H2 jako nieuruchomiona (czeka na S17);
+- stan testu SPRT ten sam co w workerze (`sprt_state`); H2 (od S18) z własnej wersji
+  preregistracji, bez decyzji: obserwacja od zera;
 - dziennik niedostępny: `available` false, bez błędu 500.
 """
 
@@ -87,9 +88,10 @@ def test_shadow_shows_settled_weeks_only() -> None:
             [g.ret for g in x.legs] if x.legs else [None] * len(w["legs"])
         )
     assert h2["hypothesis"] == "short_24h_s15"
-    assert h2["status"] == "nieuruchomiona"
-    assert h2["active"] is False
-    assert "S17" in h2["requires"]
+    assert (h2["status"], h2["active"], h2["requires"]) == ("obserwacja", True, None)
+    assert (h2["settled"], h2["open"], h2["recent"], h2["since"]) == (0, 0, [], None)
+    # decyzje H1 nie wchodzą do testu H2 (inna hipoteza i wersja)
+    assert h2["llr"] == 0.0
 
 
 class _Broken:
@@ -100,8 +102,8 @@ class _Broken:
 def test_shadow_unavailable_without_ledger() -> None:
     body = _get(TestClient(create_app(signal_reader=_Broken())))  # pyright: ignore[reportArgumentType]
     assert body["available"] is False
-    # bez dziennika żadnych zer udających stan H1 (recenzja S16, W5); H2 z konfiguracji
-    assert [h["hypothesis"] for h in body["hypotheses"]] == ["short_24h_s15"]
+    # bez dziennika żadnych zer udających stan H1 ani H2 (recenzja S16, W5)
+    assert body["hypotheses"] == []
     body = _get(TestClient(create_app()))
     assert body["available"] is False
 

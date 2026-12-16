@@ -24,6 +24,7 @@ import secrets
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import psycopg
 import pytest
@@ -85,6 +86,11 @@ EXPECTED_TABLES = {
         "premium_index",
         "shadow_ledger",
         "signals",
+        # H2 (S18): odczyt nowych źródeł do cech i rozliczenia, modele miesięczne
+        "ext_daily",
+        "ext_daily_values",
+        "ext_klines",
+        "shadow_models",
     },
 }
 
@@ -301,6 +307,18 @@ REWRITES = {
         "INSERT INTO shadow_ledger (created_at) VALUES (now())",
         "INSERT INTO shadow_ledger (status) VALUES ('hit')",
         "DELETE FROM shadow_ledger",
+        # H2 (S18): modelu decyzji nie da się podmienić; model miesiąca zapisany raz, bez
+        # chwili zapisu podanej przez konto; nowe źródła tylko do odczytu
+        "UPDATE shadow_ledger SET model_id = model_id",
+        "UPDATE shadow_models SET model = model",
+        "DELETE FROM shadow_models",
+        "INSERT INTO shadow_models (created_at) VALUES (now())",
+        "UPDATE shadow_models SET sha256 = sha256",
+        "UPDATE ext_klines SET close = 1",
+        "INSERT INTO ext_klines (source) VALUES ('binance')",
+        "UPDATE ext_daily SET value = 0",
+        "INSERT INTO ext_daily (source) VALUES ('alternative')",
+        "INSERT INTO ext_daily_values (value) VALUES (0)",
         "INSERT INTO funding_rates (instrument_id, ts, rate, source) VALUES (1, now(), 0, 'x')",
         "INSERT INTO premium_index (instrument_id, ts, premium, source) VALUES (1, now(), 0, 'x')",
     ],
@@ -1027,7 +1045,7 @@ def test_worker_account_writes_and_settles_forecasts(db_url: str, work: Path) ->
 
 
 def test_worker_account_records_and_settles_shadow_decisions(db_url: str, work: Path) -> None:  # noqa: PLR0915
-    """S16 (decyzja S34): konto worker zapisuje decyzję trybu cienia zapytaniami
+    """S16 (decyzja S34), S18: konto worker zapisuje decyzję trybu cienia zapytaniami
     `PostgresShadowStore` w godzinie decyzji (poza nią CHECK odrzuca zapis), czyta ją
     z powrotem bez zmian i rozlicza raz; chwilę rozliczenia ustawia baza, a wynik musi
     wynikać z nóg (wyzwalacz, recenzja S16, D1)."""
@@ -1058,12 +1076,7 @@ def test_worker_account_records_and_settles_shadow_decisions(db_url: str, work: 
         else:  # zapis poza godziną decyzji: CHECK w bazie
             with pytest.raises(psycopg.errors.CheckViolation):
                 store.insert_decision(d, now_ms=now)
-        # udany zapis kontem worker o każdej porze testu (recenzja S16, D4): H2 o pełnej
-        # godzinie teraz (trzymanie 24 h, tylko short)
-        h2 = ShadowDecision("short_24h_s15", version, now // hour * hour, 24, 0.003,
-                            (Pick("BTC", "short", 0.7),))  # fmt: skip
-        assert store.insert_decision(h2, now_ms=now)
-        assert store.decisions("short_24h_s15")[0].decision == h2
+        h2_flow(db_url, signals.connection, store)
         old = ShadowDecision(d.hypothesis, version, monday - 2 * week, 168, 0.003, picks, ("TRX",))
         body = json.dumps([{"asset": p.asset, "side": p.side, "score": p.score} for p in picks])
         admin(
@@ -1122,3 +1135,62 @@ def test_worker_account_records_and_settles_shadow_decisions(db_url: str, work: 
     finally:
         signals.close()
         admin(db_url, "DELETE FROM shadow_ledger")
+
+
+def h2_flow(db_url: str, conn: Any, store: Any) -> None:
+    """S18: konto worker zapisuje model miesiąca i decyzję H2 (`PostgresModelStore`,
+    `PostgresShadowStore`), czyta świece Binance (`PostgresH2Data`) i rozlicza decyzję; ceny
+    rozliczenia sprawdza wyzwalacz, który czyta `ext_klines` prawami konta worker. Udany
+    zapis o każdej porze testu (recenzja S16, D4): chwile zapisu ustawia tu administrator
+    (domyślne wartości kolumn), prawa konta bez zmian."""
+    from datetime import UTC, datetime  # noqa: PLC0415
+
+    from goatcash.signals._impl.h2 import H2Model  # noqa: PLC0415
+    from goatcash.signals._impl.settle import Bar  # noqa: PLC0415
+    from goatcash.signals._impl.shadow import Pick, ShadowDecision  # noqa: PLC0415
+    from goatcash.signals._impl.shadow_h2 import settle_h2  # noqa: PLC0415
+    from goatcash.signals._impl.shadow_h2_store import (  # noqa: PLC0415
+        PostgresH2Data,
+        PostgresModelStore,
+    )
+
+    hour = 3_600_000
+    v2 = "cien-2026-12-16c"
+    made = int(datetime(2026, 1, 10, 6, tzinfo=UTC).timestamp() * 1000)
+    month = int(datetime(2026, 1, 1, tzinfo=UTC).timestamp() * 1000)
+    admin(db_url, "INSERT INTO assets (symbol, name) VALUES ('S18A', 'S18 test') "
+                  "ON CONFLICT DO NOTHING")  # fmt: skip
+    admin(
+        db_url,
+        "INSERT INTO ext_klines (source, asset_id, quote, ts, open, high, low, close, volume, "  # noqa: S608 (liczby z testu)
+        f"taker_buy) SELECT 'binance', asset_id, 'USDT', to_timestamp(({made + hour} + k * "
+        "3600000) / 1000.0), 10, 10.5, 8.5, 10 - (k = 23)::int, 1, 0.5 FROM assets, "
+        "generate_series(0, 23) k WHERE symbol = 'S18A' ON CONFLICT DO NOTHING",
+    )
+    admin(db_url, "ALTER TABLE shadow_models ALTER COLUMN created_at "
+                  "SET DEFAULT '2026-01-02 00:00:00+00'")  # fmt: skip
+    admin(db_url, "ALTER TABLE shadow_ledger ALTER COLUMN created_at "
+                  "SET DEFAULT '2026-01-10 06:05:00+00'")  # fmt: skip
+    try:
+        models = PostgresModelStore(conn)
+        m = H2Model(month, "tree\n" * 40, (0.0, 1.0), (0.0, 1.0), 400, 100)
+        models.insert_model("short_24h_s15", v2, m)
+        got = models.model_for("short_24h_s15", v2, month)
+        assert got is not None
+        assert got[1] == m
+        d = ShadowDecision("short_24h_s15", v2, made, 24, 0.003, (Pick("S18A", "short", 0.7),),
+                           delay_h=1, model_id=got[0])  # fmt: skip
+        assert store.insert_decision(d, now_ms=made + 300_000)
+        row = store.decisions("short_24h_s15")[0]
+        assert row.decision == d
+    finally:
+        admin(db_url, "ALTER TABLE shadow_models ALTER COLUMN created_at SET DEFAULT now()")
+        admin(db_url, "ALTER TABLE shadow_ledger ALTER COLUMN created_at SET DEFAULT now()")
+    k = PostgresH2Data(conn).klines("binance", "S18A", "USDT", d.entry_ms, d.due_ms)
+    bars = {"S18A": [Bar(int(t), float(o), 10.5, 8.5, float(c))
+                     for t, o, c in zip(k.ts, k.open, k.close, strict=True)]}  # fmt: skip
+    status, net, legs = settle_h2(d, bars, d.due_ms)
+    assert (status, legs[0].entry, legs[0].exit) == ("hit", 10.0, 9.0)
+    assert net == -(9.0 / 10.0 - 1) - 0.003
+    store.settle_decision(row.decision_id, status, net, legs)
+    assert store.decisions("short_24h_s15")[0].status == "hit"

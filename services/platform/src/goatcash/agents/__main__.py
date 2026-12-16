@@ -85,6 +85,7 @@ class WorkerWiring:
     carry: Any = None  # CarryJob (S9, decyzja S25): carry co godzinę, decyzja co 8 h
     forecasts: Any = None  # ForecastJob (S14, decyzja S32): dziennik prognoz i strażnik
     shadow: Any = None  # ShadowJob (S16, decyzja S34): tryb cienia hipotez kierunkowych
+    shadow_h2: Any = None  # H2Job (S18): H2 w trybie cienia, model miesiąca i decyzja 06:00
 
 
 # Połączenia procesu worker z bazą (konto `goatcash_worker`), gdy wszystkie są już otwarte:
@@ -163,6 +164,7 @@ def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = No
         carry_job(url, universe),
         forecast_job(signals, universe),
         shadow_job(signals, universe),
+        shadow_h2_job(signals, universe),
     )
 
 
@@ -200,6 +202,58 @@ def shadow_job(signals: Any, universe: list[Any]) -> Any:
         store,
         [p.base for p in universe],
         quote=load_universe().quote.symbol,
+    )
+
+
+def shadow_h2_job(signals: Any, universe: list[Any]) -> Any:
+    """H2 w trybie cienia (S18) na połączeniu dziennika sygnałów: model miesiąca (trening na
+    danych z bazy, zapis raz) i decyzja codziennie o 06:00 UTC. Zła konfiguracja wyłącza tylko
+    H2."""
+    from goatcash.marketdata.api import load_universe  # noqa: PLC0415
+    from goatcash.signals.api import (  # noqa: PLC0415
+        H2Job,
+        PostgresH2Data,
+        PostgresModelStore,
+        PostgresShadowStore,
+        load_shadow,
+    )
+
+    try:
+        cfg = load_shadow()
+    except Exception:
+        logging.getLogger("goatcash.signals").exception("worker: tryb cienia H2 wyłączony")
+        return None
+    if cfg.model is None:
+        return None
+    conn = signals.store.connection
+    return H2Job(
+        cfg.model,
+        cfg.sprt,
+        PostgresShadowStore(conn),
+        PostgresModelStore(conn),
+        PostgresH2Data(conn),
+        [p.base for p in universe],
+        quote=load_universe().quote.symbol,
+    )
+
+
+def shadow_h2_step(w: WorkerWiring, now: int) -> None:
+    """H2 (S18): błąd nie blokuje sygnałów ani H1; zapis decyzji i modelu jest idempotentny,
+    a rozliczenie i trening wracają w następnej godzinie."""
+    if w.shadow_h2 is None:
+        return
+    try:
+        r = w.shadow_h2.run(now)
+    except Exception:
+        logging.getLogger("goatcash.signals").exception("worker: tryb cienia H2")
+        return
+    st = r.state
+    test = "brak" if st is None else f"{st.status} ({st.hits} z {st.weeks}, LLR {st.llr:.3f})"
+    print(
+        f"worker: tryb cienia H2: rozliczone {r.settled} (bez danych {r.void}), {r.model}, "
+        f"decyzja {'zapisana (' + str(r.picks) + ' par)' if r.recorded else 'nie'}, test {test}, "
+        f"brak danych: {', '.join(r.missing) or 'nie'}, pary bez świec: "
+        f"{', '.join(r.skipped) or 'brak'}"
     )
 
 
@@ -375,6 +429,7 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
                 # świeży czas: carry (z cotygodniowym treningiem) mógł trwać długo (S14, W6)
                 forecast_step(w, int(time.time() * 1000))
                 shadow_step(w, int(time.time() * 1000))
+                shadow_h2_step(w, int(time.time() * 1000))
                 notify_step(w, now)
                 if carry_ok:
                     schedule.done(now)
@@ -388,6 +443,8 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
                 forecast_step(w, now)  # pary bez świecy decyzji: ponowienie (S14, W3)
             if w.shadow is not None and w.shadow.retry_due(now):
                 shadow_step(w, now)  # za mało par ze świecami: ponowienie w godzinie decyzji
+            if w.shadow_h2 is not None and w.shadow_h2.retry_due(now):
+                shadow_h2_step(w, now)  # dane spóźnione: ponowienie do 06:50 (S18)
         HEARTBEAT.touch()
     narrations.close()
     return 0

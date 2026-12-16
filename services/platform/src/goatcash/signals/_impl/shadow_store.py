@@ -15,7 +15,13 @@ from typing import Any, cast
 
 import psycopg
 
-from goatcash.signals._impl.shadow import Leg, Pick, ShadowDecision, StoredDecision
+from goatcash.signals._impl.shadow import (
+    ENTRY_DELAY_H,
+    Leg,
+    Pick,
+    ShadowDecision,
+    StoredDecision,
+)
 from goatcash.signals._impl.store import ReconnectingConnection
 
 
@@ -35,7 +41,11 @@ def _json(x: Any) -> list[dict[str, Any]]:
 def _row(r: Sequence[Any]) -> StoredDecision:
     picks = tuple(Pick(str(p["asset"]), str(p["side"]), float(p["score"])) for p in _json(r[6]))
     excluded = tuple(str(a) for a in cast(list[Any], _json(r[10])))
-    d = ShadowDecision(str(r[1]), str(r[2]), _ms(r[3]), int(r[4]), float(r[5]), picks, excluded)
+    hyp = str(r[1])
+    d = ShadowDecision(
+        hyp, str(r[2]), _ms(r[3]), int(r[4]), float(r[5]), picks, excluded,
+        delay_h=ENTRY_DELAY_H.get(hyp, 0), model_id=None if r[11] is None else int(r[11]),
+    )  # fmt: skip
     legs = tuple(
         Leg(str(x["asset"]), str(x["side"]), float(x["entry"]), float(x["exit"]),
             float(x["ret"]))
@@ -48,7 +58,7 @@ def decisions(db: ReconnectingConnection, hypothesis: str) -> list[StoredDecisio
     """Decyzje hipotezy rosnąco po chwili decyzji (worker i api)."""
     sql = (
         "SELECT decision_id, hypothesis, config_version, made_at, hold_h, cost, picks, status, "
-        "net, legs, excluded FROM shadow_ledger WHERE hypothesis = %s ORDER BY made_at"
+        "net, legs, excluded, model_id FROM shadow_ledger WHERE hypothesis = %s ORDER BY made_at"
     )
     rows = db.run(lambda c: c.execute(sql, (hypothesis,)).fetchall())  # pyright: ignore[reportArgumentType]
     return [_row(r) for r in rows]
@@ -69,9 +79,18 @@ class PostgresShadowStore:
         def op(conn: psycopg.Connection[Any]) -> bool:
             cur = conn.execute(
                 "INSERT INTO shadow_ledger (hypothesis, config_version, made_at, hold_h, cost, "
-                "picks, excluded) VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s::jsonb) "
+                "picks, excluded, model_id) VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s) "
                 "ON CONFLICT (hypothesis, made_at) DO NOTHING RETURNING decision_id",
-                (d.hypothesis, d.version, _dt(d.made_ms), d.hold_h, d.cost, picks, excluded),
+                (
+                    d.hypothesis,
+                    d.version,
+                    _dt(d.made_ms),
+                    d.hold_h,
+                    d.cost,
+                    picks,
+                    excluded,
+                    d.model_id,
+                ),
             )
             return cur.fetchone() is not None
 

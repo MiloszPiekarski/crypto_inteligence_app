@@ -154,6 +154,8 @@ from goatcash.signals._impl.shadow import (
     sprt_state,
 )
 from goatcash.signals._impl.shadow import outcome as shadow_outcome
+from goatcash.signals._impl.shadow_h2 import H2Job, H2Run, InMemoryModelStore
+from goatcash.signals._impl.shadow_h2_store import PostgresH2Data, PostgresModelStore
 from goatcash.signals._impl.shadow_store import PostgresShadowStore
 from goatcash.signals._impl.shadow_store import decisions as shadow_decisions
 from goatcash.signals._impl.store import (
@@ -230,9 +232,12 @@ __all__ = [
     "FundingView",
     "FutureCheck",
     "FuturePaths",
+    "H2Job",
+    "H2Run",
     "InMemoryCarryStore",
     "InMemoryForecastStore",
     "InMemoryFundingReader",
+    "InMemoryModelStore",
     "InMemoryQuarterlyReader",
     "InMemoryShadowStore",
     "InMemorySignalStore",
@@ -250,6 +255,8 @@ __all__ = [
     "PostgresCarryStore",
     "PostgresForecastStore",
     "PostgresFundingReader",
+    "PostgresH2Data",
+    "PostgresModelStore",
     "PostgresQuarterlyReader",
     "PostgresShadowStore",
     "PostgresSignalReader",

@@ -82,3 +82,53 @@ asystenta, zgoda ogólna właściciela 13.12.2026.
 7. **Czas obserwacji.** Przy jednej decyzji na tydzień test potrwa zwykle 2–3 lata
    (symulacja recenzenta, 20 000 przebiegów: mediana 141 tygodni przy trafności 60%, 112
    tygodni do odrzucenia przy 50%; przy 55% potwierdzenie w 45% przebiegów).
+
+## Erratum 2: uruchomienie H2 (16.12.2026, przed pierwszą decyzją H2)
+
+Zapisane w kroku S18, zanim worker podjął jakąkolwiek decyzję H2 na żywo. Wersja H2:
+`cien-2026-12-16c` (własna wersja hipotezy; H1 bez zmian, nadal `cien-2026-12-16b`).
+Decyzja asystenta, zgoda ogólna właściciela 13.12.2026; reguły danych z decyzji S35.
+
+1. **Chwila decyzji i wejście.** Decyzja o 06:00 UTC liczona wyłącznie z danych zamkniętych
+   do 06:00 (świece 1 h Binance i Coinbase do świecy 05:00 włącznie). Świeca 05:00 trafia
+   do bazy kilka minut po 06:00 (cykl ingest), więc wejścia po otwarciu świecy 06:00 (jak
+   w eksperymencie S15) nie da się wykonać na żywo. Dlatego: zapis decyzji między 06:00
+   a 06:50, **wejście po otwarciu świecy 07:00, wyjście po zamknięciu świecy 06:00 dnia
+   następnego** (24 h). Ta sama etykieta w treningu (model uczy się dokładnie tego wejścia).
+   Wariant surowszy od eksperymentu: decyzja zawsze przed wejściem.
+2. **Dane dzienne.** Trening na bieżących wartościach `ext_daily.value` (jak eksperyment S15,
+   który pobrał dane już poprawione). Decyzja na żywo tylko z wartości zobaczonych przed
+   06:00 (`ext_daily_values.seen_at` < chwila decyzji). Do decyzji potrzebne są: strach
+   i chciwość z dnia decyzji, podaż stablecoinów z dnia poprzedniego, on-chain BTC i ETH
+   z dnia poprzedniego. Gdy którejś brakuje 40 min po decyzji, tego dnia decyzji nie ma.
+   Pominięcie zapada przed wynikiem, więc od niego nie zależy.
+3. **Pełne okna świec.** Para dostaje decyzję tylko przy pełnych 744 świecach 1 h przed
+   decyzją (31 dni, bez luk). Przypadek treningowy wymaga też pełnych 24 świec okna wyniku.
+   Pary bez pełnych świec 40 min po decyzji są zapisane w decyzji (`excluded`). Luk nikt nie
+   uzupełnia później (decyzja S35).
+4. **Model.** Raz na miesiąc kalendarzowy: przypadki od 01.07.2019, których wynik był znany
+   przed początkiem miesiąca (purging), rosnąco po czasie. LightGBM z parametrami S15 na
+   pierwszych 80%, kalibracja izotoniczna na ostatnich 20%. Model zapisany raz w bazie
+   (`shadow_models`, skrót SHA-256 treści), a każda decyzja wskazuje model swojego miesiąca.
+5. **Decyzja i wynik.** Short każdej pary z pewnością ≥ 0,55. Wynik dnia = −średni zwrot nóg
+   − 0,30% (koszt całej pozycji, wejście i wyjście, 2 × 0,15% jak w S15). Trafienie dnia:
+   wynik > 0. Dzień bez pary ≥ 0,55 nie jest obserwacją. Brak pełnych świec którejkolwiek
+   nogi dobę po terminie = `void`, liczony jak pudło. Test SPRT jak wyżej (α = 0,025).
+6. **Zgodność z eksperymentem.** Cechy liczy moduł `goatcash.signals._impl.h2` tym samym
+   przepisem co `ml/sygnaly/kierunek_s15.py`. Przebieg kontrolny `ml/sygnaly/h2_s18.py
+   --zgodnosc` na danych S15: 1 855 964 porównane wartości, 0 różnic. 4 904 przypadki S15
+   nie mają pełnych 744 świec (pkt 3).
+
+**Przebieg kontrolny protokołu (informacja, bez wpływu na parametry).** Zasady z punktów
+1–5 były w kodzie przed tym przebiegiem i żadnej nie zmieniono po jego wyniku. Walk-forward
+kodu produkcyjnego na danych S15 (`ml/sygnaly/h2_s18.py`, model na każdy miesiąc od 01.2023,
+próg 0,55, wejście godzinę po decyzji):
+
+| Okres                | Dni z sygnałem | Dni trafione | Średni wynik dnia | Sygnały par |
+| -------------------- | -------------- | ------------ | ----------------- | ----------- |
+| wybór 2023–2024      | 23             | 7 (30,4%)    | −1,60%            | 253         |
+| test 01.2025–12.2026 | 46             | 26 (56,5%)   | +0,71%            | 361         |
+
+Częstość bazowa trafień shortu w teście: 47,2%. Na dniach testu SPRT pozostaje w obserwacji
+(LLR 0,277 po 46 dniach). Tych liczb nie da się wziąć za dowód przewagi: rozstrzygnie
+dopiero dziennik na żywo.

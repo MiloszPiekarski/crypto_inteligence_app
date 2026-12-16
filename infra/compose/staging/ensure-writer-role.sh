@@ -19,7 +19,8 @@
 #     od E19a (ADR-0011) Ledger sygnałów (`signals`: zapis planu, rozliczenie); od S14
 #     (decyzja S32) dziennik prognoz (`forecast_ledger`: zapis, rozliczenie) i stan strażnika
 #     (`forecast_guard`); od S16 (decyzja S34) dziennik trybu cienia (`shadow_ledger`: zapis
-#     decyzji, rozliczenie).
+#     decyzji, rozliczenie); od S18 H2 w trybie cienia (odczyt `ext_klines`, `ext_daily`,
+#     `ext_daily_values`, modele miesięczne `shadow_models`: zapis raz).
 #   goatcash_users (proces api, rozszerzenie 07.12.2026, G6p2): dane kont zalogowanych
 #     użytkowników (profil, obserwowane, zapisane strategie) i usunięcie konta (DELETE wiersza
 #     `"user"`; kaskada kluczy obcych działa z prawami właściciela tabel, więc konto nie
@@ -143,7 +144,12 @@ case "$KIND" in
     # Tryb cienia (S16, decyzja S34): decyzja zapisana raz (bez created_at: chwila zapisu
     # z bazy, CHECK w godzinie decyzji; bez status, net, legs i settled_at przy zapisie),
     # UPDATE tylko wyniku rozliczenia (raz; settled_at i niezmienność treści: wyzwalacz)
-    GRANTS+=";shadow_ledger=SELECT,INSERT(hypothesis|config_version|made_at|hold_h|cost|picks|excluded),UPDATE(status|net|legs)"
+    GRANTS+=";shadow_ledger=SELECT,INSERT(hypothesis|config_version|made_at|hold_h|cost|picks|excluded|model_id),UPDATE(status|net|legs)"
+    # H2 w trybie cienia (S18): odczyt nowych źródeł (S17) do cech, treningu i rozliczenia
+    # (wyzwalacz `shadow_ledger` sprawdza ceny ze świec kontem workera); model miesiąca
+    # zapisany raz (bez UPDATE i DELETE, wyzwalacz w bazie), SELECT: odczyt i ON CONFLICT
+    GRANTS+=";ext_klines=SELECT;ext_daily=SELECT;ext_daily_values=SELECT"
+    GRANTS+=";shadow_models=SELECT,INSERT(hypothesis|config_version|month|features|model|calibration|n_fit|n_cal|sha256)"
     GRANTS+=";$OUTBOX"
     ;;
   users)
