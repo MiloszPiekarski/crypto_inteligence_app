@@ -52,6 +52,7 @@ from goatcash.marketdata.api import load_universe
 from goatcash.signals.api import (
     CARRY_ENTER_WINDOW_MS,
     CARRY_RECENT_MIN_N,
+    FUTURE_CANDLES,
     FUTURE_SLACK_MS,
     MAX_MODEL_AGE_MS,
     PATH_LEVELS,
@@ -65,6 +66,7 @@ from goatcash.signals.api import (
     FundingService,
     FundingView,
     FuturePaths,
+    LiveStat,
     QuarterlyReader,
     QuarterlyView,
     Settled,
@@ -79,6 +81,7 @@ from goatcash.signals.api import (
     load_quarterly,
     load_types,
     quarterly_views,
+    read_guard,
     reasons,
     simulate,
     spec_of,
@@ -208,7 +211,42 @@ def type_infos(cfg: TypesConfig, settled: Sequence[StoredSignal]) -> list[Signal
     return out
 
 
+GUARD_TTL_S = 300.0  # stan strażnika prognoz liczy worker co godzinę (S14)
+_log = logging.getLogger("goatcash.signals")
+
+
+def forecast_live(request: Request) -> dict[tuple[int, str], LiveStat] | None:
+    """Stan strażnika prognoz z dziennika (S14, decyzja S32; tabela `forecast_guard`), w pamięci
+    przez `GUARD_TTL_S`; bez dziennika (testy bez bazy) None: prognozy tylko z testu. Błąd
+    odczytu: ostatni znany stan, żeby ukryta prognoza nie wróciła na stronę przy awarii."""
+    src = getattr(request.app.state, "signals", None)
+    if src is None:
+        return None
+    cache = cast(
+        tuple[float, dict[tuple[int, str], LiveStat]] | None,
+        getattr(request.app.state, "forecast_guard_cache", None),
+    )
+    now = time.monotonic()
+    if cache is not None and now - cache[0] < GUARD_TTL_S:
+        return cache[1]
+    try:
+        conn = getattr(src, "connection", None)
+        if conn is not None:
+            value = read_guard(conn)
+        else:
+            fn = getattr(src, "forecast_guard", None)
+            if fn is None:
+                return None
+            value = cast(dict[tuple[int, str], LiveStat], fn())
+    except Exception:
+        _log.exception("api: stan strażnika prognoz")
+        return None if cache is None else cache[1]
+    request.app.state.forecast_guard_cache = (now, value)
+    return value
+
+
 def _band(b: Band) -> ConfidenceBand:
+    live = b.live
     return ConfidenceBand(
         level=b.level,
         low=b.low,
@@ -217,11 +255,16 @@ def _band(b: Band) -> ConfidenceBand:
         cases=b.cases,
         worst_year=b.worst_year,
         months=b.months,
+        live_cases=None if live is None else live.cases,
+        live_hits=None if live is None else live.hits,
+        live_days=None if live is None else live.days,
     )
 
 
-def _confident(f: FuturePaths, now_ms: int) -> ConfidentForecast:
-    v = confident(f, now_ms)
+def _confident(
+    f: FuturePaths, now_ms: int, live: dict[tuple[int, str], LiveStat] | None = None
+) -> ConfidentForecast:
+    v = confident(f, now_ms, live)
     return ConfidentForecast(
         bands=[_band(b) for b in v.bands],
         floors=[_band(b) for b in v.floors],
@@ -238,6 +281,7 @@ def _confident(f: FuturePaths, now_ms: int) -> ConfidentForecast:
             touch_floors=[_band(b) for b in v.month.touch_floors],
             touch_ceilings=[_band(b) for b in v.month.touch_ceilings],
             omitted=v.month.omitted,
+            live_omitted=v.month.live_omitted,
             months=v.month.months,
         ),
         omitted=v.omitted,
@@ -257,6 +301,7 @@ def _confident(f: FuturePaths, now_ms: int) -> ConfidentForecast:
         ),
         macro_unknown=v.macro_unknown,
         macro_omitted=v.macro_omitted,
+        live_omitted=v.live_omitted,
     )
 
 
@@ -636,7 +681,6 @@ def asset_signal(asset_id: AssetId, store: Reader, data: Signals, request: Reque
     )
 
 
-FUTURE_CANDLES = 2000
 FUTURE_NOTE = (
     "Możliwe ścieżki ceny z historii tej pary: zwroty godzinowe z ostatnich 30 dni losowane "
     "na nowo (2000 symulacji), przeskalowane do bieżącej zmienności. To rozrzut możliwych "
@@ -703,7 +747,7 @@ def asset_future(
             for x, d, u in zip(TOUCH_GRID, f.touch_down, f.touch_up, strict=True)
         ],
         checked=FutureCheck(**asdict(load_future_check(hours))),
-        confident=_confident(f, bars[-1].ts_ms + 3_600_000),
+        confident=_confident(f, bars[-1].ts_ms + 3_600_000, forecast_live(request)),
         funding=asset_funding(request, asset.symbol),
         note=FUTURE_NOTE,
         disclaimer=DISCLAIMER,

@@ -215,29 +215,23 @@ class Band:
 
 @dataclass(frozen=True, slots=True)
 class LiveStat:
-    """Rozliczone na żywo prognozy jednego klucza i horyzontu z ostatnich `LIVE_DAYS` dni
-    (wszystkie pary i koszyki wahań; krok S14, decyzja S32)."""
+    """Wynik prognozy jednego klucza i horyzontu na żywo (krok S14, decyzja S32): rozliczenia
+    z ostatnich `LIVE_DAYS` dni (wszystkie pary i koszyki wahań) do pokazania na stronie
+    i stan strażnika z całej historii dziennika (`forecast_ledger.guard`)."""
 
     cases: int
     hits: int
     days: int  # różne dni (UTC) decyzji: przypadki z jednego dnia są zależne
     first_ms: int  # najstarsza decyzja w oknie
+    off: bool = False  # strażnik: na żywo trafia rzadziej, niż obiecuje (CUSUM, S32)
 
 
-# Strażnik prognoz na żywo (krok S14, decyzja S32): prognoza z dziennika znika ze strony, gdy
-# w ostatnich 90 dniach, przy rozliczeniach z co najmniej 30 różnych dni, trafiała o ponad
-# 5 pkt proc. rzadziej, niż obiecuje (ta sama tolerancja co najgorszy rok w teście, S27);
-# wraca sama, gdy w oknie znów trzyma pewność. Do 30 dni rozliczeń decyduje tylko test.
 LIVE_DAYS = 90
-LIVE_MIN_DAYS = 30
-LIVE_TOL = 0.05
 
 
 def live_off(level: float, stat: LiveStat | None) -> bool:
-    """Czy prognoza o obiecanej pewności `level` przestała ją trzymać na żywo."""
-    if stat is None or stat.days < LIVE_MIN_DAYS or stat.cases <= 0:
-        return False
-    return round(level - stat.hits / stat.cases, 9) > LIVE_TOL
+    """Czy prognoza przestała trzymać obiecaną pewność na żywo (stan strażnika dziennika)."""
+    return stat is not None and stat.off
 
 
 # Reguła pokazywania prognoz (krok S10, decyzja S27; recenzja S10a, D1 i W2): prognoza trafia na

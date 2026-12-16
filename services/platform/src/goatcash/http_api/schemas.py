@@ -1043,6 +1043,16 @@ class ConfidenceBand(Model):
     cases: int = Field(ge=1)
     worst_year: float = Field(ge=0, le=1, description="najniższe pokrycie w jednym roku testu")
     months: int = Field(ge=1, description="miesiące testu (przypadki w miesiącu są zależne)")
+    live_cases: int | None = Field(
+        default=None,
+        ge=0,
+        description="na żywo (krok S14): rozliczone zapisy tej prognozy z ostatnich 90 dni, "
+        "wszystkie pary; null: bez dziennika",
+    )
+    live_hits: int | None = Field(default=None, ge=0, description="… z nich trafione")
+    live_days: int | None = Field(
+        default=None, ge=0, description="… z tylu różnych dni decyzji (przypadki z dnia są zależne)"
+    )
 
 
 class ConfidentMonth(Model):
@@ -1055,6 +1065,9 @@ class ConfidentMonth(Model):
     touch_floors: list[ConfidenceBand] = Field(description="„ani razu nie spadnie poniżej”")
     touch_ceilings: list[ConfidenceBand] = Field(description="„ani razu nie wzrośnie powyżej”")
     omitted: int = Field(ge=0, description="prognozy pominięte: w teście nie trzymały pewności")
+    live_omitted: int = Field(
+        default=0, ge=0, description="część `omitted`: na żywo trafiały za rzadko (krok S14)"
+    )
     months: int = Field(ge=1, description="miesiące testu w bieżącym koszyku wahań")
 
 
@@ -1108,6 +1121,12 @@ class ConfidentForecast(Model):
         ge=0,
         description="część `omitted`: prognozy pominięte, bo w dni z publikacją w horyzoncie "
         "w teście nie trzymały pewności (krok S13)",
+    )
+    live_omitted: int = Field(
+        default=0,
+        ge=0,
+        description="część `omitted`: prognozy, które przeszły test, ale na żywo trafiają "
+        "rzadziej, niż obiecują (strażnik dziennika prognoz, krok S14)",
     )
 
 

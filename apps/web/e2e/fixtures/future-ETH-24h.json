@@ -3033,7 +3033,8 @@
       "touch_floors": [],
       "touch_ceilings": [],
       "omitted": 11,
-      "months": 35
+      "months": 35,
+      "live_omitted": 0
     },
     "volatility_higher": true,
     "volatility_accuracy": 0.6354,
@@ -3042,7 +3043,8 @@
     "period_to": "2026-12-04",
     "macro_event": null,
     "macro_unknown": false,
-    "macro_omitted": 0
+    "macro_omitted": 0,
+    "live_omitted": 0
   },
   "note": "Możliwe ścieżki ceny z historii tej pary: zwroty godzinowe z ostatnich 30 dni losowane na nowo (2000 symulacji), przeskalowane do bieżącej zmienności. To rozrzut możliwych cen, nie prognoza kierunku; środek wykresu to obecna cena, a nie oczekiwanie wzrostu ani spadku. Szansa dotknięcia: jak często w symulacjach cena choć raz doszła do poziomu.",
   "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie.",

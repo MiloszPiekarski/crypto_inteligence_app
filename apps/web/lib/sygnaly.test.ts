@@ -20,6 +20,7 @@ import {
   kwartalnyBrak,
   kwartalnySlowami,
   najgorszeWejscie,
+  naZywo,
   naZywoTypu,
   ocenialny,
   POWODY,
@@ -269,6 +270,40 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
       "prognoz",
       "prognozy",
     ]);
+  });
+
+  it("S14: wynik na żywo przy prognozie i prognozy ukryte przez strażnika osobno", () => {
+    const c = f24.confident;
+    const shown = [...c.bands, ...c.floors, ...c.ceilings, ...c.touch_floors, ...c.touch_ceilings];
+    expect(shown.length).toBeGreaterThan(0);
+    // bez dziennika: tylko test
+    expect(pewnePrognozy(c, "BTC", 24).some((x) => x.includes("na żywo"))).toBe(false);
+    const b0 = shown[0];
+    if (!b0) return;
+    expect(naZywo({ ...b0, live_cases: 0, live_hits: 0, live_days: 0 })).toBe("");
+    expect(naZywo({ ...b0, live_cases: 200, live_hits: 185, live_days: 70 })).toBe(
+      "; na żywo w ostatnich 90 dniach trafiło 185 z 200 rozliczonych (92,5%, wszystkie pary, " +
+        "70 dni decyzji)",
+    );
+    expect(naZywo({ ...b0, live_cases: 3, live_hits: 2, live_days: 1 })).toContain("1 dzień");
+    const z = { ...c, live_omitted: 2, omitted: c.omitted + 2 };
+    const t = pewnePrognozy(z, "BTC", 24);
+    expect(t).toContain(
+      "2 prognozy na 24 godzin pomijamy, bo na żywo trafiały rzadziej, niż obiecują: przeszły " +
+        "test, ale rozliczenia z dziennika prognoz (test sekwencyjny na prognozach zapisanych " +
+        "przed faktem) pokazały mniejszą pewność. Wrócą same, gdy znów ją utrzymają.",
+    );
+    // „pozostałe” liczone bez ukrytych przez strażnika
+    const reszta = t.filter((x) => x.startsWith("Pozostałe prognozy"));
+    expect(reszta.join()).toContain(c.omitted > 0 ? `(${c.omitted})` : "");
+    if (c.omitted === 0) expect(reszta).toEqual([]);
+    // 30 dni: wszystkie ukryte na żywo to nie „żadna nie spełniła warunku”
+    const m = c.month;
+    if (!m) return;
+    const hidden = pewneNaMiesiac({ ...m, omitted: 11, live_omitted: 1 }, "BTC");
+    expect(hidden.some((x) => x.includes("Na 30 dni nie pokazujemy"))).toBe(false);
+    expect(hidden[0]).toContain("1 prognozę na 30 dni pomijamy, bo na żywo");
+    expect(hidden[1]).toContain("Pozostałe prognozy na 30 dni (10) pomijamy");
   });
 
   it("30 dni: gdy nic nie trzymało pewności, mówimy to wprost; inaczej tylko sprawdzone", () => {

@@ -72,6 +72,8 @@ EXPECTED_TABLES = {
         "evidence",
         "feature_sets",
         "feature_values",
+        "forecast_guard",
+        "forecast_ledger",
         "forecast_outcomes",
         "funding_rates",
         "instruments",
@@ -190,6 +192,10 @@ def test_grants_are_exactly_the_list(db_url: str, kind: str) -> None:
         assert ("dq_status", "INSERT") not in cols
         assert ("dq_status", "UPDATE") not in cols
         assert ("instruments", "INSERT") not in cols
+        # S14: dziennik prognoz bez chwili zapisu w INSERT, UPDATE tylko rozliczenia
+        assert cols[("forecast_ledger", "UPDATE")] == {"status", "observed", "settled_at"}
+        assert "created_at" not in cols[("forecast_ledger", "INSERT")]
+        assert "forecast_id" not in cols[("forecast_ledger", "INSERT")]
     else:
         assert ("candles", "UPDATE") not in cols
         assert ("dq_events", "UPDATE") not in cols
@@ -256,6 +262,15 @@ REWRITES = {
         "UPDATE carry_models SET config = config",
         "DELETE FROM carry_models",
         "INSERT INTO carry_models (created_at) VALUES (now())",
+        # Dziennik prognoz (S14): granic, chwili decyzji i flagi pokazania nie da się przepisać,
+        # chwili zapisu nie da się podać, wpisu nie da się usunąć
+        "UPDATE forecast_ledger SET low = 1",
+        "UPDATE forecast_ledger SET shown = false",
+        "UPDATE forecast_ledger SET made_at = made_at",
+        "INSERT INTO forecast_ledger (created_at) VALUES (now())",
+        "DELETE FROM forecast_ledger",
+        "UPDATE forecast_guard SET forecast_key = forecast_key",
+        "DELETE FROM forecast_guard",
         "INSERT INTO funding_rates (instrument_id, ts, rate, source) VALUES (1, now(), 0, 'x')",
         "INSERT INTO premium_index (instrument_id, ts, premium, source) VALUES (1, now(), 0, 'x')",
     ],
@@ -818,3 +833,92 @@ def test_worker_account_saves_and_reads_carry_model(db_url: str, work: Path) -> 
     finally:
         store.close()
         admin(db_url, "DELETE FROM carry_models")
+
+
+def test_worker_account_writes_and_settles_forecasts(db_url: str, work: Path) -> None:
+    """S14 (decyzja S32): konto worker zapisuje prognozy zapytaniami `PostgresForecastStore`
+    w godzinie decyzji, rozlicza je po terminie i zapisuje stan strażnika; drugi zapis tej
+    samej prognozy nic nie dodaje."""
+    from goatcash.signals.api import (  # noqa: PLC0415
+        ForecastRecord,
+        LiveStat,
+        PostgresForecastStore,
+        PostgresSignalStore,
+        read_guard,
+    )
+
+    run(db_url, work, "worker")
+    admin(
+        db_url,
+        "INSERT INTO assets (symbol, name) VALUES ('BTC', 'Bitcoin'), ('USDT', 'Tether') "
+        "ON CONFLICT DO NOTHING",
+    )
+    now = int(time.time() * 1000)
+    made = now - now % (6 * 3_600_000)
+    rec = ForecastRecord("BTC", "USDT", 24, "dwustronne_0.9", 0.9, made, 100.0, 95.0, 105.0,
+                         "zwykle", macro=False, shown=True)  # fmt: skip
+    signals = PostgresSignalStore.from_url(account_url(db_url, "worker", PASSWORD))
+    store = PostgresForecastStore(signals.connection)
+    try:
+        if now - made < 3_600_000:  # zapis tylko w godzinie decyzji (CHECK w bazie)
+            assert store.insert_forecasts([rec], now_ms=now) == 1
+            assert store.insert_forecasts([rec], now_ms=now) == 0
+        else:
+            with pytest.raises(psycopg.errors.CheckViolation):
+                store.insert_forecasts([rec], now_ms=now)
+            admin(
+                db_url,
+                "INSERT INTO forecast_ledger (asset_id, quote_asset_id, horizon_h, forecast_key, "  # noqa: S608 (liczby z testu)
+                "level, made_at, price, low, high, regime, macro, shown, created_at) "
+                "SELECT a.asset_id, q.asset_id, 24, 'dwustronne_0.9', 0.9, "
+                f"to_timestamp({made} / 1000.0), 100, 95, 105, 'zwykle', false, true, "
+                f"to_timestamp({made} / 1000.0) FROM assets a, assets q "
+                "WHERE a.symbol = 'BTC' AND q.symbol = 'USDT'",
+            )
+        due = made + 24 * 3_600_000
+        assert store.open_forecasts(due - 1) == []
+        (s,) = store.open_forecasts(due)
+        assert s.record == rec
+        admin(db_url, "UPDATE forecast_ledger SET made_at = made_at - interval '2 days', "
+                      "created_at = created_at - interval '2 days'")  # fmt: skip
+        (s,) = store.open_forecasts(due)
+        store.settle_forecast(s.forecast_id, "hit", 101.0)
+        (done,) = store.settled_forecasts(0)
+        assert (done.status, done.observed) == ("hit", 101.0)
+        stat = LiveStat(cases=1, hits=1, days=1, first_ms=made, off=False)
+        store.save_guard({(24, "dwustronne_0.9"): stat}, now_ms=now)
+        store.save_guard({(24, "dwustronne_0.9"): stat}, now_ms=now)
+        assert read_guard(signals.connection) == {(24, "dwustronne_0.9"): stat}
+        # siatka strażnika w SQL = `on_grid` w Pythonie (rozliczone zapisy sprzed okna)
+        from goatcash.signals._impl.forecast_ledger import on_grid  # noqa: PLC0415
+
+        day = 86_400_000
+        base = (made // day - 400) * day
+        admin(
+            db_url,
+            "INSERT INTO forecast_ledger (asset_id, quote_asset_id, horizon_h, forecast_key, "  # noqa: S608 (liczby z testu)
+            "level, made_at, price, low, high, regime, macro, shown, created_at, status, "
+            "observed, settled_at) SELECT a.asset_id, q.asset_id, h, 'nie_ponizej_0.9', 0.9, m, "
+            "100, 95, NULL, 'zwykle', false, true, m, 'miss', 90, m + make_interval(hours => h) "
+            "FROM assets a, assets q, unnest(ARRAY[24, 168, 720]) h, "
+            f"generate_series(to_timestamp({base} / 1000.0), to_timestamp({base} / 1000.0) "
+            "+ interval '400 days' - interval '6 hours', interval '6 hours') m "
+            "WHERE a.symbol = 'BTC' AND q.symbol = 'USDT'",
+        )
+        want = {
+            (h, base + i * 6 * 3_600_000)
+            for i in range(400 * 4)
+            for h in (24, 168, 720)
+            if on_grid(h, base + i * 6 * 3_600_000)
+        }
+        got = {
+            (x.record.horizon_h, x.record.made_ms)
+            for x in store.settled_forecasts(made + day)
+            if x.record.key == "nie_ponizej_0.9"
+        }
+        assert got == want
+        assert len({m for h, m in want if h == 24}) == 400
+    finally:
+        signals.close()
+        admin(db_url, "DELETE FROM forecast_guard")
+        admin(db_url, "DELETE FROM forecast_ledger")

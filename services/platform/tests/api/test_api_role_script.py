@@ -7,7 +7,8 @@ na bazie testowej (po `alembic upgrade head`) i zapisuje swoje argumenty. Sprawd
 - konto `goatcash_api`: LOGIN, bez członkostw, SELECT tylko na `assets`, `instruments`,
   `candles_ref`, `dq_status` (E6), `agents`, `evidence`, `forecast_outcomes` (E7), `assessments`
   (E9), `narratives` (rozszerzenie 07.12.2026), `signals` (E19a), `carry_signals` (S9)
-  i `funding_rates` (S10b), `futures_basis` (S12a), `carry_models` (S11), sesja tylko
+  i `funding_rates` (S10b), `futures_basis` (S12a), `carry_models` (S11), `forecast_guard`
+  (S14; bez `forecast_ledger`), sesja tylko
   do odczytu, `statement_timeout`, limit połączeń;
 - brak zapisu i eskalacji także po `RESET ROLE` i wyłączeniu trybu tylko do odczytu;
 - drugie uruchomienie nic nie psuje; członkostwo nadane przez innego nadającego i ręczne
@@ -62,6 +63,7 @@ MARKET = {
     "futures_basis",
     "funding_rates",
     "carry_models",
+    "forecast_guard",
 }
 # Atrapa `docker compose exec -T postgres psql <opcje> -U postgres -d postgres`: argumenty do
 # pliku; `psql` dostaje opcje skryptu (także -1, ON_ERROR_STOP), ale łączy się z bazą testową.
@@ -746,3 +748,37 @@ def test_carry_models_readable_by_api(applied: str, deploy_dir: Path) -> None:
     finally:
         with psycopg.connect(applied, autocommit=True) as conn:
             conn.execute("DELETE FROM carry_models")
+
+
+def test_forecast_guard_readable_by_api_but_not_the_ledger(applied: str, deploy_dir: Path) -> None:
+    """S14 (decyzja S32): konto api czyta stan strażnika prognoz zapytaniem `read_guard`
+    (połączenie czytnika sygnałów), bez prawa zapisu i bez dostępu do samego dziennika."""
+    from goatcash.signals.api import LiveStat, PostgresSignalReader, read_guard  # noqa: PLC0415
+
+    with psycopg.connect(applied, autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO forecast_guard (horizon_h, forecast_key, cases, hits, days, "
+            "first_made_at, off, updated_at) VALUES (168, 'nie_dotknie_ponizej_0.95', 40, 33, "
+            "12, to_timestamp(1797379200), true, now())"
+        )
+    try:
+        result = run_script(applied, deploy_dir)
+        assert result.returncode == 0, result.stderr
+        reader = PostgresSignalReader.from_url(api_url(applied))
+        try:
+            got = read_guard(reader.connection)
+        finally:
+            reader.close()
+        assert got == {
+            (168, "nie_dotknie_ponizej_0.95"): LiveStat(40, 33, 12, 1_797_379_200_000, off=True)
+        }
+        with psycopg.connect(applied, autocommit=True) as conn:
+            rights = conn.execute(
+                "SELECT has_table_privilege('goatcash_api', 'forecast_guard', "
+                "'INSERT, UPDATE, DELETE, TRUNCATE'), "
+                "has_table_privilege('goatcash_api', 'forecast_ledger', 'SELECT')"
+            ).fetchone()
+        assert rights == (False, False)
+    finally:
+        with psycopg.connect(applied, autocommit=True) as conn:
+            conn.execute("DELETE FROM forecast_guard")

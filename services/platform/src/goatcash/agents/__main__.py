@@ -83,6 +83,7 @@ class WorkerWiring:
     signals: Any = None  # SignalJob (E19a): rozliczenie i nowe sygnały co godzinę
     notifications: Any = None  # PostgresNotificationStore (E19c): kolejka powiadomień
     carry: Any = None  # CarryJob (S9, decyzja S25): carry co godzinę, decyzja co 8 h
+    forecasts: Any = None  # ForecastJob (S14, decyzja S32): dziennik prognoz i strażnik
 
 
 # Połączenia procesu worker z bazą (konto `goatcash_worker`), gdy wszystkie są już otwarte:
@@ -149,15 +150,32 @@ def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = No
     outbox = PostgresStore(_connect(url))
     from goatcash.alerts.api import PostgresNotificationStore  # noqa: PLC0415
 
+    signals = signal_job(url, universe)
     return WorkerWiring(
         job,
         agent_worker,
         narration,
         narrations,
         outbox,
-        signal_job(url, universe),
+        signals,
         PostgresNotificationStore(lambda: _connect(url)),
         carry_job(url, universe),
+        forecast_job(signals, universe),
+    )
+
+
+def forecast_job(signals: Any, universe: list[Any]) -> Any:
+    """Dziennik prognoz na żywo (S14, decyzja S32) na połączeniu dziennika sygnałów (bez
+    nowego połączenia konta worker): zapis co 6 h, rozliczenie i strażnik co godzinę."""
+    from goatcash.marketdata.api import load_universe  # noqa: PLC0415
+    from goatcash.signals.api import ForecastJob, PostgresForecastStore  # noqa: PLC0415
+
+    store = signals.store
+    return ForecastJob(
+        PostgresForecastStore(store.connection),
+        store,
+        [p.base for p in universe],
+        quote=load_universe().quote.symbol,
     )
 
 
@@ -311,6 +329,7 @@ def worker_main() -> int:
                     f"zapisane {res.written}"
                 )
                 carry_ok = carry_step(w, now)
+                forecast_step(w, now)
                 notify_step(w, now)
                 if carry_ok:
                     schedule.done(now)
@@ -322,6 +341,23 @@ def worker_main() -> int:
         HEARTBEAT.touch()
     narrations.close()
     return 0
+
+
+def forecast_step(w: WorkerWiring, now: int) -> None:
+    """Dziennik prognoz (S14): błąd nie blokuje sygnałów ani powiadomień; zapis co 6 h jest
+    idempotentny, a rozliczenie i strażnik wracają w następnej godzinie."""
+    if w.forecasts is None:
+        return
+    try:
+        r = w.forecasts.run(now)
+    except Exception:
+        logging.getLogger("goatcash.signals").exception("worker: dziennik prognoz")
+        return
+    skipped = ", ".join(r.skipped or []) or "brak"
+    print(
+        f"worker: prognozy: rozliczone {r.settled} (bez danych {r.void}), zapisane "
+        f"{r.recorded}, ukryte przez strażnika {r.hidden}, pominięte pary: {skipped}"
+    )
 
 
 def carry_step(w: WorkerWiring, now: int) -> bool:

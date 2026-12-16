@@ -272,3 +272,41 @@ def test_macro_config_equals_s13_report() -> None:
             assert got[regime]["walk_forward"] == {
                 k: v["z_publikacja"] for k, v in per.items() if "z_publikacja" in v
             }
+
+
+def test_live_guard_hides_forecast_and_shows_live_results() -> None:
+    """S14 (decyzja S32): prognoza wyłączona przez strażnika dziennika znika z odpowiedzi
+    (`live_omitted`, część `omitted`), pozostałe niosą wynik na żywo z 90 dni; bez dziennika
+    pola na żywo są puste (null)."""
+    from goatcash.signals.api import InMemorySignalStore, LiveStat  # noqa: PLC0415
+
+    rng = random.Random(5)
+    start = T0 - 45 * 24 * HOUR_MS
+    refs = _series("BTC", start, 45 * 24, rng) + _series("ETH", start, 10 * 24, rng)
+    plain = TestClient(create_app(InMemoryReader(QUOTE, NAMES, refs, {})))
+    _, before = _get(plain, f"/v1/assets/{asset_public_id('BTC')}/future")
+    c0 = before["confident"]
+    shown = _shown(c0)
+    assert shown, "test potrzebuje choć jednej pokazanej prognozy"
+    hidden, kept = sorted(shown)[0], sorted(shown)[1:]
+    assert all(b["live_cases"] is None for b in shown.values())
+    sig = InMemorySignalStore()
+    sig.guard = {
+        (24, hidden): LiveStat(
+            cases=300, hits=240, days=80, first_ms=T0 - 90 * 86_400_000, off=True
+        ),
+        **{(24, k): LiveStat(cases=200, hits=185, days=70, first_ms=T0, off=False) for k in kept},
+        (168, hidden): LiveStat(cases=10, hits=1, days=3, first_ms=T0, off=True),  # inny horyzont
+    }
+    client = TestClient(create_app(InMemoryReader(QUOTE, NAMES, refs, {}), signal_reader=sig))
+    code, body = _get(client, f"/v1/assets/{asset_public_id('BTC')}/future")
+    assert code == 200
+    c = body["confident"]
+    now = _shown(c)
+    assert set(now) == set(kept)
+    assert c["live_omitted"] == 1
+    assert c["omitted"] == c0["omitted"] + 1
+    for k in kept:
+        assert (now[k]["live_cases"], now[k]["live_hits"], now[k]["live_days"]) == (200, 185, 70)
+        assert now[k]["low"] == shown[k]["low"]
+        assert now[k]["high"] == shown[k]["high"]

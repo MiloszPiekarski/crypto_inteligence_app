@@ -1472,6 +1472,21 @@ export interface components {
              * @description obiecana pewność (0,9 = 90%)
              */
             level: number;
+            /**
+             * Live Cases
+             * @description na żywo (krok S14): rozliczone zapisy tej prognozy z ostatnich 90 dni, wszystkie pary; null: bez dziennika
+             */
+            live_cases?: number | null;
+            /**
+             * Live Days
+             * @description … z tylu różnych dni decyzji (przypadki z dnia są zależne)
+             */
+            live_days?: number | null;
+            /**
+             * Live Hits
+             * @description … z nich trafione
+             */
+            live_hits?: number | null;
             /** Low */
             low: number | null;
             /**
@@ -1513,6 +1528,12 @@ export interface components {
              * @description „nie spadnie poniżej” 90 i 95%
              */
             floors: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Live Omitted
+             * @description część `omitted`: prognozy, które przeszły test, ale na żywo trafiają rzadziej, niż obiecują (strażnik dziennika prognoz, krok S14)
+             * @default 0
+             */
+            live_omitted: number;
             /** @description pierwsza publikacja makro w horyzoncie (null: brak w znanym kalendarzu) */
             macro_event: components["schemas"]["MacroEventOut"] | null;
             /**
@@ -1595,6 +1616,12 @@ export interface components {
              * @constant
              */
             horizon_hours: 720;
+            /**
+             * Live Omitted
+             * @description część `omitted`: na żywo trafiały za rzadko (krok S14)
+             * @default 0
+             */
+            live_omitted: number;
             /**
              * Months
              * @description miesiące testu w bieżącym koszyku wahań

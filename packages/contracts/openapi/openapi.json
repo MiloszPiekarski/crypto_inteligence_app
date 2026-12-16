@@ -1910,6 +1910,45 @@
             "title": "Level",
             "type": "number"
           },
+          "live_cases": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "na żywo (krok S14): rozliczone zapisy tej prognozy z ostatnich 90 dni, wszystkie pary; null: bez dziennika",
+            "title": "Live Cases"
+          },
+          "live_days": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "… z tylu różnych dni decyzji (przypadki z dnia są zależne)",
+            "title": "Live Days"
+          },
+          "live_hits": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "… z nich trafione",
+            "title": "Live Hits"
+          },
           "low": {
             "anyOf": [
               {
@@ -1982,6 +2021,13 @@
             },
             "title": "Floors",
             "type": "array"
+          },
+          "live_omitted": {
+            "default": 0,
+            "description": "część `omitted`: prognozy, które przeszły test, ale na żywo trafiają rzadziej, niż obiecują (strażnik dziennika prognoz, krok S14)",
+            "minimum": 0.0,
+            "title": "Live Omitted",
+            "type": "integer"
           },
           "macro_event": {
             "anyOf": [
@@ -2158,6 +2204,13 @@
           "horizon_hours": {
             "const": 720,
             "title": "Horizon Hours",
+            "type": "integer"
+          },
+          "live_omitted": {
+            "default": 0,
+            "description": "część `omitted`: na żywo trafiały za rzadko (krok S14)",
+            "minimum": 0.0,
+            "title": "Live Omitted",
             "type": "integer"
           },
           "months": {

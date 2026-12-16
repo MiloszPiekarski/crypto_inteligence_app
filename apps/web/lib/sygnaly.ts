@@ -278,12 +278,37 @@ function najwyzszy(bs: ConfidenceBand[]): ConfidenceBand | undefined {
   return [...bs].sort((a, b) => b.level - a.level)[0];
 }
 
-/** Wynik testu prognozy: pokrycie przy wahaniach jak teraz i najgorszy rok (recenzja S10a). */
+/** Wynik testu prognozy: pokrycie przy wahaniach jak teraz i najgorszy rok (recenzja S10a);
+ * z dziennikiem (krok S14, decyzja S32) także wynik na żywo z ostatnich 90 dni. */
 function trafialo(b: ConfidenceBand): string {
-  return (
+  const test =
     `w teście przy podobnych wahaniach trafiało w ${procent(b.measured, 1)} przypadków, ` +
-    `w najgorszym roku w ${procent(b.worst_year, 1)}`
+    `w najgorszym roku w ${procent(b.worst_year, 1)}`;
+  return test + naZywo(b);
+}
+
+/** Wynik na żywo z dziennika prognoz (krok S14): „; na żywo w ostatnich 90 dniach …”. Bez
+ * rozliczeń nic: wtedy pewność opiera się tylko na teście. */
+export function naZywo(b: ConfidenceBand): string {
+  const n = b.live_cases ?? 0;
+  if (n === 0 || b.live_hits === null || b.live_hits === undefined) return "";
+  const dni = b.live_days ?? 0;
+  return (
+    `; na żywo w ostatnich 90 dniach trafiło ${b.live_hits} z ${n} rozliczonych ` +
+    `(${procent(b.live_hits / n, 1)}, wszystkie pary, ${dni} ${dni === 1 ? "dzień" : "dni"} ` +
+    "decyzji)"
   );
+}
+
+/** Pominięte, bo na żywo przestały trzymać obiecaną pewność (krok S14, decyzja S32). */
+function pominieteNaZywo(n: number, okres: string): string[] {
+  if (n <= 0) return [];
+  return [
+    `${n} ${prognozOdmiana(n)} na ${okres} pomijamy, bo na żywo trafiały rzadziej, niż ` +
+      "obiecują: przeszły test, ale rozliczenia z dziennika prognoz (test sekwencyjny na " +
+      "prognozach zapisanych przed faktem) pokazały mniejszą pewność. Wrócą same, gdy znów ją " +
+      "utrzymają.",
+  ];
 }
 
 /** Zdania prognoz jednego horyzontu; `kiedy` = „za 24 godziny”, `okres` = „24 godzin”. */
@@ -389,7 +414,8 @@ export function pewnePrognozy(
         "przypadków).",
     );
   }
-  const reszta = c.omitted - c.macro_omitted;
+  out.push(...pominieteNaZywo(c.live_omitted, okres));
+  const reszta = c.omitted - c.macro_omitted - c.live_omitted;
   if (reszta > 0) {
     out.push(
       `Pozostałe prognozy na ten horyzont (${reszta}) pomijamy: przy takich wahaniach ` +
@@ -456,15 +482,17 @@ export function pewneNaMiesiac(
 ): string[] {
   if (!m) return [];
   const out = zdaniaHoryzontu(m, asset, "za 30 dni", "30 dni", quote);
-  if (out.length === 0) {
+  if (out.length === 0 && m.live_omitted === 0) {
     return [
       `Na 30 dni nie pokazujemy żadnej prognozy z pewnością: w teście (${m.months} miesięcy ` +
         `przy takich wahaniach) żadna nie spełniła warunku pewności (${WARUNEK}).`,
     ];
   }
-  if (m.omitted > 0) {
+  out.push(...pominieteNaZywo(m.live_omitted, "30 dni"));
+  const reszta = m.omitted - m.live_omitted;
+  if (reszta > 0) {
     out.push(
-      `Pozostałe prognozy na 30 dni (${m.omitted}) pomijamy: w teście nie spełniły warunku ` +
+      `Pozostałe prognozy na 30 dni (${reszta}) pomijamy: w teście nie spełniły warunku ` +
         `pewności (${WARUNEK}).`,
     );
   }
