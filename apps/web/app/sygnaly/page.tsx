@@ -10,6 +10,7 @@ import { strefaZadania } from "@/lib/strefa-serwer";
 import {
   carryLataSlowami,
   carryNaZywo,
+  carryTreningSlowami,
   carryTypSlowami,
   czynnosc,
   dataDnia,
@@ -288,6 +289,9 @@ export default async function Sygnaly() {
               <p className="drugorzedny" data-testid="carry-lata">
                 {carryLataSlowami(t.carry_type, t.min_signals)}{" "}
                 {carryNaZywo(t.carry_type, t.min_signals)}
+              </p>
+              <p className="drugorzedny" data-testid="carry-trening">
+                {carryTreningSlowami(t.carry_type, t.min_signals)}
               </p>
             </>
           ) : null}

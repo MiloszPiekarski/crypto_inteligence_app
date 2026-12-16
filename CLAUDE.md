@@ -163,8 +163,9 @@ produktu (`docs/start-nowej-rozmowy.md`, sekcja „Przełączenie na ścieżkę 
    w `roadmapa.md` (tabela „Kolejność prac” i karta etapu) i `testy.md` (sekcja 3a), raport
    `docs/gates/G<nr>p.md`, `G<nr>p.passed.json` z `gate_pass.py`, `docs/stan-pracy.md`,
    `docs/praca/README.md` i `metody.md`, README (status), `docs/lekcje.md`.
-8. **CI szybsze:** obrazy w PR tylko przy zmianie zależności i `Dockerfile`, bramka na
-   macOS tylko przy zmianach skryptów powłoki (`testy.md`, sekcja 4); na `main` wszystko.
+8. **CI szybsze:** obrazy w PR tylko przy zmianie zależności i `Dockerfile`, bramki na
+   macOS w PR tylko z etykietą `macos` (decyzja właściciela 16.12.2026; `testy.md`,
+   sekcja 4); na `main` wszystko. PR zmieniający skrypty powłoki dostaje etykietę `macos`.
 9. **Autonomia asystenta (decyzja właściciela 04.12.2026: „daje zgody na wszystko … niech
    sam scala i wszystko w obrębie PROJEKTU niech robi sam”, wybór „Scala i bez podpisów”):**
    asystent pracuje bez przerw na odpowiedzi właściciela: sam uruchamia komendy w swojej

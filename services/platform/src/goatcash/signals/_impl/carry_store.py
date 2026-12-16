@@ -8,6 +8,7 @@ Rozliczenie zamkniętego sygnału jest niezmienne (wyzwalacz w bazie).
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -71,8 +72,25 @@ def _check(c: StoredCarry, now_ms: int) -> None:
         raise ValueError("oczekiwany wynik ≤ 0")
 
 
+@dataclass(frozen=True, slots=True)
+class StoredCarryModel:
+    """Wynik treningu carry (S11, decyzja S30): `config` w formacie `carry.json`, bez plików
+    artefaktu (te osobno: `model_files`, tylko worker)."""
+
+    artifact_id: str
+    manifest_sha256: str
+    trained_ms: int
+    config: dict[str, Any]
+
+
 class CarryStore(Protocol):
     def insert(self, c: StoredCarry, *, now_ms: int) -> bool: ...
+
+    def latest_model(self) -> StoredCarryModel | None: ...
+
+    def model_files(self, artifact_id: str) -> dict[str, str] | None: ...
+
+    def insert_model(self, m: StoredCarryModel, files: dict[str, str]) -> bool: ...
 
     def open(self) -> list[StoredCarry]: ...
 
@@ -89,6 +107,21 @@ class CarryStore(Protocol):
 class InMemoryCarryStore:
     def __init__(self) -> None:
         self.rows: dict[str, StoredCarry] = {}
+        self.models: list[tuple[StoredCarryModel, dict[str, str]]] = []
+
+    def latest_model(self) -> StoredCarryModel | None:
+        if not self.models:
+            return None
+        return max(self.models, key=lambda m: m[0].trained_ms)[0]
+
+    def model_files(self, artifact_id: str) -> dict[str, str] | None:
+        return next((dict(f) for m, f in self.models if m.artifact_id == artifact_id), None)
+
+    def insert_model(self, m: StoredCarryModel, files: dict[str, str]) -> bool:
+        if any(x.artifact_id == m.artifact_id for x, _ in self.models):
+            return False
+        self.models.append((m, dict(files)))
+        return True
 
     def insert(self, c: StoredCarry, *, now_ms: int) -> bool:
         _check(c, now_ms)
@@ -220,6 +253,42 @@ class PostgresCarryStore:
 
     def settled_all(self) -> list[StoredCarry]:
         return self._select("c.status = 'closed'", {}, "c.as_of", None)
+
+    def latest_model(self) -> StoredCarryModel | None:
+        def op(conn: psycopg.Connection[Any]) -> tuple[Any, ...] | None:
+            return conn.execute(
+                "SELECT artifact_id, manifest_sha256, trained_at, config FROM carry_models "
+                "ORDER BY trained_at DESC, model_id DESC LIMIT 1"
+            ).fetchone()
+
+        r = self._db.run(op)
+        if r is None:
+            return None
+        trained = _ms(r[2])
+        assert trained is not None  # noqa: S101 (NOT NULL w bazie)
+        return StoredCarryModel(str(r[0]), str(r[1]), trained, dict(r[3]))
+
+    def model_files(self, artifact_id: str) -> dict[str, str] | None:
+        def op(conn: psycopg.Connection[Any]) -> tuple[Any, ...] | None:
+            return conn.execute(
+                "SELECT files FROM carry_models WHERE artifact_id = %s", (artifact_id,)
+            ).fetchone()
+
+        r = self._db.run(op)
+        return None if r is None else {str(k): str(v) for k, v in dict(r[0]).items()}
+
+    def insert_model(self, m: StoredCarryModel, files: dict[str, str]) -> bool:
+        def op(conn: psycopg.Connection[Any]) -> bool:
+            row = conn.execute(
+                "INSERT INTO carry_models (artifact_id, manifest_sha256, trained_at, config, "
+                "files) VALUES (%s, %s, %s, %s::jsonb, %s::jsonb) "
+                "ON CONFLICT (artifact_id) DO NOTHING RETURNING model_id",
+                (m.artifact_id, m.manifest_sha256, _dt(m.trained_ms),
+                 json.dumps(m.config, ensure_ascii=False), json.dumps(files)),
+            ).fetchone()  # fmt: skip
+            return row is not None
+
+        return self._db.run(op)
 
     def _update(self, sql: LiteralString, params: dict[str, Any], public_id: str) -> StoredCarry:
         def op(conn: psycopg.Connection[Any]) -> None:

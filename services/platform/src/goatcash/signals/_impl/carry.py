@@ -60,6 +60,9 @@ POLICY = (
     "(jak na żywo); decyzja co 8 h; próg 0,60; koszty zleceń z limitem 0,24% za cztery strony; "
     "ostrożna kalibracja (dolna granica Wilsona); miesiące kalendarzowe UTC"
 )
+# Wersja sposobu liczenia cech: model wytrenowany innym kodem cech się nie wczyta (S11; zmiana
+# 15.12.2026: rangi bez par z brakiem danych, recenzja S9, D6).
+FEATURES_VERSION = "2026-12-15"
 FEATURES: tuple[str, ...] = (
     "fr_last", "fr_1d", "fr_7d", "fr_z_30d", "prem", "prem_24h", "prem_z_30d", "prem_chg_24h",
     "xs_fr_7d", "xs_prem", "btc_fr_7d", "vol_24h", "vol_168h", "ret_24h", "ret_168h",
@@ -155,7 +158,9 @@ def carry_panel(
     for base in bases:
         cols = _per_pair(base, t, funding, premium, closes)
         frames.append(pl.DataFrame({"base": base, "as_of": t, **cols}))
-    panel = pl.concat(frames)
+    # Recenzja S9, D6: brak danych to NaN, a `rank()` w polars traktuje NaN jako największe
+    # i `count()` je liczy; jako null brak nie przesuwa rang pozostałych par (S11).
+    panel = pl.concat(frames).with_columns(pl.col("fr_7d", "prem").fill_nan(None))
     panel = panel.with_columns(
         (pl.col("fr_7d").rank("average") / pl.col("fr_7d").count()).over("as_of").alias("xs_fr_7d"),
         (pl.col("prem").rank("average") / pl.col("prem").count()).over("as_of").alias("xs_prem"),

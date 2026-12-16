@@ -282,6 +282,7 @@ Ruch użytkownika wchodzi tylko przez Cloudflare; baza i Valkey nie są widoczne
 - `users` – profile, preferencje, uprawnienia, limity
 - `bot_core` – polityki, intencje zleceń, silnik ryzyka przed transakcją (współdzielony przez worker i executor); od E21a strażnik ryzyka Mózgu AI z twardymi regułami, bez importów modułów AI (ADR-0012)
 - `http_api` – proces `api`: aplikacja FastAPI, routery per moduł (system, rynek, analiza), błędy RFC 9457, nagłówki bezpieczeństwa i CORS, cache odpowiedzi w Valkey (od E6; opis: `docs/praca/api.md`)
+- `stream` – dane na żywo z WebSocketów OKX i Bybit (od E20a, ADR-0012, decyzja M26): parsery, lokalny arkusz zleceń z kontrolą ciągłości, agregaty minutowe, kontrola jakości świec 1 min i świeżości, transport z ponownym łączeniem, kasety do testów
 - `brain` – Mózg AI (od E20c, ADR-0012): skanery okazji, zespół modeli rozkładowych w R, ocena okazji (przedział conformal, zgodność, nowość, dowód historyczny), klasy A/B/Obserwacja, detektor reżimu, silnik decyzji, karta decyzji i dziennik decyzji
 - `news` – newsy i katalog zdarzeń, analityk LLM przez bramkę modeli (od E21b, ADR-0012; projekt Agenta Zdarzeń z sekcji 1b)
 - `common` – konfiguracja, logowanie, telemetria, błędy
