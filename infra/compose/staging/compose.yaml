@@ -200,6 +200,42 @@ services:
       start_period: 60s
     logging: *logging
 
+  stream:
+    # E20a (Mózg AI, krok M1, ADR-0012, decyzja M30): WebSockety OKX i Bybit (świece 1 min,
+    # transakcje, arkusz 20 poziomów, likwidacje, stablecoiny) dla 20 par uniwersum. Surowe
+    # wiadomości (arkusz jako migawka 20 poziomów co 1 s) godzinowo w gzip na wolumenie
+    # streamdata (data-root Dockera na wolumenie danych serwera); kontrola jakości i statystyki
+    # co minutę w logu. Bez bazy, bez sekretów i bez sieci backend: tylko wyjście do internetu
+    # (stream-egress), bez widoczności innych usług. GOATCASH_INGEST_PAUSED=1 (test Compose
+    # w CI) wstrzymuje też ten proces.
+    image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
+    restart: unless-stopped
+    command: ["python", "-m", "goatcash.stream", "run", "--out", "/data/stream"]
+    environment:
+      GOATCASH_STREAM_PAUSED: ${GOATCASH_STREAM_PAUSED:-${GOATCASH_INGEST_PAUSED:-0}}
+    volumes:
+      - streamdata:/data/stream
+    networks: [stream-egress]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    healthcheck:
+      # Heartbeat co 10 s z pętli procesu; zawieszony proces > 2 min = unhealthy.
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os,sys,time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/goatcash-stream.heartbeat') < 120 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging: *logging
+
   worker:
     # E7 (ścieżka pracy): cechy po candle.closed (E5), dowody agentów po features.ready,
     # Evaluator co godzinę, przekaźnik outbox (features.ready, evidence.published). Przy
@@ -349,8 +385,11 @@ networks:
   ai-egress: {}
   # E19c (ADR-0011): wyjście workera do api.telegram.org (nakładka compose.telegram.yaml)
   telegram-egress: {}
+  # E20a (decyzja M30): wyjście procesu stream do WebSocketów giełd, bez innych usług w sieci
+  stream-egress: {}
 
 volumes:
   pgdata: {}
   valkeydata: {}
   caddydata: {}
+  streamdata: {}

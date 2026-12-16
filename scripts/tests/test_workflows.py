@@ -514,6 +514,26 @@ def _services() -> dict[str, dict[str, object]]:
     return cast(dict[str, dict[str, object]], compose["services"])
 
 
+def test_stream_service_is_isolated_and_hardened() -> None:
+    """E20a (decyzja M30): proces stream tylko z wyjściem do internetu (bez backend i bez bazy),
+    bez sekretów, system plików tylko do odczytu, archiwum na wolumenie, wstrzymanie w CI."""
+    compose = yaml.safe_load((ROOT / "infra/compose/staging/compose.yaml").read_text("utf-8"))
+    svc = cast(dict[str, object], compose["services"]["stream"])
+    assert svc["networks"] == ["stream-egress"]
+    assert "env_file" not in svc
+    assert svc["read_only"] is True
+    assert svc["cap_drop"] == ["ALL"]
+    assert svc["security_opt"] == ["no-new-privileges:true"]
+    assert svc["volumes"] == ["streamdata:/data/stream"]
+    assert svc["command"] == ["python", "-m", "goatcash.stream", "run", "--out", "/data/stream"]
+    env = cast(dict[str, str], svc["environment"])
+    assert (
+        env["GOATCASH_STREAM_PAUSED"] == "${GOATCASH_STREAM_PAUSED:-${GOATCASH_INGEST_PAUSED:-0}}"
+    )
+    assert "streamdata" in compose["volumes"]
+    assert "internal" not in (compose["networks"]["stream-egress"] or {})
+
+
 def test_web_service_is_isolated_and_hardened() -> None:
     """Panel jest wystawiony do internetu: tylko wewnętrzna sieć front (bez bazy, Valkey
     i wyjścia do internetu), bez sekretów i wolumenów, system plików tylko do odczytu, bez

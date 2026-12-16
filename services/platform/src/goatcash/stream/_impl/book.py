@@ -70,6 +70,11 @@ class LocalBook:
         self._ts: int | None = None
 
     @property
+    def last_ts(self) -> int | None:
+        """Czas giełdy ostatniej nałożonej wiadomości."""
+        return self._ts
+
+    @property
     def ready(self) -> bool:
         """Czy arkusz ma migawkę i nie stracił ciągłości."""
         return self._seq is not None

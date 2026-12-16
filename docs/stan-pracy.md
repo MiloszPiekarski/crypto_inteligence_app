@@ -87,6 +87,10 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   obraz testowy pobiera z ponowieniami (lekcja E20).
 - **Zgoda właściciela 16.12.2026** („tak, uruchom po scaleniu”) na pierwsze uruchomienie
   `stream-record.yml` po scaleniu #350 i udanym wdrożeniu.
+- **Zbieranie od razu (decyzja M30, właściciel: „zbieraj dane jak najszybciej”):** usługa
+  `stream` w Compose zapisuje surowe dane (arkusz jako migawka 20 poziomów co 1 s) do
+  archiwum gzip na wolumenie `streamdata`, bez bazy i bez sekretów; tabele w a2 odtworzymy
+  z archiwum. Rusza przy pierwszym wdrożeniu po scaleniu #350.
 - **Następne:** PR (a2) po scaleniu #342–#345 drugiej rozmowy (migracja, rola bazy, usługa
   `stream`, `gates/G20a.yaml` i wpis w `gates/requirements.yaml` z niezależnym recenzentem,
   testy na kasetach).

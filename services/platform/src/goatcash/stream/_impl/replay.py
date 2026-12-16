@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 from collections import Counter
 from dataclasses import dataclass, field
+from decimal import Decimal
 
 from goatcash.marketdata.api import DqEvent
 from goatcash.stream._impl.book import BookGapError, BookNotReadyError, LocalBook
@@ -82,6 +83,25 @@ class Pipeline:
         self._last_sample: dict[tuple[str, str], int] = {}
         self._trades: dict[tuple[str, str], TradeMinuteAggregator] = {}
         self._checkers: dict[tuple[str, str], KlineChecker] = {}
+
+    def drain(self) -> Output:
+        """Oddaj zebrane wyniki i zacznij od pustych (proces na żywo co minutę: pamięć stała)."""
+        out, self.out = self.out, Output()
+        return out
+
+    def top_books(
+        self, n: int = 20
+    ) -> list[tuple[str, str, int, list[tuple[Decimal, Decimal]], list[tuple[Decimal, Decimal]]]]:
+        """Górne `n` poziomów gotowych arkuszy: (giełda, para, czas giełdy, bidy, aski)."""
+        result: list[
+            tuple[str, str, int, list[tuple[Decimal, Decimal]], list[tuple[Decimal, Decimal]]]
+        ] = []
+        for (exchange, symbol), book in sorted(self._books.items()):
+            ts = book.last_ts
+            if book.ready and ts is not None:
+                bids, asks = book.top(n)
+                result.append((exchange, symbol, ts, bids, asks))
+        return result
 
     def book_ready(self, exchange: str, symbol: str) -> bool:
         """Czy arkusz pary ma migawkę i ciągłość (wejście strażnika ryzyka, krok M4)."""

@@ -1,9 +1,9 @@
-"""Polecenia modułu stream: `python -m goatcash.stream record` (kasety do testów, krok M1).
+"""Polecenia modułu stream (krok M1): `run` (proces zbierania na żywo do archiwum, usługa
+`stream` w Compose) i `record` (kasety do testów).
 
 `record --seconds N --out PLIK` nagrywa wiadomości ze wszystkich połączeń; `--out -` wypisuje
 kasetę jako gzip w base64 z sumą SHA-256 (do logu workflow, jak `marketdata probe`), bez
-zapisu czegokolwiek na serwerze. Proces na żywo (`run`) dochodzi w PR a2 razem z zapisem
-do bazy.
+zapisu czegokolwiek na serwerze.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import os
 import sys
 from pathlib import Path
 
-from goatcash.stream.api import Feed, aiohttp_connector, record
+from goatcash.stream.api import Feed, aiohttp_connector, record, run_from_args
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -28,7 +28,16 @@ def main(argv: list[str] | None = None) -> int:
     rec.add_argument("--pairs", type=int, default=2, help="ile pierwszych par z uniwersum (1–20)")
     rec.add_argument("--exchanges", default="okx,bybit")
     rec.add_argument("--out", required=True, help="plik albo '-' (gzip+base64 na stdout)")
+    run = sub.add_parser("run", help="zbieraj dane na żywo do archiwum (proces stream)")
+    run.add_argument("--out", required=True, help="katalog archiwum (wolumen danych)")
+    run.add_argument("--pairs", type=int, default=None, help="limit par (domyślnie wszystkie)")
     args = parser.parse_args(argv)
+    if args.command == "run":
+        paused = "1" in (
+            os.environ.get("GOATCASH_STREAM_PAUSED", "0"),
+            os.environ.get("GOATCASH_INGEST_PAUSED", "0"),
+        )
+        return run_from_args(Path(args.out), args.pairs, paused)
     if not 0 < args.seconds <= 300:  # noqa: PLR2004
         parser.error("--seconds w przedziale (0, 300]")
     try:
