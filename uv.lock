@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.12.*"
 resolution-markers = [
     "sys_platform == 'win32'",
@@ -686,6 +686,7 @@ name = "goatcash-platform"
 version = "0.1.0"
 source = { editable = "services/platform" }
 dependencies = [
+    { name = "aiohttp" },
     { name = "alembic" },
     { name = "anthropic" },
     { name = "ccxt" },
@@ -711,6 +712,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aiohttp", specifier = ">=3.14.5,<4" },
     { name = "alembic", specifier = ">=1.16" },
     { name = "anthropic", specifier = ">=2.12.0,<2.13" },
     { name = "ccxt", specifier = "==4.5.94" },

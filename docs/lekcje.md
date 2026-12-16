@@ -1184,6 +1184,17 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
 Wpis umieszczony przed sekcją E19, żeby nie kolidować z równoległą pracą nad S10b–S13 (druga
 rozmowa dopisuje na końcu pliku).
 
+- **Proces całodobowy: „żyje, ale nic nie zbiera” to najgorsza awaria** (recenzja M1 a2-0):
+  `asyncio` przechowuje wyjątek zadania do chwili, gdy ktoś go odczyta, więc `await stop.wait()`
+  przy martwym zadaniu połączenia trwa w nieskończoność, a heartbeat z osobnej pętli jest
+  zielony. Proces czeka na pierwsze zakończone zadanie, kończy się kodem ≠ 0 (restart
+  Dockera), a heartbeat mierzy przepływ danych, nie życie pętli. Pliki dopisywane członami
+  gzip: nowy plik na każde uruchomienie, bo człon ucięty przez awarię psuje odczyt reszty.
+- **Docker Hub anonimowo z runnerów GitHuba to loteria** (PR #350, 16.12.2026): trzy przebiegi
+  z rzędu z 13 bramkami czerwonymi przed testami (429, potem 401 z `auth.docker.io`).
+  Ponawianie nie pomaga, gdy limit dotyczy całej puli adresów; demon Dockera w bramkach
+  na Linuksie korzysta teraz z darmowej kopii `mirror.gcr.io` (bez konta, z powrotem do
+  Docker Hub, gdy obrazu w kopii brak).
 - **Próg w bramce trzeba przeliczyć, zanim się go zapisze** (recenzja planu M0): „PSR ≥ 95%”
   po 4–8 tygodniach paper wymagałby rocznego Sharpe 4–6, a „pokrycie 77–83%” przy n = 300
   odrzuca poprawny przedział w 19% przypadków. Dla każdego progu statystycznego liczymy
@@ -1194,6 +1205,19 @@ rozmowa dopisuje na końcu pliku).
 - **Zamrożony okres a nowe źródło danych**: „ostatnie 6 miesięcy zamrożone” zjada całe
   dane, których zapis dopiero się zaczął. Przy planowaniu testu poza próbą trzeba sprawdzić,
   od kiedy istnieje każda cecha.
+- **Dokumentacja giełdy zmienia się szybciej niż recenzja planu** (M1, 16.12.2026): plan
+  i recenzja zakładały sumę kontrolną arkusza OKX, a OKX oznaczył ją jako przestarzałą
+  (zawsze 0). Przed pierwszą linią adaptera czytamy aktualną dokumentację kanałów (Context7
+  albo strona giełdy) i zapisujemy datę odczytu w docstringu parsera.
+- **Proxy sesji w chmurze nie przepuszcza WebSocketów ani portów ≠ 443** (`/root/.ccr/README.md`,
+  „Not supported through the proxy”): dopuszczenie hosta w środowisku nie pomaga. Nagrania
+  z prawdziwych strumieni robimy na serwerze staging workflow-em (jak kasety REST w E4).
+- **Idempotencja `dist-upgrade` zależy od chwili odświeżenia list** (G3 na PR #350,
+  16.12.2026): rola base aktualizowała system z list z początku przebiegu, a dodanie
+  repozytorium Docker odświeżało je kilka minut później; gdy Ubuntu wydało poprawki w tym
+  oknie, drugi przebieg (listy „świeże”, bez odświeżenia) je doinstalowywał. Aktualizacja
+  musi iść po ostatnim odświeżeniu list w przebiegu (rola docker), a lustra Ubuntu w trakcie
+  synchronizacji wymagają ponowień pobierania (`Acquire::Retries`).
 - **`biome check` formatuje też tabele w Markdown**: zmiana dokumentacji bez
   `pre-commit run` kończy się czerwonym lintem w CI (PR #347); po każdej edycji
   dokumentów uruchamiać hook `biome-check` na zmienionych plikach.

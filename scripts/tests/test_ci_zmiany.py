@@ -33,10 +33,16 @@ def git(repo: Path, *args: str) -> str:
     return sh([GIT, "-C", str(repo), *args], check=True).stdout.strip()
 
 
-def run(repo: Path, event: str, base: str) -> dict[str, str]:
+def run(repo: Path, event: str, base: str, force_macos: str = "false") -> dict[str, str]:
     out = repo / "out.txt"
     out.write_text("")
-    env = {**os.environ, "EVENT": event, "BASE": base, "GITHUB_OUTPUT": str(out)}
+    env = {
+        **os.environ,
+        "EVENT": event,
+        "BASE": base,
+        "GITHUB_OUTPUT": str(out),
+        "FORCE_MACOS": force_macos,
+    }
     sh([BASH, str(SCRIPT)], cwd=repo, env=env, check=True)
     return dict(line.split("=", 1) for line in out.read_text().splitlines())
 
@@ -77,11 +83,13 @@ def change(repo: Path, path: str) -> str:
         ("pnpm-lock.yaml", "true", ["ubuntu-latest"]),
         ("apps/web/next.config.ts", "true", ["ubuntu-latest"]),
         ("apps/web/app/page.tsx", "false", ["ubuntu-latest"]),
-        ("scripts/gate.py", "false", BOTH),
-        ("infra/compose/staging/backup.sh", "false", BOTH),
-        ("gates/G4p.yaml", "false", BOTH),
-        ("Makefile", "false", BOTH),
-        (".github/workflows/ci.yml", "true", BOTH),
+        # Bramki macOS w PR tylko z etykietą `macos` (decyzja właściciela 16.12.2026), także
+        # przy zmianie skryptów powłoki; na main zawsze (test niżej).
+        ("scripts/gate.py", "false", ["ubuntu-latest"]),
+        ("infra/compose/staging/backup.sh", "false", ["ubuntu-latest"]),
+        ("gates/G4p.yaml", "false", ["ubuntu-latest"]),
+        ("Makefile", "false", ["ubuntu-latest"]),
+        (".github/workflows/ci.yml", "true", ["ubuntu-latest"]),
     ],
 )
 def test_pull_request_selects_jobs_by_changed_files(
@@ -99,6 +107,21 @@ def test_main_and_manual_run_everything(repo: Path, event: str) -> None:
     out = run(repo, event, base)
     assert out["obrazy"] == "true"
     assert json.loads(out["systemy"]) == BOTH
+
+
+@pytest.mark.parametrize(
+    ("force", "systems"), [("true", BOTH), ("false", ["ubuntu-latest"]), ("", ["ubuntu-latest"])]
+)
+def test_pull_request_macos_only_with_label(repo: Path, force: str, systems: list[str]) -> None:
+    base = change(repo, "scripts/ci/zmiany.sh")
+    out = run(repo, "pull_request", base, force_macos=force)
+    assert json.loads(out["systemy"]) == systems
+
+
+def test_ci_passes_macos_label_to_change_detection() -> None:
+    steps = cast(list[dict[str, object]], ci_jobs()["zmiany"]["steps"])
+    env = cast(dict[str, str], next(s for s in steps if s.get("id") == "wybor")["env"])
+    assert env["FORCE_MACOS"] == "${{ contains(github.event.pull_request.labels.*.name, 'macos') }}"
 
 
 def test_pull_request_without_base_fails(repo: Path) -> None:

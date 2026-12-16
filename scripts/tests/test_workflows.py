@@ -206,6 +206,48 @@ def test_marketdata_probe_is_manual_fixed_and_leaves_nothing() -> None:
         assert forbidden not in text
 
 
+def test_stream_record_is_manual_fixed_and_leaves_nothing() -> None:
+    """Kasety WebSocket (E20a, krok M1): jak sonda E4, tylko ręcznie, bez wejść, środowisko
+    staging, stałe polecenie zdalne z jednorazowym kontenerem, klucz usuwany na końcu."""
+    text = (WF / "stream-record.yml").read_text(encoding="utf-8")
+    wf = load_wf("stream-record.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "record")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    runs = "\n".join(str(s.get("run", "")) for s in steps)
+    for flag in (
+        "--rm",
+        "--memory 512m",
+        "--cpus 1",
+        "--cap-drop ALL",
+        "--security-opt no-new-privileges",
+        "--read-only",
+    ):
+        assert flag in runs
+    assert "goatcash.stream record --seconds 60 --pairs 2 --out -" in runs
+    # klucz tylko przez `env` kroku, nigdy w treści polecenia
+    key_steps = [s for s in steps if "STAGING_SSH_KEY" in yaml.safe_dump(s)]
+    assert len(key_steps) == 1
+    assert key_steps[0]["env"] == {"SSH_KEY": "${{ secrets.STAGING_SSH_KEY }}"}
+    assert "secrets." not in str(key_steps[0]["run"])
+    assert "${{" not in runs  # żadnych wyrażeń w poleceniach (wstrzyknięcie)
+    cleanup = steps[-1]
+    assert cleanup.get("if") == "always()"
+    assert "rm -f ~/.ssh/id_ed25519" in str(cleanup.get("run"))
+    for forbidden in (
+        "SOPS_AGE_KEY",
+        "psql",
+        "compose exec",
+        "deploy.sh",
+        "rsync",
+        "upload-artifact",
+    ):
+        assert forbidden not in text
+
+
 def test_data_report_is_manual_readonly_and_fails_on_criteria() -> None:
     """Dowód G4p: tylko ręcznie, bez wejść, raport w kontenerze ingest (sesja tylko do
     odczytu w kodzie), kod raportu przechodzi przez pipefail, bez zmian na serwerze."""
@@ -473,6 +515,49 @@ COMPOSE = ROOT / "infra/compose/staging/compose.yaml"
 def _services() -> dict[str, dict[str, object]]:
     compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
     return cast(dict[str, dict[str, object]], compose["services"])
+
+
+def test_stream_service_is_isolated_and_hardened() -> None:
+    """E20a (decyzja M30): proces stream tylko z wyjściem do internetu (bez backend i bez bazy),
+    bez sekretów, system plików tylko do odczytu, archiwum na wolumenie, wstrzymanie w CI."""
+    compose = yaml.safe_load((ROOT / "infra/compose/staging/compose.yaml").read_text("utf-8"))
+    svc = cast(dict[str, object], compose["services"]["stream"])
+    assert svc["networks"] == ["stream-egress"]
+    assert "env_file" not in svc
+    assert svc["read_only"] is True
+    assert svc["cap_drop"] == ["ALL"]
+    assert svc["security_opt"] == ["no-new-privileges:true"]
+    assert svc["volumes"] == ["streamdata:/data/stream"]
+    assert svc["command"] == ["python", "-m", "goatcash.stream", "run", "--out", "/data/stream"]
+    assert svc["pids_limit"] == 64
+    assert svc["stop_grace_period"] == "30s"
+    assert svc["tmpfs"] == ["/tmp:size=16m"]  # noqa: S108  (tmpfs w kontenerze)
+    env = cast(dict[str, str], svc["environment"])
+    assert (
+        env["GOATCASH_STREAM_PAUSED"] == "${GOATCASH_STREAM_PAUSED:-${GOATCASH_INGEST_PAUSED:-0}}"
+    )
+    assert "streamdata" in compose["volumes"]
+    assert "internal" not in (compose["networks"]["stream-egress"] or {})
+
+
+def test_stream_history_service_is_isolated_and_hardened() -> None:
+    """E20a (decyzja M32): historia 1 min jak proces stream: tylko wyjście do internetu,
+    bez sekretów, tylko do odczytu poza wolumenem, wstrzymanie w CI."""
+    compose = yaml.safe_load((ROOT / "infra/compose/staging/compose.yaml").read_text("utf-8"))
+    svc = cast(dict[str, object], compose["services"]["stream-history"])
+    stream = cast(dict[str, object], compose["services"]["stream"])
+    for key in ("networks", "read_only", "cap_drop", "security_opt", "volumes", "environment"):
+        assert svc[key] == stream[key], key
+    assert "env_file" not in svc
+    assert svc["command"] == [
+        "python",
+        "-m",
+        "goatcash.stream",
+        "history",
+        "--out",
+        "/data/stream/history",
+    ]
+    assert svc["pids_limit"] == 64
 
 
 def test_web_service_is_isolated_and_hardened() -> None:

@@ -9,8 +9,8 @@
 # jego kroki i historia macierzy są w historii git tego pliku.
 # Kolejność wymuszona przez `needs`: każdy etap startuje dopiero po zielonym poprzednim.
 # Ścieżka pracy (ADR-0008, punkt 7): job `zmiany` decyduje, czy w PR budujemy obrazy
-# (zmiana zależności albo Dockerfile) i czy bramki idą też na macOS (zmiana skryptów
-# powłoki); na main i przy ręcznym uruchomieniu zawsze wszystko.
+# (zmiana zależności albo Dockerfile); bramki na macOS w PR tylko z etykietą `macos`
+# (decyzja właściciela 16.12.2026); na main i przy ręcznym uruchomieniu zawsze wszystko.
 name: ci
 
 on:
@@ -49,6 +49,8 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
+          # Bramki macOS w PR tylko z etykietą `macos` (decyzja właściciela 16.12.2026).
+          FORCE_MACOS: ${{ contains(github.event.pull_request.labels.*.name, 'macos') }}
         run: ./scripts/ci/zmiany.sh
 
   lint:
@@ -357,6 +359,22 @@ jobs:
         run: |
           make tools
           echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
+      - name: kopia Docker Hub dla demona Dockera (Linux; mirror.gcr.io)
+        # 16.12.2026 (PR #350): obrazy z Docker Hub (testcontainers/ryuk, python, postgres)
+        # pobierane anonimowo z adresów runnerów GitHuba dostają 429 i 401, a bramki padają
+        # przed testami. Kopia Google (mirror.gcr.io) jest darmowa i bez konta; gdy obrazu
+        # w niej nie ma, demon pobiera go z Docker Hub jak dotąd. Dotyczy pobrań demona
+        # (testcontainers, compose, docker build), nie zmienia obrazów ani ich wersji.
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          cfg=/etc/docker/daemon.json
+          sudo mkdir -p /etc/docker
+          if [ -s "$cfg" ]; then current=$(sudo cat "$cfg"); else current='{}'; fi
+          printf '%s' "$current" | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' | sudo tee "$cfg.new" >/dev/null
+          sudo mv "$cfg.new" "$cfg"
+          sudo systemctl restart docker
+          docker info --format 'kopie rejestru: {{json .RegistryConfig.Mirrors}}'
       - run: uv sync --frozen
       - run: pnpm install --frozen-lockfile
       - name: Chromium dla Playwright (G12p, G12p2, G12p3, G6p2; wersja przypięta przez @playwright/test w pnpm-lock)
