@@ -334,44 +334,93 @@ def _conformal() -> dict[str, Any]:
     "regime", ["bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie"]
 )
 def test_confident_set_with_macro_shows_only_forecasts_reliable_on_event_days(regime: str) -> None:
-    """Z publikacją w horyzoncie prognoza 24 h jest pokazana dokładnie wtedy, gdy przechodzi
-    regułę w swoim koszyku i w pomiarze dni z publikacją (`macro`); reszta w `omitted`.
-    Brak pomiaru dla klucza = nie pokazujemy (fail-closed)."""
+    """Z publikacją w horyzoncie prognoza jest pokazana dokładnie wtedy, gdy przechodzi regułę
+    w swoim koszyku i w pomiarze dni z publikacją **w tym samym koszyku**, z liczbami z tego
+    pomiaru (recenzja S13, B1 i W2); reszta w `omitted`; brak pomiaru = nie pokazujemy."""
     from goatcash.signals.api import confident_set, reliable  # noqa: PLC0415
 
     doc = _conformal()
-    h = doc["horizons"]["24"]
-    per, macro = h["by_bucket"][regime], h["macro"]["walk_forward"]
-    v = confident_set(doc, 24, 50_000.0, 0.006, regime, macro=macro)
-    got = {f"{k}_{b.level}" for kind, k, _ in _kinds() for b in getattr(v, kind)}
-    for key, e in per["walk_forward"].items():
-        level = float(key.rsplit("_", 1)[1])
-        assert (key in got) == (reliable(level, e) and reliable(level, macro[key])), key
-    assert v.omitted == 11 - len(got)
-    empty = confident_set(doc, 24, 50_000.0, 0.006, regime, macro={})
-    assert empty.omitted == 11
+    for hours in (24, 168):
+        h = doc["horizons"][str(hours)]
+        per = h["by_bucket"][regime]
+        macro = h["macro"]["by_bucket"][regime]["walk_forward"]
+        v = confident_set(doc, hours, 50_000.0, 0.006, regime, macro=macro)
+        got = {f"{k}_{b.level}": b for kind, k, _ in _kinds() for b in getattr(v, kind)}
+        for key, e in per["walk_forward"].items():
+            level = float(key.rsplit("_", 1)[1])
+            me: dict[str, Any] | None = macro.get(key)
+            want = reliable(level, e) and me is not None and reliable(level, me)
+            assert (key in got) == want, (hours, regime, key)
+            if want:
+                assert me is not None
+                b = got[key]
+                assert b.measured == me["coverage"]
+                assert b.worst_year == min(me["by_year"].values())
+                assert b.cases == me["cases"]
+                assert b.months == me["months"]
+        assert v.omitted == 11 - len(got)
+        empty = confident_set(doc, hours, 50_000.0, 0.006, regime, macro={})
+        assert empty.omitted == 11
 
 
-def test_macro_filter_hides_upside_forecasts_on_event_days() -> None:
-    """Wynik S13 zapisany w konfiguracji: w dni z publikacją w ciągu 24 h prognozy wzrostu
-    („nie powyżej”, „ani razu powyżej”) i pasma dwustronne nie trzymały pewności (np. 90%
-    → 83%), więc nie są pokazywane; zostają tylko ostrożne prognozy w dół. Dla 7 i 30 dni
-    pomiaru dni z publikacją w konfiguracji nie ma (różnica ≤ 2 pkt proc. i już w pomiarze)."""
+def test_macro_filter_matches_review_cases() -> None:
+    """Wynik S13 w konfiguracji, w koszykach wahań: przypadki z niezależnej recenzji (B1, W3)
+    są ukryte w dni z publikacją, a prognozy wzrostu na 24 h nie przechodzą w żadnym koszyku
+    (łącznie „nie wyżej niż” 90% trafiało w 83%)."""
     from goatcash.signals.api import reliable  # noqa: PLC0415
 
     doc = _conformal()
-    macro = doc["horizons"]["24"]["macro"]["walk_forward"]
-    ok = {k for k, e in macro.items() if reliable(float(k.rsplit("_", 1)[1]), e)}
-    assert ok == {"nie_ponizej_0.95", "nie_dotknie_ponizej_0.9", "nie_dotknie_ponizej_0.95"}
-    assert macro["nie_powyzej_0.9"]["coverage"] < 0.85
-    assert "macro" not in doc["horizons"]["168"]
+
+    def ok(hours: int, regime: str, key: str) -> bool:
+        wf = doc["horizons"][str(hours)]["macro"]["by_bucket"][regime]["walk_forward"]
+        return key in wf and reliable(float(key.rsplit("_", 1)[1]), wf[key])
+
+    assert not ok(24, "niskie", "nie_dotknie_ponizej_0.9")  # najgorszy rok 79,8%
+    assert not ok(24, "bardzo_niskie", "nie_dotknie_ponizej_0.9")
+    assert not ok(168, "wysokie", "nie_powyzej_0.9")  # 89,3 / 82,4 / 81,7
+    assert not ok(168, "niskie", "dwustronne_0.8")
+    for regime in ("bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie"):
+        for key in ("nie_powyzej_0.9", "nie_dotknie_powyzej_0.9", "dwustronne_0.8"):
+            assert not ok(24, regime, key), (regime, key)
     assert "macro" not in doc["horizons"]["720"]
 
 
+def test_macro_flag_equals_experiment() -> None:
+    """Recenzja S13, D6: flaga „publikacja w horyzoncie” w API (`macro_event_in`) = flaga
+    eksperymentu (`ml/sygnaly/przyczyny_s13.py`, `event_in_horizon`) na granicach ±1 h przy
+    każdej publikacji i w losowych chwilach, dla 24 h i 7 dni."""
+    import importlib.util  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    from goatcash.signals.api import macro_calendar, macro_event_in  # noqa: PLC0415
+
+    folder = Path(__file__).resolve().parents[4] / "ml" / "sygnaly"
+    sys.path.insert(0, str(folder))
+    try:
+        spec = importlib.util.spec_from_file_location("przyczyny_s13", folder / "przyczyny_s13.py")
+        assert spec is not None
+        assert spec.loader is not None
+        mod: Any = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    finally:
+        sys.path.remove(str(folder))
+    events, _ = macro_calendar()
+    ev = np.array([e.at_ms for e in events], dtype=np.int64)
+    rng = random.Random(31)
+    base = [e.at_ms - e.at_ms % HOUR_MS for e in events]
+    moments = {b + d * HOUR_MS for b in base for d in range(-170, 3)}
+    moments |= {rng.randrange(int(ev[0]), int(ev[-1])) // HOUR_MS * HOUR_MS for _ in range(3000)}
+    t = np.array(sorted(moments), dtype=np.int64)
+    for hours in (24, 168):
+        flags = mod.event_in_horizon(t, hours, ev)
+        api = [macro_event_in(int(x), hours)[0] is not None for x in t]
+        assert flags.tolist() == api, hours
+
+
 def test_confident_view_applies_macro_filter_only_with_event_or_unknown_calendar() -> None:
-    """`confident`: bez publikacji w 24 h prognozy jak dotąd; z publikacją (FOMC 29.10.2025)
-    i za końcem kalendarza mniej albo tyle samo, różnica w `macro_omitted`; 7 dni: publikacja
-    podana, prognozy bez zmian (brak pomiaru `macro`)."""
+    """`confident`: bez publikacji prognozy jak dotąd; z publikacją (FOMC 29.10.2025) i za
+    końcem kalendarza mniej albo tyle samo, różnica w `macro_omitted`, dla 24 h i 7 dni."""
     from goatcash.signals.api import confident, macro_calendar  # noqa: PLC0415
 
     fomc = _ms("2025-10-29T18:00:00+00:00")
@@ -380,17 +429,17 @@ def test_confident_view_applies_macro_filter_only_with_event_or_unknown_calendar
         for hours in (24, 168):
             f = simulate(_closes(1500, 20 + seed, 0.005 + 0.002 * seed), hours, seed=seed)
             quiet = confident(f, QUIET_MS)
+            assert quiet.macro_event is None
+            assert quiet.macro_omitted == 0
             for now in (fomc - 6 * HOUR_MS, valid_until):
                 v = confident(f, now)
                 assert v.macro_unknown == (now == valid_until)
                 if now != valid_until:
                     assert v.macro_event is not None
                     assert (v.macro_event.kind, v.macro_event.at_ms) == ("FOMC", fomc)
-                if hours == 168:
-                    assert v.omitted == quiet.omitted
-                    assert v.macro_omitted == 0
-                    continue
                 assert v.omitted == quiet.omitted + v.macro_omitted
                 for kind in ("bands", "floors", "ceilings", "touch_floors", "touch_ceilings"):
-                    assert set(getattr(v, kind)) <= set(getattr(quiet, kind))
-                assert v.ceilings == v.touch_ceilings == v.bands == ()
+                    shown = {b.level for b in getattr(v, kind)}
+                    assert shown <= {b.level for b in getattr(quiet, kind)}
+                if hours == 24:
+                    assert v.ceilings == v.touch_ceilings == ()

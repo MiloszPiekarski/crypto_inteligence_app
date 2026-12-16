@@ -11,8 +11,9 @@ z kwotą).
 (trafność ≥ 60% i zysk po kosztach w całym teście i w każdym roku). Kalendarz makro znalazł za
 to fałsz na stronie: w dni, w których w ciągu 24 h jest decyzja Fed albo publikacja CPI,
 prognoza „za 24 h nie wzrośnie powyżej X” z obietnicą 90% trafiała tylko w 83,1% przypadków,
-a pasmo 80% w 73,5%. Strona pokazywała te prognozy także w takie dni. Od S13 API w takie dni
-ich nie pokazuje (filtr makro, niżej).
+a pasmo 80% w 73,5%; w koszykach wahań także prognozy na 7 dni (do 4,5 pkt proc. za rzadko).
+Strona pokazywała te prognozy także w takie dni. Od S13 API pokazuje wtedy tylko prognozy,
+które w takie dni w tym samym koszyku wahań trzymały pewność (filtr makro, niżej).
 
 Skrypt: `ml/sygnaly/przyczyny_s13.py`; wynik: `docs/praca/raport-sygnaly-s13/przyczyny-s13.json`.
 Świece 1 h 20 par od 2023-01-01 do 2026-12-04 (te same co w S10a), koszt transakcji kierunkowej
@@ -42,7 +43,7 @@ publikacji (reakcja już znana), wyjście po 24 h; reguła wybrana tylko na 2023
 | za reakcją w godzinie publikacji                          | 42,2%, −0,50% | 1139, 51,9%, +0,52%     | 49,8% | 55,3% | 50,7% |
 | przeciw reakcji                                           | 46,0%, −0,10% | 1139, 41,3%, −1,12%     | 45,2% | 36,8% | 41,5% |
 | przeciw ruchowi z 3 dni przed                             | 51,7%, +0,08% | 1139, 52,8%, +0,26%     | 50,7% | 53,0% | 55,0% |
-| **long od godziny przed publikacją przez 25 h** (wybrana) | 60,2%, +1,12% | **1140, 55,1%, +0,57%** | 54,0% | 61,1% | 50,0% |
+| **long od godziny przed publikacją przez 27 h** (wybrana) | 60,2%, +1,12% | **1140, 55,1%, +0,57%** | 54,0% | 61,1% | 50,0% |
 
 Wybrana reguła nie spełnia warunku: trafność 55% (dolna granica Wilsona 52%), w 2026 r. 50%
 i wynik +0,04%. Średni wynik jest dodatni, bo w dni publikacji wzrosty bywały większe niż
@@ -72,33 +73,59 @@ wszystkie koszyki razem):
 | ani razu powyżej 90%   | **84,6 / 83,9 / 80,5** | 90,7 / 89,6 / 89,5 | 91,7 / 89,6 / 89,3                 |
 | ani razu powyżej 95%   | **92,6 / 92,3 / 90,4** | 95,4 / 94,5 / 94,5 | 95,9 / 94,3 / 94,2                 |
 
-✓ = spełnia regułę pokazywania S27 także w dni z publikacją. W każdym roku 2024–2026 prognozy
-wzrostu w dni publikacji obiecywały za dużo (cena częściej wychodziła ponad górną granicę), a
-prognozy spadku były ostrożniejsze, niż obiecują. W całym teście (5% przypadków) tego nie widać,
-dlatego reguła S27 w koszyku wahań tego nie złapała. Bez publikacji każda z 11 prognoz spełnia
-regułę, więc porównanie jest uczciwe: odrzucenie wynika z publikacji, nie z łączenia koszyków.
+✓ = spełnia regułę pokazywania S27 w dni z publikacją (wszystkie koszyki razem). W każdym
+roku 2024–2026 prognozy wzrostu w dni publikacji obiecywały za dużo (cena częściej wychodziła
+ponad górną granicę), a prognozy spadku łącznie były ostrożniejsze, niż obiecują. W całym teście
+(5% przypadków) tego nie widać, dlatego reguła S27 w koszyku wahań tego nie złapała.
 
-Osobna kalibracja dni z publikacją (kwantyle tylko z przypadków z publikacją) naprawia średnie
-pokrycie, ale nie najgorszy rok i przedział (mniej przypadków: 2914, bo w koszyku musi być
-≥ 500 przypadków kalibracji). Wybieramy prostsze i pewniejsze: pokazywać w takie dni tylko
-prognozy, które trzymały pewność.
+**Pomiar w koszyku wahań (po niezależnej recenzji, B1).** Strona ocenia prognozę w bieżącym
+koszyku wahań, więc filtr też: suma koszyków ukrywała, że np. w koszyku „niskie” „ani razu
+poniżej” 90% w dni z publikacją trafiało w 88,4%, a w najgorszym roku w 79,8% (848 przypadków).
+Liczba prognoz spełniających regułę S27 w koszyku (wszystkie dni) i w dni z publikacją w tym
+samym koszyku:
 
-**7 dni** (publikacja w 36% przypadków): różnica między dniami z publikacją i bez niej wynosi
-najwyżej 1,8 pkt proc. (pasmo 80%: 79,1 wobec 80,7) i jest już w pomiarze koszyka (co trzeci
-przypadek ma publikację). Bez publikacji reguła na wszystkich koszykach razem i tak nie
-przechodzi (najgorszy rok 78,1% dla pasma 80%), więc taki test nie byłby uczciwy. Filtra dla
-7 dni nie ma. 30 dni: publikacja jest w każdym horyzoncie, więc pomiar już ją zawiera.
+| Koszyk wahań (24 h) | przypadki z publikacją | wszystkie dni | dni z publikacją | które zostają w dni z publikacją                    |
+| ------------------- | ---------------------- | ------------- | ---------------- | --------------------------------------------------- |
+| bardzo niskie       | 463                    | 8             | 2                | nie niżej 95%, ani razu poniżej 95%                 |
+| niskie              | 848                    | 11            | 0                | —                                                   |
+| zwykłe              | 1633                   | 11            | 3                | nie niżej 95%, ani razu poniżej 90 i 95%            |
+| wysokie             | 917                    | 7             | 4                | pasmo 90 i 95%, nie wyżej 95%, ani razu powyżej 95% |
+| bardzo wysokie      | 639                    | 4             | 1                | pasmo 95%                                           |
 
-**Mechanizm w produkcji (decyzja S31):** `conformal.json` dostaje dla 24 h pole `macro`
-(pokrycie walk-forward przypadków z publikacją, dopisywane przez skrypt `--config`, tylko dla
-horyzontu, w którym test bez publikacji przechodzi). API (`goatcash.signals.api.confident`)
-w chwili prognozy szuka pierwszej publikacji w [teraz, teraz + H); gdy jest albo horyzont
-wychodzi poza znany kalendarz (fail-closed), prognoza 24 h jest pokazana tylko, gdy spełnia
-regułę S27 w swoim koszyku **i** w pomiarze dni z publikacją. Dziś w takie dni zostają tylko
-„za 24 h nie niżej niż” 95% i „ani razu poniżej” 90 i 95% (o ile przechodzą też w koszyku).
-Odpowiedź API podaje publikację (`macro_event`: FOMC albo CPI i chwila), `macro_unknown`
-i liczbę pominiętych z jej powodu (`macro_omitted`); strona mówi to wprost („W ciągu 24 godzin:
-decyzja Fed w sprawie stóp procentowych (FOMC), …; N prognoz pomijamy z powodu publikacji …”).
+**7 dni** (publikacja w 36% przypadków): łącznie różnica wynosi najwyżej 1,8 pkt proc., ale
+w koszykach sięga 4,5 pkt proc. (np. „wysokie”, „nie wyżej niż” 90%: 89,3 / 82,4 / 81,7
+z publikacją wobec 93,8 / 92,2 / 90,1 bez niej), więc filtr obejmuje także 7 dni (recenzja, W3):
+
+| Koszyk wahań (7 dni) | przypadki z publikacją | wszystkie dni | dni z publikacją | które zostają                   |
+| -------------------- | ---------------------- | ------------- | ---------------- | ------------------------------- |
+| bardzo niskie        | 5912                   | 8             | 2                | pasmo 95%, ani razu powyżej 95% |
+| niskie               | 6110                   | 6             | 0                | —                               |
+| zwykłe               | 9078                   | 7             | 0                | —                               |
+| wysokie              | 5558                   | 4             | 0                | —                               |
+| bardzo wysokie       | 4182                   | 0             | 0                | —                               |
+
+30 dni: publikacja jest w każdym horyzoncie, więc pomiar koszyka już ją zawiera.
+
+Przypadki z publikacją w koszyku są nieliczne i zależne (te same publikacje dla 20 par), więc
+dolna granica przedziału jest szeroka i reguła odrzuca dużo; to zamierzone (w razie
+wątpliwości nie pokazujemy). Osobna kalibracja dni z publikacją (kwantyle tylko z przypadków
+z publikacją) naprawia łącznie średnie pokrycie, ale nie najgorszy rok i przedział (mniej
+przypadków: 2914, bo w koszyku musi być ≥ 500 przypadków kalibracji). Wybieramy prostsze
+i pewniejsze: w takie dni pokazywać tylko prognozy, które trzymały pewność.
+
+**Mechanizm w produkcji (decyzja S31):** `conformal.json` dostaje dla 24 h i 7 dni pole
+`macro.by_bucket.<koszyk>.walk_forward` (pokrycie walk-forward przypadków z publikacją w tym
+koszyku, z kwantylami produkcji; dopisywane przez skrypt `--config`). API
+(`goatcash.signals.api.confident`) w chwili prognozy szuka pierwszej publikacji w
+[teraz, teraz + H); gdy jest albo horyzont wychodzi poza znany kalendarz (fail-closed),
+prognoza jest pokazana tylko, gdy spełnia regułę S27 w swoim koszyku **i** w pomiarze dni
+z publikacją w tym koszyku, a pokrycie i najgorszy rok na stronie pochodzą z tego pomiaru
+(recenzja, W2). Brak pomiaru = brak prognozy. Odpowiedź API podaje publikację (`macro_event`:
+FOMC albo CPI i chwila), `macro_unknown` (tylko dla horyzontu z filtrem) i liczbę pominiętych
+z jej powodu (`macro_omitted`); strona mówi to wprost („W ciągu 24 godzin: decyzja Fed
+w sprawie stóp procentowych (FOMC), …; N prognoz pomijamy z powodu publikacji …”). Flaga
+publikacji w API i w eksperymencie jest ta sama (test na granicach ±1 h każdej publikacji
+i 3000 losowych chwilach).
 
 ## 3. Odblokowania tokenów
 
@@ -147,15 +174,15 @@ Farside.
 1. Kierunku ceny spełniającego warunek właściciela nie daje żadne z trzech darmowych źródeł
    przyczyn. Strona nadal nie pokazuje „kup / sprzedaj” z kierunku ceny; sygnały pochodzą
    z typów z mechaniczną przewagą (carry, kontrakty kwartalne), gdy ją mają.
-2. Kalendarz makro wchodzi do produkcji jako filtr prognoz na 24 h: w dni z decyzją Fed albo
-   danymi CPI w ciągu doby strona nie pokazuje prognoz wzrostu i pasm, które w takie dni
-   trafiały za rzadko (83–93% zamiast 90–95%). To usuwa fałsz z istniejących liczb, nie dodaje
-   nowych.
+2. Kalendarz makro wchodzi do produkcji jako filtr prognoz na 24 h i 7 dni: gdy w horyzoncie
+   jest decyzja Fed albo dane CPI, strona pokazuje tylko prognozy, które w takie dni w tym
+   samym koszyku wahań trzymały pewność (24 h: 0–4 z 11, 7 dni: 0–2), z liczbami z tego
+   pomiaru. To usuwa fałsz z istniejących liczb, nie dodaje nowych.
 3. Płatne dane on-chain i płatne źródła ETF: tylko po decyzji właściciela z kwotą; wynik ETF
    z darmowej tabeli nie daje powodu, by za nie płacić.
 4. Kalendarz trzeba odnowić przed 01.12.2027 (Fed publikuje terminy na kolejny rok w połowie
    roku, BLS harmonogram CPI pod koniec roku). Po tej dacie API traktuje każdy horyzont jak
-   z publikacją, więc liczba prognoz na 24 h spada, ale żadna nie jest fałszywa.
+   z publikacją, więc liczba prognoz na 24 h i 7 dni spada, ale żadna nie jest fałszywa.
 
 ## Ograniczenia
 

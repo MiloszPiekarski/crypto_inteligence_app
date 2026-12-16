@@ -219,14 +219,13 @@ def test_future_funding_forecast() -> None:
 
 
 def test_confident_forecast_on_fomc_day_uses_macro_filter() -> None:
-    """Krok S13 (decyzja S31): ostatnia świeca 6 h przed decyzją Fed (29.10.2025, 18:00 UTC):
-    24 h pokazuje tylko prognozy, które przechodzą regułę S27 w swoim koszyku i w dni
-    z publikacją (pomiar z raportu S13 = konfiguracja), `macro_event` = FOMC; 7 dni: publikacja
-    podana, prognozy jak w koszyku (bez pomiaru dni z publikacją)."""
+    """Krok S13 (decyzja S31, recenzja S13): ostatnia świeca 6 h przed decyzją Fed (29.10.2025,
+    18:00 UTC): 24 h i 7 dni pokazują tylko prognozy, które przechodzą regułę S27 w swoim
+    koszyku i w dni z publikacją w tym samym koszyku (pomiar z raportu S13), z pokryciem
+    i najgorszym rokiem z dni z publikacją; `macro_event` = FOMC."""
     root = Path(__file__).resolve().parents[4]
     raw = json.loads((root / "docs/praca/raport-sygnaly/pasma-conformal.json").read_text("utf-8"))
     s13 = json.loads((root / "docs/praca/raport-sygnaly-s13/przyczyny-s13.json").read_text("utf-8"))
-    event = s13["makro"]["pasma"]["24h"]["wspolne_kwantyle"]
     fomc = 1_761_760_800_000  # 2025-10-29T18:00:00Z
     end = fomc - 6 * HOUR_MS
     rng = random.Random(7)
@@ -238,29 +237,38 @@ def test_confident_forecast_on_fomc_day_uses_macro_filter() -> None:
         c = body["confident"]
         assert c["macro_event"] == {"kind": "FOMC", "at": "2025-10-29T18:00:00Z"}
         assert c["macro_unknown"] is False
-        wf = raw[hours]["walk_forward"][c["volatility_regime"]]
+        regime = c["volatility_regime"]
+        wf = raw[hours]["walk_forward"][regime]
+        event = s13["makro"]["pasma"][hours]["by_bucket"][regime]
         shown = _shown(c)
         hidden_by_event = 0
         for k, e in wf.items():
             level = float(k.rsplit("_", 1)[1])
-            ok = _rule(level, e)
-            if hours == "24h":
-                hidden_by_event += ok and not _rule(level, event[k]["z_publikacja"])
-                ok = ok and _rule(level, event[k]["z_publikacja"])
+            me: dict[str, Any] | None = event.get(k, {}).get("z_publikacja")
+            ok = _rule(level, e) and me is not None and _rule(level, me)
+            hidden_by_event += _rule(level, e) and not ok
             assert (k in shown) == ok, (hours, k)
+            if ok:
+                assert me is not None
+                assert shown[k]["measured"] == me["coverage"]
+                assert shown[k]["worst_year"] == min(me["by_year"].values())
         assert c["omitted"] == 11 - len(shown)
         assert c["macro_omitted"] == hidden_by_event
-        if hours == "24h":
-            assert c["ceilings"] == c["touch_ceilings"] == c["bands"] == []
 
 
 def test_macro_config_equals_s13_report() -> None:
-    """Pomiar dni z publikacją w konfiguracji pakietu = wynik skryptu S13 zapisany w repo."""
+    """Pomiar dni z publikacją w konfiguracji pakietu (24 h i 7 dni, każdy koszyk) = wynik
+    skryptu S13 zapisany w repo."""
     from importlib.resources import files  # noqa: PLC0415
 
     root = Path(__file__).resolve().parents[4]
     s13 = json.loads((root / "docs/praca/raport-sygnaly-s13/przyczyny-s13.json").read_text("utf-8"))
     cfg = json.loads(files("goatcash.signals").joinpath("config/conformal.json").read_text("utf-8"))
-    got = cfg["horizons"]["24"]["macro"]["walk_forward"]
-    want = s13["makro"]["pasma"]["24h"]["wspolne_kwantyle"]
-    assert got == {k: v["z_publikacja"] for k, v in want.items()}
+    for hours in ("24", "168"):
+        got = cfg["horizons"][hours]["macro"]["by_bucket"]
+        want = s13["makro"]["pasma"][f"{hours}h"]["by_bucket"]
+        assert set(got) == set(want)
+        for regime, per in want.items():
+            assert got[regime]["walk_forward"] == {
+                k: v["z_publikacja"] for k, v in per.items() if "z_publikacja" in v
+            }

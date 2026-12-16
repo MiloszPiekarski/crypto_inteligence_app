@@ -4,7 +4,7 @@ czy trzy darmowe źródła przyczyn dają przewagę kierunku po kosztach albo le
 1. Kalendarz makro (FOMC, CPI; daty z federalreserve.gov i bls.gov,
    `services/platform/src/goatcash/signals/config/macro_calendar.json`, ten sam plik co API):
    (a) kierunek: cztery reguły (podążaj za reakcją w godzinie publikacji, graj przeciw niej,
-   graj przeciw ruchowi z 3 dni przed, long od godziny przed publikacją przez 25 h), wybór
+   graj przeciw ruchowi z 3 dni przed, long od godziny przed publikacją przez 27 h), wybór
    reguły tylko na 2023 r., test od 2024 r.; (b) filtr zmienności dla pasm z S10a: czy
    prognozy na 24 h i 7 dni, w których horyzoncie wypada publikacja, trafiają rzadziej niż
    obiecują (te same kwantyle walk-forward co `pasma_conformal.py`), i czy osobna kalibracja
@@ -36,8 +36,6 @@ from pathlib import Path
 import numpy as np
 import pasma_conformal as pc
 import polars as pl
-
-from goatcash.signals.api import reliable
 
 HOUR = 3_600_000
 DAY = 86_400_000
@@ -140,9 +138,9 @@ def macro_direction(
     """Kierunek po publikacji: wejście na zamknięciu pierwszej pełnej godziny po publikacji
     (reakcja znana), wyjście po 24 h. Reguły: `za_reakcja` (znak zwrotu od godziny przed
     publikacją do wejścia), `przeciw_reakcji`, `przeciw_3d` (przeciw zwrotowi z 3 dni przed
-    publikacją), `long_przez_publikacje` (long od godziny przed publikacją do 24 h po
-    wejściu; pasma z S10a pokazały, że w dni publikacji cena częściej rośnie ponad górną
-    granicę). Wybór reguły na przypadkach przed `TRAIN_END`, ocena po nim."""
+    publikacją), `long_przez_publikacje` (long od początku godziny przed godziną publikacji
+    do 24 h po wejściu, razem 27 h; pasma z S10a pokazały, że w dni publikacji cena częściej
+    rośnie ponad górną granicę). Wybór reguły na przypadkach przed `TRAIN_END`, ocena po nim."""
     rules = ("za_reakcja", "przeciw_reakcji", "przeciw_3d", "long_przez_publikacje")
     rows: dict[str, list[tuple[int, float]]] = {r: [] for r in rules}
     for t, _kind in events:
@@ -213,60 +211,78 @@ def band_hits(df: pl.DataFrame, flag: np.ndarray, split: bool) -> dict[str, np.n
 
 
 def macro_bands(c: pl.DataFrame, events: list[tuple[int, str]]) -> dict[str, object]:
-    """Pokrycie prognoz S10a osobno dla przypadków z publikacją w horyzoncie i bez niej:
-    `wspolne_kwantyle` = kwantyle produkcji (koszyk zmienności, wszystkie przypadki), pełne
-    podsumowanie jak w `pasma_conformal` (rok, miesiące, dolna granica przedziału), żeby API
-    mogło zastosować tę samą regułę pokazywania (`reliable`) do dni z publikacją;
-    `osobne_kwantyle` = kontrola, czy osobna kalibracja dni z publikacją by to naprawiła."""
+    """Pokrycie prognoz S10a osobno dla przypadków z publikacją w horyzoncie i bez niej.
+    `wspolne_kwantyle`: kwantyle produkcji (koszyk wahań, wszystkie przypadki), pełne
+    podsumowanie jak w `pasma_conformal` (rok, miesiące, dolna granica przedziału), łącznie
+    (`razem`) i **w każdym koszyku wahań** (`by_bucket`; produkcja ocenia prognozę w bieżącym
+    koszyku, więc filtr też musi; recenzja S13, B1). `osobne_kwantyle`: kontrola, czy osobna
+    kalibracja dni z publikacją by to naprawiła (łącznie)."""
     ev = np.array([t for t, _ in events], dtype=np.int64)
     out: dict[str, object] = {}
     for h in (24, 168):
         df = pc.cases(c, h)
         t = df["t"].to_numpy()
+        bucket = df["bucket"].to_numpy()
         stamp = t.astype("datetime64[ms]")
         years = (stamp.astype("datetime64[Y]").astype(int) + 1970).astype(str)
         months = stamp.astype("datetime64[M]").astype(int)
         flag = event_in_horizon(t, h, ev)
         res: dict[str, object] = {"share_with_event": round(float(flag[t >= pc.START].mean()), 4)}
+
+        def summ(
+            hv: np.ndarray, m: np.ndarray, years: np.ndarray = years, months: np.ndarray = months
+        ) -> dict[str, object]:
+            return pc._summary(hv[m].astype(bool), years[m], months[m])
+
         for name, split in (("wspolne_kwantyle", False), ("osobne_kwantyle", True)):
             hits = band_hits(df, flag, split)
             per: dict[str, object] = {}
             for key, hv in hits.items():
                 ok = hv >= 0
                 per[key] = {
-                    grp: pc._summary(hv[ok & m].astype(bool), years[ok & m], months[ok & m])
+                    grp: summ(hv, ok & m)
                     for grp, m in (("z_publikacja", flag), ("bez_publikacji", ~flag))
                 }
             res[name] = per
+            if split:
+                continue
+            res["by_bucket"] = {
+                name_b: {
+                    key: {
+                        grp: summ(hv, (hv >= 0) & (bucket == b) & m)
+                        for grp, m in (("z_publikacja", flag), ("bez_publikacji", ~flag))
+                        if ((hv >= 0) & (bucket == b) & m).any()
+                    }
+                    for key, hv in hits.items()
+                }
+                for b, name_b in enumerate(pc.BUCKETS)
+            }
         out[f"{h}h"] = res
         print("pasma", h, json.dumps(res)[:400], flush=True)
     return out
 
 
 def patch_config(path: Path, bands: dict[str, object]) -> None:
-    """Dopisuje do `conformal.json` pokrycie walk-forward prognoz w horyzontach z publikacją
-    (kwantyle produkcji); API pokazuje wtedy prognozę tylko, gdy przechodzi `reliable` także
-    tu (krok S13, decyzja S31). Tylko dla horyzontu, w którym ta sama reguła na wszystkich
-    przypadkach bez publikacji (łącznie ze wszystkich koszyków) przepuszcza każdą prognozę:
-    wtedy porównanie jest uczciwe i odrzucenie w dni publikacji wynika z publikacji, nie
-    z łączenia koszyków. Dla pozostałych horyzontów `macro` jest usuwane."""
+    """Dopisuje do `conformal.json` (`horizons.<H>.macro.by_bucket.<koszyk>.walk_forward`)
+    pokrycie walk-forward przypadków z publikacją w horyzoncie, w każdym koszyku wahań,
+    z kwantylami produkcji (krok S13, decyzja S31). API w chwili z publikacją w horyzoncie
+    pokazuje prognozę tylko, gdy przechodzi `reliable` w swoim koszyku i w tym pomiarze,
+    i podaje liczby z tego pomiaru; koszyk albo prognoza bez pomiaru = bez prognozy."""
     cfg = json.loads(path.read_text("utf-8"))
     for h, res in bands.items():
-        per = res["wspolne_kwantyle"]  # type: ignore[index]
-        hz = cfg["horizons"][h.removesuffix("h")]
-        fair = all(
-            reliable(float(k.rsplit("_", 1)[1]), v["bez_publikacji"])  # type: ignore[index]
-            for k, v in per.items()  # type: ignore[union-attr]
-        )
-        if not fair:
-            hz.pop("macro", None)
-            print("filtr makro pominięty dla", h, "(test bez publikacji nie przechodzi)")
-            continue
-        hz["macro"] = {
+        by_bucket = res["by_bucket"]  # type: ignore[index]
+        cfg["horizons"][h.removesuffix("h")]["macro"] = {
             "source": "ml/sygnaly/przyczyny_s13.py (docs/praca/raport-sygnaly-s13.md)",
             "calendar": "config/macro_calendar.json",
             "share_with_event": res["share_with_event"],  # type: ignore[index]
-            "walk_forward": {k: v["z_publikacja"] for k, v in per.items()},  # type: ignore[union-attr]
+            "by_bucket": {
+                b: {
+                    "walk_forward": {
+                        k: v["z_publikacja"] for k, v in per.items() if "z_publikacja" in v
+                    }
+                }
+                for b, per in by_bucket.items()  # type: ignore[union-attr]
+            },
         }
     path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", "utf-8")
 

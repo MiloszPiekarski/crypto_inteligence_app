@@ -242,7 +242,14 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
     expect(t).toContain(
       "W ciągu 24 godzin: decyzja Fed w sprawie stóp procentowych (FOMC), 29.10.2025, 18:00 UTC.",
     );
-    expect(t.some((x) => x.startsWith("2 prognozy pomijamy z powodu publikacji"))).toBe(true);
+    expect(t[0]).toContain("gdy w horyzoncie była decyzja Fed albo dane o inflacji w USA.");
+    expect(t[1]).toBe(
+      "W ciągu 24 godzin: decyzja Fed w sprawie stóp procentowych (FOMC), 29.10.2025, 18:00 UTC.",
+    );
+    expect(t[2]).toContain("2 prognozy pomijamy z powodu publikacji: w teście, gdy w ciągu 24");
+    expect(
+      publikacjaMakro({ ...c, macro_unknown: true, macro_omitted: 1 }, "7 dni").at(-1),
+    ).toContain("1 prognozę pomijamy z powodu nieznanego kalendarza: w teście, gdy w ciągu 7 dni");
     expect(t.at(-1)).toContain(`Pozostałe prognozy na ten horyzont (${c.omitted}) pomijamy`);
     const cpi = publikacjaMakro(
       { ...c, macro_event: { kind: "CPI", at: "2026-01-13T13:30:00Z" } },

@@ -974,10 +974,11 @@ koszyku trafiały najwyżej 1 pkt proc. rzadziej, niż obiecują, w każdym roku
 proc. rzadziej, z dolną granicą 95% przedziału z bootstrapu bloków 3 miesięcy najwyżej
 2 pkt proc. poniżej obietnicy; każda z pokryciem i najgorszym rokiem, liczba pominiętych
 wprost. Wyniki: `docs/praca/raport-sygnaly-s10.md` (30 dni: żadna prognoza nie przechodzi).
-Od S13 (decyzja S31) prognozy na 24 h, w których horyzoncie wypada decyzja Fed (FOMC) albo
-publikacja danych o inflacji w USA (CPI), przechodzą tę samą regułę także w pomiarze dni
-z publikacją: w takie dni prognozy wzrostu i pasma trafiały za rzadko (np. „nie wyżej niż”
-90% → 83%), więc strona ich wtedy nie pokazuje i mówi, dlaczego; kalendarz z federalreserve.gov
+Od S13 (decyzja S31) prognozy na 24 h i 7 dni, w których horyzoncie wypada decyzja Fed
+(FOMC) albo publikacja danych o inflacji w USA (CPI), przechodzą tę samą regułę także
+w pomiarze dni z publikacją w tym samym koszyku wahań: w takie dni prognozy wzrostu i pasma
+trafiały za rzadko (np. 24 h, „nie wyżej niż” 90% → 83%), więc strona pokazuje wtedy tylko te,
+które trzymały pewność, z liczbami z tego pomiaru, i mówi, dlaczego reszty nie ma; kalendarz z federalreserve.gov
 i bls.gov jest w pakiecie, poza nim horyzont traktujemy jak z publikacją
 (`docs/praca/raport-sygnaly-s13.md`). Kierunku ceny z kalendarza makro, odblokowań tokenów
 ani przepływów ETF nie da się przewidzieć z trafnością ≥ 60% (ten sam raport).

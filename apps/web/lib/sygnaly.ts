@@ -373,9 +373,13 @@ export function pewnePrognozy(
   }
   const kiedy = godziny === 24 ? "za 24 godziny" : "za 7 dni";
   const okres = godziny === 24 ? "24 godzin" : "7 dni";
+  const makro = c.macro_event !== null || c.macro_unknown;
   const out = [
     `Wahania teraz: ${WAHANIA[c.volatility_regime]}; poniższe liczby zmierzono w teście przy ` +
-      "takich wahaniach.",
+      (makro
+        ? "takich wahaniach, gdy w horyzoncie była decyzja Fed albo dane o inflacji w USA."
+        : "takich wahaniach."),
+    ...publikacjaMakro(c, okres, strefa),
     ...zdaniaHoryzontu(c, asset, kiedy, okres, quote),
   ];
   if (c.volatility_higher !== null && c.volatility_accuracy !== null) {
@@ -385,7 +389,6 @@ export function pewnePrognozy(
         "przypadków).",
     );
   }
-  out.push(...publikacjaMakro(c, okres, strefa));
   const reszta = c.omitted - c.macro_omitted;
   if (reszta > 0) {
     out.push(
@@ -433,8 +436,9 @@ export function publikacjaMakro(
   if (c.macro_omitted > 0) {
     out.push(
       `${c.macro_omitted} ${prognozOdmiana(c.macro_omitted)} pomijamy z powodu ` +
-        "publikacji: w teście, gdy w ciągu doby była decyzja Fed albo dane o inflacji, " +
-        `nie spełniły warunku pewności (${WARUNEK}).`,
+        `${c.macro_event ? "publikacji" : "nieznanego kalendarza"}: w teście, gdy w ciągu ` +
+        `${okres} była decyzja Fed albo dane o inflacji, przy takich wahaniach nie spełniły ` +
+        `warunku pewności (${WARUNEK}).`,
     );
   }
   return out;

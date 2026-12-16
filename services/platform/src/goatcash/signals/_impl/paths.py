@@ -353,8 +353,10 @@ def confident_set(  # noqa: PLR0913 (macro tylko nazwany)
 ) -> ConfidentSet:
     """Prognozy horyzontu `hours` dla ceny `price`, zmienności godzinowej `sigma_h` i koszyka
     `regime` (kwantyle i pokrycie tego koszyka); bez koszyka żadnej prognozy. `macro`: pokrycie
-    walk-forward w horyzontach z publikacją makro (`horizons.<H>.macro.walk_forward`); gdy
-    podane, prognoza musi przejść `reliable` także tam (brak pomiaru = nie pokazujemy)."""
+    walk-forward przypadków z publikacją makro w horyzoncie **w tym samym koszyku**
+    (`horizons.<H>.macro.by_bucket.<koszyk>.walk_forward`); gdy podane, prognoza musi przejść
+    `reliable` także tam (brak pomiaru = nie pokazujemy), a pokrycie, najgorszy rok, przypadki
+    i miesiące pochodzą z tego pomiaru (recenzja S13, B1 i W2)."""
     total = len(_TWO) + 4 * len(_ONE)
     h = cast(dict[str, Any], doc["horizons"][str(hours)])
     per = cast(dict[str, Any], h["by_bucket"]).get(regime) if regime is not None else None
@@ -377,6 +379,7 @@ def confident_set(  # noqa: PLR0913 (macro tylko nazwany)
             me = cast(dict[str, Any] | None, macro.get(key))
             if me is None or not reliable(level, me):
                 return []
+            e = me  # liczby na stronie z dni z publikacją, nie ze wszystkich dni koszyka
         years = cast(dict[str, float], e["by_year"])
         return [
             Band(
@@ -412,8 +415,10 @@ def confident_set(  # noqa: PLR0913 (macro tylko nazwany)
 def confident(f: FuturePaths, now_ms: int) -> ConfidentView:
     """Prognozy z pewnością w chwili `now_ms` (koniec ostatniej świecy). Gdy w horyzoncie
     wypada publikacja makro (FOMC, CPI) albo horyzont wychodzi poza znany kalendarz, a dla
-    tego horyzontu jest pomiar dni z publikacją (`macro`, dziś 24 h), pokazujemy tylko
-    prognozy, które w takie dni też trzymały pewność (krok S13, decyzja S31)."""
+    tego horyzontu jest pomiar dni z publikacją (`macro`: 24 h i 7 dni, w każdym koszyku
+    wahań), pokazujemy tylko prognozy, które w takie dni w tym koszyku też trzymały pewność,
+    z liczbami z tego pomiaru (krok S13, decyzja S31). `macro_unknown` tylko dla horyzontu
+    z filtrem (recenzja S13, W4)."""
     doc = _conformal_doc()
     h = cast(dict[str, Any], doc["horizons"][str(f.hours)])
     regime = bucket_of(f.sigma_h, f.vol_daily_median_30d, cast(list[float], doc["bucket_edges"]))
@@ -421,11 +426,12 @@ def confident(f: FuturePaths, now_ms: int) -> ConfidentView:
         regime = None  # koszyk bez pomiaru w konfiguracji: bez prognoz, nie „nie przeszły testu”
     event, unknown = macro_event_in(now_ms, f.hours)
     macro_doc = cast(dict[str, Any] | None, h.get("macro"))
-    macro = (
-        cast(dict[str, Any], macro_doc["walk_forward"])
-        if macro_doc is not None and (event is not None or unknown)
-        else None
-    )
+    unknown = unknown and macro_doc is not None
+    macro: dict[str, Any] | None = None
+    if macro_doc is not None and (event is not None or unknown):
+        by_bucket = cast(dict[str, dict[str, Any]], macro_doc["by_bucket"])
+        per_bucket = by_bucket.get(regime) if regime is not None else None
+        macro = cast(dict[str, Any], per_bucket["walk_forward"]) if per_bucket else {}
     main = confident_set(doc, f.hours, f.price, f.sigma_h, regime, macro=macro)
     plain = main if macro is None else confident_set(doc, f.hours, f.price, f.sigma_h, regime)
     month_doc = cast(dict[str, Any] | None, doc["horizons"].get(str(MONTH_HOURS)))

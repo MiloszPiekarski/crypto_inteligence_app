@@ -11,8 +11,10 @@ Kalendarz makro (FOMC, CPI), odblokowania tokenów (DefiLlama, APT i AVAX) i prz
 (Farside) nie dają kierunku z trafnością ≥ 60% (najlepsze reguły w teście 55%, nie bije
 częstości bazowej, 46%; `docs/praca/raport-sygnaly-s13.md`). Kalendarz makro znalazł fałsz
 w pasmach z S10a: gdy w ciągu 24 h jest decyzja Fed albo CPI, „nie wyżej niż” 90% trafiało
-w 83,1%, pasmo 80% w 73,5%. API pokazuje wtedy tylko prognozy, które trzymały pewność także
-w takie dni (`macro_event`, `macro_omitted`), strona mówi to wprost. Kalendarz
+w 83,1%, pasmo 80% w 73,5% (w koszykach wahań za rzadko także prognozy na 7 dni). API pokazuje
+wtedy tylko prognozy, które w takie dni w tym samym koszyku trzymały pewność (24 h: 0–4 z 11,
+7 dni: 0–2; `macro_event`, `macro_omitted`), strona mówi to wprost. Niezależna recenzja:
+`docs/recenzje/sygnaly-e19-recenzja-s13.md` (B1 pomiar w koszykach, W2–W4 poprawione). Kalendarz
 `config/macro_calendar.json` ważny do 01.12.2027 (odnowić przed; po tej dacie fail-closed).
 Gałąź `claude/E19-S13-przyczyny` (na S11; scalanie po #341, #342, #343, #344).
 
