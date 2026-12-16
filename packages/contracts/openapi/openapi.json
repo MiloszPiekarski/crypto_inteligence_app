@@ -4726,6 +4726,11 @@
             "title": "Upper",
             "type": "number"
           },
+          "version": {
+            "description": "wersja preregistracji tej hipotezy (test liczy tylko jej decyzje)",
+            "title": "Version",
+            "type": "string"
+          },
           "void": {
             "description": "decyzje bez pełnych świec (w teście jak pudło)",
             "minimum": 0.0,
@@ -4735,6 +4740,7 @@
         },
         "required": [
           "hypothesis",
+          "version",
           "title",
           "active",
           "requires",
@@ -4778,7 +4784,7 @@
             "title": "Ret"
           },
           "score": {
-            "description": "wynik rankingu w chwili decyzji (zwrot z okna)",
+            "description": "w chwili decyzji: wynik rankingu (zwrot z okna, H1) albo skalibrowana pewność modelu (H2)",
             "title": "Score",
             "type": "number"
           },

@@ -427,7 +427,7 @@ def test_job_writes_nothing_outside_window_and_without_signal(market: dict[str, 
 
 
 def test_job_waits_for_full_history_before_training(market: dict[str, Any]) -> None:
-    cut = {"kl": {b: [r for r in rows if r[0] < DAY_OCT - 5 * D]
+    cut = {"kl": {b: [r for r in rows if r[0] < DAY_OCT - 2 * D + 12 * H]
                   for b, rows in market["kl"].items()},
            "cb": market["cb"], "daily": market["daily"]}  # fmt: skip
     job, store, models = _job(cut)
@@ -448,6 +448,91 @@ def test_daily_ready_lists_missing_inputs() -> None:
     assert daily_ready(full, made) == []
     no_eth = {k: v for k, v in full.items() if k[2] != "ETH"}
     assert daily_ready(no_eth, made) == ["on-chain ETH z dnia poprzedniego"]
+    # recenzja S18, W1: wiersz D−1 bez przepływów giełdowych, które były dzień wcześniej
+    partial = dict(full)
+    partial[("coinmetrics", "FlowInExNtv", "BTC")] = {DAY_OCT - 2 * D: 5.0}
+    assert daily_ready(partial, made) == ["on-chain BTC z dnia poprzedniego"]
+    partial[("coinmetrics", "FlowInExNtv", "BTC")] = {DAY_OCT - 2 * D: 5.0, DAY_OCT - D: 6.0}
+    assert daily_ready(partial, made) == []
+    # metryka pusta od dawna (HashRate ETH) nie jest wymagana
+    assert ("coinmetrics", "HashRate", "ETH") not in full
     stale = dict(full)
     stale[("defillama", "stable_usd", "")] = {DAY_OCT - 2 * D: 1.0}
     assert daily_ready(stale, made) == ["stablecoiny z dnia poprzedniego"]
+
+
+class _Flaky(InMemoryShadowStore):
+    """Pierwszy zapis decyzji kończy się błędem bazy (recenzja S18, W3)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.fail = 1
+
+    def insert_decision(self, d: ShadowDecision, *, now_ms: int) -> bool:
+        if self.fail:
+            self.fail -= 1
+            raise OSError("baza chwilowo niedostępna")
+        return super().insert_decision(d, now_ms=now_ms)
+
+
+def test_job_error_in_window_waits_and_failed_write_is_retried(market: dict[str, Any]) -> None:
+    made = DAY_OCT + 6 * H
+    job, _, models = _job(market)
+    job.run(made - 55 * 60_000)  # model miesiąca
+    flaky = _Flaky()
+    job.store = flaky
+    t = made + 5 * 60_000
+    with pytest.raises(OSError, match="chwilowo"):
+        job.run(t)
+    # W2: po wyjątku ponowienie dopiero za 5 min, nie w każdym obrocie pętli workera
+    assert not job.retry_due(t + 1_000)
+    assert job.retry_due(t + 5 * 60_000)
+    r = job.run(t + 5 * 60_000)  # W3: dzień nie przepadł
+    assert r.recorded
+    assert len(flaky.rows) == 1
+    assert not job.retry_due(t + 10 * 60_000)
+    assert len(models.rows) == 1
+
+
+def test_job_decides_after_40_minutes_without_late_pairs(market: dict[str, Any]) -> None:
+    """Spóźniona para: czekanie do 40 min, potem decyzja bez niej (`excluded`)."""
+    made = DAY_OCT + 6 * H
+    late = {b: (rows if b != "AAA" else [r for r in rows if r[0] < made - 3 * H])
+            for b, rows in market["kl"].items()}  # fmt: skip
+    m2 = {"kl": late, "cb": market["cb"], "daily": market["daily"]}
+    job, store, _ = _job(m2)
+    job.run(made - 55 * 60_000)
+    assert not job.run(made + 5 * 60_000).recorded
+    assert job.retry_due(made + 10 * 60_000)
+    r = job.run(made + 41 * 60_000)
+    assert r.recorded
+    d = store.rows[0].decision
+    assert "AAA" in d.excluded
+    assert "AAA" not in {p.asset for p in d.picks}
+
+
+def test_delisted_pair_does_not_block_training(market: dict[str, Any]) -> None:
+    gone = {b: (rows if b != "CCC" else [r for r in rows if r[0] < DAY_OCT - 10 * D])
+            for b, rows in market["kl"].items()}  # fmt: skip
+    job, _, models = _job({"kl": gone, "cb": market["cb"], "daily": market["daily"]})
+    r = job.run(DAY_OCT + 6 * H + 41 * 60_000)  # po 40 min decyzja bez wycofanej pary
+    assert r.model == "model 1"
+    assert len(models.rows) == 1
+    assert "CCC" in r.skipped
+    lag = {b: (rows if b != "BTC" else [r for r in rows if r[0] < DAY_OCT - 10 * D])
+           for b, rows in market["kl"].items()}  # fmt: skip
+    job2, _, models2 = _job({"kl": lag, "cb": market["cb"], "daily": market["daily"]})
+    assert job2.run(DAY_OCT + 6 * H + 5 * 60_000).model.startswith("brak (niepełna historia")
+    assert models2.rows == []
+
+
+def test_zero_volume_window_has_no_features(market: dict[str, Any]) -> None:
+    t = KL_FROM + 60 * D + 6 * H
+    rows = [list(r) for r in market["kl"]["AAA"]]
+    for r in rows:
+        if t - 24 * H <= r[0] < t:
+            r[5] = 0.0
+            r[6] = 0.0
+    p = h2.PairData.of("AAA", h2.Klines.of(rows), None)
+    _, ctx = _ctx(market)
+    assert h2.features_at(p, t, ctx) is None

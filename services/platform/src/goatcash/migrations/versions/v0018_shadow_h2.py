@@ -217,9 +217,9 @@ CREATE TABLE shadow_models (
     created_at      timestamptz NOT NULL DEFAULT now(),
     UNIQUE (hypothesis, config_version, month),
     -- trening w miesiącu modelu: po jego początku (wyniki znane przed nim) i bez dopisywania
-    -- modeli minionych miesięcy
+    -- modeli minionych miesięcy; granice w UTC niezależnie od strefy sesji (recenzja S18, D5)
     CHECK (created_at >= (month::timestamp AT TIME ZONE 'UTC')
-           AND created_at < (month::timestamp AT TIME ZONE 'UTC') + INTERVAL '1 month')
+           AND created_at < ((month + INTERVAL '1 month')::timestamp AT TIME ZONE 'UTC'))
 );
 
 CREATE FUNCTION shadow_models_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -238,7 +238,7 @@ ALTER TABLE shadow_ledger ADD CONSTRAINT shadow_ledger_h2
            OR ((extract(epoch FROM made_at) - 21600) % 86400 = 0 AND hold_h = 24
                AND cost = 0.003 AND config_version = 'cien-2026-12-16c'
                AND CASE WHEN jsonb_typeof(picks) = 'array'
-                        THEN jsonb_array_length(picks) <= 20 ELSE false END));
+                        THEN jsonb_array_length(picks) <= 40 ELSE false END));
 -- H2: rozliczenie po zamknięciu ostatniej świecy okna (25 h po decyzji), void dobę później
 ALTER TABLE shadow_ledger ADD CONSTRAINT shadow_ledger_h2_settle
     CHECK (hypothesis <> 'short_24h_s15' OR settled_at IS NULL
@@ -255,7 +255,16 @@ GRANT SELECT ON shadow_models TO goatcash_readonly;
 )
 
 _DOWN = (
-    _STAMP_COMMON
+    """
+DO $$
+BEGIN
+    -- cofnięcie usunęłoby modele i powiązania decyzji H2 (recenzja S18, D6)
+    IF EXISTS (SELECT FROM shadow_models) THEN
+        RAISE EXCEPTION 'shadow_models: są zapisane modele H2, cofnięcie migracji 0018 je usunie';
+    END IF;
+END $$;
+"""
+    + _STAMP_COMMON
     + _STAMP_UPDATE_OLD
     + _STAMP_LEGS_OLD
     + """

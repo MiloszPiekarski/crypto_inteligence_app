@@ -332,3 +332,29 @@ def test_daily_sources_refetched_only_when_due() -> None:
     assert len([u for u in http.urls if "llama" in u]) == n
     job.run(NOW + 6 * HOUR_MS, log=lambda _: None)  # po 6 h: poprawki
     assert len([u for u in http.urls if "llama" in u]) == n + 1
+
+
+def test_coinmetrics_every_cycle_before_six_utc() -> None:
+    """Recenzja S18, W1: przepływy giełdowe Coin Metrics z dnia poprzedniego dochodzą ok.
+    02:00–03:00 UTC, więc do 06:00 (decyzja H2) pobieramy w każdym cyklu, potem co 6 h; inne
+    źródła bez zmian."""
+    day = int(datetime(2026, 12, 17, tzinfo=UTC).timestamp() * 1000)
+    store = InMemoryExternalStore()
+    prev = day - 24 * HOUR_MS
+    store.write_daily(
+        [
+            DailyRow("coinmetrics", "TxCnt", "BTC", prev, 1.0),
+            DailyRow("defillama", "stable_usd", "", prev, 1.0),
+        ]
+    )
+    job = ExternalJob(store, [], binance=None, fetch=FakeHttp(), coinbase_pages=0)
+    for src in ("coinmetrics", "defillama"):
+        job._fetched[src] = day + 1 * HOUR_MS + 2 * 60_000  # pyright: ignore[reportPrivateUsage]
+    for h in (2, 3, 4, 5):  # 02:02–05:02: Coin Metrics w każdym cyklu, DefiLlama nie
+        now = day + h * HOUR_MS + 2 * 60_000
+        assert job._daily_due("coinmetrics", now)  # pyright: ignore[reportPrivateUsage]
+        assert not job._daily_due("defillama", now)  # pyright: ignore[reportPrivateUsage]
+        job._fetched["coinmetrics"] = now  # pyright: ignore[reportPrivateUsage]
+    after = day + 6 * HOUR_MS + 2 * 60_000  # 06:02: znów co 6 h
+    assert not job._daily_due("coinmetrics", after)  # pyright: ignore[reportPrivateUsage]
+    assert job._daily_due("coinmetrics", day + 11 * HOUR_MS + 3 * 60_000)  # pyright: ignore[reportPrivateUsage]

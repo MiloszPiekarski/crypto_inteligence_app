@@ -439,6 +439,10 @@ class ShadowJob:
         r = self.cfg.ranking
         if r is None:
             return out
+        if self._retry is not None:
+            # następne ponowienie najwcześniej za `RETRY_EVERY_MS`, także gdy niżej poleci
+            # wyjątek (recenzja S18, W2: bez tego pętla workera ponawiała w każdym obrocie)
+            self._retry = (self._retry[0], now_ms)
         try:  # błąd rozliczenia nie może zabrać zapisu decyzji (recenzja S16, D3)
             self.settle(self.store.decisions(r.hypothesis), now_ms, out)
         except Exception:

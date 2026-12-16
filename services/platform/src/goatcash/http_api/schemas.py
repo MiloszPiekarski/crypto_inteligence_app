@@ -1237,6 +1237,9 @@ class ShadowHypothesis(Model):
     """Hipoteza kierunkowa w trybie cienia: wynik obserwacji na żywo i stan testu SPRT."""
 
     hypothesis: str
+    version: str = Field(
+        description="wersja preregistracji tej hipotezy (test liczy tylko jej decyzje)"
+    )
     title: str
     active: bool = Field(description="worker zapisuje decyzje (false: czeka na dane)")
     requires: str | None = Field(description="czego brakuje do uruchomienia (null: działa)")

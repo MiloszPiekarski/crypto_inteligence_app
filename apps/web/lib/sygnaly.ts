@@ -756,8 +756,8 @@ export function cienSlowami(h: ShadowHypothesis, strefa: string): string {
   }
   if (h.since === null || h.since === undefined) {
     if (h.hypothesis === "short_24h_s15") {
-      // H2 (S18): decyzja codziennie o 06:00 UTC, ale tylko w dni, w których model jest pewny
-      return "Decyzja codziennie o 06:00 UTC, gdy model daje którejś parze co najmniej 55% szans zysku po kosztach (pierwsza po uzupełnieniu historii nowych źródeł); wynik dobę później.";
+      // H2 (S18): decyzja dzienna tylko w dni z parą ocenioną na ≥ 0,55 (ocena, nie pewność)
+      return "Decyzja codziennie o 06:00 UTC (short po otwarciu świecy 07:00), tylko gdy model oceni którąś parę na co najmniej 0,55; pierwsza po uzupełnieniu historii nowych źródeł, wynik dobę później. W przebiegu kontrolnym takich dni było ok. 17 w roku.";
     }
     return "Pierwsza decyzja w najbliższy poniedziałek o 00:00 UTC; wynik pojawi się tydzień później.";
   }

@@ -531,6 +531,7 @@ describe("carry (S9): plan dwóch nóg i wynik testu typu z API", () => {
 describe("tryb cienia (S16)", () => {
   const h: ShadowHypothesis = {
     hypothesis: "momentum_ranking_7d",
+    version: "cien-2026-12-16b",
     title: "Ranking",
     active: true,
     requires: null,
@@ -562,7 +563,8 @@ describe("tryb cienia (S16)", () => {
     // H2 (S18): decyzja dzienna, tylko gdy model jest pewny (bez obietnicy poniedziałku)
     const h2 = cienSlowami({ ...h, hypothesis: "short_24h_s15", since: null, settled: 0 }, "UTC");
     expect(h2).toContain("codziennie o 06:00 UTC");
-    expect(h2).toContain("co najmniej 55%");
+    expect(h2).toContain("co najmniej 0,55");
+    expect(h2).not.toContain("szans"); // ocena modelu to nie pewność (recenzja S18, W4)
     expect(h2).not.toContain("poniedziałek");
     expect(cienSlowami({ ...h, settled: 0, hits: 0, void: 0 }, "UTC")).toContain(
       "jeszcze nic nie rozliczono",

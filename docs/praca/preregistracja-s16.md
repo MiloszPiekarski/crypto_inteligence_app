@@ -132,3 +132,21 @@ próg 0,55, wejście godzinę po decyzji):
 Częstość bazowa trafień shortu w teście: 47,2%. Na dniach testu SPRT pozostaje w obserwacji
 (LLR 0,277 po 46 dniach). Tych liczb nie da się wziąć za dowód przewagi: rozstrzygnie
 dopiero dziennik na żywo.
+
+**Doprecyzowania po niezależnej recenzji S18 (16.12.2026, przed pierwszą decyzją H2;
+`docs/recenzje/sygnaly-e19-recenzja-s18.md`).**
+
+- Punkt 2: on-chain z dnia poprzedniego jest kompletny, gdy ma każdą metrykę, którą aktywo
+  miało dzień wcześniej (Coin Metrics publikuje przepływy giełdowe później niż resztę;
+  wiersz bez nich dawałby cechy, których w treningu nie ma). Ingest pobiera Coin Metrics
+  w każdym cyklu między 00:00 a 06:00 UTC.
+- Punkt 3: para bez obrotu w oknie 24 h albo 30 dni nie dostaje cech (logarytm wolumenu
+  nie istnieje; w danych S15 takiego okna nie było).
+- Kolejność: zasady erratum 2, przebieg kontrolny i kod trafiły do repozytorium jednym
+  commitem, więc historia git nie dowodzi, że zasady były przed przebiegiem. Zapisujemy to
+  wprost: dowodem chwili jest tylko ten opis. H2 w wersji `cien-2026-12-16b` (wejście
+  06:00) nie podjęła ani jednej decyzji, więc wycofanie jej na rzecz wersji `c` nie dodaje
+  hipotezy: rodzina zostaje 2.
+- Liczba z modelu (np. 0,55) to ocena modelu, a nie pewność. W przebiegu kontrolnym pary
+  z oceną ≥ 0,55 trafiały w 2023–2024 r. w 44,7% (253 sygnały), w 2025–2026 r. w 56,5%;
+  strona i API nie nazywają jej szansą ani pewnością.

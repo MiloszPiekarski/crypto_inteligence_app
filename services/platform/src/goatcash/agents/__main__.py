@@ -438,6 +438,10 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
             except Exception:  # ponowienie za 5 min, najwyżej 3 próby w godzinie
                 schedule.failed(now)
                 logging.getLogger("goatcash.signals").exception("worker: krok sygnałów")
+                # tryb cienia nie zależy od sygnałów (recenzja S18, D1): decyzja i zapis są
+                # idempotentne, a błąd każdego kroku łapie jego własna funkcja
+                shadow_step(w, int(time.time() * 1000))
+                shadow_h2_step(w, int(time.time() * 1000))
         else:
             if w.forecasts is not None and w.forecasts.retry_due(now):
                 forecast_step(w, now)  # pary bez świecy decyzji: ponowienie (S14, W3)

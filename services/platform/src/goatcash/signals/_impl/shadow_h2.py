@@ -52,6 +52,7 @@ DAY_MS = h2.DAY_MS
 MARKET_DAYS = 60  # świece BTC i Coinbase do premii (z-score z 30 dni) z zapasem
 DAILY_DAYS = 500  # wartości dzienne (najdłuższe okno: 365 dni MVRV) z zapasem
 HISTORY_FROM_MS = h2.TRAIN_FROM_MS - 400 * DAY_MS  # on-chain: rozgrzanie okien rocznych
+STALE_DAYS = 3  # para bez świec dłużej: nieaktywna (nie blokuje treningu, recenzja S18, D2)
 _log = logging.getLogger("goatcash.signals")
 
 Daily = dict[tuple[str, str, str], dict[int, float]]
@@ -112,19 +113,24 @@ def decision_ms(cfg: ModelConfig, now_ms: int) -> int:
 
 
 def daily_ready(daily: Daily, made_ms: int) -> list[str]:
-    """Brakujące wartości dzienne do decyzji w `made_ms` (pusta lista: komplet)."""
+    """Brakujące wartości dzienne do decyzji w `made_ms` (pusta lista: komplet).
+
+    On-chain z dnia poprzedniego jest kompletny, gdy ma każdą metrykę, którą aktywo miało dzień
+    wcześniej (recenzja S18, W1: Coin Metrics publikuje przepływy giełdowe później niż resztę,
+    a wiersz bez nich dałby cechy NaN, których w treningu nie ma; metryki bez wartości od
+    dawna, np. HashRate ETH, nie są wymagane)."""
     day = made_ms - made_ms % DAY_MS
-    need = {
-        "strach i chciwość z dnia decyzji": [("alternative", "fng", "")],
-        "stablecoiny z dnia poprzedniego": [("defillama", "stable_usd", "")],
-        "on-chain BTC z dnia poprzedniego": [("coinmetrics", m, "BTC") for m in h2.CM_METRICS],
-        "on-chain ETH z dnia poprzedniego": [("coinmetrics", m, "ETH") for m in h2.CM_METRICS],
-    }
     out: list[str] = []
-    for what, keys in need.items():
-        want = day if what.startswith("strach") else day - DAY_MS
-        if not any(want in daily.get(k, {}) for k in keys):
-            out.append(what)
+    if day not in daily.get(("alternative", "fng", ""), {}):
+        out.append("strach i chciwość z dnia decyzji")
+    if day - DAY_MS not in daily.get(("defillama", "stable_usd", ""), {}):
+        out.append("stablecoiny z dnia poprzedniego")
+    for a in h2.ONCHAIN_ASSETS:
+        keys = [("coinmetrics", m, a) for m in h2.CM_METRICS]
+        prev = [k for k in keys if day - 2 * DAY_MS in daily.get(k, {})]
+        have = [k for k in keys if day - DAY_MS in daily.get(k, {})]
+        if not have or any(day - DAY_MS not in daily.get(k, {}) for k in prev):
+            out.append(f"on-chain {a} z dnia poprzedniego")
     return out
 
 
@@ -188,11 +194,19 @@ class H2Job:
     # ------------------------------------------------------------ model miesiąca
 
     def history_ready(self, month_ms: int) -> list[str]:
-        """Czego brakuje do treningu modelu miesiąca (pusta lista: komplet do jego początku)."""
+        """Czego brakuje do treningu modelu miesiąca (pusta lista: komplet do jego początku).
+        Para bez świec od ponad `STALE_DAYS` dni przed początkiem miesiąca (np. wycofana
+        z giełdy) nie blokuje treningu: wchodzi z historią, jaką ma, a na żywo nie dostaje
+        decyzji, bo nie ma pełnych świec (recenzja S18, D2)."""
         out: list[str] = []
         for a in self.assets:
             last = self.data.kline_last("binance", a, self.quote)
-            if last is None or last < month_ms - HOUR_MS:
+            # BTC i ETH zawsze aktualne (cechy rynkowe); inne pary: tylko gdy nie są wycofane
+            lagging = last is not None and last < month_ms - HOUR_MS
+            fresh_needed = a in h2.COINBASE_ASSETS or (
+                last is not None and last >= month_ms - STALE_DAYS * DAY_MS
+            )
+            if last is None or (lagging and fresh_needed):
                 out.append(f"świece Binance {a}")
         for a in h2.COINBASE_ASSETS:
             last = self.data.kline_last("coinbase", a, "USD")
@@ -265,7 +279,11 @@ class H2Job:
         late = [p.base for p in pairs if not len(p.kl) or int(p.kl.ts[-1]) != made_ms - HOUR_MS]
         btc_since = made_ms - MARKET_DAYS * DAY_MS
         cb = self.data.klines("coinbase", "BTC", "USD", btc_since, made_ms)
-        cb_late = not len(cb) or int(cb.ts[-1]) != made_ms - HOUR_MS
+        # spóźniona świeca Coinbase BTC albo ETH: czekamy jak na Binance (recenzja S18, D9)
+        cb_late = any(
+            p.prem is None or not len(p.kl) or not math.isfinite(float(p.prem[-1]))
+            for p in pairs if p.base in h2.COINBASE_ASSETS
+        ) or not len(cb) or int(cb.ts[-1]) != made_ms - HOUR_MS  # fmt: skip
         if (out.missing or late or cb_late) and now_ms - made_ms < FINAL_AFTER_MS:
             return True
         if out.missing:
@@ -298,30 +316,35 @@ class H2Job:
             self.settle(self.store.decisions(self.cfg.hypothesis), now_ms, out)
         except Exception:
             _log.exception("tryb cienia H2: rozliczenie (ponowienie w następnej godzinie)")
+        made = decision_ms(self.cfg, now_ms)
+        in_window = 0 <= now_ms - made < RETRY_UNTIL_MS
+        if in_window and self._done != made:
+            # ponowienie najwcześniej za `RETRY_EVERY_MS`, także gdy niżej poleci wyjątek
+            # (recenzja S18, W2: bez tego pętla workera ponawiała w każdym obrocie)
+            self._retry = (made, now_ms)
+        else:
+            self._retry = None
         rows = self.store.decisions(self.cfg.hypothesis)
         out.state = sprt_state(self.sprt, rows, now_ms=now_ms, version=self.cfg.version)
         model = self.model(now_ms, out, log)
-        made = decision_ms(self.cfg, now_ms)
-        in_window = 0 <= now_ms - made < RETRY_UNTIL_MS
         if (
-            not in_window
-            or self._done == made
+            self._retry is None
             or out.state.status == "odrzucona"
             or any(x.decision.made_ms == made for x in rows)
         ):
             self._retry = None
             return out
         if model is None:
-            self._retry = (made, now_ms)  # model jeszcze niegotowy: ponowienie w godzinie
-            return out
+            return out  # model jeszcze niegotowy: ponowienie w oknie decyzji
         d = self.decide(made, now_ms, model, out)
         if d is True:
-            self._retry = (made, now_ms)
-            return out
+            return out  # dane spóźnione: ponowienie
+        if isinstance(d, ShadowDecision):
+            # dzień zamknięty dopiero po udanym zapisie (recenzja S18, W3); powtórny zapis
+            # po błędzie jest bezpieczny (UNIQUE i ON CONFLICT DO NOTHING)
+            out.recorded = self.store.insert_decision(d, now_ms=now_ms)
         self._retry = None
         self._done = made
-        if isinstance(d, ShadowDecision):
-            out.recorded = self.store.insert_decision(d, now_ms=now_ms)
         return out
 
 

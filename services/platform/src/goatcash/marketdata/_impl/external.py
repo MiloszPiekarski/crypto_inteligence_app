@@ -61,6 +61,7 @@ CB_URL = "https://api.exchange.coinbase.com/products/{p}/candles"
 HOSTS = frozenset(urllib.parse.urlparse(u).netloc for u in (FNG_URL, STABLE_URL, CM_URL, CB_URL))
 MAX_BYTES = 20 * 1024 * 1024  # DefiLlama ok. 1,4 MB (16.12.2026)
 DAILY_EVERY_MS = 6 * HOUR_MS  # ponowne pobranie dni już zapisanych (poprawki), recenzja D7
+CM_EARLY_UNTIL_H = 6  # Coin Metrics co cykl do 06:00 UTC (decyzja H2, recenzja S18, W1)
 BUDGET_MS = 600_000  # czas uzupełniania historii w jednym cyklu (recenzja S17, D4)
 
 Fetch = Callable[[str], Any]  # adres → zdekodowany JSON
@@ -335,11 +336,17 @@ class ExternalJob:
 
     def _daily_due(self, source: str, now_ms: int) -> bool:
         """Źródło dzienne pobieramy, gdy brakuje ostatniego zakończonego dnia albo minęło
-        `DAILY_EVERY_MS` od ostatniego pobrania (poprawki); recenzja S17, D7."""
+        `DAILY_EVERY_MS` od ostatniego pobrania (poprawki); recenzja S17, D7. Coin Metrics
+        między 00:00 a 06:00 UTC co cykl: przepływy giełdowe dnia poprzedniego dochodzą
+        później niż reszta metryk (ok. 02:00–03:00 UTC), a decyzja H2 o 06:00 potrzebuje
+        pełnego wiersza (recenzja S18, W1)."""
         last = self.store.last_day(source)
         want = _day(now_ms) if source == "alternative" else _day(now_ms) - DAY_MS
         fetched = self._fetched.get(source)
-        return last is None or last < want or fetched is None or now_ms - fetched >= DAILY_EVERY_MS
+        every = DAILY_EVERY_MS
+        if source == "coinmetrics" and now_ms - _day(now_ms) < CM_EARLY_UNTIL_H * HOUR_MS:
+            every = HOUR_MS - 10 * 60_000  # każdy cykl ingest (co godzinę)
+        return last is None or last < want or fetched is None or now_ms - fetched >= every
 
     def _fng(self, now_ms: int) -> list[DailyRow]:
         last = self.store.last_day("alternative")

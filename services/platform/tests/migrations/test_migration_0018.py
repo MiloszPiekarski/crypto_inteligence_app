@@ -22,6 +22,7 @@ from typing import Any
 
 import psycopg
 import pytest
+import sqlalchemy.exc
 from alembic import command
 from alembic.config import Config
 from testcontainers.community.postgres import PostgresContainer
@@ -119,6 +120,13 @@ def test_models_once_per_month_and_immutable(migrated: str) -> None:
     ):
         with pytest.raises(psycopg.errors.CheckViolation):
             execute(migrated, MODEL, bad)
+    # granica miesiąca w UTC także przy innej strefie sesji (recenzja S18, D5): 31.03 23:30 UTC
+    # to już 1 kwietnia w Warszawie, ale wciąż marzec w UTC
+    with psycopg.connect(migrated, autocommit=True) as conn:
+        conn.execute("SET TIME ZONE 'Europe/Warsaw'")
+        conn.execute(MODEL, model(mo="2026-03-01", at="2026-03-31 23:30:00+00"))
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute(MODEL, model(mo="2026-04-01", at="2026-03-31 23:30:00+00"))
     for sql in ("UPDATE shadow_models SET n_fit = 1 WHERE model_id = %s",
                 "DELETE FROM shadow_models WHERE model_id = %s"):  # fmt: skip
         with pytest.raises(psycopg.errors.RaiseException, match="nie zmienia"):
@@ -138,7 +146,7 @@ def test_h2_decision_checks_and_settlement(migrated: str) -> None:
         decision(mid=m1, v="cien-2026-12-16b"),
         decision(mid=None),  # H2 bez modelu
         decision(mid=m1, h="momentum_ranking_7d"),  # H1 z modelem
-        decision(mid=m1, p=picks(*[f"A{i}X" for i in range(21)])),  # ponad 20 par
+        decision(mid=m1, p=picks(*[f"A{i}X" for i in range(41)])),  # ponad 40 par
     ):
         with pytest.raises((psycopg.errors.CheckViolation, psycopg.errors.RaiseException)):
             execute(migrated, DECISION, bad)
@@ -236,9 +244,19 @@ def test_store_round_trip(migrated: str) -> None:
 
 
 def test_down_and_up(migrated: str) -> None:
-    alembic(migrated, "0017", down=True)
-    # decyzje H2 bez modelu nie istnieją przed 0018 (H2 nieaktywna do S18): test je usuwa
+    # z zapisanymi modelami cofnięcie odmawia (usunęłoby je; recenzja S18, D6)
+    execute(migrated, MODEL.replace("RETURNING", "ON CONFLICT DO NOTHING RETURNING"),
+            model(mo="2026-07-01", at="2026-07-02 00:00:00+00"))  # fmt: skip
+    with pytest.raises(sqlalchemy.exc.DBAPIError, match="cofnięcie migracji 0018"):
+        alembic(migrated, "0017", down=True)
+    assert execute(migrated, "SELECT count(*) FROM shadow_models")[0][0] > 0
+    # bez modeli (test czyści je z pominięciem wyzwalacza) cofnięcie przechodzi; decyzje H2 bez
+    # modelu nie istnieją przed 0018 (H2 nieaktywna do S18), więc test je usuwa
     execute(migrated, "DELETE FROM shadow_ledger WHERE hypothesis = 'short_24h_s15'")
+    execute(migrated, "ALTER TABLE shadow_models DISABLE TRIGGER shadow_models_immutable")
+    execute(migrated, "DELETE FROM shadow_models")
+    execute(migrated, "ALTER TABLE shadow_models ENABLE TRIGGER shadow_models_immutable")
+    alembic(migrated, "0017", down=True)
     assert execute(migrated, "SELECT to_regclass('shadow_models')") == [(None,)]
     alembic(migrated, "0018")
     assert execute(migrated, "SELECT count(*) FROM shadow_models")[0][0] == 0

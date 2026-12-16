@@ -283,6 +283,8 @@ def features_at(p: PairData, t: int, ctx: DailyContext) -> dict[str, float] | No
     sigma = float(np.std(win, ddof=1))
     if not sigma > 0:
         return None
+    if not (vol[i - 24 : i].sum() > 0 and vol[i - 720 : i].sum() > 0):
+        return None  # bez obrotu log wolumenu nie istnieje (recenzja S18, D8; w S15 nie było)
     feat: dict[str, float] = {
         "r1": math.log(c[i - 1] / c[i - 25]),
         "r3": math.log(c[i - 1] / c[i - 73]),

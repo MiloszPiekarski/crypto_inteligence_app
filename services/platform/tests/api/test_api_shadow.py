@@ -88,6 +88,12 @@ def test_shadow_shows_settled_weeks_only() -> None:
             [g.ret for g in x.legs] if x.legs else [None] * len(w["legs"])
         )
     assert h2["hypothesis"] == "short_24h_s15"
+    assert (h1["version"], h2["version"]) == ("cien-2026-12-16b", "cien-2026-12-16c")
+    # ocena modelu to nie pewność ani szansa (recenzja S18, W4); wejście o 07:00
+    assert "0,55" in h2["title"]
+    assert "07:00" in h2["title"]
+    assert "szans" not in h2["title"]
+    assert "%" not in h2["title"].split("(")[0]
     assert (h2["status"], h2["active"], h2["requires"]) == ("obserwacja", True, None)
     assert (h2["settled"], h2["open"], h2["recent"], h2["since"]) == (0, 0, [], None)
     # decyzje H1 nie wchodzą do testu H2 (inna hipoteza i wersja)

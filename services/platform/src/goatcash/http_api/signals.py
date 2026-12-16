@@ -731,19 +731,21 @@ HOUR = timedelta(hours=1)
 SHADOW_TITLES = {
     "momentum_ranking_7d": "Ranking momentum na tydzień: kup 4 pary z najwyższym zwrotem "
     "z 21 dni, sprzedaj 4 z najniższym",
-    "short_24h_s15": "Short na 24 h z modelu: codziennie o 06:00 UTC sprzedaj pary, którym "
-    "model daje co najmniej 55% szans zysku po kosztach",
+    "short_24h_s15": "Short na 24 h z modelu: decyzja codziennie o 06:00 UTC, short po otwarciu "
+    "świecy 07:00 par, które model ocenia na co najmniej 0,55 (to ocena modelu, nie pewność: "
+    "w przebiegu kontrolnym takie pary trafiały w 2023–2024 r. w 45%, w 2025–2026 r. w 57%)",
 }
 SHADOW_RECENT = 12
 SHADOW_NOTE = (
     "Tryb cienia: hipotezy zapisane przed testem (preregistracja) i obserwowane na żywo. "
-    "To nie są sygnały: decyzje w toku nie są pokazywane, a wynik obserwacji nie jest "
+    "To nie są sygnały: pary decyzji w toku nie są pokazywane (widać tylko ich liczbę), a wynik "
+    "obserwacji nie jest "
     "obietnicą. Potwierdzenie w teście sekwencyjnym nie włącza sygnałów bez decyzji "
     "właściciela i niezależnej recenzji. Brak danych liczy się jak pudło. Przy jednej "
     "decyzji na tydzień test zwykle trwa 2–3 lata (symulacja: mediana 141 tygodni, gdy "
     "hipoteza trafia w 60% tygodni, 112 tygodni do odrzucenia, gdy w 50%). Hipoteza dzienna "
-    "(short na 24 h) liczy tylko dni z sygnałem, więc jej test trwa zależnie od tego, jak "
-    "często model jest pewny."
+    "(short na 24 h) liczy tylko dni, w których model ocenił którąś parę na co najmniej 0,55: "
+    "w przebiegu kontrolnym 69 dni w 4 lata (ok. 17 w roku), więc jej test też potrwa latami."
 )
 
 
@@ -792,6 +794,7 @@ def _shadow_hypothesis(
     settled = [x for x in rows if shadow_outcome(x, now_ms) != "open"]
     return ShadowHypothesis(
         hypothesis=name,
+        version=version,
         title=SHADOW_TITLES.get(name, name),
         active=requires is None,
         requires=requires,

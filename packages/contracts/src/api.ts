@@ -2844,6 +2844,11 @@ export interface components {
              */
             upper: number;
             /**
+             * Version
+             * @description wersja preregistracji tej hipotezy (test liczy tylko jej decyzje)
+             */
+            version: string;
+            /**
              * Void
              * @description decyzje bez pełnych świec (w teście jak pudło)
              */
@@ -2866,7 +2871,7 @@ export interface components {
             ret: number | null;
             /**
              * Score
-             * @description wynik rankingu w chwili decyzji (zwrot z okna)
+             * @description w chwili decyzji: wynik rankingu (zwrot z okna, H1) albo skalibrowana pewność modelu (H2)
              */
             score: number;
             /**

@@ -418,3 +418,27 @@ def test_settlement_error_does_not_skip_the_decision() -> None:
     r = job.run(made + 60_000)
     assert r.recorded
     assert len(store.rows) == 2
+
+
+def test_error_during_retry_does_not_spin() -> None:
+    """Recenzja S18, W2: wyjątek przy ponowieniu nie może dać ponowienia w każdym obrocie."""
+    cfg = load_shadow()
+    store = InMemoryShadowStore()
+    made = MONDAY
+
+    class _Src:
+        calls = 0
+
+        def bars(self, asset: str, quote: str, since_ms: int, until_ms: int) -> list[Bar]:
+            _Src.calls += 1
+            if _Src.calls > len(ASSETS):
+                raise OSError("baza chwilowo niedostępna")
+            return []  # za mało par: ponowienie
+
+    job = ShadowJob(cfg, store, _Src(), ASSETS, quote="USDT")
+    job.run(made + 60_000)
+    assert job.retry_due(made + 6 * 60_000)
+    with pytest.raises(OSError, match="chwilowo"):
+        job.run(made + 6 * 60_000)
+    assert not job.retry_due(made + 6 * 60_000 + 1_000)
+    assert job.retry_due(made + 11 * 60_000)
