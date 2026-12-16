@@ -1791,6 +1791,125 @@ export interface components {
             p_up: number | null;
         };
         /**
+         * FundingBandOut
+         * @description Przedział stawki fundingu w kolejnym rozliczeniu z pewnością sprawdzoną poza próbą.
+         */
+        FundingBandOut: {
+            /** Cases */
+            cases: number;
+            /** High */
+            high: number;
+            /**
+             * Level
+             * @description obiecana pewność (0,9 = 90%)
+             */
+            level: number;
+            /**
+             * Low
+             * @description stawka na jedno rozliczenie (0,0001 = 0,01%)
+             */
+            low: number;
+            /**
+             * Measured
+             * @description pokrycie w teście (stan stawki jak teraz)
+             */
+            measured: number;
+            /** Months */
+            months: number;
+            /** Worst Year */
+            worst_year: number;
+        };
+        /**
+         * FundingForecast
+         * @description Prognoza fundingu kontraktu wieczystego w kolejnym rozliczeniu (S10b, decyzja S27): tylko
+         *     prognozy, które w teście trzymały pewność przy stawce w takim stanie jak teraz.
+         */
+        FundingForecast: {
+            /**
+             * Bands
+             * @description przedziały 90 i 95% (tylko sprawdzone)
+             */
+            bands: components["schemas"]["FundingBandOut"][];
+            /**
+             * Exchange
+             * @constant
+             */
+            exchange: "bybit";
+            /**
+             * Interval Hours
+             * @description interwał rozliczeń (pomiar tylko dla 8 h)
+             * @constant
+             */
+            interval_hours: 8;
+            /**
+             * Last At
+             * Format: date-time
+             */
+            last_at: string;
+            /**
+             * Last Rate
+             * @description ostatnia rozliczona stawka
+             */
+            last_rate: number;
+            /**
+             * Next At
+             * Format: date-time
+             * @description kolejne rozliczenie (interwał z ostatnich dwóch)
+             */
+            next_at: string;
+            /**
+             * Omitted
+             * @description prognozy pominięte: w teście nie trzymały pewności
+             */
+            omitted: number;
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+            /**
+             * Regime
+             * @enum {string}
+             */
+            regime: "ujemny" | "niski" | "bazowy" | "wysoki";
+            /** @description znak (null: zob. `sign_omitted`) */
+            sign: components["schemas"]["FundingSignOut"] | null;
+            /**
+             * Sign Omitted
+             * @description powód braku znaku: obietnica poniżej 60%, ten poziom obietnicy nie trzymał pewności w teście albo nie został w nim zmierzony; null: znak pokazany
+             */
+            sign_omitted: ("ponizej_60" | "nie_przeszedl_testu" | "brak_pomiaru") | null;
+        };
+        /**
+         * FundingSignOut
+         * @description Znak stawki w kolejnym rozliczeniu (dodatni: płacą kupujący kontrakt).
+         */
+        FundingSignOut: {
+            /** Cases */
+            cases: number;
+            /**
+             * Level
+             * @description obiecana pewność (60–95%)
+             */
+            level: number;
+            /**
+             * Measured
+             * @description trafność prognoz z tą obietnicą w teście
+             */
+            measured: number;
+            /** Months */
+            months: number;
+            /** Positive */
+            positive: boolean;
+            /** Worst Year */
+            worst_year: number;
+        };
+        /**
          * FutureChart
          * @description Możliwe ścieżki ceny (bootstrap zwrotów 1 h z 30 dni, zmienność EWMA) i szanse
          *     dotknięcia poziomów (kalkulator stopu). Rozrzut, nie kierunek.
@@ -1814,6 +1933,8 @@ export interface components {
              * @description informacja o braku porady inwestycyjnej (F-37)
              */
             disclaimer: string;
+            /** @description funding w kolejnym rozliczeniu (null: brak świeżych danych albo pomiaru) */
+            funding: components["schemas"]["FundingForecast"] | null;
             /**
              * Horizon Hours
              * @enum {integer}

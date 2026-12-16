@@ -20,13 +20,14 @@ FROM node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4f
 # npm, npx i corepack nie są potrzebne w działającym kontenerze (mniej kodu do skanowania).
 # Poprawki bezpieczeństwa Debiana 13 dla podatności HIGH z obrazu bazowego (OpenSSL, zstd;
 # Trivy w CI sprawdza obraz panelu także na HIGH, drugi audyt E12b, U7; glibc
-# CVE-2026-136270, 10.12.2026). Wersje przypięte
+# CVE-2026-136270, 10.12.2026; shadow CVE-2026-150246, 16.12.2026). Wersje przypięte
 # (hadolint DL3008); gdy znikną z archiwum, budowa pada jawnie i trzeba je podbić.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade \
         libssl3t64=3.5.10-1~deb13u1 openssl-provider-legacy=3.5.10-1~deb13u1 \
         libzstd1=1.5.7+dfsg-1+deb13u1 \
         libc6=2.41-12+deb13u6 libc-bin=2.41-12+deb13u6 \
+        login.defs=1:4.17.5-0+deb13u1 passwd=1:4.17.5-0+deb13u1 \
     && rm -rf /var/lib/apt/lists/* \
     && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn-* \
     && useradd --create-home --uid 10001 goatcash
