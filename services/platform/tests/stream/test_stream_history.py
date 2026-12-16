@@ -1,0 +1,341 @@
+"""Historia świec 1 min z REST do Parquet (krok M1, PR b1, decyzja M32; bramka G20a).
+
+Atrapy giełd odtwarzają semantykę stronicowania z dokumentacji: OKX `history-candles`
+(`after` = rekordy starsze, od najnowszego, do 100, `confirm`), Bybit `kline` (`start` i `end`
+włącznie, od najnowszego, do 1000). Wynik porównujemy z niezależnie policzonym zbiorem minut.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import bisect
+import json
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from goatcash.stream import __main__ as cli
+from goatcash.stream._impl.archive import DiskUsage
+from goatcash.stream._impl.history import (
+    BYBIT_KLINE_URL,
+    OKX_HISTORY_URL,
+    History,
+    HistoryError,
+    HistoryStats,
+    Pacer,
+    Series,
+    fetch_bybit_month,
+    fetch_okx_month,
+    http_fetch,
+    month_start,
+    months_desc,
+    read_months,
+)
+
+MIN = 60_000
+T0 = month_start(2020, 1)
+
+
+def price(ts: int) -> float:
+    return 100 + (ts // MIN) % 97 / 10
+
+
+class FakeExchanges:
+    """Dane: instrument → posortowane czasy otwarcia świec."""
+
+    def __init__(self, okx: dict[str, list[int]], bybit: dict[str, list[int]], now: int) -> None:
+        self.okx = okx
+        self.bybit = bybit
+        self.now = now
+        self.calls: list[tuple[str, dict[str, str]]] = []
+
+    async def fetch(self, url: str, params: dict[str, str]) -> dict[str, Any]:
+        self.calls.append((url, params))
+        await asyncio.sleep(0)
+        if url == OKX_HISTORY_URL:
+            return self._okx(params)
+        assert url == BYBIT_KLINE_URL
+        return self._bybit(params)
+
+    def _okx(self, p: dict[str, str]) -> dict[str, Any]:
+        times = self.okx.get(p["instId"])
+        if times is None:
+            return {"code": "51001", "msg": "Instrument ID does not exist", "data": []}
+        hi = bisect.bisect_left(times, int(p["after"]))
+        chosen = times[max(0, hi - int(p["limit"])) : hi][::-1]
+        data = [
+            [
+                str(t),
+                str(price(t)),
+                str(price(t) + 1),
+                str(price(t) - 1),
+                str(price(t)),
+                "7",  # vol: spot = baza, SWAP = kontrakty
+                "3",  # volCcy: baza
+                "300",
+                "1" if t + MIN <= self.now else "0",
+            ]
+            for t in chosen
+            if t <= self.now
+        ]
+        return {"code": "0", "msg": "", "data": data}
+
+    def _bybit(self, p: dict[str, str]) -> dict[str, Any]:
+        key = f"{p['category']}:{p['symbol']}"
+        times = self.bybit.get(key)
+        if times is None:
+            return {"retCode": 10001, "retMsg": "params error: symbol invalid", "result": {}}
+        lo = bisect.bisect_left(times, int(p["start"]))
+        hi = bisect.bisect_right(times, int(p["end"]))
+        chosen = times[lo:hi][-int(p["limit"]) :][::-1]
+        rows = [
+            [str(t), str(price(t)), str(price(t) + 1), str(price(t) - 1), str(price(t)), "5", "50"]
+            for t in chosen
+            if t <= self.now
+        ]
+        return {"retCode": 0, "retMsg": "OK", "result": {"list": rows}}
+
+
+def plenty(_: Path) -> DiskUsage:
+    return DiskUsage(100, 10, 90)
+
+
+@st.composite
+def minute_sets(draw: st.DrawFn) -> tuple[list[int], int, int, int]:
+    span = draw(st.integers(1, 2500))
+    present = draw(st.lists(st.integers(0, span + 200), unique=True, max_size=2700))
+    start = T0 + draw(st.integers(0, 100)) * MIN
+    times = sorted(T0 + m * MIN for m in present)
+    end = start + span * MIN
+    closed_before = start + draw(st.integers(-5, span + 5)) * MIN + draw(st.integers(0, MIN - 1))
+    return times, start, end, closed_before
+
+
+def expected(times: list[int], start: int, end: int, closed_before: int) -> list[int]:
+    return [t for t in times if start <= t < end and t + MIN <= closed_before]
+
+
+@settings(max_examples=60, deadline=None)
+@given(minute_sets())
+def test_okx_and_bybit_pages_return_exactly_the_closed_minutes(
+    case: tuple[list[int], int, int, int],
+) -> None:
+    times, start, end, closed_before = case
+    fake = FakeExchanges({"BTC-USDT": times}, {"spot:BTCUSDT": times}, now=closed_before)
+    okx = asyncio.run(
+        fetch_okx_month(fake.fetch, Series("okx", "spot", "BTC-USDT"), start, end, closed_before)
+    )
+    bybit = asyncio.run(
+        fetch_bybit_month(
+            fake.fetch, Series("bybit", "spot", "BTC-USDT"), start, end, closed_before
+        )
+    )
+    want = expected(times, start, end, closed_before)
+    assert [r[0] for r in okx] == want
+    assert [r[0] for r in bybit] == want
+    assert all(r[1] == price(r[0]) for r in okx + bybit)
+
+
+def test_okx_perp_base_volume_is_volccy_not_contracts() -> None:
+    fake = FakeExchanges({"BTC-USDT-SWAP": [T0], "BTC-USDT": [T0]}, {}, now=T0 + 10 * MIN)
+    perp = asyncio.run(
+        fetch_okx_month(fake.fetch, Series("okx", "perp", "BTC-USDT"), T0, T0 + MIN, T0 + 9 * MIN)
+    )
+    spot = asyncio.run(
+        fetch_okx_month(fake.fetch, Series("okx", "spot", "BTC-USDT"), T0, T0 + MIN, T0 + 9 * MIN)
+    )
+    assert (perp[0][5], spot[0][5], perp[0][6]) == (3.0, 7.0, 300.0)
+
+
+def test_months_desc_covers_each_month_once() -> None:
+    now = month_start(2020, 3) + 5 * 86_400_000
+    months = list(months_desc((2019, 11), now))
+    assert [m for m, _, _ in months] == ["2020-03", "2020-02", "2020-01", "2019-12", "2019-11"]
+    assert all(e == s2 for (_, _, e), (_, s2, _) in zip(months[1:], months, strict=False))
+
+
+def run_pass(history: History, fake: FakeExchanges, series: list[Series]) -> None:
+    fetchers = {"okx": fake.fetch, "bybit": fake.fetch}
+    asyncio.run(history.run_pass(fetchers, series, lambda: fake.now))
+
+
+def test_pass_writes_months_manifest_listing_and_resumes(tmp_path: Path) -> None:
+    now = month_start(2020, 3) + 2 * 86_400_000 + 30_000  # 3 marca, 00:00:30
+    spot_listed = T0 + 9 * 86_400_000
+    perp_listed = month_start(2020, 2) + 4 * 86_400_000
+    later = now + 2 * 3600_000  # atrapa zna też przyszłe minuty, oddaje tylko do `now`
+    spot = [t for t in range(spot_listed, later, MIN) if t != spot_listed + 500 * MIN]  # 1 luka
+    perp = list(range(perp_listed, later, MIN))
+    fake = FakeExchanges({"BTC-USDT": spot, "BTC-USDT-SWAP": perp}, {"spot:BTCUSDT": spot}, now=now)
+    series = [
+        Series("okx", "spot", "BTC-USDT"),
+        Series("okx", "perp", "BTC-USDT"),
+        Series("bybit", "spot", "BTC-USDT"),
+        Series("bybit", "perp", "BTC-USDT"),  # nieznana para w atrapie
+    ]
+    history = History(tmp_path, since=(2019, 11), disk_usage=plenty)
+    run_pass(history, fake, series)
+
+    closed = now - 2 * MIN
+    for item, times in ((series[0], spot), (series[1], perp), (series[2], spot)):
+        frame = read_months(item.directory(tmp_path))
+        assert frame["ts_ms"].to_list() == [t for t in times if t + MIN <= closed]
+        assert frame["fetched_at_ms"].unique().to_list() == [now]
+    assert history.stats.unknown == {"bybit:perp:BTC-USDT"}
+
+    okx_spot = json.loads((series[0].directory(tmp_path) / "manifest.json").read_text())
+    jan = okx_spot["months"]["2020-01"]
+    assert jan["complete"] is True
+    assert jan["missing_minutes"] == 1
+    assert jan["starts_after_month_start"] is True
+    assert okx_spot["months"]["2020-03"]["complete"] is False
+    # para notowana od stycznia: grudzień pusty, starszych miesięcy już nie pytamy
+    assert okx_spot["listed_after"] == "2019-12"
+    assert "2019-11" not in okx_spot["months"]
+    perp_manifest = json.loads((series[1].directory(tmp_path) / "manifest.json").read_text())
+    assert perp_manifest["listed_after"] == "2020-01"
+
+    # drugi przebieg: zamknięte miesiące bez zapytań, bieżący odświeżony
+    fake.calls.clear()
+    fake.now = now + 3600_000
+    run_pass(history, fake, series)
+    months_asked = {(u, p.get("instId", p.get("symbol"))) for u, p in fake.calls}
+    assert months_asked  # bieżący miesiąc
+    okx_after = [int(p["after"]) for u, p in fake.calls if u == OKX_HISTORY_URL]
+    assert min(okx_after) >= month_start(2020, 3)
+    frame = read_months(series[0].directory(tmp_path))
+    # ostatnia świeca zamknięta przed marginesem 2 min (koniec świecy <= now - 2 min)
+    assert frame["ts_ms"].max() == (fake.now - 2 * MIN) // MIN * MIN - MIN
+
+
+def test_disk_guard_skips_writes(tmp_path: Path) -> None:
+    now = T0 + 3 * 86_400_000
+    fake = FakeExchanges({"BTC-USDT": list(range(T0, now, MIN))}, {}, now=now)
+    history = History(tmp_path, since=(2020, 1), disk_usage=lambda _: DiskUsage(100, 95, 5))
+    run_pass(history, fake, [Series("okx", "spot", "BTC-USDT")])
+    assert history.stats.skipped_disk == 1
+    assert fake.calls == []
+    assert not list(tmp_path.rglob("*.parquet"))
+
+
+def test_exchange_errors_are_isolated_and_stop_after_limit(tmp_path: Path) -> None:
+    now = month_start(2020, 3) + 86_400_000
+    good = list(range(T0, now, MIN))
+    fake = FakeExchanges({"BTC-USDT": good}, {}, now=now)
+
+    async def blocked(_url: str, _params: dict[str, str]) -> dict[str, Any]:
+        raise HistoryError("HTTP 403 kraj zablokowany")
+
+    calls = {"n": 0}
+
+    async def counting(url: str, params: dict[str, str]) -> dict[str, Any]:
+        calls["n"] += 1
+        return await blocked(url, params)
+
+    history = History(tmp_path, since=(2010, 1), disk_usage=plenty, max_consecutive_errors=5)
+    asyncio.run(
+        history.run_pass(
+            {"okx": fake.fetch, "bybit": counting},
+            [Series("okx", "spot", "BTC-USDT"), Series("bybit", "spot", "BTC-USDT")],
+            lambda: now,
+        )
+    )
+    assert calls["n"] == 5  # Bybit przerwany po 5 błędach z rzędu
+    assert history.stats.errors == 5
+    assert read_months(Series("okx", "spot", "BTC-USDT").directory(tmp_path)).height > 0
+
+
+def test_bad_row_format_is_a_history_error(tmp_path: Path) -> None:
+    async def broken(_url: str, _params: dict[str, str]) -> dict[str, Any]:
+        return {"code": "0", "data": [["nie-liczba", "1"]]}
+
+    history = History(tmp_path, since=(2020, 1), disk_usage=plenty)
+    with pytest.raises(HistoryError):
+        asyncio.run(
+            history.update_series_month(
+                broken, Series("okx", "spot", "BTC-USDT"), "2020-01", T0, T0 + MIN, T0 + 9 * MIN
+            )
+        )
+
+
+class FakeResponse:
+    def __init__(self, status: int, body: dict[str, Any]) -> None:
+        self.status = status
+        self.body = body
+
+    async def text(self) -> str:
+        return str(self.body)
+
+    async def json(self, content_type: str | None = None) -> dict[str, Any]:
+        del content_type
+        return self.body
+
+
+class FakeSession:
+    def __init__(self, responses: list[FakeResponse]) -> None:
+        self.responses = responses
+
+    @asynccontextmanager
+    async def get(self, url: str, params: dict[str, str]) -> AsyncGenerator[FakeResponse]:
+        del url, params
+        yield self.responses.pop(0)
+
+
+def test_http_fetch_retries_429_and_5xx_but_not_403() -> None:
+    slept: list[float] = []
+
+    async def sleep(s: float) -> None:
+        slept.append(s)
+
+    stats = HistoryStats()
+    ok: dict[str, Any] = {"code": "0", "data": []}
+    session = FakeSession([FakeResponse(429, {}), FakeResponse(502, {}), FakeResponse(200, ok)])
+    fetch = http_fetch(session, Pacer(1000.0), stats, sleep=sleep)
+    assert asyncio.run(fetch("u", {})) == ok
+    assert (stats.requests, slept) == (3, [1.0, 2.0])
+
+    session = FakeSession([FakeResponse(403, {"error": "kraj"})])
+    fetch = http_fetch(session, Pacer(1000.0), stats, sleep=sleep)
+    with pytest.raises(HistoryError, match="403"):
+        asyncio.run(fetch("u", {}))
+    assert stats.requests == 4
+
+    busy = {"retCode": 10006, "retMsg": "Too many visits"}
+    session = FakeSession([FakeResponse(200, busy), FakeResponse(200, {"retCode": 0})])
+    fetch = http_fetch(session, Pacer(1000.0), stats, sleep=sleep)
+    assert asyncio.run(fetch("u", {})) == {"retCode": 0}
+
+
+def test_pacer_limits_rate_and_calls_heartbeat() -> None:
+    beats: list[int] = []
+
+    async def main() -> float:
+        pacer = Pacer(50.0, on_wait=lambda: beats.append(1))
+        loop = asyncio.get_running_loop()
+        t0 = loop.time()
+        for _ in range(11):
+            await pacer.wait()
+        return loop.time() - t0
+
+    assert asyncio.run(main()) >= 0.19  # 10 odstępów po 20 ms
+    assert len(beats) == 11
+
+
+def test_cli_history_validates_since(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[str, bool]] = []
+
+    def fake(_out: Path, _pairs: int | None, since: str, paused: bool) -> int:
+        seen.append((since, paused))
+        return 0
+
+    monkeypatch.setattr(cli, "run_history_from_args", fake)
+    monkeypatch.setenv("GOATCASH_INGEST_PAUSED", "1")
+    assert cli.main(["history", "--out", "/x", "--since", "2021-03"]) == 0
+    assert seen == [("2021-03", True)]
+    with pytest.raises(SystemExit):
+        cli.main(["history", "--out", "/x", "--since", "2021-13"])
