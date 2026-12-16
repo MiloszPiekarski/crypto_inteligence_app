@@ -132,6 +132,7 @@ def serve(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
     paused: bool = False,
     derivatives: object | None = None,
     quarterly: object | None = None,
+    external: object | None = None,
 ) -> None:
     """Pętla procesu ingest (`cycles` tylko w testach).
 
@@ -156,6 +157,12 @@ def serve(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
                     cast(Any, quarterly).run(ing.now_ms(), log=log)
                 except Exception as exc:  # kontrakty kwartalne nie zatrzymują świec
                     log(f"ingest: kontrakty kwartalne BŁĄD {type(exc).__name__}: {str(exc)[:300]}")
+                beat()
+            if external is not None:  # S17: nowe źródła (Binance, Coinbase, dane dzienne)
+                try:
+                    cast(Any, external).run(ing.now_ms(), log=log)
+                except Exception as exc:  # nowe źródła nie zatrzymują świec
+                    log(f"ingest: nowe źródła BŁĄD {type(exc).__name__}: {str(exc)[:300]}")
                 beat()
         done += 1
         if cycles is not None and done >= cycles:

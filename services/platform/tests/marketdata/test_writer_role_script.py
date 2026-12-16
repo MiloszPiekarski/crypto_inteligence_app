@@ -58,6 +58,8 @@ EXPECTED_TABLES = {
         "funding_rates",
         "ingest_checkpoints",
         "instruments",
+        "ext_daily",
+        "ext_klines",
         "open_interest",
         "premium_index",
     },
@@ -231,6 +233,16 @@ REWRITES = {
         "DELETE FROM futures_basis",
         "INSERT INTO futures_basis (ingested_at) VALUES (now())",
         "SELECT count(*) FROM futures_basis",
+        # S17: świece zapisane raz; pierwsza wartość dzienna i chwile ustawia baza
+        "UPDATE ext_klines SET close = 1",
+        "DELETE FROM ext_klines",
+        "INSERT INTO ext_klines (ingested_at) VALUES (now())",
+        "UPDATE ext_daily SET first_value = 0",
+        "UPDATE ext_daily SET first_seen_at = now()",
+        "UPDATE ext_daily SET revised_at = now()",
+        "UPDATE ext_daily SET day = day",
+        "INSERT INTO ext_daily (first_seen_at) VALUES (now())",
+        "DELETE FROM ext_daily",
     ],
     "worker": [
         "UPDATE evidence SET content_hash = repeat('0', 64)",
@@ -820,6 +832,48 @@ def test_ingest_account_writes_futures_basis_with_production_query(db_url: str, 
     finally:
         admin(db_url, "DELETE FROM futures_basis WHERE contract = 'S12BUSDT_270326'")
         admin(db_url, "DELETE FROM assets WHERE symbol IN ('S12B', 'S12U')")
+
+
+def test_ingest_account_writes_external_sources(db_url: str, work: Path) -> None:
+    """S17 (decyzja S35): konto ingest zapisuje świece Binance i Coinbase oraz dane dzienne
+    zapytaniami `PostgresExternalStore`; ponowny zapis świecy nic nie zmienia, poprawka
+    dzienna zmienia tylko bieżącą wartość (pierwsza i chwila jej zobaczenia zostają)."""
+    from goatcash.marketdata._impl.external import (  # noqa: PLC0415
+        DailyRow,
+        KlineRow,
+        PostgresExternalStore,
+    )
+
+    run(db_url, work, "ingest")
+    admin(db_url, "INSERT INTO assets (symbol, name) VALUES ('S17B', 'b') "
+                  "ON CONFLICT (symbol) DO NOTHING")  # fmt: skip
+    ts = 1_797_292_800_000
+    k = KlineRow("binance", "S17B", "USDT", ts, 10.0, 11.0, 9.0, 10.5, 100.0, 40.0)
+    cb = KlineRow("coinbase", "S17B", "USD", ts, 10.0, 11.0, 9.0, 10.6, 5.0, None)
+    day = ts // 86_400_000 * 86_400_000
+    d = DailyRow("coinmetrics", "TxCnt", "S17B", day, 100.0)
+    try:
+        store = PostgresExternalStore(psycopg.connect(account_url(db_url, "ingest", PASSWORD)))
+        assert store.last_kline("binance", "S17B", "USDT") is None
+        assert store.write_klines([k, cb]) == 2
+        assert store.write_klines([k]) == 0
+        assert store.last_kline("binance", "S17B", "USDT") == ts
+        assert store.last_kline("coinbase", "S17B", "USD") == ts
+        assert store.write_daily([d]) == (1, 0)
+        assert store.write_daily([d]) == (0, 0)
+        assert store.write_daily([DailyRow(d.source, d.series, d.asset, d.day_ms, 120.0)]) == (0, 1)
+        assert store.last_day("coinmetrics") == day
+        with psycopg.connect(db_url) as conn:
+            got = conn.execute(
+                "SELECT value, first_value, revised_at IS NOT NULL FROM ext_daily "
+                "WHERE asset = 'S17B'"
+            ).fetchall()
+        assert got == [(120.0, 100.0, True)]
+    finally:
+        admin(db_url, "DELETE FROM ext_daily WHERE asset = 'S17B'")
+        admin(db_url, "DELETE FROM ext_klines WHERE asset_id IN "
+                      "(SELECT asset_id FROM assets WHERE symbol = 'S17B')")  # fmt: skip
+        admin(db_url, "DELETE FROM assets WHERE symbol = 'S17B'")
 
 
 def test_worker_account_saves_and_reads_carry_model(db_url: str, work: Path) -> None:

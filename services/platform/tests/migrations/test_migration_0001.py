@@ -48,6 +48,8 @@ PUBLIC_TABLES = {
     "forecast_ledger", "forecast_guard",
     # Tryb cienia hipotez kierunkowych (0016, S16)
     "shadow_ledger",
+    # Nowe źródła danych dla H2 (0017, S17)
+    "ext_klines", "ext_daily",
     # Teksty
     "news_items", "news_events", "embeddings",
     # Użytkownicy (Better Auth + nasze)

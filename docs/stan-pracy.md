@@ -38,9 +38,18 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   workera „tryb cienia: … decyzja zapisana”, 28.12.2026 pierwsze rozliczenie. H2 czeka na
   ingest nowych źródeł (S17).
 
+- **S17 (decyzja S35):** nowe darmowe źródła dla H2 w cyklu ingest: świece 1 h Binance
+  z wolumenem agresorów kupna (20 par od 2019 r.), Coinbase BTC-USD i ETH-USD, on-chain
+  Coin Metrics Community (BTC, ETH), podaż stablecoinów DefiLlama, strach i chciwość.
+  Migracja 0017 (`ext_klines`, `ext_daily` punktowo w czasie: pierwsza wartość i chwila jej
+  zobaczenia niezmienne, poprawki osobno z chwilą z bazy), uprawnienia konta ingest. Po
+  wdrożeniu: log ingest „nowe źródła: świece …, dzienne …” i kilka godzin uzupełniania
+  historii; dostęp serwera do pięciu źródeł do sprawdzenia w logu. Dalej S18: H2 w trybie
+  cienia (model w workerze, decyzja 06:00 UTC).
+
 Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
-i `claude/E19-S16-tryb-cienia` (dziennik cienia, na S14). Scalanie po kolei: #342, #343,
-#344, #345, #349, potem S16.
+`claude/E19-S16-tryb-cienia` (dziennik cienia, na S14, PR #351) i `claude/E19-S17-nowe-zrodla`
+(na S16). Scalanie po kolei: #343, #344, #345, #349, #351, potem S17.
 
 ## Krok S13 (16.12.2026, decyzja S31): kierunek tylko z przyczyną
 

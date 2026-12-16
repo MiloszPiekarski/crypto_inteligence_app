@@ -8,7 +8,9 @@
 #
 #   goatcash_ingest (proces ingest i raport danych data-report.yml): dane rynkowe, DQ, punkty
 #     kontrolne, outbox (zapis świec i publikacja candle.closed); od E19c (ADR-0011) funding
-#     i open interest kontraktów wieczystych (`funding_rates`, `open_interest`).
+#     i open interest kontraktów wieczystych (`funding_rates`, `open_interest`); od S17
+#     (decyzja S35) nowe źródła dla H2 (`ext_klines`: świece Binance i Coinbase, `ext_daily`:
+#     Coin Metrics, DefiLlama, strach i chciwość).
 #   goatcash_worker (proces worker, E7): odczyt cen referencyjnych, zapis cech, rejestr agentów,
 #     dowody, rozliczenia Ledgera, outbox (features.ready, evidence.published i od E9
 #     assessment.updated); od E9 (decyzja właściciela 03.12.2026, P8) zapis ocen
@@ -94,6 +96,12 @@ case "$KIND" in
     # S12a (decyzja S28): premia kontraktów kwartalnych Binance, zapis bez nadpisywania; bez
     # SELECT (INSERT … ON CONFLICT DO NOTHING bez celu konfliktu go nie wymaga; recenzja D2)
     GRANTS+=";futures_basis=INSERT(exchange|contract|asset_id|quote_asset_id|expiry|ts|spot|future|source)"
+    # S17 (decyzja S35): nowe źródła dla H2; świece zapisane raz (bez UPDATE, bez
+    # ingested_at: chwila z bazy, CHECK świecy zamkniętej), SELECT: ostatnia zapisana świeca;
+    # dane dzienne punktowo w czasie: INSERT bez first_seen_at i revised_at (ustawia baza),
+    # UPDATE tylko bieżącej wartości (pierwszej i chwili jej zobaczenia nie da się zmienić)
+    GRANTS+=";ext_klines=SELECT,INSERT(source|asset_id|quote|ts|open|high|low|close|volume|taker_buy)"
+    GRANTS+=";ext_daily=SELECT,INSERT(source|series|asset|day|value|first_value),UPDATE(value)"
     GRANTS+=";$OUTBOX"
     ;;
   worker)
