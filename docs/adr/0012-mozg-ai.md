@@ -75,7 +75,8 @@ Stan repozytorium 16.12.2026 (odczyt kodu, nie założenia):
    że kontrola bramek przyjmuje fazy a–c (decyzja M11 w karcie E20). Krok M0 to ta
    dokumentacja.
 2. **Rozbudowa, nie przepisywanie** (decyzja M1). Tam, gdzie moduł już jest, E20 go
-   rozszerza zamiast budować drugi: `marketdata` dostaje WebSockety i świece 1 min,
+   rozszerza zamiast budować drugi: `marketdata` dostaje świece 1 min (proces WebSocket
+   w osobnym module `goatcash.stream`, decyzja M26 w karcie E20),
    `features` dostaje zbiór minutowy z tym samym `MarketView`, `backtest` dostaje silnik
    minutowy z arkuszem i fundingiem, `ledger` i Ledger sygnałów zostają rejestrem przed
    faktem, etykieta trzech barier z `signals` jest uogólniona na bariery asymetryczne

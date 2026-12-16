@@ -1,0 +1,57 @@
+# stream-record (Mózg AI, krok M1, etap E20a; ADR-0012): nagranie kaset WebSocket OKX i Bybit
+# do testów `goatcash.stream` z serwera staging (Amsterdam). Sesja asystenta w chmurze nie
+# przepuszcza WebSocketów, a giełdy blokują część krajów runnerów GitHub (lekcja E4), dlatego
+# jak `marketdata-probe.yml`:
+#   1. Tailscale (OIDC, tag goatcash-ci: tylko tcp:22) i klucz wdrożeń;
+#   2. na serwerze jednorazowy kontener z obrazu, który jest właśnie wdrożony (`.image-tag`):
+#      `python -m goatcash.stream record` (publiczne WebSockety giełd, bez kluczy, bez bazy,
+#      `--rm`: nic nie zostaje na serwerze), 60 s, 2 pierwsze pary uniwersum i USDC-USDT;
+#      kontener ograniczony (512 MB, 1 CPU, bez uprawnień jądra, bez nowych uprawnień,
+#      system plików tylko do odczytu); kod ≠ 0, gdy któryś adres nie dał danych;
+#   3. kaseta jako gzip w base64 z SHA-256 w logu przebiegu (asystent zapisuje ją w repo PR-em
+#      z testami na kasetach, PR a2 kroku M1).
+# Tylko ręcznie (workflow_dispatch), bez wejść; środowisko `staging` (tylko main). Pierwsze
+# uruchomienie za zgodą właściciela (CLAUDE.md). Statyczne wymagania: scripts/tests/test_workflows.py.
+name: stream-record
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: stream-record
+  cancel-in-progress: false
+
+jobs:
+  record:
+    name: record
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: staging
+    permissions:
+      id-token: write # Tailscale OIDC
+    steps:
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:goatcash-ci
+          use-cache: "false"
+          ping: goatcash-staging
+      - name: klucz SSH wdrożeń
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf 'Host goatcash-*\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ServerAliveInterval 60\n' > ~/.ssh/config
+      - name: nagranie kasety WebSocket z serwera
+        run: |
+          # Polecenie zdalne jest stałe (bez rozwijania zmiennych runnera); obraz = wdrożony tag.
+          ssh goatcash-staging \
+            'tag="$(cat /srv/goatcash/compose/.image-tag)" && echo "obraz: $tag" && docker run --rm --memory 512m --cpus 1 --cap-drop ALL --security-opt no-new-privileges --read-only "ghcr.io/miloszpiekarski/goatcash-platform:${tag}" python -m goatcash.stream record --seconds 60 --pairs 2 --out -'
+      - name: usunięcie klucza SSH
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
