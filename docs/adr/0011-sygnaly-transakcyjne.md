@@ -96,3 +96,12 @@ jest wyraźnie lepszy od rzutu monetą, nie jest pokazywany.
   Liczby z eksperymentu S0 są zapisane w `docs/praca/raport-sygnaly.md` bez upiększania.
 - **Sprawdzenie, że decyzja była dobra:** dziennik sygnałów po 30 dniach na żywo: średni
   wynik po kosztach > 0 i trafność ≥ 55% dla typów `potwierdzonych`.
+
+## Zmiany
+
+- **16.12.2026 (ADR-0012, W1, decyzja właściciela):** w Mózgu AI (etapy E20–E21) warunek
+  z punktu 2 („żadnych wyników w okolicy 50% pewności”) realizuje zasada pewności
+  przewagi: karta A/B tylko przy 5. percentylu oczekiwanego wyniku po kosztach > 0, czyli
+  pewności, że przewaga istnieje, ≥ 95%; trafność pojedynczych transakcji jest pokazywana
+  tylko jako fakt historyczny, nie jako „pewność”. Sygnały E19 (moduł `signals`) zostają
+  przy progu 60% z punktu 2.
