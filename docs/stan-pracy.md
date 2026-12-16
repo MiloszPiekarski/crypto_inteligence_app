@@ -5,6 +5,14 @@ na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku
 
 **Ostatnia aktualizacja:** 2026-12-15
 
+## Krok S12b (15.12.2026, decyzja S29): różnica fundingu między giełdami — brak przewagi
+
+Bybit − Binance, 20 par, od 2024 r.: reguła i model nie dają przewagi po kosztach 0,08%
+(trafność 38–61%, wynik bliski zera; `docs/praca/raport-sygnaly-s12b.md`). Typ nie trafia na
+stronę. OKX bez historii do testu. Gałąź `claude/E19-S12b-funding-gield` (na S12a, tylko
+skrypty i dokumentacja). Następne: S11 (automatyczny trening carry) albo S13 (kierunek
+z przyczyną: odblokowania tokenów, kalendarz makro).
+
 ## Krok S12a (15.12.2026, decyzja S28): kontrakty kwartalne
 
 Kolejność zmieniona na prośbę właściciela („Tak, najpierw S12”); S11 (automatyczny trening
