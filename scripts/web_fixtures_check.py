@@ -100,6 +100,8 @@ def calls() -> list[Call]:
         ("listSignalHistory", "GET", "/v1/signals/history", None),
         ("getAssetSignal", "GET", f"/v1/assets/{UNKNOWN}/signal", None),
         ("getAssetFuture", "GET", f"/v1/assets/{UNKNOWN}/future", None),
+        # S16: tryb cienia (hipotezy obserwowane na żywo, karta „Sygnały”)
+        ("getShadowMode", "GET", "/v1/signals/shadow", None),
     ]
     for asset in (BTC, ETH):
         out += [
