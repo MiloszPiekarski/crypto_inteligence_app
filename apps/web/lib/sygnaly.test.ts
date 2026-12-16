@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import przyszlosc7 from "@/e2e/fixtures/future-BTC-7d.json";
 import przyszlosc from "@/e2e/fixtures/future-BTC-24h.json";
+import przyszloscEth from "@/e2e/fixtures/future-ETH-24h.json";
 import sygnal from "@/e2e/fixtures/signal-BTC.json";
 import sygnalyTeraz from "@/e2e/fixtures/signals.json";
 import sygnalyBrak from "@/e2e/fixtures/signals-brak.json";
@@ -20,7 +21,9 @@ import {
   pewneNaMiesiac,
   pewnePrognozy,
   powodyTypu,
+  prognozaFundingu,
   sprawdzenieSlowami,
+  stawkaFundingu,
   szansaDotkniecia,
   szansaSlowami,
   trafnoscTypu,
@@ -240,6 +243,59 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
     expect(z[0]).toContain("Z 95% pewnością za 30 dni nie będzie wyżej niż");
     expect(z[1]).toContain("Pozostałe prognozy na 30 dni (10) pomijamy");
     expect(pewneNaMiesiac(null, "BTC")).toEqual([]);
+  });
+});
+
+describe("prognoza fundingu (S10b)", () => {
+  const btc = przyszlosc as unknown as FutureChart;
+  const eth = przyszloscEth as unknown as FutureChart;
+
+  it("stawka w procentach z 4 miejscami", () => {
+    expect(stawkaFundingu(0.0001)).toBe("0,0100%");
+    expect(stawkaFundingu(-0.00002)).toBe("−0,0020%"); // minus typograficzny (format.ts)
+  });
+
+  it("BTC: przedziały z API, znak pominięty z powodem z testu", () => {
+    const f = btc.funding;
+    expect(f).not.toBeNull();
+    if (!f) return;
+    const t = prognozaFundingu(f, "BTC", "UTC");
+    expect(t[0]).toContain("Kolejne rozliczenie fundingu BTCUSDT na Bybit");
+    expect(t[0]).toContain("co 8 h");
+    const b95 = f.bands.find((b) => b.level === 0.95);
+    expect(b95).toBeDefined();
+    expect(
+      t.some((x) => x.startsWith("Z 95% pewnością stawka w kolejnym rozliczeniu wyniesie od")),
+    ).toBe(true);
+    expect(t.join(" ")).toContain(`trafiało w ${procent(b95?.measured ?? 0, 1)} przypadków`);
+    expect(f.sign).toBeNull();
+    expect(f.sign_omitted).toBe("nie_przeszedl_testu");
+    expect(t.some((x) => x.includes("nie spełniła w teście warunku pewności"))).toBe(true);
+    expect(t.some((x) => x.includes("poniżej 60%"))).toBe(false);
+    for (const b of f.bands) {
+      expect(b.measured).toBeGreaterThanOrEqual(b.level - 0.01 - 1e-9);
+      expect(b.low).toBeLessThanOrEqual(b.high);
+    }
+  });
+
+  it("ETH: znak z obietnicą ≥ 60% i jej pomiarem; powód „poniżej 60%”; brak prognozy", () => {
+    const f = eth.funding;
+    expect(f).not.toBeNull();
+    if (!f) return;
+    expect(f.sign?.level).toBeGreaterThanOrEqual(0.6);
+    expect(f.sign?.level).toBeLessThanOrEqual(0.95);
+    const t = prognozaFundingu(f, "ETH", "UTC");
+    expect(
+      t.some((x) => x.includes("pewnością stawka w kolejnym rozliczeniu będzie dodatnia")),
+    ).toBe(true);
+    const niska = prognozaFundingu({ ...f, sign: null, sign_omitted: "ponizej_60" }, "ETH", "UTC");
+    expect(niska.some((x) => x.includes("szansa jest poniżej 60%"))).toBe(true);
+    const bez = prognozaFundingu({ ...f, sign: null, sign_omitted: "brak_pomiaru" }, "ETH", "UTC");
+    expect(bez.some((x) => x.includes("nie została sprawdzona w teście"))).toBe(true);
+    expect(bez.some((x) => x.includes("nie spełniła"))).toBe(false);
+    expect(prognozaFundingu(null, "ETH", "UTC")).toEqual([
+      expect.stringContaining("Prognozy fundingu teraz nie ma"),
+    ]);
   });
 });
 

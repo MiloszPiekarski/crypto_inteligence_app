@@ -126,3 +126,80 @@ pewności. „Ani razu” liczone z dołków i szczytów świec 1 h (także kró
 S10b: prognoza fundingu w kolejnym rozliczeniu (przedział i znak) z tą samą regułą; wymaga
 odczytu `funding_rates` przez konto api (zmiana uprawnień, niezależna recenzja). Wstępnie
 (Bybit od 2024 r.): funding dodatni w 73% rozliczeń, po dodatnim dodatni w 84%.
+
+# Krok S10b (decyzja S27): funding w kolejnym rozliczeniu
+
+**Stan: wyniki z 15.12.2026.** Prognoza z danych znanych w chwili ostatniego rozliczenia
+(`ml/sygnaly/funding_prognoza.py`, funding Bybit z publicznego API, 20 par, 2022–12.2026):
+przedział „z 90 / 95% pewnością następna stawka od A do B” (conformal na zmianie stawki)
+i znak („dodatnia: płacą kupujący kontrakt”), osobno w koszykach stawki ostatniej: `ujemny`
+(< 0), `niski` (0 – 0,01%), `bazowy` (= 0,01%, stawka bazowa Bybit), `wysoki` (> 0,01%).
+Walk-forward od 2024-01-01 według rozliczeń (tylko odstępy 8 h); kalibracja z ostatnich 90 dni; reguła S27 jak
+w S10a (pokrycie −1 pkt proc., każdy rok −5, dolna granica przedziału −2); znak tylko przy
+obietnicy ≥ 60% i według pomiaru dokładnie tego poziomu obietnicy (średnia trafność ukrywała,
+że wyższe obietnice trafiały rzadziej: przy stawce bazowej obietnica 85% → 79%, 90% → 87%
+z oknem 730 dni).
+
+| Stan stawki | Prognoza             | Pokrycie | Najgorszy rok | Dolna granica | Przypadki | Reguła |
+| ----------- | -------------------- | -------- | ------------- | ------------- | --------- | ------ |
+| ujemny      | przedział 90%        | 90,4     | 89,6          | 89,7          | 16799     | ✓      |
+| ujemny      | przedział 95%        | 95,2     | 94,3          | 94,8          | 16799     | ✓      |
+| ujemny      | znak, obietnica 50%  | 53,6     | 52,6          | 52,2          | 7014      | ✗      |
+| ujemny      | znak, obietnica 55%  | 56,2     | 52,4          | 53,6          | 6355      | ✗      |
+| ujemny      | znak, obietnica 60%  | 57,5     | 56,1          | 55,9          | 3430      | ✗      |
+| niski       | przedział 90%        | 90,0     | 89,3          | 89,2          | 18768     | ✓      |
+| niski       | przedział 95%        | 94,9     | 94,4          | 94,3          | 18768     | ✓      |
+| niski       | znak, obietnica 55%  | 63,8     | 63,8          | 63,8          | 669       | ✗      |
+| niski       | znak, obietnica 60%  | 64,1     | 63,4          | 63,5          | 3496      | ✓      |
+| niski       | znak, obietnica 65%  | 68,2     | 63,8          | 63,8          | 2220      | ✓      |
+| niski       | znak, obietnica 70%  | 71,9     | 71,4          | 69,5          | 7085      | ✓      |
+| niski       | znak, obietnica 75%  | 72,6     | 65,9          | 68,0          | 3021      | ✗      |
+| niski       | znak, obietnica 80%  | 78,2     | 77,6          | 74,4          | 2209      | ✗      |
+| bazowy      | przedział 90%        | 92,3     | 91,0          | 90,5          | 24346     | ✓      |
+| bazowy      | przedział 95%        | 95,7     | 94,7          | 94,8          | 24346     | ✓      |
+| bazowy      | znak, obietnica 70%  | 80,7     | 80,7          | 79,8          | 471       | ✓      |
+| bazowy      | znak, obietnica 75%  | 77,5     | 77,3          | 76,2          | 2320      | ✓      |
+| bazowy      | znak, obietnica 80%  | 83,5     | 62,3          | 74,5          | 1044      | ✗      |
+| bazowy      | znak, obietnica 85%  | 87,8     | 82,8          | 80,5          | 3597      | ✗      |
+| bazowy      | znak, obietnica 90%  | 92,0     | 90,4          | 84,9          | 5202      | ✗      |
+| bazowy      | znak, obietnica 95%  | 96,2     | 93,8          | 94,2          | 11712     | ✓      |
+| wysoki      | przedział 90%        | 88,2     | 71,4          | 83,9          | 3704      | ✗      |
+| wysoki      | przedział 95%        | 93,4     | 78,6          | 91,5          | 3704      | ✗      |
+| wysoki      | znak, obietnica 95%  | 99,9     | 99,9          | 99,9          | 1747      | ✓      |
+| wysoki      | znak, obietnica 100% | 100,0    | 100,0         | 99,9          | 1957      | ✓      |
+
+Stan na koniec danych (tylko raport; produkcja liczy kalibrację na żywo, zob. niżej): znak
+w stanie niskim 65%, bazowym 80%, ujemnym 55%.
+
+**Po niezależnej recenzji (`docs/recenzje/sygnaly-e19-recenzja-s10b.md`):**
+
+- **Kalibracja na żywo (B1).** Zamrożone kwantyle z 15.12.2026 traciły pewność po 1–3
+  miesiącach (symulacja recenzenta: przy stawce bazowej przedział 95% → 93,0% po 30–90 dniach,
+  91,4% po pół roku). API liczy więc kwantyle zmiany i częstość dodatniej stawki z
+  `funding_rates` z ostatnich 90 dni wszystkich par, dokładnie procedurą testu (test: wynik
+  produkcji = `final_config` skryptu na tych samych danych), co 10 min; z konfiguracji bierze
+  tylko pomiar procedury. Bez pełnych 90 dni rozliczeń w bazie prognozy nie ma; ingest raz na
+  uruchomienie uzupełnia funding wstecz do 120 dni (wcześniej przy pierwszym przebiegu 30 dni).
+- **Tylko interwał 8 h (W1):** w danych testu od 2024 r. wszystkie rozliczenia są co 8 h; przy
+  1, 2 i 4 h (inna stawka bazowa) prognozy nie ma. Kalibracja też tylko z odstępów 8 h.
+- **Powód braku znaku (W2):** `sign_omitted` = obietnica poniżej 60% albo poziom obietnicy,
+  który nie trzymał pewności w teście; strona mówi, który.
+- **Obietnica najwyżej 95% (W3):** „100% pewności” nie podajemy; błąd prognozy fundingu nie
+  psuje wykresu przyszłości.
+- **Wybór okna (W4):** na samym 2023 r. (przed okresem testu) okna 90 i 180 dni dają tyle samo
+  prognoz spełniających regułę (11), 365 dni mniej (9); zostaje 90 dni. Liczba na stronie
+  zawiera jednak optymizm wyboru prognoz na tym samym teście (jak w S10a).
+- **Po minięciu rozliczenia (D1)** prognozy nie ma, dopóki nowe rozliczenie nie trafi do bazy.
+
+Na stronie: przedziały 90 i 95% w stanach ujemny, niski i bazowy; znak tylko na poziomie
+obietnicy, który w teście trzymał pewność (np. w stanie bazowym 75% → 77,5%, 95% → 96,2%;
+80% odpada przez rok 2025: 62,3%); w stanie wysokim przedziały nie trzymały pewności (88,2%
+i 93,4%), a znak 95% tak (99,95%). Kalibracja jest zakotwiczona w chwili ostatniego
+rozliczenia (jak w teście) i wymaga pełnych 90 dni dla każdej pary.
+**Ograniczenia:** prognoza tylko w chwili ostatniego
+rozliczenia, bez bieżącej premii w trakcie interwału (dokładniejsza prognoza przed samym
+rozliczeniem wymaga odczytu `premium_index` przez api, poza S10b); dane produkcyjne z ingestu
+Bybit (`funding_rates`), sprawdzenie na historii z publicznego API.
+
+**Uprawnienia:** konto `goatcash_api` dostaje SELECT na `funding_rates` (hypertabla, także
+skompresowane chunki; `ensure-api-role.sh`, test na Postgresie z Timescale).

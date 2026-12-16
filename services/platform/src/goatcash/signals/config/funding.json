@@ -1,0 +1,365 @@
+{
+  "source": "ml/sygnaly/funding_prognoza.py (funding Bybit z publicznego API; sprawdzenie walk-forward: docs/praca/raport-sygnaly/funding-prognoza.json)",
+  "exchange": "bybit",
+  "period": {
+    "from": "2024-01-01",
+    "to": "2026-12-15"
+  },
+  "calibration_days": 90,
+  "min_calibration_cases": 300,
+  "interval_hours": 8,
+  "max_sign_level": 0.95,
+  "base_rate": 0.0001,
+  "note": "quantiles_change, p_positive i sign_level w koszykach to stan na koniec danych (raport); produkcja liczy je na żywo z funding_rates tą samą procedurą (recenzja S10b, B1), a z konfiguracji bierze tylko pomiar walk-forward procedury.",
+  "buckets": ["ujemny", "niski", "bazowy", "wysoki"],
+  "by_bucket": {
+    "ujemny": {
+      "calibration_cases": 2045,
+      "quantiles_change": {
+        "0.025": -0.00017583199999999998,
+        "0.05": -0.00011766399999999999,
+        "0.95": 0.00021720399999999992,
+        "0.975": 0.0002613659999999999
+      },
+      "p_positive": 0.4284,
+      "sign_level": 0.55,
+      "walk_forward": {
+        "przedzial_0.9": {
+          "cases": 16799,
+          "coverage": 0.9043,
+          "by_year": {
+            "2024": 0.8958,
+            "2025": 0.9021,
+            "2026": 0.9086
+          },
+          "months": 33,
+          "ci_low": 0.8973
+        },
+        "przedzial_0.95": {
+          "cases": 16799,
+          "coverage": 0.9524,
+          "by_year": {
+            "2024": 0.9431,
+            "2025": 0.9556,
+            "2026": 0.9528
+          },
+          "months": 33,
+          "ci_low": 0.9484
+        },
+        "znak": {
+          "cases": 16799,
+          "coverage": 0.5537,
+          "by_year": {
+            "2024": 0.5336,
+            "2025": 0.5462,
+            "2026": 0.5654
+          },
+          "months": 33,
+          "ci_low": 0.53,
+          "promised_mean": 0.5393,
+          "by_level": {
+            "0.5": {
+              "cases": 7014,
+              "coverage": 0.5361,
+              "by_year": {
+                "2024": 0.5345,
+                "2025": 0.5258,
+                "2026": 0.5441
+              },
+              "months": 19,
+              "ci_low": 0.5222
+            },
+            "0.55": {
+              "cases": 6355,
+              "coverage": 0.5618,
+              "by_year": {
+                "2024": 0.5239,
+                "2025": 0.5553,
+                "2026": 0.5839
+              },
+              "months": 24,
+              "ci_low": 0.5356
+            },
+            "0.6": {
+              "cases": 3430,
+              "coverage": 0.5749,
+              "by_year": {
+                "2024": 0.5607,
+                "2025": 0.5773,
+                "2026": 0.5761
+              },
+              "months": 12,
+              "ci_low": 0.5591
+            }
+          }
+        }
+      }
+    },
+    "niski": {
+      "calibration_cases": 2070,
+      "quantiles_change": {
+        "0.025": -0.00019681475,
+        "0.05": -0.000157421,
+        "0.95": 7.444099999999999e-5,
+        "0.975": 8.534924999999999e-5
+      },
+      "p_positive": 0.6928,
+      "sign_level": 0.65,
+      "walk_forward": {
+        "przedzial_0.9": {
+          "cases": 18768,
+          "coverage": 0.9,
+          "by_year": {
+            "2024": 0.9083,
+            "2025": 0.8934,
+            "2026": 0.9018
+          },
+          "months": 34,
+          "ci_low": 0.8922
+        },
+        "przedzial_0.95": {
+          "cases": 18768,
+          "coverage": 0.9491,
+          "by_year": {
+            "2024": 0.9526,
+            "2025": 0.9442,
+            "2026": 0.9518
+          },
+          "months": 34,
+          "ci_low": 0.9433
+        },
+        "znak": {
+          "cases": 18768,
+          "coverage": 0.7055,
+          "by_year": {
+            "2024": 0.7522,
+            "2025": 0.7225,
+            "2026": 0.6677
+          },
+          "months": 34,
+          "ci_low": 0.6773,
+          "promised_mean": 0.6905,
+          "by_level": {
+            "0.55": {
+              "cases": 669,
+              "coverage": 0.6383,
+              "by_year": {
+                "2026": 0.6383
+              },
+              "months": 2,
+              "ci_low": 0.6383
+            },
+            "0.6": {
+              "cases": 3496,
+              "coverage": 0.6407,
+              "by_year": {
+                "2025": 0.7463,
+                "2026": 0.6342
+              },
+              "months": 8,
+              "ci_low": 0.6348
+            },
+            "0.65": {
+              "cases": 2220,
+              "coverage": 0.6824,
+              "by_year": {
+                "2025": 0.638,
+                "2026": 0.695
+              },
+              "months": 9,
+              "ci_low": 0.638
+            },
+            "0.7": {
+              "cases": 7085,
+              "coverage": 0.719,
+              "by_year": {
+                "2024": 0.724,
+                "2025": 0.7191,
+                "2026": 0.7141
+              },
+              "months": 17,
+              "ci_low": 0.695
+            },
+            "0.75": {
+              "cases": 3021,
+              "coverage": 0.7259,
+              "by_year": {
+                "2024": 0.7654,
+                "2025": 0.7036,
+                "2026": 0.6593
+              },
+              "months": 12,
+              "ci_low": 0.6802
+            },
+            "0.8": {
+              "cases": 2209,
+              "coverage": 0.7818,
+              "by_year": {
+                "2024": 0.7919,
+                "2025": 0.7765
+              },
+              "months": 9,
+              "ci_low": 0.7437
+            }
+          }
+        }
+      }
+    },
+    "bazowy": {
+      "calibration_cases": 1285,
+      "quantiles_change": {
+        "0.025": -0.00023061700000000002,
+        "0.05": -0.00018475799999999998,
+        "0.95": 0.0,
+        "0.975": 0.0
+      },
+      "p_positive": 0.8163,
+      "sign_level": 0.8,
+      "walk_forward": {
+        "przedzial_0.9": {
+          "cases": 24346,
+          "coverage": 0.9228,
+          "by_year": {
+            "2024": 0.9096,
+            "2025": 0.9238,
+            "2026": 0.9516
+          },
+          "months": 36,
+          "ci_low": 0.9049
+        },
+        "przedzial_0.95": {
+          "cases": 24346,
+          "coverage": 0.9567,
+          "by_year": {
+            "2024": 0.9472,
+            "2025": 0.9582,
+            "2026": 0.976
+          },
+          "months": 36,
+          "ci_low": 0.9475
+        },
+        "znak": {
+          "cases": 24346,
+          "coverage": 0.9143,
+          "by_year": {
+            "2024": 0.9629,
+            "2025": 0.9121,
+            "2026": 0.806
+          },
+          "months": 36,
+          "ci_low": 0.8656,
+          "promised_mean": 0.8942,
+          "by_level": {
+            "0.7": {
+              "cases": 471,
+              "coverage": 0.8068,
+              "by_year": {
+                "2026": 0.8068
+              },
+              "months": 5,
+              "ci_low": 0.7981
+            },
+            "0.75": {
+              "cases": 2320,
+              "coverage": 0.7746,
+              "by_year": {
+                "2025": 0.7895,
+                "2026": 0.7735
+              },
+              "months": 9,
+              "ci_low": 0.762
+            },
+            "0.8": {
+              "cases": 1044,
+              "coverage": 0.8352,
+              "by_year": {
+                "2025": 0.6234,
+                "2026": 0.8521
+              },
+              "months": 5,
+              "ci_low": 0.745
+            },
+            "0.85": {
+              "cases": 3597,
+              "coverage": 0.8777,
+              "by_year": {
+                "2024": 0.9427,
+                "2025": 0.889,
+                "2026": 0.8281
+              },
+              "months": 11,
+              "ci_low": 0.8051
+            },
+            "0.9": {
+              "cases": 5202,
+              "coverage": 0.9198,
+              "by_year": {
+                "2024": 0.9339,
+                "2025": 0.9044
+              },
+              "months": 12,
+              "ci_low": 0.8489
+            },
+            "0.95": {
+              "cases": 11712,
+              "coverage": 0.9622,
+              "by_year": {
+                "2024": 0.9746,
+                "2025": 0.9381
+              },
+              "months": 15,
+              "ci_low": 0.9419
+            }
+          }
+        }
+      }
+    },
+    "wysoki": {
+      "walk_forward": {
+        "przedzial_0.9": {
+          "cases": 3704,
+          "coverage": 0.882,
+          "by_year": {
+            "2024": 0.8827,
+            "2025": 0.7143
+          },
+          "months": 9,
+          "ci_low": 0.8388
+        },
+        "przedzial_0.95": {
+          "cases": 3704,
+          "coverage": 0.9341,
+          "by_year": {
+            "2024": 0.9347,
+            "2025": 0.7857
+          },
+          "months": 9,
+          "ci_low": 0.9148
+        },
+        "znak": {
+          "cases": 3704,
+          "coverage": 0.9995,
+          "by_year": {
+            "2024": 0.9995,
+            "2025": 1.0
+          },
+          "months": 9,
+          "ci_low": 0.9982,
+          "promised_mean": 0.95,
+          "by_level": {
+            "0.95": {
+              "cases": 3704,
+              "coverage": 0.9995,
+              "by_year": {
+                "2024": 0.9995,
+                "2025": 1.0
+              },
+              "months": 9,
+              "ci_low": 0.9982
+            }
+          }
+        }
+      }
+    }
+  }
+}

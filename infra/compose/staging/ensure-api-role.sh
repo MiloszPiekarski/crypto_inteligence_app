@@ -6,14 +6,15 @@
 # instruments, candles_ref, dq_status; E6) i analizy (agents, evidence, forecast_outcomes;
 # E7, dowody i metryki Ledgera; assessments: E9, oceny aktywów, decyzja właściciela
 # 03.12.2026, P8; narratives: narracje ocen, rozszerzenie 07.12.2026, ADR-0009 pkt 6;
-# signals: Ledger sygnałów, E19a, ADR-0011; carry_signals: dziennik carry, S9, decyzja S25);
+# signals: Ledger sygnałów, E19a, ADR-0011; carry_signals: dziennik carry, S9, decyzja S25;
+# funding_rates: prognoza fundingu na stronie waluty, S10b, decyzja S27);
 # recenzja E6: goatcash_readonly widzi też tabele z user_id.
 # Bez atrybutów uprzywilejowanych, sesja tylko do odczytu, limit połączeń.
 # Po migracjach (tabele muszą istnieć; migracja tworząca tabelę od nowa zgubiłaby
 # uprawnienie, więc są nadawane przy każdym wdrożeniu). Idempotentne, w jednej transakcji
 # (psql -1: błąd asercji cofa też zmianę hasła i REVOKE). Na końcu asercja: członkostwo,
 # atrybut uprzywilejowany, jakiekolwiek uprawnienie (także do kolumn, TRUNCATE, sekwencji,
-# schematu bot) poza SELECT na tych 11 tabelach, opcja GRANT, MAINTAIN, wpis ACL konta
+# schematu bot) poza SELECT na tych 12 tabelach, opcja GRANT, MAINTAIN, wpis ACL konta
 # w _timescaledb_internal poza SELECT na chunkach tych tabel i funkcja SECURITY DEFINER spoza
 # rozszerzeń (recenzja #165) = błąd i wdrożenie się przerywa.
 #
@@ -54,7 +55,7 @@ REVOKE ALL ON ALL SEQUENCES IN SCHEMA public, bot FROM goatcash_api;
 REVOKE ALL ON SCHEMA bot FROM goatcash_api;
 GRANT SELECT ON public.assets, public.instruments, public.candles_ref, public.dq_status,
     public.agents, public.evidence, public.forecast_outcomes, public.assessments,
-    public.narratives, public.signals, public.carry_signals TO goatcash_api;
+    public.narratives, public.signals, public.carry_signals, public.funding_rates TO goatcash_api;
 SELECT format('REVOKE %I FROM goatcash_api GRANTED BY %I', r.rolname, g.rolname)
 FROM pg_auth_members m
 JOIN pg_roles r ON r.oid = m.roleid
@@ -65,7 +66,8 @@ DO $$
 DECLARE
     market CONSTANT text[] := ARRAY['assets', 'instruments', 'candles_ref', 'dq_status',
                                     'agents', 'evidence', 'forecast_outcomes', 'assessments',
-                                    'narratives', 'signals', 'carry_signals'];
+                                    'narratives', 'signals', 'carry_signals',
+                                    'funding_rates'];
 BEGIN
     IF EXISTS (
         SELECT FROM pg_roles r
@@ -161,7 +163,7 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'goatcash_api: nadmiarowe uprawnienia (funkcja SECURITY DEFINER)';
     END IF;
-    -- pg_shdepend (cały klaster): poza SELECT na 11 tabelach z listy żadnej własności obiektu
+    -- pg_shdepend (cały klaster): poza SELECT na 12 tabelach z listy żadnej własności obiektu
     -- ani uprawnienia do funkcji, bazy, parametrów, uprawnień domyślnych (recenzja #141, W2)
     IF EXISTS (
         SELECT FROM pg_shdepend d
@@ -175,7 +177,8 @@ BEGIN
                                     'public.assessments'::regclass,
                                     'public.narratives'::regclass,
                                     'public.signals'::regclass,
-                                    'public.carry_signals'::regclass)
+                                    'public.carry_signals'::regclass,
+                                    'public.funding_rates'::regclass)
                         -- chunki hypertable: Timescale przenosi GRANT z candles_ref na chunki
                         -- w _timescaledb_internal (sprawdza je kontrola wyżej); nie katalog ani
                         -- konfiguracja Timescale (_timescaledb_config: zadania w tle)
