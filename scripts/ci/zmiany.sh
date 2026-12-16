@@ -6,11 +6,8 @@
 #   pnpm-workspace.yaml; obraz panelu, E12b), konfiguracji budowania panelu albo ci.yml;
 # - macOS (bramki z bash 3.2 i narzędziami BSD): tylko przy zmianie *.sh, Makefile,
 #   scripts/, gates/, infra/ albo ci.yml.
-# Wynik `macos` włącza job `gate-macos` (te same bramki co `gate`, w 4 grupach; testy.md, sekcja 4);
-# `systemy` zostaje dla joba bramki w toku (`gate-next`), gdy wróci.
 # Na main, przy ręcznym uruchomieniu i przy każdym błędzie: wszystko (bezpieczna strona).
-# Wynik w $GITHUB_OUTPUT: obrazy=true|false, macos=true|false,
-# systemy=<lista JSON systemów bramek>.
+# Wynik w $GITHUB_OUTPUT: obrazy=true|false, systemy=<lista JSON systemów bramek>.
 set -euo pipefail
 
 obrazy=true
@@ -44,7 +41,6 @@ fi
 out="${GITHUB_OUTPUT:?brak GITHUB_OUTPUT}"
 {
   echo "obrazy=$obrazy"
-  echo "macos=$macos"
   echo "systemy=$systemy"
 } >>"$out"
-echo "obrazy: $obrazy, bramki na macOS: $macos"
+echo "obrazy: $obrazy, bramki na: $systemy"

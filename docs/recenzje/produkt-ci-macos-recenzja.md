@@ -45,6 +45,19 @@ commicie tej gałęzi.
 Po poprawkach: mutacje „bez `PATH`”, „bez strażnika pustej listy”, „`continue-on-error`”,
 „bez libomp” wyłapane; `pytest scripts/tests`: 553 zielone.
 
+## Zmiana po recenzji: bez `scripts/ci/zmiany.sh`
+
+Próbne scalenie z otwartymi gałęziami pokazało konflikt w `scripts/ci/zmiany.sh` z PR #350
+(Mózg AI, M1), który wprowadza decyzję właściciela 16.12.2026 „bramki macOS tylko na main”
+(w PR tylko z etykietą `macos`). Plik należy do otwartego PR innej rozmowy, więc ta zmiana
+go nie dotyka: job `gate-macos` i `ci-ok` czytają istniejące wyjście `systemy`
+(`contains(needs.zmiany.outputs.systemy, 'macos-15')`; w `ci-ok` `MACOS` = "false" tylko przy
+dokładnym `["ubuntu-latest"]`, "true" przy `macos-15`, inaczej "" = czerwone). Nowy test
+`test_systemy_output_matches_ci_ok_expression` wiąże format wyjścia skryptu z wyrażeniem
+w `ci-ok`. Obie zmiany się uzupełniają: #350 zdejmuje macOS z PR-ów, ta skraca przebieg macOS
+na `main` z 19 jobów do 4 (wdrożenie staging czeka na CI do 120 min). actionlint (z shellcheck)
+i zizmor z `make tools`: bez uwag. Recenzent sprawdził tę zmianę osobno (niżej).
+
 ## Czego recenzent nie sprawdził
 
 Prawdziwego przebiegu `gate-macos` na GitHubie (pokaże go CI tego PR: `ci.yml` w zmianie, więc

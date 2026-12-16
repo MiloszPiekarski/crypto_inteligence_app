@@ -91,7 +91,6 @@ def test_pull_request_selects_jobs_by_changed_files(
     out = run(repo, "pull_request", base)
     assert out["obrazy"] == images
     assert json.loads(out["systemy"]) == systems
-    assert out["macos"] == ("true" if systems == BOTH else "false")
 
 
 @pytest.mark.parametrize("event", ["push", "workflow_dispatch"])
@@ -100,7 +99,6 @@ def test_main_and_manual_run_everything(repo: Path, event: str) -> None:
     out = run(repo, event, base)
     assert out["obrazy"] == "true"
     assert json.loads(out["systemy"]) == BOTH
-    assert out["macos"] == "true"
 
 
 def test_pull_request_without_base_fails(repo: Path) -> None:
@@ -121,10 +119,8 @@ def test_ci_wires_change_detection() -> None:
     strategy = cast(dict[str, dict[str, object]], jobs["gate"]["strategy"])
     # Bramki na Linuksie zawsze (dowód bramki), te same na macOS w `gate-macos` według zmian.
     assert strategy["matrix"]["os"] == ["ubuntu-latest"]
-    assert jobs["gate-macos"]["if"] == "needs.zmiany.outputs.macos == 'true'"
+    assert jobs["gate-macos"]["if"] == "contains(needs.zmiany.outputs.systemy, 'macos-15')"
     assert {"zmiany", "lint"} <= set(cast(list[str], jobs["gate-macos"]["needs"]))
-    outputs = cast(dict[str, str], jobs["zmiany"]["outputs"])
-    assert outputs["macos"] == "${{ steps.wybor.outputs.macos }}"
     assert jobs["coverage"]["needs"] == "test"
     needs = cast(list[str], jobs["ci-ok"]["needs"])
     # Wyjątek: `gate-next` (bramka etapu w toku) jest z założenia poza ci-ok, z
@@ -148,7 +144,10 @@ def ci_ok_verdict(results: dict[str, str], obrazy: str, macos: str = "true") -> 
     steps = cast(list[dict[str, object]], ci_jobs()["ci-ok"]["steps"])
     script = str(steps[0]["run"])
     env_map = cast(dict[str, str], steps[0]["env"])
-    assert env_map["MACOS"] == "${{ needs.zmiany.outputs.macos }}"
+    assert env_map["MACOS"] == (
+        "${{ needs.zmiany.outputs.systemy == '[\"ubuntu-latest\"]' && 'false' || "
+        "(contains(needs.zmiany.outputs.systemy, 'macos-15') && 'true' || '') }}"
+    )
     needs = {k: {"result": v} for k, v in results.items()}
     env = {**os.environ, "NEEDS": json.dumps(needs), "OBRAZY": obrazy, "MACOS": macos}
     return sh([BASH, "-c", script], env=env, check=False).returncode
@@ -193,3 +192,24 @@ def test_ci_ok_accepts_only_justified_skip_of_macos_gates() -> None:
     assert ci_ok_verdict(both, "false", macos="true") != 0
     for result in ["failure", "cancelled"]:
         assert ci_ok_verdict({**ALL_OK, "gate-macos": result}, "true", macos="false") != 0
+
+
+def test_systemy_output_matches_ci_ok_expression(repo: Path) -> None:
+    """`ci-ok` porównuje surowy napis `systemy` z '["ubuntu-latest"]' (pominięcie macOS
+    uzasadnione) i szuka w nim 'macos-15' (bramki macOS wymagane); format wyjścia skryptu
+    musi temu dokładnie odpowiadać."""
+    out = repo / "out.txt"
+    for event in ["pull_request", "push"]:
+        base = change(repo, f"docs/{event}.md")
+        out.write_text("")
+        env = {**os.environ, "EVENT": event, "BASE": base, "GITHUB_OUTPUT": str(out)}
+        sh([BASH, str(SCRIPT)], cwd=repo, env=env, check=True)
+        raw = dict(line.split("=", 1) for line in out.read_text().splitlines())["systemy"]
+        if event == "pull_request":
+            assert raw == '["ubuntu-latest"]', raw
+        else:
+            assert "macos-15" in raw, raw
+    expr = cast(
+        dict[str, str], cast(list[dict[str, object]], ci_jobs()["ci-ok"]["steps"])[0]["env"]
+    )
+    assert "'[\"ubuntu-latest\"]'" in expr["MACOS"]

@@ -38,7 +38,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       obrazy: ${{ steps.wybor.outputs.obrazy }}
-      macos: ${{ steps.wybor.outputs.macos }}
       systemy: ${{ steps.wybor.outputs.systemy }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -428,7 +427,9 @@ jobs:
     # 60 min (`wait-for-ci.sh` czeka na CI do 120 min).
     name: 8 bramki macOS ${{ matrix.grupa }} (G${{ join(matrix.bramki, ', G') }})
     needs: [lint, zmiany]
-    if: needs.zmiany.outputs.macos == 'true'
+    # Bramki na macOS według `systemy` z joba `zmiany` (na main zawsze; w PR według reguły
+    # `scripts/ci/zmiany.sh`).
+    if: contains(needs.zmiany.outputs.systemy, 'macos-15')
     runs-on: macos-15
     timeout-minutes: ${{ matrix.limit }}
     strategy:
@@ -536,6 +537,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           OBRAZY: ${{ needs.zmiany.outputs.obrazy }}
-          MACOS: ${{ needs.zmiany.outputs.macos }}
+          # "false" tylko przy jawnym wyniku „sam Linux”; brak albo inny wynik: "" (czerwone).
+          MACOS: ${{ needs.zmiany.outputs.systemy == '["ubuntu-latest"]' && 'false' || (contains(needs.zmiany.outputs.systemy, 'macos-15') && 'true' || '') }}
         run: |
           printf '%s' "$NEEDS" | python3 -c 'import json,os,sys; d=json.load(sys.stdin); zbedne={"images": os.environ["OBRAZY"]=="false", "gate-macos": os.environ["MACOS"]=="false"}; ok=lambda k,r: r=="success" or (r=="skipped" and zbedne.get(k, False) and d["zmiany"]["result"]=="success"); bad=[k for k,v in d.items() if not ok(k,v["result"])]; print("czerwone:", bad) if bad else print("OK"); sys.exit(1 if bad else 0)'
