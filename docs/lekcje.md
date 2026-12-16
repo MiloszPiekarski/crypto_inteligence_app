@@ -1179,6 +1179,25 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
   i uruchamiamy testy, które je zapisują, do zielonego; nagłówki, etykiety i opisy piszemy
   opisowo (tryb rozkazujący tylko w przyciskach i odnośnikach, „otwórz” nigdy).
 
+## E20 (Mózg AI, ADR-0012, plan 16.12.2026)
+
+Wpis umieszczony przed sekcją E19, żeby nie kolidować z równoległą pracą nad S10b–S13 (druga
+rozmowa dopisuje na końcu pliku).
+
+- **Próg w bramce trzeba przeliczyć, zanim się go zapisze** (recenzja planu M0): „PSR ≥ 95%”
+  po 4–8 tygodniach paper wymagałby rocznego Sharpe 4–6, a „pokrycie 77–83%” przy n = 300
+  odrzuca poprawny przedział w 19% przypadków. Dla każdego progu statystycznego liczymy
+  moc i odsetek fałszywych odrzuceń przy prawdziwej hipotezie, zanim trafi do `testy.md`.
+- **Dolna granica z tych samych danych, na których wybrano próg, kłamie**: wybór punktu
+  na krzywej ryzyko–pokrycie i bootstrap dolnej granicy potrzebują rozłącznych okien,
+  a wiele podzbiorów (rodzina × reżim × koszyk) korekty na liczbę prób.
+- **Zamrożony okres a nowe źródło danych**: „ostatnie 6 miesięcy zamrożone” zjada całe
+  dane, których zapis dopiero się zaczął. Przy planowaniu testu poza próbą trzeba sprawdzić,
+  od kiedy istnieje każda cecha.
+- **`biome check` formatuje też tabele w Markdown**: zmiana dokumentacji bez
+  `pre-commit run` kończy się czerwonym lintem w CI (PR #347); po każdej edycji
+  dokumentów uruchamiać hook `biome-check` na zmienionych plikach.
+
 ## E19 (ścieżka sygnałów, ADR-0011, 13.12.2026)
 
 - Test właściwości strategii planu (Hypothesis) znalazł strefę wejścia sięgającą stopu przy
