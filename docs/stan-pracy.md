@@ -80,6 +80,11 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   bramki macOS tylko na main”): 17 zadań macOS w każdym PR obu rozmów blokowało kolejkę
   runnerów; wdrożenia staging `764c5cb` (S10b) i `e98d6b4` (#347) padły przez limit 120 min
   czekania na CI, nie przez kod. Zmiana w `scripts/ci/zmiany.sh` i `ci.yml` (w PR #350).
+- **Poprawka testu Ansible (G3)** (właściciel: „zrób poprawkę testu ansible od razu”):
+  G3 padało na #350 przez lustra Ubuntu w trakcie synchronizacji i przez wyścig list
+  pakietów (drugi przebieg doinstalowywał poprawki wydane w trakcie pierwszego). Rola docker
+  nie odświeża już list przy każdym przebiegu i kończy się aktualizacją na ostatnich listach;
+  obraz testowy pobiera z ponowieniami (lekcja E20).
 - **Zgoda właściciela 16.12.2026** („tak, uruchom po scaleniu”) na pierwsze uruchomienie
   `stream-record.yml` po scaleniu #350 i udanym wdrożeniu.
 - **Następne:** PR (a2) po scaleniu #342–#345 drugiej rozmowy (migracja, rola bazy, usługa

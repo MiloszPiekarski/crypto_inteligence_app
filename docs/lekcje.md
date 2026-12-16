@@ -1201,6 +1201,12 @@ rozmowa dopisuje na końcu pliku).
 - **Proxy sesji w chmurze nie przepuszcza WebSocketów ani portów ≠ 443** (`/root/.ccr/README.md`,
   „Not supported through the proxy”): dopuszczenie hosta w środowisku nie pomaga. Nagrania
   z prawdziwych strumieni robimy na serwerze staging workflow-em (jak kasety REST w E4).
+- **Idempotencja `dist-upgrade` zależy od chwili odświeżenia list** (G3 na PR #350,
+  16.12.2026): rola base aktualizowała system z list z początku przebiegu, a dodanie
+  repozytorium Docker odświeżało je kilka minut później; gdy Ubuntu wydało poprawki w tym
+  oknie, drugi przebieg (listy „świeże”, bez odświeżenia) je doinstalowywał. Aktualizacja
+  musi iść po ostatnim odświeżeniu list w przebiegu (rola docker), a lustra Ubuntu w trakcie
+  synchronizacji wymagają ponowień pobierania (`Acquire::Retries`).
 - **`biome check` formatuje też tabele w Markdown**: zmiana dokumentacji bez
   `pre-commit run` kończy się czerwonym lintem w CI (PR #347); po każdej edycji
   dokumentów uruchamiać hook `biome-check` na zmienionych plikach.

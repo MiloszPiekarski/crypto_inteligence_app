@@ -8,7 +8,9 @@ ENV DEBIAN_FRONTEND=noninteractive
 # Ubuntu po aktualizacjach, więc ich przypięcie psułoby test bez zysku. Bez wyjątku hadolint
 # zgłasza DL3008 (sprawdzone 25.11.2026).
 # hadolint ignore=DL3008
-RUN apt-get update -qq \
+# Ponowienia pobierania: lustra Ubuntu w trakcie synchronizacji zwracają czasem plik
+# o złym rozmiarze (G3 na PR #350, 16.12.2026: „File has unexpected size”).
+RUN apt-get -o Acquire::Retries=5 update -qq \
     && apt-get install -y -qq --no-install-recommends systemd systemd-sysv python3 sudo \
        openssh-server iproute2 kmod udev e2fsprogs ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
