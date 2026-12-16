@@ -12,10 +12,14 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
+from goatcash.marketdata._impl import external
+from goatcash.marketdata._impl.derivatives import HOUR_MS
 from goatcash.marketdata._impl.external import (
     CM_METRICS,
+    CM_URL,
     DAY_MS,
-    HOUR_MS,
+    FNG_URL,
+    MAX_BYTES,
     DailyRow,
     ExternalJob,
     InMemoryExternalStore,
@@ -98,7 +102,7 @@ class FakeBinance:
         assert method == "publicGetKlines"
         self.calls.append(params)
         start = max(int(params["startTime"]), self.listed)
-        out = []
+        out: list[list[Any]] = []
         for i in range(500):
             t = start + i * HOUR_MS
             if t >= self.now:
@@ -202,3 +206,129 @@ def test_inmemory_daily_keeps_first_value() -> None:
     assert s.write_daily([row]) == (0, 0)
     assert s.write_daily([DailyRow("alternative", "fng", "", 0, 11.0)]) == (0, 1)
     assert s.daily[("alternative", "fng", "", 0)] == (11.0, 10.0, True)
+
+
+def test_in_progress_candle_and_current_day_are_dropped() -> None:
+    """Recenzja S17, W2: świeca Coinbase, która trwa, i bieżący dzień Coin Metrics i DefiLlama
+    nie są zapisywane (te filtry wcześniej nie miały testu)."""
+    cb = load("cb.json")  # najnowsza świeca 03:00 UTC 15.12.2026
+    last = 1797303600 * 1000
+    assert max(r.ts_ms for r in coinbase_candles(cb, "BTC", last + HOUR_MS)) == last
+    assert max(r.ts_ms for r in coinbase_candles(cb, "BTC", last + HOUR_MS - 1)) == last - HOUR_MS
+    cm = load("cm.json")
+    days = sorted({r.day_ms for r in coinmetrics(cm, NOW)})
+    newest = days[-1]
+    assert newest not in {r.day_ms for r in coinmetrics(cm, newest + DAY_MS - 1)}  # dzień trwa
+    assert newest in {r.day_ms for r in coinmetrics(cm, newest + DAY_MS)}
+    st = load("stable.json")
+    sday = max(int(r["date"]) * 1000 for r in st)
+    assert sday not in {r.day_ms for r in stablecoins(st, sday + DAY_MS - 1)}
+    assert sday in {r.day_ms for r in stablecoins(st, sday + DAY_MS)}
+    fday = max(int(r["timestamp"]) * 1000 for r in load("fng.json")["data"])
+    assert fday in {r.day_ms for r in fear_greed(load("fng.json"), fday)}  # publikowany 00:00
+    assert fday not in {r.day_ms for r in fear_greed(load("fng.json"), fday - 1)}
+
+
+def test_coinmetrics_pages_only_from_its_own_host() -> None:
+    """Recenzja S17, W2 i D3: strony Coin Metrics (`next_page_url`) tylko z tego samego adresu."""
+    page2 = f"{CM_URL}?page=2"
+    other = "https://example.org/x"
+    seen: list[str] = []
+    day = (NOW // DAY_MS - 2) * DAY_MS
+    t = datetime.fromtimestamp(day / 1000, UTC).strftime("%Y-%m-%dT%H:%M:%S.000000000Z")
+
+    def fetch(url: str) -> Any:
+        seen.append(url)
+        if "coinmetrics" not in url:
+            return {"data": []} if "alternative" in url else []
+        if url == page2:
+            return {"data": [{"asset": "eth", "time": t, "TxCnt": "2"}], "next_page_url": other}
+        return {"data": [{"asset": "btc", "time": t, "TxCnt": "1"}], "next_page_url": page2}
+
+    store = InMemoryExternalStore()
+    r = ExternalJob(store, [], binance=None, fetch=fetch, coinbase_pages=0).run(
+        NOW, log=lambda _: None
+    )
+    assert r.daily["coinmetrics"] == 2
+    assert other not in seen
+    assert page2 in seen
+
+
+def test_http_json_refuses_unknown_hosts_redirects_and_huge_bodies(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with pytest.raises(ValueError, match="znane"):
+        http_json("https://example.org/api")
+    with pytest.raises(ValueError, match="znane"):
+        http_json("http://api.alternative.me/fng/")
+
+    class Resp:
+        def __init__(self, body: bytes) -> None:
+            self.body = body
+
+        def read(self, n: int) -> bytes:
+            return self.body[:n]
+
+        def __enter__(self) -> Resp:
+            return self
+
+        def __exit__(self, *a: object) -> None:
+            return None
+
+    def opener(body: bytes) -> Any:
+        def open_(req: object, timeout: float) -> Resp:
+            return Resp(body)
+
+        return open_
+
+    monkeypatch.setattr(external._OPENER, "open", opener(b"x" * (MAX_BYTES + 5)))  # pyright: ignore[reportPrivateUsage]
+    with pytest.raises(ValueError, match="za duża"):
+        http_json(FNG_URL.format(n=1))
+    monkeypatch.setattr(external._OPENER, "open", opener(b'{"ok": 1}'))  # pyright: ignore[reportPrivateUsage]
+    assert http_json(FNG_URL.format(n=1)) == {"ok": 1}
+    assert external._NoRedirect().redirect_request() is None  # pyright: ignore[reportPrivateUsage]
+
+
+def test_missing_asset_is_an_error_not_endless_backfill() -> None:
+    """Recenzja S17, D2: bez aktywa w `assets` zapis jest pusty; to błąd, a nie cicha pętla."""
+
+    class NoAsset(InMemoryExternalStore):
+        def write_klines(self, rows: Any) -> int:
+            return 0
+
+    start = NOW // HOUR_MS * HOUR_MS - 10 * HOUR_MS
+    job = ExternalJob(NoAsset(), ["XYZ"], binance=FakeBinance(start, NOW // HOUR_MS * HOUR_MS),
+                      fetch=FakeHttp(), history_from_ms=start, coinbase_pages=0)  # fmt: skip
+    r = job.run(NOW, log=lambda _: None)
+    assert "brak aktywa XYZ" in r.failed["binance:XYZ"]
+
+
+def test_time_budget_stops_backfill_and_beats() -> None:
+    """Recenzja S17, D4: uzupełnianie historii kończy się po budżecie czasu, z heartbeat."""
+    t = [0.0]
+
+    def clock() -> float:
+        t[0] += 1.0  # każde sprawdzenie: 1 s
+        return t[0]
+
+    beats: list[int] = []
+    start = NOW // HOUR_MS * HOUR_MS - 5000 * HOUR_MS
+    bn = FakeBinance(start, NOW // HOUR_MS * HOUR_MS)
+    job = ExternalJob(InMemoryExternalStore(), ["BTC", "ETH"], binance=bn, fetch=FakeHttp(),
+                      history_from_ms=start, coinbase_pages=0, clock=clock,
+                      budget_ms=3500)  # fmt: skip
+    job.run(NOW, log=lambda _: None, on_progress=lambda: beats.append(1))
+    assert 1 <= len(bn.calls) <= 3  # budżet 3,5 s przy 1 s na sprawdzenie
+    assert beats
+
+
+def test_daily_sources_refetched_only_when_due() -> None:
+    """Recenzja S17, D7: dane dzienne pobierane, gdy brakuje dnia albo co 6 h (poprawki)."""
+    http = FakeHttp()
+    job = ExternalJob(InMemoryExternalStore(), [], binance=None, fetch=http, coinbase_pages=0)
+    job.run(NOW, log=lambda _: None)
+    n = len([u for u in http.urls if "llama" in u])
+    job.run(NOW + HOUR_MS, log=lambda _: None)  # dzień już jest, minęła godzina: bez pobrania
+    assert len([u for u in http.urls if "llama" in u]) == n
+    job.run(NOW + 6 * HOUR_MS, log=lambda _: None)  # po 6 h: poprawki
+    assert len([u for u in http.urls if "llama" in u]) == n + 1

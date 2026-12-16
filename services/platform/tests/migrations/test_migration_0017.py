@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -103,6 +104,9 @@ def test_daily_point_in_time(migrated: str) -> None:
     for params, err in (
         (("coinmetrics", "TxCnt", "BTC", "2026-01-06", 100.0, 90.0), "pierwsza wartość"),
         (("coinmetrics", "TxCnt", "BTC", "2099-01-01", 1.0, 1.0), None),  # dzień z przyszłości
+        # dzień, który jeszcze trwa: Coin Metrics i DefiLlama nie (recenzja S17, D5)
+        (("coinmetrics", "TxCnt", "BTC", str(datetime.now(UTC).date()), 1.0, 1.0), None),
+        (("defillama", "stable_usd", "", str(datetime.now(UTC).date()), 1.0, 1.0), None),
         (("coinmetrics", "Tx Cnt", "BTC", "2026-01-07", 1.0, 1.0), None),
         (("coinmetrics", "TxCnt", "btc", "2026-01-07", 1.0, 1.0), None),
         (("glassnode", "TxCnt", "BTC", "2026-01-07", 1.0, 1.0), None),
@@ -123,6 +127,18 @@ def test_daily_point_in_time(migrated: str) -> None:
         f"SELECT value, first_value, now() - revised_at < interval '1 minute' FROM ext_daily {key}",
     )
     assert got == [(120.0, 100.0, True)]  # chwila poprawki z bazy, nie z zapytania
+    # historia: każda zobaczona wartość, tylko do dopisywania (recenzja S17, W1)
+    execute(migrated, f"UPDATE ext_daily SET value = 130 {key}")
+    hist = execute(
+        migrated,
+        "SELECT value FROM ext_daily_values WHERE source = 'coinmetrics' AND series = 'TxCnt' "
+        "AND day = '2026-01-05' ORDER BY seen_at",
+    )
+    assert hist == [(100.0,), (120.0,), (130.0,)]
+    with pytest.raises(psycopg.errors.RaiseException, match="tylko do dopisywania"):
+        execute(migrated, "UPDATE ext_daily_values SET value = 1")
+    # strach i chciwość dnia D publikowany o 00:00 UTC D: dzisiejszy dzień dozwolony
+    execute(migrated, DAILY, ("alternative", "fng", "", str(datetime.now(UTC).date()), 50.0, 50.0))
     for sql in (
         f"UPDATE ext_daily SET first_value = 120 {key}",
         f"UPDATE ext_daily SET first_seen_at = now() - interval '1 year' {key}",

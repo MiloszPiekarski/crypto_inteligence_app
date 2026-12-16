@@ -49,7 +49,7 @@ PUBLIC_TABLES = {
     # Tryb cienia hipotez kierunkowych (0016, S16)
     "shadow_ledger",
     # Nowe źródła danych dla H2 (0017, S17)
-    "ext_klines", "ext_daily",
+    "ext_klines", "ext_daily", "ext_daily_values",
     # Teksty
     "news_items", "news_events", "embeddings",
     # Użytkownicy (Better Auth + nasze)

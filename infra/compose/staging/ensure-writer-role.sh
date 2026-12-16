@@ -10,7 +10,7 @@
 #     kontrolne, outbox (zapis świec i publikacja candle.closed); od E19c (ADR-0011) funding
 #     i open interest kontraktów wieczystych (`funding_rates`, `open_interest`); od S17
 #     (decyzja S35) nowe źródła dla H2 (`ext_klines`: świece Binance i Coinbase, `ext_daily`:
-#     Coin Metrics, DefiLlama, strach i chciwość).
+#     Coin Metrics, DefiLlama, strach i chciwość; `ext_daily_values`: historia poprawek).
 #   goatcash_worker (proces worker, E7): odczyt cen referencyjnych, zapis cech, rejestr agentów,
 #     dowody, rozliczenia Ledgera, outbox (features.ready, evidence.published i od E9
 #     assessment.updated); od E9 (decyzja właściciela 03.12.2026, P8) zapis ocen
@@ -102,6 +102,9 @@ case "$KIND" in
     # UPDATE tylko bieżącej wartości (pierwszej i chwili jej zobaczenia nie da się zmienić)
     GRANTS+=";ext_klines=SELECT,INSERT(source|asset_id|quote|ts|open|high|low|close|volume|taker_buy)"
     GRANTS+=";ext_daily=SELECT,INSERT(source|series|asset|day|value|first_value),UPDATE(value)"
+    # historia wartości dziennych tylko do dopisywania (wpis robi wyzwalacz `ext_daily` z prawami
+    # konta, które zapisuje; bez seen_at: chwila z bazy; bez UPDATE i DELETE; recenzja S17, W1)
+    GRANTS+=";ext_daily_values=INSERT(source|series|asset|day|value)"
     GRANTS+=";$OUTBOX"
     ;;
   worker)

@@ -160,7 +160,7 @@ def serve(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
                 beat()
             if external is not None:  # S17: nowe źródła (Binance, Coinbase, dane dzienne)
                 try:
-                    cast(Any, external).run(ing.now_ms(), log=log)
+                    cast(Any, external).run(ing.now_ms(), log=log, on_progress=beat)
                 except Exception as exc:  # nowe źródła nie zatrzymują świec
                     log(f"ingest: nowe źródła BŁĄD {type(exc).__name__}: {str(exc)[:300]}")
                 beat()

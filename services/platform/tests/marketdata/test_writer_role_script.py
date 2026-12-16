@@ -243,6 +243,10 @@ REWRITES = {
         "UPDATE ext_daily SET day = day",
         "INSERT INTO ext_daily (first_seen_at) VALUES (now())",
         "DELETE FROM ext_daily",
+        "UPDATE ext_daily_values SET value = 0",
+        "DELETE FROM ext_daily_values",
+        "INSERT INTO ext_daily_values (seen_at) VALUES (now())",
+        "SELECT count(*) FROM ext_daily_values",
     ],
     "worker": [
         "UPDATE evidence SET content_hash = repeat('0', 64)",
@@ -869,6 +873,11 @@ def test_ingest_account_writes_external_sources(db_url: str, work: Path) -> None
                 "WHERE asset = 'S17B'"
             ).fetchall()
         assert got == [(120.0, 100.0, True)]
+        with psycopg.connect(db_url) as conn:  # historia: pierwsza wartość i poprawka (W1)
+            hist = conn.execute(
+                "SELECT value FROM ext_daily_values WHERE asset = 'S17B' ORDER BY seen_at"
+            ).fetchall()
+        assert hist == [(100.0,), (120.0,)]
     finally:
         admin(db_url, "DELETE FROM ext_daily WHERE asset = 'S17B'")
         admin(db_url, "DELETE FROM ext_klines WHERE asset_id IN "

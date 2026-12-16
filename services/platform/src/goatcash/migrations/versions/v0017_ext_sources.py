@@ -13,6 +13,11 @@ stablecoinów) i alternative.me (strach i chciwość), punktowo w czasie: pierws
 się ich zmienić; poprawka źródła zmienia tylko `value`, a chwilę poprawki (`revised_at`)
 ustawia wyzwalacz. Worker (S18) bierze do decyzji tylko wartości zobaczone przed nią.
 
+`ext_daily_values`: każda wartość, jaką zobaczyliśmy (pierwsza i każda poprawka), z chwilą
+z bazy, tylko do dopisywania (wyzwalacz `ext_daily`); wartość znana w chwili T = ostatni
+wiersz z `seen_at` ≤ T (niezależna recenzja S17, W1: sama pierwsza i ostatnia wartość nie
+pozwalały odtworzyć stanu po kolejnej poprawce).
+
 Zapis kontem ingest (INSERT bez kolumn chwil, UPDATE tylko `value`), odczyt `goatcash_readonly`.
 """
 
@@ -57,11 +62,31 @@ CREATE TABLE ext_daily (
     first_seen_at timestamptz NOT NULL DEFAULT now(),
     revised_at    timestamptz,
     PRIMARY KEY (source, series, asset, day),
-    -- dzień już rozpoczęty w chwili pierwszego zapisu (bez dni z przyszłości)
-    CHECK (day <= (first_seen_at AT TIME ZONE 'UTC')::date),
+    -- bez dni z przyszłości; dzień Coin Metrics i DefiLlama zakończony w chwili pierwszego
+    -- zapisu, strach i chciwość dnia D publikowany o 00:00 UTC D (recenzja S17, D5)
+    CHECK (day <= (first_seen_at AT TIME ZONE 'UTC')::date
+           - (CASE WHEN source = 'alternative' THEN 0 ELSE 1 END)),
     CHECK (revised_at IS NULL OR revised_at >= first_seen_at)
 );
 CREATE INDEX ext_daily_day ON ext_daily (source, day);
+
+CREATE TABLE ext_daily_values (
+    source   text NOT NULL,
+    series   text NOT NULL,
+    asset    text NOT NULL,
+    day      date NOT NULL,
+    value    double precision NOT NULL,
+    seen_at  timestamptz NOT NULL DEFAULT clock_timestamp(),
+    FOREIGN KEY (source, series, asset, day) REFERENCES ext_daily ON DELETE CASCADE
+);
+CREATE INDEX ext_daily_values_key ON ext_daily_values (source, series, asset, day, seen_at);
+
+CREATE FUNCTION ext_daily_values_only_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'ext_daily_values: historia wartości tylko do dopisywania';
+END $$;
+CREATE TRIGGER ext_daily_values_only_insert BEFORE UPDATE ON ext_daily_values
+    FOR EACH ROW EXECUTE FUNCTION ext_daily_values_only_insert();
 
 CREATE FUNCTION ext_daily_stamp() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -86,11 +111,26 @@ END $$;
 CREATE TRIGGER ext_daily_stamp BEFORE INSERT OR UPDATE ON ext_daily
     FOR EACH ROW EXECUTE FUNCTION ext_daily_stamp();
 
-GRANT SELECT ON ext_klines, ext_daily TO goatcash_readonly;
+-- każda nowa wartość (pierwsza i poprawka) trafia do historii z chwilą z bazy
+CREATE FUNCTION ext_daily_history() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'INSERT' OR NEW.value IS DISTINCT FROM OLD.value THEN
+        INSERT INTO ext_daily_values (source, series, asset, day, value)
+        VALUES (NEW.source, NEW.series, NEW.asset, NEW.day, NEW.value);
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER ext_daily_history AFTER INSERT OR UPDATE ON ext_daily
+    FOR EACH ROW EXECUTE FUNCTION ext_daily_history();
+
+GRANT SELECT ON ext_klines, ext_daily, ext_daily_values TO goatcash_readonly;
 """
 
 _DOWN = """
+DROP TABLE ext_daily_values;
+DROP FUNCTION ext_daily_values_only_insert();
 DROP TABLE ext_daily;
+DROP FUNCTION ext_daily_history();
 DROP FUNCTION ext_daily_stamp();
 DROP TABLE ext_klines;
 """

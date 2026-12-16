@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import math
+import time
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Sequence
@@ -57,16 +58,35 @@ STABLE_URL = "https://stablecoins.llama.fi/stablecoincharts/all"
 CM_URL = "https://community-api.coinmetrics.io/v4/timeseries/asset-metrics"
 CB_URL = "https://api.exchange.coinbase.com/products/{p}/candles"
 
+HOSTS = frozenset(urllib.parse.urlparse(u).netloc for u in (FNG_URL, STABLE_URL, CM_URL, CB_URL))
+MAX_BYTES = 20 * 1024 * 1024  # DefiLlama ok. 1,4 MB (16.12.2026)
+DAILY_EVERY_MS = 6 * HOUR_MS  # ponowne pobranie dni już zapisanych (poprawki), recenzja D7
+BUDGET_MS = 600_000  # czas uzupełniania historii w jednym cyklu (recenzja S17, D4)
+
 Fetch = Callable[[str], Any]  # adres → zdekodowany JSON
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Bez przekierowań (recenzja S17, D3): odpowiedź tylko ze stałego adresu https."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect())
+
+
 def http_json(url: str, timeout: float = 30.0) -> Any:
-    """GET bez klucza, z ogólną nazwą klienta (bez danych właściciela)."""
-    if not url.startswith("https://"):
-        raise ValueError("tylko https")
+    """GET bez klucza, z ogólną nazwą klienta (bez danych właściciela), bez przekierowań
+    i z limitem rozmiaru odpowiedzi (`MAX_BYTES`)."""
+    if not url.startswith("https://") or urllib.parse.urlparse(url).netloc not in HOSTS:
+        raise ValueError("tylko https i znane źródła")
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})  # noqa: S310 (https, stałe adresy)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
-        return json.loads(resp.read().decode("utf-8"))
+    with _OPENER.open(req, timeout=timeout) as resp:
+        body = resp.read(MAX_BYTES + 1)
+    if len(body) > MAX_BYTES:
+        raise ValueError("odpowiedź za duża")
+    return json.loads(body.decode("utf-8"))
 
 
 @dataclass(frozen=True, slots=True)
@@ -217,6 +237,8 @@ class ExternalJob:
         history_from_ms: int = HISTORY_FROM_MS,
         binance_pages: int = BINANCE_PAGES,
         coinbase_pages: int = COINBASE_PAGES,
+        clock: Callable[[], float] = time.monotonic,
+        budget_ms: int = BUDGET_MS,
     ) -> None:
         self.store = store
         self.bases = list(bases)
@@ -225,6 +247,24 @@ class ExternalJob:
         self.history_from_ms = history_from_ms
         self.binance_pages = binance_pages
         self.coinbase_pages = coinbase_pages
+        self.clock = clock
+        self.budget_ms = budget_ms
+        self._deadline = math.inf
+        self._fetched: dict[str, int] = {}  # źródło dzienne → chwila ostatniego pobrania
+        self._beat: Callable[[], None] = lambda: None
+
+    def _time_left(self) -> bool:
+        """Czy zostało czasu na kolejne zapytanie uzupełniania historii (recenzja S17, D4)."""
+        self._beat()
+        return self.clock() * 1000 < self._deadline
+
+    def _written(self, rows: Sequence[KlineRow], source: str, base: str, quote: str) -> int:
+        n = self.store.write_klines(rows)
+        if n == 0 and self.store.last_kline(source, base, quote) is None:
+            # recenzja S17, D2: bez aktywa w `assets` zapis jest pusty, a każdy cykl pobierałby
+            # historię od początku
+            raise ValueError(f"brak aktywa {base} w tabeli assets")
+        return n
 
     def _binance(self, base: str, now_ms: int) -> int:
         assert self.binance is not None  # noqa: S101
@@ -232,7 +272,7 @@ class ExternalJob:
         start = self.history_from_ms if last is None else last + HOUR_MS
         n = 0
         for _ in range(self.binance_pages):
-            if start + HOUR_MS > now_ms:
+            if start + HOUR_MS > now_ms or not self._time_left():
                 break
             raw = self.binance(
                 "publicGetKlines",
@@ -241,7 +281,7 @@ class ExternalJob:
             rows = binance_klines(raw, base, now_ms)
             if not rows:  # nic zamkniętego po `start` (Binance zwraca świece od notowania)
                 break
-            n += self.store.write_klines(rows)
+            n += self._written(rows, "binance", base, "USDT")
             start = rows[-1].ts_ms + HOUR_MS
         return n
 
@@ -250,7 +290,7 @@ class ExternalJob:
         start = self.history_from_ms if last is None else last + HOUR_MS
         n = 0
         for _ in range(self.coinbase_pages):
-            if start + HOUR_MS > now_ms:
+            if start + HOUR_MS > now_ms or not self._time_left():
                 break
             end = min(start + (COINBASE_LIMIT - 1) * HOUR_MS, now_ms // HOUR_MS * HOUR_MS - HOUR_MS)
             q = urllib.parse.urlencode({
@@ -261,7 +301,7 @@ class ExternalJob:
             rows = coinbase_candles(self.fetch(f"{CB_URL.format(p=f'{base}-USD')}?{q}"), base,
                                     now_ms)  # fmt: skip
             if rows:
-                n += self.store.write_klines(rows)
+                n += self._written(rows, "coinbase", base, "USD")
             start = end + HOUR_MS  # okno bez świec (brak transakcji): dalej
         return n
 
@@ -270,15 +310,36 @@ class ExternalJob:
         out: dict[str, list[DailyRow]] = {}
         steps: dict[str, Callable[[], list[DailyRow]]] = {
             "alternative": lambda: self._fng(now_ms),
-            "defillama": lambda: stablecoins(self.fetch(STABLE_URL), now_ms),
+            "defillama": lambda: self._recent(
+                "defillama", stablecoins(self.fetch(STABLE_URL), now_ms)
+            ),
             "coinmetrics": lambda: self._coinmetrics(now_ms),
         }
         for name, step in steps.items():
+            if not self._daily_due(name, now_ms):
+                continue
             try:
                 out[name] = step()
+                self._fetched[name] = now_ms
             except Exception as exc:
                 failed[name] = _err(exc)
         return out
+
+    def _recent(self, source: str, rows: list[DailyRow]) -> list[DailyRow]:
+        """Po uzupełnieniu historii tylko ostatnie `CM_REVISE_DAYS` dni (źródło zwraca całą
+        historię, ok. 3300 dni; recenzja S17, D7)."""
+        last = self.store.last_day(source)
+        if last is None:
+            return rows
+        return [r for r in rows if r.day_ms >= last - CM_REVISE_DAYS * DAY_MS]
+
+    def _daily_due(self, source: str, now_ms: int) -> bool:
+        """Źródło dzienne pobieramy, gdy brakuje ostatniego zakończonego dnia albo minęło
+        `DAILY_EVERY_MS` od ostatniego pobrania (poprawki); recenzja S17, D7."""
+        last = self.store.last_day(source)
+        want = _day(now_ms) if source == "alternative" else _day(now_ms) - DAY_MS
+        fetched = self._fetched.get(source)
+        return last is None or last < want or fetched is None or now_ms - fetched >= DAILY_EVERY_MS
 
     def _fng(self, now_ms: int) -> list[DailyRow]:
         last = self.store.last_day("alternative")
@@ -308,8 +369,13 @@ class ExternalJob:
             url = str(nxt) if isinstance(nxt, str) and nxt.startswith(CM_URL) else None
         return rows
 
-    def run(self, now_ms: int, log: Callable[[str], None] = print) -> ExternalResult:
+    def run(
+        self, now_ms: int, log: Callable[[str], None] = print,
+        on_progress: Callable[[], None] | None = None,
+    ) -> ExternalResult:  # fmt: skip
         res = ExternalResult()
+        self._beat = on_progress or (lambda: None)
+        self._deadline = self.clock() * 1000 + self.budget_ms
         for base in self.bases if self.binance is not None else []:
             try:
                 res.klines[f"binance:{base}"] = self._binance(base, now_ms)
