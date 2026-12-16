@@ -1190,6 +1190,11 @@ rozmowa dopisuje na końcu pliku).
   zielony. Proces czeka na pierwsze zakończone zadanie, kończy się kodem ≠ 0 (restart
   Dockera), a heartbeat mierzy przepływ danych, nie życie pętli. Pliki dopisywane członami
   gzip: nowy plik na każde uruchomienie, bo człon ucięty przez awarię psuje odczyt reszty.
+- **Archiwum Ubuntu bywa chwilowo niespójne, a `-q` chowa przyczynę** (PR #350, 16.12.2026):
+  G3 padało trzy razy na `apt` (rozmiar pliku przy synchronizacji kopii, kod 100 bez treści
+  przy `docker build -q`, 404 z `security.ubuntu.com`, gdy indeks wyprzedził pliki; ten sam
+  plik minutę później zwracał 200). Zadania `apt` w rolach mają `retries: 5` i `delay: 30`
+  (dotyczy też prawdziwego serwera), a test buduje obraz z logiem i do 3 prób.
 - **Docker Hub anonimowo z runnerów GitHuba to loteria** (PR #350, 16.12.2026): trzy przebiegi
   z rzędu z 13 bramkami czerwonymi przed testami (429, potem 401 z `auth.docker.io`).
   Ponawianie nie pomaga, gdy limit dotyczy całej puli adresów; demon Dockera w bramkach
