@@ -375,8 +375,11 @@ decyzją zapisaną w roadmapie, nigdy po wyniku na zamrożonym okresie.
 **Szybsze CI w ścieżce pracy (ADR-0008, punkt 7; jawne odstępstwo od kroku 3):** job
 `zmiany` w `ci.yml` sprawdza pliki zmienione w PR. Obrazy (build i Trivy amd64 i arm64)
 budują się w PR tylko przy zmianie `Dockerfile`, `.dockerignore`, `pyproject.toml`, `uv.lock`
-albo `ci.yml`; bramki na macOS (bash 3.2, narzędzia BSD) tylko przy zmianie `*.sh`,
-`Makefile`, `scripts/`, `gates/`, `infra/` albo `ci.yml`. Na `main` i przy ręcznym
+albo `ci.yml`; bramki na macOS (bash 3.2, narzędzia BSD) w PR tylko z etykietą `macos`
+(decyzja właściciela 16.12.2026: „zrób bramki macOS tylko na main”; 17 zadań macOS w każdym
+PR blokowało kolejkę runnerów, a wdrożenie staging dwa razy przekroczyło 120 min czekania na
+CI). Błąd widoczny tylko na macOS wychodzi więc dopiero na `main` i jest naprawiany od razu
+kolejnym PR-em (z etykietą `macos`). Na `main` i przy ręcznym
 uruchomieniu zawsze działa wszystko, a wdrożenie staging czeka na zielone `ci-ok` na `main`.
 `ci-ok` akceptuje pominięcie (`skipped`) tylko dla joba obrazów; job `zmiany` musi być
 zielony. Raport pokrycia zależy od testów, nie od obrazów.

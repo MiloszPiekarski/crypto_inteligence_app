@@ -54,6 +54,12 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   kończyły połączenie) i 15 uwag, wszystkie poprawione z testami (M29). WebSockety nie przechodzą przez
   proxy sesji asystenta, więc kasety nagrywa `stream-record.yml` na serwerze (M28): pierwsze
   uruchomienie czeka na zgodę właściciela.
+- **Bramki macOS w PR tylko z etykietą `macos`** (decyzja właściciela 16.12.2026: „zrób
+  bramki macOS tylko na main”): 17 zadań macOS w każdym PR obu rozmów blokowało kolejkę
+  runnerów; wdrożenia staging `764c5cb` (S10b) i `e98d6b4` (#347) padły przez limit 120 min
+  czekania na CI, nie przez kod. Zmiana w `scripts/ci/zmiany.sh` i `ci.yml` (w PR #350).
+- **Zgoda właściciela 16.12.2026** („tak, uruchom po scaleniu”) na pierwsze uruchomienie
+  `stream-record.yml` po scaleniu #350 i udanym wdrożeniu.
 - **Następne:** PR (a2) po scaleniu #342–#345 drugiej rozmowy (migracja, rola bazy, usługa
   `stream`, `gates/G20a.yaml` i wpis w `gates/requirements.yaml` z niezależnym recenzentem,
   testy na kasetach).
