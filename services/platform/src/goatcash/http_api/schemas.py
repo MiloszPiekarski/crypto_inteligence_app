@@ -1077,6 +1077,50 @@ class ConfidentForecast(Model):
     period_to: date
 
 
+class FundingBandOut(Model):
+    """Przedział stawki fundingu w kolejnym rozliczeniu z pewnością sprawdzoną poza próbą."""
+
+    level: float = Field(gt=0, lt=1, description="obiecana pewność (0,9 = 90%)")
+    low: float = Field(description="stawka na jedno rozliczenie (0,0001 = 0,01%)")
+    high: float
+    measured: float = Field(ge=0, le=1, description="pokrycie w teście (stan stawki jak teraz)")
+    cases: int = Field(ge=1)
+    worst_year: float = Field(ge=0, le=1)
+    months: int = Field(ge=1)
+
+
+class FundingSignOut(Model):
+    """Znak stawki w kolejnym rozliczeniu (dodatni: płacą kupujący kontrakt)."""
+
+    positive: bool
+    level: float = Field(ge=0.6, le=0.95, description="obiecana pewność (60–95%)")
+    measured: float = Field(ge=0, le=1, description="trafność prognoz z tą obietnicą w teście")
+    cases: int = Field(ge=1)
+    worst_year: float = Field(ge=0, le=1)
+    months: int = Field(ge=1)
+
+
+class FundingForecast(Model):
+    """Prognoza fundingu kontraktu wieczystego w kolejnym rozliczeniu (S10b, decyzja S27): tylko
+    prognozy, które w teście trzymały pewność przy stawce w takim stanie jak teraz."""
+
+    exchange: Literal["bybit"]
+    last_rate: float = Field(description="ostatnia rozliczona stawka")
+    last_at: Timestamp
+    next_at: Timestamp = Field(description="kolejne rozliczenie (interwał z ostatnich dwóch)")
+    interval_hours: Literal[8] = Field(description="interwał rozliczeń (pomiar tylko dla 8 h)")
+    regime: Literal["ujemny", "niski", "bazowy", "wysoki"]
+    bands: list[FundingBandOut] = Field(description="przedziały 90 i 95% (tylko sprawdzone)")
+    sign: FundingSignOut | None = Field(description="znak (null: zob. `sign_omitted`)")
+    sign_omitted: Literal["ponizej_60", "nie_przeszedl_testu", "brak_pomiaru"] | None = Field(
+        description="powód braku znaku: obietnica poniżej 60%, ten poziom obietnicy nie trzymał "
+        "pewności w teście albo nie został w nim zmierzony; null: znak pokazany"
+    )
+    omitted: int = Field(ge=0, description="prognozy pominięte: w teście nie trzymały pewności")
+    period_from: date
+    period_to: date
+
+
 class FutureChart(Model):
     """Możliwe ścieżki ceny (bootstrap zwrotów 1 h z 30 dni, zmienność EWMA) i szanse
     dotknięcia poziomów (kalkulator stopu). Rozrzut, nie kierunek."""
@@ -1093,5 +1137,8 @@ class FutureChart(Model):
     touch: list[TouchChance]
     checked: FutureCheck
     confident: ConfidentForecast
+    funding: FundingForecast | None = Field(
+        description="funding w kolejnym rozliczeniu (null: brak świeżych danych albo pomiaru)"
+    )
     note: str
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")

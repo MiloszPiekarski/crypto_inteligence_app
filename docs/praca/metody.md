@@ -976,3 +976,8 @@ każe sprzedać spot w równych częściach w tym oknie. Sygnał przy premii po 
 roku i 14–120 dniach do wygaśnięcia; test na 46 kontraktach Binance z cenami rozliczenia
 oficjalnymi albo zastępczymi z indeksu: zysk w 100% z 1764 wejść
 (`docs/praca/raport-sygnaly-s12.md`).
+
+Funding (S10b): przedział następnej stawki = stawka ostatnia + kwantyle zmiany z ostatnich
+90 dni w koszyku stawki (ujemna, niska, bazowa 0,01%, wysoka); znak z częstości dodatniej
+stawki w koszyku, pokazywany tylko przy obietnicy ≥ 60% trzymanej w teście na tym samym
+poziomie obietnicy; ta sama reguła pokazywania.
