@@ -34,7 +34,8 @@ def _json(x: Any) -> list[dict[str, Any]]:
 
 def _row(r: Sequence[Any]) -> StoredDecision:
     picks = tuple(Pick(str(p["asset"]), str(p["side"]), float(p["score"])) for p in _json(r[6]))
-    d = ShadowDecision(str(r[1]), str(r[2]), _ms(r[3]), int(r[4]), float(r[5]), picks)
+    excluded = tuple(str(a) for a in cast(list[Any], _json(r[10])))
+    d = ShadowDecision(str(r[1]), str(r[2]), _ms(r[3]), int(r[4]), float(r[5]), picks, excluded)
     legs = tuple(
         Leg(str(x["asset"]), str(x["side"]), float(x["entry"]), float(x["exit"]),
             float(x["ret"]))
@@ -47,7 +48,7 @@ def decisions(db: ReconnectingConnection, hypothesis: str) -> list[StoredDecisio
     """Decyzje hipotezy rosnąco po chwili decyzji (worker i api)."""
     sql = (
         "SELECT decision_id, hypothesis, config_version, made_at, hold_h, cost, picks, status, "
-        "net, legs FROM shadow_ledger WHERE hypothesis = %s ORDER BY made_at"
+        "net, legs, excluded FROM shadow_ledger WHERE hypothesis = %s ORDER BY made_at"
     )
     rows = db.run(lambda c: c.execute(sql, (hypothesis,)).fetchall())  # pyright: ignore[reportArgumentType]
     return [_row(r) for r in rows]
@@ -63,13 +64,14 @@ class PostgresShadowStore:
         del now_ms
         picks = json.dumps([{"asset": p.asset, "side": p.side, "score": p.score}
                             for p in d.picks])  # fmt: skip
+        excluded = json.dumps(list(d.excluded))
 
         def op(conn: psycopg.Connection[Any]) -> bool:
             cur = conn.execute(
                 "INSERT INTO shadow_ledger (hypothesis, config_version, made_at, hold_h, cost, "
-                "picks) VALUES (%s, %s, %s, %s, %s, %s::jsonb) "
+                "picks, excluded) VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s::jsonb) "
                 "ON CONFLICT (hypothesis, made_at) DO NOTHING RETURNING decision_id",
-                (d.hypothesis, d.version, _dt(d.made_ms), d.hold_h, d.cost, picks),
+                (d.hypothesis, d.version, _dt(d.made_ms), d.hold_h, d.cost, picks, excluded),
             )
             return cur.fetchone() is not None
 

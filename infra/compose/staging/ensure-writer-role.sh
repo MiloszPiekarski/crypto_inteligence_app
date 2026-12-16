@@ -132,7 +132,7 @@ case "$KIND" in
     # Tryb cienia (S16, decyzja S34): decyzja zapisana raz (bez created_at: chwila zapisu
     # z bazy, CHECK w godzinie decyzji; bez status, net, legs i settled_at przy zapisie),
     # UPDATE tylko wyniku rozliczenia (raz; settled_at i niezmienność treści: wyzwalacz)
-    GRANTS+=";shadow_ledger=SELECT,INSERT(hypothesis|config_version|made_at|hold_h|cost|picks),UPDATE(status|net|legs)"
+    GRANTS+=";shadow_ledger=SELECT,INSERT(hypothesis|config_version|made_at|hold_h|cost|picks|excluded),UPDATE(status|net|legs)"
     GRANTS+=";$OUTBOX"
     ;;
   users)

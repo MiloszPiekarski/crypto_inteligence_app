@@ -994,7 +994,11 @@ dobę po terminie liczony jak pudło). Strażnik: CUSUM Page'a z przyrostami tes
 trafionych par (pary są skorelowane), wyłączenie przy sumie > ln(19) ≈ 2,944, powrót przy
 dowodzie dwa razy silniejszym. Kierunek (S15, S16): ocena tylko sygnałów bez nakładania i po
 dniach decyzji, z poprawką Bonferroniego na liczbę wariantów; hipotezy trybu cienia zapisane
-przed testem (rodzina 2, α = 0,025 na każdą).
+przed testem (rodzina 2, α = 0,025 na każdą). H1 w trybie cienia: co poniedziałek 00:00 UTC
+ranking 20 par po zwrocie z 504 h, 4 long i 4 short z równymi wagami, wynik po 168 h = średni
+zwrot long − średni zwrot short − 2 · 0,30%; SPRT Walda (p0 = 0,5, p1 = 0,6, α = 0,025,
+β = 0,05: granice ln 38 ≈ 3,638 i ln(0,05/0,975) ≈ −2,970), brak danych jak pudło; decyzje
+zapisywane w godzinie decyzji, a baza sprawdza nogi i wynik.
 
 **Kontrakty kwartalne (S12a, decyzja S28):** zysk znany przy wejściu = premia kontraktu
 z datą wygaśnięcia (F / S − 1) minus koszty 0,27% (z opłatą za rozliczenie); rozliczenie po

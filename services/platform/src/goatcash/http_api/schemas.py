@@ -1223,7 +1223,8 @@ class ShadowWeek(Model):
     made_at: Timestamp = Field(description="chwila decyzji")
     due_at: Timestamp = Field(description="koniec trzymania")
     status: Literal["hit", "miss", "void"] = Field(
-        description="trafienie (wynik po kosztach > 0), pudło albo brak danych (liczony jak pudło)"
+        description="trafienie (wynik po kosztach > 0), pudło albo brak danych (liczony jak pudło; "
+        "także decyzja nierozliczona dobę po terminie)"
     )
     net: float | None = Field(description="wynik portfela po kosztach (null: brak danych)")
     legs: list[ShadowLeg]
@@ -1256,7 +1257,9 @@ class ShadowMode(Model):
     sygnałów „kup / sprzedaj”. Potwierdzenie w teście nie włącza sygnałów (decyzja właściciela
     i niezależna recenzja)."""
 
-    available: bool = Field(description="false: dziennik chwilowo niedostępny")
+    available: bool = Field(
+        description="false: dziennik chwilowo niedostępny (lista bez hipotez z dziennika)"
+    )
     version: str
     preregistered: date
     document: str = Field(description="plik preregistracji w repozytorium")

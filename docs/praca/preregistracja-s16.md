@@ -47,3 +47,38 @@ tego dnia po kosztach > 0 (obserwacja = dzień, nie para). Ocena jak H1.
 
 2 hipotezy, α = 0,025 na każdą (Bonferroni dla łącznego 0,05); granice SPRT wyżej już to
 uwzględniają.
+
+## Erratum i doprecyzowania (16.12.2026, przed pierwszą decyzją)
+
+Zapisane po niezależnej recenzji kodu (`docs/recenzje/sygnaly-e19-recenzja-s16.md`), zanim
+worker podjął pierwszą decyzję H1 (najwcześniej poniedziałek 21.12.2026, 00:00 UTC); nikt
+nie widział żadnego wyniku tych hipotez. Wersja konfiguracji: `cien-2026-12-16b`. Decyzja
+asystenta, zgoda ogólna właściciela 13.12.2026.
+
+1. **Koszt (W4).** Zapis „0,30% na każdą nogę” był sprzeczny ze wzorem „− 0,30%”: przy
+   wyniku liczonym jako średni zwrot nóg long − średni zwrot nóg short każda strona portfela
+   ma pełny kapitał, więc koszt to 0,30% za stronę long i 0,30% za stronę short.
+   Obowiązuje wariant surowszy dla hipotezy: **wynik = średnia long − średnia short −
+   2 · 0,30%** (trafienie: wynik > 0). Pole `cost_per_leg` = 0,003 to koszt jednej strony.
+2. **Brak danych (D5, W2).** Decyzja bez pełnych świec 1 h którejkolwiek nogi w całym oknie
+   168 h dobę po terminie to `void`, liczony w teście jak pudło; tak samo decyzja, której
+   nikt nie rozliczył dobę po terminie. Pełne świece (a nie tylko otwarcie pierwszej
+   i zamknięcie ostatniej) to kontrola jakości danych.
+3. **Uniwersum (D5, W3).** Para wchodzi do rankingu, gdy ma 505 kolejnych świec 1 h przed
+   decyzją (504 h i świecę odniesienia). Gdy którejś parze brakuje świecy niedziela 23:00,
+   worker czeka do 40 min po decyzji; potem decyduje bez niej i zapisuje ją w decyzji
+   (`excluded`). Bez decyzji, gdy pełne świece ma mniej niż 8 par (tydzień pominięty przed
+   wynikiem, więc pominięcie nie zależy od wyniku).
+4. **Remisy (D5).** Równe wyniki rankingu rozstrzyga symbol pary (porządek alfabetyczny);
+   nogi long i short wybierane z jednej kolejności, więc zawsze rozłączne.
+5. **Po granicy SPRT (D5).** Pierwsze przekroczenie granicy jest ostateczne. Po odrzuceniu
+   worker nie zapisuje nowych decyzji; po potwierdzeniu zapisuje dalej (dane dla
+   właściciela), a stan testu się nie zmienia. Test liczy tylko decyzje tej wersji
+   konfiguracji (inna wersja = inna hipoteza).
+6. **Chwila zapisu (D6).** Baza przyjmuje zapis decyzji w godzinie decyzji (do 00:59:59),
+   czyli najwyżej 59 min po wejściu po otwarciu świecy 00:00. Ranking liczy się wyłącznie ze
+   świec zamkniętych przed 00:00, a pierwsza świeca okna zamyka się o 01:00, więc zapis nie
+   ma do czego zajrzeć; to ograniczenie gwarancji bazy, nie przewaga.
+7. **Czas obserwacji.** Przy jednej decyzji na tydzień test potrwa zwykle 2–3 lata
+   (symulacja recenzenta, 20 000 przebiegów: mediana 141 tygodni przy trafności 60%, 112
+   tygodni do odrzucenia przy 50%; przy 55% potwierdzenie w 45% przebiegów).

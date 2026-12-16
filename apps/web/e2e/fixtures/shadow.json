@@ -1,6 +1,6 @@
 {
   "available": true,
-  "version": "cien-2026-12-16",
+  "version": "cien-2026-12-16b",
   "preregistered": "2026-12-16",
   "document": "docs/praca/preregistracja-s16.md",
   "family": 2,
@@ -29,7 +29,7 @@
           "made_at": "2026-11-23T00:00:00Z",
           "due_at": "2026-11-30T00:00:00Z",
           "status": "hit",
-          "net": 0.13608761161397015,
+          "net": 0.13308761161397015,
           "legs": [
             {
               "asset": "LINK",
@@ -85,7 +85,7 @@
           "made_at": "2026-11-16T00:00:00Z",
           "due_at": "2026-11-23T00:00:00Z",
           "status": "hit",
-          "net": 0.1330872964173808,
+          "net": 0.1300872964173808,
           "legs": [
             {
               "asset": "TRX",
@@ -141,7 +141,7 @@
           "made_at": "2026-11-09T00:00:00Z",
           "due_at": "2026-11-16T00:00:00Z",
           "status": "hit",
-          "net": 0.12988823050924578,
+          "net": 0.12688823050924578,
           "legs": [
             {
               "asset": "AVAX",
@@ -197,7 +197,7 @@
           "made_at": "2026-11-02T00:00:00Z",
           "due_at": "2026-11-09T00:00:00Z",
           "status": "hit",
-          "net": 0.13608784941769958,
+          "net": 0.13308784941769958,
           "legs": [
             {
               "asset": "DOGE",
@@ -269,6 +269,6 @@
       "recent": []
     }
   ],
-  "note": "Tryb cienia: hipotezy zapisane przed testem (preregistracja) i obserwowane na żywo. To nie są sygnały: decyzje w toku nie są pokazywane, a wynik obserwacji nie jest obietnicą. Potwierdzenie w teście sekwencyjnym nie włącza sygnałów bez decyzji właściciela i niezależnej recenzji. Brak danych liczy się jak pudło.",
+  "note": "Tryb cienia: hipotezy zapisane przed testem (preregistracja) i obserwowane na żywo. To nie są sygnały: decyzje w toku nie są pokazywane, a wynik obserwacji nie jest obietnicą. Potwierdzenie w teście sekwencyjnym nie włącza sygnałów bez decyzji właściciela i niezależnej recenzji. Brak danych liczy się jak pudło. Przy jednej decyzji na tydzień test zwykle trwa 2–3 lata (symulacja: mediana 141 tygodni, gdy hipoteza trafia w 60% tygodni, 112 tygodni do odrzucenia, gdy w 50%).",
   "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
 }

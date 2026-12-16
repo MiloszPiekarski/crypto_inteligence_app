@@ -1,5 +1,5 @@
 {
-  "version": "cien-2026-12-16",
+  "version": "cien-2026-12-16b",
   "preregistered": "2026-12-16",
   "document": "docs/praca/preregistracja-s16.md",
   "family": 2,
@@ -14,6 +14,7 @@
       "long": 4,
       "short": 4,
       "cost_per_leg": 0.003,
+      "cost_note": "erratum 16.12.2026 przed pierwszą decyzją: koszt na każdą stronę portfela, wynik = średnia long − średnia short − 2 · cost_per_leg",
       "hit": "portfolio_net_gt_0",
       "active": true
     },

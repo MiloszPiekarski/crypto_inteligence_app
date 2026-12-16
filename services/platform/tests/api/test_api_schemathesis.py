@@ -86,6 +86,8 @@ E6_ACCOUNT = {
 E10_EXTENSION = {"getNarrative", "askMarket", "draftStrategy"}
 # E19a (ADR-0011): sygnały transakcyjne i dziennik.
 E19A_OPERATIONS = {"listSignals", "listSignalHistory", "getAssetSignal", "getAssetFuture"}
+# S16 (decyzja S34): tryb cienia hipotez kierunkowych
+E19_SHADOW = {"getShadowMode"}
 # Ścieżki tylko dla zalogowanych (token świeżego użytkownika w każdym przypadku).
 AUTH_PATHS = ("/v1/me", "/v1/chat", "/v1/strategy-drafts")
 ALL = (
@@ -99,6 +101,7 @@ ALL = (
     | E6_ACCOUNT
     | E10_EXTENSION
     | E19A_OPERATIONS
+    | E19_SHADOW
 )
 schema = conformance_schema(APP)
 

@@ -2886,7 +2886,7 @@ export interface components {
             alpha: number;
             /**
              * Available
-             * @description false: dziennik chwilowo niedostępny
+             * @description false: dziennik chwilowo niedostępny (lista bez hipotez z dziennika)
              */
             available: boolean;
             /** Beta */
@@ -2948,7 +2948,7 @@ export interface components {
             net: number | null;
             /**
              * Status
-             * @description trafienie (wynik po kosztach > 0), pudło albo brak danych (liczony jak pudło)
+             * @description trafienie (wynik po kosztach > 0), pudło albo brak danych (liczony jak pudło; także decyzja nierozliczona dobę po terminie)
              * @enum {string}
              */
             status: "hit" | "miss" | "void";

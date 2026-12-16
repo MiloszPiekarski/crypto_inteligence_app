@@ -795,20 +795,20 @@ def test_shadow_ledger_readable_by_api_without_write(applied: str, deploy_dir: P
     with psycopg.connect(applied, autocommit=True) as conn:
         conn.execute(
             "INSERT INTO shadow_ledger (hypothesis, config_version, made_at, hold_h, cost, picks, "
-            "created_at) VALUES ('momentum_ranking_7d', 'cien-2026-12-16', "
-            "'2026-01-05 00:00:00+00', 168, 0.003, "
-            """'[{"asset": "BTC", "side": "long", "score": 0.1}]'::jsonb, """
-            "'2026-01-05 00:01:00+00')"
+            "created_at) VALUES ('short_24h_s15', 'cien-2026-12-16b', "
+            "'2026-01-05 06:00:00+00', 24, 0.003, "
+            """'[{"asset": "BTC", "side": "short", "score": 0.7}]'::jsonb, """
+            "'2026-01-05 06:01:00+00')"
         )
     try:
         result = run_script(applied, deploy_dir)
         assert result.returncode == 0, result.stderr
         reader = PostgresSignalReader.from_url(api_url(applied))
         try:
-            (got,) = shadow_decisions(reader.connection, "momentum_ranking_7d")
+            (got,) = shadow_decisions(reader.connection, "short_24h_s15")
         finally:
             reader.close()
-        assert [(p.asset, p.side) for p in got.decision.picks] == [("BTC", "long")]
+        assert [(p.asset, p.side) for p in got.decision.picks] == [("BTC", "short")]
         assert got.status == "open"
         with psycopg.connect(applied, autocommit=True) as conn:
             rights = conn.execute(

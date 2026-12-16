@@ -21,6 +21,7 @@ from goatcash.signals._impl.paths import HOUR_MS
 from goatcash.signals._impl.settle import Bar
 from goatcash.signals._impl.shadow import (
     DAY_MS,
+    FINAL_AFTER_MS,
     InMemoryShadowStore,
     RankingConfig,
     ShadowDecision,
@@ -29,6 +30,7 @@ from goatcash.signals._impl.shadow import (
     StoredDecision,
     is_decision,
     load_shadow,
+    outcome,
     parse_shadow,
     rank,
     settle,
@@ -56,9 +58,9 @@ def _walk(seed: int, start_ms: int, n: int) -> list[Bar]:
     return out
 
 
-def _market(made: int, after_h: int = 200) -> dict[str, list[Bar]]:
+def _market(made: int, after_h: int = 200, seed: int = 0) -> dict[str, list[Bar]]:
     start = made - 600 * HOUR_MS
-    return {a: _walk(i, start, 600 + after_h) for i, a in enumerate(ASSETS)}
+    return {a: _walk(seed * 100 + i, start, 600 + after_h) for i, a in enumerate(ASSETS)}
 
 
 def test_config_matches_preregistration() -> None:
@@ -101,7 +103,9 @@ def test_decision_hour_is_monday_midnight_utc() -> None:
             assert is_decision(r, t) == (dt.weekday() == 0 and dt.hour == 0), dt
 
 
-def _reference(made: int, market: dict[str, list[Bar]]) -> tuple[list[str], list[str], float]:
+def _reference(
+    made: int, market: dict[str, list[Bar]]
+) -> tuple[list[str], list[str], float, dict[str, float]]:
     """Ranking i wynik tygodnia z ramki polars (niezależnie od modułu)."""
     rows = [
         {"asset": a, "ts": b.ts_ms, "open": b.open, "close": b.close}
@@ -122,28 +126,37 @@ def _reference(made: int, market: dict[str, list[Bar]]) -> tuple[list[str], list
         .sort(["s", "asset"], descending=[True, False])
     )
     order = sc["asset"].to_list()
+    scores = dict(zip(order, sc["s"].to_list(), strict=True))
     longs, shorts = order[:4], order[::-1][:4]
     ent = df.filter(pl.col("ts") == made).select("asset", "open")
     ex = df.filter(pl.col("ts") == made + 167 * HOUR_MS).select("asset", "close")
     j = ent.join(ex, on="asset").with_columns((pl.col("close") / pl.col("open") - 1).alias("r"))
     ret = dict(zip(j["asset"].to_list(), j["r"].to_list(), strict=True))
-    net = sum(ret[a] for a in longs) / 4 - sum(ret[a] for a in shorts) / 4 - 0.003
-    return longs, shorts, net
+    # koszt 0,30% na każdą stronę portfela (erratum przed pierwszą decyzją, recenzja S16, W4)
+    net = sum(ret[a] for a in longs) / 4 - sum(ret[a] for a in shorts) / 4 - 2 * 0.003
+    return longs, shorts, net, scores
 
 
-@pytest.mark.parametrize("week", range(6))
-def test_rank_and_settle_match_reference(week: int) -> None:
-    made = MONDAY + week * 7 * DAY_MS
-    market = _market(made)
-    d = rank(_cfg(), "v", made, market)
-    assert d is not None
-    longs, shorts, net = _reference(made, market)
-    assert [p.asset for p in d.picks if p.side == "long"] == longs
-    assert [p.asset for p in d.picks if p.side == "short"] == shorts
-    status, got, legs = settle(d, market, d.due_ms)
-    assert got == pytest.approx(net, rel=1e-12, abs=1e-15)
-    assert status == ("hit" if net > 0 else "miss")
-    assert len(legs) == 8
+def test_rank_and_settle_match_reference() -> None:
+    """Różne rynki co tydzień (recenzja S16, D4): wśród 40 tygodni są trafienia i pudła,
+    a nogi, wyniki rankingu i wynik po kosztach zgadzają się z ramką polars."""
+    seen: set[str] = set()
+    for week in range(40):
+        made = MONDAY + week * 7 * DAY_MS
+        market = _market(made, seed=week)
+        d = rank(_cfg(), "v", made, market)
+        assert d is not None
+        longs, shorts, net, scores = _reference(made, market)
+        assert [p.asset for p in d.picks if p.side == "long"] == longs
+        assert [p.asset for p in d.picks if p.side == "short"] == shorts
+        for p in d.picks:
+            assert p.score == pytest.approx(scores[p.asset], rel=1e-12, abs=1e-15)
+        status, got, legs = settle(d, market, d.due_ms)
+        assert got == pytest.approx(net, rel=1e-12, abs=1e-15)
+        assert status == ("hit" if net > 0 else "miss")
+        assert len(legs) == 8
+        seen.add(status)
+    assert seen == {"hit", "miss"}
 
 
 def test_rank_ignores_future_bars() -> None:
@@ -196,13 +209,18 @@ def test_settle_waits_then_voids() -> None:
     assert settle(d, market, d.due_ms + DAY_MS) == ("void", None, ())
 
 
-def _stored(outcomes: str) -> list[StoredDecision]:
+def _stored(outcomes: str, version: str = "v") -> list[StoredDecision]:
     out: list[StoredDecision] = []
     for i, o in enumerate(outcomes):
         status = {"h": "hit", "m": "miss", "v": "void", "o": "open"}[o]
-        d = ShadowDecision("momentum_ranking_7d", "v", MONDAY + i * 7 * DAY_MS, 168, 0.003, ())
+        d = ShadowDecision("momentum_ranking_7d", version, MONDAY + i * 7 * DAY_MS, 168, 0.003, ())
         out.append(StoredDecision(d, i + 1, status, None))
     return out
+
+
+def _sprt(sprt: Sprt, rows: list[StoredDecision], now: int | None = None) -> Any:
+    last = max((x.decision.due_ms for x in rows), default=MONDAY)
+    return sprt_state(sprt, rows, now_ms=last if now is None else now, version="v")
 
 
 def test_sprt_thresholds_by_hand() -> None:
@@ -210,19 +228,33 @@ def test_sprt_thresholds_by_hand() -> None:
     # potwierdzenie: k trafień z rzędu, k · ln(1,2) ≥ ln(38) → k = 20
     k = math.ceil(math.log(0.95 / 0.025) / math.log(0.6 / 0.5))
     assert k == 20
-    assert sprt_state(sprt, _stored("h" * 19)).status == "obserwacja"
-    s = sprt_state(sprt, _stored("h" * 20 + "m" * 30))
+    assert _sprt(sprt, _stored("h" * 19)).status == "obserwacja"
+    s = _sprt(sprt, _stored("h" * 20 + "m" * 30))
     assert (s.status, s.weeks, s.hits) == ("potwierdzona", 50, 20)
     assert s.decided_ms == MONDAY + 19 * 7 * DAY_MS
     # odrzucenie: m pudeł z rzędu, m · ln(0,8) ≤ ln(0,05/0,975) → m = 14
     m = math.ceil(math.log(0.05 / 0.975) / math.log(0.4 / 0.5))
     assert m == 14
-    assert sprt_state(sprt, _stored("m" * 13)).status == "obserwacja"
-    assert sprt_state(sprt, _stored("m" * 14 + "h" * 40)).status == "odrzucona"
+    assert _sprt(sprt, _stored("m" * 13)).status == "obserwacja"
+    assert _sprt(sprt, _stored("m" * 14 + "h" * 40)).status == "odrzucona"
     # void liczony jak pudło, open pomijany
-    assert sprt_state(sprt, _stored("v" * 14)).status == "odrzucona"
-    s = sprt_state(sprt, _stored("o" * 5 + "h"))
-    assert (s.weeks, s.hits) == (1, 1)
+    assert _sprt(sprt, _stored("v" * 14)).status == "odrzucona"
+    s = _sprt(sprt, _stored("h" + "o"))
+    assert (s.weeks, s.hits) == (1, 1)  # decyzje w toku (przed terminem + doba) pominięte
+
+
+def test_unsettled_decision_counts_as_void_a_day_after_due() -> None:
+    """Recenzja S16, W2: decyzji, której nikt nie rozliczył, nie da się ukryć przed testem."""
+    sprt = load_shadow().sprt
+    rows = _stored("o")
+    due = rows[0].decision.due_ms
+    assert _sprt(sprt, rows, due + DAY_MS - 1).weeks == 0
+    s = _sprt(sprt, rows, due + DAY_MS)
+    assert (s.weeks, s.void, s.hits) == (1, 1, 0)
+    assert outcome(rows[0], due + DAY_MS) == "void"
+    # inna wersja preregistracji to inna hipoteza: poza testem (recenzja S16, D2)
+    other = _stored("h" * 20, version="cien-2099-01-01")
+    assert _sprt(sprt, other + _stored("m")).weeks == 1
 
 
 def test_sprt_property_against_running_sum() -> None:
@@ -240,7 +272,7 @@ def test_sprt_property_against_running_sum() -> None:
             if s <= math.log(0.05 / 0.975):
                 want = "odrzucona"
                 break
-        assert sprt_state(sprt, _stored(seq)).status == want
+        assert _sprt(sprt, _stored(seq)).status == want
 
 
 class _Source:
@@ -304,8 +336,9 @@ def test_job_stops_after_rejection() -> None:
     store = InMemoryShadowStore()
     for i in range(14):  # 14 pudeł: odrzucona
         d = ShadowDecision(
-            "momentum_ranking_7d", "v", MONDAY - (20 - i) * 7 * DAY_MS, 168, 0.003, ()
-        )
+            "momentum_ranking_7d", load_shadow().version, MONDAY - (20 - i) * 7 * DAY_MS, 168,
+            0.003, (),
+        )  # fmt: skip
         store.insert_decision(d, now_ms=d.made_ms)
         store.settle_decision(i + 1, "miss", -0.01, ())
     job = ShadowJob(load_shadow(), store, _Source(_market(MONDAY)), ASSETS, quote="USDT")
@@ -323,3 +356,52 @@ def test_inmemory_settled_is_final() -> None:
     store.settle_decision(1, "hit", 0.01, ())
     with pytest.raises(ValueError, match="rozliczona"):
         store.settle_decision(1, "miss", -0.01, ())
+
+
+def test_late_candles_wait_then_decide_with_excluded() -> None:
+    """Recenzja S16, W3: para bez świecy niedziela 23:00 nie wypada z rankingu, dopóki
+    świeca może jeszcze dotrzeć; po `FINAL_AFTER_MS` decyzja zapada bez niej i ją zapisuje."""
+    made = MONDAY
+    market = _market(made)
+    late = dict(market)
+    late["A03"] = [b for b in market["A03"] if b.ts_ms < made - HOUR_MS]
+    src = _Source(late)
+    store = InMemoryShadowStore()
+    job = ShadowJob(load_shadow(), store, src, ASSETS, quote="USDT")
+    for minute in (5, 10, 35):
+        assert not job.run(made + minute * 60_000).recorded
+        assert job.retry_due(made + (minute + 5) * 60_000)
+    r = job.run(made + FINAL_AFTER_MS)
+    assert r.recorded
+    assert r.skipped == ["A03"]
+    d = store.rows[0].decision
+    assert d.excluded == ("A03",)
+    assert "A03" not in {p.asset for p in d.picks}
+    # świeca dotarła na czas: para w rankingu
+    store2 = InMemoryShadowStore()
+    src2 = _Source(late)
+    job2 = ShadowJob(load_shadow(), store2, src2, ASSETS, quote="USDT")
+    assert not job2.run(made + 5 * 60_000).recorded
+    src2.market = market
+    assert job2.run(made + 10 * 60_000).recorded
+    assert store2.rows[0].decision == rank(_cfg(), load_shadow().version, made, market)
+    assert store2.rows[0].decision.excluded == ()
+
+
+class _BrokenSettle(InMemoryShadowStore):
+    def settle_decision(self, *args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("baza niedostępna")
+
+
+def test_settlement_error_does_not_skip_the_decision() -> None:
+    """Recenzja S16, D3: błąd rozliczenia nie zabiera zapisu decyzji tego poniedziałku."""
+    made = MONDAY + 7 * DAY_MS
+    market = _market(MONDAY, after_h=400)
+    store = _BrokenSettle()
+    old = rank(_cfg(), load_shadow().version, MONDAY, market)
+    assert old is not None
+    store.insert_decision(old, now_ms=MONDAY)
+    job = ShadowJob(load_shadow(), store, _Source(market), ASSETS, quote="USDT")
+    r = job.run(made + 60_000)
+    assert r.recorded
+    assert len(store.rows) == 2

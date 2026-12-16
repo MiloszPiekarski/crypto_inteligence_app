@@ -4809,7 +4809,7 @@
             "type": "number"
           },
           "available": {
-            "description": "false: dziennik chwilowo niedostępny",
+            "description": "false: dziennik chwilowo niedostępny (lista bez hipotez z dziennika)",
             "title": "Available",
             "type": "boolean"
           },
@@ -4915,7 +4915,7 @@
             "title": "Net"
           },
           "status": {
-            "description": "trafienie (wynik po kosztach > 0), pudło albo brak danych (liczony jak pudło)",
+            "description": "trafienie (wynik po kosztach > 0), pudło albo brak danych (liczony jak pudło; także decyzja nierozliczona dobę po terminie)",
             "enum": [
               "hit",
               "miss",

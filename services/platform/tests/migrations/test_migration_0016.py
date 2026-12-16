@@ -10,6 +10,7 @@ Marker `migration`.
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Iterator
 from pathlib import Path
@@ -34,13 +35,32 @@ INSERT = (
     "created_at) VALUES (%(hyp)s, %(v)s, %(m)s::timestamptz, %(h)s, %(c)s, %(p)s::jsonb, "
     "%(m)s::timestamptz + %(lag)s::interval) RETURNING decision_id"
 )
-PICKS = '[{"asset": "BTC", "side": "long", "score": 0.1}]'
+ASSETS = ["BTC", "ETH", "SOL", "XRP", "ADA", "DOGE", "LINK", "AVAX"]
+PICKS = json.dumps(
+    [{"asset": a, "side": "long" if i < 4 else "short", "score": 0.1 - i / 50}
+     for i, a in enumerate(ASSETS)]
+)  # fmt: skip
+VERSION = "cien-2026-12-16b"
+
+
+def legs(rets: list[float], picks: str = PICKS) -> str:
+    return json.dumps(
+        [{"asset": p["asset"], "side": p["side"], "entry": 100.0, "exit": 100.0 * (1 + r),
+          "ret": 100.0 * (1 + r) / 100.0 - 1}
+         for p, r in zip(json.loads(picks), rets, strict=True)]
+    )  # fmt: skip
+
+
+def net_of(rets: list[float]) -> float:
+    """Wynik jak w kodzie: średnia long − średnia short − 2 · 0,003 (zwroty z nóg)."""
+    r = [100.0 * (1 + x) / 100.0 - 1 for x in rets]
+    return sum(r[:4]) / 4 - sum(r[4:]) / 4 - 2 * 0.003
 
 
 def row(**kw: Any) -> dict[str, Any]:
     out: dict[str, Any] = {
         "hyp": "momentum_ranking_7d",
-        "v": "cien-2026-12-16",
+        "v": VERSION,
         "m": MONDAY,
         "h": 168,
         "c": 0.003,
@@ -79,50 +99,82 @@ def test_ledger_checks(migrated: str) -> None:
     did = execute(migrated, INSERT, row())[0][0]
     with pytest.raises(psycopg.errors.UniqueViolation):
         execute(migrated, INSERT, row())
+    one = json.dumps([{"asset": "BTC", "side": "long", "score": 0.1}])
     bad = [
         row(m="2026-01-06 00:00:00+00"),  # wtorek
         row(m="2026-01-05 01:00:00+00"),  # poniedziałek, ale nie 00:00
         row(m="2026-01-05 00:30:00+00"),  # poza pełną godziną
+        row(m="2026-01-12 00:00:00.4+00"),  # ułamek sekundy (recenzja S16, W2)
         row(h=24),  # H1 trzyma 168 h
         row(lag="-1 minute"),  # zapis przed decyzją
         row(lag="1 hour"),  # dopisany po godzinie decyzji
         row(hyp="nowa_hipoteza"),
         row(v="cien-zmieniona"),
+        row(v="cien-2099-01-01"),  # H1 tylko w wersji preregistracji (D1)
+        row(c=0.0),  # H1: koszt z preregistracji (D1)
         row(c=0.06),
-        row(c=-0.001),
         row(p="[]"),
         row(p='{"asset": "BTC"}'),
+        row(p=one),  # H1: 4 + 4 nogi (D1)
     ]
     for params in bad:
         with pytest.raises(psycopg.errors.CheckViolation):
             execute(migrated, INSERT, params)
+    picks_bad = [
+        json.dumps([{"x": 1}] * 8),
+        json.dumps([{"asset": "BTC", "side": "long", "score": 0.1}] * 8),  # powtórzona para
+        json.dumps([{"asset": a, "side": "long", "score": 0.1} for a in ASSETS]),  # bez short
+        json.dumps([{"asset": a, "side": "up", "score": 0.1} for a in ASSETS]),
+    ]
+    for p in picks_bad:
+        with pytest.raises(psycopg.errors.RaiseException, match="nogi decyzji"):
+            execute(migrated, INSERT, row(p=p, m="2026-01-19 00:00:00+00"))
     # H2 (inna hipoteza) może mieć decyzje codziennie o pełnej godzinie i trzymanie 24 h
-    execute(migrated, INSERT, row(hyp="short_24h_s15", m="2026-01-06 06:00:00+00", h=24))
-    # rozliczenie: trafienie tylko z wynikiem > 0 i nogami, chwilę ustawia baza
+    execute(migrated, INSERT, row(hyp="short_24h_s15", m="2026-01-06 06:00:00+00", h=24, p=one))
+    # rozliczenie: trafienie tylko z wynikiem > 0 i nogami zgodnymi z decyzją, wynik z nóg
     upd = "UPDATE shadow_ledger SET status = %s, net = %s, legs = %s::jsonb WHERE decision_id = %s"
-    for status, net, legs in (
-        ("hit", None, "[]"),
-        ("hit", -0.01, "[]"),
-        ("miss", 0.01, "[]"),
-        ("hit", 0.01, None),
-        ("void", 0.01, None),
+    up = [0.05, 0.04, 0.03, 0.02, -0.01, -0.02, 0.0, 0.01]
+    good = net_of(up)
+    assert good > 0
+    for status, net, lg in (
+        ("hit", None, legs(up)),
+        ("hit", -0.01, legs(up)),
+        ("miss", 0.01, legs(up)),
+        ("hit", good, None),
+        ("void", good, None),
+        ("hit", good, legs(up[:7], json.dumps(json.loads(PICKS)[:7]))),  # brak nogi
+    ):  # CHECK albo wyzwalacz (wynik niezgodny z nogami), zależnie od kolejności sprawdzeń
+        with pytest.raises((psycopg.errors.CheckViolation, psycopg.errors.RaiseException)):
+            execute(migrated, upd, (status, net, lg, did))
+    swapped = json.loads(legs(up))
+    swapped[0]["asset"], swapped[1]["asset"] = swapped[1]["asset"], swapped[0]["asset"]
+    fake = json.loads(legs(up))
+    fake[0]["ret"] = 5.0  # zwrot niezgodny z ceną wejścia i wyjścia
+    for status, net, lg, msg in (
+        ("hit", good + 0.5, legs(up), "wynik niezgodny"),  # wynik spoza nóg (D1)
+        ("hit", 1e9, legs(up), "wynik niezgodny"),
+        ("hit", good, json.dumps(swapped), "nogi rozliczenia"),
+        ("hit", good, json.dumps(fake), "nogi rozliczenia"),
     ):
-        with pytest.raises(psycopg.errors.CheckViolation):
-            execute(migrated, upd, (status, net, legs, did))
+        with pytest.raises(psycopg.errors.RaiseException, match=msg):
+            execute(migrated, upd, (status, net, lg, did))
     with pytest.raises(psycopg.errors.RaiseException, match="treść decyzji"):
         execute(migrated, "UPDATE shadow_ledger SET picks = '[{\"asset\": \"ETH\"}]'::jsonb "
                           "WHERE decision_id = %s", (did,))  # fmt: skip
+    with pytest.raises(psycopg.errors.RaiseException, match="treść decyzji"):
+        execute(migrated, "UPDATE shadow_ledger SET excluded = '[\"BTC\"]'::jsonb "
+                          "WHERE decision_id = %s", (did,))  # fmt: skip
     execute(migrated, upd.replace("WHERE", ", settled_at = made_at WHERE"),
-            ("hit", 0.02, "[]", did))  # fmt: skip
+            ("hit", good, legs(up), did))  # fmt: skip
     got = execute(
         migrated,
         "SELECT status, net, now() - settled_at < interval '1 minute' FROM shadow_ledger "
         "WHERE decision_id = %s",
         (did,),
     )
-    assert got == [("hit", 0.02, True)]
+    assert got == [("hit", good, True)]
     with pytest.raises(psycopg.errors.RaiseException, match="nie zmienia"):
-        execute(migrated, upd, ("miss", -0.01, "[]", did))
+        execute(migrated, upd, ("miss", -0.01, legs(up), did))
     # przed terminem nie da się rozliczyć (ani `void`): decyzja z bieżącego poniedziałku
     monday = (
         "date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - make_interval(days => "
@@ -132,9 +184,43 @@ def test_ledger_checks(migrated: str) -> None:
         "%(m)s::timestamptz + %(lag)s::interval", f"({monday}) + interval '1 minute'"
     ).replace("%(m)s::timestamptz", f"({monday})")
     fresh = int(execute(migrated, sql, row())[0][0])
-    for status, net, legs in (("hit", 0.01, "[]"), ("miss", -0.01, "[]"), ("void", None, None)):
+    down = [-x for x in up]
+    for status, net, lg in (
+        ("hit", good, legs(up)),
+        ("miss", net_of(down), legs(down)),
+        ("void", None, None),
+    ):
         with pytest.raises(psycopg.errors.CheckViolation):
-            execute(migrated, upd, (status, net, legs, fresh))
+            execute(migrated, upd, (status, net, lg, fresh))
+    # `void` najwcześniej dobę po terminie (D4): H2, trzymanie 24 h, termin 6 h temu
+    hour = "date_trunc('hour', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '30 hours'"
+    sql2 = INSERT.replace(
+        "%(m)s::timestamptz + %(lag)s::interval", f"({hour}) + interval '1 minute'"
+    ).replace("%(m)s::timestamptz", f"({hour})")
+    recent = int(execute(migrated, sql2, row(hyp="short_24h_s15", h=24, p=one))[0][0])
+    with pytest.raises(psycopg.errors.CheckViolation):
+        execute(migrated, upd, ("void", None, None, recent))
+    execute(migrated, upd, ("miss", -0.02 - 2 * 0.003, legs([-0.02], one), recent))
+
+
+def test_forecast_ledger_rejects_fractional_seconds(migrated: str) -> None:
+    """Recenzja S16, W2: ułamek sekundy w chwili decyzji dziennika prognoz (0015) nie obejdzie
+    UNIQUE (`::bigint` zaokrąglał)."""
+    execute(
+        migrated,
+        "INSERT INTO assets (symbol, name) VALUES ('BTC', 'Bitcoin'), ('USDT', 'Tether') "
+        "ON CONFLICT DO NOTHING",
+    )
+    sql = (
+        "INSERT INTO forecast_ledger (asset_id, quote_asset_id, horizon_h, forecast_key, level, "
+        "made_at, price, low, high, regime, macro, shown, created_at) "
+        "SELECT a.asset_id, q.asset_id, 24, 'dwustronne_0.9', 0.9, %s::timestamptz, 100, 95, "
+        "105, 'zwykle', false, true, %s::timestamptz + interval '1 minute' "
+        "FROM assets a, assets q WHERE a.symbol = 'BTC' AND q.symbol = 'USDT'"
+    )
+    execute(migrated, sql, ("2026-01-05 06:00:00+00", "2026-01-05 06:00:00+00"))
+    with pytest.raises(psycopg.errors.CheckViolation):
+        execute(migrated, sql, ("2026-01-05 06:00:00.4+00", "2026-01-05 06:00:00.4+00"))
 
 
 def test_down_and_up_again(db_url: str, migrated: str) -> None:

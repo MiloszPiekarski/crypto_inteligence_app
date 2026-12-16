@@ -153,6 +153,7 @@ from goatcash.signals._impl.shadow import (
     load_shadow,
     sprt_state,
 )
+from goatcash.signals._impl.shadow import outcome as shadow_outcome
 from goatcash.signals._impl.shadow_store import PostgresShadowStore
 from goatcash.signals._impl.shadow_store import decisions as shadow_decisions
 from goatcash.signals._impl.store import (
@@ -326,6 +327,7 @@ __all__ = [
     "settle",
     "settle_carry",
     "shadow_decisions",
+    "shadow_outcome",
     "simulate",
     "spec_of",
     "sprt_state",

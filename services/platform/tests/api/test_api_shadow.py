@@ -63,23 +63,29 @@ def test_shadow_shows_settled_weeks_only() -> None:
     assert body["disclaimer"]
     assert "To nie są sygnały" in body["note"]
     h1, h2 = body["hypotheses"]
-    st = sprt_state(load_shadow().sprt, ledger.rows)
-    assert (h1["settled"], h1["hits"], h1["open"]) == (st.weeks, st.hits, 1)
+    cfg = load_shadow()
+    now = int(datetime.now(UTC).timestamp() * 1000)
+    st = sprt_state(cfg.sprt, ledger.rows, now_ms=now, version=cfg.version)
+    # zegar API = teraz: decyzja w toku z listopada jest dawno po terminie + doba, więc
+    # liczy się jak brak danych (recenzja S16, W2), a w liście jest jako `void`
+    assert (h1["settled"], h1["hits"], h1["open"]) == (st.weeks, st.hits, 0)
+    assert h1["void"] == 1
     assert h1["status"] == st.status
     assert h1["llr"] == st.llr
-    assert len(h1["recent"]) == 4
+    assert len(h1["recent"]) == 5
+    assert h1["recent"][0]["status"] == "void"
     assert h1["recent"][0]["made_at"] > h1["recent"][-1]["made_at"]  # najnowsze pierwsze
-    open_made = datetime.fromtimestamp(ledger.rows[-1].decision.made_ms / 1000, UTC)
-    assert all(datetime.fromisoformat(w["made_at"]) != open_made for w in h1["recent"])
     by_made = {x.decision.made_ms: x for x in ledger.rows}
     for w in h1["recent"]:
         x = by_made[int(datetime.fromisoformat(w["made_at"]).timestamp() * 1000)]
-        assert w["status"] == x.status
+        assert w["status"] == (x.status if x.status != "open" else "void")
         assert w["net"] == x.net
         assert [(g["asset"], g["side"]) for g in w["legs"]] == [
             (p.asset, p.side) for p in x.decision.picks
         ]
-        assert {g["ret"] for g in w["legs"]} == {g.ret for g in x.legs}
+        assert [g["ret"] for g in w["legs"]] == (
+            [g.ret for g in x.legs] if x.legs else [None] * len(w["legs"])
+        )
     assert h2["hypothesis"] == "short_24h_s15"
     assert h2["status"] == "nieuruchomiona"
     assert h2["active"] is False
@@ -94,6 +100,24 @@ class _Broken:
 def test_shadow_unavailable_without_ledger() -> None:
     body = _get(TestClient(create_app(signal_reader=_Broken())))  # pyright: ignore[reportArgumentType]
     assert body["available"] is False
-    assert body["hypotheses"][0]["settled"] == 0
+    # bez dziennika żadnych zer udających stan H1 (recenzja S16, W5); H2 z konfiguracji
+    assert [h["hypothesis"] for h in body["hypotheses"]] == ["short_24h_s15"]
     body = _get(TestClient(create_app()))
     assert body["available"] is False
+
+
+def test_shadow_hides_decision_in_progress() -> None:
+    """Decyzja przed terminem (i dobę po nim) nie jest pokazywana: to nie jest sygnał."""
+    market = _market()
+    sig = InMemorySignalStore(market)
+    ledger = InMemoryShadowStore()
+    job = ShadowJob(load_shadow(), ledger, sig, ASSETS, quote="USDT")
+    for w in range(2):
+        job.run(MONDAY + w * 7 * DAY + 60_000)
+    sig.shadow = ledger.rows
+    at = datetime.fromtimestamp((MONDAY + 7 * DAY + 3 * DAY) / 1000, UTC)
+    body = _get(TestClient(create_app(signal_reader=sig, clock=lambda: at)))
+    h1 = body["hypotheses"][0]
+    assert (h1["settled"], h1["open"], len(h1["recent"])) == (1, 1, 1)
+    second = datetime.fromtimestamp((MONDAY + 7 * DAY) / 1000, UTC)
+    assert datetime.fromisoformat(h1["recent"][0]["made_at"]) != second

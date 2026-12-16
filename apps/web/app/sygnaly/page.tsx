@@ -62,6 +62,16 @@ function Wynik({ net }: { net: number | null | undefined }) {
   );
 }
 
+/** Wynik tygodnia w trybie cienia: zwykły zwrot (nie logarytmiczny; recenzja S16, W1). */
+function WynikTygodnia({ net }: { net: number | null | undefined }) {
+  if (net === null || net === undefined) return <span className="drugorzedny">—</span>;
+  return net >= 0 ? (
+    <span className="kierunek-wzrost liczby">▲ {procent(net)}</span>
+  ) : (
+    <span className="kierunek-spadek liczby">▼ {procent(-net)}</span>
+  );
+}
+
 function KartaSygnalu({
   s,
   id,
@@ -228,7 +238,7 @@ function TrybCienia({ c, strefa }: { c: ShadowMode; strefa: string }) {
                         </td>
                         <td>{STAN_CIENIA[w.status]}</td>
                         <td>
-                          <Wynik net={w.net} />
+                          <WynikTygodnia net={w.net} />
                         </td>
                       </tr>
                     ))}

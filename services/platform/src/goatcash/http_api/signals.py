@@ -91,6 +91,7 @@ from goatcash.signals.api import (
     read_guard,
     reasons,
     shadow_decisions,
+    shadow_outcome,
     simulate,
     spec_of,
     sprt_state,
@@ -737,7 +738,9 @@ SHADOW_NOTE = (
     "Tryb cienia: hipotezy zapisane przed testem (preregistracja) i obserwowane na żywo. "
     "To nie są sygnały: decyzje w toku nie są pokazywane, a wynik obserwacji nie jest "
     "obietnicą. Potwierdzenie w teście sekwencyjnym nie włącza sygnałów bez decyzji "
-    "właściciela i niezależnej recenzji. Brak danych liczy się jak pudło."
+    "właściciela i niezależnej recenzji. Brak danych liczy się jak pudło. Przy jednej "
+    "decyzji na tydzień test zwykle trwa 2–3 lata (symulacja: mediana 141 tygodni, gdy "
+    "hipoteza trafia w 60% tygodni, 112 tygodni do odrzucenia, gdy w 50%)."
 )
 
 
@@ -756,13 +759,13 @@ def _shadow_rows(request: Request, hypothesis: str) -> list[StoredDecision] | No
     return None
 
 
-def _shadow_week(x: StoredDecision) -> ShadowWeek:
+def _shadow_week(x: StoredDecision, now_ms: int) -> ShadowWeek:
     d = x.decision
     ret = {(g.asset, g.side): g.ret for g in x.legs}
     return ShadowWeek(
         made_at=_ms_dt(d.made_ms),
         due_at=_ms_dt(d.due_ms),
-        status=cast(Literal["hit", "miss", "void"], x.status),
+        status=cast(Literal["hit", "miss", "void"], shadow_outcome(x, now_ms)),
         net=x.net,
         legs=[
             ShadowLeg(
@@ -777,10 +780,12 @@ def _shadow_week(x: StoredDecision) -> ShadowWeek:
 
 
 def _shadow_hypothesis(
-    cfg: ShadowConfig, name: str, rows: Sequence[StoredDecision], requires: str | None
-) -> ShadowHypothesis:
-    st = sprt_state(cfg.sprt, rows)
-    settled = [x for x in rows if x.status != "open"]
+    cfg: ShadowConfig, name: str, rows: Sequence[StoredDecision], requires: str | None,
+    now_ms: int,
+) -> ShadowHypothesis:  # fmt: skip
+    rows = [x for x in rows if x.decision.version == cfg.version]  # inna wersja: inna hipoteza
+    st = sprt_state(cfg.sprt, rows, now_ms=now_ms, version=cfg.version)
+    settled = [x for x in rows if shadow_outcome(x, now_ms) != "open"]
     return ShadowHypothesis(
         hypothesis=name,
         title=SHADOW_TITLES.get(name, name),
@@ -796,7 +801,7 @@ def _shadow_hypothesis(
         upper=cfg.sprt.upper,
         lower=cfg.sprt.lower,
         decided_at=None if st.decided_ms is None else _ms_dt(st.decided_ms),
-        recent=[_shadow_week(x) for x in reversed(settled[-SHADOW_RECENT:])],
+        recent=[_shadow_week(x, now_ms) for x in reversed(settled[-SHADOW_RECENT:])],
     )
 
 
@@ -813,13 +818,15 @@ def shadow_mode(request: Request) -> ShadowMode:
     To nie jest porada inwestycyjna (pole `disclaimer`).
     """
     cfg = load_shadow()
+    now = _now_ms(request)
     available = True
     hyps: list[ShadowHypothesis] = []
     if cfg.ranking is not None:
         rows = _shadow_rows(request, cfg.ranking.hypothesis)
         available = rows is not None
-        hyps.append(_shadow_hypothesis(cfg, cfg.ranking.hypothesis, rows or [], None))
-    hyps += [_shadow_hypothesis(cfg, p.hypothesis, [], p.requires) for p in cfg.pending]
+        if rows is not None:  # bez dziennika bez zer udających stan (recenzja S16, W5)
+            hyps.append(_shadow_hypothesis(cfg, cfg.ranking.hypothesis, rows, None, now))
+    hyps += [_shadow_hypothesis(cfg, p.hypothesis, [], p.requires, now) for p in cfg.pending]
     return ShadowMode(
         available=available,
         version=cfg.version,

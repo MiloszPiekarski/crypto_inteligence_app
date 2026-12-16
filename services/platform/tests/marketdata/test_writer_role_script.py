@@ -17,6 +17,7 @@ Dockera: `GOATCASH_TEST_DB_URL` (baza po migracjach, konto z prawem tworzenia r�
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import secrets
@@ -962,64 +963,99 @@ def test_worker_account_writes_and_settles_forecasts(db_url: str, work: Path) ->
         admin(db_url, "DELETE FROM forecast_ledger")
 
 
-def test_worker_account_records_and_settles_shadow_decisions(db_url: str, work: Path) -> None:
+def test_worker_account_records_and_settles_shadow_decisions(db_url: str, work: Path) -> None:  # noqa: PLR0915
     """S16 (decyzja S34): konto worker zapisuje decyzję trybu cienia zapytaniami
     `PostgresShadowStore` w godzinie decyzji (poza nią CHECK odrzuca zapis), czyta ją
-    z powrotem bez zmian i rozlicza raz; chwilę rozliczenia ustawia baza."""
-    from goatcash.signals._impl.shadow import Leg, Pick  # noqa: PLC0415
+    z powrotem bez zmian i rozlicza raz; chwilę rozliczenia ustawia baza, a wynik musi
+    wynikać z nóg (wyzwalacz, recenzja S16, D1)."""
+    from goatcash.signals._impl.shadow import Leg, Pick, settle  # noqa: PLC0415
     from goatcash.signals.api import (  # noqa: PLC0415
+        Bar,
         PostgresShadowStore,
         PostgresSignalStore,
         ShadowDecision,
+        load_shadow,
     )
 
     run(db_url, work, "worker")
+    version = load_shadow().version
     now = int(time.time() * 1000)
+    hour = 3_600_000
     week = 7 * 86_400_000
     monday = (now - 4 * 86_400_000) // week * week + 4 * 86_400_000
-    picks = (Pick("BTC", "long", 0.12), Pick("ETH", "short", -0.08))
-    d = ShadowDecision("momentum_ranking_7d", "cien-2026-12-16", monday, 168, 0.003, picks)
+    names = ["BTC", "ETH", "SOL", "XRP", "ADA", "DOGE", "LINK", "AVAX"]
+    picks = tuple(Pick(a, "long" if i < 4 else "short", 0.1 - i / 50) for i, a in enumerate(names))
+    d = ShadowDecision("momentum_ranking_7d", version, monday, 168, 0.003, picks, ("TRX",))
     signals = PostgresSignalStore.from_url(account_url(db_url, "worker", PASSWORD))
     store = PostgresShadowStore(signals.connection)
     try:
-        if now - monday < 3_600_000:
+        if now - monday < hour:
             assert store.insert_decision(d, now_ms=now)
             assert not store.insert_decision(d, now_ms=now)
         else:  # zapis poza godziną decyzji: CHECK w bazie
             with pytest.raises(psycopg.errors.CheckViolation):
                 store.insert_decision(d, now_ms=now)
-        old = ShadowDecision(d.hypothesis, d.version, monday - 2 * week, 168, 0.003, picks)
+        # udany zapis kontem worker o każdej porze testu (recenzja S16, D4): H2 o pełnej
+        # godzinie teraz (trzymanie 24 h, tylko short)
+        h2 = ShadowDecision("short_24h_s15", version, now // hour * hour, 24, 0.003,
+                            (Pick("BTC", "short", 0.7),))  # fmt: skip
+        assert store.insert_decision(h2, now_ms=now)
+        assert store.decisions("short_24h_s15")[0].decision == h2
+        old = ShadowDecision(d.hypothesis, version, monday - 2 * week, 168, 0.003, picks, ("TRX",))
+        body = json.dumps([{"asset": p.asset, "side": p.side, "score": p.score} for p in picks])
         admin(
             db_url,
             "INSERT INTO shadow_ledger (hypothesis, config_version, made_at, hold_h, cost, "  # noqa: S608 (liczby z testu)
-            "picks, created_at) VALUES ('momentum_ranking_7d', 'cien-2026-12-16', "
-            f"to_timestamp({old.made_ms} / 1000.0), 168, 0.003, "
-            """'[{"asset": "BTC", "side": "long", "score": 0.12}, """
-            """{"asset": "ETH", "side": "short", "score": -0.08}]'::jsonb, """
-            f"to_timestamp({old.made_ms} / 1000.0))",
+            f"picks, excluded, created_at) VALUES ('momentum_ranking_7d', '{version}', "
+            f"to_timestamp({old.made_ms} / 1000.0), 168, 0.003, '{body}'::jsonb, "
+            f"""'["TRX"]'::jsonb, to_timestamp({old.made_ms} / 1000.0))""",
         )
         rows = store.decisions("momentum_ranking_7d")
         assert rows[0].decision == old
         assert rows[0].status == "open"
-        legs = (Leg("BTC", "long", 100.0, 103.0, 0.03), Leg("ETH", "short", 10.0, 9.9, -0.01))
-        store.settle_decision(rows[0].decision_id, "hit", 0.037, legs)
+        bars = {
+            a: [Bar(old.made_ms + k * hour, 100.0, 101.0, 99.0, 100.0 + (i - 3.5) * (k == 167))
+                for k in range(168)]
+            for i, a in enumerate(names)
+        }  # fmt: skip
+        status, net, legs = settle(old, bars, old.due_ms)
+        assert status in {"hit", "miss"}
+        assert net is not None
+        store.settle_decision(rows[0].decision_id, status, net, legs)
         got = store.decisions("momentum_ranking_7d")[0]
-        assert (got.status, got.net, got.legs) == ("hit", 0.037, legs)
+        assert (got.status, got.net, got.legs) == (status, net, legs)
         with psycopg.connect(db_url, autocommit=True) as conn:
             lag = conn.execute(
                 "SELECT extract(epoch FROM now() - settled_at) FROM shadow_ledger "
-                "WHERE status = 'hit'"
+                "WHERE status <> 'open'"
             ).fetchone()
         assert lag is not None
         assert 0 <= float(lag[0]) < 60
         # drugie rozliczenie nic nie zmienia (WHERE status = 'open'), a wprost: wyzwalacz
         store.settle_decision(rows[0].decision_id, "miss", -0.01, legs)
-        assert store.decisions("momentum_ranking_7d")[0].status == "hit"
+        assert store.decisions("momentum_ranking_7d")[0].status == status
         with (
             psycopg.connect(account_url(db_url, "worker", PASSWORD), autocommit=True) as conn,
             pytest.raises(psycopg.errors.RaiseException, match="nie zmienia"),
         ):
-            conn.execute("UPDATE shadow_ledger SET status = 'miss' WHERE status = 'hit'")
+            conn.execute("UPDATE shadow_ledger SET status = 'void' WHERE status <> 'open'")
+        # wynik spoza nóg kontem worker: wyzwalacz (recenzja S16, D1)
+        fake = tuple(Leg(x.asset, x.side, x.entry, x.exit, x.ret) for x in legs)
+        third = ShadowDecision(d.hypothesis, version, monday - 3 * week, 168, 0.003, picks)
+        admin(
+            db_url,
+            "INSERT INTO shadow_ledger (hypothesis, config_version, made_at, hold_h, cost, "  # noqa: S608 (liczby z testu)
+            f"picks, created_at) VALUES ('momentum_ranking_7d', '{version}', "
+            f"to_timestamp({third.made_ms} / 1000.0), 168, 0.003, '{body}'::jsonb, "
+            f"to_timestamp({third.made_ms} / 1000.0))",
+        )
+        third_id = next(
+            x.decision_id
+            for x in store.decisions("momentum_ranking_7d")
+            if x.decision.made_ms == third.made_ms
+        )
+        with pytest.raises(psycopg.errors.RaiseException, match="wynik niezgodny"):
+            store.settle_decision(third_id, "hit", 1e9, fake)
     finally:
         signals.close()
         admin(db_url, "DELETE FROM shadow_ledger")

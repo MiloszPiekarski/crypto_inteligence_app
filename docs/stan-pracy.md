@@ -25,10 +25,22 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   biją prostych baz w niezależnych testach; TabPFN 2.5+ wymaga konta i licencji (decyzja
   właściciela).
 - **S16 (decyzja S34):** preregistracja dwóch hipotez kierunkowych przed testem
-  (`docs/praca/preregistracja-s16.md`, commit 5573e40); dalej: dziennik cienia dla H1
-  (ranking momentum), H2 po ingeście nowych źródeł (S17).
+  (`docs/praca/preregistracja-s16.md`, commit 5573e40) i dziennik cienia H1 (ranking
+  momentum): worker co poniedziałek o 00:00 UTC zapisuje 4 pary long i 4 short (wynik z 21
+  dni), po 168 h rozlicza na świecach, test SPRT z preregistracji; API
+  `GET /v1/signals/shadow`, panel „Tryb cienia” na `/sygnaly` (tylko rozliczone decyzje, bez
+  sygnałów i bez procentów). Migracja 0016 (`shadow_ledger`: zapis w godzinie decyzji,
+  wyzwalacz sprawdza nogi i wynik), uprawnienia worker (zapis, rozliczenie) i api (odczyt).
+  Niezależna recenzja `docs/recenzje/sygnaly-e19-recenzja-s16.md`: bez B, W1–W5 i D1–D6
+  poprawione; erratum przed pierwszą decyzją: koszt 0,30% na każdą stronę portfela (wariant
+  surowszy), reguły brakujących danych, spóźnionych świec i remisów zapisane jawnie. Test
+  potrwa zwykle 2–3 lata (jedna obserwacja na tydzień). Po wdrożeniu: 21.12.2026 w logu
+  workera „tryb cienia: … decyzja zapisana”, 28.12.2026 pierwsze rozliczenie. H2 czeka na
+  ingest nowych źródeł (S17).
 
-Gałąź `claude/E19-S14-prognozy-na-zywo` (na S13). Scalanie po #342, #343, #344, #345.
+Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
+i `claude/E19-S16-tryb-cienia` (dziennik cienia, na S14). Scalanie po kolei: #342, #343,
+#344, #345, #349, potem S16.
 
 ## Krok S13 (16.12.2026, decyzja S31): kierunek tylko z przyczyną
 

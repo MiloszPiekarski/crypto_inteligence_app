@@ -16,12 +16,17 @@ H1 (`momentum_ranking_7d`, ranking momentum z literatury):
 - kup `long` par z najwyższym wynikiem, sprzedaj (short) `short` par z najniższym; bez
   decyzji, gdy pełne świece ma mniej niż `long + short` par (decyzja zapada przed wynikiem,
   więc pominięcie tygodnia nie zależy od wyniku);
+- uniwersum nie zależy od spóźnionych świec (recenzja S16, W3): dopóki któraś para nie ma
+  świecy niedziela 23:00, worker czeka (ponowienie co 5 min) do `FINAL_AFTER_MS` po decyzji;
+  potem decyduje z tym, co jest, a pary bez pełnych świec zapisuje w decyzji (`excluded`);
 - rozliczenie po `hold_hours`: zwrot nogi = zamknięcie ostatniej świecy okna / otwarcie
   pierwszej − 1 (wejście po otwarciu świecy 00:00, wyjście po zamknięciu świecy niedziela
-  23:00); wynik = średni zwrot nóg long − średni zwrot nóg short − `cost_per_leg` (wzór
-  z preregistracji, bez zmian); trafienie: wynik > 0;
+  23:00); wynik = średni zwrot nóg long − średni zwrot nóg short − 2 · `cost_per_leg`
+  (erratum preregistracji z 16.12.2026, przed pierwszą decyzją: 0,30% na każdą stronę
+  portfela, recenzja S16, W4); trafienie: wynik > 0;
 - brak pełnych świec którejkolwiek nogi dobę po terminie = `void`, liczony w teście jak
-  pudło (brak danych nie może poprawić wyniku; jak w dzienniku prognoz S14).
+  pudło, tak samo decyzja, której nikt nie rozliczył dobę po terminie (brak danych nie może
+  poprawić wyniku; recenzja S16, W2).
 
 Test sekwencyjny (SPRT Walda, parametry z `sprt` w preregistracji): trafienie dodaje
 ln(p1/p0), pudło ln((1 − p1)/(1 − p0)); suma ≥ ln((1 − β)/α) = potwierdzenie, suma
@@ -34,6 +39,7 @@ nie włącza sygnałów: to wymaga decyzji właściciela i niezależnej recenzji
 from __future__ import annotations
 
 import json
+import logging
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -49,7 +55,9 @@ MONDAY_OFFSET_MS = 4 * DAY_MS  # 1970-01-01 to czwartek: poniedziałki to 4 dni 
 VOID_AFTER_MS = DAY_MS
 RETRY_EVERY_MS = 5 * 60_000
 RETRY_UNTIL_MS = 50 * 60_000  # zapis w godzinie decyzji (CHECK w bazie)
+FINAL_AFTER_MS = 40 * 60_000  # potem decyzja bez par, których świece się spóźniają
 RANKING = "momentum_ranking_7d"
+_log = logging.getLogger("goatcash.signals")
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
 
@@ -174,8 +182,9 @@ class ShadowDecision:
     version: str
     made_ms: int
     hold_h: int
-    cost: float
+    cost: float  # koszt na stronę portfela (`cost_per_leg`)
     picks: tuple[Pick, ...]
+    excluded: tuple[str, ...] = ()  # pary uniwersum bez pełnych świec w chwili decyzji
 
     @property
     def due_ms(self) -> int:
@@ -233,7 +242,8 @@ def rank(
     picks = tuple(Pick(a, "long", scores[a]) for a in longs) + tuple(
         Pick(a, "short", scores[a]) for a in shorts
     )
-    return ShadowDecision(cfg.hypothesis, version, made_ms, cfg.hold_h, cfg.cost, picks)
+    excluded = tuple(sorted(a for a in bars if a not in scores))
+    return ShadowDecision(cfg.hypothesis, version, made_ms, cfg.hold_h, cfg.cost, picks, excluded)
 
 
 def settle(
@@ -249,7 +259,7 @@ def settle(
         legs.append(Leg(p.asset, p.side, w[0].open, w[-1].close, w[-1].close / w[0].open - 1))
     longs = [x.ret for x in legs if x.side == "long"]
     shorts = [x.ret for x in legs if x.side == "short"]
-    net = sum(longs) / len(longs) - sum(shorts) / len(shorts) - d.cost
+    net = sum(longs) / len(longs) - sum(shorts) / len(shorts) - 2 * d.cost
     return ("hit" if net > 0 else "miss"), net, tuple(legs)
 
 
@@ -263,22 +273,35 @@ class SprtState:
     decided_ms: int | None  # decyzja, przy której test przekroczył granicę
 
 
-def sprt_state(sprt: Sprt, settled: Sequence[StoredDecision]) -> SprtState:
-    """Stan testu z rozliczonych decyzji w kolejności chwil decyzji; pierwsze przekroczenie
-    granicy jest ostateczne (dalsze decyzje są liczone w `weeks`, ale nie zmieniają stanu)."""
+def outcome(x: StoredDecision, now_ms: int) -> str:
+    """Stan decyzji do testu: rozliczony albo `void`, gdy dobę po terminie nikt jej nie
+    rozliczył (recenzja S16, W2: nierozliczona decyzja nie może zniknąć z testu)."""
+    if x.status == "open" and now_ms >= x.decision.due_ms + VOID_AFTER_MS:
+        return "void"
+    return x.status
+
+
+def sprt_state(
+    sprt: Sprt, rows: Sequence[StoredDecision], *, now_ms: int, version: str
+) -> SprtState:
+    """Stan testu z decyzji tej wersji preregistracji (inna wersja = inna hipoteza; recenzja
+    S16, D2) w kolejności chwil decyzji; pierwsze przekroczenie granicy jest ostateczne
+    (dalsze decyzje są liczone w `weeks`, ale nie zmieniają stanu)."""
     s = 0.0
     status = "obserwacja"
     decided: int | None = None
     weeks = hits = void = 0
-    for x in sorted(settled, key=lambda x: x.decision.made_ms):
-        if x.status == "open":
+    mine = [x for x in rows if x.decision.version == version]
+    for x in sorted(mine, key=lambda x: x.decision.made_ms):
+        o = outcome(x, now_ms)
+        if o == "open":
             continue
         weeks += 1
-        hits += x.status == "hit"
-        void += x.status == "void"
+        hits += o == "hit"
+        void += o == "void"
         if status != "obserwacja":
             continue
-        s += sprt.hit_step if x.status == "hit" else sprt.miss_step
+        s += sprt.hit_step if o == "hit" else sprt.miss_step
         if s >= sprt.upper:
             status, decided = "potwierdzona", x.decision.made_ms
         elif s <= sprt.lower:
@@ -331,12 +354,7 @@ class ShadowJob:
     def _bars(self, since_ms: int, until_ms: int) -> dict[str, list[Bar]]:
         return {a: self.source.bars(a, self.quote, since_ms, until_ms) for a in self.assets}
 
-    def run(self, now_ms: int) -> ShadowRun:
-        out = ShadowRun()
-        r = self.cfg.ranking
-        if r is None:
-            return out
-        rows = self.store.decisions(r.hypothesis)
+    def settle(self, rows: Sequence[StoredDecision], now_ms: int, out: ShadowRun) -> None:
         for x in rows:
             d = x.decision
             if x.status != "open" or now_ms < d.due_ms:
@@ -351,8 +369,18 @@ class ShadowJob:
                 out.void += 1
             else:
                 out.settled += 1
+
+    def run(self, now_ms: int) -> ShadowRun:
+        out = ShadowRun()
+        r = self.cfg.ranking
+        if r is None:
+            return out
+        try:  # błąd rozliczenia nie może zabrać zapisu decyzji (recenzja S16, D3)
+            self.settle(self.store.decisions(r.hypothesis), now_ms, out)
+        except Exception:
+            _log.exception("tryb cienia: rozliczenie (ponowienie w następnej godzinie)")
         rows = self.store.decisions(r.hypothesis)
-        out.state = sprt_state(self.cfg.sprt, rows)
+        out.state = sprt_state(self.cfg.sprt, rows, now_ms=now_ms, version=self.cfg.version)
         made = now_ms // HOUR_MS * HOUR_MS
         if not is_decision(r, made) or now_ms - made >= RETRY_UNTIL_MS:
             self._retry = None
@@ -362,6 +390,10 @@ class ShadowJob:
             return out
         bars = self._bars(made - (r.lookback_h + 1) * HOUR_MS, made)
         out.skipped = [a for a in self.assets if score(r, bars[a], made) is None]
+        late = any(not bs or bs[-1].ts_ms != made - HOUR_MS for bs in bars.values())
+        if late and now_ms - made < FINAL_AFTER_MS:
+            self._retry = (made, now_ms)  # świece spóźnione: czekamy (recenzja S16, W3)
+            return out
         d = rank(r, self.cfg.version, made, bars)
         if d is None:
             self._retry = (made, now_ms)  # za mało par z pełnymi świecami: ponowienie
