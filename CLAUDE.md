@@ -16,6 +16,15 @@ prac”) jest zakończona; jej sposób pracy („Tryb ścieżki pracy”) obowi�
 tryb sygnałów nie mówi inaczej. Wszystko odłożone jest opisane w roadmapie jako
 „⏸ odłożone (produkt)” albo „Dokończenie w ścieżce produktu”.
 
+**Plan docelowy: Mózg AI** (od 16.12.2026, ADR-0012): specyfikacja właściciela
+`docs/dokumentacja/mozg-ai.md`, kroki M0–M7 w tabeli „Ścieżka Mózgu AI” w roadmapie (karty
+E20 i E21; krok M7 = bot E14), bramki G20a–G20c i G21a–G21c w `testy.md` (sekcja 3c).
+Każdy krok zaczyna się dopiero po bramce poprzedniego. Sposób pracy jak w „Tryb ścieżki
+sygnałów”. Do scalenia S13 (druga rozmowa właściciela) kod E20 powstaje tylko w nowych
+plikach i modułach (ADR-0012, decyzja M6). Sprawy W1–W5 w ADR-0012 czekają na decyzję
+właściciela; do tego czasu obowiązuje wariant bezpieczny (przy W1: warunek z pkt 2 niżej
+łącznie z klasą A/B).
+
 Zasady pracy:
 
 - Działamy dokładnie według roadmapy: bez pomijania, bez podmieniania, bez udawania, że coś

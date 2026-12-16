@@ -197,6 +197,126 @@ dozwolone. Informacja „To nie jest porada inwestycyjna” zostaje w stopce i w
 `disclaimer` API i jest sprawdzana jak dotąd. Dowody G9p, G12p, G12p2 i G12p3 sprzed
 13.12.2026 zostają ważne dla stanu, który opisują.
 
+## 3c. Bramki Mózgu AI (od 16.12.2026, ADR-0012)
+
+Specyfikacja [`mozg-ai.md`](mozg-ai.md) mówi: „Każdy krok kończy się testem. Następny zaczyna
+się dopiero wtedy, gdy test przejdzie”. Ta sekcja zamienia siedem testów specyfikacji na
+bramki z liczbami: G20a–G20c (etap E20, kroki M1–M3), G21a–G21c (etap E21, M4–M6), a krok M7
+(bot i mały kapitał) przechodzi przez bramki E14 (G14b, G14c) z kryterium dodatkowym niżej.
+Mechanika jak w sekcji 3b: plik `gates/G<nr><faza>.yaml` z celami `make` dodaje pierwszy PR
+kodu kroku (wpis zależności do `gates/requirements.yaml` z niezależnym recenzentem, decyzja
+M11), raport `docs/gates/G<nr><faza>.md` i dowód `.passed.json` z `scripts/gate_pass.py` po
+zielonym CI na `main`. Wymagania: F-48–F-53 w `docs/wymagania.yaml`.
+
+**Stan 16.12.2026:** ⬜ wszystkie bramki; jest tylko plan (krok M0).
+
+### Zasady testów mózgu
+
+1. **Wartości referencyjne liczone niezależnie.** Każdy element liczący (etykieta w R,
+   koszty, wypełnienia, Kelly, kalibracja, przedziały, shrinkage, bootstrap, PSR, CUSUM,
+   HMM) ma test, w którym wynik liczy osobny, prosty kod albo biblioteka referencyjna
+   (MAPIE, crepes, venn-abers, NGBoost, hmmlearn, arch, SciPy jako zależności testowe,
+   ADR-0012 decyzja M3), albo wzór zamknięty na danych syntetycznych.
+2. **Testy właściwości (Hypothesis)** dla każdej czystej funkcji: strażnik ryzyka (żaden
+   losowy ciąg decyzji nie łamie limitu), kolejność poziomów karty (SL < wejście < TP dla
+   long i odwrotnie), wielkość pozycji ≤ limity, monotoniczność kalibracji, przedział
+   zawiera medianę, ¼ Kelly ≤ ryzyko na transakcję.
+3. **Brak zaglądania w przyszłość na każdym poziomie** (lekcje S7 i E19): wynik w chwili t
+   z danych obciętych w t (po `received_at`) jest identyczny bit w bit z wynikiem z pełnych
+   danych: cechy, skanery, reżim, prognozy zespołu, przedział, klasa, karta. Trening tylko
+   na etykietach znanych przed walidacją (embargo), pułapka z etykietą znaną za późno musi
+   zostać odrzucona.
+4. **Jeden kod dla testów i na żywo:** zapisany strumień z WebSocket odtworzony przez
+   backtester daje te same decyzje i zlecenia co proces na żywo (test odtworzenia).
+5. **Odtwarzalność:** każda decyzja z dziennika odtwarzana z hasha wejścia i wersji (cech,
+   modeli, konfiguracji); ziarna losowości zapisane; artefakty modeli bez pickle, przypięte
+   SHA-256.
+6. **Statystyka zamiast „na oko”:** testy losowe mają stałe ziarno, a tolerancja wynika
+   z przedziału ufności (np. pokrycie przedziału 80% na n próbach w granicach przedziału
+   dwumianowego 99,9%), żeby testy nie migotały i nie przepuszczały błędów.
+7. **Sygnał i szum:** cały potok na czystym szumie nie może dawać kart A/B (fałszywe
+   alarmy), a na serii z wbudowaną przewagą musi ją znaleźć (czułość).
+8. **Zamrożony okres i rejestr prób** (ADR-0012, decyzja M8): granica zamrożonego okresu
+   jest w repo z hashem; test sprawdza, że kod treningu i badań odmawia danych za granicą,
+   a druga próba na zamrożonym okresie kończy się błędem. Wyniki z wielu prób raportujemy
+   z korektą (Deflated Sharpe Ratio, PBO).
+9. **Alarm wiarygodności:** trafność > 80% w backteście albo Sharpe > 4 bez przyczyny
+   ekonomicznej zatrzymuje raport jako podejrzany (specyfikacja, „Inne ważne rzeczy”, pkt 2),
+   dopóki test braku przecieku i test z przesuniętymi etykietami nie wykluczą błędu.
+10. **Wyniki według lat, reżimów i coinów** (lekcje S9 i S10a): każda liczba ekonomiczna
+    w raporcie ma rozbicie na lata i reżimy; decyzja opiera się na najgorszym roku
+    i przedziale z bootstrapu blokowego (bloki 3 miesięcy), nie na średniej.
+11. **Awarie wstrzykiwane (chaos):** zerwanie WebSocket, opóźnione wiadomości, duplikaty,
+    absurdalne ceny, brak danych > 30 s, restart procesu: dane uzupełnione albo „brak
+    nowych pozycji”, nigdy decyzja na danych nieświeżych.
+12. **Gdzie biegną testy:** w trakcie pracy lokalnie (`uv run pytest` właściwych katalogów,
+    `pnpm` w `apps/web`), CI raz na końcu PR (tryb ścieżki sygnałów, pkt 4): testy
+    jednostkowe, właściwości, Postgres, import-linter, Vitest, Playwright, axe; ciężkie
+    raporty (historia 3–5 lat, walk-forward zespołów, krachy, Monte Carlo) jako bezpłatne
+    workflow GitHub Actions uruchamiane ręcznie (jak `ml-report.yml`), z wynikiem
+    zapisanym w repo; testy na żywo (tydzień danych, paper) na serwerze staging z raportem
+    z bazy. Prawdziwe wywołania LLM tylko według „Tryb ścieżki pracy”, pkt 11.
+
+### Bramki
+
+| Bramka | Etap | Kryteria                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Status |
+| ------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| G20a   | E20a | **Dane (M1; specyfikacja: „tydzień bez dziur w danych; historia i dane na żywo dają identyczne cechy”).** Adaptery WebSocket OKX i Bybit na nagranych wiadomościach (kasety w `tests/fixtures`): 100% zgodnych pól świec 1 min, transakcji, arkusza 20 poziomów, fundingu, OI i likwidacji; 100% rekordów z `exchange_ts` i `received_at`; kontrola jakości wykrywa 100% wstrzykniętych dziur, duplikatów, absurdalnych cen i opóźnień > 30 s (≥ 200 przypadków losowych, Hypothesis); zerwanie połączenia → dziura uzupełniona z REST, 0 utraconych minut; te same minuty z REST i z WebSocket dają identyczne świece i cechy (bit w bit); raport 7 dni ze stagingu: 0 nieuzupełnionych dziur w świecach 1 min dla listy par, opóźnienie p99 < 5 s, przyrost miejsca (GB/dzień) i prognoza na 12 miesięcy ≤ 70% wolumenu (inaczej decyzja W4); historia 3–5 lat z raportem źródeł i luk | ⬜     |
+| G20b   | E20b | **Laboratorium (M2; „backtester odtwarza ręcznie policzone transakcje co do grosza”).** ≥ 20 scenariuszy policzonych ręcznie (zlecenie limit i market, częściowe wypełnienie z arkusza, prowizja maker i taker, funding, poślizg z głębokości, opóźnienie decyzji, luka przez stop, świeca z obiema barierami = stop, short): wynik równy co do 0,01 USDT (arytmetyka `Decimal`); losowe transakcje (Hypothesis) = niezależne przeliczenie; test odtworzenia: strategia na zapisanym strumieniu i w backteście daje identyczne zlecenia; cechy minutowe: brak zaglądania w przyszłość (zasada 3) i zgodność z referencją (ATR, zmienność realizowana, nierównowaga arkusza do 1e-9); przebieg bez wpisu w rejestrze prób = błąd; DSR i PBO = przeliczenie niezależne na danych syntetycznych; raport dwóch strategii bez ML na historii (wynik po kosztach według lat, z korektą za liczbę prób) | ⬜     |
+| G20c   | E20c | **Modele i ocena okazji (M3; „strategia z ML bije wersję bez ML na zamrożonym okresie, a pokrycie przedziałów mieści się w 77–83%”).** Etykieta potrójnej bariery w R = niezależne przeliczenie świeca po świecy (100% zgodnych); każdy komponent z wartością referencyjną (tabela niżej); potok na szumie: 0 kart A/B w ≥ 99% z 200 przebiegów; na serii z wbudowaną przewagą: przewaga wykryta, klasa A/B w ≥ 80% przebiegów; brak zaglądania w przyszłość na poziomie klasy; zamrożony okres (jedna próba, wpis w rejestrze): dolna granica (5. percentyl, bootstrap blokowy) różnicy wyniku po kosztach „z ML − bez ML” > 0 i pokrycie przedziałów 80% w 77–83% na każdej rodzinie, która wydaje karty; ≥ 300 transakcji w teście dla rodziny dopuszczonej do klas A/B; raport według lat i reżimów. Gdy kryterium ekonomiczne nie przechodzi: raport zostaje zapisany, rodzina zostaje w Obserwacji, M4 nie startuje (specyfikacja), a progów nie obniżamy | ⬜     |
+| G21a   | E21a | **Reżim, decyzja, strażnik ryzyka (M4; „testy na historycznych krachach nie łamią limitów”).** Każda reguła strażnika z tabeli specyfikacji na przypadkach brzegowych (równo na limicie, o 1 grosz ponad, po północy UTC, zmiana limitu przed i po 24 h): 100% zgodnych; Hypothesis: żaden ciąg ≥ 1000 losowych kart i ruchów cen nie łamie limitów (ryzyko na transakcję, dzienny limit, obsunięcie i tryb Obserwacja przy 15%, ekspozycja, beta, dźwignia, liczba pozycji, płynność); wyłącznik anomalii (BTC > 5% w 15 min, depeg, problem giełdy, dane > 30 s) blokuje nowe pozycje w tym samym cyklu; import-linter: `goatcash.bot_core` (strażnik) nie importuje `brain`, `ml`, `signals`, `llm`, `news`; każda ścieżka zapisu karty przechodzi przez `bot_core.api.approve` (test na liście wywołań); krachy 03.2020, 05.2021, 05.2022, 11.2022, 08.2024 przez cały potok: 0 naruszeń limitów, obsunięcie ≤ 15% (decyzja M13 przy braku danych 1 min); HMM na danych z ukrytego modelu: zgodność stanów ≥ 90%; ¼ Kelly = przeliczenie do 1e-9; karta decyzji zgodna ze schematem JSON w 100%; 100 losowych decyzji z dziennika odtworzonych bit w bit | ⬜     |
+| G21b   | E21b | **Analityk LLM i panel (M5; „każdą kartę decyzji rozumiesz bez pytania kogokolwiek”).** Adaptery RSS na nagranych kanałach: 100% pól; analityk na atrapie dostawcy: 100% rekordów zgodnych ze schematem (typ, coiny, kierunek, siła, wiarygodność, pilność), agregacja 5 przebiegów = przeliczenie, liczba pewności z LLM nie trafia do modeli (test na danych wejściowych modelu); żaden tekst LLM nie zawiera kierunku ani liczby niezgodnej z kartą (walidator, jak G19c); katalog zdarzeń: reakcja cen 1 h, 24 h, 7 dni = przeliczenie niezależne; panel: Vitest i Playwright ekranów specyfikacji (stan systemu, pogoda rynkowa, okazje z odrzuconymi, pozycje, zdrowie strategii, dziennik, karta), telefon 390 px, axe 0 naruszeń krytycznych i poważnych, liczby na ekranie = API, spójność kina (`web-kino-consistency-test`); protokół „karta bez pytania” (niżej) 100% | ⬜     |
+| G21c   | E21c | **Paper trading i uczenie ciągłe (M6; „wszystkie progi z sekcji Oczekiwany wynik, aż do 100 transakcji”).** Uczenie ciągłe: gorszy pretendent nie zastępuje mistrza, lepszy zastępuje (dane, których żaden nie widział); sztuczny dryf wykryty (PSI > 0,25 albo KS p < 0,01) w zadanym oknie; CUSUM wykrywa wstrzyknięty spadek wyniku w ≤ 30 transakcjach, PSR = przeliczenie niezależne; błąd kalibracji > 3 pkt proc. obniża klasę (test); tryb Paper na żywo ≥ 4 tygodnie i ≥ 100 transakcji: wszystkie progi z tabeli „Progi ekonomiczne” niżej; każda transakcja paper ma kartę w dzienniku i weto strażnika sprawdzone. Gdy progi nie przechodzą: raport, mózg zostaje w Obserwacji albo Paper, M7 nie startuje | ⬜     |
+
+**Kryterium dodatkowe kroku M7 (bramki G14b i G14c, karta E14):** testnet, potem
+Półautomat z małym kapitałem; 2–3 miesiące zgodności z testami (wynik na żywo w przedziale
+80% z backtestu i paper, zgodność wypełnień z modelem kosztów), zanim kapitał wzrośnie;
+stop-loss złożony na giełdzie dla 100% pozycji (uzgadnianie z giełdą co cykl); włącza
+wyłącznie właściciel.
+
+### Progi ekonomiczne (specyfikacja, „Oczekiwany wynik”)
+
+Sprawdzane na danych, których model nie widział: w raporcie G20c (zamrożony okres, test
+historyczny) i w G21c (paper trading na żywo). Progi są wartościami startowymi; zmiana tylko
+jawną decyzją zapisaną w roadmapie, nigdy po wyniku na zamrożonym okresie.
+
+| Miara                                       | Próg                                         | Jak liczone                                                                                     |
+| ------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Oczekiwany wynik po kosztach                | ≥ +0,2R na transakcję, dolna granica > 0     | średnia wyniku w R po kosztach; dolna granica = 5. percentyl bootstrapu blokowego                |
+| Sharpe po kosztach (poza treningiem)        | ≥ 1,5                                        | roczny, z dziennych zmian kapitału                                                              |
+| Probabilistic Sharpe Ratio                  | ≥ 95%                                        | PSR względem Sharpe 0, z korektą na skośność i kurtozę; DSR przy wielu próbach                   |
+| Maksymalne obsunięcie (backtest i krachy)   | ≤ 15%                                        | od szczytu kapitału, także w odtworzeniach krachów G21a                                         |
+| Pokrycie przedziałów 80%                    | 77–83%                                       | odsetek wyników w przedziale z karty; także według koszyków wahań i lat                          |
+| Paper trading a backtest                    | wynik w przedziale 80% z backtestu           | przedział z Monte Carlo backtestu dla tej samej liczby transakcji                               |
+| Liczba transakcji w teście                  | ≥ 300                                        | test historyczny (G20c); w paper (G21c) ≥ 100                                                    |
+
+### Wartości referencyjne komponentów oceny okazji (G20c)
+
+| Komponent                       | Referencja                                                                     | Tolerancja                                                     |
+| ------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------- |
+| Regresja kwantylowa (zespół)    | pinball loss na danych z znanym rozkładem; kwantyle teoretyczne                 | pokrycie kwantyla w przedziale dwumianowym 99,9%               |
+| Conformal ACI / EnbPI           | MAPIE (EnbPI) i crepes na tych samych danych; dane wymienialne i z dryfem        | pokrycie 80% w przedziale dwumianowym 99,9%; szerokość ± 5% referencji |
+| Kalibracja izotoniczna / Venn-Abers | scikit-learn `IsotonicRegression`, pakiet venn-abers                          | do 1e-9 (izotoniczna); przedziały Venn-Abers identyczne        |
+| Detektor nowości                | Isolation Forest scikit-learn; dane spoza rozkładu (przesunięcie o 5σ)          | wykrycie ≥ 95% spoza rozkładu, ≤ 5% fałszywych w rozkładzie     |
+| Zgodność zespołu                | ręczne przeliczenie znaków 20 prognoz                                          | identycznie                                                    |
+| Dowód historyczny               | shrinkage: wzór zamknięty (beta-dwumianowy / normalny); bootstrap: `arch`        | do 1e-9 (wzór); 5. percentyl ± 0,01R (bootstrap, stałe ziarno)  |
+| Meta-labeling                   | dane z wbudowaną regułą „ufaj, gdy…”                                           | AUC ≥ 0,8 na danych z regułą, ≤ 0,55 na szumie                  |
+| Klasy A/B/Obserwacja            | tabela przypadków brzegowych (16/17 i 17/17 modeli, 199/200 sygnałów, EV = 0)    | 100% zgodnych; warunek W1 (ADR-0012) w wariancie z decyzji      |
+
+### Protokół „karta decyzji bez pytania” (G21b)
+
+1. Asystent przygotowuje 10 kart z dziennika (albo z odtworzenia historii): co najmniej
+   2 long, 2 short, 2 Obserwacje z powodem, 1 weto strażnika, 1 kartę po newsie.
+2. Właściciel czyta każdą kartę na telefonie i na komputerze, bez pomocy, i odpowiada na
+   5 pytań: co kupić lub sprzedać, gdzie wejść i gdzie stop, ile ryzykuje w zł i w %
+   kapitału, kiedy zamknąć, co unieważnia sygnał (dla Obserwacji: dlaczego nie ma
+   transakcji).
+3. Wynik: 100% poprawnych odpowiedzi; każda błędna odpowiedź = poprawka tekstu karty
+   i powtórka protokołu na nowych kartach. Protokół z odpowiedziami trafia do
+   `docs/gates/G21b.md`.
+4. Część automatyczna: każde pole karty z tekstem ma swoją liczbę z API (test), a teksty
+   przechodzą kontrolę integralności (sekcja 3b).
+
 ## 4. Pipeline CI/CD
 
 | Krok                            | Wyzwalacz                                         | Zawartość                                                                                                                                                                                      | Czas docelowy         | Przy niepowodzeniu                           |

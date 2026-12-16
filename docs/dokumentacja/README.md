@@ -1,12 +1,13 @@
 # Dokumentacja projektu GoatCash
 
-Trzy dokumenty źródłowe projektu (pracy inżynierskiej i produktu):
+Cztery dokumenty źródłowe projektu (pracy inżynierskiej i produktu):
 
-| Plik                             | Zawartość                                                                                   |
-| -------------------------------- | ------------------------------------------------------------------------------------------- |
-| [`fundamenty.md`](fundamenty.md) | Fundamenty i decyzje: stos, architektura, struktura repozytorium, bezpieczeństwo            |
-| [`roadmapa.md`](roadmapa.md)     | Roadmapa etapów E0–E18: cel, zależności, zakres prac, testy; **stan realizacji z dowodami** |
-| [`testy.md`](testy.md)           | Strategia testów i quality gates: bramki, ich status i dowody, pipeline CI/CD               |
+| Plik                             | Zawartość                                                                                                                         |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| [`fundamenty.md`](fundamenty.md) | Fundamenty i decyzje: stos, architektura, struktura repozytorium, bezpieczeństwo                                                  |
+| [`roadmapa.md`](roadmapa.md)     | Roadmapa etapów E0–E21: cel, zależności, zakres prac, testy; **stan realizacji z dowodami**                                       |
+| [`testy.md`](testy.md)           | Strategia testów i quality gates: bramki, ich status i dowody, pipeline CI/CD                                                     |
+| [`mozg-ai.md`](mozg-ai.md)       | Specyfikacja właściciela „Mózg AI do tradingu krypto” (13.12.2026): plan docelowy; wykonanie w ADR-0012, etapach E20–E21 i `testy.md` 3c |
 
 ## Źródło prawdy
 

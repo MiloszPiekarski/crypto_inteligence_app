@@ -17,6 +17,26 @@ decyzje co 6 h, reguła z najgorszym rokiem i przedziałem blokowym. Wynik: 24 h
 prognoz zależnie od wahań, 7 dni 0–8, 30 dni żadna (strona mówi to wprost). Raport `docs/praca/raport-sygnaly-s10.md`.
 Następne: PR S10a, potem S10b (funding).
 
+## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
+
+Właściciel przekazał specyfikację „Mózg AI do tradingu krypto” (PDF z 13.12.2026) z prośbą:
+najpierw wszystko do dokumentacji w odpowiednie miejsca, plan działania w tych dokumentach,
+potem sposób testowania. Zrobione w gałęzi `claude/tender-ptolemy-9g3dfb` (tylko
+dokumentacja): specyfikacja wiernie w `docs/dokumentacja/mozg-ai.md`, ADR-0012 (decyzje
+M1–M10, otwarte sprawy właściciela W1–W5), roadmapa (sekcja „Ścieżka Mózgu AI” z krokami
+M0–M7, karty E20 i E21 z mapą „moduł specyfikacji → kod”, zakresem, podziałem na PR-y
+i decyzjami M11–M14), `testy.md` sekcja 3c (zasady testów mózgu, bramki G20a–G20c
+i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta bez pytania”),
+`fundamenty.md` 0.6 i moduły `brain`, `news`, strażnik w `bot_core`, wymagania F-48–F-53,
+`CLAUDE.md`. Ta praca biegnie równolegle do S10b–S13 (druga rozmowa) i nie dotyka jej plików.
+
+- **Czeka na właściciela (ADR-0012):** W1 (próg 60% a klasy A/B; do decyzji oba warunki
+  naraz), W2 (płatne dane), W3 (budżet LLM analityka), W4 (zasoby serwera po pomiarze),
+  W5 (20 czy 30 par).
+- **Następne:** PR dokumentacji (CI, scalenie), potem M1 / E20a (dane na żywo z WebSocket;
+  pierwszy PR kodu dodaje `gates/G20a.yaml` i wpis w `gates/requirements.yaml`
+  z niezależnym recenzentem).
+
 ## Krok S8 (15.12.2026, decyzja S25): pierwsza prawdziwa przewaga (carry), pewne prognozy
 
 Carry zleceniami z limitem przechodzi strażnika na Bybit (7 dni: 88% trafności przy pewności
