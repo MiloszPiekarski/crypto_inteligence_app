@@ -2314,9 +2314,11 @@ transakcji, nowe źródła danych.
 właściciela [`mozg-ai.md`](mozg-ai.md), decyzja [ADR-0012](../adr/0012-mozg-ai.md); kolejność:
 sekcja „Ścieżka Mózgu AI” na początku roadmapy. Specyfikacja jest podzielona na dwa etapy:
 E20 (kroki M1–M3, bramki G20a–G20c) i E21 (M4–M6, bramki G21a–G21c); krok M7 (bot) to
-istniejący etap E14 (G14b, G14c). Kryteria: `testy.md`, sekcja 3c; wymagania F-48–F-53. Pięć spraw czeka na decyzję właściciela (ADR-0012, W1–W5); do decyzji
-obowiązuje wariant bezpieczny, w tym przy W1 **oba warunki naraz**: klasa A/B ze
-specyfikacji i szansa „cel przed stopem” ≥ 60% (ADR-0011 pkt 2 bez zmian).
+istniejący etap E14 (G14b, G14c). Kryteria: `testy.md`, sekcja 3c; wymagania F-48–F-53. **Zasada pewności (W1, decyzja właściciela 16.12.2026, ADR-0012):** karta A/B tylko przy
+dolnej granicy oczekiwanego wyniku po kosztach > 0 (5. percentyl bootstrapu blokowego poza
+treningiem; jedyna „pewność” na karcie to pewność przewagi ≥ 95%), trafność transakcji
+tylko jako fakt historyczny. W2 i W5 rozstrzygnięte według rekomendacji; W3 (budżet LLM)
+i W4 (serwer) czekają na „tak” właściciela z kwotą albo liczbami.
 
 Etap kończy się, gdy dane minutowe i arkusz zleceń zapisują się bez dziur, laboratorium
 odtwarza transakcje co do grosza tym samym kodem co na żywo, a ocena okazji (klasy A, B,
@@ -2421,7 +2423,7 @@ Decyzje M1–M10 są w ADR-0012. Dalsze:
 | M11 | Specyfikacja ma 7 kroków, a kontrola bramek (`scripts/gate_guard.py`, `scripts/check_requirements.py`) przyjmuje fazy etapu a–c. Zamiast zmieniać kontrolę bramek: dwa etapy, E20 (M1–M3: G20a–G20c) i E21 (M4–M6: G21a–G21c), a M7 to istniejący etap bota E14 (G14b, G14c), bo specyfikacja i karta E14 opisują ten sam executor. Wpis zależności do `gates/requirements.yaml` i plik `gates/G20a.yaml` dodaje pierwszy PR kodu M1, z niezależnym recenzentem (zmiana kontroli bramek, „Tryb ścieżki pracy”, pkt 5). Ten PR (M0) zmienia tylko dokumentację. |
 | M12 | Koszty w R liczone w każdej decyzji: prowizja maker albo taker giełdy (z konfiguracji), poślizg z głębokości arkusza w chwili decyzji, funding do końca limitu czasu, spread; dla danych bez arkusza (historia sprzed M1) koszty jak S6 (0,1% + 0,05% na stronę) i adnotacja w raporcie.                                                                                                                                                                                                                                                                       |
 | M13 | Testy krachów: dane 1 min z darmowych archiwów giełd dla dat ze specyfikacji; gdy dla daty nie ma danych 1 min ani arkusza, test idzie na najdrobniejszych dostępnych świecach i raport mówi to wprost (bez udawania, że to test minutowy).                                                                                                                                                                                                                                                                                                                    |
-| M14 | Warunek W1 w wariancie bezpiecznym jest jedną funkcją progu w Pythonie i TypeScript, sprawdzaną w API, na stronie i w danych dla modeli językowych (lekcja S21: reguła progowa potrzebuje trzech miejsc naraz).                                                                                                                                                                                                                                                                                                                                                |
+| M14 | Zasada pewności W1 (ADR-0012) jest jedną funkcją progu w Pythonie i TypeScript, sprawdzaną w API, na stronie i w danych dla modeli językowych (lekcja S21: reguła progowa potrzebuje trzech miejsc naraz).                                                                                                                                                                                                                                                                                                                                                |
 
 ### Testy
 

@@ -120,8 +120,10 @@ powody), a strażnik ryzyka (zwykłe reguły, nie AI) ma prawo weta i ustala wie
 Mózg sam nie handluje; kartę wykonuje później bot (E14). Kolejność: roadmapa, sekcja
 „Ścieżka Mózgu AI”; etapy E20 (dane, laboratorium, modele i ocena okazji) i E21 (reżim,
 decyzja, strażnik, analityk LLM, panel, paper trading); bramki G20a–G20c i G21a–G21c
-(`testy.md`, sekcja 3c). Do decyzji właściciela W1 (ADR-0012) obowiązuje warunek z sekcji
-0.5 (szansa ≥ 60% i dodatni oczekiwany wynik po kosztach) łącznie z warunkami klasy A/B.
+(`testy.md`, sekcja 3c). Zasada pewności (W1, decyzja właściciela 16.12.2026, ADR-0012):
+karta A/B tylko przy dolnej granicy oczekiwanego wyniku po kosztach > 0, czyli pewności
+przewagi ≥ 95%; trafność transakcji jest faktem historycznym, nie „pewnością”. Sygnały E19
+z sekcji 0.5 zostają przy progu 60%.
 
 | Element (moduł specyfikacji)                     | Etap (bramka) | Artefakt w repo                                                                                             |
 | ------------------------------------------------ | ------------- | ----------------------------------------------------------------------------------------------------------- |

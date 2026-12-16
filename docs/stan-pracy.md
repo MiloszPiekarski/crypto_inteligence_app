@@ -30,9 +30,10 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
 `fundamenty.md` 0.6 i moduły `brain`, `news`, strażnik w `bot_core`, wymagania F-48–F-53,
 `CLAUDE.md`. Ta praca biegnie równolegle do S10b–S13 (druga rozmowa) i nie dotyka jej plików.
 
-- **Czeka na właściciela (ADR-0012):** W1 (próg 60% a klasy A/B; do decyzji oba warunki
-  naraz), W2 (płatne dane), W3 (budżet LLM analityka), W4 (zasoby serwera po pomiarze),
-  W5 (20 czy 30 par).
+- **Decyzje właściciela (ADR-0012):** W1, W2, W5 rozstrzygnięte 16.12.2026 („zrób tak,
+  żeby było jak najlepiej, ma być OGIEŃ”): pewność przewagi ≥ 95% zamiast trafności ≥ 60%
+  w kartach mózgu, tylko darmowe dane do czasu dowodu potrzeby, 20 par z rozszerzeniem do
+  30 po pomiarze. Czekają na „tak” z kwotą: W3 (budżet LLM), W4 (serwer).
 - **Następne:** PR dokumentacji (CI, scalenie), potem M1 / E20a (dane na żywo z WebSocket;
   pierwszy PR kodu dodaje `gates/G20a.yaml` i wpis w `gates/requirements.yaml`
   z niezależnym recenzentem).

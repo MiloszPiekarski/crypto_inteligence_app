@@ -5,9 +5,11 @@
   miejsca i zbudować plan działania w tych dokumentacjach, a potem jak testować to”).
   Szczegóły wykonania to decyzje asystenta M1–M14 (M1–M10 tutaj, M11–M14 w karcie E20
   roadmapy; zgoda ogólna właściciela 13.12.2026,
-  „daje zgody na wszystko w obrębie projektu”; właściciel może każdą zmienić). **Pięć
-  spraw czeka na decyzję właściciela** (W1–W5, sekcja „Decyzje właściciela”); do ich
-  rozstrzygnięcia obowiązuje wariant bezpieczny opisany przy każdej z nich.
+  „daje zgody na wszystko w obrębie projektu”; właściciel może każdą zmienić). Sprawy
+  właściciela W1–W5 (sekcja „Decyzje właściciela”): **W1, W2 i W5 rozstrzygnięte
+  16.12.2026** według rekomendacji asystenta (właściciel: „zrób tak, żeby było jak
+  najlepiej, ma być OGIEŃ”); W3 i W4 wymagają kwoty albo konsoli właściciela, więc do jego
+  „tak” obowiązuje wariant bezpieczny.
 - **Data:** 2026-12-16
 - **Etap:** E20 (kroki M1–M3, podetapy E20a–E20c, bramki G20a–G20c), E21 (M4–M6,
   E21a–E21c, G21a–G21c); krok M7 to etap bota E14 (G14b, G14c)
@@ -151,7 +153,39 @@ Stan repozytorium 16.12.2026 (odczyt kodu, nie założenia):
     kierunek, siła, wiarygodność, pilność), który jest cechą, a nie decyzją; liczby
     pewności podawane przez LLM nie są używane (specyfikacja, „Pewność LLM”).
 
-### Decyzje właściciela (otwarte)
+### Decyzje właściciela
+
+**Rozstrzygnięcie 16.12.2026** (właściciel, pytany o W1: „zrób tak, żeby było jak
+najlepiej, ma być OGIEŃ”): przyjęte rekomendacje asystenta w W1, W2 i W5. W3 i W4 dotyczą
+pieniędzy albo zasobów chmury, więc zgodnie z `CLAUDE.md` („Prawdziwe zasoby”) zostają do
+osobnego „tak” właściciela z kwotą albo z liczbami z `terraform plan`; do tego czasu
+obowiązuje kolumna „Do decyzji obowiązuje”. Kolumna „Do decyzji obowiązuje” dla W1, W2
+i W5 jest historyczna.
+
+#### Zasada pewności w Mózgu AI (W1, obowiązuje od 16.12.2026)
+
+1. **Karta A albo B powstaje tylko wtedy**, gdy dolna granica oczekiwanego wyniku po
+   kosztach, liczona jako 5. percentyl bootstrapu blokowego na danych, których model nie
+   widział, jest > 0 (klasa B) albo ≥ +0,15R (klasa A), i spełnione są pozostałe warunki
+   klasy ze specyfikacji (zgodność modeli, znana sytuacja, liczba podobnych sygnałów,
+   zdrowa strategia) oraz weto strażnika ryzyka nie zostało użyte. Inaczej: Obserwacja.
+2. **Jedyna liczba nazywana „pewnością”** na karcie mózgu, na stronie, w API i w tekstach
+   modeli językowych to pewność, że przewaga istnieje: P(EV > 0) z tego samego bootstrapu.
+   Dla kart A/B wynosi z definicji co najmniej 95%. Warunek właściciela z ADR-0011
+   („żadnych wyników w okolicy 50% pewności”) jest więc zachowany i zaostrzony: próg
+   z 60% rośnie do 95%, tylko dotyczy pewności przewagi, a nie pojedynczej transakcji.
+3. **Trafność pojedynczych transakcji** (np. „wygrywa 47%”) jest faktem historycznym, nie
+   pewnością: pokazywana tylko razem ze średnią wygraną i średnią stratą w R i liczbą
+   przypadków, z podpisem „trafność w historii (to nie jest pewność)”, i tylko przy
+   n ≥ 30 (lekcja S24). Nie jest nazywana „szansą” ani „pewnością”; walidator liczb
+   modeli językowych (decyzja S21) dostaje regułę, że liczba przy słowie „szansa” albo
+   „pewność” w opisie karty mózgu może być tylko pewnością z punktu 2.
+4. **Sygnały E19** (moduł `signals`, kroki S0–S13) zostają bez zmian: skalibrowana szansa
+   „cel przed stopem” ≥ 60% i wynik po kosztach > 0 (ADR-0011 pkt 2). Gdy karta mózgu
+   zastąpi plan E19 na stronie (decyzja M6), obowiązuje zasada z punktów 1–3.
+5. Próg „95%” i „5. percentyl” są tą samą liczbą, ustawioną w konfiguracji; można ją
+   podnieść, nie można obniżyć bez nowej decyzji właściciela.
+
 
 | Nr  | Sprawa                                                                                                                                                                                                                                                                                                                                                                                                 | Rekomendacja asystenta                                                                                                                                                                                                                                                                                                                                                                                    | Do decyzji obowiązuje                                                                                                                                     |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |

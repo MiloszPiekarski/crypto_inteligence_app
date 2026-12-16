@@ -301,7 +301,7 @@ jawną decyzją zapisaną w roadmapie, nigdy po wyniku na zamrożonym okresie.
 | Zgodność zespołu                    | ręczne przeliczenie znaków 20 prognoz                                         | identycznie                                                            |
 | Dowód historyczny                   | shrinkage: wzór zamknięty (beta-dwumianowy / normalny); bootstrap: `arch`     | do 1e-9 (wzór); 5. percentyl ± 0,01R (bootstrap, stałe ziarno)         |
 | Meta-labeling                       | dane z wbudowaną regułą „ufaj, gdy…”                                          | AUC ≥ 0,8 na danych z regułą, ≤ 0,55 na szumie                         |
-| Klasy A/B/Obserwacja                | tabela przypadków brzegowych (16/17 i 17/17 modeli, 199/200 sygnałów, EV = 0) | 100% zgodnych; warunek W1 (ADR-0012) w wariancie z decyzji             |
+| Klasy A/B/Obserwacja                | tabela przypadków brzegowych (16/17 i 17/17 modeli, 199/200 sygnałów, EV = 0) | 100% zgodnych; zasada pewności W1 (ADR-0012): A/B tylko przy 5. percentylu EV > 0             |
 
 ### Protokół „karta decyzji bez pytania” (G21b)
 
