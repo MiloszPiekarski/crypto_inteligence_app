@@ -40,6 +40,17 @@ ADR-0008 „Zmiany”), a w etapach ścieżki
 pracy wszystko z podsekcji „Dokończenie w ścieżce produktu”. Powrót do produktu:
 `docs/start-nowej-rozmowy.md`, sekcja „Przełączenie na ścieżkę produktu”.
 
+### Powrót do ścieżki produktu 16.12.2026
+
+Decyzja właściciela 16.12.2026 (ADR-0013): „ok. koniec inzynierki. chce dokonczyc produkt”.
+Ścieżka produktu jest ścieżką bieżącą; tabela „Kolejność prac” wyżej jest zapisem
+zakończonej ścieżki pracy (wersja z pracy: `main` `4564d2e`). Co zostało do zrobienia, ze
+stanem w kodzie: `docs/produkt/inwentaryzacja.md`; podział na rozmowy 02–11, graf bramek
+i zasady współistnienia z E19 i Mózgiem AI: `docs/produkt/koordynacja.md`; prompty:
+`docs/produkt/rozmowy/`. Punkty „Dokończenia” przejęte przez ścieżkę sygnałów (S) albo Mózg AI
+(M1–M7) robi tamta ścieżka; bot E14 to kroki M6–M7. Statusy „⏸ odłożone (produkt)” w kartach
+zmienia na ⬜ rozmowa, która startuje dany etap, a na ✅ dopiero z dowodem pełnej bramki.
+
 ### Rozszerzenie ścieżki pracy 07.12.2026: AI na pokaz i logowanie (wiersze 10–14)
 
 Decyzja właściciela 07.12.2026 („ok robimy to”, ADR-0008 „Zmiany”, ADR-0009): do ścieżki
