@@ -289,6 +289,7 @@ class History:
     since: tuple[int, int] = (2020, 1)
     min_free: float = 0.15
     max_consecutive_errors: int = 20
+    parallel: int = 4
     disk_usage: Callable[[Path], DiskUsage] = field(
         default=lambda p: DiskUsage(*shutil.disk_usage(p))
     )
@@ -351,34 +352,42 @@ class History:
         """Jeden przebieg: każda giełda osobno (równolegle), miesiące od najnowszego."""
 
         async def exchange_pass(exchange: str, fetch: Fetch) -> None:
+            # Serie jednego miesiąca równolegle (`parallel`), limit zapytań pilnuje `Pacer`:
+            # zapytania po kolei dawały ok. 5 na sekundę przez opóźnienie sieci (pomiar
+            # 17.12.2026 na prawdziwym API OKX), czyli ok. 3,5 doby na całą historię.
             active = [s for s in series if s.exchange == exchange]
             failures = 0
-            for month, start, end in months_desc(self.since, now_ms()):
-                still: list[Series] = []
-                for item in active:
+            gate = asyncio.Semaphore(self.parallel)
+
+            async def one(item: Series, month: str, start: int, end: int) -> bool | None:
+                """True = dalej, False = przed notowaniem, None = nieznana para."""
+                nonlocal failures
+                async with gate:
+                    if failures >= self.max_consecutive_errors:
+                        return True  # giełda niedostępna: bez kolejnych zapytań
                     try:
                         keep = await self.update_series_month(
                             fetch, item, month, start, end, now_ms()
                         )
-                        failures = 0
                     except UnknownInstrumentError as exc:
                         self.stats.unknown.add(f"{item.exchange}:{item.market}:{item.symbol}")
                         LOG.warning("historia: %s", exc)
-                        continue
+                        return None
                     except HistoryError as exc:
                         self.stats.errors += 1
                         failures += 1
                         LOG.error("historia: %s %s: %s", item, month, exc)
-                        if failures >= self.max_consecutive_errors:
-                            # giełda niedostępna (np. 403): koniec przebiegu tej giełdy
-                            LOG.error(
-                                "historia: %s, %d błędów z rzędu, przerwa", exchange, failures
-                            )
-                            return
-                        keep = True
-                    if keep:
-                        still.append(item)
-                active = still
+                        return True
+                    failures = 0
+                    return keep
+
+            for month, start, end in months_desc(self.since, now_ms()):
+                results = await asyncio.gather(*(one(s, month, start, end) for s in active))
+                if failures >= self.max_consecutive_errors:
+                    # giełda niedostępna (np. 403): koniec przebiegu tej giełdy
+                    LOG.error("historia: %s, %d błędów z rzędu, przerwa", exchange, failures)
+                    return
+                active = [s for s, keep in zip(active, results, strict=True) if keep]
                 if not active:
                     return
 

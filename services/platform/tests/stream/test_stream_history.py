@@ -339,3 +339,28 @@ def test_cli_history_validates_since(monkeypatch: pytest.MonkeyPatch) -> None:
     assert seen == [("2021-03", True)]
     with pytest.raises(SystemExit):
         cli.main(["history", "--out", "/x", "--since", "2021-13"])
+
+
+def test_series_of_a_month_are_fetched_in_parallel(tmp_path: Path) -> None:
+    """Opóźnienie sieci nie może ograniczać tempa: 4 serie z odpowiedzią po 50 ms naraz."""
+    now = T0 + 86_400_000 // 2
+    times = list(range(T0, now, MIN))
+    names = ["BTC-USDT", "ETH-USDT", "SOL-USDT", "XRP-USDT"]
+    fake = FakeExchanges(dict.fromkeys(names, times), {}, now=now)
+    active = {"now": 0, "max": 0}
+
+    async def slow(url: str, params: dict[str, str]) -> dict[str, Any]:
+        active["now"] += 1
+        active["max"] = max(active["max"], active["now"])
+        await asyncio.sleep(0.05)
+        active["now"] -= 1
+        return await fake.fetch(url, params)
+
+    history = History(tmp_path, since=(2020, 1), disk_usage=plenty, parallel=4)
+    asyncio.run(
+        history.run_pass({"okx": slow}, [Series("okx", "spot", n) for n in names], lambda: now)
+    )
+    assert active["max"] == 4
+    for name in names:
+        frame = read_months(Series("okx", "spot", name).directory(tmp_path))
+        assert frame.height == len([t for t in times if t + MIN <= now - 2 * MIN])
