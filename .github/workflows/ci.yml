@@ -292,12 +292,15 @@ jobs:
           PY
 
   gate:
-    # Bramka na Linuksie (jak serwer i CI) oraz na macOS arm64 z systemowym /bin/bash 3.2
-    # oraz systemowymi sort/stat (BSD) i make (GNU 3.81) na początku PATH, jak u właściciela.
+    # Bramka na Linuksie (jak serwer i CI), każda w osobnym jobie; ten job jest dowodem bramki
+    # (gate_pass.py: zielony „8 bramka G<nr> (ubuntu-latest)” na `main`). Te same bramki na
+    # macOS arm64 biegną w jobie `gate-macos` (4 grupy, niżej).
     name: 8 bramka G${{ matrix.gate }} (${{ matrix.os }})
     needs: [lint, zmiany]
     runs-on: ${{ matrix.os }}
-    # G3: testy Compose i kopii z Dockerem (30 min). G1 na macOS (drugi audyt E12b, U12): krok
+    # Historia limitów (do 16.12.2026 ten job biegł też na macOS; od tego dnia macOS to
+    # `gate-macos` z własnymi limitami). G3: testy Compose i kopii z Dockerem (30 min). G1 na
+    # macOS (drugi audyt E12b, U12): krok
     # „testy jednostkowe” to cały pytest z pokryciem i Vitest; na macos-15 trwał 909 s
     # (47506783211, przed E12b) do 1233 s (47553212344), a w tych samych przebiegach pyright
     # 25 s i 43 s: zwalnia cały runner (ok. 1,4–1,7×), nie tylko nowe testy. Job do 23,0 min
@@ -314,7 +317,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.zmiany.outputs.systemy) }}
+        os: ["ubuntu-latest"]
         # 19a–19c: ścieżka sygnałów (ADR-0011, testy.md 3b), od zamknięcia E19 w macierzy, żeby
         # dowód `G19<faza>.passed.json` miał zielony job bramki na `main` (gate_pass.py).
         gate:
@@ -356,9 +359,6 @@ jobs:
         run: |
           make tools
           echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
-      - name: libomp dla LightGBM (macOS; E8, CONTRIBUTING.md)
-        if: runner.os == 'macOS'
-        run: brew list libomp >/dev/null 2>&1 || brew install libomp
       - name: kopia Docker Hub dla demona Dockera (Linux; mirror.gcr.io)
         # 16.12.2026 (PR #350): obrazy z Docker Hub (testcontainers/ryuk, python, postgres)
         # pobierane anonimowo z adresów runnerów GitHuba dostają 429 i 401, a bramki padają
@@ -383,10 +383,6 @@ jobs:
       - name: make gate G=${{ matrix.gate }}
         shell: bash
         run: |
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            # Systemowe narzędzia macOS przed narzędziami runnera (Homebrew bash 5, GNU coreutils).
-            export PATH="/bin:/usr/bin:$PATH"
-          fi
           echo "bash: $(bash -c 'echo $BASH_VERSION'), make: $(make --version | head -1), sort: $(command -v sort)"
           make gate G="$GATE"
       - name: wykonane testy migracji (JUnit z make db-migration-test, bramka G2)
@@ -434,17 +430,132 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  gate-macos:
+    # Te same bramki co `gate`, na macOS arm64 z systemowym /bin/bash 3.2, systemowymi
+    # sort/stat (BSD) i make (GNU 3.81) na początku PATH, jak u właściciela, ale w 4 grupach
+    # ze wspólnym przygotowaniem runnera zamiast 19 jobów. Konto (plan Free) ma 5 równoległych
+    # runnerów macOS: 19 jobów macOS na przebieg czekało w kolejce do 207 min przy ok. 2 h
+    # pracy (main 49809441621, 16.12.2026), a każde przesunięcie `main` (wymagana aktualna
+    # gałąź) zaczynało to od nowa. Niezależność bramek (każda na czystym runnerze) sprawdza
+    # job `gate` na Linuksie; tu sprawdzamy przenośność (testy.md, sekcja 4).
+    # Suma czasów dawnych jobów (z przygotowaniem każdego) z przebiegów 49809441621
+    # i 49799178083: G1 31–39 min; panel 39–40 min; dane 27–30 min; modele 27–33 min.
+    # Wspólne przygotowanie skraca grupę o 3–15 min, ale runner macOS zwalnia do 1,4–1,7×
+    # (komentarz przy `gate`), więc limit `limit` z ok. 1,5–2× zapasu: panel 75 min, reszta
+    # 60 min (`wait-for-ci.sh` czeka na CI do 120 min).
+    name: 8 bramki macOS ${{ matrix.grupa }} (G${{ join(matrix.bramki, ', G') }})
+    needs: [lint, zmiany]
+    # Bramki na macOS według `systemy` z joba `zmiany` (na main zawsze; w PR według reguły
+    # `scripts/ci/zmiany.sh`).
+    if: contains(needs.zmiany.outputs.systemy, 'macos-15')
+    runs-on: macos-15
+    timeout-minutes: ${{ matrix.limit }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - grupa: g1
+            bramki: ["1"]
+            przegladarka: false
+            limit: 60
+          - grupa: panel
+            bramki: ["6p2", "12p", "12p2", "12p3"]
+            przegladarka: true
+            limit: 75
+          - grupa: dane
+            bramki: ["2", "3", "4p", "5p", "6p", "7p", "11p", "19b", "19c"]
+            przegladarka: false
+            limit: 60
+          - grupa: modele
+            bramki: ["8p", "8p2", "9p", "10p", "19a"]
+            przegladarka: false
+            limit: 60
+    env:
+      BRAMKI: ${{ join(matrix.bramki, ' ') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: narzędzia (make tools, jak u właściciela; przypięte wersje, sumy SHA-256)
+        run: |
+          make tools
+          echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
+      - name: libomp dla LightGBM (macOS; E8, CONTRIBUTING.md)
+        run: brew list libomp >/dev/null 2>&1 || brew install libomp
+      - run: uv sync --frozen
+      - run: pnpm install --frozen-lockfile
+      - name: Chromium dla Playwright (grupa z bramkami panelu; wersja przypięta przez @playwright/test w pnpm-lock)
+        if: matrix.przegladarka
+        run: pnpm --filter @goatcash/web exec playwright install --with-deps chromium
+      - name: make gate dla każdej bramki grupy (wszystkie, wynik na końcu)
+        shell: bash
+        run: |
+          # Systemowe narzędzia macOS przed narzędziami runnera (Homebrew bash 5, GNU coreutils).
+          export PATH="/bin:/usr/bin:$PATH"
+          echo "bash: $(bash -c 'echo $BASH_VERSION'), make: $(make --version | head -1), sort: $(command -v sort)"
+          if [ -z "$BRAMKI" ]; then
+            echo "::error::pusta lista bramek grupy"
+            exit 1
+          fi
+          nieudane=""
+          for g in $BRAMKI; do
+            echo "::group::make gate G=$g"
+            if make gate G="$g"; then echo "G$g: zaliczona"; else nieudane="$nieudane G$g"; fi
+            echo "::endgroup::"
+          done
+          if [ -n "$nieudane" ]; then
+            echo "::error::bramki niezaliczone na macOS:$nieudane"
+            exit 1
+          fi
+          echo "wszystkie bramki grupy zaliczone: $BRAMKI"
+      - name: raport bramek w zakładce Summary
+        if: always()
+        shell: bash
+        run: |
+          shopt -s nullglob
+          for g in $BRAMKI; do
+            for f in reports/gates/G"$g"-*.log; do
+              { echo "## Bramka G${g} (${RUNNER_OS})"; echo '```'; cat "$f"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            done
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: gate-macos-${{ matrix.grupa }}
+          path: reports/gates/
+          retention-days: 90
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && matrix.przegladarka
+        with:
+          name: gate-macos-${{ matrix.grupa }}-playwright
+          path: apps/web/e2e/.out/wyniki/
+          # katalog `.out` jest ukryty: bez tego upload-artifact nic nie wysyła (PR #238)
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14
+
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [zmiany, lint, types, test, gitleaks, images, coverage, gate]
+    needs: [zmiany, lint, types, test, gitleaks, images, coverage, gate, gate-macos]
     runs-on: ubuntu-latest
     steps:
-      # Pominięcie (skipped) wolno tylko obrazom i tylko wtedy, gdy job `zmiany` (zielony)
-      # uznał je za zbędne; każdy inny wynik niż success = czerwone.
+      # Pominięcie (skipped) wolno tylko obrazom i bramkom na macOS i tylko wtedy, gdy job
+      # `zmiany` (zielony) uznał je za zbędne; każdy inny wynik niż success = czerwone.
       - name: wszystkie etapy zielone
         env:
           NEEDS: ${{ toJSON(needs) }}
           OBRAZY: ${{ needs.zmiany.outputs.obrazy }}
+          # "false" tylko przy jawnym wyniku „sam Linux”; brak albo inny wynik: "" (czerwone).
+          MACOS: ${{ needs.zmiany.outputs.systemy == '["ubuntu-latest"]' && 'false' || (contains(needs.zmiany.outputs.systemy, 'macos-15') && 'true' || '') }}
         run: |
-          printf '%s' "$NEEDS" | python3 -c 'import json,os,sys; d=json.load(sys.stdin); ok=lambda k,r: r=="success" or (k=="images" and r=="skipped" and d["zmiany"]["result"]=="success" and os.environ["OBRAZY"]=="false"); bad=[k for k,v in d.items() if not ok(k,v["result"])]; print("czerwone:", bad) if bad else print("OK"); sys.exit(1 if bad else 0)'
+          printf '%s' "$NEEDS" | python3 -c 'import json,os,sys; d=json.load(sys.stdin); zbedne={"images": os.environ["OBRAZY"]=="false", "gate-macos": os.environ["MACOS"]=="false"}; ok=lambda k,r: r=="success" or (r=="skipped" and zbedne.get(k, False) and d["zmiany"]["result"]=="success"); bad=[k for k,v in d.items() if not ok(k,v["result"])]; print("czerwone:", bad) if bad else print("OK"); sys.exit(1 if bad else 0)'
