@@ -105,7 +105,7 @@ Bramka to zestaw automatycznych sprawdzeń zapisany w pliku `gates/G<nr>.yaml` (
 
 **Wdrożenie w repozytorium (decyzja z 22.11.2026, jawne odstępstwa od punktów 1–2 i kroku 8 pipeline):**
 
-- Bramka nie ma osobnego workflow `gate.yml`. Job „8 bramka G<nr>” jest częścią `ci.yml` i działa przy **każdym** PR i każdym pushu na `main`, na Linuksie i na macOS. To mocniej niż ręczne uruchomienie: każdy commit na `main` ma przebieg bramki.
+- Bramka nie ma osobnego workflow `gate.yml`. Job „8 bramka G<nr> (ubuntu-latest)” jest częścią `ci.yml` i działa przy **każdym** PR i każdym pushu na `main`; te same bramki na macOS biegną w jobie `gate-macos` (4 grupy) na `main` zawsze, a w PR według reguły z sekcji 4 („Szybsze CI…”). To mocniej niż ręczne uruchomienie: każdy commit na `main` ma przebieg bramki.
 - `main` jest chroniony (tylko PR; podpisane commity do 04.12.2026, ADR-0008), więc workflow nie może sam zapisać pliku na `main`. Plik `.passed.json` tworzy właściciel skryptem `scripts/gate_pass.py` i scala go przez PR. Pliku nie da się podrobić: `gate-guard` (`scripts/gate_guard.py`) przy każdym PR pobiera z GitHuba przebieg o podanym ID i odrzuca dowód, jeśli to nie jest zielony `push` na `main` z `ci.yml`, inny commit albo job bramki nie jest zielony. `CODEOWNERS` przypisuje pliki dowodów właścicielowi.
 - Plik `.passed.json` może też przygotować asystent tym samym skryptem `gate_pass.py` (tak powstał dowód G2, PR #54); scala go przez PR właściciel, a w ścieżce pracy od 04.12.2026 asystent, a `gate-guard` sprawdza dowód niezależnie od tego, kto go utworzył.
 - Bramka, której wszystkie sprawdzenia działają wyłącznie u właściciela (G0: komputer i klucze z `.env.local`), ma dowód **lokalny**: raport `make gate G=0` z `main` bez FAIL i SKIP. `gate-guard` przyjmuje dowód lokalny tylko dla takiej bramki.
@@ -381,7 +381,24 @@ PR blokowało kolejkę runnerów, a wdrożenie staging dwa razy przekroczyło 12
 CI). Błąd widoczny tylko na macOS wychodzi więc dopiero na `main` i jest naprawiany od razu
 kolejnym PR-em (z etykietą `macos`). Na `main` i przy ręcznym
 uruchomieniu zawsze działa wszystko, a wdrożenie staging czeka na zielone `ci-ok` na `main`.
-`ci-ok` akceptuje pominięcie (`skipped`) tylko dla joba obrazów; job `zmiany` musi być
-zielony. Raport pokrycia zależy od testów, nie od obrazów.
+`ci-ok` akceptuje pominięcie (`skipped`) tylko dla joba obrazów i joba bramek na macOS,
+każde tylko z uzasadnieniem z joba `zmiany`, który musi być zielony. Raport pokrycia zależy
+od testów, nie od obrazów.
+
+**Bramki na macOS w 4 grupach (16.12.2026, ADR-0013, rozmowa koordynacyjna; decyzja
+asystenta, zgoda ogólna właściciela 16.12.2026):** każda bramka biegnie na Linuksie w osobnym
+jobie „8 bramka G<nr> (ubuntu-latest)” (dowód bramki dla `gate_pass.py`, niezależność bramek
+na czystym runnerze), a te same bramki na macOS (bash 3.2, narzędzia BSD, GNU make 3.81)
+w jobie `gate-macos` w 4 grupach ze wspólnym przygotowaniem runnera: G1; panel z Playwright
+(G6p2, G12p, G12p2, G12p3); dane i infrastruktura (G2, G3, G4p, G5p, G6p, G7p, G11p, G19b,
+G19c); modele i sygnały (G8p, G8p2, G9p, G10p, G19a). Grupa uruchamia wszystkie swoje bramki
+i pada z listą niezaliczonych. Powód: konto (plan Free) ma 5 równoległych runnerów macOS,
+a 19 jobów macOS na przebieg czekało w kolejce do 207 min przy ok. 2 h pracy (`main`,
+przebieg 49809441621), więc wymagana aktualność gałęzi względem `main` (ruleset) zaczynała
+czekanie od nowa przy każdym scaleniu innej rozmowy, a wdrożenie staging (czeka na CI do
+120 min) nie doczekiwało się wyniku. Razem z regułą etykiety `macos` (wyżej) grupy skracają
+przebiegi na `main` (wdrożenie staging) i w PR-ach z tą etykietą. Zakres sprawdzeń na macOS się nie zmienia; pilnują tego
+testy w `scripts/tests/test_workflows.py` (każda bramka joba `gate` dokładnie raz na macOS,
+Chromium dla grup z Playwright, pełna lista niezaliczonych) i `test_ci_zmiany.py` (`ci-ok`).
 
 **Zasada niezmiennych artefaktów:** na produkcję trafia dokładnie ten obraz (ten sam skrót SHA), który przeszedł testy na staging. Konfiguracja różni się tylko zaszyfrowanymi sekretami i zmiennymi środowiska.

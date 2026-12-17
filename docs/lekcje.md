@@ -1323,3 +1323,18 @@ rozmowa dopisuje na końcu pliku).
   dopisujące sekcję „na górze `stan-pracy.md`” albo wiersz w tej samej tabeli dają konflikt
   w git. Stan rozmów produktu jest w osobnych plikach (`docs/produkt/stan/NN.md`), a tabele
   koordynacji prowadzi jedna rozmowa.
+
+## Kolejka runnerów macOS (16.12.2026, rozmowa koordynacyjna ścieżki produktu)
+
+- PR #348 (dokumentacja i mapa bramek) trzy razy przegrał wyścig z `main`: ruleset wymaga
+  gałęzi aktualnej, a każde scalenie innej rozmowy zaczynało od nowa 19 jobów macOS, które
+  przy limicie 5 równoległych runnerów macOS konta czekały w kolejce do 3,5 h (pomiar:
+  kolejka do 207 min przy 1–31 min pracy na job). Przyczyną nie były testy, tylko liczba
+  jobów → bramki na macOS w 4 grupach ze wspólnym przygotowaniem (`gate-macos`), te same
+  bramki co na Linuksie. Przy pracy kilku rozmów naraz liczba jobów na wolnym zasobie
+  (macOS, limit konta) jest ograniczeniem przepustowości; sprawdzamy kolejkę (`created_at`
+  → `started_at` jobów), zanim uznamy, że CI „po prostu jest wolne”.
+- Przy okazji: skrót w `CLAUDE.md` („bramka na macOS tylko przy zmianach skryptów
+  powłoki”) był węższy niż dokładna reguła w `testy.md` (sekcja 4: także `scripts/`,
+  `gates/`, `infra/`, `ci.yml`). Przed propozycją zmiany reguły czytamy jej dokładny zapis,
+  a nie skrót.
