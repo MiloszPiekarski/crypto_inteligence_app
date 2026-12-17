@@ -115,4 +115,25 @@ class Ticker:
     received_at_ms: int
 
 
-Event = Kline | Trade | BookMessage | Liquidation | Ticker
+@dataclass(frozen=True, slots=True)
+class Derivative:
+    """Stan kontraktu wieczystego: funding, OI, cena mark i indeks (krok M1, G20a).
+
+    `None` = pole nie przyszło w tej wiadomości (OKX: osobne kanały `funding-rate`
+    i `open-interest`; Bybit `tickers`: delta zawiera tylko zmienione pola). OI w walucie
+    bazowej (OKX `oiCcy`, Bybit `openInterest` dla kontraktów liniowych).
+    """
+
+    exchange: str
+    symbol: str
+    funding_rate: Decimal | None
+    next_funding_ms: int | None
+    open_interest: Decimal | None
+    mark_price: Decimal | None
+    index_price: Decimal | None
+    exchange_ts_ms: int
+    received_at_ms: int
+    market: Market = "perp"
+
+
+Event = Kline | Trade | BookMessage | Liquidation | Ticker | Derivative

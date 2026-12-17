@@ -28,6 +28,7 @@ from typing import Any, Literal, cast
 
 from goatcash.stream._impl.types import (
     BookMessage,
+    Derivative,
     Event,
     ExchangeError,
     Kline,
@@ -126,6 +127,12 @@ def okx_subscriptions(symbols: Sequence[str], stables: Sequence[str]) -> dict[st
     public: list[dict[str, str]] = [{"channel": "books", "instId": s} for s in symbols]
     public.extend({"channel": "tickers", "instId": s} for s in stables)
     public.append({"channel": "liquidation-orders", "instType": "SWAP"})
+    # funding (co 30–90 s) i OI kontraktów wieczystych par (G20a: funding i OI na żywo)
+    for s in symbols:
+        public += [
+            {"channel": "funding-rate", "instId": f"{s}-SWAP"},
+            {"channel": "open-interest", "instId": f"{s}-SWAP"},
+        ]
     business = [{"channel": "candle1m", "instId": s} for s in [*symbols, *stables]]
     business.extend({"channel": "trades-all", "instId": s} for s in symbols)
     return {
@@ -174,6 +181,10 @@ def parse_okx(  # noqa: PLR0911 (rozdział po kanałach)
     symbol, market = okx_symbol(str(arg.get("instId")))
     if symbol not in symbols:
         return []
+    if channel in ("funding-rate", "open-interest"):
+        return [
+            _okx_derivative(channel, _obj(row, channel), symbol, received_at_ms) for row in data
+        ]
     if channel == "candle1m":
         return [_okx_kline(_list(row, "candle"), symbol, market, received_at_ms) for row in data]
     if channel == "trades-all":
@@ -314,6 +325,8 @@ def bybit_subscriptions(symbols: Sequence[str], stables: Sequence[str]) -> dict[
         code = symbol.replace("-", "")
         spot_topics += [f"kline.1.{code}", f"tickers.{code}"]
     linear_topics = [f"allLiquidation.{s.replace('-', '')}" for s in symbols]
+    # funding, OI, mark i indeks kontraktów wieczystych (migawka i delta co 100 ms)
+    linear_topics += [f"tickers.{s.replace('-', '')}" for s in symbols]
 
     def batches(topics: list[str]) -> list[str]:
         return [
@@ -356,6 +369,8 @@ def parse_bybit(  # noqa: PLR0911 (rozdział po tematach)
             _bybit_liquidation(_obj(r, "liq"), symbol, received_at_ms)
             for r in _list(msg.get("data"), "data")
         ]
+    if kind == "tickers" and market == "perp":
+        return [_bybit_derivative(_obj(msg.get("data"), "data"), symbol, ts, received_at_ms)]
     if kind == "tickers":
         data = _obj(msg.get("data"), "data")
         return [
@@ -369,6 +384,49 @@ def parse_bybit(  # noqa: PLR0911 (rozdział po tematach)
             )
         ]
     raise ParseError(f"bybit: nieobsługiwany temat {topic!r}")
+
+
+def _opt_dec(row: dict[str, Any], key: str) -> Decimal | None:
+    value = row.get(key)
+    return None if value in (None, "") else _dec(value, key)
+
+
+def _opt_int(row: dict[str, Any], key: str) -> int | None:
+    value = row.get(key)
+    return None if value in (None, "") else _int(value, key)
+
+
+def _bybit_derivative(
+    data: dict[str, Any], symbol: str, ts: int, received_at_ms: int
+) -> Derivative:
+    return Derivative(
+        exchange="bybit",
+        symbol=symbol,
+        funding_rate=_opt_dec(data, "fundingRate"),
+        next_funding_ms=_opt_int(data, "nextFundingTime"),
+        open_interest=_opt_dec(data, "openInterest"),
+        mark_price=_opt_dec(data, "markPrice"),
+        index_price=_opt_dec(data, "indexPrice"),
+        exchange_ts_ms=ts,
+        received_at_ms=received_at_ms,
+    )
+
+
+def _okx_derivative(
+    channel: str, row: dict[str, Any], symbol: str, received_at_ms: int
+) -> Derivative:
+    funding = channel == "funding-rate"
+    return Derivative(
+        exchange="okx",
+        symbol=symbol,
+        funding_rate=_opt_dec(row, "fundingRate") if funding else None,
+        next_funding_ms=_opt_int(row, "fundingTime") if funding else None,
+        open_interest=None if funding else _opt_dec(row, "oiCcy"),
+        mark_price=None,
+        index_price=None,
+        exchange_ts_ms=_int(row.get("ts"), "ts"),
+        received_at_ms=received_at_ms,
+    )
 
 
 def _bybit_kline(
