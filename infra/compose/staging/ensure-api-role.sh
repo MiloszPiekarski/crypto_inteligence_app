@@ -77,17 +77,6 @@ REVOKE CONNECT ON DATABASE template1 FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION lo_from_bytea(oid, bytea), lo_create(oid), lo_creat(integer),
     lo_put(oid, bigint, bytea) FROM PUBLIC;
 DO $$
-BEGIN
-    IF has_database_privilege('goatcash_api', current_database(), 'TEMPORARY')
-       OR has_database_privilege('goatcash_api', 'template1', 'CONNECT')
-       OR has_function_privilege('goatcash_api', 'lo_from_bytea(oid, bytea)', 'EXECUTE')
-       OR has_function_privilege('goatcash_api', 'lo_create(oid)', 'EXECUTE')
-       OR has_function_privilege('goatcash_api', 'lo_creat(integer)', 'EXECUTE')
-       OR has_function_privilege('goatcash_api', 'lo_put(oid, bigint, bytea)', 'EXECUTE') THEN
-        RAISE EXCEPTION 'goatcash_api: tabele tymczasowe, template1 albo large objects (#140)';
-    END IF;
-END $$;
-DO $$
 DECLARE
     market CONSTANT text[] := ARRAY['assets', 'instruments', 'candles_ref', 'dq_status',
                                     'agents', 'evidence', 'forecast_outcomes', 'assessments',
@@ -220,6 +209,15 @@ BEGIN
         SELECT FROM pg_auth_members WHERE member = 'goatcash_api'::regrole
     ) THEN
         RAISE EXCEPTION 'goatcash_api: nadmiarowe uprawnienia (własność, funkcja, baza albo parametr)';
+    END IF;
+    -- #140: tabele tymczasowe, template1 i zapis large objects (uprawnienia PUBLIC)
+    IF has_database_privilege('goatcash_api', current_database(), 'TEMPORARY')
+       OR has_database_privilege('goatcash_api', 'template1', 'CONNECT')
+       OR has_function_privilege('goatcash_api', 'lo_from_bytea(oid, bytea)', 'EXECUTE')
+       OR has_function_privilege('goatcash_api', 'lo_create(oid)', 'EXECUTE')
+       OR has_function_privilege('goatcash_api', 'lo_creat(integer)', 'EXECUTE')
+       OR has_function_privilege('goatcash_api', 'lo_put(oid, bigint, bytea)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'goatcash_api: tabele tymczasowe, template1 albo large objects (#140)';
     END IF;
 END $$;
 SQL
