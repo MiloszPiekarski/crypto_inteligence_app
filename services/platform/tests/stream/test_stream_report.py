@@ -14,7 +14,12 @@ import pytest
 
 from goatcash.stream._impl.archive import DiskUsage, RawArchive
 from goatcash.stream._impl.history import month_entry, save_manifest, write_month
-from goatcash.stream._impl.parse import BYBIT_SPOT_URL, OKX_BUSINESS_URL
+from goatcash.stream._impl.parse import (
+    BYBIT_LINEAR_URL,
+    BYBIT_SPOT_URL,
+    OKX_BUSINESS_URL,
+    OKX_PUBLIC_URL,
+)
 from goatcash.stream._impl.report import build_report, render_markdown
 from goatcash.stream._impl.runner import STATS_URL, Collector
 from goatcash.stream._impl.sysmeter import SysMeter, read_proc_stat
@@ -281,3 +286,32 @@ def test_report_counts_news_per_source(tmp_path: Path) -> None:
     report = build_report(root, Feed(symbols=("BTC-USDT",), stables=()), now_ms=NOW, days=1)
     assert report["news"] == {"coindesk": 3, "okx-announcements": 1}
     assert "newsy" in render_markdown(report)
+
+
+def test_report_checks_liquidation_sampling_per_second(tmp_path: Path) -> None:
+    root = tmp_path / "stream"
+    build_archive(root, WINDOW[:5], [])
+    archive = RawArchive(root, disk_usage=plenty, run_id="3")
+
+    def okx_liq(ts: int) -> str:
+        detail = {"side": "sell", "posSide": "long", "bkPx": "100", "sz": "1", "ts": str(ts)}
+        row = {"instId": "BTC-USDT-SWAP", "details": [detail]}
+        return json.dumps({"arg": {"channel": "liquidation-orders"}, "data": [row]})
+
+    def bybit_liq(times: list[int]) -> str:
+        data = [{"T": t, "s": "BTCUSDT", "S": "Buy", "v": "0.1", "p": "100"} for t in times]
+        return json.dumps({"topic": "allLiquidation.BTCUSDT", "data": data, "ts": times[-1]})
+
+    # OKX: dwie sekundy po jednej likwidacji; Bybit: trzy w jednej sekundzie, jedna w innej
+    archive.add("okx", OKX_PUBLIC_URL, FIRST + 1_500, okx_liq(FIRST + 1_000))
+    archive.add("okx", OKX_PUBLIC_URL, FIRST + 2_500, okx_liq(FIRST + 2_000))
+    times = [FIRST + 5_000, FIRST + 5_100, FIRST + 5_900, FIRST + 7_000]
+    archive.add("bybit", BYBIT_LINEAR_URL, FIRST + 7_100, bybit_liq(times))
+    archive.flush(T0, force=True)
+    report = build_report(root, Feed(symbols=("BTC-USDT",), stables=()), now_ms=NOW, days=1)
+    assert report["liquidations"] == {"okx": 2, "bybit": 4}
+    assert report["liquidation_sampling"] == {
+        "bybit": {"seconds": 2, "max_per_second": 3, "multi_seconds": 1},
+        "okx": {"seconds": 2, "max_per_second": 1, "multi_seconds": 0},
+    }
+    assert "próbkowanie" in render_markdown(report)

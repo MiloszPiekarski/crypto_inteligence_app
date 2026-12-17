@@ -108,6 +108,9 @@ class Scan:
     )
     latency: Counter[int] = field(default_factory=Counter[int])
     liquidations: Counter[str] = field(default_factory=Counter[str])
+    liquidation_seconds: Counter[tuple[str, str, int]] = field(
+        default_factory=Counter[tuple[str, str, int]]
+    )
     messages: Counter[str] = field(default_factory=Counter[str])
     errors: Counter[str] = field(default_factory=Counter[str])
     damaged_files: list[str] = field(default_factory=list[str])
@@ -171,6 +174,8 @@ def scan_archive(  # noqa: PLR0912
                             )
                         elif isinstance(event, Liquidation):
                             scan.liquidations[event.exchange] += 1
+                            second = event.exchange_ts_ms // 1000
+                            scan.liquidation_seconds[event.exchange, event.symbol, second] += 1
                 scan.bad_lines += status.bad_lines
                 # plik bieżącej godziny może mieć człon w trakcie zapisu
                 hour = f"{day.name}/{path.name[:2]}"
@@ -388,11 +393,30 @@ def build_report(  # noqa: PLR0913
             100 * year_bytes / volume_bytes if year_bytes is not None and volume_bytes else None
         ),
         "liquidations": dict(scan.liquidations),
+        "liquidation_sampling": liquidation_sampling(scan.liquidation_seconds),
         "news": dict(sorted(scan.news.items())),
         "history": hist,
     }
     report["verdict"] = verdict(report)
     return report
+
+
+def liquidation_sampling(seconds: Counter[tuple[str, str, int]]) -> dict[str, dict[str, int]]:
+    """Sprawdzenie próbkowania kanału likwidacji (G20a) na danych z archiwum.
+
+    OKX `liquidation-orders` według dokumentacji wysyła najwyżej jedną likwidację na kontrakt
+    na sekundę (decyzja M29), więc maksimum > 1 przeczy próbkowaniu. Bybit `allLiquidation`
+    ma podawać wszystkie: sekundy z kilkoma likwidacjami jednej pary potwierdzają, że kanał
+    nie gubi zdarzeń z tej samej sekundy (bez takich sekund w oknie nie da się tego
+    potwierdzić danymi).
+    """
+    result: dict[str, dict[str, int]] = {}
+    for (exchange, _, _), count in seconds.items():
+        entry = result.setdefault(exchange, {"seconds": 0, "max_per_second": 0, "multi_seconds": 0})
+        entry["seconds"] += 1
+        entry["max_per_second"] = max(entry["max_per_second"], count)
+        entry["multi_seconds"] += count > 1
+    return dict(sorted(result.items()))
 
 
 def verdict(report: dict[str, Any]) -> dict[str, bool | None]:
@@ -453,7 +477,9 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- miejsce: {_fmt_bytes(report['bytes_per_day'])} dziennie, historia "
         f"{_fmt_bytes(report['history_bytes'])}, prognoza 12 mies. "
         f"{_fmt_bytes(report['projection_12m_bytes'])} = {report['projection_12m_pct']}% wolumenu",
-        f"- likwidacje: {report['liquidations']} (OKX to próbka, decyzja M29)",
+        f"- likwidacje: {report['liquidations']} (OKX to próbka, decyzja M29); próbkowanie "
+        f"(sekundy z likwidacją jednej pary, maks. na sekundę, sekundy z kilkoma): "
+        f"{report['liquidation_sampling']}",
         f"- newsy (nowe wpisy na źródło, decyzja M36): {report['news']}",
         "",
         "## Świece 1 min: WebSocket i REST",
