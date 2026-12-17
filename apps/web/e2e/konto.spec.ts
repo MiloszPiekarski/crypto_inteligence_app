@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import type { Browser, Page, Request } from "@playwright/test";
+import type { Browser, Locator, Page, Request } from "@playwright/test";
 import {
   ATRAPA,
   BTC,
@@ -81,6 +81,13 @@ async function gosc(page: Page, ip: string) {
   await page.setExtraHTTPHeaders({ "x-goatcash-client-ip": ip });
 }
 
+/** Czeka na hydratację formularza konta (`data-gotowy`). Wysłanie przed nią idzie bez JS
+ * przez pełne przeładowanie strony i wynik przy formularzu przychodzi później niż 5 s asercji
+ * na wolnym runnerze (G6p2 na macOS, PR #357; odtworzone opóźnieniem skryptów strony). */
+async function poHydratacji(formularz: Locator) {
+  await expect(formularz).toHaveAttribute("data-gotowy", "tak", { timeout: 20_000 });
+}
+
 async function wyslij(
   page: Page,
   formularz: string,
@@ -88,6 +95,10 @@ async function wyslij(
   przycisk: string,
 ) {
   const f = page.getByTestId(formularz);
+  // strony z `browser.newContext()` nie mają `goto` z `pomoc.ts`: do odsłonięcia treści formularz
+  // jest w DOM dwa razy (ukryty fragment strumienia), więc najpierw gotowy widok
+  await gotowyWidok(page);
+  await poHydratacji(f);
   for (const [etykieta, wartosc] of Object.entries(pola)) {
     await f.getByLabel(etykieta, { exact: true }).fill(wartosc);
   }
@@ -374,6 +385,7 @@ async function drugieUrzadzenie(browser: Browser, ip: string, email: string) {
   await druga.goto(`${PANEL}/konto`);
   await gotowyWidok(druga);
   const f = druga.getByTestId("logowanie-email");
+  await poHydratacji(f);
   await f.getByLabel("Adres e-mail", { exact: true }).fill(email);
   await f.getByLabel("Hasło", { exact: true }).fill(HASLO);
   await f.getByRole("button", { name: "Zaloguj" }).click();
@@ -385,6 +397,11 @@ test("bezpieczeństwo: sesje innych urządzeń i zmiana hasła wylogowują pozos
   page,
   browser,
 }) => {
+  // Test z kilkoma kontami i urządzeniami (osobne konteksty przeglądarki): 13–18 s na 4 rdzeniach,
+  // 1,2–1,4 min na 1 rdzeniu; przy domyślnych 60 s padał na wolniejszym runnerze macOS
+  // (main 17.12.2026, przebieg 49939374376). test.slow() daje 3 × 60 s; reszta pakietu
+  // mieści się w 60 s także na 1 rdzeniu (225 testów, rozmowa koordynacyjna 17.12.2026).
+  test.slow();
   const kto = nowy();
   await gosc(page, kto.ip);
   await zarejestrujIPotwierdz(page, kto);
@@ -744,6 +761,11 @@ test("akcje konta: obcy Origin odrzucony, cudza sesja nie do wylogowania", async
   page,
   browser,
 }) => {
+  // Test z kilkoma kontami i urządzeniami (osobne konteksty przeglądarki): 13–18 s na 4 rdzeniach,
+  // 1,2–1,4 min na 1 rdzeniu; przy domyślnych 60 s padał na wolniejszym runnerze macOS
+  // (main 17.12.2026, przebieg 49939374376). test.slow() daje 3 × 60 s; reszta pakietu
+  // mieści się w 60 s także na 1 rdzeniu (225 testów, rozmowa koordynacyjna 17.12.2026).
+  test.slow();
   const kto = nowy();
   await gosc(page, kto.ip);
   await zarejestrujIPotwierdz(page, kto);

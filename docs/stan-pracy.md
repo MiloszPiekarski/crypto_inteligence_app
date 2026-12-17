@@ -573,6 +573,14 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   Symulacja `gate_guard` 16.12.2026 (18 otwartych PR-ów): wszystkie zielone na obecnej i na
   nowej mapie; na nowej czerwienieją etykiety `E5`, `E10`, `E12b` (czekają na pełne bramki,
   celowo).
+  **Scalony 17.12.2026** (`1e3f506`; CI i wdrożenie staging na `main` zielone).
+- **CI (17.12.2026):** #353 scalony (`dbb6635`): bramki na macOS w 4 grupach (`gate-macos`)
+  zamiast 19 jobów; z regułą etykiety `macos` (#350) skraca kolejkę runnerów macOS na `main`
+  i czekanie wdrożenia staging (`testy.md`, sekcja 4; zasady dla rozmów w `koordynacja.md`,
+  „CI i wdrożenie”). Niestabilne testy na macOS: dwa testy z kilkoma urządzeniami
+  w `e2e/konto.spec.ts` przekraczały 60 s na wolniejszym runnerze (czerwony `main` po #344);
+  odtworzone na 1 rdzeniu (225 testów: padają dokładnie te dwa), poprawka `test.slow()`
+  i czytelny powód błędu w raporcie bramki (`scripts/gate.py`) w PR koordynacji.
 - **Rozmowy:** od razu może ruszyć **02** (E6, G6) obok E19 i Mózgu AI; **03** (E4, E5) po
   G20a; dalej według grafu w `koordynacja.md`. Bot E14 = kroki M6–M7 Mózgu AI (bez osobnej
   rozmowy).
