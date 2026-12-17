@@ -1,6 +1,18 @@
 # Jak pracujemy
 
-## Tryb ścieżki pracy (obowiązuje od 26.11.2026, ADR-0008)
+## Tryb ścieżki produktu (obowiązuje od 16.12.2026, ADR-0013)
+
+Po zakończeniu pracy inżynierskiej realizujemy ścieżkę produktu: pełne bramki G4–G18
+(`docs/dokumentacja/testy.md`, sekcja 3), rozmowy 02–11 według `docs/produkt/koordynacja.md`.
+Sposób pracy jest zapisany w `CLAUDE.md`, sekcja „Tryb ścieżki produktu” (decyzja asystenta,
+zgoda ogólna właściciela 16.12.2026): jak w trybie ścieżki pracy niżej (asystent pisze, testuje,
+otwiera PR z etykietą etapu i sam scala po zielonym CI; 1–3 PR-y na etap; podpisy i Graphify
+wyłączone), z pełnymi bramkami zamiast bramek pracy, niezależnym recenzentem przy
+bezpieczeństwie, sekretach, kontroli bramek i pieniądzach oraz twardymi stopami (koszt,
+operacje nieodwracalne, prawdziwy handel). „Zasady pełne” niżej obowiązują tam, gdzie tryb
+nie mówi inaczej; ich powrót w całości to decyzja właściciela.
+
+## Tryb ścieżki pracy (obowiązywał od 26.11.2026 do 16.12.2026, ADR-0008)
 
 Do obrony pracy inżynierskiej realizujemy ścieżkę pracy: kolejność i minimum etapów
 w tabeli „Kolejność prac” na początku `docs/dokumentacja/roadmapa.md`, bramki pracy
@@ -22,7 +34,7 @@ sekcja „Tryb ścieżki pracy”.
   tylko przy zmianach skryptów powłoki; na `main` zawsze wszystko (`testy.md`, sekcja 4).
 - **Dokumentacja i statusy** aktualizowane przy domknięciu etapu, nie w każdym PR.
 
-Zasady poniżej obowiązują w całości po powrocie do ścieżki produktu.
+Zasady poniżej obowiązują w ścieżce produktu z wyjątkami z „Tryb ścieżki produktu” wyżej.
 
 ## Zasady pełne (ścieżka produktu)
 
