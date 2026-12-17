@@ -284,6 +284,32 @@ def current_pr_labels(repo: str) -> list[str]:
     ]
 
 
+JOBS_PAGE = 100
+# Najwyżej tyle stron jobów (2000 jobów; CI ma kilkadziesiąt): API, które ignoruje `page` albo
+# podaje zawyżone `total_count`, nie zawiesi joba gate-guard (recenzja 02, R1).
+JOBS_MAX_PAGES = 20
+
+
+def find_job(get: Getter, repo: str, run_id: int, name: str) -> dict[str, object] | None:
+    """Job przebiegu o tej nazwie ze wszystkich stron listy jobów (#61: przy ponad 100 jobach
+    job bramki mógł być na drugiej stronie i zostać uznany za brakujący). Koniec stron:
+    strona krótsza niż `JOBS_PAGE`, przeczytane `total_count` jobów albo `JOBS_MAX_PAGES`.
+    Kilka jobów o tej nazwie: zwracany pierwszy bez sukcesu, więc wynik zielony wymaga sukcesu
+    wszystkich (recenzja 02, R2)."""
+    seen = 0
+    matches: list[dict[str, object]] = []
+    for page in range(1, JOBS_MAX_PAGES + 1):
+        found = get(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page={JOBS_PAGE}&page={page}")
+        jobs = cast(list[dict[str, object]], found.get("jobs") or [])
+        matches += [j for j in jobs if j.get("name") == name]
+        seen += len(jobs)
+        total = found.get("total_count")
+        if len(jobs) < JOBS_PAGE or (isinstance(total, int) and seen >= total):
+            break
+    failed = [j for j in matches if j.get("conclusion") != "success"]
+    return (failed or matches or [None])[0]
+
+
 def verify_ci(
     gate: str, proof: Mapping[str, object], repo: str, ref: str, get: Getter | None = None
 ) -> list[str]:
@@ -319,11 +345,7 @@ def verify_ci(
             got = cast(dict[str, object], got or {}).get("full_name")
         if got != want:
             problems.append(f"{gate}: przebieg {run_id}: {key} = {got!r}, oczekiwano {want!r}")
-    jobs = cast(
-        list[dict[str, object]],
-        get(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100").get("jobs") or [],
-    )
-    job = next((j for j in jobs if j.get("name") == job_name), None)
+    job = find_job(get, repo, run_id, job_name)
     if job is None or job.get("conclusion") != "success":
         problems.append(f"{gate}: w przebiegu {run_id} brak zielonego joba „{job_name}”")
     return problems
@@ -397,11 +419,7 @@ def verify_workflow_run(
             f"{gate}: {key}: przebieg {run_id}: zdarzenie {run.get('event')!r} spoza {events}"
         )
     job_name = str(rule.get("job"))
-    jobs = cast(
-        list[dict[str, object]],
-        ctx.get(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100").get("jobs") or [],
-    )
-    job = next((j for j in jobs if j.get("name") == job_name), None)
+    job = find_job(ctx.get, repo, run_id, job_name)
     if job is None or job.get("conclusion") != "success":
         problems.append(f"{gate}: {key}: w przebiegu {run_id} brak zielonego joba „{job_name}”")
     sha = run.get("head_sha")
@@ -543,7 +561,18 @@ def load_proof(gate: str, ref: str) -> dict[str, object] | str:
     shown = git("show", f"{ref}:docs/gates/{gate}.passed.json")
     if shown.returncode != 0:
         return f"{gate}: brak docs/gates/{gate}.passed.json na {ref} (bramka niezaliczona)"
-    proof = cast(dict[str, object], json.loads(shown.stdout))
+    try:
+        loaded = cast(object, json.loads(shown.stdout))
+    except json.JSONDecodeError as exc:
+        # #60: uszkodzony plik dowodu to czytelny błąd tej bramki, a nie wyjątek, który
+        # przerywa sprawdzanie pozostałych bramek
+        return (
+            f"{gate}: docs/gates/{gate}.passed.json na {ref} to niepoprawny JSON "
+            f"({exc.msg}, wiersz {exc.lineno})"
+        )
+    if not isinstance(loaded, dict):
+        return f"{gate}: docs/gates/{gate}.passed.json na {ref} nie jest obiektem JSON"
+    proof = cast(dict[str, object], loaded)
     if proof.get("gate") != gate:
         return f"{gate}: plik dowodu dotyczy innej bramki ({proof.get('gate')!r})"
     return proof
@@ -607,7 +636,14 @@ def main(argv: list[str]) -> int:
             )
             continue
         for gate in reqs.active[stage]:
-            found = check_gate(gate, repo, ref)
+            try:
+                found = check_gate(gate, repo, ref)
+            except (ValueError, TypeError, KeyError, AttributeError) as exc:
+                # #60: dowód o złej strukturze (np. pole innego typu) to błąd tej bramki
+                # z komunikatem; pozostałe bramki są sprawdzane dalej, wynik zostaje czerwony
+                found = [
+                    f"{gate}: niepoprawny dowód albo odpowiedź API ({type(exc).__name__}: {exc})"
+                ]
             problems += found
             verdict = "BRAK DOWODU" if found else "zaliczona (dowód sprawdzony)"
             print(f"{stage} wymaga {gate}: {verdict}")
