@@ -449,3 +449,62 @@ def test_pass_logs_progress_after_each_month(
     ]
     assert [p["month"] for p in progress] == ["2020-02", "2020-01"]
     assert progress[-1]["rows_written"] > progress[0]["rows_written"]
+
+
+def test_current_month_refresh_fetches_only_new_minutes_and_keeps_old(tmp_path: Path) -> None:
+    """Restart albo kolejny przebieg: bieżący miesiąc dociąga minuty po ostatniej zapisanej,
+    a plik ma komplet (17.12.2026 każde wdrożenie pobierało cały miesiąc od nowa)."""
+    now = month_start(2020, 1) + 3 * 86_400_000
+    later = now + 2 * 3600_000
+    times = list(range(T0, later + 3600_000, MIN))
+    fake = FakeExchanges({"BTC-USDT": times}, {}, now=now)
+    series = [Series("okx", "spot", "BTC-USDT")]
+    history = History(tmp_path, since=(2020, 1), disk_usage=plenty)
+    run_pass(history, fake, series)
+    first_calls = len(fake.calls)
+    fake.calls.clear()
+    fake.now = later
+    run_pass(history, fake, series)
+    assert len(fake.calls) <= 3
+    assert len(fake.calls) < first_calls / 10
+    frame = read_months(series[0].directory(tmp_path))
+    assert frame["ts_ms"].to_list() == [t for t in times if t + MIN <= later - 2 * MIN]
+    assert frame["ts_ms"].n_unique() == frame.height
+
+
+def test_dated_futures_get_their_own_pass_before_other_series(tmp_path: Path) -> None:
+    now = month_start(2020, 3) + 86_400_000
+    fake = FakeExchanges(
+        {"BTC-USD-200327": list(range(T0, now, MIN)), "BTC-USDT": list(range(T0, now, MIN))},
+        {},
+        now=now,
+    )
+    history = History(tmp_path, since=(2020, 1), disk_usage=plenty)
+    stop = asyncio.Event()
+
+    async def main() -> None:
+        async def discover() -> list[Series]:
+            return await okx_futures(fake.fetch, ["BTC"])
+
+        task = asyncio.create_task(
+            keep_history(
+                history,
+                [Series("okx", "spot", "BTC-USDT")],
+                {"okx": fake.fetch},
+                stop=stop,
+                now_ms=lambda: now,
+                heartbeat=tmp_path / "hb",
+                cycle_s=60,
+                discover=discover,
+            )
+        )
+        while history.stats.months_written < 6:
+            await asyncio.sleep(0.01)
+        stop.set()
+        await task
+
+    asyncio.run(main())
+    ids = [p.get("instId") for _, p in fake.calls if "instId" in p]
+    last_future = max(i for i, x in enumerate(ids) if x == "BTC-USD-200327")
+    first_spot = min(i for i, x in enumerate(ids) if x == "BTC-USDT")
+    assert last_future < first_spot  # cała historia kontraktu przed parami
