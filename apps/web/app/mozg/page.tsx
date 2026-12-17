@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
+import { Fragment } from "react";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { StanBledu, StanPusty } from "@/components/Stany";
 import { pobierzDaneMozgu } from "@/lib/api";
 import { cenaZLiczby, czas, liczba } from "@/lib/format";
 import {
   czasDzialania,
+  czesciTytulu,
   duzaLiczba,
   funding,
   NAZWA_GIELDY,
   nazwaZrodla,
-  tytulDoLamania,
   wiadomosciNaMinute,
   wierszeRynkow,
   wniosekMozgu,
@@ -165,6 +166,16 @@ function Likwidacje({ s, strefa }: { s: BrainDataStatus; strefa: string }) {
   );
 }
 
+function Tytul({ tytul }: { tytul: string }) {
+  return czesciTytulu(tytul).map((czesc, i, wszystkie) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: stała lista części jednego tytułu, bez zmiany kolejności
+    <Fragment key={i}>
+      {czesc}
+      {i < wszystkie.length - 1 ? <wbr /> : null}
+    </Fragment>
+  ));
+}
+
 function Newsy({ s, strefa }: { s: BrainDataStatus; strefa: string }) {
   if (s.news_recent.length === 0) {
     return (
@@ -179,10 +190,12 @@ function Newsy({ s, strefa }: { s: BrainDataStatus; strefa: string }) {
         <li key={`${n.source}-${n.received_at}-${n.title}-${n.url ?? ""}`}>
           {n.url ? (
             <a href={n.url} target="_blank" rel="noopener noreferrer nofollow">
-              {tytulDoLamania(n.title)}
+              <Tytul tytul={n.title} />
             </a>
           ) : (
-            <span>{tytulDoLamania(n.title)}</span>
+            <span>
+              <Tytul tytul={n.title} />
+            </span>
           )}{" "}
           <span className="drugorzedny">
             ({nazwaZrodla(n.source)}, {czas(n.published_at ?? n.received_at, strefa)})

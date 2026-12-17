@@ -3,10 +3,10 @@ import dane from "@/e2e/fixtures/brain-data-status.json";
 import brak from "@/e2e/fixtures/brain-data-status-brak.json";
 import {
   czasDzialania,
+  czesciTytulu,
   duzaLiczba,
   funding,
   nazwaZrodla,
-  tytulDoLamania,
   wiadomosciNaMinute,
   wierszeRynkow,
   wniosekMozgu,
@@ -80,11 +80,14 @@ describe("wierszeRynkow i nazwaZrodla", () => {
   });
 });
 
-describe("tytulDoLamania", () => {
-  it("długi ciąg bez spacji dostaje miejsca łamania co 32 znaki, zwykły tytuł bez zmian", () => {
-    expect(tytulDoLamania("Bitcoin rośnie po decyzji Fed")).toBe("Bitcoin rośnie po decyzji Fed");
-    const w = tytulDoLamania(`Start ${"x".repeat(70)} koniec`);
-    expect(w.split("\u200b").map((x) => x.length)).toEqual([38, 32, 13]);
-    expect(w.replaceAll("\u200b", "")).toBe(`Start ${"x".repeat(70)} koniec`);
+describe("czesciTytulu", () => {
+  it("długi ciąg bez spacji dzielony co 32 znaki, zwykły tytuł w jednej części", () => {
+    expect(czesciTytulu("Bitcoin rośnie po decyzji Fed")).toEqual([
+      "Bitcoin rośnie po decyzji Fed",
+    ]);
+    const c = czesciTytulu(`Start ${"x".repeat(70)} koniec`);
+    expect(c.map((x) => x.length)).toEqual([38, 32, 13]);
+    expect(c.join("")).toBe(`Start ${"x".repeat(70)} koniec`);
+    expect(c.join("")).not.toMatch(/\p{Cf}/u);
   });
 });

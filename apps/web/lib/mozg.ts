@@ -39,12 +39,28 @@ export function wiadomosciNaMinute(s: BrainDataStatus): {
 
 const DLUGI_CIAG = 32;
 
-/** Tytuł z RSS bez ciągów, które rozpychają telefon (np. bardzo długi adres bez spacji):
- * w każdym ciągu bez spacji dłuższym niż 32 znaki co 32 znaki miejsce łamania (U+200B). */
-export function tytulDoLamania(tytul: string): string {
-  return tytul.replace(new RegExp(`\\S{${DLUGI_CIAG + 1},}`, "gu"), (ciag) =>
-    (ciag.match(new RegExp(`[^]{1,${DLUGI_CIAG}}`, "gu")) ?? [ciag]).join("\u200b"),
-  );
+/** Tytuł z RSS na części do łamania: ciąg bez spacji dłuższy niż 32 znaki (np. bardzo długi
+ * adres) rozpychałby telefon, więc dzielimy go co 32 znaki; strona wstawia między części
+ * `<wbr>` (bez znaków niewidocznych w tekście, których nie przepuszcza kontrola języka). */
+export function czesciTytulu(tytul: string): string[] {
+  const czesci: string[] = [];
+  let reszta = "";
+  for (const slowo of tytul.split(/(\s+)/u)) {
+    if (/^\S+$/u.test(slowo) && [...slowo].length > DLUGI_CIAG) {
+      const znaki = [...slowo];
+      for (let i = 0; i < znaki.length; i += DLUGI_CIAG) {
+        reszta += znaki.slice(i, i + DLUGI_CIAG).join("");
+        if (i + DLUGI_CIAG < znaki.length) {
+          czesci.push(reszta);
+          reszta = "";
+        }
+      }
+    } else {
+      reszta += slowo;
+    }
+  }
+  czesci.push(reszta);
+  return czesci;
 }
 
 /** Duża liczba czytelnie: 1 234 567 → „1,23 mln”, 12 345 → „12 345”. */
