@@ -360,6 +360,9 @@ def test_staging_logs_is_manual_and_readonly() -> None:
     assert 'exit "$s"' in remote
     assert "set -o pipefail" in remote
     assert "(Error|Exception|Timeout|Canceled): " in remote  # linia wyjątku poza kontekstem -A12
+    # E20a (M1): zbieranie danych; ten sam wzorzec błędu compose co dla worker i api
+    assert "docker compose logs --no-color --since 24h stream stream-history" in remote
+    assert remote.count('exit "$s"') == 2
     for forbidden in (
         "SOPS_AGE_KEY",
         "psql",

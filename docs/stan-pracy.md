@@ -163,6 +163,11 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
 - **Historia 1 min od 01.2020 (decyzja M32, PR b1 w #350):** usługa `stream-history` pobiera
   świece 1 min OKX i Bybit (spot i kontrakty wieczyste, 20 par) do Parquet na wolumenie
   `streamdata`, od najnowszych miesięcy; braki liczone w manifeście, bez uzupełniania.
+- **Zbieranie działa na serwerze (17.12.2026, decyzja M33):** #350 scalony i wdrożony
+  (37f319f), `stream` i `stream-history` zdrowe; kaseta z serwera bez błędów parsowania
+  i bez luk w arkuszach, opóźnienie p50 118 ms. PR #355: OKX na porcie 443 (giełda wycofuje
+  8443), test na prawdziwej kasecie, równoległa historia, odporny `apt`, logi `stream`
+  w `staging-logs.yml`.
 - **Droga do przewagi (decyzja M31, prośba właściciela „NIE MA, ŻE SIĘ NIE DA”):** własne dane
   od teraz, rodziny z przyczyną ekonomiczną, fabryka z korektą na liczbę prób, portfel kilku
   nieskorelowanych przewag, płatne dane tylko z dowodem i kwotą; bez pokazywania liczb, których

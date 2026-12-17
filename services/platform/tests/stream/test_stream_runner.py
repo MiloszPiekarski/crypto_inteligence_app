@@ -17,8 +17,8 @@ from goatcash.stream._impl.runner import FLOW_MS, Collector, is_book_message, pe
 from goatcash.stream._impl.transport import Connector
 from goatcash.stream.api import Feed, RawArchive, iter_archive, run
 
-OKX_PUB = "wss://ws.okx.com:8443/ws/v5/public"
-OKX_BIZ = "wss://ws.okx.com:8443/ws/v5/business"
+OKX_PUB = "wss://ws.okx.com:443/ws/v5/public"
+OKX_BIZ = "wss://ws.okx.com:443/ws/v5/business"
 HOUR = 3_600_000
 
 

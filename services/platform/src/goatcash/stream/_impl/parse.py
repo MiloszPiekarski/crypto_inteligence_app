@@ -21,6 +21,7 @@ przeszedł po cichu.
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Mapping, Sequence
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal, cast
@@ -38,8 +39,12 @@ from goatcash.stream._impl.types import (
     Trade,
 )
 
-OKX_PUBLIC_URL = "wss://ws.okx.com:8443/ws/v5/public"
-OKX_BUSINESS_URL = "wss://ws.okx.com:8443/ws/v5/business"
+LOG = logging.getLogger("goatcash.stream")
+
+# Port 443: OKX ogłasza wycofanie 8443 (komunikat `notice` kod 64010 w kasecie ze staging
+# 17.12.2026: „WebSocket port 8443 will be retired soon. Please migrate to port 443.”).
+OKX_PUBLIC_URL = "wss://ws.okx.com:443/ws/v5/public"
+OKX_BUSINESS_URL = "wss://ws.okx.com:443/ws/v5/business"
 BYBIT_SPOT_URL = "wss://stream.bybit.com/v5/public/spot"
 BYBIT_LINEAR_URL = "wss://stream.bybit.com/v5/public/linear"
 
@@ -157,6 +162,9 @@ def parse_okx(  # noqa: PLR0911 (rozdział po kanałach)
     if "event" in msg:
         if msg["event"] == "error":
             raise ExchangeError(f"okx: {msg.get('code')} {msg.get('msg')}")
+        if msg["event"] == "notice":
+            # komunikaty giełdy o zmianach i przerwach (np. wycofanie portu): do logu
+            LOG.warning("okx notice %s: %s", msg.get("code"), msg.get("msg"))
         return []  # subscribe, unsubscribe, notice
     arg = _obj(msg.get("arg"), "arg")
     channel = str(arg.get("channel"))
