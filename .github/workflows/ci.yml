@@ -465,6 +465,11 @@ jobs:
         run: |
           make tools
           echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
+      - name: libomp dla LightGBM (macOS; E8, CONTRIBUTING.md)
+        # gate-next biegnie też na macOS (etykieta `macos`): testy importujące aplikację API
+        # ładują LightGBM (G20a, brain-status-test), jak w jobie `gate-macos`
+        if: runner.os == 'macOS'
+        run: brew list libomp >/dev/null 2>&1 || brew install libomp
       - name: kopia Docker Hub dla demona Dockera (Linux; mirror.gcr.io)
         # 16.12.2026 (PR #350): obrazy z Docker Hub (testcontainers/ryuk, python, postgres)
         # pobierane anonimowo z adresów runnerów GitHuba dostają 429 i 401, a bramki padają
