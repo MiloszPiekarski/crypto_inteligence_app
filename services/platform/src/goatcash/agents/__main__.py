@@ -86,6 +86,7 @@ class WorkerWiring:
     forecasts: Any = None  # ForecastJob (S14, decyzja S32): dziennik prognoz i strażnik
     shadow: Any = None  # ShadowJob (S16, decyzja S34): tryb cienia hipotez kierunkowych
     shadow_h2: Any = None  # H2Job (S18): H2 w trybie cienia, model miesiąca i decyzja 06:00
+    shadow_h3: Any = None  # H3Job (S20): H3 w trybie cienia, decyzja 00:00 ze stablecoinów
 
 
 # Połączenia procesu worker z bazą (konto `goatcash_worker`), gdy wszystkie są już otwarte:
@@ -165,6 +166,7 @@ def wire_worker(url: str, valkey_url: str, now_ms: Callable[[], int] | None = No
         forecast_job(signals, universe),
         shadow_job(signals, universe),
         shadow_h2_job(signals, universe),
+        shadow_h3_job(signals, universe),
     )
 
 
@@ -234,6 +236,59 @@ def shadow_h2_job(signals: Any, universe: list[Any]) -> Any:
         PostgresH2Data(conn),
         [p.base for p in universe],
         quote=load_universe().quote.symbol,
+    )
+
+
+def shadow_h3_job(signals: Any, universe: list[Any]) -> Any:
+    """H3 w trybie cienia (S20) na połączeniu dziennika sygnałów: decyzja codziennie o 00:00
+    UTC z podaży stablecoinów, rozliczenie na świecach Binance. Zła konfiguracja wyłącza tylko
+    H3; bez BTC i ETH w uniwersum H3 nie działa (nogi z preregistracji)."""
+    from goatcash.marketdata.api import load_universe  # noqa: PLC0415
+    from goatcash.signals.api import (  # noqa: PLC0415
+        H3Job,
+        PostgresH2Data,
+        PostgresShadowStore,
+        load_shadow,
+    )
+
+    try:
+        cfg = load_shadow()
+    except Exception:
+        logging.getLogger("goatcash.signals").exception("worker: tryb cienia H3 wyłączony")
+        return None
+    if cfg.stable is None or not set(cfg.stable.assets) <= {p.base for p in universe}:
+        return None
+    conn = signals.store.connection
+    return H3Job(
+        cfg.stable,
+        cfg.sprt,
+        PostgresShadowStore(conn),
+        PostgresH2Data(conn),
+        quote=load_universe().quote.symbol,
+    )
+
+
+def shadow_h3_step(w: WorkerWiring, now: int) -> None:
+    """H3 (S20): błąd nie blokuje sygnałów, H1 ani H2; zapis decyzji jest idempotentny,
+    a rozliczenie wraca w następnej godzinie."""
+    if w.shadow_h3 is None:
+        return
+    try:
+        r = w.shadow_h3.run(now)
+    except Exception:
+        logging.getLogger("goatcash.signals").exception("worker: tryb cienia H3")
+        return
+    st = r.state
+    test = "brak" if st is None else f"{st.status} ({st.hits} z {st.weeks}, LLR {st.llr:.3f})"
+    rule = (
+        "brak"
+        if r.growth is None or r.threshold is None
+        else f"wzrost {r.growth:.4f}, próg {r.threshold:.4f}"
+    )
+    print(
+        f"worker: tryb cienia H3: rozliczone {r.settled} (bez danych {r.void}), decyzja "
+        f"{'zapisana' if r.recorded else 'nie'}{' (' + r.reason + ')' if r.reason else ''}, "
+        f"reguła: {rule}, test {test}"
     )
 
 
@@ -430,6 +485,7 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
                 forecast_step(w, int(time.time() * 1000))
                 shadow_step(w, int(time.time() * 1000))
                 shadow_h2_step(w, int(time.time() * 1000))
+                shadow_h3_step(w, int(time.time() * 1000))
                 notify_step(w, now)
                 if carry_ok:
                     schedule.done(now)
@@ -442,6 +498,7 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
                 # idempotentne, a błąd każdego kroku łapie jego własna funkcja
                 shadow_step(w, int(time.time() * 1000))
                 shadow_h2_step(w, int(time.time() * 1000))
+                shadow_h3_step(w, int(time.time() * 1000))
         else:
             if w.forecasts is not None and w.forecasts.retry_due(now):
                 forecast_step(w, now)  # pary bez świecy decyzji: ponowienie (S14, W3)
@@ -449,6 +506,8 @@ def worker_main() -> int:  # noqa: PLR0915 (pętla procesu)
                 shadow_step(w, now)  # za mało par ze świecami: ponowienie w godzinie decyzji
             if w.shadow_h2 is not None and w.shadow_h2.retry_due(now):
                 shadow_h2_step(w, now)  # dane spóźnione: ponowienie do 06:50 (S18)
+            if w.shadow_h3 is not None and w.shadow_h3.retry_due(now):
+                shadow_h3_step(w, now)  # błąd w oknie decyzji: ponowienie do 00:50 (S20)
         HEARTBEAT.touch()
     narrations.close()
     return 0

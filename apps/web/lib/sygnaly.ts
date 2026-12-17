@@ -759,6 +759,10 @@ export function cienSlowami(h: ShadowHypothesis, strefa: string): string {
       // H2 (S18): decyzja dzienna tylko w dni z parą ocenioną na ≥ 0,55 (ocena, nie pewność)
       return "Decyzja codziennie o 06:00 UTC (short po otwarciu świecy 07:00), tylko gdy model oceni którąś parę na co najmniej 0,55; pierwsza po uzupełnieniu historii nowych źródeł, wynik dobę później. W przebiegu kontrolnym takich dni było ok. 17 w roku.";
     }
+    if (h.hypothesis === "stablecoin_7d_s19") {
+      // H3 (S20): decyzja tylko po nagłym wzroście podaży stablecoinów, bez nakładania
+      return "Decyzja codziennie o 00:00 UTC, tylko gdy wzrost podaży stablecoinów z 30 dni jest w górnych 20% z ostatniego roku (kup BTC i ETH po otwarciu świecy 01:00, zamknij po 7 dniach); w teście 2024–2026 r. takich decyzji było ok. 13 w roku.";
+    }
     return "Pierwsza decyzja w najbliższy poniedziałek o 00:00 UTC; wynik pojawi się tydzień później.";
   }
   const od = `W trybie cienia od ${czas(h.since, strefa)}`;

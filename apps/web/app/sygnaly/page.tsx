@@ -186,9 +186,19 @@ function Brak() {
   return <span className="drugorzedny">—</span>;
 }
 
-/** Hipoteza z nogami long (H1); H2 (S18) to same shorty, więc bez pustej kolumny. */
-function maLong(h: ShadowMode["hypotheses"][number]): boolean {
-  return h.recent.some((w) => w.legs.some((g) => g.side === "long"));
+type Strona = "long" | "short";
+
+/** Strony nóg w rozliczonych decyzjach: H1 ma obie, H2 (S18) same shorty, H3 (S20) same
+ *  longi, więc tabela nie ma pustej kolumny. */
+function strony(h: ShadowMode["hypotheses"][number]): Strona[] {
+  return (["long", "short"] as const).filter((s) =>
+    h.recent.some((w) => w.legs.some((g) => g.side === s)),
+  );
+}
+
+function naglowekStrony(s: Strona, obie: boolean): string {
+  if (obie) return s === "long" ? "Noga long" : "Noga short";
+  return s === "long" ? "Long" : "Short";
 }
 
 function TrybCienia({ c, strefa }: { c: ShadowMode; strefa: string }) {
@@ -219,8 +229,11 @@ function TrybCienia({ c, strefa }: { c: ShadowMode; strefa: string }) {
                   <thead>
                     <tr>
                       <th scope="col">Decyzja</th>
-                      {maLong(h) ? <th scope="col">Noga long</th> : null}
-                      <th scope="col">{maLong(h) ? "Noga short" : "Short"}</th>
+                      {strony(h).map((s) => (
+                        <th key={s} scope="col">
+                          {naglowekStrony(s, strony(h).length === 2)}
+                        </th>
+                      ))}
                       <th scope="col">Stan</th>
                       <th scope="col">Wynik</th>
                     </tr>
@@ -229,20 +242,14 @@ function TrybCienia({ c, strefa }: { c: ShadowMode; strefa: string }) {
                     {h.recent.map((w) => (
                       <tr key={w.made_at}>
                         <th scope="row">{czas(w.made_at, strefa)}</th>
-                        {maLong(h) ? (
-                          <td>
+                        {strony(h).map((s) => (
+                          <td key={s}>
                             {w.legs
-                              .filter((g) => g.side === "long")
+                              .filter((g) => g.side === s)
                               .map((g) => g.asset)
                               .join(", ")}
                           </td>
-                        ) : null}
-                        <td>
-                          {w.legs
-                            .filter((g) => g.side === "short")
-                            .map((g) => g.asset)
-                            .join(", ")}
-                        </td>
+                        ))}
                         <td>{STAN_CIENIA[w.status]}</td>
                         <td>
                           <WynikTygodnia net={w.net} />

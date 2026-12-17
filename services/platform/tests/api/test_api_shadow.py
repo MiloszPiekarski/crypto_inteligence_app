@@ -63,7 +63,7 @@ def test_shadow_shows_settled_weeks_only() -> None:
     assert body["available"] is True
     assert body["disclaimer"]
     assert "To nie są sygnały" in body["note"]
-    h1, h2 = body["hypotheses"]
+    h1, h2, h3 = body["hypotheses"]
     cfg = load_shadow()
     now = int(datetime.now(UTC).timestamp() * 1000)
     st = sprt_state(cfg.sprt, ledger.rows, now_ms=now, version=cfg.version)
@@ -98,6 +98,13 @@ def test_shadow_shows_settled_weeks_only() -> None:
     assert (h2["settled"], h2["open"], h2["recent"], h2["since"]) == (0, 0, [], None)
     # decyzje H1 nie wchodzą do testu H2 (inna hipoteza i wersja)
     assert h2["llr"] == 0.0
+    # H3 (S20): własna wersja, bez decyzji; tytuł mówi uczciwie, że historia nie dowodzi
+    assert (h3["hypothesis"], h3["version"]) == ("stablecoin_7d_s19", "cien-2026-12-17a")
+    assert (h3["status"], h3["active"], h3["settled"], h3["since"]) == ("obserwacja", True, 0, None)
+    assert "00:00 UTC" in h3["title"]
+    assert "bez dowodu" in h3["title"]
+    assert "13 razy w roku" in body["note"]
+    assert body["family"] == 3
 
 
 class _Broken:

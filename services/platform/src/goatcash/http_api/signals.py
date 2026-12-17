@@ -734,6 +734,10 @@ SHADOW_TITLES = {
     "short_24h_s15": "Short na 24 h z modelu: decyzja codziennie o 06:00 UTC, short po otwarciu "
     "świecy 07:00 par, które model ocenia na co najmniej 0,55 (to ocena modelu, nie pewność: "
     "w przebiegu kontrolnym takie pary trafiały w 2023–2024 r. w 45%, w 2025–2026 r. w 57%)",
+    "stablecoin_7d_s19": "Kup BTC i ETH na 7 dni po nagłym wzroście podaży stablecoinów: decyzja "
+    "codziennie o 00:00 UTC, gdy wzrost podaży z 30 dni jest w górnych 20% z ostatniego roku "
+    "(najbliższy kandydat fabryki S19: w teście 2024–2026 r. 38 razy, trafione 58%, ale bez "
+    "dowodu po korekcie na liczbę sprawdzonych pomysłów)",
 }
 SHADOW_RECENT = 12
 SHADOW_NOTE = (
@@ -745,7 +749,9 @@ SHADOW_NOTE = (
     "decyzji na tydzień test zwykle trwa 2–3 lata (symulacja: mediana 141 tygodni, gdy "
     "hipoteza trafia w 60% tygodni, 112 tygodni do odrzucenia, gdy w 50%). Hipoteza dzienna "
     "(short na 24 h) liczy tylko dni, w których model ocenił którąś parę na co najmniej 0,55: "
-    "w przebiegu kontrolnym 69 dni w 4 lata (ok. 17 w roku), więc jej test też potrwa latami."
+    "w przebiegu kontrolnym 69 dni w 4 lata (ok. 17 w roku), więc jej test też potrwa latami. "
+    "Hipoteza stablecoinów decyduje ok. 13 razy w roku (bez nakładania się 7-dniowych "
+    "pozycji), więc jej rozstrzygnięcie zajmie wiele lat."
 )
 
 
@@ -828,7 +834,7 @@ def shadow_mode(request: Request) -> ShadowMode:
     now = _now_ms(request)
     available = True
     hyps: list[ShadowHypothesis] = []
-    active = [r.hypothesis for r in (cfg.ranking, cfg.model) if r is not None]
+    active = [r.hypothesis for r in (cfg.ranking, cfg.model, cfg.stable) if r is not None]
     for name in active:
         rows = _shadow_rows(request, name)
         available = available and rows is not None

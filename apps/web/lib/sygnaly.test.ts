@@ -566,6 +566,15 @@ describe("tryb cienia (S16)", () => {
     expect(h2).toContain("co najmniej 0,55");
     expect(h2).not.toContain("szans"); // ocena modelu to nie pewność (recenzja S18, W4)
     expect(h2).not.toContain("poniedziałek");
+    // H3 (S20): decyzja dzienna po wzroście podaży stablecoinów, bez obietnicy poniedziałku
+    const h3 = cienSlowami(
+      { ...h, hypothesis: "stablecoin_7d_s19", since: null, settled: 0 },
+      "UTC",
+    );
+    expect(h3).toContain("codziennie o 00:00 UTC");
+    expect(h3).toContain("stablecoinów");
+    expect(h3).not.toContain("poniedziałek");
+    expect(h3).not.toContain("szans");
     expect(cienSlowami({ ...h, settled: 0, hits: 0, void: 0 }, "UTC")).toContain(
       "jeszcze nic nie rozliczono",
     );

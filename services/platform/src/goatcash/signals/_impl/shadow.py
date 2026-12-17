@@ -58,7 +58,9 @@ RETRY_UNTIL_MS = 50 * 60_000  # zapis w godzinie decyzji (CHECK w bazie)
 FINAL_AFTER_MS = 40 * 60_000  # potem decyzja bez par, których świece się spóźniają
 RANKING = "momentum_ranking_7d"
 MODEL_H2 = "short_24h_s15"
-ENTRY_DELAY_H = {MODEL_H2: 1}  # H2: wejście godzinę po decyzji (erratum 2, S18)
+STABLE_H3 = "stablecoin_7d_s19"
+# wejście godzinę po decyzji: H2 (erratum 2, S18) i H3 (preregistracja S20)
+ENTRY_DELAY_H = {MODEL_H2: 1, STABLE_H3: 1}
 _log = logging.getLogger("goatcash.signals")
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
@@ -115,6 +117,28 @@ class ModelConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class StableConfig:
+    """H3 (S20, `docs/praca/preregistracja-s20.md`): decyzja codziennie o `hour_utc`;
+    wzrost podaży stablecoinów z `growth_days` dni do dnia D − `lag_days` w górnym kwantylu
+    `quantile` wartości z `history_days` dni przed nim (co najmniej `min_history`) → long
+    `assets`; wejście `delay_h` godzin po decyzji, trzymanie `hold_h`, bez nakładania; wynik
+    = średni zwrot nóg − `cost`."""
+
+    hypothesis: str
+    version: str
+    hour_utc: int
+    lag_days: int
+    growth_days: int
+    history_days: int
+    min_history: int
+    quantile: float
+    assets: tuple[str, ...]
+    delay_h: int
+    hold_h: int
+    cost: float
+
+
+@dataclass(frozen=True, slots=True)
 class Pending:
     """Hipoteza zapisana, ale nieuruchomiona (czeka na dane, np. H2 na krok S17)."""
 
@@ -132,11 +156,14 @@ class ShadowConfig:
     ranking: RankingConfig | None
     pending: tuple[Pending, ...]
     model: ModelConfig | None = None
+    stable: StableConfig | None = None
 
     def version_of(self, hypothesis: str) -> str:
-        """Wersja preregistracji hipotezy (H2 ma własną: erratum 2 bez zmiany H1)."""
+        """Wersja preregistracji hipotezy (H2 i H3 mają własne, bez zmiany H1)."""
         if self.model is not None and hypothesis == self.model.hypothesis:
             return self.model.version
+        if self.stable is not None and hypothesis == self.stable.hypothesis:
+            return self.stable.version
         return self.version
 
 
@@ -151,6 +178,7 @@ def parse_shadow(doc: Mapping[str, Any]) -> ShadowConfig:
         raise ValueError("cien.json: rodzina różna od liczby hipotez")
     ranking: RankingConfig | None = None
     model: ModelConfig | None = None
+    stable: StableConfig | None = None
     pending: list[Pending] = []
     for h in hyps:
         name = str(h["hypothesis"])
@@ -159,6 +187,9 @@ def parse_shadow(doc: Mapping[str, Any]) -> ShadowConfig:
             continue
         if str(h["kind"]) == "model":
             model = _model_config(h, str(doc["version"]))
+            continue
+        if str(h["kind"]) == "stablecoin":
+            stable = _stable_config(h)
             continue
         if str(h["kind"]) != "ranking" or name != RANKING or str(h["hit"]) != "portfolio_net_gt_0":
             raise ValueError(f"cien.json: aktywna hipoteza {name!r} bez implementacji")
@@ -184,6 +215,7 @@ def parse_shadow(doc: Mapping[str, Any]) -> ShadowConfig:
         ranking=ranking,
         pending=tuple(pending),
         model=model,
+        stable=stable,
     )
 
 
@@ -214,6 +246,39 @@ def _model_config(h: Mapping[str, Any], default_version: str) -> ModelConfig:
     ):
         raise ValueError("cien.json: H2 niezgodna z implementacją (06:00, +1 h, 24 h)")
     return m
+
+
+def _stable_config(h: Mapping[str, Any]) -> StableConfig:
+    """H3 z preregistracji S20; każda wartość inna niż zapisana przed testem = błąd (kod
+    realizuje tylko tę jedną regułę)."""
+    name = str(h["hypothesis"])
+    d = cast(dict[str, Any], h["decision"])
+    c = StableConfig(
+        hypothesis=name,
+        version=str(h["version"]),
+        hour_utc=int(d["hour_utc"]),
+        lag_days=int(h["data_lag_days"]),
+        growth_days=int(h["growth_days"]),
+        history_days=int(h["history_days"]),
+        min_history=int(h["min_history"]),
+        quantile=float(h["quantile"]),
+        assets=tuple(str(a) for a in cast(list[Any], h["assets"])),
+        delay_h=int(h["entry_delay_hours"]),
+        hold_h=int(h["hold_hours"]),
+        cost=float(h["cost_per_leg"]),
+    )
+    want = StableConfig(
+        STABLE_H3, "cien-2026-12-17a", 0, 2, 30, 365, 300, 0.8, ("BTC", "ETH"),
+        ENTRY_DELAY_H[STABLE_H3], 168, 0.003,
+    )  # fmt: skip
+    if (
+        c != want
+        or str(h["side"]) != "long"
+        or str(h["hit"]) != "mean_net_gt_0"
+        or h.get("no_overlap") is not True
+    ):
+        raise ValueError(f"cien.json: aktywna hipoteza {name!r} niezgodna z implementacją (S20)")
+    return c
 
 
 def load_shadow() -> ShadowConfig:

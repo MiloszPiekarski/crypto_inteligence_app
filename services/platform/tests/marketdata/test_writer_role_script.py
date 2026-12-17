@@ -1077,6 +1077,7 @@ def test_worker_account_records_and_settles_shadow_decisions(db_url: str, work: 
             with pytest.raises(psycopg.errors.CheckViolation):
                 store.insert_decision(d, now_ms=now)
         h2_flow(db_url, signals.connection, store)
+        h3_flow(db_url, signals.connection, store)
         old = ShadowDecision(d.hypothesis, version, monday - 2 * week, 168, 0.003, picks, ("TRX",))
         body = json.dumps([{"asset": p.asset, "side": p.side, "score": p.score} for p in picks])
         admin(
@@ -1135,6 +1136,55 @@ def test_worker_account_records_and_settles_shadow_decisions(db_url: str, work: 
     finally:
         signals.close()
         admin(db_url, "DELETE FROM shadow_ledger")
+
+
+def h3_flow(db_url: str, conn: Any, store: Any) -> None:
+    """S20: konto worker zapisuje decyzję H3 (long BTC i ETH), czyta świece Binance i wartości
+    dzienne (`PostgresH2Data`) i rozlicza decyzję; ceny sprawdza wyzwalacz (prawa konta
+    worker do `ext_klines`). Chwilę zapisu ustawia administrator (jak w `h2_flow`)."""
+    from datetime import UTC, datetime  # noqa: PLC0415
+
+    from goatcash.signals._impl.settle import Bar  # noqa: PLC0415
+    from goatcash.signals._impl.shadow import Pick, ShadowDecision  # noqa: PLC0415
+    from goatcash.signals._impl.shadow_h2_store import PostgresH2Data  # noqa: PLC0415
+    from goatcash.signals._impl.shadow_h3 import settle_h3  # noqa: PLC0415
+
+    hour = 3_600_000
+    v3 = "cien-2026-12-17a"
+    made = int(datetime(2026, 2, 7, 0, tzinfo=UTC).timestamp() * 1000)
+    admin(db_url, "INSERT INTO assets (symbol, name) VALUES ('BTC', 'Bitcoin'), "
+                  "('ETH', 'Ethereum') ON CONFLICT DO NOTHING")  # fmt: skip
+    for sym, px in (("BTC", 100), ("ETH", 50)):
+        admin(
+            db_url,
+            "INSERT INTO ext_klines (source, asset_id, quote, ts, open, high, low, close, "  # noqa: S608 (liczby z testu)
+            f"volume, taker_buy) SELECT 'binance', asset_id, 'USDT', to_timestamp(({made + hour} "
+            f"+ k * 3600000) / 1000.0), {px}, {px} * 1.1, {px} * 0.9, {px} + (k = 167)::int, "
+            f"1, 0.5 FROM assets, generate_series(0, 167) k WHERE symbol = '{sym}' "
+            "ON CONFLICT DO NOTHING",
+        )
+    admin(db_url, "ALTER TABLE shadow_ledger ALTER COLUMN created_at "
+                  "SET DEFAULT '2026-02-07 00:05:00+00'")  # fmt: skip
+    try:
+        legs_in = (Pick("BTC", "long", 0.02), Pick("ETH", "long", 0.02))
+        d = ShadowDecision("stablecoin_7d_s19", v3, made, 168, 0.003, legs_in, delay_h=1)
+        assert store.insert_decision(d, now_ms=made + 300_000)
+        row = store.decisions("stablecoin_7d_s19")[0]
+        assert row.decision == d
+    finally:
+        admin(db_url, "ALTER TABLE shadow_ledger ALTER COLUMN created_at SET DEFAULT now()")
+    data = PostgresH2Data(conn)
+    assert isinstance(data.daily_as_of(made - 400 * 86_400_000, made), dict)  # prawo odczytu
+    bars: dict[str, list[Bar]] = {}
+    for a in ("BTC", "ETH"):
+        k = data.klines("binance", a, "USDT", d.entry_ms, d.due_ms)
+        cols = zip(k.ts, k.open, k.high, k.low, k.close, strict=True)
+        bars[a] = [Bar(int(t), float(o), float(h), float(lo), float(c)) for t, o, h, lo, c in cols]
+    status, net, legs = settle_h3(d, bars, d.due_ms)
+    assert (status, legs[0].entry, legs[0].exit, legs[1].exit) == ("hit", 100.0, 101.0, 51.0)
+    assert net == pytest.approx((0.01 + 0.02) / 2 - 0.003)
+    store.settle_decision(row.decision_id, status, net, legs)
+    assert store.decisions("stablecoin_7d_s19")[0].status == "hit"
 
 
 def h2_flow(db_url: str, conn: Any, store: Any) -> None:

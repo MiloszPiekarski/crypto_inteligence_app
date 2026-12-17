@@ -156,6 +156,7 @@ from goatcash.signals._impl.shadow import (
 from goatcash.signals._impl.shadow import outcome as shadow_outcome
 from goatcash.signals._impl.shadow_h2 import H2Job, H2Run, InMemoryModelStore
 from goatcash.signals._impl.shadow_h2_store import PostgresH2Data, PostgresModelStore
+from goatcash.signals._impl.shadow_h3 import H3Job, H3Run
 from goatcash.signals._impl.shadow_store import PostgresShadowStore
 from goatcash.signals._impl.shadow_store import decisions as shadow_decisions
 from goatcash.signals._impl.store import (
@@ -234,6 +235,8 @@ __all__ = [
     "FuturePaths",
     "H2Job",
     "H2Run",
+    "H3Job",
+    "H3Run",
     "InMemoryCarryStore",
     "InMemoryForecastStore",
     "InMemoryFundingReader",

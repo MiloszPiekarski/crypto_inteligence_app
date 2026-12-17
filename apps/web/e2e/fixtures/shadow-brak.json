@@ -3,7 +3,7 @@
   "version": "cien-2026-12-16b",
   "preregistered": "2026-12-16",
   "document": "docs/praca/preregistracja-s16.md",
-  "family": 2,
+  "family": 3,
   "p0": 0.5,
   "p1": 0.6,
   "alpha": 0.025,
@@ -44,8 +44,26 @@
       "lower": -2.970414465569701,
       "decided_at": null,
       "recent": []
+    },
+    {
+      "hypothesis": "stablecoin_7d_s19",
+      "version": "cien-2026-12-17a",
+      "title": "Kup BTC i ETH na 7 dni po nagłym wzroście podaży stablecoinów: decyzja codziennie o 00:00 UTC, gdy wzrost podaży z 30 dni jest w górnych 20% z ostatniego roku (najbliższy kandydat fabryki S19: w teście 2024–2026 r. 38 razy, trafione 58%, ale bez dowodu po korekcie na liczbę sprawdzonych pomysłów)",
+      "active": true,
+      "requires": null,
+      "status": "obserwacja",
+      "since": null,
+      "settled": 0,
+      "hits": 0,
+      "void": 0,
+      "open": 0,
+      "llr": 0.0,
+      "upper": 3.6375861597263857,
+      "lower": -2.970414465569701,
+      "decided_at": null,
+      "recent": []
     }
   ],
-  "note": "Tryb cienia: hipotezy zapisane przed testem (preregistracja) i obserwowane na żywo. To nie są sygnały: pary decyzji w toku nie są pokazywane (widać tylko ich liczbę), a wynik obserwacji nie jest obietnicą. Potwierdzenie w teście sekwencyjnym nie włącza sygnałów bez decyzji właściciela i niezależnej recenzji. Brak danych liczy się jak pudło. Przy jednej decyzji na tydzień test zwykle trwa 2–3 lata (symulacja: mediana 141 tygodni, gdy hipoteza trafia w 60% tygodni, 112 tygodni do odrzucenia, gdy w 50%). Hipoteza dzienna (short na 24 h) liczy tylko dni, w których model ocenił którąś parę na co najmniej 0,55: w przebiegu kontrolnym 69 dni w 4 lata (ok. 17 w roku), więc jej test też potrwa latami.",
+  "note": "Tryb cienia: hipotezy zapisane przed testem (preregistracja) i obserwowane na żywo. To nie są sygnały: pary decyzji w toku nie są pokazywane (widać tylko ich liczbę), a wynik obserwacji nie jest obietnicą. Potwierdzenie w teście sekwencyjnym nie włącza sygnałów bez decyzji właściciela i niezależnej recenzji. Brak danych liczy się jak pudło. Przy jednej decyzji na tydzień test zwykle trwa 2–3 lata (symulacja: mediana 141 tygodni, gdy hipoteza trafia w 60% tygodni, 112 tygodni do odrzucenia, gdy w 50%). Hipoteza dzienna (short na 24 h) liczy tylko dni, w których model ocenił którąś parę na co najmniej 0,55: w przebiegu kontrolnym 69 dni w 4 lata (ok. 17 w roku), więc jej test też potrwa latami. Hipoteza stablecoinów decyduje ok. 13 razy w roku (bez nakładania się 7-dniowych pozycji), więc jej rozstrzygnięcie zajmie wiele lat.",
   "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
 }

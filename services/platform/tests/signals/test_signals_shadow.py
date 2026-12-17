@@ -71,7 +71,7 @@ def test_config_matches_preregistration() -> None:
     r = _cfg()
     assert (r.weekday, r.hour_utc, r.lookback_h, r.hold_h) == (0, 0, 504, 168)
     assert (r.long, r.short, r.cost) == (4, 4, 0.003)
-    assert cfg.family == 2
+    assert cfg.family == 3  # H3 w S20 (preregistracja S20)
     assert cfg.version == doc["version"]
     assert cfg.pending == ()  # H2 uruchomiona w S18 (erratum 2)
     m = cfg.model
@@ -80,11 +80,32 @@ def test_config_matches_preregistration() -> None:
     assert (m.hour_utc, m.delay_h, m.hold_h, m.threshold, m.cost) == (6, 1, 24, 0.55, 0.003)
     assert cfg.version_of("short_24h_s15") == "cien-2026-12-16c"
     assert cfg.version_of("momentum_ranking_7d") == "cien-2026-12-16b"  # H1 bez zmian
+    st = cfg.stable
+    assert st is not None
+    assert (st.hypothesis, st.version) == ("stablecoin_7d_s19", "cien-2026-12-17a")
+    assert (st.hour_utc, st.lag_days, st.growth_days, st.history_days) == (0, 2, 30, 365)
+    assert (st.min_history, st.quantile, st.assets) == (300, 0.8, ("BTC", "ETH"))
+    assert (st.delay_h, st.hold_h, st.cost) == (1, 168, 0.003)
+    assert cfg.version_of("stablecoin_7d_s19") == "cien-2026-12-17a"
     # granice z preregistracji: ln(0,95/0,025) ≈ 3,638 i ln(0,05/0,975) ≈ −2,970
     assert cfg.sprt.upper == pytest.approx(3.638, abs=1e-3)
     assert cfg.sprt.lower == pytest.approx(-2.970, abs=1e-3)
     assert cfg.sprt.hit_step == pytest.approx(0.182, abs=1e-3)
     assert cfg.sprt.miss_step == pytest.approx(-0.223, abs=1e-3)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [("growth_days", 7), ("quantile", 0.75), ("side", "short"), ("no_overlap", False),
+     ("hold_hours", 24), ("assets", ["BTC"]), ("cost_per_leg", 0.002), ("hit", "x")],
+)  # fmt: skip
+def test_parse_rejects_h3_other_than_preregistered(key: str, value: Any) -> None:
+    doc: dict[str, Any] = json.loads(
+        files("goatcash.signals").joinpath("config/cien.json").read_text("utf-8")
+    )
+    doc["hypotheses"][2][key] = value
+    with pytest.raises(ValueError, match="S20"):
+        parse_shadow(doc)
 
 
 def test_parse_rejects_unknown_active_hypothesis() -> None:
