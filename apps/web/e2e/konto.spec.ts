@@ -385,6 +385,11 @@ test("bezpieczeństwo: sesje innych urządzeń i zmiana hasła wylogowują pozos
   page,
   browser,
 }) => {
+  // Test z kilkoma kontami i urządzeniami (osobne konteksty przeglądarki): 13–18 s na 4 rdzeniach,
+  // 1,2–1,4 min na 1 rdzeniu; przy domyślnych 60 s padał na wolniejszym runnerze macOS
+  // (main 17.12.2026, przebieg 49939374376). test.slow() daje 3 × 60 s; reszta pakietu
+  // mieści się w 60 s także na 1 rdzeniu (225 testów, rozmowa koordynacyjna 17.12.2026).
+  test.slow();
   const kto = nowy();
   await gosc(page, kto.ip);
   await zarejestrujIPotwierdz(page, kto);
@@ -744,6 +749,11 @@ test("akcje konta: obcy Origin odrzucony, cudza sesja nie do wylogowania", async
   page,
   browser,
 }) => {
+  // Test z kilkoma kontami i urządzeniami (osobne konteksty przeglądarki): 13–18 s na 4 rdzeniach,
+  // 1,2–1,4 min na 1 rdzeniu; przy domyślnych 60 s padał na wolniejszym runnerze macOS
+  // (main 17.12.2026, przebieg 49939374376). test.slow() daje 3 × 60 s; reszta pakietu
+  // mieści się w 60 s także na 1 rdzeniu (225 testów, rozmowa koordynacyjna 17.12.2026).
+  test.slow();
   const kto = nowy();
   await gosc(page, kto.ip);
   await zarejestrujIPotwierdz(page, kto);

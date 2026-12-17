@@ -132,7 +132,14 @@ def coverage_line_rate(path: Path) -> float:
 USAGE_ARGC = 2
 TAIL_LINES = 25
 MAX_FAIL_LINES = 40
-FAIL_RE = re.compile(r"\bFAIL\b|BŁĄD|\berror\b", re.IGNORECASE)
+# Wiersze z przyczyną błędu. Playwright zgłasza przekroczony limit testu bez słowa „Error”
+# („Test timeout of 60000ms exceeded.”), a nazwę testu po „✘”; bez nich raport bramki pokazywał
+# tylko ścieżkę error-context.md (macOS, 17.12.2026). Kody kolorów ANSI usuwamy przed
+# dopasowaniem, bo kod przed słowem „Error” psuje granicę słowa w `\berror\b`.
+FAIL_RE = re.compile(
+    r"\bFAIL\b|BŁĄD|\berror\b|✘|\btimeout\b.*\bexceeded\b|\btimed out\b", re.IGNORECASE
+)
+ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
 class Report:
@@ -203,7 +210,7 @@ def run_check(report: Report, check: Check) -> None:
         report.result(True, f"{check.name} ({took:.0f} s)")
         return
     report.result(False, f"{check.name} ({took:.0f} s, kod {proc.returncode})")
-    lines = (proc.stdout + proc.stderr).strip().splitlines()
+    lines = ANSI_RE.sub("", proc.stdout + proc.stderr).strip().splitlines()
     # Najpierw wszystkie wiersze z błędem (mogą być daleko przed końcem wyjścia), potem koniec.
     failures = [line for line in lines if FAIL_RE.search(line)][:MAX_FAIL_LINES]
     tail = lines[-TAIL_LINES:]
