@@ -5,10 +5,11 @@ from __future__ import annotations
 
 from collections import defaultdict
 from decimal import Decimal
+from fractions import Fraction
 from typing import Literal
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from goatcash.stream.api import (
@@ -107,7 +108,8 @@ def test_bybit_monotonic_and_crossed() -> None:
         book.apply(msg("delta", [(Decimal(102), Decimal(1))], [], 2, None, "bybit"))  # bid ≥ ask
 
 
-@settings(max_examples=200, deadline=None)
+@settings(max_examples=200, deadline=None, derandomize=True, database=None)
+@example(bids=[(9_951, 1)], asks=[(10_049, 1), (10_050, 1)])  # ask dokładnie na granicy ±0,5%
 @given(
     bids=st.lists(
         st.tuples(st.integers(9_000, 9_999), st.integers(1, 50)),
@@ -122,27 +124,30 @@ def test_bybit_monotonic_and_crossed() -> None:
         unique_by=lambda x: x[0],
     ),
 )
-def test_metrics_match_independent_float(
+def test_metrics_match_independent_exact(
     bids: list[tuple[int, int]], asks: list[tuple[int, int]]
 ) -> None:
-    """Metryki z arkusza = niezależne przeliczenie we float (tolerancja 1e-9 względnie)."""
+    """Metryki z arkusza = niezależne przeliczenie dokładne (ułamki `Fraction`, także granice
+    pasma): float mylił się na granicy (mid·1,005 = 100,49999…), recenzja G20a, uwaga 2."""
     b = sorted(((Decimal(p) / 100, Decimal(q)) for p, q in bids), reverse=True)[:20]
     a = sorted((Decimal(p) / 100, Decimal(q)) for p, q in asks)[:20]
     m = book_metrics(b, a, 0)
-    bb, ba = float(b[0][0]), float(a[0][0])
+    fb = [(Fraction(p), Fraction(q)) for p, q in b]
+    fa = [(Fraction(p), Fraction(q)) for p, q in a]
+    bb, ba = fb[0][0], fa[0][0]
     mid = (bb + ba) / 2
-    assert float(m.spread_bps) == pytest.approx((ba - bb) / mid * 1e4, rel=1e-9)
+    assert Fraction(m.spread_bps) == pytest.approx((ba - bb) / mid * 10_000, rel=1e-20)
     for band, got_b, got_a in (
-        (0.005, m.bid_depth_05, m.ask_depth_05),
-        (0.01, m.bid_depth_1, m.ask_depth_1),
+        (Fraction(5, 1000), m.bid_depth_05, m.ask_depth_05),
+        (Fraction(1, 100), m.bid_depth_1, m.ask_depth_1),
     ):
-        exp_b = sum(float(p) * float(q) for p, q in b if float(p) >= mid * (1 - band))
-        exp_a = sum(float(p) * float(q) for p, q in a if float(p) <= mid * (1 + band))
-        assert float(got_b) == pytest.approx(exp_b, rel=1e-9, abs=1e-9)
-        assert float(got_a) == pytest.approx(exp_a, rel=1e-9, abs=1e-9)
-    tot = float(m.bid_depth_1 + m.ask_depth_1)
+        exp_b = sum((p * q for p, q in fb if p >= mid * (1 - band)), Fraction(0))
+        exp_a = sum((p * q for p, q in fa if p <= mid * (1 + band)), Fraction(0))
+        assert Fraction(got_b) == exp_b
+        assert Fraction(got_a) == exp_a
+    tot = m.bid_depth_1 + m.ask_depth_1
     assert float(m.imbalance_1) == pytest.approx(
-        (float(m.bid_depth_1) - float(m.ask_depth_1)) / tot if tot else 0.0, abs=1e-12
+        float((m.bid_depth_1 - m.ask_depth_1) / tot) if tot else 0.0, abs=1e-12
     )
     assert -1 <= m.imbalance_1 <= 1
 

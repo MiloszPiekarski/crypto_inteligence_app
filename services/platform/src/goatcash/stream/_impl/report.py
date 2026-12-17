@@ -60,6 +60,31 @@ OLD_OKX = {
     OKX_BUSINESS_URL.replace(":443", ":8443"): OKX_BUSINESS_URL,
 }
 G20A = {"latency_p99_ms": 5000, "process_cpu_p95": 60.0, "host_cpu_p95": 70.0, "volume_pct": 70.0}
+WS_COVERAGE = 0.99  # minut z WebSocket na serię w oknie (reszta z REST: restarty, wdrożenia)
+HISTORY_YEARS = 3  # „historia 3–5 lat”: od tylu lat co najmniej BTC i ETH spot na obu giełdach
+HISTORY_CORE = ("BTC-USDT", "ETH-USDT")
+ARCHIVE_LOSS_KEYS = (
+    "archive_dropped_all",
+    "archive_dropped_backlog",
+    "archive_dropped_book",
+    "archive_write_errors",
+)
+VERDICT_KEYS = frozenset(
+    {
+        "week_of_data",
+        "ws_coverage_99",
+        "no_unfilled_candle_gaps",
+        "ws_equals_rest",
+        "latency_p99_under_5s",
+        "process_cpu_p95_under_60",
+        "host_cpu_p95_under_70",
+        "projection_12m_under_70pct",
+        "archive_readable",
+        "archive_no_drops",
+        "liquidations_on_both_exchanges",
+        "history_3y",
+    }
+)
 
 SeriesKey = tuple[str, str, str]  # giełda, para, rynek
 Ohlcv = tuple[float, float, float, float, float]
@@ -401,7 +426,12 @@ def build_report(  # noqa: PLR0913
         "process_cpu_p95": _percentile(values("process_cpu_pct"), 0.95),
         "host_cpu_p95": _percentile(values("host_cpu_pct"), 0.95),
         "rss_max_mb": max(values("rss_mb"), default=None),
-        "stats_minutes": len(scan.stats),
+        # różne minuty, nie wiersze: dwa procesy naraz (nakładka przy wdrożeniu) nie zawyżą
+        "stats_minutes": len({int(st.get("ts_ms", 0)) // MINUTE_MS for st in scan.stats}),
+        "archive_dropped": {
+            key: max((int(st.get(key) or 0) for st in scan.stats), default=0)
+            for key in ARCHIVE_LOSS_KEYS
+        },
         "expected_minutes": days * 1440,
         "bytes_by_day": dict(sorted(scan.bytes_by_day.items())),
         "full_days": sorted(full_days),
@@ -468,8 +498,14 @@ def verdict(report: dict[str, Any]) -> dict[str, bool | None]:
         return None if value is None else float(value) < limit
 
     candles = cast(list[dict[str, Any]], report["candles"])
+    sampling = cast(dict[str, dict[str, Any]], report.get("liquidation_sampling") or {})
+    dropped = cast(dict[str, int], report.get("archive_dropped") or {})
     return {
         "week_of_data": report["stats_minutes"] >= 0.95 * report["expected_minutes"],
+        # „tydzień bez dziur”: z REST tylko krótkie przerwy, nie dzień martwego WebSocketu
+        # (recenzja G20a, uwaga 4a)
+        "ws_coverage_99": bool(candles)
+        and all(c["present"] >= WS_COVERAGE * c["expected"] for c in candles),
         "no_unfilled_candle_gaps": bool(candles) and all(c["unfilled"] == 0 for c in candles),
         # porównanie musi objąć ≥ 90% minut, które REST już miał (inaczej „zgodne” bez dowodu)
         "ws_equals_rest": bool(candles)
@@ -482,7 +518,36 @@ def verdict(report: dict[str, Any]) -> dict[str, bool | None]:
         "host_cpu_p95_under_70": under("host_cpu_p95", G20A["host_cpu_p95"]),
         "projection_12m_under_70pct": under("projection_12m_pct", G20A["volume_pct"]),
         "archive_readable": not report["damaged_files"] and report["bad_lines"] == 0,
+        # bez utraty danych przy zapisie (bezpiecznik miejsca, bufor, błędy zapisu; uwaga 4b)
+        "archive_no_drops": report["stats_minutes"] > 0
+        and all(dropped.get(k, 1) == 0 for k in ARCHIVE_LOSS_KEYS),
+        # „sprawdzone, czy kanał likwidacji nie jest próbkowany”: dane z obu giełd (uwaga 3)
+        "liquidations_on_both_exchanges": all(
+            int(sampling.get(e, {}).get("count") or 0) > 0 for e in ("okx", "bybit")
+        ),
+        "history_3y": history_ok(cast(dict[str, Any], report["history"]), report["generated_at"]),
     }
+
+
+def history_ok(hist: dict[str, Any], now_ms: int) -> bool:
+    """Historia 3–5 lat (G20a): BTC i ETH spot na OKX i Bybit od co najmniej `HISTORY_YEARS`
+    lat i do poprzedniego miesiąca (uwaga 3 recenzji G20a)."""
+    now = datetime.fromtimestamp(now_ms / 1000, tz=UTC)
+    oldest = f"{now.year - HISTORY_YEARS:04d}-{now.month:02d}"
+    previous = f"{now.year:04d}-{now.month - 1:02d}" if now.month > 1 else f"{now.year - 1:04d}-12"
+    found = {
+        (s["exchange"], s["series"]): s
+        for s in cast(list[dict[str, Any]], hist.get("series", []))
+        if s.get("market") == "spot"
+    }
+    for exchange in ("okx", "bybit"):
+        for symbol in HISTORY_CORE:
+            s = found.get((exchange, symbol))
+            if s is None or not s.get("first_month") or not s.get("last_month"):
+                return False
+            if s["first_month"] > oldest or s["last_month"] < previous:
+                return False
+    return True
 
 
 def _fmt_bytes(value: float | None) -> str:
@@ -543,8 +608,21 @@ def render_markdown(report: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def report_from_args(root: Path, days: int, parquet_root: Path | None = None) -> int:
-    """`python -m goatcash.stream report`: Markdown i JSON na standardowe wyjście."""
+def passed(report: dict[str, Any]) -> bool:
+    """Bramka G20a: każde kryterium raportu spełnione (`None` = brak pomiaru = nie), a zbiór
+    kryteriów pełny (brak klucza po refaktorze nie przechodzi po cichu)."""
+    verdict = cast(dict[str, object], report["verdict"])
+    return frozenset(verdict) == VERDICT_KEYS and all(v is True for v in verdict.values())
+
+
+def report_from_args(
+    root: Path, days: int, parquet_root: Path | None = None, *, require_pass: bool = False
+) -> int:
+    """`python -m goatcash.stream report`: Markdown i JSON na standardowe wyjście.
+
+    `require_pass` (dowód bramki G20a w `stream-report.yml`): kod wyjścia 1, gdy którekolwiek
+    kryterium nie jest spełnione, więc zielony przebieg workflow = raport zaliczający.
+    """
     import shutil  # noqa: PLC0415
     import time  # noqa: PLC0415
 
@@ -562,4 +640,10 @@ def report_from_args(root: Path, days: int, parquet_root: Path | None = None) ->
     print("---BEGIN-REPORT-JSON---")
     print(json.dumps(report, default=str, ensure_ascii=False))
     print("---END-REPORT-JSON---")
+    if require_pass and not passed(report):
+        failed = sorted(
+            k for k, v in cast(dict[str, object], report["verdict"]).items() if v is not True
+        )
+        print(f"G20a: niespełnione kryteria: {', '.join(failed)}")
+        return 1
     return 0

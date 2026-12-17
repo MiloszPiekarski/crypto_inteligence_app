@@ -255,6 +255,12 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
 - **Zakładka „Mózg AI: dane na żywo” (decyzja M39, prośba właściciela 17.12.2026, PR w toku):**
   pliki stanu zbierania na wolumenie `streamstatus`, `GET /v1/brain/data-status` (api tylko do
   odczytu tego wolumenu), zakładka `/mozg` w panelu; niezależna recenzja bezpieczeństwa.
+- **#370 scalony (17.12.2026):** zakładka „Mózg AI: dane na żywo” (`/mozg`, M39) po
+  niezależnej recenzji bezpieczeństwa.
+- **Bramka G20a przygotowana (decyzja M40, PR w toku):** `gates/G20a.yaml` (część CI w
+  `gate-next`, dowód `stream-report.yml --require-pass`), werdykt raportu z pokryciem WebSocket
+  ≥ 99%, bez strat zapisu, likwidacjami z obu giełd i historią ≥ 3 lat; recenzja
+  `docs/recenzje/mozg-ai-m1-g20a.md`. Pierwszy dzień tabel Parquet po północy UTC 18.12.
 - **Następne:** łańcuch migracji drugiej rozmowy scalony 17.12.2026 (#362), więc PR (a2)
   (migracja, rola bazy, `gates/G20a.yaml` i wpis w `gates/requirements.yaml` z niezależnym
   recenzentem) może ruszyć; tabele w bazie wczytają dni z archiwum Parquet. Pełny raport G20a

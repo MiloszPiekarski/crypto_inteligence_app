@@ -49,6 +49,7 @@ def test_evidence_rules_cover_g3_and_g4p() -> None:
         "G3:restore-test",
         "G4p:data-report",
         "G10p:llm-eval",
+        "G20a:stream-report",
     } <= set(evidence_rules())
 
 
@@ -559,8 +560,8 @@ def test_stream_report_is_manual_readonly_offline_and_leaves_nothing() -> None:
     assert "--mount" not in runs
     assert (
         "timeout 8400 python -m goatcash.stream report --root /data/stream --days 7 "
-        "--parquet-root /data/parquet" in runs
-    )
+        "--parquet-root /data/parquet --require-pass'" in runs
+    )  # dowód G20a: job pada przy niezaliczonym raporcie (gates/G20a.yaml, blok evidence)
     assert "-v goatcash_streamparquet:/data/parquet:ro" in runs
     key_steps = [s for s in steps if "STAGING_SSH_KEY" in yaml.safe_dump(s)]
     assert len(key_steps) == 1

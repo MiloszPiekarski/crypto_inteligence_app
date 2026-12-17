@@ -190,6 +190,28 @@ signals-db-test: ## Sygnały: Ledger na Postgresie (200 rozliczeń, idempotencja
 signals-api-test: ## Sygnały: API sygnałów i ścieżek przyszłości, Schemathesis, disclaimer (G19a)
 	uv run pytest --no-cov services/platform/tests/api/test_api_signals.py services/platform/tests/api/test_api_future.py services/platform/tests/api/test_api_schemathesis.py
 
+# Mózg AI, krok M1 (E20a, ADR-0012): bramka G20a (testy.md 3c); część na serwerze: dowód
+# z workflow stream-report.yml (raport 7 dni z --require-pass, blok evidence w gates/G20a.yaml).
+.PHONY: stream-adapters-test stream-dq-test stream-archive-test stream-history-test stream-news-test brain-status-test
+stream-adapters-test: ## Mózg AI M1: adaptery WebSocket OKX i Bybit na kasetach ze staging, arkusz z migawki i zmian = niezależne odtworzenie (Hypothesis), minuty (G20a)
+	uv run pytest --no-cov services/platform/tests/stream/test_stream_parse.py services/platform/tests/stream/test_stream_cassette.py services/platform/tests/stream/test_stream_book_minute.py
+
+stream-dq-test: ## Mózg AI M1: kontrola jakości wykrywa 100% wstrzykniętych dziur, duplikatów, absurdalnych cen, opóźnień > 30 s (≥ 200 przypadków Hypothesis), ponowne łączenie (G20a)
+	uv run pytest --no-cov services/platform/tests/stream/test_stream_dq_transport.py
+
+stream-archive-test: ## Mózg AI M1: archiwum surowe, proces stream, dzienne tabele Parquet = potok na żywo (te same świece i cechy), pliki stanu (G20a)
+	uv run pytest --no-cov services/platform/tests/stream/test_stream_runner.py services/platform/tests/stream/test_stream_compact.py services/platform/tests/stream/test_stream_status.py
+
+stream-history-test: ## Mózg AI M1: historia 1 min z REST (OKX, Bybit, kontrakty kwartalne), raport 7 dni: dziury uzupełnione z REST, WS = REST 1e-9, progi (G20a)
+	uv run pytest --no-cov services/platform/tests/stream/test_stream_history.py services/platform/tests/stream/test_stream_report.py
+
+stream-news-test: ## Mózg AI M1: ingest RSS i ogłoszeń giełd bez LLM, 100% pól na kasetach (G20a)
+	uv run pytest --no-cov services/platform/tests/stream/test_stream_news.py
+
+brain-status-test: ## Mózg AI M1: GET /v1/brain/data-status z plików stanu (wrogie pliki, tylko https), zakładka /mozg (Vitest) (G20a, M39)
+	uv run pytest --no-cov services/platform/tests/api/test_api_brain.py
+	pnpm --filter @goatcash/web exec vitest run lib/mozg.test.ts
+
 web-signals-test: ## Sygnały w panelu: logika planu i kalkulatora (Vitest), atrapa API zgodna z OpenAPI (G19b)
 	pnpm --filter @goatcash/web exec vitest run lib/sygnaly.test.ts components/PlanTransakcji.test.tsx lib/kino/trasy.test.ts test/spojnosc-kina.test.ts
 	uv run python scripts/web_fixtures_check.py
