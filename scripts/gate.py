@@ -221,10 +221,20 @@ def run_check(report: Report, check: Check) -> None:
         report.out(f"       {line}")
 
 
-def check_coverage(report: Report, minimum: float) -> None:
+def check_coverage(report: Report, minimum: float, since: float) -> None:
+    """Próg pokrycia z `coverage.xml` zapisanego w TYM przebiegu bramki (#62): plik starszy niż
+    start bramki (`since`, sekundy epoki zaokrąglone w dół) pochodzi z poprzedniego przebiegu,
+    np. gdy testy zostały pominięte, i nie może zaliczyć progu."""
     cov_file = ROOT / "coverage.xml"
     if not cov_file.is_file():
         report.result(False, "próg pokrycia: brak coverage.xml (czy testy się uruchomiły?)")
+        return
+    if cov_file.stat().st_mtime < since:
+        report.result(
+            False,
+            "próg pokrycia: coverage.xml z poprzedniego przebiegu (starszy niż start bramki; "
+            "czy testy się uruchomiły?)",
+        )
         return
     rate = coverage_line_rate(cov_file)
     sign = ">=" if rate >= minimum else "<"
@@ -256,6 +266,7 @@ def main(argv: list[str]) -> int:
         return 2
     gate = load_gate(gate_file)
 
+    started = float(int(time.time()))  # do sekundy: systemy plików z mtime co 1 s
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     log_dir = ROOT / "reports" / "gates"
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -272,7 +283,7 @@ def main(argv: list[str]) -> int:
             # Bramka, w której wszystko pominięto, niczego nie sprawdziła: to nie jest zielone.
             report.result(False, f"żadne sprawdzenie nie zostało uruchomione ({WHERE})")
         if gate.coverage_line_min is not None:
-            check_coverage(report, gate.coverage_line_min)
+            check_coverage(report, gate.coverage_line_min, started)
         for path in gate.required_reports:
             exists = (ROOT / path).is_file()
             report.result(exists, f"wymagany raport {'istnieje' if exists else 'BRAK'}: {path}")
