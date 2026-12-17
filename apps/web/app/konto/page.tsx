@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { wyloguj, zaloguj } from "@/app/konto/actions";
+import { kodLogowania } from "@/app/konto/drugi-skladnik-akcje";
 import { ustawKapital } from "@/app/konto/kapital-akcje";
 import {
   potwierdzEmail,
@@ -12,6 +13,7 @@ import {
 } from "@/app/konto/konto-akcje";
 import { FormularzKonta, Pole } from "@/components/FormularzKonta";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
+import { LogowaniePasskey } from "@/components/konto/DrugiSkladnik";
 import { SekcjaBezpieczenstwo, SekcjaDane, SekcjaProfil } from "@/components/konto/Sekcje";
 import {
   daneTokenu,
@@ -281,7 +283,25 @@ export default async function Konto({ searchParams }: Props) {
                   ))}
                 </nav>
               ) : null}
-              {email && widok === "logowanie" ? (
+              {email && jeden(p.widok) === "kod" ? (
+                <FormularzKonta
+                  akcja={kodLogowania}
+                  etykieta="Kod weryfikacji dwuetapowej"
+                  przycisk="Potwierdź kod"
+                  glowny
+                  testId="logowanie-kod"
+                >
+                  <Pole
+                    formularz="kod"
+                    nazwa="kod"
+                    etykieta="Kod z aplikacji (6 cyfr) albo kod zapasowy"
+                    autouzupelnianie="one-time-code"
+                    maks={40}
+                  />
+                </FormularzKonta>
+              ) : null}
+              {widok === "logowanie" && jeden(p.widok) !== "kod" ? <LogowaniePasskey /> : null}
+              {email && widok === "logowanie" && jeden(p.widok) !== "kod" ? (
                 <FormularzKonta
                   akcja={zalogujEmailem}
                   etykieta="Logowanie e-mailem"

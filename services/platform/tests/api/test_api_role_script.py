@@ -210,6 +210,11 @@ def test_select_only_market_tables(applied: str) -> None:
         "SET ROLE postgres",
         "SET ROLE goatcash_readonly",
         "SET ROLE goatcash_app",
+        # #140: bez tabel tymczasowych i zapisu large objects (DoS dysku po wstrzyknięciu SQL)
+        "CREATE TEMP TABLE e6_tmp (x int)",
+        "SELECT lo_from_bytea(0, 'x'::bytea)",
+        "SELECT lo_create(0)",
+        "SELECT lo_creat(-1)",
     ],
 )
 def test_no_write_or_escalation_even_after_reset(applied: str, sql: str) -> None:
