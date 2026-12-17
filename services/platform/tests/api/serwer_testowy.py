@@ -1,11 +1,12 @@
 """Serwer API na danych testowych dla k6 i OWASP ZAP (pełny E6, bramka G6; rozmowa 02).
 
 Ta sama aplikacja co w procesie api (`create_app`), z danymi rynkowymi, kontami i kluczami
-JWKS z testów (`services/platform/tests/api/api_data.py`, `auth_data.py`), bez bazy. Limity
+JWKS z testów (`api_data.py`, `auth_data.py` obok), bez bazy. Limity
 w prawdziwym Valkey z `GOATCASH_VALKEY_URL` (k6), inaczej w pamięci. Tokeny (użytkownik
 i administrator) zapisuje do pliku JSON dla k6 i ZAP; tylko adres pętli zwrotnej.
 
-    uv run python scripts/api_test_server.py --port 8765 --tokens reports/api-test/tokens.json
+    uv run python services/platform/tests/api/serwer_testowy.py --port 8765 \
+        --tokens reports/api-test/tokens.json
 """
 
 from __future__ import annotations
@@ -13,22 +14,17 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import sys
 from pathlib import Path
 from typing import Any, cast
 
+import auth_data as ad
 import redis
 import uvicorn
+from api_data import analysis, assessments, backtest_data, clock, reader, signals
+from test_api_chat import MemoryLimits
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "services/platform/tests/api"))
-
-import auth_data as ad  # noqa: E402
-from api_data import analysis, assessments, backtest_data, clock, reader, signals  # noqa: E402
-from test_api_chat import MemoryLimits  # noqa: E402
-
-from goatcash.http_api.app import create_app  # noqa: E402
-from goatcash.users.api import RateLimitStore  # noqa: E402
+from goatcash.http_api.app import create_app
+from goatcash.users.api import RateLimitStore
 
 
 def build(tokens: Path) -> Any:

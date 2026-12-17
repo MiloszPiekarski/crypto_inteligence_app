@@ -15,7 +15,7 @@ autora nie zmieniałem; próby w osobnym katalogu roboczym recenzenta (poza repo
 - `infra/compose/staging/ensure-writer-role.sh` (sekcja `users`, regex kolumn),
   `infra/compose/staging/caddy/Caddyfile`, `compose.yaml` (port i sprawdzenie zdrowia api);
 - `apps/web/lib/api.ts`, `lib/sesja.ts` (które wywołania panelu przekazują adres klienta);
-- `scripts/api_k6_test.sh`, `scripts/api_zap_test.sh`, `scripts/api_test_server.py`, zmiany w `ci.yml`.
+- `scripts/api_k6_test.sh`, `scripts/api_zap_test.sh`, `scripts/api_test_server.py` (po recenzji przeniesiony do `services/platform/tests/api/serwer_testowy.py`), zmiany w `ci.yml`.
 
 Uruchomione: `pytest tests/api/test_api_admin.py tests/api/test_api_readlimit.py
 tests/api/test_api_messages.py` (35 passed, bez Dockera; testy z bazą nie były uruchamiane

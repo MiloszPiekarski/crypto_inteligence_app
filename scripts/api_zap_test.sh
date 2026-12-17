@@ -14,7 +14,7 @@ mkdir -p "$OUT"
 chmod 777 "$OUT"  # ZAP w kontenerze działa jako użytkownik zap (uid 1000) i zapisuje raport
 cleanup() { [ -n "${server:-}" ] && kill "$server" 2>/dev/null || true; }
 trap cleanup EXIT
-uv run -q --frozen python scripts/api_test_server.py --port "$PORT" --tokens "$OUT/tokens.json" &
+uv run -q --frozen python services/platform/tests/api/serwer_testowy.py --port "$PORT" --tokens "$OUT/tokens.json" &
 server=$!
 for _ in $(seq 1 60); do
   curl -sf "http://127.0.0.1:$PORT/v1/health" >/dev/null && break

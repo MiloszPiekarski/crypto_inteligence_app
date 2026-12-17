@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/api_k6_test.sh: k6 na API z prawdziwym Valkey (pełny E6, bramka G6, F-11).
 # Valkey i k6 w kontenerach przypiętych do skrótu; API z danymi testowymi na 127.0.0.1
-# (scripts/api_test_server.py). Kod 0 tylko, gdy wszystkie sprawdzenia k6 przechodzą.
+# (services/platform/tests/api/serwer_testowy.py). Kod 0 tylko, gdy wszystkie sprawdzenia k6 przechodzą.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 VALKEY_IMAGE="valkey/valkey:9.0.8-alpine@sha256:139d21c97b1a956e42e29b1e4ede4752a6ff52d1a0db9ef0ff4954a570f23976"
@@ -18,7 +18,7 @@ trap cleanup EXIT
 docker run -d --rm --name "$name" -p 127.0.0.1::6379 "$VALKEY_IMAGE" >/dev/null
 vport="$(docker port "$name" 6379/tcp | head -n 1 | sed 's/.*://')"
 GOATCASH_VALKEY_URL="redis://127.0.0.1:$vport/0" uv run -q --frozen python \
-  scripts/api_test_server.py --port "$PORT" --tokens "$OUT/tokens.json" &
+  services/platform/tests/api/serwer_testowy.py --port "$PORT" --tokens "$OUT/tokens.json" &
 server=$!
 for _ in $(seq 1 60); do
   curl -sf "http://127.0.0.1:$PORT/v1/health" >/dev/null && break
