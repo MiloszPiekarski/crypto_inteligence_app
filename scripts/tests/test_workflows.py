@@ -584,8 +584,17 @@ def test_stream_service_is_isolated_and_hardened() -> None:
     assert svc["read_only"] is True
     assert svc["cap_drop"] == ["ALL"]
     assert svc["security_opt"] == ["no-new-privileges:true"]
-    assert svc["volumes"] == ["streamdata:/data/stream"]
-    assert svc["command"] == ["python", "-m", "goatcash.stream", "run", "--out", "/data/stream"]
+    assert svc["volumes"] == ["streamdata:/data/stream", "streamstatus:/data/status"]
+    assert svc["command"] == [
+        "python",
+        "-m",
+        "goatcash.stream",
+        "run",
+        "--out",
+        "/data/stream",
+        "--status-dir",
+        "/data/status",
+    ]
     assert svc["pids_limit"] == 64
     assert svc["stop_grace_period"] == "30s"
     assert svc["tmpfs"] == ["/tmp:size=16m"]  # noqa: S108  (tmpfs w kontenerze)
@@ -615,6 +624,8 @@ def test_stream_history_service_is_isolated_and_hardened() -> None:
         "/data/stream/history",
         "--news-root",
         "/data/stream",
+        "--status-dir",
+        "/data/status",
     ]
     assert svc["pids_limit"] == 64
 
@@ -649,6 +660,29 @@ def test_stream_compact_service_is_offline_and_hardened() -> None:
     assert svc["pids_limit"] == 64
     health = " ".join(cast(dict[str, list[str]], svc["healthcheck"])["test"])
     assert "/tmp/goatcash-compact.heartbeat" in health  # noqa: S108  (tmpfs w kontenerze)
+
+
+def test_api_reads_only_collection_status_read_only() -> None:
+    """Mózg AI (M39): api (wystawione do internetu) dostaje tylko wolumen plików stanu
+    zbierania i tylko do odczytu; archiwum surowego i tabel Parquet nie montuje żadna usługa
+    z siecią front."""
+    compose = yaml.safe_load((ROOT / "infra/compose/staging/compose.yaml").read_text("utf-8"))
+    services = cast(dict[str, dict[str, object]], compose["services"])
+    api = services["api"]
+    assert api["volumes"] == ["streamstatus:/data/status:ro"]
+    assert cast(dict[str, str], api["environment"])["GOATCASH_STREAM_STATUS_DIR"] == "/data/status"
+    assert "streamstatus" in compose["volumes"]
+    writers = {
+        name
+        for name, svc in services.items()
+        for v in cast(list[str], svc.get("volumes", []))
+        if v.startswith("streamstatus:") and not v.endswith(":ro")
+    }
+    assert writers == {"stream", "stream-history"}
+    for name, svc in services.items():
+        if "front" in cast(list[str], svc["networks"]):
+            for v in cast(list[str], svc.get("volumes", [])):
+                assert not v.startswith(("streamdata:", "streamparquet:")), name
 
 
 def test_web_service_is_isolated_and_hardened() -> None:

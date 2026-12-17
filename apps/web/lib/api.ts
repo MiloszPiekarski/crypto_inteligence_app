@@ -279,6 +279,11 @@ export const pobierzTrybCienia = cache(() =>
   wywolaj(() => klient().GET("/v1/signals/shadow", odczyt())),
 );
 
+// Mózg AI, krok M1 (decyzja M39): stan zbierania danych z giełd na żywo
+export const pobierzDaneMozgu = cache(() =>
+  wywolaj(() => klient().GET("/v1/brain/data-status", odczyt())),
+);
+
 export const pobierzDziennikSygnalow = cache(() =>
   wywolaj(() =>
     klient().GET("/v1/signals/history", { ...odczyt(), params: { query: { limit: 100 } } }),

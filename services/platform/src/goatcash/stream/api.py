@@ -29,6 +29,7 @@ from goatcash.stream._impl.record import Cassette, Recorded, RecordResult, recor
 from goatcash.stream._impl.replay import Output, Pipeline
 from goatcash.stream._impl.report import build_report, render_markdown, report_from_args
 from goatcash.stream._impl.runner import Collector, run, run_from_args
+from goatcash.stream._impl.status import NEWS_FILE, STREAM_FILE
 from goatcash.stream._impl.transport import (
     Backoff,
     Connection,
@@ -48,7 +49,9 @@ from goatcash.stream._impl.types import (
 )
 
 __all__ = [
+    "NEWS_FILE",
     "STABLES",
+    "STREAM_FILE",
     "TABLES",
     "Backoff",
     "BookGapError",

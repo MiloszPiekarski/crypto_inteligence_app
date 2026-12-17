@@ -357,7 +357,7 @@ def test_cli_run_paused_flags(
         else:
             monkeypatch.setenv(name, value)
 
-    def fake_run(_out: Path, _pairs: int | None, p: bool) -> int:
+    def fake_run(_out: Path, _pairs: int | None, p: bool, _status: Path | None) -> int:
         seen.append(p)
         return 0
 

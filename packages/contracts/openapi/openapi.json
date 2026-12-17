@@ -1102,6 +1102,481 @@
         "title": "BacktestTrade",
         "type": "object"
       },
+      "BrainConnection": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "description": "co płynie tym połączeniem WebSocket",
+            "title": "Channel",
+            "type": "string"
+          },
+          "exchange": {
+            "enum": [
+              "okx",
+              "bybit"
+            ],
+            "title": "Exchange",
+            "type": "string"
+          },
+          "last_message_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ostatnia wiadomość z tej giełdy",
+            "title": "Last Message At"
+          },
+          "messages_last_minute": {
+            "minimum": 0.0,
+            "title": "Messages Last Minute",
+            "type": "integer"
+          },
+          "messages_total": {
+            "description": "od uruchomienia procesu",
+            "minimum": 0.0,
+            "title": "Messages Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "exchange",
+          "channel",
+          "messages_last_minute",
+          "messages_total",
+          "last_message_at"
+        ],
+        "title": "BrainConnection",
+        "type": "object"
+      },
+      "BrainDataStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "description": "czy proces zbierania zapisał stan",
+            "title": "Available",
+            "type": "boolean"
+          },
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/BrainConnection"
+            },
+            "title": "Connections",
+            "type": "array"
+          },
+          "disclaimer": {
+            "description": "informacja o braku porady inwestycyjnej (F-37)",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "fresh": {
+            "description": "stan nie starszy niż 3 minuty",
+            "title": "Fresh",
+            "type": "boolean"
+          },
+          "latency_p50_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency P50 Ms"
+          },
+          "latency_p99_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency P99 Ms"
+          },
+          "liquidations_recent": {
+            "items": {
+              "$ref": "#/components/schemas/BrainLiquidation"
+            },
+            "title": "Liquidations Recent",
+            "type": "array"
+          },
+          "liquidations_total": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Liquidations Total",
+            "type": "object"
+          },
+          "markets": {
+            "items": {
+              "$ref": "#/components/schemas/BrainMarket"
+            },
+            "title": "Markets",
+            "type": "array"
+          },
+          "news_available": {
+            "title": "News Available",
+            "type": "boolean"
+          },
+          "news_fresh": {
+            "title": "News Fresh",
+            "type": "boolean"
+          },
+          "news_recent": {
+            "items": {
+              "$ref": "#/components/schemas/BrainNewsItem"
+            },
+            "title": "News Recent",
+            "type": "array"
+          },
+          "news_sources": {
+            "items": {
+              "$ref": "#/components/schemas/BrainNewsSource"
+            },
+            "title": "News Sources",
+            "type": "array"
+          },
+          "news_updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "News Updated At"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "pairs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pairs",
+            "type": "array"
+          },
+          "process_cpu_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "procesor procesu zbierania, % rdzenia",
+            "title": "Process Cpu Pct"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "available",
+          "fresh",
+          "updated_at",
+          "started_at",
+          "pairs",
+          "connections",
+          "latency_p50_ms",
+          "latency_p99_ms",
+          "process_cpu_pct",
+          "markets",
+          "liquidations_total",
+          "liquidations_recent",
+          "news_available",
+          "news_fresh",
+          "news_updated_at",
+          "news_sources",
+          "news_recent",
+          "note",
+          "disclaimer"
+        ],
+        "title": "BrainDataStatus",
+        "type": "object"
+      },
+      "BrainLiquidation": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "exchange": {
+            "enum": [
+              "okx",
+              "bybit"
+            ],
+            "title": "Exchange",
+            "type": "string"
+          },
+          "liquidated": {
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Liquidated",
+            "type": "string"
+          },
+          "price": {
+            "title": "Price",
+            "type": "number"
+          },
+          "size": {
+            "title": "Size",
+            "type": "number"
+          },
+          "size_unit": {
+            "enum": [
+              "contracts",
+              "base"
+            ],
+            "title": "Size Unit",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "exchange",
+          "symbol",
+          "liquidated",
+          "price",
+          "size",
+          "size_unit",
+          "at"
+        ],
+        "title": "BrainLiquidation",
+        "type": "object"
+      },
+      "BrainMarket": {
+        "additionalProperties": false,
+        "properties": {
+          "candle_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "początek tej świecy",
+            "title": "Candle At"
+          },
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "zamknięcie ostatniej świecy 1 min (spot)",
+            "title": "Close"
+          },
+          "exchange": {
+            "enum": [
+              "okx",
+              "bybit"
+            ],
+            "title": "Exchange",
+            "type": "string"
+          },
+          "funding_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "stawka fundingu kontraktu wieczystego",
+            "title": "Funding Rate"
+          },
+          "mid": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "środek arkusza (najlepszy bid i ask)",
+            "title": "Mid"
+          },
+          "open_interest": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "otwarte pozycje w walucie bazowej",
+            "title": "Open Interest"
+          },
+          "spread_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rozpiętość arkusza w punktach bazowych",
+            "title": "Spread Bps"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "exchange",
+          "symbol",
+          "close",
+          "candle_at",
+          "mid",
+          "spread_bps",
+          "funding_rate",
+          "open_interest"
+        ],
+        "title": "BrainMarket",
+        "type": "object"
+      },
+      "BrainNewsItem": {
+        "additionalProperties": false,
+        "properties": {
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "tylko adres https",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "source",
+          "title",
+          "url",
+          "published_at",
+          "received_at"
+        ],
+        "title": "BrainNewsItem",
+        "type": "object"
+      },
+      "BrainNewsSource": {
+        "additionalProperties": false,
+        "properties": {
+          "errors": {
+            "minimum": 0.0,
+            "title": "Errors",
+            "type": "integer"
+          },
+          "items": {
+            "description": "nowe wpisy od uruchomienia procesu",
+            "minimum": 0.0,
+            "title": "Items",
+            "type": "integer"
+          },
+          "last_ok_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Ok At"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "items",
+          "errors",
+          "last_ok_at"
+        ],
+        "title": "BrainNewsSource",
+        "type": "object"
+      },
       "BrierPoint": {
         "additionalProperties": false,
         "description": "Średni Brier prognoz z jednego dnia UTC (dzień chwili oceny `as_of`).",
@@ -7030,6 +7505,38 @@
         ]
       }
     },
+    "/v1/brain/data-status": {
+      "get": {
+        "description": "Stan zbierania danych z OKX i Bybit (krok M1 Mózgu AI): połączenia, opóźnienie, ostatnie\nceny i stan kontraktów, likwidacje i nagłówki newsów. Podgląd zbierania, nie sygnały.\n\nTo nie jest porada inwestycyjna (pole `disclaimer`).",
+        "operationId": "getBrainDataStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrainDataStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Mózg AI: dane zbierane na żywo",
+        "tags": [
+          "brain"
+        ]
+      }
+    },
     "/v1/chat": {
       "post": {
         "description": "Odpowiedź na pytanie o rynek z danych platformy (tylko dla zalogowanych, z limitem\ndziennym). Do modelu trafia wyłącznie treść pytania, bez danych konta. Nie wpisuj danych\nosobowych.\n\nWyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).",
@@ -8055,6 +8562,10 @@
     {
       "description": "Sygnały transakcyjne i ich dziennik (E19a)",
       "name": "signals"
+    },
+    {
+      "description": "Mózg AI: dane zbierane na żywo (E20a, krok M1)",
+      "name": "brain"
     }
   ]
 }

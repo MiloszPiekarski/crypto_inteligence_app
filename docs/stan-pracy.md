@@ -249,6 +249,12 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   (`docs/recenzje/mozg-ai-m1-m38.md`, 14 uwag poprawionych, testy mutacyjne). Historia 1 min
   kontraktów kwartalnych Bybit (liniowe i rozliczane w monecie) obok OKX. Raport G20a liczy na
   danych próbkowanie kanału likwidacji.
+- **#364 i #366 scalone i wdrożone (17.12.2026):** historia OKX dociąga tylko nowe minuty
+  (miesiąc po 25 zapytań), kolektor OTel bez błędu ścieżki logów (zostały ponawiane 429 Grafany);
+  archiwum Parquet (`stream-compact`) i kontrakty kwartalne Bybit na serwerze.
+- **Zakładka „Mózg AI: dane na żywo” (decyzja M39, prośba właściciela 17.12.2026, PR w toku):**
+  pliki stanu zbierania na wolumenie `streamstatus`, `GET /v1/brain/data-status` (api tylko do
+  odczytu tego wolumenu), zakładka `/mozg` w panelu; niezależna recenzja bezpieczeństwa.
 - **Następne:** łańcuch migracji drugiej rozmowy scalony 17.12.2026 (#362), więc PR (a2)
   (migracja, rola bazy, `gates/G20a.yaml` i wpis w `gates/requirements.yaml` z niezależnym
   recenzentem) może ruszyć; tabele w bazie wczytają dni z archiwum Parquet. Pełny raport G20a

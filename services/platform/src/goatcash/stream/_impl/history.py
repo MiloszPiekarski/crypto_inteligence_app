@@ -622,8 +622,13 @@ def _log_news_end(task: asyncio.Task[None]) -> None:
         )
 
 
-def run_history_from_args(
-    out: Path, pairs: int | None, since: str, paused: bool, news_root: Path | None = None
+def run_history_from_args(  # noqa: PLR0913, PLR0917
+    out: Path,
+    pairs: int | None,
+    since: str,
+    paused: bool,
+    news_root: Path | None = None,
+    status_dir: Path | None = None,
 ) -> int:
     """`python -m goatcash.stream history`: proces usługi `stream-history`.
 
@@ -686,7 +691,7 @@ def run_history_from_args(
                     keep_news,
                 )
 
-                collector = NewsCollector(RawArchive(news_root))
+                collector = NewsCollector(RawArchive(news_root), status_dir=status_dir)
                 news_task = asyncio.create_task(
                     keep_news(collector, http_fetch_bytes(session), stop=stop, now_ms=wall_clock_ms)
                 )

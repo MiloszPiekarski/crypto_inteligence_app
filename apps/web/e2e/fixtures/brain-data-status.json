@@ -1,0 +1,91 @@
+{
+  "available": true,
+  "fresh": true,
+  "updated_at": "2026-12-17T14:59:30Z",
+  "started_at": "2026-12-17T14:00:00Z",
+  "pairs": [
+    "BTC-USDT",
+    "ETH-USDT"
+  ],
+  "connections": [
+    {
+      "exchange": "okx",
+      "channel": "świece 1 min, transakcje",
+      "messages_last_minute": 1400,
+      "messages_total": 90000,
+      "last_message_at": "2026-12-17T14:59:29Z"
+    },
+    {
+      "exchange": "bybit",
+      "channel": "świece 1 min, transakcje, arkusz zleceń, stablecoiny",
+      "messages_last_minute": 18000,
+      "messages_total": 1000000,
+      "last_message_at": "2026-12-17T14:59:29.500000Z"
+    }
+  ],
+  "latency_p50_ms": 120.0,
+  "latency_p99_ms": 170.0,
+  "process_cpu_pct": 16.5,
+  "markets": [
+    {
+      "exchange": "okx",
+      "symbol": "BTC-USDT",
+      "close": 45000.5,
+      "candle_at": "2026-12-17T14:58:00Z",
+      "mid": 45001.0,
+      "spread_bps": 0.02,
+      "funding_rate": 0.0001,
+      "open_interest": 12345.0
+    }
+  ],
+  "liquidations_total": {
+    "okx": 3,
+    "bybit": 7
+  },
+  "liquidations_recent": [
+    {
+      "exchange": "bybit",
+      "symbol": "ETH-USDT",
+      "liquidated": "long",
+      "price": 1440.5,
+      "size": 2.5,
+      "size_unit": "base",
+      "at": "2026-12-17T14:59:10Z"
+    }
+  ],
+  "news_available": true,
+  "news_fresh": true,
+  "news_updated_at": "2026-12-17T14:58:20Z",
+  "news_sources": [
+    {
+      "source": "coindesk",
+      "items": 10,
+      "errors": 1,
+      "last_ok_at": "2026-12-17T14:58:20Z"
+    },
+    {
+      "source": "okx-announcements",
+      "items": 4,
+      "errors": 0,
+      "last_ok_at": "2026-12-17T14:58:20Z"
+    }
+  ],
+  "news_recent": [
+    {
+      "source": "coindesk",
+      "title": "Bitcoin rośnie",
+      "url": "https://www.coindesk.com/a",
+      "published_at": "2026-12-17T14:50:00Z",
+      "received_at": "2026-12-17T14:58:20Z"
+    },
+    {
+      "source": "zly",
+      "title": "<script>alert(1)</script>xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "url": null,
+      "published_at": null,
+      "received_at": "2026-12-17T14:58:20Z"
+    }
+  ],
+  "note": "Dane zbierane na żywo przez Mózg AI (krok M1): to podgląd zbierania, a nie sygnały. Sygnały i decyzje powstaną dopiero po krokach M2–M3, jeśli przewaga przejdzie zasadę pewności (≥ 95%).",
+  "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
+}
