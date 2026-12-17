@@ -7,6 +7,7 @@ import sygnalyTeraz from "@/e2e/fixtures/signals.json";
 import sygnalyBrak from "@/e2e/fixtures/signals-brak.json";
 import { procent } from "@/lib/format";
 import {
+  BADANIA,
   carryLataSlowami,
   carryNaZywo,
   carryTreningSlowami,
@@ -589,5 +590,18 @@ describe("tryb cienia (S16)", () => {
       cienSlowami({ ...h, status: "nieuruchomiona", since: null, requires: "S17: ingest" }, "UTC"),
     ).toContain("jeszcze nie działa: S17: ingest");
     expect(STAN_CIENIA.void).toContain("jak pudło");
+  });
+});
+
+describe("BADANIA (sekcja „Co sprawdziliśmy”)", () => {
+  it("ma S15, S19 i S21 z raportem, wynikiem i bez obietnicy sygnału", () => {
+    expect(BADANIA.map((b) => b.krok)).toEqual(["S15", "S19", "S21"]);
+    for (const b of BADANIA) {
+      expect(b.raport).toMatch(/^docs\/praca\/raport-sygnaly-s\d+\.md$/);
+      expect(b.raport).toContain(b.krok.toLowerCase());
+      expect(b.wynik.length).toBeGreaterThan(40);
+      // wynik negatywny podany wprost: żadne badanie nie dało sygnału
+      expect(b.wynik).toMatch(/Żaden wariant|0 z \d+/);
+    }
   });
 });
