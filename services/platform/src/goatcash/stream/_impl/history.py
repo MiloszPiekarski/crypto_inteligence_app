@@ -385,6 +385,8 @@ class History:
             # zapytania po kolei dawały ok. 5 na sekundę przez opóźnienie sieci (pomiar
             # 17.12.2026 na prawdziwym API OKX), czyli ok. 3,5 doby na całą historię.
             active = [s for s in series if s.exchange == exchange]
+            if not active:
+                return
             failures = 0
             gate = asyncio.Semaphore(self.parallel)
 
@@ -417,6 +419,21 @@ class History:
                     LOG.error("historia: %s, %d błędów z rzędu, przerwa", exchange, failures)
                     return
                 active = [s for s, keep in zip(active, results, strict=True) if keep]
+                # postęp co miesiąc: pełny przebieg trwa ok. 2 doby, a `history_pass` jest
+                # logowany dopiero na jego końcu (staging-logs 17.12.2026 bez śladu postępu)
+                LOG.info(
+                    json.dumps(
+                        {
+                            "event": "history_month",
+                            "exchange": exchange,
+                            "month": month,
+                            "series_left": len(active),
+                            "rows_written": self.stats.rows_written,
+                            "requests": self.stats.requests,
+                            "errors": self.stats.errors,
+                        }
+                    )
+                )
                 if not active:
                     return
 
