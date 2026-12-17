@@ -179,13 +179,13 @@ def observations(
     return obs, brak
 
 
-def stats(obs: list[Obs], rng: np.random.Generator) -> dict[str, Any]:
+def stats(obs: list[Obs], rng: np.random.Generator, block: int = BLOCK) -> dict[str, Any]:
     x = np.array([o.net for o in obs])
     n = len(x)
     if n < 2:  # noqa: PLR2004
         return {"n": n, "p": 1.0, "p5": None, "lata": {}}
     wins, losses = x[x > 0], x[x <= 0]
-    bm: np.ndarray = S19.bootstrap_means(x, rng, b=B, block=BLOCK)
+    bm: np.ndarray = S19.bootstrap_means(x, rng, b=B, block=block)
     mean = float(x.mean())
     lata: dict[str, dict[str, float]] = {}
     for yr in sorted({o.decyzja.year for o in obs}):
