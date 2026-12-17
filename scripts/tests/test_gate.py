@@ -164,6 +164,29 @@ def test_fail_line_far_before_end_is_reported(
     assert "FAIL Python (uv): cannot read version" in log
 
 
+def test_playwright_timeout_and_colored_error_are_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """macOS 17.12.2026: przekroczony limit testu i kolorowy „Error” nie trafiały do raportu."""
+    wyjscie = tmp_path / "playwright.sh"
+    wyjscie.write_text(
+        "echo '  \u2718  6 [chromium] e2e/konto.spec.ts:384:1 sesje'\n"
+        "echo '    Test timeout of 60000ms exceeded.'\n"
+        "printf '    \\033[31mError\\033[39m: locator.evaluate: zle\\n'\n"
+        "for i in $(seq 1 40); do echo ok $i; done\n"
+        "exit 1\n",
+        encoding="utf-8",
+    )
+    write_gate(tmp_path, BASE + f"checks:\n  - id: e\n    name: e2e\n    run: bash {wyjscie}\n")
+    assert run(tmp_path, monkeypatch, "local") == 1
+    log = last_log(tmp_path)
+    assert "! " in log
+    assert "\u2718  6 [chromium] e2e/konto.spec.ts:384:1 sesje" in log
+    assert "Test timeout of 60000ms exceeded." in log
+    assert "Error: locator.evaluate: zle" in log
+    assert "\x1b[" not in log
+
+
 SKIP_MAC = (
     "checks:\n  - id: db\n    name: potrzebuje Dockera\n    run: 'exit 1'\n"
     "    skip_on_ci_os: [macOS]\n    reason: brak Dockera na macOS w CI\n"

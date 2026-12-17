@@ -185,8 +185,21 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
   `llm-eval.yml`) uruchamia rozmowa-właściciel bramki; nie uruchamiaj dwóch ciężkich
   raportów na serwerze staging naraz (sprawdź `gh api …/actions/runs?status=in_progress`).
 - Nowa bramka trafia do `ci.yml` jako job `gate-next` (poza `ci-ok`) do zaliczenia, potem do
-  macierzy `gate` (`ci.yml`, komentarz na początku). Dwie rozmowy z `gate-next` naraz: każda
-  dodaje własny wiersz macierzy `gate-next`, bez zmiany cudzych.
+  macierzy `gate` (`ci.yml`, komentarz na początku) **i do jednej z 4 grup joba `gate-macos`**
+  (G1, panel z Playwright, dane i infrastruktura, modele i sygnały; `testy.md`, sekcja 4).
+  `scripts/tests/test_workflows.py` pada, gdy bramka z `gate` nie biegnie na macOS dokładnie
+  raz. Dwie rozmowy z `gate-next` naraz: każda dodaje własny wiersz macierzy `gate-next`,
+  bez zmiany cudzych.
+- Bramki na macOS biegną w PR tylko z etykietą `macos` (decyzja właściciela 16.12.2026);
+  dodaj ją, gdy PR zmienia skrypty powłoki, `Makefile`, `gates/` albo joby bramek w `ci.yml`.
+  Etykieta dodana po wypchnięciu nie uruchamia CI: dodaj ją przed ostatnim pushem albo
+  uruchom `ci.yml` ręcznie na swojej gałęzi (`workflow_dispatch`, pełny przebieg).
+- Kolejka macOS: konto ma 5 równoległych runnerów macOS, a `main` puszcza 4 joby macOS na
+  przebieg (`gate-macos`), przebiegi na `main` idą jeden po drugim. Wdrożenie staging czeka
+  na `ci-ok` swojego commitu najwyżej 120 min (`scripts/ci/wait-for-ci.sh`); gdy kilka
+  scaleń przyjdzie naraz, wdrożenie starszego commitu może się poddać, a następne wdroży
+  już nowszy stan (tak było 16.12.2026 po #345). Sprawdź, czy staging ma commit, którego
+  oczekujesz, zanim uznasz wdrożenie za zrobione.
 
 ## Dependabot
 
