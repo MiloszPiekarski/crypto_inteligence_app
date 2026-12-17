@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from goatcash.stream.api import Cassette, Feed, Pipeline
+from goatcash.stream.api import Cassette, Feed, Kline, Pipeline
 
 FIXTURE = Path(__file__).parent / "fixtures" / "kaseta-staging-20261217.jsonl.gz"
 
@@ -93,3 +93,24 @@ def test_second_cassette_port_443_funding_and_open_interest(
     assert states[("bybit", "BTC-USDT")]["mark_price"] is not None
     # opóźnienie bez czasu danych kanałów kontraktu (PR #360): największe < 10 s
     assert max(out.latencies_ms) < 10_000
+
+
+def test_every_record_has_exchange_and_receive_time() -> None:
+    """G20a: 100% rekordów z `exchange_ts` i `received_at`; jedyny wyjątek to świece 1 min OKX,
+    które nie podają czasu wysłania (decyzja M25, raport M1 mówi to wprost)."""
+    path = Path(__file__).parent / "fixtures" / "kaseta-staging-20261217b.jsonl.gz"
+    cassette = Cassette.loads(gzip.decompress(path.read_bytes()).decode("utf-8"))
+    feed = Feed(symbols=tuple(p for p in cassette.pairs if p != "USDC-USDT"))
+    kinds: set[str] = set()
+    for message in cassette.messages:
+        for event in feed.parse(message.url, message.raw, message.received_at_ms):
+            kinds.add(f"{event.exchange}:{type(event).__name__}")
+            assert event.received_at_ms == message.received_at_ms
+            if event.exchange == "okx" and isinstance(event, Kline):
+                continue
+            assert event.exchange_ts_ms is not None, event
+    # kaseta obejmuje wszystkie rodzaje danych z obu giełd
+    assert {
+        f"{e}:{k}" for e in ("okx", "bybit") for k in ("Kline", "Trade", "BookMessage", "Ticker")
+    } <= kinds
+    assert {"okx:Derivative", "bybit:Derivative"} <= kinds

@@ -445,7 +445,9 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(needs.zmiany.outputs.systemy) }}
-        gate: ["6"]
+        # 6: pełna G6 (rozmowa 02); 20a: Mózg AI krok M1 (E20a, ADR-0012), raport tygodnia
+        # danych ze staging 24.12.2026 (gates/G20a.yaml, blok evidence)
+        gate: ["6", "20a"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -463,6 +465,11 @@ jobs:
         run: |
           make tools
           echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
+      - name: libomp dla LightGBM (macOS; E8, CONTRIBUTING.md)
+        # gate-next biegnie też na macOS (etykieta `macos`): testy importujące aplikację API
+        # ładują LightGBM (G20a, brain-status-test), jak w jobie `gate-macos`
+        if: runner.os == 'macOS'
+        run: brew list libomp >/dev/null 2>&1 || brew install libomp
       - name: kopia Docker Hub dla demona Dockera (Linux; mirror.gcr.io)
         # 16.12.2026 (PR #350): obrazy z Docker Hub (testcontainers/ryuk, python, postgres)
         # pobierane anonimowo z adresów runnerów GitHuba dostają 429 i 401, a bramki padają

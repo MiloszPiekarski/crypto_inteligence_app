@@ -8,7 +8,9 @@ niezgodna świeca, opóźnienia, CPU, bajty na dzień, pary w latach.
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -268,6 +270,29 @@ def test_cli_report_prints_markdown_and_json(
     assert data["verdict"]["latency_p99_under_5s"] is None
 
 
+def test_cli_report_require_pass_fails_unless_every_criterion_passes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dowód G20a (`stream-report.yml`): zielony przebieg tylko przy zaliczonym raporcie."""
+    from goatcash.stream import __main__ as cli  # noqa: PLC0415
+    from goatcash.stream._impl import report as rep  # noqa: PLC0415
+
+    args = ["report", "--root", str(tmp_path), "--days", "7"]
+    assert cli.main([*args, "--require-pass"]) == 1
+    assert "niespełnione kryteria" in capsys.readouterr().out
+    real = rep.build_report
+
+    def all_true(*a: Any, **k: Any) -> dict[str, Any]:
+        report = real(*a, **k)
+        report["verdict"] = dict.fromkeys(report["verdict"], True)
+        return report
+
+    monkeypatch.setattr(rep, "build_report", all_true)
+    assert cli.main([*args, "--require-pass"]) == 0
+    assert rep.passed({"verdict": {"a": True, "b": None}}) is False
+    assert rep.passed({"verdict": {}}) is False
+
+
 def test_cli_report_validates_days(tmp_path: Path) -> None:
     from goatcash.stream import __main__ as cli  # noqa: PLC0415
 
@@ -344,3 +369,79 @@ def test_daily_parquet_tables_count_towards_space(tmp_path: Path) -> None:
     (parquet / "_done" / "2026-12-01.json").write_text("{}")
     after = build_report(root, feed, now_ms=NOW, days=1, parquet_root=parquet)["bytes_by_day"]
     assert after["2026-12-01"] == before["2026-12-01"] + 2000
+
+
+def test_verdict_requires_ws_coverage_no_archive_drops_liquidations_and_history() -> None:
+    """Recenzja G20a (uwagi 3–6): kryteria testy.md, których raport wcześniej nie wymuszał."""
+    from goatcash.stream._impl import report as rep  # noqa: PLC0415
+
+    candle = {"expected": 10_000, "present": 9_900, "unfilled": 0, "mismatches": 0}
+    candle |= {"comparable": 100, "compared": 100}
+    now = int(datetime(2026, 12, 24, 2, tzinfo=UTC).timestamp() * 1000)
+
+    def series(exchange: str, symbol: str, first: str, last: str = "2026-12") -> dict[str, Any]:
+        return {
+            "exchange": exchange,
+            "market": "spot",
+            "series": symbol,
+            "first_month": first,
+            "last_month": last,
+        }
+
+    history = {
+        "series": [series(e, s, "2020-01") for e in ("okx", "bybit") for s in rep.HISTORY_CORE]
+    }
+    base: dict[str, Any] = {
+        "candles": [candle],
+        "stats_minutes": 10_080,
+        "expected_minutes": 10_080,
+        "latency_p99_ms": 900,
+        "process_cpu_p95": 20.0,
+        "host_cpu_p95": 50.0,
+        "projection_12m_pct": 40.0,
+        "damaged_files": [],
+        "bad_lines": 0,
+        "archive_dropped": dict.fromkeys(rep.ARCHIVE_LOSS_KEYS, 0),
+        "liquidation_sampling": {"okx": {"count": 5}, "bybit": {"count": 9}},
+        "history": history,
+        "generated_at": now,
+    }
+    verdict = rep.verdict(base)
+    assert set(verdict) == rep.VERDICT_KEYS
+    assert rep.passed({"verdict": verdict})
+    # WebSocket martwy przez część tygodnia: REST uzupełnił, ale pokrycie < 99%
+    low = rep.verdict({**base, "candles": [{**candle, "present": 9_800}]})
+    assert low["ws_coverage_99"] is False
+    lost = rep.verdict(
+        {**base, "archive_dropped": {**base["archive_dropped"], "archive_dropped_book": 3}}
+    )
+    assert lost["archive_no_drops"] is False
+    no_okx = rep.verdict({**base, "liquidation_sampling": {"bybit": {"count": 9}}})
+    assert no_okx["liquidations_on_both_exchanges"] is False
+    short = {"series": [*history["series"][1:], series("okx", "BTC-USDT", "2024-01")]}
+    assert rep.verdict({**base, "history": short})["history_3y"] is False
+    stale = {"series": [*history["series"][1:], series("okx", "BTC-USDT", "2020-01", "2026-09")]}
+    assert rep.verdict({**base, "history": stale})["history_3y"] is False
+    # brakujący klucz werdyktu nie przechodzi po cichu
+    partial = dict(verdict)
+    partial.pop("history_3y")
+    assert not rep.passed({"verdict": partial})
+
+
+def test_stats_minutes_count_distinct_minutes(tmp_path: Path) -> None:
+    root = tmp_path / "stream"
+    build_archive(root, WINDOW[:5], [])
+    archive = RawArchive(root, disk_usage=plenty, run_id="2")  # drugi proces w tych minutach
+    for i in range(60):
+        stats = {"ts_ms": T0 + (i + 3) * MIN + 500, "process_cpu_pct": 1.0}
+        archive.add("stats", STATS_URL, T0 + (i + 3) * MIN + 500, json.dumps(stats))
+    archive.flush(T0, force=True)
+    report = build_report(root, Feed(symbols=("BTC-USDT",), stables=()), now_ms=NOW, days=1)
+    assert report["stats_minutes"] == 60
+
+
+def test_cli_require_pass_needs_full_week(tmp_path: Path) -> None:
+    from goatcash.stream import __main__ as cli  # noqa: PLC0415
+
+    with pytest.raises(SystemExit):
+        cli.main(["report", "--root", str(tmp_path), "--days", "1", "--require-pass"])
