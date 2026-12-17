@@ -362,7 +362,10 @@ def test_staging_logs_is_manual_and_readonly() -> None:
     assert "(Error|Exception|Timeout|Canceled): " in remote  # linia wyjątku poza kontekstem -A12
     # E20a (M1): zbieranie danych; ten sam wzorzec błędu compose co dla worker i api
     assert "docker compose logs --no-color --since 24h stream stream-history" in remote
-    assert remote.count('exit "$s"') == 2
+    assert remote.count('exit "$s"') == 4
+    # alert pg_up/redis_up = 0: stan kontenerów i błędy eksporterów, nadal tylko odczyt
+    assert "docker compose ps --all" in remote
+    assert "postgres-exporter valkey-exporter otel-collector" in remote
     for forbidden in (
         "SOPS_AGE_KEY",
         "psql",
