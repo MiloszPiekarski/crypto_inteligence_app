@@ -25,7 +25,18 @@ cleanup() {
 trap cleanup EXIT
 
 echo "== kontener Ubuntu 24.04 z systemd"
-docker build -q -t "$IMAGE" scripts/tests/fixtures/ansible-host >/dev/null
+# Budowanie z logiem (nie `-q`, które ukrywało błędy apt) i do 3 prób: kopie archiwum Ubuntu
+# bywają chwilowo niespójne (PR #350, 16.12.2026: apt-get kod 100 bez treści błędu w logu).
+built=""
+for attempt in 1 2 3; do
+  if docker build -t "$IMAGE" scripts/tests/fixtures/ansible-host >"$WORK/build.log" 2>&1; then
+    built=1
+    break
+  fi
+  echo "  budowanie obrazu testowego: próba $attempt nieudana" >&2
+  sleep $((attempt * 20))
+done
+[ -n "$built" ] || { tail -40 "$WORK/build.log" >&2; fail "budowanie obrazu testowego Ubuntu"; }
 docker run -d --name "$NAME" --hostname goatcash-staging --privileged --cgroupns=host \
   -v /sys/fs/cgroup:/sys/fs/cgroup:rw "$IMAGE" >/dev/null
 state=""
