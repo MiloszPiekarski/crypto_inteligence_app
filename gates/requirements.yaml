@@ -50,8 +50,9 @@
 # a wpis nadal jest przejściowy. Etapy E4–E18 mają w mapie `produkt` pełne zależności poza
 # dwoma wyjątkami wyżej: E11 i E12d (podetap E12).
 #
-# Miejsce na Mózg AI (ADR-0012, decyzja M11): wpisy E20a–E20c i E21a–E21c dodaje pierwszy PR
-# kodu M1 rozmowy Mózgu AI, z niezależnym recenzentem, w OBU mapach (aktywna jest `produkt`,
+# Mózg AI (ADR-0012, decyzja M11): wpisy E20a–E20c i E21a–E21c dodał PR kodu M1 rozmowy
+# Mózgu AI (17.12.2026; PR-y #350 i #355 szły jeszcze pod przejściowym E11), z niezależnym
+# recenzentem, w OBU mapach (aktywna jest `produkt`,
 # więc wpis tylko w `praca` dawałby „etap należy do ścieżki praca”) i z etykietami
 # w scripts/github-setup.sh (test test_requirements_cover_every_stage_label). Zależności według
 # tabeli „Ścieżka Mózgu AI” w roadmapie: E20a: [G19a], E20b: [G20a], E20c: [G20b],
@@ -80,6 +81,14 @@ praca:
   E19a: [G9p, G11p]
   E19b: [G12p3, G19a]
   E19c: [G19a]
+  # Mózg AI (ADR-0012, decyzja M11; dodane w PR kodu M1 z niezależnym recenzentem,
+  # docs/recenzje/mozg-ai-m1-bramki.md): zależności według tabeli „Ścieżka Mózgu AI”.
+  E20a: [G19a]
+  E20b: [G20a]
+  E20c: [G20b]
+  E21a: [G20c]
+  E21b: [G21a]
+  E21c: [G21b] # „część ekonomiczna G20c” z roadmapy sprawdza sama bramka G21c
 
 produkt:
   E0: []
@@ -115,3 +124,11 @@ produkt:
   E19a: [G19a] # przejściowo (wyżej); pełne: [G9, G11]
   E19b: [G19a, G19b] # przejściowo (wyżej); pełne: [G12, G19a]
   E19c: [G19a]
+  # Mózg AI (ADR-0012, decyzja M11; dodane w PR kodu M1 z niezależnym recenzentem,
+  # docs/recenzje/mozg-ai-m1-bramki.md): zależności według tabeli „Ścieżka Mózgu AI”.
+  E20a: [G19a]
+  E20b: [G20a]
+  E20c: [G20b]
+  E21a: [G20c]
+  E21b: [G21a]
+  E21c: [G21b] # „część ekonomiczna G20c” z roadmapy sprawdza sama bramka G21c

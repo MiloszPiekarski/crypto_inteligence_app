@@ -268,3 +268,16 @@ def test_cli_report_validates_days(tmp_path: Path) -> None:
 
     with pytest.raises(SystemExit):
         cli.main(["report", "--root", str(tmp_path), "--days", "0"])
+
+
+def test_report_counts_news_per_source(tmp_path: Path) -> None:
+    root = tmp_path / "stream"
+    build_archive(root, WINDOW[:5], [])
+    archive = RawArchive(root, disk_usage=plenty, run_id="2")
+    for i in range(3):
+        archive.add("news", "news:coindesk", FIRST + i * MIN, json.dumps({"title": str(i)}))
+    archive.add("news", "news:okx-announcements", FIRST, json.dumps({"title": "x"}))
+    archive.flush(T0, force=True)
+    report = build_report(root, Feed(symbols=("BTC-USDT",), stables=()), now_ms=NOW, days=1)
+    assert report["news"] == {"coindesk": 3, "okx-announcements": 1}
+    assert "newsy" in render_markdown(report)

@@ -604,6 +604,8 @@ def test_stream_history_service_is_isolated_and_hardened() -> None:
         "history",
         "--out",
         "/data/stream/history",
+        "--news-root",
+        "/data/stream",
     ]
     assert svc["pids_limit"] == 64
 
