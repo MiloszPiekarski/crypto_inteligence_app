@@ -1190,6 +1190,10 @@ rozmowa dopisuje na końcu pliku).
   zielony. Proces czeka na pierwsze zakończone zadanie, kończy się kodem ≠ 0 (restart
   Dockera), a heartbeat mierzy przepływ danych, nie życie pętli. Pliki dopisywane członami
   gzip: nowy plik na każde uruchomienie, bo człon ucięty przez awarię psuje odczyt reszty.
+- **Zmiana montowanego pliku konfiguracji nie odtwarza kontenera** (17.12.2026): poprawka
+  kolektora OTel (#359) była na serwerze, ale kontener działał dalej ze starym plikiem („Up 8
+  days”). Compose porównuje definicję usługi, nie treść pliku z `volumes` → skrót pliku
+  w etykiecie usługi (jak Caddyfile), a po wdrożeniu sprawdzamy czas pracy kontenera.
 - **Alert „usługa niedostępna” bywa alertem „metryki nie dochodzą”** (17.12.2026): „Kontener
   bazy lub Valkey niedostępny” trwał od 10.12.2026, a baza, Valkey i eksportery działały.
   Grafana Cloud (Free) odrzucała paczki kolektora 42 808 próbek przy limicie 15 000 (HTTP 429),

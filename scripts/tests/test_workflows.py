@@ -809,7 +809,13 @@ def test_caddy_proxies_panel_and_waits_for_it() -> None:
     }
     deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
     assert 'CADDYFILE_SHA="$(openssl dgst -sha256 -r caddy/Caddyfile | cut -c1-64)"' in deploy
-    assert 'GOATCASH_CADDYFILE_SHA="$CADDYFILE_SHA" docker compose' in deploy
+    assert 'GOATCASH_CADDYFILE_SHA="$CADDYFILE_SHA" GOATCASH_OTEL_SHA="$OTEL_SHA"' in deploy
+    # To samo dla kolektora OTel (PR #359 nie wszedł: kontener ze starym plikiem po wdrożeniu).
+    assert 'OTEL_SHA="$(openssl dgst -sha256 -r otel/collector.yaml | cut -c1-64)"' in deploy
+    otel = _services()["otel-collector"]
+    assert cast(dict[str, str], otel["labels"]) == {
+        "goatcash.otel-config-sha256": "${GOATCASH_OTEL_SHA:-brak}"
+    }
     assert 'Strict-Transport-Security "max-age=31536000; includeSubDomains"' in app
     assert "-Server" in app
 
