@@ -48,6 +48,7 @@ BOOK_URLS = {OKX_PUBLIC_URL: "okx", BYBIT_SPOT_URL: "bybit"}
 BOOK_SNAPSHOT_MS = 1_000
 STATS_MS = 60_000
 STATS_URL = "stats:minute"  # statystyki minutowe także w archiwum (raport 7 dni, G20a)
+RUN_URL = "meta:run"  # pierwszy wiersz uruchomienia: pary procesu (kompaktacja, M38)
 DERIV_URL_PREFIX = "deriv1m:"  # migawka funding, OI, mark i indeksu co minutę
 FLOW_MS = 90_000
 FLUSH_FAILURES_FATAL = 6
@@ -155,6 +156,15 @@ class Collector:
                 [(str(p), str(s)) for p, s in asks],
             )
 
+    def write_run_header(self, now_ms: int) -> None:
+        """Pary i stablecoiny tego uruchomienia na początku archiwum każdej giełdy, żeby
+        kompaktacja dnia znała pary z chwili zbierania, a nie z bieżącego uniwersum."""
+        header = json.dumps(
+            {"symbols": list(self.feed.symbols), "stables": list(self.feed.stables)}
+        )
+        for exchange in self.feed.exchanges:
+            self.archive.add(exchange, RUN_URL, now_ms, header)
+
     def snapshot_derivatives(self, now_ms: int) -> None:
         """Stan funding, OI, mark i indeksu każdego kontraktu do archiwum (co minutę)."""
         for exchange, symbol, state in self.pipeline.derivative_snapshots():
@@ -216,7 +226,10 @@ async def _ticker(
             LOG.error("stream: zapis archiwum nieudany (%d z rzędu): %s", flush_failures, exc)
             if flush_failures >= FLUSH_FAILURES_FATAL:
                 raise
-        if now - last_stats >= STATS_MS:
+        # migawka derywatów i statystyki raz w każdej minucie zegara (granica minuty), nie co
+        # „≥ 60 s” od poprzedniej: takt 1 s z czasem obsługi gubił co godzinę minutę siatki
+        # tabeli derivatives_1m (recenzja M38, uwaga 7)
+        if now // STATS_MS > last_stats // STATS_MS:
             last_stats = now
             collector.snapshot_derivatives(now)
             stats = collector.minute_stats(now)
@@ -253,6 +266,7 @@ async def run(  # noqa: PLR0913
                 await asyncio.wait_for(stop.wait(), timeout=10)
         return collector
     LOG.info("stream: start, %d par, archiwum %s", len(feed.symbols), archive.root)
+    collector.write_run_header(clock_ms())
     tasks: list[asyncio.Task[object]] = [
         asyncio.create_task(_ticker(collector, stop, heartbeat, tick_s))
     ]
