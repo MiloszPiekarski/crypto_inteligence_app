@@ -12,8 +12,9 @@ Liczy z wolumenu `streamdata` (tylko odczyt), bez bazy i bez logów:
   (deterministyczna próbka, bo pełne przeliczenie tygodnia trwałoby godzinę): p50, p99;
 - **CPU i pamięć** z minutowych statystyk procesu w archiwum (`stats:minute`): p95 CPU
   procesu (% jednego rdzenia), p95 CPU serwera, maks. RSS, pokrycie minut (czas działania);
-- **miejsce**: bajty archiwum na dzień, historia, średni przyrost z pełnych dni i prognoza
-  na 12 miesięcy względem pojemności wolumenu (kryterium ≤ 70%, inaczej decyzja W4);
+- **miejsce**: bajty archiwum i dziennych tabel Parquet (decyzja M38) na dzień, historia,
+  średni przyrost z pełnych dni i prognoza na 12 miesięcy względem pojemności wolumenu
+  (kryterium ≤ 70%, inaczej decyzja W4);
 - **likwidacje** na giełdę (OKX `liquidation-orders` to próbka, decyzja M29);
 - **historia**: z manifestów serii pierwszy miesiąc z danymi, wiersze, brakujące minuty na rok
   i liczba par z danymi w każdym roku.
@@ -29,6 +30,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, cast
 
@@ -38,7 +40,7 @@ from goatcash.stream._impl.archive import BOOK_URL_PREFIX, ReadStatus, iter_arch
 from goatcash.stream._impl.feed import Feed
 from goatcash.stream._impl.history import load_manifest
 from goatcash.stream._impl.parse import OKX_BUSINESS_URL, OKX_PUBLIC_URL
-from goatcash.stream._impl.runner import DERIV_URL_PREFIX
+from goatcash.stream._impl.runner import DERIV_URL_PREFIX, RUN_URL
 from goatcash.stream._impl.types import (
     MINUTE_MS,
     Derivative,
@@ -108,6 +110,9 @@ class Scan:
     )
     latency: Counter[int] = field(default_factory=Counter[int])
     liquidations: Counter[str] = field(default_factory=Counter[str])
+    liquidation_keys: set[tuple[str, str, int, str, str]] = field(
+        default_factory=set[tuple[str, str, int, str, str]]
+    )
     messages: Counter[str] = field(default_factory=Counter[str])
     errors: Counter[str] = field(default_factory=Counter[str])
     damaged_files: list[str] = field(default_factory=list[str])
@@ -117,8 +122,13 @@ class Scan:
     news: Counter[str] = field(default_factory=Counter[str])
 
 
-def scan_archive(  # noqa: PLR0912
-    root: Path, feed: Feed, since_ms: int, until_ms: int, latency_every: int = 50
+def scan_archive(  # noqa: PLR0912, PLR0913, PLR0917
+    root: Path,
+    feed: Feed,
+    since_ms: int,
+    until_ms: int,
+    latency_every: int = 50,
+    parquet_root: Path | None = None,
 ) -> Scan:
     """Jedno przejście po archiwum z okna [since, until), plik po pliku, człon po członie."""
     scan = Scan()
@@ -141,7 +151,7 @@ def scan_archive(  # noqa: PLR0912
                         except ValueError:
                             scan.bad_lines += 1
                         continue
-                    if raw_url.startswith((BOOK_URL_PREFIX, DERIV_URL_PREFIX)):
+                    if raw_url.startswith((BOOK_URL_PREFIX, DERIV_URL_PREFIX, RUN_URL)):
                         continue
                     url = OLD_OKX.get(raw_url, raw_url)
                     scan.messages[exchange] += 1
@@ -171,11 +181,26 @@ def scan_archive(  # noqa: PLR0912
                             )
                         elif isinstance(event, Liquidation):
                             scan.liquidations[event.exchange] += 1
+                            scan.liquidation_keys.add(
+                                (
+                                    event.exchange,
+                                    event.symbol,
+                                    event.exchange_ts_ms,
+                                    str(event.price),
+                                    str(event.size),
+                                )
+                            )
                 scan.bad_lines += status.bad_lines
                 # plik bieżącej godziny może mieć człon w trakcie zapisu
                 hour = f"{day.name}/{path.name[:2]}"
                 if status.damaged and hour != current_hour:
                     scan.damaged_files.append(f"{exchange}/{day.name}/{path.name}")
+    # dzienne tabele Parquet (decyzja M38) też rosną z każdym dniem: wliczamy je do prognozy
+    since_day = datetime.fromtimestamp(since_ms / 1000, tz=UTC).strftime("%Y-%m-%d")
+    if parquet_root is not None and parquet_root.is_dir():
+        for path in parquet_root.glob("*/*.parquet"):
+            if path.stem >= since_day:
+                scan.bytes_by_day[path.stem] += path.stat().st_size
     return scan
 
 
@@ -329,11 +354,12 @@ def build_report(  # noqa: PLR0913
     volume_bytes: int | None = None,
     used_bytes: int | None = None,
     latency_every: int = 50,
+    parquet_root: Path | None = None,
 ) -> dict[str, Any]:
     since = now_ms - days * DAY_MS
     first = -(-since // MINUTE_MS) * MINUTE_MS  # pierwsza pełna minuta okna
     last = (now_ms - CLOSE_MARGIN_MS) // MINUTE_MS * MINUTE_MS - MINUTE_MS  # ostatnia zamknięta
-    scan = scan_archive(root, feed, since, now_ms, latency_every)
+    scan = scan_archive(root, feed, since, now_ms, latency_every, parquet_root)
     history_root = root / "history"
     candles = candle_report(
         scan, history_root, series=expected_series(feed), first=first, last=last, now_ms=now_ms
@@ -388,11 +414,50 @@ def build_report(  # noqa: PLR0913
             100 * year_bytes / volume_bytes if year_bytes is not None and volume_bytes else None
         ),
         "liquidations": dict(scan.liquidations),
+        "liquidation_sampling": liquidation_sampling(scan.liquidation_keys),
         "news": dict(sorted(scan.news.items())),
         "history": hist,
     }
     report["verdict"] = verdict(report)
     return report
+
+
+def liquidation_sampling(
+    keys: set[tuple[str, str, int, str, str]],
+) -> dict[str, dict[str, int | None]]:
+    """Sprawdzenie próbkowania kanału likwidacji (G20a) na danych z archiwum.
+
+    Likwidacje bez powtórzeń (para, czas, cena, ilość: ta sama wiadomość po ponownym
+    połączeniu liczy się raz). Na giełdę: liczba, sekundy z likwidacją jednej pary, maksimum
+    na sekundę, sekundy z kilkoma i najmniejszy odstęp między kolejnymi likwidacjami jednej
+    pary. OKX `liquidation-orders` według dokumentacji wysyła najwyżej jedną na kontrakt
+    w oknie 1 s (decyzja M29): najmniejszy odstęp ≥ ok. 1000 ms to potwierdza (okno wysyłki
+    nie musi się pokrywać z sekundą kalendarzową, więc maksimum 2 w sekundzie nie przeczy).
+    Bybit `allLiquidation`: sekundy z kilkoma likwidacjami jednej pary pokazują, że kanał nie
+    jest próbkowany co 1 s; nie dowodzą, że nic nie ginie (bez źródła odniesienia).
+    """
+    by_pair: dict[tuple[str, str], list[int]] = {}
+    for exchange, symbol, ts, _, _ in keys:
+        by_pair.setdefault((exchange, symbol), []).append(ts)
+    result: dict[str, dict[str, int | None]] = {}
+    for (exchange, _), times in sorted(by_pair.items()):
+        times.sort()
+        per_second = Counter(t // 1000 for t in times)
+        gaps = [b - a for a, b in pairwise(times)]
+        entry = result.setdefault(
+            exchange,
+            {"count": 0, "seconds": 0, "max_per_second": 0, "multi_seconds": 0, "min_gap_ms": None},
+        )
+        entry["count"] = cast(int, entry["count"]) + len(times)
+        entry["seconds"] = cast(int, entry["seconds"]) + len(per_second)
+        entry["max_per_second"] = max(cast(int, entry["max_per_second"]), *per_second.values())
+        entry["multi_seconds"] = cast(int, entry["multi_seconds"]) + sum(
+            1 for n in per_second.values() if n > 1
+        )
+        if gaps:
+            known = entry["min_gap_ms"]
+            entry["min_gap_ms"] = min(gaps) if known is None else min(known, *gaps)
+    return result
 
 
 def verdict(report: dict[str, Any]) -> dict[str, bool | None]:
@@ -453,7 +518,9 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- miejsce: {_fmt_bytes(report['bytes_per_day'])} dziennie, historia "
         f"{_fmt_bytes(report['history_bytes'])}, prognoza 12 mies. "
         f"{_fmt_bytes(report['projection_12m_bytes'])} = {report['projection_12m_pct']}% wolumenu",
-        f"- likwidacje: {report['liquidations']} (OKX to próbka, decyzja M29)",
+        f"- likwidacje: {report['liquidations']} (OKX to próbka, decyzja M29); próbkowanie "
+        f"(bez powtórzeń: liczba, sekundy z likwidacją jednej pary, maks. na sekundę, sekundy "
+        f"z kilkoma, najmniejszy odstęp w parze): {report['liquidation_sampling']}",
         f"- newsy (nowe wpisy na źródło, decyzja M36): {report['news']}",
         "",
         "## Świece 1 min: WebSocket i REST",
@@ -476,7 +543,7 @@ def render_markdown(report: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def report_from_args(root: Path, days: int) -> int:
+def report_from_args(root: Path, days: int, parquet_root: Path | None = None) -> int:
     """`python -m goatcash.stream report`: Markdown i JSON na standardowe wyjście."""
     import shutil  # noqa: PLC0415
     import time  # noqa: PLC0415
@@ -489,6 +556,7 @@ def report_from_args(root: Path, days: int) -> int:
         days=days,
         volume_bytes=usage.total,
         used_bytes=usage.used,
+        parquet_root=parquet_root,
     )
     print(render_markdown(report))
     print("---BEGIN-REPORT-JSON---")

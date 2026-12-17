@@ -8,6 +8,13 @@ from goatcash.stream._impl.book import (
     LocalBook,
     book_metrics,
 )
+from goatcash.stream._impl.compact import (
+    TABLES,
+    compact_day,
+    compact_pending,
+    read_table,
+    run_compact_from_args,
+)
 from goatcash.stream._impl.dq import FreshnessTracker, KlineChecker, StreamDqConfig
 from goatcash.stream._impl.feed import STABLES, Feed
 from goatcash.stream._impl.history import (
@@ -42,6 +49,7 @@ from goatcash.stream._impl.types import (
 
 __all__ = [
     "STABLES",
+    "TABLES",
     "Backoff",
     "BookGapError",
     "BookMessage",
@@ -76,12 +84,16 @@ __all__ = [
     "aiohttp_connector",
     "book_metrics",
     "build_report",
+    "compact_day",
+    "compact_pending",
     "iter_archive",
     "read_months",
+    "read_table",
     "record",
     "render_markdown",
     "report_from_args",
     "run",
+    "run_compact_from_args",
     "run_connection",
     "run_from_args",
     "run_history_from_args",

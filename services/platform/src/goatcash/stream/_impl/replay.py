@@ -163,8 +163,19 @@ class Pipeline:
             value = getattr(event, name)
             if value is not None:
                 state[name] = value
+                # czas odbioru każdego pola osobno: zamilknięcie kanału OI przy żywym fundingu
+                # widać po starym `open_interest_received_ms` (recenzja M38, uwaga 7)
+                state[f"{name}_received_ms"] = event.received_at_ms
         state["exchange_ts_ms"] = event.exchange_ts_ms
         state["received_at_ms"] = event.received_at_ms
+
+    def losses(self) -> dict[str, int]:
+        """Zdarzenia pominięte przez agregaty minutowe od startu (znacznik dnia M38)."""
+        return {
+            "trades_late": sum(a.late for a in self._trades.values()),
+            "trades_duplicates": sum(a.duplicates for a in self._trades.values()),
+            "book_samples_late": sum(s.late for s in self._samplers.values()),
+        }
 
     def derivative_snapshots(self) -> list[tuple[str, str, dict[str, object]]]:
         """(giełda, para, stan) kontraktów, które dostały co najmniej jedną wiadomość."""
