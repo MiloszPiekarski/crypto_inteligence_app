@@ -13,16 +13,12 @@ przenosi to do tabel.
 Praca inżynierska opisuje aplikację w wersji **`4564d2e`** (`main`, 16.12.2026, PR #346:
 „fix(E12b): shadow z poprawką CVE-2026-150246 w obrazie web”), ostatniej przed powrotem do
 produktu. **Zrzuty ekranu, liczby i opisy w pracy dotyczą tej wersji**, nie późniejszego
-`main`. Odtworzenie: `git checkout 4564d2e` (albo tag, gdy powstanie).
+`main`. Odtworzenie: `git checkout praca-inzynierska` (albo `git checkout 4564d2e`).
 
-Tag `praca-inzynierska` na tym commicie tworzy właściciel (sesja asystenta w chmurze nie może
-wypychać tagów; próba 16.12.2026 odrzucona przez serwer pośredniczący sesji). Komenda na
-Macu właściciela (bezpieczna, darmowa, nie zmienia kodu; tag można usunąć
-`git push origin :refs/tags/praca-inzynierska`):
-
-```bash
-cd ~/Documents/Millosz/crypto_app && git fetch origin && git tag -a praca-inzynierska 4564d2e52b19a0ecf61b9bfbe68bb3e65aea42bf -m "Wersja aplikacji opisana w pracy inżynierskiej (ADR-0013)" && git push origin praca-inzynierska
-```
+Tag `praca-inzynierska` (adnotowany, `07c4d45` → `4564d2e`) utworzył właściciel 17.12.2026
+(sesja asystenta w chmurze nie może wypychać tagów; próba 16.12.2026 odrzucona przez serwer
+pośredniczący sesji); sprawdzony przez `git ls-remote` i API GitHuba. Usunięcie, gdyby było
+potrzebne: `git push origin :refs/tags/praca-inzynierska`.
 
 ## Aktywne rozmowy
 

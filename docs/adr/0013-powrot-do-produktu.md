@@ -103,8 +103,8 @@ w `docs/produkt/koordynacja.md`).
    - podpisy commitów i Graphify zostają **wyłączone**; ich powrót to decyzja właściciela
      (lista w `docs/stan-pracy.md`, sekcja „Ścieżka produktu: koordynacja”).
 6. **Wersja z pracy inżynierskiej** to commit `4564d2e` na `main` (ostatni przed tą decyzją).
-   Tag `praca-inzynierska` na tym commicie tworzy właściciel (sesja asystenta nie może wypychać
-   tagów; komenda w `koordynacja.md`). Zrzuty i opisy w pracy dotyczą tej wersji.
+   Tag `praca-inzynierska` na tym commicie utworzył właściciel 17.12.2026 (sesja asystenta nie
+   może wypychać tagów; `koordynacja.md`). Zrzuty i opisy w pracy dotyczą tej wersji.
 
 ## Rozważane alternatywy
 
