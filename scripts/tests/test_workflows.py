@@ -1136,3 +1136,16 @@ def test_gate_macos_step_runs_all_gates_and_fails_on_any(tmp_path: Path) -> None
     code, done, _ = _run_macos_gate_step(tmp_path / "pusta", set(), bramki="")
     assert code != 0
     assert done == []
+
+
+def test_otel_collector_respects_grafana_burst_limit_and_reads_log_paths() -> None:
+    """Alert „Kontener bazy lub Valkey niedostępny” od 10.12.2026: Grafana Cloud (Free)
+    odrzucała paczki 42 808 próbek przy limicie 15 000, a filelog bez `include_file_path`
+    zgłaszał błąd przy każdej linii logu (staging-logs 17.12.2026)."""
+    config = yaml.safe_load((ROOT / "infra/compose/staging/otel/collector.yaml").read_text("utf-8"))
+    batch = config["processors"]["batch"]
+    assert 0 < batch["send_batch_max_size"] <= 5000
+    assert batch["send_batch_size"] <= batch["send_batch_max_size"]
+    filelog = config["receivers"]["filelog/containers"]
+    assert filelog["include_file_path"] is True
+    assert any(op.get("type") == "container" for op in filelog["operators"])

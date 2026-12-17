@@ -1190,6 +1190,13 @@ rozmowa dopisuje na końcu pliku).
   zielony. Proces czeka na pierwsze zakończone zadanie, kończy się kodem ≠ 0 (restart
   Dockera), a heartbeat mierzy przepływ danych, nie życie pętli. Pliki dopisywane członami
   gzip: nowy plik na każde uruchomienie, bo człon ucięty przez awarię psuje odczyt reszty.
+- **Alert „usługa niedostępna” bywa alertem „metryki nie dochodzą”** (17.12.2026): „Kontener
+  bazy lub Valkey niedostępny” trwał od 10.12.2026, a baza, Valkey i eksportery działały.
+  Grafana Cloud (Free) odrzucała paczki kolektora 42 808 próbek przy limicie 15 000 (HTTP 429),
+  a reguła z `or vector(0)` i `no_data_state: Alerting` zamienia brak danych w awarię.
+  Bez wglądu w logi kolektora (dopiero `staging-logs.yml` z 17.12) przyczyny nie dało się
+  zobaczyć → paczki ograniczone (`send_batch_max_size`), a przy alercie najpierw sprawdzamy,
+  czy metryka w ogóle dociera (i błędy eksportera w logach), zanim szukamy awarii usługi.
 - **Raport bramki musi umieć powiedzieć „nie”** (recenzja M1 c, 17.12.2026): pierwsza wersja
   raportu G20a liczyła dziury tylko między pierwszą a ostatnią świecą serii i tylko dla serii,
   które coś przysłały, a dziury bez historii REST uznawała za „czekające”. Para urwana w połowie
