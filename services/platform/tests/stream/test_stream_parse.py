@@ -514,3 +514,18 @@ def test_bybit_linear_ticker_snapshot_and_delta() -> None:
     spot = dict(snapshot, data={"symbol": "BTCUSDT", "lastPrice": "1.0001"})
     (t,) = parse_bybit(json.dumps(spot), 1, codes, "spot")
     assert not isinstance(t, Derivative)
+
+
+def test_derivative_data_time_is_not_counted_as_latency() -> None:
+    """OKX `funding-rate`: `ts` to czas obliczenia stawki (kanał co 30–90 s), nie wysłania;
+    w kasecie ze staging 17.12.2026 dawał pozorne 50,8 s „opóźnienia”."""
+    from goatcash.stream.api import Feed, Pipeline  # noqa: PLC0415
+
+    pipeline = Pipeline(Feed(symbols=("BTC-USDT",)), start_ms=0)
+    funding = {
+        "arg": {"channel": "funding-rate", "instId": "BTC-USDT-SWAP"},
+        "data": [{"fundingRate": "0.0001", "fundingTime": "1", "ts": "1000"}],
+    }
+    pipeline.handle("wss://ws.okx.com:443/ws/v5/public", json.dumps(funding), 51_808)
+    assert pipeline.out.latencies_ms == []
+    assert pipeline.derivative_snapshots()[0][2]["funding_rate"] == Decimal("0.0001")

@@ -39,7 +39,14 @@ from goatcash.stream._impl.feed import Feed
 from goatcash.stream._impl.history import load_manifest
 from goatcash.stream._impl.parse import OKX_BUSINESS_URL, OKX_PUBLIC_URL
 from goatcash.stream._impl.runner import DERIV_URL_PREFIX
-from goatcash.stream._impl.types import MINUTE_MS, ExchangeError, Kline, Liquidation, ParseError
+from goatcash.stream._impl.types import (
+    MINUTE_MS,
+    Derivative,
+    ExchangeError,
+    Kline,
+    Liquidation,
+    ParseError,
+)
 
 DAY_MS = 86_400_000
 LATENCY_CAP_MS = 120_000
@@ -149,8 +156,9 @@ def scan_archive(  # noqa: PLR0912
                         scan.errors[type(exc).__name__] += 1
                         continue
                     for event in events:
-                        if sample and event.exchange_ts_ms is not None:
-                            lat = received - event.exchange_ts_ms
+                        ts = event.exchange_ts_ms
+                        if sample and ts is not None and not isinstance(event, Derivative):
+                            lat = received - ts
                             scan.latency[max(-LATENCY_CAP_MS, min(LATENCY_CAP_MS, lat))] += 1
                         if isinstance(event, Kline) and event.closed:
                             key = (event.exchange, event.symbol, event.market)
