@@ -508,3 +508,53 @@ def test_dated_futures_get_their_own_pass_before_other_series(tmp_path: Path) ->
     last_future = max(i for i, x in enumerate(ids) if x == "BTC-USD-200327")
     first_spot = min(i for i, x in enumerate(ids) if x == "BTC-USDT")
     assert last_future < first_spot  # cała historia kontraktu przed parami
+
+
+def test_bybit_dated_futures_discovery_and_inverse_volume(tmp_path: Path) -> None:
+    """Decyzja M37: kontrakty kwartalne Bybit (liniowe i odwrotne); w odwrotnych `volume`
+    jest w USD, a `turnover` w monecie, więc wolumen bazy to `turnover`."""
+    from goatcash.stream._impl.history import (  # noqa: PLC0415
+        BYBIT_INSTRUMENTS_URL,
+        bybit_futures,
+        discover_futures,
+    )
+
+    listing = {
+        "linear": [
+            {"symbol": "BTCUSDT", "contractType": "LinearPerpetual", "baseCoin": "BTC"},
+            {"symbol": "BTC-27MAR20", "contractType": "LinearFutures", "baseCoin": "BTC"},
+            {"symbol": "DOGE-27MAR20", "contractType": "LinearFutures", "baseCoin": "DOGE"},
+        ],
+        "inverse": [
+            {"symbol": "BTCUSD", "contractType": "InversePerpetual", "baseCoin": "BTC"},
+            {"symbol": "BTCUSDH20", "contractType": "InverseFutures", "baseCoin": "BTC"},
+        ],
+    }
+    now = T0 + 86_400_000
+    times = list(range(T0, now, MIN))
+    fake = FakeExchanges({}, {"linear:BTC-27MAR20": times, "inverse:BTCUSDH20": times}, now=now)
+
+    async def fetch(url: str, params: dict[str, str]) -> dict[str, Any]:
+        if url == BYBIT_INSTRUMENTS_URL:
+            return {"retCode": 0, "result": {"list": listing[params["category"]]}}
+        return await fake.fetch(url, params)
+
+    found = asyncio.run(bybit_futures(fetch, ["BTC", "ETH"]))
+    assert found == [
+        Series("bybit", "future", "BTC-27MAR20", "linear"),
+        Series("bybit", "future", "BTCUSDH20", "inverse"),
+    ]
+    assert found[0].instrument == "BTC-27MAR20"  # bez zamiany myślników jak dla par
+    linear = asyncio.run(fetch_bybit_month(fetch, found[0], T0, T0 + 2 * MIN, now))
+    inverse = asyncio.run(fetch_bybit_month(fetch, found[1], T0, T0 + 2 * MIN, now))
+    assert (linear[0][5], linear[0][6]) == (5.0, 50.0)  # volume = baza, turnover = kwota
+    assert (inverse[0][5], inverse[0][6]) == (50.0, 5.0)  # odwrotnie
+
+    async def blocked(_url: str, _params: dict[str, str]) -> dict[str, Any]:
+        raise HistoryError("HTTP 403")
+
+    async def okx_listing(url: str, params: dict[str, str]) -> dict[str, Any]:
+        return {"code": "0", "data": [{"instId": "BTC-USD-200327", "instFamily": "BTC-USD"}]}
+
+    both = asyncio.run(discover_futures({"okx": okx_listing, "bybit": blocked}, ["BTC"]))
+    assert both == [Series("okx", "future", "BTC-USD-200327")]  # Bybit zablokowany, OKX jest
