@@ -1144,7 +1144,7 @@ def test_otel_collector_respects_grafana_burst_limit_and_reads_log_paths() -> No
     zgłaszał błąd przy każdej linii logu (staging-logs 17.12.2026)."""
     config = yaml.safe_load((ROOT / "infra/compose/staging/otel/collector.yaml").read_text("utf-8"))
     batch = config["processors"]["batch"]
-    assert 0 < batch["send_batch_max_size"] <= 5000  # noqa: PLR2004 (zapas do limitu 15 000)
+    assert 0 < batch["send_batch_max_size"] <= 5000
     assert batch["send_batch_size"] <= batch["send_batch_max_size"]
     filelog = config["receivers"]["filelog/containers"]
     assert filelog["include_file_path"] is True
