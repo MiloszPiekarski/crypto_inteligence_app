@@ -434,3 +434,18 @@ def test_bybit_rejects_dated_futures() -> None:
     fake = FakeExchanges({}, {}, now=T0)
     with pytest.raises(HistoryError):
         asyncio.run(fetch_bybit_month(fake.fetch, Series("bybit", "future", "X"), T0, T0 + MIN, T0))
+
+
+def test_pass_logs_progress_after_each_month(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    now = month_start(2020, 2) + 86_400_000
+    fake = FakeExchanges({"BTC-USDT": list(range(T0, now, MIN))}, {}, now=now)
+    history = History(tmp_path, since=(2020, 1), disk_usage=plenty)
+    with caplog.at_level("INFO", logger="goatcash.stream.history"):
+        run_pass(history, fake, [Series("okx", "spot", "BTC-USDT")])
+    progress = [
+        json.loads(r.getMessage()) for r in caplog.records if "history_month" in r.getMessage()
+    ]
+    assert [p["month"] for p in progress] == ["2020-02", "2020-01"]
+    assert progress[-1]["rows_written"] > progress[0]["rows_written"]
