@@ -205,8 +205,9 @@ function TrybCienia({ c, strefa }: { c: ShadowMode; strefa: string }) {
   return (
     <>
       <p className="drugorzedny" data-testid="cien-opis">
-        {c.note} Preregistracja z {dataDnia(c.preregistered)}: hipotez {c.family}, każda testowana
-        na poziomie istotności {procent(c.alpha, 1)} (poprawka na liczbę hipotez).
+        {c.note} Pierwsza preregistracja z {dataDnia(c.preregistered)}; dziś hipotez {c.family},
+        każda testowana na poziomie istotności {procent(c.alpha, 1)} (poprawka na liczbę hipotez:
+        łącznie {procent(c.alpha * c.family, 0)} dla całej rodziny).
       </p>
       {!c.available ? (
         <p className="drugorzedny" data-testid="cien-niedostepny">

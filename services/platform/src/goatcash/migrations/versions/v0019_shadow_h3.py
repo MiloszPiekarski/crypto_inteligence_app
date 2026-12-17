@@ -48,7 +48,9 @@ _M18 = _m18()
 
 _H3_INSERT = """
         -- H3 (S20): dwie nogi long, BTC i ETH, wynik = wzrost podaży stablecoinów (liczba
-        -- w rozsądnych granicach); bez nakładania z inną decyzją H3 (168 h w obie strony)
+        -- w rozsądnych granicach); bez nakładania z inną decyzją H3 (168 h w obie strony;
+        -- ta sama chwila to powtórny zapis: rozstrzyga UNIQUE i ON CONFLICT DO NOTHING,
+        -- recenzja S20, D1)
         IF NEW.hypothesis = 'stablecoin_7d_s19' THEN
             IF (SELECT array_agg(p->>'asset' ORDER BY p->>'asset')
                   FROM jsonb_array_elements(NEW.picks) p) IS DISTINCT FROM ARRAY['BTC', 'ETH']
@@ -62,7 +64,8 @@ _H3_INSERT = """
             IF EXISTS (SELECT FROM shadow_ledger s
                        WHERE s.hypothesis = 'stablecoin_7d_s19'
                          AND s.made_at > NEW.made_at - INTERVAL '168 hours'
-                         AND s.made_at < NEW.made_at + INTERVAL '168 hours') THEN
+                         AND s.made_at < NEW.made_at + INTERVAL '168 hours'
+                         AND s.made_at <> NEW.made_at) THEN
                 RAISE EXCEPTION 'shadow_ledger: decyzje H3 nie mogą się nakładać';
             END IF;
         END IF;

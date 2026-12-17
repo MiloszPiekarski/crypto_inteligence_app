@@ -150,3 +150,20 @@ dopiero dziennik na żywo.
 - Liczba z modelu (np. 0,55) to ocena modelu, a nie pewność. W przebiegu kontrolnym pary
   z oceną ≥ 0,55 trafiały w 2023–2024 r. w 44,7% (253 sygnały), w 2025–2026 r. w 56,5%;
   strona i API nie nazywają jej szansą ani pewnością.
+
+## Erratum 3: α całej rodziny (17.12.2026, przed pierwszą decyzją którejkolwiek hipotezy)
+
+Niezależna recenzja S20 (B1, `docs/recenzje/sygnaly-e19-recenzja-s20.md`): po dopisaniu H3
+rodzina ma 3 hipotezy, a α = 0,025 na hipotezę dawało łączny błąd do 7,5%. Bonferroni dla
+łącznego 0,05: α = 0,05 / 3 ≈ 0,0167 dla H1, H2 i H3. Granice SPRT to ≈ 4,043 (potwierdzenie:
+23 trafienia z rzędu) i ≈ −2,979 (odrzucenie: 14 pudeł z rzędu). Kroki ±0,182 / −0,223 bez
+zmian. W `config/cien.json` zapisane jest łączne α (`alpha_family`), a kod dzieli je przez
+liczbę hipotez. Żadna hipoteza nie miała jeszcze decyzji na żywo (S16 i S18 niewdrożone),
+więc zmiana zapada przed danymi; wersje hipotez bez zmian. Czas testu (symulacja, 20 000
+przebiegów) przy jednej decyzji na tydzień:
+
+- przy trafności 60%: mediana 158 tygodni do potwierdzenia, czyli ok. 3 lata;
+- przy 50%: mediana 112 tygodni do odrzucenia;
+- przy 55%: potwierdzenie w 42% przebiegów.
+
+Decyzja asystenta, zgoda ogólna właściciela 13.12.2026.

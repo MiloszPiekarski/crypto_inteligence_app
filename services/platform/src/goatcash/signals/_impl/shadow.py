@@ -170,12 +170,18 @@ class ShadowConfig:
 def parse_shadow(doc: Mapping[str, Any]) -> ShadowConfig:
     """Konfiguracja z preregistracji; nieznana albo niepełna hipoteza = błąd (bez zgadywania)."""
     s = cast(dict[str, Any], doc["sprt"])
-    sprt = Sprt(float(s["p0"]), float(s["p1"]), float(s["alpha"]), float(s["beta"]))
-    if not (0 < sprt.p0 < sprt.p1 < 1 and 0 < sprt.alpha < 1 and 0 < sprt.beta < 1):
-        raise ValueError("cien.json: niepoprawne parametry SPRT")
     hyps = cast(list[dict[str, Any]], doc["hypotheses"])
     if int(doc["family"]) != len(hyps):
         raise ValueError("cien.json: rodzina różna od liczby hipotez")
+    # erratum 3 (recenzja S20, B1): α każdej hipotezy = łączne α rodziny / liczba hipotez
+    # (Bonferroni), więc dopisanie hipotezy samo zaostrza test wszystkich
+    family_alpha = float(s["alpha_family"])
+    if not 0 < family_alpha <= 0.05:  # noqa: PLR2004 (łączny błąd fałszywego potwierdzenia)
+        raise ValueError("cien.json: łączne α rodziny poza (0; 0,05]")
+    alpha = family_alpha / len(hyps)
+    sprt = Sprt(float(s["p0"]), float(s["p1"]), alpha, float(s["beta"]))
+    if not (0 < sprt.p0 < sprt.p1 < 1 and 0 < sprt.beta < 1):
+        raise ValueError("cien.json: niepoprawne parametry SPRT")
     ranking: RankingConfig | None = None
     model: ModelConfig | None = None
     stable: StableConfig | None = None

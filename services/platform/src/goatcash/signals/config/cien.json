@@ -3,7 +3,13 @@
   "preregistered": "2026-12-16",
   "document": "docs/praca/preregistracja-s16.md",
   "family": 3,
-  "sprt": { "p0": 0.5, "p1": 0.6, "alpha": 0.025, "beta": 0.05 },
+  "sprt": {
+    "p0": 0.5,
+    "p1": 0.6,
+    "alpha_family": 0.05,
+    "beta": 0.05,
+    "alpha_note": "erratum 3 (17.12.2026, przed pierwszą decyzją którejkolwiek hipotezy): α każdej hipotezy = alpha_family / family (Bonferroni dla całej rodziny, dziś 0,05 / 3); recenzja S20, B1"
+  },
   "hypotheses": [
     {
       "hypothesis": "momentum_ranking_7d",

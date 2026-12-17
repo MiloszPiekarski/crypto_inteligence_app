@@ -87,9 +87,11 @@ def test_config_matches_preregistration() -> None:
     assert (st.min_history, st.quantile, st.assets) == (300, 0.8, ("BTC", "ETH"))
     assert (st.delay_h, st.hold_h, st.cost) == (1, 168, 0.003)
     assert cfg.version_of("stablecoin_7d_s19") == "cien-2026-12-17a"
-    # granice z preregistracji: ln(0,95/0,025) ≈ 3,638 i ln(0,05/0,975) ≈ −2,970
-    assert cfg.sprt.upper == pytest.approx(3.638, abs=1e-3)
-    assert cfg.sprt.lower == pytest.approx(-2.970, abs=1e-3)
+    # erratum 3 (recenzja S20, B1): α = 0,05 / 3 na hipotezę (Bonferroni dla rodziny 3),
+    # granice ln(0,95 / (0,05/3)) ≈ 4,043 i ln(0,05 / (1 − 0,05/3)) ≈ −2,979
+    assert cfg.sprt.alpha * cfg.family == pytest.approx(0.05)
+    assert cfg.sprt.upper == pytest.approx(4.043, abs=1e-3)
+    assert cfg.sprt.lower == pytest.approx(-2.979, abs=1e-3)
     assert cfg.sprt.hit_step == pytest.approx(0.182, abs=1e-3)
     assert cfg.sprt.miss_step == pytest.approx(-0.223, abs=1e-3)
 
@@ -106,6 +108,22 @@ def test_parse_rejects_h3_other_than_preregistered(key: str, value: Any) -> None
     doc["hypotheses"][2][key] = value
     with pytest.raises(ValueError, match="S20"):
         parse_shadow(doc)
+
+
+def test_family_alpha_is_split_across_hypotheses() -> None:
+    """Erratum 3 (recenzja S20, B1): łączne α rodziny ≤ 0,05, dzielone na hipotezy; nowa
+    hipoteza zaostrza test pozostałych zamiast podnosić łączny błąd."""
+    doc: dict[str, Any] = json.loads(
+        files("goatcash.signals").joinpath("config/cien.json").read_text("utf-8")
+    )
+    assert parse_shadow(doc).sprt.alpha == pytest.approx(0.05 / 3)
+    two = {**doc, "family": 2, "hypotheses": doc["hypotheses"][:2]}
+    assert parse_shadow(two).sprt.alpha == pytest.approx(0.025)
+    for bad in (0.06, 0.0):
+        with pytest.raises(ValueError, match="rodziny"):
+            parse_shadow({**doc, "sprt": {**doc["sprt"], "alpha_family": bad}})
+    with pytest.raises(KeyError):  # dawny klucz „alpha” na hipotezę już nie działa
+        parse_shadow({**doc, "sprt": {"p0": 0.5, "p1": 0.6, "alpha": 0.025, "beta": 0.05}})
 
 
 def test_parse_rejects_unknown_active_hypothesis() -> None:
@@ -259,15 +277,16 @@ def _sprt(sprt: Sprt, rows: list[StoredDecision], now: int | None = None) -> Any
 
 def test_sprt_thresholds_by_hand() -> None:
     sprt = load_shadow().sprt
-    # potwierdzenie: k trafień z rzędu, k · ln(1,2) ≥ ln(38) → k = 20
-    k = math.ceil(math.log(0.95 / 0.025) / math.log(0.6 / 0.5))
-    assert k == 20
-    assert _sprt(sprt, _stored("h" * 19)).status == "obserwacja"
-    s = _sprt(sprt, _stored("h" * 20 + "m" * 30))
-    assert (s.status, s.weeks, s.hits) == ("potwierdzona", 50, 20)
-    assert s.decided_ms == MONDAY + 19 * 7 * DAY_MS
-    # odrzucenie: m pudeł z rzędu, m · ln(0,8) ≤ ln(0,05/0,975) → m = 14
-    m = math.ceil(math.log(0.05 / 0.975) / math.log(0.4 / 0.5))
+    # potwierdzenie: k trafień z rzędu, k · ln(1,2) ≥ ln(57) → k = 23 (α = 0,05 / 3)
+    a = 0.05 / 3
+    k = math.ceil(math.log(0.95 / a) / math.log(0.6 / 0.5))
+    assert k == 23
+    assert _sprt(sprt, _stored("h" * 22)).status == "obserwacja"
+    s = _sprt(sprt, _stored("h" * 23 + "m" * 30))
+    assert (s.status, s.weeks, s.hits) == ("potwierdzona", 53, 23)
+    assert s.decided_ms == MONDAY + 22 * 7 * DAY_MS
+    # odrzucenie: m pudeł z rzędu, m · ln(0,8) ≤ ln(0,05 / (1 − α)) → m = 14
+    m = math.ceil(math.log(0.05 / (1 - a)) / math.log(0.4 / 0.5))
     assert m == 14
     assert _sprt(sprt, _stored("m" * 13)).status == "obserwacja"
     assert _sprt(sprt, _stored("m" * 14 + "h" * 40)).status == "odrzucona"

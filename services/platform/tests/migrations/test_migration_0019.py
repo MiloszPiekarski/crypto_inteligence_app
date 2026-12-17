@@ -203,6 +203,72 @@ def test_store_round_trip(migrated: str) -> None:
     conn.close()
 
 
+def test_overlap_boundaries_and_idempotent_rewrite(migrated: str) -> None:
+    """Recenzja S20, D1 i D2: nakładanie także z decyzją wcześniejszą, granica 168 h
+    dopuszczalna, powtórny zapis tej samej chwili kodem = False (ON CONFLICT), nie wyjątek."""
+    base = "2026-03-01 00:00:00+00"
+    execute(migrated, DECISION, decision(m=base))
+    with pytest.raises(psycopg.errors.RaiseException, match="nakładać"):
+        execute(migrated, DECISION, decision(m="2026-02-23 00:00:00+00"))  # 6 dni wcześniej
+    assert execute(migrated, DECISION, decision(m="2026-03-08 00:00:00+00"))  # dokładnie 168 h
+    assert execute(migrated, DECISION, decision(m="2026-02-22 00:00:00+00"))  # 168 h wcześniej
+    made = execute(migrated, "SELECT extract(epoch FROM %s::timestamptz)::bigint * 1000", (base,))
+    d = ShadowDecision(
+        H3,
+        V3,
+        int(made[0][0]),
+        168,
+        0.003,
+        (Pick("BTC", "long", 0.05), Pick("ETH", "long", 0.05)),
+        delay_h=1,
+    )
+    execute(
+        migrated,
+        "ALTER TABLE shadow_ledger ALTER COLUMN created_at SET DEFAULT '2026-03-01 00:05:00+00'",
+    )
+    try:
+        conn = ReconnectingConnection(lambda: psycopg.connect(migrated, autocommit=True))
+        assert PostgresShadowStore(conn).insert_decision(d, now_ms=d.made_ms) is False
+        conn.close()
+    finally:
+        execute(migrated, "ALTER TABLE shadow_ledger ALTER COLUMN created_at SET DEFAULT now()")
+
+
+def test_void_not_before_193_hours(migrated: str) -> None:
+    """Recenzja S20, D2: ogólny CHECK (termin + doba = 192 h) przepuściłby `void` po 192,5 h;
+    CHECK H3 liczy od końca świecy wyjścia (169 h + doba). Wyzwalacz wyłączony, żeby ustawić
+    chwilę rozliczenia wprost; CHECK-i działają dalej."""
+    made = "2026-04-01 00:00:00+00"
+    setv = (
+        "UPDATE shadow_ledger SET status = 'void', settled_at = made_at + %s::interval "
+        "WHERE decision_id = %s"
+    )
+    execute(migrated, "ALTER TABLE shadow_ledger DISABLE TRIGGER USER")
+    try:
+        did = execute(migrated, DECISION, decision(m=made))[0][0]
+        with pytest.raises(psycopg.errors.CheckViolation, match="h3_settle"):
+            execute(migrated, setv, ("192 hours 30 minutes", did))
+        execute(migrated, setv, ("193 hours", did))
+    finally:
+        execute(migrated, "ALTER TABLE shadow_ledger ENABLE TRIGGER USER")
+
+
+def test_trigger_text_is_0018_plus_h3_only() -> None:
+    """Recenzja S20, D2: funkcja 0019 bez fragmentów H3 to dokładnie funkcja z 0018."""
+    import importlib.util  # noqa: PLC0415
+
+    path = PLATFORM / "src/goatcash/migrations/versions/v0019_shadow_h3.py"
+    spec = importlib.util.spec_from_file_location("m19_test", path)
+    assert spec
+    assert spec.loader
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    stripped = m._STAMP_19.replace(m._H3_INSERT, "").replace(m._H3_LEGS, "")
+    assert stripped == m._STAMP_18
+    assert m._H3_INSERT in m._STAMP_19
+    assert m._H3_LEGS in m._STAMP_19
+
+
 def test_h1_and_h2_unchanged(migrated: str) -> None:
     # H2 bez modelu nadal odrzucona, H1 z innym kosztem też (kontrole z 0016 i 0018)
     with pytest.raises((psycopg.errors.CheckViolation, psycopg.errors.RaiseException)):

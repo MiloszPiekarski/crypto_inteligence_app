@@ -68,6 +68,20 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   trybu cienia jako H3 (nowa preregistracja), rodziny minutowe na danych M1 (E21). Gałąź
   `claude/E19-S19-fabryka` (na S18).
 
+- **S20 (decyzja S38):** H3 w trybie cienia. Najbliższy kandydat S19 (F11: nagły wzrost podaży
+  stablecoinów → long BTC i ETH na 7 dni) zapisany przed kodem (`docs/praca/preregistracja-s20.md`,
+  `cien.json`, wersja `cien-2026-12-17a`, rodzina 3). Worker codziennie o 00:00 UTC liczy
+  wzrost z 30 dni do dnia D − 2 z wartości zobaczonych przed decyzją i 80. percentyl z roku;
+  od progu long BTC i ETH (wejście 01:00, 168 h, koszt 0,30%, bez nakładania), rozliczenie na
+  świecach Binance. Migracja 0019 (kontrole H3 w `shadow_ledger`), API i panel (kolumna Long).
+  Test zgodności: worker prowadzony dzień po dniu daje te same decyzje i wyniki co reguła F11
+  z fabryki S19. Stan reguły 17.12.2026 (dane DefiLlama do 16.12): wzrost −1,9% przy progu
+  +1,3%, więc pierwsza decyzja dopiero po powrocie napływu. Po wdrożeniu: log workera „tryb
+  cienia H3: … reguła: wzrost …, próg …”. Niezależna recenzja
+  (`docs/recenzje/sygnaly-e19-recenzja-s20.md`): B1 poprawione erratą 3 (α całej rodziny
+  0,05 / 3 ≈ 0,0167 dla H1, H2 i H3, granice ≈ 4,043 / −2,979, przed pierwszą decyzją którejkolwiek
+  hipotezy), W1 i D1–D4 poprawione. Gałąź `claude/E19-S20-h3-stablecoiny` (na S19).
+
 Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
 `claude/E19-S16-tryb-cienia` (dziennik cienia, na S14, PR #351), `claude/E19-S17-nowe-zrodla`
 (na S16, PR #352) i `claude/E19-S18-h2-cien` (na S17). Scalanie po kolei: #344, #345, #349,

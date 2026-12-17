@@ -256,7 +256,13 @@ def shadow_h3_job(signals: Any, universe: list[Any]) -> Any:
     except Exception:
         logging.getLogger("goatcash.signals").exception("worker: tryb cienia H3 wyłączony")
         return None
-    if cfg.stable is None or not set(cfg.stable.assets) <= {p.base for p in universe}:
+    if cfg.stable is None:
+        return None
+    missing = sorted(set(cfg.stable.assets) - {p.base for p in universe})
+    if missing:  # ślad w logu zamiast cichego wyłączenia (recenzja S20, D3)
+        logging.getLogger("goatcash.signals").warning(
+            "worker: tryb cienia H3 wyłączony: brak w uniwersum %s", ", ".join(missing)
+        )
         return None
     conn = signals.store.connection
     return H3Job(
@@ -288,7 +294,7 @@ def shadow_h3_step(w: WorkerWiring, now: int) -> None:
     print(
         f"worker: tryb cienia H3: rozliczone {r.settled} (bez danych {r.void}), decyzja "
         f"{'zapisana' if r.recorded else 'nie'}{' (' + r.reason + ')' if r.reason else ''}, "
-        f"reguła: {rule}, test {test}"
+        f"reguła: {rule}, test {test}, brak danych: {', '.join(r.missing) or 'nie'}"
     )
 
 

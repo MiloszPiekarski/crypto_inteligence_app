@@ -66,3 +66,25 @@ mediany 112. **Rozstrzygnięcie zajmie więc wiele lat**, chyba że przewaga jes
 większa niż 60%. Strona do tego czasu pokazuje tylko wynik obserwacji („w trybie cienia od …:
 X z Y”). Sygnał „kup / sprzedaj” wymaga potwierdzenia w teście, wyniku po kosztach > 0,
 decyzji właściciela i niezależnej recenzji.
+
+## Erratum 1 (17.12.2026, po niezależnej recenzji, przed pierwszą decyzją H3)
+
+Recenzja `docs/recenzje/sygnaly-e19-recenzja-s20.md`. Żadna hipoteza rodziny nie ma jeszcze
+decyzji na żywo, bo S16 i S18 nie są wdrożone. Wersji H3 nie zmieniamy (`cien-2026-12-17a`).
+
+1. **α rodziny (B1):** wyżej zapisałem „α 0,025”, czyli poprawkę dla 2 hipotez. Przy 3
+   hipotezach łączny błąd fałszywego potwierdzenia sięgałby 7,5%. Poprawka obejmuje całą
+   rodzinę (erratum 3 w `docs/praca/preregistracja-s16.md`):
+   - α każdej hipotezy = 0,05 / 3 ≈ 0,0167;
+   - granice ln(0,95 / α) ≈ 4,043 i ln(0,05 / (1 − α)) ≈ −2,979;
+   - `cien.json` zapisuje łączne α rodziny (`alpha_family`), a kod dzieli je przez liczbę
+     hipotez, więc każda kolejna hipoteza sama zaostrza test.
+2. **Wartość dnia D − 2 (W1):** obowiązuje sekcja „H3”, czyli **ostatnia** wartość dnia
+   zobaczona przed decyzją (`seen_at` < decyzja). W sekcji „Różnice wobec S19” omyłkowo
+   napisałem „pierwsza”. Kod zawsze liczył z ostatniej.
+3. **Czas testu przy nowych granicach** (symulacja, 20 000 przebiegów):
+   - przy trafności 60%: mediana 158 decyzji do potwierdzenia;
+   - przy 50%: mediana 112 do odrzucenia;
+   - przy 55%: potwierdzenie w 42% przebiegów.
+
+   Przy ok. 13 decyzjach rocznie to nadal wiele lat.

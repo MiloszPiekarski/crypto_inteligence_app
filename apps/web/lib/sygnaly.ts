@@ -761,7 +761,7 @@ export function cienSlowami(h: ShadowHypothesis, strefa: string): string {
     }
     if (h.hypothesis === "stablecoin_7d_s19") {
       // H3 (S20): decyzja tylko po nagłym wzroście podaży stablecoinów, bez nakładania
-      return "Decyzja codziennie o 00:00 UTC, tylko gdy wzrost podaży stablecoinów z 30 dni jest w górnych 20% z ostatniego roku (kup BTC i ETH po otwarciu świecy 01:00, zamknij po 7 dniach); w teście 2024–2026 r. takich decyzji było ok. 13 w roku.";
+      return "Decyzja codziennie o 00:00 UTC, tylko gdy wzrost podaży stablecoinów z 30 dni jest w górnych 20% z ostatniego roku (kup BTC i ETH po otwarciu świecy 01:00, zamknij po 7 dniach); po każdej decyzji następna najwcześniej po 7 dniach, więc w teście 2024–2026 r. było ich ok. 13 w roku.";
     }
     return "Pierwsza decyzja w najbliższy poniedziałek o 00:00 UTC; wynik pojawi się tydzień później.";
   }
