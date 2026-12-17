@@ -39,6 +39,7 @@ from goatcash.stream._impl.archive import ArchiveWriteError, RawArchive
 from goatcash.stream._impl.feed import Feed
 from goatcash.stream._impl.parse import BYBIT_SPOT_URL, OKX_PUBLIC_URL
 from goatcash.stream._impl.replay import Pipeline
+from goatcash.stream._impl.sysmeter import SysMeter
 from goatcash.stream._impl.transport import Connector, run_connection, wall_clock_ms
 
 LOG = logging.getLogger("goatcash.stream")
@@ -46,6 +47,7 @@ HEARTBEAT = Path("/tmp/goatcash-stream.heartbeat")  # noqa: S108 (tmpfs kontener
 BOOK_URLS = {OKX_PUBLIC_URL: "okx", BYBIT_SPOT_URL: "bybit"}
 BOOK_SNAPSHOT_MS = 1_000
 STATS_MS = 60_000
+STATS_URL = "stats:minute"  # statystyki minutowe także w archiwum (raport 7 dni, G20a)
 FLOW_MS = 90_000
 FLUSH_FAILURES_FATAL = 6
 SHUTDOWN_S = 2.0  # potem anulujemy: odebrane wiadomości są już w buforze archiwum
@@ -86,6 +88,7 @@ class Collector:
         self.started_ms = clock_ms()
         self.last_message_ms: dict[str, int] = {}
         self.failed: str | None = None
+        self.meter = SysMeter()
         self._last_book_ms = 0
 
     def on_message(self, url: str) -> Callable[[str, int], None]:
@@ -173,8 +176,11 @@ class Collector:
             "archive_write_errors": self.archive.stats.write_errors,
             "archive_buffered_bytes": self.archive.stats.buffered_bytes,
             "disk_free": round(self.archive.stats.free_fraction, 4),
+            **self.meter.sample(),
         }
         self.messages.clear()
+        # do archiwum: raport tygodnia czyta CPU, pamięć i opóźnienia bez dostępu do logów
+        self.archive.add("stats", STATS_URL, now_ms, json.dumps(stats, default=str))
         return stats
 
 

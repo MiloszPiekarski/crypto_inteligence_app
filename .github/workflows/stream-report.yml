@@ -1,0 +1,55 @@
+# stream-report (Mózg AI, krok M1, etap E20a; ADR-0012): raport zbierania danych dla bramki
+# G20a (`testy.md` 3c) z wolumenu `streamdata` na serwerze staging:
+#   1. Tailscale (OIDC, tag goatcash-ci: tylko tcp:22) i klucz wdrożeń, jak stream-record.yml;
+#   2. na serwerze jednorazowy kontener z wdrożonego obrazu (`.image-tag`):
+#      `python -m goatcash.stream report --root /data/stream --days 7`; wolumen tylko do
+#      odczytu, bez sieci (`--network none`), bez bazy i sekretów, kontener ograniczony
+#      (768 MB, 1 CPU, bez uprawnień jądra, system plików tylko do odczytu), `--rm`;
+#   3. raport (Markdown i JSON) w logu przebiegu; asystent zapisuje go w repo przy bramce.
+# Tylko ręcznie (workflow_dispatch), bez wejść; środowisko `staging` (tylko main). Raport
+# czyta cały tydzień archiwum (kilka GB gzip), stąd limit czasu. Nie uruchamiać razem z innym
+# ciężkim raportem na staging (`docs/produkt/koordynacja.md`, „CI i wdrożenie”).
+# Statyczne wymagania: scripts/tests/test_workflows.py.
+name: stream-report
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: stream-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: report
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    environment: staging
+    permissions:
+      id-token: write # Tailscale OIDC
+    steps:
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:goatcash-ci
+          use-cache: "false"
+          ping: goatcash-staging
+      - name: klucz SSH wdrożeń
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf 'Host goatcash-*\n  User deploy\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ServerAliveInterval 60\n' > ~/.ssh/config
+      - name: raport zbierania danych z wolumenu (tylko odczyt)
+        run: |
+          # Polecenie zdalne jest stałe (bez rozwijania zmiennych runnera); obraz = wdrożony tag.
+          ssh goatcash-staging \
+            'tag="$(cat /srv/goatcash/compose/.image-tag)" && echo "obraz: $tag" && docker run --rm --memory 768m --cpus 1 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --network none -v goatcash_streamdata:/data/stream:ro "ghcr.io/miloszpiekarski/goatcash-platform:${tag}" python -m goatcash.stream report --root /data/stream --days 7'
+      - name: usunięcie klucza SSH
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519

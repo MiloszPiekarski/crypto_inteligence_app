@@ -520,6 +520,42 @@ def _services() -> dict[str, dict[str, object]]:
     return cast(dict[str, dict[str, object]], compose["services"])
 
 
+def test_stream_report_is_manual_readonly_offline_and_leaves_nothing() -> None:
+    """Raport G20a (E20a, krok M1): jak stream-record, plus wolumen tylko do odczytu i brak
+    sieci w kontenerze; klucz tylko przez `env` i usuwany na końcu."""
+    text = (WF / "stream-report.yml").read_text(encoding="utf-8")
+    wf = load_wf("stream-report.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "report")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    runs = "\n".join(str(s.get("run", "")) for s in steps)
+    for flag in (
+        "--rm",
+        "--memory 768m",
+        "--cpus 1",
+        "--cap-drop ALL",
+        "--security-opt no-new-privileges",
+        "--read-only",
+        "--network none",
+        "-v goatcash_streamdata:/data/stream:ro",
+    ):
+        assert flag in runs
+    assert "goatcash.stream report --root /data/stream --days 7" in runs
+    key_steps = [s for s in steps if "STAGING_SSH_KEY" in yaml.safe_dump(s)]
+    assert len(key_steps) == 1
+    assert key_steps[0]["env"] == {"SSH_KEY": "${{ secrets.STAGING_SSH_KEY }}"}
+    assert "secrets." not in str(key_steps[0]["run"])
+    assert "${{" not in runs
+    cleanup = steps[-1]
+    assert cleanup.get("if") == "always()"
+    assert "rm -f ~/.ssh/id_ed25519" in str(cleanup.get("run"))
+    for forbidden in ("SOPS_AGE_KEY", "psql", "compose exec", "deploy.sh", "rsync", ":rw"):
+        assert forbidden not in text
+
+
 def test_stream_service_is_isolated_and_hardened() -> None:
     """E20a (decyzja M30): proces stream tylko z wyjściem do internetu (bez backend i bez bazy),
     bez sekretów, system plików tylko do odczytu, archiwum na wolumenie, wstrzymanie w CI."""
