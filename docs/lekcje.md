@@ -1363,3 +1363,13 @@ rozmowa dopisuje na końcu pliku).
   1 rdzeniu: pokazuje dokładnie testy wrażliwe na wolną maszynę. Raport bramki pokazywał tylko
   ścieżkę `error-context.md`, bo „Test timeout … exceeded.” nie zawiera słowa „Error”;
   `gate.py` wypisuje teraz też takie wiersze i nazwy testów po „✘”.
+- Ten sam test padł potem na PR #357 inaczej: po 48 s, „element(s) not found” przy błędzie
+  zmiany hasła. Druga przyczyna, niezależna od limitu: klik przed hydratacją formularza konta
+  (lekcja E12b z Laboratorium, tylko innego formularza). Odtworzone przez opóźnienie skryptów
+  strony (`page.route` + `reload` z `waitUntil: "commit"`): ten sam objaw; z poprawką przechodzi.
+  Bez JS formularz działa, ale wynik przychodzi po pełnym przeładowaniu, czyli później niż 5 s
+  asercji → `FormularzKonta` ma znacznik `data-gotowy` (przycisk zostaje aktywny, bo konto ma
+  działać bez JS), a testy konta czekają na niego przed wpisywaniem. Wniosek: lekcję
+  o hydratacji stosujemy do każdego formularza z akcją serwera, nie tylko do tego, na którym
+  padło; jeden objaw „niestabilny na macOS” może mieć dwie przyczyny, więc po poprawce
+  pierwszej czytamy nowy błąd od zera.
