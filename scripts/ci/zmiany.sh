@@ -4,8 +4,9 @@
 # - obrazy (build i Trivy amd64 i arm64): tylko przy zmianie Dockerfile, .dockerignore,
 #   pyproject.toml, uv.lock, zależności Node (package.json, pnpm-lock.yaml,
 #   pnpm-workspace.yaml; obraz panelu, E12b), konfiguracji budowania panelu albo ci.yml;
-# - macOS (bramki z bash 3.2 i narzędziami BSD): tylko przy zmianie *.sh, Makefile,
-#   scripts/, gates/, infra/ albo ci.yml.
+# - macOS (bramki z bash 3.2 i narzędziami BSD): w PR nigdy, chyba że PR ma etykietę `macos`
+#   (FORCE_MACOS=true); decyzja właściciela 16.12.2026 („zrób bramki macOS tylko na main”):
+#   17 zadań macOS w każdym PR blokowało kolejkę runnerów i wdrożenia staging.
 # Na main, przy ręcznym uruchomieniu i przy każdym błędzie: wszystko (bezpieczna strona).
 # Wynik w $GITHUB_OUTPUT: obrazy=true|false, systemy=<lista JSON systemów bramek>.
 set -euo pipefail
@@ -25,12 +26,10 @@ if [ "${EVENT:-}" = "pull_request" ]; then
         obrazy=true
         ;;
     esac
-    case "$f" in
-      *.sh | Makefile | scripts/* | gates/* | infra/* | .github/workflows/ci.yml)
-        macos=true
-        ;;
-    esac
   done <<<"$files"
+  if [ "${FORCE_MACOS:-false}" = true ]; then
+    macos=true
+  fi
 fi
 
 if [ "$macos" = true ]; then

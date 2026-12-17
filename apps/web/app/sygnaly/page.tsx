@@ -10,10 +10,14 @@ import { strefaZadania } from "@/lib/strefa-serwer";
 import {
   carryLataSlowami,
   carryNaZywo,
+  carryTreningSlowami,
   carryTypSlowami,
   czynnosc,
   dataDnia,
   krokiCarry,
+  krokiKwartalne,
+  kwartalnyBrak,
+  kwartalnySlowami,
   naZywoTypu,
   ocenialny,
   POWODY,
@@ -223,6 +227,46 @@ export default async function Sygnaly() {
           )}
         </section>
 
+        <section className="kino-panel stos" data-kino-panel aria-labelledby="kwartalne-tytul">
+          <h2 id="kwartalne-tytul" className="kino-h3">
+            Kontrakty kwartalne
+          </h2>
+          <p className="drugorzedny">
+            Kupujesz walutę na spot i sprzedajesz kontrakt z datą wygaśnięcia na tę samą ilość. Ruch
+            ceny się znosi, a w dniu wygaśnięcia kontrakt rozlicza się po średniej indeksu (kilka
+            giełd) z ostatnich 30 minut; w tym oknie sprzedajesz spot, więc zysk z premii jest znany
+            przy wejściu. Sygnał tylko przy premii po kosztach co najmniej 5% w skali roku.
+          </p>
+          {t.quarterly.length === 0 ? (
+            <p className="drugorzedny" data-testid="kwartalne-brak-danych">
+              Brak świeżych cen kontraktów kwartalnych z Binance.
+            </p>
+          ) : (
+            <ul className="stos" data-testid="kwartalne-teraz">
+              {t.quarterly.map((q) =>
+                q.signal ? (
+                  <li key={q.contract} className="karta stos-maly" data-testid="karta-kwartalna">
+                    <p className="etykieta-karty">
+                      {q.asset}: kup spot, sprzedaj {q.contract} · zysk{" "}
+                      <span className="liczby">{procent(q.locked, 2)}</span>
+                    </p>
+                    <p>{kwartalnySlowami(q, strefa)}</p>
+                    <ol className="stos-maly">
+                      {krokiKwartalne(q, strefa).map((k) => (
+                        <li key={k}>{k}</li>
+                      ))}
+                    </ol>
+                  </li>
+                ) : (
+                  <li key={q.contract} className="drugorzedny" data-testid="kwartalny-brak">
+                    {kwartalnyBrak(q)}
+                  </li>
+                ),
+              )}
+            </ul>
+          )}
+        </section>
+
         <section className="kino-panel stos" data-kino-panel aria-labelledby="carry-tytul">
           <h2 id="carry-tytul" className="kino-h3">
             Carry teraz
@@ -245,6 +289,9 @@ export default async function Sygnaly() {
               <p className="drugorzedny" data-testid="carry-lata">
                 {carryLataSlowami(t.carry_type, t.min_signals)}{" "}
                 {carryNaZywo(t.carry_type, t.min_signals)}
+              </p>
+              <p className="drugorzedny" data-testid="carry-trening">
+                {carryTreningSlowami(t.carry_type, t.min_signals)}
               </p>
             </>
           ) : null}

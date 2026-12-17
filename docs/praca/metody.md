@@ -956,6 +956,12 @@ w 2024 r. (36 sygnałów, 92%); w 2025 r. 18 sygnałów i wynik bliski zera, w o
 `wyłączony`. Sygnał carry jest ważny do wejścia przez godzinę po decyzji, a obie nogi
 zamyka się po rozliczeniu fundingu w terminie. Reguła bez modelu („zawsze carry”) traci:
 przewagę daje wybór chwili.
+Od S11 (decyzja S30) worker trenuje model od nowa raz w tygodniu na danych z bazy tą samą
+procedurą, a przewaga musi zachodzić także dla tych samych sygnałów otwartych godzinę po
+decyzji (dziś: 54 sygnały, trafność 74%, zysk w 8 z 14 miesięcy, w 2025 r. 56%, więc część
+przewagi brała się ze skoków premii w chwili decyzji); bez udanego treningu przez 14 dni typ
+się wyłącza. Typ włącza
+się więc sam, gdy funding wróci, bez ręcznej zmiany (`docs/praca/raport-sygnaly-s11.md`).
 
 **Pewne prognozy ceny (S8, S10a, decyzje S25 i S27):** pasma conformal na zwrocie
 standaryzowanym z = ln(C_(t+H) / C_t) / (σ_EWMA · √H) oraz granice dotknięcia z dołków
@@ -968,7 +974,23 @@ koszyku trafiały najwyżej 1 pkt proc. rzadziej, niż obiecują, w każdym roku
 proc. rzadziej, z dolną granicą 95% przedziału z bootstrapu bloków 3 miesięcy najwyżej
 2 pkt proc. poniżej obietnicy; każda z pokryciem i najgorszym rokiem, liczba pominiętych
 wprost. Wyniki: `docs/praca/raport-sygnaly-s10.md` (30 dni: żadna prognoza nie przechodzi).
+Od S13 (decyzja S31) prognozy na 24 h i 7 dni, w których horyzoncie wypada decyzja Fed
+(FOMC) albo publikacja danych o inflacji w USA (CPI), przechodzą tę samą regułę także
+w pomiarze dni z publikacją w tym samym koszyku wahań: w takie dni prognozy wzrostu i pasma
+trafiały za rzadko (np. 24 h, „nie wyżej niż” 90% → 83%), więc strona pokazuje wtedy tylko te,
+które trzymały pewność, z liczbami z tego pomiaru, i mówi, dlaczego reszty nie ma; kalendarz z federalreserve.gov
+i bls.gov jest w pakiecie, poza nim horyzont traktujemy jak z publikacją
+(`docs/praca/raport-sygnaly-s13.md`). Kierunku ceny z kalendarza makro, odblokowań tokenów
+ani przepływów ETF nie da się przewidzieć z trafnością ≥ 60% (ten sam raport).
 Funding (S10b): przedział następnej stawki = stawka ostatnia + kwantyle zmiany z ostatnich
 90 dni w koszyku stawki (ujemna, niska, bazowa 0,01%, wysoka); znak z częstości dodatniej
 stawki w koszyku, pokazywany tylko przy obietnicy ≥ 60% trzymanej w teście na tym samym
 poziomie obietnicy; ta sama reguła pokazywania.
+
+**Kontrakty kwartalne (S12a, decyzja S28):** zysk znany przy wejściu = premia kontraktu
+z datą wygaśnięcia (F / S − 1) minus koszty 0,27% (z opłatą za rozliczenie); rozliczenie po
+średniej indeksu z okna 60 min (do IX 2024) albo 30 min (od XII 2024) przed 08:00 UTC, więc plan
+każe sprzedać spot w równych częściach w tym oknie. Sygnał przy premii po kosztach ≥ 5% w skali
+roku i 14–120 dniach do wygaśnięcia; test na 46 kontraktach Binance z cenami rozliczenia
+oficjalnymi albo zastępczymi z indeksu: zysk w 100% z 1764 wejść
+(`docs/praca/raport-sygnaly-s12.md`).

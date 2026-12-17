@@ -41,6 +41,7 @@ def ingest_main() -> int:
         outbox_publisher(store, env("GOATCASH_VALKEY_URL"), producer),
         paused=paused,
         derivatives=derivatives_job(universe),
+        quarterly=quarterly_job(universe),
     )
     return 0
 
@@ -65,7 +66,29 @@ def derivatives_job(universe: object) -> object:
         BybitDerivatives(ccxt_call(ccxt.bybit({"enableRateLimit": True}))),
     ]
     store = PostgresDerivativesStore(connect(env("GOATCASH_DATABASE_URL")), universe.quote.symbol)
-    return DerivativesJob(sources, store, [b.symbol for b in universe.bases])
+    # S11 (decyzja S30): historia fundingu i premii Bybit od początku świec (trening carry)
+    return DerivativesJob(
+        sources, store, [b.symbol for b in universe.bases], history_from_ms=universe.start_ms
+    )
+
+
+def quarterly_job(universe: object) -> object:
+    """Premia kontraktów kwartalnych Binance (S12a, decyzja S28) tym samym kontem ingest."""
+    import ccxt  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
+    from goatcash.marketdata._impl.derivatives import ccxt_call  # noqa: PLC0415
+    from goatcash.marketdata._impl.quarterly import (  # noqa: PLC0415
+        BinanceQuarterly,
+        PostgresQuarterlyStore,
+        QuarterlyJob,
+    )
+    from goatcash.marketdata._impl.runtime import connect, env  # noqa: PLC0415
+    from goatcash.marketdata._impl.universe import Universe  # noqa: PLC0415
+
+    assert isinstance(universe, Universe)  # noqa: S101
+    client = ccxt_call(ccxt.binance({"enableRateLimit": True}))
+    store = PostgresQuarterlyStore(connect(env("GOATCASH_DATABASE_URL")), universe.quote.symbol)
+    return QuarterlyJob(BinanceQuarterly(client, client), store)
 
 
 def report_main() -> int:

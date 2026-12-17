@@ -200,6 +200,94 @@ services:
       start_period: 60s
     logging: *logging
 
+  stream:
+    # E20a (Mózg AI, krok M1, ADR-0012, decyzja M30): WebSockety OKX i Bybit (świece 1 min,
+    # transakcje, arkusz 20 poziomów, likwidacje, stablecoiny) dla 20 par uniwersum. Surowe
+    # wiadomości (arkusz jako migawka 20 poziomów co 1 s) godzinowo w gzip na wolumenie
+    # streamdata (data-root Dockera na wolumenie danych serwera); kontrola jakości i statystyki
+    # co minutę w logu. Bez bazy, bez sekretów i bez sieci backend: tylko wyjście do internetu
+    # (stream-egress), bez widoczności innych usług. GOATCASH_INGEST_PAUSED=1 (test Compose
+    # w CI) wstrzymuje też ten proces.
+    image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
+    restart: unless-stopped
+    command: ["python", "-m", "goatcash.stream", "run", "--out", "/data/stream"]
+    environment:
+      GOATCASH_STREAM_PAUSED: ${GOATCASH_STREAM_PAUSED:-${GOATCASH_INGEST_PAUSED:-0}}
+    volumes:
+      - streamdata:/data/stream
+    networks: [stream-egress]
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    pids_limit: 64
+    # SIGTERM: proces kończy połączenia i zapisuje bufory archiwum (do kilku sekund).
+    stop_grace_period: 30s
+    healthcheck:
+      # Heartbeat co 1 s tylko wtedy, gdy każda giełda przysłała dane w ostatnich 90 s:
+      # zawieszony proces albo brak danych > 2 min = unhealthy. Awaria zadania kończy proces
+      # kodem 1 i restart: unless-stopped uruchamia go od nowa.
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os,sys,time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/goatcash-stream.heartbeat') < 120 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging: *logging
+
+  stream-history:
+    # E20a (Mózg AI, krok M1, PR b1, decyzja M32): świece 1 min z REST OKX i Bybit (spot
+    # i kontrakty wieczyste, 20 par) od 01.2020 do Parquet na wolumenie streamdata
+    # (/data/stream/history), miesiące od najnowszego, potem odświeżanie co 6 h. Limit zapytań
+    # poniżej limitów giełd; bez bazy, bez sekretów, tylko wyjście do internetu. Ten sam proces
+    # co 5 min zapisuje newsy (RSS wydawców, ogłoszenia OKX i Bybit) do archiwum surowego
+    # (decyzja M36).
+    image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
+    restart: unless-stopped
+    command:
+      [
+        "python",
+        "-m",
+        "goatcash.stream",
+        "history",
+        "--out",
+        "/data/stream/history",
+        "--news-root",
+        "/data/stream",
+      ]
+    environment:
+      GOATCASH_STREAM_PAUSED: ${GOATCASH_STREAM_PAUSED:-${GOATCASH_INGEST_PAUSED:-0}}
+    volumes:
+      - streamdata:/data/stream
+    networks: [stream-egress]
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 64
+    stop_grace_period: 30s
+    healthcheck:
+      # Heartbeat przy każdym zapytaniu i co 30 s przerwy między przebiegami.
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os,sys,time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/goatcash-history.heartbeat') < 300 else 1)",
+        ]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging: *logging
+
   worker:
     # E7 (ścieżka pracy): cechy po candle.closed (E5), dowody agentów po features.ready,
     # Evaluator co godzinę, przekaźnik outbox (features.ready, evidence.published). Przy
@@ -282,6 +370,9 @@ services:
     restart: unless-stopped
     command: ["--config=/etc/otelcol/collector.yaml"]
     env_file: [./env/otel.env]
+    # Skrót konfiguracji z deploy.sh: zmiana pliku odtwarza kontener (jak Caddyfile wyżej).
+    labels:
+      goatcash.otel-config-sha256: ${GOATCASH_OTEL_SHA:-brak}
     user: "0:0" # odczyt logów kontenerów Dockera (tylko do odczytu)
     volumes:
       - ./otel/collector.yaml:/etc/otelcol/collector.yaml:ro
@@ -349,8 +440,11 @@ networks:
   ai-egress: {}
   # E19c (ADR-0011): wyjście workera do api.telegram.org (nakładka compose.telegram.yaml)
   telegram-egress: {}
+  # E20a (decyzja M30): wyjście procesu stream do WebSocketów giełd, bez innych usług w sieci
+  stream-egress: {}
 
 volumes:
   pgdata: {}
   valkeydata: {}
   caddydata: {}
+  streamdata: {}

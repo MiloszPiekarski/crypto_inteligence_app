@@ -1,0 +1,4633 @@
+{
+  "period_candles": {
+    "from": "2023-01-01",
+    "to": "2026-12-04"
+  },
+  "cost": 0.003,
+  "makro": {
+    "events": 99,
+    "kierunek": {
+      "za_reakcja": {
+        "train_2023": {
+          "n": 400,
+          "hit": 0.4225,
+          "hit_wilson_low": 0.3751,
+          "mean_net": -0.00496,
+          "t": -2.87,
+          "by_year": {
+            "2023": {
+              "n": 400,
+              "hit": 0.4225,
+              "mean_net": -0.00496
+            }
+          }
+        },
+        "test_2024_plus": {
+          "n": 1139,
+          "hit": 0.5189,
+          "hit_wilson_low": 0.4898,
+          "mean_net": 0.00523,
+          "t": 3.87,
+          "by_year": {
+            "2024": {
+              "n": 400,
+              "hit": 0.4975,
+              "mean_net": 0.00529
+            },
+            "2025": {
+              "n": 380,
+              "hit": 0.5526,
+              "mean_net": 0.00753
+            },
+            "2026": {
+              "n": 359,
+              "hit": 0.507,
+              "mean_net": 0.00272
+            }
+          }
+        }
+      },
+      "przeciw_reakcji": {
+        "train_2023": {
+          "n": 400,
+          "hit": 0.46,
+          "hit_wilson_low": 0.4118,
+          "mean_net": -0.00104,
+          "t": -0.6,
+          "by_year": {
+            "2023": {
+              "n": 400,
+              "hit": 0.46,
+              "mean_net": -0.00104
+            }
+          }
+        },
+        "test_2024_plus": {
+          "n": 1139,
+          "hit": 0.4126,
+          "hit_wilson_low": 0.3844,
+          "mean_net": -0.01123,
+          "t": -8.3,
+          "by_year": {
+            "2024": {
+              "n": 400,
+              "hit": 0.4525,
+              "mean_net": -0.01129
+            },
+            "2025": {
+              "n": 380,
+              "hit": 0.3684,
+              "mean_net": -0.01353
+            },
+            "2026": {
+              "n": 359,
+              "hit": 0.415,
+              "mean_net": -0.00872
+            }
+          }
+        }
+      },
+      "przeciw_3d": {
+        "train_2023": {
+          "n": 400,
+          "hit": 0.5175,
+          "hit_wilson_low": 0.4686,
+          "mean_net": 0.00084,
+          "t": 0.49,
+          "by_year": {
+            "2023": {
+              "n": 400,
+              "hit": 0.5175,
+              "mean_net": 0.00084
+            }
+          }
+        },
+        "test_2024_plus": {
+          "n": 1139,
+          "hit": 0.5285,
+          "hit_wilson_low": 0.4995,
+          "mean_net": 0.00256,
+          "t": 1.87,
+          "by_year": {
+            "2024": {
+              "n": 400,
+              "hit": 0.5075,
+              "mean_net": -0.00219
+            },
+            "2025": {
+              "n": 379,
+              "hit": 0.5303,
+              "mean_net": 0.00791
+            },
+            "2026": {
+              "n": 360,
+              "hit": 0.55,
+              "mean_net": 0.0022
+            }
+          }
+        }
+      },
+      "long_przez_publikacje": {
+        "train_2023": {
+          "n": 400,
+          "hit": 0.6025,
+          "hit_wilson_low": 0.5538,
+          "mean_net": 0.0112,
+          "t": 6.08,
+          "by_year": {
+            "2023": {
+              "n": 400,
+              "hit": 0.6025,
+              "mean_net": 0.0112
+            }
+          }
+        },
+        "test_2024_plus": {
+          "n": 1140,
+          "hit": 0.5509,
+          "hit_wilson_low": 0.5219,
+          "mean_net": 0.00567,
+          "t": 3.51,
+          "by_year": {
+            "2024": {
+              "n": 400,
+              "hit": 0.54,
+              "mean_net": 0.00291
+            },
+            "2025": {
+              "n": 380,
+              "hit": 0.6105,
+              "mean_net": 0.01355
+            },
+            "2026": {
+              "n": 360,
+              "hit": 0.5,
+              "mean_net": 0.00041
+            }
+          }
+        }
+      },
+      "wybrana_na_2023": "long_przez_publikacje",
+      "przechodzi": false
+    },
+    "pasma": {
+      "24h": {
+        "share_with_event": 0.0527,
+        "wspolne_kwantyle": {
+          "dwustronne_0.8": {
+            "z_publikacja": {
+              "cases": 4500,
+              "coverage": 0.7353,
+              "by_year": {
+                "2024": 0.6974,
+                "2025": 0.777,
+                "2026": 0.7319
+              },
+              "months": 34,
+              "ci_low": 0.7029
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.7966,
+              "by_year": {
+                "2024": 0.7917,
+                "2025": 0.7979,
+                "2026": 0.8004
+              },
+              "months": 36,
+              "ci_low": 0.7914
+            }
+          },
+          "dwustronne_0.9": {
+            "z_publikacja": {
+              "cases": 4500,
+              "coverage": 0.8707,
+              "by_year": {
+                "2024": 0.85,
+                "2025": 0.8855,
+                "2026": 0.8771
+              },
+              "months": 34,
+              "ci_low": 0.8414
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.898,
+              "by_year": {
+                "2024": 0.8965,
+                "2025": 0.8972,
+                "2026": 0.9005
+              },
+              "months": 36,
+              "ci_low": 0.8954
+            }
+          },
+          "dwustronne_0.95": {
+            "z_publikacja": {
+              "cases": 4500,
+              "coverage": 0.9458,
+              "by_year": {
+                "2024": 0.937,
+                "2025": 0.9434,
+                "2026": 0.9576
+              },
+              "months": 34,
+              "ci_low": 0.9268
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.9498,
+              "by_year": {
+                "2024": 0.9503,
+                "2025": 0.9487,
+                "2026": 0.9505
+              },
+              "months": 36,
+              "ci_low": 0.9466
+            }
+          },
+          "nie_ponizej_0.9": {
+            "z_publikacja": {
+              "cases": 4500,
+              "coverage": 0.9042,
+              "by_year": {
+                "2024": 0.8909,
+                "2025": 0.9539,
+                "2026": 0.866
+              },
+              "months": 34,
+              "ci_low": 0.8714
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.8913,
+              "by_year": {
+                "2024": 0.8951,
+                "2025": 0.887,
+                "2026": 0.8918
+              },
+              "months": 36,
+              "ci_low": 0.8811
+            }
+          },
+          "nie_ponizej_0.95": {
+            "z_publikacja": {
+              "cases": 4500,
+              "coverage": 0.9596,
+              "by_year": {
+                "2024": 0.9539,
+                "2025": 0.9763,
+                "2026": 0.9479
+              },
+              "months": 34,
+              "ci_low": 0.9381
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.9452,
+              "by_year": {
+                "2024": 0.946,
+                "2025": 0.9425,
+                "2026": 0.9471
+              },
+              "months": 36,
+              "ci_low": 0.9368
+            }
+          },
+          "nie_powyzej_0.9": {
+            "z_publikacja": {
+              "cases": 4500,
+              "coverage": 0.8311,
+              "by_year": {
+                "2024": 0.8065,
+                "2025": 0.823,
+                "2026": 0.866
+              },
+              "months": 34,
+              "ci_low": 0.7878
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.9053,
+              "by_year": {
+                "2024": 0.8966,
+                "2025": 0.911,
+                "2026": 0.9086
+              },
+              "months": 36,
+              "ci_low": 0.8936
+            }
+          },
+          "nie_powyzej_0.95": {
+            "z_publikacja": {
+              "cases": 4500,
+              "coverage": 0.9111,
+              "by_year": {
+                "2024": 0.8961,
+                "2025": 0.9092,
+                "2026": 0.9292
+              },
+              "months": 34,
+              "ci_low": 0.8804
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.9528,
+              "by_year": {
+                "2024": 0.9505,
+                "2025": 0.9547,
+                "2026": 0.9534
+              },
+              "months": 36,
+              "ci_low": 0.9444
+            }
+          },
+          "nie_dotknie_ponizej_0.9": {
+            "z_publikacja": {
+              "cases": 4500,
+              "coverage": 0.9153,
+              "by_year": {
+                "2024": 0.9013,
+                "2025": 0.9599,
+                "2026": 0.8833
+              },
+              "months": 34,
+              "ci_low": 0.8887
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.8992,
+              "by_year": {
+                "2024": 0.8989,
+                "2025": 0.9018,
+                "2026": 0.8968
+              },
+              "months": 36,
+              "ci_low": 0.8865
+            }
+          },
+          "nie_dotknie_ponizej_0.95": {
+            "z_publikacja": {
+              "cases": 4500,
+              "coverage": 0.9711,
+              "by_year": {
+                "2024": 0.9675,
+                "2025": 0.9862,
+                "2026": 0.959
+              },
+              "months": 34,
+              "ci_low": 0.9546
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.95,
+              "by_year": {
+                "2024": 0.9488,
+                "2025": 0.9536,
+                "2026": 0.9473
+              },
+              "months": 36,
+              "ci_low": 0.9395
+            }
+          },
+          "nie_dotknie_powyzej_0.9": {
+            "z_publikacja": {
+              "cases": 4500,
+              "coverage": 0.8464,
+              "by_year": {
+                "2024": 0.839,
+                "2025": 0.8454,
+                "2026": 0.8556
+              },
+              "months": 34,
+              "ci_low": 0.8047
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.9071,
+              "by_year": {
+                "2024": 0.9089,
+                "2025": 0.9154,
+                "2026": 0.896
+              },
+              "months": 36,
+              "ci_low": 0.8945
+            }
+          },
+          "nie_dotknie_powyzej_0.95": {
+            "z_publikacja": {
+              "cases": 4500,
+              "coverage": 0.9258,
+              "by_year": {
+                "2024": 0.9227,
+                "2025": 0.9283,
+                "2026": 0.9264
+              },
+              "months": 34,
+              "ci_low": 0.9041
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.9539,
+              "by_year": {
+                "2024": 0.9578,
+                "2025": 0.9579,
+                "2026": 0.9452
+              },
+              "months": 36,
+              "ci_low": 0.9445
+            }
+          }
+        },
+        "by_bucket": {
+          "bardzo_niskie": {
+            "dwustronne_0.8": {
+              "z_publikacja": {
+                "cases": 463,
+                "coverage": 0.6717,
+                "by_year": {
+                  "2024": 0.5642,
+                  "2025": 0.687,
+                  "2026": 0.7843
+                },
+                "months": 29,
+                "ci_low": 0.5373
+              },
+              "bez_publikacji": {
+                "cases": 14696,
+                "coverage": 0.7857,
+                "by_year": {
+                  "2024": 0.7805,
+                  "2025": 0.7808,
+                  "2026": 0.7977
+                },
+                "months": 36,
+                "ci_low": 0.7704
+              }
+            },
+            "dwustronne_0.9": {
+              "z_publikacja": {
+                "cases": 463,
+                "coverage": 0.8251,
+                "by_year": {
+                  "2024": 0.7095,
+                  "2025": 0.8321,
+                  "2026": 0.9542
+                },
+                "months": 29,
+                "ci_low": 0.7002
+              },
+              "bez_publikacji": {
+                "cases": 14696,
+                "coverage": 0.8975,
+                "by_year": {
+                  "2024": 0.8987,
+                  "2025": 0.8871,
+                  "2026": 0.9087
+                },
+                "months": 36,
+                "ci_low": 0.8861
+              }
+            },
+            "dwustronne_0.95": {
+              "z_publikacja": {
+                "cases": 463,
+                "coverage": 0.9136,
+                "by_year": {
+                  "2024": 0.8492,
+                  "2025": 0.916,
+                  "2026": 0.9869
+                },
+                "months": 29,
+                "ci_low": 0.8414
+              },
+              "bez_publikacji": {
+                "cases": 14696,
+                "coverage": 0.9492,
+                "by_year": {
+                  "2024": 0.9557,
+                  "2025": 0.9408,
+                  "2026": 0.952
+                },
+                "months": 36,
+                "ci_low": 0.9408
+              }
+            },
+            "nie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 463,
+                "coverage": 0.8985,
+                "by_year": {
+                  "2024": 0.8715,
+                  "2025": 0.9924,
+                  "2026": 0.8497
+                },
+                "months": 29,
+                "ci_low": 0.8345
+              },
+              "bez_publikacji": {
+                "cases": 14696,
+                "coverage": 0.8932,
+                "by_year": {
+                  "2024": 0.8893,
+                  "2025": 0.8886,
+                  "2026": 0.9034
+                },
+                "months": 36,
+                "ci_low": 0.873
+              }
+            },
+            "nie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 463,
+                "coverage": 0.9698,
+                "by_year": {
+                  "2024": 0.9441,
+                  "2025": 1.0,
+                  "2026": 0.9739
+                },
+                "months": 29,
+                "ci_low": 0.9348
+              },
+              "bez_publikacji": {
+                "cases": 14696,
+                "coverage": 0.9489,
+                "by_year": {
+                  "2024": 0.948,
+                  "2025": 0.9365,
+                  "2026": 0.9652
+                },
+                "months": 36,
+                "ci_low": 0.9349
+              }
+            },
+            "nie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 463,
+                "coverage": 0.7732,
+                "by_year": {
+                  "2024": 0.6927,
+                  "2025": 0.6947,
+                  "2026": 0.9346
+                },
+                "months": 29,
+                "ci_low": 0.6336
+              },
+              "bez_publikacji": {
+                "cases": 14696,
+                "coverage": 0.8925,
+                "by_year": {
+                  "2024": 0.8912,
+                  "2025": 0.8922,
+                  "2026": 0.8943
+                },
+                "months": 36,
+                "ci_low": 0.878
+              }
+            },
+            "nie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 463,
+                "coverage": 0.8553,
+                "by_year": {
+                  "2024": 0.7654,
+                  "2025": 0.8321,
+                  "2026": 0.9804
+                },
+                "months": 29,
+                "ci_low": 0.7307
+              },
+              "bez_publikacji": {
+                "cases": 14696,
+                "coverage": 0.9486,
+                "by_year": {
+                  "2024": 0.9507,
+                  "2025": 0.9506,
+                  "2026": 0.9435
+                },
+                "months": 36,
+                "ci_low": 0.9408
+              }
+            },
+            "nie_dotknie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 463,
+                "coverage": 0.8942,
+                "by_year": {
+                  "2024": 0.8883,
+                  "2025": 1.0,
+                  "2026": 0.8105
+                },
+                "months": 29,
+                "ci_low": 0.8031
+              },
+              "bez_publikacji": {
+                "cases": 14696,
+                "coverage": 0.9026,
+                "by_year": {
+                  "2024": 0.9125,
+                  "2025": 0.8954,
+                  "2026": 0.8999
+                },
+                "months": 36,
+                "ci_low": 0.8818
+              }
+            },
+            "nie_dotknie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 463,
+                "coverage": 0.9762,
+                "by_year": {
+                  "2024": 0.9497,
+                  "2025": 1.0,
+                  "2026": 0.9869
+                },
+                "months": 29,
+                "ci_low": 0.9404
+              },
+              "bez_publikacji": {
+                "cases": 14696,
+                "coverage": 0.9543,
+                "by_year": {
+                  "2024": 0.9592,
+                  "2025": 0.9465,
+                  "2026": 0.9581
+                },
+                "months": 36,
+                "ci_low": 0.9415
+              }
+            },
+            "nie_dotknie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 463,
+                "coverage": 0.8078,
+                "by_year": {
+                  "2024": 0.7374,
+                  "2025": 0.7557,
+                  "2026": 0.9346
+                },
+                "months": 29,
+                "ci_low": 0.6788
+              },
+              "bez_publikacji": {
+                "cases": 14696,
+                "coverage": 0.8979,
+                "by_year": {
+                  "2024": 0.9074,
+                  "2025": 0.8943,
+                  "2026": 0.8911
+                },
+                "months": 36,
+                "ci_low": 0.8825
+              }
+            },
+            "nie_dotknie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 463,
+                "coverage": 0.892,
+                "by_year": {
+                  "2024": 0.838,
+                  "2025": 0.8779,
+                  "2026": 0.9673
+                },
+                "months": 29,
+                "ci_low": 0.8
+              },
+              "bez_publikacji": {
+                "cases": 14696,
+                "coverage": 0.9511,
+                "by_year": {
+                  "2024": 0.9596,
+                  "2025": 0.9521,
+                  "2026": 0.9397
+                },
+                "months": 36,
+                "ci_low": 0.9416
+              }
+            }
+          },
+          "niskie": {
+            "dwustronne_0.8": {
+              "z_publikacja": {
+                "cases": 848,
+                "coverage": 0.6427,
+                "by_year": {
+                  "2024": 0.5927,
+                  "2025": 0.6541,
+                  "2026": 0.6758
+                },
+                "months": 32,
+                "ci_low": 0.5487
+              },
+              "bez_publikacji": {
+                "cases": 14914,
+                "coverage": 0.8021,
+                "by_year": {
+                  "2024": 0.7944,
+                  "2025": 0.7994,
+                  "2026": 0.8129
+                },
+                "months": 36,
+                "ci_low": 0.7897
+              }
+            },
+            "dwustronne_0.9": {
+              "z_publikacja": {
+                "cases": 848,
+                "coverage": 0.8219,
+                "by_year": {
+                  "2024": 0.7823,
+                  "2025": 0.8343,
+                  "2026": 0.8438
+                },
+                "months": 32,
+                "ci_low": 0.754
+              },
+              "bez_publikacji": {
+                "cases": 14914,
+                "coverage": 0.9008,
+                "by_year": {
+                  "2024": 0.8971,
+                  "2025": 0.8971,
+                  "2026": 0.9084
+                },
+                "months": 36,
+                "ci_low": 0.8962
+              }
+            },
+            "dwustronne_0.95": {
+              "z_publikacja": {
+                "cases": 848,
+                "coverage": 0.9281,
+                "by_year": {
+                  "2024": 0.9032,
+                  "2025": 0.9157,
+                  "2026": 0.9688
+                },
+                "months": 32,
+                "ci_low": 0.901
+              },
+              "bez_publikacji": {
+                "cases": 14914,
+                "coverage": 0.9539,
+                "by_year": {
+                  "2024": 0.9519,
+                  "2025": 0.9507,
+                  "2026": 0.9593
+                },
+                "months": 36,
+                "ci_low": 0.95
+              }
+            },
+            "nie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 848,
+                "coverage": 0.8703,
+                "by_year": {
+                  "2024": 0.7702,
+                  "2025": 0.9651,
+                  "2026": 0.8398
+                },
+                "months": 32,
+                "ci_low": 0.8107
+              },
+              "bez_publikacji": {
+                "cases": 14914,
+                "coverage": 0.8964,
+                "by_year": {
+                  "2024": 0.8983,
+                  "2025": 0.8881,
+                  "2026": 0.9033
+                },
+                "months": 36,
+                "ci_low": 0.8853
+              }
+            },
+            "nie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 848,
+                "coverage": 0.9528,
+                "by_year": {
+                  "2024": 0.9073,
+                  "2025": 0.9971,
+                  "2026": 0.9375
+                },
+                "months": 32,
+                "ci_low": 0.9253
+              },
+              "bez_publikacji": {
+                "cases": 14914,
+                "coverage": 0.9481,
+                "by_year": {
+                  "2024": 0.9472,
+                  "2025": 0.9444,
+                  "2026": 0.9529
+                },
+                "months": 36,
+                "ci_low": 0.9384
+              }
+            },
+            "nie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 848,
+                "coverage": 0.7724,
+                "by_year": {
+                  "2024": 0.8226,
+                  "2025": 0.689,
+                  "2026": 0.8359
+                },
+                "months": 32,
+                "ci_low": 0.7029
+              },
+              "bez_publikacji": {
+                "cases": 14914,
+                "coverage": 0.9057,
+                "by_year": {
+                  "2024": 0.8961,
+                  "2025": 0.9113,
+                  "2026": 0.9097
+                },
+                "months": 36,
+                "ci_low": 0.8907
+              }
+            },
+            "nie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 848,
+                "coverage": 0.8691,
+                "by_year": {
+                  "2024": 0.875,
+                  "2025": 0.8372,
+                  "2026": 0.9062
+                },
+                "months": 32,
+                "ci_low": 0.8125
+              },
+              "bez_publikacji": {
+                "cases": 14914,
+                "coverage": 0.9527,
+                "by_year": {
+                  "2024": 0.9499,
+                  "2025": 0.9526,
+                  "2026": 0.9556
+                },
+                "months": 36,
+                "ci_low": 0.9433
+              }
+            },
+            "nie_dotknie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 848,
+                "coverage": 0.8844,
+                "by_year": {
+                  "2024": 0.7984,
+                  "2025": 0.9913,
+                  "2026": 0.8242
+                },
+                "months": 32,
+                "ci_low": 0.8196
+              },
+              "bez_publikacji": {
+                "cases": 14914,
+                "coverage": 0.9045,
+                "by_year": {
+                  "2024": 0.9036,
+                  "2025": 0.909,
+                  "2026": 0.9008
+                },
+                "months": 36,
+                "ci_low": 0.8905
+              }
+            },
+            "nie_dotknie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 848,
+                "coverage": 0.954,
+                "by_year": {
+                  "2024": 0.9032,
+                  "2025": 1.0,
+                  "2026": 0.9414
+                },
+                "months": 32,
+                "ci_low": 0.9234
+              },
+              "bez_publikacji": {
+                "cases": 14914,
+                "coverage": 0.9543,
+                "by_year": {
+                  "2024": 0.9497,
+                  "2025": 0.9569,
+                  "2026": 0.9564
+                },
+                "months": 36,
+                "ci_low": 0.944
+              }
+            },
+            "nie_dotknie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 848,
+                "coverage": 0.7795,
+                "by_year": {
+                  "2024": 0.8306,
+                  "2025": 0.7297,
+                  "2026": 0.7969
+                },
+                "months": 32,
+                "ci_low": 0.7132
+              },
+              "bez_publikacji": {
+                "cases": 14914,
+                "coverage": 0.9071,
+                "by_year": {
+                  "2024": 0.9074,
+                  "2025": 0.9172,
+                  "2026": 0.896
+                },
+                "months": 36,
+                "ci_low": 0.8936
+              }
+            },
+            "nie_dotknie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 848,
+                "coverage": 0.8927,
+                "by_year": {
+                  "2024": 0.9153,
+                  "2025": 0.8634,
+                  "2026": 0.9102
+                },
+                "months": 32,
+                "ci_low": 0.856
+              },
+              "bez_publikacji": {
+                "cases": 14914,
+                "coverage": 0.9533,
+                "by_year": {
+                  "2024": 0.9581,
+                  "2025": 0.9558,
+                  "2026": 0.9456
+                },
+                "months": 36,
+                "ci_low": 0.9448
+              }
+            }
+          },
+          "zwykle": {
+            "dwustronne_0.8": {
+              "z_publikacja": {
+                "cases": 1633,
+                "coverage": 0.7422,
+                "by_year": {
+                  "2024": 0.7597,
+                  "2025": 0.7857,
+                  "2026": 0.6886
+                },
+                "months": 33,
+                "ci_low": 0.661
+              },
+              "bez_publikacji": {
+                "cases": 23315,
+                "coverage": 0.7983,
+                "by_year": {
+                  "2024": 0.7982,
+                  "2025": 0.7894,
+                  "2026": 0.8083
+                },
+                "months": 36,
+                "ci_low": 0.7869
+              }
+            },
+            "dwustronne_0.9": {
+              "z_publikacja": {
+                "cases": 1633,
+                "coverage": 0.8641,
+                "by_year": {
+                  "2024": 0.882,
+                  "2025": 0.8768,
+                  "2026": 0.8386
+                },
+                "months": 33,
+                "ci_low": 0.8125
+              },
+              "bez_publikacji": {
+                "cases": 23315,
+                "coverage": 0.8984,
+                "by_year": {
+                  "2024": 0.8988,
+                  "2025": 0.8902,
+                  "2026": 0.907
+                },
+                "months": 36,
+                "ci_low": 0.8903
+              }
+            },
+            "dwustronne_0.95": {
+              "z_publikacja": {
+                "cases": 1633,
+                "coverage": 0.943,
+                "by_year": {
+                  "2024": 0.9528,
+                  "2025": 0.9464,
+                  "2026": 0.9325
+                },
+                "months": 33,
+                "ci_low": 0.9169
+              },
+              "bez_publikacji": {
+                "cases": 23315,
+                "coverage": 0.9511,
+                "by_year": {
+                  "2024": 0.9544,
+                  "2025": 0.9443,
+                  "2026": 0.955
+                },
+                "months": 36,
+                "ci_low": 0.9443
+              }
+            },
+            "nie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 1633,
+                "coverage": 0.9112,
+                "by_year": {
+                  "2024": 0.9077,
+                  "2025": 0.9536,
+                  "2026": 0.8748
+                },
+                "months": 33,
+                "ci_low": 0.8779
+              },
+              "bez_publikacji": {
+                "cases": 23315,
+                "coverage": 0.8896,
+                "by_year": {
+                  "2024": 0.8961,
+                  "2025": 0.8748,
+                  "2026": 0.899
+                },
+                "months": 36,
+                "ci_low": 0.8795
+              }
+            },
+            "nie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 1633,
+                "coverage": 0.9559,
+                "by_year": {
+                  "2024": 0.9549,
+                  "2025": 0.9714,
+                  "2026": 0.9423
+                },
+                "months": 33,
+                "ci_low": 0.9326
+              },
+              "bez_publikacji": {
+                "cases": 23315,
+                "coverage": 0.9452,
+                "by_year": {
+                  "2024": 0.9454,
+                  "2025": 0.937,
+                  "2026": 0.9539
+                },
+                "months": 36,
+                "ci_low": 0.9375
+              }
+            },
+            "nie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 1633,
+                "coverage": 0.831,
+                "by_year": {
+                  "2024": 0.8519,
+                  "2025": 0.8321,
+                  "2026": 0.8138
+                },
+                "months": 33,
+                "ci_low": 0.7683
+              },
+              "bez_publikacji": {
+                "cases": 23315,
+                "coverage": 0.9087,
+                "by_year": {
+                  "2024": 0.9021,
+                  "2025": 0.9146,
+                  "2026": 0.9093
+                },
+                "months": 36,
+                "ci_low": 0.8958
+              }
+            },
+            "nie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 1633,
+                "coverage": 0.9081,
+                "by_year": {
+                  "2024": 0.927,
+                  "2025": 0.9054,
+                  "2026": 0.8962
+                },
+                "months": 33,
+                "ci_low": 0.8688
+              },
+              "bez_publikacji": {
+                "cases": 23315,
+                "coverage": 0.9532,
+                "by_year": {
+                  "2024": 0.9534,
+                  "2025": 0.9532,
+                  "2026": 0.9531
+                },
+                "months": 36,
+                "ci_low": 0.9443
+              }
+            },
+            "nie_dotknie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 1633,
+                "coverage": 0.9228,
+                "by_year": {
+                  "2024": 0.9185,
+                  "2025": 0.9393,
+                  "2026": 0.911
+                },
+                "months": 33,
+                "ci_low": 0.8973
+              },
+              "bez_publikacji": {
+                "cases": 23315,
+                "coverage": 0.9004,
+                "by_year": {
+                  "2024": 0.9042,
+                  "2025": 0.8964,
+                  "2026": 0.9008
+                },
+                "months": 36,
+                "ci_low": 0.8872
+              }
+            },
+            "nie_dotknie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 1633,
+                "coverage": 0.9718,
+                "by_year": {
+                  "2024": 0.9785,
+                  "2025": 0.9857,
+                  "2026": 0.9539
+                },
+                "months": 33,
+                "ci_low": 0.9558
+              },
+              "bez_publikacji": {
+                "cases": 23315,
+                "coverage": 0.9522,
+                "by_year": {
+                  "2024": 0.9558,
+                  "2025": 0.9502,
+                  "2026": 0.9506
+                },
+                "months": 36,
+                "ci_low": 0.9429
+              }
+            },
+            "nie_dotknie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 1633,
+                "coverage": 0.8334,
+                "by_year": {
+                  "2024": 0.8476,
+                  "2025": 0.8446,
+                  "2026": 0.8122
+                },
+                "months": 33,
+                "ci_low": 0.774
+              },
+              "bez_publikacji": {
+                "cases": 23315,
+                "coverage": 0.908,
+                "by_year": {
+                  "2024": 0.9158,
+                  "2025": 0.9156,
+                  "2026": 0.8913
+                },
+                "months": 36,
+                "ci_low": 0.8941
+              }
+            },
+            "nie_dotknie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 1633,
+                "coverage": 0.9137,
+                "by_year": {
+                  "2024": 0.927,
+                  "2025": 0.925,
+                  "2026": 0.8929
+                },
+                "months": 33,
+                "ci_low": 0.872
+              },
+              "bez_publikacji": {
+                "cases": 23315,
+                "coverage": 0.9537,
+                "by_year": {
+                  "2024": 0.9617,
+                  "2025": 0.9561,
+                  "2026": 0.9425
+                },
+                "months": 36,
+                "ci_low": 0.9429
+              }
+            }
+          },
+          "wysokie": {
+            "dwustronne_0.8": {
+              "z_publikacja": {
+                "cases": 917,
+                "coverage": 0.8048,
+                "by_year": {
+                  "2024": 0.7484,
+                  "2025": 0.8462,
+                  "2026": 0.8225
+                },
+                "months": 34,
+                "ci_low": 0.7718
+              },
+              "bez_publikacji": {
+                "cases": 15788,
+                "coverage": 0.8034,
+                "by_year": {
+                  "2024": 0.8076,
+                  "2025": 0.8116,
+                  "2026": 0.7897
+                },
+                "months": 36,
+                "ci_low": 0.7932
+              }
+            },
+            "dwustronne_0.9": {
+              "z_publikacja": {
+                "cases": 917,
+                "coverage": 0.9182,
+                "by_year": {
+                  "2024": 0.902,
+                  "2025": 0.9158,
+                  "2026": 0.9349
+                },
+                "months": 34,
+                "ci_low": 0.8897
+              },
+              "bez_publikacji": {
+                "cases": 15788,
+                "coverage": 0.8995,
+                "by_year": {
+                  "2024": 0.903,
+                  "2025": 0.9054,
+                  "2026": 0.8892
+                },
+                "months": 36,
+                "ci_low": 0.8887
+              }
+            },
+            "dwustronne_0.95": {
+              "z_publikacja": {
+                "cases": 917,
+                "coverage": 0.9651,
+                "by_year": {
+                  "2024": 0.9673,
+                  "2025": 0.9487,
+                  "2026": 0.9763
+                },
+                "months": 34,
+                "ci_low": 0.9442
+              },
+              "bez_publikacji": {
+                "cases": 15788,
+                "coverage": 0.948,
+                "by_year": {
+                  "2024": 0.9475,
+                  "2025": 0.9515,
+                  "2026": 0.9446
+                },
+                "months": 36,
+                "ci_low": 0.9394
+              }
+            },
+            "nie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 917,
+                "coverage": 0.9106,
+                "by_year": {
+                  "2024": 0.9281,
+                  "2025": 0.9121,
+                  "2026": 0.8935
+                },
+                "months": 34,
+                "ci_low": 0.8728
+              },
+              "bez_publikacji": {
+                "cases": 15788,
+                "coverage": 0.889,
+                "by_year": {
+                  "2024": 0.8959,
+                  "2025": 0.8897,
+                  "2026": 0.8807
+                },
+                "months": 36,
+                "ci_low": 0.8714
+              }
+            },
+            "nie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 917,
+                "coverage": 0.9597,
+                "by_year": {
+                  "2024": 0.9771,
+                  "2025": 0.9377,
+                  "2026": 0.9615
+                },
+                "months": 34,
+                "ci_low": 0.93
+              },
+              "bez_publikacji": {
+                "cases": 15788,
+                "coverage": 0.9412,
+                "by_year": {
+                  "2024": 0.9445,
+                  "2025": 0.946,
+                  "2026": 0.932
+                },
+                "months": 36,
+                "ci_low": 0.9246
+              }
+            },
+            "nie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 917,
+                "coverage": 0.8942,
+                "by_year": {
+                  "2024": 0.8203,
+                  "2025": 0.9341,
+                  "2026": 0.929
+                },
+                "months": 34,
+                "ci_low": 0.8511
+              },
+              "bez_publikacji": {
+                "cases": 15788,
+                "coverage": 0.9144,
+                "by_year": {
+                  "2024": 0.9117,
+                  "2025": 0.9219,
+                  "2026": 0.9089
+                },
+                "months": 36,
+                "ci_low": 0.9003
+              }
+            },
+            "nie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 917,
+                "coverage": 0.9586,
+                "by_year": {
+                  "2024": 0.9248,
+                  "2025": 0.978,
+                  "2026": 0.9734
+                },
+                "months": 34,
+                "ci_low": 0.9399
+              },
+              "bez_publikacji": {
+                "cases": 15788,
+                "coverage": 0.9584,
+                "by_year": {
+                  "2024": 0.9584,
+                  "2025": 0.9594,
+                  "2026": 0.9572
+                },
+                "months": 36,
+                "ci_low": 0.9486
+              }
+            },
+            "nie_dotknie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 917,
+                "coverage": 0.9204,
+                "by_year": {
+                  "2024": 0.9216,
+                  "2025": 0.9341,
+                  "2026": 0.9083
+                },
+                "months": 34,
+                "ci_low": 0.8866
+              },
+              "bez_publikacji": {
+                "cases": 15788,
+                "coverage": 0.8974,
+                "by_year": {
+                  "2024": 0.8889,
+                  "2025": 0.9104,
+                  "2026": 0.8923
+                },
+                "months": 36,
+                "ci_low": 0.8745
+              }
+            },
+            "nie_dotknie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 917,
+                "coverage": 0.9706,
+                "by_year": {
+                  "2024": 0.9902,
+                  "2025": 0.956,
+                  "2026": 0.9645
+                },
+                "months": 34,
+                "ci_low": 0.9451
+              },
+              "bez_publikacji": {
+                "cases": 15788,
+                "coverage": 0.9446,
+                "by_year": {
+                  "2024": 0.9455,
+                  "2025": 0.957,
+                  "2026": 0.93
+                },
+                "months": 36,
+                "ci_low": 0.922
+              }
+            },
+            "nie_dotknie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 917,
+                "coverage": 0.9106,
+                "by_year": {
+                  "2024": 0.8693,
+                  "2025": 0.9341,
+                  "2026": 0.929
+                },
+                "months": 34,
+                "ci_low": 0.8774
+              },
+              "bez_publikacji": {
+                "cases": 15788,
+                "coverage": 0.9158,
+                "by_year": {
+                  "2024": 0.9245,
+                  "2025": 0.9243,
+                  "2026": 0.897
+                },
+                "months": 36,
+                "ci_low": 0.9003
+              }
+            },
+            "nie_dotknie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 917,
+                "coverage": 0.9716,
+                "by_year": {
+                  "2024": 0.9608,
+                  "2025": 0.9853,
+                  "2026": 0.9704
+                },
+                "months": 34,
+                "ci_low": 0.9557
+              },
+              "bez_publikacji": {
+                "cases": 15788,
+                "coverage": 0.959,
+                "by_year": {
+                  "2024": 0.9657,
+                  "2025": 0.9618,
+                  "2026": 0.9487
+                },
+                "months": 36,
+                "ci_low": 0.9492
+              }
+            }
+          },
+          "bardzo_wysokie": {
+            "dwustronne_0.8": {
+              "z_publikacja": {
+                "cases": 639,
+                "coverage": 0.7872,
+                "by_year": {
+                  "2024": 0.7126,
+                  "2025": 0.9198,
+                  "2026": 0.7558
+                },
+                "months": 32,
+                "ci_low": 0.681
+              },
+              "bez_publikacji": {
+                "cases": 12223,
+                "coverage": 0.7907,
+                "by_year": {
+                  "2024": 0.771,
+                  "2025": 0.8193,
+                  "2026": 0.7869
+                },
+                "months": 36,
+                "ci_low": 0.7681
+              }
+            },
+            "dwustronne_0.9": {
+              "z_publikacja": {
+                "cases": 639,
+                "coverage": 0.9171,
+                "by_year": {
+                  "2024": 0.8827,
+                  "2025": 0.9858,
+                  "2026": 0.8837
+                },
+                "months": 32,
+                "ci_low": 0.8659
+              },
+              "bez_publikacji": {
+                "cases": 12223,
+                "coverage": 0.8926,
+                "by_year": {
+                  "2024": 0.882,
+                  "2025": 0.915,
+                  "2026": 0.8842
+                },
+                "months": 36,
+                "ci_low": 0.8783
+              }
+            },
+            "dwustronne_0.95": {
+              "z_publikacja": {
+                "cases": 639,
+                "coverage": 0.9718,
+                "by_year": {
+                  "2024": 0.9589,
+                  "2025": 0.9906,
+                  "2026": 0.9767
+                },
+                "months": 32,
+                "ci_low": 0.9512
+              },
+              "bez_publikacji": {
+                "cases": 12223,
+                "coverage": 0.9453,
+                "by_year": {
+                  "2024": 0.9386,
+                  "2025": 0.9625,
+                  "2026": 0.9374
+                },
+                "months": 36,
+                "ci_low": 0.9363
+              }
+            },
+            "nie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 639,
+                "coverage": 0.9264,
+                "by_year": {
+                  "2024": 0.9326,
+                  "2025": 0.967,
+                  "2026": 0.8023
+                },
+                "months": 32,
+                "ci_low": 0.7922
+              },
+              "bez_publikacji": {
+                "cases": 12223,
+                "coverage": 0.8887,
+                "by_year": {
+                  "2024": 0.8952,
+                  "2025": 0.9059,
+                  "2026": 0.8659
+                },
+                "months": 36,
+                "ci_low": 0.8662
+              }
+            },
+            "nie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 639,
+                "coverage": 0.9703,
+                "by_year": {
+                  "2024": 0.9707,
+                  "2025": 0.9906,
+                  "2026": 0.9186
+                },
+                "months": 32,
+                "ci_low": 0.9095
+              },
+              "bez_publikacji": {
+                "cases": 12223,
+                "coverage": 0.9422,
+                "by_year": {
+                  "2024": 0.9452,
+                  "2025": 0.9554,
+                  "2026": 0.927
+                },
+                "months": 36,
+                "ci_low": 0.9262
+              }
+            },
+            "nie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 639,
+                "coverage": 0.8607,
+                "by_year": {
+                  "2024": 0.7801,
+                  "2025": 0.9528,
+                  "2026": 0.9535
+                },
+                "months": 32,
+                "ci_low": 0.7824
+              },
+              "bez_publikacji": {
+                "cases": 12223,
+                "coverage": 0.902,
+                "by_year": {
+                  "2024": 0.8758,
+                  "2025": 0.9133,
+                  "2026": 0.9211
+                },
+                "months": 36,
+                "ci_low": 0.8691
+              }
+            },
+            "nie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 639,
+                "coverage": 0.9468,
+                "by_year": {
+                  "2024": 0.912,
+                  "2025": 0.9953,
+                  "2026": 0.9651
+                },
+                "months": 32,
+                "ci_low": 0.9101
+              },
+              "bez_publikacji": {
+                "cases": 12223,
+                "coverage": 0.9503,
+                "by_year": {
+                  "2024": 0.9368,
+                  "2025": 0.9595,
+                  "2026": 0.9572
+                },
+                "months": 36,
+                "ci_low": 0.931
+              }
+            },
+            "nie_dotknie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 639,
+                "coverage": 0.9452,
+                "by_year": {
+                  "2024": 0.9413,
+                  "2025": 0.9717,
+                  "2026": 0.8953
+                },
+                "months": 32,
+                "ci_low": 0.8576
+              },
+              "bez_publikacji": {
+                "cases": 12223,
+                "coverage": 0.889,
+                "by_year": {
+                  "2024": 0.8813,
+                  "2025": 0.9005,
+                  "2026": 0.8872
+                },
+                "months": 36,
+                "ci_low": 0.8685
+              }
+            },
+            "nie_dotknie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 639,
+                "coverage": 0.989,
+                "by_year": {
+                  "2024": 0.9883,
+                  "2025": 0.9953,
+                  "2026": 0.9767
+                },
+                "months": 32,
+                "ci_low": 0.972
+              },
+              "bez_publikacji": {
+                "cases": 12223,
+                "coverage": 0.942,
+                "by_year": {
+                  "2024": 0.9282,
+                  "2025": 0.9617,
+                  "2026": 0.9396
+                },
+                "months": 36,
+                "ci_low": 0.9239
+              }
+            },
+            "nie_dotknie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 639,
+                "coverage": 0.9045,
+                "by_year": {
+                  "2024": 0.8592,
+                  "2025": 0.9764,
+                  "2026": 0.907
+                },
+                "months": 32,
+                "ci_low": 0.852
+              },
+              "bez_publikacji": {
+                "cases": 12223,
+                "coverage": 0.905,
+                "by_year": {
+                  "2024": 0.8818,
+                  "2025": 0.93,
+                  "2026": 0.9084
+                },
+                "months": 36,
+                "ci_low": 0.871
+              }
+            },
+            "nie_dotknie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 639,
+                "coverage": 0.9593,
+                "by_year": {
+                  "2024": 0.9326,
+                  "2025": 1.0,
+                  "2026": 0.9651
+                },
+                "months": 32,
+                "ci_low": 0.9264
+              },
+              "bez_publikacji": {
+                "cases": 12223,
+                "coverage": 0.9516,
+                "by_year": {
+                  "2024": 0.9394,
+                  "2025": 0.9672,
+                  "2026": 0.9512
+                },
+                "months": 36,
+                "ci_low": 0.9299
+              }
+            }
+          }
+        },
+        "osobne_kwantyle": {
+          "dwustronne_0.8": {
+            "z_publikacja": {
+              "cases": 2914,
+              "coverage": 0.7914,
+              "by_year": {
+                "2024": 0.7289,
+                "2025": 0.8346,
+                "2026": 0.7745
+              },
+              "months": 28,
+              "ci_low": 0.7397
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.7944,
+              "by_year": {
+                "2024": 0.7909,
+                "2025": 0.7956,
+                "2026": 0.7967
+              },
+              "months": 36,
+              "ci_low": 0.7891
+            }
+          },
+          "dwustronne_0.9": {
+            "z_publikacja": {
+              "cases": 2914,
+              "coverage": 0.9005,
+              "by_year": {
+                "2024": 0.8527,
+                "2025": 0.9202,
+                "2026": 0.901
+              },
+              "months": 28,
+              "ci_low": 0.8622
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.8973,
+              "by_year": {
+                "2024": 0.897,
+                "2025": 0.896,
+                "2026": 0.8989
+              },
+              "months": 36,
+              "ci_low": 0.8944
+            }
+          },
+          "dwustronne_0.95": {
+            "z_publikacja": {
+              "cases": 2914,
+              "coverage": 0.9489,
+              "by_year": {
+                "2024": 0.9155,
+                "2025": 0.9551,
+                "2026": 0.9567
+              },
+              "months": 28,
+              "ci_low": 0.9228
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.9494,
+              "by_year": {
+                "2024": 0.9507,
+                "2025": 0.948,
+                "2026": 0.9496
+              },
+              "months": 36,
+              "ci_low": 0.9463
+            }
+          },
+          "nie_ponizej_0.9": {
+            "z_publikacja": {
+              "cases": 2914,
+              "coverage": 0.8868,
+              "by_year": {
+                "2024": 0.8861,
+                "2025": 0.9177,
+                "2026": 0.8561
+              },
+              "months": 28,
+              "ci_low": 0.8397
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.8922,
+              "by_year": {
+                "2024": 0.8958,
+                "2025": 0.888,
+                "2026": 0.8928
+              },
+              "months": 36,
+              "ci_low": 0.882
+            }
+          },
+          "nie_ponizej_0.95": {
+            "z_publikacja": {
+              "cases": 2914,
+              "coverage": 0.9427,
+              "by_year": {
+                "2024": 0.9332,
+                "2025": 0.9584,
+                "2026": 0.9309
+              },
+              "months": 28,
+              "ci_low": 0.9106
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.9461,
+              "by_year": {
+                "2024": 0.9471,
+                "2025": 0.9433,
+                "2026": 0.9481
+              },
+              "months": 36,
+              "ci_low": 0.9378
+            }
+          },
+          "nie_powyzej_0.9": {
+            "z_publikacja": {
+              "cases": 2914,
+              "coverage": 0.9046,
+              "by_year": {
+                "2024": 0.8428,
+                "2025": 0.9169,
+                "2026": 0.9185
+              },
+              "months": 28,
+              "ci_low": 0.8712
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.9022,
+              "by_year": {
+                "2024": 0.8951,
+                "2025": 0.9076,
+                "2026": 0.904
+              },
+              "months": 36,
+              "ci_low": 0.8902
+            }
+          },
+          "nie_powyzej_0.95": {
+            "z_publikacja": {
+              "cases": 2914,
+              "coverage": 0.9578,
+              "by_year": {
+                "2024": 0.9194,
+                "2025": 0.9618,
+                "2026": 0.97
+              },
+              "months": 28,
+              "ci_low": 0.9358
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.9511,
+              "by_year": {
+                "2024": 0.95,
+                "2025": 0.9526,
+                "2026": 0.9507
+              },
+              "months": 36,
+              "ci_low": 0.9424
+            }
+          },
+          "nie_dotknie_ponizej_0.9": {
+            "z_publikacja": {
+              "cases": 2914,
+              "coverage": 0.908,
+              "by_year": {
+                "2024": 0.9293,
+                "2025": 0.9327,
+                "2026": 0.8744
+              },
+              "months": 28,
+              "ci_low": 0.8807
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.8999,
+              "by_year": {
+                "2024": 0.8991,
+                "2025": 0.903,
+                "2026": 0.8973
+              },
+              "months": 36,
+              "ci_low": 0.887
+            }
+          },
+          "nie_dotknie_ponizej_0.95": {
+            "z_publikacja": {
+              "cases": 2914,
+              "coverage": 0.9492,
+              "by_year": {
+                "2024": 0.9607,
+                "2025": 0.9576,
+                "2026": 0.9359
+              },
+              "months": 28,
+              "ci_low": 0.9275
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.9509,
+              "by_year": {
+                "2024": 0.9495,
+                "2025": 0.9547,
+                "2026": 0.9482
+              },
+              "months": 36,
+              "ci_low": 0.9402
+            }
+          },
+          "nie_dotknie_powyzej_0.9": {
+            "z_publikacja": {
+              "cases": 2914,
+              "coverage": 0.9173,
+              "by_year": {
+                "2024": 0.8959,
+                "2025": 0.9318,
+                "2026": 0.9118
+              },
+              "months": 28,
+              "ci_low": 0.8927
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.9041,
+              "by_year": {
+                "2024": 0.9071,
+                "2025": 0.9116,
+                "2026": 0.8928
+              },
+              "months": 36,
+              "ci_low": 0.8916
+            }
+          },
+          "nie_dotknie_powyzej_0.95": {
+            "z_publikacja": {
+              "cases": 2914,
+              "coverage": 0.9588,
+              "by_year": {
+                "2024": 0.943,
+                "2025": 0.9667,
+                "2026": 0.9576
+              },
+              "months": 28,
+              "ci_low": 0.9418
+            },
+            "bez_publikacji": {
+              "cases": 80936,
+              "coverage": 0.9526,
+              "by_year": {
+                "2024": 0.9574,
+                "2025": 0.9564,
+                "2026": 0.9431
+              },
+              "months": 36,
+              "ci_low": 0.9429
+            }
+          }
+        }
+      },
+      "168h": {
+        "share_with_event": 0.3631,
+        "wspolne_kwantyle": {
+          "dwustronne_0.8": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.791,
+              "by_year": {
+                "2024": 0.7398,
+                "2025": 0.8165,
+                "2026": 0.8187
+              },
+              "months": 34,
+              "ci_low": 0.7448
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.8066,
+              "by_year": {
+                "2024": 0.8178,
+                "2025": 0.8177,
+                "2026": 0.7812
+              },
+              "months": 35,
+              "ci_low": 0.7809
+            }
+          },
+          "dwustronne_0.9": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.893,
+              "by_year": {
+                "2024": 0.8591,
+                "2025": 0.9187,
+                "2026": 0.9022
+              },
+              "months": 34,
+              "ci_low": 0.8614
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.9027,
+              "by_year": {
+                "2024": 0.9225,
+                "2025": 0.9112,
+                "2026": 0.8706
+              },
+              "months": 35,
+              "ci_low": 0.878
+            }
+          },
+          "dwustronne_0.95": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.947,
+              "by_year": {
+                "2024": 0.9203,
+                "2025": 0.9675,
+                "2026": 0.9542
+              },
+              "months": 34,
+              "ci_low": 0.9248
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.9472,
+              "by_year": {
+                "2024": 0.9646,
+                "2025": 0.9539,
+                "2026": 0.9197
+              },
+              "months": 35,
+              "ci_low": 0.9268
+            }
+          },
+          "nie_ponizej_0.9": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.8879,
+              "by_year": {
+                "2024": 0.8688,
+                "2025": 0.911,
+                "2026": 0.8843
+              },
+              "months": 34,
+              "ci_low": 0.8389
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.8853,
+              "by_year": {
+                "2024": 0.9062,
+                "2025": 0.8728,
+                "2026": 0.8759
+              },
+              "months": 35,
+              "ci_low": 0.8502
+            }
+          },
+          "nie_ponizej_0.95": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.9418,
+              "by_year": {
+                "2024": 0.9271,
+                "2025": 0.9653,
+                "2026": 0.9329
+              },
+              "months": 34,
+              "ci_low": 0.9069
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.9425,
+              "by_year": {
+                "2024": 0.9614,
+                "2025": 0.9338,
+                "2026": 0.931
+              },
+              "months": 35,
+              "ci_low": 0.9182
+            }
+          },
+          "nie_powyzej_0.9": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.903,
+              "by_year": {
+                "2024": 0.871,
+                "2025": 0.9055,
+                "2026": 0.9344
+              },
+              "months": 34,
+              "ci_low": 0.866
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.9212,
+              "by_year": {
+                "2024": 0.9116,
+                "2025": 0.9448,
+                "2026": 0.9053
+              },
+              "months": 35,
+              "ci_low": 0.8854
+            }
+          },
+          "nie_powyzej_0.95": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.9512,
+              "by_year": {
+                "2024": 0.932,
+                "2025": 0.9534,
+                "2026": 0.9693
+              },
+              "months": 34,
+              "ci_low": 0.9224
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.9602,
+              "by_year": {
+                "2024": 0.9611,
+                "2025": 0.9774,
+                "2026": 0.9397
+              },
+              "months": 35,
+              "ci_low": 0.9344
+            }
+          },
+          "nie_dotknie_ponizej_0.9": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.9005,
+              "by_year": {
+                "2024": 0.8665,
+                "2025": 0.9215,
+                "2026": 0.9148
+              },
+              "months": 34,
+              "ci_low": 0.8545
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.891,
+              "by_year": {
+                "2024": 0.8869,
+                "2025": 0.8978,
+                "2026": 0.8878
+              },
+              "months": 35,
+              "ci_low": 0.8571
+            }
+          },
+          "nie_dotknie_ponizej_0.95": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.9546,
+              "by_year": {
+                "2024": 0.9388,
+                "2025": 0.9714,
+                "2026": 0.9539
+              },
+              "months": 34,
+              "ci_low": 0.9259
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.9429,
+              "by_year": {
+                "2024": 0.944,
+                "2025": 0.9468,
+                "2026": 0.9371
+              },
+              "months": 35,
+              "ci_low": 0.9194
+            }
+          },
+          "nie_dotknie_powyzej_0.9": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.9067,
+              "by_year": {
+                "2024": 0.8896,
+                "2025": 0.9088,
+                "2026": 0.9226
+              },
+              "months": 34,
+              "ci_low": 0.8671
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.9226,
+              "by_year": {
+                "2024": 0.9246,
+                "2025": 0.9497,
+                "2026": 0.8896
+              },
+              "months": 35,
+              "ci_low": 0.8853
+            }
+          },
+          "nie_dotknie_powyzej_0.95": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.9533,
+              "by_year": {
+                "2024": 0.9394,
+                "2025": 0.9587,
+                "2026": 0.9625
+              },
+              "months": 34,
+              "ci_low": 0.9245
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.9599,
+              "by_year": {
+                "2024": 0.9664,
+                "2025": 0.9772,
+                "2026": 0.933
+              },
+              "months": 35,
+              "ci_low": 0.9322
+            }
+          }
+        },
+        "by_bucket": {
+          "bardzo_niskie": {
+            "dwustronne_0.8": {
+              "z_publikacja": {
+                "cases": 5912,
+                "coverage": 0.8112,
+                "by_year": {
+                  "2024": 0.7382,
+                  "2025": 0.8608,
+                  "2026": 0.8299
+                },
+                "months": 34,
+                "ci_low": 0.7359
+              },
+              "bez_publikacji": {
+                "cases": 9163,
+                "coverage": 0.8219,
+                "by_year": {
+                  "2024": 0.865,
+                  "2025": 0.8225,
+                  "2026": 0.7607
+                },
+                "months": 35,
+                "ci_low": 0.7704
+              }
+            },
+            "dwustronne_0.9": {
+              "z_publikacja": {
+                "cases": 5912,
+                "coverage": 0.9088,
+                "by_year": {
+                  "2024": 0.8847,
+                  "2025": 0.9397,
+                  "2026": 0.9001
+                },
+                "months": 34,
+                "ci_low": 0.867
+              },
+              "bez_publikacji": {
+                "cases": 9163,
+                "coverage": 0.9174,
+                "by_year": {
+                  "2024": 0.9602,
+                  "2025": 0.9229,
+                  "2026": 0.8498
+                },
+                "months": 35,
+                "ci_low": 0.8784
+              }
+            },
+            "dwustronne_0.95": {
+              "z_publikacja": {
+                "cases": 5912,
+                "coverage": 0.957,
+                "by_year": {
+                  "2024": 0.9577,
+                  "2025": 0.9691,
+                  "2026": 0.944
+                },
+                "months": 34,
+                "ci_low": 0.9314
+              },
+              "bez_publikacji": {
+                "cases": 9163,
+                "coverage": 0.9557,
+                "by_year": {
+                  "2024": 0.9831,
+                  "2025": 0.967,
+                  "2026": 0.9014
+                },
+                "months": 35,
+                "ci_low": 0.9247
+              }
+            },
+            "nie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 5912,
+                "coverage": 0.897,
+                "by_year": {
+                  "2024": 0.8377,
+                  "2025": 0.974,
+                  "2026": 0.8743
+                },
+                "months": 34,
+                "ci_low": 0.8239
+              },
+              "bez_publikacji": {
+                "cases": 9163,
+                "coverage": 0.921,
+                "by_year": {
+                  "2024": 0.945,
+                  "2025": 0.9282,
+                  "2026": 0.8772
+                },
+                "months": 35,
+                "ci_low": 0.8824
+              }
+            },
+            "nie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 5912,
+                "coverage": 0.9493,
+                "by_year": {
+                  "2024": 0.9281,
+                  "2025": 0.9956,
+                  "2026": 0.9218
+                },
+                "months": 34,
+                "ci_low": 0.9079
+              },
+              "bez_publikacji": {
+                "cases": 9163,
+                "coverage": 0.9704,
+                "by_year": {
+                  "2024": 0.9949,
+                  "2025": 0.9685,
+                  "2026": 0.9388
+                },
+                "months": 35,
+                "ci_low": 0.95
+              }
+            },
+            "nie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 5912,
+                "coverage": 0.9142,
+                "by_year": {
+                  "2024": 0.9006,
+                  "2025": 0.8868,
+                  "2026": 0.9556
+                },
+                "months": 34,
+                "ci_low": 0.8655
+              },
+              "bez_publikacji": {
+                "cases": 9163,
+                "coverage": 0.9009,
+                "by_year": {
+                  "2024": 0.92,
+                  "2025": 0.8943,
+                  "2026": 0.8835
+                },
+                "months": 35,
+                "ci_low": 0.8566
+              }
+            },
+            "nie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 5912,
+                "coverage": 0.9596,
+                "by_year": {
+                  "2024": 0.9566,
+                  "2025": 0.9441,
+                  "2026": 0.9783
+                },
+                "months": 34,
+                "ci_low": 0.9289
+              },
+              "bez_publikacji": {
+                "cases": 9163,
+                "coverage": 0.947,
+                "by_year": {
+                  "2024": 0.9652,
+                  "2025": 0.9544,
+                  "2026": 0.9109
+                },
+                "months": 35,
+                "ci_low": 0.9171
+              }
+            },
+            "nie_dotknie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 5912,
+                "coverage": 0.9082,
+                "by_year": {
+                  "2024": 0.8345,
+                  "2025": 0.9902,
+                  "2026": 0.894
+                },
+                "months": 34,
+                "ci_low": 0.8305
+              },
+              "bez_publikacji": {
+                "cases": 9163,
+                "coverage": 0.9287,
+                "by_year": {
+                  "2024": 0.9444,
+                  "2025": 0.9349,
+                  "2026": 0.898
+                },
+                "months": 35,
+                "ci_low": 0.89
+              }
+            },
+            "nie_dotknie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 5912,
+                "coverage": 0.957,
+                "by_year": {
+                  "2024": 0.9413,
+                  "2025": 0.9995,
+                  "2026": 0.9283
+                },
+                "months": 34,
+                "ci_low": 0.9174
+              },
+              "bez_publikacji": {
+                "cases": 9163,
+                "coverage": 0.9727,
+                "by_year": {
+                  "2024": 0.9905,
+                  "2025": 0.9723,
+                  "2026": 0.9484
+                },
+                "months": 35,
+                "ci_low": 0.9523
+              }
+            },
+            "nie_dotknie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 5912,
+                "coverage": 0.9217,
+                "by_year": {
+                  "2024": 0.927,
+                  "2025": 0.8912,
+                  "2026": 0.948
+                },
+                "months": 34,
+                "ci_low": 0.8788
+              },
+              "bez_publikacji": {
+                "cases": 9163,
+                "coverage": 0.9073,
+                "by_year": {
+                  "2024": 0.931,
+                  "2025": 0.9129,
+                  "2026": 0.8664
+                },
+                "months": 35,
+                "ci_low": 0.8682
+              }
+            },
+            "nie_dotknie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 5912,
+                "coverage": 0.9609,
+                "by_year": {
+                  "2024": 0.9672,
+                  "2025": 0.9456,
+                  "2026": 0.9707
+                },
+                "months": 34,
+                "ci_low": 0.9344
+              },
+              "bez_publikacji": {
+                "cases": 9163,
+                "coverage": 0.9496,
+                "by_year": {
+                  "2024": 0.97,
+                  "2025": 0.9582,
+                  "2026": 0.9089
+                },
+                "months": 35,
+                "ci_low": 0.9204
+              }
+            }
+          },
+          "niskie": {
+            "dwustronne_0.8": {
+              "z_publikacja": {
+                "cases": 6110,
+                "coverage": 0.7843,
+                "by_year": {
+                  "2024": 0.7183,
+                  "2025": 0.7906,
+                  "2026": 0.8401
+                },
+                "months": 34,
+                "ci_low": 0.7238
+              },
+              "bez_publikacji": {
+                "cases": 9513,
+                "coverage": 0.8165,
+                "by_year": {
+                  "2024": 0.8066,
+                  "2025": 0.8321,
+                  "2026": 0.8101
+                },
+                "months": 35,
+                "ci_low": 0.7909
+              }
+            },
+            "dwustronne_0.9": {
+              "z_publikacja": {
+                "cases": 6110,
+                "coverage": 0.8933,
+                "by_year": {
+                  "2024": 0.8536,
+                  "2025": 0.9017,
+                  "2026": 0.9218
+                },
+                "months": 34,
+                "ci_low": 0.8483
+              },
+              "bez_publikacji": {
+                "cases": 9513,
+                "coverage": 0.9109,
+                "by_year": {
+                  "2024": 0.9218,
+                  "2025": 0.9246,
+                  "2026": 0.8834
+                },
+                "months": 35,
+                "ci_low": 0.8833
+              }
+            },
+            "dwustronne_0.95": {
+              "z_publikacja": {
+                "cases": 6110,
+                "coverage": 0.9489,
+                "by_year": {
+                  "2024": 0.9213,
+                  "2025": 0.9586,
+                  "2026": 0.9646
+                },
+                "months": 34,
+                "ci_low": 0.9205
+              },
+              "bez_publikacji": {
+                "cases": 9513,
+                "coverage": 0.9527,
+                "by_year": {
+                  "2024": 0.9696,
+                  "2025": 0.967,
+                  "2026": 0.9179
+                },
+                "months": 35,
+                "ci_low": 0.9258
+              }
+            },
+            "nie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 6110,
+                "coverage": 0.8918,
+                "by_year": {
+                  "2024": 0.8353,
+                  "2025": 0.9176,
+                  "2026": 0.9173
+                },
+                "months": 34,
+                "ci_low": 0.843
+              },
+              "bez_publikacji": {
+                "cases": 9513,
+                "coverage": 0.9064,
+                "by_year": {
+                  "2024": 0.8987,
+                  "2025": 0.9042,
+                  "2026": 0.9176
+                },
+                "months": 35,
+                "ci_low": 0.8741
+              }
+            },
+            "nie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 6110,
+                "coverage": 0.9466,
+                "by_year": {
+                  "2024": 0.8998,
+                  "2025": 0.9777,
+                  "2026": 0.9571
+                },
+                "months": 34,
+                "ci_low": 0.907
+              },
+              "bez_publikacji": {
+                "cases": 9513,
+                "coverage": 0.9557,
+                "by_year": {
+                  "2024": 0.9595,
+                  "2025": 0.9502,
+                  "2026": 0.9576
+                },
+                "months": 35,
+                "ci_low": 0.936
+              }
+            },
+            "nie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 6110,
+                "coverage": 0.8925,
+                "by_year": {
+                  "2024": 0.883,
+                  "2025": 0.873,
+                  "2026": 0.9228
+                },
+                "months": 34,
+                "ci_low": 0.8458
+              },
+              "bez_publikacji": {
+                "cases": 9513,
+                "coverage": 0.91,
+                "by_year": {
+                  "2024": 0.9078,
+                  "2025": 0.928,
+                  "2026": 0.8925
+                },
+                "months": 35,
+                "ci_low": 0.8659
+              }
+            },
+            "nie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 6110,
+                "coverage": 0.9466,
+                "by_year": {
+                  "2024": 0.9538,
+                  "2025": 0.924,
+                  "2026": 0.9646
+                },
+                "months": 34,
+                "ci_low": 0.9092
+              },
+              "bez_publikacji": {
+                "cases": 9513,
+                "coverage": 0.9551,
+                "by_year": {
+                  "2024": 0.9623,
+                  "2025": 0.9744,
+                  "2026": 0.9257
+                },
+                "months": 35,
+                "ci_low": 0.9187
+              }
+            },
+            "nie_dotknie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 6110,
+                "coverage": 0.8972,
+                "by_year": {
+                  "2024": 0.8211,
+                  "2025": 0.9304,
+                  "2026": 0.9332
+                },
+                "months": 34,
+                "ci_low": 0.8464
+              },
+              "bez_publikacji": {
+                "cases": 9513,
+                "coverage": 0.9084,
+                "by_year": {
+                  "2024": 0.8869,
+                  "2025": 0.9005,
+                  "2026": 0.9413
+                },
+                "months": 35,
+                "ci_low": 0.8685
+              }
+            },
+            "nie_dotknie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 6110,
+                "coverage": 0.9548,
+                "by_year": {
+                  "2024": 0.9103,
+                  "2025": 0.9813,
+                  "2026": 0.9681
+                },
+                "months": 34,
+                "ci_low": 0.9206
+              },
+              "bez_publikacji": {
+                "cases": 9513,
+                "coverage": 0.9521,
+                "by_year": {
+                  "2024": 0.9386,
+                  "2025": 0.9512,
+                  "2026": 0.9681
+                },
+                "months": 35,
+                "ci_low": 0.9274
+              }
+            },
+            "nie_dotknie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 6110,
+                "coverage": 0.907,
+                "by_year": {
+                  "2024": 0.9176,
+                  "2025": 0.8867,
+                  "2026": 0.9193
+                },
+                "months": 34,
+                "ci_low": 0.8607
+              },
+              "bez_publikacji": {
+                "cases": 9513,
+                "coverage": 0.9152,
+                "by_year": {
+                  "2024": 0.9215,
+                  "2025": 0.9441,
+                  "2026": 0.8759
+                },
+                "months": 35,
+                "ci_low": 0.8736
+              }
+            },
+            "nie_dotknie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 6110,
+                "coverage": 0.9532,
+                "by_year": {
+                  "2024": 0.9717,
+                  "2025": 0.9354,
+                  "2026": 0.9552
+                },
+                "months": 34,
+                "ci_low": 0.9194
+              },
+              "bez_publikacji": {
+                "cases": 9513,
+                "coverage": 0.9586,
+                "by_year": {
+                  "2024": 0.9745,
+                  "2025": 0.978,
+                  "2026": 0.9193
+                },
+                "months": 35,
+                "ci_low": 0.9209
+              }
+            }
+          },
+          "zwykle": {
+            "dwustronne_0.8": {
+              "z_publikacja": {
+                "cases": 9078,
+                "coverage": 0.7889,
+                "by_year": {
+                  "2024": 0.7314,
+                  "2025": 0.8113,
+                  "2026": 0.8223
+                },
+                "months": 34,
+                "ci_low": 0.7431
+              },
+              "bez_publikacji": {
+                "cases": 15687,
+                "coverage": 0.8097,
+                "by_year": {
+                  "2024": 0.8107,
+                  "2025": 0.8225,
+                  "2026": 0.7944
+                },
+                "months": 35,
+                "ci_low": 0.7759
+              }
+            },
+            "dwustronne_0.9": {
+              "z_publikacja": {
+                "cases": 9078,
+                "coverage": 0.8916,
+                "by_year": {
+                  "2024": 0.8448,
+                  "2025": 0.9199,
+                  "2026": 0.9077
+                },
+                "months": 34,
+                "ci_low": 0.8581
+              },
+              "bez_publikacji": {
+                "cases": 15687,
+                "coverage": 0.9051,
+                "by_year": {
+                  "2024": 0.9202,
+                  "2025": 0.9104,
+                  "2026": 0.8827
+                },
+                "months": 35,
+                "ci_low": 0.8737
+              }
+            },
+            "dwustronne_0.95": {
+              "z_publikacja": {
+                "cases": 9078,
+                "coverage": 0.9468,
+                "by_year": {
+                  "2024": 0.908,
+                  "2025": 0.9712,
+                  "2026": 0.9591
+                },
+                "months": 34,
+                "ci_low": 0.9241
+              },
+              "bez_publikacji": {
+                "cases": 15687,
+                "coverage": 0.9456,
+                "by_year": {
+                  "2024": 0.9611,
+                  "2025": 0.9466,
+                  "2026": 0.9274
+                },
+                "months": 35,
+                "ci_low": 0.9209
+              }
+            },
+            "nie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 9078,
+                "coverage": 0.8875,
+                "by_year": {
+                  "2024": 0.8503,
+                  "2025": 0.9027,
+                  "2026": 0.9084
+                },
+                "months": 34,
+                "ci_low": 0.8399
+              },
+              "bez_publikacji": {
+                "cases": 15687,
+                "coverage": 0.8801,
+                "by_year": {
+                  "2024": 0.8815,
+                  "2025": 0.8616,
+                  "2026": 0.8992
+                },
+                "months": 35,
+                "ci_low": 0.841
+              }
+            },
+            "nie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 9078,
+                "coverage": 0.9391,
+                "by_year": {
+                  "2024": 0.9076,
+                  "2025": 0.9574,
+                  "2026": 0.9506
+                },
+                "months": 34,
+                "ci_low": 0.904
+              },
+              "bez_publikacji": {
+                "cases": 15687,
+                "coverage": 0.9386,
+                "by_year": {
+                  "2024": 0.9452,
+                  "2025": 0.9234,
+                  "2026": 0.9485
+                },
+                "months": 35,
+                "ci_low": 0.9099
+              }
+            },
+            "nie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 9078,
+                "coverage": 0.9014,
+                "by_year": {
+                  "2024": 0.8812,
+                  "2025": 0.9086,
+                  "2026": 0.9139
+                },
+                "months": 34,
+                "ci_low": 0.8612
+              },
+              "bez_publikacji": {
+                "cases": 15687,
+                "coverage": 0.9296,
+                "by_year": {
+                  "2024": 0.9292,
+                  "2025": 0.9609,
+                  "2026": 0.8951
+                },
+                "months": 35,
+                "ci_low": 0.8881
+              }
+            },
+            "nie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 9078,
+                "coverage": 0.9525,
+                "by_year": {
+                  "2024": 0.9372,
+                  "2025": 0.9625,
+                  "2026": 0.9571
+                },
+                "months": 34,
+                "ci_low": 0.9228
+              },
+              "bez_publikacji": {
+                "cases": 15687,
+                "coverage": 0.9665,
+                "by_year": {
+                  "2024": 0.975,
+                  "2025": 0.987,
+                  "2026": 0.9342
+                },
+                "months": 35,
+                "ci_low": 0.9361
+              }
+            },
+            "nie_dotknie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 9078,
+                "coverage": 0.8936,
+                "by_year": {
+                  "2024": 0.8513,
+                  "2025": 0.8986,
+                  "2026": 0.9305
+                },
+                "months": 34,
+                "ci_low": 0.8472
+              },
+              "bez_publikacji": {
+                "cases": 15687,
+                "coverage": 0.8881,
+                "by_year": {
+                  "2024": 0.8731,
+                  "2025": 0.8781,
+                  "2026": 0.9156
+                },
+                "months": 35,
+                "ci_low": 0.8512
+              }
+            },
+            "nie_dotknie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 9078,
+                "coverage": 0.948,
+                "by_year": {
+                  "2024": 0.9182,
+                  "2025": 0.9603,
+                  "2026": 0.9646
+                },
+                "months": 34,
+                "ci_low": 0.9199
+              },
+              "bez_publikacji": {
+                "cases": 15687,
+                "coverage": 0.9359,
+                "by_year": {
+                  "2024": 0.9286,
+                  "2025": 0.9249,
+                  "2026": 0.9563
+                },
+                "months": 35,
+                "ci_low": 0.9062
+              }
+            },
+            "nie_dotknie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 9078,
+                "coverage": 0.9011,
+                "by_year": {
+                  "2024": 0.8944,
+                  "2025": 0.9102,
+                  "2026": 0.8979
+                },
+                "months": 34,
+                "ci_low": 0.8601
+              },
+              "bez_publikacji": {
+                "cases": 15687,
+                "coverage": 0.9313,
+                "by_year": {
+                  "2024": 0.9444,
+                  "2025": 0.9651,
+                  "2026": 0.8794
+                },
+                "months": 35,
+                "ci_low": 0.8875
+              }
+            },
+            "nie_dotknie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 9078,
+                "coverage": 0.9532,
+                "by_year": {
+                  "2024": 0.945,
+                  "2025": 0.9662,
+                  "2026": 0.9472
+                },
+                "months": 34,
+                "ci_low": 0.9244
+              },
+              "bez_publikacji": {
+                "cases": 15687,
+                "coverage": 0.9651,
+                "by_year": {
+                  "2024": 0.9797,
+                  "2025": 0.9861,
+                  "2026": 0.9258
+                },
+                "months": 35,
+                "ci_low": 0.9316
+              }
+            }
+          },
+          "wysokie": {
+            "dwustronne_0.8": {
+              "z_publikacja": {
+                "cases": 5558,
+                "coverage": 0.7675,
+                "by_year": {
+                  "2024": 0.7285,
+                  "2025": 0.7891,
+                  "2026": 0.7912
+                },
+                "months": 34,
+                "ci_low": 0.7048
+              },
+              "bez_publikacji": {
+                "cases": 11098,
+                "coverage": 0.7964,
+                "by_year": {
+                  "2024": 0.8158,
+                  "2025": 0.7994,
+                  "2026": 0.7727
+                },
+                "months": 35,
+                "ci_low": 0.7517
+              }
+            },
+            "dwustronne_0.9": {
+              "z_publikacja": {
+                "cases": 5558,
+                "coverage": 0.8739,
+                "by_year": {
+                  "2024": 0.837,
+                  "2025": 0.9049,
+                  "2026": 0.8853
+                },
+                "months": 34,
+                "ci_low": 0.8226
+              },
+              "bez_publikacji": {
+                "cases": 11098,
+                "coverage": 0.8932,
+                "by_year": {
+                  "2024": 0.9207,
+                  "2025": 0.8928,
+                  "2026": 0.8648
+                },
+                "months": 35,
+                "ci_low": 0.8586
+              }
+            },
+            "dwustronne_0.95": {
+              "z_publikacja": {
+                "cases": 5558,
+                "coverage": 0.9325,
+                "by_year": {
+                  "2024": 0.8895,
+                  "2025": 0.9663,
+                  "2026": 0.9484
+                },
+                "months": 34,
+                "ci_low": 0.891
+              },
+              "bez_publikacji": {
+                "cases": 11098,
+                "coverage": 0.9419,
+                "by_year": {
+                  "2024": 0.9593,
+                  "2025": 0.9426,
+                  "2026": 0.9228
+                },
+                "months": 35,
+                "ci_low": 0.9164
+              }
+            },
+            "nie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 5558,
+                "coverage": 0.8744,
+                "by_year": {
+                  "2024": 0.9048,
+                  "2025": 0.8515,
+                  "2026": 0.8623
+                },
+                "months": 34,
+                "ci_low": 0.8168
+              },
+              "bez_publikacji": {
+                "cases": 11098,
+                "coverage": 0.8582,
+                "by_year": {
+                  "2024": 0.8907,
+                  "2025": 0.8349,
+                  "2026": 0.8505
+                },
+                "months": 35,
+                "ci_low": 0.8034
+              }
+            },
+            "nie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 5558,
+                "coverage": 0.9325,
+                "by_year": {
+                  "2024": 0.9426,
+                  "2025": 0.9359,
+                  "2026": 0.9174
+                },
+                "months": 34,
+                "ci_low": 0.892
+              },
+              "bez_publikacji": {
+                "cases": 11098,
+                "coverage": 0.9234,
+                "by_year": {
+                  "2024": 0.9508,
+                  "2025": 0.9107,
+                  "2026": 0.909
+                },
+                "months": 35,
+                "ci_low": 0.8856
+              }
+            },
+            "nie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 5558,
+                "coverage": 0.8931,
+                "by_year": {
+                  "2024": 0.8238,
+                  "2025": 0.9376,
+                  "2026": 0.9289
+                },
+                "months": 34,
+                "ci_low": 0.8168
+              },
+              "bez_publikacji": {
+                "cases": 11098,
+                "coverage": 0.9383,
+                "by_year": {
+                  "2024": 0.9251,
+                  "2025": 0.9646,
+                  "2026": 0.9222
+                },
+                "months": 35,
+                "ci_low": 0.9008
+              }
+            },
+            "nie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 5558,
+                "coverage": 0.9413,
+                "by_year": {
+                  "2024": 0.8945,
+                  "2025": 0.9691,
+                  "2026": 0.9679
+                },
+                "months": 34,
+                "ci_low": 0.8828
+              },
+              "bez_publikacji": {
+                "cases": 11098,
+                "coverage": 0.9698,
+                "by_year": {
+                  "2024": 0.9699,
+                  "2025": 0.982,
+                  "2026": 0.9558
+                },
+                "months": 35,
+                "ci_low": 0.9464
+              }
+            },
+            "nie_dotknie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 5558,
+                "coverage": 0.8953,
+                "by_year": {
+                  "2024": 0.9057,
+                  "2025": 0.8723,
+                  "2026": 0.9065
+                },
+                "months": 34,
+                "ci_low": 0.8451
+              },
+              "bez_publikacji": {
+                "cases": 11098,
+                "coverage": 0.8642,
+                "by_year": {
+                  "2024": 0.8519,
+                  "2025": 0.8867,
+                  "2026": 0.8516
+                },
+                "months": 35,
+                "ci_low": 0.8099
+              }
+            },
+            "nie_dotknie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 5558,
+                "coverage": 0.9502,
+                "by_year": {
+                  "2024": 0.9543,
+                  "2025": 0.9466,
+                  "2026": 0.9489
+                },
+                "months": 34,
+                "ci_low": 0.9195
+              },
+              "bez_publikacji": {
+                "cases": 11098,
+                "coverage": 0.9273,
+                "by_year": {
+                  "2024": 0.9177,
+                  "2025": 0.9416,
+                  "2026": 0.9211
+                },
+                "months": 35,
+                "ci_low": 0.8913
+              }
+            },
+            "nie_dotknie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 5558,
+                "coverage": 0.8888,
+                "by_year": {
+                  "2024": 0.836,
+                  "2025": 0.9364,
+                  "2026": 0.9019
+                },
+                "months": 34,
+                "ci_low": 0.8093
+              },
+              "bez_publikacji": {
+                "cases": 11098,
+                "coverage": 0.9371,
+                "by_year": {
+                  "2024": 0.9423,
+                  "2025": 0.9575,
+                  "2026": 0.9085
+                },
+                "months": 35,
+                "ci_low": 0.8978
+              }
+            },
+            "nie_dotknie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 5558,
+                "coverage": 0.9419,
+                "by_year": {
+                  "2024": 0.892,
+                  "2025": 0.9753,
+                  "2026": 0.9662
+                },
+                "months": 34,
+                "ci_low": 0.8781
+              },
+              "bez_publikacji": {
+                "cases": 11098,
+                "coverage": 0.9696,
+                "by_year": {
+                  "2024": 0.977,
+                  "2025": 0.9782,
+                  "2026": 0.9521
+                },
+                "months": 35,
+                "ci_low": 0.9458
+              }
+            }
+          },
+          "bardzo_wysokie": {
+            "dwustronne_0.8": {
+              "z_publikacja": {
+                "cases": 4182,
+                "coverage": 0.8075,
+                "by_year": {
+                  "2024": 0.7911,
+                  "2025": 0.845,
+                  "2026": 0.7972
+                },
+                "months": 34,
+                "ci_low": 0.757
+              },
+              "bez_publikacji": {
+                "cases": 8631,
+                "coverage": 0.7867,
+                "by_year": {
+                  "2024": 0.7932,
+                  "2025": 0.811,
+                  "2026": 0.756
+                },
+                "months": 35,
+                "ci_low": 0.744
+              }
+            },
+            "dwustronne_0.9": {
+              "z_publikacja": {
+                "cases": 4182,
+                "coverage": 0.8984,
+                "by_year": {
+                  "2024": 0.8866,
+                  "2025": 0.9318,
+                  "2026": 0.8852
+                },
+                "months": 34,
+                "ci_low": 0.8516
+              },
+              "bez_publikacji": {
+                "cases": 8631,
+                "coverage": 0.8861,
+                "by_year": {
+                  "2024": 0.8885,
+                  "2025": 0.909,
+                  "2026": 0.8613
+                },
+                "months": 35,
+                "ci_low": 0.8555
+              }
+            },
+            "dwustronne_0.95": {
+              "z_publikacja": {
+                "cases": 4182,
+                "coverage": 0.95,
+                "by_year": {
+                  "2024": 0.9349,
+                  "2025": 0.9734,
+                  "2026": 0.9505
+                },
+                "months": 34,
+                "ci_low": 0.9122
+              },
+              "bez_publikacji": {
+                "cases": 8631,
+                "coverage": 0.9417,
+                "by_year": {
+                  "2024": 0.9517,
+                  "2025": 0.9528,
+                  "2026": 0.92
+                },
+                "months": 35,
+                "ci_low": 0.9168
+              }
+            },
+            "nie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 4182,
+                "coverage": 0.8883,
+                "by_year": {
+                  "2024": 0.927,
+                  "2025": 0.9017,
+                  "2026": 0.8223
+                },
+                "months": 34,
+                "ci_low": 0.829
+              },
+              "bez_publikacji": {
+                "cases": 8631,
+                "coverage": 0.8686,
+                "by_year": {
+                  "2024": 0.9329,
+                  "2025": 0.8439,
+                  "2026": 0.8221
+                },
+                "months": 35,
+                "ci_low": 0.8128
+              }
+            },
+            "nie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 4182,
+                "coverage": 0.9421,
+                "by_year": {
+                  "2024": 0.9697,
+                  "2025": 0.9548,
+                  "2026": 0.8923
+                },
+                "months": 34,
+                "ci_low": 0.8938
+              },
+              "bez_publikacji": {
+                "cases": 8631,
+                "coverage": 0.9298,
+                "by_year": {
+                  "2024": 0.9676,
+                  "2025": 0.925,
+                  "2026": 0.8929
+                },
+                "months": 35,
+                "ci_low": 0.893
+              }
+            },
+            "nie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 4182,
+                "coverage": 0.9192,
+                "by_year": {
+                  "2024": 0.8641,
+                  "2025": 0.9433,
+                  "2026": 0.9748
+                },
+                "months": 34,
+                "ci_low": 0.86
+              },
+              "bez_publikacji": {
+                "cases": 8631,
+                "coverage": 0.9181,
+                "by_year": {
+                  "2024": 0.8603,
+                  "2025": 0.9671,
+                  "2026": 0.9338
+                },
+                "months": 35,
+                "ci_low": 0.869
+              }
+            },
+            "nie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 4182,
+                "coverage": 0.9562,
+                "by_year": {
+                  "2024": 0.9169,
+                  "2025": 0.977,
+                  "2026": 0.9929
+                },
+                "months": 34,
+                "ci_low": 0.9102
+              },
+              "bez_publikacji": {
+                "cases": 8631,
+                "coverage": 0.9563,
+                "by_year": {
+                  "2024": 0.9209,
+                  "2025": 0.9839,
+                  "2026": 0.9683
+                },
+                "months": 35,
+                "ci_low": 0.9263
+              }
+            },
+            "nie_dotknie_ponizej_0.9": {
+              "z_publikacja": {
+                "cases": 4182,
+                "coverage": 0.9163,
+                "by_year": {
+                  "2024": 0.9293,
+                  "2025": 0.9221,
+                  "2026": 0.8931
+                },
+                "months": 34,
+                "ci_low": 0.8679
+              },
+              "bez_publikacji": {
+                "cases": 8631,
+                "coverage": 0.8713,
+                "by_year": {
+                  "2024": 0.8895,
+                  "2025": 0.9038,
+                  "2026": 0.8196
+                },
+                "months": 35,
+                "ci_low": 0.8027
+              }
+            },
+            "nie_dotknie_ponizej_0.95": {
+              "z_publikacja": {
+                "cases": 4182,
+                "coverage": 0.9711,
+                "by_year": {
+                  "2024": 0.9832,
+                  "2025": 0.9717,
+                  "2026": 0.9536
+                },
+                "months": 34,
+                "ci_low": 0.9386
+              },
+              "bez_publikacji": {
+                "cases": 8631,
+                "coverage": 0.9338,
+                "by_year": {
+                  "2024": 0.9569,
+                  "2025": 0.9616,
+                  "2026": 0.8815
+                },
+                "months": 35,
+                "ci_low": 0.8767
+              }
+            },
+            "nie_dotknie_powyzej_0.9": {
+              "z_publikacja": {
+                "cases": 4182,
+                "coverage": 0.9209,
+                "by_year": {
+                  "2024": 0.8731,
+                  "2025": 0.9362,
+                  "2026": 0.9741
+                },
+                "months": 34,
+                "ci_low": 0.8494
+              },
+              "bez_publikacji": {
+                "cases": 8631,
+                "coverage": 0.9126,
+                "by_year": {
+                  "2024": 0.8655,
+                  "2025": 0.9601,
+                  "2026": 0.9182
+                },
+                "months": 35,
+                "ci_low": 0.8631
+              }
+            },
+            "nie_dotknie_powyzej_0.95": {
+              "z_publikacja": {
+                "cases": 4182,
+                "coverage": 0.9582,
+                "by_year": {
+                  "2024": 0.9203,
+                  "2025": 0.9805,
+                  "2026": 0.9914
+                },
+                "months": 34,
+                "ci_low": 0.9067
+              },
+              "bez_publikacji": {
+                "cases": 8631,
+                "coverage": 0.9505,
+                "by_year": {
+                  "2024": 0.9183,
+                  "2025": 0.9806,
+                  "2026": 0.9566
+                },
+                "months": 35,
+                "ci_low": 0.9199
+              }
+            }
+          }
+        },
+        "osobne_kwantyle": {
+          "dwustronne_0.8": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.7887,
+              "by_year": {
+                "2024": 0.718,
+                "2025": 0.8265,
+                "2026": 0.8244
+              },
+              "months": 34,
+              "ci_low": 0.7372
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.8042,
+              "by_year": {
+                "2024": 0.8253,
+                "2025": 0.8098,
+                "2026": 0.7738
+              },
+              "months": 35,
+              "ci_low": 0.776
+            }
+          },
+          "dwustronne_0.9": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.884,
+              "by_year": {
+                "2024": 0.829,
+                "2025": 0.9221,
+                "2026": 0.903
+              },
+              "months": 34,
+              "ci_low": 0.8435
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.8994,
+              "by_year": {
+                "2024": 0.9252,
+                "2025": 0.9063,
+                "2026": 0.8625
+              },
+              "months": 35,
+              "ci_low": 0.8733
+            }
+          },
+          "dwustronne_0.95": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.9362,
+              "by_year": {
+                "2024": 0.8932,
+                "2025": 0.9688,
+                "2026": 0.9481
+              },
+              "months": 34,
+              "ci_low": 0.9054
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.9433,
+              "by_year": {
+                "2024": 0.9649,
+                "2025": 0.9484,
+                "2026": 0.913
+              },
+              "months": 35,
+              "ci_low": 0.9206
+            }
+          },
+          "nie_ponizej_0.9": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.8806,
+              "by_year": {
+                "2024": 0.8572,
+                "2025": 0.9132,
+                "2026": 0.8716
+              },
+              "months": 34,
+              "ci_low": 0.8291
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.8879,
+              "by_year": {
+                "2024": 0.9112,
+                "2025": 0.8717,
+                "2026": 0.88
+              },
+              "months": 35,
+              "ci_low": 0.8523
+            }
+          },
+          "nie_ponizej_0.95": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.9341,
+              "by_year": {
+                "2024": 0.9111,
+                "2025": 0.967,
+                "2026": 0.9244
+              },
+              "months": 34,
+              "ci_low": 0.8928
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.9426,
+              "by_year": {
+                "2024": 0.9617,
+                "2025": 0.9322,
+                "2026": 0.9328
+              },
+              "months": 35,
+              "ci_low": 0.919
+            }
+          },
+          "nie_powyzej_0.9": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.9081,
+              "by_year": {
+                "2024": 0.8608,
+                "2025": 0.9133,
+                "2026": 0.9528
+              },
+              "months": 34,
+              "ci_low": 0.8688
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.9163,
+              "by_year": {
+                "2024": 0.9142,
+                "2025": 0.9382,
+                "2026": 0.8938
+              },
+              "months": 35,
+              "ci_low": 0.8788
+            }
+          },
+          "nie_powyzej_0.95": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.9499,
+              "by_year": {
+                "2024": 0.9179,
+                "2025": 0.955,
+                "2026": 0.9786
+              },
+              "months": 34,
+              "ci_low": 0.918
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.9568,
+              "by_year": {
+                "2024": 0.9635,
+                "2025": 0.9741,
+                "2026": 0.9296
+              },
+              "months": 35,
+              "ci_low": 0.9286
+            }
+          },
+          "nie_dotknie_ponizej_0.9": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.8935,
+              "by_year": {
+                "2024": 0.8569,
+                "2025": 0.9218,
+                "2026": 0.9031
+              },
+              "months": 34,
+              "ci_low": 0.8468
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.8935,
+              "by_year": {
+                "2024": 0.8911,
+                "2025": 0.8984,
+                "2026": 0.8906
+              },
+              "months": 35,
+              "ci_low": 0.8608
+            }
+          },
+          "nie_dotknie_ponizej_0.95": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.946,
+              "by_year": {
+                "2024": 0.9254,
+                "2025": 0.9699,
+                "2026": 0.943
+              },
+              "months": 34,
+              "ci_low": 0.9093
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.9448,
+              "by_year": {
+                "2024": 0.943,
+                "2025": 0.9474,
+                "2026": 0.9438
+              },
+              "months": 35,
+              "ci_low": 0.9228
+            }
+          },
+          "nie_dotknie_powyzej_0.9": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.9134,
+              "by_year": {
+                "2024": 0.8799,
+                "2025": 0.9191,
+                "2026": 0.943
+              },
+              "months": 34,
+              "ci_low": 0.8716
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.9174,
+              "by_year": {
+                "2024": 0.9267,
+                "2025": 0.9434,
+                "2026": 0.8771
+              },
+              "months": 35,
+              "ci_low": 0.8777
+            }
+          },
+          "nie_dotknie_powyzej_0.95": {
+            "z_publikacja": {
+              "cases": 30840,
+              "coverage": 0.9525,
+              "by_year": {
+                "2024": 0.9252,
+                "2025": 0.9606,
+                "2026": 0.9731
+              },
+              "months": 34,
+              "ci_low": 0.9181
+            },
+            "bez_publikacji": {
+              "cases": 54092,
+              "coverage": 0.9554,
+              "by_year": {
+                "2024": 0.968,
+                "2025": 0.9728,
+                "2026": 0.9215
+              },
+              "months": 35,
+              "ci_low": 0.9258
+            }
+          }
+        }
+      }
+    }
+  },
+  "odblokowania": {
+    "events": 63,
+    "by_pair": {
+      "APT": 47,
+      "AVAX": 16,
+      "LINK": 0
+    },
+    "bezwzglednie": {
+      "przed_1d": {
+        "train_2023": {
+          "n": 16,
+          "hit": 0.4375,
+          "hit_wilson_low": 0.231,
+          "mean_net": -0.00821,
+          "t": -0.68,
+          "by_year": {
+            "2023": {
+              "n": 16,
+              "hit": 0.4375,
+              "mean_net": -0.00821
+            }
+          }
+        },
+        "test_2024_plus": {
+          "n": 47,
+          "hit": 0.617,
+          "hit_wilson_low": 0.4743,
+          "mean_net": 0.00562,
+          "t": 0.71,
+          "by_year": {
+            "2024": {
+              "n": 16,
+              "hit": 0.6875,
+              "mean_net": -0.00885
+            },
+            "2025": {
+              "n": 16,
+              "hit": 0.5,
+              "mean_net": 0.01561
+            },
+            "2026": {
+              "n": 15,
+              "hit": 0.6667,
+              "mean_net": 0.01041
+            }
+          }
+        },
+        "base_rate_test": 0.4995
+      },
+      "przed_3d": {
+        "train_2023": {
+          "n": 16,
+          "hit": 0.5625,
+          "hit_wilson_low": 0.3318,
+          "mean_net": 1e-5,
+          "t": 0.0,
+          "by_year": {
+            "2023": {
+              "n": 16,
+              "hit": 0.5625,
+              "mean_net": 1e-5
+            }
+          }
+        },
+        "test_2024_plus": {
+          "n": 47,
+          "hit": 0.6383,
+          "hit_wilson_low": 0.4954,
+          "mean_net": 0.01823,
+          "t": 1.36,
+          "by_year": {
+            "2024": {
+              "n": 16,
+              "hit": 0.5625,
+              "mean_net": 0.02223
+            },
+            "2025": {
+              "n": 16,
+              "hit": 0.5,
+              "mean_net": 0.0105
+            },
+            "2026": {
+              "n": 15,
+              "hit": 0.8667,
+              "mean_net": 0.02222
+            }
+          }
+        },
+        "base_rate_test": 0.5235
+      },
+      "przed_7d": {
+        "train_2023": {
+          "n": 16,
+          "hit": 0.5625,
+          "hit_wilson_low": 0.3318,
+          "mean_net": 0.03306,
+          "t": 0.8,
+          "by_year": {
+            "2023": {
+              "n": 16,
+              "hit": 0.5625,
+              "mean_net": 0.03306
+            }
+          }
+        },
+        "test_2024_plus": {
+          "n": 47,
+          "hit": 0.5957,
+          "hit_wilson_low": 0.4534,
+          "mean_net": 0.01561,
+          "t": 0.87,
+          "by_year": {
+            "2024": {
+              "n": 16,
+              "hit": 0.5625,
+              "mean_net": 0.01338
+            },
+            "2025": {
+              "n": 16,
+              "hit": 0.5,
+              "mean_net": -0.00727
+            },
+            "2026": {
+              "n": 15,
+              "hit": 0.7333,
+              "mean_net": 0.04241
+            }
+          }
+        },
+        "base_rate_test": 0.5457
+      },
+      "po_1d": {
+        "train_2023": {
+          "n": 16,
+          "hit": 0.1875,
+          "hit_wilson_low": 0.0659,
+          "mean_net": -0.02808,
+          "t": -2.3,
+          "by_year": {
+            "2023": {
+              "n": 16,
+              "hit": 0.1875,
+              "mean_net": -0.02808
+            }
+          }
+        },
+        "test_2024_plus": {
+          "n": 47,
+          "hit": 0.4681,
+          "hit_wilson_low": 0.3333,
+          "mean_net": -0.00427,
+          "t": -0.49,
+          "by_year": {
+            "2024": {
+              "n": 16,
+              "hit": 0.5,
+              "mean_net": -0.01403
+            },
+            "2025": {
+              "n": 16,
+              "hit": 0.3125,
+              "mean_net": -0.00646
+            },
+            "2026": {
+              "n": 15,
+              "hit": 0.6,
+              "mean_net": 0.00847
+            }
+          }
+        },
+        "base_rate_test": 0.4995
+      },
+      "po_3d": {
+        "train_2023": {
+          "n": 16,
+          "hit": 0.3125,
+          "hit_wilson_low": 0.1416,
+          "mean_net": -0.04472,
+          "t": -1.64,
+          "by_year": {
+            "2023": {
+              "n": 16,
+              "hit": 0.3125,
+              "mean_net": -0.04472
+            }
+          }
+        },
+        "test_2024_plus": {
+          "n": 47,
+          "hit": 0.4894,
+          "hit_wilson_low": 0.3528,
+          "mean_net": 0.00154,
+          "t": 0.12,
+          "by_year": {
+            "2024": {
+              "n": 16,
+              "hit": 0.4375,
+              "mean_net": -0.01866
+            },
+            "2025": {
+              "n": 16,
+              "hit": 0.5,
+              "mean_net": 0.00788
+            },
+            "2026": {
+              "n": 15,
+              "hit": 0.5333,
+              "mean_net": 0.01632
+            }
+          }
+        },
+        "base_rate_test": 0.5235
+      },
+      "po_7d": {
+        "train_2023": {
+          "n": 16,
+          "hit": 0.25,
+          "hit_wilson_low": 0.1018,
+          "mean_net": -0.04276,
+          "t": -1.49,
+          "by_year": {
+            "2023": {
+              "n": 16,
+              "hit": 0.25,
+              "mean_net": -0.04276
+            }
+          }
+        },
+        "test_2024_plus": {
+          "n": 47,
+          "hit": 0.617,
+          "hit_wilson_low": 0.4743,
+          "mean_net": 0.02662,
+          "t": 1.73,
+          "by_year": {
+            "2024": {
+              "n": 16,
+              "hit": 0.5,
+              "mean_net": -0.00411
+            },
+            "2025": {
+              "n": 16,
+              "hit": 0.6875,
+              "mean_net": 0.04431
+            },
+            "2026": {
+              "n": 15,
+              "hit": 0.6667,
+              "mean_net": 0.04052
+            }
+          }
+        },
+        "base_rate_test": 0.5457
+      },
+      "wybrane_na_2023": "przed_7d",
+      "przechodzi": false
+    },
+    "wzgledem_btc": {
+      "przed_1d": {
+        "train_2023": {
+          "n": 16,
+          "hit": 0.3125,
+          "hit_wilson_low": 0.1416,
+          "mean_net": -0.01158,
+          "t": -1.65,
+          "by_year": {
+            "2023": {
+              "n": 16,
+              "hit": 0.3125,
+              "mean_net": -0.01158
+            }
+          }
+        },
+        "test_2024_plus": {
+          "n": 47,
+          "hit": 0.5532,
+          "hit_wilson_low": 0.4125,
+          "mean_net": 0.00256,
+          "t": 0.44,
+          "by_year": {
+            "2024": {
+              "n": 16,
+              "hit": 0.5625,
+              "mean_net": -0.0073
+            },
+            "2025": {
+              "n": 16,
+              "hit": 0.5625,
+              "mean_net": 0.01231
+            },
+            "2026": {
+              "n": 15,
+              "hit": 0.5333,
+              "mean_net": 0.00269
+            }
+          }
+        },
+        "base_rate_test": 0.4635
+      },
+      "przed_3d": {
+        "train_2023": {
+          "n": 16,
+          "hit": 0.625,
+          "hit_wilson_low": 0.3864,
+          "mean_net": 0.00629,
+          "t": 0.24,
+          "by_year": {
+            "2023": {
+              "n": 16,
+              "hit": 0.625,
+              "mean_net": 0.00629
+            }
+          }
+        },
+        "test_2024_plus": {
+          "n": 47,
+          "hit": 0.6596,
+          "hit_wilson_low": 0.5167,
+          "mean_net": 0.0211,
+          "t": 2.13,
+          "by_year": {
+            "2024": {
+              "n": 16,
+              "hit": 0.5625,
+              "mean_net": 0.02731
+            },
+            "2025": {
+              "n": 16,
+              "hit": 0.5625,
+              "mean_net": 0.02095
+            },
+            "2026": {
+              "n": 15,
+              "hit": 0.8667,
+              "mean_net": 0.01463
+            }
+          }
+        },
+        "base_rate_test": 0.5286
+      },
+      "przed_7d": {
+        "train_2023": {
+          "n": 16,
+          "hit": 0.625,
+          "hit_wilson_low": 0.3864,
+          "mean_net": 0.03186,
+          "t": 1.05,
+          "by_year": {
+            "2023": {
+              "n": 16,
+              "hit": 0.625,
+              "mean_net": 0.03186
+            }
+          }
+        },
+        "test_2024_plus": {
+          "n": 47,
+          "hit": 0.617,
+          "hit_wilson_low": 0.4743,
+          "mean_net": 0.02067,
+          "t": 1.46,
+          "by_year": {
+            "2024": {
+              "n": 16,
+              "hit": 0.625,
+              "mean_net": 0.03585
+            },
+            "2025": {
+              "n": 16,
+              "hit": 0.5,
+              "mean_net": 0.00586
+            },
+            "2026": {
+              "n": 15,
+              "hit": 0.7333,
+              "mean_net": 0.02027
+            }
+          }
+        },
+        "base_rate_test": 0.5857
+      },
+      "po_1d": {
+        "train_2023": {
+          "n": 16,
+          "hit": 0.375,
+          "hit_wilson_low": 0.1848,
+          "mean_net": -0.01582,
+          "t": -1.26,
+          "by_year": {
+            "2023": {
+              "n": 16,
+              "hit": 0.375,
+              "mean_net": -0.01582
+            }
+          }
+        },
+        "test_2024_plus": {
+          "n": 47,
+          "hit": 0.4681,
+          "hit_wilson_low": 0.3333,
+          "mean_net": -0.00442,
+          "t": -0.65,
+          "by_year": {
+            "2024": {
+              "n": 16,
+              "hit": 0.5,
+              "mean_net": -0.00813
+            },
+            "2025": {
+              "n": 16,
+              "hit": 0.375,
+              "mean_net": -0.00526
+            },
+            "2026": {
+              "n": 15,
+              "hit": 0.5333,
+              "mean_net": 0.00044
+            }
+          }
+        },
+        "base_rate_test": 0.4635
+      },
+      "po_3d": {
+        "train_2023": {
+          "n": 16,
+          "hit": 0.5,
+          "hit_wilson_low": 0.28,
+          "mean_net": -0.02551,
+          "t": -1.48,
+          "by_year": {
+            "2023": {
+              "n": 16,
+              "hit": 0.5,
+              "mean_net": -0.02551
+            }
+          }
+        },
+        "test_2024_plus": {
+          "n": 47,
+          "hit": 0.5957,
+          "hit_wilson_low": 0.4534,
+          "mean_net": 0.00048,
+          "t": 0.05,
+          "by_year": {
+            "2024": {
+              "n": 16,
+              "hit": 0.625,
+              "mean_net": -0.01177
+            },
+            "2025": {
+              "n": 16,
+              "hit": 0.5,
+              "mean_net": 0.00373
+            },
+            "2026": {
+              "n": 15,
+              "hit": 0.6667,
+              "mean_net": 0.01007
+            }
+          }
+        },
+        "base_rate_test": 0.5286
+      },
+      "po_7d": {
+        "train_2023": {
+          "n": 16,
+          "hit": 0.5,
+          "hit_wilson_low": 0.28,
+          "mean_net": -0.01287,
+          "t": -0.67,
+          "by_year": {
+            "2023": {
+              "n": 16,
+              "hit": 0.5,
+              "mean_net": -0.01287
+            }
+          }
+        },
+        "test_2024_plus": {
+          "n": 47,
+          "hit": 0.7021,
+          "hit_wilson_low": 0.5602,
+          "mean_net": 0.02237,
+          "t": 1.96,
+          "by_year": {
+            "2024": {
+              "n": 16,
+              "hit": 0.625,
+              "mean_net": 0.00869
+            },
+            "2025": {
+              "n": 16,
+              "hit": 0.8125,
+              "mean_net": 0.03523
+            },
+            "2026": {
+              "n": 15,
+              "hit": 0.6667,
+              "mean_net": 0.02323
+            }
+          }
+        },
+        "base_rate_test": 0.5857
+      },
+      "wybrane_na_2023": "przed_7d",
+      "przechodzi": false
+    }
+  },
+  "etf": {
+    "sessions": 735,
+    "za_przeplywem_24h": {
+      "train_2024": {
+        "n": 244,
+        "hit": 0.4795,
+        "hit_wilson_low": 0.4176,
+        "mean_net": -0.00095,
+        "t": -0.64,
+        "by_year": {
+          "2024": {
+            "n": 244,
+            "hit": 0.4795,
+            "mean_net": -0.00095
+          }
+        }
+      },
+      "test_2025_plus": {
+        "n": 482,
+        "hit": 0.4087,
+        "hit_wilson_low": 0.3657,
+        "mean_net": -0.002,
+        "t": -1.96,
+        "by_year": {
+          "2025": {
+            "n": 250,
+            "hit": 0.42,
+            "mean_net": -0.00224
+          },
+          "2026": {
+            "n": 232,
+            "hit": 0.3966,
+            "mean_net": -0.00174
+          }
+        }
+      }
+    },
+    "za_przeplywem_72h": {
+      "train_2024": {
+        "n": 244,
+        "hit": 0.5123,
+        "hit_wilson_low": 0.4499,
+        "mean_net": -0.00071,
+        "t": -0.25,
+        "by_year": {
+          "2024": {
+            "n": 244,
+            "hit": 0.5123,
+            "mean_net": -0.00071
+          }
+        }
+      },
+      "test_2025_plus": {
+        "n": 480,
+        "hit": 0.4542,
+        "hit_wilson_low": 0.4102,
+        "mean_net": -0.00138,
+        "t": -0.79,
+        "by_year": {
+          "2025": {
+            "n": 250,
+            "hit": 0.456,
+            "mean_net": -0.0038
+          },
+          "2026": {
+            "n": 230,
+            "hit": 0.4522,
+            "mean_net": 0.00124
+          }
+        }
+      }
+    },
+    "za_duzym_24h": {
+      "train_2024": {
+        "n": 36,
+        "hit": 0.5556,
+        "hit_wilson_low": 0.3958,
+        "mean_net": 0.00224,
+        "t": 0.59,
+        "by_year": {
+          "2024": {
+            "n": 36,
+            "hit": 0.5556,
+            "mean_net": 0.00224
+          }
+        }
+      },
+      "test_2025_plus": {
+        "n": 54,
+        "hit": 0.3889,
+        "hit_wilson_low": 0.2704,
+        "mean_net": -0.00049,
+        "t": -0.19,
+        "by_year": {
+          "2025": {
+            "n": 26,
+            "hit": 0.3846,
+            "mean_net": -0.00294
+          },
+          "2026": {
+            "n": 28,
+            "hit": 0.3929,
+            "mean_net": 0.00179
+          }
+        }
+      }
+    },
+    "przeciw_duzemu_24h": {
+      "train_2024": {
+        "n": 36,
+        "hit": 0.2778,
+        "hit_wilson_low": 0.1585,
+        "mean_net": -0.00824,
+        "t": -2.17,
+        "by_year": {
+          "2024": {
+            "n": 36,
+            "hit": 0.2778,
+            "mean_net": -0.00824
+          }
+        }
+      },
+      "test_2025_plus": {
+        "n": 54,
+        "hit": 0.3704,
+        "hit_wilson_low": 0.2542,
+        "mean_net": -0.00551,
+        "t": -2.13,
+        "by_year": {
+          "2025": {
+            "n": 26,
+            "hit": 0.3846,
+            "mean_net": -0.00306
+          },
+          "2026": {
+            "n": 28,
+            "hit": 0.3571,
+            "mean_net": -0.00779
+          }
+        }
+      }
+    },
+    "za_duzym_72h": {
+      "train_2024": {
+        "n": 36,
+        "hit": 0.5556,
+        "hit_wilson_low": 0.3958,
+        "mean_net": 0.00677,
+        "t": 0.9,
+        "by_year": {
+          "2024": {
+            "n": 36,
+            "hit": 0.5556,
+            "mean_net": 0.00677
+          }
+        }
+      },
+      "test_2025_plus": {
+        "n": 54,
+        "hit": 0.463,
+        "hit_wilson_low": 0.3369,
+        "mean_net": -4e-5,
+        "t": -0.01,
+        "by_year": {
+          "2025": {
+            "n": 26,
+            "hit": 0.5,
+            "mean_net": -0.00441
+          },
+          "2026": {
+            "n": 28,
+            "hit": 0.4286,
+            "mean_net": 0.00401
+          }
+        }
+      }
+    },
+    "przeciw_duzemu_72h": {
+      "train_2024": {
+        "n": 36,
+        "hit": 0.3889,
+        "hit_wilson_low": 0.2478,
+        "mean_net": -0.01277,
+        "t": -1.7,
+        "by_year": {
+          "2024": {
+            "n": 36,
+            "hit": 0.3889,
+            "mean_net": -0.01277
+          }
+        }
+      },
+      "test_2025_plus": {
+        "n": 54,
+        "hit": 0.4074,
+        "hit_wilson_low": 0.2868,
+        "mean_net": -0.00596,
+        "t": -1.2,
+        "by_year": {
+          "2025": {
+            "n": 26,
+            "hit": 0.3846,
+            "mean_net": -0.00159
+          },
+          "2026": {
+            "n": 28,
+            "hit": 0.4286,
+            "mean_net": -0.01001
+          }
+        }
+      }
+    },
+    "wybrana_na_2024": "za_duzym_72h",
+    "przechodzi": false
+  }
+}

@@ -26,7 +26,8 @@ import json
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, datetime
+from functools import cache
 from importlib.resources import files
 from typing import Any, cast
 
@@ -286,6 +287,11 @@ class ConfidentView:
     vol_cases: int | None
     period_from: date
     period_to: date
+    # krok S13 (decyzja S31): publikacja makro w horyzoncie; prognozy, które w takie dni nie
+    # trzymały pewności, są pominięte (`macro_omitted`, część `omitted`)
+    macro_event: MacroEvent | None = None
+    macro_unknown: bool = False  # horyzont poza znanym kalendarzem: jak z publikacją
+    macro_omitted: int = 0
 
 
 def _conformal_doc() -> dict[str, Any]:
@@ -300,11 +306,57 @@ def _quantiles(h: dict[str, Any], key: str) -> dict[float, float]:
 _TWO, _ONE = (0.8, 0.9, 0.95), (0.9, 0.95)
 
 
-def confident_set(
-    doc: dict[str, Any], hours: int, price: float, sigma_h: float, regime: str | None
+@dataclass(frozen=True, slots=True)
+class MacroEvent:
+    """Publikacja makro z kalendarza (krok S13, decyzja S31)."""
+
+    kind: str  # "FOMC" (decyzja Fed) albo "CPI" (inflacja w USA)
+    at_ms: int
+
+
+@cache
+def macro_calendar() -> tuple[tuple[MacroEvent, ...], int]:
+    """Kalendarz publikacji z pakietu (`config/macro_calendar.json`): zdarzenia rosnąco i chwila,
+    do której kalendarz jest znany (ms UTC)."""
+    text = files("goatcash.signals").joinpath("config/macro_calendar.json").read_text("utf-8")
+    doc = cast(dict[str, Any], json.loads(text))
+
+    def ms(iso: str) -> int:
+        return int(datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp() * 1000)
+
+    events = sorted(
+        (MacroEvent(str(e["kind"]), ms(str(e["at"]))) for e in doc["events"]),
+        key=lambda e: e.at_ms,
+    )
+    return tuple(events), ms(str(doc["valid_until"]))
+
+
+def macro_event_in(now_ms: int, hours: int) -> tuple[MacroEvent | None, bool]:
+    """Pierwsza publikacja w [now, now + H) (publikacja dokładnie w chwili prognozy jest już po
+    niej: świeca zamknięta w `now`) i czy horyzont wychodzi poza znany kalendarz (wtedy
+    traktujemy go jak horyzont z publikacją; fail-closed). Tak samo jak w eksperymencie
+    (`ml/sygnaly/przyczyny_s13.py`, `event_in_horizon`)."""
+    events, valid_until = macro_calendar()
+    end = now_ms + hours * HOUR_MS
+    first = next((e for e in events if now_ms <= e.at_ms < end), None)
+    return first, end > valid_until
+
+
+def confident_set(  # noqa: PLR0913 (macro tylko nazwany)
+    doc: dict[str, Any],
+    hours: int,
+    price: float,
+    sigma_h: float,
+    regime: str | None,
+    *,
+    macro: dict[str, Any] | None = None,
 ) -> ConfidentSet:
     """Prognozy horyzontu `hours` dla ceny `price`, zmienności godzinowej `sigma_h` i koszyka
-    `regime` (kwantyle i pokrycie tego koszyka); bez koszyka żadnej prognozy."""
+    `regime` (kwantyle i pokrycie tego koszyka); bez koszyka żadnej prognozy. `macro`: pokrycie
+    walk-forward przypadków z publikacją makro w horyzoncie **w tym samym koszyku**
+    (`horizons.<H>.macro.by_bucket.<koszyk>.walk_forward`); gdy podane, prognoza musi przejść
+    `reliable` także tam (brak pomiaru = nie pokazujemy), a pokrycie, najgorszy rok, przypadki
+    i miesiące pochodzą z tego pomiaru (recenzja S13, B1 i W2)."""
     total = len(_TWO) + 4 * len(_ONE)
     h = cast(dict[str, Any], doc["horizons"][str(hours)])
     per = cast(dict[str, Any], h["by_bucket"]).get(regime) if regime is not None else None
@@ -323,6 +375,11 @@ def confident_set(
         e = wf.get(key)
         if e is None or not reliable(level, e):
             return []
+        if macro is not None:
+            me = cast(dict[str, Any] | None, macro.get(key))
+            if me is None or not reliable(level, me):
+                return []
+            e = me  # liczby na stronie z dni z publikacją, nie ze wszystkich dni koszyka
         years = cast(dict[str, float], e["by_year"])
         return [
             Band(
@@ -355,13 +412,28 @@ def confident_set(
     return replace(out, omitted=total - shown)
 
 
-def confident(f: FuturePaths) -> ConfidentView:
+def confident(f: FuturePaths, now_ms: int) -> ConfidentView:
+    """Prognozy z pewnością w chwili `now_ms` (koniec ostatniej świecy). Gdy w horyzoncie
+    wypada publikacja makro (FOMC, CPI) albo horyzont wychodzi poza znany kalendarz, a dla
+    tego horyzontu jest pomiar dni z publikacją (`macro`: 24 h i 7 dni, w każdym koszyku
+    wahań), pokazujemy tylko prognozy, które w takie dni w tym koszyku też trzymały pewność,
+    z liczbami z tego pomiaru (krok S13, decyzja S31). `macro_unknown` tylko dla horyzontu
+    z filtrem (recenzja S13, W4)."""
     doc = _conformal_doc()
     h = cast(dict[str, Any], doc["horizons"][str(f.hours)])
     regime = bucket_of(f.sigma_h, f.vol_daily_median_30d, cast(list[float], doc["bucket_edges"]))
     if regime is not None and regime not in h["by_bucket"]:
         regime = None  # koszyk bez pomiaru w konfiguracji: bez prognoz, nie „nie przeszły testu”
-    main = confident_set(doc, f.hours, f.price, f.sigma_h, regime)
+    event, unknown = macro_event_in(now_ms, f.hours)
+    macro_doc = cast(dict[str, Any] | None, h.get("macro"))
+    unknown = unknown and macro_doc is not None
+    macro: dict[str, Any] | None = None
+    if macro_doc is not None and (event is not None or unknown):
+        by_bucket = cast(dict[str, dict[str, Any]], macro_doc["by_bucket"])
+        per_bucket = by_bucket.get(regime) if regime is not None else None
+        macro = cast(dict[str, Any], per_bucket["walk_forward"]) if per_bucket else {}
+    main = confident_set(doc, f.hours, f.price, f.sigma_h, regime, macro=macro)
+    plain = main if macro is None else confident_set(doc, f.hours, f.price, f.sigma_h, regime)
     month_doc = cast(dict[str, Any] | None, doc["horizons"].get(str(MONTH_HOURS)))
     month = (
         confident_set(doc, MONTH_HOURS, f.price, f.sigma_h, regime)
@@ -392,4 +464,7 @@ def confident(f: FuturePaths) -> ConfidentView:
         vol_cases=None if vol is None else int(vol["cases"]),
         period_from=date.fromisoformat(per["from"]),
         period_to=date.fromisoformat(per["to"]),
+        macro_event=event,
+        macro_unknown=unknown,
+        macro_omitted=main.omitted - plain.omitted,
     )

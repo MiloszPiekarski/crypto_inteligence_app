@@ -111,6 +111,30 @@ Kolejność prac: roadmapa, sekcja „Ścieżka sygnałów”; etap E19; bramki 
 | Strona: plan transakcji | E19b (G19b)   | karta „Plan transakcji”, „Sygnały teraz”, kolumna „Sygnał”, `/sygnaly`, wykresy przyszłości        |
 | Dane derywatów i alerty | E19c (G19c)   | funding i OI (likwidacje i agent Derywaty odłożone, decyzja S18), alerty Telegram, poranny brief   |
 
+### 0.6. Mózg AI (od 16.12.2026, ADR-0012)
+
+Właściciel opisał docelowy „mózg” aplikacji (specyfikacja [`mozg-ai.md`](mozg-ai.md),
+13.12.2026): system na żywo przegląda rynek i wybiera tylko okazje ze zmierzoną przewagą;
+dla każdej daje kartę decyzji (plan, pięć parametrów jakości, klasa A, B albo Obserwacja,
+powody), a strażnik ryzyka (zwykłe reguły, nie AI) ma prawo weta i ustala wielkość pozycji.
+Mózg sam nie handluje; kartę wykonuje później bot (E14). Kolejność: roadmapa, sekcja
+„Ścieżka Mózgu AI”; etapy E20 (dane, laboratorium, modele i ocena okazji) i E21 (reżim,
+decyzja, strażnik, analityk LLM, panel, paper trading); bramki G20a–G20c i G21a–G21c
+(`testy.md`, sekcja 3c). Zasada pewności (W1, decyzja właściciela 16.12.2026, ADR-0012):
+karta A/B tylko przy dolnej granicy oczekiwanego wyniku po kosztach > 0, czyli pewności
+przewagi ≥ 95%; trafność transakcji jest faktem historycznym, nie „pewnością”. Sygnały E19
+z sekcji 0.5 zostają przy progu 60%.
+
+| Element (moduł specyfikacji)                     | Etap (bramka) | Artefakt w repo                                                                                             |
+| ------------------------------------------------ | ------------- | ----------------------------------------------------------------------------------------------------------- |
+| Dane na żywo (1)                                 | E20a (G20a)   | `goatcash.marketdata`: proces `stream` (WebSocket), dwa znaczniki czasu, kontrola jakości, archiwum Parquet |
+| Silnik cech i laboratorium (2, 9)                | E20b (G20b)   | `goatcash.features` (zbiór minutowy), `goatcash.backtest` (silnik minutowy, rejestr prób, Monte Carlo)      |
+| Skanery i modele, ocena okazji (4, 5)            | E20c (G20c)   | `goatcash.brain`: skanery, etykiety w R, zespół 20 modeli, conformal, nowość, dowód historyczny, klasy      |
+| Reżim, silnik decyzji, strażnik ryzyka (3, 7, 8) | E21a (G21a)   | `goatcash.brain` (reżim, decyzja, karta JSON, dziennik), `goatcash.bot_core` (strażnik ryzyka)              |
+| Analityk LLM i panel (6, 11)                     | E21b (G21b)   | `goatcash.news` (newsy, katalog zdarzeń, analityk przez bramę LLM), ekrany panelu w `apps/web`              |
+| Paper trading i uczenie ciągłe (10)              | E21c (G21c)   | tryb Paper, douczanie (mistrz i pretendent), dryf, PSR, CUSUM, kalibracja na żywo                           |
+| Bot wykonawczy (12)                              | E14b, E14c    | executor wykonuje kartę decyzji; włącza wyłącznie właściciel                                                |
+
 ## 1. Decyzje w skrócie
 
 Wybrany układ: **Python (FastAPI) + PostgreSQL/TimescaleDB + Redis na jednej maszynie Oracle Always Free na czas budowy, Next.js na Cloudflare, modele ML własne, LLM przez bramkę z kilkoma dostawcami**. Całość w kontenerach, żeby przeniesienie na płatny serwer w UE przy publicznym starcie było zmianą konfiguracji, nie przepisaniem.
@@ -256,8 +280,11 @@ Ruch użytkownika wchodzi tylko przez Cloudflare; baza i Valkey nie są widoczne
 - `backtest` – silnik zdarzeniowy, koszty, raporty
 - `alerts` – reguły, kanały dostarczania
 - `users` – profile, preferencje, uprawnienia, limity
-- `bot_core` – polityki, intencje zleceń, silnik ryzyka przed transakcją (współdzielony przez worker i executor)
+- `bot_core` – polityki, intencje zleceń, silnik ryzyka przed transakcją (współdzielony przez worker i executor); od E21a strażnik ryzyka Mózgu AI z twardymi regułami, bez importów modułów AI (ADR-0012)
 - `http_api` – proces `api`: aplikacja FastAPI, routery per moduł (system, rynek, analiza), błędy RFC 9457, nagłówki bezpieczeństwa i CORS, cache odpowiedzi w Valkey (od E6; opis: `docs/praca/api.md`)
+- `stream` – dane na żywo z WebSocketów OKX i Bybit (od E20a, ADR-0012, decyzja M26): parsery, lokalny arkusz zleceń z kontrolą ciągłości, agregaty minutowe, kontrola jakości świec 1 min i świeżości, transport z ponownym łączeniem, kasety do testów
+- `brain` – Mózg AI (od E20c, ADR-0012): skanery okazji, zespół modeli rozkładowych w R, ocena okazji (przedział conformal, zgodność, nowość, dowód historyczny), klasy A/B/Obserwacja, detektor reżimu, silnik decyzji, karta decyzji i dziennik decyzji
+- `news` – newsy i katalog zdarzeń, analityk LLM przez bramkę modeli (od E21b, ADR-0012; projekt Agenta Zdarzeń z sekcji 1b)
 - `common` – konfiguracja, logowanie, telemetria, błędy
 
 Moduły komunikują się tylko przez publiczne interfejsy (`goatcash.<moduł>.api`); implementacja leży w `goatcash.<moduł>._impl`. Reguła jest sprawdzana w CI narzędziem import-linter. _Decyzja z E1 (22.11.2026, ADR-0001): pakiet nazywa się `goatcash`, a nie `platform`, bo `platform` przesłania moduł standardowy Pythona o tej nazwie._

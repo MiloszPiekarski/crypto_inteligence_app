@@ -88,6 +88,9 @@ case "$KIND" in
     GRANTS+=";open_interest=SELECT,INSERT(instrument_id|ts|open_interest|source)"
     # S9 (decyzja S25): premia kontraktów (basis) do carry, zapis bez nadpisywania
     GRANTS+=";premium_index=SELECT,INSERT(instrument_id|ts|premium|source)"
+    # S12a (decyzja S28): premia kontraktów kwartalnych Binance, zapis bez nadpisywania; bez
+    # SELECT (INSERT … ON CONFLICT DO NOTHING bez celu konfliktu go nie wymaga; recenzja D2)
+    GRANTS+=";futures_basis=INSERT(exchange|contract|asset_id|quote_asset_id|expiry|ts|spot|future|source)"
     GRANTS+=";$OUTBOX"
     ;;
   worker)
@@ -114,6 +117,9 @@ case "$KIND" in
     # jak Ledger: plan zapisany raz, UPDATE tylko kolumn rozliczenia
     GRANTS+=";funding_rates=SELECT;premium_index=SELECT"
     GRANTS+=";carry_signals=SELECT,INSERT(public_id|asset_id|quote_asset_id|exchange|model_version|type_status|as_of|hours|close_by|confidence|expected_net|price|premium_entry),UPDATE(status|funding_sum|premium_exit|net|closed_at)"
+    # Trening carry (S11, decyzja S30): model zapisany raz (bez UPDATE i DELETE, wyzwalacz
+    # w bazie), SELECT: najnowszy model i ON CONFLICT (artifact_id) DO NOTHING RETURNING
+    GRANTS+=";carry_models=SELECT,INSERT(artifact_id|manifest_sha256|trained_at|config|files)"
     GRANTS+=";$OUTBOX"
     ;;
   users)

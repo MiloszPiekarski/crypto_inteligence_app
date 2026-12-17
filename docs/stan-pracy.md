@@ -3,7 +3,96 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-15
+**Ostatnia aktualizacja:** 2026-12-16
+
+## Krok S13 (16.12.2026, decyzja S31): kierunek tylko z przyczyną
+
+Kalendarz makro (FOMC, CPI), odblokowania tokenów (DefiLlama, APT i AVAX) i przepływy ETF BTC
+(Farside) nie dają kierunku z trafnością ≥ 60% (najlepsze reguły w teście 55%, nie bije
+częstości bazowej, 46%; `docs/praca/raport-sygnaly-s13.md`). Kalendarz makro znalazł fałsz
+w pasmach z S10a: gdy w ciągu 24 h jest decyzja Fed albo CPI, „nie wyżej niż” 90% trafiało
+w 83,1%, pasmo 80% w 73,5% (w koszykach wahań za rzadko także prognozy na 7 dni). API pokazuje
+wtedy tylko prognozy, które w takie dni w tym samym koszyku trzymały pewność (24 h: 0–4 z 11,
+7 dni: 0–2; `macro_event`, `macro_omitted`), strona mówi to wprost. Niezależna recenzja:
+`docs/recenzje/sygnaly-e19-recenzja-s13.md` (B1 pomiar w koszykach, W2–W4 poprawione). Kalendarz
+`config/macro_calendar.json` ważny do 01.12.2027 (odnowić przed; po tej dacie fail-closed).
+Gałąź `claude/E19-S13-przyczyny` (na S11; scalanie po #341, #342, #343, #344).
+
+## Krok S11 (15.12.2026, decyzja S30): carry, który sam wraca
+
+Worker trenuje carry raz w tygodniu na danych z bazy (funding i premia Bybit od 2023-01-01,
+uzupełniane wstecz przez ingest; świece `candles_ref`) tą samą procedurą co polecenie
+`python -m goatcash.signals carry`; wynik i artefakt w `carry_models` (migracja 0014),
+worker i api biorą najnowszy poprawny. Typ włącza się sam, gdy w ostatnim roku testu ma
+przewagę także dla tych samych sygnałów otwartych godzinę po decyzji (W3; dziś przy takim
+wejściu 74% zamiast 85%, zysk w 8 z 14 miesięcy), wyłącza się, gdy przewaga znika albo od
+ostatniego udanego treningu minie 14 dni. Dziś `wyłączony` (0 sygnałów w ostatnim roku).
+Niezależna recenzja: `docs/recenzje/sygnaly-e19-recenzja-s11.md` (B1 i W1–W4 poprawione). Gałąź
+`claude/E19-S11-trening-carry` (na S12b z dołączonym S10b; scalanie po #341, #342, #343).
+Po wdrożeniu: sprawdzić w logach workera „carry: trening … model …” po uzupełnieniu
+historii przez ingest (do ok. 6 h po starcie: pierwsza próba zwykle trafia na niepełną
+historię, ponowienie co 6 h) i `trained_at` w `GET /v1/signals`.
+Następne: S13 (kierunek z przyczyną), gdy właściciel zdecyduje.
+
+## Krok S12b (15.12.2026, decyzja S29): różnica fundingu między giełdami — brak przewagi
+
+Bybit − Binance, 20 par, od 2024 r.: reguła i model nie dają przewagi po kosztach 0,08%
+(trafność 38–61%, wynik bliski zera; `docs/praca/raport-sygnaly-s12b.md`). Typ nie trafia na
+stronę. OKX bez historii do testu. Gałąź `claude/E19-S12b-funding-gield` (na S12a, tylko
+skrypty i dokumentacja). Następne: S11 (automatyczny trening carry) albo S13 (kierunek
+z przyczyną: odblokowania tokenów, kalendarz makro).
+
+## Krok S12a (15.12.2026, decyzja S28): kontrakty kwartalne
+
+Kolejność zmieniona na prośbę właściciela („Tak, najpierw S12”); S11 (automatyczny trening
+carry) później, a jego eksperyment W3 jest na gałęzi `claude/E19-S11-carry-powrot` (przewaga
+carry z 2024 r. prawdziwa także na cenach Bybit i przy wejściu +1 h, od 2025 r. brak;
+`docs/praca/raport-sygnaly-s11.md`). S12a (gałąź `claude/E19-S12-kwartalne`): kup spot,
+sprzedaj kontrakt kwartalny Binance, trzymaj do wygaśnięcia; po niezależnej recenzji (model
+rozliczenia 60/30 min, koszty 0,27% z opłatą za rozliczenie, depozyt ≥ 2,5× albo konto
+portfelowe) przy premii po kosztach ≥ 5% rocznie zysk w 100% z 1764 wejść (34 kontrakty,
+najgorszy +0,20%). Dziś premia ok. 1,4% rocznie, więc strona pokaże „brak sygnału”. Po
+wdrożeniu sprawdzić dostęp serwera do Binance (`quarterly` w `GET /v1/signals`). Migracja 0013, ingest Binance, uprawnienia,
+API, panel w `/sygnaly` i plan na stronie BTC/ETH. Raport `docs/praca/raport-sygnaly-s12.md`.
+PR-y: #339 (S9) i #340 (S10a) scalone; #341 (S10b) czeka na CI.
+
+## Krok S11 (15.12.2026, decyzja S30): carry, który sam wraca
+
+Worker trenuje carry raz w tygodniu na danych z bazy (funding i premia Bybit od 2023-01-01,
+uzupełniane wstecz przez ingest; świece `candles_ref`) tą samą procedurą co polecenie
+`python -m goatcash.signals carry`; wynik i artefakt w `carry_models` (migracja 0014),
+worker i api biorą najnowszy poprawny. Typ włącza się sam, gdy w ostatnim roku testu ma
+przewagę także dla tych samych sygnałów otwartych godzinę po decyzji (W3; dziś przy takim
+wejściu 74% zamiast 85%, zysk w 8 z 14 miesięcy), wyłącza się, gdy przewaga znika albo od
+ostatniego udanego treningu minie 14 dni. Dziś `wyłączony` (0 sygnałów w ostatnim roku).
+Niezależna recenzja: `docs/recenzje/sygnaly-e19-recenzja-s11.md` (B1 i W1–W4 poprawione). Gałąź
+`claude/E19-S11-trening-carry` (na S12b z dołączonym S10b; scalanie po #341, #342, #343).
+Po wdrożeniu: sprawdzić w logach workera „carry: trening … model …” po uzupełnieniu
+historii przez ingest (do ok. 6 h po starcie: pierwsza próba zwykle trafia na niepełną
+historię, ponowienie co 6 h) i `trained_at` w `GET /v1/signals`.
+Następne: S13 (kierunek z przyczyną), gdy właściciel zdecyduje.
+
+## Krok S12b (15.12.2026, decyzja S29): różnica fundingu między giełdami — brak przewagi
+
+Bybit − Binance, 20 par, od 2024 r.: reguła i model nie dają przewagi po kosztach 0,08%
+(trafność 38–61%, wynik bliski zera; `docs/praca/raport-sygnaly-s12b.md`). Typ nie trafia na
+stronę. OKX bez historii do testu. Gałąź `claude/E19-S12b-funding-gield` (na S12a, tylko
+skrypty i dokumentacja). Następne: S11 (automatyczny trening carry) albo S13 (kierunek
+z przyczyną: odblokowania tokenów, kalendarz makro).
+
+## Krok S12a (15.12.2026, decyzja S28): kontrakty kwartalne
+
+Kolejność zmieniona na prośbę właściciela („Tak, najpierw S12”); S11 (automatyczny trening
+carry) później, a jego eksperyment W3 jest na gałęzi `claude/E19-S11-carry-powrot` (przewaga
+carry z 2024 r. prawdziwa także na cenach Bybit i przy wejściu +1 h, od 2025 r. brak;
+`docs/praca/raport-sygnaly-s11.md`). S12a (gałąź `claude/E19-S12-kwartalne`): kup spot,
+sprzedaj kontrakt kwartalny Binance, trzymaj do wygaśnięcia; po niezależnej recenzji (model
+rozliczenia 60/30 min, koszty 0,27% z opłatą za rozliczenie, depozyt ≥ 2,5× albo konto
+portfelowe) przy premii po kosztach ≥ 5% rocznie zysk w 100% z 1764 wejść (34 kontrakty,
+najgorszy +0,20%). Dziś premia ok. 1,4% rocznie, więc strona pokaże „brak sygnału”. Po
+wdrożeniu sprawdzić dostęp serwera do Binance (`quarterly` w `GET /v1/signals`). Migracja 0013, ingest Binance, uprawnienia,
+API, panel w `/sygnaly` i plan na stronie BTC/ETH. Raport `docs/praca/raport-sygnaly-s12.md`.
+PR-y: #339 (S9) i #340 (S10a) scalone; #341 (S10b) czeka na CI.
 
 ## Krok S10a (15.12.2026, decyzja S27): granice dotknięcia, 30 dni, pewność zależna od wahań
 
@@ -21,6 +110,86 @@ i znak tylko na poziomie obietnicy ≥ 60%, który trzymał pewność w teście.
 recenzji (`docs/recenzje/sygnaly-e19-recenzja-s10b.md`) kalibracja liczona na żywo z ostatnich
 90 dni `funding_rates`; do czasu, aż baza ma 90 dni rozliczeń (ingest po wdrożeniu uzupełnia
 historię do 120 dni), strona mówi, że prognozy nie ma. SELECT na `funding_rates` dla api.
+
+## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
+
+Właściciel przekazał specyfikację „Mózg AI do tradingu krypto” (PDF z 13.12.2026) z prośbą:
+najpierw wszystko do dokumentacji w odpowiednie miejsca, plan działania w tych dokumentach,
+potem sposób testowania. Zrobione w gałęzi `claude/tender-ptolemy-9g3dfb` (tylko
+dokumentacja): specyfikacja wiernie w `docs/dokumentacja/mozg-ai.md`, ADR-0012 (decyzje
+M1–M10, otwarte sprawy właściciela W1–W5), roadmapa (sekcja „Ścieżka Mózgu AI” z krokami
+M0–M7, karty E20 i E21 z mapą „moduł specyfikacji → kod”, zakresem, podziałem na PR-y
+i decyzjami M11–M14), `testy.md` sekcja 3c (zasady testów mózgu, bramki G20a–G20c
+i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta bez pytania”),
+`fundamenty.md` 0.6 i moduły `brain`, `news`, strażnik w `bot_core`, wymagania F-48–F-53,
+`CLAUDE.md`. Ta praca biegnie równolegle do S10b–S13 (druga rozmowa) i nie dotyka jej plików.
+
+- **Decyzje właściciela (ADR-0012):** W1, W2, W5 rozstrzygnięte 16.12.2026 („zrób tak,
+  żeby było jak najlepiej, ma być OGIEŃ”): pewność przewagi ≥ 95% zamiast trafności ≥ 60%
+  w kartach mózgu, tylko darmowe dane do czasu dowodu potrzeby, 20 par z rozszerzeniem do
+  30 po pomiarze. Czekają na „tak” z kwotą: W3 (budżet LLM), W4 (serwer).
+- **Niezależna recenzja planu** (`docs/recenzje/mozg-ai-plan.md`): 4 blokery i 16 uwag
+  (m.in. zamrożony okres zjadał własne dane, dolna granica zawyżona, PSR w paper
+  niezaliczalny, ścisła kolejność blokowała strażnika); wszystkie poprawione w decyzjach
+  M15–M24, `testy.md` 3c i ADR-0012.
+- **M0 scalony** 16.12.2026 (#347, `e98d6b4`).
+- **M1 / E20a, PR (a1)** (właściciel: „Zaczynaj M1”; decyzje M25–M28): moduł
+  `goatcash.stream` (parsery OKX i Bybit, lokalny arkusz z kontrolą ciągłości, agregaty
+  minutowe, kontrola jakości świec 1 min i świeżości, transport z ponownym łączeniem,
+  rejestrator kaset, `python -m goatcash.stream record`), workflow `stream-record.yml`,
+  40 testów (Hypothesis: arkusz = niezależne odtworzenie, minuty = grupowanie, brak zaglądania
+  w przyszłość). OKX wycofał sumę kontrolną arkusza (M25). Niezależna recenzja
+  (`docs/recenzje/mozg-ai-m1-a1.md`): 2 blokery (arkusz po luce nie wracał, błędy aiohttp
+  kończyły połączenie) i 15 uwag, wszystkie poprawione z testami (M29). WebSockety nie przechodzą przez
+  proxy sesji asystenta, więc kasety nagrywa `stream-record.yml` na serwerze (M28): pierwsze
+  uruchomienie czeka na zgodę właściciela.
+- **Bramki macOS w PR tylko z etykietą `macos`** (decyzja właściciela 16.12.2026: „zrób
+  bramki macOS tylko na main”): 17 zadań macOS w każdym PR obu rozmów blokowało kolejkę
+  runnerów; wdrożenia staging `764c5cb` (S10b) i `e98d6b4` (#347) padły przez limit 120 min
+  czekania na CI, nie przez kod. Zmiana w `scripts/ci/zmiany.sh` i `ci.yml` (w PR #350).
+- **Poprawka testu Ansible (G3)** (właściciel: „zrób poprawkę testu ansible od razu”):
+  G3 padało na #350 przez lustra Ubuntu w trakcie synchronizacji i przez wyścig list
+  pakietów (drugi przebieg doinstalowywał poprawki wydane w trakcie pierwszego). Rola docker
+  nie odświeża już list przy każdym przebiegu i kończy się aktualizacją na ostatnich listach;
+  obraz testowy pobiera z ponowieniami (lekcja E20).
+- **Zgoda właściciela 16.12.2026** („tak, uruchom po scaleniu”) na pierwsze uruchomienie
+  `stream-record.yml` po scaleniu #350 i udanym wdrożeniu.
+- **Zbieranie od razu (decyzja M30, właściciel: „zbieraj dane jak najszybciej”):** usługa
+  `stream` w Compose zapisuje surowe dane (arkusz jako migawka 20 poziomów co 1 s) do
+  archiwum gzip na wolumenie `streamdata`, bez bazy i bez sekretów; tabele w a2 odtworzymy
+  z archiwum. Rusza przy pierwszym wdrożeniu po scaleniu #350.
+  Niezależna recenzja (`docs/recenzje/mozg-ai-m1-a2-0.md`): 5 ważnych, 6 drobnych, wszystkie
+  poprawione z testami (57 testów modułu).
+- **Historia 1 min od 01.2020 (decyzja M32, PR b1 w #350):** usługa `stream-history` pobiera
+  świece 1 min OKX i Bybit (spot i kontrakty wieczyste, 20 par) do Parquet na wolumenie
+  `streamdata`, od najnowszych miesięcy; braki liczone w manifeście, bez uzupełniania.
+- **Zbieranie działa na serwerze (17.12.2026, decyzja M33):** #350 scalony i wdrożony
+  (37f319f), `stream` i `stream-history` zdrowe; kaseta z serwera bez błędów parsowania
+  i bez luk w arkuszach, opóźnienie p50 118 ms. PR #355: OKX na porcie 443 (giełda wycofuje
+  8443), test na prawdziwej kasecie, równoległa historia, odporny `apt`, logi `stream`
+  w `staging-logs.yml`.
+- **Kontrakty kwartalne OKX w historii (decyzja M34):** `stream-history` pobiera świece 1 min
+  24 notowanych kontraktów z datą wygaśnięcia (BTC, ETH, SOL), zanim OKX schowa historię
+  po rozliczeniu (BTC-USD-261225 rozlicza się 25.12.2026). Premia dziś poniżej progu S12a.
+- **Raport 7 dni G20a (decyzja M35, lokalnie, PR po #355):** `stream report` i
+  `stream-report.yml`; CPU i pamięć procesu w archiwum; funding i OI z WebSocketów; po
+  niezależnej recenzji (2 blokery fałszywego zaliczenia poprawione). Pierwszy pełny tydzień
+  danych: 24.12.2026.
+- **#355 scalony (17.12.2026, 2628614):** raport G20a, funding i OI na żywo, kontrakty
+  kwartalne OKX, port 443, odporny `apt`, diagnostyka alertu w `staging-logs.yml`.
+- **Newsy i etykiety E20a–E21c (decyzja M36, PR w toku):** RSS i ogłoszenia OKX i Bybit co
+  5 min do archiwum; od tego PR Mózg AI używa etykiet `E20a`… zamiast przejściowego `E11`.
+- **Alert Grafany „Kontener bazy lub Valkey niedostępny” (od 10.12.2026), przyczyna znaleziona
+  17.12.2026:** Grafana Cloud odrzucała paczki metryk (42 808 próbek, limit 15 000, HTTP 429),
+  więc `pg_up` i `redis_up` nie docierały; usługi działały. Poprawka kolektora (paczki ≤ 5 000,
+  `include_file_path` dla logów) w PR z etykietą `E3`.
+- **Droga do przewagi (decyzja M31, prośba właściciela „NIE MA, ŻE SIĘ NIE DA”):** własne dane
+  od teraz, rodziny z przyczyną ekonomiczną, fabryka z korektą na liczbę prób, portfel kilku
+  nieskorelowanych przewag, płatne dane tylko z dowodem i kwotą; bez pokazywania liczb, których
+  nie ma.
+- **Następne:** PR (a2) po scaleniu #342–#345 drugiej rozmowy (migracja, rola bazy, usługa
+  `stream`, `gates/G20a.yaml` i wpis w `gates/requirements.yaml` z niezależnym recenzentem,
+  testy na kasetach).
 
 ## Krok S8 (15.12.2026, decyzja S25): pierwsza prawdziwa przewaga (carry), pewne prognozy
 
@@ -335,7 +504,51 @@ Macierz, ustalenia (L, K, F, D, G, S), PR-y, koszt, werdykt i scenariusz pokazu:
 - **Dla właściciela:** usunięcie sekretu `ANTHROPIC_API_KEY` ze środowiska `staging`
   i klucza `goatcash-llm-eval` w konsoli Anthropic (sekcja 4 pliku audytu).
 
-## Aktualna ścieżka: praca inżynierska (od 26.11.2026, ADR-0008)
+## Ścieżka produktu: koordynacja (od 16.12.2026, ADR-0013)
+
+**Aktualna ścieżka: produkt.** Decyzja właściciela 16.12.2026: „ok. koniec inzynierki. chce
+dokonczyc produkt. wrocmy od poczatku i zacznijmy robic rzeczy ktore pominelismy. podziel to
+na chaty”. Tę sekcję prowadzi rozmowa koordynacyjna (01); rozmowy produktu 02–11 prowadzą
+stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
+
+- **Dokumenty:** inwentaryzacja `docs/produkt/inwentaryzacja.md` (181 punktów: 15 ✅,
+  35 🔀 przejętych przez E19 albo Mózg AI, 123 ⬜, 7 ♻️, 1 ❌; stan pełnych bramek G4–G18),
+  ADR-0013, koordynacja `docs/produkt/koordynacja.md` (aktywne rozmowy, podział 02–11 z grafem
+  bramek, migracje, pliki wspólne, CI, Dependabot, „Zanim zaczniesz”), prompty
+  `docs/produkt/rozmowy/02…11`, „Tryb ścieżki produktu” w `CLAUDE.md`, wzór promptu
+  w `docs/start-nowej-rozmowy.md`, test jednej głowy migracji
+  (`services/platform/tests/migrations/test_migration_heads.py`).
+- **Wersja z pracy inżynierskiej:** `main` `4564d2e`. Tag `praca-inzynierska` tworzy
+  właściciel (push tagu z sesji w chmurze odrzucony 403; komenda w `koordynacja.md`).
+- **PR:** #348 (dokumentacja i przełącznik `sciezka: produkt`, połączone, żeby nie puszczać
+  dwa razy godzinnego CI) z regułą
+  przejściową (`E11`, `E19a` → G19a; `E19b` → G19a, G19b; `E12d` → G19b, tylko poprawki
+  rozmowy interfejsu) i niezależną recenzją `docs/recenzje/produkt-przelacznik-recenzja.md`
+  (DO POPRAWY bez blokera; 6 ustaleń poprawionych, 1 ryzyko przyjęte, 1 odrzucone: zmiana
+  etykiet cudzych PR-ów, zalecenie dla E19 i Mózgu AI w `koordynacja.md`).
+  Symulacja `gate_guard` 16.12.2026 (18 otwartych PR-ów): wszystkie zielone na obecnej i na
+  nowej mapie; na nowej czerwienieją etykiety `E5`, `E10`, `E12b` (czekają na pełne bramki,
+  celowo).
+- **Rozmowy:** od razu może ruszyć **02** (E6, G6) obok E19 i Mózgu AI; **03** (E4, E5) po
+  G20a; dalej według grafu w `koordynacja.md`. Bot E14 = kroki M6–M7 Mózgu AI (bez osobnej
+  rozmowy).
+- **Sprawy właściciela** (do decyzji, z rekomendacją; nic nie blokuje rozmowy 02):
+  1. tag `praca-inzynierska` (komenda w `koordynacja.md`; darmowe, odwracalne);
+  2. powrót podpisów commitów i Graphify: rekomendacja „zostają wyłączone” do E16 (podpisy
+     blokowały autonomiczne scalanie; Graphify nie jest częścią bramki); 0 zł; odwracalne
+     w ustawieniach GitHub;
+  3. liczba par w G4 (karta E4: 150 par i 4 giełdy) po pomiarze M1, razem z W4 (serwer);
+     rekomendacja: próg według pomiaru, Always Free do 4 OCPU / 24 GB; zmiana progu bramki
+     odwracalna, zmiana serwera przez `terraform plan` właściciela;
+  4. W3 (budżet LLM dla analityka newsów i rozmowy 05) z kwotą miesięczną; do tego czasu
+     tylko atrapa;
+  5. serwer produkcyjny (E16, 60–140 USD/mies.), dopiero po G15;
+  6. klucze i konta: Resend (domena, DNS), drugi dostawca LLM (E10), Helius (E18), Telegram
+     w SOPS, jeśli jeszcze nie ma (runbook `sygnaly-telegram.md`); nowy klucz Anthropic przed
+     19.02.2027;
+  7. przełącznik można cofnąć jednym PR-em (`sciezka: praca`).
+
+## Aktualna ścieżka (do 16.12.2026): praca inżynierska (od 26.11.2026, ADR-0008; zakończona)
 
 - **Ścieżka:** praca inżynierska (minimum spełniające zakres pracy), potem po obronie
   ścieżka produktu. Zakres pracy, tabela „wymóg → etap → dowód” i tabela etapów:

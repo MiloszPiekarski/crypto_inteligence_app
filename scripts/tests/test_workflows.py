@@ -7,7 +7,10 @@ from __future__ import annotations
 import importlib.machinery
 import importlib.util
 import json
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 from types import ModuleType
 from typing import cast
@@ -203,6 +206,48 @@ def test_marketdata_probe_is_manual_fixed_and_leaves_nothing() -> None:
         assert forbidden not in text
 
 
+def test_stream_record_is_manual_fixed_and_leaves_nothing() -> None:
+    """Kasety WebSocket (E20a, krok M1): jak sonda E4, tylko ręcznie, bez wejść, środowisko
+    staging, stałe polecenie zdalne z jednorazowym kontenerem, klucz usuwany na końcu."""
+    text = (WF / "stream-record.yml").read_text(encoding="utf-8")
+    wf = load_wf("stream-record.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "record")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    runs = "\n".join(str(s.get("run", "")) for s in steps)
+    for flag in (
+        "--rm",
+        "--memory 512m",
+        "--cpus 1",
+        "--cap-drop ALL",
+        "--security-opt no-new-privileges",
+        "--read-only",
+    ):
+        assert flag in runs
+    assert "goatcash.stream record --seconds 60 --pairs 2 --out -" in runs
+    # klucz tylko przez `env` kroku, nigdy w treści polecenia
+    key_steps = [s for s in steps if "STAGING_SSH_KEY" in yaml.safe_dump(s)]
+    assert len(key_steps) == 1
+    assert key_steps[0]["env"] == {"SSH_KEY": "${{ secrets.STAGING_SSH_KEY }}"}
+    assert "secrets." not in str(key_steps[0]["run"])
+    assert "${{" not in runs  # żadnych wyrażeń w poleceniach (wstrzyknięcie)
+    cleanup = steps[-1]
+    assert cleanup.get("if") == "always()"
+    assert "rm -f ~/.ssh/id_ed25519" in str(cleanup.get("run"))
+    for forbidden in (
+        "SOPS_AGE_KEY",
+        "psql",
+        "compose exec",
+        "deploy.sh",
+        "rsync",
+        "upload-artifact",
+    ):
+        assert forbidden not in text
+
+
 def test_data_report_is_manual_readonly_and_fails_on_criteria() -> None:
     """Dowód G4p: tylko ręcznie, bez wejść, raport w kontenerze ingest (sesja tylko do
     odczytu w kodzie), kod raportu przechodzi przez pipefail, bez zmian na serwerze."""
@@ -318,6 +363,12 @@ def test_staging_logs_is_manual_and_readonly() -> None:
     assert 'exit "$s"' in remote
     assert "set -o pipefail" in remote
     assert "(Error|Exception|Timeout|Canceled): " in remote  # linia wyjątku poza kontekstem -A12
+    # E20a (M1): zbieranie danych; ten sam wzorzec błędu compose co dla worker i api
+    assert "docker compose logs --no-color --since 24h stream stream-history" in remote
+    assert remote.count('exit "$s"') == 4
+    # alert pg_up/redis_up = 0: stan kontenerów i błędy eksporterów, nadal tylko odczyt
+    assert "docker compose ps --all" in remote
+    assert "postgres-exporter valkey-exporter otel-collector" in remote
     for forbidden in (
         "SOPS_AGE_KEY",
         "psql",
@@ -470,6 +521,93 @@ COMPOSE = ROOT / "infra/compose/staging/compose.yaml"
 def _services() -> dict[str, dict[str, object]]:
     compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
     return cast(dict[str, dict[str, object]], compose["services"])
+
+
+def test_stream_report_is_manual_readonly_offline_and_leaves_nothing() -> None:
+    """Raport G20a (E20a, krok M1): jak stream-record, plus wolumen tylko do odczytu i brak
+    sieci w kontenerze; klucz tylko przez `env` i usuwany na końcu."""
+    text = (WF / "stream-report.yml").read_text(encoding="utf-8")
+    wf = load_wf("stream-report.yml")
+    assert wf["on"] == {"workflow_dispatch": None}
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "report")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    runs = "\n".join(str(s.get("run", "")) for s in steps)
+    for flag in (
+        "--rm",
+        "--memory 768m",
+        "--cpus 1",
+        "--cap-drop ALL",
+        "--security-opt no-new-privileges",
+        "--read-only",
+        "--network none",
+        "-v goatcash_streamdata:/data/stream:ro",
+        "--name goatcash-stream-report",
+        "--pids-limit 64",
+        "--pull never",
+    ):
+        assert flag in runs
+    # jedyny montaż to wolumen tylko do odczytu (recenzja M1 c)
+    assert runs.count(" -v ") == 1
+    assert "--mount" not in runs
+    assert "timeout 8400 python -m goatcash.stream report --root /data/stream --days 7" in runs
+    key_steps = [s for s in steps if "STAGING_SSH_KEY" in yaml.safe_dump(s)]
+    assert len(key_steps) == 1
+    assert key_steps[0]["env"] == {"SSH_KEY": "${{ secrets.STAGING_SSH_KEY }}"}
+    assert "secrets." not in str(key_steps[0]["run"])
+    assert "${{" not in runs
+    cleanup = steps[-1]
+    assert cleanup.get("if") == "always()"
+    assert "rm -f ~/.ssh/id_ed25519" in str(cleanup.get("run"))
+    for forbidden in ("SOPS_AGE_KEY", "psql", "compose exec", "deploy.sh", "rsync", ":rw"):
+        assert forbidden not in text
+
+
+def test_stream_service_is_isolated_and_hardened() -> None:
+    """E20a (decyzja M30): proces stream tylko z wyjściem do internetu (bez backend i bez bazy),
+    bez sekretów, system plików tylko do odczytu, archiwum na wolumenie, wstrzymanie w CI."""
+    compose = yaml.safe_load((ROOT / "infra/compose/staging/compose.yaml").read_text("utf-8"))
+    svc = cast(dict[str, object], compose["services"]["stream"])
+    assert svc["networks"] == ["stream-egress"]
+    assert "env_file" not in svc
+    assert svc["read_only"] is True
+    assert svc["cap_drop"] == ["ALL"]
+    assert svc["security_opt"] == ["no-new-privileges:true"]
+    assert svc["volumes"] == ["streamdata:/data/stream"]
+    assert svc["command"] == ["python", "-m", "goatcash.stream", "run", "--out", "/data/stream"]
+    assert svc["pids_limit"] == 64
+    assert svc["stop_grace_period"] == "30s"
+    assert svc["tmpfs"] == ["/tmp:size=16m"]  # noqa: S108  (tmpfs w kontenerze)
+    env = cast(dict[str, str], svc["environment"])
+    assert (
+        env["GOATCASH_STREAM_PAUSED"] == "${GOATCASH_STREAM_PAUSED:-${GOATCASH_INGEST_PAUSED:-0}}"
+    )
+    assert "streamdata" in compose["volumes"]
+    assert "internal" not in (compose["networks"]["stream-egress"] or {})
+
+
+def test_stream_history_service_is_isolated_and_hardened() -> None:
+    """E20a (decyzja M32): historia 1 min jak proces stream: tylko wyjście do internetu,
+    bez sekretów, tylko do odczytu poza wolumenem, wstrzymanie w CI."""
+    compose = yaml.safe_load((ROOT / "infra/compose/staging/compose.yaml").read_text("utf-8"))
+    svc = cast(dict[str, object], compose["services"]["stream-history"])
+    stream = cast(dict[str, object], compose["services"]["stream"])
+    for key in ("networks", "read_only", "cap_drop", "security_opt", "volumes", "environment"):
+        assert svc[key] == stream[key], key
+    assert "env_file" not in svc
+    assert svc["command"] == [
+        "python",
+        "-m",
+        "goatcash.stream",
+        "history",
+        "--out",
+        "/data/stream/history",
+        "--news-root",
+        "/data/stream",
+    ]
+    assert svc["pids_limit"] == 64
 
 
 def test_web_service_is_isolated_and_hardened() -> None:
@@ -671,7 +809,13 @@ def test_caddy_proxies_panel_and_waits_for_it() -> None:
     }
     deploy = (ROOT / "infra/compose/staging/deploy.sh").read_text(encoding="utf-8")
     assert 'CADDYFILE_SHA="$(openssl dgst -sha256 -r caddy/Caddyfile | cut -c1-64)"' in deploy
-    assert 'GOATCASH_CADDYFILE_SHA="$CADDYFILE_SHA" docker compose' in deploy
+    assert 'GOATCASH_CADDYFILE_SHA="$CADDYFILE_SHA" GOATCASH_OTEL_SHA="$OTEL_SHA"' in deploy
+    # To samo dla kolektora OTel (PR #359 nie wszedł: kontener ze starym plikiem po wdrożeniu).
+    assert 'OTEL_SHA="$(openssl dgst -sha256 -r otel/collector.yaml | cut -c1-64)"' in deploy
+    otel = _services()["otel-collector"]
+    assert cast(dict[str, str], otel["labels"]) == {
+        "goatcash.otel-config-sha256": "${GOATCASH_OTEL_SHA:-brak}"
+    }
     assert 'Strict-Transport-Security "max-age=31536000; includeSubDomains"' in app
     assert "-Server" in app
 
@@ -832,7 +976,8 @@ def test_gate_timeout_has_margin_for_g1() -> None:
     """Drugi audyt E12b, U12: G1 na macOS trwał do 23 min przy limicie 30 (zapas 23%), więc
     temu jobowi 45 min. 08.12.2026 G1 na ubuntu: na main do 29 min, na #251 przerwany po
     30 min, więc też 45 min. 14.12.2026 (#317) G1 na macOS 40–41 min i przerwany po 45 min,
-    więc 60 min. Pozostałe bramki zostają przy 30 min."""
+    więc 60 min. Pozostałe bramki zostają przy 30 min. Od 16.12.2026 job `gate` biegnie tylko
+    na Linuksie (G1 do 31 min), a macOS ma własne limity w `gate-macos` (test niżej)."""
     jobs = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])
     gate = jobs["gate"]
     expr = "${{ matrix.gate == '1' && 60 || 30 }}"
@@ -886,3 +1031,127 @@ def test_gate_jobs_install_chromium_for_every_playwright_gate(job_id: str) -> No
     )
     missing = sorted(g for g in gates & needing if f"matrix.gate == '{g}'" not in conditions)
     assert not missing, f"{job_id}: bramki z Playwright bez instalacji Chromium: {missing}"
+
+
+def _gate_macos() -> dict[str, object]:
+    jobs = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])
+    return jobs["gate-macos"]
+
+
+def _macos_groups() -> list[dict[str, object]]:
+    strategy = cast(dict[str, dict[str, object]], _gate_macos()["strategy"])
+    return cast(list[dict[str, object]], strategy["matrix"]["include"])
+
+
+def test_gate_macos_runs_every_gate_of_gate_job_exactly_once() -> None:
+    """16.12.2026 (ADR-0013, koordynacja): 19 jobów macOS na przebieg przy 5 równoległych
+    runnerach macOS konta czekało w kolejce do 207 min, więc na macOS bramki biegną w 4 grupach.
+    Każda bramka z joba `gate` (Linux, dowód) musi być na macOS dokładnie raz: nowa bramka
+    dodana tylko do `gate` cicho straciłaby sprawdzenie przenośności."""
+    jobs = cast(dict[str, dict[str, object]], load_wf("ci.yml")["jobs"])
+    matrix = cast(dict[str, object], cast(dict[str, object], jobs["gate"]["strategy"])["matrix"])
+    linux = [str(g) for g in cast(list[object], matrix["gate"])]
+    macos = [str(g) for grp in _macos_groups() for g in cast(list[object], grp["bramki"])]
+    assert sorted(macos) == sorted(linux), (sorted(macos), sorted(linux))
+    assert len(macos) == len(set(macos))
+    assert all(grp["bramki"] for grp in _macos_groups()), "pusta grupa bramek"
+    assert _gate_macos()["env"] == {"BRAMKI": "${{ join(matrix.bramki, ' ') }}"}
+    names = [str(grp["grupa"]) for grp in _macos_groups()]
+    assert len(names) == len(set(names))
+    # Mniej grup niż limit równoległych runnerów macOS konta (plan Free: 5).
+    assert len(names) <= 4
+
+
+def test_gate_macos_uses_system_tools_and_timeout() -> None:
+    job = _gate_macos()
+    assert job["runs-on"] == "macos-15"
+    assert job["timeout-minutes"] == "${{ matrix.limit }}"
+    # Zapas wobec sumy dawnych jobów (komentarz w ci.yml): panel do 40 min, reszta do 39 min.
+    limits = {str(grp["grupa"]): grp["limit"] for grp in _macos_groups()}
+    assert limits == {"g1": 60, "panel": 75, "dane": 60, "modele": 60}, limits
+    strategy = cast(dict[str, object], job["strategy"])
+    assert strategy["fail-fast"] is False
+    # Czerwona bramka na macOS musi dać czerwone `ci-ok` (wynik joba w `needs`).
+    assert "continue-on-error" not in job
+    steps = cast(list[dict[str, object]], job["steps"])
+    assert all("continue-on-error" not in s for s in steps)
+    assert any("brew install libomp" in str(s.get("run", "")) for s in steps)
+    # Grupa z G1 (najdłuższa bramka) jest osobno, bez innych bramek.
+    g1 = next(grp for grp in _macos_groups() if "1" in cast(list[object], grp["bramki"]))
+    assert g1["bramki"] == ["1"]
+
+
+def test_gate_macos_installs_chromium_for_playwright_groups() -> None:
+    needing = _gates_needing_browser()
+    assert {"12p", "12p2", "12p3", "6p2"} <= needing, needing  # samokontrola wykrywania
+    for grp in _macos_groups():
+        gates = {str(g) for g in cast(list[object], grp["bramki"])}
+        assert grp["przegladarka"] is bool(gates & needing), grp
+    steps = cast(list[dict[str, object]], _gate_macos()["steps"])
+    install = [s for s in steps if "playwright install" in str(s.get("run", ""))]
+    assert len(install) == 1
+    assert install[0]["if"] == "matrix.przegladarka"
+
+
+def _run_macos_gate_step(
+    tmp_path: Path, fail: set[str], bramki: str = "1 8p 9p"
+) -> tuple[int, list[str], str]:
+    """Krok joba `gate-macos` z atrapą `make` (zapisuje wywołania, pada dla `fail`)."""
+    tmp_path.mkdir()
+    steps = cast(list[dict[str, object]], _gate_macos()["steps"])
+    script = next(str(s["run"]) for s in steps if "make gate G=" in str(s.get("run", "")))
+    calls = tmp_path / "calls.txt"
+    paths = tmp_path / "path.txt"
+    failing = " ".join(f"G={g}" for g in sorted(fail))
+    # Atrapa jako funkcja eksportowana do bash: ma pierwszeństwo przed PATH, więc krok może
+    # ustawić PATH jak na macOS (`/bin:/usr/bin` na początku), a test widzi każde wywołanie.
+    fake_make = (
+        "() { "
+        'if [ "$1" = "--version" ]; then echo "GNU Make 3.81"; return 0; fi; '
+        f'echo "$2" >> "{calls}"; echo "$PATH" >> "{paths}"; '
+        f'for f in {failing or "brak"}; do [ "$2" = "$f" ] && return 2; done; '
+        "return 0; }"
+    )
+    env = {**os.environ, "BRAMKI": bramki, "BASH_FUNC_make%%": fake_make}
+    bash = shutil.which("bash") or "bash"
+    # Jak `shell: bash` w GitHub Actions: bash --noprofile --norc -eo pipefail {0}.
+    res = subprocess.run(  # noqa: S603  # skrypt z ci.yml w repo, atrapa make
+        [bash, "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    done = calls.read_text().split() if calls.exists() else []
+    seen = paths.read_text().split() if paths.exists() else []
+    assert all(p.startswith("/bin:/usr/bin:") for p in seen), seen
+    return res.returncode, done, res.stdout
+
+
+def test_gate_macos_step_runs_all_gates_and_fails_on_any(tmp_path: Path) -> None:
+    """Błąd jednej bramki nie zatrzymuje kolejnych (pełny obraz w jednym przebiegu), a krok
+    kończy się błędem z listą niezaliczonych (`bash -e`, jak `shell: bash` w Actions)."""
+    code, done, _ = _run_macos_gate_step(tmp_path / "ok", set())
+    assert code == 0
+    assert done == ["G=1", "G=8p", "G=9p"]
+    code, done, out = _run_macos_gate_step(tmp_path / "blad", {"8p"})
+    assert code != 0
+    assert done == ["G=1", "G=8p", "G=9p"]
+    assert "niezaliczone na macOS: G8p" in out
+    # Pusta lista bramek (np. pusta grupa) nie może dać zielonego kroku.
+    code, done, _ = _run_macos_gate_step(tmp_path / "pusta", set(), bramki="")
+    assert code != 0
+    assert done == []
+
+
+def test_otel_collector_respects_grafana_burst_limit_and_reads_log_paths() -> None:
+    """Alert „Kontener bazy lub Valkey niedostępny” od 10.12.2026: Grafana Cloud (Free)
+    odrzucała paczki 42 808 próbek przy limicie 15 000, a filelog bez `include_file_path`
+    zgłaszał błąd przy każdej linii logu (staging-logs 17.12.2026)."""
+    config = yaml.safe_load((ROOT / "infra/compose/staging/otel/collector.yaml").read_text("utf-8"))
+    batch = config["processors"]["batch"]
+    assert 0 < batch["send_batch_max_size"] <= 5000
+    assert batch["send_batch_size"] <= batch["send_batch_max_size"]
+    filelog = config["receivers"]["filelog/containers"]
+    assert filelog["include_file_path"] is True
+    assert any(op.get("type") == "container" for op in filelog["operators"])
