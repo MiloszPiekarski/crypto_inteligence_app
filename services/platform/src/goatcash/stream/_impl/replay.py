@@ -130,7 +130,10 @@ class Pipeline:
         for event in events:
             market = "perp" if isinstance(event, Liquidation) else event.market
             self.freshness.seen(event.exchange, event.symbol, market, received_at_ms)
-            if event.exchange_ts_ms is not None:
+            # Opóźnienie tylko tam, gdzie czas giełdy to czas wysłania: w `Derivative` to czas
+            # danych (OKX `funding-rate` co 30–90 s z `ts` obliczenia stawki: pozorne 50 s
+            # w kasecie ze staging 17.12.2026), więc zawyżałby p99 raportu G20a.
+            if event.exchange_ts_ms is not None and not isinstance(event, Derivative):
                 self.out.latencies_ms.append(received_at_ms - event.exchange_ts_ms)
             if isinstance(event, Kline):
                 self._kline(event)
