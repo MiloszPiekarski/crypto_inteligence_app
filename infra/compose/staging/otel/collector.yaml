@@ -35,6 +35,10 @@ receivers:
     operators:
       - type: container
         format: docker
+        # Metadane ze ścieżki pliku są dla układu Kubernetesa (/var/log/pods/…); przy ścieżkach
+        # Dockera każda linia kończyła się „failed to detect a valid log path” (staging-logs
+        # 17.12.2026 po #361). Dokumentacja operatora: wyłączyć, gdy ścieżka nie pasuje.
+        add_metadata_from_filepath: false
   otlp:
     protocols:
       grpc:

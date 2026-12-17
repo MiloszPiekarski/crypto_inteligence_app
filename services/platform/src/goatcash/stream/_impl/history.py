@@ -266,6 +266,18 @@ def read_months(directory: Path) -> pl.DataFrame:
     return pl.concat([pl.read_parquet(f) for f in files]).sort("ts_ms")
 
 
+def _existing_rows(directory: Path, month: str, entry: dict[str, Any]) -> list[Row]:
+    """Wiersze niezamkniętego miesiąca z poprzedniego pobrania (pusta lista, gdy brak)."""
+    path = directory / f"{month}.parquet"
+    if not entry.get("rows") or not path.exists():
+        return []
+    frame = pl.read_parquet(path).sort("ts_ms")
+    return [
+        (int(ts), float(o), float(h), float(lo), float(c), float(vb), float(vq))
+        for ts, o, h, lo, c, vb, vq in frame.select(*COLUMNS).iter_rows()
+    ]
+
+
 def load_manifest(directory: Path) -> dict[str, Any]:
     path = directory / "manifest.json"
     if not path.exists():
@@ -353,17 +365,24 @@ class History:
             return True
         closed_before = now_ms - CLOSE_MARGIN_MS
         fetch_month = MONTH_FETCHERS[series.exchange]
+        # Bieżący miesiąc z poprzedniego pobrania: tylko minuty po ostatniej zapisanej (każde
+        # wdrożenie restartuje proces, a OKX potrzebuje ok. godziny na pełny miesiąc wszystkich
+        # serii; 17.12.2026 historia OKX stała w miejscu przy pięciu wdrożeniach dziennie).
+        previous = _existing_rows(directory, month, months.get(month, {}))
+        fetch_from = previous[-1][0] + MINUTE_MS if previous else start_ms
         try:
-            rows = await fetch_month(fetch, series, start_ms, end_ms, closed_before)
+            fresh = await fetch_month(fetch, series, fetch_from, end_ms, closed_before)
         except (ValueError, IndexError, TypeError, KeyError) as exc:
             raise HistoryError(
                 f"{series.exchange} {series.instrument}: zły format ({exc!r})"
             ) from exc
+        merged = {row[0]: row for row in previous} | {row[0]: row for row in fresh}
+        rows = [merged[t] for t in sorted(merged)]
         entry = month_entry(rows, start_ms, end_ms, closed_before, now_ms)
-        if rows:
+        if fresh:
             write_month(directory, month, rows, now_ms)
             self.stats.months_written += 1
-            self.stats.rows_written += len(rows)
+            self.stats.rows_written += len(fresh)
         months[month] = entry
         keep_going = True
         if not rows and entry["complete"] and months:
@@ -526,7 +545,11 @@ async def keep_history(  # noqa: PLR0913
             except (HistoryError, KeyError, TypeError) as exc:
                 history.stats.errors += 1
                 LOG.error("historia: wyszukiwanie kontraktów: %s", exc)
-        await history.run_pass(fetchers, [*found, *series], now_ms)
+        if found:
+            # kontrakty z datą wygaśnięcia najpierw i osobno: ich historia znika po
+            # rozliczeniu (decyzja M34), a wspólny przebieg zaczynał się od wszystkich serii
+            await history.run_pass(fetchers, found, now_ms)
+        await history.run_pass(fetchers, series, now_ms)
         stats = history.stats
         LOG.info(
             json.dumps(
