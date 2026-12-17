@@ -14,15 +14,51 @@
 #   07.12.2026) wymaga G6p2, G12p i G12p2: scena zastępuje panel (G12p, G12p2) i przebudowuje
 #   UI logowania (Playwright logowania jest w G6p2); G10p (czeka na klucz właściciela) nie;
 # - `produkt`: pełna roadmapa, pełne bramki (bez G<nr>p: gate-guard odrzuca bramkę pracy
-#   w tej mapie). Powrót do produktu = PR właściciela ze zmianą `sciezka: produkt`
-#   (docs/start-nowej-rozmowy.md, sekcja „Przełączenie na ścieżkę produktu”).
+#   w tej mapie). Powrót do produktu: PR asystenta z niezależnym recenzentem (ADR-0013, tryb
+#   autonomii; w ADR-0008 „PR właściciela”), cofnięcie jednym PR-em (`sciezka: praca`).
 #
 # Ścieżka sygnałów (ADR-0011, 13.12.2026, roadmapa „Ścieżka sygnałów”, decyzje S1 i S2):
 # etap E19 w trzech podetapach w obu mapach: E19a (silnik) wymaga G9p i G11p (fuzja
 # i backtest), E19b (strona) G12p3 i G19a, E19c (dane i alerty) G19a. Bramki G19a–G19c
 # nie mają sufiksu `p`; w mapie `produkt` (bez bramek pracy) odpowiedniki pełne: E19a: G9, G11;
-# E19b: G12, G19a; E19c: G19a.
-sciezka: praca
+# E19b: G12, G19a; E19c: G19a (od ADR-0013 E19a i E19b do czasu tych bramek przejściowo, niżej).
+#
+# Powrót do ścieżki produktu (ADR-0013, 16.12.2026; decyzja właściciela „ok. koniec inzynierki.
+# chce dokonczyc produkt”): aktywna jest mapa `produkt`. Mapa `praca` zostaje bez zmian jako
+# zapis historyczny (wersja z pracy: commit 4564d2e, docs/produkt/koordynacja.md).
+#
+# REGUŁA PRZEJŚCIOWA (ADR-0013, punkt 4). Rozmowy, które już trwają, mają otwarte PR-y
+# z etykietą E11 (ścieżka sygnałów #341–#345, Mózg AI #347, ta rozmowa #348); kolejne PR-y
+# ścieżki sygnałów mają mieć E19a–c (decyzja S3), a rozmowy interfejsu E12d. Zależności tych
+# etykiet w mapie `produkt` (pełne G9, G11, G12 …) nie są jeszcze zaliczone, a bramek pracy
+# G<nr>p ta mapa nie przyjmuje (gate_guard). Dlatego do czasu zaliczenia pełnych bramek te
+# etykiety wymagają pełnej bramki, która JUŻ ma dowód na `main` i która została zaliczona po
+# bramkach pracy z mapy `praca` tego etapu (dowody na `main` sprawdzone w recenzji
+# docs/recenzje/produkt-przelacznik-recenzja.md; gate_guard nie egzekwował tej kolejności,
+# bo praca E19 szła pod E11):
+# - G19a zaliczona po G5p, G9p i G11p, więc E11 (praca: G5p, G9p) i E19a (praca: G9p, G11p)
+#   wymagają G19a;
+# - G19b zaliczona po G12p3 (a ta po G6p2, G12p, G12p2) i G19a, więc E12d (praca: G6p2, G12p,
+#   G12p2) wymaga G19b, a E19b (praca: G12p3, G19a) G19a i G19b.
+# Etykiety E12d używa tylko trwająca rozmowa interfejsu (poprawki sceny); praca pełnego E12
+# (rozmowa 07) startuje dopiero po G6, G9, G10, G11, pod etykietami E12b/E12c.
+# Docelowe (pełne) wpisy są w komentarzu przy każdej linii. Wpis wraca do pełnego, gdy (1) jego
+# pełne bramki mają dowód albo (2) rozmowa produktu, która przejmuje etap, robi to w swoim
+# PR (E11: pierwszy PR rozmowy 06; E12d: pierwszy PR rozmowy 07). Każdy powrót: próbna
+# symulacja gate_guard dla otwartych PR-ów (docs/produkt/koordynacja.md) i niezależny recenzent;
+# test test_transitional_entries_end_when_targets_pass pada, gdy pełne bramki wpisu mają dowód,
+# a wpis nadal jest przejściowy. Etapy E4–E18 mają w mapie `produkt` pełne zależności poza
+# dwoma wyjątkami wyżej: E11 i E12d (podetap E12).
+#
+# Miejsce na Mózg AI (ADR-0012, decyzja M11): wpisy E20a–E20c i E21a–E21c dodaje pierwszy PR
+# kodu M1 rozmowy Mózgu AI, z niezależnym recenzentem, w OBU mapach (aktywna jest `produkt`,
+# więc wpis tylko w `praca` dawałby „etap należy do ścieżki praca”) i z etykietami
+# w scripts/github-setup.sh (test test_requirements_cover_every_stage_label). Zależności według
+# tabeli „Ścieżka Mózgu AI” w roadmapie: E20a: [G19a], E20b: [G20a], E20c: [G20b],
+# E21a: [G20c], E21b: [G21a], E21c: [G21b]; to pełne bramki, więc reguła przejściowa ich
+# nie dotyczy. Krok M7 (bot) to E14b i E14c: ich zależności w tej mapie (G14a, G3; G14b, G15)
+# uzgadnia rozmowa Mózgu AI przed M7 (docs/produkt/inwentaryzacja.md, E14).
+sciezka: produkt
 
 praca:
   E0: []
@@ -60,14 +96,14 @@ produkt:
   # PR dotykający narracji (Narrator) wymaga też G9, co sprawdza przegląd PR.
   E10: [G4]
   E10a: [G10, G7, G5]
-  E11: [G5, G9]
+  E11: [G19a] # przejściowo (wyżej); pełne: [G5, G9]
   E11a: [G9, G11]
   E12a: [G2]
   E12b: [G6, G9, G10, G11]
   # Rozszerzenie 07.12.2026: widoki AI i konta (roadmapa E12, „E12c”); w produkcie jak E12b.
   E12c: [G6, G9, G10, G11]
   # Frontend kinowy (ADR-0010, roadmapa „E12d”): w produkcie jak E12b i E12c.
-  E12d: [G6, G9, G10, G11]
+  E12d: [G19b] # przejściowo (wyżej); pełne: [G6, G9, G10, G11]
   E13: [G9, G6, G12]
   E14a: [G9, G11, G12]
   E14b: [G14a, G3]
@@ -76,6 +112,6 @@ produkt:
   E16: [G15]
   E17: [G16]
   E18: [G16, G13, G11a]
-  E19a: [G9, G11]
-  E19b: [G12, G19a]
+  E19a: [G19a] # przejściowo (wyżej); pełne: [G9, G11]
+  E19b: [G19a, G19b] # przejściowo (wyżej); pełne: [G12, G19a]
   E19c: [G19a]
