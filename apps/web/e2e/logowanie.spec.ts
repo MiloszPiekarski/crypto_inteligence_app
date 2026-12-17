@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import {
   BEZ_LOGOWANIA,
   expect,
@@ -125,8 +126,19 @@ test("API odrzuca wywołanie bez ważnego tokena (401 w atrapie jak w API)", asy
   expect(odp.status).toBe(401);
 });
 
+/** Formularz usunięcia konta po hydratacji: wysłanie przed nią idzie bez JS przez pełne
+ * przeładowanie strony, a wynik przychodzi później niż 5 s asercji (lekcja z PR #357). */
+async function usuwaniePoHydratacji(page: Page) {
+  await expect(page.getByRole("form", { name: "Usunięcie konta" })).toHaveAttribute(
+    "data-gotowy",
+    "tak",
+    { timeout: 20_000 },
+  );
+}
+
 test("usunięcie konta: potwierdzenie, DELETE /v1/me z tokenem, wylogowanie", async ({ page }) => {
   await zaloguj(page, { sub: "2002", email: "druga.koza@example.com", name: "Druga Koza" });
+  await usuwaniePoHydratacji(page);
   const przycisk = page.getByRole("button", { name: "Usuń konto" });
   // bez zaznaczenia potwierdzenia formularz się nie wysyła
   await przycisk.click();
@@ -147,6 +159,7 @@ test("usunięcie konta przy sesji starszej niż doba: komunikat, konto zostaje (
 }) => {
   await zaloguj(page, { sub: "2003", email: "trzecia.koza@example.com", name: "Trzecia Koza" });
   await scenariusz("konto-niesweze");
+  await usuwaniePoHydratacji(page);
   await page.getByLabel(/Rozumiem, że usunięcia konta nie da się cofnąć/).check();
   await page.getByRole("button", { name: "Usuń konto" }).click();
   await expect(page.locator('[data-stan="blad"]')).toContainText("Sesja starsza niż doba");

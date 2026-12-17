@@ -1,5 +1,5 @@
 "use client";
-import { type ReactNode, useActionState } from "react";
+import { type ReactNode, useActionState, useEffect, useState } from "react";
 import type { StanFormularza } from "@/app/konto/konto-akcje";
 
 type Akcja = (poprzedni: StanFormularza, dane: FormData) => Promise<StanFormularza>;
@@ -26,13 +26,25 @@ export function FormularzKonta({
   const [stan, wyslij, wTrakcie] = useActionState<StanFormularza, FormData>(akcja, {
     rodzaj: "pusty",
   });
+  // Znacznik hydratacji (jak w Laboratorium, lekcja E12b): wysłanie przed hydratacją działa,
+  // ale idzie bez JS przez pełne przeładowanie strony, więc wynik przy formularzu pojawia się
+  // później; testy czekają na `data-gotowy="tak"` przed wpisywaniem. Przycisk zostaje aktywny,
+  // bo formularze konta mają działać także bez JS.
+  const [gotowy, setGotowy] = useState(false);
+  useEffect(() => setGotowy(true), []);
   const klasa = glowny
     ? "przycisk przycisk--glowny"
     : niebezpieczny
       ? "przycisk przycisk--niebezpieczny"
       : "przycisk";
   return (
-    <form action={wyslij} className="formularz" aria-label={etykieta} data-testid={testId}>
+    <form
+      action={wyslij}
+      className="formularz"
+      aria-label={etykieta}
+      data-testid={testId}
+      data-gotowy={gotowy ? "tak" : "nie"}
+    >
       {children}
       <button type="submit" className={klasa} disabled={wTrakcie}>
         {przycisk}
