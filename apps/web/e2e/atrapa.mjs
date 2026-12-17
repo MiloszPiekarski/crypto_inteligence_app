@@ -45,6 +45,8 @@ export const SCENARIUSZE = [
   "konto-admin",
   "konto-zablokowane",
   "konto-awaria",
+  // zgoda na prywatność udzielona na poprzednią wersję tekstu (recenzja panelu, R4)
+  "zgoda-stara",
 ];
 
 let scenariusz = "dane";
@@ -580,8 +582,15 @@ function zmienProfil(sub, cialo) {
   return { status: 200, cialo: profil(sub) };
 }
 
+// scenariusz „zgoda-stara”: zgoda na prywatność udzielona na poprzednią wersję tekstu (panel
+// pokazuje wtedy i ponowne udzielenie, i wycofanie; recenzja panelu, R4)
+const STARA_ZGODA = { version: "2026-06-01", granted: true, at: "2026-06-01T10:00:00Z" };
+
 function zgody(sub) {
-  const zapis = zgodyKont.get(sub) ?? {};
+  const zapis = {
+    ...(scenariusz === "zgoda-stara" ? { prywatnosc: STARA_ZGODA } : {}),
+    ...(zgodyKont.get(sub) ?? {}),
+  };
   return {
     items: Object.entries(WERSJE_ZGOD).map(([kind, wersja]) => {
       const z = zapis[kind];
@@ -713,10 +722,8 @@ async function trasaKonta(metoda, s, cialo, naglowki, url) {
   // działają także dla konta zablokowanego (jak API, RODO)
   if (zgoda && metoda === "PUT") return ustawZgode(c.sub, zgoda[1], cialo);
   const zablokowane = scenariusz === "konto-zablokowane";
-  const odczytDanych =
-    metoda === "GET" && (s === "/v1/me/watchlist" || s === "/v1/me/strategies");
-  if (zablokowane && !odczytDanych && !(s === "/v1/me" && metoda === "DELETE"))
-    return ZABLOKOWANE;
+  const odczytDanych = metoda === "GET" && (s === "/v1/me/watchlist" || s === "/v1/me/strategies");
+  if (zablokowane && !odczytDanych && !(s === "/v1/me" && metoda === "DELETE")) return ZABLOKOWANE;
   if (s === "/v1/me" && metoda === "PATCH") return zmienProfil(c.sub, cialo);
   if (s === "/v1/me/watchlist" && metoda === "GET") {
     const zapis = obserwowaneKont.get(c.sub);

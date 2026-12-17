@@ -1178,11 +1178,40 @@ test("konto zablokowane: komunikat, tylko wycofanie zgody, profil bez zmian", as
     await page.goto("/konto?sekcja=dane");
     await expect(page.locator('[data-sekcja="dane"]')).toBeVisible();
     await expect(page.locator('[data-sekcja="dane"] [data-stan="blad"]')).toHaveCount(0);
+    // bez usuwania pojedynczych strategii (API: 403; recenzja panelu, R3)
+    await expect(page.getByTestId("strategie")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Usuń strategię" })).toHaveCount(0);
     expect(
       (await zadaniaApi()).filter(
         (z) => z.metoda === "GET" && z.sciezka.startsWith("/v1/me/watchlist"),
       ).length,
     ).toBeGreaterThan(0);
+  } finally {
+    await scenariusz("dane");
+  }
+});
+
+test("zgoda na poprzednią wersję tekstu: ponowne udzielenie i wycofanie (RODO art. 7 ust. 3)", async ({
+  page,
+}) => {
+  await nowaKoza(page);
+  await scenariusz("zgoda-stara");
+  try {
+    await page.goto("/konto?sekcja=zgody");
+    await expect(page.getByTestId("stan-zgody-prywatnosc")).toContainText(
+      "udzielona na poprzednią wersję tekstu",
+    );
+    await expect(
+      page.getByTestId("zgoda-prywatnosc").getByRole("button", { name: "Udziel zgody" }),
+    ).toBeVisible();
+    const wycofanie = page.getByTestId("zgoda-prywatnosc-wycofanie");
+    await poHydratacji(wycofanie);
+    await wycofanie.getByRole("button", { name: "Wycofaj zgodę" }).click();
+    await expect(page.getByTestId("stan-zgody-prywatnosc")).toContainText("Stan: wycofana");
+    await expect(page.getByTestId("zgoda-prywatnosc-wycofanie")).toHaveCount(0);
+    expect((await zadaniaApi()).filter((z) => z.metoda === "PUT").map((z) => z.cialo)).toEqual([
+      { granted: false, version: "2026-12-17" },
+    ]);
   } finally {
     await scenariusz("dane");
   }

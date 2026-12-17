@@ -1,7 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import type { StanFormularza } from "@/app/konto/konto-akcje";
-import { UUID } from "@/lib/adresy";
 import {
   pobierzKonto,
   ustawBlokadeApi,
@@ -12,6 +11,7 @@ import {
 import {
   komunikatAdmina,
   komunikatKonta,
+  kontoZFormularza,
   profilZFormularza,
   rodzajZgody,
   rolaNadawana,
@@ -72,11 +72,6 @@ export async function ustawZgode(_p: StanFormularza, dane: FormData): Promise<St
   }
   revalidatePath("/konto");
   return ok(udziel === "tak" ? "Zgoda udzielona." : "Zgoda wycofana.");
-}
-
-function kontoZFormularza(dane: FormData): string | null {
-  const id = dane.get("uzytkownik");
-  return typeof id === "string" && UUID.test(id) ? id : null;
 }
 
 async function poZmianieAdmina(

@@ -3,6 +3,7 @@ import {
   KONTO_ZABLOKOWANE,
   komunikatAdmina,
   komunikatKonta,
+  kontoZFormularza,
   kursorAudytu,
   kursorKont,
   opisWpisu,
@@ -208,5 +209,32 @@ describe("komunikaty błędów API", () => {
     expect(komunikatAdmina(blad(409))).toContain("kontem administratora");
     expect(komunikatAdmina(blad(403))).toContain("Brak uprawnień administratora");
     expect(komunikatAdmina(blad(400, "Niepoprawne zapytanie"))).toBe("Niepoprawne zapytanie");
+  });
+});
+
+describe("kontoZFormularza (identyfikator konta w adresie API administratora)", () => {
+  const z = (w: string) => {
+    const d = new FormData();
+    d.set("uzytkownik", w);
+    return kontoZFormularza(d);
+  };
+  it("przyjmuje UUID", () => {
+    expect(z("a0000000-0000-4000-8000-000000000001")).toBe("a0000000-0000-4000-8000-000000000001");
+  });
+  it.each([
+    "",
+    "../admin/audit",
+    "a0000000-0000-4000-8000-000000000001/role",
+    "a0000000-0000-4000-8000-000000000001?x=1",
+    "a0000000-0000-4000-8000-00000000000",
+    "konto-0001",
+  ])("odrzuca %j", (w) => {
+    expect(z(w)).toBeNull();
+  });
+  it("odrzuca brak pola i plik", () => {
+    expect(kontoZFormularza(new FormData())).toBeNull();
+    const d = new FormData();
+    d.set("uzytkownik", new Blob(["x"]));
+    expect(kontoZFormularza(d)).toBeNull();
   });
 });

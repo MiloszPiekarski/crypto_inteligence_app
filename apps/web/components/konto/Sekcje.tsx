@@ -337,7 +337,15 @@ export function SekcjaBezpieczenstwo({
   );
 }
 
-export async function SekcjaDane({ strefa }: { strefa: string }) {
+export async function SekcjaDane({
+  strefa,
+  zablokowane = false,
+}: {
+  strefa: string;
+  /** konto zablokowane: podgląd i kopia danych bez usuwania pojedynczych strategii (API: 403;
+   * recenzja panelu, R3); usunięcie całego konta zostaje w sekcji Profil */
+  zablokowane?: boolean;
+}) {
   const konto = await daneDlaApi();
   if (!konto) {
     return (
@@ -392,18 +400,20 @@ export async function SekcjaDane({ strefa }: { strefa: string }) {
                   {data(s.created_at, strefa)})
                 </span>
               </p>
-              <FormularzKonta
-                akcja={usunStrategie}
-                etykieta={`Usunięcie strategii ${s.name}`}
-                przycisk="Usuń strategię"
-                niebezpieczny
-              >
-                <input type="hidden" name="strategia" value={s.id} />
-                <label className="potwierdzenie">
-                  <input type="checkbox" name="potwierdzam" value="tak" required /> Rozumiem, że
-                  usunięcia strategii nie da się cofnąć
-                </label>
-              </FormularzKonta>
+              {zablokowane ? null : (
+                <FormularzKonta
+                  akcja={usunStrategie}
+                  etykieta={`Usunięcie strategii ${s.name}`}
+                  przycisk="Usuń strategię"
+                  niebezpieczny
+                >
+                  <input type="hidden" name="strategia" value={s.id} />
+                  <label className="potwierdzenie">
+                    <input type="checkbox" name="potwierdzam" value="tak" required /> Rozumiem, że
+                    usunięcia strategii nie da się cofnąć
+                  </label>
+                </FormularzKonta>
+              )}
             </li>
           ))}
         </ul>

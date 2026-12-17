@@ -194,6 +194,16 @@ export async function SekcjaZgody({
               ) : (
                 <FormularzZgody kind={z.kind} wersja={z.current_version} udziel={udziel} />
               )}
+              {/* zgoda na poprzednią wersję tekstu: wycofanie zawsze dostępne (RODO, art. 7
+                  ust. 3; recenzja panelu, R4) */}
+              {udziel && z.granted && !zablokowane ? (
+                <FormularzZgody
+                  kind={z.kind}
+                  wersja={z.current_version}
+                  udziel={false}
+                  testId={`zgoda-${z.kind}-wycofanie`}
+                />
+              ) : null}
             </li>
           );
         })}
@@ -206,17 +216,19 @@ function FormularzZgody({
   kind,
   wersja,
   udziel,
+  testId,
 }: {
   kind: keyof typeof ZGODY;
   wersja: string;
   udziel: boolean;
+  testId?: string;
 }) {
   return (
     <FormularzKonta
       akcja={ustawZgode}
       etykieta={`${udziel ? "Udzielenie" : "Wycofanie"} zgody: ${ZGODY[kind].nazwa}`}
       przycisk={udziel ? "Udziel zgody" : "Wycofaj zgodę"}
-      testId={`zgoda-${kind}`}
+      testId={testId ?? `zgoda-${kind}`}
     >
       <input type="hidden" name="rodzaj" value={kind} />
       <input type="hidden" name="wersja" value={wersja} />

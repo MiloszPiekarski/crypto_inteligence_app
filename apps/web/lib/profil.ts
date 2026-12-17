@@ -123,6 +123,13 @@ export function rolaNadawana(w: unknown): AssignableRole | null {
     : null;
 }
 
+/** Identyfikator konta z formularza panelu administratora: tylko UUID (bez ścieżek i znaków
+ * specjalnych w adresie API; recenzja panelu, R5). */
+export function kontoZFormularza(dane: FormData): string | null {
+  const id = dane.get("uzytkownik");
+  return typeof id === "string" && UUID.test(id) ? id : null;
+}
+
 /** Kursor listy kont z adresu (`po`): UUID albo brak. */
 export function kursorKont(w: string | undefined): string | undefined {
   return w && UUID.test(w) ? w : undefined;

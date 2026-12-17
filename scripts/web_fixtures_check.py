@@ -69,6 +69,8 @@ SCENARIOS = (
     # konto zablokowane: 403 na zapisach, czacie, generatorze i panelu administratora (403
     # w kontrakcie każdej operacji z tokenem); podgląd, kopia danych i usunięcie działają
     "konto-zablokowane",
+    # zgoda na prywatność udzielona na poprzednią wersję tekstu (recenzja panelu, R4)
+    "zgoda-stara",
 )
 # Kody getMe, deleteMe, getMe: token przyjęty, konto usunięte, potem odrzucony; przy
 # nieświeżej sesji usunięcie odrzucone, a konto zostaje.

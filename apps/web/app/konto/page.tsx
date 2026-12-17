@@ -477,7 +477,7 @@ export default async function Konto({ searchParams }: Props) {
                 mojeId={konto.id}
               />
             ) : (
-              <SekcjaDane strefa={strefa} />
+              <SekcjaDane strefa={strefa} zablokowane={zablokowane} />
             )}
           </section>
         </div>

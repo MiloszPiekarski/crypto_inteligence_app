@@ -309,9 +309,17 @@ class InMemoryAccountStore:
             self._audit_locked(actor, action, target, details)
 
     def audit_entries(self, before: int | None, limit: int) -> list[AuditEntry]:
+        """Wpisy z publicznymi identyfikatorami kont (jak `_AUDIT_ENTRIES`)."""
         with self._lock:
             found = [e for e in self._audit if before is None or e.audit_id < before]
-        return sorted(found, key=lambda e: e.audit_id, reverse=True)[:limit]
+
+            def public(x: str | None) -> str | None:
+                return str(self._public[x]) if x in self._public else x
+
+            out = [
+                replace(e, actor=public(e.actor) or e.actor, target=public(e.target)) for e in found
+            ]
+        return sorted(out, key=lambda e: e.audit_id, reverse=True)[:limit]
 
     def _admin(self, user_id: str) -> AdminUser:
         p = self._profile(user_id)
@@ -383,10 +391,17 @@ RETURNING kind, version, granted, at
 _AUDIT = """
 INSERT INTO audit_log (actor, action, target, details) VALUES (%(a)s, %(c)s, %(t)s, %(d)s)
 """
+# Identyfikatory kont w odpowiedzi: publiczne (`profiles.public_id`, jak lista administratora;
+# recenzja panelu administratora, R1); wewnętrzny identyfikator Better Auth zostaje tylko
+# w dzienniku (konto usunięte nie ma już profilu, więc wpis pokazuje surowy identyfikator).
 _AUDIT_ENTRIES = """
-SELECT audit_id, at, actor, action, target, details FROM audit_log
-WHERE %(b)s::bigint IS NULL OR audit_id < %(b)s::bigint
-ORDER BY audit_id DESC LIMIT %(l)s
+SELECT a.audit_id, a.at, COALESCE(pa.public_id::text, a.actor), a.action,
+       COALESCE(pt.public_id::text, a.target), a.details
+FROM audit_log a
+LEFT JOIN profiles pa ON pa.user_id = a.actor
+LEFT JOIN profiles pt ON pt.user_id = a.target
+WHERE %(b)s::bigint IS NULL OR a.audit_id < %(b)s::bigint
+ORDER BY a.audit_id DESC LIMIT %(l)s
 """
 # Lista administratora obejmuje każde konto: brakujące profile zakładane jak przy `profile`.
 _MISSING_PROFILES = """
