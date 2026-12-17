@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-16
+**Ostatnia aktualizacja:** 2026-12-17
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 
@@ -57,6 +57,16 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   30,4% (23 dni); rozstrzygnie dziennik na żywo. Uprawnienia worker: odczyt `ext_*`, zapis
   modelu raz. Panel „Tryb cienia” pokazuje H2. Po wdrożeniu: log workera „tryb cienia H2:
   … model N” po uzupełnieniu historii (S17), potem „decyzja zapisana (K par)” w dni z sygnałem.
+
+- **S19 (decyzja S37):** fabryka kandydatów kierunku na danych, które mamy. Preregistracja
+  przed kodem i wynikiem (`docs/praca/preregistracja-s19.md`): 13 rodzin z przyczyną
+  ekonomiczną, 226 konfiguracji i portfel P; wybór 2019–2023, test 2024–2026 z korektą
+  Holma, W1 i dodatnim wynikiem w każdym roku. Wynik (`docs/praca/raport-sygnaly-s19.md`):
+  0 z 13 kandydatów przechodzi. W wyborze t > 2 mają 2 z 220 konfiguracji, czyli tyle, ile
+  daje przypadek. Najbliżej F11: nagły wzrost podaży stablecoinów → long BTC i ETH na 7 dni;
+  w teście 38 razy, 57,9%, +1,82%, każdy rok > 0, ale Holm 0,68. Rekomendacja S20: F11 do
+  trybu cienia jako H3 (nowa preregistracja), rodziny minutowe na danych M1 (E21). Gałąź
+  `claude/E19-S19-fabryka` (na S18).
 
 Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
 `claude/E19-S16-tryb-cienia` (dziennik cienia, na S14, PR #351), `claude/E19-S17-nowe-zrodla`
