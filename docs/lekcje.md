@@ -1246,6 +1246,16 @@ rozmowa dopisuje na końcu pliku).
 
 ## E19 (ścieżka sygnałów, ADR-0011, 13.12.2026)
 
+- **S22, chwila świecy dziennej z zewnętrznego API (17.12.2026):** znacznik świecy dziennej
+  nie mówi, czy obejmuje dzień, który się zaczyna, czy ten, który się skończył. Przed użyciem
+  porównujemy zamknięcie świecy dziennej z zamknięciem godzinowej z 23:00 tego samego dnia
+  (DVOL Deribit: równe, więc wartość dnia d jest znana o d + 1 00:00). Bez tego jeden dzień
+  przesunięcia daje cichy wgląd w przyszłość.
+- **S22, mutacja okna historii (17.12.2026):** test „wynik się nie zmienia, gdy zmienić
+  dane od dnia D” nie wyłapie okna przesuniętego o jeden dzień wstecz (D − 365 … D − 1), bo
+  dzień D − 1 jest i tak widoczny. Pomaga test, który zapisuje, z jakich dni korzysta
+  decyzja, i porównuje je z preregistracją.
+
 - Test właściwości strategii planu (Hypothesis) znalazł strefę wejścia sięgającą stopu przy
   krótkim horyzoncie i małym k (strefa liczona ze zmienności 4 h, bariery z k·σ·√H) →
   każdą wielkość pochodną (strefa, cel 2) ograniczamy względem barier i sprawdzamy kolejność

@@ -82,6 +82,15 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   0,05 / 3 ≈ 0,0167 dla H1, H2 i H3, granice ≈ 4,043 / −2,979, przed pierwszą decyzją którejkolwiek
   hipotezy), W1 i D1–D4 poprawione. Gałąź `claude/E19-S20-h3-stablecoiny` (na S19).
 
+- **S22 (decyzja S41, 17.12.2026):** kierunek z indeksu zmienności opcji Deribit (DVOL).
+  Preregistracja `docs/praca/preregistracja-s22.md` (commit `6ed6525`) przed pobraniem
+  wartości i kodem; 4 hipotezy (premia za ryzyko wariancji i skok DVOL w górnym kwintylu →
+  long BTC albo ETH na 7 dni). Wynik: 0 z 4, trafność 46–51%, p Holma 0,86–1,0, p5 < 0
+  (`docs/praca/raport-sygnaly-s22.md`); wynik idzie za trendem rynku, nie za opcjami. Testy
+  `test_signals_s22_research.py` (8, 10 mutacji wykrytych), niezależne przeliczenie zgodne.
+  Karta S22 w sekcji „Co sprawdziliśmy” na `/sygnaly` (sekcja z PR #368). Gałąź
+  `claude/E19-S22-dvol`.
+
 Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
 `claude/E19-S16-tryb-cienia` (dziennik cienia, na S14, PR #351), `claude/E19-S17-nowe-zrodla`
 (na S16, PR #352) i `claude/E19-S18-h2-cien` (na S17). Scalanie po kolei: #344, #345, #349,
