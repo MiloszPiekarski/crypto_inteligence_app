@@ -257,6 +257,27 @@ na godzinę.
 
    **STOP: napisz, które punkty działają.**
 
+## 8. Rola administratora (właściciel, pełny E6)
+
+Panel administratora (`/v1/admin/*`, rozmowa 02 ścieżki produktu) wymaga roli `admin`
+w bazie. API jej nie nadaje (nadaje tylko `user` i `pro_tester`), a wyzwalacz z migracji 0020
+odrzuca taką zmianę kontem procesu api. Rolę nadaje właściciel raz, na serwerze staging, po
+pierwszym zalogowaniu na swoje konto (wtedy istnieje profil). Bezpłatne, odwracalne
+(`role = 'user'` tą samą komendą).
+
+1. Zaloguj się na https://app.goatcash.app/konto (Google albo e-mail).
+2. Na serwerze staging (adres e-mail wpisz swój; komenda nie wypisuje sekretów):
+
+   ```bash
+   docker exec -i "$(docker ps -qf name=postgres | head -n 1)" psql -U postgres -d postgres \
+     -v ON_ERROR_STOP=1 -v email='TWOJ_ADRES@example.com' \
+     -c "UPDATE profiles SET role = 'admin' WHERE user_id = (SELECT id FROM \"user\" WHERE email = :'email') RETURNING role"
+   ```
+
+   Oczekiwane: jedna linia `admin` i `UPDATE 1`. `UPDATE 0`: brak profilu (najpierw krok 1).
+
+   **STOP: wklej wynik (bez adresu e-mail).**
+
 ## Wyłączenie albo wycofanie
 
 Warunek (jednorazowo, po scaleniu wersji z tym runbookiem): skrypt serwera

@@ -2,8 +2,9 @@
 
 - konto `goatcash_users` zakłada prawdziwy `ensure-writer-role.sh users`; API łączy się nim
   (`PostgresAccountStore`): ten sam zestaw testów co na magazynie w pamięci (CRUD, 0 IDOR);
-- konto nie czyta e-maili, sesji, kont OAuth, danych rynkowych poza identyfikatorami aktywów
-  ani tabel bota, nie usuwa sesji wprost i nie eskaluje;
+- konto nie czyta nazw, sesji, kont OAuth (e-mail tylko dla listy administratora), danych
+  rynkowych poza identyfikatorami aktywów ani tabel bota, nie usuwa sesji wprost, nie zmienia
+  ani nie usuwa wpisów audytu i zgód, nie przepina profilu i nie eskaluje;
 - **każdy** klucz obcy do `"user"` (w każdym schemacie, lista z katalogu) ma `ON DELETE
   CASCADE`; po `DELETE /v1/me` w żadnej tabeli z takim kluczem nie zostaje wiersz
   użytkownika (sesje, konta OAuth, profil, obserwowane, strategie, backtesty strategii,
@@ -30,6 +31,7 @@ import auth_data as ad
 import psycopg
 import pytest
 import test_api_account as ta
+import test_api_admin as tadm
 from alembic import command
 from alembic.config import Config
 from api_data import backtest_data, clock, reader
@@ -134,8 +136,8 @@ def test_token_of_unknown_user_cannot_write(pg_client: ad.Api) -> None:
 @pytest.mark.parametrize(
     "sql",
     [
-        'SELECT email FROM "user"',
         'SELECT name FROM "user"',
+        'SELECT "emailVerified" FROM "user"',
         "SELECT token FROM session",
         'SELECT "accessToken" FROM account',
         'SELECT "privateKey" FROM jwks',
@@ -143,8 +145,14 @@ def test_token_of_unknown_user_cannot_write(pg_client: ad.Api) -> None:
         "DELETE FROM account",
         'UPDATE "user" SET email = %s',
         'INSERT INTO "user" (id, name, email) VALUES (%s, %s, %s)',
-        "UPDATE profiles SET role = 'admin'",
         "UPDATE profiles SET user_id = 'u-bob-0002'",
+        "UPDATE profiles SET public_id = gen_random_uuid()",
+        "UPDATE audit_log SET action = 'x'",
+        "DELETE FROM audit_log",
+        "TRUNCATE audit_log",
+        "UPDATE consents SET granted = true",
+        "DELETE FROM consents",
+        'UPDATE "user" SET "emailVerified" = true',
         "SELECT symbol FROM assets",
         "SELECT * FROM candles_ref",
         "SELECT * FROM evidence",
@@ -423,3 +431,89 @@ def test_strategy_limit_holds_across_connections(
     assert len(stores[0].strategies(ad.ALICE)) == MAX_STRATEGIES
     for s in stores:
         s.close()
+
+
+# --- pełny E6 (rozmowa 02): profil, zgody, role, blokada, audyt na Postgresie ---------------
+
+
+def make_db_admin(db_url: str, client: ad.Api) -> dict[str, str]:
+    """Administrator jak na stagingu: rolę nadaje właściciel bazy (krok z runbooka)."""
+    add_user(db_url, ad.ADMIN)
+    token = ad.bearer(ad.token(KEYS, ad.ADMIN))
+    assert client.get("/v1/me", headers=token).status_code == 200
+    admin(db_url, "UPDATE profiles SET role = 'admin' WHERE user_id = %s", (ad.ADMIN,))
+    return token
+
+
+def test_admin_flows_on_postgres(db_url: str, pg_client: ad.Api) -> None:
+    root = make_db_admin(db_url, pg_client)
+    assert pg_client.get("/v1/me", headers=root).json()["role"] == "admin"
+    users = pg_client.get("/v1/admin/users", headers=root).json()["items"]
+    by_email = {u["email"]: u for u in users}
+    assert set(by_email) >= {f"{u}@example.test" for u in (ad.ALICE, ad.BOB, ad.ADMIN)}
+    bob = by_email[f"{ad.BOB}@example.test"]["id"]
+    r = pg_client.put(f"/v1/admin/users/{bob}/role", json={"role": "pro_tester"}, headers=root)
+    assert r.json()["role"] == "pro_tester"
+    r = pg_client.put(f"/v1/admin/users/{bob}/block", json={"blocked": True}, headers=root)
+    assert r.json()["blocked"] is True
+    assert pg_client.get("/v1/me/watchlist", headers=ta.B).status_code == 403
+    assert pg_client.get("/v1/me", headers=ta.B).json()["blocked"] is True
+    pg_client.put(f"/v1/admin/users/{bob}/block", json={"blocked": False}, headers=root)
+    assert pg_client.get("/v1/me", headers=ta.B).json()["role"] == "pro_tester"
+    me = by_email[f"{ad.ADMIN}@example.test"]["id"]
+    assert (
+        pg_client.put(f"/v1/admin/users/{me}/role", json={"role": "user"}, headers=root).status_code
+        == 409
+    )
+    for method, path in tadm.admin_operations(pg_client):
+        url = path.replace("{user_id}", bob)
+        body = {"role": "user"} if url.endswith("/role") else {"blocked": True}
+        assert pg_client.request(method, url, headers=ta.A, json=body).status_code == 403
+    assert pg_client.get("/v1/me", headers=ta.B).status_code == 200
+    actions = [e["action"] for e in pg_client.get("/v1/admin/audit", headers=root).json()["items"]]
+    assert actions[:3] == ["konto_odblokowane", "konto_zablokowane", "rola_zmieniona"]
+
+
+def test_profile_and_consents_on_postgres(pg_client: ad.Api) -> None:
+    tadm.test_profile_patch_changes_only_given_fields(_EnvView(pg_client))  # type: ignore[arg-type]
+    tadm.test_consents_with_version_and_history(_EnvView(pg_client))  # type: ignore[arg-type]
+
+
+class _EnvView:
+    """Widok `test_api_admin.Env` z klientem na Postgresie (testy profilu i zgód)."""
+
+    def __init__(self, client: ad.Api) -> None:
+        self.client = client
+
+
+def test_store_cannot_grant_admin_role(db_url: str, users_url: str, pg_client: ad.Api) -> None:
+    """Wyzwalacz 0020: konto goatcash_users nie nadaje roli admin nawet z pominięciem API."""
+    pg_client.get("/v1/me", headers=ta.A)
+    store = PostgresAccountStore.from_url(users_url)
+    try:
+        alice = next(u for u in store.list_users(None, 100) if u.user_id == ad.ALICE)
+        with pytest.raises(psycopg.errors.RaiseException):
+            store.set_role(alice.public_id, "admin", "test")
+    finally:
+        store.close()
+    assert admin(db_url, "SELECT role FROM profiles WHERE user_id = %s", (ad.ALICE,)) == [("user",)]
+
+
+def test_no_login_role_may_change_audit_log(db_url: str, users_url: str) -> None:
+    """Dziennik audytu tylko do dopisywania: żadne konto logowania poza właścicielem nie ma
+    UPDATE, DELETE ani TRUNCATE na `audit_log`, a wyzwalacz odrzuca je także właścicielowi."""
+    assert users_url
+    rows = admin(
+        db_url,
+        """
+        SELECT r.rolname, p.priv FROM pg_roles r
+        CROSS JOIN unnest(ARRAY['UPDATE', 'DELETE', 'TRUNCATE']) AS p (priv)
+        WHERE r.rolcanlogin AND NOT r.rolsuper
+          AND has_table_privilege(r.oid, 'public.audit_log', p.priv)
+        """,
+    )
+    assert rows == []
+    admin(db_url, "INSERT INTO audit_log (actor, action) VALUES ('test', 'test')")
+    for sql in ("UPDATE audit_log SET action = 'x'", "DELETE FROM audit_log", "TRUNCATE audit_log"):
+        with pytest.raises(psycopg.errors.RaiseException):
+            admin(db_url, sql)

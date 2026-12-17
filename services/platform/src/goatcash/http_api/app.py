@@ -38,6 +38,7 @@ from goatcash.common.api import package_version
 from goatcash.fusion.api import AssessmentReader, PostgresAssessmentReader
 from goatcash.http_api import (
     account,
+    admin,
     analysis,
     backtests,
     brain,
@@ -47,6 +48,7 @@ from goatcash.http_api import (
     generator,
     limits,
     market,
+    readlimit,
     security,
     signals,
 )
@@ -312,6 +314,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
             {"name": "chat", "description": "Czat „Zapytaj rynek” dla zalogowanych (G10p)"},
             {"name": "signals", "description": "Sygnały transakcyjne i ich dziennik (E19a)"},
             {"name": "brain", "description": "Mózg AI: dane zbierane na żywo (E20a, krok M1)"},
+            {"name": "admin", "description": "Panel administratora: konta i audyt (E6)"},
         ],
         docs_url=None,
         redoc_url=None,
@@ -381,12 +384,16 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     v1.include_router(generator.router)
     v1.include_router(signals.router)
     v1.include_router(brain.router)
+    v1.include_router(admin.router)
     app.include_router(v1)
     errors.install(app)
     # Cache wewnątrz CORS i nagłówków bezpieczeństwa: odpowiedź z cache dostaje je tak samo.
     app.add_middleware(cache.ResponseCache, client=valkey, invalidator=invalidator)
     # Limit ciała wewnątrz nagłówków bezpieczeństwa i CORS: odpowiedź 413 dostaje je tak samo.
     app.add_middleware(limits.BodyLimit)
+    # Limit odczytu przed cache (odpowiedź z cache też liczona) i wewnątrz nagłówków
+    # bezpieczeństwa i CORS (429 dostaje je tak samo); pełny E6, rozmowa 02.
+    app.add_middleware(readlimit.ReadLimit)
     security.install(app)
 
     def openapi() -> dict[str, Any]:
@@ -402,7 +409,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
                 contact=app.contact,
                 license_info=app.license_info,
             )
-            app.openapi_schema = errors.problem_openapi(spec)
+            app.openapi_schema = errors.problem_openapi(readlimit.document(spec))
         return app.openapi_schema
 
     app.openapi = openapi

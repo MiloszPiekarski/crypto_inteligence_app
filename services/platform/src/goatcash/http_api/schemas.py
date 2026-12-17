@@ -630,6 +630,16 @@ class Me(Model):
 
     role: Literal["user", "pro_tester", "admin"]
     created_at: Timestamp
+    # profil (pełny E6, rozmowa 02; edycja: `PATCH /v1/me`)
+    display_name: str | None = Field(default=None, description="nazwa wyświetlana (opcjonalna)")
+    language: Literal["pl", "en"] = "pl"
+    timezone: str = Field(default="Europe/Warsaw", description="strefa czasowa IANA")
+    risk_profile: Literal["ostrozny", "zrownowazony", "dynamiczny"] | None = None
+    blocked: bool = Field(
+        default=False,
+        description="konto zablokowane przez administratora (dostęp tylko do "
+        "podglądu konta, wycofania zgód i usunięcia konta)",
+    )
 
 
 class Watchlist(Model):

@@ -1,4 +1,5 @@
-"""Publiczny interfejs modułu users: tożsamość z JWT, limity zapytań i dane konta (G6p2)."""
+"""Publiczny interfejs modułu users: tożsamość z JWT, limity zapytań, dane konta (G6p2),
+profil, zgody, audyt i administracja kont (pełny E6)."""
 
 from goatcash.users._impl.ratelimit import (
     ACTIONS,
@@ -16,13 +17,24 @@ from goatcash.users._impl.ratelimit import (
 )
 from goatcash.users._impl.ratelimit import Valkey as RateLimitStore
 from goatcash.users._impl.store import (
+    ASSIGNABLE_ROLES,
+    CONSENTS,
+    LANGUAGES,
+    MAX_AUDIT_PAGE,
     MAX_STRATEGIES,
+    MAX_USERS_PAGE,
     MAX_WATCHLIST,
+    RISK_PROFILES,
+    ROLES,
     AccountDeletionBlockedError,
     AccountStore,
+    AdminUser,
+    AuditEntry,
+    Consent,
     InMemoryAccountStore,
     PostgresAccountStore,
     Profile,
+    ProfileChanges,
     StoredStrategy,
     TooManyError,
     UnknownAssetError,
@@ -44,13 +56,23 @@ from goatcash.users._impl.tokens import (
 __all__ = [
     "ACTIONS",
     "ALGORITHMS",
+    "ASSIGNABLE_ROLES",
     "AUDIENCE",
+    "CONSENTS",
+    "LANGUAGES",
     "LEEWAY_S",
+    "MAX_AUDIT_PAGE",
     "MAX_STRATEGIES",
+    "MAX_USERS_PAGE",
     "MAX_WATCHLIST",
+    "RISK_PROFILES",
+    "ROLES",
     "AccountDeletionBlockedError",
     "AccountStore",
     "Action",
+    "AdminUser",
+    "AuditEntry",
+    "Consent",
     "Decision",
     "Identity",
     "InMemoryAccountStore",
@@ -59,6 +81,7 @@ __all__ = [
     "JwksUnavailableError",
     "PostgresAccountStore",
     "Profile",
+    "ProfileChanges",
     "RateLimitStore",
     "Rule",
     "Scope",
