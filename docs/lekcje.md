@@ -1385,3 +1385,13 @@ rozmowa dopisuje na końcu pliku).
   o hydratacji stosujemy do każdego formularza z akcją serwera, nie tylko do tego, na którym
   padło; jeden objaw „niestabilny na macOS” może mieć dwie przyczyny, więc po poprawce
   pierwszej czytamy nowy błąd od zera.
+
+## S21: opcje Deribit i testy E2E (17.12.2026, ścieżka sygnałów)
+
+- **Darmowy dostęp do danych też ma limit, i to na transfer, nie na liczbę zapytań.** Tardis.dev bez klucza wpuścił 3 pliki `options_chain` (setki MB każdy), potem zwrócił HTTP 429 z kodem 277 „data transfer limit” i `retryAfterSeconds` ≈ 30 dni. Nagłówki `x-ratelimit-*` pokazywały wolne zapytania, więc nie ostrzegły. Skrypt, który honorował `Retry-After`, zasnął na 30 dni bez śladu w logu.
+  - Pobieranie wypisuje kod i treść każdej odmowy.
+  - `Retry-After` dłuższy niż kilka minut kończy przebieg błędem, zamiast czekać.
+  - Przed planem na danych z darmowego dostępu sprawdzamy limit transferu, a nie tylko liczbę zapytań.
+- **API historyczne giełdy trzyma tylko ruchome okno.** `history.deribit.com` podaje transakcje opcji z około 2 lat wstecz: 17.12.2026 pierwszy dzień z danymi to 2024-11-21. Okno przesuwa się każdego dnia, więc dane pobieramy od razu i zapisujemy ich SHA-256 w wyniku.
+- **Zmiana źródła danych to nowa wersja preregistracji przed danymi, nie cicha podmiana.** Wersja 1 S21 została w rodzinie jako niewykonana. Wersja 2 (tygodnie, transakcje) została zapisana i wypchnięta, zanim pobrano jej dane i napisano kod.
+- **Playwright `reuseExistingServer` podłącza się do cudzego serwera.** Przy kilku worktree naraz `kino.spec` czekał 4 h 20 min na serwery innej sesji na tych samych portach. Wcześniejsze „10 passed” pochodziło z cudzej wersji aplikacji, więc było nieważne. Lokalnie uruchamiamy E2E na własnych portach (konfiguracja tymczasowa, porty 33xx i atrapy 41xx). Wynik E2E liczy się tylko z własnego builda.
