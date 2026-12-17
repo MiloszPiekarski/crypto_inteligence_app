@@ -207,3 +207,93 @@ def test_collector_archives_new_items_once_and_isolates_source_errors(tmp_path: 
         "category",
         "received_at_ms",
     }
+
+
+def test_http_fetch_reads_whole_chunked_body_and_enforces_limit() -> None:
+    """Prawdziwy serwer aiohttp wysyła kanał kawałkami: odpowiedź jest cała (dawniej jedno
+    `read(n)` zwracało pierwszy kawałek 16 KB i parser zgłaszał ucięty XML; recenzja M36)."""
+    from aiohttp import ClientSession, web  # noqa: PLC0415
+
+    from goatcash.stream._impl.news import http_fetch_bytes  # noqa: PLC0415
+
+    items = "".join(
+        f"<item><title>t{i}</title><guid>g{i}</guid><description>{'x' * 200}</description></item>"
+        for i in range(1000)
+    )
+    feed = f'<?xml version="1.0"?><rss version="2.0"><channel>{items}</channel></rss>'.encode()
+
+    async def chunked(request: web.Request) -> web.StreamResponse:
+        resp = web.StreamResponse()
+        await resp.prepare(request)
+        for i in range(0, len(feed), 16384):
+            await resp.write(feed[i : i + 16384])
+            await asyncio.sleep(0)
+        await resp.write_eof()
+        return resp
+
+    async def huge(request: web.Request) -> web.StreamResponse:
+        resp = web.StreamResponse()
+        await resp.prepare(request)
+        for _ in range(MAX_BYTES // 65536 + 2):
+            await resp.write(b"x" * 65536)
+        await resp.write_eof()
+        return resp
+
+    async def declared(_: web.Request) -> web.Response:
+        return web.Response(body=b"x" * (MAX_BYTES + 1))  # z nagłówkiem Content-Length
+
+    async def broken(_: web.Request) -> web.Response:
+        return web.Response(status=503)
+
+    async def main() -> tuple[int, list[str]]:
+        app = web.Application()
+        app.router.add_get("/feed", chunked)
+        app.router.add_get("/huge", huge)
+        app.router.add_get("/declared", declared)
+        app.router.add_get("/broken", broken)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        port = site._server.sockets[0].getsockname()[1]  # type: ignore[union-attr]
+        errors: list[str] = []
+        try:
+            async with ClientSession() as session:
+                fetch = http_fetch_bytes(session)
+                body = await fetch(f"http://127.0.0.1:{port}/feed", {})
+                for path in ("huge", "declared", "broken"):
+                    try:
+                        await fetch(f"http://127.0.0.1:{port}/{path}", {})
+                    except NewsError as exc:
+                        errors.append(str(exc))
+        finally:
+            await runner.cleanup()
+        return len(parse_rss(body, "duzy", RX)), errors
+
+    count, errors = asyncio.run(main())
+    assert count == 1000
+    assert len(errors) == 3
+    assert "503" in errors[2]
+
+
+@pytest.mark.parametrize(
+    ("kind", "data"),
+    [
+        ("okx", b'{"code":"0","data":["x"]}'),
+        ("okx", b'{"code":"0","data":{"details":1}}'),
+        ("bybit", b'{"retCode":0,"result":{"list":[{"title":"t","type":"x"}]}}'),
+        ("bybit", b'{"retCode":0,"result":{"list":[{"title":"t","tags":5}]}}'),
+        ("rss", b'<?xml version="1.0" encoding="foo"?><rss><channel></channel></rss>'),
+    ],
+)
+def test_malformed_source_is_counted_not_fatal(tmp_path: Path, kind: str, data: bytes) -> None:
+    """Zły kształt odpowiedzi jednego źródła nie zatrzymuje cyklu ani innych źródeł."""
+    sources = (NewsSource("zly", kind, "https://zly"), NewsSource("dobry", "rss", "https://ok"))  # type: ignore[arg-type]
+
+    async def fetch(url: str, _params: dict[str, str]) -> bytes:
+        return data if url == "https://zly" else RSS
+
+    collector = NewsCollector(RawArchive(tmp_path, disk_usage=plenty, run_id="1"), sources)
+    asyncio.run(collector.poll(fetch, lambda: RX))
+    assert dict(collector.errors) == {"zly": 1}
+    assert collector.new_items["dobry"] == 2

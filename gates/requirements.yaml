@@ -88,7 +88,7 @@ praca:
   E20c: [G20b]
   E21a: [G20c]
   E21b: [G21a]
-  E21c: [G21b]
+  E21c: [G21b] # „część ekonomiczna G20c” z roadmapy sprawdza sama bramka G21c
 
 produkt:
   E0: []
@@ -131,4 +131,4 @@ produkt:
   E20c: [G20b]
   E21a: [G20c]
   E21b: [G21a]
-  E21c: [G21b]
+  E21c: [G21b] # „część ekonomiczna G20c” z roadmapy sprawdza sama bramka G21c

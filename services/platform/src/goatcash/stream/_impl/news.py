@@ -13,7 +13,14 @@ surowego (`news/<RRRR-MM-DD>/<GG>.<start>.jsonl.gz`, `url` = `news:<źródło>`)
 żeby M5 mógł policzyć reakcję cen bez zaglądania w przyszłość. Po restarcie procesu wpisy
 mogą się powtórzyć: deduplikacja po (źródło, identyfikator) przy wczytywaniu (PR a2).
 XML parsuje `xml.etree` (expat ≥ 2.4: ochrona przed „billion laughs”, bez encji zewnętrznych);
-odpowiedź większa niż `MAX_BYTES` jest odrzucana. Błąd jednego źródła nie zatrzymuje innych.
+odpowiedź większa niż `MAX_BYTES` jest odrzucana, a treść czytana kawałkami do końca (`read(n)`
+w aiohttp zwraca to, co już przyszło, więc jedno wywołanie ucinało większe kanały; recenzja
+M36). Dowolny błąd jednego źródła (także zły kształt odpowiedzi) jest liczony i logowany,
+nie zatrzymuje innych źródeł ani pobierania historii w tym samym procesie.
+
+Czas zdarzenia dla M5 i PR a2 to `received_at_ms` (najwcześniejszy dla pary źródło i
+identyfikator po deduplikacji); `published_ms` pochodzi od wydawcy (może być w przyszłości,
+data bez strefy = UTC, Atom bez `published` daje `updated`), więc jest tylko informacją.
 """
 
 from __future__ import annotations
@@ -33,7 +40,7 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any, Literal, cast
 
-from goatcash.stream._impl.archive import RawArchive
+from goatcash.stream._impl.archive import ArchiveWriteError, RawArchive
 
 LOG = logging.getLogger("goatcash.stream.news")
 MAX_BYTES = 5 * 1024 * 1024
@@ -292,9 +299,9 @@ class NewsCollector:
                 data = await fetch(source.url, dict(source.params))
                 received = now_ms()
                 items = PARSERS[source.kind](data, source.name, received)
-            except NewsError as exc:
+            except Exception as exc:
                 self.errors[source.name] += 1
-                LOG.warning("newsy: %s", exc)
+                LOG.warning("newsy: %s: %s: %s", source.name, type(exc).__name__, exc)
                 continue
             for item in items:
                 if self._is_new(item):
@@ -303,7 +310,11 @@ class NewsCollector:
                         "news", NEWS_URL_PREFIX + source.name, item.received_at_ms, item.to_json()
                     )
             self.last_ok_ms[source.name] = received
-        self.archive.flush(now_ms(), force=True)
+        try:
+            self.archive.flush(now_ms(), force=True)
+        except ArchiveWriteError as exc:  # bufor zostaje do następnego cyklu
+            self.errors["archive"] += 1
+            LOG.error("newsy: zapis archiwum: %s", exc)
 
 
 def http_fetch_bytes(session: Any, *, user_agent: str = "goatcash-news/1.0") -> FetchBytes:
@@ -311,16 +322,28 @@ def http_fetch_bytes(session: Any, *, user_agent: str = "goatcash-news/1.0") -> 
     import aiohttp  # noqa: PLC0415
 
     async def fetch(url: str, params: dict[str, str]) -> bytes:
+        chunks: list[bytes] = []
+        total = 0
         try:
             async with session.get(
                 url, params=params or None, headers={"User-Agent": user_agent}
             ) as resp:
                 if resp.status != 200:  # noqa: PLR2004
                     raise NewsError(f"{url}: HTTP {resp.status}")
-                data = await resp.content.read(MAX_BYTES + 1)
+                if resp.content_length is not None and resp.content_length > MAX_BYTES:
+                    raise NewsError(f"{url}: Content-Length {resp.content_length} > {MAX_BYTES}")
+                while True:
+                    # kawałkami: aiohttp ogranicza też rozpakowanie gzip na jedno wywołanie
+                    chunk = cast(bytes, await resp.content.read(65536))
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > MAX_BYTES:
+                        raise NewsError(f"{url}: odpowiedź > {MAX_BYTES} B")
+                    chunks.append(chunk)
         except (aiohttp.ClientError, TimeoutError) as exc:
             raise NewsError(f"{url}: {type(exc).__name__} {exc}") from exc
-        return cast(bytes, data)
+        return b"".join(chunks)
 
     return fetch
 
