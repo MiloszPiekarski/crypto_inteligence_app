@@ -121,6 +121,10 @@ def test_wybor_wejscia() -> None:
     # granica tolerancji: |Δ+δ| = 0,049 wchodzi, 0,051 nie
     assert v2.choose([_t(95_000, 10, delta=0.299)], "BTC", 0.25, F) is not None
     assert v2.choose([_t(95_000, 10, delta=0.301)], "BTC", 0.25, F) is None
+    # ta sama ms i ta sama K: wcześniejszy trade_seq, niezależnie od kolejności w pliku
+    a1 = {**_t(95_000, 50, price=0.002), "trade_seq": 7}
+    a2 = {**_t(95_000, 50, price=0.001), "trade_seq": 6}
+    assert v2.choose([a1, a2], "BTC", 0.25, F)["price"] == 0.001
     # 08:00:00.000 wchodzi
     assert v2.choose([_t(95_000, 0)], "BTC", 0.25, F) is not None
     # 09:00:00.000 i 07:59:59.999 same w sobie nie wchodzą
@@ -175,3 +179,25 @@ def test_run_na_syntetycznych_danych() -> None:
     assert list(res["hipotezy"]) == ["O1v2", "O2v2", "O3v2", "O4v2", "O5v2", "O6v2"]
     assert res["hipotezy"]["O2v2"]["n"] == 1
     assert res["przeszli"] == []
+
+
+def test_stronicowanie_nie_gubi_transakcji_z_tej_samej_ms(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Recenzja S21, pkt 4: strona kończy się w środku milisekundy z kilkoma transakcjami."""
+    dn = _load("dane_opcje_s21v2")
+    all_t = [{"trade_id": str(i), "trade_seq": i, "timestamp": 1000 + i // 3} for i in range(9)]
+
+    def page(_cur: str, st: int, en: int) -> dict[str, Any]:
+        rest = [t for t in all_t if st <= t["timestamp"] <= en]
+        return {"trades": rest[:4], "has_more": len(rest) > 4}  # strona: 4 transakcje
+
+    monkeypatch.setattr(dn, "page", page)
+    got = dn.trades("BTC", 1000, 1010)
+    assert [t["trade_id"] for t in got] == [str(i) for i in range(9)]
+
+
+def test_stronicowanie_pelna_strona_w_jednej_ms_to_blad(monkeypatch: pytest.MonkeyPatch) -> None:
+    dn = _load("dane_opcje_s21v2")
+    same = [{"trade_id": str(i), "trade_seq": i, "timestamp": 1000} for i in range(3)]
+    monkeypatch.setattr(dn, "page", lambda *_a: {"trades": same[:2], "has_more": True})
+    with pytest.raises(RuntimeError, match="milisekund"):
+        dn.trades("BTC", 1000, 1010)

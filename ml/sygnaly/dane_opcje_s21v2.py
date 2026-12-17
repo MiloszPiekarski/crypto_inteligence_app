@@ -56,17 +56,30 @@ def _get(url: str) -> dict[str, Any]:
     raise RuntimeError  # pragma: no cover
 
 
+def page(cur: str, st: int, en: int) -> dict[str, Any]:
+    return _get(
+        f"{API}?currency={cur}&kind=option&start_timestamp={st}&end_timestamp={en}"
+        "&count=1000&include_old=true&sorting=asc"
+    )
+
+
 def trades(cur: str, st: int, en: int) -> list[dict[str, Any]]:
+    """Wszystkie transakcje okna. Kolejna strona zaczyna się od czasu ostatniej transakcji
+    (nie +1 ms), bo w tej samej milisekundzie może być więcej transakcji niż mieści strona;
+    powtórzenia usuwa `trade_id` (recenzja S21, pkt 4)."""
     out: list[dict[str, Any]] = []
+    seen: set[str] = set()
     while True:
-        r = _get(
-            f"{API}?currency={cur}&kind=option&start_timestamp={st}&end_timestamp={en}"
-            "&count=1000&include_old=true&sorting=asc"
-        )
-        out += r["trades"]
-        if not r["has_more"] or not r["trades"]:
-            return out
-        st = r["trades"][-1]["timestamp"] + 1
+        r = page(cur, st, en)
+        new = [t for t in r["trades"] if str(t["trade_id"]) not in seen]
+        seen.update(str(t["trade_id"]) for t in new)
+        out += new
+        if r["has_more"] and not new:
+            msg = f"{cur}: cała strona w jednej milisekundzie ({st}); zwiększ count"
+            raise RuntimeError(msg)
+        if not r["has_more"] or not new:
+            return sorted(out, key=lambda t: (int(t["timestamp"]), int(t["trade_seq"])))
+        st = int(r["trades"][-1]["timestamp"])
 
 
 def main() -> None:

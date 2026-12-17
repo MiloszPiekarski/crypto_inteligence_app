@@ -131,7 +131,7 @@ obejmuje wszystkie 6.
   - każdy piątek F o 08:00 UTC, czyli moment wygaśnięcia opcji tygodniowych Deribit;
   - okno wejścia W = [F 08:00:00, F 09:00:00) UTC;
   - termin: put wygasający w F + 7 dni o 08:00 UTC (data w nazwie instrumentu).
-- **Wejście:** najwcześniejsza w W transakcja z `direction = sell`, czyli strona biorąca sprzedała po cenie bid, na put tego terminu, której delta Blacka-Scholesa spełnia |Δ + δ| ≤ 0,05. Remis czasu: niższa cena wykonania.
+- **Wejście:** najwcześniejsza w W transakcja z `direction = sell`, czyli strona biorąca sprzedała po cenie bid, na put tego terminu, której delta Blacka-Scholesa spełnia |Δ + δ| ≤ 0,05. Remis czasu: niższa cena wykonania. Remis czasu i ceny wykonania (doprecyzowanie po recenzji, 17.12.2026, bez wpływu na regułę): wcześniejsza transakcja według `trade_seq`.
   - Delta: Δ = N(d1) − 1.
   - Parametry: S = `index_price` transakcji, σ = `iv`/100 transakcji, τ = (termin − czas transakcji) / 365 dni, r = 0.
   - Gdy takiej transakcji nie ma, w tym tygodniu brak obserwacji (wypisany w raporcie).

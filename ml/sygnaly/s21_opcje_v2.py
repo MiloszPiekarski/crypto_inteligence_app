@@ -97,7 +97,7 @@ def choose(trades: list[dict[str, Any]], base: str, delta: float, f: date) -> di
     en = st + WINDOW_S * 1000
     term = f + timedelta(days=7)
     exp_ms = at8_ms(term)
-    cands: list[tuple[int, float, dict[str, Any]]] = []
+    cands: list[tuple[int, float, int, dict[str, Any]]] = []
     for t in trades:
         ts = int(t["timestamp"])
         if not st <= ts < en or t.get("direction") != "sell":
@@ -109,10 +109,11 @@ def choose(trades: list[dict[str, Any]], base: str, delta: float, f: date) -> di
             continue
         dl = put_delta(float(t["index_price"]), p[2], float(t["iv"]), (exp_ms - ts) / 1000 / YEAR_S)
         if not math.isnan(dl) and abs(dl + delta) <= TOL:
-            cands.append((ts, p[2], t))
+            cands.append((ts, p[2], int(t.get("trade_seq", 0)), t))
     if not cands:
         return None
-    return min(cands, key=lambda c: (c[0], c[1]))[2]
+    # remis czasu: niższa cena wykonania; ta sama ms i K: wcześniejsza transakcja (trade_seq)
+    return min(cands, key=lambda c: (c[0], c[1], c[2]))[3]
 
 
 def observations(

@@ -82,6 +82,17 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   0,05 / 3 ≈ 0,0167 dla H1, H2 i H3, granice ≈ 4,043 / −2,979, przed pierwszą decyzją którejkolwiek
   hipotezy), W1 i D1–D4 poprawione. Gałąź `claude/E19-S20-h3-stablecoiny` (na S19).
 
+- **S21 (decyzje S39, S40):** premia za zmienność w opcjach Deribit (sprzedaż put). Wersja 1
+  (miesięczne put z łańcucha Tardis 2019–2026) niewykonana: darmowy Tardis zablokował
+  pobieranie po 3 plikach (limit transferu, ok. 30 dni). Wersja 2 zapisana przed danymi: put
+  tygodniowe z prawdziwych transakcji Deribit „po bidzie”, 107 tygodni (2024-11-22 –
+  2026-12-04). Wynik (`docs/praca/raport-sygnaly-s21.md`): 0 z 6 hipotez przechodzi; trafność
+  74–94%, ale średnia po kosztach od −0,21% do +0,22% tygodniowo, p po Holmie 1,0, p5 < 0;
+  premia jest (mediana dodatnia), ale zjadają ją rzadkie krachy (najgorszy tydzień do −27%).
+  Dalej: spread put + wejście tylko przy wysokiej premii, test na danych jeszcze niewidzianych
+  (Tardis 2019–2024 po odnowieniu limitu ok. 16.01.2027, tryb cienia na żywo). Gałąź
+  `claude/E19-S21-opcje` (na S20, czyli na stosie z #362).
+
 Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
 `claude/E19-S16-tryb-cienia` (dziennik cienia, na S14, PR #351), `claude/E19-S17-nowe-zrodla`
 (na S16, PR #352) i `claude/E19-S18-h2-cien` (na S17). Scalanie po kolei: #344, #345, #349,
