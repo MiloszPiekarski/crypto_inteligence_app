@@ -364,7 +364,10 @@ def test_staging_logs_is_manual_and_readonly() -> None:
     assert "set -o pipefail" in remote
     assert "(Error|Exception|Timeout|Canceled): " in remote  # linia wyjątku poza kontekstem -A12
     # E20a (M1): zbieranie danych; ten sam wzorzec błędu compose co dla worker i api
-    assert "docker compose logs --no-color --since 24h stream stream-history" in remote
+    assert (
+        "docker compose logs --no-color --since 24h stream stream-history stream-compact" in remote
+    )
+    assert "compact_day" in remote
     assert remote.count('exit "$s"') == 4
     # alert pg_up/redis_up = 0: stan kontenerów i błędy eksporterów, nadal tylko odczyt
     assert "docker compose ps --all" in remote
@@ -549,10 +552,16 @@ def test_stream_report_is_manual_readonly_offline_and_leaves_nothing() -> None:
         "--pull never",
     ):
         assert flag in runs
-    # jedyny montaż to wolumen tylko do odczytu (recenzja M1 c)
-    assert runs.count(" -v ") == 1
+    # jedyne montaże to dwa wolumeny tylko do odczytu: archiwum i tabele dzienne (recenzja
+    # M1 c, decyzja M38)
+    assert runs.count(" -v ") == 2
+    assert runs.count(":ro ") == 2
     assert "--mount" not in runs
-    assert "timeout 8400 python -m goatcash.stream report --root /data/stream --days 7" in runs
+    assert (
+        "timeout 8400 python -m goatcash.stream report --root /data/stream --days 7 "
+        "--parquet-root /data/parquet" in runs
+    )
+    assert "-v goatcash_streamparquet:/data/parquet:ro" in runs
     key_steps = [s for s in steps if "STAGING_SSH_KEY" in yaml.safe_dump(s)]
     assert len(key_steps) == 1
     assert key_steps[0]["env"] == {"SSH_KEY": "${{ secrets.STAGING_SSH_KEY }}"}
@@ -608,6 +617,38 @@ def test_stream_history_service_is_isolated_and_hardened() -> None:
         "/data/stream",
     ]
     assert svc["pids_limit"] == 64
+
+
+def test_stream_compact_service_is_offline_and_hardened() -> None:
+    """E20a (decyzja M38): kompaktacja archiwum do Parquet bez żadnej sieci z wyjściem i bez
+    innych usług w swojej sieci, bez sekretów, tylko do odczytu poza wolumenem."""
+    compose = yaml.safe_load((ROOT / "infra/compose/staging/compose.yaml").read_text("utf-8"))
+    svc = cast(dict[str, object], compose["services"]["stream-compact"])
+    stream = cast(dict[str, object], compose["services"]["stream"])
+    for key in ("read_only", "cap_drop", "security_opt", "environment", "tmpfs"):
+        assert svc[key] == stream[key], key
+    # archiwum surowe tylko do odczytu, tabele na osobnym wolumenie (recenzja M38)
+    assert svc["volumes"] == ["streamdata:/data/stream:ro", "streamparquet:/data/parquet"]
+    assert "streamparquet" in compose["volumes"]
+    assert "env_file" not in svc
+    assert svc["networks"] == ["stream-offline"]
+    assert compose["networks"]["stream-offline"] == {"internal": True}
+    for name, other in compose["services"].items():
+        if name != "stream-compact":
+            assert "stream-offline" not in cast(list[str], other["networks"]), name
+    assert svc["command"] == [
+        "python",
+        "-m",
+        "goatcash.stream",
+        "compact",
+        "--root",
+        "/data/stream",
+        "--out",
+        "/data/parquet",
+    ]
+    assert svc["pids_limit"] == 64
+    health = " ".join(cast(dict[str, list[str]], svc["healthcheck"])["test"])
+    assert "/tmp/goatcash-compact.heartbeat" in health  # noqa: S108  (tmpfs w kontenerze)
 
 
 def test_web_service_is_isolated_and_hardened() -> None:
