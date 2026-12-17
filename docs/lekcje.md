@@ -1184,6 +1184,39 @@ validate`, a padły dopiero na prawdziwych danych → zapytania sprawdzamy na da
 Wpis umieszczony przed sekcją E19, żeby nie kolidować z równoległą pracą nad S10b–S13 (druga
 rozmowa dopisuje na końcu pliku).
 
+- **Proces całodobowy: „żyje, ale nic nie zbiera” to najgorsza awaria** (recenzja M1 a2-0):
+  `asyncio` przechowuje wyjątek zadania do chwili, gdy ktoś go odczyta, więc `await stop.wait()`
+  przy martwym zadaniu połączenia trwa w nieskończoność, a heartbeat z osobnej pętli jest
+  zielony. Proces czeka na pierwsze zakończone zadanie, kończy się kodem ≠ 0 (restart
+  Dockera), a heartbeat mierzy przepływ danych, nie życie pętli. Pliki dopisywane członami
+  gzip: nowy plik na każde uruchomienie, bo człon ucięty przez awarię psuje odczyt reszty.
+- **Zmiana montowanego pliku konfiguracji nie odtwarza kontenera** (17.12.2026): poprawka
+  kolektora OTel (#359) była na serwerze, ale kontener działał dalej ze starym plikiem („Up 8
+  days”). Compose porównuje definicję usługi, nie treść pliku z `volumes` → skrót pliku
+  w etykiecie usługi (jak Caddyfile), a po wdrożeniu sprawdzamy czas pracy kontenera.
+- **Alert „usługa niedostępna” bywa alertem „metryki nie dochodzą”** (17.12.2026): „Kontener
+  bazy lub Valkey niedostępny” trwał od 10.12.2026, a baza, Valkey i eksportery działały.
+  Grafana Cloud (Free) odrzucała paczki kolektora 42 808 próbek przy limicie 15 000 (HTTP 429),
+  a reguła z `or vector(0)` i `no_data_state: Alerting` zamienia brak danych w awarię.
+  Bez wglądu w logi kolektora (dopiero `staging-logs.yml` z 17.12) przyczyny nie dało się
+  zobaczyć → paczki ograniczone (`send_batch_max_size`), a przy alercie najpierw sprawdzamy,
+  czy metryka w ogóle dociera (i błędy eksportera w logach), zanim szukamy awarii usługi.
+- **Raport bramki musi umieć powiedzieć „nie”** (recenzja M1 c, 17.12.2026): pierwsza wersja
+  raportu G20a liczyła dziury tylko między pierwszą a ostatnią świecą serii i tylko dla serii,
+  które coś przysłały, a dziury bez historii REST uznawała za „czekające”. Para urwana w połowie
+  tygodnia albo bez żadnej świecy dawała zielony werdykt. Oczekiwany zbiór (serie, okno) bierze
+  się z konfiguracji, a nie z danych; brak pomiaru albo brak porównania to niezaliczenie; każdy
+  próg ma test, w którym raport mówi „nie”.
+- **Archiwum Ubuntu bywa chwilowo niespójne, a `-q` chowa przyczynę** (PR #350, 16.12.2026):
+  G3 padało trzy razy na `apt` (rozmiar pliku przy synchronizacji kopii, kod 100 bez treści
+  przy `docker build -q`, 404 z `security.ubuntu.com`, gdy indeks wyprzedził pliki; ten sam
+  plik minutę później zwracał 200). Zadania `apt` w rolach mają `retries: 5` i `delay: 30`
+  (dotyczy też prawdziwego serwera), a test buduje obraz z logiem i do 3 prób.
+- **Docker Hub anonimowo z runnerów GitHuba to loteria** (PR #350, 16.12.2026): trzy przebiegi
+  z rzędu z 13 bramkami czerwonymi przed testami (429, potem 401 z `auth.docker.io`).
+  Ponawianie nie pomaga, gdy limit dotyczy całej puli adresów; demon Dockera w bramkach
+  na Linuksie korzysta teraz z darmowej kopii `mirror.gcr.io` (bez konta, z powrotem do
+  Docker Hub, gdy obrazu w kopii brak).
 - **Próg w bramce trzeba przeliczyć, zanim się go zapisze** (recenzja planu M0): „PSR ≥ 95%”
   po 4–8 tygodniach paper wymagałby rocznego Sharpe 4–6, a „pokrycie 77–83%” przy n = 300
   odrzuca poprawny przedział w 19% przypadków. Dla każdego progu statystycznego liczymy
@@ -1194,6 +1227,19 @@ rozmowa dopisuje na końcu pliku).
 - **Zamrożony okres a nowe źródło danych**: „ostatnie 6 miesięcy zamrożone” zjada całe
   dane, których zapis dopiero się zaczął. Przy planowaniu testu poza próbą trzeba sprawdzić,
   od kiedy istnieje każda cecha.
+- **Dokumentacja giełdy zmienia się szybciej niż recenzja planu** (M1, 16.12.2026): plan
+  i recenzja zakładały sumę kontrolną arkusza OKX, a OKX oznaczył ją jako przestarzałą
+  (zawsze 0). Przed pierwszą linią adaptera czytamy aktualną dokumentację kanałów (Context7
+  albo strona giełdy) i zapisujemy datę odczytu w docstringu parsera.
+- **Proxy sesji w chmurze nie przepuszcza WebSocketów ani portów ≠ 443** (`/root/.ccr/README.md`,
+  „Not supported through the proxy”): dopuszczenie hosta w środowisku nie pomaga. Nagrania
+  z prawdziwych strumieni robimy na serwerze staging workflow-em (jak kasety REST w E4).
+- **Idempotencja `dist-upgrade` zależy od chwili odświeżenia list** (G3 na PR #350,
+  16.12.2026): rola base aktualizowała system z list z początku przebiegu, a dodanie
+  repozytorium Docker odświeżało je kilka minut później; gdy Ubuntu wydało poprawki w tym
+  oknie, drugi przebieg (listy „świeże”, bez odświeżenia) je doinstalowywał. Aktualizacja
+  musi iść po ostatnim odświeżeniu list w przebiegu (rola docker), a lustra Ubuntu w trakcie
+  synchronizacji wymagają ponowień pobierania (`Acquire::Retries`).
 - **`biome check` formatuje też tabele w Markdown**: zmiana dokumentacji bez
   `pre-commit run` kończy się czerwonym lintem w CI (PR #347); po każdej edycji
   dokumentów uruchamiać hook `biome-check` na zmienionych plikach.
@@ -1281,3 +1327,36 @@ rozmowa dopisuje na końcu pliku).
 - **Kwantyle do produkcji liczymy tą samą funkcją co w teście** (S10a, B1): „ostatnie N wierszy”
   ramki ułożonej według par to nie „ostatnie N dni wszystkich par”; błąd siedział w S8
   niezauważony, bo test sprawdzał walk-forward, a nie liczby w konfiguracji.
+
+## Powrót do ścieżki produktu (16.12.2026, rozmowa koordynacyjna)
+
+- **Przełącznik ścieżki psuje cudze PR-y przez etykiety, nie przez kod:** `gate-guard` czyta
+  mapę z `main` przy każdym pushu, a trwające rozmowy (E19, Mózg AI) miały etykietę `E11`,
+  wbrew decyzji S3 („kolejne PR-y E19a/b/c”). Przed zmianą mapy: symulacja `gate_guard` dla
+  każdego otwartego PR na nowej mapie (skrypt w `docs/produkt/koordynacja.md`), a etykieta
+  zgodna z etapem od pierwszego PR, nie z precedensu.
+- **Symulacja `gate_guard` wymaga pełnej historii:** w płytkim klonie sesji w chmurze każdy
+  dowód kończy się „commit nie należy do historii origin/main”; najpierw
+  `git fetch --unshallow origin`.
+- **Sesja w chmurze nie wypycha tagów** (16.12.2026: `git push origin <tag>` → 403 z serwera
+  pośredniczącego; obejście przez API jest niedozwolone). Tag robi właściciel; asystent
+  zapisuje commit i gotową komendę.
+- **Równoległe rozmowy kłócą się o te same linie, nie o te same pliki:** dwie rozmowy
+  dopisujące sekcję „na górze `stan-pracy.md`” albo wiersz w tej samej tabeli dają konflikt
+  w git. Stan rozmów produktu jest w osobnych plikach (`docs/produkt/stan/NN.md`), a tabele
+  koordynacji prowadzi jedna rozmowa.
+
+## Kolejka runnerów macOS (16.12.2026, rozmowa koordynacyjna ścieżki produktu)
+
+- PR #348 (dokumentacja i mapa bramek) trzy razy przegrał wyścig z `main`: ruleset wymaga
+  gałęzi aktualnej, a każde scalenie innej rozmowy zaczynało od nowa 19 jobów macOS, które
+  przy limicie 5 równoległych runnerów macOS konta czekały w kolejce do 3,5 h (pomiar:
+  kolejka do 207 min przy 1–31 min pracy na job). Przyczyną nie były testy, tylko liczba
+  jobów → bramki na macOS w 4 grupach ze wspólnym przygotowaniem (`gate-macos`), te same
+  bramki co na Linuksie. Przy pracy kilku rozmów naraz liczba jobów na wolnym zasobie
+  (macOS, limit konta) jest ograniczeniem przepustowości; sprawdzamy kolejkę (`created_at`
+  → `started_at` jobów), zanim uznamy, że CI „po prostu jest wolne”.
+- Przy okazji: skrót w `CLAUDE.md` („bramka na macOS tylko przy zmianach skryptów
+  powłoki”) był węższy niż dokładna reguła w `testy.md` (sekcja 4: także `scripts/`,
+  `gates/`, `infra/`, `ci.yml`). Przed propozycją zmiany reguły czytamy jej dokładny zapis,
+  a nie skrót.

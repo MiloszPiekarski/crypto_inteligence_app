@@ -68,11 +68,40 @@
     mode: "0644"
   notify: Restart docker
 
+# Listy pakietów odświeża `apt_repository` tylko wtedy, gdy dodaje repozytorium (pierwszy
+# przebieg); tutaj bez ponownego odświeżenia, jeśli są młodsze niż godzina. Inaczej każdy
+# przebieg pobierał nowe listy już po aktualizacjach z roli base (G3 16.12.2026).
 - name: Pakiety Docker i Compose
   ansible.builtin.apt:
     name: [docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin, docker-compose-plugin]
     state: present
     update_cache: true
+    cache_valid_time: 3600
+  register: docker_packages
+  # Chwilowe błędy archiwum Ubuntu (404, gdy indeks wyprzedza pliki; „unexpected size” przy
+  # synchronizacji kopii): ponowienie po 30 s zamiast przerwanego wdrożenia (G3 16.12.2026).
+  retries: 5
+  delay: 30
+  until: docker_packages is succeeded
+
+# Aktualizacje po ostatnim odświeżeniu list w tym przebiegu. Rola base aktualizuje system
+# z list z początku przebiegu, a `apt_repository` odświeża je chwilę później; gdy Ubuntu wyda
+# poprawki w tym oknie, drugi przebieg (listy młodsze niż godzina, bez odświeżenia)
+# doinstalowywał je i nie był idempotentny (G3 na PR #350, 16.12.2026: `changed=1`
+# w „Zaległe aktualizacje pakietów”). Tutaj pierwszy przebieg kończy się na tych samych
+# listach, których użyje drugi. Restart po ewentualnej aktualizacji jądra robi rola base
+# w następnym przebiegu (plik /var/run/reboot-required).
+- name: Zaległe aktualizacje po dodaniu repozytorium Docker
+  ansible.builtin.apt:
+    upgrade: dist
+    update_cache: true
+    cache_valid_time: 3600
+  register: docker_upgrade
+  # Chwilowe błędy archiwum Ubuntu (404, gdy indeks wyprzedza pliki; „unexpected size” przy
+  # synchronizacji kopii): ponowienie po 30 s zamiast przerwanego wdrożenia (G3 16.12.2026).
+  retries: 5
+  delay: 30
+  until: docker_upgrade is succeeded
 
 - name: Docker uruchamiany przy starcie
   ansible.builtin.service:

@@ -41,6 +41,9 @@ PUBLIC_TABLES = {
     "notifications",
     "premium_index",
     "carry_signals",
+    # Kontrakty kwartalne (0013, S12a), modele carry z treningu w workerze (0014, S11)
+    "futures_basis",
+    "carry_models",
     # Teksty
     "news_items", "news_events", "embeddings",
     # Użytkownicy (Better Auth + nasze)

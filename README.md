@@ -10,7 +10,7 @@ An open crypto market intelligence platform: analytical agents, forecasts settle
 Forecast Ledger, calibration and self-learning within hard limits, and, in later stages, a
 trading bot with gradually increasing autonomy.
 
-> **Status:** stages **E0–E12** are complete (gates G0–G3 and thesis gates G4p, G5p, G6p, G7p, G8p, G9p, G11p and G12p passed, extension gates G6p2, G8p2, G12p2 and G12p3 passed, G10p passed on `0ce6e41` and ⚠️ on current `main` (see below);
+> **Status:** stages **E0–E12** are complete in the thesis track; in the product track (ADR-0013) full gates G19a, G19b and G19c have passed, none of G4–G18 yet (thesis track: gates G0–G3 and thesis gates G4p, G5p, G6p, G7p, G8p, G9p, G11p and G12p passed, extension gates G6p2, G8p2, G12p2 and G12p3 passed, G10p passed on `0ce6e41` and ⚠️ on current `main` (see below);
 > E10 (except the part in the 07.12.2026 extension), E10a and E11a are deferred to the product track:
 > accounts and tools; repository, CI and secrets; architecture, data model and contracts;
 > staging infrastructure rebuildable from scratch, with backups and alerts; market data: 1 h
@@ -66,7 +66,9 @@ trading bot with gradually increasing autonomy.
 > `docs/gates/G10p.md`), again on 11.12.2026 on `0ce6e41`; after generator v4 (`5d3b425`,
 > `llm-eval` 48814822908) ⚠️: chat 90.4% < 95% on the 60-question set and one violation
 > in a generator draft (fix ADR-0009 (44)); the next run waits for the owner's decision. Work order: **thesis track complete** (every row ✅, rows 12–13 with the ⚠️ above); the rest of
-> the roadmap follows in the product track (ADR-0008).
+> the roadmap follows in the product track. Since 16.12.2026 the **product track** is active (ADR-0013):
+> full gates G4–G18, conversations 02–11 per `docs/produkt/koordynacja.md`, remaining work in
+> `docs/produkt/inwentaryzacja.md`; the version described in the thesis is `4564d2e`.
 > Every stage ends with
 > a quality gate that is checked automatically. Current state: `docs/stan-pracy.md`.
 

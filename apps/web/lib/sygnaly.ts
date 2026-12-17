@@ -10,6 +10,7 @@ import type {
   CarryTypeInfo,
   ConfidenceBand,
   FutureChart,
+  QuarterlyPlan,
   SignalTypeInfo,
   TouchChance,
   TradeSignal,
@@ -196,6 +197,8 @@ export const POWODY: Record<SignalTypeInfo["disabled_reasons"][number], string> 
   pewnosc_zawyzona: "trafia rzadziej, niż obiecuje model",
   wynik_niedodatni: "brak zysku po kosztach",
   brak_przewagi_w_ostatnim_roku: "brak przewagi w ostatnich 12 miesiącach testu",
+  brak_przewagi_przy_wejsciu_po_1h: "brak przewagi przy wejściu godzinę po sygnale",
+  model_nieaktualny: "model bez udanego treningu od ponad 14 dni",
 };
 
 /** Powody statusu słowami; przy mniej niż `minimum` sygnałach tylko „za mało sygnałów”, bo
@@ -360,6 +363,7 @@ export function pewnePrognozy(
   asset: string,
   godziny: number,
   quote = "USDT",
+  strefa?: string,
 ): string[] {
   if (c.volatility_regime === null) {
     return [
@@ -369,9 +373,13 @@ export function pewnePrognozy(
   }
   const kiedy = godziny === 24 ? "za 24 godziny" : "za 7 dni";
   const okres = godziny === 24 ? "24 godzin" : "7 dni";
+  const makro = c.macro_event !== null || c.macro_unknown;
   const out = [
     `Wahania teraz: ${WAHANIA[c.volatility_regime]}; poniższe liczby zmierzono w teście przy ` +
-      "takich wahaniach.",
+      (makro
+        ? "takich wahaniach, gdy w horyzoncie była decyzja Fed albo dane o inflacji w USA."
+        : "takich wahaniach."),
+    ...publikacjaMakro(c, okres, strefa),
     ...zdaniaHoryzontu(c, asset, kiedy, okres, quote),
   ];
   if (c.volatility_higher !== null && c.volatility_accuracy !== null) {
@@ -381,10 +389,56 @@ export function pewnePrognozy(
         "przypadków).",
     );
   }
-  if (c.omitted > 0) {
+  const reszta = c.omitted - c.macro_omitted;
+  if (reszta > 0) {
     out.push(
-      `Pozostałe prognozy na ten horyzont (${c.omitted}) pomijamy: przy takich wahaniach ` +
+      `Pozostałe prognozy na ten horyzont (${reszta}) pomijamy: przy takich wahaniach ` +
         `w teście nie spełniły warunku pewności (${WARUNEK}).`,
+    );
+  }
+  return out;
+}
+
+/** „1 prognozę”, „2–4 prognozy”, „5 prognoz” (biernik, jak w „pomijamy …”). */
+export function prognozOdmiana(n: number): string {
+  if (n === 1) return "prognozę";
+  const d = n % 10;
+  const s = n % 100;
+  return d >= 2 && d <= 4 && (s < 12 || s > 14) ? "prognozy" : "prognoz";
+}
+
+/** Publikacje makro z kalendarza API (krok S13, decyzja S31). */
+export const PUBLIKACJA: Record<"FOMC" | "CPI", string> = {
+  FOMC: "decyzja Fed w sprawie stóp procentowych (FOMC)",
+  CPI: "dane o inflacji w USA (CPI)",
+};
+
+/**
+ * Publikacja makro w horyzoncie prognozy (krok S13, decyzja S31): kiedy, i ile prognoz API
+ * pominęło, bo w dni z publikacją w teście nie trzymały pewności. Bez publikacji: nic.
+ */
+export function publikacjaMakro(
+  c: FutureChart["confident"],
+  okres: string,
+  strefa?: string,
+): string[] {
+  const out: string[] = [];
+  if (c.macro_event) {
+    out.push(
+      `W ciągu ${okres}: ${PUBLIKACJA[c.macro_event.kind]}, ${czas(c.macro_event.at, strefa)}.`,
+    );
+  } else if (c.macro_unknown) {
+    out.push(
+      `Kalendarz decyzji Fed i danych o inflacji nie sięga końca tych ${okres}, więc ` +
+        "traktujemy je jak okres z publikacją.",
+    );
+  }
+  if (c.macro_omitted > 0) {
+    out.push(
+      `${c.macro_omitted} ${prognozOdmiana(c.macro_omitted)} pomijamy z powodu ` +
+        `${c.macro_event ? "publikacji" : "nieznanego kalendarza"}: w teście, gdy w ciągu ` +
+        `${okres} była decyzja Fed albo dane o inflacji, przy takich wahaniach nie spełniły ` +
+        `warunku pewności (${WARUNEK}).`,
     );
   }
   return out;
@@ -486,6 +540,63 @@ export function prognozaFundingu(
 }
 
 /**
+ * Kontrakt kwartalny (krok S12a, decyzja S28): kup spot, sprzedaj kontrakt z datą wygaśnięcia
+ * na tę samą ilość i trzymaj do rozliczenia; zysk znany przy wejściu. Kontrakt rozlicza się po
+ * średniej indeksu (kilka giełd) z ostatnich 30 minut; sprzedaż spotu Binance w tym oknie
+ * różniła się od niej w teście najwyżej o `test_exit_gap`. Depozyt: krótka noga traciła
+ * w trakcie nawet ponad 170% wartości wejścia, więc konto, w którym spot zabezpiecza kontrakt,
+ * albo depozyt co najmniej 2,5× wartości kontraktu z regułą dopłaty (recenzja S12a, B3, W2, D9).
+ */
+export function krokiKwartalne(q: QuarterlyPlan, strefa: string): string[] {
+  const okno = new Date(new Date(q.expiry).getTime() - 30 * 60_000).toISOString();
+  return [
+    `Na Binance kup ${q.asset} na rynku spot (zlecenie z limitem, około ${cenaZLiczby(q.spot)} USDT; ` +
+      `ceny z ${czas(q.as_of, strefa)}).`,
+    `Sprzedaj kontrakt kwartalny ${q.contract} (USDⓈ-M) na tę samą ilość ${q.asset}, zlecenie ` +
+      `z limitem, około ${cenaZLiczby(q.future)} USDT.`,
+    "Depozyt: konto, w którym spot zabezpiecza kontrakt (Portfolio Margin, jeśli twoje konto je " +
+      "ma), albo depozyt na kontrakcie co najmniej 2,5× jego wartości i dopłata, gdy strata " +
+      "krótkiej nogi przekroczy 100% wartości wejścia. W teście krótka noga w trakcie traciła " +
+      `nawet ${procent(q.test_worst_short, 0)} wartości wejścia (zysk spotu to równoważy, ale bez ` +
+      "zabezpieczenia giełda zlikwiduje kontrakt).",
+    "Jeśli wypełni się tylko jedna noga, anuluj drugą i zamknij pierwszą: nie zostawiaj jednej nogi.",
+    `Do ${czas(q.expiry, strefa)} nic nie rób: ruch ceny się znosi, a kontrakt rozliczy się sam ` +
+      "po średniej indeksu (kilka giełd) z ostatnich 30 minut.",
+    `W dniu wygaśnięcia sprzedaj spot w równych częściach między ${czas(okno, strefa)} a ` +
+      `${czas(q.expiry, strefa)}: w teście tak sprzedany spot różnił się od ceny rozliczenia ` +
+      `najwyżej o ${procent(q.test_exit_gap, 2)}, więc zysk zgadzał się z wyliczonym przy wejściu.`,
+  ];
+}
+
+/** Zysk znany przy wejściu i wynik testu słowami (liczby z API i z raportu S12a). */
+export function kwartalnySlowami(q: QuarterlyPlan, strefa: string): string {
+  return (
+    `Zysk znany przy wejściu: ${procent(q.locked, 2)} wartości jednej nogi do ` +
+    `${czas(q.expiry, strefa)} (po kosztach ${procent(q.cost, 2)}; ${procent(q.annual, 1)} ` +
+    `w skali roku, od wartości jednej nogi, nie od całego zaangażowanego kapitału). W teście ` +
+    `(${dataDnia(q.test_from)}–${dataDnia(q.test_to)}) ${q.test_entries} takich wejść z ` +
+    `${q.test_contracts} kontraktów (wejścia w jednym kontrakcie są od siebie zależne): zysk ` +
+    `w ${procent(q.test_positive, 0)}, średnio ${procent(q.test_mean, 2)}, najgorszy ` +
+    `${procent(q.test_min, 2)}.`
+  );
+}
+
+/** Brak sygnału kontraktu kwartalnego z powodem i aktualną premią (progi z API). */
+export function kwartalnyBrak(q: QuarterlyPlan): string {
+  const premia = `premia po kosztach ${procent(q.annual, 1)} w skali roku`;
+  if (q.no_signal === "za_krotko") {
+    return `${q.contract}: brak sygnału, do wygaśnięcia zostało ${liczba(q.days, 0)} dni (najmniej ${q.min_days}).`;
+  }
+  if (q.no_signal === "za_dlugo") {
+    return (
+      `${q.contract}: brak sygnału, do wygaśnięcia ponad ${q.max_days} dni ` +
+      `(${liczba(q.days, 0)}); ${premia}.`
+    );
+  }
+  return `${q.contract}: brak sygnału, ${premia} (próg ${procent(q.threshold_annual, 0)}).`;
+}
+
+/**
  * Carry (krok S9, decyzja S25): plan dwóch nóg słowami. Kup walutę na spot i sprzedaj
  * kontrakt wieczysty na tę samą ilość (ruch ceny się znosi), zleceniami z limitem, tylko do
  * `enter_until` (pewność dotyczy wejścia przy decyzji; recenzja S9, W1); jeśli wypełni się
@@ -550,6 +661,29 @@ export function carryLataSlowami(t: CarryTypeInfo, minimum: number): string {
           ? `, trafność ${procent(t.recent_hit_rate, 0)}, średnio ${procent(t.recent_mean_net, 2)}`
           : "");
   return `${lata ? `Według lat: ${lata}; ` : ""}${ostatni}.`;
+}
+
+/**
+ * Cotygodniowy trening carry (S11, decyzja S30): kiedy model trenował się ostatnio i kiedy typ
+ * sam się włącza. Wynik przy wejściu godzinę po sygnale (recenzja S9, W3) z tą samą regułą
+ * małej próby co reszta.
+ */
+export function carryTreningSlowami(t: CarryTypeInfo, minimum: number): string {
+  const n = t.entry_1h_recent_n;
+  const po1h =
+    n === 0
+      ? "żadnego sygnału"
+      : ocenialny(n, minimum)
+        ? `${n} sygnałów, trafność ${procent(t.entry_1h_recent_hit_rate, 0)}, średnio ${procent(t.entry_1h_recent_mean_net, 2)}`
+        : `${n} sygnałów (za mało do procentów)`;
+  return (
+    `Model trenuje się sam co ${t.retrain_days} dni na nowych danych (ostatni trening ` +
+    `${dataDnia(t.trained_at.slice(0, 10))}). Typ włącza się bez ręcznej zmiany, gdy cały test ` +
+    `spełnia warunki przewagi, a w ostatnich 12 miesiącach testu ma co najmniej ${t.recent_min_n} ` +
+    "sygnałów z trafnością co najmniej 60% i zyskiem po kosztach, także gdy te same sygnały " +
+    `otworzyć godzinę później (teraz przy takim wejściu: ${po1h}). Wyłącza się, gdy przewaga ` +
+    `znika albo od ostatniego udanego treningu minie ponad ${t.max_model_age_days} dni.`
+  );
 }
 
 /** Rozliczone na żywo carry, z tą samą regułą małej próby co typy kierunku (W4). */

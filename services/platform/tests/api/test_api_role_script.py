@@ -7,7 +7,7 @@ na bazie testowej (po `alembic upgrade head`) i zapisuje swoje argumenty. Sprawd
 - konto `goatcash_api`: LOGIN, bez członkostw, SELECT tylko na `assets`, `instruments`,
   `candles_ref`, `dq_status` (E6), `agents`, `evidence`, `forecast_outcomes` (E7), `assessments`
   (E9), `narratives` (rozszerzenie 07.12.2026), `signals` (E19a), `carry_signals` (S9)
-  i `funding_rates` (S10b), sesja tylko
+  i `funding_rates` (S10b), `futures_basis` (S12a), `carry_models` (S11), sesja tylko
   do odczytu, `statement_timeout`, limit połączeń;
 - brak zapisu i eskalacji także po `RESET ROLE` i wyłączeniu trybu tylko do odczytu;
 - drugie uruchomienie nic nie psuje; członkostwo nadane przez innego nadającego i ręczne
@@ -26,6 +26,7 @@ import stat
 import subprocess
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import psycopg
 import pytest
@@ -58,7 +59,9 @@ MARKET = {
     "narratives",
     "signals",
     "carry_signals",
+    "futures_basis",
     "funding_rates",
+    "carry_models",
 }
 # Atrapa `docker compose exec -T postgres psql <opcje> -U postgres -d postgres`: argumenty do
 # pliku; `psql` dostaje opcje skryptu (także -1, ON_ERROR_STOP), ale łączy się z bazą testową.
@@ -585,6 +588,41 @@ def test_hypertable_chunks_do_not_abort(applied: str, deploy_dir: Path) -> None:
             conn.execute("DELETE FROM assets WHERE symbol IN ('E6A', 'E6Q')")
 
 
+def test_futures_basis_readable_by_api(applied: str, deploy_dir: Path) -> None:
+    """S12a: konto api czyta najnowsze ceny kontraktów kwartalnych zapytaniem
+    `PostgresQuarterlyReader` (najnowsza obserwacja każdego kontraktu); skrypt nie przerywa."""
+    from goatcash.signals.api import PostgresQuarterlyReader  # noqa: PLC0415
+
+    ins = (
+        "INSERT INTO futures_basis (exchange, contract, asset_id, quote_asset_id, expiry, ts, "
+        "spot, future, source) SELECT 'binance', 'S12AUSDT_270326', a.asset_id, q.asset_id, "
+        "TIMESTAMPTZ '2027-03-26 08:00+00', %s, 100, %s, 'binance' FROM assets a, assets q "
+        "WHERE a.symbol = 'S12A' AND q.symbol = 'S12Q'"
+    )
+    with psycopg.connect(applied, autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO assets (symbol, name) VALUES ('S12A', 'a'), ('S12Q', 'q') "
+            "ON CONFLICT (symbol) DO NOTHING"
+        )
+        conn.execute(ins, ("2026-12-15 08:00+00", 101.0))
+        conn.execute(ins, ("2026-12-15 09:00+00", 102.0))
+    try:
+        result = run_script(applied, deploy_dir)
+        assert result.returncode == 0, result.stderr
+        reader = PostgresQuarterlyReader.from_url(api_url(applied))
+        try:
+            rows = reader.latest("S12Q", "binance", 0)
+        finally:
+            reader.close()
+        assert [(r.base, r.contract, r.future) for r in rows] == [
+            ("S12A", "S12AUSDT_270326", 102.0)
+        ]
+    finally:
+        with psycopg.connect(applied, autocommit=True) as conn:
+            conn.execute("DELETE FROM futures_basis WHERE contract = 'S12AUSDT_270326'")
+            conn.execute("DELETE FROM assets WHERE symbol IN ('S12A', 'S12Q')")
+
+
 def test_funding_rates_readable_by_api_in_compressed_chunks(applied: str, deploy_dir: Path) -> None:
     """S10b: konto api czyta `funding_rates` (prognoza fundingu) zapytaniem
     `PostgresFundingReader`, także ze skompresowanych chunków; skrypt nie przerywa."""
@@ -665,3 +703,46 @@ def test_compressed_data_of_listed_table_does_not_abort(applied: str, deploy_dir
             "DROP ROLE e6_k",
         ):
             admin(applied, part)
+
+
+def test_carry_models_readable_by_api(applied: str, deploy_dir: Path) -> None:
+    """S11: konto api czyta ostatni trening carry zapytaniem `PostgresCarryStore.latest_model`
+    (konfiguracja na stronie), bez prawa zapisu."""
+    import json  # noqa: PLC0415
+    import time  # noqa: PLC0415
+
+    from goatcash.signals.api import PostgresCarryStore  # noqa: PLC0415
+
+    sha = "a1" * 32
+    artifact = f"carry_168h_{sha[:12]}"
+    cfg: dict[str, Any] = {"status": "wyłączony",
+                           "model": {"artifact_id": artifact, "manifest_sha256": sha},
+                           **dict.fromkeys(("trained_at", "walk_forward", "recent_365d",
+                                            "entry_1h", "features_version"), 0)}  # fmt: skip
+    files = {"manifest.json": "{}", "model.txt": "tree", "calibration.json": "{}"}
+    trained = int(time.time()) - 60
+    with psycopg.connect(applied, autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO carry_models (artifact_id, manifest_sha256, trained_at, config, files) "
+            "VALUES (%s, %s, to_timestamp(%s), %s::jsonb, %s::jsonb)",
+            (artifact, sha, trained, json.dumps(cfg), json.dumps(files)),
+        )
+    try:
+        result = run_script(applied, deploy_dir)
+        assert result.returncode == 0, result.stderr
+        store = PostgresCarryStore.from_url(api_url(applied), read_only=True)
+        try:
+            m = store.latest_model()
+        finally:
+            store.close()
+        assert m is not None
+        assert (m.artifact_id, m.trained_ms, m.config) == (artifact, trained * 1000, cfg)
+        with psycopg.connect(applied, autocommit=True) as conn:
+            write = conn.execute(
+                "SELECT has_table_privilege('goatcash_api', 'carry_models', "
+                "'INSERT, UPDATE, DELETE, TRUNCATE')"
+            ).fetchone()
+        assert write == (False,)
+    finally:
+        with psycopg.connect(applied, autocommit=True) as conn:
+            conn.execute("DELETE FROM carry_models")

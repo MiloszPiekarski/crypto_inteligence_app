@@ -35,6 +35,20 @@ def test_readme_status_matches_passed_gates(readme: str) -> None:
     stages = f"E0{DASH}E{last}"
     assert f"**{stages}**" in status, f"{readme}: status nie wymienia etapów {stages}"
     text = (ROOT / readme).read_text("utf-8")
+    if track() == "produkt":
+        # Ścieżka produktu (ADR-0013): rozmowy równoległe zamiast jednego „następnego etapu”;
+        # README mówi to wprost, wskazuje koordynację rozmów i nadal, że praca jest zakończona.
+        for marker in (PRODUCT_TRACK[readme], END_OF_WORK_TRACK[readme]):
+            assert f"**{marker}**" in text, f"{readme}: brak informacji „{marker}”"
+        assert "docs/produkt/koordynacja.md" in text, f"{readme}: brak odnośnika do koordynacji"
+        # „E0–E12” dotyczy ścieżki pracy (bramki G<nr>p); status musi to mówić i wymieniać
+        # każdą pełną bramkę od G4 z dowodem, żeby nie zestarzał się po zaliczeniu G4…G18.
+        assert WORK_TRACK_IN_STATUS[readme] in status, (
+            f"{readme}: status bez „{WORK_TRACK_IN_STATUS[readme]}”"
+        )
+        for gate in passed_full_gates():
+            assert re.search(rf"\b{gate}\b", status), f"{readme}: status nie wymienia bramki {gate}"
+        return
     following = next_stage(last)
     if following is None:
         # Wszystkie etapy ścieżki pracy ✅ (po E12b): README mówi to wprost zamiast
@@ -44,6 +58,26 @@ def test_readme_status_matches_passed_gates(readme: str) -> None:
     else:
         assert f"**{following}**" in text, f"{readme}: brak następnego etapu {following}"
 
+
+WORK_TRACK_IN_STATUS = {
+    "README.md": "complete in the thesis track",
+    "README.pl.md": "zakończone w ścieżce pracy",
+}
+
+
+def passed_full_gates() -> list[str]:
+    """Pełne bramki (bez sufiksu p) od G4 z plikiem dowodu, np. G19a; G0–G3 są w „E0–E3”."""
+    return sorted(
+        m.group(1)
+        for p in (ROOT / "docs/gates").glob("G*.passed.json")
+        if (m := re.fullmatch(r"(G(\d+)[a-c]?)\.passed\.json", p.name)) and int(m.group(2)) >= 4
+    )
+
+
+PRODUCT_TRACK = {
+    "README.md": "product track",
+    "README.pl.md": "ścieżka produktu",
+}
 
 END_OF_WORK_TRACK = {
     "README.md": "thesis track complete",
@@ -60,7 +94,7 @@ def next_stage(last: int) -> str | None:
     """Następny etap po ostatniej zaliczonej bramce. Ścieżka pracy (ADR-0008): pierwszy etap
     z tabeli „Kolejność prac” w roadmapie, który nie jest ✅ (etapy odłożone do produktu, np.
     E10 po E9, nie są w tabeli), albo None, gdy wszystkie są ✅; ścieżka produktu: kolejny
-    numer."""
+    numer (nieużywane od ADR-0013: test statusu sprawdza wtedy znacznik ścieżki produktu)."""
     if track() != "praca":
         return f"E{last + 1}"
     roadmap = (ROOT / "docs/dokumentacja/roadmapa.md").read_text("utf-8")

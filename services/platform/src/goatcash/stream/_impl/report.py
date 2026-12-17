@@ -1,0 +1,497 @@
+"""Raport 7 dni zbierania danych (krok M1, PR c; bramka G20a, `testy.md` 3c).
+
+Liczy z wolumenu `streamdata` (tylko odczyt), bez bazy i bez logów:
+
+- **świece 1 min z WebSocket** (archiwum surowe, kanały `candle1m` i `kline.1`, zamknięte):
+  minuty obecne i dziury na parę, giełdę i rynek w oknie od pierwszej do ostatniej świecy;
+  dziura **uzupełniona z REST**, gdy jej minuta jest w historii `stream-history` (Parquet),
+  a **czeka na REST**, gdy jest młodsza niż ostatnie pobranie tego miesiąca;
+- **WebSocket a REST**: dla minut obecnych w obu źródłach największa względna różnica OHLC
+  i wolumenu (kryterium G20a: te same świece, 1e-9);
+- **opóźnienie odbioru** (czas odbioru − czas giełdy) z co `latency_every`-tej wiadomości
+  (deterministyczna próbka, bo pełne przeliczenie tygodnia trwałoby godzinę): p50, p99;
+- **CPU i pamięć** z minutowych statystyk procesu w archiwum (`stats:minute`): p95 CPU
+  procesu (% jednego rdzenia), p95 CPU serwera, maks. RSS, pokrycie minut (czas działania);
+- **miejsce**: bajty archiwum na dzień, historia, średni przyrost z pełnych dni i prognoza
+  na 12 miesięcy względem pojemności wolumenu (kryterium ≤ 70%, inaczej decyzja W4);
+- **likwidacje** na giełdę (OKX `liquidation-orders` to próbka, decyzja M29);
+- **historia**: z manifestów serii pierwszy miesiąc z danymi, wiersze, brakujące minuty na rok
+  i liczba par z danymi w każdym roku.
+
+Wynik: słownik (JSON) i tekst Markdown. Progi G20a liczy `verdict`; raport niczego nie zmienia.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections import Counter, defaultdict
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, cast
+
+import polars as pl
+
+from goatcash.stream._impl.archive import BOOK_URL_PREFIX, ReadStatus, iter_archive
+from goatcash.stream._impl.feed import Feed
+from goatcash.stream._impl.history import load_manifest
+from goatcash.stream._impl.parse import OKX_BUSINESS_URL, OKX_PUBLIC_URL
+from goatcash.stream._impl.runner import DERIV_URL_PREFIX
+from goatcash.stream._impl.types import (
+    MINUTE_MS,
+    Derivative,
+    ExchangeError,
+    Kline,
+    Liquidation,
+    ParseError,
+)
+
+DAY_MS = 86_400_000
+LATENCY_CAP_MS = 120_000
+KLINE_MARKERS = ('"candle1m"', '"topic":"kline.')
+FILE_RE = re.compile(r"^(\d{2})\.(\d+)\.jsonl\.gz$")
+# kasety i archiwum sprzed przejścia OKX na port 443 (decyzja M33)
+OLD_OKX = {
+    OKX_PUBLIC_URL.replace(":443", ":8443"): OKX_PUBLIC_URL,
+    OKX_BUSINESS_URL.replace(":443", ":8443"): OKX_BUSINESS_URL,
+}
+G20A = {"latency_p99_ms": 5000, "process_cpu_p95": 60.0, "host_cpu_p95": 70.0, "volume_pct": 70.0}
+
+SeriesKey = tuple[str, str, str]  # giełda, para, rynek
+Ohlcv = tuple[float, float, float, float, float]
+# Dziura młodsza niż ostatnie pobranie REST może jeszcze czekać na kolejny przebieg historii
+# (co 6 h); dłużej czeka tylko, gdy historia działa (ostatnie pobranie nie starsze niż 7 h).
+REST_LAG_MS = 7 * 3_600_000
+CLOSE_MARGIN_MS = 2 * MINUTE_MS
+
+
+def _date_dirs(root: Path, name: str, since_ms: int) -> Iterator[Path]:
+    since = datetime.fromtimestamp(since_ms / 1000, tz=UTC).strftime("%Y-%m-%d")
+    base = root / name
+    if not base.is_dir():
+        return
+    for day in sorted(p for p in base.iterdir() if p.is_dir()):
+        if day.name >= since:
+            yield day
+
+
+def _files(day: Path) -> list[Path]:
+    return sorted(p for p in day.iterdir() if FILE_RE.match(p.name))
+
+
+def _percentile(values: list[float], q: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, int(q * len(ordered)))]
+
+
+def _hist_percentile(hist: Counter[int], q: float) -> int | None:
+    total = sum(hist.values())
+    if not total:
+        return None
+    target = q * total
+    seen = 0
+    for value in sorted(hist):
+        seen += hist[value]
+        if seen >= target:
+            return value
+    return max(hist)
+
+
+@dataclass(slots=True)
+class Scan:
+    klines: dict[SeriesKey, dict[int, Ohlcv]] = field(
+        default_factory=lambda: defaultdict[SeriesKey, dict[int, Ohlcv]](dict)
+    )
+    latency: Counter[int] = field(default_factory=Counter[int])
+    liquidations: Counter[str] = field(default_factory=Counter[str])
+    messages: Counter[str] = field(default_factory=Counter[str])
+    errors: Counter[str] = field(default_factory=Counter[str])
+    damaged_files: list[str] = field(default_factory=list[str])
+    bad_lines: int = 0
+    stats: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    bytes_by_day: Counter[str] = field(default_factory=Counter[str])
+    news: Counter[str] = field(default_factory=Counter[str])
+
+
+def scan_archive(  # noqa: PLR0912
+    root: Path, feed: Feed, since_ms: int, until_ms: int, latency_every: int = 50
+) -> Scan:
+    """Jedno przejście po archiwum z okna [since, until), plik po pliku, człon po członie."""
+    scan = Scan()
+    counter = 0
+    current_hour = datetime.fromtimestamp(until_ms / 1000, tz=UTC).strftime("%Y-%m-%d/%H")
+    for exchange in ("okx", "bybit", "stats", "news"):
+        for day in _date_dirs(root, exchange, since_ms):
+            for path in _files(day):
+                scan.bytes_by_day[day.name] += path.stat().st_size
+                status = ReadStatus()
+                for raw_url, received, raw in iter_archive(path, status):
+                    if not since_ms <= received < until_ms:
+                        continue
+                    if exchange == "news":
+                        scan.news[raw_url.removeprefix("news:")] += 1
+                        continue
+                    if exchange == "stats":
+                        try:
+                            scan.stats.append(cast(dict[str, Any], json.loads(raw)))
+                        except ValueError:
+                            scan.bad_lines += 1
+                        continue
+                    if raw_url.startswith((BOOK_URL_PREFIX, DERIV_URL_PREFIX)):
+                        continue
+                    url = OLD_OKX.get(raw_url, raw_url)
+                    scan.messages[exchange] += 1
+                    counter += 1
+                    is_kline = any(m in raw for m in KLINE_MARKERS)
+                    sample = counter % latency_every == 0
+                    if not (is_kline or sample or "iquidation" in raw):
+                        continue
+                    try:
+                        events = feed.parse(url, raw, received)
+                    except (ParseError, ExchangeError) as exc:
+                        scan.errors[type(exc).__name__] += 1
+                        continue
+                    for event in events:
+                        ts = event.exchange_ts_ms
+                        if sample and ts is not None and not isinstance(event, Derivative):
+                            lat = received - ts
+                            scan.latency[max(-LATENCY_CAP_MS, min(LATENCY_CAP_MS, lat))] += 1
+                        if isinstance(event, Kline) and event.closed:
+                            key = (event.exchange, event.symbol, event.market)
+                            scan.klines[key][event.ts_ms] = (
+                                float(event.open),
+                                float(event.high),
+                                float(event.low),
+                                float(event.close),
+                                float(event.volume),
+                            )
+                        elif isinstance(event, Liquidation):
+                            scan.liquidations[event.exchange] += 1
+                scan.bad_lines += status.bad_lines
+                # plik bieżącej godziny może mieć człon w trakcie zapisu
+                hour = f"{day.name}/{path.name[:2]}"
+                if status.damaged and hour != current_hour:
+                    scan.damaged_files.append(f"{exchange}/{day.name}/{path.name}")
+    return scan
+
+
+def _history_rows(
+    history_root: Path, key: SeriesKey, first: int, last: int
+) -> tuple[dict[int, Ohlcv], int | None]:
+    """Świece REST serii z okna (tylko pliki miesięcy okna) i czas ostatniego pobrania."""
+    exchange, symbol, market = key
+    directory = history_root / exchange / market / symbol
+    if not directory.is_dir():
+        return {}, None
+    months = {
+        datetime.fromtimestamp(t / 1000, tz=UTC).strftime("%Y-%m")
+        for t in range(first, last + DAY_MS, DAY_MS)
+    } | {datetime.fromtimestamp(last / 1000, tz=UTC).strftime("%Y-%m")}
+    files = [directory / f"{m}.parquet" for m in sorted(months)]
+    files = [f for f in files if f.exists()]
+    rows: dict[int, Ohlcv] = {}
+    if files:
+        frame = (
+            pl.scan_parquet(files)
+            .filter((pl.col("ts_ms") >= first) & (pl.col("ts_ms") <= last))
+            .select("ts_ms", "open", "high", "low", "close", "volume_base")
+            .collect()
+        )
+        for ts, o, h, lo, c, v in frame.iter_rows():
+            rows[int(ts)] = (float(o), float(h), float(lo), float(c), float(v))
+    manifest = cast(dict[str, dict[str, Any]], load_manifest(directory).get("months", {}))
+    fetched = [int(e["fetched_at_ms"]) for e in manifest.values() if "fetched_at_ms" in e]
+    return rows, max(fetched) if fetched else None
+
+
+def _rel(a: float, b: float) -> float:
+    scale = max(abs(a), abs(b), 1e-12)
+    return abs(a - b) / scale
+
+
+def expected_series(feed: Feed) -> list[SeriesKey]:
+    """Serie świec 1 min z WebSocket: pary i stablecoiny, spot, na obu giełdach."""
+    return [(e, s, "spot") for e in feed.exchanges for s in (*feed.symbols, *feed.stables)]
+
+
+def candle_report(  # noqa: PLR0913
+    scan: Scan,
+    history_root: Path,
+    *,
+    series: list[SeriesKey],
+    first: int,
+    last: int,
+    now_ms: int,
+) -> list[dict[str, Any]]:
+    """Pokrycie świec WebSocket w całym oknie [first, last], dziury z REST, zgodność WS–REST.
+
+    Oczekiwane serie pochodzą z konfiguracji (`expected_series`), więc para bez żadnej świecy
+    albo urwana w połowie tygodnia ma dziury do końca okna (recenzja M1 c, ustalenia 1–3).
+    """
+    out: list[dict[str, Any]] = []
+    for key in sorted(set(series) | set(scan.klines)):
+        minutes = scan.klines.get(key, {})
+        expected = range(first, last + MINUTE_MS, MINUTE_MS)
+        gaps = [t for t in expected if t not in minutes]
+        rest, fetched_at = _history_rows(history_root, key, first, last)
+        history_alive = fetched_at is not None and fetched_at >= now_ms - REST_LAG_MS
+        filled = [t for t in gaps if t in rest]
+        waiting = [
+            t
+            for t in gaps
+            if t not in rest
+            and history_alive
+            and fetched_at is not None
+            and t + MINUTE_MS + CLOSE_MARGIN_MS > fetched_at  # REST jeszcze jej nie miał
+        ]
+        unfilled = len(gaps) - len(filled) - len(waiting)
+        both = [t for t in minutes if t in rest]
+        checkable = [
+            t
+            for t in minutes
+            if first <= t <= last and fetched_at and t + MINUTE_MS + CLOSE_MARGIN_MS <= fetched_at
+        ]
+        mismatches = sum(
+            1
+            for t in both
+            if any(_rel(minutes[t][i], rest[t][i]) > 1e-9 for i in range(5))  # noqa: PLR2004
+        )
+        out.append(
+            {
+                "exchange": key[0],
+                "symbol": key[1],
+                "market": key[2],
+                "expected": len(expected),
+                "present": sum(1 for t in minutes if first <= t <= last),
+                "gaps": len(gaps),
+                "filled_from_rest": len(filled),
+                "waiting_for_rest": len(waiting),
+                "unfilled": unfilled,
+                "history_fetched_at": fetched_at,
+                "compared": len(both),
+                "comparable": len(checkable),
+                "max_rel_diff_ohlc": max(
+                    (_rel(minutes[t][i], rest[t][i]) for t in both for i in range(4)), default=0.0
+                ),
+                "max_rel_diff_volume": max(
+                    (_rel(minutes[t][4], rest[t][4]) for t in both), default=0.0
+                ),
+                "mismatches": mismatches,
+            }
+        )
+    return out
+
+
+def history_report(history_root: Path) -> dict[str, Any]:
+    """Źródła, luki i pary z danymi w każdym roku z manifestów `stream-history`."""
+    series: list[dict[str, Any]] = []
+    pairs_by_year: defaultdict[str, set[str]] = defaultdict(set)
+    for manifest_path in sorted(history_root.glob("*/*/*/manifest.json")):
+        directory = manifest_path.parent
+        market, exchange = directory.parent.name, directory.parent.parent.name
+        months = cast(dict[str, dict[str, Any]], load_manifest(directory).get("months", {}))
+        with_rows = sorted(m for m, e in months.items() if e.get("rows"))
+        missing_by_year: Counter[str] = Counter()
+        rows = 0
+        for month, entry in months.items():
+            rows += int(entry.get("rows", 0))
+            missing_by_year[month[:4]] += int(entry.get("missing_minutes", 0))
+            if entry.get("rows"):
+                pairs_by_year[f"{exchange}:{market}:{month[:4]}"].add(directory.name)
+        series.append(
+            {
+                "exchange": exchange,
+                "market": market,
+                "series": directory.name,
+                "first_month": with_rows[0] if with_rows else None,
+                "last_month": with_rows[-1] if with_rows else None,
+                "rows": rows,
+                "missing_minutes_by_year": dict(sorted(missing_by_year.items())),
+                "bytes": sum(p.stat().st_size for p in directory.glob("*.parquet")),
+            }
+        )
+    return {
+        "series": series,
+        "pairs_by_year": {k: len(v) for k, v in sorted(pairs_by_year.items())},
+    }
+
+
+def build_report(  # noqa: PLR0913
+    root: Path,
+    feed: Feed,
+    *,
+    now_ms: int,
+    days: int = 7,
+    volume_bytes: int | None = None,
+    used_bytes: int | None = None,
+    latency_every: int = 50,
+) -> dict[str, Any]:
+    since = now_ms - days * DAY_MS
+    first = -(-since // MINUTE_MS) * MINUTE_MS  # pierwsza pełna minuta okna
+    last = (now_ms - CLOSE_MARGIN_MS) // MINUTE_MS * MINUTE_MS - MINUTE_MS  # ostatnia zamknięta
+    scan = scan_archive(root, feed, since, now_ms, latency_every)
+    history_root = root / "history"
+    candles = candle_report(
+        scan, history_root, series=expected_series(feed), first=first, last=last, now_ms=now_ms
+    )
+    hist = history_report(history_root)
+
+    def values(name: str) -> list[float]:
+        return [float(s[name]) for s in scan.stats if s.get(name) is not None]
+
+    minute_p99 = values("latency_p99_ms")
+    stats_by_day: Counter[str] = Counter(
+        datetime.fromtimestamp(int(s["ts_ms"]) / 1000, tz=UTC).strftime("%Y-%m-%d")
+        for s in scan.stats
+        if "ts_ms" in s
+    )
+    # przyrost tylko z dni z pełną pracą procesu (≥ 95% minut statystyk)
+    full_days = {d: b for d, b in scan.bytes_by_day.items() if stats_by_day[d] >= 0.95 * 1440}
+    per_day = sum(full_days.values()) / len(full_days) if full_days else None
+    history_bytes = sum(int(s["bytes"]) for s in hist["series"])
+    year_bytes = (used_bytes or 0) + per_day * 365 if per_day is not None else None
+    sample_p99 = _hist_percentile(scan.latency, 0.99)
+    pipeline_p99 = _percentile(minute_p99, 0.99)
+    measured = [v for v in (sample_p99, pipeline_p99) if v is not None]
+    report: dict[str, Any] = {
+        "generated_at": now_ms,
+        "days": days,
+        "window": [first, last],
+        "messages": dict(scan.messages),
+        "parse_errors": dict(scan.errors),
+        "damaged_files": scan.damaged_files,
+        "bad_lines": scan.bad_lines,
+        "candles": candles,
+        "latency_p50_ms": _hist_percentile(scan.latency, 0.5),
+        "latency_sample_p99_ms": sample_p99,
+        "latency_minute_p99_p99_ms": pipeline_p99,
+        "latency_minute_p99_max_ms": max(minute_p99, default=None),
+        "latency_p99_ms": max(measured) if measured else None,
+        "latency_samples": sum(scan.latency.values()),
+        "process_cpu_p95": _percentile(values("process_cpu_pct"), 0.95),
+        "host_cpu_p95": _percentile(values("host_cpu_pct"), 0.95),
+        "rss_max_mb": max(values("rss_mb"), default=None),
+        "stats_minutes": len(scan.stats),
+        "expected_minutes": days * 1440,
+        "bytes_by_day": dict(sorted(scan.bytes_by_day.items())),
+        "full_days": sorted(full_days),
+        "bytes_per_day": per_day,
+        "history_bytes": history_bytes,
+        "used_bytes": used_bytes,
+        "projection_12m_bytes": year_bytes,
+        "volume_bytes": volume_bytes,
+        "projection_12m_pct": (
+            100 * year_bytes / volume_bytes if year_bytes is not None and volume_bytes else None
+        ),
+        "liquidations": dict(scan.liquidations),
+        "news": dict(sorted(scan.news.items())),
+        "history": hist,
+    }
+    report["verdict"] = verdict(report)
+    return report
+
+
+def verdict(report: dict[str, Any]) -> dict[str, bool | None]:
+    """Progi G20a z raportu (None = brak pomiaru, czyli niezaliczone)."""
+
+    def under(key: str, limit: float) -> bool | None:
+        value = report.get(key)
+        return None if value is None else float(value) < limit
+
+    candles = cast(list[dict[str, Any]], report["candles"])
+    return {
+        "week_of_data": report["stats_minutes"] >= 0.95 * report["expected_minutes"],
+        "no_unfilled_candle_gaps": bool(candles) and all(c["unfilled"] == 0 for c in candles),
+        # porównanie musi objąć ≥ 90% minut, które REST już miał (inaczej „zgodne” bez dowodu)
+        "ws_equals_rest": bool(candles)
+        and all(
+            c["mismatches"] == 0 and c["comparable"] > 0 and c["compared"] >= 0.9 * c["comparable"]
+            for c in candles
+        ),
+        "latency_p99_under_5s": under("latency_p99_ms", G20A["latency_p99_ms"]),
+        "process_cpu_p95_under_60": under("process_cpu_p95", G20A["process_cpu_p95"]),
+        "host_cpu_p95_under_70": under("host_cpu_p95", G20A["host_cpu_p95"]),
+        "projection_12m_under_70pct": under("projection_12m_pct", G20A["volume_pct"]),
+        "archive_readable": not report["damaged_files"] and report["bad_lines"] == 0,
+    }
+
+
+def _fmt_bytes(value: float | None) -> str:
+    return "—" if value is None else f"{value / 1e9:.2f} GB"
+
+
+def render_markdown(report: dict[str, Any]) -> str:
+    """Raport dla człowieka (log przebiegu i `docs/praca`)."""
+    generated = datetime.fromtimestamp(report["generated_at"] / 1000, tz=UTC)
+    lines = [
+        f"# Raport zbierania danych, {report['days']} dni do {generated:%Y-%m-%d %H:%M} UTC",
+        "",
+        "## Werdykt progów G20a",
+        "",
+        "| Kryterium | Wynik |",
+        "| --- | --- |",
+    ]
+    for name, ok in cast(dict[str, bool | None], report["verdict"]).items():
+        lines.append(f"| {name} | {'✅' if ok else ('⚠️ brak pomiaru' if ok is None else '❌')} |")
+    lines += [
+        "",
+        "## Liczby",
+        "",
+        f"- minuty statystyk procesu: {report['stats_minutes']} z {report['expected_minutes']}",
+        f"- wiadomości: {report['messages']}, błędy parsowania: {report['parse_errors']}, "
+        f"uszkodzone pliki: {report['damaged_files']}, złe wiersze: {report['bad_lines']}",
+        f"- opóźnienie odbioru p50 / p99: {report['latency_p50_ms']} / "
+        f"{report['latency_p99_ms']} ms (p99 próbki {report['latency_sample_p99_ms']}, "
+        f"p99 minutowych p99 potoku {report['latency_minute_p99_p99_ms']}, "
+        f"maks. {report['latency_minute_p99_max_ms']})",
+        f"- CPU procesu p95: {report['process_cpu_p95']}% rdzenia, CPU serwera p95: "
+        f"{report['host_cpu_p95']}%, RSS maks.: {report['rss_max_mb']} MB",
+        f"- miejsce: {_fmt_bytes(report['bytes_per_day'])} dziennie, historia "
+        f"{_fmt_bytes(report['history_bytes'])}, prognoza 12 mies. "
+        f"{_fmt_bytes(report['projection_12m_bytes'])} = {report['projection_12m_pct']}% wolumenu",
+        f"- likwidacje: {report['liquidations']} (OKX to próbka, decyzja M29)",
+        f"- newsy (nowe wpisy na źródło, decyzja M36): {report['news']}",
+        "",
+        "## Świece 1 min: WebSocket i REST",
+        "",
+        "| Giełda | Para | Rynek | Minuty | Dziury | Z REST | Czeka | Nieuzupełnione | "
+        "Porównane | Maks. różnica OHLC | Niezgodne |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for c in cast(list[dict[str, Any]], report["candles"]):
+        lines.append(
+            f"| {c['exchange']} | {c['symbol']} | {c['market']} | {c['present']}/{c['expected']} "
+            f"| {c['gaps']} | {c['filled_from_rest']} | {c['waiting_for_rest']} | "
+            f"{c['unfilled']} | {c['compared']}/{c['comparable']} | {c['max_rel_diff_ohlc']:.1e} | "
+            f"{c['mismatches']} |"
+        )
+    hist = cast(dict[str, Any], report["history"])
+    lines += ["", "## Historia (REST, Parquet)", "", "Pary z danymi w roku:", ""]
+    for key, count in cast(dict[str, int], hist["pairs_by_year"]).items():
+        lines.append(f"- {key}: {count}")
+    return "\n".join(lines) + "\n"
+
+
+def report_from_args(root: Path, days: int) -> int:
+    """`python -m goatcash.stream report`: Markdown i JSON na standardowe wyjście."""
+    import shutil  # noqa: PLC0415
+    import time  # noqa: PLC0415
+
+    usage = shutil.disk_usage(root)
+    report = build_report(
+        root,
+        Feed.from_universe(),
+        now_ms=int(time.time() * 1000),
+        days=days,
+        volume_bytes=usage.total,
+        used_bytes=usage.used,
+    )
+    print(render_markdown(report))
+    print("---BEGIN-REPORT-JSON---")
+    print(json.dumps(report, default=str, ensure_ascii=False))
+    print("---END-REPORT-JSON---")
+    return 0

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
@@ -32,12 +33,15 @@ from goatcash.http_api.schemas import (
     ConfidenceBand,
     ConfidentForecast,
     ConfidentMonth,
+    DisabledReason,
     FundingBandOut,
     FundingForecast,
     FundingSignOut,
     FutureChart,
     FutureCheck,
     FutureLevel,
+    MacroEventOut,
+    QuarterlyPlan,
     SignalHistory,
     SignalsNow,
     SignalTypeInfo,
@@ -47,8 +51,12 @@ from goatcash.http_api.schemas import (
 from goatcash.marketdata.api import load_universe
 from goatcash.signals.api import (
     CARRY_ENTER_WINDOW_MS,
+    CARRY_RECENT_MIN_N,
+    FUTURE_SLACK_MS,
+    MAX_MODEL_AGE_MS,
     PATH_LEVELS,
     TOUCH_GRID,
+    TRAIN_EVERY_MS,
     WINDOW,
     Band,
     CarryConfig,
@@ -57,6 +65,8 @@ from goatcash.signals.api import (
     FundingService,
     FundingView,
     FuturePaths,
+    QuarterlyReader,
+    QuarterlyView,
     Settled,
     SignalReader,
     StoredCarry,
@@ -66,10 +76,13 @@ from goatcash.signals.api import (
     load_carry,
     load_funding,
     load_future_check,
+    load_quarterly,
     load_types,
+    quarterly_views,
     reasons,
     simulate,
     spec_of,
+    stored_config,
 )
 
 router = APIRouter(tags=["signals"])
@@ -207,8 +220,8 @@ def _band(b: Band) -> ConfidenceBand:
     )
 
 
-def _confident(f: FuturePaths) -> ConfidentForecast:
-    v = confident(f)
+def _confident(f: FuturePaths, now_ms: int) -> ConfidentForecast:
+    v = confident(f, now_ms)
     return ConfidentForecast(
         bands=[_band(b) for b in v.bands],
         floors=[_band(b) for b in v.floors],
@@ -237,11 +250,67 @@ def _confident(f: FuturePaths) -> ConfidentForecast:
         volatility_cases=v.vol_cases,
         period_from=v.period_from,
         period_to=v.period_to,
+        macro_event=None
+        if v.macro_event is None
+        else MacroEventOut(
+            kind=cast(Literal["FOMC", "CPI"], v.macro_event.kind), at=_ms_dt(v.macro_event.at_ms)
+        ),
+        macro_unknown=v.macro_unknown,
+        macro_omitted=v.macro_omitted,
     )
 
 
 def _ms_dt(ms: int) -> datetime:
     return datetime.fromtimestamp(ms / 1000, UTC)
+
+
+def quarterly_plans(request: Request, base: str | None = None) -> list[QuarterlyPlan]:
+    """Plany kontraktów kwartalnych (S12a) z najnowszych cen w bazie; pusto bez czytnika, bez
+    świeżych cen albo przy błędzie odczytu (log: reszta odpowiedzi działa)."""
+    reader: QuarterlyReader | None = getattr(request.app.state, "quarterly", None)
+    if reader is None:
+        return []
+    try:
+        cfg = getattr(request.app.state, "quarterly_cfg", None) or load_quarterly()
+        request.app.state.quarterly_cfg = cfg
+        now_ms = int(request.app.state.clock().timestamp() * 1000)
+        rows = reader.latest(load_universe().quote.symbol, cfg.exchange, now_ms - 6 * 3_600_000)
+        views = quarterly_views(cfg, rows, now_ms)
+        return [_quarterly(cfg, v) for v in views if base is None or v.base == base]
+    except Exception:
+        logging.getLogger("goatcash.http_api").exception("kontrakty kwartalne: odczyt nieudany")
+        return []
+
+
+def _quarterly(cfg: Any, v: QuarterlyView) -> QuarterlyPlan:
+    return QuarterlyPlan(
+        asset=v.base,
+        exchange="binance",
+        contract=v.contract,
+        expiry=_ms_dt(v.expiry_ms),
+        as_of=_ms_dt(v.as_of_ms),
+        spot=v.spot,
+        future=v.future,
+        days=v.days,
+        premium=v.premium,
+        locked=v.locked,
+        annual=v.annual,
+        signal=v.signal,
+        no_signal=v.no_signal,
+        threshold_annual=cfg.threshold_annual,
+        min_days=cfg.min_days,
+        max_days=cfg.max_days,
+        cost=cfg.cost,
+        test_entries=cfg.test_entries,
+        test_contracts=cfg.test_contracts,
+        test_positive=cfg.test_positive,
+        test_mean=cfg.test_mean,
+        test_min=cfg.test_min,
+        test_worst_short=cfg.test_worst_short,
+        test_exit_gap=cfg.test_exit_gap,
+        test_from=cfg.period_from,
+        test_to=cfg.period_to,
+    )
 
 
 def funding_out(v: FundingView) -> FundingForecast:
@@ -308,22 +377,59 @@ CARRY_NOTE = (
 )
 
 
-def carry_state(request: Request) -> tuple[CarryConfig | None, CarryStore | None]:
-    """Konfiguracja carry (raz na proces) i dziennik; bez dziennika albo modelu: (None, None)."""
-    store: CarryStore | None = getattr(request.app.state, "carry", None)
-    if store is None:
-        return None, None
-    cfg: CarryConfig | Literal[False] | None = getattr(request.app.state, "carry_cfg", None)
+CARRY_REFRESH_S = 600.0  # S11: nowy trening z bazy widać najpóźniej po 10 min
+
+
+def _carry_package(request: Request) -> CarryConfig | None:
+    """Konfiguracja z pakietu (raz na proces); zła = None (recenzja S9, W7)."""
+    cfg: CarryConfig | Literal[False] | None = getattr(request.app.state, "carry_pkg", None)
     if cfg is None:
         try:
             cfg, _ = load_carry()
-        except Exception:  # recenzja S9, W7: zła konfiguracja carry nie psuje /v1/signals
+        except Exception:
             logging.getLogger("goatcash.http_api").exception("carry: konfiguracja nie wczytana")
             cfg = False
-        request.app.state.carry_cfg = cfg
-    if cfg is False:
+        request.app.state.carry_pkg = cfg
+    return cfg or None
+
+
+def _carry_latest(request: Request, store: CarryStore) -> CarryConfig | None:
+    """Najnowszy trening z bazy (S11, decyzja S30), sprawdzany jak w workerze (status z wyniku
+    testu, wersja cech); błąd odczytu albo kontroli = None (strona działa dalej)."""
+    try:
+        m = store.latest_model()
+        return None if m is None else stored_config(m)
+    except Exception:
+        logging.getLogger("goatcash.http_api").exception("carry: trening z bazy nie wczytany")
+        return None
+
+
+def carry_state(request: Request) -> tuple[CarryConfig | None, CarryStore | None]:
+    """Konfiguracja carry: nowszy z pakietu i z ostatniego treningu w bazie (odświeżana co
+    `CARRY_REFRESH_S`; test może ją podać w `app.state.carry_cfg`) i dziennik; bez dziennika
+    albo konfiguracji: (None, None)."""
+    store: CarryStore | None = getattr(request.app.state, "carry", None)
+    if store is None:
         return None, None
-    return cfg, store
+    fixed: CarryConfig | None = getattr(request.app.state, "carry_cfg", None)
+    if fixed is not None:
+        return fixed, store
+    cached = cast(
+        tuple[float, CarryConfig | None] | None, getattr(request.app.state, "carry_live", None)
+    )
+    if cached is not None and time.monotonic() - cached[0] < CARRY_REFRESH_S:
+        return (cached[1], store) if cached[1] is not None else (None, None)
+    options = [c for c in (_carry_package(request), _carry_latest(request, store)) if c]
+    # data treningu z przyszłości nie wygrywa z poprawnym modelem (recenzja S11, D5)
+    limit = _now_ms(request) + FUTURE_SLACK_MS
+    options = [c for c in options if c.trained_ms <= limit] or options
+    cfg = max(options, key=lambda c: c.trained_ms) if options else None
+    request.app.state.carry_live = (time.monotonic(), cfg)
+    return (cfg, store) if cfg is not None else (None, None)
+
+
+def _now_ms(request: Request) -> int:
+    return int(request.app.state.clock().timestamp() * 1000)
 
 
 def carry_signal(c: StoredCarry) -> CarrySignal:
@@ -350,7 +456,7 @@ def carry_signal(c: StoredCarry) -> CarrySignal:
     )
 
 
-def carry_type_info(cfg: CarryConfig, store: CarryStore) -> CarryTypeInfo:
+def carry_type_info(cfg: CarryConfig, store: CarryStore, now_ms: int) -> CarryTypeInfo:
     live = [
         Settled(hit=(c.net or 0) > 0, net=float(c.net or 0), confidence=c.confidence)
         for c in store.settled_all()
@@ -360,7 +466,7 @@ def carry_type_info(cfg: CarryConfig, store: CarryStore) -> CarryTypeInfo:
         exchange="okx" if cfg.exchange == "okx" else "bybit",
         hours=cfg.hours,
         cost=cfg.cost,
-        status=cfg.live_status(live).value,
+        status=cfg.live_status(live, now_ms=now_ms).value,
         walk_forward_n=wf.n,
         walk_forward_hit_rate=min(max(wf.hit_rate, 0.0), 1.0),
         walk_forward_mean_net=wf.mean_net,
@@ -369,13 +475,20 @@ def carry_type_info(cfg: CarryConfig, store: CarryStore) -> CarryTypeInfo:
         walk_forward_mean_p=min(max(wf.mean_p, 0.0), 1.0),
         disabled_reasons=[
             *reasons(wf),
-            *([] if cfg.fresh else ["brak_przewagi_w_ostatnim_roku"]),
+            *cast(list[DisabledReason], cfg.extra_reasons(now_ms)),
         ],
         walk_forward_from=cfg.period_from,
         walk_forward_to=cfg.period_to,
         recent_n=int(cfg.recent["n"]),
         recent_hit_rate=float(cfg.recent["hit_rate"]),
         recent_mean_net=float(cfg.recent["mean_net"]),
+        entry_1h_recent_n=int(cfg.entry_1h_recent["n"]),
+        entry_1h_recent_hit_rate=min(max(float(cfg.entry_1h_recent["hit_rate"]), 0.0), 1.0),
+        entry_1h_recent_mean_net=float(cfg.entry_1h_recent["mean_net"]),
+        trained_at=cfg.trained_at,
+        retrain_days=TRAIN_EVERY_MS // 86_400_000,
+        max_model_age_days=MAX_MODEL_AGE_MS // 86_400_000,
+        recent_min_n=CARRY_RECENT_MIN_N,
         by_year=[
             CarryYear(
                 year=int(y),
@@ -415,12 +528,15 @@ def list_signals(data: Signals, request: Request) -> SignalsNow:
     cfg = types_config(request)
     infos = type_infos(cfg, data.settled_all())
     ccfg, cstore = carry_state(request)
-    ctype = None if ccfg is None or cstore is None else carry_type_info(ccfg, cstore)
+    ctype = (
+        None if ccfg is None or cstore is None else carry_type_info(ccfg, cstore, _now_ms(request))
+    )
     return SignalsNow(
         as_of=now,
         signals=[trade_signal(s) for s in data.current() if s.live(_ms(now))],
         carry=[] if cstore is None else [carry_signal(c) for c in cstore.open()],
         carry_type=ctype,
+        quarterly=quarterly_plans(request),
         types=infos,
         enabled_types=_enabled(infos) + _carry_enabled(ctype),
         next_check=next_check(now),
@@ -487,7 +603,9 @@ def asset_signal(asset_id: AssetId, store: Reader, data: Signals, request: Reque
     infos = type_infos(cfg, data.settled_all())
     enabled = _enabled(infos)
     ccfg, cstore = carry_state(request)
-    ctype = None if ccfg is None or cstore is None else carry_type_info(ccfg, cstore)
+    ctype = (
+        None if ccfg is None or cstore is None else carry_type_info(ccfg, cstore, _now_ms(request))
+    )
     carry_now = (
         None
         if cstore is None
@@ -510,6 +628,7 @@ def asset_signal(asset_id: AssetId, store: Reader, data: Signals, request: Reque
         reason=reason,
         last_closed=None if closed is None else trade_signal(closed),
         carry=None if carry_now is None else carry_signal(carry_now),
+        quarterly=quarterly_plans(request, asset.symbol),
         enabled_types=enabled + _carry_enabled(ctype),
         min_signals=WINDOW,
         next_check=next_check(now),
@@ -584,7 +703,7 @@ def asset_future(
             for x, d, u in zip(TOUCH_GRID, f.touch_down, f.touch_up, strict=True)
         ],
         checked=FutureCheck(**asdict(load_future_check(hours))),
-        confident=_confident(f),
+        confident=_confident(f, bars[-1].ts_ms + 3_600_000),
         funding=asset_funding(request, asset.symbol),
         note=FUTURE_NOTE,
         disclaimer=DISCLAIMER,
