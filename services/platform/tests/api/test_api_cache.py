@@ -17,7 +17,9 @@ integrację z prawdziwym Valkey sprawdza `test_api_cache_valkey.py` (`make api-d
 from __future__ import annotations
 
 import json
+import tempfile
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, cast
 from uuid import UUID
 
@@ -39,6 +41,7 @@ from fastapi.testclient import TestClient
 from httpx import Response
 from hypothesis import HealthCheck, settings
 from redis.exceptions import ConnectionError as ValkeyDown
+from test_api_brain import write_sample
 
 from goatcash.http_api import cache
 from goatcash.http_api.app import create_app
@@ -199,6 +202,7 @@ class Env:
             narrative_reader=narratives(),
             signal_reader=signals(),
             clock=clock,
+            brain_status_dir=write_sample(Path(tempfile.mkdtemp(prefix="goatcash-brain-"))),
             valkey=cast(cache.Valkey, self.valkey),
             invalidator=self.inv,
         )

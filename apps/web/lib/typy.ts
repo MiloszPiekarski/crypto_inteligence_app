@@ -53,3 +53,5 @@ export type QuarterlyPlan = S["QuarterlyPlan"];
 export type ShadowMode = S["ShadowMode"];
 export type ShadowHypothesis = S["ShadowHypothesis"];
 export type ShadowWeek = S["ShadowWeek"];
+// Mózg AI, krok M1 (decyzja M39): dane zbierane na żywo
+export type BrainDataStatus = S["BrainDataStatus"];

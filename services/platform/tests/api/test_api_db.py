@@ -16,6 +16,7 @@ Uruchomienie: `make api-db-test` (Docker). Lokalnie bez Dockera: `GOATCASH_TEST_
 from __future__ import annotations
 
 import os
+import tempfile
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -44,6 +45,7 @@ from fastapi.testclient import TestClient
 from httpx import Response
 from hypothesis import HealthCheck, settings
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
+from test_api_brain import write_sample
 from testcontainers.community.postgres import PostgresContainer
 
 from goatcash.agents.api import PostgresAnalysisReader
@@ -278,6 +280,8 @@ def pg_schema(api_url: str) -> Any:
             backtest_data=PostgresBacktestData.from_url(api_url),
             signal_reader=PostgresSignalReader.from_url(api_url),
             clock=clock,
+            # Mózg AI (M39): pliki stanu zbierania, nie baza
+            brain_status_dir=write_sample(Path(tempfile.mkdtemp(prefix="goatcash-brain-"))),
         )
     )
 

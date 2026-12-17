@@ -17,6 +17,8 @@ endpoint E6, E7, E9, E11 i E12b jest w teście (`test_covers_all_operations`).
 
 from __future__ import annotations
 
+import tempfile
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -34,6 +36,7 @@ from api_data import (
     validate,
 )
 from hypothesis import HealthCheck, settings
+from test_api_brain import write_sample
 from test_api_chat import MemoryLimits
 
 from goatcash.http_api.app import create_app
@@ -58,6 +61,8 @@ APP = create_app(
     ratelimit=MemoryLimits(),
     chat_agent=new_chat(Gateway(None, load_config(), MemoryGuard(), clock=clock)),
     generator_agent=new_generator(Gateway(None, load_config(), MemoryGuard(), clock=clock)),
+    # Mózg AI (M39): pliki stanu zbierania jak z procesów stream i stream-history
+    brain_status_dir=write_sample(Path(tempfile.mkdtemp(prefix="goatcash-brain-"))),
 )
 E6_OPERATIONS = {"getHealth", "listAssets", "getAsset", "listCandles", "getMarketOverview"}
 E7_OPERATIONS = {"listEvidence", "listAgents", "getAgentMetrics"}
@@ -88,6 +93,8 @@ E10_EXTENSION = {"getNarrative", "askMarket", "draftStrategy"}
 E19A_OPERATIONS = {"listSignals", "listSignalHistory", "getAssetSignal", "getAssetFuture"}
 # S16 (decyzja S34): tryb cienia hipotez kierunkowych
 E19_SHADOW = {"getShadowMode"}
+# Mózg AI, krok M1 (decyzja M39): stan zbierania danych na żywo
+E20_BRAIN = {"getBrainDataStatus"}
 # Ścieżki tylko dla zalogowanych (token świeżego użytkownika w każdym przypadku).
 AUTH_PATHS = ("/v1/me", "/v1/chat", "/v1/strategy-drafts")
 ALL = (
@@ -102,6 +109,7 @@ ALL = (
     | E10_EXTENSION
     | E19A_OPERATIONS
     | E19_SHADOW
+    | E20_BRAIN
 )
 schema = conformance_schema(APP)
 

@@ -25,6 +25,7 @@ import threading
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, cast
 
 import redis
@@ -39,6 +40,7 @@ from goatcash.http_api import (
     account,
     analysis,
     backtests,
+    brain,
     cache,
     chat,
     errors,
@@ -252,6 +254,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     carry_reader: CarryStore | None = None,
     quarterly_reader: QuarterlyReader | None = None,
     funding_reader: FundingReader | None = None,
+    brain_status_dir: Path | None = None,
 ) -> FastAPI:
     """`valkey` i `invalidator` podają testy; bez nich konfiguracja z `GOATCASH_VALKEY_URL`
     (słuchacz w osobnym wątku startuje i kończy się razem z aplikacją)."""
@@ -308,6 +311,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
             {"name": "account", "description": "Konto: obserwowane, strategie (G6p2)"},
             {"name": "chat", "description": "Czat „Zapytaj rynek” dla zalogowanych (G10p)"},
             {"name": "signals", "description": "Sygnały transakcyjne i ich dziennik (E19a)"},
+            {"name": "brain", "description": "Mózg AI: dane zbierane na żywo (E20a, krok M1)"},
         ],
         docs_url=None,
         redoc_url=None,
@@ -342,6 +346,12 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
         quarterly=quarterly_reader,
         funding=funding_reader,
     )
+    # Mózg AI (M39): pliki stanu zbierania z wolumenu tylko do odczytu; test podaje katalog.
+    app.state.brain_status_dir = (
+        brain_status_dir
+        if brain_status_dir is not None
+        else (brain.status_dir_from_env() if reader is None else None)
+    )
     app.state.backtest_slots = threading.BoundedSemaphore(backtests.MAX_CONCURRENT)
     # Konta: atrapy w testach; w procesie api z env tylko wtedy, gdy dane rynkowe są z bazy.
     _accounts_state(
@@ -370,6 +380,7 @@ def create_app(  # noqa: PLR0913, PLR0915 (zależności aplikacji jawnie; testy 
     v1.include_router(chat.router)
     v1.include_router(generator.router)
     v1.include_router(signals.router)
+    v1.include_router(brain.router)
     app.include_router(v1)
     errors.install(app)
     # Cache wewnątrz CORS i nagłówków bezpieczeństwa: odpowiedź z cache dostaje je tak samo.

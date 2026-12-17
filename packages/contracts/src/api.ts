@@ -310,6 +310,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/brain/data-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mózg AI: dane zbierane na żywo
+         * @description Stan zbierania danych z OKX i Bybit (krok M1 Mózgu AI): połączenia, opóźnienie, ostatnie
+         *     ceny i stan kontraktów, likwidacje i nagłówki newsów. Podgląd zbierania, nie sygnały.
+         *
+         *     To nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        get: operations["getBrainDataStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/chat": {
         parameters: {
             query?: never;
@@ -1075,6 +1098,188 @@ export interface components {
              * @description zwrot netto transakcji (ułamek)
              */
             trade_return: number;
+        };
+        /** BrainConnection */
+        BrainConnection: {
+            /**
+             * Channel
+             * @description co płynie tym połączeniem WebSocket
+             */
+            channel: string;
+            /**
+             * Exchange
+             * @enum {string}
+             */
+            exchange: "okx" | "bybit";
+            /**
+             * Last Message At
+             * @description ostatnia wiadomość z tej giełdy
+             */
+            last_message_at: string | null;
+            /** Messages Last Minute */
+            messages_last_minute: number;
+            /**
+             * Messages Total
+             * @description od uruchomienia procesu
+             */
+            messages_total: number;
+        };
+        /** BrainDataStatus */
+        BrainDataStatus: {
+            /**
+             * Available
+             * @description czy proces zbierania zapisał stan
+             */
+            available: boolean;
+            /** Connections */
+            connections: components["schemas"]["BrainConnection"][];
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /**
+             * Fresh
+             * @description stan nie starszy niż 3 minuty
+             */
+            fresh: boolean;
+            /** Latency P50 Ms */
+            latency_p50_ms: number | null;
+            /** Latency P99 Ms */
+            latency_p99_ms: number | null;
+            /** Liquidations Recent */
+            liquidations_recent: components["schemas"]["BrainLiquidation"][];
+            /** Liquidations Total */
+            liquidations_total: {
+                [key: string]: number;
+            };
+            /** Markets */
+            markets: components["schemas"]["BrainMarket"][];
+            /** News Available */
+            news_available: boolean;
+            /** News Fresh */
+            news_fresh: boolean;
+            /** News Recent */
+            news_recent: components["schemas"]["BrainNewsItem"][];
+            /** News Sources */
+            news_sources: components["schemas"]["BrainNewsSource"][];
+            /** News Updated At */
+            news_updated_at: string | null;
+            /** Note */
+            note: string;
+            /** Pairs */
+            pairs: string[];
+            /**
+             * Process Cpu Pct
+             * @description procesor procesu zbierania, % rdzenia
+             */
+            process_cpu_pct: number | null;
+            /** Started At */
+            started_at: string | null;
+            /** Updated At */
+            updated_at: string | null;
+        };
+        /** BrainLiquidation */
+        BrainLiquidation: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Exchange
+             * @enum {string}
+             */
+            exchange: "okx" | "bybit";
+            /**
+             * Liquidated
+             * @enum {string}
+             */
+            liquidated: "long" | "short";
+            /** Price */
+            price: number;
+            /** Size */
+            size: number;
+            /**
+             * Size Unit
+             * @enum {string}
+             */
+            size_unit: "contracts" | "base";
+            /** Symbol */
+            symbol: string;
+        };
+        /** BrainMarket */
+        BrainMarket: {
+            /**
+             * Candle At
+             * @description początek tej świecy
+             */
+            candle_at: string | null;
+            /**
+             * Close
+             * @description zamknięcie ostatniej świecy 1 min (spot)
+             */
+            close: number | null;
+            /**
+             * Exchange
+             * @enum {string}
+             */
+            exchange: "okx" | "bybit";
+            /**
+             * Funding Rate
+             * @description stawka fundingu kontraktu wieczystego
+             */
+            funding_rate: number | null;
+            /**
+             * Mid
+             * @description środek arkusza (najlepszy bid i ask)
+             */
+            mid: number | null;
+            /**
+             * Open Interest
+             * @description otwarte pozycje w walucie bazowej
+             */
+            open_interest: number | null;
+            /**
+             * Spread Bps
+             * @description rozpiętość arkusza w punktach bazowych
+             */
+            spread_bps: number | null;
+            /** Symbol */
+            symbol: string;
+        };
+        /** BrainNewsItem */
+        BrainNewsItem: {
+            /** Published At */
+            published_at: string | null;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Source */
+            source: string;
+            /** Title */
+            title: string;
+            /**
+             * Url
+             * @description tylko adres https
+             */
+            url: string | null;
+        };
+        /** BrainNewsSource */
+        BrainNewsSource: {
+            /** Errors */
+            errors: number;
+            /**
+             * Items
+             * @description nowe wpisy od uruchomienia procesu
+             */
+            items: number;
+            /** Last Ok At */
+            last_ok_at: string | null;
+            /** Source */
+            source: string;
         };
         /**
          * BrierPoint
@@ -4160,6 +4365,35 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getBrainDataStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrainDataStatus"];
                 };
             };
             /** @description Usługa chwilowo niedostępna */
