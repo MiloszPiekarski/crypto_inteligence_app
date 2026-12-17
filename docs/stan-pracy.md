@@ -81,28 +81,6 @@ wdrożeniu sprawdzić dostęp serwera do Binance (`quarterly` w `GET /v1/signals
 API, panel w `/sygnaly` i plan na stronie BTC/ETH. Raport `docs/praca/raport-sygnaly-s12.md`.
 PR-y: #339 (S9) i #340 (S10a) scalone; #341 (S10b) czeka na CI.
 
-## Krok S12b (15.12.2026, decyzja S29): różnica fundingu między giełdami — brak przewagi
-
-Bybit − Binance, 20 par, od 2024 r.: reguła i model nie dają przewagi po kosztach 0,08%
-(trafność 38–61%, wynik bliski zera; `docs/praca/raport-sygnaly-s12b.md`). Typ nie trafia na
-stronę. OKX bez historii do testu. Gałąź `claude/E19-S12b-funding-gield` (na S12a, tylko
-skrypty i dokumentacja). Następne: S11 (automatyczny trening carry) albo S13 (kierunek
-z przyczyną: odblokowania tokenów, kalendarz makro).
-
-## Krok S12a (15.12.2026, decyzja S28): kontrakty kwartalne
-
-Kolejność zmieniona na prośbę właściciela („Tak, najpierw S12”); S11 (automatyczny trening
-carry) później, a jego eksperyment W3 jest na gałęzi `claude/E19-S11-carry-powrot` (przewaga
-carry z 2024 r. prawdziwa także na cenach Bybit i przy wejściu +1 h, od 2025 r. brak;
-`docs/praca/raport-sygnaly-s11.md`). S12a (gałąź `claude/E19-S12-kwartalne`): kup spot,
-sprzedaj kontrakt kwartalny Binance, trzymaj do wygaśnięcia; po niezależnej recenzji (model
-rozliczenia 60/30 min, koszty 0,27% z opłatą za rozliczenie, depozyt ≥ 2,5× albo konto
-portfelowe) przy premii po kosztach ≥ 5% rocznie zysk w 100% z 1764 wejść (34 kontrakty,
-najgorszy +0,20%). Dziś premia ok. 1,4% rocznie, więc strona pokaże „brak sygnału”. Po
-wdrożeniu sprawdzić dostęp serwera do Binance (`quarterly` w `GET /v1/signals`). Migracja 0013, ingest Binance, uprawnienia,
-API, panel w `/sygnaly` i plan na stronie BTC/ETH. Raport `docs/praca/raport-sygnaly-s12.md`.
-PR-y: #339 (S9) i #340 (S10a) scalone; #341 (S10b) czeka na CI.
-
 ## Krok S10a (15.12.2026, decyzja S27): granice dotknięcia, 30 dni, pewność zależna od wahań
 
 Właściciel: „co dalej po S9, jak podnieść pewność?”, „Tak, zaczynaj S10”. Plan S10–S13
