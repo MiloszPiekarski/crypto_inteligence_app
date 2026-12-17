@@ -514,7 +514,51 @@ Macierz, ustalenia (L, K, F, D, G, S), PR-y, koszt, werdykt i scenariusz pokazu:
 - **Dla właściciela:** usunięcie sekretu `ANTHROPIC_API_KEY` ze środowiska `staging`
   i klucza `goatcash-llm-eval` w konsoli Anthropic (sekcja 4 pliku audytu).
 
-## Aktualna ścieżka: praca inżynierska (od 26.11.2026, ADR-0008)
+## Ścieżka produktu: koordynacja (od 16.12.2026, ADR-0013)
+
+**Aktualna ścieżka: produkt.** Decyzja właściciela 16.12.2026: „ok. koniec inzynierki. chce
+dokonczyc produkt. wrocmy od poczatku i zacznijmy robic rzeczy ktore pominelismy. podziel to
+na chaty”. Tę sekcję prowadzi rozmowa koordynacyjna (01); rozmowy produktu 02–11 prowadzą
+stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
+
+- **Dokumenty:** inwentaryzacja `docs/produkt/inwentaryzacja.md` (181 punktów: 15 ✅,
+  35 🔀 przejętych przez E19 albo Mózg AI, 123 ⬜, 7 ♻️, 1 ❌; stan pełnych bramek G4–G18),
+  ADR-0013, koordynacja `docs/produkt/koordynacja.md` (aktywne rozmowy, podział 02–11 z grafem
+  bramek, migracje, pliki wspólne, CI, Dependabot, „Zanim zaczniesz”), prompty
+  `docs/produkt/rozmowy/02…11`, „Tryb ścieżki produktu” w `CLAUDE.md`, wzór promptu
+  w `docs/start-nowej-rozmowy.md`, test jednej głowy migracji
+  (`services/platform/tests/migrations/test_migration_heads.py`).
+- **Wersja z pracy inżynierskiej:** `main` `4564d2e`. Tag `praca-inzynierska` tworzy
+  właściciel (push tagu z sesji w chmurze odrzucony 403; komenda w `koordynacja.md`).
+- **PR:** #348 (dokumentacja i przełącznik `sciezka: produkt`, połączone, żeby nie puszczać
+  dwa razy godzinnego CI) z regułą
+  przejściową (`E11`, `E19a` → G19a; `E19b` → G19a, G19b; `E12d` → G19b, tylko poprawki
+  rozmowy interfejsu) i niezależną recenzją `docs/recenzje/produkt-przelacznik-recenzja.md`
+  (DO POPRAWY bez blokera; 6 ustaleń poprawionych, 1 ryzyko przyjęte, 1 odrzucone: zmiana
+  etykiet cudzych PR-ów, zalecenie dla E19 i Mózgu AI w `koordynacja.md`).
+  Symulacja `gate_guard` 16.12.2026 (18 otwartych PR-ów): wszystkie zielone na obecnej i na
+  nowej mapie; na nowej czerwienieją etykiety `E5`, `E10`, `E12b` (czekają na pełne bramki,
+  celowo).
+- **Rozmowy:** od razu może ruszyć **02** (E6, G6) obok E19 i Mózgu AI; **03** (E4, E5) po
+  G20a; dalej według grafu w `koordynacja.md`. Bot E14 = kroki M6–M7 Mózgu AI (bez osobnej
+  rozmowy).
+- **Sprawy właściciela** (do decyzji, z rekomendacją; nic nie blokuje rozmowy 02):
+  1. tag `praca-inzynierska` (komenda w `koordynacja.md`; darmowe, odwracalne);
+  2. powrót podpisów commitów i Graphify: rekomendacja „zostają wyłączone” do E16 (podpisy
+     blokowały autonomiczne scalanie; Graphify nie jest częścią bramki); 0 zł; odwracalne
+     w ustawieniach GitHub;
+  3. liczba par w G4 (karta E4: 150 par i 4 giełdy) po pomiarze M1, razem z W4 (serwer);
+     rekomendacja: próg według pomiaru, Always Free do 4 OCPU / 24 GB; zmiana progu bramki
+     odwracalna, zmiana serwera przez `terraform plan` właściciela;
+  4. W3 (budżet LLM dla analityka newsów i rozmowy 05) z kwotą miesięczną; do tego czasu
+     tylko atrapa;
+  5. serwer produkcyjny (E16, 60–140 USD/mies.), dopiero po G15;
+  6. klucze i konta: Resend (domena, DNS), drugi dostawca LLM (E10), Helius (E18), Telegram
+     w SOPS, jeśli jeszcze nie ma (runbook `sygnaly-telegram.md`); nowy klucz Anthropic przed
+     19.02.2027;
+  7. przełącznik można cofnąć jednym PR-em (`sciezka: praca`).
+
+## Aktualna ścieżka (do 16.12.2026): praca inżynierska (od 26.11.2026, ADR-0008; zakończona)
 
 - **Ścieżka:** praca inżynierska (minimum spełniające zakres pracy), potem po obronie
   ścieżka produktu. Zakres pracy, tabela „wymóg → etap → dowód” i tabela etapów:
