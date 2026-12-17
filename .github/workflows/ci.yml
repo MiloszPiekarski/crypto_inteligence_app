@@ -431,24 +431,23 @@ jobs:
           retention-days: 14
 
   gate-next:
-    # Bramki etapów w toku (od 17.12.2026: G20a, Mózg AI krok M1, ADR-0012), kroki jak w jobie
-    # `gate`. POZA ci-ok i z continue-on-error (nie blokują scalania PR-ów etapu). Dowód bramki
-    # wymaga zielonego joba „8 bramka G<nr> (ubuntu-latest)” na main; API jobów podaje jego
-    # prawdziwy wynik niezależnie od continue-on-error. Zaliczona bramka przechodzi do macierzy
-    # joba `gate` (i do ci-ok) oraz do jednej grupy `gate-macos`. Historia: E7–E12b, rozszerzenie
-    # ścieżki pracy (G8p2, G6p2, G10p, G12p2, G12p3) w historii git tego pliku.
+    # Bramka w toku (poza ci-ok, nie blokuje scalenia): pełna G6 (E6, rozmowa 02 ścieżki
+    # produktu, docs/produkt/stan/02.md). Po zaliczeniu G6 przenosi się do `gate` i do grupy
+    # joba `gate-macos`, a ten job znika (dwie rozmowy naraz: każda dodaje własny wiersz).
     name: 8 bramka G${{ matrix.gate }} (${{ matrix.os }})
     needs: [lint, zmiany]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
     continue-on-error: true
+    timeout-minutes: 45
     env:
       GATE: ${{ matrix.gate }}
     strategy:
       fail-fast: false
       matrix:
-        os: ["ubuntu-latest"]
-        gate: ["20a"]
+        os: ${{ fromJSON(needs.zmiany.outputs.systemy) }}
+        # 6: pełna G6 (rozmowa 02); 20a: Mózg AI krok M1 (E20a, ADR-0012), raport tygodnia
+        # danych ze staging 24.12.2026 (gates/G20a.yaml, blok evidence)
+        gate: ["6", "20a"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -484,33 +483,14 @@ jobs:
           docker info --format 'kopie rejestru: {{json .RegistryConfig.Mirrors}}'
       - run: uv sync --frozen
       - run: pnpm install --frozen-lockfile
-      - name: Chromium dla Playwright (G12p, G12p2, G12p3, G6p2; wersja przypięta przez @playwright/test w pnpm-lock)
-        if: matrix.gate == '12p' || matrix.gate == '12p2' || matrix.gate == '12p3' || matrix.gate == '6p2'
+      - name: Chromium dla Playwright (G6; wersja przypięta przez @playwright/test w pnpm-lock)
+        if: matrix.gate == '6'
         run: pnpm --filter @goatcash/web exec playwright install --with-deps chromium
       - name: make gate G=${{ matrix.gate }}
         shell: bash
         run: |
           echo "bash: $(bash -c 'echo $BASH_VERSION'), make: $(make --version | head -1), sort: $(command -v sort)"
           make gate G="$GATE"
-      - name: wykonane testy migracji (JUnit z make db-migration-test, bramka G2)
-        # Audyt E5 (28.11.2026): log bramki pokazuje tylko wynik zbiorczy sprawdzenia, więc tu
-        # lista wykonanych testów migracji (np. test_migration_0004.py) w logu joba.
-        if: always() && matrix.gate == '2'
-        shell: bash
-        run: |
-          f=reports/gates/migration-junit.xml
-          if [ ! -f "$f" ]; then echo "brak $f (testy migracji nie uruchomione na $RUNNER_OS)"; exit 0; fi
-          python3 - "$f" <<'PY'
-          import sys
-          import xml.etree.ElementTree as ET
-
-          root = ET.parse(sys.argv[1]).getroot()
-          for case in root.iter("testcase"):
-              wynik = "FAIL" if case.find("failure") is not None or case.find("error") is not None else (
-                  "SKIP" if case.find("skipped") is not None else "PASS"
-              )
-              print(f"{wynik} {case.get('classname')}::{case.get('name')}")
-          PY
       - name: raport bramki w zakładce Summary
         if: always()
         shell: bash
@@ -522,7 +502,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: gate-G${{ matrix.gate }}-${{ matrix.os }}
+          name: gate-next-G${{ matrix.gate }}-${{ matrix.os }}
           path: reports/gates/
           retention-days: 90
       # Kontekst błędu Playwright (drzewo dostępności i zrzut ekranu z chwili błędu): log bramki
@@ -530,7 +510,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: gate-G${{ matrix.gate }}-${{ matrix.os }}-playwright
+          name: gate-next-G${{ matrix.gate }}-${{ matrix.os }}-playwright
           path: apps/web/e2e/.out/wyniki/
           # katalog `.out` jest ukryty: bez tego upload-artifact nic nie wysyła (PR #238)
           include-hidden-files: true

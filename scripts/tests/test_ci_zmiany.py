@@ -153,15 +153,14 @@ def test_ci_wires_change_detection() -> None:
         assert jobs["gate-next"]["continue-on-error"] is True
         assert "zmiany" in cast(list[str], jobs["gate-next"]["needs"])
         next_strategy = cast(dict[str, dict[str, object]], jobs["gate-next"]["strategy"])
-        # Jak `gate`: dowód bramki na Linuksie; bramki w toku nie biegną w `gate-macos` (do
-        # grupy macOS bramka trafia razem z przeniesieniem do `gate`, testy.md sekcja 4).
-        assert next_strategy["matrix"]["os"] == ["ubuntu-latest"]
+        assert next_strategy["matrix"]["os"] == "${{ fromJSON(needs.zmiany.outputs.systemy) }}"
         # Bramka w toku nie może być jednocześnie w `gate` (w ci-ok) i w `gate-next`; każda ma
         # plik gates/G<nr>.yaml (E12a: macierz bramek w toku, decyzja właściciela 30.11.2026).
         done = set(cast(list[str], strategy["matrix"]["gate"]))
         pending = set(cast(list[str], next_strategy["matrix"]["gate"]))
         assert pending
         assert not (done & pending)
+        # bramki w toku nie biegną w `gate-macos` (trafiają tam razem z przeniesieniem do `gate`)
         macos_strategy = cast(dict[str, dict[str, object]], jobs["gate-macos"]["strategy"])
         groups = cast(list[dict[str, list[str]]], macos_strategy["matrix"]["include"])
         assert not pending & {str(g) for grp in groups for g in grp["bramki"]}

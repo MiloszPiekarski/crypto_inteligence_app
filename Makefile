@@ -334,6 +334,19 @@ auth-limits-test: ## Limity okna przesuwnego na prawdziwym Valkey: 429 z RateLim
 auth-account-delete-test: ## Konta goatcash_users i goatcash_panel ze skryptu, 0 IDOR na Postgresie, usunięcie konta kasuje 100% danych (Docker; G6p2, F-10)
 	uv run pytest --no-cov -m db services/platform/tests/api/test_api_account_db.py services/platform/tests/api/test_panel_role_db.py
 
+.PHONY: auth-roles-test api-readlimit-test api-k6-test api-zap-test
+auth-roles-test: ## Role i panel administratora (0 zasobów admina dla user i pro_tester, mutacje require_role), profil, zgody, audyt, macierz autoryzacji, komunikaty 422 po polsku (G6, F-10)
+	uv run pytest --no-cov services/platform/tests/api/test_api_admin.py services/platform/tests/api/test_api_messages.py
+
+api-readlimit-test: ## Limit odczytu na całym API: RateLimit-* na każdym GET, 429 z Retry-After, IPv6 /64 i /48, bez limitu w sieci wewnętrznej (G6, F-11)
+	uv run pytest --no-cov services/platform/tests/api/test_api_readlimit.py
+
+api-k6-test: ## k6 z prawdziwym Valkey: odczyt, zapisy konta i backtest; 429 z RateLimit-* i Retry-After po przekroczeniu (Docker; G6, F-11)
+	./scripts/api_k6_test.sh
+
+api-zap-test: ## OWASP ZAP (skan API z OpenAPI, bez logowania i z tokenem) na lokalnej instancji: 0 alertów wysokich (Docker; G6)
+	./scripts/api_zap_test.sh
+
 auth-e2e-test: ## [E12c] Playwright logowania z atrapą OIDC i „Moje konto” z atrapą poczty (G6p2, F-10)
 	pnpm --filter @goatcash/web test lib/auth.test.ts lib/oidc.test.ts test/trasy-auth.test.ts
 	rm -f apps/web/e2e/.out/zgodnosc-jwt.json

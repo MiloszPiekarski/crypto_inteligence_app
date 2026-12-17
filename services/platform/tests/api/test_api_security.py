@@ -153,7 +153,7 @@ def test_cors_preflight_rejects_writes(method: str) -> None:
 # Ścieżki z zapisem tylko dla zalogowanych (G6p2, G10p): wymagają nagłówka `Authorization`,
 # którego CORS nie przepuszcza (allow_headers tylko Content-Type), więc panel woła je z serwera
 # `web`, nie z przeglądarki; bez tokena 401 (test_api_account, test_api_chat, test_api_generator).
-AUTH_ONLY_WRITES = ("/v1/me", "/v1/chat", "/v1/strategy-drafts")
+AUTH_ONLY_WRITES = ("/v1/me", "/v1/chat", "/v1/strategy-drafts", "/v1/admin")
 
 
 def test_cors_post_allowed_but_only_backtests_has_post() -> None:

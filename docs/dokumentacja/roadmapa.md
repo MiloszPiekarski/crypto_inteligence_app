@@ -684,7 +684,7 @@ Pełna bramka G5.
 
 ## E6. Backend API, użytkownicy, konta i uprawnienia
 
-**Status:** ✅ zakres pracy (G6p zaliczona 29.11.2026, dowód `docs/gates/G6p.passed.json`, raport `docs/gates/G6p.md`) · ⏸ reszta w produkcie (pełna bramka G6)
+**Status:** ✅ zakres pracy (G6p zaliczona 29.11.2026, dowód `docs/gates/G6p.passed.json`, raport `docs/gates/G6p.md`) · ⏳ pełna bramka G6 w toku od 17.12.2026 (ścieżka produktu, rozmowa 02: `docs/produkt/stan/02.md`, `gates/G6.yaml`, job `gate-next`)
 
 Etap kończy się, gdy użytkownik może założyć konto, włączyć 2FA i pobrać dane rynkowe przez API z kontrolą uprawnień i limitów, a testy kontraktowe potwierdzają zgodność z OpenAPI.
 
