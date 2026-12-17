@@ -17,6 +17,12 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
+  register: base_packages
+  # Chwilowe błędy archiwum Ubuntu (404, gdy indeks wyprzedza pliki; „unexpected size” przy
+  # synchronizacji kopii): ponowienie po 30 s zamiast przerwanego wdrożenia (G3 16.12.2026).
+  retries: 5
+  delay: 30
+  until: base_packages is succeeded
 
 # Świeży obraz jest starszy niż poprawki, a unattended-upgrades działa raz na dobę: zaległe
 # aktualizacje od razu (Lynis PKGS-7392 „vulnerable packages”, external-scan 45485727014).
@@ -27,6 +33,12 @@
     upgrade: dist
     update_cache: true
     cache_valid_time: 3600
+  register: base_upgrade
+  # Chwilowe błędy archiwum Ubuntu (404, gdy indeks wyprzedza pliki; „unexpected size” przy
+  # synchronizacji kopii): ponowienie po 30 s zamiast przerwanego wdrożenia (G3 16.12.2026).
+  retries: 5
+  delay: 30
+  until: base_upgrade is succeeded
 
 - name: Czy system wymaga restartu po aktualizacjach
   ansible.builtin.stat:

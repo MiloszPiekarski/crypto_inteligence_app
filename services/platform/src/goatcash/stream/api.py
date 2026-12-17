@@ -20,6 +20,7 @@ from goatcash.stream._impl.history import (
 from goatcash.stream._impl.minute import BookMinute, TradeMinute, TradeMinuteAggregator
 from goatcash.stream._impl.record import Cassette, Recorded, RecordResult, record
 from goatcash.stream._impl.replay import Output, Pipeline
+from goatcash.stream._impl.report import build_report, render_markdown, report_from_args
 from goatcash.stream._impl.runner import Collector, run, run_from_args
 from goatcash.stream._impl.transport import (
     Backoff,
@@ -74,9 +75,12 @@ __all__ = [
     "TradeMinuteAggregator",
     "aiohttp_connector",
     "book_metrics",
+    "build_report",
     "iter_archive",
     "read_months",
     "record",
+    "render_markdown",
+    "report_from_args",
     "run",
     "run_connection",
     "run_from_args",

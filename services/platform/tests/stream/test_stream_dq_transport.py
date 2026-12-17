@@ -247,8 +247,8 @@ def test_backoff_grows_caps_and_resets() -> None:
 
 
 def test_cassette_roundtrip_and_pipeline() -> None:
-    okx_pub = "wss://ws.okx.com:8443/ws/v5/public"
-    okx_biz = "wss://ws.okx.com:8443/ws/v5/business"
+    okx_pub = "wss://ws.okx.com:443/ws/v5/public"
+    okx_biz = "wss://ws.okx.com:443/ws/v5/business"
     bybit_spot = "wss://stream.bybit.com/v5/public/spot"
 
     def book(  # noqa: PLR0913, PLR0917
@@ -366,7 +366,7 @@ def test_cli_record_prints_gzip_base64_with_digest(
 
 def test_gap_then_deltas_counts_one_gap_and_recovers() -> None:
     """Luka, 100 odrzuconych zmian, nowa migawka: jedna luka, jedna prośba, arkusz gotowy."""
-    url = "wss://ws.okx.com:8443/ws/v5/public"
+    url = "wss://ws.okx.com:443/ws/v5/public"
 
     def book(action: str, seq: int, prev: int) -> str:
         return json.dumps(
@@ -400,7 +400,7 @@ def test_gap_then_deltas_counts_one_gap_and_recovers() -> None:
 
 
 def test_bad_message_and_exchange_error_do_not_stop_pipeline() -> None:
-    url = "wss://ws.okx.com:8443/ws/v5/business"
+    url = "wss://ws.okx.com:443/ws/v5/business"
     pipe = Pipeline(Feed(symbols=("BTC-USDT",)), start_ms=0)
     pipe.handle(url, "nie json", 1)
     pipe.handle(url, json.dumps({"event": "error", "code": "60018", "msg": "brak instrumentu"}), 2)
