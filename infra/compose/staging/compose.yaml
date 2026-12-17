@@ -370,6 +370,9 @@ services:
     restart: unless-stopped
     command: ["--config=/etc/otelcol/collector.yaml"]
     env_file: [./env/otel.env]
+    # Skrót konfiguracji z deploy.sh: zmiana pliku odtwarza kontener (jak Caddyfile wyżej).
+    labels:
+      goatcash.otel-config-sha256: ${GOATCASH_OTEL_SHA:-brak}
     user: "0:0" # odczyt logów kontenerów Dockera (tylko do odczytu)
     volumes:
       - ./otel/collector.yaml:/etc/otelcol/collector.yaml:ro

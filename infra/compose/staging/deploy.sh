@@ -160,8 +160,13 @@ compose_file_env
 # widzi zmiany treści montowanego pliku, a Caddy ma `admin off`).
 CADDYFILE_SHA="$(openssl dgst -sha256 -r caddy/Caddyfile | cut -c1-64)"
 [ "${#CADDYFILE_SHA}" -eq 64 ] || { echo "skrót Caddyfile: błąd openssl"; exit 1; }
+# To samo dla konfiguracji kolektora OTel: poprawka z PR #359 nie weszła, bo kontener działał
+# dalej ze starym plikiem („Up 8 days” po wdrożeniu, staging-logs 17.12.2026).
+OTEL_SHA="$(openssl dgst -sha256 -r otel/collector.yaml | cut -c1-64)"
+[ "${#OTEL_SHA}" -eq 64 ] || { echo "skrót konfiguracji kolektora: błąd openssl"; exit 1; }
 compose() {
-  GOATCASH_IMAGE_TAG="$1" GOATCASH_CADDYFILE_SHA="$CADDYFILE_SHA" docker compose "${FILES[@]}" "${@:2}"
+  GOATCASH_IMAGE_TAG="$1" GOATCASH_CADDYFILE_SHA="$CADDYFILE_SHA" GOATCASH_OTEL_SHA="$OTEL_SHA" \
+    docker compose "${FILES[@]}" "${@:2}"
 }
 
 smoke_api() {
