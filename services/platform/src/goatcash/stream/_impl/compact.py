@@ -8,21 +8,30 @@ złe do analizy (tydzień to dziesiątki milionów wierszy JSON). Po zakończeni
 - `candles_1m`: zamknięte świece 1 min z WebSocket (z flagą kontroli jakości);
 - `trades_1m`: agregaty transakcji (liczba, wolumen agresorów kupna i sprzedaży, VWAP);
 - `book_1m`: metryki arkusza z migawek 20 poziomów co 1 s (stan na końcu minuty i średnie);
+  to jest kanoniczna definicja minut arkusza (także dla tabel w bazie, PR a2);
 - `liquidations`: każda likwidacja (OKX to próbka, decyzja M29);
-- `derivatives_1m`: funding, OI, mark i indeks z minutowych migawek procesu `stream`
-  (`ts_ms` = minuta, w której zrobiono migawkę; dokładna chwila w `snapshot_ms`, więc cecha
-  dla decyzji w chwili t bierze tylko wiersze z `snapshot_ms` ≤ t);
+- `derivatives_1m`: funding, OI, mark i indeks z minutowych migawek procesu `stream`;
+  `ts_ms` = minuta, w której zrobiono migawkę (`snapshot_ms`), więc wiersz jest znany
+  dopiero na końcu tej minuty: cecha dla chwili t bierze wiersze z `snapshot_ms` ≤ t;
+  `<pole>_received_ms` mówi, kiedy pole ostatnio przyszło (zamilknięty kanał OI widać);
 - `tickers_1m`: ostatnia cena w minucie (stablecoiny, wejście wyłącznika depeg w M4).
 
-Układ: `<wyjście>/<tabela>/<RRRR-MM-DD>.parquet` i znacznik `<wyjście>/_done/<dzień>.json`
-(zapisywany na końcu, z liczbą wierszy i wersją formatu), więc przerwany przebieg powtarza
-dzień od zera, a zmiana `VERSION` przelicza wszystkie dni. Wiadomości dnia D to pliki D
-i wiadomości odebrane w pierwszych `TAIL_MS` dnia D+1 (świeca 23:59 zamyka się po północy);
-do tabel trafiają tylko wiersze z minut dnia D. Każdy plik zapisujemy obok i przenosimy
-(`os.replace`), więc czytelnik nigdy nie widzi połowy pliku.
+Wiadomości dnia D: pliki dnia D, pierwsze `TAIL_MS` dnia D+1 (świeca 23:59 zamyka się po
+północy) i ostatnie `HEAD_MS` dnia D−1 (różnica zegarów); do tabel trafiają tylko wiersze
+z minut dnia D. Kontrola świec (`KlineChecker`) potrzebuje doby historii, więc przed dniem
+D dostaje same świece dnia D−1 (rozgrzewka): flaga `flagged` jest wtedy taka jak w procesie
+na żywo, który działa bez przerwy (recenzja M38, uwaga 1). Pary dnia to pary z nagłówków
+uruchomień procesu `stream` (`meta:run`) i bieżące uniwersum, więc zmiana listy par nie
+gubi starych dni.
 
-Bez bazy i bez sieci; tabele w bazie (PR a2) wczytamy z tych plików albo odtworzymy
-z archiwum tym samym kodem.
+Układ: `<wyjście>/<tabela>/<RRRR-MM-DD>.parquet` i znacznik `<wyjście>/_done/<dzień>.json`
+zapisywany na końcu: wiersze, błędy, straty agregatów, pokrycie minut na giełdę i pole
+`complete` (każda giełda ma wiadomości w każdej z 1440 minut). Przerwany przebieg powtarza
+dzień od zera, zmiana `VERSION` przelicza wszystkie dni, a dzień z błędem dostaje
+`_failed/<dzień>.json` i nie blokuje następnych. Pliki zapisujemy obok, z `fsync`,
+i przenosimy (`os.replace`), więc czytelnik nigdy nie widzi połowy pliku.
+
+Bez bazy i bez sieci; archiwum surowe tylko do odczytu (osobny wolumen na tabele).
 """
 
 from __future__ import annotations
@@ -48,22 +57,29 @@ from goatcash.stream._impl.feed import Feed
 from goatcash.stream._impl.minute import BookMinute, BookMinuteSampler, minute_of
 from goatcash.stream._impl.parse import OKX_BUSINESS_URL, OKX_PUBLIC_URL
 from goatcash.stream._impl.replay import Output, Pipeline
-from goatcash.stream._impl.runner import DERIV_URL_PREFIX
+from goatcash.stream._impl.runner import DERIV_URL_PREFIX, RUN_URL
 from goatcash.stream._impl.types import MINUTE_MS
 
 LOG = logging.getLogger("goatcash.stream")
 VERSION = 1
 DAY_MS = 86_400_000
 TAIL_MS = 2 * MINUTE_MS
+HEAD_MS = 2 * MINUTE_MS
 # dzień jest gotowy, gdy minął ogon i opróżnienie bufora archiwum (co 10 s) z zapasem
 READY_AFTER_MS = 10 * MINUTE_MS
 DRAIN_EVERY = 20_000  # wiadomości; `Output` trzyma m.in. wszystkie opóźnienia, więc opróżniamy
+KLINE_MARKERS = ("candle1m", "kline.")  # bez cudzysłowów: JSON ze spacjami też pasuje
 TABLES = ("candles_1m", "trades_1m", "book_1m", "liquidations", "derivatives_1m", "tickers_1m")
 OLD_OKX = {
     OKX_PUBLIC_URL.replace(":443", ":8443"): OKX_PUBLIC_URL,
     OKX_BUSINESS_URL.replace(":443", ":8443"): OKX_BUSINESS_URL,
 }
 DERIV_FIELDS = ("funding_rate", "next_funding_ms", "open_interest", "mark_price", "index_price")
+DERIV_TIMED = ("funding_rate", "open_interest", "mark_price")
+
+
+class CompactStoppedError(Exception):
+    """Zatrzymanie procesu w trakcie dnia (SIGTERM): dzień zostanie powtórzony."""
 
 
 def day_start_ms(day: date) -> int:
@@ -77,6 +93,26 @@ def _files(directory: Path) -> list[Path]:
     return sorted(p for p in directory.iterdir() if p.name.endswith(".jsonl.gz"))
 
 
+def _run_of(path: Path) -> str:
+    return path.name.split(".")[1]
+
+
+@dataclass(slots=True)
+class Coverage:
+    first_ms: int | None = None
+    last_ms: int | None = None
+    minutes: set[int] = field(default_factory=set[int])
+    runs: set[str] = field(default_factory=set[str])
+    files: int = 0
+
+    def seen(self, received: int) -> None:
+        if self.first_ms is None:
+            self.first_ms = received
+        self.first_ms = min(self.first_ms, received)
+        self.last_ms = received if self.last_ms is None else max(self.last_ms, received)
+        self.minutes.add(minute_of(received))
+
+
 @dataclass(slots=True)
 class DayStats:
     messages: int = 0
@@ -87,34 +123,87 @@ class DayStats:
     dq_events: Counter[str] = field(default_factory=Counter[str])
     book_gaps: int = 0
     bad_books: int = 0
+    losses: Counter[str] = field(default_factory=Counter[str])
+    coverage: dict[str, Coverage] = field(default_factory=dict[str, Coverage])
 
 
-def iter_day(
+@dataclass(frozen=True, slots=True)
+class Message:
+    url: str
+    received: int
+    raw: str
+    phase: str  # "warmup" (tylko świece D−1), "head", "day", "tail"
+
+
+def iter_day(  # noqa: PLR0912
     root: Path, exchange: str, day: date, stats: DayStats
-) -> Iterator[tuple[str, int, str]]:
-    """Wiadomości giełdy odebrane w dniu D i w pierwszych `TAIL_MS` dnia D+1."""
+) -> Iterator[Message]:
+    """Wiadomości giełdy dla dnia D: rozgrzewka i głowa z D−1, dzień D, ogon z D+1."""
     start = day_start_ms(day)
     end = start + DAY_MS
-    following = day + timedelta(days=1)
-    sources = [
-        *((p, False) for p in _files(root / exchange / day.isoformat())),
-        *(
-            (p, True)
-            for p in _files(root / exchange / following.isoformat())
-            if p.name.startswith("00.")
-        ),
-    ]
-    for path, tail in sources:
+    previous = root / exchange / (day - timedelta(days=1)).isoformat()
+    sources: list[tuple[Path, str]] = [(p, "warmup") for p in _files(previous)]
+    sources += [(p, "day") for p in _files(root / exchange / day.isoformat())]
+    following = root / exchange / (day + timedelta(days=1)).isoformat()
+    sources += [(p, "tail") for p in _files(following) if p.name.startswith("00.")]
+    coverage = stats.coverage.setdefault(exchange, Coverage())
+    for path, kind in sources:
         status = ReadStatus()
+        if kind == "day":
+            coverage.files += 1
+            coverage.runs.add(_run_of(path))
         for url, received, raw in iter_archive(path, status):
-            if tail and received >= end + TAIL_MS:
-                break
-            if not tail and not start <= received < end:
+            if kind == "tail":
+                if received >= end + TAIL_MS:
+                    break
+                phase = "day" if received < end else "tail"
+            elif kind == "warmup":
+                if received >= start:  # pliki D−1 mają tylko wiadomości sprzed północy
+                    continue
+                if received >= start - HEAD_MS:
+                    phase = "head"
+                elif any(m in raw for m in KLINE_MARKERS):
+                    phase = "warmup"
+                else:
+                    continue
+            elif not start <= received < end:
+                phase = "head" if received < start else "tail"
+            else:
+                phase = "day"
+            if phase == "day":
+                coverage.seen(received)
+            yield Message(url, received, raw, phase)
+        if kind != "warmup":
+            stats.bad_lines += status.bad_lines
+            if status.damaged:
+                stats.damaged_files.append(f"{exchange}/{path.parent.name}/{path.name}")
+
+
+def day_feed(root: Path, day: date, base: Feed) -> Feed:
+    """Pary dnia: bieżące uniwersum i pary z nagłówków uruchomień, których pliki są w dniu."""
+    symbols, stables = set(base.symbols), set(base.stables)
+    for exchange in base.exchanges:
+        runs = {
+            _run_of(p)
+            for d in (day, day + timedelta(days=1))
+            for p in _files(root / exchange / d.isoformat())
+        }
+        for run in runs:
+            first = sorted(root.glob(f"{exchange}/*/*.{run}.jsonl.gz"))
+            if not first:
                 continue
-            yield url, received, raw
-        stats.bad_lines += status.bad_lines
-        if status.damaged:
-            stats.damaged_files.append(f"{exchange}/{path.parent.name}/{path.name}")
+            for n, (url, _, raw) in enumerate(iter_archive(first[0], ReadStatus())):
+                if url == RUN_URL:
+                    with contextlib.suppress(ValueError, TypeError, KeyError):
+                        header = cast(dict[str, list[str]], json.loads(raw))
+                        symbols.update(str(s) for s in header["symbols"])
+                        stables.update(str(s) for s in header["stables"])
+                    break
+                if n >= 100:  # noqa: PLR2004 (nagłówek jest pierwszym wierszem uruchomienia)
+                    break
+    return Feed(
+        symbols=tuple(sorted(symbols)), stables=tuple(sorted(stables)), exchanges=base.exchanges
+    )
 
 
 def _f(value: Decimal | None) -> float | None:
@@ -137,7 +226,7 @@ class _Rows:
     )
 
 
-def _take(out: Output, rows: _Rows, stats: DayStats) -> None:
+def _take(out: Output, rows: _Rows, stats: DayStats, start: int, end: int) -> None:
     for c in out.candles:
         rows.candles[c.exchange, c.symbol, c.market, c.ts_ms] = {
             "exchange": c.exchange,
@@ -192,10 +281,9 @@ def _take(out: Output, rows: _Rows, stats: DayStats) -> None:
                 "last": float(tick.last),
                 "exchange_ts_ms": tick.exchange_ts_ms,
             }
-    stats.parse_errors += sum(out.parse_errors.values())
-    stats.exchange_errors += len(out.exchange_errors)
-    stats.book_gaps += sum(out.book_gaps.values())
-    stats.dq_events.update(e.kind for e in out.dq_events)
+    # zdarzenia kontroli jakości i dziury arkusza tylko z minut dnia (bez rozgrzewki i ogona)
+    stats.dq_events.update(e.kind for e in out.dq_events if start <= e.ts_ms < end)
+    stats.losses["book_dropped"] += sum(out.book_dropped.values())
 
 
 def _book_row(b: BookMinute) -> dict[str, Any]:
@@ -220,12 +308,13 @@ def _book_row(b: BookMinute) -> dict[str, Any]:
 
 
 class _Books:
-    """Migawki arkusza z archiwum (co 1 s) → minuty arkusza (`BookMinuteSampler` z potoku)."""
+    """Migawki arkusza z archiwum (co 1 s) → minuty arkusza (`BookMinuteSampler`)."""
 
     def __init__(self, exchange: str) -> None:
         self.exchange = exchange
         self.samplers: dict[str, BookMinuteSampler] = {}
         self.last: dict[str, int] = {}
+        self.older = 0
 
     def add(self, raw: str, stats: DayStats) -> list[BookMinute]:
         try:
@@ -234,26 +323,41 @@ class _Books:
             ts = int(snap["exchange_ts_ms"])
             bids = [(Decimal(p), Decimal(s)) for p, s in snap["bids"]]
             asks = [(Decimal(p), Decimal(s)) for p, s in snap["asks"]]
+            if not bids or not asks:
+                raise ValueError("pusta strona arkusza")
+            metrics = book_metrics(bids, asks, ts)
         except (ValueError, KeyError, TypeError, ArithmeticError):
             stats.bad_books += 1
             return []
-        if not bids or not asks:
-            stats.bad_books += 1
-            return []
-        # migawki są już co ~1 s zegara procesu; bierzemy każdą nowszą (reguła odstępu
-        # `DEFAULT_SAMPLE_MS` z potoku gubiłaby co drugą przy odstępach tuż poniżej 1 s)
+        # Migawki są co ~1 s zegara procesu, więc każda to próbka stanu w tej sekundzie
+        # (także gdy arkusz się nie zmienił i czas giełdy jest ten sam): średnie minuty są
+        # ważone czasem. Reguła odstępu `DEFAULT_SAMPLE_MS` z potoku gubiłaby co drugą
+        # przy odstępach tuż poniżej 1 s. Pomijamy tylko migawkę starszą od poprzedniej.
         last = self.last.get(symbol)
-        if last is not None and ts <= last:
+        if last is not None and ts < last:
+            self.older += 1
             return []
         self.last[symbol] = ts
         sampler = self.samplers.setdefault(symbol, BookMinuteSampler(self.exchange, symbol))
-        return sampler.sample(book_metrics(bids, asks, ts))
+        return sampler.sample(metrics)
 
     def flush(self, now_ms: int) -> list[BookMinute]:
         result: list[BookMinute] = []
         for sampler in self.samplers.values():
             result.extend(sampler.flush(now_ms))
         return result
+
+    @property
+    def late(self) -> int:
+        return self.older + sum(s.late for s in self.samplers.values())
+
+
+def _opt_int(value: object) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | str | float):
+        raise TypeError(f"nie liczba: {value!r}")
+    return int(value)
 
 
 def _derivative(exchange: str, received: int, raw: str, rows: _Rows, stats: DayStats) -> None:
@@ -268,11 +372,12 @@ def _derivative(exchange: str, received: int, raw: str, rows: _Rows, stats: DayS
         for name in DERIV_FIELDS:
             value = snap.get(name)
             row[name] = None if value is None else float(value)
-        row["next_funding_ms"] = (
-            None if row["next_funding_ms"] is None else int(row["next_funding_ms"])
-        )
-        row["exchange_ts_ms"] = snap.get("exchange_ts_ms")
-    except (ValueError, KeyError, TypeError):
+        row["next_funding_ms"] = _opt_int(snap.get("next_funding_ms"))
+        row["exchange_ts_ms"] = _opt_int(snap.get("exchange_ts_ms"))
+        row["received_at_ms"] = _opt_int(snap.get("received_at_ms"))
+        for name in DERIV_TIMED:
+            row[f"{name}_received_ms"] = _opt_int(snap.get(f"{name}_received_ms"))
+    except (ValueError, KeyError, TypeError, ArithmeticError):
         stats.bad_lines += 1
         return
     rows.derivatives[exchange, row["symbol"], row["ts_ms"]] = row
@@ -334,13 +439,17 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "exchange": pl.String,
         "symbol": pl.String,
         "ts_ms": pl.Int64,
+        "snapshot_ms": pl.Int64,
         "funding_rate": pl.Float64,
         "next_funding_ms": pl.Int64,
         "open_interest": pl.Float64,
         "mark_price": pl.Float64,
         "index_price": pl.Float64,
         "exchange_ts_ms": pl.Int64,
-        "snapshot_ms": pl.Int64,
+        "received_at_ms": pl.Int64,
+        "funding_rate_received_ms": pl.Int64,
+        "open_interest_received_ms": pl.Int64,
+        "mark_price_received_ms": pl.Int64,
     },
     "tickers_1m": {
         "exchange": pl.String,
@@ -351,43 +460,87 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "exchange_ts_ms": pl.Int64,
     },
 }
-SORT = {
-    "liquidations": ["exchange", "symbol", "exchange_ts_ms"],
+KEYS = {
+    "candles_1m": ["exchange", "symbol", "market", "ts_ms"],
+    "trades_1m": ["exchange", "symbol", "ts_ms"],
+    "book_1m": ["exchange", "symbol", "ts_ms"],
+    "liquidations": ["exchange", "symbol", "exchange_ts_ms", "price", "size", "liquidated"],
+    "derivatives_1m": ["exchange", "symbol", "ts_ms"],
+    "tickers_1m": ["exchange", "symbol", "market", "ts_ms"],
 }
 
 
-def compact_day(
-    root: Path, out: Path, feed: Feed, day: date, tick: Callable[[], None] | None = None
+def _replay_exchange(  # noqa: PLR0913, PLR0917
+    root: Path,
+    feed: Feed,
+    exchange: str,
+    day: date,
+    rows: _Rows,
+    stats: DayStats,
+    tick: Callable[[], None] | None,
+    stop: Callable[[], bool] | None,
+) -> None:
+    start = day_start_ms(day)
+    end = start + DAY_MS
+    pipeline = Pipeline(feed)
+    books = _Books(exchange)
+    for n, msg in enumerate(iter_day(root, exchange, day, stats), 1):
+        url = msg.url
+        if msg.phase == "day":
+            stats.messages += 1
+        if url == RUN_URL:
+            pass
+        elif url.startswith(BOOK_URL_PREFIX):
+            pipeline.out.book_minutes.extend(books.add(msg.raw, stats))
+            pipeline.out.book_minutes.extend(books.flush(msg.received))
+        elif url.startswith(DERIV_URL_PREFIX):
+            _derivative(exchange, msg.received, msg.raw, rows, stats)
+        else:
+            out = pipeline.out
+            errors = sum(out.parse_errors.values()) + len(out.exchange_errors)
+            gaps = sum(out.book_gaps.values())
+            pipeline.handle(OLD_OKX.get(url, url), msg.raw, msg.received)
+            pipeline.requests.clear()  # odtworzenie nie wysyła próśb o migawkę
+            if msg.phase == "day":
+                out = pipeline.out
+                stats.parse_errors += (
+                    sum(out.parse_errors.values()) + len(out.exchange_errors) - errors
+                )
+                stats.book_gaps += sum(out.book_gaps.values()) - gaps
+        if n % DRAIN_EVERY == 0:
+            _take(pipeline.drain(), rows, stats, start, end)
+            if tick is not None:
+                tick()
+            if stop is not None and stop():
+                raise CompactStoppedError(day.isoformat())
+    final = end + TAIL_MS + DAY_MS  # zamyka wszystkie otwarte minuty
+    pipeline.flush(final)
+    pipeline.out.book_minutes.extend(books.flush(final))
+    _take(pipeline.drain(), rows, stats, start, end)
+    stats.losses.update(pipeline.losses())
+    stats.losses["book_snapshots_late"] += books.late
+
+
+def compact_day(  # noqa: PLR0913, PLR0917
+    root: Path,
+    out: Path,
+    feed: Feed,
+    day: date,
+    tick: Callable[[], None] | None = None,
+    stop: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Tabele Parquet dnia `day` z archiwum `root`; zwraca znacznik (zapisany jako ostatni).
 
-    `tick` jest wołane co `DRAIN_EVERY` wiadomości (heartbeat usługi przy długim dniu).
+    `tick` jest wołane co `DRAIN_EVERY` wiadomości (heartbeat usługi przy długim dniu),
+    `stop` też: prawda przerywa dzień wyjątkiem `CompactStoppedError` (bez znacznika).
     """
     start = day_start_ms(day)
     end = start + DAY_MS
+    feed = day_feed(root, day, feed)
     stats = DayStats()
     rows = _Rows()
     for exchange in feed.exchanges:
-        pipeline = Pipeline(feed)
-        books = _Books(exchange)
-        for n, (raw_url, received, raw) in enumerate(iter_day(root, exchange, day, stats), 1):
-            stats.messages += 1
-            if raw_url.startswith(BOOK_URL_PREFIX):
-                pipeline.out.book_minutes.extend(books.add(raw, stats))
-                pipeline.out.book_minutes.extend(books.flush(received))
-            elif raw_url.startswith(DERIV_URL_PREFIX):
-                _derivative(exchange, received, raw, rows, stats)
-            else:
-                pipeline.handle(OLD_OKX.get(raw_url, raw_url), raw, received)
-                pipeline.requests.clear()  # odtworzenie nie wysyła próśb o migawkę
-            if n % DRAIN_EVERY == 0:
-                _take(pipeline.drain(), rows, stats)
-                if tick is not None:
-                    tick()
-        final = end + TAIL_MS + DAY_MS  # zamyka wszystkie otwarte minuty
-        pipeline.flush(final)
-        pipeline.out.book_minutes.extend(books.flush(final))
-        _take(pipeline.drain(), rows, stats)
+        _replay_exchange(root, feed, exchange, day, rows, stats, tick, stop)
 
     def in_day(ts: int) -> bool:
         return start <= ts < end
@@ -401,52 +554,102 @@ def compact_day(
         "tickers_1m": [r for r in rows.tickers.values() if in_day(r["ts_ms"])],
     }
     counts: dict[str, int] = {}
+    duplicates: dict[str, int] = {}
     for table in TABLES:
-        keys = SORT.get(table, ["exchange", "symbol", "ts_ms"])
-        frame = pl.DataFrame(data[table], schema=SCHEMAS[table], orient="row").sort(keys)
-        _write_atomic(frame, out / table / f"{day.isoformat()}.parquet")
-        counts[table] = frame.height
+        frame = pl.DataFrame(data[table], schema=SCHEMAS[table], orient="row")
+        unique = frame.unique(subset=KEYS[table], keep="last", maintain_order=True)
+        duplicates[table] = frame.height - unique.height
+        unique = unique.sort(KEYS[table])
+        _write_atomic(unique, out / table / f"{day.isoformat()}.parquet")
+        counts[table] = unique.height
+    coverage = {
+        exchange: {
+            "first_received_ms": c.first_ms,
+            "last_received_ms": c.last_ms,
+            "minutes_with_data": len(c.minutes),
+            "runs": len(c.runs),
+            "files": c.files,
+        }
+        for exchange, c in sorted(stats.coverage.items())
+    }
     marker: dict[str, Any] = {
         "version": VERSION,
         "day": day.isoformat(),
+        "pairs": list(feed.symbols),
+        "stables": list(feed.stables),
         "rows": counts,
+        "duplicate_keys": duplicates,
         "messages": stats.messages,
         "bad_lines": stats.bad_lines,
         "damaged_files": stats.damaged_files,
         "parse_errors": stats.parse_errors,
-        "exchange_errors": stats.exchange_errors,
         "book_gaps": stats.book_gaps,
         "bad_books": stats.bad_books,
         "dq_events": dict(sorted(stats.dq_events.items())),
+        "losses": dict(sorted(stats.losses.items())),
+        "coverage": coverage,
+        "complete": all(
+            len(stats.coverage.get(e, Coverage()).minutes) == DAY_MS // MINUTE_MS
+            for e in feed.exchanges
+        ),
     }
-    done = out / "_done" / f"{day.isoformat()}.json"
-    done.parent.mkdir(parents=True, exist_ok=True)
-    tmp = done.with_name(done.name + ".tmp")
-    tmp.write_text(json.dumps(marker, sort_keys=True))
-    os.replace(tmp, done)
+    _write_text_atomic(
+        out / "_done" / f"{day.isoformat()}.json", json.dumps(marker, sort_keys=True)
+    )
+    with contextlib.suppress(FileNotFoundError):
+        (out / "_failed" / f"{day.isoformat()}.json").unlink()
     return marker
+
+
+def _fsync(path: Path) -> None:
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def _write_atomic(frame: pl.DataFrame, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     frame.write_parquet(tmp, compression="zstd")
+    _fsync(tmp)
     os.replace(tmp, path)
 
 
-def is_done(out: Path, day: date) -> bool:
-    done = out / "_done" / f"{day.isoformat()}.json"
+def _write_text_atomic(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text)
+    _fsync(tmp)
+    os.replace(tmp, path)
+
+
+def _marker(path: Path) -> dict[str, Any] | None:
     try:
-        marker = cast(dict[str, Any], json.loads(done.read_text()))
+        return cast(dict[str, Any], json.loads(path.read_text()))
     except (OSError, ValueError):
-        return False
-    return marker.get("version") == VERSION and all(
-        (out / t / f"{day.isoformat()}.parquet").is_file() for t in TABLES
+        return None
+
+
+def is_done(out: Path, day: date) -> bool:
+    marker = _marker(out / "_done" / f"{day.isoformat()}.json")
+    return (
+        marker is not None
+        and marker.get("version") == VERSION
+        and all((out / t / f"{day.isoformat()}.parquet").is_file() for t in TABLES)
     )
 
 
+def has_failed(out: Path, day: date) -> bool:
+    marker = _marker(out / "_failed" / f"{day.isoformat()}.json")
+    return marker is not None and marker.get("version") == VERSION
+
+
 def pending_days(root: Path, out: Path, feed: Feed, now_ms: int) -> list[date]:
-    """Dni z danymi w archiwum, już zakończone (z ogonem), bez aktualnego znacznika."""
+    """Dni z danymi w archiwum, już zakończone (z ogonem), bez aktualnego znacznika i bez
+    błędu w tej wersji (dzień z błędem nie blokuje następnych; powtórka po zmianie wersji
+    albo po usunięciu `_failed/<dzień>.json`)."""
     days: set[date] = set()
     for exchange in feed.exchanges:
         base = root / exchange
@@ -459,7 +662,7 @@ def pending_days(root: Path, out: Path, feed: Feed, now_ms: int) -> list[date]:
                 continue
             if directory.is_dir() and day_start_ms(day) + DAY_MS + READY_AFTER_MS <= now_ms:
                 days.add(day)
-    return sorted(d for d in days if not is_done(out, d))
+    return sorted(d for d in days if not is_done(out, d) and not has_failed(out, d))
 
 
 def compact_pending(  # noqa: PLR0913
@@ -472,13 +675,27 @@ def compact_pending(  # noqa: PLR0913
     tick: Callable[[], None] | None = None,
     stop: Callable[[], bool] | None = None,
 ) -> list[dict[str, Any]]:
-    """Kompaktuje wszystkie gotowe dni bez znacznika (od najstarszego)."""
+    """Kompaktuje wszystkie gotowe dni bez znacznika (od najstarszego).
+
+    Błąd zapisu (`OSError`: pełny dysk, uprawnienia) przerywa przebieg, bo dotyczy każdego
+    dnia; każdy inny błąd dnia trafia do `_failed/<dzień>.json` i przebieg idzie dalej.
+    """
     markers: list[dict[str, Any]] = []
     for day in pending_days(root, out, feed, now_ms):
         if stop is not None and stop():
             break
         began = time.monotonic()
-        marker = compact_day(root, out, feed, day, tick)
+        try:
+            marker = compact_day(root, out, feed, day, tick, stop)
+        except CompactStoppedError:
+            break
+        except OSError:
+            raise
+        except Exception as exc:  # jeden zły dzień nie blokuje następnych
+            LOG.exception("kompaktacja: dzień %s nieudany", day.isoformat())
+            failed = {"version": VERSION, "day": day.isoformat(), "error": repr(exc)[:2000]}
+            _write_text_atomic(out / "_failed" / f"{day.isoformat()}.json", json.dumps(failed))
+            continue
         marker["seconds"] = round(time.monotonic() - began, 1)
         markers.append(marker)
         if on_day is not None:
@@ -486,15 +703,26 @@ def compact_pending(  # noqa: PLR0913
     return markers
 
 
+def done_days(out: Path) -> list[date]:
+    directory = out / "_done"
+    if not directory.is_dir():
+        return []
+    days: list[date] = []
+    for path in directory.glob("*.json"):
+        with contextlib.suppress(ValueError):
+            day = date.fromisoformat(path.stem)
+            if is_done(out, day):
+                days.append(day)
+    return sorted(days)
+
+
 def read_table(out: Path, table: str, days: list[date] | None = None) -> pl.DataFrame:
-    """Tabela z wielu dni (do analizy w M2); pusta ramka z właściwym schematem, gdy brak plików."""
+    """Tabela z dni ze znacznikiem bieżącej wersji (do analizy w M2); `days=None` = wszystkie
+    zakończone dni. Pusta ramka z właściwym schematem, gdy brak plików."""
     if table not in SCHEMAS:
         raise ValueError(f"nieznana tabela {table!r}")
-    directory = out / table
-    if days is None:
-        paths = sorted(directory.glob("*.parquet")) if directory.is_dir() else []
-    else:
-        paths = [p for d in days if (p := directory / f"{d.isoformat()}.parquet").is_file()]
+    chosen = done_days(out) if days is None else [d for d in days if is_done(out, d)]
+    paths = [out / table / f"{d.isoformat()}.parquet" for d in chosen]
     if not paths:
         return pl.DataFrame(schema=SCHEMAS[table])
     return pl.concat([pl.read_parquet(p) for p in paths], how="vertical")
@@ -506,8 +734,8 @@ CHECK_EVERY_S = 600
 def run_compact_from_args(root: Path, out: Path, paused: bool) -> int:
     """`python -m goatcash.stream compact`: usługa `stream-compact` (co 10 min gotowe dni).
 
-    Proces ma niższy priorytet (`nice` 10), żeby nie zabierał procesora zbieraniu na żywo;
-    bez sieci i z wolumenem tylko do odczytu poza katalogiem wyjścia (Compose).
+    Proces ma niższy priorytet (`nice` 10), żeby nie zabierał procesora zbieraniu na żywo.
+    Archiwum surowe jest zamontowane tylko do odczytu, tabele na osobnym wolumenie (Compose).
     """
     import signal  # noqa: PLC0415
 

@@ -291,9 +291,9 @@ services:
   stream-compact:
     # E20a (Mózg AI, krok M1, decyzja M38): po każdym dniu UTC tabele Parquet z archiwum
     # surowego (świece, transakcje, arkusz, likwidacje, derywaty, stablecoiny co minutę) w
-    # /data/stream/parquet, tym samym kodem co proces stream (Pipeline). Bez sieci (wewnętrzna
-    # sieć bez usług), bez bazy i sekretów; niższy priorytet procesora (nice 10). Co 10 min
-    # sprawdza, czy jest gotowy dzień bez znacznika w /data/stream/parquet/_done.
+    # wolumenie streamparquet (/data/parquet), tym samym kodem co proces stream (Pipeline).
+    # Bez sieci (wewnętrzna sieć bez usług), bez bazy i sekretów; niższy priorytet procesora
+    # (nice 10). Co 10 min sprawdza, czy jest gotowy dzień bez znacznika w _done.
     image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
     restart: unless-stopped
     command:
@@ -305,12 +305,14 @@ services:
         "--root",
         "/data/stream",
         "--out",
-        "/data/stream/parquet",
+        "/data/parquet",
       ]
     environment:
       GOATCASH_STREAM_PAUSED: ${GOATCASH_STREAM_PAUSED:-${GOATCASH_INGEST_PAUSED:-0}}
     volumes:
-      - streamdata:/data/stream
+      # archiwum surowe tylko do odczytu: błąd kompaktacji nie zepsuje źródła (recenzja M38)
+      - streamdata:/data/stream:ro
+      - streamparquet:/data/parquet
     networks: [stream-offline]
     read_only: true
     tmpfs: ["/tmp:size=16m"]
@@ -497,3 +499,4 @@ volumes:
   valkeydata: {}
   caddydata: {}
   streamdata: {}
+  streamparquet: {}

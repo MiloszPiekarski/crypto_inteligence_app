@@ -307,12 +307,26 @@ def test_report_checks_liquidation_sampling_per_second(tmp_path: Path) -> None:
     archive.add("okx", OKX_PUBLIC_URL, FIRST + 2_500, okx_liq(FIRST + 2_000))
     times = [FIRST + 5_000, FIRST + 5_100, FIRST + 5_900, FIRST + 7_000]
     archive.add("bybit", BYBIT_LINEAR_URL, FIRST + 7_100, bybit_liq(times))
+    # ta sama wiadomość po ponownym połączeniu: liczona raz w sprawdzeniu próbkowania
+    archive.add("bybit", BYBIT_LINEAR_URL, FIRST + 7_200, bybit_liq(times[-1:]))
     archive.flush(T0, force=True)
     report = build_report(root, Feed(symbols=("BTC-USDT",), stables=()), now_ms=NOW, days=1)
-    assert report["liquidations"] == {"okx": 2, "bybit": 4}
+    assert report["liquidations"] == {"okx": 2, "bybit": 5}
     assert report["liquidation_sampling"] == {
-        "bybit": {"seconds": 2, "max_per_second": 3, "multi_seconds": 1},
-        "okx": {"seconds": 2, "max_per_second": 1, "multi_seconds": 0},
+        "bybit": {
+            "count": 4,
+            "seconds": 2,
+            "max_per_second": 3,
+            "multi_seconds": 1,
+            "min_gap_ms": 100,
+        },
+        "okx": {
+            "count": 2,
+            "seconds": 2,
+            "max_per_second": 1,
+            "multi_seconds": 0,
+            "min_gap_ms": 1_000,
+        },
     }
     assert "próbkowanie" in render_markdown(report)
 
@@ -321,11 +335,12 @@ def test_daily_parquet_tables_count_towards_space(tmp_path: Path) -> None:
     root = tmp_path / "stream"
     build_archive(root, WINDOW[:5], [])
     feed = Feed(symbols=("BTC-USDT",), stables=())
-    before = build_report(root, feed, now_ms=NOW, days=1)["bytes_by_day"]
+    parquet = tmp_path / "parquet"
+    before = build_report(root, feed, now_ms=NOW, days=1, parquet_root=parquet)["bytes_by_day"]
     for table in ("candles_1m", "book_1m"):
-        (root / "parquet" / table).mkdir(parents=True)
-        (root / "parquet" / table / "2026-12-01.parquet").write_bytes(b"x" * 1000)
-    (root / "parquet" / "_done").mkdir()
-    (root / "parquet" / "_done" / "2026-12-01.json").write_text("{}")
-    after = build_report(root, feed, now_ms=NOW, days=1)["bytes_by_day"]
+        (parquet / table).mkdir(parents=True)
+        (parquet / table / "2026-12-01.parquet").write_bytes(b"x" * 1000)
+    (parquet / "_done").mkdir()
+    (parquet / "_done" / "2026-12-01.json").write_text("{}")
+    after = build_report(root, feed, now_ms=NOW, days=1, parquet_root=parquet)["bytes_by_day"]
     assert after["2026-12-01"] == before["2026-12-01"] + 2000

@@ -58,6 +58,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     rep = sub.add_parser("report", help="raport zbierania danych (bramka G20a), tylko odczyt")
     rep.add_argument("--root", required=True, help="katalog wolumenu streamdata")
     rep.add_argument("--days", type=int, default=7)
+    rep.add_argument("--parquet-root", default=None, help="tabele dzienne (stream-compact)")
     args = parser.parse_args(argv)
     paused = "1" in (
         os.environ.get("GOATCASH_STREAM_PAUSED", "0"),
@@ -70,7 +71,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     if args.command == "report":
         if not 1 <= args.days <= 31:  # noqa: PLR2004
             parser.error("--days w przedziale 1–31")
-        return report_from_args(Path(args.root), args.days)
+        parquet_root = Path(args.parquet_root) if args.parquet_root else None
+        return report_from_args(Path(args.root), args.days, parquet_root)
     if args.command == "history":
         if not re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", args.since):
             parser.error("--since w formacie RRRR-MM (od 2000 r.)")
