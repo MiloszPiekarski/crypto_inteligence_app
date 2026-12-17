@@ -27,12 +27,12 @@ tym plikiem).
 
 Uruchomione:
 
-| Próba                                                                                                                          | Wynik                                                                                                                         |
-| ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `uv run pytest -q tests/api/test_api_admin.py`                                                                                 | 27 passed                                                                                                                     |
-| `pnpm -s exec vitest run lib/profil.test.ts`                                                                                   | 31 passed                                                                                                                     |
+| Próba                                                                                                                                       | Wynik                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `uv run pytest -q tests/api/test_api_admin.py`                                                                                              | 27 passed                                                                                                                      |
+| `pnpm -s exec vitest run lib/profil.test.ts`                                                                                                | 31 passed                                                                                                                      |
 | Mutacja `page.tsx:124`: sekcja „Administrator” dla każdego (`… \|\| admin \|\| true`), Playwright `-g "profil z API\|panel administratora"` | test „profil z API … bez sekcji administratora” **pada** (`konto.spec.ts:1084`, 5 linków zamiast 4); mutacja wykryta, cofnięta |
-| Porównanie stref: `Intl.supportedValuesOf("timeZone")` + `UTC` (Node) wobec `zoneinfo.available_timezones()` (Python, `tzdata`) | 419 wobec 599, różnica Node − Python pusta (każda strefa z listy panelu jest przyjmowana przez API)                           |
+| Porównanie stref: `Intl.supportedValuesOf("timeZone")` + `UTC` (Node) wobec `zoneinfo.available_timezones()` (Python, `tzdata`)             | 419 wobec 599, różnica Node − Python pusta (każda strefa z listy panelu jest przyjmowana przez API)                            |
 
 ## Odpowiedzi na pytania zlecenia
 
