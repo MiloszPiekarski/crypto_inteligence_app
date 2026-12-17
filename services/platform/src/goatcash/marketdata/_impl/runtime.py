@@ -131,6 +131,7 @@ def serve(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
     log: Callable[[str], None] = print,
     paused: bool = False,
     derivatives: object | None = None,
+    quarterly: object | None = None,
 ) -> None:
     """Pętla procesu ingest (`cycles` tylko w testach).
 
@@ -149,6 +150,12 @@ def serve(  # noqa: PLR0913 (zależności wstrzykiwane w testach)
                     cast(Any, derivatives).run(ing.now_ms(), log=log, on_progress=beat)
                 except Exception as exc:  # derywaty nie zatrzymują świec
                     log(f"ingest: derywaty BŁĄD {type(exc).__name__}: {str(exc)[:300]}")
+                beat()
+            if quarterly is not None:  # S12a: premia kontraktów kwartalnych po derywatach
+                try:
+                    cast(Any, quarterly).run(ing.now_ms(), log=log)
+                except Exception as exc:  # kontrakty kwartalne nie zatrzymują świec
+                    log(f"ingest: kontrakty kwartalne BŁĄD {type(exc).__name__}: {str(exc)[:300]}")
                 beat()
         done += 1
         if cycles is not None and done >= cycles:

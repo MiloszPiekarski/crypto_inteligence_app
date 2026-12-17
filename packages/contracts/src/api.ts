@@ -813,6 +813,11 @@ export interface components {
              */
             next_check: string;
             /**
+             * Quarterly
+             * @description kontrakty kwartalne tej waluty (S12a)
+             */
+            quarterly: components["schemas"]["QuarterlyPlan"][];
+            /**
              * Reason
              * @description dlaczego brak sygnału (null, gdy sygnał jest)
              */
@@ -1247,7 +1252,16 @@ export interface components {
              */
             cost: number;
             /** Disabled Reasons */
-            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni" | "brak_przewagi_w_ostatnim_roku")[];
+            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni" | "brak_przewagi_w_ostatnim_roku" | "brak_przewagi_przy_wejsciu_po_1h" | "model_nieaktualny")[];
+            /** Entry 1H Recent Hit Rate */
+            entry_1h_recent_hit_rate: number;
+            /** Entry 1H Recent Mean Net */
+            entry_1h_recent_mean_net: number;
+            /**
+             * Entry 1H Recent N
+             * @description sygnały w ostatnich 365 dniach testu przy wejściu godzinę po decyzji
+             */
+            entry_1h_recent_n: number;
             /**
              * Exchange
              * @enum {string}
@@ -1261,20 +1275,41 @@ export interface components {
             live_mean_net: number | null;
             /** Live Settled */
             live_settled: number;
+            /**
+             * Max Model Age Days
+             * @description po tylu dniach od ostatniego udanego treningu typ się wyłącza
+             */
+            max_model_age_days: number;
             /** Recent Hit Rate */
             recent_hit_rate: number;
             /** Recent Mean Net */
             recent_mean_net: number;
+            /**
+             * Recent Min N
+             * @description najmniej sygnałów w ostatnich 365 dniach testu, żeby typ działał
+             */
+            recent_min_n: number;
             /**
              * Recent N
              * @description sygnały w ostatnich 365 dniach testu
              */
             recent_n: number;
             /**
+             * Retrain Days
+             * @description co ile dni model trenuje się od nowa
+             */
+            retrain_days: number;
+            /**
              * Status
              * @enum {string}
              */
             status: "testowy" | "potwierdzony" | "wyłączony";
+            /**
+             * Trained At
+             * Format: date-time
+             * @description ostatni trening modelu (worker, raz w tygodniu)
+             */
+            trained_at: string;
             /**
              * Walk Forward From
              * Format: date
@@ -1478,6 +1513,18 @@ export interface components {
              * @description „nie spadnie poniżej” 90 i 95%
              */
             floors: components["schemas"]["ConfidenceBand"][];
+            /** @description pierwsza publikacja makro w horyzoncie (null: brak w znanym kalendarzu) */
+            macro_event: components["schemas"]["MacroEventOut"] | null;
+            /**
+             * Macro Omitted
+             * @description część `omitted`: prognozy pominięte, bo w dni z publikacją w horyzoncie w teście nie trzymały pewności (krok S13)
+             */
+            macro_omitted: number;
+            /**
+             * Macro Unknown
+             * @description horyzont poza znanym kalendarzem publikacji (traktowany jak z publikacją)
+             */
+            macro_unknown: boolean;
             /** @description prognozy na 30 dni (null: koszyk wahań nieznany albo bez pomiaru) */
             month: components["schemas"]["ConfidentMonth"] | null;
             /**
@@ -2103,6 +2150,23 @@ export interface components {
              */
             warmup: number;
         };
+        /**
+         * MacroEventOut
+         * @description Publikacja makro w horyzoncie prognozy (krok S13, decyzja S31): decyzja Fed (FOMC,
+         *     komunikat 14:00 czasu Nowego Jorku) albo dane o inflacji w USA (CPI, 8:30).
+         */
+        MacroEventOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "FOMC" | "CPI";
+        };
         /** MarketOverview */
         MarketOverview: {
             /**
@@ -2448,6 +2512,128 @@ export interface components {
             /** Q95 */
             q95: number;
         };
+        /**
+         * QuarterlyPlan
+         * @description Kup spot, sprzedaj kontrakt kwartalny, trzymaj do wygaśnięcia (S12a, decyzja S28): zysk
+         *     znany przy wejściu; sygnał tylko przy premii po kosztach ≥ progu w skali roku i 14–120 dniach
+         *     do wygaśnięcia (w teście zysk w 100% takich wejść).
+         */
+        QuarterlyPlan: {
+            /**
+             * Annual
+             * @description `locked` w skali roku
+             */
+            annual: number;
+            /**
+             * As Of
+             * Format: date-time
+             * @description zamknięcie świecy 1 h, z której są ceny
+             */
+            as_of: string;
+            /**
+             * Asset
+             * @example BTC
+             */
+            asset: string;
+            /**
+             * Contract
+             * @description kontrakt kwartalny USDT-M, np. BTCUSDT_270326
+             */
+            contract: string;
+            /**
+             * Cost
+             * @description koszty czterech stron zleceniami z limitem
+             */
+            cost: number;
+            /**
+             * Days
+             * @description dni do wygaśnięcia
+             */
+            days: number;
+            /**
+             * Exchange
+             * @constant
+             */
+            exchange: "binance";
+            /**
+             * Expiry
+             * Format: date-time
+             * @description wygaśnięcie 08:00 UTC (rozliczenie: średnia indeksu z 07:30–08:00)
+             */
+            expiry: string;
+            /** Future */
+            future: number;
+            /**
+             * Locked
+             * @description zysk do wygaśnięcia po kosztach (nominał jednej nogi)
+             */
+            locked: number;
+            /**
+             * Max Days
+             * @description najwięcej dni do wygaśnięcia przy sygnale
+             */
+            max_days: number;
+            /**
+             * Min Days
+             * @description najmniej dni do wygaśnięcia przy sygnale
+             */
+            min_days: number;
+            /** No Signal */
+            no_signal: ("ponizej_progu" | "za_krotko" | "za_dlugo") | null;
+            /**
+             * Premium
+             * @description cena kontraktu / spot − 1
+             */
+            premium: number;
+            /** Signal */
+            signal: boolean;
+            /** Spot */
+            spot: number;
+            /** Test Contracts */
+            test_contracts: number;
+            /**
+             * Test Entries
+             * @description wejścia z premią ≥ progu w teście
+             */
+            test_entries: number;
+            /**
+             * Test Exit Gap
+             * @description najwięcej: sprzedaż spotu w oknie rozliczenia vs cena rozliczenia
+             */
+            test_exit_gap: number;
+            /**
+             * Test From
+             * Format: date
+             */
+            test_from: string;
+            /** Test Mean */
+            test_mean: number;
+            /**
+             * Test Min
+             * @description najgorszy wynik w teście
+             */
+            test_min: number;
+            /**
+             * Test Positive
+             * @description odsetek wejść z zyskiem w teście
+             */
+            test_positive: number;
+            /**
+             * Test To
+             * Format: date
+             */
+            test_to: string;
+            /**
+             * Test Worst Short
+             * @description najgorszy ruch przeciw krótkiej nodze w teście (zamknięcia godzinowe, dolne oszacowanie): tyle depozytu potrzeba bez zabezpieczenia spotem
+             */
+            test_worst_short: number;
+            /**
+             * Threshold Annual
+             * @description próg sygnału w skali roku
+             */
+            threshold_annual: number;
+        };
         /** RegimeMetrics */
         RegimeMetrics: {
             /** Brier */
@@ -2662,7 +2848,7 @@ export interface components {
              * Disabled Reasons
              * @description warunki strażnika (walk-forward), których typ nie spełnia; pusta = spełnia
              */
-            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni" | "brak_przewagi_w_ostatnim_roku")[];
+            disabled_reasons: ("za_malo_sygnalow" | "za_malo_miesiecy" | "za_malo_miesiecy_z_zyskiem" | "trafnosc_ponizej_progu" | "pewnosc_zawyzona" | "wynik_niedodatni" | "brak_przewagi_w_ostatnim_roku" | "brak_przewagi_przy_wejsciu_po_1h" | "model_nieaktualny")[];
             /** Horizon Hours */
             horizon_hours: number;
             /** K */
@@ -2740,6 +2926,11 @@ export interface components {
             next_check: string;
             /** Note */
             note: string;
+            /**
+             * Quarterly
+             * @description kontrakty kwartalne (S12a): plan albo brak sygnału z powodem; pusto bez świeżych cen
+             */
+            quarterly: components["schemas"]["QuarterlyPlan"][];
             /** Signals */
             signals: components["schemas"]["TradeSignal"][];
             /** Types */

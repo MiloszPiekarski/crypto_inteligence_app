@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
+import pytest
 from api_data import clock, reader, signal_rows, signals
 from fastapi.testclient import TestClient
 from httpx import Response
@@ -143,7 +144,11 @@ def test_carry_signal_type_and_asset_plan() -> None:
     assert CARRY_NOTE not in off["note"]
     assert [y["year"] for y in off["carry_type"]["by_year"]] == sorted(int(y) for y in cfg.by_year)
     # konfiguracja ze świeżą przewagą (sprawdzenie ścieżki z włączonym typem)
-    app.state.carry_cfg = replace(cfg, recent={"n": 20, "hit_rate": 0.8, "mean_net": 0.001})
+    good = {"n": 20, "hit_rate": 0.8, "mean_net": 0.001}
+    app.state.carry_cfg = replace(
+        cfg, recent=good, entry_1h_recent=good, entry_1h=cfg.walk_forward,
+        trained_at=clock() - timedelta(days=1),
+    )  # fmt: skip
     client = TestClient(app)
     code, body = get("/v1/signals", client)
     assert code == 200
@@ -163,3 +168,114 @@ def test_carry_signal_type_and_asset_plan() -> None:
     assert eth["carry"] is None
     code, hist = get("/v1/signals/history", client, limit=10)
     assert [x["status"] for x in hist["carry"]] == ["open"]
+
+
+class _BrokenQuarterly:
+    def latest(self, quote: str, exchange: str, since_ms: int) -> list[Any]:
+        raise RuntimeError("baza niedostępna")
+
+
+def test_quarterly_plans_in_signals_and_asset() -> None:
+    """S12a: plany kontraktów kwartalnych w `/v1/signals` i na stronie waluty (tylko jej
+    kontrakty), wyliczone `quarterly_views` z najnowszych cen; błąd odczytu: pusta lista, reszta
+    odpowiedzi działa; bez czytnika: pusta lista."""
+    from goatcash.signals.api import (  # noqa: PLC0415
+        InMemoryQuarterlyReader,
+        QuarterlyRow,
+        load_quarterly,
+        quarterly_views,
+    )
+
+    now = clock()
+    now_ms = int(now.timestamp() * 1000)
+    h = 3_600_000
+    ts = now_ms // h * h - h
+    rows = [
+        QuarterlyRow("BTC", "BTCUSDT_270326", ts + h + 90 * 86_400_000, ts, 100_000.0, 102_000.0),
+        QuarterlyRow("ETH", "ETHUSDT_270326", ts + h + 90 * 86_400_000, ts, 3_000.0, 3_003.0),
+    ]
+    app = create_app(
+        reader(), signal_reader=signals(), quarterly_reader=InMemoryQuarterlyReader(rows),
+        clock=clock,
+    )  # fmt: skip
+    client = TestClient(app)
+    code, body = get("/v1/signals", client)
+    assert code == 200
+    q = {x["contract"]: x for x in body["quarterly"]}
+    want = {v.contract: v for v in quarterly_views(load_quarterly(), rows, now_ms)}
+    assert set(q) == set(want) == {"BTCUSDT_270326", "ETHUSDT_270326"}
+    assert q["BTCUSDT_270326"]["signal"] is True  # 2% na 90 dni po kosztach: ok. 7% rocznie
+    assert q["ETHUSDT_270326"]["signal"] is False
+    assert q["ETHUSDT_270326"]["no_signal"] == "ponizej_progu"
+    for c, v in want.items():
+        assert q[c]["annual"] == pytest.approx(v.annual)
+        assert q[c]["test_positive"] == 1.0
+    code, body = get(f"/v1/assets/{asset_public_id('BTC')}/signal", client)
+    assert code == 200
+    assert [x["contract"] for x in body["quarterly"]] == ["BTCUSDT_270326"]
+    broken = create_app(
+        reader(), signal_reader=signals(), quarterly_reader=_BrokenQuarterly(), clock=clock
+    )
+    code, body = get("/v1/signals", TestClient(broken))
+    assert code == 200
+    assert body["quarterly"] == []
+    code, body = get("/v1/signals")
+    assert body["quarterly"] == []
+
+
+def test_carry_type_from_latest_weekly_training() -> None:
+    """S11 (decyzja S30): typ carry z nowszego z modeli (pakiet albo ostatni trening w bazie),
+    z datą treningu; bez treningu przez 2 tygodnie wyłączony z powodem; błąd odczytu bazy =
+    konfiguracja z pakietu."""
+    import copy  # noqa: PLC0415
+    import json  # noqa: PLC0415
+    from importlib.resources import files  # noqa: PLC0415
+
+    from goatcash.signals._impl.carry_train import carry_status  # noqa: PLC0415
+    from goatcash.signals._impl.governor import Backtest  # noqa: PLC0415
+    from goatcash.signals.api import InMemoryCarryStore, StoredCarryModel  # noqa: PLC0415
+
+    raw = files("goatcash.signals").joinpath("config/carry/carry.json").read_text("utf-8")
+    doc = copy.deepcopy(json.loads(raw))
+    good = {"n": 20, "hit_rate": 0.8, "mean_net": 0.001}
+    trained = clock() - timedelta(days=1)  # zegar testów: 14.01.2026, pakiet jest „z przyszłości”
+    doc["trained_at"] = trained.isoformat()
+    doc["recent_365d"] = good
+    doc["entry_1h"]["recent_365d"] = good
+    doc["entry_1h"]["walk_forward"] = doc["walk_forward"]
+    wf = Backtest(**doc["walk_forward"])
+    wf1 = Backtest(**doc["entry_1h"]["walk_forward"])
+    doc["status"] = carry_status(wf, good, wf1, good).value
+    assert doc["status"] == "testowy"
+    store = InMemoryCarryStore()
+    store.models.append(
+        (StoredCarryModel(doc["model"]["artifact_id"], doc["model"]["manifest_sha256"],
+                          int(trained.timestamp() * 1000), doc), {})
+    )  # fmt: skip
+    app = create_app(reader(), signal_reader=signals(), carry_reader=store, clock=clock)
+    code, body = get("/v1/signals", TestClient(app))
+    assert code == 200
+    t = body["carry_type"]
+    assert t["status"] == "testowy"
+    assert t["trained_at"].startswith("2026-01-13T01:00:00")
+    assert t["retrain_days"] == 7
+    assert t["entry_1h_recent_n"] == 20
+    assert t["disabled_reasons"] == []
+
+    def later() -> datetime:
+        return trained + timedelta(days=14, minutes=1)
+
+    stale = create_app(reader(), signal_reader=signals(), carry_reader=store, clock=later)
+    code, body = get("/v1/signals", TestClient(stale))
+    assert body["carry_type"]["status"] == "wyłączony"
+    assert body["carry_type"]["disabled_reasons"] == ["model_nieaktualny"]
+
+    class Broken(InMemoryCarryStore):
+        def latest_model(self) -> Any:
+            raise RuntimeError("baza niedostępna")
+
+    broken = create_app(reader(), signal_reader=signals(), carry_reader=Broken(), clock=clock)
+    code, body = get("/v1/signals", TestClient(broken))
+    assert code == 200
+    assert body["carry_type"]["status"] == "wyłączony"
+    assert "brak_przewagi_w_ostatnim_roku" in body["carry_type"]["disabled_reasons"]

@@ -27,13 +27,23 @@ from goatcash.signals._impl.carry import (
     settle_carry,
 )
 from goatcash.signals._impl.carry import FEATURES as CARRY_FEATURES
+from goatcash.signals._impl.carry import RECENT_MIN_N as CARRY_RECENT_MIN_N
 from goatcash.signals._impl.carry_job import ENTER_WINDOW_MS as CARRY_ENTER_WINDOW_MS
 from goatcash.signals._impl.carry_job import (
+    FUTURE_SLACK_MS,
+    HISTORY_FROM_MS,
+    MAX_MODEL_AGE_MS,
+    TRAIN_EVERY_MS,
+    TRAIN_RETRY_MS,
     CarryConfig,
     CarryJob,
     CarryRun,
+    IncompleteHistoryError,
     StaleCarryDataError,
+    complete_bases,
+    config_from_doc,
     load_carry,
+    stored_config,
 )
 from goatcash.signals._impl.carry_store import (
     CarryData,
@@ -42,7 +52,9 @@ from goatcash.signals._impl.carry_store import (
     PostgresCarryData,
     PostgresCarryStore,
     StoredCarry,
+    StoredCarryModel,
 )
+from goatcash.signals._impl.carry_train import TrainedCarry, train_carry
 from goatcash.signals._impl.catalog import ModelPin, SignalType, TypesConfig, load_types, parse
 from goatcash.signals._impl.features import EXTRA, RANK_COLS, cross_section
 from goatcash.signals._impl.funding import (
@@ -85,9 +97,12 @@ from goatcash.signals._impl.paths import (
     ConfidentView,
     FutureCheck,
     FuturePaths,
+    MacroEvent,
     confident,
     confident_set,
     load_future_check,
+    macro_calendar,
+    macro_event_in,
     reliable,
     simulate,
 )
@@ -103,6 +118,16 @@ from goatcash.signals._impl.plan import (
     worst_entry,
 )
 from goatcash.signals._impl.predictor import ModelPredictor
+from goatcash.signals._impl.quarterly import (
+    InMemoryQuarterlyReader,
+    PostgresQuarterlyReader,
+    QuarterlyConfig,
+    QuarterlyReader,
+    QuarterlyRow,
+    QuarterlyView,
+    load_quarterly,
+    quarterly_views,
+)
 from goatcash.signals._impl.settle import CLOSED, STALE_MS, Bar, Position, expire, is_live, settle
 from goatcash.signals._impl.store import (
     MAX_WRITE_LAG_MS,
@@ -123,11 +148,15 @@ __all__ = [
     "CARRY_ENTER_WINDOW_MS",
     "CARRY_FEATURES",
     "CARRY_HOURS",
+    "CARRY_RECENT_MIN_N",
     "CLOSED",
     "CONFIRM_HIT",
     "DISABLE_HIT",
     "EXTRA",
+    "FUTURE_SLACK_MS",
+    "HISTORY_FROM_MS",
     "HOUR_MS",
+    "MAX_MODEL_AGE_MS",
     "MAX_SAME_SIDE",
     "MAX_WRITE_LAG_MS",
     "MIN_CONFIDENCE",
@@ -144,6 +173,8 @@ __all__ = [
     "TIME",
     "TOUCH_GRID",
     "TP",
+    "TRAIN_EVERY_MS",
+    "TRAIN_RETRY_MS",
     "UNKNOWN",
     "VOL_WINDOW",
     "WINDOW",
@@ -170,9 +201,12 @@ __all__ = [
     "FuturePaths",
     "InMemoryCarryStore",
     "InMemoryFundingReader",
+    "InMemoryQuarterlyReader",
     "InMemorySignalStore",
+    "IncompleteHistoryError",
     "Labels",
     "LateWriteError",
+    "MacroEvent",
     "Market",
     "ModelPin",
     "ModelPredictor",
@@ -181,9 +215,14 @@ __all__ = [
     "PostgresCarryData",
     "PostgresCarryStore",
     "PostgresFundingReader",
+    "PostgresQuarterlyReader",
     "PostgresSignalReader",
     "PostgresSignalStore",
     "Predictor",
+    "QuarterlyConfig",
+    "QuarterlyReader",
+    "QuarterlyRow",
+    "QuarterlyView",
     "Reason",
     "Rejected",
     "RunResult",
@@ -197,7 +236,9 @@ __all__ = [
     "StaleCarryDataError",
     "Status",
     "StoredCarry",
+    "StoredCarryModel",
     "StoredSignal",
+    "TrainedCarry",
     "TypesConfig",
     "barrier_prices",
     "calendar_month",
@@ -205,8 +246,10 @@ __all__ = [
     "calibrate_funding",
     "carry_labels",
     "carry_panel",
+    "complete_bases",
     "confident",
     "confident_set",
+    "config_from_doc",
     "cross_section",
     "expected_net",
     "expire",
@@ -220,11 +263,15 @@ __all__ = [
     "load_funding",
     "load_future_check",
     "load_model",
+    "load_quarterly",
     "load_types",
+    "macro_calendar",
+    "macro_event_in",
     "make_plan",
     "market_from_closes",
     "parse",
     "position_size",
+    "quarterly_views",
     "reasons",
     "reliable",
     "save_model",
@@ -234,6 +281,8 @@ __all__ = [
     "simulate",
     "spec_of",
     "status",
+    "stored_config",
+    "train_carry",
     "walk_forward",
     "worst_entry",
 ]

@@ -753,6 +753,8 @@ DisabledReason = Literal[
     "pewnosc_zawyzona",
     "wynik_niedodatni",
     "brak_przewagi_w_ostatnim_roku",
+    "brak_przewagi_przy_wejsciu_po_1h",
+    "model_nieaktualny",
 ]
 Price = Annotated[float, Field(gt=0)]
 
@@ -874,10 +876,64 @@ class CarryTypeInfo(Model):
     recent_n: int = Field(ge=0, description="sygnały w ostatnich 365 dniach testu")
     recent_hit_rate: float = Field(ge=0, le=1)
     recent_mean_net: float
+    entry_1h_recent_n: int = Field(
+        ge=0, description="sygnały w ostatnich 365 dniach testu przy wejściu godzinę po decyzji"
+    )
+    entry_1h_recent_hit_rate: float = Field(ge=0, le=1)
+    entry_1h_recent_mean_net: float
+    trained_at: Timestamp = Field(description="ostatni trening modelu (worker, raz w tygodniu)")
+    retrain_days: int = Field(ge=1, description="co ile dni model trenuje się od nowa")
+    max_model_age_days: int = Field(
+        ge=1, description="po tylu dniach od ostatniego udanego treningu typ się wyłącza"
+    )
+    recent_min_n: int = Field(
+        ge=1, description="najmniej sygnałów w ostatnich 365 dniach testu, żeby typ działał"
+    )
     by_year: list[CarryYear] = Field(description="wynik testu w kolejnych latach")
     live_settled: int = Field(ge=0)
     live_hit_rate: float | None = Field(ge=0, le=1)
     live_mean_net: float | None
+
+
+class QuarterlyPlan(Model):
+    """Kup spot, sprzedaj kontrakt kwartalny, trzymaj do wygaśnięcia (S12a, decyzja S28): zysk
+    znany przy wejściu; sygnał tylko przy premii po kosztach ≥ progu w skali roku i 14–120 dniach
+    do wygaśnięcia (w teście zysk w 100% takich wejść)."""
+
+    asset: Symbol
+    exchange: Literal["binance"]
+    contract: str = Field(description="kontrakt kwartalny USDT-M, np. BTCUSDT_270326")
+    expiry: Timestamp = Field(
+        description="wygaśnięcie 08:00 UTC (rozliczenie: średnia indeksu z 07:30–08:00)"
+    )
+    as_of: Timestamp = Field(description="zamknięcie świecy 1 h, z której są ceny")
+    spot: Price
+    future: Price
+    days: float = Field(gt=0, description="dni do wygaśnięcia")
+    premium: float = Field(description="cena kontraktu / spot − 1")
+    locked: float = Field(description="zysk do wygaśnięcia po kosztach (nominał jednej nogi)")
+    annual: float = Field(description="`locked` w skali roku")
+    signal: bool
+    no_signal: Literal["ponizej_progu", "za_krotko", "za_dlugo"] | None
+    threshold_annual: float = Field(gt=0, description="próg sygnału w skali roku")
+    min_days: int = Field(ge=1, description="najmniej dni do wygaśnięcia przy sygnale")
+    max_days: int = Field(ge=1, description="najwięcej dni do wygaśnięcia przy sygnale")
+    cost: float = Field(ge=0, description="koszty czterech stron zleceniami z limitem")
+    test_entries: int = Field(ge=1, description="wejścia z premią ≥ progu w teście")
+    test_contracts: int = Field(ge=1)
+    test_positive: float = Field(ge=0, le=1, description="odsetek wejść z zyskiem w teście")
+    test_mean: float
+    test_min: float = Field(description="najgorszy wynik w teście")
+    test_worst_short: float = Field(
+        ge=0,
+        description="najgorszy ruch przeciw krótkiej nodze w teście (zamknięcia godzinowe, "
+        "dolne oszacowanie): tyle depozytu potrzeba bez zabezpieczenia spotem",
+    )
+    test_exit_gap: float = Field(
+        ge=0, description="najwięcej: sprzedaż spotu w oknie rozliczenia vs cena rozliczenia"
+    )
+    test_from: date
+    test_to: date
 
 
 class SignalsNow(Model):
@@ -887,6 +943,10 @@ class SignalsNow(Model):
     signals: list[TradeSignal]
     carry: list[CarrySignal] = Field(description="otwarte sygnały carry")
     carry_type: CarryTypeInfo | None = Field(description="typ carry (null: niedostępny)")
+    quarterly: list[QuarterlyPlan] = Field(
+        description="kontrakty kwartalne (S12a): plan albo brak sygnału z powodem; pusto bez "
+        "świeżych cen"
+    )
     types: list[SignalTypeInfo]
     enabled_types: int = Field(ge=0)
     walk_forward_from: date = Field(description="pierwszy dzień wyniku walk-forward poza próbą")
@@ -932,6 +992,7 @@ class AssetSignal(Model):
     reason: str | None = Field(description="dlaczego brak sygnału (null, gdy sygnał jest)")
     last_closed: TradeSignal | None = Field(description="ostatni zamknięty sygnał waluty")
     carry: CarrySignal | None = Field(description="otwarty sygnał carry tej waluty")
+    quarterly: list[QuarterlyPlan] = Field(description="kontrakty kwartalne tej waluty (S12a)")
     enabled_types: int = Field(ge=0)
     min_signals: int = Field(
         ge=1, description="najmniejsza liczba sygnałów, od której strażnik ocenia wynik (S8)"
@@ -997,6 +1058,14 @@ class ConfidentMonth(Model):
     months: int = Field(ge=1, description="miesiące testu w bieżącym koszyku wahań")
 
 
+class MacroEventOut(Model):
+    """Publikacja makro w horyzoncie prognozy (krok S13, decyzja S31): decyzja Fed (FOMC,
+    komunikat 14:00 czasu Nowego Jorku) albo dane o inflacji w USA (CPI, 8:30)."""
+
+    kind: Literal["FOMC", "CPI"]
+    at: Timestamp
+
+
 class ConfidentForecast(Model):
     """Pasma conformal (wysoka i prawdziwa pewność) i prognoza wahań na dobę (S8, S25), granice
     dotknięcia i 30 dni (S10, S27). Kalibracja i pokrycie w koszyku wahań takim jak teraz. Tylko
@@ -1029,6 +1098,17 @@ class ConfidentForecast(Model):
     volatility_cases: int | None = Field(ge=1)
     period_from: date
     period_to: date
+    macro_event: MacroEventOut | None = Field(
+        description="pierwsza publikacja makro w horyzoncie (null: brak w znanym kalendarzu)"
+    )
+    macro_unknown: bool = Field(
+        description="horyzont poza znanym kalendarzem publikacji (traktowany jak z publikacją)"
+    )
+    macro_omitted: int = Field(
+        ge=0,
+        description="część `omitted`: prognozy pominięte, bo w dni z publikacją w horyzoncie "
+        "w teście nie trzymały pewności (krok S13)",
+    )
 
 
 class FundingBandOut(Model):

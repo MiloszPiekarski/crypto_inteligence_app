@@ -23,6 +23,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libgomp1=14.2.0-19 \
     && rm -rf /var/lib/apt/lists/*
 RUN useradd --create-home --uid 10001 goatcash
+# E20a (krok M1, decyzja M30): punkt montowania archiwum strumienia; nowy wolumen nazwany
+# dziedziczy właściciela z obrazu, więc proces bez roota może do niego pisać.
+RUN mkdir -p /data/stream && chown goatcash:goatcash /data/stream
 COPY --from=build --chown=goatcash:goatcash /app/.venv /app/.venv
 # Konfiguracja Alembic: migracje uruchamiane z obrazu (`alembic upgrade head` w /app) przy
 # wdrożeniu (deploy-staging.yml, E3). Skrypty migracji są w pakiecie goatcash.migrations.

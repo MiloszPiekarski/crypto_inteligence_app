@@ -1,0 +1,44 @@
+# Niezależna recenzja kroku M1, PR (a1): moduł `goatcash.stream` (16.12.2026)
+
+- **Co recenzowano:** `services/platform/src/goatcash/stream/` (parsery OKX i Bybit, lokalny
+  arkusz, agregaty minutowe, kontrola jakości, transport, rejestrator, CLI), testy
+  `services/platform/tests/stream/`, workflow `.github/workflows/stream-record.yml` i jego
+  test statyczny, kontrakt import-linter, zależność `aiohttp`.
+- **Dlaczego obowiązkowo:** workflow używa sekretu (klucz SSH wdrożeń), a `CLAUDE.md`
+  („Tryb ścieżki pracy”, pkt 5) wymaga niezależnego recenzenta przy obsłudze sekretów.
+- **Kto:** osobny agent, tylko odczyt; tezy sprawdził własnymi skryptami (np. hierarchia
+  wyjątków zainstalowanego aiohttp 3.14.5, odtworzenie luki arkusza ze 100 zmianami).
+- **Wynik:** 2 blokery, 7 ważnych, 8 drobnych. Wszystkie poprawione w tym samym PR, każda
+  z testem, który bez poprawki pada (40 testów modułu, wcześniej 33).
+
+## Ustalenia i poprawki
+
+| Nr  | Waga   | Ustalenie                                                                                                     | Poprawka (plik)                                                                                                                                                                                                                                              |
+| --- | ------ | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | BLOKER | Po luce arkusz nigdy nie wraca (nikt nie prosi o migawkę), a licznik luk rośnie z każdą zmianą                | `Pipeline` przy luce dopisuje do `requests` ponowną subskrypcję kanału arkusza pary; transport wysyła je z `outbox`; luka liczona raz, odrzucone zmiany osobno (`BookNotReadyError`, `book_dropped`); test: luka, 100 zmian, migawka → 1 luka, arkusz gotowy |
+| 2   | BLOKER | `WSServerHandshakeError`, `ServerDisconnectedError` i inne błędy aiohttp kończą połączenie na stałe           | `RECONNECT_ERRORS` z `aiohttp.ClientError` i `aiohttp.WebSocketError`; test z odmową uzgodnienia 403                                                                                                                                                         |
+| 3   | WAŻNE  | Zła wiadomość albo odrzucona subskrypcja zrywa połączenie w pętli                                             | `Pipeline.handle` zamienia `ParseError` i `ExchangeError` na liczniki i logi; strumień płynie dalej; test                                                                                                                                                    |
+| 4   | WAŻNE  | Kod wyjścia nagrywania 0 nawet bez danych z całej giełdy                                                      | `RecordResult` z liczbą wiadomości z danymi na adres i błędami połączeń; kod ≠ 0, gdy któryś adres nic nie dał; test                                                                                                                                         |
+| 5   | WAŻNE  | Transakcja ze starszej, niezamkniętej minuty trafia do bieżącej                                               | spóźniona = starsza niż minuta otwarta albo zamknięte; test na nieposortowanym wejściu                                                                                                                                                                       |
+| 6   | WAŻNE  | Fałszywe skoki na stablecoinach (ruch o jeden krok ceny > 8σ); zwrot po dziurze porównywany z σ jednej minuty | próg ruchu ≥ 0,2% w minutę; próg skali √(liczba minut) po dziurze, do historii tylko zwroty 1 min; testy                                                                                                                                                     |
+| 7   | WAŻNE  | Para, która nigdy nic nie przysłała, nigdy nie jest „nieświeża”                                               | `FreshnessTracker.expect` z czasem startu; klucz z rynkiem (spot/perp); test                                                                                                                                                                                 |
+| 8   | WAŻNE  | OKX `trades` łączy dopasowania (pole `count`): inna miara niż Bybit; `liquidation-orders` to próbka           | kanał `trades-all` (adres business, jedna transakcja na wiadomość); różnice opisane w docstringu parsera (decyzja M29)                                                                                                                                       |
+| 9   | WAŻNE  | Długa linia base64 w logu może zostać ucięta                                                                  | linie po 76 znaków, rozmiar przed i po kompresji; nagranie skrócone do 60 s i 2 par                                                                                                                                                                          |
+| 10  | DROBNE | `docker run` bez ograniczeń; `set -o pipefail` bez potoku                                                     | `--memory 512m --cpus 1 --cap-drop ALL --security-opt no-new-privileges --read-only`; `pipefail` usunięty; test                                                                                                                                              |
+| 11  | DROBNE | Sortowanie kaset po zegarze może zmienić kolejność przy korekcie NTP                                          | sortowanie usunięte (kolejność odbioru)                                                                                                                                                                                                                      |
+| 12  | DROBNE | `BookMinuteSampler` bez `flush`: ostatnia minuta ginie                                                        | `flush(now)` jak w agregatorze transakcji; `Pipeline.flush` po każdej wiadomości                                                                                                                                                                             |
+| 13  | DROBNE | `--pairs 0` nagrywa całe uniwersum; ujemne nie odrzucane                                                      | `Feed.from_universe` przyjmuje 1–20, CLI zgłasza błąd; test                                                                                                                                                                                                  |
+| 14  | DROBNE | Ping Bybit tylko po 20 s ciszy                                                                                | ping na stałym zegarze co `ping_interval_s` bez względu na ruch                                                                                                                                                                                              |
+| 15  | DROBNE | Ciągłość Bybit tylko monotoniczna                                                                             | bez zmian do kasety z serwera (PR a2), zapisane w M25; wtedy zaostrzenie do `u + 1`                                                                                                                                                                          |
+| 16  | DROBNE | `goatcash.stream` tylko w kontrakcie `marketdata`                                                             | dopisany do `source_modules` wszystkich kontraktów modułów (16 kontraktów zachowanych)                                                                                                                                                                       |
+| 17  | DROBNE | Test workflow nie sprawdza, że klucz jest tylko w `env`                                                       | test: jeden krok z kluczem, wartość w `env`, brak `secrets.` w `run`                                                                                                                                                                                         |
+
+## Co recenzja potwierdziła
+
+Workflow nie jest słabszy niż `marketdata-probe.yml` (klucz przez `env`, brak wyrażeń
+`${{` w poleceniach, `permissions: {}`, środowisko `staging`, usunięcie klucza w
+`always()`, stałe polecenie zdalne); kaseta w logu zawiera tylko dane publiczne. Parsery
+zgodne z dokumentacją (świece OKX na adresie business, `posSide` i tryb net likwidacji OKX,
+`S=Buy` w `allLiquidation` Bybit = zlikwidowana pozycja długa, `cts` arkusza Bybit, spot
+`tickers` jako obiekt, najwyżej 10 tematów w jednej wiadomości spot). Testy arkusza
+i metryk sprawdzają z niezależnym odtworzeniem.

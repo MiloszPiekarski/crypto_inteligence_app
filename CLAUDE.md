@@ -8,6 +8,13 @@ wersja w Claude Docs to archiwum). **Na początku każdej rozmowy przeczytaj
 (w ścieżce pracy: przy domknięciu etapu), oraz `docs/lekcje.md` (błędy z poprzednich etapów,
 których nie powtarzamy).
 
+**Od 16.12.2026 obowiązuje ścieżka produktu** (ADR-0013, decyzja właściciela „ok. koniec
+inzynierki. chce dokonczyc produkt”): to, co pominęła ścieżka pracy, w
+`docs/produkt/inwentaryzacja.md`; podział na rozmowy 02–11, własność plików, migracje i CI
+w `docs/produkt/koordynacja.md`; prompty w `docs/produkt/rozmowy/`; sposób pracy w sekcji
+„Tryb ścieżki produktu” niżej. Ścieżki sygnałów (E19) i Mózgu AI (E20, E21) biegną dalej
+równolegle w swoich trybach; czego przejęły, rozmowy produktu nie robią.
+
 **Teraz obowiązuje ścieżka sygnałów** (od 13.12.2026, ADR-0011): kolejność kroków S0–S6
 w tabeli „Ścieżka sygnałów” w `docs/dokumentacja/roadmapa.md` (pełny opis: karta E19),
 bramki G19a, G19b, G19c w `docs/dokumentacja/testy.md` (sekcja 3b), sposób pracy w sekcji
@@ -15,6 +22,18 @@ bramki G19a, G19b, G19c w `docs/dokumentacja/testy.md` (sekcja 3b), sposób prac
 prac”) jest zakończona; jej sposób pracy („Tryb ścieżki pracy”) obowiązuje dalej tam, gdzie
 tryb sygnałów nie mówi inaczej. Wszystko odłożone jest opisane w roadmapie jako
 „⏸ odłożone (produkt)” albo „Dokończenie w ścieżce produktu”.
+
+**Plan docelowy: Mózg AI** (od 16.12.2026, ADR-0012): specyfikacja właściciela
+`docs/dokumentacja/mozg-ai.md`, kroki M0–M7 w tabeli „Ścieżka Mózgu AI” w roadmapie (karty
+E20 i E21; krok M7 = bot E14), bramki G20a–G20c i G21a–G21c w `testy.md` (sekcja 3c).
+Każdy krok zaczyna się dopiero po bramce poprzedniego. Sposób pracy jak w „Tryb ścieżki
+sygnałów”. Do scalenia S13 (druga rozmowa właściciela) kod E20 powstaje tylko w nowych
+plikach i modułach (ADR-0012, decyzja M6). **Zasada pewności w Mózgu AI (W1, decyzja
+właściciela 16.12.2026):** karta A/B tylko przy dolnej granicy oczekiwanego wyniku po
+kosztach > 0 (5. percentyl bootstrapu, czyli pewność przewagi ≥ 95%); jedyna liczba
+nazywana „pewnością” to pewność przewagi; trafność transakcji tylko jako fakt historyczny
+ze średnią wygraną i stratą (ADR-0012). Sygnały E19 bez zmian (pkt 2 niżej). W3 (budżet
+LLM) i W4 (serwer) czekają na „tak” właściciela z kwotą albo liczbami.
 
 Zasady pracy:
 
@@ -33,8 +52,42 @@ Zasady pracy:
   własnych kolorów i animacji, stany, telefon, lista kontrolna w opisie PR); pilnuje tego
   `apps/web/test/spojnosc-kina.test.ts` (cel `web-kino-consistency-test` w G12p3; prośba
   właściciela 07.12.2026).
-- Sposób współpracy z asystentem: „Tryb ścieżki pracy” (teraz) i „Zasady współpracy”
-  (pełne, po powrocie do produktu), sekcje niżej.
+- Sposób współpracy z asystentem: „Tryb ścieżki produktu” (od 16.12.2026), „Tryb ścieżki
+  sygnałów” (rozmowy E19) i „Tryb ścieżki pracy” (zakończony; pkt 9–11 obowiązują dalej przez
+  odwołania), sekcje niżej; „Zasady współpracy” tam, gdzie tryby nie mówią inaczej.
+
+## Tryb ścieżki produktu (obowiązuje od 16.12.2026)
+
+Decyzja asystenta, zgoda ogólna właściciela 16.12.2026 (ADR-0013 pkt 5; właściciel może ją
+zmienić jednym zdaniem). Zastępuje powrót pełnych „Zasad współpracy” z procedury przełączenia,
+bo właściciel chce pracować dalej szybko i autonomicznie.
+
+1. **Zakres:** rozmowy 02–11 (`docs/produkt/koordynacja.md`, „Podział na rozmowy”) według
+   `docs/produkt/inwentaryzacja.md`; punktów przejętych przez E19 albo Mózg AI (🔀) nie
+   robimy. Każda rozmowa produktu ma prompt w `docs/produkt/rozmowy/` i własny plik stanu
+   `docs/produkt/stan/NN.md`.
+2. **Autonomia i scalanie** jak w „Tryb ścieżki pracy”, pkt 2, 9 i 10: sesja w chmurze, PR do
+   `main` z etykietą etapu, poprawki do zielonego CI, asystent sam scala po zielonych `ci-ok`,
+   `gate-guard` i CodeQL; decyzje zapisywane jako „decyzja asystenta, zgoda ogólna
+   właściciela 16.12.2026”.
+3. **1–3 PR-y na etap** (mały PR z dowodem bramki poza limitem); CI raz na końcu PR, wcześniej
+   testy lokalne.
+4. **Pełne bramki** z `testy.md` (sekcja 3) jako warunek zaliczenia etapu; ✅ tylko z dowodem
+   (`docs/gates/G<nr>.passed.json`). `gate-guard` sprawdza mapę `produkt`; reguła przejściowa
+   dla etykiet trwających rozmów: ADR-0013 pkt 4.
+5. **Niezależny recenzent** (osobny agent) obowiązkowo przy bezpieczeństwie (logowanie, JWT,
+   uprawnienia, warstwa LLM i wstrzykiwanie poleceń), sekretach, kontroli bramek
+   (`gates/requirements.yaml`, `scripts/gate_guard.py`, `gate_pass.py`, `check_requirements.py`,
+   `gate-guard.yml`) i pieniądzach (bot, E14); recenzja w `docs/recenzje/`.
+6. **Twarde stopy** (asystent zatrzymuje się i czeka na „tak” właściciela, resztę pracy
+   prowadzi dalej): wszystko, co kosztuje (np. płatny serwer w E16, płatne dane, LLM ponad
+   budżet); wszystko nieodwracalne na prawdziwych zasobach; prawdziwy handel i pieniądze:
+   **bot E14 pracuje wyłącznie w trybie papierowym i na testnecie, dopóki właściciel jawnie
+   nie zdecyduje inaczej**; klucze i konsole właściciela. Płatne próby LLM według „Tryb
+   ścieżki pracy”, pkt 11.
+7. **Podpisy commitów i Graphify zostają wyłączone**; ich powrót to decyzja właściciela.
+8. **Współistnienie rozmów:** zasady w `docs/produkt/koordynacja.md` (pliki wspólne
+   i próbne scalenie, migracje Alembic, CI i wdrożenia, Dependabot, „Zanim zaczniesz”).
 
 ## Tryb ścieżki sygnałów (obowiązuje od 13.12.2026)
 
@@ -46,7 +99,8 @@ właściciela, a `app.goatcash.app` to środowisko testowe.
 1. **Zakres:** kroki S0–S6 z tabeli „Ścieżka sygnałów” w roadmapie, po kolei; karta E19.
 2. **Warunek właściciela:** żaden sygnał ani wynik pokazany jako „pewność” nie może być
    w okolicy 50%: sygnał tylko przy skalibrowanej pewności ≥ 60% i oczekiwanym wyniku po
-   kosztach > 0, inaczej „Brak sygnału” (ADR-0011, pkt 2; decyzja S7). Liczby z eksperymentów
+   kosztach > 0, inaczej „Brak sygnału” (ADR-0011, pkt 2; decyzja S7). W Mózgu AI
+   (E20–E21) ten warunek realizuje zasada pewności przewagi ≥ 95% (ADR-0012, W1). Liczby z eksperymentów
    raportujemy uczciwie, także gdy przewagi nie ma.
 3. **Zakazy z tematu pracy nie obowiązują:** słowa „kup”, „sprzedaj”, „zamknij” i tryb
    rozkazujący są dozwolone w komunikatach i na stronie; kontrola języka sprawdza tylko
@@ -60,7 +114,10 @@ właściciela, a `app.goatcash.app` to środowisko testowe.
    asystenta, zgoda ogólna właściciela 13.12.2026”). Prawdziwe zlecenia na giełdzie (bot,
    E14) uruchamia wyłącznie właściciel.
 
-## Tryb ścieżki pracy (obowiązuje od 26.11.2026 do powrotu do produktu)
+## Tryb ścieżki pracy (obowiązywał od 26.11.2026 do 16.12.2026; zakończony, ADR-0013)
+
+Zapis historyczny. Punkty 2, 9, 10 i 11 obowiązują dalej przez odwołania z „Tryb ścieżki
+produktu” i „Tryb ścieżki sygnałów”.
 
 Decyzja właściciela 26.11.2026, ADR-0008. Projekt realizuje teraz **ścieżkę pracy
 inżynierskiej**: etapy z tabeli „Kolejność prac” na początku `docs/dokumentacja/roadmapa.md`,
@@ -106,8 +163,9 @@ produktu (`docs/start-nowej-rozmowy.md`, sekcja „Przełączenie na ścieżkę 
    w `roadmapa.md` (tabela „Kolejność prac” i karta etapu) i `testy.md` (sekcja 3a), raport
    `docs/gates/G<nr>p.md`, `G<nr>p.passed.json` z `gate_pass.py`, `docs/stan-pracy.md`,
    `docs/praca/README.md` i `metody.md`, README (status), `docs/lekcje.md`.
-8. **CI szybsze:** obrazy w PR tylko przy zmianie zależności i `Dockerfile`, bramka na
-   macOS tylko przy zmianach skryptów powłoki (`testy.md`, sekcja 4); na `main` wszystko.
+8. **CI szybsze:** obrazy w PR tylko przy zmianie zależności i `Dockerfile`, bramki na
+   macOS w PR tylko z etykietą `macos` (decyzja właściciela 16.12.2026; `testy.md`,
+   sekcja 4); na `main` wszystko. PR zmieniający skrypty powłoki dostaje etykietę `macos`.
 9. **Autonomia asystenta (decyzja właściciela 04.12.2026: „daje zgody na wszystko … niech
    sam scala i wszystko w obrębie PROJEKTU niech robi sam”, wybór „Scala i bez podpisów”):**
    asystent pracuje bez przerw na odpowiedzi właściciela: sam uruchamia komendy w swojej
