@@ -315,3 +315,17 @@ def test_report_checks_liquidation_sampling_per_second(tmp_path: Path) -> None:
         "okx": {"seconds": 2, "max_per_second": 1, "multi_seconds": 0},
     }
     assert "próbkowanie" in render_markdown(report)
+
+
+def test_daily_parquet_tables_count_towards_space(tmp_path: Path) -> None:
+    root = tmp_path / "stream"
+    build_archive(root, WINDOW[:5], [])
+    feed = Feed(symbols=("BTC-USDT",), stables=())
+    before = build_report(root, feed, now_ms=NOW, days=1)["bytes_by_day"]
+    for table in ("candles_1m", "book_1m"):
+        (root / "parquet" / table).mkdir(parents=True)
+        (root / "parquet" / table / "2026-12-01.parquet").write_bytes(b"x" * 1000)
+    (root / "parquet" / "_done").mkdir()
+    (root / "parquet" / "_done" / "2026-12-01.json").write_text("{}")
+    after = build_report(root, feed, now_ms=NOW, days=1)["bytes_by_day"]
+    assert after["2026-12-01"] == before["2026-12-01"] + 2000

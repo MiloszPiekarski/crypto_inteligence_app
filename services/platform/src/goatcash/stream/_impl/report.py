@@ -12,8 +12,9 @@ Liczy z wolumenu `streamdata` (tylko odczyt), bez bazy i bez logów:
   (deterministyczna próbka, bo pełne przeliczenie tygodnia trwałoby godzinę): p50, p99;
 - **CPU i pamięć** z minutowych statystyk procesu w archiwum (`stats:minute`): p95 CPU
   procesu (% jednego rdzenia), p95 CPU serwera, maks. RSS, pokrycie minut (czas działania);
-- **miejsce**: bajty archiwum na dzień, historia, średni przyrost z pełnych dni i prognoza
-  na 12 miesięcy względem pojemności wolumenu (kryterium ≤ 70%, inaczej decyzja W4);
+- **miejsce**: bajty archiwum i dziennych tabel Parquet (decyzja M38) na dzień, historia,
+  średni przyrost z pełnych dni i prognoza na 12 miesięcy względem pojemności wolumenu
+  (kryterium ≤ 70%, inaczej decyzja W4);
 - **likwidacje** na giełdę (OKX `liquidation-orders` to próbka, decyzja M29);
 - **historia**: z manifestów serii pierwszy miesiąc z danymi, wiersze, brakujące minuty na rok
   i liczba par z danymi w każdym roku.
@@ -120,7 +121,7 @@ class Scan:
     news: Counter[str] = field(default_factory=Counter[str])
 
 
-def scan_archive(  # noqa: PLR0912
+def scan_archive(  # noqa: PLR0912, PLR0915
     root: Path, feed: Feed, since_ms: int, until_ms: int, latency_every: int = 50
 ) -> Scan:
     """Jedno przejście po archiwum z okna [since, until), plik po pliku, człon po członie."""
@@ -181,6 +182,13 @@ def scan_archive(  # noqa: PLR0912
                 hour = f"{day.name}/{path.name[:2]}"
                 if status.damaged and hour != current_hour:
                     scan.damaged_files.append(f"{exchange}/{day.name}/{path.name}")
+    # dzienne tabele Parquet (decyzja M38) też rosną z każdym dniem: wliczamy je do prognozy
+    since_day = datetime.fromtimestamp(since_ms / 1000, tz=UTC).strftime("%Y-%m-%d")
+    parquet = root / "parquet"
+    if parquet.is_dir():
+        for path in parquet.glob("*/*.parquet"):
+            if path.stem >= since_day:
+                scan.bytes_by_day[path.stem] += path.stat().st_size
     return scan
 
 

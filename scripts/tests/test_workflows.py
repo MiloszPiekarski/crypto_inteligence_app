@@ -364,7 +364,10 @@ def test_staging_logs_is_manual_and_readonly() -> None:
     assert "set -o pipefail" in remote
     assert "(Error|Exception|Timeout|Canceled): " in remote  # linia wyjątku poza kontekstem -A12
     # E20a (M1): zbieranie danych; ten sam wzorzec błędu compose co dla worker i api
-    assert "docker compose logs --no-color --since 24h stream stream-history" in remote
+    assert (
+        "docker compose logs --no-color --since 24h stream stream-history stream-compact" in remote
+    )
+    assert "compact_day" in remote
     assert remote.count('exit "$s"') == 4
     # alert pg_up/redis_up = 0: stan kontenerów i błędy eksporterów, nadal tylko odczyt
     assert "docker compose ps --all" in remote
@@ -608,6 +611,35 @@ def test_stream_history_service_is_isolated_and_hardened() -> None:
         "/data/stream",
     ]
     assert svc["pids_limit"] == 64
+
+
+def test_stream_compact_service_is_offline_and_hardened() -> None:
+    """E20a (decyzja M38): kompaktacja archiwum do Parquet bez żadnej sieci z wyjściem i bez
+    innych usług w swojej sieci, bez sekretów, tylko do odczytu poza wolumenem."""
+    compose = yaml.safe_load((ROOT / "infra/compose/staging/compose.yaml").read_text("utf-8"))
+    svc = cast(dict[str, object], compose["services"]["stream-compact"])
+    stream = cast(dict[str, object], compose["services"]["stream"])
+    for key in ("read_only", "cap_drop", "security_opt", "volumes", "environment", "tmpfs"):
+        assert svc[key] == stream[key], key
+    assert "env_file" not in svc
+    assert svc["networks"] == ["stream-offline"]
+    assert compose["networks"]["stream-offline"] == {"internal": True}
+    for name, other in compose["services"].items():
+        if name != "stream-compact":
+            assert "stream-offline" not in cast(list[str], other["networks"]), name
+    assert svc["command"] == [
+        "python",
+        "-m",
+        "goatcash.stream",
+        "compact",
+        "--root",
+        "/data/stream",
+        "--out",
+        "/data/stream/parquet",
+    ]
+    assert svc["pids_limit"] == 64
+    health = " ".join(cast(dict[str, list[str]], svc["healthcheck"])["test"])
+    assert "/tmp/goatcash-compact.heartbeat" in health  # noqa: S108  (tmpfs w kontenerze)
 
 
 def test_web_service_is_isolated_and_hardened() -> None:

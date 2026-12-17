@@ -288,6 +288,52 @@ services:
       start_period: 30s
     logging: *logging
 
+  stream-compact:
+    # E20a (Mózg AI, krok M1, decyzja M38): po każdym dniu UTC tabele Parquet z archiwum
+    # surowego (świece, transakcje, arkusz, likwidacje, derywaty, stablecoiny co minutę) w
+    # /data/stream/parquet, tym samym kodem co proces stream (Pipeline). Bez sieci (wewnętrzna
+    # sieć bez usług), bez bazy i sekretów; niższy priorytet procesora (nice 10). Co 10 min
+    # sprawdza, czy jest gotowy dzień bez znacznika w /data/stream/parquet/_done.
+    image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
+    restart: unless-stopped
+    command:
+      [
+        "python",
+        "-m",
+        "goatcash.stream",
+        "compact",
+        "--root",
+        "/data/stream",
+        "--out",
+        "/data/stream/parquet",
+      ]
+    environment:
+      GOATCASH_STREAM_PAUSED: ${GOATCASH_STREAM_PAUSED:-${GOATCASH_INGEST_PAUSED:-0}}
+    volumes:
+      - streamdata:/data/stream
+    networks: [stream-offline]
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    pids_limit: 64
+    stop_grace_period: 30s
+    healthcheck:
+      # Heartbeat co 10 s w przerwie i co 20 000 wiadomości w trakcie dnia.
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os,sys,time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/goatcash-compact.heartbeat') < 300 else 1)",
+        ]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging: *logging
+
   worker:
     # E7 (ścieżka pracy): cechy po candle.closed (E5), dowody agentów po features.ready,
     # Evaluator co godzinę, przekaźnik outbox (features.ready, evidence.published). Przy
@@ -442,6 +488,9 @@ networks:
   telegram-egress: {}
   # E20a (decyzja M30): wyjście procesu stream do WebSocketów giełd, bez innych usług w sieci
   stream-egress: {}
+  # E20a (decyzja M38): kompaktacja archiwum bez żadnego wyjścia i bez innych usług w sieci
+  stream-offline:
+    internal: true
 
 volumes:
   pgdata: {}
