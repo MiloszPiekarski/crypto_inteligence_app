@@ -1,6 +1,7 @@
 """Polecenia modułu stream (krok M1): `run` (proces zbierania na żywo do archiwum, usługa
 `stream` w Compose), `history` (świece 1 min z REST od 2020 r. do Parquet, usługa
-`stream-history`) i `record` (kasety do testów).
+`stream-history`), `report` (raport 7 dni dla bramki G20a, tylko odczyt wolumenu) i `record`
+(kasety do testów).
 
 `record --seconds N --out PLIK` nagrywa wiadomości ze wszystkich połączeń; `--out -` wypisuje
 kasetę jako gzip w base64 z sumą SHA-256 (do logu workflow, jak `marketdata probe`), bez
@@ -23,12 +24,13 @@ from goatcash.stream.api import (
     Feed,
     aiohttp_connector,
     record,
+    report_from_args,
     run_from_args,
     run_history_from_args,
 )
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     parser = argparse.ArgumentParser(prog="python -m goatcash.stream")
     sub = parser.add_subparsers(dest="command", required=True)
     rec = sub.add_parser("record", help="nagraj kasetę wiadomości WebSocket")
@@ -43,6 +45,12 @@ def main(argv: list[str] | None = None) -> int:
     hist.add_argument("--out", required=True, help="katalog historii (wolumen danych)")
     hist.add_argument("--pairs", type=int, default=None, help="limit par (domyślnie wszystkie)")
     hist.add_argument("--since", default="2020-01", help="najstarszy miesiąc RRRR-MM")
+    hist.add_argument(
+        "--news-root", default=None, help="archiwum surowe dla newsów (RSS, ogłoszenia giełd)"
+    )
+    rep = sub.add_parser("report", help="raport zbierania danych (bramka G20a), tylko odczyt")
+    rep.add_argument("--root", required=True, help="katalog wolumenu streamdata")
+    rep.add_argument("--days", type=int, default=7)
     args = parser.parse_args(argv)
     paused = "1" in (
         os.environ.get("GOATCASH_STREAM_PAUSED", "0"),
@@ -50,10 +58,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     if args.command == "run":
         return run_from_args(Path(args.out), args.pairs, paused)
+    if args.command == "report":
+        if not 1 <= args.days <= 31:  # noqa: PLR2004
+            parser.error("--days w przedziale 1–31")
+        return report_from_args(Path(args.root), args.days)
     if args.command == "history":
         if not re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", args.since):
             parser.error("--since w formacie RRRR-MM (od 2000 r.)")
-        return run_history_from_args(Path(args.out), args.pairs, args.since, paused)
+        news_root = Path(args.news_root) if args.news_root else None
+        return run_history_from_args(Path(args.out), args.pairs, args.since, paused, news_root)
     if not 0 < args.seconds <= 300:  # noqa: PLR2004
         parser.error("--seconds w przedziale (0, 300]")
     try:

@@ -77,6 +77,12 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
+  register: docker_packages
+  # Chwilowe błędy archiwum Ubuntu (404, gdy indeks wyprzedza pliki; „unexpected size” przy
+  # synchronizacji kopii): ponowienie po 30 s zamiast przerwanego wdrożenia (G3 16.12.2026).
+  retries: 5
+  delay: 30
+  until: docker_packages is succeeded
 
 # Aktualizacje po ostatnim odświeżeniu list w tym przebiegu. Rola base aktualizuje system
 # z list z początku przebiegu, a `apt_repository` odświeża je chwilę później; gdy Ubuntu wyda
@@ -90,6 +96,12 @@
     upgrade: dist
     update_cache: true
     cache_valid_time: 3600
+  register: docker_upgrade
+  # Chwilowe błędy archiwum Ubuntu (404, gdy indeks wyprzedza pliki; „unexpected size” przy
+  # synchronizacji kopii): ponowienie po 30 s zamiast przerwanego wdrożenia (G3 16.12.2026).
+  retries: 5
+  delay: 30
+  until: docker_upgrade is succeeded
 
 - name: Docker uruchamiany przy starcie
   ansible.builtin.service:

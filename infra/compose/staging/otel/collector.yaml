@@ -27,6 +27,10 @@ receivers:
             - targets: ["valkey-exporter:9121"]
   filelog/containers:
     include: [/var/lib/docker/containers/*/*-json.log]
+    # Operator `container` czyta metadane ze ścieżki pliku (`log.file.path`); bez tej opcji
+    # każda linia kończyła się błędem „log.file.path is missing” (ok. 224 tys. linii błędów
+    # na dobę w logu kolektora, staging-logs 17.12.2026) i logi nie trafiały do Grafany.
+    include_file_path: true
     start_at: end
     operators:
       - type: container
@@ -39,7 +43,13 @@ receivers:
         endpoint: 0.0.0.0:4318
 
 processors:
-  batch: {}
+  # Grafana Cloud (plan Free) odrzuca wysyłkę większą niż 15 000 próbek („ingestion burst
+  # size”, HTTP 429): paczka 42 808 próbek wracała w nieskończoność, więc pg_up i redis_up
+  # nie docierały, a alert „Kontener bazy lub Valkey niedostępny” trwał od 10.12.2026
+  # (staging-logs 17.12.2026). Paczki najwyżej 5 000 elementów.
+  batch:
+    send_batch_size: 2000
+    send_batch_max_size: 5000
   resource/goatcash:
     attributes:
       - key: deployment.environment
