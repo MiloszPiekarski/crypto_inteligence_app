@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from goatcash.stream._impl.archive import DiskUsage, RawArchive
-from goatcash.stream._impl.history import History, month_entry, save_manifest, write_month
+from goatcash.stream._impl.history import month_entry, save_manifest, write_month
 from goatcash.stream._impl.parse import BYBIT_SPOT_URL, OKX_BUSINESS_URL
 from goatcash.stream._impl.report import build_report, render_markdown
 from goatcash.stream._impl.runner import STATS_URL, Collector
@@ -51,79 +51,171 @@ def bybit_kline(ts: int, sent: int) -> str:
     return json.dumps({"topic": "kline.1.BTCUSDT", "data": [data], "ts": sent})
 
 
-def test_report_counts_gaps_rest_fill_mismatch_latency_cpu_and_space(tmp_path: Path) -> None:
-    root = tmp_path / "stream"
+NOW = T0 + DAY + 3 * MIN  # okno 1 dnia: pierwsza minuta T0 + 3 min, ostatnia T0 + DAY
+FIRST, LAST = T0 + 3 * MIN, T0 + DAY
+WINDOW = list(range(FIRST, LAST + MIN, MIN))
+
+
+def build_archive(root: Path, okx_minutes: list[int], bybit_minutes: list[int]) -> None:
     archive = RawArchive(root, disk_usage=plenty, run_id="1")
-    minutes = [T0 + i * MIN for i in range(120)]
-    gap_filled, gap_open, gap_new = minutes[10], minutes[20], minutes[118]
-    for t in minutes:
+    for t in okx_minutes:
+        archive.add("okx", OKX_BUSINESS_URL, t + MIN + 200, okx_candle(t))
+    for t in bybit_minutes:
         received = t + MIN + 200
-        if t not in (gap_filled, gap_open, gap_new):
-            archive.add("okx", OKX_BUSINESS_URL, received, okx_candle(t))
         archive.add("bybit", BYBIT_SPOT_URL, received, bybit_kline(t, received - 300))
-    for i in range(1, 61):
-        stats = {"process_cpu_pct": float(i), "host_cpu_pct": 10.0, "rss_mb": 100.0 + i}
-        archive.add("stats", STATS_URL, T0 + i * MIN, json.dumps(stats))
+    for i in range(60):
+        stats = {
+            "ts_ms": T0 + (i + 3) * MIN,
+            "process_cpu_pct": float(i + 1),
+            "host_cpu_pct": 10.0,
+            "rss_mb": 100.0 + i,
+            "latency_p99_ms": 400,
+        }
+        archive.add("stats", STATS_URL, T0 + (i + 3) * MIN, json.dumps(stats))
     archive.flush(T0, force=True)
 
-    # historia REST: luka 10 jest, luka 20 nie; minuta 30 ma inne zamknięcie (niezgodność);
-    # pobranie przed minutą 118, więc luka 118 „czeka na REST”
-    history = History(root / "history", disk_usage=plenty)
+
+def write_history(root: Path, rows_minutes: list[int], fetched: int, odd: int | None) -> None:
     from goatcash.stream._impl.history import Series  # noqa: PLC0415
 
-    series = Series("okx", "spot", "BTC-USDT")
-    fetched = minutes[100]
-    rows = [
-        (t, 100.0, 101.0, 99.0, 100.5 if t == minutes[30] else 100.0, 2.0, 200.0)
-        for t in minutes[:100]
-        if t != gap_open
-    ]
-    write_month(series.directory(history.root), "2026-12", rows, fetched)
-    entry = month_entry(rows, T0, T0 + 31 * DAY, fetched - 2 * MIN, fetched)
-    save_manifest(series.directory(history.root), {"months": {"2026-12": entry}})
+    directory = Series("okx", "spot", "BTC-USDT").directory(root / "history")
+    rows = [(t, 100.0, 101.0, 99.0, 100.5 if t == odd else 100.0, 2.0, 200.0) for t in rows_minutes]
+    write_month(directory, "2026-12", rows, fetched)
+    save_manifest(
+        directory,
+        {"months": {"2026-12": month_entry(rows, T0, T0 + 31 * DAY, fetched - 2 * MIN, fetched)}},
+    )
 
+
+def test_report_counts_gaps_over_whole_window_rest_fill_mismatch_cpu_and_space(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "stream"
+    gap_filled, gap_open, gap_new = WINDOW[10], WINDOW[20], WINDOW[-5]
+    okx = [t for t in WINDOW if t not in (gap_filled, gap_open, gap_new)]
+    build_archive(root, okx, WINDOW)
+    fetched = WINDOW[-30]  # historia pobrana 27 minut przed końcem okna: żyje
+    # REST ma tylko świece zamknięte przed pobraniem minus margines 2 min (jak `stream-history`)
+    rest = [t for t in WINDOW if t + 3 * MIN <= fetched and t != gap_open]
+    write_history(root, rest, fetched, WINDOW[30])
     report = build_report(
         root,
-        Feed(symbols=("BTC-USDT",)),
-        now_ms=T0 + 3 * DAY,
-        days=7,
+        Feed(symbols=("BTC-USDT",), stables=()),
+        now_ms=NOW,
+        days=1,
         volume_bytes=10**12,
+        used_bytes=4 * 10**11,
         latency_every=1,
     )
-    okx = next(c for c in report["candles"] if c["exchange"] == "okx")
-    assert (okx["present"], okx["expected"], okx["gaps"]) == (117, 120, 3)
-    assert (okx["filled_from_rest"], okx["unfilled"], okx["waiting_for_rest"]) == (1, 1, 1)
-    assert okx["compared"] == 98  # minuty 0–99 bez dwóch luk
-    assert okx["mismatches"] == 1
-    assert okx["max_rel_diff_ohlc"] > 1e-3
-    bybit = next(c for c in report["candles"] if c["exchange"] == "bybit")
-    assert (bybit["present"], bybit["gaps"], bybit["compared"]) == (120, 0, 0)
+    okx_row = next(c for c in report["candles"] if c["exchange"] == "okx")
+    assert (okx_row["present"], okx_row["expected"], okx_row["gaps"]) == (
+        len(WINDOW) - 3,
+        len(WINDOW),
+        3,
+    )
+    assert (okx_row["filled_from_rest"], okx_row["unfilled"], okx_row["waiting_for_rest"]) == (
+        1,
+        1,
+        1,
+    )
+    assert okx_row["mismatches"] == 1
+    assert okx_row["comparable"] == okx_row["compared"]
+    bybit_row = next(c for c in report["candles"] if c["exchange"] == "bybit")
+    assert (bybit_row["gaps"], bybit_row["comparable"]) == (0, 0)  # brak historii Bybit
     assert report["latency_p50_ms"] == 300
+    assert report["latency_p99_ms"] == 400
     assert report["process_cpu_p95"] == 58.0
-    assert report["host_cpu_p95"] == 10.0
-    assert report["rss_max_mb"] == 160.0
+    assert report["rss_max_mb"] == 159.0
     assert report["history"]["pairs_by_year"] == {"okx:spot:2026": 1}
-    assert report["bytes_by_day"]
+    assert report["full_days"] == []  # 60 minut statystyk to nie pełny dzień
     verdict = report["verdict"]
     assert verdict["no_unfilled_candle_gaps"] is False
-    assert verdict["ws_equals_rest"] is False
+    assert verdict["ws_equals_rest"] is False  # niezgodność OKX i brak porównania Bybit
     assert verdict["latency_p99_under_5s"] is True
-    assert verdict["process_cpu_p95_under_60"] is True
-    assert verdict["week_of_data"] is False  # 60 minut statystyk z 7 dni
+    assert verdict["week_of_data"] is False
+    assert verdict["archive_readable"] is True
     text = render_markdown(report)
-    assert "| okx | BTC-USDT | spot | 117/120 | 3 | 1 | 1 | 1 |" in text
+    assert f"| okx | BTC-USDT | spot | {len(WINDOW) - 3}/{len(WINDOW)} | 3 | 1 | 1 | 1 |" in text
+
+
+def test_missing_or_stopped_series_count_as_gaps_to_window_end(tmp_path: Path) -> None:
+    """Para bez żadnej świecy i para urwana w połowie: dziury do końca okna, nieuzupełnione,
+    gdy historii nie ma (dawniej znikały z raportu albo „czekały na REST” w nieskończoność)."""
+    root = tmp_path / "stream"
+    half = WINDOW[: len(WINDOW) // 2]
+    build_archive(root, half, [])
+    report = build_report(
+        root, Feed(symbols=("BTC-USDT",), stables=("USDC-USDT",)), now_ms=NOW, days=1
+    )
+    rows = {(c["exchange"], c["symbol"]): c for c in report["candles"]}
+    assert set(rows) == {
+        ("okx", "BTC-USDT"),
+        ("okx", "USDC-USDT"),
+        ("bybit", "BTC-USDT"),
+        ("bybit", "USDC-USDT"),
+    }
+    assert rows[("okx", "BTC-USDT")]["unfilled"] == len(WINDOW) - len(half)
+    assert rows[("bybit", "USDC-USDT")]["unfilled"] == len(WINDOW)
+    assert rows[("okx", "BTC-USDT")]["waiting_for_rest"] == 0
+    assert report["verdict"]["no_unfilled_candle_gaps"] is False
+
+
+def test_stale_history_does_not_hide_gaps(tmp_path: Path) -> None:
+    """Historia zatrzymana dzień wcześniej: dziury po jej ostatnim pobraniu są nieuzupełnione."""
+    root = tmp_path / "stream"
+    gap = WINDOW[-10]
+    build_archive(root, [t for t in WINDOW if t != gap], [])
+    write_history(root, WINDOW[:5], NOW - 2 * DAY, None)
+    report = build_report(root, Feed(symbols=("BTC-USDT",), stables=()), now_ms=NOW, days=1)
+    okx_row = next(c for c in report["candles"] if c["exchange"] == "okx")
+    assert (okx_row["unfilled"], okx_row["waiting_for_rest"]) == (1, 0)
+
+
+def test_projection_includes_space_already_used(tmp_path: Path) -> None:
+    root = tmp_path / "stream"
+    build_archive(root, WINDOW[:5], [])
+    report = build_report(
+        root,
+        Feed(symbols=("BTC-USDT",), stables=()),
+        now_ms=NOW,
+        days=1,
+        volume_bytes=100,
+        used_bytes=90,
+    )
+    # bez pełnego dnia pracy nie ma przyrostu, więc ani prognozy, ani zaliczenia
+    assert report["projection_12m_pct"] is None
+    assert report["verdict"]["projection_12m_under_70pct"] is None
+
+
+def test_damaged_member_and_bad_line_are_reported_not_hidden(tmp_path: Path) -> None:
+    import gzip  # noqa: PLC0415
+
+    root = tmp_path / "stream"
+    build_archive(root, WINDOW[:5], [])
+    (path,) = (root / "okx").rglob("*.jsonl.gz")
+    good = gzip.compress(b'{"url":"u","received_at_ms":1,"raw":"x"}\n')
+    bad_utf8 = gzip.compress(b"\xff\xfe nie json\n")
+    path.write_bytes(path.read_bytes() + bad_utf8 + good[: len(good) // 2] + good)
+    report = build_report(root, Feed(symbols=("BTC-USDT",), stables=()), now_ms=NOW, days=1)
+    assert report["damaged_files"]
+    assert report["bad_lines"] == 1
+    assert report["verdict"]["archive_readable"] is False
+    okx_row = next(c for c in report["candles"] if c["exchange"] == "okx")
+    assert okx_row["present"] == 5  # wiersze przed uszkodzeniem odczytane
 
 
 def test_report_maps_old_okx_port_and_skips_books(tmp_path: Path) -> None:
     root = tmp_path / "stream"
     archive = RawArchive(root, disk_usage=plenty, run_id="1")
     old = OKX_BUSINESS_URL.replace(":443", ":8443")
-    archive.add("okx", old, T0 + MIN + 1, okx_candle(T0))
-    archive.add_book("okx", "BTC-USDT", T0, T0 + 5, [("1", "1")], [("2", "1")])
+    archive.add("okx", old, FIRST + MIN + 1, okx_candle(FIRST))
+    archive.add_book("okx", "BTC-USDT", FIRST, FIRST + 5, [("1", "1")], [("2", "1")])
     archive.flush(T0, force=True)
-    report = build_report(root, Feed(symbols=("BTC-USDT",)), now_ms=T0 + DAY, latency_every=1)
+    report = build_report(
+        root, Feed(symbols=("BTC-USDT",), stables=()), now_ms=NOW, days=1, latency_every=1
+    )
     assert report["parse_errors"] == {}
-    assert report["candles"][0]["present"] == 1
+    assert next(c for c in report["candles"] if c["exchange"] == "okx")["present"] == 1
     assert report["messages"] == {"okx": 1}
 
 

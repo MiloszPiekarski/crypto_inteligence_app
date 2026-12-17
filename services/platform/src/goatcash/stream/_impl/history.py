@@ -570,7 +570,12 @@ def run_history_from_args(out: Path, pairs: int | None, since: str, paused: bool
             work = asyncio.create_task(
                 keep_history(
                     history,
-                    series_for(feed.symbols),
+                    [
+                        *series_for(feed.symbols),
+                        # stablecoiny tylko spot: raport G20a sprawdza ich świece WebSocket
+                        # z REST tak jak par (recenzja M1 c)
+                        *(Series(e, "spot", s) for e in ("okx", "bybit") for s in feed.stables),
+                    ],
                     fetchers,
                     stop=stop,
                     now_ms=wall_clock_ms,

@@ -1190,6 +1190,12 @@ rozmowa dopisuje na końcu pliku).
   zielony. Proces czeka na pierwsze zakończone zadanie, kończy się kodem ≠ 0 (restart
   Dockera), a heartbeat mierzy przepływ danych, nie życie pętli. Pliki dopisywane członami
   gzip: nowy plik na każde uruchomienie, bo człon ucięty przez awarię psuje odczyt reszty.
+- **Raport bramki musi umieć powiedzieć „nie”** (recenzja M1 c, 17.12.2026): pierwsza wersja
+  raportu G20a liczyła dziury tylko między pierwszą a ostatnią świecą serii i tylko dla serii,
+  które coś przysłały, a dziury bez historii REST uznawała za „czekające”. Para urwana w połowie
+  tygodnia albo bez żadnej świecy dawała zielony werdykt. Oczekiwany zbiór (serie, okno) bierze
+  się z konfiguracji, a nie z danych; brak pomiaru albo brak porównania to niezaliczenie; każdy
+  próg ma test, w którym raport mówi „nie”.
 - **Archiwum Ubuntu bywa chwilowo niespójne, a `-q` chowa przyczynę** (PR #350, 16.12.2026):
   G3 padało trzy razy na `apt` (rozmiar pliku przy synchronizacji kopii, kod 100 bez treści
   przy `docker build -q`, 404 z `security.ubuntu.com`, gdy indeks wyprzedził pliki; ten sam
