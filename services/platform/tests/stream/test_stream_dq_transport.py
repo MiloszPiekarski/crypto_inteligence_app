@@ -456,3 +456,81 @@ def test_handshake_error_reconnects_and_outbox_is_sent() -> None:
     assert stats.errors == 1
     assert len(attempts) == 2
     assert sent.count("SUB") == 1
+
+
+FAULTS = ("gap", "dup", "zero", "negvol", "ohlc", "spike", "latency")
+
+
+@st.composite
+def faulty_series(draw: st.DrawFn) -> tuple[list[float], dict[int, tuple[str, float]]]:
+    """Spokojny spacer ceny (kroki ≤ 0,01%) i błędy wstrzyknięte co najmniej 4 minuty od siebie,
+    po 30 minutach rozbiegu okna skoków."""
+    n = draw(st.integers(60, 120))
+    steps = draw(st.lists(st.floats(-1e-4, 1e-4), min_size=n, max_size=n))
+    prices = [100.0]
+    for s in steps[1:]:
+        prices.append(prices[-1] * (1 + s))
+    positions = draw(st.lists(st.integers(30, n - 7), min_size=1, max_size=6, unique=True))
+    chosen: list[int] = []
+    for p in sorted(positions):
+        if not chosen or p - chosen[-1] >= 8:
+            chosen.append(p)
+    faults: dict[int, tuple[str, float]] = {}
+    for p in chosen:
+        kind = draw(st.sampled_from(FAULTS))
+        size = {
+            "gap": float(draw(st.integers(1, 5))),
+            "spike": draw(st.sampled_from([0.3, 0.5, 0.8, 1.2, 1.5, 3.0])),
+            "latency": float(draw(st.integers(30_001, 600_000))),
+        }.get(kind, 0.0)
+        faults[p] = (kind, size)
+    return prices, faults
+
+
+@settings(max_examples=250, deadline=None)
+@given(faulty_series())
+def test_dq_detects_every_injected_fault_without_false_alarms(
+    case: tuple[list[float], dict[int, tuple[str, float]]],
+) -> None:
+    """G20a: kontrola jakości wykrywa 100% wstrzykniętych dziur, duplikatów, absurdalnych cen
+    i opóźnień > 30 s (≥ 200 przypadków losowych), a czyste minuty nie dają zdarzeń."""
+    prices, faults = case
+    c = KlineChecker("bybit", "BTC-USDT", StreamDqConfig(min_window=20))
+    skip_until = -1
+    gap_start: int | None = None
+    for i, price in enumerate(prices):
+        ts = i * M
+        if i < skip_until:
+            continue
+        close = f"{price:.6f}"
+        kind, size = faults.get(i, ("", 0.0))
+        if kind == "gap":
+            skip_until = i + int(size)
+            gap_start = ts
+            continue
+        if gap_start is not None:  # pierwsza świeca po dziurze
+            verdict = c.check(k(ts, close))
+            gaps = [e for e in verdict.events if e.kind == "gap_stream"]
+            assert [(g.details["start_ms"], g.details["end_ms"]) for g in gaps] == [
+                (str(gap_start), str(ts))
+            ]
+            gap_start = None
+            continue
+        pre = {
+            "dup": (k((i - 1) * M, f"{price * 1.001:.6f}"), "duplicate"),
+            "zero": (k(ts, "0"), "nonpositive_price"),
+            "negvol": (k(ts, close, v="-1"), "negative_volume"),
+            "ohlc": (
+                k(ts, close, o=close, h=f"{price * 0.99:.6f}", lo=f"{price * 0.98:.6f}"),
+                "ohlc_inconsistent",
+            ),
+        }.get(kind)
+        if pre is not None:  # błędna wiadomość przed poprawną świecą tej samej minuty
+            assert pre[1] in kinds(c, pre[0])
+        if kind == "spike":
+            assert "price_spike" in kinds(c, k(ts, f"{price * size:.6f}"))
+            continue
+        if kind == "latency":
+            assert "latency" in kinds(c, k(ts, close, ex_ts=ts + M, rx=ts + M + int(size)))
+            continue
+        assert kinds(c, k(ts, close)) == [], (i, kind)  # czysta minuta: bez zdarzeń

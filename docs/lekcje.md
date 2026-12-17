@@ -1190,6 +1190,10 @@ rozmowa dopisuje na końcu pliku).
   zielony. Proces czeka na pierwsze zakończone zadanie, kończy się kodem ≠ 0 (restart
   Dockera), a heartbeat mierzy przepływ danych, nie życie pętli. Pliki dopisywane członami
   gzip: nowy plik na każde uruchomienie, bo człon ucięty przez awarię psuje odczyt reszty.
+- **Zmiana montowanego pliku konfiguracji nie odtwarza kontenera** (17.12.2026): poprawka
+  kolektora OTel (#359) była na serwerze, ale kontener działał dalej ze starym plikiem („Up 8
+  days”). Compose porównuje definicję usługi, nie treść pliku z `volumes` → skrót pliku
+  w etykiecie usługi (jak Caddyfile), a po wdrożeniu sprawdzamy czas pracy kontenera.
 - **Alert „usługa niedostępna” bywa alertem „metryki nie dochodzą”** (17.12.2026): „Kontener
   bazy lub Valkey niedostępny” trwał od 10.12.2026, a baza, Valkey i eksportery działały.
   Grafana Cloud (Free) odrzucała paczki kolektora 42 808 próbek przy limicie 15 000 (HTTP 429),
@@ -1364,6 +1368,23 @@ rozmowa dopisuje na końcu pliku).
   powłoki”) był węższy niż dokładna reguła w `testy.md` (sekcja 4: także `scripts/`,
   `gates/`, `infra/`, `ci.yml`). Przed propozycją zmiany reguły czytamy jej dokładny zapis,
   a nie skrót.
+- Test Playwright „niestabilny tylko na macOS” (17.12.2026: `konto.spec.ts`, raz w G6p2, raz
+  w G12p2, także na `main`) okazał się za małym limitem czasu, nie błędem logiki: odtworzenie
+  na Linuksie przez `taskset -c 0` (1 rdzeń) dało ten sam objaw, a ten sam test z dłuższym
+  limitem przechodził. Przed ponowieniem albo „to przypadek” uruchamiamy cały pakiet na
+  1 rdzeniu: pokazuje dokładnie testy wrażliwe na wolną maszynę. Raport bramki pokazywał tylko
+  ścieżkę `error-context.md`, bo „Test timeout … exceeded.” nie zawiera słowa „Error”;
+  `gate.py` wypisuje teraz też takie wiersze i nazwy testów po „✘”.
+- Ten sam test padł potem na PR #357 inaczej: po 48 s, „element(s) not found” przy błędzie
+  zmiany hasła. Druga przyczyna, niezależna od limitu: klik przed hydratacją formularza konta
+  (lekcja E12b z Laboratorium, tylko innego formularza). Odtworzone przez opóźnienie skryptów
+  strony (`page.route` + `reload` z `waitUntil: "commit"`): ten sam objaw; z poprawką przechodzi.
+  Bez JS formularz działa, ale wynik przychodzi po pełnym przeładowaniu, czyli później niż 5 s
+  asercji → `FormularzKonta` ma znacznik `data-gotowy` (przycisk zostaje aktywny, bo konto ma
+  działać bez JS), a testy konta czekają na niego przed wpisywaniem. Wniosek: lekcję
+  o hydratacji stosujemy do każdego formularza z akcją serwera, nie tylko do tego, na którym
+  padło; jeden objaw „niestabilny na macOS” może mieć dwie przyczyny, więc po poprawce
+  pierwszej czytamy nowy błąd od zera.
 
 ## S21: opcje Deribit i testy E2E (17.12.2026, ścieżka sygnałów)
 
