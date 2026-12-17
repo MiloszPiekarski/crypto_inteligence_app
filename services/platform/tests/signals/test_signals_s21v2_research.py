@@ -172,7 +172,7 @@ def test_regula_zaliczenia() -> None:
 
 
 def test_run_na_syntetycznych_danych() -> None:
-    trades = {("BTC", f): [] for f in v2.fridays()}
+    trades: dict[tuple[str, date], list[dict[str, Any]]] = {("BTC", f): [] for f in v2.fridays()}
     trades[("BTC", F)] = [_t(95_000, 60_000)]
     res = v2.run(trades, {"btc_usd": {"2025-06-13": 99_000.0}, "eth_usd": {}})
     assert res["m"] == 6
@@ -184,10 +184,12 @@ def test_run_na_syntetycznych_danych() -> None:
 def test_stronicowanie_nie_gubi_transakcji_z_tej_samej_ms(monkeypatch: pytest.MonkeyPatch) -> None:
     """Recenzja S21, pkt 4: strona kończy się w środku milisekundy z kilkoma transakcjami."""
     dn = _load("dane_opcje_s21v2")
-    all_t = [{"trade_id": str(i), "trade_seq": i, "timestamp": 1000 + i // 3} for i in range(9)]
+    all_t: list[dict[str, Any]] = [
+        {"trade_id": str(i), "trade_seq": i, "timestamp": 1000 + i // 3} for i in range(9)
+    ]
 
     def page(_cur: str, st: int, en: int) -> dict[str, Any]:
-        rest = [t for t in all_t if st <= t["timestamp"] <= en]
+        rest = [t for t in all_t if st <= int(t["timestamp"]) <= en]
         return {"trades": rest[:4], "has_more": len(rest) > 4}  # strona: 4 transakcje
 
     monkeypatch.setattr(dn, "page", page)
@@ -197,7 +199,13 @@ def test_stronicowanie_nie_gubi_transakcji_z_tej_samej_ms(monkeypatch: pytest.Mo
 
 def test_stronicowanie_pelna_strona_w_jednej_ms_to_blad(monkeypatch: pytest.MonkeyPatch) -> None:
     dn = _load("dane_opcje_s21v2")
-    same = [{"trade_id": str(i), "trade_seq": i, "timestamp": 1000} for i in range(3)]
-    monkeypatch.setattr(dn, "page", lambda *_a: {"trades": same[:2], "has_more": True})
+    same: list[dict[str, Any]] = [
+        {"trade_id": str(i), "trade_seq": i, "timestamp": 1000} for i in range(3)
+    ]
+
+    def page(*_a: object) -> dict[str, Any]:
+        return {"trades": same[:2], "has_more": True}
+
+    monkeypatch.setattr(dn, "page", page)
     with pytest.raises(RuntimeError, match="milisekund"):
         dn.trades("BTC", 1000, 1010)
