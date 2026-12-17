@@ -15,7 +15,9 @@ import importlib.util
 import io
 import math
 import sys
+import urllib.error
 from datetime import UTC, date, datetime
+from email.message import Message
 from pathlib import Path
 from typing import Any
 
@@ -251,3 +253,24 @@ def test_stats_and_pass_rule() -> None:
     assert st3["srednia"] > 0
     assert not s.passes(st3)
     assert math.isclose(st3["trafnosc"], 0.5)
+
+
+def test_limit_transferu_przerywa_zamiast_spac(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """17.12.2026: Tardis odpowiedział 429 z Retry-After ≈ 30 dni; skrypt nie może zasnąć."""
+    hdr = Message()
+    hdr["Retry-After"] = "2586620"
+
+    def odmowa(*_a: object, **_k: object) -> None:
+        raise urllib.error.HTTPError(
+            "https://datasets.tardis.dev/x", 429, "Too Many Requests", hdr, io.BytesIO(b"{}")
+        )
+
+    spanie: list[float] = []
+    monkeypatch.setattr(d.urllib.request, "urlopen", odmowa)
+    monkeypatch.setattr(d.time, "sleep", spanie.append)
+    with pytest.raises(RuntimeError, match="limit transferu"):
+        d.chain(2019, 7, tmp_path)
+    assert spanie == []
+    assert not (tmp_path / "chain" / "2019-07.csv").exists()

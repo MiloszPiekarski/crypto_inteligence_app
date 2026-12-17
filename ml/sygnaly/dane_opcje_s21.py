@@ -37,6 +37,7 @@ LAST = (2026, 11)
 DECISION_S = 60  # decyzja 00:01:00 UTC
 STOP_S = 120  # czytanie kończy się po czasie odbioru 00:02:00 UTC
 BASES = ("BTC", "ETH")
+MAX_WAIT_S = 600  # dłuższa odmowa = limit, nie chwilowe przeciążenie
 PAUSE_S = 15  # przerwa między plikami (łagodnie dla darmowego dostępu)
 UA = {"User-Agent": "goatcash-research"}
 
@@ -89,8 +90,15 @@ def chain(y: int, m: int, out: Path) -> str:
                 if attempt == 5:  # noqa: PLR2004
                     raise
                 wait = 60 * (attempt + 1)  # limit zapytań Tardis (HTTP 429): długie przerwy
-                if isinstance(e, urllib.error.HTTPError) and e.headers.get("Retry-After"):
-                    wait = max(wait, int(e.headers["Retry-After"]))
+                if isinstance(e, urllib.error.HTTPError):
+                    body = e.read().decode("utf-8", "replace")[:300]
+                    print(f"{y:04d}-{m:02d} HTTP {e.code}: {body}", flush=True)
+                    after = int(e.headers.get("Retry-After") or 0)
+                    if after > MAX_WAIT_S:
+                        # 17.12.2026: kod 277 „data transfer limit”, ok. 30 dni (lekcje S21)
+                        msg = f"Tardis odmawia na {after} s (limit transferu?): przerywam"
+                        raise RuntimeError(msg) from e
+                    wait = max(wait, after)
                 time.sleep(wait)
         tmp = dest.with_suffix(".tmp")
         with tmp.open("w", newline="") as f:
