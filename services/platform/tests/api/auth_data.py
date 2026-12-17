@@ -33,6 +33,7 @@ AUDIENCE = "goatcash-api"
 NOW = int(clock().timestamp())
 ALICE = "u-alice-0001"
 BOB = "u-bob-0002"
+ADMIN = "u-admin-0003"
 ASSETS = [asset_public_id(s) for s in ("BTC", "ETH", "SOL", "DOGE")]
 
 
@@ -121,6 +122,15 @@ def store() -> InMemoryAccountStore:
     return InMemoryAccountStore(users={ALICE, BOB}, assets=set(ASSETS), clock=clock)
 
 
+def make_admin(accounts: InMemoryAccountStore, user_id: str = ADMIN) -> str:
+    """Konto z rolą `admin` (w produkcji nadaje ją właściciel w bazie)."""
+    accounts.users.add(user_id)
+    accounts.profile(user_id)
+    found = next(u for u in accounts.list_users(None, 10_000) if u.user_id == user_id)
+    accounts.set_role(found.public_id, "admin", "właściciel")
+    return user_id
+
+
 def verifier(source: JwksSource, now: float = NOW) -> Verifier:
     return Verifier(Jwks(source), ISSUER, now=lambda: now)
 
@@ -169,3 +179,6 @@ class Api:
 
     def delete(self, url: str, **kwargs: Any) -> Response:
         return self.request("DELETE", url, **kwargs)
+
+    def patch(self, url: str, **kwargs: Any) -> Response:
+        return self.request("PATCH", url, **kwargs)

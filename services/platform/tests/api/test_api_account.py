@@ -286,5 +286,10 @@ def test_every_account_write_has_the_write_limit() -> None:
         ("/me/strategies/{strategy_id}", "PUT"),
         ("/me/strategies/{strategy_id}", "DELETE"),
     }
+    # zablokowane konto: usunięcie konta i wycofanie zgody z tym samym limitem akcji `account`
+    # (recenzja 02 B, R2), pozostałe zapisy ze zwykłym
+    limits = (account.WRITE_LIMIT[0], account.ANY_WRITE_LIMIT[0])
     for r, m in writes:
-        assert account.WRITE_LIMIT[0] in r.dependencies, (r.path, m)
+        assert any(d in r.dependencies for d in limits), (r.path, m)
+    allow_blocked = {(r.path, m) for r, m in writes if account.ANY_WRITE_LIMIT[0] in r.dependencies}
+    assert allow_blocked == {("/me", "DELETE"), ("/me/consents/{kind}", "PUT")}

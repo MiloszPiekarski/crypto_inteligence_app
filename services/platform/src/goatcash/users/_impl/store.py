@@ -6,10 +6,18 @@ właściciela sprawdza zależność `require_owner` w API (jedno miejsce, testy 
 a zmiana i usunięcie mają dodatkowo `user_id` w warunku zapytania (obrona w głąb).
 
 `PostgresAccountStore` łączy się kontem `goatcash_users` (DML tylko na `profiles`,
-`watchlists`, `strategies`, DELETE i odczyt `id` w `"user"`, odczyt identyfikatorów
-aktywów; `ensure-writer-role.sh users`). Usunięcie wiersza `"user"` kasuje kaskadowo sesje,
-konta OAuth, profil, obserwowane, strategie i backtesty (wszystkie klucze obce do `"user"`
-mają `ON DELETE CASCADE`; test w `test_account_db.py`).
+`watchlists`, `strategies`, DELETE i odczyt `id`, `email` w `"user"`, odczyt identyfikatorów
+aktywów; od pełnego E6 także zgody, dopisywanie do `audit_log`, pola profilu, rola i blokada;
+`ensure-writer-role.sh users`). Blokada nie usuwa sesji Better Auth (konto nie ma praw do
+tabeli sesji): każde zapytanie API zablokowanego konta dostaje 403. Usunięcie wiersza `"user"`
+kasuje kaskadowo sesje, konta OAuth, profil, zgody, obserwowane, strategie i backtesty
+(wszystkie klucze obce do `"user"` mają `ON DELETE CASCADE`; test w `test_account_db.py`).
+
+Pełny E6 (rozmowa 02 ścieżki produktu): profil (nazwa, język, strefa, profil ryzyka), zgody
+z wersją tekstu (historia tylko dopisywana, stan = ostatni wpis rodzaju), dziennik audytu
+(`audit_log`, tylko INSERT i SELECT; bez e-maili i treści, tylko identyfikatory i nazwy pól),
+role i blokada konta dla administratora. Rolę `admin` nadaje się tylko w bazie (krok
+właściciela, runbook), API zmienia role `user` i `pro_tester`.
 """
 
 from __future__ import annotations
@@ -22,12 +30,14 @@ from datetime import UTC, datetime
 from typing import Any, Protocol
 
 import psycopg
+from psycopg import sql
 from psycopg.types.json import Jsonb
 
 MAX_WATCHLIST = 20
 MAX_STRATEGIES = 50
 WATCHLIST_NAME = "obserwowane"
 STATEMENT_TIMEOUT_MS = 5000
+LOCK_TIMEOUT_S = 2.0
 
 
 class UnknownUserError(Exception):
@@ -50,9 +60,69 @@ class TooManyError(Exception):
     """Przekroczony limit liczby obiektów konta (obserwowane, strategie)."""
 
 
+ROLES = ("user", "pro_tester", "admin")
+# Role, które administrator nadaje przez API; `admin` tylko w bazie (krok właściciela).
+ASSIGNABLE_ROLES = ("user", "pro_tester")
+LANGUAGES = ("pl", "en")
+RISK_PROFILES = ("ostrozny", "zrownowazony", "dynamiczny")
+# Rodzaje zgód i bieżące wersje tekstów (data wersji); zmiana tekstu = nowa wersja tutaj
+# i w panelu (`apps/web/app/konto`), stara zgoda przestaje być bieżąca.
+CONSENTS: dict[str, str] = {"prywatnosc": "2026-12-17", "powiadomienia": "2026-12-17"}
+MAX_AUDIT_PAGE = 100
+MAX_USERS_PAGE = 100
+
+
+class UnknownProfileError(Exception):
+    """Profil (publiczny identyfikator) nie istnieje."""
+
+
 @dataclass(frozen=True, slots=True)
 class Profile:
     role: str
+    created_at: datetime
+    display_name: str | None = None
+    language: str = "pl"
+    timezone: str = "Europe/Warsaw"
+    risk_profile: str | None = None
+    blocked: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileChanges:
+    """Zmieniane pola profilu; `fields` mówi, które pola są w zapytaniu (None = wyczyść)."""
+
+    fields: frozenset[str]
+    display_name: str | None = None
+    language: str | None = None
+    timezone: str | None = None
+    risk_profile: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Consent:
+    kind: str
+    version: str
+    granted: bool
+    at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class AuditEntry:
+    audit_id: int
+    at: datetime
+    actor: str
+    action: str
+    target: str | None
+    details: Mapping[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class AdminUser:
+    public_id: uuid.UUID
+    user_id: str
+    email: str
+    role: str
+    blocked: bool
     created_at: datetime
 
 
@@ -79,6 +149,18 @@ class AccountStore(Protocol):
     ) -> StoredStrategy | None: ...
     def delete_strategy(self, user_id: str, public_id: uuid.UUID) -> bool: ...
     def delete_account(self, user_id: str) -> bool: ...
+    def is_blocked(self, user_id: str) -> bool: ...
+    def update_profile(self, user_id: str, changes: ProfileChanges) -> Profile: ...
+    def consents(self, user_id: str) -> list[Consent]: ...
+    def record_consent(self, user_id: str, kind: str, granted: bool) -> Consent: ...
+    def audit(
+        self, actor: str, action: str, target: str | None, details: Mapping[str, Any]
+    ) -> None: ...
+    def audit_entries(self, before: int | None, limit: int) -> list[AuditEntry]: ...
+    def list_users(self, after: uuid.UUID | None, limit: int) -> list[AdminUser]: ...
+    def admin_user(self, public_id: uuid.UUID) -> AdminUser | None: ...
+    def set_role(self, public_id: uuid.UUID, role: str, actor: str) -> AdminUser | None: ...
+    def set_blocked(self, public_id: uuid.UUID, blocked: bool, actor: str) -> AdminUser | None: ...
 
 
 def _dedupe(assets: Sequence[uuid.UUID]) -> list[uuid.UUID]:
@@ -105,7 +187,16 @@ class InMemoryAccountStore:
     _strategies: dict[uuid.UUID, StoredStrategy] = field(
         default_factory=dict[uuid.UUID, StoredStrategy]
     )
+    emails: dict[str, str] = field(default_factory=dict[str, str])
+    _public: dict[str, uuid.UUID] = field(default_factory=dict[str, uuid.UUID])
+    _consents: list[tuple[str, Consent]] = field(default_factory=list[tuple[str, Consent]])
+    _audit: list[AuditEntry] = field(default_factory=list[AuditEntry])
     _lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def _profile(self, user_id: str) -> Profile:
+        """Profil (zakładany przy pierwszym użyciu, jak `INSERT … ON CONFLICT DO NOTHING`)."""
+        self._public.setdefault(user_id, uuid.uuid5(uuid.NAMESPACE_URL, f"profile:{user_id}"))
+        return self._profiles.setdefault(user_id, Profile("user", self.clock()))
 
     def _known(self, user_id: str) -> None:
         if user_id not in self.users:
@@ -114,7 +205,7 @@ class InMemoryAccountStore:
     def profile(self, user_id: str) -> Profile:
         with self._lock:
             self._known(user_id)
-            return self._profiles.setdefault(user_id, Profile("user", self.clock()))
+            return self._profile(user_id)
 
     def watchlist(self, user_id: str) -> list[uuid.UUID]:
         with self._lock:
@@ -175,19 +266,159 @@ class InMemoryAccountStore:
                 return False
             self.users.discard(user_id)
             self._profiles.pop(user_id, None)
+            self._public.pop(user_id, None)
+            self._consents = [c for c in self._consents if c[0] != user_id]
             self._watchlists.pop(user_id, None)
             for k in [k for k, s in self._strategies.items() if s.owner == user_id]:
                 del self._strategies[k]
             return True
 
+    def is_blocked(self, user_id: str) -> bool:
+        with self._lock:
+            found = self._profiles.get(user_id)
+            return found is not None and found.blocked
 
-# Bez UPDATE na `profiles`: konto api nie może przepiąć profilu (i roli) na innego
-# użytkownika (recenzja B, ustalenie 4).
+    def update_profile(self, user_id: str, changes: ProfileChanges) -> Profile:
+        with self._lock:
+            self._known(user_id)
+            current = self._profile(user_id)
+            values = {f: getattr(changes, f) for f in changes.fields}
+            updated = replace(current, **values)
+            self._profiles[user_id] = updated
+            return updated
+
+    def consents(self, user_id: str) -> list[Consent]:
+        with self._lock:
+            latest: dict[str, Consent] = {}
+            for owner, c in self._consents:
+                if owner == user_id:
+                    latest[c.kind] = c
+            return [latest[k] for k in sorted(latest)]
+
+    def record_consent(self, user_id: str, kind: str, granted: bool) -> Consent:
+        with self._lock:
+            self._known(user_id)
+            c = Consent(kind, CONSENTS[kind], granted, self.clock())
+            self._consents.append((user_id, c))
+            return c
+
+    def audit(
+        self, actor: str, action: str, target: str | None, details: Mapping[str, Any]
+    ) -> None:
+        with self._lock:
+            self._audit_locked(actor, action, target, details)
+
+    def audit_entries(self, before: int | None, limit: int) -> list[AuditEntry]:
+        with self._lock:
+            found = [e for e in self._audit if before is None or e.audit_id < before]
+        return sorted(found, key=lambda e: e.audit_id, reverse=True)[:limit]
+
+    def _admin(self, user_id: str) -> AdminUser:
+        p = self._profile(user_id)
+        email = self.emails.get(user_id, f"{user_id}@example.test")
+        return AdminUser(self._public[user_id], user_id, email, p.role, p.blocked, p.created_at)
+
+    def _by_public(self, public_id: uuid.UUID) -> str | None:
+        return next((u for u, p in self._public.items() if p == public_id), None)
+
+    def list_users(self, after: uuid.UUID | None, limit: int) -> list[AdminUser]:
+        with self._lock:
+            found = sorted((self._admin(u) for u in self.users), key=lambda a: a.public_id)
+        return [a for a in found if after is None or a.public_id > after][:limit]
+
+    def admin_user(self, public_id: uuid.UUID) -> AdminUser | None:
+        with self._lock:
+            user_id = self._by_public(public_id)
+            return None if user_id is None else self._admin(user_id)
+
+    def _audit_locked(
+        self, actor: str, action: str, target: str | None, details: Mapping[str, Any]
+    ) -> None:
+        entry = AuditEntry(len(self._audit) + 1, self.clock(), actor, action, target, details)
+        self._audit.append(entry)
+
+    def set_role(self, public_id: uuid.UUID, role: str, actor: str) -> AdminUser | None:
+        """Rola konta innego niż administrator, z wpisem audytu w tej samej operacji."""
+        with self._lock:
+            user_id = self._by_public(public_id)
+            if user_id is None or self._profile(user_id).role == "admin":
+                return None
+            before = self._profile(user_id).role
+            self._profiles[user_id] = replace(self._profile(user_id), role=role)
+            self._audit_locked(actor, "rola_zmieniona", user_id, {"z": before, "na": role})
+            return self._admin(user_id)
+
+    def set_blocked(self, public_id: uuid.UUID, blocked: bool, actor: str) -> AdminUser | None:
+        with self._lock:
+            user_id = self._by_public(public_id)
+            if user_id is None or self._profile(user_id).role == "admin":
+                return None
+            self._profiles[user_id] = replace(self._profile(user_id), blocked=blocked)
+            action = "konto_zablokowane" if blocked else "konto_odblokowane"
+            self._audit_locked(actor, action, user_id, {})
+            return self._admin(user_id)
+
+
+# Bez UPDATE `user_id` i `public_id` w `profiles`: konto api nie może przepiąć profilu (i roli)
+# na innego użytkownika (recenzja B, ustalenie 4); rola `admin` tylko w bazie (wyzwalacz 0020).
 _PROFILE_INSERT = """
 INSERT INTO profiles (user_id, public_id) VALUES (%(u)s, %(p)s)
 ON CONFLICT (user_id) DO NOTHING
 """
-_PROFILE = "SELECT role, created_at FROM profiles WHERE user_id = %(u)s"
+_PROFILE = """
+SELECT role, created_at, display_name, language, timezone, risk_profile, blocked_at IS NOT NULL
+FROM profiles WHERE user_id = %(u)s
+"""
+_BLOCKED = "SELECT blocked_at IS NOT NULL FROM profiles WHERE user_id = %(u)s"
+# Zmieniane kolumny profilu: tylko z tej listy (nazwy kolumn nie pochodzą od klienta).
+_PROFILE_COLUMNS = ("display_name", "language", "timezone", "risk_profile")
+_CONSENTS = """
+SELECT DISTINCT ON (kind) kind, version, granted, at FROM consents WHERE user_id = %(u)s
+ORDER BY kind, consent_id DESC
+"""
+_RECORD_CONSENT = """
+INSERT INTO consents (user_id, kind, version, granted) VALUES (%(u)s, %(k)s, %(v)s, %(g)s)
+RETURNING kind, version, granted, at
+"""
+_AUDIT = """
+INSERT INTO audit_log (actor, action, target, details) VALUES (%(a)s, %(c)s, %(t)s, %(d)s)
+"""
+_AUDIT_ENTRIES = """
+SELECT audit_id, at, actor, action, target, details FROM audit_log
+WHERE %(b)s::bigint IS NULL OR audit_id < %(b)s::bigint
+ORDER BY audit_id DESC LIMIT %(l)s
+"""
+# Lista administratora obejmuje każde konto: brakujące profile zakładane jak przy `profile`.
+_MISSING_PROFILES = """
+INSERT INTO profiles (user_id, public_id)
+SELECT u.id, gen_random_uuid() FROM "user" u
+WHERE NOT EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = u.id)
+ON CONFLICT DO NOTHING
+"""
+_ADMIN_USERS = """
+SELECT p.public_id, p.user_id, u.email, p.role, p.blocked_at IS NOT NULL, p.created_at
+FROM profiles p JOIN "user" u ON u.id = p.user_id
+WHERE %(a)s::uuid IS NULL OR p.public_id > %(a)s::uuid
+ORDER BY p.public_id LIMIT %(l)s
+"""
+_ADMIN_USER = """
+SELECT p.public_id, p.user_id, u.email, p.role, p.blocked_at IS NOT NULL, p.created_at
+FROM profiles p JOIN "user" u ON u.id = p.user_id WHERE p.public_id = %(p)s
+"""
+# Konto administratora pomijane w SQL (recenzja 02 B, R4: bez wyścigu między sprawdzeniem
+# w API a zapisem); stara rola z tej samej transakcji do wpisu audytu (R3).
+_LOCK_TARGET = """
+SELECT user_id, role FROM profiles WHERE public_id = %(p)s AND role <> 'admin' FOR UPDATE
+"""
+_SET_ROLE = """
+UPDATE profiles SET role = %(r)s, updated_at = now()
+WHERE public_id = %(p)s AND role <> 'admin' RETURNING user_id
+"""
+_SET_BLOCKED = """
+UPDATE profiles
+SET blocked_at = CASE WHEN %(b)s THEN coalesce(blocked_at, now()) END, updated_at = now()
+WHERE public_id = %(p)s AND role <> 'admin' RETURNING user_id
+"""
 _WATCHLIST = """
 SELECT a.public_id
 FROM watchlists w
@@ -230,6 +461,14 @@ def _strategy(row: tuple[Any, ...]) -> StoredStrategy:
     return StoredStrategy(row[0], row[1], row[2], row[3], row[4])
 
 
+def _profile_row(row: tuple[Any, ...]) -> Profile:
+    return Profile(row[0], row[1], row[2], row[3], row[4], row[5], bool(row[6]))
+
+
+def _admin_row(row: tuple[Any, ...]) -> AdminUser:
+    return AdminUser(row[0], row[1], row[2], row[3], bool(row[4]), row[5])
+
+
 class PostgresAccountStore:
     """Jedno połączenie, operacje szeregowane blokadą (każda w swojej transakcji)."""
 
@@ -260,18 +499,31 @@ class PostgresAccountStore:
         work: Callable[[psycopg.Connection[Any]], T],
         fk_error: type[Exception] = UnknownUserError,
     ) -> T:
-        with self._lock:
-            if self._conn is None or self._conn.closed or self._conn.broken:
-                self._conn = self._connect()
-            conn = self._conn
-            try:
-                with conn.transaction():
-                    return work(conn)
-            except psycopg.OperationalError:
-                self._conn = None
-                raise
-            except psycopg.errors.ForeignKeyViolation as exc:
-                raise fk_error from exc
+        # Kolejka do jedynego połączenia z limitem czasu (recenzja 02 B, R1): zawieszona baza
+        # nie wyczerpuje puli wątków API, zapytanie dostaje 503 (OperationalError).
+        if not self._lock.acquire(timeout=LOCK_TIMEOUT_S):
+            raise psycopg.OperationalError("magazyn kont zajęty")
+        try:
+            return self._run_locked(work, fk_error)
+        finally:
+            self._lock.release()
+
+    def _run_locked[T](
+        self,
+        work: Callable[[psycopg.Connection[Any]], T],
+        fk_error: type[Exception],
+    ) -> T:
+        if self._conn is None or self._conn.closed or self._conn.broken:
+            self._conn = self._connect()
+        conn = self._conn
+        try:
+            with conn.transaction():
+                return work(conn)
+        except psycopg.OperationalError:
+            self._conn = None
+            raise
+        except psycopg.errors.ForeignKeyViolation as exc:
+            raise fk_error from exc
 
     @staticmethod
     def _require_user(conn: psycopg.Connection[Any], user_id: str) -> None:
@@ -284,7 +536,7 @@ class PostgresAccountStore:
             row = conn.execute(_PROFILE, {"u": user_id}).fetchone()
             if row is None:  # pragma: no cover - wiersz wstawiony albo istniał w tej transakcji
                 raise UnknownUserError
-            return Profile(row[0], row[1])
+            return _profile_row(row)
 
         return self._run(work)
 
@@ -360,6 +612,115 @@ class PostgresAccountStore:
             lambda c: c.execute(_DELETE_USER, {"u": user_id}).rowcount == 1,
             fk_error=AccountDeletionBlockedError,
         )
+
+    def is_blocked(self, user_id: str) -> bool:
+        def work(conn: psycopg.Connection[Any]) -> bool:
+            row = conn.execute(_BLOCKED, {"u": user_id}).fetchone()
+            return row is not None and bool(row[0])
+
+        return self._run(work)
+
+    def update_profile(self, user_id: str, changes: ProfileChanges) -> Profile:
+        columns = [c for c in _PROFILE_COLUMNS if c in changes.fields]
+
+        def work(conn: psycopg.Connection[Any]) -> Profile:
+            self._require_user(conn, user_id)
+            conn.execute(_PROFILE_INSERT, {"u": user_id, "p": uuid.uuid4()})
+            if columns:
+                sets = sql.SQL(", ").join(
+                    sql.SQL("{} = {}").format(sql.Identifier(c), sql.Placeholder(c))
+                    for c in columns
+                )
+                query = sql.SQL(
+                    "UPDATE profiles SET {}, updated_at = now() WHERE user_id = %(u)s"
+                ).format(sets)
+                params: dict[str, object] = {c: getattr(changes, c) for c in columns}
+                params["u"] = user_id
+                conn.execute(query, params)
+            row = conn.execute(_PROFILE, {"u": user_id}).fetchone()
+            if row is None:  # pragma: no cover - profil założony wyżej
+                raise UnknownUserError
+            return _profile_row(row)
+
+        return self._run(work)
+
+    def consents(self, user_id: str) -> list[Consent]:
+        return self._run(
+            lambda c: [
+                Consent(r[0], r[1], r[2], r[3]) for r in c.execute(_CONSENTS, {"u": user_id})
+            ]
+        )
+
+    def record_consent(self, user_id: str, kind: str, granted: bool) -> Consent:
+        params = {"u": user_id, "k": kind, "v": CONSENTS[kind], "g": granted}
+
+        def work(conn: psycopg.Connection[Any]) -> Consent:
+            row = conn.execute(_RECORD_CONSENT, params).fetchone()
+            if row is None:  # pragma: no cover - INSERT … RETURNING zawsze zwraca wiersz
+                raise UnknownUserError
+            return Consent(row[0], row[1], row[2], row[3])
+
+        return self._run(work)
+
+    def audit(
+        self, actor: str, action: str, target: str | None, details: Mapping[str, Any]
+    ) -> None:
+        params = {"a": actor, "c": action, "t": target, "d": Jsonb(dict(details))}
+        self._run(lambda c: c.execute(_AUDIT, params))
+
+    def audit_entries(self, before: int | None, limit: int) -> list[AuditEntry]:
+        params = {"b": before, "l": min(limit, MAX_AUDIT_PAGE)}
+        return self._run(
+            lambda c: [
+                AuditEntry(r[0], r[1], r[2], r[3], r[4], r[5])
+                for r in c.execute(_AUDIT_ENTRIES, params)
+            ]
+        )
+
+    def list_users(self, after: uuid.UUID | None, limit: int) -> list[AdminUser]:
+        def work(conn: psycopg.Connection[Any]) -> list[AdminUser]:
+            conn.execute(_MISSING_PROFILES)
+            params = {"a": after, "l": min(limit, MAX_USERS_PAGE)}
+            return [_admin_row(r) for r in conn.execute(_ADMIN_USERS, params)]
+
+        return self._run(work)
+
+    def admin_user(self, public_id: uuid.UUID) -> AdminUser | None:
+        def work(conn: psycopg.Connection[Any]) -> AdminUser | None:
+            row = conn.execute(_ADMIN_USER, {"p": public_id}).fetchone()
+            return None if row is None else _admin_row(row)
+
+        return self._run(work)
+
+    def set_role(self, public_id: uuid.UUID, role: str, actor: str) -> AdminUser | None:
+        """Rola konta innego niż administrator; wpis audytu w tej samej transakcji (zmiana
+        bez śladu nie jest możliwa)."""
+
+        def work(conn: psycopg.Connection[Any]) -> AdminUser | None:
+            target = conn.execute(_LOCK_TARGET, {"p": public_id}).fetchone()
+            if target is None:
+                return None
+            conn.execute(_SET_ROLE, {"r": role, "p": public_id})
+            details = Jsonb({"z": target[1], "na": role})
+            params = {"a": actor, "c": "rola_zmieniona", "t": target[0], "d": details}
+            conn.execute(_AUDIT, params)
+            row = conn.execute(_ADMIN_USER, {"p": public_id}).fetchone()
+            return None if row is None else _admin_row(row)
+
+        return self._run(work)
+
+    def set_blocked(self, public_id: uuid.UUID, blocked: bool, actor: str) -> AdminUser | None:
+        def work(conn: psycopg.Connection[Any]) -> AdminUser | None:
+            target = conn.execute(_LOCK_TARGET, {"p": public_id}).fetchone()
+            if target is None:
+                return None
+            conn.execute(_SET_BLOCKED, {"b": blocked, "p": public_id})
+            action = "konto_zablokowane" if blocked else "konto_odblokowane"
+            conn.execute(_AUDIT, {"a": actor, "c": action, "t": target[0], "d": Jsonb({})})
+            row = conn.execute(_ADMIN_USER, {"p": public_id}).fetchone()
+            return None if row is None else _admin_row(row)
+
+        return self._run(work)
 
     def close(self) -> None:
         with self._lock:

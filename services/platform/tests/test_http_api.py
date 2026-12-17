@@ -71,6 +71,10 @@ def test_every_declared_get_is_covered_by_tests() -> None:
         "/v1/me/watchlist",
         "/v1/me/strategies",
         "/v1/me/strategies/{strategy_id}",
+        # pełny E6 (rozmowa 02): tests/api/test_api_admin.py, Schemathesis
+        "/v1/me/consents",
+        "/v1/admin/users",
+        "/v1/admin/audit",
         "/v1/assets/{asset_id}/narrative",  # G10p: tests/api/test_api_narrative.py
         # E19 (ADR-0011): tests/api/test_api_signals.py, test_api_future.py, Schemathesis
         "/v1/signals",
