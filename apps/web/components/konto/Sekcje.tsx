@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { usunPasskey, wylaczTotp } from "@/app/konto/drugi-skladnik-akcje";
 import {
   odlaczGoogle,
   polaczGoogle,
@@ -11,6 +12,7 @@ import {
 } from "@/app/konto/konto-akcje";
 import { usunStrategie } from "@/app/konto/strategie-akcje";
 import { FormularzKonta, Pole } from "@/components/FormularzKonta";
+import { NowyPasskey, WlaczenieTotp } from "@/components/konto/DrugiSkladnik";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { UsunKonto } from "@/components/UsunKonto";
 import { pobierzAktywa, pobierzObserwowane, pobierzStrategie } from "@/lib/api";
@@ -232,6 +234,60 @@ export function SekcjaBezpieczenstwo({
           <p className="drugorzedny">Logowanie przez Google jest wyłączone na tym serwerze.</p>
         )}
       </div>
+
+      <h3>Weryfikacja dwuetapowa (TOTP)</h3>
+      <p className="drugorzedny">
+        Przy logowaniu hasłem panel poprosi dodatkowo o kod z aplikacji uwierzytelniającej.
+        Logowanie przez Google i kluczem passkey ma własne zabezpieczenia.
+      </p>
+      {konto.totp ? (
+        <div className="stos-maly" data-testid="totp-wlaczone">
+          <p>Włączona.</p>
+          <FormularzKonta
+            akcja={wylaczTotp}
+            etykieta="Wyłączenie weryfikacji dwuetapowej"
+            przycisk="Wyłącz weryfikację dwuetapową"
+            niebezpieczny
+          >
+            {konto.haslo ? (
+              <Pole
+                formularz="totp-wylacz"
+                nazwa="haslo"
+                etykieta="Hasło"
+                typ="password"
+                autouzupelnianie="current-password"
+                maks={200}
+              />
+            ) : null}
+          </FormularzKonta>
+        </div>
+      ) : (
+        <WlaczenieTotp haslo={konto.haslo} />
+      )}
+
+      <h3>Klucze passkey</h3>
+      <p className="drugorzedny">
+        Logowanie bez hasła odciskiem palca, twarzą albo kluczem sprzętowym. Dodanie klucza wymaga
+        logowania z ostatnich minut.
+      </p>
+      <ul className="lista-kart" data-testid="passkeys">
+        {konto.passkeys.map((k) => (
+          <li key={k.id} className="karta stos-maly">
+            <p>
+              <strong>{k.nazwa}</strong>
+            </p>
+            <p className="drugorzedny">Dodany {czas(k.od, strefa)}</p>
+            <FormularzKonta
+              akcja={usunPasskey}
+              etykieta={`Usunięcie klucza ${k.nazwa}`}
+              przycisk="Usuń klucz"
+            >
+              <input type="hidden" name="id" value={k.id} />
+            </FormularzKonta>
+          </li>
+        ))}
+      </ul>
+      <NowyPasskey />
 
       <h3>Aktywne sesje</h3>
       <p className="drugorzedny">

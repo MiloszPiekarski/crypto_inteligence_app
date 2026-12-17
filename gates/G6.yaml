@@ -3,9 +3,8 @@
 # sekcja 3 (wiersz G6), tabela „Testy” karty E6 w roadmapie; wymagania F-09, F-10, F-11
 # (docs/wymagania.yaml). Uruchomienie: make gate G=6.
 #
-# Bramka jest w jobie `gate-next` (ci.yml, poza ci-ok) do zaliczenia. Część z panelu
-# (TOTP, passkeys, panel administratora w scenie, Playwright tych przepływów, #230) dochodzi
-# drugim PR-em rozmowy (sprawdzenie auth-e2e rozszerza się wtedy o nowe pliki e2e).
+# Bramka jest w jobie `gate-next` (ci.yml, poza ci-ok) do zaliczenia. TOTP i passkeys
+# (Playwright w e2e/konto.spec.ts) doszły drugim PR-em rozmowy.
 gate: G6
 stage: E6
 criteria: >-
@@ -59,7 +58,7 @@ checks:
     skip_on_ci_os: [macOS]
     reason: brak Dockera na runnerach macOS w GitHub Actions (decyzja właściciela 22.11.2026, G2.md)
   - id: auth-e2e
-    name: "Playwright (Chromium) przepływów kont z atrapą OIDC i poczty: logowanie, rejestracja, reset, sesje, eksport, usunięcie konta (F-10)"
+    name: "Playwright (Chromium) przepływów kont z atrapą OIDC i poczty: logowanie, rejestracja, reset, sesje, eksport, usunięcie konta, TOTP (włączenie kodem, logowanie z kodem, kod zapasowy raz), passkey (wirtualny uwierzytelniacz WebAuthn: dodanie, logowanie, usunięcie) (F-10)"
     run: make -s auth-e2e-test
 reports:
   - docs/gates/G6.md

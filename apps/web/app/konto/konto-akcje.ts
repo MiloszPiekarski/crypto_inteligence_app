@@ -162,11 +162,17 @@ export async function zalogujEmailem(_p: StanFormularza, dane: FormData) {
     [REGULY.logowanieIp, ip],
   ]);
   if (zaDuzo) return zaDuzo;
+  let drugiKrok = false;
   try {
-    await auth().api.signInEmail({
+    const wynik: unknown = await auth().api.signInEmail({
       body: { email, password: haslo, rememberMe: true },
       headers: await headers(),
     });
+    // konto z TOTP (pełny E6): Better Auth nie tworzy sesji, tylko ciasteczko drugiego kroku
+    drugiKrok =
+      typeof wynik === "object" &&
+      wynik !== null &&
+      (wynik as { twoFactorRedirect?: unknown }).twoFactorRedirect === true;
   } catch (e) {
     if (kodBledu(e) !== "EMAIL_NOT_VERIFIED") return zBledu(e);
     // poprawne hasło, adres niepotwierdzony: nowy link w granicach limitu poczty (Better Auth
@@ -180,7 +186,7 @@ export async function zalogujEmailem(_p: StanFormularza, dane: FormData) {
     return zBledu(e);
   }
   limiter().wyczysc(REGULY.logowanieEmailIp, `${email}|${ip}`);
-  redirect("/konto");
+  redirect(drugiKrok ? "/konto?widok=kod" : "/konto");
 }
 
 const WYSLANO_REJESTRACJA =

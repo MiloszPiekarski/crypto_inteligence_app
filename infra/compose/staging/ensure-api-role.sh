@@ -68,6 +68,14 @@ JOIN pg_roles r ON r.oid = m.roleid
 JOIN pg_roles u ON u.oid = m.member
 JOIN pg_roles g ON g.oid = m.grantor
 WHERE u.rolname = 'goatcash_api' \gexec
+-- #140 (recenzja PR #137, D3; pełny E6, rozmowa 02): bez tabel tymczasowych, połączenia
+-- z template1 i zapisu large objects z uprawnień PUBLIC (po wstrzyknięciu SQL: zajęcie dysku).
+-- Pozostałe konta procesów też ich nie używają (tabele tymczasowe tworzą tylko skrypty
+-- wdrożenia kontem postgres); odczyt istniejących large objects zostaje (nikt ich nie ma).
+SELECT format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database()) \gexec
+REVOKE CONNECT ON DATABASE template1 FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION lo_from_bytea(oid, bytea), lo_create(oid), lo_creat(integer),
+    lo_put(oid, bigint, bytea) FROM PUBLIC;
 DO $$
 DECLARE
     market CONSTANT text[] := ARRAY['assets', 'instruments', 'candles_ref', 'dq_status',
@@ -201,6 +209,15 @@ BEGIN
         SELECT FROM pg_auth_members WHERE member = 'goatcash_api'::regrole
     ) THEN
         RAISE EXCEPTION 'goatcash_api: nadmiarowe uprawnienia (własność, funkcja, baza albo parametr)';
+    END IF;
+    -- #140: tabele tymczasowe, template1 i zapis large objects (uprawnienia PUBLIC)
+    IF has_database_privilege('goatcash_api', current_database(), 'TEMPORARY')
+       OR has_database_privilege('goatcash_api', 'template1', 'CONNECT')
+       OR has_function_privilege('goatcash_api', 'lo_from_bytea(oid, bytea)', 'EXECUTE')
+       OR has_function_privilege('goatcash_api', 'lo_create(oid)', 'EXECUTE')
+       OR has_function_privilege('goatcash_api', 'lo_creat(integer)', 'EXECUTE')
+       OR has_function_privilege('goatcash_api', 'lo_put(oid, bigint, bytea)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'goatcash_api: tabele tymczasowe, template1 albo large objects (#140)';
     END IF;
 END $$;
 SQL

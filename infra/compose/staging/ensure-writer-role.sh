@@ -35,8 +35,8 @@
 #     sesja (wylogowanie, wygaśnięcie), weryfikacja (stan OAuth po powrocie od Google, token
 #     nowego hasła) i konto logowania (odłączenie Google w „Moje konto”, 08.12.2026);
 #     usunięcie konta robi API kontem goatcash_users. Kolumny Better Auth mają nazwy camelCase
-#     (od pełnego E6 lista kolumn je przyjmuje; GRANT używa quote_ident); INSERT i UPDATE panelu
-#     są na całych tabelach (zawężenie do kolumn: #230).
+#     (od pełnego E6 lista kolumn je przyjmuje; GRANT używa quote_ident); UPDATE panelu tylko
+#     na kolumnach (#230), INSERT na całych tabelach (identyfikatory nadaje Better Auth).
 #     Wystarczalność listy sprawdza scripts/auth_schema_drift.py (Better Auth na Postgresie
 #     tym kontem: użytkownik, konto OAuth, sesja, weryfikacja, klucze JWKS, podpis JWT).
 #
@@ -173,11 +173,21 @@ case "$KIND" in
     GRANTS+=";audit_log=SELECT,INSERT(actor|action|target|details)"
     ;;
   panel)
-    GRANTS="user=SELECT,INSERT,UPDATE"
-    GRANTS+=";account=SELECT,INSERT,UPDATE,DELETE"
+    # UPDATE tylko kolumn, które Better Auth zmienia (#230, recenzja wdrożenia logowania R10;
+    # pełny E6): bez `"user".id`, `account."userId"`, `"accountId"` i `createdAt` (zapisem
+    # UPDATE przejęty proces panelu nie przepnie konta logowania na innego użytkownika; INSERT
+    # na całych tabelach zostaje, więc to obrona w głąb, nie granica: recenzja 02 C, R6).
+    # `providerId`: Better Auth zapisuje go przy każdym logowaniu Google (`updateAccountOnSignIn`,
+    # ta sama wartość; recenzja 02 C, R1)
+    GRANTS="user=SELECT,INSERT,UPDATE(name|email|emailVerified|image|twoFactorEnabled|updatedAt)"
+    GRANTS+=";account=SELECT,INSERT,UPDATE(providerId|accessToken|refreshToken|idToken|accessTokenExpiresAt|refreshTokenExpiresAt|scope|password|updatedAt),DELETE"
     GRANTS+=";session=SELECT,INSERT,UPDATE,DELETE"
     GRANTS+=";verification=SELECT,INSERT,UPDATE,DELETE"
     GRANTS+=";jwks=SELECT,INSERT"
+    # TOTP i passkeys (pełny E6, migracja 0021): włączenie, kody zapasowe, licznik złych kodów
+    # i blokada, wyłączenie (DELETE); passkey: zapis, licznik podpisów, nazwa, usunięcie
+    GRANTS+=";two_factor=SELECT,INSERT,UPDATE(secret|backupCodes|verified|failedVerificationCount|lockedUntil),DELETE"
+    GRANTS+=";passkey=SELECT,INSERT,UPDATE(name|counter),DELETE"
     ;;
   *) echo "nieznane konto: $KIND (ingest, worker, users albo panel)"; exit 1 ;;
 esac

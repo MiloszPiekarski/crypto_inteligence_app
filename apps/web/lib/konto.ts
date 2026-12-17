@@ -25,6 +25,10 @@ export type Konto = {
   kontaGoogle: { id: string; od: string }[];
   sesjaOd: string;
   sesje: SesjaKonta[];
+  /** weryfikacja dwuetapowa (TOTP) włączona (pełny E6) */
+  totp: boolean;
+  /** klucze passkey konta (nazwa i data dodania; bez klucza publicznego) */
+  passkeys: { id: string; nazwa: string; od: string }[];
 };
 
 const PRZEGLADARKI: ReadonlyArray<readonly [RegExp, string]> = [
@@ -60,9 +64,13 @@ export async function pobierzKontoPanelu(): Promise<Konto | null> {
     const s = await auth().api.getSession({ headers: h });
     if (!s) return null;
     const ctx = await auth().$context;
-    const [konta, sesje] = await Promise.all([
+    const [konta, sesje, klucze] = await Promise.all([
       ctx.internalAdapter.findAccounts(s.user.id),
       ctx.internalAdapter.listSessions(s.user.id),
+      ctx.adapter.findMany<{ id: string; name?: string | null; createdAt?: Date | string | null }>({
+        model: "passkey",
+        where: [{ field: "userId", value: s.user.id }],
+      }),
     ]);
     const teraz = Date.now();
     return {
@@ -88,6 +96,12 @@ export async function pobierzKontoPanelu(): Promise<Konto | null> {
           od: iso(x.createdAt),
           ostatnio: iso(x.updatedAt),
         })),
+      totp: Boolean((s.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled),
+      passkeys: klucze.map((k) => ({
+        id: k.id,
+        nazwa: k.name || "Klucz",
+        od: iso(k.createdAt ?? s.user.createdAt),
+      })),
     };
   } catch {
     return null; // baza sesji niedostępna: strona jak dla gościa
