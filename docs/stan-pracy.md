@@ -227,6 +227,17 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   17.12.2026:** Grafana Cloud odrzucała paczki metryk (42 808 próbek, limit 15 000, HTTP 429),
   więc `pg_up` i `redis_up` nie docierały; usługi działały. Poprawka kolektora (paczki ≤ 5 000,
   `include_file_path` dla logów) w PR z etykietą `E3`.
+- **Na serwerze 17.12.2026 rano (staging-logs):** newsy z 6 źródeł bez błędów (RSS CoinDesk,
+  Cointelegraph, The Block, Decrypt; ogłoszenia OKX i Bybit); historia Bybit przeszła do
+  01.2020 bez błędów; historia OKX stała przez restarty przy wdrożeniach (bieżący miesiąc od
+  nowa), więc dociąganie tylko nowych minut i kontrakty kwartalne najpierw; kolektor OTel
+  odtworzony, paczki już w limicie, zostały pojedyncze 429 z limitu 1500 próbek/s (ponawiane).
+- **Wstępny raport G20a (`stream-report.yml`, 17.12.2026 09:17, ok. 2 min):** świece WebSocket
+  i REST identyczne (0 niezgodności, maks. różnica OHLC 0,0, 20 par na obu giełdach), dziury
+  sprzed startu zbierania uzupełnione z REST, opóźnienie p99 3,6 s (z minutami sprzed #360),
+  CPU procesu p95 18% rdzenia, serwera p95 65% (pobieranie historii; próg 70%), 1,17 mln
+  wiadomości, 1388 likwidacji, 731 newsów, historia 2,32 GB. Niezaliczone tylko: tydzień
+  danych (od 17.12 01:00) i prognoza miejsca (brak pełnej doby). Pełny raport po 24.12.2026.
 - **Droga do przewagi (decyzja M31, prośba właściciela „NIE MA, ŻE SIĘ NIE DA”):** własne dane
   od teraz, rodziny z przyczyną ekonomiczną, fabryka z korektą na liczbę prób, portfel kilku
   nieskorelowanych przewag, płatne dane tylko z dowodem i kwotą; bez pokazywania liczb, których

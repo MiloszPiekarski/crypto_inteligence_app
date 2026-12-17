@@ -1154,4 +1154,6 @@ def test_otel_collector_respects_grafana_burst_limit_and_reads_log_paths() -> No
     assert batch["send_batch_size"] <= batch["send_batch_max_size"]
     filelog = config["receivers"]["filelog/containers"]
     assert filelog["include_file_path"] is True
-    assert any(op.get("type") == "container" for op in filelog["operators"])
+    (container,) = [op for op in filelog["operators"] if op.get("type") == "container"]
+    # ścieżki Dockera, nie Kubernetesa: bez metadanych ze ścieżki (staging-logs po #361)
+    assert container["add_metadata_from_filepath"] is False
