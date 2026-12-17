@@ -1,11 +1,12 @@
 # Start nowej rozmowy z asystentem (każdy etap w nowej rozmowie)
 
 Zasady pracy są w `CLAUDE.md`, stan i otwarte sprawy w `docs/stan-pracy.md`; ten plik ich
-nie powtarza. **Teraz obowiązuje ścieżka pracy inżynierskiej** (ADR-0008): używaj promptu
-z sekcji „Ścieżka pracy”. Prompt z sekcji „Ścieżka produktu” wraca po przełączeniu
-(sekcja „Przełączenie na ścieżkę produktu”).
+nie powtarza. **Od 16.12.2026 obowiązuje ścieżka produktu** (ADR-0013): gotowe prompty
+rozmów są w `docs/produkt/rozmowy/`, wzór w sekcji „Ścieżka produktu (po przełączeniu):
+prompt na etap”, zasady współistnienia rozmów w `docs/produkt/koordynacja.md`. Ścieżka pracy
+inżynierskiej (ADR-0008) jest zakończona; jej prompt zostaje niżej jako zapis historyczny.
 
-## Ścieżka pracy (teraz): prompt na etap
+## Ścieżka pracy (zakończona 16.12.2026): prompt na etap
 
 Kolejność etapów: E4 → E5 → E6 → E12a → E7 → E8 → E9 → E11 → E12b (tabela „Kolejność prac”
 w `docs/dokumentacja/roadmapa.md`). Rozmowa działa jako sesja w chmurze z repozytorium
@@ -194,44 +195,71 @@ Domknięcie etapu w ścieżce pracy (ostatni PR etapu, potem mały PR z dowodem)
 
 ## Przełączenie na ścieżkę produktu (po obronie)
 
-1. **Decyzja właściciela** zapisana w nowym ADR (zastępuje punkt 1 ADR-0008 „ścieżka
-   bieżąca”).
-2. **Przełącznik:** PR właściciela zmieniający w `gates/requirements.yaml`
-   `sciezka: praca` na `sciezka: produkt`. Od tej chwili `gate-guard` wymaga pełnych bramek
-   (mapa `produkt`), a etapy odłożone przestają być odrzucane.
-3. **Kolejność:** etapy w kolejności roadmapy; dla etapu ze ścieżki pracy realizujemy jego
-   podsekcję „Dokończenie w ścieżce produktu” i pełną bramkę (np. E4 → G4), dla etapu
-   odłożonego całą kartę. Wymagania: pola `target` i `gate` w `docs/wymagania.yaml` (pełne
-   progi) dla wszystkich `track`.
-4. **Sposób pracy:** w `CLAUDE.md` sekcja „Tryb ścieżki pracy” oznaczona jako zakończona;
-   obowiązują pełne „Zasady współpracy” (szkic do testu CI, jedna rzecz na PR, triaż
-   Graphify i Copilota). `CONTRIBUTING.md`: „Zasady pełne”. Graphify włączony ponownie.
-5. **Dokumenty:** `docs/stan-pracy.md` (sekcja „Aktualna ścieżka”), statusy „⏸ odłożone
-   (produkt)” w roadmapie zmieniane na ⬜ przy starcie etapu, prompt z sekcji niżej.
+**Zrobione 16.12.2026** (rozmowa koordynacyjna 01, ADR-0013). Procedura i jak ją wykonano:
+
+1. **Decyzja właściciela** w nowym ADR: ADR-0013 („ok. koniec inzynierki. chce dokonczyc
+   produkt…”), zastępuje punkt 1 ADR-0008.
+2. **Przełącznik:** `sciezka: produkt` w `gates/requirements.yaml` z regułą przejściową dla
+   etykiet trwających rozmów (`E11`, `E12d`, `E19a`, `E19b`; ADR-0013 pkt 4) i symulacją
+   `gate_guard` dla otwartych PR-ów. Zamiast „PR właściciela”: PR asystenta z niezależnym
+   recenzentem (tryb autonomii); właściciel może go cofnąć jednym PR-em.
+3. **Kolejność:** rozmowy 02–11 według roadmapy i grafu bramek
+   (`docs/produkt/koordynacja.md`, „Podział na rozmowy”); punkty do zrobienia
+   w `docs/produkt/inwentaryzacja.md`. Pola `target` i `gate` w `docs/wymagania.yaml`
+   sprawdzone dla obu `track` (`make requirements-check` zielony).
+4. **Sposób pracy:** zamiast powrotu pełnych „Zasad współpracy” obowiązuje „Tryb ścieżki
+   produktu” w `CLAUDE.md` (decyzja asystenta, zgoda ogólna właściciela 16.12.2026: autonomia,
+   1–3 PR-y na etap, pełne bramki, twarde stopy). Podpisy i Graphify zostają wyłączone do
+   decyzji właściciela.
+5. **Dokumenty:** `docs/stan-pracy.md` (sekcja „Ścieżka produktu: koordynacja”), roadmapa
+   (sekcja „Powrót do ścieżki produktu 16.12.2026”); statusy ⏸ → ⬜ zmienia rozmowa, która
+   startuje etap; stan każdej rozmowy produktu w `docs/produkt/stan/NN.md`.
 
 ## Ścieżka produktu (po przełączeniu): prompt na etap
 
-Wklej poniższy tekst na początku rozmowy, zmieniając numer etapu.
+Gotowe prompty rozmów 02–11 są w `docs/produkt/rozmowy/` (wklej treść pliku na początku nowej
+rozmowy w chmurze). Każdy ma tę samą budowę; nowy prompt (np. po zmianie podziału) piszesz według
+wzoru niżej, a rozmowa koordynacyjna dopisuje go do `koordynacja.md`.
 
 ```text
-Kontynuujemy projekt GoatCash. Zaczynamy etap E<nr>. Odpowiadaj po polsku.
+# GoatCash, ścieżka produktu: rozmowa NN, <nazwa> (E<nr>, bramka G<nr>)
 
-1. Tryb lokalny (domyślny od 23.11.2026): Claude Code na moim Macu w katalogu
-   ~/Documents/Millosz/crypto_app. Sprawdź, że działają blokady z sekcji „Blokady sesji
-   lokalnej” w docs/start-nowej-rozmowy.md, i pracuj w git worktree na gałęziach claude/….
-   (Sesja w chmurze: podłącz repo MiloszPiekarski/crypto_inteligence_app przez add_repo
-   z access: push i sklonuj je; obowiązuje wtedy tryb łatek.)
-2. Przeczytaj: CLAUDE.md, docs/stan-pracy.md, docs/lekcje.md, CONTRIBUTING.md,
-   docs/dokumentacja/README.md, całą sekcję E<nr> w docs/dokumentacja/roadmapa.md,
-   docs/dokumentacja/testy.md (sekcja 3 i „Wdrożenie w repozytorium”), raport poprzedniej
-   bramki docs/gates/G<nr-1>.md, wymagania z `gate: G<nr>` w docs/wymagania.yaml
-   i docs/start-nowej-rozmowy.md (ograniczenia sesji).
-3. Sprawdź stan na GitHubie przez REST (gh api): ostatnie przebiegi ci.yml na main,
-   otwarte PR-y i zgłoszenia, rulesety.
-4. Napisz mi krótko (5–8 punktów), gdzie jesteśmy i co jest otwarte. Jeśli coś w repo
-   nie zgadza się z dokumentacją, powiedz to wprost.
-5. Zaproponuj podział E<nr> na małe PR-y (jedna rzecz na PR) z planem bramki G<nr>
-   i zapytaj o akceptację. Dopiero potem zaczynamy.
+Pracujesz w repo MiloszPiekarski/crypto_inteligence_app, w sesji w chmurze z dostępem push.
+Odpowiadasz zawsze po polsku. Decyzja właściciela 16.12.2026 (ADR-0013): powrót do produktu.
+Ta rozmowa realizuje: <etapy, pełne bramki>.
+
+## 0. Równoległe rozmowy
+docs/produkt/koordynacja.md: aktywne rozmowy, pliki wspólne (próbne scalenie przed
+wypchnięciem), migracje Alembic, CI, Dependabot. Nie ruszasz cudzych gałęzi, PR-ów ani plików.
+Stan rozmowy we własnym pliku docs/produkt/stan/NN.md. Gałęzie claude/E<nr>-<opis>, etykieta E<nr>.
+
+## 1. Zgody i sposób pracy
+CLAUDE.md, „Tryb ścieżki produktu”: autonomia, sam scalasz po zielonym CI, decyzje jako
+„decyzja asystenta, zgoda ogólna właściciela 16.12.2026”, twarde stopy (koszt,
+nieodwracalne, prawdziwe pieniądze, klucze i konsole właściciela), niezależny recenzent przy
+bezpieczeństwie, sekretach, kontroli bramek i pieniądzach.
+
+## 2. Najpierw przeczytaj
+CLAUDE.md, docs/stan-pracy.md, docs/lekcje.md, docs/produkt/koordynacja.md, twoje wiersze
+w docs/produkt/inwentaryzacja.md, ADR-0013 i ADR-y etapu, karta E<nr> w roadmapie, testy.md
+(sekcja 3, wiersz G<nr>), wymagania z gate: G<nr>, gates/requirements.yaml, raport bramki pracy.
+
+## 3. Warunek startu
+<bramki i kroki Mózgu AI, które muszą mieć dowód; inaczej tylko plan i raport>
+
+## 4. Zakres / Nie robisz
+<punkty inwentaryzacji ⬜; punkty 🔀 innych ścieżek>
+
+## 5. Pełna bramka i kryteria
+<wiersz z testy.md; gates/G<nr>.yaml i gate-next w pierwszym PR; dowód G<nr>.passed.json>
+
+## 6. Pliki: twoje i nie twoje
+
+## 7. Podział na PR-y (1–3 na etap)
+
+## 8. Raport i wznowienie
+Plik stanu po każdym kroku; przy limicie send_later za 60 minut: „Kontynuuj rozmowę NN
+ścieżki produktu według docs/produkt/stan/NN.md”; na koniec raport z listą decyzji właściciela.
 ```
 
 ## Blokady sesji lokalnej (od 23.11.2026)
