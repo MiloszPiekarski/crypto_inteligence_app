@@ -63,3 +63,33 @@ def test_real_cassette_parses_without_errors_and_books_stay_continuous(
     assert min(out.latencies_ms) > 0  # odbiór po czasie giełdy
     # komunikat OKX o wycofaniu portu 8443 trafia do logu
     assert any("64010" in r.getMessage() for r in caplog.records)
+
+
+def test_second_cassette_port_443_funding_and_open_interest(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Kaseta po przejściu na port 443 i z kanałami fundingu i OI (`stream-record.yml`,
+    17.12.2026 05:2x, 8790 wiadomości, SHA-256 gzip 8722eeeb…bbb28): bez komunikatu OKX
+    o porcie, stan kontraktów z obu giełd z fundingiem, OI i ceną mark (Bybit)."""
+    path = Path(__file__).parent / "fixtures" / "kaseta-staging-20261217b.jsonl.gz"
+    cassette = Cassette.loads(gzip.decompress(path.read_bytes()).decode("utf-8"))
+    pairs = tuple(p for p in cassette.pairs if p != "USDC-USDT")
+    pipeline = Pipeline(Feed(symbols=pairs), start_ms=cassette.messages[0].received_at_ms)
+    with caplog.at_level(logging.WARNING, logger="goatcash.stream"):
+        for message in cassette.messages:
+            assert ":8443" not in message.url
+            pipeline.handle(message.url, message.raw, message.received_at_ms)
+    out = pipeline.out
+    assert dict(out.parse_errors) == {}
+    assert out.exchange_errors == []
+    assert dict(out.book_gaps) == {}
+    assert not any("64010" in r.getMessage() for r in caplog.records)
+    states = {(e, s): st for e, s, st in pipeline.derivative_snapshots()}
+    for exchange in ("okx", "bybit"):
+        for symbol in pairs:
+            state = states[(exchange, symbol)]
+            assert state["funding_rate"] is not None
+            assert state["open_interest"] is not None
+    assert states[("bybit", "BTC-USDT")]["mark_price"] is not None
+    # opóźnienie bez czasu danych kanałów kontraktu (PR #360): największe < 10 s
+    assert max(out.latencies_ms) < 10_000
