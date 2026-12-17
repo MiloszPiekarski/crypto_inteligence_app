@@ -13,7 +13,13 @@ import pytest
 
 from goatcash.stream import __main__ as cli
 from goatcash.stream._impl.archive import ArchiveWriteError, DiskUsage
-from goatcash.stream._impl.runner import FLOW_MS, Collector, is_book_message, percentile
+from goatcash.stream._impl.runner import (
+    FLOW_MS,
+    RUN_URL,
+    Collector,
+    is_book_message,
+    percentile,
+)
 from goatcash.stream._impl.transport import Connector
 from goatcash.stream.api import Feed, RawArchive, iter_archive, run
 
@@ -297,7 +303,11 @@ def test_unexpected_connection_error_ends_process_with_failure(tmp_path: Path) -
     assert collector.failed is not None
     assert "RuntimeError" in collector.failed
     rows = [r for p in (tmp_path / "arch").rglob("*.jsonl.gz") for r in iter_archive(p)]
-    assert [r[2] for r in rows] == ["przed awarią"]  # bufor zapisany przy wyjściu
+    # bufor zapisany przy wyjściu (obok nagłówka uruchomienia z parami, decyzja M38)
+    assert [r[2] for r in rows if r[0] != RUN_URL] == ["przed awarią"]
+    headers = [json.loads(r[2]) for r in rows if r[0] == RUN_URL]
+    assert headers
+    assert all(h["symbols"] == ["BTC-USDT"] for h in headers)
 
 
 def test_repeated_archive_failures_end_process(tmp_path: Path) -> None:

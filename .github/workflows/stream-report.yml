@@ -2,7 +2,8 @@
 # G20a (`testy.md` 3c) z wolumenu `streamdata` na serwerze staging:
 #   1. Tailscale (OIDC, tag goatcash-ci: tylko tcp:22) i klucz wdrożeń, jak stream-record.yml;
 #   2. na serwerze jednorazowy kontener z wdrożonego obrazu (`.image-tag`):
-#      `python -m goatcash.stream report --root /data/stream --days 7`; wolumen tylko do
+#      `python -m goatcash.stream report --root /data/stream --days 7 --parquet-root
+#      /data/parquet` (tabele dzienne, decyzja M38); wolumeny tylko do
 #      odczytu, bez sieci (`--network none`), bez bazy i sekretów, kontener ograniczony
 #      (768 MB, 1 CPU, 64 procesy, bez uprawnień jądra, system plików tylko do odczytu), `--rm`;
 #      stała nazwa kontenera (drugi raport naraz się nie uruchomi) i `timeout` w kontenerze,
@@ -51,7 +52,7 @@ jobs:
         run: |
           # Polecenie zdalne jest stałe (bez rozwijania zmiennych runnera); obraz = wdrożony tag.
           ssh goatcash-staging \
-            'tag="$(cat /srv/goatcash/compose/.image-tag)" && echo "obraz: $tag" && docker run --rm --name goatcash-stream-report --pull never --memory 768m --cpus 1 --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --network none -v goatcash_streamdata:/data/stream:ro "ghcr.io/miloszpiekarski/goatcash-platform:${tag}" timeout 8400 python -m goatcash.stream report --root /data/stream --days 7'
+            'tag="$(cat /srv/goatcash/compose/.image-tag)" && echo "obraz: $tag" && docker run --rm --name goatcash-stream-report --pull never --memory 768m --cpus 1 --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --network none -v goatcash_streamdata:/data/stream:ro -v goatcash_streamparquet:/data/parquet:ro "ghcr.io/miloszpiekarski/goatcash-platform:${tag}" timeout 8400 python -m goatcash.stream report --root /data/stream --days 7 --parquet-root /data/parquet'
       - name: usunięcie klucza SSH
         if: always()
         run: rm -f ~/.ssh/id_ed25519

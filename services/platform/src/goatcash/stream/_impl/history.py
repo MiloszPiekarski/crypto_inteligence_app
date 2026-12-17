@@ -80,10 +80,13 @@ class UnknownInstrumentError(HistoryError):
 class Series:
     exchange: str
     market: HistMarket
-    symbol: str  # para (BTC-USDT) albo, dla `future`, identyfikator kontraktu OKX
+    symbol: str  # para (BTC-USDT) albo, dla `future`, symbol kontraktu giełdy
+    category: str = ""  # Bybit `future`: `linear` (USDT/USDC) albo `inverse` (w monecie)
 
     @property
     def instrument(self) -> str:
+        if self.market == "future":
+            return self.symbol
         if self.exchange == "okx":
             return self.symbol + ("-SWAP" if self.market == "perp" else "")
         return self.symbol.replace("-", "")
@@ -129,16 +132,18 @@ def _okx_row(raw: Sequence[Any], market: HistMarket) -> Row:
     )
 
 
-def _bybit_row(raw: Sequence[Any]) -> Row:
-    # [start, o, h, l, c, volume (baza), turnover (kwota)]
+def _bybit_row(raw: Sequence[Any], *, inverse: bool = False) -> Row:
+    # [start, o, h, l, c, volume, turnover]: liniowe volume = baza, turnover = kwota;
+    # odwrotne (rozliczane w monecie) na odwrót: volume w USD, turnover w monecie.
+    base, quote = (raw[6], raw[5]) if inverse else (raw[5], raw[6])
     return (
         int(raw[0]),
         float(raw[1]),
         float(raw[2]),
         float(raw[3]),
         float(raw[4]),
-        float(raw[5]),
-        float(raw[6]),
+        float(base),
+        float(quote),
     )
 
 
@@ -180,8 +185,12 @@ async def fetch_bybit_month(
     rows: dict[int, Row] = {}
     last_open = min(end_ms, closed_before_ms) - MINUTE_MS  # ostatnia zamknięta świeca
     if series.market == "future":
-        raise HistoryError("bybit: kontrakty z datą wygaśnięcia nieobsługiwane")
-    category = "linear" if series.market == "perp" else "spot"
+        if series.category not in ("linear", "inverse"):
+            raise HistoryError(f"bybit {series.symbol}: kategoria kontraktu {series.category!r}")
+        category = series.category
+    else:
+        category = "linear" if series.market == "perp" else "spot"
+    inverse = category == "inverse"
     window_start = start_ms
     while window_start <= last_open:
         window_end = min(window_start + (BYBIT_PAGE - 1) * MINUTE_MS, last_open)
@@ -205,12 +214,31 @@ async def fetch_bybit_month(
         for raw in cast(list[list[Any]], result.get("list") or []):
             ts = int(raw[0])
             if window_start <= ts <= window_end:
-                rows[ts] = _bybit_row(raw)
+                rows[ts] = _bybit_row(raw, inverse=inverse)
         window_start = window_end + MINUTE_MS
     return [rows[t] for t in sorted(rows)]
 
 
 MONTH_FETCHERS = {"okx": fetch_okx_month, "bybit": fetch_bybit_month}
+BYBIT_INSTRUMENTS_URL = "https://api.bybit.com/v5/market/instruments-info"
+BYBIT_FUTURE_TYPES = {"linear": "LinearFutures", "inverse": "InverseFutures"}
+
+
+async def bybit_futures(fetch: Fetch, bases: Sequence[str]) -> list[Series]:
+    """Notowane kontrakty z datą wygaśnięcia Bybit (USDT/USDC i odwrotne) dla walut bazowych.
+
+    Decyzja M37: druga giełda do premii kontraktów kwartalnych (M34 tylko OKX).
+    """
+    found: set[Series] = set()
+    for category, contract_type in BYBIT_FUTURE_TYPES.items():
+        resp = await fetch(BYBIT_INSTRUMENTS_URL, {"category": category, "limit": "1000"})
+        if resp.get("retCode") not in (0, "0"):
+            raise HistoryError(f"bybit instruments {category}: retCode {resp.get('retCode')}")
+        result = cast(dict[str, Any], resp.get("result") or {})
+        for item in cast(list[dict[str, Any]], result.get("list") or []):
+            if item.get("contractType") == contract_type and item.get("baseCoin") in bases:
+                found.add(Series("bybit", "future", str(item["symbol"]), category))
+    return sorted(found, key=lambda s: s.symbol)
 
 
 async def okx_futures(fetch: Fetch, bases: Sequence[str]) -> list[Series]:
@@ -574,6 +602,19 @@ async def keep_history(  # noqa: PLR0913
             waited += 30.0
 
 
+async def discover_futures(fetchers: Mapping[str, Fetch], bases: Sequence[str]) -> list[Series]:
+    """Kontrakty z datą wygaśnięcia z obu giełd; błąd jednej giełdy nie zabiera drugiej."""
+    found: list[Series] = []
+    for name, finder in (("okx", okx_futures), ("bybit", bybit_futures)):
+        if name not in fetchers:
+            continue
+        try:
+            found += await finder(fetchers[name], bases)
+        except (HistoryError, KeyError, TypeError) as exc:
+            LOG.error("historia: wyszukiwanie kontraktów %s: %s", name, exc)
+    return found
+
+
 def _log_news_end(task: asyncio.Task[None]) -> None:
     if not task.cancelled() and task.exception() is not None:
         LOG.error(
@@ -633,7 +674,7 @@ def run_history_from_args(
                     stop=stop,
                     now_ms=wall_clock_ms,
                     heartbeat=heartbeat,
-                    discover=lambda: okx_futures(fetchers["okx"], bases),
+                    discover=lambda: discover_futures(fetchers, bases),
                 )
             )
             news_task: asyncio.Task[None] | None = None

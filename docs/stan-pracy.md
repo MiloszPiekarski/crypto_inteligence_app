@@ -254,9 +254,17 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   od teraz, rodziny z przyczyną ekonomiczną, fabryka z korektą na liczbę prób, portfel kilku
   nieskorelowanych przewag, płatne dane tylko z dowodem i kwotą; bez pokazywania liczb, których
   nie ma.
-- **Następne:** PR (a2) po scaleniu #342–#345 drugiej rozmowy (migracja, rola bazy, usługa
-  `stream`, `gates/G20a.yaml` i wpis w `gates/requirements.yaml` z niezależnym recenzentem,
-  testy na kasetach).
+- **Archiwum Parquet i kontrakty Bybit (decyzje M37 i M38, 17.12.2026, PR po #364):** usługa
+  `stream-compact` (bez sieci, archiwum tylko do odczytu, tabele na wolumenie `streamparquet`)
+  po każdym dniu UTC zapisuje tabele `candles_1m`, `trades_1m`, `book_1m`, `liquidations`,
+  `derivatives_1m`, `tickers_1m` tym samym `Pipeline` co proces `stream`; niezależna recenzja
+  (`docs/recenzje/mozg-ai-m1-m38.md`, 14 uwag poprawionych, testy mutacyjne). Historia 1 min
+  kontraktów kwartalnych Bybit (liniowe i rozliczane w monecie) obok OKX. Raport G20a liczy na
+  danych próbkowanie kanału likwidacji.
+- **Następne:** łańcuch migracji drugiej rozmowy scalony 17.12.2026 (#362), więc PR (a2)
+  (migracja, rola bazy, `gates/G20a.yaml` i wpis w `gates/requirements.yaml` z niezależnym
+  recenzentem) może ruszyć; tabele w bazie wczytają dni z archiwum Parquet. Pełny raport G20a
+  po 24.12.2026.
 
 ## Krok S8 (15.12.2026, decyzja S25): pierwsza prawdziwa przewaga (carry), pewne prognozy
 

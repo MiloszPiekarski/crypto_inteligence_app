@@ -145,12 +145,20 @@ class BookMinuteSampler:
         self.grace_ms = grace_ms
         self._minute: int | None = None
         self._samples: list[BookMetrics] = []
+        self._closed_until = -1  # minuty < tej granicy są zamknięte (jak w agregatorze transakcji)
+        self.late = 0
 
     def sample(self, metrics: BookMetrics) -> list[BookMinute]:
-        """Dodaj próbkę (minuta wg czasu giełdy z metryk); zwraca zamkniętą minutę, jeśli była."""
+        """Dodaj próbkę (minuta wg czasu giełdy z metryk); zwraca zamkniętą minutę, jeśli była.
+
+        Próbka z minuty już zamkniętej (także przez `flush` po spóźnionej wiadomości arkusza)
+        jest liczona jako spóźniona i pomijana, więc minuta nigdy nie powstaje drugi raz
+        (recenzja M38, uwaga 2).
+        """
         minute = minute_of(metrics.exchange_ts_ms)
-        if self._minute is not None and minute < self._minute:
-            return []  # próbka ze starszej minuty (arkusz z opóźnionej wiadomości): pomijamy
+        if minute < (self._minute if self._minute is not None else self._closed_until):
+            self.late += 1
+            return []
         closed: list[BookMinute] = []
         if self._minute is not None and minute > self._minute:
             closed.append(self._close())
@@ -179,6 +187,7 @@ class BookMinuteSampler:
             mean_imbalance_1=sum((m.imbalance_1 for m in self._samples), Decimal(0)) / n,
             samples=n,
         )
+        self._closed_until = self._minute + MINUTE_MS
         self._minute = None
         self._samples = []
         return result
