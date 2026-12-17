@@ -534,8 +534,14 @@ async def keep_history(  # noqa: PLR0913
             waited += 30.0
 
 
-def run_history_from_args(out: Path, pairs: int | None, since: str, paused: bool) -> int:
-    """`python -m goatcash.stream history`: proces usługi `stream-history`."""
+def run_history_from_args(
+    out: Path, pairs: int | None, since: str, paused: bool, news_root: Path | None = None
+) -> int:
+    """`python -m goatcash.stream history`: proces usługi `stream-history`.
+
+    `news_root`: katalog archiwum surowego, do którego ten sam proces co 5 min zapisuje newsy
+    (RSS i ogłoszenia giełd, decyzja M36); `None` = bez newsów.
+    """
     import aiohttp  # noqa: PLC0415
 
     from goatcash.stream._impl.feed import Feed  # noqa: PLC0415
@@ -583,12 +589,31 @@ def run_history_from_args(out: Path, pairs: int | None, since: str, paused: bool
                     discover=lambda: okx_futures(fetchers["okx"], bases),
                 )
             )
+            tasks = [work]
+            if news_root is not None:
+                from goatcash.stream._impl.archive import RawArchive  # noqa: PLC0415
+                from goatcash.stream._impl.news import (  # noqa: PLC0415
+                    NewsCollector,
+                    http_fetch_bytes,
+                    keep_news,
+                )
+
+                collector = NewsCollector(RawArchive(news_root))
+                tasks.append(
+                    asyncio.create_task(
+                        keep_news(
+                            collector, http_fetch_bytes(session), stop=stop, now_ms=wall_clock_ms
+                        )
+                    )
+                )
             stopped = asyncio.create_task(stop.wait())
-            await asyncio.wait([work, stopped], return_when=asyncio.FIRST_COMPLETED)
-            if not work.done():
-                work.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await work  # wyjątek z pracy kończy proces kodem != 0 (restart Dockera)
+            await asyncio.wait([*tasks, stopped], return_when=asyncio.FIRST_COMPLETED)
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            for task in tasks:
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task  # wyjątek z pracy kończy proces kodem != 0 (restart Dockera)
             stopped.cancel()
 
     asyncio.run(main())

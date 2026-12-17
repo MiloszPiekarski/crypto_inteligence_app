@@ -175,6 +175,10 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   `stream-report.yml`; CPU i pamięć procesu w archiwum; funding i OI z WebSocketów; po
   niezależnej recenzji (2 blokery fałszywego zaliczenia poprawione). Pierwszy pełny tydzień
   danych: 24.12.2026.
+- **#355 scalony (17.12.2026, 2628614):** raport G20a, funding i OI na żywo, kontrakty
+  kwartalne OKX, port 443, odporny `apt`, diagnostyka alertu w `staging-logs.yml`.
+- **Newsy i etykiety E20a–E21c (decyzja M36, PR w toku):** RSS i ogłoszenia OKX i Bybit co
+  5 min do archiwum; od tego PR Mózg AI używa etykiet `E20a`… zamiast przejściowego `E11`.
 - **Droga do przewagi (decyzja M31, prośba właściciela „NIE MA, ŻE SIĘ NIE DA”):** własne dane
   od teraz, rodziny z przyczyną ekonomiczną, fabryka z korektą na liczbę prób, portfel kilku
   nieskorelowanych przewag, płatne dane tylko z dowodem i kwotą; bez pokazywania liczb, których

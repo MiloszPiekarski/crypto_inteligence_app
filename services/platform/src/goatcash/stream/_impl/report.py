@@ -107,6 +107,7 @@ class Scan:
     bad_lines: int = 0
     stats: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     bytes_by_day: Counter[str] = field(default_factory=Counter[str])
+    news: Counter[str] = field(default_factory=Counter[str])
 
 
 def scan_archive(  # noqa: PLR0912
@@ -116,13 +117,16 @@ def scan_archive(  # noqa: PLR0912
     scan = Scan()
     counter = 0
     current_hour = datetime.fromtimestamp(until_ms / 1000, tz=UTC).strftime("%Y-%m-%d/%H")
-    for exchange in ("okx", "bybit", "stats"):
+    for exchange in ("okx", "bybit", "stats", "news"):
         for day in _date_dirs(root, exchange, since_ms):
             for path in _files(day):
                 scan.bytes_by_day[day.name] += path.stat().st_size
                 status = ReadStatus()
                 for raw_url, received, raw in iter_archive(path, status):
                     if not since_ms <= received < until_ms:
+                        continue
+                    if exchange == "news":
+                        scan.news[raw_url.removeprefix("news:")] += 1
                         continue
                     if exchange == "stats":
                         try:
@@ -376,6 +380,7 @@ def build_report(  # noqa: PLR0913
             100 * year_bytes / volume_bytes if year_bytes is not None and volume_bytes else None
         ),
         "liquidations": dict(scan.liquidations),
+        "news": dict(sorted(scan.news.items())),
         "history": hist,
     }
     report["verdict"] = verdict(report)
@@ -441,6 +446,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"{_fmt_bytes(report['history_bytes'])}, prognoza 12 mies. "
         f"{_fmt_bytes(report['projection_12m_bytes'])} = {report['projection_12m_pct']}% wolumenu",
         f"- likwidacje: {report['liquidations']} (OKX to próbka, decyzja M29)",
+        f"- newsy (nowe wpisy na źródło, decyzja M36): {report['news']}",
         "",
         "## Świece 1 min: WebSocket i REST",
         "",
