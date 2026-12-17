@@ -33,19 +33,23 @@ import json
 import logging
 import re
 import xml.etree.ElementTree as ET
-from collections import Counter, OrderedDict
+from collections import Counter, OrderedDict, deque
 from collections.abc import Callable, Coroutine
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from pathlib import Path
 from typing import Any, Literal, cast
 
 from goatcash.stream._impl.archive import ArchiveWriteError, RawArchive
+from goatcash.stream._impl.status import NEWS_FILE, STATUS_DIR, write_json_atomic
+from goatcash.stream._impl.status import VERSION as STATUS_VERSION
 
 LOG = logging.getLogger("goatcash.stream.news")
 MAX_BYTES = 5 * 1024 * 1024
 SUMMARY_CHARS = 1000
 SEEN_PER_SOURCE = 5000
+RECENT_ITEMS = 40
 NEWS_URL_PREFIX = "news:"
 ATOM = "{http://www.w3.org/2005/Atom}"
 TAG_RE = re.compile(r"<[^>]+>")
@@ -107,6 +111,12 @@ class NewsItem:
             },
             ensure_ascii=False,
         )
+
+
+def utf8_safe(text: str) -> str:
+    """Tekst bez samotnych surogatów (JSON z giełdy może je mieć: `"\\ud800"`); bez tego
+    zapis UTF-8 archiwum i pliku stanu padał i zatrzymywał newsy (recenzja M39, uwaga 2)."""
+    return text.encode("utf-8", "replace").decode("utf-8")
 
 
 def clean_text(value: str | None, limit: int = SUMMARY_CHARS) -> str:
@@ -282,6 +292,11 @@ class NewsCollector:
     new_items: Counter[str] = field(default_factory=Counter[str])
     errors: Counter[str] = field(default_factory=Counter[str])
     last_ok_ms: dict[str, int] = field(default_factory=dict[str, int])
+    status_dir: Path | None = None  # pliki stanu panelu (M39); domyślnie <archiwum>/status
+    # ostatnie nowe wpisy do panelu „dane na żywo” (decyzja M39), najnowsze pierwsze
+    recent: deque[dict[str, object]] = field(
+        default_factory=lambda: deque[dict[str, object]](maxlen=RECENT_ITEMS)
+    )
 
     def _is_new(self, item: NewsItem) -> bool:
         seen = self.seen.setdefault(item.source, OrderedDict())
@@ -303,9 +318,28 @@ class NewsCollector:
                 self.errors[source.name] += 1
                 LOG.warning("newsy: %s: %s: %s", source.name, type(exc).__name__, exc)
                 continue
-            for item in items:
+            for raw_item in items:
+                item = replace(
+                    raw_item,
+                    source=utf8_safe(raw_item.source),
+                    item_id=utf8_safe(raw_item.item_id),
+                    title=utf8_safe(raw_item.title),
+                    url=utf8_safe(raw_item.url),
+                    summary=utf8_safe(raw_item.summary),
+                    category=utf8_safe(raw_item.category),
+                )
                 if self._is_new(item):
                     self.new_items[source.name] += 1
+                    self.recent.appendleft(
+                        {
+                            "source": item.source,
+                            "title": item.title,
+                            "url": item.url,
+                            "published_ms": item.published_ms,
+                            "received_at_ms": item.received_at_ms,
+                            "category": item.category,
+                        }
+                    )
                     self.archive.add(
                         "news", NEWS_URL_PREFIX + source.name, item.received_at_ms, item.to_json()
                     )
@@ -359,6 +393,18 @@ async def keep_news(
     """Cykle co `interval_s` do `stop`; statystyki cyklu jako JSON w logu."""
     while not stop.is_set():
         await collector.poll(fetch, now_ms)
+        status_dir = collector.status_dir or collector.archive.root / STATUS_DIR
+        write_json_atomic(  # podgląd dla panelu: żaden błąd zapisu nie zatrzymuje newsów
+            status_dir / NEWS_FILE,
+            {
+                "version": STATUS_VERSION,
+                "ts_ms": now_ms(),
+                "new_items": dict(collector.new_items),
+                "errors": dict(collector.errors),
+                "last_ok_ms": collector.last_ok_ms,
+                "recent": list(collector.recent),
+            },
+        )
         LOG.info(
             json.dumps(
                 {

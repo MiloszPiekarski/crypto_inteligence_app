@@ -1,0 +1,24 @@
+{
+  "available": false,
+  "fresh": false,
+  "updated_at": null,
+  "started_at": null,
+  "pairs": [],
+  "connections": [],
+  "latency_p50_ms": null,
+  "latency_p99_ms": null,
+  "process_cpu_pct": null,
+  "markets": [],
+  "liquidations_total": {
+    "okx": 0,
+    "bybit": 0
+  },
+  "liquidations_recent": [],
+  "news_available": false,
+  "news_fresh": false,
+  "news_updated_at": null,
+  "news_sources": [],
+  "news_recent": [],
+  "note": "Dane zbierane na żywo przez Mózg AI (krok M1): to podgląd zbierania, a nie sygnały. Sygnały i decyzje powstaną dopiero po krokach M2–M3, jeśli przewaga przejdzie zasadę pewności (≥ 95%).",
+  "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
+}

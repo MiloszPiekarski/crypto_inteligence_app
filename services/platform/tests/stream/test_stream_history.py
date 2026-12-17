@@ -343,7 +343,12 @@ def test_cli_history_validates_since(monkeypatch: pytest.MonkeyPatch) -> None:
     roots: list[Path | None] = []
 
     def fake(
-        _out: Path, _pairs: int | None, since: str, paused: bool, news_root: Path | None
+        _out: Path,
+        _pairs: int | None,
+        since: str,
+        paused: bool,
+        news_root: Path | None,
+        _status_dir: Path | None,
     ) -> int:
         seen.append((since, paused))
         roots.append(news_root)

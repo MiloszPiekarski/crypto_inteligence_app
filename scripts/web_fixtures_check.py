@@ -102,6 +102,8 @@ def calls() -> list[Call]:
         ("getAssetFuture", "GET", f"/v1/assets/{UNKNOWN}/future", None),
         # S16: tryb cienia (hipotezy obserwowane na żywo, karta „Sygnały”)
         ("getShadowMode", "GET", "/v1/signals/shadow", None),
+        # Mózg AI, krok M1 (decyzja M39): dane zbierane na żywo (karta „Mózg AI”)
+        ("getBrainDataStatus", "GET", "/v1/brain/data-status", None),
     ]
     for asset in (BTC, ETH):
         out += [

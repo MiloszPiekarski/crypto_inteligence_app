@@ -43,6 +43,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     run = sub.add_parser("run", help="zbieraj dane na żywo do archiwum (proces stream)")
     run.add_argument("--out", required=True, help="katalog archiwum (wolumen danych)")
     run.add_argument("--pairs", type=int, default=None, help="limit par (domyślnie wszystkie)")
+    run.add_argument("--status-dir", default=None, help="pliki stanu dla panelu (M39)")
     hist = sub.add_parser("history", help="świece 1 min z REST do Parquet (usługa stream-history)")
     hist.add_argument("--out", required=True, help="katalog historii (wolumen danych)")
     hist.add_argument("--pairs", type=int, default=None, help="limit par (domyślnie wszystkie)")
@@ -50,6 +51,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     hist.add_argument(
         "--news-root", default=None, help="archiwum surowe dla newsów (RSS, ogłoszenia giełd)"
     )
+    hist.add_argument("--status-dir", default=None, help="pliki stanu dla panelu (M39)")
     com = sub.add_parser(
         "compact", help="dzienne tabele Parquet z archiwum (usługa stream-compact)"
     )
@@ -65,7 +67,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         os.environ.get("GOATCASH_INGEST_PAUSED", "0"),
     )
     if args.command == "run":
-        return run_from_args(Path(args.out), args.pairs, paused)
+        status_dir = Path(args.status_dir) if args.status_dir else None
+        return run_from_args(Path(args.out), args.pairs, paused, status_dir)
     if args.command == "compact":
         return run_compact_from_args(Path(args.root), Path(args.out), paused)
     if args.command == "report":
@@ -77,7 +80,10 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         if not re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", args.since):
             parser.error("--since w formacie RRRR-MM (od 2000 r.)")
         news_root = Path(args.news_root) if args.news_root else None
-        return run_history_from_args(Path(args.out), args.pairs, args.since, paused, news_root)
+        status_dir = Path(args.status_dir) if args.status_dir else None
+        return run_history_from_args(
+            Path(args.out), args.pairs, args.since, paused, news_root, status_dir
+        )
     if not 0 < args.seconds <= 300:  # noqa: PLR2004
         parser.error("--seconds w przedziale (0, 300]")
     try:

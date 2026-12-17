@@ -261,6 +261,12 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   (`docs/recenzje/mozg-ai-m1-m38.md`, 14 uwag poprawionych, testy mutacyjne). Historia 1 min
   kontraktów kwartalnych Bybit (liniowe i rozliczane w monecie) obok OKX. Raport G20a liczy na
   danych próbkowanie kanału likwidacji.
+- **#364 i #366 scalone i wdrożone (17.12.2026):** historia OKX dociąga tylko nowe minuty
+  (miesiąc po 25 zapytań), kolektor OTel bez błędu ścieżki logów (zostały ponawiane 429 Grafany);
+  archiwum Parquet (`stream-compact`) i kontrakty kwartalne Bybit na serwerze.
+- **Zakładka „Mózg AI: dane na żywo” (decyzja M39, prośba właściciela 17.12.2026, PR w toku):**
+  pliki stanu zbierania na wolumenie `streamstatus`, `GET /v1/brain/data-status` (api tylko do
+  odczytu tego wolumenu), zakładka `/mozg` w panelu; niezależna recenzja bezpieczeństwa.
 - **Następne:** łańcuch migracji drugiej rozmowy scalony 17.12.2026 (#362), więc PR (a2)
   (migracja, rola bazy, `gates/G20a.yaml` i wpis w `gates/requirements.yaml` z niezależnym
   recenzentem) może ruszyć; tabele w bazie wczytają dni z archiwum Parquet. Pełny raport G20a
@@ -593,8 +599,8 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   `docs/produkt/rozmowy/02…11`, „Tryb ścieżki produktu” w `CLAUDE.md`, wzór promptu
   w `docs/start-nowej-rozmowy.md`, test jednej głowy migracji
   (`services/platform/tests/migrations/test_migration_heads.py`).
-- **Wersja z pracy inżynierskiej:** `main` `4564d2e`. Tag `praca-inzynierska` tworzy
-  właściciel (push tagu z sesji w chmurze odrzucony 403; komenda w `koordynacja.md`).
+- **Wersja z pracy inżynierskiej:** `main` `4564d2e`, tag `praca-inzynierska` utworzony przez
+  właściciela 17.12.2026 (push tagu z sesji w chmurze odrzucony 403); sprawdzony przez API.
 - **PR:** #348 (dokumentacja i przełącznik `sciezka: produkt`, połączone, żeby nie puszczać
   dwa razy godzinnego CI) z regułą
   przejściową (`E11`, `E19a` → G19a; `E19b` → G19a, G19b; `E12d` → G19b, tylko poprawki
@@ -611,12 +617,14 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   „CI i wdrożenie”). Niestabilne testy na macOS: dwa testy z kilkoma urządzeniami
   w `e2e/konto.spec.ts` przekraczały 60 s na wolniejszym runnerze (czerwony `main` po #344);
   odtworzone na 1 rdzeniu (225 testów: padają dokładnie te dwa), poprawka `test.slow()`
-  i czytelny powód błędu w raporcie bramki (`scripts/gate.py`) w PR koordynacji.
+  i czytelny powód błędu w raporcie bramki (`scripts/gate.py`); druga przyczyna: kliknięcie
+  formularza konta przed hydratacją (znacznik `data-gotowy`, odtworzone opóźnieniem skryptów).
+  #357 scalony 17.12.2026 (`59fdca3`; `ci` i `deploy-staging` na `main` zielone).
 - **Rozmowy:** od razu może ruszyć **02** (E6, G6) obok E19 i Mózgu AI; **03** (E4, E5) po
   G20a; dalej według grafu w `koordynacja.md`. Bot E14 = kroki M6–M7 Mózgu AI (bez osobnej
   rozmowy).
 - **Sprawy właściciela** (do decyzji, z rekomendacją; nic nie blokuje rozmowy 02):
-  1. tag `praca-inzynierska` (komenda w `koordynacja.md`; darmowe, odwracalne);
+  1. ~~tag `praca-inzynierska`~~: zrobione 17.12.2026;
   2. powrót podpisów commitów i Graphify: rekomendacja „zostają wyłączone” do E16 (podpisy
      blokowały autonomiczne scalanie; Graphify nie jest częścią bramki); 0 zł; odwracalne
      w ustawieniach GitHub;

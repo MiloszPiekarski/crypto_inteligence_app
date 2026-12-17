@@ -782,3 +782,42 @@ export function cienSlowami(h: ShadowHypothesis, strefa: string): string {
   }
   return `${wynik} Test sekwencyjny trwa: suma ${suma} (${granice}).`;
 }
+
+/** Jedno badanie kierunku albo premii, zapisane przed liczeniem i zakończone raportem. */
+export type Badanie = {
+  krok: string;
+  tytul: string;
+  co: string;
+  wynik: string;
+  raport: string;
+};
+
+// Co sprawdziliśmy (S15, S19, S21): liczby przepisane z raportów w `docs/praca/`; każde
+// badanie ma preregistrację albo zapisany przed testem warunek zaliczenia. Wynik negatywny
+// pokazujemy tak samo jak pozytywny (ADR-0011, pkt 2: „liczby raportujemy uczciwie”).
+export const BADANIA: readonly Badanie[] = [
+  {
+    krok: "S15",
+    tytul: "Modele AI na kierunek ceny: LightGBM i Chronos-2",
+    co: "LightGBM na BTC i ETH oraz na 20 parach od 2019 r., z cechami z cen, przepływów, danych on-chain, podaży stablecoinów, strachu i chciwości oraz premii Coinbase (72 warianty) i Chronos-2, model bazowy szeregów czasowych bez dotrenowania (6 wariantów); test poza próbą po kosztach.",
+    wynik:
+      "Żaden wariant nie spełnia warunku. Chronos-2 w teście od 21.10.2025 r.: long 24 h trafiał w 35,7% przy wyniku −0,80%, choć w okresie wyboru miał 49–68% (przeuczenie na hossie). Najbliżej był short 24 h z LightGBM: 65,2% na 313 sygnałach, ale tylko w 53 dniach, więc dolna granica pewności po dniach to 35%; obserwujemy go w trybie cienia.",
+    raport: "docs/praca/raport-sygnaly-s15.md",
+  },
+  {
+    krok: "S19",
+    tytul: "Fabryka kandydatów: 226 konfiguracji z przyczyną ekonomiczną",
+    co: "13 rodzin pomysłów (m.in. ranking i trend zwrotu, wybicie z zakresu, przewaga kupujących, strach i chciwość, premia Coinbase, napływ na giełdy, podaż stablecoinów) i 226 konfiguracji zapisanych przed liczeniem; wybór na latach 2019–2023, test 2024–2026 z korektą Holma na liczbę sprawdzonych pomysłów i wymogiem zysku w każdym roku.",
+    wynik:
+      "0 z 13 kandydatów przechodzi. Najbliżej: kup BTC i ETH na 7 dni po nagłym wzroście podaży stablecoinów, w teście 38 razy, trafione 57,9%, średnio +1,82% po kosztach i zysk w każdym roku, ale po korekcie Holma p = 0,68; obserwujemy go w trybie cienia.",
+    raport: "docs/praca/raport-sygnaly-s19.md",
+  },
+  {
+    krok: "S21",
+    tytul: "Premia za zmienność: sprzedaż tygodniowych opcji put na Deribit",
+    co: "6 hipotez zapisanych przed pobraniem danych: sprzedaż put BTC i ETH na tydzień przy trzech odległościach od ceny, po prawdziwych cenach transakcji Deribit od 22.11.2024 r. (95–107 tygodni), rozliczenie ceną dostawy, opłaty po stronie ostrożnej.",
+    wynik:
+      "0 z 6 hipotez przechodzi. Trafność jest wysoka, 74–94% tygodni, ale średni wynik jest ujemny w 5 z 6 hipotez (od −0,21% do +0,22% na tydzień), bo rzadkie duże straty zjadają drobne zyski; najgorszy tydzień to −26,9%. Wysoka trafność bez zysku nie jest przewagą, więc nie ma sygnału.",
+    raport: "docs/praca/raport-sygnaly-s21.md",
+  },
+];

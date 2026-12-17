@@ -1349,6 +1349,7 @@ export function Scena({
   // Sygnały (E19b, ADR-0011) stoją na tle Trafności modeli (miejsce „stacja”), jak Polityka
   // prywatności na tle Konta; zakładkę odróżnia adres strony
   const naSygnalach = klucz?.split("?")[0] === "/sygnaly";
+  const naMozgu = klucz?.split("?")[0] === "/mozg";
 
   // telefon: pasek zakładek przewija się w poziomie; bieżąca zakładka na środek paska
   useEffect(() => {
@@ -1457,9 +1458,19 @@ export function Scena({
               <li>
                 <Link
                   href="/metody"
-                  aria-current={miejsce === "stacja" && !naSygnalach ? "page" : undefined}
+                  aria-current={
+                    miejsce === "stacja" && !naSygnalach && !naMozgu ? "page" : undefined
+                  }
                 >
                   <span className="kino-nawigacja__zakladka">Trafność modeli</span>
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/mozg"
+                  aria-current={miejsce === "stacja" && naMozgu ? "page" : undefined}
+                >
+                  <span className="kino-nawigacja__zakladka">Mózg AI</span>
                 </Link>
               </li>
               <li>

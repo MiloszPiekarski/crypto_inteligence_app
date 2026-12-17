@@ -40,6 +40,8 @@ const ZAKLADKI: Readonly<Record<string, Exclude<Miejsce, "intro" | "obserwatoriu
   "/metody": "stacja",
   // Sygnały (E19b, ADR-0011): panele na tle Trafności modeli
   "/sygnaly": "stacja",
+  // Mózg AI, krok M1 (decyzja M39): dane zbierane na żywo, panele na tle Trafności modeli
+  "/mozg": "stacja",
   "/zapytaj": "rozmowa",
   "/konto": "konto",
   // Polityka prywatności: panele na tle Konta (audyt końcowy rozszerzenia, K1)

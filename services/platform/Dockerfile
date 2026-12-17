@@ -25,8 +25,10 @@ RUN apt-get update \
 RUN useradd --create-home --uid 10001 goatcash
 # E20a (krok M1, decyzja M30): punkt montowania archiwum strumienia; nowy wolumen nazwany
 # dziedziczy właściciela z obrazu, więc proces bez roota może do niego pisać. /data/parquet:
-# tabele dzienne z archiwum (usługa stream-compact, decyzja M38), osobny wolumen.
-RUN mkdir -p /data/stream /data/parquet && chown goatcash:goatcash /data/stream /data/parquet
+# tabele dzienne z archiwum (usługa stream-compact, decyzja M38), osobny wolumen. /data/status:
+# pliki stanu zbierania dla panelu „Mózg AI” (decyzja M39), api ma je tylko do odczytu.
+RUN mkdir -p /data/stream /data/parquet /data/status \
+    && chown goatcash:goatcash /data/stream /data/parquet /data/status
 COPY --from=build --chown=goatcash:goatcash /app/.venv /app/.venv
 # Konfiguracja Alembic: migracje uruchamiane z obrazu (`alembic upgrade head` w /app) przy
 # wdrożeniu (deploy-staging.yml, E3). Skrypty migracji są w pakiecie goatcash.migrations.
