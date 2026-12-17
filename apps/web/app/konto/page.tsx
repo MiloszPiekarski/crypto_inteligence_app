@@ -15,6 +15,8 @@ import { FormularzKonta, Pole } from "@/components/FormularzKonta";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { LogowaniePasskey } from "@/components/konto/DrugiSkladnik";
 import { SekcjaBezpieczenstwo, SekcjaDane, SekcjaProfil } from "@/components/konto/Sekcje";
+import { KontoZablokowane, SekcjaAdmin, SekcjaZgody } from "@/components/konto/Ustawienia";
+import { pobierzKonto } from "@/lib/api";
 import {
   daneTokenu,
   emailDostepny,
@@ -26,6 +28,8 @@ import {
 import { cenaZLiczby, procent } from "@/lib/format";
 import { czasDanychSceny } from "@/lib/kino/czas";
 import { pobierzKontoPanelu } from "@/lib/konto";
+import { kursorAudytu, kursorKont } from "@/lib/profil";
+import { daneDlaApi } from "@/lib/sesja";
 import { strefaZadania } from "@/lib/strefa-serwer";
 import { kapitalZCiasteczka } from "@/lib/sygnaly";
 
@@ -47,6 +51,8 @@ type Props = {
     potwierdz?: Wartosc;
     haslo?: Wartosc;
     komunikat?: Wartosc;
+    po?: Wartosc;
+    przed?: Wartosc;
   }>;
 };
 
@@ -72,10 +78,14 @@ function bladLogowania(blad: string | undefined, kod: string | undefined): strin
   return "Logowanie się nie udało; ponowna próba jest możliwa od razu.";
 }
 
+// „Administrator” tylko dla roli `admin` z `GET /v1/me` (pełny E6, rozmowa 02); API i tak
+// odrzuca każde zapytanie administratora od innej roli (403), panel tylko ukrywa sekcję.
 const SEKCJE = [
   { klucz: "profil", nazwa: "Profil" },
   { klucz: "bezpieczenstwo", nazwa: "Bezpieczeństwo" },
+  { klucz: "zgody", nazwa: "Zgody" },
   { klucz: "dane", nazwa: "Dane" },
+  { klucz: "admin", nazwa: "Administrator" },
 ] as const;
 type Sekcja = (typeof SEKCJE)[number]["klucz"];
 
@@ -105,7 +115,14 @@ export default async function Konto({ searchParams }: Props) {
   const tokenHasla = email ? jeden(p.haslo) : undefined;
   const t = tokenPotwierdzenia ? daneTokenu(tokenPotwierdzenia) : {};
   const adresPotwierdzenia = t.rodzaj === "change-email-verification" ? t.nowy : t.email;
-  const sekcja: Sekcja = SEKCJE.some((s) => s.klucz === jeden(p.sekcja))
+  // profil z API (rola, blokada, ustawienia); bez sesji albo przy awarii API: bez sekcji
+  // administratora, a ustawienia profilu pokazują stan błędu
+  const api = konto ? await daneDlaApi() : null;
+  const profil = api ? await pobierzKonto(api) : null;
+  const admin = profil?.ok === true && profil.data.role === "admin";
+  const zablokowane = profil?.ok === true && profil.data.blocked;
+  const sekcje = SEKCJE.filter((s) => s.klucz !== "admin" || admin);
+  const sekcja: Sekcja = sekcje.some((s) => s.klucz === jeden(p.sekcja))
     ? (jeden(p.sekcja) as Sekcja)
     : "profil";
   const widok: Widok =
@@ -420,6 +437,7 @@ export default async function Konto({ searchParams }: Props) {
         )
       ) : (
         <div className="stos" data-stan="zalogowany">
+          {zablokowane ? <KontoZablokowane /> : null}
           <section
             className="kino-panel kino-panel--czytanie stos"
             data-kino-panel
@@ -434,7 +452,7 @@ export default async function Konto({ searchParams }: Props) {
               </form>
             </div>
             <nav className="rzad" aria-label="Sekcje konta">
-              {SEKCJE.map((s) => (
+              {sekcje.map((s) => (
                 <Link
                   key={s.klucz}
                   href={s.klucz === "profil" ? "/konto" : `/konto?sekcja=${s.klucz}`}
@@ -446,9 +464,18 @@ export default async function Konto({ searchParams }: Props) {
               ))}
             </nav>
             {sekcja === "profil" ? (
-              <SekcjaProfil konto={konto} strefa={strefa} email={email} />
+              <SekcjaProfil konto={konto} strefa={strefa} email={email} profil={profil} />
             ) : sekcja === "bezpieczenstwo" ? (
               <SekcjaBezpieczenstwo konto={konto} strefa={strefa} email={email} google={google} />
+            ) : sekcja === "zgody" ? (
+              <SekcjaZgody strefa={strefa} zablokowane={zablokowane} />
+            ) : sekcja === "admin" ? (
+              <SekcjaAdmin
+                strefa={strefa}
+                po={kursorKont(jeden(p.po))}
+                przed={kursorAudytu(jeden(p.przed))}
+                mojeId={konto.id}
+              />
             ) : (
               <SekcjaDane strefa={strefa} />
             )}

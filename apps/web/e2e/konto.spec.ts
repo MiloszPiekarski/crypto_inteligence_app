@@ -1019,3 +1019,275 @@ test("passkey: dodanie kluczem wirtualnym, logowanie bez hasła, usunięcie", as
   await expect(page.getByTestId("passkeys").locator("li")).toHaveCount(0);
   await kontekst.close();
 });
+
+// --- Pełny E6 (rozmowa 02): profil z API, zgody, konto zablokowane, panel administratora ----
+
+/** Nowe konto Google (atrapa OIDC) zalogowane w scenariuszu „dane”. */
+async function nowaKoza(page: Page) {
+  const kto = nowy();
+  await gosc(page, kto.ip);
+  await zaloguj(page, { sub: `e6-${kto.email}`, email: kto.email, name: kto.nazwa });
+  return kto;
+}
+
+const sekcjeKonta = (page: Page) => page.getByRole("navigation", { name: "Sekcje konta" });
+
+test("profil z API: zmiana ustawień, tylko zmienione pola, bez sekcji administratora", async ({
+  page,
+}) => {
+  await nowaKoza(page);
+  const ustawienia = page.getByTestId("ustawienia-profilu");
+  await expect(ustawienia).toContainText("polski");
+  await expect(ustawienia).toContainText("Europe/Warsaw");
+  await expect(ustawienia).toContainText("nie wybrano");
+  await expect(ustawienia).toContainText("użytkownik");
+  const f = page.getByTestId("profil-api");
+  await poHydratacji(f);
+  await f.getByLabel("Nazwa wyświetlana (opcjonalna)").fill("  Koza z grani  ");
+  await f.getByLabel("Język").selectOption({ label: "angielski" });
+  await f.getByLabel("Strefa czasowa").selectOption("America/New_York");
+  await f.getByLabel("Profil ryzyka").selectOption({ label: "zrównoważony" });
+  await f.getByRole("button", { name: "Zapisz profil" }).click();
+  await expect(f.locator('[data-stan="ok"]')).toHaveText("Profil zapisany.");
+  await expect(ustawienia).toContainText("Koza z grani");
+  await expect(ustawienia).toContainText("angielski");
+  await expect(ustawienia).toContainText("America/New_York");
+  await expect(ustawienia).toContainText("zrównoważony");
+  // pola formularza po zapisie pokazują zapisane wartości (nie wartości sprzed zapisu)
+  await expect(f.getByLabel("Język")).toHaveValue("en");
+  await expect(f.getByLabel("Strefa czasowa")).toHaveValue("America/New_York");
+  await expect(f.getByLabel("Profil ryzyka")).toHaveValue("zrownowazony");
+  await expect(f.getByLabel("Nazwa wyświetlana (opcjonalna)")).toHaveValue("Koza z grani");
+  const patch = (await zadaniaApi()).filter((z) => z.metoda === "PATCH");
+  expect(patch).toHaveLength(1);
+  expect(patch[0]).toMatchObject({
+    sciezka: "/v1/me",
+    token: true,
+    cialo: {
+      display_name: "Koza z grani",
+      language: "en",
+      timezone: "America/New_York",
+      risk_profile: "zrownowazony",
+    },
+  });
+  // to samo jeszcze raz: bez zapytania zmieniającego; potem tylko jedno pole
+  await f.getByRole("button", { name: "Zapisz profil" }).click();
+  await expect(f.locator('[data-stan="ok"]')).toContainText("Bez zmian");
+  await f.getByLabel("Nazwa wyświetlana (opcjonalna)").fill("");
+  await f.getByRole("button", { name: "Zapisz profil" }).click();
+  await expect(f.locator('[data-stan="ok"]')).toHaveText("Profil zapisany.");
+  await expect(ustawienia).toContainText("brak (używana jest nazwa konta)");
+  const zmiany = (await zadaniaApi()).filter((z) => z.metoda === "PATCH").map((z) => z.cialo);
+  expect(zmiany).toEqual([expect.anything(), { display_name: null }]);
+  await stanWidoku(page, "konto-profil-api");
+  // zwykły użytkownik: bez sekcji administratora, także pod jej adresem
+  await expect(sekcjeKonta(page).getByRole("link")).toHaveText([
+    "Profil",
+    "Bezpieczeństwo",
+    "Zgody",
+    "Dane",
+  ]);
+  await page.goto("/konto?sekcja=admin");
+  await expect(page.locator("#tytul-sekcji")).toHaveText("Profil");
+  await expect(page.locator('[data-sekcja="admin"]')).toHaveCount(0);
+  expect((await zadaniaApi()).some((z) => z.sciezka.startsWith("/v1/admin/"))).toBe(false);
+});
+
+test("zgody: udzielenie i wycofanie z wersją tekstu, nieaktualna wersja (409), kopia danych", async ({
+  page,
+}) => {
+  await nowaKoza(page);
+  await sekcjeKonta(page).getByRole("link", { name: "Zgody" }).click();
+  await expect(page).toHaveURL(/sekcja=zgody/);
+  const zgody = page.getByTestId("zgody");
+  await expect(zgody.locator("[data-zgoda]")).toHaveCount(2);
+  await expect(page.getByTestId("stan-zgody-prywatnosc")).toContainText("brak odpowiedzi");
+  await expect(zgody).toContainText("Wersja tekstu: 2026-12-17");
+  const prywatnosc = page.getByTestId("zgoda-prywatnosc");
+  await poHydratacji(prywatnosc);
+  await prywatnosc.getByRole("button", { name: "Udziel zgody" }).click();
+  await expect(prywatnosc.locator('[data-stan="ok"]')).toHaveText("Zgoda udzielona.");
+  await expect(page.getByTestId("stan-zgody-prywatnosc")).toContainText("Stan: udzielona");
+  await stanWidoku(page, "konto-zgody");
+  await prywatnosc.getByRole("button", { name: "Wycofaj zgodę" }).click();
+  await expect(prywatnosc.locator('[data-stan="ok"]')).toHaveText("Zgoda wycofana.");
+  await expect(page.getByTestId("stan-zgody-prywatnosc")).toContainText("Stan: wycofana");
+  const put = (await zadaniaApi()).filter((z) => z.metoda === "PUT");
+  expect(put.map((z) => [z.sciezka, z.cialo, z.token])).toEqual([
+    ["/v1/me/consents/prywatnosc", { granted: true, version: "2026-12-17" }, true],
+    ["/v1/me/consents/prywatnosc", { granted: false, version: "2026-12-17" }, true],
+  ]);
+  // tekst zgody zmienił się po otwarciu strony (wersja z formularza nieaktualna): 409
+  const powiadomienia = page.getByTestId("zgoda-powiadomienia");
+  await powiadomienia
+    .locator('input[name="wersja"]')
+    .evaluate((e) => e.setAttribute("value", "2026-01-01"));
+  await powiadomienia.getByRole("button", { name: "Udziel zgody" }).click();
+  await expect(powiadomienia.locator('[data-stan="blad"]')).toContainText(
+    "Tekst zgody zmienił się",
+  );
+  await expect(page.getByTestId("stan-zgody-powiadomienia")).toContainText("brak odpowiedzi");
+  const kopia = (await (await page.request.get("/konto/eksport")).json()) as {
+    zgody: { items: { kind: string; granted: boolean; at: string | null }[] };
+  };
+  expect(kopia.zgody.items.map((z) => [z.kind, z.granted, z.at !== null])).toEqual([
+    ["prywatnosc", false, true],
+    ["powiadomienia", false, false],
+  ]);
+});
+
+test("konto zablokowane: komunikat, tylko wycofanie zgody, profil bez zmian", async ({ page }) => {
+  await nowaKoza(page);
+  await page.goto("/konto?sekcja=zgody");
+  const prywatnosc = page.getByTestId("zgoda-prywatnosc");
+  await poHydratacji(prywatnosc);
+  await prywatnosc.getByRole("button", { name: "Udziel zgody" }).click();
+  await expect(prywatnosc.locator('[data-stan="ok"]')).toHaveText("Zgoda udzielona.");
+  await scenariusz("konto-zablokowane");
+  try {
+    await page.goto("/konto");
+    const komunikat = page.locator('[data-stan="zablokowane"]');
+    await expect(komunikat).toContainText("Konto zablokowane przez administratora");
+    await expect(komunikat).toContainText("wycofanie zgód, kopia danych");
+    await expect(page.getByTestId("profil-api")).toHaveCount(0);
+    await expect(page.locator('[data-sekcja="profil"]')).toContainText(
+      "Zmiana profilu jest niedostępna przy zablokowanym koncie.",
+    );
+    // usunięcie konta zostaje dostępne
+    await expect(page.getByRole("button", { name: /Usuń konto/ })).toBeVisible();
+    await stanWidoku(page, "konto-zablokowane");
+    await page.goto("/konto?sekcja=zgody");
+    await expect(komunikat).toBeVisible();
+    await expect(page.getByTestId("zgoda-powiadomienia")).toHaveCount(0);
+    await expect(page.locator('[data-zgoda="powiadomienia"]')).toContainText(
+      "Udzielenie zgody jest niedostępne przy zablokowanym koncie.",
+    );
+    const wycofanie = page.getByTestId("zgoda-prywatnosc");
+    await poHydratacji(wycofanie);
+    await wycofanie.getByRole("button", { name: "Wycofaj zgodę" }).click();
+    // po wycofaniu zablokowane konto nie ma już czynności przy tej zgodzie (tylko opis)
+    await expect(page.getByTestId("stan-zgody-prywatnosc")).toContainText("Stan: wycofana");
+    await expect(wycofanie).toHaveCount(0);
+    await expect(page.locator('[data-zgoda="prywatnosc"]')).toContainText(
+      "Udzielenie zgody jest niedostępne przy zablokowanym koncie.",
+    );
+    expect((await zadaniaApi()).filter((z) => z.metoda === "PUT").map((z) => z.cialo)).toEqual([
+      { granted: false, version: "2026-12-17" },
+    ]);
+    // obserwowane i strategie: odczyt działa (RODO: podgląd i kopia danych), bez stanu błędu
+    await page.goto("/konto?sekcja=dane");
+    await expect(page.locator('[data-sekcja="dane"]')).toBeVisible();
+    await expect(page.locator('[data-sekcja="dane"] [data-stan="blad"]')).toHaveCount(0);
+    expect(
+      (await zadaniaApi()).filter(
+        (z) => z.metoda === "GET" && z.sciezka.startsWith("/v1/me/watchlist"),
+      ).length,
+    ).toBeGreaterThan(0);
+  } finally {
+    await scenariusz("dane");
+  }
+});
+
+test("magazyn kont niedostępny: stany błędu profilu i zgód, bez sekcji administratora", async ({
+  page,
+}) => {
+  await nowaKoza(page);
+  await scenariusz("konto-awaria");
+  try {
+    await page.goto("/konto");
+    await expect(page.locator('[data-sekcja="profil"] [data-stan="blad"]')).toContainText(
+      "Ustawienia profilu: Usługa chwilowo niedostępna",
+    );
+    await expect(sekcjeKonta(page).getByRole("link", { name: "Administrator" })).toHaveCount(0);
+    await stanWidoku(page, "konto-awaria");
+    await page.goto("/konto?sekcja=zgody");
+    await expect(page.locator('[data-sekcja="zgody"] [data-stan="blad"]')).toContainText(
+      "Dane kont nie są skonfigurowane.",
+    );
+  } finally {
+    await scenariusz("dane");
+  }
+});
+
+test("panel administratora: konta ze stronami, rola, blokada, dziennik audytu, 404 i 409", async ({
+  page,
+}) => {
+  await nowaKoza(page);
+  await scenariusz("konto-admin");
+  try {
+    await page.goto("/konto");
+    await expect(page.getByTestId("ustawienia-profilu")).toContainText("administrator");
+    await sekcjeKonta(page).getByRole("link", { name: "Administrator" }).click();
+    await expect(page).toHaveURL(/sekcja=admin/);
+    await expect(page.locator("#tytul-sekcji")).toHaveText("Administrator");
+    const konta = page.getByTestId("konta-admin").locator("[data-konto]");
+    await expect(konta).toHaveCount(20);
+    const pierwsze = page.locator('[data-konto="uzytkownik.01@example.com"]');
+    await expect(pierwsze).toContainText("Rola: użytkownik · aktywne");
+    await expect(page.locator('[data-konto="uzytkownik.03@example.com"]')).toContainText(
+      "zablokowane",
+    );
+    await stanWidoku(page, "konto-admin");
+    // zmiana roli
+    const rola = pierwsze.getByTestId("zmiana-roli");
+    await poHydratacji(rola);
+    await rola.getByLabel("Rola").selectOption({ label: "tester Pro" });
+    await rola.getByRole("button", { name: "Zapisz rolę" }).click();
+    await expect(rola.locator('[data-stan="ok"]')).toHaveText("Rola zapisana.");
+    await expect(pierwsze).toContainText("Rola: tester Pro");
+    await expect(rola.getByLabel("Rola")).toHaveValue("pro_tester");
+    // panel nie oferuje roli administratora
+    await expect(rola.getByLabel("Rola").locator("option")).toHaveText([
+      "użytkownik",
+      "tester Pro",
+    ]);
+    // blokada i odblokowanie
+    const blokada = pierwsze.getByTestId("blokada");
+    await blokada.getByRole("button", { name: "Zablokuj konto" }).click();
+    await expect(blokada.locator('[data-stan="ok"]')).toHaveText("Konto zablokowane.");
+    await expect(pierwsze).toContainText("Rola: tester Pro · zablokowane");
+    await blokada.getByRole("button", { name: "Odblokuj konto" }).click();
+    await expect(blokada.locator('[data-stan="ok"]')).toHaveText("Konto odblokowane.");
+    await expect(pierwsze).toContainText("· aktywne");
+    const zapisy = (await zadaniaApi()).filter((z) => z.metoda === "PUT");
+    expect(zapisy.map((z) => [z.sciezka, z.cialo])).toEqual([
+      ["/v1/admin/users/a0000000-0000-4000-8000-000000000001/role", { role: "pro_tester" }],
+      ["/v1/admin/users/a0000000-0000-4000-8000-000000000001/block", { blocked: true }],
+      ["/v1/admin/users/a0000000-0000-4000-8000-000000000001/block", { blocked: false }],
+    ]);
+    // dziennik audytu: najnowsze najpierw, własne wpisy oznaczone
+    const audyt = page.getByTestId("audyt").locator("tbody tr");
+    await expect(audyt).toHaveCount(6);
+    await expect(audyt.nth(0)).toContainText("Konto odblokowane");
+    await expect(audyt.nth(0)).toContainText("(to konto)");
+    await expect(audyt.nth(2)).toContainText("Zmiana roli: z „użytkownik” na „tester Pro”");
+    await expect(audyt.nth(5)).toContainText("Zmiana roli");
+    await expect(page.getByTestId("audyt")).toContainText("Zmiana profilu: język, strefa czasowa");
+    // konto administratora bez formularzy
+    const admin = page.locator('[data-konto="admin@example.com"]');
+    await page.getByRole("link", { name: "Następne konta" }).click();
+    await expect(page).toHaveURL(/po=a0000000-0000-4000-8000-000000000020/);
+    await expect(konta).toHaveCount(8);
+    await expect(admin).toContainText("rolę i blokadę zmienia tylko właściciel w bazie");
+    await expect(admin.locator("form")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Następne konta" })).toHaveCount(0);
+    await stanWidoku(page, "konto-admin-strona-2");
+    // konto awansowane równolegle na administratora: 409; usunięte równolegle: 404
+    const awans = page.locator('[data-konto="awans.rownolegly@example.com"]');
+    const awansRola = awans.getByTestId("zmiana-roli");
+    await poHydratacji(awansRola);
+    await awansRola.getByRole("button", { name: "Zapisz rolę" }).click();
+    await expect(awansRola.locator('[data-stan="blad"]')).toContainText(
+      "To konto jest teraz kontem administratora",
+    );
+    const usuniete = page.locator('[data-konto="usuniete.rownolegle@example.com"]');
+    await usuniete.getByRole("button", { name: "Zablokuj konto" }).click();
+    await expect(usuniete.getByTestId("blokada").locator('[data-stan="blad"]')).toContainText(
+      "Tego konta już nie ma",
+    );
+    await page.getByRole("link", { name: "Pierwsza strona kont" }).click();
+    await expect(konta).toHaveCount(20);
+  } finally {
+    await scenariusz("dane");
+  }
+});

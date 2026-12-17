@@ -183,10 +183,9 @@ def test_block_cuts_api_immediately_and_unblock_restores(env: Env) -> None:
     assert r.status_code == 200
     assert r.json()["blocked"] is True
     for method, url in (
-        ("GET", "/v1/me/watchlist"),
+        ("PUT", "/v1/me/watchlist"),
         ("PATCH", "/v1/me"),
         ("POST", "/v1/me/strategies"),
-        ("GET", "/v1/me/strategies"),
     ):
         got = env.client.request(method, url, headers=B, json=ad.strategy_body())
         assert got.status_code == 403, (method, url, got.text)
@@ -195,8 +194,11 @@ def test_block_cuts_api_immediately_and_unblock_restores(env: Env) -> None:
     body = {"asset_id": str(ad.ASSETS[0]), "strategy": {"type": "buy_and_hold"}}
     assert env.client.post("/v1/backtests", json=body, headers=B).status_code == 403
     assert env.client.get("/v1/me", headers=A).status_code == 200
-    # RODO (recenzja 02 B, R2): podgląd konta, wycofanie zgody i usunięcie konta zostają
+    # RODO (recenzja 02 B, R2): podgląd konta i danych (kopia w panelu), wycofanie zgody
+    # i usunięcie konta zostają
     assert env.client.get("/v1/me", headers=B).json()["blocked"] is True
+    assert env.client.get("/v1/me/watchlist", headers=B).status_code == 200
+    assert env.client.get("/v1/me/strategies", headers=B).status_code == 200
     url = "/v1/me/consents/prywatnosc"
     version = CONSENTS["prywatnosc"]
     assert (
@@ -407,3 +409,19 @@ def test_every_login_operation_rejects_bad_tokens(env: Env) -> None:
     assert auth_matrix_violations(env) == []
     # i administrator z poprawnym tokenem nie dostaje 401 na żadnej z nich
     assert env.client.get("/v1/admin/users", headers=ROOT).status_code == 200
+
+
+def test_every_operation_with_login_documents_403() -> None:
+    """Zablokowane konto dostaje 403 na każdej operacji, która przyjmuje token (401 w
+    kontrakcie; także czat, generator i backtest z tokenem), więc kontrakt musi je opisywać
+    (atrapa panelu, Schemathesis)."""
+    spec = ad.app(ad.JwksSource([KEYS])).openapi()
+    with_token = [
+        (method, path, op)
+        for path, ops in spec["paths"].items()
+        for method, op in ops.items()
+        if "401" in op["responses"]
+    ]
+    assert len(with_token) >= 19  # kontrola nie jest pusta (19 operacji 17.12.2026)
+    missing = [f"{m.upper()} {p}" for m, p, op in with_token if "403" not in op["responses"]]
+    assert missing == []

@@ -55,3 +55,17 @@ export type ShadowHypothesis = S["ShadowHypothesis"];
 export type ShadowWeek = S["ShadowWeek"];
 // Mózg AI, krok M1 (decyzja M39): dane zbierane na żywo
 export type BrainDataStatus = S["BrainDataStatus"];
+// pełny E6 (rozmowa 02): profil, zgody i panel administratora
+export type ProfileInput = S["ProfileInput"];
+export type Language = S["Me"]["language"];
+export type RiskProfile = NonNullable<S["Me"]["risk_profile"]>;
+export type Role = S["Me"]["role"];
+export type ConsentList = S["ConsentList"];
+export type ConsentState = S["ConsentState"];
+export type ConsentKind = S["ConsentState"]["kind"];
+export type ConsentInput = S["ConsentInput"];
+export type AdminUser = S["AdminUser"];
+export type AdminUserList = S["AdminUserList"];
+export type AssignableRole = S["RoleInput"]["role"];
+export type AuditItem = S["AuditItem"];
+export type AuditList = S["AuditList"];

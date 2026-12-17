@@ -8450,6 +8450,16 @@
             },
             "description": "Wymagane zalogowanie"
           },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
           "404": {
             "content": {
               "application/problem+json": {
@@ -8593,6 +8603,16 @@
               }
             },
             "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
           },
           "422": {
             "content": {
@@ -9214,6 +9234,16 @@
             },
             "description": "Wymagane zalogowanie"
           },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
           "409": {
             "content": {
               "application/problem+json": {
@@ -9301,6 +9331,16 @@
             },
             "description": "Wymagane zalogowanie"
           },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
           "404": {
             "content": {
               "application/problem+json": {
@@ -9382,6 +9422,16 @@
               }
             },
             "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
           },
           "404": {
             "content": {
@@ -9484,6 +9534,16 @@
               }
             },
             "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
           },
           "404": {
             "content": {
@@ -9646,6 +9706,16 @@
               }
             },
             "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
           },
           "413": {
             "content": {
@@ -9890,6 +9960,16 @@
               }
             },
             "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
           },
           "422": {
             "content": {

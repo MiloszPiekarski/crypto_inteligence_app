@@ -241,7 +241,7 @@ def backtest_model(res: BacktestResult, body: BacktestRequest, asset: AssetInfo)
     "/backtests",
     summary="Backtest strategii",
     operation_id="runBacktest",
-    responses=responses(400, 401, 404, 413, 422, 429, 503),
+    responses=responses(400, 401, 403, 404, 413, 422, 429, 503),
     dependencies=[Depends(limited("backtest", login=False))],
 )
 def run_backtest_endpoint(body: BacktestRequest, store: Reader, request: Request) -> Backtest:

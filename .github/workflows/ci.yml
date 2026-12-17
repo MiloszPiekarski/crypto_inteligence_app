@@ -327,6 +327,7 @@ jobs:
             "3",
             "4p",
             "5p",
+            "6",
             "6p",
             "6p2",
             "7p",
@@ -377,8 +378,8 @@ jobs:
           docker info --format 'kopie rejestru: {{json .RegistryConfig.Mirrors}}'
       - run: uv sync --frozen
       - run: pnpm install --frozen-lockfile
-      - name: Chromium dla Playwright (G12p, G12p2, G12p3, G6p2; wersja przypięta przez @playwright/test w pnpm-lock)
-        if: matrix.gate == '12p' || matrix.gate == '12p2' || matrix.gate == '12p3' || matrix.gate == '6p2'
+      - name: Chromium dla Playwright (G12p, G12p2, G12p3, G6p2, G6; wersja przypięta przez @playwright/test w pnpm-lock)
+        if: matrix.gate == '12p' || matrix.gate == '12p2' || matrix.gate == '12p3' || matrix.gate == '6p2' || matrix.gate == '6'
         run: pnpm --filter @goatcash/web exec playwright install --with-deps chromium
       - name: make gate G=${{ matrix.gate }}
         shell: bash
@@ -431,9 +432,9 @@ jobs:
           retention-days: 14
 
   gate-next:
-    # Bramka w toku (poza ci-ok, nie blokuje scalenia): pełna G6 (E6, rozmowa 02 ścieżki
-    # produktu, docs/produkt/stan/02.md). Po zaliczeniu G6 przenosi się do `gate` i do grupy
-    # joba `gate-macos`, a ten job znika (dwie rozmowy naraz: każda dodaje własny wiersz).
+    # Bramka w toku (poza ci-ok, nie blokuje scalenia). Po zaliczeniu bramka przenosi się do
+    # `gate` i do grupy joba `gate-macos` (dwie rozmowy naraz: każda dodaje i usuwa własny
+    # wiersz). G6 (rozmowa 02) była tu do PR zamykającego E6 (17.12.2026).
     name: 8 bramka G${{ matrix.gate }} (${{ matrix.os }})
     needs: [lint, zmiany]
     runs-on: ${{ matrix.os }}
@@ -445,9 +446,9 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(needs.zmiany.outputs.systemy) }}
-        # 6: pełna G6 (rozmowa 02); 20a: Mózg AI krok M1 (E20a, ADR-0012), raport tygodnia
-        # danych ze staging 24.12.2026 (gates/G20a.yaml, blok evidence)
-        gate: ["6", "20a"]
+        # 20a: Mózg AI krok M1 (E20a, ADR-0012), raport tygodnia danych ze staging 24.12.2026
+        # (gates/G20a.yaml, blok evidence)
+        gate: ["20a"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -488,9 +489,6 @@ jobs:
           docker info --format 'kopie rejestru: {{json .RegistryConfig.Mirrors}}'
       - run: uv sync --frozen
       - run: pnpm install --frozen-lockfile
-      - name: Chromium dla Playwright (G6; wersja przypięta przez @playwright/test w pnpm-lock)
-        if: matrix.gate == '6'
-        run: pnpm --filter @goatcash/web exec playwright install --with-deps chromium
       - name: make gate G=${{ matrix.gate }}
         shell: bash
         run: |
@@ -551,7 +549,7 @@ jobs:
             przegladarka: false
             limit: 60
           - grupa: panel
-            bramki: ["6p2", "12p", "12p2", "12p3"]
+            bramki: ["6", "6p2", "12p", "12p2", "12p3"]
             przegladarka: true
             limit: 75
           - grupa: dane
