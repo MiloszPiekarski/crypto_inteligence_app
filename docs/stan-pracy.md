@@ -91,7 +91,8 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   premia jest (mediana dodatnia), ale zjadają ją rzadkie krachy (najgorszy tydzień do −27%).
   Dalej: spread put + wejście tylko przy wysokiej premii, test na danych jeszcze niewidzianych
   (Tardis 2019–2024 po odnowieniu limitu ok. 16.01.2027, tryb cienia na żywo). Gałąź
-  `claude/E19-S21-opcje` (na S20, czyli na stosie z #362).
+  `claude/E19-S21-opcje`, PR #365 (stos S14–S20 scalony w #362 17.12.2026; #349, #351, #352,
+  #354 i #356 zamknięte jako zawarte).
 
 Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
 `claude/E19-S16-tryb-cienia` (dziennik cienia, na S14, PR #351), `claude/E19-S17-nowe-zrodla`
