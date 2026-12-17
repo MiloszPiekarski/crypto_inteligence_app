@@ -1338,3 +1338,10 @@ rozmowa dopisuje na końcu pliku).
   powłoki”) był węższy niż dokładna reguła w `testy.md` (sekcja 4: także `scripts/`,
   `gates/`, `infra/`, `ci.yml`). Przed propozycją zmiany reguły czytamy jej dokładny zapis,
   a nie skrót.
+- Test Playwright „niestabilny tylko na macOS” (17.12.2026: `konto.spec.ts`, raz w G6p2, raz
+  w G12p2, także na `main`) okazał się za małym limitem czasu, nie błędem logiki: odtworzenie
+  na Linuksie przez `taskset -c 0` (1 rdzeń) dało ten sam objaw, a ten sam test z dłuższym
+  limitem przechodził. Przed ponowieniem albo „to przypadek” uruchamiamy cały pakiet na
+  1 rdzeniu: pokazuje dokładnie testy wrażliwe na wolną maszynę. Raport bramki pokazywał tylko
+  ścieżkę `error-context.md`, bo „Test timeout … exceeded.” nie zawiera słowa „Error”;
+  `gate.py` wypisuje teraz też takie wiersze i nazwy testów po „✘”.
