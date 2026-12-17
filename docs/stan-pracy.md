@@ -179,6 +179,10 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   kwartalne OKX, port 443, odporny `apt`, diagnostyka alertu w `staging-logs.yml`.
 - **Newsy i etykiety E20a–E21c (decyzja M36, PR w toku):** RSS i ogłoszenia OKX i Bybit co
   5 min do archiwum; od tego PR Mózg AI używa etykiet `E20a`… zamiast przejściowego `E11`.
+- **Alert Grafany „Kontener bazy lub Valkey niedostępny” (od 10.12.2026), przyczyna znaleziona
+  17.12.2026:** Grafana Cloud odrzucała paczki metryk (42 808 próbek, limit 15 000, HTTP 429),
+  więc `pg_up` i `redis_up` nie docierały; usługi działały. Poprawka kolektora (paczki ≤ 5 000,
+  `include_file_path` dla logów) w PR z etykietą `E3`.
 - **Droga do przewagi (decyzja M31, prośba właściciela „NIE MA, ŻE SIĘ NIE DA”):** własne dane
   od teraz, rodziny z przyczyną ekonomiczną, fabryka z korektą na liczbę prób, portfel kilku
   nieskorelowanych przewag, płatne dane tylko z dowodem i kwotą; bez pokazywania liczb, których
