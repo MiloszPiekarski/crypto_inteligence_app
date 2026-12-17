@@ -154,12 +154,23 @@ def test_ci_wires_change_detection() -> None:
         assert "zmiany" in cast(list[str], jobs["gate-next"]["needs"])
         next_strategy = cast(dict[str, dict[str, object]], jobs["gate-next"]["strategy"])
         assert next_strategy["matrix"]["os"] == "${{ fromJSON(needs.zmiany.outputs.systemy) }}"
+        # macOS w gate-next (etykieta `macos`): libomp dla LightGBM jak w `gate-macos`
+        next_steps = cast(list[dict[str, object]], jobs["gate-next"]["steps"])
+        assert any(
+            "brew install libomp" in str(st.get("run", ""))
+            and st.get("if") == "runner.os == 'macOS'"
+            for st in next_steps
+        )
         # Bramka w toku nie może być jednocześnie w `gate` (w ci-ok) i w `gate-next`; każda ma
         # plik gates/G<nr>.yaml (E12a: macierz bramek w toku, decyzja właściciela 30.11.2026).
         done = set(cast(list[str], strategy["matrix"]["gate"]))
         pending = set(cast(list[str], next_strategy["matrix"]["gate"]))
         assert pending
         assert not (done & pending)
+        # bramki w toku nie biegną w `gate-macos` (trafiają tam razem z przeniesieniem do `gate`)
+        macos_strategy = cast(dict[str, dict[str, object]], jobs["gate-macos"]["strategy"])
+        groups = cast(list[dict[str, list[str]]], macos_strategy["matrix"]["include"])
+        assert not pending & {str(g) for grp in groups for g in grp["bramki"]}
         assert all((ROOT / "gates" / f"G{g}.yaml").is_file() for g in done | pending)
 
 
