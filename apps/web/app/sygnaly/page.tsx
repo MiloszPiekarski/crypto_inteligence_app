@@ -14,6 +14,7 @@ import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
 import { strefaZadania } from "@/lib/strefa-serwer";
 import {
+  BADANIA,
   carryLataSlowami,
   carryNaZywo,
   carryTreningSlowami,
@@ -528,6 +529,29 @@ export default async function Sygnaly() {
           ) : (
             <TrybCienia c={cien.data} strefa={strefa} />
           )}
+        </section>
+
+        <section className="kino-panel stos" data-kino-panel aria-labelledby="badania-tytul">
+          <h2 id="badania-tytul" className="kino-h3">
+            Co sprawdziliśmy
+          </h2>
+          <p className="drugorzedny" data-testid="badania-opis">
+            Każdy pomysł na sygnał najpierw zapisujemy razem z warunkiem zaliczenia, a dopiero potem
+            liczymy wynik na danych, których model nie widział, po kosztach. Pomysł, który nie
+            przejdzie, nie daje sygnału, nawet gdy wygląda obiecująco.
+          </p>
+          <ul className="stos" data-testid="badania">
+            {BADANIA.map((b) => (
+              <li key={b.krok} className="karta stos-maly" data-testid="karta-badania">
+                <p className="etykieta-karty">
+                  {b.krok} · {b.tytul}
+                </p>
+                <p className="drugorzedny">{b.co}</p>
+                <p>{b.wynik}</p>
+                <p className="drugorzedny">Raport: {b.raport}</p>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <section
