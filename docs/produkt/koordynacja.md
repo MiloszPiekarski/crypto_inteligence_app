@@ -90,6 +90,10 @@ po G20a; jeśli wtedy E19 już się skończy, 03 i 02 mogą biec razem z Mózgie
   przy najbliższej okazji (własna decyzja tych rozmów) zmienić etykietę własnych otwartych
   PR-ów z `E11` na `E19a`/`E19c` (zielone w obu mapach); wtedy wpis przejściowy `E11` można
   usunąć wcześniej (recenzja przełącznika, ustalenie 2).
+- **Mózg AI `E20a`–`E21c`** (od 17.12.2026, decyzja M36): wpisy w obu mapach. Etykieta kroku
+  wymaga bramki poprzedniego (`E20a`: G19a, `E20b`: G20a…), więc praca kroku M2 idzie pod
+  `E20b` dopiero po G20a; po zaliczeniu bramki etykieta starszego kroku służy tylko poprawkom
+  utrzymaniowym tego kroku (jak `E19c`), nie pracy kolejnego (recenzja M36).
 - **`E12d`** wpuszcza tylko poprawki trwającej rozmowy interfejsu; praca pełnego E12
   (rozmowa 07) zaczyna się po G6, G9, G10, G11 pod `E12b`/`E12c`.
 - **Poprawki utrzymaniowe** (CVE, błąd na stagingu) w kodzie etapu bez pełnej bramki:

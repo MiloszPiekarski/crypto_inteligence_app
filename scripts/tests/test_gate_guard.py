@@ -192,11 +192,22 @@ def test_requirements_cover_every_stage_label() -> None:
 
 
 # Rozszerzenie 07.12.2026 (ADR-0008 „Zmiany”, roadmapa R2): E10 (część LLM, G10p) i E12c (panel).
+# Mózg AI (ADR-0012, decyzja M11; tabela „Ścieżka Mózgu AI”): pełne bramki w obu mapach.
+MOZG_AI = {
+    "E20a": ["G19a"],
+    "E20b": ["G20a"],
+    "E20c": ["G20b"],
+    "E21a": ["G20c"],
+    "E21b": ["G21a"],
+    "E21c": ["G21b"],
+}
 WORK_STAGES = {
     *("E0", "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9", "E10", "E11"),
     *("E12a", "E12b", "E12c", "E12d"),
     # Ścieżka sygnałów (ADR-0011, 13.12.2026, roadmapa S1 i S2).
     *("E19a", "E19b", "E19c"),
+    # Mózg AI (ADR-0012, decyzja M11): w obu mapach, bo aktywna jest `produkt`.
+    *MOZG_AI,
 }
 
 
@@ -244,7 +255,16 @@ FULL_PRODUCT = {
     "E17": ["G16"],
     "E18": ["G16", "G13", "G11a"],
     "E19c": ["G19a"],
+    **MOZG_AI,
 }
+
+
+def test_mozg_ai_entries_are_identical_in_both_maps() -> None:
+    """Wpis tylko w `praca` dawałby „etap należy do ścieżki praca” (decyzja M11)."""
+    reqs = gate_guard.requirements()
+    for stage, gates in MOZG_AI.items():
+        assert reqs.maps["praca"][stage] == gates, stage
+        assert reqs.maps["produkt"][stage] == gates, stage
 
 
 def test_repo_requirements_follow_adr_0013() -> None:

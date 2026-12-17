@@ -245,10 +245,22 @@ services:
     # E20a (Mózg AI, krok M1, PR b1, decyzja M32): świece 1 min z REST OKX i Bybit (spot
     # i kontrakty wieczyste, 20 par) od 01.2020 do Parquet na wolumenie streamdata
     # (/data/stream/history), miesiące od najnowszego, potem odświeżanie co 6 h. Limit zapytań
-    # poniżej limitów giełd; bez bazy, bez sekretów, tylko wyjście do internetu.
+    # poniżej limitów giełd; bez bazy, bez sekretów, tylko wyjście do internetu. Ten sam proces
+    # co 5 min zapisuje newsy (RSS wydawców, ogłoszenia OKX i Bybit) do archiwum surowego
+    # (decyzja M36).
     image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
     restart: unless-stopped
-    command: ["python", "-m", "goatcash.stream", "history", "--out", "/data/stream/history"]
+    command:
+      [
+        "python",
+        "-m",
+        "goatcash.stream",
+        "history",
+        "--out",
+        "/data/stream/history",
+        "--news-root",
+        "/data/stream",
+      ]
     environment:
       GOATCASH_STREAM_PAUSED: ${GOATCASH_STREAM_PAUSED:-${GOATCASH_INGEST_PAUSED:-0}}
     volumes:

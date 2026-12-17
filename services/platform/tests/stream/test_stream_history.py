@@ -340,15 +340,22 @@ def test_pacer_limits_rate_and_calls_heartbeat() -> None:
 
 def test_cli_history_validates_since(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[tuple[str, bool]] = []
+    roots: list[Path | None] = []
 
-    def fake(_out: Path, _pairs: int | None, since: str, paused: bool) -> int:
+    def fake(
+        _out: Path, _pairs: int | None, since: str, paused: bool, news_root: Path | None
+    ) -> int:
         seen.append((since, paused))
+        roots.append(news_root)
         return 0
 
     monkeypatch.setattr(cli, "run_history_from_args", fake)
     monkeypatch.setenv("GOATCASH_INGEST_PAUSED", "1")
     assert cli.main(["history", "--out", "/x", "--since", "2021-03"]) == 0
     assert seen == [("2021-03", True)]
+    assert roots == [None]
+    assert cli.main(["history", "--out", "/x", "--news-root", "/d"]) == 0
+    assert roots[-1] == Path("/d")
     with pytest.raises(SystemExit):
         cli.main(["history", "--out", "/x", "--since", "2021-13"])
 

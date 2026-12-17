@@ -30,7 +30,7 @@ from goatcash.stream.api import (
 )
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:  # noqa: PLR0915
     parser = argparse.ArgumentParser(prog="python -m goatcash.stream")
     sub = parser.add_subparsers(dest="command", required=True)
     rec = sub.add_parser("record", help="nagraj kasetę wiadomości WebSocket")
@@ -45,6 +45,9 @@ def main(argv: list[str] | None = None) -> int:
     hist.add_argument("--out", required=True, help="katalog historii (wolumen danych)")
     hist.add_argument("--pairs", type=int, default=None, help="limit par (domyślnie wszystkie)")
     hist.add_argument("--since", default="2020-01", help="najstarszy miesiąc RRRR-MM")
+    hist.add_argument(
+        "--news-root", default=None, help="archiwum surowe dla newsów (RSS, ogłoszenia giełd)"
+    )
     rep = sub.add_parser("report", help="raport zbierania danych (bramka G20a), tylko odczyt")
     rep.add_argument("--root", required=True, help="katalog wolumenu streamdata")
     rep.add_argument("--days", type=int, default=7)
@@ -62,7 +65,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "history":
         if not re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", args.since):
             parser.error("--since w formacie RRRR-MM (od 2000 r.)")
-        return run_history_from_args(Path(args.out), args.pairs, args.since, paused)
+        news_root = Path(args.news_root) if args.news_root else None
+        return run_history_from_args(Path(args.out), args.pairs, args.since, paused, news_root)
     if not 0 < args.seconds <= 300:  # noqa: PLR2004
         parser.error("--seconds w przedziale (0, 300]")
     try:
