@@ -295,6 +295,7 @@ _lazy: Any = schemathesis.pytest.from_fixture("pg_schema")
 lazy_schema: Any = (
     _lazy.exclude(operation_id=sorted(LATER_STAGES))
     .exclude(tag="account")
+    .exclude(tag="admin")
     .exclude(operation_id=["askMarket", "draftStrategy"])
 )
 

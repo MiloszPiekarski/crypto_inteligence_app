@@ -217,6 +217,14 @@ NOT_YET_IN_PANEL = {
     "getStrategy",
     "putStrategy",
     "deleteStrategy",
+    # pełny E6 (rozmowa 02): panel profilu, zgód i administratora w drugim PR rozmowy
+    "patchMe",
+    "getConsents",
+    "putConsent",
+    "adminListUsers",
+    "adminSetRole",
+    "adminSetBlocked",
+    "adminAudit",
 }
 
 

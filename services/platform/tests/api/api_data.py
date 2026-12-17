@@ -480,6 +480,14 @@ def conformance_schema(app: FastAPI) -> Any:
     return schema
 
 
+PROFILE_RULES = (
+    "nieznana strefa czasowa",
+    "pole nie może być puste",
+    "podaj co najmniej jedno pole",
+    "nazwa bez znaków sterujących",
+)
+
+
 def validate(case: Any) -> None:
     """Wszystkie sprawdzenia Schemathesis; wyjątki: nieprzezroczysty kursor i reguły backtestu
     spoza schematu JSON (`BACKTEST_RULES`: tylko zapytanie odrzucone jedną z nich).
@@ -507,6 +515,15 @@ def validate(case: Any) -> None:
         and "nieznane aktywo" in str(response.json().get("detail"))
     ):
         # Losowy UUID aktywa pasuje do schematu, ale aktywa nie ma (reguła poza schematem).
+        excluded = [POSITIVE_DATA_ACCEPTANCE]
+    if (
+        path == "/v1/me"
+        and case.method.upper() == "PATCH"
+        and response.status_code == 422
+        and any(rule in str(response.json().get("detail")) for rule in PROFILE_RULES)
+    ):
+        # Reguły profilu spoza schematu JSON (pełny E6): strefa z listy IANA, pole jawnie
+        # `null` tam, gdzie nie wolno, co najmniej jedno pole, nazwa bez znaków sterujących.
         excluded = [POSITIVE_DATA_ACCEPTANCE]
     if response.status_code == 413:
         # Limit ciała (middleware przed aplikacją, udokumentowany 413): treść nie jest

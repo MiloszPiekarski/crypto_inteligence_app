@@ -1,4 +1,9 @@
 {
   "role": "user",
-  "created_at": "2026-12-05T11:00:00Z"
+  "created_at": "2026-12-05T11:00:00Z",
+  "display_name": null,
+  "language": "pl",
+  "timezone": "Europe/Warsaw",
+  "risk_profile": null,
+  "blocked": false
 }
