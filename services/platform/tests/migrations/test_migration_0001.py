@@ -57,6 +57,8 @@ PUBLIC_TABLES = {
     # Użytkownicy (Better Auth + nasze)
     "user", "session", "account", "verification", "two_factor", "passkey", "jwks",
     "profiles", "roles", "watchlists",
+    # Zgody z wersją tekstu (0020, pełny E6)
+    "consents",
     # Alerty, backtesty
     "alert_rules", "alert_events", "notification_channels", "deliveries",
     "strategies", "backtests", "backtest_results",

@@ -515,5 +515,5 @@ def test_no_login_role_may_change_audit_log(db_url: str, users_url: str) -> None
     assert rows == []
     admin(db_url, "INSERT INTO audit_log (actor, action) VALUES ('test', 'test')")
     for sql in ("UPDATE audit_log SET action = 'x'", "DELETE FROM audit_log", "TRUNCATE audit_log"):
-        with pytest.raises(psycopg.errors.RaiseException):
+        with pytest.raises(psycopg.Error, match="tylko do dopisywania"):
             admin(db_url, sql)

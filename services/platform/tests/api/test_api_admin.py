@@ -25,12 +25,12 @@ import auth_data as ad
 import pytest
 from fastapi import HTTPException, Request
 
+# Te same klucze co test_api_account (testy na Postgresie używają jego weryfikatora).
+from test_api_account import KEYS, A, B
+
 from goatcash.http_api import admin, auth
 from goatcash.users.api import CONSENTS, Identity
 
-KEYS = ad.Keys("k1")
-A = ad.bearer(ad.token(KEYS, ad.ALICE))
-B = ad.bearer(ad.token(KEYS, ad.BOB))
 ROOT = ad.bearer(ad.token(KEYS, ad.ADMIN))
 
 
