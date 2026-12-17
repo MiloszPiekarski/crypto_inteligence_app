@@ -11,6 +11,8 @@ import type {
   ConfidenceBand,
   FutureChart,
   QuarterlyPlan,
+  ShadowHypothesis,
+  ShadowWeek,
   SignalTypeInfo,
   TouchChance,
   TradeSignal,
@@ -278,12 +280,37 @@ function najwyzszy(bs: ConfidenceBand[]): ConfidenceBand | undefined {
   return [...bs].sort((a, b) => b.level - a.level)[0];
 }
 
-/** Wynik testu prognozy: pokrycie przy wahaniach jak teraz i najgorszy rok (recenzja S10a). */
+/** Wynik testu prognozy: pokrycie przy wahaniach jak teraz i najgorszy rok (recenzja S10a);
+ * z dziennikiem (krok S14, decyzja S32) także wynik na żywo z ostatnich 90 dni. */
 function trafialo(b: ConfidenceBand): string {
-  return (
+  const test =
     `w teście przy podobnych wahaniach trafiało w ${procent(b.measured, 1)} przypadków, ` +
-    `w najgorszym roku w ${procent(b.worst_year, 1)}`
+    `w najgorszym roku w ${procent(b.worst_year, 1)}`;
+  return test + naZywo(b);
+}
+
+/** Wynik na żywo z dziennika prognoz (krok S14): „; na żywo w ostatnich 90 dniach …”. Bez
+ * rozliczeń nic: wtedy pewność opiera się tylko na teście. */
+export function naZywo(b: ConfidenceBand): string {
+  const n = b.live_cases ?? 0;
+  if (n === 0 || b.live_hits === null || b.live_hits === undefined) return "";
+  const dni = b.live_days ?? 0;
+  return (
+    `; na żywo w ostatnich 90 dniach trafiło ${b.live_hits} z ${n} rozliczonych ` +
+    `(${procent(b.live_hits / n, 1)}; wszystkie pary i wahania, ${dni} ` +
+    `${dni === 1 ? "dzień" : "dni"} decyzji, brak danych liczony jak pudło)`
   );
+}
+
+/** Pominięte, bo na żywo przestały trzymać obiecaną pewność (krok S14, decyzja S32). */
+function pominieteNaZywo(n: number, okres: string): string[] {
+  if (n <= 0) return [];
+  return [
+    `${n} ${prognozOdmiana(n)} na ${okres} pomijamy, bo na żywo trafiały rzadziej, niż ` +
+      "obiecują: przeszły test, ale rozliczenia z dziennika prognoz (test sekwencyjny na " +
+      "prognozach zapisanych przed faktem) pokazały mniejszą pewność. Wrócą same, gdy znów ją " +
+      "utrzymają.",
+  ];
 }
 
 /** Zdania prognoz jednego horyzontu; `kiedy` = „za 24 godziny”, `okres` = „24 godzin”. */
@@ -371,6 +398,12 @@ export function pewnePrognozy(
         "w teście dla takich wahań.",
     ];
   }
+  if (c.live_unavailable) {
+    return [
+      "Prognozy z pewnością chwilowo ukryte: nie udało się odczytać ich wyniku na żywo, więc " +
+        "nie wiemy, które z nich strażnik wyłączył. Wrócą, gdy odczyt się powiedzie.",
+    ];
+  }
   const kiedy = godziny === 24 ? "za 24 godziny" : "za 7 dni";
   const okres = godziny === 24 ? "24 godzin" : "7 dni";
   const makro = c.macro_event !== null || c.macro_unknown;
@@ -389,7 +422,8 @@ export function pewnePrognozy(
         "przypadków).",
     );
   }
-  const reszta = c.omitted - c.macro_omitted;
+  out.push(...pominieteNaZywo(c.live_omitted, okres));
+  const reszta = c.omitted - c.macro_omitted - c.live_omitted;
   if (reszta > 0) {
     out.push(
       `Pozostałe prognozy na ten horyzont (${reszta}) pomijamy: przy takich wahaniach ` +
@@ -456,15 +490,17 @@ export function pewneNaMiesiac(
 ): string[] {
   if (!m) return [];
   const out = zdaniaHoryzontu(m, asset, "za 30 dni", "30 dni", quote);
-  if (out.length === 0) {
+  if (out.length === 0 && m.live_omitted === 0) {
     return [
       `Na 30 dni nie pokazujemy żadnej prognozy z pewnością: w teście (${m.months} miesięcy ` +
         `przy takich wahaniach) żadna nie spełniła warunku pewności (${WARUNEK}).`,
     ];
   }
-  if (m.omitted > 0) {
+  out.push(...pominieteNaZywo(m.live_omitted, "30 dni"));
+  const reszta = m.omitted - m.live_omitted;
+  if (reszta > 0) {
     out.push(
-      `Pozostałe prognozy na 30 dni (${m.omitted}) pomijamy: w teście nie spełniły warunku ` +
+      `Pozostałe prognozy na 30 dni (${reszta}) pomijamy: w teście nie spełniły warunku ` +
         `pewności (${WARUNEK}).`,
     );
   }
@@ -696,4 +732,53 @@ export function carryNaZywo(t: CarryTypeInfo, minimum: number): string {
     `Na żywo: rozliczone ${t.live_settled}, trafność ${procent(t.live_hit_rate ?? 0, 0)}, ` +
     `średnio ${procent(t.live_mean_net ?? 0, 2)} na transakcję.`
   );
+}
+
+/** Stan rozliczonej decyzji trybu cienia (S16). */
+export const STAN_CIENIA: Record<ShadowWeek["status"], string> = {
+  hit: "trafienie",
+  miss: "pudło",
+  void: "brak danych (jak pudło)",
+};
+
+function tygodni(n: number): string {
+  if (n === 1) return "1 decyzji";
+  return `${n} decyzji`;
+}
+
+/**
+ * Wynik obserwacji hipotezy w trybie cienia (S16, decyzja S34) słowami: same liczby z API,
+ * bez procentów (to nie jest pewność sygnału, a przy kilku tygodniach procent nic nie mówi).
+ */
+export function cienSlowami(h: ShadowHypothesis, strefa: string): string {
+  if (h.status === "nieuruchomiona") {
+    return `Zapisana przed testem, jeszcze nie działa: ${h.requires ?? "czeka na dane"}.`;
+  }
+  if (h.since === null || h.since === undefined) {
+    if (h.hypothesis === "short_24h_s15") {
+      // H2 (S18): decyzja dzienna tylko w dni z parą ocenioną na ≥ 0,55 (ocena, nie pewność)
+      return "Decyzja codziennie o 06:00 UTC (short po otwarciu świecy 07:00), tylko gdy model oceni którąś parę na co najmniej 0,55; pierwsza po uzupełnieniu historii nowych źródeł, wynik dobę później. W przebiegu kontrolnym takich dni było ok. 17 w roku.";
+    }
+    if (h.hypothesis === "stablecoin_7d_s19") {
+      // H3 (S20): decyzja tylko po nagłym wzroście podaży stablecoinów, bez nakładania
+      return "Decyzja codziennie o 00:00 UTC, tylko gdy wzrost podaży stablecoinów z 30 dni jest w górnych 20% z ostatniego roku (kup BTC i ETH po otwarciu świecy 01:00, zamknij po 7 dniach); po każdej decyzji następna najwcześniej po 7 dniach, więc w teście 2024–2026 r. było ich ok. 13 w roku.";
+    }
+    return "Pierwsza decyzja w najbliższy poniedziałek o 00:00 UTC; wynik pojawi się tydzień później.";
+  }
+  const od = `W trybie cienia od ${czas(h.since, strefa)}`;
+  if (h.settled === 0) {
+    return `${od}; jeszcze nic nie rozliczono (decyzji w toku: ${h.open}).`;
+  }
+  const brak = h.void > 0 ? `, w tym ${h.void} bez pełnych danych (liczone jak pudło)` : "";
+  const wynik = `${od}: trafione ${h.hits} z ${tygodni(h.settled)}${brak}.`;
+  const suma = liczba(h.llr, 2);
+  const granice = `potwierdzenie od ${liczba(h.upper, 2)}, odrzucenie od ${liczba(h.lower, 2)}`;
+  if (h.status === "potwierdzona") {
+    return `${wynik} Test sekwencyjny potwierdził hipotezę (${granice}). To nie włącza sygnałów: potrzebna jest decyzja właściciela i niezależna recenzja.`;
+  }
+  if (h.status === "odrzucona") {
+    const kiedy = h.decided_at ? ` przy decyzji z ${czas(h.decided_at, strefa)}` : "";
+    return `${wynik} Test sekwencyjny odrzucił hipotezę${kiedy}: koniec obserwacji, bez sygnałów.`;
+  }
+  return `${wynik} Test sekwencyjny trwa: suma ${suma} (${granice}).`;
 }

@@ -75,6 +75,7 @@ def test_every_declared_get_is_covered_by_tests() -> None:
         # E19 (ADR-0011): tests/api/test_api_signals.py, test_api_future.py, Schemathesis
         "/v1/signals",
         "/v1/signals/history",
+        "/v1/signals/shadow",  # S16: tests/api/test_api_shadow.py
         "/v1/assets/{asset_id}/signal",
         "/v1/assets/{asset_id}/future",
     }

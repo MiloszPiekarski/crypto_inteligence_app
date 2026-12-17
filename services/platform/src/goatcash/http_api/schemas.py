@@ -1043,6 +1043,16 @@ class ConfidenceBand(Model):
     cases: int = Field(ge=1)
     worst_year: float = Field(ge=0, le=1, description="najniższe pokrycie w jednym roku testu")
     months: int = Field(ge=1, description="miesiące testu (przypadki w miesiącu są zależne)")
+    live_cases: int | None = Field(
+        default=None,
+        ge=0,
+        description="na żywo (krok S14): rozliczone zapisy tej prognozy z ostatnich 90 dni, "
+        "wszystkie pary; null: bez dziennika",
+    )
+    live_hits: int | None = Field(default=None, ge=0, description="… z nich trafione")
+    live_days: int | None = Field(
+        default=None, ge=0, description="… z tylu różnych dni decyzji (przypadki z dnia są zależne)"
+    )
 
 
 class ConfidentMonth(Model):
@@ -1054,7 +1064,12 @@ class ConfidentMonth(Model):
     ceilings: list[ConfidenceBand] = Field(description="„za 30 dni nie wyżej niż” (sprawdzone)")
     touch_floors: list[ConfidenceBand] = Field(description="„ani razu nie spadnie poniżej”")
     touch_ceilings: list[ConfidenceBand] = Field(description="„ani razu nie wzrośnie powyżej”")
-    omitted: int = Field(ge=0, description="prognozy pominięte: w teście nie trzymały pewności")
+    omitted: int = Field(
+        ge=0, description="prognozy pominięte: w teście nie trzymały pewności albo na żywo (S14)"
+    )
+    live_omitted: int = Field(
+        default=0, ge=0, description="część `omitted`: na żywo trafiały za rzadko (krok S14)"
+    )
     months: int = Field(ge=1, description="miesiące testu w bieżącym koszyku wahań")
 
 
@@ -1081,7 +1096,11 @@ class ConfidentForecast(Model):
     touch_ceilings: list[ConfidenceBand] = Field(
         description="„w ciągu horyzontu ani razu nie wzrośnie powyżej” 90 i 95% (szczyty świec)"
     )
-    omitted: int = Field(ge=0, description="prognozy pominięte: w teście nie trzymały pewności")
+    omitted: int = Field(
+        ge=0,
+        description="prognozy pominięte: w teście (także w dni z publikacją, S13) "
+        "albo na żywo (S14)",
+    )
     volatility_regime: (
         Literal["bardzo_niskie", "niskie", "zwykle", "wysokie", "bardzo_wysokie"] | None
     ) = Field(
@@ -1108,6 +1127,17 @@ class ConfidentForecast(Model):
         ge=0,
         description="część `omitted`: prognozy pominięte, bo w dni z publikacją w horyzoncie "
         "w teście nie trzymały pewności (krok S13)",
+    )
+    live_omitted: int = Field(
+        default=0,
+        ge=0,
+        description="część `omitted`: prognozy, które przeszły test, ale na żywo trafiają "
+        "rzadziej, niż obiecują (strażnik dziennika prognoz, krok S14)",
+    )
+    live_unavailable: bool = Field(
+        default=False,
+        description="stan strażnika prognoz na żywo chwilowo nieznany (błąd odczytu): prognozy "
+        "z pewnością ukryte, żeby nie pokazać wyłączonej (krok S14, recenzja W1)",
     )
 
 
@@ -1174,5 +1204,76 @@ class FutureChart(Model):
     funding: FundingForecast | None = Field(
         description="funding w kolejnym rozliczeniu (null: brak świeżych danych albo pomiaru)"
     )
+    note: str
+    disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")
+
+
+class ShadowLeg(Model):
+    """Noga rozliczonej decyzji w trybie cienia."""
+
+    asset: Symbol
+    side: Literal["long", "short"]
+    score: float = Field(
+        description="w chwili decyzji: wynik rankingu (zwrot z okna, H1) albo skalibrowana "
+        "pewność modelu (H2)"
+    )
+    ret: float | None = Field(description="zwrot nogi w okresie trzymania (null: brak świec)")
+
+
+class ShadowWeek(Model):
+    """Rozliczona decyzja hipotezy (decyzje w toku nie są pokazywane: to nie są sygnały)."""
+
+    made_at: Timestamp = Field(description="chwila decyzji")
+    due_at: Timestamp = Field(description="koniec trzymania")
+    status: Literal["hit", "miss", "void"] = Field(
+        description="trafienie (wynik po kosztach > 0), pudło albo brak danych (liczony jak pudło; "
+        "także decyzja nierozliczona dobę po terminie)"
+    )
+    net: float | None = Field(description="wynik portfela po kosztach (null: brak danych)")
+    legs: list[ShadowLeg]
+
+
+class ShadowHypothesis(Model):
+    """Hipoteza kierunkowa w trybie cienia: wynik obserwacji na żywo i stan testu SPRT."""
+
+    hypothesis: str
+    version: str = Field(
+        description="wersja preregistracji tej hipotezy (test liczy tylko jej decyzje)"
+    )
+    title: str
+    active: bool = Field(description="worker zapisuje decyzje (false: czeka na dane)")
+    requires: str | None = Field(description="czego brakuje do uruchomienia (null: działa)")
+    status: Literal["obserwacja", "potwierdzona", "odrzucona", "nieuruchomiona"]
+    since: Timestamp | None = Field(description="pierwsza zapisana decyzja (null: brak)")
+    settled: int = Field(ge=0, description="rozliczone decyzje (brak danych liczony jak pudło)")
+    hits: int = Field(ge=0)
+    void: int = Field(ge=0, description="decyzje bez pełnych świec (w teście jak pudło)")
+    open: int = Field(ge=0, description="decyzje w toku")
+    llr: float = Field(description="suma logarytmów ilorazu wiarygodności testu SPRT")
+    upper: float = Field(description="granica potwierdzenia")
+    lower: float = Field(description="granica odrzucenia")
+    decided_at: Timestamp | None = Field(
+        description="decyzja, przy której test przekroczył granicę (null: test trwa)"
+    )
+    recent: list[ShadowWeek] = Field(description="ostatnie rozliczone decyzje, najnowsze pierwsze")
+
+
+class ShadowMode(Model):
+    """Tryb cienia (S16): preregistrowane hipotezy kierunkowe obserwowane na żywo, bez
+    sygnałów „kup / sprzedaj”. Potwierdzenie w teście nie włącza sygnałów (decyzja właściciela
+    i niezależna recenzja)."""
+
+    available: bool = Field(
+        description="false: dziennik chwilowo niedostępny (lista bez hipotez z dziennika)"
+    )
+    version: str
+    preregistered: date
+    document: str = Field(description="plik preregistracji w repozytorium")
+    family: int = Field(ge=1, description="liczba hipotez (poprawka Bonferroniego)")
+    p0: float
+    p1: float
+    alpha: float
+    beta: float
+    hypotheses: list[ShadowHypothesis]
     note: str
     disclaimer: str = Field(description="informacja o braku porady inwestycyjnej (F-37)")

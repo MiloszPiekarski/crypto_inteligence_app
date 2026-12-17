@@ -49,3 +49,7 @@ export type ConfidenceBand = S["ConfidenceBand"];
 export type CarrySignal = S["CarrySignal"];
 export type CarryTypeInfo = S["CarryTypeInfo"];
 export type QuarterlyPlan = S["QuarterlyPlan"];
+// S16 (decyzja S34): tryb cienia preregistrowanych hipotez kierunkowych
+export type ShadowMode = S["ShadowMode"];
+export type ShadowHypothesis = S["ShadowHypothesis"];
+export type ShadowWeek = S["ShadowWeek"];

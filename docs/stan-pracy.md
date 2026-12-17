@@ -3,7 +3,89 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-16
+**Ostatnia aktualizacja:** 2026-12-17
+
+## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
+
+Prośby właściciela: „dalej, rób S14”, „„kup / sprzedaj” … ma być wysoka pewność”, „zrób
+research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszystko zaimplementuj”.
+
+- **S14 (decyzja S32):** dziennik prognoz na żywo. Każda prognoza z pewnością (pasma,
+  granice dotknięcia), która przeszła test, jest zapisywana przed faktem co 6 h, rozliczana na
+  świecach, a strażnik (CUSUM z przyrostami SPRT, obserwacja = dzień) ukrywa ją, gdy na żywo
+  traci obiecaną pewność; strona pokazuje przy prognozie „na żywo w ostatnich 90 dniach
+  trafiło X z N”. Migracja 0015, uprawnienia kont worker i api. Niezależna recenzja
+  (`docs/recenzje/sygnaly-e19-recenzja-s14.md`): B1–B2, W1–W6 poprawione. Po wdrożeniu:
+  w logach workera „prognozy: … zapisane N” o 00, 06, 12 i 18 UTC, po dobie rozliczenia,
+  `live_cases` w `GET /v1/assets/{id}/future`.
+- **S15 (decyzja S33):** badanie literatury 2024–2026 (`docs/praca/badanie-kierunek-ai.md`) i
+  eksperyment na nowych darmowych źródłach (on-chain Coin Metrics, stablecoiny, strach
+  i chciwość, premia Coinbase, 20 par od 2019 r.; LightGBM, Chronos-2): brak sygnału kierunku
+  spełniającego warunek (`docs/praca/raport-sygnaly-s15.md`). Modele bazowe i agenci LLM nie
+  biją prostych baz w niezależnych testach; TabPFN 2.5+ wymaga konta i licencji (decyzja
+  właściciela).
+- **S16 (decyzja S34):** preregistracja dwóch hipotez kierunkowych przed testem
+  (`docs/praca/preregistracja-s16.md`, commit 5573e40) i dziennik cienia H1 (ranking
+  momentum): worker co poniedziałek o 00:00 UTC zapisuje 4 pary long i 4 short (wynik z 21
+  dni), po 168 h rozlicza na świecach, test SPRT z preregistracji; API
+  `GET /v1/signals/shadow`, panel „Tryb cienia” na `/sygnaly` (tylko rozliczone decyzje, bez
+  sygnałów i bez procentów). Migracja 0016 (`shadow_ledger`: zapis w godzinie decyzji,
+  wyzwalacz sprawdza nogi i wynik), uprawnienia worker (zapis, rozliczenie) i api (odczyt).
+  Niezależna recenzja `docs/recenzje/sygnaly-e19-recenzja-s16.md`: bez B, W1–W5 i D1–D6
+  poprawione; erratum przed pierwszą decyzją: koszt 0,30% na każdą stronę portfela (wariant
+  surowszy), reguły brakujących danych, spóźnionych świec i remisów zapisane jawnie. Test
+  potrwa zwykle 2–3 lata (jedna obserwacja na tydzień). Po wdrożeniu: 21.12.2026 w logu
+  workera „tryb cienia: … decyzja zapisana”, 28.12.2026 pierwsze rozliczenie. H2 czeka na
+  ingest nowych źródeł (S17).
+
+- **S17 (decyzja S35):** nowe darmowe źródła dla H2 w cyklu ingest: świece 1 h Binance
+  z wolumenem agresorów kupna (20 par od 2019 r.), Coinbase BTC-USD i ETH-USD, on-chain
+  Coin Metrics Community (BTC, ETH), podaż stablecoinów DefiLlama, strach i chciwość.
+  Migracja 0017 (`ext_klines`, `ext_daily` punktowo w czasie: pierwsza wartość i chwila jej
+  zobaczenia niezmienne, poprawki osobno z chwilą z bazy), uprawnienia konta ingest. Po
+  wdrożeniu: log ingest „nowe źródła: świece …, dzienne …” i kilka godzin uzupełniania
+  historii; dostęp serwera do pięciu źródeł do sprawdzenia w logu. Dalej S18: H2 w trybie
+  cienia (model w workerze, decyzja 06:00 UTC).
+
+- **S18 (decyzja S36):** H2 w trybie cienia. Worker co miesiąc trenuje model (LightGBM
+  z kalibracją izotoniczną, cechy tym samym przepisem co S15: 1 855 964 porównane wartości,
+  0 różnic) na danych z bazy i zapisuje go raz (`shadow_models`, migracja 0018), a codziennie
+  o 06:00 UTC zapisuje short par z pewnością ≥ 0,55 (wejście 07:00, wyjście po 24 h, wynik
+  dnia −średni zwrot − 0,30%). Dane dzienne do decyzji tylko zobaczone przed 06:00. Erratum
+  2 preregistracji (wersja H2 `cien-2026-12-16c`) przed pierwszą decyzją. Przebieg kontrolny
+  na danych S15 (informacja): test 2025–2026 56,5% dni trafionych (46 dni), wybór 2023–2024
+  30,4% (23 dni); rozstrzygnie dziennik na żywo. Uprawnienia worker: odczyt `ext_*`, zapis
+  modelu raz. Panel „Tryb cienia” pokazuje H2. Po wdrożeniu: log workera „tryb cienia H2:
+  … model N” po uzupełnieniu historii (S17), potem „decyzja zapisana (K par)” w dni z sygnałem.
+
+- **S19 (decyzja S37):** fabryka kandydatów kierunku na danych, które mamy. Preregistracja
+  przed kodem i wynikiem (`docs/praca/preregistracja-s19.md`): 13 rodzin z przyczyną
+  ekonomiczną, 226 konfiguracji i portfel P; wybór 2019–2023, test 2024–2026 z korektą
+  Holma, W1 i dodatnim wynikiem w każdym roku. Wynik (`docs/praca/raport-sygnaly-s19.md`):
+  0 z 13 kandydatów przechodzi. W wyborze t > 2 mają 2 z 220 konfiguracji, czyli tyle, ile
+  daje przypadek. Najbliżej F11: nagły wzrost podaży stablecoinów → long BTC i ETH na 7 dni;
+  w teście 38 razy, 57,9%, +1,82%, każdy rok > 0, ale Holm 0,68. Rekomendacja S20: F11 do
+  trybu cienia jako H3 (nowa preregistracja), rodziny minutowe na danych M1 (E21). Gałąź
+  `claude/E19-S19-fabryka` (na S18).
+
+- **S20 (decyzja S38):** H3 w trybie cienia. Najbliższy kandydat S19 (F11: nagły wzrost podaży
+  stablecoinów → long BTC i ETH na 7 dni) zapisany przed kodem (`docs/praca/preregistracja-s20.md`,
+  `cien.json`, wersja `cien-2026-12-17a`, rodzina 3). Worker codziennie o 00:00 UTC liczy
+  wzrost z 30 dni do dnia D − 2 z wartości zobaczonych przed decyzją i 80. percentyl z roku;
+  od progu long BTC i ETH (wejście 01:00, 168 h, koszt 0,30%, bez nakładania), rozliczenie na
+  świecach Binance. Migracja 0019 (kontrole H3 w `shadow_ledger`), API i panel (kolumna Long).
+  Test zgodności: worker prowadzony dzień po dniu daje te same decyzje i wyniki co reguła F11
+  z fabryki S19. Stan reguły 17.12.2026 (dane DefiLlama do 16.12): wzrost −1,9% przy progu
+  +1,3%, więc pierwsza decyzja dopiero po powrocie napływu. Po wdrożeniu: log workera „tryb
+  cienia H3: … reguła: wzrost …, próg …”. Niezależna recenzja
+  (`docs/recenzje/sygnaly-e19-recenzja-s20.md`): B1 poprawione erratą 3 (α całej rodziny
+  0,05 / 3 ≈ 0,0167 dla H1, H2 i H3, granice ≈ 4,043 / −2,979, przed pierwszą decyzją którejkolwiek
+  hipotezy), W1 i D1–D4 poprawione. Gałąź `claude/E19-S20-h3-stablecoiny` (na S19).
+
+Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
+`claude/E19-S16-tryb-cienia` (dziennik cienia, na S14, PR #351), `claude/E19-S17-nowe-zrodla`
+(na S16, PR #352) i `claude/E19-S18-h2-cien` (na S17). Scalanie po kolei: #344, #345, #349,
+#351, #352, potem S18.
 
 ## Krok S13 (16.12.2026, decyzja S31): kierunek tylko z przyczyną
 
@@ -17,44 +99,6 @@ wtedy tylko prognozy, które w takie dni w tym samym koszyku trzymały pewność
 `docs/recenzje/sygnaly-e19-recenzja-s13.md` (B1 pomiar w koszykach, W2–W4 poprawione). Kalendarz
 `config/macro_calendar.json` ważny do 01.12.2027 (odnowić przed; po tej dacie fail-closed).
 Gałąź `claude/E19-S13-przyczyny` (na S11; scalanie po #341, #342, #343, #344).
-
-## Krok S11 (15.12.2026, decyzja S30): carry, który sam wraca
-
-Worker trenuje carry raz w tygodniu na danych z bazy (funding i premia Bybit od 2023-01-01,
-uzupełniane wstecz przez ingest; świece `candles_ref`) tą samą procedurą co polecenie
-`python -m goatcash.signals carry`; wynik i artefakt w `carry_models` (migracja 0014),
-worker i api biorą najnowszy poprawny. Typ włącza się sam, gdy w ostatnim roku testu ma
-przewagę także dla tych samych sygnałów otwartych godzinę po decyzji (W3; dziś przy takim
-wejściu 74% zamiast 85%, zysk w 8 z 14 miesięcy), wyłącza się, gdy przewaga znika albo od
-ostatniego udanego treningu minie 14 dni. Dziś `wyłączony` (0 sygnałów w ostatnim roku).
-Niezależna recenzja: `docs/recenzje/sygnaly-e19-recenzja-s11.md` (B1 i W1–W4 poprawione). Gałąź
-`claude/E19-S11-trening-carry` (na S12b z dołączonym S10b; scalanie po #341, #342, #343).
-Po wdrożeniu: sprawdzić w logach workera „carry: trening … model …” po uzupełnieniu
-historii przez ingest (do ok. 6 h po starcie: pierwsza próba zwykle trafia na niepełną
-historię, ponowienie co 6 h) i `trained_at` w `GET /v1/signals`.
-Następne: S13 (kierunek z przyczyną), gdy właściciel zdecyduje.
-
-## Krok S12b (15.12.2026, decyzja S29): różnica fundingu między giełdami — brak przewagi
-
-Bybit − Binance, 20 par, od 2024 r.: reguła i model nie dają przewagi po kosztach 0,08%
-(trafność 38–61%, wynik bliski zera; `docs/praca/raport-sygnaly-s12b.md`). Typ nie trafia na
-stronę. OKX bez historii do testu. Gałąź `claude/E19-S12b-funding-gield` (na S12a, tylko
-skrypty i dokumentacja). Następne: S11 (automatyczny trening carry) albo S13 (kierunek
-z przyczyną: odblokowania tokenów, kalendarz makro).
-
-## Krok S12a (15.12.2026, decyzja S28): kontrakty kwartalne
-
-Kolejność zmieniona na prośbę właściciela („Tak, najpierw S12”); S11 (automatyczny trening
-carry) później, a jego eksperyment W3 jest na gałęzi `claude/E19-S11-carry-powrot` (przewaga
-carry z 2024 r. prawdziwa także na cenach Bybit i przy wejściu +1 h, od 2025 r. brak;
-`docs/praca/raport-sygnaly-s11.md`). S12a (gałąź `claude/E19-S12-kwartalne`): kup spot,
-sprzedaj kontrakt kwartalny Binance, trzymaj do wygaśnięcia; po niezależnej recenzji (model
-rozliczenia 60/30 min, koszty 0,27% z opłatą za rozliczenie, depozyt ≥ 2,5× albo konto
-portfelowe) przy premii po kosztach ≥ 5% rocznie zysk w 100% z 1764 wejść (34 kontrakty,
-najgorszy +0,20%). Dziś premia ok. 1,4% rocznie, więc strona pokaże „brak sygnału”. Po
-wdrożeniu sprawdzić dostęp serwera do Binance (`quarterly` w `GET /v1/signals`). Migracja 0013, ingest Binance, uprawnienia,
-API, panel w `/sygnaly` i plan na stronie BTC/ETH. Raport `docs/praca/raport-sygnaly-s12.md`.
-PR-y: #339 (S9) i #340 (S10a) scalone; #341 (S10b) czeka na CI.
 
 ## Krok S11 (15.12.2026, decyzja S30): carry, który sam wraca
 

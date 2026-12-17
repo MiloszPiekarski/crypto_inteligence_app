@@ -1,0 +1,175 @@
+{
+  "model": "chronos2_a.parquet",
+  "released": "2025-10-20",
+  "test_from": "2025-10-21T06:00:00+00:00",
+  "family": 6,
+  "wilson_z": 2.394,
+  "results": [
+    {
+      "horizon": 24,
+      "side": "long",
+      "base_rate_test": 0.4007,
+      "max_conf_select": 0.95,
+      "threshold": 0.6,
+      "selection": {
+        "signals": 389,
+        "hit": 0.4936,
+        "mean_net": 0.00625,
+        "wilson_low": 0.4334,
+        "by_year": {
+          "2023": {
+            "signals": 96,
+            "hit": 0.4375,
+            "mean_net": 0.00477
+          },
+          "2024": {
+            "signals": 171,
+            "hit": 0.5556,
+            "mean_net": 0.01343
+          },
+          "2025": {
+            "signals": 122,
+            "hit": 0.4508,
+            "mean_net": -0.00265
+          }
+        }
+      },
+      "test": {
+        "signals": 157,
+        "hit": 0.3567,
+        "mean_net": -0.00801,
+        "wilson_low": 0.2717,
+        "by_year": {
+          "2025": {
+            "signals": 26,
+            "hit": 0.3462,
+            "mean_net": -0.00354
+          },
+          "2026": {
+            "signals": 131,
+            "hit": 0.3588,
+            "mean_net": -0.0089
+          }
+        }
+      },
+      "passes": false
+    },
+    {
+      "horizon": 24,
+      "side": "short",
+      "base_rate_test": 0.4842,
+      "max_conf_select": 0.95,
+      "threshold": null,
+      "passes": false
+    },
+    {
+      "horizon": 72,
+      "side": "long",
+      "base_rate_test": 0.3921,
+      "max_conf_select": 0.95,
+      "threshold": 0.8,
+      "selection": {
+        "signals": 59,
+        "hit": 0.678,
+        "mean_net": 0.02644,
+        "wilson_low": 0.5223,
+        "by_year": {
+          "2023": {
+            "signals": 1,
+            "hit": 0.0,
+            "mean_net": -0.14716
+          },
+          "2024": {
+            "signals": 32,
+            "hit": 0.75,
+            "mean_net": 0.03839
+          },
+          "2025": {
+            "signals": 26,
+            "hit": 0.6154,
+            "mean_net": 0.01841
+          }
+        }
+      },
+      "test": {
+        "signals": 17,
+        "hit": 0.2353,
+        "mean_net": -0.01984,
+        "wilson_low": 0.0788,
+        "by_year": {
+          "2026": {
+            "signals": 17,
+            "hit": 0.2353,
+            "mean_net": -0.01984
+          }
+        }
+      },
+      "passes": false
+    },
+    {
+      "horizon": 72,
+      "side": "short",
+      "base_rate_test": 0.5435,
+      "max_conf_select": 0.95,
+      "threshold": null,
+      "passes": false
+    },
+    {
+      "horizon": 168,
+      "side": "long",
+      "base_rate_test": 0.3752,
+      "max_conf_select": 0.95,
+      "threshold": 0.7,
+      "selection": {
+        "signals": 265,
+        "hit": 0.5623,
+        "mean_net": 0.02403,
+        "wilson_low": 0.4888,
+        "by_year": {
+          "2023": {
+            "signals": 68,
+            "hit": 0.6765,
+            "mean_net": 0.07709
+          },
+          "2024": {
+            "signals": 113,
+            "hit": 0.5752,
+            "mean_net": 0.0194
+          },
+          "2025": {
+            "signals": 84,
+            "hit": 0.4524,
+            "mean_net": -0.0127
+          }
+        }
+      },
+      "test": {
+        "signals": 110,
+        "hit": 0.3273,
+        "mean_net": -0.02587,
+        "wilson_low": 0.2311,
+        "by_year": {
+          "2025": {
+            "signals": 18,
+            "hit": 0.1111,
+            "mean_net": -0.08015
+          },
+          "2026": {
+            "signals": 92,
+            "hit": 0.3696,
+            "mean_net": -0.01525
+          }
+        }
+      },
+      "passes": false
+    },
+    {
+      "horizon": 168,
+      "side": "short",
+      "base_rate_test": 0.5904,
+      "max_conf_select": 0.95,
+      "threshold": null,
+      "passes": false
+    }
+  ]
+}

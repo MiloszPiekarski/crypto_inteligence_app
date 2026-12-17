@@ -8,13 +8,19 @@
 #
 #   goatcash_ingest (proces ingest i raport danych data-report.yml): dane rynkowe, DQ, punkty
 #     kontrolne, outbox (zapis świec i publikacja candle.closed); od E19c (ADR-0011) funding
-#     i open interest kontraktów wieczystych (`funding_rates`, `open_interest`).
+#     i open interest kontraktów wieczystych (`funding_rates`, `open_interest`); od S17
+#     (decyzja S35) nowe źródła dla H2 (`ext_klines`: świece Binance i Coinbase, `ext_daily`:
+#     Coin Metrics, DefiLlama, strach i chciwość; `ext_daily_values`: historia poprawek).
 #   goatcash_worker (proces worker, E7): odczyt cen referencyjnych, zapis cech, rejestr agentów,
 #     dowody, rozliczenia Ledgera, outbox (features.ready, evidence.published i od E9
 #     assessment.updated); od E9 (decyzja właściciela 03.12.2026, P8) zapis ocen
 #     (`assessments`) i odczyt statusu DQ pary do oceny ryzyka (`dq_status` z `instruments`);
 #     od rozszerzenia 07.12.2026 (ADR-0009 pkt 6) zapis narracji do ocen (`narratives`);
-#     od E19a (ADR-0011) Ledger sygnałów (`signals`: zapis planu, rozliczenie).
+#     od E19a (ADR-0011) Ledger sygnałów (`signals`: zapis planu, rozliczenie); od S14
+#     (decyzja S32) dziennik prognoz (`forecast_ledger`: zapis, rozliczenie) i stan strażnika
+#     (`forecast_guard`); od S16 (decyzja S34) dziennik trybu cienia (`shadow_ledger`: zapis
+#     decyzji, rozliczenie); od S18 H2 w trybie cienia (odczyt `ext_klines`, `ext_daily`,
+#     `ext_daily_values`, modele miesięczne `shadow_models`: zapis raz).
 #   goatcash_users (proces api, rozszerzenie 07.12.2026, G6p2): dane kont zalogowanych
 #     użytkowników (profil, obserwowane, zapisane strategie) i usunięcie konta (DELETE wiersza
 #     `"user"`; kaskada kluczy obcych działa z prawami właściciela tabel, więc konto nie
@@ -91,6 +97,15 @@ case "$KIND" in
     # S12a (decyzja S28): premia kontraktów kwartalnych Binance, zapis bez nadpisywania; bez
     # SELECT (INSERT … ON CONFLICT DO NOTHING bez celu konfliktu go nie wymaga; recenzja D2)
     GRANTS+=";futures_basis=INSERT(exchange|contract|asset_id|quote_asset_id|expiry|ts|spot|future|source)"
+    # S17 (decyzja S35): nowe źródła dla H2; świece zapisane raz (bez UPDATE, bez
+    # ingested_at: chwila z bazy, CHECK świecy zamkniętej), SELECT: ostatnia zapisana świeca;
+    # dane dzienne punktowo w czasie: INSERT bez first_seen_at i revised_at (ustawia baza),
+    # UPDATE tylko bieżącej wartości (pierwszej i chwili jej zobaczenia nie da się zmienić)
+    GRANTS+=";ext_klines=SELECT,INSERT(source|asset_id|quote|ts|open|high|low|close|volume|taker_buy)"
+    GRANTS+=";ext_daily=SELECT,INSERT(source|series|asset|day|value|first_value),UPDATE(value)"
+    # historia wartości dziennych tylko do dopisywania (wpis robi wyzwalacz `ext_daily` z prawami
+    # konta, które zapisuje; bez seen_at: chwila z bazy; bez UPDATE i DELETE; recenzja S17, W1)
+    GRANTS+=";ext_daily_values=INSERT(source|series|asset|day|value)"
     GRANTS+=";$OUTBOX"
     ;;
   worker)
@@ -120,6 +135,21 @@ case "$KIND" in
     # Trening carry (S11, decyzja S30): model zapisany raz (bez UPDATE i DELETE, wyzwalacz
     # w bazie), SELECT: najnowszy model i ON CONFLICT (artifact_id) DO NOTHING RETURNING
     GRANTS+=";carry_models=SELECT,INSERT(artifact_id|manifest_sha256|trained_at|config|files)"
+    # Dziennik prognoz (S14, decyzja S32): zapis prognozy raz (bez created_at: chwila zapisu
+    # z bazy, CHECK w godzinie decyzji; bez on_grid: ustawia wyzwalacz), UPDATE tylko wyniku
+    # rozliczenia (raz; settled_at ustawia wyzwalacz, recenzja S14, W2);
+    # stan strażnika: INSERT … ON CONFLICT DO UPDATE kolumn wyniku (klucz bez UPDATE)
+    GRANTS+=";forecast_ledger=SELECT,INSERT(asset_id|quote_asset_id|horizon_h|forecast_key|level|made_at|price|low|high|regime|macro|shown),UPDATE(status|observed)"
+    GRANTS+=";forecast_guard=SELECT,INSERT(horizon_h|forecast_key|cases|hits|days|first_made_at|off|updated_at),UPDATE(cases|hits|days|first_made_at|off|updated_at)"
+    # Tryb cienia (S16, decyzja S34): decyzja zapisana raz (bez created_at: chwila zapisu
+    # z bazy, CHECK w godzinie decyzji; bez status, net, legs i settled_at przy zapisie),
+    # UPDATE tylko wyniku rozliczenia (raz; settled_at i niezmienność treści: wyzwalacz)
+    GRANTS+=";shadow_ledger=SELECT,INSERT(hypothesis|config_version|made_at|hold_h|cost|picks|excluded|model_id),UPDATE(status|net|legs)"
+    # H2 w trybie cienia (S18): odczyt nowych źródeł (S17) do cech, treningu i rozliczenia
+    # (wyzwalacz `shadow_ledger` sprawdza ceny ze świec kontem workera); model miesiąca
+    # zapisany raz (bez UPDATE i DELETE, wyzwalacz w bazie), SELECT: odczyt i ON CONFLICT
+    GRANTS+=";ext_klines=SELECT;ext_daily=SELECT;ext_daily_values=SELECT"
+    GRANTS+=";shadow_models=SELECT,INSERT(hypothesis|config_version|month|features|model|calibration|n_fit|n_cal|sha256)"
     GRANTS+=";$OUTBOX"
     ;;
   users)

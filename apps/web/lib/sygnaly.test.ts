@@ -11,6 +11,7 @@ import {
   carryNaZywo,
   carryTreningSlowami,
   carryTypSlowami,
+  cienSlowami,
   czynnosc,
   dataDnia,
   kapitalZCiasteczka,
@@ -20,6 +21,7 @@ import {
   kwartalnyBrak,
   kwartalnySlowami,
   najgorszeWejscie,
+  naZywo,
   naZywoTypu,
   ocenialny,
   POWODY,
@@ -29,6 +31,7 @@ import {
   prognozaFundingu,
   prognozOdmiana,
   publikacjaMakro,
+  STAN_CIENIA,
   sprawdzenieSlowami,
   stawkaFundingu,
   szansaDotkniecia,
@@ -39,7 +42,14 @@ import {
   zastrzezenieStopu,
   zmianaDo,
 } from "@/lib/sygnaly";
-import type { FutureChart, SignalsNow, SignalTypeInfo, TouchChance, TradeSignal } from "@/lib/typy";
+import type {
+  FutureChart,
+  ShadowHypothesis,
+  SignalsNow,
+  SignalTypeInfo,
+  TouchChance,
+  TradeSignal,
+} from "@/lib/typy";
 
 const s = sygnal.signal as TradeSignal;
 const SIATKA: TouchChance[] = [
@@ -271,6 +281,43 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
     ]);
   });
 
+  it("S14: wynik na żywo przy prognozie i prognozy ukryte przez strażnika osobno", () => {
+    const c = f24.confident;
+    const shown = [...c.bands, ...c.floors, ...c.ceilings, ...c.touch_floors, ...c.touch_ceilings];
+    expect(shown.length).toBeGreaterThan(0);
+    // bez dziennika: tylko test
+    expect(pewnePrognozy(c, "BTC", 24).some((x) => x.includes("na żywo"))).toBe(false);
+    const b0 = shown[0];
+    if (!b0) return;
+    expect(naZywo({ ...b0, live_cases: 0, live_hits: 0, live_days: 0 })).toBe("");
+    expect(naZywo({ ...b0, live_cases: 200, live_hits: 185, live_days: 70 })).toBe(
+      "; na żywo w ostatnich 90 dniach trafiło 185 z 200 rozliczonych (92,5%; wszystkie pary " +
+        "i wahania, 70 dni decyzji, brak danych liczony jak pudło)",
+    );
+    expect(naZywo({ ...b0, live_cases: 3, live_hits: 2, live_days: 1 })).toContain("1 dzień");
+    const z = { ...c, live_omitted: 2, omitted: c.omitted + 2 };
+    const t = pewnePrognozy(z, "BTC", 24);
+    expect(t).toContain(
+      "2 prognozy na 24 godzin pomijamy, bo na żywo trafiały rzadziej, niż obiecują: przeszły " +
+        "test, ale rozliczenia z dziennika prognoz (test sekwencyjny na prognozach zapisanych " +
+        "przed faktem) pokazały mniejszą pewność. Wrócą same, gdy znów ją utrzymają.",
+    );
+    // „pozostałe” liczone bez ukrytych przez strażnika
+    const reszta = t.filter((x) => x.startsWith("Pozostałe prognozy"));
+    expect(reszta.join()).toContain(c.omitted > 0 ? `(${c.omitted})` : "");
+    if (c.omitted === 0) expect(reszta).toEqual([]);
+    expect(pewnePrognozy({ ...c, live_unavailable: true }, "BTC", 24)).toEqual([
+      expect.stringContaining("Prognozy z pewnością chwilowo ukryte"),
+    ]);
+    // 30 dni: wszystkie ukryte na żywo to nie „żadna nie spełniła warunku”
+    const m = c.month;
+    if (!m) return;
+    const hidden = pewneNaMiesiac({ ...m, omitted: 11, live_omitted: 1 }, "BTC");
+    expect(hidden.some((x) => x.includes("Na 30 dni nie pokazujemy"))).toBe(false);
+    expect(hidden[0]).toContain("1 prognozę na 30 dni pomijamy, bo na żywo");
+    expect(hidden[1]).toContain("Pozostałe prognozy na 30 dni (10) pomijamy");
+  });
+
   it("30 dni: gdy nic nie trzymało pewności, mówimy to wprost; inaczej tylko sprawdzone", () => {
     const m = f24.confident.month;
     expect(m).not.toBeNull();
@@ -478,5 +525,69 @@ describe("carry (S9): plan dwóch nóg i wynik testu typu z API", () => {
       "za mało sygnałów (12 z 30)",
     );
     expect(carryTypSlowami({ ...t, walk_forward_n: 12 }, 30)).not.toContain("trafność");
+  });
+});
+
+describe("tryb cienia (S16)", () => {
+  const h: ShadowHypothesis = {
+    hypothesis: "momentum_ranking_7d",
+    version: "cien-2026-12-16b",
+    title: "Ranking",
+    active: true,
+    requires: null,
+    status: "obserwacja",
+    since: "2026-12-21T00:00:00Z",
+    settled: 5,
+    hits: 3,
+    void: 1,
+    open: 1,
+    llr: -0.08,
+    upper: 3.638,
+    lower: -2.97,
+    decided_at: null,
+    recent: [],
+  };
+
+  it("liczby z API bez procentów, brak danych jak pudło", () => {
+    const t = cienSlowami(h, "UTC");
+    expect(t).toContain("trafione 3 z 5 decyzji");
+    expect(t).toContain("1 bez pełnych danych (liczone jak pudło)");
+    expect(t).toContain("Test sekwencyjny trwa");
+    expect(t).not.toContain("%");
+  });
+
+  it("stany: przed pierwszą decyzją, bez rozliczeń, potwierdzona, odrzucona, nieuruchomiona", () => {
+    expect(cienSlowami({ ...h, since: null, settled: 0 }, "UTC")).toContain(
+      "najbliższy poniedziałek",
+    );
+    // H2 (S18): decyzja dzienna, tylko gdy model jest pewny (bez obietnicy poniedziałku)
+    const h2 = cienSlowami({ ...h, hypothesis: "short_24h_s15", since: null, settled: 0 }, "UTC");
+    expect(h2).toContain("codziennie o 06:00 UTC");
+    expect(h2).toContain("co najmniej 0,55");
+    expect(h2).not.toContain("szans"); // ocena modelu to nie pewność (recenzja S18, W4)
+    expect(h2).not.toContain("poniedziałek");
+    // H3 (S20): decyzja dzienna po wzroście podaży stablecoinów, bez obietnicy poniedziałku
+    const h3 = cienSlowami(
+      { ...h, hypothesis: "stablecoin_7d_s19", since: null, settled: 0 },
+      "UTC",
+    );
+    expect(h3).toContain("codziennie o 00:00 UTC");
+    expect(h3).toContain("stablecoinów");
+    expect(h3).not.toContain("poniedziałek");
+    expect(h3).not.toContain("szans");
+    expect(cienSlowami({ ...h, settled: 0, hits: 0, void: 0 }, "UTC")).toContain(
+      "jeszcze nic nie rozliczono",
+    );
+    const ok = cienSlowami({ ...h, status: "potwierdzona" }, "UTC");
+    expect(ok).toContain("To nie włącza sygnałów");
+    const nie = cienSlowami(
+      { ...h, status: "odrzucona", decided_at: "2027-03-01T00:00:00Z" },
+      "UTC",
+    );
+    expect(nie).toContain("koniec obserwacji");
+    expect(
+      cienSlowami({ ...h, status: "nieuruchomiona", since: null, requires: "S17: ingest" }, "UTC"),
+    ).toContain("jeszcze nie działa: S17: ingest");
+    expect(STAN_CIENIA.void).toContain("jak pudło");
   });
 });

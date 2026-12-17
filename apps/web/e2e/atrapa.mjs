@@ -515,6 +515,7 @@ async function trasa(metoda, url, cialo, naglowki) {
   if (s === "/v1/backtests" && metoda === "POST") return backtest(cialo);
   if (s === "/v1/signals") return { status: 200, cialo: sygnaly("signals") };
   if (s === "/v1/signals/history") return { status: 200, cialo: sygnaly("signals-history") };
+  if (s === "/v1/signals/shadow") return { status: 200, cialo: sygnaly("shadow") };
   const m = s.match(/^\/v1\/agents\/([a-z0-9_]+)\/metrics$/);
   if (m) {
     try {
