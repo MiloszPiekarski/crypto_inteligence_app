@@ -1310,3 +1310,21 @@ rozmowa dopisuje na końcu pliku).
 - **Kwantyle do produkcji liczymy tą samą funkcją co w teście** (S10a, B1): „ostatnie N wierszy”
   ramki ułożonej według par to nie „ostatnie N dni wszystkich par”; błąd siedział w S8
   niezauważony, bo test sprawdzał walk-forward, a nie liczby w konfiguracji.
+
+## Powrót do ścieżki produktu (16.12.2026, rozmowa koordynacyjna)
+
+- **Przełącznik ścieżki psuje cudze PR-y przez etykiety, nie przez kod:** `gate-guard` czyta
+  mapę z `main` przy każdym pushu, a trwające rozmowy (E19, Mózg AI) miały etykietę `E11`,
+  wbrew decyzji S3 („kolejne PR-y E19a/b/c”). Przed zmianą mapy: symulacja `gate_guard` dla
+  każdego otwartego PR na nowej mapie (skrypt w `docs/produkt/koordynacja.md`), a etykieta
+  zgodna z etapem od pierwszego PR, nie z precedensu.
+- **Symulacja `gate_guard` wymaga pełnej historii:** w płytkim klonie sesji w chmurze każdy
+  dowód kończy się „commit nie należy do historii origin/main”; najpierw
+  `git fetch --unshallow origin`.
+- **Sesja w chmurze nie wypycha tagów** (16.12.2026: `git push origin <tag>` → 403 z serwera
+  pośredniczącego; obejście przez API jest niedozwolone). Tag robi właściciel; asystent
+  zapisuje commit i gotową komendę.
+- **Równoległe rozmowy kłócą się o te same linie, nie o te same pliki:** dwie rozmowy
+  dopisujące sekcję „na górze `stan-pracy.md`” albo wiersz w tej samej tabeli dają konflikt
+  w git. Stan rozmów produktu jest w osobnych plikach (`docs/produkt/stan/NN.md`), a tabele
+  koordynacji prowadzi jedna rozmowa.

@@ -200,9 +200,100 @@ WORK_STAGES = {
 }
 
 
+# Powrót do ścieżki produktu (ADR-0013, 16.12.2026): aktywna mapa `produkt`. Reguła
+# przejściowa: etykiety trwających rozmów (E19, Mózg AI, interfejs E12d) wymagają zaliczonej
+# pełnej bramki, która przechodnio poświadcza ich bramki pracy z mapy `praca`; docelowe wpisy
+# w komentarzu `gates/requirements.yaml`. Etapy E4–E18 poza E11 i E12d mają pełne zależności
+# z roadmapy.
+TRANSITIONAL = {
+    "E11": ["G19a"],  # pełne: G5, G9 (G19a wymagała G9p, G11p; G11p: G5p, G9p)
+    "E12d": ["G19b"],  # pełne: G6, G9, G10, G11 (G19b wymagała G12p3; G12p3: G6p2, G12p, G12p2)
+    "E19a": ["G19a"],  # pełne: G9, G11
+    "E19b": ["G19a", "G19b"],  # pełne: G12, G19a
+}
+# Wpisy docelowe (pełne bramki), do których wraca każdy wpis przejściowy (ADR-0013 pkt 4).
+TARGET = {
+    "E11": ["G5", "G9"],
+    "E12d": ["G6", "G9", "G10", "G11"],
+    "E19a": ["G9", "G11"],
+    "E19b": ["G12", "G19a"],
+}
+FULL_PRODUCT = {
+    "E0": [],
+    "E1": ["G0"],
+    "E2": ["G1"],
+    "E3": ["G2"],
+    "E4": ["G3"],
+    "E5": ["G4"],
+    "E6": ["G2", "G3"],
+    "E7": ["G5"],
+    "E8": ["G5", "G7"],
+    "E9": ["G7", "G8"],
+    "E10": ["G4"],
+    "E10a": ["G10", "G7", "G5"],
+    "E11a": ["G9", "G11"],
+    "E12a": ["G2"],
+    "E12b": ["G6", "G9", "G10", "G11"],
+    "E12c": ["G6", "G9", "G10", "G11"],
+    "E13": ["G9", "G6", "G12"],
+    "E14a": ["G9", "G11", "G12"],
+    "E14b": ["G14a", "G3"],
+    "E14c": ["G14b", "G15"],
+    "E15": ["G12", "G13", "G14b"],
+    "E16": ["G15"],
+    "E17": ["G16"],
+    "E18": ["G16", "G13", "G11a"],
+    "E19c": ["G19a"],
+}
+
+
+def test_repo_requirements_follow_adr_0013() -> None:
+    """Przełącznik na ścieżkę produktu z regułą przejściową (ADR-0013 pkt 4)."""
+    reqs = gate_guard.requirements()
+    assert reqs.track == "produkt"
+    produkt = reqs.maps["produkt"]
+    for stage, gates in TRANSITIONAL.items():
+        assert produkt[stage] == gates, stage
+        # „Dziś spełnione”: każda bramka przejściowa ma plik dowodu w repo (pełną weryfikację
+        # dowodu robi gate_guard w CI).
+        for gate in gates:
+            assert (gate_guard.ROOT / "docs/gates" / f"{gate}.passed.json").is_file(), gate
+    for stage, gates in FULL_PRODUCT.items():
+        assert produkt[stage] == gates, stage
+    assert set(produkt) == {*TRANSITIONAL, *FULL_PRODUCT}
+    assert set(TARGET) == set(TRANSITIONAL)
+
+
+def test_transitional_entries_end_when_targets_pass() -> None:
+    """Wpis przejściowy nie może zostać dłużej niż trzeba: gdy wszystkie pełne bramki docelowe
+    mają dowód w repo, test pada i przypomina o powrocie do pełnego wpisu (ADR-0013 pkt 4)."""
+    produkt = gate_guard.requirements().maps["produkt"]
+    for stage, target in TARGET.items():
+        done = all((gate_guard.ROOT / "docs/gates" / f"{g}.passed.json").is_file() for g in target)
+        if done:
+            assert produkt[stage] == target, (
+                f"{stage}: pełne bramki {target} mają dowód, wróć z wpisu przejściowego "
+                f"{produkt[stage]} do pełnego (ADR-0013 pkt 4, docs/produkt/koordynacja.md)"
+            )
+
+
+def test_transitional_gate_followed_the_work_gates_of_its_stage() -> None:
+    """Bramka przejściowa poświadcza bramki pracy etapu: każda bramka pracy z mapy `praca`
+    tego etapu ma dowód zapisany nie później niż dowód bramki przejściowej."""
+    reqs = gate_guard.requirements()
+
+    def recorded(gate: str) -> str:
+        proof = json.loads((gate_guard.ROOT / "docs/gates" / f"{gate}.passed.json").read_text())
+        return str(proof["recorded_at"])
+
+    for stage, gates in TRANSITIONAL.items():
+        latest = max(recorded(g) for g in gates)
+        for work_gate in reqs.maps["praca"][stage]:
+            assert recorded(work_gate) <= latest, (stage, work_gate)
+
+
 def test_repo_requirements_follow_adr_0008() -> None:
     reqs = gate_guard.requirements()
-    assert reqs.track == "praca"
     assert set(reqs.maps["praca"]) == WORK_STAGES
     for stage in ("E10a", "E11a", "E13", "E14a", "E14b", "E14c", "E15", "E16", "E18"):
         assert stage not in reqs.maps["praca"], stage
@@ -217,14 +308,13 @@ def test_repo_requirements_follow_adr_0008() -> None:
     # E12d (frontend kinowy, ADR-0010): scena zastępuje panel (G12p, G12p2) i przebudowuje
     # UI logowania, którego Playwright jest w G6p2 (recenzja E12d, ustalenie 1).
     assert reqs.maps["praca"]["E12d"] == ["G6p2", "G12p", "G12p2"]
-    assert reqs.maps["produkt"]["E12d"] == ["G6", "G9", "G10", "G11"]
+    # Mapa `produkt` dla E12d: reguła przejściowa (ADR-0013), test wyżej.
     assert reqs.maps["praca"]["E8"] == ["G5p", "G7p"]
     assert reqs.maps["praca"]["E6"] == ["G2", "G3"]
     # Ścieżka sygnałów (ADR-0011): silnik po fuzji i backteście, strona po scenie kinowej.
     assert reqs.maps["praca"]["E19a"] == ["G9p", "G11p"]
     assert reqs.maps["praca"]["E19b"] == ["G12p3", "G19a"]
     assert reqs.maps["praca"]["E19c"] == ["G19a"]
-    assert reqs.maps["produkt"]["E19a"] == ["G9", "G11"]
     for gates in reqs.maps["produkt"].values():
         assert not any(gate_guard.WORK_GATE_RE.fullmatch(g) for g in gates), gates
 
@@ -487,18 +577,34 @@ def test_stage_label_phases_a_to_d() -> None:
         assert not gate_guard.STAGE_RE.fullmatch(label), label
 
 
-def test_e12d_label_requires_g6p2_g12p_and_g12p2(monkeypatch: pytest.MonkeyPatch) -> None:
-    """PR z etykietą E12d sprawdza dokładnie G6p2, G12p i G12p2; brak dowodu którejś = czerwony."""
+def test_e12d_label_requires_g19b_in_product_track(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ścieżka produktu (ADR-0013): PR z etykietą E12d sprawdza dokładnie G19b (reguła
+    przejściowa; w ścieżce pracy były to G6p2, G12p, G12p2); brak dowodu = czerwony."""
     asked: list[str] = []
 
-    def missing_g12p2(gate: str, *_args: str) -> list[str]:
+    def missing_g19b(gate: str, *_args: str) -> list[str]:
         asked.append(gate)
-        return ["brak dowodu"] if gate == "G12p2" else []
+        return ["brak dowodu"] if gate == "G19b" else []
 
-    monkeypatch.setattr(gate_guard, "check_gate", missing_g12p2)
+    monkeypatch.setattr(gate_guard, "check_gate", missing_g19b)
     assert gate_guard.main(["g", "--labels", "E12d"]) == 1
-    assert asked == ["G6p2", "G12p", "G12p2"]
+    assert asked == ["G19b"]
     assert gate_guard.main(["g", "--labels", "E12e"]) == 1
+
+
+def test_open_track_labels_pass_with_transitional_gates(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Etykiety otwartych PR-ów E19 i Mózgu AI (E11) oraz E19a–c przechodzą, gdy G19a i G19b
+    mają dowód; etap produktu bez pełnej bramki (E5: G4) jest czerwony (ADR-0013 pkt 4)."""
+    passed = {"G19a", "G19b", "G3", "G2"}
+
+    def only_passed(gate: str, *_args: str) -> list[str]:
+        return [] if gate in passed else ["brak dowodu"]
+
+    monkeypatch.setattr(gate_guard, "check_gate", only_passed)
+    for label in ("E11", "E19a", "E19b", "E19c", "E12d", "E4", "E6"):
+        assert gate_guard.main(["g", "--labels", label]) == 0, label
+    for label in ("E5", "E10", "E12b", "E13", "E14a"):
+        assert gate_guard.main(["g", "--labels", label]) == 1, label
 
 
 def test_gate_names_are_ascii_only() -> None:
