@@ -42,6 +42,7 @@ def ingest_main() -> int:
         paused=paused,
         derivatives=derivatives_job(universe),
         quarterly=quarterly_job(universe),
+        external=external_job(universe),
     )
     return 0
 
@@ -89,6 +90,28 @@ def quarterly_job(universe: object) -> object:
     client = ccxt_call(ccxt.binance({"enableRateLimit": True}))
     store = PostgresQuarterlyStore(connect(env("GOATCASH_DATABASE_URL")), universe.quote.symbol)
     return QuarterlyJob(BinanceQuarterly(client, client), store)
+
+
+def external_job(universe: object) -> object:
+    """Nowe darmowe źródła (S17, decyzja S35) tym samym kontem ingest: świece Binance
+    z wolumenem agresorów, Coinbase, Coin Metrics, DefiLlama, strach i chciwość."""
+    import ccxt  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
+
+    from goatcash.marketdata._impl.derivatives import ccxt_call  # noqa: PLC0415
+    from goatcash.marketdata._impl.external import (  # noqa: PLC0415
+        ExternalJob,
+        PostgresExternalStore,
+    )
+    from goatcash.marketdata._impl.runtime import connect, env  # noqa: PLC0415
+    from goatcash.marketdata._impl.universe import Universe  # noqa: PLC0415
+
+    assert isinstance(universe, Universe)  # noqa: S101
+    store = PostgresExternalStore(connect(env("GOATCASH_DATABASE_URL")))
+    return ExternalJob(
+        store,
+        [b.symbol for b in universe.bases],
+        binance=ccxt_call(ccxt.binance({"enableRateLimit": True})),
+    )
 
 
 def report_main() -> int:

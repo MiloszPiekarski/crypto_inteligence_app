@@ -1,0 +1,67 @@
+{
+  "version": "cien-2026-12-16b",
+  "preregistered": "2026-12-16",
+  "document": "docs/praca/preregistracja-s16.md",
+  "family": 3,
+  "sprt": {
+    "p0": 0.5,
+    "p1": 0.6,
+    "alpha_family": 0.05,
+    "beta": 0.05,
+    "alpha_note": "erratum 3 (17.12.2026, przed pierwszą decyzją którejkolwiek hipotezy): α każdej hipotezy = alpha_family / family (Bonferroni dla całej rodziny, dziś 0,05 / 3); recenzja S20, B1"
+  },
+  "hypotheses": [
+    {
+      "hypothesis": "momentum_ranking_7d",
+      "kind": "ranking",
+      "decision": { "weekday": "monday", "hour_utc": 0 },
+      "lookback_hours": 504,
+      "hold_hours": 168,
+      "long": 4,
+      "short": 4,
+      "cost_per_leg": 0.003,
+      "cost_note": "erratum 16.12.2026 przed pierwszą decyzją: koszt na każdą stronę portfela, wynik = średnia long − średnia short − 2 · cost_per_leg",
+      "hit": "portfolio_net_gt_0",
+      "active": true
+    },
+    {
+      "hypothesis": "short_24h_s15",
+      "version": "cien-2026-12-16c",
+      "kind": "model",
+      "decision": { "hour_utc": 6 },
+      "entry_delay_hours": 1,
+      "hold_hours": 24,
+      "side": "short",
+      "threshold": 0.55,
+      "features": "wszystko",
+      "retrain": "monthly",
+      "cost_per_leg": 0.003,
+      "cost_note": "erratum 2 (16.12.2026, przed pierwszą decyzją H2): koszt całej pozycji (wejście i wyjście, 2 × 0,15%) jak w S15; wynik dnia = −średni zwrot nóg − cost_per_leg",
+      "entry_note": "erratum 2: decyzja z danych zamkniętych do 06:00 UTC, zapis do 06:50, wejście po otwarciu świecy Binance 07:00, wyjście po zamknięciu świecy 06:00 dnia następnego",
+      "hit": "day_mean_net_gt_0",
+      "active": true
+    },
+    {
+      "hypothesis": "stablecoin_7d_s19",
+      "version": "cien-2026-12-17a",
+      "document": "docs/praca/preregistracja-s20.md",
+      "kind": "stablecoin",
+      "decision": { "hour_utc": 0 },
+      "data_lag_days": 2,
+      "growth_days": 30,
+      "history_days": 365,
+      "min_history": 300,
+      "quantile": 0.8,
+      "assets": ["BTC", "ETH"],
+      "side": "long",
+      "entry_delay_hours": 1,
+      "hold_hours": 168,
+      "no_overlap": true,
+      "cost_per_leg": 0.003,
+      "cost_note": "S20 (17.12.2026, przed pierwszą decyzją H3): koszt całej pozycji (wejście i wyjście) jak w S19; wynik = średni zwrot nóg − cost_per_leg",
+      "entry_note": "decyzja 00:00 UTC z danych dziennych zobaczonych przed nią (dzień D − 2), wejście po otwarciu świecy Binance 01:00, wyjście po zamknięciu świecy otwartej 168 h po decyzji",
+      "hit": "mean_net_gt_0",
+      "active": true
+    }
+  ]
+}

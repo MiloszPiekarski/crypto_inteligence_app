@@ -251,3 +251,77 @@ def test_carry_step_postpones_training_without_full_history(
     w = worker_cli.WorkerWiring(None, None, None, None, None, carry=carry)
     assert worker_cli.carry_step(w, 1_797_321_600_000)
     assert carry.calls == ["reload", "run", "train"]
+
+
+class _Shadow:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        self.calls = 0
+
+    def run(self, now: int) -> Any:
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        from goatcash.signals.api import ShadowRun  # noqa: PLC0415
+
+        return ShadowRun(settled=1, recorded=True)
+
+
+def test_shadow_step_logs_and_errors_do_not_fail(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """S16: krok trybu cienia wypisuje wynik, a błąd (np. baza) nie przerywa kroku sygnałów."""
+    monkeypatch.setattr(worker_cli, "HEARTBEAT", tmp_path / "hb")
+    ok = _Shadow()
+    worker_cli.shadow_step(worker_cli.WorkerWiring(None, None, None, None, None, shadow=ok), 0)
+    assert "tryb cienia: rozliczone 1" in capsys.readouterr().out
+    bad = _Shadow(RuntimeError("baza niedostępna"))
+    worker_cli.shadow_step(worker_cli.WorkerWiring(None, None, None, None, None, shadow=bad), 0)
+    assert bad.calls == 1
+    worker_cli.shadow_step(worker_cli.WorkerWiring(None, None, None, None, None), 0)
+
+
+class _ShadowH3:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        self.calls = 0
+
+    def run(self, now: int) -> Any:
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        from goatcash.signals.api import H3Run  # noqa: PLC0415
+
+        return H3Run(reason="brak danych", missing=["podaż stablecoinów"])
+
+
+def test_shadow_h3_step_logs_reason_and_missing_and_errors_do_not_fail(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """S20 (recenzja D3): krok H3 wypisuje powód braku decyzji i brakujące dane, a błąd nie
+    przerywa kroku sygnałów."""
+    monkeypatch.setattr(worker_cli, "HEARTBEAT", tmp_path / "hb")
+    ok = _ShadowH3()
+    wiring = worker_cli.WorkerWiring(None, None, None, None, None, shadow_h3=ok)
+    worker_cli.shadow_h3_step(wiring, 0)
+    out = capsys.readouterr().out
+    assert "tryb cienia H3: rozliczone 0" in out
+    assert "(brak danych)" in out
+    assert "brak danych: podaż stablecoinów" in out
+    bad = _ShadowH3(RuntimeError("baza niedostępna"))
+    worker_cli.shadow_h3_step(
+        worker_cli.WorkerWiring(None, None, None, None, None, shadow_h3=bad), 0
+    )
+    assert bad.calls == 1
+    worker_cli.shadow_h3_step(worker_cli.WorkerWiring(None, None, None, None, None), 0)
+
+
+def test_shadow_h3_job_off_without_btc_eth_logs_warning(caplog: pytest.LogCaptureFixture) -> None:
+    """S20 (recenzja D3): bez BTC albo ETH w uniwersum H3 się wyłącza ze śladem w logu."""
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    signals = SimpleNamespace(store=SimpleNamespace(connection=None))
+    with caplog.at_level("WARNING", logger="goatcash.signals"):
+        job = worker_cli.shadow_h3_job(signals, [SimpleNamespace(base="BTC")])
+    assert job is None
+    assert "brak w uniwersum ETH" in caplog.text

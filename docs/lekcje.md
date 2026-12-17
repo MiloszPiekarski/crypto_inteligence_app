@@ -1327,6 +1327,14 @@ rozmowa dopisuje na końcu pliku).
 - **Kwantyle do produkcji liczymy tą samą funkcją co w teście** (S10a, B1): „ostatnie N wierszy”
   ramki ułożonej według par to nie „ostatnie N dni wszystkich par”; błąd siedział w S8
   niezauważony, bo test sprawdzał walk-forward, a nie liczby w konfiguracji.
+- **Szersze przeszukiwanie historii nie zastąpi nowej informacji** (S19, 17.12.2026): 226
+  konfiguracji z 13 rodzin z przyczyną ekonomiczną na darmowych danych godzinowych dało
+  w oknie wyboru 2 wyniki z t > 2, czyli tyle, ile daje sam przypadek. W teście żadna rodzina
+  nie przeszła warunków, a portfel zwycięzców był ujemny. Najpierw preregistracja (commit
+  przed kodem), potem kod z testem obcięcia danych, potem jeden przebieg; dwa wyniki
+  sprawdzone osobnym kodem z surowych plików. Rodzina z małą liczbą zdarzeń (F11: 13
+  w roku) może być stabilna w każdym roku i mimo to nie przejść korekty na liczbę prób. Taką
+  sprawdza dopiero tryb cienia, a nie kolejne cięcie historii.
 
 ## Powrót do ścieżki produktu (16.12.2026, rozmowa koordynacyjna)
 
