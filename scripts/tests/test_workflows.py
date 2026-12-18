@@ -369,6 +369,11 @@ def test_staging_logs_is_manual_and_readonly() -> None:
         "docker compose logs --no-color --since 24h stream stream-history stream-compact" in remote
     )
     assert "compact_day" in remote
+    # osobne okno na usługę: history_month po restarcie nie wypycha stream-compact
+    # (przebieg 50221412981, 18.12.2026)
+    assert "for u in stream stream-history stream-compact; do" in remote
+    assert 'grep -E "^$u-[0-9]+ +[|] " "$g"' in remote
+    assert "tail -n 160" not in remote
     assert remote.count('exit "$s"') == 4
     # alert pg_up/redis_up = 0: stan kontenerów i błędy eksporterów, nadal tylko odczyt
     assert "docker compose ps --all" in remote
