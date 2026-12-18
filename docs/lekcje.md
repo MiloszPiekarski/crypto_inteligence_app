@@ -1201,6 +1201,12 @@ rozmowa dopisuje na końcu pliku).
   Bez wglądu w logi kolektora (dopiero `staging-logs.yml` z 17.12) przyczyny nie dało się
   zobaczyć → paczki ograniczone (`send_batch_max_size`), a przy alercie najpierw sprawdzamy,
   czy metryka w ogóle dociera (i błędy eksportera w logach), zanim szukamy awarii usługi.
+- **Mniejsze paczki nie wystarczą, gdy za dużo jest samych serii** (18.12.2026): po #359
+  paczki mieściły się w limicie, ale Grafana Cloud (Free) dalej odrzucała część metryk:
+  limit 10 tys. aktywnych serii i 1500 próbek/s, a eksportery węzła i Postgresa dają ich
+  tysiące, z których pulpity i alerty używają kilkunastu. Wysyłamy listę `keep` (pulpity
+  i alerty), a test wyciąga metryki z `infra/terraform/observability` i sprawdza, że każda
+  przechodzi przez filtr; nowa metryka na pulpicie wymaga dopisania do listy.
 - **Raport bramki musi umieć powiedzieć „nie”** (recenzja M1 c, 17.12.2026): pierwsza wersja
   raportu G20a liczyła dziury tylko między pierwszą a ostatnią świecą serii i tylko dla serii,
   które coś przysłały, a dziury bez historii REST uznawała za „czekające”. Para urwana w połowie

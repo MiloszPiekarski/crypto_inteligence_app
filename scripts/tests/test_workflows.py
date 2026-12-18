@@ -1238,3 +1238,44 @@ def test_otel_collector_respects_grafana_burst_limit_and_reads_log_paths() -> No
     (container,) = [op for op in filelog["operators"] if op.get("type") == "container"]
     # ścieżki Dockera, nie Kubernetesa: bez metadanych ze ścieżki (staging-logs po #361)
     assert container["add_metadata_from_filepath"] is False
+
+
+def test_otel_collector_keeps_every_metric_of_dashboards_and_alerts_and_nothing_more() -> None:
+    """Plan Free Grafany Cloud: pełny zestaw metryk eksporterów przekraczał limit aktywnych serii
+    i 1500 próbek/s (HTTP 429, staging-logs 18.12.2026), więc część danych, także pg_up
+    i redis_up, przepadała. Każdy job wysyła tylko metryki z listy `keep`, a lista obejmuje
+    każdą metrykę użytą w pulpitach i alertach (infra/terraform/observability)."""
+    config = yaml.safe_load((ROOT / "infra/compose/staging/otel/collector.yaml").read_text("utf-8"))
+    jobs = {
+        job["job_name"]: job
+        for job in config["receivers"]["prometheus"]["config"]["scrape_configs"]
+    }
+    assert set(jobs) == {"node", "postgres", "valkey"}
+    keep: dict[str, re.Pattern[str]] = {}
+    for name, job in jobs.items():
+        (rule,) = job["metric_relabel_configs"]
+        assert rule["action"] == "keep"
+        assert rule["source_labels"] == ["__name__"]
+        assert ".*" not in rule["regex"]  # bez przepuszczania wszystkiego
+        keep[name] = re.compile(rule["regex"])  # Prometheus dopasowuje całą nazwę
+    observability = ROOT / "infra/terraform/observability"
+    sources = [observability / "main.tf", *sorted((observability / "dashboards").glob("*.json"))]
+    used: set[str] = set()
+    for path in sources:
+        used |= set(re.findall(r"\b(?:node|pg|redis)_[A-Za-z0-9_]+", path.read_text("utf-8")))
+        used |= set(
+            re.findall(r"\bgoatcash_[a-z0-9_]+_(?:seconds|bytes|total)\b", path.read_text("utf-8"))
+        )
+    assert {"pg_up", "redis_up", "node_cpu_seconds_total"} <= used
+    assert "goatcash_backup_last_success_timestamp_seconds" in used
+    job_of = {"node": "node", "pg": "postgres", "redis": "valkey", "goatcash": "node"}
+    for metric in sorted(used):
+        job = job_of[metric.split("_", 1)[0]]
+        assert keep[job].fullmatch(metric), f"{metric} odrzucana przez filtr jobu {job}"
+    # filtr naprawdę zawęża: typowe metryki spoza pulpitów nie przechodzą
+    for job, metric in (
+        ("node", "node_scrape_collector_duration_seconds"),
+        ("postgres", "pg_settings_max_connections"),
+        ("valkey", "redis_commands_duration_seconds_total"),
+    ):
+        assert not keep[job].fullmatch(metric)
