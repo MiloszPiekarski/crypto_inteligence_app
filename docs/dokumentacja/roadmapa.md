@@ -684,7 +684,7 @@ Pełna bramka G5.
 
 ## E6. Backend API, użytkownicy, konta i uprawnienia
 
-**Status:** ✅ zakres pracy (G6p zaliczona 29.11.2026, dowód `docs/gates/G6p.passed.json`, raport `docs/gates/G6p.md`) · ⏳ pełna bramka G6 w toku od 17.12.2026 (ścieżka produktu, rozmowa 02: `docs/produkt/stan/02.md`, `gates/G6.yaml`, job `gate-next`)
+**Status:** ✅ zakres pracy (G6p zaliczona 29.11.2026, dowód `docs/gates/G6p.passed.json`, raport `docs/gates/G6p.md`) · ✅ pełna bramka G6 zaliczona 18.12.2026 (ścieżka produktu, rozmowa 02: dowód `docs/gates/G6.passed.json`, przebieg 50202214578 na `fba060b`, raport `docs/gates/G6.md`, PR #369, #371, #374, #375); poza bramką: WebSocket `/v1/stream` (E6-8) po kroku M1 Mózgu AI
 
 Etap kończy się, gdy użytkownik może założyć konto, włączyć 2FA i pobrać dane rynkowe przez API z kontrolą uprawnień i limitów, a testy kontraktowe potwierdzają zgodność z OpenAPI.
 
