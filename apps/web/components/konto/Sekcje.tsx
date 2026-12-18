@@ -267,7 +267,16 @@ export function SekcjaBezpieczenstwo({
                 autouzupelnianie="current-password"
                 maks={200}
               />
-            ) : null}
+            ) : (
+              <Pole
+                formularz="totp-wylacz"
+                nazwa="kod"
+                etykieta="Kod z aplikacji (6 cyfr)"
+                typ="text"
+                autouzupelnianie="one-time-code"
+                maks={10}
+              />
+            )}
           </FormularzKonta>
         </div>
       ) : (

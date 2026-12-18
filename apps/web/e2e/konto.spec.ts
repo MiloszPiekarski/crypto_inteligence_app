@@ -1085,6 +1085,26 @@ test("passkey na koncie Google z TOTP: potwierdzenie kodem z aplikacji (recenzja
   expect((await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials).toHaveLength(
     0,
   );
+  // przerwana ceremonia nie zostawia wyzwania rejestracji (recenzja audytu panelu, R2)
+  await expect
+    .poll(async () =>
+      (await page.context().cookies()).filter((c) => c.name.endsWith("better-auth-passkey")),
+    )
+    .toEqual([]);
+  // wyłączenie TOTP na koncie bez hasła wymaga kodu: sama świeża sesja omijałaby potwierdzenie
+  // przy dodaniu passkey (recenzja audytu panelu, R1)
+  const wylacz = page.getByRole("form", { name: "Wyłączenie weryfikacji dwuetapowej" });
+  await poHydratacji(page.getByTestId("totp-wlaczone").locator("[data-gotowy]").first());
+  // bez kodu: serwer odrzuca (pole `required` zdjęte, żeby sprawdzić serwer, nie przeglądarkę)
+  await wylacz
+    .getByLabel("Kod z aplikacji (6 cyfr)")
+    .evaluate((e) => e.removeAttribute("required"));
+  await wylacz.getByRole("button", { name: "Wyłącz weryfikację dwuetapową" }).click();
+  await expect(wylacz.locator('[data-stan="blad"]')).toContainText("Kod ma 6 cyfr.");
+  await expect(page.getByTestId("totp-wlaczone")).toBeVisible();
+  await wylacz.getByLabel("Kod z aplikacji (6 cyfr)").fill(kodTotp(sekret));
+  await wylacz.getByRole("button", { name: "Wyłącz weryfikację dwuetapową" }).click();
+  await expect(page.getByTestId("totp-wlacz")).toBeVisible();
 });
 
 // --- Pełny E6 (rozmowa 02): profil z API, zgody, konto zablokowane, panel administratora ----

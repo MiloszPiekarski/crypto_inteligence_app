@@ -270,7 +270,18 @@ export function opcje(env: NodeJS.ProcessEnv, dziennikAudytu?: Dziennik) {
   const poczta = konfiguracjaPoczty(env);
   // jedna pula dla Better Auth i dziennika audytu (E6-7): konto `goatcash_panel` ma limit
   // połączeń, a wpis to jedno krótkie zapytanie po endpoincie, który tej puli już użył
-  const pula = atrapa ? null : new Pool({ connectionString: env.AUTH_DATABASE_URL, max: 5 });
+  // Limity czasu (recenzja audytu panelu, R3): zapis audytu jest czekany w ścieżce logowania,
+  // więc zablokowana tabela albo wyczerpana pula nie mogą zawiesić logowania bez końca.
+  // Dotyczą też zapytań Better Auth (krótkie: sesje, konta, weryfikacje).
+  const pula = atrapa
+    ? null
+    : new Pool({
+        connectionString: env.AUTH_DATABASE_URL,
+        max: 5,
+        connectionTimeoutMillis: 5_000,
+        lock_timeout: 2_000,
+        statement_timeout: 10_000,
+      });
   // `dziennikAudytu`: tylko testy jednostkowe (wpisy do sprawdzenia)
   const dziennik = dziennikAudytu ?? (pula ? dziennikPg(pula) : dziennikWPamieci());
   const email = opcjeEmail(adres, poczta, dziennik);

@@ -61,9 +61,16 @@ jobs:
           mkdir -p zap && chmod 777 zap
           for url in https://app.goatcash.app https://api.goatcash.app/v1/health; do
             name="$(cut -d/ -f3 <<<"$url")"
-            # kod wyjścia zap-baseline (1: FAIL, 2: WARN) nie decyduje; decyduje liczba alertów
+            # skan ma sens tylko na prawdziwej odpowiedzi: 200 i bez strony wyzwania Cloudflare
+            # (inaczej raport z 0 alertów to PASS bez skanu; recenzja audytu panelu, R5)
+            head="$(curl -sS -o /dev/null -D - --max-time 15 "$url")"
+            grep -qE '^HTTP/[0-9.]+ 200' <<<"$head" || { echo "FAIL $url: odpowiedź inna niż 200"; exit 1; }
+            if grep -qi '^cf-mitigated:' <<<"$head"; then echo "FAIL $url: wyzwanie Cloudflare"; exit 1; fi
+            # kod wyjścia zap-baseline (1: FAIL, 2: WARN) nie decyduje; decyduje liczba alertów.
+            # Pająk bez formularzy: nie wysyła formularzy akcji serwera panelu (skan pasywny).
             docker run --rm -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
-              zap-baseline.py -t "$url" -m 2 -J "zap-$name.json" -I || true
+              zap-baseline.py -t "$url" -m 2 -J "zap-$name.json" -I \
+              -z "-config spider.processform=false -config spider.postform=false" || true
             [ -s "zap/zap-$name.json" ] || { echo "FAIL ZAP ($name): brak raportu"; exit 1; }
           done
           python3 - zap/zap-*.json <<'PY'
@@ -73,6 +80,9 @@ jobs:
           high = 0
           for path in sys.argv[1:]:
               report = json.load(open(path, encoding="utf-8"))
+              host = path.rsplit("zap-", 1)[1].removesuffix(".json")
+              if not any(host in site.get("@name", "") for site in report.get("site", [])):
+                  sys.exit(f"FAIL ZAP: raport {path} bez witryny {host} (skan się nie odbył)")
               alerts = [a for site in report.get("site", []) for a in site.get("alerts", [])]
               counts = {r: sum(1 for a in alerts if a.get("riskcode") == r) for r in "3210"}
               print(f"{path}: wysokie {counts['3']}, średnie {counts['2']}, niskie {counts['1']}")

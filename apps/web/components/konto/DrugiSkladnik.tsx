@@ -2,6 +2,7 @@
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import {
+  anulujPasskey,
   opcjeLogowaniaPasskey,
   opcjeNowegoPasskey,
   potwierdzTotp,
@@ -141,12 +142,15 @@ export function NowyPasskey({ haslo, totp }: { haslo: boolean; totp: boolean }) 
           optionsJSON: opcje.opcje,
         });
         const wynik = await zapiszPasskey(odpowiedz, nazwa.trim());
+        if ("blad" in wynik) await anulujPasskey();
         setStan(
           "blad" in wynik
             ? { rodzaj: "blad", tekst: wynik.blad }
             : { rodzaj: "ok", tekst: "Klucz dodany." },
         );
       } catch {
+        // wyzwanie rejestracji nie zostaje ważne po przerwaniu (recenzja audytu panelu, R2)
+        await anulujPasskey().catch(() => undefined);
         setStan({ rodzaj: "blad", tekst: "Dodanie klucza przerwane albo nieobsługiwane." });
       }
     });

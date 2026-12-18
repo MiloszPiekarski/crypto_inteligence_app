@@ -5,7 +5,7 @@ import type {
   PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { StanFormularza } from "@/app/konto/konto-akcje";
 import { auth, SWIEZA_SESJA_MIN, WYSTAWCA_TOTP } from "@/lib/auth";
@@ -149,8 +149,15 @@ export async function potwierdzTotp(
 export async function wylaczTotp(_p: StanFormularza, dane: FormData): Promise<StanFormularza> {
   const sesja = await swiezaSesja();
   if ("blad" in sesja) return sesja.blad;
+  // konto z hasłem podaje hasło (recenzja 02 C, R2), konto bez hasła kod z aplikacji: inaczej
+  // wyłączenie TOTP samą świeżą sesją omijało potwierdzenie przy dodaniu passkey (recenzja
+  // audytu panelu, R1); ten sam limit prób co przy passkey
+  const potwierdzenie = await potwierdzTozsamosc(sesja, {
+    haslo: dane.get("haslo"),
+    kod: dane.get("kod"),
+  });
+  if (potwierdzenie) return potwierdzenie;
   try {
-    // konto z hasłem musi je podać (recenzja 02 C, R2)
     await auth().api.disableTwoFactor({ body: haslo(dane), headers: sesja.h });
   } catch (e) {
     return blednyKod(e) ?? AWARIA;
@@ -260,6 +267,25 @@ function odpowiedzWebAuthn(x: unknown): x is AuthenticationResponseJSON {
     obiekt(x.response) &&
     obiekt(x.clientExtensionResults)
   );
+}
+
+/** Przerwana albo nieudana ceremonia dodania klucza: usuwa ciasteczko z wyzwaniem rejestracji
+ * (Better Auth `better-auth-passkey`, z przedrostkiem `better-auth.` i na HTTPS `__Secure-`),
+ * żeby wyzwanie wydane po potwierdzeniu hasłem nie zostało ważne przez kolejne 5 minut dla
+ * każdego przy tej samej przeglądarce (recenzja audytu panelu, R2). Wiersz `verification`
+ * wygasa sam; bez ciasteczka `/passkey/verify-registration` go nie znajdzie. */
+export async function anulujPasskey(): Promise<void> {
+  const c = await cookies();
+  for (const { name } of c.getAll()) {
+    if (!name.endsWith("better-auth-passkey")) continue;
+    c.set(name, "", {
+      maxAge: 0,
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax",
+      secure: name.startsWith("__Secure-"),
+    });
+  }
 }
 
 export async function zapiszPasskey(
