@@ -594,8 +594,8 @@ describe("tryb cienia (S16)", () => {
 });
 
 describe("BADANIA (sekcja „Co sprawdziliśmy”)", () => {
-  it("ma S15, S19 i S21 z raportem, wynikiem i bez obietnicy sygnału", () => {
-    expect(BADANIA.map((b) => b.krok)).toEqual(["S15", "S19", "S21"]);
+  it("ma S15, S19, S21 i S22 z raportem, wynikiem i bez obietnicy sygnału", () => {
+    expect(BADANIA.map((b) => b.krok)).toEqual(["S15", "S19", "S21", "S22"]);
     for (const b of BADANIA) {
       expect(b.raport).toMatch(/^docs\/praca\/raport-sygnaly-s\d+\.md$/);
       expect(b.raport).toContain(b.krok.toLowerCase());
