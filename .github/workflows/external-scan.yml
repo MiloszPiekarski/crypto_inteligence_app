@@ -54,10 +54,42 @@ jobs:
           body="$(curl -fsS --max-time 10 https://api.goatcash.app/v1/health)"
           grep -q '"status":"ok"' <<<"$body" || { echo "FAIL /v1/health"; exit 1; }
           echo "PASS 443 przez Cloudflare, /v1/health ok"
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:goatcash-ci
+          use-cache: "false"
+          ping: goatcash-staging,goatcash-executor
+      - name: klucz sondy (tylko polecenie goatcash-probe)
+        env:
+          SSH_KEY: ${{ secrets.STAGING_PROBE_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+      - name: Lynis na obu serwerach (0 Warnings)
+        run: |
+          fail=0
+          for host in goatcash-staging goatcash-executor; do
+            echo "== $host"
+            ssh -o StrictHostKeyChecking=accept-new -o BatchMode=yes "deploy@$host" lynis || fail=1
+          done
+          exit "$fail"
+
+  # ZAP w osobnym jobie: nie jest częścią dowodu G3 (job external-scan bez kroków z `if`,
+  # scripts/tests/test_workflows.py). Tylko adresy publiczne, bez sekretów.
+  zap:
+    name: zap-baseline
+    needs: external-scan
+    # tylko ręcznie do zaliczenia G20a (tydzień pomiaru obciążenia serwera do ok. 24.12.2026,
+    # uzgodnienie z rozmową 01 18.12.2026); potem warunek do usunięcia (stan 02)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: {}
+    steps:
       - name: OWASP ZAP baseline na app.goatcash.app i api.goatcash.app (0 alertów wysokich)
-        # tylko ręcznie do zaliczenia G20a (tydzień pomiaru obciążenia serwera do ok. 24.12.2026,
-        # uzgodnienie z rozmową 01 18.12.2026); potem warunek do usunięcia (stan 02)
-        if: github.event_name == 'workflow_dispatch'
         env:
           ZAP_IMAGE: zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
         run: |
@@ -99,25 +131,3 @@ jobs:
               sys.exit(f"FAIL ZAP: {high} alertów wysokich")
           print("PASS ZAP baseline: 0 alertów wysokich")
           PY
-      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
-        with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          audience: ${{ secrets.TS_AUDIENCE }}
-          tags: tag:goatcash-ci
-          use-cache: "false"
-          ping: goatcash-staging,goatcash-executor
-      - name: klucz sondy (tylko polecenie goatcash-probe)
-        env:
-          SSH_KEY: ${{ secrets.STAGING_PROBE_SSH_KEY }}
-        run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-      - name: Lynis na obu serwerach (0 Warnings)
-        run: |
-          fail=0
-          for host in goatcash-staging goatcash-executor; do
-            echo "== $host"
-            ssh -o StrictHostKeyChecking=accept-new -o BatchMode=yes "deploy@$host" lynis || fail=1
-          done
-          exit "$fail"
