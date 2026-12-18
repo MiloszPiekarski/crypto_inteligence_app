@@ -522,3 +522,17 @@ def test_projection_uses_raw_retention_written_by_compact_service(tmp_path: Path
         (parquet / RETENTION_FILE).write_text(bad)
         bad_report = build_report(root, feed, now_ms=now, days=2, parquet_root=parquet)
         assert bad_report["raw_keep_days"] is None, bad
+
+
+def test_busy_hours_rank_hours_with_high_host_cpu() -> None:
+    from goatcash.stream._impl.report import busy_hours  # noqa: PLC0415
+
+    stats: list[dict[str, Any]] = [
+        {"ts_ms": T0 + i * MIN, "host_cpu_pct": 90.0 if i in (61, 62, 125) else 59.9}
+        for i in range(180)
+    ]
+    stats.append({"ts_ms": T0, "host_cpu_pct": None})
+    assert busy_hours(stats) == [
+        {"hour": "2026-12-01 01", "minutes": 2, "max": 90.0},
+        {"hour": "2026-12-01 02", "minutes": 1, "max": 90.0},
+    ]
