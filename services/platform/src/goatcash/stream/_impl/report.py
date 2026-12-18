@@ -447,6 +447,7 @@ def build_report(  # noqa: PLR0913
         "liquidation_sampling": liquidation_sampling(scan.liquidation_keys),
         "news": dict(sorted(scan.news.items())),
         "history": hist,
+        "parquet_days": parquet_days(parquet_root),
     }
     report["verdict"] = verdict(report)
     return report
@@ -529,6 +530,29 @@ def verdict(report: dict[str, Any]) -> dict[str, bool | None]:
     }
 
 
+def parquet_days(parquet_root: Path | None) -> dict[str, dict[str, Any]]:
+    """Dni archiwum Parquet ze znacznikiem `_done` (decyzja M38): wiersze, pełny dzień, straty.
+    Tylko podgląd w raporcie (nie kryterium G20a)."""
+    result: dict[str, dict[str, Any]] = {}
+    if parquet_root is None or not (parquet_root / "_done").is_dir():
+        return result
+    for path in sorted((parquet_root / "_done").glob("*.json")):
+        try:
+            marker = cast(dict[str, Any], json.loads(path.read_text()))
+        except (OSError, ValueError):
+            result[path.stem] = {"error": "znacznik nieczytelny"}
+            continue
+        result[path.stem] = {
+            "version": marker.get("version"),
+            "rows": marker.get("rows"),
+            "complete": marker.get("complete"),
+            "messages": marker.get("messages"),
+            "losses": marker.get("losses"),
+            "duplicate_keys": marker.get("duplicate_keys"),
+        }
+    return result
+
+
 def history_ok(hist: dict[str, Any], now_ms: int) -> bool:
     """Historia 3–5 lat (G20a): BTC i ETH spot na OKX i Bybit od co najmniej `HISTORY_YEARS`
     lat i do poprzedniego miesiąca (uwaga 3 recenzji G20a)."""
@@ -587,6 +611,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"(bez powtórzeń: liczba, sekundy z likwidacją jednej pary, maks. na sekundę, sekundy "
         f"z kilkoma, najmniejszy odstęp w parze): {report['liquidation_sampling']}",
         f"- newsy (nowe wpisy na źródło, decyzja M36): {report['news']}",
+        f"- archiwum Parquet (decyzja M38, dni ze znacznikiem): {report.get('parquet_days')}",
         "",
         "## Świece 1 min: WebSocket i REST",
         "",
