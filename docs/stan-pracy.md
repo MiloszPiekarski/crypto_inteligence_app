@@ -318,6 +318,9 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   w parze, Bybit maks. 82. **Ryzyko: CPU serwera p95 62,6% przy progu 70%** (bazowo ok. 15%;
   skoki do 65–72% m.in. w czasie skanu ZAP 13:30–14:20 i przy wdrożeniach). Raport dostaje
   profil godzin z CPU ≥ 60%, żeby wskazać przyczyny przed 24.12.
+- **M2 w trybie przygotowania (18.12.2026):** plan i projekty decyzji M43–M48 w
+  `docs/mozg-ai/plan-m2.md` (bez kodu kroku do zaliczenia G20a). Pilne po 24.12: czas odbioru
+  w `trades_1m` i `book_1m` (M43) przed pierwszym usunięciem retencji, ok. 17.01.2027.
 - **Następne:** zapis do bazy (PR a2) odłożony do pierwszego kroku, który go potrzebuje
   (decyzja M41: G20a go nie wymaga, M2 czyta Parquet, a proces ładowania dociążyłby serwer
   w tygodniu pomiaru CPU). Raport tygodnia z `--require-pass` 24.12.2026 po 16:00 UTC
