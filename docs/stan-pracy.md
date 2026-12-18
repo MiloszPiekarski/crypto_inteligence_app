@@ -310,6 +310,14 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   12 mies. przekracza wolumen; `stream-compact` usuwa dni starsze niż 30 dni, tylko z gotowymi
   tabelami Parquet, a raport G20a liczy prognozę z tej polityki. Pierwsze usunięcie około
   17.01.2027.
+- **Raport pośredni 18.12.2026 ok. 14:40 UTC (`stream-report.yml` 50331874098, ok. 1,5 doby):**
+  historia ≥ 3 lat przechodzi (OKX spot od 2023, Bybit spot od 2021), retencja 30 dni widoczna
+  w raporcie (`raw_keep_days`), WS = REST, 0 nieuzupełnionych dziur, p99 640 ms, CPU procesu
+  p95 22%, bez strat zapisu. Parquet 17.12 (od 01:00, `complete: false`): 57 625 świec, 55 080
+  minut arkusza, 49 893 minut transakcji, 8 167 likwidacji. Likwidacje: OKX maks. 4 na sekundę
+  w parze, Bybit maks. 82. **Ryzyko: CPU serwera p95 62,6% przy progu 70%** (bazowo ok. 15%;
+  skoki do 65–72% m.in. w czasie skanu ZAP 13:30–14:20 i przy wdrożeniach). Raport dostaje
+  profil godzin z CPU ≥ 60%, żeby wskazać przyczyny przed 24.12.
 - **Następne:** zapis do bazy (PR a2) odłożony do pierwszego kroku, który go potrzebuje
   (decyzja M41: G20a go nie wymaga, M2 czyta Parquet, a proces ładowania dociążyłby serwer
   w tygodniu pomiaru CPU). Raport tygodnia z `--require-pass` 24.12.2026 po 16:00 UTC

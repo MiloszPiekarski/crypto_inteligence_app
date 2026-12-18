@@ -109,6 +109,23 @@ def _files(day: Path) -> list[Path]:
     return sorted(p for p in day.iterdir() if FILE_RE.match(p.name))
 
 
+HOST_BUSY_PCT = 60.0
+
+
+def busy_hours(stats: list[dict[str, Any]], limit: int = 24) -> list[dict[str, Any]]:
+    """Godziny UTC z minutami, w których CPU serwera ≥ 60% (diagnoza p95 G20a: wdrożenia,
+    skany, pobieranie historii): godzina, liczba takich minut, maksimum; najwięcej minut
+    najpierw. Tylko podgląd, nie kryterium."""
+    busy: dict[str, list[float]] = defaultdict(list)
+    for st in stats:
+        host, ts = st.get("host_cpu_pct"), st.get("ts_ms")
+        if isinstance(host, (int, float)) and isinstance(ts, int) and host >= HOST_BUSY_PCT:
+            hour = datetime.fromtimestamp(ts / 1000, tz=UTC).strftime("%Y-%m-%d %H")
+            busy[hour].append(float(host))
+    ranked = sorted(busy.items(), key=lambda item: (-len(item[1]), item[0]))[:limit]
+    return [{"hour": h, "minutes": len(v), "max": max(v)} for h, v in ranked]
+
+
 def _percentile(values: list[float], q: float) -> float | None:
     if not values:
         return None
@@ -478,6 +495,7 @@ def build_report(  # noqa: PLR0913
         "latency_samples": sum(scan.latency.values()),
         "process_cpu_p95": _percentile(values("process_cpu_pct"), 0.95),
         "host_cpu_p95": _percentile(values("host_cpu_pct"), 0.95),
+        "host_cpu_busy_hours": busy_hours(scan.stats),
         "rss_max_mb": max(values("rss_mb"), default=None),
         # różne minuty, nie wiersze: dwa procesy naraz (nakładka przy wdrożeniu) nie zawyżą
         "stats_minutes": len({int(st.get("ts_ms", 0)) // MINUTE_MS for st in scan.stats}),
@@ -659,6 +677,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"maks. {report['latency_minute_p99_max_ms']})",
         f"- CPU procesu p95: {report['process_cpu_p95']}% rdzenia, CPU serwera p95: "
         f"{report['host_cpu_p95']}%, RSS maks.: {report['rss_max_mb']} MB",
+        f"- godziny z CPU serwera ≥ 60% (minuty, maks.): {report.get('host_cpu_busy_hours')}",
         f"- miejsce: {_fmt_bytes(report['bytes_per_day'])} dziennie, historia "
         f"{_fmt_bytes(report['history_bytes'])}, prognoza 12 mies. "
         f"{_fmt_bytes(report['projection_12m_bytes'])} = {report['projection_12m_pct']}% wolumenu "
