@@ -792,7 +792,7 @@ export type Badanie = {
   raport: string;
 };
 
-// Co sprawdziliśmy (S15, S19, S21): liczby przepisane z raportów w `docs/praca/`; każde
+// Co sprawdziliśmy (S15, S19, S21, S22): liczby przepisane z raportów w `docs/praca/`; każde
 // badanie ma preregistrację albo zapisany przed testem warunek zaliczenia. Wynik negatywny
 // pokazujemy tak samo jak pozytywny (ADR-0011, pkt 2: „liczby raportujemy uczciwie”).
 export const BADANIA: readonly Badanie[] = [
@@ -819,5 +819,13 @@ export const BADANIA: readonly Badanie[] = [
     wynik:
       "0 z 6 hipotez przechodzi. Trafność jest wysoka, 74–94% tygodni, ale średni wynik jest ujemny w 5 z 6 hipotez (od −0,21% do +0,22% na tydzień), bo rzadkie duże straty zjadają drobne zyski; najgorszy tydzień to −26,9%. Wysoka trafność bez zysku nie jest przewagą, więc nie ma sygnału.",
     raport: "docs/praca/raport-sygnaly-s21.md",
+  },
+  {
+    krok: "S22",
+    tytul: "Strach w opcjach a kierunek ceny: indeks zmienności Deribit (DVOL)",
+    co: "4 hipotezy zapisane przed pobraniem danych: kup BTC albo ETH na 7 dni, gdy opcje wyceniają dużo więcej zmienności, niż rynek naprawdę ma (premia za ryzyko), albo gdy zmienność z opcji nagle skacze (panika); dane DVOL od 2021 r., których wcześniej nie używaliśmy, test 2022–2026 po kosztach.",
+    wynik:
+      "0 z 4 hipotez przechodzi. Trafność 46–51% (67–94 transakcji), czyli tyle co bez żadnej informacji; wynik szedł za trendem rynku (zysk w latach wzrostów 2023–2024, strata w spadkach 2022 i 2026), a nie za sygnałem z opcji. Po korekcie Holma najniższe p = 0,86.",
+    raport: "docs/praca/raport-sygnaly-s22.md",
   },
 ];

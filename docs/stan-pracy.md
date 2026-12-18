@@ -93,6 +93,14 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   (Tardis 2019–2024 po odnowieniu limitu ok. 16.01.2027, tryb cienia na żywo). Gałąź
   `claude/E19-S21-opcje`, PR #365 (stos S14–S20 scalony w #362 17.12.2026; #349, #351, #352,
   #354 i #356 zamknięte jako zawarte).
+- **S22 (decyzja S41, 17.12.2026):** kierunek z indeksu zmienności opcji Deribit (DVOL).
+  Preregistracja `docs/praca/preregistracja-s22.md` (commit `6ed6525`) przed pobraniem
+  wartości i kodem; 4 hipotezy (premia za ryzyko wariancji i skok DVOL w górnym kwintylu →
+  long BTC albo ETH na 7 dni). Wynik: 0 z 4, trafność 46–51%, p Holma 0,86–1,0, p5 < 0
+  (`docs/praca/raport-sygnaly-s22.md`); wynik idzie za trendem rynku, nie za opcjami. Testy
+  `test_signals_s22_research.py` (8, 10 mutacji wykrytych), niezależne przeliczenie zgodne.
+  Karta S22 w sekcji „Co sprawdziliśmy” na `/sygnaly` (sekcja z PR #368). Gałąź
+  `claude/E19-S22-dvol`.
 
 Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
 `claude/E19-S16-tryb-cienia` (dziennik cienia, na S14, PR #351), `claude/E19-S17-nowe-zrodla`
