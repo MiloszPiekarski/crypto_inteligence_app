@@ -238,7 +238,10 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
 - **Alert Grafany „Kontener bazy lub Valkey niedostępny” (od 10.12.2026), przyczyna znaleziona
   17.12.2026:** Grafana Cloud odrzucała paczki metryk (42 808 próbek, limit 15 000, HTTP 429),
   więc `pg_up` i `redis_up` nie docierały; usługi działały. Poprawka kolektora (paczki ≤ 5 000,
-  `include_file_path` dla logów) w PR z etykietą `E3`.
+  `include_file_path` dla logów) w PR z etykietą `E3`. **18.12.2026:** paczki przechodzą, ale
+  pełny zestaw metryk eksporterów przekracza limit aktywnych serii i 1500 próbek/s planu Free
+  (HTTP 429 `err-mimir-max-active-series`, staging-logs po #380); kolektor wysyła już tylko
+  metryki pulpitów i alertów (filtr `keep`, test w `test_workflows.py`), PR z etykietą `E3`.
 - **Na serwerze 17.12.2026 rano (staging-logs):** newsy z 6 źródeł bez błędów (RSS CoinDesk,
   Cointelegraph, The Block, Decrypt; ogłoszenia OKX i Bybit); historia Bybit przeszła do
   01.2020 bez błędów; historia OKX stała przez restarty przy wdrożeniach (bieżący miesiąc od
