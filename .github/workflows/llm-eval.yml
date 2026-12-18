@@ -38,7 +38,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           # wersja uv przypięta jak w ml-report.yml (ta sama co w obrazie platformy)
-          version: "0.13.9"
+          version: "0.13.13"
           enable-cache: false
       - run: uv sync --frozen --no-dev --package goatcash-platform
       - name: ewaluacja na prawdziwym modelu (kryterium G10p)
