@@ -1395,3 +1395,28 @@ rozmowa dopisuje na końcu pliku).
 - **API historyczne giełdy trzyma tylko ruchome okno.** `history.deribit.com` podaje transakcje opcji z około 2 lat wstecz: 17.12.2026 pierwszy dzień z danymi to 2024-11-21. Okno przesuwa się każdego dnia, więc dane pobieramy od razu i zapisujemy ich SHA-256 w wyniku.
 - **Zmiana źródła danych to nowa wersja preregistracji przed danymi, nie cicha podmiana.** Wersja 1 S21 została w rodzinie jako niewykonana. Wersja 2 (tygodnie, transakcje) została zapisana i wypchnięta, zanim pobrano jej dane i napisano kod.
 - **Playwright `reuseExistingServer` podłącza się do cudzego serwera.** Przy kilku worktree naraz `kino.spec` czekał 4 h 20 min na serwery innej sesji na tych samych portach. Wcześniejsze „10 passed” pochodziło z cudzej wersji aplikacji, więc było nieważne. Lokalnie uruchamiamy E2E na własnych portach (konfiguracja tymczasowa, porty 33xx i atrapy 41xx). Wynik E2E liczy się tylko z własnego builda.
+
+## E6: pełna bramka G6 (17–18.12.2026, ścieżka produktu, rozmowa 02)
+
+- **Testy, które wycinają fragment skryptu, wiążą jego kształt.** Test konta API bierze
+  _pierwszy_ blok `DO $$` z `ensure-api-role.sh`. Nowy, osobny blok asercji #140 wstawiony przed
+  głównym zasłonił go: 4 testy padły tylko w CI (Postgres z Timescale), w tym test logu, który
+  szukał tekstu z błędu głównego bloku. Nowe warunki dopisujemy do istniejącego bloku asercji,
+  a gałąź, której skrypt w normalnym biegu nie osiąga, dostaje własny test wykonujący sam blok.
+- **Sesja bez Dockera nie widzi testów na Postgresie;** dwa błędy (wyżej i stała lista tabel
+  w `auth_schema_drift.py`) wyszły dopiero w CI. Przed wypchnięciem zmiany uprawnień kont bazy
+  albo tabel Better Auth: `grep` po nazwach tabel i bloków w testach i skryptach kontroli.
+- **`gate-next` jest wspólny dla rozmów.** W trakcie E6 druga rozmowa dodała tam G20a; PR
+  zamykający usuwa z macierzy tylko własną bramkę, nie cały job (i nie kasuje kroków, z których
+  korzysta druga bramka).
+- **Kontrakt musi opisywać każdy kod, który zwraca nowa zależność.** Blokada konta dała 403 na
+  czacie, generatorze i backteście z tokenem bez 403 w OpenAPI; wyszło dopiero przy atrapie
+  panelu. Test: każda operacja z 401 w kontrakcie ma też 403, a konto zablokowane ma jawną
+  listę dozwolonych operacji (reszta 403).
+- **RODO przy blokadzie:** zablokowany użytkownik zachowuje prawo dostępu (podgląd i kopia
+  danych), wycofania zgody i usunięcia konta; blokada odcina zapisy i resztę API.
+- **Pętla scalania:** przy czerwonym niewymaganym jobie (bramka w `gate-next`) GitHub zgłasza
+  `mergeable_state: unstable`, nie `clean`; warunek scalenia sprawdza wymagane checki osobno.
+  Job „3 testy” raz przekroczył limit 45 min przy 95% (na `main` 30–35 min); po ponowieniu
+  przeszedł. Ten sam przebieg na `main` miał też jednorazowy błąd G12p3 na macOS (telefon
+  `/rynek`), zielony na PR i na trzech wcześniejszych przebiegach `main`.
