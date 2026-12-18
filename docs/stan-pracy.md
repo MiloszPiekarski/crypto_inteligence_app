@@ -637,9 +637,12 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   i czytelny powód błędu w raporcie bramki (`scripts/gate.py`); druga przyczyna: kliknięcie
   formularza konta przed hydratacją (znacznik `data-gotowy`, odtworzone opóźnieniem skryptów).
   #357 scalony 17.12.2026 (`59fdca3`; `ci` i `deploy-staging` na `main` zielone).
-- **Rozmowy:** od razu może ruszyć **02** (E6, G6) obok E19 i Mózgu AI; **03** (E4, E5) po
-  G20a; dalej według grafu w `koordynacja.md`. Bot E14 = kroki M6–M7 Mózgu AI (bez osobnej
-  rozmowy).
+- **Rozmowy:** **02** (E6) uruchomiona 17.12.2026 przez rozmowę 01, **zakończona 18.12.2026**:
+  G6 zaliczona (`docs/gates/G6.passed.json`, przebieg 50202214578 na `main` `fba060b`), PR #369,
+  #371, #374, #375, #378; otwarte punkty (WebSocket po M1, #139, decyzje właściciela) w
+  `docs/produkt/stan/02.md`. **03** (E4, E5) po G20a; dalej według grafu w `koordynacja.md`.
+  Bot E14 = kroki M6–M7 Mózgu AI (bez osobnej rozmowy). Czerwone `ci-ok` na `main` po #375
+  (niestabilny test telefonu w G12p3 na macOS, nie E6): poprawka testu w #377.
 - **Sprawy właściciela** (do decyzji, z rekomendacją; nic nie blokuje rozmowy 02):
   1. ~~tag `praca-inzynierska`~~: zrobione 17.12.2026;
   2. powrót podpisów commitów i Graphify: rekomendacja „zostają wyłączone” do E16 (podpisy
