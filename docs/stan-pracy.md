@@ -304,11 +304,27 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   `liquidation-orders` nie jest próbkowany „1 na kontrakt na sekundę”, jak zakładała decyzja M29
   (dokumentacja); do potwierdzenia na pełnym tygodniu przed zamknięciem G20a.
 - **Archiwum Parquet:** po wdrożeniu #374 (00:35 UTC) brak wpisu `compact_day` w logach; logi
-  kontenera giną przy jego odtworzeniu, więc PR z logiem startu i dniami ze znacznikiem w raporcie.
-- **Następne:** łańcuch migracji drugiej rozmowy scalony 17.12.2026 (#362), więc PR (a2)
-  (migracja, rola bazy, `gates/G20a.yaml` i wpis w `gates/requirements.yaml` z niezależnym
-  recenzentem) może ruszyć; tabele w bazie wczytają dni z archiwum Parquet. Pełny raport G20a
-  po 24.12.2026.
+  kontenera giną przy jego odtworzeniu, więc PR z logiem startu i dniami ze znacznikiem w raporcie
+  (#376, scalony 18.12.2026). `staging-logs.yml` pokazuje usługi zbierania w osobnych oknach
+  (#380; wcześniej wpisy historii wypychały `stream` i `stream-compact`). 18.12.2026 06:26 UTC:
+  „kompaktacja: start, gotowe dni: 1 (ostatni 2026-12-17)”, czyli pierwszy dzień tabel Parquet
+  jest gotowy (znacznik `_done`); wiersze i pokrycie dnia pokaże raport tygodnia.
+- **Grafana Cloud po #381 (18.12.2026):** kolektor wysyła tylko metryki pulpitów i alertów
+  (ok. 30 serii na paczkę zamiast 5000); odrzucenia `err-mimir-max-active-series` trwały jeszcze
+  kwadrans po wdrożeniu (stare serie), ostatnie o 09:19 UTC, potem żadnych. W tym samym PR limit
+  zadania testów w `ci.yml` 60 min (pytest 44 min przerwał main po #380).
+- **Na serwerze 18.12.2026 rano:** historia OKX doszła do 01.2020; CPU serwera w ostatniej
+  godzinie p95 27% (p50 14%), procesu `stream` p95 16%.
+- **Retencja archiwum surowego 30 dni (decyzja M42, „tak” właściciela 18.12.2026):** archiwum
+  surowe rośnie o ok. 0,95 GB na dobę (zgłoszenie rozmowy 01 i 03), a bez usuwania prognoza
+  12 mies. przekracza wolumen; `stream-compact` usuwa dni starsze niż 30 dni, tylko z gotowymi
+  tabelami Parquet, a raport G20a liczy prognozę z tej polityki. Pierwsze usunięcie około
+  17.01.2027.
+- **Następne:** zapis do bazy (PR a2) odłożony do pierwszego kroku, który go potrzebuje
+  (decyzja M41: G20a go nie wymaga, M2 czyta Parquet, a proces ładowania dociążyłby serwer
+  w tygodniu pomiaru CPU). Raport tygodnia z `--require-pass` 24.12.2026 po 16:00 UTC
+  (statystyki co minutę od #366, 17.12 ok. 15:00 UTC); potem `docs/gates/G20a.md`,
+  `gate_pass.py`, G20a z `gate-next` do `gate` i grupy `gate-macos`.
 
 ## Krok S8 (15.12.2026, decyzja S25): pierwsza prawdziwa przewaga (carry), pewne prognozy
 

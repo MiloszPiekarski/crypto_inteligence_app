@@ -37,6 +37,7 @@ from typing import Any, cast
 import polars as pl
 
 from goatcash.stream._impl.archive import BOOK_URL_PREFIX, ReadStatus, iter_archive
+from goatcash.stream._impl.compact import MIN_KEEP_DAYS, retention_policy
 from goatcash.stream._impl.feed import Feed
 from goatcash.stream._impl.history import load_manifest
 from goatcash.stream._impl.parse import OKX_BUSINESS_URL, OKX_PUBLIC_URL
@@ -144,6 +145,8 @@ class Scan:
     bad_lines: int = 0
     stats: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     bytes_by_day: Counter[str] = field(default_factory=Counter[str])
+    parquet_by_day: Counter[str] = field(default_factory=Counter[str])
+    kept_by_day: Counter[str] = field(default_factory=Counter[str])  # statystyki i newsy
     news: Counter[str] = field(default_factory=Counter[str])
 
 
@@ -221,12 +224,30 @@ def scan_archive(  # noqa: PLR0912, PLR0913, PLR0917
                 if status.damaged and hour != current_hour:
                     scan.damaged_files.append(f"{exchange}/{day.name}/{path.name}")
     # dzienne tabele Parquet (decyzja M38) też rosną z każdym dniem: wliczamy je do prognozy
+    scan.parquet_by_day = _parquet_bytes(parquet_root, since_ms)
+    scan.bytes_by_day.update(scan.parquet_by_day)  # Counter.update dodaje
+    scan.kept_by_day = _kept_bytes(root, since_ms)
+    return scan
+
+
+def _parquet_bytes(parquet_root: Path | None, since_ms: int) -> Counter[str]:
+    sizes: Counter[str] = Counter()
     since_day = datetime.fromtimestamp(since_ms / 1000, tz=UTC).strftime("%Y-%m-%d")
     if parquet_root is not None and parquet_root.is_dir():
         for path in parquet_root.glob("*/*.parquet"):
             if path.stem >= since_day:
-                scan.bytes_by_day[path.stem] += path.stat().st_size
-    return scan
+                sizes[path.stem] += path.stat().st_size
+    return sizes
+
+
+def _kept_bytes(root: Path, since_ms: int) -> Counter[str]:
+    """Bajty statystyk i newsów na dzień: retencja M42 ich nie usuwa (rosną cały rok)."""
+    kept: Counter[str] = Counter()
+    for kind in ("stats", "news"):
+        for day in _date_dirs(root, kind, since_ms):
+            for path in _files(day):
+                kept[day.name] += path.stat().st_size
+    return kept
 
 
 def _history_rows(
@@ -370,6 +391,23 @@ def history_report(history_root: Path) -> dict[str, Any]:
     }
 
 
+POLICY_FRESH_MS = 3 * 3_600_000
+
+
+def _active_retention(parquet_root: Path | None, now_ms: int) -> int | None:
+    """Retencja archiwum surowego (decyzja M42) do prognozy: tylko z polityki zapisanej przez
+    działającą usługę `stream-compact` w ostatnich 3 h (zatrzymana albo wstrzymana usługa
+    niczego nie usuwa), nie w trybie próby, z liczbą dni ≥ 2 (recenzja M42: stary plik, zły typ
+    w JSON i tryb próby nie mogą skrócić prognozy)."""
+    policy = retention_policy(parquet_root) if parquet_root is not None else None
+    if not isinstance(policy, dict) or policy.get("dry_run") is not False:
+        return None
+    keep, written = policy.get("raw_keep_days"), policy.get("written_at_ms")
+    if type(keep) is not int or keep < MIN_KEEP_DAYS or type(written) is not int:
+        return None
+    return keep if now_ms - POLICY_FRESH_MS <= written <= now_ms + POLICY_FRESH_MS else None
+
+
 def build_report(  # noqa: PLR0913
     root: Path,
     feed: Feed,
@@ -403,8 +441,23 @@ def build_report(  # noqa: PLR0913
     # przyrost tylko z dni z pełną pracą procesu (≥ 95% minut statystyk)
     full_days = {d: b for d, b in scan.bytes_by_day.items() if stats_by_day[d] >= 0.95 * 1440}
     per_day = sum(full_days.values()) / len(full_days) if full_days else None
+    parquet_per_day = (
+        sum(scan.parquet_by_day[d] for d in full_days) / len(full_days) if full_days else None
+    )
+    kept_per_day = (
+        sum(scan.kept_by_day[d] for d in full_days) / len(full_days) if full_days else None
+    )
     history_bytes = sum(int(s["bytes"]) for s in hist["series"])
-    year_bytes = (used_bytes or 0) + per_day * 365 if per_day is not None else None
+    raw_keep_days = _active_retention(parquet_root, now_ms)
+    year_bytes: float | None = None
+    if per_day is not None and parquet_per_day is not None and kept_per_day is not None:
+        # usuwane są tylko dni giełd; trzymanych jest keep + 1 (od granicy do dziś włącznie),
+        # a Parquet, statystyki i newsy rosną cały rok
+        prunable = per_day - parquet_per_day - kept_per_day
+        raw_days = 365 if raw_keep_days is None else min(365, raw_keep_days + 1)
+        year_bytes = (
+            (used_bytes or 0) + prunable * raw_days + (parquet_per_day + kept_per_day) * 365
+        )
     sample_p99 = _hist_percentile(scan.latency, 0.99)
     pipeline_p99 = _percentile(minute_p99, 0.99)
     measured = [v for v in (sample_p99, pipeline_p99) if v is not None]
@@ -436,6 +489,8 @@ def build_report(  # noqa: PLR0913
         "bytes_by_day": dict(sorted(scan.bytes_by_day.items())),
         "full_days": sorted(full_days),
         "bytes_per_day": per_day,
+        "parquet_bytes_per_day": parquet_per_day,
+        "raw_keep_days": raw_keep_days,
         "history_bytes": history_bytes,
         "used_bytes": used_bytes,
         "projection_12m_bytes": year_bytes,
@@ -606,7 +661,11 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"{report['host_cpu_p95']}%, RSS maks.: {report['rss_max_mb']} MB",
         f"- miejsce: {_fmt_bytes(report['bytes_per_day'])} dziennie, historia "
         f"{_fmt_bytes(report['history_bytes'])}, prognoza 12 mies. "
-        f"{_fmt_bytes(report['projection_12m_bytes'])} = {report['projection_12m_pct']}% wolumenu",
+        f"{_fmt_bytes(report['projection_12m_bytes'])} = {report['projection_12m_pct']}% wolumenu "
+        f"(retencja archiwum surowego: "
+        f"{report.get('raw_keep_days') or 'brak, nic nie jest usuwane'}"
+        f"{' dni' if report.get('raw_keep_days') else ''}; w tym Parquet "
+        f"{_fmt_bytes(report.get('parquet_bytes_per_day'))} dziennie, decyzja M42)",
         f"- likwidacje: {report['liquidations']} (OKX to próbka, decyzja M29); próbkowanie "
         f"(bez powtórzeń: liczba, sekundy z likwidacją jednej pary, maks. na sekundę, sekundy "
         f"z kilkoma, najmniejszy odstęp w parze): {report['liquidation_sampling']}",
