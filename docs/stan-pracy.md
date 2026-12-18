@@ -111,6 +111,17 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   (`docs/praca/preregistracja-s23b.md`): pobrać świece 20 par, `START` 2026-12-17,
   `EXIT_MAX` 2027-08-01, uruchomić `s23_zakres.py` i `s23_dodatkowe.py`. Testy
   `test_signals_s23_research.py` (12, 19 mutacji wykrytych). Gałąź `claude/E19-S23-zakres`.
+- **S24 (decyzja S44, 18.12.2026):** reguła carry S12a (premia ≥ 5% rocznie po kosztach,
+  14–120 dni) bez zmian na kontraktach z datą wygaśnięcia Deribit (BTC, ETH, kontrakty
+  odwrotne). Preregistracja `docs/praca/preregistracja-s24.md` (commit `d051cf1`) przed
+  danymi. **D1 przechodzi:** zysk w 100% z 3172 wejść w 96 kontraktach (najgorsze +0,13%,
+  średnio +1,89%), także przy kosztach 0,30%; pierwszy test reguły poza danymi, na których
+  ustalono próg (`docs/praca/raport-sygnaly-s24.md`). Deribit dokłada dni z sygnałem (46,0%
+  dni na co najmniej jednej giełdzie wobec 40,5% na Binance), ale w 2026 r. 1 dzień z 508.
+  Depozyt w BTC na Deribit nie wymaga dopłat. **Następny krok:** typ „kontrakt z datą
+  wygaśnięcia” z Deribit w aplikacji (ingest, plan z kontraktem odwrotnym), po niezależnej
+  recenzji. Testy `test_signals_s24_research.py` (9, 14 z 15 mutacji wykrytych, jedna
+  równoważna). Gałąź `claude/E19-S24-deribit`.
 
 Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
 `claude/E19-S16-tryb-cienia` (dziennik cienia, na S14, PR #351), `claude/E19-S17-nowe-zrodla`
