@@ -363,6 +363,9 @@ ogólna właściciela 04.12.2026; do zmiany przez właściciela):
   próbkowanym w ok. 1700 punktów co stałą długość łuku, dokładnie symetrycznym. Unosi się
   lekko nad szczytem (płótno `.kino-koza` nad punktem szczytu), oddycha i migocze czasem
   sceny (przy „ogranicz ruch” stoi).
+  **17.12.2026 (prośba właściciela: „na górze tej jakby góry jest koza - usuń ją”):** znak
+  kozy nad szczytem usunięty razem z płótnem `.kino-koza` i `lib/kino/kozaZnak.ts`; grań
+  Przeglądu rynku jest bez kozy (decyzja P20 w karcie E12d), koza zostaje w intro i w nagłówku.
 - **Ruch gór (decyzja asystenta, zgoda ogólna właściciela 10.12.2026):** grań faluje
   o 3 px z okresem kilku sekund (zdjęcie grani przez WebGL2 z przesunięciem pionowym, maska
   na górną część kadru; `lib/kino/fala.ts`), tylko na ekranach od 700 px; tło i cząstki tła
