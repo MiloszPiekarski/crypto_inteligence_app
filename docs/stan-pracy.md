@@ -305,6 +305,11 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   zadania testów w `ci.yml` 60 min (pytest 44 min przerwał main po #380).
 - **Na serwerze 18.12.2026 rano:** historia OKX doszła do 01.2020; CPU serwera w ostatniej
   godzinie p95 27% (p50 14%), procesu `stream` p95 16%.
+- **Retencja archiwum surowego 30 dni (decyzja M42, „tak” właściciela 18.12.2026):** archiwum
+  surowe rośnie o ok. 0,95 GB na dobę (zgłoszenie rozmowy 01 i 03), a bez usuwania prognoza
+  12 mies. przekracza wolumen; `stream-compact` usuwa dni starsze niż 30 dni, tylko z gotowymi
+  tabelami Parquet, a raport G20a liczy prognozę z tej polityki. Pierwsze usunięcie około
+  17.01.2027.
 - **Następne:** zapis do bazy (PR a2) odłożony do pierwszego kroku, który go potrzebuje
   (decyzja M41: G20a go nie wymaga, M2 czyta Parquet, a proces ładowania dociążyłby serwer
   w tygodniu pomiaru CPU). Raport tygodnia z `--require-pass` 24.12.2026 po 16:00 UTC
