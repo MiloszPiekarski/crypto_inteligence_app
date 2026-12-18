@@ -176,3 +176,20 @@ describe("#230: łączenie kont", () => {
     );
   });
 });
+
+describe("pula bazy panelu (recenzja audytu panelu, R3)", () => {
+  it("limity czasu połączenia, blokady i zapytania: logowanie nie wisi na zablokowanej tabeli", async () => {
+    const o = opcje(PRODUKCJA);
+    const pula = o.database as unknown as {
+      options: Record<string, unknown>;
+      end(): Promise<void>;
+    };
+    expect(pula.options).toMatchObject({
+      max: 5,
+      connectionTimeoutMillis: 5_000,
+      lock_timeout: 2_000,
+      statement_timeout: 10_000,
+    });
+    await pula.end();
+  });
+});
