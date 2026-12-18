@@ -1385,6 +1385,12 @@ rozmowa dopisuje na końcu pliku).
   o hydratacji stosujemy do każdego formularza z akcją serwera, nie tylko do tego, na którym
   padło; jeden objaw „niestabilny na macOS” może mieć dwie przyczyny, więc po poprawce
   pierwszej czytamy nowy błąd od zera.
+- Test układu, który mierzy raz, a strona poprawia układ asynchronicznie (ResizeObserver,
+  `document.fonts.ready`), jest wyścigiem: G12p3 na macOS padło na `main` (`fba060b`,
+  18.12.2026) na „pusty pas między granią a tytułem”, lokalnie 25/25 zielonych, także przy 6×
+  spowolnionym procesorze. Doświadczenie zamiast zgadywania: blok 120 px wstawiony nad tytułem
+  po `gotowyWidok` daje od razu pas 161 px, po przeliczeniu sceny 33 px. Test czeka teraz
+  (`expect.poll`, 10 s) na ustalony układ, a próg i komunikat z liczbami zostają.
 
 ## S21: opcje Deribit i testy E2E (17.12.2026, ścieżka sygnałów)
 
