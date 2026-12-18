@@ -246,7 +246,10 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
 - **Alert Grafany „Kontener bazy lub Valkey niedostępny” (od 10.12.2026), przyczyna znaleziona
   17.12.2026:** Grafana Cloud odrzucała paczki metryk (42 808 próbek, limit 15 000, HTTP 429),
   więc `pg_up` i `redis_up` nie docierały; usługi działały. Poprawka kolektora (paczki ≤ 5 000,
-  `include_file_path` dla logów) w PR z etykietą `E3`.
+  `include_file_path` dla logów) w PR z etykietą `E3`. **18.12.2026:** paczki przechodzą, ale
+  pełny zestaw metryk eksporterów przekracza limit aktywnych serii i 1500 próbek/s planu Free
+  (HTTP 429 `err-mimir-max-active-series`, staging-logs po #380); kolektor wysyła już tylko
+  metryki pulpitów i alertów (filtr `keep`, test w `test_workflows.py`), PR z etykietą `E3`.
 - **Na serwerze 17.12.2026 rano (staging-logs):** newsy z 6 źródeł bez błędów (RSS CoinDesk,
   Cointelegraph, The Block, Decrypt; ogłoszenia OKX i Bybit); historia Bybit przeszła do
   01.2020 bez błędów; historia OKX stała przez restarty przy wdrożeniach (bieżący miesiąc od
@@ -281,6 +284,17 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   `gate-next`, dowód `stream-report.yml --require-pass`), werdykt raportu z pokryciem WebSocket
   ≥ 99%, bez strat zapisu, likwidacjami z obu giełd i historią ≥ 3 lat; recenzja
   `docs/recenzje/mozg-ai-m1-g20a.md`. Pierwszy dzień tabel Parquet po północy UTC 18.12.
+- **#373 scalony (17.12.2026, 5f6ee1e):** bramka G20a przygotowana. Raport 18.12.2026 01:50
+  (przebieg 50203547406, okno od 17.12 01:00, czyli ok. 1 doby): zgodne WS = REST, 0
+  nieuzupełnionych dziur, opóźnienie p99 760 ms, CPU procesu p95 23%, serwera p95 64%, bez strat
+  zapisu, likwidacje z obu giełd; niezaliczone na razie: tydzień danych, pokrycie WS ≥ 99%
+  (okno zaczyna się przed startem zbierania), prognoza miejsca (brak pełnej doby statystyk)
+  i historia ≥ 3 lat (OKX spot BTC i ETH od 2025-07: pobieranie wstecz trwa; Bybit spot od
+  2021-07). **Likwidacje OKX:** do 4 na sekundę w jednej parze i odstęp 0 ms, więc kanał
+  `liquidation-orders` nie jest próbkowany „1 na kontrakt na sekundę”, jak zakładała decyzja M29
+  (dokumentacja); do potwierdzenia na pełnym tygodniu przed zamknięciem G20a.
+- **Archiwum Parquet:** po wdrożeniu #374 (00:35 UTC) brak wpisu `compact_day` w logach; logi
+  kontenera giną przy jego odtworzeniu, więc PR z logiem startu i dniami ze znacznikiem w raporcie.
 - **Następne:** łańcuch migracji drugiej rozmowy scalony 17.12.2026 (#362), więc PR (a2)
   (migracja, rola bazy, `gates/G20a.yaml` i wpis w `gates/requirements.yaml` z niezależnym
   recenzentem) może ruszyć; tabele w bazie wczytają dni z archiwum Parquet. Pełny raport G20a
@@ -634,9 +648,12 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   i czytelny powód błędu w raporcie bramki (`scripts/gate.py`); druga przyczyna: kliknięcie
   formularza konta przed hydratacją (znacznik `data-gotowy`, odtworzone opóźnieniem skryptów).
   #357 scalony 17.12.2026 (`59fdca3`; `ci` i `deploy-staging` na `main` zielone).
-- **Rozmowy:** od razu może ruszyć **02** (E6, G6) obok E19 i Mózgu AI; **03** (E4, E5) po
-  G20a; dalej według grafu w `koordynacja.md`. Bot E14 = kroki M6–M7 Mózgu AI (bez osobnej
-  rozmowy).
+- **Rozmowy:** **02** (E6) uruchomiona 17.12.2026 przez rozmowę 01, **zakończona 18.12.2026**:
+  G6 zaliczona (`docs/gates/G6.passed.json`, przebieg 50202214578 na `main` `fba060b`), PR #369,
+  #371, #374, #375, #378; otwarte punkty (WebSocket po M1, #139, decyzje właściciela) w
+  `docs/produkt/stan/02.md`. **03** (E4, E5) po G20a; dalej według grafu w `koordynacja.md`.
+  Bot E14 = kroki M6–M7 Mózgu AI (bez osobnej rozmowy). Czerwone `ci-ok` na `main` po #375
+  (niestabilny test telefonu w G12p3 na macOS, nie E6): poprawka testu w #377.
 - **Sprawy właściciela** (do decyzji, z rekomendacją; nic nie blokuje rozmowy 02):
   1. ~~tag `praca-inzynierska`~~: zrobione 17.12.2026;
   2. powrót podpisów commitów i Graphify: rekomendacja „zostają wyłączone” do E16 (podpisy

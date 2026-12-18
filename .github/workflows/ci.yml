@@ -122,8 +122,11 @@ jobs:
     # 30 min (drugi audyt E11, U3: przyczyną nie są testy E11). Rozszerzenie 07.12.2026
     # dodało testy kont, SHAP i LLM: 10.12.2026 job trwał 17–30 min (sam pytest do 29 min
     # przy kilku równoległych PR-ach), a przebieg 48522651234 przekroczył limit o 1 s po
-    # zielonych krokach (audyt końcowy rozszerzenia), więc limit 45 min.
-    timeout-minutes: 45
+    # zielonych krokach (audyt końcowy rozszerzenia), więc limit 45 min. 18.12.2026 job trwał
+    # 26–45 min (sam pytest 44 min 19 s, 5398 testów w jednym procesie) i limit przerwał go
+    # trzy razy, także na main po #380 (przebieg 50242187815) i po zielonym vitest (PR #380),
+    # więc limit 60 min; przyspieszenie samego pytest to osobna praca.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
