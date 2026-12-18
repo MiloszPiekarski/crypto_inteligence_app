@@ -59,7 +59,9 @@ jobs:
           ZAP_IMAGE: zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
         run: |
           mkdir -p zap && chmod 777 zap
-          for url in https://app.goatcash.app https://api.goatcash.app/v1/health; do
+          # najpierw API: po pająku panelu adres runnera przestaje dostawać odpowiedzi
+          # z api.goatcash.app (curl: limit czasu w 2 przebiegach 18.12.2026, 50311453528)
+          for url in https://api.goatcash.app/v1/health https://app.goatcash.app; do
             name="$(cut -d/ -f3 <<<"$url")"
             # skan ma sens tylko na prawdziwej odpowiedzi: 200 i bez strony wyzwania Cloudflare
             # (inaczej raport z 0 alertów to PASS bez skanu; recenzja audytu panelu, R5)
