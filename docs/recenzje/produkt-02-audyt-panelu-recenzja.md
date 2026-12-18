@@ -27,14 +27,14 @@ i zostały cofnięte (`git checkout -- <plik>`; `git status --short` pusty).
 
 Uruchomione:
 
-| Próba | Wynik |
-| --- | --- |
-| `pnpm -s exec vitest run lib/audyt.test.ts` | 44 passed |
-| Mutacja `audyt.ts:155`: `if (!p.path) return null;` (wpis bez `udany`) | **4 testy padają** (3 jednostkowe `wpisPunktu`, integracyjny „logowanie hasłem … błędy bez wpisu”); cofnięta |
-| Mutacja `auth.ts`: `audyt(dziennik)` przed `twoFactor` | **pada** „TOTP: … logowanie czeka na drugi składnik”; cofnięta |
+| Próba                                                                                | Wynik                                                                                                                                                     |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm -s exec vitest run lib/audyt.test.ts`                                          | 44 passed                                                                                                                                                 |
+| Mutacja `audyt.ts:155`: `if (!p.path) return null;` (wpis bez `udany`)               | **4 testy padają** (3 jednostkowe `wpisPunktu`, integracyjny „logowanie hasłem … błędy bez wpisu”); cofnięta                                              |
+| Mutacja `auth.ts`: `audyt(dziennik)` przed `twoFactor`                               | **pada** „TOTP: … logowanie czeka na drugi składnik”; cofnięta                                                                                            |
 | Mutacja `drugi-skladnik-akcje.ts:209`: bez `verifyPassword`, Playwright `-g passkey` | **pada** „passkey: dodanie kluczem wirtualnym …” (`konto.spec.ts:1010`, brak komunikatu „Hasło jest niepoprawne”); drugi test (TOTP) przechodzi; cofnięta |
-| `uv run pytest -m db tests/api/test_panel_role_db.py` | **nie uruchomione**: brak działającego demona Dockera w sesji (błąd połączenia z gniazdem); ocena praw tylko z kodu skryptu i testu |
-| Skrót obrazu ZAP: Docker Hub `zaproxy/zap-stable:2.17.1` | `sha256:d0fa70b1…437c`, zgodny z przypięciem w workflow |
+| `uv run pytest -m db tests/api/test_panel_role_db.py`                                | **nie uruchomione**: brak działającego demona Dockera w sesji (błąd połączenia z gniazdem); ocena praw tylko z kodu skryptu i testu                       |
+| Skrót obrazu ZAP: Docker Hub `zaproxy/zap-stable:2.17.1`                             | `sha256:d0fa70b1…437c`, zgodny z przypięciem w workflow                                                                                                   |
 
 ## Odpowiedzi na pytania zlecenia
 
