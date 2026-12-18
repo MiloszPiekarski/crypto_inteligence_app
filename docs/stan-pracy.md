@@ -273,6 +273,17 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   `gate-next`, dowód `stream-report.yml --require-pass`), werdykt raportu z pokryciem WebSocket
   ≥ 99%, bez strat zapisu, likwidacjami z obu giełd i historią ≥ 3 lat; recenzja
   `docs/recenzje/mozg-ai-m1-g20a.md`. Pierwszy dzień tabel Parquet po północy UTC 18.12.
+- **#373 scalony (17.12.2026, 5f6ee1e):** bramka G20a przygotowana. Raport 18.12.2026 01:50
+  (przebieg 50203547406, okno od 17.12 01:00, czyli ok. 1 doby): zgodne WS = REST, 0
+  nieuzupełnionych dziur, opóźnienie p99 760 ms, CPU procesu p95 23%, serwera p95 64%, bez strat
+  zapisu, likwidacje z obu giełd; niezaliczone na razie: tydzień danych, pokrycie WS ≥ 99%
+  (okno zaczyna się przed startem zbierania), prognoza miejsca (brak pełnej doby statystyk)
+  i historia ≥ 3 lat (OKX spot BTC i ETH od 2025-07: pobieranie wstecz trwa; Bybit spot od
+  2021-07). **Likwidacje OKX:** do 4 na sekundę w jednej parze i odstęp 0 ms, więc kanał
+  `liquidation-orders` nie jest próbkowany „1 na kontrakt na sekundę”, jak zakładała decyzja M29
+  (dokumentacja); do potwierdzenia na pełnym tygodniu przed zamknięciem G20a.
+- **Archiwum Parquet:** po wdrożeniu #374 (00:35 UTC) brak wpisu `compact_day` w logach; logi
+  kontenera giną przy jego odtworzeniu, więc PR z logiem startu i dniami ze znacznikiem w raporcie.
 - **Następne:** łańcuch migracji drugiej rozmowy scalony 17.12.2026 (#362), więc PR (a2)
   (migracja, rola bazy, `gates/G20a.yaml` i wpis w `gates/requirements.yaml` z niezależnym
   recenzentem) może ruszyć; tabele w bazie wczytają dni z archiwum Parquet. Pełny raport G20a

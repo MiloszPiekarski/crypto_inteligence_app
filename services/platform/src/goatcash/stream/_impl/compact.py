@@ -684,10 +684,14 @@ def compact_pending(  # noqa: PLR0913
     for day in pending_days(root, out, feed, now_ms):
         if stop is not None and stop():
             break
+        # widać w logu, że dzień ruszył (przeliczenie trwa kilkanaście minut, a restart przy
+        # wdrożeniu zaczyna go od nowa; recenzja wdrożenia 18.12.2026)
+        LOG.info("kompaktacja: dzień %s start", day.isoformat())
         began = time.monotonic()
         try:
             marker = compact_day(root, out, feed, day, tick, stop)
         except CompactStoppedError:
+            LOG.info("kompaktacja: dzień %s przerwany (zatrzymanie procesu)", day.isoformat())
             break
         except OSError:
             raise
@@ -752,6 +756,13 @@ def run_compact_from_args(root: Path, out: Path, paused: bool) -> int:
     with contextlib.suppress(OSError):
         os.nice(10)
     feed = Feed.from_universe()
+    done = done_days(out)
+    LOG.info(
+        "kompaktacja: start, gotowe dni: %d (ostatni %s), wersja %d",
+        len(done),
+        done[-1].isoformat() if done else "brak",
+        VERSION,
+    )
 
     def log_day(marker: dict[str, Any]) -> None:
         LOG.info(json.dumps({"event": "compact_day", **marker}, sort_keys=True))

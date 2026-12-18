@@ -445,3 +445,21 @@ def test_cli_require_pass_needs_full_week(tmp_path: Path) -> None:
 
     with pytest.raises(SystemExit):
         cli.main(["report", "--root", str(tmp_path), "--days", "1", "--require-pass"])
+
+
+def test_report_lists_parquet_days_from_markers(tmp_path: Path) -> None:
+    root = tmp_path / "stream"
+    build_archive(root, WINDOW[:5], [])
+    parquet = tmp_path / "parquet"
+    (parquet / "_done").mkdir(parents=True)
+    marker = {"version": 1, "rows": {"candles_1m": 10}, "complete": False, "messages": 5}
+    (parquet / "_done" / "2026-12-01.json").write_text(json.dumps(marker))
+    (parquet / "_done" / "2026-12-02.json").write_text("{zepsuty")
+    report = build_report(
+        root, Feed(symbols=("BTC-USDT",), stables=()), now_ms=NOW, days=1, parquet_root=parquet
+    )
+    days = report["parquet_days"]
+    assert days["2026-12-01"]["rows"] == {"candles_1m": 10}
+    assert days["2026-12-01"]["complete"] is False
+    assert days["2026-12-02"] == {"error": "znacznik nieczytelny"}
+    assert "archiwum Parquet" in render_markdown(report)
