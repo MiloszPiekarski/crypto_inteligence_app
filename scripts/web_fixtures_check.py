@@ -62,10 +62,25 @@ SCENARIOS = (
     "ai-niedostepne",
     # usunięcie konta przy nieświeżej sesji (403 jak w API), konto zostaje
     "konto-niesweze",
+    # pełny E6 (rozmowa 02): zalogowany administrator (operacje panelu administratora z kodem
+    # 200, 404 i 409) i magazyn kont niedostępny (503 na profilu, zgodach i administratorze)
+    "konto-admin",
+    "konto-awaria",
+    # konto zablokowane: 403 na zapisach, czacie, generatorze i panelu administratora (403
+    # w kontrakcie każdej operacji z tokenem); podgląd, kopia danych i usunięcie działają
+    "konto-zablokowane",
+    # zgoda na prywatność udzielona na poprzednią wersję tekstu (recenzja panelu, R4)
+    "zgoda-stara",
 )
 # Kody getMe, deleteMe, getMe: token przyjęty, konto usunięte, potem odrzucony; przy
 # nieświeżej sesji usunięcie odrzucone, a konto zostaje.
-ACCOUNT_CODES = {"konto-niesweze": [200, 403, 200]}
+ACCOUNT_CODES = {"konto-niesweze": [200, 403, 200], "konto-awaria": [503, 503, 503]}
+# konta z atrapy panelu administratora: zwykłe, awansowane równolegle na administratora
+# (zapis: 409) i usunięte równolegle (zapis: 404)
+ADMIN_TARGET = "a0000000-0000-4000-8000-000000000001"
+ADMIN_PROMOTED = "a0000000-0000-4000-8000-000000000091"
+ADMIN_GONE = "a0000000-0000-4000-8000-000000000092"
+CONSENT_VERSION = "2026-12-17"
 AGENTS = (
     "trend",
     "risk",
@@ -139,6 +154,30 @@ def account_calls() -> list[Call]:
     odrzucany do zmiany scenariusza, jak w API po usunięciu wiersza użytkownika)."""
     return [
         ("getMe", "GET", "/v1/me", None),
+        # pełny E6 (rozmowa 02): profil, zgody (także nieaktualna wersja tekstu: 409)
+        ("patchMe", "PATCH", "/v1/me", {"language": "en", "risk_profile": "ostrozny"}),
+        ("getConsents", "GET", "/v1/me/consents", None),
+        (
+            "putConsent",
+            "PUT",
+            "/v1/me/consents/prywatnosc",
+            {"granted": True, "version": CONSENT_VERSION},
+        ),
+        (
+            "putConsent",
+            "PUT",
+            "/v1/me/consents/powiadomienia",
+            {"granted": False, "version": "2000-01-01"},
+        ),
+        # panel administratora: inna rola dostaje 403 (scenariusz „konto-admin”: 200/404/409)
+        ("adminListUsers", "GET", "/v1/admin/users?limit=20", None),
+        ("adminListUsers", "GET", f"/v1/admin/users?limit=20&after={ADMIN_TARGET}", None),
+        ("adminSetRole", "PUT", f"/v1/admin/users/{ADMIN_TARGET}/role", {"role": "pro_tester"}),
+        ("adminSetRole", "PUT", f"/v1/admin/users/{ADMIN_PROMOTED}/role", {"role": "user"}),
+        ("adminSetBlocked", "PUT", f"/v1/admin/users/{ADMIN_TARGET}/block", {"blocked": True}),
+        ("adminSetBlocked", "PUT", f"/v1/admin/users/{ADMIN_GONE}/block", {"blocked": True}),
+        ("adminAudit", "GET", "/v1/admin/audit?limit=20", None),
+        ("adminAudit", "GET", "/v1/admin/audit?limit=2&before=1000", None),
         ("getWatchlist", "GET", "/v1/me/watchlist", None),
         ("listStrategies", "GET", "/v1/me/strategies", None),
         ("askMarket", "POST", "/v1/chat", {"question": "Jak wygląda ocena BTC?"}),

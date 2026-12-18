@@ -458,6 +458,7 @@ CACHED_APP = Env()
 cached_schema = (
     conformance_schema(CACHED_APP.client.app)  # pyright: ignore[reportArgumentType]
     .exclude(tag="account")
+    .exclude(tag="admin")
     .exclude(operation_id=["askMarket", "draftStrategy"])
 )
 

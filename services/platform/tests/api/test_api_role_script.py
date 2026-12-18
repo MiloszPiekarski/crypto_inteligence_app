@@ -210,6 +210,11 @@ def test_select_only_market_tables(applied: str) -> None:
         "SET ROLE postgres",
         "SET ROLE goatcash_readonly",
         "SET ROLE goatcash_app",
+        # #140: bez tabel tymczasowych i zapisu large objects (DoS dysku po wstrzyknięciu SQL)
+        "CREATE TEMP TABLE e6_tmp (x int)",
+        "SELECT lo_from_bytea(0, 'x'::bytea)",
+        "SELECT lo_create(0)",
+        "SELECT lo_creat(-1)",
     ],
 )
 def test_no_write_or_escalation_even_after_reset(applied: str, sql: str) -> None:
@@ -359,6 +364,40 @@ def test_assertion_block_catches_membership_and_attributes(
             conn.execute(assertion_block())  # type: ignore[arg-type]
     finally:
         admin(applied, undo)
+
+
+@pytest.mark.parametrize(
+    ("setup", "undo"),
+    [
+        (
+            'GRANT TEMPORARY ON DATABASE "{db}" TO PUBLIC',
+            'REVOKE TEMPORARY ON DATABASE "{db}" FROM PUBLIC',
+        ),
+        (
+            "GRANT CONNECT ON DATABASE template1 TO PUBLIC",
+            "REVOKE CONNECT ON DATABASE template1 FROM PUBLIC",
+        ),
+        (
+            "GRANT EXECUTE ON FUNCTION lo_put(oid, bigint, bytea) TO PUBLIC",
+            "REVOKE EXECUTE ON FUNCTION lo_put(oid, bigint, bytea) FROM PUBLIC",
+        ),
+    ],
+)
+def test_assertion_block_catches_temp_template1_and_large_objects(
+    applied: str, setup: str, undo: str
+) -> None:
+    """#140: gałąź asercji, której skrypt w normalnym biegu nie osiąga (odbiera te
+    uprawnienia PUBLIC przed nią), wykonana osobno musi je odrzucić."""
+    db = database(applied)
+    admin(applied, setup.format(db=db))
+    try:
+        with (
+            psycopg.connect(applied, autocommit=True) as conn,
+            pytest.raises(psycopg.errors.RaiseException, match="large objects"),
+        ):
+            conn.execute(assertion_block())  # type: ignore[arg-type]
+    finally:
+        admin(applied, undo.format(db=db))
 
 
 def test_failed_assertion_rolls_back_password_change(applied: str, deploy_dir: Path) -> None:

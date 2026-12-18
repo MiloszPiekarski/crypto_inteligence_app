@@ -327,6 +327,7 @@ jobs:
             "3",
             "4p",
             "5p",
+            "6",
             "6p",
             "6p2",
             "7p",
@@ -377,8 +378,8 @@ jobs:
           docker info --format 'kopie rejestru: {{json .RegistryConfig.Mirrors}}'
       - run: uv sync --frozen
       - run: pnpm install --frozen-lockfile
-      - name: Chromium dla Playwright (G12p, G12p2, G12p3, G6p2; wersja przypięta przez @playwright/test w pnpm-lock)
-        if: matrix.gate == '12p' || matrix.gate == '12p2' || matrix.gate == '12p3' || matrix.gate == '6p2'
+      - name: Chromium dla Playwright (G12p, G12p2, G12p3, G6p2, G6; wersja przypięta przez @playwright/test w pnpm-lock)
+        if: matrix.gate == '12p' || matrix.gate == '12p2' || matrix.gate == '12p3' || matrix.gate == '6p2' || matrix.gate == '6'
         run: pnpm --filter @goatcash/web exec playwright install --with-deps chromium
       - name: make gate G=${{ matrix.gate }}
         shell: bash
@@ -430,6 +431,95 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  gate-next:
+    # Bramka w toku (poza ci-ok, nie blokuje scalenia). Po zaliczeniu bramka przenosi się do
+    # `gate` i do grupy joba `gate-macos` (dwie rozmowy naraz: każda dodaje i usuwa własny
+    # wiersz). G6 (rozmowa 02) była tu do PR zamykającego E6 (17.12.2026).
+    name: 8 bramka G${{ matrix.gate }} (${{ matrix.os }})
+    needs: [lint, zmiany]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    timeout-minutes: 45
+    env:
+      GATE: ${{ matrix.gate }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.zmiany.outputs.systemy) }}
+        # 20a: Mózg AI krok M1 (E20a, ADR-0012), raport tygodnia danych ze staging 24.12.2026
+        # (gates/G20a.yaml, blok evidence)
+        gate: ["20a"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: narzędzia (make tools, jak u właściciela; przypięte wersje, sumy SHA-256)
+        run: |
+          make tools
+          echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
+      - name: libomp dla LightGBM (macOS; E8, CONTRIBUTING.md)
+        # gate-next biegnie też na macOS (etykieta `macos`): testy importujące aplikację API
+        # ładują LightGBM (G20a, brain-status-test), jak w jobie `gate-macos`
+        if: runner.os == 'macOS'
+        run: brew list libomp >/dev/null 2>&1 || brew install libomp
+      - name: kopia Docker Hub dla demona Dockera (Linux; mirror.gcr.io)
+        # 16.12.2026 (PR #350): obrazy z Docker Hub (testcontainers/ryuk, python, postgres)
+        # pobierane anonimowo z adresów runnerów GitHuba dostają 429 i 401, a bramki padają
+        # przed testami. Kopia Google (mirror.gcr.io) jest darmowa i bez konta; gdy obrazu
+        # w niej nie ma, demon pobiera go z Docker Hub jak dotąd. Dotyczy pobrań demona
+        # (testcontainers, compose, docker build), nie zmienia obrazów ani ich wersji.
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          cfg=/etc/docker/daemon.json
+          sudo mkdir -p /etc/docker
+          if [ -s "$cfg" ]; then current=$(sudo cat "$cfg"); else current='{}'; fi
+          printf '%s' "$current" | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' | sudo tee "$cfg.new" >/dev/null
+          sudo mv "$cfg.new" "$cfg"
+          sudo systemctl restart docker
+          docker info --format 'kopie rejestru: {{json .RegistryConfig.Mirrors}}'
+      - run: uv sync --frozen
+      - run: pnpm install --frozen-lockfile
+      - name: make gate G=${{ matrix.gate }}
+        shell: bash
+        run: |
+          echo "bash: $(bash -c 'echo $BASH_VERSION'), make: $(make --version | head -1), sort: $(command -v sort)"
+          make gate G="$GATE"
+      - name: raport bramki w zakładce Summary
+        if: always()
+        shell: bash
+        run: |
+          shopt -s nullglob
+          for f in reports/gates/G"$GATE"-*.log; do
+            { echo "## Bramka G${GATE} (${RUNNER_OS})"; echo '```'; cat "$f"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: gate-next-G${{ matrix.gate }}-${{ matrix.os }}
+          path: reports/gates/
+          retention-days: 90
+      # Kontekst błędu Playwright (drzewo dostępności i zrzut ekranu z chwili błędu): log bramki
+      # ma tylko skrót, a błędy tylko na macOS na `main` (E12d, b15fa2c) bez tego były zgadywaniem.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: gate-next-G${{ matrix.gate }}-${{ matrix.os }}-playwright
+          path: apps/web/e2e/.out/wyniki/
+          # katalog `.out` jest ukryty: bez tego upload-artifact nic nie wysyła (PR #238)
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14
+
   gate-macos:
     # Te same bramki co `gate`, na macOS arm64 z systemowym /bin/bash 3.2, systemowymi
     # sort/stat (BSD) i make (GNU 3.81) na początku PATH, jak u właściciela, ale w 4 grupach
@@ -459,7 +549,7 @@ jobs:
             przegladarka: false
             limit: 60
           - grupa: panel
-            bramki: ["6p2", "12p", "12p2", "12p3"]
+            bramki: ["6", "6p2", "12p", "12p2", "12p3"]
             przegladarka: true
             limit: 75
           - grupa: dane

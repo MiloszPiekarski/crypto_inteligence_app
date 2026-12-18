@@ -82,6 +82,17 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   0,05 / 3 ≈ 0,0167 dla H1, H2 i H3, granice ≈ 4,043 / −2,979, przed pierwszą decyzją którejkolwiek
   hipotezy), W1 i D1–D4 poprawione. Gałąź `claude/E19-S20-h3-stablecoiny` (na S19).
 
+- **S21 (decyzje S39, S40):** premia za zmienność w opcjach Deribit (sprzedaż put). Wersja 1
+  (miesięczne put z łańcucha Tardis 2019–2026) niewykonana: darmowy Tardis zablokował
+  pobieranie po 3 plikach (limit transferu, ok. 30 dni). Wersja 2 zapisana przed danymi: put
+  tygodniowe z prawdziwych transakcji Deribit „po bidzie”, 107 tygodni (2024-11-22 –
+  2026-12-04). Wynik (`docs/praca/raport-sygnaly-s21.md`): 0 z 6 hipotez przechodzi; trafność
+  74–94%, ale średnia po kosztach od −0,21% do +0,22% tygodniowo, p po Holmie 1,0, p5 < 0;
+  premia jest (mediana dodatnia), ale zjadają ją rzadkie krachy (najgorszy tydzień do −27%).
+  Dalej: spread put + wejście tylko przy wysokiej premii, test na danych jeszcze niewidzianych
+  (Tardis 2019–2024 po odnowieniu limitu ok. 16.01.2027, tryb cienia na żywo). Gałąź
+  `claude/E19-S21-opcje`, PR #365 (stos S14–S20 scalony w #362 17.12.2026; #349, #351, #352,
+  #354 i #356 zamknięte jako zawarte).
 - **S22 (decyzja S41, 17.12.2026):** kierunek z indeksu zmienności opcji Deribit (DVOL).
   Preregistracja `docs/praca/preregistracja-s22.md` (commit `6ed6525`) przed pobraniem
   wartości i kodem; 4 hipotezy (premia za ryzyko wariancji i skok DVOL w górnym kwintylu →
@@ -264,6 +275,12 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
 - **Zakładka „Mózg AI: dane na żywo” (decyzja M39, prośba właściciela 17.12.2026, PR w toku):**
   pliki stanu zbierania na wolumenie `streamstatus`, `GET /v1/brain/data-status` (api tylko do
   odczytu tego wolumenu), zakładka `/mozg` w panelu; niezależna recenzja bezpieczeństwa.
+- **#370 scalony (17.12.2026):** zakładka „Mózg AI: dane na żywo” (`/mozg`, M39) po
+  niezależnej recenzji bezpieczeństwa.
+- **Bramka G20a przygotowana (decyzja M40, PR w toku):** `gates/G20a.yaml` (część CI w
+  `gate-next`, dowód `stream-report.yml --require-pass`), werdykt raportu z pokryciem WebSocket
+  ≥ 99%, bez strat zapisu, likwidacjami z obu giełd i historią ≥ 3 lat; recenzja
+  `docs/recenzje/mozg-ai-m1-g20a.md`. Pierwszy dzień tabel Parquet po północy UTC 18.12.
 - **Następne:** łańcuch migracji drugiej rozmowy scalony 17.12.2026 (#362), więc PR (a2)
   (migracja, rola bazy, `gates/G20a.yaml` i wpis w `gates/requirements.yaml` z niezależnym
   recenzentem) może ruszyć; tabele w bazie wczytają dni z archiwum Parquet. Pełny raport G20a

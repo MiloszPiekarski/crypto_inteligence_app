@@ -39,6 +39,14 @@ export const SCENARIUSZE = [
   // aktywów i strategii
   "werdykt",
   "konto-puste",
+  // pełny E6 (rozmowa 02): zalogowany ma rolę administratora (panel administratora), konto
+  // zablokowane przez administratora (403 poza podglądem konta, wycofaniem zgody i usunięciem)
+  // oraz magazyn kont niedostępny (503 na `/v1/me*` i `/v1/admin/*`)
+  "konto-admin",
+  "konto-zablokowane",
+  "konto-awaria",
+  // zgoda na prywatność udzielona na poprzednią wersję tekstu (recenzja panelu, R4)
+  "zgoda-stara",
 ];
 
 let scenariusz = "dane";
@@ -77,6 +85,7 @@ const TYTULY = {
   400: "Niepoprawne zapytanie",
   404: "Nie znaleziono",
   405: "Metoda niedozwolona",
+  409: "Konflikt",
   413: "Zbyt duże zapytanie",
   401: "Wymagane zalogowanie",
   403: "Brak dostępu",
@@ -445,10 +454,277 @@ function szkic(zdanie) {
   return plik("draft-ready");
 }
 
-async function trasaKonta(metoda, s, cialo, naglowki) {
+// --- Pełny E6 (rozmowa 02): profil, zgody i panel administratora --------------------------
+// Jak w API (`http_api/account.py`, `admin.py`): stan per konto (`sub` z tokena), rola
+// administratora w scenariuszu „konto-admin”, blokada w „konto-zablokowane”. Wersje tekstów
+// zgód jak `users._impl.store.CONSENTS` (zgodność: scripts/tests/test_web_checks.py).
+const WERSJE_ZGOD = { prywatnosc: "2026-12-17", powiadomienia: "2026-12-17" };
+const ZABLOKOWANE = problem(403, "Konto zablokowane przez administratora.");
+const BEZ_ROLI = problem(403, "Brak uprawnień do tego zasobu.");
+const KONTA_NIEDOSTEPNE = problem(503, "Dane kont nie są skonfigurowane.");
+const LOGOWANIE_NIEDOSTEPNE = problem(503, "Logowanie nie jest skonfigurowane.");
+const NIE_MA_KONTA = problem(404, "Nie ma konta o tym identyfikatorze.");
+const KONTO_ADMINA = problem(
+  409,
+  "Konta administratora nie zmienia się przez API (krok właściciela w bazie).",
+);
+const profileKont = new Map();
+const zgodyKont = new Map();
+// dziennik audytu widziany przez konto (wpisy z plików + własne zmiany konta i jego zmiany
+// jako administratora); identyfikatory rosną jak `audit_id` w bazie
+const audytKont = new Map();
+let nastepnyWpis = 1000;
+// zmiany ról i blokad wykonane przez administratora (per konto administratora, żeby testy
+// nie wpływały na siebie)
+const zmianyAdmina = new Map();
+
+const OD = "2026-12-01T09:00:00Z";
+const idKonta = (n) => `a0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+// 25 zwykłych kont (dwie strony po 20), konto administratora oraz dwa konta zmienione
+// równolegle przez innego administratora: awansowane na administratora (zapis: 409) i usunięte
+// (zapis: 404). Kolejność jak w API: rosnąco po identyfikatorze.
+const KONTA = [
+  ...Array.from({ length: 25 }, (_, i) => ({
+    id: idKonta(i + 1),
+    email: `uzytkownik.${String(i + 1).padStart(2, "0")}@example.com`,
+    role: i === 1 ? "pro_tester" : "user",
+    blocked: i === 2,
+    created_at: OD,
+  })),
+  { id: idKonta(90), email: "admin@example.com", role: "admin", blocked: false, created_at: OD },
+  {
+    id: idKonta(91),
+    email: "awans.rownolegly@example.com",
+    role: "user",
+    blocked: false,
+    created_at: OD,
+  },
+  {
+    id: idKonta(92),
+    email: "usuniete.rownolegle@example.com",
+    role: "user",
+    blocked: false,
+    created_at: OD,
+  },
+];
+const AWANSOWANE = idKonta(91);
+const USUNIETE = idKonta(92);
+const WPISY = [
+  {
+    id: 1,
+    at: "2026-12-04T10:00:00Z",
+    actor: "konto-admina",
+    action: "rola_zmieniona",
+    target: "konto-2",
+    details: { z: "user", na: "pro_tester" },
+  },
+  {
+    id: 2,
+    at: "2026-12-04T10:05:00Z",
+    actor: "konto-admina",
+    action: "konto_zablokowane",
+    target: "konto-3",
+    details: {},
+  },
+  {
+    id: 3,
+    at: "2026-12-04T11:00:00Z",
+    actor: "konto-4",
+    action: "profil_zmieniony",
+    target: "konto-4",
+    details: { pola: ["language", "timezone"] },
+  },
+];
+
+function profil(sub) {
+  return {
+    ...plik("me"),
+    ...(profileKont.get(sub) ?? {}),
+    role: scenariusz === "konto-admin" ? "admin" : "user",
+    blocked: scenariusz === "konto-zablokowane",
+  };
+}
+
+function wpisz(sub, action, target, details) {
+  const wpis = {
+    id: nastepnyWpis++,
+    at: new Date().toISOString(),
+    actor: sub,
+    action,
+    target,
+    details,
+  };
+  audytKont.set(sub, [...(audytKont.get(sub) ?? []), wpis]);
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const STREFY = new Set(Intl.supportedValuesOf("timeZone"));
+
+function zmienProfil(sub, cialo) {
+  const pola = Object.keys(cialo ?? {});
+  if (!pola.length) return problem(422, "body: niepoprawna wartość");
+  const nieznane = pola.filter(
+    (p) => !["display_name", "language", "timezone", "risk_profile"].includes(p),
+  );
+  if (nieznane.length) return problem(422, `body.${nieznane[0]}: nieznane pole`);
+  const n = cialo.display_name;
+  if (n !== undefined && n !== null && (typeof n !== "string" || n.length < 1 || n.length > 60))
+    return problem(422, "body.display_name: tekst najwyżej 60 znaków");
+  if (pola.includes("language") && !["pl", "en"].includes(cialo.language))
+    return problem(422, "body.language: dozwolone wartości: 'pl' albo 'en'");
+  if (pola.includes("timezone") && !STREFY.has(cialo.timezone))
+    return problem(422, "body.timezone: niepoprawna wartość");
+  const r = cialo.risk_profile;
+  if (r !== undefined && r !== null && !["ostrozny", "zrownowazony", "dynamiczny"].includes(r))
+    return problem(422, "body.risk_profile: niepoprawna wartość");
+  profileKont.set(sub, { ...(profileKont.get(sub) ?? {}), ...cialo });
+  wpisz(sub, "profil_zmieniony", sub, { pola: pola.toSorted() });
+  return { status: 200, cialo: profil(sub) };
+}
+
+// scenariusz „zgoda-stara”: zgoda na prywatność udzielona na poprzednią wersję tekstu (panel
+// pokazuje wtedy i ponowne udzielenie, i wycofanie; recenzja panelu, R4)
+const STARA_ZGODA = { version: "2026-06-01", granted: true, at: "2026-06-01T10:00:00Z" };
+
+function zgody(sub) {
+  const zapis = {
+    ...(scenariusz === "zgoda-stara" ? { prywatnosc: STARA_ZGODA } : {}),
+    ...(zgodyKont.get(sub) ?? {}),
+  };
+  return {
+    items: Object.entries(WERSJE_ZGOD).map(([kind, wersja]) => {
+      const z = zapis[kind];
+      return {
+        kind,
+        version: z ? z.version : wersja,
+        current_version: wersja,
+        granted: Boolean(z?.granted),
+        current: Boolean(z?.granted && z.version === wersja),
+        at: z ? z.at : null,
+      };
+    }),
+  };
+}
+
+function ustawZgode(sub, kind, cialo) {
+  if (!(kind in WERSJE_ZGOD))
+    return problem(422, "kind: dozwolone wartości: 'prywatnosc' albo 'powiadomienia'");
+  if (typeof cialo?.granted !== "boolean") return problem(422, "body.granted: pole wymagane");
+  if (typeof cialo?.version !== "string" || cialo.version.length < 1)
+    return problem(422, "body.version: pole wymagane");
+  if (cialo.granted && scenariusz === "konto-zablokowane") return ZABLOKOWANE;
+  if (cialo.version !== WERSJE_ZGOD[kind])
+    return problem(409, `Tekst zgody zmienił się (wersja ${WERSJE_ZGOD[kind]}); odśwież.`);
+  const at = new Date().toISOString();
+  zgodyKont.set(sub, {
+    ...(zgodyKont.get(sub) ?? {}),
+    [kind]: { version: cialo.version, granted: cialo.granted, at },
+  });
+  wpisz(sub, cialo.granted ? "zgoda_udzielona" : "zgoda_wycofana", sub, {
+    rodzaj: kind,
+    wersja: cialo.version,
+  });
+  return { status: 200, cialo: zgody(sub) };
+}
+
+function kontaAdmina(sub) {
+  const zmiany = zmianyAdmina.get(sub) ?? new Map();
+  return KONTA.map((k) => ({ ...k, ...(zmiany.get(k.id) ?? {}) }));
+}
+
+function limitStrony(url) {
+  const tekst = url.searchParams.get("limit");
+  if (tekst === null) return 50;
+  const n = Number(tekst);
+  if (!Number.isInteger(n)) return "limit: wartość musi być liczbą całkowitą";
+  if (n < 1) return "limit: wartość co najmniej 1";
+  if (n > 100) return "limit: wartość najwyżej 100";
+  return n;
+}
+
+function zmienKonto(sub, id, zmiana, akcja, szczegoly) {
+  if (!UUID_RE.test(id)) return problem(422, "user_id: niepoprawny identyfikator (UUID)");
+  const konto = kontaAdmina(sub).find((k) => k.id === id);
+  if (!konto || id === USUNIETE) return NIE_MA_KONTA;
+  if (konto.role === "admin" || id === AWANSOWANE) return KONTO_ADMINA;
+  const zmiany = zmianyAdmina.get(sub) ?? new Map();
+  zmiany.set(id, { ...(zmiany.get(id) ?? {}), ...zmiana });
+  zmianyAdmina.set(sub, zmiany);
+  wpisz(sub, akcja(konto), `konto-${id.slice(-4)}`, szczegoly(konto));
+  return { status: 200, cialo: kontaAdmina(sub).find((k) => k.id === id) };
+}
+
+function trasaAdmina(metoda, url, cialo, sub) {
+  const s = url.pathname;
+  if (scenariusz === "konto-awaria") return LOGOWANIE_NIEDOSTEPNE;
+  if (scenariusz === "konto-zablokowane") return ZABLOKOWANE;
+  if (scenariusz !== "konto-admin") return BEZ_ROLI;
+  const limit = limitStrony(url);
+  if (s === "/v1/admin/users" && metoda === "GET") {
+    if (typeof limit === "string") return problem(422, limit);
+    const po = url.searchParams.get("after");
+    if (po !== null && !UUID_RE.test(po))
+      return problem(422, "after: niepoprawny identyfikator (UUID)");
+    const strona = kontaAdmina(sub)
+      .filter((k) => po === null || k.id > po)
+      .slice(0, limit);
+    const dalej = strona.length === limit ? (strona.at(-1)?.id ?? null) : null;
+    return { status: 200, cialo: { items: strona, next_cursor: dalej } };
+  }
+  if (s === "/v1/admin/audit" && metoda === "GET") {
+    if (typeof limit === "string") return problem(422, limit);
+    const przed = url.searchParams.get("before");
+    const granica = przed === null ? null : Number(przed);
+    if (granica !== null && !(Number.isInteger(granica) && granica >= 1))
+      return problem(422, "before: wartość co najmniej 1");
+    const strona = [...WPISY, ...(audytKont.get(sub) ?? [])]
+      .filter((w) => granica === null || w.id < granica)
+      .sort((a, b) => b.id - a.id)
+      .slice(0, limit);
+    const dalej = strona.length === limit ? (strona.at(-1)?.id ?? null) : null;
+    return { status: 200, cialo: { items: strona, next_cursor: dalej } };
+  }
+  const zmiana = /^\/v1\/admin\/users\/([^/]+)\/(role|block)$/.exec(s);
+  if (zmiana && metoda === "PUT") {
+    if (zmiana[2] === "role") {
+      if (!["user", "pro_tester"].includes(cialo?.role))
+        return problem(422, "body.role: dozwolone wartości: 'user' albo 'pro_tester'");
+      return zmienKonto(
+        sub,
+        zmiana[1],
+        { role: cialo.role },
+        () => "rola_zmieniona",
+        (k) => ({ z: k.role, na: cialo.role }),
+      );
+    }
+    if (typeof cialo?.blocked !== "boolean") return problem(422, "body.blocked: pole wymagane");
+    return zmienKonto(
+      sub,
+      zmiana[1],
+      { blocked: cialo.blocked },
+      () => (cialo.blocked ? "konto_zablokowane" : "konto_odblokowane"),
+      () => ({}),
+    );
+  }
+  return NIE_MA;
+}
+
+async function trasaKonta(metoda, s, cialo, naglowki, url) {
   const c = await sprawdzToken(naglowki.authorization);
   if (!c) return BEZ_TOKENA;
-  if (s === "/v1/me" && metoda === "GET") return { status: 200, cialo: plik("me") };
+  if (s.startsWith("/v1/admin/")) return trasaAdmina(metoda, url, cialo, c.sub);
+  if (scenariusz === "konto-awaria" && (s === "/v1/me" || s.startsWith("/v1/me/")))
+    return KONTA_NIEDOSTEPNE;
+  if (s === "/v1/me" && metoda === "GET") return { status: 200, cialo: profil(c.sub) };
+  if (s === "/v1/me/consents" && metoda === "GET") return { status: 200, cialo: zgody(c.sub) };
+  const zgoda = /^\/v1\/me\/consents\/([^/]+)$/.exec(s);
+  // wycofanie zgody, odczyt obserwowanych i strategii (kopia danych) oraz usunięcie konta
+  // działają także dla konta zablokowanego (jak API, RODO)
+  if (zgoda && metoda === "PUT") return ustawZgode(c.sub, zgoda[1], cialo);
+  const zablokowane = scenariusz === "konto-zablokowane";
+  const odczytDanych = metoda === "GET" && (s === "/v1/me/watchlist" || s === "/v1/me/strategies");
+  if (zablokowane && !odczytDanych && !(s === "/v1/me" && metoda === "DELETE")) return ZABLOKOWANE;
+  if (s === "/v1/me" && metoda === "PATCH") return zmienProfil(c.sub, cialo);
   if (s === "/v1/me/watchlist" && metoda === "GET") {
     const zapis = obserwowaneKont.get(c.sub);
     return { status: 200, cialo: zapis ? { assets: zapis } : plik("watchlist") };
@@ -507,8 +783,14 @@ async function trasa(metoda, url, cialo, naglowki) {
   if (s === "/v1/health") return { status: 200, cialo: { status: "ok", version: "atrapa" } };
   // lista agentów pochodzi z konfiguracji, nie z bazy: prawdziwe API nie zwraca tu 503
   if (s === "/v1/agents") return { status: 200, cialo: plik("agents") };
-  if (s === "/v1/me" || s.startsWith("/v1/me/") || s === "/v1/chat" || s === "/v1/strategy-drafts")
-    return (await kontoPuste(metoda, s, naglowki)) ?? trasaKonta(metoda, s, cialo, naglowki);
+  if (
+    s === "/v1/me" ||
+    s.startsWith("/v1/me/") ||
+    s.startsWith("/v1/admin/") ||
+    s === "/v1/chat" ||
+    s === "/v1/strategy-drafts"
+  )
+    return (await kontoPuste(metoda, s, naglowki)) ?? trasaKonta(metoda, s, cialo, naglowki, url);
   if (scenariusz === "blad") return AWARIA;
   if (s === "/v1/market/overview") return { status: 200, cialo: przeglad() };
   if (s === "/v1/assets") return { status: 200, cialo: plik("assets") };

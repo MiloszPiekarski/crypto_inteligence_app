@@ -1,4 +1,5 @@
 import "server-only";
+import { passkey } from "@better-auth/passkey";
 import {
   type BetterAuthOptions,
   betterAuth,
@@ -7,7 +8,7 @@ import {
 } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { nextCookies } from "better-auth/next-js";
-import { genericOAuth, jwt } from "better-auth/plugins";
+import { genericOAuth, jwt, twoFactor } from "better-auth/plugins";
 import { Pool } from "pg";
 import { atrapaOidc } from "@/lib/oidc";
 import { konfiguracjaPoczty, type Poczta, wiadomosc, wyslijWTle } from "@/lib/poczta";
@@ -58,6 +59,8 @@ export function origin(adres: string | undefined, atrapa: boolean): string {
   return url.origin;
 }
 export const DOSTAWCA = "google";
+/** Nazwa wystawcy kodów TOTP w aplikacji uwierzytelniającej (pełny E6, rozmowa 02). */
+export const WYSTAWCA_TOTP = "GoatCash";
 
 /** Czy jest logowanie przez Google (klient Google albo atrapa OIDC w testach). */
 export function googleDostepne(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -253,17 +256,29 @@ export function opcje(env: NodeJS.ProcessEnv) {
   const adres = origin(env.BETTER_AUTH_URL, atrapa !== null);
   const poczta = konfiguracjaPoczty(env);
   const email = opcjeEmail(adres, poczta);
+  // WebAuthn nie przyjmuje adresu IP jako domeny (rpID), więc w trybie testowym (tylko pętla
+  // zwrotna, `atrapaOidc`) passkeys działają na `localhost` z tym samym portem
+  const lokalny = atrapa && adres ? adres.replace("://127.0.0.1", "://localhost") : null;
+  const domenaPasskey = lokalny ? "localhost" : adres ? new URL(adres).hostname : "localhost";
   return {
     appName: "GoatCash",
     baseURL: adres,
     secret: env.BETTER_AUTH_SECRET,
-    trustedOrigins: [adres],
+    trustedOrigins: lokalny && lokalny !== adres ? [adres, lokalny] : [adres],
     // błąd powrotu OAuth sprzed odczytu stanu (podmieniony albo brakujący `state`) prowadzi na
     // Konto z komunikatem, a nie na `/api/auth/error` (trasa zamknięta, 404 w JSON; audyt
     // końcowy rozszerzenia, K3)
     onAPIError: { errorURL: "/konto?blad=logowanie" },
     database: atrapa
-      ? memoryAdapter({ user: [], session: [], account: [], verification: [], jwks: [] })
+      ? memoryAdapter({
+          user: [],
+          session: [],
+          account: [],
+          verification: [],
+          jwks: [],
+          two_factor: [],
+          passkey: [],
+        })
       : new Pool({ connectionString: env.AUTH_DATABASE_URL, max: 5 }),
     ...email,
     databaseHooks: {
@@ -307,6 +322,10 @@ export function opcje(env: NodeJS.ProcessEnv) {
       encryptOAuthTokens: true,
       accountLinking: {
         enabled: true,
+        // #230 (recenzja wdrożenia logowania, R10; pełny E6): bez łączenia po samym adresie
+        // e-mail przy logowaniu Google (np. adres Workspace przydzielony ponownie innej osobie
+        // dostałby istniejące konto); łączy tylko zalogowany użytkownik w „Moje konto”
+        disableImplicitLinking: true,
         // logowanie Google łączy się z kontem e-mailowym o tym samym adresie tylko wtedy, gdy
         // adres konta jest potwierdzony (jawnie, choć to domyślne: konto założone na cudzy
         // adres bez potwierdzenia nie przejmie logowania Google właściciela adresu)
@@ -360,6 +379,26 @@ export function opcje(env: NodeJS.ProcessEnv) {
               },
             ]
           : [],
+      }),
+      // TOTP (pełny E6, rozmowa 02): drugi składnik przy logowaniu hasłem (Better Auth nie
+      // stosuje go do logowania przez Google ani passkey, które same są silnym logowaniem).
+      // `allowPasswordless`: konto tylko z Google też może włączyć TOTP; akcje panelu wymagają
+      // wtedy świeżej sesji (`SWIEZA_SESJA_MIN`), żeby przejęte ciasteczko nie zablokowało
+      // właściciela konta. Tabela `two_factor` z migracji Alembic (v0001, v0021).
+      twoFactor({
+        issuer: WYSTAWCA_TOTP,
+        allowPasswordless: true,
+        schema: { twoFactor: { modelName: "two_factor" } },
+      }),
+      // passkeys (WebAuthn): ceremonia przez akcje serwera panelu, trasy HTTP zamknięte
+      // (`TRASY_HTTP`); domena i origin panelu z `BETTER_AUTH_URL`
+      passkey({
+        rpID: domenaPasskey,
+        rpName: "GoatCash",
+        origin: lokalny ?? (adres || null),
+        // passkey omija TOTP, więc weryfikacja użytkownika (PIN, biometria) wymagana
+        // (recenzja 02 C, R5)
+        authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
       }),
       nextCookies(),
     ],

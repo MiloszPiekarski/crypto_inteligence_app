@@ -1,7 +1,15 @@
 import "server-only";
 import { createApiClient } from "@goatcash/contracts";
 import { cache } from "react";
-import type { BacktestRequest, SavedStrategyInput, Timeframe } from "@/lib/typy";
+import type {
+  AssignableRole,
+  BacktestRequest,
+  ConsentInput,
+  ConsentKind,
+  ProfileInput,
+  SavedStrategyInput,
+  Timeframe,
+} from "@/lib/typy";
 
 /** Wynik wywołania API: dane albo opis błędu do pokazania (RFC 9457: `title`, `detail`). */
 export type Blad = {
@@ -231,6 +239,80 @@ export async function usunStrategieApi(id: string, konto: { token: string; ip: s
   } catch {
     return { ok: false as const, blad: BRAK_POLACZENIA };
   }
+}
+
+type DaneKonta = { token: string; ip: string | null };
+
+// Pełny E6 (rozmowa 02): profil, zgody i panel administratora. Uprawnienia sprawdza zawsze
+// API (rola z bazy przy każdym zapytaniu); panel tylko ukrywa sekcję administratora.
+
+/** Zmiana profilu: tylko podane pola (`null` czyści nazwę albo profil ryzyka). */
+export function zmienProfilApi(body: ProfileInput, konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().PATCH("/v1/me", { ...odczyt(), body, headers: naglowkiKonta(konto) }),
+  );
+}
+
+export function pobierzZgody(konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().GET("/v1/me/consents", { ...odczyt(), headers: naglowkiKonta(konto) }),
+  );
+}
+
+/** Udzielenie albo wycofanie zgody na wersję tekstu (inna niż bieżąca: 409). */
+export function ustawZgodeApi(kind: ConsentKind, body: ConsentInput, konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().PUT("/v1/me/consents/{kind}", {
+      ...odczyt(),
+      params: { path: { kind } },
+      body,
+      headers: naglowkiKonta(konto),
+    }),
+  );
+}
+
+/** Strona listy kont (administrator); `po` = kursor `after` z poprzedniej strony. */
+export function pobierzKontaAdmin(po: string | undefined, limit: number, konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().GET("/v1/admin/users", {
+      ...odczyt(),
+      params: { query: { limit, ...(po ? { after: po } : {}) } },
+      headers: naglowkiKonta(konto),
+    }),
+  );
+}
+
+export function ustawRoleApi(id: string, role: AssignableRole, konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().PUT("/v1/admin/users/{user_id}/role", {
+      ...odczyt(),
+      params: { path: { user_id: id } },
+      body: { role },
+      headers: naglowkiKonta(konto),
+    }),
+  );
+}
+
+export function ustawBlokadeApi(id: string, blocked: boolean, konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().PUT("/v1/admin/users/{user_id}/block", {
+      ...odczyt(),
+      params: { path: { user_id: id } },
+      body: { blocked },
+      headers: naglowkiKonta(konto),
+    }),
+  );
+}
+
+/** Strona dziennika audytu (najnowsze najpierw); `przed` = kursor `before`. */
+export function pobierzAudyt(przed: number | undefined, limit: number, konto: DaneKonta) {
+  return wywolaj(() =>
+    klient().GET("/v1/admin/audit", {
+      ...odczyt(),
+      params: { query: { limit, ...(przed ? { before: przed } : {}) } },
+      headers: naglowkiKonta(konto),
+    }),
+  );
 }
 
 export async function usunKontoApi(konto: { token: string; ip: string | null }) {

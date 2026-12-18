@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { usunPasskey, wylaczTotp } from "@/app/konto/drugi-skladnik-akcje";
 import {
   odlaczGoogle,
   polaczGoogle,
@@ -11,14 +12,17 @@ import {
 } from "@/app/konto/konto-akcje";
 import { usunStrategie } from "@/app/konto/strategie-akcje";
 import { FormularzKonta, Pole } from "@/components/FormularzKonta";
+import { NowyPasskey, WlaczenieTotp } from "@/components/konto/DrugiSkladnik";
+import { UstawieniaProfilu, WierszeProfilu } from "@/components/konto/Ustawienia";
 import { StanBledu, StanBrakDanych } from "@/components/Stany";
 import { UsunKonto } from "@/components/UsunKonto";
-import { pobierzAktywa, pobierzObserwowane, pobierzStrategie } from "@/lib/api";
+import { pobierzAktywa, pobierzObserwowane, pobierzStrategie, type Wynik } from "@/lib/api";
 import { HASLO_MAX, HASLO_MIN, SWIEZA_SESJA_MIN } from "@/lib/auth";
 import { czas, data } from "@/lib/format";
 import type { Konto } from "@/lib/konto";
 import { NAZWA_STRATEGII } from "@/lib/laboratorium";
 import { daneDlaApi } from "@/lib/sesja";
+import type { Me } from "@/lib/typy";
 
 /** Sekcje „Moje konto” (strona `/konto`, ADR-0004 „Zmiany” 08.12.2026). Komponenty serwera
  * z klasami panelu; formularze to `FormularzKonta` z akcjami z `app/konto/konto-akcje.ts`. */
@@ -56,17 +60,20 @@ export function SekcjaProfil({
   konto,
   strefa,
   email,
+  profil,
 }: {
   konto: Konto;
   strefa: string;
   email: boolean;
+  /** profil z API (`GET /v1/me`); null bez tokena do API */
+  profil: Wynik<Me> | null;
 }) {
   const sposoby = [konto.haslo ? "e-mail i hasło" : null, konto.google ? "Google" : null]
     .filter(Boolean)
     .join(", ");
   return (
     <div className="stos" data-sekcja="profil">
-      <dl className="dane-konta">
+      <dl className="dane-konta" data-testid="ustawienia-profilu">
         <dt>Nazwa</dt>
         <dd>{konto.nazwa}</dd>
         <dt>E-mail</dt>
@@ -80,7 +87,11 @@ export function SekcjaProfil({
         <dd>{data(konto.od, strefa)}</dd>
         <dt>Logowanie</dt>
         <dd>{sposoby || "brak"}</dd>
+        {profil?.ok ? <WierszeProfilu p={profil.data} /> : null}
       </dl>
+
+      <h3>Ustawienia profilu</h3>
+      <UstawieniaProfilu profil={profil} />
 
       <h3>Zmiana nazwy</h3>
       <FormularzKonta akcja={zmienNazwe} etykieta="Zmiana nazwy" przycisk="Zapisz nazwę">
@@ -233,6 +244,60 @@ export function SekcjaBezpieczenstwo({
         )}
       </div>
 
+      <h3>Weryfikacja dwuetapowa (TOTP)</h3>
+      <p className="drugorzedny">
+        Przy logowaniu hasłem panel poprosi dodatkowo o kod z aplikacji uwierzytelniającej.
+        Logowanie przez Google i kluczem passkey ma własne zabezpieczenia.
+      </p>
+      {konto.totp ? (
+        <div className="stos-maly" data-testid="totp-wlaczone">
+          <p>Włączona.</p>
+          <FormularzKonta
+            akcja={wylaczTotp}
+            etykieta="Wyłączenie weryfikacji dwuetapowej"
+            przycisk="Wyłącz weryfikację dwuetapową"
+            niebezpieczny
+          >
+            {konto.haslo ? (
+              <Pole
+                formularz="totp-wylacz"
+                nazwa="haslo"
+                etykieta="Hasło"
+                typ="password"
+                autouzupelnianie="current-password"
+                maks={200}
+              />
+            ) : null}
+          </FormularzKonta>
+        </div>
+      ) : (
+        <WlaczenieTotp haslo={konto.haslo} />
+      )}
+
+      <h3>Klucze passkey</h3>
+      <p className="drugorzedny">
+        Logowanie bez hasła odciskiem palca, twarzą albo kluczem sprzętowym. Dodanie klucza wymaga
+        logowania z ostatnich minut.
+      </p>
+      <ul className="lista-kart" data-testid="passkeys">
+        {konto.passkeys.map((k) => (
+          <li key={k.id} className="karta stos-maly">
+            <p>
+              <strong>{k.nazwa}</strong>
+            </p>
+            <p className="drugorzedny">Dodany {czas(k.od, strefa)}</p>
+            <FormularzKonta
+              akcja={usunPasskey}
+              etykieta={`Usunięcie klucza ${k.nazwa}`}
+              przycisk="Usuń klucz"
+            >
+              <input type="hidden" name="id" value={k.id} />
+            </FormularzKonta>
+          </li>
+        ))}
+      </ul>
+      <NowyPasskey />
+
       <h3>Aktywne sesje</h3>
       <p className="drugorzedny">
         Urządzenia, na których konto jest zalogowane. Nieznane urządzenie można wylogować; zmiana
@@ -272,7 +337,15 @@ export function SekcjaBezpieczenstwo({
   );
 }
 
-export async function SekcjaDane({ strefa }: { strefa: string }) {
+export async function SekcjaDane({
+  strefa,
+  zablokowane = false,
+}: {
+  strefa: string;
+  /** konto zablokowane: podgląd i kopia danych bez usuwania pojedynczych strategii (API: 403;
+   * recenzja panelu, R3); usunięcie całego konta zostaje w sekcji Profil */
+  zablokowane?: boolean;
+}) {
   const konto = await daneDlaApi();
   if (!konto) {
     return (
@@ -327,18 +400,20 @@ export async function SekcjaDane({ strefa }: { strefa: string }) {
                   {data(s.created_at, strefa)})
                 </span>
               </p>
-              <FormularzKonta
-                akcja={usunStrategie}
-                etykieta={`Usunięcie strategii ${s.name}`}
-                przycisk="Usuń strategię"
-                niebezpieczny
-              >
-                <input type="hidden" name="strategia" value={s.id} />
-                <label className="potwierdzenie">
-                  <input type="checkbox" name="potwierdzam" value="tak" required /> Rozumiem, że
-                  usunięcia strategii nie da się cofnąć
-                </label>
-              </FormularzKonta>
+              {zablokowane ? null : (
+                <FormularzKonta
+                  akcja={usunStrategie}
+                  etykieta={`Usunięcie strategii ${s.name}`}
+                  przycisk="Usuń strategię"
+                  niebezpieczny
+                >
+                  <input type="hidden" name="strategia" value={s.id} />
+                  <label className="potwierdzenie">
+                    <input type="checkbox" name="potwierdzam" value="tak" required /> Rozumiem, że
+                    usunięcia strategii nie da się cofnąć
+                  </label>
+                </FormularzKonta>
+              )}
             </li>
           ))}
         </ul>

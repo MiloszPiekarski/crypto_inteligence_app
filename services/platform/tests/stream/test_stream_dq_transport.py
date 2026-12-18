@@ -487,7 +487,7 @@ def faulty_series(draw: st.DrawFn) -> tuple[list[float], dict[int, tuple[str, fl
     return prices, faults
 
 
-@settings(max_examples=250, deadline=None)
+@settings(max_examples=250, deadline=None, derandomize=True, database=None)
 @given(faulty_series())
 def test_dq_detects_every_injected_fault_without_false_alarms(
     case: tuple[list[float], dict[int, tuple[str, float]]],

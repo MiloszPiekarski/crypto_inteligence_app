@@ -1,5 +1,7 @@
 """Testy runnera bramek (scripts/gate.py): format YAML, SKIP nie liczy się jako PASS."""
 
+import os
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -76,16 +78,37 @@ def test_missing_report_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     assert "BRAK: docs/brak.md" in last_log(tmp_path)
 
 
+def coverage_gate(root: Path, rate: str) -> None:
+    """Bramka, której sprawdzenie zapisuje coverage.xml (jak `make test` w G1)."""
+    write_gate(
+        root,
+        BASE + "checks:\n  - id: ok\n    name: ok\n"
+        f"    run: echo '<coverage line-rate=\"{rate}\"/>' > coverage.xml\n"
+        "thresholds:\n  coverage_line_min: 80\n",
+    )
+
+
 def test_coverage_threshold(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    coverage_gate(tmp_path, "0.79")
+    assert run(tmp_path, monkeypatch, "local") == 1
+    coverage_gate(tmp_path, "0.80")
+    assert run(tmp_path, monkeypatch, "local") == 0
+    assert "próg pokrycia linii 80.0% >= 80%" in last_log(tmp_path)
+
+
+def test_coverage_from_previous_run_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#62: coverage.xml sprzed startu bramki (testy pominięte) nie zalicza progu."""
     write_gate(
         tmp_path,
         BASE + "checks:\n  - id: ok\n    name: ok\n    run: 'true'\n"
         "thresholds:\n  coverage_line_min: 80\n",
     )
-    (tmp_path / "coverage.xml").write_text('<coverage line-rate="0.79"/>', encoding="utf-8")
+    cov = tmp_path / "coverage.xml"
+    cov.write_text('<coverage line-rate="0.99"/>', encoding="utf-8")
+    old = time.time() - 3600
+    os.utime(cov, (old, old))
     assert run(tmp_path, monkeypatch, "local") == 1
-    (tmp_path / "coverage.xml").write_text('<coverage line-rate="0.80"/>', encoding="utf-8")
-    assert run(tmp_path, monkeypatch, "local") == 0
+    assert "coverage.xml z poprzedniego przebiegu" in last_log(tmp_path)
 
 
 @pytest.mark.parametrize(

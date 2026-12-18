@@ -31,12 +31,16 @@ PG_IMAGE = (
     "timescale/timescaledb-ha:pg17"
     "@sha256:c72b4cb8aaa0a52c0870c2b0a48173c595ee9bef0f3d8f92c3f546c69fef3567"
 )
+# UPDATE na `user`, `account`, `two_factor` i `passkey` tylko na kolumnach (#230, pełny E6):
+# `role_table_grants` pokazuje prawa do całych tabel, kolumny sprawdza test niżej.
 EXPECTED = {
-    "public.user": {"SELECT", "INSERT", "UPDATE"},
-    "public.account": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+    "public.user": {"SELECT", "INSERT"},
+    "public.account": {"SELECT", "INSERT", "DELETE"},
     "public.session": {"SELECT", "INSERT", "UPDATE", "DELETE"},
     "public.verification": {"SELECT", "INSERT", "UPDATE", "DELETE"},
     "public.jwks": {"SELECT", "INSERT"},
+    "public.two_factor": {"SELECT", "INSERT", "DELETE"},
+    "public.passkey": {"SELECT", "INSERT", "DELETE"},
 }
 
 
@@ -83,8 +87,14 @@ def test_grants_are_exactly_the_list(db_url: str, panel_url: str) -> None:
         "SELECT * FROM watchlists",
         "SELECT * FROM candles_ref",
         "SELECT * FROM roles",
-        "SELECT * FROM two_factor",  # tabele Better Auth nieużywane przez panel (R9)
-        "SELECT * FROM passkey",
+        # #230: identyfikatory i powiązania kont logowania bez UPDATE
+        'UPDATE "user" SET id = %s',
+        'UPDATE account SET "userId" = %s',
+        'UPDATE account SET "accountId" = %s',
+        'UPDATE two_factor SET "userId" = %s',
+        'UPDATE passkey SET "publicKey" = %s',
+        'UPDATE passkey SET "userId" = %s',
+        "SELECT * FROM audit_log",
         "SELECT api_key_enc FROM bot.exchange_connections",
         'DELETE FROM "user"',
         "DELETE FROM jwks",
@@ -101,3 +111,28 @@ def test_panel_account_has_no_other_access(panel_url: str, sql: str) -> None:
         pytest.raises(psycopg.errors.InsufficientPrivilege),
     ):
         conn.execute(sql, params)  # type: ignore[arg-type]
+
+
+def test_panel_updates_account_like_better_auth_sign_in(panel_url: str, db_url: str) -> None:
+    """Recenzja 02 C, R1: logowanie Google istniejącego konta zapisuje w `account` także
+    `providerId` (ta sama wartość) z tokenami; zawężony UPDATE (#230) musi to przepuścić."""
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO \"user\" (id, name, email) VALUES ('u-r1', 'r1', 'r1@x.test') "
+            "ON CONFLICT DO NOTHING"
+        )
+        conn.execute(
+            'INSERT INTO account (id, "accountId", "providerId", "userId") '
+            "VALUES ('a-r1', 'sub-1', 'google', 'u-r1') ON CONFLICT DO NOTHING"
+        )
+    with psycopg.connect(panel_url, autocommit=True) as conn:
+        conn.execute(
+            'UPDATE account SET "providerId" = %s, "accessToken" = %s, "idToken" = NULL, '
+            'scope = %s, "updatedAt" = now() WHERE id = %s',
+            ("google", "t", "openid email", "a-r1"),
+        )
+        conn.execute(
+            'UPDATE "user" SET name = %s, "twoFactorEnabled" = true, "updatedAt" = now() '
+            "WHERE id = %s",
+            ("r1", "u-r1"),
+        )

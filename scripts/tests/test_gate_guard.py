@@ -28,7 +28,7 @@ PROOF: dict[str, object] = {"gate": "G1", "type": "ci", "run_id": 1, "commit": C
 
 def fake_github(run: dict[str, object], job_ok: bool = True) -> Callable[[str], dict[str, object]]:
     def get(path: str) -> dict[str, object]:
-        if path.endswith("/jobs?per_page=100"):
+        if "/jobs?per_page=100&page=" in path:
             return {"jobs": [{"name": JOB, "conclusion": "success" if job_ok else "failure"}]}
         return run
 
@@ -551,7 +551,7 @@ def test_ci_proof_of_sibling_gate_job_rejected(
     monkeypatch: pytest.MonkeyPatch, gate: str, job: str
 ) -> None:
     def get(path: str) -> dict[str, object]:
-        if path.endswith("/jobs?per_page=100"):
+        if "/jobs?per_page=100&page=" in path:
             return {"jobs": [{"name": job, "conclusion": "success"}]}
         return GOOD_RUN
 
@@ -714,7 +714,7 @@ def mixed_github(
 
     def get(path: str) -> dict[str, object]:
         run_id = path.split("/runs/")[1].split("/", maxsplit=1)[0]
-        if path.endswith("/jobs?per_page=100"):
+        if "/jobs?per_page=100&page=" in path:
             return {"jobs": jobs[run_id]}
         return runs[run_id]
 
@@ -1241,3 +1241,139 @@ def test_gate_pass_repo_name_unknown(monkeypatch: pytest.MonkeyPatch, remote: st
     _remote(monkeypatch, None, remote)
     with pytest.raises(SystemExit, match="GITHUB_REPOSITORY"):
         gate_pass.repo_name()
+
+
+# --- tech-debt #60: uszkodzony plik dowodu, #61: paginacja jobów przebiegu (rozmowa 02) ---
+
+
+@pytest.mark.parametrize(
+    ("stdout", "message"),
+    [
+        ('{"gate": "G1", "type": "ci",', "niepoprawny JSON"),
+        ("", "niepoprawny JSON"),
+        ('["G1"]', "nie jest obiektem JSON"),
+        ("null", "nie jest obiektem JSON"),
+    ],
+)
+def test_broken_proof_file_is_a_message(
+    monkeypatch: pytest.MonkeyPatch, stdout: str, message: str
+) -> None:
+    """#60: składniowo zły albo nie-obiektowy plik dowodu daje komunikat, a nie wyjątek."""
+
+    class Shown:
+        returncode = 0
+
+    Shown.stdout = stdout  # type: ignore[attr-defined]
+
+    def show(*_args: str) -> Shown:
+        return Shown()
+
+    monkeypatch.setattr(gate_guard, "git", show)
+    found = gate_guard.load_proof("G1", "origin/main")
+    assert isinstance(found, str)
+    assert message in found
+    assert found.startswith("G1: ")
+    assert gate_guard.check_gate("G1", "o/r", "origin/main") == [found]
+
+
+def test_broken_proof_does_not_stop_other_gates(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#60: dowód o złej strukturze (wyjątek przy sprawdzaniu) to czerwony wynik z komunikatem
+    tej bramki; kolejne bramki etapu są sprawdzane dalej."""
+    checked: list[str] = []
+
+    def check(gate: str, *_args: str) -> list[str]:
+        checked.append(gate)
+        if gate == "G2":
+            raise TypeError("run_id")
+        return []
+
+    monkeypatch.setattr(gate_guard, "check_gate", check)
+    assert gate_guard.main(["g", "--labels", "E6"]) == 1
+    out = capsys.readouterr().out
+    assert checked == ["G2", "G3"]
+    assert "G2: niepoprawny dowód albo odpowiedź API (TypeError: run_id)" in out
+    assert "E6 wymaga G3: zaliczona" in out
+
+
+def _paged_jobs(total: int, name: str, at: int) -> Callable[[str], dict[str, object]]:
+    """Atrapa API: `total` jobów, job `name` na pozycji `at`, strony po 100."""
+    jobs: list[dict[str, object]] = [
+        {"name": f"job {i}", "conclusion": "success"} for i in range(total)
+    ]
+    if 0 <= at < total:
+        jobs[at] = {"name": name, "conclusion": "success"}
+    pages: list[int] = []
+
+    def get(path: str) -> dict[str, object]:
+        if "/jobs?per_page=100&page=" in path:
+            page = int(path.rsplit("=", 1)[1])
+            pages.append(page)
+            return {"total_count": total, "jobs": jobs[(page - 1) * 100 : page * 100]}
+        return GOOD_RUN
+
+    get.pages = pages  # type: ignore[attr-defined]
+    return get
+
+
+@pytest.mark.parametrize(("total", "at"), [(150, 120), (250, 249), (200, 100), (101, 100)])
+def test_ci_job_found_on_later_page(monkeypatch: pytest.MonkeyPatch, total: int, at: int) -> None:
+    """#61: job bramki na drugiej (albo trzeciej) stronie listy jobów jest znajdowany."""
+    get = _paged_jobs(total, JOB, at)
+    monkeypatch.setattr(gate_guard, "github_get", get)
+    assert gate_guard.verify_ci("G1", PROOF, "o/r", "origin/main") == []
+
+
+@pytest.mark.parametrize("total", [0, 99, 100, 200, 250])
+def test_ci_job_missing_after_all_pages(monkeypatch: pytest.MonkeyPatch, total: int) -> None:
+    """#61: brak joba po przeczytaniu wszystkich stron to błąd, a pętla się kończy (także
+    przy pełnej ostatniej stronie: koniec według `total_count`)."""
+    get = _paged_jobs(total, JOB, -1)
+    monkeypatch.setattr(gate_guard, "github_get", get)
+    found = gate_guard.verify_ci("G1", PROOF, "o/r", "origin/main")
+    assert any("brak zielonego joba" in p for p in found)
+    assert get.pages == list(range(1, max(1, -(-total // 100)) + 1))  # type: ignore[attr-defined]
+
+
+def test_find_job_stops_on_short_page_without_total() -> None:
+    """Odpowiedź bez `total_count`: koniec na stronie krótszej niż 100."""
+    calls: list[str] = []
+
+    def get(path: str) -> dict[str, object]:
+        calls.append(path)
+        page = int(path.rsplit("=", 1)[1])
+        return {"jobs": [{"name": f"j{page}-{i}"} for i in range(100 if page == 1 else 3)]}
+
+    assert gate_guard.find_job(get, "o/r", 1, "brak") is None
+    assert len(calls) == 2
+
+
+def test_find_job_page_limit() -> None:
+    """Recenzja 02, R1: API ignorujące `page` (zawsze pełna strona) nie zawiesza skryptu."""
+    calls: list[str] = []
+
+    def get(path: str) -> dict[str, object]:
+        calls.append(path)
+        return {"total_count": 10**9, "jobs": [{"name": "inny"} for _ in range(100)]}
+
+    assert gate_guard.find_job(get, "o/r", 1, "brak") is None
+    assert len(calls) == gate_guard.JOBS_MAX_PAGES
+
+
+def test_find_job_requires_all_namesakes_green(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Recenzja 02, R2: job bramki zielony na stronie 1 i czerwony na stronie 2 to błąd."""
+    jobs = [{"name": f"j{i}", "conclusion": "success"} for i in range(150)]
+    jobs[5] = {"name": JOB, "conclusion": "success"}
+    jobs[120] = {"name": JOB, "conclusion": "failure"}
+
+    def get(path: str) -> dict[str, object]:
+        if "/jobs?" in path:
+            page = int(path.rsplit("=", 1)[1])
+            return {"total_count": 150, "jobs": jobs[(page - 1) * 100 : page * 100]}
+        return GOOD_RUN
+
+    monkeypatch.setattr(gate_guard, "github_get", get)
+    assert any(
+        "brak zielonego joba" in p for p in gate_guard.verify_ci("G1", PROOF, "o/r", "origin/main")
+    )
