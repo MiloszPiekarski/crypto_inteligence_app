@@ -5100,6 +5100,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Nie znaleziono */
             404: {
                 headers: {
@@ -5218,6 +5227,15 @@ export interface operations {
             };
             /** @description Wymagane zalogowanie */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5768,6 +5786,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Konflikt */
             409: {
                 headers: {
@@ -5837,6 +5864,15 @@ export interface operations {
             };
             /** @description Wymagane zalogowanie */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5924,6 +5960,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Nie znaleziono */
             404: {
                 headers: {
@@ -5991,6 +6036,15 @@ export interface operations {
             };
             /** @description Wymagane zalogowanie */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6125,6 +6179,15 @@ export interface operations {
             };
             /** @description Wymagane zalogowanie */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6329,6 +6392,15 @@ export interface operations {
             };
             /** @description Wymagane zalogowanie */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

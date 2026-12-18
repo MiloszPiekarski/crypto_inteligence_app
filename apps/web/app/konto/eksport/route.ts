@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
-import { pobierzKonto, pobierzObserwowane, pobierzStrategie } from "@/lib/api";
+import { pobierzKonto, pobierzObserwowane, pobierzStrategie, pobierzZgody } from "@/lib/api";
 import { auth, DOSTAWCA } from "@/lib/auth";
 import { pobierzKontoPanelu, urzadzenie } from "@/lib/konto";
 import { daneDlaApi } from "@/lib/sesja";
 
 // Kopia danych konta („Moje konto” → Dane, ADR-0004 „Zmiany” 08.12.2026): profil, sposoby
 // logowania i sesje z Better Auth (bez tokenów sesji i tokenów Google) oraz dane z API (profil,
-// obserwowane, strategie). Tylko dla zalogowanego; odpowiedź bez zapisu w pamięci podręcznej.
+// obserwowane, strategie, zgody). Tylko dla zalogowanego; odpowiedź bez zapisu w pamięci
+// podręcznej.
 // Od audytu końcowego (K5) także zdjęcie profilu z Google, identyfikator konta Google i pełny
 // nagłówek User-Agent sesji: tylko tu, nie w danych strony „Moje konto”.
 export const dynamic = "force-dynamic";
@@ -41,10 +42,11 @@ export async function GET(): Promise<Response> {
     );
   }
   const [uzytkownik, konta, sesje] = baza;
-  const [profil, obserwowane, strategie] = await Promise.all([
+  const [profil, obserwowane, strategie, zgody] = await Promise.all([
     pobierzKonto(api),
     pobierzObserwowane(api),
     pobierzStrategie(api),
+    pobierzZgody(api),
   ]);
   const teraz = Date.now();
   const iso = (d: Date | string) => new Date(d).toISOString();
@@ -85,6 +87,8 @@ export async function GET(): Promise<Response> {
     profil: wynik(profil),
     obserwowane: wynik(obserwowane),
     strategie: wynik(strategie),
+    // pełny E6: zgody z wersją tekstu i chwilą odpowiedzi
+    zgody: wynik(zgody),
   };
   return new NextResponse(`${JSON.stringify(dane, null, 2)}\n`, {
     headers: {

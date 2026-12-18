@@ -456,7 +456,10 @@ def test_admin_flows_on_postgres(db_url: str, pg_client: ad.Api) -> None:
     assert r.json()["role"] == "pro_tester"
     r = pg_client.put(f"/v1/admin/users/{bob}/block", json={"blocked": True}, headers=root)
     assert r.json()["blocked"] is True
-    assert pg_client.get("/v1/me/watchlist", headers=ta.B).status_code == 403
+    blocked_put = pg_client.put("/v1/me/watchlist", json={"assets": []}, headers=ta.B)
+    assert blocked_put.status_code == 403
+    # odczyt własnych danych zostaje (RODO: podgląd i kopia danych)
+    assert pg_client.get("/v1/me/watchlist", headers=ta.B).status_code == 200
     assert pg_client.get("/v1/me", headers=ta.B).json()["blocked"] is True
     pg_client.put(f"/v1/admin/users/{bob}/block", json={"blocked": False}, headers=root)
     assert pg_client.get("/v1/me", headers=ta.B).json()["role"] == "pro_tester"
@@ -470,8 +473,12 @@ def test_admin_flows_on_postgres(db_url: str, pg_client: ad.Api) -> None:
         body = {"role": "user"} if url.endswith("/role") else {"blocked": True}
         assert pg_client.request(method, url, headers=ta.A, json=body).status_code == 403
     assert pg_client.get("/v1/me", headers=ta.B).status_code == 200
-    actions = [e["action"] for e in pg_client.get("/v1/admin/audit", headers=root).json()["items"]]
+    items = pg_client.get("/v1/admin/audit", headers=root).json()["items"]
+    actions = [e["action"] for e in items]
     assert actions[:3] == ["konto_odblokowane", "konto_zablokowane", "rola_zmieniona"]
+    # publiczne identyfikatory kont jak na liście administratora (recenzja panelu, R1)
+    assert {e["target"] for e in items[:3]} == {bob}
+    assert {e["actor"] for e in items[:3]} == {me}
 
 
 def test_profile_and_consents_on_postgres(pg_client: ad.Api) -> None:
