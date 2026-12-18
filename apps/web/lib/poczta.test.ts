@@ -120,9 +120,25 @@ describe("treść wiadomości", () => {
       "zmiana-adresu",
       "nowy-adres",
       "konto-istnieje",
+      "nowy-sposob",
+      "totp-wylaczony",
     ] as const) {
       expect(wiadomosc(r, "a@b.pl", "https://app.goatcash.app/konto").temat).toMatch(/^GoatCash: /);
     }
+  });
+});
+
+describe("wyłączenie weryfikacji dwuetapowej (E6)", () => {
+  it("informacja na adres konta: link do strony konta bez ważności i bez tokenu", () => {
+    const link = "https://app.goatcash.app/konto?sekcja=bezpieczenstwo";
+    const w = wiadomosc("totp-wylaczony", "ja@b.pl", link);
+    expect(w.do).toBe("ja@b.pl");
+    expect(w.temat).toBe("GoatCash: wyłączono weryfikację dwuetapową");
+    expect(w.tekst).toContain("wyłączono weryfikację dwuetapową (TOTP)");
+    expect(w.tekst).toContain(`Sesje i sposoby logowania: ${link}`);
+    expect(w.tekst).not.toContain("ważny");
+    expect(w.tekst).toContain("Jeśli to nie Ty");
+    expect(w.html).toContain(html(link));
   });
 });
 

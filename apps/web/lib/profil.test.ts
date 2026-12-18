@@ -172,11 +172,45 @@ describe("wpis dziennika audytu zwykłymi słowami", () => {
     [wpis("konto_zablokowane", {}), "Konto zablokowane"],
     [wpis("konto_odblokowane", {}), "Konto odblokowane"],
     [wpis("konto_usuniete", {}), "Konto usunięte"],
-    [wpis("logowanie", { metoda: "google" }), 'logowanie {"metoda":"google"}'],
+    // zdarzenia bezpieczeństwa z panelu (E6-7, `lib/audyt.ts`)
+    [wpis("logowanie", { sposob: "haslo" }), "Logowanie (e-mail i hasło)"],
+    [wpis("logowanie", { sposob: "google" }), "Logowanie (Google)"],
+    [wpis("logowanie", { sposob: "passkey" }), "Logowanie (klucz passkey)"],
+    [wpis("logowanie", { sposob: "totp" }), "Logowanie (hasło i kod z aplikacji)"],
+    [wpis("logowanie", { sposob: "kod_zapasowy" }), "Logowanie (hasło i kod zapasowy)"],
+    [wpis("logowanie", { sposob: "toString" }), "Logowanie"],
+    [wpis("logowanie", {}), "Logowanie"],
+    [wpis("wylogowanie", {}), "Wylogowanie"],
+    [wpis("haslo_zmienione", {}), "Zmiana hasła"],
+    [wpis("haslo_zresetowane", {}), "Nowe hasło z linku e-mail"],
+    [wpis("haslo_ustawione", {}), "Ustawienie hasła (nowy sposób logowania)"],
+    [wpis("haslo_usuniete", {}), "Usunięcie hasła jako sposobu logowania"],
+    [wpis("email_zmieniony", {}), "Zmiana adresu e-mail"],
+    [wpis("totp_wlaczony", {}), "Weryfikacja dwuetapowa (TOTP) włączona"],
+    [wpis("totp_wylaczony", {}), "Weryfikacja dwuetapowa (TOTP) wyłączona"],
+    [wpis("kody_zapasowe_wygenerowane", {}), "Nowe kody zapasowe weryfikacji dwuetapowej"],
+    [wpis("passkey_dodany", {}), "Klucz passkey dodany"],
+    [wpis("passkey_usuniety", {}), "Klucz passkey usunięty"],
+    [wpis("sesje_uniewaznione", { zakres: "jedna" }), "Zakończenie jednej z pozostałych sesji"],
+    [wpis("sesje_uniewaznione", { zakres: "inne" }), "Zakończenie wszystkich pozostałych sesji"],
+    [wpis("sesje_uniewaznione", { zakres: "wszystkie" }), "Zakończenie wszystkich sesji"],
+    [wpis("sesje_uniewaznione", {}), "Zakończenie sesji"],
+    [wpis("google_polaczone", { dostawca: "google" }), "Połączenie z kontem Google"],
+    [wpis("google_odlaczone", { dostawca: "google" }), "Odłączenie konta Google"],
+    [wpis("cos_nowego", { metoda: "x" }), 'cos_nowego {"metoda":"x"}'],
     [wpis("cos_nowego", {}), "cos_nowego"],
   ])("%o", (w, opis) => {
     expect(opisWpisu(w)).toBe(opis);
   });
+});
+
+it("każda akcja panelu (lib/audyt.ts) ma opis zwykłymi słowami", async () => {
+  const { AKCJE } = await import("@/lib/audyt");
+  for (const a of AKCJE) {
+    const opis = opisWpisu(wpis(a, {}));
+    expect(opis, a).not.toContain(a);
+    expect(opis, a).toMatch(/^[A-ZŁŚŻ]/);
+  }
 });
 
 describe("komunikaty błędów API", () => {
