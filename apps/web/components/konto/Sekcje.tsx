@@ -267,7 +267,16 @@ export function SekcjaBezpieczenstwo({
                 autouzupelnianie="current-password"
                 maks={200}
               />
-            ) : null}
+            ) : (
+              <Pole
+                formularz="totp-wylacz"
+                nazwa="kod"
+                etykieta="Kod z aplikacji (6 cyfr)"
+                typ="text"
+                autouzupelnianie="one-time-code"
+                maks={10}
+              />
+            )}
           </FormularzKonta>
         </div>
       ) : (
@@ -277,7 +286,8 @@ export function SekcjaBezpieczenstwo({
       <h3>Klucze passkey</h3>
       <p className="drugorzedny">
         Logowanie bez hasła odciskiem palca, twarzą albo kluczem sprzętowym. Dodanie klucza wymaga
-        logowania z ostatnich minut.
+        logowania z ostatnich minut i potwierdzenia hasłem (konto bez hasła z weryfikacją
+        dwuetapową: kodem z aplikacji).
       </p>
       <ul className="lista-kart" data-testid="passkeys">
         {konto.passkeys.map((k) => (
@@ -296,7 +306,7 @@ export function SekcjaBezpieczenstwo({
           </li>
         ))}
       </ul>
-      <NowyPasskey />
+      <NowyPasskey haslo={konto.haslo} totp={konto.totp} />
 
       <h3>Aktywne sesje</h3>
       <p className="drugorzedny">

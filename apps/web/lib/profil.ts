@@ -145,10 +145,51 @@ const nazwaRoli = (w: unknown) => (typeof w === "string" && jest(ROLE, w) ? ROLE
 const nazwaZgody = (w: unknown) =>
   typeof w === "string" && Object.hasOwn(ZGODY, w) ? ZGODY[w as ConsentKind].nazwa : String(w);
 
+/** Sposób logowania z wpisu panelu (E6-7, `lib/audyt.ts`). */
+const SPOSOBY: Record<string, string> = {
+  haslo: "e-mail i hasło",
+  google: "Google",
+  passkey: "klucz passkey",
+  totp: "hasło i kod z aplikacji",
+  kod_zapasowy: "hasło i kod zapasowy",
+};
+const ZAKRESY: Record<string, string> = {
+  jedna: "Zakończenie jednej z pozostałych sesji",
+  inne: "Zakończenie wszystkich pozostałych sesji",
+  wszystkie: "Zakończenie wszystkich sesji",
+};
+/** Zdarzenia bez szczegółów (panel, E6-7). */
+const ZDARZENIA_PANELU: Record<string, string> = {
+  wylogowanie: "Wylogowanie",
+  haslo_zmienione: "Zmiana hasła",
+  haslo_zresetowane: "Nowe hasło z linku e-mail",
+  haslo_ustawione: "Ustawienie hasła (nowy sposób logowania)",
+  haslo_usuniete: "Usunięcie hasła jako sposobu logowania",
+  email_zmieniony: "Zmiana adresu e-mail",
+  totp_wlaczony: "Weryfikacja dwuetapowa (TOTP) włączona",
+  totp_wylaczony: "Weryfikacja dwuetapowa (TOTP) wyłączona",
+  kody_zapasowe_wygenerowane: "Nowe kody zapasowe weryfikacji dwuetapowej",
+  passkey_dodany: "Klucz passkey dodany",
+  passkey_usuniety: "Klucz passkey usunięty",
+  google_polaczone: "Połączenie z kontem Google",
+  google_odlaczone: "Odłączenie konta Google",
+};
+
 /** Wpis dziennika audytu zwykłymi słowami (nieznany rodzaj: nazwa z API i szczegóły). */
 export function opisWpisu(w: AuditItem): string {
   const d = w.details;
+  const zdarzenie = Object.hasOwn(ZDARZENIA_PANELU, w.action) && ZDARZENIA_PANELU[w.action];
+  if (zdarzenie) return zdarzenie;
   switch (w.action) {
+    case "logowanie":
+      return typeof d.sposob === "string" && Object.hasOwn(SPOSOBY, d.sposob)
+        ? `Logowanie (${SPOSOBY[d.sposob]})`
+        : "Logowanie";
+    case "sesje_uniewaznione":
+      return (
+        (typeof d.zakres === "string" && Object.hasOwn(ZAKRESY, d.zakres) && ZAKRESY[d.zakres]) ||
+        "Zakończenie sesji"
+      );
     case "profil_zmieniony": {
       const pola = Array.isArray(d.pola)
         ? d.pola.map((p) => (typeof p === "string" && jest(POLA, p) ? POLA[p] : String(p)))
