@@ -182,6 +182,13 @@ Wspólne są m.in.: `CLAUDE.md`, `docs/stan-pracy.md`, `docs/dokumentacja/{roadm
 - Długie bramki (72 h, 7, 14, 30 dni na stagingu) i workflow na stagingu (`*-report.yml`,
   `llm-eval.yml`) uruchamia rozmowa-właściciel bramki; nie uruchamiaj dwóch ciężkich
   raportów na serwerze staging naraz (sprawdź `gh api …/actions/runs?status=in_progress`).
+- **Tydzień pomiaru G20a (do 24.12.2026 16:00 UTC; prośba Mózgu AI, raport z #391):** p95 CPU
+  serwera staging to 63,5% przy progu 70%, a podnosi je głównie cogodzinny przebieg workera
+  (`features.ready` → dowody, oceny, narracje; ok. 3 min/h ponad 60%). Do tego terminu nie
+  dokładasz pracy do cogodzinnego przebiegu workera, nie dodajesz cyklicznych zadań ani nowych
+  usług na stagingu, nie uruchamiasz skanów ani raportów na serwerze (poza rozmową-właścicielem
+  G20a) i scalasz tylko to, co gotowe (każde wdrożenie to pojedyncze minuty do 82%). Rozłożenie
+  przebiegu workera w czasie: po G20a, przez właściciela kodu workera.
 - Nowa bramka trafia do `ci.yml` jako job `gate-next` (poza `ci-ok`) do zaliczenia, potem do
   macierzy `gate` (`ci.yml`, komentarz na początku) **i do jednej z 4 grup joba `gate-macos`**
   (G1, panel z Playwright, dane i infrastruktura, modele i sygnały; `testy.md`, sekcja 4).
