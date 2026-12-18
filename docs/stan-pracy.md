@@ -667,9 +667,12 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
 - **Rozmowy:** **02** (E6) uruchomiona 17.12.2026 przez rozmowę 01, **zakończona 18.12.2026**:
   G6 zaliczona (`docs/gates/G6.passed.json`, przebieg 50202214578 na `main` `fba060b`), PR #369,
   #371, #374, #375, #378; otwarte punkty (WebSocket po M1, #139, decyzje właściciela) w
-  `docs/produkt/stan/02.md`. **03** (E4, E5) po G20a; dalej według grafu w `koordynacja.md`.
-  Bot E14 = kroki M6–M7 Mózgu AI (bez osobnej rozmowy). Czerwone `ci-ok` na `main` po #375
-  (niestabilny test telefonu w G12p3 na macOS, nie E6): poprawka testu w #377.
+  `docs/produkt/stan/02.md`; wznowiona 18.12.2026 na prośbę właściciela (`claude/E6-audyt-panelu`:
+  E6-7, R3, ZAP baseline). **03** (E4, E5) uruchomiona 18.12.2026 w trybie przygotowania
+  (punkt 3 promptu: plan, `docs/produkt/stan/03.md`, projekt decyzji o uniwersum; bez kodu etapu
+  i bez ciężkich zadań na stagingu w tygodniu pomiaru G20a); kod E4 po G20a, dalej według grafu
+  w `koordynacja.md`. Czerwone `ci-ok` po #375 naprawione w #377 (`main` zielony i wdrożony).
+  Bot E14 = kroki M6–M7 Mózgu AI (bez osobnej rozmowy).
 - **Sprawy właściciela** (do decyzji, z rekomendacją; nic nie blokuje rozmowy 02):
   1. ~~tag `praca-inzynierska`~~: zrobione 17.12.2026;
   2. powrót podpisów commitów i Graphify: rekomendacja „zostają wyłączone” do E16 (podpisy
@@ -678,6 +681,8 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
   3. liczba par w G4 (karta E4: 150 par i 4 giełdy) po pomiarze M1, razem z W4 (serwer);
      rekomendacja: próg według pomiaru, Always Free do 4 OCPU / 24 GB; zmiana progu bramki
      odwracalna, zmiana serwera przez `terraform plan` właściciela;
+     archiwum surowe M1 nie ma retencji M22 (usuwanie tylko decyzją właściciela): ok. 1 GB na
+     dobę przy 20 parach, 70% wolumenu za ok. 60–75 dni (rozmowa 03, `docs/produkt/stan/03.md`);
   4. W3 (budżet LLM dla analityka newsów i rozmowy 05) z kwotą miesięczną; do tego czasu
      tylko atrapa;
   5. serwer produkcyjny (E16, 60–140 USD/mies.), dopiero po G15;
