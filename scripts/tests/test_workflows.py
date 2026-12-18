@@ -644,8 +644,9 @@ def test_stream_compact_service_is_offline_and_hardened() -> None:
     stream = cast(dict[str, object], compose["services"]["stream"])
     for key in ("read_only", "cap_drop", "security_opt", "environment", "tmpfs"):
         assert svc[key] == stream[key], key
-    # archiwum surowe tylko do odczytu, tabele na osobnym wolumenie (recenzja M38)
-    assert svc["volumes"] == ["streamdata:/data/stream:ro", "streamparquet:/data/parquet"]
+    # tabele na osobnym wolumenie (recenzja M38); archiwum surowe z zapisem tylko dla
+    # retencji 30 dni (decyzja M42, „tak” właściciela 18.12.2026)
+    assert svc["volumes"] == ["streamdata:/data/stream", "streamparquet:/data/parquet"]
     assert "streamparquet" in compose["volumes"]
     assert "env_file" not in svc
     assert svc["networks"] == ["stream-offline"]
@@ -662,6 +663,8 @@ def test_stream_compact_service_is_offline_and_hardened() -> None:
         "/data/stream",
         "--out",
         "/data/parquet",
+        "--raw-keep-days",
+        "30",
     ]
     assert svc["pids_limit"] == 64
     health = " ".join(cast(dict[str, list[str]], svc["healthcheck"])["test"])

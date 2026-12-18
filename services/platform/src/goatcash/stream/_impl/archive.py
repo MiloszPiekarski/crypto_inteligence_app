@@ -20,7 +20,8 @@ zapychać pamięć do OOM.
 
 Bezpiecznik miejsca: poniżej `book_min_free` wolnego miejsca (15%) przestajemy zapisywać
 migawki arkusza, poniżej `all_min_free` (5%) wszystko; licznik odrzuconych i błąd w logu.
-Archiwum niczego nie usuwa (usuwanie danych tylko jawną decyzją właściciela, W4).
+Archiwum samo niczego nie usuwa; stare dni z gotowymi tabelami Parquet usuwa retencja usługi
+`stream-compact` (30 dni, decyzja M42 po „tak” właściciela 18.12.2026, `compact.prune_raw`).
 """
 
 from __future__ import annotations

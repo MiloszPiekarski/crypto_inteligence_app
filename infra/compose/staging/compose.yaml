@@ -326,12 +326,16 @@ services:
         "/data/stream",
         "--out",
         "/data/parquet",
+        "--raw-keep-days",
+        "30",
       ]
     environment:
       GOATCASH_STREAM_PAUSED: ${GOATCASH_STREAM_PAUSED:-${GOATCASH_INGEST_PAUSED:-0}}
     volumes:
-      # archiwum surowe tylko do odczytu: błąd kompaktacji nie zepsuje źródła (recenzja M38)
-      - streamdata:/data/stream:ro
+      # Archiwum surowe z zapisem tylko dla retencji (decyzja M42, „tak” właściciela
+      # 18.12.2026: 30 dni): usuwane są wyłącznie katalogi <giełda>/<dzień> starsze niż 30 dni
+      # z gotowymi tabelami Parquet w bieżącej wersji (prune_raw); kompaktacja tylko czyta.
+      - streamdata:/data/stream
       - streamparquet:/data/parquet
     networks: [stream-offline]
     read_only: true

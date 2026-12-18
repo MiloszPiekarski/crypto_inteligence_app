@@ -26,10 +26,14 @@ import pytest
 from goatcash.stream._impl.archive import BOOK_URL_PREFIX, DiskUsage, RawArchive
 from goatcash.stream._impl.compact import (
     TABLES,
+    VERSION,
     compact_day,
     compact_pending,
+    day_feed,
+    done_days,
     is_done,
     pending_days,
+    prune_raw,
     read_table,
 )
 from goatcash.stream._impl.minute import BookMinuteSampler
@@ -395,3 +399,153 @@ def test_read_table_without_files_has_schema(tmp_path: Path) -> None:
     frame = read_table(tmp_path, "liquidations")
     assert frame.height == 0
     assert "exchange_ts_ms" in frame.columns
+
+
+def _done_day(out: Path, day: date) -> None:
+    for table in TABLES:
+        (out / table).mkdir(parents=True, exist_ok=True)
+        (out / table / f"{day.isoformat()}.parquet").write_bytes(b"x")
+    (out / "_done").mkdir(parents=True, exist_ok=True)
+    (out / "_done" / f"{day.isoformat()}.json").write_text(json.dumps({"version": VERSION}))
+
+
+def _run_file(directory: Path, run: str, symbols: list[str] | None) -> None:
+    """Plik archiwum uruchomienia `run`; z nagłówkiem `meta:run`, gdy podano pary."""
+    directory.mkdir(parents=True, exist_ok=True)
+    raw = json.dumps({"symbols": symbols, "stables": []}) if symbols else "{}"
+    url = RUN_URL if symbols else "wss://x"
+    line = json.dumps({"url": url, "received_at_ms": D0, "raw": raw})
+    (directory / f"00.{run}.jsonl.gz").write_bytes(gzip.compress((line + "\n").encode()))
+
+
+def test_prune_raw_deletes_only_safe_old_days(  # noqa: PLR0915
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Retencja archiwum surowego (decyzja M42, recenzja): usuwa dzień starszy niż `keep_days`
+    tylko z gotowymi tabelami, z gotowym dniem następnym, bez plików dopisanych po kompaktacji
+    i przy co najmniej `keep_days` nowszych dniach; nagłówki uruchomień i znacznik zostają."""
+    import os  # noqa: PLC0415
+
+    from goatcash.stream._impl import compact  # noqa: PLC0415
+
+    root, out = tmp_path / "stream", tmp_path / "parquet"
+    feed = Feed(symbols=("BTC-USDT",), stables=(), exchanges=("okx", "bybit"))
+    today = date(2026, 12, 31)  # keep 3: granica 2026-12-28
+
+    def d(n: int) -> date:
+        return date(2026, 12, n)
+
+    deletable = [d(1), d(12), d(27)]
+    not_done, next_not_done, late_file, boundary = d(5), d(7), d(10), d(28)
+    for exchange in ("okx", "bybit"):
+        for day in [
+            *deletable,
+            not_done,
+            next_not_done,
+            d(8),
+            late_file,
+            boundary,
+            *map(d, (29, 30, 31)),
+        ]:
+            _run_file(root / exchange / day.isoformat(), "5", None)
+        (root / exchange / "20261201").mkdir()  # fromisoformat to przyjmuje: nie ruszamy
+    _run_file(root / "okx" / d(1).isoformat(), "77", ["ETH-USDT"])  # nagłówek długiego procesu
+    _run_file(root / "okx" / d(29).isoformat(), "77", None)
+    (root / "news" / d(1).isoformat()).mkdir(parents=True)
+    (root / "stats" / d(1).isoformat()).mkdir(parents=True)
+    outside = tmp_path / "poza"
+    outside.mkdir()
+    (outside / "plik").write_text("x")
+    (root / "okx" / "2026-11-30").symlink_to(outside)
+    for day in [*deletable, next_not_done, late_file, boundary, date(2026, 11, 30)]:
+        _done_day(out, day)
+    marker = out / "_done" / f"{late_file.isoformat()}.json"
+    old = marker.stat().st_mtime - 100
+    os.utime(marker, (old, old))  # plik dnia nowszy niż znacznik: dopisany po kompaktacji
+
+    assert prune_raw(root, out, feed, None, today) == []
+    assert json.loads((out / "_retention.json").read_text())["raw_keep_days"] is None
+    expected = [f"{e}/{day.isoformat()}" for e in ("bybit", "okx") for day in deletable]
+    assert prune_raw(root, out, feed, 3, today, dry_run=True) == expected
+    assert (root / "okx" / d(1).isoformat()).is_dir()  # próba niczego nie usuwa
+    # pełny dysk: polityki nie da się zapisać, ale usuwanie i tak działa (recenzja, uwaga 3)
+    (out / "_retention.json").unlink()
+    (out / "_retention.json").mkdir()
+    with caplog.at_level("WARNING", logger="goatcash.stream"):
+        removed = prune_raw(root, out, feed, 3, today, now_ms=D0)
+    assert removed == expected
+    for exchange in ("okx", "bybit"):
+        for day in deletable:
+            assert not (root / exchange / day.isoformat()).exists()
+        for day in (not_done, next_not_done, d(8), late_file, boundary):
+            assert (root / exchange / day.isoformat()).is_dir(), (exchange, day)
+        assert (root / exchange / "20261201").is_dir()
+    assert (root / "news" / d(1).isoformat()).is_dir()
+    assert (root / "stats" / d(1).isoformat()).is_dir()
+    assert (outside / "plik").exists()
+    assert "bez gotowych tabel Parquet" in caplog.text
+    assert "dzień następny bez gotowych tabel Parquet" in caplog.text
+    assert "pliki dopisane po kompaktacji" in caplog.text
+    assert "zapis polityki nieudany" in caplog.text
+    # nagłówek długiego procesu przeżył dzień: dalsze dni dalej znają jego pary
+    assert json.loads((out / "_runs" / "okx.77.json").read_text())["symbols"] == ["ETH-USDT"]
+    assert "ETH-USDT" in day_feed(root, d(29), feed, out).symbols
+    # podbicie wersji: dni po retencji zostają widoczne, dni z archiwum czekają na przeliczenie
+    monkeypatch.setattr(compact, "VERSION", VERSION + 1)
+    assert is_done(out, d(1))
+    assert not is_done(out, boundary)
+    assert d(1) in done_days(out)
+    monkeypatch.setattr(compact, "VERSION", VERSION)
+    with pytest.raises(ValueError, match="co najmniej 2 dni"):
+        prune_raw(root, out, feed, 1, today)
+
+
+def test_prune_raw_keeps_window_when_clock_jumps_forward(tmp_path: Path) -> None:
+    """Skok zegara w przód: bez `keep_days` nowszych katalogów dni nic nie znika."""
+    root, out = tmp_path / "stream", tmp_path / "parquet"
+    feed = Feed(symbols=("BTC-USDT",), stables=(), exchanges=("okx",))
+    for n in (1, 2, 3):
+        _run_file(root / "okx" / date(2026, 12, n).isoformat(), "5", None)
+        _done_day(out, date(2026, 12, n))
+    assert prune_raw(root, out, feed, 3, date(2027, 6, 1)) == []
+    assert prune_raw(root, out, feed, 2, date(2027, 6, 1)) == ["okx/2026-12-01"]
+
+
+def test_compact_cli_passes_retention_and_rejects_too_short(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from goatcash.stream import __main__ as cli  # noqa: PLC0415
+
+    seen: list[tuple[object, ...]] = []
+
+    def fake(*args: object) -> int:
+        seen.append(args)
+        return 0
+
+    monkeypatch.setattr(cli, "run_compact_from_args", fake)
+    base = ["compact", "--root", str(tmp_path), "--out", str(tmp_path / "p")]
+    assert cli.main([*base, "--raw-keep-days", "30"]) == 0
+    assert seen[-1][3:] == (30, False)
+    assert cli.main([*base, "--raw-keep-days", "30", "--raw-prune-dry-run"]) == 0
+    assert seen[-1][3:] == (30, True)
+    assert cli.main(base) == 0
+    assert seen[-1][3:] == (None, False)
+    with pytest.raises(SystemExit):
+        cli.main([*base, "--raw-keep-days", "1"])
+
+
+def test_service_pass_compacts_then_prunes_with_configured_retention(tmp_path: Path) -> None:
+    """Przebieg usługi przekazuje retencję z opcji do `prune_raw` (mutacja „None w pętli”)."""
+    from goatcash.stream._impl.compact import compact_and_prune  # noqa: PLC0415
+
+    root, out = tmp_path / "stream", tmp_path / "parquet"
+    feed = Feed(symbols=("BTC-USDT",), stables=(), exchanges=("okx",))
+    for n in (1, 2, 3, 4):
+        _run_file(root / "okx" / date(2026, 12, n).isoformat(), "5", None)
+        _done_day(out, date(2026, 12, n))
+    now = int(datetime(2026, 12, 5, 12, tzinfo=UTC).timestamp() * 1000)
+    compact_and_prune(root, out, feed, now, 2, False)
+    assert not (root / "okx" / "2026-12-01").exists()
+    assert (root / "okx" / "2026-12-03").is_dir()
+    policy = json.loads((out / "_retention.json").read_text())
+    assert policy == {"dry_run": False, "raw_keep_days": 2, "written_at_ms": now}
