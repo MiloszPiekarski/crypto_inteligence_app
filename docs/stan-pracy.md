@@ -101,6 +101,16 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   `test_signals_s22_research.py` (8, 10 mutacji wykrytych), niezależne przeliczenie zgodne.
   Karta S22 w sekcji „Co sprawdziliśmy” na `/sygnaly` (sekcja z PR #368). Gałąź
   `claude/E19-S22-dvol`.
+- **S23 (decyzje S42, S43, 18.12.2026):** plan zakresu z granic dotknięcia S10a (kupno
+  z limitem na dolnej granicy 24 h, sprzedaż na górnej, wyjście po powrocie albo po 24 h).
+  Preregistracja `docs/praca/preregistracja-s23.md` (commit `0c2c36d`) przed kodem. Formalnie
+  R1 i R2 (long) przechodzą, ale niezależna kontrola: miara z preregistracji nie da się
+  zrealizować; w mierze 1/N 2026 r. ujemny, przy ostrożnym wypełnieniu p5 < 0, więc „Brak
+  sygnału” (`docs/praca/raport-sygnaly-s23.md`). Efekt ocalałych sprawdzony (38 monet z LUNA,
+  FTT, XMR): nie tłumaczy wyniku. **Do zrobienia po 01.08.2027:** test potwierdzający R2
+  (`docs/praca/preregistracja-s23b.md`): pobrać świece 20 par, `START` 2026-12-17,
+  `EXIT_MAX` 2027-08-01, uruchomić `s23_zakres.py` i `s23_dodatkowe.py`. Testy
+  `test_signals_s23_research.py` (12, 19 mutacji wykrytych). Gałąź `claude/E19-S23-zakres`.
 
 Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
 `claude/E19-S16-tryb-cienia` (dziennik cienia, na S14, PR #351), `claude/E19-S17-nowe-zrodla`

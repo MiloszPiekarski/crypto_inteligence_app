@@ -792,7 +792,7 @@ export type Badanie = {
   raport: string;
 };
 
-// Co sprawdziliśmy (S15, S19, S21, S22): liczby przepisane z raportów w `docs/praca/`; każde
+// Co sprawdziliśmy (S15, S19, S21, S22, S23): liczby przepisane z raportów w `docs/praca/`; każde
 // badanie ma preregistrację albo zapisany przed testem warunek zaliczenia. Wynik negatywny
 // pokazujemy tak samo jak pozytywny (ADR-0011, pkt 2: „liczby raportujemy uczciwie”).
 export const BADANIA: readonly Badanie[] = [
@@ -827,5 +827,13 @@ export const BADANIA: readonly Badanie[] = [
     wynik:
       "0 z 4 hipotez przechodzi. Trafność 46–51% (67–94 transakcji), czyli tyle co bez żadnej informacji; wynik szedł za trendem rynku (zysk w latach wzrostów 2023–2024, strata w spadkach 2022 i 2026), a nie za sygnałem z opcji. Po korekcie Holma najniższe p = 0,86.",
     raport: "docs/praca/raport-sygnaly-s22.md",
+  },
+  {
+    krok: "S23",
+    tytul: "Zlecenia z limitem na granicach dotknięcia: kup daleko pod ceną, sprzedaj po powrocie",
+    co: "4 hipotezy zapisane przed kodem: codziennie kup z limitem na dolnej granicy „w ciągu 24 h ani razu poniżej” (pewność 90% albo 95%) albo sprzedaj na górnej, zamknij po powrocie do ceny z chwili decyzji albo po 24 h; 20 par, 2021–2026, koszt 0,20%; potem niezależne przeliczenie i 18 monet, które upadły (LUNA, FTT, XMR i inne).",
+    wynik:
+      "Brak sygnału. Według miary z preregistracji kupno przechodzi (trafność dni 69–72%), ale niezależna kontrola wykazała, że tej miary nie da się zrealizować w portfelu. W portfelu, który da się prowadzić, zysk był w latach 2021–2025 (ok. +0,9% na transakcję przy granicy 95%), a w 2026 r. zniknął; przy ostrożnym wypełnieniu zleceń pewność przewagi spada poniżej progu. Test potwierdzający na danych od 17.12.2026 jest zapisany z góry (wynik po 01.08.2027).",
+    raport: "docs/praca/raport-sygnaly-s23.md",
   },
 ];
