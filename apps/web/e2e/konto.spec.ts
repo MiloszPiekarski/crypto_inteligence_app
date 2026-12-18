@@ -974,6 +974,10 @@ test("TOTP: włączenie z kodem z aplikacji, logowanie hasłem wymaga kodu, kod 
   await expect(page.getByTestId("totp-wlacz")).toBeVisible();
   // powiadomienie e-mail o włączeniu drugiego składnika (recenzja 02 C, R3)
   await wiadomosc(kto.email, /nowy sposób logowania/);
+  // i o jego wyłączeniu (E6): link do strony konta, bez tokenu
+  const wylaczenie = await wiadomosc(kto.email, /wyłączono weryfikację dwuetapową/);
+  expect(wylaczenie.tekst).toContain("wyłączono weryfikację dwuetapową (TOTP)");
+  expect(link(wylaczenie)).toBe("/konto?sekcja=bezpieczenstwo");
 });
 
 test("passkey: dodanie kluczem wirtualnym, logowanie bez hasła, usunięcie", async ({ browser }) => {
@@ -984,7 +988,7 @@ test("passkey: dodanie kluczem wirtualnym, logowanie bez hasła, usunięcie", as
   await gosc(page, kto.ip);
   const cdp = await kontekst.newCDPSession(page);
   await cdp.send("WebAuthn.enable");
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
     options: {
       protocol: "ctap2",
       transport: "internal",
@@ -999,8 +1003,20 @@ test("passkey: dodanie kluczem wirtualnym, logowanie bez hasła, usunięcie", as
   const dodaj = page.getByTestId("passkey-dodaj");
   await poHydratacji(dodaj);
   await dodaj.getByLabel("Nazwa klucza (np. „Laptop”)").fill("Wirtualny");
+  // ponowne potwierdzenie hasłem (recenzja 02 C, R3): złe hasło zatrzymuje przed WebAuthn,
+  // klucz wirtualny nie dostaje żadnego żądania
+  await dodaj.getByLabel("Hasło", { exact: true }).fill("złe hasło 2026 xx");
+  await dodaj.getByRole("button", { name: "Dodaj klucz (passkey)" }).click();
+  await expect(dodaj.locator('[data-stan="blad"]')).toContainText("Hasło jest niepoprawne");
+  const { credentials } = await cdp.send("WebAuthn.getCredentials", { authenticatorId });
+  expect(credentials).toHaveLength(0);
+  await expect(page.getByTestId("passkeys").locator("li")).toHaveCount(0);
+  await dodaj.getByLabel("Hasło", { exact: true }).fill(HASLO);
   await dodaj.getByRole("button", { name: "Dodaj klucz (passkey)" }).click();
   await expect(dodaj.locator('[data-stan="ok"]')).toContainText("Klucz dodany");
+  expect((await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials).toHaveLength(
+    1,
+  );
   await page.reload();
   await gotowyWidok(page);
   await expect(page.getByTestId("passkeys")).toContainText("Wirtualny");
@@ -1018,6 +1034,57 @@ test("passkey: dodanie kluczem wirtualnym, logowanie bez hasła, usunięcie", as
   await page.getByRole("button", { name: "Usuń klucz" }).click();
   await expect(page.getByTestId("passkeys").locator("li")).toHaveCount(0);
   await kontekst.close();
+});
+
+test("passkey na koncie Google z TOTP: potwierdzenie kodem z aplikacji (recenzja 02 C, R3)", async ({
+  page,
+}) => {
+  await nowaKoza(page);
+  // klucz wirtualny: przeglądarka nie pokaże okna systemowego, gdy ceremonia jednak ruszy
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+    },
+  });
+  await page.goto("/konto?sekcja=bezpieczenstwo");
+  await gotowyWidok(page);
+  const wlacz = page.getByTestId("totp-wlacz");
+  await poHydratacji(wlacz);
+  // konto bez hasła: TOTP bez pola hasła (allowPasswordless, świeża sesja)
+  await expect(wlacz.getByLabel("Hasło", { exact: true })).toHaveCount(0);
+  await wlacz.getByRole("button", { name: "Włącz weryfikację dwuetapową" }).click();
+  const sekret = (await page.getByTestId("totp-sekret").textContent())?.trim() ?? "";
+  const potwierdz = page.getByTestId("totp-potwierdz");
+  await potwierdz.getByLabel("Kod z aplikacji (6 cyfr)").fill(kodTotp(sekret));
+  await potwierdz.getByRole("button", { name: "Potwierdź i włącz" }).click();
+  await expect(page.getByTestId("totp-wlaczone")).toBeVisible();
+
+  const dodaj = page.getByTestId("passkey-dodaj");
+  await poHydratacji(dodaj);
+  await expect(dodaj.getByLabel("Hasło", { exact: true })).toHaveCount(0);
+  const kod = dodaj.getByLabel("Kod z aplikacji (6 cyfr)");
+  await kod.fill(kodTotp(sekret) === "000000" ? "111111" : "000000");
+  await dodaj.getByRole("button", { name: "Dodaj klucz (passkey)" }).click();
+  await expect(dodaj.locator('[data-stan="blad"]')).toContainText("Kod jest niepoprawny");
+  expect((await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials).toHaveLength(
+    0,
+  );
+  // dobry kod przechodzi potwierdzenie; dalej ceremonia WebAuthn, która na adresie IP nie
+  // ruszy (passkeys w trybie testowym tylko na localhost, test wyżej), więc klucza nie ma
+  await kod.fill(kodTotp(sekret));
+  await dodaj.getByRole("button", { name: "Dodaj klucz (passkey)" }).click();
+  await expect(dodaj.locator('[data-stan="blad"]')).toContainText(
+    "Dodanie klucza przerwane albo nieobsługiwane",
+  );
+  expect((await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials).toHaveLength(
+    0,
+  );
 });
 
 // --- Pełny E6 (rozmowa 02): profil z API, zgody, konto zablokowane, panel administratora ----

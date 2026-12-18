@@ -3,7 +3,11 @@
 #   1. nmap z runnera GitHub (spoza Cloudflare) na publiczne IP serwerów: wszystkie porty TCP
 #      zamknięte albo filtrowane (443 platformy przyjmuje tylko zakresy Cloudflare);
 #   2. nmap na api.goatcash.app (Cloudflare): 443 otwarty, test dymny /v1/health;
-#   3. Lynis na obu serwerach przez sondę (klucz z wymuszonym poleceniem, sudo tylko na Lynis).
+#   3. Lynis na obu serwerach przez sondę (klucz z wymuszonym poleceniem, sudo tylko na Lynis);
+#   4. OWASP ZAP baseline (skan pasywny: pająk i analiza odpowiedzi, bez ataków) na
+#      app.goatcash.app i api.goatcash.app przez Cloudflare: 0 alertów wysokich (E6-12,
+#      rozmowa 02 ścieżki produktu). Skan aktywny API jest w bramce G6 na lokalnej instancji
+#      (`make api-zap-test`); pełny skan stagingu to E15-2.
 # Adresy publiczne: zmienne środowiska `staging-readonly` (wyjścia `terraform output`).
 name: external-scan
 
@@ -50,6 +54,36 @@ jobs:
           body="$(curl -fsS --max-time 10 https://api.goatcash.app/v1/health)"
           grep -q '"status":"ok"' <<<"$body" || { echo "FAIL /v1/health"; exit 1; }
           echo "PASS 443 przez Cloudflare, /v1/health ok"
+      - name: OWASP ZAP baseline na app.goatcash.app i api.goatcash.app (0 alertów wysokich)
+        env:
+          ZAP_IMAGE: zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+        run: |
+          mkdir -p zap && chmod 777 zap
+          for url in https://app.goatcash.app https://api.goatcash.app/v1/health; do
+            name="$(cut -d/ -f3 <<<"$url")"
+            # kod wyjścia zap-baseline (1: FAIL, 2: WARN) nie decyduje; decyduje liczba alertów
+            docker run --rm -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
+              zap-baseline.py -t "$url" -m 2 -J "zap-$name.json" -I || true
+            [ -s "zap/zap-$name.json" ] || { echo "FAIL ZAP ($name): brak raportu"; exit 1; }
+          done
+          python3 - zap/zap-*.json <<'PY'
+          import json
+          import sys
+
+          high = 0
+          for path in sys.argv[1:]:
+              report = json.load(open(path, encoding="utf-8"))
+              alerts = [a for site in report.get("site", []) for a in site.get("alerts", [])]
+              counts = {r: sum(1 for a in alerts if a.get("riskcode") == r) for r in "3210"}
+              print(f"{path}: wysokie {counts['3']}, średnie {counts['2']}, niskie {counts['1']}")
+              for a in alerts:
+                  if a.get("riskcode") in ("3", "2"):
+                      print(f"  [{a.get('riskdesc')}] {a.get('name')} ({a.get('count')} wystąpień)")
+              high += counts["3"]
+          if high:
+              sys.exit(f"FAIL ZAP: {high} alertów wysokich")
+          print("PASS ZAP baseline: 0 alertów wysokich")
+          PY
       - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}

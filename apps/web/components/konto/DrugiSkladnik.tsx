@@ -118,20 +118,24 @@ export function WlaczenieTotp({ haslo }: { haslo: boolean }) {
 }
 
 /** Dodanie passkey (E6-2): ceremonia WebAuthn w przeglądarce, opcje i weryfikacja w akcjach
- * serwera panelu. */
-export function NowyPasskey() {
+ * serwera panelu. Przed ceremonią ponowne potwierdzenie (recenzja 02 C, R3): hasło konta, a na
+ * koncie bez hasła z włączonym TOTP kod z aplikacji (rodzaj sprawdza też serwer). */
+export function NowyPasskey({ haslo, totp }: { haslo: boolean; totp: boolean }) {
   const [stan, setStan] = useState<{ rodzaj: "ok" | "blad"; tekst: string } | null>(null);
   const [wTrakcie, start] = useTransition();
   const [nazwa, setNazwa] = useState("");
+  const [potwierdzenie, setPotwierdzenie] = useState("");
   const [gotowy, setGotowy] = useState(false);
   useEffect(() => setGotowy(true), []);
+  const pole = haslo ? "haslo" : totp ? "kod" : null;
   const dodaj = () =>
     start(async () => {
-      const opcje = await opcjeNowegoPasskey();
+      const opcje = await opcjeNowegoPasskey(pole ? { [pole]: potwierdzenie } : {});
       if ("blad" in opcje) {
         setStan({ rodzaj: "blad", tekst: opcje.blad });
         return;
       }
+      setPotwierdzenie("");
       try {
         const odpowiedz = await startRegistration({
           optionsJSON: opcje.opcje,
@@ -147,7 +151,16 @@ export function NowyPasskey() {
       }
     });
   return (
-    <div className="formularz" data-testid="passkey-dodaj" data-gotowy={gotowy ? "tak" : "nie"}>
+    <form
+      className="formularz"
+      aria-label="Dodanie klucza passkey"
+      data-testid="passkey-dodaj"
+      data-gotowy={gotowy ? "tak" : "nie"}
+      onSubmit={(e) => {
+        e.preventDefault();
+        dodaj();
+      }}
+    >
       <div className="pole-formularza">
         <label htmlFor="passkey-nazwa">Nazwa klucza (np. „Laptop”)</label>
         <input
@@ -158,7 +171,37 @@ export function NowyPasskey() {
           onChange={(e) => setNazwa(e.target.value)}
         />
       </div>
-      <button type="button" className="przycisk" onClick={dodaj} disabled={wTrakcie}>
+      {pole === "haslo" ? (
+        <div className="pole-formularza">
+          <label htmlFor="passkey-haslo">Hasło</label>
+          <input
+            id="passkey-haslo"
+            type="password"
+            className="pole"
+            autoComplete="current-password"
+            maxLength={200}
+            required
+            value={potwierdzenie}
+            onChange={(e) => setPotwierdzenie(e.target.value)}
+          />
+        </div>
+      ) : pole === "kod" ? (
+        <div className="pole-formularza">
+          <label htmlFor="passkey-kod">Kod z aplikacji (6 cyfr)</label>
+          <input
+            id="passkey-kod"
+            className="pole"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9]{6}"
+            maxLength={6}
+            required
+            value={potwierdzenie}
+            onChange={(e) => setPotwierdzenie(e.target.value)}
+          />
+        </div>
+      ) : null}
+      <button type="submit" className="przycisk" disabled={wTrakcie}>
         Dodaj klucz (passkey)
       </button>
       {stan ? (
@@ -170,7 +213,7 @@ export function NowyPasskey() {
           {stan.tekst}
         </p>
       ) : null}
-    </div>
+    </form>
   );
 }
 

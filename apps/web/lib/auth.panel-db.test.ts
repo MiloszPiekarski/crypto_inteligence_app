@@ -2,6 +2,7 @@
 import { betterAuth } from "better-auth";
 import { makeSignature } from "better-auth/crypto";
 import { expect, it } from "vitest";
+import { dziennikPg } from "@/lib/audyt";
 import { opcje, sprzatnij, usunLinkiKonta } from "@/lib/auth";
 
 /** G6p2: konto bazy panelu `goatcash_panel` (ensure-writer-role.sh panel) wystarcza Better Auth.
@@ -13,7 +14,7 @@ import { opcje, sprzatnij, usunLinkiKonta } from "@/lib/auth";
  * przy podpisie JWT dla API), a od 08.12.2026 „Moje konto”: hasło (konto `credential`:
  * zapis, zmiana), token nowego hasła (weryfikacja: zapis i zużycie), potwierdzenie adresu,
  * wylogowanie pozostałych sesji, odłączenie Google (usunięcie wiersza konta) i usunięcie linków
- * nowego hasła przy usuwaniu konta (K4). Ograniczenie (recenzja wdrożenia logowania, R9): kroki idą przez
+ * nowego hasła przy usuwaniu konta (K4), a od E6-7 wpis dziennika audytu. Ograniczenie (recenzja wdrożenia logowania, R9): kroki idą przez
  * `internalAdapter`, nie przez prawdziwą trasę `/callback/google` (ta wymaga Google albo atrapy
  * OIDC; tę ścieżkę sprawdza Playwright `auth-e2e-test` na koncie właściciela bazy). Uprawnienia
  * konta są na całych tabelach, więc trasa nie potrzebuje innych praw niż te same operacje. */
@@ -147,5 +148,14 @@ it.skipIf(!url)("Better Auth działa kontem goatcash_panel", async () => {
   expect((await a.findAccounts(user.id)).every((k) => !k.idToken)).toBe(true);
   await a.deleteAccount(account.id);
   expect((await a.findAccounts(user.id)).map((k) => k.id)).toEqual([haslo.id]);
+  // dziennik audytu (E6-7): konto panelu dopisuje do `audit_log` tą samą pulą (tylko INSERT
+  // czterech kolumn; odczyt, zmiana i usunięcie: test_panel_role_db.py)
+  const pula = o.database as unknown as Parameters<typeof dziennikPg>[0];
+  await dziennikPg(pula).zapisz({
+    actor: user.id,
+    action: "logowanie",
+    target: user.id,
+    details: { sposob: "google" },
+  });
   await (o.database as { end: () => Promise<void> }).end();
 });

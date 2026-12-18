@@ -10,6 +10,17 @@ import { memoryAdapter } from "better-auth/adapters/memory";
 import { nextCookies } from "better-auth/next-js";
 import { genericOAuth, jwt, twoFactor } from "better-auth/plugins";
 import { Pool } from "pg";
+import {
+  audyt,
+  type Dziennik,
+  dziennikPg,
+  dziennikWPamieci,
+  wpisNowegoKonta,
+  wpisOdlaczenia,
+  wpisResetuHasla,
+  wpisUsunieciaSesji,
+  zapiszBezpiecznie,
+} from "@/lib/audyt";
 import { atrapaOidc } from "@/lib/oidc";
 import { konfiguracjaPoczty, type Poczta, wiadomosc, wyslijWTle } from "@/lib/poczta";
 
@@ -173,7 +184,7 @@ export async function bezIdTokenu<T extends { idToken?: string | null }>(konto: 
 }
 
 /** Opcje rejestracji e-mailem; wyłączona bez poczty. Linki prowadzą do `/konto` w panelu. */
-function opcjeEmail(adres: string, poczta: Poczta | null) {
+function opcjeEmail(adres: string, poczta: Poczta | null, dziennik: Dziennik) {
   if (!poczta) return { emailAndPassword: { enabled: false } } as const;
   const link = (parametr: string, token: string) =>
     `${adres}/konto?${parametr}=${encodeURIComponent(token)}`;
@@ -199,6 +210,8 @@ function opcjeEmail(adres: string, poczta: Poczta | null) {
       // konto założone na cudzy adres przestaje mieć hasło napastnika (ochrona przed przejęciem
       // konta przed jego założeniem przez właściciela adresu)
       onPasswordReset: async ({ user }: { user: { id: string; emailVerified: boolean } }) => {
+        // Better Auth woła to po zmianie hasła (E6-7: dziennik audytu)
+        await zapiszBezpiecznie(dziennik, wpisResetuHasla(user.id));
         if (user.emailVerified) return;
         const ctx = await auth().$context;
         await ctx.internalAdapter.updateUser(user.id, { emailVerified: true });
@@ -251,11 +264,17 @@ function opcjeEmail(adres: string, poczta: Poczta | null) {
 
 /** Opcje Better Auth (wspólne dla panelu i kontroli `auth-schema-drift`, która porównuje schemat
  * wymagany przez te opcje z bazą po migracjach Alembic). */
-export function opcje(env: NodeJS.ProcessEnv) {
+export function opcje(env: NodeJS.ProcessEnv, dziennikAudytu?: Dziennik) {
   const atrapa = atrapaOidc(env);
   const adres = origin(env.BETTER_AUTH_URL, atrapa !== null);
   const poczta = konfiguracjaPoczty(env);
-  const email = opcjeEmail(adres, poczta);
+  // jedna pula dla Better Auth i dziennika audytu (E6-7): konto `goatcash_panel` ma limit
+  // połączeń, a wpis to jedno krótkie zapytanie po endpoincie, który tej puli już użył
+  const pula = atrapa ? null : new Pool({ connectionString: env.AUTH_DATABASE_URL, max: 5 });
+  // `dziennikAudytu`: tylko testy jednostkowe (wpisy do sprawdzenia)
+  const dziennik = dziennikAudytu ?? (pula ? dziennikPg(pula) : dziennikWPamieci());
+  const email = opcjeEmail(adres, poczta, dziennik);
+  const powiadomienie = poczta ? nowySposob(adres, poczta) : null;
   // WebAuthn nie przyjmuje adresu IP jako domeny (rpID), więc w trybie testowym (tylko pętla
   // zwrotna, `atrapaOidc`) passkeys działają na `localhost` z tym samym portem
   const lokalny = atrapa && adres ? adres.replace("://127.0.0.1", "://localhost") : null;
@@ -279,17 +298,37 @@ export function opcje(env: NodeJS.ProcessEnv) {
           two_factor: [],
           passkey: [],
         })
-      : new Pool({ connectionString: env.AUTH_DATABASE_URL, max: 5 }),
+      : (pula as Pool),
     ...email,
     databaseHooks: {
       account: {
         create: {
           before: bezIdTokenu,
-          ...(poczta ? { after: nowySposob(adres, poczta) } : {}),
+          after: async (
+            konto: { userId: string; providerId: string },
+            kontekst: GenericEndpointContext | null,
+          ) => {
+            const ctx = kontekst?.context;
+            // tylko w endpointach Better Auth (callback Google, ustawienie hasła)
+            if (!ctx) return;
+            try {
+              const sposoby = await ctx.internalAdapter.findAccounts(konto.userId);
+              await zapiszBezpiecznie(dziennik, wpisNowegoKonta(konto, sposoby.length));
+            } catch (e) {
+              console.error("audyt: odczyt kont nieudany", e instanceof Error ? e.name : "");
+            }
+            await powiadomienie?.(konto, kontekst);
+          },
         },
         update: {
           before: async (konto: { idToken?: string | null }) =>
             "idToken" in konto ? bezIdTokenu(konto) : undefined,
+        },
+        delete: {
+          after: async (
+            konto: { userId: string; providerId: string },
+            kontekst: GenericEndpointContext | null,
+          ) => zapiszBezpiecznie(dziennik, wpisOdlaczenia(konto, kontekst?.path)),
         },
       },
       session: {
@@ -303,6 +342,12 @@ export function opcje(env: NodeJS.ProcessEnv) {
               console.error("sesja: sprzatanie nieudane", e instanceof Error ? e.name : "");
             }
           },
+        },
+        // wylogowanie: `/sign-out` usuwa sesję przed hakiem endpointu, więc konto zna tylko
+        // usuwany wiersz
+        delete: {
+          after: async (sesja: { userId: string }, kontekst: GenericEndpointContext | null) =>
+            zapiszBezpiecznie(dziennik, wpisUsunieciaSesji(sesja, kontekst?.path)),
         },
       },
     },
@@ -400,6 +445,9 @@ export function opcje(env: NodeJS.ProcessEnv) {
         // (recenzja 02 C, R5)
         authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
       }),
+      // dziennik audytu (E6-7): za `twoFactor` i `passkey`, bo haki `after` wtyczek idą
+      // w kolejności tej listy (logowanie czekające na kod TOTP ma już `newSession = null`)
+      audyt(dziennik),
       nextCookies(),
     ],
   } satisfies BetterAuthOptions;
