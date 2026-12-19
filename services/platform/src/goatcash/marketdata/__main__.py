@@ -14,12 +14,31 @@ from __future__ import annotations
 
 import argparse
 import os
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from goatcash.marketdata._impl.probe import run_probe
+from goatcash.marketdata._impl.ratelimit import SourceLimiter, limited_call, limiters_from_url
 from goatcash.marketdata._impl.record import record
 from goatcash.marketdata._impl.sources import SOURCES
 from goatcash.marketdata._impl.universe import load_universe
+
+_LIMITERS: list[Callable[[str], SourceLimiter]] = []
+
+
+def _limiters() -> Callable[[str], SourceLimiter]:
+    """Wspólne limity zapytań procesu (E4-8): jeden kubełek na giełdę w Valkey."""
+    if not _LIMITERS:
+        _LIMITERS.append(limiters_from_url(os.environ.get("GOATCASH_VALKEY_URL")))
+    return _LIMITERS[0]
+
+
+Call = Callable[[str, dict[str, str]], dict[str, Any]]
+
+
+def _limited(call: Call, source: str) -> Call:
+    return limited_call(call, _limiters()(source))
 
 
 def ingest_main() -> int:
@@ -31,7 +50,12 @@ def ingest_main() -> int:
     producer = f"ingest@{package_version()}"
     store = PostgresStore(connect(env("GOATCASH_DATABASE_URL")))
     universe = load_universe()
-    sources = {name: cls() for name, cls in SOURCES.items() if name in universe.exchanges}
+    limit = _limiters()
+    sources = {
+        name: cls(limiter=limit(name))
+        for name, cls in SOURCES.items()
+        if name in universe.exchanges
+    }
     ing = Ingest(store=store, sources=sources, universe=universe, producer=producer)
     print(f"ingest: start {producer}, {len(universe.symbols)} par, giełdy {universe.exchanges}")
     paused = os.environ.get("GOATCASH_INGEST_PAUSED", "0") == "1"
@@ -63,8 +87,8 @@ def derivatives_job(universe: object) -> object:
 
     assert isinstance(universe, Universe)  # noqa: S101
     sources = [
-        OkxDerivatives(ccxt_call(ccxt.okx({"enableRateLimit": True}))),
-        BybitDerivatives(ccxt_call(ccxt.bybit({"enableRateLimit": True}))),
+        OkxDerivatives(_limited(ccxt_call(ccxt.okx({"enableRateLimit": True})), "okx")),
+        BybitDerivatives(_limited(ccxt_call(ccxt.bybit({"enableRateLimit": True})), "bybit")),
     ]
     store = PostgresDerivativesStore(connect(env("GOATCASH_DATABASE_URL")), universe.quote.symbol)
     # S11 (decyzja S30): historia fundingu i premii Bybit od początku świec (trening carry)
@@ -89,8 +113,8 @@ def quarterly_job(universe: object) -> object:
     from goatcash.marketdata._impl.universe import Universe  # noqa: PLC0415
 
     assert isinstance(universe, Universe)  # noqa: S101
-    client = ccxt_call(ccxt.binance({"enableRateLimit": True}))
-    deribit = ccxt_call(ccxt.deribit({"enableRateLimit": True}))
+    client = _limited(ccxt_call(ccxt.binance({"enableRateLimit": True})), "binance")
+    deribit = _limited(ccxt_call(ccxt.deribit({"enableRateLimit": True})), "deribit")
     store = PostgresQuarterlyStore(connect(env("GOATCASH_DATABASE_URL")), universe.quote.symbol)
     # S25 (decyzja S45): Deribit ze spotem Binance tej samej świecy, jak w teście S24
     return QuarterlyJob(
@@ -116,7 +140,7 @@ def external_job(universe: object) -> object:
     return ExternalJob(
         store,
         [b.symbol for b in universe.bases],
-        binance=ccxt_call(ccxt.binance({"enableRateLimit": True})),
+        binance=_limited(ccxt_call(ccxt.binance({"enableRateLimit": True})), "binance"),
     )
 
 
