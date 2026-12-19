@@ -38,7 +38,7 @@ const OPISY: Record<string, [string, Rodzaj]> = {
   prob_trend_down: ["Szansa: trend spadkowy", "procent1"],
   prob_range: ["Szansa: ruch boczny", "procent1"],
   prob_high_volatility: ["Szansa: wysoka zmienność", "procent1"],
-  prob_crisis: ["Szansa: kryzys", "procent1"],
+  prob_crisis: ["Szansa: skrajne wahania", "procent1"],
   k: ["Liczba podobnych sytuacji w historii", "calkowita"],
   n_up: ["W tym zakończonych wzrostem po 24 h", "calkowita"],
   first_analog: ["Najstarsza podobna sytuacja", "czas"],

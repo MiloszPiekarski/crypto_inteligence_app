@@ -87,7 +87,7 @@ export default async function PrzegladRynku({
             <div className="kino-panel kino-stat" data-kino-panel data-testid="karta-rezim">
               <p className="kino-stat__etykieta">
                 Stan rynku (BTC){" "}
-                <Podpowiedz tresc="Stan rynku rozpoznany przez model dla BTC: trend wzrostowy, trend spadkowy, ruch boczny, wysoka zmienność albo kryzys." />
+                <Podpowiedz tresc="Stan rynku rozpoznany przez model dla BTC: trend wzrostowy, trend spadkowy, ruch boczny, wysoka albo skrajna zmienność. To stan modelu statystycznego bez sprawdzonej trafności." />
               </p>
               {p.rezimBtc ? (
                 <p className="kino-stat__wartosc kino-stat__wartosc--slowo">{rezim(p.rezimBtc)}</p>

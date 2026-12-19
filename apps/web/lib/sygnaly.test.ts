@@ -8,12 +8,14 @@ import sygnalyBrak from "@/e2e/fixtures/signals-brak.json";
 import { procent } from "@/lib/format";
 import {
   BADANIA,
+  BEZ_POTWIERDZENIA,
   carryLataSlowami,
   carryNaZywo,
   carryTreningSlowami,
   carryTypSlowami,
   cienSlowami,
   czynnosc,
+  DNI_POTWIERDZENIA,
   dataDnia,
   kapitalZCiasteczka,
   krokiCarry,
@@ -28,6 +30,7 @@ import {
   POWODY,
   pewneNaMiesiac,
   pewnePrognozy,
+  potwierdzonaNaZywo,
   powodyTypu,
   prognozaFundingu,
   prognozOdmiana,
@@ -195,7 +198,7 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
     const b90 = f24.confident.bands.find((b) => b.level === 0.9);
     expect(b90).toBeDefined();
     expect(t[0]).toContain("Wahania teraz: dużo niższe niż zwykle (poniżej 0,75 mediany");
-    expect(t[1]).toContain("Z 90% pewnością cena BTC za 24 godziny będzie między");
+    expect(t[1]).toContain("Pasmo 90%: cena BTC za 24 godziny między");
     expect(t[1]).toContain(`trafiało w ${procent(b90?.measured ?? 0, 1)} przypadków`);
     expect(t[1]).toContain(`w najgorszym roku w ${procent(b90?.worst_year ?? 0, 1)}`);
     expect(
@@ -217,9 +220,9 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
 
   it("recenzja S10a, W1: dno i sufit mówią o cenie za H, dotknięcie o całej drodze", () => {
     const t = pewnePrognozy(f7.confident, "BTC", 168);
-    expect(t.some((x) => /^Z 95% pewnością za 7 dni nie będzie niżej niż/.test(x))).toBe(true);
+    expect(t.some((x) => /^Dolna granica 95%: za 7 dni nie niżej niż/.test(x))).toBe(true);
     expect(
-      t.some((x) => x.startsWith("W ciągu 7 dni z 95% pewnością cena ani razu nie spadnie")),
+      t.some((x) => x.startsWith("Granica dotknięcia 95%: w ciągu 7 dni cena ani razu poniżej")),
     ).toBe(true);
     expect(t.some((x) => x.includes("Z 95% pewnością nie spadnie poniżej"))).toBe(false);
   });
@@ -282,12 +285,39 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
     ]);
   });
 
+  it("audyt 19.12.2026 (C6): „z X% pewnością” dopiero po 30 dniach decyzji na żywo", () => {
+    const c = f24.confident;
+    const b = c.bands.find((x) => x.level === 0.9);
+    expect(b).toBeDefined();
+    if (!b) return;
+    expect(DNI_POTWIERDZENIA).toBe(30);
+    const z = (dni: number) => ({
+      ...c,
+      bands: [{ ...b, live_cases: 20 * dni, live_hits: 18 * dni, live_days: dni }],
+      floors: [],
+      ceilings: [],
+      touch_floors: [],
+      touch_ceilings: [],
+    });
+    expect(potwierdzonaNaZywo({ ...b, live_days: 29 })).toBe(false);
+    expect(potwierdzonaNaZywo({ ...b, live_days: 30 })).toBe(true);
+    expect(potwierdzonaNaZywo({ ...b, live_days: null })).toBe(false);
+    const przed = pewnePrognozy(z(29), "BTC", 24).join(" ");
+    expect(przed).toContain("Pasmo 90%: cena BTC za 24 godziny między");
+    expect(przed).toContain(BEZ_POTWIERDZENIA);
+    expect(przed).not.toContain("pewnością");
+    const po = pewnePrognozy(z(30), "BTC", 24).join(" ");
+    expect(po).toContain("Z 90% pewnością cena BTC za 24 godziny będzie między");
+    expect(po).toContain("30 dni decyzji");
+    expect(po).not.toContain(BEZ_POTWIERDZENIA);
+  });
+
   it("S14: wynik na żywo przy prognozie i prognozy ukryte przez strażnika osobno", () => {
     const c = f24.confident;
     const shown = [...c.bands, ...c.floors, ...c.ceilings, ...c.touch_floors, ...c.touch_ceilings];
     expect(shown.length).toBeGreaterThan(0);
     // bez dziennika: tylko test
-    expect(pewnePrognozy(c, "BTC", 24).some((x) => x.includes("na żywo"))).toBe(false);
+    expect(pewnePrognozy(c, "BTC", 24).some((x) => x.includes("na żywo w ostatnich"))).toBe(false);
     const b0 = shown[0];
     if (!b0) return;
     expect(naZywo({ ...b0, live_cases: 0, live_hits: 0, live_days: 0 })).toBe("");
@@ -338,7 +368,7 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
       months: 35,
     };
     const z = pewneNaMiesiac({ ...m, ceilings: [b], omitted: 10 }, "BTC");
-    expect(z[0]).toContain("Z 95% pewnością za 30 dni nie będzie wyżej niż");
+    expect(z[0]).toContain("Górna granica 95%: za 30 dni nie wyżej niż");
     expect(z[1]).toContain("Pozostałe prognozy na 30 dni (10) pomijamy");
     expect(pewneNaMiesiac(null, "BTC")).toEqual([]);
   });
@@ -454,9 +484,7 @@ describe("prognoza fundingu (S10b)", () => {
     expect(t[0]).toContain("co 8 h");
     const b95 = f.bands.find((b) => b.level === 0.95);
     expect(b95).toBeDefined();
-    expect(
-      t.some((x) => x.startsWith("Z 95% pewnością stawka w kolejnym rozliczeniu wyniesie od")),
-    ).toBe(true);
+    expect(t.some((x) => x.startsWith("Pasmo 95%: stawka w kolejnym rozliczeniu od"))).toBe(true);
     expect(t.join(" ")).toContain(`trafiało w ${procent(b95?.measured ?? 0, 1)} przypadków`);
     expect(f.sign).toBeNull();
     expect(f.sign_omitted).toBe("nie_przeszedl_testu");
@@ -475,9 +503,7 @@ describe("prognoza fundingu (S10b)", () => {
     expect(f.sign?.level).toBeGreaterThanOrEqual(0.6);
     expect(f.sign?.level).toBeLessThanOrEqual(0.95);
     const t = prognozaFundingu(f, "ETH", "UTC");
-    expect(
-      t.some((x) => x.includes("pewnością stawka w kolejnym rozliczeniu będzie dodatnia")),
-    ).toBe(true);
+    expect(t.some((x) => x.includes("stawka w kolejnym rozliczeniu dodatnia"))).toBe(true);
     const niska = prognozaFundingu({ ...f, sign: null, sign_omitted: "ponizej_60" }, "ETH", "UTC");
     expect(niska.some((x) => x.includes("szansa jest poniżej 60%"))).toBe(true);
     const bez = prognozaFundingu({ ...f, sign: null, sign_omitted: "brak_pomiaru" }, "ETH", "UTC");

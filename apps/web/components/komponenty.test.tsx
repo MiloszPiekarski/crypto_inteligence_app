@@ -7,13 +7,14 @@ import {
   blokTrafnosci,
   KartaAgenta,
   porownanieBriera,
+  trafnoscPoLudzku,
 } from "@/components/KartaAgenta";
 import { KartaOceny } from "@/components/KartaOceny";
 import { KomunikatOstrzegawczy } from "@/components/KomunikatOstrzegawczy";
 import { LinaAgentow, zakresLiny } from "@/components/LinaAgentow";
-import { PasekRyzyka } from "@/components/PasekRyzyka";
+import { PasekRyzyka, zastrzezenieRyzyka } from "@/components/PasekRyzyka";
 import { StanBledu, StanBrakDanych, StanLadowania, StanPusty } from "@/components/Stany";
-import { COINGECKO, Stopka, ZRODLA_DANYCH } from "@/components/Stopka";
+import { COINGECKO, Stopka, ZRODLA_DANYCH, ZRODLA_SYGNALOW } from "@/components/Stopka";
 import { posortowane, TabelaPrzegladu } from "@/components/TabelaPrzegladu";
 import { KAFLE, KafelMetryki, podsumowanieTestu, WynikiTestu } from "@/components/WynikiTestu";
 import { ZmianaProcentowa } from "@/components/ZmianaProcentowa";
@@ -64,6 +65,8 @@ describe("baner porady i stopka", () => {
     const stopka = screen.getByRole("contentinfo");
     expect(ZRODLA_DANYCH).toEqual(["OKX", "Bybit"]);
     expect(stopka.textContent).toContain("OKX i Bybit");
+    // audyt 19.12.2026 (C8): także źródła sygnałów i trybu cienia
+    for (const z of ZRODLA_SYGNALOW) expect(stopka.textContent).toContain(z);
     // drugi audyt E12b, U3: nazwy aktywów pochodzą z CoinGecko (universe.toml)
     expect(
       within(stopka).getByRole("link", { name: "Data by CoinGecko" }).getAttribute("href"),
@@ -628,6 +631,60 @@ describe("stany", () => {
     render(<StanPusty tytul="Jeszcze nie ma wyniku">opis</StanPusty>);
     expect(document.querySelector('[data-stan="pusty"]')?.textContent).toBe(
       "Jeszcze nie ma wynikuopis",
+    );
+  });
+});
+
+describe("trafność agenta słowami (audyt 19.12.2026, C4)", () => {
+  const blok = (brier: number) =>
+    ({ n: 320, brier, brier_baseline_freq: 0.25, coverage_90: null }) as unknown as Parameters<
+      typeof trafnoscPoLudzku
+    >[0];
+
+  it("różnica poniżej 5% nie jest przewagą", () => {
+    expect(trafnoscPoLudzku(blok(0.2475), true)).toBe(
+      "W prognozach sprawdzonych na żywo ten agent zgadywał kierunek minimalnie lepiej niż zwykła częstość wzrostów (Brier niższy o 1,0%): za mało, żeby mówić o przewadze.",
+    );
+    expect(trafnoscPoLudzku(blok(0.2376))).toContain("minimalnie lepiej");
+  });
+
+  it("od 5% „lepiej”, ale z zastrzeżeniem o braku testu istotności", () => {
+    expect(trafnoscPoLudzku(blok(0.2375))).toBe(
+      "W historii ten agent zgadywał kierunek lepiej niż zwykła częstość wzrostów (Brier niższy o 5,0%; bez testu istotności).",
+    );
+  });
+
+  it("poniżej 1% tak samo, wyższy Brier gorzej", () => {
+    expect(trafnoscPoLudzku(blok(0.2499))).toContain("tak samo jak zwykła częstość");
+    expect(trafnoscPoLudzku(blok(0.267), true)).toContain("gorzej niż zwykła częstość");
+  });
+});
+
+describe("zastrzeżenie przy poziomie ryzyka (audyt 19.12.2026, C5)", () => {
+  const ryzyko = (level: "niskie" | "podwyższone" | "wysokie") =>
+    ({ level, reasons: [] }) as unknown as Parameters<typeof zastrzezenieRyzyka>[0];
+  const wahania = (percentile: number) =>
+    ({ percentile, window_days: 1, days: 200, ratio: 1.69 }) as unknown as Parameters<
+      typeof zastrzezenieRyzyka
+    >[1];
+
+  it("„niskie” przy wahaniach w 91. percentylu dostaje zastrzeżenie", () => {
+    expect(zastrzezenieRyzyka(ryzyko("niskie"), wahania(0.912))).toBe(
+      "Poziom „niskie” liczymy względem jednego progu dla wszystkich 20 par. Na tle własnej historii wahania tej waluty są wysokie: większe niż w 91% okresów 1-dniowych z ostatnich 200 dni.",
+    );
+  });
+
+  it("bez zastrzeżenia: wahania poniżej progu, poziom wysoki albo brak danych", () => {
+    expect(zastrzezenieRyzyka(ryzyko("niskie"), wahania(0.79))).toBeNull();
+    expect(zastrzezenieRyzyka(ryzyko("wysokie"), wahania(0.99))).toBeNull();
+    expect(zastrzezenieRyzyka(ryzyko("niskie"), null)).toBeNull();
+    expect(zastrzezenieRyzyka(null, wahania(0.99))).toBeNull();
+  });
+
+  it("pasek pokazuje zastrzeżenie", () => {
+    render(<PasekRyzyka ryzyko={ryzyko("podwyższone")} zmiennosc={wahania(0.95)} />);
+    expect(screen.getByTestId("ryzyko-zastrzezenie").textContent).toContain(
+      "Poziom „podwyższone” liczymy względem jednego progu",
     );
   });
 });

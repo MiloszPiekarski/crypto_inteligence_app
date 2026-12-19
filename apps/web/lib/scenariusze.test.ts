@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { opisaneFakty } from "@/lib/fakty";
 import {
   analogie,
-  rezimZPewnoscia,
+  rezimRozpoznany,
   ryzykoKwotowo,
   strataNaKapitale,
   udzialWzrostow,
@@ -46,18 +46,14 @@ describe("ryzyko, reżim i analogie z faktów dowodów", () => {
     expect(ryzykoKwotowo(undefined)).toBeNull();
   });
 
-  it("pewność reżimu = prawdopodobieństwo rozpoznanego stanu", () => {
-    const r = rezimZPewnoscia(
-      dowod(
-        { prob_high_volatility: 0.9513696058626754, prob_crisis: 0.0486 },
-        {
-          regime_view: "high_volatility",
-        },
-      ),
+  it("stan rynku bez liczby pewności (prawdopodobieństwo HMM nieskalibrowane)", () => {
+    // audyt 19.12.2026 (C2): bez liczby, bo prawdopodobieństwo stanu HMM nie jest skalibrowane
+    const r = rezimRozpoznany(
+      dowod({ prob_high_volatility: 0.95, prob_crisis: 0.05 }, { regime_view: "high_volatility" }),
     );
-    expect(r).toEqual({ rezim: "high_volatility", pewnosc: 0.9513696058626754 });
-    expect(rezimZPewnoscia(dowod({}, { regime_view: "range" }))).toBeNull();
-    expect(rezimZPewnoscia(dowod({ prob_range: 2 }, { regime_view: "range" }))).toBeNull();
+    expect(r).toEqual({ rezim: "high_volatility" });
+    expect(rezimRozpoznany(dowod({}, { regime_view: null }))).toBeNull();
+    expect(rezimRozpoznany(undefined)).toBeNull();
   });
 
   it("analogie: k, wzrosty, spadki i mediana zwrotu prostego", () => {

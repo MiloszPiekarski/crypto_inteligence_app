@@ -230,7 +230,8 @@ test("nieistniejące aktywo i zły adres: strona 404 z banerem", async ({ page }
     // więc kod 200 jest już w drodze; Next dodaje wtedy <meta name="robots" content="noindex">
     // (D12). Adres bez UUID: 404 z proxy.ts przed strumieniowaniem (drugi audyt E12b, U14).
     if (adres.includes("0000-0000")) {
-      await expect(page.locator('meta[name="robots"][content="noindex"]').first()).toBeAttached();
+      // od decyzji S46 cała strona ma też „noindex, nofollow” z metadanych układu
+      await expect(page.locator('meta[name="robots"][content^="noindex"]').first()).toBeAttached();
     } else {
       expect(odp?.status(), adres).toBe(404);
     }

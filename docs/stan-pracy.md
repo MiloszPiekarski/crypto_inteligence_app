@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-17
+**Ostatnia aktualizacja:** 2026-12-19
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 
@@ -130,6 +130,17 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   95% w oknie rozliczenia i 5% po nim (zmierzone: zysk w 100% z 3171 wejść, najgorsze +0,08%;
   całość po rozliczeniu: najgorsze −2,69%). **Przed pierwszym prawdziwym wejściem:** cała
   kolejność na testnecie Deribit. Gałąź `claude/E19-S25-deribit-plan` (na S24).
+- **S26 (decyzja S46, 19.12.2026): poprawki po niezależnym audycie planu**
+  (`docs/recenzje/sygnaly-e19-audyt-3.md`; S23–S25 scalone: #387, #395, #397). Audyt: sygnały na
+  stronie są zgodne z dowodami (0 aktywnych typów, „Brak sygnału”), ale strona miała liczby bez
+  dowodu, a „100% z 3172 wejść” carry to mechaniczny arbitraż z kilkudziesięcioma niezależnymi
+  rozliczeniami. **PR 1 „uczciwe liczby”** (gałąź `claude/E19-audyt-uczciwe-liczby`): stan rynku
+  bez procentu, „skrajne wahania” zamiast „kryzys”, Narrator bez szans agentów bez potwierdzonej
+  przewagi, „pewność” dopiero po 30 dniach na żywo, etykieta „typ testowy” nad planem,
+  zastrzeżenie przy poziomie ryzyka, staging bez indeksowania. **PR 2 „carry uczciwie”** (dalej):
+  zwrot na całym kapitale, ryzyko giełdy i podatki, dziennik i alerty sygnałów kwartalnych,
+  preregistracja wypychana przed danymi. **Czeka na właściciela:** sekret `telegram` w SOPS
+  (bez niego powiadomienia nie wychodzą) i decyzja o zaleceniach F9–F12 audytu.
 
 Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
 `claude/E19-S16-tryb-cienia` (dziennik cienia, na S14, PR #351), `claude/E19-S17-nowe-zrodla`

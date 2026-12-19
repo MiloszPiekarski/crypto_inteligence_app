@@ -18,7 +18,7 @@ import {
   zakladkaRynkow,
 } from "@/lib/przeglad";
 import { strefaZadania } from "@/lib/strefa-serwer";
-import { czynnosc, wynikProcent } from "@/lib/sygnaly";
+import { czynnosc, OPIS_TESTOWEGO, wynikProcent } from "@/lib/sygnaly";
 import type { SignalHistory, SignalsNow } from "@/lib/typy";
 
 // Strona główna (poprawki interfejsu 10.12.2026, punkt 1; docs/frontend-kinowy/spojnosc.md,
@@ -57,7 +57,7 @@ const KROKI = [
   },
   {
     tytul: "Ty decydujesz",
-    opis: "Pokazujemy dowody i trafność modeli. Nie podpowiadamy, co zrobić z pieniędzmi.",
+    opis: "Pokazujemy dowody i trafność modeli. Plan „kup” albo „sprzedaj” tylko wtedy, gdy typ sygnału ma przewagę po kosztach; inaczej „Brak sygnału”. Decyzja jest Twoja.",
   },
 ] as const;
 
@@ -210,6 +210,11 @@ function SygnalyTeraz({
                 <span aria-hidden="true">{s.side === "long" ? "▲ " : "▼ "}</span>
                 {czynnosc(s.side)} {s.asset}
               </strong>{" "}
+              {s.type_status === "testowy" ? (
+                <span className="drugorzedny" data-testid="sygnal-testowy">
+                  (typ testowy: {OPIS_TESTOWEGO}){" "}
+                </span>
+              ) : null}
               w strefie {cenaZLiczby(s.entry_low)}–{cenaZLiczby(s.entry_high)} {s.quote}, pewność{" "}
               <span className="liczby">{procent(s.confidence, 0)}</span>.{" "}
               {ids[s.asset] ? (
@@ -240,6 +245,13 @@ function SygnalyTeraz({
             </li>
           ))}
         </ul>
+      ) : null}
+      {dziennik && dziennik.settled === 0 ? (
+        // audyt 19.12.2026 (C1, decyzja S46): pierwszy ekran mówi wprost, że dziennik jest pusty
+        <p className="drugorzedny" data-testid="start-sygnaly-pusty-dziennik">
+          Dziennik sygnałów nie ma jeszcze żadnego rozliczonego sygnału, więc wyniku na żywo jeszcze
+          nie ma.
+        </p>
       ) : null}
       {dziennik && dziennik.settled >= dziennik.min_signals ? (
         <p className="drugorzedny" data-testid="start-sygnaly-wynik">

@@ -11,6 +11,7 @@ import {
   kwartalnyBrak,
   kwartalnySlowami,
   naZywoTypu,
+  OPIS_TESTOWEGO,
   STATUSY,
   trafnoscTypu,
   wynikProcent,
@@ -48,6 +49,11 @@ export function PlanTransakcji({
       </h2>
       {s ? (
         <>
+          {s.type_status === "testowy" ? (
+            <p className="kino-drugorzedny" data-testid="plan-testowy">
+              <strong>Typ testowy</strong>: {OPIS_TESTOWEGO}.
+            </p>
+          ) : null}
           <p className="kino-lead" data-testid="plan-wniosek">
             <strong className={s.side === "long" ? "kierunek-wzrost" : "kierunek-spadek"}>
               <span aria-hidden="true">{s.side === "long" ? "▲ " : "▼ "}</span>

@@ -13,6 +13,7 @@ from llm_chat_data import AGENTS, SYMBOLS, World
 from llm_data import cases
 
 from goatcash.fusion.api import SHOW_MIN, edge_shown
+from goatcash.llm._impl import narrator
 from goatcash.llm.api import ChatTools, prepare, template_counterpoint, template_narrative
 
 CASES = cases()
@@ -147,3 +148,47 @@ def test_up_counts_hidden_near_half() -> None:
                 share = up_share(facts)
                 assert share is not None
                 assert edge_shown(share), (c.name, facts)
+
+
+def test_agent_chances_only_for_proven_agents(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Audyt 19.12.2026 (C3, decyzja S46): szansa wzrostu agenta trafia do danych modelu
+    językowego tylko dla agentów z potwierdzoną przewagą kierunku (dziś żaden); szansa stanu
+    rynku i szansa wzrostu w stanie (C2) nie trafia wcale. Po dopisaniu agenta do zbioru jego
+    szansa wraca, nadal tylko od 60% w którąś stronę."""
+    assert not narrator.DIRECTION_PROVEN
+    agent_chances = 0
+    for c in CASES:
+        data = prepare(c.input()).data
+        for d in data["dowody"]:
+            assert "szansa_wzrostu_proc" not in d, (c.name, d)
+            facts = d.get("fakty", {})
+            assert not any(k.startswith(("prob_", "p_up_state_")) for k in facts), (c.name, d)
+        agent_chances += sum(
+            1
+            for e in c.evidence
+            if e.p_up is not None
+            and e.agent.name not in {"baseline_50", "baseline_freq"}
+            and edge_shown(e.p_up)
+        )
+    assert agent_chances > 20  # bez reguły te szanse by przeszły
+
+    monkeypatch.setattr(narrator, "DIRECTION_PROVEN", frozenset({"trend", "ml_forecaster"}))
+    shown = 0
+    for c in CASES:
+        data = prepare(c.input()).data
+        for d in data["dowody"]:
+            if "szansa_wzrostu_proc" in d:
+                assert d["agent"] in {"Trend", "Model ML"}, (c.name, d)
+                assert max(d["szansa_wzrostu_proc"], 100 - d["szansa_wzrostu_proc"]) >= 60
+                shown += 1
+    assert shown > 0
+
+
+def test_regime_chances_never_reach_model() -> None:
+    """Audyt 19.12.2026 (C2): szansa stanu z filtra HMM (`prob_*`) i szansa wzrostu w stanie
+    (`p_up_state_*`) nie trafiają do modelu nawet daleko od 50% (wcześniej od 60%, decyzja S21),
+    bo ich trafności nikt nie sprawdził. Inne fakty agenta zostają."""
+    facts = narrator._plain_facts(  # pyright: ignore[reportPrivateUsage]
+        {"prob_trend_down": 0.82, "prob_crisis": 0.01, "p_up_state_trend_up": 0.9, "states": 5}
+    )
+    assert facts == {"states": 5}

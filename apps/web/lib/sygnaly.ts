@@ -175,6 +175,10 @@ export function kapitalZCiasteczka(wartosc: string | undefined): Kapital | null 
   return { kapital, ryzyko };
 }
 
+/** Etykieta typu bez potwierdzenia na żywo (ADR-0011 pkt 4; audyt 19.12.2026, ustalenie 8,
+ * decyzja S46): w nagłówku karty i na listach sygnałów, nie tylko w szczegółach. */
+export const OPIS_TESTOWEGO = "przewaga z testu na historii, na żywo jeszcze bez potwierdzenia";
+
 /** Próg właściciela (ADR-0011, pkt 2): liczba pewności pokazywana tylko od 60% w stronę
  * kierunku (szansa wzrostu ≥ 60% albo ≤ 40%); bliżej 50% panel pokazuje sam werdykt. */
 export const PROG_WLASCICIELA = 0.6;
@@ -313,6 +317,20 @@ function pominieteNaZywo(n: number, okres: string): string[] {
   ];
 }
 
+/** Audyt 19.12.2026 (B4, C6; decyzja S46): „z X% pewnością” dopiero po tylu dniach decyzji na
+ * żywo (dziennik prognoz, krok S14). Wcześniej zdanie mówi, ile prognoza trafiała w teście,
+ * bo pierwsze dni na żywo (np. 63 z 80 przy obietnicy 95%) jeszcze niczego nie dowodzą, a strażnik
+ * reaguje po kilku–kilkunastu takich dniach. */
+export const DNI_POTWIERDZENIA = 30;
+
+/** Pewność potwierdzona na żywo: co najmniej `DNI_POTWIERDZENIA` dni decyzji w dzienniku. */
+export function potwierdzonaNaZywo(b: ConfidenceBand): boolean {
+  return (b.live_days ?? 0) >= DNI_POTWIERDZENIA;
+}
+
+/** Dopisek przy prognozie bez 30 dni na żywo. */
+export const BEZ_POTWIERDZENIA = `pewności nie nazywamy potwierdzoną, dopóki nie minie ${DNI_POTWIERDZENIA} dni decyzji na żywo`;
+
 /** Zdania prognoz jednego horyzontu; `kiedy` = „za 24 godziny”, `okres` = „24 godzin”. */
 function zdaniaHoryzontu(
   c: {
@@ -328,39 +346,69 @@ function zdaniaHoryzontu(
   quote: string,
 ): string[] {
   const out: string[] = [];
+  // przed potwierdzeniem: nazwa prognozy z poziomem zamiast „z X% pewnością” i dopisek
+  const zdanie = (x: ConfidenceBand, potwierdzone: string, nazwa: string, tresc: string): string =>
+    potwierdzonaNaZywo(x)
+      ? `${potwierdzone} (${trafialo(x)}).`
+      : `${nazwa} ${procent(x.level, 0)}: ${tresc} (${trafialo(x)}; ${BEZ_POTWIERDZENIA}).`;
   const b = c.bands.find((x) => x.level === 0.9) ?? najwyzszy(c.bands);
   if (b?.low != null && b.high != null) {
+    const zakres = `${cenaZLiczby(b.low)} a ${cenaZLiczby(b.high)} ${quote}`;
     out.push(
-      `Z ${procent(b.level, 0)} pewnością cena ${asset} ${kiedy} będzie między ` +
-        `${cenaZLiczby(b.low)} a ${cenaZLiczby(b.high)} ${quote} (${trafialo(b)}).`,
+      zdanie(
+        b,
+        `Z ${procent(b.level, 0)} pewnością cena ${asset} ${kiedy} będzie między ${zakres}`,
+        "Pasmo",
+        `cena ${asset} ${kiedy} między ${zakres}`,
+      ),
     );
   }
   const f = najwyzszy(c.floors);
   if (f?.low != null) {
+    const poziom = `${cenaZLiczby(f.low)} ${quote}`;
     out.push(
-      `Z ${procent(f.level, 0)} pewnością ${kiedy} nie będzie niżej niż ` +
-        `${cenaZLiczby(f.low)} ${quote} (${trafialo(f)}).`,
+      zdanie(
+        f,
+        `Z ${procent(f.level, 0)} pewnością ${kiedy} nie będzie niżej niż ${poziom}`,
+        "Dolna granica",
+        `${kiedy} nie niżej niż ${poziom}`,
+      ),
     );
   }
   const g = najwyzszy(c.ceilings);
   if (g?.high != null) {
+    const poziom = `${cenaZLiczby(g.high)} ${quote}`;
     out.push(
-      `Z ${procent(g.level, 0)} pewnością ${kiedy} nie będzie wyżej niż ` +
-        `${cenaZLiczby(g.high)} ${quote} (${trafialo(g)}).`,
+      zdanie(
+        g,
+        `Z ${procent(g.level, 0)} pewnością ${kiedy} nie będzie wyżej niż ${poziom}`,
+        "Górna granica",
+        `${kiedy} nie wyżej niż ${poziom}`,
+      ),
     );
   }
   const tf = najwyzszy(c.touch_floors);
   if (tf?.low != null) {
+    const poziom = `${cenaZLiczby(tf.low)} ${quote}`;
     out.push(
-      `W ciągu ${okres} z ${procent(tf.level, 0)} pewnością cena ani razu nie spadnie poniżej ` +
-        `${cenaZLiczby(tf.low)} ${quote} (${trafialo(tf)}).`,
+      zdanie(
+        tf,
+        `W ciągu ${okres} z ${procent(tf.level, 0)} pewnością cena ani razu nie spadnie poniżej ${poziom}`,
+        "Granica dotknięcia",
+        `w ciągu ${okres} cena ani razu poniżej ${poziom}`,
+      ),
     );
   }
   const tc = najwyzszy(c.touch_ceilings);
   if (tc?.high != null) {
+    const poziom = `${cenaZLiczby(tc.high)} ${quote}`;
     out.push(
-      `W ciągu ${okres} z ${procent(tc.level, 0)} pewnością cena ani razu nie wzrośnie powyżej ` +
-        `${cenaZLiczby(tc.high)} ${quote} (${trafialo(tc)}).`,
+      zdanie(
+        tc,
+        `W ciągu ${okres} z ${procent(tc.level, 0)} pewnością cena ani razu nie wzrośnie powyżej ${poziom}`,
+        "Granica dotknięcia",
+        `w ciągu ${okres} cena ani razu powyżej ${poziom}`,
+      ),
     );
   }
   return out;
@@ -517,6 +565,10 @@ export function stawkaFundingu(x: number): string {
  * które w teście trzymały pewność przy stawce w takim stanie jak teraz; bez prognozy mówimy to
  * wprost.
  */
+/** Prognozy fundingu nie mają dziennika na żywo (audyt 19.12.2026, C6): tylko wynik testu. */
+const BEZ_FUNDINGU =
+  "na żywo jeszcze nie sprawdzane, więc to wynik testu, nie potwierdzona pewność";
+
 export function prognozaFundingu(
   f: FutureChart["funding"],
   asset: string,
@@ -539,15 +591,16 @@ export function prognozaFundingu(
   ];
   for (const b of f.bands) {
     out.push(
-      `Z ${procent(b.level, 0)} pewnością stawka w kolejnym rozliczeniu wyniesie od ` +
-        `${stawkaFundingu(b.low)} do ${stawkaFundingu(b.high)} (${traf(b.measured, b.worst_year)}).`,
+      `Pasmo ${procent(b.level, 0)}: stawka w kolejnym rozliczeniu od ` +
+        `${stawkaFundingu(b.low)} do ${stawkaFundingu(b.high)} (${traf(b.measured, b.worst_year)}; ` +
+        `${BEZ_FUNDINGU}).`,
     );
   }
   if (f.sign) {
     out.push(
-      `Z ${procent(f.sign.level, 0)} pewnością stawka w kolejnym rozliczeniu będzie ` +
+      `Znak ${procent(f.sign.level, 0)}: stawka w kolejnym rozliczeniu ` +
         `${f.sign.positive ? "dodatnia: płacą kupujący kontrakt" : "zerowa albo ujemna: kupujący kontrakt nie płacą"} ` +
-        `(${traf(f.sign.measured, f.sign.worst_year)}).`,
+        `(${traf(f.sign.measured, f.sign.worst_year)}; ${BEZ_FUNDINGU}).`,
     );
   } else if (f.sign_omitted === "ponizej_60") {
     out.push(

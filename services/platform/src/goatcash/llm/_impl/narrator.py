@@ -64,7 +64,7 @@ REGIME_LABELS: Mapping[str, str] = {
     "trend_down": "trend spadkowy",
     "range": "ruch boczny",
     "high_volatility": "wysoka zmienność",
-    "crisis": "kryzys",
+    "crisis": "skrajne wahania",
     "unknown": "nieznany",
 }
 HORIZON_LABELS: Mapping[str, str] = {
@@ -206,6 +206,12 @@ def _shap(facts: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 CHANCE_FACT_PREFIXES = ("p_up_state_", "prob_")
+# Audyt 19.12.2026 (C3, decyzja S46): szansa wzrostu agenta trafia do modelu językowego
+# i szablonu tylko dla agentów, których przewaga kierunku jest potwierdzona na żywo. Dziś żaden
+# (karty agentów: Brier na żywo 0,248–0,267 wobec 0,250 częstości; fuzja wybiera częstość), więc
+# zbiór jest pusty: „Historyczny: szansa wzrostu 36,5%” od agenta gorszego od częstości
+# wprowadzał w błąd. Dopisanie agenta wymaga dowodu (test istotności na dniach, nie parach).
+DIRECTION_PROVEN: frozenset[str] = frozenset()
 _IDENT = re.compile(r"^[a-z][a-z0-9_.-]{0,39}$")
 
 
@@ -241,13 +247,10 @@ def _plain_facts(facts: Mapping[str, Any]) -> dict[str, Any]:
         # częstość (n_up / k); bliżej 50% model jej nie dostaje (tylko liczebność próby)
         if key == "n_up" and hidden_up:
             continue
-        # decyzja S21: szansa wzrostu w stanie rynku i szansa stanu tylko od 60% w którąś
-        # stronę (ta sama reguła co panel, `lib/fakty.ts`); bliżej 50% model nie dostaje liczby
-        if (
-            key.startswith(CHANCE_FACT_PREFIXES)
-            and isinstance(value, int | float)
-            and not edge_shown(float(value))
-        ):
+        # audyt 19.12.2026 (C2, C3): szansa stanu rynku (filtr HMM) i szansa wzrostu w stanie
+        # nie mają sprawdzonej trafności, więc model nie dostaje ich wcale (wcześniej: od 60%,
+        # decyzja S21); panel pokazuje stan rynku bez liczby
+        if key.startswith(CHANCE_FACT_PREFIXES):
             continue
         if isinstance(value, float):
             out[key] = round(value, 4)
@@ -289,11 +292,12 @@ def build_data(inp: NarrationInput, start: int = 1) -> tuple[dict[str, Any], dic
         item: dict[str, Any] = {"id": ref, "agent": agent_label(e.agent.name)}
         # decyzja S21 (ADR-0011 pkt 2): liczba szansy tylko od 60% w którąś stronę; bliżej
         # 50% agent nie ma przewagi i model językowy nie dostaje liczby do zacytowania
-        if e.p_up is not None and edge_shown(e.p_up):
+        if e.p_up is not None and e.agent.name in DIRECTION_PROVEN and edge_shown(e.p_up):
             item["szansa_wzrostu_proc"] = pct(e.p_up)
         elif e.p_up is not None:
-            # agent ma ocenę kierunku, ale poniżej progu: „bez przewagi”, nie „bez oceny”
-            # (recenzja S21, D4); klucz spoza `VERDICT_KEYS`, bo to nie werdykt platformy
+            # agent ma ocenę kierunku, ale poniżej progu albo bez potwierdzonej przewagi:
+            # „bez przewagi”, nie „bez oceny” (recenzja S21, D4; audyt 19.12.2026, C3); klucz
+            # spoza `VERDICT_KEYS`, bo to nie werdykt platformy
             item["ocena_kierunku"] = "bez przewagi"
         if e.quantiles is not None:
             item["przedział_90_proc"] = _interval(e.quantiles.model_dump())

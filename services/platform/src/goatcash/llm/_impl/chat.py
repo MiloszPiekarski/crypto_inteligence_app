@@ -130,7 +130,7 @@ PLATFORM_INFO: Mapping[str, Any] = {
         {
             "agent": "Reżim",
             "ocenia": "stan rynku: trend wzrostowy, trend spadkowy, ruch boczny, wysoka "
-            "zmienność albo kryzys",
+            "albo skrajna zmienność",
         },
         {
             "agent": "Historyczny (analogie)",

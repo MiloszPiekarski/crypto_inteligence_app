@@ -28,6 +28,7 @@ import {
   kwartalnyBrak,
   kwartalnySlowami,
   naZywoTypu,
+  OPIS_TESTOWEGO,
   ocenialny,
   POWODY,
   powodyTypu,
@@ -93,6 +94,11 @@ function KartaSygnalu({
           <span aria-hidden="true">{s.side === "long" ? "▲ " : "▼ "}</span>
           {czynnosc(s.side)} {s.asset}
         </strong>{" "}
+        {s.type_status === "testowy" ? (
+          <span className="drugorzedny" data-testid="sygnal-testowy">
+            (typ testowy: {OPIS_TESTOWEGO}){" "}
+          </span>
+        ) : null}
         w strefie {cenaZLiczby(s.entry_low)}–{cenaZLiczby(s.entry_high)} {s.quote}
       </p>
       <p className="drugorzedny">
