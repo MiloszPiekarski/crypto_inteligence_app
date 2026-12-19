@@ -135,12 +135,13 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   (`docs/recenzje/sygnaly-e19-audyt-3.md`; S23–S25 scalone: #387, #395, #397). Audyt: sygnały na
   stronie są zgodne z dowodami (0 aktywnych typów, „Brak sygnału”), ale strona miała liczby bez
   dowodu, a „100% z 3172 wejść” carry to mechaniczny arbitraż z kilkudziesięcioma niezależnymi
-  rozliczeniami. **PR 1 „uczciwe liczby”** (gałąź `claude/E19-audyt-uczciwe-liczby`): stan rynku
-  bez procentu, „skrajne wahania” zamiast „kryzys”, Narrator bez szans agentów bez potwierdzonej
-  przewagi, „pewność” dopiero po 30 dniach na żywo, etykieta „typ testowy” nad planem,
-  zastrzeżenie przy poziomie ryzyka, staging bez indeksowania. **PR 2 „carry uczciwie”** (dalej):
-  zwrot na całym kapitale, ryzyko giełdy i podatki, dziennik i alerty sygnałów kwartalnych,
-  preregistracja wypychana przed danymi. **Czeka na właściciela:** sekret `telegram` w SOPS
+  rozliczeniami (54 daty rozliczenia w S24). **PR 1** (gałąź `claude/E19-audyt-uczciwe-liczby`):
+  stan rynku bez procentu, „skrajne wahania” zamiast „kryzys”, Narrator bez szans agentów bez
+  potwierdzonej przewagi, „pewność” dopiero po 30 dniach na żywo, etykieta „typ testowy” nad
+  planem, zastrzeżenie przy poziomie ryzyka, staging bez indeksowania, carry: zwrot na całym
+  kapitale i akapit ryzyk (giełda, kraj, podatek), zasady preregistracji ze zgłoszeniem GitHub
+  (`docs/praca/preregistracja-zasady.md`). **PR 2:** dziennik i powiadomienia sygnałów
+  kwartalnych. **Czeka na właściciela:** sekret `telegram` w SOPS
   (bez niego powiadomienia nie wychodzą) i decyzja o zaleceniach F9–F12 audytu.
 
 Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
