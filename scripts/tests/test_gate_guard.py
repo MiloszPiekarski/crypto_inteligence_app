@@ -28,7 +28,7 @@ PROOF: dict[str, object] = {"gate": "G1", "type": "ci", "run_id": 1, "commit": C
 
 def fake_github(run: dict[str, object], job_ok: bool = True) -> Callable[[str], dict[str, object]]:
     def get(path: str) -> dict[str, object]:
-        if path.endswith("/jobs?per_page=100"):
+        if "/jobs?per_page=100&page=" in path:
             return {"jobs": [{"name": JOB, "conclusion": "success" if job_ok else "failure"}]}
         return run
 
@@ -192,17 +192,128 @@ def test_requirements_cover_every_stage_label() -> None:
 
 
 # Rozszerzenie 07.12.2026 (ADR-0008 „Zmiany”, roadmapa R2): E10 (część LLM, G10p) i E12c (panel).
+# Mózg AI (ADR-0012, decyzja M11; tabela „Ścieżka Mózgu AI”): pełne bramki w obu mapach.
+MOZG_AI = {
+    "E20a": ["G19a"],
+    "E20b": ["G20a"],
+    "E20c": ["G20b"],
+    "E21a": ["G20c"],
+    "E21b": ["G21a"],
+    "E21c": ["G21b"],
+}
 WORK_STAGES = {
     *("E0", "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9", "E10", "E11"),
     *("E12a", "E12b", "E12c", "E12d"),
     # Ścieżka sygnałów (ADR-0011, 13.12.2026, roadmapa S1 i S2).
     *("E19a", "E19b", "E19c"),
+    # Mózg AI (ADR-0012, decyzja M11): w obu mapach, bo aktywna jest `produkt`.
+    *MOZG_AI,
 }
+
+
+# Powrót do ścieżki produktu (ADR-0013, 16.12.2026): aktywna mapa `produkt`. Reguła
+# przejściowa: etykiety trwających rozmów (E19, Mózg AI, interfejs E12d) wymagają zaliczonej
+# pełnej bramki, która przechodnio poświadcza ich bramki pracy z mapy `praca`; docelowe wpisy
+# w komentarzu `gates/requirements.yaml`. Etapy E4–E18 poza E11 i E12d mają pełne zależności
+# z roadmapy.
+TRANSITIONAL = {
+    "E11": ["G19a"],  # pełne: G5, G9 (G19a wymagała G9p, G11p; G11p: G5p, G9p)
+    "E12d": ["G19b"],  # pełne: G6, G9, G10, G11 (G19b wymagała G12p3; G12p3: G6p2, G12p, G12p2)
+    "E19a": ["G19a"],  # pełne: G9, G11
+    "E19b": ["G19a", "G19b"],  # pełne: G12, G19a
+}
+# Wpisy docelowe (pełne bramki), do których wraca każdy wpis przejściowy (ADR-0013 pkt 4).
+TARGET = {
+    "E11": ["G5", "G9"],
+    "E12d": ["G6", "G9", "G10", "G11"],
+    "E19a": ["G9", "G11"],
+    "E19b": ["G12", "G19a"],
+}
+FULL_PRODUCT = {
+    "E0": [],
+    "E1": ["G0"],
+    "E2": ["G1"],
+    "E3": ["G2"],
+    "E4": ["G3"],
+    "E5": ["G4"],
+    "E6": ["G2", "G3"],
+    "E7": ["G5"],
+    "E8": ["G5", "G7"],
+    "E9": ["G7", "G8"],
+    "E10": ["G4"],
+    "E10a": ["G10", "G7", "G5"],
+    "E11a": ["G9", "G11"],
+    "E12a": ["G2"],
+    "E12b": ["G6", "G9", "G10", "G11"],
+    "E12c": ["G6", "G9", "G10", "G11"],
+    "E13": ["G9", "G6", "G12"],
+    "E14a": ["G9", "G11", "G12"],
+    "E14b": ["G14a", "G3"],
+    "E14c": ["G14b", "G15"],
+    "E15": ["G12", "G13", "G14b"],
+    "E16": ["G15"],
+    "E17": ["G16"],
+    "E18": ["G16", "G13", "G11a"],
+    "E19c": ["G19a"],
+    **MOZG_AI,
+}
+
+
+def test_mozg_ai_entries_are_identical_in_both_maps() -> None:
+    """Wpis tylko w `praca` dawałby „etap należy do ścieżki praca” (decyzja M11)."""
+    reqs = gate_guard.requirements()
+    for stage, gates in MOZG_AI.items():
+        assert reqs.maps["praca"][stage] == gates, stage
+        assert reqs.maps["produkt"][stage] == gates, stage
+
+
+def test_repo_requirements_follow_adr_0013() -> None:
+    """Przełącznik na ścieżkę produktu z regułą przejściową (ADR-0013 pkt 4)."""
+    reqs = gate_guard.requirements()
+    assert reqs.track == "produkt"
+    produkt = reqs.maps["produkt"]
+    for stage, gates in TRANSITIONAL.items():
+        assert produkt[stage] == gates, stage
+        # „Dziś spełnione”: każda bramka przejściowa ma plik dowodu w repo (pełną weryfikację
+        # dowodu robi gate_guard w CI).
+        for gate in gates:
+            assert (gate_guard.ROOT / "docs/gates" / f"{gate}.passed.json").is_file(), gate
+    for stage, gates in FULL_PRODUCT.items():
+        assert produkt[stage] == gates, stage
+    assert set(produkt) == {*TRANSITIONAL, *FULL_PRODUCT}
+    assert set(TARGET) == set(TRANSITIONAL)
+
+
+def test_transitional_entries_end_when_targets_pass() -> None:
+    """Wpis przejściowy nie może zostać dłużej niż trzeba: gdy wszystkie pełne bramki docelowe
+    mają dowód w repo, test pada i przypomina o powrocie do pełnego wpisu (ADR-0013 pkt 4)."""
+    produkt = gate_guard.requirements().maps["produkt"]
+    for stage, target in TARGET.items():
+        done = all((gate_guard.ROOT / "docs/gates" / f"{g}.passed.json").is_file() for g in target)
+        if done:
+            assert produkt[stage] == target, (
+                f"{stage}: pełne bramki {target} mają dowód, wróć z wpisu przejściowego "
+                f"{produkt[stage]} do pełnego (ADR-0013 pkt 4, docs/produkt/koordynacja.md)"
+            )
+
+
+def test_transitional_gate_followed_the_work_gates_of_its_stage() -> None:
+    """Bramka przejściowa poświadcza bramki pracy etapu: każda bramka pracy z mapy `praca`
+    tego etapu ma dowód zapisany nie później niż dowód bramki przejściowej."""
+    reqs = gate_guard.requirements()
+
+    def recorded(gate: str) -> str:
+        proof = json.loads((gate_guard.ROOT / "docs/gates" / f"{gate}.passed.json").read_text())
+        return str(proof["recorded_at"])
+
+    for stage, gates in TRANSITIONAL.items():
+        latest = max(recorded(g) for g in gates)
+        for work_gate in reqs.maps["praca"][stage]:
+            assert recorded(work_gate) <= latest, (stage, work_gate)
 
 
 def test_repo_requirements_follow_adr_0008() -> None:
     reqs = gate_guard.requirements()
-    assert reqs.track == "praca"
     assert set(reqs.maps["praca"]) == WORK_STAGES
     for stage in ("E10a", "E11a", "E13", "E14a", "E14b", "E14c", "E15", "E16", "E18"):
         assert stage not in reqs.maps["praca"], stage
@@ -217,14 +328,13 @@ def test_repo_requirements_follow_adr_0008() -> None:
     # E12d (frontend kinowy, ADR-0010): scena zastępuje panel (G12p, G12p2) i przebudowuje
     # UI logowania, którego Playwright jest w G6p2 (recenzja E12d, ustalenie 1).
     assert reqs.maps["praca"]["E12d"] == ["G6p2", "G12p", "G12p2"]
-    assert reqs.maps["produkt"]["E12d"] == ["G6", "G9", "G10", "G11"]
+    # Mapa `produkt` dla E12d: reguła przejściowa (ADR-0013), test wyżej.
     assert reqs.maps["praca"]["E8"] == ["G5p", "G7p"]
     assert reqs.maps["praca"]["E6"] == ["G2", "G3"]
     # Ścieżka sygnałów (ADR-0011): silnik po fuzji i backteście, strona po scenie kinowej.
     assert reqs.maps["praca"]["E19a"] == ["G9p", "G11p"]
     assert reqs.maps["praca"]["E19b"] == ["G12p3", "G19a"]
     assert reqs.maps["praca"]["E19c"] == ["G19a"]
-    assert reqs.maps["produkt"]["E19a"] == ["G9", "G11"]
     for gates in reqs.maps["produkt"].values():
         assert not any(gate_guard.WORK_GATE_RE.fullmatch(g) for g in gates), gates
 
@@ -441,7 +551,7 @@ def test_ci_proof_of_sibling_gate_job_rejected(
     monkeypatch: pytest.MonkeyPatch, gate: str, job: str
 ) -> None:
     def get(path: str) -> dict[str, object]:
-        if path.endswith("/jobs?per_page=100"):
+        if "/jobs?per_page=100&page=" in path:
             return {"jobs": [{"name": job, "conclusion": "success"}]}
         return GOOD_RUN
 
@@ -487,18 +597,34 @@ def test_stage_label_phases_a_to_d() -> None:
         assert not gate_guard.STAGE_RE.fullmatch(label), label
 
 
-def test_e12d_label_requires_g6p2_g12p_and_g12p2(monkeypatch: pytest.MonkeyPatch) -> None:
-    """PR z etykietą E12d sprawdza dokładnie G6p2, G12p i G12p2; brak dowodu którejś = czerwony."""
+def test_e12d_label_requires_g19b_in_product_track(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ścieżka produktu (ADR-0013): PR z etykietą E12d sprawdza dokładnie G19b (reguła
+    przejściowa; w ścieżce pracy były to G6p2, G12p, G12p2); brak dowodu = czerwony."""
     asked: list[str] = []
 
-    def missing_g12p2(gate: str, *_args: str) -> list[str]:
+    def missing_g19b(gate: str, *_args: str) -> list[str]:
         asked.append(gate)
-        return ["brak dowodu"] if gate == "G12p2" else []
+        return ["brak dowodu"] if gate == "G19b" else []
 
-    monkeypatch.setattr(gate_guard, "check_gate", missing_g12p2)
+    monkeypatch.setattr(gate_guard, "check_gate", missing_g19b)
     assert gate_guard.main(["g", "--labels", "E12d"]) == 1
-    assert asked == ["G6p2", "G12p", "G12p2"]
+    assert asked == ["G19b"]
     assert gate_guard.main(["g", "--labels", "E12e"]) == 1
+
+
+def test_open_track_labels_pass_with_transitional_gates(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Etykiety otwartych PR-ów E19 i Mózgu AI (E11) oraz E19a–c przechodzą, gdy G19a i G19b
+    mają dowód; etap produktu bez pełnej bramki (E5: G4) jest czerwony (ADR-0013 pkt 4)."""
+    passed = {"G19a", "G19b", "G3", "G2"}
+
+    def only_passed(gate: str, *_args: str) -> list[str]:
+        return [] if gate in passed else ["brak dowodu"]
+
+    monkeypatch.setattr(gate_guard, "check_gate", only_passed)
+    for label in ("E11", "E19a", "E19b", "E19c", "E12d", "E4", "E6"):
+        assert gate_guard.main(["g", "--labels", label]) == 0, label
+    for label in ("E5", "E10", "E12b", "E13", "E14a"):
+        assert gate_guard.main(["g", "--labels", label]) == 1, label
 
 
 def test_gate_names_are_ascii_only() -> None:
@@ -588,7 +714,7 @@ def mixed_github(
 
     def get(path: str) -> dict[str, object]:
         run_id = path.split("/runs/")[1].split("/", maxsplit=1)[0]
-        if path.endswith("/jobs?per_page=100"):
+        if "/jobs?per_page=100&page=" in path:
             return {"jobs": jobs[run_id]}
         return runs[run_id]
 
@@ -1115,3 +1241,139 @@ def test_gate_pass_repo_name_unknown(monkeypatch: pytest.MonkeyPatch, remote: st
     _remote(monkeypatch, None, remote)
     with pytest.raises(SystemExit, match="GITHUB_REPOSITORY"):
         gate_pass.repo_name()
+
+
+# --- tech-debt #60: uszkodzony plik dowodu, #61: paginacja jobów przebiegu (rozmowa 02) ---
+
+
+@pytest.mark.parametrize(
+    ("stdout", "message"),
+    [
+        ('{"gate": "G1", "type": "ci",', "niepoprawny JSON"),
+        ("", "niepoprawny JSON"),
+        ('["G1"]', "nie jest obiektem JSON"),
+        ("null", "nie jest obiektem JSON"),
+    ],
+)
+def test_broken_proof_file_is_a_message(
+    monkeypatch: pytest.MonkeyPatch, stdout: str, message: str
+) -> None:
+    """#60: składniowo zły albo nie-obiektowy plik dowodu daje komunikat, a nie wyjątek."""
+
+    class Shown:
+        returncode = 0
+
+    Shown.stdout = stdout  # type: ignore[attr-defined]
+
+    def show(*_args: str) -> Shown:
+        return Shown()
+
+    monkeypatch.setattr(gate_guard, "git", show)
+    found = gate_guard.load_proof("G1", "origin/main")
+    assert isinstance(found, str)
+    assert message in found
+    assert found.startswith("G1: ")
+    assert gate_guard.check_gate("G1", "o/r", "origin/main") == [found]
+
+
+def test_broken_proof_does_not_stop_other_gates(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#60: dowód o złej strukturze (wyjątek przy sprawdzaniu) to czerwony wynik z komunikatem
+    tej bramki; kolejne bramki etapu są sprawdzane dalej."""
+    checked: list[str] = []
+
+    def check(gate: str, *_args: str) -> list[str]:
+        checked.append(gate)
+        if gate == "G2":
+            raise TypeError("run_id")
+        return []
+
+    monkeypatch.setattr(gate_guard, "check_gate", check)
+    assert gate_guard.main(["g", "--labels", "E6"]) == 1
+    out = capsys.readouterr().out
+    assert checked == ["G2", "G3"]
+    assert "G2: niepoprawny dowód albo odpowiedź API (TypeError: run_id)" in out
+    assert "E6 wymaga G3: zaliczona" in out
+
+
+def _paged_jobs(total: int, name: str, at: int) -> Callable[[str], dict[str, object]]:
+    """Atrapa API: `total` jobów, job `name` na pozycji `at`, strony po 100."""
+    jobs: list[dict[str, object]] = [
+        {"name": f"job {i}", "conclusion": "success"} for i in range(total)
+    ]
+    if 0 <= at < total:
+        jobs[at] = {"name": name, "conclusion": "success"}
+    pages: list[int] = []
+
+    def get(path: str) -> dict[str, object]:
+        if "/jobs?per_page=100&page=" in path:
+            page = int(path.rsplit("=", 1)[1])
+            pages.append(page)
+            return {"total_count": total, "jobs": jobs[(page - 1) * 100 : page * 100]}
+        return GOOD_RUN
+
+    get.pages = pages  # type: ignore[attr-defined]
+    return get
+
+
+@pytest.mark.parametrize(("total", "at"), [(150, 120), (250, 249), (200, 100), (101, 100)])
+def test_ci_job_found_on_later_page(monkeypatch: pytest.MonkeyPatch, total: int, at: int) -> None:
+    """#61: job bramki na drugiej (albo trzeciej) stronie listy jobów jest znajdowany."""
+    get = _paged_jobs(total, JOB, at)
+    monkeypatch.setattr(gate_guard, "github_get", get)
+    assert gate_guard.verify_ci("G1", PROOF, "o/r", "origin/main") == []
+
+
+@pytest.mark.parametrize("total", [0, 99, 100, 200, 250])
+def test_ci_job_missing_after_all_pages(monkeypatch: pytest.MonkeyPatch, total: int) -> None:
+    """#61: brak joba po przeczytaniu wszystkich stron to błąd, a pętla się kończy (także
+    przy pełnej ostatniej stronie: koniec według `total_count`)."""
+    get = _paged_jobs(total, JOB, -1)
+    monkeypatch.setattr(gate_guard, "github_get", get)
+    found = gate_guard.verify_ci("G1", PROOF, "o/r", "origin/main")
+    assert any("brak zielonego joba" in p for p in found)
+    assert get.pages == list(range(1, max(1, -(-total // 100)) + 1))  # type: ignore[attr-defined]
+
+
+def test_find_job_stops_on_short_page_without_total() -> None:
+    """Odpowiedź bez `total_count`: koniec na stronie krótszej niż 100."""
+    calls: list[str] = []
+
+    def get(path: str) -> dict[str, object]:
+        calls.append(path)
+        page = int(path.rsplit("=", 1)[1])
+        return {"jobs": [{"name": f"j{page}-{i}"} for i in range(100 if page == 1 else 3)]}
+
+    assert gate_guard.find_job(get, "o/r", 1, "brak") is None
+    assert len(calls) == 2
+
+
+def test_find_job_page_limit() -> None:
+    """Recenzja 02, R1: API ignorujące `page` (zawsze pełna strona) nie zawiesza skryptu."""
+    calls: list[str] = []
+
+    def get(path: str) -> dict[str, object]:
+        calls.append(path)
+        return {"total_count": 10**9, "jobs": [{"name": "inny"} for _ in range(100)]}
+
+    assert gate_guard.find_job(get, "o/r", 1, "brak") is None
+    assert len(calls) == gate_guard.JOBS_MAX_PAGES
+
+
+def test_find_job_requires_all_namesakes_green(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Recenzja 02, R2: job bramki zielony na stronie 1 i czerwony na stronie 2 to błąd."""
+    jobs = [{"name": f"j{i}", "conclusion": "success"} for i in range(150)]
+    jobs[5] = {"name": JOB, "conclusion": "success"}
+    jobs[120] = {"name": JOB, "conclusion": "failure"}
+
+    def get(path: str) -> dict[str, object]:
+        if "/jobs?" in path:
+            page = int(path.rsplit("=", 1)[1])
+            return {"total_count": 150, "jobs": jobs[(page - 1) * 100 : page * 100]}
+        return GOOD_RUN
+
+    monkeypatch.setattr(gate_guard, "github_get", get)
+    assert any(
+        "brak zielonego joba" in p for p in gate_guard.verify_ci("G1", PROOF, "o/r", "origin/main")
+    )

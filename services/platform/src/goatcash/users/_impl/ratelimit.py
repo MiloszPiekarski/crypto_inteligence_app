@@ -28,8 +28,8 @@ from dataclasses import dataclass
 from typing import Literal, Protocol, cast
 
 Scope = Literal["user", "ip", "net"]
-Action = Literal["chat", "generator", "backtest", "account"]
-ACTIONS: tuple[Action, ...] = ("chat", "generator", "backtest", "account")
+Action = Literal["chat", "generator", "backtest", "account", "read"]
+ACTIONS: tuple[Action, ...] = ("chat", "generator", "backtest", "account", "read")
 IPV6_PREFIX = 64
 IPV6_NET_PREFIX = 48
 

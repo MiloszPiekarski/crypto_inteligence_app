@@ -20,7 +20,8 @@ zapychać pamięć do OOM.
 
 Bezpiecznik miejsca: poniżej `book_min_free` wolnego miejsca (15%) przestajemy zapisywać
 migawki arkusza, poniżej `all_min_free` (5%) wszystko; licznik odrzuconych i błąd w logu.
-Archiwum niczego nie usuwa (usuwanie danych tylko jawną decyzją właściciela, W4).
+Archiwum samo niczego nie usuwa; stare dni z gotowymi tabelami Parquet usuwa retencja usługi
+`stream-compact` (30 dni, decyzja M42 po „tak” właściciela 18.12.2026, `compact.prune_raw`).
 """
 
 from __future__ import annotations
@@ -165,24 +166,43 @@ class RawArchive:
             raise ArchiveWriteError(f"{len(failed)} plików bez zapisu, np. {path}: {exc}")
 
 
-def _members(data: bytes) -> Iterator[bytes]:
-    """Kolejne pełne człony gzip; ucięty albo uszkodzony człon kończy odczyt (bez wyjątku)."""
+@dataclass(slots=True)
+class ReadStatus:
+    """Wynik odczytu pliku archiwum: uszkodzony albo ucięty człon gzip, złe wiersze."""
+
+    damaged: bool = False
+    bad_lines: int = 0
+
+
+def iter_archive(path: Path, status: ReadStatus | None = None) -> Iterator[tuple[str, int, str]]:
+    """Wiersze pliku archiwum: (url, received_at_ms, raw), w kolejności zapisu.
+
+    Ucięty albo uszkodzony człon gzip kończy odczyt bez wyjątku (wszystko przed nim jest
+    zwracane); z `status` odczyt to zapisuje, a zły wiersz (JSON, kodowanie, brak pola) jest
+    liczony i pomijany zamiast przerywać. Bez `status` zły wiersz zgłasza wyjątek.
+    Plik jest czytany człon po członie (każdy człon to najwyżej `flush_s` sekund danych).
+    """
+    data = path.read_bytes()
     while data:
         decoder = zlib.decompressobj(wbits=31)
         try:
             out = decoder.decompress(data)
         except zlib.error:
+            if status is not None:
+                status.damaged = True
             return
-        if not decoder.eof:
-            return  # ucięty człon (awaria w trakcie zapisu)
-        yield out
+        if not decoder.eof:  # ucięty człon (awaria w trakcie zapisu)
+            if status is not None:
+                status.damaged = True
+            return
         data = decoder.unused_data
-
-
-def iter_archive(path: Path) -> Iterator[tuple[str, int, str]]:
-    """Wiersze pliku archiwum: (url, received_at_ms, raw), w kolejności zapisu."""
-    for member in _members(path.read_bytes()):
-        for line in member.decode("utf-8").splitlines():
-            if line.strip():
-                row = cast(dict[str, Any], json.loads(line))
+        for line in out.splitlines():
+            if not line.strip():
+                continue
+            try:
+                row = cast(dict[str, Any], json.loads(line.decode("utf-8")))
                 yield str(row["url"]), int(row["received_at_ms"]), str(row["raw"])
+            except (UnicodeDecodeError, ValueError, KeyError, TypeError):
+                if status is None:
+                    raise
+                status.bad_lines += 1

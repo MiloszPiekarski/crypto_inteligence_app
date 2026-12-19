@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -243,3 +244,31 @@ def test_paused_serve_does_not_call_exchanges(
     )
     assert calls == []
     assert store.candles == {}
+
+
+def test_serve_runs_external_sources_after_candles_with_heartbeat(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S17 (recenzja D4): krok nowych źródeł po świecach, z heartbeat w trakcie; jego błąd
+    nie zatrzymuje cyklu, a kolejny cykl ruszy normalnie."""
+    clk = Clock(START + HOURS * H + 5 * 60_000)
+    ing, store, _ = setup(clock=clk)
+    beats: list[int] = []
+    monkeypatch.setattr(runtime, "beat", lambda path=tmp_path: beats.append(clk.now))
+    calls: list[tuple[int, bool]] = []
+    logs: list[str] = []
+
+    class External:
+        def run(self, now_ms: int, log: object, on_progress: Callable[[], None]) -> None:
+            before = len(beats)
+            on_progress()
+            calls.append((now_ms, len(beats) > before))
+            if len(calls) == 1:
+                raise RuntimeError("sieć")
+
+    serve(ing, store, lambda: 0, sleep=clk.sleep, cycles=2, log=logs.append,
+          external=External())  # fmt: skip
+    assert len(calls) == 2
+    assert all(beat for _, beat in calls)
+    assert store.candles  # świece zapisane mimo błędu nowych źródeł
+    assert any("nowe źródła BŁĄD RuntimeError" in x for x in logs)

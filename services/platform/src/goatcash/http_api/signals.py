@@ -16,7 +16,7 @@ import threading
 import time
 from collections.abc import Sequence
 from dataclasses import asdict
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal, cast
 from uuid import UUID
 
@@ -42,6 +42,10 @@ from goatcash.http_api.schemas import (
     FutureLevel,
     MacroEventOut,
     QuarterlyPlan,
+    ShadowHypothesis,
+    ShadowLeg,
+    ShadowMode,
+    ShadowWeek,
     SignalHistory,
     SignalsNow,
     SignalTypeInfo,
@@ -52,6 +56,7 @@ from goatcash.marketdata.api import load_universe
 from goatcash.signals.api import (
     CARRY_ENTER_WINDOW_MS,
     CARRY_RECENT_MIN_N,
+    FUTURE_CANDLES,
     FUTURE_SLACK_MS,
     MAX_MODEL_AGE_MS,
     PATH_LEVELS,
@@ -65,11 +70,14 @@ from goatcash.signals.api import (
     FundingService,
     FundingView,
     FuturePaths,
+    LiveStat,
     QuarterlyReader,
     QuarterlyView,
     Settled,
+    ShadowConfig,
     SignalReader,
     StoredCarry,
+    StoredDecision,
     StoredSignal,
     TypesConfig,
     confident,
@@ -77,11 +85,16 @@ from goatcash.signals.api import (
     load_funding,
     load_future_check,
     load_quarterly,
+    load_shadow,
     load_types,
     quarterly_views,
+    read_guard,
     reasons,
+    shadow_decisions,
+    shadow_outcome,
     simulate,
     spec_of,
+    sprt_state,
     stored_config,
 )
 
@@ -208,7 +221,54 @@ def type_infos(cfg: TypesConfig, settled: Sequence[StoredSignal]) -> list[Signal
     return out
 
 
+GUARD_TTL_S = 300.0  # stan strażnika prognoz liczy worker co godzinę (S14)
+_log = logging.getLogger("goatcash.signals")
+
+
+GUARD_RETRY_S = 60.0  # po błędzie odczytu kolejna próba najwcześniej po minucie (W1)
+UNAVAILABLE: dict[tuple[int, str], LiveStat] = {}  # znacznik: stan strażnika nieznany
+
+
+def forecast_live(request: Request) -> dict[tuple[int, str], LiveStat] | None:
+    """Stan strażnika prognoz z dziennika (S14, decyzja S32; tabela `forecast_guard`), w pamięci
+    przez `GUARD_TTL_S`; bez dziennika (testy bez bazy) None: prognozy tylko z testu. Błąd
+    odczytu: ostatni znany stan, a bez niego `UNAVAILABLE` (prognozy z pewnością ukryte, żeby
+    prognoza wyłączona przez strażnika nie wróciła przy awarii; recenzja S14, W1); po błędzie
+    kolejna próba najwcześniej po `GUARD_RETRY_S`."""
+    src = getattr(request.app.state, "signals", None)
+    if src is None:
+        return None
+    conn = getattr(src, "connection", None)
+    fn = getattr(src, "forecast_guard", None)
+    if conn is None and fn is None:
+        return None
+    state = request.app.state
+    cache = cast(
+        tuple[float, dict[tuple[int, str], LiveStat]] | None,
+        getattr(state, "forecast_guard_cache", None),
+    )
+    failed = cast(float | None, getattr(state, "forecast_guard_failed", None))
+    now = time.monotonic()
+    if cache is not None and now - cache[0] < GUARD_TTL_S:
+        return cache[1]
+    if failed is not None and now - failed < GUARD_RETRY_S:
+        return UNAVAILABLE if cache is None else cache[1]
+    try:
+        if conn is not None:
+            value = read_guard(conn, int(state.clock().timestamp() * 1000))
+        else:
+            value = cast(dict[tuple[int, str], LiveStat], fn())  # pyright: ignore[reportOptionalCall]
+    except Exception as exc:
+        _log.warning("api: stan strażnika prognoz niedostępny: %s", type(exc).__name__)
+        state.forecast_guard_failed = now
+        return UNAVAILABLE if cache is None else cache[1]
+    state.forecast_guard_cache = (now, value)
+    state.forecast_guard_failed = None
+    return value
+
+
 def _band(b: Band) -> ConfidenceBand:
+    live = b.live
     return ConfidenceBand(
         level=b.level,
         low=b.low,
@@ -217,11 +277,32 @@ def _band(b: Band) -> ConfidenceBand:
         cases=b.cases,
         worst_year=b.worst_year,
         months=b.months,
+        live_cases=None if live is None else live.cases,
+        live_hits=None if live is None else live.hits,
+        live_days=None if live is None else live.days,
     )
 
 
-def _confident(f: FuturePaths, now_ms: int) -> ConfidentForecast:
-    v = confident(f, now_ms)
+def _hidden(c: ConfidentForecast) -> ConfidentForecast:
+    """Bez stanu strażnika (W1): żadnej prognozy z pewnością, z powodem na stronie."""
+    lists = ("bands", "floors", "ceilings", "touch_floors", "touch_ceilings")
+    shown = sum(len(getattr(c, k)) for k in lists)
+    empty: dict[str, object] = {k: [] for k in lists}
+    month = c.month
+    if month is not None:
+        m_shown = sum(len(getattr(month, k)) for k in lists)
+        month = month.model_copy(update={**empty, "omitted": month.omitted + m_shown})
+    return c.model_copy(
+        update={**empty, "omitted": c.omitted + shown, "month": month, "live_unavailable": True}
+    )
+
+
+def _confident(
+    f: FuturePaths, now_ms: int, live: dict[tuple[int, str], LiveStat] | None = None
+) -> ConfidentForecast:
+    if live is UNAVAILABLE:
+        return _hidden(_confident(f, now_ms, None))
+    v = confident(f, now_ms, live)
     return ConfidentForecast(
         bands=[_band(b) for b in v.bands],
         floors=[_band(b) for b in v.floors],
@@ -238,6 +319,7 @@ def _confident(f: FuturePaths, now_ms: int) -> ConfidentForecast:
             touch_floors=[_band(b) for b in v.month.touch_floors],
             touch_ceilings=[_band(b) for b in v.month.touch_ceilings],
             omitted=v.month.omitted,
+            live_omitted=v.month.live_omitted,
             months=v.month.months,
         ),
         omitted=v.omitted,
@@ -257,6 +339,7 @@ def _confident(f: FuturePaths, now_ms: int) -> ConfidentForecast:
         ),
         macro_unknown=v.macro_unknown,
         macro_omitted=v.macro_omitted,
+        live_omitted=v.live_omitted,
     )
 
 
@@ -636,7 +719,6 @@ def asset_signal(asset_id: AssetId, store: Reader, data: Signals, request: Reque
     )
 
 
-FUTURE_CANDLES = 2000
 FUTURE_NOTE = (
     "Możliwe ścieżki ceny z historii tej pary: zwroty godzinowe z ostatnich 30 dni losowane "
     "na nowo (2000 symulacji), przeskalowane do bieżącej zmienności. To rozrzut możliwych "
@@ -644,6 +726,135 @@ FUTURE_NOTE = (
     "ani spadku. Szansa dotknięcia: jak często w symulacjach cena choć raz doszła do poziomu."
 )
 HOUR = timedelta(hours=1)
+
+
+SHADOW_TITLES = {
+    "momentum_ranking_7d": "Ranking momentum na tydzień: kup 4 pary z najwyższym zwrotem "
+    "z 21 dni, sprzedaj 4 z najniższym",
+    "short_24h_s15": "Short na 24 h z modelu: decyzja codziennie o 06:00 UTC, short po otwarciu "
+    "świecy 07:00 par, które model ocenia na co najmniej 0,55 (to ocena modelu, nie pewność: "
+    "w przebiegu kontrolnym takie pary trafiały w 2023–2024 r. w 45%, w 2025–2026 r. w 57%)",
+    "stablecoin_7d_s19": "Kup BTC i ETH na 7 dni po nagłym wzroście podaży stablecoinów: decyzja "
+    "codziennie o 00:00 UTC, gdy wzrost podaży z 30 dni jest w górnych 20% z ostatniego roku "
+    "(najbliższy kandydat fabryki S19: w teście 2024–2026 r. 38 razy, trafione 58%, średnio "
+    "+1,8% po kosztach, ale bez dowodu po korekcie na liczbę sprawdzonych pomysłów)",
+}
+SHADOW_RECENT = 12
+SHADOW_NOTE = (
+    "Tryb cienia: hipotezy zapisane przed testem (preregistracja) i obserwowane na żywo. "
+    "To nie są sygnały: pary decyzji w toku nie są pokazywane (widać tylko ich liczbę), a wynik "
+    "obserwacji nie jest "
+    "obietnicą. Potwierdzenie w teście sekwencyjnym nie włącza sygnałów bez decyzji "
+    "właściciela i niezależnej recenzji. Brak danych liczy się jak pudło. Przy jednej "
+    "decyzji na tydzień test zwykle trwa ok. 3 lata (symulacja: mediana 158 tygodni, gdy "
+    "hipoteza trafia w 60% tygodni, 112 tygodni do odrzucenia, gdy w 50%). Hipoteza dzienna "
+    "(short na 24 h) liczy tylko dni, w których model ocenił którąś parę na co najmniej 0,55: "
+    "w przebiegu kontrolnym 69 dni w 4 lata (ok. 17 w roku), więc jej test też potrwa latami. "
+    "Hipoteza stablecoinów decyduje ok. 13 razy w roku (bez nakładania się 7-dniowych "
+    "pozycji), więc jej rozstrzygnięcie zajmie wiele lat."
+)
+
+
+def _shadow_rows(request: Request, hypothesis: str) -> list[StoredDecision] | None:
+    """Decyzje z dziennika trybu cienia (S16); None: dziennik niedostępny."""
+    src = getattr(request.app.state, "signals", None)
+    conn = getattr(src, "connection", None)
+    fn = getattr(src, "shadow_decisions", None)
+    try:
+        if conn is not None:
+            return shadow_decisions(conn, hypothesis)
+        if fn is not None:
+            return cast(list[StoredDecision], fn(hypothesis))
+    except Exception as exc:
+        _log.warning("api: dziennik trybu cienia niedostępny: %s", type(exc).__name__)
+    return None
+
+
+def _shadow_week(x: StoredDecision, now_ms: int) -> ShadowWeek:
+    d = x.decision
+    ret = {(g.asset, g.side): g.ret for g in x.legs}
+    return ShadowWeek(
+        made_at=_ms_dt(d.made_ms),
+        due_at=_ms_dt(d.due_ms),
+        status=cast(Literal["hit", "miss", "void"], shadow_outcome(x, now_ms)),
+        net=x.net,
+        legs=[
+            ShadowLeg(
+                asset=p.asset,
+                side=cast(Literal["long", "short"], p.side),
+                score=p.score,
+                ret=ret.get((p.asset, p.side)),
+            )
+            for p in d.picks
+        ],
+    )
+
+
+def _shadow_hypothesis(
+    cfg: ShadowConfig, name: str, rows: Sequence[StoredDecision], requires: str | None,
+    now_ms: int,
+) -> ShadowHypothesis:  # fmt: skip
+    version = cfg.version_of(name)
+    rows = [x for x in rows if x.decision.version == version]  # inna wersja: inna hipoteza
+    st = sprt_state(cfg.sprt, rows, now_ms=now_ms, version=version)
+    settled = [x for x in rows if shadow_outcome(x, now_ms) != "open"]
+    return ShadowHypothesis(
+        hypothesis=name,
+        version=version,
+        title=SHADOW_TITLES.get(name, name),
+        active=requires is None,
+        requires=requires,
+        status="nieuruchomiona" if requires is not None else st.status,  # pyright: ignore[reportArgumentType]
+        since=_ms_dt(rows[0].decision.made_ms) if rows else None,
+        settled=st.weeks,
+        hits=st.hits,
+        void=st.void,
+        open=len(rows) - len(settled),
+        llr=st.llr,
+        upper=cfg.sprt.upper,
+        lower=cfg.sprt.lower,
+        decided_at=None if st.decided_ms is None else _ms_dt(st.decided_ms),
+        recent=[_shadow_week(x, now_ms) for x in reversed(settled[-SHADOW_RECENT:])],
+    )
+
+
+@router.get(
+    "/signals/shadow",
+    summary="Tryb cienia",
+    operation_id="getShadowMode",
+    responses=responses(503),
+)
+def shadow_mode(request: Request) -> ShadowMode:
+    """Preregistrowane hipotezy kierunkowe obserwowane na żywo bez sygnałów (S16): wynik
+    obserwacji, stan testu sekwencyjnego i ostatnie rozliczone decyzje.
+
+    To nie jest porada inwestycyjna (pole `disclaimer`).
+    """
+    cfg = load_shadow()
+    now = _now_ms(request)
+    available = True
+    hyps: list[ShadowHypothesis] = []
+    active = [r.hypothesis for r in (cfg.ranking, cfg.model, cfg.stable) if r is not None]
+    for name in active:
+        rows = _shadow_rows(request, name)
+        available = available and rows is not None
+        if rows is not None:  # bez dziennika bez zer udających stan (recenzja S16, W5)
+            hyps.append(_shadow_hypothesis(cfg, name, rows, None, now))
+    hyps += [_shadow_hypothesis(cfg, p.hypothesis, [], p.requires, now) for p in cfg.pending]
+    return ShadowMode(
+        available=available,
+        version=cfg.version,
+        preregistered=date.fromisoformat(cfg.preregistered),
+        document=cfg.document,
+        family=cfg.family,
+        p0=cfg.sprt.p0,
+        p1=cfg.sprt.p1,
+        alpha=cfg.sprt.alpha,
+        beta=cfg.sprt.beta,
+        hypotheses=hyps,
+        note=SHADOW_NOTE,
+        disclaimer=DISCLAIMER,
+    )
 
 
 def _r(x: float) -> float:
@@ -703,7 +914,7 @@ def asset_future(
             for x, d, u in zip(TOUCH_GRID, f.touch_down, f.touch_up, strict=True)
         ],
         checked=FutureCheck(**asdict(load_future_check(hours))),
-        confident=_confident(f, bars[-1].ts_ms + 3_600_000),
+        confident=_confident(f, bars[-1].ts_ms + 3_600_000, forecast_live(request)),
         funding=asset_funding(request, asset.symbol),
         note=FUTURE_NOTE,
         disclaimer=DISCLAIMER,

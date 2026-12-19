@@ -24,6 +24,7 @@ from goatcash.stream._impl.archive import DiskUsage
 from goatcash.stream._impl.history import (
     BYBIT_KLINE_URL,
     OKX_HISTORY_URL,
+    OKX_INSTRUMENTS_URL,
     History,
     HistoryError,
     HistoryStats,
@@ -32,8 +33,10 @@ from goatcash.stream._impl.history import (
     fetch_bybit_month,
     fetch_okx_month,
     http_fetch,
+    keep_history,
     month_start,
     months_desc,
+    okx_futures,
     read_months,
 )
 
@@ -59,6 +62,15 @@ class FakeExchanges:
         await asyncio.sleep(0)
         if url == OKX_HISTORY_URL:
             return self._okx(params)
+        if url == OKX_INSTRUMENTS_URL:
+            assert params == {"instType": "FUTURES"}
+            data = [
+                {"instId": i, "instFamily": i.rsplit("-", 1)[0]}
+                for i in self.okx
+                if i[-6:].isdigit()
+            ]
+            data.append({"instId": "BTC-USD_UM_XPERP-310912", "instFamily": "BTC-USD_UM_XPERP"})
+            return {"code": "0", "data": data}
         assert url == BYBIT_KLINE_URL
         return self._bybit(params)
 
@@ -328,14 +340,226 @@ def test_pacer_limits_rate_and_calls_heartbeat() -> None:
 
 def test_cli_history_validates_since(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[tuple[str, bool]] = []
+    roots: list[Path | None] = []
 
-    def fake(_out: Path, _pairs: int | None, since: str, paused: bool) -> int:
+    def fake(
+        _out: Path,
+        _pairs: int | None,
+        since: str,
+        paused: bool,
+        news_root: Path | None,
+        _status_dir: Path | None,
+    ) -> int:
         seen.append((since, paused))
+        roots.append(news_root)
         return 0
 
     monkeypatch.setattr(cli, "run_history_from_args", fake)
     monkeypatch.setenv("GOATCASH_INGEST_PAUSED", "1")
     assert cli.main(["history", "--out", "/x", "--since", "2021-03"]) == 0
     assert seen == [("2021-03", True)]
+    assert roots == [None]
+    assert cli.main(["history", "--out", "/x", "--news-root", "/d"]) == 0
+    assert roots[-1] == Path("/d")
     with pytest.raises(SystemExit):
         cli.main(["history", "--out", "/x", "--since", "2021-13"])
+
+
+def test_series_of_a_month_are_fetched_in_parallel(tmp_path: Path) -> None:
+    """Opóźnienie sieci nie może ograniczać tempa: 4 serie z odpowiedzią po 50 ms naraz."""
+    now = T0 + 86_400_000 // 2
+    times = list(range(T0, now, MIN))
+    names = ["BTC-USDT", "ETH-USDT", "SOL-USDT", "XRP-USDT"]
+    fake = FakeExchanges(dict.fromkeys(names, times), {}, now=now)
+    active = {"now": 0, "max": 0}
+
+    async def slow(url: str, params: dict[str, str]) -> dict[str, Any]:
+        active["now"] += 1
+        active["max"] = max(active["max"], active["now"])
+        await asyncio.sleep(0.05)
+        active["now"] -= 1
+        return await fake.fetch(url, params)
+
+    history = History(tmp_path, since=(2020, 1), disk_usage=plenty, parallel=4)
+    asyncio.run(
+        history.run_pass({"okx": slow}, [Series("okx", "spot", n) for n in names], lambda: now)
+    )
+    assert active["max"] == 4
+    for name in names:
+        frame = read_months(Series("okx", "spot", name).directory(tmp_path))
+        assert frame.height == len([t for t in times if t + MIN <= now - 2 * MIN])
+
+
+def test_dated_futures_are_discovered_and_fetched_first(tmp_path: Path) -> None:
+    """Kontrakty z datą wygaśnięcia OKX (decyzja M34): wyszukiwane na początku przebiegu,
+    świece od notowania (wcześniejsze puste miesiące kończą serię), wolumen bazy z volCcy."""
+    now = month_start(2020, 3) + 86_400_000
+    listed = month_start(2020, 2) + 3 * 86_400_000
+    future = list(range(listed, now, MIN))
+    spot = list(range(T0, now, MIN))
+    fake = FakeExchanges({"BTC-USD-200327": future, "BTC-USDT": spot}, {}, now=now)
+    found = asyncio.run(okx_futures(fake.fetch, ["BTC"]))
+    assert found == [Series("okx", "future", "BTC-USD-200327")]
+    assert found[0].instrument == "BTC-USD-200327"
+
+    history = History(tmp_path, since=(2019, 12), disk_usage=plenty)
+    stop = asyncio.Event()
+
+    async def main() -> None:
+        async def discover() -> list[Series]:
+            return await okx_futures(fake.fetch, ["BTC"])
+
+        task = asyncio.create_task(
+            keep_history(
+                history,
+                [Series("okx", "spot", "BTC-USDT")],
+                {"okx": fake.fetch},
+                stop=stop,
+                now_ms=lambda: now,
+                heartbeat=tmp_path / "hb",
+                cycle_s=0.05,
+                discover=discover,
+            )
+        )
+        while history.stats.months_written < 4:
+            await asyncio.sleep(0.01)
+        stop.set()
+        await task
+
+    asyncio.run(main())
+    directory = Series("okx", "future", "BTC-USD-200327").directory(tmp_path)
+    frame = read_months(directory)
+    assert frame["ts_ms"].to_list() == [t for t in future if t + MIN <= now - 2 * MIN]
+    assert frame["volume_base"].unique().to_list() == [3.0]  # volCcy, nie kontrakty
+    manifest = json.loads((directory / "manifest.json").read_text())
+    assert manifest["listed_after"] == "2020-01"
+
+
+def test_bybit_rejects_dated_futures() -> None:
+    fake = FakeExchanges({}, {}, now=T0)
+    with pytest.raises(HistoryError):
+        asyncio.run(fetch_bybit_month(fake.fetch, Series("bybit", "future", "X"), T0, T0 + MIN, T0))
+
+
+def test_pass_logs_progress_after_each_month(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    now = month_start(2020, 2) + 86_400_000
+    fake = FakeExchanges({"BTC-USDT": list(range(T0, now, MIN))}, {}, now=now)
+    history = History(tmp_path, since=(2020, 1), disk_usage=plenty)
+    with caplog.at_level("INFO", logger="goatcash.stream.history"):
+        run_pass(history, fake, [Series("okx", "spot", "BTC-USDT")])
+    progress = [
+        json.loads(r.getMessage()) for r in caplog.records if "history_month" in r.getMessage()
+    ]
+    assert [p["month"] for p in progress] == ["2020-02", "2020-01"]
+    assert progress[-1]["rows_written"] > progress[0]["rows_written"]
+
+
+def test_current_month_refresh_fetches_only_new_minutes_and_keeps_old(tmp_path: Path) -> None:
+    """Restart albo kolejny przebieg: bieżący miesiąc dociąga minuty po ostatniej zapisanej,
+    a plik ma komplet (17.12.2026 każde wdrożenie pobierało cały miesiąc od nowa)."""
+    now = month_start(2020, 1) + 3 * 86_400_000
+    later = now + 2 * 3600_000
+    times = list(range(T0, later + 3600_000, MIN))
+    fake = FakeExchanges({"BTC-USDT": times}, {}, now=now)
+    series = [Series("okx", "spot", "BTC-USDT")]
+    history = History(tmp_path, since=(2020, 1), disk_usage=plenty)
+    run_pass(history, fake, series)
+    first_calls = len(fake.calls)
+    fake.calls.clear()
+    fake.now = later
+    run_pass(history, fake, series)
+    assert len(fake.calls) <= 3
+    assert len(fake.calls) < first_calls / 10
+    frame = read_months(series[0].directory(tmp_path))
+    assert frame["ts_ms"].to_list() == [t for t in times if t + MIN <= later - 2 * MIN]
+    assert frame["ts_ms"].n_unique() == frame.height
+
+
+def test_dated_futures_get_their_own_pass_before_other_series(tmp_path: Path) -> None:
+    now = month_start(2020, 3) + 86_400_000
+    fake = FakeExchanges(
+        {"BTC-USD-200327": list(range(T0, now, MIN)), "BTC-USDT": list(range(T0, now, MIN))},
+        {},
+        now=now,
+    )
+    history = History(tmp_path, since=(2020, 1), disk_usage=plenty)
+    stop = asyncio.Event()
+
+    async def main() -> None:
+        async def discover() -> list[Series]:
+            return await okx_futures(fake.fetch, ["BTC"])
+
+        task = asyncio.create_task(
+            keep_history(
+                history,
+                [Series("okx", "spot", "BTC-USDT")],
+                {"okx": fake.fetch},
+                stop=stop,
+                now_ms=lambda: now,
+                heartbeat=tmp_path / "hb",
+                cycle_s=60,
+                discover=discover,
+            )
+        )
+        while history.stats.months_written < 6:
+            await asyncio.sleep(0.01)
+        stop.set()
+        await task
+
+    asyncio.run(main())
+    ids = [p.get("instId") for _, p in fake.calls if "instId" in p]
+    last_future = max(i for i, x in enumerate(ids) if x == "BTC-USD-200327")
+    first_spot = min(i for i, x in enumerate(ids) if x == "BTC-USDT")
+    assert last_future < first_spot  # cała historia kontraktu przed parami
+
+
+def test_bybit_dated_futures_discovery_and_inverse_volume(tmp_path: Path) -> None:
+    """Decyzja M37: kontrakty kwartalne Bybit (liniowe i odwrotne); w odwrotnych `volume`
+    jest w USD, a `turnover` w monecie, więc wolumen bazy to `turnover`."""
+    from goatcash.stream._impl.history import (  # noqa: PLC0415
+        BYBIT_INSTRUMENTS_URL,
+        bybit_futures,
+        discover_futures,
+    )
+
+    listing = {
+        "linear": [
+            {"symbol": "BTCUSDT", "contractType": "LinearPerpetual", "baseCoin": "BTC"},
+            {"symbol": "BTC-27MAR20", "contractType": "LinearFutures", "baseCoin": "BTC"},
+            {"symbol": "DOGE-27MAR20", "contractType": "LinearFutures", "baseCoin": "DOGE"},
+        ],
+        "inverse": [
+            {"symbol": "BTCUSD", "contractType": "InversePerpetual", "baseCoin": "BTC"},
+            {"symbol": "BTCUSDH20", "contractType": "InverseFutures", "baseCoin": "BTC"},
+        ],
+    }
+    now = T0 + 86_400_000
+    times = list(range(T0, now, MIN))
+    fake = FakeExchanges({}, {"linear:BTC-27MAR20": times, "inverse:BTCUSDH20": times}, now=now)
+
+    async def fetch(url: str, params: dict[str, str]) -> dict[str, Any]:
+        if url == BYBIT_INSTRUMENTS_URL:
+            return {"retCode": 0, "result": {"list": listing[params["category"]]}}
+        return await fake.fetch(url, params)
+
+    found = asyncio.run(bybit_futures(fetch, ["BTC", "ETH"]))
+    assert found == [
+        Series("bybit", "future", "BTC-27MAR20", "linear"),
+        Series("bybit", "future", "BTCUSDH20", "inverse"),
+    ]
+    assert found[0].instrument == "BTC-27MAR20"  # bez zamiany myślników jak dla par
+    linear = asyncio.run(fetch_bybit_month(fetch, found[0], T0, T0 + 2 * MIN, now))
+    inverse = asyncio.run(fetch_bybit_month(fetch, found[1], T0, T0 + 2 * MIN, now))
+    assert (linear[0][5], linear[0][6]) == (5.0, 50.0)  # volume = baza, turnover = kwota
+    assert (inverse[0][5], inverse[0][6]) == (50.0, 5.0)  # odwrotnie
+
+    async def blocked(_url: str, _params: dict[str, str]) -> dict[str, Any]:
+        raise HistoryError("HTTP 403")
+
+    async def okx_listing(url: str, params: dict[str, str]) -> dict[str, Any]:
+        return {"code": "0", "data": [{"instId": "BTC-USD-200327", "instFamily": "BTC-USD"}]}
+
+    both = asyncio.run(discover_futures({"okx": okx_listing, "bybit": blocked}, ["BTC"]))
+    assert both == [Series("okx", "future", "BTC-USD-200327")]  # Bybit zablokowany, OKX jest

@@ -4,6 +4,87 @@
  */
 
 export interface paths {
+    "/v1/admin/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dziennik audytu (administrator)
+         * @description Najnowsze wpisy dziennika audytu (konto, logowanie, administrator).
+         */
+        get: operations["adminAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Konta użytkowników (administrator)
+         * @description Konta w kolejności identyfikatora profilu, z rolą i blokadą.
+         */
+        get: operations["adminListUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{user_id}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Blokada albo odblokowanie konta
+         * @description Blokada odcina konto od API (403 na każdym endpoincie z logowaniem, od razu);
+         *     odblokowanie przywraca dostęp. Konto administratora: 409.
+         */
+        put: operations["adminSetBlocked"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{user_id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Zmiana roli konta (user albo pro_tester)
+         * @description Nadaje rolę `user` albo `pro_tester`; konto administratora: 409.
+         */
+        put: operations["adminSetRole"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/agents": {
         parameters: {
             query?: never;
@@ -310,6 +391,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/brain/data-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mózg AI: dane zbierane na żywo
+         * @description Stan zbierania danych z OKX i Bybit (krok M1 Mózgu AI): połączenia, opóźnienie, ostatnie
+         *     ceny i stan kontraktów, likwidacje i nagłówki newsów. Podgląd zbierania, nie sygnały.
+         *
+         *     To nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        get: operations["getBrainDataStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/chat": {
         parameters: {
             query?: never;
@@ -384,8 +488,8 @@ export interface paths {
         };
         /**
          * Konto zalogowanego użytkownika
-         * @description Profil zalogowanego użytkownika (rola i data założenia; bez e-maila i nazwy). Pierwsze
-         *     zapytanie po zalogowaniu zakłada profil.
+         * @description Profil zalogowanego użytkownika (rola, data założenia, nazwa, język, strefa, profil
+         *     ryzyka; bez e-maila). Pierwsze zapytanie po zalogowaniu zakłada profil.
          */
         get: operations["getMe"];
         put?: never;
@@ -397,6 +501,51 @@ export interface paths {
          *     403); konto z historią bota nie jest usuwane (409).
          */
         delete: operations["deleteMe"];
+        options?: never;
+        head?: never;
+        /**
+         * Zmiana profilu (nazwa, język, strefa czasowa, profil ryzyka)
+         * @description Zmienia tylko podane pola profilu; rola i blokada nie są polami profilu (administrator).
+         */
+        patch: operations["patchMe"];
+        trace?: never;
+    };
+    "/v1/me/consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Zgody użytkownika
+         * @description Stan każdej zgody (ostatnia odpowiedź, jej wersja tekstu i bieżąca wersja).
+         */
+        get: operations["getConsents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/consents/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Udzielenie albo wycofanie zgody
+         * @description Zapisuje odpowiedź z datą i wersją tekstu (historia zostaje); wersja inna niż bieżąca:
+         *     409 (użytkownik widział nieaktualny tekst). Zablokowane konto może tylko wycofać zgodę.
+         */
+        put: operations["putConsent"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -524,6 +673,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/signals/shadow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tryb cienia
+         * @description Preregistrowane hipotezy kierunkowe obserwowane na żywo bez sygnałów (S16): wynik
+         *     obserwacji, stan testu sekwencyjnego i ostatnie rozliczone decyzje.
+         *
+         *     To nie jest porada inwestycyjna (pole `disclaimer`).
+         */
+        get: operations["getShadowMode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/strategy-drafts": {
         parameters: {
             query?: never;
@@ -552,6 +724,39 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdminUser */
+        AdminUser: {
+            /** Blocked */
+            blocked: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Email */
+            email: string;
+            /**
+             * Id
+             * Format: uuid
+             * @description publiczny identyfikator profilu
+             */
+            id: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "pro_tester" | "admin";
+        };
+        /** AdminUserList */
+        AdminUserList: {
+            /** Items */
+            items: components["schemas"]["AdminUser"][];
+            /**
+             * Next Cursor
+             * @description kursor następnej strony (`after`)
+             */
+            next_cursor: string | null;
+        };
         /** Agent */
         Agent: {
             /**
@@ -827,6 +1032,39 @@ export interface components {
             /** @description typ sygnału z trafnością w teście i na żywo (null bez sygnału) */
             signal_type_info: components["schemas"]["SignalTypeInfo"] | null;
         };
+        /** AuditItem */
+        AuditItem: {
+            /** Action */
+            action: string;
+            /**
+             * Actor
+             * @description identyfikator konta wykonującego (bez e-maila)
+             */
+            actor: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: number;
+            /** Target */
+            target: string | null;
+        };
+        /** AuditList */
+        AuditList: {
+            /** Items */
+            items: components["schemas"]["AuditItem"][];
+            /**
+             * Next Cursor
+             * @description kursor następnej strony (`before`)
+             */
+            next_cursor: number | null;
+        };
         /**
          * Backtest
          * @description Wynik backtestu: przebieg strategii i kup-i-trzymaj z tymi samymi kosztami.
@@ -1052,6 +1290,193 @@ export interface components {
              * @description zwrot netto transakcji (ułamek)
              */
             trade_return: number;
+        };
+        /** BlockInput */
+        BlockInput: {
+            /** Blocked */
+            blocked: boolean;
+        };
+        /** BrainConnection */
+        BrainConnection: {
+            /**
+             * Channel
+             * @description co płynie tym połączeniem WebSocket
+             */
+            channel: string;
+            /**
+             * Exchange
+             * @enum {string}
+             */
+            exchange: "okx" | "bybit";
+            /**
+             * Last Message At
+             * @description ostatnia wiadomość z tej giełdy
+             */
+            last_message_at: string | null;
+            /** Messages Last Minute */
+            messages_last_minute: number;
+            /**
+             * Messages Total
+             * @description od uruchomienia procesu
+             */
+            messages_total: number;
+        };
+        /** BrainDataStatus */
+        BrainDataStatus: {
+            /**
+             * Available
+             * @description czy proces zbierania zapisał stan
+             */
+            available: boolean;
+            /** Connections */
+            connections: components["schemas"]["BrainConnection"][];
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /**
+             * Fresh
+             * @description stan nie starszy niż 3 minuty
+             */
+            fresh: boolean;
+            /** Latency P50 Ms */
+            latency_p50_ms: number | null;
+            /** Latency P99 Ms */
+            latency_p99_ms: number | null;
+            /** Liquidations Recent */
+            liquidations_recent: components["schemas"]["BrainLiquidation"][];
+            /** Liquidations Total */
+            liquidations_total: {
+                [key: string]: number;
+            };
+            /** Markets */
+            markets: components["schemas"]["BrainMarket"][];
+            /** News Available */
+            news_available: boolean;
+            /** News Fresh */
+            news_fresh: boolean;
+            /** News Recent */
+            news_recent: components["schemas"]["BrainNewsItem"][];
+            /** News Sources */
+            news_sources: components["schemas"]["BrainNewsSource"][];
+            /** News Updated At */
+            news_updated_at: string | null;
+            /** Note */
+            note: string;
+            /** Pairs */
+            pairs: string[];
+            /**
+             * Process Cpu Pct
+             * @description procesor procesu zbierania, % rdzenia
+             */
+            process_cpu_pct: number | null;
+            /** Started At */
+            started_at: string | null;
+            /** Updated At */
+            updated_at: string | null;
+        };
+        /** BrainLiquidation */
+        BrainLiquidation: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Exchange
+             * @enum {string}
+             */
+            exchange: "okx" | "bybit";
+            /**
+             * Liquidated
+             * @enum {string}
+             */
+            liquidated: "long" | "short";
+            /** Price */
+            price: number;
+            /** Size */
+            size: number;
+            /**
+             * Size Unit
+             * @enum {string}
+             */
+            size_unit: "contracts" | "base";
+            /** Symbol */
+            symbol: string;
+        };
+        /** BrainMarket */
+        BrainMarket: {
+            /**
+             * Candle At
+             * @description początek tej świecy
+             */
+            candle_at: string | null;
+            /**
+             * Close
+             * @description zamknięcie ostatniej świecy 1 min (spot)
+             */
+            close: number | null;
+            /**
+             * Exchange
+             * @enum {string}
+             */
+            exchange: "okx" | "bybit";
+            /**
+             * Funding Rate
+             * @description stawka fundingu kontraktu wieczystego
+             */
+            funding_rate: number | null;
+            /**
+             * Mid
+             * @description środek arkusza (najlepszy bid i ask)
+             */
+            mid: number | null;
+            /**
+             * Open Interest
+             * @description otwarte pozycje w walucie bazowej
+             */
+            open_interest: number | null;
+            /**
+             * Spread Bps
+             * @description rozpiętość arkusza w punktach bazowych
+             */
+            spread_bps: number | null;
+            /** Symbol */
+            symbol: string;
+        };
+        /** BrainNewsItem */
+        BrainNewsItem: {
+            /** Published At */
+            published_at: string | null;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Source */
+            source: string;
+            /** Title */
+            title: string;
+            /**
+             * Url
+             * @description tylko adres https
+             */
+            url: string | null;
+        };
+        /** BrainNewsSource */
+        BrainNewsSource: {
+            /** Errors */
+            errors: number;
+            /**
+             * Items
+             * @description nowe wpisy od uruchomienia procesu
+             */
+            items: number;
+            /** Last Ok At */
+            last_ok_at: string | null;
+            /** Source */
+            source: string;
         };
         /**
          * BrierPoint
@@ -1472,6 +1897,21 @@ export interface components {
              * @description obiecana pewność (0,9 = 90%)
              */
             level: number;
+            /**
+             * Live Cases
+             * @description na żywo (krok S14): rozliczone zapisy tej prognozy z ostatnich 90 dni, wszystkie pary; null: bez dziennika
+             */
+            live_cases?: number | null;
+            /**
+             * Live Days
+             * @description … z tylu różnych dni decyzji (przypadki z dnia są zależne)
+             */
+            live_days?: number | null;
+            /**
+             * Live Hits
+             * @description … z nich trafione
+             */
+            live_hits?: number | null;
             /** Low */
             low: number | null;
             /**
@@ -1513,6 +1953,18 @@ export interface components {
              * @description „nie spadnie poniżej” 90 i 95%
              */
             floors: components["schemas"]["ConfidenceBand"][];
+            /**
+             * Live Omitted
+             * @description część `omitted`: prognozy, które przeszły test, ale na żywo trafiają rzadziej, niż obiecują (strażnik dziennika prognoz, krok S14)
+             * @default 0
+             */
+            live_omitted: number;
+            /**
+             * Live Unavailable
+             * @description stan strażnika prognoz na żywo chwilowo nieznany (błąd odczytu): prognozy z pewnością ukryte, żeby nie pokazać wyłączonej (krok S14, recenzja W1)
+             * @default false
+             */
+            live_unavailable: boolean;
             /** @description pierwsza publikacja makro w horyzoncie (null: brak w znanym kalendarzu) */
             macro_event: components["schemas"]["MacroEventOut"] | null;
             /**
@@ -1529,7 +1981,7 @@ export interface components {
             month: components["schemas"]["ConfidentMonth"] | null;
             /**
              * Omitted
-             * @description prognozy pominięte: w teście nie trzymały pewności
+             * @description prognozy pominięte: w teście (także w dni z publikacją, S13) albo na żywo (S14)
              */
             omitted: number;
             /**
@@ -1596,13 +2048,19 @@ export interface components {
              */
             horizon_hours: 720;
             /**
+             * Live Omitted
+             * @description część `omitted`: na żywo trafiały za rzadko (krok S14)
+             * @default 0
+             */
+            live_omitted: number;
+            /**
              * Months
              * @description miesiące testu w bieżącym koszyku wahań
              */
             months: number;
             /**
              * Omitted
-             * @description prognozy pominięte: w teście nie trzymały pewności
+             * @description prognozy pominięte: w teście nie trzymały pewności albo na żywo (S14)
              */
             omitted: number;
             /**
@@ -1615,6 +2073,55 @@ export interface components {
              * @description „ani razu nie spadnie poniżej”
              */
             touch_floors: components["schemas"]["ConfidenceBand"][];
+        };
+        /**
+         * ConsentInput
+         * @description Udzielenie albo wycofanie zgody; `version` musi być bieżącą wersją tekstu (inaczej 409:
+         *     użytkownik widział inny tekst).
+         */
+        ConsentInput: {
+            /** Granted */
+            granted: boolean;
+            /** Version */
+            version: string;
+        };
+        /** ConsentList */
+        ConsentList: {
+            /** Items */
+            items: components["schemas"]["ConsentState"][];
+        };
+        /**
+         * ConsentState
+         * @description Stan zgody: ostatni zapis rodzaju; `current` = zgoda na bieżącą wersję tekstu.
+         */
+        ConsentState: {
+            /**
+             * At
+             * @description chwila zapisu; null: brak odpowiedzi
+             */
+            at: string | null;
+            /**
+             * Current
+             * @description zgoda udzielona na bieżącą wersję tekstu
+             */
+            current: boolean;
+            /**
+             * Current Version
+             * @description bieżąca wersja tekstu
+             */
+            current_version: string;
+            /** Granted */
+            granted: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "prywatnosc" | "powiadomienia";
+            /**
+             * Version
+             * @description wersja tekstu, na którą użytkownik odpowiedział
+             */
+            version: string;
         };
         /**
          * Costs
@@ -2183,15 +2690,40 @@ export interface components {
          */
         Me: {
             /**
+             * Blocked
+             * @description konto zablokowane przez administratora (dostęp tylko do podglądu konta, wycofania zgód i usunięcia konta)
+             * @default false
+             */
+            blocked: boolean;
+            /**
              * Created At
              * Format: date-time
              */
             created_at: string;
             /**
+             * Display Name
+             * @description nazwa wyświetlana (opcjonalna)
+             */
+            display_name?: string | null;
+            /**
+             * Language
+             * @default pl
+             * @enum {string}
+             */
+            language: "pl" | "en";
+            /** Risk Profile */
+            risk_profile?: ("ostrozny" | "zrownowazony" | "dynamiczny") | null;
+            /**
              * Role
              * @enum {string}
              */
             role: "user" | "pro_tester" | "admin";
+            /**
+             * Timezone
+             * @description strefa czasowa IANA
+             * @default Europe/Warsaw
+             */
+            timezone: string;
         };
         /**
          * Message
@@ -2499,6 +3031,24 @@ export interface components {
              */
             type: string;
         };
+        /**
+         * ProfileInput
+         * @description Zmiana profilu: tylko podane pola (brak pola = bez zmian, `null` = wyczyść nazwę albo
+         *     profil ryzyka).
+         */
+        ProfileInput: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Language */
+            language?: ("pl" | "en") | null;
+            /** Risk Profile */
+            risk_profile?: ("ostrozny" | "zrownowazony" | "dynamiczny") | null;
+            /**
+             * Timezone
+             * @description strefa IANA
+             */
+            timezone?: string | null;
+        };
         /** Quantiles */
         Quantiles: {
             /** Q05 */
@@ -2679,6 +3229,17 @@ export interface components {
              */
             text: string;
         };
+        /**
+         * RoleInput
+         * @description Rola nadawana przez API; `admin` tylko w bazie (krok właściciela).
+         */
+        RoleInput: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "pro_tester";
+        };
         /** SavedStrategy */
         SavedStrategy: {
             costs: components["schemas"]["Costs"];
@@ -2720,6 +3281,187 @@ export interface components {
         SavedStrategyList: {
             /** Items */
             items: components["schemas"]["SavedStrategy"][];
+        };
+        /**
+         * ShadowHypothesis
+         * @description Hipoteza kierunkowa w trybie cienia: wynik obserwacji na żywo i stan testu SPRT.
+         */
+        ShadowHypothesis: {
+            /**
+             * Active
+             * @description worker zapisuje decyzje (false: czeka na dane)
+             */
+            active: boolean;
+            /**
+             * Decided At
+             * @description decyzja, przy której test przekroczył granicę (null: test trwa)
+             */
+            decided_at: string | null;
+            /** Hits */
+            hits: number;
+            /** Hypothesis */
+            hypothesis: string;
+            /**
+             * Llr
+             * @description suma logarytmów ilorazu wiarygodności testu SPRT
+             */
+            llr: number;
+            /**
+             * Lower
+             * @description granica odrzucenia
+             */
+            lower: number;
+            /**
+             * Open
+             * @description decyzje w toku
+             */
+            open: number;
+            /**
+             * Recent
+             * @description ostatnie rozliczone decyzje, najnowsze pierwsze
+             */
+            recent: components["schemas"]["ShadowWeek"][];
+            /**
+             * Requires
+             * @description czego brakuje do uruchomienia (null: działa)
+             */
+            requires: string | null;
+            /**
+             * Settled
+             * @description rozliczone decyzje (brak danych liczony jak pudło)
+             */
+            settled: number;
+            /**
+             * Since
+             * @description pierwsza zapisana decyzja (null: brak)
+             */
+            since: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "obserwacja" | "potwierdzona" | "odrzucona" | "nieuruchomiona";
+            /** Title */
+            title: string;
+            /**
+             * Upper
+             * @description granica potwierdzenia
+             */
+            upper: number;
+            /**
+             * Version
+             * @description wersja preregistracji tej hipotezy (test liczy tylko jej decyzje)
+             */
+            version: string;
+            /**
+             * Void
+             * @description decyzje bez pełnych świec (w teście jak pudło)
+             */
+            void: number;
+        };
+        /**
+         * ShadowLeg
+         * @description Noga rozliczonej decyzji w trybie cienia.
+         */
+        ShadowLeg: {
+            /**
+             * Asset
+             * @example BTC
+             */
+            asset: string;
+            /**
+             * Ret
+             * @description zwrot nogi w okresie trzymania (null: brak świec)
+             */
+            ret: number | null;
+            /**
+             * Score
+             * @description w chwili decyzji: wynik rankingu (zwrot z okna, H1) albo skalibrowana pewność modelu (H2)
+             */
+            score: number;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "long" | "short";
+        };
+        /**
+         * ShadowMode
+         * @description Tryb cienia (S16): preregistrowane hipotezy kierunkowe obserwowane na żywo, bez
+         *     sygnałów „kup / sprzedaj”. Potwierdzenie w teście nie włącza sygnałów (decyzja właściciela
+         *     i niezależna recenzja).
+         */
+        ShadowMode: {
+            /** Alpha */
+            alpha: number;
+            /**
+             * Available
+             * @description false: dziennik chwilowo niedostępny (lista bez hipotez z dziennika)
+             */
+            available: boolean;
+            /** Beta */
+            beta: number;
+            /**
+             * Disclaimer
+             * @description informacja o braku porady inwestycyjnej (F-37)
+             */
+            disclaimer: string;
+            /**
+             * Document
+             * @description plik preregistracji w repozytorium
+             */
+            document: string;
+            /**
+             * Family
+             * @description liczba hipotez (poprawka Bonferroniego)
+             */
+            family: number;
+            /** Hypotheses */
+            hypotheses: components["schemas"]["ShadowHypothesis"][];
+            /** Note */
+            note: string;
+            /** P0 */
+            p0: number;
+            /** P1 */
+            p1: number;
+            /**
+             * Preregistered
+             * Format: date
+             */
+            preregistered: string;
+            /** Version */
+            version: string;
+        };
+        /**
+         * ShadowWeek
+         * @description Rozliczona decyzja hipotezy (decyzje w toku nie są pokazywane: to nie są sygnały).
+         */
+        ShadowWeek: {
+            /**
+             * Due At
+             * Format: date-time
+             * @description koniec trzymania
+             */
+            due_at: string;
+            /** Legs */
+            legs: components["schemas"]["ShadowLeg"][];
+            /**
+             * Made At
+             * Format: date-time
+             * @description chwila decyzji
+             */
+            made_at: string;
+            /**
+             * Net
+             * @description wynik portfela po kosztach (null: brak danych)
+             */
+            net: number | null;
+            /**
+             * Status
+             * @description trafienie (wynik po kosztach > 0), pudło albo brak danych (liczony jak pudło; także decyzja nierozliczona dobę po terminie)
+             * @enum {string}
+             */
+            status: "hit" | "miss" | "void";
         };
         /**
          * ShapContribution
@@ -3184,6 +3926,358 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    adminAudit: {
+        parameters: {
+            query?: {
+                /** @description kursor: `id` ostatniego wpisu */
+                before?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditList"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminListUsers: {
+        parameters: {
+            query?: {
+                /** @description kursor: ostatni `id` poprzedniej strony */
+                after?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserList"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminSetBlocked: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Konflikt */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adminSetRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nie znaleziono */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Konflikt */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listAgents: {
         parameters: {
             query?: never;
@@ -3200,6 +4294,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Agent"][];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -3236,6 +4339,15 @@ export interface operations {
             };
             /** @description Niepoprawne parametry zapytania */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3295,6 +4407,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Usługa chwilowo niedostępna */
             503: {
                 headers: {
@@ -3338,6 +4459,15 @@ export interface operations {
             };
             /** @description Niepoprawne parametry zapytania */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3391,6 +4521,15 @@ export interface operations {
             };
             /** @description Niepoprawne parametry zapytania */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3464,6 +4603,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Usługa chwilowo niedostępna */
             503: {
                 headers: {
@@ -3530,6 +4678,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Usługa chwilowo niedostępna */
             503: {
                 headers: {
@@ -3573,6 +4730,15 @@ export interface operations {
             };
             /** @description Niepoprawne parametry zapytania */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3626,6 +4792,15 @@ export interface operations {
             };
             /** @description Niepoprawne parametry zapytania */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3688,6 +4863,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Usługa chwilowo niedostępna */
             503: {
                 headers: {
@@ -3731,6 +4915,15 @@ export interface operations {
             };
             /** @description Niepoprawne parametry zapytania */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3788,6 +4981,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Usługa chwilowo niedostępna */
             503: {
                 headers: {
@@ -3831,6 +5033,15 @@ export interface operations {
             };
             /** @description Niepoprawne parametry zapytania */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3889,6 +5100,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Nie znaleziono */
             404: {
                 headers: {
@@ -3914,6 +5134,44 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getBrainDataStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrainDataStatus"];
                 };
             };
             /** @description Za dużo zapytań */
@@ -3969,6 +5227,15 @@ export interface operations {
             };
             /** @description Wymagane zalogowanie */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4043,6 +5310,15 @@ export interface operations {
                     "application/json": components["schemas"]["MarketOverview"];
                 };
             };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Usługa chwilowo niedostępna */
             503: {
                 headers: {
@@ -4074,6 +5350,24 @@ export interface operations {
             };
             /** @description Wymagane zalogowanie */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4155,6 +5449,247 @@ export interface operations {
             };
         };
     };
+    patchMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getConsents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentList"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    putConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "prywatnosc" | "powiadomienia";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentList"];
+                };
+            };
+            /** @description Niepoprawne zapytanie */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wymagane zalogowanie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Konflikt */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Zbyt duże zapytanie */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Niepoprawne parametry zapytania */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listStrategies: {
         parameters: {
             query?: never;
@@ -4175,6 +5710,24 @@ export interface operations {
             };
             /** @description Wymagane zalogowanie */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4226,6 +5779,15 @@ export interface operations {
             };
             /** @description Wymagane zalogowanie */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4302,6 +5864,15 @@ export interface operations {
             };
             /** @description Wymagane zalogowanie */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4389,6 +5960,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Nie znaleziono */
             404: {
                 headers: {
@@ -4463,6 +6043,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Nie znaleziono */
             404: {
                 headers: {
@@ -4528,6 +6117,24 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Brak dostępu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Usługa chwilowo niedostępna */
             503: {
                 headers: {
@@ -4572,6 +6179,15 @@ export interface operations {
             };
             /** @description Wymagane zalogowanie */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4635,6 +6251,15 @@ export interface operations {
                     "application/json": components["schemas"]["SignalsNow"];
                 };
             };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Usługa chwilowo niedostępna */
             503: {
                 headers: {
@@ -4669,6 +6294,53 @@ export interface operations {
             };
             /** @description Niepoprawne parametry zapytania */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Usługa chwilowo niedostępna */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getShadowMode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShadowMode"];
+                };
+            };
+            /** @description Za dużo zapytań */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4720,6 +6392,15 @@ export interface operations {
             };
             /** @description Wymagane zalogowanie */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Brak dostępu */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

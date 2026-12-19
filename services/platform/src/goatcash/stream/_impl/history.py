@@ -39,16 +39,17 @@ from collections.abc import Awaitable, Callable, Coroutine, Iterator, Mapping, S
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import polars as pl
 
 from goatcash.stream._impl.archive import DiskUsage
-from goatcash.stream._impl.types import MINUTE_MS, Market
+from goatcash.stream._impl.types import MINUTE_MS
 
 LOG = logging.getLogger("goatcash.stream.history")
 
 OKX_HISTORY_URL = "https://www.okx.com/api/v5/market/history-candles"
+OKX_INSTRUMENTS_URL = "https://www.okx.com/api/v5/public/instruments"
 BYBIT_KLINE_URL = "https://api.bybit.com/v5/market/kline"
 OKX_PAGE = 100
 BYBIT_PAGE = 1000
@@ -59,6 +60,12 @@ BYBIT_RETRY = {10006, 10016}  # za dużo zapytań, błąd serwera
 COLUMNS = ("ts_ms", "open", "high", "low", "close", "volume_base", "volume_quote")
 
 Fetch = Callable[[str, dict[str, str]], Coroutine[Any, Any, dict[str, Any]]]
+
+
+# `future`: kontrakty z datą wygaśnięcia OKX (BTC-USD-261225 itd.; decyzja M34). Po rozliczeniu
+# OKX nie oddaje ich świec pod tym identyfikatorem (kod 50047 „has already settled”), więc
+# świece notowanych kontraktów pobieramy, póki są notowane.
+HistMarket = Literal["spot", "perp", "future"]
 
 
 class HistoryError(RuntimeError):
@@ -72,11 +79,14 @@ class UnknownInstrumentError(HistoryError):
 @dataclass(frozen=True, slots=True)
 class Series:
     exchange: str
-    market: Market
-    symbol: str
+    market: HistMarket
+    symbol: str  # para (BTC-USDT) albo, dla `future`, symbol kontraktu giełdy
+    category: str = ""  # Bybit `future`: `linear` (USDT/USDC) albo `inverse` (w monecie)
 
     @property
     def instrument(self) -> str:
+        if self.market == "future":
+            return self.symbol
         if self.exchange == "okx":
             return self.symbol + ("-SWAP" if self.market == "perp" else "")
         return self.symbol.replace("-", "")
@@ -86,7 +96,7 @@ class Series:
 
 
 def series_for(symbols: Sequence[str], exchanges: Sequence[str] = ("okx", "bybit")) -> list[Series]:
-    markets: tuple[Market, ...] = ("spot", "perp")
+    markets: tuple[HistMarket, ...] = ("spot", "perp")
     return [Series(e, m, s) for e in exchanges for s in symbols for m in markets]
 
 
@@ -107,9 +117,10 @@ def months_desc(since: tuple[int, int], now_ms: int) -> Iterator[tuple[str, int,
 Row = tuple[int, float, float, float, float, float, float]
 
 
-def _okx_row(raw: Sequence[Any], market: Market) -> Row:
-    # [ts, o, h, l, c, vol, volCcy, volCcyQuote, confirm]; vol spot = baza, SWAP = kontrakty.
-    base = raw[6] if market == "perp" else raw[5]
+def _okx_row(raw: Sequence[Any], market: HistMarket) -> Row:
+    # [ts, o, h, l, c, vol, volCcy, volCcyQuote, confirm]; vol spot = baza, SWAP i kontrakty
+    # z datą wygaśnięcia = kontrakty (wtedy baza w volCcy).
+    base = raw[5] if market == "spot" else raw[6]
     return (
         int(raw[0]),
         float(raw[1]),
@@ -121,16 +132,18 @@ def _okx_row(raw: Sequence[Any], market: Market) -> Row:
     )
 
 
-def _bybit_row(raw: Sequence[Any]) -> Row:
-    # [start, o, h, l, c, volume (baza), turnover (kwota)]
+def _bybit_row(raw: Sequence[Any], *, inverse: bool = False) -> Row:
+    # [start, o, h, l, c, volume, turnover]: liniowe volume = baza, turnover = kwota;
+    # odwrotne (rozliczane w monecie) na odwrót: volume w USD, turnover w monecie.
+    base, quote = (raw[6], raw[5]) if inverse else (raw[5], raw[6])
     return (
         int(raw[0]),
         float(raw[1]),
         float(raw[2]),
         float(raw[3]),
         float(raw[4]),
-        float(raw[5]),
-        float(raw[6]),
+        float(base),
+        float(quote),
     )
 
 
@@ -171,7 +184,13 @@ async def fetch_bybit_month(
     """Świece [start, koniec) okienkami po 1000 minut (`start` i `end` włącznie)."""
     rows: dict[int, Row] = {}
     last_open = min(end_ms, closed_before_ms) - MINUTE_MS  # ostatnia zamknięta świeca
-    category = "linear" if series.market == "perp" else "spot"
+    if series.market == "future":
+        if series.category not in ("linear", "inverse"):
+            raise HistoryError(f"bybit {series.symbol}: kategoria kontraktu {series.category!r}")
+        category = series.category
+    else:
+        category = "linear" if series.market == "perp" else "spot"
+    inverse = category == "inverse"
     window_start = start_ms
     while window_start <= last_open:
         window_end = min(window_start + (BYBIT_PAGE - 1) * MINUTE_MS, last_open)
@@ -195,12 +214,50 @@ async def fetch_bybit_month(
         for raw in cast(list[list[Any]], result.get("list") or []):
             ts = int(raw[0])
             if window_start <= ts <= window_end:
-                rows[ts] = _bybit_row(raw)
+                rows[ts] = _bybit_row(raw, inverse=inverse)
         window_start = window_end + MINUTE_MS
     return [rows[t] for t in sorted(rows)]
 
 
 MONTH_FETCHERS = {"okx": fetch_okx_month, "bybit": fetch_bybit_month}
+BYBIT_INSTRUMENTS_URL = "https://api.bybit.com/v5/market/instruments-info"
+BYBIT_FUTURE_TYPES = {"linear": "LinearFutures", "inverse": "InverseFutures"}
+
+
+async def bybit_futures(fetch: Fetch, bases: Sequence[str]) -> list[Series]:
+    """Notowane kontrakty z datą wygaśnięcia Bybit (USDT/USDC i odwrotne) dla walut bazowych.
+
+    Decyzja M37: druga giełda do premii kontraktów kwartalnych (M34 tylko OKX).
+    """
+    found: set[Series] = set()
+    for category, contract_type in BYBIT_FUTURE_TYPES.items():
+        resp = await fetch(BYBIT_INSTRUMENTS_URL, {"category": category, "limit": "1000"})
+        if resp.get("retCode") not in (0, "0"):
+            raise HistoryError(f"bybit instruments {category}: retCode {resp.get('retCode')}")
+        result = cast(dict[str, Any], resp.get("result") or {})
+        for item in cast(list[dict[str, Any]], result.get("list") or []):
+            if item.get("contractType") == contract_type and item.get("baseCoin") in bases:
+                found.add(Series("bybit", "future", str(item["symbol"]), category))
+    return sorted(found, key=lambda s: s.symbol)
+
+
+async def okx_futures(fetch: Fetch, bases: Sequence[str]) -> list[Series]:
+    """Notowane teraz kontrakty z datą wygaśnięcia OKX dla walut bazowych (BTC, ETH, ...).
+
+    Jedno zapytanie o wszystkie `FUTURES` (zapytanie o nieistniejącą rodzinę kończy się
+    HTTP 400, kod 51000); bierzemy rodziny `<BAZA>-USD` (rozliczane w monecie) i
+    `<BAZA>-USD_UM` (rozliczane w USD), bez pięcioletnich `_XPERP` (inna konstrukcja ceny).
+    """
+    resp = await fetch(OKX_INSTRUMENTS_URL, {"instType": "FUTURES"})
+    if str(resp.get("code")) != "0":
+        raise HistoryError(f"okx instruments: {resp.get('code')} {resp.get('msg')}")
+    families = {f"{b}-USD" for b in bases} | {f"{b}-USD_UM" for b in bases}
+    found = {
+        Series("okx", "future", str(item["instId"]))
+        for item in cast(list[dict[str, Any]], resp.get("data") or [])
+        if str(item.get("instFamily")) in families
+    }
+    return sorted(found, key=lambda s: s.symbol)
 
 
 def _atomic_write(path: Path, write: Callable[[Path], object]) -> None:
@@ -235,6 +292,18 @@ def read_months(directory: Path) -> pl.DataFrame:
     if not files:
         return pl.DataFrame(schema={c: pl.Int64 if c == "ts_ms" else pl.Float64 for c in COLUMNS})
     return pl.concat([pl.read_parquet(f) for f in files]).sort("ts_ms")
+
+
+def _existing_rows(directory: Path, month: str, entry: dict[str, Any]) -> list[Row]:
+    """Wiersze niezamkniętego miesiąca z poprzedniego pobrania (pusta lista, gdy brak)."""
+    path = directory / f"{month}.parquet"
+    if not entry.get("rows") or not path.exists():
+        return []
+    frame = pl.read_parquet(path).sort("ts_ms")
+    return [
+        (int(ts), float(o), float(h), float(lo), float(c), float(vb), float(vq))
+        for ts, o, h, lo, c, vb, vq in frame.select(*COLUMNS).iter_rows()
+    ]
 
 
 def load_manifest(directory: Path) -> dict[str, Any]:
@@ -289,6 +358,7 @@ class History:
     since: tuple[int, int] = (2020, 1)
     min_free: float = 0.15
     max_consecutive_errors: int = 20
+    parallel: int = 4
     disk_usage: Callable[[Path], DiskUsage] = field(
         default=lambda p: DiskUsage(*shutil.disk_usage(p))
     )
@@ -323,17 +393,24 @@ class History:
             return True
         closed_before = now_ms - CLOSE_MARGIN_MS
         fetch_month = MONTH_FETCHERS[series.exchange]
+        # Bieżący miesiąc z poprzedniego pobrania: tylko minuty po ostatniej zapisanej (każde
+        # wdrożenie restartuje proces, a OKX potrzebuje ok. godziny na pełny miesiąc wszystkich
+        # serii; 17.12.2026 historia OKX stała w miejscu przy pięciu wdrożeniach dziennie).
+        previous = _existing_rows(directory, month, months.get(month, {}))
+        fetch_from = previous[-1][0] + MINUTE_MS if previous else start_ms
         try:
-            rows = await fetch_month(fetch, series, start_ms, end_ms, closed_before)
+            fresh = await fetch_month(fetch, series, fetch_from, end_ms, closed_before)
         except (ValueError, IndexError, TypeError, KeyError) as exc:
             raise HistoryError(
                 f"{series.exchange} {series.instrument}: zły format ({exc!r})"
             ) from exc
+        merged = {row[0]: row for row in previous} | {row[0]: row for row in fresh}
+        rows = [merged[t] for t in sorted(merged)]
         entry = month_entry(rows, start_ms, end_ms, closed_before, now_ms)
-        if rows:
+        if fresh:
             write_month(directory, month, rows, now_ms)
             self.stats.months_written += 1
-            self.stats.rows_written += len(rows)
+            self.stats.rows_written += len(fresh)
         months[month] = entry
         keep_going = True
         if not rows and entry["complete"] and months:
@@ -351,34 +428,59 @@ class History:
         """Jeden przebieg: każda giełda osobno (równolegle), miesiące od najnowszego."""
 
         async def exchange_pass(exchange: str, fetch: Fetch) -> None:
+            # Serie jednego miesiąca równolegle (`parallel`), limit zapytań pilnuje `Pacer`:
+            # zapytania po kolei dawały ok. 5 na sekundę przez opóźnienie sieci (pomiar
+            # 17.12.2026 na prawdziwym API OKX), czyli ok. 3,5 doby na całą historię.
             active = [s for s in series if s.exchange == exchange]
+            if not active:
+                return
             failures = 0
-            for month, start, end in months_desc(self.since, now_ms()):
-                still: list[Series] = []
-                for item in active:
+            gate = asyncio.Semaphore(self.parallel)
+
+            async def one(item: Series, month: str, start: int, end: int) -> bool | None:
+                """True = dalej, False = przed notowaniem, None = nieznana para."""
+                nonlocal failures
+                async with gate:
+                    if failures >= self.max_consecutive_errors:
+                        return True  # giełda niedostępna: bez kolejnych zapytań
                     try:
                         keep = await self.update_series_month(
                             fetch, item, month, start, end, now_ms()
                         )
-                        failures = 0
                     except UnknownInstrumentError as exc:
                         self.stats.unknown.add(f"{item.exchange}:{item.market}:{item.symbol}")
                         LOG.warning("historia: %s", exc)
-                        continue
+                        return None
                     except HistoryError as exc:
                         self.stats.errors += 1
                         failures += 1
                         LOG.error("historia: %s %s: %s", item, month, exc)
-                        if failures >= self.max_consecutive_errors:
-                            # giełda niedostępna (np. 403): koniec przebiegu tej giełdy
-                            LOG.error(
-                                "historia: %s, %d błędów z rzędu, przerwa", exchange, failures
-                            )
-                            return
-                        keep = True
-                    if keep:
-                        still.append(item)
-                active = still
+                        return True
+                    failures = 0
+                    return keep
+
+            for month, start, end in months_desc(self.since, now_ms()):
+                results = await asyncio.gather(*(one(s, month, start, end) for s in active))
+                if failures >= self.max_consecutive_errors:
+                    # giełda niedostępna (np. 403): koniec przebiegu tej giełdy
+                    LOG.error("historia: %s, %d błędów z rzędu, przerwa", exchange, failures)
+                    return
+                active = [s for s, keep in zip(active, results, strict=True) if keep]
+                # postęp co miesiąc: pełny przebieg trwa ok. 2 doby, a `history_pass` jest
+                # logowany dopiero na jego końcu (staging-logs 17.12.2026 bez śladu postępu)
+                LOG.info(
+                    json.dumps(
+                        {
+                            "event": "history_month",
+                            "exchange": exchange,
+                            "month": month,
+                            "series_left": len(active),
+                            "rows_written": self.stats.rows_written,
+                            "requests": self.stats.requests,
+                            "errors": self.stats.errors,
+                        }
+                    )
+                )
                 if not active:
                     return
 
@@ -455,10 +557,26 @@ async def keep_history(  # noqa: PLR0913
     now_ms: Callable[[], int],
     heartbeat: Path,
     cycle_s: float = 6 * 3600,
+    discover: Callable[[], Coroutine[Any, Any, list[Series]]] | None = None,
 ) -> None:
-    """Przebiegi co `cycle_s` do `stop`; heartbeat co zapytanie i co 30 s przerwy."""
+    """Przebiegi co `cycle_s` do `stop`; heartbeat co zapytanie i co 30 s przerwy.
+
+    `discover`: serie wyszukiwane na początku każdego przebiegu (kontrakty z datą
+    wygaśnięcia); idą przed pozostałymi, a błąd wyszukiwania nie zatrzymuje przebiegu.
+    """
     while not stop.is_set():
         heartbeat.touch()
+        found: list[Series] = []
+        if discover is not None:
+            try:
+                found = await discover()
+            except (HistoryError, KeyError, TypeError) as exc:
+                history.stats.errors += 1
+                LOG.error("historia: wyszukiwanie kontraktów: %s", exc)
+        if found:
+            # kontrakty z datą wygaśnięcia najpierw i osobno: ich historia znika po
+            # rozliczeniu (decyzja M34), a wspólny przebieg zaczynał się od wszystkich serii
+            await history.run_pass(fetchers, found, now_ms)
         await history.run_pass(fetchers, series, now_ms)
         stats = history.stats
         LOG.info(
@@ -472,6 +590,7 @@ async def keep_history(  # noqa: PLR0913
                     "errors": stats.errors,
                     "skipped_disk": stats.skipped_disk,
                     "unknown": sorted(stats.unknown),
+                    "futures": [s.symbol for s in found],
                 }
             )
         )
@@ -483,8 +602,39 @@ async def keep_history(  # noqa: PLR0913
             waited += 30.0
 
 
-def run_history_from_args(out: Path, pairs: int | None, since: str, paused: bool) -> int:
-    """`python -m goatcash.stream history`: proces usługi `stream-history`."""
+async def discover_futures(fetchers: Mapping[str, Fetch], bases: Sequence[str]) -> list[Series]:
+    """Kontrakty z datą wygaśnięcia z obu giełd; błąd jednej giełdy nie zabiera drugiej."""
+    found: list[Series] = []
+    for name, finder in (("okx", okx_futures), ("bybit", bybit_futures)):
+        if name not in fetchers:
+            continue
+        try:
+            found += await finder(fetchers[name], bases)
+        except (HistoryError, KeyError, TypeError) as exc:
+            LOG.error("historia: wyszukiwanie kontraktów %s: %s", name, exc)
+    return found
+
+
+def _log_news_end(task: asyncio.Task[None]) -> None:
+    if not task.cancelled() and task.exception() is not None:
+        LOG.error(
+            "newsy: zadanie zakończone wyjątkiem %r (historia działa dalej)", task.exception()
+        )
+
+
+def run_history_from_args(  # noqa: PLR0913, PLR0917
+    out: Path,
+    pairs: int | None,
+    since: str,
+    paused: bool,
+    news_root: Path | None = None,
+    status_dir: Path | None = None,
+) -> int:
+    """`python -m goatcash.stream history`: proces usługi `stream-history`.
+
+    `news_root`: katalog archiwum surowego, do którego ten sam proces co 5 min zapisuje newsy
+    (RSS i ogłoszenia giełd, decyzja M36); `None` = bez newsów.
+    """
     import aiohttp  # noqa: PLC0415
 
     from goatcash.stream._impl.feed import Feed  # noqa: PLC0415
@@ -515,20 +665,46 @@ def run_history_from_args(out: Path, pairs: int | None, since: str, paused: bool
                 exchange: http_fetch(session, Pacer(rate, on_wait=heartbeat.touch), history.stats)
                 for exchange, rate in (("okx", 8.0), ("bybit", 8.0))
             }
+            bases = sorted({symbol.split("-")[0] for symbol in feed.symbols})
             work = asyncio.create_task(
                 keep_history(
                     history,
-                    series_for(feed.symbols),
+                    [
+                        *series_for(feed.symbols),
+                        # stablecoiny tylko spot: raport G20a sprawdza ich świece WebSocket
+                        # z REST tak jak par (recenzja M1 c)
+                        *(Series(e, "spot", s) for e in ("okx", "bybit") for s in feed.stables),
+                    ],
                     fetchers,
                     stop=stop,
                     now_ms=wall_clock_ms,
                     heartbeat=heartbeat,
+                    discover=lambda: discover_futures(fetchers, bases),
                 )
             )
+            news_task: asyncio.Task[None] | None = None
+            if news_root is not None:
+                from goatcash.stream._impl.archive import RawArchive  # noqa: PLC0415
+                from goatcash.stream._impl.news import (  # noqa: PLC0415
+                    NewsCollector,
+                    http_fetch_bytes,
+                    keep_news,
+                )
+
+                collector = NewsCollector(RawArchive(news_root), status_dir=status_dir)
+                news_task = asyncio.create_task(
+                    keep_news(collector, http_fetch_bytes(session), stop=stop, now_ms=wall_clock_ms)
+                )
+                # newsy nie mogą zatrzymać historii (recenzja M36): tylko log, bez restartu
+                news_task.add_done_callback(_log_news_end)
             stopped = asyncio.create_task(stop.wait())
             await asyncio.wait([work, stopped], return_when=asyncio.FIRST_COMPLETED)
-            if not work.done():
-                work.cancel()
+            for task in (work, news_task):
+                if task is not None and not task.done():
+                    task.cancel()
+            if news_task is not None:
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await news_task
             with contextlib.suppress(asyncio.CancelledError):
                 await work  # wyjątek z pracy kończy proces kodem != 0 (restart Dockera)
             stopped.cancel()

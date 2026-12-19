@@ -3,7 +3,109 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-16
+**Ostatnia aktualizacja:** 2026-12-17
+
+## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
+
+Prośby właściciela: „dalej, rób S14”, „„kup / sprzedaj” … ma być wysoka pewność”, „zrób
+research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszystko zaimplementuj”.
+
+- **S14 (decyzja S32):** dziennik prognoz na żywo. Każda prognoza z pewnością (pasma,
+  granice dotknięcia), która przeszła test, jest zapisywana przed faktem co 6 h, rozliczana na
+  świecach, a strażnik (CUSUM z przyrostami SPRT, obserwacja = dzień) ukrywa ją, gdy na żywo
+  traci obiecaną pewność; strona pokazuje przy prognozie „na żywo w ostatnich 90 dniach
+  trafiło X z N”. Migracja 0015, uprawnienia kont worker i api. Niezależna recenzja
+  (`docs/recenzje/sygnaly-e19-recenzja-s14.md`): B1–B2, W1–W6 poprawione. Po wdrożeniu:
+  w logach workera „prognozy: … zapisane N” o 00, 06, 12 i 18 UTC, po dobie rozliczenia,
+  `live_cases` w `GET /v1/assets/{id}/future`.
+- **S15 (decyzja S33):** badanie literatury 2024–2026 (`docs/praca/badanie-kierunek-ai.md`) i
+  eksperyment na nowych darmowych źródłach (on-chain Coin Metrics, stablecoiny, strach
+  i chciwość, premia Coinbase, 20 par od 2019 r.; LightGBM, Chronos-2): brak sygnału kierunku
+  spełniającego warunek (`docs/praca/raport-sygnaly-s15.md`). Modele bazowe i agenci LLM nie
+  biją prostych baz w niezależnych testach; TabPFN 2.5+ wymaga konta i licencji (decyzja
+  właściciela).
+- **S16 (decyzja S34):** preregistracja dwóch hipotez kierunkowych przed testem
+  (`docs/praca/preregistracja-s16.md`, commit 5573e40) i dziennik cienia H1 (ranking
+  momentum): worker co poniedziałek o 00:00 UTC zapisuje 4 pary long i 4 short (wynik z 21
+  dni), po 168 h rozlicza na świecach, test SPRT z preregistracji; API
+  `GET /v1/signals/shadow`, panel „Tryb cienia” na `/sygnaly` (tylko rozliczone decyzje, bez
+  sygnałów i bez procentów). Migracja 0016 (`shadow_ledger`: zapis w godzinie decyzji,
+  wyzwalacz sprawdza nogi i wynik), uprawnienia worker (zapis, rozliczenie) i api (odczyt).
+  Niezależna recenzja `docs/recenzje/sygnaly-e19-recenzja-s16.md`: bez B, W1–W5 i D1–D6
+  poprawione; erratum przed pierwszą decyzją: koszt 0,30% na każdą stronę portfela (wariant
+  surowszy), reguły brakujących danych, spóźnionych świec i remisów zapisane jawnie. Test
+  potrwa zwykle 2–3 lata (jedna obserwacja na tydzień). Po wdrożeniu: 21.12.2026 w logu
+  workera „tryb cienia: … decyzja zapisana”, 28.12.2026 pierwsze rozliczenie. H2 czeka na
+  ingest nowych źródeł (S17).
+
+- **S17 (decyzja S35):** nowe darmowe źródła dla H2 w cyklu ingest: świece 1 h Binance
+  z wolumenem agresorów kupna (20 par od 2019 r.), Coinbase BTC-USD i ETH-USD, on-chain
+  Coin Metrics Community (BTC, ETH), podaż stablecoinów DefiLlama, strach i chciwość.
+  Migracja 0017 (`ext_klines`, `ext_daily` punktowo w czasie: pierwsza wartość i chwila jej
+  zobaczenia niezmienne, poprawki osobno z chwilą z bazy), uprawnienia konta ingest. Po
+  wdrożeniu: log ingest „nowe źródła: świece …, dzienne …” i kilka godzin uzupełniania
+  historii; dostęp serwera do pięciu źródeł do sprawdzenia w logu. Dalej S18: H2 w trybie
+  cienia (model w workerze, decyzja 06:00 UTC).
+
+- **S18 (decyzja S36):** H2 w trybie cienia. Worker co miesiąc trenuje model (LightGBM
+  z kalibracją izotoniczną, cechy tym samym przepisem co S15: 1 855 964 porównane wartości,
+  0 różnic) na danych z bazy i zapisuje go raz (`shadow_models`, migracja 0018), a codziennie
+  o 06:00 UTC zapisuje short par z pewnością ≥ 0,55 (wejście 07:00, wyjście po 24 h, wynik
+  dnia −średni zwrot − 0,30%). Dane dzienne do decyzji tylko zobaczone przed 06:00. Erratum
+  2 preregistracji (wersja H2 `cien-2026-12-16c`) przed pierwszą decyzją. Przebieg kontrolny
+  na danych S15 (informacja): test 2025–2026 56,5% dni trafionych (46 dni), wybór 2023–2024
+  30,4% (23 dni); rozstrzygnie dziennik na żywo. Uprawnienia worker: odczyt `ext_*`, zapis
+  modelu raz. Panel „Tryb cienia” pokazuje H2. Po wdrożeniu: log workera „tryb cienia H2:
+  … model N” po uzupełnieniu historii (S17), potem „decyzja zapisana (K par)” w dni z sygnałem.
+
+- **S19 (decyzja S37):** fabryka kandydatów kierunku na danych, które mamy. Preregistracja
+  przed kodem i wynikiem (`docs/praca/preregistracja-s19.md`): 13 rodzin z przyczyną
+  ekonomiczną, 226 konfiguracji i portfel P; wybór 2019–2023, test 2024–2026 z korektą
+  Holma, W1 i dodatnim wynikiem w każdym roku. Wynik (`docs/praca/raport-sygnaly-s19.md`):
+  0 z 13 kandydatów przechodzi. W wyborze t > 2 mają 2 z 220 konfiguracji, czyli tyle, ile
+  daje przypadek. Najbliżej F11: nagły wzrost podaży stablecoinów → long BTC i ETH na 7 dni;
+  w teście 38 razy, 57,9%, +1,82%, każdy rok > 0, ale Holm 0,68. Rekomendacja S20: F11 do
+  trybu cienia jako H3 (nowa preregistracja), rodziny minutowe na danych M1 (E21). Gałąź
+  `claude/E19-S19-fabryka` (na S18).
+
+- **S20 (decyzja S38):** H3 w trybie cienia. Najbliższy kandydat S19 (F11: nagły wzrost podaży
+  stablecoinów → long BTC i ETH na 7 dni) zapisany przed kodem (`docs/praca/preregistracja-s20.md`,
+  `cien.json`, wersja `cien-2026-12-17a`, rodzina 3). Worker codziennie o 00:00 UTC liczy
+  wzrost z 30 dni do dnia D − 2 z wartości zobaczonych przed decyzją i 80. percentyl z roku;
+  od progu long BTC i ETH (wejście 01:00, 168 h, koszt 0,30%, bez nakładania), rozliczenie na
+  świecach Binance. Migracja 0019 (kontrole H3 w `shadow_ledger`), API i panel (kolumna Long).
+  Test zgodności: worker prowadzony dzień po dniu daje te same decyzje i wyniki co reguła F11
+  z fabryki S19. Stan reguły 17.12.2026 (dane DefiLlama do 16.12): wzrost −1,9% przy progu
+  +1,3%, więc pierwsza decyzja dopiero po powrocie napływu. Po wdrożeniu: log workera „tryb
+  cienia H3: … reguła: wzrost …, próg …”. Niezależna recenzja
+  (`docs/recenzje/sygnaly-e19-recenzja-s20.md`): B1 poprawione erratą 3 (α całej rodziny
+  0,05 / 3 ≈ 0,0167 dla H1, H2 i H3, granice ≈ 4,043 / −2,979, przed pierwszą decyzją którejkolwiek
+  hipotezy), W1 i D1–D4 poprawione. Gałąź `claude/E19-S20-h3-stablecoiny` (na S19).
+
+- **S21 (decyzje S39, S40):** premia za zmienność w opcjach Deribit (sprzedaż put). Wersja 1
+  (miesięczne put z łańcucha Tardis 2019–2026) niewykonana: darmowy Tardis zablokował
+  pobieranie po 3 plikach (limit transferu, ok. 30 dni). Wersja 2 zapisana przed danymi: put
+  tygodniowe z prawdziwych transakcji Deribit „po bidzie”, 107 tygodni (2024-11-22 –
+  2026-12-04). Wynik (`docs/praca/raport-sygnaly-s21.md`): 0 z 6 hipotez przechodzi; trafność
+  74–94%, ale średnia po kosztach od −0,21% do +0,22% tygodniowo, p po Holmie 1,0, p5 < 0;
+  premia jest (mediana dodatnia), ale zjadają ją rzadkie krachy (najgorszy tydzień do −27%).
+  Dalej: spread put + wejście tylko przy wysokiej premii, test na danych jeszcze niewidzianych
+  (Tardis 2019–2024 po odnowieniu limitu ok. 16.01.2027, tryb cienia na żywo). Gałąź
+  `claude/E19-S21-opcje`, PR #365 (stos S14–S20 scalony w #362 17.12.2026; #349, #351, #352,
+  #354 i #356 zamknięte jako zawarte).
+- **S22 (decyzja S41, 17.12.2026):** kierunek z indeksu zmienności opcji Deribit (DVOL).
+  Preregistracja `docs/praca/preregistracja-s22.md` (commit `6ed6525`) przed pobraniem
+  wartości i kodem; 4 hipotezy (premia za ryzyko wariancji i skok DVOL w górnym kwintylu →
+  long BTC albo ETH na 7 dni). Wynik: 0 z 4, trafność 46–51%, p Holma 0,86–1,0, p5 < 0
+  (`docs/praca/raport-sygnaly-s22.md`); wynik idzie za trendem rynku, nie za opcjami. Testy
+  `test_signals_s22_research.py` (8, 10 mutacji wykrytych), niezależne przeliczenie zgodne.
+  Karta S22 w sekcji „Co sprawdziliśmy” na `/sygnaly` (sekcja z PR #368). Gałąź
+  `claude/E19-S22-dvol`.
+
+Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
+`claude/E19-S16-tryb-cienia` (dziennik cienia, na S14, PR #351), `claude/E19-S17-nowe-zrodla`
+(na S16, PR #352) i `claude/E19-S18-h2-cien` (na S17). Scalanie po kolei: #344, #345, #349,
+#351, #352, potem S18.
 
 ## Krok S13 (16.12.2026, decyzja S31): kierunek tylko z przyczyną
 
@@ -33,28 +135,6 @@ Po wdrożeniu: sprawdzić w logach workera „carry: trening … model …” po
 historii przez ingest (do ok. 6 h po starcie: pierwsza próba zwykle trafia na niepełną
 historię, ponowienie co 6 h) i `trained_at` w `GET /v1/signals`.
 Następne: S13 (kierunek z przyczyną), gdy właściciel zdecyduje.
-
-## Krok S12b (15.12.2026, decyzja S29): różnica fundingu między giełdami — brak przewagi
-
-Bybit − Binance, 20 par, od 2024 r.: reguła i model nie dają przewagi po kosztach 0,08%
-(trafność 38–61%, wynik bliski zera; `docs/praca/raport-sygnaly-s12b.md`). Typ nie trafia na
-stronę. OKX bez historii do testu. Gałąź `claude/E19-S12b-funding-gield` (na S12a, tylko
-skrypty i dokumentacja). Następne: S11 (automatyczny trening carry) albo S13 (kierunek
-z przyczyną: odblokowania tokenów, kalendarz makro).
-
-## Krok S12a (15.12.2026, decyzja S28): kontrakty kwartalne
-
-Kolejność zmieniona na prośbę właściciela („Tak, najpierw S12”); S11 (automatyczny trening
-carry) później, a jego eksperyment W3 jest na gałęzi `claude/E19-S11-carry-powrot` (przewaga
-carry z 2024 r. prawdziwa także na cenach Bybit i przy wejściu +1 h, od 2025 r. brak;
-`docs/praca/raport-sygnaly-s11.md`). S12a (gałąź `claude/E19-S12-kwartalne`): kup spot,
-sprzedaj kontrakt kwartalny Binance, trzymaj do wygaśnięcia; po niezależnej recenzji (model
-rozliczenia 60/30 min, koszty 0,27% z opłatą za rozliczenie, depozyt ≥ 2,5× albo konto
-portfelowe) przy premii po kosztach ≥ 5% rocznie zysk w 100% z 1764 wejść (34 kontrakty,
-najgorszy +0,20%). Dziś premia ok. 1,4% rocznie, więc strona pokaże „brak sygnału”. Po
-wdrożeniu sprawdzić dostęp serwera do Binance (`quarterly` w `GET /v1/signals`). Migracja 0013, ingest Binance, uprawnienia,
-API, panel w `/sygnaly` i plan na stronie BTC/ETH. Raport `docs/praca/raport-sygnaly-s12.md`.
-PR-y: #339 (S9) i #340 (S10a) scalone; #341 (S10b) czeka na CI.
 
 ## Krok S12b (15.12.2026, decyzja S29): różnica fundingu między giełdami — brak przewagi
 
@@ -147,13 +227,110 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
 - **Historia 1 min od 01.2020 (decyzja M32, PR b1 w #350):** usługa `stream-history` pobiera
   świece 1 min OKX i Bybit (spot i kontrakty wieczyste, 20 par) do Parquet na wolumenie
   `streamdata`, od najnowszych miesięcy; braki liczone w manifeście, bez uzupełniania.
+- **Zbieranie działa na serwerze (17.12.2026, decyzja M33):** #350 scalony i wdrożony
+  (37f319f), `stream` i `stream-history` zdrowe; kaseta z serwera bez błędów parsowania
+  i bez luk w arkuszach, opóźnienie p50 118 ms. PR #355: OKX na porcie 443 (giełda wycofuje
+  8443), test na prawdziwej kasecie, równoległa historia, odporny `apt`, logi `stream`
+  w `staging-logs.yml`.
+- **Kontrakty kwartalne OKX w historii (decyzja M34):** `stream-history` pobiera świece 1 min
+  24 notowanych kontraktów z datą wygaśnięcia (BTC, ETH, SOL), zanim OKX schowa historię
+  po rozliczeniu (BTC-USD-261225 rozlicza się 25.12.2026). Premia dziś poniżej progu S12a.
+- **Raport 7 dni G20a (decyzja M35, lokalnie, PR po #355):** `stream report` i
+  `stream-report.yml`; CPU i pamięć procesu w archiwum; funding i OI z WebSocketów; po
+  niezależnej recenzji (2 blokery fałszywego zaliczenia poprawione). Pierwszy pełny tydzień
+  danych: 24.12.2026.
+- **#355 scalony (17.12.2026, 2628614):** raport G20a, funding i OI na żywo, kontrakty
+  kwartalne OKX, port 443, odporny `apt`, diagnostyka alertu w `staging-logs.yml`.
+- **Newsy i etykiety E20a–E21c (decyzja M36, PR w toku):** RSS i ogłoszenia OKX i Bybit co
+  5 min do archiwum; od tego PR Mózg AI używa etykiet `E20a`… zamiast przejściowego `E11`.
+- **Alert Grafany „Kontener bazy lub Valkey niedostępny” (od 10.12.2026), przyczyna znaleziona
+  17.12.2026:** Grafana Cloud odrzucała paczki metryk (42 808 próbek, limit 15 000, HTTP 429),
+  więc `pg_up` i `redis_up` nie docierały; usługi działały. Poprawka kolektora (paczki ≤ 5 000,
+  `include_file_path` dla logów) w PR z etykietą `E3`. **18.12.2026:** paczki przechodzą, ale
+  pełny zestaw metryk eksporterów przekracza limit aktywnych serii i 1500 próbek/s planu Free
+  (HTTP 429 `err-mimir-max-active-series`, staging-logs po #380); kolektor wysyła już tylko
+  metryki pulpitów i alertów (filtr `keep`, test w `test_workflows.py`), PR z etykietą `E3`.
+- **Na serwerze 17.12.2026 rano (staging-logs):** newsy z 6 źródeł bez błędów (RSS CoinDesk,
+  Cointelegraph, The Block, Decrypt; ogłoszenia OKX i Bybit); historia Bybit przeszła do
+  01.2020 bez błędów; historia OKX stała przez restarty przy wdrożeniach (bieżący miesiąc od
+  nowa), więc dociąganie tylko nowych minut i kontrakty kwartalne najpierw; kolektor OTel
+  odtworzony, paczki już w limicie, zostały pojedyncze 429 z limitu 1500 próbek/s (ponawiane).
+- **Wstępny raport G20a (`stream-report.yml`, 17.12.2026 09:17, ok. 2 min):** świece WebSocket
+  i REST identyczne (0 niezgodności, maks. różnica OHLC 0,0, 20 par na obu giełdach), dziury
+  sprzed startu zbierania uzupełnione z REST, opóźnienie p99 3,6 s (z minutami sprzed #360),
+  CPU procesu p95 18% rdzenia, serwera p95 65% (pobieranie historii; próg 70%), 1,17 mln
+  wiadomości, 1388 likwidacji, 731 newsów, historia 2,32 GB. Niezaliczone tylko: tydzień
+  danych (od 17.12 01:00) i prognoza miejsca (brak pełnej doby). Pełny raport po 24.12.2026.
 - **Droga do przewagi (decyzja M31, prośba właściciela „NIE MA, ŻE SIĘ NIE DA”):** własne dane
   od teraz, rodziny z przyczyną ekonomiczną, fabryka z korektą na liczbę prób, portfel kilku
   nieskorelowanych przewag, płatne dane tylko z dowodem i kwotą; bez pokazywania liczb, których
   nie ma.
-- **Następne:** PR (a2) po scaleniu #342–#345 drugiej rozmowy (migracja, rola bazy, usługa
-  `stream`, `gates/G20a.yaml` i wpis w `gates/requirements.yaml` z niezależnym recenzentem,
-  testy na kasetach).
+- **Archiwum Parquet i kontrakty Bybit (decyzje M37 i M38, 17.12.2026, PR po #364):** usługa
+  `stream-compact` (bez sieci, archiwum tylko do odczytu, tabele na wolumenie `streamparquet`)
+  po każdym dniu UTC zapisuje tabele `candles_1m`, `trades_1m`, `book_1m`, `liquidations`,
+  `derivatives_1m`, `tickers_1m` tym samym `Pipeline` co proces `stream`; niezależna recenzja
+  (`docs/recenzje/mozg-ai-m1-m38.md`, 14 uwag poprawionych, testy mutacyjne). Historia 1 min
+  kontraktów kwartalnych Bybit (liniowe i rozliczane w monecie) obok OKX. Raport G20a liczy na
+  danych próbkowanie kanału likwidacji.
+- **#364 i #366 scalone i wdrożone (17.12.2026):** historia OKX dociąga tylko nowe minuty
+  (miesiąc po 25 zapytań), kolektor OTel bez błędu ścieżki logów (zostały ponawiane 429 Grafany);
+  archiwum Parquet (`stream-compact`) i kontrakty kwartalne Bybit na serwerze.
+- **Zakładka „Mózg AI: dane na żywo” (decyzja M39, prośba właściciela 17.12.2026, PR w toku):**
+  pliki stanu zbierania na wolumenie `streamstatus`, `GET /v1/brain/data-status` (api tylko do
+  odczytu tego wolumenu), zakładka `/mozg` w panelu; niezależna recenzja bezpieczeństwa.
+- **#370 scalony (17.12.2026):** zakładka „Mózg AI: dane na żywo” (`/mozg`, M39) po
+  niezależnej recenzji bezpieczeństwa.
+- **Bramka G20a przygotowana (decyzja M40, PR w toku):** `gates/G20a.yaml` (część CI w
+  `gate-next`, dowód `stream-report.yml --require-pass`), werdykt raportu z pokryciem WebSocket
+  ≥ 99%, bez strat zapisu, likwidacjami z obu giełd i historią ≥ 3 lat; recenzja
+  `docs/recenzje/mozg-ai-m1-g20a.md`. Pierwszy dzień tabel Parquet po północy UTC 18.12.
+- **#373 scalony (17.12.2026, 5f6ee1e):** bramka G20a przygotowana. Raport 18.12.2026 01:50
+  (przebieg 50203547406, okno od 17.12 01:00, czyli ok. 1 doby): zgodne WS = REST, 0
+  nieuzupełnionych dziur, opóźnienie p99 760 ms, CPU procesu p95 23%, serwera p95 64%, bez strat
+  zapisu, likwidacje z obu giełd; niezaliczone na razie: tydzień danych, pokrycie WS ≥ 99%
+  (okno zaczyna się przed startem zbierania), prognoza miejsca (brak pełnej doby statystyk)
+  i historia ≥ 3 lat (OKX spot BTC i ETH od 2025-07: pobieranie wstecz trwa; Bybit spot od
+  2021-07). **Likwidacje OKX:** do 4 na sekundę w jednej parze i odstęp 0 ms, więc kanał
+  `liquidation-orders` nie jest próbkowany „1 na kontrakt na sekundę”, jak zakładała decyzja M29
+  (dokumentacja); do potwierdzenia na pełnym tygodniu przed zamknięciem G20a.
+- **Archiwum Parquet:** po wdrożeniu #374 (00:35 UTC) brak wpisu `compact_day` w logach; logi
+  kontenera giną przy jego odtworzeniu, więc PR z logiem startu i dniami ze znacznikiem w raporcie
+  (#376, scalony 18.12.2026). `staging-logs.yml` pokazuje usługi zbierania w osobnych oknach
+  (#380; wcześniej wpisy historii wypychały `stream` i `stream-compact`). 18.12.2026 06:26 UTC:
+  „kompaktacja: start, gotowe dni: 1 (ostatni 2026-12-17)”, czyli pierwszy dzień tabel Parquet
+  jest gotowy (znacznik `_done`); wiersze i pokrycie dnia pokaże raport tygodnia.
+- **Grafana Cloud po #381 (18.12.2026):** kolektor wysyła tylko metryki pulpitów i alertów
+  (ok. 30 serii na paczkę zamiast 5000); odrzucenia `err-mimir-max-active-series` trwały jeszcze
+  kwadrans po wdrożeniu (stare serie), ostatnie o 09:19 UTC, potem żadnych. W tym samym PR limit
+  zadania testów w `ci.yml` 60 min (pytest 44 min przerwał main po #380).
+- **Na serwerze 18.12.2026 rano:** historia OKX doszła do 01.2020; CPU serwera w ostatniej
+  godzinie p95 27% (p50 14%), procesu `stream` p95 16%.
+- **Retencja archiwum surowego 30 dni (decyzja M42, „tak” właściciela 18.12.2026):** archiwum
+  surowe rośnie o ok. 0,95 GB na dobę (zgłoszenie rozmowy 01 i 03), a bez usuwania prognoza
+  12 mies. przekracza wolumen; `stream-compact` usuwa dni starsze niż 30 dni, tylko z gotowymi
+  tabelami Parquet, a raport G20a liczy prognozę z tej polityki. Pierwsze usunięcie około
+  17.01.2027.
+- **Raport pośredni 18.12.2026 ok. 14:40 UTC (`stream-report.yml` 50331874098, ok. 1,5 doby):**
+  historia ≥ 3 lat przechodzi (OKX spot od 2023, Bybit spot od 2021), retencja 30 dni widoczna
+  w raporcie (`raw_keep_days`), WS = REST, 0 nieuzupełnionych dziur, p99 640 ms, CPU procesu
+  p95 22%, bez strat zapisu. Parquet 17.12 (od 01:00, `complete: false`): 57 625 świec, 55 080
+  minut arkusza, 49 893 minut transakcji, 8 167 likwidacji. Likwidacje: OKX maks. 4 na sekundę
+  w parze, Bybit maks. 82. **Ryzyko: CPU serwera p95 62,6% przy progu 70%** (bazowo ok. 15%;
+  skoki do 65–72% m.in. w czasie skanu ZAP 13:30–14:20 i przy wdrożeniach). Raport dostaje
+  profil godzin z CPU ≥ 60%, żeby wskazać przyczyny przed 24.12.
+- **Parquet 18.12.2026 (pierwszy pełny dzień, kompaktacja 19.12 00:17–00:27 UTC, 611 s):**
+  `complete: true`, 1440 minut z danymi na obu giełdach, 60 312 świec, 57 600 minut arkusza,
+  51 197 minut transakcji, 57 440 wierszy derywatów, 8 145 likwidacji, 0 duplikatów i błędów.
+  Kompaktacja podnosiła CPU serwera do 60–99% przez ok. 10 min, więc `stream-compact` dostaje
+  limit jednego rdzenia (`cpus: 1.0`).
+- **M2 w trybie przygotowania (18.12.2026):** plan i projekty decyzji M43–M48 w
+  `docs/mozg-ai/plan-m2.md` (bez kodu kroku do zaliczenia G20a). Pilne po 24.12: czas odbioru
+  w `trades_1m` i `book_1m` (M43) przed pierwszym usunięciem retencji, ok. 17.01.2027.
+- **Następne:** zapis do bazy (PR a2) odłożony do pierwszego kroku, który go potrzebuje
+  (decyzja M41: G20a go nie wymaga, M2 czyta Parquet, a proces ładowania dociążyłby serwer
+  w tygodniu pomiaru CPU). Raport tygodnia z `--require-pass` 24.12.2026 po 16:00 UTC
+  (statystyki co minutę od #366, 17.12 ok. 15:00 UTC); potem `docs/gates/G20a.md`,
+  `gate_pass.py`, G20a z `gate-next` do `gate` i grupy `gate-macos`.
 
 ## Krok S8 (15.12.2026, decyzja S25): pierwsza prawdziwa przewaga (carry), pewne prognozy
 
@@ -468,7 +645,73 @@ Macierz, ustalenia (L, K, F, D, G, S), PR-y, koszt, werdykt i scenariusz pokazu:
 - **Dla właściciela:** usunięcie sekretu `ANTHROPIC_API_KEY` ze środowiska `staging`
   i klucza `goatcash-llm-eval` w konsoli Anthropic (sekcja 4 pliku audytu).
 
-## Aktualna ścieżka: praca inżynierska (od 26.11.2026, ADR-0008)
+## Ścieżka produktu: koordynacja (od 16.12.2026, ADR-0013)
+
+**Aktualna ścieżka: produkt.** Decyzja właściciela 16.12.2026: „ok. koniec inzynierki. chce
+dokonczyc produkt. wrocmy od poczatku i zacznijmy robic rzeczy ktore pominelismy. podziel to
+na chaty”. Tę sekcję prowadzi rozmowa koordynacyjna (01); rozmowy produktu 02–11 prowadzą
+stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
+
+- **Dokumenty:** inwentaryzacja `docs/produkt/inwentaryzacja.md` (181 punktów: 15 ✅,
+  35 🔀 przejętych przez E19 albo Mózg AI, 123 ⬜, 7 ♻️, 1 ❌; stan pełnych bramek G4–G18),
+  ADR-0013, koordynacja `docs/produkt/koordynacja.md` (aktywne rozmowy, podział 02–11 z grafem
+  bramek, migracje, pliki wspólne, CI, Dependabot, „Zanim zaczniesz”), prompty
+  `docs/produkt/rozmowy/02…11`, „Tryb ścieżki produktu” w `CLAUDE.md`, wzór promptu
+  w `docs/start-nowej-rozmowy.md`, test jednej głowy migracji
+  (`services/platform/tests/migrations/test_migration_heads.py`).
+- **Wersja z pracy inżynierskiej:** `main` `4564d2e`, tag `praca-inzynierska` utworzony przez
+  właściciela 17.12.2026 (push tagu z sesji w chmurze odrzucony 403); sprawdzony przez API.
+- **PR:** #348 (dokumentacja i przełącznik `sciezka: produkt`, połączone, żeby nie puszczać
+  dwa razy godzinnego CI) z regułą
+  przejściową (`E11`, `E19a` → G19a; `E19b` → G19a, G19b; `E12d` → G19b, tylko poprawki
+  rozmowy interfejsu) i niezależną recenzją `docs/recenzje/produkt-przelacznik-recenzja.md`
+  (DO POPRAWY bez blokera; 6 ustaleń poprawionych, 1 ryzyko przyjęte, 1 odrzucone: zmiana
+  etykiet cudzych PR-ów, zalecenie dla E19 i Mózgu AI w `koordynacja.md`).
+  Symulacja `gate_guard` 16.12.2026 (18 otwartych PR-ów): wszystkie zielone na obecnej i na
+  nowej mapie; na nowej czerwienieją etykiety `E5`, `E10`, `E12b` (czekają na pełne bramki,
+  celowo).
+  **Scalony 17.12.2026** (`1e3f506`; CI i wdrożenie staging na `main` zielone).
+- **CI (17.12.2026):** #353 scalony (`dbb6635`): bramki na macOS w 4 grupach (`gate-macos`)
+  zamiast 19 jobów; z regułą etykiety `macos` (#350) skraca kolejkę runnerów macOS na `main`
+  i czekanie wdrożenia staging (`testy.md`, sekcja 4; zasady dla rozmów w `koordynacja.md`,
+  „CI i wdrożenie”). Niestabilne testy na macOS: dwa testy z kilkoma urządzeniami
+  w `e2e/konto.spec.ts` przekraczały 60 s na wolniejszym runnerze (czerwony `main` po #344);
+  odtworzone na 1 rdzeniu (225 testów: padają dokładnie te dwa), poprawka `test.slow()`
+  i czytelny powód błędu w raporcie bramki (`scripts/gate.py`); druga przyczyna: kliknięcie
+  formularza konta przed hydratacją (znacznik `data-gotowy`, odtworzone opóźnieniem skryptów).
+  #357 scalony 17.12.2026 (`59fdca3`; `ci` i `deploy-staging` na `main` zielone).
+- **Rozmowy:** **02** (E6) uruchomiona 17.12.2026 przez rozmowę 01, **zakończona 18.12.2026**:
+  G6 zaliczona (`docs/gates/G6.passed.json`, przebieg 50202214578 na `main` `fba060b`), PR #369,
+  #371, #374, #375, #378; otwarte punkty (WebSocket po M1, #139, decyzje właściciela) w
+  `docs/produkt/stan/02.md`; wznowiona 18.12.2026 na prośbę właściciela (`claude/E6-audyt-panelu`:
+  E6-7, R3, ZAP baseline). **03** (E4, E5) uruchomiona 18.12.2026 w trybie przygotowania
+  (punkt 3 promptu: plan, `docs/produkt/stan/03.md`, projekt decyzji o uniwersum; bez kodu etapu
+  i bez ciężkich zadań na stagingu w tygodniu pomiaru G20a); kod E4 po G20a, dalej według grafu
+  w `koordynacja.md`. Czerwone `ci-ok` po #375 naprawione w #377 (`main` zielony i wdrożony).
+  Bot E14 = kroki M6–M7 Mózgu AI (bez osobnej rozmowy).
+- **Tydzień pomiaru G20a (do 24.12.2026 16:00 UTC):** p95 CPU serwera staging 63,5% (próg 70%);
+  zasada dla wszystkich rozmów w `koordynacja.md`, „CI i wdrożenie”. Rozmowa 02 skończyła 18.12
+  (skany Lynis i ZAP zielone, uwagi ZAP ocenione w `docs/produkt/stan/02.md`); cotygodniowy
+  ZAP wraca po G20a.
+- **Sprawy właściciela** (do decyzji, z rekomendacją; nic nie blokuje rozmowy 02):
+  1. ~~tag `praca-inzynierska`~~: zrobione 17.12.2026;
+  2. powrót podpisów commitów i Graphify: rekomendacja „zostają wyłączone” do E16 (podpisy
+     blokowały autonomiczne scalanie; Graphify nie jest częścią bramki); 0 zł; odwracalne
+     w ustawieniach GitHub;
+  3. liczba par w G4 (karta E4: 150 par i 4 giełdy) po pomiarze M1, razem z W4 (serwer);
+     rekomendacja: próg według pomiaru, Always Free do 4 OCPU / 24 GB; zmiana progu bramki
+     odwracalna, zmiana serwera przez `terraform plan` właściciela;
+     archiwum surowe M1 nie ma retencji M22 (usuwanie tylko decyzją właściciela): ok. 1 GB na
+     dobę przy 20 parach, 70% wolumenu za ok. 60–75 dni (rozmowa 03, `docs/produkt/stan/03.md`);
+  4. W3 (budżet LLM dla analityka newsów i rozmowy 05) z kwotą miesięczną; do tego czasu
+     tylko atrapa;
+  5. serwer produkcyjny (E16, 60–140 USD/mies.), dopiero po G15;
+  6. klucze i konta: Resend (domena, DNS), drugi dostawca LLM (E10), Helius (E18), Telegram
+     w SOPS, jeśli jeszcze nie ma (runbook `sygnaly-telegram.md`); nowy klucz Anthropic przed
+     19.02.2027;
+  7. przełącznik można cofnąć jednym PR-em (`sciezka: praca`).
+
+## Aktualna ścieżka (do 16.12.2026): praca inżynierska (od 26.11.2026, ADR-0008; zakończona)
 
 - **Ścieżka:** praca inżynierska (minimum spełniające zakres pracy), potem po obronie
   ścieżka produktu. Zakres pracy, tabela „wymóg → etap → dowód” i tabela etapów:
@@ -848,16 +1091,20 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
 - **Ledger ML z artefaktem `abd4ae06`** (sprawdzenie właściciela 04.12.2026 ok. 17:28 UTC):
   `live_all_hours.n` 320, `live.n` 20, 0 nierozliczalnych, więc Ledger rozlicza prognozy
   nowego artefaktu ✅.
-- **Dependabot (stan 11.12.2026, API i daty wydań z PyPI/npm):** zasada „wersja wydana co
+- **Dependabot (stan 18.12.2026, API i daty wydań z PyPI/npm):** zasada „wersja wydana co
   najmniej 2 tygodnie temu” (`docs/start-nowej-rozmowy.md`; Dependabot ma tylko 7 dni
-  opóźnienia, więc jego daty nie wystarczą). Zrobione: ta-lib 0.8.3.post1 (#202, 05.12),
-  ccxt 4.5.94 i filelock 4.3.0 (#237, 07.12; filelock 4.3.3 z 04.12 jeszcze nie), httpx
-  0.29.0 (#221), schemathesis 4.34.4 z jsonschema-rs 0.63.2 (wydane 27.11 i 26.11; #214, 11.12), a w `apps/web` #211, #213, #215, #217 i #220 (#212 vitest 5.1.2 zamknięty z „ignore this release”).
-  Zostały: uvicorn 0.55.0 (#216) od 12.12; uv 0.13.13 (#222, #218; wydany 04.12) od 18.12,
-  razem z wersją uv w `ml-report.yml` (`test_report_jobs_pin_uv_version`); obraz python
-  (#210, #219, nowy digest bazowego obrazu: przed scaleniem sprawdzić datę). Żadne nie jest
-  łatką bezpieczeństwa. Podbicia robi asystent na gałęzi `claude/…` albo scala PR
-  Dependabota po zielonym CI (komend `@dependabot` asystenta bot nie wykonuje).
+  opóźnienia, więc jego daty nie wystarczą). Zrobione: ta-lib 0.8.3.post1 (#202), ccxt 4.5.94
+  i filelock 4.3.0 (#237), httpx 0.29.0 (#221), schemathesis 4.34.4 (#214), uvicorn 0.55.0
+  (#216), obraz python (#210, #219), zależności `apps/web` (#211, #213, #215, #217, #220;
+  #212 vitest zamknięty z „ignore this release”), uv 0.13.13 (wydany 04.12.2026) w obu
+  `Dockerfile` (skrót obrazu z ghcr.io), `ml-report.yml` i `llm-eval.yml` w PR
+  `claude/E9-deps-1812` (18.12). uv 0.13.14–0.13.17 (10–16.12) jeszcze nie: Dependabot
+  proponuje 0.13.17 (#326, #324), najwcześniej 31.12. Otwarte (najwcześniejsze scalenie =
+  wydanie + 14 dni): sqlalchemy 2.1.10 (#325) od 18.12; @fontsource-variable/inter 5.3.1
+  (#329) od 20.12; next 16.5.1 (#330) od 21.12; ccxt 4.5.97 (#331), anthropic 2.19.0 (#328),
+  hypothesis 6.170.36 (#322) i fastapi 0.166.0 (#319) od 23.12. Uwaga:
+  `test_report_jobs_pin_uv_version` sprawdza wersję uv tylko w `ml-report.yml`, nie
+  w `llm-eval.yml`. Żadne nie jest łatką bezpieczeństwa.
 - **Nazwy agentów w interfejsie:** E12b (decyzja właściciela 04.12.2026, karta E12).
 
 - **E7 (ścieżka pracy):** zakres pracy zakończony, G7p zaliczona 1.12.2026
@@ -1141,7 +1388,7 @@ Decyzje właściciela do planu (22.11.2026):
 - **E12b, do decyzji:** CORS API wpuszcza tylko `https://app.goatcash.app`; rozwój `apps/web`
   na `localhost` wymaga albo zapytań do API po stronie serwera (Next.js), albo dodatkowego
   origin w trybie deweloperskim (decyzja przy E12b, nie wcześniej).
-- Dependabot: aktualna lista i terminy w sekcji E9 wyżej („Dependabot (stan 11.12.2026)”).
+- Dependabot: aktualna lista i terminy w sekcji E9 wyżej („Dependabot (stan 18.12.2026)”).
   Wpis historyczny (stan 04.12.2026, drugi audyt E9, D7): otwarte #145 i #146 (uv 0.13.12 w obrazach), #148 (ccxt 4.5.94), #149
   (ta-lib 0.8.3.post1), #150 (Schemathesis 4.34.2); #144, #147 i #151 scalone wcześniej.
   #150 od 08.12.2026 (reguła 2 tygodni; Schemathesis przypięte dokładnie, wynik G6p

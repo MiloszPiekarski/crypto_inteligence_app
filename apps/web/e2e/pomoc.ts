@@ -108,6 +108,8 @@ export const WIDOKI: Record<string, Widok> = {
   "metody/page.tsx": { adres: "/metody", scenariusze: ["dane", "braki", "pusto", "blad"] },
   // E19b (ADR-0011): sygnały; „pusto” = stan po S0 (wszystkie typy wyłączone, brak sygnału)
   "sygnaly/page.tsx": { adres: "/sygnaly", scenariusze: ["dane", "pusto", "blad"] },
+  // Mózg AI, krok M1 (decyzja M39): dane na żywo; „pusto” = proces jeszcze bez stanu
+  "mozg/page.tsx": { adres: "/mozg", scenariusze: ["dane", "pusto", "blad"] },
   "not-found.tsx": { adres: "/nie-ma-takiej-strony", scenariusze: ["dane"] },
   // E12c: strony konta i czatu (stan bez sesji; stany zalogowane w e2e/ai.spec.ts)
   "konto/page.tsx": { adres: "/konto", scenariusze: ["dane"] },
@@ -155,6 +157,14 @@ export const WIDOKI: Record<string, Widok> = {
     ladowanieZ: {
       start: "/rynek",
       odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Sygnały$/ }),
+    },
+  },
+  "mozg/loading.tsx": {
+    adres: "/mozg",
+    scenariusze: ["wolno"],
+    ladowanieZ: {
+      start: "/rynek",
+      odnosnik: (page) => naglowekKina(page).getByRole("link", { name: /Mózg AI$/ }),
     },
   },
   "aktywa/[id]/loading.tsx": {

@@ -108,8 +108,8 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
     w nawiasie albo w zwiniętym `details.szczegoly-zaawansowane` („Szczegóły dla
     zaawansowanych”). Bez metafor sceny w tekstach (Panorama grani, Stół reliefowy, Stacja
     kalibracji, Obserwatorium); zakładki: Strona główna, Przegląd rynku, Aktywo,
-    Laboratorium strategii, Trafność modeli, Zapytaj rynek, Moje konto. Każda liczba
-    w zdaniu pochodzi z API albo jest z niego policzona w `lib/` z testem.
+    Laboratorium strategii, Sygnały, Trafność modeli, Mózg AI, Zapytaj rynek, Moje konto.
+    Każda liczba w zdaniu pochodzi z API albo jest z niego policzona w `lib/` z testem.
 
 ## Lista kontrolna nowej funkcji (w opisie PR)
 

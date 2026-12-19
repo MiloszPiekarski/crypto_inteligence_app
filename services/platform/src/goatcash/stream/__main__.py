@@ -1,6 +1,8 @@
 """Polecenia modułu stream (krok M1): `run` (proces zbierania na żywo do archiwum, usługa
 `stream` w Compose), `history` (świece 1 min z REST od 2020 r. do Parquet, usługa
-`stream-history`) i `record` (kasety do testów).
+`stream-history`), `compact` (dzienne tabele Parquet z archiwum, usługa `stream-compact`,
+decyzja M38), `report` (raport 7 dni dla bramki G20a, tylko odczyt wolumenu) i `record`
+(kasety do testów).
 
 `record --seconds N --out PLIK` nagrywa wiadomości ze wszystkich połączeń; `--out -` wypisuje
 kasetę jako gzip w base64 z sumą SHA-256 (do logu workflow, jak `marketdata probe`), bez
@@ -23,12 +25,14 @@ from goatcash.stream.api import (
     Feed,
     aiohttp_connector,
     record,
+    report_from_args,
+    run_compact_from_args,
     run_from_args,
     run_history_from_args,
 )
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     parser = argparse.ArgumentParser(prog="python -m goatcash.stream")
     sub = parser.add_subparsers(dest="command", required=True)
     rec = sub.add_parser("record", help="nagraj kasetę wiadomości WebSocket")
@@ -39,21 +43,71 @@ def main(argv: list[str] | None = None) -> int:
     run = sub.add_parser("run", help="zbieraj dane na żywo do archiwum (proces stream)")
     run.add_argument("--out", required=True, help="katalog archiwum (wolumen danych)")
     run.add_argument("--pairs", type=int, default=None, help="limit par (domyślnie wszystkie)")
+    run.add_argument("--status-dir", default=None, help="pliki stanu dla panelu (M39)")
     hist = sub.add_parser("history", help="świece 1 min z REST do Parquet (usługa stream-history)")
     hist.add_argument("--out", required=True, help="katalog historii (wolumen danych)")
     hist.add_argument("--pairs", type=int, default=None, help="limit par (domyślnie wszystkie)")
     hist.add_argument("--since", default="2020-01", help="najstarszy miesiąc RRRR-MM")
+    hist.add_argument(
+        "--news-root", default=None, help="archiwum surowe dla newsów (RSS, ogłoszenia giełd)"
+    )
+    hist.add_argument("--status-dir", default=None, help="pliki stanu dla panelu (M39)")
+    com = sub.add_parser(
+        "compact", help="dzienne tabele Parquet z archiwum (usługa stream-compact)"
+    )
+    com.add_argument("--root", required=True, help="katalog archiwum surowego (wolumen)")
+    com.add_argument("--out", required=True, help="katalog tabel Parquet")
+    com.add_argument(
+        "--raw-keep-days",
+        type=int,
+        default=None,
+        help="retencja archiwum surowego w dniach (M42); bez opcji nic nie jest usuwane",
+    )
+    com.add_argument(
+        "--raw-prune-dry-run",
+        action="store_true",
+        help="retencja tylko w logu, bez usuwania",
+    )
+    rep = sub.add_parser("report", help="raport zbierania danych (bramka G20a), tylko odczyt")
+    rep.add_argument("--root", required=True, help="katalog wolumenu streamdata")
+    rep.add_argument("--days", type=int, default=7)
+    rep.add_argument("--parquet-root", default=None, help="tabele dzienne (stream-compact)")
+    rep.add_argument(
+        "--require-pass",
+        action="store_true",
+        help="kod 1, gdy którekolwiek kryterium G20a nie jest spełnione (dowód bramki)",
+    )
     args = parser.parse_args(argv)
     paused = "1" in (
         os.environ.get("GOATCASH_STREAM_PAUSED", "0"),
         os.environ.get("GOATCASH_INGEST_PAUSED", "0"),
     )
     if args.command == "run":
-        return run_from_args(Path(args.out), args.pairs, paused)
+        status_dir = Path(args.status_dir) if args.status_dir else None
+        return run_from_args(Path(args.out), args.pairs, paused, status_dir)
+    if args.command == "compact":
+        if args.raw_keep_days is not None and args.raw_keep_days < 2:  # noqa: PLR2004 (M42)
+            parser.error("--raw-keep-days: co najmniej 2 dni")
+        return run_compact_from_args(
+            Path(args.root), Path(args.out), paused, args.raw_keep_days, args.raw_prune_dry_run
+        )
+    if args.command == "report":
+        if not 1 <= args.days <= 31:  # noqa: PLR2004
+            parser.error("--days w przedziale 1–31")
+        if args.require_pass and args.days != 7:  # noqa: PLR2004 (G20a: tydzień danych)
+            parser.error("--require-pass tylko z --days 7 (bramka G20a: tydzień danych)")
+        parquet_root = Path(args.parquet_root) if args.parquet_root else None
+        return report_from_args(
+            Path(args.root), args.days, parquet_root, require_pass=args.require_pass
+        )
     if args.command == "history":
         if not re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", args.since):
             parser.error("--since w formacie RRRR-MM (od 2000 r.)")
-        return run_history_from_args(Path(args.out), args.pairs, args.since, paused)
+        news_root = Path(args.news_root) if args.news_root else None
+        status_dir = Path(args.status_dir) if args.status_dir else None
+        return run_history_from_args(
+            Path(args.out), args.pairs, args.since, paused, news_root, status_dir
+        )
     if not 0 < args.seconds <= 300:  # noqa: PLR2004
         parser.error("--seconds w przedziale (0, 300]")
     try:

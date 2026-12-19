@@ -1,7 +1,7 @@
 # Obraz platformy (api/worker/ingest/scheduler). Build z katalogu głównego repo:
 #   docker build -f services/platform/Dockerfile .
 # Wieloplatformowy: linux/arm64 (Oracle A1) i linux/amd64 (CI, executor).
-FROM ghcr.io/astral-sh/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d AS uv
+FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
 
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS build
 COPY --from=uv /uv /usr/local/bin/uv
@@ -24,8 +24,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 RUN useradd --create-home --uid 10001 goatcash
 # E20a (krok M1, decyzja M30): punkt montowania archiwum strumienia; nowy wolumen nazwany
-# dziedziczy właściciela z obrazu, więc proces bez roota może do niego pisać.
-RUN mkdir -p /data/stream && chown goatcash:goatcash /data/stream
+# dziedziczy właściciela z obrazu, więc proces bez roota może do niego pisać. /data/parquet:
+# tabele dzienne z archiwum (usługa stream-compact, decyzja M38), osobny wolumen. /data/status:
+# pliki stanu zbierania dla panelu „Mózg AI” (decyzja M39), api ma je tylko do odczytu.
+RUN mkdir -p /data/stream /data/parquet /data/status \
+    && chown goatcash:goatcash /data/stream /data/parquet /data/status
 COPY --from=build --chown=goatcash:goatcash /app/.venv /app/.venv
 # Konfiguracja Alembic: migracje uruchamiane z obrazu (`alembic upgrade head` w /app) przy
 # wdrożeniu (deploy-staging.yml, E3). Skrypty migracji są w pakiecie goatcash.migrations.

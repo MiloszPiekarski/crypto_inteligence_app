@@ -1190,6 +1190,34 @@ rozmowa dopisuje na końcu pliku).
   zielony. Proces czeka na pierwsze zakończone zadanie, kończy się kodem ≠ 0 (restart
   Dockera), a heartbeat mierzy przepływ danych, nie życie pętli. Pliki dopisywane członami
   gzip: nowy plik na każde uruchomienie, bo człon ucięty przez awarię psuje odczyt reszty.
+- **Zmiana montowanego pliku konfiguracji nie odtwarza kontenera** (17.12.2026): poprawka
+  kolektora OTel (#359) była na serwerze, ale kontener działał dalej ze starym plikiem („Up 8
+  days”). Compose porównuje definicję usługi, nie treść pliku z `volumes` → skrót pliku
+  w etykiecie usługi (jak Caddyfile), a po wdrożeniu sprawdzamy czas pracy kontenera.
+- **Alert „usługa niedostępna” bywa alertem „metryki nie dochodzą”** (17.12.2026): „Kontener
+  bazy lub Valkey niedostępny” trwał od 10.12.2026, a baza, Valkey i eksportery działały.
+  Grafana Cloud (Free) odrzucała paczki kolektora 42 808 próbek przy limicie 15 000 (HTTP 429),
+  a reguła z `or vector(0)` i `no_data_state: Alerting` zamienia brak danych w awarię.
+  Bez wglądu w logi kolektora (dopiero `staging-logs.yml` z 17.12) przyczyny nie dało się
+  zobaczyć → paczki ograniczone (`send_batch_max_size`), a przy alercie najpierw sprawdzamy,
+  czy metryka w ogóle dociera (i błędy eksportera w logach), zanim szukamy awarii usługi.
+- **Mniejsze paczki nie wystarczą, gdy za dużo jest samych serii** (18.12.2026): po #359
+  paczki mieściły się w limicie, ale Grafana Cloud (Free) dalej odrzucała część metryk:
+  limit 10 tys. aktywnych serii i 1500 próbek/s, a eksportery węzła i Postgresa dają ich
+  tysiące, z których pulpity i alerty używają kilkunastu. Wysyłamy listę `keep` (pulpity
+  i alerty), a test wyciąga metryki z `infra/terraform/observability` i sprawdza, że każda
+  przechodzi przez filtr; nowa metryka na pulpicie wymaga dopisania do listy.
+- **Raport bramki musi umieć powiedzieć „nie”** (recenzja M1 c, 17.12.2026): pierwsza wersja
+  raportu G20a liczyła dziury tylko między pierwszą a ostatnią świecą serii i tylko dla serii,
+  które coś przysłały, a dziury bez historii REST uznawała za „czekające”. Para urwana w połowie
+  tygodnia albo bez żadnej świecy dawała zielony werdykt. Oczekiwany zbiór (serie, okno) bierze
+  się z konfiguracji, a nie z danych; brak pomiaru albo brak porównania to niezaliczenie; każdy
+  próg ma test, w którym raport mówi „nie”.
+- **Archiwum Ubuntu bywa chwilowo niespójne, a `-q` chowa przyczynę** (PR #350, 16.12.2026):
+  G3 padało trzy razy na `apt` (rozmiar pliku przy synchronizacji kopii, kod 100 bez treści
+  przy `docker build -q`, 404 z `security.ubuntu.com`, gdy indeks wyprzedził pliki; ten sam
+  plik minutę później zwracał 200). Zadania `apt` w rolach mają `retries: 5` i `delay: 30`
+  (dotyczy też prawdziwego serwera), a test buduje obraz z logiem i do 3 prób.
 - **Docker Hub anonimowo z runnerów GitHuba to loteria** (PR #350, 16.12.2026): trzy przebiegi
   z rzędu z 13 bramkami czerwonymi przed testami (429, potem 401 z `auth.docker.io`).
   Ponawianie nie pomaga, gdy limit dotyczy całej puli adresów; demon Dockera w bramkach
@@ -1223,6 +1251,16 @@ rozmowa dopisuje na końcu pliku).
   dokumentów uruchamiać hook `biome-check` na zmienionych plikach.
 
 ## E19 (ścieżka sygnałów, ADR-0011, 13.12.2026)
+
+- **S22, chwila świecy dziennej z zewnętrznego API (17.12.2026):** znacznik świecy dziennej
+  nie mówi, czy obejmuje dzień, który się zaczyna, czy ten, który się skończył. Przed użyciem
+  porównujemy zamknięcie świecy dziennej z zamknięciem godzinowej z 23:00 tego samego dnia
+  (DVOL Deribit: równe, więc wartość dnia d jest znana o d + 1 00:00). Bez tego jeden dzień
+  przesunięcia daje cichy wgląd w przyszłość.
+- **S22, mutacja okna historii (17.12.2026):** test „wynik się nie zmienia, gdy zmienić
+  dane od dnia D” nie wyłapie okna przesuniętego o jeden dzień wstecz (D − 365 … D − 1), bo
+  dzień D − 1 jest i tak widoczny. Pomaga test, który zapisuje, z jakich dni korzysta
+  decyzja, i porównuje je z preregistracją.
 
 - Test właściwości strategii planu (Hypothesis) znalazł strefę wejścia sięgającą stopu przy
   krótkim horyzoncie i małym k (strefa liczona ze zmienności 4 h, bariery z k·σ·√H) →
@@ -1305,3 +1343,102 @@ rozmowa dopisuje na końcu pliku).
 - **Kwantyle do produkcji liczymy tą samą funkcją co w teście** (S10a, B1): „ostatnie N wierszy”
   ramki ułożonej według par to nie „ostatnie N dni wszystkich par”; błąd siedział w S8
   niezauważony, bo test sprawdzał walk-forward, a nie liczby w konfiguracji.
+- **Szersze przeszukiwanie historii nie zastąpi nowej informacji** (S19, 17.12.2026): 226
+  konfiguracji z 13 rodzin z przyczyną ekonomiczną na darmowych danych godzinowych dało
+  w oknie wyboru 2 wyniki z t > 2, czyli tyle, ile daje sam przypadek. W teście żadna rodzina
+  nie przeszła warunków, a portfel zwycięzców był ujemny. Najpierw preregistracja (commit
+  przed kodem), potem kod z testem obcięcia danych, potem jeden przebieg; dwa wyniki
+  sprawdzone osobnym kodem z surowych plików. Rodzina z małą liczbą zdarzeń (F11: 13
+  w roku) może być stabilna w każdym roku i mimo to nie przejść korekty na liczbę prób. Taką
+  sprawdza dopiero tryb cienia, a nie kolejne cięcie historii.
+
+## Powrót do ścieżki produktu (16.12.2026, rozmowa koordynacyjna)
+
+- **Przełącznik ścieżki psuje cudze PR-y przez etykiety, nie przez kod:** `gate-guard` czyta
+  mapę z `main` przy każdym pushu, a trwające rozmowy (E19, Mózg AI) miały etykietę `E11`,
+  wbrew decyzji S3 („kolejne PR-y E19a/b/c”). Przed zmianą mapy: symulacja `gate_guard` dla
+  każdego otwartego PR na nowej mapie (skrypt w `docs/produkt/koordynacja.md`), a etykieta
+  zgodna z etapem od pierwszego PR, nie z precedensu.
+- **Symulacja `gate_guard` wymaga pełnej historii:** w płytkim klonie sesji w chmurze każdy
+  dowód kończy się „commit nie należy do historii origin/main”; najpierw
+  `git fetch --unshallow origin`.
+- **Sesja w chmurze nie wypycha tagów** (16.12.2026: `git push origin <tag>` → 403 z serwera
+  pośredniczącego; obejście przez API jest niedozwolone). Tag robi właściciel; asystent
+  zapisuje commit i gotową komendę.
+- **Równoległe rozmowy kłócą się o te same linie, nie o te same pliki:** dwie rozmowy
+  dopisujące sekcję „na górze `stan-pracy.md`” albo wiersz w tej samej tabeli dają konflikt
+  w git. Stan rozmów produktu jest w osobnych plikach (`docs/produkt/stan/NN.md`), a tabele
+  koordynacji prowadzi jedna rozmowa.
+
+## Kolejka runnerów macOS (16.12.2026, rozmowa koordynacyjna ścieżki produktu)
+
+- PR #348 (dokumentacja i mapa bramek) trzy razy przegrał wyścig z `main`: ruleset wymaga
+  gałęzi aktualnej, a każde scalenie innej rozmowy zaczynało od nowa 19 jobów macOS, które
+  przy limicie 5 równoległych runnerów macOS konta czekały w kolejce do 3,5 h (pomiar:
+  kolejka do 207 min przy 1–31 min pracy na job). Przyczyną nie były testy, tylko liczba
+  jobów → bramki na macOS w 4 grupach ze wspólnym przygotowaniem (`gate-macos`), te same
+  bramki co na Linuksie. Przy pracy kilku rozmów naraz liczba jobów na wolnym zasobie
+  (macOS, limit konta) jest ograniczeniem przepustowości; sprawdzamy kolejkę (`created_at`
+  → `started_at` jobów), zanim uznamy, że CI „po prostu jest wolne”.
+- Przy okazji: skrót w `CLAUDE.md` („bramka na macOS tylko przy zmianach skryptów
+  powłoki”) był węższy niż dokładna reguła w `testy.md` (sekcja 4: także `scripts/`,
+  `gates/`, `infra/`, `ci.yml`). Przed propozycją zmiany reguły czytamy jej dokładny zapis,
+  a nie skrót.
+- Test Playwright „niestabilny tylko na macOS” (17.12.2026: `konto.spec.ts`, raz w G6p2, raz
+  w G12p2, także na `main`) okazał się za małym limitem czasu, nie błędem logiki: odtworzenie
+  na Linuksie przez `taskset -c 0` (1 rdzeń) dało ten sam objaw, a ten sam test z dłuższym
+  limitem przechodził. Przed ponowieniem albo „to przypadek” uruchamiamy cały pakiet na
+  1 rdzeniu: pokazuje dokładnie testy wrażliwe na wolną maszynę. Raport bramki pokazywał tylko
+  ścieżkę `error-context.md`, bo „Test timeout … exceeded.” nie zawiera słowa „Error”;
+  `gate.py` wypisuje teraz też takie wiersze i nazwy testów po „✘”.
+- Ten sam test padł potem na PR #357 inaczej: po 48 s, „element(s) not found” przy błędzie
+  zmiany hasła. Druga przyczyna, niezależna od limitu: klik przed hydratacją formularza konta
+  (lekcja E12b z Laboratorium, tylko innego formularza). Odtworzone przez opóźnienie skryptów
+  strony (`page.route` + `reload` z `waitUntil: "commit"`): ten sam objaw; z poprawką przechodzi.
+  Bez JS formularz działa, ale wynik przychodzi po pełnym przeładowaniu, czyli później niż 5 s
+  asercji → `FormularzKonta` ma znacznik `data-gotowy` (przycisk zostaje aktywny, bo konto ma
+  działać bez JS), a testy konta czekają na niego przed wpisywaniem. Wniosek: lekcję
+  o hydratacji stosujemy do każdego formularza z akcją serwera, nie tylko do tego, na którym
+  padło; jeden objaw „niestabilny na macOS” może mieć dwie przyczyny, więc po poprawce
+  pierwszej czytamy nowy błąd od zera.
+- Test układu, który mierzy raz, a strona poprawia układ asynchronicznie (ResizeObserver,
+  `document.fonts.ready`), jest wyścigiem: G12p3 na macOS padło na `main` (`fba060b`,
+  18.12.2026) na „pusty pas między granią a tytułem”, lokalnie 25/25 zielonych, także przy 6×
+  spowolnionym procesorze. Doświadczenie zamiast zgadywania: blok 120 px wstawiony nad tytułem
+  po `gotowyWidok` daje od razu pas 161 px, po przeliczeniu sceny 33 px. Test czeka teraz
+  (`expect.poll`, 10 s) na ustalony układ, a próg i komunikat z liczbami zostają.
+
+## S21: opcje Deribit i testy E2E (17.12.2026, ścieżka sygnałów)
+
+- **Darmowy dostęp do danych też ma limit, i to na transfer, nie na liczbę zapytań.** Tardis.dev bez klucza wpuścił 3 pliki `options_chain` (setki MB każdy), potem zwrócił HTTP 429 z kodem 277 „data transfer limit” i `retryAfterSeconds` ≈ 30 dni. Nagłówki `x-ratelimit-*` pokazywały wolne zapytania, więc nie ostrzegły. Skrypt, który honorował `Retry-After`, zasnął na 30 dni bez śladu w logu.
+  - Pobieranie wypisuje kod i treść każdej odmowy.
+  - `Retry-After` dłuższy niż kilka minut kończy przebieg błędem, zamiast czekać.
+  - Przed planem na danych z darmowego dostępu sprawdzamy limit transferu, a nie tylko liczbę zapytań.
+- **API historyczne giełdy trzyma tylko ruchome okno.** `history.deribit.com` podaje transakcje opcji z około 2 lat wstecz: 17.12.2026 pierwszy dzień z danymi to 2024-11-21. Okno przesuwa się każdego dnia, więc dane pobieramy od razu i zapisujemy ich SHA-256 w wyniku.
+- **Zmiana źródła danych to nowa wersja preregistracji przed danymi, nie cicha podmiana.** Wersja 1 S21 została w rodzinie jako niewykonana. Wersja 2 (tygodnie, transakcje) została zapisana i wypchnięta, zanim pobrano jej dane i napisano kod.
+- **Playwright `reuseExistingServer` podłącza się do cudzego serwera.** Przy kilku worktree naraz `kino.spec` czekał 4 h 20 min na serwery innej sesji na tych samych portach. Wcześniejsze „10 passed” pochodziło z cudzej wersji aplikacji, więc było nieważne. Lokalnie uruchamiamy E2E na własnych portach (konfiguracja tymczasowa, porty 33xx i atrapy 41xx). Wynik E2E liczy się tylko z własnego builda.
+
+## E6: pełna bramka G6 (17–18.12.2026, ścieżka produktu, rozmowa 02)
+
+- **Testy, które wycinają fragment skryptu, wiążą jego kształt.** Test konta API bierze
+  _pierwszy_ blok `DO $$` z `ensure-api-role.sh`. Nowy, osobny blok asercji #140 wstawiony przed
+  głównym zasłonił go: 4 testy padły tylko w CI (Postgres z Timescale), w tym test logu, który
+  szukał tekstu z błędu głównego bloku. Nowe warunki dopisujemy do istniejącego bloku asercji,
+  a gałąź, której skrypt w normalnym biegu nie osiąga, dostaje własny test wykonujący sam blok.
+- **Sesja bez Dockera nie widzi testów na Postgresie;** dwa błędy (wyżej i stała lista tabel
+  w `auth_schema_drift.py`) wyszły dopiero w CI. Przed wypchnięciem zmiany uprawnień kont bazy
+  albo tabel Better Auth: `grep` po nazwach tabel i bloków w testach i skryptach kontroli.
+- **`gate-next` jest wspólny dla rozmów.** W trakcie E6 druga rozmowa dodała tam G20a; PR
+  zamykający usuwa z macierzy tylko własną bramkę, nie cały job (i nie kasuje kroków, z których
+  korzysta druga bramka).
+- **Kontrakt musi opisywać każdy kod, który zwraca nowa zależność.** Blokada konta dała 403 na
+  czacie, generatorze i backteście z tokenem bez 403 w OpenAPI; wyszło dopiero przy atrapie
+  panelu. Test: każda operacja z 401 w kontrakcie ma też 403, a konto zablokowane ma jawną
+  listę dozwolonych operacji (reszta 403).
+- **RODO przy blokadzie:** zablokowany użytkownik zachowuje prawo dostępu (podgląd i kopia
+  danych), wycofania zgody i usunięcia konta; blokada odcina zapisy i resztę API.
+- **Pętla scalania:** przy czerwonym niewymaganym jobie (bramka w `gate-next`) GitHub zgłasza
+  `mergeable_state: unstable`, nie `clean`; warunek scalenia sprawdza wymagane checki osobno.
+  Job „3 testy” raz przekroczył limit 45 min przy 95% (na `main` 30–35 min); po ponowieniu
+  przeszedł. Ten sam przebieg na `main` miał też jednorazowy błąd G12p3 na macOS (telefon
+  `/rynek`), zielony na PR i na trzech wcześniejszych przebiegach `main`.

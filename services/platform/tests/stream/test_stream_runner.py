@@ -13,12 +13,18 @@ import pytest
 
 from goatcash.stream import __main__ as cli
 from goatcash.stream._impl.archive import ArchiveWriteError, DiskUsage
-from goatcash.stream._impl.runner import FLOW_MS, Collector, is_book_message, percentile
+from goatcash.stream._impl.runner import (
+    FLOW_MS,
+    RUN_URL,
+    Collector,
+    is_book_message,
+    percentile,
+)
 from goatcash.stream._impl.transport import Connector
 from goatcash.stream.api import Feed, RawArchive, iter_archive, run
 
-OKX_PUB = "wss://ws.okx.com:8443/ws/v5/public"
-OKX_BIZ = "wss://ws.okx.com:8443/ws/v5/business"
+OKX_PUB = "wss://ws.okx.com:443/ws/v5/public"
+OKX_BIZ = "wss://ws.okx.com:443/ws/v5/business"
 HOUR = 3_600_000
 
 
@@ -297,7 +303,11 @@ def test_unexpected_connection_error_ends_process_with_failure(tmp_path: Path) -
     assert collector.failed is not None
     assert "RuntimeError" in collector.failed
     rows = [r for p in (tmp_path / "arch").rglob("*.jsonl.gz") for r in iter_archive(p)]
-    assert [r[2] for r in rows] == ["przed awarią"]  # bufor zapisany przy wyjściu
+    # bufor zapisany przy wyjściu (obok nagłówka uruchomienia z parami, decyzja M38)
+    assert [r[2] for r in rows if r[0] != RUN_URL] == ["przed awarią"]
+    headers = [json.loads(r[2]) for r in rows if r[0] == RUN_URL]
+    assert headers
+    assert all(h["symbols"] == ["BTC-USDT"] for h in headers)
 
 
 def test_repeated_archive_failures_end_process(tmp_path: Path) -> None:
@@ -347,10 +357,42 @@ def test_cli_run_paused_flags(
         else:
             monkeypatch.setenv(name, value)
 
-    def fake_run(_out: Path, _pairs: int | None, p: bool) -> int:
+    def fake_run(_out: Path, _pairs: int | None, p: bool, _status: Path | None) -> int:
         seen.append(p)
         return 0
 
     monkeypatch.setattr(cli, "run_from_args", fake_run)
     assert cli.main(["run", "--out", "/tmp/x"]) == 0  # noqa: S108
     assert seen == [paused]
+
+
+def test_derivative_state_merges_deltas_and_is_snapshotted_not_raw(tmp_path: Path) -> None:
+    """Bybit `tickers` kontraktów (co 100 ms) nie trafiają dosłownie do archiwum; stan
+    z delt (bez kasowania znanych pól) zapisywany jako migawka co minutę."""
+    from goatcash.stream._impl.parse import BYBIT_LINEAR_URL  # noqa: PLC0415
+    from goatcash.stream._impl.runner import DERIV_URL_PREFIX  # noqa: PLC0415
+
+    archive = RawArchive(tmp_path, disk_usage=plenty, run_id="1")
+    collector = Collector(Feed(symbols=("BTC-USDT",)), archive, lambda: 0)
+    snap = {
+        "topic": "tickers.BTCUSDT",
+        "type": "snapshot",
+        "ts": 1_000,
+        "data": {"fundingRate": "0.0001", "openInterest": "5", "markPrice": "100"},
+    }
+    delta = {"topic": "tickers.BTCUSDT", "type": "delta", "ts": 2_000, "data": {"markPrice": "101"}}
+    handle = collector.on_message(BYBIT_LINEAR_URL)
+    handle(json.dumps(snap), 1_100)
+    handle(json.dumps(delta), 2_100)
+    collector.snapshot_derivatives(60_000)
+    archive.flush(60_000, force=True)
+    rows = [r for p in tmp_path.rglob("*.jsonl.gz") for r in iter_archive(p)]
+    assert [u for u, _, _ in rows] == [DERIV_URL_PREFIX + "bybit"]
+    state = json.loads(rows[0][2])
+    assert state["symbol"] == "BTC-USDT"
+    assert (state["funding_rate"], state["open_interest"], state["mark_price"]) == (
+        "0.0001",
+        "5",
+        "101",
+    )
+    assert state["exchange_ts_ms"] == 2_000

@@ -254,6 +254,8 @@ def test_okx_subscriptions_cover_all_channels() -> None:
         ("books", "BTC-USDT"),
         ("tickers", "USDC-USDT"),
         ("liquidation-orders", None),
+        ("funding-rate", "BTC-USDT-SWAP"),
+        ("open-interest", "BTC-USDT-SWAP"),
     }
     # trades-all (jedna transakcja na wiadomość) i świece są na adresie business
     assert {(a["channel"], a["instId"]) for a in business} == {
@@ -421,4 +423,109 @@ def test_bybit_subscriptions_are_batched_by_ten() -> None:
     assert all(len(batch) <= 10 for batch in spot)
     assert sum(len(b) for b in spot) == 5 * 3 + 2
     linear = [t for m in subs[BYBIT_LINEAR_URL] for t in json.loads(m)["args"]]
-    assert linear == [f"allLiquidation.C{i}USDT" for i in range(5)]
+    assert linear == [f"allLiquidation.C{i}USDT" for i in range(5)] + [
+        f"tickers.C{i}USDT" for i in range(5)
+    ]
+
+
+def test_okx_funding_and_open_interest_from_docs_examples() -> None:
+    """Przykłady z dokumentacji OKX v5 (kanały `funding-rate` i `open-interest`)."""
+    from goatcash.stream._impl.types import Derivative  # noqa: PLC0415
+
+    funding = {
+        "arg": {"channel": "funding-rate", "instId": "BTC-USDT-SWAP"},
+        "data": [
+            {
+                "fundingRate": "0.0001875391284828",
+                "fundingTime": "1700726400000",
+                "instId": "BTC-USDT-SWAP",
+                "instType": "SWAP",
+                "nextFundingTime": "1700755200000",
+                "ts": "1700724675402",
+            }
+        ],
+    }
+    oi = {
+        "arg": {"channel": "open-interest", "instId": "BTC-USDT-SWAP"},
+        "data": [
+            {
+                "instId": "BTC-USDT-SWAP",
+                "instType": "SWAP",
+                "oi": "2216113.01000000309",
+                "oiCcy": "22161.1301000000309",
+                "oiUsd": "1939251795.54769270396321",
+                "ts": "1743041250440",
+            }
+        ],
+    }
+    symbols = frozenset({"BTC-USDT"})
+    (f,) = parse_okx(json.dumps(funding), 1_700_724_675_500, symbols)
+    (o,) = parse_okx(json.dumps(oi), 1_743_041_250_500, symbols)
+    assert isinstance(f, Derivative)
+    assert isinstance(o, Derivative)
+    assert (f.symbol, f.market, f.funding_rate, f.next_funding_ms) == (
+        "BTC-USDT",
+        "perp",
+        Decimal("0.0001875391284828"),
+        1_700_726_400_000,
+    )
+    assert f.open_interest is None
+    assert f.exchange_ts_ms == 1_700_724_675_402
+    assert o.open_interest == Decimal("22161.1301000000309")  # waluta bazowa, nie kontrakty
+    assert o.funding_rate is None
+
+
+def test_bybit_linear_ticker_snapshot_and_delta() -> None:
+    """Bybit `tickers` kontraktu: migawka z wszystkimi polami, delta tylko ze zmienionymi."""
+    from goatcash.stream._impl.types import Derivative  # noqa: PLC0415
+
+    snapshot = {
+        "topic": "tickers.BTCUSDT",
+        "type": "snapshot",
+        "ts": 1_700_000_000_000,
+        "data": {
+            "symbol": "BTCUSDT",
+            "markPrice": "44000.5",
+            "indexPrice": "43990.1",
+            "openInterest": "51234.5",
+            "fundingRate": "0.0001",
+            "nextFundingTime": "1700006400000",
+            "lastPrice": "44001",
+        },
+    }
+    delta = {
+        "topic": "tickers.BTCUSDT",
+        "type": "delta",
+        "ts": 1_700_000_000_100,
+        "data": {"symbol": "BTCUSDT", "markPrice": "44001.0"},
+    }
+    codes = {"BTCUSDT": "BTC-USDT"}
+    (a,) = parse_bybit(json.dumps(snapshot), 1_700_000_000_050, codes, "perp")
+    (b,) = parse_bybit(json.dumps(delta), 1_700_000_000_150, codes, "perp")
+    assert isinstance(a, Derivative)
+    assert isinstance(b, Derivative)
+    assert (a.funding_rate, a.open_interest, a.next_funding_ms) == (
+        Decimal("0.0001"),
+        Decimal("51234.5"),
+        1_700_006_400_000,
+    )
+    assert (b.mark_price, b.funding_rate, b.open_interest) == (Decimal("44001.0"), None, None)
+    # tickers spot (stablecoiny) bez zmian: cena ostatnia, nie stan kontraktu
+    spot = dict(snapshot, data={"symbol": "BTCUSDT", "lastPrice": "1.0001"})
+    (t,) = parse_bybit(json.dumps(spot), 1, codes, "spot")
+    assert not isinstance(t, Derivative)
+
+
+def test_derivative_data_time_is_not_counted_as_latency() -> None:
+    """OKX `funding-rate`: `ts` to czas obliczenia stawki (kanał co 30–90 s), nie wysłania;
+    w kasecie ze staging 17.12.2026 dawał pozorne 50,8 s „opóźnienia”."""
+    from goatcash.stream.api import Feed, Pipeline  # noqa: PLC0415
+
+    pipeline = Pipeline(Feed(symbols=("BTC-USDT",)), start_ms=0)
+    funding = {
+        "arg": {"channel": "funding-rate", "instId": "BTC-USDT-SWAP"},
+        "data": [{"fundingRate": "0.0001", "fundingTime": "1", "ts": "1000"}],
+    }
+    pipeline.handle("wss://ws.okx.com:443/ws/v5/public", json.dumps(funding), 51_808)
+    assert pipeline.out.latencies_ms == []
+    assert pipeline.derivative_snapshots()[0][2]["funding_rate"] == Decimal("0.0001")

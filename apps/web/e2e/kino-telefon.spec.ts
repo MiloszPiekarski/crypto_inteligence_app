@@ -129,24 +129,47 @@ test("telefon 390 px: tytuł /rynek tuż pod granią, bez pustego pasa", async (
   await gotowyWidok(page);
   const tytul = page.locator(".kino-tytul--scena");
   await expect(tytul).toHaveCSS("padding-top", /px$/);
-  const { gora, dolGrani, odstep } = await page.evaluate(() => {
-    window.scrollTo(0, 0);
-    const t = document.querySelector<HTMLElement>(".kino-tytul--scena");
-    const etykiety = [
-      ...document.querySelectorAll<HTMLElement>(".kino-etykieta--okx, .kino-etykieta--bybit"),
-    ];
-    const pt = t ? Number.parseFloat(getComputedStyle(t).paddingTop) : Number.NaN;
-    const r = t?.getBoundingClientRect();
-    return {
-      // górna krawędź tekstu tytułu (pod odstępem)
-      gora: r ? r.top + pt : Number.NaN,
-      dolGrani: Math.max(...etykiety.map((e) => e.getBoundingClientRect().bottom)),
-      odstep: t?.style.getPropertyValue("--tytul-odstep") ?? "",
-    };
-  });
+  // Scena przelicza `--tytul-odstep` asynchronicznie (ResizeObserver, `document.fonts.ready`),
+  // gdy układ nad tytułem zmieni się po hydratacji; jeden pomiar zaraz po `gotowyWidok` mógł
+  // złapać stan sprzed przeliczenia (czerwone G12p3 na macOS, main fba060b, 18.12.2026).
+  // Doświadczenie: blok 120 px wstawiony nad tytułem po `gotowyWidok` daje od razu pas 161 px,
+  // a po przeliczeniu sceny 33 px. Czekamy na ustalony układ (to widzi użytkownik); próg 60 px
+  // bez zmian, a gdy pas się nie domknie, test pada z liczbami w komunikacie.
+  const pomiar = () =>
+    page.evaluate(() => {
+      window.scrollTo(0, 0);
+      const t = document.querySelector<HTMLElement>(".kino-tytul--scena");
+      const etykiety = [
+        ...document.querySelectorAll<HTMLElement>(".kino-etykieta--okx, .kino-etykieta--bybit"),
+      ];
+      const pt = t ? Number.parseFloat(getComputedStyle(t).paddingTop) : Number.NaN;
+      const r = t?.getBoundingClientRect();
+      return {
+        // górna krawędź tekstu tytułu (pod odstępem)
+        gora: r ? r.top + pt : Number.NaN,
+        dolGrani: Math.max(...etykiety.map((e) => e.getBoundingClientRect().bottom)),
+        odstep: t?.style.getPropertyValue("--tytul-odstep") ?? "",
+      };
+    });
+  let ostatni = await pomiar();
+  await expect
+    .poll(
+      async () => {
+        ostatni = await pomiar();
+        const pas = ostatni.gora - ostatni.dolGrani;
+        return /^\d+px$/.test(ostatni.odstep) && pas >= 0 && pas <= 60;
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(true)
+    .catch(() => undefined);
+  const { gora, dolGrani, odstep } = ostatni;
   expect(odstep, "scena ustawia odstęp tytułu na telefonie").toMatch(/^\d+px$/);
   expect(gora, `tytuł ${gora} nad dołem grani ${dolGrani}`).toBeGreaterThanOrEqual(dolGrani);
-  expect(gora - dolGrani, "pusty pas między granią a tytułem").toBeLessThanOrEqual(60);
+  expect(
+    gora - dolGrani,
+    `pusty pas między granią a tytułem (${gora} − ${dolGrani})`,
+  ).toBeLessThanOrEqual(60);
 });
 
 // fala 4 (12.12.2026, prośba właściciela: tła nie „ucięte górą”, „odpowiednie odstępy od góry

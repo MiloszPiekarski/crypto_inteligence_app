@@ -17,12 +17,14 @@ Dockera: `GOATCASH_TEST_DB_URL` (baza po migracjach, konto z prawem tworzenia r�
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import secrets
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import psycopg
 import pytest
@@ -57,6 +59,8 @@ EXPECTED_TABLES = {
         "funding_rates",
         "ingest_checkpoints",
         "instruments",
+        "ext_daily",
+        "ext_klines",
         "open_interest",
         "premium_index",
     },
@@ -72,13 +76,21 @@ EXPECTED_TABLES = {
         "evidence",
         "feature_sets",
         "feature_values",
+        "forecast_guard",
+        "forecast_ledger",
         "forecast_outcomes",
         "funding_rates",
         "instruments",
         "narratives",
         "notifications",
         "premium_index",
+        "shadow_ledger",
         "signals",
+        # H2 (S18): odczyt nowych źródeł do cech i rozliczenia, modele miesięczne
+        "ext_daily",
+        "ext_daily_values",
+        "ext_klines",
+        "shadow_models",
     },
 }
 
@@ -190,6 +202,11 @@ def test_grants_are_exactly_the_list(db_url: str, kind: str) -> None:
         assert ("dq_status", "INSERT") not in cols
         assert ("dq_status", "UPDATE") not in cols
         assert ("instruments", "INSERT") not in cols
+        # S14: dziennik prognoz bez chwili zapisu w INSERT, UPDATE tylko rozliczenia
+        assert cols[("forecast_ledger", "UPDATE")] == {"status", "observed"}
+        assert "on_grid" not in cols[("forecast_ledger", "INSERT")]
+        assert "created_at" not in cols[("forecast_ledger", "INSERT")]
+        assert "forecast_id" not in cols[("forecast_ledger", "INSERT")]
     else:
         assert ("candles", "UPDATE") not in cols
         assert ("dq_events", "UPDATE") not in cols
@@ -222,6 +239,20 @@ REWRITES = {
         "DELETE FROM futures_basis",
         "INSERT INTO futures_basis (ingested_at) VALUES (now())",
         "SELECT count(*) FROM futures_basis",
+        # S17: świece zapisane raz; pierwsza wartość dzienna i chwile ustawia baza
+        "UPDATE ext_klines SET close = 1",
+        "DELETE FROM ext_klines",
+        "INSERT INTO ext_klines (ingested_at) VALUES (now())",
+        "UPDATE ext_daily SET first_value = 0",
+        "UPDATE ext_daily SET first_seen_at = now()",
+        "UPDATE ext_daily SET revised_at = now()",
+        "UPDATE ext_daily SET day = day",
+        "INSERT INTO ext_daily (first_seen_at) VALUES (now())",
+        "DELETE FROM ext_daily",
+        "UPDATE ext_daily_values SET value = 0",
+        "DELETE FROM ext_daily_values",
+        "INSERT INTO ext_daily_values (seen_at) VALUES (now())",
+        "SELECT count(*) FROM ext_daily_values",
     ],
     "worker": [
         "UPDATE evidence SET content_hash = repeat('0', 64)",
@@ -256,6 +287,38 @@ REWRITES = {
         "UPDATE carry_models SET config = config",
         "DELETE FROM carry_models",
         "INSERT INTO carry_models (created_at) VALUES (now())",
+        # Dziennik prognoz (S14): granic, chwili decyzji i flagi pokazania nie da się przepisać,
+        # chwili zapisu nie da się podać, wpisu nie da się usunąć
+        "UPDATE forecast_ledger SET low = 1",
+        "UPDATE forecast_ledger SET shown = false",
+        "UPDATE forecast_ledger SET made_at = made_at",
+        "UPDATE forecast_ledger SET settled_at = now()",
+        "UPDATE forecast_ledger SET on_grid = true",
+        "INSERT INTO forecast_ledger (created_at) VALUES (now())",
+        "DELETE FROM forecast_ledger",
+        "UPDATE forecast_guard SET forecast_key = forecast_key",
+        "DELETE FROM forecast_guard",
+        # Tryb cienia (S16): treści decyzji i chwili zapisu nie da się przepisać ani podać,
+        # rozliczenia nie da się wpisać przy zapisie, decyzji nie da się usunąć
+        "UPDATE shadow_ledger SET picks = picks",
+        "UPDATE shadow_ledger SET made_at = made_at",
+        "UPDATE shadow_ledger SET cost = 0",
+        "UPDATE shadow_ledger SET settled_at = now()",
+        "INSERT INTO shadow_ledger (created_at) VALUES (now())",
+        "INSERT INTO shadow_ledger (status) VALUES ('hit')",
+        "DELETE FROM shadow_ledger",
+        # H2 (S18): modelu decyzji nie da się podmienić; model miesiąca zapisany raz, bez
+        # chwili zapisu podanej przez konto; nowe źródła tylko do odczytu
+        "UPDATE shadow_ledger SET model_id = model_id",
+        "UPDATE shadow_models SET model = model",
+        "DELETE FROM shadow_models",
+        "INSERT INTO shadow_models (created_at) VALUES (now())",
+        "UPDATE shadow_models SET sha256 = sha256",
+        "UPDATE ext_klines SET close = 1",
+        "INSERT INTO ext_klines (source) VALUES ('binance')",
+        "UPDATE ext_daily SET value = 0",
+        "INSERT INTO ext_daily (source) VALUES ('alternative')",
+        "INSERT INTO ext_daily_values (value) VALUES (0)",
         "INSERT INTO funding_rates (instrument_id, ts, rate, source) VALUES (1, now(), 0, 'x')",
         "INSERT INTO premium_index (instrument_id, ts, premium, source) VALUES (1, now(), 0, 'x')",
     ],
@@ -793,6 +856,53 @@ def test_ingest_account_writes_futures_basis_with_production_query(db_url: str, 
         admin(db_url, "DELETE FROM assets WHERE symbol IN ('S12B', 'S12U')")
 
 
+def test_ingest_account_writes_external_sources(db_url: str, work: Path) -> None:
+    """S17 (decyzja S35): konto ingest zapisuje świece Binance i Coinbase oraz dane dzienne
+    zapytaniami `PostgresExternalStore`; ponowny zapis świecy nic nie zmienia, poprawka
+    dzienna zmienia tylko bieżącą wartość (pierwsza i chwila jej zobaczenia zostają)."""
+    from goatcash.marketdata._impl.external import (  # noqa: PLC0415
+        DailyRow,
+        KlineRow,
+        PostgresExternalStore,
+    )
+
+    run(db_url, work, "ingest")
+    admin(db_url, "INSERT INTO assets (symbol, name) VALUES ('S17B', 'b') "
+                  "ON CONFLICT (symbol) DO NOTHING")  # fmt: skip
+    ts = 1_797_292_800_000
+    k = KlineRow("binance", "S17B", "USDT", ts, 10.0, 11.0, 9.0, 10.5, 100.0, 40.0)
+    cb = KlineRow("coinbase", "S17B", "USD", ts, 10.0, 11.0, 9.0, 10.6, 5.0, None)
+    day = ts // 86_400_000 * 86_400_000
+    d = DailyRow("coinmetrics", "TxCnt", "S17B", day, 100.0)
+    try:
+        store = PostgresExternalStore(psycopg.connect(account_url(db_url, "ingest", PASSWORD)))
+        assert store.last_kline("binance", "S17B", "USDT") is None
+        assert store.write_klines([k, cb]) == 2
+        assert store.write_klines([k]) == 0
+        assert store.last_kline("binance", "S17B", "USDT") == ts
+        assert store.last_kline("coinbase", "S17B", "USD") == ts
+        assert store.write_daily([d]) == (1, 0)
+        assert store.write_daily([d]) == (0, 0)
+        assert store.write_daily([DailyRow(d.source, d.series, d.asset, d.day_ms, 120.0)]) == (0, 1)
+        assert store.last_day("coinmetrics") == day
+        with psycopg.connect(db_url) as conn:
+            got = conn.execute(
+                "SELECT value, first_value, revised_at IS NOT NULL FROM ext_daily "
+                "WHERE asset = 'S17B'"
+            ).fetchall()
+        assert got == [(120.0, 100.0, True)]
+        with psycopg.connect(db_url) as conn:  # historia: pierwsza wartość i poprawka (W1)
+            hist = conn.execute(
+                "SELECT value FROM ext_daily_values WHERE asset = 'S17B' ORDER BY seen_at"
+            ).fetchall()
+        assert hist == [(100.0,), (120.0,)]
+    finally:
+        admin(db_url, "DELETE FROM ext_daily WHERE asset = 'S17B'")
+        admin(db_url, "DELETE FROM ext_klines WHERE asset_id IN "
+                      "(SELECT asset_id FROM assets WHERE symbol = 'S17B')")  # fmt: skip
+        admin(db_url, "DELETE FROM assets WHERE symbol = 'S17B'")
+
+
 def test_worker_account_saves_and_reads_carry_model(db_url: str, work: Path) -> None:
     """S11 (decyzja S30): konto worker zapisuje wynik cotygodniowego treningu zapytaniem
     `PostgresCarryStore` i czyta najnowszy z plikami artefaktu; ten sam artefakt drugi raz
@@ -818,3 +928,319 @@ def test_worker_account_saves_and_reads_carry_model(db_url: str, work: Path) -> 
     finally:
         store.close()
         admin(db_url, "DELETE FROM carry_models")
+
+
+def test_worker_account_writes_and_settles_forecasts(db_url: str, work: Path) -> None:  # noqa: PLR0915
+    """S14 (decyzja S32): konto worker zapisuje prognozy zapytaniami `PostgresForecastStore`
+    w godzinie decyzji, rozlicza je po terminie i zapisuje stan strażnika; drugi zapis tej
+    samej prognozy nic nie dodaje."""
+    from dataclasses import replace  # noqa: PLC0415
+
+    from goatcash.signals._impl.forecast_ledger import WindowAgg  # noqa: PLC0415
+    from goatcash.signals.api import (  # noqa: PLC0415
+        ForecastRecord,
+        LiveStat,
+        PostgresForecastStore,
+        PostgresSignalStore,
+        read_guard,
+    )
+
+    run(db_url, work, "worker")
+    admin(
+        db_url,
+        "INSERT INTO assets (symbol, name) VALUES ('BTC', 'Bitcoin'), ('USDT', 'Tether') "
+        "ON CONFLICT DO NOTHING",
+    )
+    now = int(time.time() * 1000)
+    made = now - now % (6 * 3_600_000)
+    rec = ForecastRecord("BTC", "USDT", 24, "dwustronne_0.9", 0.9, made, 100.0, 95.0, 105.0,
+                         "zwykle", macro=False, shown=True)  # fmt: skip
+    signals = PostgresSignalStore.from_url(account_url(db_url, "worker", PASSWORD))
+    store = PostgresForecastStore(signals.connection)
+    try:
+        if now - made < 3_600_000:  # zapis tylko w godzinie decyzji (CHECK w bazie)
+            assert store.insert_forecasts([rec], now_ms=now) == 1
+            assert store.insert_forecasts([rec], now_ms=now) == 0
+        else:
+            with pytest.raises(psycopg.errors.CheckViolation):
+                store.insert_forecasts([rec], now_ms=now)
+            admin(
+                db_url,
+                "INSERT INTO forecast_ledger (asset_id, quote_asset_id, horizon_h, forecast_key, "  # noqa: S608 (liczby z testu)
+                "level, made_at, price, low, high, regime, macro, shown, created_at) "
+                "SELECT a.asset_id, q.asset_id, 24, 'dwustronne_0.9', 0.9, "
+                f"to_timestamp({made} / 1000.0), 100, 95, 105, 'zwykle', false, true, "
+                f"to_timestamp({made} / 1000.0) FROM assets a, assets q "
+                "WHERE a.symbol = 'BTC' AND q.symbol = 'USDT'",
+            )
+        due = made + 24 * 3_600_000
+        assert store.open_forecasts(due - 1) == []
+        (s,) = store.open_forecasts(due)
+        assert s.record == rec
+        admin(db_url, "UPDATE forecast_ledger SET made_at = made_at - interval '2 days', "
+                      "created_at = created_at - interval '2 days'")  # fmt: skip
+        (s,) = store.open_forecasts(due)
+        store.settle_forecast(s.forecast_id, "hit", 101.0)
+        assert store.open_forecasts(due + 10 * 86_400_000) == []
+        made2 = made - 2 * 86_400_000
+        assert store.guard_inputs(0).window == {
+            (24, "dwustronne_0.9"): WindowAgg(cases=1, hits=1, days=1, first_ms=made2)
+        }
+        # chwilę rozliczenia ustawia baza (recenzja S14, W2)
+        with psycopg.connect(db_url, autocommit=True) as conn:
+            lag = conn.execute(
+                "SELECT extract(epoch FROM now() - settled_at) FROM forecast_ledger"
+            ).fetchone()
+        assert lag is not None
+        assert 0 <= float(lag[0]) < 60
+        stat = LiveStat(cases=1, hits=1, days=1, first_ms=made, off=False)
+        store.save_guard({(24, "dwustronne_0.9"): stat}, now_ms=now)
+        store.save_guard({(24, "dwustronne_0.9"): stat}, now_ms=now)
+        assert read_guard(signals.connection, now) == {(24, "dwustronne_0.9"): stat}
+        # klucz spoza nowego wyniku: wyzerowany, bez starych liczb (recenzja S14, B2)
+        store.save_guard({}, now_ms=now + 1000)
+        assert read_guard(signals.connection, now) == {
+            (24, "dwustronne_0.9"): LiveStat(0, 0, 0, 0, off=False)
+        }
+        # stan sprzed ponad 3 h (worker stoi): bez liczb, flaga zostaje
+        store.save_guard({(24, "dwustronne_0.9"): replace(stat, off=True)}, now_ms=now)
+        assert read_guard(signals.connection, now + 4 * 3_600_000) == {
+            (24, "dwustronne_0.9"): LiveStat(0, 0, 0, 0, off=True)
+        }
+        # siatka strażnika w SQL = `on_grid` w Pythonie (rozliczone zapisy sprzed okna)
+        from goatcash.signals._impl.forecast_ledger import on_grid  # noqa: PLC0415
+
+        day = 86_400_000
+        base = (made // day - 400) * day
+        admin(
+            db_url,
+            "INSERT INTO forecast_ledger (asset_id, quote_asset_id, horizon_h, forecast_key, "  # noqa: S608 (liczby z testu)
+            "level, made_at, price, low, high, regime, macro, shown, created_at, status, "
+            "observed, settled_at) SELECT a.asset_id, q.asset_id, h, 'nie_ponizej_0.9', 0.9, m, "
+            "100, 95, NULL, 'zwykle', false, true, m, 'miss', 90, m + make_interval(hours => h) "
+            "FROM assets a, assets q, unnest(ARRAY[24, 168, 720]) h, "
+            f"generate_series(to_timestamp({base} / 1000.0), to_timestamp({base} / 1000.0) "
+            "+ interval '400 days' - interval '6 hours', interval '6 hours') m "
+            "WHERE a.symbol = 'BTC' AND q.symbol = 'USDT'",
+        )
+        want = {
+            (h, base + i * 6 * 3_600_000)
+            for i in range(400 * 4)
+            for h in (24, 168, 720)
+            if on_grid(h, base + i * 6 * 3_600_000)
+        }
+        got = {
+            (h, d)
+            for (h, k), lst in store.guard_inputs(made + day).grid.items()
+            if k == "nie_ponizej_0.9"
+            for d, n, hits in lst
+            if (n, hits) == (1, 0)
+        }
+        assert got == want
+        assert len({m for h, m in want if h == 24}) == 400
+    finally:
+        signals.close()
+        admin(db_url, "DELETE FROM forecast_guard")
+        admin(db_url, "DELETE FROM forecast_ledger")
+
+
+def test_worker_account_records_and_settles_shadow_decisions(db_url: str, work: Path) -> None:  # noqa: PLR0915
+    """S16 (decyzja S34), S18: konto worker zapisuje decyzję trybu cienia zapytaniami
+    `PostgresShadowStore` w godzinie decyzji (poza nią CHECK odrzuca zapis), czyta ją
+    z powrotem bez zmian i rozlicza raz; chwilę rozliczenia ustawia baza, a wynik musi
+    wynikać z nóg (wyzwalacz, recenzja S16, D1)."""
+    from goatcash.signals._impl.shadow import Leg, Pick, settle  # noqa: PLC0415
+    from goatcash.signals.api import (  # noqa: PLC0415
+        Bar,
+        PostgresShadowStore,
+        PostgresSignalStore,
+        ShadowDecision,
+        load_shadow,
+    )
+
+    run(db_url, work, "worker")
+    version = load_shadow().version
+    now = int(time.time() * 1000)
+    hour = 3_600_000
+    week = 7 * 86_400_000
+    monday = (now - 4 * 86_400_000) // week * week + 4 * 86_400_000
+    names = ["BTC", "ETH", "SOL", "XRP", "ADA", "DOGE", "LINK", "AVAX"]
+    picks = tuple(Pick(a, "long" if i < 4 else "short", 0.1 - i / 50) for i, a in enumerate(names))
+    d = ShadowDecision("momentum_ranking_7d", version, monday, 168, 0.003, picks, ("TRX",))
+    signals = PostgresSignalStore.from_url(account_url(db_url, "worker", PASSWORD))
+    store = PostgresShadowStore(signals.connection)
+    try:
+        if now - monday < hour:
+            assert store.insert_decision(d, now_ms=now)
+            assert not store.insert_decision(d, now_ms=now)
+        else:  # zapis poza godziną decyzji: CHECK w bazie
+            with pytest.raises(psycopg.errors.CheckViolation):
+                store.insert_decision(d, now_ms=now)
+        h2_flow(db_url, signals.connection, store)
+        h3_flow(db_url, signals.connection, store)
+        old = ShadowDecision(d.hypothesis, version, monday - 2 * week, 168, 0.003, picks, ("TRX",))
+        body = json.dumps([{"asset": p.asset, "side": p.side, "score": p.score} for p in picks])
+        admin(
+            db_url,
+            "INSERT INTO shadow_ledger (hypothesis, config_version, made_at, hold_h, cost, "  # noqa: S608 (liczby z testu)
+            f"picks, excluded, created_at) VALUES ('momentum_ranking_7d', '{version}', "
+            f"to_timestamp({old.made_ms} / 1000.0), 168, 0.003, '{body}'::jsonb, "
+            f"""'["TRX"]'::jsonb, to_timestamp({old.made_ms} / 1000.0))""",
+        )
+        rows = store.decisions("momentum_ranking_7d")
+        assert rows[0].decision == old
+        assert rows[0].status == "open"
+        bars = {
+            a: [Bar(old.made_ms + k * hour, 100.0, 101.0, 99.0, 100.0 + (i - 3.5) * (k == 167))
+                for k in range(168)]
+            for i, a in enumerate(names)
+        }  # fmt: skip
+        status, net, legs = settle(old, bars, old.due_ms)
+        assert status in {"hit", "miss"}
+        assert net is not None
+        store.settle_decision(rows[0].decision_id, status, net, legs)
+        got = store.decisions("momentum_ranking_7d")[0]
+        assert (got.status, got.net, got.legs) == (status, net, legs)
+        with psycopg.connect(db_url, autocommit=True) as conn:
+            lag = conn.execute(
+                "SELECT extract(epoch FROM now() - settled_at) FROM shadow_ledger "
+                "WHERE status <> 'open'"
+            ).fetchone()
+        assert lag is not None
+        assert 0 <= float(lag[0]) < 60
+        # drugie rozliczenie nic nie zmienia (WHERE status = 'open'), a wprost: wyzwalacz
+        store.settle_decision(rows[0].decision_id, "miss", -0.01, legs)
+        assert store.decisions("momentum_ranking_7d")[0].status == status
+        with (
+            psycopg.connect(account_url(db_url, "worker", PASSWORD), autocommit=True) as conn,
+            pytest.raises(psycopg.errors.RaiseException, match="nie zmienia"),
+        ):
+            conn.execute("UPDATE shadow_ledger SET status = 'void' WHERE status <> 'open'")
+        # wynik spoza nóg kontem worker: wyzwalacz (recenzja S16, D1)
+        fake = tuple(Leg(x.asset, x.side, x.entry, x.exit, x.ret) for x in legs)
+        third = ShadowDecision(d.hypothesis, version, monday - 3 * week, 168, 0.003, picks)
+        admin(
+            db_url,
+            "INSERT INTO shadow_ledger (hypothesis, config_version, made_at, hold_h, cost, "  # noqa: S608 (liczby z testu)
+            f"picks, created_at) VALUES ('momentum_ranking_7d', '{version}', "
+            f"to_timestamp({third.made_ms} / 1000.0), 168, 0.003, '{body}'::jsonb, "
+            f"to_timestamp({third.made_ms} / 1000.0))",
+        )
+        third_id = next(
+            x.decision_id
+            for x in store.decisions("momentum_ranking_7d")
+            if x.decision.made_ms == third.made_ms
+        )
+        with pytest.raises(psycopg.errors.RaiseException, match="wynik niezgodny"):
+            store.settle_decision(third_id, "hit", 1e9, fake)
+    finally:
+        signals.close()
+        admin(db_url, "DELETE FROM shadow_ledger")
+
+
+def h3_flow(db_url: str, conn: Any, store: Any) -> None:
+    """S20: konto worker zapisuje decyzję H3 (long BTC i ETH), czyta świece Binance i wartości
+    dzienne (`PostgresH2Data`) i rozlicza decyzję; ceny sprawdza wyzwalacz (prawa konta
+    worker do `ext_klines`). Chwilę zapisu ustawia administrator (jak w `h2_flow`)."""
+    from datetime import UTC, datetime  # noqa: PLC0415
+
+    from goatcash.signals._impl.settle import Bar  # noqa: PLC0415
+    from goatcash.signals._impl.shadow import Pick, ShadowDecision  # noqa: PLC0415
+    from goatcash.signals._impl.shadow_h2_store import PostgresH2Data  # noqa: PLC0415
+    from goatcash.signals._impl.shadow_h3 import settle_h3  # noqa: PLC0415
+
+    hour = 3_600_000
+    v3 = "cien-2026-12-17a"
+    made = int(datetime(2026, 2, 7, 0, tzinfo=UTC).timestamp() * 1000)
+    admin(db_url, "INSERT INTO assets (symbol, name) VALUES ('BTC', 'Bitcoin'), "
+                  "('ETH', 'Ethereum') ON CONFLICT DO NOTHING")  # fmt: skip
+    for sym, px in (("BTC", 100), ("ETH", 50)):
+        admin(
+            db_url,
+            "INSERT INTO ext_klines (source, asset_id, quote, ts, open, high, low, close, "  # noqa: S608 (liczby z testu)
+            f"volume, taker_buy) SELECT 'binance', asset_id, 'USDT', to_timestamp(({made + hour} "
+            f"+ k * 3600000) / 1000.0), {px}, {px} * 1.1, {px} * 0.9, {px} + (k = 167)::int, "
+            f"1, 0.5 FROM assets, generate_series(0, 167) k WHERE symbol = '{sym}' "
+            "ON CONFLICT DO NOTHING",
+        )
+    admin(db_url, "ALTER TABLE shadow_ledger ALTER COLUMN created_at "
+                  "SET DEFAULT '2026-02-07 00:05:00+00'")  # fmt: skip
+    try:
+        legs_in = (Pick("BTC", "long", 0.02), Pick("ETH", "long", 0.02))
+        d = ShadowDecision("stablecoin_7d_s19", v3, made, 168, 0.003, legs_in, delay_h=1)
+        assert store.insert_decision(d, now_ms=made + 300_000)
+        row = store.decisions("stablecoin_7d_s19")[0]
+        assert row.decision == d
+    finally:
+        admin(db_url, "ALTER TABLE shadow_ledger ALTER COLUMN created_at SET DEFAULT now()")
+    data = PostgresH2Data(conn)
+    assert isinstance(data.daily_as_of(made - 400 * 86_400_000, made), dict)  # prawo odczytu
+    bars: dict[str, list[Bar]] = {}
+    for a in ("BTC", "ETH"):
+        k = data.klines("binance", a, "USDT", d.entry_ms, d.due_ms)
+        cols = zip(k.ts, k.open, k.high, k.low, k.close, strict=True)
+        bars[a] = [Bar(int(t), float(o), float(h), float(lo), float(c)) for t, o, h, lo, c in cols]
+    status, net, legs = settle_h3(d, bars, d.due_ms)
+    assert (status, legs[0].entry, legs[0].exit, legs[1].exit) == ("hit", 100.0, 101.0, 51.0)
+    assert net == pytest.approx((0.01 + 0.02) / 2 - 0.003)
+    store.settle_decision(row.decision_id, status, net, legs)
+    assert store.decisions("stablecoin_7d_s19")[0].status == "hit"
+
+
+def h2_flow(db_url: str, conn: Any, store: Any) -> None:
+    """S18: konto worker zapisuje model miesiąca i decyzję H2 (`PostgresModelStore`,
+    `PostgresShadowStore`), czyta świece Binance (`PostgresH2Data`) i rozlicza decyzję; ceny
+    rozliczenia sprawdza wyzwalacz, który czyta `ext_klines` prawami konta worker. Udany
+    zapis o każdej porze testu (recenzja S16, D4): chwile zapisu ustawia tu administrator
+    (domyślne wartości kolumn), prawa konta bez zmian."""
+    from datetime import UTC, datetime  # noqa: PLC0415
+
+    from goatcash.signals._impl.h2 import H2Model  # noqa: PLC0415
+    from goatcash.signals._impl.settle import Bar  # noqa: PLC0415
+    from goatcash.signals._impl.shadow import Pick, ShadowDecision  # noqa: PLC0415
+    from goatcash.signals._impl.shadow_h2 import settle_h2  # noqa: PLC0415
+    from goatcash.signals._impl.shadow_h2_store import (  # noqa: PLC0415
+        PostgresH2Data,
+        PostgresModelStore,
+    )
+
+    hour = 3_600_000
+    v2 = "cien-2026-12-16c"
+    made = int(datetime(2026, 1, 10, 6, tzinfo=UTC).timestamp() * 1000)
+    month = int(datetime(2026, 1, 1, tzinfo=UTC).timestamp() * 1000)
+    admin(db_url, "INSERT INTO assets (symbol, name) VALUES ('S18A', 'S18 test') "
+                  "ON CONFLICT DO NOTHING")  # fmt: skip
+    admin(
+        db_url,
+        "INSERT INTO ext_klines (source, asset_id, quote, ts, open, high, low, close, volume, "  # noqa: S608 (liczby z testu)
+        f"taker_buy) SELECT 'binance', asset_id, 'USDT', to_timestamp(({made + hour} + k * "
+        "3600000) / 1000.0), 10, 10.5, 8.5, 10 - (k = 23)::int, 1, 0.5 FROM assets, "
+        "generate_series(0, 23) k WHERE symbol = 'S18A' ON CONFLICT DO NOTHING",
+    )
+    admin(db_url, "ALTER TABLE shadow_models ALTER COLUMN created_at "
+                  "SET DEFAULT '2026-01-02 00:00:00+00'")  # fmt: skip
+    admin(db_url, "ALTER TABLE shadow_ledger ALTER COLUMN created_at "
+                  "SET DEFAULT '2026-01-10 06:05:00+00'")  # fmt: skip
+    try:
+        models = PostgresModelStore(conn)
+        m = H2Model(month, "tree\n" * 40, (0.0, 1.0), (0.0, 1.0), 400, 100)
+        models.insert_model("short_24h_s15", v2, m)
+        got = models.model_for("short_24h_s15", v2, month)
+        assert got is not None
+        assert got[1] == m
+        d = ShadowDecision("short_24h_s15", v2, made, 24, 0.003, (Pick("S18A", "short", 0.7),),
+                           delay_h=1, model_id=got[0])  # fmt: skip
+        assert store.insert_decision(d, now_ms=made + 300_000)
+        row = store.decisions("short_24h_s15")[0]
+        assert row.decision == d
+    finally:
+        admin(db_url, "ALTER TABLE shadow_models ALTER COLUMN created_at SET DEFAULT now()")
+        admin(db_url, "ALTER TABLE shadow_ledger ALTER COLUMN created_at SET DEFAULT now()")
+    k = PostgresH2Data(conn).klines("binance", "S18A", "USDT", d.entry_ms, d.due_ms)
+    bars = {"S18A": [Bar(int(t), float(o), 10.5, 8.5, float(c))
+                     for t, o, c in zip(k.ts, k.open, k.close, strict=True)]}  # fmt: skip
+    status, net, legs = settle_h2(d, bars, d.due_ms)
+    assert (status, legs[0].entry, legs[0].exit) == ("hit", 10.0, 9.0)
+    assert net == -(9.0 / 10.0 - 1) - 0.003
+    store.settle_decision(row.decision_id, status, net, legs)
+    assert store.decisions("short_24h_s15")[0].status == "hit"

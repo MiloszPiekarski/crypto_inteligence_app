@@ -44,11 +44,21 @@ PUBLIC_TABLES = {
     # Kontrakty kwartalne (0013, S12a), modele carry z treningu w workerze (0014, S11)
     "futures_basis",
     "carry_models",
+    # Dziennik prognoz na żywo i stan strażnika (0015, S14)
+    "forecast_ledger", "forecast_guard",
+    # Tryb cienia hipotez kierunkowych (0016, S16)
+    "shadow_ledger",
+    # Modele H2 trybu cienia (0018, S18)
+    "shadow_models",
+    # Nowe źródła danych dla H2 (0017, S17)
+    "ext_klines", "ext_daily", "ext_daily_values",
     # Teksty
     "news_items", "news_events", "embeddings",
     # Użytkownicy (Better Auth + nasze)
     "user", "session", "account", "verification", "two_factor", "passkey", "jwks",
     "profiles", "roles", "watchlists",
+    # Zgody z wersją tekstu (0020, pełny E6)
+    "consents",
     # Alerty, backtesty
     "alert_rules", "alert_events", "notification_channels", "deliveries",
     "strategies", "backtests", "backtest_results",

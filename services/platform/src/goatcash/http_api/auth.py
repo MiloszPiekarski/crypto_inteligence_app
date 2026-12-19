@@ -13,6 +13,15 @@
   Valkey niedostępny: backtest bez limitu (ma własny limit równoległości), czat i generator
   503 (bez limitu nie wołamy płatnego dostawcy LLM).
 
+Pełny E6 (rozmowa 02 ścieżki produktu):
+- konto zablokowane przez administratora (`profiles.blocked_at`) dostaje 403 na każdym
+  endpoincie z logowaniem (`current_user`, `optional_user`), także z ważnym tokenem;
+- `require_role(...)`: rola z bazy (`profiles.role`), nie z tokena (ADR-0004 pkt 3); brak
+  roli = 403 (endpointy administratora);
+- limit odczytu `read` per IP na każdym `GET /v1/*` poza `/v1/health` (`readlimit.py`) dla
+  zapytań z adresem klienta od Caddy; dane rynkowe, które panel pobiera z serwera bez tego
+  nagłówka, są poza limitem (ochrona wejścia panelu: E15, recenzja 02 B, R5).
+
 Adres klienta do limitu per IP: nagłówek `X-GoatCash-Client-IP`, który ustawia Caddy z
 `CF-Connecting-IP` (Cloudflare nadpisuje ten nagłówek, a do serwera wpuszczany jest tylko ruch
 z Cloudflare) i nadpisuje wartość przysłaną przez klienta; panel (`web`, wywołania z serwera)
@@ -30,6 +39,7 @@ import redis
 from fastapi import Depends, HTTPException, Request, Response
 
 from goatcash.users.api import (
+    AccountStore,
     Action,
     Decision,
     Identity,
@@ -38,6 +48,7 @@ from goatcash.users.api import (
     RateLimitStore,
     Rule,
     StoredStrategy,
+    UnknownUserError,
     Verifier,
     check,
     headers,
@@ -51,6 +62,8 @@ JWKS_DOWN = "Weryfikacja logowania jest chwilowo niedostępna."
 UNAUTHORIZED = "Wymagane zalogowanie (token Bearer z panelu GoatCash)."
 NOT_FOUND = "Nie znaleziono zasobu na tym koncie."
 LIMITS_DOWN = "Limity zapytań są chwilowo niedostępne; spróbuj za chwilę."
+BLOCKED = "Konto zablokowane przez administratora."
+FORBIDDEN_ROLE = "Brak uprawnień do tego zasobu."
 WWW_AUTHENTICATE = 'Bearer realm="goatcash-api"'
 WWW_AUTHENTICATE_INVALID = 'Bearer realm="goatcash-api", error="invalid_token"'
 
@@ -83,8 +96,17 @@ LIMITS: dict[Action, tuple[Rule, ...]] = {
         Rule("account", "ip", 600, HOUR),
         Rule("account", "net", 2400, HOUR),
     ),
+    # Odczyt (pełny E6, rozmowa 02; decyzja asystenta, zgoda ogólna właściciela 16.12.2026):
+    # 300 zapytań na minutę z adresu (5 na sekundę średnio), sieć IPv6 /48 4 razy więcej.
+    # Panel woła API z serwera, a strona sceny to kilkanaście zapytań, więc limit nie psuje
+    # strony nawet przy wielu kartach; jedna reguła na zakres (dwie reguły `ip` jednej akcji
+    # dzieliłyby klucz w Valkey).
+    "read": (
+        Rule("read", "ip", 300, 60),
+        Rule("read", "net", 1200, 60),
+    ),
 }
-FAIL_OPEN: frozenset[Action] = frozenset({"backtest", "account"})
+FAIL_OPEN: frozenset[Action] = frozenset({"backtest", "account", "read"})
 CLIENT_IP_MISSING = "Brak adresu klienta od serwera pośredniczącego; zapytanie odrzucone."
 
 
@@ -117,7 +139,29 @@ def _verify(request: Request, token: str) -> Identity:
         raise HTTPException(503, JWKS_DOWN, headers={"Retry-After": "30"}) from exc
 
 
+def _not_blocked(request: Request, identity: Identity) -> Identity:
+    """403 dla konta zablokowanego przez administratora (stan z bazy przy każdym zapytaniu,
+    więc blokada działa od razu, także dla tokenów wydanych wcześniej)."""
+    accounts: AccountStore | None = getattr(request.app.state, "accounts", None)
+    if accounts is not None and accounts.is_blocked(identity.user_id):
+        raise HTTPException(403, BLOCKED)
+    request.state.identity = identity
+    return identity
+
+
 def current_user(request: Request) -> Identity:
+    if getattr(request.app.state, "verifier", None) is None:
+        raise HTTPException(503, NOT_CONFIGURED)
+    token = _bearer(request)
+    if token is None:
+        raise _unauthorized(invalid=False)
+    return _not_blocked(request, _verify(request, token))
+
+
+def current_user_even_blocked(request: Request) -> Identity:
+    """Zalogowany użytkownik także z zablokowanym kontem: tylko podgląd konta, wycofanie zgody
+    i usunięcie konta (RODO: blokada nie odbiera prawa do usunięcia danych; recenzja 02 B,
+    R2)."""
     if getattr(request.app.state, "verifier", None) is None:
         raise HTTPException(503, NOT_CONFIGURED)
     token = _bearer(request)
@@ -132,13 +176,32 @@ def optional_user(request: Request) -> Identity | None:
     token = _bearer(request)
     if token is None:
         return None
-    identity = _verify(request, token)
-    request.state.identity = identity
-    return identity
+    return _not_blocked(request, _verify(request, token))
 
 
 CurrentUser = Annotated[Identity, Depends(current_user)]
+AnyUser = Annotated[Identity, Depends(current_user_even_blocked)]
 OptionalUser = Annotated[Identity | None, Depends(optional_user)]
+
+
+def require_role(*roles: str) -> Callable[..., Identity]:
+    """Zależność: zalogowany użytkownik z jedną z ról (rola z bazy, nie z tokena); inaczej
+    403 bez szczegółów. Bez magazynu kont: 503 (roli nie da się sprawdzić)."""
+    allowed = frozenset(roles)
+
+    def with_role(request: Request, user: CurrentUser) -> Identity:
+        accounts: AccountStore | None = getattr(request.app.state, "accounts", None)
+        if accounts is None:
+            raise HTTPException(503, NOT_CONFIGURED)
+        try:
+            role = accounts.profile(user.user_id).role
+        except UnknownUserError as exc:
+            raise _unauthorized(invalid=True) from exc
+        if role not in allowed:
+            raise HTTPException(403, FORBIDDEN_ROLE)
+        return user
+
+    return with_role
 
 
 def require_owner(resource: StoredStrategy | None, user: Identity) -> StoredStrategy:
@@ -202,8 +265,17 @@ def apply_limit(
     return decision
 
 
-def limited(action: Action, *, login: bool) -> Callable[..., Decision | None]:
-    """Zależność limitu akcji; `login=True`: tylko dla zalogowanych (czat, generator)."""
+def limited(
+    action: Action, *, login: bool, allow_blocked: bool = False
+) -> Callable[..., Decision | None]:
+    """Zależność limitu akcji; `login=True`: tylko dla zalogowanych (czat, generator);
+    `allow_blocked`: także zablokowane konto (usunięcie konta, wycofanie zgody)."""
+    if allow_blocked:
+
+        def with_any_user(request: Request, response: Response, user: AnyUser) -> Decision | None:
+            return apply_limit(request, response, action, user)
+
+        return with_any_user
     if login:
 
         def with_user(request: Request, response: Response, user: CurrentUser) -> Decision | None:

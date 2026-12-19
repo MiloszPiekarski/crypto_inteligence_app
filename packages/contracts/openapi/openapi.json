@@ -1,6 +1,79 @@
 {
   "components": {
     "schemas": {
+      "AdminUser": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked": {
+            "title": "Blocked",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "description": "publiczny identyfikator profilu",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "pro_tester",
+              "admin"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "role",
+          "blocked",
+          "created_at"
+        ],
+        "title": "AdminUser",
+        "type": "object"
+      },
+      "AdminUserList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminUser"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "kursor następnej strony (`after`)",
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "AdminUserList",
+        "type": "object"
+      },
       "Agent": {
         "additionalProperties": false,
         "properties": {
@@ -631,6 +704,85 @@
         "title": "AssetSignal",
         "type": "object"
       },
+      "AuditItem": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor": {
+            "description": "identyfikator konta wykonującego (bez e-maila)",
+            "title": "Actor",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "actor",
+          "action",
+          "target",
+          "details"
+        ],
+        "title": "AuditItem",
+        "type": "object"
+      },
+      "AuditList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuditItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "kursor następnej strony (`before`)",
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "AuditList",
+        "type": "object"
+      },
       "Backtest": {
         "additionalProperties": false,
         "description": "Wynik backtestu: przebieg strategii i kup-i-trzymaj z tymi samymi kosztami.",
@@ -1100,6 +1252,495 @@
           "trade_return"
         ],
         "title": "BacktestTrade",
+        "type": "object"
+      },
+      "BlockInput": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked": {
+            "title": "Blocked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "blocked"
+        ],
+        "title": "BlockInput",
+        "type": "object"
+      },
+      "BrainConnection": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "description": "co płynie tym połączeniem WebSocket",
+            "title": "Channel",
+            "type": "string"
+          },
+          "exchange": {
+            "enum": [
+              "okx",
+              "bybit"
+            ],
+            "title": "Exchange",
+            "type": "string"
+          },
+          "last_message_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ostatnia wiadomość z tej giełdy",
+            "title": "Last Message At"
+          },
+          "messages_last_minute": {
+            "minimum": 0.0,
+            "title": "Messages Last Minute",
+            "type": "integer"
+          },
+          "messages_total": {
+            "description": "od uruchomienia procesu",
+            "minimum": 0.0,
+            "title": "Messages Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "exchange",
+          "channel",
+          "messages_last_minute",
+          "messages_total",
+          "last_message_at"
+        ],
+        "title": "BrainConnection",
+        "type": "object"
+      },
+      "BrainDataStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "description": "czy proces zbierania zapisał stan",
+            "title": "Available",
+            "type": "boolean"
+          },
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/BrainConnection"
+            },
+            "title": "Connections",
+            "type": "array"
+          },
+          "disclaimer": {
+            "description": "informacja o braku porady inwestycyjnej (F-37)",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "fresh": {
+            "description": "stan nie starszy niż 3 minuty",
+            "title": "Fresh",
+            "type": "boolean"
+          },
+          "latency_p50_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency P50 Ms"
+          },
+          "latency_p99_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency P99 Ms"
+          },
+          "liquidations_recent": {
+            "items": {
+              "$ref": "#/components/schemas/BrainLiquidation"
+            },
+            "title": "Liquidations Recent",
+            "type": "array"
+          },
+          "liquidations_total": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Liquidations Total",
+            "type": "object"
+          },
+          "markets": {
+            "items": {
+              "$ref": "#/components/schemas/BrainMarket"
+            },
+            "title": "Markets",
+            "type": "array"
+          },
+          "news_available": {
+            "title": "News Available",
+            "type": "boolean"
+          },
+          "news_fresh": {
+            "title": "News Fresh",
+            "type": "boolean"
+          },
+          "news_recent": {
+            "items": {
+              "$ref": "#/components/schemas/BrainNewsItem"
+            },
+            "title": "News Recent",
+            "type": "array"
+          },
+          "news_sources": {
+            "items": {
+              "$ref": "#/components/schemas/BrainNewsSource"
+            },
+            "title": "News Sources",
+            "type": "array"
+          },
+          "news_updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "News Updated At"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "pairs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pairs",
+            "type": "array"
+          },
+          "process_cpu_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "procesor procesu zbierania, % rdzenia",
+            "title": "Process Cpu Pct"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "available",
+          "fresh",
+          "updated_at",
+          "started_at",
+          "pairs",
+          "connections",
+          "latency_p50_ms",
+          "latency_p99_ms",
+          "process_cpu_pct",
+          "markets",
+          "liquidations_total",
+          "liquidations_recent",
+          "news_available",
+          "news_fresh",
+          "news_updated_at",
+          "news_sources",
+          "news_recent",
+          "note",
+          "disclaimer"
+        ],
+        "title": "BrainDataStatus",
+        "type": "object"
+      },
+      "BrainLiquidation": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "exchange": {
+            "enum": [
+              "okx",
+              "bybit"
+            ],
+            "title": "Exchange",
+            "type": "string"
+          },
+          "liquidated": {
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Liquidated",
+            "type": "string"
+          },
+          "price": {
+            "title": "Price",
+            "type": "number"
+          },
+          "size": {
+            "title": "Size",
+            "type": "number"
+          },
+          "size_unit": {
+            "enum": [
+              "contracts",
+              "base"
+            ],
+            "title": "Size Unit",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "exchange",
+          "symbol",
+          "liquidated",
+          "price",
+          "size",
+          "size_unit",
+          "at"
+        ],
+        "title": "BrainLiquidation",
+        "type": "object"
+      },
+      "BrainMarket": {
+        "additionalProperties": false,
+        "properties": {
+          "candle_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "początek tej świecy",
+            "title": "Candle At"
+          },
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "zamknięcie ostatniej świecy 1 min (spot)",
+            "title": "Close"
+          },
+          "exchange": {
+            "enum": [
+              "okx",
+              "bybit"
+            ],
+            "title": "Exchange",
+            "type": "string"
+          },
+          "funding_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "stawka fundingu kontraktu wieczystego",
+            "title": "Funding Rate"
+          },
+          "mid": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "środek arkusza (najlepszy bid i ask)",
+            "title": "Mid"
+          },
+          "open_interest": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "otwarte pozycje w walucie bazowej",
+            "title": "Open Interest"
+          },
+          "spread_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rozpiętość arkusza w punktach bazowych",
+            "title": "Spread Bps"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "exchange",
+          "symbol",
+          "close",
+          "candle_at",
+          "mid",
+          "spread_bps",
+          "funding_rate",
+          "open_interest"
+        ],
+        "title": "BrainMarket",
+        "type": "object"
+      },
+      "BrainNewsItem": {
+        "additionalProperties": false,
+        "properties": {
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "tylko adres https",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "source",
+          "title",
+          "url",
+          "published_at",
+          "received_at"
+        ],
+        "title": "BrainNewsItem",
+        "type": "object"
+      },
+      "BrainNewsSource": {
+        "additionalProperties": false,
+        "properties": {
+          "errors": {
+            "minimum": 0.0,
+            "title": "Errors",
+            "type": "integer"
+          },
+          "items": {
+            "description": "nowe wpisy od uruchomienia procesu",
+            "minimum": 0.0,
+            "title": "Items",
+            "type": "integer"
+          },
+          "last_ok_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Ok At"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "items",
+          "errors",
+          "last_ok_at"
+        ],
+        "title": "BrainNewsSource",
         "type": "object"
       },
       "BrierPoint": {
@@ -1910,6 +2551,45 @@
             "title": "Level",
             "type": "number"
           },
+          "live_cases": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "na żywo (krok S14): rozliczone zapisy tej prognozy z ostatnich 90 dni, wszystkie pary; null: bez dziennika",
+            "title": "Live Cases"
+          },
+          "live_days": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "… z tylu różnych dni decyzji (przypadki z dnia są zależne)",
+            "title": "Live Days"
+          },
+          "live_hits": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "… z nich trafione",
+            "title": "Live Hits"
+          },
           "low": {
             "anyOf": [
               {
@@ -1983,6 +2663,19 @@
             "title": "Floors",
             "type": "array"
           },
+          "live_omitted": {
+            "default": 0,
+            "description": "część `omitted`: prognozy, które przeszły test, ale na żywo trafiają rzadziej, niż obiecują (strażnik dziennika prognoz, krok S14)",
+            "minimum": 0.0,
+            "title": "Live Omitted",
+            "type": "integer"
+          },
+          "live_unavailable": {
+            "default": false,
+            "description": "stan strażnika prognoz na żywo chwilowo nieznany (błąd odczytu): prognozy z pewnością ukryte, żeby nie pokazać wyłączonej (krok S14, recenzja W1)",
+            "title": "Live Unavailable",
+            "type": "boolean"
+          },
           "macro_event": {
             "anyOf": [
               {
@@ -2017,7 +2710,7 @@
             "description": "prognozy na 30 dni (null: koszyk wahań nieznany albo bez pomiaru)"
           },
           "omitted": {
-            "description": "prognozy pominięte: w teście nie trzymały pewności",
+            "description": "prognozy pominięte: w teście (także w dni z publikacją, S13) albo na żywo (S14)",
             "minimum": 0.0,
             "title": "Omitted",
             "type": "integer"
@@ -2160,6 +2853,13 @@
             "title": "Horizon Hours",
             "type": "integer"
           },
+          "live_omitted": {
+            "default": 0,
+            "description": "część `omitted`: na żywo trafiały za rzadko (krok S14)",
+            "minimum": 0.0,
+            "title": "Live Omitted",
+            "type": "integer"
+          },
           "months": {
             "description": "miesiące testu w bieżącym koszyku wahań",
             "minimum": 1.0,
@@ -2167,7 +2867,7 @@
             "type": "integer"
           },
           "omitted": {
-            "description": "prognozy pominięte: w teście nie trzymały pewności",
+            "description": "prognozy pominięte: w teście nie trzymały pewności albo na żywo (S14)",
             "minimum": 0.0,
             "title": "Omitted",
             "type": "integer"
@@ -2200,6 +2900,101 @@
           "months"
         ],
         "title": "ConfidentMonth",
+        "type": "object"
+      },
+      "ConsentInput": {
+        "additionalProperties": false,
+        "description": "Udzielenie albo wycofanie zgody; `version` musi być bieżącą wersją tekstu (inaczej 409:\nużytkownik widział inny tekst).",
+        "properties": {
+          "granted": {
+            "title": "Granted",
+            "type": "boolean"
+          },
+          "version": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "granted",
+          "version"
+        ],
+        "title": "ConsentInput",
+        "type": "object"
+      },
+      "ConsentList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConsentState"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ConsentList",
+        "type": "object"
+      },
+      "ConsentState": {
+        "additionalProperties": false,
+        "description": "Stan zgody: ostatni zapis rodzaju; `current` = zgoda na bieżącą wersję tekstu.",
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "chwila zapisu; null: brak odpowiedzi",
+            "title": "At"
+          },
+          "current": {
+            "description": "zgoda udzielona na bieżącą wersję tekstu",
+            "title": "Current",
+            "type": "boolean"
+          },
+          "current_version": {
+            "description": "bieżąca wersja tekstu",
+            "title": "Current Version",
+            "type": "string"
+          },
+          "granted": {
+            "title": "Granted",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "prywatnosc",
+              "powiadomienia"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "version": {
+            "description": "wersja tekstu, na którą użytkownik odpowiedział",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "version",
+          "current_version",
+          "granted",
+          "current",
+          "at"
+        ],
+        "title": "ConsentState",
         "type": "object"
       },
       "Costs": {
@@ -3312,10 +4107,53 @@
         "additionalProperties": false,
         "description": "Konto zalogowanego użytkownika (rola z bazy, nie z tokena; ADR-0004 pkt 3).",
         "properties": {
+          "blocked": {
+            "default": false,
+            "description": "konto zablokowane przez administratora (dostęp tylko do podglądu konta, wycofania zgód i usunięcia konta)",
+            "title": "Blocked",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "nazwa wyświetlana (opcjonalna)",
+            "title": "Display Name"
+          },
+          "language": {
+            "default": "pl",
+            "enum": [
+              "pl",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "risk_profile": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ostrozny",
+                  "zrownowazony",
+                  "dynamiczny"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Profile"
           },
           "role": {
             "enum": [
@@ -3324,6 +4162,12 @@
               "admin"
             ],
             "title": "Role",
+            "type": "string"
+          },
+          "timezone": {
+            "default": "Europe/Warsaw",
+            "description": "strefa czasowa IANA",
+            "title": "Timezone",
             "type": "string"
           }
         },
@@ -4089,6 +4933,71 @@
         "title": "Problem",
         "type": "object"
       },
+      "ProfileInput": {
+        "additionalProperties": false,
+        "description": "Zmiana profilu: tylko podane pola (brak pola = bez zmian, `null` = wyczyść nazwę albo\nprofil ryzyka).",
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pl",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "risk_profile": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ostrozny",
+                  "zrownowazony",
+                  "dynamiczny"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Profile"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "strefa IANA",
+            "title": "Timezone"
+          }
+        },
+        "title": "ProfileInput",
+        "type": "object"
+      },
       "Quantiles": {
         "additionalProperties": false,
         "properties": {
@@ -4436,6 +5345,25 @@
         "title": "RiskReason",
         "type": "object"
       },
+      "RoleInput": {
+        "additionalProperties": false,
+        "description": "Rola nadawana przez API; `admin` tylko w bazie (krok właściciela).",
+        "properties": {
+          "role": {
+            "enum": [
+              "user",
+              "pro_tester"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "RoleInput",
+        "type": "object"
+      },
       "SavedStrategy": {
         "additionalProperties": false,
         "properties": {
@@ -4560,6 +5488,326 @@
           "items"
         ],
         "title": "SavedStrategyList",
+        "type": "object"
+      },
+      "ShadowHypothesis": {
+        "additionalProperties": false,
+        "description": "Hipoteza kierunkowa w trybie cienia: wynik obserwacji na żywo i stan testu SPRT.",
+        "properties": {
+          "active": {
+            "description": "worker zapisuje decyzje (false: czeka na dane)",
+            "title": "Active",
+            "type": "boolean"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "decyzja, przy której test przekroczył granicę (null: test trwa)",
+            "title": "Decided At"
+          },
+          "hits": {
+            "minimum": 0.0,
+            "title": "Hits",
+            "type": "integer"
+          },
+          "hypothesis": {
+            "title": "Hypothesis",
+            "type": "string"
+          },
+          "llr": {
+            "description": "suma logarytmów ilorazu wiarygodności testu SPRT",
+            "title": "Llr",
+            "type": "number"
+          },
+          "lower": {
+            "description": "granica odrzucenia",
+            "title": "Lower",
+            "type": "number"
+          },
+          "open": {
+            "description": "decyzje w toku",
+            "minimum": 0.0,
+            "title": "Open",
+            "type": "integer"
+          },
+          "recent": {
+            "description": "ostatnie rozliczone decyzje, najnowsze pierwsze",
+            "items": {
+              "$ref": "#/components/schemas/ShadowWeek"
+            },
+            "title": "Recent",
+            "type": "array"
+          },
+          "requires": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "czego brakuje do uruchomienia (null: działa)",
+            "title": "Requires"
+          },
+          "settled": {
+            "description": "rozliczone decyzje (brak danych liczony jak pudło)",
+            "minimum": 0.0,
+            "title": "Settled",
+            "type": "integer"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "pierwsza zapisana decyzja (null: brak)",
+            "title": "Since"
+          },
+          "status": {
+            "enum": [
+              "obserwacja",
+              "potwierdzona",
+              "odrzucona",
+              "nieuruchomiona"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "upper": {
+            "description": "granica potwierdzenia",
+            "title": "Upper",
+            "type": "number"
+          },
+          "version": {
+            "description": "wersja preregistracji tej hipotezy (test liczy tylko jej decyzje)",
+            "title": "Version",
+            "type": "string"
+          },
+          "void": {
+            "description": "decyzje bez pełnych świec (w teście jak pudło)",
+            "minimum": 0.0,
+            "title": "Void",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hypothesis",
+          "version",
+          "title",
+          "active",
+          "requires",
+          "status",
+          "since",
+          "settled",
+          "hits",
+          "void",
+          "open",
+          "llr",
+          "upper",
+          "lower",
+          "decided_at",
+          "recent"
+        ],
+        "title": "ShadowHypothesis",
+        "type": "object"
+      },
+      "ShadowLeg": {
+        "additionalProperties": false,
+        "description": "Noga rozliczonej decyzji w trybie cienia.",
+        "properties": {
+          "asset": {
+            "examples": [
+              "BTC"
+            ],
+            "pattern": "^[A-Z0-9]{2,15}$",
+            "title": "Asset",
+            "type": "string"
+          },
+          "ret": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "zwrot nogi w okresie trzymania (null: brak świec)",
+            "title": "Ret"
+          },
+          "score": {
+            "description": "w chwili decyzji: wynik rankingu (zwrot z okna, H1) albo skalibrowana pewność modelu (H2)",
+            "title": "Score",
+            "type": "number"
+          },
+          "side": {
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset",
+          "side",
+          "score",
+          "ret"
+        ],
+        "title": "ShadowLeg",
+        "type": "object"
+      },
+      "ShadowMode": {
+        "additionalProperties": false,
+        "description": "Tryb cienia (S16): preregistrowane hipotezy kierunkowe obserwowane na żywo, bez\nsygnałów „kup / sprzedaj”. Potwierdzenie w teście nie włącza sygnałów (decyzja właściciela\ni niezależna recenzja).",
+        "properties": {
+          "alpha": {
+            "title": "Alpha",
+            "type": "number"
+          },
+          "available": {
+            "description": "false: dziennik chwilowo niedostępny (lista bez hipotez z dziennika)",
+            "title": "Available",
+            "type": "boolean"
+          },
+          "beta": {
+            "title": "Beta",
+            "type": "number"
+          },
+          "disclaimer": {
+            "description": "informacja o braku porady inwestycyjnej (F-37)",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "document": {
+            "description": "plik preregistracji w repozytorium",
+            "title": "Document",
+            "type": "string"
+          },
+          "family": {
+            "description": "liczba hipotez (poprawka Bonferroniego)",
+            "minimum": 1.0,
+            "title": "Family",
+            "type": "integer"
+          },
+          "hypotheses": {
+            "items": {
+              "$ref": "#/components/schemas/ShadowHypothesis"
+            },
+            "title": "Hypotheses",
+            "type": "array"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "p0": {
+            "title": "P0",
+            "type": "number"
+          },
+          "p1": {
+            "title": "P1",
+            "type": "number"
+          },
+          "preregistered": {
+            "format": "date",
+            "title": "Preregistered",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "version",
+          "preregistered",
+          "document",
+          "family",
+          "p0",
+          "p1",
+          "alpha",
+          "beta",
+          "hypotheses",
+          "note",
+          "disclaimer"
+        ],
+        "title": "ShadowMode",
+        "type": "object"
+      },
+      "ShadowWeek": {
+        "additionalProperties": false,
+        "description": "Rozliczona decyzja hipotezy (decyzje w toku nie są pokazywane: to nie są sygnały).",
+        "properties": {
+          "due_at": {
+            "description": "koniec trzymania",
+            "format": "date-time",
+            "title": "Due At",
+            "type": "string"
+          },
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/ShadowLeg"
+            },
+            "title": "Legs",
+            "type": "array"
+          },
+          "made_at": {
+            "description": "chwila decyzji",
+            "format": "date-time",
+            "title": "Made At",
+            "type": "string"
+          },
+          "net": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wynik portfela po kosztach (null: brak danych)",
+            "title": "Net"
+          },
+          "status": {
+            "description": "trafienie (wynik po kosztach > 0), pudło albo brak danych (liczony jak pudło; także decyzja nierozliczona dobę po terminie)",
+            "enum": [
+              "hit",
+              "miss",
+              "void"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "made_at",
+          "due_at",
+          "status",
+          "net",
+          "legs"
+        ],
+        "title": "ShadowWeek",
         "type": "object"
       },
       "ShapContribution": {
@@ -5487,6 +6735,484 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/admin/audit": {
+      "get": {
+        "description": "Najnowsze wpisy dziennika audytu (konto, logowanie, administrator).",
+        "operationId": "adminAudit",
+        "parameters": [
+          {
+            "description": "kursor: `id` ostatniego wpisu",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "kursor: `id` ostatniego wpisu",
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Dziennik audytu (administrator)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/users": {
+      "get": {
+        "description": "Konta w kolejności identyfikatora profilu, z rolą i blokadą.",
+        "operationId": "adminListUsers",
+        "parameters": [
+          {
+            "description": "kursor: ostatni `id` poprzedniej strony",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "kursor: ostatni `id` poprzedniej strony",
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Konta użytkowników (administrator)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/users/{user_id}/block": {
+      "put": {
+        "description": "Blokada odcina konto od API (403 na każdym endpoincie z logowaniem, od razu);\nodblokowanie przywraca dostęp. Konto administratora: 409.",
+        "operationId": "adminSetBlocked",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlockInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUser"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Konflikt"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Blokada albo odblokowanie konta",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/users/{user_id}/role": {
+      "put": {
+        "description": "Nadaje rolę `user` albo `pro_tester`; konto administratora: 409.",
+        "operationId": "adminSetRole",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUser"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nie znaleziono"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Konflikt"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Zmiana roli konta (user albo pro_tester)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/v1/agents": {
       "get": {
         "description": "Agenci analityczni z wersjami, horyzontami, statusem i wersją parametrów (E7).",
@@ -5505,6 +7231,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
           }
         },
         "summary": "Rejestr agentów",
@@ -5564,6 +7300,16 @@
               }
             },
             "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
           },
           "503": {
             "content": {
@@ -5652,6 +7398,16 @@
             },
             "description": "Niepoprawne parametry zapytania"
           },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
           "503": {
             "content": {
               "application/problem+json": {
@@ -5720,6 +7476,16 @@
               }
             },
             "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
           },
           "503": {
             "content": {
@@ -5807,6 +7573,16 @@
               }
             },
             "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
           },
           "503": {
             "content": {
@@ -5935,6 +7711,16 @@
               }
             },
             "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
           },
           "503": {
             "content": {
@@ -6072,6 +7858,16 @@
             },
             "description": "Niepoprawne parametry zapytania"
           },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
           "503": {
             "content": {
               "application/problem+json": {
@@ -6140,6 +7936,16 @@
               }
             },
             "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
           },
           "503": {
             "content": {
@@ -6225,6 +8031,16 @@
               }
             },
             "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
           },
           "503": {
             "content": {
@@ -6325,6 +8141,16 @@
             },
             "description": "Niepoprawne parametry zapytania"
           },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
           "503": {
             "content": {
               "application/problem+json": {
@@ -6393,6 +8219,16 @@
               }
             },
             "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
           },
           "503": {
             "content": {
@@ -6463,6 +8299,16 @@
             },
             "description": "Niepoprawne parametry zapytania"
           },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
           "503": {
             "content": {
               "application/problem+json": {
@@ -6532,6 +8378,16 @@
             },
             "description": "Niepoprawne parametry zapytania"
           },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
           "503": {
             "content": {
               "application/problem+json": {
@@ -6594,6 +8450,16 @@
             },
             "description": "Wymagane zalogowanie"
           },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
           "404": {
             "content": {
               "application/problem+json": {
@@ -6651,6 +8517,48 @@
         ]
       }
     },
+    "/v1/brain/data-status": {
+      "get": {
+        "description": "Stan zbierania danych z OKX i Bybit (krok M1 Mózgu AI): połączenia, opóźnienie, ostatnie\nceny i stan kontraktów, likwidacje i nagłówki newsów. Podgląd zbierania, nie sygnały.\n\nTo nie jest porada inwestycyjna (pole `disclaimer`).",
+        "operationId": "getBrainDataStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrainDataStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Mózg AI: dane zbierane na żywo",
+        "tags": [
+          "brain"
+        ]
+      }
+    },
     "/v1/chat": {
       "post": {
         "description": "Odpowiedź na pytanie o rynek z danych platformy (tylko dla zalogowanych, z limitem\ndziennym). Do modelu trafia wyłącznie treść pytania, bez danych konta. Nie wpisuj danych\nosobowych.\n\nWyniki analizy w formie informacyjnej; to nie jest porada inwestycyjna (pole `disclaimer`).",
@@ -6695,6 +8603,16 @@
               }
             },
             "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
           },
           "422": {
             "content": {
@@ -6769,6 +8687,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
           },
           "503": {
             "content": {
@@ -6852,7 +8780,7 @@
         ]
       },
       "get": {
-        "description": "Profil zalogowanego użytkownika (rola i data założenia; bez e-maila i nazwy). Pierwsze\nzapytanie po zalogowaniu zakłada profil.",
+        "description": "Profil zalogowanego użytkownika (rola, data założenia, nazwa, język, strefa, profil\nryzyka; bez e-maila). Pierwsze zapytanie po zalogowaniu zakłada profil.",
         "operationId": "getMe",
         "responses": {
           "200": {
@@ -6875,6 +8803,26 @@
             },
             "description": "Wymagane zalogowanie"
           },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
           "503": {
             "content": {
               "application/problem+json": {
@@ -6887,6 +8835,295 @@
           }
         },
         "summary": "Konto zalogowanego użytkownika",
+        "tags": [
+          "account"
+        ]
+      },
+      "patch": {
+        "description": "Zmienia tylko podane pola profilu; rola i blokada nie są polami profilu (administrator).",
+        "operationId": "patchMe",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Zmiana profilu (nazwa, język, strefa czasowa, profil ryzyka)",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/v1/me/consents": {
+      "get": {
+        "description": "Stan każdej zgody (ostatnia odpowiedź, jej wersja tekstu i bieżąca wersja).",
+        "operationId": "getConsents",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Zgody użytkownika",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/v1/me/consents/{kind}": {
+      "put": {
+        "description": "Zapisuje odpowiedź z datą i wersją tekstu (historia zostaje); wersja inna niż bieżąca:\n409 (użytkownik widział nieaktualny tekst). Zablokowane konto może tylko wycofać zgodę.",
+        "operationId": "putConsent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "prywatnosc",
+                "powiadomienia"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne zapytanie"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Konflikt"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Zbyt duże zapytanie"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Niepoprawne parametry zapytania"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Udzielenie albo wycofanie zgody",
         "tags": [
           "account"
         ]
@@ -6916,6 +9153,26 @@
               }
             },
             "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
           },
           "503": {
             "content": {
@@ -6976,6 +9233,16 @@
               }
             },
             "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
           },
           "409": {
             "content": {
@@ -7064,6 +9331,16 @@
             },
             "description": "Wymagane zalogowanie"
           },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
           "404": {
             "content": {
               "application/problem+json": {
@@ -7145,6 +9422,16 @@
               }
             },
             "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
           },
           "404": {
             "content": {
@@ -7248,6 +9535,16 @@
             },
             "description": "Wymagane zalogowanie"
           },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
           "404": {
             "content": {
               "application/problem+json": {
@@ -7330,6 +9627,26 @@
             },
             "description": "Wymagane zalogowanie"
           },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
           "503": {
             "content": {
               "application/problem+json": {
@@ -7389,6 +9706,16 @@
               }
             },
             "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
           },
           "413": {
             "content": {
@@ -7452,6 +9779,16 @@
             },
             "description": "Successful Response"
           },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
           "503": {
             "content": {
               "application/problem+json": {
@@ -7510,6 +9847,16 @@
             },
             "description": "Niepoprawne parametry zapytania"
           },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
           "503": {
             "content": {
               "application/problem+json": {
@@ -7522,6 +9869,48 @@
           }
         },
         "summary": "Dziennik sygnałów",
+        "tags": [
+          "signals"
+        ]
+      }
+    },
+    "/v1/signals/shadow": {
+      "get": {
+        "description": "Preregistrowane hipotezy kierunkowe obserwowane na żywo bez sygnałów (S16): wynik\nobserwacji, stan testu sekwencyjnego i ostatnie rozliczone decyzje.\n\nTo nie jest porada inwestycyjna (pole `disclaimer`).",
+        "operationId": "getShadowMode",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShadowMode"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Za dużo zapytań"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Usługa chwilowo niedostępna"
+          }
+        },
+        "summary": "Tryb cienia",
         "tags": [
           "signals"
         ]
@@ -7571,6 +9960,16 @@
               }
             },
             "description": "Wymagane zalogowanie"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Brak dostępu"
           },
           "422": {
             "content": {
@@ -7644,6 +10043,14 @@
     {
       "description": "Sygnały transakcyjne i ich dziennik (E19a)",
       "name": "signals"
+    },
+    {
+      "description": "Mózg AI: dane zbierane na żywo (E20a, krok M1)",
+      "name": "brain"
+    },
+    {
+      "description": "Panel administratora: konta i audyt (E6)",
+      "name": "admin"
     }
   ]
 }

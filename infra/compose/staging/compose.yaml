@@ -97,6 +97,11 @@ services:
       # bez nagłówka endpointy z limitem 503, nie wspólny licznik dla wszystkich (recenzja B,
       # ustalenie 5; recenzja logowania panelu, F7).
       GOATCASH_REQUIRE_CLIENT_IP: "1"
+      # Mózg AI (M39): pliki stanu zbierania danych (procesy stream i stream-history) dla
+      # GET /v1/brain/data-status; osobny wolumen tylko do odczytu, bez archiwum surowego.
+      GOATCASH_STREAM_STATUS_DIR: /data/status
+    volumes:
+      - streamstatus:/data/status:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -210,11 +215,23 @@ services:
     # w CI) wstrzymuje też ten proces.
     image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
     restart: unless-stopped
-    command: ["python", "-m", "goatcash.stream", "run", "--out", "/data/stream"]
+    command:
+      [
+        "python",
+        "-m",
+        "goatcash.stream",
+        "run",
+        "--out",
+        "/data/stream",
+        "--status-dir",
+        "/data/status",
+      ]
     environment:
       GOATCASH_STREAM_PAUSED: ${GOATCASH_STREAM_PAUSED:-${GOATCASH_INGEST_PAUSED:-0}}
     volumes:
       - streamdata:/data/stream
+      # stan co minutę dla panelu „Mózg AI” (M39); api ma go tylko do odczytu
+      - streamstatus:/data/status
     networks: [stream-egress]
     read_only: true
     tmpfs: ["/tmp:size=16m"]
@@ -245,14 +262,29 @@ services:
     # E20a (Mózg AI, krok M1, PR b1, decyzja M32): świece 1 min z REST OKX i Bybit (spot
     # i kontrakty wieczyste, 20 par) od 01.2020 do Parquet na wolumenie streamdata
     # (/data/stream/history), miesiące od najnowszego, potem odświeżanie co 6 h. Limit zapytań
-    # poniżej limitów giełd; bez bazy, bez sekretów, tylko wyjście do internetu.
+    # poniżej limitów giełd; bez bazy, bez sekretów, tylko wyjście do internetu. Ten sam proces
+    # co 5 min zapisuje newsy (RSS wydawców, ogłoszenia OKX i Bybit) do archiwum surowego
+    # (decyzja M36).
     image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
     restart: unless-stopped
-    command: ["python", "-m", "goatcash.stream", "history", "--out", "/data/stream/history"]
+    command:
+      [
+        "python",
+        "-m",
+        "goatcash.stream",
+        "history",
+        "--out",
+        "/data/stream/history",
+        "--news-root",
+        "/data/stream",
+        "--status-dir",
+        "/data/status",
+      ]
     environment:
       GOATCASH_STREAM_PAUSED: ${GOATCASH_STREAM_PAUSED:-${GOATCASH_INGEST_PAUSED:-0}}
     volumes:
       - streamdata:/data/stream
+      - streamstatus:/data/status
     networks: [stream-egress]
     read_only: true
     tmpfs: ["/tmp:size=16m"]
@@ -269,6 +301,62 @@ services:
           "python",
           "-c",
           "import os,sys,time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/goatcash-history.heartbeat') < 300 else 1)",
+        ]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging: *logging
+
+  stream-compact:
+    # E20a (Mózg AI, krok M1, decyzja M38): po każdym dniu UTC tabele Parquet z archiwum
+    # surowego (świece, transakcje, arkusz, likwidacje, derywaty, stablecoiny co minutę) w
+    # wolumenie streamparquet (/data/parquet), tym samym kodem co proces stream (Pipeline).
+    # Bez sieci (wewnętrzna sieć bez usług), bez bazy i sekretów; niższy priorytet procesora
+    # (nice 10). Co 10 min sprawdza, czy jest gotowy dzień bez znacznika w _done.
+    image: ghcr.io/miloszpiekarski/goatcash-platform:${GOATCASH_IMAGE_TAG:?ustaw GOATCASH_IMAGE_TAG (sha-<commit>)}
+    restart: unless-stopped
+    command:
+      [
+        "python",
+        "-m",
+        "goatcash.stream",
+        "compact",
+        "--root",
+        "/data/stream",
+        "--out",
+        "/data/parquet",
+        "--raw-keep-days",
+        "30",
+      ]
+    environment:
+      GOATCASH_STREAM_PAUSED: ${GOATCASH_STREAM_PAUSED:-${GOATCASH_INGEST_PAUSED:-0}}
+    volumes:
+      # Archiwum surowe z zapisem tylko dla retencji (decyzja M42, „tak” właściciela
+      # 18.12.2026: 30 dni): usuwane są wyłącznie katalogi <giełda>/<dzień> starsze niż 30 dni
+      # z gotowymi tabelami Parquet w bieżącej wersji (prune_raw); kompaktacja tylko czyta.
+      - streamdata:/data/stream
+      - streamparquet:/data/parquet
+    networks: [stream-offline]
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    # Jeden rdzeń: kompaktacja dnia (Polars na wszystkich rdzeniach) podnosiła CPU serwera do
+    # 60–99% przez ok. 10 min po północy (staging-logs 19.12.2026), a nice nie zmniejsza
+    # zajętości; z limitem liczy dłużej, ale nie zabiera procesora zbieraniu (G20a, p95 < 70%).
+    cpus: 1.0
+    pids_limit: 64
+    stop_grace_period: 30s
+    healthcheck:
+      # Heartbeat co 10 s w przerwie i co 20 000 wiadomości w trakcie dnia.
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os,sys,time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/goatcash-compact.heartbeat') < 300 else 1)",
         ]
       interval: 60s
       timeout: 5s
@@ -358,6 +446,9 @@ services:
     restart: unless-stopped
     command: ["--config=/etc/otelcol/collector.yaml"]
     env_file: [./env/otel.env]
+    # Skrót konfiguracji z deploy.sh: zmiana pliku odtwarza kontener (jak Caddyfile wyżej).
+    labels:
+      goatcash.otel-config-sha256: ${GOATCASH_OTEL_SHA:-brak}
     user: "0:0" # odczyt logów kontenerów Dockera (tylko do odczytu)
     volumes:
       - ./otel/collector.yaml:/etc/otelcol/collector.yaml:ro
@@ -427,9 +518,14 @@ networks:
   telegram-egress: {}
   # E20a (decyzja M30): wyjście procesu stream do WebSocketów giełd, bez innych usług w sieci
   stream-egress: {}
+  # E20a (decyzja M38): kompaktacja archiwum bez żadnego wyjścia i bez innych usług w sieci
+  stream-offline:
+    internal: true
 
 volumes:
   pgdata: {}
   valkeydata: {}
   caddydata: {}
   streamdata: {}
+  streamparquet: {}
+  streamstatus: {}

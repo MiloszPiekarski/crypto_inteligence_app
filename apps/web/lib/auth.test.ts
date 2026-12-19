@@ -160,3 +160,36 @@ describe("rejestracja e-mailem (ADR-0004 „Zmiany” 08.12.2026)", () => {
     ).rejects.toMatchObject({ body: { code: "PASSWORD_TOO_SHORT" } });
   });
 });
+
+describe("#230: łączenie kont", () => {
+  it("logowanie Google nie łączy się z kontem po samym adresie e-mail", () => {
+    const o = opcje(PRODUKCJA);
+    expect(o.account.accountLinking.disableImplicitLinking).toBe(true);
+    expect(o.account.accountLinking.requireLocalEmailVerified).toBe(true);
+  });
+
+  it("passkeys: domena panelu, w trybie testowym localhost", () => {
+    const o = opcje(PRODUKCJA);
+    expect(o.trustedOrigins).toEqual(["https://app.goatcash.app"]);
+    expect(o.plugins.map((p) => p.id)).toEqual(
+      expect.arrayContaining(["jwt", "two-factor", "passkey"]),
+    );
+  });
+});
+
+describe("pula bazy panelu (recenzja audytu panelu, R3)", () => {
+  it("limity czasu połączenia, blokady i zapytania: logowanie nie wisi na zablokowanej tabeli", async () => {
+    const o = opcje(PRODUKCJA);
+    const pula = o.database as unknown as {
+      options: Record<string, unknown>;
+      end(): Promise<void>;
+    };
+    expect(pula.options).toMatchObject({
+      max: 5,
+      connectionTimeoutMillis: 5_000,
+      lock_timeout: 2_000,
+      statement_timeout: 10_000,
+    });
+    await pula.end();
+  });
+});

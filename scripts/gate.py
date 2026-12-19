@@ -132,7 +132,14 @@ def coverage_line_rate(path: Path) -> float:
 USAGE_ARGC = 2
 TAIL_LINES = 25
 MAX_FAIL_LINES = 40
-FAIL_RE = re.compile(r"\bFAIL\b|BŁĄD|\berror\b", re.IGNORECASE)
+# Wiersze z przyczyną błędu. Playwright zgłasza przekroczony limit testu bez słowa „Error”
+# („Test timeout of 60000ms exceeded.”), a nazwę testu po „✘”; bez nich raport bramki pokazywał
+# tylko ścieżkę error-context.md (macOS, 17.12.2026). Kody kolorów ANSI usuwamy przed
+# dopasowaniem, bo kod przed słowem „Error” psuje granicę słowa w `\berror\b`.
+FAIL_RE = re.compile(
+    r"\bFAIL\b|BŁĄD|\berror\b|✘|\btimeout\b.*\bexceeded\b|\btimed out\b", re.IGNORECASE
+)
+ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
 class Report:
@@ -203,7 +210,7 @@ def run_check(report: Report, check: Check) -> None:
         report.result(True, f"{check.name} ({took:.0f} s)")
         return
     report.result(False, f"{check.name} ({took:.0f} s, kod {proc.returncode})")
-    lines = (proc.stdout + proc.stderr).strip().splitlines()
+    lines = ANSI_RE.sub("", proc.stdout + proc.stderr).strip().splitlines()
     # Najpierw wszystkie wiersze z błędem (mogą być daleko przed końcem wyjścia), potem koniec.
     failures = [line for line in lines if FAIL_RE.search(line)][:MAX_FAIL_LINES]
     tail = lines[-TAIL_LINES:]
@@ -214,10 +221,20 @@ def run_check(report: Report, check: Check) -> None:
         report.out(f"       {line}")
 
 
-def check_coverage(report: Report, minimum: float) -> None:
+def check_coverage(report: Report, minimum: float, since: float) -> None:
+    """Próg pokrycia z `coverage.xml` zapisanego w TYM przebiegu bramki (#62): plik starszy niż
+    start bramki (`since`, sekundy epoki zaokrąglone w dół) pochodzi z poprzedniego przebiegu,
+    np. gdy testy zostały pominięte, i nie może zaliczyć progu."""
     cov_file = ROOT / "coverage.xml"
     if not cov_file.is_file():
         report.result(False, "próg pokrycia: brak coverage.xml (czy testy się uruchomiły?)")
+        return
+    if cov_file.stat().st_mtime < since:
+        report.result(
+            False,
+            "próg pokrycia: coverage.xml z poprzedniego przebiegu (starszy niż start bramki; "
+            "czy testy się uruchomiły?)",
+        )
         return
     rate = coverage_line_rate(cov_file)
     sign = ">=" if rate >= minimum else "<"
@@ -249,6 +266,7 @@ def main(argv: list[str]) -> int:
         return 2
     gate = load_gate(gate_file)
 
+    started = float(int(time.time()))  # do sekundy: systemy plików z mtime co 1 s
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     log_dir = ROOT / "reports" / "gates"
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -265,7 +283,7 @@ def main(argv: list[str]) -> int:
             # Bramka, w której wszystko pominięto, niczego nie sprawdziła: to nie jest zielone.
             report.result(False, f"żadne sprawdzenie nie zostało uruchomione ({WHERE})")
         if gate.coverage_line_min is not None:
-            check_coverage(report, gate.coverage_line_min)
+            check_coverage(report, gate.coverage_line_min, started)
         for path in gate.required_reports:
             exists = (ROOT / path).is_file()
             report.result(exists, f"wymagany raport {'istnieje' if exists else 'BRAK'}: {path}")

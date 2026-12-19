@@ -1,0 +1,1141 @@
+{
+  "pairs": [
+    "BTC",
+    "ETH",
+    "SOL",
+    "XRP",
+    "ADA",
+    "DOGE",
+    "AVAX",
+    "LINK",
+    "DOT",
+    "LTC",
+    "BCH",
+    "TRX",
+    "XLM",
+    "ATOM",
+    "ETC",
+    "FIL",
+    "NEAR",
+    "UNI",
+    "AAVE",
+    "APT"
+  ],
+  "cases": 45990,
+  "period": {
+    "train_from": "2019-07-01",
+    "select_from": "2023-01-01",
+    "test_from": "2025-01-01",
+    "test_to": "2026-12-09"
+  },
+  "variants": 18,
+  "wilson_z": 3.291,
+  "results": [
+    {
+      "horizon": 24,
+      "side": "long",
+      "features": "cena",
+      "label": "kierunek",
+      "max_confidence_select": 0.8333,
+      "base_rate_test": 0.427,
+      "selection_all": {
+        "signals": 14340,
+        "hit": 0.4508,
+        "mean_net": -0.00037,
+        "wilson_low": 0.4371,
+        "by_year": {
+          "2023": {
+            "signals": 7020,
+            "hit": 0.4483,
+            "mean_net": -5e-5
+          },
+          "2024": {
+            "signals": 7320,
+            "hit": 0.4531,
+            "mean_net": -0.00068
+          }
+        }
+      },
+      "threshold": 0.55,
+      "selection": {
+        "signals": 400,
+        "hit": 0.605,
+        "mean_net": 0.01353,
+        "wilson_low": 0.5228,
+        "by_year": {
+          "2023": {
+            "signals": 184,
+            "hit": 0.5598,
+            "mean_net": 0.00767
+          },
+          "2024": {
+            "signals": 216,
+            "hit": 0.6435,
+            "mean_net": 0.01853
+          }
+        }
+      },
+      "test": {
+        "signals": 265,
+        "hit": 0.5208,
+        "mean_net": 0.00734,
+        "wilson_low": 0.421,
+        "by_year": {
+          "2025": {
+            "signals": 234,
+            "hit": 0.5,
+            "mean_net": 0.00603
+          },
+          "2026": {
+            "signals": 31,
+            "hit": 0.6774,
+            "mean_net": 0.0172
+          }
+        }
+      },
+      "test_nonoverlap": {
+        "signals": 265,
+        "hit": 0.5208,
+        "mean_net": 0.00734,
+        "wilson_low": 0.421,
+        "months": 17,
+        "months_positive": 11
+      },
+      "passes": false
+    },
+    {
+      "horizon": 24,
+      "side": "long",
+      "features": "cena+przeplywy",
+      "label": "kierunek",
+      "max_confidence_select": 1.0,
+      "base_rate_test": 0.427,
+      "selection_all": {
+        "signals": 14340,
+        "hit": 0.4508,
+        "mean_net": -0.00037,
+        "wilson_low": 0.4371,
+        "by_year": {
+          "2023": {
+            "signals": 7020,
+            "hit": 0.4483,
+            "mean_net": -5e-5
+          },
+          "2024": {
+            "signals": 7320,
+            "hit": 0.4531,
+            "mean_net": -0.00068
+          }
+        }
+      },
+      "threshold": 0.75,
+      "selection": {
+        "signals": 83,
+        "hit": 0.8193,
+        "mean_net": 0.05522,
+        "wilson_low": 0.6466,
+        "by_year": {
+          "2023": {
+            "signals": 48,
+            "hit": 0.7917,
+            "mean_net": 0.04383
+          },
+          "2024": {
+            "signals": 35,
+            "hit": 0.8571,
+            "mean_net": 0.07085
+          }
+        }
+      },
+      "test": {
+        "signals": 60,
+        "hit": 0.6,
+        "mean_net": 0.02027,
+        "wilson_low": 0.3926,
+        "by_year": {
+          "2025": {
+            "signals": 60,
+            "hit": 0.6,
+            "mean_net": 0.02027
+          }
+        }
+      },
+      "test_nonoverlap": {
+        "signals": 60,
+        "hit": 0.6,
+        "mean_net": 0.02027,
+        "wilson_low": 0.3926,
+        "months": 4,
+        "months_positive": 2
+      },
+      "passes": false
+    },
+    {
+      "horizon": 24,
+      "side": "long",
+      "features": "wszystko",
+      "label": "kierunek",
+      "max_confidence_select": 1.0,
+      "base_rate_test": 0.427,
+      "selection_all": {
+        "signals": 14340,
+        "hit": 0.4508,
+        "mean_net": -0.00037,
+        "wilson_low": 0.4371,
+        "by_year": {
+          "2023": {
+            "signals": 7020,
+            "hit": 0.4483,
+            "mean_net": -5e-5
+          },
+          "2024": {
+            "signals": 7320,
+            "hit": 0.4531,
+            "mean_net": -0.00068
+          }
+        }
+      },
+      "threshold": 0.7,
+      "selection": {
+        "signals": 76,
+        "hit": 0.9342,
+        "mean_net": 0.05593,
+        "wilson_low": 0.7771,
+        "by_year": {
+          "2023": {
+            "signals": 6,
+            "hit": 1.0,
+            "mean_net": 0.13553
+          },
+          "2024": {
+            "signals": 70,
+            "hit": 0.9286,
+            "mean_net": 0.04911
+          }
+        }
+      },
+      "test": {
+        "signals": 63,
+        "hit": 0.6032,
+        "mean_net": 0.01833,
+        "wilson_low": 0.4001,
+        "by_year": {
+          "2025": {
+            "signals": 61,
+            "hit": 0.5902,
+            "mean_net": 0.01548
+          },
+          "2026": {
+            "signals": 2,
+            "hit": 1.0,
+            "mean_net": 0.10545
+          }
+        }
+      },
+      "test_nonoverlap": {
+        "signals": 63,
+        "hit": 0.6032,
+        "mean_net": 0.01833,
+        "wilson_low": 0.4001,
+        "months": 5,
+        "months_positive": 4
+      },
+      "passes": false
+    },
+    {
+      "horizon": 24,
+      "side": "short",
+      "features": "cena",
+      "label": "kierunek",
+      "max_confidence_select": 1.0,
+      "base_rate_test": 0.4784,
+      "selection_all": {
+        "signals": 14340,
+        "hit": 0.4512,
+        "mean_net": -0.00563,
+        "wilson_low": 0.4376,
+        "by_year": {
+          "2023": {
+            "signals": 7020,
+            "hit": 0.4415,
+            "mean_net": -0.00595
+          },
+          "2024": {
+            "signals": 7320,
+            "hit": 0.4605,
+            "mean_net": -0.00532
+          }
+        }
+      },
+      "threshold": null,
+      "passes": false
+    },
+    {
+      "horizon": 24,
+      "side": "short",
+      "features": "cena+przeplywy",
+      "label": "kierunek",
+      "max_confidence_select": 1.0,
+      "base_rate_test": 0.4784,
+      "selection_all": {
+        "signals": 14340,
+        "hit": 0.4512,
+        "mean_net": -0.00563,
+        "wilson_low": 0.4376,
+        "by_year": {
+          "2023": {
+            "signals": 7020,
+            "hit": 0.4415,
+            "mean_net": -0.00595
+          },
+          "2024": {
+            "signals": 7320,
+            "hit": 0.4605,
+            "mean_net": -0.00532
+          }
+        }
+      },
+      "threshold": null,
+      "passes": false
+    },
+    {
+      "horizon": 24,
+      "side": "short",
+      "features": "wszystko",
+      "label": "kierunek",
+      "max_confidence_select": 0.8929,
+      "base_rate_test": 0.4784,
+      "selection_all": {
+        "signals": 14340,
+        "hit": 0.4512,
+        "mean_net": -0.00563,
+        "wilson_low": 0.4376,
+        "by_year": {
+          "2023": {
+            "signals": 7020,
+            "hit": 0.4415,
+            "mean_net": -0.00595
+          },
+          "2024": {
+            "signals": 7320,
+            "hit": 0.4605,
+            "mean_net": -0.00532
+          }
+        }
+      },
+      "threshold": 0.55,
+      "selection": {
+        "signals": 104,
+        "hit": 0.5096,
+        "mean_net": 0.00662,
+        "wilson_low": 0.3552,
+        "by_year": {
+          "2023": {
+            "signals": 72,
+            "hit": 0.5833,
+            "mean_net": 0.01444
+          },
+          "2024": {
+            "signals": 32,
+            "hit": 0.3438,
+            "mean_net": -0.01098
+          }
+        }
+      },
+      "test": {
+        "signals": 313,
+        "hit": 0.6518,
+        "mean_net": 0.01157,
+        "wilson_low": 0.5594,
+        "by_year": {
+          "2026": {
+            "signals": 313,
+            "hit": 0.6518,
+            "mean_net": 0.01157
+          }
+        }
+      },
+      "test_nonoverlap": {
+        "signals": 313,
+        "hit": 0.6518,
+        "mean_net": 0.01157,
+        "wilson_low": 0.5594,
+        "months": 9,
+        "months_positive": 7
+      },
+      "passes": true
+    },
+    {
+      "horizon": 72,
+      "side": "long",
+      "features": "cena",
+      "label": "kierunek",
+      "max_confidence_select": 1.0,
+      "base_rate_test": 0.4286,
+      "selection_all": {
+        "signals": 14340,
+        "hit": 0.4854,
+        "mean_net": 0.00499,
+        "wilson_low": 0.4717,
+        "by_year": {
+          "2023": {
+            "signals": 7020,
+            "hit": 0.4819,
+            "mean_net": 0.00583
+          },
+          "2024": {
+            "signals": 7320,
+            "hit": 0.4888,
+            "mean_net": 0.00419
+          }
+        }
+      },
+      "threshold": 0.65,
+      "selection": {
+        "signals": 82,
+        "hit": 0.5366,
+        "mean_net": 0.02154,
+        "wilson_low": 0.362,
+        "by_year": {
+          "2023": {
+            "signals": 57,
+            "hit": 0.4912,
+            "mean_net": 0.01078
+          },
+          "2024": {
+            "signals": 25,
+            "hit": 0.64,
+            "mean_net": 0.04605
+          }
+        }
+      },
+      "test": {
+        "signals": 51,
+        "hit": 0.5686,
+        "mean_net": 0.03333,
+        "wilson_low": 0.349,
+        "by_year": {
+          "2025": {
+            "signals": 45,
+            "hit": 0.6222,
+            "mean_net": 0.04079
+          },
+          "2026": {
+            "signals": 6,
+            "hit": 0.1667,
+            "mean_net": -0.02259
+          }
+        }
+      },
+      "test_nonoverlap": {
+        "signals": 42,
+        "hit": 0.5476,
+        "mean_net": 0.0331,
+        "wilson_low": 0.3123,
+        "months": 10,
+        "months_positive": 5
+      },
+      "passes": false
+    },
+    {
+      "horizon": 72,
+      "side": "long",
+      "features": "cena+przeplywy",
+      "label": "kierunek",
+      "max_confidence_select": 1.0,
+      "base_rate_test": 0.4286,
+      "selection_all": {
+        "signals": 14340,
+        "hit": 0.4854,
+        "mean_net": 0.00499,
+        "wilson_low": 0.4717,
+        "by_year": {
+          "2023": {
+            "signals": 7020,
+            "hit": 0.4819,
+            "mean_net": 0.00583
+          },
+          "2024": {
+            "signals": 7320,
+            "hit": 0.4888,
+            "mean_net": 0.00419
+          }
+        }
+      },
+      "threshold": 0.55,
+      "selection": {
+        "signals": 217,
+        "hit": 0.6774,
+        "mean_net": 0.03073,
+        "wilson_low": 0.5667,
+        "by_year": {
+          "2023": {
+            "signals": 69,
+            "hit": 0.5072,
+            "mean_net": 0.02002
+          },
+          "2024": {
+            "signals": 148,
+            "hit": 0.7568,
+            "mean_net": 0.03572
+          }
+        }
+      },
+      "test": {
+        "signals": 1032,
+        "hit": 0.4893,
+        "mean_net": 0.00575,
+        "wilson_low": 0.4385,
+        "by_year": {
+          "2025": {
+            "signals": 565,
+            "hit": 0.5611,
+            "mean_net": 0.01247
+          },
+          "2026": {
+            "signals": 467,
+            "hit": 0.4026,
+            "mean_net": -0.00238
+          }
+        }
+      },
+      "test_nonoverlap": {
+        "signals": 530,
+        "hit": 0.4717,
+        "mean_net": 0.00619,
+        "wilson_low": 0.4016,
+        "months": 12,
+        "months_positive": 7
+      },
+      "passes": false
+    },
+    {
+      "horizon": 72,
+      "side": "long",
+      "features": "wszystko",
+      "label": "kierunek",
+      "max_confidence_select": 1.0,
+      "base_rate_test": 0.4286,
+      "selection_all": {
+        "signals": 14340,
+        "hit": 0.4854,
+        "mean_net": 0.00499,
+        "wilson_low": 0.4717,
+        "by_year": {
+          "2023": {
+            "signals": 7020,
+            "hit": 0.4819,
+            "mean_net": 0.00583
+          },
+          "2024": {
+            "signals": 7320,
+            "hit": 0.4888,
+            "mean_net": 0.00419
+          }
+        }
+      },
+      "threshold": 0.7,
+      "selection": {
+        "signals": 259,
+        "hit": 0.695,
+        "mean_net": 0.04168,
+        "wilson_low": 0.5946,
+        "by_year": {
+          "2023": {
+            "signals": 2,
+            "hit": 1.0,
+            "mean_net": 0.01689
+          },
+          "2024": {
+            "signals": 257,
+            "hit": 0.6926,
+            "mean_net": 0.04188
+          }
+        }
+      },
+      "test": {
+        "signals": 46,
+        "hit": 0.3261,
+        "mean_net": -0.06757,
+        "wilson_low": 0.1519,
+        "by_year": {
+          "2025": {
+            "signals": 44,
+            "hit": 0.3182,
+            "mean_net": -0.07063
+          },
+          "2026": {
+            "signals": 2,
+            "hit": 0.5,
+            "mean_net": -0.00029
+          }
+        }
+      },
+      "test_nonoverlap": {
+        "signals": 42,
+        "hit": 0.2857,
+        "mean_net": -0.07556,
+        "wilson_low": 0.1205,
+        "months": 4,
+        "months_positive": 1
+      },
+      "passes": false
+    },
+    {
+      "horizon": 72,
+      "side": "short",
+      "features": "cena",
+      "label": "kierunek",
+      "max_confidence_select": 1.0,
+      "base_rate_test": 0.5206,
+      "selection_all": {
+        "signals": 14340,
+        "hit": 0.4611,
+        "mean_net": -0.01099,
+        "wilson_low": 0.4474,
+        "by_year": {
+          "2023": {
+            "signals": 7020,
+            "hit": 0.4541,
+            "mean_net": -0.01183
+          },
+          "2024": {
+            "signals": 7320,
+            "hit": 0.4678,
+            "mean_net": -0.01019
+          }
+        }
+      },
+      "threshold": 0.6,
+      "selection": {
+        "signals": 170,
+        "hit": 0.5294,
+        "mean_net": 0.01276,
+        "wilson_low": 0.4055,
+        "by_year": {
+          "2023": {
+            "signals": 4,
+            "hit": 0.25,
+            "mean_net": -0.00995
+          },
+          "2024": {
+            "signals": 166,
+            "hit": 0.5361,
+            "mean_net": 0.01331
+          }
+        }
+      },
+      "test": {
+        "signals": 231,
+        "hit": 0.5801,
+        "mean_net": 0.01869,
+        "wilson_low": 0.472,
+        "by_year": {
+          "2025": {
+            "signals": 230,
+            "hit": 0.5783,
+            "mean_net": 0.01877
+          },
+          "2026": {
+            "signals": 1,
+            "hit": 1.0,
+            "mean_net": 0.00121
+          }
+        }
+      },
+      "test_nonoverlap": {
+        "signals": 124,
+        "hit": 0.5242,
+        "mean_net": 0.00565,
+        "wilson_low": 0.3807,
+        "months": 6,
+        "months_positive": 3
+      },
+      "passes": false
+    },
+    {
+      "horizon": 72,
+      "side": "short",
+      "features": "cena+przeplywy",
+      "label": "kierunek",
+      "max_confidence_select": 1.0,
+      "base_rate_test": 0.5206,
+      "selection_all": {
+        "signals": 14340,
+        "hit": 0.4611,
+        "mean_net": -0.01099,
+        "wilson_low": 0.4474,
+        "by_year": {
+          "2023": {
+            "signals": 7020,
+            "hit": 0.4541,
+            "mean_net": -0.01183
+          },
+          "2024": {
+            "signals": 7320,
+            "hit": 0.4678,
+            "mean_net": -0.01019
+          }
+        }
+      },
+      "threshold": 0.75,
+      "selection": {
+        "signals": 144,
+        "hit": 0.6944,
+        "mean_net": 0.01509,
+        "wilson_low": 0.5583,
+        "by_year": {
+          "2023": {
+            "signals": 12,
+            "hit": 0.75,
+            "mean_net": 0.00604
+          },
+          "2024": {
+            "signals": 132,
+            "hit": 0.6894,
+            "mean_net": 0.01591
+          }
+        }
+      },
+      "test": {
+        "signals": 87,
+        "hit": 0.3678,
+        "mean_net": -0.05382,
+        "wilson_low": 0.2214,
+        "by_year": {
+          "2025": {
+            "signals": 85,
+            "hit": 0.3647,
+            "mean_net": -0.05845
+          },
+          "2026": {
+            "signals": 2,
+            "hit": 0.5,
+            "mean_net": 0.14294
+          }
+        }
+      },
+      "test_nonoverlap": {
+        "signals": 81,
+        "hit": 0.3333,
+        "mean_net": -0.06079,
+        "wilson_low": 0.1899,
+        "months": 5,
+        "months_positive": 2
+      },
+      "passes": false
+    },
+    {
+      "horizon": 72,
+      "side": "short",
+      "features": "wszystko",
+      "label": "kierunek",
+      "max_confidence_select": 1.0,
+      "base_rate_test": 0.5206,
+      "selection_all": {
+        "signals": 14340,
+        "hit": 0.4611,
+        "mean_net": -0.01099,
+        "wilson_low": 0.4474,
+        "by_year": {
+          "2023": {
+            "signals": 7020,
+            "hit": 0.4541,
+            "mean_net": -0.01183
+          },
+          "2024": {
+            "signals": 7320,
+            "hit": 0.4678,
+            "mean_net": -0.01019
+          }
+        }
+      },
+      "threshold": 0.6,
+      "selection": {
+        "signals": 858,
+        "hit": 0.5186,
+        "mean_net": 0.00079,
+        "wilson_low": 0.4626,
+        "by_year": {
+          "2023": {
+            "signals": 848,
+            "hit": 0.5248,
+            "mean_net": 0.00137
+          },
+          "2024": {
+            "signals": 10,
+            "hit": 0.0,
+            "mean_net": -0.04879
+          }
+        }
+      },
+      "test": {
+        "signals": 417,
+        "hit": 0.6379,
+        "mean_net": 0.02127,
+        "wilson_low": 0.5579,
+        "by_year": {
+          "2025": {
+            "signals": 211,
+            "hit": 0.654,
+            "mean_net": 0.01226
+          },
+          "2026": {
+            "signals": 206,
+            "hit": 0.6214,
+            "mean_net": 0.03049
+          }
+        }
+      },
+      "test_nonoverlap": {
+        "signals": 273,
+        "hit": 0.6484,
+        "mean_net": 0.0228,
+        "wilson_low": 0.5493,
+        "months": 9,
+        "months_positive": 5
+      },
+      "passes": false
+    },
+    {
+      "horizon": 168,
+      "side": "long",
+      "features": "cena",
+      "label": "kierunek",
+      "max_confidence_select": 1.0,
+      "base_rate_test": 0.4097,
+      "selection_all": {
+        "signals": 14340,
+        "hit": 0.4984,
+        "mean_net": 0.01625,
+        "wilson_low": 0.4847,
+        "by_year": {
+          "2023": {
+            "signals": 7020,
+            "hit": 0.4927,
+            "mean_net": 0.01613
+          },
+          "2024": {
+            "signals": 7320,
+            "hit": 0.5038,
+            "mean_net": 0.01637
+          }
+        }
+      },
+      "threshold": null,
+      "passes": false
+    },
+    {
+      "horizon": 168,
+      "side": "long",
+      "features": "cena+przeplywy",
+      "label": "kierunek",
+      "max_confidence_select": 1.0,
+      "base_rate_test": 0.4097,
+      "selection_all": {
+        "signals": 14340,
+        "hit": 0.4984,
+        "mean_net": 0.01625,
+        "wilson_low": 0.4847,
+        "by_year": {
+          "2023": {
+            "signals": 7020,
+            "hit": 0.4927,
+            "mean_net": 0.01613
+          },
+          "2024": {
+            "signals": 7320,
+            "hit": 0.5038,
+            "mean_net": 0.01637
+          }
+        }
+      },
+      "threshold": 0.6,
+      "selection": {
+        "signals": 227,
+        "hit": 0.467,
+        "mean_net": 0.02268,
+        "wilson_low": 0.362,
+        "by_year": {
+          "2023": {
+            "signals": 81,
+            "hit": 0.4074,
+            "mean_net": 0.00225
+          },
+          "2024": {
+            "signals": 146,
+            "hit": 0.5,
+            "mean_net": 0.03401
+          }
+        }
+      },
+      "test": {
+        "signals": 599,
+        "hit": 0.399,
+        "mean_net": -0.01416,
+        "wilson_low": 0.3355,
+        "by_year": {
+          "2025": {
+            "signals": 479,
+            "hit": 0.4363,
+            "mean_net": -0.0114
+          },
+          "2026": {
+            "signals": 120,
+            "hit": 0.25,
+            "mean_net": -0.02515
+          }
+        }
+      },
+      "test_nonoverlap": {
+        "signals": 216,
+        "hit": 0.3889,
+        "mean_net": -0.01485,
+        "wilson_low": 0.2876,
+        "months": 15,
+        "months_positive": 4
+      },
+      "passes": false
+    },
+    {
+      "horizon": 168,
+      "side": "long",
+      "features": "wszystko",
+      "label": "kierunek",
+      "max_confidence_select": 1.0,
+      "base_rate_test": 0.4097,
+      "selection_all": {
+        "signals": 14340,
+        "hit": 0.4984,
+        "mean_net": 0.01625,
+        "wilson_low": 0.4847,
+        "by_year": {
+          "2023": {
+            "signals": 7020,
+            "hit": 0.4927,
+            "mean_net": 0.01613
+          },
+          "2024": {
+            "signals": 7320,
+            "hit": 0.5038,
+            "mean_net": 0.01637
+          }
+        }
+      },
+      "threshold": 0.6,
+      "selection": {
+        "signals": 641,
+        "hit": 0.5398,
+        "mean_net": 0.03814,
+        "wilson_low": 0.4749,
+        "by_year": {
+          "2023": {
+            "signals": 24,
+            "hit": 0.125,
+            "mean_net": -0.03147
+          },
+          "2024": {
+            "signals": 617,
+            "hit": 0.5559,
+            "mean_net": 0.04085
+          }
+        }
+      },
+      "test": {
+        "signals": 701,
+        "hit": 0.4593,
+        "mean_net": 0.00478,
+        "wilson_low": 0.3985,
+        "by_year": {
+          "2025": {
+            "signals": 447,
+            "hit": 0.5503,
+            "mean_net": 0.02077
+          },
+          "2026": {
+            "signals": 254,
+            "hit": 0.2992,
+            "mean_net": -0.02335
+          }
+        }
+      },
+      "test_nonoverlap": {
+        "signals": 227,
+        "hit": 0.5771,
+        "mean_net": 0.02492,
+        "wilson_low": 0.4681,
+        "months": 10,
+        "months_positive": 6
+      },
+      "passes": false
+    },
+    {
+      "horizon": 168,
+      "side": "short",
+      "features": "cena",
+      "label": "kierunek",
+      "max_confidence_select": 1.0,
+      "base_rate_test": 0.5625,
+      "selection_all": {
+        "signals": 14340,
+        "hit": 0.4691,
+        "mean_net": -0.02225,
+        "wilson_low": 0.4554,
+        "by_year": {
+          "2023": {
+            "signals": 7020,
+            "hit": 0.4687,
+            "mean_net": -0.02213
+          },
+          "2024": {
+            "signals": 7320,
+            "hit": 0.4695,
+            "mean_net": -0.02237
+          }
+        }
+      },
+      "threshold": null,
+      "passes": false
+    },
+    {
+      "horizon": 168,
+      "side": "short",
+      "features": "cena+przeplywy",
+      "label": "kierunek",
+      "max_confidence_select": 0.7647,
+      "base_rate_test": 0.5625,
+      "selection_all": {
+        "signals": 14340,
+        "hit": 0.4691,
+        "mean_net": -0.02225,
+        "wilson_low": 0.4554,
+        "by_year": {
+          "2023": {
+            "signals": 7020,
+            "hit": 0.4687,
+            "mean_net": -0.02213
+          },
+          "2024": {
+            "signals": 7320,
+            "hit": 0.4695,
+            "mean_net": -0.02237
+          }
+        }
+      },
+      "threshold": 0.7,
+      "selection": {
+        "signals": 30,
+        "hit": 0.5,
+        "mean_net": 0.02536,
+        "wilson_low": 0.2425,
+        "by_year": {
+          "2023": {
+            "signals": 1,
+            "hit": 0.0,
+            "mean_net": -0.02521
+          },
+          "2024": {
+            "signals": 29,
+            "hit": 0.5172,
+            "mean_net": 0.0271
+          }
+        }
+      },
+      "test": {
+        "signals": 247,
+        "hit": 0.6518,
+        "mean_net": 0.0458,
+        "wilson_low": 0.5476,
+        "by_year": {
+          "2025": {
+            "signals": 135,
+            "hit": 0.6148,
+            "mean_net": 0.03482
+          },
+          "2026": {
+            "signals": 112,
+            "hit": 0.6964,
+            "mean_net": 0.05903
+          }
+        }
+      },
+      "test_nonoverlap": {
+        "signals": 130,
+        "hit": 0.5385,
+        "mean_net": 0.01886,
+        "wilson_low": 0.3972,
+        "months": 14,
+        "months_positive": 9
+      },
+      "passes": false
+    },
+    {
+      "horizon": 168,
+      "side": "short",
+      "features": "wszystko",
+      "label": "kierunek",
+      "max_confidence_select": 1.0,
+      "base_rate_test": 0.5625,
+      "selection_all": {
+        "signals": 14340,
+        "hit": 0.4691,
+        "mean_net": -0.02225,
+        "wilson_low": 0.4554,
+        "by_year": {
+          "2023": {
+            "signals": 7020,
+            "hit": 0.4687,
+            "mean_net": -0.02213
+          },
+          "2024": {
+            "signals": 7320,
+            "hit": 0.4695,
+            "mean_net": -0.02237
+          }
+        }
+      },
+      "threshold": 0.75,
+      "selection": {
+        "signals": 295,
+        "hit": 0.6102,
+        "mean_net": 0.01488,
+        "wilson_low": 0.5144,
+        "by_year": {
+          "2023": {
+            "signals": 295,
+            "hit": 0.6102,
+            "mean_net": 0.01488
+          }
+        }
+      },
+      "test": {
+        "signals": 152,
+        "hit": 0.5263,
+        "mean_net": 0.00131,
+        "wilson_low": 0.3958,
+        "by_year": {
+          "2025": {
+            "signals": 9,
+            "hit": 0.0,
+            "mean_net": -0.07422
+          },
+          "2026": {
+            "signals": 143,
+            "hit": 0.5594,
+            "mean_net": 0.00606
+          }
+        }
+      },
+      "test_nonoverlap": {
+        "signals": 49,
+        "hit": 0.3061,
+        "mean_net": -0.01855,
+        "wilson_low": 0.142,
+        "months": 5,
+        "months_positive": 2
+      },
+      "passes": false
+    }
+  ],
+  "any_pass": true
+}

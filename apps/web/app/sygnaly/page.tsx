@@ -2,16 +2,24 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { MiejsceSceny } from "@/components/kino/MiejsceSceny";
 import { StanBledu } from "@/components/Stany";
-import { pobierzAktywa, pobierzDziennikSygnalow, pobierzPrzeglad, pobierzSygnaly } from "@/lib/api";
+import {
+  pobierzAktywa,
+  pobierzDziennikSygnalow,
+  pobierzPrzeglad,
+  pobierzSygnaly,
+  pobierzTrybCienia,
+} from "@/lib/api";
 import { cenaZLiczby, czas, procent } from "@/lib/format";
 import { czasDanych as czasDanychNaglowka } from "@/lib/kino/czas";
 import { podsumowanie, wiersze } from "@/lib/przeglad";
 import { strefaZadania } from "@/lib/strefa-serwer";
 import {
+  BADANIA,
   carryLataSlowami,
   carryNaZywo,
   carryTreningSlowami,
   carryTypSlowami,
+  cienSlowami,
   czynnosc,
   dataDnia,
   krokiCarry,
@@ -22,12 +30,13 @@ import {
   ocenialny,
   POWODY,
   powodyTypu,
+  STAN_CIENIA,
   STATUS_TYPU,
   STATUSY,
   trafnoscTypu,
   wynikProcent,
 } from "@/lib/sygnaly";
-import type { SignalsNow, TradeSignal } from "@/lib/typy";
+import type { ShadowMode, SignalsNow, TradeSignal } from "@/lib/typy";
 
 // Sygnały (E19b, ADR-0011; zakładka na tle Trafności modeli): sygnały aktywne i otwarte,
 // dziennik z wynikiem (każdy sygnał zapisany przed faktem), typy sygnałów ze statusem
@@ -51,6 +60,16 @@ function Wynik({ net }: { net: number | null | undefined }) {
     <span className="kierunek-wzrost liczby">▲ {procent(p)}</span>
   ) : (
     <span className="kierunek-spadek liczby">▼ {procent(-p)}</span>
+  );
+}
+
+/** Wynik tygodnia w trybie cienia: zwykły zwrot (nie logarytmiczny; recenzja S16, W1). */
+function WynikTygodnia({ net }: { net: number | null | undefined }) {
+  if (net === null || net === undefined) return <span className="drugorzedny">—</span>;
+  return net >= 0 ? (
+    <span className="kierunek-wzrost liczby">▲ {procent(net)}</span>
+  ) : (
+    <span className="kierunek-spadek liczby">▼ {procent(-net)}</span>
   );
 }
 
@@ -168,12 +187,95 @@ function Brak() {
   return <span className="drugorzedny">—</span>;
 }
 
+type Strona = "long" | "short";
+
+/** Strony nóg w rozliczonych decyzjach: H1 ma obie, H2 (S18) same shorty, H3 (S20) same
+ *  longi, więc tabela nie ma pustej kolumny. */
+function strony(h: ShadowMode["hypotheses"][number]): Strona[] {
+  return (["long", "short"] as const).filter((s) =>
+    h.recent.some((w) => w.legs.some((g) => g.side === s)),
+  );
+}
+
+function naglowekStrony(s: Strona, obie: boolean): string {
+  if (obie) return s === "long" ? "Noga long" : "Noga short";
+  return s === "long" ? "Long" : "Short";
+}
+
+function TrybCienia({ c, strefa }: { c: ShadowMode; strefa: string }) {
+  return (
+    <>
+      <p className="drugorzedny" data-testid="cien-opis">
+        {c.note} Pierwsza preregistracja z {dataDnia(c.preregistered)}; dziś hipotez {c.family},
+        każda testowana na poziomie istotności {procent(c.alpha, 1)} (poprawka na liczbę hipotez:
+        łącznie {procent(c.alpha * c.family, 0)} dla całej rodziny).
+      </p>
+      {!c.available ? (
+        <p className="drugorzedny" data-testid="cien-niedostepny">
+          Dziennik trybu cienia jest chwilowo niedostępny; wynik obserwacji wróci przy następnym
+          odświeżeniu. Sygnały i prognozy działają dalej.
+        </p>
+      ) : null}
+      <ul className="stos" data-testid="cien-hipotezy">
+        {c.hypotheses.map((h) => (
+          <li key={h.hypothesis} className="karta stos">
+            <p className="etykieta-karty">{h.title}</p>
+            <p>{cienSlowami(h, strefa)}</p>
+            {h.recent.length > 0 ? (
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: przewijany obszar musi być osiągalny z klawiatury (WCAG 2.1.1)
+              <section className="przewijanie" tabIndex={0} aria-label="Decyzje w cieniu">
+                <table data-testid="tabela-cienia">
+                  <caption>
+                    Rozliczone decyzje od najnowszej; wynik po kosztach. To nie były sygnały.
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Decyzja</th>
+                      {strony(h).map((s) => (
+                        <th key={s} scope="col">
+                          {naglowekStrony(s, strony(h).length === 2)}
+                        </th>
+                      ))}
+                      <th scope="col">Stan</th>
+                      <th scope="col">Wynik</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {h.recent.map((w) => (
+                      <tr key={w.made_at}>
+                        <th scope="row">{czas(w.made_at, strefa)}</th>
+                        {strony(h).map((s) => (
+                          <td key={s}>
+                            {w.legs
+                              .filter((g) => g.side === s)
+                              .map((g) => g.asset)
+                              .join(", ")}
+                          </td>
+                        ))}
+                        <td>{STAN_CIENIA[w.status]}</td>
+                        <td>
+                          <WynikTygodnia net={w.net} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 export default async function Sygnaly() {
-  const [teraz, dziennik, aktywa, przeglad] = await Promise.all([
+  const [teraz, dziennik, aktywa, przeglad, cien] = await Promise.all([
     pobierzSygnaly(),
     pobierzDziennikSygnalow(),
     pobierzAktywa(),
     pobierzPrzeglad(),
+    pobierzTrybCienia(),
   ]);
   const strefa = await strefaZadania();
   const wp = przeglad.ok ? wiersze(przeglad.data.items, new Date()) : [];
@@ -416,6 +518,40 @@ export default async function Sygnaly() {
               </table>
             </section>
           ) : null}
+        </section>
+
+        <section className="kino-panel stos" data-kino-panel aria-labelledby="cien-tytul">
+          <h2 id="cien-tytul" className="kino-h3">
+            Tryb cienia: hipotezy w obserwacji
+          </h2>
+          {!cien.ok ? (
+            <StanBledu blad={cien.blad} sekcja="Tryb cienia" />
+          ) : (
+            <TrybCienia c={cien.data} strefa={strefa} />
+          )}
+        </section>
+
+        <section className="kino-panel stos" data-kino-panel aria-labelledby="badania-tytul">
+          <h2 id="badania-tytul" className="kino-h3">
+            Co sprawdziliśmy
+          </h2>
+          <p className="drugorzedny" data-testid="badania-opis">
+            Każdy pomysł na sygnał najpierw zapisujemy razem z warunkiem zaliczenia, a dopiero potem
+            liczymy wynik na danych, których model nie widział, po kosztach. Pomysł, który nie
+            przejdzie, nie daje sygnału, nawet gdy wygląda obiecująco.
+          </p>
+          <ul className="stos" data-testid="badania">
+            {BADANIA.map((b) => (
+              <li key={b.krok} className="karta stos-maly" data-testid="karta-badania">
+                <p className="etykieta-karty">
+                  {b.krok} · {b.tytul}
+                </p>
+                <p className="drugorzedny">{b.co}</p>
+                <p>{b.wynik}</p>
+                <p className="drugorzedny">Raport: {b.raport}</p>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <section

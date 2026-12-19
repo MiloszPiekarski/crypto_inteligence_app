@@ -28,6 +28,7 @@ from goatcash.stream._impl.minute import (
 from goatcash.stream._impl.parse import bybit_book_resubscribe, okx_book_resubscribe
 from goatcash.stream._impl.types import (
     BookMessage,
+    Derivative,
     ExchangeError,
     Kline,
     Liquidation,
@@ -79,6 +80,7 @@ class Pipeline:
             )
         self.requests: list[tuple[str, str]] = []  # (adres, tekst) do wysłania przez transport
         self._books: dict[tuple[str, str], LocalBook] = {}
+        self.derivatives: dict[tuple[str, str], dict[str, object]] = {}
         self._samplers: dict[tuple[str, str], BookMinuteSampler] = {}
         self._last_sample: dict[tuple[str, str], int] = {}
         self._trades: dict[tuple[str, str], TradeMinuteAggregator] = {}
@@ -128,7 +130,10 @@ class Pipeline:
         for event in events:
             market = "perp" if isinstance(event, Liquidation) else event.market
             self.freshness.seen(event.exchange, event.symbol, market, received_at_ms)
-            if event.exchange_ts_ms is not None:
+            # Opóźnienie tylko tam, gdzie czas giełdy to czas wysłania: w `Derivative` to czas
+            # danych (OKX `funding-rate` co 30–90 s z `ts` obliczenia stawki: pozorne 50 s
+            # w kasecie ze staging 17.12.2026), więc zawyżałby p99 raportu G20a.
+            if event.exchange_ts_ms is not None and not isinstance(event, Derivative):
                 self.out.latencies_ms.append(received_at_ms - event.exchange_ts_ms)
             if isinstance(event, Kline):
                 self._kline(event)
@@ -138,9 +143,43 @@ class Pipeline:
                 self._book(event)
             elif isinstance(event, Liquidation):
                 self.out.liquidations.append(event)
+            elif isinstance(event, Derivative):
+                self._derivative(event)
             else:
                 self.out.tickers.append(event)
         self.flush(received_at_ms)
+
+    def _derivative(self, event: Derivative) -> None:
+        """Stan kontraktu: pola z wiadomości nadpisują poprzednie (delta Bybit, osobne kanały
+        OKX); `None` nie kasuje znanej wartości."""
+        state = self.derivatives.setdefault((event.exchange, event.symbol), {})
+        for name in (
+            "funding_rate",
+            "next_funding_ms",
+            "open_interest",
+            "mark_price",
+            "index_price",
+        ):
+            value = getattr(event, name)
+            if value is not None:
+                state[name] = value
+                # czas odbioru każdego pola osobno: zamilknięcie kanału OI przy żywym fundingu
+                # widać po starym `open_interest_received_ms` (recenzja M38, uwaga 7)
+                state[f"{name}_received_ms"] = event.received_at_ms
+        state["exchange_ts_ms"] = event.exchange_ts_ms
+        state["received_at_ms"] = event.received_at_ms
+
+    def losses(self) -> dict[str, int]:
+        """Zdarzenia pominięte przez agregaty minutowe od startu (znacznik dnia M38)."""
+        return {
+            "trades_late": sum(a.late for a in self._trades.values()),
+            "trades_duplicates": sum(a.duplicates for a in self._trades.values()),
+            "book_samples_late": sum(s.late for s in self._samplers.values()),
+        }
+
+    def derivative_snapshots(self) -> list[tuple[str, str, dict[str, object]]]:
+        """(giełda, para, stan) kontraktów, które dostały co najmniej jedną wiadomość."""
+        return [(e, s, dict(state)) for (e, s), state in sorted(self.derivatives.items())]
 
     def flush(self, now_received_ms: int) -> None:
         """Zamknij minuty, których czas minął (wołane po każdej wiadomości i z zegara)."""

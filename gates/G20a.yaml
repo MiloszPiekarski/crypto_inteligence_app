@@ -1,0 +1,56 @@
+# Bramka G20a (E20a, Mózg AI krok M1 „Dane”, ADR-0012). Kryteria: docs/dokumentacja/testy.md,
+# sekcja 3c (wiersz G20a). Uruchomienie: make gate G=20a.
+#
+# Część w CI: adaptery na kasetach ze staging, kontrola jakości (Hypothesis), archiwum
+# i dzienne tabele Parquet (te same świece i cechy co potok na żywo), historia REST, raport
+# 7 dni na danych testowych, newsy bez LLM, podgląd zbierania (/v1/brain/data-status).
+# Część na serwerze (blok `evidence`, typ mixed jak G10p): przebieg `stream-report.yml` na
+# main z `--require-pass`, czyli raport z prawdziwego tygodnia danych ze staging, w którym
+# każde kryterium jest spełnione (0 nieuzupełnionych dziur w świecach 1 min, WS = REST 1e-9,
+# opóźnienie p99 < 5 s, CPU procesu p95 < 60% rdzenia i serwera p95 < 70%, prognoza miejsca
+# na 12 miesięcy ≤ 70%, archiwum czytelne, pełny tydzień); job pada przy pierwszym
+# niespełnionym kryterium, więc zielony przebieg = raport zaliczający. Raport z przebiegu
+# trafia do docs/gates/G20a.md.
+gate: G20a
+stage: E20a
+criteria: >-
+  Adaptery WebSocket OKX i Bybit na kasetach: 100% pól (świece 1 min, transakcje, arkusz
+  z kontrolą ciągłości, funding, OI, likwidacje, stablecoiny), exchange_ts i received_at;
+  kontrola jakości wykrywa 100% wstrzykniętych dziur, duplikatów, absurdalnych cen i opóźnień
+  > 30 s (≥ 200 przypadków); dziury uzupełnione z REST; historia i dane na żywo dają te same
+  świece i cechy (1e-9); ingest RSS bez LLM; raport 7 dni ze stagingu: 0 nieuzupełnionych
+  dziur, ≥ 99% minut z WebSocket na serię, opóźnienie p99 < 5 s, CPU procesu p95 < 60%
+  i serwera p95 < 70%, prognoza miejsca ≤ 70%, archiwum bez uszkodzeń i strat zapisu,
+  likwidacje z obu giełd (próbkowanie sprawdzone), historia BTC i ETH od ≥ 3 lat na obu
+  giełdach z raportem par w latach. Pełne kryteria: docs/dokumentacja/testy.md, sekcja 3c
+checks:
+  - id: adapters
+    name: "adaptery WebSocket OKX i Bybit na kasetach ze staging (100% pól, port 443, funding i OI), arkusz z migawki i zmian = niezależne odtworzenie (Hypothesis), agregaty minutowe"
+    run: make -s stream-adapters-test
+  - id: dq
+    name: "kontrola jakości: 100% wstrzykniętych dziur, duplikatów, absurdalnych cen i opóźnień > 30 s wykrytych (≥ 200 przypadków Hypothesis), luki arkusza, ponowne łączenie"
+    run: make -s stream-dq-test
+  - id: archive
+    name: "archiwum surowe i proces stream (awaria = restart, odczyt odporny na ucięty człon), dzienne tabele Parquet = potok na żywo (te same świece i cechy, granice dnia, rozgrzewka), pliki stanu"
+    run: make -s stream-archive-test
+  - id: history
+    name: "historia 1 min z REST (OKX, Bybit, kontrakty kwartalne, dociąganie przyrostowe), raport 7 dni: dziury uzupełnione z REST, WS = REST (1e-9), progi, próbkowanie likwidacji, kod 1 przy niezaliczeniu"
+    run: make -s stream-history-test
+  - id: news
+    name: "ingest RSS i ogłoszeń OKX i Bybit bez LLM: 100% pól na kasetach, limit rozmiaru, błąd źródła nie zatrzymuje innych"
+    run: make -s stream-news-test
+  - id: status
+    name: "podgląd zbierania: GET /v1/brain/data-status z plików stanu (wrogie pliki: FIFO, dowiązanie, głęboki JSON; adres tylko https), zakładka Mózg AI (Vitest)"
+    run: make -s brain-status-test
+reports:
+  - docs/gates/G20a.md
+evidence:
+  # Przebieg workflow na main (ten plik, zdarzenie workflow_dispatch, sukces przebiegu i joba,
+  # commit nie starszy niż commit części `ci` dowodu). Job pada, gdy raport nie zalicza
+  # któregokolwiek kryterium (`--require-pass`), więc zielony przebieg = tydzień danych
+  # spełniający progi G20a.
+  workflows:
+    stream-report:
+      workflow: .github/workflows/stream-report.yml
+      job: report
+      events: [workflow_dispatch]

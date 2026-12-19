@@ -11,6 +11,8 @@ import type {
   ConfidenceBand,
   FutureChart,
   QuarterlyPlan,
+  ShadowHypothesis,
+  ShadowWeek,
   SignalTypeInfo,
   TouchChance,
   TradeSignal,
@@ -278,12 +280,37 @@ function najwyzszy(bs: ConfidenceBand[]): ConfidenceBand | undefined {
   return [...bs].sort((a, b) => b.level - a.level)[0];
 }
 
-/** Wynik testu prognozy: pokrycie przy wahaniach jak teraz i najgorszy rok (recenzja S10a). */
+/** Wynik testu prognozy: pokrycie przy wahaniach jak teraz i najgorszy rok (recenzja S10a);
+ * z dziennikiem (krok S14, decyzja S32) także wynik na żywo z ostatnich 90 dni. */
 function trafialo(b: ConfidenceBand): string {
-  return (
+  const test =
     `w teście przy podobnych wahaniach trafiało w ${procent(b.measured, 1)} przypadków, ` +
-    `w najgorszym roku w ${procent(b.worst_year, 1)}`
+    `w najgorszym roku w ${procent(b.worst_year, 1)}`;
+  return test + naZywo(b);
+}
+
+/** Wynik na żywo z dziennika prognoz (krok S14): „; na żywo w ostatnich 90 dniach …”. Bez
+ * rozliczeń nic: wtedy pewność opiera się tylko na teście. */
+export function naZywo(b: ConfidenceBand): string {
+  const n = b.live_cases ?? 0;
+  if (n === 0 || b.live_hits === null || b.live_hits === undefined) return "";
+  const dni = b.live_days ?? 0;
+  return (
+    `; na żywo w ostatnich 90 dniach trafiło ${b.live_hits} z ${n} rozliczonych ` +
+    `(${procent(b.live_hits / n, 1)}; wszystkie pary i wahania, ${dni} ` +
+    `${dni === 1 ? "dzień" : "dni"} decyzji, brak danych liczony jak pudło)`
   );
+}
+
+/** Pominięte, bo na żywo przestały trzymać obiecaną pewność (krok S14, decyzja S32). */
+function pominieteNaZywo(n: number, okres: string): string[] {
+  if (n <= 0) return [];
+  return [
+    `${n} ${prognozOdmiana(n)} na ${okres} pomijamy, bo na żywo trafiały rzadziej, niż ` +
+      "obiecują: przeszły test, ale rozliczenia z dziennika prognoz (test sekwencyjny na " +
+      "prognozach zapisanych przed faktem) pokazały mniejszą pewność. Wrócą same, gdy znów ją " +
+      "utrzymają.",
+  ];
 }
 
 /** Zdania prognoz jednego horyzontu; `kiedy` = „za 24 godziny”, `okres` = „24 godzin”. */
@@ -371,6 +398,12 @@ export function pewnePrognozy(
         "w teście dla takich wahań.",
     ];
   }
+  if (c.live_unavailable) {
+    return [
+      "Prognozy z pewnością chwilowo ukryte: nie udało się odczytać ich wyniku na żywo, więc " +
+        "nie wiemy, które z nich strażnik wyłączył. Wrócą, gdy odczyt się powiedzie.",
+    ];
+  }
   const kiedy = godziny === 24 ? "za 24 godziny" : "za 7 dni";
   const okres = godziny === 24 ? "24 godzin" : "7 dni";
   const makro = c.macro_event !== null || c.macro_unknown;
@@ -389,7 +422,8 @@ export function pewnePrognozy(
         "przypadków).",
     );
   }
-  const reszta = c.omitted - c.macro_omitted;
+  out.push(...pominieteNaZywo(c.live_omitted, okres));
+  const reszta = c.omitted - c.macro_omitted - c.live_omitted;
   if (reszta > 0) {
     out.push(
       `Pozostałe prognozy na ten horyzont (${reszta}) pomijamy: przy takich wahaniach ` +
@@ -456,15 +490,17 @@ export function pewneNaMiesiac(
 ): string[] {
   if (!m) return [];
   const out = zdaniaHoryzontu(m, asset, "za 30 dni", "30 dni", quote);
-  if (out.length === 0) {
+  if (out.length === 0 && m.live_omitted === 0) {
     return [
       `Na 30 dni nie pokazujemy żadnej prognozy z pewnością: w teście (${m.months} miesięcy ` +
         `przy takich wahaniach) żadna nie spełniła warunku pewności (${WARUNEK}).`,
     ];
   }
-  if (m.omitted > 0) {
+  out.push(...pominieteNaZywo(m.live_omitted, "30 dni"));
+  const reszta = m.omitted - m.live_omitted;
+  if (reszta > 0) {
     out.push(
-      `Pozostałe prognozy na 30 dni (${m.omitted}) pomijamy: w teście nie spełniły warunku ` +
+      `Pozostałe prognozy na 30 dni (${reszta}) pomijamy: w teście nie spełniły warunku ` +
         `pewności (${WARUNEK}).`,
     );
   }
@@ -697,3 +733,99 @@ export function carryNaZywo(t: CarryTypeInfo, minimum: number): string {
     `średnio ${procent(t.live_mean_net ?? 0, 2)} na transakcję.`
   );
 }
+
+/** Stan rozliczonej decyzji trybu cienia (S16). */
+export const STAN_CIENIA: Record<ShadowWeek["status"], string> = {
+  hit: "trafienie",
+  miss: "pudło",
+  void: "brak danych (jak pudło)",
+};
+
+function tygodni(n: number): string {
+  if (n === 1) return "1 decyzji";
+  return `${n} decyzji`;
+}
+
+/**
+ * Wynik obserwacji hipotezy w trybie cienia (S16, decyzja S34) słowami: same liczby z API,
+ * bez procentów (to nie jest pewność sygnału, a przy kilku tygodniach procent nic nie mówi).
+ */
+export function cienSlowami(h: ShadowHypothesis, strefa: string): string {
+  if (h.status === "nieuruchomiona") {
+    return `Zapisana przed testem, jeszcze nie działa: ${h.requires ?? "czeka na dane"}.`;
+  }
+  if (h.since === null || h.since === undefined) {
+    if (h.hypothesis === "short_24h_s15") {
+      // H2 (S18): decyzja dzienna tylko w dni z parą ocenioną na ≥ 0,55 (ocena, nie pewność)
+      return "Decyzja codziennie o 06:00 UTC (short po otwarciu świecy 07:00), tylko gdy model oceni którąś parę na co najmniej 0,55; pierwsza po uzupełnieniu historii nowych źródeł, wynik dobę później. W przebiegu kontrolnym takich dni było ok. 17 w roku.";
+    }
+    if (h.hypothesis === "stablecoin_7d_s19") {
+      // H3 (S20): decyzja tylko po nagłym wzroście podaży stablecoinów, bez nakładania
+      return "Decyzja codziennie o 00:00 UTC, tylko gdy wzrost podaży stablecoinów z 30 dni jest w górnych 20% z ostatniego roku (kup BTC i ETH po otwarciu świecy 01:00, zamknij po 7 dniach); po każdej decyzji następna najwcześniej po 7 dniach, więc w teście 2024–2026 r. było ich ok. 13 w roku.";
+    }
+    return "Pierwsza decyzja w najbliższy poniedziałek o 00:00 UTC; wynik pojawi się tydzień później.";
+  }
+  const od = `W trybie cienia od ${czas(h.since, strefa)}`;
+  if (h.settled === 0) {
+    return `${od}; jeszcze nic nie rozliczono (decyzji w toku: ${h.open}).`;
+  }
+  const brak = h.void > 0 ? `, w tym ${h.void} bez pełnych danych (liczone jak pudło)` : "";
+  const wynik = `${od}: trafione ${h.hits} z ${tygodni(h.settled)}${brak}.`;
+  const suma = liczba(h.llr, 2);
+  const granice = `potwierdzenie od ${liczba(h.upper, 2)}, odrzucenie od ${liczba(h.lower, 2)}`;
+  if (h.status === "potwierdzona") {
+    return `${wynik} Test sekwencyjny potwierdził hipotezę (${granice}). To nie włącza sygnałów: potrzebna jest decyzja właściciela i niezależna recenzja.`;
+  }
+  if (h.status === "odrzucona") {
+    const kiedy = h.decided_at ? ` przy decyzji z ${czas(h.decided_at, strefa)}` : "";
+    return `${wynik} Test sekwencyjny odrzucił hipotezę${kiedy}: koniec obserwacji, bez sygnałów.`;
+  }
+  return `${wynik} Test sekwencyjny trwa: suma ${suma} (${granice}).`;
+}
+
+/** Jedno badanie kierunku albo premii, zapisane przed liczeniem i zakończone raportem. */
+export type Badanie = {
+  krok: string;
+  tytul: string;
+  co: string;
+  wynik: string;
+  raport: string;
+};
+
+// Co sprawdziliśmy (S15, S19, S21, S22): liczby przepisane z raportów w `docs/praca/`; każde
+// badanie ma preregistrację albo zapisany przed testem warunek zaliczenia. Wynik negatywny
+// pokazujemy tak samo jak pozytywny (ADR-0011, pkt 2: „liczby raportujemy uczciwie”).
+export const BADANIA: readonly Badanie[] = [
+  {
+    krok: "S15",
+    tytul: "Modele AI na kierunek ceny: LightGBM i Chronos-2",
+    co: "LightGBM na BTC i ETH oraz na 20 parach od 2019 r., z cechami z cen, przepływów, danych on-chain, podaży stablecoinów, strachu i chciwości oraz premii Coinbase (72 warianty) i Chronos-2, model bazowy szeregów czasowych bez dotrenowania (6 wariantów); test poza próbą po kosztach.",
+    wynik:
+      "Żaden wariant nie spełnia warunku. Chronos-2 w teście od 21.10.2025 r.: long 24 h trafiał w 35,7% przy wyniku −0,80%, choć w okresie wyboru miał 49–68% (przeuczenie na hossie). Najbliżej był short 24 h z LightGBM: 65,2% na 313 sygnałach, ale tylko w 53 dniach, więc dolna granica pewności po dniach to 35%; obserwujemy go w trybie cienia.",
+    raport: "docs/praca/raport-sygnaly-s15.md",
+  },
+  {
+    krok: "S19",
+    tytul: "Fabryka kandydatów: 226 konfiguracji z przyczyną ekonomiczną",
+    co: "13 rodzin pomysłów (m.in. ranking i trend zwrotu, wybicie z zakresu, przewaga kupujących, strach i chciwość, premia Coinbase, napływ na giełdy, podaż stablecoinów) i 226 konfiguracji zapisanych przed liczeniem; wybór na latach 2019–2023, test 2024–2026 z korektą Holma na liczbę sprawdzonych pomysłów i wymogiem zysku w każdym roku.",
+    wynik:
+      "0 z 13 kandydatów przechodzi. Najbliżej: kup BTC i ETH na 7 dni po nagłym wzroście podaży stablecoinów, w teście 38 razy, trafione 57,9%, średnio +1,82% po kosztach i zysk w każdym roku, ale po korekcie Holma p = 0,68; obserwujemy go w trybie cienia.",
+    raport: "docs/praca/raport-sygnaly-s19.md",
+  },
+  {
+    krok: "S21",
+    tytul: "Premia za zmienność: sprzedaż tygodniowych opcji put na Deribit",
+    co: "6 hipotez zapisanych przed pobraniem danych: sprzedaż put BTC i ETH na tydzień przy trzech odległościach od ceny, po prawdziwych cenach transakcji Deribit od 22.11.2024 r. (95–107 tygodni), rozliczenie ceną dostawy, opłaty po stronie ostrożnej.",
+    wynik:
+      "0 z 6 hipotez przechodzi. Trafność jest wysoka, 74–94% tygodni, ale średni wynik jest ujemny w 5 z 6 hipotez (od −0,21% do +0,22% na tydzień), bo rzadkie duże straty zjadają drobne zyski; najgorszy tydzień to −26,9%. Wysoka trafność bez zysku nie jest przewagą, więc nie ma sygnału.",
+    raport: "docs/praca/raport-sygnaly-s21.md",
+  },
+  {
+    krok: "S22",
+    tytul: "Strach w opcjach a kierunek ceny: indeks zmienności Deribit (DVOL)",
+    co: "4 hipotezy zapisane przed pobraniem danych: kup BTC albo ETH na 7 dni, gdy opcje wyceniają dużo więcej zmienności, niż rynek naprawdę ma (premia za ryzyko), albo gdy zmienność z opcji nagle skacze (panika); dane DVOL od 2021 r., których wcześniej nie używaliśmy, test 2022–2026 po kosztach.",
+    wynik:
+      "0 z 4 hipotez przechodzi. Trafność 46–51% (67–94 transakcji), czyli tyle co bez żadnej informacji; wynik szedł za trendem rynku (zysk w latach wzrostów 2023–2024, strata w spadkach 2022 i 2026), a nie za sygnałem z opcji. Po korekcie Holma najniższe p = 0,86.",
+    raport: "docs/praca/raport-sygnaly-s22.md",
+  },
+];

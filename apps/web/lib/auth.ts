@@ -1,4 +1,5 @@
 import "server-only";
+import { passkey } from "@better-auth/passkey";
 import {
   type BetterAuthOptions,
   betterAuth,
@@ -7,8 +8,19 @@ import {
 } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { nextCookies } from "better-auth/next-js";
-import { genericOAuth, jwt } from "better-auth/plugins";
+import { genericOAuth, jwt, twoFactor } from "better-auth/plugins";
 import { Pool } from "pg";
+import {
+  audyt,
+  type Dziennik,
+  dziennikPg,
+  dziennikWPamieci,
+  wpisNowegoKonta,
+  wpisOdlaczenia,
+  wpisResetuHasla,
+  wpisUsunieciaSesji,
+  zapiszBezpiecznie,
+} from "@/lib/audyt";
 import { atrapaOidc } from "@/lib/oidc";
 import { konfiguracjaPoczty, type Poczta, wiadomosc, wyslijWTle } from "@/lib/poczta";
 
@@ -58,6 +70,8 @@ export function origin(adres: string | undefined, atrapa: boolean): string {
   return url.origin;
 }
 export const DOSTAWCA = "google";
+/** Nazwa wystawcy kodów TOTP w aplikacji uwierzytelniającej (pełny E6, rozmowa 02). */
+export const WYSTAWCA_TOTP = "GoatCash";
 
 /** Czy jest logowanie przez Google (klient Google albo atrapa OIDC w testach). */
 export function googleDostepne(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -170,7 +184,7 @@ export async function bezIdTokenu<T extends { idToken?: string | null }>(konto: 
 }
 
 /** Opcje rejestracji e-mailem; wyłączona bez poczty. Linki prowadzą do `/konto` w panelu. */
-function opcjeEmail(adres: string, poczta: Poczta | null) {
+function opcjeEmail(adres: string, poczta: Poczta | null, dziennik: Dziennik) {
   if (!poczta) return { emailAndPassword: { enabled: false } } as const;
   const link = (parametr: string, token: string) =>
     `${adres}/konto?${parametr}=${encodeURIComponent(token)}`;
@@ -196,6 +210,8 @@ function opcjeEmail(adres: string, poczta: Poczta | null) {
       // konto założone na cudzy adres przestaje mieć hasło napastnika (ochrona przed przejęciem
       // konta przed jego założeniem przez właściciela adresu)
       onPasswordReset: async ({ user }: { user: { id: string; emailVerified: boolean } }) => {
+        // Better Auth woła to po zmianie hasła (E6-7: dziennik audytu)
+        await zapiszBezpiecznie(dziennik, wpisResetuHasla(user.id));
         if (user.emailVerified) return;
         const ctx = await auth().$context;
         await ctx.internalAdapter.updateUser(user.id, { emailVerified: true });
@@ -248,33 +264,82 @@ function opcjeEmail(adres: string, poczta: Poczta | null) {
 
 /** Opcje Better Auth (wspólne dla panelu i kontroli `auth-schema-drift`, która porównuje schemat
  * wymagany przez te opcje z bazą po migracjach Alembic). */
-export function opcje(env: NodeJS.ProcessEnv) {
+export function opcje(env: NodeJS.ProcessEnv, dziennikAudytu?: Dziennik) {
   const atrapa = atrapaOidc(env);
   const adres = origin(env.BETTER_AUTH_URL, atrapa !== null);
   const poczta = konfiguracjaPoczty(env);
-  const email = opcjeEmail(adres, poczta);
+  // jedna pula dla Better Auth i dziennika audytu (E6-7): konto `goatcash_panel` ma limit
+  // połączeń, a wpis to jedno krótkie zapytanie po endpoincie, który tej puli już użył
+  // Limity czasu (recenzja audytu panelu, R3): zapis audytu jest czekany w ścieżce logowania,
+  // więc zablokowana tabela albo wyczerpana pula nie mogą zawiesić logowania bez końca.
+  // Dotyczą też zapytań Better Auth (krótkie: sesje, konta, weryfikacje).
+  const pula = atrapa
+    ? null
+    : new Pool({
+        connectionString: env.AUTH_DATABASE_URL,
+        max: 5,
+        connectionTimeoutMillis: 5_000,
+        lock_timeout: 2_000,
+        statement_timeout: 10_000,
+      });
+  // `dziennikAudytu`: tylko testy jednostkowe (wpisy do sprawdzenia)
+  const dziennik = dziennikAudytu ?? (pula ? dziennikPg(pula) : dziennikWPamieci());
+  const email = opcjeEmail(adres, poczta, dziennik);
+  const powiadomienie = poczta ? nowySposob(adres, poczta) : null;
+  // WebAuthn nie przyjmuje adresu IP jako domeny (rpID), więc w trybie testowym (tylko pętla
+  // zwrotna, `atrapaOidc`) passkeys działają na `localhost` z tym samym portem
+  const lokalny = atrapa && adres ? adres.replace("://127.0.0.1", "://localhost") : null;
+  const domenaPasskey = lokalny ? "localhost" : adres ? new URL(adres).hostname : "localhost";
   return {
     appName: "GoatCash",
     baseURL: adres,
     secret: env.BETTER_AUTH_SECRET,
-    trustedOrigins: [adres],
+    trustedOrigins: lokalny && lokalny !== adres ? [adres, lokalny] : [adres],
     // błąd powrotu OAuth sprzed odczytu stanu (podmieniony albo brakujący `state`) prowadzi na
     // Konto z komunikatem, a nie na `/api/auth/error` (trasa zamknięta, 404 w JSON; audyt
     // końcowy rozszerzenia, K3)
     onAPIError: { errorURL: "/konto?blad=logowanie" },
     database: atrapa
-      ? memoryAdapter({ user: [], session: [], account: [], verification: [], jwks: [] })
-      : new Pool({ connectionString: env.AUTH_DATABASE_URL, max: 5 }),
+      ? memoryAdapter({
+          user: [],
+          session: [],
+          account: [],
+          verification: [],
+          jwks: [],
+          two_factor: [],
+          passkey: [],
+        })
+      : (pula as Pool),
     ...email,
     databaseHooks: {
       account: {
         create: {
           before: bezIdTokenu,
-          ...(poczta ? { after: nowySposob(adres, poczta) } : {}),
+          after: async (
+            konto: { userId: string; providerId: string },
+            kontekst: GenericEndpointContext | null,
+          ) => {
+            const ctx = kontekst?.context;
+            // tylko w endpointach Better Auth (callback Google, ustawienie hasła)
+            if (!ctx) return;
+            try {
+              const sposoby = await ctx.internalAdapter.findAccounts(konto.userId);
+              await zapiszBezpiecznie(dziennik, wpisNowegoKonta(konto, sposoby.length));
+            } catch (e) {
+              console.error("audyt: odczyt kont nieudany", e instanceof Error ? e.name : "");
+            }
+            await powiadomienie?.(konto, kontekst);
+          },
         },
         update: {
           before: async (konto: { idToken?: string | null }) =>
             "idToken" in konto ? bezIdTokenu(konto) : undefined,
+        },
+        delete: {
+          after: async (
+            konto: { userId: string; providerId: string },
+            kontekst: GenericEndpointContext | null,
+          ) => zapiszBezpiecznie(dziennik, wpisOdlaczenia(konto, kontekst?.path)),
         },
       },
       session: {
@@ -288,6 +353,12 @@ export function opcje(env: NodeJS.ProcessEnv) {
               console.error("sesja: sprzatanie nieudane", e instanceof Error ? e.name : "");
             }
           },
+        },
+        // wylogowanie: `/sign-out` usuwa sesję przed hakiem endpointu, więc konto zna tylko
+        // usuwany wiersz
+        delete: {
+          after: async (sesja: { userId: string }, kontekst: GenericEndpointContext | null) =>
+            zapiszBezpiecznie(dziennik, wpisUsunieciaSesji(sesja, kontekst?.path)),
         },
       },
     },
@@ -307,6 +378,10 @@ export function opcje(env: NodeJS.ProcessEnv) {
       encryptOAuthTokens: true,
       accountLinking: {
         enabled: true,
+        // #230 (recenzja wdrożenia logowania, R10; pełny E6): bez łączenia po samym adresie
+        // e-mail przy logowaniu Google (np. adres Workspace przydzielony ponownie innej osobie
+        // dostałby istniejące konto); łączy tylko zalogowany użytkownik w „Moje konto”
+        disableImplicitLinking: true,
         // logowanie Google łączy się z kontem e-mailowym o tym samym adresie tylko wtedy, gdy
         // adres konta jest potwierdzony (jawnie, choć to domyślne: konto założone na cudzy
         // adres bez potwierdzenia nie przejmie logowania Google właściciela adresu)
@@ -361,6 +436,29 @@ export function opcje(env: NodeJS.ProcessEnv) {
             ]
           : [],
       }),
+      // TOTP (pełny E6, rozmowa 02): drugi składnik przy logowaniu hasłem (Better Auth nie
+      // stosuje go do logowania przez Google ani passkey, które same są silnym logowaniem).
+      // `allowPasswordless`: konto tylko z Google też może włączyć TOTP; akcje panelu wymagają
+      // wtedy świeżej sesji (`SWIEZA_SESJA_MIN`), żeby przejęte ciasteczko nie zablokowało
+      // właściciela konta. Tabela `two_factor` z migracji Alembic (v0001, v0021).
+      twoFactor({
+        issuer: WYSTAWCA_TOTP,
+        allowPasswordless: true,
+        schema: { twoFactor: { modelName: "two_factor" } },
+      }),
+      // passkeys (WebAuthn): ceremonia przez akcje serwera panelu, trasy HTTP zamknięte
+      // (`TRASY_HTTP`); domena i origin panelu z `BETTER_AUTH_URL`
+      passkey({
+        rpID: domenaPasskey,
+        rpName: "GoatCash",
+        origin: lokalny ?? (adres || null),
+        // passkey omija TOTP, więc weryfikacja użytkownika (PIN, biometria) wymagana
+        // (recenzja 02 C, R5)
+        authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
+      }),
+      // dziennik audytu (E6-7): za `twoFactor` i `passkey`, bo haki `after` wtyczek idą
+      // w kolejności tej listy (logowanie czekające na kod TOTP ma już `newSession = null`)
+      audyt(dziennik),
       nextCookies(),
     ],
   } satisfies BetterAuthOptions;

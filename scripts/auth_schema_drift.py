@@ -191,7 +191,9 @@ def main() -> int:  # noqa: PLR0911 (kolejne kontrole, każda z własnym FAIL)
             return 1
         print("PASS getMigrations po alembic upgrade head: 0 tabel, kolumn i indeksów do dodania")
         tables: dict[str, Any] = clean["tabele"]
-        if set(tables) != {"user", "session", "account", "verification", "jwks"}:
+        # two_factor i passkey: TOTP i passkeys (E6-1, E6-2, migracja 0021)
+        expected = {"user", "session", "account", "verification", "jwks", "two_factor", "passkey"}
+        if set(tables) != expected:
             print(f"FAIL nieoczekiwany zestaw tabel Better Auth: {sorted(tables)}")
             return 1
         with psycopg.connect(url) as conn:

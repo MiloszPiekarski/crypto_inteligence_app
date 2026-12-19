@@ -23,8 +23,10 @@ import psycopg
 from goatcash.marketdata.api import uuid7
 from goatcash.signals._impl.barriers import HOUR_MS, BarrierSpec, Side
 from goatcash.signals._impl.governor import Settled
+from goatcash.signals._impl.paths import LiveStat
 from goatcash.signals._impl.plan import Plan
 from goatcash.signals._impl.settle import CLOSED, Bar, Position, Status, is_live
+from goatcash.signals._impl.shadow import StoredDecision
 
 MAX_WRITE_LAG_MS = HOUR_MS  # zapis przed faktem: do godziny po decyzji (worker co godzinę)
 CONNECT_TIMEOUT_S = 5
@@ -166,6 +168,10 @@ class InMemorySignalStore:
     def __init__(self, candles: dict[tuple[str, str], list[Bar]] | None = None) -> None:
         self.rows: dict[str, StoredSignal] = {}
         self.candles = candles if candles is not None else {}
+        # stan strażnika prognoz (S14) dla testów API: (horyzont, klucz) → LiveStat
+        self.guard: dict[tuple[int, str], LiveStat] = {}
+        # dziennik trybu cienia (S16) dla testów API
+        self.shadow: list[StoredDecision] = []
 
     def insert(self, s: StoredSignal, *, now_ms: int) -> bool:
         _check_lag(s, now_ms)
@@ -189,6 +195,20 @@ class InMemorySignalStore:
             for b in self.candles.get((asset, quote), [])
             if since_ms <= b.ts_ms and b.ts_ms + HOUR_MS <= until_ms
         ]
+
+    def forecast_guard(self) -> dict[tuple[int, str], LiveStat]:
+        """Stan strażnika prognoz (S14), jak `read_guard` dla bazy."""
+        return dict(self.guard)
+
+    def shadow_decisions(self, hypothesis: str) -> list[StoredDecision]:
+        """Decyzje trybu cienia (S16), jak `shadow_decisions` dla bazy."""
+        rows = (x for x in self.shadow if x.decision.hypothesis == hypothesis)
+        return sorted(rows, key=lambda x: x.decision.made_ms)
+
+    def last_bars(self, asset: str, quote: str, until_ms: int, limit: int) -> list[Bar]:
+        """Ostatnie `limit` zamkniętych świec 1 h przed `until_ms`, rosnąco (jak API)."""
+        own = [b for b in self.candles.get((asset, quote), []) if b.ts_ms + HOUR_MS <= until_ms]
+        return own[-limit:]
 
     def settled_of(self, signal_type: str, side: str) -> list[Settled]:
         rows = sorted(
@@ -402,6 +422,31 @@ class PostgresSignalStore:
             for r in self._db.run(op)
         ]
 
+    @property
+    def connection(self) -> _Connection:
+        """Połączenie dziennika (dziennik prognoz S14 korzysta z tego samego)."""
+        return self._db
+
+    def last_bars(self, asset: str, quote: str, until_ms: int, limit: int) -> list[Bar]:
+        """Ostatnie `limit` zamkniętych świec 1 h przed `until_ms` (koniec ≤ until), rosnąco:
+        te same świece co wykres przyszłości w API w godzinie decyzji (krok S14)."""
+
+        def op(conn: psycopg.Connection[Any]) -> list[tuple[Any, ...]]:
+            return conn.execute(
+                "SELECT r.ts, r.open, r.high, r.low, r.close FROM candles_ref r "
+                "JOIN assets a ON a.asset_id = r.asset_id "
+                "JOIN assets q ON q.asset_id = r.quote_asset_id "
+                "WHERE a.symbol = %(a)s AND q.symbol = %(q)s AND r.timeframe = '1h' "
+                "AND r.ts + interval '1 hour' <= %(until)s ORDER BY r.ts DESC LIMIT %(n)s",
+                {"a": asset, "q": quote, "until": _dt(until_ms), "n": int(limit)},
+            ).fetchall()
+
+        rows = [
+            Bar(_ms(r[0]) or 0, float(r[1]), float(r[2]), float(r[3]), float(r[4]))
+            for r in self._db.run(op)
+        ]
+        return rows[::-1]
+
     def recent(self, since_ms: int) -> list[StoredSignal]:
         """Nierozliczone i zamknięte od `since_ms` (kolejka powiadomień ze stanu bazy)."""
         sql = (
@@ -443,6 +488,11 @@ class PostgresSignalReader:
     @classmethod
     def from_url(cls, url: str) -> PostgresSignalReader:
         return cls(_connector(url, read_only=True))
+
+    @property
+    def connection(self) -> _Connection:
+        """Połączenie odczytu (stan strażnika prognoz S14 czyta tym samym)."""
+        return self._db
 
     def _select(self, where: str, params: Sequence[Any] = (), tail: str = "") -> list[StoredSignal]:
         sql = f"SELECT {_COLUMNS} {_FROM} {where} {tail}"

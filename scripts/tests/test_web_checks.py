@@ -5,6 +5,7 @@ muszą dać błąd, inaczej kontrola niczego nie pilnuje."""
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -17,6 +18,8 @@ import web_ai_mockups_check as wam
 import web_fixtures_check as wfc
 import web_text_check as wtc
 import web_types_check as wty
+
+from goatcash.users.api import CONSENTS
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC: dict[str, Any] = json.loads(wfc.SPEC.read_text("utf-8"))
@@ -224,6 +227,17 @@ def test_calls_cover_every_operation_used_by_panel() -> None:
     used = {c[0] for c in (*wfc.calls(), *wfc.account_calls())}
     assert used == set(wfc.operations(SPEC)) - {"getHealth"} - NOT_YET_IN_PANEL
     assert not used & NOT_YET_IN_PANEL  # operacja w panelu: usuń ją z NOT_YET_IN_PANEL
+
+
+def test_mock_consent_versions_match_api() -> None:
+    """Wersje tekstów zgód w atrapie i w kontroli atrapy jak w API (`CONSENTS`): inaczej
+    testy panelu sprawdzałyby 409 na innej wersji niż ta, którą zna API."""
+    mock = wfc.MOCK.read_text("utf-8")
+    found = re.search(r"const WERSJE_ZGOD = (\{[^}]*\});", mock)
+    assert found is not None
+    versions = json.loads(re.sub(r"(\w+):", r'"\1":', found.group(1)))
+    assert versions == CONSENTS
+    assert set(CONSENTS.values()) == {wfc.CONSENT_VERSION}
 
 
 # --- typy klienta ---------------------------------------------------------------------------

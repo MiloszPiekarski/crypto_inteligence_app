@@ -34,11 +34,20 @@ import signal
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
+from typing import cast
 
 from goatcash.stream._impl.archive import ArchiveWriteError, RawArchive
 from goatcash.stream._impl.feed import Feed
-from goatcash.stream._impl.parse import BYBIT_SPOT_URL, OKX_PUBLIC_URL
+from goatcash.stream._impl.parse import BYBIT_LINEAR_URL, BYBIT_SPOT_URL, OKX_PUBLIC_URL
 from goatcash.stream._impl.replay import Pipeline
+from goatcash.stream._impl.status import (
+    STATUS_DIR,
+    STREAM_FILE,
+    VERSION,
+    LiveStatus,
+    write_json_atomic,
+)
+from goatcash.stream._impl.sysmeter import SysMeter
 from goatcash.stream._impl.transport import Connector, run_connection, wall_clock_ms
 
 LOG = logging.getLogger("goatcash.stream")
@@ -46,6 +55,9 @@ HEARTBEAT = Path("/tmp/goatcash-stream.heartbeat")  # noqa: S108 (tmpfs kontener
 BOOK_URLS = {OKX_PUBLIC_URL: "okx", BYBIT_SPOT_URL: "bybit"}
 BOOK_SNAPSHOT_MS = 1_000
 STATS_MS = 60_000
+STATS_URL = "stats:minute"  # statystyki minutowe także w archiwum (raport 7 dni, G20a)
+RUN_URL = "meta:run"  # pierwszy wiersz uruchomienia: pary procesu (kompaktacja, M38)
+DERIV_URL_PREFIX = "deriv1m:"  # migawka funding, OI, mark i indeksu co minutę
 FLOW_MS = 90_000
 FLUSH_FAILURES_FATAL = 6
 SHUTDOWN_S = 2.0  # potem anulujemy: odebrane wiadomości są już w buforze archiwum
@@ -76,8 +88,16 @@ def percentile(values: list[int], q: float) -> int | None:
 class Collector:
     """Stan procesu: archiwum, potok, kolejki wysyłki i liczniki do statystyk minutowych."""
 
-    def __init__(self, feed: Feed, archive: RawArchive, clock_ms: Callable[[], int]) -> None:
+    def __init__(
+        self,
+        feed: Feed,
+        archive: RawArchive,
+        clock_ms: Callable[[], int],
+        status_dir: Path | None = None,
+    ) -> None:
         self.feed = feed
+        # pliki stanu dla panelu (M39): osobny wolumen tylko do odczytu w api
+        self.status_dir = status_dir if status_dir is not None else archive.root / STATUS_DIR
         self.archive = archive
         self.clock_ms = clock_ms
         self.pipeline = Pipeline(feed, start_ms=clock_ms())
@@ -86,7 +106,9 @@ class Collector:
         self.started_ms = clock_ms()
         self.last_message_ms: dict[str, int] = {}
         self.failed: str | None = None
+        self.meter = SysMeter()
         self._last_book_ms = 0
+        self.live = LiveStatus()  # podgląd dla panelu (decyzja M39)
 
     def on_message(self, url: str) -> Callable[[str, int], None]:
         exchange = exchange_of(url)
@@ -94,7 +116,11 @@ class Collector:
         def handle(raw: str, received_at_ms: int) -> None:
             self.messages[url] += 1
             self.last_message_ms[exchange] = received_at_ms
-            if not is_book_message(raw):
+            # Bybit `tickers` kontraktów co 100 ms na parę: jak arkusz, tylko migawka co minutę
+            bybit_derivative = url == BYBIT_LINEAR_URL and '"topic":"tickers.' in raw.replace(
+                " ", ""
+            )
+            if not (is_book_message(raw) or bybit_derivative):
                 self.archive.add(exchange, url, received_at_ms, raw)
             self.pipeline.handle(url, raw, received_at_ms)
             if self.pipeline.requests:
@@ -147,8 +173,68 @@ class Collector:
                 [(str(p), str(s)) for p, s in asks],
             )
 
+    def write_run_header(self, now_ms: int) -> None:
+        """Pary i stablecoiny tego uruchomienia na początku archiwum każdej giełdy, żeby
+        kompaktacja dnia znała pary z chwili zbierania, a nie z bieżącego uniwersum."""
+        header = json.dumps(
+            {"symbols": list(self.feed.symbols), "stables": list(self.feed.stables)}
+        )
+        for exchange in self.feed.exchanges:
+            self.archive.add(exchange, RUN_URL, now_ms, header)
+
+    def snapshot_derivatives(self, now_ms: int) -> None:
+        """Stan funding, OI, mark i indeksu każdego kontraktu do archiwum (co minutę)."""
+        for exchange, symbol, state in self.pipeline.derivative_snapshots():
+            record = {"symbol": symbol, **state}
+            self.archive.add(
+                exchange, DERIV_URL_PREFIX + exchange, now_ms, json.dumps(record, default=str)
+            )
+
+    def status(self, now_ms: int, stats: dict[str, object]) -> dict[str, object]:
+        """Stan do panelu: połączenia, opóźnienie, procesor, rynki i likwidacje (M39)."""
+        per_minute = cast(dict[str, int], stats.get("messages", {}))
+        return {
+            "version": VERSION,
+            "ts_ms": now_ms,
+            "started_ms": self.started_ms,
+            "pairs": list(self.feed.symbols),
+            "stables": list(self.feed.stables),
+            "connections": [
+                {
+                    "url": url,
+                    "exchange": exchange_of(url),
+                    "messages_last_minute": per_minute.get(url, 0),
+                    "messages_total": self.live.messages_total.get(url, 0),
+                    "last_message_ms": self.last_message_ms.get(exchange_of(url)),
+                }
+                for url in sorted({c.url for c in self.feed.connections(self.feed.exchanges)})
+            ],
+            "latency_p50_ms": stats.get("latency_p50_ms"),
+            "latency_p99_ms": stats.get("latency_p99_ms"),
+            "process_cpu_pct": stats.get("process_cpu_pct"),
+            "host_cpu_pct": stats.get("host_cpu_pct"),
+            "rss_mb": stats.get("rss_mb"),
+            "disk_free": stats.get("disk_free"),
+            "stale": stats.get("stale"),
+            "markets": self.live.markets(
+                self.pipeline.top_books(1), self.pipeline.derivative_snapshots()
+            ),
+            "liquidations_total": dict(self.live.liquidations_total),
+            "liquidations_recent": list(self.live.liquidations),
+        }
+
+    def write_status(self, now_ms: int, stats: dict[str, object]) -> None:
+        """Plik stanu dla panelu; żaden błąd podglądu nie zatrzymuje zbierania (recenzja M39)."""
+        try:
+            status = self.status(now_ms, stats)
+        except Exception:
+            LOG.exception("stan: budowa pliku stanu nieudana")
+            return
+        write_json_atomic(self.status_dir / STREAM_FILE, status)
+
     def minute_stats(self, now_ms: int) -> dict[str, object]:
         out = self.pipeline.drain()
+        self.live.update(out, self.messages)
         stats: dict[str, object] = {
             "event": "stream_stats",
             "ts_ms": now_ms,
@@ -173,8 +259,11 @@ class Collector:
             "archive_write_errors": self.archive.stats.write_errors,
             "archive_buffered_bytes": self.archive.stats.buffered_bytes,
             "disk_free": round(self.archive.stats.free_fraction, 4),
+            **self.meter.sample(),
         }
         self.messages.clear()
+        # do archiwum: raport tygodnia czyta CPU, pamięć i opóźnienia bez dostępu do logów
+        self.archive.add("stats", STATS_URL, now_ms, json.dumps(stats, default=str))
         return stats
 
 
@@ -197,10 +286,15 @@ async def _ticker(
             LOG.error("stream: zapis archiwum nieudany (%d z rzędu): %s", flush_failures, exc)
             if flush_failures >= FLUSH_FAILURES_FATAL:
                 raise
-        if now - last_stats >= STATS_MS:
+        # migawka derywatów i statystyki raz w każdej minucie zegara (granica minuty), nie co
+        # „≥ 60 s” od poprzedniej: takt 1 s z czasem obsługi gubił co godzinę minutę siatki
+        # tabeli derivatives_1m (recenzja M38, uwaga 7)
+        if now // STATS_MS > last_stats // STATS_MS:
             last_stats = now
+            collector.snapshot_derivatives(now)
             stats = collector.minute_stats(now)
             LOG.info(json.dumps(stats, default=str, ensure_ascii=False))
+            collector.write_status(now, stats)
             if collector.archive.stats.free_fraction < collector.archive.book_min_free:
                 LOG.error("stream: mało miejsca na dysku (%.1f%% wolnego)", stats["disk_free"])
         with contextlib.suppress(TimeoutError):
@@ -217,6 +311,7 @@ async def run(  # noqa: PLR0913
     heartbeat: Path = HEARTBEAT,
     clock_ms: Callable[[], int] = wall_clock_ms,
     tick_s: float = 1.0,
+    status_dir: Path | None = None,
 ) -> Collector:
     """Zbieraj do `stop` (SIGTERM, SIGINT albo zdarzenie z testu)."""
     stop = stop or asyncio.Event()
@@ -224,7 +319,7 @@ async def run(  # noqa: PLR0913
     for sig in (signal.SIGTERM, signal.SIGINT):
         with contextlib.suppress(NotImplementedError, RuntimeError):  # Windows, wątek testu
             loop.add_signal_handler(sig, stop.set)
-    collector = Collector(feed, archive, clock_ms)
+    collector = Collector(feed, archive, clock_ms, status_dir)
     if paused:
         LOG.info("stream: wstrzymany (GOATCASH_STREAM_PAUSED=1), bez połączeń z giełdami")
         while not stop.is_set():
@@ -233,6 +328,7 @@ async def run(  # noqa: PLR0913
                 await asyncio.wait_for(stop.wait(), timeout=10)
         return collector
     LOG.info("stream: start, %d par, archiwum %s", len(feed.symbols), archive.root)
+    collector.write_run_header(clock_ms())
     tasks: list[asyncio.Task[object]] = [
         asyncio.create_task(_ticker(collector, stop, heartbeat, tick_s))
     ]
@@ -273,10 +369,14 @@ async def run(  # noqa: PLR0913
     return collector
 
 
-def run_from_args(out: Path, pairs: int | None, paused: bool) -> int:
+def run_from_args(
+    out: Path, pairs: int | None, paused: bool, status_dir: Path | None = None
+) -> int:
     from goatcash.stream._impl.transport import aiohttp_connector  # noqa: PLC0415
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     feed = Feed.from_universe(limit=pairs)
-    collector = asyncio.run(run(feed, RawArchive(out), aiohttp_connector(), paused=paused))
+    collector = asyncio.run(
+        run(feed, RawArchive(out), aiohttp_connector(), paused=paused, status_dir=status_dir)
+    )
     return 1 if collector.failed else 0

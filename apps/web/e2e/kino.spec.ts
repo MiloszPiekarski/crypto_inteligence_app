@@ -328,6 +328,19 @@ test("kino: sygnały w scenie (zakładka, plan na stronie waluty, ścieżki, kal
   // S12a: kontrakt kwartalny z planem (BTC) i brakiem sygnału z powodem (ETH)
   await expect(page.getByTestId("karta-kwartalna")).toContainText("Zysk znany przy wejściu");
   await expect(page.getByTestId("kwartalny-brak")).toContainText("brak sygnału");
+  // S16, S18, S20: tryb cienia bez sygnałów (rozliczone decyzje H1, H2 i H3)
+  await expect(page.getByTestId("tabela-cienia")).toHaveCount(3);
+  await expect(page.getByTestId("tabela-cienia").first().locator("tbody tr")).toHaveCount(4);
+  await expect(page.getByTestId("tabela-cienia").nth(1).locator("tbody tr")).toHaveCount(3);
+  const h3 = page.getByTestId("tabela-cienia").nth(2);
+  await expect(h3.locator("tbody tr")).toHaveCount(2);
+  // H3 to same nogi long: jedna kolumna „Long”, bez pustej kolumny short
+  await expect(h3.locator("thead th")).toHaveText(["Decyzja", "Long", "Stan", "Wynik"]);
+  await expect(h3.locator("tbody tr").first()).toContainText("BTC, ETH");
+  await expect(page.getByTestId("cien-hipotezy")).toContainText("trafione 4 z 4 decyzji");
+  await expect(page.getByTestId("cien-hipotezy")).toContainText("trafione 2 z 3 decyzji");
+  await expect(page.getByTestId("cien-hipotezy")).toContainText("trafione 1 z 2 decyzji");
+  await expect(page.getByTestId("cien-hipotezy")).not.toContainText("jeszcze nie działa");
   await zapiszTekst(page, "kino-sygnaly");
   await page.getByRole("link", { name: "Plan krok po kroku: BTC" }).click();
   await naMiejscu(page, /\/aktywa\//, "BTC");
@@ -358,6 +371,41 @@ test("kino: sygnały w scenie (zakładka, plan na stronie waluty, ścieżki, kal
   await kalkulator.getByLabel("Stop w procentach od obecnej ceny").fill("5");
   await expect(kalkulator.getByTestId("kalkulator-wynik")).toContainText("5,0% poniżej");
   await zapiszTekst(page, "kino-sygnal-aktywa");
+});
+
+test("kino: Mózg AI, dane zbierane na żywo (zakładka, połączenia, ceny, likwidacje, newsy)", async ({
+  page,
+}) => {
+  // Mózg AI, krok M1 (decyzja M39): zakładka na tle Trafności modeli, dane z atrapy API
+  await page.goto("/rynek");
+  await naglowekKina(page)
+    .getByRole("link", { name: /Mózg AI$/ })
+    .click();
+  await naMiejscu(page, /\/mozg$/, "Mózg AI");
+  await expect(naglowekKina(page).getByRole("link", { name: /Mózg AI$/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(
+    naglowekKina(page).getByRole("link", { name: /Trafność modeli$/ }),
+  ).not.toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("mozg-wniosek")).toContainText("OKX i Bybit");
+  await expect(page.getByTestId("mozg-wniosek")).toContainText("sygnałów jeszcze nie ma");
+  await expect(page.getByTestId("tabela-polaczen").locator("tbody tr")).toHaveCount(2);
+  await expect(page.getByTestId("tabela-rynkow-mozgu").locator("tbody tr")).toHaveCount(1);
+  await expect(page.getByTestId("tabela-likwidacji").locator("tbody tr")).toHaveCount(1);
+  await expect(page.getByTestId("likwidacje-razem")).toContainText("OKX 3, Bybit 7");
+  const newsy = page.getByTestId("lista-newsow").locator("li");
+  await expect(newsy).toHaveCount(2);
+  // adres newsa tylko https (API odrzuca inne); link otwiera się w nowej karcie bez opener
+  await expect(newsy.first().getByRole("link")).toHaveAttribute(
+    "href",
+    "https://www.coindesk.com/a",
+  );
+  await expect(newsy.first().getByRole("link")).toHaveAttribute("rel", /noopener/);
+  await expect(newsy.nth(1).getByRole("link")).toHaveCount(0);
+  await expect(page.getByTestId("baner-porady")).toHaveCount(1);
+  await zapiszTekst(page, "kino-mozg");
 });
 
 test("kino: 404 w scenie i stany braku danych", async ({ page }) => {
