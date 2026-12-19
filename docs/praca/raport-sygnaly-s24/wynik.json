@@ -1,0 +1,266 @@
+{
+  "entries_all": 9447,
+  "contracts_all": 184,
+  "period": ["2020-11-27T00:00:00.000", "2026-11-27T00:00:00.000"],
+  "D1": {
+    "BTC": {
+      "entries": 1747,
+      "contracts": 52,
+      "days": 1028,
+      "positive": 1.0,
+      "mean": 0.018171,
+      "min": 0.001274,
+      "contracts_all_positive": 1.0,
+      "info_cost_positive": 1.0,
+      "info_cost_min": 0.000674,
+      "by_period": {
+        "month": 1747
+      },
+      "by_year": {
+        "2023": {
+          "entries": 192,
+          "contracts": 13,
+          "positive": 1.0,
+          "mean": 0.013065,
+          "min": 0.001274
+        },
+        "2024": {
+          "entries": 676,
+          "contracts": 15,
+          "positive": 1.0,
+          "mean": 0.018421,
+          "min": 0.00245
+        },
+        "2022": {
+          "entries": 23,
+          "contracts": 5,
+          "positive": 1.0,
+          "mean": 0.010049,
+          "min": 0.003741
+        },
+        "2021": {
+          "entries": 498,
+          "contracts": 12,
+          "positive": 1.0,
+          "mean": 0.022957,
+          "min": 0.001538
+        },
+        "2025": {
+          "entries": 320,
+          "contracts": 12,
+          "positive": 1.0,
+          "mean": 0.012148,
+          "min": 0.001557
+        },
+        "2020": {
+          "entries": 35,
+          "contracts": 1,
+          "positive": 1.0,
+          "mean": 0.034359,
+          "min": 0.022195
+        },
+        "2026": {
+          "entries": 3,
+          "contracts": 2,
+          "positive": 1.0,
+          "mean": 0.009688,
+          "min": 0.006768
+        }
+      },
+      "worst_short_max": 2.6155,
+      "passes": true
+    },
+    "ETH": {
+      "entries": 1425,
+      "contracts": 44,
+      "days": 857,
+      "positive": 1.0,
+      "mean": 0.019867,
+      "min": 0.001404,
+      "contracts_all_positive": 1.0,
+      "info_cost_positive": 1.0,
+      "info_cost_min": 0.000804,
+      "by_period": {
+        "week": 1,
+        "month": 1424
+      },
+      "by_year": {
+        "2026": {
+          "entries": 1,
+          "contracts": 1,
+          "positive": 1.0,
+          "mean": 0.003014,
+          "min": 0.003014
+        },
+        "2023": {
+          "entries": 119,
+          "contracts": 7,
+          "positive": 1.0,
+          "mean": 0.014067,
+          "min": 0.001607
+        },
+        "2024": {
+          "entries": 605,
+          "contracts": 15,
+          "positive": 1.0,
+          "mean": 0.018973,
+          "min": 0.002188
+        },
+        "2021": {
+          "entries": 475,
+          "contracts": 12,
+          "positive": 1.0,
+          "mean": 0.024823,
+          "min": 0.001404
+        },
+        "2025": {
+          "entries": 175,
+          "contracts": 11,
+          "positive": 1.0,
+          "mean": 0.012086,
+          "min": 0.002293
+        },
+        "2022": {
+          "entries": 15,
+          "contracts": 5,
+          "positive": 1.0,
+          "mean": 0.010136,
+          "min": 0.004404
+        },
+        "2020": {
+          "entries": 35,
+          "contracts": 1,
+          "positive": 1.0,
+          "mean": 0.031316,
+          "min": 0.017672
+        }
+      },
+      "worst_short_max": 3.0719,
+      "passes": true
+    },
+    "razem": {
+      "entries": 3172,
+      "contracts": 96,
+      "days": 1053,
+      "positive": 1.0,
+      "mean": 0.018932,
+      "min": 0.001274,
+      "contracts_all_positive": 1.0,
+      "info_cost_positive": 1.0,
+      "info_cost_min": 0.000674,
+      "by_period": {
+        "month": 3171,
+        "week": 1
+      },
+      "by_year": {
+        "2023": {
+          "entries": 311,
+          "contracts": 20,
+          "positive": 1.0,
+          "mean": 0.013448,
+          "min": 0.001274
+        },
+        "2024": {
+          "entries": 1281,
+          "contracts": 30,
+          "positive": 1.0,
+          "mean": 0.018682,
+          "min": 0.002188
+        },
+        "2022": {
+          "entries": 38,
+          "contracts": 10,
+          "positive": 1.0,
+          "mean": 0.010083,
+          "min": 0.003741
+        },
+        "2021": {
+          "entries": 973,
+          "contracts": 24,
+          "positive": 1.0,
+          "mean": 0.023868,
+          "min": 0.001404
+        },
+        "2025": {
+          "entries": 495,
+          "contracts": 23,
+          "positive": 1.0,
+          "mean": 0.012126,
+          "min": 0.001557
+        },
+        "2020": {
+          "entries": 70,
+          "contracts": 2,
+          "positive": 1.0,
+          "mean": 0.032838,
+          "min": 0.017672
+        },
+        "2026": {
+          "entries": 4,
+          "contracts": 3,
+          "positive": 1.0,
+          "mean": 0.008019,
+          "min": 0.003014
+        }
+      },
+      "worst_short_max": 3.0719,
+      "passes": true
+    }
+  },
+  "D2": {
+    "base_days": 4092,
+    "deribit_signal_share": 0.4264,
+    "binance_signal_share": 0.4047,
+    "any_signal_share": 0.4597,
+    "only_deribit_days": 225,
+    "only_binance_days": 136,
+    "best_annual_diff_median": -0.0014,
+    "best_annual_diff_p10": -0.0273,
+    "best_annual_diff_p90": 0.023,
+    "by_year": {
+      "2021": {
+        "days": 662,
+        "deribit": 0.8248,
+        "binance": 0.6798,
+        "any": 0.8686
+      },
+      "2022": {
+        "days": 730,
+        "deribit": 0.0411,
+        "binance": 0.0644,
+        "any": 0.074
+      },
+      "2023": {
+        "days": 730,
+        "deribit": 0.2384,
+        "binance": 0.2534,
+        "any": 0.2822
+      },
+      "2024": {
+        "days": 732,
+        "deribit": 0.9358,
+        "binance": 0.9413,
+        "any": 0.9617
+      },
+      "2025": {
+        "days": 730,
+        "deribit": 0.4233,
+        "binance": 0.3904,
+        "any": 0.4671
+      },
+      "2026": {
+        "days": 508,
+        "deribit": 0.002,
+        "binance": 0.0,
+        "any": 0.002
+      }
+    }
+  },
+  "D3": {
+    "contracts": 184,
+    "exit_gap_mean": 0.000285,
+    "exit_gap_p01": -0.000931,
+    "exit_gap_p99": 0.001642,
+    "exit_gap_abs_max": 0.001846
+  }
+}
