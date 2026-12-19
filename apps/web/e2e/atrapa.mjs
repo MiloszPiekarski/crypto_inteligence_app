@@ -461,6 +461,13 @@ function szkic(zdanie) {
 const WERSJE_ZGOD = { prywatnosc: "2026-12-17", powiadomienia: "2026-12-17" };
 const ZABLOKOWANE = problem(403, "Konto zablokowane przez administratora.");
 const BEZ_ROLI = problem(403, "Brak uprawnień do tego zasobu.");
+// jak `auth.STRONG_LOGIN_REQUIRED` w API: rola administratora tylko z sesji silnego logowania
+// (`amr` w tokenie: totp, passkey, google; ADR-0004 pkt 6, audyt 19.12.2026, A1)
+const SILNE_LOGOWANIE = problem(
+  403,
+  "Panel administratora wymaga silnego logowania: hasło z kodem z aplikacji, klucz passkey albo konto Google. Zaloguj się ponownie jednym z tych sposobów.",
+);
+const SILNE_AMR = new Set(["totp", "passkey", "google"]);
 const KONTA_NIEDOSTEPNE = problem(503, "Dane kont nie są skonfigurowane.");
 const LOGOWANIE_NIEDOSTEPNE = problem(503, "Logowanie nie jest skonfigurowane.");
 const NIE_MA_KONTA = problem(404, "Nie ma konta o tym identyfikatorze.");
@@ -654,11 +661,12 @@ function zmienKonto(sub, id, zmiana, akcja, szczegoly) {
   return { status: 200, cialo: kontaAdmina(sub).find((k) => k.id === id) };
 }
 
-function trasaAdmina(metoda, url, cialo, sub) {
+function trasaAdmina(metoda, url, cialo, sub, amr) {
   const s = url.pathname;
   if (scenariusz === "konto-awaria") return LOGOWANIE_NIEDOSTEPNE;
   if (scenariusz === "konto-zablokowane") return ZABLOKOWANE;
   if (scenariusz !== "konto-admin") return BEZ_ROLI;
+  if (!SILNE_AMR.has(amr)) return SILNE_LOGOWANIE;
   const limit = limitStrony(url);
   if (s === "/v1/admin/users" && metoda === "GET") {
     if (typeof limit === "string") return problem(422, limit);
@@ -712,7 +720,7 @@ function trasaAdmina(metoda, url, cialo, sub) {
 async function trasaKonta(metoda, s, cialo, naglowki, url) {
   const c = await sprawdzToken(naglowki.authorization);
   if (!c) return BEZ_TOKENA;
-  if (s.startsWith("/v1/admin/")) return trasaAdmina(metoda, url, cialo, c.sub);
+  if (s.startsWith("/v1/admin/")) return trasaAdmina(metoda, url, cialo, c.sub, c.amr);
   if (scenariusz === "konto-awaria" && (s === "/v1/me" || s.startsWith("/v1/me/")))
     return KONTA_NIEDOSTEPNE;
   if (s === "/v1/me" && metoda === "GET") return { status: 200, cialo: profil(c.sub) };
