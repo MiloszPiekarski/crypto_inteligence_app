@@ -260,7 +260,7 @@ async def okx_futures(fetch: Fetch, bases: Sequence[str]) -> list[Series]:
     return sorted(found, key=lambda s: s.symbol)
 
 
-def _atomic_write(path: Path, write: Callable[[Path], object]) -> None:
+def atomic_write(path: Path, write: Callable[[Path], object]) -> None:
     tmp = path.with_name(path.name + ".tmp")
     write(tmp)
     os.replace(tmp, path)
@@ -282,7 +282,7 @@ def write_month(directory: Path, month: str, rows: list[Row], fetched_at_ms: int
         orient="row",
     ).with_columns(pl.lit(fetched_at_ms, dtype=pl.Int64).alias("fetched_at_ms"))
     path = directory / f"{month}.parquet"
-    _atomic_write(path, lambda p: frame.write_parquet(p, compression="zstd"))
+    atomic_write(path, lambda p: frame.write_parquet(p, compression="zstd"))
     return path
 
 
@@ -316,7 +316,24 @@ def load_manifest(directory: Path) -> dict[str, Any]:
 def save_manifest(directory: Path, manifest: dict[str, Any]) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     text = json.dumps(manifest, indent=1, sort_keys=True)
-    _atomic_write(directory / "manifest.json", lambda p: p.write_text(text, "utf-8"))
+    atomic_write(directory / "manifest.json", lambda p: p.write_text(text, "utf-8"))
+
+
+EMPTY_CONFIRM = 2  # przebiegi z pustym zamkniętym miesiącem, zanim uznamy go za pusty
+EMPTY_RUN = 3  # potwierdzone puste miesiące z rzędu = para notowana dopiero później
+MANIFEST_RULES = 2
+
+
+def _migrate_manifest(manifest: dict[str, Any], months: dict[str, dict[str, Any]]) -> None:
+    """Manifesty sprzed reguły potwierdzania pustych miesięcy (audyt 19.12.2026): `listed_after`
+    z jednej pustej odpowiedzi znika, a puste miesiące są pobierane ponownie."""
+    if manifest.get("rules") == MANIFEST_RULES:
+        return
+    manifest.pop("listed_after", None)
+    for entry in months.values():
+        if not entry.get("rows") and entry.get("complete"):
+            entry["complete"] = False
+    manifest["rules"] = MANIFEST_RULES
 
 
 def month_entry(
@@ -382,6 +399,7 @@ class History:
         directory = series.directory(self.root)
         manifest = load_manifest(directory)
         months = cast(dict[str, dict[str, Any]], manifest.setdefault("months", {}))
+        _migrate_manifest(manifest, months)
         listed_after = cast(str | None, manifest.get("listed_after"))
         if listed_after is not None and month < listed_after:
             return False
@@ -411,14 +429,27 @@ class History:
             write_month(directory, month, rows, now_ms)
             self.stats.months_written += 1
             self.stats.rows_written += len(fresh)
+        if not rows and entry["complete"]:
+            # pusty zamknięty miesiąc liczy się dopiero po `EMPTY_CONFIRM` przebiegach: jedna
+            # chwilowo pusta odpowiedź OKX zatrzymała wszystkie serie OKX na 2023 (audyt
+            # 19.12.2026), choć API ma świece od 2018
+            checks = int(months.get(month, {}).get("empty_checks", 0)) + 1
+            entry["empty_checks"] = checks
+            entry["complete"] = checks >= EMPTY_CONFIRM
         months[month] = entry
         keep_going = True
-        if not rows and entry["complete"] and months:
-            # pusty zamknięty miesiąc, a nowszy ma dane: para notowana dopiero później
+        if not rows and entry["complete"]:
+            # para notowana dopiero później: `EMPTY_RUN` potwierdzonych pustych miesięcy z rzędu
+            # tuż przed najstarszym miesiącem z danymi (`listTime` OKX jest niewiarygodny:
+            # BTC-USDT spot 2021-01-29, a świece są od 2018)
             newer = [m for m, e in months.items() if m > month and e.get("rows")]
             if newer:
-                manifest["listed_after"] = month
-                keep_going = False
+                run = [m for m in months if month <= m < min(newer)]
+                if len(run) >= EMPTY_RUN and all(
+                    not months[m].get("rows") and months[m].get("complete") for m in run
+                ):
+                    manifest["listed_after"] = month
+                    keep_going = False
         save_manifest(directory, manifest)
         return keep_going
 
@@ -615,6 +646,36 @@ async def discover_futures(fetchers: Mapping[str, Fetch], bases: Sequence[str]) 
     return found
 
 
+async def keep_derivs(  # noqa: PLR0913
+    derivs: Any,
+    series: Sequence[Any],
+    fetchers: Mapping[str, Fetch],
+    *,
+    stop: asyncio.Event,
+    now_ms: Callable[[], int],
+    heartbeat: Path,
+    cycle_s: float = 3600,
+) -> None:
+    """Historia derywatów (decyzja M45) co `cycle_s`: funding i OI dociągane do teraz, potem
+    wstecz; osobne zadanie, żeby długi przebieg świec nie wstrzymywał nowych wartości."""
+    while not stop.is_set():
+        heartbeat.touch()
+        await derivs.run_pass(fetchers, series, now_ms)
+        waited = 0.0
+        while waited < cycle_s and not stop.is_set():
+            heartbeat.touch()
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(stop.wait(), timeout=min(30.0, cycle_s - waited))
+            waited += 30.0
+
+
+def _log_derivs_end(task: asyncio.Task[None]) -> None:
+    if not task.cancelled() and task.exception() is not None:
+        LOG.error(
+            "derywaty: zadanie zakończone wyjątkiem %r (historia działa dalej)", task.exception()
+        )
+
+
 def _log_news_end(task: asyncio.Task[None]) -> None:
     if not task.cancelled() and task.exception() is not None:
         LOG.error(
@@ -682,6 +743,29 @@ def run_history_from_args(  # noqa: PLR0913, PLR0917
                     discover=lambda: discover_futures(fetchers, bases),
                 )
             )
+            from goatcash.stream._impl.derivs_history import (  # noqa: PLC0415
+                DerivHistory,
+                deriv_series_for,
+            )
+            from goatcash.stream._impl.news import http_fetch_bytes  # noqa: PLC0415
+
+            derivs = DerivHistory(
+                out,
+                since_ms=month_start(year, month),
+                fetch_bytes=http_fetch_bytes(session, user_agent="goatcash-history/1.0"),
+            )
+            derivs_task = asyncio.create_task(
+                keep_derivs(
+                    derivs,
+                    deriv_series_for(feed.symbols),
+                    fetchers,
+                    stop=stop,
+                    now_ms=wall_clock_ms,
+                    heartbeat=heartbeat,
+                )
+            )
+            # derywaty nie mogą zatrzymać świec (jak newsy): tylko log
+            derivs_task.add_done_callback(_log_derivs_end)
             news_task: asyncio.Task[None] | None = None
             if news_root is not None:
                 from goatcash.stream._impl.archive import RawArchive  # noqa: PLC0415
@@ -699,12 +783,14 @@ def run_history_from_args(  # noqa: PLR0913, PLR0917
                 news_task.add_done_callback(_log_news_end)
             stopped = asyncio.create_task(stop.wait())
             await asyncio.wait([work, stopped], return_when=asyncio.FIRST_COMPLETED)
-            for task in (work, news_task):
+            for task in (work, news_task, derivs_task):
                 if task is not None and not task.done():
                     task.cancel()
             if news_task is not None:
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await news_task
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await derivs_task
             with contextlib.suppress(asyncio.CancelledError):
                 await work  # wyjątek z pracy kończy proces kodem != 0 (restart Dockera)
             stopped.cancel()

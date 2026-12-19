@@ -38,6 +38,7 @@ import polars as pl
 
 from goatcash.stream._impl.archive import BOOK_URL_PREFIX, ReadStatus, iter_archive
 from goatcash.stream._impl.compact import MIN_KEEP_DAYS, retention_policy
+from goatcash.stream._impl.derivs_history import derivs_report
 from goatcash.stream._impl.feed import Feed
 from goatcash.stream._impl.history import load_manifest
 from goatcash.stream._impl.parse import OKX_BUSINESS_URL, OKX_PUBLIC_URL
@@ -520,6 +521,7 @@ def build_report(  # noqa: PLR0913
         "liquidation_sampling": liquidation_sampling(scan.liquidation_keys),
         "news": dict(sorted(scan.news.items())),
         "history": hist,
+        "derivs_history": derivs_report(history_root, now_ms),
         "parquet_days": parquet_days(parquet_root),
     }
     report["verdict"] = verdict(report)
@@ -708,7 +710,25 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines += ["", "## Historia (REST, Parquet)", "", "Pary z danymi w roku:", ""]
     for key, count in cast(dict[str, int], hist["pairs_by_year"]).items():
         lines.append(f"- {key}: {count}")
+    derivs = cast(dict[str, Any], report.get("derivs_history") or {"series": []})
+    lines += [
+        "",
+        "## Historia derywatów (funding i OI, decyzja M45)",
+        "",
+        "| Giełda | Rodzaj | Para | Od | Do | Wiersze | Luki | Początek giełdy |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for d in cast(list[dict[str, Any]], derivs["series"]):
+        lines.append(
+            f"| {d['exchange']} | {d['kind']} | {d['symbol']} | {_fmt_day(d['first_ms'])} | "
+            f"{_fmt_day(d['last_ms'])} | {d['rows']} | {d['gaps']} | "
+            f"{'tak' if d['earliest_reached'] else 'nie'} |"
+        )
     return "\n".join(lines) + "\n"
+
+
+def _fmt_day(ts_ms: int) -> str:
+    return datetime.fromtimestamp(ts_ms / 1000, tz=UTC).strftime("%Y-%m-%d")
 
 
 def passed(report: dict[str, Any]) -> bool:

@@ -202,8 +202,8 @@ stream-dq-test: ## Mózg AI M1: kontrola jakości wykrywa 100% wstrzykniętych d
 stream-archive-test: ## Mózg AI M1: archiwum surowe, proces stream, dzienne tabele Parquet = potok na żywo (te same świece i cechy), pliki stanu (G20a)
 	uv run pytest --no-cov services/platform/tests/stream/test_stream_runner.py services/platform/tests/stream/test_stream_compact.py services/platform/tests/stream/test_stream_status.py
 
-stream-history-test: ## Mózg AI M1: historia 1 min z REST (OKX, Bybit, kontrakty kwartalne), raport 7 dni: dziury uzupełnione z REST, WS = REST 1e-9, progi (G20a)
-	uv run pytest --no-cov services/platform/tests/stream/test_stream_history.py services/platform/tests/stream/test_stream_report.py
+stream-history-test: ## Mózg AI M1: historia 1 min z REST (OKX, Bybit, kontrakty kwartalne), funding i OI (M45), raport 7 dni: dziury uzupełnione z REST, WS = REST 1e-9, progi (G20a)
+	uv run pytest --no-cov services/platform/tests/stream/test_stream_history.py services/platform/tests/stream/test_stream_derivs_history.py services/platform/tests/stream/test_stream_report.py
 
 stream-news-test: ## Mózg AI M1: ingest RSS i ogłoszeń giełd bez LLM, 100% pól na kasetach (G20a)
 	uv run pytest --no-cov services/platform/tests/stream/test_stream_news.py
