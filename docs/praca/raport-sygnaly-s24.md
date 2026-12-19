@@ -100,8 +100,14 @@ w hossie (2021) i dłuższe terminy, a **nie rozwiązuje okresów bez premii** (
 - Cena wejścia to zamknięcie świecy 1 h (ostatnia transakcja), nie cena ofert. Spread
   kontraktów miesięcznych Deribit to zwykle setne części procenta; koszty informacyjne 0,30%
   zostawiają na to 0,06 pkt proc., a najgorsze wejście miało wtedy +0,07%.
-- Opłaty z 18.12.2026 (stawka podstawowa z API); dawne stawki Deribit były inne (np. 0,05%
-  przy zleceniu rynkowym), stąd wariant 0,30%.
+- Opłaty z 18.12.2026 (stawka podstawowa z API `public/get_instruments`; opłata za
+  rozliczenie 0,025% dla kontraktów BTC/ETH, tygodniowe 0%, według
+  [strony opłat Deribit](https://support.deribit.com/hc/en-us/articles/25944746248989-Fees),
+  sprawdzone 19.12.2026); dawne stawki Deribit były inne (np. 0,05% przy zleceniu rynkowym),
+  stąd wariant 0,30%.
+- Rozliczenie w dniu wygaśnięcia: średnia indeksu Deribit z 07:30–08:00 UTC (próbka co 4 s;
+  [strona rozliczenia Deribit](https://support.deribit.com/hc/en-us/articles/29734325712413-Settlement),
+  sprawdzone 19.12.2026), więc okno sprzedaży spotu odpowiada sposobowi rozliczenia.
 - Spot z Binance: zakup na Binance i przeniesienie BTC na Deribit kosztuje opłatę za wypłatę;
   spot na Deribit (BTC_USDC, 0,02% / 0,05%) ma mniejszą płynność. Nie sprawdzaliśmy
   kontraktów powyżej 120 dni (to byłaby nowa reguła).
