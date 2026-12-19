@@ -320,7 +320,14 @@ export default async function Obserwatorium({ params, searchParams }: Props) {
             )}
           </div>
           <div className="kino-panel" data-kino-panel>
-            <PasekRyzyka ryzyko={aktualna?.risk ?? null} />
+            <PasekRyzyka
+              ryzyko={aktualna?.risk ?? null}
+              zmiennosc={
+                perspektywa.ok && perspektywa.data.assessment_id === aktualna?.assessment_id
+                  ? perspektywa.data.volatility
+                  : null
+              }
+            />
           </div>
           {aktualna && aktualna.messages.length > 0 ? (
             <section

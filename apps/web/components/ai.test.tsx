@@ -61,9 +61,11 @@ describe("WyjasnienieShap", () => {
     const szczegoly = screen.getByTestId("shap-logit-szczegoly");
     expect(szczegoly.textContent).toContain("+0,132");
     expect(szczegoly.textContent).toContain("ln(c_t / c_{t-24})");
+    // recenzja S26, B1: Model ML nie ma potwierdzonej przewagi, więc bez liczby także przy 60%
     expect(screen.getByTestId("shap-podsumowanie").textContent).toContain(
-      "szansę wzrostu w 24 h na 60%",
+      "Model ML: bez potwierdzonej przewagi",
     );
+    expect(screen.getByTestId("shap-podsumowanie").textContent).not.toContain("60%");
   });
 
   it("decyzja S21: szansa modelu 53% bez liczby, „brak przewagi”", () => {
@@ -71,7 +73,7 @@ describe("WyjasnienieShap", () => {
     bliskoPolowy.p_up = 0.53;
     render(<WyjasnienieShap wyjasnienie={bliskoPolowy} />);
     const zdanie = screen.getByTestId("shap-podsumowanie").textContent ?? "";
-    expect(zdanie).toContain("Model ML: brak przewagi");
+    expect(zdanie).toContain("Model ML: bez potwierdzonej przewagi");
     expect(zdanie).not.toContain("53%");
   });
 

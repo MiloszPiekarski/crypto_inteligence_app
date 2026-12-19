@@ -1016,6 +1016,9 @@ def test_caddy_proxies_panel_and_waits_for_it() -> None:
     assert '>Cache-Control "^(.+)$" "$1, no-transform"' in app
     assert '?Cache-Control "no-transform"' in app
     assert "trusted_proxies" not in caddyfile
+    # audyt 19.12.2026 (decyzja S46): staging z sygnałami bez indeksowania, API i panel
+    for host in (api, app):
+        assert 'X-Robots-Tag "noindex, nofollow"' in host
     # Zmiana Caddyfile musi odtworzyć kontener: etykieta ze skrótem pliku z deploy.sh.
     assert cast(dict[str, str], caddy["labels"]) == {
         "goatcash.caddyfile-sha256": "${GOATCASH_CADDYFILE_SHA:-brak}"

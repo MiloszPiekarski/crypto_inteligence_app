@@ -25,9 +25,11 @@ import {
   GIELDA_KWARTALNA,
   krokiCarry,
   krokiKwartalne,
+  kwartalneRyzyko,
   kwartalnyBrak,
   kwartalnySlowami,
   naZywoTypu,
+  OPIS_TESTOWEGO,
   ocenialny,
   POWODY,
   powodyTypu,
@@ -93,6 +95,11 @@ function KartaSygnalu({
           <span aria-hidden="true">{s.side === "long" ? "▲ " : "▼ "}</span>
           {czynnosc(s.side)} {s.asset}
         </strong>{" "}
+        {s.type_status === "testowy" ? (
+          <span className="drugorzedny" data-testid="sygnal-testowy">
+            (typ testowy: {OPIS_TESTOWEGO}){" "}
+          </span>
+        ) : null}
         w strefie {cenaZLiczby(s.entry_low)}–{cenaZLiczby(s.entry_high)} {s.quote}
       </p>
       <p className="drugorzedny">
@@ -355,6 +362,9 @@ export default async function Sygnaly() {
                       zysk <span className="liczby">{procent(q.locked, 2)}</span>
                     </p>
                     <p>{kwartalnySlowami(q, strefa)}</p>
+                    <p className="drugorzedny" data-testid="kwartalny-ryzyko">
+                      {kwartalneRyzyko(q)}
+                    </p>
                     <ol className="stos-maly">
                       {krokiKwartalne(q, strefa).map((k) => (
                         <li key={k}>{k}</li>
@@ -406,6 +416,7 @@ export default async function Sygnaly() {
                   <p className="etykieta-karty">
                     Carry {c.asset} · pewność{" "}
                     <span className="liczby">{procent(c.confidence, 0)}</span>
+                    {c.type_status === "testowy" ? ` · typ testowy: ${OPIS_TESTOWEGO}` : ""}
                   </p>
                   <ol className="stos-maly">
                     {krokiCarry(c, strefa, t.as_of).map((k) => (

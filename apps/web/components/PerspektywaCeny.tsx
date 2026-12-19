@@ -1,8 +1,7 @@
 import { Podpowiedz } from "@/components/Podpowiedz";
 import { OPIS_WERDYKTU, rezim, WERDYKT } from "@/lib/etykiety";
 import { cenaZLiczby, liczba, procent, szansa } from "@/lib/format";
-import { analogie, rezimZPewnoscia, ryzykoKwotowo, zakresCeny } from "@/lib/scenariusze";
-import { PROG_WLASCICIELA } from "@/lib/sygnaly";
+import { analogie, rezimRozpoznany, ryzykoKwotowo, zakresCeny } from "@/lib/scenariusze";
 import type { Assessment, Chance, Evidence, Outlook } from "@/lib/typy";
 
 /** Szansa z API: liczba albo granica poza znanym zakresem rozkładu (5–95%). */
@@ -44,7 +43,7 @@ export function PerspektywaCeny({
   const zakres = pp?.range_80 && zamkniecie !== null ? zakresCeny(zamkniecie, pp.range_80) : null;
   const zm = pp?.volatility ?? null;
   const kw = ryzykoKwotowo(kotwica(dowody, "risk"));
-  const rz = rezimZPewnoscia(kotwica(dowody, "regime"));
+  const rz = rezimRozpoznany(kotwica(dowody, "regime"));
   const an = analogie(kotwica(dowody, "historical"));
   const k = ocena.direction;
   const q = ocena.quantiles;
@@ -106,14 +105,11 @@ export function PerspektywaCeny({
           <div data-testid="perspektywa-rezim">
             <dt>Stan rynku</dt>
             <dd>{rezim(rz.rezim).replace(/^./, (c) => c.toUpperCase())}</dd>
-            {/* decyzja S21: pewność tylko od 60%; bliżej 50% stan rynku bez liczby */}
-            {rz.pewnosc >= PROG_WLASCICIELA ? (
-              <dd className="drugorzedny">
-                pewność modelu <span className="liczby">{procent(rz.pewnosc, 0)}</span>
-              </dd>
-            ) : (
-              <dd className="drugorzedny">pewność modelu poniżej 60%</dd>
-            )}
+            {/* audyt 19.12.2026 (C2, decyzja S46): prawdopodobieństwo stanu z filtra HMM nie ma
+                sprawdzonej trafności, więc bez liczby (warunek właściciela: nic fałszywego) */}
+            <dd className="drugorzedny">
+              według modelu statystycznego; jego trafności nie sprawdzaliśmy, więc bez procentu
+            </dd>
           </div>
         ) : null}
         {kw ? (
@@ -138,8 +134,8 @@ export function PerspektywaCeny({
               </dd>
             ) : (
               <dd data-testid="analogie-bez-przewagi">
-                po 24 h kończyły się podobnie często wzrostem i spadkiem: brak przewagi (poniżej 60%
-                w każdą stronę)
+                agent oparty na podobnych sytuacjach nie zgaduje kierunku lepiej niż zwykła częstość
+                wzrostów, więc bez liczby
               </dd>
             )}
             {an.przewaga && an.mediana !== null ? (

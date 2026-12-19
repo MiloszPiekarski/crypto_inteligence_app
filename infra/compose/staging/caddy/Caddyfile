@@ -9,7 +9,12 @@
 api.goatcash.app:443 {
 	tls /etc/caddy/tls/origin.pem /etc/caddy/tls/origin.key
 	encode zstd gzip
-	header -Server
+	header {
+		-Server
+		# Audyt 19.12.2026 (D, decyzja S46): staging z sygnałami jest dla właściciela, nie dla
+		# wyszukiwarek (ADR-0011: „wyłącznie na użytek właściciela”).
+		X-Robots-Tag "noindex, nofollow"
+	}
 	reverse_proxy api:8000 {
 		# G6p2: adres klienta do limitów per IP (recenzja B, ustalenie 5). Wartość zawsze
 		# nadpisana z CF-Connecting-IP (Cloudflare ją ustawia, a 443 wpuszczamy tylko
@@ -34,6 +39,8 @@ app.goatcash.app:443 {
 		X-Content-Type-Options "nosniff"
 		Cross-Origin-Opener-Policy "same-origin"
 		Cross-Origin-Resource-Policy "same-origin"
+		# Audyt 19.12.2026 (D, decyzja S46): staging bez indeksowania (także pliki statyczne).
+		X-Robots-Tag "noindex, nofollow"
 		# Drugi audyt E12b, U1 i D2: Cloudflare przy włączonym Web Analytics wstrzykiwał do HTML
 		# skrypt static.cloudflareinsights.com (tylko przy przeglądarkowych nagłówkach).
 		# `no-transform` zabrania pośrednikom zmiany treści, więc D2 nie zależy od ustawienia

@@ -5,7 +5,7 @@
  * w przeglądarce). Tu tylko przeliczenia jednostek z liczb API (cena = zamknięcie · e^x,
  * strata na kapitale z VaR) i odczyt faktów dowodów agentów.
  */
-import { szansaDoPokazania } from "@/lib/sygnaly";
+import { AGENCI_Z_PRZEWAGA, szansaDoPokazania } from "@/lib/sygnaly";
 import type { Evidence, Outlook } from "@/lib/typy";
 
 export type ZakresCeny = { od: number; srodek: number; do: number };
@@ -46,14 +46,11 @@ export function ryzykoKwotowo(
   return { kapital, var95: strataNaKapitale(v, kapital), cvar95: strataNaKapitale(c, kapital) };
 }
 
-/** Reżim z pewnością modelu: prawdopodobieństwo rozpoznanego stanu z filtra HMM agenta Reżim. */
-export function rezimZPewnoscia(
-  dowodRezimu: Evidence | undefined,
-): { rezim: string; pewnosc: number } | null {
+/** Rozpoznany stan rynku agenta Reżim, bez liczby: prawdopodobieństwo stanu z filtra HMM nie ma
+ * sprawdzonej trafności (audyt 19.12.2026, C2; decyzja S46). */
+export function rezimRozpoznany(dowodRezimu: Evidence | undefined): { rezim: string } | null {
   const r = dowodRezimu?.regime_view;
-  if (!r) return null;
-  const p = liczbaFaktu(dowodRezimu, `prob_${r}`);
-  return p === null || p < 0 || p > 1 ? null : { rezim: r, pewnosc: p };
+  return r ? { rezim: r } : null;
 }
 
 export type Analogie = {
@@ -83,6 +80,8 @@ export function analogie(dowodHistoryczny: Evidence | undefined): Analogie | nul
     wzrosty: up,
     spadki: k - up,
     mediana: typeof q50 === "number" && Number.isFinite(q50) ? Math.expm1(q50) : null,
-    przewaga: szansaDoPokazania(udzialWzrostow(up, k)),
+    // recenzja S26, B1: licznik wzrostów to kierunek agenta Historyczny, więc tylko przy
+    // potwierdzonej przewadze tego agenta (`AGENCI_Z_PRZEWAGA`, dziś żaden) i od 60%
+    przewaga: AGENCI_Z_PRZEWAGA.has("historical") && szansaDoPokazania(udzialWzrostow(up, k)),
   };
 }
