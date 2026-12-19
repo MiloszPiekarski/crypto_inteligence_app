@@ -112,6 +112,25 @@ w hossie (2021) i dłuższe terminy, a **nie rozwiązuje okresów bez premii** (
   spot na Deribit (BTC_USDC, 0,02% / 0,05%) ma mniejszą płynność. Nie sprawdzaliśmy
   kontraktów powyżej 120 dni (to byłaby nowa reguła).
 
+## Wyjście w aplikacji (S25, po niezależnej recenzji)
+
+Recenzja S25 (`docs/recenzje/sygnaly-e19-recenzja-s25.md`) wykazała, że wyjście z S24 (sprzedaż
+całej waluty w oknie 07:30–08:00) na Deribit jest niewykonalne w domyślnym koncie: kupiona waluta
+jest depozytem kontraktu do 08:00 (depozyt początkowy kontraktów BTC i ETH: 4% wartości pozycji),
+a opłaty w BTC dają ujemną resztę. Zmierzone na tych samych danych (kontrakty miesięczne
+i kwartalne, `wynik.json`):
+
+| Wyjście                                        | Wejścia | Wynik > 0 | Średnio | Najgorsze | Przy kosztach 0,30% najgorsze | D1         |
+| ---------------------------------------------- | ------- | --------- | ------- | --------- | ----------------------------- | ---------- |
+| całość w oknie 07:30–08:00 (S24)               | 3171    | 100%      | +1,89%  | +0,13%    | +0,07%                        | przechodzi |
+| całość po rozliczeniu, 08:05–08:35             | 3171    | 96,75%    | +1,98%  | −2,69%    | −2,75%                        | nie        |
+| **95% w oknie, 5% po rozliczeniu (aplikacja)** | 3171    | 100%      | +1,90%  | +0,08%    | +0,02%                        | przechodzi |
+
+Po rozliczeniu pozycja jest 30 minut bez zabezpieczenia (spot wobec ceny rozliczenia do ±3%),
+więc całość po rozliczeniu odpada. Wyjście 95/5 trzyma depozyt powyżej 4% i ma 5% narażenia po
+rozliczeniu; różnica od ceny rozliczenia najwyżej 0,21%. Sprzedaż na Deribit (nie na Binance)
+i cała kolejność nie były wykonane na żywo: plan każe przejść ją najpierw na testnecie.
+
 ## Decyzja i dalej (S44)
 
 - D1 przechodzi, więc zgodnie z preregistracją typ „kontrakt z datą wygaśnięcia” rozszerzamy

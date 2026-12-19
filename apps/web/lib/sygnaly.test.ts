@@ -384,6 +384,55 @@ describe("kontrakty kwartalne (S12a)", () => {
       `zostało 10 dni (najmniej ${q.min_days})`,
     );
     expect(kwartalnyBrak({ ...q, no_signal: "za_dlugo", days: 150 })).toContain("ponad 120 dni");
+    expect(kwartalnyBrak(q)).toContain(`${q.contract} (Binance)`);
+    expect(kwartalnyBrak({ ...q, exchange: "deribit", contract: "BTC-26MAR27" })).toContain(
+      "BTC-26MAR27 (Deribit): brak sygnału",
+    );
+  });
+
+  it("Deribit (S25): zakup i sprzedaż na Deribit, depozyt bez dopłat, wyjście 95% w oknie i reszta po", () => {
+    const b = teraz.quarterly.find((x) => x.signal);
+    if (!b) throw new Error("brak atrapy");
+    const q: typeof b = {
+      ...b,
+      exchange: "deribit",
+      contract_type: "inverse",
+      contract: "BTC-26MAR27",
+      asset: "BTC",
+      exit_in_window: 0.95,
+      test_exit_gap: 0.002138,
+      expiry: "2027-03-26T08:00:00Z",
+    };
+    const k = krokiKwartalne(q, "UTC");
+    expect(k).toHaveLength(7);
+    expect(k[0]).toContain("Na Deribit kup BTC na rynku spot (para BTC_USDT)");
+    expect(k[0]).toContain("USDT (ceny spot z Binance");
+    expect(k[0]).toContain("nie na Binance");
+    expect(k[1]).toContain("sprzedaj kontrakt BTC-26MAR27");
+    expect(k[1]).toContain("kontrakt BTC ma wartość 10 USD");
+    expect(k[1]).toContain("rozlicza się w BTC, nie w USDT");
+    expect(k[2]).toContain("osobnego subkonta");
+    expect(k[2]).toContain("konto nie wymaga dopłat");
+    expect(k[2]).not.toContain("2,5×");
+    expect(k[3]).toContain("tylko jedna noga");
+    expect(k[4]).toContain("Do 26.03.2027, 07:30 UTC");
+    expect(k[4]).toContain("średniej indeksu Deribit z ostatnich 30 minut");
+    // recenzja B1/B2: nie całość w oknie (depozyt ≥ 4%), miejsce sprzedaży, reszta dodatnia po
+    expect(k[5]).toContain("sprzedawaj na Deribit (BTC_USDT)");
+    expect(k[5]).toContain("za łącznie 95% wartości kontraktu w USD");
+    expect(k[5]).toContain("co najmniej 4%");
+    expect(k[6]).toContain("Od 26.03.2027, 08:05 UTC do 26.03.2027, 08:35 UTC");
+    expect(k[6]).toContain("całą resztę BTC");
+    expect(k[6]).toContain("najwyżej o 0,21%");
+    expect(k[6]).toContain("testnecie Deribit");
+    expect(k.join(" ")).not.toContain("dokup");
+    expect(kwartalnySlowami(q, "UTC")).toContain("od całego zaangażowanego kapitału, bo depozytem");
+    expect(kwartalnySlowami(b, "UTC")).toContain("od wartości jednej nogi, nie od całego");
+    // ETH: 1 USD na kontrakt; Binance bez zmian (USDⓈ-M, depozyt 2,5×)
+    expect(krokiKwartalne({ ...q, asset: "ETH", contract: "ETH-26MAR27" }, "UTC")[1]).toContain(
+      "kontrakt ETH ma wartość 1 USD",
+    );
+    expect(krokiKwartalne(b, "UTC")[1]).toContain("(USDⓈ-M)");
   });
 });
 

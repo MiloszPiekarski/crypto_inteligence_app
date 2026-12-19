@@ -161,6 +161,7 @@
     {
       "asset": "BTC",
       "exchange": "binance",
+      "contract_type": "linear",
       "contract": "BTCUSDT_270326",
       "expiry": "2027-03-26T08:00:00Z",
       "as_of": "2026-12-05T11:00:00Z",
@@ -189,6 +190,7 @@
     {
       "asset": "ETH",
       "exchange": "binance",
+      "contract_type": "linear",
       "contract": "ETHUSDT_270326",
       "expiry": "2027-03-26T08:00:00Z",
       "as_of": "2026-12-05T11:00:00Z",

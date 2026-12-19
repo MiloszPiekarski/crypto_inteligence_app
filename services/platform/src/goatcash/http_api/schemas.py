@@ -908,11 +908,18 @@ class CarryTypeInfo(Model):
 class QuarterlyPlan(Model):
     """Kup spot, sprzedaj kontrakt kwartalny, trzymaj do wygaśnięcia (S12a, decyzja S28): zysk
     znany przy wejściu; sygnał tylko przy premii po kosztach ≥ progu w skali roku i 14–120 dniach
-    do wygaśnięcia (w teście zysk w 100% takich wejść)."""
+    do wygaśnięcia (w teście zysk w 100% takich wejść). Od S25 także Deribit (kontrakty
+    miesięczne i kwartalne rozliczane w BTC/ETH, test S24)."""
 
     asset: Symbol
-    exchange: Literal["binance"]
-    contract: str = Field(description="kontrakt kwartalny USDT-M, np. BTCUSDT_270326")
+    exchange: Literal["binance", "deribit"]
+    contract_type: Literal["linear", "inverse"] = Field(
+        description="linear: USDT-M (Binance); inverse: wartość w USD, rozliczenie w BTC/ETH "
+        "(Deribit; depozyt w BTC/ETH na Deribit zabezpiecza kontrakt bez dopłat)"
+    )
+    contract: str = Field(
+        description="kontrakt z datą wygaśnięcia, np. BTCUSDT_270326, BTC-26MAR27"
+    )
     expiry: Timestamp = Field(
         description="wygaśnięcie 08:00 UTC (rozliczenie: średnia indeksu z 07:30–08:00)"
     )
@@ -928,7 +935,7 @@ class QuarterlyPlan(Model):
     threshold_annual: float = Field(gt=0, description="próg sygnału w skali roku")
     min_days: int = Field(ge=1, description="najmniej dni do wygaśnięcia przy sygnale")
     max_days: int = Field(ge=1, description="najwięcej dni do wygaśnięcia przy sygnale")
-    cost: float = Field(ge=0, description="koszty czterech stron zleceniami z limitem")
+    cost: float = Field(ge=0, description="koszty obu nóg i opłata za rozliczenie")
     test_entries: int = Field(ge=1, description="wejścia z premią ≥ progu w teście")
     test_contracts: int = Field(ge=1)
     test_positive: float = Field(ge=0, le=1, description="odsetek wejść z zyskiem w teście")
@@ -936,14 +943,22 @@ class QuarterlyPlan(Model):
     test_min: float = Field(description="najgorszy wynik w teście")
     test_worst_short: float = Field(
         ge=0,
-        description="najgorszy ruch przeciw krótkiej nodze w teście (zamknięcia godzinowe, "
-        "dolne oszacowanie): tyle depozytu potrzeba bez zabezpieczenia spotem",
+        description="najgorszy ruch przeciw krótkiej nodze w teście w USD (zamknięcia "
+        "godzinowe, dolne oszacowanie); na Binance tyle depozytu w USDT potrzeba bez "
+        "zabezpieczenia spotem, na Deribit przy depozycie w walucie kontraktu nie dotyczy",
     )
     test_exit_gap: float = Field(
-        ge=0, description="najwięcej: sprzedaż spotu w oknie rozliczenia vs cena rozliczenia"
+        ge=0, description="najwięcej: sprzedaż spotu przy wyjściu z planu vs cena rozliczenia"
     )
     test_from: date
     test_to: date
+    exit_in_window: float | None = Field(
+        default=None,
+        gt=0,
+        le=1,
+        description="Deribit: część wartości kontraktu sprzedawana w oknie rozliczenia, reszta "
+        "po rozliczeniu (zostaje jako depozyt); Binance: brak (całość w oknie)",
+    )
 
 
 class SignalsNow(Model):

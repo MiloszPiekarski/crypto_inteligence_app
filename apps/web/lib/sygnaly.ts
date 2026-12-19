@@ -585,6 +585,7 @@ export function prognozaFundingu(
  */
 export function krokiKwartalne(q: QuarterlyPlan, strefa: string): string[] {
   const okno = new Date(new Date(q.expiry).getTime() - 30 * 60_000).toISOString();
+  if (q.contract_type === "inverse") return krokiOdwrotne(q, strefa, okno);
   return [
     `Na Binance kup ${q.asset} na rynku spot (zlecenie z limitem, około ${cenaZLiczby(q.spot)} USDT; ` +
       `ceny z ${czas(q.as_of, strefa)}).`,
@@ -604,12 +605,73 @@ export function krokiKwartalne(q: QuarterlyPlan, strefa: string): string[] {
   ];
 }
 
+/** Nazwa giełdy kontraktu z datą wygaśnięcia (S12a: Binance, S25: Deribit). */
+export const GIELDA_KWARTALNA: Record<QuarterlyPlan["exchange"], string> = {
+  binance: "Binance",
+  deribit: "Deribit",
+};
+
+/** Wartość jednego kontraktu Deribit w USD (BTC: 10 USD, ETH: 1 USD; API Deribit 19.12.2026). */
+const KONTRAKT_DERIBIT_USD: Record<string, number> = { BTC: 10, ETH: 1 };
+
+/**
+ * Kontrakt z datą wygaśnięcia na Deribit (krok S25, decyzja S45; test S24, niezależna recenzja
+ * S25): kontrakt ma wartość w USD i rozlicza się w BTC/ETH („odwrotny”). Waluta kupiona na
+ * Deribit (bez przelewu: do jego końca pozycja nie byłaby zabezpieczona) zostaje na osobnym
+ * subkoncie jako depozyt kontraktu; stan konta to wartość kontraktu / jego cena w BTC/ETH, przy
+ * dźwigni 1×, więc do dnia wygaśnięcia bez dopłat. Wyjście (recenzja B1, B2): w oknie
+ * rozliczenia sprzedajesz walutę za `exit_in_window` (95%) wartości kontraktu, reszta zostaje
+ * jako depozyt (Deribit: depozyt początkowy kontraktów BTC i ETH 4%) i idzie do sprzedaży po
+ * rozliczeniu; reszta jest dodatnia także po opłatach w BTC. Sprzedaż całości po rozliczeniu
+ * w teście dawała straty do −2,7% (pozycja bez zabezpieczenia przez 30 minut), dlatego nie.
+ */
+function krokiOdwrotne(q: QuarterlyPlan, strefa: string, okno: string): string[] {
+  const usd = KONTRAKT_DERIBIT_USD[q.asset];
+  const wielkosc = usd ? ` (kontrakt ${q.asset} ma wartość ${usd} USD)` : "";
+  const w = q.exit_in_window ?? 0.95;
+  const wyg = new Date(q.expiry).getTime();
+  const po = new Date(wyg + 5 * 60_000).toISOString();
+  const koniec = new Date(wyg + 35 * 60_000).toISOString();
+  const para = `${q.asset}_USDT`;
+  return [
+    `Na Deribit kup ${q.asset} na rynku spot (para ${para}) zleceniem z limitem, około ` +
+      `${cenaZLiczby(q.spot)} USDT (ceny spot z Binance z ${czas(q.as_of, strefa)}). Kupuj na ` +
+      "Deribit, nie na Binance: do końca przelewu pozycja nie byłaby zabezpieczona.",
+    `Na tym samym subkoncie sprzedaj kontrakt ${q.contract} o wartości w USD równej ilości ` +
+      `${q.asset} × cena kontraktu${wielkosc}, zlecenie z limitem, około ` +
+      `${cenaZLiczby(q.future)} USD. Kontrakt rozlicza się w ${q.asset}, nie w USDT.`,
+    `Depozyt: użyj osobnego subkonta tylko na ten plan i zostaw na nim kupione ${q.asset}. Stan ` +
+      `konta to wartość kontraktu / jego bieżąca cena w ${q.asset} (dźwignia 1×): gdy cena ` +
+      "rośnie, strata kontraktu jest pokryta wzrostem wartości depozytu, więc do dnia " +
+      "wygaśnięcia konto nie wymaga dopłat. Nie wypłacaj tego depozytu.",
+    "Jeśli wypełni się tylko jedna noga, anuluj drugą i zamknij pierwszą: nie zostawiaj jednej nogi.",
+    `Do ${czas(okno, strefa)} nic nie rób: ruch ceny się znosi. Kontrakt rozliczy się sam ` +
+      `w ${q.asset} o ${czas(q.expiry, strefa)} po średniej indeksu Deribit z ostatnich 30 minut.`,
+    `Między ${czas(okno, strefa)} a ${czas(q.expiry, strefa)} sprzedawaj na Deribit (${para}) ` +
+      `${q.asset} w równych częściach za łącznie ${procent(w, 0)} wartości kontraktu w USD. ` +
+      `Reszta zostaje jako depozyt kontraktu do rozliczenia (Deribit wymaga co najmniej 4% ` +
+      "wartości pozycji); nie sprzedawaj więcej, bo konto zbliży się do likwidacji.",
+    `Od ${czas(po, strefa)} do ${czas(koniec, strefa)} sprzedaj w równych częściach całą resztę ` +
+      `${q.asset} z subkonta (po opłatach zostaje dodatnia; dostajesz USDT, którego kurs do USD ` +
+      "zwykle różni się o mniej niż 0,1%). W teście tak wykonane wyjście " +
+      `(ceny spot Binance) różniło się od ceny rozliczenia najwyżej o ${procent(q.test_exit_gap, 2)}; ` +
+      "sprzedaży na Deribit test nie mierzył, a całej kolejności nikt jeszcze nie wykonał na żywo: " +
+      "przejdź ją najpierw na testnecie Deribit.",
+  ];
+}
+
 /** Zysk znany przy wejściu i wynik testu słowami (liczby z API i z raportu S12a). */
 export function kwartalnySlowami(q: QuarterlyPlan, strefa: string): string {
+  // Deribit (S25, recenzja D3): kontrakt nie wymaga depozytu poza kupioną walutą, więc procent
+  // jest od całego zaangażowanego kapitału; na Binance depozyt kontraktu jest osobno
+  const od =
+    q.contract_type === "inverse"
+      ? "od całego zaangażowanego kapitału, bo depozytem kontraktu jest kupiona waluta"
+      : "od wartości jednej nogi, nie od całego zaangażowanego kapitału";
   return (
     `Zysk znany przy wejściu: ${procent(q.locked, 2)} wartości jednej nogi do ` +
     `${czas(q.expiry, strefa)} (po kosztach ${procent(q.cost, 2)}; ${procent(q.annual, 1)} ` +
-    `w skali roku, od wartości jednej nogi, nie od całego zaangażowanego kapitału). W teście ` +
+    `w skali roku, ${od}). W teście ` +
     `(${dataDnia(q.test_from)}–${dataDnia(q.test_to)}) ${q.test_entries} takich wejść z ` +
     `${q.test_contracts} kontraktów (wejścia w jednym kontrakcie są od siebie zależne): zysk ` +
     `w ${procent(q.test_positive, 0)}, średnio ${procent(q.test_mean, 2)}, najgorszy ` +
@@ -620,16 +682,17 @@ export function kwartalnySlowami(q: QuarterlyPlan, strefa: string): string {
 /** Brak sygnału kontraktu kwartalnego z powodem i aktualną premią (progi z API). */
 export function kwartalnyBrak(q: QuarterlyPlan): string {
   const premia = `premia po kosztach ${procent(q.annual, 1)} w skali roku`;
+  const k = `${q.contract} (${GIELDA_KWARTALNA[q.exchange]})`;
   if (q.no_signal === "za_krotko") {
-    return `${q.contract}: brak sygnału, do wygaśnięcia zostało ${liczba(q.days, 0)} dni (najmniej ${q.min_days}).`;
+    return `${k}: brak sygnału, do wygaśnięcia zostało ${liczba(q.days, 0)} dni (najmniej ${q.min_days}).`;
   }
   if (q.no_signal === "za_dlugo") {
     return (
-      `${q.contract}: brak sygnału, do wygaśnięcia ponad ${q.max_days} dni ` +
+      `${k}: brak sygnału, do wygaśnięcia ponad ${q.max_days} dni ` +
       `(${liczba(q.days, 0)}); ${premia}.`
     );
   }
-  return `${q.contract}: brak sygnału, ${premia} (próg ${procent(q.threshold_annual, 0)}).`;
+  return `${k}: brak sygnału, ${premia} (próg ${procent(q.threshold_annual, 0)}).`;
 }
 
 /**
