@@ -99,6 +99,13 @@ jest wyraźnie lepszy od rzutu monetą, nie jest pokazywany.
 
 ## Zmiany
 
+- **19.12.2026 (decyzja S47, prośba właściciela „poprawność wyników ma być na poziomie 75% co
+  najmniej”):** każda liczba i twierdzenie na stronie spełnia definicję z
+  `docs/praca/plan-75.md`, pkt 1 (twierdzenie: trafność ≥ 78%, dolna granica ≥ 0,75, każdy
+  wariant i rok, nietrywialność i przypisanie; prawdopodobieństwo: kalibracja ±3 pkt w koszykach;
+  rozliczenie mechaniczne osobno). Progi z pkt 2 i 4 tego ADR (60%, 55%) zostają warunkiem
+  minimalnym dla planu kierunkowego, a trafność typu musi dodatkowo spełnić definicję S47; przy
+  niej sygnału kierunku dziś nie ma.
 - **16.12.2026 (ADR-0012, W1, decyzja właściciela):** w Mózgu AI (etapy E20–E21) warunek
   z punktu 2 („żadnych wyników w okolicy 50% pewności”) realizuje zasada pewności
   przewagi: karta A/B tylko przy 5. percentylu oczekiwanego wyniku po kosztach > 0, czyli
