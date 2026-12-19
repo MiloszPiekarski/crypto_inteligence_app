@@ -24,6 +24,7 @@ Wynik: słownik (JSON) i tekst Markdown. Progi G20a liczy `verdict`; raport nicz
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 from collections import Counter, defaultdict
@@ -533,6 +534,7 @@ def build_report(  # noqa: PLR0913
         ),
         "liquidations": dict(scan.liquidations),
         "liquidation_sampling": liquidation_sampling(scan.liquidation_keys),
+        "liquidation_rest": liquidation_rest(root, scan.liquidation_keys, since, now_ms),
         "news": dict(sorted(scan.news.items())),
         "history": hist,
         "derivs_history": derivs_report(history_root, now_ms),
@@ -540,6 +542,44 @@ def build_report(  # noqa: PLR0913
     }
     report["verdict"] = verdict(report)
     return report
+
+
+def liquidation_rest(
+    root: Path,
+    ws_keys: set[tuple[str, str, int, str, str]],
+    since_ms: int,
+    until_ms: int,
+) -> dict[str, int | float | None]:
+    """Pełne likwidacje OKX z REST (`liqrest`) a kanał WebSocket w tym samym oknie: ile zdarzeń
+    REST, ile z nich przyszło też przez WebSocket (para i czas giełdy). Odpowiedź na „czy kanał
+    jest próbkowany” na danych z całego tygodnia, nie z próbki (G20a)."""
+    from goatcash.stream._impl.liq_rest import ARCHIVE_KEY, liq_key  # noqa: PLC0415
+
+    rest: set[tuple[str, int]] = set()
+    seen: set[tuple[str, str, str, str, str]] = set()
+    first: int | None = None
+    for day in _date_dirs(root, ARCHIVE_KEY, since_ms):
+        for path in _files(day):
+            for _url, received, raw in iter_archive(path, ReadStatus()):
+                with contextlib.suppress(ValueError, KeyError, TypeError):
+                    detail = cast(dict[str, Any], json.loads(raw))
+                    key = liq_key(str(detail["instId"]), detail)
+                    ts = int(detail["ts"])
+                    if key in seen or not since_ms <= ts < until_ms:
+                        continue
+                    seen.add(key)
+                    rest.add((str(detail["instId"]).removesuffix("-SWAP"), ts))
+                    first = received if first is None else min(first, received)
+    if first is None:
+        return {"rest": 0, "ws_matched": None, "ws_share": None}
+    covered = {(symbol, ts) for ex, symbol, ts, _p, _s in ws_keys if ex == "okx"}
+    in_window = {r for r in rest if r[1] >= first - 3_600_000}  # REST zna ostatnie ~100/parę
+    matched = sum(1 for r in in_window if r in covered)
+    return {
+        "rest": len(in_window),
+        "ws_matched": matched,
+        "ws_share": round(matched / len(in_window), 4) if in_window else None,
+    }
 
 
 def liquidation_sampling(
@@ -704,6 +744,8 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- likwidacje: {report['liquidations']} (OKX to próbka, decyzja M29); próbkowanie "
         f"(bez powtórzeń: liczba, sekundy z likwidacją jednej pary, maks. na sekundę, sekundy "
         f"z kilkoma, najmniejszy odstęp w parze): {report['liquidation_sampling']}",
+        f"- likwidacje OKX z REST a WebSocket (pełne zdarzenia, ile doszło też kanałem): "
+        f"{report.get('liquidation_rest')}",
         f"- newsy (nowe wpisy na źródło, decyzja M36): {report['news']}",
         f"- archiwum Parquet (decyzja M38, dni ze znacznikiem): {report.get('parquet_days')}",
         "",

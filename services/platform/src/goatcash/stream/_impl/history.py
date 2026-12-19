@@ -670,9 +670,11 @@ async def keep_derivs(  # noqa: PLR0913
 
 
 def _log_derivs_end(task: asyncio.Task[None]) -> None:
+    """Zadania poboczne (derywaty, likwidacje REST) nie zatrzymują świec: tylko log."""
     if not task.cancelled() and task.exception() is not None:
         LOG.error(
-            "derywaty: zadanie zakończone wyjątkiem %r (historia działa dalej)", task.exception()
+            "historia: zadanie poboczne zakończone wyjątkiem %r (świece działają dalej)",
+            task.exception(),
         )
 
 
@@ -683,7 +685,7 @@ def _log_news_end(task: asyncio.Task[None]) -> None:
         )
 
 
-def run_history_from_args(  # noqa: PLR0913, PLR0917
+def run_history_from_args(  # noqa: PLR0913, PLR0915, PLR0917
     out: Path,
     pairs: int | None,
     since: str,
@@ -767,6 +769,7 @@ def run_history_from_args(  # noqa: PLR0913, PLR0917
             # derywaty nie mogą zatrzymać świec (jak newsy): tylko log
             derivs_task.add_done_callback(_log_derivs_end)
             news_task: asyncio.Task[None] | None = None
+            liq_task: asyncio.Task[None] | None = None
             if news_root is not None:
                 from goatcash.stream._impl.archive import RawArchive  # noqa: PLC0415
                 from goatcash.stream._impl.news import (  # noqa: PLC0415
@@ -781,9 +784,24 @@ def run_history_from_args(  # noqa: PLR0913, PLR0917
                 )
                 # newsy nie mogą zatrzymać historii (recenzja M36): tylko log, bez restartu
                 news_task.add_done_callback(_log_news_end)
+                from goatcash.stream._impl.liq_rest import (  # noqa: PLC0415
+                    LiqRestCollector,
+                    keep_liq_rest,
+                )
+
+                # pełne likwidacje OKX z REST: kanał WebSocket jest próbkowany (pomiar 19.12.2026)
+                liq_task = asyncio.create_task(
+                    keep_liq_rest(
+                        LiqRestCollector(RawArchive(news_root), feed.symbols),
+                        fetchers["okx"],
+                        stop=stop,
+                        now_ms=wall_clock_ms,
+                    )
+                )
+                liq_task.add_done_callback(_log_derivs_end)
             stopped = asyncio.create_task(stop.wait())
             await asyncio.wait([work, stopped], return_when=asyncio.FIRST_COMPLETED)
-            for task in (work, news_task, derivs_task):
+            for task in (work, news_task, derivs_task, liq_task):
                 if task is not None and not task.done():
                     task.cancel()
             if news_task is not None:
@@ -791,6 +809,9 @@ def run_history_from_args(  # noqa: PLR0913, PLR0917
                     await news_task
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await derivs_task
+            if liq_task is not None:
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await liq_task
             with contextlib.suppress(asyncio.CancelledError):
                 await work  # wyjątek z pracy kończy proces kodem != 0 (restart Dockera)
             stopped.cancel()
