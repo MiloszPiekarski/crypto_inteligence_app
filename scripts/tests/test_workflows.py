@@ -437,7 +437,8 @@ def test_staging_admin_is_manual_fixed_and_keeps_email_out_of_logs() -> None:
     assert "ROLLBACK;" in run
     assert 'grep -qx "zatwierdzone"' in run
     logi = str(by_name["uprawnienia plików logów kontenerów (#139)"]["run"])
-    assert "docker run --rm --network none" in logi
+    assert "docker run --rm --network none --user 0:0" in logi
+    assert "! grep -q \"cannot statx\"" in logi
     assert "/srv/goatcash/docker/containers:/c:ro" in logi
     assert 'stat -c "%a %u:%g %n"' in logi
     for forbidden in ("cat /c", "head /c", "jq", "grep -r", "SOPS_AGE_KEY", "deploy.sh", "rsync"):
