@@ -54,11 +54,6 @@ export function porownanieBriera(brier: number, odniesienie: number): string {
 /** Trafność po ludzku (poprawki interfejsu 10.12.2026, punkt 7): jak agent wypadł na tle
  * zwykłej częstości wzrostów, bez nazw metryk. Ta sama różnica Briera co w szczegółach. */
 export const PROG_TAK_SAMO = 0.01;
-/** Audyt 19.12.2026 (C4, decyzja S46): różnica Briera poniżej 5% nie jest dowodem przewagi
- * (prognozy 20 par z jednego dnia są skorelowane, testu istotności nie liczymy), więc słowo
- * „lepiej” bez zastrzeżenia dopiero od 5%. */
-export const PROG_PRZEWAGI = 0.05;
-
 export function trafnoscPoLudzku(blok: MetricsBlock, naZywo = false): string | null {
   const kiedy = naZywo ? "W prognozach sprawdzonych na żywo" : "W historii";
   if (blok.brier !== null && blok.brier_baseline_freq !== null) {
@@ -72,10 +67,9 @@ export function trafnoscPoLudzku(blok: MetricsBlock, naZywo = false): string | n
       return `${kiedy} ten agent zgadywał kierunek tak samo jak zwykła częstość wzrostów, czyli nie lepiej niż rzut monetą.`;
     if (roznica < 0)
       return `${kiedy} ten agent zgadywał kierunek gorzej niż zwykła częstość wzrostów.`;
-    const ile = procent(roznica, 1);
-    return roznica < PROG_PRZEWAGI
-      ? `${kiedy} ten agent zgadywał kierunek minimalnie lepiej niż zwykła częstość wzrostów (Brier niższy o ${ile}): za mało, żeby mówić o przewadze.`
-      : `${kiedy} ten agent zgadywał kierunek lepiej niż zwykła częstość wzrostów (Brier niższy o ${ile}; bez testu istotności).`;
+    // S47 (audyt planu 19.12.2026, W 2.1): „lepiej” tylko z testem istotności po dniach, którego
+    // panel nie ma, więc bez tego słowa; liczby są w szczegółach
+    return `${kiedy} nie wykazano, że ten agent zgaduje kierunek lepiej niż zwykła częstość wzrostów (Brier niższy o ${procent(roznica, 1)}, bez testu istotności).`;
   }
   if (blok.coverage_90 !== null && Number.isFinite(blok.coverage_90)) {
     return `${kiedy} w jego zakresie „9 na 10” mieściło się ${procent(blok.coverage_90, 0)} wyników (cel: ok. 90%).`;
@@ -135,7 +129,24 @@ function Trafnosc({ metryki }: { metryki: AgentMetrics | null }) {
   );
 }
 
-function Wniosek({ d }: { d: Evidence }) {
+/** Zmierzone pokrycia zakresu 90% agenta (test historyczny i na żywo, gdy zmierzone). */
+export function pokryciaZakresu(m: AgentMetrics | null): number[] {
+  return blokiTrafnosci(m)
+    .map((t) => t.blok.coverage_90)
+    .filter((c): c is number => c !== null && Number.isFinite(c));
+}
+
+/** S47 (audyt planu 19.12.2026, poz. 10–12): „9 na 10” tylko, gdy każde zmierzone pokrycie
+ * zakresu 90% mieści się w 87–93%; inaczej zakres pod nazwą, z tym, co naprawdę obejmował. */
+export function opisZakresu(pokrycie: number[]): string {
+  if (pokrycie.length === 0) return "Zakres modelu na 24 h (pokrycia jeszcze nie zmierzono):";
+  const najgorsze = pokrycie.reduce((a, b) => (Math.abs(b - 0.9) > Math.abs(a - 0.9) ? b : a));
+  if (pokrycie.every((c) => c >= 0.87 && c <= 0.93))
+    return "Zmiana ceny w 24 h w 9 na 10 przypadków:";
+  return `Zakres modelu na 24 h (miał obejmować 9 na 10 wyników, a obejmował ${procent(najgorsze, 0)}):`;
+}
+
+function Wniosek({ d, pokrycie }: { d: Evidence; pokrycie: number[] }) {
   return (
     <div className="stos-maly">
       {/* recenzja S26, B1: liczba tylko dla agenta z potwierdzoną przewagą (dziś żaden) */}
@@ -151,8 +162,8 @@ function Wniosek({ d }: { d: Evidence }) {
         </p>
       ) : null}
       {d.quantiles ? (
-        <p>
-          Zmiana ceny w 24 h w 9 na 10 przypadków: od{" "}
+        <p data-testid="agent-zakres">
+          {opisZakresu(pokrycie)} od{" "}
           <span className="liczby">{procent(zwrotProsty(d.quantiles.q05), 1)}</span> do{" "}
           <span className="liczby">{procent(zwrotProsty(d.quantiles.q95), 1)}</span>.
         </p>
@@ -209,7 +220,7 @@ export function KartaAgenta({
         />
       ) : (
         <>
-          <Wniosek d={dowod} />
+          <Wniosek d={dowod} pokrycie={pokryciaZakresu(metryki)} />
           <Trafnosc metryki={metryki} />
           <details>
             <summary>Na czym opiera się ta ocena</summary>

@@ -190,6 +190,13 @@ export function szansaDoPokazania(p: number | null | undefined): boolean {
   return typeof p === "number" && Number.isFinite(p) && Math.max(p, 1 - p) >= PROG_WLASCICIELA;
 }
 
+/** Decyzja S47 (właściciel 19.12.2026: „poprawność wyników ma być na poziomie 75% co
+ * najmniej”; definicja po niezależnym audycie, `docs/praca/plan-75.md`): twierdzenie kategoryczne
+ * („wahania będą większe”, „znak stawki dodatni”) pokazujemy tylko przy trafności poza próbą co
+ * najmniej 78% (dolna granica ≥ 75%) i co najmniej 72% w każdym roku. */
+export const TRAFNOSC_TWIERDZENIA = 0.78;
+export const TRAFNOSC_ROKU = 0.72;
+
 /** Agenci z przewagą kierunku potwierdzoną na żywo: ten sam zbiór co `DIRECTION_PROVEN`
  * w `services/platform/src/goatcash/fusion/_impl/assessment.py` (pilnuje test). Dziś żaden
  * (audyt 19.12.2026, C3; recenzja S26, B1; decyzja S46). */
@@ -495,7 +502,12 @@ export function pewnePrognozy(
     ...publikacjaMakro(c, okres, strefa),
     ...zdaniaHoryzontu(c, asset, kiedy, okres, quote),
   ];
-  if (c.volatility_higher !== null && c.volatility_accuracy !== null) {
+  // S47: prognoza wahań (64–66% w teście) poniżej progu twierdzeń kategorycznych, więc bez niej
+  if (
+    c.volatility_higher !== null &&
+    c.volatility_accuracy !== null &&
+    c.volatility_accuracy >= TRAFNOSC_TWIERDZENIA
+  ) {
     out.push(
       `W najbliższej dobie wahania będą ${c.volatility_higher ? "większe" : "mniejsze"} niż ` +
         `mediana z ostatnich 30 dni (ta prognoza trafiała w ${procent(c.volatility_accuracy, 0)} ` +
@@ -628,7 +640,14 @@ export function prognozaFundingu(
         `${BEZ_FUNDINGU}).`,
     );
   }
-  if (f.sign) {
+  // S47: znak stawki tylko przy trafności ≥ 78% i ≥ 72% w każdym roku; poniżej mówimy wprost
+  if (f.sign && !(f.sign.measured >= TRAFNOSC_TWIERDZENIA && f.sign.worst_year >= TRAFNOSC_ROKU)) {
+    out.push(
+      `Znaku kolejnej stawki nie podajemy: w teście taka prognoza trafiała w ` +
+        `${procent(f.sign.measured, 1)} przypadków (w najgorszym roku w ${procent(f.sign.worst_year, 1)}), ` +
+        `poniżej progu ${procent(TRAFNOSC_TWIERDZENIA, 0)} dla twierdzeń.`,
+    );
+  } else if (f.sign) {
     out.push(
       `Znak kolejnej stawki (poziom ${procent(f.sign.level, 0)}): ` +
         `${f.sign.positive ? "dodatnia: płacą kupujący kontrakt" : "zerowa albo ujemna: kupujący kontrakt nie płacą"} ` +
