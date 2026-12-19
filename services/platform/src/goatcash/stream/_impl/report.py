@@ -370,9 +370,23 @@ def candle_report(  # noqa: PLR0913
                     (_rel(minutes[t][4], rest[t][4]) for t in both), default=0.0
                 ),
                 "mismatches": mismatches,
+                "gap_ranges": gap_ranges(gaps),
             }
         )
     return out
+
+
+def gap_ranges(gaps: list[int], limit: int = 20) -> list[list[int]]:
+    """Dziury jako przedziały [pierwsza, ostatnia minuta] (audyt 19.12.2026: bez czasu dziur nie
+    da się powiązać ich z wdrożeniami); najdłuższe najpierw, najwyżej `limit`."""
+    ranges: list[list[int]] = []
+    for ts in sorted(gaps):
+        if ranges and ts == ranges[-1][1] + MINUTE_MS:
+            ranges[-1][1] = ts
+        else:
+            ranges.append([ts, ts])
+    ranges.sort(key=lambda r: (r[0] - r[1], r[0]))
+    return ranges[:limit]
 
 
 def history_report(history_root: Path) -> dict[str, Any]:
