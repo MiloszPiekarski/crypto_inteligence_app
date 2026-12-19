@@ -138,6 +138,7 @@ from goatcash.signals._impl.quarterly import (
     QuarterlyReader,
     QuarterlyRow,
     QuarterlyView,
+    load_quarterlies,
     load_quarterly,
     quarterly_views,
 )
@@ -318,6 +319,7 @@ __all__ = [
     "load_funding",
     "load_future_check",
     "load_model",
+    "load_quarterlies",
     "load_quarterly",
     "load_shadow",
     "load_types",

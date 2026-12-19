@@ -1,0 +1,26 @@
+{
+  "source": "ml/sygnaly/s24_deribit.py (historia Deribit; pełny wynik: docs/praca/raport-sygnaly-s24/wynik.json)",
+  "exchange": "deribit",
+  "contract_type": "inverse",
+  "periods": ["month"],
+  "bases": ["BTC", "ETH"],
+  "cost": 0.0024,
+  "threshold_annual": 0.05,
+  "min_days": 14,
+  "max_days": 120,
+  "exit_window": "okno rozliczenia (07:30–08:00 UTC, średnia indeksu Deribit)",
+  "period": {
+    "from": "2020-11-27",
+    "to": "2026-11-27"
+  },
+  "test": {
+    "entries": 3171,
+    "realized_positive": 1.0,
+    "realized_mean": 0.018938,
+    "realized_min": 0.001274,
+    "contracts": 95,
+    "worst_short_max": 3.0719,
+    "worst_short_p99": 2.308,
+    "exit_gap_max": 0.001846
+  }
+}

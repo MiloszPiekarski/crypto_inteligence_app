@@ -3066,7 +3066,8 @@ export interface components {
          * QuarterlyPlan
          * @description Kup spot, sprzedaj kontrakt kwartalny, trzymaj do wygaśnięcia (S12a, decyzja S28): zysk
          *     znany przy wejściu; sygnał tylko przy premii po kosztach ≥ progu w skali roku i 14–120 dniach
-         *     do wygaśnięcia (w teście zysk w 100% takich wejść).
+         *     do wygaśnięcia (w teście zysk w 100% takich wejść). Od S25 także Deribit (kontrakty
+         *     miesięczne i kwartalne rozliczane w BTC/ETH, test S24).
          */
         QuarterlyPlan: {
             /**
@@ -3087,12 +3088,18 @@ export interface components {
             asset: string;
             /**
              * Contract
-             * @description kontrakt kwartalny USDT-M, np. BTCUSDT_270326
+             * @description kontrakt z datą wygaśnięcia, np. BTCUSDT_270326, BTC-26MAR27
              */
             contract: string;
             /**
+             * Contract Type
+             * @description linear: USDT-M (Binance); inverse: wartość w USD, rozliczenie w BTC/ETH (Deribit; depozyt w BTC/ETH na Deribit zabezpiecza kontrakt bez dopłat)
+             * @enum {string}
+             */
+            contract_type: "linear" | "inverse";
+            /**
              * Cost
-             * @description koszty czterech stron zleceniami z limitem
+             * @description koszty obu nóg i opłata za rozliczenie
              */
             cost: number;
             /**
@@ -3102,9 +3109,9 @@ export interface components {
             days: number;
             /**
              * Exchange
-             * @constant
+             * @enum {string}
              */
-            exchange: "binance";
+            exchange: "binance" | "deribit";
             /**
              * Expiry
              * Format: date-time
@@ -3175,7 +3182,7 @@ export interface components {
             test_to: string;
             /**
              * Test Worst Short
-             * @description najgorszy ruch przeciw krótkiej nodze w teście (zamknięcia godzinowe, dolne oszacowanie): tyle depozytu potrzeba bez zabezpieczenia spotem
+             * @description najgorszy ruch przeciw krótkiej nodze w teście w USD (zamknięcia godzinowe, dolne oszacowanie): tyle depozytu w USDT potrzeba bez zabezpieczenia spotem
              */
             test_worst_short: number;
             /**

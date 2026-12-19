@@ -3,6 +3,7 @@ import { Podpowiedz } from "@/components/Podpowiedz";
 import { cenaZLiczby, czas, procent } from "@/lib/format";
 import {
   czynnosc,
+  GIELDA_KWARTALNA,
   type Kapital,
   krokiCarry,
   krokiKwartalne,
@@ -128,15 +129,15 @@ export function PlanTransakcji({
       )}
       {dane.quarterly.length === 0 && (dane.asset === "BTC" || dane.asset === "ETH") ? (
         <p className="drugorzedny" data-testid="plan-kwartalny-brak-danych">
-          Kontrakty kwartalne {dane.asset}: brak świeżych cen z Binance.
+          Kontrakty kwartalne {dane.asset}: brak świeżych cen z Binance i Deribit.
         </p>
       ) : null}
       {dane.quarterly.map((q) =>
         q.signal ? (
           <div key={q.contract} className="stos-maly" data-testid="plan-kwartalny">
             <p className="kino-lead">
-              {q.asset}: kup spot i sprzedaj kontrakt kwartalny {q.contract} (Binance).{" "}
-              {kwartalnySlowami(q, strefa)}
+              {q.asset}: kup spot i sprzedaj kontrakt kwartalny {q.contract} (
+              {GIELDA_KWARTALNA[q.exchange]}). {kwartalnySlowami(q, strefa)}
             </p>
             <ol className="stos-maly">
               {krokiKwartalne(q, strefa).map((k) => (

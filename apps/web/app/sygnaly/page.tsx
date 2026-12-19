@@ -22,6 +22,7 @@ import {
   cienSlowami,
   czynnosc,
   dataDnia,
+  GIELDA_KWARTALNA,
   krokiCarry,
   krokiKwartalne,
   kwartalnyBrak,
@@ -341,7 +342,7 @@ export default async function Sygnaly() {
           </p>
           {t.quarterly.length === 0 ? (
             <p className="drugorzedny" data-testid="kwartalne-brak-danych">
-              Brak świeżych cen kontraktów kwartalnych z Binance.
+              Brak świeżych cen kontraktów kwartalnych z Binance i Deribit.
             </p>
           ) : (
             <ul className="stos" data-testid="kwartalne-teraz">
@@ -349,8 +350,8 @@ export default async function Sygnaly() {
                 q.signal ? (
                   <li key={q.contract} className="karta stos-maly" data-testid="karta-kwartalna">
                     <p className="etykieta-karty">
-                      {q.asset}: kup spot, sprzedaj {q.contract} · zysk{" "}
-                      <span className="liczby">{procent(q.locked, 2)}</span>
+                      {q.asset}: kup spot, sprzedaj {q.contract} ({GIELDA_KWARTALNA[q.exchange]}) ·
+                      zysk <span className="liczby">{procent(q.locked, 2)}</span>
                     </p>
                     <p>{kwartalnySlowami(q, strefa)}</p>
                     <ol className="stos-maly">

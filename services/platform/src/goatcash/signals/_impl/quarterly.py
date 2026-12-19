@@ -8,6 +8,11 @@ premii po kosztach co najmniej 5% w skali roku i 14–120 dniach do wygaśnięci
 archiwum Binance (`ml/sygnaly/kwartalne_eksperyment.py`, wynik w `config/kwartalne.json`) taki
 plan dał zysk w 100% wejść (próg ustalony na tych samych danych). Bez świeżych cen (starszych
 niż 2 h od zamknięcia świecy) planu nie ma.
+
+Od S25 (decyzja S45) ta sama reguła działa też na Deribit (`config/kwartalne-deribit.json`,
+wynik testu S24): kontrakty miesięczne i kwartalne rozliczane w BTC/ETH („odwrotne”). Kupujesz
+B = N / F BTC i sprzedajesz kontrakt o wartości N USD; zysk zamknięty przy wejściu jest ten sam
+(F / S − 1 − koszty), a depozyt w BTC na Deribit nie wymaga dopłat (stan konta N / F_t BTC).
 """
 
 from __future__ import annotations
@@ -26,11 +31,14 @@ from goatcash.signals._impl.store import ReconnectingConnection, make_connector
 
 STALE_MS = 2 * HOUR_MS
 NoSignal = Literal["ponizej_progu", "za_krotko", "za_dlugo"]
+ContractType = Literal["linear", "inverse"]
+CONFIGS = ("kwartalne.json", "kwartalne-deribit.json")  # Binance (S12a), Deribit (S24, S25)
 
 
 @dataclass(frozen=True, slots=True)
 class QuarterlyConfig:
     exchange: str
+    contract_type: ContractType  # linear: USDT-M (Binance); inverse: rozliczany w BTC/ETH
     cost: float
     threshold_annual: float
     min_days: int
@@ -46,13 +54,17 @@ class QuarterlyConfig:
     period_to: date
 
 
-def load_quarterly() -> QuarterlyConfig:
-    text = files("goatcash.signals").joinpath("config/kwartalne.json").read_text("utf-8")
+def load_quarterly(name: str = CONFIGS[0]) -> QuarterlyConfig:
+    text = files("goatcash.signals").joinpath(f"config/{name}").read_text("utf-8")
     doc = cast(dict[str, Any], json.loads(text))
     t = cast(dict[str, Any], doc["test"])
     per = cast(dict[str, str], doc["period"])
+    kind = str(doc.get("contract_type", "linear"))
+    if kind not in ("linear", "inverse"):
+        raise ValueError(f"{name}: nieznany contract_type {kind!r}")
     return QuarterlyConfig(
         exchange=str(doc["exchange"]),
+        contract_type=kind,
         cost=float(doc["cost"]),
         threshold_annual=float(doc["threshold_annual"]),
         min_days=int(doc["min_days"]),
@@ -67,6 +79,11 @@ def load_quarterly() -> QuarterlyConfig:
         period_from=date.fromisoformat(per["from"]),
         period_to=date.fromisoformat(per["to"]),
     )
+
+
+def load_quarterlies() -> tuple[QuarterlyConfig, ...]:
+    """Konfiguracje wszystkich giełd z typem „kontrakt z datą wygaśnięcia” (S12a, S25)."""
+    return tuple(load_quarterly(n) for n in CONFIGS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,10 +154,15 @@ class QuarterlyReader(Protocol):
 
 
 class InMemoryQuarterlyReader:
-    def __init__(self, rows: Sequence[QuarterlyRow]) -> None:
+    """Wiersze jednej giełdy (domyślnie Binance); dla innej giełdy pusto (S25)."""
+
+    def __init__(self, rows: Sequence[QuarterlyRow], exchange: str = "binance") -> None:
         self._rows = list(rows)
+        self._exchange = exchange
 
     def latest(self, quote: str, exchange: str, since_ms: int) -> list[QuarterlyRow]:
+        if exchange != self._exchange:
+            return []
         return [r for r in self._rows if r.ts_ms >= since_ms]
 
 

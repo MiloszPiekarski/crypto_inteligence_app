@@ -74,12 +74,14 @@ def derivatives_job(universe: object) -> object:
 
 
 def quarterly_job(universe: object) -> object:
-    """Premia kontraktów kwartalnych Binance (S12a, decyzja S28) tym samym kontem ingest."""
+    """Premia kontraktów kwartalnych Binance (S12a, decyzja S28) i Deribit (S25, decyzja S45)
+    tym samym kontem ingest."""
     import ccxt  # noqa: PLC0415  # pyright: ignore[reportMissingTypeStubs]
 
     from goatcash.marketdata._impl.derivatives import ccxt_call  # noqa: PLC0415
     from goatcash.marketdata._impl.quarterly import (  # noqa: PLC0415
         BinanceQuarterly,
+        DeribitQuarterly,
         PostgresQuarterlyStore,
         QuarterlyJob,
     )
@@ -88,8 +90,12 @@ def quarterly_job(universe: object) -> object:
 
     assert isinstance(universe, Universe)  # noqa: S101
     client = ccxt_call(ccxt.binance({"enableRateLimit": True}))
+    deribit = ccxt_call(ccxt.deribit({"enableRateLimit": True}))
     store = PostgresQuarterlyStore(connect(env("GOATCASH_DATABASE_URL")), universe.quote.symbol)
-    return QuarterlyJob(BinanceQuarterly(client, client), store)
+    # S25 (decyzja S45): Deribit ze spotem Binance tej samej świecy, jak w teście S24
+    return QuarterlyJob(
+        [BinanceQuarterly(client, client), DeribitQuarterly(deribit, client)], store
+    )
 
 
 def external_job(universe: object) -> object:

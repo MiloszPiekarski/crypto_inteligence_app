@@ -177,11 +177,45 @@ def d3(df: pl.DataFrame) -> dict[str, object]:
     }
 
 
+def config(df: pl.DataFrame) -> dict[str, object]:
+    """Plik typu „kontrakt z datą wygaśnięcia” dla Deribit (S25), w formacie S12a; aplikacja
+    pobiera tylko kontrakty miesięczne i kwartalne (`month`), więc wynik testu też tylko z nich
+    (3171 z 3172 wejść z sygnałem; jedno było w kontrakcie tygodniowym)."""
+    sig = df.filter((pl.col("annual") >= THRESHOLD) & (pl.col("period") == "month"))
+    day = lambda ms: str(np.datetime64(int(ms), "ms").astype("datetime64[D]"))  # noqa: E731
+    return {
+        "source": "ml/sygnaly/s24_deribit.py (historia Deribit; pełny wynik: "
+        "docs/praca/raport-sygnaly-s24/wynik.json)",
+        "exchange": "deribit",
+        "contract_type": "inverse",
+        "periods": ["month"],
+        "bases": sorted(set(df["base"])),
+        "cost": COST,
+        "threshold_annual": THRESHOLD,
+        "min_days": MIN_DAYS,
+        "max_days": MAX_DAYS,
+        "exit_window": "okno rozliczenia (07:30–08:00 UTC, średnia indeksu Deribit)",
+        "period": {"from": day(df["t"].min()), "to": day(df["t"].max())},
+        "test": {
+            "entries": sig.height,
+            "realized_positive": round(float((sig["realized"] > 0).mean()), 4),
+            "realized_mean": round(float(sig["realized"].mean()), 6),
+            "realized_min": round(float(sig["realized"].min()), 6),
+            "contracts": sig["contract"].n_unique(),
+            # liczona w USD jak S12a; przy depozycie w BTC/ETH na Deribit konto ma N / F_t
+            "worst_short_max": round(float(sig["worst_short"].max()), 4),
+            "worst_short_p99": round(float(sig["worst_short"].quantile(0.99)), 4),  # type: ignore[arg-type]
+            "exit_gap_max": round(float(df.unique("contract")["exit_gap"].abs().max()), 6),  # type: ignore[arg-type]
+        },
+    }
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", type=Path, required=True)
     ap.add_argument("--binance", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--config", type=Path, help="plik typu dla aplikacji (S25)")
     a = ap.parse_args()
     df = cases(
         pl.read_parquet(a.dir / "kontrakty.parquet"),
@@ -202,10 +236,14 @@ def main() -> None:
             str(np.datetime64(int(df["t"].max()), "ms")),
         ],
         "D1": {b: d1(df.filter(pl.col("base") == b)) for b in ("BTC", "ETH")} | {"razem": d1(df)},
+        # aplikacja (S25) pobiera tylko kontrakty miesięczne i kwartalne: D1 tylko z nich
+        "D1_month": d1(df.filter(pl.col("period") == "month")),
         "D2": d2(df, bn),
         "D3": d3(df),
     }
     a.out.write_text(json.dumps(res, ensure_ascii=False, indent=1) + "\n", "utf-8")
+    if a.config is not None:
+        a.config.write_text(json.dumps(config(df), ensure_ascii=False, indent=2) + "\n", "utf-8")
     print(json.dumps(res, ensure_ascii=False, indent=1))
 
 

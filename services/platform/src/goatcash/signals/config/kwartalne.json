@@ -1,6 +1,7 @@
 {
   "source": "ml/sygnaly/kwartalne_eksperyment.py (archiwum Binance; pełny wynik: docs/praca/raport-sygnaly-s12/kwartalne-wynik.json)",
   "exchange": "binance",
+  "contract_type": "linear",
   "bases": ["BTC", "ETH"],
   "cost": 0.0027,
   "threshold_annual": 0.05,

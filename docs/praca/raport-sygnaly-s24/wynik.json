@@ -207,6 +207,73 @@
       "passes": true
     }
   },
+  "D1_month": {
+    "entries": 3171,
+    "contracts": 95,
+    "days": 1052,
+    "positive": 1.0,
+    "mean": 0.018938,
+    "min": 0.001274,
+    "contracts_all_positive": 1.0,
+    "info_cost_positive": 1.0,
+    "info_cost_min": 0.000674,
+    "by_period": {
+      "month": 3171
+    },
+    "by_year": {
+      "2023": {
+        "entries": 311,
+        "contracts": 20,
+        "positive": 1.0,
+        "mean": 0.013448,
+        "min": 0.001274
+      },
+      "2024": {
+        "entries": 1281,
+        "contracts": 30,
+        "positive": 1.0,
+        "mean": 0.018682,
+        "min": 0.002188
+      },
+      "2022": {
+        "entries": 38,
+        "contracts": 10,
+        "positive": 1.0,
+        "mean": 0.010083,
+        "min": 0.003741
+      },
+      "2021": {
+        "entries": 973,
+        "contracts": 24,
+        "positive": 1.0,
+        "mean": 0.023868,
+        "min": 0.001404
+      },
+      "2025": {
+        "entries": 495,
+        "contracts": 23,
+        "positive": 1.0,
+        "mean": 0.012126,
+        "min": 0.001557
+      },
+      "2020": {
+        "entries": 70,
+        "contracts": 2,
+        "positive": 1.0,
+        "mean": 0.032838,
+        "min": 0.017672
+      },
+      "2026": {
+        "entries": 3,
+        "contracts": 2,
+        "positive": 1.0,
+        "mean": 0.009688,
+        "min": 0.006768
+      }
+    },
+    "worst_short_max": 3.0719,
+    "passes": true
+  },
   "D2": {
     "base_days": 4092,
     "deribit_signal_share": 0.4264,
