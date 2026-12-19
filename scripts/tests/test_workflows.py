@@ -425,8 +425,8 @@ def test_staging_admin_is_manual_fixed_and_keeps_email_out_of_logs() -> None:
     for step in steps:
         assert "${{" not in str(step.get("run", "")), step.get("name")
     run = str(rola["run"])
-    assert "nadaj-admina) rola=admin ;;" in run
-    assert "odbierz-admina) rola=user ;;" in run
+    assert 'nadaj-admina) rola="admin" ;;' in run
+    assert 'odbierz-admina) rola="user" ;;' in run
     assert 'printf \'%s\\n%s\\n\' "$rola" "$EMAIL"' in run  # stdin, nie argument ssh
     assert 'echo "$EMAIL' not in run
     assert "set -x" not in text

@@ -83,8 +83,8 @@ jobs:
         run: |
           set -euo pipefail
           case "$AKCJA" in
-            nadaj-admina) rola=admin ;;
-            odbierz-admina) rola=user ;;
+            nadaj-admina) rola="admin" ;;
+            odbierz-admina) rola="user" ;;
             *) echo "nieznana akcja" >&2; exit 1 ;;
           esac
           # Cały adres (nie któraś linia: recenzja R1) z wąskiej listy znaków: bez nowej linii,
