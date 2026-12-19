@@ -199,7 +199,9 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
     const t = pewnePrognozy(f24.confident, "BTC", 24);
     const b90 = f24.confident.bands.find((b) => b.level === 0.9);
     expect(b90).toBeDefined();
-    expect(t[0]).toContain("Wahania teraz: dużo niższe niż zwykle (poniżej 0,75 mediany");
+    expect(t[0]).toContain(
+      "Wahania teraz: dużo niższe niż w ostatnich 30 dniach (poniżej 0,75 ich mediany",
+    );
     expect(t[1]).toContain("Pasmo 90%: cena BTC za 24 godziny między");
     expect(t[1]).toContain(`trafiało w ${procent(b90?.measured ?? 0, 1)} przypadków`);
     expect(t[1]).toContain(`w najgorszym roku w ${procent(b90?.worst_year ?? 0, 1)}`);

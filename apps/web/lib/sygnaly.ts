@@ -447,11 +447,12 @@ function zdaniaHoryzontu(
 
 /** Koszyk wahań słowami (pole `volatility_regime` z API, r = σ teraz / mediana σ z 30 dni). */
 export const WAHANIA: Record<NonNullable<FutureChart["confident"]["volatility_regime"]>, string> = {
-  bardzo_niskie: "dużo niższe niż zwykle (poniżej 0,75 mediany z ostatnich 30 dni)",
-  niskie: "niższe niż zwykle (0,75–0,9 mediany z ostatnich 30 dni)",
-  zwykle: "takie jak zwykle (0,9–1,15 mediany z ostatnich 30 dni)",
-  wysokie: "wyższe niż zwykle (1,15–1,5 mediany z ostatnich 30 dni)",
-  bardzo_wysokie: "dużo wyższe niż zwykle (powyżej 1,5 mediany z ostatnich 30 dni)",
+  // S27: okres wprost (30 dni), bo panel „Co może się stać” porównuje z ostatnimi 200 dniami
+  bardzo_niskie: "dużo niższe niż w ostatnich 30 dniach (poniżej 0,75 ich mediany)",
+  niskie: "niższe niż w ostatnich 30 dniach (0,75–0,9 ich mediany)",
+  zwykle: "takie jak w ostatnich 30 dniach (0,9–1,15 ich mediany)",
+  wysokie: "wyższe niż w ostatnich 30 dniach (1,15–1,5 ich mediany)",
+  bardzo_wysokie: "dużo wyższe niż w ostatnich 30 dniach (powyżej 1,5 ich mediany)",
 };
 
 /** Powód pominięcia prognozy: dokładnie warunki reguły S27 (recenzja S10a, W2). */
