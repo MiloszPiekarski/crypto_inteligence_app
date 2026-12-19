@@ -101,6 +101,35 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   `test_signals_s22_research.py` (8, 10 mutacji wykrytych), niezależne przeliczenie zgodne.
   Karta S22 w sekcji „Co sprawdziliśmy” na `/sygnaly` (sekcja z PR #368). Gałąź
   `claude/E19-S22-dvol`.
+- **S23 (decyzje S42, S43, 18.12.2026):** plan zakresu z granic dotknięcia S10a (kupno
+  z limitem na dolnej granicy 24 h, sprzedaż na górnej, wyjście po powrocie albo po 24 h).
+  Preregistracja `docs/praca/preregistracja-s23.md` (commit `0c2c36d`) przed kodem. Formalnie
+  R1 i R2 (long) przechodzą, ale niezależna kontrola: miara z preregistracji nie da się
+  zrealizować; w mierze 1/N 2026 r. ujemny, przy ostrożnym wypełnieniu p5 < 0, więc „Brak
+  sygnału” (`docs/praca/raport-sygnaly-s23.md`). Efekt ocalałych sprawdzony (38 monet z LUNA,
+  FTT, XMR): nie tłumaczy wyniku. **Do zrobienia po 01.08.2027:** test potwierdzający R2
+  (`docs/praca/preregistracja-s23b.md`): pobrać świece 20 par, `START` 2026-12-17,
+  `EXIT_MAX` 2027-08-01, uruchomić `s23_zakres.py` i `s23_dodatkowe.py`. Testy
+  `test_signals_s23_research.py` (12, 19 mutacji wykrytych). Gałąź `claude/E19-S23-zakres`.
+- **S24 (decyzja S44, 18.12.2026):** reguła carry S12a (premia ≥ 5% rocznie po kosztach,
+  14–120 dni) bez zmian na kontraktach z datą wygaśnięcia Deribit (BTC, ETH, kontrakty
+  odwrotne). Preregistracja `docs/praca/preregistracja-s24.md` (commit `d051cf1`) przed
+  danymi. **D1 przechodzi:** zysk w 100% z 3172 wejść w 96 kontraktach (najgorsze +0,13%,
+  średnio +1,89%), także przy kosztach 0,30%; pierwszy test reguły poza danymi, na których
+  ustalono próg (`docs/praca/raport-sygnaly-s24.md`). Deribit dokłada dni z sygnałem (46,0%
+  dni na co najmniej jednej giełdzie wobec 40,5% na Binance), ale w 2026 r. 1 dzień z 508.
+  Depozyt w BTC na Deribit nie wymaga dopłat. **Następny krok:** typ „kontrakt z datą
+  wygaśnięcia” z Deribit w aplikacji (ingest, plan z kontraktem odwrotnym), po niezależnej
+  recenzji. Testy `test_signals_s24_research.py` (9, 14 z 15 mutacji wykrytych, jedna
+  równoważna). Gałąź `claude/E19-S24-deribit`.
+- **S25 (decyzja S45, 19.12.2026):** Deribit w typie „kontrakt z datą wygaśnięcia”: ingest co
+  godzinę (miesięczne i kwartalne BTC i ETH, świeca z obrotem, cena = mniejsza z zamknięcia
+  i oferty kupna, spot Binance), migracja 0022, konfiguracja z wyniku S24, API z polami
+  `contract_type` i `exit_in_window`, plan kontraktu odwrotnego na `/sygnaly` i na stronie waluty.
+  Po niezależnej recenzji (`docs/recenzje/sygnaly-e19-recenzja-s25.md`, 2 B poprawione): wyjście
+  95% w oknie rozliczenia i 5% po nim (zmierzone: zysk w 100% z 3171 wejść, najgorsze +0,08%;
+  całość po rozliczeniu: najgorsze −2,69%). **Przed pierwszym prawdziwym wejściem:** cała
+  kolejność na testnecie Deribit. Gałąź `claude/E19-S25-deribit-plan` (na S24).
 
 Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
 `claude/E19-S16-tryb-cienia` (dziennik cienia, na S14, PR #351), `claude/E19-S17-nowe-zrodla`
@@ -318,6 +347,14 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   w parze, Bybit maks. 82. **Ryzyko: CPU serwera p95 62,6% przy progu 70%** (bazowo ok. 15%;
   skoki do 65–72% m.in. w czasie skanu ZAP 13:30–14:20 i przy wdrożeniach). Raport dostaje
   profil godzin z CPU ≥ 60%, żeby wskazać przyczyny przed 24.12.
+- **Parquet 18.12.2026 (pierwszy pełny dzień, kompaktacja 19.12 00:17–00:27 UTC, 611 s):**
+  `complete: true`, 1440 minut z danymi na obu giełdach, 60 312 świec, 57 600 minut arkusza,
+  51 197 minut transakcji, 57 440 wierszy derywatów, 8 145 likwidacji, 0 duplikatów i błędów.
+  Kompaktacja podnosiła CPU serwera do 60–99% przez ok. 10 min, więc `stream-compact` dostaje
+  limit jednego rdzenia (`cpus: 1.0`).
+- **M2 w trybie przygotowania (18.12.2026):** plan i projekty decyzji M43–M48 w
+  `docs/mozg-ai/plan-m2.md` (bez kodu kroku do zaliczenia G20a). Pilne po 24.12: czas odbioru
+  w `trades_1m` i `book_1m` (M43) przed pierwszym usunięciem retencji, ok. 17.01.2027.
 - **Następne:** zapis do bazy (PR a2) odłożony do pierwszego kroku, który go potrzebuje
   (decyzja M41: G20a go nie wymaga, M2 czyta Parquet, a proces ładowania dociążyłby serwer
   w tygodniu pomiaru CPU). Raport tygodnia z `--require-pass` 24.12.2026 po 16:00 UTC
@@ -1083,16 +1120,20 @@ asystenta, zgoda ogólna właściciela 07.12.2026”; koszt LLM łącznie ≤ 10
 - **Ledger ML z artefaktem `abd4ae06`** (sprawdzenie właściciela 04.12.2026 ok. 17:28 UTC):
   `live_all_hours.n` 320, `live.n` 20, 0 nierozliczalnych, więc Ledger rozlicza prognozy
   nowego artefaktu ✅.
-- **Dependabot (stan 11.12.2026, API i daty wydań z PyPI/npm):** zasada „wersja wydana co
+- **Dependabot (stan 18.12.2026, API i daty wydań z PyPI/npm):** zasada „wersja wydana co
   najmniej 2 tygodnie temu” (`docs/start-nowej-rozmowy.md`; Dependabot ma tylko 7 dni
-  opóźnienia, więc jego daty nie wystarczą). Zrobione: ta-lib 0.8.3.post1 (#202, 05.12),
-  ccxt 4.5.94 i filelock 4.3.0 (#237, 07.12; filelock 4.3.3 z 04.12 jeszcze nie), httpx
-  0.29.0 (#221), schemathesis 4.34.4 z jsonschema-rs 0.63.2 (wydane 27.11 i 26.11; #214, 11.12), a w `apps/web` #211, #213, #215, #217 i #220 (#212 vitest 5.1.2 zamknięty z „ignore this release”).
-  Zostały: uvicorn 0.55.0 (#216) od 12.12; uv 0.13.13 (#222, #218; wydany 04.12) od 18.12,
-  razem z wersją uv w `ml-report.yml` (`test_report_jobs_pin_uv_version`); obraz python
-  (#210, #219, nowy digest bazowego obrazu: przed scaleniem sprawdzić datę). Żadne nie jest
-  łatką bezpieczeństwa. Podbicia robi asystent na gałęzi `claude/…` albo scala PR
-  Dependabota po zielonym CI (komend `@dependabot` asystenta bot nie wykonuje).
+  opóźnienia, więc jego daty nie wystarczą). Zrobione: ta-lib 0.8.3.post1 (#202), ccxt 4.5.94
+  i filelock 4.3.0 (#237), httpx 0.29.0 (#221), schemathesis 4.34.4 (#214), uvicorn 0.55.0
+  (#216), obraz python (#210, #219), zależności `apps/web` (#211, #213, #215, #217, #220;
+  #212 vitest zamknięty z „ignore this release”), uv 0.13.13 (wydany 04.12.2026) w obu
+  `Dockerfile` (skrót obrazu z ghcr.io), `ml-report.yml` i `llm-eval.yml` w PR
+  `claude/E9-deps-1812` (18.12). uv 0.13.14–0.13.17 (10–16.12) jeszcze nie: Dependabot
+  proponuje 0.13.17 (#326, #324), najwcześniej 31.12. Otwarte (najwcześniejsze scalenie =
+  wydanie + 14 dni): sqlalchemy 2.1.10 (#325) od 18.12; @fontsource-variable/inter 5.3.1
+  (#329) od 20.12; next 16.5.1 (#330) od 21.12; ccxt 4.5.97 (#331), anthropic 2.19.0 (#328),
+  hypothesis 6.170.36 (#322) i fastapi 0.166.0 (#319) od 23.12. Uwaga:
+  `test_report_jobs_pin_uv_version` sprawdza wersję uv tylko w `ml-report.yml`, nie
+  w `llm-eval.yml`. Żadne nie jest łatką bezpieczeństwa.
 - **Nazwy agentów w interfejsie:** E12b (decyzja właściciela 04.12.2026, karta E12).
 
 - **E7 (ścieżka pracy):** zakres pracy zakończony, G7p zaliczona 1.12.2026
@@ -1376,7 +1417,7 @@ Decyzje właściciela do planu (22.11.2026):
 - **E12b, do decyzji:** CORS API wpuszcza tylko `https://app.goatcash.app`; rozwój `apps/web`
   na `localhost` wymaga albo zapytań do API po stronie serwera (Next.js), albo dodatkowego
   origin w trybie deweloperskim (decyzja przy E12b, nie wcześniej).
-- Dependabot: aktualna lista i terminy w sekcji E9 wyżej („Dependabot (stan 11.12.2026)”).
+- Dependabot: aktualna lista i terminy w sekcji E9 wyżej („Dependabot (stan 18.12.2026)”).
   Wpis historyczny (stan 04.12.2026, drugi audyt E9, D7): otwarte #145 i #146 (uv 0.13.12 w obrazach), #148 (ccxt 4.5.94), #149
   (ta-lib 0.8.3.post1), #150 (Schemathesis 4.34.2); #144, #147 i #151 scalone wcześniej.
   #150 od 08.12.2026 (reguła 2 tygodni; Schemathesis przypięte dokładnie, wynik G6p

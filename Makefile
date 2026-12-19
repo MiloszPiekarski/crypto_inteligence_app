@@ -331,8 +331,8 @@ auth-owner-test: ## require_owner: 0 IDOR na każdej operacji konta z OpenAPI, m
 auth-limits-test: ## Limity okna przesuwnego na prawdziwym Valkey: 429 z RateLimit-Policy, RateLimit, Retry-After (Docker; G6p2, F-11)
 	uv run pytest --no-cov -m db services/platform/tests/api/test_api_ratelimit.py
 
-auth-account-delete-test: ## Konta goatcash_users i goatcash_panel ze skryptu, 0 IDOR na Postgresie, usunięcie konta kasuje 100% danych (Docker; G6p2, F-10)
-	uv run pytest --no-cov -m db services/platform/tests/api/test_api_account_db.py services/platform/tests/api/test_panel_role_db.py
+auth-account-delete-test: ## Konta goatcash_users i goatcash_panel ze skryptu, SQL roli właściciela (staging-admin), 0 IDOR na Postgresie, usunięcie konta kasuje 100% danych (Docker; G6p2, F-10)
+	uv run pytest --no-cov -m db services/platform/tests/api/test_api_account_db.py services/platform/tests/api/test_panel_role_db.py services/platform/tests/api/test_staging_admin_db.py
 
 .PHONY: auth-roles-test api-readlimit-test api-k6-test api-zap-test
 auth-roles-test: ## Role i panel administratora (0 zasobów admina dla user i pro_tester, mutacje require_role), profil, zgody, audyt, macierz autoryzacji, komunikaty 422 po polsku (G6, F-10)

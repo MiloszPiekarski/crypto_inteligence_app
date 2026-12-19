@@ -392,6 +392,133 @@ def test_staging_logs_is_manual_and_readonly() -> None:
         assert forbidden not in text
 
 
+def test_staging_admin_is_manual_fixed_and_keeps_email_out_of_logs() -> None:
+    """Sprawy właściciela bez Tailscale na jego komputerze (rozmowa 02, 19.12.2026): tylko
+    ręcznie, środowisko staging, wybór akcji z listy, polecenia zdalne stałe; adres konta tylko
+    z sekretu środowiska i tylko przez stdin (repo publiczne), rola z listy; odczyt uprawnień
+    plików bez treści i bez sieci. SQL na Postgresie: test_staging_admin_db.py."""
+    text = (WF / "staging-admin.yml").read_text(encoding="utf-8")
+    wf = load_wf("staging-admin.yml")
+    on = cast(dict[str, dict[str, dict[str, dict[str, object]]]], wf["on"])
+    assert set(on) == {"workflow_dispatch"}
+    assert on["workflow_dispatch"]["inputs"] == {
+        "akcja": {
+            "description": "co zrobić na serwerze staging",
+            "type": "choice",
+            "options": ["uprawnienia-logow", "nadaj-admina", "odbierz-admina"],
+            "default": "uprawnienia-logow",
+        }
+    }
+    assert wf["permissions"] == {}
+    job = job_by_name(wf, "staging-admin")
+    assert job["environment"] == "staging"
+    assert job["permissions"] == {"id-token": "write"}
+    steps = cast(list[dict[str, object]], job["steps"])
+    by_name = {str(s.get("name")): s for s in steps}
+    # adres tylko z sekretu, tylko w env kroku roli; wejście akcji tylko przez env i `if`
+    assert text.count("secrets.STAGING_ADMIN_EMAIL") == 1
+    rola = by_name["rola konta właściciela"]
+    assert rola["env"] == {
+        "AKCJA": "${{ inputs.akcja }}",
+        "EMAIL": "${{ secrets.STAGING_ADMIN_EMAIL }}",
+    }
+    for step in steps:
+        assert "${{" not in str(step.get("run", "")), step.get("name")
+    run = str(rola["run"])
+    assert 'nadaj-admina) rola="admin" ;;' in run
+    assert 'odbierz-admina) rola="user" ;;' in run
+    assert 'printf \'%s\\n%s\\n\' "$rola" "$EMAIL"' in run  # stdin, nie argument ssh
+    assert 'echo "$EMAIL' not in run
+    assert "set -x" not in text
+    assert 'case "$r" in admin|user) ;;' in run  # serwer też sprawdza rolę
+    assert '-v rola="$r" -v email="$e" -f -' in run
+    assert "lower(:'email')" in run
+    assert "\\if :ok" in run
+    assert "ROLLBACK;" in run
+    assert 'grep -qx "zatwierdzone"' in run
+    logi = str(by_name["uprawnienia plików logów kontenerów (#139)"]["run"])
+    assert "docker run --rm --network none --user 0:0" in logi
+    assert '! grep -q "cannot statx"' in logi
+    assert "/srv/goatcash/docker/containers:/c:ro" in logi
+    assert 'stat -c "%a %u:%g %n"' in logi
+    for forbidden in ("cat /c", "head /c", "jq", "grep -r", "SOPS_AGE_KEY", "deploy.sh", "rsync"):
+        assert forbidden not in text
+
+
+def _staging_admin_role_run() -> str:
+    steps = cast(
+        list[dict[str, object]], job_by_name(load_wf("staging-admin.yml"), "staging-admin")["steps"]
+    )
+    return next(str(s["run"]) for s in steps if s.get("name") == "rola konta właściciela")
+
+
+@pytest.mark.parametrize(
+    ("email", "ok"),
+    [
+        ("wlasciciel@example.test", True),
+        ("Jan.Kowalski+gc@sub.example.pl", True),
+        # recenzja R1: druga linia trafiłaby do psql jako metapolecenie (\\! = powłoka)
+        ("wlasciciel@example.test\n\\! echo WYKONANE", False),
+        ("wlasciciel@example.test\r", False),
+        ("\\! echo x@example.test", False),
+        ("x'@example.test", False),
+        ("x`id`@example.test", False),
+        ("x$(id)@example.test", False),
+        ("", False),
+    ],
+)
+def test_staging_admin_rejects_address_that_could_reach_psql(
+    tmp_path: Path, email: str, ok: bool
+) -> None:
+    """Walidacja adresu na runnerze i na serwerze wykonana naprawdę (bash), nie tylko tekstowo:
+    ssh i docker to atrapy zapisujące, co dostały."""
+    bash = shutil.which("bash")
+    assert bash
+    run = _staging_admin_role_run()
+    remote = re.search(r"ssh goatcash-staging \\\n\s*'([^']*)'", run)
+    assert remote
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "ssh").write_text(
+        '#!/bin/sh\ncat > "$RUNNER_TEMP/stdin"\n'
+        'echo "zmienione=1 audyt=1 rola=admin"\necho zatwierdzone\n',
+        encoding="utf-8",
+    )
+    (bin_dir / "ssh").chmod(0o755)
+    env = {
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "RUNNER_TEMP": str(tmp_path),
+        "AKCJA": "nadaj-admina",
+        "EMAIL": email,
+    }
+    runner = subprocess.run([bash, "-c", run], env=env, capture_output=True, text=True, check=False)  # noqa: S603
+    sent = (tmp_path / "stdin").exists()
+    assert (runner.returncode == 0) is ok, runner.stderr
+    assert sent is ok
+    if ok:
+        lines = (tmp_path / "stdin").read_text(encoding="utf-8").split("\n")
+        assert lines[:2] == ["admin", email]
+    # serwer: ten sam adres na stdin polecenia zdalnego; docker to atrapa
+    (bin_dir / "docker").write_text("#!/bin/sh\necho DOCKER\n", encoding="utf-8")
+    (bin_dir / "docker").chmod(0o755)
+    srv = tmp_path / "srv"
+    srv.mkdir()
+    (srv / ".image-tag").write_text("t", encoding="utf-8")
+    cmd = remote.group(1).replace("cd /srv/goatcash/compose", f"cd {srv}")
+    server = subprocess.run(  # noqa: S603
+        [bash, "-c", cmd],
+        input=f"admin\n{email}\nSELECT 1;\n",
+        env={"PATH": env["PATH"]},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    # adres z \n serwer czyta tylko do końca linii: pierwsza linia jest poprawna, więc serwer
+    # sam tego nie wykryje; dlatego runner musi odrzucić cały adres (wyżej)
+    first_line_ok = ok or email.startswith("wlasciciel@example.test\n")
+    assert ("DOCKER" in server.stdout) is first_line_ok, server.stderr
+
+
 def test_ml_model_installs_only_pinned_verified_artifact() -> None:
     """E8 (lista „Po G7p”, punkt 6; recenzja G8p): tylko ręcznie, bez wejść. Python,
     zależności i artefakt przebiegu tylko w jobie bez sekretów; job ze środowiskiem staging
@@ -667,6 +794,8 @@ def test_stream_compact_service_is_offline_and_hardened() -> None:
         "30",
     ]
     assert svc["pids_limit"] == 64
+    # jeden rdzeń: kompaktacja nie zabiera procesora zbieraniu (CPU serwera p95 w G20a)
+    assert svc["cpus"] == 1.0
     health = " ".join(cast(dict[str, list[str]], svc["healthcheck"])["test"])
     assert "/tmp/goatcash-compact.heartbeat" in health  # noqa: S108  (tmpfs w kontenerze)
 
