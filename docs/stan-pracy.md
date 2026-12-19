@@ -139,6 +139,10 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   spokojniej czy burzliwiej” (poglądowo 81% przy pokryciu 55% dni; większość daje reguła
   średnia 30 dni + dzień tygodnia; okres testu już oglądany, więc „potwierdzone” po 100 dniach na
   żywo). S27c: rekalibracja wachlarza, kalkulatora, zakresów w skrajnych wahaniach, strażnika.
+  **Wynik S27b (20.12.2026): przechodzi** — 81% w teście 2024–2026 w obu wariantach, każdy rok
+  ≥ 78,6%, 13 par (BTC, ETH, SOL, ATOM, AVAX w obu; AAVE, ADA, APT, LINK, TRX, UNI „spokojniej”;
+  DOT, NEAR „burzliwiej”). Następny krok: prognoza na stronie z dziennikiem na żywo (migracja,
+  worker do 00:15 UTC na świecach `ext_klines` Binance, API, panel, strażnik SPRT).
 - **S26 (decyzja S46, 19.12.2026): poprawki po niezależnym audycie planu**
   (`docs/recenzje/sygnaly-e19-audyt-3.md`; S23–S25 scalone: #387, #395, #397). Audyt: sygnały na
   stronie są zgodne z dowodami (0 aktywnych typów, „Brak sygnału”), ale strona miała liczby bez
