@@ -58,7 +58,8 @@ jobs:
       - name: uprawnienia plików logów kontenerów (#139)
         if: inputs.akcja == 'uprawnienia-logow'
         run: |
-          # Katalog Dockera czyta tylko root, więc stat w jednorazowym kontenerze z obrazu
+          # Katalog Dockera czyta tylko root, więc stat jako root (obraz bazy domyślnie działa
+          # jako postgres: przebieg 50497446316 „Permission denied”) w jednorazowym kontenerze z obrazu
           # bazy (już na serwerze, bez pobierania), bez sieci, katalog tylko do odczytu.
           # Identyfikatory kontenerów (katalog i nazwa pliku) zastąpione <id>; liczba plików na wzorzec
           # (uniq -c); błąd stat (brak pliku) widoczny w wyniku (recenzja R4, R5).
@@ -69,12 +70,14 @@ jobs:
           test -n "$c"
           img="$(docker inspect --format '{{.Config.Image}}' "$c")"
           echo "== tryb uid:gid plik (liczba plików)"
-          docker run --rm --network none --entrypoint sh \
+          docker run --rm --network none --user 0:0 --entrypoint sh \
             -v /srv/goatcash/docker/containers:/c:ro "$img" -c \
             'stat -c "%a %u:%g %n" /c/*/*-json.log /c/*/config.v2.json /c/*/hostconfig.json /c /c/* 2>&1 | sed -E "s#[0-9a-f]{64}#<id>#g" | sort | uniq -c'
           echo "== katalogi nad /c"
           stat -c '%a %u:%g %n' /srv/goatcash /srv/goatcash/docker
           SKRYPT
+          # brak dostępu albo pliku: krok czerwony, nie zielony z niepełnym wynikiem
+          ! grep -q "cannot statx" "$RUNNER_TEMP/wynik.txt"
       - name: rola konta właściciela
         if: inputs.akcja == 'nadaj-admina' || inputs.akcja == 'odbierz-admina'
         env:
