@@ -5034,7 +5034,7 @@
       },
       "QuarterlyPlan": {
         "additionalProperties": false,
-        "description": "Kup spot, sprzedaj kontrakt kwartalny, trzymaj do wygaśnięcia (S12a, decyzja S28): zysk\nznany przy wejściu; sygnał tylko przy premii po kosztach ≥ progu w skali roku i 14–120 dniach\ndo wygaśnięcia (w teście zysk w 100% takich wejść).",
+        "description": "Kup spot, sprzedaj kontrakt kwartalny, trzymaj do wygaśnięcia (S12a, decyzja S28): zysk\nznany przy wejściu; sygnał tylko przy premii po kosztach ≥ progu w skali roku i 14–120 dniach\ndo wygaśnięcia (w teście zysk w 100% takich wejść). Od S25 także Deribit (kontrakty\nmiesięczne i kwartalne rozliczane w BTC/ETH, test S24).",
         "properties": {
           "annual": {
             "description": "`locked` w skali roku",
@@ -5056,12 +5056,21 @@
             "type": "string"
           },
           "contract": {
-            "description": "kontrakt kwartalny USDT-M, np. BTCUSDT_270326",
+            "description": "kontrakt z datą wygaśnięcia, np. BTCUSDT_270326, BTC-26MAR27",
             "title": "Contract",
             "type": "string"
           },
+          "contract_type": {
+            "description": "linear: USDT-M (Binance); inverse: wartość w USD, rozliczenie w BTC/ETH (Deribit; depozyt w BTC/ETH na Deribit zabezpiecza kontrakt bez dopłat)",
+            "enum": [
+              "linear",
+              "inverse"
+            ],
+            "title": "Contract Type",
+            "type": "string"
+          },
           "cost": {
-            "description": "koszty czterech stron zleceniami z limitem",
+            "description": "koszty obu nóg i opłata za rozliczenie",
             "minimum": 0.0,
             "title": "Cost",
             "type": "number"
@@ -5073,9 +5082,26 @@
             "type": "number"
           },
           "exchange": {
-            "const": "binance",
+            "enum": [
+              "binance",
+              "deribit"
+            ],
             "title": "Exchange",
             "type": "string"
+          },
+          "exit_in_window": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Deribit: część wartości kontraktu sprzedawana w oknie rozliczenia, reszta po rozliczeniu (zostaje jako depozyt); Binance: brak (całość w oknie)",
+            "title": "Exit In Window"
           },
           "expiry": {
             "description": "wygaśnięcie 08:00 UTC (rozliczenie: średnia indeksu z 07:30–08:00)",
@@ -5147,7 +5173,7 @@
             "type": "integer"
           },
           "test_exit_gap": {
-            "description": "najwięcej: sprzedaż spotu w oknie rozliczenia vs cena rozliczenia",
+            "description": "najwięcej: sprzedaż spotu przy wyjściu z planu vs cena rozliczenia",
             "minimum": 0.0,
             "title": "Test Exit Gap",
             "type": "number"
@@ -5179,7 +5205,7 @@
             "type": "string"
           },
           "test_worst_short": {
-            "description": "najgorszy ruch przeciw krótkiej nodze w teście (zamknięcia godzinowe, dolne oszacowanie): tyle depozytu potrzeba bez zabezpieczenia spotem",
+            "description": "najgorszy ruch przeciw krótkiej nodze w teście w USD (zamknięcia godzinowe, dolne oszacowanie); na Binance tyle depozytu w USDT potrzeba bez zabezpieczenia spotem, na Deribit przy depozycie w walucie kontraktu nie dotyczy",
             "minimum": 0.0,
             "title": "Test Worst Short",
             "type": "number"
@@ -5194,6 +5220,7 @@
         "required": [
           "asset",
           "exchange",
+          "contract_type",
           "contract",
           "expiry",
           "as_of",

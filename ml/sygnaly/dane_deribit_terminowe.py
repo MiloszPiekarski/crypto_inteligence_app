@@ -5,8 +5,9 @@ oficjalne ceny rozliczenia indeksu i spot Binance (te same funkcje co S12a).
 Wynik w katalogu `--out`:
 - `kontrakty.parquet` (base, contract, period, expiry_ms, ts, close, volume),
 - `spot.parquet` (base, ts, close), świece 1 h Binance,
-- `rozliczenia.parquet` (base, expiry_ms, delivery, spot_exit): oficjalna cena rozliczenia
-  Deribit z dnia wygaśnięcia i średnia minutowych zamknięć spot Binance z 07:30–08:00 UTC.
+- `rozliczenia.parquet` (base, expiry_ms, delivery, spot_exit, spot_after): oficjalna cena
+  rozliczenia Deribit z dnia wygaśnięcia i średnie minutowych zamknięć spot Binance
+  z 07:30–08:00 UTC (S24) i z 08:05–08:35 UTC (wyjście po rozliczeniu, S25).
 
 `ts` = początek świecy w ms UTC. Bez klucza (publiczne API Deribit i archiwum Binance).
 
@@ -34,6 +35,7 @@ FIRST_EXPIRY = dt.datetime(2021, 1, 15, tzinfo=dt.UTC)
 H = 3_600_000
 CHUNK = 150 * 24 * H  # świece 1 h pobierane po 150 dni
 EXIT_MIN = 30  # sprzedaż spotu w równych częściach w 07:30–08:00 UTC
+AFTER_MIN = 5  # S25: sprzedaż po rozliczeniu, 08:05–08:35 UTC (po przerwie rozliczenia)
 
 
 def _mod(name: str) -> ModuleType:
@@ -130,13 +132,21 @@ def delivery_prices(base: str) -> dict[str, float]:
 def settlements(base: str, expiries: list[int], kw: ModuleType) -> pl.DataFrame:
     official = delivery_prices(base)
 
-    def one(ms: int) -> tuple[str, int, float | None, float | None]:
+    def avg(minutes: dict[int, float], start: int) -> float | None:
+        cl = [minutes[t] for t in range(start, start + EXIT_MIN * 60_000, 60_000) if t in minutes]
+        return sum(cl) / len(cl) if len(cl) == EXIT_MIN else None
+
+    def one(ms: int) -> tuple[str, int, float | None, float | None, float | None]:
         day = dt.datetime.fromtimestamp(ms / 1000, dt.UTC).date().isoformat()
         minutes = kw._minutes(base, day)
-        start = ms - EXIT_MIN * 60_000
-        cl = [minutes[t] for t in range(start, ms, 60_000) if t in minutes]
-        spot = sum(cl) / len(cl) if len(cl) == EXIT_MIN else None
-        return (base, ms, official.get(day), spot)
+        # w oknie rozliczenia (S24) i po rozliczeniu (S25, recenzja B1/B2): 08:05–08:35 UTC
+        return (
+            base,
+            ms,
+            official.get(day),
+            avg(minutes, ms - EXIT_MIN * 60_000),
+            avg(minutes, ms + AFTER_MIN * 60_000),
+        )
 
     with ThreadPoolExecutor(8) as ex:
         rows = list(ex.map(one, sorted(set(expiries))))
@@ -147,6 +157,7 @@ def settlements(base: str, expiries: list[int], kw: ModuleType) -> pl.DataFrame:
             "expiry_ms": pl.Int64,
             "delivery": pl.Float64,
             "spot_exit": pl.Float64,
+            "spot_after": pl.Float64,
         },
         orient="row",
     )
@@ -161,6 +172,8 @@ def main() -> None:
     a.out.mkdir(parents=True, exist_ok=True)
     kw = _mod("dane_kwartalne")
     end_ms = int(dt.datetime(2026, 12, 18, 8, tzinfo=dt.UTC).timestamp() * 1000)
+    # rozliczenia do 17.12.2026: minut spot z 18.12 nie było w chwili S24 (powtarzalny wynik)
+    settle_end = end_ms - 24 * H
     if a.resume and (a.out / "kontrakty.parquet").exists():
         fut = pl.read_parquet(a.out / "kontrakty.parquet")
     else:
@@ -182,7 +195,7 @@ def main() -> None:
         )
     pl.concat(spot).unique(["base", "ts"]).sort("base", "ts").write_parquet(a.out / "spot.parquet")
     # kontrakty dzienne nigdy nie mają 14 dni do wygaśnięcia: ich rozliczeń nie pobieramy
-    dated = fut.filter(pl.col("period") != "day")
+    dated = fut.filter((pl.col("period") != "day") & (pl.col("expiry_ms") <= settle_end))
     exp = {b: dated.filter(pl.col("base") == b)["expiry_ms"].unique().to_list() for b in a.bases}
     with ThreadPoolExecutor(len(a.bases)) as ex:
         st = list(ex.map(lambda b: settlements(b, exp[b], kw), a.bases))

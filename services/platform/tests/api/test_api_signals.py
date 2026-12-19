@@ -223,6 +223,65 @@ def test_quarterly_plans_in_signals_and_asset() -> None:
     assert body["quarterly"] == []
 
 
+class _ByExchange:
+    """Czytnik z wierszami osobno dla giełd; `broken` rzuca błąd dla tej giełdy."""
+
+    def __init__(self, rows: dict[str, list[Any]], broken: str | None = None) -> None:
+        self.rows = rows
+        self.broken = broken
+        self.asked: list[str] = []
+
+    def latest(self, quote: str, exchange: str, since_ms: int) -> list[Any]:
+        self.asked.append(exchange)
+        if exchange == self.broken:
+            raise RuntimeError("baza niedostępna")
+        return [r for r in self.rows.get(exchange, []) if r.ts_ms >= since_ms]
+
+
+def test_quarterly_plans_deribit_inverse_and_isolation() -> None:
+    """S25 (decyzja S45): plany Deribit z typem kontraktu `inverse` i wynikiem testu S24;
+    błąd odczytu jednej giełdy nie ukrywa planów drugiej."""
+    from goatcash.signals.api import QuarterlyRow, load_quarterlies  # noqa: PLC0415
+
+    now = clock()
+    now_ms = int(now.timestamp() * 1000)
+    h = 3_600_000
+    ts = now_ms // h * h - h
+    exp = ts + h + 90 * 86_400_000
+    rows = {
+        "binance": [QuarterlyRow("BTC", "BTCUSDT_270326", exp, ts, 100_000.0, 102_000.0)],
+        "deribit": [
+            QuarterlyRow("BTC", "BTC-26MAR27", exp, ts, 100_000.0, 102_100.0),
+            QuarterlyRow("ETH", "ETH-26MAR27", exp, ts, 3_000.0, 3_003.0),
+        ],
+    }
+    qr = _ByExchange(rows)
+    app = create_app(reader(), signal_reader=signals(), quarterly_reader=qr, clock=clock)
+    code, body = get("/v1/signals", TestClient(app))
+    assert code == 200
+    assert sorted(qr.asked) == ["binance", "deribit"]
+    q = {x["contract"]: x for x in body["quarterly"]}
+    assert set(q) == {"BTCUSDT_270326", "BTC-26MAR27", "ETH-26MAR27"}
+    _, der = load_quarterlies()
+    d = q["BTC-26MAR27"]
+    assert (d["exchange"], d["contract_type"]) == ("deribit", "inverse")
+    assert d["locked"] == pytest.approx(0.021 - der.cost)
+    assert d["signal"] is True
+    assert d["test_entries"] == der.test_entries
+    assert d["cost"] == der.cost
+    assert q["ETH-26MAR27"]["no_signal"] == "ponizej_progu"
+    b = q["BTCUSDT_270326"]
+    assert (b["exchange"], b["contract_type"]) == ("binance", "linear")
+    code, body = get(f"/v1/assets/{asset_public_id('ETH')}/signal", TestClient(app))
+    assert [x["contract"] for x in body["quarterly"]] == ["ETH-26MAR27"]
+    # Deribit niedostępny: Binance dalej w odpowiedzi
+    broken = _ByExchange(rows, broken="deribit")
+    app = create_app(reader(), signal_reader=signals(), quarterly_reader=broken, clock=clock)
+    code, body = get("/v1/signals", TestClient(app))
+    assert code == 200
+    assert [x["contract"] for x in body["quarterly"]] == ["BTCUSDT_270326"]
+
+
 def test_carry_type_from_latest_weekly_training() -> None:
     """S11 (decyzja S30): typ carry z nowszego z modeli (pakiet albo ostatni trening w bazie),
     z datą treningu; bez treningu przez 2 tygodnie wyłączony z powodem; błąd odczytu bazy =

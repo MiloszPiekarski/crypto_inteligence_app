@@ -84,7 +84,7 @@ from goatcash.signals.api import (
     load_carry,
     load_funding,
     load_future_check,
-    load_quarterly,
+    load_quarterlies,
     load_shadow,
     load_types,
     quarterly_views,
@@ -354,21 +354,31 @@ def quarterly_plans(request: Request, base: str | None = None) -> list[Quarterly
     if reader is None:
         return []
     try:
-        cfg = getattr(request.app.state, "quarterly_cfg", None) or load_quarterly()
-        request.app.state.quarterly_cfg = cfg
-        now_ms = int(request.app.state.clock().timestamp() * 1000)
-        rows = reader.latest(load_universe().quote.symbol, cfg.exchange, now_ms - 6 * 3_600_000)
-        views = quarterly_views(cfg, rows, now_ms)
-        return [_quarterly(cfg, v) for v in views if base is None or v.base == base]
+        cfgs = getattr(request.app.state, "quarterly_cfg", None) or load_quarterlies()
     except Exception:
-        logging.getLogger("goatcash.http_api").exception("kontrakty kwartalne: odczyt nieudany")
+        logging.getLogger("goatcash.http_api").exception("kontrakty kwartalne: konfiguracja")
         return []
+    request.app.state.quarterly_cfg = cfgs
+    out: list[QuarterlyPlan] = []
+    for cfg in cfgs:  # błąd jednej giełdy nie ukrywa planów drugiej (S25)
+        try:
+            now_ms = int(request.app.state.clock().timestamp() * 1000)
+            since = now_ms - 6 * 3_600_000
+            rows = reader.latest(load_universe().quote.symbol, cfg.exchange, since)
+            views = quarterly_views(cfg, rows, now_ms)
+            out += [_quarterly(cfg, v) for v in views if base is None or v.base == base]
+        except Exception:
+            logging.getLogger("goatcash.http_api").exception(
+                "kontrakty kwartalne %s: odczyt nieudany", cfg.exchange
+            )
+    return out
 
 
 def _quarterly(cfg: Any, v: QuarterlyView) -> QuarterlyPlan:
     return QuarterlyPlan(
         asset=v.base,
-        exchange="binance",
+        exchange=cfg.exchange,
+        contract_type=cfg.contract_type,
         contract=v.contract,
         expiry=_ms_dt(v.expiry_ms),
         as_of=_ms_dt(v.as_of_ms),
@@ -393,6 +403,7 @@ def _quarterly(cfg: Any, v: QuarterlyView) -> QuarterlyPlan:
         test_exit_gap=cfg.test_exit_gap,
         test_from=cfg.period_from,
         test_to=cfg.period_to,
+        exit_in_window=cfg.exit_in_window,
     )
 
 
