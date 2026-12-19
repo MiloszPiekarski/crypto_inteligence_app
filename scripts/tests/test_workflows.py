@@ -667,6 +667,8 @@ def test_stream_compact_service_is_offline_and_hardened() -> None:
         "30",
     ]
     assert svc["pids_limit"] == 64
+    # jeden rdzeń: kompaktacja nie zabiera procesora zbieraniu (CPU serwera p95 w G20a)
+    assert svc["cpus"] == 1.0
     health = " ".join(cast(dict[str, list[str]], svc["healthcheck"])["test"])
     assert "/tmp/goatcash-compact.heartbeat" in health  # noqa: S108  (tmpfs w kontenerze)
 
