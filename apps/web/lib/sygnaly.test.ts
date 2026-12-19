@@ -594,14 +594,14 @@ describe("tryb cienia (S16)", () => {
 });
 
 describe("BADANIA (sekcja „Co sprawdziliśmy”)", () => {
-  it("ma S15, S19, S21 i S22 z raportem, wynikiem i bez obietnicy sygnału", () => {
-    expect(BADANIA.map((b) => b.krok)).toEqual(["S15", "S19", "S21", "S22"]);
+  it("ma S15, S19, S21, S22 i S23 z raportem, wynikiem i bez obietnicy sygnału", () => {
+    expect(BADANIA.map((b) => b.krok)).toEqual(["S15", "S19", "S21", "S22", "S23"]);
     for (const b of BADANIA) {
       expect(b.raport).toMatch(/^docs\/praca\/raport-sygnaly-s\d+\.md$/);
       expect(b.raport).toContain(b.krok.toLowerCase());
       expect(b.wynik.length).toBeGreaterThan(40);
       // wynik negatywny podany wprost: żadne badanie nie dało sygnału
-      expect(b.wynik).toMatch(/Żaden wariant|0 z \d+/);
+      expect(b.wynik).toMatch(/Żaden wariant|0 z \d+|^Brak sygnału\./);
     }
   });
 });

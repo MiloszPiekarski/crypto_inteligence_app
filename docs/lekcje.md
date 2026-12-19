@@ -1252,6 +1252,19 @@ rozmowa dopisuje na końcu pliku).
 
 ## E19 (ścieżka sygnałów, ADR-0011, 13.12.2026)
 
+- **S23, miara obserwacji musi dać się zrealizować (18.12.2026):** preregistracja S23 liczyła
+  dzień jako średnią par, w których zlecenie z limitem się wypełniło. Liczba wypełnień jest
+  znana dopiero po końcu dnia, więc waga 1/n nie odpowiada żadnemu portfelowi; podniosła
+  średnią 6–8 razy i z dwóch strategii tracących na transakcję zrobiła zyskowne. Wynik
+  „przechodzi” był formalnie poprawny i merytorycznie fałszywy. Zasada: w preregistracji
+  obserwacja ma być wynikiem portfela z wagami znanymi w chwili decyzji (np. kapitał 1/N
+  dzielony o 00:00), a średnia na transakcję zawsze obok. Wynik, który wygląda za dobrze
+  (tu +1,3% dziennie), najpierw sprawdzamy niezależnym przeliczeniem i krytyką, dopiero
+  potem opisujemy.
+- **S23, mutacje i analiza w tym samym czasie (18.12.2026):** pętla mutacji podmieniała
+  `s23_zakres.py` na dysku, a równolegle uruchomiona analiza wczytała zmutowany plik i dała
+  błędne liczby (+0,65% zamiast +0,47% na transakcję). Mutacje uruchamiamy na kopii modułu
+  albo nic innego nie czyta tego pliku w tym czasie; po mutacjach `cmp` z oryginałem.
 - **S22, chwila świecy dziennej z zewnętrznego API (17.12.2026):** znacznik świecy dziennej
   nie mówi, czy obejmuje dzień, który się zaczyna, czy ten, który się skończył. Przed użyciem
   porównujemy zamknięcie świecy dziennej z zamknięciem godzinowej z 23:00 tego samego dnia
