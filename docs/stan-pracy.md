@@ -318,6 +318,11 @@ i G21a–G21c, progi ekonomiczne, wartości referencyjne, protokół „karta be
   w parze, Bybit maks. 82. **Ryzyko: CPU serwera p95 62,6% przy progu 70%** (bazowo ok. 15%;
   skoki do 65–72% m.in. w czasie skanu ZAP 13:30–14:20 i przy wdrożeniach). Raport dostaje
   profil godzin z CPU ≥ 60%, żeby wskazać przyczyny przed 24.12.
+- **Parquet 18.12.2026 (pierwszy pełny dzień, kompaktacja 19.12 00:17–00:27 UTC, 611 s):**
+  `complete: true`, 1440 minut z danymi na obu giełdach, 60 312 świec, 57 600 minut arkusza,
+  51 197 minut transakcji, 57 440 wierszy derywatów, 8 145 likwidacji, 0 duplikatów i błędów.
+  Kompaktacja podnosiła CPU serwera do 60–99% przez ok. 10 min, więc `stream-compact` dostaje
+  limit jednego rdzenia (`cpus: 1.0`).
 - **M2 w trybie przygotowania (18.12.2026):** plan i projekty decyzji M43–M48 w
   `docs/mozg-ai/plan-m2.md` (bez kodu kroku do zaliczenia G20a). Pilne po 24.12: czas odbioru
   w `trades_1m` i `book_1m` (M43) przed pierwszym usunięciem retencji, ok. 17.01.2027.
