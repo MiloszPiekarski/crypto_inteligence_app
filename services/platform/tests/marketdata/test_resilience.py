@@ -175,9 +175,11 @@ def test_interrupted_backfill_resumes_to_identical_state(raw_fail: int, window_h
     )
 
     store = InMemoryStore()
+    # obie giełdy niedostępne w tym samym oknie (przy jednej para idzie dalej, test niżej)
     failing = FakeSource("okx", okx, fail_on_call=lambda n: n == fail_at)
+    failing_b = FakeSource("bybit", bybit, fail_on_call=lambda n: n == fail_at)
     with pytest.raises(SourceUnavailableError):
-        ingest(store, failing, FakeSource("bybit", bybit), window_h).backfill_pair("BTC-USDT")
+        ingest(store, failing, failing_b, window_h).backfill_pair("BTC-USDT")
     cp = store.checkpoint(BACKFILL_JOB, "BTC-USDT")
     done = 0 if cp is None else (cp.cursor_ms - START) // HOUR_MS
     assert done == (fail_at - 1) * window_h  # zapisane dokładnie pełne okna przed awarią
@@ -187,6 +189,52 @@ def test_interrupted_backfill_resumes_to_identical_state(raw_fail: int, window_h
         "BTC-USDT"
     )
     assert snapshot(store) == snapshot(reference)
+
+
+def test_one_exchange_down_does_not_stop_pair_and_repair_restores_state() -> None:
+    """Awaria jednej giełdy (audyt E4, ustalenie 4): druga zapisuje dalej, cena referencyjna
+    z jednego źródła, a po powrocie giełdy uzupełnienie luk daje stan jak bez awarii."""
+    okx = gbm_series(HOURS, seed=1, t0=START, exchange="okx")
+    bybit = mirror(okx, exchange="bybit", seed=2)
+    reference = InMemoryStore()
+    ingest(reference, FakeSource("okx", okx), FakeSource("bybit", bybit), 250).backfill_pair(
+        "BTC-USDT"
+    )
+    store = InMemoryStore()
+    down = FakeSource("bybit", bybit, fail_on_call=lambda n: n in (2, 3))
+    ing = ingest(store, FakeSource("okx", okx), down, 250)
+    ing.backfill_pair("BTC-USDT")
+    assert set(ing.source_failures) == {"BTC-USDT@bybit"}
+    cp = store.checkpoint(BACKFILL_JOB, "BTC-USDT")
+    assert cp is not None
+    assert cp.cursor_ms == START + HOURS * HOUR_MS
+    okx_ts = {ts for (ex, _, ts) in store.candles if ex == "okx"}
+    assert len(okx_ts) == HOURS  # OKX zapisany w całości mimo awarii Bybit
+    single = [r for r in store.refs.values() if r.sources == ("okx",)]
+    assert len(single) == 2 * 250  # dwa okna z jednego źródła
+    ing.repair_gaps("BTC-USDT", "bybit")
+    assert set(store.candles) == set(reference.candles)
+    assert store.refs == reference.refs
+    assert store.flagged == reference.flagged
+
+
+def test_exchange_down_at_start_of_history_is_filled_later() -> None:
+    """Recenzja E4-16, ustalenie 2: giełda niedostępna przy pierwszym pobieraniu (bez żadnej
+    świecy) dostaje później całą historię od pierwszej świecy pary."""
+    okx = gbm_series(HOURS, seed=1, t0=START, exchange="okx")
+    bybit = mirror(okx, exchange="bybit", seed=2)
+    reference = InMemoryStore()
+    ingest(reference, FakeSource("okx", okx), FakeSource("bybit", bybit), 250).backfill_pair(
+        "BTC-USDT"
+    )
+    store = InMemoryStore()
+    down = FakeSource("bybit", bybit, fail_on_call=lambda n: n <= 4)  # pierwsze 4 okna
+    ing = ingest(store, FakeSource("okx", okx), down, 250)
+    ing.backfill_pair("BTC-USDT")
+    assert min(ts for (ex, _, ts) in store.candles if ex == "bybit") == START + 1000 * HOUR_MS
+    ing.repair_gaps("BTC-USDT", "bybit")
+    assert set(store.candles) == set(reference.candles)
+    assert store.refs == reference.refs
 
 
 def test_second_run_is_noop_until_new_candle_closes() -> None:

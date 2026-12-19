@@ -30,8 +30,20 @@ JOIN assets b ON b.asset_id = r.asset_id
 JOIN assets q ON q.asset_id = r.quote_asset_id
 WHERE b.symbol = %(base)s AND q.symbol = %(quote)s AND r.timeframe = '1h'
   AND r.ts <= %(last_ts)s
-  AND (%(known_at)s::timestamptz IS NULL OR r.ingested_at <= %(known_at)s::timestamptz)
 ORDER BY r.ts
+"""
+
+# Replay (`known_at`): dla każdej świecy wersja z największą chwilą zapisu ≤ `known_at`
+# (`candles_ref_versions`, migracja 0023, E4-16), czyli dokładnie to, co platforma wiedziała
+# w tej chwili; świeca bez wersji do `known_at` nie istnieje w widoku.
+_REF_BARS_KNOWN = """
+SELECT DISTINCT ON (v.ts) v.ts, v.open, v.high, v.low, v.close, v.volume, v.version_at
+FROM candles_ref_versions v
+JOIN assets b ON b.asset_id = v.asset_id
+JOIN assets q ON q.asset_id = v.quote_asset_id
+WHERE b.symbol = %(base)s AND q.symbol = %(quote)s AND v.timeframe = '1h'
+  AND v.ts <= %(last_ts)s AND v.version_at <= %(known_at)s
+ORDER BY v.ts, v.version_at DESC
 """
 
 _UPSERT = """
@@ -86,15 +98,16 @@ class PostgresRefSource:
     def ref_bars(
         self, pair: Pair, *, close_until_ms: int, known_at_ms: int | None
     ) -> Sequence[RefBar]:
-        rows = self._conn.execute(
-            _REF_BARS,
-            {
-                "base": pair.base,
-                "quote": pair.quote,
-                "last_ts": _dt(close_until_ms - HOUR_MS),
-                "known_at": None if known_at_ms is None else _dt(known_at_ms),
-            },
-        ).fetchall()
+        params: dict[str, object] = {
+            "base": pair.base,
+            "quote": pair.quote,
+            "last_ts": _dt(close_until_ms - HOUR_MS),
+        }
+        if known_at_ms is None:
+            rows = self._conn.execute(_REF_BARS, params).fetchall()
+        else:
+            params["known_at"] = _dt(known_at_ms)
+            rows = self._conn.execute(_REF_BARS_KNOWN, params).fetchall()
         return [
             RefBar(
                 ts_ms=_ms(cast(datetime, r[0])),

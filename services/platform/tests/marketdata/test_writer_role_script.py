@@ -69,6 +69,8 @@ EXPECTED_TABLES = {
         "assessments",
         "assets",
         "candles_ref",
+        # E4-16 (0023): replay cech czyta wersje ceny referencyjnej
+        "candles_ref_versions",
         "carry_models",
         "carry_signals",
         "dq_status",
@@ -253,6 +255,11 @@ REWRITES = {
         "DELETE FROM ext_daily_values",
         "INSERT INTO ext_daily_values (seen_at) VALUES (now())",
         "SELECT count(*) FROM ext_daily_values",
+        # E4-16 (0023): wersje ceny referencyjnej dopisuje tylko wyzwalacz `candles_ref`
+        "INSERT INTO candles_ref_versions (ts) VALUES (now())",
+        "UPDATE candles_ref_versions SET close = 0",
+        "DELETE FROM candles_ref_versions",
+        "SELECT count(*) FROM candles_ref_versions",
     ],
     "worker": [
         "UPDATE evidence SET content_hash = repeat('0', 64)",
@@ -321,6 +328,10 @@ REWRITES = {
         "INSERT INTO ext_daily_values (value) VALUES (0)",
         "INSERT INTO funding_rates (instrument_id, ts, rate, source) VALUES (1, now(), 0, 'x')",
         "INSERT INTO premium_index (instrument_id, ts, premium, source) VALUES (1, now(), 0, 'x')",
+        # E4-16 (0023): wersje ceny referencyjnej tylko do odczytu
+        "INSERT INTO candles_ref_versions (ts) VALUES (now())",
+        "UPDATE candles_ref_versions SET close = 0",
+        "DELETE FROM candles_ref_versions",
     ],
 }
 
@@ -732,7 +743,11 @@ UPSERT = {
         "ON CONFLICT (asset_id, quote_asset_id, timeframe, ts) DO UPDATE SET "
         "open = EXCLUDED.open, high = EXCLUDED.high, low = EXCLUDED.low, "
         "close = EXCLUDED.close, volume = EXCLUDED.volume, sources = EXCLUDED.sources, "
-        "source = EXCLUDED.source, ingested_at = now()",
+        "source = EXCLUDED.source, ingested_at = now() "
+        "WHERE (candles_ref.open, candles_ref.high, candles_ref.low, candles_ref.close, "
+        "candles_ref.volume, candles_ref.sources, candles_ref.source) IS DISTINCT FROM "
+        "(EXCLUDED.open, EXCLUDED.high, EXCLUDED.low, EXCLUDED.close, EXCLUDED.volume, "
+        "EXCLUDED.sources, EXCLUDED.source)",
         "SELECT close::float8 FROM candles_ref r JOIN assets a ON a.asset_id = r.asset_id "
         "WHERE a.symbol = 'E7A' AND r.ts = TIMESTAMPTZ '2025-01-01 00:00+00'",
     ),
@@ -806,6 +821,13 @@ def test_hypertable_chunks_and_compression_do_not_abort(db_url: str, work: Path,
             conn.execute(upsert)  # type: ignore[arg-type]
             assert conn.execute(check).fetchone() == (2.0,)  # type: ignore[arg-type]
         run(db_url, work, kind)  # po zapisie w skompresowanym zakresie dalej bez nadmiaru
+        if kind == "ingest":  # E4-16: wyzwalacz wersji działa także w skompresowanym chunku
+            with psycopg.connect(db_url, autocommit=True) as conn:
+                assert conn.execute(
+                    "SELECT array_agg(v.close::float8 ORDER BY v.version_at) "
+                    "FROM candles_ref_versions v JOIN assets a ON a.asset_id = v.asset_id "
+                    "WHERE a.symbol = 'E7A' AND v.ts = TIMESTAMPTZ '2025-01-01 00:00+00'"
+                ).fetchone() == ([1.0, 2.0],)
     finally:
         with psycopg.connect(db_url, autocommit=True) as conn:
             if timescale:

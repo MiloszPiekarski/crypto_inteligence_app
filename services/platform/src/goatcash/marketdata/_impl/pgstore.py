@@ -167,7 +167,13 @@ class PostgresStore:
                 "ON CONFLICT (asset_id, quote_asset_id, timeframe, ts) DO UPDATE SET "
                 "open = EXCLUDED.open, high = EXCLUDED.high, low = EXCLUDED.low, "
                 "close = EXCLUDED.close, volume = EXCLUDED.volume, sources = EXCLUDED.sources, "
-                "source = EXCLUDED.source, ingested_at = now()",
+                "source = EXCLUDED.source, ingested_at = now() "
+                # Ta sama wartość nie jest nową wersją: bez zmiany chwili zapisu (E4-16,
+                # wersje w `candles_ref_versions` dopisuje wyzwalacz z migracji 0023).
+                "WHERE (candles_ref.open, candles_ref.high, candles_ref.low, candles_ref.close, "
+                "candles_ref.volume, candles_ref.sources, candles_ref.source) IS DISTINCT FROM "
+                "(EXCLUDED.open, EXCLUDED.high, EXCLUDED.low, EXCLUDED.close, EXCLUDED.volume, "
+                "EXCLUDED.sources, EXCLUDED.source)",
                 [
                     (
                         self._assets[r.base],
@@ -251,6 +257,35 @@ class PostgresStore:
             },
         )
         return found[::-1]
+
+    def recent(
+        self, exchange: str, symbol: str, before_ms: int, limit: int
+    ) -> tuple[list[Candle], set[int]]:
+        iid = self._id(exchange, symbol)
+        if iid is None or limit <= 0:
+            return [], set()
+        params = {
+            "iid": iid,
+            "before": ms_to_datetime(before_ms),
+            "limit": limit,
+            "dataset": DATASET,
+            "flag_kinds": list(FLAG_KINDS),
+        }
+        found = self._candles(
+            "SELECT c.instrument_id, c.ts, c.open, c.high, c.low, c.close, c.volume "
+            "FROM candles c WHERE c.instrument_id = %(iid)s AND c.timeframe = '1h' "
+            "AND c.ts < %(before)s ORDER BY c.ts DESC LIMIT %(limit)s",
+            params,
+        )[::-1]
+        if not found:
+            return [], set()
+        rows = self._conn.execute(
+            "SELECT DISTINCT e.ts FROM dq_events e WHERE e.dataset = %(dataset)s "
+            "AND e.instrument_id = %(iid)s AND e.decision = 'flagged' "
+            "AND e.kind = ANY(%(flag_kinds)s) AND e.ts >= %(first)s AND e.ts < %(before)s",
+            {**params, "first": ms_to_datetime(found[0].ts_ms)},
+        ).fetchall()
+        return found, {datetime_to_ms(cast(datetime, r[0])) for r in rows}
 
     def good_at(self, symbol: str, ts: Iterable[int]) -> dict[int, dict[str, Candle]]:
         wanted = [ms_to_datetime(t) for t in ts]
