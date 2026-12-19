@@ -190,6 +190,23 @@ export function szansaDoPokazania(p: number | null | undefined): boolean {
   return typeof p === "number" && Number.isFinite(p) && Math.max(p, 1 - p) >= PROG_WLASCICIELA;
 }
 
+/** Agenci z przewagą kierunku potwierdzoną na żywo: ten sam zbiór co `DIRECTION_PROVEN`
+ * w `services/platform/src/goatcash/fusion/_impl/assessment.py` (pilnuje test). Dziś żaden
+ * (audyt 19.12.2026, C3; recenzja S26, B1; decyzja S46). */
+export const AGENCI_Z_PRZEWAGA: ReadonlySet<string> = new Set<string>();
+
+/** Tekst zamiast szansy agenta bez potwierdzonej przewagi. */
+export const BEZ_POTWIERDZONEJ_PRZEWAGI =
+  "bez potwierdzonej przewagi (na żywo nie zgaduje lepiej niż zwykła częstość wzrostów)";
+
+/** Tekst zamiast prawdopodobieństwa, którego trafności nikt nie sprawdził (stany HMM). */
+export const BEZ_SPRAWDZONEJ_TRAFNOSCI = "bez liczby: trafności nie sprawdzaliśmy";
+
+/** Szansa wzrostu agenta: tylko agent z potwierdzoną przewagą i tylko od 60% w którąś stronę. */
+export function szansaAgentaDoPokazania(agent: string, p: number | null | undefined): boolean {
+  return AGENCI_Z_PRZEWAGA.has(agent) && szansaDoPokazania(p);
+}
+
 /**
  * Powody wyłączenia typu ze strażnika przewagi (pole `disabled_reasons` z API, te same progi
  * co `governor.reasons`; audyt 14.12.2026, W1): strona pokazuje prawdziwy powód zamiast
@@ -323,13 +340,27 @@ function pominieteNaZywo(n: number, okres: string): string[] {
  * reaguje po kilku–kilkunastu takich dniach. */
 export const DNI_POTWIERDZENIA = 30;
 
-/** Pewność potwierdzona na żywo: co najmniej `DNI_POTWIERDZENIA` dni decyzji w dzienniku. */
+/** Najwyżej o tyle trafność na żywo może być niższa od obietnicy, żeby mówić „z X% pewnością”
+ * (recenzja S26, W1: przy obietnicy 95% i 85% na żywo strażnik po 30 dniach jeszcze nie
+ * reaguje, więc sam licznik dni przywróciłby „pewność”). */
+export const TOLERANCJA_POTWIERDZENIA = 0.02;
+
+/** Pewność potwierdzona na żywo: co najmniej `DNI_POTWIERDZENIA` dni decyzji w dzienniku
+ * i trafność na żywo nie niższa od obietnicy o więcej niż `TOLERANCJA_POTWIERDZENIA`. */
 export function potwierdzonaNaZywo(b: ConfidenceBand): boolean {
-  return (b.live_days ?? 0) >= DNI_POTWIERDZENIA;
+  const n = b.live_cases ?? 0;
+  const traf = b.live_hits ?? 0;
+  return (
+    (b.live_days ?? 0) >= DNI_POTWIERDZENIA &&
+    n > 0 &&
+    traf / n >= b.level - TOLERANCJA_POTWIERDZENIA
+  );
 }
 
-/** Dopisek przy prognozie bez 30 dni na żywo. */
-export const BEZ_POTWIERDZENIA = `pewności nie nazywamy potwierdzoną, dopóki nie minie ${DNI_POTWIERDZENIA} dni decyzji na żywo`;
+/** Dopisek przy prognozie bez potwierdzenia na żywo. */
+export const BEZ_POTWIERDZENIA =
+  `pewność nazwiemy potwierdzoną po ${DNI_POTWIERDZENIA} dniach decyzji na żywo, jeśli na żywo ` +
+  "trafi tak często, jak obiecuje";
 
 /** Zdania prognoz jednego horyzontu; `kiedy` = „za 24 godziny”, `okres` = „24 godzin”. */
 function zdaniaHoryzontu(
@@ -598,7 +629,7 @@ export function prognozaFundingu(
   }
   if (f.sign) {
     out.push(
-      `Znak ${procent(f.sign.level, 0)}: stawka w kolejnym rozliczeniu ` +
+      `Znak kolejnej stawki (poziom ${procent(f.sign.level, 0)}): ` +
         `${f.sign.positive ? "dodatnia: płacą kupujący kontrakt" : "zerowa albo ujemna: kupujący kontrakt nie płacą"} ` +
         `(${traf(f.sign.measured, f.sign.worst_year)}; ${BEZ_FUNDINGU}).`,
     );

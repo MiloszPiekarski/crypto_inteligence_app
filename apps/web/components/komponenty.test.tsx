@@ -109,6 +109,26 @@ describe("tabela przeglądu", () => {
     expect(btc.closest("tr")?.textContent).toContain("■ brak przewagi");
     expect(btc.closest("tr")?.textContent).not.toContain("51,9%");
   });
+  it("recenzja S26, W5: sygnał typu testowego oznaczony w kolumnie Sygnał", () => {
+    render(
+      <TabelaPrzegladu
+        wiersze={W}
+        sygnaly={{ BTC: "long", ETH: "short" }}
+        testowe={new Set(["BTC"])}
+      />,
+    );
+    const tabela = screen.getByTestId("tabela-przegladu");
+    const wiersz = (s: string) =>
+      within(tabela)
+        .getByRole("link", { name: new RegExp(s) })
+        .closest("tr");
+    expect(wiersz("BTC")?.querySelector('[data-testid="kolumna-sygnal"]')?.textContent).toBe(
+      "▲ Kup (testowy)",
+    );
+    expect(wiersz("ETH")?.querySelector('[data-testid="kolumna-sygnal"]')?.textContent).toBe(
+      "▼ Sprzedaj",
+    );
+  });
   it("wolumen w jednostkach aktywa, bez sortowania między parami (audyt E12b, nr 3)", () => {
     render(<TabelaPrzegladu wiersze={W} />);
     const tabela = screen.getByTestId("tabela-przegladu");
@@ -374,8 +394,8 @@ describe("karta agenta", () => {
       <KartaAgenta nazwa="trend" opis={trend} dowod={dowod("trend")} metryki={METRYKI_TREND} />,
     );
     const karta = screen.getByTestId("agent-trend");
-    // decyzja S21: 53% to brak przewagi, bez liczby
-    expect(karta.textContent).toContain("Kierunek w 24 h: brak przewagi");
+    // decyzja S21 i recenzja S26, B1: agent bez potwierdzonej przewagi, bez liczby
+    expect(karta.textContent).toContain("Kierunek w 24 h: bez potwierdzonej przewagi");
     expect(karta.textContent).not.toContain("53%");
     // wierzch po ludzku (poprawki interfejsu 10.12.2026, pkt 7): różnica 0,2% < 1% = „tak samo”
     // na żywo (Ledger) różnica 4,9% → „gorzej”
@@ -497,20 +517,15 @@ describe("lina agentów i wyścig", () => {
     render(<LinaAgentow dowody={dowody} ocena={OCENA} />);
     // wiersz na model: nazwa, dla czytnika „: szansa wzrostu”, liczba
     const pozycje = screen
-      .getAllByRole("listitem")
+      .queryAllByRole("listitem")
       .map((li) => li.textContent?.replace(/^[0-9◆]+/, ""));
-    expect(pozycje).toContain("Model ML: szansa wzrostu 60%");
-    // decyzja S21: ocena łączna 52% i agenci bliżej 50% bez liczby i bez kropki
-    expect(pozycje.some((p) => p?.startsWith("Ocena łączna"))).toBe(false);
+    // recenzja S26, B1: Model ML (60%) bez potwierdzonej przewagi też bez liczby i kropki;
+    // ocena łączna 52% bez liczby, więc zamiast osi jedno zdanie
+    expect(pozycje).toHaveLength(0);
     const lina = screen.getByTestId("lina-agentow").textContent ?? "";
-    expect(lina).toContain("Ocena łączna: brak przewagi");
-    // linia 50% osi zostaje; liczby szans agentów 41–59% nie
+    expect(lina).toContain("Żaden model nie ma teraz potwierdzonej przewagi");
+    expect(lina).not.toContain("Model ML: szansa wzrostu 60%");
     expect(lina).not.toMatch(/\b(4[1-9]|5[1-9])(,[0-9])?%/);
-    expect(pozycje.some((p) => p?.startsWith("Trend"))).toBe(false);
-    expect(pozycje.some((p) => p?.startsWith("Ryzyko"))).toBe(false);
-    expect(screen.getByTestId("lina-agentow").textContent).toContain(
-      "odchylenie standardowe szans agentów): 8,2 pkt proc.",
-    );
   });
   it("decyzja S21: wszyscy agenci i ocena poniżej 60% → zdanie zamiast osi, bez liczb", () => {
     const bliskoPolowy = DOWODY.map((d) => (d.p_up === null ? d : { ...d, p_up: 0.53 }));
@@ -518,7 +533,7 @@ describe("lina agentów i wyścig", () => {
     const lina = screen.getByTestId("lina-agentow");
     expect(screen.queryAllByRole("listitem")).toHaveLength(0);
     expect(within(lina).getByTestId("lina-bez-przewagi").textContent).toContain(
-      "Żaden model nie ma teraz przewagi",
+      "Żaden model nie ma teraz potwierdzonej przewagi",
     );
     // jedyna liczba to próg 60% w zdaniu
     expect(lina.textContent?.match(/[0-9]+(,[0-9])?%/g)).toEqual(["60%"]);
@@ -664,13 +679,13 @@ describe("zastrzeżenie przy poziomie ryzyka (audyt 19.12.2026, C5)", () => {
   const ryzyko = (level: "niskie" | "podwyższone" | "wysokie") =>
     ({ level, reasons: [] }) as unknown as Parameters<typeof zastrzezenieRyzyka>[0];
   const wahania = (percentile: number) =>
-    ({ percentile, window_days: 1, days: 200, ratio: 1.69 }) as unknown as Parameters<
+    ({ percentile, window_days: 2, days: 200, ratio: 1.69 }) as unknown as Parameters<
       typeof zastrzezenieRyzyka
     >[1];
 
   it("„niskie” przy wahaniach w 91. percentylu dostaje zastrzeżenie", () => {
     expect(zastrzezenieRyzyka(ryzyko("niskie"), wahania(0.912))).toBe(
-      "Poziom „niskie” liczymy względem jednego progu dla wszystkich 20 par. Na tle własnej historii wahania tej waluty są wysokie: większe niż w 91% okresów 1-dniowych z ostatnich 200 dni.",
+      "Poziom „niskie” liczymy względem jednego progu dla wszystkich par. Na tle własnej historii wahania tej waluty są wysokie: większe niż w 91% okresów 2-dniowych z ostatnich 200 dni.",
     );
   });
 

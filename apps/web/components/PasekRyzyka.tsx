@@ -16,7 +16,7 @@ export function zastrzezenieRyzyka(
   if (!ryzyko || ryzyko.level === "wysokie" || !zmiennosc) return null;
   if (!(zmiennosc.percentile >= PROG_WAHAN_ZASTRZEZENIA)) return null;
   return (
-    `Poziom „${ryzyko.level}” liczymy względem jednego progu dla wszystkich 20 par. ` +
+    `Poziom „${ryzyko.level}” liczymy względem jednego progu dla wszystkich par. ` +
     `Na tle własnej historii wahania tej waluty są wysokie: większe niż w ` +
     `${procent(zmiennosc.percentile, 0)} okresów ${zmiennosc.window_days}-dniowych z ostatnich ` +
     `${zmiennosc.days} dni.`

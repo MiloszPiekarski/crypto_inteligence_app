@@ -3,7 +3,12 @@ import { AGENCI, agent as etykietaAgenta, rezim } from "@/lib/etykiety";
 import { opisaneFakty } from "@/lib/fakty";
 import { czas, liczba, procent, szansa } from "@/lib/format";
 import { zwrotProsty } from "@/lib/ocena";
-import { BEZ_PRZEWAGI, szansaDoPokazania } from "@/lib/sygnaly";
+import {
+  AGENCI_Z_PRZEWAGA,
+  BEZ_POTWIERDZONEJ_PRZEWAGI,
+  BEZ_PRZEWAGI,
+  szansaAgentaDoPokazania,
+} from "@/lib/sygnaly";
 import type { Agent, AgentMetrics, Evidence, MetricsBlock } from "@/lib/typy";
 
 /** Blok metryk do plakietki „eksperymentalny”: test historyczny (walk-forward, duża próba),
@@ -133,13 +138,17 @@ function Trafnosc({ metryki }: { metryki: AgentMetrics | null }) {
 function Wniosek({ d }: { d: Evidence }) {
   return (
     <div className="stos-maly">
-      {d.p_up !== null && szansaDoPokazania(d.p_up) ? (
+      {/* recenzja S26, B1: liczba tylko dla agenta z potwierdzoną przewagą (dziś żaden) */}
+      {d.p_up !== null && szansaAgentaDoPokazania(d.agent.name, d.p_up) ? (
         <p>
           Szansa wzrostu w 24 h: <strong className="liczby">{szansa(d.p_up)}</strong>.
         </p>
       ) : null}
-      {d.p_up !== null && !szansaDoPokazania(d.p_up) ? (
-        <p data-testid="agent-bez-przewagi">Kierunek w 24 h: {BEZ_PRZEWAGI}.</p>
+      {d.p_up !== null && !szansaAgentaDoPokazania(d.agent.name, d.p_up) ? (
+        <p data-testid="agent-bez-przewagi">
+          Kierunek w 24 h:{" "}
+          {AGENCI_Z_PRZEWAGA.has(d.agent.name) ? BEZ_PRZEWAGI : BEZ_POTWIERDZONEJ_PRZEWAGI}.
+        </p>
       ) : null}
       {d.quantiles ? (
         <p>
@@ -171,7 +180,7 @@ export function KartaAgenta({
 }) {
   const eksperymentalny =
     opis?.status === "experimental" || blokTrafnosci(metryki)?.blok.experimental === true;
-  const fakty = dowod ? opisaneFakty(dowod.facts, strefa) : null;
+  const fakty = dowod ? opisaneFakty(dowod.facts, strefa, nazwa) : null;
   return (
     <article
       className="karta karta-agenta stos"

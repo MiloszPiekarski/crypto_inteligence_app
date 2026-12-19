@@ -12,7 +12,7 @@ import pytest
 from llm_chat_data import AGENTS, SYMBOLS, World
 from llm_data import cases
 
-from goatcash.fusion.api import SHOW_MIN, edge_shown
+from goatcash.fusion.api import DIRECTION_PROVEN, SHOW_MIN, edge_shown
 from goatcash.llm._impl import narrator
 from goatcash.llm.api import ChatTools, prepare, template_counterpoint, template_narrative
 
@@ -137,8 +137,11 @@ def test_up_counts_hidden_near_half() -> None:
     assert "n_up" not in _plain_facts({"k": 20, "n_up": 11, "library_size": 900})
     assert _plain_facts({"k": 20, "n_up": 11})["k"] == 20  # liczebność próby zostaje
     assert "n_up" not in _plain_facts({"method": "laplace", "n_windows": 26000, "n_up": 13200})
-    assert _plain_facts({"k": 20, "n_up": 16})["n_up"] == 16  # 17/22 = 77%: przewaga
-    assert _plain_facts({"k": 20, "n_up": 3})["n_up"] == 3  # 4/22 = 18%: przewaga spadku
+    # recenzja S26, W3: licznik tylko dla agenta z potwierdzoną przewagą (dziś żaden)
+    assert "n_up" not in _plain_facts({"k": 20, "n_up": 16})
+    assert _plain_facts({"k": 20, "n_up": 16}, proven=True)["n_up"] == 16  # 17/22 = 77%
+    assert _plain_facts({"k": 20, "n_up": 3}, proven=True)["n_up"] == 3  # 4/22 = 18%
+    assert "n_up" not in _plain_facts({"k": 20, "n_up": 11}, proven=True)  # 12/22: bez przewagi
     assert "n_up" not in _plain_facts({"n_up": 11})  # bez liczebności: w razie wątpliwości nie
     assert "n_up" not in _plain_facts({"k": 20, "n_up": 11.0})  # nie liczba całkowita
     for c in CASES:  # każdy `n_up`, który trafia do modelu, oznacza przewagę
@@ -155,7 +158,7 @@ def test_agent_chances_only_for_proven_agents(monkeypatch: pytest.MonkeyPatch) -
     językowego tylko dla agentów z potwierdzoną przewagą kierunku (dziś żaden); szansa stanu
     rynku i szansa wzrostu w stanie (C2) nie trafia wcale. Po dopisaniu agenta do zbioru jego
     szansa wraca, nadal tylko od 60% w którąś stronę."""
-    assert not narrator.DIRECTION_PROVEN
+    assert not DIRECTION_PROVEN  # fusion.api: jedna lista dla werdyktu, LLM i panelu
     agent_chances = 0
     for c in CASES:
         data = prepare(c.input()).data

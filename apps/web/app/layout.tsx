@@ -18,7 +18,9 @@ export const metadata: Metadata = {
   description: BRAND.tagline,
   icons: { icon: "/logo.png" },
   // Audyt 19.12.2026 (decyzja S46): app.goatcash.app to środowisko testowe z sygnałami tylko
-  // dla właściciela (ADR-0011), więc bez indeksowania; to samo mówią `robots.ts` i Caddy.
+  // dla właściciela (ADR-0011), więc bez indeksowania; to samo mówi nagłówek `X-Robots-Tag`
+  // w Caddy. Bez `Disallow` w robots.txt: robot musi wejść, żeby zobaczyć `noindex` (recenzja
+  // S26, D1).
   robots: { index: false, follow: false },
 };
 

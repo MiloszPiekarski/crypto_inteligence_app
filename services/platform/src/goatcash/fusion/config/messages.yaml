@@ -5,7 +5,9 @@
 # (`risk.yaml`). Informacja o braku porady (`disclaimer`) jest w każdej odpowiedzi z oceną;
 # tekst jak baner `baner-porady` z makiet E12a (`docs/praca/gui/ekrany.md`).
 # wersja 3 (14.12.2026, decyzja S21): `blisko_rzutu_moneta` bez liczby, próg 60%
-version: 3
+# wersja 4 (19.12.2026, decyzja S46; recenzja S26, W2): `panika` opisuje stan modelu (największe
+# wahania), nie „silne spadki”: model nadawał go także parom rosnącym o 7–11% w ciągu doby
+version: 4
 disclaimer: "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
 messages:
   - id: dq_niedostepne
@@ -19,7 +21,7 @@ messages:
     text: "Status jakości danych pary {asset} jest nieznany; wyniki analizy mogą być mniej wiarygodne."
   - id: panika
     kind: ostrzeżenie
-    text: "Stan rynku: panika, czyli silne spadki ceny przy bardzo dużych wahaniach."
+    text: "Stan rynku: skrajne wahania ceny (stan modelu o największej zmienności, w górę albo w dół)."
   - id: rezim_brak
     kind: ostrzeżenie
     text: "Brak aktualnej oceny stanu rynku, więc ocena ryzyka jest niepełna."

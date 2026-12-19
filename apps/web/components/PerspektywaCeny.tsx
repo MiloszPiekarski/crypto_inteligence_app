@@ -134,8 +134,8 @@ export function PerspektywaCeny({
               </dd>
             ) : (
               <dd data-testid="analogie-bez-przewagi">
-                po 24 h kończyły się podobnie często wzrostem i spadkiem: brak przewagi (poniżej 60%
-                w każdą stronę)
+                agent oparty na podobnych sytuacjach nie zgaduje kierunku lepiej niż zwykła częstość
+                wzrostów, więc bez liczby
               </dd>
             )}
             {an.przewaga && an.mediana !== null ? (

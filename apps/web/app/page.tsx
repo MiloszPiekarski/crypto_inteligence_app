@@ -236,7 +236,14 @@ function SygnalyTeraz({
         <ul className="stos" data-testid="start-carry">
           {sygnaly.carry.map((c) => (
             <li key={c.signal_id}>
-              <strong>Carry {c.asset}</strong>:{" "}
+              <strong>Carry {c.asset}</strong>
+              {c.type_status === "testowy" ? (
+                <span className="drugorzedny" data-testid="carry-testowy">
+                  {" "}
+                  (typ testowy: {OPIS_TESTOWEGO})
+                </span>
+              ) : null}
+              :{" "}
               {new Date(sygnaly.as_of).getTime() > new Date(c.enter_until).getTime()
                 ? `w trakcie (okno wejścia minęło, nie otwieraj teraz), zamknięcie po ${czas(c.close_by, strefa)}`
                 : `kup na spot i sprzedaj kontrakt na tę samą ilość do ${czas(c.enter_until, strefa)}, zamknij po ${czas(c.close_by, strefa)}`}

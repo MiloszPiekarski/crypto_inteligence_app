@@ -463,3 +463,29 @@ Google/passkey, wydajność na telefonie, bot E14 i executor, kopie zapasowe, fa
 w strumieniu G20a, poprawność danych historycznych w plikach ML (nie pobierałem ich), stawki
 oprocentowania alternatyw na 12.2026, dostępność Deribit dla klienta z Polski, licencja
 Coin Metrics, pełna treść raportów S7–S23 (czytałem wybiórczo: S12, S12b, S24, S25 i streszczenia).
+
+---
+
+## Odpowiedź (asystent, 19.12.2026; decyzja S46)
+
+Właściciel przyjął ustalenia („Tak, zaczynaj”). PR S26 (gałąź `claude/E19-audyt-uczciwe-liczby`,
+niezależna recenzja `docs/recenzje/sygnaly-e19-recenzja-s26.md`):
+
+| Ustalenie                              | Stan                                                                                                                                  |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| C1 pusty dziennik                      | strona główna mówi wprost, że dziennik nie ma rozliczonych sygnałów                                                                   |
+| C2 „pewność modelu 82%”, „kryzys”      | stan rynku bez liczby, „skrajne wahania”; komunikat ryzyka bez „silnych spadków”                                                      |
+| C3 szansa agenta bez przewagi          | lista `DIRECTION_PROVEN` (pusta) dla Narratora, czatu, werdyktu i panelu                                                              |
+| C4 „zgadywał lepiej”                   | „lepiej” bez zastrzeżenia dopiero od 5% różnicy Briera, z dopiskiem „bez testu istotności”                                            |
+| C5 ryzyko „niskie” przy 91. percentylu | zastrzeżenie przy poziomie ryzyka od 80. percentyla                                                                                   |
+| C6, B4 „z 95% pewnością”               | dopiero po 30 dniach decyzji na żywo i przy trafności ≥ obietnica − 2 pkt                                                             |
+| C7 sprzeczne zdania                    | „Ty decydujesz” bez „nie podpowiadamy”                                                                                                |
+| C8 źródła danych                       | stopka wymienia źródła sygnałów i trybu cienia                                                                                        |
+| A8 etykieta „testowy”                  | nad wnioskiem planu, na listach, w tabeli, przy carry                                                                                 |
+| B3 carry „100% z 3172”                 | zwrot na całym kapitale, „to arbitraż”, 54 niezależne daty rozliczenia (raport S24), akapit ryzyk (giełda, kraj, podatek, porównanie) |
+| B2 preregistracja                      | `docs/praca/preregistracja-zasady.md`: zgłoszenie GitHub z SHA-256 przed danymi                                                       |
+| D publiczny staging                    | `noindex` (metadane) i `X-Robots-Tag` (Caddy)                                                                                         |
+| F1 #397 przed testnetem                | #397 scalił się przed zaleceniem; kroki widać dopiero przy premii ≥ 5%, plan każe przejść testnet                                     |
+| F2 dziennik i alerty kwartalnych       | osobny PR (następny krok S26)                                                                                                         |
+| F3 sekret `telegram`                   | czeka na właściciela                                                                                                                  |
+| F9–F12 (duże)                          | czekają na decyzję właściciela                                                                                                        |

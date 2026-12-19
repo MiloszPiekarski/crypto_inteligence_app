@@ -20,6 +20,7 @@ from hypothesis import strategies as st
 
 from goatcash.fusion._impl import walkforward as wf
 from goatcash.fusion.api import (
+    DIRECTION_PROVEN,
     Assessment,
     EvidenceIn,
     FusionParams,
@@ -343,9 +344,12 @@ def test_coin_flip_hint_below_owner_threshold(p: float, near: bool) -> None:
         (0.5999, "fusion", None, [], "no_edge"),
         (0.4001, "best_agent", "trend", [], "no_edge"),
         (0.6, "fusion", None, [], "up"),
-        (0.4, "best_agent", "trend", [], "down"),
+        # audyt 19.12.2026 (decyzja S46): reguła awaryjna z agentem bez potwierdzonej
+        # przewagi na żywo (`DIRECTION_PROVEN` pusty) to brak przewagi przy każdym p_up
+        (0.4, "best_agent", "trend", [], "no_edge"),
+        (0.10, "best_agent", "historical", [], "no_edge"),
         (0.6001, "fusion", None, [], "up"),
-        (0.3999, "best_agent", "trend", [], "down"),
+        (0.3999, "best_agent", "trend", [], "no_edge"),
         (float("nan"), "fusion", None, [], "no_edge"),
         (0.90, "fusion", None, ["scenariusze"], "up"),
     ],
@@ -363,7 +367,8 @@ def test_direction_verdict_of_built_assessment_matches_rule(
     p: float, method: str, source: str | None
 ) -> None:
     """Werdykt oceny zbudowanej przez `build_assessment` = reguła z pól oceny: strona jest
-    zgodna z p_up, a przy regule awaryjnej z `baseline_freq` zawsze `no_edge`."""
+    zgodna z p_up, a przy regule awaryjnej z `baseline_freq` albo z agentem spoza
+    `DIRECTION_PROVEN` (decyzja S46) zawsze `no_edge`."""
     best = source or "baseline_freq"
     ev = [e for e in full_evidence(NOW) if e.agent != best]
     a = assess(
@@ -373,7 +378,7 @@ def test_direction_verdict_of_built_assessment_matches_rule(
     got = direction_verdict(a.p_up, a.method, a.source_agent, [m.id for m in a.messages])
     if a.p_up is None:
         assert got is None
-    elif (a.method == "best_agent" and best.startswith("baseline_")) or not edge_shown(a.p_up):
+    elif (a.method == "best_agent" and best not in DIRECTION_PROVEN) or not edge_shown(a.p_up):
         assert got == "no_edge"
     else:
         assert got == ("up" if a.p_up > 0.5 else "down")

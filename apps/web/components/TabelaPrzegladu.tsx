@@ -125,11 +125,14 @@ export function TabelaPrzegladu({
   wiersze,
   szukaj = "",
   sygnaly = {},
+  testowe = new Set<string>(),
 }: {
   wiersze: Wiersz[];
   szukaj?: string;
   /** aktywne i otwarte sygnały (E19b): symbol → strona; brak wpisu = brak sygnału */
   sygnaly?: Readonly<Record<string, "long" | "short">>;
+  /** symbole z sygnałem typu bez potwierdzenia na żywo (recenzja S26, W5) */
+  testowe?: ReadonlySet<string>;
 }) {
   const [fraza, setFraza] = useState(szukaj);
   const [sort, setSort] = useState<Sort>(null);
@@ -229,7 +232,14 @@ export function TabelaPrzegladu({
                   <span className="kierunek-wzrost">▲ Kup</span>
                 ) : sygnaly[w.symbol] === "short" ? (
                   <span className="kierunek-spadek">▼ Sprzedaj</span>
-                ) : (
+                ) : null}
+                {sygnaly[w.symbol] && testowe.has(w.symbol) ? (
+                  <span className="drugorzedny" data-testid="sygnal-testowy">
+                    {" "}
+                    (testowy)
+                  </span>
+                ) : null}
+                {sygnaly[w.symbol] ? null : (
                   <span className="drugorzedny" title="brak sygnału">
                     —
                   </span>

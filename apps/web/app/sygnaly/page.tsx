@@ -416,6 +416,7 @@ export default async function Sygnaly() {
                   <p className="etykieta-karty">
                     Carry {c.asset} · pewność{" "}
                     <span className="liczby">{procent(c.confidence, 0)}</span>
+                    {c.type_status === "testowy" ? ` · typ testowy: ${OPIS_TESTOWEGO}` : ""}
                   </p>
                   <ol className="stos-maly">
                     {krokiCarry(c, strefa, t.as_of).map((k) => (

@@ -105,8 +105,8 @@ test("Z2: co mówią agenci o tym aktywie i dlaczego", async ({ page }) => {
   );
   // „Na czym opiera się ta ocena” rozwija fakty, warunek unieważnienia i czasy
   const trend = page.getByTestId("agent-trend");
-  // decyzja S21: szansa 53% to brak przewagi, bez liczby
-  await expect(trend).toContainText("Kierunek w 24 h: brak przewagi");
+  // decyzja S21 i recenzja S26, B1: agent bez potwierdzonej przewagi, bez liczby
+  await expect(trend).toContainText("Kierunek w 24 h: bez potwierdzonej przewagi");
   await expect(trend).not.toContainText("53%");
   await expect(trend).toContainText(
     "Trafność w historii (test historyczny, n = 21 277): Brier 0,250",
@@ -119,12 +119,13 @@ test("Z2: co mówią agenci o tym aktywie i dlaczego", async ({ page }) => {
   await expect(trend.getByText("Siła trendu (ADX 14, skala 0–100)")).toBeVisible();
   await expect(trend).toContainText("Kiedy dowód traci ważność: Dowód traci ważność po 24 h");
   await expect(trend).toContainText(/Dane do\d{2}\.\d{2}\.\d{4}, \d{2}:00 GMT-8/);
-  // zgodność agentów
+  // zgodność agentów: żaden agent nie ma potwierdzonej przewagi (recenzja S26, B1), ocena
+  // łączna 52%, więc zamiast osi jedno zdanie, bez liczb agentów
   await expect(page.getByTestId("lina-agentow")).toContainText(
-    "odchylenie standardowe szans agentów): 8,2 pkt proc.",
+    "Żaden model nie ma teraz potwierdzonej przewagi",
   );
-  await expect(page.getByTestId("lina-agentow")).toContainText("Ocena łączna: brak przewagi");
   await expect(page.getByTestId("lina-agentow")).not.toContainText("52%");
+  await expect(page.getByTestId("lina-agentow")).not.toContainText("71%");
   // wykres ceny: narysowany, przełącznik interwału, wskaźniki, dane w tabeli
   await expect(page.getByTestId("wykres-ceny").locator("canvas").first()).toBeVisible();
   await page.getByRole("link", { name: "4h" }).click();

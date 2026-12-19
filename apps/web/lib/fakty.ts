@@ -4,7 +4,12 @@ import { rezim } from "@/lib/etykiety";
 import { czas, liczba, procent } from "@/lib/format";
 import { strataProsta, zwrotProsty } from "@/lib/ocena";
 import { udzialWzrostow } from "@/lib/scenariusze";
-import { BEZ_PRZEWAGI, szansaDoPokazania } from "@/lib/sygnaly";
+import {
+  AGENCI_Z_PRZEWAGA,
+  BEZ_POTWIERDZONEJ_PRZEWAGI,
+  BEZ_SPRAWDZONEJ_TRAFNOSCI,
+  szansaDoPokazania,
+} from "@/lib/sygnaly";
 
 type Wartosc = number | string | boolean;
 type Rodzaj =
@@ -93,6 +98,8 @@ export type Fakt = { klucz: string; opis: string; wartosc: string };
 export function opisaneFakty(
   facts: Record<string, Wartosc>,
   strefa?: string,
+  /** nazwa agenta: licznik wzrostów (`n_up`) tylko dla agenta z potwierdzoną przewagą */
+  agentDowodu = "",
 ): {
   glowne: Fakt[];
   techniczne: Fakt[];
@@ -103,7 +110,10 @@ export function opisaneFakty(
   // (`n_up` z `n_windows`) to częstość; bliżej 50% bez licznika, jak `_plain_facts` w LLM
   const proba = facts.k ?? facts.n_windows;
   // w razie wątpliwości (brak liczebności próby) bez licznika, jak w LLM (recenzja S24, D2)
+  // recenzja S26, W3: `n_up` z `k` to ta sama informacja co szansa agenta, więc tylko dla
+  // agenta z potwierdzoną przewagą (`AGENCI_Z_PRZEWAGA`, dziś żaden), jak w danych dla LLM
   const wzrostyUkryte = !(
+    AGENCI_Z_PRZEWAGA.has(agentDowodu) &&
     typeof facts.n_up === "number" &&
     typeof proba === "number" &&
     proba > 0 &&
@@ -112,21 +122,21 @@ export function opisaneFakty(
   for (const [klucz, [opis, rodzaj]] of Object.entries(OPISY)) {
     const w = facts[klucz];
     if (w === undefined) continue;
-    // decyzja S21: szansa stanu rynku (`prob_*`) tylko od 60% w którąś stronę, jak w danych
-    // dla modelu językowego (`llm/_impl/narrator.py`, `_plain_facts`)
-    const ukryta =
-      (klucz.startsWith("prob_") && typeof w === "number" && !szansaDoPokazania(w)) ||
-      (klucz === "n_up" && wzrostyUkryte);
-    glowne.push({ klucz, opis, wartosc: ukryta ? BEZ_PRZEWAGI : sformatuj(w, rodzaj, strefa) });
+    // audyt 19.12.2026 (C2; recenzja S26, B1): szansa stanu rynku (`prob_*`, filtr HMM) nie ma
+    // sprawdzonej trafności, więc bez liczby, jak w danych dla modelu językowego (`_plain_facts`)
+    const wartosc = klucz.startsWith("prob_")
+      ? BEZ_SPRAWDZONEJ_TRAFNOSCI
+      : klucz === "n_up" && wzrostyUkryte
+        ? BEZ_POTWIERDZONEJ_PRZEWAGI
+        : sformatuj(w, rodzaj, strefa);
+    glowne.push({ klucz, opis, wartosc });
   }
   for (const [klucz, w] of Object.entries(facts).sort(([a], [b]) => a.localeCompare(b))) {
     if (klucz in OPISY) continue;
-    // decyzja S21: szansa wzrostu w stanie rynku tylko od 60% w którąś stronę
+    // audyt 19.12.2026 (C2; recenzja S26, B1): szansa wzrostu w stanie rynku bez liczby
     const wartosc =
       typeof w === "number" && klucz.startsWith(P_UP_REZIMU)
-        ? szansaDoPokazania(w)
-          ? procent(w, 1)
-          : BEZ_PRZEWAGI
+        ? BEZ_SPRAWDZONEJ_TRAFNOSCI
         : typeof w === "number"
           ? liczba(w, Number.isInteger(w) ? 0 : 4)
           : sformatuj(w, "tekst");

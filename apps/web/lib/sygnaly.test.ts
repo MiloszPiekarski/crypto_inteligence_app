@@ -301,9 +301,15 @@ describe("prognozy z wysoką i prawdziwą pewnością (S8, S10, conformal)", () 
       touch_floors: [],
       touch_ceilings: [],
     });
-    expect(potwierdzonaNaZywo({ ...b, live_days: 29 })).toBe(false);
-    expect(potwierdzonaNaZywo({ ...b, live_days: 30 })).toBe(true);
-    expect(potwierdzonaNaZywo({ ...b, live_days: null })).toBe(false);
+    const naZywo = (dni: number | null, trafione: number, razem: number) =>
+      potwierdzonaNaZywo({ ...b, live_days: dni, live_hits: trafione, live_cases: razem });
+    expect(naZywo(29, 900, 1000)).toBe(false);
+    expect(naZywo(30, 900, 1000)).toBe(true);
+    expect(naZywo(null, 900, 1000)).toBe(false);
+    // recenzja S26, W1: 30 dni nie wystarczy, gdy na żywo trafia rzadziej, niż obiecuje
+    expect(naZywo(60, 880, 1000)).toBe(true); // 88% przy obietnicy 90%: w tolerancji 2 pkt
+    expect(naZywo(60, 879, 1000)).toBe(false);
+    expect(naZywo(60, 0, 0)).toBe(false);
     const przed = pewnePrognozy(z(29), "BTC", 24).join(" ");
     expect(przed).toContain("Pasmo 90%: cena BTC za 24 godziny między");
     expect(przed).toContain(BEZ_POTWIERDZENIA);
@@ -530,7 +536,7 @@ describe("prognoza fundingu (S10b)", () => {
     expect(f.sign?.level).toBeGreaterThanOrEqual(0.6);
     expect(f.sign?.level).toBeLessThanOrEqual(0.95);
     const t = prognozaFundingu(f, "ETH", "UTC");
-    expect(t.some((x) => x.includes("stawka w kolejnym rozliczeniu dodatnia"))).toBe(true);
+    expect(t.some((x) => /^Znak kolejnej stawki \(poziom \d+%\): dodatnia/.test(x))).toBe(true);
     const niska = prognozaFundingu({ ...f, sign: null, sign_omitted: "ponizej_60" }, "ETH", "UTC");
     expect(niska.some((x) => x.includes("szansa jest poniżej 60%"))).toBe(true);
     const bez = prognozaFundingu({ ...f, sign: null, sign_omitted: "brak_pomiaru" }, "ETH", "UTC");
