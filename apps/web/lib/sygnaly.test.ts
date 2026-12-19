@@ -18,9 +18,11 @@ import {
   DNI_POTWIERDZENIA,
   dataDnia,
   kapitalZCiasteczka,
+  kontraktyOdmiana,
   krokiCarry,
   krokiKwartalne,
   krokiPlanu,
+  kwartalneRyzyko,
   kwartalnyBrak,
   kwartalnySlowami,
   najgorszeWejscie,
@@ -396,9 +398,29 @@ describe("kontrakty kwartalne (S12a)", () => {
     expect(k[5]).toContain("sprzedaj spot w równych częściach między");
     const t = kwartalnySlowami(q, "UTC");
     expect(t).toContain(`Zysk znany przy wejściu: ${procent(q.locked, 2)} wartości jednej nogi`);
-    expect(t).toContain("nie od całego zaangażowanego kapitału");
-    expect(t).toContain(`${q.test_entries} takich wejść`);
-    expect(t).toContain(`zysk w ${procent(q.test_positive, 0)}`);
+    // audyt 19.12.2026 (B3): zwrot na całym kapitale, arbitraż, zależne wejścia
+    expect(t).toContain(
+      `około ${procent(q.annual / 3.5, 1)} od całego zaangażowanego kapitału (spot plus depozyt`,
+    );
+    expect(t).toContain("To arbitraż: zysk wynika z cen przy wejściu");
+    expect(t).toContain(`${q.test_entries} dni wejścia`);
+    expect(t).toContain("niezależnych rozliczeń jest znacznie mniej niż wejść");
+    const r = kwartalneRyzyko(q);
+    expect(r).toContain("cały kapitał planu leży na Binance");
+    expect(r).toContain("FTX");
+    expect(r).toContain("PIT-38");
+    expect(r).toContain(`Porównaj ${procent(q.annual / 3.5, 1)} rocznie na kapitale`);
+    expect([1, 2, 4, 5, 12, 22, 34, 95].map(kontraktyOdmiana)).toEqual([
+      "1 kontrakt",
+      "2 kontrakty",
+      "4 kontrakty",
+      "5 kontraktów",
+      "12 kontraktów",
+      "22 kontrakty",
+      "34 kontrakty",
+      "95 kontraktów",
+    ]);
+    expect(t).toContain(`Zysk w ${procent(q.test_positive, 0)} wejść`);
     expect(q.annual).toBeGreaterThanOrEqual(q.threshold_annual);
   });
 
@@ -456,8 +478,13 @@ describe("kontrakty kwartalne (S12a)", () => {
     expect(k[6]).toContain("najwyżej o 0,21%");
     expect(k[6]).toContain("testnecie Deribit");
     expect(k.join(" ")).not.toContain("dokup");
-    expect(kwartalnySlowami(q, "UTC")).toContain("od całego zaangażowanego kapitału, bo depozytem");
-    expect(kwartalnySlowami(b, "UTC")).toContain("od wartości jednej nogi, nie od całego");
+    expect(kwartalnySlowami(q, "UTC")).toContain(
+      `około ${procent(q.annual, 1)} od całego zaangażowanego kapitału (depozytem kontraktu`,
+    );
+    expect(kwartalnySlowami(b, "UTC")).toContain(
+      `około ${procent(b.annual / 3.5, 1)} od całego zaangażowanego kapitału (spot plus`,
+    );
+    expect(kwartalneRyzyko(q)).toContain("cały kapitał planu leży na Deribit");
     // ETH: 1 USD na kontrakt; Binance bez zmian (USDⓈ-M, depozyt 2,5×)
     expect(krokiKwartalne({ ...q, asset: "ETH", contract: "ETH-26MAR27" }, "UTC")[1]).toContain(
       "kontrakt ETH ma wartość 1 USD",

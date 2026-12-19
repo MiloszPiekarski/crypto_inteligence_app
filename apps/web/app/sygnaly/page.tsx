@@ -25,6 +25,7 @@ import {
   GIELDA_KWARTALNA,
   krokiCarry,
   krokiKwartalne,
+  kwartalneRyzyko,
   kwartalnyBrak,
   kwartalnySlowami,
   naZywoTypu,
@@ -361,6 +362,9 @@ export default async function Sygnaly() {
                       zysk <span className="liczby">{procent(q.locked, 2)}</span>
                     </p>
                     <p>{kwartalnySlowami(q, strefa)}</p>
+                    <p className="drugorzedny" data-testid="kwartalny-ryzyko">
+                      {kwartalneRyzyko(q)}
+                    </p>
                     <ol className="stos-maly">
                       {krokiKwartalne(q, strefa).map((k) => (
                         <li key={k}>{k}</li>

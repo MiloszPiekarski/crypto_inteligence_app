@@ -114,7 +114,8 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
 - **S24 (decyzja S44, 18.12.2026):** reguła carry S12a (premia ≥ 5% rocznie po kosztach,
   14–120 dni) bez zmian na kontraktach z datą wygaśnięcia Deribit (BTC, ETH, kontrakty
   odwrotne). Preregistracja `docs/praca/preregistracja-s24.md` (commit `d051cf1`) przed
-  danymi. **D1 przechodzi:** zysk w 100% z 3172 wejść w 96 kontraktach (najgorsze +0,13%,
+  danymi. **D1 przechodzi:** zysk w 100% z 3172 wejść w 96 kontraktach i 54 niezależnych
+  datach rozliczenia (arbitraż, nie przewidywanie; audyt 19.12.2026) (najgorsze +0,13%,
   średnio +1,89%), także przy kosztach 0,30%; pierwszy test reguły poza danymi, na których
   ustalono próg (`docs/praca/raport-sygnaly-s24.md`). Deribit dokłada dni z sygnałem (46,0%
   dni na co najmniej jednej giełdzie wobec 40,5% na Binance), ale w 2026 r. 1 dzień z 508.

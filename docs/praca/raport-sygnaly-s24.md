@@ -13,6 +13,15 @@ kontrakty, dała **zysk w 100% z 3172 wejść w 96 kontraktach** (najgorsze +0,1
 **Nie zmienia to dzisiejszej odpowiedzi:** w 2026 r. premia była ≥ 5% rocznie w 1 z 508 dni
 (Binance: w żadnym), więc strona dalej pokazuje „brak sygnału” z aktualną premią.
 
+> **Uzupełnienie po audycie 19.12.2026** (`docs/recenzje/sygnaly-e19-audyt-3.md`, B3; decyzja
+> S46): 3172 wejścia nie są niezależne. Wejścia w jednym kontrakcie rozliczają się razem,
+> a kontrakty BTC i ETH tego samego dnia: **niezależnych dat rozliczenia jest 54** (policzone
+> na tych samych danych: 96 kontraktów, 54 daty wygaśnięcia). „100%” to kontrola wykonania
+> arbitrażu (zysk wynika z ceny przy wejściu), nie miara przewidywania. Zwrot w skali roku jest
+> liczony od jednej nogi; na Deribit to cały kapitał (depozytem jest kupiona waluta), na Binance
+> kapitał to ok. 3,5× nogi (spot plus depozyt 2,5×). Test nie obejmuje ryzyka giełdy, podatku ani
+> dostępności dla klienta z danego kraju; aplikacja mówi to przy planie (`kwartalneRyzyko`).
+
 ## Dane
 
 - 1032 wygasłe kontrakty BTC i ETH z datą wygaśnięcia na Deribit (wygaśnięcie 15.01.2021 –

@@ -8,6 +8,7 @@ import {
   krokiCarry,
   krokiKwartalne,
   krokiPlanu,
+  kwartalneRyzyko,
   kwartalnyBrak,
   kwartalnySlowami,
   naZywoTypu,
@@ -144,6 +145,9 @@ export function PlanTransakcji({
             <p className="kino-lead">
               {q.asset}: kup spot i sprzedaj kontrakt z datą wygaśnięcia {q.contract} (
               {GIELDA_KWARTALNA[q.exchange]}). {kwartalnySlowami(q, strefa)}
+            </p>
+            <p className="kino-drugorzedny" data-testid="plan-kwartalny-ryzyko">
+              {kwartalneRyzyko(q)}
             </p>
             <ol className="stos-maly">
               {krokiKwartalne(q, strefa).map((k) => (
