@@ -343,6 +343,10 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 1g
+    # Jeden rdzeń: kompaktacja dnia (Polars na wszystkich rdzeniach) podnosiła CPU serwera do
+    # 60–99% przez ok. 10 min po północy (staging-logs 19.12.2026), a nice nie zmniejsza
+    # zajętości; z limitem liczy dłużej, ale nie zabiera procesora zbieraniu (G20a, p95 < 70%).
+    cpus: 1.0
     pids_limit: 64
     stop_grace_period: 30s
     healthcheck:
