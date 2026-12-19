@@ -36,12 +36,10 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
    horyzontem; od fali 4, 12.12.2026, ostre powierzchnie z linii w perspektywie, P16); to
    dekoracja bez danych i bez kształtów z cząstek, więc nie łamie zasady
    „kształt z cząstek tylko z danymi z API”.
-   Jedna koza nad szczytem grani Przeglądu rynku: od fali 4 (12.12.2026) znak kozy en face
-   z cząstek (`lib/kino/kozaZnak.ts`: złote rogi z pierścieniami, brwi ścięte w „V”, oczy-
-   szparki w jasnym złocie, bez czerwieni, spiczasta broda), lekko nad szczytem, rysowany
-   przez scenę na płótnie `.kino-koza`; nigdzie indziej kóz ani maskotek (decyzja
-   właściciela 10.12.2026, zastępuje „bez kóz” z 07.12.2026; logo zostaje w intro
-   i w nagłówku).
+   Bez kozy nad szczytem grani Przeglądu rynku (prośba właściciela 17.12.2026, decyzja P20
+   w karcie E12d; znak z fali 4 usunięty razem z `lib/kino/kozaZnak.ts`); kóz ani maskotek
+   nie ma w scenach, logo zostaje w intro i w nagłówku. Pilnuje tego
+   `e2e/kino-bez-kozy.spec.ts`.
    Strona główna (`/`, miejsce `start`) ma od fali 3 własny kadr (`kino/start.webp`, inny
    niż Przegląd rynku, decyzja P13); dawne odnośniki `/?szukaj=…` i `/kino` prowadzą do `/rynek`.
    Od fali 4 (12.12.2026) układ dużych giełd: hasło na środku, rząd trzech faktów, duże
@@ -88,8 +86,7 @@ w `app/kino.css`). Komponent nie dostaje własnych kolorów, teł, cieni ani czc
    (`lib/kino/fala.ts`, WebGL2, tylko od 700 px szerokości), paralaksa tła i cząstek
    (do 18% wysokości okna), przejście zakładek „widok i tło rozsypują się w cząstki → wiatr
    składa je w znak zakładki docelowej → znak rozwiewa się w nowy widok” (ok. 2,5 s,
-   `lib/kino/przedmioty.ts`, `lib/kino/tlo.ts`, od fali 3 11.12.2026; bez wiru i mapy) i ruch kozy (obrót, oddech, szarża) liczony czasem sceny (płótno
-   `.kino-koza`, bez pętli CSS). Przy „ogranicz ruch” i wyłączonych animacjach zostaje przenikanie i nieruchome
+   `lib/kino/przedmioty.ts`, `lib/kino/tlo.ts`, od fali 3 11.12.2026; bez wiru i mapy), liczone czasem sceny, bez pętli CSS. Przy „ogranicz ruch” i wyłączonych animacjach zostaje przenikanie i nieruchome
    zdjęcie; bez WebGL scena jest statyczna.
 9. **Telefon.** 390 px bez przewijania w poziomie; szerokie tabele w przewijanym
    kontenerze; pasek zakładek przewija się do bieżącej zakładki.
