@@ -332,17 +332,18 @@ export default async function Sygnaly() {
 
         <section className="kino-panel stos" data-kino-panel aria-labelledby="kwartalne-tytul">
           <h2 id="kwartalne-tytul" className="kino-h3">
-            Kontrakty kwartalne
+            Kontrakty z datą wygaśnięcia
           </h2>
           <p className="drugorzedny">
-            Kupujesz walutę na spot i sprzedajesz kontrakt z datą wygaśnięcia na tę samą ilość. Ruch
-            ceny się znosi, a w dniu wygaśnięcia kontrakt rozlicza się po średniej indeksu (kilka
-            giełd) z ostatnich 30 minut; w tym oknie sprzedajesz spot, więc zysk z premii jest znany
+            Kupujesz walutę na spot i sprzedajesz kontrakt z datą wygaśnięcia na tę samą ilość
+            (Binance) albo tę samą wartość w USD (Deribit). Ruch ceny się znosi, a w dniu
+            wygaśnięcia kontrakt rozlicza się po średniej indeksu z ostatnich 30 minut; w tym oknie
+            sprzedajesz spot (na Deribit 95%, resztę po rozliczeniu), więc zysk z premii jest znany
             przy wejściu. Sygnał tylko przy premii po kosztach co najmniej 5% w skali roku.
           </p>
           {t.quarterly.length === 0 ? (
             <p className="drugorzedny" data-testid="kwartalne-brak-danych">
-              Brak świeżych cen kontraktów kwartalnych z Binance i Deribit.
+              Brak świeżych cen kontraktów z datą wygaśnięcia z Binance i Deribit.
             </p>
           ) : (
             <ul className="stos" data-testid="kwartalne-teraz">

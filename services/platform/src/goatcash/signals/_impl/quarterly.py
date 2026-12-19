@@ -52,6 +52,9 @@ class QuarterlyConfig:
     test_exit_gap: float  # najwięcej: sprzedaż spotu w oknie rozliczenia vs cena rozliczenia
     period_from: date
     period_to: date
+    # Deribit (S25, recenzja B1/B2): część wartości kontraktu sprzedawana w oknie rozliczenia;
+    # reszta zostaje jako depozyt i idzie do sprzedaży po rozliczeniu (Binance: całość w oknie)
+    exit_in_window: float | None = None
 
 
 def load_quarterly(name: str = CONFIGS[0]) -> QuarterlyConfig:
@@ -78,6 +81,7 @@ def load_quarterly(name: str = CONFIGS[0]) -> QuarterlyConfig:
         test_exit_gap=float(t["exit_gap_max"]),
         period_from=date.fromisoformat(per["from"]),
         period_to=date.fromisoformat(per["to"]),
+        exit_in_window=float(doc["exit_in_window"]) if "exit_in_window" in doc else None,
     )
 
 

@@ -62,6 +62,9 @@ def cases(fut: pl.DataFrame, spot: pl.DataFrame, settle: pl.DataFrame) -> pl.Dat
         if r is None or r["delivery"] is None or r["spot_exit"] is None:
             continue
         delivery, p_exit = float(r["delivery"]), float(r["spot_exit"])
+        # S25 (recenzja B1/B2): całe BTC sprzedane po rozliczeniu, 08:05–08:35 UTC
+        after = r.get("spot_after")
+        p_after = float(after) if after is not None else float("nan")
         ts, f, sp = g["ts"].to_numpy(), g["close"].to_numpy(), g["spot"].to_numpy()
         vol = g["volume"].to_numpy()
         for i in np.flatnonzero((ts % DAY == 0) & (vol > 0)):
@@ -72,12 +75,14 @@ def cases(fut: pl.DataFrame, spot: pl.DataFrame, settle: pl.DataFrame) -> pl.Dat
             path = f[i:][ts[i:] < expiry]
             worst = float((path.max() - f[i]) / sp[i])  # strata krótkiej nogi w USD (jak S12a)
             realized = f[i] / sp[i] * (p_exit / delivery) - 1 - COST
+            realized_after = f[i] / sp[i] * (p_after / delivery) - 1 - COST
             rows.append((base, contract, g["period"][0], int(ts[i]), days, b, b - COST,
-                         realized, p_exit / delivery - 1, worst))  # fmt: skip
+                         realized, p_exit / delivery - 1, worst, realized_after,
+                         p_after / delivery - 1))  # fmt: skip
     return pl.DataFrame(
         rows,
         schema=["base", "contract", "period", "t", "days", "basis", "locked", "realized",
-                "exit_gap", "worst_short"],
+                "exit_gap", "worst_short", "realized_after", "exit_gap_after"],
         orient="row",
     ).with_columns(
         (pl.col("locked") * 365 / pl.col("days")).alias("annual"),
@@ -166,9 +171,41 @@ def d2(der: pl.DataFrame, bin_: pl.DataFrame) -> dict[str, object]:
     return out
 
 
+def after_exit(df: pl.DataFrame) -> pl.DataFrame:
+    """Wejścia z wynikiem przy wyjściu po rozliczeniu (S25) w kolumnie `realized`."""
+    return df.with_columns(pl.col("realized_after").alias("realized")).filter(
+        pl.col("realized").is_not_nan()
+    )
+
+
+# S25 (recenzja B1/B2): w oknie 07:30–08:00 sprzedajesz walutę za 95% wartości kontraktu, 5%
+# zostaje jako depozyt (depozyt początkowy kontraktów BTC i ETH na Deribit: 4%, utrzymania 2/3
+# tego) i idzie do sprzedaży po rozliczeniu, 08:05–08:35 UTC
+IN_WINDOW = 0.95
+
+
+def product_gap(df: pl.DataFrame) -> pl.Expr:
+    """Względna różnica wyjścia aplikacji od ceny rozliczenia (95% w oknie, 5% po)."""
+    return IN_WINDOW * pl.col("exit_gap") + (1 - IN_WINDOW) * pl.col("exit_gap_after")
+
+
+def product_exit(df: pl.DataFrame) -> pl.DataFrame:
+    """Wejścia z wynikiem przy wyjściu aplikacji (S25) w kolumnie `realized`."""
+    return df.with_columns(
+        ((pl.col("basis") + 1) * (product_gap(df) + 1) - 1 - COST).alias("realized"),
+        product_gap(df).alias("exit_gap"),
+    ).filter(pl.col("realized").is_not_nan())
+
+
 def d3(df: pl.DataFrame) -> dict[str, object]:
     g = df.unique("contract")["exit_gap"]
+    ga = df.unique("contract")["exit_gap_after"].drop_nans()
     return {
+        "after_contracts": ga.len(),
+        "after_gap_mean": round(float(ga.mean()), 6),  # type: ignore[arg-type]
+        "after_gap_p01": round(float(ga.quantile(0.01)), 6),  # type: ignore[arg-type]
+        "after_gap_p99": round(float(ga.quantile(0.99)), 6),  # type: ignore[arg-type]
+        "after_gap_abs_max": round(float(ga.abs().max()), 6),  # type: ignore[arg-type]
         "contracts": g.len(),
         "exit_gap_mean": round(float(g.mean()), 6),  # type: ignore[arg-type]
         "exit_gap_p01": round(float(g.quantile(0.01)), 6),  # type: ignore[arg-type]
@@ -181,7 +218,9 @@ def config(df: pl.DataFrame) -> dict[str, object]:
     """Plik typu „kontrakt z datą wygaśnięcia” dla Deribit (S25), w formacie S12a; aplikacja
     pobiera tylko kontrakty miesięczne i kwartalne (`month`), więc wynik testu też tylko z nich
     (3171 z 3172 wejść z sygnałem; jedno było w kontrakcie tygodniowym)."""
-    sig = df.filter((pl.col("annual") >= THRESHOLD) & (pl.col("period") == "month"))
+    # S25 (recenzja B1/B2): wyjście aplikacji, 95% w oknie rozliczenia i 5% po nim
+    prod = product_exit(df)
+    sig = prod.filter((pl.col("annual") >= THRESHOLD) & (pl.col("period") == "month"))
     day = lambda ms: str(np.datetime64(int(ms), "ms").astype("datetime64[D]"))  # noqa: E731
     return {
         "source": "ml/sygnaly/s24_deribit.py (historia Deribit; pełny wynik: "
@@ -194,7 +233,8 @@ def config(df: pl.DataFrame) -> dict[str, object]:
         "threshold_annual": THRESHOLD,
         "min_days": MIN_DAYS,
         "max_days": MAX_DAYS,
-        "exit_window": "okno rozliczenia (07:30–08:00 UTC, średnia indeksu Deribit)",
+        "exit_window": "95% w oknie rozliczenia (07:30–08:00 UTC), 5% po nim (08:05–08:35)",
+        "exit_in_window": IN_WINDOW,
         "period": {"from": day(df["t"].min()), "to": day(df["t"].max())},
         "test": {
             "entries": sig.height,
@@ -205,7 +245,8 @@ def config(df: pl.DataFrame) -> dict[str, object]:
             # liczona w USD jak S12a; przy depozycie w BTC/ETH na Deribit konto ma N / F_t
             "worst_short_max": round(float(sig["worst_short"].max()), 4),
             "worst_short_p99": round(float(sig["worst_short"].quantile(0.99)), 4),  # type: ignore[arg-type]
-            "exit_gap_max": round(float(df.unique("contract")["exit_gap"].abs().max()), 6),  # type: ignore[arg-type]
+            # wyjście aplikacji (95% w oknie, 5% po; spot Binance) wobec ceny rozliczenia
+            "exit_gap_max": round(float(prod.unique("contract")["exit_gap"].abs().max()), 6),  # type: ignore[arg-type]
         },
     }
 
@@ -238,8 +279,20 @@ def main() -> None:
         "D1": {b: d1(df.filter(pl.col("base") == b)) for b in ("BTC", "ETH")} | {"razem": d1(df)},
         # aplikacja (S25) pobiera tylko kontrakty miesięczne i kwartalne: D1 tylko z nich
         "D1_month": d1(df.filter(pl.col("period") == "month")),
+        # S25: to samo przy sprzedaży całej waluty po rozliczeniu (08:05–08:35 UTC)
+        "D1_month_after": d1(after_exit(df.filter(pl.col("period") == "month"))),
+        # S25: wyjście aplikacji (95% w oknie, 5% po rozliczeniu) — z tego plik typu
+        "D1_month_product": d1(product_exit(df.filter(pl.col("period") == "month"))),
         "D2": d2(df, bn),
-        "D3": d3(df),
+        "D3": d3(df)
+        | {
+            # S25: wyjście aplikacji (95% w oknie, 5% po rozliczeniu) wobec ceny rozliczenia
+            "product_gap_abs_max": round(
+                float(product_exit(df).unique("contract")["exit_gap"].abs().max()),  # type: ignore[arg-type]
+                6,
+            ),
+            "product_in_window": IN_WINDOW,
+        },
     }
     a.out.write_text(json.dumps(res, ensure_ascii=False, indent=1) + "\n", "utf-8")
     if a.config is not None:

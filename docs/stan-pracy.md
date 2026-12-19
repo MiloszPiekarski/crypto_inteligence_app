@@ -122,6 +122,14 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   wygaśnięcia” z Deribit w aplikacji (ingest, plan z kontraktem odwrotnym), po niezależnej
   recenzji. Testy `test_signals_s24_research.py` (9, 14 z 15 mutacji wykrytych, jedna
   równoważna). Gałąź `claude/E19-S24-deribit`.
+- **S25 (decyzja S45, 19.12.2026):** Deribit w typie „kontrakt z datą wygaśnięcia”: ingest co
+  godzinę (miesięczne i kwartalne BTC i ETH, świeca z obrotem, cena = mniejsza z zamknięcia
+  i oferty kupna, spot Binance), migracja 0022, konfiguracja z wyniku S24, API z polami
+  `contract_type` i `exit_in_window`, plan kontraktu odwrotnego na `/sygnaly` i na stronie waluty.
+  Po niezależnej recenzji (`docs/recenzje/sygnaly-e19-recenzja-s25.md`, 2 B poprawione): wyjście
+  95% w oknie rozliczenia i 5% po nim (zmierzone: zysk w 100% z 3171 wejść, najgorsze +0,08%;
+  całość po rozliczeniu: najgorsze −2,69%). **Przed pierwszym prawdziwym wejściem:** cała
+  kolejność na testnecie Deribit. Gałąź `claude/E19-S25-deribit-plan` (na S24).
 
 Gałęzie: `claude/E19-S14-prognozy-na-zywo` (S14, S15, preregistracja; PR #349, na S13)
 `claude/E19-S16-tryb-cienia` (dziennik cienia, na S14, PR #351), `claude/E19-S17-nowe-zrodla`

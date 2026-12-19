@@ -98,8 +98,11 @@ def test_deribit_config_equals_s24_report() -> None:
     )
     assert der.cost == pytest.approx(0.0024)  # spot 0,1% × 2, kontrakt 0,015%, rozliczenie 0,025%
     rep = json.loads((ROOT / "docs/praca/raport-sygnaly-s24/wynik.json").read_text())
-    m = rep["D1_month"]
+    # wyjście aplikacji (niezależna recenzja S25, B1/B2): 95% w oknie, 5% po rozliczeniu
+    m = rep["D1_month_product"]
     assert m["passes"] is True
+    assert der.exit_in_window == rep["D3"]["product_in_window"] == 0.95
+    assert bn.exit_in_window is None
     assert der.test_entries == m["entries"]
     assert der.test_contracts == m["contracts"]
     assert der.test_positive == m["positive"] == 1.0
@@ -107,7 +110,9 @@ def test_deribit_config_equals_s24_report() -> None:
     assert der.test_min == m["min"]
     assert der.test_min > 0
     assert der.test_worst_short == m["worst_short_max"]
-    assert der.test_exit_gap == rep["D3"]["exit_gap_abs_max"]
+    assert der.test_exit_gap == rep["D3"]["product_gap_abs_max"]
+    # sprzedaż całości po rozliczeniu nie przechodzi (dlatego wyjście 95/5)
+    assert rep["D1_month_after"]["passes"] is False
 
 
 def test_deribit_view_same_rule() -> None:

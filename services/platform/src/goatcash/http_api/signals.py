@@ -403,6 +403,7 @@ def _quarterly(cfg: Any, v: QuarterlyView) -> QuarterlyPlan:
         test_exit_gap=cfg.test_exit_gap,
         test_from=cfg.period_from,
         test_to=cfg.period_to,
+        exit_in_window=cfg.exit_in_window,
     )
 
 

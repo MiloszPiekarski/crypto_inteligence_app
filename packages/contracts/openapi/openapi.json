@@ -5089,6 +5089,20 @@
             "title": "Exchange",
             "type": "string"
           },
+          "exit_in_window": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Deribit: część wartości kontraktu sprzedawana w oknie rozliczenia, reszta po rozliczeniu (zostaje jako depozyt); Binance: brak (całość w oknie)",
+            "title": "Exit In Window"
+          },
           "expiry": {
             "description": "wygaśnięcie 08:00 UTC (rozliczenie: średnia indeksu z 07:30–08:00)",
             "format": "date-time",
@@ -5159,7 +5173,7 @@
             "type": "integer"
           },
           "test_exit_gap": {
-            "description": "najwięcej: sprzedaż spotu w oknie rozliczenia vs cena rozliczenia",
+            "description": "najwięcej: sprzedaż spotu przy wyjściu z planu vs cena rozliczenia",
             "minimum": 0.0,
             "title": "Test Exit Gap",
             "type": "number"
@@ -5191,7 +5205,7 @@
             "type": "string"
           },
           "test_worst_short": {
-            "description": "najgorszy ruch przeciw krótkiej nodze w teście w USD (zamknięcia godzinowe, dolne oszacowanie): tyle depozytu w USDT potrzeba bez zabezpieczenia spotem",
+            "description": "najgorszy ruch przeciw krótkiej nodze w teście w USD (zamknięcia godzinowe, dolne oszacowanie); na Binance tyle depozytu w USDT potrzeba bez zabezpieczenia spotem, na Deribit przy depozycie w walucie kontraktu nie dotyczy",
             "minimum": 0.0,
             "title": "Test Worst Short",
             "type": "number"

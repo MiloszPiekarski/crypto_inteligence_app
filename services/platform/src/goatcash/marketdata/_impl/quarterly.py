@@ -5,7 +5,9 @@ zamknięta świeca 1 h spot i każdego notowanego kontraktu kwartalnego USDT-M B
 Od S25 (decyzja S45) także Deribit: kontrakty miesięczne i kwartalne BTC i ETH
 (`settlement_period = month`, rozliczane w BTC/ETH) z publicznego API (`public/get_instruments`,
 `public/get_tradingview_chart_data`) i spot Binance z tej samej świecy, jak w teście S24.
-Świeca kontraktu bez obrotu jest pomijana (zamknięcie to stara cena; warunek z S24).
+Świeca kontraktu bez obrotu jest pomijana (zamknięcie to stara cena; warunek z S24), a cena
+kontraktu to mniejsza z zamknięcia świecy i bieżącej najlepszej oferty kupna (`public/ticker`;
+niezależna recenzja S25, W1): pokazana premia nie jest wyższa niż ta, po której da się sprzedać.
 
 Publiczne API Binance bez klucza (ccxt, metody niejawne): `fapiPublicGetExchangeInfo`
 (kontrakty i chwila wygaśnięcia `deliveryDate`), `fapiPublicGetKlines` (kontrakt) i
@@ -27,6 +29,7 @@ from goatcash.marketdata._impl.derivatives import HOUR_MS, Call
 BASES = ("BTC", "ETH")
 CONTRACT = re.compile(r"^[A-Z0-9]{2,15}USDT_[0-9]{6}$")
 DERIBIT_CONTRACT = re.compile(r"^(BTC|ETH)-[0-9]{1,2}[A-Z]{3}[0-9]{2}$")
+DERIBIT_PERIODS = ("month",)  # miesięczne i kwartalne; = `periods` w kwartalne-deribit.json
 QUARTERS = ("CURRENT_QUARTER", "NEXT_QUARTER")
 
 
@@ -116,17 +119,28 @@ class DeribitQuarterly:
         self._deribit = deribit
         self._spot = spot
 
-    def contracts(self, bases: Sequence[str]) -> list[tuple[str, str, int]]:
+    def contracts(
+        self, bases: Sequence[str], failed: dict[str, str] | None = None
+    ) -> list[tuple[str, str, int]]:
+        """Kontrakty walut z `bases`; błąd listy jednej waluty nie wyłącza drugiej (recenzja D7)."""
         out: list[tuple[str, str, int]] = []
         for base in bases:
-            res = self._deribit(
-                "publicGetGetInstruments", {"currency": base, "kind": "future", "expired": "false"}
-            )
+            try:
+                res = self._deribit(
+                    "publicGetGetInstruments",
+                    {"currency": base, "kind": "future", "expired": "false"},
+                )
+            except Exception as exc:
+                if failed is not None:
+                    failed[f"deribit:{base}"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+                continue
             for x in cast(list[dict[str, Any]], res.get("result", [])):
                 name = str(x.get("instrument_name", ""))
                 if (
-                    x.get("settlement_period") == "month"
+                    x.get("settlement_period") in DERIBIT_PERIODS
                     and x.get("is_active", True)
+                    and x.get("instrument_type", "reversed") == "reversed"  # odwrotny (recenzja D5)
+                    and x.get("settlement_currency", base) == base
                     and name.startswith(f"{base}-")
                     and DERIBIT_CONTRACT.match(name)
                 ):
@@ -144,13 +158,14 @@ class DeribitQuarterly:
         }
         spot: dict[str, float | None] = {}
         out: list[BasisRow] = []
-        for base, contract, expiry in self.contracts(bases):
+        for base, contract, expiry in self.contracts(bases, failed):
             if expiry <= open_ms + HOUR_MS:
                 continue
             try:
                 if base not in spot:
                     k = self._spot("publicGetKlines", {"symbol": f"{base}USDT", **window})
                     spot[base] = _close(k, open_ms)
+                ticker = self._deribit("publicGetTicker", {"instrument_name": contract})
                 chart = self._deribit(
                     "publicGetGetTradingviewChartData",
                     {
@@ -164,10 +179,22 @@ class DeribitQuarterly:
                 if failed is not None:
                     failed[contract] = f"{type(exc).__name__}: {str(exc)[:200]}"
                 continue
-            f, s = deribit_close(chart, open_ms), spot.get(base)
-            if f is not None and s is not None:
-                out.append(BasisRow(base, contract, expiry, open_ms, s, f))
+            f, s, bid = deribit_close(chart, open_ms), spot.get(base), _bid(ticker)
+            if f is not None and s is not None and bid is not None:
+                # ostrożniej z dwóch (recenzja W1): ostatnia transakcja świecy może być stara,
+                # a krótką nogę sprzedasz najwyżej po bieżącej ofercie kupna
+                out.append(BasisRow(base, contract, expiry, open_ms, s, min(f, bid)))
         return out
+
+
+def _bid(ticker: Any) -> float | None:
+    """Najlepsza oferta kupna z `public/ticker` (brak, zero albo kontrakt nieotwarty: None)."""
+    doc = cast(dict[str, Any], ticker) if isinstance(ticker, dict) else {}
+    r = cast(dict[str, Any], doc.get("result") or {})
+    bid = r.get("best_bid_price")
+    if r.get("state", "open") != "open" or bid is None:
+        return None
+    return float(bid) if float(bid) > 0 else None
 
 
 def deribit_close(chart: Any, open_ms: int) -> float | None:

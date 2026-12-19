@@ -944,13 +944,21 @@ class QuarterlyPlan(Model):
     test_worst_short: float = Field(
         ge=0,
         description="najgorszy ruch przeciw krótkiej nodze w teście w USD (zamknięcia "
-        "godzinowe, dolne oszacowanie): tyle depozytu w USDT potrzeba bez zabezpieczenia spotem",
+        "godzinowe, dolne oszacowanie); na Binance tyle depozytu w USDT potrzeba bez "
+        "zabezpieczenia spotem, na Deribit przy depozycie w walucie kontraktu nie dotyczy",
     )
     test_exit_gap: float = Field(
-        ge=0, description="najwięcej: sprzedaż spotu w oknie rozliczenia vs cena rozliczenia"
+        ge=0, description="najwięcej: sprzedaż spotu przy wyjściu z planu vs cena rozliczenia"
     )
     test_from: date
     test_to: date
+    exit_in_window: float | None = Field(
+        default=None,
+        gt=0,
+        le=1,
+        description="Deribit: część wartości kontraktu sprzedawana w oknie rozliczenia, reszta "
+        "po rozliczeniu (zostaje jako depozyt); Binance: brak (całość w oknie)",
+    )
 
 
 class SignalsNow(Model):
