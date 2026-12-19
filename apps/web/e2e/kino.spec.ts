@@ -362,11 +362,12 @@ test("kino: sygnały w scenie (zakładka, plan na stronie waluty, ścieżki, kal
     "Kolejne rozliczenie fundingu BTCUSDT na Bybit",
   );
   await expect(przyszlosc.getByTestId("przyszlosc-funding")).toContainText(
-    "stawka w kolejnym rozliczeniu wyniesie od",
+    "stawka w kolejnym rozliczeniu od",
   );
   await przyszlosc.getByRole("button", { name: "7 dni" }).click();
   await expect(przyszlosc.getByTestId("przyszlosc-opis")).toContainText("Za 7 dni");
-  await expect(przyszlosc.getByTestId("przyszlosc-pewne")).toContainText("ani razu nie spadnie");
+  // decyzja S46: przed 30 dniami na żywo „Granica dotknięcia X%: … cena ani razu poniżej …”
+  await expect(przyszlosc.getByTestId("przyszlosc-pewne")).toContainText("cena ani razu poniżej");
   const kalkulator = page.getByTestId("kalkulator-stopu");
   await kalkulator.getByLabel("Stop w procentach od obecnej ceny").fill("5");
   await expect(kalkulator.getByTestId("kalkulator-wynik")).toContainText("5,0% poniżej");
