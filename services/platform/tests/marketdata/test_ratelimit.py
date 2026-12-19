@@ -228,3 +228,12 @@ def test_stats_in_valkey_expire_after_eight_days(valkey: redis.Redis) -> None:
     key = stats.key("coinbase", "2026121914")
     assert stats.stats("coinbase", NOW) == {"requests": 1, "rate_limited": 1, "latency_ms_sum": 120}
     assert 0 < int(valkey.ttl(key)) <= 8 * 24 * 3600  # pyright: ignore[reportArgumentType]
+
+
+def test_shared_limit_is_off_by_default() -> None:
+    """Do zaliczenia G20a kolektory na stagingu działają jak dotąd (warunek rozmowy 01)."""
+    from goatcash.marketdata.__main__ import shared_limits_enabled  # noqa: PLC0415
+
+    assert not shared_limits_enabled({})
+    assert not shared_limits_enabled({"GOATCASH_SHARED_RATELIMIT": "0"})
+    assert shared_limits_enabled({"GOATCASH_SHARED_RATELIMIT": "1"})

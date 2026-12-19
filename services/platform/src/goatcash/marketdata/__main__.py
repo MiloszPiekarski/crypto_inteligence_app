@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import argparse
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -27,8 +27,20 @@ from goatcash.marketdata._impl.universe import load_universe
 _LIMITERS: list[Callable[[str], SourceLimiter]] = []
 
 
-def _limiters() -> Callable[[str], SourceLimiter]:
+def shared_limits_enabled(environ: Mapping[str, str] = os.environ) -> bool:
+    """Wspólny limit zapytań (E4-8) włącza `GOATCASH_SHARED_RATELIMIT=1`; domyślnie wyłączony.
+
+    Warunek rozmowy 01 (19.12.2026): w tygodniu pomiaru G20a (do 24.12.2026 16:00 UTC)
+    zachowanie kolektorów na stagingu się nie zmienia; włączenie po G20a w uzgodnieniu
+    z Mózgiem AI (limity WebSocketów w `stream*`).
+    """
+    return environ.get("GOATCASH_SHARED_RATELIMIT", "0") == "1"
+
+
+def _limiters() -> Callable[[str], SourceLimiter | None]:
     """Wspólne limity zapytań procesu (E4-8): jeden kubełek na giełdę w Valkey."""
+    if not shared_limits_enabled():
+        return lambda _source: None
     if not _LIMITERS:
         _LIMITERS.append(limiters_from_url(os.environ.get("GOATCASH_VALKEY_URL")))
     return _LIMITERS[0]
@@ -38,7 +50,8 @@ Call = Callable[[str, dict[str, str]], dict[str, Any]]
 
 
 def _limited(call: Call, source: str) -> Call:
-    return limited_call(call, _limiters()(source))
+    limiter = _limiters()(source)
+    return call if limiter is None else limited_call(call, limiter)
 
 
 def ingest_main() -> int:
