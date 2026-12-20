@@ -72,7 +72,7 @@ Właściciel pracuje z asystentem w trybie autonomii i chce tak pracować dalej.
    (wymagania z `gate:` G10, G10a); `gates/requirements.yaml` (mapa `produkt`, reguła
    przejściowa w komentarzu); raporty bramek pracy G10p w `docs/gates/`
    (co już jest i co przeszło do produktu).
-6. Kod: `goatcash/llm/` (`config/models.yaml`, `_impl/{gateway,provider,validator,guard}.py`), `tests/llm/`, `.github/workflows/llm-eval.yml`, a z Mózgu AI: `goatcash/news/`.
+6. Kod: `goatcash/llm/` (`config/models.yaml`, `_impl/{gateway,provider,validator,guard}.py`), `tests/llm/`, `.github/workflows/llm-eval.yml`, a z Mózgu AI: `goatcash/stream/_impl/news.py` (zbieranie RSS i ogłoszeń giełd działa od M1, #358) i planowany `goatcash/news/` (M5: analityk i katalog zdarzeń).
 
 ## 3. Warunek startu
 
@@ -119,7 +119,7 @@ osłabiasz; próg, którego nie da się osiągnąć, zostaje niezaliczony z uczc
 ## 6. Pliki: twoje i nie twoje
 
 - **Twoje** (tylko ty je zmieniasz w czasie tej rozmowy): `goatcash/llm/`, nowy `goatcash/events/`, `tests/llm/`, `llm-eval.yml`.
-- **Nie dotykasz:** `goatcash/news/` (Mózg AI; używasz przez `api`), `signals/`, `brain/`.
+- **Nie dotykasz:** `goatcash/stream/` i `goatcash/news/` (Mózg AI; używasz przez `api`), `signals/`, `brain/`.
 - Pliki wspólne (`koordynacja.md`, „Pliki wspólne”): tylko własne sekcje i minimalne miejsca.
 
 ## 7. Podział na PR-y (propozycja, popraw według faktów)

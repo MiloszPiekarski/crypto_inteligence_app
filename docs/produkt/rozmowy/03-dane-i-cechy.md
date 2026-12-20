@@ -72,7 +72,7 @@ Właściciel pracuje z asystentem w trybie autonomii i chce tak pracować dalej.
    (wymagania z `gate:` G4, G5); `gates/requirements.yaml` (mapa `produkt`, reguła
    przejściowa w komentarzu); raporty bramek pracy G4p, G5p w `docs/gates/`
    (co już jest i co przeszło do produktu).
-6. Kod: `goatcash/marketdata/` (`config/universe.toml`, `_impl/sources.py`, `dq.py`, `gaps.py`, `runtime.py`, `read.py`), `goatcash/features/`, migracje, `.github/workflows/{data-report,marketdata-probe}.yml`, a z gałęzi Mózgu AI: `marketdata/_impl/stream*.py` i zbiór minutowy.
+6. Kod: `goatcash/marketdata/` (`config/universe.toml`, `_impl/sources.py`, `dq.py`, `gaps.py`, `runtime.py`, `read.py`), `goatcash/features/`, migracje, `.github/workflows/{data-report,marketdata-probe}.yml`, a od Mózgu AI (na `main`): `goatcash/stream/` i zbiór minutowy.
 
 ## 3. Warunek startu
 
@@ -97,7 +97,7 @@ którego `gate-guard` by nie przepuścił).
 2. **E4 bez dublowania M1:** agregaty ciągłe 5 min–1 d (E4-5) na świecach 1 min z M1; historia
    1 h i 1 d od 2019 (E4-6); dane dodatkowe DefiLlama, Fear & Greed, FRED (E4-7; RSS robi M5);
    wspólny token bucket w Valkey z metrykami 429 (E4-8) w uzgodnieniu z właścicielem
-   `stream*.py`; wersje świec (E4-16); testy: 500 świec vs ponowne pobranie (E4-10), agregaty
+   `goatcash/stream/`; wersje świec (E4-16); testy: 500 świec vs ponowne pobranie (E4-10), agregaty
    vs giełda (E4-11), Toxiproxy (E4-12), 72 h na stagingu (E4-13; jeśli raport G20a obejmuje
    zakres G4, użyj go jako dowodu i napisz to wprost), codzienny test kontraktowy API giełd
    w cronie (E4-14, E17-2).
@@ -127,7 +127,7 @@ osłabiasz; próg, którego nie da się osiągnąć, zostaje niezaliczony z uczc
 ## 6. Pliki: twoje i nie twoje
 
 - **Twoje** (tylko ty je zmieniasz w czasie tej rozmowy): `marketdata/config/universe.toml` (po uzgodnieniu z Mózgiem AI, W5), nowe adaptery danych dodatkowych w `marketdata/_impl/`, token bucket, migracja agregatów ciągłych i retencji, `features/` poza zbiorem minutowym M2, nowy workflow testu kontraktowego.
-- **Nie dotykasz:** `marketdata/_impl/stream*.py` (Mózg AI), `derivatives.py` i `quarterly.py` (E19), `signals/`, `brain/`, `news/`, zbiór minutowy w `features` (M2).
+- **Nie dotykasz:** `goatcash/stream/` (Mózg AI), `derivatives.py` i `quarterly.py` (E19), `signals/`, `brain/`, `news/`, zbiór minutowy w `features` (M2).
 - Pliki wspólne (`koordynacja.md`, „Pliki wspólne”): tylko własne sekcje i minimalne miejsca.
 
 ## 7. Podział na PR-y (propozycja, popraw według faktów)
