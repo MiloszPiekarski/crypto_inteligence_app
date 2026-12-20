@@ -75,7 +75,7 @@ def test_guard_disables() -> None:
     rows = [row("BTC", -1)]
     for d in range(60):  # 60 dni po 6 z 10 trafień: trafność na żywo 60%
         for i in range(10):
-            rows.append(LedgerRow(2, f"P{i}", CFG.test_to_day + 1 + d, MADE, 0.05, -3.0, -1,
+            rows.append(LedgerRow(2, f"P{i}", CFG.live_from_day + d, MADE, 0.05, -3.0, -1,
                                   "hit" if i < 6 else "miss", 0.04))  # fmt: skip
     b = get(rows).json()
     assert b["state"] == "wylaczona"

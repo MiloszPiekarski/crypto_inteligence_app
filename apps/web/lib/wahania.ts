@@ -9,12 +9,15 @@ import type { VolatilityForecast } from "@/lib/typy";
  * prognoza wahań, nie kierunku ceny.
  */
 export const NIE_KIERUNEK =
-  "To prognoza wahań (rozpiętości ceny w ciągu dnia), nie kierunku: nie mówi, czy cena wzrośnie.";
+  "To prognoza wahań (rozpiętości ceny w ciągu dnia), nie kierunku: nie mówi, czy cena wzrośnie. " +
+  "Model wahań HAR: wahania wracają do średniej z ostatnich dni, z poprawką na dzień tygodnia.";
 
 const POWOD: Record<Exclude<VolatilityForecast["state"], "prognoza">, string> = {
   abstencja: "Dziś bez prognozy wahań: model nie widzi wyraźnej zmiany względem wczoraj.",
+  // recenzja S27b, W3: część par miała ≥ 78%, a odpadła na korekcie na wiele hipotez
   para_bez_zaliczenia:
-    "Dziś bez prognozy wahań dla tej waluty: jej twierdzenie nie przeszło progu 78% w teście.",
+    "Dziś bez prognozy wahań dla tej waluty: jej twierdzenie nie przeszło preregistrowanego testu " +
+    "(trafność co najmniej 78% z korektą na sprawdzanie wielu par naraz).",
   brak_decyzji:
     "Prognoza wahań na dziś jeszcze nie powstała (decyzja do 00:15 UTC) albo zabrakło świec.",
   model_nieaktualny: "Prognoza wahań wstrzymana: model wymaga ponownego dopasowania.",
@@ -27,18 +30,18 @@ export function wahaniaSlowami(w: VolatilityForecast, asset: string): string[] {
     if (w.live.reason) out.push(`Powód: ${w.live.reason}.`);
     return out;
   }
+  // recenzja S27b, W5: decyzja dotyczy bieżącego dnia UTC (zapis do 00:15), więc „dziś”
   const dzien = dataDnia(w.target_day);
-  const zdanie =
-    w.side === "spokojniej"
-      ? `${dzien} (dzień UTC) ceny ${asset} będą prawdopodobnie wahać się mniej niż wczoraj.`
-      : `${dzien} (dzień UTC) ceny ${asset} będą prawdopodobnie wahać się bardziej niż wczoraj.`;
+  const godzina = w.made_at ? `, decyzja o ${w.made_at.slice(11, 16)} UTC` : "";
+  const ruch = w.side === "spokojniej" ? "mniej" : "bardziej";
+  const zdanie = `Dziś (${dzien}, dzień UTC${godzina}) ceny ${asset} będą prawdopodobnie wahać się ${ruch} niż wczoraj.`;
   const wczoraj =
     w.range_yesterday !== null
       ? ` Wczoraj od najniższej do najwyższej ceny: ${procent(Math.expm1(w.range_yesterday), 1)}.`
       : "";
   const efekt =
     w.effect_median_ratio !== null
-      ? ` W teście zakres dnia wynosił wtedy typowo ${liczba(w.effect_median_ratio, 2)}× wczorajszego.`
+      ? ` W teście zakres dnia wynosił wtedy typowo ${liczba(w.effect_median_ratio, 2)}× wczorajszego (wszystkie pary).`
       : "";
   const test =
     w.test.accuracy !== null

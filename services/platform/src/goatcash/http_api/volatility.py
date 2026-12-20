@@ -135,7 +135,7 @@ def asset_volatility(asset_id: AssetId, store: Reader, request: Request) -> Vola
     except Exception as exc:
         _log.warning("api: konfiguracja prognozy wahań: %s", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Prognoza wahań chwilowo niedostępna.") from exc
-    rows = volatility_rows(request, cfg.test_to_day)
+    rows = volatility_rows(request, cfg.live_from_day)  # stały początek (recenzja S27b, W2)
     if rows is None:
         raise HTTPException(status_code=503, detail="Dziennik prognoz wahań niedostępny.")
     return forecast(cfg, asset.symbol, rows, _now_day(request))

@@ -161,3 +161,27 @@ def test_choose_m_picks_smallest_meeting_target() -> None:
     assert chosen is not None
     assert chosen <= 0.3
     assert all(g["p5"] is None or g["p5"] < m.TARGET for g in grid if g["m"] < chosen)
+
+
+def test_refresh_keeps_test_results_and_live_start() -> None:
+    """Recenzja S27b, W2: odświeżenie zmienia tylko współczynniki, datę dopasowania i wersję."""
+    import pytest  # noqa: PLC0415
+
+    c = _candles("BTC", range(18_262, 18_700))
+    doc = {
+        "version": "s27b-18500",
+        "coef": [0.0] * 10,
+        "fitted_until_day": 18_500,
+        "live_from_day": 18_501,
+        "pairs": {"BTC": {"spokojniej": {"n": 1, "accuracy": 0.9, "shown": True}}},
+        "aggregate": {"x": 1},
+        "test_to_day": 18_400,
+    }
+    new = m.refresh(doc, c, 18_650)
+    assert new["version"] == "s27b-18650"
+    assert new["fitted_until_day"] == 18_650
+    assert new["coef"] != doc["coef"]
+    for k in ("live_from_day", "pairs", "aggregate", "test_to_day"):
+        assert new[k] == doc[k]
+    with pytest.raises(ValueError, match="nowszych"):
+        m.refresh(doc, c, 18_500)

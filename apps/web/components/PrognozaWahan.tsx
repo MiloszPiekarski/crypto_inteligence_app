@@ -2,7 +2,7 @@ import type { VolatilityForecast } from "@/lib/typy";
 import { NIE_KIERUNEK, wahaniaSlowami } from "@/lib/wahania";
 
 /**
- * „Jutro spokojniej czy burzliwiej?” na stronie waluty (S27b, decyzja S47): twierdzenie
+ * „Dziś spokojniej czy burzliwiej niż wczoraj?” na stronie waluty (S27b, decyzja S47): twierdzenie
  * z preregistrowanego testu (ok. 81% w 2024–2026) albo powód braku prognozy. Liczby wyłącznie
  * z `GET /v1/assets/{id}/volatility`; panel tylko je opisuje.
  */
@@ -16,7 +16,7 @@ export function PrognozaWahan({ dane, symbol }: { dane: VolatilityForecast; symb
       data-testid="prognoza-wahan"
     >
       <h2 id="wahania-tytul" className="kino-h3">
-        Jutro spokojniej czy burzliwiej?
+        Dziś spokojniej czy burzliwiej niż wczoraj?
       </h2>
       <p
         className={dane.state === "prognoza" ? "kino-lead" : undefined}

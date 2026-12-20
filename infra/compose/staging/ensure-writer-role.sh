@@ -155,7 +155,7 @@ case "$KIND" in
     # Prognoza wahań (S27b, decyzja S47): decyzja zapisana raz (bez created_at: chwila zapisu
     # z bazy, CHECK przed 00:15 UTC dnia prognozy; bez r_next i settled_at), UPDATE tylko wyniku
     # rozliczenia (raz; settled_at i niezmienność treści: wyzwalacz)
-    GRANTS+=";volatility_ledger=SELECT,INSERT(config_version|asset|target_day|made_at|r_today|xhat|side|status),UPDATE(status|r_next)"
+    GRANTS+=";volatility_ledger=SELECT,INSERT(config_version|asset|target_day|made_at|r_today|xhat|side|status|late),UPDATE(status|r_next)"
     GRANTS+=";$OUTBOX"
     ;;
   users)

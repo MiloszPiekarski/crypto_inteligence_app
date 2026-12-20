@@ -146,3 +146,41 @@ def test_down_and_up(db_url: str, migrated: str) -> None:
     assert execute(db_url, "SELECT to_regclass('public.volatility_ledger')")[0][0] is None
     alembic(db_url, "0023")
     assert execute(db_url, "SELECT count(*) FROM volatility_ledger")[0][0] == 0
+
+
+LATE = (
+    "INSERT INTO volatility_ledger (config_version, asset, target_day, made_at, r_today, xhat, "
+    "side, status, late, created_at) VALUES ('s27b-20806', %(a)s, '2026-12-11', %(m)s, 0.05, "
+    "-3.2, %(s)s, %(st)s, true, %(c)s)"
+)
+
+
+def test_late_decision_only_after_the_day_as_miss_or_abstain(migrated: str) -> None:
+    """Recenzja S27b, W1: decyzja uzupełniona po końcu dnia to pudło albo abstencja."""
+    after = {"m": "2026-12-12 01:00+00", "c": "2026-12-12 01:00+00"}
+    execute(migrated, LATE, {"a": "BTC", "s": -1, "st": "miss", **after})
+    execute(migrated, LATE, {"a": "ETH", "s": None, "st": "abstain", **after})
+    got = execute(migrated, "SELECT status, settled_at IS NOT NULL FROM volatility_ledger WHERE "
+                            "target_day = '2026-12-11' ORDER BY asset")  # fmt: skip
+    assert got == [("miss", True), ("abstain", False)]
+    in_day = {"m": "2026-12-11 12:00+00", "c": "2026-12-11 12:00+00"}
+    with pytest.raises(psycopg.errors.CheckViolation):  # zapis jeszcze w dniu prognozy
+        execute(migrated, LATE, {"a": "SOL", "s": -1, "st": "miss", **in_day})
+    with pytest.raises(psycopg.errors.RaiseException):  # spóźniona nie może być otwarta
+        execute(migrated, LATE, {"a": "XRP", "s": -1, "st": "open", **after})
+    with pytest.raises(
+        psycopg.errors.RaiseException
+    ):  # twierdzenie spóźnione = pudło, nie abstencja
+        execute(migrated, LATE, {"a": "ADA", "s": -1, "st": "abstain", **after})
+
+
+def test_non_superuser_cannot_set_write_time(migrated: str) -> None:
+    """Recenzja S27b, W4: chwilę zapisu ustawia wyzwalacz z `clock_timestamp()` dla każdego konta
+    poza superużytkownikiem, więc podana chwila (i początek długiej transakcji) się nie liczy."""
+    execute(migrated, "DROP ROLE IF EXISTS vol_test")
+    execute(migrated, "CREATE ROLE vol_test")
+    execute(migrated, "GRANT INSERT, SELECT ON volatility_ledger TO vol_test")
+    with psycopg.connect(migrated, autocommit=True) as conn:
+        conn.execute("SET ROLE vol_test")
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute(INSERT, dec("LINK", day="2026-12-10"))  # created_at 00:06 podane

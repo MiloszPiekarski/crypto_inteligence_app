@@ -42,6 +42,7 @@ WINDOW = 22  # dni zakresu w cechach HAR (x_t, średnia 5 i 22 dni)
 DECIDE_UNTIL_MS = 15 * 60_000  # decyzja do 00:15 UTC (preregistracja S27b)
 VOID_AFTER_DAYS = 2  # dzień bez kompletu świec po 2 dniach: pudło
 RETRY_EVERY_MS = 60_000
+LATE_DAYS = 3  # spóźnione decyzje uzupełniamy najwyżej 3 dni wstecz
 H1_P = 0.75
 ALPHA = BETA = 0.05
 CONFIRM_DAYS = 100
@@ -70,6 +71,7 @@ class VolatilityConfig:
     max_model_age_days: int
     test_from_day: int
     test_to_day: int
+    live_from_day: int  # pierwszy dzień pracy na żywo: stały przy odświeżaniu modelu (recenzja W2)
     aggregate: Mapping[str, Mapping[str, Any]]
     pairs: Mapping[str, Mapping[str, PairTest]]
 
@@ -110,6 +112,7 @@ def load_volatility(name: str = CONFIG) -> VolatilityConfig:
         max_model_age_days=int(doc["max_model_age_days"]),
         test_from_day=int(doc["test_from_day"]),
         test_to_day=int(doc["test_to_day"]),
+        live_from_day=int(doc["live_from_day"]),
         aggregate=cast(dict[str, dict[str, Any]], doc["aggregate"]),
         pairs=pairs,
     )
@@ -190,11 +193,14 @@ class LedgerRow:
     side: int | None
     status: str  # open, hit, miss, abstain
     r_next: float | None = None
+    late: bool = False  # decyzja uzupełniona po oknie 00:15 (recenzja S27b, W1)
 
 
 class VolatilityStore(Protocol):
     def decided(self, target_day: int) -> set[str]: ...
     def insert(self, version: str, asset: str, d: Decision, made_at_ms: int) -> None: ...
+    def insert_late(self, version: str, asset: str, d: Decision, made_at_ms: int) -> None: ...
+    def first_day(self) -> int | None: ...
     def open_rows(self, until_day: int) -> list[LedgerRow]: ...
     def settle(self, decision_id: int, status: str, r_next: float | None) -> None: ...
     def rows(self, since_day: int) -> list[LedgerRow]: ...
@@ -228,6 +234,30 @@ class InMemoryVolatilityStore:
                 status,
             )
         )
+
+    def insert_late(self, version: str, asset: str, d: Decision, made_at_ms: int) -> None:
+        if made_at_ms < (d.target_day + 1) * DAY_MS:
+            raise ValueError("volatility_ledger: spóźniona decyzja dopiero po końcu dnia")
+        if asset in self.decided(d.target_day):
+            raise ValueError("volatility_ledger: decyzja już zapisana")
+        status = "abstain" if d.side is None else "miss"
+        self.data.append(
+            LedgerRow(
+                len(self.data) + 1,
+                asset,
+                d.target_day,
+                made_at_ms,
+                d.r_today,
+                d.xhat,
+                d.side,
+                status,
+                None,
+                late=True,
+            )
+        )
+
+    def first_day(self) -> int | None:
+        return min((r.target_day for r in self.data), default=None)
 
     def open_rows(self, until_day: int) -> list[LedgerRow]:
         return [r for r in self.data if r.status == "open" and r.target_day <= until_day]
@@ -280,29 +310,61 @@ class VolatilityJob:
     _next_retry_ms: int = 0
 
     def run(self, now_ms: int) -> VolatilityRun:
+        """Decyzja w oknie (najpierw, recenzja D1), rozliczenie i uzupełnienie brakujących
+        decyzji z minionych dni jako pudła (recenzja W1)."""
         day = now_ms // DAY_MS
-        settled = self._settle(day, now_ms)
-        if now_ms - day * DAY_MS >= DECIDE_UNTIL_MS:
-            return VolatilityRun(0, 0, settled, [], "poza oknem decyzji")
-        if self.cfg.stale(day):
-            return VolatilityRun(0, 0, settled, [], "model nieaktualny")
-        done = self.store.decided(day)
         rec = abst = 0
         missing: list[str] = []
-        for base in self.bases:
-            if base in done:
+        reason = ""
+        if now_ms - day * DAY_MS >= DECIDE_UNTIL_MS:
+            reason = "poza oknem decyzji"
+        elif self.cfg.stale(day):
+            reason = "model nieaktualny"
+        else:
+            done = self.store.decided(day)
+            for base in self.bases:
+                if base in done:
+                    continue
+                d = self._decision(base, day)
+                if d is None:
+                    missing.append(base)
+                    continue
+                self.store.insert(self.cfg.version, base, d, now_ms)
+                if d.side is None:
+                    abst += 1
+                else:
+                    rec += 1
+        settled = self._settle(day) + self._late(day, now_ms)
+        return VolatilityRun(rec, abst, settled, missing, reason)
+
+    def _decision(self, base: str, target: int) -> Decision | None:
+        k = self.data.klines(
+            "binance", base, self.quote, (target - WINDOW) * DAY_MS, target * DAY_MS
+        )
+        return decide(self.cfg, day_ranges(k), target - 1)
+
+    def _late(self, day: int, now_ms: int) -> int:
+        """Pary bez decyzji na miniony dzień (od początku pracy na żywo, najwyżej `LATE_DAYS`
+        wstecz): decyzja policzona teraz z tych samych świec; twierdzenie = pudło, bo nie
+        zostało zapisane przed faktem (preregistracja: „później: void, pudło”)."""
+        n = 0
+        started = self.store.first_day()
+        if started is None:
+            return 0  # prognoza jeszcze nie działała: dni sprzed startu się nie liczą
+        first = max(self.cfg.live_from_day, started, day - LATE_DAYS)
+        for target in range(first, day):
+            if self.cfg.stale(target):
                 continue
-            k = self.data.klines("binance", base, self.quote, (day - WINDOW) * DAY_MS, day * DAY_MS)
-            d = decide(self.cfg, day_ranges(k), day - 1)
-            if d is None:
-                missing.append(base)
-                continue
-            self.store.insert(self.cfg.version, base, d, now_ms)
-            if d.side is None:
-                abst += 1
-            else:
-                rec += 1
-        return VolatilityRun(rec, abst, settled, missing)
+            done = self.store.decided(target)
+            for base in self.bases:
+                if base in done:
+                    continue
+                d = self._decision(base, target)
+                if d is None:
+                    continue  # brak świec: nie da się policzyć, ślad w logu workera
+                self.store.insert_late(self.cfg.version, base, d, now_ms)
+                n += 1 if d.side is not None else 0
+        return n
 
     def retry_due(self, now_ms: int) -> bool:
         """W oknie decyzji, gdy brakuje decyzji którejś pary (świece spóźnione); najwyżej raz na
@@ -315,7 +377,7 @@ class VolatilityJob:
         self._next_retry_ms = now_ms + RETRY_EVERY_MS
         return bool(set(self.bases) - self.store.decided(day))
 
-    def _settle(self, day: int, now_ms: int) -> int:
+    def _settle(self, day: int) -> int:
         n = 0
         for r in self.store.open_rows(day - 1):
             if r.side is None:
@@ -355,12 +417,14 @@ def live_state(cfg: VolatilityConfig, rows: Sequence[LedgerRow]) -> LiveState:
             by_day.setdefault(r.target_day, []).append(r.status == "hit")
     llr = 0.0
     decided: Status | None = None
-    for d in sorted(by_day):
+    # recenzja S27b, B1: liczba dni do bieżącego dnia pętli (nie wszystkich w danych), żeby
+    # „potwierdzony” nie zapadał z mocą wsteczną i nie blokował późniejszego wyłączenia
+    for n_days, d in enumerate(sorted(by_day), start=1):
         a = sum(by_day[d]) / len(by_day[d])
         llr += a * math.log(p1 / p0) + (1 - a) * math.log((1 - p1) / (1 - p0))
         if decided is None and llr >= upper:
             decided = "wyłączony"
-        elif decided is None and llr <= lower and len(by_day) >= CONFIRM_DAYS:
+        elif decided is None and llr <= lower and n_days >= CONFIRM_DAYS:
             decided = "potwierdzony"
     statements = sum(len(v) for v in by_day.values())
     hits = sum(sum(v) for v in by_day.values())
@@ -391,7 +455,7 @@ def _num(d: date) -> int:
 
 _SELECT: LiteralString = (
     "SELECT decision_id, asset, target_day, (extract(epoch FROM made_at) * 1000)::bigint, "
-    "r_today, xhat, side, status, r_next FROM volatility_ledger "
+    "r_today, xhat, side, status, r_next, late FROM volatility_ledger "
 )
 _ORDER: LiteralString = "ORDER BY target_day, asset"
 
@@ -435,6 +499,37 @@ class PostgresVolatilityStore:
 
         self._db.run(op)
 
+    def insert_late(self, version: str, asset: str, d: Decision, made_at_ms: int) -> None:
+        """Decyzja uzupełniona po końcu dnia (recenzja W1): pudło albo abstencja od razu;
+        chwilę zapisu i rozliczenia ustawia baza (CHECK: dopiero po końcu dnia prognozy)."""
+        sql = (
+            "INSERT INTO volatility_ledger (config_version, asset, target_day, made_at, r_today, "
+            "xhat, side, status, late) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, true) "
+            "ON CONFLICT (asset, target_day) DO NOTHING"
+        )
+        status = "abstain" if d.side is None else "miss"
+        args = (
+            version,
+            asset,
+            _day(d.target_day),
+            _dt(made_at_ms),
+            d.r_today,
+            d.xhat,
+            d.side,
+            status,
+        )
+
+        def op(conn: psycopg.Connection[Any]) -> None:
+            with conn.transaction():
+                conn.execute(sql, args)
+
+        self._db.run(op)
+
+    def first_day(self) -> int | None:
+        sql = "SELECT min(target_day) FROM volatility_ledger"
+        row = self._db.run(lambda c: c.execute(sql).fetchone())  # pyright: ignore[reportArgumentType]
+        return None if row is None or row[0] is None else _num(cast(date, row[0]))
+
     def _rows(self, sql: LiteralString, arg: date) -> list[LedgerRow]:
         rows = self._db.run(lambda c: c.execute(sql, (arg,)).fetchall())  # pyright: ignore[reportArgumentType]
         return [
@@ -448,6 +543,7 @@ class PostgresVolatilityStore:
                 None if r[6] is None else int(r[6]),
                 str(r[7]),
                 None if r[8] is None else float(r[8]),
+                bool(r[9]),
             )
             for r in rows
         ]

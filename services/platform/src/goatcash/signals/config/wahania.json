@@ -13,6 +13,7 @@
   "max_model_age_days": 45,
   "test_from_day": 19723,
   "test_to_day": 20804,
+  "live_from_day": 20807,
   "aggregate": {
     "spokojniej": {
       "n": 5374,

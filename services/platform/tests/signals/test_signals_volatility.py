@@ -109,12 +109,17 @@ def test_same_range_and_design_as_research() -> None:
             assert live[d] == pytest.approx(r, rel=1e-12)
     # projekt cech i prognoza: ten sam wynik co `_design @ coef` badania
     feats = m.features(m.daily_ranges(candles))
-    row = feats.filter(pl.col("day") == 20_758)
-    xhat_research = float((m._design(row) @ np.array(CFG.coef))[0])  # pyright: ignore[reportPrivateUsage]
-    d = decide(CFG, live, 20_758)
-    assert d is not None
-    assert d.xhat == pytest.approx(xhat_research, rel=1e-12)
-    assert d.target_day == 20_759
+    # recenzja S27b, D3: wszystkie dni tygodnia jutra (nie tylko poniedziałek z zerami)
+    checked: set[int] = set()
+    for t in range(20_752, 20_759):
+        row = feats.filter(pl.col("day") == t)
+        xhat_research = float((m._design(row) @ np.array(CFG.coef))[0])  # pyright: ignore[reportPrivateUsage]
+        d = decide(CFG, live, t)
+        assert d is not None
+        assert d.xhat == pytest.approx(xhat_research, rel=1e-12)
+        assert d.target_day == t + 1
+        checked.add(int(row["dow_next"][0]))
+    assert checked == set(range(7))
     assert decide(CFG, live, 20_740) is None  # dziura w dniu 20730 w oknie 22 dni
 
 
@@ -184,6 +189,32 @@ def test_settlement_hit_miss_and_void() -> None:
     assert store2.rows(day)[0].r_next is None
 
 
+def test_missing_decision_is_filled_late_as_miss() -> None:
+    """Recenzja S27b, W1: para bez decyzji do 00:15 (świece spóźnione) dostaje po końcu dnia
+    decyzję policzoną z tych samych świec; twierdzenie = pudło, abstencja bez wpływu. Dni sprzed
+    pierwszego wpisu w dzienniku się nie liczą."""
+    day = CFG.live_from_day + 5
+    vol = _vol(range(day - 40, day + 5)) | {day - 1: 0.12}
+    store = InMemoryVolatilityStore()
+    late_data = FakeData(vol, skip=frozenset({(day - 1, 23)}))  # ostatnia świeca spóźniona
+    job = VolatilityJob(CFG, store, late_data, ["BTC", "ETH"])
+    # bez wpisów w dzienniku: nic do uzupełnienia (prognoza jeszcze nie działała)
+    assert job.run((day + 1) * DAY + 3 * H).settled == 0
+    assert store.data == []
+    # ETH decyduje w oknie, BTC nie (brak świecy)
+    job_eth = VolatilityJob(CFG, store, FakeData(vol), ["ETH"])
+    job_eth.run(day * DAY + 60_000)
+    job.data = FakeData(vol)  # świeca doszła
+    out = job.run((day + 1) * DAY + 3 * H)
+    btc = [r for r in store.rows(day) if r.asset == "BTC"]
+    assert len(btc) == 1
+    assert btc[0].late
+    assert btc[0].status == ("miss" if btc[0].side is not None else "abstain")
+    assert out.settled >= (1 if btc[0].side is not None else 0)
+    with pytest.raises(ValueError, match="po końcu dnia"):
+        store.insert_late("v", "SOL", Decision(day + 1, 0.03, -3.5, -0.3, -1), (day + 1) * DAY)
+
+
 def _rows(days: int, acc: float, per_day: int = 10) -> list[LedgerRow]:
     out: list[LedgerRow] = []
     rng = np.random.default_rng(1)
@@ -204,6 +235,13 @@ def test_live_guard() -> None:
     # wynik jak w teście (ok. 82%): obserwacja = dzień, więc potwierdzenie trwa dłużej
     assert live_state(CFG, _rows(120, 0.82)).status == "testowy"
     assert live_state(CFG, _rows(300, 0.82)).status == "potwierdzony"
+    # recenzja S27b, B1: dobry początek (bez 100 dni), potem 230 dni po 66% — wyłączony, nie
+    # „potwierdzony” z mocą wsteczną (łącznie ok. 72%, więc decyduje test sekwencyjny)
+    zmiana = _rows(70, 0.92) + [
+        LedgerRow(r.decision_id + 10_000, r.asset, r.target_day + 70, 0, 0.05, -3.0, -1, r.status)
+        for r in _rows(230, 0.66)
+    ]
+    assert live_state(CFG, zmiana).status == "wyłączony"
     bad = live_state(CFG, _rows(60, 0.70))
     assert bad.status == "wyłączony"
     assert bad.reason is not None

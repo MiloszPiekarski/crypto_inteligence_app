@@ -373,6 +373,9 @@ test("kino: sygnały w scenie (zakładka, plan na stronie waluty, ścieżki, kal
   await expect(wahania.getByTestId("wahania-wniosek")).toContainText(
     "ceny BTC będą prawdopodobnie wahać się mniej niż wczoraj",
   );
+  await expect(wahania.getByRole("heading")).toHaveText(
+    "Dziś spokojniej czy burzliwiej niż wczoraj?",
+  );
   await expect(wahania).toContainText("nie kierunku");
   const kalkulator = page.getByTestId("kalkulator-stopu");
   await kalkulator.getByLabel("Stop w procentach od obecnej ceny").fill("5");

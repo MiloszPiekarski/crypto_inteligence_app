@@ -83,3 +83,13 @@ def test_insert_after_window_rejected(url: str) -> None:
     d = Decision(DAY + 1, 0.05, -3.4, -0.3, -1)
     with pytest.raises(psycopg.errors.CheckViolation):
         s.insert("s27b-20806", "ADA", d, (DAY + 1) * 86_400_000 + 5 * 60_000)
+
+
+def test_late_insert_and_first_day(url: str) -> None:
+    """Recenzja S27b, W1: uzupełniona decyzja na miniony dzień zapisuje się jako pudło."""
+    s = store(url)
+    assert s.first_day() == DAY
+    s.insert_late("s27b-20806", "AVAX", Decision(DAY, 0.05, -3.4, -0.3, -1), 0)
+    s.insert_late("s27b-20806", "AVAX", Decision(DAY, 0.05, -3.4, -0.3, -1), 0)  # DO NOTHING
+    avax = [r for r in s.rows(DAY) if r.asset == "AVAX"]
+    assert [(r.status, r.late, r.r_next) for r in avax] == [("miss", True, None)]

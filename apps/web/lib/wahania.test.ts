@@ -20,9 +20,9 @@ describe("prognoza wahań słowami (S27b, decyzja S47)", () => {
   it("twierdzenie z dniem, wczorajszym zakresem, wielkością efektu i wynikiem testu", () => {
     const [glowne, test] = wahaniaSlowami(baza, "BTC");
     expect(glowne).toBe(
-      "06.12.2026 (dzień UTC) ceny BTC będą prawdopodobnie wahać się mniej niż wczoraj. " +
-        "Wczoraj od najniższej do najwyższej ceny: 11,9%. W teście zakres dnia wynosił wtedy " +
-        "typowo 0,63× wczorajszego.",
+      "Dziś (06.12.2026, dzień UTC, decyzja o 00:05 UTC) ceny BTC będą prawdopodobnie wahać " +
+        "się mniej niż wczoraj. Wczoraj od najniższej do najwyższej ceny: 11,9%. W teście zakres " +
+        "dnia wynosił wtedy typowo 0,63× wczorajszego (wszystkie pary).",
     );
     expect(test).toContain("takie twierdzenie dla BTC trafiało w 82,3% przypadków (n = 249)");
     expect(test).toContain("Na żywo: jeszcze bez rozliczonych dni.");
@@ -46,7 +46,7 @@ describe("prognoza wahań słowami (S27b, decyzja S47)", () => {
   it("bez prognozy: powód bez liczby", () => {
     for (const [state, tekst] of [
       ["abstencja", "model nie widzi wyraźnej zmiany"],
-      ["para_bez_zaliczenia", "nie przeszło progu 78% w teście"],
+      ["para_bez_zaliczenia", "nie przeszło preregistrowanego testu"],
       ["brak_decyzji", "do 00:15 UTC"],
       ["model_nieaktualny", "wymaga ponownego dopasowania"],
       ["wylaczona", "wyłączona przez strażnika"],
