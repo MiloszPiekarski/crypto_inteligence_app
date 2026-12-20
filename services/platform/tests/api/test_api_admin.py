@@ -31,7 +31,8 @@ from test_api_account import KEYS, A, B
 from goatcash.http_api import admin, auth
 from goatcash.users.api import CONSENTS, Identity
 
-ROOT = ad.bearer(ad.token(KEYS, ad.ADMIN))
+# administrator z sesji silnego logowania (`amr`: kod TOTP; ADR-0004 pkt 6)
+ROOT = ad.bearer(ad.token(KEYS, ad.ADMIN, amr="totp"))
 
 
 class Env:
@@ -72,6 +73,21 @@ def call(client: ad.Api, method: str, path: str, who: dict[str, str], target: UU
     return client.request(method, url, headers=who, json=body).status_code
 
 
+# administrator bez silnego logowania (ADR-0004 pkt 6, audyt 19.12.2026, A1; recenzja R4):
+# samo hasło, brak `amr`, wartość spoza listy, wielkość liter, tablica, stara sesja, brak `sat`
+WEAK_ADMIN: list[tuple[str, dict[str, Any]]] = [
+    ("haslo", {"amr": "haslo"}),
+    ("link", {"amr": "link"}),
+    ("inne", {"amr": "inne"}),
+    ("brak", {}),
+    ("TOTP", {"amr": "TOTP"}),
+    ("lista", {"amr": ["totp"]}),
+    # silne logowanie, ale sesja sprzed ponad 12 h albo bez `sat` (R4)
+    ("totp, sesja 12 h 1 min", {"amr": "totp", "sat": ad.NOW - 12 * 3600 - 60}),
+    ("totp, bez sat", {"amr": "totp", "sat": None}),
+]
+
+
 def admin_leaks(env: Env) -> list[str]:
     """Sprawdzenie bramki: zwykły użytkownik (i bez tokena) nie dostaje żadnego zasobu
     administratora, a stan kont się nie zmienia."""
@@ -88,7 +104,12 @@ def admin_leaks(env: Env) -> list[str]:
         for name, who, want in (
             ("bez tokena", {}, 401),
             ("user", A, 403),
+            ("user z silnym logowaniem", ad.bearer(ad.token(KEYS, ad.ALICE, amr="passkey")), 403),
             ("pro_tester", ad.bearer(ad.token(KEYS, pro)), 403),
+            *(
+                (f"admin {name}", ad.bearer(ad.token(KEYS, ad.ADMIN, **extra)), 403)
+                for name, extra in WEAK_ADMIN
+            ),
         ):
             got = call(env.client, method, path, who, target)
             if got != want:
@@ -104,8 +125,25 @@ def test_ordinary_user_gets_no_admin_resource(env: Env) -> None:
 
 def test_admin_can_use_every_admin_operation(env: Env) -> None:
     target = env.public_id(ad.BOB)
-    for method, path in admin_operations(env.client):
-        assert call(env.client, method, path, ROOT, target) == 200, (method, path)
+    for amr in ("totp", "passkey", "google"):
+        who = ad.bearer(ad.token(KEYS, ad.ADMIN, amr=amr))
+        for method, path in admin_operations(env.client):
+            assert call(env.client, method, path, who, target) == 200, (amr, method, path)
+
+
+def test_weak_admin_session_gets_strong_login_message(env: Env) -> None:
+    """Administrator z sesji samego hasła: 403 z prośbą o silne logowanie (nie ogólne 403)."""
+    weak = ad.bearer(ad.token(KEYS, ad.ADMIN, amr="haslo"))
+    r = env.client.get("/v1/admin/users", headers=weak)
+    assert r.status_code == 403
+    assert r.json()["detail"] == auth.STRONG_LOGIN_REQUIRED
+    # reszta API działa dla tego konta jak dla każdego zalogowanego
+    assert env.client.get("/v1/me", headers=weak).status_code == 200
+    # granica wieku sesji: równo 12 h jeszcze działa
+    edge = ad.bearer(
+        ad.token(KEYS, ad.ADMIN, amr="google", sat=ad.NOW - auth.STRONG_LOGIN_MAX_AGE_S)
+    )
+    assert env.client.get("/v1/admin/users", headers=edge).status_code == 200
 
 
 Mutant = Callable[..., Callable[..., Identity]]
@@ -136,10 +174,21 @@ def _any_known(*_roles: str) -> Callable[..., Identity]:
     return dep
 
 
+def _role_without_strong_login(*roles: str) -> Callable[..., Identity]:
+    """Rola z bazy jak w oryginale, ale bez wymogu silnego logowania (stan sprzed A1)."""
+
+    def dep(request: Request, user: auth.CurrentUser) -> Identity:
+        if request.app.state.accounts.profile(user.user_id).role not in roles:
+            raise HTTPException(403)
+        return user
+
+    return dep
+
+
 ROLE_DEPENDENCY = admin.ADMIN_ROLE
 
 
-@pytest.mark.parametrize("mutant", [_no_check, _inverted, _any_known])
+@pytest.mark.parametrize("mutant", [_no_check, _inverted, _any_known, _role_without_strong_login])
 def test_require_role_mutants_detected(mutant: Mutant) -> None:
     """Mutacje `require_role` na routerze administratora: sprawdzenie bramki je wykrywa."""
     env = Env()
@@ -401,7 +450,7 @@ OTHER_KEYS = ad.Keys("k1")  # ten sam `kid`, inny klucz: podrobiony podpis
 
 
 def bad_tokens() -> dict[str, dict[str, str]]:
-    good = ad.token(KEYS, ad.ADMIN)
+    good = ad.token(KEYS, ad.ADMIN, amr="totp")
     head, payload, sig = good.split(".")
     flipped = sig[:-2] + ("AA" if sig[-2:] != "AA" else "BB")
     return {

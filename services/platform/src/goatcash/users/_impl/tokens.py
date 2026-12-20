@@ -14,6 +14,11 @@ utworzenia sesji, sekundy epoki; świeżość sesji przy usuwaniu konta). API:
   `sat` tylko w sekundach, nie z przyszłości i nie po `iat` (inaczej brak `sat`). Czas
   sprawdza sam weryfikator zegarem `now` (PyJWT tylko podpis, `iss`, `aud` i obecność
   pól), więc testy i proces mają jeden zegar.
+
+`amr` (sposób logowania sesji, ustawia panel z trasy, na której sesja powstała: `haslo`,
+`totp`, `passkey`, `google`, `link`, `inne`) tylko z listy `AMR_VALUES`; inna wartość albo
+brak = `None` (słabe logowanie). Rola `admin` wymaga silnego (ADR-0004 pkt 6, audyt
+19.12.2026, A1).
 """
 
 from __future__ import annotations
@@ -43,6 +48,8 @@ MAX_SUB_CHARS = 64
 MAX_JWKS_BYTES = 65536
 REQUIRED = ("exp", "iat", "sub", "iss", "aud")
 MAX_LIFETIME_S = 15 * 60  # `expirationTime` wtyczki jwt w `web` (recenzja B, ustalenie 10)
+AMR_VALUES = frozenset({"haslo", "totp", "passkey", "google", "link", "inne"})
+STRONG_AMR = frozenset({"totp", "passkey", "google"})
 MIN_SESSION_AT = 1_767_225_600  # 2026-01-01 UTC: starsze `sat` to błąd jednostki albo danych
 
 
@@ -59,6 +66,12 @@ class Identity:
     user_id: str
     issued_at: int  # `iat`
     session_at: int | None  # `sat`: utworzenie sesji Better Auth (świeżość przy usuwaniu konta)
+    amr: str | None = None  # `amr`: sposób logowania sesji (`AMR_VALUES`), brak = słabe
+
+    @property
+    def strong(self) -> bool:
+        """Sesja z silnego logowania: kod TOTP, passkey z weryfikacją użytkownika, Google."""
+        return self.amr in STRONG_AMR
 
 
 Fetch = Callable[[], Mapping[str, Any]]
@@ -216,7 +229,13 @@ class Verifier:
         if not isinstance(sub, str) or not sub or len(sub) > MAX_SUB_CHARS:
             raise InvalidTokenError("zły sub")
         iat = self._times(claims)
-        return Identity(sub, iat, self._session_at(claims.get("sat"), iat))
+        amr = claims.get("amr")
+        return Identity(
+            sub,
+            iat,
+            self._session_at(claims.get("sat"), iat),
+            amr if isinstance(amr, str) and amr in AMR_VALUES else None,
+        )
 
     def _session_at(self, sat: object, iat: int) -> int | None:
         """`sat` w sekundach epoki, nie z przyszłości i nie po `iat`; inaczej brak (usunięcie

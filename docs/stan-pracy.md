@@ -706,8 +706,9 @@ dokonczyc produkt. wrocmy od poczatku i zacznijmy robic rzeczy ktore pominelismy
 na chaty”. Tę sekcję prowadzi rozmowa koordynacyjna (01); rozmowy produktu 02–11 prowadzą
 stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
 
-- **Dokumenty:** inwentaryzacja `docs/produkt/inwentaryzacja.md` (181 punktów: 15 ✅,
-  35 🔀 przejętych przez E19 albo Mózg AI, 123 ⬜, 7 ♻️, 1 ❌; stan pełnych bramek G4–G18),
+- **Dokumenty:** inwentaryzacja `docs/produkt/inwentaryzacja.md` (181 punktów; przeliczone
+  19.12.2026: 30 ✅, 35 🔀 przejętych przez E19 albo Mózg AI, 108 ⬜, 7 ♻️, 1 ❌; 16.12 było
+  15 ✅ i 123 ⬜; stan pełnych bramek G4–G18),
   ADR-0013, koordynacja `docs/produkt/koordynacja.md` (aktywne rozmowy, podział 02–11 z grafem
   bramek, migracje, pliki wspólne, CI, Dependabot, „Zanim zaczniesz”), prompty
   `docs/produkt/rozmowy/02…11`, „Tryb ścieżki produktu” w `CLAUDE.md`, wzór promptu
@@ -737,16 +738,24 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
 - **Rozmowy:** **02** (E6) uruchomiona 17.12.2026 przez rozmowę 01, **zakończona 18.12.2026**:
   G6 zaliczona (`docs/gates/G6.passed.json`, przebieg 50202214578 na `main` `fba060b`), PR #369,
   #371, #374, #375, #378; otwarte punkty (WebSocket po M1, #139, decyzje właściciela) w
-  `docs/produkt/stan/02.md`; wznowiona 18.12.2026 na prośbę właściciela (`claude/E6-audyt-panelu`:
-  E6-7, R3, ZAP baseline). **03** (E4, E5) uruchomiona 18.12.2026 w trybie przygotowania
-  (punkt 3 promptu: plan, `docs/produkt/stan/03.md`, projekt decyzji o uniwersum; bez kodu etapu
-  i bez ciężkich zadań na stagingu w tygodniu pomiaru G20a); kod E4 po G20a, dalej według grafu
-  w `koordynacja.md`. Czerwone `ci-ok` po #375 naprawione w #377 (`main` zielony i wdrożony).
+  `docs/produkt/stan/02.md`; wznowiona 18.12.2026 na prośbę właściciela: #385, #388, #390, #392
+  (audyt panelu E6-7, R3, ZAP baseline: 0 alertów wysokich) i 19.12 #398–#400 (`staging-admin.yml`:
+  rola administratora bez Tailscale, odczyt do #139). **03** (E4, E5) uruchomiona 18.12.2026
+  w trybie przygotowania (#384: plan, projekt decyzji o uniwersum); od 19.12 na polecenie
+  właściciela kod E4 niezależny od G20a (E4-16, E4-8 wyłączony flagą, E4-14 na runnerach
+  GitHuba), reszta po G20a, dalej według grafu w `koordynacja.md`. Czerwone `ci-ok` po #375 naprawione w #377 (`main` zielony i wdrożony).
   Bot E14 = kroki M6–M7 Mózgu AI (bez osobnej rozmowy).
 - **Tydzień pomiaru G20a (do 24.12.2026 16:00 UTC):** p95 CPU serwera staging 63,5% (próg 70%);
   zasada dla wszystkich rozmów w `koordynacja.md`, „CI i wdrożenie”. Rozmowa 02 skończyła 18.12
   (skany Lynis i ZAP zielone, uwagi ZAP ocenione w `docs/produkt/stan/02.md`); cotygodniowy
   ZAP wraca po G20a.
+- **Audyt i jakość wyników (19.12.2026, prośba właściciela „poprawność co najmniej 75%”):**
+  trzy analizy i niezależny audyt; wynik w `docs/produkt/jakosc-wynikow.md` (definicja
+  poprawności, stan wyników z dowodami, research, kto co robi). Zadania z promptu rozmowy 01:
+  wszystkie zrobione; poprawione nieaktualne miejsca inwentaryzacji, `koordynacja.md` i promptów
+  03, 05; etykiety PR-ów rozmowy 01 i plan powrotu `E11` w `koordynacja.md`, „Etykiety PR”.
+  Plik `.claude/settings.json` (lista dozwolonych poleceń) zablokowany przez tryb Auto dla
+  asystenta: dodaje go właściciel.
 - **Sprawy właściciela** (do decyzji, z rekomendacją; nic nie blokuje rozmowy 02):
   1. ~~tag `praca-inzynierska`~~: zrobione 17.12.2026;
   2. powrót podpisów commitów i Graphify: rekomendacja „zostają wyłączone” do E16 (podpisy
@@ -754,15 +763,19 @@ stan w `docs/produkt/stan/NN.md`, a E19 i Mózg AI w swoich sekcjach wyżej.
      w ustawieniach GitHub;
   3. liczba par w G4 (karta E4: 150 par i 4 giełdy) po pomiarze M1, razem z W4 (serwer);
      rekomendacja: próg według pomiaru, Always Free do 4 OCPU / 24 GB; zmiana progu bramki
-     odwracalna, zmiana serwera przez `terraform plan` właściciela;
-     archiwum surowe M1 nie ma retencji M22 (usuwanie tylko decyzją właściciela): ok. 1 GB na
-     dobę przy 20 parach, 70% wolumenu za ok. 60–75 dni (rozmowa 03, `docs/produkt/stan/03.md`);
+     odwracalna, zmiana serwera przez `terraform plan` właściciela; retencja archiwum
+     surowego M1: ~~do decyzji~~ zdecydowana 18.12.2026 (30 dni, M42, #382);
   4. W3 (budżet LLM dla analityka newsów i rozmowy 05) z kwotą miesięczną; do tego czasu
-     tylko atrapa;
-  5. serwer produkcyjny (E16, 60–140 USD/mies.), dopiero po G15;
+     tylko atrapa; rekomendacja: 10–20 USD/mies. z twardym limitem u dostawcy, decyzja przed
+     startem rozmowy 05 (po G4 i G21b); odwracalne (limit zmienia się w konsoli dostawcy);
+  5. serwer produkcyjny (E16, 60–140 USD/mies.), dopiero po G15; rekomendacja: decyzja po
+     pomiarach obciążenia z G20a i G4, z najmniejszym wariantem; odwracalne (rezygnacja
+     z usługi), ale płatne od pierwszego miesiąca;
   6. klucze i konta: Resend (domena, DNS), drugi dostawca LLM (E10), Helius (E18), Telegram
      w SOPS, jeśli jeszcze nie ma (runbook `sygnaly-telegram.md`); nowy klucz Anthropic przed
-     19.02.2027;
+     19.02.2027; rekomendacja: każde dopiero przed rozmową, która go potrzebuje (Resend przed
+     pełną rejestracją e-mailem, Helius przed rozmową 11), darmowe plany; odwracalne
+     (unieważnienie klucza);
   7. przełącznik można cofnąć jednym PR-em (`sciezka: praca`).
 
 ## Aktualna ścieżka (do 16.12.2026): praca inżynierska (od 26.11.2026, ADR-0008; zakończona)

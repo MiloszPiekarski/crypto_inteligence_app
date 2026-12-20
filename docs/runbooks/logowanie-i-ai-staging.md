@@ -303,6 +303,13 @@ jednego konta z profilem, transakcja jest wycofana.
 
    **STOP: wklej mi numer przebiegu.**
 
+**Silne logowanie administratora (od 19.12.2026, ADR-0004 pkt 6, „Zmiany” 19.12.2026):** sekcja
+„Administrator” i `/v1/admin/*` działają tylko w sesji zalogowanej przez Google, kluczem
+passkey albo hasłem z kodem z aplikacji (TOTP), nie starszej niż 12 godzin. Sesje sprzed
+wdrożenia tej zmiany są słabe: po wdrożeniu wyloguj się i zaloguj ponownie jednym z tych
+sposobów. Przy sesji z samego hasła sekcja „Administrator” mówi, co zrobić. Zmiana drugiego
+składnika (TOTP, passkey, Google) na koncie administratora też wymaga takiej sesji.
+
 Ten sam workflow z `-f akcja=uprawnienia-logow` wypisuje tryb i właściciela plików logów
 kontenerów (#139), bez treści plików.
 
