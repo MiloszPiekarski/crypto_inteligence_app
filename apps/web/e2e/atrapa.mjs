@@ -4,7 +4,7 @@
 // tylko dla godzin świec z atrapy), przesunięte w czasie tak, żeby ostatnia
 // ocena była z bieżącej godziny (panel pokazuje ocenę starszą niż 2 h jako nieaktualną).
 // Scenariusz (stan widoku) ustawia test: POST /__scenariusz {"nazwa": "..."}.
-import { createPublicKey, randomUUID, verify } from "node:crypto";
+import { createHash, createPublicKey, randomUUID, verify } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
@@ -556,50 +556,72 @@ const KONTA = [
 ];
 const AWANSOWANE = idKonta(91);
 const USUNIETE = idKonta(92);
+// jak w API: `actor` i `target` to publiczne identyfikatory kont (jak na liście kont),
+// `actor_email` i `target_email` to bieżące adresy z tabeli kont (dziennik ich nie przechowuje)
+const ADMIN_ATRAPY = KONTA.find((k) => k.role === "admin");
 const WPISY = [
   {
     id: 1,
     at: "2026-12-04T10:00:00Z",
-    actor: "konto-admina",
+    actor: ADMIN_ATRAPY.id,
     action: "rola_zmieniona",
-    target: "konto-2",
+    target: idKonta(2),
     details: { z: "user", na: "pro_tester" },
+    actor_email: ADMIN_ATRAPY.email,
+    target_email: "uzytkownik.02@example.com",
   },
   {
     id: 2,
     at: "2026-12-04T10:05:00Z",
-    actor: "konto-admina",
+    actor: ADMIN_ATRAPY.id,
     action: "konto_zablokowane",
-    target: "konto-3",
+    target: idKonta(3),
     details: {},
+    actor_email: ADMIN_ATRAPY.email,
+    target_email: "uzytkownik.03@example.com",
   },
   {
     id: 3,
     at: "2026-12-04T11:00:00Z",
-    actor: "konto-4",
+    // konto usunięte: sam identyfikator, bez e-maila
+    actor: idKonta(93),
     action: "profil_zmieniony",
-    target: "konto-4",
+    target: idKonta(93),
     details: { pola: ["language", "timezone"] },
+    actor_email: null,
+    target_email: null,
   },
 ];
+
+/** Publiczny identyfikator konta zalogowanego (`/v1/me` → `id`, `actor` w dzienniku): stały
+ * dla `sub` z tokena, jak `profiles.public_id`. */
+function publicznyId(sub) {
+  const h = createHash("sha256").update(`profil:${sub}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
 
 function profil(sub) {
   return {
     ...plik("me"),
+    id: publicznyId(sub),
     ...(profileKont.get(sub) ?? {}),
     role: scenariusz === "konto-admin" ? "admin" : "user",
     blocked: scenariusz === "konto-zablokowane",
   };
 }
 
-function wpisz(sub, action, target, details) {
+function wpisz(sub, action, target, details, zmienione) {
+  // własne wpisy konta (profil, zgody, zmiany jako administrator): jak w API publiczny
+  // identyfikator; e-maila zalogowanego atrapa nie zna (token go nie ma), więc brak
   const wpis = {
     id: nastepnyWpis++,
     at: new Date().toISOString(),
-    actor: sub,
+    actor: publicznyId(sub),
     action,
-    target,
+    target: target === sub ? publicznyId(sub) : target,
     details,
+    actor_email: null,
+    target_email: zmienione?.email ?? null,
   };
   audytKont.set(sub, [...(audytKont.get(sub) ?? []), wpis]);
 }
@@ -697,7 +719,7 @@ function zmienKonto(sub, id, zmiana, akcja, szczegoly) {
   const zmiany = zmianyAdmina.get(sub) ?? new Map();
   zmiany.set(id, { ...(zmiany.get(id) ?? {}), ...zmiana });
   zmianyAdmina.set(sub, zmiany);
-  wpisz(sub, akcja(konto), `konto-${id.slice(-4)}`, szczegoly(konto));
+  wpisz(sub, akcja(konto), id, szczegoly(konto), konto);
   return { status: 200, cialo: kontaAdmina(sub).find((k) => k.id === id) };
 }
 

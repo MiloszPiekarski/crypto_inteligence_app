@@ -628,6 +628,11 @@ StrategyName = Annotated[
 class Me(Model):
     """Konto zalogowanego użytkownika (rola z bazy, nie z tokena; ADR-0004 pkt 3)."""
 
+    id: UUID | None = Field(
+        default=None,
+        description="publiczny identyfikator konta (jak `actor` i `target` w dzienniku audytu "
+        "i `id` na liście kont administratora)",
+    )
     role: Literal["user", "pro_tester", "admin"]
     created_at: Timestamp
     # profil (pełny E6, rozmowa 02; edycja: `PATCH /v1/me`)

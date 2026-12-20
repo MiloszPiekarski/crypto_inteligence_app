@@ -388,10 +388,25 @@ def test_audit_entries_without_personal_data(env: Env) -> None:
         "konto_odblokowane",
         "konto_usuniete",
     ]
-    text = str(entries)
-    assert "Tajna" not in text
+    # dziennik nie przechowuje e-maili ani treści: e-mail tylko w polach odczytu
+    # `actor_email` / `target_email` (bieżący adres z tabeli kont), nigdy w szczegółach
+    stored = [{k: v for k, v in e.items() if not k.endswith("_email")} for e in entries]
+    text = str(stored)
+    assert "Tajna" not in str(entries)
     assert "@" not in text
     assert entries[-1]["details"] == {"pola": ["display_name"]}
+    # e-mail przy istniejącym koncie; konto usunięte (Bob) bez e-maila także we wcześniejszych
+    # wpisach o nim (RODO: po usunięciu zostaje sam identyfikator)
+    by_action = {e["action"]: e for e in entries}
+    assert by_action["profil_zmieniony"]["actor_email"] == f"{ad.ALICE}@example.test"
+    assert by_action["rola_zmieniona"]["actor_email"] == f"{ad.ADMIN}@example.test"
+    assert by_action["rola_zmieniona"]["target_email"] is None
+    assert all(e["actor_email"] is None for e in entries if e["actor"] == ad.BOB)
+    # zapisane wiersze (magazyn, nie odpowiedź) bez e-maili w żadnej kolumnie (recenzja N1)
+    stored = env.accounts._audit  # pyright: ignore[reportPrivateUsage]
+    raw = [(e.actor, e.target, dict(e.details), e.actor_email, e.target_email) for e in stored]
+    assert raw
+    assert "@" not in str(raw)
     # publiczne identyfikatory jak na liście kont (recenzja panelu, R1); konto usunięte nie ma
     # już profilu, więc jego wpisy mają surowy identyfikator
     alice, admin_id = str(env.public_id(ad.ALICE)), str(env.public_id(ad.ADMIN))
@@ -548,3 +563,18 @@ def test_every_operation_with_login_documents_403() -> None:
     assert len(with_token) >= 19  # kontrola nie jest pusta (19 operacji 17.12.2026)
     missing = [f"{m.upper()} {p}" for m, p, op in with_token if "403" not in op["responses"]]
     assert missing == []
+
+
+def test_me_id_matches_admin_list_and_audit_actor(env: Env) -> None:
+    """`/v1/me` podaje publiczny identyfikator konta, ten sam co lista administratora i `actor`
+    w dzienniku: panel po nim oznacza własne wpisy („to konto”). Wcześniej porównywał
+    identyfikator Better Auth z publicznym i nie oznaczał niczego (zrzut właściciela 20.12)."""
+    c = env.client
+    me = c.get("/v1/me", headers=ROOT).json()
+    assert me["id"] == str(env.public_id(ad.ADMIN))
+    assert c.get("/v1/me", headers=A).json()["id"] == str(env.public_id(ad.ALICE))
+    bob = env.public_id(ad.BOB)
+    c.put(f"/v1/admin/users/{bob}/role", json={"role": "pro_tester"}, headers=ROOT)
+    newest = c.get("/v1/admin/audit", headers=ROOT).json()["items"][0]
+    assert newest["actor"] == me["id"]
+    assert newest["target"] == str(bob)

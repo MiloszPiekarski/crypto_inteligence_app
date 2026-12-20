@@ -481,7 +481,7 @@ export default async function Konto({ searchParams }: Props) {
                 strefa={strefa}
                 po={kursorKont(jeden(p.po))}
                 przed={kursorAudytu(jeden(p.przed))}
-                mojeId={konto.id}
+                mojeId={profil?.ok ? (profil.data.id ?? null) : null}
               />
             ) : (
               <SekcjaDane strefa={strefa} zablokowane={zablokowane} />
