@@ -31,6 +31,8 @@ PUBLIC_TABLES = {
     # Rynek
     "assets", "instruments", "candles", "candles_ref", "trades_agg_1m", "funding_rates",
     "open_interest", "orderbook_top",
+    # Wersje ceny referencyjnej (0024, E4-16)
+    "candles_ref_versions",
     # Jakość danych, cechy
     "dq_events", "dq_status", "feature_sets", "feature_values",
     # Analiza, rozliczanie
@@ -50,7 +52,7 @@ PUBLIC_TABLES = {
     "shadow_ledger",
     # Modele H2 trybu cienia (0018, S18)
     "shadow_models",
-    # Dziennik prognoz wahań (0024, S27b)
+    # Dziennik prognoz wahań (0025, S27b)
     "volatility_ledger",
     # Nowe źródła danych dla H2 (0017, S17)
     "ext_klines", "ext_daily", "ext_daily_values",
