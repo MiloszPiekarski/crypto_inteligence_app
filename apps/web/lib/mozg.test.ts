@@ -76,6 +76,7 @@ describe("wierszeRynkow i nazwaZrodla", () => {
   });
   it("znane źródła po polsku, nieznane bez zmian", () => {
     expect(nazwaZrodla("okx-announcements")).toBe("Ogłoszenia OKX");
+    expect(nazwaZrodla("okx-status")).toBe("Przerwy techniczne OKX");
     expect(nazwaZrodla("inne")).toBe("inne");
   });
 });

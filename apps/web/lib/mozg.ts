@@ -17,6 +17,7 @@ export const ZRODLA_NEWSOW: Record<string, string> = {
   decrypt: "Decrypt",
   "okx-announcements": "Ogłoszenia OKX",
   "bybit-announcements": "Ogłoszenia Bybit",
+  "okx-status": "Przerwy techniczne OKX",
 };
 
 export function nazwaZrodla(zrodlo: string): string {
