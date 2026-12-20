@@ -1365,6 +1365,25 @@ rozmowa dopisuje na końcu pliku).
   w roku) może być stabilna w każdym roku i mimo to nie przejść korekty na liczbę prób. Taką
   sprawdza dopiero tryb cienia, a nie kolejne cięcie historii.
 
+## Niezależny audyt planu sygnałów (19.12.2026, decyzja S46)
+
+- **Liczba przy słowie „pewność” musi mieć pomiar, nie tylko próg.** Próg 60% (decyzja S21)
+  spełniały liczby, których trafności nikt nie sprawdził: prawdopodobieństwo stanu HMM („pewność
+  modelu 82%” w dniu +6,5% BTC) i szansa agenta gorszego od częstości w Narratorze. Zasada:
+  procent pokazujemy tylko z pomiarem trafności; „pewność” prognozy dopiero po 30 dniach decyzji
+  na żywo (`DNI_POTWIERDZENIA`), szansa agenta w tekstach tylko z listy `DIRECTION_PROVEN`.
+- **„100% z N wejść” bez liczby niezależnych zdarzeń wprowadza w błąd.** S24: 3172 wejścia,
+  54 daty rozliczenia. Przy każdej trafności podajemy jednostkę niezależną (dzień, data
+  rozliczenia), a przy arbitrażu zwrot na całym kapitale i ryzyko, którego test nie obejmuje.
+- **Plan „kroki 2–5 tylko przy przewadze” trzeba pilnować bramką, nie zdaniem.** S1–S5 powstały
+  po negatywnym S0; infrastruktura bez przewagi daje „sklep bez towaru” i martwy kod (Telegram
+  bez sekretu zaliczony w G19c).
+- **Kolejność commitów nie dowodzi preregistracji.** Od S46 zgłoszenie na GitHubie z SHA-256
+  pliku przed danymi (`docs/praca/preregistracja-zasady.md`).
+- **Automatyczne scalanie wyprzedza wnioski audytu.** #397 scalił się w trakcie audytu, który
+  zalecał jego wstrzymanie. Gdy trwa audyt dotyczący otwartego PR z pieniędzmi, mówimy o tym
+  właścicielowi, zanim włączy automatyczne scalanie.
+
 ## Powrót do ścieżki produktu (16.12.2026, rozmowa koordynacyjna)
 
 - **Przełącznik ścieżki psuje cudze PR-y przez etykiety, nie przez kod:** `gate-guard` czyta

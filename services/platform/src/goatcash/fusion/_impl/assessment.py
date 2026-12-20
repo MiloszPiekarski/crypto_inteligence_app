@@ -216,6 +216,15 @@ def edge_shown(p_up: float | None) -> bool:
     return p_up is not None and math.isfinite(p_up) and max(p_up, 1.0 - p_up) >= SHOW_MIN
 
 
+# Audyt 19.12.2026 (C3, decyzja S46): agenci, których przewaga kierunku jest potwierdzona na
+# żywo. Dziś żaden (karty agentów: Brier na żywo 0,248–0,267 wobec 0,250 częstości; fuzja wybiera
+# częstość). Z tej listy korzystają werdykt kierunku (reguła awaryjna z jednym agentem), dane
+# dla modelu językowego (`llm/_impl/narrator.py`) i panel (`apps/web/lib/sygnaly.ts`,
+# `AGENCI_Z_PRZEWAGA`, ten sam zbiór, pilnuje test). Dopisanie agenta wymaga dowodu: test
+# istotności z dniem jako obserwacją, nie parą.
+DIRECTION_PROVEN: frozenset[str] = frozenset()
+
+
 def direction_verdict(
     p_up: float | None, method: str, source_agent: str | None, message_ids: Iterable[str]
 ) -> Direction | None:
@@ -229,6 +238,7 @@ def direction_verdict(
       komunikat `metoda_czestosc`: żaden agent nie przewidywał lepiej niż częstość wzrostów)
       albo `p_up` w przedziale otwartym `COIN_FLIP` (komunikat „blisko rzutu monetą”;
       decyzja S21: poniżej 60% w każdą stronę);
+    - `no_edge` także przy regule awaryjnej z agentem spoza `DIRECTION_PROVEN` (decyzja S46);
     - `up`/`down`: `p_up` ≥ 60% / ≤ 40% (`edge_shown`).
     Liczone z pól zapisanej oceny (bez migracji): API, Narrator, Adwokat i czat używają tej
     samej reguły.
@@ -236,7 +246,10 @@ def direction_verdict(
     if p_up is None:
         return None
     baseline = method == "best_agent" and source_agent in BASELINES
-    if baseline or NO_EDGE_HINT in set(message_ids) or not edge_shown(p_up):
+    # audyt 19.12.2026 (C3; recenzja S26, W4; decyzja S46): reguła awaryjna z jednym agentem
+    # daje stronę tylko, gdy przewaga tego agenta jest potwierdzona na żywo
+    unproven = method == "best_agent" and not baseline and source_agent not in DIRECTION_PROVEN
+    if baseline or unproven or NO_EDGE_HINT in set(message_ids) or not edge_shown(p_up):
         return "no_edge"
     return "up" if p_up > 0.5 else "down"  # noqa: PLR2004
 

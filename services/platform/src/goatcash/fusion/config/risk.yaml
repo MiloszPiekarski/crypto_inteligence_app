@@ -5,8 +5,8 @@
 # Wejścia oceny (wszystkie z chwili oceny, nigdy z wcześniejszego dowodu):
 #   dq_status   najgorszy status jakości danych instrumentów pary (E4: ok, degraded, stale,
 #               down); null = nieznany
-#   regime      `regime_view` agenta Reżim (null = brak aktualnego dowodu); `crisis` to reżim
-#               paniki (etykieta w interfejsie: „panika”)
+#   regime      `regime_view` agenta Reżim (null = brak aktualnego dowodu); `crisis` to stan
+#               o największej zmienności (etykieta w interfejsie: „skrajne wahania”, decyzja S46)
 #   var_95      VaR 95% na 24 h agenta Ryzyko (−q05 zwrotu logarytmicznego); null = brak dowodu
 #   disagreement_js  niezgoda agentów (dywergencja Jensena-Shannona, bity); null = mniej niż
 #               dwóch agentów z `p_up`

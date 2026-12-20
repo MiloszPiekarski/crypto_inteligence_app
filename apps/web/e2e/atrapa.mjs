@@ -185,13 +185,15 @@ function ocena(symbol) {
   }
   const k = KIERUNEK[symbol];
   if (scenariusz === "werdykt" && k) {
-    // przewaga sprawdzona na historii (agent ML, nie częstość): strona wzrostu albo spadku
+    // przewaga sprawdzona na historii (fuzja agentów, nie częstość): strona wzrostu albo
+    // spadku; reguła awaryjna z jednym agentem spoza `DIRECTION_PROVEN` daje od decyzji S46
+    // „brak przewagi”, więc scenariusz używa fuzji, jak prawdziwe API
     return {
       ...dane,
       direction: k.direction,
       p_up: k.p_up,
-      method: "best_agent",
-      source_agent: "ml_forecaster",
+      method: "fusion",
+      source_agent: null,
       messages: dane.messages.filter((m) => m.id !== "metoda_czestosc"),
     };
   }

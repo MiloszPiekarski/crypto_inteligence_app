@@ -8,9 +8,11 @@ import {
   krokiCarry,
   krokiKwartalne,
   krokiPlanu,
+  kwartalneRyzyko,
   kwartalnyBrak,
   kwartalnySlowami,
   naZywoTypu,
+  OPIS_TESTOWEGO,
   STATUSY,
   trafnoscTypu,
   wynikProcent,
@@ -48,6 +50,11 @@ export function PlanTransakcji({
       </h2>
       {s ? (
         <>
+          {s.type_status === "testowy" ? (
+            <p className="kino-drugorzedny" data-testid="plan-testowy">
+              <strong>Typ testowy</strong>: {OPIS_TESTOWEGO}.
+            </p>
+          ) : null}
           <p className="kino-lead" data-testid="plan-wniosek">
             <strong className={s.side === "long" ? "kierunek-wzrost" : "kierunek-spadek"}>
               <span aria-hidden="true">{s.side === "long" ? "▲ " : "▼ "}</span>
@@ -138,6 +145,9 @@ export function PlanTransakcji({
             <p className="kino-lead">
               {q.asset}: kup spot i sprzedaj kontrakt z datą wygaśnięcia {q.contract} (
               {GIELDA_KWARTALNA[q.exchange]}). {kwartalnySlowami(q, strefa)}
+            </p>
+            <p className="kino-drugorzedny" data-testid="plan-kwartalny-ryzyko">
+              {kwartalneRyzyko(q)}
             </p>
             <ol className="stos-maly">
               {krokiKwartalne(q, strefa).map((k) => (

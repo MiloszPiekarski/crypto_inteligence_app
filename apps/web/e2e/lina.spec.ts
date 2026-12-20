@@ -30,16 +30,18 @@ async function prostokaty(lokator: Locator, nazwa: string): Promise<Prostokat[]>
 }
 
 async function sprawdzLine(page: Page): Promise<void> {
-  await scenariusz("dane");
+  // scenariusz z oceną łączną ze stroną (61,2%): oś z rombem oceny łącznej; agenci bez
+  // potwierdzonej przewagi (recenzja S26, B1: dziś wszyscy) bez kropek, wymienieni pod osią
+  await scenariusz("werdykt");
   await page.goto(`/aktywa/${BTC}`);
   const lina = page.getByTestId("lina-agentow");
   await lina.scrollIntoViewIfNeeded();
-  // tyle kropek, ilu agentów ma szansę co najmniej 60% w którąś stronę (decyzja S21:
-  // w fiksturze Historyczny 71% i Model ML 60%; ocena łączna 52% bez wiersza i liczby)
   const laczne = await lina.locator(".lina__wiersz--laczna").count();
   const agenci = (await page.getByTestId("lina-legenda").getByRole("listitem").count()) - laczne;
-  expect(agenci).toBeGreaterThanOrEqual(2);
+  expect(laczne).toBe(1);
+  expect(agenci).toBe(0);
   await expect(lina.getByTestId("lina-bez-przewagi")).toContainText("Trend");
+  await expect(lina.getByTestId("lina-bez-przewagi")).toContainText("Historyczny");
   await expect(lina.locator(".lina__kropka")).toHaveCount(agenci);
   // animacja wejścia znaczników (lina-wejscie) musi się skończyć, zanim zmierzymy położenia
   await page.waitForFunction(() =>

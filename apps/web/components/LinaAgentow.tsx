@@ -1,6 +1,6 @@
 import { agent, czyOdniesienie } from "@/lib/etykiety";
 import { liczba, szansa } from "@/lib/format";
-import { BEZ_PRZEWAGI, szansaDoPokazania } from "@/lib/sygnaly";
+import { BEZ_PRZEWAGI, szansaAgentaDoPokazania, szansaDoPokazania } from "@/lib/sygnaly";
 import type { Assessment, Evidence } from "@/lib/typy";
 
 /** Zakres osi: symetryczny wokół 50%, co najmniej ±10 pkt proc., zaokrąglony do 10. */
@@ -22,8 +22,9 @@ export function zakresLiny(wartosci: number[]): number {
 export function LinaAgentow({ dowody, ocena }: { dowody: Evidence[]; ocena: Assessment | null }) {
   const aktywne = dowody.filter((d) => d.status === "active" && d.p_up !== null);
   if (aktywne.length === 0) return null;
-  const zKierunkiem = aktywne.filter((d) => szansaDoPokazania(d.p_up));
-  const bezPrzewagi = aktywne.filter((d) => !szansaDoPokazania(d.p_up));
+  // recenzja S26, B1: kropka i liczba tylko dla agenta z potwierdzoną przewagą (dziś żaden)
+  const zKierunkiem = aktywne.filter((d) => szansaAgentaDoPokazania(d.agent.name, d.p_up));
+  const bezPrzewagi = aktywne.filter((d) => !szansaAgentaDoPokazania(d.agent.name, d.p_up));
   // ocena łączna z liczbą tylko przy werdykcie strony (reguła awaryjna z częstością: bez liczby)
   const zeStrona = ocena?.direction === "up" || ocena?.direction === "down";
   const laczna = zeStrona && szansaDoPokazania(ocena?.p_up) ? (ocena?.p_up as number) : null;
@@ -33,8 +34,9 @@ export function LinaAgentow({ dowody, ocena }: { dowody: Evidence[]; ocena: Asse
         <figcaption className="stos-maly">
           <p className="gran__tytul">Czy modele widzą kierunek? Szansa wzrostu w 24 h</p>
           <p className="gran__opis" data-testid="lina-bez-przewagi">
-            Żaden model nie ma teraz przewagi: każdy ocenia wzrost i spadek w 24 h poniżej 60%, więc
-            nie pokazujemy ich liczb (to byłby rzut monetą).
+            Żaden model nie ma teraz potwierdzonej przewagi: na żywo żaden nie zgadywał kierunku
+            lepiej niż zwykła częstość wzrostów albo jego ocena jest poniżej 60% w każdą stronę,
+            więc nie pokazujemy ich liczb.
           </p>
         </figcaption>
       </figure>
@@ -113,7 +115,7 @@ export function LinaAgentow({ dowody, ocena }: { dowody: Evidence[]; ocena: Asse
       </div>
       {bezPrzewagi.length > 0 ? (
         <p className="drugorzedny" data-testid="lina-bez-przewagi">
-          Bez przewagi (szansa poniżej 60% w każdą stronę, bez liczby): {nazwyBez}.
+          Bez potwierdzonej przewagi albo poniżej 60% w każdą stronę (bez liczby): {nazwyBez}.
         </p>
       ) : null}
       {laczna === null && ocena?.p_up != null ? (

@@ -27,7 +27,7 @@ export const AGENCI: Record<string, OpisAgenta> = {
     krotko: "stan rynku z modelu ukrytych stanów (HMM)",
     odniesienie: false,
     poLudzku:
-      "Rozpoznaje stan rynku: trend w górę albo w dół, ruch boczny, duże wahania albo kryzys.",
+      "Rozpoznaje stan rynku: trend w górę albo w dół, ruch boczny, duże albo skrajne wahania.",
   },
   historical: {
     etykieta: "Historyczny (analogie)",
@@ -83,7 +83,9 @@ const REZIMY: Record<string, string> = {
   trend_down: "trend spadkowy",
   range: "ruch boczny",
   high_volatility: "wysoka zmienność",
-  crisis: "kryzys",
+  // „kryzys” czytano jako krach przy parach rosnących o 7–11%; to stan o największych wahaniach
+  // (audyt 19.12.2026, C2; decyzja S46)
+  crisis: "skrajne wahania",
   unknown: "nieokreślony",
 };
 
