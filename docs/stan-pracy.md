@@ -259,9 +259,13 @@ dowodach tych bramek (test końca wpisu przejściowego). Zaliczenie kroku nadal 
 bramką; nowy test pilnuje kolejności dowodów G19a → G20a → … → G21c i zgodności pełnych
 wpisów z tabelą „Ścieżka Mózgu AI”; karty A/B (E21a) dalej wymagają G20c. Odnośniki do M51:
 roadmapa (tabela, karta E20, decyzja M51), ADR-0012 „Zmiany”, `koordynacja.md`, `CLAUDE.md`.
-Niezależna recenzja: `docs/recenzje/mozg-ai-m51-bramki.md` (uwagi 1–7 poprawione). Dalej:
-M43 (czas odbioru i przepływ arkusza w Parquet, `VERSION` 2), potem kod M2 według
-`docs/mozg-ai/plan-m2.md`; G20a domykamy 24.12.2026 raportem tygodnia.
+Niezależna recenzja: `docs/recenzje/mozg-ai-m51-bramki.md` (uwagi 1–7 poprawione), PR #434.
+
+**M43 (20.12.2026):** czas odbioru w `trades_1m`, `book_1m` i `tickers_1m` oraz przepływ
+arkusza ±1% (ubytek i przyrost głębokości z par migawek ≤ 5 s) w `book_1m`; `VERSION` 2
+przelicza dni z archiwum surowym od razu po wdrożeniu (ok. 3 min na dzień więcej, `cpus` 1).
+Po wdrożeniu sprawdzić w logach `stream-compact` przeliczenie dni 17.12 i nowszych z wersją 2.
+Dalej kod M2 według `docs/mozg-ai/plan-m2.md`; G20a domykamy 24.12.2026 raportem tygodnia.
 
 ## Mózg AI: krok M0, dokumentacja i plan (16.12.2026, ADR-0012; sesja w chmurze)
 

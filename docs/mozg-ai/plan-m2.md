@@ -50,8 +50,8 @@ import-linter pozwala `backtest → stream.api` i `features → stream.api` (zak
 
 Decyzje asystenta (zgoda ogólna właściciela 13.12.2026), chyba że zaznaczono inaczej.
 
-- **M43: czas odbioru w `trades_1m` i `book_1m` (pierwszy PR po G20a, jeszcze w zakresie
-  danych M1).** M2 wymaga `known_at` po `received_at`, a obie tabele go nie mają. Dopisujemy
+- **M43: czas odbioru w `trades_1m` i `book_1m` (zrobione 20.12.2026 razem z przepływem
+  arkusza, bez czekania na G20a, decyzja M51; opis: decyzja M43 w roadmapie).** M2 wymaga `known_at` po `received_at`, a obie tabele go nie mają. Dopisujemy
   `last_received_at_ms` (ostatnia transakcja minuty, ostatnia migawka arkusza) i podbijamy
   `VERSION` kompaktacji: przeliczą się wszystkie dni z archiwum surowym. Musi wejść przed
   pierwszym usunięciem retencji (ok. 17.01.2027, decyzja M42), inaczej dni sprzed tej daty

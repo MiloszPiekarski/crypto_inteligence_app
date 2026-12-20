@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from goatcash.stream._impl.book import BookMetrics
+from goatcash.stream._impl.book import BookFlow, BookMetrics
 from goatcash.stream._impl.types import MINUTE_MS, Trade
 
 DEFAULT_GRACE_MS = 2_000
@@ -134,6 +134,11 @@ class BookMinute:
     mean_spread_bps: Decimal
     mean_imbalance_1: Decimal
     samples: int
+    # czas odbioru ostatniej próbki minuty (M43; `None`, gdy próbki nie miały czasu odbioru)
+    last_received_at_ms: int | None = None
+    # suma przepływu między kolejnymi migawkami, których druga należy do minuty (M43)
+    flow: BookFlow | None = None
+    flow_pairs: int = 0
 
 
 class BookMinuteSampler:
@@ -145,10 +150,17 @@ class BookMinuteSampler:
         self.grace_ms = grace_ms
         self._minute: int | None = None
         self._samples: list[BookMetrics] = []
+        self._received: int | None = None
+        self._flows: list[BookFlow] = []
         self._closed_until = -1  # minuty < tej granicy są zamknięte (jak w agregatorze transakcji)
         self.late = 0
 
-    def sample(self, metrics: BookMetrics) -> list[BookMinute]:
+    def sample(
+        self,
+        metrics: BookMetrics,
+        received_ms: int | None = None,
+        flow: BookFlow | None = None,
+    ) -> list[BookMinute]:
         """Dodaj próbkę (minuta wg czasu giełdy z metryk); zwraca zamkniętą minutę, jeśli była.
 
         Próbka z minuty już zamkniętej (także przez `flush` po spóźnionej wiadomości arkusza)
@@ -165,6 +177,10 @@ class BookMinuteSampler:
         if self._minute is None:
             self._minute = minute
         self._samples.append(metrics)
+        if received_ms is not None and (self._received is None or received_ms > self._received):
+            self._received = received_ms
+        if flow is not None:
+            self._flows.append(flow)
         return closed
 
     def flush(self, now_received_ms: int) -> list[BookMinute]:
@@ -186,8 +202,22 @@ class BookMinuteSampler:
             mean_spread_bps=sum((m.spread_bps for m in self._samples), Decimal(0)) / n,
             mean_imbalance_1=sum((m.imbalance_1 for m in self._samples), Decimal(0)) / n,
             samples=n,
+            last_received_at_ms=self._received,
+            flow=_sum_flows(self._flows) if self._flows else None,
+            flow_pairs=len(self._flows),
         )
         self._closed_until = self._minute + MINUTE_MS
         self._minute = None
         self._samples = []
+        self._received = None
+        self._flows = []
         return result
+
+
+def _sum_flows(flows: list[BookFlow]) -> BookFlow:
+    return BookFlow(
+        bid_removed=sum((f.bid_removed for f in flows), Decimal(0)),
+        ask_removed=sum((f.ask_removed for f in flows), Decimal(0)),
+        bid_added=sum((f.bid_added for f in flows), Decimal(0)),
+        ask_added=sum((f.ask_added for f in flows), Decimal(0)),
+    )
