@@ -2361,7 +2361,7 @@
       },
       "Chance": {
         "additionalProperties": false,
-        "description": "Szansa z rozkładu kwantyli: liczba albo tylko granica poza znanym zakresem 5–95%.",
+        "description": "Szansa: liczba albo tylko granica tam, gdzie test nie potwierdził liczby.",
         "properties": {
           "kind": {
             "description": "value: szansa równa p; below: mniejsza niż p; above: większa niż p",
@@ -4541,6 +4541,33 @@
             "title": "Asset",
             "type": "string"
           },
+          "chances_hidden": {
+            "anyOf": [
+              {
+                "enum": [
+                  "macro",
+                  "no_range"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "dlaczego bez szans: macro: w ciągu 24 h publikacja FOMC/CPI (w teście szanse były wtedy wyraźnie niższe od prognozy); no_range: bez zakresu",
+            "title": "Chances Hidden"
+          },
+          "checked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutlookCheck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "wynik testu na prawdziwych cenach (null bez zakresu)"
+          },
           "disclaimer": {
             "description": "informacja o braku porady inwestycyjnej (F-37)",
             "title": "Disclaimer",
@@ -4588,7 +4615,7 @@
                 "type": "null"
               }
             ],
-            "description": "zakres 80% (null bez kwantyli)"
+            "description": "zakres 80% (null bez świeżej prognozy agenta Ryzyko albo koszyka wahań)"
           },
           "rise": {
             "anyOf": [
@@ -4627,6 +4654,79 @@
           "disclaimer"
         ],
         "title": "Outlook",
+        "type": "object"
+      },
+      "OutlookCheck": {
+        "additionalProperties": false,
+        "description": "Wynik testu panelu na prawdziwych cenach (S27d; `docs/praca/raport-sygnaly-s27d.md`).",
+        "properties": {
+          "cases": {
+            "description": "prognozy w teście (para × dzień)",
+            "minimum": 1.0,
+            "title": "Cases",
+            "type": "integer"
+          },
+          "chance_max_abs_error": {
+            "description": "największy błąd szansy ruchu (koszyk szans w koszyku wahań, ≥ 50 przypadków)",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Chance Max Abs Error",
+            "type": "number"
+          },
+          "days": {
+            "minimum": 1.0,
+            "title": "Days",
+            "type": "integer"
+          },
+          "pairs": {
+            "minimum": 1.0,
+            "title": "Pairs",
+            "type": "integer"
+          },
+          "period_from": {
+            "format": "date",
+            "title": "Period From",
+            "type": "string"
+          },
+          "period_to": {
+            "format": "date",
+            "title": "Period To",
+            "type": "string"
+          },
+          "range_80_bucket_max": {
+            "description": "najwyższe pokrycie w koszyku wahań",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Range 80 Bucket Max",
+            "type": "number"
+          },
+          "range_80_bucket_min": {
+            "description": "najniższe pokrycie w koszyku wahań",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Range 80 Bucket Min",
+            "type": "number"
+          },
+          "range_80_coverage": {
+            "description": "odsetek przypadków w zakresie 80%",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Range 80 Coverage",
+            "type": "number"
+          }
+        },
+        "required": [
+          "period_from",
+          "period_to",
+          "cases",
+          "days",
+          "pairs",
+          "range_80_coverage",
+          "range_80_bucket_min",
+          "range_80_bucket_max",
+          "chance_max_abs_error"
+        ],
+        "title": "OutlookCheck",
         "type": "object"
       },
       "OverviewAssessment": {
@@ -4892,7 +4992,7 @@
       },
       "PriceRange": {
         "additionalProperties": false,
-        "description": "Zakres zmiany ceny 24 h jako zwroty logarytmiczne (interpolacja między kwantylami).",
+        "description": "Zakres zmiany ceny 24 h jako zwroty logarytmiczne.",
         "properties": {
           "high": {
             "description": "zwrot logarytmiczny na górnym percentylu",
@@ -4905,7 +5005,7 @@
             "type": "number"
           },
           "mid": {
-            "description": "mediana zwrotu logarytmicznego (q50)",
+            "description": "mediana zwrotu logarytmicznego",
             "title": "Mid",
             "type": "number"
           },

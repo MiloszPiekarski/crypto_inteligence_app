@@ -1803,7 +1803,7 @@ export interface components {
         };
         /**
          * Chance
-         * @description Szansa z rozkładu kwantyli: liczba albo tylko granica poza znanym zakresem 5–95%.
+         * @description Szansa: liczba albo tylko granica tam, gdzie test nie potwierdził liczby.
          */
         Chance: {
             /**
@@ -2907,6 +2907,13 @@ export interface components {
              */
             asset: string;
             /**
+             * Chances Hidden
+             * @description dlaczego bez szans: macro: w ciągu 24 h publikacja FOMC/CPI (w teście szanse były wtedy wyraźnie niższe od prognozy); no_range: bez zakresu
+             */
+            chances_hidden?: ("macro" | "no_range") | null;
+            /** @description wynik testu na prawdziwych cenach (null bez zakresu) */
+            checked?: components["schemas"]["OutlookCheck"] | null;
+            /**
              * Disclaimer
              * @description informacja o braku porady inwestycyjnej (F-37)
              */
@@ -2928,12 +2935,57 @@ export interface components {
              * @description jak powstały liczby i ich ograniczenia
              */
             note: string;
-            /** @description zakres 80% (null bez kwantyli) */
+            /** @description zakres 80% (null bez świeżej prognozy agenta Ryzyko albo koszyka wahań) */
             range_80: components["schemas"]["PriceRange"] | null;
             /** @description szansa wzrostu ceny o więcej niż próg */
             rise: components["schemas"]["Chance"] | null;
             /** @description wahania na tle normy (null bez prognozy Ryzyka albo historii) */
             volatility: components["schemas"]["VolatilityVsNorm"] | null;
+        };
+        /**
+         * OutlookCheck
+         * @description Wynik testu panelu na prawdziwych cenach (S27d; `docs/praca/raport-sygnaly-s27d.md`).
+         */
+        OutlookCheck: {
+            /**
+             * Cases
+             * @description prognozy w teście (para × dzień)
+             */
+            cases: number;
+            /**
+             * Chance Max Abs Error
+             * @description największy błąd szansy ruchu (koszyk szans w koszyku wahań, ≥ 50 przypadków)
+             */
+            chance_max_abs_error: number;
+            /** Days */
+            days: number;
+            /** Pairs */
+            pairs: number;
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+            /**
+             * Range 80 Bucket Max
+             * @description najwyższe pokrycie w koszyku wahań
+             */
+            range_80_bucket_max: number;
+            /**
+             * Range 80 Bucket Min
+             * @description najniższe pokrycie w koszyku wahań
+             */
+            range_80_bucket_min: number;
+            /**
+             * Range 80 Coverage
+             * @description odsetek przypadków w zakresie 80%
+             */
+            range_80_coverage: number;
         };
         /**
          * OverviewAssessment
@@ -3026,7 +3078,7 @@ export interface components {
         };
         /**
          * PriceRange
-         * @description Zakres zmiany ceny 24 h jako zwroty logarytmiczne (interpolacja między kwantylami).
+         * @description Zakres zmiany ceny 24 h jako zwroty logarytmiczne.
          */
         PriceRange: {
             /**
@@ -3041,7 +3093,7 @@ export interface components {
             low: number;
             /**
              * Mid
-             * @description mediana zwrotu logarytmicznego (q50)
+             * @description mediana zwrotu logarytmicznego
              */
             mid: number;
             /**

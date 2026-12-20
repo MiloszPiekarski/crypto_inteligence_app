@@ -1,21 +1,29 @@
-"""Perspektywa ceny na 24 h w API (poprawki interfejsu 10.12.2026, punkt 5; D5: liczy API).
+"""Perspektywa ceny na 24 h w API (poprawki interfejsu 10.12.2026, punkt 5; S27d, decyzja S47).
 
-- interpolacja kwantyli i dystrybuanta kawałkami liniowa: wartości referencyjne policzone
-  ręcznie (w komentarzach), granice poza 5–95%, płaski odcinek, własności (monotoniczność,
-  spadek + wzrost ≤ 1);
+- zakres 80% i szanse ruchu > 5% z kwantyli z w koszyku wahań (`outlook_chances`): wartości
+  referencyjne z rozkładu normalnego liczone niezależnie (`statistics.NormalDist`), granice
+  „mniej niż 3%”
+  i „ponad 10%”, dni FOMC/CPI bez szans, mapa izotoniczna, odrzucenie złych kwantyli;
+- koszyk wahań z zamknięć 1 h (`outlook_bucket`): szereg o znanym stosunku σ_EWMA do mediany
+  wahań dobowych, za krótka historia = brak;
+- konfiguracja: kwantyle niemalejące w każdym koszyku, blok „sprawdzone” równy raportowi
+  pomiaru (`docs/praca/raport-sygnaly-s27d/wynik.json`) i w ±3 pkt;
 - wahania na tle normy: szereg o znanym odchyleniu (zwroty ±a, więc odchylenie z próby
   okna 30 dni = a·√(30/29)), za krótka historia = brak;
-- `GET /v1/assets/{id}/outlook`: liczby zgodne z kwantylami bieżącej oceny, informacja
-  o braku porady, 404 bez aktywa albo bez aktualnej oceny.
+- `GET /v1/assets/{id}/outlook`: liczby zgodne z `build` (bez świeżego Ryzyka albo koszyka
+  bez liczb), informacja o braku porady, 404 bez aktywa albo bez aktualnej oceny.
 """
 
 from __future__ import annotations
 
 import json
 import math
+from importlib.resources import files
 from pathlib import Path
+from statistics import NormalDist
 from typing import Any, cast
 
+import numpy as np
 import pytest
 from api_data import analysis, assessments, clock, reader
 from fastapi.testclient import TestClient
@@ -26,79 +34,142 @@ from hypothesis import strategies as st
 from goatcash.fusion.api import load_rules, load_templates
 from goatcash.http_api import outlook
 from goatcash.http_api.app import create_app
-from goatcash.http_api.schemas import Assessment, Chance
+from goatcash.http_api.schemas import Assessment
 from goatcash.marketdata.api import asset_public_id
+from goatcash.signals.api import (
+    OUTLOOK_LEVELS,
+    Prob,
+    outlook_bucket,
+    outlook_chances,
+    outlook_check,
+    outlook_knots,
+    outlook_z,
+)
 
-Q = [-0.1, -0.04, 0.0, 0.03, 0.08]
 client = TestClient(
     create_app(reader(), analysis_reader=analysis(), assessment_reader=assessments(), clock=clock)
 )
 BTC, SOL = asset_public_id("BTC"), asset_public_id("SOL")
 TEMPLATES = load_templates(r.code for r in load_rules().rules)
+N = NormalDist()
+NORMAL_Z = [N.inv_cdf(p) for p in OUTLOOK_LEVELS]
+REPO = Path(__file__).resolve().parents[4]
 
 
 def get(url: str) -> Response:
     return cast(Response, client.get(url))  # pyright: ignore[reportUnknownMemberType]
 
 
-def test_quantile_interpolation_reference() -> None:
-    # p = 0,1 między węzłami 0,05 i 0,25: −0,1 + (0,05 / 0,2) · 0,06 = −0,085
-    assert outlook.quantile_at(Q, 0.1) == pytest.approx(-0.085)
-    # p = 0,9 między 0,75 i 0,95: 0,03 + (0,15 / 0,2) · 0,05 = 0,0675
-    assert outlook.quantile_at(Q, 0.9) == pytest.approx(0.0675)
-    assert outlook.quantile_at(Q, 0.5) == 0.0
-    assert outlook.quantile_at(Q, 0.05) == -0.1
-    assert outlook.quantile_at(Q, 0.95) == 0.08
-    with pytest.raises(ValueError, match="poza"):
-        outlook.quantile_at(Q, 0.01)
+def test_range_reference_normal() -> None:
+    # 0,1 i 0,9 są węzłami siatki: zakres = Φ⁻¹(0,1)·σ i Φ⁻¹(0,9)·σ = ∓1,2815516·0,05
+    c = outlook_chances(NORMAL_Z, 0.05, macro=False)
+    assert c.low == pytest.approx(-1.2815516 * 0.05, abs=1e-7)
+    assert c.high == pytest.approx(1.2815516 * 0.05, abs=1e-7)
+    assert c.mid == pytest.approx(0.0, abs=1e-12)
 
 
-def test_move_chances_reference() -> None:
-    # spadek > 5%: x = ln 0,95 = −0,0512933; między q05 i q25:
-    # 0,05 + (−0,0512933 + 0,1) / 0,06 · 0,2 = 0,2123557
-    drop = outlook.cdf(Q, math.log(0.95))
-    assert drop.kind == "value"
-    assert drop.p == pytest.approx(0.2123557, abs=1e-6)
-    # wzrost > 5%: x = ln 1,05 = 0,0487902; między q75 i q95:
-    # 1 − (0,75 + (0,0487902 − 0,03) / 0,05 · 0,2) = 1 − 0,8251608 = 0,1748392
-    rise = outlook.complement(outlook.cdf(Q, math.log(1.05)))
-    assert rise.kind == "value"
-    assert rise.p == pytest.approx(0.1748392, abs=1e-6)
+def test_chances_reference_normal() -> None:
+    # σ = 0,05: P(z < ln 0,95 / 0,05) = Φ(−1,0258659) = 0,15248 (siatka co 1 pkt: liniowo,
+    # błąd ≤ 0,001); wzrost: 1 − Φ(ln 1,05 / 0,05) = 1 − Φ(0,9758033) = 0,16458
+    c = outlook_chances(NORMAL_Z, 0.05, macro=False)
+    assert c.drop is not None
+    assert c.rise is not None
+    assert c.drop.kind == "value"
+    assert c.rise.kind == "value"
+    assert c.drop.p == pytest.approx(N.cdf(math.log(0.95) / 0.05), abs=1e-3)
+    assert c.rise.p == pytest.approx(1 - N.cdf(math.log(1.05) / 0.05), abs=1e-3)
 
 
-def test_tails_give_only_bounds() -> None:
-    narrow = [-0.02, -0.01, 0.0, 0.01, 0.02]
-    assert outlook.cdf(narrow, math.log(0.95)) == Chance(kind="below", p=0.05)
-    rise = outlook.complement(outlook.cdf(narrow, math.log(1.05)))
-    assert rise.kind == "below"
-    assert rise.p == pytest.approx(0.05)
-    wide_up = [0.06, 0.07, 0.08, 0.09, 0.1]
-    rise_up = outlook.complement(outlook.cdf(wide_up, math.log(1.05)))
-    assert rise_up.kind == "above"
-    assert rise_up.p == pytest.approx(0.95)
+def test_bounds_below_and_above() -> None:
+    calm = outlook_chances(NORMAL_Z, 0.01, macro=False)  # Φ(−5,1) ≈ 0: „mniej niż 3%”
+    assert calm.drop == Prob("below", 0.03)
+    assert calm.rise == Prob("below", 0.03)
+    wild = outlook_chances(NORMAL_Z, 0.2, macro=False)  # Φ(−0,26) = 0,40 > 20%: „ponad 10%”
+    assert wild.drop == Prob("above", 0.10)
+    assert wild.rise == Prob("above", 0.10)
 
 
-def test_flat_segment_takes_upper_end() -> None:
-    assert outlook.cdf([-0.1, 0.0, 0.0, 0.0, 0.1], 0.0) == Chance(kind="value", p=0.75)
+def test_macro_day_has_range_but_no_chances() -> None:
+    c = outlook_chances(NORMAL_Z, 0.05, macro=True)
+    assert c.drop is None
+    assert c.rise is None
+    assert c.low < 0 < c.high
 
 
-quantiles = st.lists(
-    st.floats(-0.5, 0.5, allow_nan=False, allow_infinity=False), min_size=5, max_size=5
-).map(sorted)
+def test_knots_map_raw_chance() -> None:
+    # mapa ×0,5: surowe 0,15248 → 0,07624
+    half = ((0.0, 1.0), (0.0, 0.5))
+    c = outlook_chances(NORMAL_Z, 0.05, macro=False, knots=half)
+    assert c.drop is not None
+    assert c.drop.p == pytest.approx(0.5 * N.cdf(math.log(0.95) / 0.05), abs=1e-3)
 
 
-@given(quantiles, st.floats(-0.6, 0.6), st.floats(-0.6, 0.6))
-def test_cdf_is_monotone(q: list[float], a: float, b: float) -> None:
-    lo, hi = sorted((a, b))
-    assert outlook.cdf(q, lo).p <= outlook.cdf(q, hi).p + 1e-12
+@pytest.mark.parametrize(
+    ("z", "sigma"),
+    [
+        (NORMAL_Z[:-1], 0.05),
+        (list(reversed(NORMAL_Z)), 0.05),
+        (NORMAL_Z, 0.0),
+        (NORMAL_Z, math.nan),
+    ],
+)
+def test_rejects_bad_input(z: list[float], sigma: float) -> None:
+    with pytest.raises(ValueError, match=r"niepoprawne|σ_24h"):
+        outlook_chances(z, sigma, macro=False)
 
 
-@given(quantiles)
-def test_drop_and_rise_never_exceed_one(q: list[float]) -> None:
-    drop = outlook.cdf(q, math.log(0.95))
-    rise = outlook.complement(outlook.cdf(q, math.log(1.05)))
-    if drop.kind != "above" and rise.kind != "above":
-        assert drop.p + rise.p <= 1 + 1e-12
+@given(st.floats(0.003, 0.5))
+def test_chances_bounded_and_ordered(sigma: float) -> None:
+    c = outlook_chances(NORMAL_Z, sigma, macro=False, knots=outlook_knots())
+    assert c.low <= c.mid <= c.high
+    for p in (c.drop, c.rise):
+        assert p is not None
+        assert (p.kind, p.p) in {("below", 0.03), ("above", 0.10)} or 0.03 <= p.p <= 0.20
+
+
+def _hourly(n: int, a: float, burst: float = 1.0) -> list[float]:
+    """Zwroty ±a, a w ostatnich 48 h ±a·burst (σ_EWMA rośnie, mediana dobowa nie)."""
+    closes = [100.0]
+    for i in range(n):
+        step = a * (burst if i >= n - 48 else 1.0)
+        closes.append(closes[-1] * math.exp(step if i % 2 == 0 else -step))
+    return closes
+
+
+def test_bucket_from_hourly_closes() -> None:
+    # stałe ±a: σ_EWMA = a (wariancja z próby na starcie: a²·24/23, potem → a²), mediana
+    # wahań dobowych = a·√(24/23) ≈ 1,0215·a, stosunek ≈ 0,98: „zwykle” (0,9 ≤ r < 1,15)
+    assert outlook_bucket(_hourly(800, 0.01)) == "zwykle"
+    # ostatnie 48 h ×3: σ_EWMA ≈ 3a (λ = 0,94, po 48 h waga starej wariancji 0,05), r > 1,5
+    assert outlook_bucket(_hourly(800, 0.01, burst=3.0)) == "bardzo_wysokie"
+    assert outlook_bucket(_hourly(700, 0.01)) is None  # mniej niż 720 zwrotów
+    assert outlook_bucket([]) is None
+
+
+def test_config_quantiles_and_check_match_report() -> None:
+    doc = json.loads(
+        files("goatcash.signals").joinpath("config/outlook_recal.json").read_text("utf-8")
+    )
+    assert tuple(doc["levels"]) == OUTLOOK_LEVELS
+    for bucket in doc["by_bucket"]:
+        z = outlook_z(bucket)
+        assert z is not None
+        assert all(np.diff(z) >= 0)
+    x, y = outlook_knots() or ((), ())
+    assert len(x) == len(y)
+    assert all(np.diff(x) >= 0)
+    assert all(np.diff(y) >= 0)
+    check = outlook_check()
+    report = json.loads((REPO / "docs/praca/raport-sygnaly-s27d/wynik.json").read_text())
+    assert check["range_80_coverage"] == round(report["range_80"]["wszystko"][0], 4)
+    assert check["cases"] == report["test"]["cases"]
+    # S47: zakres w ±3 pkt w całości i w każdym koszyku wahań, szanse w ±3 pkt (z zaokrągleniem)
+    assert abs(check["range_80_coverage"] - 0.8) <= 0.03
+    assert 0.77 <= check["range_80_bucket_min"] <= check["range_80_bucket_max"] <= 0.83
+    assert check["chance_max_abs_error"] <= 0.031
+    for side in ("drop", "rise"):
+        assert report[side]["below"]["realized"][0] < 0.03  # „mniej niż 3%” prawdziwe
+        assert report[side]["above"]["realized"][0] > 0.10  # „ponad 10%” prawdziwe
 
 
 def _alternating(days: int, a: float, start: float = 100.0) -> list[float]:
@@ -129,19 +200,33 @@ def test_volatility_needs_history_and_positive_sigma() -> None:
     assert outlook.volatility_vs_norm(0.04, [100.0] * 61) is None  # norma zero
 
 
-def test_endpoint_matches_current_assessment() -> None:
+def test_build_without_risk_or_bucket_has_no_numbers() -> None:
+    a = Assessment.model_validate(json.loads((FIXTURES / "assessment-BTC.json").read_text("utf-8")))
+    for sigma, z in ((None, NORMAL_Z), (0.03, None)):
+        o = outlook.build(a, sigma, [], z=z, macro=False)
+        assert o.range_80 is None
+        assert o.drop is None
+        assert o.rise is None
+        assert o.chances_hidden == "no_range"
+        assert o.checked is None
+    macro = outlook.build(a, 0.03, [], z=NORMAL_Z, macro=True)
+    assert macro.range_80 is not None
+    assert macro.drop is None
+    assert macro.chances_hidden == "macro"
+    assert macro.checked is not None
+
+
+def test_endpoint_matches_build() -> None:
     body: dict[str, Any] = get(f"/v1/assets/{BTC}/outlook").json()
     ocena = get(f"/v1/assets/{BTC}/assessment?horizon=1d").json()
     assert body["assessment_id"] == ocena["assessment_id"]
     assert body["as_of"] == ocena["as_of"]
     assert body["disclaimer"] == TEMPLATES.disclaimer
     assert body["move_threshold"] == 0.05
-    q = [ocena["quantiles"][k] for k in ("q05", "q25", "q50", "q75", "q95")]
-    assert body["range_80"]["low"] == pytest.approx(outlook.quantile_at(q, 0.1))
-    assert body["range_80"]["high"] == pytest.approx(outlook.quantile_at(q, 0.9))
-    assert body["range_80"]["mid"] == q[2]
-    assert body["drop"] == outlook.cdf(q, math.log(0.95)).model_dump()
-    assert body["rise"] == outlook.complement(outlook.cdf(q, math.log(1.05))).model_dump()
+    # dane testowe API mają za mało świec 1 h na koszyk wahań: bez liczb zamiast zgadywania
+    assert body["range_80"] is None
+    assert body["drop"] is None
+    assert body["chances_hidden"] == "no_range"
 
 
 @pytest.mark.parametrize("asset", [SOL, "00000000-0000-0000-0000-000000000000"])
@@ -150,12 +235,14 @@ def test_endpoint_404_without_asset_or_assessment(asset: object) -> None:
 
 
 FIXTURES = Path(__file__).resolve().parents[4] / "apps" / "web" / "e2e" / "fixtures"
+FIXTURE_BUCKET = "zwykle"  # atrapa ma 200 świec 1 h, za mało na koszyk: koszyk ustalony
 
 
 @pytest.mark.parametrize("symbol", ["BTC", "ETH"])
 def test_panel_mock_outlook_is_computed_by_api(symbol: str) -> None:
     """Atrapa panelu (`e2e/fixtures/outlook-*.json`) = wynik `outlook.build` z atrapy oceny,
-    dowodu Ryzyka i świec dziennych, żeby testy e2e nie pokazywały liczb spoza API."""
+    dowodu Ryzyka, świec dziennych i koszyka „zwykle”, żeby testy e2e nie pokazywały liczb
+    spoza API."""
 
     def read(name: str) -> Any:
         return json.loads((FIXTURES / f"{name}-{symbol}.json").read_text("utf-8"))
@@ -170,5 +257,7 @@ def test_panel_mock_outlook_is_computed_by_api(symbol: str) -> None:
         float(c["close"])
         for c in reversed(json.loads((FIXTURES / f"candles-{symbol}-1d.json").read_text())["items"])
     ]
-    expected = outlook.build(assessment, sigma, closes).model_dump(mode="json")
+    expected = outlook.build(
+        assessment, sigma, closes, z=outlook_z(FIXTURE_BUCKET), macro=False
+    ).model_dump(mode="json")
     assert read("outlook") == expected

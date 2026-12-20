@@ -93,7 +93,7 @@ def ewma_sigma(returns: np.ndarray, lam: float = EWMA_LAMBDA) -> float:
     return math.sqrt(v)
 
 
-def _hour_moves(
+def hour_moves(
     arr: np.ndarray,
     ts_ms: Sequence[int] | None,
     highs: Sequence[float] | None,
@@ -146,7 +146,7 @@ def simulate(  # noqa: PLR0913 (kolumny świec)
     arr = np.asarray(closes, dtype=np.float64)
     if not np.all(np.isfinite(arr)) or np.any(arr <= 0):
         raise ValueError("cena nieskończona albo ≤ 0")
-    r_all, u_all, d_all = _hour_moves(arr, ts_ms, highs, lows)
+    r_all, u_all, d_all = hour_moves(arr, ts_ms, highs, lows)
     if r_all.shape[0] < WINDOW_H:
         raise ValueError("za mało świec (30 dni)")
     window = r_all[-WINDOW_H:]

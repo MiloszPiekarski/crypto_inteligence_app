@@ -3,7 +3,7 @@
 Ten plik pozwala wznowić pracę w nowej rozmowie z asystentem AI bez utraty kontekstu:
 na początku rozmowy wystarczy poprosić o przeczytanie `CLAUDE.md` i tego pliku.
 
-**Ostatnia aktualizacja:** 2026-12-19
+**Ostatnia aktualizacja:** 2026-12-20
 
 ## Kroki S14–S18 (16.12.2026, decyzje S32–S36): dziennik na żywo, badanie AI, tryb cienia
 
@@ -164,6 +164,14 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   w `GET …/future` (pole `recalibrated`), blok „sprawdzone” liczony `ml/sygnaly/s27c_sprawdzenie.py`
   z pliku pomiaru, teksty „pasmo 90% (skalibrowane)” i błąd szans zamiast „dolnej granicy”.
   Zostaje: warunkowo w stanach rynku przy 7 dniach do 9,7 pkt (pomiar na etykietach z walk-forward).
+  **S27d (20.12.2026):** panel „Co może się stać w ciągu 24 h” przejęty od rozmowy 04 (wpis
+  w `docs/produkt/koordynacja.md`): kwantyle z w koszyku wahań + mapa izotoniczna szans
+  (`signals/_impl/outlook_recal.py`, `signals/config/outlook_recal.json`), liczba tylko w zakresie
+  3–20% („mniej niż 3%”, „ponad 10%”), w dni FOMC/CPI bez szans z powodem, bez świeżego Ryzyka bez
+  liczb. Test 2024–2026 dokładnie tej funkcji (`ml/sygnaly/s27d_panel.py`): zakres 80,4%
+  (koszyki 79,1–81,0, lata 80,0–80,6), szanse błąd ≤ 0,9 pkt w całości i ≤ 3,0 pkt w koszykach.
+  Raport `docs/praca/raport-sygnaly-s27d.md`. Dalej S27e: agent Ryzyko K2 i dotknięcia 7 dni
+  w stanach rynku na etykietach z walk-forward.
 - **S26 (decyzja S46, 19.12.2026): poprawki po niezależnym audycie planu**
   (`docs/recenzje/sygnaly-e19-audyt-3.md`; S23–S25 scalone: #387, #395, #397). Audyt: sygnały na
   stronie są zgodne z dowodami (0 aktywnych typów, „Brak sygnału”), ale strona miała liczby bez

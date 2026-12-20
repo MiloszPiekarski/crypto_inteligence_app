@@ -101,6 +101,17 @@ from goatcash.signals._impl.job import Market, Predictor, RunResult, SignalJob, 
 from goatcash.signals._impl.model import ArtifactError, SignalModel, calibrate, fit, walk_forward
 from goatcash.signals._impl.model import load as load_model
 from goatcash.signals._impl.model import save as save_model
+from goatcash.signals._impl.outlook_recal import (
+    OUTLOOK_LEVELS,
+    OutlookChances,
+    Prob,
+    outlook_bucket,
+    outlook_chances,
+    outlook_check,
+    outlook_knots,
+    outlook_z,
+    raw_chances,
+)
 from goatcash.signals._impl.paths import LEVELS as PATH_LEVELS
 from goatcash.signals._impl.paths import (
     TOUCH_GRID,
@@ -119,6 +130,7 @@ from goatcash.signals._impl.paths import (
     reliable,
     simulate,
 )
+from goatcash.signals._impl.paths import bucket_of as volatility_bucket_of
 from goatcash.signals._impl.plan import (
     MAX_SAME_SIDE,
     MIN_CONFIDENCE,
@@ -209,6 +221,7 @@ __all__ = [
     "MIN_CONFIDENCE",
     "MIN_MONTHS",
     "MIN_MONTHS_POSITIVE",
+    "OUTLOOK_LEVELS",
     "PATH_LEVELS",
     "RANK_COLS",
     "ROUND_TRIP_COST",
@@ -273,6 +286,7 @@ __all__ = [
     "Market",
     "ModelPin",
     "ModelPredictor",
+    "OutlookChances",
     "Plan",
     "Position",
     "PostgresCarryData",
@@ -287,6 +301,7 @@ __all__ = [
     "PostgresSignalStore",
     "PostgresVolatilityStore",
     "Predictor",
+    "Prob",
     "QuarterlyConfig",
     "QuarterlyReader",
     "QuarterlyRow",
@@ -356,9 +371,15 @@ __all__ = [
     "make_plan",
     "market_from_closes",
     "observe",
+    "outlook_bucket",
+    "outlook_chances",
+    "outlook_check",
+    "outlook_knots",
+    "outlook_z",
     "parse",
     "position_size",
     "quarterly_views",
+    "raw_chances",
     "read_guard",
     "reasons",
     "reliable",
@@ -374,6 +395,7 @@ __all__ = [
     "status",
     "stored_config",
     "train_carry",
+    "volatility_bucket_of",
     "walk_forward",
     "worst_entry",
 ]

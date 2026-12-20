@@ -7,17 +7,29 @@
   "range_80": {
     "p_low": 0.1,
     "p_high": 0.9,
-    "low": -0.05602233820342393,
-    "mid": -0.0009340890376792315,
-    "high": 0.05663221458141837
+    "low": -0.04795066951024507,
+    "mid": -0.0002300937513846074,
+    "high": 0.0485237331929388
   },
   "drop": {
     "kind": "value",
-    "p": 0.12149057496242756
+    "p": 0.08029978586723768
   },
   "rise": {
     "kind": "value",
-    "p": 0.13293487098878776
+    "p": 0.09167822468793344
+  },
+  "chances_hidden": null,
+  "checked": {
+    "period_from": "2024-01-01",
+    "period_to": "2026-12-18",
+    "cases": 21660,
+    "days": 1083,
+    "pairs": 20,
+    "range_80_coverage": 0.8036,
+    "range_80_bucket_min": 0.791,
+    "range_80_bucket_max": 0.8097,
+    "chance_max_abs_error": 0.0304
   },
   "volatility": {
     "sigma_24h": 0.0434139153555863,
@@ -28,6 +40,6 @@
     "days": 200,
     "windows": 170
   },
-  "note": "Według modelu, z rozkładu możliwych zmian ceny w 24 h z oceny łącznej: między kwantylami rozkład jest przybliżony linią prostą, poza 5% i 95% podajemy tylko granicę. Wahania: prognoza agenta Ryzyko na tle zmienności dziennej tej pary w oknach 30 dni. To rozkład możliwości, nie pewna prognoza.",
+  "note": "Z prognozy wahań agenta Ryzyko i z tego, jak w przeszłości zmieniała się cena przy podobnych wahaniach (20 par, Binance). Liczbę szansy podajemy tylko tam, gdzie test ją potwierdził; w dni z publikacją FOMC albo CPI szans nie podajemy. Wahania: prognoza agenta Ryzyko na tle zmienności dziennej tej pary w oknach 30 dni. To rozkład możliwości, nie pewna prognoza.",
   "disclaimer": "To nie jest porada inwestycyjna. GoatCash pokazuje wyniki analizy w formie informacyjnej; decyzje inwestycyjne należą do Ciebie."
 }
