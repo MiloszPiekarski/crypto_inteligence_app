@@ -159,6 +159,11 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   ruszyła): propozycja liczb w `docs/praca/raport-sygnaly-s27c/propozycja_risk_dense.json`.
   Zastrzeżenia z pomiaru: stan rynku z parametrów HMM znających okres testu (powtórzyć na
   etykietach z walk-forward przed wdrożeniem), wariant wybrany po obejrzeniu testu.
+  **Wdrożone na gałęzi S27c:** mapa R2 i T1b tylko w koszyku wahań (bez stanu rynku, więc bez
+  etykiet znających okres testu): `signals/config/future_recal.json`, `simulate(…, recalibrate=True)`
+  w `GET …/future` (pole `recalibrated`), blok „sprawdzone” liczony `ml/sygnaly/s27c_sprawdzenie.py`
+  z pliku pomiaru, teksty „pasmo 90% (skalibrowane)” i błąd szans zamiast „dolnej granicy”.
+  Zostaje: warunkowo w stanach rynku przy 7 dniach do 9,7 pkt (pomiar na etykietach z walk-forward).
 - **S26 (decyzja S46, 19.12.2026): poprawki po niezależnym audycie planu**
   (`docs/recenzje/sygnaly-e19-audyt-3.md`; S23–S25 scalone: #387, #395, #397). Audyt: sygnały na
   stronie są zgodne z dowodami (0 aktywnych typów, „Brak sygnału”), ale strona miała liczby bez

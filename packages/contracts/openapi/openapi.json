@@ -3743,6 +3743,11 @@
             "title": "Quantiles",
             "type": "array"
           },
+          "recalibrated": {
+            "description": "pasma i szanse dotknięcia z mapy kalibracji koszyka wahań (S27c); false: surowa symulacja (koszyk nieznany), `checked` dotyczy wersji skalibrowanej",
+            "title": "Recalibrated",
+            "type": "boolean"
+          },
           "sigma_1h": {
             "description": "bieżąca zmienność godzinowa (EWMA)",
             "exclusiveMinimum": 0.0,
@@ -3782,6 +3787,7 @@
           "paths",
           "touch",
           "checked",
+          "recalibrated",
           "confident",
           "funding",
           "note",

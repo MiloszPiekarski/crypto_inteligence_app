@@ -1225,6 +1225,10 @@ class FutureChart(Model):
     paths: list[list[Price]] = Field(description="przykładowe ścieżki (100)")
     touch: list[TouchChance]
     checked: FutureCheck
+    recalibrated: bool = Field(
+        description="pasma i szanse dotknięcia z mapy kalibracji koszyka wahań (S27c); false: "
+        "surowa symulacja (koszyk nieznany), `checked` dotyczy wersji skalibrowanej"
+    )
     confident: ConfidentForecast
     funding: FundingForecast | None = Field(
         description="funding w kolejnym rozliczeniu (null: brak świeżych danych albo pomiaru)"

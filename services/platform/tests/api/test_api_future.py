@@ -50,31 +50,36 @@ def test_future_endpoint() -> None:
 
 
 def test_future_check_equals_measured_report() -> None:
-    """Audyt W2 i recenzja S24: liczby „sprawdzone na danych” przy wykresie = wynik skryptu
-    `ml/sygnaly/kalibracja_przyszlosci.py` zapisany w repo, nie wpisane ręcznie."""
-    raw = json.loads(
-        (
-            Path(__file__).resolve().parents[4]
-            / "docs/praca/raport-sygnaly/kalibracja-przyszlosci.json"
-        ).read_text("utf-8")
+    """Audyt W2, recenzja S24 i S27c: liczby „sprawdzone na danych” przy wykresie = wynik pomiaru
+    po rekalibracji zapisany w repo (`docs/praca/raport-sygnaly-s27c/ocena_sciezek2.json`),
+    przeliczony skryptem `ml/sygnaly/s27c_sprawdzenie.py`, nie wpisany ręcznie."""
+    import importlib.util  # noqa: PLC0415
+
+    root = Path(__file__).resolve().parents[4]
+    spec = importlib.util.spec_from_file_location(
+        "s27c_sprawdzenie", root / "ml/sygnaly/s27c_sprawdzenie.py"
+    )
+    assert spec
+    assert spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    ev = json.loads(
+        (root / "docs/praca/raport-sygnaly-s27c/ocena_sciezek2.json").read_text("utf-8")
     )
     client = _client()
-    for horizon, hours in (("24h", "24h"), ("7d", "168h")):
+    for horizon, hours in (("24h", "24"), ("7d", "168")):
         code, body = _get(client, f"/v1/assets/{asset_public_id('BTC')}/future", horizon=horizon)
         assert code == 200
-        c, r = body["checked"], raw[hours]
-        assert c["cases"] == r["n"]
-        assert c["coverage_90"] == r["coverage_90"]
-        assert c["coverage_50"] == r["coverage_50"]
-        stop = [t for t in r["touch"] if t["level"] <= 0.05]
-        errs = [abs(t[f"{s}_predicted"] - t[f"{s}_realized"]) for t in stop for s in ("down", "up")]
-        assert abs(c["touch_mean_abs_error"] - sum(errs) / len(errs)) < 1e-4
-        down = max(t["down_realized"] - t["down_predicted"] for t in stop)
-        assert abs(c["down_underestimate_max"] - max(down, 0.0)) < 1e-4
-        assert c["rare_predicted"] == r["reliability"][0]["predicted"]
-        assert c["rare_realized"] == r["reliability"][0]["realized"]
-        assert (c["period_from"], c["period_to"]) == ("2024-01-01", "2026-12-04")
-        assert c["pairs"] == 20
+        want = mod.checked(ev, hours)
+        c = body["checked"]
+        for k in ("cases", "pairs", "coverage_90", "coverage_50", "touch_mean_abs_error",
+                  "down_underestimate_max", "up_underestimate_max", "rare_predicted",
+                  "rare_realized"):  # fmt: skip
+            assert c[k] == want[k], k
+        assert (c["period_from"], c["period_to"]) == (want["period"]["from"], want["period"]["to"])
+        # przed rekalibracją pasmo 90% obejmowało 87% / 85%; po: w ±3 pkt od obietnicy
+        assert abs(c["coverage_90"] - 0.9) <= 0.03
+        assert body["recalibrated"] is True
 
 
 def _shown(c: dict[str, Any]) -> dict[str, dict[str, Any]]:

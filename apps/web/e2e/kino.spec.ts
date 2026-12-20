@@ -349,7 +349,9 @@ test("kino: sygnały w scenie (zakładka, plan na stronie waluty, ścieżki, kal
   await expect(plan.getByTestId("plan-pewnosc")).toHaveText("66%");
   await expect(plan.getByTestId("plan-kroki").locator("li")).toHaveCount(5);
   const przyszlosc = page.getByTestId("przyszlosc");
-  await expect(przyszlosc.getByTestId("przyszlosc-opis")).toContainText("9 na 10 symulacji");
+  await expect(przyszlosc.getByTestId("przyszlosc-opis")).toContainText(
+    "w paśmie 90% (skalibrowanym)",
+  );
   // S10a: pewne prognozy z najgorszym rokiem i pominiętymi, 30 dni wprost bez prognoz
   await expect(przyszlosc.getByTestId("przyszlosc-pewne")).toContainText("w najgorszym roku");
   await expect(przyszlosc.getByTestId("przyszlosc-pewne")).toContainText("pomijamy");

@@ -1,34 +1,34 @@
 {
-  "source": "ml/sygnaly/kalibracja_przyszlosci.py (świece staging, decyzja co dobę o 00:00 UTC; pełny wynik: docs/praca/raport-sygnaly/kalibracja-przyszlosci.json)",
+  "source": "ml/sygnaly/s27c_sprawdzenie.py z docs/praca/raport-sygnaly-s27c/ocena_sciezek2.json (po rekalibracji R2 i T1b, mapa w koszyku wahań; Binance spot 1 h, 20 par, decyzja 00:00 UTC, test 2024–2026; przed S27c pasmo 90% obejmowało 87,0% / 84,9%)",
   "horizons": {
     "24": {
-      "cases": 21359,
+      "cases": 21660,
       "pairs": 20,
-      "coverage_90": 0.8704,
-      "coverage_50": 0.5289,
-      "touch_mean_abs_error": 0.014,
-      "down_underestimate_max": 0.0315,
-      "up_underestimate_max": 0.0087,
-      "rare_predicted": 0.0128,
-      "rare_realized": 0.0257,
+      "coverage_90": 0.8974,
+      "coverage_50": 0.5056,
+      "touch_mean_abs_error": 0.0086,
+      "down_underestimate_max": 0.02,
+      "up_underestimate_max": 0.005,
+      "rare_predicted": 0.0411,
+      "rare_realized": 0.0293,
       "period": {
         "from": "2024-01-01",
-        "to": "2026-12-04"
+        "to": "2026-12-17"
       }
     },
     "168": {
-      "cases": 21233,
+      "cases": 21540,
       "pairs": 20,
-      "coverage_90": 0.8494,
-      "coverage_50": 0.5068,
-      "touch_mean_abs_error": 0.0172,
-      "down_underestimate_max": 0.0581,
-      "up_underestimate_max": 0.002,
-      "rare_predicted": 0.0222,
-      "rare_realized": 0.076,
+      "coverage_90": 0.9054,
+      "coverage_50": 0.4774,
+      "touch_mean_abs_error": 0.0109,
+      "down_underestimate_max": 0.038,
+      "up_underestimate_max": 0.004,
+      "rare_predicted": 0.0697,
+      "rare_realized": 0.0513,
       "period": {
         "from": "2024-01-01",
-        "to": "2026-12-04"
+        "to": "2026-12-17"
       }
     }
   }

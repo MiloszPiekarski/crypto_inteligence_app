@@ -2528,6 +2528,11 @@ export interface components {
             /** Quantiles */
             quantiles: components["schemas"]["FutureLevel"][];
             /**
+             * Recalibrated
+             * @description pasma i szanse dotknięcia z mapy kalibracji koszyka wahań (S27c); false: surowa symulacja (koszyk nieznany), `checked` dotyczy wersji skalibrowanej
+             */
+            recalibrated: boolean;
+            /**
              * Sigma 1H
              * @description bieżąca zmienność godzinowa (EWMA)
              */
