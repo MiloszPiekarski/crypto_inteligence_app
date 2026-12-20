@@ -33,7 +33,8 @@ def test_daily_outside_compaction_hour() -> None:
 
 def test_no_secrets_ssh_or_environment_and_read_only() -> None:
     wf = load()
-    assert wf["permissions"] == {"contents": "read"}
+    assert wf["permissions"] == {}  # uprawnienia tylko na poziomie joba (jak workflow dowodów)
+    assert wf["jobs"]["contract"]["permissions"] == {"contents": "read"}
     jobs_text = yaml.safe_dump(wf["jobs"]).lower()  # bez komentarzy, które opisują zakazy
     for forbidden in ("secrets.", "ssh", "tailscale", "staging"):
         assert forbidden not in jobs_text, forbidden

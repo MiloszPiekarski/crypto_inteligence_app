@@ -14,8 +14,7 @@ on:
     - cron: "23 6 * * *"
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: marketdata-contract
@@ -23,9 +22,11 @@ concurrency:
 
 jobs:
   contract:
-    name: kontrakt API giełd
+    name: contract
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
