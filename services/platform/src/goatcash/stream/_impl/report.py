@@ -24,6 +24,7 @@ Wynik: słownik (JSON) i tekst Markdown. Progi G20a liczy `verdict`; raport nicz
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 from collections import Counter, defaultdict
@@ -38,6 +39,7 @@ import polars as pl
 
 from goatcash.stream._impl.archive import BOOK_URL_PREFIX, ReadStatus, iter_archive
 from goatcash.stream._impl.compact import MIN_KEEP_DAYS, retention_policy
+from goatcash.stream._impl.derivs_history import derivs_report
 from goatcash.stream._impl.feed import Feed
 from goatcash.stream._impl.history import load_manifest
 from goatcash.stream._impl.parse import OKX_BUSINESS_URL, OKX_PUBLIC_URL
@@ -369,9 +371,23 @@ def candle_report(  # noqa: PLR0913
                     (_rel(minutes[t][4], rest[t][4]) for t in both), default=0.0
                 ),
                 "mismatches": mismatches,
+                "gap_ranges": gap_ranges(gaps),
             }
         )
     return out
+
+
+def gap_ranges(gaps: list[int], limit: int = 20) -> list[list[int]]:
+    """Dziury jako przedziały [pierwsza, ostatnia minuta] (audyt 19.12.2026: bez czasu dziur nie
+    da się powiązać ich z wdrożeniami); najdłuższe najpierw, najwyżej `limit`."""
+    ranges: list[list[int]] = []
+    for ts in sorted(gaps):
+        if ranges and ts == ranges[-1][1] + MINUTE_MS:
+            ranges[-1][1] = ts
+        else:
+            ranges.append([ts, ts])
+    ranges.sort(key=lambda r: (r[0] - r[1], r[0]))
+    return ranges[:limit]
 
 
 def history_report(history_root: Path) -> dict[str, Any]:
@@ -518,12 +534,52 @@ def build_report(  # noqa: PLR0913
         ),
         "liquidations": dict(scan.liquidations),
         "liquidation_sampling": liquidation_sampling(scan.liquidation_keys),
+        "liquidation_rest": liquidation_rest(root, scan.liquidation_keys, since, now_ms),
         "news": dict(sorted(scan.news.items())),
         "history": hist,
+        "derivs_history": derivs_report(history_root, now_ms),
         "parquet_days": parquet_days(parquet_root),
     }
     report["verdict"] = verdict(report)
     return report
+
+
+def liquidation_rest(
+    root: Path,
+    ws_keys: set[tuple[str, str, int, str, str]],
+    since_ms: int,
+    until_ms: int,
+) -> dict[str, int | float | None]:
+    """Pełne likwidacje OKX z REST (`liqrest`) a kanał WebSocket w tym samym oknie: ile zdarzeń
+    REST, ile z nich przyszło też przez WebSocket (para i czas giełdy). Odpowiedź na „czy kanał
+    jest próbkowany” na danych z całego tygodnia, nie z próbki (G20a)."""
+    from goatcash.stream._impl.liq_rest import ARCHIVE_KEY, liq_key  # noqa: PLC0415
+
+    rest: set[tuple[str, int]] = set()
+    seen: set[tuple[str, str, str, str, str]] = set()
+    first: int | None = None
+    for day in _date_dirs(root, ARCHIVE_KEY, since_ms):
+        for path in _files(day):
+            for _url, received, raw in iter_archive(path, ReadStatus()):
+                with contextlib.suppress(ValueError, KeyError, TypeError):
+                    detail = cast(dict[str, Any], json.loads(raw))
+                    key = liq_key(str(detail["instId"]), detail)
+                    ts = int(detail["ts"])
+                    if key in seen or not since_ms <= ts < until_ms:
+                        continue
+                    seen.add(key)
+                    rest.add((str(detail["instId"]).removesuffix("-SWAP"), ts))
+                    first = received if first is None else min(first, received)
+    if first is None:
+        return {"rest": 0, "ws_matched": None, "ws_share": None}
+    covered = {(symbol, ts) for ex, symbol, ts, _p, _s in ws_keys if ex == "okx"}
+    in_window = {r for r in rest if r[1] >= first - 3_600_000}  # REST zna ostatnie ~100/parę
+    matched = sum(1 for r in in_window if r in covered)
+    return {
+        "rest": len(in_window),
+        "ws_matched": matched,
+        "ws_share": round(matched / len(in_window), 4) if in_window else None,
+    }
 
 
 def liquidation_sampling(
@@ -688,6 +744,8 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- likwidacje: {report['liquidations']} (OKX to próbka, decyzja M29); próbkowanie "
         f"(bez powtórzeń: liczba, sekundy z likwidacją jednej pary, maks. na sekundę, sekundy "
         f"z kilkoma, najmniejszy odstęp w parze): {report['liquidation_sampling']}",
+        f"- likwidacje OKX z REST a WebSocket (pełne zdarzenia, ile doszło też kanałem): "
+        f"{report.get('liquidation_rest')}",
         f"- newsy (nowe wpisy na źródło, decyzja M36): {report['news']}",
         f"- archiwum Parquet (decyzja M38, dni ze znacznikiem): {report.get('parquet_days')}",
         "",
@@ -708,7 +766,25 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines += ["", "## Historia (REST, Parquet)", "", "Pary z danymi w roku:", ""]
     for key, count in cast(dict[str, int], hist["pairs_by_year"]).items():
         lines.append(f"- {key}: {count}")
+    derivs = cast(dict[str, Any], report.get("derivs_history") or {"series": []})
+    lines += [
+        "",
+        "## Historia derywatów (funding i OI, decyzja M45)",
+        "",
+        "| Giełda | Rodzaj | Para | Od | Do | Wiersze | Luki | Początek giełdy |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for d in cast(list[dict[str, Any]], derivs["series"]):
+        lines.append(
+            f"| {d['exchange']} | {d['kind']} | {d['symbol']} | {_fmt_day(d['first_ms'])} | "
+            f"{_fmt_day(d['last_ms'])} | {d['rows']} | {d['gaps']} | "
+            f"{'tak' if d['earliest_reached'] else 'nie'} |"
+        )
     return "\n".join(lines) + "\n"
+
+
+def _fmt_day(ts_ms: int) -> str:
+    return datetime.fromtimestamp(ts_ms / 1000, tz=UTC).strftime("%Y-%m-%d")
 
 
 def passed(report: dict[str, Any]) -> bool:

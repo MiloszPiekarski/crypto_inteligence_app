@@ -55,7 +55,7 @@ ATOM = "{http://www.w3.org/2005/Atom}"
 TAG_RE = re.compile(r"<[^>]+>")
 SPACE_RE = re.compile(r"\s+")
 
-SourceKind = Literal["rss", "okx", "bybit"]
+SourceKind = Literal["rss", "okx", "bybit", "okx-status"]
 FetchBytes = Callable[[str, dict[str, str]], Coroutine[Any, Any, bytes]]
 
 
@@ -77,6 +77,8 @@ SOURCES: tuple[NewsSource, ...] = (
     NewsSource("theblock", "rss", "https://www.theblock.co/rss.xml"),
     NewsSource("decrypt", "rss", "https://decrypt.co/feed"),
     NewsSource("okx-announcements", "okx", "https://www.okx.com/api/v5/support/announcements"),
+    # przerwy i awarie OKX (wejście „problemu giełdy” z karty M1): zaplanowane, trwające, pre_open
+    NewsSource("okx-status", "okx-status", "https://www.okx.com/api/v5/system/status"),
     NewsSource(
         "bybit-announcements",
         "bybit",
@@ -275,10 +277,39 @@ def parse_bybit_announcements(data: bytes, source: str, received_at_ms: int) -> 
     return [i for i in items if i.title]
 
 
+def parse_okx_status(data: bytes, source: str, received_at_ms: int) -> list[NewsItem]:
+    """Przerwy techniczne OKX (`/api/v5/system/status`); zmiana stanu to nowy wpis, więc
+    archiwum zna przebieg: zaplanowana → trwa → po wznowieniu."""
+    body = _load_json(data, source)
+    if str(body.get("code")) != "0":
+        raise NewsError(f"{source}: kod {body.get('code')} {body.get('msg')}")
+    items: list[NewsItem] = []
+    for row in cast(list[dict[str, Any]], body.get("data") or []):
+        title = clean_text(str(row.get("title") or ""), 500)
+        state = str(row.get("state") or "")
+        begin, end = _int_or_none(row.get("begin")), _int_or_none(row.get("end"))
+        key = f"{title}|{state}|{begin}|{end}|{row.get('serviceType')}"
+        items.append(
+            NewsItem(
+                source,
+                _hash(key),
+                title,
+                str(row.get("href") or ""),
+                begin,
+                clean_text(f"koniec: {end}; {row.get('scheDesc') or ''}".strip("; ")),
+                f"status:{state}:typ{row.get('maintType') or ''}"
+                f":usluga{row.get('serviceType') or ''}",
+                received_at_ms,
+            )
+        )
+    return [i for i in items if i.title]
+
+
 PARSERS = {
     "rss": parse_rss,
     "okx": parse_okx_announcements,
     "bybit": parse_bybit_announcements,
+    "okx-status": parse_okx_status,
 }
 
 
