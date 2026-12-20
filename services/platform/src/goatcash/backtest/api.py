@@ -39,6 +39,14 @@ from goatcash.backtest._impl.engine import (
     run_backtest,
     simulate,
 )
+from goatcash.backtest._impl.fills import (
+    BookLevels,
+    MarketFill,
+    limit_fills,
+    market_fill_from_book,
+    market_fill_sqrt,
+    stop_reference,
+)
 from goatcash.backtest._impl.metrics import (
     PERIODS_PER_YEAR,
     Metrics,
@@ -85,6 +93,7 @@ __all__ = [
     "BacktestData",
     "BacktestResult",
     "BacktestTimeoutError",
+    "BookLevels",
     "BuyAndHold",
     "BuyAndHoldStrategy",
     "Candle",
@@ -96,6 +105,7 @@ __all__ = [
     "ExitReason",
     "InMemoryAssessmentSource",
     "InMemoryBacktestData",
+    "MarketFill",
     "Metrics",
     "NoDataError",
     "PostgresBacktestData",
@@ -110,6 +120,9 @@ __all__ = [
     "cagr",
     "drawdowns",
     "history_start_ms",
+    "limit_fills",
+    "market_fill_from_book",
+    "market_fill_sqrt",
     "max_drawdown",
     "period_returns",
     "profit_factor",
@@ -117,6 +130,7 @@ __all__ = [
     "sharpe",
     "simulate",
     "sortino",
+    "stop_reference",
     "total_return",
     "volatility",
     "win_rate",
