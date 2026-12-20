@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import math
 from collections import deque
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Literal
@@ -144,14 +144,33 @@ class PairDq:
             ex: _SourceState(returns=deque(maxlen=self.config.window)) for ex in exchanges
         }
 
-    def warm_up(self, exchange: str, history: Sequence[Candle]) -> None:
-        """Stan z wcześniej zapisanych, nieoznaczonych świec (rosnąco po czasie)."""
+    def warm_up(
+        self,
+        exchange: str,
+        history: Sequence[Candle],
+        flagged: Collection[int] = frozenset(),
+    ) -> None:
+        """Stan z wcześniej zapisanych świec (rosnąco po czasie), także oznaczonych.
+
+        Świece oznaczone (`flagged`: ich chwile) przechodzą te same zmiany stanu co
+        w `process` (licznik nowego poziomu ceny), a nieoznaczone dają stopy zwrotu
+        względem ostatniego zamknięcia, także przesuniętego przez nowy poziom. Dzięki temu
+        świeca co godzinę (ingest na żywo) dostaje ten sam wynik co cała historia naraz (audyt
+        E4, ustalenie 1, 19.12.2026; test `test_dq_verdict_does_not_depend_on_batching`).
+        Nie ściśle zawsze: na początku rozgrzewanej historii (sigma jeszcze nieustalona)
+        i po późniejszym uzupełnieniu luk stan może się nieznacznie różnić.
+        """
         state = self._state[exchange]
         for candle in history:
+            state.last_ts = candle.ts_ms
+            if candle.ts_ms in flagged:
+                self._track_level_shift(state, candle, self._sigma(state))
+                continue
             if state.last_close is not None:
                 state.returns.append(math.log(float(candle.close / state.last_close)))
             state.last_close = candle.close
-            state.last_ts = candle.ts_ms
+            state.spike_run = 0
+            state.run_close = None
 
     def _sigma(self, state: _SourceState) -> float | None:
         if len(state.returns) < self.config.min_window:

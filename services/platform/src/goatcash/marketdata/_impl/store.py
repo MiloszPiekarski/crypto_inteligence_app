@@ -67,6 +67,12 @@ class MarketStore(Protocol):
         """Ostatnie nieoznaczone świece przed `before_ms`, rosnąco (rozgrzanie DQ)."""
         ...
 
+    def recent(
+        self, exchange: str, symbol: str, before_ms: int, limit: int
+    ) -> tuple[list[Candle], set[int]]:
+        """Ostatnie zapisane świece przed `before_ms` (rosnąco) i chwile oznaczonych (DQ)."""
+        ...
+
     def good_at(self, symbol: str, ts: Iterable[int]) -> dict[int, dict[str, Candle]]:
         """Nieoznaczone świece wszystkich giełd w podanych chwilach (ts → giełda → świeca)."""
         ...
@@ -151,6 +157,21 @@ class InMemoryStore:
     def recent_good(self, exchange: str, symbol: str, before_ms: int, limit: int) -> list[Candle]:
         good = [c for c in self._good(exchange, symbol) if c.ts_ms < before_ms]
         return good[-limit:] if limit else []
+
+    def recent(
+        self, exchange: str, symbol: str, before_ms: int, limit: int
+    ) -> tuple[list[Candle], set[int]]:
+        found = sorted(
+            (
+                c
+                for key, c in self.candles.items()
+                if key[0] == exchange and key[1] == symbol and c.ts_ms < before_ms
+            ),
+            key=lambda c: c.ts_ms,
+        )
+        found = found[-limit:] if limit > 0 else []
+        flagged = {c.ts_ms for c in found if (exchange, symbol, c.ts_ms) in self.flagged}
+        return found, flagged
 
     def good_at(self, symbol: str, ts: Iterable[int]) -> dict[int, dict[str, Candle]]:
         wanted = set(ts)

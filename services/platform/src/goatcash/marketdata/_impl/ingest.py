@@ -26,7 +26,7 @@ from goatcash.marketdata._impl.dq import (
 from goatcash.marketdata._impl.events import OutboxEvent, candle_closed
 from goatcash.marketdata._impl.gaps import ClassifiedGap, classify_gap, completeness, find_gaps
 from goatcash.marketdata._impl.refprice import reference_candles
-from goatcash.marketdata._impl.sources import MarketDataSource
+from goatcash.marketdata._impl.sources import MarketDataSource, SourceUnavailableError
 from goatcash.marketdata._impl.store import (
     BACKFILL_JOB,
     Checkpoint,
@@ -42,6 +42,17 @@ WINDOW_MS = 1000 * HOUR_MS
 # candle.closed tylko dla świec z ostatniej doby: zdarzenie oznacza nową świecę dla
 # konsumentów bieżących (E5+); historię czytają oni z bazy (ADR-0003: historia w Postgresie).
 LIVE_WINDOW_MS = 24 * HOUR_MS
+# Luka „po stronie giełdy” młodsza niż 7 dni jest sprawdzana ponownie co cykl: giełda potrafi
+# udostępnić świecę z opóźnieniem, a jedno zapytanie tuż po pobraniu nie przesądza, że jej nie
+# będzie (audyt E4, ustalenie 2, 19.12.2026). Starsze luki są ostateczne.
+GAP_RECHECK_MS = 7 * 24 * HOUR_MS
+# Świece odrzucone przez DQ (błąd pojedynczej świecy giełdy): nie są odpytywane ponownie co
+# cykl (audyt E4, ustalenie 3); raport liczy je osobno (`rejected`).
+REJECT_KINDS = ("nonpositive_price", "ohlc_inconsistent", "negative_volume")
+
+
+def _gap_count(event: DqEvent) -> int:
+    return int(event.details.get("count", "1"))
 
 
 def last_closed_end(now_ms: int) -> int:
@@ -58,6 +69,9 @@ class Ingest:
     now_ms: Callable[[], int] = field(default=lambda: int(time.time() * 1000))
     dq_config: DqConfig = field(default_factory=DqConfig)
     window_ms: int = WINDOW_MS
+    # Giełdy, które w ostatnim `backfill_pair` nie odpowiedziały: „PARA@giełda” → błąd (do logu
+    # i wyniku cyklu; para idzie dalej z pozostałymi giełdami).
+    source_failures: dict[str, str] = field(default_factory=dict[str, str])
     instrument_ids: dict[tuple[str, str], int] = field(default_factory=dict[tuple[str, str], int])
 
     @property
@@ -95,24 +109,24 @@ class Ingest:
     def _dq(self, symbol: str, before_ms: int) -> PairDq:
         dq = PairDq(self.exchanges, self.dq_config)
         for ex in self.exchanges:
-            dq.warm_up(ex, self.store.recent_good(ex, symbol, before_ms, self.dq_config.window + 1))
+            # dobre świece okna stóp zwrotu i oznaczone pomiędzy nimi (zapas na serię oznaczeń)
+            history, flagged = self.store.recent(ex, symbol, before_ms, 3 * self.dq_config.window)
+            dq.warm_up(ex, history, flagged)
         return dq
 
     def backfill_pair(self, symbol: str) -> int:
         """Od punktu kontrolnego do ostatniej zamkniętej świecy; zwraca liczbę zapisanych."""
         now = self.now_ms()
         end = last_closed_end(now)
+        for key in [k for k in self.source_failures if k.startswith(f"{symbol}@")]:
+            del self.source_failures[key]
         cp = self.store.checkpoint(BACKFILL_JOB, symbol)
         cursor = cp.cursor_ms if cp else self.universe.start_ms
         dq = self._dq(symbol, cursor)
         written = 0
         while cursor < end:
             window = TimeRange(cursor, min(cursor + self.window_ms, end))
-            fetched = [
-                c
-                for ex in self.exchanges
-                for c in self.sources[ex].candles(symbol, self.universe.timeframe, window)
-            ]
+            fetched = self._fetch_available(symbol, window)
             result = dq.process(fetched)
             self.store.commit(
                 CommitBatch(
@@ -128,26 +142,65 @@ class Ingest:
             cursor = window.end_ms
         return written
 
+    def _fetch_available(self, symbol: str, window: TimeRange) -> list[Candle]:
+        """Świece okna ze wszystkich giełd, które odpowiadają (audyt E4, ustalenie 4).
+
+        Awaria jednej giełdy nie zatrzymuje pary: okno idzie dalej z pozostałymi (cena
+        referencyjna z jednego źródła z adnotacją), a brakujące świece niedostępnej giełdy
+        uzupełnia potem `repair_gaps` jako lukę naszą (wtedy cena referencyjna dostaje nową
+        wersję z obu źródeł, E4-16). Gdy nie odpowiada żadna giełda, okno wraca w kolejnym cyklu.
+        """
+        fetched: list[Candle] = []
+        failures: list[SourceUnavailableError] = []
+        for ex in self.exchanges:
+            try:
+                fetched.extend(self.sources[ex].candles(symbol, self.universe.timeframe, window))
+            except SourceUnavailableError as exc:
+                failures.append(exc)
+                self.source_failures[f"{symbol}@{ex}"] = f"{type(exc).__name__}: {exc}"
+        if len(failures) == len(self.exchanges):
+            raise failures[-1]
+        return fetched
+
     def repair_gaps(self, symbol: str, exchange: str) -> list[ClassifiedGap]:
         """Wykrywa luki od pierwszej świecy do punktu kontrolnego, klasyfikuje i uzupełnia.
 
-        Luki już potwierdzone po stronie giełdy nie są ponownie odpytywane.
+        Luki po stronie giełdy starsze niż `GAP_RECHECK_MS` i świece odrzucone przez DQ nie są
+        odpytywane ponownie; młodsze luki giełdy są sprawdzane co cykl, a zdarzenie luki giełdy
+        jest zapisywane raz (bez powtórzeń w kolejnych cyklach). Zwraca nowe fragmenty.
         """
         cp = self.store.checkpoint(BACKFILL_JOB, symbol)
-        first = self.store.first_ts(exchange, symbol)
-        if cp is None or first is None:
+        # Od pierwszej świecy pary na którejkolwiek giełdzie: giełda niedostępna przy pierwszym
+        # pobieraniu (para szła dalej z drugą) nie ma jeszcze żadnej świecy, a jej brakujące
+        # godziny też trzeba sprawdzić (niezależna recenzja E4-16, ustalenie 2).
+        firsts = [f for ex in self.exchanges if (f := self.store.first_ts(ex, symbol)) is not None]
+        if cp is None or not firsts:
             return []
-        span = TimeRange(first, cp.cursor_ms)
-        known = exchange_gap_ts(self.store.events(exchange, symbol, [GAP_EXCHANGE]))
-        present = self.store.present_ts(exchange, symbol, span) | known
+        span = TimeRange(min(firsts), cp.cursor_ms)
+        gap_events = self.store.events(exchange, symbol, [GAP_EXCHANGE])
+        recorded = exchange_gap_ts(gap_events)
+        recheck_from = self.now_ms() - GAP_RECHECK_MS
+        final = exchange_gap_ts(
+            e for e in gap_events if e.ts_ms + _gap_count(e) * HOUR_MS <= recheck_from
+        )
+        rejected = {e.ts_ms for e in self.store.events(exchange, symbol, REJECT_KINDS)}
+        present = self.store.present_ts(exchange, symbol, span) | final | rejected
         source = self.sources[exchange]
         parts: list[ClassifiedGap] = []
         for gap in find_gaps(present, span, HOUR_MS):
             for part in classify_gap(
                 gap, lambda r: source.candles(symbol, self.universe.timeframe, r), HOUR_MS
             ):
-                self._commit_gap_part(symbol, exchange, part)
-                parts.append(part)
+                pieces = [part]
+                if part.kind == "exchange":  # zdarzenie tylko dla godzin jeszcze niezapisanych
+                    window = TimeRange(part.start_ms, part.end_ms)
+                    pieces = [
+                        ClassifiedGap(g.start_ms, g.end_ms, "exchange", ())
+                        for g in find_gaps(recorded, window, HOUR_MS)
+                    ]
+                for piece in pieces:
+                    self._commit_gap_part(symbol, exchange, piece)
+                    parts.append(piece)
         return parts
 
     def _commit_gap_part(self, symbol: str, exchange: str, part: ClassifiedGap) -> None:
@@ -202,24 +255,23 @@ class InstrumentReport:
     last_ts_ms: int | None = None  # ostatnia zapisana świeca
 
 
-REJECT_KINDS = ("nonpositive_price", "ohlc_inconsistent", "negative_volume")
-
-
 def instrument_report(
-    store: MarketStore, exchange: str, symbol: str, now_ms: int
+    store: MarketStore, exchange: str, symbol: str, now_ms: int, since_ms: int | None = None
 ) -> InstrumentReport:
     """Raport: oczekiwane od pierwszej świecy udostępnionej przez giełdę do punktu kontrolnego.
 
     Każda brakująca świeca musi być opisana: luka po stronie giełdy (potwierdzona ponownym
-    zapytaniem) albo świeca odrzucona przez DQ; reszta to `unexplained`.
+    zapytaniem) albo świeca odrzucona przez DQ; reszta to `unexplained`. `since_ms`: tylko
+    świece od tej chwili (kryterium G4: kompletność za ostatnie 30 dni).
     """
     cp = store.checkpoint(BACKFILL_JOB, symbol)
     first = store.first_ts(exchange, symbol)
     end = cp.cursor_ms if cp else 0
     if first is None or cp is None:
         return InstrumentReport(exchange, symbol, None, end, 0, 0, 0, (), 0, 0.0, True)
-    span = TimeRange(first, end)
-    expected = range(first, end, HOUR_MS)
+    start = first if since_ms is None else max(first, since_ms)
+    span = TimeRange(start, max(start, end))
+    expected = range(start, end, HOUR_MS)
     present = store.present_ts(exchange, symbol, span)
     # Świeca z luki giełdy, która później się pojawiła, liczy się jako zapisana, nie brakująca.
     gap_ts = (
