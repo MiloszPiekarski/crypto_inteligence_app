@@ -184,7 +184,12 @@ def main(argv: list[str] | None = None) -> int:
     prb.add_argument("--record", choices=sorted(SOURCES), default=None)
     sub.add_parser("ingest", help="proces pobierania świec (pętla co godzinę)")
     sub.add_parser("report", help="raport danych G4p (kod 1 przy niespełnionym kryterium)")
+    sub.add_parser("contract", help="test kontraktowy API giełd (E4-14; kod 1 przy zmianie)")
     args = parser.parse_args(argv)
+    if args.command == "contract":
+        from goatcash.marketdata._impl.contract import contract_main  # noqa: PLC0415
+
+        return contract_main()
     if args.command == "probe":
         return run_probe(load_universe(), record_exchange=args.record)
     if args.command == "ingest":

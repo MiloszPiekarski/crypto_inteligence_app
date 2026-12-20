@@ -1,0 +1,39 @@
+# marketdata-contract (E4-14, E17-2): codzienny test kontraktowy publicznych API giełd.
+# `python -m goatcash.marketdata contract` odpytuje OKX, Bybit, Binance i Coinbase tymi samymi
+# adapterami i parserami co ingest i sprawdza schemat odpowiedzi (moduł
+# `marketdata/_impl/contract.py`). Czerwony przebieg = zmiana po stronie giełdy albo brak dostępu:
+# GitHub powiadamia właściciela, adapter poprawiamy przed kolejnym wydaniem.
+# Tylko runner GitHuba (bez SSH, Tailscale i sekretów; warunek rozmowy 01 z 19.12.2026), raz na
+# dobę o 06:23 UTC (poza kompaktacją 00:00–01:00 UTC). Giełdy blokujące region runnera (HTTP
+# 403/451, np. Bybit i Binance z USA) mają w raporcie status `blocked`, a nie błąd.
+# Statyczne wymagania: scripts/tests/test_marketdata_contract_workflow.py.
+name: marketdata-contract
+
+on:
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marketdata-contract
+  cancel-in-progress: false
+
+jobs:
+  contract:
+    name: kontrakt API giełd
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+      - name: zależności
+        run: uv sync --frozen --no-dev --package goatcash-platform
+      - name: test kontraktowy
+        run: uv run --package goatcash-platform python -m goatcash.marketdata contract
