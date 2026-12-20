@@ -127,7 +127,12 @@ def quarterly_job(universe: object) -> object:
 
     assert isinstance(universe, Universe)  # noqa: S101
     client = _limited(ccxt_call(ccxt.binance({"enableRateLimit": True})), "binance")
-    deribit = _limited(ccxt_call(ccxt.deribit({"enableRateLimit": True})), "deribit")
+    # S27: Deribit bez logowania odrzuca serię zapytań (HTTP 429; zmierzone 19.12.2026: co 0,5 s
+    # przechodzi komplet kontraktów); 500 ms w kliencie pod wspólnym limitem E4 (5 / s) i
+    # ponowienie po limicie w `DeribitQuarterly`
+    deribit = _limited(
+        ccxt_call(ccxt.deribit({"enableRateLimit": True, "rateLimit": 500})), "deribit"
+    )
     store = PostgresQuarterlyStore(connect(env("GOATCASH_DATABASE_URL")), universe.quote.symbol)
     # S25 (decyzja S45): Deribit ze spotem Binance tej samej świecy, jak w teście S24
     return QuarterlyJob(

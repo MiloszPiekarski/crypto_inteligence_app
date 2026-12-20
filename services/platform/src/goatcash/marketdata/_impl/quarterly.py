@@ -18,6 +18,7 @@ zadania nie zatrzymuje świec ani derywatów.
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol, cast
@@ -110,14 +111,40 @@ class BinanceQuarterly:
         return out
 
 
+# S27 (decyzja S47): Deribit bez logowania odrzuca szybką serię zapytań kodem 429; 19.12.2026
+# na stagingu docierały tylko pojedyncze kontrakty ETH. Ponawiamy tylko przy limicie tempa.
+RATE_LIMIT_RETRIES = 3
+RATE_LIMIT_SLEEP_S = 2.0
+
+
+def rate_limited(exc: BaseException) -> bool:
+    """Błąd limitu tempa (ccxt `RateLimitExceeded`/`DDoSProtection` albo HTTP 429)."""
+    name = type(exc).__name__
+    return name in {"RateLimitExceeded", "DDoSProtection"} or "429" in str(exc)
+
+
 class DeribitQuarterly:
     """Kontrakty miesięczne i kwartalne Deribit (S25) ze spotem Binance tej samej świecy."""
 
     exchange = "deribit"
 
-    def __init__(self, deribit: Call, spot: Call) -> None:
-        self._deribit = deribit
+    def __init__(
+        self, deribit: Call, spot: Call, sleep: Callable[[float], None] = time.sleep
+    ) -> None:
+        self._raw = deribit
         self._spot = spot
+        self._sleep = sleep
+
+    def _deribit(self, method: str, params: dict[str, str]) -> Any:
+        """Wywołanie Deribit z ponowieniem po limicie tempa (2, 4, 8 s); inne błędy od razu."""
+        for attempt in range(RATE_LIMIT_RETRIES + 1):
+            try:
+                return self._raw(method, params)
+            except Exception as exc:
+                if attempt == RATE_LIMIT_RETRIES or not rate_limited(exc):
+                    raise
+                self._sleep(RATE_LIMIT_SLEEP_S * 2**attempt)
+        raise AssertionError("nieosiągalne")  # pragma: no cover
 
     def contracts(
         self, bases: Sequence[str], failed: dict[str, str] | None = None

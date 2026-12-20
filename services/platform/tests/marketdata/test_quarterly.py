@@ -178,6 +178,54 @@ def test_deribit_rows_month_contracts_with_volume_and_binance_spot() -> None:
     assert len([c for c in bn.calls if c[0] == "publicGetKlines"]) == 2  # spot raz na walutę
 
 
+class RateLimitExceeded(Exception):  # noqa: N818 (nazwa jak w ccxt)
+    """Ten sam typ co `ccxt.RateLimitExceeded` (rozpoznawany po nazwie)."""
+
+
+class Throttled:
+    """Deribit, który najpierw `n` razy odrzuca zapytania limitem tempa (S27)."""
+
+    def __init__(self, inner: FakeDeribit, n: int, exc: Exception | None = None) -> None:
+        self.inner, self.left = inner, n
+        self.exc = exc or RateLimitExceeded("deribit 429 Too Many Requests")
+
+    def __call__(self, method: str, params: dict[str, str]) -> Any:
+        if self.left > 0:
+            self.left -= 1
+            raise self.exc
+        return self.inner(method, params)
+
+
+def test_deribit_retries_rate_limit_with_backoff() -> None:
+    """S27 (decyzja S47): na stagingu 19.12.2026 limit tempa Deribit (HTTP 429) gubił kontrakty;
+    ponowienie po 2, 4 s daje te same wiersze co bez limitu."""
+    sleeps: list[float] = []
+    der = Throttled(FakeDeribit(), 2)
+    rows = DeribitQuarterly(der, FakeBinance(), sleeps.append).rows(("BTC", "ETH"), NOW)
+    assert [r.contract for r in rows] == ["BTC-26MAR27", "ETH-26MAR27"]
+    assert sleeps == [2.0, 4.0]
+
+
+def test_deribit_rate_limit_gives_up_and_other_errors_are_not_retried() -> None:
+    from goatcash.marketdata._impl.quarterly import rate_limited  # noqa: PLC0415
+
+    sleeps: list[float] = []
+    failed: dict[str, str] = {}
+    rows = DeribitQuarterly(Throttled(FakeDeribit(), 99), FakeBinance(), sleeps.append).rows(
+        ("BTC",), NOW, failed
+    )
+    assert rows == []
+    assert sleeps == [2.0, 4.0, 8.0]  # 3 ponowienia, potem błąd listy BTC
+    assert "deribit:BTC" in failed
+    sleeps.clear()
+    der = FakeDeribit(broken=True)
+    DeribitQuarterly(der, FakeBinance(), sleeps.append).rows(("BTC",), NOW, {})
+    assert sleeps == []  # zwykła awaria bez ponowień
+    assert len(der.calls) == 1
+    assert rate_limited(RuntimeError("deribit GET … 429 Too Many Requests"))
+    assert not rate_limited(TimeoutError("Deribit nie odpowiada"))
+
+
 def test_deribit_close_needs_exact_candle_and_status() -> None:
     from goatcash.marketdata._impl.quarterly import deribit_close  # noqa: PLC0415
 

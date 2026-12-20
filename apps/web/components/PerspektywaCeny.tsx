@@ -93,7 +93,9 @@ export function PerspektywaCeny({
             <dt>Wahania ceny</dt>
             <dd>
               <span className="liczby">{zm.ratio >= 1 ? razy(zm.ratio) : razy(1 / zm.ratio)}</span>{" "}
-              {zm.ratio >= 1 ? "większe niż zwykle" : "mniejsze niż zwykle"}
+              {/* S27 (weryfikacja 19.12.2026): „zwykle” bez okresu kłóciło się z prognozami,
+                  które porównują z ostatnimi 30 dniami; tu okres podany wprost */}
+              {zm.ratio >= 1 ? "większe" : "mniejsze"} niż typowo w ostatnich {zm.days} dniach
             </dd>
             <dd className="drugorzedny">
               większe niż w <span className="liczby">{procent(zm.percentile, 0)}</span> okresów{" "}
