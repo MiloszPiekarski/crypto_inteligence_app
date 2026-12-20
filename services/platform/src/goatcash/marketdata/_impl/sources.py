@@ -28,6 +28,7 @@ from goatcash.marketdata._impl.normalize import (
     split_symbol,
     step_from_precision,
 )
+from goatcash.marketdata._impl.ratelimit import SourceLimiter
 from goatcash.marketdata._impl.types import (
     TIMEFRAME_MS,
     Candle,
@@ -109,7 +110,9 @@ class _CcxtSpotSource:
         *,
         retry: RetryPolicy | None = None,
         now_ms: Callable[[], int] | None = None,
+        limiter: SourceLimiter | None = None,
     ) -> None:
+        self._limiter = limiter
         self._client = client if client is not None else self._default_client()
         self._retry = retry or RetryPolicy()
         self._now_ms = now_ms or (lambda: int(time.time() * 1000))
@@ -135,9 +138,11 @@ class _CcxtSpotSource:
 
     def _call[T](self, fn: Callable[[], T]) -> T:
         last: BaseException | None = None
+        limiter = self._limiter
+        attempt_fn = fn if limiter is None else (lambda: limiter.call(fn))
         for attempt in range(self._retry.max_attempts):
             try:
-                return fn()
+                return attempt_fn()
             except TRANSIENT_ERRORS as exc:
                 last = exc
                 if attempt + 1 < self._retry.max_attempts:
