@@ -12,8 +12,9 @@ from decimal import Decimal
 from typing import Literal
 
 HOUR_MS = 3_600_000
-Timeframe = Literal["1h"]
-TIMEFRAME_MS: dict[str, int] = {"1h": HOUR_MS}
+# 1 h: dane platformy; 4 h: tylko porównanie agregacji z giełdą (E4-11, `verify`)
+Timeframe = Literal["1h", "4h"]
+TIMEFRAME_MS: dict[str, int] = {"1h": HOUR_MS, "4h": 4 * HOUR_MS}
 
 
 def ms_to_datetime(ts_ms: int) -> datetime:
