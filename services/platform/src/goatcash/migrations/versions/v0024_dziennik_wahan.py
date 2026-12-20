@@ -1,7 +1,7 @@
 """Dziennik prognoz wahań „jutro spokojniej czy burzliwiej” (krok S27b, decyzja S47).
 
-Revision ID: 0023
-Poprzednia: 0022
+Revision ID: 0024
+Poprzednia: 0023
 Utworzono: 2026-12-20
 
 Tabela `volatility_ledger`: decyzja dla każdej pary na dzień UTC `target_day`, zapisana przed
@@ -19,8 +19,8 @@ transakcji: długa transakcja otwarta przed 00:15 nie zapisze decyzji po fakcie)
 
 from alembic import op
 
-revision = "0023"
-down_revision = "0022"
+revision = "0024"
+down_revision = "0023"
 branch_labels = None
 depends_on = None
 

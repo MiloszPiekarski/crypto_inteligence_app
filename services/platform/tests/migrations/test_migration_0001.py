@@ -50,7 +50,7 @@ PUBLIC_TABLES = {
     "shadow_ledger",
     # Modele H2 trybu cienia (0018, S18)
     "shadow_models",
-    # Dziennik prognoz wahań (0023, S27b)
+    # Dziennik prognoz wahań (0024, S27b)
     "volatility_ledger",
     # Nowe źródła danych dla H2 (0017, S17)
     "ext_klines", "ext_daily", "ext_daily_values",

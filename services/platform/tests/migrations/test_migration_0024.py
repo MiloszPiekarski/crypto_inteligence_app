@@ -1,4 +1,4 @@
-"""Migracja 0023 (S27b, decyzja S47): dziennik prognoz wahań `volatility_ledger` (Docker).
+"""Migracja 0024 (S27b, decyzja S47): dziennik prognoz wahań `volatility_ledger` (Docker).
 
 - decyzja tylko w pierwszych 15 minutach dnia, którego dotyczy, i zapisana przed 00:15 UTC;
 - twierdzenie −1/+1 albo abstencja; zapis tylko jako otwarta decyzja albo abstencja;
@@ -70,7 +70,7 @@ def dec(
 
 @pytest.fixture(scope="module")
 def migrated(db_url: str) -> str:
-    alembic(db_url, "0023")
+    alembic(db_url, "0024")
     return db_url
 
 
@@ -142,9 +142,9 @@ def test_settlement_only_after_the_day(migrated: str) -> None:
 
 
 def test_down_and_up(db_url: str, migrated: str) -> None:
-    alembic(migrated, "0022", down=True)
+    alembic(migrated, "0023", down=True)
     assert execute(db_url, "SELECT to_regclass('public.volatility_ledger')")[0][0] is None
-    alembic(db_url, "0023")
+    alembic(db_url, "0024")
     assert execute(db_url, "SELECT count(*) FROM volatility_ledger")[0][0] == 0
 
 

@@ -142,7 +142,7 @@ research … jak to zrobić, żeby AI śmigało profesjonalnie, następnie wszys
   **Wynik S27b (20.12.2026): przechodzi** — 81% w teście 2024–2026 w obu wariantach, każdy rok
   ≥ 78,6%, 13 par (BTC, ETH, SOL, ATOM, AVAX w obu; AAVE, ADA, APT, LINK, TRX, UNI „spokojniej”;
   DOT, NEAR „burzliwiej”). **Na stronie** (gałąź `claude/E19-S27b-wahania-strona`, na #408):
-  dziennik `volatility_ledger` (migracja 0023), worker do 00:15 UTC na świecach `ext_klines`,
+  dziennik `volatility_ledger` (migracja 0024), worker do 00:15 UTC na świecach `ext_klines`,
   `GET /v1/assets/{id}/volatility`, panel „Jutro spokojniej czy burzliwiej?”, strażnik.
   **Zadanie stałe:** co miesiąc odświeżyć `signals/config/wahania.json` (`uv run python
   ml/sygnaly/s27b_wahania.py pobierz …` i `ocen … --config …`); po 45 dniach od 19.12.2026
